@@ -80,4 +80,3 @@ main :: fn() needs Out {
     print("{} bytes, {} runes, {} non-ascii, valid={}\n", s.len, nr, n, s.utf8_valid());
     print("{} {}\n", @type_name(Pair), @type_name(?[]const u8))
 }
-// syntax: revised

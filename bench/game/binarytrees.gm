@@ -3,7 +3,7 @@
 //! threads, each with an arena of its own.
 //!
 //!     gamma build --mode=fast binarytrees.gm && ./binarytrees 21
-// syntax: revised
+
 str :: import "std/str"
 arena :: import "std/arena"
 thread :: import "std/thread"

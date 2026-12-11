@@ -22,4 +22,3 @@ main :: fn() needs Alloc + Out {
     ok := if small > 250 { return } else { u16(3) };
     print("{}\n", ok)
 }
-// syntax: revised

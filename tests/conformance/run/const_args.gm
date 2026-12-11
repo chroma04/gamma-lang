@@ -24,4 +24,3 @@ main :: fn() needs Out {
     show(Big(name: "héllo", n: -9_000_000_000, xs: [4]i16(-1, 0, 0, 32767), f: -0.125, ok: false, c: c"Z"));
     show(Big(name: "héllo", n: -9_000_000_000, xs: [4]i16(-1, 0, 0, 32767), f: -0.125, ok: false, c: c"Z"))
 }
-// syntax: revised

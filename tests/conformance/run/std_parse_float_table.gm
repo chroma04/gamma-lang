@@ -471,4 +471,3 @@ main :: fn() needs Out {
     }
     print("{} rows, {} mismatches\n", CASES.len, bad)
 }
-// syntax: revised

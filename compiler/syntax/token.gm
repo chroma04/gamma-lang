@@ -1,5 +1,5 @@
 // Tokens produced by the lexer (spec §2).
-// syntax: revised
+
 bigint :: import "../bigint"
 ratio :: import "../ratio"
 source :: import "../source"
@@ -272,8 +272,6 @@ pub TokenKind :: enum {
     /// `#name`; the payload is `name`.
     Attribute(string),
     Punct(Punct),
-    /// A significant newline or `;` (§2.8). Consecutive ones are merged.
-    Newline,
     Eof,
 }
 
@@ -298,18 +296,9 @@ pub LexOutput :: struct {
     /// The tokens, ending with exactly one `Eof`.
     pub tokens: List(Token),
     pub docs: List(DocComment),
-    /// Offsets of the line terminators that are not `Newline` tokens because the token
-    /// before them continues the line (§2.8 rule 1), in order. In the revised syntax,
-    /// every line terminator.
+    /// The offsets of the line terminators, in order: they are whitespace (§2.8), but
+    /// diagnostics and the formatter look at where lines end.
     pub joined_lines: List(u32),
-    /// True for a file in the revised syntax (`SYNTAX_MARKER`): newlines are whitespace,
-    /// `;` is the token `Semi` and `enum` is a keyword.
-    pub revised: bool = false,
-}
-
-is_punct :: fn(k: TokenKind, p: Punct) -> bool => match k {
-    .Punct(q) => q is p,
-    _ => false,
 }
 
 /// A short description of a token for diagnostics: "identifier `x`", "`+`".
@@ -323,7 +312,6 @@ pub describe :: fn(k: TokenKind) -> string needs Alloc => match k {
     .Intrinsic(s) => str.format("intrinsic `@{}`", s),
     .Attribute(s) => str.format("attribute `#{}`", s),
     .Punct(p) => str.format("`{}`", punct_text(p)),
-    .Newline => "newline",
     .Eof => "end of file",
 }
 

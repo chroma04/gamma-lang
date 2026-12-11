@@ -1,6 +1,6 @@
 // Values as bytes in the target's layout: integers, pointers, slices, optionals, results,
 // unions and fields.
-// syntax: revised
+
 kind :: fn(m: ^const Machine, t: Ty) -> TyKind => m.s.tys.kind(t)
 
 /// The size of `t`, cached by type (most operations ask for it).

@@ -1,7 +1,7 @@
 // Tests of archive dependencies (`url = "…"`): downloading, the lock, checksums, unpacking
 // and what an archive may not contain. The archives are made here, as gzip-compressed tar
 // files, and served from `file:` URLs, so the tests need `curl` but not the network.
-// syntax: revised
+
 kit :: import "../kit"
 crc32 :: import "std/hash/crc32"
 hex :: import "std/encoding/hex"

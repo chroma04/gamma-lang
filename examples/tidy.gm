@@ -338,4 +338,3 @@ test "line checks" {
     expect_eq(width("a\tb", 4), 5);
     expect_eq(width("héllo", 4), 5)
 }
-// syntax: revised

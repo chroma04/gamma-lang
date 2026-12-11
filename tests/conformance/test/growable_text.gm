@@ -50,4 +50,3 @@ test "format allocates" {
     defer free(s);
     expect(s is "ff/true")
 }
-// syntax: revised

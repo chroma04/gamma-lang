@@ -1,6 +1,6 @@
 //! stage: check
 // Spread arguments (§11.4).
-// syntax: revised
+
 f :: fn(a, b: i32) -> i32 => a + b
 S :: struct { a: i32, c: i32 }
 

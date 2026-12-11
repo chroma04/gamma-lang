@@ -13,4 +13,3 @@ main :: fn() needs Out {
     b: u8 = small;
     print("{} {}\n", @type_of(small) is u8, b)
 }
-// syntax: revised

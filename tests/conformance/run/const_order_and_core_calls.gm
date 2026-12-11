@@ -21,4 +21,3 @@ main :: fn() needs Out {
     x := "x1";
     print("{} {} {} {} {} {} {} {} {} {}\n", x.starts_with("x"), str.strip_prefix(x, "x"), x > (str.strip_prefix("a", "12") or "a"), "abc" < "abd", (1, "z") <= (1, "a"), [3]i32(1, 2, 3) >= [3]i32(1, 2, 3), false < true, Dir.S < Dir.N, "ab" < "abc", [2]f64(1.0, 0.0 / 0.0) < [2]f64(1.0, 2.0))
 }
-// syntax: revised

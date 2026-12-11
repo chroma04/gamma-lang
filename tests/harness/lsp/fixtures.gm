@@ -1,5 +1,5 @@
 // Programs and helpers that several of the tests share.
-// syntax: revised
+
 json :: import "std/json"
 kit :: import "../kit"
 str :: import "std/str"

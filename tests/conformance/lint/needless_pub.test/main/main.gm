@@ -9,4 +9,3 @@ main :: fn() needs Out {
     p := util.Point(x: 1, y: 2);
     print("{} {} {} {}\n", helper(), util.sum(p), p.norm1(), util.LIMIT)
 }
-// syntax: revised

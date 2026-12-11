@@ -10,4 +10,3 @@ mix :: fn(a: i64, b: u8, c: bool) -> i64 {
 main :: fn() {
     _ = mix(3, 4, true)
 }
-// syntax: revised

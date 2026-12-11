@@ -37,4 +37,3 @@ main :: fn() needs Out {
     with &t { Log.log(i64(5)); Log.log(i64(7)) }
     print("{} {}\n", t.n, t.last)
 }
-// syntax: revised

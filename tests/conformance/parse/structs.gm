@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 5.10: structs.
-// syntax: revised
+
 Vec2 :: struct { x, y: f32 }
 
 Window :: struct {

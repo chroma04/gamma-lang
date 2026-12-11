@@ -34,4 +34,3 @@ main :: fn() needs Out {
     logf("plain\n");
     traced(true, 'a')
 }
-// syntax: revised

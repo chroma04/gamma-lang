@@ -10,4 +10,3 @@ main :: fn() {
     _ = id(^fn() -> i32);
     _ = Box(^fn() -> i32)(v: null)
 }
-// syntax: revised

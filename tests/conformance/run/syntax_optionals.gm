@@ -1,5 +1,4 @@
-// syntax: revised
-// Optionals and results in the revised syntax (§9.3, §10): `x?` and `x!` unwrap, `or`
+// Optionals and results (§9.3, §10): `x?` and `x!` unwrap, `or`
 // falls back, `and` chains, and the shape patterns `p?`, `p!` and `!p` test.
 
 Err :: enum { Empty, Bad(i32) }

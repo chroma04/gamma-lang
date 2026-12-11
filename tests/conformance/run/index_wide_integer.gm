@@ -11,4 +11,3 @@ main :: fn() needs Out {
     big: u128 = 18446744073709551617;
     print("{}\n", s[i..big].len)
 }
-// syntax: revised

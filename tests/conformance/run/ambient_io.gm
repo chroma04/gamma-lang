@@ -1,5 +1,5 @@
 // The ambient `In`, `Clock` and `Rand` effects with their default handlers (§12.9, §21.7).
-// syntax: revised
+
 time :: import "std/time"
 
 count_lines :: fn() -> IoError!struct { lines: usize, bytes: usize } needs In {

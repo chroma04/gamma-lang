@@ -1,6 +1,6 @@
 //! stage: parse
 // 7.4.4: a chain may use only one of `&`, `|`, `~`.
-// syntax: revised
+
 f :: fn() {
     a := x & y | z; //~ ERROR cannot mix `&`, `|` and `~`
     b := x | y ~ z; //~ ERROR cannot mix `&`, `|` and `~`

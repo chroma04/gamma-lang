@@ -1,6 +1,6 @@
 //! stage: check
 // The operands of `@asm` (§19.5).
-// syntax: revised
+
 P :: struct { x: i32 }
 
 bad :: fn(n: i32) needs Sys {

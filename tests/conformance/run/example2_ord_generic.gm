@@ -50,4 +50,3 @@ main :: fn() needs Out {
     nums[..].sort();
     print("{} {}\n", nums, nums[..].binary_search(9))
 }
-// syntax: revised

@@ -10,7 +10,7 @@
 //!
 //!     gamma run mandelbrot.gm
 //!     gamma run --backend=c mandelbrot.gm 160 60
-// syntax: revised
+
 math :: import "std/math"
 str :: import "std/str"
 

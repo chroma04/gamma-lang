@@ -1,5 +1,5 @@
 // Struct and union declarations (§5.10, §5.11) and the instances of generic ones (§16.4).
-// syntax: revised
+
 /// How deeply instantiating a generic type may instantiate others (§16.7).
 MAX_ADT_INST_DEPTH :: 64
 

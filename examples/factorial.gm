@@ -133,4 +133,3 @@ test "descriptions" {
     expect_eq(legendre_zeros(1000), 249);
     expect_eq(describe("0").zeros, 0)
 }
-// syntax: revised

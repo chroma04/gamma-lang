@@ -12,4 +12,3 @@ main :: fn() {
     b: Grid(u8, 2) = ---;    //~ ERROR missing argument for the parameter `H` of `Grid`
     f := Opt                 //~ ERROR expected a value, found the type `Opt`
 }
-// syntax: revised

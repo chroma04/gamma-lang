@@ -15,4 +15,3 @@ pub LIMIT :: 10
 pub(package) SCALE :: 2                          //~ WARNING [needless-pub] the constant `SCALE` is `pub(package)`
 
 pub twice :: fn(v: i32) -> i32 => v * SCALE      //~ WARNING [needless-pub] the function `twice` is `pub`
-// syntax: revised

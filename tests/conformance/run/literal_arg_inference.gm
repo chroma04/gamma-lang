@@ -11,4 +11,3 @@ main :: fn() needs Out {
     ps.sort_by(fn(x, y) => x.first > y.first);
     print("{}\n", ps)
 }
-// syntax: revised

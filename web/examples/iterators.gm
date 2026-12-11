@@ -1,6 +1,6 @@
 //! Iteration is an effect too: an iterator is a function that performs `yield`, and `for`
 //! handles it. Breaking out of the loop stops the iterator and runs its `defer`s.
-// syntax: revised
+
 fibonacci :: fn() needs Yield(u64) {
     a: u64 = 0;
     b: u64 = 1;

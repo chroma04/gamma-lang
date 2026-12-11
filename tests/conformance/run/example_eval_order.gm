@@ -70,4 +70,3 @@ main :: fn() needs Out {
     print("{} {}\n", k <<% 1, k <<? 1);
     print("{} {}\n", i16(-32768) +? i16(-1) or 7, -7 % 3)
 }
-// syntax: revised

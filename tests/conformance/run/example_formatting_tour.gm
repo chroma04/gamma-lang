@@ -139,4 +139,3 @@ main :: fn() needs Out {
     );
     invoice(items[..])
 }
-// syntax: revised

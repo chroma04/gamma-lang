@@ -19,7 +19,7 @@
 //! take constant time (amortized when they grow the buffer). The ring is stored in
 //! one block of `cap` elements; the element at logical index `i` lives in slot
 //! `(head + i) mod cap`.
-// syntax: revised
+
 /// A growable double-ended queue that keeps the allocator it was created with.
 pub Deque :: struct(T: type) {
     buf: []T,

@@ -28,4 +28,3 @@ main :: fn() needs Out {
     print("{}\n", @atomic_xor(&pk, -1, .SeqCst));
     print("{}\n", pk)
 }
-// syntax: revised

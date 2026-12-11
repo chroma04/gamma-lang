@@ -130,4 +130,3 @@ main :: fn() needs Out {
     }
     print("round trips: {} values, {} failed\n", count + cases.len, bad)
 }
-// syntax: revised

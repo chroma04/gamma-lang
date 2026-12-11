@@ -42,4 +42,3 @@ main :: fn() needs Out {
     if v? := q => v.show();
     print("{}\n", cfg.find("web") and s => s.name.len)
 }
-// syntax: revised

@@ -50,4 +50,3 @@ main :: fn() {
     _ = IV3(Vec3(1, 2, 3)); //~ ERROR cannot convert `#vec [3]f32` to `#vec [3]i32`
     _ = [2]f32(a) //~ ERROR cannot convert `#vec [3]f32` to `[2]f32`
 }
-// syntax: revised

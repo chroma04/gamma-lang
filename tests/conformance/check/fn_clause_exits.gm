@@ -26,4 +26,3 @@ k :: fn() -> u32 {
 }
 
 main :: fn() {}
-// syntax: revised

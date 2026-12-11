@@ -272,4 +272,3 @@ main :: fn() needs Out {
     print("{}\n", time.format_duration(time.secs(90), buf[..]));
     print("{}\n", time.format_duration(time.ms(1500).plus(time.us(250)), buf[..]))
 }
-// syntax: revised

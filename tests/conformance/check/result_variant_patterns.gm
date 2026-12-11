@@ -2,7 +2,7 @@
 // A result or an optional is not a union: `.Ok`, `.Err`, `.Some` and `.None`
 // patterns are reported with how such values are matched (§9.3), and the match
 // is not also reported as not exhaustive.
-// syntax: revised
+
 ParseError :: enum { Empty, BadDigit }
 
 parse :: fn(s: string) -> ParseError!u32 => if s.len > 0 { 1 } else { !.Empty }

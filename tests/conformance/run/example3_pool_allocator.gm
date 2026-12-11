@@ -125,4 +125,3 @@ main :: fn() needs Out + Alloc {
         print("after reset {} used {}\n", d.len, fb.bytes_used())
     }
 }
-// syntax: revised

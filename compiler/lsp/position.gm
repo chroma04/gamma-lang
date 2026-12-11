@@ -1,6 +1,6 @@
 //! Conversions between byte offsets and LSP positions (a line and a character, counted
 //! in UTF-16 code units by default, or in bytes when the client offers UTF-8).
-// syntax: revised
+
 /// How the characters of a line are counted.
 pub Encoding :: enum { Utf8, Utf16 }
 

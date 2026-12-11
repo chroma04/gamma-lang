@@ -4,7 +4,7 @@
 //! repository has `lib/std`, `lib/core`, `runtime`, and the documents in its root and `docs/`
 //! (`manual.doc_path`), and a compiler built in it lives two levels down (`target/<dir>/`).
 //! Both work without environment variables.
-// syntax: revised
+
 load :: import "../load"
 
 /// The directory of the standard library: `$GAMMA_STD`, or else `lib/gamma/std` next to

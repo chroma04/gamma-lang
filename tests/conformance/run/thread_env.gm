@@ -23,4 +23,3 @@ main :: fn() needs Out + Sys {
     t.join();
     print("not reached: main is stopped\n")
 }
-// syntax: revised

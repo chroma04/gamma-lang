@@ -20,7 +20,7 @@
 //!
 //! Each algorithm is a module of its own (their functions share names), reachable through
 //! this one or imported directly (`std/hash/sha256`).
-// syntax: revised
+
 /// Adler-32 (RFC 1950, the checksum of zlib).
 pub adler32 :: import "./adler32"
 

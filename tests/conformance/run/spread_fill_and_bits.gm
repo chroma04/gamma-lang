@@ -21,4 +21,3 @@ main :: fn() needs Out {
     copy := Mode(..m);
     print("{} {} {} {}\n", m.on, m.level, copy.level, u8(Mode(..0xFF)))
 }
-// syntax: revised

@@ -1,5 +1,4 @@
-// syntax: revised
-// Declarations in the revised syntax: enums with payloads (§5.11), untagged unions
+// Declarations: enums with payloads (§5.11), untagged unions
 // (§5.11.1), comma-separated fields, operations and clauses, typed constants (§4.1),
 // stacked match alternatives and `where` guards (§8.6), `resume(k, v)` and `@target`.
 

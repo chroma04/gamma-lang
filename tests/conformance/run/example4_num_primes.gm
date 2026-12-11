@@ -254,4 +254,3 @@ main :: fn() needs Out {
     }
     print("euler's theorem holds: {}\n", ok)
 }
-// syntax: revised

@@ -13,4 +13,3 @@ main :: fn() needs Out {
     q: also.Point = p;                    // one module, one type
     print("{}\n", q is p)
 }
-// syntax: revised

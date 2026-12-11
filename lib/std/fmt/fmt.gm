@@ -16,7 +16,7 @@
 //! Floats are converted exactly: the binary value of the `f64` is expanded to its full
 //! decimal expansion with fixed-size integer arithmetic and then rounded half to even, so
 //! results agree with C's `printf("%.*f")`, `%.*e` and `%.*g` in glibc.
-// syntax: revised
+
 // ---------------------------------------------------------------------------------
 // Integers
 // ---------------------------------------------------------------------------------

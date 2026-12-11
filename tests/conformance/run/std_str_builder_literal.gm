@@ -8,4 +8,3 @@ main :: fn() needs Out {
     b.write(" {}", 7);
     print("{}\n", b.str())
 }
-// syntax: revised

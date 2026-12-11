@@ -6,4 +6,3 @@ main :: fn() needs Alloc + Out {
     huge := make(u64, @max_value(usize) / 4);
     print("{}\n", huge.len)
 }
-// syntax: revised

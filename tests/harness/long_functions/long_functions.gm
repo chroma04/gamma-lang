@@ -3,7 +3,7 @@
 //! the frame. These tests build such functions with every kind
 //! of exit that can leave a run (`break`, `continue`, `return`, `try`, an `esc` clause's
 //! `break`, a `with … on` body ending) and compare the native program with the interpreter.
-// syntax: revised
+
 kit :: import "../kit"
 str :: import "std/str"
 

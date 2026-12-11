@@ -1,5 +1,5 @@
 //! The playground's example list, emitted as `assets/examples.js`.
-// syntax: revised
+
 arena :: import "std/arena"
 fs :: import "std/fs"
 str :: import "std/str"

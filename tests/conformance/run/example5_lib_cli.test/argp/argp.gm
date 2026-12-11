@@ -38,4 +38,3 @@ pub parse_or_exit :: fn(sp: ^const Spec) -> Matches needs Env + Alloc + Out {
         }
     }
 }
-// syntax: revised

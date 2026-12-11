@@ -45,4 +45,3 @@ main :: fn() needs Out {
         print("{}\n", c.total())
     }
 }
-// syntax: revised

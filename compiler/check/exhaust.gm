@@ -1,7 +1,7 @@
 // Exhaustiveness and reachability of `match` arms (§8.6), by the usefulness algorithm
 // over deconstructed patterns. Integer patterns are
 // handled by splitting the type's range at the boundaries of the ranges in a column.
-// syntax: revised
+
 Int :: bigint.Int
 
 Ctor :: enum {

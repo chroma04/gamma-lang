@@ -1,7 +1,7 @@
 // `@stack_size` against the frames the C compiler reports: GCC's `-fcallgraph-info=su`
 // gives each function's frame size and its direct calls, so the deepest chain of real
 // frames from a function can be added up and compared with the compiler's bound.
-// syntax: revised
+
 hash_map :: import "std/collections/hash_map"
 
 /// The bytes of a fiber stack that `@stack_size` sets aside for the run time and its own

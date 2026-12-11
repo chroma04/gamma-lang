@@ -7,7 +7,7 @@
 // must satisfy all of them. A revision that is chosen, and whose own dependencies then add
 // a requirement it does not satisfy, makes the walk start over with the larger set of
 // requirements. Requirements only grow, so the walk ends.
-// syntax: revised
+
 arena :: import "std/arena"
 fs :: import "std/fs"
 load :: import "../load"

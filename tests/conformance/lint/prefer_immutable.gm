@@ -1,7 +1,7 @@
 // A variable that is never assigned could be a `::` binding. The rule is off by default.
 //! stage: lint
 //! lint: --warn=prefer-immutable
-// syntax: revised
+
 Counter :: struct { n: u32 }
 
 bump :: fn(self: ^Counter) { self.n += 1 }

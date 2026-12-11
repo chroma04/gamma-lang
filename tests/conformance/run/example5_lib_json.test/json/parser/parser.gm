@@ -308,4 +308,3 @@ string_value :: fn(p: ^Parser) -> Error!string needs Alloc {
     _ = try scan_string(p, buf, true);
     return buf
 }
-// syntax: revised

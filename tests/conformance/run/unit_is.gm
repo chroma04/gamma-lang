@@ -10,4 +10,3 @@ handler Log for ^S { note(self, m) => { self.n += 1 } }
 main :: fn() needs Out {
     print("{} {} {}\n", f(true) is (), f(false) is not (), () is ())
 }
-// syntax: revised

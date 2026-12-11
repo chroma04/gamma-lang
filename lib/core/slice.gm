@@ -1,7 +1,7 @@
 // core/slice: the builtin methods of arrays and slices that are written in Gamma
 // (§21.3). `a.sort()` calls `sort(a[..])` here; nothing is re-exported to the
 // universe scope. All sorts are in place and allocate nothing.
-// syntax: revised
+
 /// Exchanges the elements at `i` and `j`.
 pub swap :: fn(T: type, s: []T, i, j: usize) {
     t := s[i];

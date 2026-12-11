@@ -32,4 +32,3 @@ pub label :: fn(c: Category) -> string => match c {
     .Food => "food",
     .Toy => "toy",
 }
-// syntax: revised

@@ -6,7 +6,7 @@
 //! fixed order so the output never depends on how the threads were scheduled.
 //!
 //! Run from the examples/ directory:  gamma run threads.gm      (or: gamma test threads.gm)
-// syntax: revised
+
 thread :: import "std/thread"
 
 LIMIT :: 20000

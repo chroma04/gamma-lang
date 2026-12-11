@@ -156,4 +156,3 @@ test "convert a PPM to a gray, half-size PNG and back" {
     expect_eq(loaded.pixels[0], image.rgb(60, 60, 60));
     expect_eq(loaded.pixels[1], image.rgb(23, 23, 23))
 }
-// syntax: revised

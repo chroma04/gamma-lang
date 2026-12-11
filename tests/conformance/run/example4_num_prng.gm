@@ -193,4 +193,3 @@ main :: fn() needs Out {
         row = (row <<% 1) ~ (row >> 1)
     }
 }
-// syntax: revised

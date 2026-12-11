@@ -13,4 +13,3 @@ main :: fn() needs Out {
     print("{}\n", to_u(T: i32, -1));
     print("{}\n", from_u(f32, 0x3f800000))
 }
-// syntax: revised

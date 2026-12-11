@@ -11,4 +11,3 @@ main :: fn() {
     _ = @size_of(Grow(u8));
     _ = @size_of(Fine(u8))
 }
-// syntax: revised

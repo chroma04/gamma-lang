@@ -23,7 +23,7 @@
 //! are compensated (Neumaier), so adding many values of different sizes loses nothing to
 //! rounding order. Statistics of no data, and those that need two values, are `null`
 //! rather than NaN; a NaN in the data gives NaN results.
-// syntax: revised
+
 math :: import "std/math"
 
 /// Count, mean, spread and extremes of the values added so far. Start one with

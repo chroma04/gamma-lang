@@ -144,4 +144,3 @@ main :: fn() needs Alloc + Out {
     zbad.items[zbad.items.len - 1] ~= 0x10;
     print("  adler {}\n", compress.zlib_decompress(zbad.items, &out))
 }
-// syntax: revised

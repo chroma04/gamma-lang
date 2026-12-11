@@ -99,4 +99,3 @@ main :: fn() needs Out + Alloc {
         print("{} {}\n", d.try_send(3), d.recv())
     }
 }
-// syntax: revised

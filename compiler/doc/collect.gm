@@ -1,5 +1,5 @@
 // Reading a module: its public declarations, signatures and documentation.
-// syntax: revised
+
 ast :: import "../ast"
 diag :: import "../diag"
 fs :: import "std/fs"

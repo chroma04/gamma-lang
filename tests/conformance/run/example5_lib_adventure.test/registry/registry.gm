@@ -37,4 +37,3 @@ pub view :: fn(T: type, r: ^const Registry(T), id: u16) -> ?^const T {
 }
 
 pub len :: fn(T: type, r: ^const Registry(T)) -> usize => r.items.items.len
-// syntax: revised

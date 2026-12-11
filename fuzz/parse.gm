@@ -1,6 +1,6 @@
 //! Lexes and parses arbitrary text, with and without error recovery. Diagnostics are
 //! fine; traps and hangs are bugs.
-// syntax: revised
+
 c :: import "std/c"
 ast :: import "gammac/ast"
 diag :: import "gammac/diag"

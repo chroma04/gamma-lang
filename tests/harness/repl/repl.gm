@@ -1,6 +1,6 @@
 //! Tests of `gamma repl`, driven through pipes: stdin is not a terminal, so the REPL prints
 //! no banner and no prompts, only what the inputs print.
-// syntax: revised
+
 kit :: import "../kit"
 str :: import "std/str"
 

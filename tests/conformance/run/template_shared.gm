@@ -69,4 +69,3 @@ main :: fn() needs Out + Alloc {
         print("{}\n", r)
     }
 }
-// syntax: revised

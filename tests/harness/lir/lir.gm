@@ -8,7 +8,7 @@
 //!   nothing may be left to TIR (a `tir` instruction), which the interpreter cannot run.
 //!   A program the checker rejects (a test of a compile error) is skipped. Each program is a
 //!   test, named `lowers/<path>`.
-// syntax: revised
+
 fs :: import "std/fs"
 kit :: import "../kit"
 path :: import "std/path"

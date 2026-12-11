@@ -1,6 +1,6 @@
 //! Source files and locations: the text of each file, byte spans into it, and the
 //! translation of a byte offset into a line and column for messages.
-// syntax: revised
+
 /// A file in a `SourceMap`, by its index.
 pub FileId :: u32
 
@@ -38,9 +38,6 @@ pub SourceFile :: struct {
     line_starts: List(u32),
     /// True if every byte is ASCII, so that columns count bytes.
     ascii: bool,
-    /// True if the file is in the revised syntax (`syntax.SYNTAX_MARKER`), which the
-    /// checker reads by some rules of its own while the sources move to it.
-    pub revised: bool = false,
 }
 
 /// A line and a column, both counting from 1. The column counts characters (Unicode
@@ -80,10 +77,6 @@ pub add :: fn(sm: ^SourceMap, path_as_given, text: string) -> FileId needs Alloc
     sm.files.push(SourceFile(path: path, text: text, line_starts: starts, ascii: ascii));
     return (sm.files.len - 1).to(u32)
 }
-
-/// Whether the file with id `id` is in the revised syntax; `false` for an id that names
-/// no file, such as that of `DUMMY`.
-pub is_revised :: fn(sm: ^const SourceMap, id: FileId) -> bool => usize(id) >= sm.files.len or sm.files[id].revised
 
 /// The file with id `id`.
 pub file :: fn(sm: ^const SourceMap, id: FileId) -> ^const SourceFile => &sm.files[id]

@@ -204,4 +204,3 @@ main :: fn() needs Alloc + Out {
     agree("[^a]b+", mixed.items);
     agree("(b+)a", mixed.items)
 }
-// syntax: revised

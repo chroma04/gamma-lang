@@ -83,4 +83,3 @@ test "resizing a block of an older arena chunk" {
     expect(not al.vt.resize(al.data, first, 100, 200, 8), "growing is refused");
     _ = big
 }
-// syntax: revised

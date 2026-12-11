@@ -20,7 +20,7 @@
 //!
 //! Every helper obtains its bits by calling `fill` once or more, so any handler of `Rand`
 //! works. The generator is not suitable for cryptography.
-// syntax: revised
+
 math :: import "std/math"
 
 // ---------------------------------------------------------------------------------

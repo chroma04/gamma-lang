@@ -74,4 +74,3 @@ main :: fn() needs Out + Alloc {
     for j in jobs { total += j.result }
     print("total {}\n", total)
 }
-// syntax: revised

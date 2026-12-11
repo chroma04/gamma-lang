@@ -1,5 +1,5 @@
 // Jumps (§8.5): `return`, `break` and `continue`, and where they go.
-// syntax: revised
+
 return_expr :: fn(cx: ^FnCx, v: ?^ast.Expr, span: source.Span) -> ^Expr needs Load {
     if cx.in_defer { cx.error(span, "`return` is not allowed in a deferred statement") }
     target := cx.return_target();

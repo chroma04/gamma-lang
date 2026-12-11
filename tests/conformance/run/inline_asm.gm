@@ -1,5 +1,5 @@
 // Inline assembly (§19.5). Programs using it run natively.
-// syntax: revised
+
 when @target.arch is .X86_64 {
     add :: fn(a, b: u32) -> u32 needs Sys {
         r := a;

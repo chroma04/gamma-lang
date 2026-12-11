@@ -1,6 +1,6 @@
 // Tests of the cache of fetched packages (read-only checkouts, `gamma cache`), of symbolic
 // links in checkouts, and of the language server's use of fetched dependencies.
-// syntax: revised
+
 kit :: import "../kit"
 lsp :: import "../lsp"
 fs :: import "std/fs"

@@ -1,7 +1,7 @@
 // Making sure that what a compile-time evaluation runs is checked: the bodies of the
 // functions it can reach are checked now if they are still pending, and the instances
 // of generic functions it calls are produced.
-// syntax: revised
+
 hash_map :: import "std/collections/hash_map"
 
 /// Makes sure every function reachable from `e` has a body. Returns `false` if one of

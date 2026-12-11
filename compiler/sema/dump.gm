@@ -1,5 +1,5 @@
 // The declarations of a program as `gamma decls` prints them.
-// syntax: revised
+
 /// The modules loaded, other than the core library's, in load order, each with its
 /// declarations in declaration order and what each denotes:
 ///

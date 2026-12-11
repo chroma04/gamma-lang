@@ -19,4 +19,3 @@ main :: fn() -> IoError!() needs Out + Sys {
     b.join();
     print("main's copy {}, shared {}\n", mine, shared)
 }
-// syntax: revised

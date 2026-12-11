@@ -18,7 +18,7 @@
 //! of `if`, `while`, `for`, `match`, `with` and `when` (A.7 rule 4), `no_and` in one part
 //! of a condition, and `in_index` inside `[ ]`, so that `a[lo..]` may leave out its
 //! upper bound. Parentheses, brackets and blocks clear them.
-// syntax: revised
+
 ast :: import "../ast"
 diag :: import "../diag"
 source :: import "../source"
@@ -69,7 +69,7 @@ Parser :: struct {
     ids: ^ast.NodeId,
     diags: ^diag.Diagnostics,
     pos: usize,
-    /// The end of the last consumed token that is not a newline.
+    /// The end of the last consumed token.
     last_hi: u32,
     /// The labels of the enclosing `while`, `for` and `with`, innermost last (A.7 rule 11).
     labels: List(string),
@@ -86,8 +86,6 @@ Parser :: struct {
     /// Keywords already reported as misused names; later uses of the same word in an
     /// expression are read as that name, so one mistake gives one error.
     kw_names: List(syntax.Keyword),
-    /// The file is in the revised syntax (`syntax.SYNTAX_MARKER`, revised.gm).
-    revised: bool,
     /// Whether the body of the handler clause last parsed began with a block-like form.
     item_block_like: bool = false,
     /// The `and` or `or` whose capture body is being parsed: the body continues its
@@ -116,7 +114,6 @@ pub parse_file :: fn(file: source.FileId, lexed: ^const syntax.LexOutput, ids: ^
         spec_waste: 0,
         spec_limit: toks.len * 50 + 1000,
         kw_names: list(syntax.Keyword),
-        revised: lexed.revised,
     );
     items := p.parse_file_items();
     end := if t? := toks.last() { t.span.hi } else { 0 };
@@ -143,7 +140,7 @@ bump :: fn(p: ^Parser) -> syntax.Token {
     t := p.tok()^;
     if t.kind is not .Eof {
         p.pos += 1;
-        if t.kind is not .Newline { p.last_hi = t.span.hi }
+        p.last_hi = t.span.hi
     }
     return t
 }
@@ -172,8 +169,6 @@ eat_kw :: fn(p: ^Parser, k: syntax.Keyword) -> bool {
 }
 
 at_eof :: fn(p: ^const Parser) -> bool => p.kind() is .Eof
-
-at_newline :: fn(p: ^const Parser) -> bool => p.kind() is .Newline
 
 /// True if the current token is the contextual keyword `word`.
 at_word :: fn(p: ^const Parser, word: string) -> bool => match p.nth(0) {
@@ -215,10 +210,6 @@ bump_reported_kw_name :: fn(p: ^Parser) -> ast.Ident {
     t := p.bump();
     .Keyword(k) := t.kind else return ast.Ident(name: "", span: t.span);
     return ast.Ident(name: syntax.keyword_text(k), span: t.span)
-}
-
-skip_newlines :: fn(p: ^Parser) {
-    while p.at_newline() { _ = p.bump() }
 }
 
 /// Consumes an identifier or `_`.
@@ -302,44 +293,6 @@ expect_kw :: fn(p: ^Parser, k: syntax.Keyword, ctx: string) -> Abort!source.Span
     return !p.expected(str.format("`{}` {}", syntax.keyword_text(k), ctx))
 }
 
-/// Skips to the end of the current statement or declaration: stops before a newline or
-/// an unmatched `}` (neither is consumed), or at the end of the file. In the revised
-/// syntax, see `recover_revised`.
-recover_to_stmt_end :: fn(p: ^Parser) {
-    if p.revised { return p.recover_revised() }
-    depth: usize = 0;
-    while true {
-        match p.kind() {
-            .Eof => return,
-            .Newline where depth is 0 => return,
-            .Punct(.LBrace) => { depth += 1 }
-            .Punct(.RBrace) => {
-                if depth is 0 { return }
-                depth -= 1
-            }
-            _ => {}
-        }
-        _ = p.bump()
-    }
-}
-
-/// Checks that a statement-like construct ends at a newline, `}` or the end of the
-/// file; otherwise reports an error and skips the rest of the line.
-expect_terminator :: fn(p: ^Parser, what: string) needs Alloc {
-    if p.kind() in (.Newline, .Eof, .Punct(.RBrace)) { return }
-    at := p.span();
-    d := diag.error(at, str.format("expected a newline or `;` after {}, found {}", what, syntax.describe(p.kind())));
-    // A comma at the end of a line, as other languages put after match arms.
-    if p.at(.Comma) {
-        next := p.toks[(p.pos + 1).min(p.toks.len - 1)].span.lo;
-        i := p.joined_lines.binary_search(at.hi).at;
-        at_line_end := if o? := p.joined_lines.get(i) { o < next } else { false };
-        if at_line_end or p.nth(1) in (.Eof, .Punct(.RBrace)) { d.add_fix("remove the `,`", at, "") }
-    }
-    _ = p.fail_diag(d);
-    p.recover_to_stmt_end()
-}
-
 // ---------------------------------------------------------------------------------
 // Speculation, nesting, restrictions
 // ---------------------------------------------------------------------------------
@@ -387,9 +340,8 @@ restore :: fn(p: ^Parser, s: Snapshot) {
     p.restr = s.restr
 }
 
-/// Whether a `:=` follows on this line outside brackets, as it does after the pattern of a
-/// binding (a pattern holds no line break and no brace): where none does, a pattern need
-/// not be tried.
+/// Whether a `:=` follows in this element outside brackets, as it does after the pattern
+/// of a binding (a pattern holds no brace): where none does, a pattern need not be tried.
 binds_ahead :: fn(p: ^const Parser) -> bool {
     depth: usize = 0;
     i := p.pos;
@@ -405,11 +357,10 @@ binds_ahead :: fn(p: ^const Parser) -> bool {
                 .ColonEq => if depth is 0 { return true }
                 _ => {}
             }
-            .Newline => if depth is 0 { return false }
             .Eof => return false,
             _ => {}
         }
-        if depth is 0 and p.revised and p.toks[i].kind in (.Punct(.Semi), .Punct(.Comma), .Punct(.FatArrow)) { return false }
+        if depth is 0 and p.toks[i].kind in (.Punct(.Semi), .Punct(.Comma), .Punct(.FatArrow)) { return false }
         i += 1
     }
     return false
@@ -470,7 +421,6 @@ box :: fn(e: ast.Expr) -> ^ast.Expr needs Alloc => new(e)
 parse_file_items :: fn(p: ^Parser) -> []ast.Item needs Alloc {
     items := list(ast.Item);
     while true {
-        p.skip_newlines();
         if p.at_eof() { break }
         before := p.pos;
         if p.at(.RBrace) {
@@ -481,10 +431,8 @@ parse_file_items :: fn(p: ^Parser) -> []ast.Item needs Alloc {
         if item! := p.parse_item() {
             items.push(item);
             p.end_member(null, false, "the declaration")
-        } else if p.revised {
-            p.recover_to_declaration()
         } else {
-            p.recover_to_stmt_end()
+            p.recover_to_declaration()
         }
         if p.pos is before { _ = p.bump() }
     }

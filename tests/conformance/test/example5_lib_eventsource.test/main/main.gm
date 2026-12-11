@@ -80,4 +80,3 @@ test "closing needs an empty account" {
     });
     expect(bank.balance(&l.state, 1) is null)
 }
-// syntax: revised

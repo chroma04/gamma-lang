@@ -197,4 +197,3 @@ main :: fn() needs Out + Alloc {
         print("{}: {} {} {}\n", s, time.format_date(d.date, buf[..]), i32(d.hour) * 10000 + i32(d.minute) * 100 + i32(d.second), zone.secs_from_datetime(d) is s)
     }
 }
-// syntax: revised

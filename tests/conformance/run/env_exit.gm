@@ -8,4 +8,3 @@ main :: fn() needs Out + Env {
     print("{}\n", missing);
     Env.exit(3)
 }
-// syntax: revised

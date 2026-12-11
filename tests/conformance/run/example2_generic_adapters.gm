@@ -26,4 +26,3 @@ main :: fn() needs Out {
     for x in scaled() { print("{} ", x) }
     print("\n")
 }
-// syntax: revised

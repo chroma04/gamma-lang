@@ -160,4 +160,3 @@ main :: fn() needs Out + Alloc {
     }
     return ()
 }
-// syntax: revised

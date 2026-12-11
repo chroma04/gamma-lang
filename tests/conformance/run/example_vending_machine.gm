@@ -136,4 +136,3 @@ main :: fn() needs Out {
     print("{} {} {}\n", Coin.Dime, Event.Insert(.Nickel), State.Dispensing(item: .Candy, change: 5));
     print("{} {}\n", Coin.from_tag(25), Coin.from_tag(7))
 }
-// syntax: revised

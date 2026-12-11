@@ -26,4 +26,3 @@ main :: fn() needs Out {
     w := Word(text: "w");
     print("{} {} {}\n", Flavor.Spicy, w.size, w.tag)
 }
-// syntax: revised

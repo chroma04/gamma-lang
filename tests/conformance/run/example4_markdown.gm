@@ -369,4 +369,3 @@ main :: fn() needs Out {
     }
     print("-- {} non-ASCII characters in {} source bytes\n", chars, text.len)
 }
-// syntax: revised

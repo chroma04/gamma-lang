@@ -16,7 +16,7 @@
 //!     expect_eq(path.clean("a//b/./c/../d", buf[..]), "a/b/d")
 //! }
 //! ```
-// syntax: revised
+
 /// The path separator.
 pub SEP :: '/'
 

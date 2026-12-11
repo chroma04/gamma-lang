@@ -98,4 +98,3 @@ main :: fn() needs Out + Sys {
     libc.qsort(&recs, recs.len, @size_of(Rec), cmp_rec);
     for r in recs { print("{} {}\n", r.key, r.weight) }
 }
-// syntax: revised

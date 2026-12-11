@@ -8,4 +8,3 @@ main :: fn() needs Out {
     p := &h; //~ ERROR cannot be the target of `&`
     with h { Log.log("ok") }
 }
-// syntax: revised

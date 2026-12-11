@@ -48,4 +48,3 @@ test "allocation is balanced" {
     expect(p^ is 3)
 }
 //! safe: skip Debug builds name the test in failure locations
-// syntax: revised

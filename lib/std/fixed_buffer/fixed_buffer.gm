@@ -13,7 +13,7 @@
 //!     expect(fb.bytes_used() >= 40)
 //! }
 //! ```
-// syntax: revised
+
 /// The address `p` rounded up to a multiple of `align` (a power of two).
 align_up :: fn(p: usize, align: usize) -> usize => (p + (align - 1)) & ~(align - 1)
 

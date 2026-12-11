@@ -69,4 +69,3 @@ main :: fn() needs Out + Alloc {
     with &stdout { json.pretty(&d2, 4) }
     print("\n")
 }
-// syntax: revised

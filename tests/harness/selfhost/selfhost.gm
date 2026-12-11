@@ -2,7 +2,7 @@
 //! (`GAMMA_TEST_COMPILER`), compiles its own sources to a fixed point, its unit tests pass,
 //! its sources and those of the harness are formatted, the split C form of the bootstrap
 //! seed builds and its objects are taken by a build, and a packaged release runs from its installed layout.
-// syntax: revised
+
 driver :: import "gammac/driver"
 load :: import "gammac/load"
 pkg :: import "gammac/pkg"

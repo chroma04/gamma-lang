@@ -154,4 +154,3 @@ main :: fn() needs Out {
     print("{}\n", big_fast);
     print("big equal: {}\n", big_fast is big_slow)
 }
-// syntax: revised

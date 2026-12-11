@@ -91,4 +91,3 @@ main :: fn() needs Out {
     print("take 50 -> {}\n", take(50, 100));
     print("guarded -> {}\n", guarded())
 }
-// syntax: revised

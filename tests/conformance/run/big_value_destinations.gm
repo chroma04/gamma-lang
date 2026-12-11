@@ -125,4 +125,3 @@ main :: fn() needs Out {
     };
     print("closure {}\n", twice(fn(k) => big(k * 2)).a[0])
 }
-// syntax: revised

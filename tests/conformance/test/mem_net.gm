@@ -319,4 +319,3 @@ test "many small messages keep their order" {
     }
     expect(s.recv(buf[..]) is !.WouldBlock)
 }
-// syntax: revised

@@ -17,4 +17,3 @@ main :: fn() needs Out {
     bad := call(fn() -> E!() { try work(false) });
     print("{} {}\n", good is !_, bad is !_)
 }
-// syntax: revised

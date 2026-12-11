@@ -1,6 +1,6 @@
 // Expressions. Every expression is generated for a requested type and fully parenthesized,
 // so the operator-mixing rules of the language never apply.
-// syntax: revised
+
 str :: import "std/str"
 
 ARITH :: [3]string("+", "-", "*")

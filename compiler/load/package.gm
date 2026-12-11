@@ -1,5 +1,5 @@
 //! The names that identify a module in a test report.
-// syntax: revised
+
 /// The path of `module`'s directory relative to its package's root, with `/` separators
 /// (`.` for the root itself), which names it in test reports.
 pub module_label :: fn(l: ^const Loader, module: usize) -> string needs Alloc + Fs {

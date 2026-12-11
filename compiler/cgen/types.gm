@@ -9,7 +9,7 @@
 // with the size and alignment of the Gamma layout. A struct or `#c_union` whose fields are
 // all C-compatible (§19.1) also gets a *mirror*, a C type with the same fields, for the
 // plain C calling convention.
-// syntax: revised
+
 /// How a type is represented in C.
 pub Repr :: enum {
     /// A native integer of `bits` bits stored in a C type of `storage` bytes.

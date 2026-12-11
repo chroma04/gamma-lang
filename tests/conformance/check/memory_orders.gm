@@ -11,4 +11,3 @@ main :: fn() {
     @atomic_store(&x, 7, .Release);
     _ = @atomic_add(&x, 1, .AcqRel)
 }
-// syntax: revised

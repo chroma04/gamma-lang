@@ -26,4 +26,3 @@ pub len :: fn(T: type, const N: usize, q: ^const Queue(T, N)) -> usize => q.coun
 pub items :: fn(T: type, const N: usize, q: ^const Queue(T, N)) needs Yield(T) {
     for i in 0..q.count { yield(q.buf[(q.head + i) % N]) }
 }
-// syntax: revised

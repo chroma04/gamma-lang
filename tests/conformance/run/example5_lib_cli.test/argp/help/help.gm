@@ -81,4 +81,3 @@ pub help :: fn(sp: ^const spec.Spec) needs Out {
     }
     print("  {}  {}\n", fmt.pad_right("-h, --help", width, ' ', pad[..]), "Show this help")
 }
-// syntax: revised

@@ -159,4 +159,3 @@ test "words splits on everything but letters, digits and apostrophes" {
     for _ in words("  one--two, three\n\tfour's ") { n += 1 }
     expect_eq(n, 4)
 }
-// syntax: revised

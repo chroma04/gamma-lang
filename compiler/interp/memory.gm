@@ -14,7 +14,7 @@
 // Once every slot of a page is dead the page is retired, and all but the newest retired
 // tombstones are dropped, after which stale pointers into them are reported as unmapped
 // addresses.
-// syntax: revised
+
 PAGE_BITS :: u64(12)
 PAGE :: u64(4096)
 /// The smallest slot is 16 bytes, the largest half a page.

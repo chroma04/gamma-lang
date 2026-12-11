@@ -1,6 +1,6 @@
 // `gamma.toml` and `gamma.lock` are read with std/toml. This file turns its byte offsets
 // into the lines and columns that messages show.
-// syntax: revised
+
 toml :: import "std/toml"
 
 /// What went wrong, and where.

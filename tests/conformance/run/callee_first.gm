@@ -17,4 +17,3 @@ main :: fn() needs Out {
     o := Ops(f: dbl);
     print("{}\n", o.f(swap_op(&o)))
 }
-// syntax: revised

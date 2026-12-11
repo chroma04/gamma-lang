@@ -232,4 +232,3 @@ main :: fn() needs Out + Alloc {
     }
     print("{} of {} lines ok, {} definitions, {} variables\n", ok, lines.len, store.defs, store.vars.len())
 }
-// syntax: revised

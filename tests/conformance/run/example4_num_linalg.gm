@@ -210,4 +210,3 @@ main :: fn() needs Out {
     gt := transpose(N: 2, M: 2, &g);
     print("symmetric: {}\n", g.a is gt.a)
 }
-// syntax: revised

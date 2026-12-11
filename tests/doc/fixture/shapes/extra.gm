@@ -1,5 +1,5 @@
 //! A second file of the module. Files are read in name order, so this one comes first.
-// syntax: revised
+
 /// The unit square.
 pub unit_square :: fn() -> Shape => .Square(1.0)
 

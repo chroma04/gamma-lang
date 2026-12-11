@@ -17,7 +17,7 @@
 //!
 //! Grapheme clusters are the extended grapheme clusters of Unicode Standard Annex #29,
 //! "Unicode Text Segmentation", for the Unicode version in `UNICODE_VERSION`.
-// syntax: revised
+
 // The grapheme class of a code point (`CLASS_RUNS`, generated in tables.gm). The rules
 // of UAX #29 use the Grapheme_Cluster_Break, Extended_Pictographic and
 // Indic_Conjunct_Break properties; each class is one combination of them.

@@ -1,6 +1,6 @@
 // Definitions in the core library: into the source tree when there is one, and into a
 // read-only copy in the cache directory when there is not.
-// syntax: revised
+
 kit :: import "../kit"
 path :: import "std/path"
 str :: import "std/str"

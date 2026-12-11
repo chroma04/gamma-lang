@@ -94,4 +94,3 @@ pub total_value :: fn(s: ^const Store) -> u64 {
     for i in 0..s.items.items.len { total += model.value(&s.items.items[i]) }
     return total
 }
-// syntax: revised

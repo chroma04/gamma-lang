@@ -8,4 +8,3 @@ main :: fn() needs Out {
     v := IV3(1, 2, 2147483647);
     print("{}\n", v + IV3(..1))
 }
-// syntax: revised

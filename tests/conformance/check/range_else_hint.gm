@@ -4,4 +4,3 @@ main :: fn() {
     w: i32 = 3;
     s := buf[0..w.checked(usize) or trap("neg")] //~ ERROR range bounds have different types //~ NOTE `or` binds more loosely than `..`
 }
-// syntax: revised

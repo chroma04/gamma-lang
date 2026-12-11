@@ -1,6 +1,6 @@
 //! stage: parse
 // 7.5: comparisons do not chain; ranges are non-associative.
-// syntax: revised
+
 f :: fn() {
     a := x < y < z; //~ ERROR comparison operators cannot be chained
     b := x is y is z; //~ ERROR comparison operators cannot be chained

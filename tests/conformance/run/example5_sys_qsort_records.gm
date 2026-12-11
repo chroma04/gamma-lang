@@ -106,4 +106,3 @@ main :: fn() needs Out + Sys {
     print("rotated {} {} {}\n", b[0].key is a[N - 1].key, b[1].key is a[0].key, b[N - 1].key is a[N - 2].key);
     print("orig untouched {}\n", libc.memcmp(&orig, &recs, @size_of(Rec) * N) is 0)
 }
-// syntax: revised

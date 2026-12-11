@@ -38,4 +38,3 @@ main :: fn() needs Out {
     }
     show([32]u8(big.swizzle(idx))[..])
 }
-// syntax: revised

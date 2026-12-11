@@ -107,4 +107,3 @@ test "convert" {
     expect(convert("a,b\n1\n", &out, 0) is !.Ragged(2));
     expect(convert("a\n\"open\n", &out, 0) is !.Csv(_))
 }
-// syntax: revised

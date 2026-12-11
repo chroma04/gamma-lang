@@ -8,7 +8,7 @@
 //!
 //!     gamma run nbody.gm
 //!     gamma run --backend=c nbody.gm 100000
-// syntax: revised
+
 str :: import "std/str"
 math :: import "std/math"
 

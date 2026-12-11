@@ -3,4 +3,3 @@
 main :: fn() {
     if x = 1 { }                      //~ ERROR to compare values, use `is`
 }
-// syntax: revised

@@ -6,4 +6,3 @@ main :: fn() needs Out {
     c := (?u8, i32)(null, 4);
     print("{} {} {}\n", a, b, c)
 }
-// syntax: revised

@@ -6,7 +6,7 @@
 // The error-free transformations are those of Knuth, Dekker and Bailey ("QD
 // library"). There is no fused multiply-add, so products are split with
 // Dekker's method; arguments must stay below 2**995 in magnitude.
-// syntax: revised
+
 // a + b = s + e exactly.
 two_sum :: fn(a: f64, b: f64) -> (f64, f64) {
     s := a + b;

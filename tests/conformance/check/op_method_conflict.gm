@@ -16,4 +16,3 @@ Other :: struct { n: i32 }
 E :: effect { close: fn(o: Other) }
 
 main :: fn() {}
-// syntax: revised

@@ -33,4 +33,3 @@ main :: fn() needs Out {
         print("{}\n", v)
     }
 }
-// syntax: revised

@@ -66,4 +66,3 @@ main :: fn() needs Out {
         print("calls {}\n", d.calls)
     }
 }
-// syntax: revised

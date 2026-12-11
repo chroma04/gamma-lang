@@ -16,4 +16,3 @@ main :: fn() needs Out {
     }
     for t in tasks { print("{} {}\n", t.done, t.name) }
 }
-// syntax: revised

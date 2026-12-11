@@ -6,7 +6,7 @@
 //!
 //!     gamma run rosetta.gm
 //!     gamma test rosetta.gm
-// syntax: revised
+
 arena :: import "std/arena"
 
 /// FizzBuzz: the numbers 1 to n, with multiples of 3 as "Fizz", of 5 as "Buzz" and of both as

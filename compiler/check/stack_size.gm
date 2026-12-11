@@ -6,7 +6,7 @@
 // installed by enclosing `with` statements, and the functions passed for parameters and
 // bound to immutable locals. A `with … on` body runs on a fiber of its own, so only its
 // `ctl` clauses count for the function containing it.
-// syntax: revised
+
 /// The smallest fiber stack (§14.1), in bytes.
 MIN_STACK :: u64(16384)
 

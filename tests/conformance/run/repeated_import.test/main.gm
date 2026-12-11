@@ -4,4 +4,3 @@ str :: import "std/str"
 main :: fn() needs Out {
     print("{} {}\n", str.trim("  a  "), shout(" b "))
 }
-// syntax: revised

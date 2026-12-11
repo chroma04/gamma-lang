@@ -9,4 +9,3 @@ main :: fn() needs Out {
     f();
     (fn() { print("ok\n") })()
 }
-// syntax: revised

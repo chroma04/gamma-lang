@@ -69,4 +69,3 @@ main :: fn() needs Out {
     convert();
     print("{}\n", fib(20))
 }
-// syntax: revised

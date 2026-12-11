@@ -1,6 +1,6 @@
 //! A line-oriented calculator. Reads expressions from standard input and prints each result;
 //! `name = expression` stores a variable, and `ans` holds the last result.
-// syntax: revised
+
 io :: import "std/io"
 
 main :: fn() -> u8 needs Out + In + Alloc {

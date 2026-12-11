@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 12.5-12.6: handler literals and handler declarations.
-// syntax: revised
+
 save_quietly :: fn(doc: ^const Doc) -> (IoError!(), u32) needs Fs {
     warnings := 0u32;
     quiet :: handler Log {

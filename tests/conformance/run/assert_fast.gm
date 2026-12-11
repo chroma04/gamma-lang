@@ -9,4 +9,3 @@ main :: fn() needs Out {
     assert(bump(&n), "x");
     print("n={}\n", n)
 }
-// syntax: revised

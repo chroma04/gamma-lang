@@ -8,7 +8,7 @@
 //!
 //! Markdown in comments is passed through: *emphasis*, **strong**, `code` and
 //! [links](https://example.com).
-// syntax: revised
+
 mem :: import "std/fixed_buffer"
 
 /// The number of sides of a triangle.

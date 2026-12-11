@@ -18,7 +18,7 @@
 // deferred statements (`Frame.defers`); leaving a block runs those it pushed, last first:
 // at its end, at a jump out of it, and when the function returns or a flow leaves the body
 // (errdefers then run only as §8.8 says).
-// syntax: revised
+
 /// A compiled body.
 Code :: struct {
     ins: []Ins,

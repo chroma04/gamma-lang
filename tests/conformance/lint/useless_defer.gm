@@ -1,6 +1,6 @@
 // A `defer` or `errdefer` as the last statement of a block does nothing useful.
 //! stage: lint
-// syntax: revised
+
 cleanup :: fn() needs Out { print("cleanup\n") }
 
 f :: fn() needs Out {

@@ -42,4 +42,3 @@ branches :: fn(c: bool) -> i32 {
 }
 
 main :: fn() {}
-// syntax: revised

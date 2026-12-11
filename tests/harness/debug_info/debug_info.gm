@@ -7,7 +7,7 @@
 //! show tuples, tagged unions, slices, optionals and results readably, with and without
 //! the embedded pretty printers; when `lldb` is installed, it must show them too.
 //! Without a usable C compiler (or debugger) the tests are skipped.
-// syntax: revised
+
 kit :: import "../kit"
 fs :: import "std/fs"
 process :: import "std/process"

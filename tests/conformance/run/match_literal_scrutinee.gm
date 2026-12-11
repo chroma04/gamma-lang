@@ -34,4 +34,3 @@ main :: fn() needs Out {
     big: i64 = c;
     print("{} {} {}\n", m, w, big)
 }
-// syntax: revised

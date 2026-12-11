@@ -20,4 +20,3 @@ main :: fn() needs Out {
     libc.qsort(&nums, 3, 4, cmp);
     print("after\n")
 }
-// syntax: revised

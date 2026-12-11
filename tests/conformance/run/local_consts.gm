@@ -16,4 +16,3 @@ main :: fn() needs Out {
     r :: square(n);          // reads a local: evaluated at run time
     print("{} {}\n", r, T)
 }
-// syntax: revised

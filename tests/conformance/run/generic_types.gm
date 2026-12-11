@@ -47,4 +47,3 @@ main :: fn() needs Out {
     n := Tree(f64).Node(left: &l1, right: &l2);
     print("{}\n", sum(&n))
 }
-// syntax: revised

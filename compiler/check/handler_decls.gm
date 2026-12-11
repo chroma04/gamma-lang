@@ -1,7 +1,7 @@
 // Handler declarations `handler E for T needs A { … }` (§12.6): declared before the
 // function bodies are checked, so that `with` finds them, and their clauses checked
 // after. A declaration for a generic type is a template, instantiated per type.
-// syntax: revised
+
 /// Declares the handler declarations of the program and of the libraries it uses.
 declare_handlers :: fn(s: ^Sema) needs Load {
     // A compile-time evaluation may need them before the bodies are checked.

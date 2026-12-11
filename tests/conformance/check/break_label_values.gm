@@ -45,4 +45,3 @@ f :: fn(p: bool) {
 }
 
 main :: fn() {}
-// syntax: revised

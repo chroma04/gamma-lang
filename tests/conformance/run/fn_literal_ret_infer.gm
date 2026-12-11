@@ -47,4 +47,3 @@ main :: fn() needs Out {
     };
     print("{}\n", f(5))
 }
-// syntax: revised

@@ -1,5 +1,5 @@
 // References across the modules of a package and its path dependencies.
-// syntax: revised
+
 json :: import "std/json"
 kit :: import "../kit"
 str :: import "std/str"

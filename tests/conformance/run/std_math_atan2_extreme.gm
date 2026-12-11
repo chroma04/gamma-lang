@@ -14,4 +14,3 @@ main :: fn() needs Out {
     print("{}\n", math.atan2(big, 1.0));
     print("{}\n", math.atan2(5.0e-324, big))
 }
-// syntax: revised

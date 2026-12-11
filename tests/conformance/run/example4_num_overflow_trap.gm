@@ -34,4 +34,3 @@ main :: fn() needs Out {
     print("13! = {}\n", fact_plain(13));
     print("unreachable\n")
 }
-// syntax: revised

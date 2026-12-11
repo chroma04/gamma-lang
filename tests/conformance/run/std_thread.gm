@@ -128,4 +128,3 @@ main :: fn() -> Fail!() needs Out + Sys + Alloc + Clock {
     print("wait_timeout: {} (waited at least 25ms: {})\n", got, waited.to_ms() >= 25);
     print("cpu_count >= 1: {}\n", thread.cpu_count() >= 1)
 }
-// syntax: revised

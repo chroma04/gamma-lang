@@ -4,7 +4,7 @@
 //
 // The table uses open addressing with linear probing over a power-of-two
 // number of slots. Removed entries leave a tombstone until the next growth.
-// syntax: revised
+
 /// One slot of the table: empty, full, or a tombstone.
 Slot :: struct(K, V: type) {
     state: u8,

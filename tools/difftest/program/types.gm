@@ -1,5 +1,5 @@
 // The types of generated programs, and the state of the generator.
-// syntax: revised
+
 rng :: import "../rng"
 str :: import "std/str"
 

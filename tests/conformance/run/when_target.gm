@@ -50,4 +50,3 @@ main :: fn() needs Out {
     print("{} {} {}\n", here.line, here.column, here.function);
     print("{}\n", where_am_i())
 }
-// syntax: revised

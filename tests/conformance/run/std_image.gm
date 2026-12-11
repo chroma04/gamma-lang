@@ -190,4 +190,3 @@ main :: fn() needs Alloc + Out {
     bad.extend(GRAY2[end..]);
     dump("unknown critical chunk", bad.items)
 }
-// syntax: revised

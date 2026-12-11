@@ -1,5 +1,5 @@
 //! Shrinks a program that the back ends disagree on: delta debugging over its lines.
-// syntax: revised
+
 arena :: import "std/arena"
 fs :: import "std/fs"
 path :: import "std/path"

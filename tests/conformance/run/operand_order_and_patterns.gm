@@ -85,4 +85,3 @@ main :: fn() needs Out {
     };
     print("{} {}\n", t, acc.total)
 }
-// syntax: revised

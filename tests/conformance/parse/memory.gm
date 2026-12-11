@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 15.2: allocators.
-// syntax: revised
+
 Allocator :: struct {
     data: rawptr,
     vt:   ^const AllocVtable,

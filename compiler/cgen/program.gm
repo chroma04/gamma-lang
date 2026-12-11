@@ -1,7 +1,7 @@
 // The checked program as the back end sees it (the parts of `tir.Program`
 // that it reads): every function with its signature and body, the ambient effects and
 // the operations that suspend.
-// syntax: revised
+
 /// What kind of body a function has.
 pub FnKind :: enum {
     Named,

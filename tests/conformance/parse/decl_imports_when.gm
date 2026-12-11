@@ -1,7 +1,7 @@
 //! stage: parse
 // Spec 3.2 imports, 3.4 declarations, 3.6 conditional compilation, 3.7 entry
 // point, 3.8 tests, 17.7 static assertions.
-// syntax: revised
+
 io   :: import "std/io"
 util :: import "./util"
 cfg  :: import "../config"

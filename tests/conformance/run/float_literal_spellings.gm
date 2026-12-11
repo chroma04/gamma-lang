@@ -10,4 +10,3 @@ main :: fn() needs Out {
     print("{}\n", 0x1f32);
     print("{}\n", 0xAp+1 + 0x1.8p1)
 }
-// syntax: revised

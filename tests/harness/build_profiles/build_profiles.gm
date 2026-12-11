@@ -3,7 +3,7 @@
 //! (the C sources of packages are compiled into the program) and, for the git
 //! dependency, `git`. Each test has a directory and a cache directory of its own, below
 //! the harness's test directory (see `tests/harness/kit`).
-// syntax: revised
+
 kit :: import "../kit"
 fs :: import "std/fs"
 process :: import "std/process"

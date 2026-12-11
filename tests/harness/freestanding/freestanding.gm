@@ -5,7 +5,7 @@
 //! target of the host's architecture, checks the object's undefined symbols, links it with a C
 //! program that stands in for the hardware (`tests/freestanding/harness.c`) and runs the result.
 //! Tests that need `clang`, `nm` or a C compiler for the host are skipped when they are missing.
-// syntax: revised
+
 kit :: import "../kit"
 process :: import "std/process"
 str :: import "std/str"

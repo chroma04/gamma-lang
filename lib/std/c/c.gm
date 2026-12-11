@@ -1,5 +1,5 @@
 //! C's platform-dependent types (§19.1), for declaring foreign functions.
-// syntax: revised
+
 /// C's `signed char`.
 pub c_schar :: i8
 /// C's `unsigned char`.

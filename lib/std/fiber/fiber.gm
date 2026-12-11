@@ -101,7 +101,7 @@
 //!   check costs one clock read and two task switches per round, and wakes the earliest
 //!   sleeper only; if several are due, they wake in deadline order, one per round. A
 //!   sleeper that is not yet due goes back to its place in the heap.
-// syntax: revised
+
 queue :: import "std/collections/deque"
 hp :: import "std/collections/heap"
 

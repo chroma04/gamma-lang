@@ -40,4 +40,3 @@ main :: fn() needs Out {
     }
     print("{}\n", h)
 }
-// syntax: revised

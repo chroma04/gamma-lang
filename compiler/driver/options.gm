@@ -1,6 +1,6 @@
 //! The driver: what gamma's commands share beyond the stages of the compiler.
 //!
-// syntax: revised
+
 //! The command line of gamma: the commands and their options.
 
 diag :: import "../diag"

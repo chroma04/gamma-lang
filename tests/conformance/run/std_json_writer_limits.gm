@@ -38,4 +38,3 @@ main :: fn() needs Out + Alloc {
     _ = w2.end_object();
     print("{}\n", out.items)
 }
-// syntax: revised

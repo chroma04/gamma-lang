@@ -12,4 +12,3 @@ main :: fn() needs Out {
     }
     print("{}\n", (3i128).pow(80).checked(i128) or 0)
 }
-// syntax: revised

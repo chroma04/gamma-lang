@@ -155,4 +155,3 @@ main :: fn() needs Out {
     tiny: [2]u8 = ---;
     print("{}\n", net.format_ipv6(net.Ipv6(octets: [_]u8(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)), tiny[..]))
 }
-// syntax: revised

@@ -161,4 +161,3 @@ main :: fn() needs Out {
     test_overflow_edge();
     test_identities()
 }
-// syntax: revised

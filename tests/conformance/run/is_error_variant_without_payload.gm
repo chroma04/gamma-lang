@@ -22,4 +22,3 @@ main :: fn() needs Out {
         print("{} {} {} {}\n", r is !.BadDigit, r is !.Empty, r is not !.BadDigit, o is !.BadDigit)
     }
 }
-// syntax: revised

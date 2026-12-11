@@ -15,7 +15,7 @@
 //!
 //! The state holds one block of input and never allocates. `final` pads and finishes a
 //! copy of the state, so the original can take more data.
-// syntax: revised
+
 /// The size of a digest in bytes.
 pub DIGEST_LEN :: 32
 

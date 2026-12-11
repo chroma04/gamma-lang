@@ -1,7 +1,7 @@
 // Character-level helpers of the formatter. The source text is valid UTF-8, and where the
 // reference formatter counts characters or tests for white space it means Unicode
 // scalar values and the Unicode `White_Space` property, so these do too.
-// syntax: revised
+
 source :: import "../source"
 
 /// Whether `s` consists of spaces only (it may be empty).

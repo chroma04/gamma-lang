@@ -27,4 +27,3 @@ main :: fn() -> IoError!() needs Out + Sys {
     w.join();
     print("{}\n", s.counter)
 }
-// syntax: revised

@@ -10,4 +10,3 @@ main :: fn() needs Out {
     with (handler eff.Gen(i32) { emit(x) => print("emit {}\n", x) }) { gen() }
     print("{} {}\n", total, c.total)
 }
-// syntax: revised

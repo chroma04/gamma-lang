@@ -13,4 +13,3 @@ main :: fn() needs Out {
     w: u8 = with (handler Fail { fail(_) => break 200 }) { 7 };
     print("{}\n", w)
 }
-// syntax: revised

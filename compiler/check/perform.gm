@@ -1,6 +1,6 @@
 // Performing effect operations (§12.1): the instantiations of an effect available
 // here, and calls of its operations, bare or through the effect.
-// syntax: revised
+
 /// The instantiations of effect `eff` available here: declared by the enclosing functions
 /// or handled by enclosing `with`s.
 available :: fn(cx: ^const FnCx, eff: u32) -> []EffectRef needs Alloc {

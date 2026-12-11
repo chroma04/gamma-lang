@@ -7,4 +7,3 @@ main :: fn() {
     x: lib.T = lib.make();
     _ = x
 }
-// syntax: revised

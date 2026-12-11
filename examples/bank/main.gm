@@ -149,4 +149,3 @@ test "apply runs commands against the ledger" {
     expect_eq(ledger.balance(&l, "alice"), 70);
     expect_eq(ledger.balance(&l, "bob"), 31)
 }
-// syntax: revised

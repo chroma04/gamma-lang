@@ -51,4 +51,3 @@ main :: fn() -> IoError!() needs Out + Sys {
     thread.detach(try thread.spawn(forever, &m));
     print("main returns\n")
 }
-// syntax: revised

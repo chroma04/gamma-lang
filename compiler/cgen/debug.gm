@@ -14,7 +14,7 @@
 // The Gamma names only appear in declarations the generated code never refers to. A name
 // can still be a macro of a system header (`linux`, `stdout`, `st_mtime`…), so `guard`
 // suspends any such macro around those declarations.
-// syntax: revised
+
 arena :: import "std/arena"
 fs :: import "std/fs"
 hash_map :: import "std/collections/hash_map"

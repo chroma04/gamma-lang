@@ -76,4 +76,3 @@ main :: fn() needs Out + Alloc {
     sv3 := (sm.entry("xyz", 9)).value;
     print("custom: {} {} {}\n", sm.get("abc"), sm.get("xyz"), sv3^)
 }
-// syntax: revised

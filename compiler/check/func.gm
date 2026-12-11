@@ -5,7 +5,7 @@
 //!
 //! gamma checks a growing subset of the language: a construct it cannot check yet is
 //! reported with `Sema.unsupported`, and the result is not used by later stages.
-// syntax: revised
+
 ast :: import "../ast"
 load :: import "../load"
 bigint :: import "../bigint"
@@ -197,8 +197,6 @@ pub FnCx :: struct {
     failed_coercions: List(source.Span),
     /// Character literals beyond ASCII, which may not have an 8-bit type (§2.5.3).
     wide_chars: List(source.Span),
-    /// The links of the optional chains being checked, innermost chain last (§10.3).
-    chain_links: List(ChainLink),
     fn_id: ?u32,
     needs_at: ?NeedsAt,
     label_breaks: List(LabelBreak),
@@ -312,7 +310,6 @@ fn_cx :: fn(s: ^Sema, module: usize, ret: Ty, declared: EffectSet) -> FnCx needs
         obligations: list(Obligation),
         failed_coercions: list(source.Span),
         wide_chars: list(source.Span),
-        chain_links: list(ChainLink),
         fn_id: null,
         needs_at: null,
         label_breaks: list(LabelBreak),
@@ -688,11 +685,11 @@ fn_body :: fn(cx: ^FnCx, body: ^const ast.FnBody) -> ^Expr needs Load {
     return cx.declare_temps(0, checked)
 }
 
-/// A function's block body. In the revised syntax its value is returned (§11.1).
+/// A function's block body, whose value is returned (§11.1).
 block_body :: fn(cx: ^FnCx, b: ^const ast.Block) -> ^Expr needs Load {
     ret := cx.ret;
     tys := &cx.s.tys;
-    if not cx.revised(b.span) or tys.is_unit(ret) or b.stmts.len is 0 { return cx.finish_block_body(cx.block(b, false), b) }
+    if tys.is_unit(ret) or b.stmts.len is 0 { return cx.finish_block_body(cx.block(b, false), b) }
     last := &b.stmts[b.stmts.len - 1];
     // A last element that is a statement, not a value, falls off the end.
     if last.kind is not .Expr(_) { return cx.finish_block_body(cx.block(b, false), b) }

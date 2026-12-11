@@ -66,4 +66,3 @@ main :: fn() needs Out {
     }
     print("{}\n", early())
 }
-// syntax: revised

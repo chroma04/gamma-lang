@@ -20,4 +20,3 @@ main :: fn() {
     h := i16.min + 1;
     _ = (a, b, c, d, m, e, f, g, h)
 }
-// syntax: revised

@@ -18,7 +18,7 @@
 //! heap (it is a plain function pointer: it cannot capture variables, so keep any
 //! context in the elements themselves). Like `List`, a heap keeps the allocator it was
 //! created with and grows from it; running out of memory performs `Alloc.exhausted`.
-// syntax: revised
+
 /// A priority queue: a binary heap in a growable array.
 pub Heap :: struct(T: type) {
     data: List(T),

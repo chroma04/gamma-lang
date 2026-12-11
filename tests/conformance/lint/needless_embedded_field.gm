@@ -1,6 +1,6 @@
 // Naming the slice that a struct embeds, where the struct itself would do (§5.10.3).
 //! stage: lint
-// syntax: revised
+
 Counted :: struct {
     using items: []const u8,
     len: u8,

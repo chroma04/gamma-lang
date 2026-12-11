@@ -130,4 +130,3 @@ main :: fn() needs Out {
     // half period = pi * a^1.5 = pi * 2.828..: apoapsis is at x = -a(1+e) = -3
     print("half period: x={} y={}\n", fx(far[0], 4, b1[..]), fx(far[1].abs(), 4, b2[..]))
 }
-// syntax: revised

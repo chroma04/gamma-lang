@@ -162,4 +162,3 @@ main :: fn() needs Out + Alloc {
     print("queue: len {} capacity {}\n", q.len(), q.capacity());
     return ()
 }
-// syntax: revised

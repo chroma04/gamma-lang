@@ -15,4 +15,3 @@ test "parse rejects letters" {
 test "never selected" {
     expect(false)
 }
-// syntax: revised

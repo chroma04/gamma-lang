@@ -50,4 +50,3 @@ line two`;
     c: Color = .Blue;
     print("{} {}\n", c, u8(c))
 }
-// syntax: revised

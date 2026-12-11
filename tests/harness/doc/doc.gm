@@ -8,7 +8,7 @@
 //! * The command-line tests run the `gamma` executable.
 //! * `std_reference_is_current` fails when the checked-in standard library reference in
 //!   `docs/std/` no longer matches `lib/std`.
-// syntax: revised
+
 fs :: import "std/fs"
 kit :: import "../kit"
 str :: import "std/str"

@@ -1,6 +1,6 @@
 // Watched files: the server asks a client that supports it to report changes on disk, and
 // refreshes the modules that import a changed file.
-// syntax: revised
+
 kit :: import "../kit"
 str :: import "std/str"
 

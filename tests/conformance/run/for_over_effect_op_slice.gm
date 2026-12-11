@@ -33,4 +33,3 @@ main :: fn() needs Out + Env {
         print("{} calls {}\n", total, f.calls)
     }
 }
-// syntax: revised

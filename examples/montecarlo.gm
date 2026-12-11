@@ -128,4 +128,3 @@ test "the interval narrows and holds π" {
     expect(narrow.hi - narrow.lo < (wide.hi - wide.lo) / 5.0);
     expect(narrow.lo < math.pi and math.pi < narrow.hi)
 }
-// syntax: revised

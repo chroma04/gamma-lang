@@ -124,4 +124,3 @@ test "moments and bad rows" {
     defer index.deinit();
     expect(load("time,celsius\n2026-01-01,1\nnot a time,2\n", &index) is !3)
 }
-// syntax: revised

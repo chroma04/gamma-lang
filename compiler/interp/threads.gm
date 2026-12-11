@@ -6,7 +6,7 @@
 // (joining, waiting on a futex). Only one runs at a time either way, so atomics are
 // plain memory accesses. A trap in any thread stops the whole program with it, as in a
 // compiled program; the main thread reports it when it next runs.
-// syntax: revised
+
 fs :: import "std/fs"
 net :: import "std/net"
 process :: import "std/process"

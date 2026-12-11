@@ -42,4 +42,3 @@ two :: fn() needs Sched(Out) + Sched(Clock) {
 }
 
 main :: fn() {}
-// syntax: revised

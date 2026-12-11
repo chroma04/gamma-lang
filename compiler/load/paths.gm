@@ -2,7 +2,7 @@
 // path is an optional root followed by names; `.` and empty names do not count, and
 // both `/` and, on Windows, `\` separate names. Paths are built with the platform's
 // separator.
-// syntax: revised
+
 when @target.os is .Windows {
     SEP :: '\\'
 } else {

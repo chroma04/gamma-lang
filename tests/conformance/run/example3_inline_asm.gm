@@ -39,4 +39,3 @@ main :: fn() needs Out + Sys {
         print("other\n")
     }
 }
-// syntax: revised

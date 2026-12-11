@@ -7,7 +7,7 @@
 //! through `gamma fmt -` and compare the result with the expected one, and check the
 //! same two properties on it. The tokens of a text are those `gamma lex` prints, without
 //! their positions.
-// syntax: revised
+
 fs :: import "std/fs"
 kit :: import "../kit"
 str :: import "std/str"

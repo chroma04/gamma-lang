@@ -1,5 +1,5 @@
 //! Whole-file operations over the `Fs` effect (§21.7).
-// syntax: revised
+
 /// An open file: a handle that the `Fs` effect's operations take (§21.7).
 pub File :: core.File
 

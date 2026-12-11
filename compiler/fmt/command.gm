@@ -150,4 +150,3 @@ extension :: fn(name: string) -> string {
 }
 
 INVALID_UTF8 :: "stream did not contain valid UTF-8"
-// syntax: revised

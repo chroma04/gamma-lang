@@ -1,7 +1,7 @@
 // Arithmetic and comparisons on words (u64): integers of at most 64 bits and floats. This is the
 // register machine's fast path; its overflow and shift rules are the ones of `intarith.gm`,
 // which it calls where an operation leaves the common case.
-// syntax: revised
+
 /// The low `bits` bits set.
 #inline
 mask64 :: fn(bits: u32) -> u64 => if bits >= 64 { ~u64(0) } else { (u64(1) <<% u64(bits)) -% 1 }

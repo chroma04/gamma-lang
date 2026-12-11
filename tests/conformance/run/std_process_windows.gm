@@ -23,4 +23,3 @@ main :: fn() needs Out + Proc + Alloc {
         process.ExitStatus.Exited(0)
     }
 }
-// syntax: revised

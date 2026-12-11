@@ -5,7 +5,7 @@
 //! for); the end-to-end tests also need a cross gcc (`aarch64-linux-gnu-gcc`,
 //! `s390x-linux-gnu-gcc`) and a way to run its executables (qemu-user, with binfmt or
 //! through `GAMMA_RUNNER`). Each test is skipped, saying why, when what it needs is missing.
-// syntax: revised
+
 driver :: import "gammac/driver"
 kit :: import "../kit"
 str :: import "std/str"

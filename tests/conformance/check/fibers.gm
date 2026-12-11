@@ -83,4 +83,3 @@ in_defer :: fn() {
 }
 
 main :: fn() {}
-// syntax: revised

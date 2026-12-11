@@ -2,7 +2,7 @@
 // operations, atomics and volatile accesses, `@write`, `@asm`, the system and heap
 // primitives of the core library, `@static_assert`, `@compile_error`,
 // `@caller_location`, `@stack_size`, `@fiber` and the small ones.
-// syntax: revised
+
 intrinsic :: fn(cx: ^FnCx, i: ast.IntrinsicExpr, span: source.Span) -> ^Expr needs Load {
     args := i.args or empty_slice(ast.Arg);
     n := i.name.name;

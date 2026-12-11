@@ -143,4 +143,3 @@ main :: fn() needs Out + Alloc {
     print("removed {}, then {}\n", pairs.remove((2, 1)), pairs.remove((2, 1)));
     print("len {}\n", pairs.len())
 }
-// syntax: revised

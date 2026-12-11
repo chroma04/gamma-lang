@@ -229,4 +229,3 @@ test "draw" {
     expect(read_table("x,y\n1,2\n3,oops\n") is !.NotNumber(line: 3, column: 2));
     expect(read_table("x\n1\n2\n") is !.TooLittle)
 }
-// syntax: revised

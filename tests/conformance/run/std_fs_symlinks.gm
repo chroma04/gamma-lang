@@ -78,4 +78,3 @@ main :: fn() -> IoError!() needs Out + Fs + Rand + Alloc + Env + Sys {
     print("cleaned up: {}\n", Fs.stat(root) is !.NotFound);
     return result
 }
-// syntax: revised

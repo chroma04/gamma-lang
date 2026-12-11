@@ -17,7 +17,7 @@
 // at SunPro, a Sun Microsystems, Inc. business. Permission to use, copy,
 // modify, and distribute this software is freely granted, provided that this
 // notice is preserved.
-// syntax: revised
+
 ERF_ERX :: 8.45062911510467529297e-01
 ERF_EFX8 :: 1.02703333676410069053e+00
 ERF_PP :: [5]f64(

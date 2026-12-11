@@ -19,4 +19,3 @@ main :: fn() needs Out {
     print("{} {}\n", b is "ab", b[1..2] is "b");
     print("{} {}\n", "x" < "y", "ab" < "a")
 }
-// syntax: revised

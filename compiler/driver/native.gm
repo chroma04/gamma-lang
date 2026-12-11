@@ -1,6 +1,6 @@
 //! Native builds: generating C for a checked program and compiling it with the system C
 //! compiler, and running the result.
-// syntax: revised
+
 cgen :: import "../cgen"
 check :: import "../check"
 fs :: import "std/fs"

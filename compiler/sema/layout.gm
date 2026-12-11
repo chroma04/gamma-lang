@@ -1,7 +1,7 @@
 // The layouts of types on the target (§5.10.4): sizes, alignments and field offsets, for
 // the checker and the back ends alike. Sizes saturate at the largest `u64`, which is above any object size, so that a
 // type that is too large can be reported.
-// syntax: revised
+
 /// A size and an alignment, in bytes, and the offsets of the fields (of a struct or
 /// tuple), of the flag (`[0, flag]` for an optional) or of the tag and payload (a result or
 /// union; `[0]` for a union without payloads).

@@ -1,7 +1,7 @@
 // Deep copies of checked expressions, for instantiating the nested functions of a
 // generic function: the copy shares no node with the original, so it can be rewritten
 // in place.
-// syntax: revised
+
 /// A copy of `e` and everything under it.
 pub clone_expr :: fn(e: ^const Expr) -> ^Expr needs Alloc {
     k: ExprKind = match e.kind {

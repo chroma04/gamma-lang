@@ -1,7 +1,7 @@
 // Predeclared names (§21.1) may be hidden by a declaration of the same name at top
 // level or in a function, and the names of effect operations, which the universe leaves
 // out (but `yield`), are free to use. Operations are reached as `Effect.op`.
-// syntax: revised
+
 current :: fn() -> u32 => 7
 yield :: fn(x: u32) -> u32 => x + 1
 read :: fn() -> u32 => 3

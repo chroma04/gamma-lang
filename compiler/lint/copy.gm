@@ -12,7 +12,7 @@
 // read whole (stored back, passed on, returned) is taken to be deliberate, as is one
 // that is assigned again or that a function literal captures, and one whose original is
 // then replaced (`q := m.queue` then `m.queue = list(T)`: the copy takes over the buffer).
-// syntax: revised
+
 /// What is known about the locals of one function body.
 CopyScan :: struct {
     s: ^sema.Sema,

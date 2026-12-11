@@ -14,4 +14,3 @@ f :: fn(a: s.A(i32)) needs Alloc {
 }
 
 main :: fn() {}
-// syntax: revised

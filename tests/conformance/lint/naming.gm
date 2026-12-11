@@ -1,6 +1,6 @@
 // Types and variants are UpperCamelCase; everything else is snake_case.
 //! stage: lint
-// syntax: revised
+
 my_type :: struct { //~ WARNING [naming]
     myField: u32, //~ WARNING [naming]
 }

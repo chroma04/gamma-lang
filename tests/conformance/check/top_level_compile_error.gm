@@ -16,4 +16,3 @@ when @target.ptr_bits is 64 {
 main :: fn() {
     _ = Big(1)
 }
-// syntax: revised

@@ -1,5 +1,5 @@
 // Statements, functions and `main`.
-// syntax: revised
+
 str :: import "std/str"
 
 ASSIGN_OPS :: [9]string("+%=", "-%=", "*%=", "+|=", "-|=", "*|=", "&=", "|=", "~=")

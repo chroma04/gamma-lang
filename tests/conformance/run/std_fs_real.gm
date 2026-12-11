@@ -185,4 +185,3 @@ main :: fn() -> IoError!() needs Out + Fs + Rand + Alloc + Env {
     print("cleaned up: {}\n", Fs.stat(dir) is !.NotFound);
     return result
 }
-// syntax: revised

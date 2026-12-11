@@ -83,4 +83,3 @@ main :: fn() -> IoError!() needs In + Out + Alloc {
     print("list: {}\n", text.items);
     return ()
 }
-// syntax: revised

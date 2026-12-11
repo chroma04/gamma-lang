@@ -30,7 +30,7 @@
 //! nor lose accuracy close to the branch cuts or the points +-1 and +-i.
 //! `tanh` is Kahan's formula as in FreeBSD's `s_ctanh.c`, `sinh` and `cosh`
 //! follow `s_csinh.c` and `s_ccosh.c`.
-// syntax: revised
+
 math :: import "std/math"
 
 /// A complex number `re + im·i` with parts of the float type `T`.

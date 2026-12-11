@@ -55,4 +55,3 @@ main :: fn() -> IoError!() needs Out + Sys {
     for i in 0..4 { ts[i].join() }
     for j in jobs { print("{} {}\n", j.id, j.result) }
 }
-// syntax: revised

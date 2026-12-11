@@ -317,4 +317,3 @@ pub describe :: fn(e: IoError) -> string {
         .Other(_) => "operating-system error",
     }
 }
-// syntax: revised

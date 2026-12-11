@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 10: optionals and results.
-// syntax: revised
+
 LoadError :: enum { Parse(ParseError), Io(IoError), Missing }
 
 load_config :: fn(path: string) -> LoadError!Config needs Alloc + Fs {

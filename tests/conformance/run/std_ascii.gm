@@ -32,4 +32,3 @@ main :: fn() needs Out {
     // Digit values.
     print("{} {} {} {} {} {}\n", ascii.digit_value('0'), ascii.digit_value('9'), ascii.digit_value('a'), ascii.digit_value('Z'), ascii.digit_value('-'), ascii.digit_value(0xe4))
 }
-// syntax: revised

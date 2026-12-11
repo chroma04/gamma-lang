@@ -4,7 +4,7 @@
 // normalized (zero- or sign-extended from `bits`), so comparisons and bitwise operations
 // work directly; arithmetic detects overflow of the Gamma type, which may be narrower
 // than its C type.
-// syntax: revised
+
 ast :: import "../ast"
 bigint :: import "../bigint"
 str :: import "std/str"

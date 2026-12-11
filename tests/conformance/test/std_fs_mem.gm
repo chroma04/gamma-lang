@@ -235,4 +235,3 @@ test "copy replaces a longer file" {
     defer free(d);
     expect(string(d) is "new", "content")
 }
-// syntax: revised

@@ -9,4 +9,3 @@ main :: fn() needs Out {
     for v in repeat_each(xs[..], 3) { print("{} ", v) }
     print("\n")
 }
-// syntax: revised

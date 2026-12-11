@@ -2,7 +2,7 @@
 //!
 //! Nodes live in one list and refer to each other by index, so building and rearranging
 //! the tree never invalidates a reference. Block and inline nodes share the type.
-// syntax: revised
+
 pub Kind :: enum {
     Document, BlockQuote, List, Item, Paragraph, Heading, CodeBlock, HtmlBlock, ThematicBreak,
     Table, TableHead, TableRow, TableCell,

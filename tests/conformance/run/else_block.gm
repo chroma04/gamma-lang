@@ -9,4 +9,3 @@ g :: fn(n: i32) -> i32 needs Out {
     return x + y
 }
 main :: fn() needs Out { print("{} {}\n", g(3), g(-1)) }
-// syntax: revised

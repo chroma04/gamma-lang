@@ -17,4 +17,3 @@ main :: fn() {
     keep(&mk());                 // allowed as an argument
     t := (1, &mk())             //~ ERROR `&` needs a place
 }
-// syntax: revised

@@ -1,5 +1,5 @@
 //! Tests of the `gamma` command line itself: help for every command, and arguments.
-// syntax: revised
+
 kit :: import "../kit"
 str :: import "std/str"
 

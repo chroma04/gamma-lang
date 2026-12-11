@@ -84,4 +84,3 @@ main :: fn() needs Out {
     d := mk(Cfg(name: "x", bold: true), 1);
     print("{}\n", d)
 }
-// syntax: revised

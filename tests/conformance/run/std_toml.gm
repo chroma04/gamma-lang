@@ -204,4 +204,3 @@ main :: fn() needs Alloc + Out {
     check(deep.items);
     if !e2 := toml.parse("a = [[1]]", max_depth: 2) { print("  {}\n", e2) }
 }
-// syntax: revised

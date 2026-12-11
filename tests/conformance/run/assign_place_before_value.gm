@@ -28,4 +28,3 @@ main :: fn() needs Out {
     (h.xs[0], h.p^) = (swap_slice(&h, first[..]), swap_ptr(&h, &a));
     print("{} {} {} {}\n", first, second, a, b)
 }
-// syntax: revised

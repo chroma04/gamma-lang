@@ -127,4 +127,3 @@ main :: fn() needs Out {
     print("labeled: {} {}\n", labeled(xs[..]), labeled(xs[0..2]));
     several()
 }
-// syntax: revised

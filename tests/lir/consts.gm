@@ -16,4 +16,3 @@ main :: fn() {
     _ = f(1, 2);
     _ = g(-4, 1.0)
 }
-// syntax: revised

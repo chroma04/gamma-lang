@@ -22,4 +22,3 @@ main :: fn() needs Out {
     for x in mk(20).items() { print("m{} ", x) }
     print("\n")
 }
-// syntax: revised

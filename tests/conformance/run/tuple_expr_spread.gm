@@ -1,5 +1,5 @@
 // Spreads in tuple expressions (§5.9, §11.4): the elements are those of an argument list.
-// syntax: revised
+
 P :: struct { x: f32, y: f32 }
 
 step :: fn(n: ^i32, tag: i32) -> i32 {

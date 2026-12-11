@@ -45,4 +45,3 @@ test "lists work" {
     expect(l.items.len is 1)
 }
 //! safe: skip Debug builds name the test in failure locations
-// syntax: revised

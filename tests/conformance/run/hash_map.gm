@@ -51,4 +51,3 @@ main :: fn() needs Out + Alloc {
     print("{} {}\n", pairs.get((1, true)), pairs.get((1, false)));
     return ()
 }
-// syntax: revised

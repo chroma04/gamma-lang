@@ -1,6 +1,6 @@
 //! stage: check
 // `else e =>` on an `if` (§8.2).
-// syntax: revised
+
 E :: enum { Bad }
 get :: fn() -> E!i32 => 1
 opt :: fn() -> ?i32 => null

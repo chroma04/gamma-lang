@@ -4,7 +4,7 @@
 //!
 //! There is one test per module of the standard library and per example program for the
 //! last property, named `library_and_examples_lint_clean/<path>`.
-// syntax: revised
+
 fs :: import "std/fs"
 json :: import "std/json"
 kit :: import "../kit"

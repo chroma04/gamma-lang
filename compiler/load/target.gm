@@ -3,7 +3,7 @@
 // is the machine gamma runs on unless `--target` or the C compiler says otherwise;
 // gamma's own platform code (paths, operating system errors) keeps using its own
 // `target`.
-// syntax: revised
+
 /// Properties of the compilation target that affect layout and arithmetic.
 pub Target :: struct {
     /// Pointer width in bytes (4 or 8).

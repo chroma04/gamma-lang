@@ -4,4 +4,3 @@ main :: fn() {
     sq :: fn(x: u32) -> u32 { return x * x };
     a: [sq(3)]u8 = --- //~ ERROR nested in the function being checked
 }
-// syntax: revised

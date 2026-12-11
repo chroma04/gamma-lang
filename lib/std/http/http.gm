@@ -46,7 +46,7 @@
 //! your own to serve several at once. Request and reply bodies are read whole into memory,
 //! up to a limit. Bodies may be sent with `Content-Length` or chunked; the library sends
 //! `Content-Length`.
-// syntax: revised
+
 net :: import "std/net"
 str :: import "std/str"
 ascii :: import "std/ascii"

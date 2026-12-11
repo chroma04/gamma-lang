@@ -48,4 +48,3 @@ main :: fn() needs Out {
     }
     print("notes: {}\n", notes)
 }
-// syntax: revised

@@ -1,7 +1,7 @@
 //! stage: check
 // `#deprecated` warns at each use (§20.2); the function hints apply to functions, and
 // `#inline` to functions that cannot call themselves (§11.10).
-// syntax: revised
+
 #deprecated("use `Point`")
 Pt :: struct { x, y: i32 }
 

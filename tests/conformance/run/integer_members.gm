@@ -12,4 +12,3 @@ main :: fn() needs Out {
     x: u32 = 7;
     print("{}\n", if x < u32.max { "below" } else { "at" })
 }
-// syntax: revised

@@ -48,4 +48,3 @@ main :: fn() needs Out + Alloc {
     names.put(I4(1, 5, 3, 7), "again");
     print("{} {} {}\n", names.len(), names.get(a), names.get(I4(..0)))
 }
-// syntax: revised

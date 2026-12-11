@@ -59,4 +59,3 @@ main :: fn() needs Out + Sys {
     n: isize = -1;
     print("{}\n", (q + n)[0])
 }
-// syntax: revised

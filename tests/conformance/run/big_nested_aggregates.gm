@@ -148,4 +148,3 @@ main :: fn() needs Out {
     r = checked(-4);
     print("{}\n", sum(r or grid(5)))
 }
-// syntax: revised

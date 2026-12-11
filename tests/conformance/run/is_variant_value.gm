@@ -32,4 +32,3 @@ main :: fn() needs Out {
     r: Tok = .Real(0.0);
     print("{} {}\n", r is .Real(-0.0), r is .Real(1.0))
 }
-// syntax: revised

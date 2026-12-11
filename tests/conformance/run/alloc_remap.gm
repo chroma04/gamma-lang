@@ -58,4 +58,3 @@ main :: fn() needs Out + Alloc {
     fill(&r);
     print("allocs {}, remaps {}, refused {}\n", r.allocs, r.remaps, r.refused)
 }
-// syntax: revised

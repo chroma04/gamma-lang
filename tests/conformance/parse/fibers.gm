@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 14: continuations, resume, cancel, scheduler example.
-// syntax: revised
+
 Async :: effect {
     wait:  ctl(fd: Fd, events: Events),
     spawn: ctl(entry: ^fn(arg: rawptr) -> never needs Async, arg: rawptr, stack: []u8),

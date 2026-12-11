@@ -167,3 +167,13 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   (132 files), and `gamma migrate` translates them. Type functions / generic aliases
   (§16.4); `and` lifting; mixing check in capture bodies; `or` wording. `enumerate`
   yields `(usize, T)`. 089 gap 2 done.
+- s111 ("merge when green, wait for my OK"; then "convert guide code blocks and do the
+  switch"): PR #170 merged. Documentation code blocks and lib doc comments translated
+  (PR #171). Then the switch on the same PR: the lexer reads every file in the revised
+  syntax; `gamma migrate`, `--allow-errors`, the marker (stripped from 1424 files: blank
+  line or deleted at the end, so no line moved), newline tokens, the earlier grammar,
+  `?.` and the `revised` flags deleted; seed refreshed between the default flip and the
+  deletions. Old-only tests deleted, parse error tests re-annotated for the new recovery
+  (`recover_from`), `try x or y` error with two fixes, `gamma doc` prints separators,
+  difftest generators write the revised syntax. tests/conformance/revised/ moved to
+  run/check/parse `syntax_*`.

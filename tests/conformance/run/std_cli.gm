@@ -110,4 +110,3 @@ main :: fn() needs Out + Alloc {
 }
 
 none_opts :: fn() -> []const cli.Opt => empty_slice(cli.Opt)
-// syntax: revised

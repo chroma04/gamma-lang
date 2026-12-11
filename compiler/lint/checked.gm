@@ -2,7 +2,7 @@
 // and types (unused locals, parameters and declarations, locals that never change,
 // comparisons whose result is known). `lint.gm` turns them
 // into diagnostics.
-// syntax: revised
+
 /// One fact `gamma lint` reports, located in the program's own files.
 pub Finding :: enum {
     /// A local (`param`: a parameter of a named function) whose value is never read;

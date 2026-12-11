@@ -127,4 +127,3 @@ pub mask :: fn(T: type, t: ^const table.Table(T), pred: fn(row: ^const T) -> boo
     }
     return set
 }
-// syntax: revised

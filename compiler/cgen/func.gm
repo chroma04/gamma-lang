@@ -19,7 +19,7 @@
 // ones registered before it; the outermost rung (`gm_lad`) returns or propagates. An exit
 // is then a single `goto`, which keeps the C functions of code with many calls and
 // `defer`s small.
-// syntax: revised
+
 /// The number of temporaries and labels (see `fresh`) above which a function is marked
 /// `GM_HUGE_FN`.
 HUGE_FN_NAMES :: u32(20000)

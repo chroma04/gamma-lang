@@ -23,4 +23,3 @@ file_of :: fn(f: ?File) {}       //~ ERROR unknown type `File` //~ NOTE import i
 since :: fn(n: i32) -> i32 => n  // the method `Instant.since` is not in the universe either
 
 main :: fn() {}
-// syntax: revised

@@ -41,4 +41,3 @@ main :: fn() needs Out {
     needs = handler + needs;
     print("{}\n", needs)
 }
-// syntax: revised

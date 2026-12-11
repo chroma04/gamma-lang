@@ -7,4 +7,3 @@ main :: fn() needs Out {
     xs := [_]i32(1, 2, 3);
     print("{}\n", I4.load(xs[..]))
 }
-// syntax: revised

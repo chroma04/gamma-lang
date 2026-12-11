@@ -725,4 +725,3 @@ main :: fn() needs Out {
     test_fmod();
     test_copysign()
 }
-// syntax: revised

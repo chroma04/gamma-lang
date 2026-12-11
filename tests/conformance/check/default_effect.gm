@@ -4,4 +4,3 @@ say :: fn() -> u8 needs Out { return 1 }
 S :: struct { a: u8 = say() } //~ ERROR may not perform effects //~ ERROR does not declare
 f :: fn(x: u8 = say()) {} //~ ERROR may not perform effects //~ ERROR does not declare
 main :: fn() {}
-// syntax: revised

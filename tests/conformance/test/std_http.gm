@@ -179,4 +179,3 @@ test "reason phrases" {
     expect_eq(http.reason(418), "");
     expect_eq(http.reason(503), "Service Unavailable")
 }
-// syntax: revised

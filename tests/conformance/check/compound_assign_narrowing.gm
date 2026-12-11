@@ -15,4 +15,3 @@ main :: fn() {
     k: u64 = 0;
     k += u32(1)
 }
-// syntax: revised

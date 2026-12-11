@@ -45,4 +45,3 @@ crash :: fn(i: usize) -> u8 {
     xs := [4]u8(1, 2, 3, 4);
     return xs[i]
 }
-// syntax: revised

@@ -4,7 +4,7 @@
 // (`expm1_dd`) and the quotient combining it is evaluated the same way, so a
 // single rounding remains and the result is within a fraction of an ulp. Above
 // that, exp(|x|) dominates and half of it is computed in double-double precision.
-// syntax: revised
+
 /// The hyperbolic sine of `x`. It overflows to an infinity of the sign of `x`
 /// for `|x|` above about 710.48.
 pub sinh :: fn(x: f64) -> f64 {

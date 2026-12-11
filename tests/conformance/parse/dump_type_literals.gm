@@ -1,7 +1,7 @@
 //! stage: parse
 //! dump
 // 5.10, 5.11, 12.1: struct, union and effect literals.
-// syntax: revised
+
 S1 :: struct { x, y: f32 }
 S2 :: struct {
     pub title: string,

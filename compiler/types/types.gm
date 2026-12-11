@@ -5,7 +5,7 @@
 //! Nominal types (`struct`, `union` and `effect` literals) are identified by an id
 //! allocated when the literal is evaluated, so two identically written literals are still
 //! distinct types.
-// syntax: revised
+
 hash_map :: import "std/collections/hash_map"
 str :: import "std/str"
 

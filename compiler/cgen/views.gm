@@ -22,7 +22,7 @@
 // unnamed bit-fields (which debuggers do not print) as padding, so it has exactly the
 // size of the value. Its alignment is 1, so a frame field holding a view next to the blob
 // it aliases keeps the blob's layout.
-// syntax: revised
+
 arena :: import "std/arena"
 bigint :: import "../bigint"
 hash_map :: import "std/collections/hash_map"

@@ -224,4 +224,3 @@ test "errors from the service" {
     expect_eq(string(errors.items), "whereis: the service answered 503 Service Unavailable\n");
     expect(decode(.Array(empty_slice(json.Value))) is !"the answer is not a JSON object")
 }
-// syntax: revised

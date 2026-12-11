@@ -46,4 +46,3 @@ main :: fn() needs Out + Alloc {
     show(a[j]);
     return ()
 }
-// syntax: revised

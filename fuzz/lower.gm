@@ -2,7 +2,7 @@
 //! the program checks cleanly, also the back end's preparation and C generation in a Debug
 //! and a Fast configuration. Inputs rejected by the checker stop there; traps and hangs in
 //! the later passes on accepted programs are bugs.
-// syntax: revised
+
 c :: import "std/c"
 ast :: import "gammac/ast"
 cgen :: import "gammac/cgen"

@@ -1,7 +1,7 @@
 //! stage: test
 // Tests run with the test handlers of `In`, `Clock` and `Rand` (§12.9): empty input,
 // a fake clock that `sleep` advances, and random bytes from a fixed seed.
-// syntax: revised
+
 time :: import "std/time"
 
 wait_and_measure :: fn() -> Duration needs Clock {

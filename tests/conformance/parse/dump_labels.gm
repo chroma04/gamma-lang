@@ -1,7 +1,7 @@
 //! stage: parse
 //! dump
 // A.7 rule 11: labels in break and continue.
-// syntax: revised
+
 f :: fn() {
     outer: for a in xs {
         break outer;

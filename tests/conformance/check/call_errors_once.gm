@@ -20,4 +20,3 @@ main :: fn() {
     c("a", 2);                         //~ ERROR expected `i32`, found `string`
     make()
 }
-// syntax: revised

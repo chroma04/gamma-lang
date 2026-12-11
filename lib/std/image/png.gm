@@ -1,5 +1,5 @@
 // std/image: the PNG format (ISO/IEC 15948, the W3C PNG specification).
-// syntax: revised
+
 crc32 :: import "std/hash/crc32"
 
 PNG_SIGNATURE :: [_]u8(137, 'P', 'N', 'G', '\r', '\n', 26, '\n')

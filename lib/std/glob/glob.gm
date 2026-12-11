@@ -47,7 +47,7 @@
 //! directory before those in its subdirectories. Paths are written as the pattern writes them (`src/a.gm`, `/etc/hosts`; a
 //! relative pattern gives relative paths). `**` does not follow symbolic links to
 //! directories, so a cycle of links cannot make it loop; other components do.
-// syntax: revised
+
 fs :: import "std/fs"
 unicode :: import "std/text"
 

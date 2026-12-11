@@ -2,7 +2,7 @@
 //! program (§3.8, §3.9), compiled into one native executable (or, with
 //! `--backend=interp`, each in a `gamma` process of its own that interprets it), in order
 //! or in parallel, with timing when asked for.
-// syntax: revised
+
 arena :: import "std/arena"
 cgen :: import "../cgen"
 check :: import "../check"

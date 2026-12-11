@@ -141,4 +141,3 @@ main :: fn() needs Out {
     yes := true;
     print("{} {}\n", B4(..yes), B4(..not yes).any())
 }
-// syntax: revised

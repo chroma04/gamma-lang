@@ -1,7 +1,7 @@
 //! stage: check
 // `@write` sinks and templates (§21.6.1); function pointers perform only the effects
 // in their type (§11.7).
-// syntax: revised
+
 keep :: fn(p: ^fn(b: []const u8)) {}
 
 f :: fn(n: i32) needs Out {

@@ -20,7 +20,7 @@
 //! statement that uses ended memory in some run (or frees a block through the wrong
 //! allocator), so it is correct; it goes into the generated program, where every back end
 //! must run it alike.
-// syntax: revised
+
 rng :: import "../rng"
 str :: import "std/str"
 

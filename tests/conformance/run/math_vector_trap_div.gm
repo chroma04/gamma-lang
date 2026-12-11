@@ -8,4 +8,3 @@ main :: fn() needs Out {
     d := IV3(5, 0, 5);
     print("{}\n", v / d)
 }
-// syntax: revised

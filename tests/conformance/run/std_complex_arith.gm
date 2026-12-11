@@ -98,4 +98,3 @@ main :: fn() needs Out {
     print("{}\n", mandelbrot_steps(C64(re: 1, im: 1), 50));
     print("{}\n", mandelbrot_steps(C64(re: -0.75, im: 0.1), 50))
 }
-// syntax: revised

@@ -1,6 +1,6 @@
 // Things that count as uses, or are exempt, for unused-variable.
 //! stage: lint
-// syntax: revised
+
 Shape :: enum {
     A(u32),
     B(u32),

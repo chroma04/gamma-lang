@@ -60,4 +60,3 @@ main :: fn() -> IoError!() needs Out + Sys {
     t2.join();
     print("sorted {}\n", nums)
 }
-// syntax: revised

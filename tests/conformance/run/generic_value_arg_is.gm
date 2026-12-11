@@ -24,4 +24,3 @@ main :: fn() needs Out {
     y: Arr([2]f32(-0.0, 1.0)) = x;
     print("{}\n", y.v)
 }
-// syntax: revised

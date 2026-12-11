@@ -48,4 +48,3 @@ main :: fn() needs Out {
     words := [_]string("ab", "cde", "", "zz");
     print("{} {}\n", first_small(xs[..]), lengths(words[..]))
 }
-// syntax: revised

@@ -10,4 +10,3 @@ main :: fn() needs Out + Alloc {
     release(p);
     print("after {}\n", p^)
 }
-// syntax: revised

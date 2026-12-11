@@ -13,4 +13,3 @@ work :: fn() needs Log {
 }
 
 main :: fn() {}
-// syntax: revised

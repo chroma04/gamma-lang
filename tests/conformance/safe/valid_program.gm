@@ -27,4 +27,3 @@ main :: fn() needs Out + Alloc {
     }
     print("total {}\n", total)
 }
-// syntax: revised

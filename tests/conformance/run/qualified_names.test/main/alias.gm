@@ -11,4 +11,3 @@ aliases :: fn() needs Out + Alloc {
     defer l.deinit();
     print("{} {} {} {}\n", a.x, b.y, l.items.len, pmk(9))
 }
-// syntax: revised

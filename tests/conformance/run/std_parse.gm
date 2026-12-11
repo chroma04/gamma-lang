@@ -284,4 +284,3 @@ main :: fn() needs Out {
     print("{} {} {} {}\n", round_trip64(0.1), round_trip64(5e-324), round_trip64(1.7976931348623157e308), round_trip64(-0.0));
     print("{} {} {}\n", round_trip32(0.1), round_trip32(1e-45), round_trip32(3.4028235e38))
 }
-// syntax: revised

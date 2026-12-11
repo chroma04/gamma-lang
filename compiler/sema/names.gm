@@ -1,6 +1,6 @@
 // Names at module level: a module's own declarations, the universe scope (the core
 // prelude's public declarations), and the members of other modules (§3.2, §3.3, §21.1).
-// syntax: revised
+
 /// Public declarations of the core prelude that the universe scope leaves out, besides the
 /// effect operations (§21.1): the types of `Fs`, `Net` and `Proc`, which `std/fs`,
 /// `std/net` and `std/process` export, the duration constructors, which `std/time`

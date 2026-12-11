@@ -5,7 +5,7 @@
 // after `->`, in effect sets, …) `parse_type` is used, and `!` is the infix error-union
 // operator there. In expression positions the same syntax is reached through
 // `parse_primary` in the `Expr` mode.
-// syntax: revised
+
 /// Whether the operand of a type prefix is parsed as a type or as an expression.
 Mode :: enum {
     /// An expression position: the operand is a postfix expression (A.7 rule 12).
@@ -44,7 +44,8 @@ parse_prefix_type :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
         .Keyword(.Fn) => return p.parse_fn_type_only(),
         .Punct(.LParen) => return p.parse_paren(.Type),
         .Keyword(.Struct) => return p.parse_struct_lit(),
-        .Keyword(.Union) => return p.parse_union_lit(),
+        .Keyword(.Union) => return p.parse_untagged_union(),
+        .Keyword(.Enum) => return p.parse_enum_lit(),
         .Keyword(.Effect) => return p.parse_effect_lit(),
         .Attribute(_) => return p.parse_attributed(.Type),
         .Intrinsic(_) => return p.parse_intrinsic(),
@@ -162,8 +163,7 @@ parse_attrs :: fn(p: ^Parser) -> Abort![]ast.Attribute needs Alloc {
         t := p.bump();
         args: ?[]ast.Expr = null;
         if p.at(.LParen) { args = try p.parse_attr_args() }
-        attrs.push(ast.Attribute(name: ast.Ident(name: sym, span: t.span), args: args, span: p.span_from(t.span.lo)));
-        p.skip_newlines()
+        attrs.push(ast.Attribute(name: ast.Ident(name: sym, span: t.span), args: args, span: p.span_from(t.span.lo)))
     }
     return attrs.items
 }
@@ -236,16 +236,9 @@ parse_fn_expr :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 
 parse_fn_body :: fn(p: ^Parser) -> Abort!ast.FnBody needs Alloc {
     if not p.eat(.FatArrow) { return ast.FnBody.Block(try p.parse_block()) }
-    if p.revised {
-        body := try p.parse_body();
-        if .Block(b) := body.kind { return ast.FnBody.Block(b) }
-        return ast.FnBody.Expr(box(body))
-    }
-    if p.at(.LBrace) {
-        p.report(p.span(), "`=>` takes an expression; a block body is written without it: `fn(…) -> R { … }`");
-        return ast.FnBody.Block(try p.parse_block())
-    }
-    return ast.FnBody.Expr(box(try p.parse_expr()))
+    body := try p.parse_body();
+    if .Block(b) := body.kind { return ast.FnBody.Block(b) }
+    return ast.FnBody.Expr(box(body))
 }
 
 /// In a function type, a parameter group that is only names (`fn(i32, u8)`) is a list
@@ -368,8 +361,8 @@ parse_needs_opt :: fn(p: ^Parser, is_foreign: bool) -> Abort!?[]ast.Expr needs A
         if not is_foreign {
             return !p.fail(at, "`needs not` is only for foreign functions (§19.2); a Gamma function without `needs` already needs nothing")
         }
-        // In the revised syntax the next declaration may follow: `name :: fn…`.
-        if p.kind() is .Ident(_) and not (p.revised and p.nth(1) is .Punct(.ColonColon)) {
+        // The next declaration may follow: `name :: fn…`.
+        if p.kind() is .Ident(_) and not p.nth_is(1, .ColonColon) {
             return !p.fail(p.span(), "`needs not` ends the signature: it means the empty effect set, not \"everything but\" (§19.2)")
         }
         return empty_slice(ast.Expr)
@@ -378,7 +371,6 @@ parse_needs_opt :: fn(p: ^Parser, is_foreign: bool) -> Abort!?[]ast.Expr needs A
     while true {
         effects.push(try p.parse_type_in(Restr(no_brace: true)));
         if not p.eat(.Plus) { break }
-        p.skip_newlines()
     }
     return effects.items
 }

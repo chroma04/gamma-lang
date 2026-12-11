@@ -12,4 +12,3 @@ main :: fn() {
     r: ^i32 = &a[0];
     _ = r + 1   //~ ERROR `^i32` has no arithmetic
 }
-// syntax: revised

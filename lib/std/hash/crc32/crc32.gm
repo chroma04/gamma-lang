@@ -15,7 +15,7 @@
 //! ```
 //!
 //! A checksum detects accidental changes; it says nothing about deliberate ones.
-// syntax: revised
+
 /// The running state of a checksum over the bytes given to `update` so far.
 pub Crc32 :: struct {
     state: u32,

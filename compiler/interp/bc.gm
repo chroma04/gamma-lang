@@ -13,7 +13,7 @@
 // The operations that read the bytes of the frame or of memory as words assume a
 // little-endian target and host (`Machine.word_locals`); elsewhere they are left to
 // `vm_free`.
-// syntax: revised
+
 /// The operation of a `Bc`. Registers are named by the fields `a`, `b` and `c`.
 BcOp :: enum {
     /// Run from the `Ins`: by `vm_free`, or by `vm_framed` if it needs the frame.

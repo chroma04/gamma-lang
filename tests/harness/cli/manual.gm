@@ -1,5 +1,5 @@
 // Tests of `gamma primer` and `gamma spec`, and of the section citations they serve.
-// syntax: revised
+
 fs :: import "std/fs"
 kit :: import "../kit"
 path :: import "std/path"

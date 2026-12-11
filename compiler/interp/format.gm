@@ -1,5 +1,5 @@
 // Formatting values for `print`, `@write`, error exits and `unwrap` traps (spec §21.6.1).
-// syntax: revised
+
 fmtlib :: import "std/fmt"
 
 /// Appends the display form of the value `b` of type `t` to `out`. `top` is true for the

@@ -136,4 +136,3 @@ pub drop :: fn(w: ^World, id: u16) needs Alloc {
     }
     return ()
 }
-// syntax: revised

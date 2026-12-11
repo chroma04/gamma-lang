@@ -4,7 +4,7 @@
 //! choice to the programmer. Fixes are applied whole: a fix that has an edit in a file that
 //! may not be changed, or an edit that overlaps one already planned, is skipped, and a later
 //! round (after checking the changed program again) can pick it up.
-// syntax: revised
+
 /// The edits planned for one file, sorted by position and not overlapping.
 pub FileEdits :: struct {
     pub file: source.FileId,

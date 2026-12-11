@@ -89,4 +89,3 @@ test "containers free through the allocator they were created with" {
     }
     expect(d.len() is 1 and h.len() is 1 and s.count() is 1)
 }
-// syntax: revised

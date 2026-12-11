@@ -363,4 +363,3 @@ main :: fn() needs Out {
     sci_cases();
     general_cases()
 }
-// syntax: revised

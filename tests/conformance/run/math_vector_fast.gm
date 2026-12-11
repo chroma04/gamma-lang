@@ -39,4 +39,3 @@ main :: fn() needs Out {
     c[i] = 99;
     print("{} {}\n", c, c[i])
 }
-// syntax: revised

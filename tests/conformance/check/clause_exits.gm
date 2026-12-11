@@ -27,4 +27,3 @@ main :: fn() {
     with (handler Pause { pause(k) => if c { resume(k) } else { } }) on s[..] { g() } //~ ERROR a `ctl` clause must not finish normally
     with (handler Pause { pause(k) => if c { resume(k) } else { k.cancel(); break } }) on s[..] { g() }
 }
-// syntax: revised

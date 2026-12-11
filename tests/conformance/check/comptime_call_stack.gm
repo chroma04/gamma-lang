@@ -12,4 +12,3 @@ build :: fn() -> [4]u8 {
     return t
 }
 main :: fn() {}
-// syntax: revised

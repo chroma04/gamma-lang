@@ -1,5 +1,5 @@
 // Calls (§11.3), conversions `T(x)` (§6.5) and the builtin functions.
-// syntax: revised
+
 call :: fn(cx: ^FnCx, callee: ^const ast.Expr, args: []const ast.Arg, expect: ?Ty, span: source.Span) -> ^Expr needs Load {
     // `T(5)` with a type parameter `T`: the untyped constant is typed at `T`, as `x: T =
     // 5` would, and checked against each instantiation (§16.1).

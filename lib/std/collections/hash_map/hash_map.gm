@@ -52,7 +52,7 @@
 //! Each map stores a seed chosen at construction without performing effects; copies of the
 //! map keep it. The table uses open addressing with linear probing; lookups, insertions
 //! and removals take expected constant time.
-// syntax: revised
+
 /// A map from `K` to `V`. `hash` and `eq` default to `@hash` and `is` (`null`).
 pub HashMap :: core.map.HashMap
 

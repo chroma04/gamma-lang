@@ -4,7 +4,7 @@
 //! give the same program. Safe builds need Fil-C. Without a usable C compiler (or, for
 //! the Safe build itself, without Fil-C) the tests are skipped. `stack_usage.gm` checks
 //! `@stack_size` against the frame sizes GCC reports.
-// syntax: revised
+
 kit :: import "../kit"
 driver :: import "gammac/driver"
 pkg :: import "gammac/pkg"

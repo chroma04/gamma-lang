@@ -49,4 +49,3 @@ main :: fn() needs Out {
     }
     print("{} {}\n", first_short(), all_long())
 }
-// syntax: revised

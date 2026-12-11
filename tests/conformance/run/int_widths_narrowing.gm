@@ -8,4 +8,3 @@ main :: fn() needs Out {
     assert(n is not null, "does not fit in u64");
     print("unreachable\n")
 }
-// syntax: revised

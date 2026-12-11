@@ -2,7 +2,7 @@
 // where it certainly outlives the local, which is a compile error. The cases where it only
 // may are the `dangling-address` lint; they are followed all the same, so that each
 // address is judged once, as there.
-// syntax: revised
+
 /// How long a place lives, as the depth of the scope that holds it; storage reached
 /// through a pointer, a slice or a global outlives every scope of the function.
 OUTER :: -1i64

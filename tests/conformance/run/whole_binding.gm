@@ -18,4 +18,3 @@ main :: fn() needs Out {
     print("{} {} {} {}\n", describe(.Break(label: null, value: 3)), describe(.Break(label: null, value: null)), describe(.Break(label: "l", value: null)), describe(.Stop));
     print("{} {} {}\n", first((4, true)), first((!1, true)), first((5, false)))
 }
-// syntax: revised

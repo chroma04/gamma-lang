@@ -46,7 +46,7 @@
 //!
 //! Errors carry the byte offset of the problem; `position` turns an offset into a line and
 //! column for messages.
-// syntax: revised
+
 arena :: import "std/arena"
 str :: import "std/str"
 

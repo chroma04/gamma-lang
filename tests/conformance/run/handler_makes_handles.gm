@@ -69,4 +69,3 @@ main :: fn() needs Out + Alloc {
 net_handles :: fn() -> i64 {
     return net.Socket(handle: 4).handle + net.Listener(handle: 5).handle
 }
-// syntax: revised

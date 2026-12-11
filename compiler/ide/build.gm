@@ -2,7 +2,7 @@
 //!
 //! The checker's tables and typed IR are read once, without changing them, and the
 //! module's syntax is walked to resolve the names the typed IR no longer carries.
-// syntax: revised
+
 ast :: import "../ast"
 diag :: import "../diag"
 hash_map :: import "std/collections/hash_map"

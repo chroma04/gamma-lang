@@ -30,4 +30,3 @@ array_through_pointer :: fn(p: ^P) -> []u8 => p.a[..]
 element_of_slice :: fn(s: []i32) -> ^i32 => &s[0]
 
 main :: fn() {}
-// syntax: revised

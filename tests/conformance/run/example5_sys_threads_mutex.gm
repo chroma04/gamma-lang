@@ -170,4 +170,3 @@ main :: fn() -> IoError!() needs Out + Sys {
     st := Status(..word);
     print("status ready {} stage {} count {}\n", st.ready, st.stage, st.count)
 }
-// syntax: revised

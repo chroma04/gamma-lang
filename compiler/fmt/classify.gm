@@ -1,6 +1,6 @@
 // The classification pass of the formatter: for every token, whether it is written tight
 // against its neighbours.
-// syntax: revised
+
 str :: import "std/str"
 syntax :: import "../syntax"
 
@@ -120,8 +120,8 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
         close := false;
         match_body := false;
         txt: string = "";
-        prev_kind := if p? := prev { toks[p].kind } else { TokenKind.Newline };
-        if t.kind is .Newline or t.kind in (.Punct(.Semi), .Punct(.Comma), .Punct(.LBrace), .Punct(.RBrace), .Punct(.FatArrow), .Punct(.Assign), .Punct(.ColonColon), .Punct(.ColonEq)) {
+        prev_kind := if p? := prev { toks[p].kind } else { TokenKind.Eof };
+        if t.kind in (.Punct(.Semi), .Punct(.Comma), .Punct(.LBrace), .Punct(.RBrace), .Punct(.FatArrow), .Punct(.Assign), .Punct(.ColonColon), .Punct(.ColonEq)) {
             colon_at = null
         }
         // A `:` inside brackets that close here belongs to them.
@@ -129,11 +129,6 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
             if c? := colon_at and c >= stack.len { colon_at = null }
         }
         match t.kind {
-            .Newline => {
-                ends = false;
-                prev = null;
-                continue
-            }
             .Eof => break,
             .Ident(s) => { ends = s is not "const" }
             .Underscore => .Int(_) => .Float(_) => .Str(_) => .Intrinsic(_) => { ends = true }
@@ -208,7 +203,7 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                 .Colon => {
                     tb = colon_at is not stack.len;
                     // After the second `:` the next one starts over: declarations at the
-                    // top level of a revised file have no separator between them.
+                    // top level have no separator between them.
                     colon_at = if tb { stack.len } else { null };
                     if not is_label_colon(toks, i) { ta = false }
                     ends = false

@@ -9,4 +9,3 @@ main :: fn() {
     d := [3]i32(1); //~ ERROR needs exactly 3 elements, but 1 is given
     e := [3]i32(1, 2) //~ ERROR needs exactly 3 elements, but 2 are given
 }
-// syntax: revised

@@ -17,4 +17,3 @@ main :: fn() needs Out {
     if limits.NAME := name { print("named\n") }
     print("{}\n", match true { limits.ON => "on", _ => "off" })
 }
-// syntax: revised

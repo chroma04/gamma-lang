@@ -1,7 +1,7 @@
 //! Mistakes are rejected, not interpreted. Arithmetic says what happens on overflow:
 //! `+` traps, `+%` wraps, `+|` saturates and `+?` gives an optional. Indexing is checked.
 //! Run this to see the trap at the end, with where it happened.
-// syntax: revised
+
 main :: fn() needs Out {
     x: u8 = 250;
     print("wrapping {}, saturating {}, checked {}\n", x +% 10, x +| 10, x +? 10);

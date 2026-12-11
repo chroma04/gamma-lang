@@ -8,7 +8,7 @@
 // pieces (`Template`), and each of its writes looks the template up when it runs
 // (`WriteExpr.table`). Every instance is still checked for its template, at the call
 // that asks for it, and is kept as a function of its own whose body calls the shared one.
-// syntax: revised
+
 /// The compile-time `string` parameters of generic function `f` that it uses as `@write`
 /// templates in its own body, or passes on as the only template of a generic function
 /// whose instances share a body (`forwards`), and otherwise only as run-time values there

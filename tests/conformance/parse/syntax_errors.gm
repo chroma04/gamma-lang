@@ -1,6 +1,5 @@
-// syntax: revised
 //! stage: parse
-// Syntax errors of the revised syntax (§2.8, §10.4).
+// Syntax errors of sequences and of `or` and `and` (§2.8, §10.4).
 
 main :: fn() {
     a := 1

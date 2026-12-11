@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 12.7 and 14.1: with.
-// syntax: revised
+
 f :: fn() {
     with h { body() }
     with h1, h2 { body() }

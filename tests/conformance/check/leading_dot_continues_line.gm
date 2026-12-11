@@ -2,7 +2,7 @@
 // A line that starts with `.name` continues the previous line (§2.8), so a variant
 // meant as a block's value on its own line becomes a method call or field access on
 // the line before; the error says so.
-// syntax: revised
+
 Tok :: enum { Num(i32), End }
 
 f :: fn(n: i32) -> Tok {

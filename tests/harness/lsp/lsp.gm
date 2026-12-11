@@ -11,7 +11,7 @@
 //! saved (`buffers.gm`), hover, definition, completion and formatting (`navigation.gm`),
 //! the core library (`core.gm`), references (`references.gm`), rename (`rename.gm`) and
 //! watched files (`watching.gm`).
-// syntax: revised
+
 kit :: import "../kit"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {

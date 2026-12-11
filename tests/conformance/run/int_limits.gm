@@ -14,4 +14,3 @@ main :: fn() needs Out {
     LIM :: @max_value(u16);
     print("{}\n", LIM)
 }
-// syntax: revised

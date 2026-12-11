@@ -13,4 +13,3 @@ main :: fn() {
     mi := Mat(2, 3)(v: ---);
     p := mul(&mi, &missing)            //~ ERROR unknown name
 }
-// syntax: revised

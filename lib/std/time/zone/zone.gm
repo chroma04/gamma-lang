@@ -41,7 +41,7 @@
 //! instants: before the first recorded transition the first local time type is in force,
 //! after the last one the footer rule, or the last transition's type if the footer is
 //! empty.
-// syntax: revised
+
 time :: import "std/time"
 fs :: import "std/fs"
 

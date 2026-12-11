@@ -16,7 +16,7 @@
 //!
 //! Adler-32 is faster than CRC-32 but weaker on short inputs; use it where a format asks
 //! for it.
-// syntax: revised
+
 /// The running state of a checksum over the bytes given to `update` so far.
 pub Adler32 :: struct {
     a: u32,

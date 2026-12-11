@@ -1,27 +1,24 @@
-// The revised syntax (spec §2.8, §8, §9, §10 and Appendix A), read in a file whose first
-// comments include `syntax.SYNTAX_MARKER`. It builds the tree of the earlier syntax:
-// the elements of a sequence are the statements of a block, a branch `=> e` is a block
-// holding `e`, `or` and `and` on optionals and results are `Else` nodes (the checker
-// tells `a or b` on `bool`s from a fallback by the type of `a`), and a condition
-// sequence is a block around the `if` or loop it heads. The shared parse functions
-// branch on `p.revised` where the two syntaxes differ; what only the revised one has is
-// here.
-// syntax: revised
+// Sequences and the forms built on them (spec §2.8, §8, §9, §10 and Appendix A): the
+// separators and error recovery, elements and bindings, `or` and `and`, match arms,
+// conditions, `if` and `while`, `enum` and `union`. The elements of a sequence are the
+// statements of a block, a branch `=> e` is a block holding `e`, `or` and `and` with a
+// capture or a case block are `Else` nodes (the checker tells `a or b` on `bool`s from
+// a fallback by the type of `a`), and a condition sequence is a block around the `if`
+// or loop it heads.
+
 // ----- separators and recovery -----
 
-/// Ends a member of a braced list, a declaration or an element. In the revised syntax,
-/// at `sep` (consumed) or before a closing bracket, or without a separator after one
-/// whose first token began a block-like form (`block_like`) and whose last was its `}`
-/// (A.7 rule 8). With `sep` `null`, members follow one another without a separator. In
-/// the earlier syntax, at a newline (`expect_terminator`).
+/// Ends a member of a braced list, a declaration or an element: at `sep` (consumed) or
+/// before a closing bracket, or without a separator after one whose first token began a
+/// block-like form (`block_like`) and whose last was its `}` (A.7 rule 8). With `sep`
+/// `null`, members follow one another without a separator.
 end_member :: fn(p: ^Parser, sep: ?syntax.Punct, block_like: bool, what: string) needs Alloc {
-    if not p.revised { return p.expect_terminator(what) }
     s := sep or return;
     if p.eat(s) { return }
     if p.kind() in (.Eof, .Punct(.RBrace), .Punct(.RParen), .Punct(.RBracket)) { return }
     if block_like and p.after_brace() { return }
     _ = p.fail(p.span(), str.format("expected `{}` after {}, found {}", syntax.punct_text(s), what, syntax.describe(p.kind())));
-    p.recover_revised()
+    p.recover_element()
 }
 
 /// Whether the last token consumed is a `}`.
@@ -29,13 +26,13 @@ after_brace :: fn(p: ^const Parser) -> bool => p.pos > 0 and p.toks[p.pos - 1].k
 
 /// Skips the rest of a malformed element or member: through the next `;` or `,` outside
 /// brackets, or to an unmatched closing bracket (not consumed) or the end of the file.
-recover_revised :: fn(p: ^Parser) { p.recover_revised_from(p.pos, true) }
+recover_element :: fn(p: ^Parser) { p.recover_from(p.pos, true) }
 
-/// Like `recover_revised`, for an element that began at token `start`: the brackets it
+/// Like `recover_element`, for an element that began at token `start`: the brackets it
 /// opened and left open are skipped to their ends first, so that an error inside them
 /// does not resume at a `,` or `;` among their contents. Without `comma`, only a `;` ends
 /// the element, as in a block.
-recover_revised_from :: fn(p: ^Parser, start: usize, comma: bool) {
+recover_from :: fn(p: ^Parser, start: usize, comma: bool) {
     // Open brackets of each kind: `(`, `[`, `{`. A closer that matches none of them
     // belongs to an enclosing construct, and recovery stops before it.
     open := [3]usize(..0);
@@ -127,10 +124,10 @@ parse_seq_until :: fn(p: ^Parser, close: syntax.Punct) -> []ast.Stmt needs Alloc
             stmts.push(s);
             if not p.eat(.Semi) and not p.at(close) and not (block_like and p.after_brace()) {
                 p.missing_semi(close);
-                p.recover_revised_from(p.pos, close is not .RBrace)
+                p.recover_from(p.pos, close is not .RBrace)
             }
         } else {
-            p.recover_revised_from(before, close is not .RBrace);
+            p.recover_from(before, close is not .RBrace);
             at := p.span_from(start);
             stmts.push(ast.Stmt(id: p.next_id(), kind: .Expr(box(p.error_expr(at))), span: at))
         }
@@ -221,13 +218,13 @@ parse_elem_kind :: fn(p: ^Parser) -> Abort!ast.StmtKind needs Alloc {
             return .Defer(is_err: is_err, body: new(body))
         }
         .Keyword(.When) => return .When(new(try p.parse_when_stmt())),
-        .Keyword(.While) => return p.parse_while_revised(null),
+        .Keyword(.While) => return p.parse_while(null),
         .Punct(.LBrace) => return .Block(try p.parse_block()),
         .Keyword(.If) => .Keyword(.Match) => .Keyword(.For) => .Keyword(.With) => return .Expr(box(try p.parse_primary())),
         .Ident(_) => if p.nth_is(1, .Colon) and p.nth(2) in (.Keyword(.For), .Keyword(.While), .Keyword(.With)) {
             label := try p.parse_ident("a label");
             _ = p.bump();
-            if p.at_kw(.While) { return p.parse_while_revised(label) }
+            if p.at_kw(.While) { return p.parse_while(label) }
             if p.at_kw(.For) { return .Expr(box(try p.parse_for(label))) }
             return .Expr(box(try p.parse_with(label)))
         }
@@ -375,7 +372,7 @@ pattern_binds_ahead :: fn(p: ^const Parser) -> bool {
 /// Level 10: `and` and `or`, with captures `x or e => d` and `x and v => d` and case
 /// blocks `x or { arms }` (§7.3, §10.4). `a or b` is a `Binary`; the checker reads it as
 /// a fallback when `a` is not a `bool`.
-parse_logic_revised :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
+parse_logic :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     chain := p.capture_chain;
     p.capture_chain = null;
     lhs := try p.parse_not();
@@ -487,7 +484,7 @@ ParsedArm :: struct {
 }
 
 /// `p1 => p2 [where guard] => body` (§8.6, A.7 rule 10).
-parse_arm_revised :: fn(p: ^Parser) -> Abort!ParsedArm needs Alloc {
+parse_arm :: fn(p: ^Parser) -> Abort!ParsedArm needs Alloc {
     start := p.lo();
     pats := list(ast.Pattern);
     pats.push(try p.parse_pattern());
@@ -521,7 +518,7 @@ ParsedCond :: struct {
 }
 
 /// `cond` or `(s1; s2; …; cond)`.
-parse_cond_revised :: fn(p: ^Parser) -> Abort!ParsedCond needs Alloc {
+parse_cond_seq :: fn(p: ^Parser) -> Abort!ParsedCond needs Alloc {
     last := p.cond_seq_last_semi() or return ParsedCond(prefix: empty_slice(ast.Stmt), cond: try p.parse_cond());
     _ = p.bump();
     old := p.set_restr(Restr());
@@ -582,10 +579,10 @@ parse_branch :: fn(p: ^Parser) -> Abort!ast.Block needs Alloc {
 
 /// `if cond => e`, `if cond { … }`, then `else if` branches and an `else` branch, a
 /// block, a body or an error capture `else e => d` (§8.2).
-parse_if_revised :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
+parse_if :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     start := p.lo();
     _ = p.bump();
-    c := try p.parse_cond_revised();
+    c := try p.parse_cond_seq();
     branches := list(ast.IfBranch);
     branches.push(ast.IfBranch(cond: c.cond, block: try p.parse_branch()));
     else_: ?ast.IfElse = null;
@@ -594,7 +591,7 @@ parse_if_revised :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
             _ = p.bump();
             // A condition sequence in an `else if` is in scope in the rest of the chain.
             if p.cond_seq_last_semi_from(p.pos + 1) is not null {
-                else_ = ast.IfElse.Block(p.block_of(try p.parse_if_revised()));
+                else_ = ast.IfElse.Block(p.block_of(try p.parse_if()));
                 break
             }
             _ = p.bump();
@@ -623,10 +620,10 @@ parse_if_revised :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 
 /// `while cond { … }` after an optional label. With a condition sequence, `while (s; c)
 /// body` is `while true { s; if c body else break }`: `s` runs before each test.
-parse_while_revised :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.StmtKind needs Alloc {
+parse_while :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.StmtKind needs Alloc {
     start := if l? := label { l.span.lo } else { p.lo() };
     _ = p.bump();
-    c := try p.parse_cond_revised();
+    c := try p.parse_cond_seq();
     try p.reject_assign_after_cond();
     body := try p.parse_labeled_block(label);
     if c.prefix.len is 0 { return .While(ast.WhileStmt(label: label, cond: c.cond, body: body)) }
@@ -644,8 +641,7 @@ parse_while_revised :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.StmtKind n
 
 // ----- enum, union -----
 
-/// `enum [(params)] [tag type] [where …] { variants }` (§5.11): the tagged union of the
-/// earlier syntax.
+/// `enum [(params)] [tag type] [where …] { variants }` (§5.11): a tagged union.
 parse_enum_lit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     try p.deny_in_head("an enum literal");
     start := p.lo();
@@ -744,8 +740,8 @@ paren_has_colon :: fn(p: ^const Parser) -> bool {
     }
 }
 
-/// `union [(params)] { fields }`: an untagged union (§5.11.1), the `#c_union` union of
-/// the earlier syntax.
+/// `union [(params)] { fields }`: an untagged union (§5.11.1), a union with the attribute
+/// `#c_union` in the tree.
 parse_untagged_union :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     try p.deny_in_head("a union literal");
     start := p.lo();
@@ -776,7 +772,7 @@ parse_untagged_union :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 // ----- jumps -----
 
 /// `resume(k)` or `resume(k, v)` (§14.3).
-parse_resume_revised :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
+parse_resume :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     start := p.lo();
     _ = p.bump();
     _ = try p.expect(.LParen, "after `resume`: `resume(k, v)`");
@@ -792,16 +788,13 @@ parse_resume_revised :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     return p.mk_expr(.Resume(ast.ResumeExpr(cont: box(k), value: value)), p.span_from(start))
 }
 
-/// The operand of `return` or `break`: a body in the revised syntax (§8.1).
-parse_operand :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
-    if p.revised { return p.parse_body() }
-    return p.parse_expr()
-}
+/// The operand of `return` or `break`: a body (§8.1).
+parse_operand :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc => p.parse_body()
 
 /// A `while` loop used as an operand: a block holding it, of type `()`.
 while_expr :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.Expr needs Alloc {
     start := if l? := label { l.span.lo } else { p.lo() };
-    k := try p.parse_while_revised(label);
+    k := try p.parse_while(label);
     whole := p.span_from(start);
     stmts := list(ast.Stmt);
     stmts.push(ast.Stmt(id: p.next_id(), kind: k, span: whole));

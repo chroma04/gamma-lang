@@ -37,7 +37,7 @@
 //!
 //! Left out (spec §22.2): text, antialiasing, vector graphics, color management and the
 //! other formats (JPEG, GIF, WebP).
-// syntax: revised
+
 compress :: import "std/compress"
 str :: import "std/str"
 

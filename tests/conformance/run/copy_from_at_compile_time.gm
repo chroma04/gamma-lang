@@ -1,6 +1,6 @@
 // `copy_from` in compile-time evaluation (§17, §21.3): overlapping copies in both
 // directions, and elements that are structs, give the same values as at run time.
-// syntax: revised
+
 P :: struct { x: i32, y: i32 }
 
 shifted :: fn(left: bool) -> [6]u8 {

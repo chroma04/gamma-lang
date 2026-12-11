@@ -19,7 +19,7 @@
 //!
 //! A handler decides in `begin` whether it wants a record of a given level. Only if it does
 //! is the message formatted, so a filtered-out record costs next to nothing.
-// syntax: revised
+
 time :: import "std/time"
 
 /// The importance of a record, from least to most. Levels compare with `<`.

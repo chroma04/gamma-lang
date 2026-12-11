@@ -1,6 +1,5 @@
-// syntax: revised
 //! stage: check
-// Errors of the revised syntax's optionals and results (§8.2, §9.3, §10.3, §10.4).
+// Errors of optionals and results (§8.2, §9.3, §10.3, §10.4).
 
 opt :: fn() -> ?i32 => 3
 
@@ -8,7 +7,7 @@ res :: fn() -> bool!i32 => 4
 
 other :: fn() -> string!i32 => 5
 
-// In the revised syntax the messages write a fallback with `or`.
+// The messages write a fallback with `or`.
 absent :: fn() -> bool!i32 => try opt()  //~ ERROR give the absent value an error: `try (x or !.Missing)`
 
 main :: fn() {

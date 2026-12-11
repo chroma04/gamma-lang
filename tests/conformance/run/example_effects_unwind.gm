@@ -82,4 +82,3 @@ main :: fn() needs Out {
     print("find {} {}\n", find_first(10), find_first(3));
     print("labelled {}\n", labelled())
 }
-// syntax: revised

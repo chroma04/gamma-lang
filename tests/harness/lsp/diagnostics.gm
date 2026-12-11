@@ -1,6 +1,6 @@
 // Diagnostics of the buffers, their related locations and quick fixes, and how checking
 // carries on past syntax errors.
-// syntax: revised
+
 json :: import "std/json"
 kit :: import "../kit"
 str :: import "std/str"

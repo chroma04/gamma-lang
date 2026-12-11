@@ -2,7 +2,7 @@
 // A local holding a copy of a value with a resizable buffer (a `List`, a `HashMap`, a
 // struct holding one) shares the elements but not the length: changing the copy as if it
 // were the original loses the change.
-// syntax: revised
+
 Table :: struct {
     names: List(string),
     count: u32 = 0,

@@ -6,7 +6,7 @@
 // Lifetimes need care wherever strings are involved. A string built in a buffer points into
 // that buffer, which its scope frees, so such strings are never reassigned and never
 // returned from a function.
-// syntax: revised
+
 rng :: import "../rng"
 str :: import "std/str"
 

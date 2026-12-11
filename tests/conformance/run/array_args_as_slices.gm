@@ -22,4 +22,3 @@ main :: fn() needs Out {
     for i, x in enumerate(a) { print("{}:{} ", i, x) }
     print("\n")
 }
-// syntax: revised

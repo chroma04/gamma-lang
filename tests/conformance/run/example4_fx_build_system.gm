@@ -331,4 +331,3 @@ main :: fn() needs Out + Alloc {
         show_commands(&exec)
     }
 }
-// syntax: revised

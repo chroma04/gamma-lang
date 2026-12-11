@@ -1,5 +1,5 @@
 //! Tests of the fixes that diagnostics carry: `gamma fix` and `--diag-format=json`.
-// syntax: revised
+
 json :: import "std/json"
 kit :: import "../kit"
 str :: import "std/str"

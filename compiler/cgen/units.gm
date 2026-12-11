@@ -16,7 +16,7 @@
 // copy the one external definition: a function's address is the same in every unit. A
 // split by source file does the same for the smallest functions of an optimized build,
 // in the units that call them.
-// syntax: revised
+
 arena :: import "std/arena"
 hash_map :: import "std/collections/hash_map"
 source :: import "../source"

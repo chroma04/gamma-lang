@@ -42,4 +42,3 @@ main :: fn() needs Out {
     show_fields("x\u{200b}y z");
     show_fields("a\xffb c")
 }
-// syntax: revised

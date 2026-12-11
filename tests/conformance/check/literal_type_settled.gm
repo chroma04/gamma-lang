@@ -5,4 +5,3 @@ main :: fn() {
     T :: @type_of(x);
     y: u8 = x //~ ERROR expected `u8`, found `i32`
 }
-// syntax: revised

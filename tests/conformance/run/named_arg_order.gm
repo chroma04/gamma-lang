@@ -15,4 +15,3 @@ main :: fn() needs Out {
     p := P(x: 100);
     print("{}\n", p.m(b: order("b", 2), a: order("a", 1)))
 }
-// syntax: revised

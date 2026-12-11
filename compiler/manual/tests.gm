@@ -1,5 +1,5 @@
 // Tests of the specification reader.
-// syntax: revised
+
 arena :: import "std/arena"
 str :: import "std/str"
 

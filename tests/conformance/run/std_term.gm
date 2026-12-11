@@ -90,4 +90,3 @@ main :: fn() needs Alloc + Env + Err + Out {
     painters();
     return ()
 }
-// syntax: revised

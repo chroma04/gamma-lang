@@ -31,7 +31,7 @@
 //!
 //! Fields are bytes as they appear in the file: no trimming, no type conversion (use
 //! `str.parse_int` and `str.parse_float`) and no check that they are UTF-8.
-// syntax: revised
+
 /// The dialect: the field delimiter, and the line break used when writing.
 pub Options :: struct {
     /// The byte between fields: `,` by default; `\t` or `;` for other common files. It

@@ -1,6 +1,6 @@
 //! HTML output of a parsed document, together with what the site needs to know about it:
 //! the headings, the first paragraph and the links to files of the repository.
-// syntax: revised
+
 highlight :: import "../highlight"
 links :: import "../links"
 str :: import "std/str"

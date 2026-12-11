@@ -38,4 +38,3 @@ main :: fn() needs Out + Alloc {
     l.deinit();
     print("live {}\n", c.live)
 }
-// syntax: revised

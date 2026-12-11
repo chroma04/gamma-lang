@@ -7,7 +7,7 @@
 //! gamma checks declarations so far: what each top-level binding denotes (a type, an
 //! effect, a function signature, a constant, …), as `gamma decls` shows it. Where it meets
 //! a construct it cannot check yet it reports so (`unsupported`).
-// syntax: revised
+
 ast :: import "../ast"
 bigint :: import "../bigint"
 diag :: import "../diag"

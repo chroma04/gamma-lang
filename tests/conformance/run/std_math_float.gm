@@ -130,4 +130,3 @@ main :: fn() needs Out {
     test_ldexp();
     test_nextafter()
 }
-// syntax: revised

@@ -147,4 +147,3 @@ main :: fn() needs Out {
     print("simpson e-1 error below 1e-9: {}\n", (E_MINUS_1 - (math.e - 1.0)).abs() < 1e-9);
     print("{}\n", word_name())
 }
-// syntax: revised

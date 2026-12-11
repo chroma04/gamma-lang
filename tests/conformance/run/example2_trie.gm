@@ -86,4 +86,3 @@ main :: fn() needs Out + Alloc {
     print("{}\n", (find_prefix(root, "tea")?).hits);
     return ()
 }
-// syntax: revised

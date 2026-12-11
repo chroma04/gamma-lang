@@ -19,7 +19,7 @@
 //! allocator that was current at creation, so no operation after construction allocates
 //! and none can fail for lack of memory. Bits at positions `n` and above are never set,
 //! which keeps the whole-word operations (`count`, `union_with`, …) exact.
-// syntax: revised
+
 /// A set of the integers below its capacity, stored one bit each.
 pub BitSet :: struct {
     words: []u64,

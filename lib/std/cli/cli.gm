@@ -39,7 +39,7 @@
 //! positional argument. A long option is `--name`, `--name=value` or `--name value`; short
 //! options may be bundled (`-abc`), and one that takes a value takes the rest of its
 //! bundle (`-ofile`) or else the next argument (`-o file`).
-// syntax: revised
+
 /// One option of the program.
 pub Opt :: struct {
     /// The letter of the short form (`-v`), or 0 if there is none.

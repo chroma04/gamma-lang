@@ -8,7 +8,7 @@
 // instead, initialized at startup like a top-level constant, and every call passes its
 // address. The callee never writes it: it copies a large parameter before anything else
 // runs, or reads in place one it never writes.
-// syntax: revised
+
 /// A pointer stored at `offset` within a constant argument: the address of the static
 /// bytes `data`.
 SiteReloc :: struct {

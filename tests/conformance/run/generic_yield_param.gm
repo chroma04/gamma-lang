@@ -10,4 +10,3 @@ main :: fn() needs Out {
     print("{}\n", sum(T: u32, fn() => count_to(4)));
     print("{}\n", sum(T: u32, fn() => count_to(k)))
 }
-// syntax: revised

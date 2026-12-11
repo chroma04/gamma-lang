@@ -38,4 +38,3 @@ main :: fn() needs Out + Alloc {
         print("arena slices: {} {}\n", sum, xs.ptr is not ys.ptr)
     }
 }
-// syntax: revised

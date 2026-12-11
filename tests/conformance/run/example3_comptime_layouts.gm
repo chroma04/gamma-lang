@@ -124,4 +124,3 @@ main :: fn() needs Out {
     h := Header(magic: 0xCAFE, kind: 3, len: 0x01020304, crc: crc32("hdr"));
     print("packed field reads {} {} {} {}\n", h.magic, h.kind, h.len, h.crc)
 }
-// syntax: revised

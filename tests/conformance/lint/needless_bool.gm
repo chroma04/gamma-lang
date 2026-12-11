@@ -1,6 +1,6 @@
 // `if c { true } else { false }` is just `c`.
 //! stage: lint
-// syntax: revised
+
 a :: fn(c: bool) -> bool {
     x := if c { true } else { false }; //~ WARNING [needless-bool]
     return x

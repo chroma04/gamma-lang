@@ -1,6 +1,6 @@
 // Parentheses around a whole condition, initializer or returned value.
 //! stage: lint
-// syntax: revised
+
 P :: struct { x: u32 }
 
 f :: fn(n: u32) -> u32 {

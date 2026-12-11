@@ -1,7 +1,7 @@
 //! Runs the whole front end (lexing, parsing, name resolution, type checking) on arbitrary
 //! text as a single-file program, with the real standard library (`$GAMMA_STD`).
 //! Diagnostics are fine; traps and hangs are bugs.
-// syntax: revised
+
 c :: import "std/c"
 ast :: import "gammac/ast"
 check :: import "gammac/check"

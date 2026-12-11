@@ -34,4 +34,3 @@ pub ordering :: fn(T: type, q: ^const Query(T)) -> ?^fn(a, b: ^const T) -> bool 
 pub limit_of :: fn(T: type, q: ^const Query(T)) -> ?usize => q.limit
 
 pub predicate_count :: fn(T: type, q: ^const Query(T)) -> usize => q.filters.items.len
-// syntax: revised

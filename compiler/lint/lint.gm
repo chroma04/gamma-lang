@@ -8,7 +8,7 @@
 //! `RULES`, the `[lint]` table of `gamma.toml`, the command line, and `#allow("rule")`
 //! attributes on declarations, in increasing order of precedence. Warnings with a fix are
 //! applied by `gamma lint --fix`.
-// syntax: revised
+
 /// How a rule's findings are reported.
 pub Level :: enum {
     /// Not reported.

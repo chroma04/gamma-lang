@@ -30,4 +30,3 @@ main :: fn() needs Out + Alloc {
     print("{} {} {}\n", big.items.len, big.items[0], big.items[99]);
     return ()
 }
-// syntax: revised

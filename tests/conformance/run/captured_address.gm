@@ -31,4 +31,3 @@ main :: fn() needs Out {
     }
     print("{} {}\n", k, total)
 }
-// syntax: revised

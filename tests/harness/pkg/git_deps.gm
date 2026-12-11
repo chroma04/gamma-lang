@@ -1,6 +1,6 @@
 // Tests of git dependencies: adding and fetching them, version requirements, the lock
 // file and the options that enforce it, and what a repository may not do.
-// syntax: revised
+
 kit :: import "../kit"
 fs :: import "std/fs"
 str :: import "std/str"

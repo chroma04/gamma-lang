@@ -1,5 +1,5 @@
 // Fibers and continuations (§14).
-// syntax: revised
+
 Gen :: effect {
     emit: ctl(x: i32),
 }

@@ -13,7 +13,7 @@
 //! transformation could move code into the runtime functions that start and stop unwinding,
 //! which the transformation leaves alone. The objects are optimized as usual, and the module
 //! is optimized after the transformation.
-// syntax: revised
+
 fs :: import "std/fs"
 process :: import "std/process"
 arena :: import "std/arena"

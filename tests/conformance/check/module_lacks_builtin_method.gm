@@ -8,4 +8,3 @@ main :: fn() {
     _ = str.starts_with(s, "he"); //~ ERROR the module `str` has no declaration `starts_with` //~ NOTE write `s.starts_with(…)`
     _ = str.no_such_thing //~ ERROR has no declaration `no_such_thing`
 }
-// syntax: revised

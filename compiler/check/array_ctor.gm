@@ -1,5 +1,5 @@
 // Array construction (§7.11).
-// syntax: revised
+
 /// `[N]T(…)`: an array type prefix applied to a construction `e` (§A.7 rule 12).
 array_type_construction :: fn(cx: ^FnCx, e: ^const ast.Expr, len_ast: ?^ast.Expr, elem: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
     call := sema.construction_call(elem) or return cx.unsupported(span, "array construction");

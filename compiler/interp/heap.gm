@@ -2,7 +2,7 @@
 // allocator (whose `remap` the interpreter declines), the allocation tags of Debug builds, the block copy of lists and
 // `copy_from`, atomics, volatile accesses, C string lengths and vector loads and stores.
 // Atomics are plain accesses: one thread runs at a time (§19.6).
-// syntax: revised
+
 /// The largest alignment a heap allocation can get.
 MAX_HEAP_ALIGN :: u64(1 << 32)
 

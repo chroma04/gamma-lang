@@ -7,4 +7,3 @@ main :: fn() needs Out {
     xs.select_nth(3);
     print("not reached\n")
 }
-// syntax: revised

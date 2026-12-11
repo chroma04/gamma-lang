@@ -26,4 +26,3 @@ main :: fn() needs Alloc + Out {
     print("{} {}\n", ps.is_empty(), ps.pop());
     return ()
 }
-// syntax: revised

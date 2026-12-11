@@ -16,4 +16,3 @@ main :: fn() needs Out + Alloc {
     c := l.items.cursor();
     while s? := c.next() { print("{}\n", s) }
 }
-// syntax: revised

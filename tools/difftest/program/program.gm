@@ -6,7 +6,7 @@
 //! recursion is bounded by a depth argument. A running cost estimate keeps nested loops
 //! and calls from multiplying into long runs. Checked operations may trap; the point of the
 //! test is that every back end traps in the same way.
-// syntax: revised
+
 memory :: import "../memory"
 rng :: import "../rng"
 str :: import "std/str"

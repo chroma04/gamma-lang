@@ -14,4 +14,3 @@ main :: fn() {
     _ = a | b;                         //~ ERROR `|` applies only to `#bits` structs whose fields are all `bool` or integers
     _ = ~a                            //~ ERROR `~` applies only to `#bits` structs
 }
-// syntax: revised

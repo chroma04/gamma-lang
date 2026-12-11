@@ -34,4 +34,3 @@ main :: fn() needs Out {
     x := Buf(b: ---);
     print("{} {} {} {} {}\n", K, L, x.b.len, T[5], T.len)
 }
-// syntax: revised

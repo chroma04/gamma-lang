@@ -144,4 +144,3 @@ main :: fn() -> IoError!() needs Out + In + Alloc + Env {
     if failures > 0 { Env.exit(2) }
     return ()
 }
-// syntax: revised

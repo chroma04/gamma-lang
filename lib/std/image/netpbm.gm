@@ -1,6 +1,6 @@
 // std/image: the Netpbm formats (PBM, PGM and PPM, plain and raw), as described in
 // the Netpbm documentation (netpbm.sourceforge.net/doc).
-// syntax: revised
+
 // Reads the parser's next unsigned decimal number, after whitespace and `#` comments.
 Pnm :: struct {
     data: []const u8,

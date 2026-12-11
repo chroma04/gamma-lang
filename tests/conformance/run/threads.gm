@@ -52,4 +52,3 @@ main :: fn() -> IoError!() needs Out + Sys {
     print("try_lock: {} {}\n", s.m.try_lock(), s.m.try_lock());
     s.m.unlock()
 }
-// syntax: revised

@@ -1,6 +1,6 @@
 // Hover, definition, references in one module, document symbols, completion, signature help,
 // and formatting.
-// syntax: revised
+
 json :: import "std/json"
 kit :: import "../kit"
 str :: import "std/str"

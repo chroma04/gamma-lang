@@ -15,4 +15,3 @@ main :: fn() needs Alloc + Out {
     wide := (300i64, u8(1));
     print("{} {} {}\n", 1 in wide, 300 in wide, 2 in wide)
 }
-// syntax: revised

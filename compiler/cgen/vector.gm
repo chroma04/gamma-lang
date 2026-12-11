@@ -4,7 +4,7 @@
 // vector instruction where the target has one. Operations whose scalar form has a check
 // (`+` on integers, shifts, `abs`), when checks are on, go lane by lane with the scalar
 // code and its checks.
-// syntax: revised
+
 ast :: import "../ast"
 bigint :: import "../bigint"
 source :: import "../source"

@@ -14,4 +14,3 @@ main :: fn() {
     u: ^fn(x: u16) -> u16 = f(T: u8); //~ ERROR
     _ = f(T: u8, 3)
 }
-// syntax: revised

@@ -154,4 +154,3 @@ main :: fn() needs Out {
         print("result: {}\n", r2)
     }
 }
-// syntax: revised

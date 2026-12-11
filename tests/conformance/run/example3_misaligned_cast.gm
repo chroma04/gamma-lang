@@ -11,4 +11,3 @@ main :: fn() needs Out {
     bad := (p + 2).cast([^]u32);
     print("unreachable {}\n", bad[0])
 }
-// syntax: revised

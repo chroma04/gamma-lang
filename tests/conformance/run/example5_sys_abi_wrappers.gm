@@ -82,4 +82,3 @@ main :: fn() needs Out + Sys {
     r6 := f6(21);
     print("flat ret p2 {} {}\n", (r6 & 0xffff_ffff_ffff_ffff).wrap(u64), (r6 >> 64).wrap(u64))
 }
-// syntax: revised

@@ -64,4 +64,3 @@ main :: fn() needs Out {
     b := s(Big(a: 1, b: 2, c: 3), DivT(quot: 10, rem: 20));
     print("{} {} {}\n", b.a, b.b, b.c)
 }
-// syntax: revised

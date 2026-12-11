@@ -1,5 +1,5 @@
 // Constraints on type parameters (§16.3) and what may be a type argument (§16.1).
-// syntax: revised
+
 parse_constraint :: fn(name: string) -> ?Constraint => match name {
     "Eq" => Constraint.Eq,
     "Ord" => Constraint.Ord,

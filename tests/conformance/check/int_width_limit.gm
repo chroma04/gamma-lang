@@ -18,4 +18,3 @@ main :: fn() {
     i4096 := u129 + 1;
     _ = i4096
 }
-// syntax: revised

@@ -1,5 +1,5 @@
 // Exponentials: exp, exp2, expm1 (fdlibm / FreeBSD msun).
-// syntax: revised
+
 EXP_OVERFLOW :: 7.09782712893383973096e+02
 EXP_UNDERFLOW :: -7.45133219101941108420e+02
 LN2_HI :: 6.93147180369123816490e-01

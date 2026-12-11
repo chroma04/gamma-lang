@@ -242,4 +242,3 @@ test "a command that ran too long fails" {
     expect(not passed);
     expect_eq(cap.text(), "FAIL  slow: killed after 500ms\n")
 }
-// syntax: revised

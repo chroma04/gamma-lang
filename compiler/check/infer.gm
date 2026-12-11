@@ -1,6 +1,6 @@
 // Literal inference (§6.1): type variables for untyped literals, unified with each other
 // and with concrete types, with fallbacks for the unconstrained.
-// syntax: revised
+
 pub VarKind :: enum {
     /// Created for an integer or character literal: any integer or float type.
     Int,

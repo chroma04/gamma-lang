@@ -9,4 +9,3 @@ main :: fn() {
     x: u8 = C; //~ ERROR the literal <4000001-bit integer> does not fit in `u8`
     _ = x
 }
-// syntax: revised

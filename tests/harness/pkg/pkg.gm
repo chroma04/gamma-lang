@@ -8,7 +8,7 @@
 //! The module is split into files that share one namespace: `world.gm` (the directory of
 //! a test, repositories, the lock file), `git_deps.gm`, `archives.gm`, `scaffold.gm` and
 //! `cache.gm` (the tests).
-// syntax: revised
+
 kit :: import "../kit"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {

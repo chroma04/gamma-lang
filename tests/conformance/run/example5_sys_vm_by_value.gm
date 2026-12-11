@@ -176,4 +176,3 @@ main :: fn() needs Out {
     };
     print("fiber: out {} given {} steps {}\n", g.out[0], given, g.steps)
 }
-// syntax: revised

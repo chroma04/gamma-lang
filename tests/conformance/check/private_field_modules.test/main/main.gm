@@ -18,4 +18,3 @@ main :: fn() {
     _ = a.secret;                                 //~ ERROR the field `secret` of `Box(i32)` is private
     _ = b.secret                                 //~ ERROR the field `secret` of `Box(u8)` is private
 }
-// syntax: revised

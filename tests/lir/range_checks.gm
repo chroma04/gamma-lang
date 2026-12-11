@@ -1,6 +1,6 @@
 // Slicing checks that comparisons before them prove are removed (spec D.7); the others
 // stay.
-// syntax: revised
+
 sum :: fn(xs: []const u32) -> u32 {
     t: u32 = 0;
     for x in xs { t +%= x }

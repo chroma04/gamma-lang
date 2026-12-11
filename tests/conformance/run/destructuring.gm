@@ -29,4 +29,3 @@ main :: fn() needs Out {
     (i, arr[i]) = (2, 99);        // the place `arr[i]` is evaluated first, with i = 0
     print("{} {}\n", i, arr)
 }
-// syntax: revised

@@ -348,4 +348,3 @@ test "a lone client sees a refused connection when nobody listens" {
     c.close();
     expect(ok(s.recv(buf[..])) is 0)
 }
-// syntax: revised

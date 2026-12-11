@@ -141,4 +141,3 @@ test "a matching path is checked by matches too" {
         expect(glob.matches("p/**/*.gm", e.path))
     }
 }
-// syntax: revised

@@ -1,6 +1,6 @@
 // Documents the server is told about: closing them, buffers that are not saved, and
 // documents that are not files of a module on disk.
-// syntax: revised
+
 fs :: import "std/fs"
 json :: import "std/json"
 kit :: import "../kit"

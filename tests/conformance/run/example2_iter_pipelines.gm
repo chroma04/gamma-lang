@@ -122,4 +122,3 @@ main :: fn() needs Out {
     for x in reversed(a[..]) { print("{} ", x) }
     print("\n")
 }
-// syntax: revised

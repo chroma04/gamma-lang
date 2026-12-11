@@ -7,7 +7,7 @@
 // reaching a point. Loops are iterated to a fixed point. `resume` and a `break` to the
 // installing `with` need `k` consumed on every path; consuming needs it unconsumed on
 // every path. Other exits leave the `with`, which discards `k`.
-// syntax: revised
+
 /// `k` may be unconsumed on some path reaching this point.
 OPEN :: 1u8
 /// `k` may be consumed on some path reaching this point.

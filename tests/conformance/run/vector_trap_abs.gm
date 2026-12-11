@@ -7,4 +7,3 @@ main :: fn() needs Out {
     v := I4(1, 2, -2147483648, 4);
     print("{}\n", v.abs())
 }
-// syntax: revised

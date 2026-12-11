@@ -173,4 +173,3 @@ test "stats count by level" {
     expect_eq(stats.seen[Level.Info.tag()], 1);
     expect_eq(stats.seen[Level.Debug.tag()], 2)
 }
-// syntax: revised

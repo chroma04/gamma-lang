@@ -96,4 +96,3 @@ main :: fn() needs Out {
     h = swap_fields(h, &h);
     print("selfswap {} {} {}\n", h.a[0], h.a[1], h.tag)
 }
-// syntax: revised

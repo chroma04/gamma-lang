@@ -15,4 +15,3 @@ area :: fn(s: Shape, wanted: bool) -> i32 {
 main :: fn() needs Out {
     print("{} {} {}\n", area(.Circle(2), true), area(.Square(2), true), area(.Empty, false))
 }
-// syntax: revised

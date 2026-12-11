@@ -1,7 +1,7 @@
 //! Diagnostics: errors and warnings with their locations, secondary labels, notes and
 //! machine-applicable fixes, and their rendering in the `human`, `short` and `json`
 //! formats of `gamma --diag-format` (the same text, byte for byte).
-// syntax: revised
+
 source :: import "../source"
 str :: import "std/str"
 

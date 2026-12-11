@@ -103,4 +103,3 @@ main :: fn() needs Out + Alloc {
     print("{}\n", largest_by(nums[..], fn(a, b) => a > b));
     return ()
 }
-// syntax: revised

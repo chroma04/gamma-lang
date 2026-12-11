@@ -189,4 +189,3 @@ main :: fn() needs Out {
     test_lgamma_sign();
     test_tgamma()
 }
-// syntax: revised

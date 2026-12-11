@@ -1,5 +1,5 @@
 // Lexing of numeric, character and string literals (spec §2.5).
-// syntax: revised
+
 ascii :: import "std/ascii"
 bigint :: import "../bigint"
 diag :: import "../diag"

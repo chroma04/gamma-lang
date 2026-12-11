@@ -8,4 +8,3 @@ main :: fn() needs Out {
     a: u8 = @black_box(16);
     print("{}\n", math.lcm(a, 255))
 }
-// syntax: revised

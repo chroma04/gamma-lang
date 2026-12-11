@@ -261,4 +261,3 @@ test "a full allocator ends parsing through `Alloc.exhausted`" {
     }
     expect(failed > 0 and succeeded > 0)
 }
-// syntax: revised

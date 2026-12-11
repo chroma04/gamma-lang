@@ -116,4 +116,3 @@ main :: fn() needs Out {
         with &w6 { show(uuid.v7()) }
     }
 }
-// syntax: revised

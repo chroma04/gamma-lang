@@ -1,5 +1,5 @@
 // Lowering a checked function body from TIR to LIR (`lower`).
-// syntax: revised
+
 /// What lowering the functions of one program shares: for each function, the functions
 /// nested directly in it.
 #allow("needless-pub")

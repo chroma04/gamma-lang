@@ -36,4 +36,3 @@ test "there are no symbolic links" {
     buf: [8]u8 = ---;
     expect(Fs.read_link("f", buf[..]) is !.Unsupported, "read_link")
 }
-// syntax: revised

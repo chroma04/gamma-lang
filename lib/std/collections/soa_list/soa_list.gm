@@ -23,7 +23,7 @@
 //! elements (growing, `insert`, `remove`) copies whole columns. All the
 //! columns live in one block of `capacity()` elements, which growing replaces, so a
 //! slice of `items` or of one of its columns is valid only until the list next grows.
-// syntax: revised
+
 /// A growable list of `S` values stored by field, which keeps the allocator it was
 /// created with. `S` is a struct that `#soa` can store (§5.6.4).
 pub SoaList :: struct(S: type) {

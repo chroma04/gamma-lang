@@ -1,5 +1,5 @@
 // Checking patterns (§9) and lowering them to `tir.Pat`.
-// syntax: revised
+
 /// Where a pattern appears, which decides how bare bindings treat optionals and results
 /// (§9.3).
 PatCtx :: enum {
@@ -54,12 +54,8 @@ pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds: ^Li
         cx.bind_unchecked(p, ctx, binds);
         return tir.mk_pat(ty, .Wild, p.span)
     }
-    // `?x` binds an optional or a result as it is (§9.3); in the revised syntax a bare
-    // name binds any value so.
+    // A bare name binds any value as it is (§9.3).
     if .Whole(name) := p.kind {
-        if tys.kind(ty) not in (.Optional(_), .Result(_)) and not cx.revised(p.span) {
-            cx.error(p.span, str.format("`?{}` binds an optional or a result as it is, but this is `{}`; write `{}`", name.name, cx.show(ty), name.name))
-        }
         return cx.bind_pattern(name, ty, ctx, binds, p.span)
     }
     if r? := cx.shape_pattern(p, ty, ctx, binds) { return r }
@@ -110,9 +106,6 @@ shape_pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty: Ty, ctx: PatCtx, binds
         _ => return null,
     }
 }
-
-/// Whether the code at `span` is in the revised syntax (`syntax.SYNTAX_MARKER`).
-revised :: fn(cx: ^const FnCx, span: source.Span) -> bool => cx.s.l.sm.is_revised(span.file)
 
 /// The binding of `name` to a value of type `ty`, by the pattern at `span`.
 bind_pattern :: fn(cx: ^FnCx, name: ast.Ident, ty: Ty, ctx: PatCtx, binds: ^List(PatBind), span: source.Span) -> ^Pat needs Load {

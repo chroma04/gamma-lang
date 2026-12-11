@@ -124,4 +124,3 @@ main :: fn() needs Out + Alloc {
     print("full minus one: count {} contains(63) {} contains(65) {}\n", f.count(), f.contains(63), f.contains(65));
     return ()
 }
-// syntax: revised

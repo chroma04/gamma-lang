@@ -3,4 +3,3 @@
 main :: fn() {
     expect_eq(1, 1)                   //~ ERROR performs the effect `Test`
 }
-// syntax: revised

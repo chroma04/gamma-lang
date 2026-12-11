@@ -72,4 +72,3 @@ main :: fn() needs Out + Alloc {
     }
     print("ticks {}\n", ticks)
 }
-// syntax: revised

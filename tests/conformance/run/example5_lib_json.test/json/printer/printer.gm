@@ -148,4 +148,3 @@ pretty_at :: fn(v: ^const Value, level: u32, width: u32) needs Sink {
         _ => compact(v),
     }
 }
-// syntax: revised

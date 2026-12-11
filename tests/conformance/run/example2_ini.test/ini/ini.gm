@@ -90,4 +90,3 @@ pub lookup :: fn(s: ^const Section, key: string) -> ?Value {
 }
 
 pub line_of :: fn(e: Entry) -> usize => e.line
-// syntax: revised

@@ -56,4 +56,3 @@ main :: fn() needs Out {
     v[idx(&k)] += v[idx(&k)];
     print("{} {}\n", v, k)
 }
-// syntax: revised

@@ -60,4 +60,3 @@ main :: fn() needs Out {
     apply_all(out[..], fn(p) { p^ += 100; bumped += 1 });
     print("{} {}\n", out, bumped)
 }
-// syntax: revised

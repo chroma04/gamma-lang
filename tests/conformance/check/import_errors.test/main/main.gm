@@ -16,4 +16,3 @@ main :: fn() {
     m := lib;                           //~ ERROR `lib` is a module, which is not a value
     _ = a.A
 }
-// syntax: revised

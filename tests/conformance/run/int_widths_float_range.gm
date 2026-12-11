@@ -4,4 +4,3 @@ main :: fn() needs Out {
     f: f64 = 1.5e60;
     print("{}\n", f.trunc(i128))
 }
-// syntax: revised

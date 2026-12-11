@@ -13,4 +13,3 @@ main :: fn() {
     }
     _ = w.a                           // reading a field is how a `#c_union` is used
 }
-// syntax: revised

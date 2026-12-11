@@ -6,7 +6,7 @@
 //!
 //! Usage: `gamma run web/gen --out <dir> [--root <repo dir>]` (the root defaults to the
 //! current directory). The exit status is 0 if the link check is clean.
-// syntax: revised
+
 arena :: import "std/arena"
 check :: import "./check"
 examples :: import "./examples"

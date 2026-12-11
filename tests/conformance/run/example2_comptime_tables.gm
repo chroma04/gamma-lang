@@ -62,4 +62,3 @@ main :: fn() needs Out {
     local :: count_primes(30);
     print("{}\n", local)
 }
-// syntax: revised

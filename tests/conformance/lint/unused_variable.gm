@@ -1,6 +1,6 @@
 // Unused locals, write-only locals, unused pattern bindings and loop variables.
 //! stage: lint
-// syntax: revised
+
 Shape :: enum {
     Circle(f32),
     Square(f32),

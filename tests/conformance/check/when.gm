@@ -28,4 +28,3 @@ main :: fn() {
     when 3 {                                 //~ ERROR expected `bool`
     }
 }
-// syntax: revised

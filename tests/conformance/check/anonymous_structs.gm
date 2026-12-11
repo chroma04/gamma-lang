@@ -26,4 +26,3 @@ main :: fn() {
     more: Longer = divmod(7, 2);  //~ ERROR expected `Longer`, found `(q: u32, r: u32)`
     back: struct { q, r: u32 } = ok  //~ ERROR expected `(q: u32, r: u32)`, found `QR` //~ NOTE spread it: `(..x)`
 }
-// syntax: revised

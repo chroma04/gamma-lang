@@ -1,5 +1,5 @@
 // Local bindings (`x := e`, destructuring, local types) and the checks on what they bind.
-// syntax: revised
+
 binding :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
     if b.names.len is not 1 { return cx.destructure(b) }
     name := b.names[0];

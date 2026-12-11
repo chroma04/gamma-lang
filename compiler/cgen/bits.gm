@@ -1,5 +1,5 @@
 // Reading and writing the `#bits` fields of a struct as integers.
-// syntax: revised
+
 /// The bits of `v`, a value of `#bits` field type `t`, as an `unsigned __int128`.
 bits_raw :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
     match fg.g.ty.repr(t) {

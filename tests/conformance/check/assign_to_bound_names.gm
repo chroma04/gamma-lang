@@ -29,4 +29,3 @@ main :: fn() {
     }
     _ = f(1)
 }
-// syntax: revised

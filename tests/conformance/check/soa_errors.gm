@@ -38,4 +38,3 @@ main :: fn() needs Alloc {
     m: Ps = &c; //~ ERROR expected `#soa []P`, found `^#soa []const P`
     _ = m
 }
-// syntax: revised

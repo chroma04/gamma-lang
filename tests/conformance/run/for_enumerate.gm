@@ -66,4 +66,3 @@ main :: fn() needs Out + Alloc {
     for i, _ in enumerate(src()) { n += i }
     print("{} {}\n", n, calls)
 }
-// syntax: revised

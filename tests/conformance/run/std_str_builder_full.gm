@@ -10,4 +10,3 @@ main :: fn() needs Out {
     b.push_byte('e');
     print("not reached\n")
 }
-// syntax: revised

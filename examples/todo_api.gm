@@ -161,4 +161,3 @@ test "errors" {
         expect_eq(r.status, c.3)
     }
 }
-// syntax: revised

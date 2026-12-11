@@ -15,4 +15,3 @@ main :: fn() {
     h := f.cast(rawptr);               //~ ERROR
     i := p.cast(^fn(x: rawptr))       //~ ERROR
 }
-// syntax: revised

@@ -86,4 +86,3 @@ main :: fn() needs Out {
     };
     print("fiber {}\n", r)
 }
-// syntax: revised

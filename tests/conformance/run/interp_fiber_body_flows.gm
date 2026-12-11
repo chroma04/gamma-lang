@@ -101,4 +101,3 @@ main :: fn() needs Out {
     d := arr(1).last() or -1;
     print("{} {} {} {}\n", a, b, c, d)
 }
-// syntax: revised

@@ -165,4 +165,3 @@ test "a file without a final newline still matches its last line" {
     buf: [64]u8 = ---;
     expect_eq(run(buf[..], "/n", "b", Options()), "b\n")
 }
-// syntax: revised

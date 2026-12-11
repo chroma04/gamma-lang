@@ -17,7 +17,7 @@
 //! Each synthesized program is checked and run in its own arena (`session.gm`); `input.gm`
 //! tells declarations from statements and unfinished inputs, and `report.gm` renders
 //! diagnostics and traps relative to the input.
-// syntax: revised
+
 diag :: import "../diag"
 driver :: import "../driver"
 fs :: import "std/fs"

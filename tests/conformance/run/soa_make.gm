@@ -33,4 +33,3 @@ main :: fn() needs Alloc + Out {
     print("{}\n", failed);
     return ()
 }
-// syntax: revised

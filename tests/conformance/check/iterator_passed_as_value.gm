@@ -1,7 +1,7 @@
 //! stage: check
 // An iterator call is not a value (§13.5): passing one for a parameter that is not
 // an iterator parameter is one error, not a type error plus an effect error.
-// syntax: revised
+
 total :: fn(xs: []const u8) -> u32 {
     n: u32 = 0;
     for x in each(xs) { n += x }

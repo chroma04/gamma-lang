@@ -1,6 +1,6 @@
 // `match` (§8.6), binding conditions (§8.2) and pattern tests in `is` (§7.6) and `in`
 // (§7.7).
-// syntax: revised
+
 /// A `match` whose exhaustiveness waits for the final types of its scrutinee's literals.
 DeferredMatch :: struct {
     span: source.Span,
@@ -183,7 +183,7 @@ binding_cond :: fn(cx: ^FnCx, pat: ^const ast.Pattern, value: ^const ast.Expr) -
     p := cx.pattern(pat, vty, .Refutable, &binds);
     if not cx.s.tys.is_error(vty) and cx.s.l.diags.error_count() is errors and irrefutable(cx.s, p) {
         optional := cx.s.tys.kind(vty) in (.Optional(_), .Result(_));
-        if optional and pat.kind is .Whole(_) and cx.revised(pat.span) {
+        if optional and pat.kind is .Whole(_) {
             // A bare name binds the optional or result itself (§8.2).
             sigil := if cx.s.tys.kind(vty) is .Optional(_) { "?" } else { "!" };
             d := diag.error(pat.span, str.format("this condition always succeeds: a bare name matches the whole value; `x{}` matches a {} value", sigil, if sigil is "?" { "present" } else { "successful" }));

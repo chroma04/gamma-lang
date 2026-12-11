@@ -55,7 +55,7 @@
 //! plain entries first, then each sub-table under a `[header]` and each array of tables as
 //! `[[header]]` sections. Strings must be UTF-8 (an ill-formed byte is written as
 //! U+FFFD) and years between 0 and 9999.
-// syntax: revised
+
 arena :: import "std/arena"
 hm :: import "std/collections/hash_map"
 str :: import "std/str"

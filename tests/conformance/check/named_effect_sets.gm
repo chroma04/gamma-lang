@@ -22,4 +22,3 @@ k :: fn() needs Io {
 }
 
 main :: fn() {}
-// syntax: revised

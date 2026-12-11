@@ -5,7 +5,7 @@
 //!
 //! The conformance suite runs the same way with `CC="clang --target=wasm32-wasi"` (the
 //! modules are started by Wasmtime, as `gamma run` does for any `.wasm` program).
-// syntax: revised
+
 fs :: import "std/fs"
 kit :: import "../kit"
 str :: import "std/str"

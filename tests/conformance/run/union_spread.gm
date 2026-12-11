@@ -69,4 +69,3 @@ main :: fn() needs Out {
     print("{}\n", AT_COMPILE_TIME);
     print("{} {}\n", pick(.Some(9)), pick(.None))
 }
-// syntax: revised

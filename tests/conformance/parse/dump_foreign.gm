@@ -1,7 +1,7 @@
 //! stage: parse
 //! dump
 // 19.2: foreign blocks.
-// syntax: revised
+
 libc :: foreign "c" {
     puts   :: fn(s: cstring) -> c_int
     qsort  :: fn(base: rawptr, n, size: usize, cmp: ^fn(a, b: rawptr) -> c_int)

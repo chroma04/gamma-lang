@@ -42,4 +42,3 @@ kept_again :: fn(r: ^Reader) -> u8 needs Alloc {
 }
 
 main :: fn() {}
-// syntax: revised

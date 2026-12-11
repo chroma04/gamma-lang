@@ -212,4 +212,3 @@ long_division :: fn() needs Alloc + Out {
     show("  (2^128 + 1) / (2^64 + 13)", q3);
     show("  remainder", r3)
 }
-// syntax: revised

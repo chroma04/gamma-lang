@@ -27,4 +27,3 @@ test "an empty bit set and an unused deque leak nothing" {
     d := dq.deque(u32);
     _ = d
 }
-// syntax: revised

@@ -1,6 +1,6 @@
 // Rename and prepareRename: the files that change, local names, and the names and places
 // that are refused.
-// syntax: revised
+
 json :: import "std/json"
 kit :: import "../kit"
 str :: import "std/str"

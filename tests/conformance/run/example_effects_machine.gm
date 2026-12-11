@@ -187,4 +187,3 @@ main :: fn() needs Out {
     print("strict:  {}\n", with_warnings(nums[..], 50, 2));
     print("none over limit: {}\n", with_warnings(nums[0..1], 50, 1))
 }
-// syntax: revised

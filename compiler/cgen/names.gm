@@ -12,7 +12,7 @@
 // Names are only ever *stable*, never relied on to be unique by construction: two entities
 // whose keys coincide (two instances whose type arguments read the same, say) get
 // distinct names, the later one with a numbered suffix.
-// syntax: revised
+
 arena :: import "std/arena"
 hash_map :: import "std/collections/hash_map"
 source :: import "../source"

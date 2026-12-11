@@ -8,4 +8,3 @@ main :: fn() {
     Handle := 3; //~ ERROR `Handle` names a type
     _ = Handle
 }
-// syntax: revised

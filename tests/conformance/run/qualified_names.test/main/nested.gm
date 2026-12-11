@@ -7,4 +7,3 @@ nested :: fn() needs Out {
     d := top.A(i32)(x: 14);
     print("{} {} {} {} {}\n", a.x, b.x, c.y, d.x, top.s.pmk(1))
 }
-// syntax: revised

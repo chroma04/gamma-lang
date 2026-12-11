@@ -10,7 +10,7 @@
 //
 // Checkouts are read-only once verified. A directory and its `.used` stamp are the unit the
 // cache cleaner deletes.
-// syntax: revised
+
 /// The directories where fetched packages live.
 pub Store :: struct {
     base: string,

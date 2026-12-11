@@ -7,7 +7,7 @@
 // as written rather than through a synonym, in a heading, or in a shorter line. A query
 // with other characters (`==`, `args:`, `/?`) is a phrase: every line that contains it, in
 // any case, is printed in the order of the text.
-// syntax: revised
+
 str :: import "std/str"
 
 /// Groups of words a reader may use for one idea; a query word in a group matches every

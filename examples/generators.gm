@@ -8,7 +8,7 @@
 //! turns two tree walks into pull-style generators and merges them in lockstep.
 //!
 //! Run from the examples directory: `gamma run generators.gm` and `gamma test generators.gm`.
-// syntax: revised
+
 // ---- sources ------------------------------------------------------------------------
 
 fib :: fn() needs Yield(u64) {

@@ -5,7 +5,7 @@
 //! locals, functions and constants; implicit coercions (§6.4) are explicit `Coerce`
 //! nodes; operators are resolved to typed operations. Children are pointers into the
 //! compilation's arena, and the checker rewrites them in place when it finishes a body.
-// syntax: revised
+
 ast :: import "../ast"
 bigint :: import "../bigint"
 ratio :: import "../ratio"

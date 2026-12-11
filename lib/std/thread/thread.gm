@@ -32,7 +32,7 @@
 //!
 //! `Mutex`, `Condvar` and `WaitGroup` are plain structs without allocation, usable as
 //! fields; `Channel` is a bounded queue between threads.
-// syntax: revised
+
 /// A running thread, to be joined with `join` or let go with `detach`.
 pub Thread :: struct { handle: i64 }
 

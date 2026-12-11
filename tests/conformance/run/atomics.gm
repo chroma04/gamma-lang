@@ -24,4 +24,3 @@ main :: fn() needs Out + Sys {
     @volatile_store(&v, 513);
     print("{}\n", @volatile_load(&v))
 }
-// syntax: revised

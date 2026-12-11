@@ -53,4 +53,3 @@ main :: fn() needs Out {
         print("quantile {} = {:.10} inverse {}\n", p, x, back < 1e-14 * p and back > -1e-14 * p)
     }
 }
-// syntax: revised

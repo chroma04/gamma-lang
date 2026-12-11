@@ -2,7 +2,7 @@
 //! arbitrary-precision integers (`std/big`), ten digits to a line.
 //!
 //!     gamma build --mode=fast pidigits.gm && ./pidigits 10000
-// syntax: revised
+
 str :: import "std/str"
 big :: import "std/big"
 

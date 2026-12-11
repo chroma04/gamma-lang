@@ -1,6 +1,6 @@
 // The lifecycle of a session: initialization, capabilities, shutdown and the ways a session
 // can end, and how the server treats messages it does not know or cannot read.
-// syntax: revised
+
 kit :: import "../kit"
 
 lifecycle_and_capabilities :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {

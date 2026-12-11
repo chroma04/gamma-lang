@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 8.6 and 9.1: match arms and patterns.
-// syntax: revised
+
 PI :: 3.14159
 
 area :: fn(s: Shape) -> f32 => match s {

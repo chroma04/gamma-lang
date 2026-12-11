@@ -10,4 +10,3 @@ area :: fn(s: ^const Shape) -> f64 => match s^ {
 main :: fn() needs Out {
     print("{} {}\n", area(&.Circle(1.0)), area(&.Square(2.0)))
 }
-// syntax: revised

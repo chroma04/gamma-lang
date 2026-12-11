@@ -1,5 +1,5 @@
 // Memory access of the machine: loads and stores that trap, temporaries and literals.
-// syntax: revised
+
 /// Reads `dst.len` bytes at `addr` aligned to `align` into `dst`.
 load_at :: fn(m: ^Machine, span: source.Span, addr: u64, align: u64, dst: []u8) -> Flow!() needs Alloc {
     if dst.len is 0 { return }

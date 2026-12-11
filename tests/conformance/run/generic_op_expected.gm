@@ -23,4 +23,3 @@ main :: fn() needs Out {
     with (handler Nums(u8) { put(x) => print("{}\n", x) }) { nums() }
     print("{}\n", n)
 }
-// syntax: revised

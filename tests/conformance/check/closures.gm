@@ -42,4 +42,3 @@ no_net :: fn() {
 Holder :: struct { f: fn() }               //~ ERROR cannot hold a second-class
 
 main :: fn() {}
-// syntax: revised

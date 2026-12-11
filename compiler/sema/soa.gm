@@ -9,7 +9,7 @@
 // compiler-made generic type that each instantiation replaces with the real struct
 // (`subst`). Its operations on whole elements are kept as `SoaDeferred` and lowered by
 // `soa_expand` in each instance, with the same builders as for a concrete struct.
-// syntax: revised
+
 Expr :: tir.Expr
 
 /// What a `#soa` type stores: elements of the struct `elem`, `len` of them for an array

@@ -28,4 +28,3 @@ main :: fn() needs Out {
     for _ in text.graphemes("नमस्ते") { n += 1 }
     print("{}\n", n)
 }
-// syntax: revised

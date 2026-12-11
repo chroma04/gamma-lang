@@ -37,4 +37,3 @@ main :: fn() -> IoError!() needs Out + Net {
     if !e := Net.connect("127.0.0.1", port) { print("refused: {}\n", e) }
     if !e := Net.connect("no-such-host.invalid", 80) { print("unknown host: {}\n", e.tag() > 0) }
 }
-// syntax: revised

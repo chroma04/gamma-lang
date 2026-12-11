@@ -1,6 +1,6 @@
 //! stage: check
 // Generic functions must be named (§11.8), and capture nothing.
-// syntax: revised
+
 apply :: fn(f: fn(x: i32) -> i32) -> i32 => f(1)
 
 main :: fn() {

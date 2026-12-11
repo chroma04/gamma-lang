@@ -1,7 +1,7 @@
 // The sorting and searching methods of arrays and slices (§21.3): in-place
 // introsort and in-place merge sort over many input shapes, stability,
 // inconsistent orderings, and the other slice methods.
-// syntax: revised
+
 Item :: struct { key: u32, seq: u32 }
 
 // A linear congruential generator over 31 bits.

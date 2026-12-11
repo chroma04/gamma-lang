@@ -264,4 +264,3 @@ main :: fn() -> IoError!() needs Out + Sys {
     try fan_in();
     try request_reply()
 }
-// syntax: revised

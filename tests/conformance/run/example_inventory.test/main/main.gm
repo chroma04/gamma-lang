@@ -37,4 +37,3 @@ main :: fn() needs Out + Alloc {
     sm := store.summary(&journal);
     print("audit: {} added, {} removed, {} rejected ({} events kept, {} dropped)\n", sm.added, sm.removed, sm.rejected, journal.count, journal.dropped)
 }
-// syntax: revised

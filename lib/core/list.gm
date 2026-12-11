@@ -1,6 +1,6 @@
 // core/list: the growable list (§21.5). `List` and `list` are re-exported to
 // the universe scope; the other functions are reached as methods.
-// syntax: revised
+
 /// A growable array that keeps the allocator it was created with. It embeds `items`, its
 /// elements (§5.10.3): `l.len` is the length, `l[i]` an element and `for x in l` iterates.
 pub List :: struct(T: type) {

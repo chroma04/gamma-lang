@@ -107,4 +107,3 @@ main :: fn() needs Out + Alloc {
     buf: [zone.RFC3339_LOCAL_LEN]u8 = ---;
     print("{} {}\n", zone.format_rfc3339_local(l, buf[..]), l.offset.abbreviation)
 }
-// syntax: revised

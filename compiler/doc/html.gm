@@ -1,6 +1,6 @@
 // HTML output: one self-contained page per module (styles inline, no scripts) and an
 // index page.
-// syntax: revised
+
 str :: import "std/str"
 
 STYLE :: `

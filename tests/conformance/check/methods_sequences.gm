@@ -46,4 +46,3 @@ f :: fn(xs: []const i32, b: u8, x: f64) -> i32 {
 }
 
 main :: fn() {}
-// syntax: revised

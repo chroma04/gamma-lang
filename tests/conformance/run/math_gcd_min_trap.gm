@@ -8,4 +8,3 @@ main :: fn() needs Out {
     a: i8 = @black_box(-128);
     print("{}\n", math.gcd(a, 0))
 }
-// syntax: revised

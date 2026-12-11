@@ -17,4 +17,3 @@ main :: fn() needs Out {
     x := h.c[1];
     _ = x
 }
-// syntax: revised

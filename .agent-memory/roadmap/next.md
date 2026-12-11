@@ -11,46 +11,17 @@ Linguist/nvim-treesitter submissions. (Private vulnerability reporting: enabled.
 - New diagnostics follow spec ch. 23 (kinds, what is an error, limits in §23.5).
 - Regenerate `docs/std` after std changes: `gamma doc lib/std --all -o docs/std`.
 
-## S. Syntax migration (user-designed, decisions/088) — TOP PRIORITY
-Spec merged (PR #165): main's spec runs ahead of the compiler. Approach: per-file dual
-front end (decisions/089), so the move is gradual and `main` always builds.
-1. DONE s105: revised lexer/parser behind `// syntax: revised`, mapped onto the old AST;
-   checker rules for shape patterns, `x?`/`x!`, `or`/`and`, block-body values; fmt
-   spacing for `;`; tests in tests/conformance/revised/. Gaps: 089 "Not done yet" 2-3.
-2. DONE s106: translator `gamma migrate PATH` (compiler/migrate/; 089 "Translator").
-   Left for later: `?.` (by hand, 30), `fill:` → `..x`, named tuples → anonymous structs,
-   `Mode(u)` → `Mode(..u)`, `@min/max_value` → `T.min/max`, `enumerate` names: the
-   revised front end still reads the old forms, so they can wait for 089 gap 2.
-3. MOSTLY DONE s107-s108: everything is `// syntax: revised` except (a) text data
-   (tests/doc/fixture, examples/data), editors/* samples, code blocks in docs/guide and
-   README, primer; (b) tests of the old grammar, kept until the flip:
-   tests/conformance/lex/* (newline-token rules; at the flip delete newlines_* and
-   re-bless the rest), check/{arm_assignment,arrow_block_body,block_body_value,
-   optional_chain_errors} (old-only rules: delete at the flip), and 20 parse tests
-   (array_value_syntax, dump_{bang,conditions,else_forms,precedence}, err_*, layout_newlines,
-   let_else_errors, nesting_limit, postfix_question): old error recovery/precedence; at
-   the flip delete them or rewrite each for the revised parser's recovery (revised.gm).
-   Check/parse tests were moved with `gamma migrate --allow-errors FILE`; dumps re-blessed
-   only where the diff was bind→bind-whole/paren (review before `BLESS=1`).
-   Editors: DONE s109 (tree-sitter grammar, queries, Emacs, Zed, vscode read the revised
-   syntax; parse-corpus skips unmarked files; CI migrates difftest programs first).
-4. DONE s110: 089 gap 2 (type functions, `and` lifting, mixing check in captures,
-   `else`→`or` wording, `enumerate` yields `(usize, T)` per §21.1). NEXT: the flip.
-   Done s109: integer members, fills and bits spreads (and their translations).
-   Done s110: anonymous structs (types, coercion, literal construction, `(a: T)` type
-   error + fix + migrate; 089).
-5. Flip: revised by default, delete the old front end, the marker and the translator;
-   delete/rewrite the old-only tests in step 3; difftest emits the revised syntax (then
-   drop the `gamma migrate` line in ci.yml's "Tree-sitter grammar on generated programs"
-   and the earlier-syntax skip in editors/tree-sitter-gamma/scripts/parse-corpus.sh);
-   refresh the seed; CHANGELOG Breaking entry.
-6. Code blocks of guide/README/primer/std.md/contributing/design docs and lib doc
-   comments: DONE s111 (scratchpad converter: each block through `gamma migrate`, then
-   `gamma check` on the marked block; doc_examples appends the marker until the flip).
-   LEFT: guide PROSE still names earlier forms (~170 hits: `else` fallbacks, `?.`,
-   `union` for tagged unions, `x!` on optionals, newline rules): grep docs/guide for
-   `else`, `?.`, `union`, `newline`; editors' version-independent samples; LSP;
-   conformance tests from the new spec text.
+## S. Syntax migration follow-ups (decisions/088, 089)
+The switch is DONE (s111): one syntax, marker/translator/old grammar deleted. Left:
+1. Guide PROSE still names earlier forms (~170 hits; code blocks are done): grep
+   docs/guide for `else` fallbacks, `?.`, `union` meaning a tagged union, `x!` on
+   optionals, newline rules (§2.8 now: newlines are whitespace). Also the primer's prose.
+2. Messages that say `union` for a tagged union (sweep `check/`, `sema/`).
+3. Optional cleanup: AST `PatternKind.Bind` vs `Whole` (089 "LEFT"); fmt's continuation
+   indentation (`fmt/layout.gm continues_line`, `continues_with_name`, lexer `line_binds`)
+   still follows the old newline rules: check what the revised layout needs.
+4. LSP completion after `x.` followed by a line break (the parser now reads past it).
+5. Conformance tests derived from the revised spec text where coverage is thin.
 
 ## 0. Compile-time memory safety (user-approved, decisions/084)
 - Phases 1-2 and phase 3 for `stale-element-pointer` done s98 (§15.6, §15.7,

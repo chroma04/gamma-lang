@@ -122,4 +122,3 @@ main :: fn() needs Out {
     }
     print("calls {}\n", calls)
 }
-// syntax: revised

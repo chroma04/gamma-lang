@@ -11,4 +11,3 @@ main :: fn() needs Out {
     print("{}\n", s[0..=id(2)].len);
     print("{}\n", s[1..=id(18446744073709551615)].len)
 }
-// syntax: revised

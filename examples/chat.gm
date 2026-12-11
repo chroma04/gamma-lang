@@ -310,4 +310,3 @@ test "lines from a socket" {
     expect_eq(ok(r.next_line()), "three");
     expect(ok(r.next_line()) is null)
 }
-// syntax: revised

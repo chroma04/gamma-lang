@@ -16,4 +16,3 @@ handler Audit for ^Ledger {
     }
     flag(self, why) => { self.flags += 1 }
 }
-// syntax: revised

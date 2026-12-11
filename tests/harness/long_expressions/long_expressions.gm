@@ -5,7 +5,7 @@
 //! `native_…` build chains well past the length at which the C back end emits a chain as an
 //! accumulator updated by one block per link (without that, the C compilers take minutes on
 //! chains of tens of thousands of links) and compare the native program with the interpreter.
-// syntax: revised
+
 kit :: import "../kit"
 path_lib :: import "std/path"
 str :: import "std/str"

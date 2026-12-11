@@ -47,4 +47,3 @@ test "builder formats through @write" {
     @write(fn(bytes) => b.push(bytes), "{}-{}", 7, "x");
     assert(b.str() is "7-x", "text")
 }
-// syntax: revised

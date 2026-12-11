@@ -1,6 +1,6 @@
 //! A small deterministic random number generator (SplitMix64), so that a seed always
 //! gives the same program on every platform.
-// syntax: revised
+
 pub Rng :: struct { state: u64 }
 
 /// The generator of `seed`.

@@ -3,7 +3,7 @@
 //! The lexer drops comments, so the text between two tokens (the "gap") is whitespace and/or
 //! comments; comments in it are wrapped in `<span class="c">`. Highlighting never changes the
 //! text: stripping the tags from the output and unescaping it gives back the input exactly.
-// syntax: revised
+
 arena :: import "std/arena"
 diag :: import "gammac/diag"
 source :: import "gammac/source"

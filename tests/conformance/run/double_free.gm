@@ -9,4 +9,3 @@ main :: fn() needs Out + Alloc {
     print("freed once\n");
     release(s)
 }
-// syntax: revised

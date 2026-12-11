@@ -15,4 +15,3 @@ main :: fn() needs Out {
     print("{} {}\n", 1);                       //~ ERROR the template has 2 placeholders, but 1 value is given
     print("{}\n", 1, 2)                       //~ ERROR the template has 1 placeholder, but 2 values are given
 }
-// syntax: revised

@@ -172,4 +172,3 @@ main :: fn() needs Out + Alloc {
     print("{} knows {} tricks; name via promotion: {}\n", dog.name, dog.tricks, dog.base.name);
     return ()
 }
-// syntax: revised

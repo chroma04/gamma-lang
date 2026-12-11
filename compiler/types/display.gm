@@ -1,5 +1,5 @@
 // Types as messages show them: `?^const u8`, `fn(i32) -> bool needs Out`, `List(T)`.
-// syntax: revised
+
 /// How many component types a type's text may show; the rest is elided as `...`, since a
 /// shared type can be exponentially large when written out.
 DISPLAY_BUDGET :: 300

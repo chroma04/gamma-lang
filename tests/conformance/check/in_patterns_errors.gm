@@ -8,4 +8,3 @@ main :: fn() {
     _ = s in (.Circle(r), .Dot); //~ ERROR cannot bind names
     _ = s in (.Circle(_), x) //~ ERROR every member must be a pattern or a literal
 }
-// syntax: revised

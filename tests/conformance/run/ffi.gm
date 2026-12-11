@@ -31,4 +31,3 @@ main :: fn() needs Out + Sys {
     print("{} {}\n", bump(), bump());
     print("{}\n", libc.absolute(-7))
 }
-// syntax: revised

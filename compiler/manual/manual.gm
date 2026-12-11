@@ -9,7 +9,7 @@
 //!
 //! Both read Markdown files installed next to the standard library (`lib/gamma/doc/` in a
 //! release; `docs/primer.md` and `gamma-spec.md` in the repository, `doc_path`).
-// syntax: revised
+
 arena :: import "std/arena"
 driver :: import "../driver"
 load :: import "../load"

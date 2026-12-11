@@ -39,4 +39,3 @@ main :: fn() needs Out + Alloc {
 }
 
 io :: import "std/io"
-// syntax: revised

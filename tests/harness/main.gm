@@ -14,7 +14,7 @@
 //! The suites are listed in `suites`; each is a module with a function adding its tests
 //! (see `kit`). `docs/contributing.md` describes the environment variables that select
 //! lanes and tools.
-// syntax: revised
+
 arena :: import "std/arena"
 fs :: import "std/fs"
 kit :: import "./kit"

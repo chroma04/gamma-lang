@@ -207,4 +207,3 @@ main :: fn() needs Out {
     big[..].sort_by(fn(x, y) => x^ > y^);
     print("descending: {} {} {}\n", big[0], big[1], big[N - 1])
 }
-// syntax: revised

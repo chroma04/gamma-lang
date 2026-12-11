@@ -1,6 +1,6 @@
 // Option declarations: what a command line may contain. Value kinds are checked at parse
 // time; integer kinds are made from a Gamma integer type, so their range follows the type.
-// syntax: revised
+
 /// What an option takes.
 pub Kind :: enum {
     Flag,

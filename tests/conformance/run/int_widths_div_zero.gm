@@ -6,4 +6,3 @@ main :: fn() needs Out {
     print("{}\n", a / (zero + 4));
     print("{}\n", a % zero)
 }
-// syntax: revised

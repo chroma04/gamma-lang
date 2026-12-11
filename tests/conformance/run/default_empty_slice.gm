@@ -11,4 +11,3 @@ main :: fn() needs Out {
     a := [2]i32(1, 2);
     print("{} {} {}\n", show(), show(a[..]), Opts().names.len)
 }
-// syntax: revised

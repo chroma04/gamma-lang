@@ -1,7 +1,7 @@
 //! Tests of `gamma test` and `gamma bench`: which tests run (`--all`, `--filter`), what is
 //! printed (`--show-output`, `--time`), `--jobs`, `--timeout`, `--coverage`, benchmarks,
 //! and both back ends (`--backend=c`, `--backend=interp`).
-// syntax: revised
+
 kit :: import "../kit"
 str :: import "std/str"
 

@@ -57,4 +57,3 @@ main :: fn() needs Out + Proc + Clock + Alloc {
     o2.deinit();
     print("no such program: {}\n", Proc.spawn([_]string("sh"), process.SpawnOptions(program: "no-such-program-for-gamma-tests")) is !.NotFound)
 }
-// syntax: revised

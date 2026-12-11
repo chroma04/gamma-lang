@@ -19,4 +19,3 @@ main :: fn() needs Out + Alloc {
     print("{} {} {} {} {}\n", words.items[0], words.items[1], counts.get("he"), s, wide.items[0]);
     return ()
 }
-// syntax: revised

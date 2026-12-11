@@ -9,4 +9,3 @@ main :: fn() needs Out {
 }
 
 Shape :: enum { Circle(f64), Rect(w: f64, h: f64) }
-// syntax: revised

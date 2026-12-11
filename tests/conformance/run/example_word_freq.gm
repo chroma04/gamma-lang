@@ -96,4 +96,3 @@ main :: fn() -> Failure!() needs Out + In + Alloc {
     print("words seen once: {}\n", singles);
     return ()
 }
-// syntax: revised

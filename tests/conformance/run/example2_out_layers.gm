@@ -60,4 +60,3 @@ main :: fn() needs Out {
     }
     print("\n{}\n", num.n)
 }
-// syntax: revised

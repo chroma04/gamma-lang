@@ -5,7 +5,7 @@
 // lowering adds are C locals of their own. A block is a C block followed by its label,
 // which `Br` jumps to; a loop is `for (;;)`; `If` is `if`. Values are computed in the
 // order of the instructions, so the C compiler sees the order of evaluation written out.
-// syntax: revised
+
 /// The LIR of function `f`, from the lowering context kept on the generator.
 lir_of :: fn(g: ^Gen, f: u32) -> lir.Func needs sema.Load {
     // The frame's layout and the body ask for the same function in turn.

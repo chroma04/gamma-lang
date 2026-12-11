@@ -1,6 +1,6 @@
 // Tests of the documentation generator. They cover the renderers and the reading of a
 // module from text; the doc suite (`tests/harness/doc/`) covers the whole command.
-// syntax: revised
+
 arena :: import "std/arena"
 load :: import "../load"
 str :: import "std/str"

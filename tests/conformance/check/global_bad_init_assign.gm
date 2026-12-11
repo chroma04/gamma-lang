@@ -5,4 +5,3 @@
 main :: fn() needs Sys {
     n = 1
 }
-// syntax: revised

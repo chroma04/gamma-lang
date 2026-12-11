@@ -17,4 +17,3 @@ distinct :: fn(T: type, x: T) needs Log(^const T) {
 }
 
 main :: fn() {}
-// syntax: revised

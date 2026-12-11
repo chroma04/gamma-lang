@@ -1123,4 +1123,3 @@ main :: fn() needs Out {
     }
     print("{} cases, {} failed\n", CASES.len, failed)
 }
-// syntax: revised

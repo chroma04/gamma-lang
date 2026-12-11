@@ -153,4 +153,3 @@ main :: fn() needs Out + Alloc {
     }
     report("tracker over arena", &t3)
 }
-// syntax: revised

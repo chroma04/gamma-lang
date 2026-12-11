@@ -15,4 +15,3 @@ main :: fn() {
     h := count.cast(^fn(x: rawptr) -> i32);           //~ ERROR parameter 1
     i := find.cast(^fn(x: i32) -> rawptr)            //~ ERROR the results
 }
-// syntax: revised

@@ -1,7 +1,7 @@
 //! n-body: models the orbits of the Jovian planets with a simple symplectic integrator.
 //!
 //!     gamma build --mode=fast nbody.gm && ./nbody 50000000
-// syntax: revised
+
 str :: import "std/str"
 math :: import "std/math"
 

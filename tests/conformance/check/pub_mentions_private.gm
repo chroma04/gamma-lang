@@ -10,4 +10,3 @@ pub Un :: enum { A(Priv), B } //~ ERROR `Un` mentions the private type `Priv`
 pub Fine :: struct { p: Priv, pub n: i32 }
 pub ok :: fn(f: ^Fine) -> i32 => f.n
 main :: fn() {}
-// syntax: revised

@@ -1,5 +1,5 @@
 // Implicit coercions (§6.4), made explicit as `Coerce` nodes.
-// syntax: revised
+
 /// `e` converted to `target`, or `e` after reporting a mismatch.
 coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
     tys := &cx.s.tys;

@@ -1,6 +1,6 @@
 //! Unpacks arbitrary bytes as a `.tar.gz` package archive into a scratch directory.
 //! Errors are fine; traps are bugs, and so is any file written outside that directory.
-// syntax: revised
+
 c :: import "std/c"
 fs :: import "std/fs"
 pkg :: import "gammac/pkg"

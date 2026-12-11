@@ -4,4 +4,3 @@ pub Box :: struct(T: type) {
 }
 
 pub make :: fn(T: type, v: T) -> Box(T) => Box(T)(tag: 0, secret: v)
-// syntax: revised

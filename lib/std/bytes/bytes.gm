@@ -29,7 +29,7 @@
 //! Integers are stored in `@size_of(T)` bytes, so `T` should be 8, 16, 32, 64 or 128
 //! bits wide (an odd width such as `u24` occupies the next power of two). Nothing here
 //! allocates except `append_int`, which grows the list you pass.
-// syntax: revised
+
 /// The order of the bytes of a stored number.
 pub Endian :: enum {
     /// The least significant byte first.

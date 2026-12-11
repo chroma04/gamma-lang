@@ -28,7 +28,7 @@
 //! also accepts malformed text (spaces, backslashes) and rewrites it. Host names are not
 //! normalized (lowercase them with `str.to_lower` to compare), and international domain
 //! names are taken as they are written.
-// syntax: revised
+
 ascii :: import "std/ascii"
 
 /// A parsed URL or relative reference. Components that the text does not have are

@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 5.11: unions.
-// syntax: revised
+
 Shape :: enum {
     Circle(f32),
     Rect(w: f32, h: f32),

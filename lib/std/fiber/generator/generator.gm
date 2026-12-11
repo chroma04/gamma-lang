@@ -109,7 +109,7 @@
 //! producer cancelled
 //! 4
 //! ```
-// syntax: revised
+
 /// The state of a generator's producer.
 GenState :: enum {
     NotStarted,

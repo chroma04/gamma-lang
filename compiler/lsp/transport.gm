@@ -1,6 +1,6 @@
 //! JSON-RPC 2.0 messages with `Content-Length` framing (the base protocol of LSP), and the
 //! thread that reads them from standard input.
-// syntax: revised
+
 str :: import "std/str"
 thread :: import "std/thread"
 

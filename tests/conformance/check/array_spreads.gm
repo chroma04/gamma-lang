@@ -1,7 +1,7 @@
 //! stage: check
 // Spreading arrays (§11.4): an array or vector of known length gives its elements, an
 // enum-indexed array or an array whose length is a compile-time parameter does not.
-// syntax: revised
+
 Dir :: enum { N, E, S, W }
 
 f :: fn(a, b, c: i32) -> i32 => a + b + c

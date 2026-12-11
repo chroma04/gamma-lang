@@ -3,4 +3,3 @@
 main :: fn() {
     a := 1 < 2 && 2 < 3 //~ ERROR `&&` is not an operator; use `and`
 }
-// syntax: revised

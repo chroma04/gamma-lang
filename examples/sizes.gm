@@ -166,4 +166,3 @@ test "sizes for people" {
     expect_eq(human(10 * 1024 * 1024, buf[..]), "10.0 MiB");
     expect_eq(human(@max_value(u64), buf[..]), "16.0 EiB")
 }
-// syntax: revised

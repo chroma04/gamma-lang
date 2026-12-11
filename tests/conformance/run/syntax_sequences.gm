@@ -1,5 +1,4 @@
-// syntax: revised
-// Sequences, blocks and control flow in the revised syntax (§2.8, §8): `;` joins the
+// Sequences, blocks and control flow (§2.8, §8): `;` joins the
 // elements of a sequence, a block has the value of its last element, a function's block
 // body returns it, and conditions may be preceded by a parenthesized sequence.
 

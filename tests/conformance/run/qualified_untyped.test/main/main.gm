@@ -11,4 +11,3 @@ main :: fn() needs Out {
     f: f64 = E;
     print("{} {} {} {} {}\n", x.len, y.len, n, e, f)
 }
-// syntax: revised

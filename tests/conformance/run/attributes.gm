@@ -1,5 +1,5 @@
 // `#fast_math` and `#deprecated` (§20.2), and the inlining hints.
-// syntax: revised
+
 // Float contraction and reassociation are permitted here; these sums are exact either way.
 #fast_math
 dot :: fn(a, b: [4]f64) -> f64 {

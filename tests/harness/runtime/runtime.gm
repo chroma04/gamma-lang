@@ -5,7 +5,7 @@
 //! scenarios in which the runtime ends the process (traps) to check their exit status and
 //! output. Without a usable C compiler the tests are skipped. For a cross compiler in `CC`,
 //! `GAMMA_RUNNER` names what runs the executable (an emulator).
-// syntax: revised
+
 kit :: import "../kit"
 driver :: import "gammac/driver"
 load :: import "gammac/load"

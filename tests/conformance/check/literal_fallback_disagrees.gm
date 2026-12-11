@@ -24,4 +24,3 @@ range_then_fmt :: fn() needs Out {
 }
 
 main :: fn() {}
-// syntax: revised

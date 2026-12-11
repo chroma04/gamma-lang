@@ -39,4 +39,3 @@ main :: fn() needs Out {
     labelled(u8(5));
     labelled(i64(-6))
 }
-// syntax: revised

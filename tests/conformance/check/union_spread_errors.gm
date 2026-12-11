@@ -21,4 +21,3 @@ not_a_coercion :: fn(a: A) -> Both {
 }
 
 main :: fn() {}
-// syntax: revised

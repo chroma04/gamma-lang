@@ -14,4 +14,3 @@ main :: fn() needs Out + Sys {
     // ENOENT is 2 on every Unix the tests run on.
     print("{} {}\n", r, libc.errno)
 }
-// syntax: revised

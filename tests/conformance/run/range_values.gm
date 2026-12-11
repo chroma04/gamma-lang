@@ -28,4 +28,3 @@ main :: fn() needs Out {
     e := 4..4;
     for i in e { print("never {}\n", i) }
 }
-// syntax: revised

@@ -62,4 +62,3 @@ pub pick :: fn(T: type, m: ^const Matches, name: string, table: []const (string,
 pub positional :: fn(m: ^const Matches, i: usize) -> ?string => m.rest.items.get(i)
 
 pub positionals :: fn(m: ^const Matches) -> []const string => m.rest.items
-// syntax: revised

@@ -1,5 +1,5 @@
 // Inverse trigonometric functions: asin, acos, atan, atan2 (fdlibm / FreeBSD msun).
-// syntax: revised
+
 PIO2_HI :: 1.57079632679489655800e+00
 PIO2_LO :: 6.12323399573676603587e-17
 PIO4_HI :: 7.85398163397448278999e-01

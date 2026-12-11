@@ -1,6 +1,6 @@
 //! stage: check
 // Numbered placeholders and `{:q}` are checked at the template and at the placeholder (§21.6.1).
-// syntax: revised
+
 log :: fn(A: type, const template: string, args: ..A) needs Out { print(template, ..args) }
 quoted :: fn(T: type, x: T) needs Out { print("{:q}\n", x) }
 

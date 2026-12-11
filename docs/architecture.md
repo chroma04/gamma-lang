@@ -9,7 +9,7 @@ program passes through, where each stage lives, and the invariants that connect 
 
 ```
 source text
-  │  syntax/                 tokens with significant newlines (spec §2)
+  │  syntax/                 tokens (spec §2)
   ▼
 tokens
   │  parse/                  abstract syntax tree (spec Appendix A; ast/)
@@ -90,7 +90,7 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/diag/` | diagnostics, their fixes, and their `human`, `short` and `json` renderings |
 | `compiler/syntax/` | tokens, the lexer, the exact values of literals, the token dump of `gamma lex` |
 | `compiler/ast/` | the syntax tree and its stable text dump (`gamma parse --dump`) |
-| `compiler/parse/` | the parser: `parser.gm` (state and error recovery), `expr.gm`, `stmt.gm` (blocks, statements, control flow), `items.gm` (declarations), `types.gm`, `pattern.gm`, `lits.gm` (type, handler and foreign literals), `revised.gm` (the revised syntax, below) |
+| `compiler/parse/` | the parser: `parser.gm` (state and helpers), `seq.gm` (separators, error recovery, sequences and elements, `or`/`and`, match arms, conditions, `if`, `while`, `enum`, `union`), `expr.gm`, `stmt.gm` (blocks, `when`, loops, `match`), `items.gm` (declarations), `types.gm`, `pattern.gm`, `lits.gm` (type, handler and foreign literals) |
 | `compiler/bigint/`, `compiler/ratio/` | arbitrary-precision integers and exact rationals, for the values of literals and of integer and float constants |
 | `compiler/types/` | semantic types (hash-consed `Ty`), their display in messages, vector types |
 | `compiler/load/` | loading the root module and every module its imports name; packages from `gamma.toml` (`manifest.gm`, `toml.gm`, `semver.gm`); top-level `when` (`when.gm`); the core library (`core.gm`); the compilation target (`target.gm`); the path of the running executable (`exe.gm`); file paths (`paths.gm`) |
@@ -134,13 +134,10 @@ Outside `compiler/`:
 
 ### Lexer
 
-The lexer (`compiler/syntax/lexer.gm`) turns UTF-8 source into tokens and decides which
-newlines are significant (spec §2.8), so the parser sees a `Newline` token exactly where a
-statement or declaration may end. It keeps a stack of open brackets: inside `( )` and `[ ]`
-newlines are dropped; inside `{ }` and at top level they are kept unless the previous token
-is a binary operator (or another token that cannot end an expression) or the next line
-begins with `else`, `and`, `or` or `.name`. A `{ }` that is the body of a `match` is tracked
-separately, because there every line starts a new arm.
+The lexer (`compiler/syntax/lexer.gm`) turns UTF-8 source into tokens. Newlines are
+whitespace (spec §2.8): `;` and `,` separate, so the lexer only records where each line
+ends (`joined_lines`), which the parser's few layout-sensitive diagnostics and `gamma fmt`
+use. It keeps a stack of open brackets to report unmatched and unclosed ones.
 
 The lexer also forms the two-word operators `is not` and `not in`, records `///`
 documentation comments, and computes the exact values of literals (`literal.gm`): integers
@@ -176,8 +173,6 @@ and other facts in side tables instead of mutating the tree.
 The tree is shaped by what later stages need, not by the surface syntax, so some forms
 are lowered as they are parsed (spec Appendix A.7 gives the grammar):
 
-- The lexer emits no newline tokens; it records every line break in `joined_lines`, which
-  diagnostics and `gamma fmt` use. `;` is the token `Semi`.
 - The elements of a sequence are the statements of a block, and a branch `=> e` is a
   block holding `e`. A condition sequence `if (s; c)` is a block around the `if`, and
   `while (s; c) body` is `while true { s; if c body else break }`.
@@ -1596,7 +1591,9 @@ used in its own module (the usual case for the `pub` names of a library) can sti
 about. `print` and the other builtin functions are not declared in any source, so they have no
 location.
 
-**Syntax errors.** The parser recovers at statements, match arms, fields and declarations, so
+**Syntax errors.** The parser recovers at separators: after an error it skips to the next
+`;`, or the next `,` of the list it is in, passing over balanced brackets and stopping
+before a closing bracket that matches none it passed (`recover_from` in `parse/seq.gm`), so
 a statement that does not parse becomes an error expression and the rest of the function is
 checked. What it cannot do is notice that a block is unclosed: a missing `}` or `)` makes
 every later declaration part of the open construct. In the editor path a file whose lexing had

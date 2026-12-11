@@ -1,5 +1,5 @@
 // Removing the bounds checks that the comparisons before them prove (`elide_checks`).
-// syntax: revised
+
 /// Removes from `f` each `Check(.Bounds(i, len))` whose index is known to be below the
 /// length where it runs (spec D.7): a branch on an unsigned `i < len` (or `i < x` with
 /// `x <= len`, or a constant `i < c <= len`) leads to it, and neither side has changed

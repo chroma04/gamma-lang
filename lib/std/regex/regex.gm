@@ -57,7 +57,7 @@
 //!
 //! A `Regex` keeps the memory matching needs, allocated when it is compiled, so matching
 //! never allocates and takes the regex by pointer: one regex serves one thread at a time.
-// syntax: revised
+
 unicode :: import "std/text"
 
 /// Why a pattern did not compile.

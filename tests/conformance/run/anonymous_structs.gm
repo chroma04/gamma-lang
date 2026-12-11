@@ -44,4 +44,3 @@ main :: fn() needs Out {
     pair := struct { a: u8, b: bool }(b: true, a: 7);
     print("{} {} {} {}\n", named, rows, pair.a, pair.b)
 }
-// syntax: revised

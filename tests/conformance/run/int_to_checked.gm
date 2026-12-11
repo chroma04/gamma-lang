@@ -11,4 +11,3 @@ main :: fn() needs Out {
     print("{} {}\n", w.wrap(u64), (w >> 90).to(u16));
     print("{}\n", a.to(u8))
 }
-// syntax: revised

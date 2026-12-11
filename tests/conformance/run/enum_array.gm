@@ -30,4 +30,3 @@ main :: fn() needs Out {
     t[.B] = 20;
     print("{} {}\n", s is t, t)
 }
-// syntax: revised

@@ -37,4 +37,3 @@ main :: fn() needs Out + Alloc {
     destroy(bx);
     return ()
 }
-// syntax: revised

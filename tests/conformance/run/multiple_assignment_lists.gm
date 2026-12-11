@@ -22,4 +22,3 @@ main :: fn() needs Out {
     for v in widen(buf[..]) { total += v }
     print("{}\n", total)
 }
-// syntax: revised

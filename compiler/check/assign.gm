@@ -1,5 +1,5 @@
 // Assignments (§4.7): single places, tuples of places, and compound operators.
-// syntax: revised
+
 /// `a, b = e`: assigns the elements of a tuple; every element is computed before any
 /// store (§4.7).
 assign_tuple :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value: ^const ast.Expr, span: source.Span) -> tir.Stmt needs Load {

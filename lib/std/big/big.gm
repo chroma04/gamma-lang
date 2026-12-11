@@ -33,7 +33,7 @@
 //! do), `shr` rounds toward negative infinity (as `>>` does on signed integers), and
 //! dividing by zero traps. Multiplication is schoolbook below a few dozen limbs and
 //! Karatsuba above; division is Knuth's algorithm D.
-// syntax: revised
+
 math :: import "std/math"
 
 /// An integer of any size. Make one with `new`, `from_i64` (and its siblings) or

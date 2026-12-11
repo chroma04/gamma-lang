@@ -1,7 +1,7 @@
 // §10.4: a bare `null` fallback on a result `E!T` discards the error, giving `?T`, also when
 // `T` is itself an optional: on `E!?S` it gives `??S`, so an error and an absent success
 // stay distinct, and taking one level at a time reaches the `S`.
-// syntax: revised
+
 next :: fn(i: u32) -> IoError!?string {
     if i is 0 { return !.NotFound }
     if i is 1 { return null }

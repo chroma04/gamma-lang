@@ -11,4 +11,3 @@ main :: fn() needs Out {
     with &x { bump() }
     print("{}\n", x)
 }
-// syntax: revised

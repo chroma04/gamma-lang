@@ -8,4 +8,3 @@ bench "slow" {
 test "runs" {
     expect(true)
 }
-// syntax: revised

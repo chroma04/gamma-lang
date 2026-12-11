@@ -42,4 +42,3 @@ main :: fn() needs Out {
     w.as_u32 = 0x40490fdb;
     print("{}\n", w.as_f32)
 }
-// syntax: revised

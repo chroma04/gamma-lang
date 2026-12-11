@@ -72,4 +72,3 @@ main :: fn() needs Out + Alloc {
 }
 
 addr_mod16 :: fn(v: ^const F4) -> usize => v.addr() % 16
-// syntax: revised

@@ -14,4 +14,3 @@ main :: fn() needs Out {
     print("start\n");
     print("hi {}\n", big(3))
 }
-// syntax: revised

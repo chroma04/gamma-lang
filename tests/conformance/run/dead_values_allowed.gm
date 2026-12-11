@@ -77,4 +77,3 @@ main :: fn() needs Alloc + Out {
     print("{}\n", l[0]);
     l.deinit()
 }
-// syntax: revised

@@ -102,4 +102,3 @@ main :: fn() needs Out {
     print("small squared: {}\n", mul_checked(&small, &small));
     print("large squared: {}\n", mul_checked(&large, &large))
 }
-// syntax: revised

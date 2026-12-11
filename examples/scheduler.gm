@@ -147,4 +147,3 @@ test "the worker waits for the next arrival" {
     defer parsed.deinit();
     expect(parse_jobs("a 1 2 3\nb 1 x 3\n", &parsed) is !2)
 }
-// syntax: revised

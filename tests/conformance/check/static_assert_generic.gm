@@ -11,4 +11,3 @@ main :: fn() {
     _ = small(u64);
     _ = small([3]u64)
 }
-// syntax: revised

@@ -1,5 +1,5 @@
 // Tests of the lint options and levels.
-// syntax: revised
+
 arena :: import "std/arena"
 
 test "options name rules and levels" {

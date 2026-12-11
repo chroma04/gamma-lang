@@ -30,7 +30,7 @@
 //! preceded by a line `==> FILE <==` on both streams. The exit status is 1 if a file has
 //! errors, 2 for a usage error or a file that cannot be read; `run` ends with the
 //! program's status, and `test` and `bench` with 1 if a test fails.
-// syntax: revised
+
 arena :: import "std/arena"
 ast :: import "./ast"
 check :: import "./check"

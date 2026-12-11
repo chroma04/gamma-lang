@@ -21,4 +21,3 @@ main :: fn() needs Out + Alloc {
         print("{}\n", ok_alloc(100))
     }
 }
-// syntax: revised

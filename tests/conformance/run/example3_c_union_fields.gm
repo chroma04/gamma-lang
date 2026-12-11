@@ -49,4 +49,3 @@ main :: fn() needs Out {
     print("{} {}\n", w.i, arr[0].i);
     print("{}\n", @size_of(Value))
 }
-// syntax: revised

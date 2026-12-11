@@ -2,7 +2,7 @@
 // present value (§9.3): without an arm for `null` there, the absent case goes to the
 // catch-all arm.
 //! stage: lint
-// syntax: revised
+
 Failure :: enum { Bad }
 Step :: enum { Jump(?u32), Stop, Pair(a: ?u32, b: u32), Run(Failure!u32) }
 

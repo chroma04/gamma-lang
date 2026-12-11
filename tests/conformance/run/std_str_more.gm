@@ -104,4 +104,3 @@ main :: fn() needs Out + Alloc {
     print("{} {} {}\n", "abc" < "abd", "ab" < "abc", "b" > "abc");
     print("{} {}\n", "foobar".starts_with("foo"), "foobar".ends_with("bar"))
 }
-// syntax: revised

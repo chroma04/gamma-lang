@@ -1,7 +1,7 @@
 // Semantic versions and version requirements, read, ordered and matched by the
 // same rules as Cargo's: `1.2.3-beta.1+build`, and `^1.2`, `~1.2.3`, `>=1, <2`, `*`.
 // Error messages follow Cargo's wording.
-// syntax: revised
+
 /// A version: `major.minor.patch`, with an optional pre-release and build metadata.
 arena :: import "std/arena"
 str :: import "std/str"

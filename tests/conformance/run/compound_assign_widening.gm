@@ -28,4 +28,3 @@ main :: fn() needs Out {
     w += u64(3);
     print("{}\n", w)
 }
-// syntax: revised

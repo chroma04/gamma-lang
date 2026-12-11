@@ -1,6 +1,6 @@
 // Calls of functions and function values, performing operations, and the default handlers
 // of the ambient effects.
-// syntax: revised
+
 /// The trap of a call of `f`, which has no body.
 call_missing :: fn(m: ^Machine, span: source.Span, f: u32) -> Flow!() needs Alloc {
     def := m.func(f);

@@ -3,7 +3,7 @@
 //! blocks, which threads take in turn through an atomic counter.
 //!
 //!     gamma build --mode=fast fannkuchredux.gm && ./fannkuchredux 12
-// syntax: revised
+
 str :: import "std/str"
 thread :: import "std/thread"
 

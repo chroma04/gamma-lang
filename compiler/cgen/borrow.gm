@@ -16,7 +16,7 @@
 // a closure, is left out. Such a parameter is typically a `SourceLocation` that
 // `@caller_location()` fills in and that is handed down from `new` to the functions it
 // calls.
-// syntax: revised
+
 /// For each parameter of `f`: whether it is used in place of a copy.
 borrowed_params :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
     def := g.prog.func(f);

@@ -7,4 +7,3 @@ main :: fn() needs Out {
     x[5] = 1;
     print("hi {}\n", x[5])
 }
-// syntax: revised

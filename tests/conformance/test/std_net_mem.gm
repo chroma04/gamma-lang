@@ -109,4 +109,3 @@ test "peer reports the address of the other end" {
     Net.close(p.server);
     expect(p.server.peer(buf[..]) is !.Other(9))
 }
-// syntax: revised

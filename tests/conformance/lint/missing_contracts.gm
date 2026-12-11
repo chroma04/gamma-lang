@@ -3,7 +3,7 @@
 // into a parameter's memory could declare `#tied` (§15.7). The rules are off by default.
 //! stage: lint
 //! lint: --warn=missing-invalidates,missing-tied
-// syntax: revised
+
 pub Pool :: struct {
     names: List(string),
     sizes: List(u32),

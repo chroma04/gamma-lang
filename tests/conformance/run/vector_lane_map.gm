@@ -33,4 +33,3 @@ main :: fn() needs Out {
     print("{}\n", x.shuffle(x, 8, 0));
     print("{}\n", U4(..9).shuffle(U4(..1), 0, 4))
 }
-// syntax: revised

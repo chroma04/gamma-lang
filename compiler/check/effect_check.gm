@@ -1,5 +1,5 @@
 // Checking that the effects a function performs are declared (§12).
-// syntax: revised
+
 check_effects :: fn(cx: ^FnCx) needs Load {
     reported := list(EffectRef);
     for p in cx.performed {

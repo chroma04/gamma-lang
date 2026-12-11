@@ -48,7 +48,7 @@
 //!
 //! A channel keeps the allocator it was created with and performs no `Alloc` afterwards; it
 //! reserves its whole capacity at creation, so it never grows.
-// syntax: revised
+
 fiber :: import "std/fiber"
 queue :: import "std/collections/deque"
 

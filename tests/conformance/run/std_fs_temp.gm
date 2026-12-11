@@ -131,4 +131,3 @@ main :: fn() -> IoError!() needs Out + Fs + Rand + Alloc + Env + Sys {
     print("outside gone: {}\n", Fs.lstat(outside) is !.NotFound);
     return ()
 }
-// syntax: revised

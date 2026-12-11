@@ -1,6 +1,6 @@
 // The directory of a test (its "world") and what a suite needs to make one: removing trees whose directories
 // are read-only, and resolving symbolic links in paths.
-// syntax: revised
+
 fs :: import "std/fs"
 str :: import "std/str"
 

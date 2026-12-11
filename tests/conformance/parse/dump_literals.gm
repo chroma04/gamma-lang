@@ -1,7 +1,7 @@
 //! stage: parse
 //! dump
 // 2.5: literals as the parser sees them.
-// syntax: revised
+
 l1 :: 0
 l2 :: 1_000_000
 l3 :: 0xFF

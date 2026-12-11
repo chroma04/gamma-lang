@@ -153,4 +153,3 @@ main :: fn() needs Out + Proc + Alloc {
     print("big: {} {} {}\n", big_out.status, big_out.out.items.len, big_out.err.items.len);
     big_out.deinit()
 }
-// syntax: revised

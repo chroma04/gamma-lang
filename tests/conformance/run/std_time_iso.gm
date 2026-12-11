@@ -190,4 +190,3 @@ main :: fn() needs Out {
     }
     print("round trips: {} bad, {} 53-week years with Dec 28 in week 53, checksum {}\n", bad, weeks53, checksum)
 }
-// syntax: revised

@@ -16,4 +16,3 @@ main :: fn() {
     _ = v.wrap(u8);
     _ = v.trunc(u8)                   //~ ERROR `.trunc` rounds float lanes; the integer lanes of `#simd [4]i32` convert with `.wrap(T)`
 }
-// syntax: revised

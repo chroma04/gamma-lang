@@ -116,4 +116,3 @@ test "reducer opens and deposits" {
     s = apply(s, .Closed(1));
     expect(balance(&s, 1) is null)
 }
-// syntax: revised

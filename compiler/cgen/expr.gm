@@ -3,7 +3,7 @@
 // `expr` emits the statements an expression needs and returns a C expression for its
 // value (usually a temporary). Operands are evaluated into temporaries in order, so
 // evaluation order is the program's.
-// syntax: revised
+
 ratio :: import "../ratio"
 
 /// A value computed into a C expression, with its type.

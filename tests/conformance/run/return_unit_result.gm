@@ -19,4 +19,3 @@ main :: fn() needs Out {
     }
     print("{} {}\n", seen(1) is not null, seen(0) is null)
 }
-// syntax: revised

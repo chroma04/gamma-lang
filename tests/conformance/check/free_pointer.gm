@@ -5,4 +5,3 @@ main :: fn() needs Alloc {
     c := new(Cell(a: 1));
     free(c)          //~ ERROR release a value from `new` with `destroy(p)`
 }
-// syntax: revised

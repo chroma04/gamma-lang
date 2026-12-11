@@ -6,7 +6,7 @@
 //! analyzed too, and what is kept of each analysis is a `ModuleFacts`: plain data keyed by
 //! file path. A module's facts are reused while the files its analysis read (and the lists
 //! of files of their directories) are unchanged.
-// syntax: revised
+
 /// A place in a file, by path and byte offsets.
 pub Loc :: struct {
     path: string,

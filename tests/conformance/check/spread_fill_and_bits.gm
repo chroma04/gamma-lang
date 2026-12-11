@@ -12,4 +12,3 @@ main :: fn() {
     n := Mode(..true); //~ ERROR expected `u8`, found `bool`
     _ = (a, b, c, m, n)
 }
-// syntax: revised

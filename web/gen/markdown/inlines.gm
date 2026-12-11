@@ -1,6 +1,6 @@
 //! Inline structure: code spans, emphasis, links and images, autolinks, raw HTML, escapes,
 //! character references and line breaks (CommonMark's delimiter-stack algorithm).
-// syntax: revised
+
 /// A run of `*`, `_` or `~` that may open or close emphasis.
 Delim :: struct {
     cc: u8,

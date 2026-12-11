@@ -152,4 +152,3 @@ main :: fn() needs Out {
     raw := u8(b.cells[0][0]);
     print("raw {}\n", raw)
 }
-// syntax: revised

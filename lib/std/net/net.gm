@@ -32,7 +32,7 @@
 //!
 //! main :: fn() {}                                 // `connect_v6` is checked, not run
 //! ```
-// syntax: revised
+
 /// A TCP connection (§21.7).
 pub Socket :: core.Socket
 

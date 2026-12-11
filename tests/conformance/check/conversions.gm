@@ -11,4 +11,3 @@ f :: fn(a: u8, b: i32, c: u32) {
 }
 
 main :: fn() {}
-// syntax: revised

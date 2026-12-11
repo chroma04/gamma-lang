@@ -20,4 +20,3 @@ main :: fn() needs Out {
     q := &x;
     print("{}\n", @black_box(q)^)
 }
-// syntax: revised

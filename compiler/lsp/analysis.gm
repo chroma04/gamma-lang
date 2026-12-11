@@ -1,6 +1,6 @@
 //! Running the compiler on a module for the server, and turning its diagnostics into LSP
 //! diagnostics.
-// syntax: revised
+
 /// The directory of a path.
 dir_of :: fn(p: string) -> string needs Alloc => load.parent(p) or ""
 

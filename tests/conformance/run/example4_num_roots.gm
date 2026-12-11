@@ -148,4 +148,3 @@ main :: fn() needs Out {
     sqrt_rough := adaptive_simpson(fn(x) => math.sqrt(x), 0.0, 1.0, 1e-9);
     print("integral of sqrt on [0,1] = {} (2/3 = {}), error {}\n", fx(sqrt_rough, 9, b1[..]), fx(2.0 / 3.0, 9, b2[..]), fmt.sci((sqrt_rough - 2.0 / 3.0).abs(), 1, b3[..]))
 }
-// syntax: revised

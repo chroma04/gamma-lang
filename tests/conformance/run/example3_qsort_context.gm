@@ -66,4 +66,3 @@ main :: fn() needs Out + Sys {
     print("{} rest {}\n", v, libc.strlen(end));
     print("{}\n", libc.strtol(c"-0x1F", null, 16))
 }
-// syntax: revised

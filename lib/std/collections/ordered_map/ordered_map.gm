@@ -33,7 +33,7 @@
 //!
 //! The tree has nodes of up to 15 keys. A node is one allocation, so a map of n entries
 //! takes about n / 11 blocks.
-// syntax: revised
+
 // The most keys in a node, and the fewest in a node other than the root. A node with
 // `MAX_KEYS` keys is split on the way down by an insertion; a node with `MIN_KEYS` keys
 // is fed from a neighbor or merged on the way down by a removal.

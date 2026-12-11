@@ -49,4 +49,3 @@ main :: fn() -> IoError!() needs Out + Fs + Rand + Alloc + Env + Proc + Clock + 
     Fs.close(f);
     try Fs.remove(fifo)
 }
-// syntax: revised

@@ -13,7 +13,7 @@
 //   atanh(x) = log1p(2|x| / (1 - |x|)) / 2
 //
 // and log(x) + log(2) (double-double again) for asinh and acosh above 2**28.
-// syntax: revised
+
 LN2_DD :: (f64, f64)(DD_LN2_1, DD_LN2_2)
 
 /// The inverse hyperbolic sine of `x`, an odd function. For `|x|` below 2**-28

@@ -5,7 +5,7 @@
 //!
 //! The functions an evaluation reaches must have their bodies checked first, and the
 //! constants it reads must be evaluated (the body checker's `prepare` does both).
-// syntax: revised
+
 ast :: import "../ast"
 bigint :: import "../bigint"
 ratio :: import "../ratio"
