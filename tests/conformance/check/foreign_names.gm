@@ -26,3 +26,4 @@ libc :: foreign "c" {
 #export("gm_trap") exported :: fn() {} //~ ERROR is a symbol of this implementation's runtime
 
 main :: fn() {}
+// syntax: revised

@@ -5,81 +5,82 @@
 Node :: struct { v: i32 }
 
 use_after_free :: fn() needs Alloc + Out {
-    buf := make(u8, 4)
-    free(buf)
-    print("{}\n", buf.len)
+    buf := make(u8, 4);
+    free(buf);
+    print("{}\n", buf.len);
     buf[0] = 1 //~ ERROR `buf` is used after it was freed
 }
 
 freed_through_a_copy :: fn() needs Alloc + Out {
-    buf := make(u8, 4)
-    alias := buf
-    free(alias)
+    buf := make(u8, 4);
+    alias := buf;
+    free(alias);
     print("{}\n", buf[0]) //~ ERROR `buf` is used after it was freed
 }
 
 double_free :: fn() needs Alloc {
-    n := new(Node(v: 1))
-    destroy(n)
+    n := new(Node(v: 1));
+    destroy(n);
     destroy(n) //~ ERROR `n` is freed again after it was freed
 }
 
 freed_on_both_branches :: fn(c: bool) -> i32 needs Alloc {
-    xs := make_fill(3, 7)
+    xs := make_fill(3, 7);
     if c { free(xs) } else {
-        xs[0] = 1
+        xs[0] = 1;
         free(xs)
     }
     return xs[0] //~ ERROR `xs` is used after it was freed
 }
 
 returned_after_deferred_free :: fn(name: string) -> string needs Alloc {
-    buf := dupe(name)
-    defer free(buf)
-    buf[0] = '*'
+    buf := dupe(name);
+    defer free(buf);
+    buf[0] = '*';
     return buf[1..] //~ ERROR this value is returned, but a deferred `free` frees it
 }
 
 copy_of_a_local_returned :: fn(n: Node) -> ^const Node {
-    m := n
-    p := &m
+    m := n;
+    p := &m;
     return p //~ ERROR this value points into `m` and is returned, but `m` ends with the call
 }
 
 used_after_scope :: fn() -> i32 {
-    p: ?^i32 = null
+    p: ?^i32 = null;
     if true {
-        x := 5
-        q := &x
+        x := 5;
+        q := &x;
         p = q
     }
-    return p!^ //~ ERROR `p` is used after `x`, which it points into, has ended
+    return p?^ //~ ERROR `p` is used after `x`, which it points into, has ended
 }
 
 block_value :: fn(c: bool) -> i32 {
     q := if c {
-        y := [_]i32(1, 2, 3)
+        y := [_]i32(1, 2, 3);
         y[..] //~ ERROR this value points into `y`, which ends with the block it is the value of
     } else {
         [_]i32(4)[..]
-    }
+    };
     return q[0]
 }
 
 free_of_a_local :: fn() needs Alloc {
-    a := [_]u8(1, 2)
-    s := a[..]
+    a := [_]u8(1, 2);
+    s := a[..];
     free(s) //~ ERROR this frees the storage of the local `a`, which no allocator provided
 }
 
 main :: fn() needs Alloc + Out {
-    use_after_free()
-    freed_through_a_copy()
-    double_free()
-    _ = freed_on_both_branches(true)
-    _ = returned_after_deferred_free("x")
-    _ = copy_of_a_local_returned(Node(v: 1))
-    _ = used_after_scope()
-    _ = block_value(true)
+    use_after_free();
+    freed_through_a_copy();
+    double_free();
+    _ = freed_on_both_branches(true);
+    _ = returned_after_deferred_free("x");
+    _ = copy_of_a_local_returned(Node(v: 1));
+    _ = used_after_scope();
+    _ = block_value(true);
     free_of_a_local()
 }
+// syntax: revised

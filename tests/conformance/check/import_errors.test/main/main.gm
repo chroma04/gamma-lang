@@ -10,9 +10,10 @@ bs :: import "std/a\\b"                    //~ ERROR leaves the directory of `st
 pkg :: import "nosuchpkg/x"            //~ ERROR unknown package `nosuchpkg`
 
 main :: fn() {
-    _ = lib.PUBLIC
-    _ = lib.hidden                     //~ ERROR `hidden` is private to the module `lib`
-    _ = lib.absent                     //~ ERROR has no declaration `absent`
-    m := lib                           //~ ERROR `lib` is a module, which is not a value
+    _ = lib.PUBLIC;
+    _ = lib.hidden;                     //~ ERROR `hidden` is private to the module `lib`
+    _ = lib.absent;                     //~ ERROR has no declaration `absent`
+    m := lib;                           //~ ERROR `lib` is a module, which is not a value
     _ = a.A
 }
+// syntax: revised

@@ -2,7 +2,7 @@
 Raw :: struct(T: type) { b: [@size_of(T)]u8 } //~ ERROR an array length computed from a type parameter
 
 zeroes :: fn(T: type) -> [@size_of(T)]u8 { //~ ERROR an array length computed from a type parameter
-    b: [@align_of(T) * 2]u8 = --- //~ ERROR an array length computed from a type parameter
+    b: [@align_of(T) * 2]u8 = ---; //~ ERROR an array length computed from a type parameter
     return b
 }
 
@@ -34,14 +34,15 @@ Halves :: struct(N: usize) { a: [N / 2]u8 }
 
 // A shift that loses bits overflows like the other operators.
 Shifted :: struct(N: usize) {
-    a: [N << 63]u8 //~ ERROR the array length `N << 63` overflows or divides by zero with `N` = 4
+    a: [N << 63]u8, //~ ERROR the array length `N << 63` overflows or divides by zero with `N` = 4
 }
 
 main :: fn() {
-    _ = grow(3, [4]u8(fill: 0))
-    _ = grow(a: [4]u8(fill: 0)) //~ ERROR missing argument for the compile-time parameter `N`
-    _ = drop1(0)
-    _ = drop1(5)
-    four: ?^Shifted(4) = null
+    _ = grow(3, [4]u8(fill: 0));
+    _ = grow(a: [4]u8(fill: 0)); //~ ERROR missing argument for the compile-time parameter `N`
+    _ = drop1(0);
+    _ = drop1(5);
+    four: ?^Shifted(4) = null;
     _ = four
 }
+// syntax: revised

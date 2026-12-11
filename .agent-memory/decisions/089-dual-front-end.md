@@ -54,8 +54,8 @@ sources move gradually (module by module, the test suite as oracle at each step)
   `when` members block-like in enum/struct bodies, `needs not` before a declaration.
 
 ## Not done yet (next chunks, in this order)
-1. Repo migration: done except the check/lint/parse/lex conformance tests, text
-   fixtures, editor samples and docs code blocks (roadmap §S step 3). How it was done:
+1. Repo migration: done except old-grammar tests, text fixtures, editor samples and
+   docs code blocks (roadmap §S step 3 lists them). Diagnostics tests: `--allow-errors`. How it was done:
    `gamma migrate DIR` per program root (`--target=x86_64-freestanding` for
    tests/freestanding/firmware.gm); `gamma migrate lib/core` checks core as its own
    program (`check.check_core_library` resolves every core decl: core decls and bodies

@@ -10,9 +10,10 @@ P :: struct { for: i32 }                   //~ ERROR `for` is a keyword and cann
 while :: fn(a: i32) -> i32 { a }           //~ ERROR `while` is a keyword and cannot be used as a name
 
 main :: fn() {
-    esc := 3                               //~ ERROR `esc` is a keyword and cannot be used as a name //~ NOTE rename it
-    _ = esc
-    _ = esc + 1
-    ctl := add(1, 2)                       //~ ERROR `ctl` is a keyword and cannot be used as a name
+    esc := 3;                               //~ ERROR `esc` is a keyword and cannot be used as a name //~ NOTE rename it
+    _ = esc;
+    _ = esc + 1;
+    ctl := add(1, 2);                       //~ ERROR `ctl` is a keyword and cannot be used as a name
     _ = ctl
 }
+// syntax: revised

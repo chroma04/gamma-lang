@@ -5,6 +5,7 @@ fs :: import "std/fs"
 Handle :: fs.File
 
 main :: fn() {
-    Handle := 3 //~ ERROR `Handle` names a type
+    Handle := 3; //~ ERROR `Handle` names a type
     _ = Handle
 }
+// syntax: revised

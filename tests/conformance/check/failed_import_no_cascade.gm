@@ -4,6 +4,7 @@ lib :: import "./no_such_module"        //~ ERROR cannot find the module directo
 g :: fn(p: lib.P) -> lib.P => p
 h :: fn() needs lib.Log { }
 main :: fn() {
-    x: lib.T = lib.make()
+    x: lib.T = lib.make();
     _ = x
 }
+// syntax: revised

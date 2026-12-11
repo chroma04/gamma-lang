@@ -19,8 +19,9 @@ step :: fn(n: i32) -> i32 needs Fail {
     return n * 10
 }
 main :: fn() {
-    a: i64 = with Bail(code: 1) { 5 }
-    b := with Bail(code: 4294967297) { step(3) }
-    c: i64 = with Quit() { 5 }
+    a: i64 = with Bail(code: 1) { 5 };
+    b := with Bail(code: 4294967297) { step(3) };
+    c: i64 = with Quit() { 5 };
     with Quit() { _ = step(1) }
 }
+// syntax: revised

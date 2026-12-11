@@ -1,9 +1,9 @@
 // Naming the slice that a struct embeds, where the struct itself would do (§5.10.3).
 //! stage: lint
-
+// syntax: revised
 Counted :: struct {
-    using items: []const u8
-    len: u8
+    using items: []const u8,
+    len: u8,
 }
 
 Wrapper :: struct { using inner: List(u32) }
@@ -11,26 +11,26 @@ Wrapper :: struct { using inner: List(u32) }
 first :: fn(xs: []const u32) -> ?u32 => xs.first()
 
 check :: fn(l: ^List(u32), w: Wrapper, c: Counted) -> usize needs Out {
-    n := l.items.len                    //~ WARNING [needless-embedded-field]
-    print("{}\n", l.items[0])           //~ WARNING [needless-embedded-field]
-    print("{}\n", l.items[1..])         //~ WARNING [needless-embedded-field]
+    n := l.items.len;                    //~ WARNING [needless-embedded-field]
+    print("{}\n", l.items[0]);           //~ WARNING [needless-embedded-field]
+    print("{}\n", l.items[1..]);         //~ WARNING [needless-embedded-field]
     for x in l.items { print("{}\n", x) } //~ WARNING [needless-embedded-field]
     if 3 in l.items { print("three\n") } //~ WARNING [needless-embedded-field]
-    print("{}\n", w.inner.items[0])     //~ WARNING [needless-embedded-field]
+    print("{}\n", w.inner.items[0]);     //~ WARNING [needless-embedded-field]
     // Not reported: the slice as a value of its own, the struct's own `len`, a struct
     // without `using`, and the struct itself.
-    xs := l.items
-    _ = first(l.items)
-    print("{} {}\n", c.items.len, c.len)
-    print("{} {}\n", xs.len, l.len)
+    xs := l.items;
+    _ = first(l.items);
+    print("{} {}\n", c.items.len, c.len);
+    print("{} {}\n", xs.len, l.len);
     return n
 }
 
 main :: fn() needs Out + Alloc {
-    l := list(u32)
-    defer l.deinit()
-    l.push(3)
-    l.push(4)
-    w := Wrapper(inner: l)
+    l := list(u32);
+    defer l.deinit();
+    l.push(3);
+    l.push(4);
+    w := Wrapper(inner: l);
     _ = check(&l, w, Counted(items: "ab", len: 2))
 }

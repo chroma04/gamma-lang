@@ -1,9 +1,10 @@
 //! stage: parse
 // `?E!T` reads both as an optional result and as a result with an optional error, so
 // the error side of `!` is parenthesized when it is an optional (§5.13).
-E :: union { Bad }
+E :: enum { Bad }
 f :: fn() -> ?E!u8 { return null }  //~ ERROR an optional error type needs parentheses
 g :: fn() -> ?(E!u8) { return null }
 h :: fn() -> (?E)!u8 { return 1 }
 k :: fn() -> E!?u8 { return null }
 X :: ?E!u8                          //~ ERROR an optional error type needs parentheses
+// syntax: revised

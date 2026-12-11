@@ -3,14 +3,14 @@
 // and so moved the items: a call of a function declared `#invalidates` on some path, or of
 // one whose body may grow the list, directly or through the functions it calls. A use after a call declared `#invalidates` on every path is a
 // compile error instead (§15.7; `tests/conformance/check/contracts.gm`).
-
+// syntax: revised
 Node :: struct {
-    count: u32
-    next: u32
+    count: u32,
+    next: u32,
 }
 
 Graph :: struct {
-    nodes: List(Node)
+    nodes: List(Node),
 }
 
 fresh :: fn() -> Node => Node(count: 0, next: 0)
@@ -18,29 +18,29 @@ fresh :: fn() -> Node => Node(count: 0, next: 0)
 grow :: fn(l: ^List(Node)) needs Alloc { l.push(fresh()) }
 
 whole_items :: fn(l: ^List(u32)) -> usize needs Alloc {
-    s := l.items
-    l.reserve(100)
+    s := l.items;
+    l.reserve(100);
     return s.len // reading the length of a slice kept across the call is allowed (§15.6)
 }
 
 through_helper :: fn(l: ^List(Node)) needs Alloc {
-    e := &l[0]
-    grow(l)
+    e := &l[0];
+    grow(l);
     e.next = 2 //~ WARNING [stale-element-pointer] `e` may be used after a call of `grow`
 }
 
 local_list :: fn() -> u32 needs Alloc {
-    l := list(Node)
-    l.push(fresh())
-    e := &l[0]
-    grow(&l)
-    n := e.count //~ WARNING [stale-element-pointer] `e` may be used after a call of `grow`
-    l.deinit()
+    l := list(Node);
+    l.push(fresh());
+    e := &l[0];
+    grow(&l);
+    n := e.count; //~ WARNING [stale-element-pointer] `e` may be used after a call of `grow`
+    l.deinit();
     return n
 }
 
 nested_block :: fn(l: ^List(Node), again: bool) needs Alloc {
-    e := &l[0]
+    e := &l[0];
     if again {
         l.push(fresh())
     }
@@ -48,9 +48,9 @@ nested_block :: fn(l: ^List(Node), again: bool) needs Alloc {
 }
 
 next_iteration :: fn(l: ^List(Node)) needs Alloc {
-    e := &l[0]
+    e := &l[0];
     for _ in 0..3 {
-        e.count += 1 //~ WARNING [stale-element-pointer] `e` may be used after a call of `push`
+        e.count += 1; //~ WARNING [stale-element-pointer] `e` may be used after a call of `push`
         l.push(fresh())
     }
 }
@@ -58,19 +58,19 @@ next_iteration :: fn(l: ^List(Node)) needs Alloc {
 // Growth through a method of the struct holding the list, directly or through further
 // calls (also recursive ones).
 Parser :: struct {
-    graph: Graph
-    other: List(Node)
-    depth: u32
+    graph: Graph,
+    other: List(Node),
+    depth: u32,
 }
 
 new_node :: fn(p: ^Parser) -> u32 needs Alloc {
-    p.graph.nodes.push(fresh())
+    p.graph.nodes.push(fresh());
     return p.graph.nodes.len.to(u32) - 1
 }
 
 new_nested :: fn(p: ^Parser) -> u32 needs Alloc {
     if p.depth > 0 {
-        p.depth -= 1
+        p.depth -= 1;
         return new_nested(p)
     }
     return p.new_node()
@@ -81,96 +81,96 @@ touch_other :: fn(p: ^Parser) needs Alloc { p.other.push(fresh()) }
 peek :: fn(p: ^Parser) -> u32 => p.depth
 
 through_method :: fn(p: ^Parser) needs Alloc {
-    e := &p.graph.nodes[0]
-    _ = p.new_node()
+    e := &p.graph.nodes[0];
+    _ = p.new_node();
     e.count = 1 //~ WARNING [stale-element-pointer] `e` may be used after a call of `new_node`
 }
 
 through_calls :: fn(p: ^Parser) needs Alloc {
-    e := &p.graph.nodes[0]
-    _ = new_nested(p)
+    e := &p.graph.nodes[0];
+    _ = new_nested(p);
     e.count = 2 //~ WARNING [stale-element-pointer] `e` may be used after a call of `new_nested`
 }
 
 through_field :: fn(g: ^Graph, p: ^Parser) needs Alloc {
-    e := &p.graph.nodes[0]
-    grow(&p.graph.nodes)
-    e.count = 3 //~ WARNING [stale-element-pointer] `e` may be used after a call of `grow`
+    e := &p.graph.nodes[0];
+    grow(&p.graph.nodes);
+    e.count = 3; //~ WARNING [stale-element-pointer] `e` may be used after a call of `grow`
     _ = g
 }
 
 // A method that grows another list of the struct, or none, is fine.
 method_fine :: fn(p: ^Parser) -> u32 needs Alloc {
-    e := &p.graph.nodes[0]
-    p.touch_other()
-    n := p.peek()
-    e.count = n
+    e := &p.graph.nodes[0];
+    p.touch_other();
+    n := p.peek();
+    e.count = n;
     return e.count
 }
 
 // Indexing again after growing, a pointer that is not used after the call, another list,
 // calls that do not move the items, and a pointer that is assigned again are fine.
 fine :: fn(l: ^List(Node), other: ^List(Node)) -> u32 needs Alloc {
-    e := &l[0]
-    e.count = 1
-    l.push(fresh())
-    e = &l[0]
-    e.count += 1
+    e := &l[0];
+    e.count = 1;
+    l.push(fresh());
+    e = &l[0];
+    e.count += 1;
 
-    f := &l[1]
-    other.push(fresh())
-    f.count = 2
+    f := &l[1];
+    other.push(fresh());
+    f.count = 2;
 
-    g := &l[0]
-    g.count = 5
-    l.push(fresh())
+    g := &l[0];
+    g.count = 5;
+    l.push(fresh());
 
-    h := &l[0]
-    _ = l.pop()
-    l.truncate(1)
-    l.clear()
-    h.count = 6
+    h := &l[0];
+    _ = l.pop();
+    l.truncate(1);
+    l.clear();
+    h.count = 6;
 
-    k := &l[0]
-    l.push(fresh())
-    k = &other[0]
+    k := &l[0];
+    l.push(fresh());
+    k = &other[0];
     return k.count
 }
 
 // A branch that ends the function does not carry its call past the branch.
 early :: fn(l: ^List(Node), stop: bool) -> u32 needs Alloc {
-    e := &l[0]
+    e := &l[0];
     if stop {
-        l.push(fresh())
+        l.push(fresh());
         return 0
     }
     return e.count
 }
 
 main :: fn() needs Alloc {
-    l := list(Node)
-    o := list(Node)
-    l.push(fresh())
-    l.push(fresh())
-    l.push(fresh())
-    o.push(fresh())
-    _ = fine(&l, &o)
-    _ = early(&l, false)
-    g := Graph(nodes: list(Node))
-    g.nodes.push(fresh())
-    u := list(u32)
-    u.push(1)
-    u.push(2)
-    u.push(3)
-    _ = whole_items(&u)
-    through_helper(&l)
-    _ = local_list()
-    nested_block(&l, true)
-    next_iteration(&l)
-    p := Parser(graph: Graph(nodes: list(Node)), other: list(Node), depth: 1)
-    p.graph.nodes.push(fresh())
-    through_method(&p)
-    through_calls(&p)
-    through_field(&g, &p)
+    l := list(Node);
+    o := list(Node);
+    l.push(fresh());
+    l.push(fresh());
+    l.push(fresh());
+    o.push(fresh());
+    _ = fine(&l, &o);
+    _ = early(&l, false);
+    g := Graph(nodes: list(Node));
+    g.nodes.push(fresh());
+    u := list(u32);
+    u.push(1);
+    u.push(2);
+    u.push(3);
+    _ = whole_items(&u);
+    through_helper(&l);
+    _ = local_list();
+    nested_block(&l, true);
+    next_iteration(&l);
+    p := Parser(graph: Graph(nodes: list(Node)), other: list(Node), depth: 1);
+    p.graph.nodes.push(fresh());
+    through_method(&p);
+    through_calls(&p);
+    through_field(&g, &p);
     _ = method_fine(&p)
 }

@@ -4,17 +4,18 @@
 E_ACUTE :: 'é'
 
 main :: fn() {
-    b: u8 = 'a'
-    ok: u32 = 'é'
-    wide: u16 = 'é'
-    c: i32 = E_ACUTE
-    bad: u8 = 'é'                   //~ ERROR a character literal of type `u8` must be ASCII
-    euro: u8 = '€'                  //~ ERROR the literal 8364 does not fit in `u8`
+    b: u8 = 'a';
+    ok: u32 = 'é';
+    wide: u16 = 'é';
+    c: i32 = E_ACUTE;
+    bad: u8 = 'é';                   //~ ERROR a character literal of type `u8` must be ASCII
+    euro: u8 = '€';                  //~ ERROR the literal 8364 does not fit in `u8`
     if b is 'é' { }                 //~ ERROR a character literal of type `u8` must be ASCII
     match b {
         'ñ' => {}                   //~ ERROR a character literal of type `u8` must be ASCII
         _ => {}
     }
-    s: i8 = 'ÿ'                     //~ ERROR the literal 255 does not fit in `i8`
+    s: i8 = 'ÿ';                     //~ ERROR the literal 255 does not fit in `i8`
     _ = (ok, wide, c, bad, euro, s)
 }
+// syntax: revised

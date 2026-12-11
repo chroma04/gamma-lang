@@ -1,13 +1,13 @@
 // An index may have any unsigned type (§7.9), so `usize(i)` of an unsigned `i` is noise.
 //! stage: lint
-
+// syntax: revised
 pick :: fn(xs: []const u8, i: u32, j: u16, k: usize, s: i32) -> u8 {
-    a := xs[usize(i)]                   //~ WARNING [needless-index-conversion]
-    b := xs[usize(j)..usize(i)]         //~ WARNING [needless-index-conversion] `j` //~ WARNING [needless-index-conversion] `i`
-    c := xs[usize(k + 1)]               //~ WARNING [needless-index-conversion]
+    a := xs[usize(i)];                   //~ WARNING [needless-index-conversion]
+    b := xs[usize(j)..usize(i)];         //~ WARNING [needless-index-conversion] `j` //~ WARNING [needless-index-conversion] `i`
+    c := xs[usize(k + 1)];               //~ WARNING [needless-index-conversion]
     // Not reported: a checked conversion of a signed index, and a literal.
-    d := xs[s.to(usize)]
-    e := xs[usize(2)]
+    d := xs[s.to(usize)];
+    e := xs[usize(2)];
     return a + b[0] + c + d + e
 }
 

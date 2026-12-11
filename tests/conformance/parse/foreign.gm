@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 19.2-19.4: foreign blocks, globals, exported functions.
-
+// syntax: revised
 libc :: foreign "c" {
     puts   :: fn(s: cstring) -> c_int
     qsort  :: fn(base: rawptr, n, size: usize, cmp: ^fn(a, b: rawptr) -> c_int)
@@ -26,7 +26,7 @@ checksum :: fn(data: [^]const u8, len: usize) -> u32 {
 #export("gm_load")
 load :: fn(path: cstring) -> c_int needs Sys {
     with heap_allocator(), stderr_log(), real_fs() {
-        cfg := load_config(path_from(path)) else e => { last_error = code(e); return -1 }
+        cfg := load_config(path_from(path)) or e => { last_error = code(e); return -1 };
         apply(cfg)
     }
     return 0
@@ -35,12 +35,12 @@ load :: fn(path: cstring) -> c_int needs Sys {
 #global last_error: i32 = 0
 
 f :: fn() {
-    n := libc.strlen(c"hello")
-    libc.puts(c"hi")
-    libc.printf(c"%d\n", c_int(5))
-    e := libc.errno
-    raw := `C:\dir\file`
-    s := "tab\there\x41\u{1F600}"
-    ch := '\n'
+    n := libc.strlen(c"hello");
+    libc.puts(c"hi");
+    libc.printf(c"%d\n", c_int(5));
+    e := libc.errno;
+    raw := `C:\dir\file`;
+    s := "tab\there\x41\u{1F600}";
+    ch := '\n';
     ch2 := 'é'
 }

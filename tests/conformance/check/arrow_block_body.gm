@@ -1,0 +1,6 @@
+//! stage: check
+// A block after `=>` is reported with how to write a block body (§11.1).
+main :: fn() {
+    g := fn(a: i32) -> i32 => { a + 1 }       //~ ERROR `=>` takes an expression
+    _ = g(1)
+}

@@ -2,14 +2,15 @@
 // An argument with an error does not also leave its compile-time parameters "missing".
 Mat :: struct(R: usize, C: usize) { v: [R][C]f64 }
 transpose :: fn(const R: usize, const C: usize, m: ^const Mat(R, C)) -> Mat(C, R) {
-    out := Mat(C, R)(v: ---)
+    out := Mat(C, R)(v: ---);
     return out
 }
 mul :: fn(const R: usize, const K: usize, const C: usize, a: ^const Mat(R, K), b: ^const Mat(K, C)) -> Mat(R, C) {
-    out := Mat(R, C)(v: ---)
+    out := Mat(R, C)(v: ---);
     return out
 }
 main :: fn() {
-    mi := Mat(2, 3)(v: ---)
+    mi := Mat(2, 3)(v: ---);
     p := mul(&mi, &missing)            //~ ERROR unknown name
 }
+// syntax: revised

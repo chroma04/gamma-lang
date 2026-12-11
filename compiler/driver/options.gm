@@ -18,6 +18,8 @@ pub Options :: struct {
     pub command: Command,
     pub format: diag.Format = .Human,
     pub recover: bool = false,
+    /// `migrate`: translate a program even if it does not check.
+    pub allow_errors: bool = false,
     pub dump: bool = false,
     /// `build`, `run`: the build mode.
     pub mode: Mode = .Debug,

@@ -10,3 +10,4 @@ c :: fn() {}
 d :: fn() {}
 
 main :: fn() {}
+// syntax: revised

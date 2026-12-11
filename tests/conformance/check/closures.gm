@@ -1,6 +1,6 @@
 //! stage: check
 // Function literals, second-class functions and nested functions (§11.6–§11.8).
-IoError :: union { Timeout }
+IoError :: enum { Timeout }
 Net :: effect { send: fn(n: u32) -> IoError!() }
 
 retry :: fn(times: u32, op: fn() -> IoError!()) -> IoError!() {
@@ -15,23 +15,23 @@ apply :: fn(xs: []i32, f: fn(x: i32) -> i32) {
 double :: fn(x: i32) -> i32 => x * 2
 
 caller :: fn(xs: []i32) needs Net {
-    total := 0
-    apply(xs, fn(x) => x + 1)
-    apply(xs, double)
-    apply(xs, fn(x) { total += x; return x })
-    _ = retry(3, fn() => Net.send(7))          // Net is performed here, in `caller`
-    counter :: fn(x: i32) -> i32 => x + total
-    apply(xs, counter)
-    fact :: fn(n: u64) -> u64 => if n is 0 { 1 } else { n * fact(n - 1) }
-    _ = fact(5)
-    bad :: fn(n: i32) -> i32 => if n is 0 { total } else { bad(n - 1) }   //~ ERROR cannot call itself
+    total := 0;
+    apply(xs, fn(x) => x + 1);
+    apply(xs, double);
+    apply(xs, fn(x) { total += x; return x });
+    _ = retry(3, fn() => Net.send(7));          // Net is performed here, in `caller`
+    counter :: fn(x: i32) -> i32 => x + total;
+    apply(xs, counter);
+    fact :: fn(n: u64) -> u64 => if n is 0 { 1 } else { n * fact(n - 1) };
+    _ = fact(5);
+    bad :: fn(n: i32) -> i32 => if n is 0 { total } else { bad(n - 1) };   //~ ERROR cannot call itself
     // Nor through a function literal written in it.
     also_bad :: fn(n: i32) -> () {   //~ ERROR cannot call itself
-        total += n
+        total += n;
         apply(xs, fn(x) { also_bad(x); return x })
-    }
-    g := fn(x: i32) -> i32 => x + total    //~ ERROR only be bound with `::`
-    p: ^fn(x: i32) -> i32 = fn(x) => x + total   //~ ERROR cannot be a function pointer
+    };
+    g := fn(x: i32) -> i32 => x + total;    //~ ERROR only be bound with `::`
+    p: ^fn(x: i32) -> i32 = fn(x) => x + total;   //~ ERROR cannot be a function pointer
     q: ^fn(x: i32) -> i32 = fn(x) => x * 3
 }
 
@@ -42,3 +42,4 @@ no_net :: fn() {
 Holder :: struct { f: fn() }               //~ ERROR cannot hold a second-class
 
 main :: fn() {}
+// syntax: revised

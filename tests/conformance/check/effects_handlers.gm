@@ -31,8 +31,8 @@ fn_clause_break :: fn() {
 }
 
 two_for_one :: fn() {
-    a :: handler Log { log(m) => {} }
-    b :: handler Log { log(m) => {} }
+    a :: handler Log { log(m) => {} };
+    b :: handler Log { log(m) => {} };
     with a, b { }                         //~ ERROR two handlers for `Log`
 }
 
@@ -58,15 +58,16 @@ handler Note for ^Noter { note(self, msg) => { self.n += 1 } }
 Runner :: struct { n: u32 = 0 }
 handler Job for ^Runner needs Note {
     job(self, x) => {
-        Note.note("job")
+        Note.note("job");
         x + 1
     }
 }
 
 order :: fn() -> u32 {
-    a := Noter()
-    b := Runner()
-    x := with &a, &b { Job.job(1) }
-    y := with &b, &a { Job.job(2) }         //~ ERROR performs the effect `Note`
+    a := Noter();
+    b := Runner();
+    x := with &a, &b { Job.job(1) };
+    y := with &b, &a { Job.job(2) };         //~ ERROR performs the effect `Note`
     return x + y
 }
+// syntax: revised

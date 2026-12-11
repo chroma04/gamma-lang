@@ -8,7 +8,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "migrate_rewrites_a_program_and_keeps_its_meaning", run: migrate_rewrites_a_program));
     out.push(kit.Test(name: "migrate_rewrites_only_the_files_under_its_input", run: migrate_only_files_under_input));
     out.push(kit.Test(name: "migrate_leaves_optional_chains_for_a_hand_translation", run: migrate_leaves_optional_chains));
-    out.push(kit.Test(name: "migrate_refuses_a_program_with_errors", run: migrate_refuses_errors))
+    out.push(kit.Test(name: "migrate_refuses_a_program_with_errors_unless_allowed", run: migrate_refuses_errors))
 }
 
 /// Runs `gamma` with `args` in `dir`.
@@ -217,5 +217,9 @@ migrate_refuses_errors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(not out.success(), "migrating a program with errors succeeded");
     try t.check(str.contains(out.err, "does not check; migrate a program without errors"), "{}", out.err);
     try t.expect_text("the file", text, try t.read(main_gm));
+    // `--allow-errors` translates it all the same, as for a test of diagnostics.
+    allowed := try run_in(t, d, [_]string("migrate", "--allow-errors", "main.gm"));
+    try t.check(allowed.success(), "{}", allowed.err);
+    try t.expect_text("the translated file", "main :: fn() {\n    x: i32 = \"no\"\n}\n// syntax: revised\n", try t.read(main_gm));
     return
 }

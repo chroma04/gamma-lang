@@ -1,7 +1,7 @@
 //! stage: check
 // `#deprecated` warns at each use (§20.2); the function hints apply to functions, and
 // `#inline` to functions that cannot call themselves (§11.10).
-
+// syntax: revised
 #deprecated("use `Point`")
 Pt :: struct { x, y: i32 }
 
@@ -15,8 +15,8 @@ odd :: fn() {}
 NOT_A_FN :: 3
 
 uses :: fn() -> i32 {
-    p := Pt(x: 1, y: 2)                    //~ WARNING `Pt` is deprecated: use `Point`
-    q: Pt = p                              //~ WARNING `Pt` is deprecated
+    p := Pt(x: 1, y: 2);                    //~ WARNING `Pt` is deprecated: use `Point`
+    q: Pt = p;                              //~ WARNING `Pt` is deprecated
     return legacy() + q.x                  //~ WARNING `legacy` is deprecated
 }
 

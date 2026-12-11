@@ -8,9 +8,10 @@ greet2 :: fn() needs Out {
 }
 
 Sized :: effect(N: usize) {                  //~ ERROR effect parameters are types
-    take: fn(n: usize)
+    take: fn(n: usize),
 }
 
 main :: fn() needs Out {
     greet2()
 }
+// syntax: revised

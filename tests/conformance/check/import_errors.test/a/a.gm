@@ -1,2 +1,3 @@
 b :: import "../b"
 pub A :: 1
+// syntax: revised

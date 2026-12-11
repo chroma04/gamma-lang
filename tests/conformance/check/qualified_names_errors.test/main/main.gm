@@ -7,10 +7,11 @@ Y :: s.A(1)                 //~ ERROR expected a type
 Z :: s.hidden               //~ ERROR `hidden` is private to the module
 
 f :: fn(a: s.A(i32)) needs Alloc {
-    l := list(u32)
-    defer l.deinit()
-    _ = l.push("x")         //~ ERROR expected `u32`, found `string`
+    l := list(u32);
+    defer l.deinit();
+    _ = l.push("x");         //~ ERROR expected `u32`, found `string`
     _ = l.push(1, 2)        //~ ERROR too many arguments: the function takes 1 besides the receiver
 }
 
 main :: fn() {}
+// syntax: revised

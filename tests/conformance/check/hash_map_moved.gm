@@ -14,8 +14,9 @@ hidden :: fn() needs Alloc {
 }
 
 own :: fn() -> u32 {
-    map := 3                                          // `map` is free for programs
+    map := 3;                                          // `map` is free for programs
     return map
 }
 
 main :: fn() {}
+// syntax: revised

@@ -7,3 +7,4 @@ private_here :: fn() -> u32 => 1 //~ WARNING [unused-declaration]
 main :: fn() needs Out {
     print("{}\n", util.shared())
 }
+// syntax: revised

@@ -10,11 +10,12 @@ fail :: fn() -> usize => 1 / zero()
 zero :: fn() -> usize => 0
 
 main :: fn() {
-    n: u8 = 3
-    _ = times(n)                               //~ ERROR must be a constant expression
-    _ = times(300)                             //~ ERROR does not fit in `u8`
+    n: u8 = 3;
+    _ = times(n);                               //~ ERROR must be a constant expression
+    _ = times(300);                             //~ ERROR does not fit in `u8`
     a: [fail()]u8 = ---                        //~ ERROR compile-time evaluation failed
 }
 
 redundant :: fn(const T: type) {}              //~ ERROR compile-time already
 redundant_effects :: fn(const E: effects) {}   //~ ERROR compile-time already
+// syntax: revised

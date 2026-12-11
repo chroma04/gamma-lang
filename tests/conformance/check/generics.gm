@@ -1,7 +1,7 @@
 //! stage: check
 // Generic functions are checked once, with type parameters opaque (§16.1, §16.3).
 max :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
-    best := try xs.get(0)
+    best := try xs.get(0);
     for x in xs { if x > best { best = x } }
     return best
 }
@@ -25,11 +25,11 @@ literal :: fn(T: type) -> T where Num(T) {
 Shape :: struct { w: u32 }
 
 uses :: fn(xs: []const i32, ss: []const Shape) {
-    _ = max(xs)
-    _ = max(xs)
-    _ = max(ss)                             //~ ERROR does not satisfy `Ord(T)`
-    _ = literal(u8)                         //~ ERROR does not fit in `u8`
-    _ = literal(u16)
+    _ = max(xs);
+    _ = max(xs);
+    _ = max(ss);                             //~ ERROR does not satisfy `Ord(T)`
+    _ = literal(u8);                         //~ ERROR does not fit in `u8`
+    _ = literal(u16);
     _ = literal(f32)
 }
 
@@ -42,3 +42,4 @@ not_inferable :: fn() {
 main :: fn() {}
 
 conv_to_param :: fn(T: type, x: u8) -> T where Int(T) => T(x)   //~ ERROR would be a conversion to a type parameter
+// syntax: revised

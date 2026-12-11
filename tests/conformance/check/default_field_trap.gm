@@ -8,3 +8,4 @@ main :: fn() {
     // The failed default does not also make the field "missing".
     _ = B()
 }
+// syntax: revised

@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 8.5: break, continue and labels; A.7 rule 11.
-
+// syntax: revised
 f :: fn() {
     outer: for row in 0..h {
         for col in 0..w {
@@ -28,7 +28,7 @@ f :: fn() {
 
     r := for x in numbers() {
         if x > 5 { break x }
-    }
+    };
 
     // `done` is not a label here, so it starts the value.
     for x in xs { if x > 0 { break done } }

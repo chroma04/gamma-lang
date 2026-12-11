@@ -5,15 +5,15 @@
 n :: 2
 
 f :: fn(m: usize) {
-    c: [m]u8 = --- //~ ERROR the value of `m` is not known at compile time
-    four :: fn() -> usize => 4
-    k :: four()
+    c: [m]u8 = ---; //~ ERROR the value of `m` is not known at compile time
+    four :: fn() -> usize => 4;
+    k :: four();
     d: [k]u8 = --- //~ ERROR the value of `k` is not known at compile time
 }
 
 main :: fn() {
-    n := 4 // hides the top-level `n`, also in compile-time expressions
-    a: [n]u8 = --- //~ ERROR `n` is a variable, so its value is not known at compile time //~ NOTE declare it with `::`
+    n := 4; // hides the top-level `n`, also in compile-time expressions
+    a: [n]u8 = ---; //~ ERROR `n` is a variable, so its value is not known at compile time //~ NOTE declare it with `::`
     {
         L :: 5
     }
@@ -23,12 +23,13 @@ main :: fn() {
 // A constant of a generic function that depends on its parameters is computed in each
 // instance, at run time.
 g :: fn(T: type) {
-    B :: @size_of(T)
+    B :: @size_of(T);
     e: [B]u8 = --- //~ ERROR the value of `B` is not known at compile time
 }
 
 // A template that is not a compile-time string is reported once, with the reason.
 h :: fn() needs Out {
-    t := "{}\n"
+    t := "{}\n";
     print(t, 1) //~ ERROR `t` is a variable, so its value is not known at compile time //~ NOTE declare it with `::`
 }
+// syntax: revised

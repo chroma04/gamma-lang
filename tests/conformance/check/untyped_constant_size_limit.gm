@@ -6,6 +6,7 @@ B :: A * A
 C :: B * B
 D :: C * C //~ ERROR too large
 main :: fn() {
-    x: u8 = C //~ ERROR the literal <4000001-bit integer> does not fit in `u8`
+    x: u8 = C; //~ ERROR the literal <4000001-bit integer> does not fit in `u8`
     _ = x
 }
+// syntax: revised

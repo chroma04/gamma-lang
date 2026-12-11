@@ -16,9 +16,10 @@ k2 :: fn() {
 }
 
 k :: fn() needs Io {
-    x := Io                                 //~ ERROR expected a value, found the effect set `Io`
-    _ = x
+    x := Io;                                 //~ ERROR expected a value, found the effect set `Io`
+    _ = x;
     Clock.sleep(time.ms(1))                      //~ ERROR which the function does not declare
 }
 
 main :: fn() {}
+// syntax: revised

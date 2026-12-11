@@ -1,10 +1,10 @@
 // A `defer` or `errdefer` as the last statement of a block does nothing useful.
 //! stage: lint
-
+// syntax: revised
 cleanup :: fn() needs Out { print("cleanup\n") }
 
 f :: fn() needs Out {
-    print("start\n")
+    print("start\n");
     defer cleanup() //~ WARNING [useless-defer]
 }
 
@@ -16,12 +16,12 @@ g :: fn(n: u32) -> u32!u32 needs Out {
 }
 
 h :: fn() needs Out {
-    defer cleanup()
+    defer cleanup();
     print("body\n")
 }
 
 main :: fn() needs Out {
-    f()
-    h()
+    f();
+    h();
     _ := g(1)
 }

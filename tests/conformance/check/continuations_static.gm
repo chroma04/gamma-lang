@@ -4,7 +4,7 @@
 Gen :: effect { emit: ctl(x: i32) }
 
 gen :: fn() needs Gen {
-    Gen.emit(1)
+    Gen.emit(1);
     Gen.emit(2)
 }
 
@@ -13,10 +13,10 @@ run :: fn(stack: []u8) {
     with (handler Gen {
         emit(x, k) => {
             if x > 1 {
-                k.cancel()
+                k.cancel();
                 break
             }
-            resume k
+            resume(k)
         }
     }) on stack {
         gen()
@@ -24,7 +24,7 @@ run :: fn(stack: []u8) {
     // A path breaks out with `k` unconsumed.
     with (handler Gen {
         emit(x, k) => {
-            if x > 1 { resume k } else { break } //~ ERROR may be left unconsumed
+            if x > 1 { resume(k) } else { break } //~ ERROR may be left unconsumed
         }
     }) on stack {
         gen()
@@ -33,7 +33,7 @@ run :: fn(stack: []u8) {
     with (handler Gen {
         emit(x, k) => {
             if x > 1 { k.cancel() }
-            resume k //~ ERROR may already have been consumed
+            resume(k) //~ ERROR may already have been consumed
         }
     }) on stack {
         gen()
@@ -41,9 +41,9 @@ run :: fn(stack: []u8) {
     // Consumed in a loop that may run again.
     with (handler Gen {
         emit(x, k) => {
-            i := 0
+            i := 0;
             while i < x {
-                k.cancel() //~ ERROR may already have been consumed
+                k.cancel(); //~ ERROR may already have been consumed
                 i += 1
             }
             break //~ ERROR may be left unconsumed
@@ -58,3 +58,4 @@ run :: fn(stack: []u8) {
 }
 
 main :: fn() {}
+// syntax: revised

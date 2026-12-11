@@ -7,3 +7,4 @@ f :: fn() -> string needs Who { return Who.who() }
 main :: fn() {
     with h1 { _ = f() }
 }
+// syntax: revised

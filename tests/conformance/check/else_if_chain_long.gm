@@ -3004,3 +3004,4 @@ f :: fn(x: i32) -> i32 {
     else { return -1 }
 }
 main :: fn() { _ = f(1) }
+// syntax: revised

@@ -1,6 +1,6 @@
 //! stage: parse
 // Doc comments and attributes in front of declarations.
-
+// syntax: revised
 /// Adds two numbers.
 /// The second line of the comment.
 #inline

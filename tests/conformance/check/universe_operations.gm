@@ -3,7 +3,7 @@
 // `yield` (§21.1): an operation is reached through its effect, so a program's own
 // declarations may use the same names.
 Sched :: effect {
-    exit: fn()
+    exit: fn(),
 }
 
 run :: fn() needs Sched {
@@ -23,3 +23,4 @@ file_of :: fn(f: ?File) {}       //~ ERROR unknown type `File` //~ NOTE import i
 since :: fn(n: i32) -> i32 => n  // the method `Instant.since` is not in the universe either
 
 main :: fn() {}
+// syntax: revised

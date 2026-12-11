@@ -3,7 +3,7 @@
 // (`needs Sched(E)`) is inferable: it is written by name or taken from the one
 // instantiation of that effect available at the call (§16.6).
 Sched :: effect(E: effects) {
-    pause: ctl()
+    pause: ctl(),
 }
 
 helper :: fn(E: effects) needs Sched(E) {
@@ -11,13 +11,13 @@ helper :: fn(E: effects) needs Sched(E) {
 }
 
 twice :: fn(E: effects, n: u32) -> u32 needs Sched(E) {
-    helper()
-    helper()
+    helper();
+    helper();
     return n * 2
 }
 
 task :: fn() -> u32 needs Sched(Out + Clock) {
-    helper()
+    helper();
     return twice(3)
 }
 
@@ -42,3 +42,4 @@ two :: fn() needs Sched(Out) + Sched(Clock) {
 }
 
 main :: fn() {}
+// syntax: revised

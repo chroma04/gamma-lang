@@ -11,15 +11,16 @@ Opt :: ?[9223372036854775807]u8 //~ ERROR is too large
 Res :: u8![9223372036854775807]u8 //~ ERROR is too large
 S :: struct { a: [4611686018427387904]u32, b: [4611686018427387904]u32 } //~ ERROR `S` is too large
 Aligned :: #align(9223372036854775808) struct { a: u8 } //~ ERROR `Aligned` is too large
-U :: union { A: [9223372036854775807]u8, B: u8 } //~ ERROR `U` is too large
+U :: enum { A([9223372036854775807]u8), B(u8) } //~ ERROR `U` is too large
 G :: struct(T: type) { a: [4611686018427387904]T } //~ ERROR `G(u64)` is too large
 UseG :: G(u64)
 sized :: fn(const N: usize) -> usize {
-    x: [N]u8 = ---
+    x: [N]u8 = ---;
     return x.len
 }
 main :: fn() {
-    a: [1 << 63]u8 = --- //~ ERROR is too large
-    b: [1 << 63]u8 = --- //~ ERROR is too large
+    a: [1 << 63]u8 = ---; //~ ERROR is too large
+    b: [1 << 63]u8 = ---; //~ ERROR is too large
     _ = sized(18446744073709551615) //~ ERROR is too large
 }
+// syntax: revised

@@ -148,3 +148,9 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   lib/std, compiler, harness, tools, bench, fuzz, web); seed refreshed first so the
   seed reads the revised syntax. `gamma migrate` learned the core library
   (check.check_core_library). Cross-mode/target checks found one missed bind (std/arena).
+  CI: Emacs indent round trip skips revised files, gained a bracket-operand rule.
+- s108 ("continue"): PR #167 merged. Migrated lint (36), check (207 of 211) and parse
+  (54 of 74) conformance tests; `gamma migrate --allow-errors`. Fixed in the revised
+  front end: reported keyword-as-name at element start, top-level `(a, b) :: e` reaches
+  the loader's error, `(l: for …)` is a label (spec A.7 rule 1), `or`/`and` on a non-bool
+  non-optional is one error, range-bound hint says `or`.

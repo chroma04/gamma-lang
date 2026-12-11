@@ -1,11 +1,11 @@
 // An `if` whose branches are all the same.
 //! stage: lint
-
+// syntax: revised
 hello :: fn() needs Out { print("hello\n") }
 bye :: fn() needs Out { print("bye\n") }
 
 main :: fn() needs Out {
-    n := 3
+    n := 3;
     if n > 2 { hello() } else { hello() } //~ WARNING [identical-branches]
     if n > 2 {
         hello()
@@ -19,6 +19,6 @@ main :: fn() needs Out {
     } else {
         bye()
     }
-    v := if n > 1 { 5 } else { 5 } //~ WARNING [identical-branches]
+    v := if n > 1 { 5 } else { 5 }; //~ WARNING [identical-branches]
     print("{}\n", v)
 }

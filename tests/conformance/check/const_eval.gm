@@ -3,7 +3,7 @@
 TOO_BIG :: 200u8 + 100u8                     //~ ERROR compile-time evaluation failed
 
 spin :: fn() -> u32 {
-    n: u32 = 0
+    n: u32 = 0;
     while true { n +%= 1 }
 }
 
@@ -19,3 +19,4 @@ NOFUEL :: 1u8
 B :: 2u8
 
 main :: fn() {}
+// syntax: revised

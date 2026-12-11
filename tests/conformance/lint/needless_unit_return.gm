@@ -1,7 +1,7 @@
 // `return` alone is `return ()` (§8.7).
 //! stage: lint
-
-Fail :: union { Bad }
+// syntax: revised
+Fail :: enum { Bad }
 
 check :: fn(n: u32) -> Fail!() {
     if n > 9 { return !.Bad }
@@ -11,11 +11,11 @@ check :: fn(n: u32) -> Fail!() {
 
 stop :: fn(n: u32) {
     if n is 0 { return }
-    f := fn() { return () }             //~ WARNING [needless-unit-return]
+    f := fn() { return () };             //~ WARNING [needless-unit-return]
     f()
 }
 
 main :: fn() {
-    _ = check(3)
+    _ = check(3);
     stop(1)
 }

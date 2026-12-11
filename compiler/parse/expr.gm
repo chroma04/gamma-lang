@@ -756,7 +756,9 @@ parse_paren :: fn(p: ^Parser, mode: Mode) -> Abort!ast.Expr needs Alloc {
             continue
         }
         name: ?ast.Ident = null;
-        if p.nth_is_name(0) and p.nth_is(1, .Colon) {
+        // In the revised syntax `name:` before `while`, `for` or `with` is a label (A.7 rule 1).
+        label := p.revised and mode is .Expr and p.nth(2) in (.Keyword(.With), .Keyword(.For), .Keyword(.While));
+        if p.nth_is_name(0) and p.nth_is(1, .Colon) and not label {
             name = try p.parse_name("a name");
             _ = p.bump()
         }

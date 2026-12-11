@@ -3,10 +3,10 @@
 // into a parameter's memory could declare `#tied` (§15.7). The rules are off by default.
 //! stage: lint
 //! lint: --warn=missing-invalidates,missing-tied
-
+// syntax: revised
 pub Pool :: struct {
-    names: List(string)
-    sizes: List(u32)
+    names: List(string),
+    sizes: List(u32),
 }
 
 pub add :: fn(p: ^Pool, name: string) needs Alloc { //~ WARNING [missing-invalidates] `add` may free or move what `p` owns
@@ -14,7 +14,7 @@ pub add :: fn(p: ^Pool, name: string) needs Alloc { //~ WARNING [missing-invalid
 }
 
 pub add_twice :: fn(p: ^Pool, name: string) needs Alloc { //~ WARNING [missing-invalidates] `add_twice` may free or move what `p` owns
-    add(p, name)
+    add(p, name);
     add(p, name)
 }
 
@@ -40,17 +40,17 @@ pub reset_sizes :: fn(p: ^Pool) { p.sizes.clear() }
 private_add :: fn(p: ^Pool) needs Alloc { p.sizes.push(1) }
 
 main :: fn() needs Alloc {
-    p := Pool(names: list(string), sizes: list(u32))
-    defer p.names.deinit()
-    defer p.sizes.deinit()
-    add(&p, "a")
-    add_twice(&p, "b")
-    add_declared(&p, "c")
-    private_add(&p)
-    reset_sizes(&p)
-    _ = first(&p)
-    _ = all_names(&p)
-    _ = head("xy")
-    _ = tail("xy")
+    p := Pool(names: list(string), sizes: list(u32));
+    defer p.names.deinit();
+    defer p.sizes.deinit();
+    add(&p, "a");
+    add_twice(&p, "b");
+    add_declared(&p, "c");
+    private_add(&p);
+    reset_sizes(&p);
+    _ = first(&p);
+    _ = all_names(&p);
+    _ = head("xy");
+    _ = tail("xy");
     _ = count(&p)
 }

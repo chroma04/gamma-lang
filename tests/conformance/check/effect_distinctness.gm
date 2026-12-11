@@ -1,7 +1,7 @@
 //! stage: check
 // Instantiations of one generic effect in scope together must be identical or provably
 // distinct (§16.6).
-
+// syntax: revised
 both :: fn(T, U: type, x: T, y: U) needs Yield(T) + Yield(U) {}            //~ ERROR `Yield(T)` and `Yield(U)` might be the same effect
 fixed :: fn(T: type, x: T) needs Yield(T) + Yield(i32) {}                  //~ ERROR might be the same effect for some type arguments
 // A second-class parameter's effects are checked where it is called.

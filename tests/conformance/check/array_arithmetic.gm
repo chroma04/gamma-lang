@@ -1,16 +1,16 @@
 //! stage: check
 // Arithmetic does not apply to arrays, enum-indexed arrays included; vectors and loops do.
-
-Color :: union { Red, Green }
+// syntax: revised
+Color :: enum { Red, Green }
 
 f :: fn(a: [3]i32, b: [3]bool, c: [2]i32, d: [Color]f64) {
-    _ = a + a           //~ ERROR arithmetic does not apply to arrays; use a `#vec [N]T` math vector
-    _ = a +% a          //~ ERROR arithmetic does not apply to arrays
-    _ = a * a           //~ ERROR arithmetic does not apply to arrays
-    _ = -a              //~ ERROR arithmetic does not apply to arrays
-    _ = b + b           //~ ERROR arithmetic does not apply to arrays
-    _ = a + c           //~ ERROR have different types: `[3]i32` and `[2]i32`
-    _ = d - d           //~ ERROR arithmetic does not apply to arrays
+    _ = a + a;           //~ ERROR arithmetic does not apply to arrays; use a `#vec [N]T` math vector
+    _ = a +% a;          //~ ERROR arithmetic does not apply to arrays
+    _ = a * a;           //~ ERROR arithmetic does not apply to arrays
+    _ = -a;              //~ ERROR arithmetic does not apply to arrays
+    _ = b + b;           //~ ERROR arithmetic does not apply to arrays
+    _ = a + c;           //~ ERROR have different types: `[3]i32` and `[2]i32`
+    _ = d - d;           //~ ERROR arithmetic does not apply to arrays
     _ = -d              //~ ERROR arithmetic does not apply to arrays
 }
 
@@ -19,7 +19,7 @@ g :: fn(const N: usize, a: [N]f64) -> [N]f64 {
 }
 
 main :: fn() {
-    x := [2]u8(1, 2)
-    x += x              //~ ERROR arithmetic does not apply to arrays
+    x := [2]u8(1, 2);
+    x += x;              //~ ERROR arithmetic does not apply to arrays
     x -|= x             //~ ERROR arithmetic does not apply to arrays
 }

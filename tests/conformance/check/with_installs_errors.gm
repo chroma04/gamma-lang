@@ -13,12 +13,13 @@ Single :: struct {}
 handler Note for Single { note(self, s) => {} }
 
 main :: fn() {
-    b := Book()
+    b := Book();
     with &b {} //~ ERROR `^Book` handles Note + Tally: name the effects this `with` installs, `Note + Tally: …`
     with Note + Other: &b {} //~ ERROR no handler for `Other` is declared for `^Book`
     with Note: Single() {}
     with Single() {}
-    quiet :: handler Note { note(s) => {} }
+    quiet :: handler Note { note(s) => {} };
     with Tally: quiet {} //~ ERROR this handler literal handles `Note` and nothing else
     with Note: quiet {}
 }
+// syntax: revised

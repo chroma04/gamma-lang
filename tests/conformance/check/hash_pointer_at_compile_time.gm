@@ -3,3 +3,4 @@
 TEXT :: "abc"
 H :: @hash(TEXT.ptr, 1) //~ ERROR a pointer has no address at compile time
 main :: fn() {}
+// syntax: revised

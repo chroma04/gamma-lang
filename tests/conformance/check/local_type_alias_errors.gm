@@ -1,12 +1,13 @@
 //! stage: check
 // Local aliases and types are scoped like locals (§3.5).
 main :: fn() {
-    P :: struct { x: i32 }
-    _ = P(x: 1)
+    P :: struct { x: i32 };
+    _ = P(x: 1);
     {
-        T :: u8
+        T :: u8;
         _ = T(1)
     }
-    y: T = 2                          //~ ERROR unknown type `T`
+    y: T = 2;                          //~ ERROR unknown type `T`
     _ = y
 }
+// syntax: revised

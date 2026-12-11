@@ -1,3 +1,4 @@
 //! stage: check
 //~? ERROR must declare `main`
 f :: fn() {}
+// syntax: revised

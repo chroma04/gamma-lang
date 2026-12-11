@@ -14,12 +14,12 @@ sized :: fn(T: type, x: T) -> usize {
 }
 
 where_ :: fn() -> u32 {
-    loc := @caller_location()                //~ ERROR only as a parameter's default value
+    loc := @caller_location();                //~ ERROR only as a parameter's default value
     return loc.line
 }
 
 main :: fn() {
-    when target.ptr_bits < 16 {
+    when @target.ptr_bits < 16 {
         @compile_error("too small")          // untaken: not checked
     }
     when true {
@@ -28,3 +28,4 @@ main :: fn() {
     when 3 {                                 //~ ERROR expected `bool`
     }
 }
+// syntax: revised

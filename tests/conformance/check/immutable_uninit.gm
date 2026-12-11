@@ -2,9 +2,10 @@
 // `---` leaves storage to be set later, so it cannot initialize an immutable
 // binding (§4.4).
 main :: fn() {
-    a :: --- //~ ERROR an immutable binding cannot be `---`
-    b, c :: --- //~ ERROR an immutable binding cannot be `---`
-    d: i32 = ---
-    d = 1
+    a :: ---; //~ ERROR an immutable binding cannot be `---`
+    (b, c) :: ---; //~ ERROR an immutable binding cannot be `---`
+    d: i32 = ---;
+    d = 1;
     _ = d
 }
+// syntax: revised

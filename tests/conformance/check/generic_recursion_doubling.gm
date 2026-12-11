@@ -5,3 +5,4 @@ f :: fn(T: type) -> usize {
     return @size_of(T) + f((T, T))
 }
 main :: fn() { _ = f(i32) } //~ ERROR generic instantiations nest more than
+// syntax: revised

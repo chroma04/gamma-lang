@@ -47,8 +47,9 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
                 return cx.type_is(op is ast.BinOp.IsNot, lhs, rhs, span)
             }
             l := cx.expr(lhs, null);
-            // In the revised syntax `or` and `and` also take optionals and results (§7.8).
-            if op in (.And, .Or) and cx.revised(span) and cx.s.tys.kind(cx.infer.resolve(cx.s, l.ty)) in (.Optional(_), .Result(_)) {
+            // In the revised syntax `or` and `and` also take optionals and results (§7.8);
+            // after an error on the left, they report nothing more.
+            if op in (.And, .Or) and cx.revised(span) and cx.s.tys.kind(cx.infer.resolve(cx.s, l.ty)) in (.Optional(_), .Result(_), .Error) {
                 if op is .Or { return cx.else_checked(l, lhs, null, rhs, expect, span) }
                 return cx.and_expr(l, null, rhs, span)
             }
@@ -695,7 +696,11 @@ unify_operands :: fn(cx: ^FnCx, a, b: Ty, span: source.Span, what: string) -> Ty
         wrapped_a := cx.s.tys.kind(ra) in (.Optional(_), .Result(_));
         wrapped_b := cx.s.tys.kind(rb) in (.Optional(_), .Result(_));
         if what is "range bounds" and wrapped_a is not wrapped_b {
-            d.add_note("`else` binds more loosely than `..`; parenthesize the bound: `lo..(x else d)` (§B.1)")
+            if cx.revised(span) {
+                d.add_note("`or` binds more loosely than `..`; parenthesize the bound: `lo..(x or d)` (§7.3)")
+            } else {
+                d.add_note("`else` binds more loosely than `..`; parenthesize the bound: `lo..(x else d)` (§B.1)")
+            }
         }
         cx.s.emit(d);
         return cx.s.tys.error()
@@ -715,6 +720,15 @@ binary_op :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, span
     }
     match op {
         .And => .Or => {
+            // In the revised syntax `and` and `or` also take optionals and results (§7.8):
+            // one error says so for any other left operand.
+            lk := cx.s.tys.kind(lt);
+            if cx.revised(span) and lk is not .Bool and lk is not .Never and lk is not .Error and not cx.s.tys.is_vector(lt) and lk is not .Infer(_) {
+                word := if op is .And { "and" } else { "or" };
+                cx.error(lhs.span, str.format("`{}` needs a `bool`, an optional or a result on its left, but this is `{}` (§7.8)", word, cx.show(lt)));
+                _ = cx.expr(rhs, null);
+                return error_expr(cx.s, span)
+            }
             l := cx.expect_bool(lhs);
             r := cx.expr(rhs, tys.bool_ty());
             r = cx.expect_bool(r);
