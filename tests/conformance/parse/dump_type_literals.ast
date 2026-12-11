@@ -44,7 +44,7 @@
   (item
     (binding const U2
       (union
-        (tag (ident u8))
+        (tag (paren (ident u8)))
         (variant A (value (int 1)))
         (variant B)
         (variant C (value (int 10))))))

@@ -3,7 +3,8 @@
 log :: fn(A: type, const template: string, args: ..A) needs Out { print(template, ..args) }
 
 main :: fn() needs Out {
-    log("{} {}\n", 5)                 //~ ERROR the template has 2 placeholders, but 1 value is given (in an instantiation used here)
-    log("x{\n", 1)                    //~ ERROR invalid template (in an instantiation used here)
+    log("{} {}\n", 5);                 //~ ERROR the template has 2 placeholders, but 1 value is given (in an instantiation used here)
+    log("x{\n", 1);                    //~ ERROR invalid template (in an instantiation used here)
     log("{}\n", "fine")
 }
+// syntax: revised

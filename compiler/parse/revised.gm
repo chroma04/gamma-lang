@@ -78,9 +78,10 @@ line_break_in :: fn(p: ^const Parser, lo, hi: u32) -> bool {
 
 // ----- sequences and elements -----
 
-/// Whether the element or item here begins with a block-like form (A.7 rule 8).
+/// Whether the element or item here begins with a block-like form (A.7 rule 8). A keyword
+/// already reported as a misused name is a name here.
 starts_block_like :: fn(p: ^const Parser) -> bool => match p.kind() {
-    .Keyword(k) => k in (.If, .Match, .While, .For, .With, .When) or (k in (.Defer, .Errdefer) and p.nth_is(1, .LBrace)),
+    .Keyword(k) => k not in p.kw_names and (k in (.If, .Match, .While, .For, .With, .When) or (k in (.Defer, .Errdefer) and p.nth_is(1, .LBrace))),
     .Punct(.LBrace) => true,
     .Ident(_) => p.nth_is(1, .Colon) and p.nth(2) in (.Keyword(.For), .Keyword(.While), .Keyword(.With)),
     _ => false,
@@ -180,6 +181,8 @@ parse_elem :: fn(p: ^Parser) -> Abort!ast.Stmt needs Alloc {
 
 parse_elem_kind :: fn(p: ^Parser) -> Abort!ast.StmtKind needs Alloc {
     match p.kind() {
+        // A keyword already reported as a misused name is a name here.
+        .Keyword(_) where p.at_reported_kw_name() => {}
         // `#inline f :: fn…`; otherwise an attributed value such as `#simd [4]f32(…)`.
         .Attribute(_) => if p.attributed_binding_ahead() {
             attrs := try p.parse_attrs();
@@ -284,6 +287,15 @@ parse_pattern_binding :: fn(p: ^Parser) -> Abort!?ast.StmtKind needs Alloc {
     }
     p.report(pat.span, "a binding with a pattern that can fail needs `else` to leave the sequence: `.V(x) := e else return …` (§4.5)");
     return ast.StmtKind.Expr(box(value))
+}
+
+/// `(a, b) :: e` as a top-level declaration, read as a binding of several names so that
+/// the loader reports it (§3.4).
+parse_top_destructuring :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
+    at := p.span();
+    k := try p.parse_pattern_binding();
+    if .Binding(_, b)? := k { return b }
+    return !p.fail(at, "expected a declaration, found a pattern that is not a list of names")
 }
 
 /// The names of a list pattern of names and `_` only, as destructuring binds them.

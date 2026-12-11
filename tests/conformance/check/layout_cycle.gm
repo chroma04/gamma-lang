@@ -7,3 +7,4 @@ U :: struct { a: [@offset_of(U, b)]u8, b: u32 } //~ ERROR `@offset_of` needs the
 // Through a pointer the layout is known.
 Fine :: struct { p: ?^Fine, a: [@size_of(^Fine)]u8 }
 main :: fn() {}
+// syntax: revised

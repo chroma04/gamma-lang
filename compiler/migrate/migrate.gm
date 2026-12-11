@@ -81,9 +81,14 @@ pub command :: fn(path: string, setup: fix.Setup) -> u8 needs Alloc + Clock + En
             }
         }
         if diags.has_errors() {
-            fix.render(&sm, &diags, setup.format);
-            eprint("gamma: `{}` does not check; migrate a program without errors\n", path);
-            return 1
+            if not setup.allow_errors {
+                fix.render(&sm, &diags, setup.format);
+                eprint("gamma: `{}` does not check; migrate a program without errors\n", path);
+                return 1
+            }
+            // The errors are expected (a test of diagnostics): what the checker could not
+            // type keeps its bindings as they are.
+            diags = diag.diagnostics()
         }
         root := lint.canonical(path);
         dir := load.is_dir(root);

@@ -31,3 +31,4 @@ unknown_field :: fn(b: ^Buf) {}
 through_a_slice :: fn(b: ^Buf) -> []u8 => b.data
 
 main :: fn() {}
+// syntax: revised

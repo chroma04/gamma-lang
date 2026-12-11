@@ -1,39 +1,39 @@
 //! stage: parse
 // Spec 12.1-12.3: effect declarations, operation kinds, effect sets.
-
+// syntax: revised
 Log :: effect {
-    log: fn(level: Level, msg: string)
+    log: fn(level: Level, msg: string),
 }
 Yield :: effect(T: type) {
-    yield: esc(x: T)
+    yield: esc(x: T),
 }
 Abort :: effect {
-    abort: esc() -> never
+    abort: esc() -> never,
 }
 Async :: effect {
-    suspend: ctl(what: Waitable)
-    spawn:   ctl(task: Task)
+    suspend: ctl(what: Waitable),
+    spawn:   ctl(task: Task),
 }
 Async2 :: effect {
-    wait:  ctl(fd: Fd, events: Events)
-    spawn: ctl(entry: ^fn(arg: rawptr) -> never needs Async2, arg: rawptr, stack: []u8)
-    exit:  ctl() -> never
-    join:  ctl()                      // wait until every spawned task has exited
+    wait:  ctl(fd: Fd, events: Events),
+    spawn: ctl(entry: ^fn(arg: rawptr) -> never needs Async2, arg: rawptr, stack: []u8),
+    exit:  ctl() -> never,
+    join:  ctl(),                      // wait until every spawned task has exited
 }
 Out   :: effect { write_out: fn(bytes: []const u8) }
 Err   :: effect { write_err: fn(bytes: []const u8) }
 In    :: effect { read: fn(buf: []u8) -> IoError!usize }      // 0 at end of input
-Clock :: effect { now: fn() -> Instant; wall: fn() -> i64; sleep: fn(d: Duration) }
+Clock :: effect { now: fn() -> Instant, wall: fn() -> i64, sleep: fn(d: Duration) }
 Rand  :: effect { fill: fn(buf: []u8) }
 Env   :: effect {
-    args: fn() -> []const string
-    var:  fn(name: string) -> ?string
-    exit: esc(code: u8) -> never
+    args: fn() -> []const string,
+    var:  fn(name: string) -> ?string,
+    exit: esc(code: u8) -> never,
 }
 Alloc :: effect { current: fn() -> Allocator }
 Generic :: effect(K, V: type) {
-    get: fn(key: K) -> ?V
-    put: esc(key: K, value: V) -> V!()
+    get: fn(key: K) -> ?V,
+    put: esc(key: K, value: V) -> V!(),
 }
 Empty :: effect {}
 

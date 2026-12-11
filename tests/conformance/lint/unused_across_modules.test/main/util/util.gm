@@ -6,3 +6,4 @@ helper :: fn() -> u32 => 2
 private_unused :: fn() -> u32 => 3 //~ WARNING [unused-declaration]
 
 pub exported_unused :: fn() -> u32 => 4
+// syntax: revised

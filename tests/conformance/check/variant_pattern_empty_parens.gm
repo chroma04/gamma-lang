@@ -1,6 +1,6 @@
 //! stage: check
 // Empty parentheses after a variant with a payload are an error, not a crash.
-E :: union { A: i32, B, C: (i32, i32) }
+E :: enum { A(i32), B, C(i32, i32) }
 
 f :: fn(e: E) {
     match e {
@@ -12,3 +12,4 @@ f :: fn(e: E) {
 }
 
 main :: fn() {}
+// syntax: revised

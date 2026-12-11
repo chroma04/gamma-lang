@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 5: pointers, arrays, slices, tuples, optionals, results, function types.
-
+// syntax: revised
 Bytes    :: []u8
 Str      :: []const u8
 Many     :: [^]u8
@@ -42,13 +42,13 @@ p4: Io.Error!usize = 0
 p5: (a: u8, b: u8) = (a: 1, b: 2)
 
 f :: fn() {
-    x: [3]i32 = [3]i32(1, 2, 3)
-    y := [_]u8(1, 2, 3)
-    z := [8]u8(fill: 0)
-    w := [3]u8(..t)
-    o := ?i32(5)
-    n := ??i32(null)
-    inner := ?i32(null)
-    q := (1, 2).0
+    x: [3]i32 = [3]i32(1, 2, 3);
+    y := [_]u8(1, 2, 3);
+    z := [8]u8(fill: 0);
+    w := [3]u8(..t);
+    o := ?i32(5);
+    n := ??i32(null);
+    inner := ?i32(null);
+    q := (1, 2).0;
     s := t.0.1
 }

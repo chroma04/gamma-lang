@@ -2,7 +2,7 @@
 // A function in the namespace of a type is declared in the type's module, beside the type's
 // fields, variants and other methods without clashing with them (§7.10).
 Point :: struct { x: i32 }
-Dir :: union { N, S }
+Dir :: enum { N, S }
 
 Missing.f :: fn() {}                //~ ERROR `Missing` is not a type of this module
 u32.f :: fn() {}                    //~ ERROR `u32` is not a type of this module
@@ -18,3 +18,4 @@ use :: fn(p: Point) -> Point {
 }
 
 main :: fn() {}
+// syntax: revised

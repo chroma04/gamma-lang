@@ -8,14 +8,15 @@ step :: fn(n: i32) -> u8 needs Fail {
     return 7
 }
 main :: fn() {
-    unused :: handler Fail { fail(why) => break null }      //~ ERROR cannot infer the type of `null`
-    h :: handler Fail { fail(why) => break later }          //~ ERROR unknown name `later`
-    later := 3
-    x: u8 = with h { step(5) }
-    k :: handler Fail { fail(why) => break 300 }            //~ ERROR does not fit in `u8`
-    y: u8 = with k { step(5) }
+    unused :: handler Fail { fail(why) => break null };      //~ ERROR cannot infer the type of `null`
+    h :: handler Fail { fail(why) => break later };          //~ ERROR unknown name `later`
+    later := 3;
+    x: u8 = with h { step(5) };
+    k :: handler Fail { fail(why) => break 300 };            //~ ERROR does not fit in `u8`
+    y: u8 = with k { step(5) };
     // The first `with` decides the type of the `break` values.
-    m :: handler Fail { fail(why) => break 1 }              //~ ERROR this `break` gives the `with` a `u8`, but its value is `i64`
-    a: u8 = with m { step(5) }
+    m :: handler Fail { fail(why) => break 1 };              //~ ERROR this `break` gives the `with` a `u8`, but its value is `i64`
+    a: u8 = with m { step(5) };
     b: i64 = with m { 1 }
 }
+// syntax: revised

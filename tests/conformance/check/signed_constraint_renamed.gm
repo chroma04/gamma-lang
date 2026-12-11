@@ -3,3 +3,4 @@
 sg :: fn(T: type, a: T) -> T where Signed(T) => a //~ ERROR `Signed` is now `Neg`
 
 main :: fn() {}
+// syntax: revised

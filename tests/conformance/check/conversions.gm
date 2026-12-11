@@ -1,13 +1,14 @@
 //! stage: check
 f :: fn(a: u8, b: i32, c: u32) {
-    x := u16(a)
-    y := i16(a)
-    z := i8(a)                  //~ ERROR not a lossless conversion; use `x.to(i8)`, `x.wrap(i8)`, `x.checked(i8)`, `x.sat(i8)`
-    w := u32(b)                 //~ ERROR not a lossless conversion
-    v := usize(c)
-    u := f64(c)
-    t := f32(c)                 //~ ERROR not a lossless conversion; use `x.to(f32)`
+    x := u16(a);
+    y := i16(a);
+    z := i8(a);                  //~ ERROR not a lossless conversion; use `x.to(i8)`, `x.wrap(i8)`, `x.checked(i8)`, `x.sat(i8)`
+    w := u32(b);                 //~ ERROR not a lossless conversion
+    v := usize(c);
+    u := f64(c);
+    t := f32(c);                 //~ ERROR not a lossless conversion; use `x.to(f32)`
     s := u8(300)                //~ ERROR does not fit in `u8`
 }
 
 main :: fn() {}
+// syntax: revised

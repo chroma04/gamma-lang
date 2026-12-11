@@ -2,13 +2,13 @@
 // Performing one instantiation of a generic effect where another is declared or handled
 // says that the two are different effects (§12.3).
 Sched :: effect(E: effects) {
-    pause: ctl()
+    pause: ctl(),
 }
 
 H :: struct(E: effects) { n: u8 = 0 }
 
 handler(E: effects) Sched(E) for ^H(E) {
-    pause(self, k) => resume k
+    pause(self, k) => resume(k),
 }
 
 plain :: fn() needs Sched {
@@ -20,11 +20,12 @@ declared :: fn() needs Sched(Out) {
 }
 
 handled :: fn() {
-    h := H(Out)()
-    stack: [16384]u8 = ---
+    h := H(Out)();
+    stack: [16384]u8 = ---;
     with &h on stack[..] {
         plain()   //~ ERROR but an enclosing `with` handles `Sched(Out)`
     }
 }
 
 main :: fn() {}
+// syntax: revised

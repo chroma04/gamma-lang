@@ -1,8 +1,8 @@
 //! stage: check
 // `@stack_size(f)` has no value when the stack a call of `f` needs is not bounded (§14.8).
-
+// syntax: revised
 Log :: effect {
-    log: fn(x: i32)
+    log: fn(x: i32),
 }
 
 count :: fn(n: i32) -> i32 {

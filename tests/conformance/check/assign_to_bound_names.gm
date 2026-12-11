@@ -1,16 +1,16 @@
 //! stage: check
 // Names bound by patterns and parameters are immutable (§9.2, §11.2); the error says
 // why and how to get a variable.
-U :: union { A: i32, B }
+U :: enum { A(i32), B }
 
 f :: fn(n: i32) -> i32 {
-    n = 1 //~ ERROR cannot assign to `n`: parameters are immutable
+    n = 1; //~ ERROR cannot assign to `n`: parameters are immutable
     return n
 }
 
 main :: fn() {
-    o: ?i32 = 3
-    if x := o {
+    o: ?i32 = 3;
+    if x? := o {
         x += 1 //~ ERROR cannot assign to `x`: a name bound by a pattern is immutable
     }
     match U.A(1) {
@@ -20,12 +20,13 @@ main :: fn() {
     for i in 0..3 {
         i = 1 //~ ERROR cannot assign to `i`: a name bound by a pattern is immutable
     }
-    k :: 3
-    k = 4 //~ ERROR cannot assign to `k`: it is immutable (declare it with `:=`)
-    if y := o {
-        v := y
-        v += 1
+    k :: 3;
+    k = 4; //~ ERROR cannot assign to `k`: it is immutable (declare it with `:=`)
+    if y? := o {
+        v := y;
+        v += 1;
         _ = v
     }
     _ = f(1)
 }
+// syntax: revised

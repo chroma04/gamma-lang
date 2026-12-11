@@ -210,9 +210,12 @@ whose last line it is, is read in the revised syntax, every other file in the ea
   target and mode (`gamma check --target=… --mode=…`) finds one. Given the core library's
   directory, it checks the core library as a program of its own, with every declaration
   resolved (`check.check_core_library`), and maps its `<core>/` file names back to files.
+  `--allow-errors` translates a program that does not check (a test of diagnostics);
+  what the checker could not type keeps its bindings as written.
 - The compiler, the core and standard libraries, the examples, the tools and most tests
-  are in the revised syntax. The conformance tests of the checker, the linter, the parser
-  and the lexer, and the data and fixtures read as text, stay in the earlier one.
+  are in the revised syntax. Tests of rules only the earlier syntax has (its error
+  recovery, `?.`, the fallback `else`, newline tokens), the lexer's tests, and the data
+  and fixtures read as text, stay in the earlier one.
 
 ## Diagnostics
 

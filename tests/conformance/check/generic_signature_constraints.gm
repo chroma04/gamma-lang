@@ -7,3 +7,4 @@ Good :: struct(T: type) where Num(T) { n: Num2(T) }
 bad :: fn(T: type, p: Num2(T)) -> usize => 0 //~ ERROR `T` does not satisfy `Num(T)` required by `Num2`
 Bad :: struct(T: type) where Ord(T) { n: Num2(T) } //~ ERROR `T` does not satisfy `Num(T)` required by `Num2`
 main :: fn() {}
+// syntax: revised

@@ -8,31 +8,31 @@ forever :: fn() {
 }
 
 early :: fn() -> i32 {
-    return 1                              //~ NOTE this `return` leaves the function
+    return 1;                              //~ NOTE this `return` leaves the function
     _ = 2                                 //~ ERROR unreachable code
 }
 
 loop_exit :: fn() {
     while true {
-        break                             //~ NOTE this `break` leaves the loop
+        break;                             //~ NOTE this `break` leaves the loop
         _ = 3                             //~ ERROR unreachable code
     }
 }
 
 loop_next :: fn() {
     while true {
-        continue                          //~ NOTE this `continue` starts the next iteration
+        continue;                          //~ NOTE this `continue` starts the next iteration
         _ = 3                             //~ ERROR unreachable code
     }
 }
 
 stop :: fn() {
-    trap("x")                             //~ NOTE this stops the program
+    trap("x");                             //~ NOTE this stops the program
     _ = 4                                 //~ ERROR unreachable code
 }
 
 op :: fn() needs Stop {
-    Stop.halt()                                //~ NOTE this operation never returns
+    Stop.halt();                                //~ NOTE this operation never returns
     _ = 5                                 //~ ERROR unreachable code
 }
 
@@ -42,3 +42,4 @@ branches :: fn(c: bool) -> i32 {
 }
 
 main :: fn() {}
+// syntax: revised

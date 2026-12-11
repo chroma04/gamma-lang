@@ -4,3 +4,4 @@ str :: import "std/str"
 fmt :: import "std/fmt"
 
 main :: fn() {}
+// syntax: revised

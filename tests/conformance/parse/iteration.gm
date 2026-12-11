@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 13: iteration, iterators and cursors.
-
+// syntax: revised
 Yield :: effect(T: type) { yield: esc(x: T) }
 
 evens :: fn(xs: []const i32) needs Yield(i32) {
@@ -19,9 +19,9 @@ tokenize :: fn(src: string) -> LexError!() needs Yield(Token) {
 }
 
 lockstep :: fn(a, b: []const i32) {
-    ca, cb := (a.cursor(), b.cursor())
-    while x := ca.next() {
-        y := cb.next() else break
+    (ca, cb) := (a.cursor(), b.cursor());
+    while x? := ca.next() {
+        y := cb.next() or break;
         combine(x, y)
     }
 }

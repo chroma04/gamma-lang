@@ -6,3 +6,4 @@ b :: fn(R, C :: usize) {} //~ ERROR written `const N: T`, not `N :: T`
 c :: fn(const n) {} //~ ERROR a typed parameter after `const`
 d :: fn(const xs: ..T) {} //~ ERROR cannot be `const`
 e :: fn(const: i32) {}
+// syntax: revised

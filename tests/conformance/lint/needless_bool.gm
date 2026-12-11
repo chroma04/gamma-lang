@@ -1,8 +1,8 @@
 // `if c { true } else { false }` is just `c`.
 //! stage: lint
-
+// syntax: revised
 a :: fn(c: bool) -> bool {
-    x := if c { true } else { false } //~ WARNING [needless-bool]
+    x := if c { true } else { false }; //~ WARNING [needless-bool]
     return x
 }
 
@@ -11,8 +11,8 @@ b :: fn(c: bool) -> bool {
 }
 
 fine :: fn(c: bool, d: bool) -> bool {
-    x := if c { d } else { false }
-    y := if c { 1 } else { 2 }
+    x := if c { d } else { false };
+    y := if c { 1 } else { 2 };
     return x and y > 1
 }
 

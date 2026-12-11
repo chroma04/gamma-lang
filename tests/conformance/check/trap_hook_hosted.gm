@@ -6,3 +6,4 @@ hook :: fn(msg: string, loc: SourceLocation) -> never needs Sys {
 }
 
 main :: fn() {}
+// syntax: revised

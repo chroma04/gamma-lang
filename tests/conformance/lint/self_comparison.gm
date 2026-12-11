@@ -1,6 +1,6 @@
 // A value compared with itself; floats are exempt because `f is f` is the NaN test.
 //! stage: lint
-
+// syntax: revised
 P :: struct { x: u32, f: f64 }
 
 check :: fn(n: u32, p: P, f: f64) needs Out {

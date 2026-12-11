@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 21: core library signatures (with placeholder bodies).
-
+// syntax: revised
 new          :: fn(T: type, init: T) -> ^T needs Alloc { }
 make         :: fn(T: type, n: usize) -> []T needs Alloc where Plain(T) { }
 make_fill    :: fn(T: type, n: usize, x: T) -> []T needs Alloc { }
@@ -9,7 +9,7 @@ free         :: fn(T: type, s: []T) needs Alloc { }
 destroy      :: fn(T: type, p: ^T) needs Alloc { }
 
 // core/list
-List   :: struct(T: type) { pub items: []T; cap: usize; alloc: Allocator }    // items.len is the length
+List   :: struct(T: type) { pub items: []T, cap: usize, alloc: Allocator }    // items.len is the length
 list   :: fn(T: type) -> List(T) needs Alloc { }                        // captures current()
 push   :: fn(T: type, l: ^List(T), x: T) { }
 pop    :: fn(T: type, l: ^List(T)) -> ?T { }
@@ -28,29 +28,29 @@ expect :: fn(cond: bool, msg: string = "expectation failed", loc: SourceLocation
 print  :: fn(A: type, const template: string, args: ..A) needs Out { }
 eprint :: fn(A: type, const template: string, args: ..A) needs Err { }
 
-IoError :: union {
+IoError :: enum {
     NotFound, PermissionDenied, AlreadyExists, WouldBlock, Interrupted,
     BrokenPipe, ConnectionReset, InvalidInput, UnexpectedEof, NoSpace,
-    Other: i32                                  // OS error code
+    Other(i32),                                  // OS error code
 }
 Instant  :: struct { pub ns: u64 }              // monotonic, since an unspecified epoch
 Duration :: struct { pub ns: u64 }
-SourceLocation :: struct { pub file: string; pub line, column: u32; pub function: string }
+SourceLocation :: struct { pub file: string, pub line, column: u32, pub function: string }
 
 Out   :: effect { write_out: fn(bytes: []const u8) }
 Err   :: effect { write_err: fn(bytes: []const u8) }
 In    :: effect { read: fn(buf: []u8) -> IoError!usize }      // 0 at end of input
-Clock :: effect { now: fn() -> Instant; wall: fn() -> i64; sleep: fn(d: Duration) }
+Clock :: effect { now: fn() -> Instant, wall: fn() -> i64, sleep: fn(d: Duration) }
 Rand  :: effect { fill: fn(buf: []u8) }
 Env   :: effect {
-    args: fn() -> []const string
-    var:  fn(name: string) -> ?string
-    exit: esc(code: u8) -> never
+    args: fn() -> []const string,
+    var:  fn(name: string) -> ?string,
+    exit: esc(code: u8) -> never,
 }
 
 demo :: fn() needs Out {
-    print("hello, world\n")
-    print("{} scored {} ({})\n", player.name, score, rank)     // Ada scored 1200 (.Gold)
-    print("{}\n", pos)                                           // Vec2(x: 1.5, y: -2)
+    print("hello, world\n");
+    print("{} scored {} ({})\n", player.name, score, rank);     // Ada scored 1200 (.Gold)
+    print("{}\n", pos);                                           // Vec2(x: 1.5, y: -2)
     s := cstr[0..cstr.cstr_len()]
 }

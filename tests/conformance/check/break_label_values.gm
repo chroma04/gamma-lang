@@ -5,7 +5,7 @@ nums :: fn() needs Yield(i32) {
 }
 
 flag :: fn() -> bool needs Yield(i32) {
-    yield(1)
+    yield(1);
     return true
 }
 
@@ -23,25 +23,26 @@ f :: fn(p: bool) {
             if x > 2 { break l "five" } //~ ERROR expected `i64`
         }
         3
-    }
+    };
     b := l2: with (handler E { stop() => break 0 }) {
         if p { break l2 true } //~ ERROR this `break` gives the `with` a `bool`
         2
-    }
+    };
     c := it: for x in flag() {
         if x > 3 { break it false }
         if x > 4 { break it } //~ ERROR this loop's value is `bool`, so `break` needs a value
-    }
+    };
     // A `for` over a range has no value to give.
-    d: i32 = r: for i in 0..3 { //~ ERROR `else` needs an optional or a result
+    d: i32 = (r: for i in 0..3 { //~ ERROR `or` needs a `bool`, an optional or a result
         break r 1 //~ ERROR expected `()`
-    } else { 0 }
+    }) or { 0 };
     e := l3: with (handler E { stop() => break 0 }) {
         break l3 9
-    }
+    };
     l4: with (handler E { stop() => break }) {
         break l4 1 //~ ERROR this `break` gives the `with` a
     }
 }
 
 main :: fn() {}
+// syntax: revised

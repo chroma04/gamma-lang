@@ -3,3 +3,4 @@
 main :: fn() needs Out {
     v := L: with (handler Out { write(c) => { break L 7 } }) { 5 } //~ ERROR `L` is not a label of an enclosing
 }
+// syntax: revised

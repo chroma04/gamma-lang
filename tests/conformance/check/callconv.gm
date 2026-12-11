@@ -29,11 +29,11 @@ sysv_add :: fn(a: i32, b: i32) -> i32 => a + b
 take_second_class :: fn(f: fn(a: i32, b: i32) -> i32) -> i32 => f(1, 2)
 
 mismatches :: fn() {
-    a: ^fn(a: i32, b: i32) -> i32 = ms_add                //~ ERROR expected `^fn(i32, i32) -> i32`, found `#callconv(.Win64) ^fn(i32, i32) -> i32`
-    b: #callconv(.Win64) ^fn(a: i32, b: i32) -> i32 = c_add   //~ ERROR expected `#callconv(.Win64) ^fn(i32, i32) -> i32`, found `^fn(i32, i32) -> i32`
-    _ = take_second_class(ms_add)                           //~ ERROR cannot be a second-class `fn` value
+    a: ^fn(a: i32, b: i32) -> i32 = ms_add;                //~ ERROR expected `^fn(i32, i32) -> i32`, found `#callconv(.Win64) ^fn(i32, i32) -> i32`
+    b: #callconv(.Win64) ^fn(a: i32, b: i32) -> i32 = c_add;   //~ ERROR expected `#callconv(.Win64) ^fn(i32, i32) -> i32`, found `^fn(i32, i32) -> i32`
+    _ = take_second_class(ms_add);                           //~ ERROR cannot be a second-class `fn` value
     // `.SysV` is the C convention of this target, so these are the same type.
-    c: ^fn(a: i32, b: i32) -> i32 = sysv_add
+    c: ^fn(a: i32, b: i32) -> i32 = sysv_add;
     d: #callconv(.Win64) ^fn(a: i32, b: i32) -> i32 = ms_add
 }
 
@@ -56,3 +56,4 @@ lib :: foreign "c" {
 }
 
 main :: fn() {}
+// syntax: revised

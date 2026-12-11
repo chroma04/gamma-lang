@@ -9,3 +9,4 @@ pub f :: fn() needs E2(Hidden) {} //~ ERROR `f` mentions the private type `Hidde
 pub Ev :: E2(Hidden) //~ ERROR `Ev` mentions the private type `Hidden`
 pub ok :: fn() needs E2(Shown) {}
 pub G :: effect { op: fn(s: Shown) -> Shown }
+// syntax: revised

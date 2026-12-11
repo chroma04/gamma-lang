@@ -6,8 +6,9 @@ Grow :: struct(T: type) { x: T, next: ?^Grow(?T) } //~ ERROR `Grow` instantiates
 Fine :: struct(T: type) { x: T, next: ?^Fine(T) }
 
 main :: fn() {
-    _ = @size_of(Self(u8))
-    _ = @size_of(W(u8))
-    _ = @size_of(Grow(u8))
+    _ = @size_of(Self(u8));
+    _ = @size_of(W(u8));
+    _ = @size_of(Grow(u8));
     _ = @size_of(Fine(u8))
 }
+// syntax: revised

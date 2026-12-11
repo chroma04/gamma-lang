@@ -1,10 +1,10 @@
 //! stage: parse
 // Spec 17: compile-time evaluation, static assertions.
-
+// syntax: revised
 crc_table :: fn(poly: u32) -> [256]u32 {
-    table: [256]u32 = ---
+    table: [256]u32 = ---;
     for i in 0..256 {
-        c := u32(i)
+        c := u32(i);
         for _ in 0..8 {
             c = if c & 1 is 1 { poly ~ (c >> 1) } else { c >> 1 }
         }
@@ -23,7 +23,7 @@ buf :: zeros()
 pair :: (u8, u8)(1, 2)
 
 f :: fn() {
-    @static_assert(@size_of(u32) is 4, "u32 is four bytes")
-    local :: crc_table(1)
+    @static_assert(@size_of(u32) is 4, "u32 is four bytes");
+    local :: crc_table(1);
     arr: [@size_of(u64)]u8 = ---
 }

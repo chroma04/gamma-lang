@@ -297,6 +297,7 @@ apply_option :: fn(opts: ^driver.Options, hit: driver.Hit) needs Alloc + Env + E
         }
         .DiagFormat => { opts.format = driver.format_of(value) }
         .Recover => { opts.recover = true }
+        .AllowErrors => { opts.allow_errors = true }
         .Dump => { opts.dump = true }
         .Target => {
             opts.target_triple = value
@@ -487,7 +488,7 @@ render :: fn(sm: ^const source.SourceMap, diags: ^diag.Diagnostics, format: diag
 lint_or_fix :: fn(path: string, opts: driver.Options) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     std := driver.std_root();
     packages := pkg.Options(offline: opts.offline, locked: opts.locked);
-    setup := fix.Setup(std: std, core: driver.core_root(std), mode: driver.mode_name(opts.mode), recover: opts.recover, format: opts.format, packages: packages, profile: opts.profile, target: opts.target);
+    setup := fix.Setup(std: std, core: driver.core_root(std), mode: driver.mode_name(opts.mode), recover: opts.recover, format: opts.format, packages: packages, profile: opts.profile, target: opts.target, allow_errors: opts.allow_errors);
     if opts.command is .Fix { return fix.command(path, setup) }
     if opts.command is .Migrate { return migrate.command(path, setup) }
     return linting.command(path, &opts.lint, setup)

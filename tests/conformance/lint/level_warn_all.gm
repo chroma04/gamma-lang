@@ -1,8 +1,8 @@
 // `--warn=all` also turns on the rules that are off by default.
 //! stage: lint
 //! lint: --warn=all
-
+// syntax: revised
 main :: fn() needs Out {
-    x := 5 //~ WARNING [prefer-immutable]
+    x := 5; //~ WARNING [prefer-immutable]
     print("{}\n", x)
 }

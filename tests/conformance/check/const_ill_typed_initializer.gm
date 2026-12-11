@@ -9,6 +9,7 @@ B :: "a" + 1 //~ ERROR operands of `+` have different types
 C :: "ab" is 5usize //~ ERROR cannot compare `string` with `usize`
 
 main :: fn() needs Out {
-    print("{}\n" < sz(u32)) //~ ERROR operands of a comparison have different types //~ ERROR expected `string`, found `bool`
+    print("{}\n" < sz(u32)); //~ ERROR operands of a comparison have different types //~ ERROR expected `string`, found `bool`
     print("a" + "b") //~ ERROR `+` requires numeric operands
 }
+// syntax: revised

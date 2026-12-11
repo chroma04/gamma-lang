@@ -8,13 +8,14 @@ peek :: fn(T: type, b: box.Box(T)) -> T {
 }
 
 main :: fn() {
-    a := box.make(T: i32, 1)
-    b := box.make(T: u8, 2)
-    c := box.make("x")
-    _ = peek(a)
-    _ = peek(b)
-    _ = peek(c)
-    _ = a.tag
-    _ = a.secret                                 //~ ERROR the field `secret` of `Box(i32)` is private
+    a := box.make(T: i32, 1);
+    b := box.make(T: u8, 2);
+    c := box.make("x");
+    _ = peek(a);
+    _ = peek(b);
+    _ = peek(c);
+    _ = a.tag;
+    _ = a.secret;                                 //~ ERROR the field `secret` of `Box(i32)` is private
     _ = b.secret                                 //~ ERROR the field `secret` of `Box(u8)` is private
 }
+// syntax: revised

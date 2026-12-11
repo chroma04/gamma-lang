@@ -42,11 +42,12 @@ T37 :: (T36, T36)
 T38 :: (T37, T37)
 T39 :: (T38, T38)
 main :: fn() {
-    x: T39 = ---
-    y: ?T39 = null
-    z: [2]T39 = ---
-    _ = x
-    _ = y
-    _ = z
+    x: T39 = ---;
+    y: ?T39 = null;
+    z: [2]T39 = ---;
+    _ = x;
+    _ = y;
+    _ = z;
     w: T39 = 5 //~ ERROR expected
 }
+// syntax: revised

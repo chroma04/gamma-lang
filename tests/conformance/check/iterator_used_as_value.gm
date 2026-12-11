@@ -34,3 +34,4 @@ forward :: fn(s: string) needs Yield(string) {
 }
 
 main :: fn() {}
+// syntax: revised

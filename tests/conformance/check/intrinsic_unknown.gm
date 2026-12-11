@@ -2,6 +2,7 @@
 // The set of intrinsics is closed; the ones the libraries use to reach the runtime are not
 // part of it (§20.1).
 main :: fn() {
-    _ = @no_such_thing(1)           //~ ERROR unknown intrinsic `@no_such_thing`
+    _ = @no_such_thing(1);           //~ ERROR unknown intrinsic `@no_such_thing`
     _ = @fs_close(0)                //~ ERROR `@fs_close` is internal to the core and standard libraries
 }
+// syntax: revised

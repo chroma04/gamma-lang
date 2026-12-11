@@ -66,8 +66,14 @@ Versions and what each kind of change means are described in
   Given the core library's directory, it translates the core library.
 - **The repository is in the revised syntax:** the compiler, the core and standard
   libraries, the examples, the tools, the benchmarks, the fuzz targets and the tests
-  that run programs. The checker's, linter's, parser's and lexer's conformance tests
-  stay in the earlier syntax for now.
+  that run programs, and the checker's and linter's conformance tests and most of the
+  parser's. Tests of rules that only the earlier syntax has, and the lexer's tests, stay
+  in it. `gamma migrate --allow-errors` translates a program that does not check, such
+  as a test of diagnostics.
+- In the revised syntax, `name:` before `while`, `for` or `with` is a label in an item
+  of a parenthesized list too, so `(l: for x in xs { … })` is a labeled loop, not a named
+  element (Appendix A.7). `and` or `or` with a left operand that is neither a `bool`, an
+  optional nor a result is one error that says so.
 - **Mask `first()`** (§5.6.2): `m.first()` gives the index of a mask's lowest set lane,
   or `null`.
 - `gamma fix` adds a missing clause of a handler declaration that needs the effect it

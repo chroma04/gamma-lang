@@ -13,3 +13,4 @@ traps :: fn(fb: ^fixed_buffer.FixedBuffer) -> usize {
 }
 
 main :: fn() {}
+// syntax: revised

@@ -1,17 +1,17 @@
 //! stage: check
 // `..E` takes a tagged union; its names must not repeat, a union cannot include itself, and a
 // union that both includes `E` and carries it makes lifting ambiguous (§5.11, §10.6).
-A :: union { X, Y: u8 }
-NotUnion :: union { ..u32 }        //~ ERROR `..` includes the variants of a union, and `u32` is not one
-Itself :: union { ..Itself, W }    //~ ERROR a union cannot include itself
-Twice :: union { ..A, X }          //~ ERROR duplicate variant `X`
-SpreadTwice :: union { ..A, ..A }  //~ ERROR duplicate variant `X`, `Y`: `A` declares it too
-Both :: union { ..A, Wrap: A }
+A :: enum { X, Y(u8) }
+NotUnion :: enum { ..u32 }        //~ ERROR `..` includes the variants of a union, and `u32` is not one
+Itself :: enum { ..Itself, W }    //~ ERROR a union cannot include itself
+Twice :: enum { ..A, X }          //~ ERROR duplicate variant `X`
+SpreadTwice :: enum { ..A, ..A }  //~ ERROR duplicate variant `X`, `Y`: `A` declares it too
+Both :: enum { ..A, Wrap(A) }
 
 mk :: fn() -> A!u8 => !.Y(3)
 
 ambiguous :: fn() -> Both!u8 {
-    v := try mk()                  //~ ERROR both includes the variants of `A` and has a variant carrying it
+    v := try mk();                  //~ ERROR both includes the variants of `A` and has a variant carrying it
     return v
 }
 
@@ -21,3 +21,4 @@ not_a_coercion :: fn(a: A) -> Both {
 }
 
 main :: fn() {}
+// syntax: revised

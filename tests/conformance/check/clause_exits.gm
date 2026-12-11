@@ -4,26 +4,27 @@ Q :: effect { ask: esc(n: i32) -> i32 }
 Note :: effect { note: esc(n: i32) }
 Pause :: effect { pause: ctl() }
 Stop :: effect { stop: esc(c: i32) -> never }
-Mixed :: effect { info: fn(s: string); bail: esc() -> never }
+Mixed :: effect { info: fn(s: string), bail: esc() -> never }
 f :: fn() -> i32 needs Q => Q.ask(5) + 1
 g :: fn() needs Pause { Pause.pause() }
 h :: fn() needs Stop { Stop.stop(1) }
 deferring :: fn() needs Stop + Pause + Mixed {
-    defer Stop.stop(1) //~ ERROR a deferred statement may not perform `Stop`
-    defer Pause.pause() //~ ERROR a deferred statement may not perform `Pause`
-    defer h() //~ ERROR a deferred statement may not perform `Stop`
-    defer Mixed.info("fine: a `fn` operation")
+    defer Stop.stop(1); //~ ERROR a deferred statement may not perform `Stop`
+    defer Pause.pause(); //~ ERROR a deferred statement may not perform `Pause`
+    defer h(); //~ ERROR a deferred statement may not perform `Stop`
+    defer Mixed.info("fine: a `fn` operation");
     defer { _ = with (handler Stop { stop(c) => break }) { h() } }
 }
 main :: fn() {
     for i in 0..2 {
-        _ = with (handler Q { ask(n) => { if n > 3 { continue }; n } }) { f() } //~ ERROR `continue` finishes the clause with `()`, but the operation returns `i32`
+        _ = with (handler Q { ask(n) => { if n > 3 { continue }; n } }) { f() }; //~ ERROR `continue` finishes the clause with `()`, but the operation returns `i32`
         with (handler Note { note(n) => { if n > 3 { continue } } }) { Note.note(1) }
     }
-    s: [65536]u8 = ---
-    c := false
+    s: [65536]u8 = ---;
+    c := false;
     with (handler Pause { pause(k) => { k.cancel(); continue } }) on s[..] { g() } //~ ERROR a `ctl` clause cannot `continue`
-    with (handler Pause { pause(k) => if c { resume k } else { k.cancel() } }) on s[..] { g() } //~ ERROR a `ctl` clause must not finish normally
-    with (handler Pause { pause(k) => if c { resume k } else { } }) on s[..] { g() } //~ ERROR a `ctl` clause must not finish normally
-    with (handler Pause { pause(k) => if c { resume k } else { k.cancel(); break } }) on s[..] { g() }
+    with (handler Pause { pause(k) => if c { resume(k) } else { k.cancel() } }) on s[..] { g() } //~ ERROR a `ctl` clause must not finish normally
+    with (handler Pause { pause(k) => if c { resume(k) } else { } }) on s[..] { g() } //~ ERROR a `ctl` clause must not finish normally
+    with (handler Pause { pause(k) => if c { resume(k) } else { k.cancel(); break } }) on s[..] { g() }
 }
+// syntax: revised

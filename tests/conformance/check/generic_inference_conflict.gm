@@ -3,7 +3,8 @@
 larger :: fn(T: type, a: T, b: T) -> T { return a }
 
 main :: fn() {
-    x: u8 = 1
-    y: u16 = 2
+    x: u8 = 1;
+    y: u16 = 2;
     z := larger(x, y) //~ ERROR `T` is inferred as both `u8` and `u16`
 }
+// syntax: revised

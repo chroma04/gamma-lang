@@ -26,6 +26,8 @@ parse_item :: fn(p: ^Parser) -> Abort!ast.Item needs Alloc {
         }
         .Ident(_) => .Underscore => .Keyword(_) where p.binding_ahead() => .Binding(try p.parse_binding()),
         .Ident(_) where p.nth_is(1, .Dot) and p.nth_is_name(2) and p.nth(3) is .Punct(.ColonColon) => .Binding(try p.parse_type_member()),
+        // `(a, b) :: e`, which the loader reports: destructuring is not allowed at top level.
+        .Punct(.LParen) where p.revised and p.pattern_binds_ahead() => .Binding(try p.parse_top_destructuring()),
         _ => return !p.expected("a declaration"),
     };
     return ast.Item(id: p.next_id(), span: p.span_from(start), doc: doc, attrs: attrs, vis: vis, kind: k)

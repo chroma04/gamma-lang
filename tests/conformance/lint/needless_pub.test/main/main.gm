@@ -6,6 +6,7 @@ util :: import "./util"
 pub helper :: fn() -> u32 => 1                   //~ WARNING [needless-pub] the function `helper` is `pub`
 
 main :: fn() needs Out {
-    p := util.Point(x: 1, y: 2)
+    p := util.Point(x: 1, y: 2);
     print("{} {} {} {}\n", helper(), util.sum(p), p.norm1(), util.LIMIT)
 }
+// syntax: revised

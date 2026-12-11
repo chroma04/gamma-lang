@@ -5,7 +5,7 @@
 str :: import "std/str"
 
 log :: fn(A: type, const template: string, args: ..A) needs Out {
-    print(template, ..args)
+    print(template, ..args);
     print("({} bytes)\n", template.len)
 }
 
@@ -13,13 +13,14 @@ log :: fn(A: type, const template: string, args: ..A) needs Out {
 note :: fn(A: type, const template: string, args: ..A) needs Out => log(template, ..args)
 
 main :: fn() needs Out + Alloc {
-    log("{}\n", 1)
-    log("{} {}\n", 2)             //~ ERROR the template has 2 placeholders, but 1 value is given (in an instantiation used here)
-    log("{1}\n", 3)               //~ ERROR the template writes value 1, but 1 value is given (in an instantiation used here)
-    log("{:x}\n", "text")         //~ ERROR this placeholder needs an integer, for a base, not `string` (in an instantiation used here)
-    log("{:x}\n", 4)
-    s := str.format("{} and {}", 5)  //~ ERROR the template has 2 placeholders, but 1 value is given (in an instantiation used here)
-    free(s)
-    note("{}\n", 6)
+    log("{}\n", 1);
+    log("{} {}\n", 2);             //~ ERROR the template has 2 placeholders, but 1 value is given (in an instantiation used here)
+    log("{1}\n", 3);               //~ ERROR the template writes value 1, but 1 value is given (in an instantiation used here)
+    log("{:x}\n", "text");         //~ ERROR this placeholder needs an integer, for a base, not `string` (in an instantiation used here)
+    log("{:x}\n", 4);
+    s := str.format("{} and {}", 5);  //~ ERROR the template has 2 placeholders, but 1 value is given (in an instantiation used here)
+    free(s);
+    note("{}\n", 6);
     note("{} {}\n", 7)            //~ ERROR the template has 2 placeholders, but 1 value is given (in an instantiation used here)
 }
+// syntax: revised
