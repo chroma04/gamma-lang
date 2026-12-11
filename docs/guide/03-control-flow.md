@@ -30,7 +30,7 @@ An `if` produces a value, so the C ternary operator is not needed. Every branch 
 sign :: fn(x: i32) -> i32 => if x < 0 { -1 } else if x > 0 { 1 } else { 0 }
 
 shout :: fn(loud: bool) -> string {
-    greeting := if loud { "HELLO" } else { "hello" }
+    greeting := if loud { "HELLO" } else { "hello" };
     return greeting
 }
 ```
@@ -48,7 +48,7 @@ lookup :: fn(id: u32) -> ?string {
 }
 
 greet :: fn(id: u32) needs Out {
-    if name := lookup(id) {
+    if name? := lookup(id) {
         print("found {}\n", name)        // name: string, definitely present
     } else {
         print("nobody with that id\n")   // name is not in scope here
@@ -59,10 +59,10 @@ greet :: fn(id: u32) needs Out {
 Against an optional `?T`, a bare name matches **only a present value** and binds a `T`. Against a result `E!T` it matches only success. To bind an optional or a result as it is, absent or failed included, write `?` before the name: in a `match` on a payload `(label: ?string, value: ?i32)`, `.Break(?label, _)` matches every `.Break` and binds `label: ?string`, where `.Break(label, _)` would match only a labeled one (and an incomplete `match` points at `label`). The present-only rule is what makes `.Return(null)` and `.Return(x)` a natural pair of arms. When a catch-all arm follows, though, `.Return(v) => …` quietly sends `.Return(null)` to the catch-all; `gamma lint` reports that (rule `present-only-binding`) unless an arm names the absent case or the catch-all is an empty `_ => {}`. Binding conditions work with union variants too:
 
 ```gamma
-Shape :: union {
-    Circle: f32
-    Rect: (w: f32, h: f32)
-    Empty
+Shape :: enum {
+    Circle(f32),
+    Rect(w: f32, h: f32),
+    Empty,
 }
 
 radius_of :: fn(s: Shape) -> f32 {
@@ -87,7 +87,7 @@ Binding conditions cannot be combined with `or` or `not`, and a binding that wou
 When the binding is on a result, the final `else` can capture the error with `else e => ...`:
 
 ```gamma
-ParseError :: union { Empty, BadDigit }
+ParseError :: enum { Empty, BadDigit }
 
 digit_value :: fn(c: u8) -> ParseError!u8 {
     if c in '0'..='9' { return c - '0' }
@@ -95,7 +95,7 @@ digit_value :: fn(c: u8) -> ParseError!u8 {
 }
 
 show :: fn(c: u8) needs Out {
-    if d := digit_value(c) {
+    if d! := digit_value(c) {
         print("digit {}\n", d)
     } else e => {
         print("not a digit: {}\n", e)       // prints .BadDigit
@@ -109,7 +109,7 @@ When a mismatch should leave the function (or loop) early, a pattern binding wit
 
 ```gamma
 area :: fn(s: Shape) -> ?f64 {
-    .Circle(r) := s else return null
+    .Circle(r) := s else return null;
     return 3.14159 * r * r
 }
 ```
@@ -122,8 +122,8 @@ It means `if .Circle(r) := s { rest of the block } else { return null }`. A line
 
 ```gamma
 collatz_steps :: fn(start: u64) -> u32 {
-    n := start
-    steps: u32 = 0
+    n := start;
+    steps: u32 = 0;
     while n is not 1 {
         if n % 2 is 0 {
             n /= 2
@@ -140,10 +140,10 @@ collatz_steps :: fn(start: u64) -> u32 {
 
 ```gamma
 sum_all :: fn(first: ?u32, rest: []const u32) -> u32 {
-    total: u32 = 0
-    if f := first { total += f }
-    cur := rest.cursor()
-    while x := cur.next() { total += x }
+    total: u32 = 0;
+    if f? := first { total += f }
+    cur := rest.cursor();
+    while x? := cur.next() { total += x }
     return total
 }
 ```
@@ -187,11 +187,11 @@ How `for` works, and how you write your own iterators, is the subject of [chapte
 
 ```gamma
 first_zero_row :: fn(grid: [4][4]u8) -> ?usize {
-    found: ?usize = null
+    found: ?usize = null;
     outer: for row in 0..4 {
         for col in 0..4 {
             if grid[row][col] is 0 {
-                found = row
+                found = row;
                 break outer
             }
         }
@@ -227,10 +227,10 @@ first_pair :: fn(xs: []const i32, target: i32) -> i32 {
 PI :: 3.14159265358979323846
 
 area :: fn(s: Shape) -> f32 => match s {
-    .Circle(r)            => PI * r * r
-    .Rect(w, h) if w is h => w * w          // a guard
-    .Rect(w, h)           => w * h
-    .Empty                => 0
+    .Circle(r)            => PI * r * r,
+    .Rect(w, h) where w is h => w * w,          // a guard
+    .Rect(w, h)           => w * h,
+    .Empty                => 0,
 }
 ```
 
@@ -242,11 +242,11 @@ Guards (`if cond`) are allowed, but an arm with a guard counts as matching nothi
 
 ```gamma
 size_class :: fn(n: u32) -> string => match n {
-    0         => "empty"
-    1..10     => "small"             // half-open: 1 through 9
-    10..=99   => "medium"            // inclusive: 10 through 99
-    100, 200  => "round"             // commas separate alternatives
-    _         => "large"
+    0         => "empty",
+    1..10     => "small",             // half-open: 1 through 9
+    10..=99   => "medium",            // inclusive: 10 through 99
+    100 => 200  => "round",             // commas separate alternatives
+    _         => "large",
 }
 ```
 
@@ -255,13 +255,13 @@ Literal patterns work for integers, `bool` and `string` (strings compare by cont
 A character literal is a `u8`, so a scanner's `match` reads like its grammar:
 
 ```gamma
-Class :: union { Letter, Digit, Space, Other }
+Class :: enum { Letter, Digit, Space, Other }
 
 classify :: fn(c: u8) -> Class => match c {
-    'a'..='z', 'A'..='Z', '_' => .Letter
-    '0'..='9'                 => .Digit
-    ' ', '\t', '\n'           => .Space
-    _                         => .Other
+    'a'..='z' => 'A'..='Z' => '_' => .Letter,
+    '0'..='9'                 => .Digit,
+    ' ' => '\t' => '\n'           => .Space,
+    _                         => .Other,
 }
 ```
 
@@ -273,17 +273,17 @@ Patterns take apart tuples, structs and unions and bind names inside them:
 Point :: struct { x, y: i32 }
 
 where_is :: fn(p: Point) -> string => match p {
-    Point(x: 0, y: 0) => "origin"
-    Point(x: 0)       => "on the y axis"      // unlisted fields are ignored
-    Point(y: 0)       => "on the x axis"
-    _                 => "elsewhere"
+    Point(x: 0, y: 0) => "origin",
+    Point(x: 0)       => "on the y axis",      // unlisted fields are ignored
+    Point(y: 0)       => "on the x axis",
+    _                 => "elsewhere",
 }
 
 quadrant :: fn(x, y: i32) -> string => match (x >= 0, y >= 0) {
-    (true, true)   => "northeast"
-    (false, true)  => "northwest"
-    (false, false) => "southwest"
-    _              => "southeast"
+    (true, true)   => "northeast",
+    (false, true)  => "northwest",
+    (false, false) => "southwest",
+    _              => "southeast",
 }
 ```
 
@@ -291,13 +291,13 @@ For optionals and results, patterns unwrap implicitly: `null` matches the absent
 
 ```gamma
 label :: fn(id: u32) -> string => match lookup(id) {
-    null => "nobody"
-    name => name                         // name: string
+    null => "nobody",
+    name => name,                         // name: string
 }
 
 parse_label :: fn(c: u8) -> string => match digit_value(c) {
-    !.Empty    => "empty"
-    !.BadDigit => "bad digit"
+    !.Empty    => "empty",
+    !.BadDigit => "bad digit",
     d          => if d < 5 { "low" } else { "high" }
 }
 ```
@@ -307,11 +307,11 @@ When an arm needs several statements, use a block; its value is the arm's value:
 ```gamma
 describe_shape :: fn(s: Shape) -> f32 needs Out => match s {
     .Circle(r) => {
-        print("a circle\n")
+        print("a circle\n");
         PI * r * r
     }
-    .Rect(w, h) => w * h
-    .Empty      => 0
+    .Rect(w, h) => w * h,
+    .Empty      => 0,
 }
 ```
 
@@ -340,8 +340,8 @@ The elements of a tuple payload are written directly (`.Rect(w, h)`); a single n
 
 ```gamma
 main :: fn() needs Out {
-    defer print("goodbye\n")
-    defer print("cleaning up\n")
+    defer print("goodbye\n");
+    defer print("cleaning up\n");
     print("working\n")
 }
 // prints: working, cleaning up, goodbye (each on its own line)
@@ -351,11 +351,11 @@ A `defer` that is never reached is never registered, so you can safely write the
 
 ```gamma
 copy_into :: fn(src: []const u8) -> usize needs Alloc {
-    buf := make(u8, 64)
-    defer free(buf)                   // runs on every exit below
-    n := src.len
+    buf := make(u8, 64);
+    defer free(buf);                  // runs on every exit below
+    n := src.len;
     if n > buf.len { n = buf.len }
-    buf[0..n].copy_from(src[0..n])
+    buf[0..n].copy_from(src[0..n]);
     return n
 }
 ```
@@ -365,10 +365,10 @@ copy_into :: fn(src: []const u8) -> usize needs Alloc {
 `errdefer S` runs only when the block is left *abnormally*: by returning an error value (including a `try` that propagates one) or when the frame is unwound by an early exit through it (chapter 7). It is for undoing partial work:
 
 ```gamma
-make_pair :: fn() -> (a: []u8, b: []u8) needs Alloc {
-    first := make(u8, 64)
-    errdefer free(first)              // only if we fail after this point
-    second := make(u8, 64)        // if this fails, `first` is freed
+make_pair :: fn() -> struct { a: []u8, b: []u8 } needs Alloc {
+    first := make(u8, 64);
+    errdefer free(first);             // only if we fail after this point
+    second := make(u8, 64);       // if this fails, `first` is freed
     return (first, second)
 }
 ```

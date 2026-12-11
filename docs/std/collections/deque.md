@@ -8,12 +8,12 @@ A double-ended queue in a growable ring buffer.
 dq :: import "std/collections/deque"
 
 test "a deque" {
-    d := dq.deque(u32)                   // captures the current allocator
-    defer d.deinit()
-    d.push_back(2)
-    d.push_front(1)
-    got := collect(d.items())
-    defer got.deinit()
+    d := dq.deque(u32);                  // captures the current allocator
+    defer d.deinit();
+    d.push_back(2);
+    d.push_front(1);
+    got := collect(d.items());
+    defer got.deinit();
     expect_eq(got.items, [_]u32(1, 2)[..])
 }
 ```

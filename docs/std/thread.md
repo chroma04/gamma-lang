@@ -17,8 +17,8 @@ work :: fn(s: ^State) needs Sys {
 }
 
 main :: fn() -> IoError!() needs Sys {
-    state := State(greeting: "hello from a thread")
-    t := try thread.spawn(work, &state)
+    state := State(greeting: "hello from a thread");
+    t := try thread.spawn(work, &state);
     t.join()
 }
 ```

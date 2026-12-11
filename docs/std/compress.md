@@ -9,16 +9,16 @@ DEFLATE compression (RFC 1951) and its two common wrappers, zlib (RFC 1950) and 
 compress :: import "std/compress"
 
 test "a round trip through gzip" {
-    text := "to be or not to be, that is the question; to be or not to be"
-    packed := list(u8)
-    defer packed.deinit()
-    compress.gzip_compress(text, &packed)
-    expect(packed.len < text.len)
+    text := "to be or not to be, that is the question; to be or not to be";
+    packed := list(u8);
+    defer packed.deinit();
+    compress.gzip_compress(text, &packed);
+    expect(packed.len < text.len);
 
-    back := list(u8)
-    defer back.deinit()
-    ok(compress.gzip_decompress(packed.items, &back))
-    expect_eq(back.items, text)
+    back := list(u8);
+    defer back.deinit();
+    ok(compress.gzip_decompress(packed.items, &back));
+    expect_eq(back.items, text);
     expect(compress.gzip_decompress("not gzip", &back) is !.BadHeader(0))
 }
 ```

@@ -40,17 +40,18 @@ per line (its `spec` field lists the cited sections). A program is a `.gm` file 
   `&&`, `||` or `!x`. `is` compares strings and slices by contents, structs by field.
   Mixing `and` with `or` needs parentheses. Comparisons do not chain.
 - **Bindings:** `x :: e` is immutable, `x := e` mutable; with a type, `x: T = e` (mutable)
-  or `x :: T(e)`. **No shadowing** of any local or parameter in scope (also in nested blocks
+  or `x: T : e`. **No shadowing** of any local or parameter in scope (also in nested blocks
   and patterns): pick a new name.
 - **No implicit numeric conversion, no `as`.**
   - `T(x)` converts only when every value fits: `i64(an_i32)`.
   - Otherwise choose what happens: `x.to(u8)` (traps if it does not fit), `x.wrap(u8)`
     (low bits), `x.checked(u8)` (gives `?u8`), `x.sat(u8)`. Int to float is `n.to(f64)`.
   - `usize` is not `u64`. Literals take the type the context needs.
-  - Limits are `@min_value(T)` and `@max_value(T)`; `i64.MAX` does not exist.
+  - Limits are members: `u8.max`, `i64.min`; for `usize`, `isize` and type parameters,
+    `@min_value(T)` and `@max_value(T)`.
 - **Overflow traps** (Debug and Checked builds).
   - `+%` wraps, `+|` saturates, `+?` gives `null` on overflow; the same for `-`, `*`, `<<`.
-  - `/` and `%` have no such forms: dividing by 0 or `@min_value(T) / -1` traps, so test
+  - `/` and `%` have no such forms: dividing by 0 or `T.min / -1` traps, so test
     first.
   - XOR is `~`; `^` is the pointer sigil.
 - **An unused result is an error**: discard with `_ = f()`. Unused variables are only
@@ -58,32 +59,35 @@ per line (its `spec` field lists the cited sections). A program is a `.gm` file 
 - **Effects must be declared:** `fn() needs Alloc + Out`. Operations are qualified
   (`Clock.now()`, `Fs.open(…)`, `Env.args()`); only `yield` is bare. `print`/`eprint` are
   functions.
-- **Structs are built by name:** `Point(x: 1, y: 2)`. `S(x)` with one positional argument
-  is a conversion.
+- **Structs are built by name:** `Point(x: 1, y: 2)`, or `(x: 1, y: 2)` where a `Point`
+  is expected. `S(x)` with one positional argument is an error; `S(..x)` spreads `x`.
 - **Methods:** `e.f(args)` finds a field, a built-in method, or a function `f` in the
   module that declares `e`'s type whose first parameter takes `T`, `^T` or `^const T`.
   `e` is passed as `&e`, `e` or `e^` as needed. Any other function goes through its
   module: `str.trim(s)`, not `s.trim()`. `len` is a field: `s.len`.
 - **Nothing implicit:** no destructors (use `defer`), no hidden allocation (an allocating
   call is fallible and needs `Alloc`).
-- A block body returns with `return`; `=> expr` is a one-expression body. The last
-  expression of an `if`/`match` arm is its value.
-- Newlines end statements, except inside `( )` and `[ ]`. Trailing commas are allowed.
-  There is no string `+`/`++`: use `str.format` or `list(u8)` plus `.write`.
+- Newlines are whitespace. `;` sequences: `a; b` runs `a`, then gives `b`, so a block's
+  last element (without `;`) is its value, a function's included. `,` separates list
+  items: arguments, fields, variants, `match` arms; a trailing `,` is allowed. An element
+  that begins with `if`, `match`, `while`, `for`, `with` or `{` ends at its `}` and needs
+  no `;`. `=> expr` is a one-expression body.
+- There is no string `+`/`++`: use `str.format` or `list(u8)` plus `.write`.
 
 ## Types
 
 ```text
 i8…i128 u8…u128 iN uN isize usize; f16 f32 f64; bool (not an integer)
 string          []const u8: UTF-8, pointer + length, no NUL; 'a' is a u8; c"x" a cstring
-[N]T [_]T(a,b)  array value (copies, never decays); [N]T(fill: x)
+[N]T [_]T(a,b)  array value (copies, never decays); [N]T(..x) fills
 []T []const T   slice: a[i..j] a[i..] a[..]; bounds-checked
 ^T ^const T     pointer, never null: &x, p^, p.f
 ?T              optional: value or null
 E!T             result: T or error E
-(A, B) (x: A)   tuples: t.0, t.x
+(A, B)          tuple: t.0; struct { x: A } anonymous struct: (x: a), s.x
 S :: struct { a: i32, b: u8 = 0 }
-U :: union { A, B: u32 }      tagged union (no payloads = enum); .B(1) where the type is known
+E :: enum { A, B(u32) }       tagged; .B(1) where the type is known; enum u8 { … } sets the tag
+U :: union { i: u32, f: f32 } untagged (C union)
 fn(x: i32) -> i32 / ^fn(...)  function parameter (may capture) / function pointer
 0..n 0..=n      ranges; x in 'a'..='z' tests membership
 ```
@@ -91,41 +95,41 @@ fn(x: i32) -> i32 / ^fn(...)  function parameter (may capture) / function pointe
 ## Basics
 
 ```gamma
-Shape :: union {
-    Circle: f64
-    Rect: (w: f64, h: f64)
-    Empty
+Shape :: enum {
+    Circle(f64),
+    Rect(w: f64, h: f64),
+    Empty,
 }
 
 area :: fn(s: Shape) -> f64 => match s {
-    .Circle(r) => 3.14159 * r * r
-    .Rect(w, h) => w * h
-    .Empty => 0
+    .Circle(r) => 3.14159 * r * r,
+    .Rect(w, h) => w * h,
+    .Empty => 0,
 }
 
 grade :: fn(n: u32) -> string => match n {
-    0..=49 => "low"
-    50..=79 => "mid"
-    _ => "high"
+    0..=49 => "low",
+    50..=79 => "mid",
+    _ => "high",
 }
 
 main :: fn() needs Out {
-    shapes := [_]Shape(.Circle(1), .Rect(w: 2, h: 3), .Empty)
-    total := 0.0
+    shapes := [_]Shape(.Circle(1), .Rect(w: 2, h: 3), .Empty);
+    total := 0.0;
     for s in shapes { total += area(s) }
-    print("{} {}\n", shapes[1], total)
-    xs := [_]u32(12, 55, 91, 70)
-    best: ?u32 = null
+    print("{} {}\n", shapes[1], total);
+    xs := [_]u32(12, 55, 91, 70);
+    best: ?u32 = null;
     for i, x in enumerate(xs) {
         if x > 90 { continue }
-        print("{} {} {}\n", i, x, grade(x))
-        if b := best {
+        print("{} {} {}\n", i, x, grade(x));
+        if b? := best {
             if x > b { best = x }
         } else {
             best = x
         }
     }
-    n: u32 = 0
+    n: u32 = 0;
     outer: for a in 0..10 {
         for b in 0..10 {
             if a * b > 20 { break outer }
@@ -145,7 +149,7 @@ best 70 n 37
 ```
 
 `match` is exhaustive. Arms can bind (`.B(v)`), match ranges, take guards
-(`x if x > 3 =>`) and use `_`. `print` formats `{}` and adds no newline. `defer` runs on
+(`x where x > 3 =>`) and use `_`; `p1 => p2 => body` shares a body. `print` formats `{}` and adds no newline. `defer` runs on
 every exit from the block; `errdefer` only when the function returns an error. Imports
 are bindings: `str :: import "std/str"`, then `str.trim(s)`.
 
@@ -154,20 +158,20 @@ are bindings: `str :: import "std/str"`, then `str.trim(s)`.
 ```gamma
 str :: import "std/str"
 
-ParseError :: union { Empty, BadDigit: usize, TooBig }
+ParseError :: enum { Empty, BadDigit(usize), TooBig }
 
 parse_u8 :: fn(s: string) -> ParseError!u8 {
     if s.len is 0 { return !.Empty }
-    n: u8 = 0
+    n: u8 = 0;
     for i, c in enumerate(s) {
         if c not in '0'..='9' { return !.BadDigit(i) }
-        n = n *? 10 +? (c - '0') else return !.TooBig
+        n = n *? 10 +? (c - '0') or return !.TooBig
     }
     return n
 }
 
 sum :: fn(texts: []const string) -> ParseError!u32 {
-    total: u32 = 0
+    total: u32 = 0;
     for t in texts { total += try parse_u8(t) }
     return total
 }
@@ -175,16 +179,16 @@ sum :: fn(texts: []const string) -> ParseError!u32 {
 main :: fn() needs Out {
     for text in ("42", "", "4x", "300") {
         match parse_u8(text) {
-            !.Empty => print("empty\n")
-            !.BadDigit(at) => print("bad digit at {}\n", at)
-            !.TooBig => print("too big\n")
-            n => print("{}\n", n)
+            !.Empty => print("empty\n"),
+            !.BadDigit(at) => print("bad digit at {}\n", at),
+            !.TooBig => print("too big\n"),
+            n! => print("{}\n", n),
         }
     }
-    print("{}\n", sum([_]string("1", "2")) else 0)
+    print("{}\n", sum([_]string("1", "2")) or 0);
     if !e := sum([_]string("1", "x")) { print("failed: {}\n", e) }
-    if i := str.find("hello", "l") { print("found at {}\n", i) }
-    print("{}\n", str.find("hello", "z") else 99)
+    if i? := str.find("hello", "l") { print("found at {}\n", i) }
+    print("{}\n", str.find("hello", "z") or 99)
 }
 ```
 
@@ -201,15 +205,15 @@ found at 2
 
 ```text
 return !.TooBig / return v    fail / succeed
-try x                         unwrap, or return the error (lifted into a wider union)
-x else d, x else e => d       unwrap or d (lazy; d may be return/continue/break)
-if v := x {}, while v := f()  bind if present / successful
+try x                         unwrap, or return the error (lifted into a wider enum)
+x or d, x or e => d           unwrap or d (lazy; d may be return/continue/break)
+x and v => d                  d with the value, or x's null/error (one level deep)
+if v? := x {}, while v! := f() bind if present / successful
 if !e := x {}                 bind the error
-x!                            unwrap ?T or E!T, or TRAP (not propagation)
-x?.f                          null if x is null, else x!.f (one level of ?)
+x? / x!                       unwrap ?T / E!T, or TRAP (not propagation)
 ```
 
-Errors are usually unions. Combine them in one (`union { Io: IoError, Parse: ParseError }`)
+Errors are usually enums. Combine them in one (`enum { Io(IoError), Parse(ParseError) }`)
 and `try` lifts each into it. There are no exceptions. `trap("msg")` ends the program.
 To abort a whole operation, use an `esc` effect operation (§12.2).
 
@@ -220,26 +224,26 @@ hm :: import "std/collections/hash_map"
 str :: import "std/str"
 
 main :: fn() needs Alloc + Out {
-    names := list(string)
-    defer names.deinit()
-    names.push("grace")
-    names.extend([_]string("ada", "alan"))
-    names.sort()
-    print("{} {}\n", names.len, names.items)
+    names := list(string);
+    defer names.deinit();
+    names.push("grace");
+    names.extend([_]string("ada", "alan"));
+    names.sort();
+    print("{} {}\n", names.len, names.items);
 
-    counts := hm.hash_map(string, u32)
-    defer counts.deinit()
+    counts := hm.hash_map(string, u32);
+    defer counts.deinit();
     for w in str.fields("a b a c a") {
-        e := counts.entry(w, 0)
+        e := counts.entry(w, 0);
         e.value^ += 1
     }
-    print("a={} z={}\n", counts.get("a"), counts.get("z"))
+    print("a={} z={}\n", counts.get("a"), counts.get("z"));
 
-    msg := str.format("{}-{}", "x", 42)
-    defer free(msg)
-    buf := make(u8, 4)
-    defer free(buf)
-    buf.fill('.')
+    msg := str.format("{}-{}", "x", 42);
+    defer free(msg);
+    buf := make(u8, 4);
+    defer free(buf);
+    buf.fill('.');
     print("{} {}\n", msg, buf)
 }
 ```
@@ -269,7 +273,7 @@ x-42 ....
 - Arena: `a := arena.new(); defer a.deinit(); with a.allocator() { … }`.
 - `buf: [64]u8 = ---` is uninitialized. It is allowed only for plain data (numbers and
   arrays/structs of them; not bool, optionals, slices or pointers), and in generic code
-  only `where Plain(T)`. Otherwise write `[N]T(fill: x)`.
+  only `where Plain(T)`. Otherwise write `[N]T(..x)`.
 
 ## Functions and generics
 
@@ -280,12 +284,12 @@ Point :: struct { x, y: i32 }
 moved :: fn(p: Point, dx, dy: i32) -> Point => Point(x: p.x + dx, y: p.y + dy)
 
 grow :: fn(p: ^Point, by: i32 = 1) {
-    p.x += by
+    p.x += by;
     p.y += by
 }
 
 largest :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
-    best := xs.first() else return null
+    best := xs.first() or return null;
     for x in xs {
         if x > best { best = x }
     }
@@ -297,25 +301,25 @@ apply :: fn(xs: []i32, f: fn(x: i32) -> i32) {
 }
 
 Stack :: struct(T: type, N: usize) {
-    items: [N]T
-    len: usize = 0
+    items: [N]T,
+    len: usize = 0,
 }
 
 push :: fn(T: type, const N: usize, s: ^Stack(T, N), x: T) -> bool {
     if s.len is N { return false }
-    s.items[s.len] = x
-    s.len += 1
+    s.items[s.len] = x;
+    s.len += 1;
     return true
 }
 
 main :: fn() needs Out {
-    p := Point(x: 1, y: 2).moved(10, 0)
-    grow(&p, by: 5)
-    xs := [_]i32(3, 9, 4)
-    print("{} {} {}\n", p, largest(xs[..]), largest([_]string("b", "a")[..]))
-    k := 10
-    apply(xs[..], fn(x) => x * k)
-    s := Stack(string, 2)(items: [2]string(fill: ""))
+    p := Point(x: 1, y: 2).moved(10, 0);
+    grow(&p, by: 5);
+    xs := [_]i32(3, 9, 4);
+    print("{} {} {}\n", p, largest(xs[..]), largest([_]string("b", "a")[..]));
+    k := 10;
+    apply(xs[..], fn(x) => x * k);
+    s := Stack(string, 2)(items: [2]string(..""));
     print("{} {} {} {}\n", xs, s.push("a"), s.push("b"), s.push("c"))
 }
 ```
@@ -335,17 +339,18 @@ Point(x: 16, y: 7) 9 "b"
     positional.
 - A generic type's parameters are compile-time: `N: usize`. A function marks one with
   `const`: `const N: usize`. Functions on `Stack(T, N)` take `T` and `N` first, so methods work.
+  A type function names a type shape: `Grid :: fn(T: type, N: usize) -> type => [N][N]T`.
 - `fn(x) => x * k` captures by reference and cannot escape.
 
 ## Effects and iteration
 
 ```gamma
 Log :: effect {
-    log: fn(msg: string)
+    log: fn(msg: string),
 }
 
 connect :: fn(host: string) -> bool needs Log {
-    Log.log("connecting")
+    Log.log("connecting");
     return host.len > 0
 }
 
@@ -357,19 +362,19 @@ evens :: fn(limit: u32) needs Yield(u32) {
 }
 
 main :: fn() needs Alloc + Out {
-    lines := 0
+    lines := 0;
     counting :: handler Log {
         log(msg) => { lines += 1 }
-    }
-    ok := with counting { connect("example.org") }
+    };
+    ok := with counting { connect("example.org") };
     printing :: handler Log {
-        log(msg) => print("[log] {}\n", msg)
-    }
-    _ = with printing { connect("") }
-    print("{} {}\n", ok, lines)
+        log(msg) => print("[log] {}\n", msg),
+    };
+    _ = with printing { connect("") };
+    print("{} {}\n", ok, lines);
     for e in evens(7) { print("{} ", e) }
-    xs := collect(evens(5))
-    defer xs.deinit()
+    xs := collect(evens(5));
+    defer xs.deinit();
     print("\n{}\n", xs.items)
 }
 ```
@@ -419,9 +424,9 @@ true 1
 str :: import "std/str"
 
 test "parse and split" {
-    expect_eq(ok(str.parse_int(u32, "12")), 12)
-    parts := collect(str.split("a,b", ","))
-    defer parts.deinit()
+    expect_eq(ok(str.parse_int(u32, "12")), 12);
+    parts := collect(str.split("a,b", ","));
+    defer parts.deinit();
     expect_eq(parts.items, [_]string("a", "b")[..])
 }
 ```

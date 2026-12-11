@@ -6,13 +6,13 @@
 //! stats :: import "std/stats"
 //!
 //! test "summary and quantiles" {
-//!     xs := [_]f64(4, 1, 3, 2, 5)
-//!     s := stats.summarize(xs[..])
-//!     expect_eq(s.count, 5)
-//!     expect_eq(s.mean(), 3.0)
-//!     expect_eq(s.variance(), 2.5)                 // the sample variance, n - 1
-//!     xs[..].sort()
-//!     expect_eq(stats.median(xs[..]), 3.0)
+//!     xs := [_]f64(4, 1, 3, 2, 5);
+//!     s := stats.summarize(xs[..]);
+//!     expect_eq(s.count, 5);
+//!     expect_eq(s.mean(), 3.0);
+//!     expect_eq(s.variance(), 2.5);                // the sample variance, n - 1
+//!     xs[..].sort();
+//!     expect_eq(stats.median(xs[..]), 3.0);
 //!     expect_eq(stats.quantile(xs[..], 0.25), 2.0)
 //! }
 //! ```

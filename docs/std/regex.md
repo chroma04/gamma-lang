@@ -9,24 +9,24 @@ linear in the length of the text: no pattern makes matching slow.
 regex :: import "std/regex"
 
 test "find, capture and replace" {
-    re := ok(regex.compile("(?P<key>\\w+)=(\\d+)"))
-    defer re.deinit()
-    m := re.find("x a=1 b=22")!
-    expect_eq((m.start, m.end), (2, 5))
+    re := ok(regex.compile("(?P<key>\\w+)=(\\d+)"));
+    defer re.deinit();
+    m := re.find("x a=1 b=22")?;
+    expect_eq((m.start, m.end), (2, 5));
 
-    groups: [3]?regex.Match = [3]?regex.Match(..null)
-    expect(re.captures("b=22", groups[..]))
-    expect_eq(groups[1]?.text("b=22"), "b")
-    expect_eq(groups[2]?.text("b=22"), "22")
+    groups: [3]?regex.Match = [3]?regex.Match(..null);
+    expect(re.captures("b=22", groups[..]));
+    expect_eq(groups[1]?.text("b=22"), "b");
+    expect_eq(groups[2]?.text("b=22"), "22");
 
-    n := 0
+    n := 0;
     for _ in re.matches("a=1 b=2 c") { n += 1 }
-    expect_eq(n, 2)
+    expect_eq(n, 2);
 
-    out := list(u8)
-    defer out.deinit()
-    re.replace_all("a=1 b=2", "${key}:$2", &out)
-    expect_eq(out.items, "a:1 b:2")
+    out := list(u8);
+    defer out.deinit();
+    re.replace_all("a=1 b=2", "${key}:$2", &out);
+    expect_eq(out.items, "a:1 b:2");
     expect(regex.compile("a(b") is !.Syntax(_))
 }
 ```

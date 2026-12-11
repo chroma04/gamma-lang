@@ -50,20 +50,20 @@ This guide is for experienced programmers, especially C programmers, who want to
 ## A first taste
 
 ```gamma
-Shape :: union {
-    Circle: f32
-    Rect: (w: f32, h: f32)
-    Empty
+Shape :: enum {
+    Circle(f32),
+    Rect(w: f32, h: f32),
+    Empty,
 }
 
 area :: fn(s: Shape) -> f32 => match s {
-    .Circle(r)  => 3.14159 * r * r
-    .Rect(w, h) => w * h
-    .Empty      => 0
+    .Circle(r)  => 3.14159 * r * r,
+    .Rect(w, h) => w * h,
+    .Empty      => 0,
 }
 
 main :: fn() needs Out {
-    shapes := [_]Shape(.Circle(1.0), .Rect(w: 2, h: 3), .Empty)
+    shapes := [_]Shape(.Circle(1.0), .Rect(w: 2, h: 3), .Empty);
     for s in shapes {
         print("{} has area {}\n", s, area(s))
     }

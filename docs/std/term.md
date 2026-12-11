@@ -9,10 +9,10 @@ as ANSI escape sequences (ECMA-48 SGR and CSI), which every current terminal acc
 term :: import "std/term"
 
 main :: fn() needs Env + Err + Out {
-    p := term.painter()                         // colors only on a terminal
-    p.print(term.Style(fg: .Green, bold: true), "ok")
-    print(" 3 tests passed\n")
-    e := term.error_painter()                   // standard error may go elsewhere
+    p := term.painter();                        // colors only on a terminal
+    p.print(term.Style(fg: .Green, bold: true), "ok");
+    print(" 3 tests passed\n");
+    e := term.error_painter();                  // standard error may go elsewhere
     e.eprint(term.Style(fg: .Yellow), "warning: {} skipped\n", 1)
 }
 ```

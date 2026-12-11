@@ -8,19 +8,19 @@ JSON as in RFC 8259 (and ECMA-404): a parser into a value tree, and a writer.
 json :: import "std/json"
 
 test "parse and write JSON" {
-    doc := ok(json.parse("{\"name\": \"gamma\", \"tags\": [1, 2.5]}"))
-    defer doc.deinit()
-    expect_eq(doc.root.get("name")!, json.Value.String("gamma"))
-    out := list(u8)
-    defer out.deinit()
-    ok(json.write(&out, doc.root))                  // the tree again; 2 would indent it
-    expect_eq(string(out.items), "{\"name\":\"gamma\",\"tags\":[1,2.5]}")
-    out.clear()
-    w := json.writer(&out)                          // or build output directly
-    ok(w.begin_object())
-    ok(w.key("id"))
-    ok(w.write_int(7))
-    ok(w.end_object())
+    doc := ok(json.parse("{\"name\": \"gamma\", \"tags\": [1, 2.5]}"));
+    defer doc.deinit();
+    expect_eq(doc.root.get("name")?, json.Value.String("gamma"));
+    out := list(u8);
+    defer out.deinit();
+    ok(json.write(&out, doc.root));                 // the tree again; 2 would indent it
+    expect_eq(string(out.items), "{\"name\":\"gamma\",\"tags\":[1,2.5]}");
+    out.clear();
+    w := json.writer(&out);                         // or build output directly
+    ok(w.begin_object());
+    ok(w.key("id"));
+    ok(w.write_int(7));
+    ok(w.end_object());
     expect_eq(string(out.items), "{\"id\":7}")
 }
 ```

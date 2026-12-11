@@ -44,8 +44,13 @@ front end (decisions/089), so the move is gradual and `main` always builds.
    drop the `gamma migrate` line in ci.yml's "Tree-sitter grammar on generated programs"
    and the earlier-syntax skip in editors/tree-sitter-gamma/scripts/parse-corpus.sh);
    refresh the seed; CHANGELOG Breaking entry.
-6. Docs/guide code blocks, README, primer, editors' version-independent samples;
-   LSP; conformance tests from the new spec text.
+6. Code blocks of guide/README/primer/std.md/contributing/design docs and lib doc
+   comments: DONE s111 (scratchpad converter: each block through `gamma migrate`, then
+   `gamma check` on the marked block; doc_examples appends the marker until the flip).
+   LEFT: guide PROSE still names earlier forms (~170 hits: `else` fallbacks, `?.`,
+   `union` for tagged unions, `x!` on optionals, newline rules): grep docs/guide for
+   `else`, `?.`, `union`, `newline`; editors' version-independent samples; LSP;
+   conformance tests from the new spec text.
 
 ## 0. Compile-time memory safety (user-approved, decisions/084)
 - Phases 1-2 and phase 3 for `stale-element-pointer` done s98 (§15.6, §15.7,

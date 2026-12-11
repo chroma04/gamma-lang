@@ -12,8 +12,8 @@ nothing performs effects.
 ascii :: import "std/ascii"
 
 test "letters folded to lower case" {
-    out := list(u8)
-    defer out.deinit()
+    out := list(u8);
+    defer out.deinit();
     for c in "Hi, 2 U!" {
         if ascii.is_alpha(c) { out.push(ascii.to_lower(c)) }
     }

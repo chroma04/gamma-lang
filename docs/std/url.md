@@ -9,14 +9,14 @@ strings, and resolving a relative reference against a base.
 url :: import "std/url"
 
 test "parse a URL" {
-    u := ok(url.parse("http://example.com:8080/a%20b/c?q=1&lang=en#top"))
-    expect_eq(u.scheme, "http")
-    expect_eq(u.host, "example.com")
-    expect_eq(u.port, 8080)
-    expect_eq(u.path, "/a%20b/c")
-    buf: [16]u8 = ---
-    expect_eq(ok(url.decode(u.path, buf[..])), "/a b/c")
-    for key, value in url.query_pairs(u.query!) {
+    u := ok(url.parse("http://example.com:8080/a%20b/c?q=1&lang=en#top"));
+    expect_eq(u.scheme, "http");
+    expect_eq(u.host, "example.com");
+    expect_eq(u.port, 8080);
+    expect_eq(u.path, "/a%20b/c");
+    buf: [16]u8 = ---;
+    expect_eq(ok(url.decode(u.path, buf[..])), "/a b/c");
+    for key, value in url.query_pairs(u.query?) {
         if key is "lang" { expect_eq(value, "en") }
     }
 }

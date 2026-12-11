@@ -8,9 +8,9 @@ Base16 as in RFC 4648 section 8, two hexadecimal digits per byte.
 hex :: import "std/encoding/hex"
 
 test "hex" {
-    buf: [16]u8 = ---
-    expect_eq(hex.encode("Hi!", buf[..], false), "486921")
-    raw: [8]u8 = ---
+    buf: [16]u8 = ---;
+    expect_eq(hex.encode("Hi!", buf[..], false), "486921");
+    raw: [8]u8 = ---;
     expect_eq(string(ok(hex.decode("4869", raw[..]))), "Hi")
 }
 ```

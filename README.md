@@ -13,23 +13,23 @@ arena :: import "std/arena"
 
 // Counts the lines of a file. The signature says everything it touches.
 count_lines :: fn(path: string) -> IoError!usize needs Fs + Alloc {
-    text := try fs.read_all(path)          // memory from whatever allocator is current
-    defer free(text)
-    n: usize = 0
+    text := try fs.read_all(path);         // memory from whatever allocator is current
+    defer free(text);
+    n: usize = 0;
     for b in bytes(text) { if b is '\n' { n += 1 } }
     return n
 }
 
 main :: fn() -> IoError!() needs Fs + Alloc + Out {
-    scratch := arena.new()                 // you choose where memory comes from
-    defer scratch.deinit()
+    scratch := arena.new();                // you choose where memory comes from
+    defer scratch.deinit();
     with scratch.allocator() {
         print("{} lines\n", try count_lines("README.md"))
     }
 }
 
 test "counts lines" {                      // tests get an in-memory file system
-    ok(fs.write_all("notes.txt", "one\ntwo\n"))
+    ok(fs.write_all("notes.txt", "one\ntwo\n"));
     expect_eq(ok(count_lines("notes.txt")), 2)
 }
 ```

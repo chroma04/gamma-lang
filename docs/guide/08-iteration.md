@@ -16,9 +16,9 @@ It has a single `esc` operation, so a handler can resume the producer (let it co
 
 ```gamma
 countdown :: fn(start: u32) needs Yield(u32) {
-    n := start
+    n := start;
     while n > 0 {
-        yield(n)
+        yield(n);
         n -= 1
     }
 }
@@ -44,9 +44,9 @@ Ranges are ordinary values of the core types `Range(T)` and `RangeIncl(T)`, stru
 Span :: struct { name: string, r: Range(usize) }
 
 ranges_demo :: fn() needs Out {
-    word := "abcdefgh"
-    sp := Span(name: "mid", r: 2..5)
-    print("{} {}\n", sp.name, word[sp.r])      // mid cde
+    word := "abcdefgh";
+    sp := Span(name: "mid", r: 2..5);
+    print("{} {}\n", sp.name, word[sp.r]);     // mid cde
     for i in sp.r { print("{}\n", i) }           // 2, 3 and 4, one per line
     print("{}\n", 7 in sp.r)                     // false
 }
@@ -60,7 +60,7 @@ Writing an iterator is just writing the loop you want and calling `yield`. Compa
 
 ```gamma
 words :: fn(s: string) needs Yield(string) {
-    start := 0
+    start := 0;
     for i in 0..s.len {
         if s[i] is ' ' {
             if i > start { yield(s[start..i]) }
@@ -93,7 +93,7 @@ An iterator can also have other effects. Callers must handle those too:
 
 ```gamma
 numbered :: fn(n: u32) needs Yield(u32) + Out {
-    defer print("iterator cleaned up\n")
+    defer print("iterator cleaned up\n");
     for i in 1..=n { yield(i) }
 }
 
@@ -115,7 +115,7 @@ A `for` loop is an expression. Its type is the **return type of the iterator** (
 This is how iterators report failure. An iterator returns a result, and the surrounding code must deal with it, because a non-`()` value cannot be silently dropped:
 
 ```gamma
-Overflow :: union { TooMany }
+Overflow :: enum { TooMany }
 
 limited :: fn(xs: []const u32, cap: usize) -> Overflow!() needs Yield(u32) {
     if xs.len > cap { return !.TooMany }
@@ -124,11 +124,11 @@ limited :: fn(xs: []const u32, cap: usize) -> Overflow!() needs Yield(u32) {
 }
 
 total_of :: fn(xs: []const u32) -> Overflow!u32 {
-    sum := 0u32
+    sum := 0u32;
     try for x in limited(xs, 8) {
         if x is 0 { break () }           // stop early; the loop's value is a success
         sum += x
-    }
+    };
     return sum
 }
 ```
@@ -167,7 +167,7 @@ A comma-separated list of patterns in a `for` head is a tuple pattern without pa
 
 ```gamma
 index_of_word :: fn(text, target: string) -> ?usize {
-    i := 0
+    i := 0;
     for w in words(text) {
         if w is target { return i }
         i += 1
@@ -186,7 +186,7 @@ n := count(runes(text))                    // usize
 third := nth(str.split(row, ","), 2)       // ?string; stops the iterator there
 
 sum_of :: fn(T: type, it: fn() needs Yield(T)) -> T where Num(T) {
-    s: T = 0
+    s: T = 0;
     for x in it() { s += x }
     return s
 }
@@ -201,11 +201,11 @@ Internal iteration cannot advance two iterators at once: a `for` loop is in cont
 
 ```gamma
 dot :: fn(a, b: []const i32) -> i32 {
-    total := 0
-    ca := a.cursor()
-    cb := b.cursor()
-    while x := ca.next() {
-        y := cb.next() else break         // stop when the shorter one runs out
+    total := 0;
+    ca := a.cursor();
+    cb := b.cursor();
+    while x? := ca.next() {
+        y := cb.next() or break;        // stop when the shorter one runs out
         total += x * y
     }
     return total

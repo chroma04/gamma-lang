@@ -261,7 +261,8 @@ doc_example :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     block := try find_block(t, t.param);
     dir := try t.scratch(sanitize(str.format("doc-examples/{}", block.name)));
     file := kit.join(dir, "example.gm");
-    try t.write(file, block.code);
+    // The examples are in the revised syntax: the marker goes last, so that no line moves.
+    try t.write(file, str.format("{}// syntax: revised\n", block.code));
     if block.kind is .Error { return check_error(t, &block, dir) }
 
     out := try t.run(gamma_in(t, dir, [_]string("fmt", "--check", "example.gm")));

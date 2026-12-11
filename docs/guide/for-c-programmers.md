@@ -112,7 +112,7 @@ int main(void) {
 
 ```gamma
 main :: fn() needs Out {
-    total := 0
+    total := 0;
     for i in 0..10 { total += i }
     print("total = {}\n", total)
 }
@@ -141,9 +141,9 @@ Statements end at a newline, `;` is optional, and a line continues only when it 
 
 ```gamma
 main :: fn() -> u8 needs Out + Env {
-    args := Env.args()                       // like argv: args[0] is the program
-    name := if args.len > 1 { args[1] } else { "world" }
-    print("hello, {} ({} arguments)\n", name, args.len - 1)
+    args := Env.args();                      // like argv: args[0] is the program
+    name := if args.len > 1 { args[1] } else { "world" };
+    print("hello, {} ({} arguments)\n", name, args.len - 1);
     return 0
 }
 ```
@@ -158,7 +158,7 @@ C lets an inner declaration hide an outer one silently. Gamma does not, within a
 
 ```gamma error
 total_of :: fn(n: u32) -> u32 {
-    total := 0
+    total := 0;
     for i in 0..n {
         total := total + i      // error: `total` is already in scope
     }
@@ -172,9 +172,9 @@ Uninitialized storage is opt-in and limited to plain data:
 
 ```gamma
 main :: fn() needs Out {
-    buf: [8]u8 = ---                 // like `uint8_t buf[8];`, but you asked for it
-    buf.fill(7)
-    zeros := [4]i32(fill: 0)         // like `int zeros[4] = {0};`
+    buf: [8]u8 = ---;                // like `uint8_t buf[8];`, but you asked for it
+    buf.fill(7);
+    zeros := [4]i32(..0);        // like `int zeros[4] = {0};`
     print("{} {}\n", buf, zeros)
 }
 ```
@@ -207,12 +207,12 @@ You say what you mean:
 
 ```gamma
 main :: fn() needs Out {
-    small: u8 = 200
-    big: u32 = 300
-    wide := u32(small) + big            // lossless: u32(...) compiles only if every u8 fits
-    print("{}\n", wide)
-    print("{} {} {}\n", big.wrap(u8), big.sat(u8), big.checked(u8))
-    f := 3.7
+    small: u8 = 200;
+    big: u32 = 300;
+    wide := u32(small) + big;           // lossless: u32(...) compiles only if every u8 fits
+    print("{}\n", wide);
+    print("{} {} {}\n", big.wrap(u8), big.sat(u8), big.checked(u8));
+    f := 3.7;
     print("{} {}\n", f.trunc(i32), f.round(i32))
 }
 ```
@@ -238,9 +238,9 @@ Signed overflow in C is undefined, and compilers delete checks because of it. In
 
 ```gamma
 main :: fn() needs Out {
-    x: u8 = 250
-    print("{} {} {} {}\n", x +% 10, x +| 10, x +? 10, x +? 10 else 255)
-    hash: u32 = 2166136261
+    x: u8 = 250;
+    print("{} {} {} {}\n", x +% 10, x +| 10, x +? 10, x +? 10 or 255);
+    hash: u32 = 2166136261;
     for b in bytes("gamma") {
         hash = (hash ~ u32(b)) *% 16777619          // FNV-1a: wrapping is the point
     }
@@ -276,11 +276,11 @@ $ echo $?
 
 ```gamma
 main :: fn() needs Out {
-    flags: u32 = 0b1010
-    n: u32 = 3
-    print("{}\n", flags & 1 is 0)                      // (flags & 1) is 0
-    print("{}\n", flags & (1 << n) is not 0)           // bit 3 is set
-    print("{}\n", (flags | 1) ~ 0b11)                  // 0b1011 xor 0b0011
+    flags: u32 = 0b1010;
+    n: u32 = 3;
+    print("{}\n", flags & 1 is 0);                     // (flags & 1) is 0
+    print("{}\n", flags & (1 << n) is not 0);          // bit 3 is set
+    print("{}\n", (flags | 1) ~ 0b11);                 // 0b1011 xor 0b0011
     if flags > 5 and not (flags is 7) { print("big\n") }
 }
 ```
@@ -317,9 +317,9 @@ default:
 
 ```gamma
 classify :: fn(c: u8) -> u32 => match c {
-    'a', 'e', 'i', 'o', 'u' => 1
-    '0'..='9'               => 2
-    _                       => 0
+    'a' => 'e' => 'i' => 'o' => 'u' => 1,
+    '0'..='9'               => 2,
+    _                       => 0,
 }
 
 main :: fn() needs Out {
@@ -347,13 +347,13 @@ find :: fn(xs: []const i32, target: i32) -> ?usize {
 }
 
 main :: fn() needs Out {
-    data := [_]i32(4, 8, 15, 16, 23, 42)
-    if i := find(data[..], 15) {
+    data := [_]i32(4, 8, 15, 16, 23, 42);
+    if i? := find(data[..], 15) {
         print("found at {}\n", i)          // `i` is a usize, definitely present
     } else {
         print("not found\n")
     }
-    pos := find(data[..], 99) else 0
+    pos := find(data[..], 99) or 0;
     print("{}\n", pos)
 }
 ```
@@ -371,12 +371,12 @@ found at 2
 
 ```gamma
 main :: fn() needs Out {
-    grid := [3][3]u8(fill: [3]u8(fill: 1))
-    grid[1][2] = 0
+    grid := [3][3]u8(..[3]u8(..1));
+    grid[1][2] = 0;
     outer: for row in 0..3 {
         for col in 0..3 {
             if grid[row][col] is 0 {
-                print("zero at {},{}\n", row, col)
+                print("zero at {},{}\n", row, col);
                 break outer
             }
         }
@@ -415,17 +415,17 @@ out:
 Pair :: struct { a, b: []u8 }
 
 make_pair :: fn(n: usize) -> Pair needs Alloc {
-    a := make(u8, n)
-    errdefer free(a)                // only if we fail after this point
-    b := make(u8, n)
+    a := make(u8, n);
+    errdefer free(a);               // only if we fail after this point
+    b := make(u8, n);
     return Pair(a: a, b: b)
 }
 
 main :: fn() needs Alloc + Out {
-    p := make_pair(16)
-    defer free(p.a)
-    defer free(p.b)
-    print("{} {}\n", p.a.len, p.b.len)
+    p := make_pair(16);
+    defer free(p.a);
+    defer free(p.b);
+    print("{} {}\n", p.a.len, p.b.len);
     return
 }
 ```
@@ -454,33 +454,33 @@ A C `T *` means one of four things: a pointer to one object, the start of an arr
 
 ```gamma
 Node :: struct {
-    value: i32
-    next: ?^Node
+    value: i32,
+    next: ?^Node,
 }
 
 sum_list :: fn(head: ?^const Node) -> i32 {
-    total := 0
-    cur := head
-    while n := cur {                   // `n` is a ^const Node, never null
-        total += n.value
+    total := 0;
+    cur := head;
+    while n? := cur {                   // `n` is a ^const Node, never null
+        total += n.value;
         cur = n.next
     }
     return total
 }
 
 swap :: fn(a, b: ^i32) {
-    t := a^
-    a^ = b^
+    t := a^;
+    a^ = b^;
     b^ = t
 }
 
 main :: fn() needs Out {
-    c := Node(value: 3, next: null)
-    b := Node(value: 2, next: &c)
-    a := Node(value: 1, next: &b)
-    x: i32 = 1
-    y: i32 = 2
-    swap(&x, &y)
+    c := Node(value: 3, next: null);
+    b := Node(value: 2, next: &c);
+    a := Node(value: 1, next: &b);
+    x: i32 = 1;
+    y: i32 = 2;
+    swap(&x, &y);
     print("{} {} {}\n", sum_list(&a), x, y)
 }
 ```
@@ -493,13 +493,13 @@ Two conversions deserve a note. A pointer to an array coerces to a slice, and a 
 
 ```gamma error
 first_word :: fn() -> []u8 {
-    buf: [16]u8 = ---
+    buf: [16]u8 = ---;
     return buf[..]              // error: returns a slice of a local variable
 }
 
 reuse :: fn() -> u8 needs Alloc {
-    buf := make(u8, 16)
-    free(buf)
+    buf := make(u8, 16);
+    free(buf);
     return buf[0]               // error: `buf` is used after it was freed
 }
 ```
@@ -520,17 +520,17 @@ long sum(const int *p, size_t n) {
 
 ```gamma
 sum :: fn(xs: []const i32) -> i64 {
-    total: i64 = 0
+    total: i64 = 0;
     for x in xs { total += x }          // += widens a smaller right-hand side
     return total
 }
 
 main :: fn() needs Out {
-    data := [_]i32(5, 10, 15, 20, 25)
-    print("{}\n", sum(data[..]))
-    print("{}\n", sum(data[1..4]))
-    mid := data[1..4]
-    mid[0] = 100                        // a view: this writes through to `data`
+    data := [_]i32(5, 10, 15, 20, 25);
+    print("{}\n", sum(data[..]));
+    print("{}\n", sum(data[1..4]));
+    mid := data[1..4];
+    mid[0] = 100;                       // a view: this writes through to `data`
     print("{} {}\n", data, data.get(9))
 }
 ```
@@ -551,13 +551,13 @@ In a Fast build an out-of-bounds index is undefined behavior again, as in C, bec
 
 ```gamma
 checksum :: fn(p: [^]const u8, n: usize) -> u32 {
-    total: u32 = 0
+    total: u32 = 0;
     for b in p[0..n] { total = total +% u32(b) }     // checked from here on
     return total
 }
 
 main :: fn() needs Out {
-    msg := "gamma"
+    msg := "gamma";
     print("{}\n", checksum(msg.ptr, msg.len))
 }
 ```
@@ -572,13 +572,13 @@ A `string` is a `[]const u8`: a length and a pointer to (usually UTF-8) bytes in
 
 ```gamma
 main :: fn() needs Out {
-    s := "key=value"
-    eq := 0
+    s := "key=value";
+    eq := 0;
     for i, c in enumerate(s) {
         if c is '=' { eq = i }
     }
-    key := s[0..eq]
-    value := s[eq + 1..]
+    key := s[0..eq];
+    value := s[eq + 1..];
     print("[{}] [{}] {} {}\n", key, value, key is "key", s.len)
 }
 ```
@@ -597,26 +597,26 @@ Layout is C's: fields in declaration order, each aligned to its own alignment, t
 
 ```gamma
 Header :: struct {
-    magic: u32
-    version: u16
-    flags: u16
-    length: u64
+    magic: u32,
+    version: u16,
+    flags: u16,
+    length: u64,
 }
 
 @static_assert(@size_of(Header) is 16, "Header must match the on-disk format")
 @static_assert(@offset_of(Header, length) is 8, "length must be 8-byte aligned")
 
 Config :: struct {
-    name: string
-    retries: u32 = 3                  // defaults must be constant
-    verbose: bool = false
+    name: string,
+    retries: u32 = 3,                  // defaults must be constant
+    verbose: bool = false,
 }
 
 main :: fn() needs Out {
-    h := Header(magic: 0x474D4C, version: 1, flags: 0, length: 4096)
-    c := Config(name: "test")
-    d := Config(..c, verbose: true)   // this value, with one field changed
-    print("{} {} {}\n", h.length, c.retries, d.verbose)
+    h := Header(magic: 0x474D4C, version: 1, flags: 0, length: 4096);
+    c := Config(name: "test");
+    d := Config(..c, verbose: true);  // this value, with one field changed
+    print("{} {} {}\n", h.length, c.retries, d.verbose);
     print("{}\n", @size_of(Header))
 }
 ```
@@ -647,20 +647,20 @@ float area(const struct Shape *s) {
 ```
 
 ```gamma
-Shape :: union {
-    Circle: f32
-    Rect: (w: f32, h: f32)
-    Empty
+Shape :: enum {
+    Circle(f32),
+    Rect(w: f32, h: f32),
+    Empty,
 }
 
 area :: fn(s: Shape) -> f32 => match s {
-    .Circle(r)  => 3.14159 * r * r
-    .Rect(w, h) => w * h
-    .Empty      => 0
+    .Circle(r)  => 3.14159 * r * r,
+    .Rect(w, h) => w * h,
+    .Empty      => 0,
 }
 
 main :: fn() needs Out {
-    shapes := [_]Shape(.Circle(1.0), .Rect(w: 2, h: 3), .Empty)
+    shapes := [_]Shape(.Circle(1.0), .Rect(w: 2, h: 3), .Empty);
     for s in shapes { print("{} has area {}\n", s, area(s)) }
 }
 ```
@@ -678,15 +678,15 @@ You cannot read the wrong payload, because the only way in is a pattern that nam
 An enum is a union with no payloads. The tag type and the values can be given, which is what you want for numbers that come from a protocol or from C:
 
 ```gamma
-Color :: union(u8) { Red = 1, Green = 2, Blue = 4 }
+Color :: enum u8 { Red = 1, Green = 2, Blue = 4 }
 
 NAMES :: [Color]string(Red: "red", Green: "green", Blue: "blue")
 
 main :: fn() needs Out {
-    c := Color.Green
-    print("{} {} {}\n", NAMES[c], u8(c), @variants(Color).len)
+    c := Color.Green;
+    print("{} {} {}\n", NAMES[c], u8(c), @variants(Color).len);
     for v in @variants(Color) { print("{}={} ", NAMES[v], u8(v)) }
-    print("\n")
+    print("\n");
     print("{} {}\n", Color.from_tag(4), Color.from_tag(3))
 }
 ```
@@ -723,14 +723,14 @@ int parse_port(const char *s, uint16_t *out) {
 ```
 
 ```gamma
-ParseError :: union { Empty, BadDigit: usize, TooBig }
+ParseError :: enum { Empty, BadDigit(usize), TooBig }
 
 parse_port :: fn(s: string) -> ParseError!u16 {
     if s.len is 0 { return !.Empty }
-    n: u16 = 0
+    n: u16 = 0;
     for i, c in enumerate(s) {
         if c not in '0'..='9' { return !.BadDigit(i) }
-        n = n *? 10 +? u16(c - '0') else return !.TooBig
+        n = n *? 10 +? u16(c - '0') or return !.TooBig
     }
     return n
 }
@@ -738,10 +738,10 @@ parse_port :: fn(s: string) -> ParseError!u16 {
 main :: fn() needs Out {
     for text in [_]string("8080", "", "80x", "99999") {
         match parse_port(text) {
-            !.Empty        => print("empty\n")
-            !.BadDigit(at) => print("bad digit at {}\n", at)
-            !.TooBig       => print("too big\n")
-            port           => print("port {}\n", port)
+            !.Empty        => print("empty\n"),
+            !.BadDigit(at) => print("bad digit at {}\n", at),
+            !.TooBig       => print("too big\n"),
+            port!          => print("port {}\n", port),
         }
     }
 }
@@ -761,9 +761,9 @@ The success value is returned as a value, not through an out-parameter; `!e` bui
 `try x` unwraps a success and otherwise returns the error from the enclosing function, running its `defer` and `errdefer` statements on the way:
 
 ```gamma
-ParseError :: union { Empty, BadDigit: usize }
+ParseError :: enum { Empty, BadDigit(usize) }
 
-ConfigError :: union { Parse: ParseError, Missing }
+ConfigError :: enum { Parse(ParseError), Missing }
 
 digits :: fn(s: string) -> ParseError!usize {
     if s.len is 0 { return !.Empty }
@@ -774,14 +774,14 @@ digits :: fn(s: string) -> ParseError!usize {
 }
 
 count_digits :: fn(text: ?string) -> ConfigError!usize {
-    s := text else return !.Missing
+    s := text or return !.Missing;
     return try digits(s)               // a ParseError becomes ConfigError.Parse
 }
 
 main :: fn() -> ConfigError!() needs Out {
-    print("{}\n", try count_digits("8080"))
-    print("{}\n", count_digits(null))
-    print("{}\n", count_digits("80x"))
+    print("{}\n", try count_digits("8080"));
+    print("{}\n", count_digits(null));
+    print("{}\n", count_digits("80x"));
     return
 }
 ```
@@ -813,19 +813,19 @@ C's `malloc` is available to any function without saying so. In Gamma, allocatio
 Point :: struct { x, y: i32 }
 
 demo :: fn() needs Alloc + Out {
-    p := new(Point(x: 1, y: 2))
-    defer destroy(p)
-    p.x += 10
+    p := new(Point(x: 1, y: 2));
+    defer destroy(p);
+    p.x += 10;
 
-    buf := make(u8, 64)
-    defer free(buf)
-    buf.fill(0)
+    buf := make(u8, 64);
+    defer free(buf);
+    buf.fill(0);
 
-    names := list(string)
-    defer names.deinit()
-    names.push("ada")
-    names.push("grace")
-    print("{} {} {} {}\n", p.x, buf.len, names.len, names.items)
+    names := list(string);
+    defer names.deinit();
+    names.push("ada");
+    names.push("grace");
+    print("{} {} {} {}\n", p.x, buf.len, names.len, names.items);
     return
 }
 
@@ -849,18 +849,18 @@ arena :: import "std/arena"
 fixed_buffer :: import "std/fixed_buffer"
 
 main :: fn() needs Alloc + Out {
-    a := arena.new()                     // chunks come from the current allocator
-    defer a.deinit()                     // releases everything at once
+    a := arena.new();                    // chunks come from the current allocator
+    defer a.deinit();                    // releases everything at once
     with a.allocator() {
-        words := list(u32)               // no deinit: the arena owns the memory
+        words := list(u32);              // no deinit: the arena owns the memory
         for i in 0..1000 { words.push(i) }
         print("{}\n", words.len)
     }
 
-    store: [256]u8 = ---
-    fb := fixed_buffer.over(store[..])   // allocates from a buffer you own
+    store: [256]u8 = ---;
+    fb := fixed_buffer.over(store[..]);  // allocates from a buffer you own
     with fb.allocator() {
-        small := list(u8)
+        small := list(u8);
         for i in 0..100 { small.push(i.to(u8)) }
         print("{} {}\n", small.len, out_of_memory(fn() { _ = make(u8, 1000) }))
     }
@@ -904,35 +904,35 @@ void connect(const char *host, log_fn log, void *ctx) {
 ```
 
 ```gamma
-Level :: union { Debug, Info, Error }
+Level :: enum { Debug, Info, Error }
 
 Log :: effect {
-    log: fn(level: Level, msg: string)
+    log: fn(level: Level, msg: string),
 }
 
 connect :: fn(host: string) -> bool needs Log {
-    Log.log(.Info, "connecting")
+    Log.log(.Info, "connecting");
     if host.len is 0 {
-        Log.log(.Error, "empty host")
+        Log.log(.Error, "empty host");
         return false
     }
-    Log.log(.Debug, "connected")
+    Log.log(.Debug, "connected");
     return true
 }
 
 main :: fn() needs Out {
     printer :: handler Log {
-        log(level, msg) => print("[{}] {}\n", level, msg)
-    }
-    ok := with printer { connect("example.org") }
-    print("ok = {}\n", ok)
+        log(level, msg) => print("[{}] {}\n", level, msg),
+    };
+    ok := with printer { connect("example.org") };
+    print("ok = {}\n", ok);
 
-    errors := 0
+    errors := 0;
     counter :: handler Log {
         log(level, msg) => {
             if level is .Error { errors += 1 }
         }
-    }
+    };
     with counter { _ = connect("") }
     print("errors = {}\n", errors)
 }
@@ -957,7 +957,7 @@ An `esc` operation can exit the `with` that installed its handler, unwinding the
 
 ```gamma
 Abort :: effect {
-    abort: esc(code: u32) -> never
+    abort: esc(code: u32) -> never,
 }
 
 digit :: fn(c: u8) -> u32 needs Abort {
@@ -966,23 +966,23 @@ digit :: fn(c: u8) -> u32 needs Abort {
 }
 
 total :: fn(s: string) -> u32 needs Abort + Out {
-    defer print("cleanup\n")
-    sum := 0u32
+    defer print("cleanup\n");
+    sum := 0u32;
     for c in bytes(s) { sum += digit(c) }
     return sum
 }
 
 main :: fn() needs Out {
-    failed := false
+    failed := false;
     stop :: handler Abort {
         abort(code) => {
-            failed = true
+            failed = true;
             break                       // leave the `with` below
         }
-    }
+    };
     with stop {
-        print("{}\n", total("123"))
-        print("{}\n", total("12x"))
+        print("{}\n", total("123"));
+        print("{}\n", total("12x"));
         print("not reached\n")
     }
     print("failed: {}\n", failed)
@@ -1008,7 +1008,7 @@ C iterates arrays with an index and everything else by one of two awkward routes
 
 ```gamma
 words :: fn(s: string) needs Yield(string) {
-    start := 0
+    start := 0;
     for i in 0..s.len {
         if s[i] is ' ' {
             if i > start { yield(s[start..i]) }
@@ -1052,16 +1052,16 @@ Gamma has no preprocessor, no macros and no separate `constexpr` sublanguage. Th
 
 ```gamma
 crc_table :: fn(poly: u32) -> [256]u32 {
-    table: [256]u32 = ---
-    n: u32 = 0
+    table: [256]u32 = ---;
+    n: u32 = 0;
     while n < 256 {
-        c := n
-        k: u32 = 0
+        c := n;
+        k: u32 = 0;
         while k < 8 {
-            c = if c & 1 is 1 { (c >> 1) ~ poly } else { c >> 1 }
+            c = if c & 1 is 1 { (c >> 1) ~ poly } else { c >> 1 };
             k += 1
         }
-        table[n] = c
+        table[n] = c;
         n += 1
     }
     return table
@@ -1070,14 +1070,14 @@ crc_table :: fn(poly: u32) -> [256]u32 {
 CRC_TABLE :: crc_table(0xEDB88320)        // computed by the compiler
 
 crc32 :: fn(data: string) -> u32 {
-    crc: u32 = 0xFFFFFFFF
+    crc: u32 = 0xFFFFFFFF;
     for b in bytes(data) {
         crc = (crc >> 8) ~ CRC_TABLE[(crc ~ u32(b)) & 0xFF]
     }
     return crc ~ 0xFFFFFFFF
 }
 
-when target.ptr_bits is 64 {
+when @target.ptr_bits is 64 {
     Word :: u64
 } else {
     Word :: u32
@@ -1151,23 +1151,23 @@ libc :: foreign "c" {
 }
 
 compare_i32 :: fn(a, b: rawptr) -> c.c_int {
-    x := a.cast(^const i32)^
-    y := b.cast(^const i32)^
+    x := a.cast(^const i32)^;
+    y := b.cast(^const i32)^;
     if x < y { return -1 }
     if x > y { return 1 }
     return 0
 }
 
 main :: fn() needs Out + Sys {
-    print("{} {}\n", libc.strlen(c"hello"), libc.abs(-42))
-    nums := [_]i32(42, -7, 19, 0, 3)
-    libc.qsort(&nums, nums.len, @size_of(i32), compare_i32)
-    print("{}\n", nums)
+    print("{} {}\n", libc.strlen(c"hello"), libc.abs(-42));
+    nums := [_]i32(42, -7, 19, 0, 3);
+    libc.qsort(&nums, nums.len, @size_of(i32), compare_i32);
+    print("{}\n", nums);
 
-    buf: [32]u8 = ---
-    n: c.c_int = 7
-    len := libc.snprintf(&buf, buf.len, c"%d items", n)
-    print("{}\n", buf[0..(len.checked(usize) else 0)])
+    buf: [32]u8 = ---;
+    n: c.c_int = 7;
+    len := libc.snprintf(&buf, buf.len, c"%d items", n);
+    print("{}\n", buf[0..(len.checked(usize) or 0)])
 }
 ```
 
@@ -1184,13 +1184,13 @@ The pieces you know from C appear in a more explicit form. A `c"..."` literal is
 ```gamma
 #export("gm_checksum")
 checksum :: fn(data: [^]const u8, len: usize) -> u32 {
-    sum: u32 = 0
+    sum: u32 = 0;
     for b in data[0..len] { sum = sum +% u32(b) }
     return sum
 }
 
 main :: fn() needs Out {
-    msg := "gamma"
+    msg := "gamma";
     print("{}\n", checksum(msg.ptr, msg.len))
 }
 ```
@@ -1207,28 +1207,28 @@ On the C side that is `uint32_t gm_checksum(const uint8_t *data, size_t len);`. 
 c :: import "std/c"
 
 WireHeader :: #packed struct {          // __attribute__((packed))
-    tag: u8
-    length: u32
+    tag: u8,
+    length: u32,
 }
 
 Page :: #align(4096) struct {           // _Alignas(4096)
-    bytes: [4096]u8
+    bytes: [4096]u8,
 }
 
 Mode :: #bits(u16) struct {             // a bit-field with defined layout
-    read, write, exec: bool
-    kind: u4
-    _: u9
+    read, write, exec: bool,
+    kind: u4,
+    _: u9,
 }
 
-Word :: #c_union union {                // a real, untagged union
-    as_u32: u32
-    as_f32: f32
+Word :: union {                // a real, untagged union
+    as_u32: u32,
+    as_f32: f32,
 }
 
 main :: fn() needs Out {
-    m := Mode(read: true, write: true, exec: false, kind: 3)
-    w := Word(as_f32: 1.0)
+    m := Mode(read: true, write: true, exec: false, kind: 3);
+    w := Word(as_f32: 1.0);
     print("{} {} {} {}\n", @size_of(WireHeader), @align_of(Page), u16(m), w.as_u32)
 }
 ```
@@ -1256,7 +1256,7 @@ myapp/
 geom :: import "./geom"             // a path starting with ./ is relative to this file
 
 total :: fn(s: []const geom.Shape) -> f32 {
-    sum: f32 = 0
+    sum: f32 = 0;
     for x in s { sum += geom.area(x) }
     return sum
 }
@@ -1271,14 +1271,14 @@ The standard library is split in two tiers: the core (everything predeclared: `p
 C tests are a separate program with a framework you picked, a Makefile target and global state to reset. In Gamma a `test` declaration lives next to the code, `gamma test` builds and runs them, and each test gets its own handlers: output is captured, the clock and the file system are fake, the allocator checks for leaks, and a failure runs the test's `defer` statements.
 
 ```gamma test
-ParseError :: union { Empty, BadDigit: usize, TooBig }
+ParseError :: enum { Empty, BadDigit(usize), TooBig }
 
 parse_port :: fn(s: string) -> ParseError!u16 {
     if s.len is 0 { return !.Empty }
-    n: u16 = 0
+    n: u16 = 0;
     for i, c in enumerate(s) {
         if c not in '0'..='9' { return !.BadDigit(i) }
-        n = n *? 10 +? u16(c - '0') else return !.TooBig
+        n = n *? 10 +? u16(c - '0') or return !.TooBig
     }
     return n
 }
@@ -1288,15 +1288,15 @@ test "parse accepts digits" {
 }
 
 test "parse reports where it went wrong" {
-    expect(parse_port("12a") is !.BadDigit(2))
-    expect(parse_port("") is !.Empty)
+    expect(parse_port("12a") is !.BadDigit(2));
+    expect(parse_port("") is !.Empty);
     expect(parse_port("70000") is !.TooBig)
 }
 
 test "no leaks" {
-    names := list(string)
-    defer names.deinit()
-    names.push("ada")
+    names := list(string);
+    defer names.deinit();
+    names.push("ada");
     expect_eq(names.len, 1)
 }
 ```
@@ -1351,8 +1351,8 @@ mask :: fn(n: u32) -> u32 {
 
 ```gamma error
 Node :: struct {
-    value: i32
-    next: ?^Node
+    value: i32,
+    next: ?^Node,
 }
 
 second :: fn(n: ^Node) -> i32 {
@@ -1363,12 +1363,12 @@ second :: fn(n: ^Node) -> i32 {
 **Falling through, or forgetting a case:**
 
 ```gamma error
-Dir :: union { N, E, S, W }
+Dir :: enum { N, E, S, W }
 
 name :: fn(d: Dir) -> string => match d {   // error: not exhaustive: missing .W
-    .N => "north"
-    .E => "east"
-    .S => "south"
+    .N => "north",
+    .E => "east",
+    .S => "south",
 }
 ```
 
@@ -1376,7 +1376,7 @@ name :: fn(d: Dir) -> string => match d {   // error: not exhaustive: missing .W
 
 ```gamma error
 make :: fn() -> ^i32 {
-    x: i32 = 5
+    x: i32 = 5;
     return &x               // error: returns the address of a local variable
 }
 ```

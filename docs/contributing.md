@@ -202,8 +202,8 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
 
 every_command_takes_help :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     for cmd in ([_]string("check", "run", "fmt")) {
-        out := try t.run(t.gamma([_]string(cmd, "--help")))
-        try t.check(out.success(), "`gamma {} --help` failed:\n{}", cmd, out.err)
+        out := try t.run(t.gamma([_]string(cmd, "--help")));
+        try t.check(out.success(), "`gamma {} --help` failed:\n{}", cmd, out.err);
         try t.expect_contains("the help", out.out, "usage: gamma")
     }
     return
@@ -230,7 +230,7 @@ for which tests run where are documented in the header comment of
 //! dump
 
 main :: fn() {
-    x := 1 + 2 * 3
+    x := 1 + 2 * 3;
     y := a & b | c          //~ ERROR cannot mix
 }
 ```

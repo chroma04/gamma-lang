@@ -54,7 +54,7 @@ at :: fn(xs: []const i32, i: usize) -> i32 {
     return xs[i]                     // traps if i >= xs.len (UB in Fast)
 }
 
-at_or_zero :: fn(xs: []const i32, i: usize) -> i32 => xs.get(i) else 0
+at_or_zero :: fn(xs: []const i32, i: usize) -> i32 => xs.get(i) or 0
 
 add_checked :: fn(a, b: u8) -> u8 => a + b       // traps on overflow
 add_wrap    :: fn(a, b: u8) -> u8 => a +% b      // wraps: 250 + 10 is 4
@@ -95,9 +95,9 @@ Running out of stack is a trap too, reported as `stack overflow`, however large 
 
 ```gamma
 level_name :: fn(n: u8) -> string => match n {
-    0 => "low"
-    1 => "high"
-    _ => trap("level out of range")
+    0 => "low",
+    1 => "high",
+    _ => trap("level out of range"),
 }
 ```
 
@@ -105,7 +105,7 @@ level_name :: fn(n: u8) -> string => match n {
 
 ```gamma
 first_of :: fn(xs: []const u8) -> u8 {
-    assert(xs.len > 0, "first_of needs a non-empty slice")
+    assert(xs.len > 0, "first_of needs a non-empty slice");
     return xs[0]
 }
 ```
@@ -130,26 +130,26 @@ check_sorted :: fn(xs: []const i32) needs Test {
 }
 
 test "sort" {
-    xs := [_]i32(3, 1, 2)
-    xs[..].sort()
-    check_sorted(xs[..])
-    n := ok(str.parse_int(i32, "42"))
+    xs := [_]i32(3, 1, 2);
+    xs[..].sort();
+    check_sorted(xs[..]);
+    n := ok(str.parse_int(i32, "42"));
     expect_eq(n, 42)
 }
 ```
 
 ```gamma
 test "saturating arithmetic" {
-    x: u8 = 250
-    expect(x +| 10 is 255)
-    expect(x +% 10 is 4)
+    x: u8 = 250;
+    expect(x +| 10 is 255);
+    expect(x +% 10 is 4);
     expect(x +? 10 is null)
 }
 
 test "narrowing conversions" {
-    big: u32 = 300
-    expect(big.checked(u8) is null)
-    expect(big.sat(u8) is 255)
+    big: u32 = 300;
+    expect(big.checked(u8) is null);
+    expect(big.sat(u8) is 255);
     expect(big.wrap(u8) is 44)
 }
 ```
@@ -194,8 +194,8 @@ A Safe build (§18.7) performs every check of a Checked build and also checks ev
 
 ```gamma
 main :: fn() needs Out + Alloc {
-    p := new(T: i32, 7)
-    destroy(p)
+    p := new(T: i32, 7);
+    destroy(p);
     print("{}\n", p^)    // Checked: undefined behavior. Safe: traps.
 }
 ```

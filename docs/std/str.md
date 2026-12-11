@@ -20,10 +20,10 @@ this module does not repeat them.
 str :: import "std/str"
 
 test "lines and numbers" {
-    n: usize = 0
+    n: usize = 0;
     for line in str.lines("a\nb\n") { n += line.len }
-    expect_eq(n, 2)
-    expect_eq(ok(str.parse_int(u32, "0xff")), 255)
+    expect_eq(n, 2);
+    expect_eq(ok(str.parse_int(u32, "0xff")), 255);
     expect_eq(ok(str.parse_float(f64, "6.02e23")), 6.02e23)
 }
 ```

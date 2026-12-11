@@ -17,7 +17,7 @@ Automatic storage works exactly as in C, and so does the danger: a pointer to a 
 
 ```gamma
 bad_slice :: fn() -> []u8 {
-    local: [16]u8 = ---
+    local: [16]u8 = ---;
     return local[..]          // error: returns a slice of a local variable
 }
 ```
@@ -28,15 +28,15 @@ Many programs need no heap at all. A fixed buffer on the stack is an ordinary ar
 
 ```gamma
 format_into :: fn(out: []u8) -> usize {
-    msg :: "ok"
-    n := msg.len
+    msg :: "ok";
+    n := msg.len;
     if n > out.len { n = out.len }
-    out[0..n].copy_from(msg[0..n])
+    out[0..n].copy_from(msg[0..n]);
     return n
 }
 
 stack_demo :: fn() -> usize {
-    scratch: [64]u8 = ---
+    scratch: [64]u8 = ---;
     return format_into(scratch[..])
 }
 ```
@@ -63,15 +63,15 @@ Each of these returns what it allocated; running out of memory is handled elsewh
 Point :: struct { x, y: i32 }
 
 heap_demo :: fn() needs Alloc + Out {
-    p := new(Point(x: 1, y: 2))
-    defer destroy(p)                    // release on every path out
-    p.x += 10
+    p := new(Point(x: 1, y: 2));
+    defer destroy(p);                   // release on every path out
+    p.x += 10;
 
-    buf := make(u8, 256)            // uninitialized; fine for plain data
-    defer free(buf)
-    buf.fill(0)
+    buf := make(u8, 256);           // uninitialized; fine for plain data
+    defer free(buf);
+    buf.fill(0);
 
-    print("{} {}\n", p.x, buf.len)    // 11 256
+    print("{} {}\n", p.x, buf.len);   // 11 256
     return
 }
 ```
@@ -110,11 +110,11 @@ make_in :: fn(a: Allocator, n: usize) -> []u8 needs Alloc {
 
 ```gamma
 scratch_demo :: fn(arena: Allocator) needs Alloc {
-    names := list(string)               // captures the current allocator: the heap
-    defer names.deinit()
+    names := list(string);              // captures the current allocator: the heap
+    defer names.deinit();
     with arena {
-        tmp := make(u8, 256)        // from the arena
-        tmp.fill(0)
+        tmp := make(u8, 256);       // from the arena
+        tmp.fill(0);
         names.push("ada")           // still grows on the heap
     }
     return
@@ -135,10 +135,10 @@ When an allocator cannot provide a block, the function that asked performs `Allo
 ```gamma
 serve_one :: fn(req: Request, res: ^Response) -> bool needs Alloc {
     return with (handler Alloc {
-        current() => Alloc.current()
-        exhausted(size, align) => break false   // answer 500 instead
+        current() => Alloc.current(),
+        exhausted(size, align) => break false,   // answer 500 instead
     }) {
-        handle(req, res)
+        handle(req, res);
         true
     }
 }
@@ -154,11 +154,11 @@ This makes **one arena per phase** the natural shape for most programs, which al
 arena :: import "std/arena"
 
 main :: fn() needs Alloc + Out {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        ws := words("one two three")    // a List(string) built with push, never freed
-        print("{} {}\n", ws.len, ws.last() else "")
+        ws := words("one two three");   // a List(string) built with push, never freed
+        print("{} {}\n", ws.len, ws.last() or "")
     }
 }
 ```
@@ -171,28 +171,28 @@ The core library provides one container, `List(T)`, the growable array; the stan
 hm :: import "std/collections/hash_map"
 
 list_demo :: fn() needs Alloc + Out {
-    names := list(string)               // constructed with the current allocator
-    defer names.deinit()
-    names.push("ada")                   // grows from the allocator the list captured
-    names.push("grace")
+    names := list(string);              // constructed with the current allocator
+    defer names.deinit();
+    names.push("ada");                  // grows from the allocator the list captured
+    names.push("grace");
     for name in names {                 // a list is used as its items
         print("{}\n", name)
     }
-    if last := names.pop() {            // pop returns ?T
+    if last? := names.pop() {            // pop returns ?T
         print("popped {}\n", last)
     }
     return
 }
 
 map_demo :: fn() needs Alloc + Out {
-    ages := hm.hash_map(string, u32)
-    defer ages.deinit()
-    ages.put("ada", 36)
-    ages.put("grace", 45)
-    if age := ages.get("ada") {         // get returns ?V
+    ages := hm.hash_map(string, u32);
+    defer ages.deinit();
+    ages.put("ada", 36);
+    ages.put("grace", 45);
+    if age? := ages.get("ada") {         // get returns ?V
         print("ada is {}\n", age)
     }
-    _ = ages.remove("grace")            // remove returns the old value, if any
+    _ = ages.remove("grace");           // remove returns the old value, if any
     return
 }
 ```
@@ -273,48 +273,48 @@ Handle :: struct { index: u32, gen: u32 }
 Slot :: struct(T: type) { gen: u32, value: ?T }
 
 Pool :: struct(T: type) {
-    slots: List(Slot(T))
-    free: List(u32)
+    slots: List(Slot(T)),
+    free: List(u32),
 }
 
 pool :: fn(T: type) -> Pool(T) needs Alloc => Pool(T)(slots: list(Slot(T)), free: list(u32))
 
 deinit :: fn(T: type, p: ^Pool(T)) {
-    p.slots.deinit()
+    p.slots.deinit();
     p.free.deinit()
 }
 
 add :: fn(T: type, p: ^Pool(T), v: T) -> Handle needs Alloc {
-    if i := p.free.pop() {
-        p.slots[i].value = v
+    if i? := p.free.pop() {
+        p.slots[i].value = v;
         return Handle(index: i, gen: p.slots[i].gen)
     }
-    p.slots.push(Slot(T)(gen: 0, value: v))
+    p.slots.push(Slot(T)(gen: 0, value: v));
     return Handle(index: (p.slots.len - 1).to(u32), gen: 0)
 }
 
 /// The value of `h`, or null once it was removed (even if its slot was reused).
 get :: fn(T: type, p: ^const Pool(T), h: Handle) -> ?T {
-    s := p.slots.get(usize(h.index)) else return null
+    s := p.slots.get(usize(h.index)) or return null;
     if s.gen is not h.gen { return null }
     return s.value
 }
 
 remove :: fn(T: type, p: ^Pool(T), h: Handle) needs Alloc {
     if p.get(h) is null { return }
-    p.slots[h.index] = Slot(T)(gen: h.gen +% 1, value: null)
+    p.slots[h.index] = Slot(T)(gen: h.gen +% 1, value: null);
     p.free.push(h.index)
 }
 
 test "a handle to a removed value is stale" {
-    p := pool(string)
-    defer p.deinit()
-    ada := p.add("ada")
-    p.remove(ada)
-    alan := p.add("alan")
-    expect(alan.index is ada.index)
-    expect(p.get(ada) is null)
-    expect(p.get(alan)! is "alan")
+    p := pool(string);
+    defer p.deinit();
+    ada := p.add("ada");
+    p.remove(ada);
+    alan := p.add("alan");
+    expect(alan.index is ada.index);
+    expect(p.get(ada) is null);
+    expect(p.get(alan)? is "alan")
 }
 ```
 
@@ -328,9 +328,9 @@ It also makes leak checking practical. Tests run with a heap that notices leaks,
 
 ```gamma
 test "list of names" {
-    names := list(string)
-    defer names.deinit()
-    names.push("ada")
+    names := list(string);
+    defer names.deinit();
+    names.push("ada");
     expect(names.len is 1)
 }
 ```
@@ -347,17 +347,17 @@ When an object's lifetime ends, by `free`, `destroy` or the end of a local's sco
 
 ```gamma
 shouted :: fn(name: string) -> string needs Alloc {
-    buf := dupe(name)
-    defer free(buf)
-    buf[0] = '*'
+    buf := dupe(name);
+    defer free(buf);
+    buf[0] = '*';
     return buf[1..]           // error: returned, but the deferred `free` frees `buf` first
 }
 
 reuse :: fn() needs Alloc + Out {
-    buf := make(u8, 16)
-    free(buf)
-    print("{}\n", buf.len)   // fine: the length of a dead slice
-    buf[0] = 1                // error: `buf` is used after it was freed
+    buf := make(u8, 16);
+    free(buf);
+    print("{}\n", buf.len);  // fine: the length of a dead slice
+    buf[0] = 1;               // error: `buf` is used after it was freed
     buf = make(u8, 16)        // fine: overwritten, alive again
 }
 ```
@@ -370,13 +370,13 @@ Two attributes on a function tell callers what it does to the memory its argumen
 
 ```gamma
 grow :: fn() needs Alloc + Out {
-    l := list(i32)
-    defer l.deinit()
-    l.push(1)
-    p := &l[0]
-    l.push(2)
-    print("{}\n", p^)        // error: `p` is used after a call of `push`, which may move it
-    p = &l[0]                // fine: taken again after the call
+    l := list(i32);
+    defer l.deinit();
+    l.push(1);
+    p := &l[0];
+    l.push(2);
+    print("{}\n", p^);       // error: `p` is used after a call of `push`, which may move it
+    p = &l[0];               // fine: taken again after the call
     print("{}\n", p^)
 }
 ```

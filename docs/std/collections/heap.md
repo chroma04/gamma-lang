@@ -8,10 +8,10 @@ A binary heap, used as a priority queue.
 hp :: import "std/collections/heap"
 
 test "a heap" {
-    h := hp.heap(u32)                    // smallest first
-    defer h.deinit()
-    h.push(5)
-    h.push(2)
+    h := hp.heap(u32);                   // smallest first
+    defer h.deinit();
+    h.push(5);
+    h.push(2);
     expect_eq(h.pop(), 2)
 }
 ```

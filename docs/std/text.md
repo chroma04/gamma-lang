@@ -13,8 +13,8 @@ bytes come back unchanged.
 text :: import "std/text"
 
 test "graphemes" {
-    gs := collect(text.graphemes("e\u{301}🇫🇷"))
-    defer gs.deinit()
+    gs := collect(text.graphemes("e\u{301}🇫🇷"));
+    defer gs.deinit();
     expect_eq(gs.items, [_]string("e\u{301}", "🇫🇷")[..])
 }
 ```
@@ -172,9 +172,9 @@ values and `append_rune` accepts them. Building UTF-8 from UTF-16 is that call:
 text :: import "std/text"
 
 test "UTF-16 to UTF-8" {
-    units := [_]u16(0x48, 0xd83d, 0xde00)      // "H😀"
-    out := list(u8)
-    defer out.deinit()
+    units := [_]u16(0x48, 0xd83d, 0xde00);     // "H😀"
+    out := list(u8);
+    defer out.deinit();
     for r in text.decode_utf16(units[..]) { text.append_rune(&out, r) }
     expect_eq(string(out.items), "H😀")
 }

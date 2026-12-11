@@ -13,25 +13,25 @@ produce :: fn(ch: ^chan.Channel(u32)) needs fiber.Sched {
     ch.close()
 }
 
-Sum :: struct { ch: ^chan.Channel(u32); total: u32 = 0 }
+Sum :: struct { ch: ^chan.Channel(u32), total: u32 = 0 }
 
 consume :: fn(s: ^Sum) needs fiber.Sched {
-    while x := s.ch.recv() { s.total += x }     // null once closed and empty
+    while x? := s.ch.recv() { s.total += x }     // null once closed and empty
 }
 
 STACK :: 64 * 1024
 
 main :: fn() needs Alloc + Out {
-    ch := chan.channel(u32, 4)      // room for 4 values
-    defer ch.deinit()
-    stacks := make(u8, 3 * STACK)
-    defer free(stacks)
-    sum := Sum(ch: &ch)
-    s := fiber.scheduler()
-    defer s.deinit()
+    ch := chan.channel(u32, 4);     // room for 4 values
+    defer ch.deinit();
+    stacks := make(u8, 3 * STACK);
+    defer free(stacks);
+    sum := Sum(ch: &ch);
+    s := fiber.scheduler();
+    defer s.deinit();
     with &s on stacks[0..STACK] {
-        fiber.spawn(produce, &ch, stacks[STACK..2 * STACK])
-        fiber.spawn(consume, &sum, stacks[2 * STACK..])
+        fiber.spawn(produce, &ch, stacks[STACK..2 * STACK]);
+        fiber.spawn(consume, &sum, stacks[2 * STACK..]);
         fiber.Sched.join()
     }
     print("{}\n", sum.total)

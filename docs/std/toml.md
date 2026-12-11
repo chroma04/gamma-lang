@@ -9,18 +9,18 @@ values, and a writer.
 toml :: import "std/toml"
 
 test "read a configuration" {
-    doc := ok(toml.parse("title = \"demo\"\n\n[server]\nport = 8080\nhosts = [\"a\", \"b\"]\n"))
-    defer doc.deinit()
-    cfg := doc.root
-    expect_eq(cfg.get_string("title"), "demo")
-    expect_eq(cfg.get_int("server.port"), 8080)
-    expect_eq(cfg.get("server.hosts")?.at(1)?.as_string(), "b")
-    timeout := cfg.get_float("server.timeout") else 2.5     // a default
-    expect_eq(timeout, 2.5)
+    doc := ok(toml.parse("title = \"demo\"\n\n[server]\nport = 8080\nhosts = [\"a\", \"b\"]\n"));
+    defer doc.deinit();
+    cfg := doc.root;
+    expect_eq(cfg.get_string("title"), "demo");
+    expect_eq(cfg.get_int("server.port"), 8080);
+    expect_eq(cfg.get("server.hosts")?.at(1)?.as_string(), "b");
+    timeout := cfg.get_float("server.timeout") or 2.5;    // a default
+    expect_eq(timeout, 2.5);
 
-    out := list(u8)
-    defer out.deinit()
-    toml.write(&out, doc.root.as_table()!)
+    out := list(u8);
+    defer out.deinit();
+    toml.write(&out, doc.root.as_table()?);
     expect_eq(string(out.items), "title = \"demo\"\n\n[server]\nport = 8080\nhosts = [\"a\", \"b\"]\n")
 }
 ```

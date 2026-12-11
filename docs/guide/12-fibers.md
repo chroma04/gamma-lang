@@ -28,12 +28,12 @@ A `ctl` operation can return a value to the suspended code, supplied by the hand
 
 ```gamma
 Ask :: effect {
-    ask: ctl(question: string) -> u32
+    ask: ctl(question: string) -> u32,
 }
 
 quiz :: fn() -> u32 needs Ask {
-    a := Ask.ask("first number?")
-    b := Ask.ask("second number?")
+    a := Ask.ask("first number?");
+    b := Ask.ask("second number?");
     return a + b
 }
 
@@ -41,17 +41,17 @@ STACK_SIZE :: 16384
 @static_assert(STACK_SIZE >= @min_stack, "fiber stack too small")
 
 main :: fn() needs Out {
-    stack: [STACK_SIZE]u8 = ---
-    n := 0u32
+    stack: [STACK_SIZE]u8 = ---;
+    n := 0u32;
     answerer :: handler Ask {
         ask(question, k) => {
-            n += 1
-            resume k, n * 10
+            n += 1;
+            resume(k, n * 10)
         }
-    }
+    };
     total := with answerer on stack[..] {
         quiz()
-    }
+    };
     print("{}\n", total)               // 30
 }
 ```
@@ -83,33 +83,33 @@ Rule 2 has a convenient consequence for exits that go *past* the `with`: a `retu
 
 ```gamma
 Budget :: effect {
-    tick: ctl()
+    tick: ctl(),
 }
 
 job :: fn() needs Budget + Out {
-    defer print("job: cleanup\n")
-    step: u32 = 1
+    defer print("job: cleanup\n");
+    step: u32 = 1;
     while step <= 5 {
-        print("job: step {}\n", step)
-        Budget.tick()
+        print("job: step {}\n", step);
+        Budget.tick();
         step += 1
     }
     print("job: finished\n")
 }
 
 run_limited :: fn(limit: u32) needs Out {
-    stack: [STACK_SIZE]u8 = ---
-    seen: u32 = 0
+    stack: [STACK_SIZE]u8 = ---;
+    seen: u32 = 0;
     meter :: handler Budget {
         tick(k) => {
-            seen += 1
+            seen += 1;
             if seen > limit {
-                k.cancel()                  // unwind the job, running its defers
+                k.cancel();                 // unwind the job, running its defers
                 break                     // then leave the `with`
             }
-            resume k
+            resume(k)
         }
-    }
+    };
     with meter on stack[..] { job() }
 }
 ```
@@ -143,43 +143,43 @@ The specification's own example is a cooperative round-robin scheduler. This is 
 
 ```gamma
 Sched :: effect {
-    yield_now: ctl()
-    spawn: ctl(entry: ^fn(arg: rawptr) -> never needs Sched, arg: rawptr, stack: []u8)
-    exit:  ctl() -> never
-    join:  ctl()                       // wait until every spawned task has exited
+    yield_now: ctl(),
+    spawn: ctl(entry: ^fn(arg: rawptr) -> never needs Sched, arg: rawptr, stack: []u8),
+    exit:  ctl() -> never,
+    join:  ctl(),                       // wait until every spawned task has exited
 }
 
 Scheduler :: struct {
-    ready:  Queue(cont(()))
-    joiner: ?cont(())
-    live:   usize
+    ready:  Queue(cont(())),
+    joiner: ?cont(()),
+    live:   usize,
 }
 
 handler Sched for ^Scheduler {
     yield_now(self, k) => {
-        self.ready.push(k)             // put myself at the back of the queue
-        resume self.next()             // run whoever is at the front
+        self.ready.push(k);            // put myself at the back of the queue
+        resume(self.next())             // run whoever is at the front
     }
     spawn(self, entry, arg, stack, k) => {
-        self.ready.push(@fiber(entry, arg, stack))
-        self.live += 1
-        resume k
+        self.ready.push(@fiber(entry, arg, stack));
+        self.live += 1;
+        resume(k)
     }
     exit(self, k) => {
-        k.cancel()                     // this task is over: unwind it
-        self.live -= 1
+        k.cancel();                    // this task is over: unwind it
+        self.live -= 1;
         if self.live is 0 {
-            if j := self.joiner {
-                self.joiner = null
-                resume j
+            if j? := self.joiner {
+                self.joiner = null;
+                resume(j)
             }
         }
-        resume self.next()
+        resume(self.next())
     }
     join(self, k) => {
-        if self.live is 0 { resume k }
-        self.joiner = k
-        resume self.next()
+        if self.live is 0 { resume(k) }
+        self.joiner = k;
+        resume(self.next())
     }
 }
 ```
@@ -197,18 +197,18 @@ A program using it hands the scheduler a main stack, spawns tasks, and `join`s t
 Counter :: struct { ticks: u32 = 0 }
 
 worker :: fn(c: ^Counter) needs Sched {
-    c.ticks += 1
-    Sched.yield_now()                        // let the other task run
+    c.ticks += 1;
+    Sched.yield_now();                       // let the other task run
     c.ticks += 1
 }
 
 run_two :: fn(main_stack, stack_a, stack_b: []u8) -> u32 {
-    sched := new_scheduler()
-    a := Counter()
-    b := Counter()
+    sched := new_scheduler();
+    a := Counter();
+    b := Counter();
     with &sched on main_stack {
-        spawn_task(worker, &a, stack_a)       // library wrapper around `spawn` and `exit`
-        spawn_task(worker, &b, stack_b)
+        spawn_task(worker, &a, stack_a);      // library wrapper around `spawn` and `exit`
+        spawn_task(worker, &b, stack_b);
         Sched.join()
     }
     return a.ticks + b.ticks                  // 4
@@ -225,7 +225,7 @@ In this sketch a task can perform only `Sched`, because the type of `spawn`'s en
 
 ```gamma
 nap :: fn(j: ^Job) needs fiber.Sched(Clock) + Clock + Out {
-    fiber.sleep(time.ms(j.millis))  // `E` is taken from the caller's Sched(Clock)
+    fiber.sleep(time.ms(j.millis)); // `E` is taken from the caller's Sched(Clock)
     print("{} is up\n", j.name)
 }
 
@@ -242,7 +242,7 @@ An iterator (a function that performs `Yield(T)`) pushes its values at a `for` l
 gen :: import "std/fiber/generator"
 
 merge :: fn(a, b: ^gen.Generator(u32, Out)) needs gen.Pull(u32, Out) + Out {
-    x := a.next()                   // ?u32: null once the iterator has returned
+    x := a.next();                  // ?u32: null once the iterator has returned
     y := b.next()
     // ... print the smaller one and advance that generator, until both are null
 }

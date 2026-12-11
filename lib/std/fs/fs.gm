@@ -151,9 +151,9 @@ pub Entry :: struct {
 /// fs :: import "std/fs"
 ///
 /// main :: fn() -> IoError!() needs Fs + Out {
-///     n: usize = 0
+///     n: usize = 0;
 ///     for r in fs.entries(".") {
-///         e := try r
+///         e := try r;
 ///         if e.name.len > 0 { n += 1 }
 ///     }
 ///     print("{}\n", n > 0)
@@ -213,9 +213,9 @@ close_frames :: fn(frames: ^List(Frame)) needs Fs {
 /// fs :: import "std/fs"
 ///
 /// main :: fn() -> IoError!() needs Fs + Alloc + Out {
-///     files: usize = 0
+///     files: usize = 0;
 ///     for r in fs.walk(".") {
-///         e := try r
+///         e := try r;
 ///         if e.kind is .File { files += 1 }   // e.path is "./…"
 ///     }
 ///     print("{}\n", files > 0)

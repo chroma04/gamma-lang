@@ -27,8 +27,8 @@ Four things are happening here, and each one comes back in later chapters.
 square :: fn(x: i32) -> i32 => x * x
 
 main :: fn() needs Out {
-    n :: 12
-    print("{}\n", square(n))
+    n :: 12;
+    print("{}\n", square(n));
     print("{} squared is {}\n", n, square(n))
 }
 ```
@@ -56,7 +56,7 @@ main :: fn() needs Out { ... }
 
 // 2. an exit status
 main :: fn() -> u8 needs Out {
-    print("something went wrong\n")
+    print("something went wrong\n");
     return 2
 }
 
@@ -338,7 +338,7 @@ A top-level `test` declaration is compiled only when building tests. Its body ca
 
 ```gamma
 test "squares" {
-    expect(square(7) is 49)
+    expect(square(7) is 49);
     expect_eq(square(-3), 9)          // on failure, shows both values
 }
 ```

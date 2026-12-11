@@ -74,6 +74,10 @@ Versions and what each kind of change means are described in
   in it. `gamma migrate --allow-errors` translates a program that does not check, such
   as a test of diagnostics. `gamma migrate` writes a tagged union's tag type as
   `enum u8 { … }`, without parentheses.
+- **The documentation's examples are in the revised syntax:** the guide, the primer
+  (with its cheat sheets), the README, `docs/std.md`, the contribution guide and the
+  examples in the libraries' documentation comments, which `docs/std/` is generated from.
+  The guide's section on `?.` now shows `and` reaching into an optional.
 - **Integer limits are members (§5.2):** `u8.max`, `i16.min`, also through an alias, are
   constants of the type. `usize`, `isize` and type parameters have none (their limits are
   `@min_value(T)` and `@max_value(T)`), and `u8.MAX` is an error whose fix is `u8.max`.
