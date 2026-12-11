@@ -35,8 +35,8 @@ front end (decisions/089), so the move is gradual and `main` always builds.
    Editors: DONE s109 (tree-sitter grammar, queries, Emacs, Zed, vscode read the revised
    syntax; parse-corpus skips unmarked files; CI migrates difftest programs first).
 4. NEXT: rest of 089 gap 2: anonymous structs + coercion (then migrate named tuples),
-   type functions/generic aliases, `else`-less `if` branch `()`, `and` lifting, mixing
-   check in captures, `enumerate` names. Done s109: integer members, fills and bits
+   type functions/generic aliases, `and` lifting, mixing check in captures,
+   `enumerate` names. Done s109: integer members, fills and bits
    spreads (and their translations).
 5. Flip: revised by default, delete the old front end, the marker and the translator;
    delete/rewrite the old-only tests in step 3; difftest emits the revised syntax (then

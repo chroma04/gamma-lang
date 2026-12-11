@@ -69,8 +69,7 @@ sources move gradually (module by module, the test suite as oracle at each step)
 2. Missing revised semantics: `and` chaining of results with different error types
    (lifting), `and`/`or` mixing check inside capture bodies, `defer` scoped to its
    sequence (now: to the block, same in practice), anonymous `struct {…}` types and
-   coercion, type functions/generic aliases, `else`-less `if` branch must be `()`,
-   `enumerate` names, payload groups `V(a, b: T)` share one type node (node id reused:
+   coercion, type functions/generic aliases, `enumerate` names (unclear: see 088), payload groups `V(a, b: T)` share one type node (node id reused:
    watch for issues). The translator leaves named tuple types as they are (anonymous
    structs first).
    DONE s109 (all files, not syntax-gated): `u8.max`/`T.min` members (check/construct.gm
@@ -78,7 +77,8 @@ sources move gradually (module by module, the test suite as oracle at each step)
    `A(..x)` (`spread_fill`: fill iff x coerces to the element, else tuple/array spreads)
    and `B(..u)` (`bits_spread` in call.gm); a lone spread is checked once and the spread
    path re-reads it via `FnCx.prechecked` (expr() returns it for the same id+span).
-   Revised-only errors with fixes: `Mode(u)`, `fill: x`. Migrate: `@max_value(u8)` →
+   Revised-only errors with fixes: `Mode(u)`, `fill: x`. `else`-less `if` with a
+   non-`()` branch is already an error (unused value). Migrate: `@max_value(u8)` →
    `u8.max` (fixed-width only), `Mode(u)` → `Mode(..u)`, `fill: x` → `..x`,
    `union(u8)` → `enum u8`. Bootstrap lesson: the `fill:` error needed two steps (accept
    `..x`, refresh seed, then rewrite compiler/lib and add the error).
