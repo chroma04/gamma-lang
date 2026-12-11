@@ -67,8 +67,7 @@ sources move gradually (module by module, the test suite as oracle at each step)
    The only tree difference: `a else b else c` → `(a or b) or c`. `x!.f` on optionals
    becomes `x?.f` (unwrap then field; no optional chain).
 2. Missing revised semantics: `defer` scoped to its sequence (now: to the block, same
-   in practice),
-   `enumerate` names (unclear: see 088), payload groups `V(a, b: T)` share one type node
+   in practice). `enumerate` names: DONE s110 (yields `(usize, T)` as §21.1 says). Payload groups `V(a, b: T)` share one type node
    (node id reused: watch for issues).
    DONE s110, ANONYMOUS STRUCTS (3 commits around a seed refresh): revised-file
    `struct {…}` not a binding's whole initializer → `sema/ty_expr.gm anonymous_struct`

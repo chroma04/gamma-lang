@@ -8,6 +8,9 @@ Versions and what each kind of change means are described in
 
 ### Breaking
 
+- **`enumerate(xs)` yields `(usize, T)`,** as the spec says (§21.1), instead of the named
+  `(i: usize, x: T)`: `for i, x in enumerate(xs)` is unchanged, and a single binding
+  reads `p.0` and `p.1` instead of `p.i` and `p.x`.
 - **Compile-time value parameters are written `const N: usize` (§16.5).** The old
   `N :: usize` read as binding `N` to the type `usize`, which is what `::` means
   everywhere else; the parameter is now declared like any other (and like a generic

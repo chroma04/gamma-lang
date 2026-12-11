@@ -65,6 +65,19 @@
   run `bootstrap/build.sh` FIRST (gamma0 must come from the new seed), then
   `bootstrap/verify.sh`; with the old gamma0 it reports every unit as different.
 
+## Repo-wide rewrites with fixes (s110)
+- `gamma fix compiler` does not edit `<core>/…` or lib/std files the program uses, and
+  `gamma fix lib/std` fails (no .gm in it). Use `gamma lint|check|test
+  --diag-format=json PROGRAM` and apply the `fixes[].edits` (offset/end_offset; map
+  `<core>/x.gm` → lib/core/x.gm) with a small script, per program root: compiler,
+  tests/harness, tools/difftest, each lib/std/* module, each example, each failing
+  conformance file (`test` for test-stage ones, the `main` dir of `.test` fixtures).
+- Also run it with `--target=` aarch64-linux-gnu, s390x-linux-gnu, wasm32-wasi,
+  x86_64-windows-gnu, aarch64-macos: `when @target…` branches of other targets are not
+  checked otherwise (CI lanes caught tests/conformance/run/inline_asm.gm).
+- A fix's new text may need parentheses in a `for`/`if` header (`[_]struct {…}(…)`
+  there is "a struct literal must be parenthesized"): hoist it into a local.
+
 ## Git / GitHub
 - No `gh` CLI for PRs: use the GitHub MCP tools. CI job logs: `get_job_logs` with
   `tail_lines` (the download-URL form is 403 here).

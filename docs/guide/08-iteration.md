@@ -144,7 +144,7 @@ The core library provides these iterators (§21.4). All are `#inline`.
 | `range(lo, hi)`, `range_incl(lo, hi)` | integers (this is what `lo..hi` and `lo..=hi` mean) |
 | `each(xs)` | the elements of `xs` by value (what `for x in xs` means) |
 | `each_ptr(xs)` | `xs: []T` gives `^T`, so you can modify elements |
-| `enumerate(xs)` | `(i: usize, x: T)` pairs |
+| `enumerate(xs)` | `(usize, T)` pairs: each index and element |
 | `reversed(xs)` | the elements, last to first |
 | `bytes(s)`, `runes(s)` | `u8` or `rune` from a string |
 | `zip(xs, ys)` | `(x, y)` pairs from two slices, up to the shorter |

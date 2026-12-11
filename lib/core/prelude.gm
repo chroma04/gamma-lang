@@ -485,10 +485,10 @@ pub each_ptr :: fn(T: type, xs: []T) needs Yield(^T) {
 }
 
 /// Each element with its index.
-pub enumerate :: fn(T: type, xs: []const T) needs Yield(struct { i: usize, x: T }) {
+pub enumerate :: fn(T: type, xs: []const T) needs Yield((usize, T)) {
     i: usize = 0;
     for x in xs {
-        yield((i: i, x: x));
+        yield((i, x));
         i += 1
     }
 }
