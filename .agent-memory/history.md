@@ -134,3 +134,12 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
 - s104 (user: ground-up syntax redesign, shared as an ephemeral doc): reviewed it, user
   answered every point; decisions/088; whole spec revised on a PR (no code changes);
   implementation plan in roadmap/next.md §S.
+- s105 (user: "start the implementation"): dual front end (decisions/089): marker
+  `// syntax: revised`, revised lexer + parser (parse/revised.gm) onto the old AST,
+  checker rules (shape patterns, `x?`/`x!`, `or`/`and`, block-body value), fmt `;` rules,
+  tests/conformance/revised/. Translator and migration are next (roadmap §S).
+- s106 (same request, continued): translator `gamma migrate PATH` (compiler/migrate/,
+  decisions/089 "Translator"): old checker records type-decided edits (`Sema.migration`),
+  tree walk adds the syntactic ones; validated on compiler/std/examples/conformance.
+  Fixed 6 revised-parser gaps it found; marker may be the last line (no line moves).
+  CI fixes on PR #166: tree-sitter corpus skips marked files; guide link to spec §8.

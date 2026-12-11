@@ -302,6 +302,9 @@ pub ElseExpr :: struct {
     pub lhs: ^Expr
     pub capture: ?Ident
     pub rhs: ^Expr
+    /// `x and v => d` (§10.4): `capture` binds the present or success value, and the
+    /// result is `d` chained after `x`. Otherwise this is `x or e => d` (or `x else d`).
+    pub chain: bool = false
 }
 
 pub SliceExpr :: struct {
@@ -704,7 +707,8 @@ pub PatternKind :: union {
     Wildcard
     /// A bare identifier: always a binding (§9.2).
     Bind: Ident
-    /// `?x`: binds an optional or a result as it is, without unwrapping it (§9.3).
+    /// `?x`: binds an optional or a result as it is, without unwrapping it (§9.3). In the
+    /// revised syntax, every bare identifier, which binds any value as it is.
     Whole: Ident
     /// An integer, character, string or bool literal, optionally negated: `Int`, `Str`,
     /// `Bool`, or a `Unary` `Neg` of an `Int` or `Float`.
@@ -716,6 +720,10 @@ pub PatternKind :: union {
     Range: (lo: ^Expr, hi: ^Expr, inclusive: bool)
     /// `!p`: the error of a result.
     Err: ^Pattern
+    /// `p?`: a present optional whose value matches `p` (§9.3).
+    Present: ^Pattern
+    /// `p!`: a successful result whose value matches `p` (§9.3).
+    Success: ^Pattern
     /// A path with optional arguments: `.V(p…)` (a `DotIdent` path), `T.V(p…)`, `m.CONST`,
     /// or the struct pattern `S(f: p, …)`. Resolution decides which it is. A bare
     /// identifier without arguments is never a `Path` (it is `Bind`).

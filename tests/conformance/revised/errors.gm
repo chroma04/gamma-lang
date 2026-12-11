@@ -1,0 +1,19 @@
+// syntax: revised
+//! stage: check
+// Errors of the revised syntax's optionals and results (§8.2, §9.3, §10.3, §10.4).
+
+opt :: fn() -> ?i32 => 3
+
+res :: fn() -> bool!i32 => 4
+
+main :: fn() {
+    if x := opt() { _ = x }       //~ ERROR a bare name matches the whole value
+    a := opt()!;                  //~ ERROR `x!` unwraps a result
+    b := res()?;                  //~ ERROR `x?` unwraps an optional
+    if y! := opt() { _ = y }      //~ ERROR `p!` matches a successful result
+    if z? := res() { _ = z }      //~ ERROR `p?` matches a present optional
+    c := opt() and true;          //~ ERROR not a `bool`
+    d := opt() and v => res();    //~ ERROR cannot chain an optional with a result
+    e := 5 or 6;                  //~ ERROR expected `bool` //~ ERROR expected `bool`
+    _ = (a, b, c, d, e)
+}

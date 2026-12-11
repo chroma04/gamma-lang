@@ -4,6 +4,8 @@
 #
 # Only files that the real compiler accepts (`gamma parse`) are counted: the conformance
 # suite also holds deliberately invalid programs, which the grammar need not reject.
+# Files in the revised syntax (marked `// syntax: revised`) are skipped: the grammar
+# reads the earlier syntax.
 # All files under lib/ must parse; the script exits with status 1 if any of them does not
 # (with STRICT=1, if any file the compiler accepts does not).
 #
@@ -68,8 +70,12 @@ trap 'rm -rf "$work"' EXIT
 accepted="$work/accepted.txt"
 : > "$accepted"
 rejected=0
+revised=0
 while IFS= read -r file; do
-  if "$gamma" parse "$file" > /dev/null 2>&1; then
+  # The grammar reads the earlier syntax only; files in the revised one are skipped.
+  if grep -qx '// syntax: revised' "$file"; then
+    revised=$((revised + 1))
+  elif "$gamma" parse "$file" > /dev/null 2>&1; then
     printf '%s\n' "$file" >> "$accepted"
   else
     rejected=$((rejected + 1))
@@ -101,7 +107,7 @@ while IFS= read -r file; do
   case "$rel" in lib/*) lib_failed=$((lib_failed + 1)) ;; esac
 done < "$failures"
 
-echo "parsed cleanly: $ok of $total files accepted by the compiler ($rejected others rejected by the compiler and skipped)"
+echo "parsed cleanly: $ok of $total files accepted by the compiler ($rejected others rejected by the compiler and $revised in the revised syntax skipped)"
 awk -v ok="$ok" -v total="$total" 'BEGIN { printf "success rate: %.2f%%\n", 100 * ok / total }'
 
 if [[ "$lib_failed" -gt 0 ]]; then

@@ -60,9 +60,27 @@ opt_chain :: fn(cx: ^FnCx, body: ^const ast.Expr, span: source.Span) -> ^Expr ne
 unwrap :: fn(cx: ^FnCx, inner: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
     v := cx.expr(inner, null)
     t := cx.infer.resolve(cx.s, v.ty)
+    // In the revised syntax `x?` unwraps an optional and `x!` a result (§10.3).
+    if cx.revised(span) and span.hi > span.lo {
+        sigil := cx.s.l.sm.file(span.file).text[span.hi - 1]
+        wrong := match cx.s.tys.kind(t) {
+            .Optional(_) => sigil is '!'
+            .Result(_) => sigil is '?'
+            _ => false
+        }
+        if wrong {
+            right := if sigil is '!' { "?" } else { "!" }
+            d := diag.error(span, str.format("`x{}` unwraps {}; this is `{}`, which `x{}` unwraps (§10.3)", if sigil is '!' { "!" } else { "?" }, if sigil is '!' { "a result" } else { "an optional" }, cx.show(t), right))
+            d.add_fix(str.format("write `{}`", right), source.Span(file: span.file, lo: span.hi - 1, hi: span.hi), right)
+            cx.s.emit(d)
+        }
+    }
     match cx.s.tys.kind(t) {
         .Result(_, ok) => return tir.mk(ok, .Unwrap(v, true), span)
-        .Optional(x) => return tir.mk(x, .Unwrap(v, false), span)
+        .Optional(x) => {
+            if span.hi > span.lo { cx.migrate(source.Span(file: span.file, lo: span.hi - 1, hi: span.hi), "?") }
+            return tir.mk(x, .Unwrap(v, false), span)
+        }
         .Error => return error_expr(cx.s, span)
         _ => {
             d := diag.error(span, str.format("`!` unwraps an optional or a result, but this is `{}`", cx.show(t)))
@@ -76,8 +94,15 @@ unwrap :: fn(cx: ^FnCx, inner: ^const ast.Expr, span: source.Span) -> ^Expr need
 
 /// `x else d` and `x else e => d` (§10.4).
 else_expr :: fn(cx: ^FnCx, lhs: ^const ast.Expr, capture: ?ast.Ident, rhs: ^const ast.Expr, expect: ?Ty, span: source.Span) -> ^Expr needs Load {
+    return cx.else_checked(cx.expr(lhs, null), lhs, capture, rhs, expect, span)
+}
+
+/// `else_expr` given the checked left side `l` of `lhs`; also the fallback `x or d` of
+/// the revised syntax.
+else_checked :: fn(cx: ^FnCx, l0: ^Expr, lhs: ^const ast.Expr, capture: ?ast.Ident, rhs: ^const ast.Expr, expect: ?Ty, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys
-    l := cx.expr(lhs, null)
+    l := l0
+    word := if cx.revised(span) { "or" } else { "else" }
     lt := cx.infer.resolve(cx.s, l.ty)
     present: Ty = lt
     err: ?Ty = null
@@ -93,8 +118,8 @@ else_expr :: fn(cx: ^FnCx, lhs: ^const ast.Expr, capture: ?ast.Ident, rhs: ^cons
         }
         _ => {
             if not tys.mentions_error(lt) {
-                d := diag.error(lhs.span, str.format("`else` needs an optional or a result on its left, but this is `{}`", cx.show(lt)))
-                d.add_fix("remove the `else` branch, which cannot run", source.Span(file: span.file, lo: lhs.span.hi, hi: span.hi), "")
+                d := diag.error(lhs.span, str.format("`{}` needs an optional or a result on its left, but this is `{}`", word, cx.show(lt)))
+                d.add_fix(str.format("remove the `{}` branch, which cannot run", word), source.Span(file: span.file, lo: lhs.span.hi, hi: span.hi), "")
                 cx.s.emit(d)
                 cx.else_after_error(capture, rhs)
                 // The value is what was meant, unless it does not fit where it goes either:
@@ -115,7 +140,7 @@ else_expr :: fn(cx: ^FnCx, lhs: ^const ast.Expr, capture: ?ast.Ident, rhs: ^cons
             cx.declare(c.name, .Var(id), c.span)
             cap = id
         } else {
-            cx.error(c.span, "an optional has no error value to capture; use `x else d`")
+            cx.error(c.span, str.format("an optional has no error value to capture; use `x {} d`", word))
         }
     }
     // An error value on the right gets its error type from the context (§10.4).
@@ -153,6 +178,75 @@ else_expr :: fn(cx: ^FnCx, lhs: ^const ast.Expr, capture: ?ast.Ident, rhs: ^cons
         r = cx.coerce(r, present)
     }
     return tir.mk(ty, .Else(tir.ElseExpr(lhs: l, capture: cap, rhs: r)), span)
+}
+
+/// `x and y` and `x and v => d` on optionals and results (§10.4), given the checked left
+/// side `l`: `y` (or `d`) if `x` succeeds, wrapped or chained; `x`'s failure otherwise.
+and_expr :: fn(cx: ^FnCx, l: ^Expr, capture: ?ast.Ident, rhs: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
+    tys := &cx.s.tys
+    lt := cx.infer.resolve(cx.s, l.ty)
+    present: Ty = lt
+    err: ?Ty = null
+    match tys.kind(lt) {
+        .Optional(t) => { present = t }
+        .Result(e, ok) => {
+            present = ok
+            err = e
+        }
+        _ => return error_expr(cx.s, span)
+    }
+    cx.push_scope()
+    cap: ?u32 = null
+    if c := capture {
+        id := cx.new_local(c.name, present, false, c.span)
+        cx.locals[id].origin = .Pattern
+        cx.declare(c.name, .Var(id), c.span)
+        cap = id
+    }
+    r := cx.expr(rhs, null)
+    cx.pop_scope()
+    rt := cx.infer.resolve(cx.s, r.ty)
+    if tys.is_error(rt) { return error_expr(cx.s, span) }
+    if tys.kind(rt) is .Bool {
+        cx.error(rhs.span, str.format("`and` on an optional or a result chains another of its kind or a plain value, not a `bool`; this is `{}`", cx.show(rt)))
+        return error_expr(cx.s, span)
+    }
+    inner := if id := cap { tir.mk_pat(present, .Bind(id), span) } else { tir.mk_pat(present, .Wild, span) }
+    arms := list(tir.Arm)
+    if e := err {
+        ty := tys.result(e, rt)
+        value := r
+        match tys.kind(rt) {
+            .Result(f, _) => {
+                if f is not e {
+                    cx.error(rhs.span, str.format("both sides of `and` must fail the same way: `{}` and `{}` are different error types", cx.show(e), cx.show(f)))
+                    return error_expr(cx.s, span)
+                }
+                ty = rt
+            }
+            .Optional(_) => {
+                cx.error(rhs.span, str.format("`and` cannot chain a result with an optional; convert it first: `x or !e` (§10.4); this is `{}`", cx.show(rt)))
+                return error_expr(cx.s, span)
+            }
+            _ => { value = cx.coerce(r, ty) }
+        }
+        eid := cx.new_local("<error>", e, false, span)
+        failure := tir.mk(ty, .MakeErr(tir.mk(e, .Local(eid), span)), span)
+        arms.push(tir.Arm(pat: tir.mk_pat(lt, .Ok(inner), span), guard: null, body: value))
+        arms.push(tir.Arm(pat: tir.mk_pat(lt, .Err(tir.mk_pat(e, .Bind(eid), span)), span), guard: null, body: failure))
+        return tir.mk(ty, .Match(l, arms.items), span)
+    }
+    if tys.kind(rt) is .Result(_) {
+        cx.error(rhs.span, str.format("`and` cannot chain an optional with a result; convert it first: `r or null` (§10.4); this is `{}`", cx.show(rt)))
+        return error_expr(cx.s, span)
+    }
+    plain := tys.is_unit(rt) or tys.kind(rt) is .Never
+    ty := if plain { tys.unit() } else if tys.kind(rt) is .Optional(_) { rt } else { tys.optional(rt) }
+    value := if plain { r } else { cx.coerce(r, ty) }
+    absent := if plain { unit(cx.s, span) } else { tir.mk(ty, .Null, span) }
+    arms.push(tir.Arm(pat: tir.mk_pat(lt, .Some(inner), span), guard: null, body: value))
+    arms.push(tir.Arm(pat: tir.mk_pat(lt, .Null, span), guard: null, body: absent))
+    return tir.mk(ty, .Match(l, arms.items), span)
 }
 
 /// When the fallback's type `rt` does not coerce to the present type `present` of the

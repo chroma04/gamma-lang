@@ -35,6 +35,8 @@ tight_paren_keyword :: fn(k: Keyword) -> bool => k in (
     .Fn,
     .Struct,
     .Union,
+    .Enum,
+    .Resume,
     .Effect,
     .Ctl,
     .Esc,
@@ -105,6 +107,9 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
     defer stack.deinit()
     pending_matches := list(usize)
     defer pending_matches.deinit()
+    // The bracket depth of the last `:` of the current element or item, to tell the
+    // second `:` of a typed constant `x: T : e`, which has a space on both sides.
+    colon_at: ?usize = null
     for i in 0..toks.len {
         t := toks[i]
         lo := usize(t.span.lo)
@@ -116,6 +121,13 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
         match_body := false
         txt: string = ""
         prev_kind := if p := prev { toks[p].kind } else { TokenKind.Newline }
+        if t.kind is .Newline or t.kind in (.Punct(.Semi), .Punct(.Comma), .Punct(.LBrace), .Punct(.RBrace), .Punct(.FatArrow), .Punct(.Assign), .Punct(.ColonColon), .Punct(.ColonEq)) {
+            colon_at = null
+        }
+        // A `:` inside brackets that close here belongs to them.
+        if t.kind in (.Punct(.RParen), .Punct(.RBracket)) {
+            if c := colon_at and c >= stack.len { colon_at = null }
+        }
         match t.kind {
             .Newline => {
                 ends = false
@@ -172,7 +184,7 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                         }
                     }
                 }
-                .Comma => {
+                .Comma, .Semi => {
                     tb = true
                     ends = false
                 }
@@ -194,7 +206,10 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                     ends = false
                 }
                 .Colon => {
-                    tb = true
+                    tb = colon_at is not stack.len
+                    // After the second `:` the next one starts over: declarations at the
+                    // top level of a revised file have no separator between them.
+                    colon_at = if tb { stack.len } else { null }
                     if not is_label_colon(toks, i) { ta = false }
                     ends = false
                 }

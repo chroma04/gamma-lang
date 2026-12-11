@@ -39,6 +39,11 @@ parse_block :: fn(p: ^Parser) -> Abort!ast.Block needs Alloc {
 
 /// The statements after `{`, through the closing `}`.
 parse_block_body :: fn(p: ^Parser) -> []ast.Stmt needs Alloc {
+    if p.revised {
+        elems := p.parse_seq_until(.RBrace)
+        if not p.eat(.RBrace) { _ = p.expected("`}` to close the block") }
+        return elems
+    }
     stmts := list(ast.Stmt)
     p.members("block", fn() -> Abort!() needs Alloc {
         start := p.lo()
@@ -143,7 +148,7 @@ is_flat_tuple :: fn(pat: ast.Pattern) -> bool {
 binding_ahead :: fn(p: ^const Parser) -> bool {
     if not p.nth_is_name(0) { return false }
     if p.nth(1) in (.Punct(.ColonColon), .Punct(.ColonEq), .Punct(.Colon)) { return true }
-    if not p.nth_is(1, .Comma) { return false }
+    if p.revised or not p.nth_is(1, .Comma) { return false }
     k: usize = 0
     while p.nth_is_name(k) and p.nth_is(k + 1, .Comma) { k += 2 }
     return p.nth_is_name(k) and p.nth(k + 1) in (.Punct(.ColonColon), .Punct(.ColonEq), .Punct(.Colon))
@@ -176,7 +181,7 @@ parse_binding :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
         return !p.expected("`::`, `:=` or `:` in a binding")
     }
     init := box(try p.parse_rhs(names.len))
-    if typed_const {
+    if typed_const and not p.revised {
         if t := ty { p.report_typed_const(names[names.len - 1].span, t.span, init.span) }
     }
     return ast.Binding(id: p.next_id(), names: names.items, ty: ty, kind: kind, init: init, span: p.span_from(start))
@@ -304,6 +309,7 @@ reject_assign_after_cond :: fn(p: ^Parser) -> Abort!() needs Alloc {
 
 /// `if cond { … } { else if cond { … } } [else { … } | else e => …]`.
 parse_if :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
+    if p.revised { return p.parse_if_revised() }
     start := p.lo()
     _ = p.bump()
     branches := list(ast.IfBranch)
@@ -440,6 +446,12 @@ parse_match :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 parse_arms :: fn(p: ^Parser) -> []ast.Arm needs Alloc {
     arms := list(ast.Arm)
     p.members("match", fn() -> Abort!() needs Alloc {
+        if p.revised {
+            a := try p.parse_arm_revised()
+            arms.push(a.arm)
+            p.end_member(.Comma, a.block_like, "the match arm")
+            return
+        }
         arms.push(try p.parse_arm())
         p.expect_terminator("the match arm")
         return

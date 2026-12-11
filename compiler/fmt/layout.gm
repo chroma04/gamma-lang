@@ -268,6 +268,9 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
     min_len: usize = 0
     // The previous line ends in a token after which the lexer joins the next line.
     cont_next := false
+    // The last token ended an item or element with `,` or `;`: a line starting with `.name`
+    // after it is a new item, such as an arm of a case block, not a continuation.
+    item_ended := false
     after_lbrace := false
     // The first token of the current line, and whether the previous token was
     // a `}` closing a `chain` block.
@@ -314,7 +317,7 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
                 starts_cont := false
                 is_else := false
                 if h := head {
-                    starts_cont = infos[h].text in ("and", "or", "else") or continues_with_name(src, infos[h])
+                    starts_cont = infos[h].text in ("and", "or", "else") or (continues_with_name(src, infos[h]) and not item_ended)
                     is_else = infos[h].text is "else"
                 }
                 chain_else := after_chain and item is .Tok(_) and is_else
@@ -356,6 +359,7 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
                 out.push(';')
                 prev = .Other
                 cont_next = false
+                item_ended = true
             }
             .Line(l) => {
                 if not first {
@@ -428,6 +432,7 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
                     ))
                 }
                 cont_next = continues_line(info)
+                item_ended = info.text in (",", ";")
                 if not info.close { after_chain = false }
                 lbrace = info.text is "{" and not info.ta
                 prev = .Tok(k)

@@ -47,13 +47,29 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
                 return cx.type_is(op is ast.BinOp.IsNot, lhs, rhs, span)
             }
             l := cx.expr(lhs, null)
+            // In the revised syntax `or` and `and` also take optionals and results (§7.8).
+            if op in (.And, .Or) and cx.revised(span) and cx.s.tys.kind(cx.infer.resolve(cx.s, l.ty)) in (.Optional(_), .Result(_)) {
+                if op is .Or { return cx.else_checked(l, lhs, null, rhs, expect, span) }
+                return cx.and_expr(l, null, rhs, span)
+            }
             return cx.binary_op(op, l, rhs, span)
         }
         .Deref(p) => return cx.deref_expr(p, span)
         .OptLink(inner) => return cx.opt_link(inner, span)
         .OptChain(body) => return cx.opt_chain(body, span)
         .Unwrap(inner) => return cx.unwrap(inner, span)
-        .Else(x) => return cx.else_expr(x.lhs, x.capture, x.rhs, expect, span)
+        .Else(x) => {
+            if x.chain {
+                l := cx.expr(x.lhs, null)
+                if cx.s.tys.kind(cx.infer.resolve(cx.s, l.ty)) not in (.Optional(_), .Result(_)) {
+                    if not cx.s.tys.mentions_error(l.ty) { cx.error(x.lhs.span, str.format("`and v => d` needs an optional or a result on its left, but this is `{}`", cx.show(l.ty))) }
+                    cx.else_after_error(x.capture, x.rhs)
+                    return error_expr(cx.s, span)
+                }
+                return cx.and_expr(l, x.capture, x.rhs, span)
+            }
+            return cx.else_expr(x.lhs, x.capture, x.rhs, expect, span)
+        }
         .Index(base, i) => return cx.index(base, i, span)
         .Slice(sl) => return cx.slice_expr(sl.base, sl.lo, sl.hi, sl.inclusive, span)
         .ArrayType(a) => {

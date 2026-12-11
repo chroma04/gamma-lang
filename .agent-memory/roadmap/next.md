@@ -12,28 +12,21 @@ Linguist/nvim-treesitter submissions. (Private vulnerability reporting: enabled.
 - Regenerate `docs/std` after std changes: `gamma doc lib/std --all -o docs/std`.
 
 ## S. Syntax migration (user-designed, decisions/088) — TOP PRIORITY
-Spec written s104 on branch claude/confident-darwin-0qalws (PR open; the user reviews it,
-then decides when it merges: main's spec then runs ahead of the compiler). Implementation:
-1. New front end in compiler/syntax + compiler/parse (lexer: `;`/`,` only, no NL token;
-   parser per spec App. A) behind a switch, plus a new `gamma fmt` printer for it.
-2. Translator (temporary `gamma migrate`): OLD parser + checker + NEW printer, because
-   rewrites are type-directed: bare binding conditions → `x?` or `x!` by scrutinee type,
-   `x!` on optionals → `x?`, `?x` → `x`, bool vs optional `and`, `else` fallback → `or`,
-   `else e =>` → `or e =>`, `x else {…}` → `x or {…}`, `?.` → `and v => …`, tagged `union`
-   → `enum` with `V(T)` payloads, `#c_union` → `union`, named tuples → anonymous structs,
-   `fill:` → `..x`, `Mode(u)` bits → `Mode(..u)`, arm alternatives → stacked `=>`, guards
-   `if` → `where`, separators everywhere, `resume k, v` → `resume(k, v)`, `target.` →
-   `@target.`, destructuring parens, `enumerate` pattern names. Counts: 088 "Migration".
-3. Flag day: compiler N (old-syntax source) parses the new syntax by default; translate
-   the repo (compiler, lib, tests incl. conformance, examples, bench, docs code blocks,
-   primer) → commit N+1; refresh the seed from N+1 using N's binary (the seed is C, so it
-   is syntax-free); delete the old front end and the translator after.
-4. Semantics that are new, not just spelling (can follow the flag day): anonymous struct
-   coercion/structural identity, `and` chaining + captures + case blocks, `x: T : e`,
-   integer members, enum tag type syntax, type functions/generic aliases, `if c => a`,
-   condition sequences, `else`-less `if` must be `()`, defer scoped to its sequence.
-5. Editors (tree-sitter grammar, vscode, emacs, zed), LSP, docs/guide, primer, conformance
-   tests from the new spec text, CHANGELOG Breaking entry with `gamma migrate`.
+Spec merged (PR #165): main's spec runs ahead of the compiler. Approach: per-file dual
+front end (decisions/089), so the move is gradual and `main` always builds.
+1. DONE s105: revised lexer/parser behind `// syntax: revised`, mapped onto the old AST;
+   checker rules for shape patterns, `x?`/`x!`, `or`/`and`, block-body values; fmt
+   spacing for `;`; tests in tests/conformance/revised/. Gaps: 089 "Not done yet" 2-3.
+2. DONE s106: translator `gamma migrate PATH` (compiler/migrate/; 089 "Translator").
+   Left for later: `?.` (by hand, 30), `fill:` → `..x`, named tuples → anonymous structs,
+   `Mode(u)` → `Mode(..u)`, `@min/max_value` → `T.min/max`, `enumerate` names: the
+   revised front end still reads the old forms, so they can wait for 089 gap 2.
+3. Migrate module by module (tests green after each): examples, tests, lib, compiler,
+   bench, docs code blocks, primer. Fill 089 gap 2 as the migration needs it.
+4. Flip: revised by default, delete the old front end, the marker and the translator;
+   refresh the seed; CHANGELOG Breaking entry.
+5. Editors (tree-sitter grammar, vscode, emacs, zed), LSP, docs/guide, primer,
+   conformance tests from the new spec text.
 
 ## 0. Compile-time memory safety (user-approved, decisions/084)
 - Phases 1-2 and phase 3 for `stale-element-pointer` done s98 (§15.6, §15.7,

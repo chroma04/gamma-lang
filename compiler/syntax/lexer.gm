@@ -100,6 +100,8 @@ Lexer :: struct {
     joined_lines: List(u32)
     /// Close open brackets where a declaration starts in the first column.
     recover: bool
+    /// The file is in the revised syntax (`SYNTAX_MARKER`).
+    revised: bool
 }
 
 new_lexer :: fn(file: source.FileId, src: string, diags: ^diag.Diagnostics) -> Lexer needs Alloc {
@@ -116,11 +118,13 @@ new_lexer :: fn(file: source.FileId, src: string, diags: ^diag.Diagnostics) -> L
         pending_newline: null,
         joined_lines: list(u32),
         recover: false,
+        revised: false,
     )
 }
 
 run :: fn(lx: ^Lexer) -> LexOutput needs Alloc {
     if lx.src.starts_with("\u{feff}") { lx.pos = 3 }
+    lx.revised = marks_revised(lx.src[lx.pos..])
     // Gamma source has about one token per four bytes: room for them up front saves
     // regrowing (and copying) the list a dozen times.
     lx.tokens.reserve(lx.src.len / 4 + 16)
@@ -135,7 +139,25 @@ run :: fn(lx: ^Lexer) -> LexOutput needs Alloc {
         lx.diags.report(b.span, str.format("unclosed `{}`", punct_text(opener(b.kind))))
     }
     lx.tokens.push(Token(kind: .Eof, span: lx.span(end, end)))
-    return LexOutput(tokens: lx.tokens, docs: lx.docs, joined_lines: lx.joined_lines)
+    return LexOutput(tokens: lx.tokens, docs: lx.docs, joined_lines: lx.joined_lines, revised: lx.revised)
+}
+
+/// Whether `SYNTAX_MARKER` is one of the line comments that begin `src`, or its last line.
+marks_revised :: fn(src: string) -> bool {
+    if str.trim_end(src).ends_with(SYNTAX_MARKER) {
+        tail := str.trim_end(src)
+        before := tail[..tail.len - SYNTAX_MARKER.len]
+        if before.len is 0 or before.ends_with("\n") { return true }
+    }
+    rest := src
+    while true {
+        rest = str.trim_start(rest)
+        if not rest.starts_with("//") { return false }
+        end: usize = 0
+        while end < rest.len and rest[end] is not '\n' { end += 1 }
+        if str.trim_end(rest[..end]) is SYNTAX_MARKER { return true }
+        rest = rest[end..]
+    }
 }
 
 // ----- helpers -----
@@ -197,7 +219,11 @@ lone_cr :: fn(lx: ^Lexer) needs Alloc {
     lx.pos += 1
 }
 
-note_newline :: fn(lx: ^Lexer, lo, hi: usize) {
+note_newline :: fn(lx: ^Lexer, lo, hi: usize) needs Alloc {
+    if lx.revised {
+        lx.joined_lines.push(lo.to(u32))
+        return
+    }
     if lx.pending_newline is null { lx.pending_newline = lx.span(lo, hi) }
 }
 
@@ -295,7 +321,11 @@ lex_token :: fn(lx: ^Lexer, b: u8) needs Alloc {
         '\'' => lx.lex_char()
         ';' => {
             lx.pos += 1
-            lx.emit_semicolon(lo)
+            if lx.revised {
+                lx.emit(.Punct(.Semi), lo, lx.pos)
+            } else {
+                lx.emit_semicolon(lo)
+            }
         }
         '@', '#' => {
             lx.pos += 1
@@ -370,6 +400,10 @@ lex_word :: fn(lx: ^Lexer) needs Alloc {
         }
     }
     kw := keyword_from(text) else {
+        lx.emit(.Ident(text), lo, lx.pos)
+        return
+    }
+    if kw is .Enum and not lx.revised {
         lx.emit(.Ident(text), lo, lx.pos)
         return
     }

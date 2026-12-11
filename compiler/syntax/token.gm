@@ -7,7 +7,7 @@ str :: import "std/str"
 
 /// Reserved keywords (§2.4).
 pub Keyword :: union {
-    And, Break, Continue, Ctl, Defer, Effect, Else, Errdefer, Esc, False, Fn, For,
+    And, Break, Continue, Ctl, Defer, Effect, Else, Enum, Errdefer, Esc, False, Fn, For,
     If, Import, In, Is, Match, Not, Null, Or, Pub, Resume, Return,
     Struct, True, Try, Union, Using, When, While, With
 }
@@ -28,6 +28,7 @@ keyword_from :: fn(s: string) -> ?Keyword {
         'e' => return match s {
             "effect" => .Effect
             "else" => .Else
+            "enum" => .Enum
             "errdefer" => .Errdefer
             "esc" => .Esc
             _ => null
@@ -88,6 +89,7 @@ pub keyword_text :: fn(k: Keyword) -> string => match k {
     .Defer => "defer"
     .Effect => "effect"
     .Else => "else"
+    .Enum => "enum"
     .Errdefer => "errdefer"
     .Esc => "esc"
     .False => "false"
@@ -115,8 +117,8 @@ pub keyword_text :: fn(k: Keyword) -> string => match k {
 }
 
 /// The spellings of the keywords, in alphabetical order.
-pub KEYWORD_TEXTS :: [31]string(
-    "and", "break", "continue", "ctl", "defer", "effect", "else", "errdefer", "esc", "false", "fn",
+pub KEYWORD_TEXTS :: [32]string(
+    "and", "break", "continue", "ctl", "defer", "effect", "else", "enum", "errdefer", "esc", "false", "fn",
     "for", "if", "import", "in", "is", "match", "not", "null", "or", "pub",
     "resume", "return", "struct", "true", "try", "union", "using", "when", "while", "with",
 )
@@ -135,7 +137,7 @@ pub Punct :: union {
     Lt, Le, Gt, Ge,
     Question, Bang, Caret, At, Hash,
     DotDot, DotDotEq, Ellipsis, Uninit,
-    ColonColon, ColonEq, Colon, Comma, Dot,
+    ColonColon, ColonEq, Colon, Comma, Semi, Dot,
     FatArrow, Arrow,
     LParen, RParen, LBracket, RBracket, LBrace, RBrace,
     IsNot, NotIn
@@ -200,6 +202,7 @@ pub punct_text :: fn(p: Punct) -> string => match p {
     .ColonEq => ":="
     .Colon => ":"
     .Comma => ","
+    .Semi => ";"
     .Dot => "."
     .FatArrow => "=>"
     .Arrow => "->"
@@ -296,9 +299,18 @@ pub LexOutput :: struct {
     pub tokens: List(Token)
     pub docs: List(DocComment)
     /// Offsets of the line terminators that are not `Newline` tokens because the token
-    /// before them continues the line (§2.8 rule 1), in order.
+    /// before them continues the line (§2.8 rule 1), in order. In the revised syntax,
+    /// every line terminator.
     pub joined_lines: List(u32)
+    /// True for a file in the revised syntax (`SYNTAX_MARKER`): newlines are whitespace,
+    /// `;` is the token `Semi` and `enum` is a keyword.
+    pub revised: bool = false
 }
+
+/// The comment that selects the revised syntax for a file, on a line of its own among
+/// the comments that begin the file or as its last line. The compiler reads both
+/// syntaxes while the sources move from one to the other.
+SYNTAX_MARKER :: "// syntax: revised"
 
 is_punct :: fn(k: TokenKind, p: Punct) -> bool => match k {
     .Punct(q) => q is p

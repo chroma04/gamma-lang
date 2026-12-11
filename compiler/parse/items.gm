@@ -136,7 +136,7 @@ parse_top_block :: fn(p: ^Parser) -> Abort![]ast.Item needs Alloc {
     items := list(ast.Item)
     p.members("block", fn() -> Abort!() needs Alloc {
         items.push(try p.parse_item())
-        p.expect_terminator("the declaration")
+        p.end_member(null, false, "the declaration")
         return
     })
     return items.items
@@ -185,5 +185,6 @@ starts_line :: fn(p: ^const Parser, d: ^const syntax.DocComment) -> bool {
         }
     }
     if lo is 0 { return true }
+    if p.revised { return p.toks[lo - 1].kind is .Punct(.LBrace) or p.line_break_in(p.toks[lo - 1].span.hi, d.span.lo) }
     return p.toks[lo - 1].kind in (.Newline, .Punct(.LBrace))
 }

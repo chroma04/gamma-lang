@@ -1,0 +1,10 @@
+found at 1
+parsed 8
+error .Bad(-1)
+true
+2 10
+99 -1 -7
+20 0 7 0
+false true
+none zero negative positive
+4 0 -4

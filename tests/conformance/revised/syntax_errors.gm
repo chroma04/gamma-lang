@@ -1,0 +1,10 @@
+// syntax: revised
+//! stage: parse
+// Syntax errors of the revised syntax (§2.8, §10.4).
+
+main :: fn() {
+    a := 1
+    b := 2;                  //~ ERROR expected `;` or `}` after the element
+    c := a else b;           //~ ERROR a fallback is written `x or d`
+    _ = match a { ?x => x }  //~ ERROR `x?` binds a present value
+}

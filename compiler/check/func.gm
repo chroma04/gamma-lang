@@ -673,9 +673,26 @@ fn_body :: fn(cx: ^FnCx, body: ^const ast.FnBody) -> ^Expr needs Load {
     ret := cx.ret
     checked := match body^ {
         .Expr(e) => cx.coerce(cx.expr(e, ret), ret)
-        .Block(b) => cx.finish_block_body(cx.block(&b, false), &b)
+        .Block(b) => cx.block_body(&b)
     }
     return cx.declare_temps(0, checked)
+}
+
+/// A function's block body. In the revised syntax its value is returned (§11.1).
+block_body :: fn(cx: ^FnCx, b: ^const ast.Block) -> ^Expr needs Load {
+    ret := cx.ret
+    tys := &cx.s.tys
+    if not cx.revised(b.span) or tys.is_unit(ret) or b.stmts.len is 0 { return cx.finish_block_body(cx.block(b, false), b) }
+    last := &b.stmts[b.stmts.len - 1]
+    // A last element that is a statement, not a value, falls off the end.
+    if last.kind is not .Expr(_) { return cx.finish_block_body(cx.block(b, false), b) }
+    block := cx.block_expected(b, true, ret)
+    bt := cx.infer.resolve(cx.s, block.ty)
+    if tys.kind(bt) is .Never or tys.is_error(bt) { return block }
+    if tys.is_unit(bt) {
+        if .Result(_, ok) := tys.kind(ret) and tys.is_unit(ok) { return cx.finish_block_body(block, b) }
+    }
+    return cx.coerce(block, ret)
 }
 
 /// `e` preceded by the declarations of the hidden locals made since `mark`: those of the

@@ -1,0 +1,70 @@
+# 089 Dual front end for the syntax move (s105, 2026-12-11)
+Refines 088's flag-day plan: the compiler reads BOTH syntaxes, chosen per file, so the
+sources move gradually (module by module, the test suite as oracle at each step) and
+`main` always builds. The seed is C, so bootstrapping is syntax-free throughout.
+
+## Mechanism (shipped s105)
+- Marker: a line `// syntax: revised` among a file's leading comments OR as its last
+  line (`syntax.SYNTAX_MARKER`, detected by `syntax.marks_revised`). Conformance
+  directives (`//!`) may follow it. `gamma migrate` puts it in the blank line after the
+  leading comments, else at the end, so NO line moves (trap/caller-location lines and
+  test expectations stay valid; deleting it at the flip moves nothing either).
+  tree-sitter's corpus check skips marked files (`grep -qx`).
+- Lexer (`revised` flag): no `Newline` tokens, every line break into `joined_lines`
+  (parser recovery and doc comments use them), `;` = `Punct.Semi`, `enum` keyword
+  (an identifier in old files). `Keyword.Enum` + `Punct.Semi` added for both modes.
+- Parser: `Parser.revised` branches in the shared functions; revised-only code in
+  `compiler/parse/revised.gm`. Maps onto the OLD AST (no new expression kinds):
+  seq elements → `Block.stmts`; `=> e` branch → block holding e; cond seq → Block around
+  the `if`; `while (s; c) b` → `while true { s; if c b else break }`; `enum` → tagged
+  `UnionLit`; untagged `union` → `#c_union` (`Attributed`); payload `(a: T)` → named
+  tuple type; captures/case blocks → `Else` (`ElseExpr.chain` true for `and`; a case
+  block's capture is named `or`/`and`, which no user name can be); `a or b` stays
+  `Binary(.Or)`; bare pattern name → `Whole`; `p?`/`p!` → NEW `PatternKind.Present` /
+  `Success`; `x?` → `Unwrap`; `resume(k, v)` → `Resume`; `@target` → `Ident("target")`;
+  `(a, b) := e` with plain names → old destructuring `Binding.names`; `(a, b) = …` →
+  `Assign` with several places; `x: T : e` → typed `Const` binding (checker accepts it).
+- Checker: `cx.revised(span)` = `sm.is_revised(span.file)` (`SourceFile.revised`, set by
+  the loader). Revised-only rules: `Whole` binds any type; shape patterns
+  (`check/pattern.gm shape_pattern`); `x?`/`x!` sigil checked from the source byte at
+  `span.hi - 1` (`check/optionals.gm unwrap`); `or`/`and` on optionals/results
+  (`else_checked`, `and_expr`: TIR `Match` on Some/Null or Ok/Err); block body returns its
+  last `Expr` element (`check/func.gm block_body`, also non-inferred literals);
+  "condition always succeeds" suggests `x?`/`x!`.
+- fmt works unchanged on revised files (token-based); only `;` spacing was added.
+- Tests: `tests/conformance/revised/` (run: sequences, optionals, declarations; check:
+  errors; parse: syntax_errors).
+
+## Translator `gamma migrate PATH` (shipped s106, `compiler/migrate/`)
+- Checks the program in the OLD syntax with `Sema.migration = &edits`; the checker
+  records type-decided edits (`check/pattern.gm migrate`): a bare `Bind` that unwraps in a
+  refutable context gets `?`/`!` (any depth), `x!` on an optional becomes `x?`
+  (`optionals.gm unwrap`). Refuses a program with errors.
+- Then re-parses each non-revised file under PATH (file root: that file only) and walks
+  the tree (`walk.gm`) for syntactic edits; applies by span (`fix.apply`), adds marker.
+- Validated s106 (scratch copies, AST dumps normalized + `gamma tir` diff + runs):
+  all 227 compiler files, all 69 std files, 38 examples, 530 conformance run/test files:
+  identical trees except `a else b else c` → `(a or b) or c` (same meaning; 5 places);
+  TIR differs only where a fn's last statement became its tail (`never` → `T` types);
+  all run tests print the same. Only `?.` chains (30 in repo) need hand work (reported,
+  exit 1). Recipe scripts: rerun on a scratch copy, compare `gamma parse --dump`.
+- Revised-parser gaps it exposed, fixed s106: `#attr` value at element start
+  (`attributed_binding_ahead`), `(a, b): T = e`, `x!` right before a declaration
+  (`declaration_at`, A.7 rules 3/13), `?i32(3)?` (postfix `?` left to the prefix type),
+  `when` members block-like in enum/struct bodies, `needs not` before a declaration.
+
+## Not done yet (next chunks, in this order)
+1. Migrate the repo with `gamma migrate`, module by module, tests green after each
+   (examples, tests/conformance, lib, compiler, bench, docs code blocks, primer). Hand-fix
+   `?.` first. Expected-output files with line numbers need no change (no line moves).
+   Run `gamma fmt` after; check `gamma fmt --check` still passes on migrated files.
+2. Missing revised semantics: `and` chaining of results with different error types
+   (lifting), `and`/`or` mixing check inside capture bodies, `defer` scoped to its
+   sequence (now: to the block, same in practice), anonymous `struct {…}` types and
+   coercion, type functions/generic aliases, integer members `u8.max`, `else`-less `if`
+   branch must be `()`, `[N]T(..x)` fill, `Mode(..u)`, `S(x)` error, `enumerate` names,
+   payload groups `V(a, b: T)` share one type node (node id reused: watch for issues).
+   The translator leaves `fill:`, named tuple types and `@min/max_value` as they are
+   (the revised front end still reads them); translate them once item 2 lands.
+3. Diagnostics wording in revised files still says `else` in places (`try x else`).
+4. Editors/LSP/tree-sitter, guide, primer, CHANGELOG "Breaking" when the default flips.

@@ -6,7 +6,7 @@ can_begin_expr :: fn(k: syntax.TokenKind) -> bool => match k {
     .Ident(_), .Underscore, .Int(_), .Float(_), .Str(_), .Intrinsic(_), .Attribute(_) => true
     .Keyword(kw) => kw in (
         .True, .False, .Null, .Fn,
-        .Struct, .Union, .Effect,
+        .Struct, .Union, .Enum, .Effect,
         .Import, .If, .Match,
         .With, .For, .Return, .Break,
         .Continue, .Resume, .Try, .Not,
@@ -22,7 +22,7 @@ can_begin_expr :: fn(k: syntax.TokenKind) -> bool => match k {
 /// True if a token can begin a type (for the `!` rule, A.7 rule 3).
 can_begin_type :: fn(k: syntax.TokenKind) -> bool => match k {
     .Ident(_), .Attribute(_) => true
-    .Keyword(kw) => kw in (.Fn, .Struct, .Union, .Effect)
+    .Keyword(kw) => kw in (.Fn, .Struct, .Union, .Enum, .Effect)
     .Punct(x) => x in (.Question, .Caret, .LBracket, .LParen)
     _ => false
 }
@@ -105,6 +105,7 @@ is_arith :: fn(e: ^const ast.Expr) -> bool => match e.kind {
 parse_expr :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     try p.enter()
     defer p.leave()
+    if p.revised { return p.parse_logic_revised() }
     return p.parse_else()
 }
 
@@ -412,7 +413,10 @@ parse_prefix :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 /// A primary followed by postfix operators. With `allow_bang` false a `!` is left alone
 /// (it belongs to an enclosing error-union type).
 parse_postfix :: fn(p: ^Parser, allow_bang: bool) -> Abort!ast.Expr needs Alloc {
+    // A block-like operand takes no postfix operators in the revised syntax (A.7 rule 8).
+    block_like := p.revised and p.starts_block_like()
     base := try p.parse_primary()
+    if block_like { return base }
     return p.parse_postfix_ops(base, allow_bang)
 }
 
@@ -430,6 +434,13 @@ parse_postfix_ops :: fn(p: ^Parser, base: ast.Expr, allow_bang: bool) -> Abort!a
             }
         }
         match k {
+            // Under a prefix type operator the unwrap is left for after it, like `!`:
+            // `?i32(3)?` unwraps the optional made (A.7 rule 12).
+            .Punct(.Question) if p.revised and not allow_bang => break
+            .Punct(.Question) if p.revised => {
+                _ = p.bump()
+                e = p.mk_expr(.Unwrap(box(e)), p.span_from(start))
+            }
             .Punct(.Question) if p.nth(1) is .Punct(.Dot) => {
                 _ = p.bump()
                 e = p.mk_expr(.OptLink(box(e)), p.span_from(start))
@@ -492,7 +503,7 @@ parse_dot_suffix :: fn(p: ^Parser, base: ast.Expr) -> Abort!ast.Expr needs Alloc
 /// `e!` followed by a type is an error-union `Bang`; otherwise an unwrap (A.7 rule 3).
 parse_bang :: fn(p: ^Parser, lhs: ast.Expr) -> Abort!ast.Expr needs Alloc {
     start := lhs.span.lo
-    if can_begin_type(p.nth(1)) {
+    if can_begin_type(p.nth(1)) and not p.declaration_at(1) {
         rhs := p.speculate(fn() -> Abort!ast.Expr needs Alloc {
             _ = p.bump()
             return p.parse_type()
@@ -504,6 +515,17 @@ parse_bang :: fn(p: ^Parser, lhs: ast.Expr) -> Abort!ast.Expr needs Alloc {
     }
     _ = p.bump()
     return p.mk_expr(.Unwrap(box(lhs)), p.span_from(start))
+}
+
+/// In the revised syntax, whether a declaration begins at the token `n` ahead, so that a
+/// `!` before it ends the initializer of the declaration before (A.7 rules 3 and 13):
+/// a name and `::`, `:=` or `:`, or `test`, `bench` or `handler` and what they declare.
+declaration_at :: fn(p: ^const Parser, n: usize) -> bool {
+    if not p.revised { return false }
+    .Ident(name) := p.nth(n) else return false
+    next := p.nth(n + 1)
+    if next in (.Punct(.ColonColon), .Punct(.ColonEq), .Punct(.Colon)) { return true }
+    return (name in ("test", "bench") and next is .Str(_)) or (name is "handler" and next is .Ident(_))
 }
 
 /// `a[i]`, `a[lo..hi]`, `a[lo..=hi]`, `a[lo..]`, `a[..hi]`, `a[..]`.
@@ -589,10 +611,10 @@ parse_arg :: fn(p: ^Parser) -> Abort!ast.Arg needs Alloc {
         if p.kind() is .Underscore { p.report(p.span(), "`_` cannot name an argument (§11.3)") }
         name := try p.parse_name("an argument name")
         _ = p.bump()
-        e := try p.parse_expr()
+        e := try (if p.revised { p.parse_seq_expr() } else { p.parse_expr() })
         return ast.Arg(kind: .Named(name: name, value: e), span: p.span_from(start))
     }
-    e := try p.parse_expr()
+    e := try (if p.revised { p.parse_seq_expr() } else { p.parse_expr() })
     return ast.Arg(kind: .Positional(e), span: p.span_from(start))
 }
 
@@ -608,9 +630,14 @@ parse_primary :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     at := p.span()
     k := p.kind()
     // A labeled `with` or `for` used as a value (A.5).
-    if k is .Ident(_) and p.nth_is(1, .Colon) and p.nth(2) in (.Keyword(.With), .Keyword(.For)) {
+    if k is .Ident(_) and p.nth_is(1, .Colon) and p.nth(2) in (.Keyword(.With), .Keyword(.For), .Keyword(.While)) {
         label := try p.parse_ident("a label")
         _ = p.bump()
+        if p.at_kw(.While) {
+            if not p.revised { return !p.expected("`for` or `with` after the label") }
+            try p.deny_in_head("a `while` loop")
+            return p.while_expr(label)
+        }
         if p.at_kw(.With) {
             try p.deny_in_head("a `with` expression")
             return p.parse_with(label)
@@ -668,7 +695,14 @@ parse_primary :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
         .Punct(.Question), .Punct(.Caret), .Punct(.LBracket) => return p.parse_type_prefix(.Expr)
         .Keyword(.Fn) => return p.parse_fn_expr()
         .Keyword(.Struct) => return p.parse_struct_lit()
+        .Keyword(.Union) if p.revised => return p.parse_untagged_union()
         .Keyword(.Union) => return p.parse_union_lit()
+        .Keyword(.Enum) => return p.parse_enum_lit()
+        .Keyword(.While) if p.revised => {
+            try p.deny_in_head("a `while` loop")
+            return p.while_expr(null)
+        }
+        .Punct(.LBrace) if p.revised => return p.parse_block_expr()
         .Keyword(.Effect) => return p.parse_effect_lit()
         .Keyword(.Import) => return p.parse_import()
         .Keyword(.If) => {
@@ -690,6 +724,7 @@ parse_primary :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
         .Keyword(.Return) => return p.parse_return()
         .Keyword(.Break) => return p.parse_break()
         .Keyword(.Continue) => return p.parse_continue()
+        .Keyword(.Resume) if p.revised => return p.parse_resume_revised()
         .Keyword(.Resume) => return p.parse_resume()
         .Intrinsic(_) => return p.parse_intrinsic()
         .Attribute(_) => return p.parse_attributed(.Expr)
@@ -730,7 +765,7 @@ parse_paren :: fn(p: ^Parser, mode: Mode) -> Abort!ast.Expr needs Alloc {
         } else if named is not (name is not null) {
             p.report(source.Span(file: p.file, lo: elem_start, hi: p.span().hi), "tuple elements must be either all named or all unnamed")
         }
-        value := try (if mode is .Expr { p.parse_expr() } else { p.parse_type() })
+        value := try (if mode is not .Expr { p.parse_type() } else if p.revised { p.parse_seq_expr() } else { p.parse_expr() })
         elems.push(ast.TupleElem(name: name, value: value))
         comma = p.eat(.Comma)
         if not comma { break }
@@ -756,6 +791,8 @@ parse_intrinsic :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     t := p.bump()
     .Intrinsic(sym) := t.kind else return !p.expected("an intrinsic")
     name := ast.Ident(name: sym, span: t.span)
+    // `@target` names the module of the target's properties (§3.6).
+    if p.revised and sym is "target" and not p.at(.LParen) { return p.mk_expr(.Ident(ast.Ident(name: "target", span: t.span)), t.span) }
     args: ?[]ast.Arg = null
     if p.at(.LParen) { args = (try p.parse_call_args()).args }
     return p.mk_expr(.Intrinsic(ast.IntrinsicExpr(name: name, args: args)), p.span_from(t.span.lo))
@@ -767,7 +804,7 @@ parse_return :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     start := p.lo()
     _ = p.bump()
     value: ?^ast.Expr = null
-    if can_begin_expr(p.kind()) { value = box(try p.parse_expr()) }
+    if can_begin_expr(p.kind()) { value = box(try p.parse_operand()) }
     return p.mk_expr(.Return(value), p.span_from(start))
 }
 
@@ -792,7 +829,7 @@ parse_break :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
         }
     }
     value: ?^ast.Expr = null
-    if can_begin_expr(p.kind()) { value = box(try p.parse_expr()) }
+    if can_begin_expr(p.kind()) { value = box(try p.parse_operand()) }
     return p.mk_expr(.Break(ast.BreakExpr(label: label, value: value)), p.span_from(start))
 }
 

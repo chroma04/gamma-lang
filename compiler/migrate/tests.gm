@@ -1,0 +1,42 @@
+// Tests of the syntax rewrites of `gamma migrate` that need no types.
+
+arena :: import "std/arena"
+diag :: import "../diag"
+source :: import "../source"
+
+/// `text`, a file in the earlier syntax, rewritten without type-directed edits.
+migrated :: fn(text: string) -> string needs Alloc {
+    sm := source.source_map()
+    id := sm.add("t.gm", text)
+    return translate(&sm, id, empty_slice(diag.Edit)).text
+}
+
+test "the marker takes the blank line after the leading comments, else the last line" {
+    a := arena.new()
+    defer a.deinit()
+    with a.allocator() {
+        assert(mark("//! A module.\n\nx :: 1\n") is "//! A module.\n// syntax: revised\nx :: 1\n")
+        assert(mark("// A.\nx :: 1\n") is "// A.\nx :: 1\n// syntax: revised\n")
+        assert(mark("x :: 1") is "x :: 1\n// syntax: revised\n")
+    }
+}
+
+test "sequences, fallbacks and destructuring" {
+    a := arena.new()
+    defer a.deinit()
+    with a.allocator() {
+        src := "f :: fn(o: ?i32) -> i32 {\n    a, b := (1, 2)\n    a, b = b, a\n    if a > b { a = 0 }\n    return o else e => b\n}\n"
+        want := "f :: fn(o: ?i32) -> i32 {\n    (a, b) := (1, 2);\n    (a, b) = (b, a);\n    if a > b { a = 0 }\n    return o or e => b\n}\n// syntax: revised\n"
+        assert(migrated(src) is want)
+    }
+}
+
+test "enums, untagged unions, arms and resume" {
+    a := arena.new()
+    defer a.deinit()
+    with a.allocator() {
+        src := "E :: union {\n    A: i32\n    B: (x: u8, y: u8)\n    C\n}\nU :: #c_union union { a: u32, b: f32 }\ng :: fn(e: E) -> i32 => match e {\n    .A(n) if n > 0 => n\n    .B(_), .C => { 0 }\n    _ => 1\n}\n"
+        want := "E :: enum {\n    A(i32),\n    B(x: u8, y: u8),\n    C,\n}\nU :: union { a: u32, b: f32 }\ng :: fn(e: E) -> i32 => match e {\n    .A(n) where n > 0 => n,\n    .B(_) => .C => { 0 }\n    _ => 1,\n}\n// syntax: revised\n"
+        assert(migrated(src) is want)
+    }
+}

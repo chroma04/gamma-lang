@@ -54,8 +54,14 @@ parse_struct_lit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 parse_struct_members :: fn(p: ^Parser) -> []ast.StructMember needs Alloc {
     out := list(ast.StructMember)
     p.members("struct body", fn() -> Abort!() needs Alloc {
-        out.push(try p.parse_struct_member())
-        if not p.eat(.Comma) { p.expect_terminator("the field") }
+        m := try p.parse_struct_member()
+        out.push(m)
+        if p.revised {
+            // A `when` member is block-like (§2.8).
+            p.end_member(.Comma, m is .When(_), "the field")
+        } else if not p.eat(.Comma) {
+            p.expect_terminator("the field")
+        }
         return
     })
     return out.items
@@ -195,7 +201,7 @@ parse_effect_lit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     ops := list(ast.OpDecl)
     p.members("effect body", fn() -> Abort!() needs Alloc {
         ops.push(try p.parse_op_decl())
-        p.expect_terminator("the operation")
+        p.end_member(.Comma, false, "the operation")
         return
     })
     whole := p.span_from(start)
@@ -250,8 +256,9 @@ parse_effect_ref :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 parse_clauses :: fn(p: ^Parser) -> []ast.Clause needs Alloc {
     out := list(ast.Clause)
     p.members("handler body", fn() -> Abort!() needs Alloc {
+        p.item_block_like = false
         out.push(try p.parse_clause())
-        p.expect_terminator("the clause")
+        p.end_member(.Comma, p.item_block_like, "the clause")
         return
     })
     return out.items
@@ -269,7 +276,8 @@ parse_clause :: fn(p: ^Parser) -> Abort!ast.Clause needs Alloc {
     }
     _ = try p.expect(.RParen, "to close the clause parameters")
     _ = try p.expect(.FatArrow, "after the clause parameters")
-    body := try (if p.at(.LBrace) { p.parse_block_expr() } else { p.parse_expr() })
+    p.item_block_like = p.starts_block_like()
+    body := try (if p.revised { p.parse_seq_expr() } else if p.at(.LBrace) { p.parse_block_expr() } else { p.parse_expr() })
     return ast.Clause(name: name, params: params.items, body: box(body), span: p.span_from(start))
 }
 
@@ -286,7 +294,7 @@ parse_foreign :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     ms := list(ast.ForeignMember)
     p.members("foreign block", fn() -> Abort!() needs Alloc {
         ms.push(try p.parse_foreign_member())
-        p.expect_terminator("the foreign declaration")
+        p.end_member(null, false, "the foreign declaration")
         return
     })
     whole := p.span_from(start)
