@@ -965,6 +965,7 @@ inline bool gm_eq6groq37ram(const uint8_t *a, const uint8_t *b);
 inline bool gm_eq7mri15hk78(const uint8_t *a, const uint8_t *b);
 inline bool gm_eq7nse29dnpe(const uint8_t *a, const uint8_t *b);
 inline bool gm_eq7s86lfdeb4(const uint8_t *a, const uint8_t *b);
+inline bool gm_eq81vcjfc7lo(const uint8_t *a, const uint8_t *b);
 inline bool gm_eq8l669blqfv(const uint8_t *a, const uint8_t *b);
 inline bool gm_eq8vabc401pg(const uint8_t *a, const uint8_t *b);
 inline bool gm_eq929lennfd3(const uint8_t *a, const uint8_t *b);
@@ -1200,6 +1201,12 @@ inline bool gm_eq7s86lfdeb4(const uint8_t *a, const uint8_t *b) {
     if (!gm_eq9m6mvtmgde(a + 4, b + 4)) return false;
     if (!gm_eq9m6mvtmgde(a + 8, b + 8)) return false;
     return true;
+}
+inline bool gm_eq81vcjfc7lo(const uint8_t *a, const uint8_t *b) {
+    uintptr_t n = GM_LD(uintptr_t, a + 8);
+    if (n != GM_LD(uintptr_t, b + 8)) return false;
+    const uint8_t *pa = GM_LD(void *, a), *pb = GM_LD(void *, b);
+    return n == 0 || memcmp(pa, pb, n * 8) == 0;
 }
 inline bool gm_eq8l669blqfv(const uint8_t *a, const uint8_t *b) {
     if (!gm_eq467d5cm1d5(a + 0, b + 0)) return false;
@@ -2003,6 +2010,7 @@ extern bool gm_eq6groq37ram(const uint8_t *a, const uint8_t *b);
 extern bool gm_eq7mri15hk78(const uint8_t *a, const uint8_t *b);
 extern bool gm_eq7nse29dnpe(const uint8_t *a, const uint8_t *b);
 extern bool gm_eq7s86lfdeb4(const uint8_t *a, const uint8_t *b);
+extern bool gm_eq81vcjfc7lo(const uint8_t *a, const uint8_t *b);
 extern bool gm_eq8l669blqfv(const uint8_t *a, const uint8_t *b);
 extern bool gm_eq8vabc401pg(const uint8_t *a, const uint8_t *b);
 extern bool gm_eq929lennfd3(const uint8_t *a, const uint8_t *b);

@@ -3661,7 +3661,7 @@ __attribute__((aligned(4))) gm_tf5srh4mp4b3i gm_f_find_nab29co(gm_b16_8 a0, gm_b
     if (t37) {
         void * t38 = GM_LD(void *, ((uint8_t *)&gm_l1));
         uint64_t t39 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
-        if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t39)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t39, gm_src3d0v42kavhv7, 80, 28);
+        if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t39)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t39, gm_src3d0v42kavhv7, 80, 24);
         uint8_t t40 = GM_LD(uint8_t, (((uint8_t *)t38) + (uintptr_t)((uint64_t)0ULL) * 1));
         gm_t9s1tiskrmg88 t41;
         __typeof__(((gm_v16u8){0} + (uint8_t)(t40))) v42 = ((gm_v16u8){0} + (uint8_t)(t40)); memcpy(&t41, &v42, sizeof t41);
@@ -3670,9 +3670,9 @@ __attribute__((aligned(4))) gm_tf5srh4mp4b3i gm_f_find_nab29co(gm_b16_8 a0, gm_b
         uint64_t t44 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
         uint64_t t45 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
         uint64_t r46; bool o47 = __builtin_sub_overflow(t45, ((uint64_t)1ULL), &r46);
-        if (o47) gm_trap("integer overflow in `-`", gm_src3d0v42kavhv7, 81, 35);
+        if (o47) gm_trap("integer overflow in `-`", gm_src3d0v42kavhv7, 81, 31);
         uint64_t t48 = r46;
-        if ((uintptr_t)t48 >= (uintptr_t)(t44)) gm_trap_index((uintptr_t)t48, t44, gm_src3d0v42kavhv7, 81, 28);
+        if ((uintptr_t)t48 >= (uintptr_t)(t44)) gm_trap_index((uintptr_t)t48, t44, gm_src3d0v42kavhv7, 81, 24);
         uint8_t t49 = GM_LD(uint8_t, (((uint8_t *)t43) + (uintptr_t)t48 * 1));
         gm_t9s1tiskrmg88 t50;
         __typeof__(((gm_v16u8){0} + (uint8_t)(t49))) v51 = ((gm_v16u8){0} + (uint8_t)(t49)); memcpy(&t50, &v51, sizeof t50);
