@@ -749,3 +749,41 @@ while_expr :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.Expr needs Alloc {
     stmts.push(ast.Stmt(id: p.next_id(), kind: k, span: whole));
     return p.mk_expr(.Block(ast.Block(id: p.next_id(), stmts: stmts.items, span: whole)), whole)
 }
+
+/// `fn(T: type) -> type => struct { … }`, a type function whose body is a `struct`,
+/// `enum` or `union` literal, declares the generic type `struct(T: type) { … }` (§16.4),
+/// which it becomes; any other initializer is returned as it is.
+generic_type_function :: fn(init: ^ast.Expr) -> ^ast.Expr needs Alloc {
+    .Fn(f) := init.kind else return init;
+    ret := f.sig.ret or return init;
+    .Ident(r) := ret.kind else return init;
+    if r.name is not "type" or f.sig.effects is not null or f.sig.variadic { return init }
+    .Expr(body) := f.body else return init;
+    if t? := with_type_params(body, f.sig.params, f.where_) { return t }
+    if .Attributed(attrs, inner) := body.kind and t? := with_type_params(inner, f.sig.params, f.where_) {
+        return box(ast.Expr(id: body.id, kind: .Attributed(attrs, t), span: body.span))
+    }
+    return init
+}
+
+/// The `struct` or `union` literal `e`, which has no parameters, with the parameters and
+/// `where` clause of a type function.
+with_type_params :: fn(e: ^const ast.Expr, params: []ast.Param, where_: []ast.Constraint) -> ?^ast.Expr needs Alloc {
+    match e.kind {
+        .Struct(st) => {
+            if st.params is not null or st.where_.len > 0 { return null }
+            lit := st;
+            lit.params = params;
+            lit.where_ = where_;
+            return box(ast.Expr(id: e.id, kind: .Struct(lit), span: e.span))
+        }
+        .Union(u) => {
+            if u.params is not null or u.where_.len > 0 { return null }
+            lit := u;
+            lit.params = params;
+            lit.where_ = where_;
+            return box(ast.Expr(id: e.id, kind: .Union(lit), span: e.span))
+        }
+        _ => return null,
+    }
+}

@@ -32,6 +32,9 @@ pub DeclValue :: enum {
     Type(Ty),
     /// A generic struct or union, by its id, applied to arguments to give a type (§16.4).
     GenericType(u32),
+    /// A generic alias, by its index in `Sema.aliases`: a type function whose body is not
+    /// a `struct`, `enum` or `union` literal, expanded where it is applied (§16.4).
+    GenericAlias(u32),
     /// An effect, by its id.
     Effect(u32),
     /// A generic effect with its arguments: `Ev :: Events(Msg)` (§3.5).
@@ -425,6 +428,7 @@ pub Sema :: struct {
     /// By effect id; the first is the pseudo-effect of `..E` terms.
     pub effects: List(EffectInfo),
     pub adts: List(AdtInfo),
+    pub aliases: List(GenericAlias),
     /// By parameter id.
     params: List(ParamData),
     instances: List(Instance),
@@ -581,6 +585,7 @@ pub sema :: fn(l: ^load.Loader) -> Sema needs Alloc {
         benches: list(TestCase),
         effects: list(EffectInfo),
         adts: list(AdtInfo),
+        aliases: list(GenericAlias),
         params: list(ParamData),
         instances: list(Instance),
         adt_instances: hash_map.hash_map((u32, []const Ty), u32),
@@ -1155,7 +1160,10 @@ compute_binding :: fn(s: ^Sema, id: usize, module: usize, name: ast.Ident, b: ^c
             }
         }
         .Foreign(blk) => if b.ty is null { return s.declare_foreign(module, name, blk) }
-        .Fn(lit) => if b.ty is null { return s.declare_fn(module, name, lit) }
+        .Fn(lit) => if b.ty is null {
+            if is_type_function(lit) { return s.declare_generic_alias(module, name.name, lit) }
+            return s.declare_fn(module, name, lit)
+        }
         .Effect(lit) => if b.ty is null { return s.declare_effect(module, id, name, lit) }
         // `Io :: Fs + Alloc`: a named effect set (§12.3).
         .Binary(.Add(.Checked), _, _) => {

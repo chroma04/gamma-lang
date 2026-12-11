@@ -1,0 +1,15 @@
+//! stage: check
+// A type function's parameters are compile-time without `const`, its body is one type
+// expression, and it is applied only where a type is expected (§16.4).
+Opt :: fn(T: type) -> type => ?T
+Grid :: fn(T: type, W, H: usize) -> type => [H][W]T
+Bad :: fn(const N: usize) -> type => [N]u8  //~ ERROR the parameters of a type function are compile-time without `const`
+Needy :: fn(T: type) -> type needs Out => ?T  //~ ERROR a type function takes no `needs`, `...` or `where` clause
+Wrong :: fn(T: type) -> type => 5  //~ ERROR expected a type
+
+main :: fn() {
+    a: Opt(u8, u16) = ---;   //~ ERROR `Opt` takes 1 argument(s)
+    b: Grid(u8, 2) = ---;    //~ ERROR missing argument for the parameter `H` of `Grid`
+    f := Opt                 //~ ERROR expected a value, found the type `Opt`
+}
+// syntax: revised

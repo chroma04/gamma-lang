@@ -181,6 +181,7 @@ parse_binding :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
         return !p.expected("`::`, `:=` or `:` in a binding")
     }
     init := box(try p.parse_rhs(names.len));
+    if p.revised and kind is .Const and ty is null { init = generic_type_function(init) }
     if typed_const and not p.revised {
         if t? := ty { p.report_typed_const(names[names.len - 1].span, t.span, init.span) }
     }

@@ -141,7 +141,7 @@ pub(package) names_type :: fn(s: ^Sema, module: usize, name: string) -> bool nee
 }
 
 decl_is_type :: fn(s: ^Sema, d: usize, depth: u32) -> bool needs Load {
-    if .Done(v) := s.state(d) { return v in (.Type(_), .GenericType(_)) }
+    if .Done(v) := s.state(d) { return v in (.Type(_), .GenericType(_), .GenericAlias(_)) }
     if depth > 16 { return false }
     decl := &s.l.decls[d];
     .Binding(b) := decl.item.kind else return false;
@@ -245,7 +245,7 @@ pub looks_like_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> bool n
         .Bang(lhs, _) => return s.looks_like_type(module, lhs),
         .Call(callee, _, _) => {
             g := s.generic_decl(module, callee, false) or return false;
-            return s.resolve_decl(g.decl) is .GenericType(_)
+            return s.resolve_decl(g.decl) in (.GenericType(_), .GenericAlias(_))
         }
         .Attributed(_, inner) => return s.looks_like_type(module, inner),
         _ => return false,
@@ -429,6 +429,10 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
                     .GenericType(t) => {
                         s.check_deprecated(g.decl, g.span);
                         template = t
+                    }
+                    .GenericAlias(a) => {
+                        s.check_deprecated(g.decl, g.span);
+                        return s.apply_alias(module, a, args, e.span)
                     }
                     .Error => return tys.error(),
                     _ => {}
@@ -713,6 +717,20 @@ len_param_names :: fn(s: ^Sema, t: Ty, map: []const Subst, out: ^List(string)) n
 /// (§16.4).
 generic_type_args :: fn(s: ^Sema, module: usize, template: u32, args: []const ast.Arg, span: source.Span) -> ?[]Ty needs Load {
     info := s.adts[template];
+    return s.generic_args(module, GenericParams(name: info.name, module: info.module, params: info.params, defaults: info.param_defaults), args, span)
+}
+
+/// The parameters of a generic type or alias, and where its defaults are written.
+GenericParams :: struct {
+    name: string,
+    module: usize,
+    params: []const u32,
+    defaults: []const ?^ast.Expr,
+}
+
+/// The arguments `args` of an application of a generic type or alias, one for each of
+/// its parameters, defaults filled in (§16.4).
+generic_args :: fn(s: ^Sema, module: usize, info: GenericParams, args: []const ast.Arg, span: source.Span) -> ?[]Ty needs Load {
     params := info.params;
     name := info.name;
     // The argument expressions, copied: a pattern binds a copy of a payload.
@@ -763,7 +781,7 @@ generic_type_args :: fn(s: ^Sema, module: usize, template: u32, args: []const as
         m := module;
         if g? := given[i] {
             ep = g
-        } else if d? := info.param_defaults[i] {
+        } else if d? := info.defaults[i] {
             // A default is written in the module that declares the type.
             ep = d^;
             m = info.module
@@ -1010,4 +1028,64 @@ named_tuple_type :: fn(s: ^Sema, span: source.Span) needs Alloc {
     d := diag.error(span, "a tuple has no names: write the anonymous struct `struct { … }` (§5.9)");
     d.add_fix_edits("write `struct { … }`", [_]diag.Edit(open, close));
     s.emit(d)
+}
+
+/// A generic alias (§16.4): its parameters, and its body resolved with them in scope.
+pub GenericAlias :: struct {
+    name: string,
+    module: usize,
+    params: []u32,
+    defaults: []?^ast.Expr,
+    body: Ty,
+}
+
+/// Whether `f` is a type function (§16.4): its result type is `type` and its body is
+/// `=>` and an expression. The parser turns the ones whose body is a `struct`, `enum` or
+/// `union` literal into generic types.
+is_type_function :: fn(f: ^const ast.FnLit) -> bool {
+    ret := f.sig.ret or return false;
+    .Ident(r) := ret.kind else return false;
+    return r.name is "type" and f.body is .Expr(_)
+}
+
+/// Declares the generic alias `name :: fn(params) -> type => body` (§16.4).
+declare_generic_alias :: fn(s: ^Sema, module: usize, name: string, f: ^const ast.FnLit) -> DeclValue needs Load {
+    .Expr(body) := f.body else return .Error;
+    if f.sig.effects is not null or f.sig.variadic or f.where_.len > 0 {
+        s.error(f.span, "a type function takes no `needs`, `...` or `where` clause (§16.4)");
+        return .Error
+    }
+    mark := s.scope_mark();
+    defer s.restore_scope(mark);
+    params := list(u32);
+    defaults := list(?^ast.Expr);
+    for p in f.sig.params {
+        if p.comptime or p.rest {
+            s.error(p.span, "the parameters of a type function are compile-time without `const`, as a generic type's are (§16.4)");
+            return .Error
+        }
+        kind := s.param_kind_of(module, &p);
+        for n in p.names {
+            pid := s.new_param(n.name, kind);
+            params.push(pid);
+            defaults.push(p.default);
+            match kind {
+                .Value(_) => s.value_scope.push(ValueScoped(name: n.name, param: pid)),
+                _ => s.type_params.push(Scoped(name: n.name, ty: s.tys.param(pid))),
+            }
+        }
+    }
+    t := s.resolve_type(module, body);
+    if s.tys.is_error(t) { return .Error }
+    s.aliases.push(GenericAlias(name: name, module: module, params: params.items, defaults: defaults.items, body: t));
+    return .GenericAlias((s.aliases.len - 1).to(u32))
+}
+
+/// `A(args)` for the generic alias `a`: its body with the arguments for its parameters.
+apply_alias :: fn(s: ^Sema, module: usize, a: u32, args: []const ast.Arg, span: source.Span) -> Ty needs Load {
+    info := s.aliases[a];
+    targs := s.generic_args(module, GenericParams(name: info.name, module: info.module, params: info.params, defaults: info.defaults), args, span) or return s.tys.error();
+    map := list(Subst);
+    for i, pid in enumerate(info.params) { map.push(Subst(param: pid, ty: targs[i])) }
+    return s.subst(info.body, map.items)
 }

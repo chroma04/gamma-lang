@@ -32,7 +32,7 @@
   examples, tools, bench, fuzz, web, harness, run-type tests; seed reads revised.
   s108 check/lint/parse conformance migrated (`migrate --allow-errors`); 4 revised-parser
   /checker gaps fixed (see history.md). s109 editors read the revised syntax.
-  s110 anonymous structs (089 gap 2), in phases around a seed refresh.
+  s110 anonymous structs (089 gap 2), in phases around a seed refresh; type functions.
 - Gotcha: `gamma build`/bootstrap default to Debug = gcc -Og (perf numbers in 068/069/072).
 
 ## Next steps

@@ -68,7 +68,7 @@ sources move gradually (module by module, the test suite as oracle at each step)
    becomes `x?.f` (unwrap then field; no optional chain).
 2. Missing revised semantics: `and` chaining of results with different error types
    (lifting), `and`/`or` mixing check inside capture bodies, `defer` scoped to its
-   sequence (now: to the block, same in practice), type functions/generic aliases,
+   sequence (now: to the block, same in practice),
    `enumerate` names (unclear: see 088), payload groups `V(a, b: T)` share one type node
    (node id reused: watch for issues).
    DONE s110, ANONYMOUS STRUCTS (3 commits around a seed refresh): revised-file
@@ -86,6 +86,14 @@ sources move gradually (module by module, the test suite as oracle at each step)
    (`X :: (a: T)`) yields a NOMINAL struct (2 cases: ScopeMark, a test's NamedTup) —
    accepted. Positional tuple spread into an anonymous struct `struct{a,b: T}(..t)` still
    works (named-tuple heritage; tests rely on it). Guide still old-syntax (step 6).
+   DONE s110, TYPE FUNCTIONS (§16.4): nominal body → the revised parser rewrites the
+   binding to `struct(params) {…}`/`union(…)` (`parse/revised.gm
+   generic_type_function`, called from `stmt.gm parse_binding` for `::` without type);
+   other bodies → `DeclValue.GenericAlias(i)` (`sema/ty_expr.gm declare_generic_alias`:
+   params scoped like a generic ADT's, body resolved once to a Ty with `.Param`s;
+   `apply_alias` = `generic_args` (shared with generic types via `GenericParams`) +
+   `subst`). Expression position `Opt(u8)(null)` via `type_of_name`. Not done: `where`
+   on aliases (error), aliases in `gamma doc`/LSP beyond `decls` dump.
    DONE s109 (all files, not syntax-gated): `u8.max`/`T.min` members (check/construct.gm
    `integer_limit`; type params reach it via `type_of_name`); lone-spread fill
    `A(..x)` (`spread_fill`: fill iff x coerces to the element, else tuple/array spreads)

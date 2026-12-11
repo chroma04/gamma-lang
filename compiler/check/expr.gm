@@ -379,7 +379,7 @@ decl_expr :: fn(cx: ^FnCx, d: usize, name: string, expect: ?Ty, span: source.Spa
         .Fn(f) => return cx.named_fn_value(f, name, expect, span),
         .Const(ty) => return tir.mk(ty, .Const(name, cx.s.l.decls[d].name.span), span),
         .Untyped(v) => return cx.untyped_literal(&v, span),
-        .Type(_) => .GenericType(_) => cx.error(span, str.format("expected a value, found the type `{}`", name)),
+        .Type(_) => .GenericType(_) => .GenericAlias(_) => cx.error(span, str.format("expected a value, found the type `{}`", name)),
         .Effect(_) => .EffectInst(_) => cx.error(span, str.format("expected a value, found the effect `{}`", name)),
         .EffectSet(_) => cx.error(span, str.format("expected a value, found the effect set `{}`", name)),
         .Op(_) => cx.error(span, str.format("the operation `{}` can only be called", name)),
@@ -1072,7 +1072,7 @@ type_of_name :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
             return t
         }
     }
-    // `G(args)` or `m.G(args)` where `G` is a generic type.
+    // `G(args)` or `m.G(args)` where `G` is a generic type or alias.
     if .Call(callee, _, _) := e.kind {
         d: usize = 0;
         match callee.kind {
@@ -1087,7 +1087,7 @@ type_of_name :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
             }
             _ => return null,
         }
-        if cx.s.resolve_decl(d) is not .GenericType(_) { return null }
+        if cx.s.resolve_decl(d) not in (.GenericType(_), .GenericAlias(_)) { return null }
         t := cx.resolve_ty(e);
         if cx.s.tys.is_error(t) { return null }
         return t

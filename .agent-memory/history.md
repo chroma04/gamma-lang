@@ -164,4 +164,5 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
 - s110 (2026-12-11): anonymous `struct {…}` types in revised files (structural, = named
   tuple) + coercion to a matching named struct + literal construction; seed refreshed;
   then named tuple types `(a: T)` became an error (§5.9) with a fix, applied repo-wide
-  (132 files), and `gamma migrate` translates them.
+  (132 files), and `gamma migrate` translates them. Type functions / generic aliases
+  (§16.4).

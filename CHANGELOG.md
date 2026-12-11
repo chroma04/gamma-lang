@@ -92,6 +92,12 @@ Versions and what each kind of change means are described in
   has no names (§5.9): in the revised syntax `(a: T, b: U)` as a type is an error, except
   as a variant's payload, and its fix writes `struct { a: T, b: U }`; `gamma migrate`
   translates it too. The repository is rewritten so.
+- **Type functions (§16.4):** `Pair :: fn(T: type) -> type => struct { first, second: T }`
+  declares the generic type `struct(T: type) { … }`, with its namespace and methods; a
+  type function with any other body is a generic alias, expanded where it is applied:
+  `Grid :: fn(T: type, W, H: usize) -> type => [H][W]T`, `Opt :: fn(T: type) -> type =>
+  ?T`, so a parameter `x: Opt(T)` infers `T` from a `?u8`. Parameters may have defaults;
+  `const`, `needs` and `where` are errors.
 - **The editor support reads the revised syntax.** The tree-sitter grammar and its
   queries, the Emacs mode, the Zed extension's queries and the VS Code grammar follow the
   revised syntax: the grammar has `or_expression`, `case_block`, `enum_type` with
