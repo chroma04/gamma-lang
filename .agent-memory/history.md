@@ -177,3 +177,11 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   (`recover_from`), `try x or y` error with two fixes, `gamma doc` prints separators,
   difftest generators write the revised syntax. tests/conformance/revised/ moved to
   run/check/parse `syntax_*`.
+- s112 ("continue with these items, including the cleanups"; PR #171 merged first): the
+  §S follow-ups (decisions/090). `PatternKind.Whole` merged into `Bind`;
+  `present-only-binding` lint removed; messages and `gamma doc` say enum; a written
+  `#c_union` is an error; fmt continuation lines follow the separators (and a leading
+  infix operator continues); guide prose rewritten for the revised syntax (+ ~10 stale
+  code blocks in unchecked chapters fixed); `gamma decls` prints enums; stray-operator
+  error after block-like elements; `bool and opt` error; missing-`,`-between-arms note;
+  conformance tests for separators, bodies, chains, case blocks, stacked alternatives.

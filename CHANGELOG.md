@@ -163,6 +163,12 @@ Versions and what each kind of change means are described in
   an untagged union as `union`, as they are declared.
 - The error for a pattern `x.B`, which is what `.A => x` followed by `.B => …` on the next
   line reads as, notes that a `,` is probably missing after the previous arm.
+- An operator after an element that begins with `if`, `match`, a loop or a block, such as
+  `if c { a } else { b } + 1`, is reported as such, with the parenthesized form to write
+  instead of "expected an expression" (§2.8).
+- `flag and opt` with a `bool` on the left and an optional or a result on the right is one
+  error that says a `bool` takes only another `bool` and suggests `if c => x else null`,
+  instead of two type mismatches (§7.8).
 - The guide's prose describes the revised syntax: `;` and `,` instead of line rules,
   `or` and `and` instead of the fallback `else` and `?.`, `x?` on optionals, enums, and
   `@target`.

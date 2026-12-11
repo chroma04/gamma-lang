@@ -751,6 +751,14 @@ binary_op :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, span
             }
             l := cx.expect_bool(lhs);
             r := cx.expr(rhs, tys.bool_ty());
+            // A `bool` takes only another `bool` (§7.8): `flag and opt` is no chain.
+            if lk is .Bool and cx.s.tys.kind(cx.infer.resolve(cx.s, r.ty)) in (.Optional(_), .Result(_)) {
+                word := if op is .And { "and" } else { "or" };
+                d := diag.error(rhs.span, str.format("`{}` after a `bool` takes only another `bool`, but this is `{}` (§7.8)", word, cx.show(r.ty)));
+                if op is .And { d.add_note("to give the value only when the condition holds, write `if c => x else null`") }
+                cx.s.emit(d);
+                return error_expr(cx.s, span)
+            }
             r = cx.expect_bool(r);
             return tir.mk(tys.bool_ty(), .Logic(op is .And, l, r), span)
         }
