@@ -24,7 +24,7 @@ The full, maintained map is docs/architecture.md (a test requires it to name eve
   - `test/bench --backend=interp`: testing/run.gm re-runs gamma with the hidden flag
     `--run-test=j` per test (driver.run_interp_entry); flags with `hidden: true` stay out
     of the usage text.
-- `lib/core` (prelude, list, map, slice, complex) may use core-only intrinsics (@heap_*,
+- `lib/core` (prelude, list, map, slice) may use core-only intrinsics (@heap_*,
   @alloc_tag/@alloc_check, @copy_elems), prelude privates, `is`/@hash on params.
 - `bootstrap/seed/` = the build's C units (decisions/066), adopted by gamma0; `build.sh`,
   `verify.sh`; `tools/refresh-seed.sh`.
