@@ -338,3 +338,34 @@ describe :: fn(m: ^const Memory, addr: u64) -> ?struct { base: u64, size: u64, k
     at := m.locate(addr) or return null;
     return (base: at.base, size: at.slot.size, kind: at.slot.kind, live: at.slot.live)
 }
+
+// Memory access of the machine: loads and stores that trap, temporaries and literals.
+
+/// Reads `dst.len` bytes at `addr` aligned to `align` into `dst`.
+load_at :: fn(m: ^Machine, span: source.Span, addr: u64, align: u64, dst: []u8) -> Flow!() needs Alloc {
+    if dst.len is 0 { return }
+    b := m.mem.read(addr, u64(dst.len), align) or e => return !m.mem_trap(span, e);
+    dst.copy_from(b)
+}
+
+store_at :: fn(m: ^Machine, span: source.Span, addr: u64, align: u64, data: []const u8) -> Flow!() needs Alloc {
+    if data.len is 0 { return }
+    m.mem.write(addr, data, align) or e => return !m.mem_trap(span, e)
+}
+
+alloc_mem :: fn(m: ^Machine, span: source.Span, size: u64, align: u64, kind: AllocKind, mutable: bool) -> Flow!u64 needs Alloc {
+    return m.mem.alloc(size, align, kind, mutable) or e => return !m.mem_trap(span, e)
+}
+
+/// The address of static (read-only) bytes, made once per `bytes` (a string literal),
+/// followed by a 0 byte if `nul`.
+string_literal :: fn(m: ^Machine, span: source.Span, bytes: []const u8, nul: bool) -> Flow!u64 needs Alloc {
+    key := bytes.ptr.addr();
+    cache := if nul { &m.cstrings } else { &m.strings };
+    if a? := cache.get(key) { return a }
+    n := u64(bytes.len) + (if nul { 1 } else { 0 });
+    addr := try m.alloc_mem(span, n, 1, .Static, false);
+    _ = m.mem.init(addr, bytes);
+    cache.put(key, addr);
+    return addr
+}

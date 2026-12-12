@@ -121,8 +121,6 @@ Frame :: struct {
 /// What the interpreter needs to know about a function: its lowered body, parameters and
 /// locals.
 FnInfo :: struct {
-    /// The body (`null` for a function without one, such as a foreign function).
-    body: ?^Node = null,
     /// The locals that are its parameters.
     params: []const u32 = empty_slice(u32),
     /// Whether some parameter needs an address.

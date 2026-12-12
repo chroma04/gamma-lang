@@ -204,3 +204,89 @@ local_alloc :: fn(m: ^Machine, span: source.Span, fr: ^Frame, l: u32) -> Flow!u6
     fr.allocs.push(addr);
     return addr
 }
+
+// Handler contexts: the persistent list of installed handlers.
+
+push_ctx :: fn(m: ^Machine, parent: u32, effect_: types.EffectRef, installed: Installed, with_frame: u64, with_label: u32, with_fr: ?^Frame) -> u32 needs Alloc {
+    m.ctx_gen +%= 1;
+    node := CtxNode(parent: parent, effect_: effect_, installed: installed, with_frame: with_frame, with_label: with_label, with_fr: with_fr, gen: m.ctx_gen);
+    if h? := m.free_ctxs.pop() {
+        m.ctxs[us(h)] = node;
+        return h
+    }
+    m.ctxs.push(node);
+    return (m.ctxs.len - 1).to(u32)
+}
+
+/// Frees the contexts `from` and its parents up to (not including) `until`.
+pop_ctx :: fn(m: ^Machine, from: u32, until: u32) needs Alloc {
+    c := from;
+    while c is not until and c is not 0 {
+        next := m.ctxs[us(c)].parent;
+        m.free_ctxs.push(c);
+        c = next
+    }
+}
+
+/// Whether `a` and `b` are the same effect with the same arguments: most often, the same
+/// arguments.
+same_ref :: fn(a, b: ^const types.EffectRef) -> bool {
+    if a.eff is not b.eff { return false }
+    if a.args.len is b.args.len and (a.args.len is 0 or a.args.ptr.addr() is b.args.ptr.addr()) { return true }
+    return types.cmp_ref(a, b) is 0
+}
+
+/// The innermost handler of `effect_` in context `cx` (0: none).
+find_ctx :: fn(m: ^const Machine, cx: u32, effect_: ^const types.EffectRef) -> u32 {
+    c := cx;
+    while c is not 0 {
+        n := &m.ctxs[us(c)];
+        if same_ref(&n.effect_, effect_) { return c }
+        c = n.parent
+    }
+    return 0
+}
+
+// Locals of frames, and where a `break` or `continue` goes.
+
+set_local :: fn(m: ^Machine, span: source.Span, fr: ^Frame, l: u32, data: []const u8) -> Flow!() needs Alloc {
+    i := us(l);
+    if fr.mem[i] is 0 and fr.info.addressed[i] { _ = try m.local_addr(span, fr, l) }
+    if fr.mem[i] is not 0 { return m.store_at(span, fr.mem[i], fr.info.aligns[i], data) }
+    off := us(fr.info.offsets[i]);
+    fr.store[off..off + data.len].copy_from(data)
+}
+
+/// Where a `break` with a value to `label` in `fr` leaves it: the local that holds the
+/// value of that loop or `with` (`VmLoop.at`), in the frame's storage.
+label_dst :: fn(fr: ^Frame, label: u32) -> ?[]u8 {
+    code := fr.info.vm or return null;
+    return label_dst_in(fr, code, label)
+}
+
+label_dst_in :: fn(fr: ^Frame, code: ^const Code, label: u32) -> ?[]u8 {
+    for lp in code.loops {
+        if lp.label is label and (lp.is_with or lp.size > 0) {
+            o := usize(lp.at);
+            return fr.store[o..o + usize(lp.size)]
+        }
+    }
+    for s in code.subs {
+        if d? := label_dst_in(fr, s, label) { return d }
+    }
+    return null
+}
+
+/// The frame and label a `break` or `continue` to `t` goes to.
+resolve_target :: fn(m: ^Machine, a: Act, t: tir.Target, span: source.Span) -> Flow! struct { frame: ^Frame, label: u32 } needs Alloc {
+    match t {
+        .Label(levels, label) => {
+            fr := frame_up(a.fr, levels) or return !m.trap(span, "internal error: a jump target in a missing frame");
+            return (frame: fr, label: label)
+        }
+        .InstallingWith => {
+            x := a.fr.installing or return !m.trap(span, "internal error: no installing `with` for this break");
+            return (frame: x.frame, label: x.label)
+        }
+    }
+}

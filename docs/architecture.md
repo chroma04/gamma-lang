@@ -732,17 +732,12 @@ checked operations takes minutes, 50,000 hours. A generated function of more tha
 is therefore marked `GM_LONG_FN`, which compiles it without optimization (`optnone`)
 on those versions of Clang and means nothing elsewhere.
 
-A `match` tests its arms' patterns in order, each jumping to the next arm when it fails
-(`patterns.gm`). The value tested is a temporary copy of the scrutinee, except when the
-scrutinee is a large value (a union, say) that is a place and no arm has a guard: nothing
-can then write the place between the tests, which only read it, and the patterns are
-tested where it is (a condition `if p := place` always is). A `match` of three or more arms
-on a union first switches on its tag to the first arm that can match each variant, so that
-dispatch costs one jump rather than a test per arm (its `default` is
-`__builtin_unreachable()`, since a union holds one of its variants' tags or the program
-has undefined behavior, §18.4; without the range check this saves the interpreter's
-dispatch loop 1–3.5% of its instructions); the arms' own tests still run, so an
-arm whose nested pattern or guard fails falls through to the next as before.
+A `match` is lowered in LIR (`compiler/lir/lower_pat.gm`) to a block per arm, left when
+the arm's pattern fails; for a union of three or more arms, LIR emits a `Switch` on the
+tag so dispatch jumps directly to the matching variant's arms. The C back end translates
+that `Switch` into a C `switch` whose `default` is `__builtin_unreachable()`, since a
+union holds one of its variants' tags or the program has undefined behavior (§18.4; without
+the range check this saves the interpreter's dispatch loop 1–3.5% of its instructions).
 
 A function that is long because it has many statements, rather than one long chain, is
 split instead (`outline.gm`). When a body has more than 1,500 expression nodes, every

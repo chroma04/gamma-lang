@@ -390,11 +390,7 @@ c_abi_wrapper :: fn(g: ^Gen, f: u32, def: ^const Func) needs Alloc {
         body = str.format("{} gm_r; {}; return {};", c, out_call, v)
     } else {
         ret = g.ty.plain_cty(def.ret);
-        v := call;
-        if m? := g.ty.mirror(def.ret) {
-            if g.ty.by_ref(def.ret) { v = str.format("GM_CONV({}, {})", m, call) }
-        }
-        body = str.format("return {};", v)
+        body = str.format("return {};", call)
     }
     sig := str.format("static __attribute__((aligned(4))) {}{} {}_c({})", conv_attr(def.win64), ret, g.fn_name(f), str.join(params.items, ", "));
     g.protos.write("{};\n", sig);
