@@ -34,6 +34,16 @@ once with `deinit`. Each new chunk is twice the size of the previous one (at lea
 4096 bytes, and large enough for the request). `free` and `resize` work only for the
 most recent allocation (other blocks stay until `deinit`; shrinking is always allowed).
 
+## Handlers
+
+### `handler Alloc for ^Arena`
+
+```gamma
+handler Alloc for ^Arena needs Alloc
+```
+
+A pointer to an `Arena` is an `Alloc` handler directly: `with &a { … }`.
+
 ## Functions
 
 ### `new`

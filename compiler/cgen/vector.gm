@@ -277,6 +277,19 @@ vec_compare :: fn(fg: ^FnGen, op: tir.Builtin, t: Ty, a: string, b: string) -> s
 vec_reduce :: fn(fg: ^FnGen, span: source.Span, op: tir.Builtin, t: Ty, v: string) -> Unsup!string needs sema.Load {
     vp := vec_parts(fg, t);
     lane := vp.lane;
+    if op is .ReduceSum and vp.n <= 16 and (fg.g.ty.is_float(lane) or not fg.g.opts.checks) {
+        va := fg.vec_load(t, v);
+        ce := fg.g.ty.cty(lane);
+        if fg.g.ty.is_float(lane) {
+            expr := str.format("{}[0]", va);
+            for k in 1..vp.n { expr = str.format("({} + {}[{}])", expr, va, k) }
+            return fg.tmp(lane, expr)
+        }
+        ut := str.format("uint{}_t", vp.bytes * 8);
+        expr := str.format("({}){} [0]", ut, va);
+        for k in 1..vp.n { expr = str.format("({} + ({}){} [{}])", expr, ut, va, k) }
+        return fg.tmp(lane, str.format("({})({})", ce, expr))
+    }
     p := fg.addr_of(t, v);
     acc := fg.vec_lane_at(lane, vp.bytes, p, "0");
     i := str.format("i{}", fg.fresh());
@@ -424,6 +437,14 @@ vec_convert :: fn(fg: ^FnGen, t: Ty, xt: Ty, v: string) -> string needs sema.Loa
 vec_lane_map :: fn(fg: ^FnGen, span: source.Span, t: Ty, lop: tir.LaneOp, xt: Ty, v: string) -> Unsup!string needs sema.Load {
     from := vec_parts(fg, xt);
     to := vec_parts(fg, t).lane;
+    if lop is .Sqrt and from.n <= 16 and fg.g.ty.kind(from.lane) in (.Float(32), .Float(64)) {
+        va := fg.vec_load(xt, v);
+        tv := vec_ty(fg, from.n, from.lane, null);
+        fn_name := if from.bytes is 4 { "__builtin_sqrtf" } else { "__builtin_sqrt" };
+        lanes := list(string);
+        for k in 0..from.n { lanes.push(str.format("{}({}[{}])", fn_name, va, k)) }
+        return fg.vec_store(t, str.format("({}){{{}}}", tv, str.join(lanes.items, ", ")))
+    }
     px := fg.addr_of(xt, v);
     scalar := tir.lane_scalar(lop);
     return try fg.vec_lane_loop(t, from.n, fn(i: string) -> Unsup!string {
@@ -467,7 +488,17 @@ vec_swizzle :: fn(fg: ^FnGen, t: Ty, it: Ty, v: string, idx: string) -> string n
     if n is 16 {
         fg.line("#if defined(__SSSE3__)");
         b := str.format("b{}", fg.fresh());
-        fg.linef("{{ typedef char {} __attribute__((vector_size(16))); {} r = __builtin_ia32_pshufb128(({}){}, ({}){} | ({})({} > 15)); memcpy(&{}, &r, 16); }}", b, b, b, va, b, vi, b, vi, res);
+        // Adding 0x70 with unsigned saturation leaves 0..15 with bit 7 clear and low
+        // four bits unchanged, and sets bit 7 for every index >= 16 so pshufb zeroes it.
+        fg.linef("{{ typedef char {} __attribute__((vector_size(16)));", b);
+        fg.line("#if defined(__clang__) && __has_builtin(__builtin_elementwise_add_sat)");
+        fg.linef("{} s = ({})__builtin_elementwise_add_sat({}, (gm_v16u8){{112,112,112,112,112,112,112,112,112,112,112,112,112,112,112,112}});", b, b, vi);
+        fg.line("#elif defined(__GNUC__)");
+        fg.linef("{} s = __builtin_ia32_paddusb128(({}){}, ({}){{112,112,112,112,112,112,112,112,112,112,112,112,112,112,112,112}});", b, b, vi, b);
+        fg.line("#else");
+        fg.linef("{} s = ({}){} | ({})({} > 15);", b, b, vi, b, vi);
+        fg.line("#endif");
+        fg.linef("{} r = __builtin_ia32_pshufb128(({}){}, s); memcpy(&{}, &r, 16); }}", b, b, va, res);
         fg.line("#else")
     }
     i := str.format("i{}", fg.fresh());

@@ -17,10 +17,9 @@ str :: import "std/str"
 
 PRIMER_USAGE :: `usage: gamma primer
 
-Prints the primer: what Gamma is, the rules that differ from other languages, the
-idioms and library calls used all the time, and the commands of the tool, in a few
-pages. Written for a programmer, or a coding agent, starting on Gamma code. The rules it
-cites by section (§N.M) are printed by gamma spec N.M.
+Prints the compact Gamma reference for coding agents: rules that differ from other
+languages, type/effect/memory cheat sheets, stdlib map, and tool commands. Rules cited as
+§N.M are printed by gamma spec N.M.
 `
 
 SPEC_USAGE :: `usage: gamma spec                    list the chapters and sections of the specification

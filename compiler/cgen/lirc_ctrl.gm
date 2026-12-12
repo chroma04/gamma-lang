@@ -239,27 +239,42 @@ lc_outline_body :: fn(c: ^LirC, l: u32, tl: u32, body: []const lir.Inst) -> Unsu
     return name
 }
 
-/// The handler literal that the `install` list of a `with` installs, if it installs only
-/// that one.
-single_handler :: fn(install: []const lir.Inst) -> ?u32 {
-    found: ?u32 = null;
+/// The single handler a `with` installs: either a handler literal/value or a single
+/// handler declaration.
+SingleHandler :: struct {
+    id: u32,
+    is_decl: bool,
+}
+
+/// The handler that the `install` list of a `with` installs, if it installs only that one.
+single_handler :: fn(install: []const lir.Inst) -> ?SingleHandler {
+    found: ?SingleHandler = null;
     n := 0;
     for x in install {
         if .Install(h) := x.op {
             n += 1;
             match h {
-                .Lit(id) => .Value(id, _) => { found = id }
-                .Decl(_) => return null,
+                .Lit(id) => .Value(id, _) => { found = SingleHandler(id: id, is_decl: false) }
+                .Decl(decls, _) => {
+                    if decls.len is not 1 { return null }
+                    found = SingleHandler(id: decls[0], is_decl: true)
+                }
             }
         }
     }
     return if n is 1 { found } else { null }
 }
 
-/// Whether the one handler of `install` is a literal written in the `with` (not a value).
+/// Whether the one handler of `install` runs with the installing `with`'s enclosing
+/// context (`w.outer`): a literal written in the `with` or a handler declaration (not a
+/// first-class handler value, whose `hctx` was captured where it was built).
 lit_install :: fn(install: []const lir.Inst) -> bool {
     for x in install {
-        if .Install(.Lit(_)) := x.op { return true }
+        match x.op {
+            .Install(.Lit(_)) => return true,
+            .Install(.Decl(decls, _)) => if decls.len is 1 { return true },
+            _ => {}
+        }
     }
     return false
 }

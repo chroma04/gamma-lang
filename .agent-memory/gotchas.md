@@ -1,0 +1,71 @@
+# Pitfalls & Verification Recipes
+
+Current operational traps only. Delete entries once fixed or obsolete.
+
+## Build & test traps
+- **Stale compiler binary:** `target/bootstrap/gamma` is the last built compiler until rebuilt
+  (`tools/test.sh` or `gamma build compiler -o target/scratch/gamma`). A compiler fix does
+  not take effect in `gamma check` before rebuilding.
+- **No concurrent edits during bootstrap/selfhost:** never edit `compiler/`, `lib/`, or
+  `runtime/` while `bootstrap/build.sh` or `selfhost` runs (stage 1 and stage 2 would see
+  different trees and fail fixed-point verification).
+- **Compiler path auto-discovery:** a binary at `target/<dir>/gamma` automatically finds the
+  checkout's `lib/` and `runtime/`; binaries elsewhere need absolute `GAMMA_STD`/`GAMMA_RUNTIME`.
+- **Fast re-run without rebuild:** `GAMMA_TEST_COMPILER=target/bootstrap/gamma
+  GAMMA_TEST_HARNESS=target/bootstrap/harness tools/test.sh PREFIX`.
+- **Downstream `gammac` consumers:** removing/changing a `pub` in `compiler/` can break
+  `tests/harness`, `fuzz/*.gm`, `web/gen`, `web/play`—check them (`gamma test web/gen`).
+- **Std linting:** `gamma lint lib/std` fails (no `.gm` at root); lint per module directory
+  (`gamma lint lib/std/arena`).
+- **Skipped/uncovered suites:**
+  - `tests/conformance/safe/` (`//! mode: safe`) is skipped locally without Fil-C; run
+    `gamma check` on all files there after checker/safety rule changes.
+  - `tools/test.sh` does NOT run `tools/difftest` or `bench/`. After syntax or std changes,
+    run `gamma check bench/game/*.gm` and `difftest` (300 seeds).
+  - `pkg/archive_subdirectories_add_and_bad_archives` is a known container-environment
+    failure on `main` (symlink-escape archive unpacks cleanly in some containers; CI passes).
+- **Seed refresh order:** commit `compiler/` + `lib/` + `runtime/` first, run
+  `tools/refresh-seed.sh`, then `bootstrap/build.sh` BEFORE `bootstrap/verify.sh` (using an
+  old `gamma0` reports every unit as differing). Adding a new intrinsic/feature used by
+  `lib/core` or `compiler/` requires two commits: add support + refresh seed first, use it
+  second.
+- **Never `pkill -f` with a pattern in your own shell command** (kills your own shell, exit 144).
+
+## Cross-platform & C compiler traps
+- **Always test `CC=clang` before pushing `cgen/` changes.** Clang rejects `(T){0}` on empty
+  structs (use `(T){}`) and strict escapes in `_Static_assert`.
+- **`when @target.os` branches on other targets:** not checked on Linux unless you pass
+  `--target=x86_64-w64-mingw32`, `aarch64-linux-gnu`, `s390x-linux-gnu`, `wasm32-wasi`.
+  `when ... { return a }` followed by `return b` triggers "unreachable code" on the matched
+  target—always use `else`.
+- **AArch64:** GCC without stack protector puts frame record at frame bottom (`GM_STACK_CHECK`
+  handles via `#if`); Clang lowers signed `__int128` mul-overflow to `__muloti4` (missing in
+  libgcc; cgen uses `gm_mul_ovf_i128` and runtime defines weak fallback).
+- **WASI (`wasm32-wasi`):** frames/locals are only 4-byte aligned (don't cast local `[N]i32`
+  to `[^]u64`). Wasmtime needs `--dir=.` and `-W max-wasm-stack=268435456`.
+- **Fil-C (Safe mode):** no top-level asm or pointer operands in inline asm; integer casts
+  destroy capabilities; SROA at `-O2` turns mixed int/ptr reads into `inttoptr` (why blobs
+  are typed per word). Never put `/opt/fil/bin` first on `PATH`.
+- **Windows:** cannot rename over an open executable/object (content-keyed caches use
+  `keep_or_rename`). `GM_RT_PROGRAM` excludes `<windows.h>` from split units (kept Windows
+  CI ~8× faster).
+
+## Codegen & runtime invariants
+- `&CONST` is a place (`static const gm_c*`); never copy it on address-of.
+- Shared defer ladders must save and clear `gm_unw` before running defers.
+- Debug keeps all locals/large temps in one frame struct: split hot recursive functions into
+  a thin dispatcher + `#noinline` cold arms.
+- Debug `memset`s heap allocations to `0xAA`: allocate huge lazy buffers (`ROOT_STACK`,
+  interp `host_stack`) via libc `calloc`.
+- `parts.data` lines must be single-line declarations (no embedded `\n`) for `units.gm`.
+
+## Verification recipes
+- **Difftest:** `gamma build tools/difftest -o target/difftest && GAMMA_STD=$PWD/lib/std
+  GAMMA_RUNTIME=$PWD/runtime target/difftest --gamma target/bootstrap/gamma --start 0
+  --count 300 --cc gcc,clang`.
+- **UBSan lane:** `GAMMA_TEST_LANE=ubsan tools/test.sh lanes/`.
+- **Cross lanes:** `GAMMA_TEST_LANE=aarch64` or `s390x` (needs `gcc-<arch>-linux-gnu qemu-user`).
+- **Tree-sitter (`editors/tree-sitter-gamma`):** `npm ci && npx tree-sitter generate` (~50 s).
+  Prefer static `prec` over `prec.dynamic` + `conflicts` to prevent GLR state blowup. Emacs
+  tests need ABI 14: `npx tree-sitter generate --abi 14`.
+- **Compare interp vs C output:** use `printf '%s\n'`, never `echo` (dash `echo` expands `\n`).

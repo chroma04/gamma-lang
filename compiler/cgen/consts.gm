@@ -12,15 +12,27 @@ pub StaticCell :: struct {
 }
 
 /// A pointer stored at `offset` within a value: the address of `target` (a C expression
-/// for static storage) plus `addend` bytes.
+/// for static storage) plus `addend` bytes. `const_ok` is false when `target` is not a C
+/// static-initializer constant expression (e.g. a tagged function pointer).
 Reloc :: struct {
     offset: u64,
     target: string,
     addend: u64,
+    const_ok: bool = true,
 }
 
-/// The declarations of the static storage of constants and the function that fills it.
+/// An evaluated constant cell waiting to be emitted as `static const` or initialized in
+/// `gm_init_consts`.
+EvalCell :: struct {
+    name: string,
+    align: u64,
+    bytes: List(u8),
+    relocs: List(Reloc),
+}
+
+/// The type definitions, static storage declarations, and startup initializer of constants.
 pub ConstsText :: struct {
+    pub types: string,
     pub decls: string,
     pub init: string,
 }
@@ -46,39 +58,159 @@ cell_storage :: fn(g: ^Gen, cell: ^tir.Cell, t: Ty, key: string) -> string needs
     return name
 }
 
-/// Static storage for every cell used so far, filled by `gm_init_consts`.
+/// Evaluates `sc` into its byte representation and relocations.
+eval_static_cell :: fn(g: ^Gen, sc: StaticCell) -> Unsup!EvalCell needs sema.Load {
+    g.cell_referrer = sc.name;
+    size := g.ty.size(sc.ty);
+    al := g.ty.align(sc.ty).max(1);
+    bytes := list(u8);
+    bytes.reserve(size.to(usize));
+    for _ in 0..size { bytes.push(0) }
+    relocs := list(Reloc);
+    try g.value_bytes(sc.cell.v, sc.ty, bytes.items, 0, &relocs);
+    return EvalCell(name: sc.name, align: al, bytes: bytes, relocs: relocs)
+}
+
+/// Whether `relocs` (sorted in place by offset) can be emitted in a C static initializer.
+relocs_static_ok :: fn(bytes_len: u64, relocs: []Reloc, ptr_bytes: u64) -> bool {
+    relocs.sort_by(fn(a, b: ^const Reloc) -> bool => a.offset < b.offset);
+    prev_end: u64 = 0;
+    for r in relocs {
+        if not r.const_ok or r.offset % ptr_bytes is not 0 or r.offset < prev_end or r.offset + ptr_bytes > bytes_len { return false }
+        prev_end = r.offset + ptr_bytes
+    }
+    return true
+}
+
+/// Appends comma-separated byte literals for `bs` (or `"0"` if empty) to `out`.
+write_byte_list :: fn(out: ^List(u8), bs: []const u8) needs Alloc {
+    if bs.len is 0 {
+        out.push('0');
+        return
+    }
+    for k, b in enumerate(bs) {
+        if k > 0 { out.push(',') }
+        out.write("{}", b)
+    }
+}
+
+/// A C static-initializer pointer expression for `r`.
+reloc_const_expr :: fn(r: Reloc) -> string needs Alloc {
+    if r.addend is 0 { return str.format("(const void *)({})", r.target) }
+    return str.format("(const void *)((const uint8_t *)({}) + {})", r.target, r.addend)
+}
+
+/// Emits an immutable `static const` declaration for `name`, adding a struct typedef to
+/// `types` when bytes and pointers are mixed.
+emit_static_const :: fn(types: ^List(u8), decls: ^List(u8), name: string, al: u64, bytes: []const u8, relocs: []const Reloc, ptr_bytes: u64) needs Alloc {
+    if relocs.len is 0 {
+        decls.write("static const uint8_t {}[{}] __attribute__((aligned({}))) = {{", name, bytes.len.max(1), al);
+        write_byte_list(decls, bytes);
+        decls.extend("};\n");
+        return
+    }
+    if u64(bytes.len) is u64(relocs.len) * ptr_bytes {
+        decls.write("static const void *const {}[{}] __attribute__((aligned({}))) = {{", name, relocs.len, al);
+        for k, r in enumerate(relocs) {
+            if k > 0 { decls.extend(", ") }
+            decls.extend(reloc_const_expr(r))
+        }
+        decls.extend("};\n");
+        return
+    }
+    fields := list(u8);
+    vals := list(u8);
+    pos: u64 = 0;
+    fidx: usize = 0;
+    for r in relocs {
+        if r.offset > pos {
+            gap := r.offset - pos;
+            if fidx > 0 {
+                fields.push(' ');
+                vals.extend(", ")
+            }
+            fields.write("uint8_t f{}[{}];", fidx, gap);
+            vals.push('{');
+            write_byte_list(&vals, bytes[pos.to(usize)..r.offset.to(usize)]);
+            vals.push('}');
+            fidx += 1
+        }
+        if fidx > 0 {
+            fields.push(' ');
+            vals.extend(", ")
+        }
+        fields.write("const void *f{};", fidx);
+        vals.extend(reloc_const_expr(r));
+        fidx += 1;
+        pos = r.offset + ptr_bytes
+    }
+    if pos < u64(bytes.len) {
+        if fidx > 0 {
+            fields.push(' ');
+            vals.extend(", ")
+        }
+        fields.write("uint8_t f{}[{}];", fidx, u64(bytes.len) - pos);
+        vals.push('{');
+        write_byte_list(&vals, bytes[pos.to(usize)..bytes.len]);
+        vals.push('}')
+    }
+    types.write("typedef struct {{ {} }} {}_t;\n", fields.items, name);
+    decls.write("static const {}_t {}[1] __attribute__((aligned({}))) = {{{{{}}}}};\n", name, name, al, vals.items)
+}
+
+/// Emits a mutable static buffer and startup initialization statements for a constant that
+/// cannot use a C static initializer.
+emit_mut_const :: fn(g: ^Gen, decls: ^List(u8), init: ^List(u8), name: string, al: u64, bytes: []const u8, relocs: []const Reloc) needs Alloc {
+    decls.write("static uint8_t {}[{}] __attribute__((aligned({})));\n", name, bytes.len.max(1), al);
+    if bytes.len > 0 {
+        sb := g.static_bytes(bytes);
+        init.write("    memcpy({}, {}, {});\n", name, sb, bytes.len)
+    }
+    for r in relocs {
+        init.write("    {{ void *p = (uint8_t *){} + {}; memcpy({} + {}, &p, sizeof p); }}\n", r.target, r.addend, name, r.offset)
+    }
+}
+
+/// Topologically orders `k` among `cells` (dependencies before dependents), breaking any
+/// cycle by clearing `eligible[k]`.
+order_cell :: fn(k: usize, cells: []const EvalCell, name_to_idx: ^const hash_map.HashMap(string, usize), eligible: []bool, state: []u8, order: ^List(usize)) needs Alloc {
+    if state[k] is not 0 or not eligible[k] { return }
+    state[k] = 1;
+    for r in cells[k].relocs {
+        if dep? := name_to_idx.get(r.target) {
+            if state[dep] is 1 {
+                eligible[k] = false
+            } else if state[dep] is 0 and eligible[dep] {
+                order_cell(dep, cells, name_to_idx, eligible, state, order)
+            }
+        }
+    }
+    state[k] = 2;
+    if eligible[k] { order.push(k) }
+}
+
+/// Static storage for every cell used so far, with immutable `static const` initializers
+/// wherever C allows them and `gm_init_consts` for globals and any remaining relocations.
 gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
+    types := list(u8);
     decls := list(u8);
     init := list(u8);
     init.extend("static void gm_init_consts(void) {\n");
+    evaluated := list(EvalCell);
     i: usize = 0;
     // Values may point into cells not seen yet, and the functions they reach may use
     // more constants: both add to the list.
     while true {
         while i < g.statics_cells.len {
             sc := g.statics_cells[i];
-            name := sc.name;
-            g.cell_referrer = name;
             i += 1;
-            size := g.ty.size(sc.ty);
-            al := g.ty.align(sc.ty).max(1);
-            decls.write("static uint8_t {}[{}] __attribute__((aligned({})));\n", name, size.max(1), al);
-            bytes := list(u8);
-            for _ in 0..size { bytes.push(0) }
-            relocs := list(Reloc);
-            try g.value_bytes(sc.cell.v, sc.ty, bytes.items, 0, &relocs);
-            if bytes.len > 0 {
-                sb := g.static_bytes(bytes.items);
-                init.write("    memcpy({}, {}, {});\n", name, sb, bytes.len)
-            }
-            for r in relocs {
-                init.write("    {{ void *p = (uint8_t *){} + {}; memcpy({} + {}, &p, sizeof p); }}\n", r.target, r.addend, name, r.offset)
-            }
+            evaluated.push(try g.eval_static_cell(sc))
         }
         // Constants may refer to functions not otherwise reached.
         try g.drain();
         if i is g.statics_cells.len { break }
     }
+    global_decls := list(u8);
     for gi, gl in enumerate(g.prog.s.globals.items) {
         t := g.global_tag(gi);
         g.cell_referrer = str.format("gm_g{}", t);
@@ -87,16 +219,16 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
         // `errno` is the C library's macro for the calling thread's variable, not a
         // symbol to link with.
         if gl.link_name is "errno" {
-            decls.write("#define gm_g{} ((uint8_t *)&errno)\n", t);
+            global_decls.write("#define gm_g{} ((uint8_t *)&errno)\n", t);
             continue
         }
         if link? := gl.link_name {
             tls := if gl.thread_local { "GM_TLS " } else { "" };
-            decls.write("extern {}uint8_t gm_g{}[] __asm__(GM_SYM({}));\n", tls, t, c_string(link));
+            global_decls.write("extern {}uint8_t gm_g{}[] __asm__(GM_SYM({}));\n", tls, t, c_string(link));
             continue
         }
         tls := if gl.thread_local { "GM_TLS " } else { "" };
-        decls.write("static {}uint8_t gm_g{}[{}] __attribute__((aligned({})));\n", tls, t, size.max(1), al);
+        global_decls.write("static {}uint8_t gm_g{}[{}] __attribute__((aligned({})));\n", tls, t, size.max(1), al);
         // A thread-local variable gets its initial value in each thread, on first use,
         // through its accessor `gm_ga…()`.
         tls_init := list(u8);
@@ -115,47 +247,62 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
             }
         }
         if gl.thread_local {
-            decls.write("static GM_TLS uint8_t gm_gi{};\nstatic void gm_ginit{}(void);\nstatic inline uint8_t *gm_ga{}(void) {{ if (!gm_gi{}) {{ gm_gi{} = 1; gm_ginit{}(); }} return gm_g{}; }}\n", t, t, t, t, t, t, t);
+            global_decls.write("static GM_TLS uint8_t gm_gi{};\nstatic void gm_ginit{}(void);\nstatic inline uint8_t *gm_ga{}(void) {{ if (!gm_gi{}) {{ gm_gi{} = 1; gm_ginit{}(); }} return gm_g{}; }}\n", t, t, t, t, t, t, t);
             g.bodies.write("static void gm_ginit{}(void) {{\n{}}}\n", t, tls_init.items)
         }
     }
     // Their values may refer to cells and functions not seen yet.
     while i < g.statics_cells.len {
         sc := g.statics_cells[i];
-        name := sc.name;
-        g.cell_referrer = name;
         i += 1;
-        size := g.ty.size(sc.ty);
-        decls.write("static uint8_t {}[{}] __attribute__((aligned({})));\n", name, size.max(1), g.ty.align(sc.ty).max(1));
-        bytes := list(u8);
-        for _ in 0..size { bytes.push(0) }
-        relocs := list(Reloc);
-        try g.value_bytes(sc.cell.v, sc.ty, bytes.items, 0, &relocs);
-        if bytes.len > 0 {
-            sb := g.static_bytes(bytes.items);
-            init.write("    memcpy({}, {}, {});\n", name, sb, bytes.len)
-        }
-        for r in relocs {
-            init.write("    {{ void *p = (uint8_t *){} + {}; memcpy({} + {}, &p, sizeof p); }}\n", r.target, r.addend, name, r.offset)
-        }
+        evaluated.push(try g.eval_static_cell(sc))
     }
     try g.drain();
     if i is not g.statics_cells.len { return !unsupported(source.DUMMY, "a variable whose value reaches a function that uses a new constant") }
+    // Emit constants: non-static cells first (so static cells may reference them), then
+    // static-const cells in topological order, then globals, then constant arguments.
+    ptr_bytes := g.ty.lay.target.ptr_bytes;
+    name_to_idx := hash_map.hash_map(string, usize);
+    defer name_to_idx.deinit();
+    eligible := list(bool);
+    state := list(u8);
+    for k in 0..evaluated.len {
+        name_to_idx.put(evaluated[k].name, k);
+        eligible.push(relocs_static_ok(u64(evaluated[k].bytes.len), evaluated[k].relocs.items, ptr_bytes));
+        state.push(0)
+    }
+    order := list(usize);
+    for k in 0..evaluated.len {
+        if eligible[k] and state[k] is 0 {
+            order_cell(k, evaluated.items, &name_to_idx, eligible.items, state.items, &order)
+        }
+    }
+    for k in 0..evaluated.len {
+        if not eligible[k] {
+            ec := &evaluated[k];
+            g.emit_mut_const(&decls, &init, ec.name, ec.align, ec.bytes.items, ec.relocs.items)
+        }
+    }
+    for k in order {
+        ec := &evaluated[k];
+        emit_static_const(&types, &decls, ec.name, ec.align, ec.bytes.items, ec.relocs.items, ptr_bytes)
+    }
+    decls.extend(global_decls.items);
     // Large constant arguments of calls (see `constarg.gm`).
     for sc in g.site_consts {
-        name := sc.name;
-        decls.write("static uint8_t {}[{}] __attribute__((aligned({})));\n", name, g.ty.size(sc.ty).max(1), g.ty.align(sc.ty).max(1));
-        if sc.bytes.len > 0 {
-            sb := g.static_bytes(sc.bytes.items);
-            init.write("    memcpy({}, {}, {});\n", name, sb, sc.bytes.len)
-        }
+        al := g.ty.align(sc.ty).max(1);
+        relocs := list(Reloc);
         for r in sc.relocs {
-            target := g.static_bytes(r.data);
-            init.write("    {{ void *p = (uint8_t *){} + 0; memcpy({} + {}, &p, sizeof p); }}\n", target, name, r.offset)
+            relocs.push(Reloc(offset: r.offset, target: g.static_bytes(r.data), addend: 0, const_ok: true))
+        }
+        if relocs_static_ok(u64(sc.bytes.len), relocs.items, ptr_bytes) {
+            emit_static_const(&types, &decls, sc.name, al, sc.bytes.items, relocs.items, ptr_bytes)
+        } else {
+            g.emit_mut_const(&decls, &init, sc.name, al, sc.bytes.items, relocs.items)
         }
     }
     init.extend("}\n");
-    return ConstsText(decls: decls.items, init: init.items)
+    return ConstsText(types: types.items, decls: decls.items, init: init.items)
 }
 
 /// Writes the bytes of `v`, of type `t`, at `off` in `out`, and records its pointers.
@@ -258,12 +405,13 @@ value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, out: []u8, off: u64, relocs: ^Li
             // A plain function stored at a hidden-convention pointer type is tagged, as a
             // conversion at run time tags it (see `call_indirect`), so the two are the same
             // pointer.
-            target: string = if g.is_plain(f) and not g.fn_ptr_type_plain(t) {
+            tagged := g.is_plain(f) and not g.fn_ptr_type_plain(t);
+            target: string = if tagged {
                 str.format("GM_PTR_TAG({})", g.addr_name(f))
             } else {
                 str.format("(void *){}", g.addr_name(f))
             };
-            relocs.push(Reloc(offset: off, target: target, addend: 0))
+            relocs.push(Reloc(offset: off, target: target, addend: 0, const_ok: not tagged))
         }
         .Closure(_) => .Handler(_) => return !unsupported(source.DUMMY, "a compile-time function literal"),
     }

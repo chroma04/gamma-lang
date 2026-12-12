@@ -137,6 +137,7 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
         .Uninit => "uninit",
         .ValueParam(p) => str.format("value-param {}", d.s.tys.param_name(p)),
         .SizeOf(of, align) => str.format("{} {}", if align { "align-of" } else { "size-of" }, s.show(of)),
+        .OffsetOf(of, field) => str.format("offset-of {} #{}", s.show(of), field),
         .IntLimit(of, max) => str.format("{} {}", if max { "max-value" } else { "min-value" }, s.show(of)),
         .TypeName(of) => str.format("type-name {}", s.show(of)),
         .TypeIs(a, b, negated) => str.format("type-is{} {} {}", if negated { "-not" } else { "" }, s.show(a), s.show(b)),

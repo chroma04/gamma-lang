@@ -1,19 +1,17 @@
 # Gamma
 
-Gamma is a systems programming language intended to replace C. It is **C in which
-everything a function depends on appears in its signature**: its inputs in the parameter
-list, its failures in `E!T`, its absences in `?T`, and its *context* (the allocator,
-input and output, the clock, randomness, its scheduler, the outside world) in its effect
-set after `needs`. **Algebraic effects and handlers** supply that context, so it is explicit
-without being passed by hand, and tests can replace it.
+Gamma is a systems programming language built to replace C. It combines C memory layout
+and manual control with **algebraic effects and handlers**, so every dependency of a
+function lives in its signature: inputs in parameters, failures in `E!T`, absence in `?T`,
+and context (allocation, I/O, clock, randomness, scheduling, the OS) in `needs`.
 
 ```gamma
 fs    :: import "std/fs"
 arena :: import "std/arena"
 
-// Counts the lines of a file. The signature says everything it touches.
+// Counts the lines of a file. The signature declares everything it touches.
 count_lines :: fn(path: string) -> IoError!usize needs Fs + Alloc {
-    text := try fs.read_all(path);         // memory from whatever allocator is current
+    text := try fs.read_all(path);         // allocates from the active Alloc handler
     defer free(text);
     n: usize = 0;
     for b in bytes(text) { if b is '\n' { n += 1 } }
@@ -21,163 +19,132 @@ count_lines :: fn(path: string) -> IoError!usize needs Fs + Alloc {
 }
 
 main :: fn() -> IoError!() needs Fs + Alloc + Out {
-    scratch := arena.new();                // you choose where memory comes from
+    scratch := arena.new();                // choose where memory comes from
     defer scratch.deinit();
-    with scratch.allocator() {
+    with &scratch {
         print("{} lines\n", try count_lines("README.md"))
     }
 }
 
-test "counts lines" {                      // tests get an in-memory file system
+test "counts lines" {                      // tests run against an in-memory filesystem
     ok(fs.write_all("notes.txt", "one\ntwo\n"));
     expect_eq(ok(count_lines("notes.txt")), 2)
 }
 ```
 
-From C it keeps what matters: data laid out as in C, values that copy as bytes, explicit
-memory management with `defer`, no garbage collector and no hidden allocation. From
-modern languages it takes tagged unions with exhaustive `match`, optionals instead of
-null, results instead of `errno`, generics, modules and a package manager. And effects
-do the jobs C leaves to globals, callbacks and `setjmp`: allocation, I/O, iteration,
-early exit, coroutines, testing.
+## Why Gamma
 
-- [The website](https://chroma04.github.io/gamma-lang/) — the guide, the specification and
-  the library reference as web pages, and a [playground](https://chroma04.github.io/gamma-lang/playground.html)
-  that runs programs in your browser.
-- [`gamma-spec.md`](gamma-spec.md) — the complete language specification.
-- [`docs/guide/`](docs/guide/README.md) — a tutorial introduction to the language.
-  Coming from another language? Read [Gamma for C programmers](docs/guide/for-c-programmers.md),
-  [Gamma for Rust programmers](docs/guide/for-rust-programmers.md)
-  or [Gamma for Zig programmers](docs/guide/for-zig-programmers.md).
-- [`docs/std.md`](docs/std.md) — the standard library.
-- [`docs/architecture.md`](docs/architecture.md) — how the compiler, written in Gamma, is
-  organized: its stages, back ends and tools.
-- [`docs/contributing.md`](docs/contributing.md) — building, testing and contributing.
-- [`docs/self-hosting.md`](docs/self-hosting.md) — how `gamma` builds itself from the C seed,
-  and the history of the compiler's bootstrap.
-- [`CHANGELOG.md`](CHANGELOG.md) and [`docs/versioning.md`](docs/versioning.md) — what
-  changed in each release, and what stays stable between releases.
+- **Explicit effects, zero boilerplate.** Allocation, I/O, clocks, iteration (`Yield`),
+  early exit (`esc`), and cooperative fibers (`ctl`) are effects supplied by `with`
+  handlers—no hidden globals, no allocator parameters threaded by hand, and built-in test
+  fakes (in-memory `Fs`, fake `Clock`, leak-checked `Alloc`).
+- **C control with modern types.** C struct layout, bitwise value semantics, `defer` and
+  `errdefer`, no garbage collector, no hidden allocations, tagged `enum`s with exhaustive
+  `match`, `?T` optionals, `E!T` results, portable `#simd` vectors, generics with closed
+  `where` bounds, and direct C interop (`foreign "c"` / `#export`).
+- **Graduated safety without a borrow checker.** Overflow and bounds checks in Debug and
+  Checked builds, compile-time dead-value analysis catching dangling pointers and slices,
+  and `--mode=safe` powered by [Fil-C](https://fil-c.org) for full runtime memory safety
+  on Linux.
+- **Self-hosting, batteries-included toolchain.** One binary (`gamma`) provides the native
+  compiler, an instant interpreter and REPL (`--backend=interp`, `gamma repl`), formatter,
+  linter, auto-fixer, test runner with coverage, benchmark runner, doc generator, package
+  manager, language server, and a 49-module standard library.
 
-## Status
+## Performance
 
-The compiler, `gamma`, is written in Gamma (`compiler/`) and builds itself; the
-whole specification is implemented. The repository builds and tests with a C compiler
-alone (`bootstrap/build.sh`, `tools/test.sh`). A program runs on one of two back ends that must
-agree on every test: a C code generator (the default for `gamma build`, `gamma run`,
-`gamma test` and `gamma bench`) and an interpreter (`gamma run --backend=interp`, and
-`gamma repl`).
+Compiled to native executables with `gamma build --mode=fast`, Gamma matches or outperforms
+the top C (`gcc`), C++ (`g++`), and Rust (`rustc`) entries on the
+[Computer Language Benchmarks Game](https://benchmarksgame-team.pages.debian.net/benchmarksgame/):
+**0.90× C**, **0.90× C++**, and **0.95× Rust** geometric mean across the eight
+self-contained benchmarks (**0.96× / 0.94× / 1.04×** across all ten, including pure-Gamma
+`std/big` and `std/regex` against GMP and PCRE2).
 
-| Component | Status |
-| --- | --- |
-| Lexer and parser (spec §2, Appendix A) | implemented; `gamma fmt` formats code |
-| Semantic analysis | the whole language: effects, handlers and fibers, generics with compile-time and effect-set parameters, compile-time evaluation and `when`, modules, packages, tests, and C interop |
-| Interpreter / compile-time evaluator | implemented in Gamma: the interpreter compiles each function from the lowered form (LIR) for a register machine, and compile-time evaluation walks the checked tree; the interpreter needs no C compiler, but a program that calls foreign C code or uses inline assembly runs only through C |
-| Native code generation (through C) | the whole language; build modes Debug, Checked, Fast and Safe (memory-safe through [Fil-C](https://fil-c.org), Linux only); debug information with gdb views (`-g`); cross-compiling (`--target=`, tested on aarch64 and big-endian s390x); WebAssembly for WASI (`--target=wasm32-wasi`, run with Wasmtime) |
-| Platforms | Linux and macOS (x86_64 and arm64), and Windows (x86_64, and arm64 with Clang) with a MinGW-w64 C compiler (gcc or clang; MSVC's `cl` is not supported) |
-| Standard library | the core library (output, environment, iterators, allocation, `List`, files, network) and 49 modules (see [`docs/std/`](docs/std/index.md)): `std/io`, `std/fs`, `std/fmt`, `std/str`, `std/text`, `std/regex`, `std/ascii`, `std/bytes`, `std/encoding/base64`, `std/encoding/hex`, `std/hash` (with `adler32`, `crc32` and `sha256`), `std/json`, `std/toml`, `std/csv`, `std/compress`, `std/image`, `std/math`, `std/complex`, `std/stats`, `std/big`, `std/random`, `std/uuid`, `std/time`, `std/path`, `std/glob`, `std/cli`, `std/term`, `std/process`, `std/log`, `std/net`, `std/url`, `std/http`, `std/collections` (hash_map, deque, heap, bitset, ordered_map, soa_list), `std/arena`, `std/fixed_buffer`, `std/fiber`, `std/thread`, `std/c` |
-| Packages | `gamma.toml` manifests with path, git and archive dependencies, version requirements, a `gamma.lock` lockfile, build profiles with C sources and libraries, and a package cache (`gamma new`, `add`, `fetch`, `update`, `cache`) |
-| Editors | a language server (`gamma lsp`), a VS Code extension, a Zed extension, an Emacs mode, and TextMate and tree-sitter grammars in [`editors/`](editors/) |
+| Benchmark | Gamma | C (gcc) | C++ (g++) | Rust (rustc) | vs C | vs C++ | vs Rust |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| n-body | **2.60 s** | 2.86 s | 2.82 s | 2.74 s | **0.91×** | **0.92×** | **0.95×** |
+| spectral-norm | **1.07 s** | 2.15 s | 2.00 s | 1.35 s | **0.50×** | **0.53×** | **0.79×** |
+| mandelbrot | **3.19 s** | 3.94 s | 3.23 s | 3.21 s | **0.81×** | **0.99×** | **0.99×** |
+| fannkuch-redux | 9.78 s | 6.25 s | 14.74 s | 13.32 s | 1.57× | **0.66×** | **0.73×** |
+| fasta | **0.95 s** | 0.97 s | 0.95 s | 0.95 s | **0.98×** | 1.00× | 1.00× |
+| reverse-complement | 0.99 s | 0.79 s | 0.97 s | 0.72 s | 1.26× | 1.02× | 1.37× |
+| k-nucleotide | 5.41 s | 7.75 s | 3.93 s | 5.54 s | **0.70×** | 1.38× | **0.98×** |
+| binary-trees | **2.84 s** | 3.38 s | 2.91 s | 3.22 s | **0.84×** | **0.98×** | **0.88×** |
+| pidigits\* | 1.25 s | 0.86 s | 1.01 s | 0.66 s | 1.45× | 1.24× | 1.87× |
+| regex-redux\* | 2.09 s | 1.92 s | 2.08 s | 1.77 s | 1.09× | 1.00× | 1.18× |
+| **Geomean (8 self-contained)** | — | — | — | — | **0.90×** | **0.90×** | **0.95×** |
+| **Geomean (all 10)** | — | — | — | — | **0.96×** | **0.94×** | **1.04×** |
 
-### Which back end?
+<sub>Best of 3 wall-clock runs on a 2-core Intel Xeon @ 2.30 GHz (Linux x86-64, all four
+languages targeting `-march=ivybridge`, Clang 18.1 / GCC 13.3 / rustc 1.100). Lower is
+better. \*Gamma runs pure-Gamma `std/big` and `std/regex`; reference C/C++/Rust entries
+link GMP, PCRE2, or Boost.Regex. Notably, `n-body` beats all three using portable
+`#simd [4]f64` without x86 intrinsics, and `binary-trees` beats all three while allocating
+through Gamma's effect system (`with &arena`). Full methodology and program details in
+[`bench/game/README.md`](bench/game/README.md).</sub>
 
-`gamma run` compiles the program through C and runs it, as do `gamma build`, `gamma test`
-and `gamma bench`, so a C compiler is needed. `gamma run --backend=interp` interprets the
-program instead: there is no C compiler involved and it starts at once, which suits a
-quick check, but it is slower (compute-heavy code runs far faster through C), and a
-program that calls foreign C code or uses inline assembly cannot run on it. Use C, with
-`-g`, to debug a program with gdb or lldb, and `--mode=safe` to check it under Fil-C.
-Both back ends give the same output; a program that differs between them is a bug.
+## Quick Start
 
-## Installing
+### Install
 
-Prebuilt binaries for Linux and macOS (x86_64 and arm64) and Windows (x86_64) are
-attached to each [release](https://github.com/chroma04/gamma-lang/releases):
+Prebuilt binaries for Linux and macOS (`x86_64`, `arm64`) and Windows (`x86_64`) are
+published on each [release](https://github.com/chroma04/gamma-lang/releases):
 
 ```sh
 curl -fsSL https://github.com/chroma04/gamma-lang/releases/latest/download/install.sh | sh
 ```
 
-installs `gamma` and its standard library in `~/.gamma` (`GAMMA_INSTALL` changes that). On
-Windows, run this in PowerShell:
+Windows (PowerShell):
 
 ```powershell
 irm https://github.com/chroma04/gamma-lang/releases/latest/download/install.ps1 | iex
 ```
 
-which installs in `%USERPROFILE%\.gamma` and adds its `bin` directory to your `PATH`.
-`build`, `run` (by default), `test` and `bench` also need a C compiler (`cc`, gcc or
-clang); on Windows it must be a MinGW-w64 compiler on `PATH` (for example gcc from
-[MSYS2](https://www.msys2.org)'s UCRT64 environment, or an
-[llvm-mingw](https://github.com/mstorsjo/llvm-mingw) clang). `gamma run --backend=interp`
-needs none.
+Native builds require a C compiler on `PATH` (`clang` or `gcc`; on Windows, MinGW-w64 such
+as MSYS2 UCRT64 or [llvm-mingw](https://github.com/mstorsjo/llvm-mingw)). Cross-compilation
+supports Linux, macOS, Windows, `aarch64`, big-endian `s390x`, and `wasm32-wasi`.
 
-## Building from source
-
-You need only a C compiler (`cc`, gcc or clang) and nothing else: the repository holds the
-compiler as C, generated by an earlier version of itself (`bootstrap/seed/`).
+### Everyday Commands
 
 ```sh
-bootstrap/build.sh
-target/bootstrap/gamma help
+gamma new hello                     # create a package (gamma.toml, main.gm, test)
+gamma run hello                     # compile and run (--backend=interp skips cc)
+gamma test hello                    # run tests (--all, --jobs=N, --coverage)
+gamma build --mode=fast hello       # modes: debug (default), checked, safe, fast
+gamma fmt hello && gamma lint hello # format and lint (--fix applies fixes)
+gamma doc std/fs                    # module API docs (--brief, --format=html)
+gamma spec 12.3                     # inspect the language spec (--search WORDS)
+gamma repl                          # interactive interpreter REPL
 ```
 
-compiles the seed and builds the current compiler with it, twice, so that the result is
-the compiler as generated by itself (about a minute). After changing the compiler, rebuild
-it with the one you have:
+Run `gamma help` for the full CLI (including package management: `add`, `fetch`, `update`,
+`remove`, `cache`, debugging with `-g` for gdb/lldb, `gamma bench`, `gamma lsp`, and
+`gamma primer` for coding agents).
+
+## Documentation
+
+- [Website & Playground](https://chroma04.github.io/gamma-lang/) — browse the docs or run
+  Gamma in your browser.
+- [Language Guide](docs/guide/README.md) — full tutorial, plus migration guides for
+  [C](docs/guide/for-c-programmers.md), [Rust](docs/guide/for-rust-programmers.md), and
+  [Zig](docs/guide/for-zig-programmers.md) programmers.
+- [Language Specification](gamma-spec.md) — complete normative specification.
+- [Standard Library](docs/std.md) — overview and generated API reference in [`docs/std/`](docs/std/index.md).
+- [Editors](editors/) — `gamma lsp` plus extensions and grammars for VS Code, Zed, Emacs,
+  TextMate, and tree-sitter.
+- [Architecture](docs/architecture.md), [Self-Hosting](docs/self-hosting.md),
+  [Contributing](docs/contributing.md), [Versioning](docs/versioning.md), and
+  [Changelog](CHANGELOG.md).
+
+## Building from Source
+
+Only a C compiler (`cc`, `gcc`, or `clang`) is required—`bootstrap/seed/` contains the
+compiler's self-generated C seed:
 
 ```sh
-target/bootstrap/gamma build compiler -o <out>
+bootstrap/build.sh                  # builds target/bootstrap/gamma (~1 min)
+tools/test.sh                       # runs the full test suite
 ```
-
-See [`bootstrap/README.md`](bootstrap/README.md).
-
-## Using it
-
-```sh
-gamma new hello              # create a package: gamma.toml, main.gm with a test, .gitignore (and a git repository)
-gamma run hello              # compile through C and run a program (a file or a module directory)
-gamma test hello             # run the `test` declarations of a module and its imports
-gamma run --backend=interp file.gm  # interpret instead of compiling (no C compiler needed)
-gamma build file.gm -o prog  # compile to a native executable via the system C compiler
-gamma build -g file.gm       # the same, with debug information for gdb/lldb at .gm lines
-gamma check file.gm          # type-check only
-gamma fix file.gm            # apply the fixes the compiler suggests (`&&` → `and`, `_ = f()`, …)
-gamma lint hello             # warn about unused code, suspicious comparisons and simpler forms (--fix applies fixes)
-gamma test --filter=parse file.gm  # only the tests whose name contains `parse`
-gamma test --all --jobs=4 --coverage hello  # every module's tests, 4 at a time, with a line coverage table
-gamma bench hello            # run the `bench` declarations and report the time per run
-gamma add json --git https://github.com/someone/json-gm  # add a dependency
-gamma fetch                  # download the dependencies, writing gamma.lock
-gamma update                 # move the dependencies to their newest allowed versions
-gamma remove json             # remove a dependency
-gamma cache clean --older-than=30  # drop unused fetched packages and native builds
-gamma fmt file.gm            # format source files in place (files or directories)
-gamma fmt --check dir        # list the files that are not formatted; exit 1 if any
-gamma doc dir                # API documentation of a module, as Markdown (--format=html, -o, --all, --brief)
-gamma repl                   # an interactive read-eval-print loop (see the getting-started chapter)
-gamma lsp                    # the language server, for editors
-gamma primer                 # a short briefing on the language and the tool, for people and coding agents
-gamma spec 12.3              # print a section of the specification (no argument: the contents; --search TEXT)
-gamma lex file.gm            # print the token stream
-gamma parse --dump file.gm   # print the syntax tree
-```
-
-`run`, `build`, `test` and `bench` also take `--mode=debug|checked|safe|fast` (default `debug`; `bench` defaults to `fast`) and `--profile=<name>` (a `[profile.<name>]` of `gamma.toml`). `gamma help` lists every option; `gamma help packages` and `gamma help doc` list those of the package commands and of `doc`. Safe builds check every memory access and need [Fil-C](https://fil-c.org) on Linux (see the [safety chapter](docs/guide/13-safety.md)).
-
-## Testing
-
-```sh
-tools/test.sh
-```
-
-builds `target/bootstrap/gamma` (from the seed the first time) and a test harness written in
-Gamma (`tests/harness/`), and runs the test suites with it: the conformance suite in
-`tests/conformance/`, the examples, the command line, the formatter, the language server,
-the package manager, the lanes of other platforms and the compiler's own checks of itself. A
-C compiler is all it needs. `tools/test.sh conformance/` runs one suite, and
-`tools/test.sh --list` names every test (`suite/test`). See
-[`docs/contributing.md`](docs/contributing.md) for the options, the environment variables and
-how to write a test.
 
 ## License
 

@@ -177,6 +177,14 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
                 e.kind = .Int(bigint.from_u64(if align { l.align } else { l.size }))
             }
         }
+        .OffsetOf(of, field) => {
+            ot := s.subst(of, mc.map);
+            if s.tys.has_param(ot) {
+                e.kind = .OffsetOf(ot, field)
+            } else {
+                e.kind = .Int(bigint.from_u64(s.layout(ot).offsets[field]))
+            }
+        }
         .IntLimit(of, max) => {
             ot := s.subst(of, mc.map);
             e.kind = if v? := int_limit(s, ot, max) { .Int(v) } else { .IntLimit(ot, max) }

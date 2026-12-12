@@ -418,8 +418,8 @@ field_cty :: fn(ty: ^CTypes, t: Ty) -> ?FieldCty needs Alloc {
         .Blob => {}
     }
     match ty.kind(t) {
-        .Array(len, elem, _) => {
-            if len is 0 { return null }
+        .Array(len, elem, kind) => {
+            if len is 0 or kind is .Simd { return null }
             inner := ty.field_cty(elem) or return null;
             return FieldCty(cty: inner.cty, dims: str.format("[{}]{}", len, inner.dims))
         }

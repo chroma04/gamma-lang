@@ -254,7 +254,7 @@ closed_const :: fn(s: ^Sema, e: ^Expr) -> bool needs Alloc {
     ok := true;
     tir.visit(e, fn(x: ^Expr) {
         if .Local(id) := x.kind and id in held { return }
-        if s.tys.has_param(x.ty) or x.kind in (.Local(_), .Upvar(_), .ValueParam(_), .SizeOf(_), .IntLimit(_), .TypeName(_), .TypeIs(_), .Closure(_), .HandlerRef(_)) { ok = false }
+        if s.tys.has_param(x.ty) or x.kind in (.Local(_), .Upvar(_), .ValueParam(_), .SizeOf(_), .OffsetOf(_), .IntLimit(_), .TypeName(_), .TypeIs(_), .Closure(_), .HandlerRef(_)) { ok = false }
         if not generic { return }
         // A call in a generic body may depend on the parameters through the callee: an
         // instance for them, a nested function copied for each instance, an operation of
