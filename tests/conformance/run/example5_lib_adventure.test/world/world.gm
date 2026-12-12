@@ -34,7 +34,7 @@ pub parse_dir :: fn(s: string) -> ?Dir => match s {
 /// Every direction, for loops.
 pub ALL_DIRS :: [_]Dir(.N, .E, .S, .W, .Up, .Down)
 
-pub slot :: fn(d: Dir) -> usize => usize(d.tag())
+pub slot :: fn(d: Dir) -> usize => usize(d)
 
 pub Room :: struct {
     pub name: string,

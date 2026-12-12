@@ -1,0 +1,19 @@
+// A conversion or construction names its type, parenthesized when it is not a name, and
+// gives it to its operand as the expected type (§6.5, §7.11). A local alias may apply a
+// generic type (§16.4).
+Opt :: enum(T: type) { Some(T), None }
+Pair :: struct(T: type) { a, b: T }
+
+seven :: fn() -> i32 => 7
+
+main :: fn() needs Out {
+    f := (^fn() -> i32)(seven);
+    p := (struct { x: i32, y: i32 })(x: 1, y: 2);
+    e := (enum { A, B }).B;
+    T :: Opt(f32);
+    o := T.Some(2.5);
+    q := Pair(u8)(a: 3, b: 4);
+    P :: Pair(i64);
+    r := P(a: 5, b: 6);
+    print("{} {} {} {} {} {} {}\n", f(), p.y, e, o, Opt(i32)(.None), q.b, r.a)
+}

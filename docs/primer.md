@@ -31,7 +31,8 @@ name; first arg is `Env.args().get(1)` (`?string`). Modules are `.gm` files or d
 - **No `as`, no implicit numeric conversions:** `T(x)` only when lossless (`i64(n_i32)`).
   Narrowing/float-int requires `x.to(T)` (traps on overflow), `x.wrap(T)`, `x.checked(T)` (`?T`),
   `x.sat(T)`. `usize` != `u64`. Limits: `u8.max`, `i64.min`; generic/pointer-sized: `@min_value(T)`,
-  `@max_value(T)`.
+  `@max_value(T)`. Enum to tag: `u8(e)`; integer to simple enum: `?E(n)` (`null` if not a tag).
+  Parenthesize non-name types: `(^fn() -> i32)(f)`, `(struct { a: i32 })(a: 1)`.
 - **Overflow traps** (Debug/Checked): use `+%` (wrap), `+|` (sat), `+?` (`?T`) for `+ - * <<`.
   `/` and `%` have no overflow variants — guard divisor `!= 0` and `min / -1`.
 - **Unused values:** discarding any non-unit expression is a compile error; write `_ = f()`.
@@ -43,7 +44,7 @@ name; first arg is `Env.args().get(1)` (`?string`). Modules are `.gm` files or d
   `mod.f(e)` (`str.trim(s)`, never `s.trim()`). `s.len` is a field.
 - **Semicolons & blocks:** `;` sequences expressions; last expr without `;` is the block/fn value.
   Elements starting with `if`/`match`/`while`/`for`/`with`/`{` need no trailing `;`. `=> expr` is
-  a single-expression body.
+  a single-expression body (`if c => a else b`, `while c => e`, `for x in xs => e`, `with h => e`).
 - **Params immutable:** pass `^T` (`&x` at call) to mutate. Binding conditions (`if v? := x`,
   `if v! := x`, `if !e := x`, `if .Tag(v) := x`) cannot be parenthesized.
 - **Nothing implicit:** no destructors (`defer`/`errdefer`), no hidden allocation, no exceptions,

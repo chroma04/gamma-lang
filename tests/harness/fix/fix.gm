@@ -13,6 +13,8 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "fix_passes_a_missing_clause_on_to_the_outer_handler", run: fix_forwarding_clause));
     out.push(kit.Test(name: "json_fixes_of_try_in_a_test_and_a_stray_brace", run: json_fixes_of_try_in_a_test_and_a_stray_brace));
     out.push(kit.Test(name: "fix_c_style_equality_operators", run: fix_c_style_equality_operators));
+    out.push(kit.Test(name: "fix_enum_tag_conversions", run: fix_enum_tag_conversions));
+    out.push(kit.Test(name: "fix_parenthesizes_type_literals", run: fix_parenthesizes_type_literals));
     out.push(kit.Test(name: "chained_comparisons_with_side_effects_or_under_not_are_left_alone", run: chained_comparisons_are_left_alone));
     out.push(kit.Test(name: "fix_adds_the_import_and_the_module_prefix_of_std_names", run: fix_adds_the_import_and_the_module_prefix));
     out.push(kit.Test(name: "fix_qualifies_effect_operations", run: fix_qualifies_effect_operations));
@@ -265,6 +267,28 @@ json_fixes_of_try_in_a_test_and_a_stray_brace :: fn(t: ^kit.T) -> kit.Fail!() ne
     brace := str.find(src2, "}") or return !t.fail("no brace in the source");
     try t.check(int_is(edit, "offset", brace) and int_is(edit, "end_offset", brace + 1), "edit offsets:\n{}", out2.err);
     try t.check(string_is(edit, "text", "}}"), "edit text:\n{}", out2.err);
+    return
+}
+
+// `E.from_tag(x)` and `e.tag()` become the conversions `?E(x)` and `T(e)`.
+fix_enum_tag_conversions :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    try fixes_to(
+        t,
+        "tags",
+        "Dir :: enum u16 { N, S }\n\nmain :: fn() needs Out {\n    d := Dir.from_tag(1) or .N;\n    print(\"{}\\n\", d.tag() + Dir.S.tag())\n}\n",
+        "Dir :: enum u16 { N, S }\n\nmain :: fn() needs Out {\n    d := ?Dir(1) or .N;\n    print(\"{}\\n\", u16(d) + u16(Dir.S))\n}\n",
+    );
+    return
+}
+
+// A `struct` or `enum` literal before a postfix operator is parenthesized.
+fix_parenthesizes_type_literals :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    try fixes_to(
+        t,
+        "type_literals",
+        "main :: fn() needs Out {\n    s := struct { a: i32 }(a: 1);\n    print(\"{} {}\\n\", s.a, enum { A, B }.B)\n}\n",
+        "main :: fn() needs Out {\n    s := (struct { a: i32 })(a: 1);\n    print(\"{} {}\\n\", s.a, (enum { A, B }).B)\n}\n",
+    );
     return
 }
 

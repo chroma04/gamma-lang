@@ -38,7 +38,7 @@ struct_layout :: fn(fields: []const struct { layout: Layout, align: ?u64 }, pack
 }
 
 pair :: fn(a, b: Layout) -> Layout needs Alloc {
-    fields := [2] struct { layout: Layout, align: ?u64 }((layout: a, align: null), (layout: b, align: null));
+    fields := [2](struct { layout: Layout, align: ?u64 })((layout: a, align: null), (layout: b, align: null));
     return struct_layout(fields[..], false, null)
 }
 

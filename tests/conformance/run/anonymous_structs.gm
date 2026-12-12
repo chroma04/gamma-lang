@@ -41,6 +41,6 @@ main :: fn() needs Out {
     // `struct { … }` type constructs its values like any other type (§5.10.1).
     named: ?P = (y: 5, x: 6);
     rows := [_]QR((q: 1, r: 2), (r: 3, q: 4));
-    pair := struct { a: u8, b: bool }(b: true, a: 7);
+    pair := (struct { a: u8, b: bool })(b: true, a: 7);
     print("{} {} {} {}\n", named, rows, pair.a, pair.b)
 }

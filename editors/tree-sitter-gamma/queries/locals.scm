@@ -10,6 +10,8 @@
   (case)
   (for_expression)
   (while_expression)
+  (arrow_for_expression)
+  (arrow_while_expression)
   (if_expression)
   (arrow_if_expression)
   (else_clause)

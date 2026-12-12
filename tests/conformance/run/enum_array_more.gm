@@ -24,7 +24,7 @@ main :: fn() needs Out {
     for x in r { sum += x }
     print("{} {}\n", r, sum);
     u: [Dir]u8 = ---;
-    for d in @variants(Dir) { u[d] = d.tag() * 10 }
+    for d in @variants(Dir) { u[d] = u8(d) * 10 }
     print("{} {}\n", u, u is [Dir]u8(N: 0, E: 10, S: 20, W: 30));
     grid := [2][Dir]bool(..[Dir]bool(..false));
     grid[1][.W] = true;

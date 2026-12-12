@@ -687,7 +687,7 @@ main :: fn() needs Out {
     print("{} {} {}\n", NAMES[c], u8(c), @variants(Color).len);
     for v in @variants(Color) { print("{}={} ", NAMES[v], u8(v)) }
     print("\n");
-    print("{} {}\n", Color.from_tag(4), Color.from_tag(3))
+    print("{} {}\n", ?Color(4), ?Color(3))
 }
 ```
 
@@ -697,7 +697,7 @@ red=1 green=2 blue=4
 .Blue null
 ```
 
-Three C habits have a replacement here. `Color.from_tag(n)` turns an integer into an enum and gives `null` for a value that is not a tag, because integers from the network or from C may be out of range and there is no unchecked cast. `[Color]string(...)` is a table indexed by an enum, built by naming *every* variant, so it cannot have a missing or misplaced entry, and indexing it needs no bounds check. And `@variants(Color)` is the list of variants in declaration order, which is what you used X-macros for.
+Three C habits have a replacement here. `?Color(n)` turns an integer into an enum and gives `null` for a value that is not a tag, because integers from the network or from C may be out of range and there is no unchecked cast. `[Color]string(...)` is a table indexed by an enum, built by naming *every* variant, so it cannot have a missing or misplaced entry, and indexing it needs no bounds check. And `@variants(Color)` is the list of variants in declaration order, which is what you used X-macros for.
 
 ## Errors: `errno` becomes `E!T`
 

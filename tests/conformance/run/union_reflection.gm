@@ -19,7 +19,7 @@ name_of :: fn(T: type, o: Opt(T)) -> string => @variant_name(o)
 
 main :: fn() needs Out {
     for c in @variants(Color) {
-        print("{} {}\n", @variant_name(c), c.tag())
+        print("{} {}\n", @variant_name(c), u8(c))
     }
     print("{} {}\n", @variants(Color).len, COUNT);
     print("{}\n", @variant_name(ALL[2]));

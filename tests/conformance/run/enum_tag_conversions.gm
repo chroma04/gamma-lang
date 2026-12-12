@@ -1,0 +1,21 @@
+// An enum converts to its tag, payload or not, and an integer of any type becomes a simple
+// enum through `?E(x)`, which is `null` for an integer that is not a tag (§5.11, §6.5).
+Dir :: enum { N, E, S, W }
+Errno :: enum i32 { Perm = 1, NoEnt = 2, Again = 11 }
+Byte :: enum u8 { Lo = 1, Hi = 255 }
+Shape :: enum { Circle(f32), Empty, Rect(w: f32, h: f32) }
+
+main :: fn() needs Out {
+    print("{} {} {}\n", u8(Dir.S), i64(Errno.Again), i32(Errno.Perm));
+    s: Shape = .Rect(w: 1, h: 2);
+    print("{} {}\n", u8(s), u32(Shape.Circle(1)));
+    n: usize = 3;
+    big: u64 = 1 << 40;
+    neg: i8 = -1;
+    print("{} {} {} {}\n", ?Dir(n), ?Dir(big), ?Dir(neg), ?Dir(2));
+    print("{} {} {}\n", ?Errno(11), ?Errno(3), (?Errno)(i64(2)));
+    wide: u16 = 255;
+    print("{} {} {}\n", ?Byte(neg), ?Byte(wide), ?Byte(i64(1)));
+    d := ?Dir(n) or .N;
+    print("{} {}\n", d, Dir(.E))
+}

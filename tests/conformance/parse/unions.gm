@@ -47,6 +47,6 @@ f :: fn(s: Shape) {
     a := Shape.Circle(1.0);
     b: Shape = .Rect(w: 2, h: 3);
     c := .Empty;
-    d := Dir.from_tag(2);
-    e := s.tag()
+    d := ?Dir(2);
+    e := u8(s)
 }

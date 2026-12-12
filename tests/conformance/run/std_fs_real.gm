@@ -128,7 +128,7 @@ scenario :: fn(root: string) -> IoError!() needs Out + Fs + Rand + Alloc {
     print("contents: {} then {} zero bytes\n", buf[0..5], got - 5);
     Fs.close(h);
     ro := try Fs.open(at(p[..], root, "top.txt"), fs.OpenOptions());
-    if !e := ro.truncate(1) { print("truncate read-only: {}\n", e.tag() > 0) }
+    if !e := ro.truncate(1) { print("truncate read-only: {}\n", u8(e) > 0) }
     Fs.close(ro);
 
     // cwd

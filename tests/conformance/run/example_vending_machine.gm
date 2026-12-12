@@ -134,5 +134,5 @@ main :: fn() needs Out {
     );
     run("vandalism", c[..]);
     print("{} {} {}\n", Coin.Dime, Event.Insert(.Nickel), State.Dispensing(item: .Candy, change: 5));
-    print("{} {}\n", Coin.from_tag(25), Coin.from_tag(7))
+    print("{} {}\n", ?Coin(25), ?Coin(7))
 }

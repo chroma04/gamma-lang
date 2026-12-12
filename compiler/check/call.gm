@@ -97,11 +97,15 @@ call :: fn(cx: ^FnCx, callee: ^const ast.Expr, args: []const ast.Arg, expect: ?T
             }
             return cx.call_value(cx.expr(callee, null), args, span)
         }
-        .Struct(_) => {
-            // `struct { x, y: i32 }(x: 1, y: 2)` constructs an anonymous struct (§5.10.1).
-            t := cx.resolve_ty(callee);
-            if cx.s.tys.is_error(t) { return error_expr(cx.s, span) }
-            return cx.conversion(t, args, span)
+        .Paren(_) => {
+            // `(^fn() -> i32)(f)` converts and `(struct { x, y: i32 })(x: 1, y: 2)`
+            // constructs: a parenthesized type is a type (§6.5, §7.11).
+            if cx.paren_type(callee) {
+                t := cx.resolve_ty(callee);
+                if cx.s.tys.is_error(t) { return error_expr(cx.s, span) }
+                return cx.conversion(t, args, span)
+            }
+            return cx.call_value(cx.expr(callee, null), args, span)
         }
         _ => return cx.call_value(cx.expr(callee, null), args, span),
     }
@@ -138,11 +142,34 @@ call_decl :: fn(cx: ^FnCx, d: usize, name: string, callee: ^const ast.Expr, args
         .Error => return error_expr(cx.s, span),
         .Op(eff, op) => return cx.perform_op(eff, op, args, span),
         .Const(_) => return cx.call_value(cx.expr(callee, null), args, span),
+        .GenericType(_) => .GenericAlias(_) => {
+            // `Pair(i32)` is a type; `Pair(a: 1, b: 2)` leaves out the type's arguments.
+            if cx.args_are_types(args) {
+                cx.error(span, str.format("expected a value, found the type `{}`", cx.span_text(span)))
+            } else {
+                cx.error(callee.span, str.format("`{}` is a generic type: construct it applied to its arguments, `{}(…)(…)` (§16.4)", name, name))
+            }
+            return error_expr(cx.s, span)
+        }
         _ => {
             cx.error(callee.span, str.format("`{}` cannot be called", name));
             return error_expr(cx.s, span)
         }
     }
+}
+
+/// Whether `G(args)` reads as the application of a generic type: no argument, or one
+/// that is a type (`Stack(i32, 4)`), rather than the values of a construction.
+args_are_types :: fn(cx: ^FnCx, args: []const ast.Arg) -> bool needs Load {
+    if args.len is 0 { return true }
+    for a in args {
+        v := match a.kind {
+            .Positional(x) => .Named(_, x) => x,
+            .Spread(_) => continue,
+        };
+        if cx.local_is_type(&v) or cx.s.looks_like_type(cx.module, &v) { return true }
+    }
+    return false
 }
 
 /// A direct call of function `f`.
@@ -479,8 +506,11 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
             return c
         }
     }
-    // Only an untyped literal (or arithmetic on literals) takes its type from the target.
-    v := cx.expr(&x, if is_literal_tree(&x) { t } else { null });
+    // The target is the expected type of the operand (`Dir(.N)`, `(^fn() -> i32)(f)`),
+    // but among numbers only an untyped literal (or arithmetic on literals) takes its
+    // type from it.
+    numeric := tys.is_integer(t) or tys.kind(t) is .Float(_);
+    v := cx.expr(&x, if is_literal_tree(&x) or not numeric { t } else { null });
     if cx.infer.var_kind(tys, v.ty) is not null and (tys.is_integer(t) or (tys.kind(t) is .Float(_) and tir_literal(v))) {
         if cx.infer.unify(tys, v.ty, t) is not !_ {
             if not tir_literal(v) { cx.infer.note_fixed_by(tys, v.ty, span) }
@@ -495,6 +525,13 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
     }
     // A value that coerces to `T` implicitly converts by that coercion.
     vt := cx.infer.resolve(cx.s, v.ty);
+    // An enum converts to its tag, as its tag type or a wider integer type (§6.5).
+    if uv? := cx.s.union_variants(vt) and tys.is_integer(t) {
+        tag := builtin(.Tag, uv.tag, [1]^Expr(v)[..], span);
+        if uv.tag is t { return tag }
+        cx.obligations.push(.Conversion(vt, t, span));
+        return tir.mk(t, .Builtin(.Convert, one_expr(tag)), span)
+    }
     if not tys.has_infer(vt) and vt is not t and cx.coercion_steps(vt, t) is not null { return cx.coerce(v, t) }
     // `T(x)` of a `T` is a copy of the value (not a place).
     if not tys.has_infer(vt) and vt is t and not tys.is_error(vt) { return tir.mk(t, .Coerce(.TupleRename, v), span) }
@@ -530,8 +567,32 @@ construct_optional :: fn(cx: ^FnCx, t: Ty, inner: Ty, args: []const ast.Arg, spa
     }
     .Positional(x) := args[0].kind else return error_expr(cx.s, span);
     if x.kind is .Null { return tir.mk(t, .Null, span) }
+    if r? := cx.enum_from_tag(t, inner, &x, span) { return r }
     v := cx.coerce(cx.expr(&x, inner), inner);
     return tir.mk(t, .Coerce(.WrapOptional, v), span)
+}
+
+/// `?E(x)` with an integer `x`: the variant of the simple enum `E` whose tag is `x`, or
+/// `null` (§5.11). Otherwise `null`, and the operand checked here is reused.
+enum_from_tag :: fn(cx: ^FnCx, t: Ty, e: Ty, x: ^const ast.Expr, span: source.Span) -> ?^Expr needs Load {
+    tys := &cx.s.tys;
+    uv := cx.s.union_variants(e) or return null;
+    v := cx.expr(x, e);
+    vt := cx.infer.resolve(cx.s, v.ty);
+    literal := cx.infer.var_kind(tys, vt) is .Int;
+    if not literal and not tys.is_integer(vt) {
+        cx.prechecked = Prechecked(id: x.id, span: x.span, value: v);
+        return null
+    }
+    for var in uv.variants {
+        if var.payload is not null {
+            cx.error(span, str.format("`{}` has a variant with a payload, which a tag alone cannot give; only a simple enum is made from an integer (§5.11)", cx.show(e)));
+            return error_expr(cx.s, span)
+        }
+    }
+    // A literal is a tag, so it must be a value of the tag type.
+    if literal { v = cx.coerce(v, uv.tag) }
+    return builtin(.FromTag, t, [1]^Expr(v)[..], span)
 }
 
 /// True if the syntax tree `e` is built from literals, parentheses and operators only.

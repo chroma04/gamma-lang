@@ -797,3 +797,50 @@ f :: fn() {
                   (call_expression
                     (identifier)
                     (arguments)))))))))))
+
+================================================================================
+Loop and with bodies after =>
+================================================================================
+
+f :: fn() {
+    while i < n => i += 1;
+    for x in xs => total += x;
+    outer: for x in xs => g(x);
+    with h => run()
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (identifier)
+    (function_expression
+      (parameters)
+      (block
+        (arrow_while_expression
+          (binary_expression
+            (identifier)
+            (identifier))
+          (assignment_statement
+            (identifier)
+            (integer_literal)))
+        (arrow_for_expression
+          (identifier)
+          (identifier)
+          (assignment_statement
+            (identifier)
+            (identifier)))
+        (arrow_for_expression
+          (label
+            (identifier))
+          (identifier)
+          (identifier)
+          (call_expression
+            (identifier)
+            (arguments
+              (identifier))))
+        (arrow_with_expression
+          (identifier)
+          (call_expression
+            (identifier)
+            (arguments)))))))

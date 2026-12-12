@@ -155,6 +155,7 @@
 ] @keyword.repeat
 
 (for_expression "in" @keyword.repeat)
+(arrow_for_expression "in" @keyword.repeat)
 
 "return" @keyword.return
 

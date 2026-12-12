@@ -35,8 +35,26 @@ module_path :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?usize needs Load {
     return m
 }
 
+/// Whether `e` is a parenthesized type: `(^fn() -> i32)`, `(struct { … })`, `(Dir)`.
+paren_type :: fn(cx: ^FnCx, e: ^const ast.Expr) -> bool needs Load {
+    .Paren(inner) := e.kind else return false;
+    return cx.local_is_type(inner) or cx.s.looks_like_type(cx.module, inner)
+}
+
 /// If `e` is a name denoting a type, that type.
 type_of_name :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
+    // `(enum { A, B }).A`: a parenthesized type.
+    if cx.paren_type(e) {
+        t := cx.resolve_ty(e);
+        if cx.s.tys.is_error(t) { return null }
+        return t
+    }
+    // `(enum { A, B }).A`: a parenthesized type.
+    if cx.paren_type(e) {
+        t := cx.resolve_ty(e);
+        if cx.s.tys.is_error(t) { return null }
+        return t
+    }
     if .Field(base, name) := e.kind {
         if m? := cx.module_of(base) {
             d := cx.s.module_member(m, name, cx.module) or return null;

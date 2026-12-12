@@ -153,6 +153,7 @@
 ] @keyword
 
 (for_expression "in" @keyword)
+(arrow_for_expression "in" @keyword)
 
 "return" @keyword
 

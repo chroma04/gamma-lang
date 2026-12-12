@@ -59,7 +59,7 @@ Stats :: struct {
 
 handler Log for ^Stats needs Log {
     log(self, level, order, msg) => {
-        self.seen[level.tag()] += 1;
+        self.seen[u8(level)] += 1;
         Log.log(level, order, msg)
     }
 }
@@ -78,7 +78,7 @@ run_batch :: fn(orders: []const Order) -> ?u64 needs Log {
 report :: fn(label: string, stats: ^const Stats) needs Out {
     print("{}:", label);
     for lv in @variants(Level) {
-        print(" {}={}", @variant_name(lv), stats.seen[lv.tag()])
+        print(" {}={}", @variant_name(lv), stats.seen[u8(lv)])
     }
     print("\n")
 }
@@ -169,7 +169,7 @@ test "stats count by level" {
     with &cap {
         with &stats { _ = run_batch(orders[..]) }
     }
-    expect_eq(stats.seen[Level.Warn.tag()], 1);
-    expect_eq(stats.seen[Level.Info.tag()], 1);
-    expect_eq(stats.seen[Level.Debug.tag()], 2)
+    expect_eq(stats.seen[u8(Level.Warn)], 1);
+    expect_eq(stats.seen[u8(Level.Info)], 1);
+    expect_eq(stats.seen[u8(Level.Debug)], 2)
 }

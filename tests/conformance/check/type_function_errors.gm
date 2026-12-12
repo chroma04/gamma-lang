@@ -10,5 +10,5 @@ Wrong :: fn(T: type) -> type => 5  //~ ERROR expected a type
 main :: fn() {
     a: Opt(u8, u16) = ---;   //~ ERROR `Opt` takes 1 argument(s)
     b: Grid(u8, 2) = ---;    //~ ERROR missing argument for the parameter `H` of `Grid`
-    f := Opt                 //~ ERROR expected a value, found the type `Opt`
+    f := Opt                 //~ ERROR expected a value, found the generic type `Opt`
 }

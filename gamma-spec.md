@@ -386,7 +386,7 @@ binding  = ident '::' expr
 
 Top-level declarations follow one another without separators (§2.8). Every top-level binding is immutable and its initializer is evaluated at compile time (§17). The kinds of value a top-level binding can denote are: a constant of any type whose value is known at compile time, a function, a type (`struct`, `enum`, `union`, an alias), a type function (§16.4), an effect, a named effect set (§12.3), a module (`import`), and a foreign block. The `#global` attribute (§19.3) introduces the only kind of mutable top-level storage.
 
-A function may be declared in the **namespace of a type**: `T.f :: fn(…)`, where `T` names a struct, enum or union (generic or not) that the same module declares. Its name is `T.f`, written so wherever it is named — `T.f(args)`, `m.T.f` from another module, `T.f` as a value — and it does not occupy the module's name `f`: one module may declare `Scheduler.deinit`, `Waiters.deinit` and a plain `deinit`. If its first run-time parameter takes a `T` (as `T`, `^T` or `^const T`), it is a method candidate of `T` (§7.10). `T` must not have a variant `f`, and `from_tag`, `make` and `load` are reserved for the builtins of those names. Its visibility is its own, as for any declaration.
+A function may be declared in the **namespace of a type**: `T.f :: fn(…)`, where `T` names a struct, enum or union (generic or not) that the same module declares. Its name is `T.f`, written so wherever it is named — `T.f(args)`, `m.T.f` from another module, `T.f` as a value — and it does not occupy the module's name `f`: one module may declare `Scheduler.deinit`, `Waiters.deinit` and a plain `deinit`. If its first run-time parameter takes a `T` (as `T`, `^T` or `^const T`), it is a method candidate of `T` (§7.10). `T` must not have a variant `f`, and `make` and `load` are reserved for the builtins of those names. Its visibility is its own, as for any declaration.
 
 ```gamma
 Queue :: struct { items: List(u32) }
@@ -893,8 +893,10 @@ An `enum` literal is a **tagged union**: a set of variants, each with a distinct
 - **Tag type.** By default the tag is the smallest of `u8`, `u16`, `u32` able to number the variants. `enum T { … }` sets it explicitly; `T` must be an integer type. A generic enum writes it after its parameters: `enum(T: type) u8 { … }`.
 - **Tag values.** By default variants are numbered 0, 1, 2, … in declaration order. Explicit values `Name = c` are allowed only when a tag type is given; a variant without an explicit value takes the previous value plus one. Tag values must be distinct and fit `T`.
 - **Construction.** `.Name(payload)` or `.Name` when the enum type is known from context; `Shape.Circle(1.0)` otherwise. A tuple or struct payload's elements are written directly as arguments: `.Rect(w: 2, h: 3)`, `.Pair(1, 2)`.
-- **Inspection.** `match` (§8.6), binding conditions (§8.2) and `is` (§7.6). `u.tag()` returns the tag value as the tag type.
-- **From a raw tag.** For a simple enum, `Dir.from_tag(x)` gives `?Dir`, which is `null` unless `x` is the tag of one of its variants. It is the only way to turn an integer into an enum; there is no unchecked form. An enum with payloads has no `from_tag`, since a tag alone cannot give a payload.
+- **Inspection.** `match` (§8.6), binding conditions (§8.2) and `is` (§7.6). The conversion `T(u)` to the tag type, or to an integer type the tag type widens to, gives the tag value of `u`, payload or not (§6.5): `u8(Dir.S)` is 2.
+- **From a raw tag.** For a simple enum, the conversion `?Dir(x)` of an integer `x` of any integer type gives `?Dir`, which is `null` unless `x` is the tag of one of its variants: `?Dir(2)` is `.S` and `?Dir(9)` is `null`. A literal `x` must be a value of the tag type. It is the only way to turn an integer into an enum; there is no unchecked form, and `Dir(x)` is an error. An enum with payloads cannot be made from an integer, since a tag alone cannot give a payload.
+
+*Rationale:* both directions are conversions, written with the type, as every change of type is; `?` in the target says that the conversion can fail, which an integer reaching an enum from C or the network may.
 - **Reflection.** `@variants(T)` is a compile-time constant of type `[N]T` holding every variant of the simple enum `T` in declaration order, so `for d in @variants(Dir)` visits each variant and `@variants(Dir).len` counts them. `T` must be a concrete type (not a type parameter). `@variant_name(x)` gives the name of the active variant of any enum value `x` as a `string`, as written in the declaration and without the dot: `@variant_name(Dir.E)` is `"E"`. It evaluates `x` once. Neither applies to an untagged `union` (§5.11.1).
 
 ```
@@ -1059,10 +1061,12 @@ Coercions do not chain, with one exception: any number of wrap-present / wrap-su
 | integer | `T` is a float type whose significand holds every value of `S` (`u24`/`i25` → `f32`, `u53`/`i54` → `f64`, `u11`/`i12` → `f16`) |
 | float | `T` is a wider float type |
 | `bool` | `T` is an integer type (`true` → 1, `false` → 0) |
-| simple enum (§5.11) | `T` is its tag type, or an integer type its tag type widens to |
+| enum (§5.11) | `T` is its tag type, or an integer type its tag type widens to; the value is the tag, without any payload |
 | plain `#bits(U)` struct (§5.10.5) | `T` is `U` |
 
 The reverse of the last row, from `U` to a plain `#bits(U)` struct, is the construction `Mode(..u)` (§7.11), since a struct type is constructed, never converted to.
+
+`T` is any type: a name, an applied generic type (`Pair(i32)(a: 1, b: 2)`), a type with a prefix (§A.7 rule 12) or a parenthesized type, which is how a function type or a `struct`, `enum` or `union` literal is converted to or constructed: `(^fn() -> i32)(f)`, `(struct { a: i32 })(a: 1)` (§A.7 rule 8). `T` is the expected type of `x`, so `Dir(.N)` and `(^fn() -> i32)(f)` need no other context; among numeric types, though, only a literal takes its type from `T` (below).
 
 For `usize` and `isize` the rule is applied against every supported target (pointer width ≥ 32): `usize(x)` is permitted for `x: uN` with N ≤ 32, and so on. Converting between `usize`/`isize` and wider fixed-width types uses the methods of §6.6.
 
@@ -1098,7 +1102,7 @@ In a Safe build (§18.7) an address is not a pointer: a pointer made by `to_ptr`
 
 ### 6.7 Conversions that do not exist
 
-There is no implicit or `T(x)` conversion from integer to `bool` (write `x is not 0`), from `bool` to anything but integers, from integers to enums (use `from_tag`), from slices to pointers (use `.ptr`), from arrays to slices (take a pointer or slice explicitly), or between distinct named struct types (construct one: `B(..a)`).
+There is no implicit or `T(x)` conversion from integer to `bool` (write `x is not 0`), from `bool` to anything but integers, from integers to enums (use `?E(x)`, which is `null` for an integer that is not a tag, §5.11), from slices to pointers (use `.ptr`), from arrays to slices (take a pointer or slice explicitly), or between distinct named struct types (construct one: `B(..a)`).
 
 ---
 
@@ -1305,7 +1309,7 @@ Methods cannot be added to types declared in other modules; write a free functio
 - An array type `[N]T(e1, …, eN)`: exactly `N` elements; `[_]T(…)` infers `N`; `[N]T(..t)` spreads a tuple of `N` elements, and a tuple type spreads an array the other way: `(T, T)(..a)` for `a: [2]T`. An enum-indexed array `[E]T(V: x, …)` names every variant of `E` (§5.6.1).
 - A tuple type: construction from positional arguments and spreads, one value per element; each value coerces to its element's type (§6.4). It is never a conversion, even with one argument (§6.5).
 - An untagged `union` type: construction with exactly one named argument, the member that is set (§5.11.1).
-- An optional type `?T(x)`: an optional holding `x` (coerced to `T`), or with `null`, the absent value of `?T`. This is how inner levels of nested optionals are written: `??i32` holds `?i32(null)`.
+- An optional type `?T(x)`: an optional holding `x` (coerced to `T`), or with `null`, the absent value of `?T`. For a simple enum `T` and an integer `x`, it is instead the variant whose tag is `x`, or `null` if there is none (§5.11). This is how inner levels of nested optionals are written: `??i32` holds `?i32(null)`.
 - Any other type with exactly one argument: conversion (§6.5).
 
 Two spreads of one value are not taken apart element by element but have a meaning of their own; each is the only argument of its construction:
@@ -1389,18 +1393,18 @@ The condition is a `bool` expression, or a **binding condition** `pattern := e`,
 ### 8.3 `while`
 
 ```
-while_expr = [ label ':' ] 'while' cond block
+while_expr = [ label ':' ] 'while' cond ( block | '=>' expr )
 ```
 
-Evaluates `cond` before each iteration and runs the block while it succeeds. The condition is as for `if`, including binding conditions and condition sequences, whose elements run again before each test and whose names are in scope in the body: `while line? := reader.next() { … }`, `while (c := s.peek(); c is ' ') { s.skip() }`. `while true { … }` is an infinite loop; if it contains no `break` targeting it, its type is `never`. Otherwise a `while` has type `()`.
+Evaluates `cond` before each iteration and runs the body while it succeeds. As for `if` (§8.2), the body is a block or `=>` and an expression, which extends as a body after `=>` does (§7.3): `while i < n => i *= 2`. The same holds for the bodies of `for` (§8.4) and `with` (§12.7): `for x in xs => total += x`, `with h => run()`. The condition is as for `if`, including binding conditions and condition sequences, whose elements run again before each test and whose names are in scope in the body: `while line? := reader.next() { … }`, `while (c := s.peek(); c is ' ') { s.skip() }`. `while true { … }` is an infinite loop; if it contains no `break` targeting it, its type is `never`. Otherwise a `while` has type `()`.
 
 ### 8.4 `for`
 
 ```
-for_expr = [ label ':' ] 'for' pattern { ',' pattern } 'in' expr block   // its value: §13.2
+for_expr = [ label ':' ] 'for' pattern { ',' pattern } 'in' expr ( block | '=>' expr )   // its value: §13.2
 ```
 
-`for` runs its block once for each value **yielded** by the expression. It is defined in terms of effects in §13. The pattern must be irrefutable (§9.4) and introduces fresh names; naming an existing local is a compile error (no shadowing, §4.6). Use `_` to ignore the value.
+`for` runs its body (a block, or `=>` and an expression, §8.3) once for each value **yielded** by the expression. It is defined in terms of effects in §13. The pattern must be irrefutable (§9.4) and introduces fresh names; naming an existing local is a compile error (no shadowing, §4.6). Use `_` to ignore the value.
 
 ```
 for i in 0..n { … }                  // half-open; 0..=n is inclusive
@@ -1981,11 +1985,11 @@ handler(T: type, N: usize) Yield(T) for ^Collector(T, N) {
 ### 12.7 `with`
 
 ```
-with_expr = [ label ':' ] 'with' with_item { ',' with_item } [ 'on' expr ] block
+with_expr = [ label ':' ] 'with' with_item { ',' with_item } [ 'on' expr ] ( block | '=>' expr )
 with_item = [ effect_set ':' ] expr
 ```
 
-`with h1, h2, … { B }` evaluates `h1`, `h2`, … left to right, then runs `B` with their handlers installed. `with a, b { B }` is equivalent to `with a { with b { B } }`: a later handler is inside the earlier ones, so effects required by `b`'s clauses (§12.6) may be handled by `a`, but not the reverse. List providers first: `with trapping(heap_allocator()), logger_that_allocates() { … }`. Two handlers for the same effect in one `with` is a compile error. `on s` is required if and only if some installed handler handles a `ctl` operation (§14.1).
+`with h1, h2, … { B }` evaluates `h1`, `h2`, … left to right, then runs `B` with their handlers installed; `with h => e` is `with h { e }` (§8.3). `with a, b { B }` is equivalent to `with a { with b { B } }`: a later handler is inside the earlier ones, so effects required by `b`'s clauses (§12.6) may be handled by `a`, but not the reverse. List providers first: `with trapping(heap_allocator()), logger_that_allocates() { … }`. Two handlers for the same effect in one `with` is a compile error. `on s` is required if and only if some installed handler handles a `ctl` operation (§14.1).
 
 A handler literal written directly in the `with` head must be parenthesized, since `{` begins the body: `with (handler Log { … }) { … }`.
 
@@ -3152,7 +3156,7 @@ Builtin methods are resolved by §7.10 rule 2. `T` is a type argument.
 
 **Strings** additionally: `cstr_len()` on `cstring`, `utf8_valid()`.
 
-**Enums:** `tag()`; on the type, `from_tag(x) -> ?E` (simple enums only).
+**Enums:** none; the tag is the conversion `T(e)` (§6.5) and a simple enum is made from an integer by `?E(x)` (§5.11).
 
 **Optionals and results:** none beyond the operators of §10.
 
@@ -3680,8 +3684,9 @@ when_expr     = 'when' expr block [ 'else' ( block | when_expr ) ]
 assign_op     = '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '<<=' | '>>=' | '&=' | '|=' | '~='
               | '+%=' | '-%=' | '*%=' | '<<%=' | '+|=' | '-|=' | '*|=' | '<<|='
 label         = IDENT ':'
-while_expr    = 'while' cond block
-for_expr      = 'for' pattern { ',' pattern } 'in' expr block
+while_expr    = 'while' cond body
+for_expr      = 'for' pattern { ',' pattern } 'in' expr body
+body          = block | '=>' expr                              // §8.3
 cond          = cond_part { 'and' cond_part }
               | '(' seq ';' cond_part { 'and' cond_part } ')'    // a condition sequence (§8.2)
 cond_part     = pattern ':=' logic_expr | logic_expr
@@ -3734,11 +3739,10 @@ jump_expr     = 'return' [ expr ] | 'break' [ IDENT ] [ expr ] | 'continue' [ ID
               | 'resume' '(' expr [ ',' expr ] ')'                // all have type never
 tuple_expr    = '(' ')' | '(' arg ',' ')' | '(' arg ',' arg { ',' arg } [ ',' ] ')'
               | '(' IDENT ':' seq ')'                             // all named or all unnamed after spreads (§5.9)
-if_expr       = 'if' cond if_body { 'else' 'if' cond if_body } [ 'else' ( block | IDENT '=>' expr | expr ) ]
-if_body       = block | '=>' expr
+if_expr       = 'if' cond body { 'else' 'if' cond body } [ 'else' ( block | IDENT '=>' expr | expr ) ]
 match_expr    = 'match' expr '{' [ arm % ',' [ ',' ] ] '}'
 arm           = pattern { '=>' pattern } [ 'where' expr ] '=>' seq
-with_expr     = 'with' with_item { ',' with_item } [ 'on' expr ] block
+with_expr     = 'with' with_item { ',' with_item } [ 'on' expr ] body
 with_item     = [ effect_set ':' ] expr
 intrinsic_call= INTRINSIC [ '(' [ arg % ',' [ ',' ] ] ')' ]
 is_pattern    = pattern                                            // binding-free; §7.6
@@ -3766,11 +3770,11 @@ literal_bound = [ '-' ] literal | postfix_expr '.' IDENT           // qualified 
 1. **Elements beginning with an identifier.** `IDENT ':'` followed by `for`, `while` or `with` is a label, in a sequence element and in an item of a parenthesized list alike: `(l: for x in xs { … })` is a labeled loop, not a named element. `IDENT ':'` followed by anything else begins a typed binding. Otherwise an element is parsed as an expression, and if `:=`, `::`, `:` or an assignment operator follows it at the same bracket depth, what was parsed is reinterpreted as a pattern (for a binding) or a place (for an assignment); a parenthesized list before `=` is a list of places, before `:=` or `::` a list pattern (§4.5, §4.7).
 2. **Conditions.** In `cond_part`, the parser first tries `pattern ':='`; if no `:=` follows at the same nesting depth, the part is an expression. In a condition, an `and` at the condition's own depth always joins two parts, so the initializer of a binding condition that uses `and` is parenthesized: `if v? := (a and b) { … }`.
 3. **`!` after an operand.** In a type position (after `:` in a binding, parameter or field, after `->`, inside a function type, after `needs`), `!` is always the error-union operator. In an expression position, a `!` directly after an operand is ambiguous between the postfix unwrap `x!` and the error-union type `E!T`. If the token after the `!` can begin a type, the parser attempts to parse a type there; if that succeeds, it produces a single node `Bang(lhs, rhs)`, and otherwise the postfix unwrap `lhs!`. Name resolution decides a `Bang`: if `lhs` denotes a type it is `E!T`; otherwise it is `lhs!` followed by the postfix operators of `rhs`, whose leading parenthesized part is reinterpreted as an argument list (so `x!(a)` calls the unwrapped value). An attempted type parse fails on `x![i]` and `x!.f`, so those simply unwrap and continue. When the rhs is a type but `lhs` is a value (`x!?u8`), resolution reports an error. A `?` after an operand is always the postfix unwrap, since `?` begins a type only as a prefix.
-4. **`{` after a head.** In the heads of `if`, `while`, `for … in`, `match`, `with` and `when`, the first `{` at the head's own bracket depth always begins the body. Any construct containing a `{` — a struct, enum, union, effect or handler literal, a function literal with a block body, a block, a case block, or an `if`, `match`, `with` or `for` expression — must be parenthesized when it appears in such a head. (Construction uses `( )`, so this rarely matters.)
+4. **`{` after a head.** In the heads of `if`, `while`, `for … in`, `match`, `with` and `when`, the first `{` at the head's own bracket depth always begins the body. Any construct containing a `{` — a struct, enum, union, effect or handler literal, a function literal with a block body, a block, a case block, or an `if`, `match`, `with` or `for` expression — must be parenthesized when it appears in such a head. (Construction uses `( )`, so this rarely matters.) Likewise, in such a head `IDENT '=>'` after `or` or `and` is not a capture: the `=>` begins the body, so `while a or b => step()` repeats `step()`, and a capture there is parenthesized: `if (x or e => d) > 0 { … }`.
 5. **`fn` types vs literals.** In an expression position, `fn(...)` followed by `{`, `=>`, or `-> T {` / `-> T =>` (after an optional effect set and `where` clause) is a literal; otherwise it is a type.
 6. **After `or`, `and` and `else`.** See §7.3. In particular, a `{` after `or` or `and` begins a case block if its first element is a pattern followed by `=>` or `where`, and a block otherwise.
 7. **`..` in arguments** is spread (§11.4). Ranges with missing bounds exist only inside index brackets.
-8. **Block-like elements.** An element of a sequence, or an item of a comma-separated list, that begins with `if`, `match`, `while`, `for` or `with` (or a label before one), with `when`, with `defer` or `errdefer` directly followed by `{`, or with a block `{`, ends at the `}` that closes that form; the `;` or `,` after it may be left out, and no operator or postfix continues it. So may the `,` after a match arm, case or handler clause whose body is such an element. Elsewhere, a block, an `if`, `match`, `while`, `for` or `with` used as an operand takes no postfix operators: `{ … }.x` is an error, and `(if c => a else b).x` is written with parentheses (§2.8, §8.1).
+8. **Block-like elements.** An element of a sequence, or an item of a comma-separated list, that begins with `if`, `match`, `while`, `for` or `with` (or a label before one), with `when`, with `defer` or `errdefer` directly followed by `{`, or with a block `{`, ends at the `}` that closes that form; the `;` or `,` after it may be left out, and no operator or postfix continues it. So may the `,` after a match arm, case or handler clause whose body is such an element. Elsewhere, a block, an `if`, `match`, `while`, `for` or `with` used as an operand takes no postfix operators: `{ … }.x` is an error, and `(if c => a else b).x` is written with parentheses (§2.8, §8.1). So it is with a `struct`, `enum` or `union` literal in an expression, which ends at its `}` too: a conversion, construction or variant of one is written `(struct { a: i32 })(a: 1)`, `[2](struct { a: i32 })(…)` and `(enum { A, B }).A`, never `struct { a: i32 }(a: 1)`.
 9. **`is` right operand.** The right operand of `is`/`is not` is parsed as an expression; if it contains `_` or a variant name without its required payload, it is reinterpreted as a binding-free pattern (§7.6).
 10. **Arms.** In a match arm or a case, after each `=>` the parser tries a pattern followed by `=>` or `where`; if one is found, it is another alternative of the arm, and otherwise what follows is the arm's body (§8.6).
 11. **Labels in `break` and `continue`.** In `break IDENT …` and `continue IDENT`, the identifier is a label if a `while`, `for` or `with` carrying that label lexically encloses the expression (labels are visible inside handler literal clauses written within the labeled construct, but not inside function literals or nested functions). Otherwise, for `break`, the identifier begins the value operand. `break` and `return` take an operand exactly when the next token can begin an expression.
@@ -3891,7 +3895,7 @@ A Gamma signature `fn(path: string) -> LoadError!Config needs Alloc + Fs` says w
 - **Equality is the word `is`.** `=` is only assignment, so `if x = 0` cannot be written. Words describe logic (`and`, `or`, `not`, `is`, `in`), sigils describe shapes: `?` maybe absent, `!` may have failed, `^` a pointer, each telling one story across types, operators and unwrapping (§B.2). Freeing `!` from "not" lets it mean "failed" everywhere, and `?` and `!` each unwrap only their own type (§10.3). `and` and `or` say "if it succeeded, go on" and "if it failed, try this", for a `bool` as for an optional or a result, and they never turn one kind into another (§7.8); the comparison words always give `bool`, so vectors compare lanes with methods (`v.lanes_eq(w)`) and `is` on vectors compares them whole (§5.6.2).
 - **Precedence errors instead of precedence rules.** Mixing `and` with `or`, different bitwise operators, or shifts with arithmetic requires parentheses; comparisons do not chain (§7.3). These are the precedences programmers most often misremember; Gamma rejects the ambiguous text rather than choosing a meaning for it. Binary `~` is exclusive-or, since `^` is the pointer sigil and pointers are far more common than XOR.
 - **No null by default.** Every pointer kind is non-null; `?^T` is nullable and costs nothing extra. Optionals and results mirror each other and wrap implicitly, so success paths read like plain code (§10).
-- **Enums are tagged unions, and matches are exhaustive** (§8.6). Integers become enums only through `from_tag`, which checks, because values arriving from C or the network may be out of range. A table indexed by an enum is `[E]T`, built by naming every variant, so it cannot miss an entry or list one against the wrong variant, and indexing it cannot go out of range (§5.6.1).
+- **Enums are tagged unions, and matches are exhaustive** (§8.6). Integers become enums only through the conversion `?E(x)`, which checks, because values arriving from C or the network may be out of range. A table indexed by an enum is `[E]T`, built by naming every variant, so it cannot miss an entry or list one against the wrong variant, and indexing it cannot go out of range (§5.6.1).
 - **Arithmetic is never undefined.** Overflow without a check gives an unspecified value, so an optimizer cannot use overflow to delete a program's own safety checks; undefined behavior is confined to a closed list of memory and concurrency errors that cannot be checked cheaply (§18.4). The overflow flavors are spelled by the sigil story: `+%` wraps, `+|` saturates, `+?` gives an optional; their method forms follow the conversions, where `wrap`, `sat` and `checked` name the flavors and the plain name is checked (`x.to(T)`, `x.wrap(T)`, `x.checked(T)`; `x.pow(n)`, `x.pow_checked(n)`).
 - **Literals are typed by inference, not defaults.** `count := 0` takes its type from how `count` is used, and a literal that does not fit its type is an error, not a wrap (§6.1). Only a literal that nothing constrains falls back: to `usize` if it counts or positions something (a range bound, a length, an index, a shift amount), otherwise `i32` or `f64`.
 - **A dead pointer is rejected where its death is certain.** Using a value after a `free` or a scope end that it certainly points into is a compile error (§15.6). The rule follows one body and the core functions' signatures and needs no annotations; it does not try to prove the rest safe, which is what Safe builds are for (§18.7).

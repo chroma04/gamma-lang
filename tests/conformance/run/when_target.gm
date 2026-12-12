@@ -37,7 +37,7 @@ main :: fn() needs Out {
         print("Header(magic: {}, le: {})\n", h.magic, h.be)
     }
     f: Flavor = .Spicy;
-    print("{} {}\n", f, Flavor.Spicy.tag());
+    print("{} {}\n", f, u8(Flavor.Spicy));
     when @target.os is .FreeBSD {
         print("freebsd\n")
     } else when @target.ptr_bits is 64 {

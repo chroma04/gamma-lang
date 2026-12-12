@@ -1,0 +1,25 @@
+//! stage: check
+// A generic type is a type only once applied to its arguments (§16.4), and an applied one
+// is a type, not a value. Integers become enums through `?E(x)` only (§5.11).
+Opt :: enum(T: type) { Some(T), None }
+Pair :: struct(T: type) { a, b: T }
+Stack :: struct(T: type, N: usize) { items: [N]T }
+Dir :: enum { N, E }
+Shape :: enum { Circle(f32), Empty }
+
+main :: fn() {
+    a := Opt.Some(1);          //~ ERROR expected a value, found the generic type `Opt`; a generic type is applied to its arguments: `Opt(…)`
+    b: Opt = .None;            //~ ERROR `Opt` is not a type but a generic type; apply it to its arguments: `Opt(…)`
+    c := Opt(f32);             //~ ERROR expected a value, found the type `Opt(f32)`
+    d := Stack(i32, 4);        //~ ERROR expected a value, found the type `Stack(i32, 4)`
+    e := Pair(a: 1, b: 2);     //~ ERROR `Pair` is a generic type: construct it applied to its arguments, `Pair(…)(…)`
+    f := Dir(1);               //~ ERROR `?Dir(x)` gives the variant whose tag is `x`, or `null`
+    g := ?Shape(1);            //~ ERROR `Shape` has a variant with a payload
+    h := ?Dir(300);            //~ ERROR does not fit in `u8`
+    i := Dir.from_tag(1);      //~ ERROR `Dir.from_tag(x)` is written as the conversion `?Dir(x)`
+    j := Dir.E.tag();          //~ ERROR an enum's tag is the conversion `u8(e)` to its tag type
+    k := u8(Dir.E) + u8(Shape.Empty) + u8(Errno.Big); //~ ERROR `u8(Errno)` is not a lossless conversion: the tag type of `Errno` is `u16`
+    _ = (a, b, c, d, e, f, g, h, i, j, k)
+}
+
+Errno :: enum u16 { Big = 300 }

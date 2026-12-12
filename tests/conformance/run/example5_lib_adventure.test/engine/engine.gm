@@ -153,7 +153,7 @@ pub route :: fn(g: ^w.World, to: u16) -> ?List(w.Dir) needs Alloc {
             errdefer path.deinit();
             at := to;
             while at is not g.here {
-                d := w.Dir.from_tag(from_dir[at]) or trap("corrupt route");
+                d := ?w.Dir(from_dir[at]) or trap("corrupt route");
                 path.push(d);
                 at = from_room[at]
             }
