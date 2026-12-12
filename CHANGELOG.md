@@ -4,7 +4,21 @@ All notable changes to the Gamma language, its standard library and the `gamma` 
 Versions and what each kind of change means are described in
 [`docs/versioning.md`](docs/versioning.md).
 
-## Unreleased
+## 0.6.0 - 2026-12-12
+
+This release revises the syntax. Newlines are whitespace: `;` separates statements and
+`,` the items of every list. `or` and `and` work on optionals and results and replace the
+fallback `else` and `?.`; `x?` and `x!` unwrap; tagged unions are `enum`s with `V(T)`
+payloads. The compiler, the libraries, the examples, the documentation and the editor
+support are all written in, or read, the new syntax, and code written for 0.5.0 has to be
+rewritten in it. The compiler now rejects uses of memory whose lifetime has certainly
+ended (§15.6), with no annotations, and the standard library declares what its calls do
+to the memory they reach with `#tied` and `#invalidates` (§15.7). The language gains
+anonymous structs, type functions, `const N: usize` parameters, integer limits as members
+and spreads for fills. The ten Computer Language Benchmarks Game programs in `bench/game/`
+run in less than twice the time of the fastest C programs when built for the processor,
+thanks to a lazy-DFA `std/regex`, a 64-bit-limb `std/big`, allocator `remap` and vector
+`swizzle`.
 
 ### Breaking
 
@@ -72,7 +86,7 @@ Versions and what each kind of change means are described in
   a `[SIZE]u8`, `a[1..5]`, and a slice whose constant bounds are reversed (`s[3..2]`) on
   any base. Such code trapped before; `a.get(4)` still gives `null`.
 
-### Added
+### Language
 
 - **Integer limits are members (§5.2):** `u8.max`, `i16.min`, also through an alias, are
   constants of the type. `usize`, `isize` and type parameters have none (their limits are
@@ -105,26 +119,37 @@ Versions and what each kind of change means are described in
   are an error. A capture's body continues the chain of its `and` or `or`, so the other
   word in it is mixing, which is an error: `x or e => (a and b)`. Messages
   write fallbacks with `or` and tagged unions as `enum`.
+- **Contracts may name a field path (§15.7).** `#tied(r.fields)` and
+  `#invalidates(r.buf, r.fields)` narrow a contract to fields below a parameter, so a type
+  that reuses one buffer and keeps another is described exactly. `std/csv`'s `next` and
+  `header` declare theirs: a record kept across the next call of `next` is a compile
+  error, while the header stays valid.
+- A `break v` that gives a `with` its value is coerced to the `with`'s optional or
+  result type, as a `return` value is (§12.7.1).
 - `name:` before `while`, `for` or `with` is a label in an item
   of a parenthesized list too, so `(l: for x in xs { … })` is a labeled loop, not a named
   element (Appendix A.7). `and` or `or` with a left operand that is neither a `bool`, an
   optional nor a result is one error that says so.
 - **Mask `first()`** (§5.6.2): `m.first()` gives the index of a mask's lowest set lane,
   or `null`.
-- `gamma fix` adds a missing clause of a handler declaration that needs the effect it
-  handles as one passing the operation on (`exhausted(self, size, align) =>
-  Alloc.exhausted(size, align)`).
-- **Contracts may name a field path (§15.7).** `#tied(r.fields)` and
-  `#invalidates(r.buf, r.fields)` narrow a contract to fields below a parameter, so a type
-  that reuses one buffer and keeps another is described exactly. `std/csv`'s `next` and
-  `header` declare theirs: a record kept across the next call of `next` is a compile
-  error, while the header stays valid.
-- `tools/difftest` tests the dead-value rules: each seed adds a function of heap and arena
-  pointer code, which every back end must run alike, and checks that `gamma check` rejects
-  exactly the uses that a model of §15.6 and §15.7 rejects, and only uses of memory that
-  has ended in every run (`--oracle-only`, `--print-oracle SEED`).
-- Lint rules `missing-invalidates` and `missing-tied` (allowed by default): a `pub`
-  function whose body implies a contract it does not declare; `gamma lint --fix` adds it.
+- `v.swizzle(idx)` on vectors of `u8` or `i8` lanes (§5.6.2): the lanes of `v` at
+  indices known only at run time, 0 where an index is past the last lane. For 16 lanes it
+  is one `pshufb` on x86 with SSSE3 (`CFLAGS=-mssse3` or a later `-march`), and a loop
+  elsewhere. fannkuch-redux keeps its permutations in vectors with it: 3.8 s, down from
+  8.6 s, against 2.3 s for the fastest C program.
+
+### Standard library
+
+- Allocators may have a `remap` (§15.2): moving a block to one of a new size more cheaply
+  than a new block and a copy. The heap allocator's uses `realloc`, which moves the pages
+  of a large block, and `List` asks for it before copying (§21.5), so growing a list to a
+  gigabyte costs a fraction of the time it did. Allocators built with `AllocVtable(…)`
+  without it keep working.
+- `Arena.reset` (`std/arena`) empties an arena for reuse, keeping its latest chunk, so a
+  loop that fills and empties an arena stops going back to the heap.
+
+### Tooling
+
 - `gamma doc --brief` prints only the signatures of a module's public declarations, each
   after the first sentence of its doc comment: about half the size of the full page, for
   a quick look at an API (`gamma doc --brief std/str`). With `--all` it lists every
@@ -132,25 +157,21 @@ Versions and what each kind of change means are described in
 - `--diag-format=json` gives each diagnostic a `spec` field: the sections of the
   specification its message, labels and notes cite (`"spec":["7.6"]`), so that a tool can
   run `gamma spec 7.6` without parsing the message.
-- `bench/game/`: the ten problems of the Computer Language Benchmarks Game (n-body,
-  spectral-norm, mandelbrot, fannkuch-redux, fasta, reverse-complement, k-nucleotide,
-  binary-trees, pidigits, regex-redux), with how to build, check and time them against
-  the C programs in `bench/game/README.md`.
-- `Arena.reset` (`std/arena`) empties an arena for reuse, keeping its latest chunk, so a
-  loop that fills and empties an arena stops going back to the heap.
-- `v.swizzle(idx)` on vectors of `u8` or `i8` lanes (§5.6.2): the lanes of `v` at
-  indices known only at run time, 0 where an index is past the last lane. For 16 lanes it
-  is one `pshufb` on x86 with SSSE3 (`CFLAGS=-mssse3` or a later `-march`), and a loop
-  elsewhere. fannkuch-redux keeps its permutations in vectors with it: 3.8 s, down from
-  8.6 s, against 2.3 s for the fastest C program.
-- Allocators may have a `remap` (§15.2): moving a block to one of a new size more cheaply
-  than a new block and a copy. The heap allocator's uses `realloc`, which moves the pages
-  of a large block, and `List` asks for it before copying (§21.5), so growing a list to a
-  gigabyte costs a fraction of the time it did. Allocators built with `AllocVtable(…)`
-  without it keep working.
-
-### Changed
-
+- `gamma fix` adds a missing clause of a handler declaration that needs the effect it
+  handles as one passing the operation on (`exhausted(self, size, align) =>
+  Alloc.exhausted(size, align)`).
+- Lint rules `missing-invalidates` and `missing-tied` (allowed by default): a `pub`
+  function whose body implies a contract it does not declare; `gamma lint --fix` adds it.
+- **The `stale-element-pointer` lint is the dead-value analysis in may-mode.** It reports a use
+  after a call that may free or move the memory a pointer or slice points into on some
+  path, for any container with contracts and for functions whose bodies grow a list,
+  directly or through the functions they call (inferred by field path). It no longer
+  reports reading the length of such a slice, nor a slice of a list's items kept across
+  an assignment of a new list, and its message names the call.
+- `tools/difftest` tests the dead-value rules: each seed adds a function of heap and arena
+  pointer code, which every back end must run alike, and checks that `gamma check` rejects
+  exactly the uses that a model of §15.6 and §15.7 rejects, and only uses of memory that
+  has ended in every run (`--oracle-only`, `--print-oracle SEED`).
 - The `present-only-binding` lint is removed: it reported a bare name that matched only a
   present value, which no pattern does any more (a bare name binds the value as it is,
   and `x?` says that it tests). An incomplete `match` still points at an `x?` that left
@@ -170,35 +191,37 @@ Versions and what each kind of change means are described in
 - `flag and opt` with a `bool` on the left and an optional or a result on the right is one
   error that says a `bool` takes only another `bool` and suggests `if c => x else null`,
   instead of two type mismatches (§7.8).
-- The guide's prose describes the revised syntax: `;` and `,` instead of line rules,
-  `or` and `and` instead of the fallback `else` and `?.`, `x?` on optionals, enums, and
-  `@target`.
-- `index_of` on a slice of a one-byte type (bytes, `bool`, small enums) compares 32
-  elements at a time: about 3× faster on long slices.
-- A `break v` that gives a `with` its value is coerced to the `with`'s optional or
-  result type, as a `return` value is (§12.7.1).
+
+### Speed
+
+- `bench/game/`: the ten problems of the Computer Language Benchmarks Game (n-body,
+  spectral-norm, mandelbrot, fannkuch-redux, fasta, reverse-complement, k-nucleotide,
+  binary-trees, pidigits, regex-redux), with how to build, check and time them against
+  the C programs in `bench/game/README.md`.
 - **`std/regex` searches with a lazy DFA.** A search looks at each byte of the text once,
   on a DFA built from the pattern as the text needs its states, kept in memory allocated
   with the regex; the backtracking-free simulation (the Pike VM) now runs only where the
   DFA cannot go: patterns with anchors or word boundaries, non-ASCII text that the
   pattern could match as characters, and the groups of a match when they are asked for.
   The regex-redux benchmark (50 MB of DNA) runs in 1.1 s instead of 12.6 s.
-- Scalar named constants (integers, floats, `bool`) are compiled to their values instead
-  of loads from static storage, so the C compiler folds them: a constant in a hot loop no
-  longer costs a memory access.
 - **`std/big` works in limbs of 64 bits**, with 128-bit intermediates, and divides in
   place: long division shifts only the limbs its quotient estimates need, instead of
   copying both operands shifted, and the dividend's memory becomes the remainder. The
   pidigits benchmark (10,000 digits) runs in 1.2 s instead of 3.6 s.
+- Scalar named constants (integers, floats, `bool`) are compiled to their values instead
+  of loads from static storage, so the C compiler folds them: a constant in a hot loop no
+  longer costs a memory access.
+- `index_of` on a slice of a one-byte type (bytes, `bool`, small enums) compares 32
+  elements at a time: about 3× faster on long slices.
 - `str.find` with a one-byte needle compares 32 bytes at a time.
 - `HashMap.entry` inlines its lookup, and `io.read_to_list` reads straight into the spare
   room of the list.
-- **The `stale-element-pointer` lint is the dead-value analysis in may-mode.** It reports a use
-  after a call that may free or move the memory a pointer or slice points into on some
-  path, for any container with contracts and for functions whose bodies grow a list,
-  directly or through the functions they call (inferred by field path). It no longer
-  reports reading the length of such a slice, nor a slice of a list's items kept across
-  an assignment of a new list, and its message names the call.
+
+### Documentation
+
+- The guide's prose describes the revised syntax: `;` and `,` instead of line rules,
+  `or` and `and` instead of the fallback `else` and `?.`, `x?` on optionals, enums, and
+  `@target`.
 
 ### Fixed
 
@@ -206,7 +229,6 @@ Versions and what each kind of change means are described in
   chain (`if p := e and n > 0 and q := f { … }`), which it reported as an error, and
   always gives `else if` the same tree. Its generated parser is half the size (11 MB,
   3,941 states, from 23 MB) and parses about a fifth faster.
-
 - `gamma fmt` no longer indents a match or case arm that follows an arm whose body is a
   block (with no comma after it) as if it continued that arm, nor a line starting with
   `.name` after a comment at the start of a block. A line that starts with an infix

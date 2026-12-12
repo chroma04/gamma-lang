@@ -1,7 +1,9 @@
 # Contributing
 
 Bugs and proposals go in GitHub issues (the issue forms ask for what helps); security
-problems are reported privately, as [`SECURITY.md`](../SECURITY.md) describes.
+problems are reported privately, as [`SECURITY.md`](../SECURITY.md) describes. Coding
+agents working on this repository follow [`AGENTS.md`](../AGENTS.md), which starts them
+on the [primer](primer.md) and the checks below.
 
 ## Building
 

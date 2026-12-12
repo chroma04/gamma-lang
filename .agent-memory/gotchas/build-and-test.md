@@ -24,8 +24,9 @@
 
 ## Diagnosing failures
 - `pkg/archive_subdirectories_add_and_bad_archives` fails in the cloud container on `main`
-  too (s96: the dots.tgz symlink archive is accepted; CI passes). Environmental: ignore it
-  unless you touched compiler/pkg; confirm by building `main` in a worktree.
+  too (s96, s100, s113: `gamma fetch` of the dots.tgz symlink-escape archive succeeds
+  there; CI passes). Environmental: ignore it unless you touched compiler/pkg; confirm by
+  building `main` in a worktree. Not investigated.
 - `tests/conformance/safe/` (`//! mode: safe`) is SKIPPED locally (no Fil-C); only CI's
   Safe lane runs it. After a new compile-time rule, `gamma check` every file there (s98:
   dead values broke safe/double_free + use_after_free; frees moved into helper fns).
@@ -107,9 +108,6 @@
   migration also run `gamma check --target=x86_64-w64-mingw32 compiler` (and
   tests/harness; aarch64-w64-mingw32, wasm32-wasi), and `gamma bench bench` (bench/ is in
   no test suite). s95: PR #154 was red on Windows exe.gm/source.gm and bench/.
-- `pkg/archive_subdirectories_add_and_bad_archives` fails in cloud containers on clean
-  `main` too (s100): `gamma fetch` of the symlink-escape archive succeeds there. Not a
-  regression signal; CI is the reference. Not investigated.
 
 ## Tree-sitter grammar (editors/tree-sitter-gamma)
 - `npm ci` there first; `npx tree-sitter generate` takes ~50 s. Conflicts: generate fails

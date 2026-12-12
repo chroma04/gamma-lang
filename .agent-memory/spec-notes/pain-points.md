@@ -1,6 +1,6 @@
 # Recurring usability pain points (candidates for language/library changes)
 Log a pain point when it recurs while writing Gamma: where, how often, and the candidate
-fix. Flag it to the user. Minor ones with a clear design get implemented (CLAUDE.md).
+fix. Flag it to the user. Minor ones with a clear design get implemented (AGENTS.md).
 Before flagging, check "Settled" below: those are decided.
 
 ## Open
