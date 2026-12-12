@@ -25,7 +25,6 @@ diag :: import "gammac/diag"
 driver :: import "gammac/driver"
 fmt :: import "gammac/fmt"
 io :: import "std/io"
-lint :: import "gammac/lint"
 load :: import "gammac/load"
 sema :: import "gammac/sema"
 source :: import "gammac/source"
@@ -103,7 +102,7 @@ run_input :: fn(p: ^Prepared) -> u8 needs Alloc + Clock + Env + Err + Fs + In + 
 
 /// Loads and checks the core library.
 prepare :: fn() -> ^Prepared needs Alloc + Fs {
-    opts := driver.Options(command: .Run, interp: true, native_fallback: false, target: load.host_target(), lint: lint.options());
+    opts := driver.Options(command: .Run, interp: true, target: load.host_target());
     sm := new(source.source_map());
     diags := new(diag.diagnostics());
     next_id := new(ast.NodeId(0));
@@ -139,9 +138,6 @@ run :: fn(p: ^Prepared, text: string) -> u8 needs Alloc + Clock + Env + Err + Fs
 
 /// Prints the diagnostics to standard error, in order, and empties the list.
 render :: fn(sm: ^const source.SourceMap, diags: ^diag.Diagnostics) needs Alloc + Err {
-    out := list(u8);
-    diags.sort();
-    for d in diags.list.items { diag.render(sm, &d, .Human, &out) }
-    Err.write(out.items);
+    diag.render_all(sm, diags, .Human);
     diags.list.clear()
 }
