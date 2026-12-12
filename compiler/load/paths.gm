@@ -165,3 +165,36 @@ test "paths" {
 }
 
 arena :: import "std/arena"
+
+/// The order of paths: name by name, as `Path` compares components.
+pub path_less :: fn(a, b: string) -> bool {
+    i: usize = 0;
+    j: usize = 0;
+    while true {
+        // The next name of each, skipping empty names and `.`.
+        ai := next_name(a, &i);
+        bj := next_name(b, &j);
+        if ai is null { return bj is not null }
+        if bj is null { return false }
+        x := ai or "";
+        y := bj or "";
+        if x is not y { return x < y }
+    }
+}
+
+next_name :: fn(p: string, at: ^usize) -> ?string {
+    while at^ < p.len {
+        start := at^;
+        // A leading `/` is the root: it sorts before every name.
+        if start is 0 and p[0] is '/' {
+            at^ = 1;
+            return "/"
+        }
+        end := start;
+        while end < p.len and p[end] is not '/' { end += 1 }
+        at^ = end + 1;
+        name := p[start..end];
+        if name.len > 0 and name is not "." { return name }
+    }
+    return null
+}

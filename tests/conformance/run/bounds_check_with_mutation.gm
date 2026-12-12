@@ -1,0 +1,23 @@
+//! mode: checked
+//! exit: 134
+//! stderr
+// Mutating an index local inside a `with` block invalidates any bounds fact learned
+// before the `with`, so a subsequent index must still be bounds-checked.
+Ping :: effect { ping: fn() }
+
+read_after_with :: fn(xs: []const i32, i0: usize) -> i32 {
+    i := i0;
+    if i < xs.len {
+        with (handler Ping { ping() => {} }) {
+            Ping.ping();
+            i = xs.len + 10
+        };
+        return xs[i]
+    }
+    return 0
+}
+
+main :: fn() needs Out {
+    xs := [3]i32(10, 20, 30);
+    print("{}\n", read_after_with(xs[..], 1))
+}

@@ -1,5 +1,6 @@
 // std/image: the PNG format (ISO/IEC 15948, the W3C PNG specification).
 
+bytes :: import "std/bytes"
 crc32 :: import "std/hash/crc32"
 
 PNG_SIGNATURE :: [_]u8(137, 'P', 'N', 'G', '\r', '\n', 26, '\n')
@@ -7,22 +8,15 @@ PNG_SIGNATURE :: [_]u8(137, 'P', 'N', 'G', '\r', '\n', 26, '\n')
 // The most bytes of compressed data written in one IDAT chunk.
 IDAT_SIZE :: usize(1 << 20)
 
-be32 :: fn(b: []const u8, i: usize) -> u32 {
-    return (u32(b[i]) << 24) | (u32(b[i + 1]) << 16) | (u32(b[i + 2]) << 8) | u32(b[i + 3])
-}
-
-put32 :: fn(out: ^List(u8), v: u32) needs Alloc {
-    for k in 0..4 { out.push((v >> (24 - 8 * k.wrap(u32))).wrap(u8)) }
-    return
-}
+be32 :: fn(b: []const u8, i: usize) -> u32 => bytes.read_int(u32, b[i..], .Big)
 
 // Appends a chunk: its length, type, data and the CRC of type and data.
 chunk :: fn(out: ^List(u8), kind: string, data: []const u8) needs Alloc {
-    put32(out, data.len.to(u32));
+    bytes.append_int(out, data.len.to(u32), .Big);
     start := out.len;
     out.extend(kind);
     out.extend(data);
-    put32(out, crc32.checksum(out[start..]));
+    bytes.append_int(out, crc32.checksum(out[start..]), .Big);
     return
 }
 

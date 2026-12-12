@@ -7,7 +7,6 @@
 
 kit :: import "../kit"
 driver :: import "gammac/driver"
-pkg :: import "gammac/pkg"
 fs :: import "std/fs"
 process :: import "std/process"
 str :: import "std/str"
@@ -65,13 +64,10 @@ build_and_run :: fn(t: ^kit.T, src, exe, cache: string, args: []const string) ->
 
 /// The names in the directory `dir` (sorted), or none if there is no such directory.
 names_in :: fn(t: ^kit.T, dir: string) -> kit.Fail![]string needs kit.Run {
+    if not fs.exists(dir) { return empty_slice(string) }
+    entries := kit.list_dir(dir) or err => return !t.fail("cannot list {}: {}", dir, err);
     l := list(string);
-    if not fs.exists(dir) { return l.items }
-    for r in fs.entries(dir) {
-        e := r or err => return !t.fail("cannot list {}: {}", dir, err);
-        l.push(dupe(e.name))
-    }
-    l.items.sort();
+    for e in entries { l.push(e.name) }
     return l.items
 }
 
@@ -103,14 +99,6 @@ a_new_cache_directory_is_private :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     return
 }
 
-same_names :: fn(a, b: []const string) -> bool {
-    if a.len is not b.len { return false }
-    for i in 0..a.len {
-        if a[i] is not b[i] { return false }
-    }
-    return true
-}
-
 debug_builds_reuse_a_cached_runtime :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.c { return !t.skip(SKIP_NO_CC) }
     s := try setup(t, "cached");
@@ -121,7 +109,7 @@ debug_builds_reuse_a_cached_runtime :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Ru
     try t.check(first.len is 1, "expected one runtime object in {}, found {}", cache, first.len);
     // A second build reuses it; no temporary files are left behind.
     _ = try build_and_run(t, s.src, kit.join(s.dir, "b"), cache, empty_slice(string));
-    try t.check(same_names(try objects(t, cache), first), "the second build changed the runtime objects in {}", cache);
+    try t.check((try objects(t, cache)) is first, "the second build changed the runtime objects in {}", cache);
     for name in try names_in(t, cache) {
         try t.check(not str.contains(name, ".tmp-"), "temporary file {} left in the cache", name)
     }
@@ -191,7 +179,7 @@ run_reuses_cached_executables :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     first := try names_in(t, programs);
     try t.check(first.len is 1, "expected one cached executable, found {}", first.len);
     try t.expect_text("the output", "45\n", try run_cached(t, s.src, cache, empty_slice(string)));
-    try t.check(same_names(try names_in(t, programs), first), "the second run changed the cached executables");
+    try t.check((try names_in(t, programs)) is first, "the second run changed the cached executables");
     // Another build mode is another executable.
     try t.expect_text("the output", "45\n", try run_cached(t, s.src, cache, [_]string("--mode=fast")));
     n := (try names_in(t, programs)).len;
@@ -369,7 +357,7 @@ split_builds_reuse_units :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(first.len >= 3, "expected the units of each file in {}, found {}", cache, first.len);
     // Built again, every unit comes from the cache.
     try build_split(t, dir, kit.join(s.dir, "b"), cache, "42\n");
-    try t.check(same_names(try unit_objects(t, cache), first), "a build of the same program compiled units again");
+    try t.check((try unit_objects(t, cache)) is first, "a build of the same program compiled units again");
     // An edit of one function's body compiles that file's unit alone.
     try t.write(helper, "twice :: fn(x: i32) -> i32 => x + x + 1\n");
     try build_split(t, dir, kit.join(s.dir, "c"), cache, "43\n");
@@ -429,13 +417,13 @@ make_dir :: fn(t: ^kit.T, dir: string) -> kit.Fail!() needs kit.Run {
 }
 
 /// Builds `libs/libgmfoo.a`, whose function returns `value`.
-make_lib :: fn(t: ^kit.T, tc: ^const pkg.Toolchain, dir, libs: string, value: i32) -> kit.Fail!() needs kit.Run {
+make_lib :: fn(t: ^kit.T, tc: ^const driver.Toolchain, dir, libs: string, value: i32) -> kit.Fail!() needs kit.Run {
     c_file := kit.join(dir, "gmfoo.c");
     text := str.format("const char gm_pad[{}] = {{1}};\nint gm_foo_value(void) {{ return {}; }}\n", value * 100, value);
     try t.write(c_file, text);
     obj := kit.join(dir, "gmfoo.o");
     cc := kit.command("");
-    cc.argv = pkg.command(tc, empty_slice(string), [_]string("-c", "-o", obj, c_file));
+    cc.argv = driver.command(tc, empty_slice(string), [_]string("-c", "-o", obj, c_file));
     _ = try t.run_ok(cc);
     lib := kit.join(libs, "libgmfoo.a");
     fs.remove_all(lib) or e => {

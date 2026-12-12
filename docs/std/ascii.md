@@ -128,3 +128,12 @@ digit_value :: fn(c: u8) -> ?u8
 
 The value of `c` as a digit in a base up to 36: 0 to 9 for `0`-`9`, and 10 to 35 for
 `a`-`z` or `A`-`Z`. `null` for any other byte.
+
+### `hex_value`
+
+```gamma
+hex_value :: fn(c: u8) -> ?u8
+```
+
+The value of `c` as a hexadecimal digit: 0 to 9 for `0`-`9`, and 10 to 15 for
+`a`-`f` or `A`-`F`. `null` for any other byte.

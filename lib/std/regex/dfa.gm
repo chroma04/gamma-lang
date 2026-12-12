@@ -1,0 +1,655 @@
+// std/regex: lazy DFA matcher.
+
+// --- The lazy DFA --------------------------------------------------------------------
+//
+// Most searches run on a DFA, built lazily from the program, that looks at each byte of
+// the text once. Its states are ordered sets of threads: the consuming instructions
+// waiting for the next byte, in priority order. The forward DFA finds where the leftmost
+// match ends: a match cuts off the threads after it, as in the Pike VM, and while none has
+// been seen each step also starts a thread at the next byte, at the lowest priority. A
+// DFA for the reversed pattern then runs backward from there, keeping every thread, and
+// the furthest point where it matches is where the match starts: no match starts further
+// left, since the forward DFA found the leftmost. The Pike VM runs only on that start, and
+// only when the groups are wanted. Assertions depend on the text around a position, which
+// the DFA does not see, so patterns with them use the Pike VM; so does a search that meets
+// a non-ASCII byte when the pattern can match a non-ASCII character, which takes the
+// whole character. The DFA works on classes of bytes that every instruction treats alike.
+// Its states live in fixed memory; when that fills, the cache is emptied and rebuilt, and
+// a search that keeps emptying it hands over to the Pike VM.
+
+// A transition not yet computed, and one on a byte the DFA cannot handle.
+UNKNOWN :: u32(0xffffffff)
+GIVE_UP :: u32(0xfffffffe)
+// Set in a transition to a matching or dead state: the search loop must look.
+TAGGED :: u32(0x80000000)
+// The state without threads: no match can follow.
+DEAD :: u32(0)
+// The forward search's answer when it hands over to the Pike VM.
+GAVE_UP :: NONE - 1
+
+// State flags: a match ends here; a thread still starts at each byte.
+MATCHES :: u8(1)
+RESTARTS :: u8(2)
+
+// The DFA's transition-table budget, in entries, and its bounds on states.
+DFA_TABLE :: usize(16384)
+DFA_MIN_STATES :: usize(32)
+DFA_MAX_STATES :: usize(4096)
+
+Dfa :: struct {
+    // True: a match cuts off the threads after it (forward); false: all are kept.
+    cut: bool,
+    // `stride` transitions per state, by byte class. A transition holds the target's
+    // offset in `trans` (its number times `stride`), saving the search a multiplication.
+    trans: []u32,
+    // Per state: flags, and its threads `pool[first..first + count]`.
+    flags: []u8,
+    first: []u32,
+    count: []u32,
+    pool: []u32,
+    pool_len: usize,
+    nstates: usize,
+    // Open addressing: state + 1, or 0 for an empty slot.
+    table: []u32,
+    // The start state, tagged as a transition is, or UNKNOWN.
+    start: u32,
+    // For the start state `skip_state` (UNKNOWN: none yet), by byte: 1 if the byte leads
+    // back to it, so a search there can skip the byte without looking up a transition.
+    // When bytes that leave the state are common, the loop that skips costs more than it
+    // saves, so the searches count how often they leave it (`exits`) and how many bytes
+    // they skip, and stop skipping if the runs are short.
+    skip_state: u32,
+    skip: [256]u8,
+    skip_pays: bool,
+    exits: usize,
+    skipped: usize,
+    // The state being built: a sparse set of instructions, and the closure's stack.
+    dense: []u32,
+    sparse: []u32,
+    len: usize,
+    stack: []u32,
+    // How many times the cache was emptied.
+    resets: usize,
+}
+
+no_dfa :: fn() -> Dfa {
+    return Dfa(cut: false, trans: empty_slice(u32), flags: empty_slice(u8), first: empty_slice(u32), count: empty_slice(u32), pool: empty_slice(u32), pool_len: 0, nstates: 0, table: empty_slice(u32), start: UNKNOWN, skip_state: UNKNOWN, skip: [256]u8(..0), skip_pays: false, exits: 0, skipped: 0, dense: empty_slice(u32), sparse: empty_slice(u32), len: 0, stack: empty_slice(u32), resets: 0)
+}
+
+new_dfa :: fn(cut: bool, n, stride: usize) -> Dfa needs Alloc {
+    cap := (DFA_TABLE / stride).max(DFA_MIN_STATES).min(DFA_MAX_STATES);
+    slots: usize = 1;
+    while slots < 2 * cap { slots *= 2 }
+    d := Dfa(cut: cut, trans: make(u32, cap * stride), flags: make(u8, cap), first: make(u32, cap), count: make(u32, cap), pool: make(u32, (cap * 8).max(4 * n)), pool_len: 0, nstates: 0, table: make(u32, slots), start: UNKNOWN, skip_state: UNKNOWN, skip: [256]u8(..0), skip_pays: false, exits: 0, skipped: 0, dense: make(u32, n), sparse: make(u32, n), len: 0, stack: make(u32, 2 * n + 2), resets: 0);
+    d.sparse.fill(0);
+    dfa_reset(&d, stride);
+    return d
+}
+
+free_dfa :: fn(d: ^Dfa) needs Alloc {
+    free(d.trans);
+    free(d.flags);
+    free(d.first);
+    free(d.count);
+    free(d.pool);
+    free(d.table);
+    free(d.dense);
+    free(d.sparse);
+    free(d.stack)
+}
+
+has_assertion :: fn(prog: []const Inst) -> bool {
+    for i in prog {
+        if i is .Assert(_) { return true }
+    }
+    return false
+}
+
+// Whether the instruction consumes a character.
+consumes :: fn(i: Inst) -> bool {
+    return match i {
+        .Char(_) => true,
+        .Class(_) => true,
+        .Any(_) => true,
+        _ => false,
+    }
+}
+
+// Splits the bytes into classes that every instruction treats alike, and sets up the DFAs.
+init_dfas :: fn(re: ^Regex) needs Alloc {
+    edge := [129]bool(..false);
+    high := false;
+    for i in re.prog {
+        match i {
+            .Char(c) => {
+                if c < 0x80 {
+                    edge[c] = true;
+                    edge[c + 1] = true
+                } else {
+                    high = true
+                }
+            }
+            .Any(dotall) => {
+                high = true;
+                if not dotall {
+                    edge['\n'] = true;
+                    edge['\n' + 1] = true
+                }
+            }
+            .Class(first, count) => {
+                for r in re.ranges[first..first + count] {
+                    if r.lo < 0x80 {
+                        edge[r.lo] = true;
+                        edge[r.hi.min(0x7f) + 1] = true
+                    }
+                    if r.hi >= 0x80 { high = true }
+                }
+            }
+            _ => {}
+        }
+    }
+    k: u8 = 0;
+    for b in 0..0x80 {
+        if b > 0 and edge[b] { k += 1 }
+        re.classes[b] = k
+    }
+    // Bytes from 0x80 form one class: one that matches nothing, or, when the pattern can
+    // match a non-ASCII character, one the DFA gives up on.
+    k += 1;
+    for b in 0x80..0x100 { re.classes[b] = k }
+    re.stride = usize(k) + 1;
+    re.high_gives_up = high;
+    n := re.prog.len;
+    re.fwd = new_dfa(true, n, re.stride);
+    re.rev = new_dfa(false, n, re.stride);
+    re.nullable = dfa_add(&re.fwd, re.prog.items, 0);
+    re.fwd.len = 0;
+    re.use_dfa = true
+}
+
+// Empties the cache, leaving only the dead state.
+dfa_reset :: fn(d: ^Dfa, stride: usize) {
+    d.table.fill(0);
+    d.pool_len = 0;
+    d.start = UNKNOWN;
+    d.skip_state = UNKNOWN;
+    d.flags[0] = 0;
+    d.first[0] = 0;
+    d.count[0] = 0;
+    d.trans[0..stride].fill(DEAD | TAGGED);
+    d.nstates = 1;
+    d.resets +%= 1
+}
+
+// Adds the thread at `pc0`, and the threads it reaches without consuming a byte, to the
+// state being built, in priority order. Returns true if it reached a match and the DFA
+// cuts off the threads after a match: the caller adds no more.
+dfa_add :: fn(d: ^Dfa, prog: []const Inst, pc0: u32) -> bool {
+    d.stack[0] = pc0;
+    top: usize = 1;
+    while top > 0 {
+        top -= 1;
+        pc := d.stack[top];
+        i := usize(d.sparse[pc]);
+        if i < d.len and d.dense[i] is pc { continue }
+        d.sparse[pc] = d.len.to(u32);
+        d.dense[d.len] = pc;
+        d.len += 1;
+        match prog[pc] {
+            .Jmp(x) => {
+                d.stack[top] = x;
+                top += 1
+            }
+            .Split(x, y) => {
+                d.stack[top] = y;
+                d.stack[top + 1] = x;
+                top += 2
+            }
+            .Save(_) => {
+                d.stack[top] = pc + 1;
+                top += 1
+            }
+            .Match => {
+                if d.cut { return true }
+            }
+            _ => {}
+        }
+    }
+    return false
+}
+
+// Reduces the set being built to its consuming instructions, and returns the state's flags:
+// a match becomes a flag.
+dfa_compact :: fn(d: ^Dfa, prog: []const Inst, restarts: bool) -> u8 {
+    k: usize = 0;
+    flags: u8 = if restarts { RESTARTS } else { 0 };
+    for i in 0..d.len {
+        pc := d.dense[i];
+        inst := prog[pc];
+        if consumes(inst) {
+            d.dense[k] = pc;
+            k += 1
+        } else if inst is .Match {
+            flags |= MATCHES
+        }
+    }
+    d.len = k;
+    return flags
+}
+
+// The state with the threads of the compacted set and `flags`, created if it is new;
+// UNKNOWN if the cache is full. Tagged as a transition to it is.
+dfa_state :: fn(d: ^Dfa, stride: usize, flags: u8) -> u32 {
+    k := d.len;
+    if k is 0 and flags is 0 { return DEAD | TAGGED }
+    h: u32 = 2166136261 ~ u32(flags);
+    for i in 0..k { h = (h ~ d.dense[i]) *% 16777619 }
+    mask := d.table.len - 1;
+    slot := usize(h) & mask;
+    tag := if flags & MATCHES is not 0 { TAGGED } else { 0 };
+    while d.table[slot] is not 0 {
+        s := d.table[slot] - 1;
+        if d.flags[s] is flags and usize(d.count[s]) is k {
+            at := usize(d.first[s]);
+            if d.pool[at..at + k] is d.dense[0..k] { return (usize(s) * stride).to(u32) | tag }
+        }
+        slot = (slot + 1) & mask
+    }
+    if d.nstates >= d.flags.len or d.pool_len + k > d.pool.len { return UNKNOWN }
+    s := d.nstates;
+    d.flags[s] = flags;
+    d.first[s] = d.pool_len.to(u32);
+    d.count[s] = k.to(u32);
+    d.pool[d.pool_len..d.pool_len + k].copy_from(d.dense[0..k]);
+    d.pool_len += k;
+    d.trans[s * stride..(s + 1) * stride].fill(UNKNOWN);
+    d.table[slot] = (s + 1).to(u32);
+    d.nstates += 1;
+    return (s * stride).to(u32) | tag
+}
+
+// The state for the set being built and `restarts`, emptying the cache first if it is full.
+dfa_intern :: fn(d: ^Dfa, prog: []const Inst, stride: usize, restarts: bool) -> u32 {
+    flags := dfa_compact(d, prog, restarts);
+    t := dfa_state(d, stride, flags);
+    if t is UNKNOWN {
+        dfa_reset(d, stride);
+        t = dfa_state(d, stride, flags)
+    }
+    d.len = 0;
+    return t
+}
+
+// The start state, tagged.
+dfa_start :: fn(d: ^Dfa, prog: []const Inst, stride: usize) -> u32 {
+    if d.start is not UNKNOWN { return d.start }
+    d.len = 0;
+    cut := dfa_add(d, prog, 0);
+    t := dfa_intern(d, prog, stride, d.cut and not cut);
+    d.start = t;
+    return t
+}
+
+// Computes and caches the transition from the state at offset `cur` on byte `b`.
+dfa_next :: fn(re: ^const Regex, d: ^Dfa, prog: []const Inst, cur: u32, b: u8) -> u32 {
+    stride := re.stride;
+    cls := usize(re.classes[b]);
+    if b >= 0x80 and re.high_gives_up {
+        d.trans[usize(cur) + cls] = GIVE_UP;
+        return GIVE_UP
+    }
+    r := u32(b);
+    d.len = 0;
+    cut := false;
+    s := usize(cur) / stride;
+    at := usize(d.first[s]);
+    for i in at..at + usize(d.count[s]) {
+        pc := d.pool[i];
+        if step_matches(re, prog[pc], r) and dfa_add(d, prog, pc + 1) {
+            cut = true;
+            break
+        }
+    }
+    restarts := d.flags[s] & RESTARTS is not 0 and not cut;
+    if restarts and dfa_add(d, prog, 0) { restarts = false }
+    resets := d.resets;
+    t := dfa_intern(d, prog, stride, restarts);
+    // After emptying the cache, `cur` is gone.
+    if d.resets is resets { d.trans[usize(cur) + cls] = t }
+    return t
+}
+
+// Whether the search, `done` bytes in, has emptied the cache too often for the DFA to pay:
+// a few times, each after fewer than ten bytes per state.
+thrashing :: fn(d: ^Dfa, seen: ^usize, bad: ^usize, last: ^usize, done: usize) -> bool {
+    if d.resets is seen^ { return false }
+    seen^ = d.resets;
+    if done - last^ < 10 * d.flags.len { bad^ += 1 }
+    last^ = done;
+    return bad^ > 3
+}
+
+// Fills the skip table for the start state at offset `st` (untagged and not matching),
+// computing its transitions. Returns false if that emptied the cache.
+dfa_skip_table :: fn(re: ^const Regex, d: ^Dfa, prog: []const Inst, st: u32) -> bool {
+    resets := d.resets;
+    for b in 0..0x100 {
+        byte := b.wrap(u8);
+        at := usize(st) + usize(re.classes[byte]);
+        if d.trans[at] is UNKNOWN { _ = dfa_next(re, d, prog, st, byte) }
+        if d.resets is not resets { return false }
+        d.skip[b] = if d.trans[at] is st { 1 } else { 0 }
+    }
+    d.skip_state = st;
+    d.skip_pays = true;
+    d.exits = 0;
+    d.skipped = 0;
+    return true
+}
+
+// Counts a run of `n` skipped bytes, and returns whether skipping still pays: judged
+// every 64 runs, they averaged at least 16 bytes.
+dfa_skipped :: fn(d: ^Dfa, n: usize) -> bool {
+    d.exits += 1;
+    d.skipped += n;
+    if d.exits < 64 { return true }
+    d.skip_pays = d.skipped >= 16 * d.exits;
+    d.exits = 0;
+    d.skipped = 0;
+    return d.skip_pays
+}
+
+// Where the leftmost match at or after byte `from` ends; NONE if there is none, or
+// GAVE_UP if the DFA cannot tell.
+dfa_end :: fn(re: ^Regex, s: string, from: usize) -> usize {
+    d := &re.fwd;
+    prog := re.prog.items;
+    stride := re.stride;
+    seen := d.resets;
+    bad: usize = 0;
+    last: usize = 0;
+    t := dfa_start(d, prog, stride);
+    cur := t & ~TAGGED;
+    // While no thread is alive, the search skips the bytes that start none. If making the
+    // skip table emptied the cache, the start state has a new number.
+    if t is cur and d.skip_state is not cur and not dfa_skip_table(re, d, prog, cur) {
+        t = dfa_start(d, prog, stride);
+        cur = t & ~TAGGED
+    }
+    skip_from := if t is cur and d.skip_state is cur and d.skip_pays { cur } else { UNKNOWN };
+    end := if t is not cur { from } else { NONE };
+    trans := d.trans;
+    skip := &d.skip;
+    at := from;
+    while at < s.len {
+        if cur is skip_from {
+            run := at;
+            while at < s.len and skip[s[at]] is 1 { at += 1 }
+            if not dfa_skipped(d, at - run) { skip_from = UNKNOWN }
+            if at is s.len { break }
+        }
+        b := s[at];
+        t = trans[usize(cur) + usize(re.classes[b])];
+        at += 1;
+        if t < TAGGED {
+            cur = t;
+            continue
+        }
+        if t is UNKNOWN {
+            t = dfa_next(re, d, prog, cur, b);
+            // Emptying the cache renumbers the states.
+            if d.resets is not seen { skip_from = UNKNOWN }
+            if thrashing(d, &seen, &bad, &last, at - from) { return GAVE_UP }
+            if t < TAGGED {
+                cur = t;
+                continue
+            }
+        }
+        if t is GIVE_UP { return GAVE_UP }
+        cur = t & ~TAGGED;
+        if cur is DEAD { return end }
+        end = at
+    }
+    return end
+}
+
+// Where the match that ends at `end` starts, found by the reverse DFA going back no
+// further than `from`; NONE or GAVE_UP if the DFA cannot tell.
+dfa_begin :: fn(re: ^Regex, s: string, from, end: usize) -> usize {
+    d := &re.rev;
+    prog := re.rprog.items;
+    stride := re.stride;
+    seen := d.resets;
+    bad: usize = 0;
+    last: usize = 0;
+    t := dfa_start(d, prog, stride);
+    cur := t & ~TAGGED;
+    start := if t is not cur { end } else { NONE };
+    trans := d.trans;
+    at := end;
+    while at > from {
+        b := s[at - 1];
+        t = trans[usize(cur) + usize(re.classes[b])];
+        at -= 1;
+        if t < TAGGED {
+            cur = t;
+            continue
+        }
+        if t is UNKNOWN {
+            t = dfa_next(re, d, prog, cur, b);
+            if thrashing(d, &seen, &bad, &last, end - at) { return GAVE_UP }
+            if t < TAGGED {
+                cur = t;
+                continue
+            }
+        }
+        if t is GIVE_UP { return GAVE_UP }
+        cur = t & ~TAGGED;
+        if cur is DEAD { return start }
+        start = at
+    }
+    return start
+}
+
+// Searches `s` from byte `from`, and returns true if there is a match, whose capture slots
+// are then in `re.slots`: all of them if `groups`, else only the whole match's. A match
+// that is empty and at `not_empty_at` does not count.
+run :: fn(re: ^Regex, s: string, from: usize, not_empty_at: usize, groups: bool) -> bool {
+    // The DFA cannot skip an empty match, so the Pike VM looks for one that may be skipped.
+    if re.use_dfa and not (re.nullable and not_empty_at is not NONE and not_empty_at >= from) {
+        end := dfa_end(re, s, from);
+        if end is NONE { return false }
+        if end is not GAVE_UP {
+            start := dfa_begin(re, s, from, end);
+            if start is not NONE and start is not GAVE_UP {
+                if groups and re.ngroups > 0 { return pike(re, s, start, NONE) }
+                re.slots.fill(NONE);
+                re.slots[0] = start;
+                re.slots[1] = end;
+                return true
+            }
+        }
+    }
+    return pike(re, s, from, not_empty_at)
+}
+
+// Runs the Pike VM on `s` from byte `from`, as `run` does, filling every capture slot.
+pike :: fn(re: ^Regex, s: string, from: usize, not_empty_at: usize) -> bool {
+    ncap := 2 * (re.ngroups + 1);
+    clist := &re.a;
+    nlist := &re.b;
+    clear(clist);
+    matched := false;
+    at := from;
+    while true {
+        if not matched {
+            if clist.len is 0 {
+                if b? := re.first {
+                    // Nothing can match before the next occurrence of the first byte.
+                    while at < s.len and s[at] is not b { at += 1 }
+                    if at >= s.len { break }
+                }
+            }
+            re.work.fill(NONE);
+            add_thread(re, clist, 0, s, at)
+        }
+        if clist.len is 0 { break }
+        clear(nlist);
+        ch := if at < s.len { char_at(s, at) } else { (r: u32(0), len: usize(0)) };
+        for i in 0..clist.len {
+            pc := clist.dense[i];
+            base := usize(pc) * ncap;
+            inst := re.prog[pc];
+            if inst is .Match {
+                // An empty match where the caller asked for none is not a match.
+                if clist.caps[base] is at and at is not_empty_at { continue }
+                matched = true;
+                re.slots.copy_from(clist.caps[base..base + ncap]);
+                // Lower-priority threads are cut off.
+                break
+            }
+            if at < s.len and step_matches(re, inst, ch.r) {
+                re.work.copy_from(clist.caps[base..base + ncap]);
+                add_thread(re, nlist, pc + 1, s, at + ch.len)
+            }
+        }
+        tmp := clist;
+        clist = nlist;
+        nlist = tmp;
+        if at >= s.len { break }
+        at += ch.len
+    }
+    return matched
+}
+
+/// The leftmost match in `haystack` at or after byte `from`, or null.
+pub find :: fn(re: ^Regex, haystack: string, from: usize = 0) -> ?Match {
+    if not run(re, haystack, from, NONE, false) { return null }
+    return Match(start: re.slots[0], end: re.slots[1])
+}
+
+/// Whether `haystack` contains a match.
+pub is_match :: fn(re: ^Regex, haystack: string) -> bool => find(re, haystack) is not null
+
+/// Finds the leftmost match in `haystack` at or after byte `from` and stores the span of
+/// each group in `groups`, as many as it holds: `groups[0]` is the whole match, `groups[k]`
+/// group k, null for a group that did not take part or does not exist. Returns whether
+/// there was a match.
+pub captures :: fn(re: ^Regex, haystack: string, groups: []?Match, from: usize = 0) -> bool {
+    if not run(re, haystack, from, NONE, true) { return false }
+    for k in 0..groups.len { groups[k] = group(re, k) }
+    return true
+}
+
+// Group `k` of the last match.
+group :: fn(re: ^const Regex, k: usize) -> ?Match {
+    if k > re.ngroups or re.slots[2 * k] is NONE or re.slots[2 * k + 1] is NONE { return null }
+    return Match(start: re.slots[2 * k], end: re.slots[2 * k + 1])
+}
+
+// The successive non-overlapping matches, each with its slots in `re.slots` while `each`
+// runs. An empty match next to the previous match is skipped, as in RE2 and Go.
+each_match :: fn(re: ^Regex, haystack: string, groups: bool, each: fn(m: Match) -> bool) {
+    at: usize = 0;
+    prev_end: usize = NONE;
+    while at <= haystack.len {
+        if not run(re, haystack, at, prev_end, groups) { return }
+        m := Match(start: re.slots[0], end: re.slots[1]);
+        if not each(m) { return }
+        if m.end > m.start {
+            at = m.end
+        } else if m.end < haystack.len {
+            at = m.end + char_at(haystack, m.end).len
+        } else {
+            return
+        }
+        prev_end = m.end
+    }
+}
+
+/// The successive non-overlapping matches in `haystack`, left to right. An empty match
+/// right after the previous match is skipped, as in RE2 and Go: `a*` in "baaac" matches
+/// "" at 0, "aaa" at 1 and "" at 5.
+pub matches :: fn(re: ^Regex, haystack: string) needs Yield(Match) {
+    at: usize = 0;
+    prev_end: usize = NONE;
+    while at <= haystack.len {
+        if not run(re, haystack, at, prev_end, false) { return }
+        m := Match(start: re.slots[0], end: re.slots[1]);
+        yield(m);
+        if m.end > m.start {
+            at = m.end
+        } else if m.end < haystack.len {
+            at = m.end + char_at(haystack, m.end).len
+        } else {
+            return
+        }
+        prev_end = m.end
+    }
+}
+
+/// Appends `text` to `out` with every match replaced by `template`, in which `$1` or
+/// `${1}` stands for group 1, `${name}` for a named group, `$0` for the whole match and
+/// `$$` for a dollar sign. A group that did not take part, or does not exist, is empty.
+pub replace_all :: fn(re: ^Regex, haystack: string, template: string, out: ^List(u8)) needs Alloc {
+    last: usize = 0;
+    each_match(re, haystack, template.index_of('$') is not null, fn(m) -> bool {
+        out.extend(haystack[last..m.start]);
+        expand(re, haystack, template, out);
+        last = m.end;
+        return true
+    });
+    out.extend(haystack[last..])
+}
+
+// Appends the template with its references to groups of the last match replaced.
+expand :: fn(re: ^const Regex, haystack, template: string, out: ^List(u8)) needs Alloc {
+    i: usize = 0;
+    while i < template.len {
+        c := template[i];
+        if c is not '$' or i + 1 >= template.len {
+            out.push(c);
+            i += 1;
+            continue
+        }
+        d := template[i + 1];
+        name := "";
+        if d is '$' {
+            out.push('$');
+            i += 2;
+            continue
+        } else if d is '{' {
+            close := i + 2;
+            while close < template.len and template[close] is not '}' { close += 1 }
+            if close >= template.len {
+                out.push(c);
+                i += 1;
+                continue
+            }
+            name = template[i + 2..close];
+            i = close + 1
+        } else if d in '0'..='9' {
+            j := i + 1;
+            while j < template.len and template[j] in '0'..='9' { j += 1 }
+            name = template[i + 1..j];
+            i = j
+        } else {
+            out.push(c);
+            i += 1;
+            continue
+        }
+        k := parse_index(name) or group_index(re, name) or continue;
+        if m? := group(re, k) { out.extend(haystack[m.start..m.end]) }
+    }
+    return
+}
+
+parse_index :: fn(s: string) -> ?usize {
+    if s.len is 0 { return null }
+    n: usize = 0;
+    for c in s {
+        if c not in '0'..='9' { return null }
+        n = n *? 10 +? usize(c - '0') or return null
+    }
+    return n
+}

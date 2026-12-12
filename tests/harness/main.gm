@@ -119,13 +119,18 @@ Job :: struct {
 
 Outcome :: enum { Pass, Fail, Skip }
 
-run :: fn() -> string!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
-    jobs_n: u32 = thread.cpu_count();
-    verbose := false;
-    listing := false;
-    slowest: usize = 0;
-    patterns := list(string);
-    filter: ?string = Env.var("GAMMA_TEST_FILTER");
+Cli :: struct {
+    jobs_n: u32,
+    verbose: bool = false,
+    listing: bool = false,
+    help: bool = false,
+    slowest: usize = 0,
+    patterns: List(string),
+    filter: ?string,
+}
+
+parse_cli :: fn() -> string!Cli needs Alloc + Env + Sys {
+    cli := Cli(jobs_n: thread.cpu_count(), patterns: list(string), filter: Env.var("GAMMA_TEST_FILTER"));
     args := Env.args();
     i: usize = 1;
     while i < args.len {
@@ -135,64 +140,47 @@ run :: fn() -> string!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Ran
             "-j" => "--jobs" => {
                 n := args.get(i) or return !str.format("-j needs a number\n{}", USAGE);
                 i += 1;
-                jobs_n = str.parse_int(u32, n) or return !str.format("-j needs a number, not `{}`", n);
-                if jobs_n is 0 { jobs_n = 1 }
+                cli.jobs_n = str.parse_int(u32, n) or return !str.format("-j needs a number, not `{}`", n);
+                if cli.jobs_n is 0 { cli.jobs_n = 1 }
             }
-            "-v" => "--verbose" => { verbose = true }
-            "--list" => { listing = true }
+            "-v" => "--verbose" => { cli.verbose = true }
+            "--list" => { cli.listing = true }
             "--slowest" => {
                 n := args.get(i) or return !str.format("--slowest needs a number\n{}", USAGE);
                 i += 1;
-                slowest = str.parse_int(usize, n) or return !str.format("--slowest needs a number, not `{}`", n)
+                cli.slowest = str.parse_int(usize, n) or return !str.format("--slowest needs a number, not `{}`", n)
             }
             "-f" => "--filter" => {
-                filter = args.get(i) or return !str.format("--filter needs a text\n{}", USAGE);
+                cli.filter = args.get(i) or return !str.format("--filter needs a text\n{}", USAGE);
                 i += 1
             }
             "-h" => "--help" => {
-                print("{}\n", USAGE);
-                return 0
+                cli.help = true;
+                return cli
             }
             _ => {
                 if arg.len > 0 and arg[0] is '-' { return !str.format("unknown option `{}`\n{}", arg, USAGE) }
-                patterns.push(arg)
+                cli.patterns.push(arg)
             }
         }
     }
+    return cli
+}
 
-    cfg := try config();
+collect_jobs :: fn(cfg: ^const kit.Config, patterns: []const string, filter: ?string) -> List(Job) needs Alloc + Env + Err + Fs + Proc {
     all := list(Job);
     for s in suites() {
         tests := list(kit.Test);
-        s.add(&cfg, &tests);
+        s.add(cfg, &tests);
         for test in tests {
             full := str.format("{}/{}", s.name, test.name);
-            if not selected(full, patterns.items, filter) { continue }
-            all.push(Job(test: test, full: full))
+            if selected(full, patterns, filter) { all.push(Job(test: test, full: full)) }
         }
     }
-    if listing {
-        for j in all { print("{}\n", j.full) }
-        return 0
-    }
-    if all.len is 0 { return !"no test matches" }
+    return all
+}
 
-    times_file := kit.join(cfg.tmp, "harness-times");
-    read_times(times_file, all.items);
-    all.items.sort_by(fn(x, y: ^const Job) -> bool => x.before_ms > y.before_ms);
-
-    shared := Shared(cfg: &cfg, jobs: all.items, verbose: verbose, print: thread.mutex());
-    start := Clock.now();
-    workers := list(thread.Thread);
-    n := if usize(jobs_n) < all.len { usize(jobs_n) } else { all.len };
-    for _ in 0..n {
-        w := thread.spawn(worker, &shared) or e => return !str.format("cannot start a thread: {}", e);
-        workers.push(w)
-    }
-    for w in workers { thread.join(w) }
-    took := Clock.now().since(start);
-
-    write_times(times_file, all.items);
+print_summary :: fn(all: []Job, took: Duration, workers_n, slowest: usize) -> u8 needs Alloc + Out {
     passed: usize = 0;
     failed := list(string);
     skipped: usize = 0;
@@ -210,15 +198,48 @@ run :: fn() -> string!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Ran
         for name in failed { print("    {}\n", name) }
     }
     if slowest > 0 {
-        all.items.sort_by(fn(x, y: ^const Job) -> bool => x.ms > y.ms);
+        all.sort_by(fn(x, y: ^const Job) -> bool => x.ms > y.ms);
         print("\nslowest:\n");
         for j in all[0..slowest.min(all.len)] { print("    {}.{} s  {}\n", j.ms / 1000, j.ms % 1000 / 100, j.full) }
     }
     print(
         "\n{} passed, {} failed, {} skipped in {}.{} s ({}.{} s of test time on {} threads)\n", passed, failed.len, skipped,
-        took.to_ms() / 1000, took.to_ms() % 1000 / 100, busy_ms / 1000, busy_ms % 1000 / 100, n,
+        took.to_ms() / 1000, took.to_ms() % 1000 / 100, busy_ms / 1000, busy_ms % 1000 / 100, workers_n,
     );
     return if failed.len > 0 { 1 } else { 0 }
+}
+
+run :: fn() -> string!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
+    cli := try parse_cli();
+    if cli.help {
+        print("{}\n", USAGE);
+        return 0
+    }
+    cfg := try config();
+    all := collect_jobs(&cfg, cli.patterns.items, cli.filter);
+    if cli.listing {
+        for j in all { print("{}\n", j.full) }
+        return 0
+    }
+    if all.len is 0 { return !"no test matches" }
+
+    times_file := kit.join(cfg.tmp, "harness-times");
+    read_times(times_file, all.items);
+    all.items.sort_by(fn(x, y: ^const Job) -> bool => x.before_ms > y.before_ms);
+
+    shared := Shared(cfg: &cfg, jobs: all.items, verbose: cli.verbose, print: thread.mutex());
+    start := Clock.now();
+    workers := list(thread.Thread);
+    n := if usize(cli.jobs_n) < all.len { usize(cli.jobs_n) } else { all.len };
+    for _ in 0..n {
+        w := thread.spawn(worker, &shared) or e => return !str.format("cannot start a thread: {}", e);
+        workers.push(w)
+    }
+    for w in workers { thread.join(w) }
+    took := Clock.now().since(start);
+
+    write_times(times_file, all.items);
+    return print_summary(all.items, took, n, cli.slowest)
 }
 
 /// True if `name` starts with one of the prefixes, or there are none, and contains the
@@ -386,39 +407,33 @@ run_job :: fn(s: ^Shared, j: ^Job) needs Alloc + Clock + Err + Fs + Out + Proc +
     }
 }
 
+hash_map :: import "std/collections/hash_map"
+
 /// Reads the durations of the previous run (lines `ms name`).
 read_times :: fn(file: string, jobs: []Job) needs Alloc + Fs {
     text := fs.read_all(file) or return;
-    known := list(kit.Var);
+    known := hash_map.hash_map(string, u64);
     for line in str.lines(text) {
         sp := str.split_once(line, " ") or continue;
-        known.push(kit.Var(name: sp.after, value: sp.before))
+        known.put(sp.after, str.parse_int(u64, sp.before) or 0)
     }
     for i in 0..jobs.len {
-        for k in known {
-            if k.name is jobs[i].full {
-                jobs[i].before_ms = str.parse_int(u64, k.value) or 0;
-                break
-            }
-        }
+        if ms? := known.get(jobs[i].full) { jobs[i].before_ms = ms }
     }
 }
 
 /// Writes the durations of this run, keeping those of tests that did not run.
 write_times :: fn(file: string, jobs: []const Job) needs Alloc + Fs + Rand {
     out := list(u8);
-    for j in jobs { out.write("{} {}\n", j.ms, j.full) }
+    ran := hash_map.hash_map(string, bool);
+    for j in jobs {
+        out.write("{} {}\n", j.ms, j.full);
+        ran.put(j.full, true)
+    }
     if old! := fs.read_all(file) {
         for line in str.lines(old) {
             sp := str.split_once(line, " ") or continue;
-            ran := false;
-            for j in jobs {
-                if j.full is sp.after {
-                    ran = true;
-                    break
-                }
-            }
-            if not ran { out.write("{}\n", line) }
+            if not ran.contains(sp.after) { out.write("{}\n", line) }
         }
     }
     _ = fs.write_atomic(file, out.items)

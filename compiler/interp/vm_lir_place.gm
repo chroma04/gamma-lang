@@ -1,0 +1,364 @@
+// Compiling LIR places and address projections.
+
+// ---------------------------------------------------------------------------------
+// Compiling: places
+// ---------------------------------------------------------------------------------
+
+/// Where a place is.
+LcPlace :: enum {
+    /// A local in a register.
+    Reg(u32),
+    /// Bytes of the frame's storage at this offset (a local whose address is never taken).
+    At(u32),
+    /// The same at this offset plus a register.
+    AtD(at: u32, d: u32),
+    /// In local `local`'s own memory, `off` bytes in.
+    Local(local: u32, off: u64),
+    /// A local of the frame `levels` out, `rel` bytes in, plus (`UpvarD`) a register.
+    Upvar(levels: u32, local: u32, rel: u64),
+    UpvarD(levels: u32, local: u32, rel: u64, d: u32),
+    /// In memory at the address in a register, plus `off`.
+    Mem(base: u32, off: u64),
+}
+
+/// The place `pl`, and its alignment, reached with the registers in `scratch` (given back
+/// by the caller after the access). With `regs`, a word of the frame's storage at a
+/// multiple of 8 is its register; without, it stays bytes of the storage (`At`).
+lc_place :: fn(c: ^Lc, pl: lir.Place, span: source.Span, scratch: ^List(u32), regs: bool) -> struct { where: LcPlace, align: u64 } needs Alloc {
+    m := c.m;
+    // The type at the place so far, and whether a packed struct was entered since the
+    // last dereference (its fields may be unaligned).
+    ty: ?Ty = null;
+    packed := false;
+    where: LcPlace = .At(0);
+    match pl.base {
+        .Local(l) => {
+            ty = c.f.locals[l].ty;
+            if pl.proj.len is 0 and regs {
+                if r? := c.lc_local_reg(l) { return (where: .Reg(r), align: 8) }
+            }
+            if c.info.addressed[l] {
+                // A local with memory of its own: reached through its address.
+                where = .Mem(c.lc_base(.Local(l, 0), span, scratch), 0)
+            } else {
+                where = .At(c.info.offsets[l].to(u32))
+            }
+        }
+        .Upvar(levels, l) => {
+            where = .Upvar(levels, l, 0);
+            if outer? := lir.ancestor(m.s, c.f.fn_id, levels) {
+                locals := m.s.defs[outer].locals;
+                if usize(l) < locals.len { ty = locals[l].ty }
+                // A local with memory of its own in its frame: reached through its address.
+                if us(outer) < m.infos.len {
+                    if oi? := m.infos[us(outer)] {
+                        if usize(l) < oi.addressed.len and oi.addressed[l] { where = .Mem(c.lc_base(where, span, scratch), 0) }
+                    }
+                }
+            }
+        }
+        .Deref(t) => {
+            where = .Mem(c.reg[t], 0);
+            ty = lir.pointee(m.s, c.f.temps[t])
+        }
+        .Global(decl) => {
+            b := c.lc_alloc();
+            scratch.push(b);
+            c.lc_emit(.GlobalAddr(b, decl, c.lc_node(m.s.tys.usize_ty(), span)));
+            where = .Mem(b, 0);
+            gp := lir.Place(base: pl.base);
+            ty = lir.place_type(m.s, c.f, &gp)
+        }
+        .Const(_, cspan, ct) => {
+            b := c.lc_alloc();
+            scratch.push(b);
+            c.lc_emit(.ConstAddr(b, cspan, c.lc_node(ct, span)));
+            where = .Mem(b, 0);
+            ty = ct
+        }
+    }
+    for x in pl.proj {
+        match x {
+            .Field(index, off) => {
+                if t? := ty {
+                    if m.is_packed(t) { packed = true }
+                    ty = lir.field_type(m.s, t, index)
+                }
+                where = add_off(where, off)
+            }
+            .Payload(off, pt) => {
+                ty = pt;
+                where = add_off(where, off)
+            }
+            .Elem(i, size) => .Step(i, size) => {
+                if t? := ty {
+                    if x is .Elem(_) {
+                        if .Array(_, elem, _) := m.kind(t) { ty = elem } else { ty = null }
+                    }
+                }
+                if .Word(_, bits) := i {
+                    where = add_off(where, bits *% size)
+                } else {
+                    ri := c.lc_index_reg(i, scratch);
+                    match where {
+                        .At(at) => {
+                            d := c.lc_alloc();
+                            scratch.push(d);
+                            c.lc_emit(.Const(d, 0));
+                            c.lc_emit(.PtrIdx(d, ri, size));
+                            where = .AtD(at, d)
+                        }
+                        .AtD(_, d) => .UpvarD(_, _, _, d) => c.lc_emit(.PtrIdx(d, ri, size)),
+                        .Upvar(levels, l, rel) => {
+                            // A local of another frame kept in its storage has no address.
+                            d := c.lc_alloc();
+                            scratch.push(d);
+                            c.lc_emit(.Const(d, 0));
+                            c.lc_emit(.PtrIdx(d, ri, size));
+                            where = .UpvarD(levels, l, rel, d)
+                        }
+                        _ => {
+                            b := c.lc_base(where, span, scratch);
+                            c.lc_emit(.PtrIdx(b, ri, size));
+                            where = .Mem(b, 0)
+                        }
+                    }
+                }
+            }
+            .Deref => {
+                // The pointer held here.
+                b := c.lc_alloc();
+                scratch.push(b);
+                pb := m.ptr_bytes;
+                c.lc_read(b, where, pb.to(u32), pb.to(u32), m.s.tys.usize_ty(), span);
+                where = .Mem(b, 0);
+                if t? := ty { ty = lir.pointee(m.s, t) }
+                packed = false
+            }
+        }
+    }
+    align: u64 = 1;
+    if not packed {
+        if t? := ty { align = m.align(t).max(1) }
+    }
+    // A word at a multiple of 8 in the frame's storage is a register (`vc_place_reg`).
+    if regs {
+        if .At(at) := where and at % 8 is 0 and m.word_locals {
+            if t? := ty {
+                if m.size(t) is 8 { return (where: .Reg(at / 8), align: align) }
+            }
+        }
+    }
+    return (where: where, align: align)
+}
+
+/// The register holding index `i` as a word: a 128-bit index (in bounds, or wrapping
+/// as an unchecked pointer step does) by its low word.
+lc_index_reg :: fn(c: ^Lc, i: lir.Value, scratch: ^List(u32)) -> u32 needs Alloc {
+    if c.lc_in_reg(i) { return c.lc_val(i) }
+    a := c.lc_arg(i);
+    r := c.lc_alloc();
+    scratch.push(r);
+    // The low 8 bytes: first in little-endian order.
+    c.lc_emit(.SlotW(r, arg_at(a) + (if c.m.little { 0 } else { 8 }), 8));
+    return r
+}
+
+/// `w` moved on by `off` bytes.
+add_off :: fn(w: LcPlace, off: u64) -> LcPlace => match w {
+    .At(at) => .At(at + off.to(u32)),
+    .AtD(at, d) => .AtD(at + off.to(u32), d),
+    .Local(l, o) => .Local(l, o + off),
+    .Upvar(levels, l, rel) => .Upvar(levels, l, rel + off),
+    .UpvarD(levels, l, rel, d) => .UpvarD(levels, l, rel + off, d),
+    .Mem(b, o) => .Mem(b, o + off),
+    .Reg(r) => .Reg(r),
+}
+
+/// A register of its own (in `scratch`) holding the address of place `w`, which is in
+/// memory (or a local given memory of its own, or a local of another frame).
+lc_base :: fn(c: ^Lc, w: LcPlace, span: source.Span, scratch: ^List(u32)) -> u32 needs Alloc {
+    b := c.lc_alloc();
+    scratch.push(b);
+    match w {
+        .Mem(r, off) => {
+            c.lc_emit(.Mov(b, r));
+            if off is not 0 { c.lc_emit(.AddK(b, off)) }
+        }
+        .Local(l, off) => {
+            c.lc_emit(.LocalAddr(b, l, c.lc_node(c.m.s.tys.usize_ty(), span)));
+            if off is not 0 { c.lc_emit(.AddK(b, off)) }
+        }
+        .Upvar(levels, l, rel) => {
+            c.lc_emit(.UpvarAddr(b, levels, l, c.lc_node(c.m.s.tys.usize_ty(), span)));
+            if rel is not 0 { c.lc_emit(.AddK(b, rel)) }
+        }
+        _ => {}
+    }
+    return b
+}
+
+/// Reads the word of `size` bytes aligned to `align` at place `w` into register `r`.
+lc_read :: fn(c: ^Lc, r: u32, w: LcPlace, size: u32, align: u32, t: Ty, span: source.Span) needs Alloc {
+    match w {
+        .Reg(x) => if x is not r { c.lc_emit(.Mov(r, x)) }
+        .At(at) => c.lc_emit(.LocalAt(r, at, size)),
+        .AtD(at, d) => c.lc_emit(.LocalAtD(r, at, d, size)),
+        .Local(l, off) => c.lc_emit(.Local(r, l, off.to(u32), size)),
+        .Upvar(levels, l, rel) => c.lc_emit(.UpvarAt(r, levels, l, rel.to(u32), size, align, c.lc_node(t, span))),
+        .UpvarD(levels, l, rel, d) => {
+            if c.m.word_locals {
+                c.lc_emit(.Const(r, 0));
+                c.lc_emit(.UpvarGet(r * 8, levels, l, rel.to(u32), d, size, c.lc_node(t, span)))
+            } else {
+                at := c.lc_scratch(8);
+                c.lc_emit(.UpvarGet(at, levels, l, rel.to(u32), d, size, c.lc_node(t, span)));
+                c.lc_emit(.SlotW(r, at, size))
+            }
+        }
+        .Mem(b, off) => c.lc_emit(.Load(r, b, off.to(u32), size, align, c.lc_node(t, span))),
+    }
+}
+
+lc_load :: fn(c: ^Lc, r: u32, pl: lir.Place, t: Ty, span: source.Span) needs Alloc {
+    if s? := c.lc_step(pl, t) {
+        c.lc_emit(.StepLd(r, s.p, s.i, s.esz, s.size, s.align, c.lc_node(t, span)));
+        return
+    }
+    scratch := list(u32);
+    w := c.lc_place(pl, span, &scratch, true);
+    c.lc_read(r, w.where, c.m.size(t).to(u32), w.align.to(u32), t, span);
+    for x in scratch { c.lc_give(x) }
+}
+
+/// Reads the `size` bytes `off` bytes into place `pl` (a flag or a tag) into register `r`.
+lc_load_at :: fn(c: ^Lc, r: u32, pl: lir.Place, off: u64, size: u64, t: Ty, span: source.Span) needs Alloc {
+    scratch := list(u32);
+    w := c.lc_place(pl, span, &scratch, false);
+    align: u64 = if off is 0 { w.align.min(size) } else { 1 };
+    c.lc_read(r, add_off(w.where, off), size.to(u32), align.max(1).to(u32), t, span);
+    for x in scratch { c.lc_give(x) }
+}
+
+lc_store :: fn(c: ^Lc, pl: lir.Place, v: lir.Value, span: source.Span) needs Alloc {
+    t := lir.value_type(c.f, v);
+    size := c.m.size(t).to(u32);
+    if size is 0 { return }
+    if s? := c.lc_step(pl, t) {
+        c.lc_emit(.StepSt(s.p, s.i, s.esz, s.size, s.align, c.lc_val(v), c.lc_node(t, span)));
+        return
+    }
+    scratch := list(u32);
+    w := c.lc_place(pl, span, &scratch, true);
+    rv := c.lc_val(v);
+    match w.where {
+        .Reg(x) => match v {
+            .Word(ty, bits) => c.lc_emit(.Const(x, c.m.word_bits(ty, bits))),
+            _ => if rv is not x { c.lc_emit(.Mov(x, rv)) }
+        }
+        .At(at) => c.lc_emit(.SetLocalAt(at, size, rv)),
+        .AtD(at, d) => c.lc_emit(.SetLocalAtD(at, d, size, rv)),
+        .Local(l, off) => c.lc_emit(.SetLocal(l, off.to(u32), size, rv, c.lc_node(t, span))),
+        .Upvar(levels, l, rel) => c.lc_emit(.SetUpvarAt(levels, l, rel.to(u32), size, w.align.to(u32), rv, c.lc_node(t, span))),
+        .UpvarD(levels, l, rel, d) => c.lc_emit(.UpvarPut(levels, l, rel.to(u32), d, size, arg_at(c.lc_word_bytes(rv, u64(size))), c.lc_node(t, span))),
+        .Mem(b, off) => c.lc_emit(.Store(b, off.to(u32), size, w.align.to(u32), rv, c.lc_node(t, span))),
+    }
+    for x in scratch { c.lc_give(x) }
+}
+
+/// For a word `t` at element `i` of the sequence a temporary points to (`*%p+[i]`, an
+/// element whose index is not checked or was proven): the registers of the pointer and
+/// the index, for one `StepLd` or `StepSt`.
+lc_step :: fn(c: ^Lc, pl: lir.Place, t: Ty) -> ?struct { p: u32, i: u32, esz: u64, size: u32, align: u32 } needs Alloc {
+    .Deref(pt) := pl.base else return null;
+    if pl.proj.len is not 1 { return null }
+    .Step(si, esz) := pl.proj[0] else return null;
+    if not c.lc_in_reg(si) { return null }
+    m := c.m;
+    if is_packed(m, t) { return null }
+    size := m.size(t);
+    if size is 0 or size > 8 { return null }
+    return (p: c.reg[pt], i: c.lc_val(si), esz: esz, size: size.to(u32), align: m.align(t).max(1).to(u32))
+}
+
+/// Copies the `size` bytes at place `pl` to the slot at `at`.
+lc_get :: fn(c: ^Lc, at: u32, pl: lir.Place, size: u64, span: source.Span) needs Alloc {
+    if size is 0 { return }
+    n := size.to(u32);
+    scratch := list(u32);
+    w := c.lc_place(pl, span, &scratch, false);
+    node := c.lc_node(c.m.s.tys.unit(), span);
+    match w.where {
+        .Reg(x) => c.lc_emit(.WSlot(at, n, x)),
+        .At(a) => c.lc_emit(.CopySlot(at, a, n)),
+        .AtD(a, d) => c.lc_emit(.SlotGetD(at, a, d, n)),
+        .Upvar(levels, l, rel) => c.lc_emit(.UpvarGet(at, levels, l, rel.to(u32), NO_REG, n, node)),
+        .UpvarD(levels, l, rel, d) => c.lc_emit(.UpvarGet(at, levels, l, rel.to(u32), d, n, node)),
+        .Mem(b, off) => c.lc_emit(.MemGet(at, b, off.to(u32), n, w.align.to(u32), node)),
+        .Local(_) => {
+            b := c.lc_base(w.where, span, &scratch);
+            c.lc_emit(.MemGet(at, b, 0, n, w.align.to(u32), node))
+        }
+    }
+    for x in scratch { c.lc_give(x) }
+}
+
+/// Copies the `size` bytes of the slot at `src` to place `pl`.
+lc_put :: fn(c: ^Lc, pl: lir.Place, src: u32, size: u64, span: source.Span) needs Alloc {
+    if size is 0 { return }
+    n := size.to(u32);
+    scratch := list(u32);
+    w := c.lc_place(pl, span, &scratch, false);
+    node := c.lc_node(c.m.s.tys.unit(), span);
+    match w.where {
+        .Reg(x) => c.lc_emit(.SlotW(x, src, n)),
+        .At(a) => c.lc_emit(.CopySlot(a, src, n)),
+        .AtD(a, d) => c.lc_emit(.SlotPutD(a, d, src, n)),
+        .Upvar(levels, l, rel) => c.lc_emit(.UpvarPut(levels, l, rel.to(u32), NO_REG, n, src, node)),
+        .UpvarD(levels, l, rel, d) => c.lc_emit(.UpvarPut(levels, l, rel.to(u32), d, n, src, node)),
+        .Mem(b, off) => c.lc_emit(.MemPut(b, off.to(u32), src, n, w.align.to(u32), node)),
+        .Local(_) => {
+            b := c.lc_base(w.where, span, &scratch);
+            c.lc_emit(.MemPut(b, 0, src, n, w.align.to(u32), node))
+        }
+    }
+    for x in scratch { c.lc_give(x) }
+}
+
+lc_addr :: fn(c: ^Lc, r: u32, pl: lir.Place, span: source.Span) needs Alloc {
+    scratch := list(u32);
+    w := c.lc_place(pl, span, &scratch, false);
+    match w.where {
+        .Mem(b, off) => {
+            if b is not r { c.lc_emit(.Mov(r, b)) }
+            if off is not 0 { c.lc_emit(.AddK(r, off)) }
+        }
+        .Local(l, off) => {
+            c.lc_emit(.LocalAddr(r, l, c.lc_node(c.m.s.tys.usize_ty(), span)));
+            if off is not 0 { c.lc_emit(.AddK(r, off)) }
+        }
+        .Upvar(levels, l, rel) => {
+            c.lc_emit(.UpvarAddr(r, levels, l, c.lc_node(c.m.s.tys.usize_ty(), span)));
+            if rel is not 0 { c.lc_emit(.AddK(r, rel)) }
+        }
+        _ => c.lc_gen(.Fail("internal error: the address of a local without memory"), empty_slice(Arg), .None, c.m.s.tys.unit(), span, false),
+    }
+    for x in scratch { c.lc_give(x) }
+}
+
+// ---------------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------------
+
+/// What a pointer of type `t` points to.
+
+/// The bits of LIR's constant word `bits` of type `t` as a register holds them: its bytes as
+/// `rd_word` reads them (a signed integer is not sign-extended).
+word_bits :: fn(m: ^Machine, t: Ty, bits: u64) -> u64 needs Alloc => bits & mask64((8 * m.size(t)).min(64).wrap(u32))
+
+/// The bits of an unspecified word of type `t` (`---`): `0xAA` bytes in Debug builds, else
+/// zero.
+uninit_word :: fn(m: ^Machine, t: Ty) -> u64 needs Alloc {
+    if m.mode is not .Debug { return 0 }
+    return 0xAAAA_AAAA_AAAA_AAAA & mask64((8 * m.size(t)).min(64).wrap(u32))
+}

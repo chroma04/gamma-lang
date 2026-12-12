@@ -2,7 +2,6 @@
 // are read-only, and resolving symbolic links in paths.
 
 fs :: import "std/fs"
-str :: import "std/str"
 
 /// A fresh directory for the test `name` of the suite `suite`, below the harness's test
 /// directory, as an absolute path without symbolic links. A suite builds its own world on it,
@@ -33,9 +32,6 @@ pub canonical :: fn(t: ^T, p: string) -> Fail!string needs Run {
     when @target.os is .Windows {
         return p
     } else {
-        c := command("sh");
-        c.args([_]string("-c", "cd \"$1\" && pwd -P", "sh", p));
-        out := try t.run_ok(c);
-        return str.trim(out.out)
+        return fs.canonical_alloc(p) or e => return !t.fail("cannot canonicalize {}: {}", p, e)
     }
 }

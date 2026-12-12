@@ -1,10 +1,7 @@
 //! Checking function bodies: the per-function context, local scopes, statements, blocks
 //! and control flow (§4, §8), producing the typed representation (`tir`).
-//! Expressions are in `expr.gm`, coercions in `coerce.gm` and the final pass over a body in
-//! `finalize.gm`.
-//!
-//! gamma checks a growing subset of the language: a construct it cannot check yet is
-//! reported with `Sema.unsupported`, and the result is not used by later stages.
+//! Expressions are in `expr.gm`, operators in `ops.gm`, fields in `field.gm`, coercions
+//! in `coerce.gm` and the final pass over a body in `finalize.gm`.
 
 ast :: import "../ast"
 load :: import "../load"
@@ -181,23 +178,17 @@ Prechecked :: struct {
 }
 
 pub FnCx :: struct {
+    using cur: Frame,
     s: ^Sema,
     module: usize,
-    locals: List(tir.LocalDecl),
     /// Block scopes, innermost last.
     scopes: List(List(Binding)),
     infer: InferTable,
-    ret: Ty,
-    declared: EffectSet,
-    performed: List(Performed),
-    labels: List(LabelInfo),
-    next_label: u32,
     pending: List(PendingCoercion),
     obligations: List(Obligation),
     failed_coercions: List(source.Span),
     /// Character literals beyond ASCII, which may not have an 8-bit type (§2.5.3).
     wide_chars: List(source.Span),
-    fn_id: ?u32,
     needs_at: ?NeedsAt,
     label_breaks: List(LabelBreak),
     /// Set just before checking an argument `&e` for a `^const T` parameter: `e` may be a
@@ -208,9 +199,6 @@ pub FnCx :: struct {
     prechecked: ?Prechecked = null,
     /// The `match`es whose exhaustiveness waits for the final types of literals.
     deferred_matches: List(DeferredMatch),
-    /// Inside a deferred statement (§8.8), whose labels start at `defer_label_base`.
-    in_defer: bool,
-    defer_label_base: usize,
     /// Where operations of kind `fn` are performed, which a deferred statement may do.
     fn_performs: List(source.Span),
     /// The enclosing functions of the one being checked, outermost first.
@@ -221,27 +209,16 @@ pub FnCx :: struct {
     /// began: the local aliases, constants and functions it declares go out of scope with
     /// it.
     scope_marks: List(sema.ScopeMark),
-    /// Whether the function being checked uses a local of an enclosing one.
-    captures: bool,
     nested: List(NestedFn),
-    /// Set while checking a literal whose return type is that of its `return`s:
-    /// `open_ty`, once the first `return` with a value fixes it.
-    open_ret: bool,
-    open_ty: ?Ty,
     /// Named nested functions whose return type comes from their body, while it is
     /// checked: they cannot call themselves.
     open_fns: List(u32),
-    /// The handler clause being checked, if any.
-    clause: ?ClauseInfo,
     handler_breaks: List(HandlerBreak),
     /// Where iterators are called (§13.2).
     iterator_calls: List(source.Span),
     /// The handlers installed by a `with` whose clauses perform the effect they handle,
     /// passing it on to the handler outside: an `Allocator` for `Alloc` (§21.2).
     passing_on: List(source.Span),
-    /// The effects handled by the `with`s enclosing the point being checked, in the
-    /// current function.
-    handled: List(EffectRef),
     /// Handler literals bound with `::` whose clauses are not checked yet: they are
     /// checked at the first `with` that installs them, which gives their `break`s an
     /// expected type, or else at the end of their scope.
@@ -257,9 +234,6 @@ pub FnCx :: struct {
     /// Statements that evaluate the call arguments of an iterator argument, to be placed
     /// before the call (§13.5).
     iter_pre: List(tir.Stmt),
-    /// The hidden locals holding temporary arrays used as slices (§15.1), waiting to be
-    /// declared before the statement that contains them (see `block_expected`).
-    block_temps: List(u32),
     /// Set while checking a constant's initializer, which is not in a block: there a
     /// temporary array lives as long as the evaluation.
     const_init: bool,
@@ -290,6 +264,26 @@ Shielded :: struct {
     handled: usize,
 }
 
+new_frame :: fn(ret: Ty, declared: EffectSet, fn_id: ?u32) -> Frame needs Alloc {
+    return Frame(
+        locals: list(tir.LocalDecl),
+        ret: ret,
+        declared: declared,
+        performed: list(Performed),
+        labels: list(LabelInfo),
+        next_label: 0,
+        in_defer: false,
+        defer_label_base: 0,
+        fn_id: fn_id,
+        captures: false,
+        open_ret: false,
+        open_ty: null,
+        clause: null,
+        handled: list(EffectRef),
+        block_temps: list(u32),
+    )
+}
+
 fn_cx :: fn(s: ^Sema, module: usize, ret: Ty, declared: EffectSet) -> FnCx needs Alloc {
     scopes := list(List(Binding));
     scopes.push(list(Binding));
@@ -298,44 +292,30 @@ fn_cx :: fn(s: ^Sema, module: usize, ret: Ty, declared: EffectSet) -> FnCx needs
     return FnCx(
         s: s,
         module: module,
-        locals: list(tir.LocalDecl),
+        cur: new_frame(ret, declared, null),
         scopes: scopes,
         infer: infer_table(),
-        ret: ret,
-        declared: declared,
-        performed: list(Performed),
-        labels: list(LabelInfo),
-        next_label: 0,
         pending: list(PendingCoercion),
         obligations: list(Obligation),
         failed_coercions: list(source.Span),
         wide_chars: list(source.Span),
-        fn_id: null,
         needs_at: null,
         label_breaks: list(LabelBreak),
         temp_ref_arg: false,
         deferred_matches: list(DeferredMatch),
-        in_defer: false,
-        defer_label_base: 0,
         fn_performs: list(source.Span),
         outer: list(Frame),
         scope_depths: depths,
         scope_marks: list(sema.ScopeMark),
-        captures: false,
         nested: list(NestedFn),
-        open_ret: false,
-        open_ty: null,
         open_fns: list(u32),
-        clause: null,
         handler_breaks: list(HandlerBreak),
         iterator_calls: list(source.Span),
         passing_on: list(source.Span),
-        handled: list(EffectRef),
         pending_handlers: list(PendingHandler),
         shielded_performs: list(Shielded),
         near_misses: list(Performed),
         iter_pre: list(tir.Stmt),
-        block_temps: list(u32),
         const_init: false,
         iterator_args: list(source.Span),
         value_path: null,
@@ -589,22 +569,8 @@ note_capture :: fn(cx: ^FnCx, depth: u32) {
 /// Saves the current function's state and starts checking the body of nested function
 /// `fn_id`.
 enter_fn :: fn(cx: ^FnCx, fn_id: u32, ret: Ty, declared: EffectSet) needs Alloc {
-    cx.outer.push(cx.save_frame());
-    cx.block_temps = list(u32);
-    cx.handled = list(EffectRef);
-    cx.clause = null;
-    cx.open_ret = false;
-    cx.open_ty = null;
-    cx.locals = list(tir.LocalDecl);
-    cx.ret = ret;
-    cx.declared = declared;
-    cx.performed = list(Performed);
-    cx.labels = list(LabelInfo);
-    cx.next_label = 0;
-    cx.in_defer = false;
-    cx.defer_label_base = 0;
-    cx.fn_id = fn_id;
-    cx.captures = false;
+    cx.outer.push(cx.cur);
+    cx.cur = new_frame(ret, declared, fn_id);
     cx.push_scope()
 }
 
@@ -614,54 +580,14 @@ exit_fn :: fn(cx: ^FnCx) -> struct { locals: []tir.LocalDecl, performed: []Perfo
     cx.pop_scope();
     f := cx.outer.pop() or return (locals: cx.locals.items, performed: cx.performed.items, captures: cx.captures);
     out := (locals: cx.locals.items, performed: cx.performed.items, captures: cx.captures);
-    cx.load_frame(f);
+    cx.cur = f;
     return out
-}
-
-/// The state of the function being checked, as a frame.
-save_frame :: fn(cx: ^const FnCx) -> Frame {
-    return Frame(
-        locals: cx.locals,
-        ret: cx.ret,
-        declared: cx.declared,
-        performed: cx.performed,
-        labels: cx.labels,
-        next_label: cx.next_label,
-        in_defer: cx.in_defer,
-        defer_label_base: cx.defer_label_base,
-        fn_id: cx.fn_id,
-        captures: cx.captures,
-        open_ret: cx.open_ret,
-        open_ty: cx.open_ty,
-        clause: cx.clause,
-        handled: cx.handled,
-        block_temps: cx.block_temps,
-    )
-}
-
-/// Makes frame `f`'s state the current function's.
-load_frame :: fn(cx: ^FnCx, f: Frame) {
-    cx.locals = f.locals;
-    cx.ret = f.ret;
-    cx.declared = f.declared;
-    cx.performed = f.performed;
-    cx.labels = f.labels;
-    cx.next_label = f.next_label;
-    cx.in_defer = f.in_defer;
-    cx.defer_label_base = f.defer_label_base;
-    cx.fn_id = f.fn_id;
-    cx.captures = f.captures;
-    cx.open_ret = f.open_ret;
-    cx.open_ty = f.open_ty;
-    cx.clause = f.clause;
-    cx.handled = f.handled;
-    cx.block_temps = f.block_temps
 }
 
 /// Puts frame `f`'s state in place of the current function's, which it returns.
 swap_frame :: fn(cx: ^FnCx, f: Frame) -> Frame {
-    out := cx.save_frame();
-    cx.load_frame(f);
+    out := cx.cur;
+    cx.cur = f;
     return out
 }
 

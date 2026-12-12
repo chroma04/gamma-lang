@@ -54,29 +54,7 @@ pub prepare_codegen :: fn(s: ^Sema, roots: []const u32) -> bool needs Load {
     seen := hash_map.hash_map(u32, bool);
     work := list(u32);
     for r in roots { work.push(r) }
-    span := source.DUMMY;
-    while f? := work.pop() {
-        if seen.get(f) is not null { continue }
-        seen.put(f, true);
-        codegen_body(s, f, span);
-        def := s.def_of(f);
-        if p? := def.parent { work.push(p) }
-        b := def.body or continue;
-        visit(b, fn(n: ^Expr) {
-            match n.kind {
-                .Call(.Fn(g), _) => .FnRef(g) => .Closure(g) => work.push(g),
-                .HandlerRef(h) => work.extend(s.handlers[h].clauses),
-                .With(w) => for h in w.handlers {
-                    if .Decl(decls, _) := h {
-                        for d in decls { work.extend(s.handler_decls[d].clauses) }
-                    }
-                }
-                // Constants are evaluated when something needs their value.
-                .Const(_, cspan) => if cell? := const_value(s, cspan, n.ty) { value_fns(cell.v, &work) }
-                _ => {}
-            }
-        })
-    }
+    drain_codegen_work(s, &seen, &work);
     // The initial values of the variables, which their storage starts with.
     for i in 0..s.globals.len {
         gl := s.globals[i];
@@ -86,13 +64,37 @@ pub prepare_codegen :: fn(s: ^Sema, roots: []const u32) -> bool needs Load {
             s.globals[i].value = new(Cell(v: v, is_static: true))
         }
     }
-    // The functions they refer to.
+    // The functions they refer to, and everything those reach in turn.
+    drain_codegen_work(s, &seen, &work);
+    return not s.l.diags.has_errors()
+}
+
+/// Checks every function on `work` and pushes any functions, handlers or constants its body
+/// reaches.
+drain_codegen_work :: fn(s: ^Sema, seen: ^hash_map.HashMap(u32, bool), work: ^List(u32)) needs Load {
+    span := source.DUMMY;
     while f? := work.pop() {
         if seen.get(f) is not null { continue }
         seen.put(f, true);
-        codegen_body(s, f, span)
+        codegen_body(s, f, span);
+        def := s.def_of(f);
+        if p? := def.parent { work.push(p) }
+        b := def.body or continue;
+        tir.visit(b, fn(n: ^Expr) {
+            match n.kind {
+                .Call(.Fn(g), _) => .FnRef(g) => .Closure(g) => work.push(g),
+                .HandlerRef(h) => work.extend(s.handlers[h].clauses),
+                .With(w) => for h in w.handlers {
+                    if .Decl(decls, _) := h {
+                        for d in decls { work.extend(s.handler_decls[d].clauses) }
+                    }
+                }
+                // Constants are evaluated when something needs their value.
+                .Const(_, cspan) => if cell? := const_value(s, cspan, n.ty) { value_fns(cell.v, work) }
+                _ => {}
+            }
+        })
     }
-    return not s.l.diags.has_errors()
 }
 
 /// Adds the functions a compile-time value refers to.

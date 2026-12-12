@@ -287,7 +287,7 @@ recursive_without_ret :: fn(cx: ^FnCx, name: string, span: source.Span) needs Al
 check_no_self_reference :: fn(cx: ^FnCx, fn_id: u32, start: usize, name: string, span: source.Span) needs Alloc {
     refers := false;
     for n in cx.nested[start..cx.nested.len] {
-        visit(n.body, fn(e: ^Expr) {
+        tir.visit(n.body, fn(e: ^Expr) {
             match e.kind {
                 .FnRef(f) => if f is fn_id { refers = true }
                 .Call(callee, _) => if .Fn(f) := callee and f is fn_id { refers = true }

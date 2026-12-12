@@ -1,24 +1,26 @@
 # Gamma: agent memory INDEX (read first)
 
-## State (2026-12-12, s113)
-- `main` = PRs #1–#172 merged. 0.6.0 prepared in s113 (CHANGELOG `## 0.6.0 - 2026-12-12`,
-  versions bumped); after the PR merges, tag the merge commit `v0.6.0` and push the tag
-  (docs/versioning.md "Cutting a release"; the user does this unless asked).
+## State (2026-12-12, s114)
+- `main` = PRs #1–#172 merged (0.6.0 prepared in s113; after merging, tag `v0.6.0` per
+  docs/versioning.md). s114 did a full codebase architectural & implementation refactor
+  (decoupled module graph, dissolved `parse/seq.gm`, embedded `Frame` in `FnCx`, type-safe
+  `DvAnchor`, folded `linting/` into `lint/`, split monoliths across compiler/runtime/core/std,
+  fixed `lir/checks.gm` `with`-block soundness bug, refreshed seed).
   Release recipe: docs/versioning.md; version strings live in compiler/gamma.toml,
   compiler/main.gm, compiler/lsp/lsp.gm, editors/* (emacs, zed toml+lock, vscode
   json+lock+README, tree-sitter json+lock and src/parser.c `minor_version`),
   docs/editors.md (`git grep` the old version; the vscode lock's `asynckit 0.4.0`,
-  `xml2js 0.5.0` and the zed lock's `heck` are dependencies). Seed refresh not needed.
+  `xml2js 0.5.0` and the zed lock's `heck` are dependencies).
   Tag `rust-reference-final` marks the last Rust implementation.
 - Agent rules live in AGENTS.md; CLAUDE.md is the one line `@AGENTS.md` (import).
 - The compiler is self-hosted: `compiler/` (Gamma) builds `gamma` from the C seed in
   `bootstrap/seed/` (= the build's C units; refresh with `tools/refresh-seed.sh` after
   cgen changes or new core intrinsics). Back ends, both translating function bodies from
-  LIR (compiler/lir): interpreter (`--backend=interp`, register VM, interp/vm_lir.gm) and
-  C (cgen/lirc.gm; gcc/clang, MinGW, Fil-C Safe, wasm32-wasi, freestanding). `run`
+  LIR (compiler/lir): interpreter (`--backend=interp`, register VM, interp/vm_lir*.gm) and
+  C (cgen/lirc*.gm; gcc/clang, MinGW, Fil-C Safe, wasm32-wasi, freestanding). `run`
   defaults to C. Debug a lowering problem with `gamma lir FILE`.
 - One syntax since s111 (decisions/088-090): `;`/`,` separators, newlines whitespace,
-  `or`/`and` on optionals and results, `enum`; parser in `parse/seq.gm`.
+  `or`/`and` on optionals and results, `enum`; parser in `parse/{parser,expr,stmt,lits,items,types,pattern}.gm`.
 - Tests: `tools/test.sh` → `tests/harness/` suites. CI (ci.yml): every job runs
   bootstrap/build.sh then tools/test.sh (subsets for the Safe, s390x, aarch64, WASI
   lanes; Windows via cross-built gamma.exe + harness.exe), plus fuzz smoke, difftest,

@@ -1,0 +1,327 @@
+// Compiling LIR control flow, loops, and compare/bounds fusion.
+
+// ---------------------------------------------------------------------------------
+// Compiling: blocks, `with`s and branches
+// ---------------------------------------------------------------------------------
+
+/// The loop of TIR whose `break` (or, `cont`, `continue`) goes to the end of block `l`.
+lc_tir_loop :: fn(c: ^const Lc, l: u32, at_cont: bool) -> ?lir.LoopLabels {
+    for x in c.f.loops {
+        if x.brk is x.cont { continue }
+        if (if at_cont { x.cont } else { x.brk }) is l { return x }
+    }
+    return null
+}
+
+/// Block `l`: its `defer`s run when it is left. The block a TIR loop's `break` leaves is
+/// where flows to that loop go (`Code.loops`).
+lc_block :: fn(c: ^Lc, l: u32, body: []const lir.Inst) needs Alloc {
+    m := c.m;
+    has_defers := false;
+    for k in 0..body.len {
+        if body[k].op is .Defer(_) { has_defers = true }
+    }
+    // A loop that a flow may go to records the height of the deferred statements and the
+    // handler context, which a flow to it goes back to.
+    li: ?usize = null;
+    held := list(u32);
+    if lp? := c.lc_tir_loop(l, false) {
+        x := VmLoop(label: lp.label, brk: 0, cont: 0, defers: NO_DEFERS, dblocks: 0, cx: NO_CX, withs: 0, is_with: false);
+        if c.an.defers {
+            h := c.lc_alloc();
+            held.push(h);
+            c.lc_emit(.DeferHeight(h));
+            x.defers = h
+        }
+        if c.an.withs {
+            cx := c.lc_alloc();
+            held.push(cx);
+            c.lc_emit(.CxSave(cx));
+            x.cx = cx
+        }
+        if r? := lp.result { c.lc_result_dst(&x, r) }
+        li = c.loops.len;
+        c.loops.push(x)
+    }
+    h: u32 = NO_REG;
+    if has_defers {
+        h = c.lc_alloc();
+        c.lc_emit(.DeferHeight(h))
+    }
+    c.open.push(LcScope(label: l, defers: h));
+    c.lc_list(body);
+    _ = c.open.pop();
+    here := c.lc_here();
+    c.lc_patch_label(l, here);
+    if has_defers {
+        c.lc_emit(.Unwind(h));
+        c.lc_give(h)
+    }
+    if k? := li { c.loops[k].brk = here }
+    if lp? := c.lc_tir_loop(l, true) {
+        for k in 0..c.loops.len {
+            if c.loops[k].label is lp.label and not c.loops[k].is_with { c.loops[k].cont = here }
+        }
+    }
+    for r in held { c.lc_give(r) }
+    _ = m
+}
+
+/// Where a `break` with a value from another frame leaves it: the result local `r`, in the
+/// frame's storage (`label_dst`).
+lc_result_dst :: fn(c: ^Lc, x: ^VmLoop, r: u32) {
+    if usize(r) >= c.info.offsets.len or c.info.addressed[r] { return }
+    x.at = c.info.offsets[r].to(u32);
+    x.size = c.info.sizes[r].to(u32)
+}
+
+/// Patches the jumps to the end of block `l` to go to `here`.
+lc_patch_label :: fn(c: ^Lc, l: u32, here: u32) {
+    k: usize = 0;
+    while k < c.pending.len {
+        x := c.pending[k];
+        if x.label is l {
+            c.lc_patch(x.ins, here);
+            c.pending[k] = c.pending[c.pending.len - 1];
+            _ = c.pending.pop()
+        } else {
+            k += 1
+        }
+    }
+}
+
+/// `With(l, tl, install, on, body)`:
+///
+///     CxSave; DeferHeight; install (WithLit, WithDecl); body, or WithOn of its sub-code;
+///     exit: CxRestore
+///
+/// A `break` to the `with` (a `Br(l)` in it, or a flow to `tl`) goes to the exit.
+lc_with :: fn(c: ^Lc, l: u32, tl: u32, install: []const lir.Inst, stack: ?Arg, body: []const lir.Inst, span: source.Span) needs Alloc {
+    cx := c.lc_alloc();
+    c.lc_emit(.CxSave(cx));
+    x := VmLoop(label: tl, brk: 0, cont: 0, defers: NO_DEFERS, dblocks: 0, cx: NO_CX, withs: 0, is_with: true);
+    h: u32 = NO_REG;
+    if c.an.defers {
+        h = c.lc_alloc();
+        c.lc_emit(.DeferHeight(h));
+        x.defers = h
+    }
+    for lp in c.f.loops {
+        if lp.label is tl and lp.brk is l {
+            if r? := lp.result { c.lc_result_dst(&x, r) }
+        }
+    }
+    li := c.loops.len;
+    c.loops.push(x);
+    c.open.push(LcScope(label: l, cx: cx, with_label: tl));
+    c.lc_list(install);
+    if st? := stack {
+        sub := c.lc_sub(body);
+        c.lc_emit(.WithOn(new(WithOnIns(stack: st, code: sub, label: tl, span: span))))
+    } else {
+        c.lc_list(body)
+    }
+    _ = c.open.pop();
+    exit := c.lc_here();
+    c.lc_patch_label(l, exit);
+    c.lc_emit(.CxRestore(cx));
+    c.loops[li].brk = exit;
+    c.loops[li].cont = exit;
+    if h is not NO_REG { c.lc_give(h) }
+    c.lc_give(cx)
+}
+
+/// Whether a `Br(l)` from here does more than jump: it leaves blocks whose `defer`s run or
+/// `with`s whose handlers go, or the sub-code (`lc_br`).
+lc_br_needs :: fn(c: ^const Lc, l: u32) -> bool {
+    i := c.open.len;
+    while i > 0 {
+        i -= 1;
+        s := c.open[i];
+        if s.sub { return true }
+        if s.label is l { return false }
+        if s.defers is not NO_REG or s.cx is not NO_REG { return true }
+    }
+    return true
+}
+
+/// `Br(l)`: runs the `defer`s of the blocks it leaves and uninstalls the handlers of the
+/// `with`s it leaves, then jumps to the end of block `l`. Out of a sub-code it is a flow
+/// to the loop or `with` of TIR whose label `l` is.
+lc_br :: fn(c: ^Lc, l: u32, span: source.Span) needs Alloc {
+    defers: u32 = NO_REG;
+    cx: u32 = NO_REG;
+    i := c.open.len;
+    while i > 0 {
+        i -= 1;
+        s := c.open[i];
+        if s.sub { break }
+        if s.label is l {
+            if defers is not NO_REG { c.lc_emit(.Unwind(defers)) }
+            if cx is not NO_REG { c.lc_emit(.CxRestore(cx)) }
+            at := c.lc_jump(.Jmp(0));
+            c.pending.push((ins: at, label: l));
+            return
+        }
+        if s.defers is not NO_REG { defers = s.defers }
+        if s.cx is not NO_REG { cx = s.cx }
+    }
+    for x in c.f.loops {
+        if x.brk is l or x.cont is l {
+            kind: lir.Exit = if x.brk is l { .Break(.Label(0, x.label)) } else { .Continue(.Label(0, x.label)) };
+            c.lc_emit(.Exit(new(ExitIns(kind: kind, v: null, ty: c.m.s.tys.unit(), span: span))));
+            return
+        }
+    }
+    c.lc_gen(.Fail("internal error: a jump out of deferred code"), empty_slice(Arg), .None, c.m.s.tys.unit(), span, false)
+}
+
+/// The lists of an `if` whose test jumps (the instruction at `j`) when it fails.
+lc_if_body :: fn(c: ^Lc, j: u32, then, else_: []const lir.Inst) needs Alloc {
+    c.lc_list(then);
+    if else_.len > 0 {
+        j2 := c.lc_jump(.Jmp(0));
+        c.lc_patch(j, c.lc_here());
+        c.lc_list(else_);
+        c.lc_patch(j2, c.lc_here())
+    } else {
+        c.lc_patch(j, c.lc_here())
+    }
+}
+
+/// After a comparison compiled into the branch after it: moves past the branch's end,
+/// giving back what dies there.
+lc_skip_fused :: fn(c: ^Lc) needs Alloc {
+    c.lc_die(c.pos);
+    c.pos += 1
+}
+
+/// For the bounds check at `insts[i]` of index `idx` against `len`: if the next instruction
+/// loads or stores the element `idx` of the sequence a temporary points to (a slice's), the
+/// two as one `SliceLd` or `SliceSt`, which checks the index itself. Returns how many
+/// instructions it compiled.
+lc_slice_access :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, idx, len: lir.Value) -> ?usize needs Alloc {
+    nx := &insts[i + 1];
+    pl: lir.Place = match nx.op {
+        .Load(_, x) => x,
+        .Store(x, _) => x,
+        _ => return null,
+    };
+    .Deref(t) := pl.base else return null;
+    if pl.proj.len is not 1 { return null }
+    .Step(si, esz) := pl.proj[0] else return null;
+    if si is not idx { return null }
+    m := c.m;
+    elem := lir.pointee(m.s, c.f.temps[t]) or return null;
+    if is_packed(m, elem) { return null }
+    size := m.size(elem);
+    if size is 0 or size > 8 { return null }
+    if .Store(_, v) := nx.op and not c.lc_in_reg(v) { return null }
+    align := m.align(elem).max(1).to(u32);
+    // A trap is the check's.
+    n := c.lc_node(elem, insts[i].span);
+    rp := c.reg[t];
+    ri := c.lc_val(idx);
+    rl := c.lc_val(len);
+    // The load's (or store's) own position.
+    q := c.pos;
+    c.pos += 1;
+    match nx.op {
+        .Load(d, _) => {
+            after: ?^const lir.Inst = if i + 2 < insts.len { &insts[i + 2] } else { null };
+            r := c.lc_target(d, after);
+            c.lc_emit(.SliceLd(r.reg, rp, rl, ri, esz, size.to(u32), align, n));
+            c.lc_die(q);
+            if r.skip {
+                c.lc_die(c.pos);
+                c.pos += 1;
+                return 3
+            }
+        }
+        .Store(_, v) => {
+            c.lc_emit(.SliceSt(rp, rl, ri, esz, size.to(u32), align, c.lc_val(v), n));
+            c.lc_die(q)
+        }
+        _ => {}
+    }
+    return 2
+}
+
+/// Where the value written to temporary `d` goes: straight into a local's register when
+/// the next instruction only stores it there (`skip`: that store is compiled), else a
+/// register of its own.
+lc_target :: fn(c: ^Lc, d: u32, next: ?^const lir.Inst) -> struct { reg: u32, skip: bool } needs Alloc {
+    if c.an.uses[d] is 1 {
+        if nx? := next {
+            if .Store(pl, .Temp(t)) := nx.op and t is d and pl.proj.len is 0 {
+                if .Local(l) := pl.base {
+                    if lr? := c.lc_local_reg(l) {
+                        c.reg[d] = lr;
+                        return (reg: lr, skip: true)
+                    }
+                }
+            }
+        }
+    }
+    return (reg: c.lc_def(d), skip: false)
+}
+
+/// Whether temporary `d` is read only by the next instruction, a branch on it (one that
+/// only jumps).
+lc_fuses :: fn(c: ^const Lc, d: u32, next: ?^const lir.Inst) -> bool {
+    if c.an.uses[d] is not 1 { return false }
+    nx := next or return false;
+    match nx.op {
+        .BrIf(.Temp(t), _, l) => return t is d and not c.lc_br_needs(l),
+        .If(.Temp(t), _, _) => return t is d,
+        _ => return false,
+    }
+}
+
+/// The negation of comparison `op` on words compared as `how`, if it is one (not for
+/// floats, where neither may hold).
+negate_cmp :: fn(op: tir.BinOp, how: WordCmp) -> ?tir.BinOp {
+    if how in (.F32, .F64) { return null }
+    return match op {
+        .Lt => .Ge,
+        .Le => .Gt,
+        .Gt => .Le,
+        .Ge => .Lt,
+        _ => null,
+    }
+}
+
+/// The branch `nx` (`lc_fuses`) on the comparison `op` of registers `a` and `b`.
+lc_branch_cmp :: fn(c: ^Lc, nx: ^const lir.Inst, op: tir.BinOp, how: WordCmp, a, b: u32) needs Alloc {
+    // `JCmp` jumps unless the comparison holds.
+    match nx.op {
+        .BrIf(_, negated, l) => {
+            if negated {
+                c.pending.push((ins: c.lc_jump(.JCmp(op, how, a, b, 0)), label: l))
+            } else if inv? := negate_cmp(op, how) {
+                c.pending.push((ins: c.lc_jump(.JCmp(inv, how, a, b, 0)), label: l))
+            } else {
+                r := c.lc_alloc();
+                c.lc_emit(.Cmp(op, how, r, a, b));
+                c.pending.push((ins: c.lc_jump(.Jnz(r, 0)), label: l));
+                c.lc_give(r)
+            }
+        }
+        .If(_, then, else_) => c.lc_if_body(c.lc_jump(.JCmp(op, how, a, b, 0)), then, else_),
+        _ => {}
+    }
+}
+
+/// The branch `nx` (`lc_fuses`) on `a is b` (or, `negated`, `is not`).
+lc_branch_eq :: fn(c: ^Lc, nx: ^const lir.Inst, how: WordCmp, negated: bool, a, b: u32) needs Alloc {
+    // `JEq` jumps when the equality is `negated`.
+    match nx.op {
+        .BrIf(_, bneg, l) => {
+            // Leave when the value is false (`bneg`): when equal is `negated`.
+            jneg := if bneg { negated } else { not negated };
+            c.pending.push((ins: c.lc_jump(.JEq(how, jneg, a, b, 0)), label: l))
+        }
+        .If(_, then, else_) => c.lc_if_body(c.lc_jump(.JEq(how, negated, a, b, 0)), then, else_),
+        _ => {}
+    }
+}

@@ -20,18 +20,15 @@ Scope :: struct {
 /// The scope of the package that holds `input` (a file or a directory): the nearest
 /// directory with a `gamma.toml`, or else the directory of the input itself.
 scope :: fn(input: string) -> Scope needs Alloc + Env + Fs {
-    canon := pkg.canonicalize(input) or input;
-    dir := if pkg.is_dir(canon) { canon } else { load.parent(canon) or "" };
-    root := pkg.find_root(dir) or dir;
-    std := driver.std_root();
-    return Scope(root: root, std: pkg.canonicalize(std) or std)
+    canon := load.canonical_path(input);
+    dir := if load.is_dir(canon) { canon } else { load.parent(canon) or "" };
+    root := load.find_package_root(dir) or dir;
+    std := load.std_root();
+    return Scope(root: root, std: load.canonical_path(std))
 }
 
 /// Whether the path `p` is `dir` or inside it, comparing whole names.
-under :: fn(p, dir: string) -> bool {
-    if not p.starts_with(dir) { return false }
-    return p.len is dir.len or dir.ends_with("/") or p[dir.len] is '/'
-}
+under :: fn(p, dir: string) -> bool needs Alloc => load.starts_with(p, dir)
 
 /// The source lines that carry a counter: the line of counter `i` is `points[i]`.
 CoverMap :: struct {
@@ -105,7 +102,7 @@ point :: fn(cx: ^Instrument, span: source.Span) -> ?u32 needs Alloc + Fs {
     if span is source.DUMMY { return null }
     inside := cx.in_scope.get(span.file) or {
         path := cx.s.l.sm.file(span.file).path;
-        canon := pkg.canonicalize(path) or path;
+        canon := load.canonical_path(path);
         yes := under(canon, cx.scope.root) and not under(canon, cx.scope.std);
         cx.in_scope.put(span.file, yes);
         yes
@@ -179,27 +176,6 @@ Hit :: struct {
     hits: u32,
 }
 
-/// Whether path `a` sorts before path `b`, name by name.
-path_less :: fn(a, b: string) -> bool needs Alloc {
-    x := list(string);
-    for c in str.split(a, "/") { x.push(c) }
-    y := list(string);
-    for c in str.split(b, "/") { y.push(c) }
-    n := x.len.min(y.len);
-    for i in 0..n {
-        if x[i] is not y[i] { return bytes_less(x[i], y[i]) }
-    }
-    return x.len < y.len
-}
-
-/// Whether `a` sorts before `b`, byte by byte.
-bytes_less :: fn(a, b: string) -> bool {
-    for i in 0..a.len.min(b.len) {
-        if a[i] is not b[i] { return a[i] < b[i] }
-    }
-    return a.len < b.len
-}
-
 /// The number of characters of `s`, by which the report pads names.
 chars :: fn(s: string) -> usize {
     n: usize = 0;
@@ -225,14 +201,14 @@ coverage_report :: fn(s: ^sema.Sema, scope: ^const Scope, map: ^const CoverMap, 
     for i, p in enumerate(map.points.items) {
         path := canon.get(p.file) or {
             given := s.l.sm.file(p.file).path;
-            c := pkg.canonicalize(given) or given;
+            c := load.canonical_path(given);
             canon.put(p.file, c);
             c
         };
         all.push(Hit(path: path, line: p.line, hits: if i < counts.len { counts[i] } else { 0 }))
     }
     all.items.sort_by(fn(a, b: ^const Hit) -> bool {
-        if a.path is not b.path { return path_less(a.path, b.path) }
+        if a.path is not b.path { return load.path_less(a.path, b.path) }
         return a.line < b.line
     });
     // One entry per line of a file, with the most any of its counters counted.
@@ -303,10 +279,10 @@ test "paths sort name by name" {
     a := arena.new();
     defer a.deinit();
     with a.allocator() {
-        expect(path_less("/p/a/b.gm", "/p/a.gm"));
-        expect(not path_less("/p/a.gm", "/p/a/b.gm"));
-        expect(path_less("/p/a.gm", "/p/b.gm"));
-        expect(path_less("/p", "/p/a.gm"));
+        expect(load.path_less("/p/a/b.gm", "/p/a.gm"));
+        expect(not load.path_less("/p/a.gm", "/p/a/b.gm"));
+        expect(load.path_less("/p/a.gm", "/p/b.gm"));
+        expect(load.path_less("/p", "/p/a.gm"));
         expect(under("/p/a.gm", "/p"));
         expect(not under("/pq/a.gm", "/p"));
         expect(under("/p", "/p"))

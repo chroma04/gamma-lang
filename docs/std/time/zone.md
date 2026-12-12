@@ -142,6 +142,23 @@ The size of a buffer that always holds the output of `format_rfc3339_local`.
 
 ## Functions
 
+### `parse`
+
+```gamma
+parse :: fn(data: []const u8) -> ZoneError!Zone needs Alloc
+```
+
+A zone from the bytes of a TZif file (RFC 8536 versions 1 to 4). The data is copied and
+may be freed afterwards. Version 2 and later files are read from their 64-bit block
+and footer, version 1 files from their 32-bit one. The footer, a POSIX TZ string (see
+`from_tz_string`), gives the rule for instants after the last transition. Leap second
+records and the standard/wall and UT/local indicators are skipped.
+
+`Invalid(i)` is the byte offset in `data` of the field that is wrong (the length of
+`data` if it ends too early): the magic or version, a count that is zero where it must
+not be, transitions out of order, a type index or abbreviation index out of range, or
+a footer that is not a rule.
+
 ### `secs_from_datetime`
 
 ```gamma
@@ -204,23 +221,6 @@ is evaluated per calendar year, so a start or end time that reaches into another
 year is not followed there.
 
 `Invalid(i)` is the byte index of the first thing that does not fit.
-
-### `parse`
-
-```gamma
-parse :: fn(data: []const u8) -> ZoneError!Zone needs Alloc
-```
-
-A zone from the bytes of a TZif file (RFC 8536 versions 1 to 4). The data is copied and
-may be freed afterwards. Version 2 and later files are read from their 64-bit block
-and footer, version 1 files from their 32-bit one. The footer, a POSIX TZ string (see
-`from_tz_string`), gives the rule for instants after the last transition. Leap second
-records and the standard/wall and UT/local indicators are skipped.
-
-`Invalid(i)` is the byte offset in `data` of the field that is wrong (the length of
-`data` if it ends too early): the magic or version, a count that is zero where it must
-not be, transitions out of order, a type index or abbreviation index out of range, or
-a footer that is not a rule.
 
 ### `load_from`
 

@@ -1,0 +1,279 @@
+// std/json: parser.
+
+// ---------------------------------------------------------------------------------
+// Parsing
+// ---------------------------------------------------------------------------------
+
+Parser :: struct {
+    text: string,
+    pos: usize,
+    max_depth: usize,
+}
+
+skip_ws :: fn(p: ^Parser) {
+    while p.pos < p.text.len {
+        c := p.text[p.pos];
+        if c is ' ' or c is '\t' or c is '\n' or c is '\r' { p.pos += 1 } else { return }
+    }
+}
+
+/// Parses `text`, which must be one JSON value.
+pub parse :: fn(text: string, max_depth: usize = 512) -> ParseError!Document needs Alloc {
+    a := arena.new();
+    p := Parser(text: text, pos: 0, max_depth: max_depth);
+    res: ParseError!Value = .Null;
+    with a.allocator() { res = parse_document(&p) }
+    root := res or e => {
+        a.deinit();
+        return !e
+    };
+    return Document(root: root, arena: a)
+}
+
+parse_document :: fn(p: ^Parser) -> ParseError!Value needs Alloc {
+    skip_ws(p);
+    v := try parse_value(p, 0);
+    skip_ws(p);
+    if p.pos < p.text.len { return !.TrailingData(p.pos) }
+    return v
+}
+
+parse_value :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
+    if p.pos >= p.text.len { return !.UnexpectedEnd(p.text.len) }
+    c := p.text[p.pos];
+    return match c {
+        'n' => {
+            try literal(p, "null");
+            Value.Null
+        }
+        't' => {
+            try literal(p, "true");
+            Value.Bool(true)
+        }
+        'f' => {
+            try literal(p, "false");
+            Value.Bool(false)
+        }
+        '"' => Value.String(try parse_string(p)),
+        '[' => try parse_array(p, depth),
+        '{' => try parse_object(p, depth),
+        '-' => '0'..='9' => Value.Number(try parse_number(p)),
+        _ => return !.UnexpectedByte(p.pos),
+    }
+}
+
+literal :: fn(p: ^Parser, word: string) -> ParseError!() {
+    for i in 0..word.len {
+        if p.pos + i >= p.text.len { return !.UnexpectedEnd(p.text.len) }
+        if p.text[p.pos + i] is not word[i] { return !.UnexpectedByte(p.pos + i) }
+    }
+    p.pos += word.len;
+    return
+}
+
+parse_number :: fn(p: ^Parser) -> ParseError!Number needs Alloc {
+    t := p.text;
+    start := p.pos;
+    i := start;
+    if t[i] is '-' { i += 1 }
+    if i >= t.len { return !.UnexpectedEnd(t.len) }
+    if t[i] is '0' {
+        i += 1;
+        if i < t.len and ascii.is_digit(t[i]) { return !.InvalidNumber(i) }
+    } else if t[i] >= '1' and t[i] <= '9' {
+        while i < t.len and ascii.is_digit(t[i]) { i += 1 }
+    } else {
+        return !.InvalidNumber(i)
+    }
+    if i < t.len and t[i] is '.' {
+        i += 1;
+        if i >= t.len { return !.UnexpectedEnd(t.len) }
+        if not ascii.is_digit(t[i]) { return !.InvalidNumber(i) }
+        while i < t.len and ascii.is_digit(t[i]) { i += 1 }
+    }
+    if i < t.len and (t[i] is 'e' or t[i] is 'E') {
+        i += 1;
+        if i < t.len and (t[i] is '+' or t[i] is '-') { i += 1 }
+        if i >= t.len { return !.UnexpectedEnd(t.len) }
+        if not ascii.is_digit(t[i]) { return !.InvalidNumber(i) }
+        while i < t.len and ascii.is_digit(t[i]) { i += 1 }
+    }
+    p.pos = i;
+    return Number(text: dupe(t[start..i]))
+}
+
+// The four hexadecimal digits at `at`, as a number.
+hex4 :: fn(p: ^Parser, at: usize) -> ParseError!u32 {
+    v: u32 = 0;
+    for k in 0..4 {
+        if at + k >= p.text.len { return !.UnexpectedEnd(p.text.len) }
+        d := ascii.hex_value(p.text[at + k]) or return !.InvalidEscape(at + k);
+        v = v * 16 + d.to(u32)
+    }
+    return v
+}
+
+// Sixteen bytes, compared at once. A string literal holds every byte verbatim but
+// control characters (below SPACE), QUOTE and BACKSLASH.
+B16 :: #simd [16]u8
+SPACE :: B16(..0x20)
+QUOTE :: B16(..'"')
+BACKSLASH :: B16(..'\\')
+NON_ASCII :: B16(..0x80)
+
+// Reads the string whose opening quote is at `p.pos`, checking it. Returns the offset of
+// the closing quote and the decoded length. When `buf` is not empty the decoded bytes are
+// stored in it (it holds at least that length: this is the second pass).
+read_string :: fn(p: ^Parser, buf: []u8) -> ParseError! struct { end: usize, len: usize } {
+    t := p.text;
+    i := p.pos + 1;
+    n: usize = 0;
+    // Sixteen bytes that stand for themselves (verbatim ASCII: other bytes need a UTF-8
+    // check) are taken at once; past sixteen that do not, bytes are taken one by one up to
+    // `scalar_end`, so a string's end does not cost a vector test per byte.
+    scalar_end := i;
+    while true {
+        if i >= scalar_end {
+            while i + 16 <= t.len {
+                v := B16.load(t[i..]);
+                if not (v.lanes_ge(SPACE) & v.lanes_lt(NON_ASCII) & v.lanes_ne(QUOTE) & v.lanes_ne(BACKSLASH)).all() { break }
+                if buf.len > 0 { v.store(buf[n..]) }
+                n += 16;
+                i += 16
+            }
+            scalar_end = i + 16
+        }
+        if i >= t.len { return !.UnexpectedEnd(t.len) }
+        c := t[i];
+        if c is '"' { return (end: i, len: n) }
+        if c < 0x20 { return !.ControlCharacter(i) }
+        if c is '\\' {
+            if i + 1 >= t.len { return !.UnexpectedEnd(t.len) }
+            e := t[i + 1];
+            single: u8 = match e {
+                '"' => '"',
+                '\\' => '\\',
+                '/' => '/',
+                'b' => 8,
+                'f' => 12,
+                'n' => '\n',
+                'r' => '\r',
+                't' => '\t',
+                _ => 0,
+            };
+            if single is not 0 {
+                if buf.len > 0 { buf[n] = single }
+                n += 1;
+                i += 2
+            } else if e is 'u' {
+                cp := try hex4(p, i + 2);
+                used: usize = 6;
+                if cp >= 0xD800 and cp <= 0xDBFF {
+                    // A high surrogate must be followed by `\u` and a low surrogate.
+                    if i + 12 > t.len or t[i + 6] is not '\\' or t[i + 7] is not 'u' {
+                        return !.InvalidSurrogate(i)
+                    }
+                    lo := try hex4(p, i + 8);
+                    if lo < 0xDC00 or lo > 0xDFFF { return !.InvalidSurrogate(i) }
+                    cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+                    used = 12
+                } else if cp >= 0xDC00 and cp <= 0xDFFF {
+                    return !.InvalidSurrogate(i)
+                }
+                tmp: [4]u8 = ---;
+                enc := unicode.encode_rune(cp, tmp[..]) or "";
+                if buf.len > 0 { buf[n..n + enc.len].copy_from(enc) }
+                n += enc.len;
+                i += used
+            } else {
+                return !.InvalidEscape(i + 1)
+            }
+        } else if c < 0x80 {
+            if buf.len > 0 { buf[n] = c }
+            n += 1;
+            i += 1
+        } else {
+            d := unicode.decode_rune(t[i..]) or return !.InvalidUtf8(i);
+            k := d.len;
+            if buf.len > 0 { buf[n..n + k].copy_from(t[i..i + k]) }
+            n += k;
+            i += k
+        }
+    }
+}
+
+parse_string :: fn(p: ^Parser) -> ParseError!string needs Alloc {
+    r := try read_string(p, empty_slice(u8));
+    if r.len is 0 {
+        p.pos = r.end + 1;
+        return ""
+    }
+    buf := make(u8, r.len);
+    _ = try read_string(p, buf);
+    p.pos = r.end + 1;
+    return buf
+}
+
+parse_array :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
+    if depth >= p.max_depth { return !.TooDeep(p.pos) }
+    p.pos += 1;
+    items := list(Value);
+    skip_ws(p);
+    if p.pos < p.text.len and p.text[p.pos] is ']' {
+        p.pos += 1;
+        return Value.Array(items.items)
+    }
+    while true {
+        skip_ws(p);
+        v := try parse_value(p, depth + 1);
+        items.push(v);
+        skip_ws(p);
+        if p.pos >= p.text.len { return !.UnexpectedEnd(p.text.len) }
+        c := p.text[p.pos];
+        if c is ',' {
+            p.pos += 1
+        } else if c is ']' {
+            p.pos += 1;
+            break
+        } else {
+            return !.UnexpectedByte(p.pos)
+        }
+    }
+    return Value.Array(items.into_slice())
+}
+
+parse_object :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
+    if depth >= p.max_depth { return !.TooDeep(p.pos) }
+    p.pos += 1;
+    members := list(Member);
+    skip_ws(p);
+    if p.pos < p.text.len and p.text[p.pos] is '}' {
+        p.pos += 1;
+        return Value.Object(members.items)
+    }
+    while true {
+        skip_ws(p);
+        if p.pos >= p.text.len { return !.UnexpectedEnd(p.text.len) }
+        if p.text[p.pos] is not '"' { return !.UnexpectedByte(p.pos) }
+        k := try parse_string(p);
+        skip_ws(p);
+        if p.pos >= p.text.len { return !.UnexpectedEnd(p.text.len) }
+        if p.text[p.pos] is not ':' { return !.UnexpectedByte(p.pos) }
+        p.pos += 1;
+        skip_ws(p);
+        v := try parse_value(p, depth + 1);
+        members.push(Member(key: k, value: v));
+        skip_ws(p);
+        if p.pos >= p.text.len { return !.UnexpectedEnd(p.text.len) }
+        c := p.text[p.pos];
+        if c is ',' {
+            p.pos += 1
+        } else if c is '}' {
+            p.pos += 1;
+            break
+        } else {
+            return !.UnexpectedByte(p.pos)
+        }
+    }
+    return Value.Object(members.into_slice())
+}

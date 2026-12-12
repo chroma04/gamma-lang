@@ -195,8 +195,6 @@ store :: fn(fg: ^FnGen, t: Ty, addr: string, v: string) needs sema.Load {
     fg.linef("GM_ST({}, {}, {});", c, addr, v)
 }
 
-loc :: fn(fg: ^FnGen, e: ^Expr) -> string needs Alloc => fg.g.src_loc(e.span)
-
 // --- optionals, results, unions ---------------------------------------------------------------
 
 /// A C condition: the optional at `addr` (of type `t`) is present.
@@ -326,53 +324,12 @@ slice_len :: fn(fg: ^FnGen, addr: string) -> string needs sema.Load => str.forma
 
 // --- expressions ------------------------------------------------------------------------------
 
-/// Field `index` of the value `v` of `#bits` struct type `t`.
-bits_get :: fn(fg: ^FnGen, t: Ty, v: string, index: u32) -> string needs sema.Load {
-    bl := fg.g.ty.bits_layout(t)?;
-    f := bl.fields[index];
-    a := fg.addr_of(t, v);
-    uc := fg.g.ty.cty(bl.int_ty);
-    raw := str.format("((((unsigned __int128)GM_LD({}, {})) >> {}) & {})", uc, a, f.off, mask(f.width));
-    raw2 := fg.tmp(fg.g.ty.int_ty(false, 128), raw);
-    return fg.bits_value(f.ty, raw2)
-}
-
-/// The value `whole` of `#bits` struct type `t` with field `index` set to `v` (of type
-/// `vt`).
-bits_set :: fn(fg: ^FnGen, t: Ty, whole: string, index: u32, vt: Ty, v: string) -> string needs sema.Load {
-    bl := fg.g.ty.bits_layout(t)?;
-    f := bl.fields[index];
-    a := fg.addr_of(t, whole);
-    uc := fg.g.ty.cty(bl.int_ty);
-    raw := fg.bits_raw(vt, v);
-    m := mask(f.width);
-    b := fg.blob(t);
-    fg.linef("GM_ST({}, (uint8_t *)&{}, ({})(((unsigned __int128)GM_LD({}, {}) & ~({} << {})) | ((({}) & {}) << {})));", uc, b, uc, uc, a, m, f.off, raw, m, f.off);
-    return b
-}
-
-/// The value of `#bits` struct type `t` of the fields `vals` (of types `tys`).
-bits_pack :: fn(fg: ^FnGen, t: Ty, tys: []const Ty, vals: []const string) -> string needs sema.Load {
-    bl := fg.g.ty.bits_layout(t)?;
-    acc := fg.tmp(fg.g.ty.int_ty(false, 128), "0");
-    for i in 0..vals.len {
-        f := bl.fields[i];
-        raw := fg.bits_raw(tys[i], vals[i]);
-        fg.linef("{} |= (({}) & {}) << {};", acc, raw, mask(f.width), f.off)
-    }
-    b := fg.blob(t);
-    uc := fg.g.ty.cty(bl.int_ty);
-    fg.linef("GM_ST({}, (uint8_t *)&{}, ({}){});", uc, b, uc, acc);
-    return b
-}
-
 /// Where formatted output goes.
 WriteTo :: enum {
     /// An operation taking `[]const u8` (`Out.write`).
     Perform(effect_: EffectRef, op: u32),
-    /// A second-class function value; `direct` names the function literal it is, which is
-    /// called directly.
-    Fn(v: ValTy, direct: ?string),
+    /// A second-class function value.
+    Fn(ValTy),
 }
 
 /// Formatted output of the template `pieces`/`specs` with the values at the addresses
@@ -390,7 +347,7 @@ write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const
         }
         .Fn(_) => {}
     }
-    if .Fn(cv, direct) := sink and not fg.g.ty.by_ref(str_ty) {
+    if .Fn(cv) := sink and not fg.g.ty.by_ref(str_ty) {
         // A write to a function: the closure and its handler context once, then a call of
         // a shared helper per piece.
         .Fn(sig) := fg.g.ty.kind(cv.ty) else @unreachable();
@@ -406,13 +363,7 @@ write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const
         ff := fg.fn_format_stub(fs);
         for i in 0..pieces.len {
             if pieces[i].len > 0 {
-                if d? := direct {
-                    sl := fg.make_slice(str_ty, fg.g.static_bytes(pieces[i]), str.format("{}", pieces[i].len));
-                    fg.linef("{}({}.env, {}, NULL, {});", d, c, ccx, sl);
-                    fg.check_unwind()
-                } else {
-                    fg.unwind_call(str.format("{}({}.code, {}.env, {}, {}, {})", fs, c, c, ccx, fg.g.static_bytes(pieces[i]), pieces[i].len))
-                }
+                fg.unwind_call(str.format("{}({}.code, {}.env, {}, {}, {})", fs, c, c, ccx, fg.g.static_bytes(pieces[i]), pieces[i].len))
             }
             if i < tys.len {
                 spec := "NULL";
@@ -420,16 +371,7 @@ write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const
                     if not tir.is_default_spec(&sp) { spec = str.format("&{}", spec_literal(sp)) }
                 }
                 a := vals[i];
-                if spec is "NULL" and tys[i] is str_ty and direct is not null {
-                    // A string is written as it is, unless it is empty.
-                    p := fg.ptr_bytes();
-                    fg.linef("if (GM_LD(uintptr_t, {} + {}) != 0) {{", a, p);
-                    fg.indent += 1;
-                    fg.linef("{}({}.env, {}, NULL, GM_LD({}, {}));", direct?, c, ccx, fg.g.ty.cty(str_ty), a);
-                    fg.check_unwind();
-                    fg.indent -= 1;
-                    fg.line("}")
-                } else if spec is "NULL" and tys[i] is str_ty {
+                if spec is "NULL" and tys[i] is str_ty {
                     // A string is written as it is, unless it is empty.
                     p := fg.ptr_bytes();
                     fg.unwind_call(str.format("(GM_LD(uintptr_t, {} + {}) != 0 && {}({}.code, {}.env, {}, GM_LD(void *, {}), GM_LD(uintptr_t, {} + {})))", a, p, fs, c, c, ccx, a, a, p))
@@ -531,7 +473,7 @@ write_table_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, tv: strin
         stub_tys := [1]Ty(str_ty);
         stub = fg.out_stub(&effect_, id, op, stub_tys[..], fg.g.ty.unit_ty())
     }
-    if .Fn(cv, direct) := sink and not fg.g.ty.by_ref(str_ty) {
+    if .Fn(cv) := sink and not fg.g.ty.by_ref(str_ty) {
         .Fn(sig) := fg.g.ty.kind(cv.ty) else @unreachable();
         c := fg.tmp(cv.ty, cv.v);
         ccx := str.format("ccx{}", fg.fresh());
@@ -545,38 +487,11 @@ write_table_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, tv: strin
         ff := fg.fn_format_stub(fs);
         fg.linef("for (uint32_t k{} = 0;; k{}++) {{", k, k);
         fg.indent += 1;
-        if dn? := direct {
-            fg.linef("if ({}.len != 0) {{", piece);
-            fg.indent += 1;
-            sl := fg.make_slice(str_ty, str.format("{}.ptr", piece), str.format("{}.len", piece));
-            fg.linef("{}({}.env, {}, NULL, {});", dn, c, ccx, sl);
-            fg.check_unwind();
-            fg.indent -= 1;
-            fg.line("}")
-        } else {
-            fg.unwind_call(str.format("({}.len != 0 && {}({}.code, {}.env, {}, {}.ptr, {}.len))", piece, fs, c, c, ccx, piece, piece))
-        }
+        fg.unwind_call(str.format("({}.len != 0 && {}({}.code, {}.env, {}, {}.ptr, {}.len))", piece, fs, c, c, ccx, piece, piece));
         fg.linef("if (k{} == {}->n) break;", k, t);
         if tys.len > 0 {
             fg.linef("uint32_t j{} = {}->arg[k{}];", k, t, k);
-            if dn? := direct {
-                fg.linef("if ({}) {{", plain);
-                fg.indent += 1;
-                fg.linef("if (GM_LD(uintptr_t, (const uint8_t *){} + {}) != 0) {{", v, p);
-                fg.indent += 1;
-                fg.linef("{}({}.env, {}, NULL, GM_LD({}, {}));", dn, c, ccx, fg.g.ty.cty(str_ty), v);
-                fg.check_unwind();
-                fg.indent -= 1;
-                fg.line("}");
-                fg.indent -= 1;
-                fg.line("} else {");
-                fg.indent += 1;
-                fg.unwind_call(str.format("{}({}.code, {}.env, {}, {}, {}, {})", ff, c, c, ccx, d, v, sp));
-                fg.indent -= 1;
-                fg.line("}")
-            } else {
-                fg.unwind_call(str.format("({} ? (GM_LD(uintptr_t, (const uint8_t *){} + {}) != 0 && {}({}.code, {}.env, {}, GM_LD(void *, {}), GM_LD(uintptr_t, (const uint8_t *){} + {}))) : {}({}.code, {}.env, {}, {}, {}, {}))", plain, v, p, fs, c, c, ccx, v, v, p, ff, c, c, ccx, d, v, sp))
-            }
+            fg.unwind_call(str.format("({} ? (GM_LD(uintptr_t, (const uint8_t *){} + {}) != 0 && {}({}.code, {}.env, {}, GM_LD(void *, {}), GM_LD(uintptr_t, (const uint8_t *){} + {}))) : {}({}.code, {}.env, {}, {}, {}, {}))", plain, v, p, fs, c, c, ccx, v, v, p, ff, c, c, ccx, d, v, sp))
         }
         fg.indent -= 1;
         fg.line("}");
@@ -646,7 +561,7 @@ emit_to :: fn(fg: ^FnGen, sink: WriteTo, slice: string, span: source.Span) -> Un
     vals := [1]string(slice);
     tys := [1]Ty(fg.g.ty.string_ty());
     match sink {
-        .Fn(cv, _) => {
+        .Fn(cv) => {
             _ = try fg.call_closure(cv.v, cv.ty, vals[..], tys[..], unit_ty)
         }
         .Perform(effect_, op) => {
@@ -847,4 +762,57 @@ spec_literal :: fn(s: tir.FmtSpec) -> string needs Alloc {
     precision: i64 = -1;
     if p? := s.precision { precision = i64(p) }
     return str.format("(gm_spec){{{}, {}, {}, {}, {}, {}, {}u, {}}}", s.fill, align, if s.plus { 1 } else { 0 }, if s.alt { 1 } else { 0 }, if s.zero { 1 } else { 0 }, kind, s.width, precision)
+}
+
+// --- `in` operator ----------------------------------------------------------------------------
+
+calls_in_scan :: fn(fg: ^FnGen, et: Ty, n: string, p: string, x: string, r: string) needs sema.Load {
+    esz := fg.g.ty.size(et);
+    xa := fg.addr_of(et, x);
+    eq := fg.g.helpers.eq_fn(&fg.g.ty, et);
+    fg.linef("for (uintptr_t i = 0; i < (uintptr_t)({}); i++) if ({}({} + i * {}, {})) {{ {} = 1; break; }}", n, eq, p, esz, xa, r)
+}
+
+/// `x in c` (`negated`: `not in`) for the element `x` of type `et` and the container `c`
+/// of type `ct`; an unsupported container is reported at `span`.
+in_values :: fn(fg: ^FnGen, span: source.Span, et: Ty, ct: Ty, x: string, c: string, negated: bool) -> Unsup!string needs sema.Load {
+    ca := fg.addr_of(ct, c);
+    r := fg.tmp(fg.g.ty.bool_ty(), "0");
+    match fg.g.ty.kind(ct) {
+        .Array(len, at, _) => fg.calls_in_scan(at, str.format("{}", len), ca, x, r),
+        .Slice(_, st) => {
+            p := slice_ptr(ca);
+            l := fg.slice_len(ca);
+            fg.calls_in_scan(st, l, str.format("((uint8_t *){})", p), x, r)
+        }
+        .Tuple(elems, _) => {
+            offs := fg.g.ty.offsets(ct);
+            xa := fg.addr_of(et, x);
+            eq := fg.g.helpers.eq_fn(&fg.g.ty, et);
+            for i in 0..elems.len {
+                fg.linef("if ({}({} + {}, {})) {} = 1;", eq, ca, offs[i], xa, r)
+            }
+        }
+        .Adt(_, _) => {
+            def := fg.adt_def(ct);
+            incl := false;
+            if def.name is "Range" {
+                incl = false
+            } else if def.name is "RangeIncl" {
+                incl = true
+            } else {
+                return !unsupported(span, "`in` on this type")
+            }
+            offs := fg.g.ty.offsets(ct);
+            lt := et;
+            lo := fg.load(lt, str.format("({} + {})", ca, offs[0]));
+            hi := fg.load(lt, str.format("({} + {})", ca, offs[1]));
+            op := if incl { "<=" } else { "<" };
+            ge := str.format("({} >= {})", x, lo);
+            below := str.format("({} {} {})", x, op, hi);
+            fg.linef("{} = {} && {};", r, ge, below)
+        }
+        _ => return !unsupported(span, "`in` on this type"),
+    }
+    return fg.tmp(fg.g.ty.bool_ty(), str.format("(uint8_t)({}{})", if negated { "!" } else { "" }, r))
 }

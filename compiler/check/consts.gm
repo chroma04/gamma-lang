@@ -31,7 +31,7 @@ array_length :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> sema.ArrayLen
     if s.l.diags.error_count() is not errors or s.tys.is_error(ex.ty) { return .Failed }
     has_value_param := false;
     on_type := false;
-    visit(ex, fn(n: ^Expr) {
+    tir.visit(ex, fn(n: ^Expr) {
         if n.kind is .ValueParam(_) { has_value_param = true }
         if s.tys.has_param(n.ty) or n.kind in (.SizeOf(_), .IntLimit(_), .TypeName(_), .TypeIs(_)) { on_type = true }
     });
@@ -416,7 +416,7 @@ const_string :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?[]u8 needs L
 /// Whether `e` depends on the type or value parameters of the generic body it is in.
 depends_on_params :: fn(s: ^Sema, e: ^Expr) -> bool {
     found := false;
-    visit(e, fn(x: ^Expr) {
+    tir.visit(e, fn(x: ^Expr) {
         if s.tys.has_param(x.ty) or x.kind in (.ValueParam(_), .TypeName(_), .TypeIs(_), .IntLimit(_)) { found = true }
         if .SizeOf(of, _) := x.kind and s.tys.has_param(of) { found = true }
     });

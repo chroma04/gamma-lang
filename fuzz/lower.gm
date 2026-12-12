@@ -8,7 +8,6 @@ ast :: import "gammac/ast"
 cgen :: import "gammac/cgen"
 check :: import "gammac/check"
 diag :: import "gammac/diag"
-driver :: import "gammac/driver"
 load :: import "gammac/load"
 sema :: import "gammac/sema"
 source :: import "gammac/source"
@@ -22,10 +21,10 @@ body :: fn(input: string) needs Alloc + Env + Fs + Proc + Rand + Clock {
     sm := source.source_map();
     diags := diag.diagnostics();
     next_id: ast.NodeId = 0;
-    std := driver.std_root();
+    std := load.std_root();
     l := load.loader(&sm, &diags, &next_id, std, false);
     l.overlays.push(load.Overlay(path: load.canonical_path(PATH), text: input));
-    if not l.load_core(driver.core_root(std), "Debug") { return }
+    if not l.load_core(load.core_root(std), "Debug") { return }
     s := sema.sema(&l);
     check.install(&s);
     s.resolve_ambient();
@@ -38,7 +37,7 @@ body :: fn(input: string) needs Alloc + Env + Fs + Proc + Rand + Clock {
     entry := check.entry_point(&s, main);
     roots := [1]u32(entry);
     if not check.prepare_codegen(&s, roots[..]) { return }
-    p := cgen.prog(&s);
+    p := sema.prog(&s);
     // An unsupported construct is reported, not a crash.
     _ = cgen.generate(&p, entry, cgen.Options(checks: true, debug: true, debug_info: false));
     _ = cgen.generate(&p, entry, cgen.Options(checks: false, debug: false, debug_info: false))

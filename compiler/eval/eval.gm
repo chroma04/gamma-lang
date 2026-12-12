@@ -193,10 +193,7 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
             .Agg(a) := v else return !m.unsupported(e.span, "this field access");
             return a.elems[index]
         }
-        .Index(base, _, _) => {
-            if is_place(base) or tys.kind(base.ty) in (.Slice(_), .ManyPtr(_)) { return m.load(try m.place(e)) }
-            return m.load(try m.place(e))
-        }
+        .Index(_, _, _) => return m.load(try m.place(e)),
         .Slice(sl) => return m.slice(sl, e.span),
         .SliceLen(x) => {
             match try m.eval(x) {

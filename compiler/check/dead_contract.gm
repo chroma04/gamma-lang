@@ -1,0 +1,212 @@
+// Dead-value contracts (§15.7): `#tied` and `#invalidates` resolution, allocator
+// recognition, and call-site transfer.
+
+/// The contract of function `c` (§15.7), by the indices of its call's arguments: the
+/// argument the result is tied to, and those whose owned memory the call invalidates.
+DvContract :: struct {
+    tied: ?usize,
+    /// The field path after the tied argument's place (`#tied(r.fields)`).
+    tied_path: []const u32 = empty_slice(u32),
+    invalidates: u64,
+    /// The template's signature, for names in diagnostics.
+    sig: ^const sema.FnSig,
+}
+
+/// Function `c`, or the generic function it is an instance of.
+dv_template :: fn(s: ^Sema, c: u32) -> u32 {
+    inst := s.fns[c].instance or return c;
+    return inst.template
+}
+
+dv_contract :: fn(s: ^Sema, c: u32) -> DvContract {
+    sig := &s.fns[dv_template(s, c)];
+    out := DvContract(tied: null, invalidates: 0, sig: sig);
+    if sig.tied is null and sig.invalidates is 0 { return out }
+    // The arguments of a call are its parameters without the compile-time ones.
+    arg: usize = 0;
+    for i, p in enumerate(sig.params) {
+        if p.generic is not null { continue }
+        if ti? := sig.tied and usize(ti) is i {
+            out.tied = arg;
+            out.tied_path = sig.tied_path
+        }
+        if i < 64 and sig.invalidates & (u64(1) << i) is not 0 and arg < 64 { out.invalidates |= u64(1) << arg }
+        arg += 1
+    }
+    return out
+}
+
+/// The places the contract of `sig` invalidates, by the indices of a call's arguments.
+dv_declared_inval :: fn(sig: ^const sema.FnSig) -> []const DvInval needs Alloc {
+    out := list(DvInval);
+    arg: usize = 0;
+    for i, p in enumerate(sig.params) {
+        if p.generic is not null { continue }
+        for q in sig.inval_places {
+            if usize(q.param) is i { out.push(DvInval(arg: arg, path: q.path)) }
+        }
+        arg += 1
+    }
+    return out.items
+}
+
+/// How the contract of `sig` names what it invalidates through parameter `param`: the
+/// places as written (`r.buf, r.fields`).
+dv_inval_text :: fn(sig: ^const sema.FnSig, param: string) -> string needs Alloc {
+    out := list(u8);
+    for q in sig.inval_places {
+        if sig.params[q.param].name is not param { continue }
+        if out.len > 0 { out.extend(", ") }
+        out.extend(q.text)
+    }
+    if out.len is 0 { return param }
+    return out.items
+}
+
+/// The name of the parameter of `sig` that is argument `arg` of a call.
+pub dv_param_name :: fn(sig: ^const sema.FnSig, arg: usize) -> string {
+    n: usize = 0;
+    for p in sig.params {
+        if p.generic is not null { continue }
+        if n is arg { return p.name }
+        n += 1
+    }
+    return "?"
+}
+
+/// Whether `t` is the core `Allocator`.
+dv_is_allocator :: fn(s: ^Sema, t: Ty) -> bool {
+    .Adt(id, _) := s.tys.kind(t) else return false;
+    return s.tys.adt_name(id) is "Allocator" and s.l.modules[s.adts[id].module].is_prelude
+}
+
+/// Whether function `c` is one of the core library's allocation functions (§21.2).
+dv_allocates :: fn(s: ^Sema, c: u32) -> bool {
+    t := c;
+    if inst? := s.fns[c].instance { t = inst.template }
+    sig := &s.fns[t];
+    if not s.l.modules[sig.module].is_prelude { return false }
+    return sig.name in ("new", "make", "make_fill", "make_aligned", "dupe")
+}
+
+/// Whether the result of a function `#tied` to a parameter of type `t` can point into the
+/// memory the argument points to (§15.7): `t` is a pointer, and what it points to holds no
+/// pointer, so owns nothing the result could point into instead.
+dv_points_into :: fn(w: ^DvWalk, t: Ty) -> bool {
+    match w.s.tys.kind(t) {
+        .Ptr(_, inner) => .ManyPtr(_, inner) => .Slice(_, inner) => return not w.s.holds_pointer(inner),
+        .Rawptr => return true,
+        _ => return false,
+    }
+}
+
+/// Argument `x` of a call, evaluated: the anchors of its value, and the place whose memory
+/// the call can reach through it (the target of a pointer, or a struct passed by value).
+dv_arg :: fn(w: ^DvWalk, x: ^Expr, st: ^DvState) -> DvLoc needs Alloc {
+    b := dv_bare(x);
+    match b.kind {
+        .AddrOf(p) => .AddrOfTemp(p) => {
+            loc := w.dv_locate(p, st);
+            if .Local(l) := p.kind { return DvLoc(anchors: dv_whole(dv_local(l)), root: loc.root, path: loc.path) }
+            return loc
+        }
+        .Local(_) => .Field(_) => .Index(_) => if not dv_ptrish(w.s, b.ty) { return w.dv_locate(b, st) }
+        _ => {}
+    }
+    a := w.dv_value(x, st);
+    return DvLoc(anchors: a, root: dv_exact_root(a), path: empty_slice(u32))
+}
+
+/// A call of function `c` that is not a `free`: its contract ties its result and kills
+/// what it invalidates, after the arguments are evaluated (§15.7).
+dv_call :: fn(w: ^DvWalk, e: ^Expr, c: u32, args: []Expr, st0: DvState, out: ?^List(DvLeaf)) -> DvState needs Alloc {
+    st := st0;
+    k := dv_contract(w.s, c);
+    inferred: ?^const DvSummary = null;
+    if w.may and k.tied is null and k.invalidates is 0 and usize(dv_template(w.s, c)) < w.sums.len {
+        sum := &w.sums[dv_template(w.s, c)];
+        if sum.tied is not null or sum.inval.len > 0 {
+            inferred = sum;
+            k.tied = sum.tied;
+            for x in sum.inval {
+                if x.arg < 64 { k.invalidates |= u64(1) << x.arg.wrap(u32) }
+            }
+        }
+    }
+    result := w.dv_fresh(e);
+    killed: []const DvAnchor = empty_slice(DvAnchor);
+    forget: []const DvAnchor = empty_slice(DvAnchor);
+    first_inval: ?usize = null;
+    for i in 0..args.len {
+        is_tied := if t? := k.tied { t is i } else { false };
+        inval := i < 64 and k.invalidates & (u64(1) << i) is not 0;
+        if not is_tied and not inval {
+            if .Ptr(is_const, _) := w.s.tys.kind(args[i].ty) and not is_const {
+                // The callee may replace what the argument's target owns.
+                forget = dv_union(forget, w.dv_owned_below(w.dv_arg(&args[i], &st)))
+            } else {
+                st = w.dv_expr(&args[i], st, null)
+            }
+            continue
+        }
+        loc := w.dv_arg(&args[i], &st);
+        if is_tied and w.s.holds_pointer(e.ty) {
+            // The result points into what is owned at the argument's place; into the
+            // memory the argument points to only when that memory owns nothing (a slice of
+            // plain data, a pointer to an array of numbers). A struct passed by value is a
+            // copy, so the result points only into what it owns.
+            owned: []const DvAnchor = empty_slice(DvAnchor);
+            if r? := loc.root {
+                path := list(u32);
+                path.extend(loc.path);
+                path.extend(k.tied_path);
+                owned = dv_one(w.dv_owned_at(r, path.items))
+            }
+            result = if k.tied_path.len is 0 and w.dv_points_into(args[i].ty) { dv_union(dv_inexact(loc.anchors), owned) } else { owned }
+        }
+        if inval {
+            // The places below the argument that the callee was seen to change, or that
+            // its contract names.
+            places := if sum? := inferred { sum.inval } else { dv_declared_inval(k.sig) };
+            whole := inferred is null;
+            for x in places {
+                if x.arg is i and x.path.len > 0 { whole = false }
+            }
+            if not whole {
+                if r? := loc.root {
+                    for x in places {
+                        if x.arg is not i { continue }
+                        path := list(u32);
+                        path.extend(loc.path);
+                        path.extend(x.path);
+                        killed = dv_union(killed, w.dv_owned_under(r, path.items));
+                        w.dv_note_place(r, path.items)
+                    }
+                }
+            } else {
+                killed = dv_union(killed, w.dv_owned_below(loc));
+                if r? := loc.root { w.dv_note_place(r, loc.path) }
+            }
+            if first_inval is null { first_inval = i }
+        }
+    }
+    st = w.dv_forget(st, forget);
+    if killed.len > 0 {
+        i := first_inval or 0;
+        st = w.dv_kill(st, killed, DvKill(span: e.span, freed: false, local: 0, call: (name: k.sig.name, param: if inferred is null { dv_inval_text(k.sig, dv_param_name(k.sig, i)) } else { dv_param_name(k.sig, i) }), inferred: inferred is not null))
+    }
+    if w.regions.len > 0 and dv_allocates(w.s, c) {
+        result = dv_union(result, w.regions[w.regions.len - 1])
+    }
+    dv_leaf(out, e, result);
+    return st
+}
+
+/// Whether function `c` is `free`, `free_aligned` or `destroy` of the core library.
+dv_frees :: fn(s: ^Sema, c: u32) -> bool {
+    t := c;
+    if inst? := s.fns[c].instance { t = inst.template }
+    sig := &s.fns[t];
+    if not s.l.modules[sig.module].is_prelude { return false }
+    return sig.name in ("free", "free_aligned", "destroy")
+}

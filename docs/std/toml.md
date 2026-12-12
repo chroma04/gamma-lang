@@ -174,6 +174,14 @@ Variants:
 
 ## Functions
 
+### `parse`
+
+```gamma
+parse :: fn(text: string, max_depth: usize = 512) -> Error!Document needs Alloc
+```
+
+Parses the TOML document `text`.
+
 ### `position`
 
 ```gamma
@@ -340,14 +348,6 @@ deinit :: fn(d: ^Document)
 
 Releases the document's memory. The root and everything reached from it are invalid
 afterwards.
-
-### `parse`
-
-```gamma
-parse :: fn(text: string, max_depth: usize = 512) -> Error!Document needs Alloc
-```
-
-Parses the TOML document `text`.
 
 ### `write`
 

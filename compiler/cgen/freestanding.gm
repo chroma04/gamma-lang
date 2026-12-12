@@ -78,5 +78,3 @@ c_identifiers :: fn(code: string) -> hash_map.HashMap(string, bool) needs Alloc 
     }
     return out
 }
-
-source :: import "../source"

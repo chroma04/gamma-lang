@@ -1,0 +1,202 @@
+// Conditional, branch and parenthesis lint rules.
+
+if_expr :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) needs Alloc {
+    for br in i.branches {
+        w.cond(&br.cond, true);
+        for part in br.cond.parts {
+            if .Expr(x) := part {
+                if .Bool(v) := x.kind {
+                    msg := if v { "this condition is always true" } else { "this condition is always false: the branch never runs" };
+                    d := lint_diag(x.span, "constant-condition", msg);
+                    d.add_note("for a condition known at compile time, `when` leaves the other branch unchecked");
+                    w.push(d)
+                }
+            }
+        }
+        w.block(&br.block)
+    }
+    if els? := i.else_ {
+        match els {
+            .Block(b) => w.block(&b),
+            .Capture(name, body) => {
+                w.capture(name, body.kind is .Block(_));
+                w.expr(body)
+            }
+        }
+    }
+    w.needless_bool(e, i);
+    w.empty_branches(i);
+    w.collapsible_else(i);
+    w.identical_branches(i)
+}
+
+/// What a block of one statement gives, for `needless_bool`.
+Shape :: enum {
+    Value(bool),
+    Return(bool),
+}
+
+shape :: fn(b: ^const ast.Block) -> ?Shape {
+    if b.stmts.len is not 1 { return null }
+    .Expr(x) := b.stmts[0].kind else return null;
+    match x.kind {
+        .Bool(v) => return Shape.Value(v),
+        .Return(r) => {
+            v := r or return null;
+            .Bool(b2) := v.kind else return null;
+            return Shape.Return(b2)
+        }
+        _ => return null,
+    }
+}
+
+/// `if c { true } else { false }` is `c`.
+needless_bool :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) needs Alloc {
+    if i.branches.len is not 1 { return }
+    els := i.else_ or return;
+    .Block(els_block) := els else return;
+    br := &i.branches[0];
+    if br.cond.parts.len is not 1 { return }
+    .Expr(c) := br.cond.parts[0] else return;
+    prefix := "";
+    negate := false;
+    a := shape(&br.block) or return;
+    b := shape(&els_block) or return;
+    match a {
+        .Value(x) => {
+            .Value(y) := b else return;
+            if x is y { return }
+            negate = not x
+        }
+        .Return(x) => {
+            .Return(y) := b else return;
+            if x is y { return }
+            prefix = "return ";
+            negate = not x
+        }
+    }
+    if w.has_comment(br.block.span) or w.has_comment(els_block.span) { return }
+    t := w.text(c.span);
+    value := if negate { w.negation(c) } else { t };
+    msg := if negate { "this `if` gives the negation of its condition" } else { "this `if` gives the value of its condition" };
+    d := lint_diag(e.span, "needless-bool", msg);
+    d.add_fix(str.format("replace the `if` with `{}{}`", prefix, value), e.span, str.format("{}{}", prefix, value));
+    w.push(d)
+}
+
+/// `not c`, written with `is not` or `not in` when `c` is an `is` or `in` test.
+negation :: fn(w: ^const Walk, c: ^const ast.Expr) -> string needs Alloc {
+    if .Binary(op, lhs, rhs) := c.kind {
+        flipped: ?ast.BinOp = match op {
+            .Is => .IsNot,
+            .IsNot => .Is,
+            .In => .NotIn,
+            .NotIn => .In,
+            _ => null,
+        };
+        if f? := flipped { return str.format("{} {} {}", w.text(lhs.span), ast.binop_text(f), w.text(rhs.span)) }
+    }
+    return str.format("not {}", paren_unless_simple(c, w.text(c.span), true))
+}
+
+empty_branches :: fn(w: ^Walk, i: ^const ast.IfExpr) needs Alloc {
+    if i.branches.len is 1 and i.else_ is null {
+        then := &i.branches[0].block;
+        if then.stmts.len is 0 and not w.has_comment(then.span) {
+            w.push(lint_diag(then.span, "empty-branch", "this `if` has an empty body and no `else`"))
+        }
+    }
+    if els? := i.else_ {
+        if .Block(b) := els {
+            if b.stmts.len is 0 and not w.has_comment(b.span) {
+                prev := i.branches[i.branches.len - 1].block.span;
+                span := source.Span(file: b.span.file, lo: prev.hi, hi: b.span.hi);
+                d := lint_diag(b.span, "empty-branch", "this `else` is empty");
+                d.add_fix("remove the `else`", span, "");
+                w.push(d)
+            }
+        }
+    }
+}
+
+/// `else { if c { … } }` is `else if c { … }`.
+collapsible_else :: fn(w: ^Walk, i: ^const ast.IfExpr) needs Alloc {
+    els := i.else_ or return;
+    .Block(b) := els else return;
+    if b.stmts.len is not 1 { return }
+    .Expr(inner) := b.stmts[0].kind else return;
+    if inner.kind is not .If(_) { return }
+    d := lint_diag(b.span, "collapsible-else-if", "this `else` holds only an `if`: write `else if`");
+    file := b.span.file;
+    before := w.text(source.Span(file: file, lo: b.span.lo, hi: inner.span.lo));
+    after := w.text(source.Span(file: file, lo: inner.span.hi, hi: b.span.hi));
+    // Re-indenting must not touch the content of a multi-line raw string or block comment.
+    inner_text := w.text(inner.span);
+    if blank(before) and blank(after) and '`' not in inner_text and not str.contains(inner_text, "/*") {
+        t := dedent(inner_text, w.indent_of(inner.span), w.indent_of(b.span));
+        d.add_fix("merge the `else` and the `if`", b.span, t)
+    }
+    w.push(d)
+}
+
+blank :: fn(t: string) -> bool {
+    for c in t {
+        if not ascii.is_space(c) and c is not '{' and c is not '}' { return false }
+    }
+    return true
+}
+
+identical_branches :: fn(w: ^Walk, i: ^const ast.IfExpr) needs Alloc {
+    els := i.else_ or return;
+    .Block(b) := els else return;
+    if b.stmts.len is 0 { return }
+    first := normalize_space(w.text(b.span));
+    for br in i.branches {
+        if normalize_space(w.text(br.block.span)) is not first { return }
+    }
+    span := i.branches[0].block.span;
+    d := lint_diag(span, "identical-branches", "every branch of this `if` does the same");
+    d.add_label(b.span, "the same as this `else`");
+    w.push(d)
+}
+
+/// The words of `s` separated by single spaces.
+normalize_space :: fn(s: string) -> string needs Alloc {
+    out := list(u8);
+    for word in str.fields(s) {
+        if out.len > 0 { out.push(' ') }
+        out.extend(word)
+    }
+    return out.items
+}
+
+/// Reports parentheses around the whole of `e` where none are needed. `head`: `e`
+/// is in the head of `if`, `while`, `for` or `match`, where a construct with a `{`
+/// must stay parenthesized (§A.7 rule 4).
+paren_at :: fn(w: ^Walk, what: string, e: ^const ast.Expr, head: bool) needs Alloc {
+    .Paren(inner) := e.kind else return;
+    // Inside parentheses, newlines do not end the expression (§2.8).
+    t := w.text(e.span);
+    if '\n' in t or (head and '{' in t) { return }
+    file := e.span.file;
+    d := lint_diag(e.span, "unnecessary-parens", str.format("unnecessary parentheses around {}", what));
+    edits := [2]diag.Edit(
+        diag.Edit(span: source.Span(file: file, lo: e.span.lo, hi: inner.span.lo), text: ""),
+        diag.Edit(span: source.Span(file: file, lo: inner.span.hi, hi: e.span.hi), text: ""),
+    );
+    d.add_fix_edits("remove the parentheses", edits[..]);
+    w.push(d)
+}
+
+/// Whether the text at `span` holds a comment.
+has_comment :: fn(w: ^const Walk, span: source.Span) -> bool => str.contains(w.text(span), "//")
+
+/// The indentation of the line `span` starts on.
+indent_of :: fn(w: ^const Walk, span: source.Span) -> usize {
+    src := w.sm.file(span.file).text;
+    start := usize(span.lo);
+    while start > 0 and src[start - 1] is not '\n' { start -= 1 }
+    n: usize = 0;
+    while start + n < src.len and src[start + n] in (' ', '\t') { n += 1 }
+    return n
+}

@@ -139,7 +139,7 @@ archive_dependencies_are_downloaded_locked_and_verified :: fn(t: ^kit.T) -> kit.
     try expect_field(t, lock, "util", "source", str.format("url+{}", url));
     try expect_field(t, lock, "util", "archive", str.format("sha256:{}", hash));
     checksum := try field(t, lock, "util", "checksum");
-    try t.check(starts_with(checksum, "sha256:"), "checksum {}", checksum);
+    try t.check(checksum.starts_with("sha256:"), "checksum {}", checksum);
     try t.check(lock_field(lock, "util", "rev") is null, "an archive has a revision in gamma.lock");
     // Nothing is downloaded again, and the lock can be enforced.
     out = try w.ok("app", [_]string("run", "."));
@@ -240,7 +240,7 @@ archive_subdirectories_add_and_bad_archives :: fn(t: ^kit.T) -> kit.Fail!() need
     try w.put("app2/main.gm", "inner :: import \"inner\"\nmain :: fn() needs Out {\n    print(\"{}\\n\", inner.value())\n}\n");
     _ = try w.ok("app2", [_]string("add", "inner", "--url", url, "--sha256", hash, "--subdir", "pkgs/inner"));
     manifest := w.get("app2/gamma.toml");
-    try t.check(starts_with(manifest, "# my app\n"), "{}", manifest);
+    try t.check(manifest.starts_with("# my app\n"), "{}", manifest);
     try t.expect_contains(
         "the manifest",
         manifest,

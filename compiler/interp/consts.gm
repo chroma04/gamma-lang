@@ -66,7 +66,7 @@ value_bytes :: fn(m: ^Machine, span: source.Span, v: tir.Value, t: Ty, out: []u8
         .Some(x) => {
             inner := m.opt_inner(t);
             try m.value_bytes(span, x^, inner, out, off);
-            if not cgen.nullable_pointer(m.s, inner) { out[us(off + m.offsets(t)[1])] = 1 }
+            if not m.s.is_nullable_pointer(inner) { out[us(off + m.offsets(t)[1])] = 1 }
         }
         .Ok(x) => try m.value_bytes(span, x^, m.res_types(t).ok, out, off + m.offsets(t)[1]),
         .Err(x) => {

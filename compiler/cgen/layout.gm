@@ -2,29 +2,29 @@
 // field offsets); this file adds the target and what the Fil-C build needs to know.
 
 /// The target the generated code is for.
-pub Target :: loader.Target
+Target :: loader.Target
 
-pub ptr_bits :: fn(t: ^const Target) -> u32 => loader.ptr_bits(t)
+ptr_bits :: fn(t: ^const Target) -> u32 => loader.ptr_bits(t)
 
 /// A size, an alignment and the offsets of the fields (`sema.Layout`).
-pub Layout :: sema.Layout
+Layout :: sema.Layout
 
 /// The layouts of the program's types for a target.
-pub Layouts :: struct {
-    pub target: Target,
+Layouts :: struct {
+    target: Target,
     s: ^Sema,
 }
 
-pub layouts :: fn(s: ^Sema, t: Target) -> Layouts => Layouts(target: t, s: s)
+layouts :: fn(s: ^Sema, t: Target) -> Layouts => Layouts(target: t, s: s)
 
 /// True for the pointer kinds whose optional uses address 0 as null (§5.12).
-pub nullable_pointer :: fn(s: ^const Sema, t: Ty) -> bool => s.is_nullable_pointer(t)
+nullable_pointer :: fn(s: ^const Sema, t: Ty) -> bool => s.is_nullable_pointer(t)
 
-pub layout_of :: fn(lay: ^Layouts, t: Ty) -> Layout needs Alloc => lay.s.layout(t)
+layout_of :: fn(lay: ^Layouts, t: Ty) -> Layout needs Alloc => lay.s.layout(t)
 
-pub size_of :: fn(lay: ^Layouts, t: Ty) -> u64 needs Alloc => lay.s.layout(t).size
+size_of :: fn(lay: ^Layouts, t: Ty) -> u64 needs Alloc => lay.s.layout(t).size
 
-pub align_of :: fn(lay: ^Layouts, t: Ty) -> u64 needs Alloc => lay.s.layout(t).align
+align_of :: fn(lay: ^Layouts, t: Ty) -> u64 needs Alloc => lay.s.layout(t).align
 
 /// Whether a value of `t` may hold a pointer (only Fil-C builds need to know).
 may_hold_pointers :: fn(lay: ^Layouts, t: Ty) -> bool needs Alloc {

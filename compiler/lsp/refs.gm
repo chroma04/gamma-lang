@@ -42,7 +42,7 @@ declaration_at :: fn(rq: ^Request, file: source.FileId, off: u32) -> string!Targ
 
 /// Refuses declarations outside the package being edited.
 check_editable :: fn(rq: ^const Request, t: ^const Target) -> ?string needs Alloc + Env + Fs {
-    if load.starts_with(t.loc.path, load.canonical_path(driver.std_root())) {
+    if load.starts_with(t.loc.path, load.canonical_path(load.std_root())) {
         return str.format("cannot rename `{}`: it is part of the standard library", t.name)
     }
     roots := package_roots(rq.dir);
@@ -307,7 +307,6 @@ check_clashes :: fn(rq: ^Request, t: ^const Target, found: ^const Found, new_nam
     return null
 }
 
-driver :: import "../driver"
 fs :: import "std/fs"
 load :: import "../load"
 source :: import "../source"

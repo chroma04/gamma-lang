@@ -133,7 +133,7 @@ hold_temp_array :: fn(cx: ^FnCx, v: ^Expr) -> struct { hold: tir.Stmt, local: ^E
 }
 
 /// `{ hold; s }`: the slice `s` of a hidden local, after the assignment that fills it.
-held :: fn(s: ^Sema, hold: tir.Stmt, sl: ^Expr) -> ^Expr needs Alloc {
+held :: fn(_s: ^Sema, hold: tir.Stmt, sl: ^Expr) -> ^Expr needs Alloc {
     stmts := list(tir.Stmt);
     stmts.push(hold);
     return block_typed(sl.ty, stmts.items, sl, sl.span)

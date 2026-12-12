@@ -11,7 +11,6 @@
 //! release; `docs/primer.md` and `gamma-spec.md` in the repository, `doc_path`).
 
 arena :: import "std/arena"
-driver :: import "../driver"
 load :: import "../load"
 fs :: import "std/fs"
 str :: import "std/str"
@@ -218,7 +217,7 @@ is_continuation :: fn(b: u8) -> bool => b >= 0x80 and b < 0xC0
 /// The path of a documentation file: `doc/<installed>` next to the standard library in an
 /// installation, or else `<in_repo>` relative to the repository root, two levels above it.
 doc_path :: fn(installed, in_repo: string) -> string needs Alloc + Env + Fs {
-    std := driver.std_root();
+    std := load.std_root();
     path := load.join(load.join(load.join(std, ".."), "doc"), installed);
     if load.is_file(path) { return path }
     return load.join(load.join(load.join(std, ".."), ".."), in_repo)

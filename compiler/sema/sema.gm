@@ -1,12 +1,8 @@
 //! Semantic analysis: name resolution and the checking of declarations.
 //!
-//! Analysis is demand-driven. Each top-level
-//! declaration is resolved the first time something needs it (`resolve_decl`); a
-//! declaration requested while it is being resolved is a dependency cycle (§3.4).
-//!
-//! gamma checks declarations so far: what each top-level binding denotes (a type, an
-//! effect, a function signature, a constant, …), as `gamma decls` shows it. Where it meets
-//! a construct it cannot check yet it reports so (`unsupported`).
+//! Analysis is demand-driven. Each top-level declaration is resolved the first time
+//! something needs it (`resolve_decl`); a declaration requested while it is being
+//! resolved is a dependency cycle (§3.4).
 
 ast :: import "../ast"
 bigint :: import "../bigint"
@@ -887,42 +883,41 @@ report_cycle :: fn(s: ^Sema, id: usize) needs Alloc {
     for c in cycle { s.set_state(c, .Done(.Error)) }
 }
 
-compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
-    decl := s.l.decls[id];
-    item := decl.item;
-    module := decl.module;
-    name := decl.name;
-    .Binding(b) := item.kind else return .Error;
-    global := false;
-    thread_local := false;
-    fuel: ?u64 = null;
-    hints: ?ast.Attribute = null;
-    inline := false;
-    hint_set := FnHint(fn_id: 0, inline: null, cold: false, fast_math: false);
-    align_attr: ?ast.Attribute = null;
-    export: ?struct { sym: string, span: source.Span } = null;
-    callconv: ?struct { win64: bool, span: source.Span } = null;
-    trap_hook: ?source.Span = null;
-    contracts := list(ast.Attribute);
-    for attr in item.attrs {
+DeclAttrs :: struct {
+    global: bool = false,
+    thread_local: bool = false,
+    fuel: ?u64 = null,
+    hints: ?ast.Attribute = null,
+    inline: bool = false,
+    hint_set: FnHint,
+    align_attr: ?ast.Attribute = null,
+    export: ?struct { sym: string, span: source.Span } = null,
+    callconv: ?struct { win64: bool, span: source.Span } = null,
+    trap_hook: ?source.Span = null,
+    contracts: List(ast.Attribute),
+}
+
+parse_decl_attrs :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute) -> DeclAttrs needs Load {
+    out := DeclAttrs(hint_set: FnHint(fn_id: 0, inline: null, cold: false, fast_math: false), contracts: list(ast.Attribute));
+    for attr in attrs {
         match attr.name.name {
-            "global" => { global = true }
+            "global" => { out.global = true }
             // `#global #align(n)` (§20.2); on anything else, an error below.
             "align" => {
-                if align_attr is null {
-                    align_attr = attr
+                if out.align_attr is null {
+                    out.align_attr = attr
                 } else {
                     s.error(attr.span, "`#align` goes directly before a `struct`, `enum` or `union` literal (§20.2)")
                 }
             }
-            "thread_local" => { thread_local = true }
+            "thread_local" => { out.thread_local = true }
             // `#fuel(n)` raises the step budget of this declaration's evaluations (§17.3).
             "fuel" => {
                 ok := false;
                 if args? := attr.args and args.len is 1 {
                     if r? := s.try_untyped(module, &args[0]) and .Ok(.Int(i)) := r and i.is_positive() {
                         if n? := i.to_u64() {
-                            fuel = n;
+                            out.fuel = n;
                             ok = true
                         }
                     }
@@ -933,36 +928,36 @@ compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
                 ok := false;
                 if args? := attr.args and args.len is 1 and .Str(lit) := args[0].kind {
                     if not lit.bytes.utf8_valid() { s.unsupported(args[0].span, "symbol names with special characters") }
-                    export = (sym: lit.bytes, span: attr.span);
+                    out.export = (sym: lit.bytes, span: attr.span);
                     ok = true
                 }
                 if not ok { s.error(attr.span, "`#export` takes the symbol name: `#export(\"sym\")`") }
             }
             "trap_hook" => {
                 if args? := attr.args and args.len > 0 { s.error(attr.span, "`#trap_hook` takes no arguments") }
-                trap_hook = attr.span
+                out.trap_hook = attr.span
             }
             "callconv" => {
-                if callconv is not null { s.error(attr.span, "a function has one calling convention") }
-                callconv = null;
-                if w? := s.callconv_attr(&attr) { callconv = (win64: w, span: attr.span) }
+                if out.callconv is not null { s.error(attr.span, "a function has one calling convention") }
+                out.callconv = null;
+                if w? := s.callconv_attr(&attr) { out.callconv = (win64: w, span: attr.span) }
             }
             // Inlining hints (§11.10) do not change the meaning of a program.
             "inline" => "noinline" => "cold" => "fast_math" => {
                 if attr.name.name in ("inline", "noinline") {
-                    inline = attr.name.name is "inline";
-                    hint_set.inline = inline
+                    out.inline = attr.name.name is "inline";
+                    out.hint_set.inline = out.inline
                 } else if attr.name.name is "cold" {
-                    hint_set.cold = true
+                    out.hint_set.cold = true
                 } else {
-                    hint_set.fast_math = true
+                    out.hint_set.fast_math = true
                 }
-                hints = attr
+                out.hints = attr
             }
             // Read by `gamma lint`.
             "allow" => s.check_allow_attr(&attr),
             // Contracts on what a call does to its arguments' memory (§15.7).
-            "tied" => "invalidates" => contracts.push(attr),
+            "tied" => "invalidates" => out.contracts.push(attr),
             // Uses of the declaration warn.
             "deprecated" => {
                 ok := true;
@@ -976,10 +971,61 @@ compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
             other => s.error(attr.span, str.format("unknown attribute `#{}` (§20.2)", other)),
         }
     }
-    if thread_local and not global { s.error(name.span, "`#thread_local` applies only to a `#global`") }
+    return out
+}
+
+apply_decl_attrs :: fn(s: ^Sema, da: ^DeclAttrs, v: DeclValue) needs Load {
+    if c? := da.callconv {
+        match v {
+            .Fn(f) => s.apply_callconv(f, c.win64, c.span),
+            .Error => {}
+            _ => s.error(c.span, "`#callconv` applies only to a function, a foreign function or a `^fn` type"),
+        }
+    }
+    if h? := da.hints {
+        if .Fn(f) := v and da.inline { s.inline_fns.push(InlineFn(fn_id: f, span: h.span)) }
+        if .Fn(f) := v {
+            da.hint_set.fn_id = f;
+            s.fn_hints.push(da.hint_set)
+        }
+        if v is not .Fn(_) and v is not .Error {
+            s.error(h.span, str.format("`#{}` applies only to a function (§20.2)", h.name.name))
+        }
+    }
+    if span? := da.trap_hook {
+        match v {
+            .Fn(f) => s.trap_hook_fn(f, span),
+            .Error => {}
+            _ => s.error(span, "`#trap_hook` applies only to a function"),
+        }
+    }
+    if e? := da.export {
+        match v {
+            .Fn(f) => s.export_fn(f, e.sym, e.span),
+            .Error => {}
+            _ => s.error(e.span, "`#export` applies only to a function"),
+        }
+    }
+    for attr in da.contracts {
+        match v {
+            .Fn(f) => s.apply_contract(f, &attr),
+            .Error => {}
+            _ => s.error(attr.span, str.format("`#{}` applies only to a function (§15.7)", attr.name.name)),
+        }
+    }
+}
+
+compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
+    decl := s.l.decls[id];
+    item := decl.item;
+    module := decl.module;
+    name := decl.name;
+    .Binding(b) := item.kind else return .Error;
+    da := s.parse_decl_attrs(module, item.attrs);
+    if da.thread_local and not da.global { s.error(name.span, "`#thread_local` applies only to a `#global`") }
     global_align: ?u64 = null;
-    if a? := align_attr {
-        if global {
+    if a? := da.align_attr {
+        if da.global {
             global_align = s.attr_power_of_two(module, &a)
         } else {
             s.error(a.span, "`#align` goes directly before a `struct`, `enum` or `union` literal, or on a `#global` (§20.2)")
@@ -987,54 +1033,17 @@ compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
     }
     v: DeclValue = .Error;
     saved_fuel := s.fuel;
-    s.fuel = fuel or STEP_BUDGET;
-    if global {
+    s.fuel = da.fuel or STEP_BUDGET;
+    if da.global {
         v = s.declare_global(module, name, &b);
         if .Global(ty) := v {
-            s.globals.push(GlobalInfo(decl: id, name: name.name, ty: ty, module: module, init: b.init, thread_local: thread_local, link_name: null, align: global_align))
+            s.globals.push(GlobalInfo(decl: id, name: name.name, ty: ty, module: module, init: b.init, thread_local: da.thread_local, link_name: null, align: global_align))
         }
     } else {
         v = s.compute_binding(id, module, name, &b)
     }
     s.fuel = saved_fuel;
-    if c? := callconv {
-        match v {
-            .Fn(f) => s.apply_callconv(f, c.win64, c.span),
-            .Error => {}
-            _ => s.error(c.span, "`#callconv` applies only to a function, a foreign function or a `^fn` type"),
-        }
-    }
-    if h? := hints {
-        if .Fn(f) := v and inline { s.inline_fns.push(InlineFn(fn_id: f, span: h.span)) }
-        if .Fn(f) := v {
-            hint_set.fn_id = f;
-            s.fn_hints.push(hint_set)
-        }
-        if v is not .Fn(_) and v is not .Error {
-            s.error(h.span, str.format("`#{}` applies only to a function (§20.2)", h.name.name))
-        }
-    }
-    if span? := trap_hook {
-        match v {
-            .Fn(f) => s.trap_hook_fn(f, span),
-            .Error => {}
-            _ => s.error(span, "`#trap_hook` applies only to a function"),
-        }
-    }
-    if e? := export {
-        match v {
-            .Fn(f) => s.export_fn(f, e.sym, e.span),
-            .Error => {}
-            _ => s.error(e.span, "`#export` applies only to a function"),
-        }
-    }
-    for attr in contracts {
-        match v {
-            .Fn(f) => s.apply_contract(f, &attr),
-            .Error => {}
-            _ => s.error(attr.span, str.format("`#{}` applies only to a function (§15.7)", attr.name.name)),
-        }
-    }
+    s.apply_decl_attrs(&da, v);
     return v
 }
 

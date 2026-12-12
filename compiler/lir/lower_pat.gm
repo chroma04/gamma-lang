@@ -1,0 +1,162 @@
+// Lowering `match` and patterns to LIR.
+
+// ---------------------------------------------------------------------------------
+
+/// `match`: `end: { a0: { tests of arm 0 (failing: leave a0); body; break end } a1: { … }
+/// … no arm }`.
+match_expr :: fn(lw: ^Lw, e: ^Expr, scrutinee: ^Expr, arms: []tir.Arm) -> Value needs Alloc {
+    res := lw.result_for(e);
+    p := lw.operand_place(scrutinee) or return lw.escape(e);
+    end := lw.label();
+    body := lw.region(fn() {
+        for arm in arms {
+            fail := lw.label();
+            insts := lw.region(fn() {
+                lw.pattern(arm.pat, p, fail);
+                if g? := arm.guard {
+                    v := lw.expr(g);
+                    lw.emit(.BrIf(v, true, fail), g.span)
+                }
+                lw.store_result(res, arm.body);
+                if not lw.diverges(arm.body) { lw.emit(.Br(end), arm.body.span) }
+            });
+            lw.emit(.Block(fail, insts), arm.pat.span)
+        }
+        lw.emit(.NoArm, e.span)
+    });
+    lw.emit(.Block(end, body), e.span);
+    return lw.read_result(res, e.ty, e.span)
+}
+
+/// Tests the value at `p` against `pat`, leaving block `fail` if it does not match, and
+/// binds the pattern's locals.
+pattern :: fn(lw: ^Lw, pat: ^tir.Pat, p: Place, fail: u32) needs Alloc {
+    s := lw.s;
+    bool_ty := s.tys.bool_ty();
+    match pat.kind {
+        .Wild => {}
+        .Bind(l) => {
+            if s.layout(pat.ty).size is 0 { return }
+            v := lw.load(p, pat.ty, pat.span);
+            lw.emit(.Store(local_place(l), v), pat.span)
+        }
+        .Const(c) => {
+            v := lw.load(p, pat.ty, pat.span);
+            k := lw.expr(c);
+            d := lw.temp(bool_ty);
+            lw.emit(.Eq(d, false, v, k), pat.span);
+            lw.emit(.BrIf(.Temp(d), true, fail), pat.span)
+        }
+        .Range(lo, hi, inclusive) => {
+            v := lw.load(p, pat.ty, pat.span);
+            a := lw.int_value(pat.ty, lo) or {
+                lw.escape_pattern(pat, p, fail);
+                return
+            };
+            b := lw.int_value(pat.ty, hi) or {
+                lw.escape_pattern(pat, p, fail);
+                return
+            };
+            ge := lw.temp(bool_ty);
+            lw.emit(.Bin(ge, .Ge, v, a), pat.span);
+            lw.emit(.BrIf(.Temp(ge), true, fail), pat.span);
+            le := lw.temp(bool_ty);
+            lw.emit(.Bin(le, if inclusive { .Le } else { .Lt }, v, b), pat.span);
+            lw.emit(.BrIf(.Temp(le), true, fail), pat.span)
+        }
+        .Null => {
+            d := lw.temp(bool_ty);
+            lw.emit(.IsPresent(d, p, false), pat.span);
+            lw.emit(.BrIf(.Temp(d), false, fail), pat.span)
+        }
+        .Some(q) => {
+            d := lw.temp(bool_ty);
+            lw.emit(.IsPresent(d, p, false), pat.span);
+            lw.emit(.BrIf(.Temp(d), true, fail), pat.span);
+            lw.pattern(q, project(p, .Payload(0, q.ty)), fail)
+        }
+        .Ok(q) => .Err(q) => {
+            d := lw.temp(bool_ty);
+            lw.emit(.IsPresent(d, p, true), pat.span);
+            lw.emit(.BrIf(.Temp(d), pat.kind is .Ok(_), fail), pat.span);
+            lw.pattern(q, project(p, .Payload(lw.payload_off(pat.ty), q.ty)), fail)
+        }
+        .Variant(v, payload) => {
+            d := lw.temp(bool_ty);
+            lw.emit(.TagIs(d, p, v), pat.span);
+            lw.emit(.BrIf(.Temp(d), true, fail), pat.span);
+            if q? := payload { lw.pattern(q, project(p, .Payload(lw.payload_off(pat.ty), q.ty)), fail) }
+        }
+        .Fields(fs) => {
+            if lw.is_bits(pat.ty) {
+                // Each field is taken out of the struct into a local of its own.
+                whole := lw.load(p, pat.ty, pat.span);
+                for x in fs {
+                    d := lw.temp(x.pat.ty);
+                    lw.emit(.BitsGet(d, whole, x.index), pat.span);
+                    l := lw.synthetic(x.pat.ty);
+                    lw.emit(.Store(local_place(l), .Temp(d)), pat.span);
+                    lw.pattern(x.pat, local_place(l), fail)
+                }
+                return
+            }
+            offs := s.layout(pat.ty).offsets;
+            for x in fs {
+                off: u64 = if usize(x.index) < offs.len { offs[x.index] } else { 0 };
+                lw.pattern(x.pat, project(p, .Field(x.index, off)), fail)
+            }
+        }
+        .Or(alts) => {
+            // `ok: { alt0: { tests (failing: leave alt0); break ok } … ; break fail }`.
+            ok := lw.label();
+            body := lw.region(fn() {
+                for q in alts {
+                    next := lw.label();
+                    insts := lw.region(fn() {
+                        lw.pattern(q, p, next);
+                        lw.emit(.Br(ok), q.span)
+                    });
+                    lw.emit(.Block(next, insts), q.span)
+                }
+                lw.emit(.Br(fail), pat.span)
+            });
+            lw.emit(.Block(ok, body), pat.span)
+        }
+    }
+}
+
+/// The low 64 bits of `i` in two's complement: an integer of at most 64 bits as a word.
+int_bits :: fn(i: bigint.Int) -> ?u64 => bigint.bits128(i).wrap(u64)
+
+/// The offset of the payload in an optional, result or union of type `t`.
+payload_off :: fn(lw: ^Lw, t: Ty) -> u64 needs Alloc {
+    // An optional's value comes first, then its flag (none for a nullable pointer).
+    if lw.s.tys.kind(t) is .Optional(_) { return 0 }
+    offs := lw.s.layout(t).offsets;
+    return if offs.len > 1 { offs[1] } else { 0 }
+}
+
+/// The integer `i` as a constant of type `t`, if it is a word.
+int_value :: fn(lw: ^Lw, t: Ty, i: bigint.Int) -> ?Value needs Alloc {
+    if not lw.s.tys.is_integer(t) { return null }
+    if lw.s.layout(t).size > 8 { return .Big(t, bigint.bits128(i)) }
+    v := int_bits(i) or return null;
+    return lw.word(t, v)
+}
+
+/// A pattern this lowering does not test itself: a `match` of the one arm, evaluated
+/// whole, whose value says whether it matched (and which binds the pattern's locals).
+escape_pattern :: fn(lw: ^Lw, pat: ^tir.Pat, p: Place, fail: u32) needs Alloc {
+    bool_ty := lw.s.tys.bool_ty();
+    v := lw.load(p, pat.ty, pat.span);
+    l := lw.synthetic(pat.ty);
+    lw.emit(.Store(local_place(l), v), pat.span);
+    scrut := tir.mk(pat.ty, .Local(l), pat.span);
+    arms := list(tir.Arm);
+    arms.push(tir.Arm(pat: pat, guard: null, body: tir.mk(bool_ty, .Bool(true), pat.span)));
+    wild := tir.mk_pat(pat.ty, .Wild, pat.span);
+    arms.push(tir.Arm(pat: wild, guard: null, body: tir.mk(bool_ty, .Bool(false), pat.span)));
+    m := tir.mk(bool_ty, .Match(scrut, arms.items), pat.span);
+    matched := lw.escape(m);
+    lw.emit(.BrIf(matched, true, fail), pat.span)
+}

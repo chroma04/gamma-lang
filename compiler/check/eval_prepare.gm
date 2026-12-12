@@ -15,7 +15,7 @@ prepare :: fn(s: ^Sema, e: ^Expr) -> bool needs Load {
         consts := list(^Expr);
         ok := true;
         param: ?^Expr = null;
-        visit(x, fn(n: ^Expr) {
+        tir.visit(x, fn(n: ^Expr) {
             if s.tys.mentions_error(n.ty) { ok = false }
             match n.kind {
                 .ValueParam(_) => { param = n }

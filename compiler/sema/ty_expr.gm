@@ -539,7 +539,7 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
 }
 
 /// The function type of a signature.
-pub fn_ty :: fn(s: ^const Sema, f: ^const FnSig) -> types.FnTy needs Alloc {
+pub fn_ty :: fn(_s: ^const Sema, f: ^const FnSig) -> types.FnTy needs Alloc {
     params := list(Ty);
     for p in f.params { params.push(p.ty) }
     return types.FnTy(params: params.items, ret: f.ret, effects: f.effects, win64: f.win64)

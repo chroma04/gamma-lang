@@ -53,6 +53,25 @@ up to a limit. Bodies may be sent with `Content-Length` or chunked; the library 
 
 ## Structs
 
+### `Reply`
+
+```gamma
+Reply :: struct {
+    pub status: u16,
+    pub reason: string,
+    pub headers: Headers,
+    pub body: []const u8,
+    // private fields omitted
+}
+```
+
+A reply from a server. Release it with `deinit`.
+
+Fields:
+
+- `status`: The status code: 200, 404, …
+- `reason`: The reason phrase after the code, such as `OK`; servers may send any text.
+
 ### `Header`
 
 ```gamma
@@ -89,25 +108,6 @@ Fields:
 
 - `head`: The request or status line and the header fields together.
 - `body`: The body.
-
-### `Reply`
-
-```gamma
-Reply :: struct {
-    pub status: u16,
-    pub reason: string,
-    pub headers: Headers,
-    pub body: []const u8,
-    // private fields omitted
-}
-```
-
-A reply from a server. Release it with `deinit`.
-
-Fields:
-
-- `status`: The status code: 200, 404, …
-- `reason`: The reason phrase after the code, such as `OK`; servers may send any text.
 
 ### `Request`
 
@@ -192,14 +192,6 @@ instead, and the server goes on.
 
 ## Functions
 
-### `find`
-
-```gamma
-find :: fn(h: Headers, name: string) -> ?string
-```
-
-The value of the first field named `name` (in any case), if there is one.
-
 ### `deinit`
 
 ```gamma
@@ -245,6 +237,14 @@ read_reply :: fn(s: net.Socket, method: string, limits: Limits = Limits()) -> Er
 
 Reads the reply to a request sent on `s` with `send_request`: the second half of
 `request`. `method` is the request's, since the reply to `HEAD` has no body.
+
+### `find`
+
+```gamma
+find :: fn(h: Headers, name: string) -> ?string
+```
+
+The value of the first field named `name` (in any case), if there is one.
 
 ### `add_header`
 

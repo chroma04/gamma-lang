@@ -31,7 +31,7 @@ pub BitField :: sema.BitField
 
 pub BitsLayout :: sema.BitsLayout
 
-pub CTypes :: struct {
+CTypes :: struct {
     pub s: ^Sema,
     pub lay: Layouts,
     /// Blob typedefs needed, by name.
@@ -134,7 +134,7 @@ adt_of :: fn(ty: ^const CTypes, t: Ty) -> ^const sema.AdtInfo {
 // Layouts and representations
 // ---------------------------------------------------------------------------------
 
-pub size :: fn(ty: ^CTypes, t: Ty) -> u64 needs Alloc => ty.lay.size_of(t)
+size :: fn(ty: ^CTypes, t: Ty) -> u64 needs Alloc => ty.lay.size_of(t)
 
 align :: fn(ty: ^CTypes, t: Ty) -> u64 needs Alloc => ty.lay.align_of(t)
 

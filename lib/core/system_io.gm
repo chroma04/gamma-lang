@@ -1,0 +1,226 @@
+// The default handlers of `In`, `Clock` and `Rand` (§12.9), installed around `main`.
+
+SystemIoHandlers :: struct {}
+
+/// The result of a system read or write: a count, or an error code.
+io_result :: fn(n: i64) -> IoError!usize {
+    if n >= 0 { return n.to(usize) }
+    return !io_error(n)
+}
+
+/// The result of a system call as it is: a handle or a value that uses all 63 bits (a file
+/// offset, or fields packed above the low 32 bits), never narrowed to `usize`; or an error.
+io_value :: fn(n: i64) -> IoError!i64 {
+    if n >= 0 { return n }
+    return !io_error(n)
+}
+
+/// The error of the negative result `n` of a system call.
+io_error :: fn(n: i64) -> IoError {
+    if n <= -1000 { return .Other((-1000 - n).to(i32)) }
+    e: IoError = match -1 - n {
+        0 => .NotFound,
+        1 => .PermissionDenied,
+        2 => .AlreadyExists,
+        3 => .WouldBlock,
+        4 => .Interrupted,
+        5 => .BrokenPipe,
+        6 => .ConnectionReset,
+        7 => .InvalidInput,
+        8 => .UnexpectedEof,
+        9 => .NoSpace,
+        10 => .ConnectionRefused,
+        11 => .TimedOut,
+        _ => .Unsupported,
+    };
+    return e
+}
+
+handler In for SystemIoHandlers {
+    read(self, buf) => io_result(@sys_read(buf)),
+    terminal(self) => system_terminal(0),
+}
+
+// Whether standard stream `fd` is a terminal, and its size.
+system_terminal :: fn(fd: i32) -> ?TermSize {
+    n := @term_size(fd);
+    if n < 0 { return null }
+    return TermSize(columns: (n >> 32).wrap(u32), rows: (n & 0xffff_ffff).wrap(u32))
+}
+
+handler Clock for SystemIoHandlers {
+    now(self) => Instant(ns: @clock_now()),
+    wall(self) => @clock_wall(),
+    sleep(self, d) => @clock_sleep(d.ns),
+}
+
+handler Rand for SystemIoHandlers {
+    fill(self, buf) => @rand_fill(buf),
+}
+
+/// The result of a system call that produces nothing.
+io_unit :: fn(n: i64) -> IoError!() {
+    _ = try io_value(n);
+    return
+}
+
+/// The kind a system call reports (0 file, 1 directory, 2 symbolic link).
+kind_from :: fn(code: i64) -> FileKind {
+    return match code {
+        0 => .File,
+        1 => .Dir,
+        2 => .Symlink,
+        _ => .Other,
+    }
+}
+
+/// A timeout as the system calls take it: nanoseconds, 0 for none.
+timeout_ns :: fn(d: ?Duration) -> u64 {
+    if t? := d { return t.ns.max(1) }
+    return 0
+}
+
+handler Fs for SystemIoHandlers {
+    open(self, path, o) => {
+        flags: u32 = 0;
+        if o.read { flags |= 1 }
+        if o.write { flags |= 2 }
+        if o.append { flags |= 4 }
+        if o.create { flags |= 8 }
+        if o.truncate { flags |= 16 }
+        if o.exclusive { flags |= 32 }
+        h := try io_value(@fs_open(path, flags));
+        return File(handle: h)
+    }
+    close(self, f) => { _ = @fs_close(f.handle) }
+    read(self, f, buf) => io_result(@fs_read(f.handle, buf)),
+    write(self, f, bytes) => io_result(@fs_write(f.handle, bytes)),
+    seek(self, f, offset, from) => {
+        n := try io_value(@fs_seek(f.handle, offset, from.tag().to(u32)));
+        return n.to(u64)
+    }
+    stat(self, path) => {
+        out: [4]i64 = ---;
+        _ = try io_value(@fs_stat(path, out[..]));
+        return FileInfo(size: out[0].to(u64), kind: kind_from(out[1]), modified: out[2], mode: out[3].to(u32))
+    }
+    lstat(self, path) => {
+        out: [4]i64 = ---;
+        _ = try io_value(@fs_lstat(path, out[..]));
+        return FileInfo(size: out[0].to(u64), kind: kind_from(out[1]), modified: out[2], mode: out[3].to(u32))
+    }
+    remove(self, path) => io_unit(@fs_remove(path)),
+    rename(self, from, to) => io_unit(@fs_rename(from, to)),
+    make_dir(self, path) => io_unit(@fs_make_dir(path)),
+    remove_dir(self, path) => io_unit(@fs_remove_dir(path)),
+    open_dir(self, path) => {
+        h := try io_value(@fs_open_dir(path));
+        return Dir(handle: h)
+    }
+    next_entry(self, d, buf) => {
+        // The length in the low 32 bits, the kind above them.
+        r := @fs_next_entry(d.handle, buf);
+        if r < 0 { return !io_error(r) }
+        if r is 0 { return null }
+        return DirEntry(len: (r & 0xffff_ffff).wrap(usize), kind: kind_from(r >> 32))
+    }
+    close_dir(self, d) => { _ = @fs_close_dir(d.handle) }
+    truncate(self, f, size) => io_unit(@fs_truncate(f.handle, size)),
+    sync(self, f) => io_unit(@fs_sync(f.handle)),
+    cwd(self, buf) => io_result(@fs_cwd(buf)),
+    canonical(self, path, buf) => io_result(@fs_canonical(path, buf)),
+    read_link(self, path, buf) => io_result(@fs_read_link(path, buf)),
+    symlink(self, target, path) => io_unit(@fs_symlink(target, path)),
+    set_mode(self, path, mode) => io_unit(@fs_set_mode(path, mode)),
+    set_modified(self, path, ns) => io_unit(@fs_set_modified(path, ns)),
+}
+
+handler Net for SystemIoHandlers {
+    connect(self, host, port) => {
+        h := try io_value(@net_connect(host, port));
+        return Socket(handle: h)
+    }
+    listen(self, host, port) => {
+        h := try io_value(@net_listen(host, port));
+        return Listener(handle: h)
+    }
+    local_port(self, l) => {
+        p := try io_result(@net_local_port(l.handle));
+        return p.to(u16)
+    }
+    accept(self, l) => {
+        h := try io_value(@net_accept(l.handle));
+        return Socket(handle: h)
+    }
+    send(self, s, bytes) => io_result(@net_send(s.handle, bytes)),
+    recv(self, s, buf) => io_result(@net_recv(s.handle, buf)),
+    close(self, s) => { _ = @net_close(s.handle) }
+    close_listener(self, l) => { _ = @net_close(l.handle) }
+    shutdown(self, s, how) => io_unit(@net_shutdown(s.handle, how.tag().to(u32))),
+    set_timeouts(self, s, recv, send) => io_unit(@net_set_timeouts(s.handle, timeout_ns(recv), timeout_ns(send))),
+    peer(self, s, buf) => io_result(@net_peer(s.handle, buf)),
+}
+
+/// The flags of `@proc_spawn` for the options: two bits per standard stream (stdin from bit 0,
+/// stdout from bit 2, stderr from bit 4: 0 inherit, 1 null, 2 pipe), 64 if the environment
+/// starts empty, 128 for a process group and 256 if `program` names the file to run.
+stdio_flags :: fn(o: SpawnOptions) -> u32 {
+    flags := o.stdin.tag().wrap(u32) | (o.stdout.tag().wrap(u32) << 2) | (o.stderr.tag().wrap(u32) << 4);
+    if o.clear_env { flags |= 64 }
+    if o.group { flags |= 128 }
+    if o.program is not null { flags |= 256 }
+    return flags
+}
+
+handler Proc for SystemIoHandlers {
+    spawn(self, argv, o) => {
+        if argv.len is 0 { return !.InvalidInput }
+        dir := o.dir or "";
+        program := o.program or "";
+        h := try io_value(@proc_launch(argv, o.env, dir, program, stdio_flags(o)));
+        return Child(handle: h)
+    }
+    write(self, c, bytes) => io_result(@proc_write_in(c.handle, bytes)),
+    close_in(self, c) => { _ = @proc_close_in(c.handle) }
+    read(self, c, buf) => {
+        n := try io_value(@proc_read_out(c.handle, buf));
+        if n is 0 { return null }
+        from: Stream = if (n >> 32) is 0 { .Stdout } else { .Stderr };
+        return Chunk(from: from, len: (n & 0xffff_ffff).to(usize))
+    }
+    wait(self, c) => {
+        n := try io_value(@proc_wait(c.handle));
+        status: ExitStatus = if (n >> 32) is 0 { .Exited((n & 0xffff_ffff).wrap(u32)) } else { .Signaled((n & 0xffff_ffff).wrap(i32)) };
+        return status
+    }
+    try_wait(self, c) => {
+        n := try io_value(@proc_try_wait(c.handle));
+        if (n >> 33) is not 0 { return null }
+        status: ExitStatus = if (n >> 32) is 0 { .Exited((n & 0xffff_ffff).wrap(u32)) } else { .Signaled((n & 0xffff_ffff).wrap(i32)) };
+        return status
+    }
+    kill(self, c) => io_unit(@proc_kill(c.handle)),
+}
+
+/// The effects whose default handlers `system_io()` gives: `with SystemIo: system_io()`.
+pub SystemIo :: In + Clock + Rand + Fs + Net + Proc
+
+/// The default handlers of `In`, `Clock`, `Rand`, `Fs`, `Net` and `Proc`, for code that starts
+/// without handlers: a new thread, or a function exported to C (§19.4, §19.6). Install them
+/// with `with SystemIo: system_io()`.
+pub system_io :: fn() -> SystemIoHandlers => SystemIoHandlers()
+
+SystemOutput :: struct {}
+
+handler Out for SystemOutput {
+    write(self, bytes) => @sys_write(1, bytes),
+    terminal(self) => system_terminal(1),
+}
+
+handler Err for SystemOutput {
+    write(self, bytes) => @sys_write(2, bytes),
+    terminal(self) => system_terminal(2),
+}
+
+/// The default handlers of `Out` and `Err`: standard output and standard error.
+pub system_output :: fn() -> SystemOutput => SystemOutput()

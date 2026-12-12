@@ -1,0 +1,105 @@
+// std/http: HTTP/1.1 client.
+
+// ---------------------------------------------------------------------------------
+// The client
+// ---------------------------------------------------------------------------------
+
+/// A reply from a server. Release it with `deinit`.
+pub Reply :: struct {
+    /// The status code: 200, 404, …
+    pub status: u16,
+    /// The reason phrase after the code, such as `OK`; servers may send any text.
+    pub reason: string,
+    pub headers: Headers,
+    pub body: []const u8,
+    head: Head,
+    content: List(u8),
+}
+
+/// Releases the reply's memory; its strings are no longer valid.
+#invalidates(r)
+pub deinit :: fn(r: ^Reply) {
+    deinit_head(&r.head);
+    r.content.deinit()
+}
+
+/// Sends a `GET` request for the absolute `http` URL `target` and reads the reply.
+pub get :: fn(target: string, limits: Limits = Limits()) -> Error!Reply needs Alloc + Net {
+    return request("GET", target, empty_slice(Header), empty_slice(u8), limits)
+}
+
+/// Sends a request with the `method`, header fields and body given to the absolute `http`
+/// URL `target`, and reads the reply. The library adds `Host`, `Connection: close` and,
+/// when there is a body or the method is `POST` or `PUT`, `Content-Length`; `headers`
+/// must not contain those.
+pub request :: fn(method: string, target: string, headers: []const Header, body: []const u8, limits: Limits = Limits()) -> Error!Reply needs Alloc + Net {
+    u := url.parse(target) or e => return !.Url(e);
+    scheme := u.scheme or return !.UnsupportedUrl;
+    host := u.host or return !.UnsupportedUrl;
+    if not str.eq_ignore_case(scheme, "http") or host.len is 0 { return !.UnsupportedUrl }
+    port := u.port or 80;
+    s := Net.connect(host, port) or e => return !.Io(e);
+    defer Net.close(s);
+    try send_request(s, method, u, headers, body);
+    return read_reply(s, method, limits)
+}
+
+/// Writes a request to an open connection: the first half of `request`, for connections
+/// you manage yourself. `u` gives the host and the target (its path and query).
+pub send_request :: fn(s: net.Socket, method: string, u: url.Url, headers: []const Header, body: []const u8) -> Error!() needs Alloc + Net {
+    out := list(u8);
+    defer out.deinit();
+    out.extend(method);
+    out.push(' ');
+    out.extend(if u.path.len is 0 { "/" } else { u.path });
+    if q? := u.query {
+        out.push('?');
+        out.extend(q)
+    }
+    out.extend(" HTTP/1.1\r\nHost: ");
+    host := u.host or "";
+    ipv6 := host.index_of(':') is not null;
+    if ipv6 { out.push('[') }
+    out.extend(host);
+    if ipv6 { out.push(']') }
+    if p? := u.port { out.write(":{}", p) }
+    out.extend("\r\nConnection: close\r\n");
+    if body.len > 0 or method is "POST" or method is "PUT" { out.write("Content-Length: {}\r\n", body.len) }
+    for h in headers {
+        assert(valid_field(h), "http.request: a header field with a line break or a bad name");
+        out.write("{}: {}\r\n", h.name, h.value)
+    }
+    out.extend("\r\n");
+    out.extend(body);
+    net.send_all(s, out.items) or e => return !.Io(e);
+    return
+}
+
+/// Reads the reply to a request sent on `s` with `send_request`: the second half of
+/// `request`. `method` is the request's, since the reply to `HEAD` has no body.
+pub read_reply :: fn(s: net.Socket, method: string, limits: Limits = Limits()) -> Error!Reply needs Alloc + Net {
+    carry := list(u8);                           // bytes read after an interim reply
+    defer carry.deinit();
+    while true {
+        h := try read_head(s, limits.head, carry.items);
+        errdefer deinit_head(&h);
+        // The status line: HTTP/1.x SP code SP reason.
+        line := h.start;
+        if not line.starts_with("HTTP/1.") or line.len < 12 or line[8] is not ' ' { return !.BadMessage("not an HTTP/1.x status line") }
+        status := str.parse_int(u16, line[9..12]) or return !.BadMessage("a malformed status code");
+        if status < 100 or status > 999 or (line.len > 12 and line[12] is not ' ') { return !.BadMessage("a malformed status code") }
+        if status >= 100 and status < 200 {
+            // An interim reply (100 Continue, 103 Early Hints): the real one follows.
+            carry.clear();
+            carry.extend(h.raw[h.leftover..]);
+            deinit_head(&h);
+            continue
+        }
+        headers := Headers(items: h.fields.items);
+        how := if method is "HEAD" or status is 204 or status is 304 { Framing.None } else { try framing(headers, .UntilClose, limits.body) };
+        content := list(u8);
+        errdefer content.deinit();
+        try body_of(s, &h, how, limits.body, &content);
+        return Reply(status: status, reason: if line.len > 13 { line[13..] } else { "" }, headers: headers, body: content.items, head: h, content: content)
+    }
+}

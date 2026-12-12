@@ -1,0 +1,130 @@
+// std/big: decimal and radix text conversion.
+
+// ---------------------------------------------------------------------------------
+// Text
+// ---------------------------------------------------------------------------------
+
+DIGITS :: "0123456789abcdefghijklmnopqrstuvwxyz"
+
+// The largest power of `base` that fits in a limb, and its exponent.
+chunk :: fn(base: u32) -> struct { power: u64, digits: usize } {
+    p := u128(base);
+    k: usize = 1;
+    while p * u128(base) <= u128(@max_value(u64)) {
+        p *= u128(base);
+        k += 1
+    }
+    return (power: p.wrap(u64), digits: k)
+}
+
+/// Appends `a` in `base` (2 to 36, lowercase letters above 9; a trap otherwise) to
+/// `out`, with a `-` before a negative number.
+pub write :: fn(a: Int, out: ^List(u8), base: u32 = 10) needs Alloc {
+    if base < 2 or base > 36 { trap("std/big: base out of range") }
+    if a.limbs.len is 0 { return out.push('0') }
+    if a.negative { out.push('-') }
+    c := chunk(base);
+    // Divide a copy by the chunk power; the remainders are the chunks, last first.
+    work := clone(a);
+    defer work.deinit();
+    parts := empty(a.alloc);
+    defer parts.deinit();
+    parts.reserve(a.limbs.len * 64 / c.digits + 1);
+    while work.limbs.len > 0 { parts.push(div_limb(&work, c.power)) }
+    out.reserve(parts.len * c.digits);
+    i := parts.len;
+    first := true;
+    while i > 0 {
+        i -= 1;
+        v := parts[i];
+        digits: [64]u8 = ---;
+        n: usize = 0;
+        while v > 0 {
+            digits[n] = DIGITS[v % u64(base)];
+            v /= u64(base);
+            n += 1
+        }
+        if not first {
+            for _ in n..c.digits { out.push('0') }
+        }
+        while n > 0 {
+            n -= 1;
+            out.push(digits[n])
+        }
+        first = false
+    }
+    return
+}
+
+/// `a` in `base` (as `write` gives it), in new memory from the current allocator.
+pub to_string :: fn(a: Int, base: u32 = 10) -> string needs Alloc {
+    out := list(u8);
+    write(a, &out, base);
+    return out.into_slice()
+}
+
+digit_value :: fn(c: u8) -> u32 {
+    if c >= '0' and c <= '9' { return u32(c - '0') }
+    if c >= 'a' and c <= 'z' { return u32(c - 'a') + 10 }
+    if c >= 'A' and c <= 'Z' { return u32(c - 'A') + 10 }
+    return 99
+}
+
+/// The integer written in `text` in `base` (2 to 36; a trap otherwise): an optional `+`
+/// or `-`, then digits, letters for those above 9 in either case, with single `_`
+/// allowed between digits. Nothing else is accepted, not even blanks.
+pub parse :: fn(text: string, base: u32 = 10) -> ParseError!Int needs Alloc {
+    if base < 2 or base > 36 { trap("std/big: base out of range") }
+    i: usize = 0;
+    negative := false;
+    if text.len > 0 and (text[0] is '+' or text[0] is '-') {
+        negative = text[0] is '-';
+        i = 1
+    }
+    if i >= text.len { return !.Syntax(text.len) }
+    c := chunk(base);
+    z := new();
+    // Gather up to c.digits digits at a time: z = z * base^k + value.
+    acc: u64 = 0;
+    mult: u64 = 1;
+    count: usize = 0;
+    while i < text.len {
+        ch := text[i];
+        if ch is '_' {
+            if count is 0 or i + 1 >= text.len or digit_value(text[i + 1]) >= base {
+                z.deinit();
+                return !.Syntax(i)
+            }
+            i += 1;
+            continue
+        }
+        d := digit_value(ch);
+        if d >= base {
+            z.deinit();
+            return !.Syntax(i)
+        }
+        acc = acc * u64(base) + u64(d);
+        mult *= u64(base);
+        count += 1;
+        if count % c.digits is 0 {
+            push_digits(&z, mult, acc);
+            acc = 0;
+            mult = 1
+        }
+        i += 1
+    }
+    if mult > 1 {
+        push_digits(&z, mult, acc)
+    }
+    z.negative = negative;
+    norm(&z);
+    return z
+}
+
+// z = z * mult + value.
+push_digits :: fn(z: ^Int, mult: u64, value: u64) needs Alloc {
+    mul_limb(z, mult);
+    one := [1]u64(value);
+    if value > 0 { mag_add(z, one[..]) }
+    return
+}

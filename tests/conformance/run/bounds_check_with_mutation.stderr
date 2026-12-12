@@ -1,0 +1,2 @@
+trap: index 13 out of bounds for length 3
+  at tests/conformance/run/bounds_check_with_mutation.gm:15:16

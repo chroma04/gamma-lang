@@ -1,0 +1,129 @@
+// std/time/zone: TZif binary format parser.
+
+// ---------------------------------------------------------------------------------
+// TZif
+// ---------------------------------------------------------------------------------
+
+be32 :: fn(d: []const u8, p: usize) -> u32 => bytes.read_int(u32, d[p..], .Big)
+
+be64 :: fn(d: []const u8, p: usize) -> u64 => bytes.read_int(u64, d[p..], .Big)
+
+Header :: struct {
+    version: u8,
+    at: usize,
+    isut: usize,
+    isstd: usize,
+    leap: usize,
+    timecnt: usize,
+    typecnt: usize,
+    charcnt: usize,
+}
+
+read_header :: fn(d: []const u8, at: usize) -> ZoneError!Header {
+    if at > d.len or d.len - at < 44 { return !.Invalid(d.len) }
+    if d[at] is not 'T' or d[at + 1] is not 'Z' or d[at + 2] is not 'i' or d[at + 3] is not 'f' { return !.Invalid(at) }
+    v := d[at + 4];
+    if v is not 0 and v is not '2' and v is not '3' and v is not '4' { return !.Invalid(at + 4) }
+    h := Header(
+        version: v,
+        at: at,
+        isut: usize(be32(d, at + 20)),
+        isstd: usize(be32(d, at + 24)),
+        leap: usize(be32(d, at + 28)),
+        timecnt: usize(be32(d, at + 32)),
+        typecnt: usize(be32(d, at + 36)),
+        charcnt: usize(be32(d, at + 40)),
+    );
+    if h.typecnt is 0 { return !.Invalid(at + 36) }
+    if h.charcnt is 0 { return !.Invalid(at + 40) }
+    if h.isut is not 0 and h.isut is not h.typecnt { return !.Invalid(at + 20) }
+    if h.isstd is not 0 and h.isstd is not h.typecnt { return !.Invalid(at + 24) }
+    return h
+}
+
+// The size of the data block that follows a header. The counts are below 2^32, so this
+// cannot overflow a 64-bit `usize`; on a narrower one the check against the data length
+// would see a wrapped value, hence the `end < body` test in `parse`.
+block_len :: fn(h: Header, wide: bool) -> usize {
+    tw: usize = if wide { 8 } else { 4 };
+    lw: usize = if wide { 12 } else { 8 };
+    return h.timecnt * tw + h.timecnt + h.typecnt * 6 + h.charcnt + h.leap * lw + h.isstd + h.isut
+}
+
+// Fills the tables of `z` (already allocated to the sizes in `h`) from the block at `body`.
+fill :: fn(z: ^Zone, d: []const u8, h: Header, body: usize, wide: bool) -> ZoneError!() {
+    tw: usize = if wide { 8 } else { 4 };
+    for i in 0..h.timecnt {
+        p := body + i * tw;
+        t: i64 = if wide { be64(d, p).wrap(i64) } else { i64(be32(d, p).wrap(i32)) };
+        if i > 0 and t <= z.times[i - 1] { return !.Invalid(p) }
+        z.times[i] = t
+    }
+    ipos := body + h.timecnt * tw;
+    for i in 0..h.timecnt {
+        v := d[ipos + i];
+        if usize(v) >= h.typecnt { return !.Invalid(ipos + i) }
+        z.idx[i] = v
+    }
+    tpos := ipos + h.timecnt;
+    cpos := tpos + h.typecnt * 6;
+    z.abbrs[0..h.charcnt].copy_from(d[cpos..cpos + h.charcnt]);
+    for i in 0..h.typecnt {
+        p := tpos + i * 6;
+        off := be32(d, p).wrap(i32);
+        if off is @min_value(i32) { return !.Invalid(p) }
+        if d[p + 4] > 1 { return !.Invalid(p + 4) }
+        ai := usize(d[p + 5]);
+        if ai >= h.charcnt { return !.Invalid(p + 5) }
+        e := ai;
+        while e < h.charcnt and z.abbrs[e] is not 0 { e += 1 }
+        if e >= h.charcnt { return !.Invalid(cpos + ai) }
+        z.types[i] = LType(off: off, dst: d[p + 4], abbr_start: ai.to(u32), abbr_len: (e - ai).to(u32))
+    }
+    return
+}
+
+/// A zone from the bytes of a TZif file (RFC 8536 versions 1 to 4). The data is copied and
+/// may be freed afterwards. Version 2 and later files are read from their 64-bit block
+/// and footer, version 1 files from their 32-bit one. The footer, a POSIX TZ string (see
+/// `from_tz_string`), gives the rule for instants after the last transition. Leap second
+/// records and the standard/wall and UT/local indicators are skipped.
+///
+/// `Invalid(i)` is the byte offset in `data` of the field that is wrong (the length of
+/// `data` if it ends too early): the magic or version, a count that is zero where it must
+/// not be, transitions out of order, a type index or abbreviation index out of range, or
+/// a footer that is not a rule.
+pub parse :: fn(data: []const u8) -> ZoneError!Zone needs Alloc {
+    h1 := try read_header(data, 0);
+    h := h1;
+    wide := false;
+    if h1.version is not 0 {
+        h = try read_header(data, 44 + block_len(h1, false));
+        wide = true
+    }
+    body := h.at + 44;
+    end := body + block_len(h, wide);
+    if end > data.len or end < body { return !.Invalid(data.len) }
+    rule := no_rule();
+    if wide {
+        if end >= data.len or data[end] is not '\n' { return !.Invalid(end) }
+        j := end + 1;
+        while j < data.len and data[j] is not '\n' { j += 1 }
+        if j >= data.len { return !.Invalid(data.len) }
+        footer := data[end + 1..j];
+        if footer.len > 0 {
+            rule = parse_rule(footer) or e => { return !.Invalid(end + 1 + e) }
+        }
+    }
+    z := empty_zone();
+    z.alloc = Alloc.current();
+    try give_rule(&z, rule, h.charcnt);
+    z.times = alloc_slice(i64, h.timecnt);
+    z.idx = alloc_slice(u8, h.timecnt);
+    z.types = alloc_slice(LType, h.typecnt);
+    fill(&z, data, h, body, wide) or e => {
+        deinit(&z);
+        return !e
+    };
+    return z
+}

@@ -14,41 +14,8 @@ pub Loc :: struct {
     hi: u32,
 }
 
-/// The order of paths: name by name, as `Path` compares components.
-path_less :: fn(a, b: string) -> bool {
-    i: usize = 0;
-    j: usize = 0;
-    while true {
-        // The next name of each, skipping empty names and `.`.
-        ai := next_name(a, &i);
-        bj := next_name(b, &j);
-        if ai is null { return bj is not null }
-        if bj is null { return false }
-        x := ai or "";
-        y := bj or "";
-        if x is not y { return x < y }
-    }
-}
-
-next_name :: fn(p: string, at: ^usize) -> ?string {
-    while at^ < p.len {
-        start := at^;
-        // A leading `/` is the root: it sorts before every name.
-        if start is 0 and p[0] is '/' {
-            at^ = 1;
-            return "/"
-        }
-        end := start;
-        while end < p.len and p[end] is not '/' { end += 1 }
-        at^ = end + 1;
-        name := p[start..end];
-        if name.len > 0 and name is not "." { return name }
-    }
-    return null
-}
-
 loc_less :: fn(a, b: ^const Loc) -> bool {
-    if a.path is not b.path { return path_less(a.path, b.path) }
+    if a.path is not b.path { return load.path_less(a.path, b.path) }
     if a.lo is not b.lo { return a.lo < b.lo }
     return a.hi < b.hi
 }
@@ -179,7 +146,7 @@ stamp :: fn(dirs: []const string, overlays: []const load.Overlay) -> u64 needs A
     for dir in dirs {
         h = fnv(h, dir);
         names := module_files_in(dir, overlays);
-        names.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^));
+        names.items.sort_by(fn(x, y: ^const string) -> bool => load.path_less(x^, y^));
         for f in names {
             h = fnv(h, f);
             if t? := load.overlay_text(overlays, f) {
@@ -284,7 +251,7 @@ module_dirs :: fn(roots: []const string, overlays: []const load.Overlay) -> List
         if skip or d in dirs { continue }
         dirs.push(d)
     }
-    dirs.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^));
+    dirs.items.sort_by(fn(x, y: ^const string) -> bool => load.path_less(x^, y^));
     dirs.truncate(dirs.items.dedup());
     return dirs
 }
@@ -309,7 +276,7 @@ facts :: fn(ws: ^Workspace, dir: string, overlays: []const load.Overlay) -> ^Mod
     primary: ?string = null;
     for f in module_files_in(dir, overlays) {
         if p? := primary {
-            if path_less(f, p) { primary = f }
+            if load.path_less(f, p) { primary = f }
         } else {
             primary = f
         }
@@ -325,7 +292,7 @@ facts :: fn(ws: ^Workspace, dir: string, overlays: []const load.Overlay) -> ^Mod
 store :: fn(ws: ^Workspace, dir: string, a: ^Analysis, overlays: []const load.Overlay) -> ^ModuleFacts needs Alloc + Env + Fs {
     f := facts_of(a, dir);
     // The standard library is taken to stay as it is.
-    std := load.canonical_path(driver.std_root());
+    std := load.canonical_path(load.std_root());
     dirs := list(string);
     for kv in a.files.entries() {
         d := dir_of(kv.key);
@@ -357,15 +324,14 @@ found_text :: fn(f: ^const Found, path: string) -> ?string {
 }
 
 test "paths order by component" {
-    expect(path_less("/a/b", "/a-b"));
-    expect(not path_less("/a-b", "/a/b"));
-    expect(path_less("/a/b", "/a/b/c"));
-    expect(not path_less("/a/./b", "/a/b"));
-    expect(path_less("/a/b", "/a/c"))
+    expect(load.path_less("/a/b", "/a-b"));
+    expect(not load.path_less("/a-b", "/a/b"));
+    expect(load.path_less("/a/b", "/a/b/c"));
+    expect(not load.path_less("/a/./b", "/a/b"));
+    expect(load.path_less("/a/b", "/a/c"))
 }
 
 arena :: import "std/arena"
-driver :: import "../driver"
 fs :: import "std/fs"
 hash_map :: import "std/collections/hash_map"
 ide :: import "../ide"

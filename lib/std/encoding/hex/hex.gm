@@ -15,6 +15,8 @@
 //! written, or append to a `List(u8)`. Nothing else allocates, and nothing performs
 //! effects.
 
+ascii :: import "std/ascii"
+
 /// Why decoding failed.
 pub DecodeError :: enum {
     /// A byte that is not a hexadecimal digit, at this offset in the input.
@@ -32,14 +34,6 @@ pub AppendError :: enum {
 digit :: fn(d: u8, upper: bool) -> u8 {
     if d < 10 { return '0' + d }
     return (if upper { 'A' } else { 'a' }) + (d - 10)
-}
-
-// The value of the digit `c` (either case), or 255.
-value :: fn(c: u8) -> u8 {
-    if c >= '0' and c <= '9' { return c - '0' }
-    if c >= 'a' and c <= 'f' { return c - 'a' + 10 }
-    if c >= 'A' and c <= 'F' { return c - 'A' + 10 }
-    return 255
 }
 
 /// Encodes `src` into `dst`, which must hold `2 * src.len` bytes (a trap otherwise), with
@@ -66,7 +60,7 @@ pub encode_append :: fn(out: ^List(u8), src: []const u8, upper: bool) needs Allo
 // Checks that `src` is made of digit pairs.
 check :: fn(src: string) -> DecodeError!() {
     for i in 0..src.len {
-        if value(src[i]) is 255 { return !.InvalidByte(i) }
+        if ascii.hex_value(src[i]) is null { return !.InvalidByte(i) }
     }
     if src.len % 2 is not 0 { return !.OddLength }
     return
@@ -80,7 +74,9 @@ pub decode :: fn(src: string, dst: []u8) -> DecodeError![]u8 {
     try check(src);
     n := src.len / 2;
     for i in 0..n {
-        dst[i] = (value(src[2 * i]) << 4) | value(src[2 * i + 1])
+        hi := ascii.hex_value(src[2 * i]) or 0;
+        lo := ascii.hex_value(src[2 * i + 1]) or 0;
+        dst[i] = (hi << 4) | lo
     }
     return dst[0..n]
 }
@@ -91,7 +87,9 @@ pub decode_append :: fn(out: ^List(u8), src: string) -> AppendError!() needs All
     try check(src);
     out.reserve(src.len / 2);
     for i in 0..src.len / 2 {
-        out.push((value(src[2 * i]) << 4) | value(src[2 * i + 1]))
+        hi := ascii.hex_value(src[2 * i]) or 0;
+        lo := ascii.hex_value(src[2 * i + 1]) or 0;
+        out.push((hi << 4) | lo)
     }
     return
 }

@@ -436,7 +436,7 @@ pub value_type :: fn(f: ^const Func, v: Value) -> Ty => match v {
 }
 
 /// The function `levels` frames out from `f` (whose locals an upvar of `f` reaches).
-ancestor :: fn(s: ^const Sema, f: u32, levels: u32) -> ?u32 {
+pub ancestor :: fn(s: ^const Sema, f: u32, levels: u32) -> ?u32 {
     at := f;
     for _ in 0..levels {
         if usize(at) >= s.defs.len { return null }
@@ -446,14 +446,14 @@ ancestor :: fn(s: ^const Sema, f: u32, levels: u32) -> ?u32 {
 }
 
 /// What a pointer of type `t` points to: the pointee of `^T`, the element of `[^]T`.
-pointee :: fn(s: ^const Sema, t: Ty) -> ?Ty => match s.tys.kind(t) {
+pub pointee :: fn(s: ^const Sema, t: Ty) -> ?Ty => match s.tys.kind(t) {
     .Ptr(_, x) => x,
     .ManyPtr(_, x) => x,
     _ => null,
 }
 
 /// The type of field `i` of a struct, tuple, `#c_union` or slice (its pointer and length).
-field_type :: fn(s: ^Sema, t: Ty, i: u32) -> ?Ty needs Alloc {
+pub field_type :: fn(s: ^Sema, t: Ty, i: u32) -> ?Ty needs Alloc {
     match s.tys.kind(t) {
         .Tuple(elems, _) => return if usize(i) < elems.len { elems[i] } else { null },
         .Slice(is_const, elem) => return if i is 0 { s.tys.intern(.ManyPtr(is_const, elem)) } else { s.tys.usize_ty() },

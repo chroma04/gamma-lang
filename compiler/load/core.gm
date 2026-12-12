@@ -13,12 +13,16 @@ CoreModule :: struct {
 /// The source files of the core library are named `<core>/NAME.gm` in messages.
 CORE_PREFIX :: "<core>/"
 
+/// Additional source files that belong to the `"core"` prelude module alongside
+/// `prelude.gm`, loaded in a fixed order when present.
+PRELUDE_PARTS :: [6]string("system_io", "iter", "alloc", "test_runner", "test_fs", "test_net")
+
 /// Loads the core library from `dir`, the directory of its sources, with the `target`
 /// module for the loader's target in build mode `mode` (a variant of
 /// `target.Mode`). Returns whether it could be read.
 pub load_core :: fn(l: ^Loader, dir: string, mode: string) -> bool needs Alloc + Fs {
     l.mode = mode;
-    prelude := l.load_core_module(dir, "prelude", "core") or return false;
+    prelude := l.load_prelude_module(dir) or return false;
     l.collect_whens(prelude);
     l.prelude = prelude;
     l.load_target_module(prelude, mode);
@@ -43,15 +47,34 @@ pub load_core :: fn(l: ^Loader, dir: string, mode: string) -> bool needs Alloc +
     return true
 }
 
-load_core_module :: fn(l: ^Loader, dir: string, file: string, name: string) -> ?usize needs Alloc + Fs {
+load_prelude_module :: fn(l: ^Loader, dir: string) -> ?usize needs Alloc + Fs {
+    files := list(ast.File);
+    first := l.read_core_file(dir, "prelude") or return null;
+    files.push(first);
+    for part in PRELUDE_PARTS {
+        path := join(dir, str.format("{}.gm", part));
+        if is_file(path) {
+            f := l.read_core_file(dir, part) or return null;
+            files.push(f)
+        }
+    }
+    m := l.add_module("core", files.items);
+    l.modules[m].is_prelude = true;
+    return m
+}
+
+read_core_file :: fn(l: ^Loader, dir: string, file: string) -> ?ast.File needs Alloc + Fs {
     path := join(dir, str.format("{}.gm", file));
     text := fs.read_all(path) or e => {
         l.diags.report(source.DUMMY, str.format("cannot read {}: {}", path, describe_read_error(e)));
         return null
     };
-    parsed := l.parse_text(str.format("{}{}.gm", CORE_PREFIX, file), text);
-    m := l.add_core_module(name, parsed);
-    return m
+    return l.parse_text(str.format("{}{}.gm", CORE_PREFIX, file), text)
+}
+
+load_core_module :: fn(l: ^Loader, dir: string, file: string, name: string) -> ?usize needs Alloc + Fs {
+    parsed := l.read_core_file(dir, file) or return null;
+    return l.add_core_module(name, parsed)
 }
 
 add_core_module :: fn(l: ^Loader, name: string, file: ast.File) -> usize needs Alloc {

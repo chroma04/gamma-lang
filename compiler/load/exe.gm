@@ -109,16 +109,20 @@ clone :: fn(bytes: []const u8) -> string needs Alloc {
 }
 
 /// Whether `prog` is a file in a `PATH` directory (on Windows, with `.exe` appended too).
-pub program_on_path :: fn(prog: string) -> bool needs Alloc + Env + Fs {
-    path := Env.var("PATH") or return false;
+pub find_on_path :: fn(prog: string) -> ?string needs Alloc + Env + Fs {
+    path := Env.var("PATH") or return null;
     for dir in str.split(path, PATH_SEP) {
-        if is_file(join(dir, prog)) { return true }
+        p := join(dir, prog);
+        if is_file(p) { return p }
         when @target.os is .Windows {
-            if is_file(join(dir, str.format("{}.exe", prog))) { return true }
+            exe := join(dir, str.format("{}.exe", prog));
+            if is_file(exe) { return exe }
         }
     }
-    return false
+    return null
 }
+
+pub program_on_path :: fn(prog: string) -> bool needs Alloc + Env + Fs => find_on_path(prog) is not null
 
 /// The C compiler to use when `CC` is unset, if it is not `cc`: on Windows, where MinGW-w64
 /// installations differ in which of these they provide, the first of `cc`, `gcc` and

@@ -1,0 +1,125 @@
+// Identifier naming conventions and case conversion for `gamma lint`.
+
+// --- naming ---
+
+top_level_name :: fn(w: ^Walk, name: ast.Ident, b: ^const ast.Binding) needs Alloc {
+    inner := b.init;
+    while true {
+        .Attributed(_, i) := inner.kind else break;
+        inner = i
+    }
+    match inner.kind {
+        .Struct(_) => .Union(_) => .Effect(_) => w.check_name(name, .Upper, "type"),
+        .Fn(_) => w.check_name(name, .Snake, "function"),
+        .Import(_) => w.check_name(name, .Snake, "import"),
+        _ => {}
+    }
+    // The members of a `#c_union` mirror a C union's (§5.11.1).
+    c_union := false;
+    if .Attributed(attrs, _) := b.init.kind {
+        for a in attrs {
+            if a.name.name is "c_union" { c_union = true }
+        }
+    }
+    match inner.kind {
+        .Struct(s) => w.fields(s.members),
+        .Union(u) => if not c_union { w.variants(u.members) }
+        .Effect(e) => {
+            for op in e.ops { w.check_name(op.name, .Snake, "operation") }
+        }
+        _ => {}
+    }
+}
+
+fields :: fn(w: ^Walk, members: []const ast.StructMember) needs Alloc {
+    for m in members {
+        match m {
+            .Field(f) => {
+                for n in f.names { w.check_name(n, .Snake, "field") }
+            }
+            .When(wh) => {
+                w.fields(wh.then);
+                w.fields(wh.else_ or empty_slice(ast.StructMember))
+            }
+        }
+    }
+}
+
+variants :: fn(w: ^Walk, members: []const ast.UnionMember) needs Alloc {
+    for m in members {
+        match m {
+            .Variant(v) => w.check_name(v.name, .Upper, "variant"),
+            .Spread(_) => {}
+            .When(wh) => {
+                w.variants(wh.then);
+                w.variants(wh.else_ or empty_slice(ast.UnionMember))
+            }
+        }
+    }
+}
+
+check_name :: fn(w: ^Walk, name: ast.Ident, case: Case, what: string) needs Alloc {
+    s := name.name;
+    // `T.f`: the type's name is checked where the type is declared.
+    if dot? := s.index_of('.') { s = s[dot + 1..] }
+    while s.len > 0 and s[0] is '_' { s = s[1..] }
+    if s.len is 0 or case.accepts(s) { return }
+    want := match case {
+        .Upper => "UpperCamelCase",
+        .Snake => "snake_case",
+        .Any => "snake_case, SCREAMING_SNAKE_CASE or UpperCamelCase",
+    };
+    d := lint_diag(name.span, "naming", str.format("the {} `{}` is not written in {}", what, name.name, want));
+    d.add_note(str.format("write `{}`", case.convert(s)));
+    w.push(d)
+}
+
+// --- cases ---
+
+is_upper :: fn(c: u8) -> bool => c in 'A'..='Z'
+
+is_lower :: fn(c: u8) -> bool => c in 'a'..='z'
+
+accepts :: fn(case: Case, s: string) -> bool {
+    snake := true;
+    has_lower := false;
+    for c in s {
+        if is_upper(c) { snake = false }
+        if is_lower(c) { has_lower = true }
+    }
+    return match case {
+        .Upper => upper_camel(s),
+        .Snake => snake,
+        .Any => snake or not has_lower or upper_camel(s),
+    }
+}
+
+upper_camel :: fn(s: string) -> bool => s.len > 0 and is_upper(s[0]) and '_' not in s
+
+/// The name in this case, when the conversion is unambiguous.
+convert :: fn(case: Case, s: string) -> string needs Alloc {
+    out := list(u8);
+    match case {
+        .Upper => {
+            for word in str.split(s, "_") {
+                if word.len is 0 { continue }
+                out.push(if is_lower(word[0]) { word[0] - 32 } else { word[0] });
+                out.extend(word[1..])
+            }
+        }
+        .Snake => .Any => {
+            for i, c in enumerate(s) {
+                if is_upper(c) {
+                    prev_lower := i > 0 and (is_lower(s[i - 1]) or s[i - 1] in '0'..='9');
+                    next_lower := i + 1 < s.len and is_lower(s[i + 1]);
+                    ends_us := out.len > 0 and out[out.len - 1] is '_';
+                    if i > 0 and not ends_us and (prev_lower or next_lower) { out.push('_') }
+                    out.push(c + 32)
+                } else {
+                    out.push(c)
+                }
+            }
+        }
+    }
+    return out.items
+}

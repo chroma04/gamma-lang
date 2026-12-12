@@ -1,0 +1,240 @@
+/// What a test or benchmark can ask of the code that runs it (§3.8). Its body may perform
+/// it, and so may any function that lists it, such as a helper that checks a result.
+pub Test :: effect {
+    /// Writes part of a failure report; `fail` ends the report.
+    note: fn(bytes: []const u8),
+    /// Fails the current test, reporting `msg` and the location `loc`. The test's frames
+    /// are unwound, running their `defer`s.
+    fail: esc(msg: string, loc: SourceLocation) -> never,
+}
+
+/// Fails the current test unless `cond` holds, reporting `msg` and where `expect` was
+/// called (§21.6).
+pub expect :: fn(cond: bool, msg: string = "expectation failed", loc: SourceLocation = @caller_location()) needs Test {
+    if cond { return }
+    if msg is not "expectation failed" { Test.note("expectation failed: ") }
+    Test.fail(msg, loc)
+}
+
+/// The success value of `x`. If `x` is an error, fails the current test, reporting the
+/// error and where `ok` was called (§21.6).
+pub ok :: fn(E, T: type, x: E!T, loc: SourceLocation = @caller_location()) -> T needs Test {
+    return x or e => {
+        @write(fn(b) => Test.note(b), "error: {}", e);
+        Test.fail("", loc)
+    }
+}
+
+// Running tests (§3.8, §12.9): `gamma test` calls `run_test` for each test. The test's
+// allocations go through a tracking allocator, and memory still allocated when the test
+// ends fails it.
+
+/// A block the test allocator handed out: its size and, when `new`, `make`, `make_fill`
+/// or `dupe` allocated it, where they were called.
+LiveBlock :: struct {
+    size: usize,
+    site: ?SourceLocation = null,
+}
+
+TestTracker :: struct {
+    live: usize,
+    inner: Allocator,
+    blocks: map.HashMap(usize, LiveBlock),   // by address, in memory from `inner`
+}
+
+test_tracker :: fn() -> TestTracker {
+    heap := heap_allocator();
+    return TestTracker(live: 0, inner: heap, blocks: with trapping(heap) { map.hash_map(usize, LiveBlock) })
+}
+
+track_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
+    t := data.cast(^TestTracker);
+    p := t.inner.vt.alloc(t.inner.data, size, align) or return null;
+    t.live += size;
+    with trapping(t.inner) { t.blocks.put(p.addr(), LiveBlock(size: size)) }
+    return p
+}
+
+track_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool => false
+
+track_free :: fn(data: rawptr, p: [^]u8, size, align: usize) {
+    t := data.cast(^TestTracker);
+    t.live -= size;
+    _ = t.blocks.remove(p.addr());
+    t.inner.vt.free(t.inner.data, p, size, align)
+}
+
+TRACKING :: AllocVtable(alloc: track_alloc, resize: track_resize, free: track_free)
+
+/// Reports the blocks still allocated, with their sites, and frees the bookkeeping.
+leaked :: fn(t: ^TestTracker) -> u8 needs Err {
+    defer t.blocks.deinit();
+    if t.live is 0 { return 0 }
+    eprint("leaked {} bytes\n", t.live);
+    // Sorted by site, so the report does not depend on addresses.
+    sites := with trapping(t.inner) { list(struct { file: string, line: u32, column: u32, size: usize }) };
+    defer sites.deinit();
+    for b in t.blocks.values() {
+        s := b.site or SourceLocation(file: "", line: 0, column: 0, function: "");
+        with trapping(t.inner) { sites.push((file: s.file, line: s.line, column: s.column, size: b.size)) }
+    }
+    sites.items.sort();
+    shown: usize = 0;
+    for s in sites.items {
+        if shown is 10 {
+            eprint("  and {} more blocks\n", sites.items.len - shown);
+            break
+        }
+        if s.line is 0 {
+            eprint("  {} bytes allocated by a container (List, HashMap, …) or an Allocator directly\n", s.size)
+        } else {
+            eprint("  {} bytes allocated at {}:{}:{}\n", s.size, s.file, s.line, s.column)
+        }
+        shown += 1
+    }
+    return 1
+}
+
+// The test handlers of `In`, `Clock` and `Rand` (§12.9): empty input, a fake clock that
+// `sleep` advances, and a generator with a fixed seed.
+
+TestIo :: struct {
+    clock: u64,
+    seed: u64,
+    fs: MemFs,
+    net: MemNet,
+}
+
+/// The test handler's wall-clock time, in Unix nanoseconds.
+test_wall :: fn(io: ^TestIo) -> i64 => 1_700_000_000_000_000_000 + io.clock.to(i64)
+
+handler In for ^TestIo {
+    read(self, buf) => 0,
+}
+
+// Tests see no arguments and no environment variables; `exit` still ends the test.
+handler Env for ^TestIo needs Env {
+    args(self) => empty_slice(string),
+    var(self, name) => null,
+    exit(self, code) => Env.exit(code),
+}
+
+handler Clock for ^TestIo {
+    now(self) => Instant(ns: self.clock),
+    wall(self) => test_wall(self),
+    sleep(self, d) => { self.clock += d.ns }
+}
+
+handler Rand for ^TestIo {
+    fill(self, buf) => {
+        // splitmix64
+        for i in 0..buf.len {
+            self.seed +%= 0x9e3779b97f4a7c15;
+            z := self.seed;
+            z = (z ~ (z >> 30)) *% 0xbf58476d1ce4e5b9;
+            z = (z ~ (z >> 27)) *% 0x94d049bb133111eb;
+            buf[i] = (z ~ (z >> 31)).wrap(u8)
+        }
+    }
+}
+
+// The test handler of `Proc` (§12.9): tests start no processes.
+handler Proc for ^TestIo {
+    spawn(self, argv, o) => !.PermissionDenied,
+    write(self, c, bytes) => !.InvalidInput,
+    close_in(self, c) => {}
+    read(self, c, buf) => !.InvalidInput,
+    wait(self, c) => !.InvalidInput,
+    try_wait(self, c) => !.InvalidInput,
+    kill(self, c) => !.InvalidInput,
+}
+
+// What `main` may perform (§12.9), and a test or benchmark body besides `Test` (§3.8).
+Ambient :: Out + Err + Alloc + Env + In + Clock + Rand + Fs + Net + Proc
+
+/// Reports a failure of a test or benchmark: the message, then where it happened.
+report_failure :: fn(msg: string, loc: SourceLocation) needs Err {
+    eprint("{}\n  at {}:{}:{} in {}\n", msg, loc.file, loc.line, loc.column, loc.function)
+}
+
+/// Runs a test: 0 if it passed, 1 if it failed.
+run_test :: fn(body: ^fn() needs Ambient + Test) -> u8 needs Out + Err + Env {
+    t := test_tracker();
+    io := TestIo(clock: 0, seed: 0, fs: mem_fs(), net: mem_net());
+    checks :: handler Test {
+        note(bytes) => Err.write(bytes),
+        fail(msg, loc) => {
+            report_failure(msg, loc);
+            break true
+        }
+    };
+    failed := with trapping(Allocator(data: &t, vt: &TRACKING)), SystemIo + Env: &io, checks {
+        body();
+        false
+    };
+    mem_fs_free(&io.fs);
+    mem_net_free(&io.net);
+    if failed {
+        t.blocks.deinit();
+        return 1
+    }
+    return leaked(&t)
+}
+
+// Running benchmarks (§3.9): `gamma bench` calls `run_bench` for each
+// benchmark. They time batches of runs of the body with the `Clock` effect and print the
+// measurements on one line that `gamma bench` summarizes.
+
+/// How many samples a benchmark takes.
+BENCH_SAMPLES :: 20
+
+/// The length of a sample, in nanoseconds, that the number of runs per sample aims for.
+BENCH_SAMPLE_NS :: 10_000_000
+
+/// The number of runs per sample for a body whose `iters` runs took `elapsed` nanoseconds:
+/// what a sample of `BENCH_SAMPLE_NS` needs, and always more than `iters`.
+bench_next_iters :: fn(iters: u64, elapsed: u64) -> u64 {
+    if elapsed is 0 { return iters * 100 }
+    next := iters * (BENCH_SAMPLE_NS + BENCH_SAMPLE_NS / 5) / elapsed + 1;
+    if next <= iters { return iters + 1 }
+    return next
+}
+
+/// Runs a benchmark: 0 if it completed, 1 if it failed.
+run_bench :: fn(body: ^fn() needs Ambient + Test) -> u8 needs Ambient {
+    checks :: handler Test {
+        note(bytes) => Err.write(bytes),
+        fail(msg, loc) => {
+            report_failure(msg, loc);
+            break 1u8
+        }
+    };
+    return with checks {
+        iters: u64 = 1;
+        while true {
+            t0 := Clock.now();
+            i: u64 = 0;
+            while i < iters {
+                body();
+                i += 1
+            }
+            elapsed := since(Clock.now(), t0).ns;
+            if elapsed >= BENCH_SAMPLE_NS or iters >= 1 << 32 { break }
+            iters = bench_next_iters(iters, elapsed)
+        }
+        print("gamma-bench: {}", iters);
+        s: u64 = 0;
+        while s < BENCH_SAMPLES {
+            t0 := Clock.now();
+            i: u64 = 0;
+            while i < iters {
+                body();
+                i += 1
+            }
+            print(" {}", since(Clock.now(), t0).ns);
+            s += 1
+        }
+        print("\n");
+        0u8
+    }
+}

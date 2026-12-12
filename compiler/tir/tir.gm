@@ -880,3 +880,9 @@ pub sys_name :: fn(op: SysOp) -> string => match op {
     .SysWrite => "sys_write",
     .TermSize => "term_size",
 }
+
+/// Calls `f` on every expression in `e` (pre-order).
+pub visit :: fn(e: ^Expr, f: fn(x: ^Expr)) {
+    f(e);
+    for_each_child(e, fn(c: ^Expr) { visit(c, f) })
+}

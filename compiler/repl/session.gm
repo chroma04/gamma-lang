@@ -3,7 +3,6 @@
 
 arena :: import "std/arena"
 ast :: import "../ast"
-cgen :: import "../cgen"
 check :: import "../check"
 diag :: import "../diag"
 driver :: import "../driver"
@@ -18,7 +17,7 @@ Compiled :: struct {
     sm: ^source.SourceMap,
     diags: ^diag.Diagnostics,
     /// The program, if checking found no errors.
-    prog: ?^cgen.Prog,
+    prog: ?^sema.Prog,
     /// The function to run (`main` with the ambient handlers installed).
     entry: u32,
     /// The file of the synthesized module, and where the last input starts in it.
@@ -39,11 +38,11 @@ check_source :: fn(src: string, mode: driver.Mode, lo: u32, input: string) -> Co
         diags := new(diag.diagnostics());
         next_id := new(ast.NodeId(0));
         c := Compiled(arena: ar, sm: sm, diags: diags, prog: null, entry: 0, file: 0, lo: lo, input: input);
-        std := driver.std_root();
+        std := load.std_root();
         l := new(load.loader(sm, diags, next_id, std, false));
         root := load.join(load.working_dir(), MODULE_FILE);
         l.overlays.push(load.Overlay(path: load.canonical_path(root), text: dupe(src)));
-        if l.load_core(driver.core_root(std), driver.mode_name(mode)) {
+        if l.load_core(load.core_root(std), driver.mode_name(mode)) {
             s := new(sema.sema(l));
             check.install(s);
             s.resolve_ambient();
@@ -62,14 +61,14 @@ check_source :: fn(src: string, mode: driver.Mode, lo: u32, input: string) -> Co
 
 /// The program of the checked module `m`, with the functions it can reach checked; `null`
 /// if that reports errors.
-prepare :: fn(s: ^sema.Sema, m: usize, c: ^Compiled) -> ?^cgen.Prog needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+prepare :: fn(s: ^sema.Sema, m: usize, c: ^Compiled) -> ?^sema.Prog needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     d := s.l.lookup(m, "main") or return null;
     .Fn(main) := s.resolve_decl(d) else return null;
     entry := check.entry_point(s, main);
     roots := [1]u32(entry);
     if not check.prepare_codegen(s, roots[..]) { return null }
     c.entry = entry;
-    return new(cgen.prog(s))
+    return new(sema.prog(s))
 }
 
 /// The diagnostics of `c` as `render_region` shows them.

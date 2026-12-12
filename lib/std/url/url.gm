@@ -76,10 +76,7 @@ is_alpha :: ascii.is_alpha
 
 is_digit :: ascii.is_digit
 
-hex_value :: fn(c: u8) -> ?u8 {
-    d := ascii.digit_value(c) or return null;
-    return if d < 16 { d } else { null }
-}
+hex_value :: ascii.hex_value
 
 // The bytes RFC 3986 never allows unencoded.
 forbidden :: fn(c: u8) -> bool => c <= ' ' or c >= 0x7f or c in "\"<>\\^`{|}"

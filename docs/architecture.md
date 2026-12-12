@@ -90,25 +90,24 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/diag/` | diagnostics, their fixes, and their `human`, `short` and `json` renderings |
 | `compiler/syntax/` | tokens, the lexer, the exact values of literals, the token dump of `gamma lex` |
 | `compiler/ast/` | the syntax tree and its stable text dump (`gamma parse --dump`) |
-| `compiler/parse/` | the parser: `parser.gm` (state and helpers), `seq.gm` (separators, error recovery, sequences and elements, `or`/`and`, match arms, conditions, `if`, `while`, `enum`, `union`), `expr.gm`, `stmt.gm` (blocks, `when`, loops, `match`), `items.gm` (declarations), `types.gm`, `pattern.gm`, `lits.gm` (type, handler and foreign literals) |
+| `compiler/parse/` | the parser: `parser.gm` (state, separators, recovery and helpers), `expr.gm` (expressions, `or`/`and`, jumps, type functions), `stmt.gm` (sequences, elements, blocks, `when`, loops, `if`, `while`, `match`), `items.gm` (declarations), `types.gm`, `pattern.gm`, `lits.gm` (`struct`, `enum`, `union`, `effect`, `handler` and `foreign` literals) |
 | `compiler/bigint/`, `compiler/ratio/` | arbitrary-precision integers and exact rationals, for the values of literals and of integer and float constants |
 | `compiler/types/` | semantic types (hash-consed `Ty`), their display in messages, vector types |
-| `compiler/load/` | loading the root module and every module its imports name; packages from `gamma.toml` (`manifest.gm`, `toml.gm`, `semver.gm`); top-level `when` (`when.gm`); the core library (`core.gm`); the compilation target (`target.gm`); the path of the running executable (`exe.gm`); file paths (`paths.gm`) |
-| `compiler/sema/` | semantic analysis of declarations: names and scopes, structs and unions, type expressions, function signatures and effect sets, constraints, untyped constants, constants, layouts and frame costs, `foreign` blocks, `#soa` types; the `gamma decls` dump |
+| `compiler/load/` | loading the root module and every module its imports name; packages from `gamma.toml` (`manifest.gm`, `toml.gm`, `semver.gm`); top-level `when` (`when.gm`); the core library (`core.gm`); the compilation target (`target.gm`); library and runtime roots (`roots.gm`); the path of the running executable (`exe.gm`); file paths (`paths.gm`) |
+| `compiler/sema/` | semantic analysis of declarations: names and scopes, structs and unions, type expressions, function signatures and effect sets, constraints, untyped constants, constants, layouts and frame costs, `foreign` blocks, `#soa` types, the backend program view (`program.gm`); the `gamma decls` dump |
 | `compiler/check/` | checking function bodies and lowering them to TIR: expressions, calls, methods, patterns, `match`, exhaustiveness, literal inference, effects, handlers, iterators, generics, escape and dangling-pointer checks, continuations, `@stack_size`, format templates, vectors; the `gamma tir` dump |
 | `compiler/tir/` | the typed intermediate representation, compile-time values, deep copies for generic instances |
 | `compiler/eval/` | compile-time evaluation (spec §17) over TIR |
-| `compiler/lir/` | LIR, function bodies lowered from TIR for the back ends (the interpreter compiles from it in `interp/vm_lir.gm`): its instructions (`lir.gm`), the lowering (`lower.gm`), the removal of proven bounds and slicing checks (`checks.gm`), the verifier (`verify.gm`) and the `gamma lir` dump (`dump.gm`) |
+| `compiler/lir/` | LIR, function bodies lowered from TIR for the back ends (the interpreter compiles from it in `interp/vm_lir*.gm`): its instructions (`lir.gm`), the lowering (`lower.gm`, `lower_ctrl.gm`, `lower_pat.gm`), the removal of proven bounds and slicing checks (`checks.gm`), the verifier (`verify.gm`) and the `gamma lir` dump (`dump.gm`) |
 | `compiler/interp/` | the interpreter |
 | `compiler/cgen/` | the C back end |
-| `compiler/driver/` | the C toolchain and target selection, native builds, the cache of runtimes and programs, library paths, the interpreter entry, the options and the table of command-line options (`flags.gm`), from which the usage text is generated |
-| `compiler/pkg/` | the package manager: git and archive dependencies, resolution, `gamma.lock`, build settings, the cache, `gamma new`, and the C sources and libraries of native builds |
+| `compiler/driver/` | the C toolchain and target selection, native builds (`native.gm`, `link.gm`), the cache of runtimes, packages and programs (`rtcache.gm`, `pkg_cache.gm`, `run_cache.gm`), the interpreter entry, the options and the table of command-line options (`flags.gm`), from which the usage text is generated |
+| `compiler/pkg/` | the package manager: git and archive dependencies, resolution (`resolve.gm`, `select.gm`, `checkout.gm`), `gamma.lock`, build settings, the cache, `gamma new` |
 | `compiler/testing/` | `gamma test` and `gamma bench`: running, reporting, coverage |
 | `compiler/fmt/` | the source formatter behind `gamma fmt` |
 | `compiler/doc/` | the API documentation generator behind `gamma doc` |
 | `compiler/manual/` | `gamma primer` and `gamma spec`: the primer, and the specification's sections by number and its contents (`manual.gm`); the search, by words with synonyms and ranking or by exact phrase (`search.gm`) |
-| `compiler/lint/` | the lint rules and their levels |
-| `compiler/linting/` | the `gamma lint` command line and its `--fix` rounds |
+| `compiler/lint/` | the lint rules (`lint.gm`, `syntax.gm`, `naming.gm`, `if_rules.gm`, `checked.gm`), their levels, and the `gamma lint` command line (`command.gm`) with its `--fix` rounds |
 | `compiler/fix/` | choosing and applying the fixes that diagnostics carry (`gamma fix`) |
 | `compiler/repl/` | the REPL behind `gamma repl` |
 | `compiler/ide/` | the editor index: references, hover text, scopes and outlines of one module |
@@ -118,7 +117,7 @@ Outside `compiler/`:
 
 | Path | Contents |
 | --- | --- |
-| `runtime/` | the C runtime of compiled programs, with the gdb and lldb scripts of `-g` builds and its own C tests (`rt_test.c`) |
+| `runtime/` | the C runtime of compiled programs (`gm_rt.h` and `gm_rt.c`, amalgamating `rt_*.c`), with the gdb and lldb scripts of `-g` builds and its own C tests (`rt_test.c`) |
 | `lib/core/` | the core library: the prelude, `List`, hash maps and slices, written in Gamma |
 | `lib/std/` | the rest of the standard library (see [`std.md`](std.md); its reference, [`std/`](std/index.md), is generated by `gamma doc`) |
 | `bootstrap/` | the C seed and the scripts that build and verify `gamma` with only a C compiler (see [`self-hosting.md`](self-hosting.md)) |
@@ -241,7 +240,6 @@ names are in every module's scope.
 | `resolve.gm` | the resolver: version selection, lock reuse, checkouts and archives, cycle and path-escape checks |
 | `lock.gm` | `gamma.lock`: deterministic rendering and parsing (git entries and archive entries) |
 | `build.gm` | build settings: the root package's settings for a profile, and the collection of C sources, include and library directories from the whole dependency graph |
-| `link.gm` | what a native build links besides the generated program: the C compiler's command and flags, the packages' C sources compiled to objects, and their libraries |
 | `cache.gm` | `gamma cache clean`: garbage collection by last use |
 | `edit.gm` | format-preserving manifest edits for `gamma add` and `gamma remove` (it edits the lines of the text, which keeps comments and layout) |
 | `scaffold.gm` | the files of `gamma new` and `gamma init` |
@@ -324,9 +322,9 @@ stable text form, which tests of the compiler use.
 | `return`, `break`, `continue` and their targets | `check/jumps.gm` |
 | constructing variants, tuples and structs, field defaults | `check/construct.gm` |
 | the effects a function performs against those it declares | `check/effect_check.gm` |
-| expressions, operators, optionals and results | `check/expr.gm`, `check/optionals.gm` |
+| expressions, operators, field access, optionals and results | `check/expr.gm`, `check/ops.gm`, `check/field.gm`, `check/optionals.gm` |
 | coercions | `check/coerce.gm` |
-| calls and builtin functions, methods, rest parameters and spreads | `check/call.gm`, `check/methods.gm`, `check/spread.gm` |
+| calls and builtin functions, intrinsics, methods, rest parameters and spreads | `check/call.gm`, `check/intrinsics.gm`, `check/sys_intrinsics.gm`, `check/methods.gm`, `check/spread.gm` |
 | patterns, `match`, exhaustiveness | `check/pattern.gm`, `check/matching.gm`, `check/exhaust.gm` |
 | `in` and `for` over ranges, arrays and slices; indexing and slicing; array construction | `check/seq.gm`, `check/index.gm`, `check/array_ctor.gm` |
 | literal inference | `check/infer.gm`, `check/finalize.gm` |
@@ -337,7 +335,7 @@ stable text form, which tests of the compiler use.
 | compile-time evaluation requests (`@static_assert`, constants, array lengths) | `check/consts.gm`, `check/eval_prepare.gm` |
 | continuations used exactly once (§14.2) | `check/cont_check.gm` |
 | pointers to stack memory that outlive it | `check/escape.gm`, `check/dangling.gm` |
-| uses of dead values: pointers and slices certainly freed, past their local's scope, or into memory a call declared `#invalidates` may move (§15.6, §15.7), a must-analysis of each body over the anchors its pointer locals hold; memory owned at a field path of a root has an anchor of its own, interned per body | `check/dead.gm` |
+| uses of dead values: pointers and slices certainly freed, past their local's scope, or into memory a call declared `#invalidates` may move (§15.6, §15.7), a must-analysis of each body over the anchors its pointer locals hold; memory owned at a field path of a root has an anchor of its own, interned per body | `check/dead.gm`, `check/dead_domain.gm`, `check/dead_contract.gm` |
 | the same walk in may-mode for `gamma lint` (joins keep what holds on some path; only calls kill): each function's effect on the memory its pointer parameters own, and the parameter its result points into, inferred from its body as a summary, found callee first (bodies in post-order of the call graph, a caller followed again when a callee's summary grows) and applied at calls without a contract | `check/dead_lint.gm` |
 | `@stack_size` | `check/stack_size.gm` |
 | format templates | `check/template.gm` |
@@ -364,9 +362,10 @@ used (`Sema.decl_uses`, `outside_uses`, `local_uses`, `local_use_counts`, `neste
 
 ### The core prelude and the entry point
 
-The core library is ordinary Gamma source in `lib/core/`. The prelude (`prelude.gm`) is
-visible in every module: it declares the ambient effects (`Out`, `Err`, `Env`, `Alloc`, `In`,
-`Clock`, `Rand`, `Fs`, `Net`, `Proc`, and `Sys`), the standard iterators and allocation
+The core library is ordinary Gamma source in `lib/core/`. The prelude (`prelude.gm`, together
+with `system_io.gm`, `iter.gm`, `alloc.gm`, `test_runner.gm`, `test_fs.gm` and `test_net.gm`)
+is visible in every module: it declares the ambient effects (`Out`, `Err`, `Env`, `Alloc`,
+`In`, `Clock`, `Rand`, `Fs`, `Net`, `Proc`, and `Sys`), the standard iterators and allocation
 (`Allocator`, `new`, `make`, `free`, …). The list lives in its own core module, `list.gm`, and
 the builtin methods of arrays and slices that are written in Gamma (the sorts, …) in
 `slice.gm`; only `List` and `list` are re-exported to the universe scope, and the other
@@ -678,12 +677,12 @@ operating system, the architecture, whether it is a Fil-C target and whether `f1
 
 | File | Responsibility |
 | --- | --- |
-| `gen.gm`, `program.gm` | `Gen`: the whole program, prototypes, constants, entry points; the checked program as the back end sees it |
+| `gen.gm` | `Gen`: the whole program, prototypes, constants, entry points (the backend program view lives in `sema/program.gm`) |
 | `types.gm`, `layout.gm` | C representations of types (typed structs, blobs, mirrors), type descriptors for `@write`; the target and pointer maps for Fil-C (layouts come from `sema/layout.gm`) |
 | `func.gm`, `fngen.gm` | functions: frames, scopes, the exit ladders; the state of generating one function |
-| `lirc.gm` | function bodies, translated from their LIR; long lists of instructions in C blocks and helpers |
-| `expr.gm`, `calls.gm` | values, coercions, `return`/`break` targets; calls, effects, equality |
-| `patterns.gm`, `bits.gm` | `in`; `#bits` fields |
+| `lirc.gm`, `lirc_ctrl.gm`, `lirc_split.gm` | function bodies, translated from their LIR; control flow and handlers; long lists of instructions in C blocks and helpers |
+| `expr.gm`, `calls.gm` | values, coercions, `in`, `return`/`break` targets; calls, effects, equality |
+| `bits.gm` | `#bits` packed fields |
 | `consts.gm` | compile-time values in static storage |
 | `spec.gm` | handler specialization |
 | `outline.gm` | long runs of instructions moved into helper functions that share the frame |
@@ -734,17 +733,12 @@ checked operations takes minutes, 50,000 hours. A generated function of more tha
 is therefore marked `GM_LONG_FN`, which compiles it without optimization (`optnone`)
 on those versions of Clang and means nothing elsewhere.
 
-A `match` tests its arms' patterns in order, each jumping to the next arm when it fails
-(`patterns.gm`). The value tested is a temporary copy of the scrutinee, except when the
-scrutinee is a large value (a union, say) that is a place and no arm has a guard: nothing
-can then write the place between the tests, which only read it, and the patterns are
-tested where it is (a condition `if p := place` always is). A `match` of three or more arms
-on a union first switches on its tag to the first arm that can match each variant, so that
-dispatch costs one jump rather than a test per arm (its `default` is
-`__builtin_unreachable()`, since a union holds one of its variants' tags or the program
-has undefined behavior, §18.4; without the range check this saves the interpreter's
-dispatch loop 1–3.5% of its instructions); the arms' own tests still run, so an
-arm whose nested pattern or guard fails falls through to the next as before.
+A `match` is lowered in LIR (`compiler/lir/lower_pat.gm`) to a block per arm, left when
+the arm's pattern fails; for a union of three or more arms, LIR emits a `Switch` on the
+tag so dispatch jumps directly to the matching variant's arms. The C back end translates
+that `Switch` into a C `switch` whose `default` is `__builtin_unreachable()`, since a
+union holds one of its variants' tags or the program has undefined behavior (§18.4; without
+the range check this saves the interpreter's dispatch loop 1–3.5% of its instructions).
 
 A function that is long because it has many statements, rather than one long chain, is
 split instead (`outline.gm`). When a body has more than 1,500 expression nodes, every
@@ -1484,7 +1478,7 @@ of rules, their levels (defaults, the `[lint]` table of `gamma.toml`, the comman
 a fix where one is safe. Linting checks the program with its tests (as `gamma test` would),
 and, in a package, with the other modules of the package.
 
-`compiler/linting/` is the `gamma lint` command line, with `--fix`: it reuses `gamma fix`'s
+`compiler/lint/command.gm` is the `gamma lint` command line, with `--fix`: it reuses `gamma fix`'s
 planning (`compiler/fix/`) in rounds and, when a round of fixes breaks the program, undoes it
 and retries the fixes one at a time, leaving out the ones that break it. Both only edit the
 package's own files, never the standard library.
@@ -1592,7 +1586,7 @@ location.
 
 **Syntax errors.** The parser recovers at separators: after an error it skips to the next
 `;`, or the next `,` of the list it is in, passing over balanced brackets and stopping
-before a closing bracket that matches none it passed (`recover_from` in `parse/seq.gm`), so
+before a closing bracket that matches none it passed (`recover_from` in `parse/parser.gm`), so
 a statement that does not parse becomes an error expression and the rest of the function is
 checked. What it cannot do is notice that a block is unclosed: a missing `}` or `)` makes
 every later declaration part of the open construct. In the editor path a file whose lexing had

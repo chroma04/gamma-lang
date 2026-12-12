@@ -15,14 +15,10 @@ pub run_interp :: fn(s: ^sema.Sema, root: usize, input: string, opts: Options) -
     entry := check.entry_point(s, main);
     roots := [1]u32(entry);
     if not check.prepare_codegen(s, roots[..]) { return 1 }
-    p := cgen.prog(s);
+    p := sema.prog(s);
     // The interpreter cannot call foreign code or run assembly: such programs run
     // natively.
-    if needs_native(&p, entry) {
-        if opts.native_fallback { return run(s, root, input, opts) }
-        eprint("gamma: cannot run this program here: foreign code and assembly are not available on this host\n");
-        return 1
-    }
+    if needs_native(&p, entry) { return run(s, root, input, opts) }
     // The program sees the source path as its name.
     args := list(string);
     args.push(input);
@@ -37,7 +33,7 @@ pub run_interp :: fn(s: ^sema.Sema, root: usize, input: string, opts: Options) -
 pub run_interp_entry :: fn(s: ^sema.Sema, entry: u32, input: string, opts: Options) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     roots := [1]u32(entry);
     if not check.prepare_codegen(s, roots[..]) { return 1 }
-    p := cgen.prog(s);
+    p := sema.prog(s);
     if needs_native(&p, entry) {
         eprint("gamma: the interpreter cannot run this: it reaches foreign code or assembly (use `--backend=c`)\n");
         return 1
@@ -47,7 +43,7 @@ pub run_interp_entry :: fn(s: ^sema.Sema, entry: u32, input: string, opts: Optio
 }
 
 /// Runs `entry` of `p` in the interpreter in `opts.mode`, with the program arguments `args`.
-interpret :: fn(p: ^cgen.Prog, entry: u32, opts: Options, args: []const string) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
+interpret :: fn(p: ^sema.Prog, entry: u32, opts: Options, args: []const string) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     mode: interp.Mode = match opts.mode {
         .Debug => .Debug,
         .Checked => .Checked,
@@ -65,7 +61,7 @@ interpret :: fn(p: ^cgen.Prog, entry: u32, opts: Options, args: []const string) 
 }
 
 /// Whether the program from `entry` reaches a foreign function or variable, or `@asm`.
-pub needs_native :: fn(p: ^cgen.Prog, entry: u32) -> bool needs Alloc {
+pub needs_native :: fn(p: ^sema.Prog, entry: u32) -> bool needs Alloc {
     seen := hash_map.hash_map(u32, bool);
     sc := NativeScan(p: p, work: list(u32), found: false);
     sc.work.push(entry);
@@ -82,7 +78,7 @@ pub needs_native :: fn(p: ^cgen.Prog, entry: u32) -> bool needs Alloc {
 
 /// The functions left to look at, and whether something needs a native run.
 NativeScan :: struct {
-    p: ^cgen.Prog,
+    p: ^sema.Prog,
     work: List(u32),
     found: bool,
 }

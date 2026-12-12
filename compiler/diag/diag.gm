@@ -199,6 +199,15 @@ pub Format :: enum {
     Json,
 }
 
+/// Sorts `diags`, renders every diagnostic to standard error in `format`, and clears `diags`.
+pub render_all :: fn(sm: ^const source.SourceMap, diags: ^Diagnostics, format: Format) needs Alloc + Err {
+    out := list(u8);
+    diags.sort();
+    for d in diags.list { render(sm, &d, format, &out) }
+    Err.write(out.items);
+    diags.list.clear()
+}
+
 /// Appends `d` to `out` in `format`.
 pub render :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, format: Format, out: ^List(u8)) needs Alloc {
     match format {

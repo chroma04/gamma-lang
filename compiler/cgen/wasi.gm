@@ -51,7 +51,7 @@ pub wasm_opt_version :: fn() -> string needs Alloc + Env + Proc {
 /// (it imports from `asyncify`), then optimizes it at the build's level `opt` (`-Og`, ...).
 /// `debug_info` keeps the debugging information.
 pub asyncify :: fn(path: string, opt: string, debug_info: bool) -> string!() needs Alloc + Env + Fs + Proc {
-    bytes := fs.read_all(path) or e => { return !str.format("cannot read {}: {}", path, read_error(e)) };
+    bytes := fs.read_all(path) or e => { return !str.format("cannot read {}: {}", path, loader.os_error_text(e)) };
     modules := import_modules(bytes) or e => { return !str.format("{} is not a WebAssembly module I can read: {}", path, e) };
     asyncified := false;
     for m in modules {
@@ -73,17 +73,13 @@ pub asyncify :: fn(path: string, opt: string, debug_info: bool) -> string!() nee
     argv.push("-o");
     argv.push(path);
     out := process.output(argv.items) or e => {
-        return !str.format("this program switches fibers, which on WASI needs Binaryen's `wasm-opt` (https://github.com/WebAssembly/binaryen), but `{}` cannot be run: {}; install Binaryen or set WASM_OPT to its wasm-opt", tool, run_error_text(e))
+        return !str.format("this program switches fibers, which on WASI needs Binaryen's `wasm-opt` (https://github.com/WebAssembly/binaryen), but `{}` cannot be run: {}; install Binaryen or set WASM_OPT to its wasm-opt", tool, loader.os_error_text(e))
     };
     if not process.success(out.status) {
         return !str.format("`{} --asyncify` failed:\n{}", tool, string(out.err.items))
     }
     return
 }
-
-read_error :: fn(e: IoError) -> string needs Alloc => loader.os_error_text(e)
-
-run_error_text :: fn(e: IoError) -> string needs Alloc => loader.os_error_text(e)
 
 /// The module names of the imports of WebAssembly module `wasm`.
 import_modules :: fn(wasm: []const u8) -> string!List(string) needs Alloc {

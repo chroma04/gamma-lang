@@ -8,14 +8,14 @@ size :: fn(m: ^Machine, t: Ty) -> u64 needs Alloc {
     i := usize(t.id);
     if i < m.sizes.len and m.sizes[i] is not ~u64(0) { return m.sizes[i] }
     while m.sizes.len <= i { m.sizes.push(~u64(0)) }
-    n := m.lay.size_of(t);
+    n := m.s.layout(t).size;
     m.sizes[i] = n;
     return n
 }
 
-align :: fn(m: ^Machine, t: Ty) -> u64 needs Alloc => m.lay.align_of(t)
+align :: fn(m: ^Machine, t: Ty) -> u64 needs Alloc => m.s.layout(t).align
 
-offsets :: fn(m: ^Machine, t: Ty) -> []const u64 needs Alloc => m.lay.layout_of(t).offsets
+offsets :: fn(m: ^Machine, t: Ty) -> []const u64 needs Alloc => m.s.layout(t).offsets
 
 /// The signedness and width of the integer type `t`.
 int_info :: fn(m: ^const Machine, t: Ty) -> ?struct { signed: bool, bits: u32 } => match m.s.tys.kind(t) {
@@ -137,7 +137,7 @@ opt_inner :: fn(m: ^const Machine, t: Ty) -> Ty {
 
 opt_present :: fn(m: ^Machine, t: Ty, b: []const u8) -> bool needs Alloc {
     inner := m.opt_inner(t);
-    if cgen.nullable_pointer(m.s, inner) { return m.ptr_of(b) is not 0 }
+    if m.s.is_nullable_pointer(inner) { return m.ptr_of(b) is not 0 }
     return b[us(m.offsets(t)[1])] is not 0
 }
 
@@ -145,7 +145,7 @@ opt_present :: fn(m: ^Machine, t: Ty, b: []const u8) -> bool needs Alloc {
 opt_payload :: fn(m: ^Machine, t: Ty, b: []u8) -> []u8 needs Alloc {
     inner := m.opt_inner(t);
     n := us(m.size(inner));
-    if cgen.nullable_pointer(m.s, inner) { return b[0..n] }
+    if m.s.is_nullable_pointer(inner) { return b[0..n] }
     off := us(m.offsets(t)[0]);
     return b[off..off + n]
 }
@@ -154,7 +154,7 @@ opt_payload :: fn(m: ^Machine, t: Ty, b: []u8) -> []u8 needs Alloc {
 make_some :: fn(m: ^Machine, t: Ty, dst: []u8, payload: []const u8) needs Alloc {
     inner := m.opt_inner(t);
     dst.fill(0);
-    if cgen.nullable_pointer(m.s, inner) {
+    if m.s.is_nullable_pointer(inner) {
         n := payload.len.min(dst.len);
         dst[0..n].copy_from(payload[0..n]);
         return

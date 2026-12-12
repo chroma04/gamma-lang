@@ -9,7 +9,6 @@
 kit :: import "../kit"
 driver :: import "gammac/driver"
 load :: import "gammac/load"
-pkg :: import "gammac/pkg"
 process :: import "std/process"
 str :: import "std/str"
 
@@ -30,7 +29,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
 FLAGS :: [_]string("-std=gnu11", "-O1", "-pthread", "-Wall", "-Werror", "-Wno-unused-function")
 
 /// The C compiler of the environment.
-toolchain :: fn(t: ^kit.T) -> kit.Fail!pkg.Toolchain needs kit.Run {
+toolchain :: fn(t: ^kit.T) -> kit.Fail!driver.Toolchain needs kit.Run {
     return driver.from_env() or e => return !t.fail("CC, CFLAGS and LDFLAGS: {}", e)
 }
 
@@ -48,7 +47,7 @@ windows_libs :: fn(tgt: ^const Target) -> []const string {
 /// why in the report) if the C compiler does not run.
 test_binary :: fn(t: ^kit.T, name: string) -> kit.Fail!?string needs kit.Run {
     tc := try toolchain(t);
-    cc := pkg.display(&tc);
+    cc := driver.display(&tc);
     dir := try t.scratch(str.format("runtime-{}", name));
     tgt := driver.target(&tc) or e => return !t.fail("the target of the C compiler: {}", e);
     exe := kit.join(dir, if tgt.os is "Windows" { "rt_test.exe" } else { "rt_test" });
@@ -56,7 +55,7 @@ test_binary :: fn(t: ^kit.T, name: string) -> kit.Fail!?string needs kit.Run {
     tail.extend([_]string("-I", t.repo("runtime"), t.repo("runtime/rt_test.c"), "-o", exe));
     tail.extend(tc.ldflags);
     tail.extend(windows_libs(&tgt));
-    argv := pkg.command(&tc, FLAGS[..], tail.items);
+    argv := driver.command(&tc, FLAGS[..], tail.items);
     out := process.output(argv.items, process.SpawnOptions(stdin: .Null)) or e => {
         t.log("skipping the runtime tests: cannot run the C compiler `{}`: {}", cc, driver.run_error(e));
         return null
@@ -149,7 +148,7 @@ wrong_size_free_traps :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 /// function declared `GM_API` is defined with that linkage, and nothing warns.
 compiles_separately :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     tc := try toolchain(t);
-    probe := pkg.command(&tc, empty_slice(string), [_]string("--version"));
+    probe := driver.command(&tc, empty_slice(string), [_]string("--version"));
     ran := process.output(probe.items, process.SpawnOptions(stdin: .Null)) or return !t.skip("no C compiler");
     if not process.success(ran.status) { return !t.skip("no C compiler") }
     dir := try t.scratch("runtime-separate");
@@ -158,7 +157,7 @@ compiles_separately :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     flags := list(string);
     flags.extend(FLAGS[..]);
     flags.push("-c");
-    argv := pkg.command(&tc, flags.items, [_]string("-I", t.repo("runtime"), src, "-o", kit.join(dir, "gm_rt_separate.o")));
+    argv := driver.command(&tc, flags.items, [_]string("-I", t.repo("runtime"), src, "-o", kit.join(dir, "gm_rt_separate.o")));
     c := kit.Command(argv: argv, env: list(string));
     out := try t.run(c);
     try t.check(out.success(), "the runtime does not compile separately:\n{}", out.err);

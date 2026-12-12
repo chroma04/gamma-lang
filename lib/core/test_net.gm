@@ -1,0 +1,274 @@
+// The test handler of `Net` (§12.9): a loopback fake. Every test starts with an empty
+// in-memory network, freed when the test ends, so connections never leave the process
+// and nothing is visible to the next test.
+//
+// There is one host: `"localhost"`, `"127.0.0.1"` and `"::1"` all name it, and any other
+// host fails with `.Other(0)`, as a failed name lookup does with real sockets. A listener
+// is a port and a backlog of connections that have not been accepted; `connect` succeeds
+// at once if something listens on the port (`.ConnectionRefused` otherwise) and queues
+// the connection's server end on the backlog. A connection is two ends, each with a queue
+// of the bytes the other end has sent. Tests run on one thread, so nothing can block:
+// `accept` with an empty backlog and `recv` with nothing to read while the peer is still
+// open fail with `.WouldBlock`. Handles are an index plus one and are never reused, so a
+// closed or unknown handle always fails with `.Other(ERR_BADF)` (EBADF on Linux); listening on a
+// port that is already taken gives `.Other(ERR_ADDRINUSE)` (EADDRINUSE). Port 0 picks the next free
+// port from 49152 up. All storage comes from the system heap, not from the test's
+// tracking allocator, so it does not count as a leak.
+
+MemSock :: struct {
+    open: bool,
+    peer: usize,             // the other end of the connection
+    inbox: List(u8),         // bytes the peer has sent; those before `head` have been read
+    head: usize,
+    read_shut: bool,         // `shutdown` stopped reading here: `recv` gives 0
+    write_shut: bool,        // `shutdown` stopped writing here: `send` fails, and the peer sees the end
+    peer_port: u16,          // the port of the other end, as `peer` reports it
+}
+
+MemListener :: struct {
+    open: bool,
+    port: u16,
+    backlog: List(usize),    // server ends not yet accepted; those before `head` have been
+    head: usize,
+}
+
+MemNet :: struct {
+    alloc: Allocator,
+    socks: List(MemSock),
+    listeners: List(MemListener),
+    next_port: u16,          // where the search for a free port starts
+    next_client: u16,        // the port the next client end reports as its own
+}
+
+MEM_PORT_FIRST :: 49152
+MEM_CLIENT_FIRST :: 32768
+
+/// An empty network.
+mem_net :: fn() -> MemNet {
+    a := heap_allocator();
+    return with trapping(a) {
+        MemNet(alloc: a, socks: list(MemSock), listeners: list(MemListener), next_port: MEM_PORT_FIRST, next_client: MEM_CLIENT_FIRST)
+    }
+}
+
+/// Frees everything.
+mem_net_free :: fn(n: ^MemNet) {
+    for i in 0..n.socks.items.len { n.socks.items[i].inbox.deinit() }
+    for i in 0..n.listeners.items.len { n.listeners.items[i].backlog.deinit() }
+    n.socks.deinit();
+    n.listeners.deinit()
+}
+
+is_loopback :: fn(host: string) -> bool => host in ("localhost", "127.0.0.1", "::1")
+
+/// The open listener on `port`.
+find_listener :: fn(n: ^MemNet, port: u16) -> ?usize {
+    for i in 0..n.listeners.items.len {
+        l := &n.listeners.items[i];
+        if l.open and l.port is port { return i }
+    }
+    return null
+}
+
+/// The first unused port at or after `next_port`, wrapping from 65535 to 49152.
+free_port :: fn(n: ^MemNet) -> IoError!u16 {
+    tries: u32 = 0;
+    while tries < 16384 {
+        p := n.next_port;
+        n.next_port = if p is 65535 { MEM_PORT_FIRST } else { p + 1 };
+        if find_listener(n, p) is null { return p }
+        tries += 1
+    }
+    return !.Other(ERR_ADDRINUSE)
+}
+
+get_sock :: fn(n: ^MemNet, s: Socket) -> IoError!^MemSock {
+    if s.handle < 1 or s.handle > n.socks.items.len.to(i64) { return !.Other(ERR_BADF) }
+    p := &n.socks.items[(s.handle - 1).wrap(usize)];
+    if not p.open { return !.Other(ERR_BADF) }
+    return p
+}
+
+get_listener :: fn(n: ^MemNet, l: Listener) -> IoError!^MemListener {
+    if l.handle < 1 or l.handle > n.listeners.items.len.to(i64) { return !.Other(ERR_BADF) }
+    p := &n.listeners.items[(l.handle - 1).wrap(usize)];
+    if not p.open { return !.Other(ERR_BADF) }
+    return p
+}
+
+mem_listen :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Listener {
+    if not is_loopback(host) { return !.Other(0) }
+    p := port;
+    if port is 0 {
+        p = try free_port(n)
+    } else if find_listener(n, port) is not null {
+        return !.Other(ERR_ADDRINUSE)
+    }
+    a := n.alloc;
+    l := with trapping(a) {
+        MemListener(open: true, port: p, backlog: list(usize), head: 0)
+    };
+    with (handler Alloc {
+        current() => n.alloc,
+        exhausted(_, _) => return !.NoSpace,
+    }) {
+        n.listeners.push(l)
+    }
+    return Listener(handle: n.listeners.items.len.to(i64))
+}
+
+mem_local_port :: fn(n: ^MemNet, l: Listener) -> IoError!u16 {
+    p := try get_listener(n, l);
+    return p.port
+}
+
+mem_connect :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Socket {
+    if not is_loopback(host) { return !.Other(0) }
+    li := find_listener(n, port) or return !.ConnectionRefused;
+    client := n.socks.items.len;
+    cport := n.next_client;
+    n.next_client = if cport is 49151 { MEM_CLIENT_FIRST } else { cport + 1 };
+    a := n.alloc;
+    c := with trapping(a) { MemSock(open: true, peer: client + 1, inbox: list(u8), head: 0, read_shut: false, write_shut: false, peer_port: port) };
+    s := with trapping(a) { MemSock(open: true, peer: client, inbox: list(u8), head: 0, read_shut: false, write_shut: false, peer_port: cport) };
+    // Running out undoes what was added, so the table holds both ends or neither.
+    pushed := 0;
+    with (handler Alloc {
+        current() => n.alloc,
+        exhausted(_, _) => {
+            while pushed > 0 {
+                _ = n.socks.pop();
+                pushed -= 1
+            }
+            return !.NoSpace
+        }
+    }) {
+        n.socks.push(c);
+        pushed += 1;
+        n.socks.push(s);
+        pushed += 1;
+        n.listeners.items[li].backlog.push(client + 1)
+    }
+    return Socket(handle: (client + 1).to(i64))
+}
+
+mem_accept :: fn(n: ^MemNet, l: Listener) -> IoError!Socket {
+    p := try get_listener(n, l);
+    if p.head >= p.backlog.items.len { return !.WouldBlock }
+    i := p.backlog.items[p.head];
+    p.head += 1;
+    if p.head is p.backlog.items.len {
+        p.backlog.clear();
+        p.head = 0
+    }
+    return Socket(handle: (i + 1).to(i64))
+}
+
+mem_send :: fn(n: ^MemNet, s: Socket, bytes: []const u8) -> IoError!usize {
+    p := try get_sock(n, s);
+    peer := &n.socks.items[p.peer];
+    if not peer.open or p.write_shut { return !.BrokenPipe }
+    sent: usize = 0;
+    with (handler Alloc {
+        current() => n.alloc,
+        exhausted(_, _) => break,
+    }) {
+        while sent < bytes.len {
+            peer.inbox.push(bytes[sent]);
+            sent += 1
+        }
+    }
+    if sent is 0 and bytes.len > 0 { return !.NoSpace }
+    return sent
+}
+
+mem_recv :: fn(n: ^MemNet, s: Socket, buf: []u8) -> IoError!usize {
+    p := try get_sock(n, s);
+    if buf.len is 0 or p.read_shut { return 0 }
+    avail := p.inbox.items.len - p.head;
+    if avail is 0 {
+        peer := &n.socks.items[p.peer];
+        if peer.open and not peer.write_shut { return !.WouldBlock }
+        return 0
+    }
+    count := buf.len.min(avail);
+    buf[0..count].copy_from(p.inbox.items[p.head..p.head + count]);
+    p.head += count;
+    if p.head is p.inbox.items.len {
+        p.inbox.clear();
+        p.head = 0
+    }
+    return count
+}
+
+/// Closes one end of a connection and drops what was waiting to be read there.
+close_end :: fn(p: ^MemSock) {
+    p.open = false;
+    p.inbox.deinit();
+    p.head = 0
+}
+
+mem_close_socket :: fn(n: ^MemNet, s: Socket) {
+    p := get_sock(n, s) or return;
+    close_end(p)
+}
+
+mem_shutdown :: fn(n: ^MemNet, s: Socket, how: Shutdown) -> IoError!() {
+    p := try get_sock(n, s);
+    match how {
+        .Read => { p.read_shut = true }
+        .Write => { p.write_shut = true }
+        .Both => {
+            p.read_shut = true;
+            p.write_shut = true
+        }
+    }
+    return
+}
+
+mem_set_timeouts :: fn(n: ^MemNet, s: Socket) -> IoError!() {
+    _ = try get_sock(n, s);
+    return
+}
+
+mem_peer :: fn(n: ^MemNet, s: Socket, buf: []u8) -> IoError!usize {
+    p := try get_sock(n, s);
+    prefix := "127.0.0.1:";
+    digits: [5]u8 = ---;
+    count: usize = 0;
+    v := p.peer_port;
+    while true {
+        digits[count] = '0' + (v % 10).to(u8);
+        count += 1;
+        v /= 10;
+        if v is 0 { break }
+    }
+    if prefix.len + count > buf.len { return !.InvalidInput }
+    buf[0..prefix.len].copy_from(prefix);
+    for i in 0..count { buf[prefix.len + i] = digits[count - 1 - i] }
+    return prefix.len + count
+}
+
+mem_close_listener :: fn(n: ^MemNet, l: Listener) {
+    p := get_listener(n, l) or return;
+    for i in p.head..p.backlog.items.len {
+        close_end(&n.socks.items[p.backlog.items[i]])
+    }
+    p.open = false;
+    p.backlog.deinit();
+    p.head = 0
+}
+
+handler Net for ^TestIo {
+    connect(self, host, port) => mem_connect(&self.net, host, port),
+    listen(self, host, port) => mem_listen(&self.net, host, port),
+    local_port(self, l) => mem_local_port(&self.net, l),
+    accept(self, l) => mem_accept(&self.net, l),
+    send(self, s, bytes) => mem_send(&self.net, s, bytes),
+    recv(self, s, buf) => mem_recv(&self.net, s, buf),
+    close(self, s) => { mem_close_socket(&self.net, s) }
+    close_listener(self, l) => { mem_close_listener(&self.net, l) }
+    shutdown(self, s, how) => mem_shutdown(&self.net, s, how),
+    set_timeouts(self, s, recv, send) => mem_set_timeouts(&self.net, s),
+    peer(self, s, buf) => mem_peer(&self.net, s, buf),
+}

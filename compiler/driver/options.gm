@@ -1,10 +1,7 @@
-//! The driver: what gamma's commands share beyond the stages of the compiler.
-//!
-
-//! The command line of gamma: the commands and their options.
+//! The driver: what gamma's commands share beyond the stages of the compiler, and the
+//! command-line options.
 
 diag :: import "../diag"
-lint :: import "../lint"
 load :: import "../load"
 pkg :: import "../pkg"
 
@@ -38,10 +35,6 @@ pub Options :: struct {
     /// one test to run in this process (`--run-test=n`, which `gamma` passes to the
     /// processes it starts for each test).
     pub run_test: ?usize = null,
-    /// `run --backend=interp`: a program the interpreter cannot run (it calls foreign code
-    /// or uses assembly) is compiled and run natively. A host without a C compiler turns
-    /// this off, and such a program is refused.
-    pub native_fallback: bool = true,
     /// `test`, `bench`: only the tests whose name or module path contains this text.
     pub filter: ?string = null,
     /// `test`, `bench`: also the tests of the modules of the package that nothing imports.
@@ -78,10 +71,8 @@ pub Options :: struct {
     /// The machine the program is compiled for, and the C toolchain that builds for it
     /// (or why there is none), as `new_session` chose them.
     pub target: load.Target,
-    pub toolchain: ?pkg.Toolchain = null,
+    pub toolchain: ?Toolchain = null,
     pub toolchain_error: ?string = null,
-    /// `lint`: the options of the command.
-    pub lint: lint.Options,
 }
 
 /// The name of a mode as `target.mode` spells it.

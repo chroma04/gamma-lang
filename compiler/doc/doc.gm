@@ -13,7 +13,6 @@
 //! * `command` is the command-line driver.
 
 arena :: import "std/arena"
-driver :: import "../driver"
 fs :: import "std/fs"
 load :: import "../load"
 str :: import "std/str"
@@ -224,10 +223,10 @@ has_extension :: fn(path, ext: string) -> bool needs Alloc {
 /// unless `path` names a file or directory, which wins.
 library_path :: fn(path: string) -> string needs Alloc + Env + Fs {
     if Fs.stat(path) is not !_ { return path }
-    std := driver.std_root();
+    std := load.std_root();
     if path is "std" { return std }
     if rest? := str.strip_prefix(path, "std/") { return load.join(std, rest) }
-    if path is "core" { return driver.core_root(std) }
+    if path is "core" { return load.core_root(std) }
     return path
 }
 

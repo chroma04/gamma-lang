@@ -64,3 +64,43 @@ bits_value :: fn(fg: ^FnGen, t: Ty, raw: string) -> string needs sema.Load {
         }
     }
 }
+
+/// Field `index` of the value `v` of `#bits` struct type `t`.
+bits_get :: fn(fg: ^FnGen, t: Ty, v: string, index: u32) -> string needs sema.Load {
+    bl := fg.g.ty.bits_layout(t)?;
+    f := bl.fields[index];
+    a := fg.addr_of(t, v);
+    uc := fg.g.ty.cty(bl.int_ty);
+    raw := str.format("((((unsigned __int128)GM_LD({}, {})) >> {}) & {})", uc, a, f.off, mask(f.width));
+    raw2 := fg.tmp(fg.g.ty.int_ty(false, 128), raw);
+    return fg.bits_value(f.ty, raw2)
+}
+
+/// The value `whole` of `#bits` struct type `t` with field `index` set to `v` (of type
+/// `vt`).
+bits_set :: fn(fg: ^FnGen, t: Ty, whole: string, index: u32, vt: Ty, v: string) -> string needs sema.Load {
+    bl := fg.g.ty.bits_layout(t)?;
+    f := bl.fields[index];
+    a := fg.addr_of(t, whole);
+    uc := fg.g.ty.cty(bl.int_ty);
+    raw := fg.bits_raw(vt, v);
+    m := mask(f.width);
+    b := fg.blob(t);
+    fg.linef("GM_ST({}, (uint8_t *)&{}, ({})(((unsigned __int128)GM_LD({}, {}) & ~({} << {})) | ((({}) & {}) << {})));", uc, b, uc, uc, a, m, f.off, raw, m, f.off);
+    return b
+}
+
+/// The value of `#bits` struct type `t` of the fields `vals` (of types `tys`).
+bits_pack :: fn(fg: ^FnGen, t: Ty, tys: []const Ty, vals: []const string) -> string needs sema.Load {
+    bl := fg.g.ty.bits_layout(t)?;
+    acc := fg.tmp(fg.g.ty.int_ty(false, 128), "0");
+    for i in 0..vals.len {
+        f := bl.fields[i];
+        raw := fg.bits_raw(tys[i], vals[i]);
+        fg.linef("{} |= (({}) & {}) << {};", acc, raw, mask(f.width), f.off)
+    }
+    b := fg.blob(t);
+    uc := fg.g.ty.cty(bl.int_ty);
+    fg.linef("GM_ST({}, (uint8_t *)&{}, ({}){});", uc, b, uc, acc);
+    return b
+}

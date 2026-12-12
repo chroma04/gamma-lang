@@ -273,7 +273,7 @@ step :: fn(e: ^Elider, inst: ^Inst) -> bool needs Alloc {
     match inst.op {
         .Check(c) => {
             if .Bounds(i, n) := c and e.proven(i, n) { return false }
-            if .Range(lo, hi, len?, inclusive) := c and e.range_proven(lo, hi, len, inclusive) { return false }
+            if .Range(lo, hi, len, inclusive) := c and e.range_proven(lo, hi, len, inclusive) { return false }
         }
         .Move(d, v) => { e.val[d] = e.sym_of(v) }
         .Load(d, p) => { e.val[d] = e.load_sym(&p, e.f.temps[d]) }
@@ -302,7 +302,7 @@ step :: fn(e: ^Elider, inst: ^Inst) -> bool needs Alloc {
             e.forget_since(log)
         }
         .DebugOnly(body) => { inst.op = .DebugOnly(e.nested(body, null, false)) }
-        .With(l, tl, install, on?, body) => {
+        .With(l, tl, install, on, body) => {
             log := e.log.len;
             a := e.nested(install, null, false);
             b := e.nested(body, null, false);

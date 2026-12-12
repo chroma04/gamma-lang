@@ -64,19 +64,20 @@ dv_arg_of :: fn(w: ^DvWalk, p: u32) -> ?usize {
 
 /// Records, in the summary being built, the kills of memory owned below the function's
 /// pointer parameters.
-dv_note_kills :: fn(w: ^DvWalk, anchors: []const u64) needs Alloc {
+dv_note_kills :: fn(w: ^DvWalk, anchors: []const DvAnchor) needs Alloc {
     for a in anchors {
         if not dv_is_owned(a) { continue }
-        k := w.owned[(a >> 3).wrap(usize)];
+        k := w.owned[a.id];
         w.dv_note_place(k.root, k.path)
     }
 }
 
 /// Records, in the summary being built, that a call may free or move what is owned at
 /// `path` of `root`, if `root` is what a pointer parameter points to.
-dv_note_place :: fn(w: ^DvWalk, root: u64, path: []const u32) needs Alloc {
-    if not w.may or root & 7 is not 2 { return }
-    arg := w.dv_arg_of((root >> 3).wrap(u32)) or return;
+dv_note_place :: fn(w: ^DvWalk, root: DvAnchor, path: []const u32) needs Alloc {
+    if not w.may { return }
+    p := dv_param_of(root) or return;
+    arg := w.dv_arg_of(p) or return;
     w.dv_add_inval(arg, if path.len > DV_MAX_PATH { path[..DV_MAX_PATH] } else { path })
 }
 
@@ -99,9 +100,9 @@ dv_note_returned :: fn(w: ^DvWalk, leaves: []const DvLeaf) needs Alloc {
     if not w.s.holds_pointer(w.s.fns[w.fid].ret) { return }
     for leaf in leaves {
         for a in leaf.anchors {
-            root := if dv_is_owned(a) { w.owned[(a >> 3).wrap(usize)].root } else if dv_is_exact(a) { a >> 3 } else { a };
-            if root & 7 is not 2 { continue }
-            arg := w.dv_arg_of((root >> 3).wrap(u32)) or continue;
+            root := if dv_is_owned(a) { w.owned[a.id].root } else if dv_is_exact(a) { dv_unexact(a) } else { a };
+            p := dv_param_of(root) or continue;
+            arg := w.dv_arg_of(p) or continue;
             if t? := w.summary.tied and t is not arg { w.summary.tied_many = true }
             if w.summary.tied is null { w.summary.tied = arg }
         }
