@@ -64,4 +64,8 @@ in `gamma-spec.md` Appendix C and `docs/design/`.
 - **Mutable `make(bool|string, n)`** (`make` is uninitialized plain storage; use `make_fill`).
 - **`getpid` or process-global `setenv` in `std`** (use `Rand` for unique names; `SpawnOptions.env`
   for child processes).
+- **Nominal `string` (one-field struct, Odin-style built-in, or `str`/`String` split)**: only
+  `@write` treats text differently; ~2,840 `[]u8`->`string` sites in `compiler/` (1 per ~32
+  lines); struct form loses substring type, `<`, patterns. Zero perf cost (same asm/ABI,
+  interp noise). Evidence + format-spec alternative: `docs/design/string-type.md`, spec C.8.
 - **Nested-line variant shorthand at start of line** (use `T.V(...)`, §2.8).
