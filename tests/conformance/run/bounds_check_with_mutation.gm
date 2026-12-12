@@ -1,3 +1,4 @@
+//! mode: checked
 //! exit: 134
 //! stderr
 // Mutating an index local inside a `with` block invalidates any bounds fact learned

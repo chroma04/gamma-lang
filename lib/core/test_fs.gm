@@ -305,9 +305,9 @@ mem_write :: fn(m: ^MemFs, f: File, bytes: []const u8, now: i64) -> IoError!usiz
         }
     }
     written: usize = 0;
-    copy: with (handler Alloc {
+    with (handler Alloc {
         current() => m.alloc,
-        exhausted(_, _) => break copy,
+        exhausted(_, _) => break,
     }) {
         while written < bytes.len {
             at := start + written;

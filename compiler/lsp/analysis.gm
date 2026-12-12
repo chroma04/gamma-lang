@@ -380,7 +380,7 @@ is_core :: fn(name: string) -> bool => name.starts_with(CORE_PREFIX)
 core_path_for :: fn(name, body: string) -> ?string needs Alloc + Env + Fs + Proc + Rand {
     file := name[CORE_PREFIX.len..];
     if file.len is 0 or file.index_of('/') is not null or str.contains(file, "..") { return null }
-    in_tree := load.join(load.core_root(load.std_root()), file);
+    in_tree := load.join(load.join(load.std_root(), ".."), str.format("core/{}", file));
     if existing! := fs.read_all(in_tree) {
         if existing is body { return load.canonical_path(in_tree) }
     }

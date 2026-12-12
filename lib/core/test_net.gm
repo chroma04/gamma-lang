@@ -169,9 +169,9 @@ mem_send :: fn(n: ^MemNet, s: Socket, bytes: []const u8) -> IoError!usize {
     peer := &n.socks.items[p.peer];
     if not peer.open or p.write_shut { return !.BrokenPipe }
     sent: usize = 0;
-    copy: with (handler Alloc {
+    with (handler Alloc {
         current() => n.alloc,
-        exhausted(_, _) => break copy,
+        exhausted(_, _) => break,
     }) {
         while sent < bytes.len {
             peer.inbox.push(bytes[sent]);
