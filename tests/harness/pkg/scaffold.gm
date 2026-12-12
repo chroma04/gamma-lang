@@ -136,7 +136,7 @@ init_never_overwrites :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try w.put("proj/gamma.toml", str.format("{}# edited\n", manifest));
     out = try w.ok("proj", [_]string("init"));
     try t.expect_contains("the output", out.out, "Nothing to create");
-    try t.check(ends_with(w.get("proj/gamma.toml"), "# edited\n"), "the manifest was rewritten");
+    try t.check(w.get("proj/gamma.toml").ends_with("# edited\n"), "the manifest was rewritten");
     // `init` with a directory argument, and a missing directory.
     try w.mkdir("fresh");
     _ = try w.ok(".", [_]string("init", "fresh", "--name", "named"));

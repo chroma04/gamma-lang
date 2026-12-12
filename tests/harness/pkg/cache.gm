@@ -104,7 +104,7 @@ cache_dir_and_clean :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(w.checkouts().len is 1, "{} checkouts", w.checkouts().len);
     try t.check(w.has("cache/unrelated.txt"), "an unrelated file was removed");
     out = try w.ok("app", [_]string("cache", "clean"));
-    try t.check(starts_with(out.out, "Nothing to remove"), "{}", out.out);
+    try t.check(out.out.starts_with("Nothing to remove"), "{}", out.out);
 
     // Unused for 40 days: removed, with the mirror nothing needs any more.
     try w.age_stamp(w.checkouts()[0], 40);
@@ -114,7 +114,7 @@ cache_dir_and_clean :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // A build that uses it marks it used again.
     try w.prints("app", [_]string("run", "."), "7\n");
     out = try w.ok("app", [_]string("cache", "clean"));
-    try t.check(starts_with(out.out, "Nothing to remove"), "{}", out.out);
+    try t.check(out.out.starts_with("Nothing to remove"), "{}", out.out);
     try w.age_stamp(w.checkouts()[0], 40);
     out = try w.ok("app", [_]string("cache", "clean"));
     try t.expect_contains("the output", out.out, "Removed 1 package checkout, 1 repository mirror, 0 cached builds");

@@ -417,19 +417,8 @@ run_c :: fn(t: ^kit.T, command, target, golden: string, exp: ^const Expectations
     return
 }
 
-/// Runs the conformance test at `t.param` (a file, or a `.test` directory).
-run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    p := t.param;
-    files := list(string);
-    target := p;
-    if (Fs.stat(p) or e => return !t.fail("cannot stat {}: {}", p, e)).kind is .Dir {
-        gm_files(p, &files);
-        main := kit.join(p, "main");
-        if fs.exists(main) { target = main }
-    } else {
-        files.push(p)
-    }
-    exp := try parse_expectations(t, files.items);
+/// Skips the test if its target directives do not match `cfg`.
+check_target_filters :: fn(t: ^kit.T, exp: ^const Expectations) -> kit.Fail!() needs Alloc {
     cfg := t.cfg;
     if e? := exp.endian {
         if e is not (if cfg.target.little_endian { "little" } else { "big" }) { return !t.skip("for {}-endian targets", e) }
@@ -443,8 +432,11 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if arch? := exp.arch {
         if arch is not cfg.arch { return !t.skip("for {} only", arch) }
     }
-    if exp.mode is "safe" { return run_safe_only(t, target, &exp) }
-    command := stage_command(exp.stage);
+    return
+}
+
+/// Builds the primary compiler command for `exp` on `target`.
+build_stage_command :: fn(t: ^kit.T, command, target: string, exp: ^const Expectations) -> kit.Fail!kit.Command needs Alloc + Env + Fs {
     c := t.gamma([_]string(command, "--diag-format=short"));
     if exp.stage is .Lint { c.args(exp.lint_args.items) }
     if exp.dump { c.arg("--dump") }
@@ -455,19 +447,20 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if f? := exp.filter { c.arg(str.format("--filter={}", f)) }
     }
     if exp.native and is_run_or_test(exp.stage) {
-        if not cfg.c { return !t.skip("needs the C back end") }
+        if not t.cfg.c { return !t.skip("needs the C back end") }
         c.arg("--backend=c")
     } else if exp.stage is .Run {
         // `run` goes through C by default: the first lane is the interpreter.
         c.arg("--backend=interp")
     }
     c.arg(target);
-    try set_stdin(t, &c, with_ext(p, "stdin"));
-    out := try t.run(c);
-    problems := list(u8);
+    return c
+}
 
-    // Diagnostics. With `//! stderr`, the golden file accounts for all of standard error.
-    reported := if exp.stderr { list(Reported) } else { parse_reported(out.err, files.items) };
+/// Compares reported diagnostics in `err_text` against `exp.diags`, appending any mismatches
+/// to `problems`.
+verify_diagnostics :: fn(err_text: string, files: []const string, exp: ^const Expectations, problems: ^List(u8)) needs Alloc {
+    reported := if exp.stderr { list(Reported) } else { parse_reported(err_text, files) };
     missing := list(u8);
     for d in exp.diags {
         found: ?usize = null;
@@ -490,8 +483,31 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         unexpected.write("  {}{}{}: {}: {}\n", r.file or "", if r.file is null { "" } else { ":" }, r.line, r.severity, r.message)
     }
     if unexpected.len > 0 { problems.write("unexpected diagnostics:\n{}", unexpected.items) }
+}
 
-    // Exit status.
+/// Runs the conformance test at `t.param` (a file, or a `.test` directory).
+run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    p := t.param;
+    files := list(string);
+    target := p;
+    if (Fs.stat(p) or e => return !t.fail("cannot stat {}: {}", p, e)).kind is .Dir {
+        gm_files(p, &files);
+        main := kit.join(p, "main");
+        if fs.exists(main) { target = main }
+    } else {
+        files.push(p)
+    }
+    exp := try parse_expectations(t, files.items);
+    try check_target_filters(t, &exp);
+    if exp.mode is "safe" { return run_safe_only(t, target, &exp) }
+
+    command := stage_command(exp.stage);
+    c := try build_stage_command(t, command, target, &exp);
+    try set_stdin(t, &c, with_ext(p, "stdin"));
+    out := try t.run(c);
+    problems := list(u8);
+    verify_diagnostics(out.err, files.items, &exp, &problems);
+
     expects_errors := false;
     for d in exp.diags {
         if d.severity is "error" { expects_errors = true }
@@ -501,7 +517,6 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         problems.write("exit status {} (expected {})\nstderr:\n{}\n", out.status, want_code, out.err)
     }
 
-    // Golden output.
     golden: ?string = null;
     if exp.dump and exp.stage is .Lex { golden = with_ext(p, "tokens") }
     if exp.dump and exp.stage is .Parse { golden = with_ext(p, "ast") }
@@ -510,7 +525,6 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if d? := try t.golden("output", g, out.out) { problems.write("{}", d) }
     }
 
-    // Golden standard error.
     stderr_golden: ?string = null;
     if exp.stderr and is_run_or_test(exp.stage) and not expects_errors { stderr_golden = with_ext(p, "stderr") }
     if g? := stderr_golden {
@@ -518,6 +532,7 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
     if problems.len > 0 { return !t.fail("{}", problems.items) }
 
+    cfg := t.cfg;
     compiled := is_run_or_test(exp.stage) and not expects_errors and not cfg.bless
         and not (exp.needs_f16 and not cfg.target.f16)
         and not ((exp.needs_threads or exp.needs_sockets) and cfg.os_kind is "wasi");

@@ -20,23 +20,12 @@ Item :: struct {
     text: string,
 }
 
-starts_with :: fn(s, prefix: string) -> bool => str.strip_prefix(s, prefix) is not null
-
-ends_with :: fn(s, suffix: string) -> bool => str.strip_suffix(s, suffix) is not null
-
 force_remove :: kit.force_remove
 
 /// Lets the file `p` be written (fetched files are read-only).
 make_writable :: fn(t: ^kit.T, p: string) -> kit.Fail!() needs kit.Run {
-    when @target.os is .Windows {
-        c := kit.command("attrib");
-        c.args([_]string("-R", p));
-        _ = try t.run_ok(c)
-    } else {
-        c := kit.command("chmod");
-        c.args([_]string("u+w", p));
-        _ = try t.run_ok(c)
-    }
+    info := Fs.stat(p) or e => return !t.fail("cannot stat {}: {}", p, e);
+    Fs.set_mode(p, info.mode | 0o200) or e => return !t.fail("cannot set mode of {}: {}", p, e);
     return
 }
 
@@ -105,9 +94,8 @@ mkdir :: fn(w: ^const World, rel: string) -> kit.Fail!() needs Alloc + Fs {
 
 /// Makes the symbolic link `rel` pointing to `target`.
 symlink :: fn(w: ^const World, target, rel: string) -> kit.Fail!() needs kit.Run {
-    c := kit.command("ln");
-    c.args([_]string("-s", target, w.at(rel)));
-    _ = try w.t.run_ok(c);
+    dst := w.at(rel);
+    Fs.symlink(target, dst) or e => return !w.t.fail("cannot symlink {} -> {}: {}", dst, target, e);
     return
 }
 
@@ -123,22 +111,9 @@ age_stamp :: fn(w: ^const World, dir: string, days: u64) -> kit.Fail!() needs ki
 }
 
 touch_ago :: fn(t: ^kit.T, p: string, days: u64) -> kit.Fail!() needs kit.Run {
-    secs := Clock.wall() / 1_000_000_000 - days.to(i64) * 86400;
-    // A civil date from the days since 1970-01-01.
-    z := secs / 86400 + 719468;
-    era := z / 146097;
-    doe := z - era * 146097;
-    yoe := (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    doy := doe - (365 * yoe + yoe / 4 - yoe / 100);
-    mp := (5 * doy + 2) / 153;
-    day := doy - (153 * mp + 2) / 5 + 1;
-    month := if mp < 10 { mp + 3 } else { mp - 9 };
-    year := yoe + era * 400 + (if month <= 2 { i64(1) } else { i64(0) });
-    rest := secs % 86400;
-    stamp := str.format("{:04}{:02}{:02}{:02}{:02}.{:02}", year, month, day, rest / 3600, rest % 3600 / 60, rest % 60);
-    c := kit.command("touch");
-    c.args([_]string("-t", stamp, p));
-    _ = try t.run_ok(c);
+    if not fs.exists(p) { try t.write(p, "") }
+    when_ns := Clock.wall() - days.to(i64) * 86_400_000_000_000;
+    Fs.set_modified(p, when_ns) or e => return !t.fail("cannot set mtime of {}: {}", p, e);
     return
 }
 
