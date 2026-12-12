@@ -1,4 +1,5 @@
 #ifndef GM_FREESTANDING
+static void gm_fiber_pool_free(void);
 #ifdef GM_WASI
 /* ---- threads ---------------------------------------------------------------------------- */
 
@@ -7,8 +8,16 @@
  * (gm_wasi_drive), which the context switch needs at the bottom of the stack. */
 static int gm_wasi_drive(int (*f)(gm_node *), gm_node *cx);
 
-GM_API int gm_run_main(int (*f)(gm_node *), gm_node *cx) { return gm_finish_main(f(cx)); }
-GM_API int gm_run_main_fibers(int (*f)(gm_node *), gm_node *cx) { return gm_finish_main(gm_wasi_drive(f, cx)); }
+GM_API int gm_run_main(int (*f)(gm_node *), gm_node *cx) {
+    int status = f(cx);
+    gm_fiber_pool_free();
+    return gm_finish_main(status);
+}
+GM_API int gm_run_main_fibers(int (*f)(gm_node *), gm_node *cx) {
+    int status = gm_wasi_drive(f, cx);
+    gm_fiber_pool_free();
+    return gm_finish_main(status);
+}
 GM_API void gm_run_export(int (*f)(gm_node *)) { (void)f(NULL); }
 
 GM_API int64_t gm_thread_spawn(void *f, void *arg) {
@@ -45,6 +54,7 @@ static void *gm_thread_main(void *p) {
     gm_thread_stack();
     gm_thread *t = (gm_thread *)p;
     t->f(t->arg);
+    gm_fiber_pool_free();
     gm_rt_acquire();
     if (t->detached) {
         gm_rt_release();
@@ -66,6 +76,7 @@ static void *gm_main_thread(void *p) {
     gm_thread_stack();
     gm_main_call *c = (gm_main_call *)p;
     c->status = c->f(c->cx);
+    gm_fiber_pool_free();
     return NULL;
 }
 
@@ -228,6 +239,7 @@ static unsigned __stdcall gm_thread_main(void *p) {
     gm_thread_stack();
     gm_thread *t = (gm_thread *)p;
     t->f(t->arg);
+    gm_fiber_pool_free();
     gm_rt_acquire();
     if (t->detached) {
         gm_rt_release();
@@ -249,6 +261,7 @@ static unsigned __stdcall gm_main_thread(void *p) {
     gm_thread_stack();
     gm_main_call *c = (gm_main_call *)p;
     c->status = c->f(c->cx);
+    gm_fiber_pool_free();
     return 0;
 }
 

@@ -1,4 +1,5 @@
 //! exit: 134
+//! asan: skip AddressSanitizer reports a stack overflow itself, without the trap
 // Small functions whose calls go only a few levels deep need no stack check of their own
 // (the frames of a few of them fit in the space kept below a stack's limit). The check of
 // the function around them still catches the overflow of a fiber's stack (§14.1), however

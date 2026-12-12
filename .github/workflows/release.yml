@@ -5,8 +5,10 @@ name: Release
 # installed layout, and publishes them as a GitHub release whose notes are the version's
 # section of CHANGELOG.md. The compiler is built without anything but a C compiler: on
 # Linux and macOS from the bootstrap seed, for Windows by cross-compiling with MinGW-w64 on
-# Linux. Release binaries are built in Fast mode. Running the workflow by hand builds and
-# checks the archives without publishing them.
+# Linux. Release binaries are built in Fast mode. A release is published only if the
+# AddressSanitizer job passes too: it is too slow to run on every pull request, so it runs
+# here. Running the workflow by hand builds and checks the archives, and runs that job,
+# without publishing anything.
 
 on:
   push:
@@ -132,9 +134,41 @@ jobs:
           mv runtime runtime.hidden
           tools/smoke-release.sh "$(echo "$RUNNER_TEMP"/smoke/gamma-*/bin/gamma.exe)"
 
+  asan:
+    # AddressSanitizer over the generated C and the runtime, whose fiber switches tell the
+    # sanitizer which stack runs: every run test in every build mode with gcc and with
+    # Clang (the `asan` lane), the runtime's own tests, and the compiler built with the
+    # sanitizer building itself. A report stops the program, so the test fails.
+    name: Address sanitizer (gcc, clang)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GAMMA_TEST_COMPILER: ${{ github.workspace }}/target/bootstrap/gamma
+      ASAN: -fsanitize=address -fno-omit-frame-pointer
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build gamma from the seed
+        run: bootstrap/build.sh
+      - name: Run tests with gcc
+        run: GAMMA_TEST_LANE=asan CC=gcc tools/test.sh lanes/
+      - name: Run tests with Clang
+        run: GAMMA_TEST_LANE=asan CC=clang tools/test.sh lanes/
+      - name: Runtime tests
+        run: CFLAGS="$ASAN" LDFLAGS="$ASAN" tools/test.sh runtime/
+      - name: Build the compiler with the sanitizer, and with it the compiler again
+        env:
+          GAMMA_STD: ${{ github.workspace }}/lib/std
+          GAMMA_RUNTIME: ${{ github.workspace }}/runtime
+          # Memory errors only: the compiler does not free all it allocates before it exits.
+          ASAN_OPTIONS: detect_leaks=0
+        run: |
+          CFLAGS="$ASAN" LDFLAGS="$ASAN" target/bootstrap/gamma build compiler -o target/asan-gamma
+          target/asan-gamma build compiler -o target/asan-built-gamma
+          target/asan-built-gamma version
+
   publish:
     name: Publish the release
-    needs: [build, windows, windows-smoke]
+    needs: [build, windows, windows-smoke, asan]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
