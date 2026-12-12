@@ -20,8 +20,20 @@ location :: fn(cx: ^const Ctx, span: source.Span) -> ?Value needs Alloc + Env + 
     return o.value()
 }
 
+code_fence :: fn(content: string) -> string needs Alloc {
+    longest: usize = 0;
+    run: usize = 0;
+    for c in content {
+        run = if c is '`' { run + 1 } else { 0 };
+        longest = longest.max(run)
+    }
+    out := list(u8);
+    for _ in 0..(longest + 1).max(3) { out.push('`') }
+    return out.items
+}
+
 markdown :: fn(code: string, doc_text: ?string) -> string needs Alloc {
-    fence := doc.fence(code);
+    fence := code_fence(code);
     out := list(u8);
     out.write("{}gamma\n{}\n{}", fence, code, fence);
     if d? := doc_text {
@@ -430,7 +442,6 @@ test "a signature splits into its parameters" {
     }
 }
 
-doc :: import "../doc"
 hash_map :: import "std/collections/hash_map"
 ide :: import "../ide"
 source :: import "../source"

@@ -124,20 +124,11 @@ pub Setup :: struct {
 /// the input's package, or outside a package, the input's directory; never the standard
 /// library or other packages. Gives the message if the input cannot be read.
 pub own_files :: fn(path: string) -> string!string needs Alloc + Fs {
-    if root? := lint.find_root(path) { return root }
-    abs := lint.canonical(path);
+    if root? := load.find_package_root(path) { return root }
+    abs := load.absolute_path(path);
     if not (load.is_dir(abs) or load.is_file(abs)) { return !str.format("cannot read `{}`: No such file or directory (os error 2)", path) }
     if load.is_dir(abs) { return abs }
     return load.parent(abs) or abs
-}
-
-/// Prints the diagnostics to standard error, in order, and empties the list.
-pub render :: fn(sm: ^const source.SourceMap, diags: ^diag.Diagnostics, format: diag.Format) needs Alloc + Err {
-    out := list(u8);
-    diags.sort();
-    for d in diags.list { diag.render(sm, &d, format, &out) }
-    Err.write(out.items);
-    diags.list.clear()
 }
 
 /// `gamma fix`: checks the program and applies the fixes of its diagnostics, again until
@@ -148,7 +139,8 @@ pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + 
         eprint("gamma: {}\n", e);
         return 1
     };
-    scope := lint.scope(dir, lint.canonical(setup.std), false);
+    std_root := load.absolute_path(setup.std);
+    prepared := pkg.prepare_build(path, setup.packages, setup.profile) or return 1;
     fixes: usize = 0;
     files := list(string);
     // Each round applies fixes that do not overlap; ten rounds are plenty for real code.
@@ -162,7 +154,6 @@ pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + 
             next_id: ast.NodeId = 0;
             l := load.loader(&sm, &diags, &next_id, setup.std, setup.recover);
             l.target = setup.target;
-            prepared := pkg.prepare_build(path, setup.packages, setup.profile) or return 1;
             l.resolution = prepared.resolution;
             if l.load_core(setup.core, setup.mode) {
                 s := sema.sema(&l);
@@ -178,7 +169,7 @@ pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + 
             if round < 10 {
                 todo := list(^const diag.Diagnostic);
                 for i in 0..diags.list.len { todo.push(&diags.list[i]) }
-                p := plan(todo.items, fn(f: source.FileId) -> bool => editable(&scope, sm.file(f).path));
+                p := plan(todo.items, fn(f: source.FileId) -> bool => editable(dir, std_root, sm.file(f).path));
                 n = p.count;
                 if n > 0 {
                     for fe in p.files {
@@ -188,7 +179,7 @@ pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + 
                             eprint("gamma: cannot write `{}`\n", file.path);
                             return 1
                         }
-                        if not contains_path(files.items, file.path) {
+                        if file.path not in files {
                             with outer { files.push(dupe(file.path)) }
                         }
                     }
@@ -196,7 +187,7 @@ pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + 
                 }
             }
             if n is 0 {
-                render(&sm, &diags, setup.format);
+                diag.render_all(&sm, &diags, setup.format);
                 if fixes > 0 and setup.format is not .Json {
                     eprint("gamma: applied {} fix{} in {} file{}\n", fixes, plural_es(fixes), files.len, plural_s(files.len))
                 }
@@ -209,16 +200,9 @@ pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + 
 
 /// Whether the file at `path` is one that may be changed: in the package, not in the
 /// standard library.
-editable :: fn(sc: ^lint.Scope, path: string) -> bool needs Alloc + Fs {
-    p := lint.canonical(path);
-    return load.starts_with(p, sc.dir) and not load.starts_with(p, sc.std_root)
-}
-
-contains_path :: fn(paths: []const string, p: string) -> bool {
-    for x in paths {
-        if x is p { return true }
-    }
-    return false
+editable :: fn(dir, std_root, path: string) -> bool needs Alloc + Fs {
+    p := load.absolute_path(path);
+    return load.starts_with(p, dir) and not load.starts_with(p, std_root)
 }
 
 pub plural_s :: fn(n: usize) -> string => if n is 1 { "" } else { "s" }
@@ -238,7 +222,6 @@ ast :: import "../ast"
 check :: import "../check"
 diag :: import "../diag"
 fs :: import "std/fs"
-lint :: import "../lint"
 load :: import "../load"
 pkg :: import "../pkg"
 sema :: import "../sema"

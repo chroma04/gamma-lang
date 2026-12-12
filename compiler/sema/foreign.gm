@@ -174,7 +174,7 @@ escape_debug :: fn(name: string) -> string needs Alloc {
 }
 
 /// The library and symbol of foreign function `f`.
-pub foreign_info :: fn(s: ^const Sema, f: u32) -> ForeignFn {
+foreign_info :: fn(s: ^const Sema, f: u32) -> ForeignFn {
     for x in s.foreign_fns {
         if x.fn_id is f { return x }
     }

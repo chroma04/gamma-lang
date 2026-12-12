@@ -3,15 +3,15 @@
 /// The text of `RULES`'s listing: one line per rule, its name, default level and summary.
 pub list_rules :: fn() needs Alloc + Out {
     width: usize = 0;
-    for r in lint.RULES[..] {
+    for r in RULES[..] {
         if r.name.len > width { width = r.name.len }
     }
     out := list(u8);
-    for r in lint.RULES[..] {
+    for r in RULES[..] {
         out.extend(r.name);
         pad(&out, width - r.name.len);
         out.extend("  ");
-        level := lint.level_name(lint.default_level(&r));
+        level := level_name(default_level(&r));
         out.extend(level);
         pad(&out, 5 - level.len);
         out.extend("  ");
@@ -27,9 +27,9 @@ pad :: fn(out: ^List(u8), n: usize) needs Alloc {
 
 /// The levels for linting `path`: the defaults, gamma.toml's `[lint]`, the command line.
 /// Gives the message if gamma.toml is wrong.
-config :: fn(o: ^const lint.Options, path: string) -> string!lint.Config needs Alloc + Fs {
-    c := lint.default_config();
-    if root? := lint.find_root(path) {
+config :: fn(o: ^const Options, path: string) -> string!Config needs Alloc + Fs {
+    c := default_config();
+    if root? := find_root(path) {
         file := load.join(root, "gamma.toml");
         text := fs.read_all(file) or _ => {
             return !str.format("cannot read {}", file)
@@ -38,14 +38,14 @@ config :: fn(o: ^const lint.Options, path: string) -> string!lint.Config needs A
             return !str.format("{}:{}: {}", file, e.line, e.msg)
         };
         for item in manifest.lint {
-            lv := lint.parse_level(item.level) or continue;
-            _ = lint.set(&c, item.rule, lv)
+            lv := parse_level(item.level) or continue;
+            _ = set(&c, item.rule, lv)
         }
     }
     for st in o.levels {
-        if message? := lint.set(&c, st.name, st.level) { return !message }
+        if message? := set(&c, st.name, st.level) { return !message }
     }
-    if o.deny_warnings { lint.deny_warnings(&c) }
+    if o.deny_warnings { deny_warnings(&c) }
     return c
 }
 
@@ -58,7 +58,7 @@ Step :: enum {
 }
 
 /// What lasts from one round to the next, allocated apart from the rounds'.
-State :: struct {
+LintState :: struct {
     outer: Allocator,
     fixes: usize,
     files: List(string),
@@ -76,12 +76,12 @@ State :: struct {
 }
 
 /// A copy of `s` that outlives the round.
-keep :: fn(st: ^const State, s: string) -> string {
+keep :: fn(st: ^const LintState, s: string) -> string {
     with trapping(st.outer) { return dupe(s) }
 }
 
 /// `gamma lint` on the program at `path`.
-pub command :: fn(path: string, o: ^const lint.Options, setup: fix.Setup) -> u8 needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+pub command :: fn(path: string, o: ^const Options, setup: fix.Setup) -> u8 needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     dir := fix.own_files(path) or e => {
         eprint("gamma: {}\n", e);
         return 1
@@ -90,9 +90,10 @@ pub command :: fn(path: string, o: ^const lint.Options, setup: fix.Setup) -> u8 
         eprint("gamma: {}\n", e);
         return 1
     };
-    std_root := lint.canonical(setup.std);
-    scope := lint.scope(dir, std_root, load.starts_with(lint.canonical(path), std_root));
-    st := State(
+    prepared := pkg.prepare_build(path, setup.packages, setup.profile) or return 1;
+    std_root := canonical(setup.std);
+    sc := scope(dir, std_root, load.starts_with(canonical(path), std_root));
+    st := LintState(
         outer: Alloc.current(),
         fixes: 0,
         files: list(string),
@@ -108,7 +109,7 @@ pub command :: fn(path: string, o: ^const lint.Options, setup: fix.Setup) -> u8 
         a := arena.new();
         step := Step.Again;
         with a.allocator() {
-            step = lint_round(path, o, setup, &scope, &cfg, &st, round)
+            step = lint_round(path, o, setup, prepared.resolution, &sc, &cfg, &st, round)
         }
         a.deinit();
         match step {
@@ -121,30 +122,29 @@ pub command :: fn(path: string, o: ^const lint.Options, setup: fix.Setup) -> u8 
 
 /// One round: checks the program, and either reports and ends the command, or applies
 /// fixes (or undoes the last round's) for the next round.
-lint_round :: fn(path: string, o: ^const lint.Options, setup: fix.Setup, base: ^const lint.Scope, cfg: ^const lint.Config, st: ^State, round: usize) -> Step needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+lint_round :: fn(path: string, o: ^const Options, setup: fix.Setup, resolution: ?load.Resolution, base: ^const Scope, cfg: ^const Config, st: ^LintState, round: usize) -> Step needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     // The directories looked at are remembered for the round only.
-    scope := lint.scope(base.dir, base.std_root, base.linting_std);
+    sc := scope(base.dir, base.std_root, base.linting_std);
     sm := source.source_map();
     diags := diag.diagnostics();
     next_id: ast.NodeId = 0;
     l := load.loader(&sm, &diags, &next_id, setup.std, setup.recover);
     l.target = setup.target;
-    prepared := pkg.prepare_build(path, setup.packages, setup.profile) or return .Done(1);
-    l.resolution = prepared.resolution;
+    l.resolution = resolution;
     parsed := list(load.Parsed);
     l.parsed = &parsed;
-    outcome: ?lint.Outcome = null;
+    outcome: ?Outcome = null;
     if l.load_core(setup.core, setup.mode) {
         s := sema.sema(&l);
         check.install(&s);
         s.resolve_ambient();
         if m? := l.load_root(path) {
-            packaged := lint.find_root(path) is not null;
+            packaged := find_root(path) is not null;
             if packaged { l.load_package_modules(m) }
             s.resolve_declarations();
             check.check_program(&s, m, true);
             program := packaged and l.lookup(m, "main") is not null;
-            outcome = lint.run(&s, parsed.items, program, &scope, cfg)
+            outcome = run(&s, parsed.items, program, &sc, cfg)
         }
     }
     if outcome is null and st.undo.len > 0 {
@@ -181,11 +181,11 @@ lint_round :: fn(path: string, o: ^const lint.Options, setup: fix.Setup, base: ^
         for d in todo { keys.push(keep(st, key_of(&sm, d, d.code or ""))) }
         st.last.clear();
         for k in keys { st.last.push(k) }
-        p = fix.plan(todo.items, fn(f: source.FileId) -> bool => lint.in_scope(&scope, sm.file(f).path));
+        p = fix.plan(todo.items, fn(f: source.FileId) -> bool => in_scope(&sc, sm.file(f).path));
         n = p.count
     }
     if n is 0 {
-        fix.render(&sm, &diags, setup.format);
+        diag.render_all(&sm, &diags, setup.format);
         if setup.format is not .Json {
             if st.refused > 0 {
                 eprint("gamma: {} lint fix{} left the program failing to compile, so {} not applied\n", st.refused, fix.plural_es(st.refused), if st.refused is 1 { "it was" } else { "they were" })
@@ -217,7 +217,7 @@ lint_round :: fn(path: string, o: ^const lint.Options, setup: fix.Setup, base: ^
             return .Done(1)
         }
         st.undo.push((path: keep(st, file.path), text: keep(st, file.text)));
-        if not contains(st.files.items, file.path) { st.files.push(keep(st, file.path)) }
+        if file.path not in st.files { st.files.push(keep(st, file.path)) }
     }
     st.fixes += n;
     return .Again
@@ -228,23 +228,6 @@ key_of :: fn(sm: ^const source.SourceMap, d: ^const diag.Diagnostic, code: strin
     return str.format("{}\0{}\0{}", sm.file(d.span.file).path, d.span.lo, code)
 }
 
-contains :: fn(paths: []const string, p: string) -> bool {
-    for x in paths {
-        if x is p { return true }
-    }
-    return false
-}
-
-arena :: import "std/arena"
-ast :: import "../ast"
-check :: import "../check"
-diag :: import "../diag"
 fix :: import "../fix"
 fs :: import "std/fs"
-hash_map :: import "std/collections/hash_map"
-lint :: import "../lint"
-load :: import "../load"
 pkg :: import "../pkg"
-sema :: import "../sema"
-source :: import "../source"
-str :: import "std/str"

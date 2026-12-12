@@ -72,7 +72,7 @@ stem_of :: fn(path: string) -> string needs Alloc {
 /// The text of the file `name` of the runtime's sources, or `null` (reporting why) if it
 /// cannot be read.
 runtime_text :: fn(name: string) -> ?string needs Alloc + Env + Err + Fs {
-    rt := runtime_dir(std_root());
+    rt := load.runtime_dir(load.std_root());
     return fs.read_all(load.join(rt, name)) or {
         eprint("gamma: cannot read the runtime in `{}`\n", rt);
         return null
@@ -113,7 +113,7 @@ generate_program :: fn(s: ^sema.Sema, roots_in: []const u32, entries: []const u3
     roots.extend(roots_in);
     for f in s.export_fns { if f not in roots { roots.push(f) } }
     if not check.prepare_codegen(s, roots.items) { return null }
-    p := cgen.prog(s);
+    p := sema.prog(s);
     copts := match opts.mode {
         .Debug => cgen.Options(checks: true, debug: true, debug_info: opts.debug_info),
         .Checked => .Safe => cgen.Options(checks: true, debug: false, debug_info: opts.debug_info),
@@ -125,7 +125,7 @@ generate_program :: fn(s: ^sema.Sema, roots_in: []const u32, entries: []const u3
         copts.gdb_printers = runtime_text("gdb_printers.py") or return null
     }
     result := if select { cgen.generate_tests(&p, entries, copts) } else if entries.len is 0 { cgen.generate_object(&p, copts) } else { cgen.generate(&p, entries[0], copts) };
-    rt := runtime_dir(std_root());
+    rt := load.runtime_dir(load.std_root());
     rt_h := fs.read_all(load.join(rt, "gm_rt.h")) or {
         eprint("gamma: cannot read the runtime in `{}`\n", rt);
         return null
@@ -192,14 +192,14 @@ compile_built :: fn(b: ^const Built, exe: string, opts: Options) -> bool needs A
         return false
     };
     extras := opts.extras or pkg.extras();
-    link := pkg.no_link();
+    link := no_link();
     if not pkg.is_empty(&extras) {
-        link = package_link(&extras, &tc, exe, opts.mode is .Debug, opts.debug_info) or e => {
+        link = package_link(&extras, &tc, exe, opts.mode is .Debug, opts.debug_info, opts.target) or e => {
             eprint("{}\n", e);
             return false
         }
     }
-    defer pkg.remove_objects(&link);
+    defer remove_objects(&link);
     return compile_c(b, &tc, &link, exe, opts)
 }
 
@@ -302,7 +302,7 @@ windows_libs :: fn(target: load.Target) -> []const string needs Alloc {
 ///
 /// A WASI module is always compiled to objects first and linked without optimization
 /// options, and then goes through `cgen.asyncify`.
-compile_c :: fn(b: ^const Built, tc: ^const pkg.Toolchain, link: ^const pkg.Link, exe: string, opts: Options) -> bool needs Alloc + Clock + Env + Err + Fs + Proc + Rand + Sys {
+compile_c :: fn(b: ^const Built, tc: ^const Toolchain, link: ^const Link, exe: string, opts: Options) -> bool needs Alloc + Clock + Env + Err + Fs + Proc + Rand + Sys {
     generated := &b.generated;
     if generated.freestanding { return compile_object(b, tc, exe, opts) }
     opt := opt_level(&opts);
@@ -409,10 +409,10 @@ compile_c :: fn(b: ^const Built, tc: ^const pkg.Toolchain, link: ^const pkg.Link
     if r? := runtime { tail.push(r) }
     tail.extend(link.objects.items);
     tail.extend(tc.ldflags);
-    tail.extend(pkg.library_args(link, generated.libs).items);
+    tail.extend(library_args(link, generated.libs, opts.target).items);
     tail.push("-lm");
     tail.extend(windows_libs(opts.target));
-    argv := pkg.command(tc, link_flags.items, tail.items);
+    argv := command(tc, link_flags.items, tail.items);
     ok := run_compiler(tc, argv.items);
     for o in objects { _ = fs.remove_all(o) }
     if not ok { return false }
@@ -434,7 +434,7 @@ LTO_FLAG :: "-flto=thin"
 /// or Fil-C), and the cache, where lld keeps what it compiled for each unit so that a link
 /// after an edit compiles little again (about a second for the compiler, against 23 s from
 /// nothing). `version` is the compiler's `compiler_version`.
-thin_lto :: fn(tc: ^const pkg.Toolchain, opts: ^const Options, version: ?string) -> bool needs Alloc + Env + Fs {
+thin_lto :: fn(tc: ^const Toolchain, opts: ^const Options, version: ?string) -> bool needs Alloc + Env + Fs {
     if opts.target.filc or opts.target.os in ("Windows", "Wasi") or not is_default(tc) { return false }
     if not is_clang(version) or pkg.cache_dir() is null { return false }
     return load.program_on_path("ld.lld")
@@ -484,7 +484,7 @@ unit_path :: fn(exe: string, i: usize) -> string needs Alloc => if i is 0 { str.
 ///
 /// The runtime is compiled with the program, never as a separate cached object: it is small
 /// without the operating system parts, and the hook of a trap is code of the program.
-compile_object :: fn(b: ^const Built, tc: ^const pkg.Toolchain, obj: string, opts: Options) -> bool needs Alloc + Err + Fs + Proc {
+compile_object :: fn(b: ^const Built, tc: ^const Toolchain, obj: string, opts: Options) -> bool needs Alloc + Err + Fs + Proc {
     c_file := str.format("{}.c", obj);
     opt := opt_level(&opts);
     prelude := str.format("#define GM_FREESTANDING 1\n{}", if b.generated.trap_hook { "#define GM_TRAP_HOOK 1\n" } else { "" });
@@ -498,7 +498,7 @@ compile_object :: fn(b: ^const Built, tc: ^const pkg.Toolchain, obj: string, opt
     if opts.mode is .Debug and not opts.debug_info { flags.extend(debug_flags(&opts, compiler_version(tc))) }
     if opts.debug_info { flags.push("-g") }
     tail := [4]string("-c", "-o", obj, c_file);
-    argv := pkg.command(tc, flags.items, tail[..]);
+    argv := command(tc, flags.items, tail[..]);
     return run_compiler(tc, argv.items)
 }
 
@@ -524,11 +524,11 @@ write_generated_c :: fn(path: string, code: string) -> bool needs Alloc + Err + 
 
 /// Compiles each of `c_files` to the object of the same position in `objects`, `jobs` at a
 /// time. Returns whether all succeeded, reporting the first failure.
-compile_objects :: fn(tc: ^const pkg.Toolchain, flags: []const string, c_files, objects: []const string, jobs: usize) -> bool needs Alloc + Err + Sys {
+compile_objects :: fn(tc: ^const Toolchain, flags: []const string, c_files, objects: []const string, jobs: usize) -> bool needs Alloc + Err + Sys {
     argvs := list([]const string);
     for i, c in enumerate(c_files) {
         tail := [4]string("-c", "-o", objects[i], c);
-        argvs.push(pkg.command(tc, flags, tail[..]).items)
+        argvs.push(command(tc, flags, tail[..]).items)
     }
     pool := CompilePool(argvs: argvs.items, next: 0, results: list(Compiled), lock: thread.mutex());
     for _ in argvs { pool.results.push(.Ok) }
@@ -543,7 +543,7 @@ compile_objects :: fn(tc: ^const pkg.Toolchain, flags: []const string, c_files, 
         match r {
             .Ok => {}
             .NoCompiler => {
-                eprint("cannot run the C compiler `{}`: No such file or directory (os error 2)\n", pkg.display(tc));
+                eprint("cannot run the C compiler `{}`: No such file or directory (os error 2)\n", display(tc));
                 return false
             }
             .Failed(err) => {
@@ -600,9 +600,9 @@ compile_one :: fn(argv: []const string) -> Compiled needs Alloc + Proc {
 }
 
 /// Runs the C compiler command `argv` and returns whether it succeeded, reporting why not.
-run_compiler :: fn(tc: ^const pkg.Toolchain, argv: []const string) -> bool needs Alloc + Err + Proc {
+run_compiler :: fn(tc: ^const Toolchain, argv: []const string) -> bool needs Alloc + Err + Proc {
     result := process.output(argv) or e => {
-        eprint("cannot run the C compiler `{}`: {}\n", pkg.display(tc), run_error(e));
+        eprint("cannot run the C compiler `{}`: {}\n", display(tc), run_error(e));
         return false
     };
     if not process.success(result.status) {
@@ -689,7 +689,7 @@ pub run :: fn(s: ^sema.Sema, root: usize, input: string, opts: Options) -> u8 ne
             if runner.len is 0 { spawn.program = exe } else { argv[runner.len] = exe }
             if again! := process.status(argv.items, spawn) { return exit_code(again) }
         }
-        eprint("gamma: cannot run {}: {}\n", exe, pkg.io_message(e));
+        eprint("gamma: cannot run {}: {}\n", exe, load.os_error_text(e));
         return 1
     };
     return exit_code(status)

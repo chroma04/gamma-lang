@@ -7,7 +7,6 @@
 
 kit :: import "../kit"
 driver :: import "gammac/driver"
-pkg :: import "gammac/pkg"
 fs :: import "std/fs"
 process :: import "std/process"
 str :: import "std/str"
@@ -429,13 +428,13 @@ make_dir :: fn(t: ^kit.T, dir: string) -> kit.Fail!() needs kit.Run {
 }
 
 /// Builds `libs/libgmfoo.a`, whose function returns `value`.
-make_lib :: fn(t: ^kit.T, tc: ^const pkg.Toolchain, dir, libs: string, value: i32) -> kit.Fail!() needs kit.Run {
+make_lib :: fn(t: ^kit.T, tc: ^const driver.Toolchain, dir, libs: string, value: i32) -> kit.Fail!() needs kit.Run {
     c_file := kit.join(dir, "gmfoo.c");
     text := str.format("const char gm_pad[{}] = {{1}};\nint gm_foo_value(void) {{ return {}; }}\n", value * 100, value);
     try t.write(c_file, text);
     obj := kit.join(dir, "gmfoo.o");
     cc := kit.command("");
-    cc.argv = pkg.command(tc, empty_slice(string), [_]string("-c", "-o", obj, c_file));
+    cc.argv = driver.command(tc, empty_slice(string), [_]string("-c", "-o", obj, c_file));
     _ = try t.run_ok(cc);
     lib := kit.join(libs, "libgmfoo.a");
     fs.remove_all(lib) or e => {

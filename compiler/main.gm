@@ -41,7 +41,6 @@ fmt :: import "./fmt"
 fix :: import "./fix"
 fs :: import "std/fs"
 lint :: import "./lint"
-linting :: import "./linting"
 lir :: import "./lir"
 load :: import "./load"
 lsp :: import "./lsp"
@@ -154,21 +153,22 @@ compiler_main :: fn() needs Alloc + Clock + Env + Err + Fs + In + Out + Proc + R
     check_arguments_are_text(args);
     if run_standalone_command(args) { return }
     command := args.get(1) or "";
-    opts := driver.Options(command: command_named(command), target: load.host_target(), lint: lint.options());
+    opts := driver.Options(command: command_named(command), target: load.host_target());
+    lint_opts := lint.options();
     // Benchmarks are about speed: compiled without checks, unless asked otherwise.
     if opts.command is .Bench { opts.mode = .Fast }
     files := list(string);
     defer files.deinit();
-    if not read_options(args, &opts, &files) {
+    if not read_options(args, &opts, &lint_opts, &files) {
         Out.write(usage());
         return
     }
-    if opts.command is .Lint and opts.lint.rules {
-        linting.list_rules();
+    if opts.command is .Lint and lint_opts.rules {
+        lint.list_rules();
         return
     }
     check_input_files(opts.command, files.items);
-    process_files(files.items, opts)
+    process_files(files.items, opts, &lint_opts)
 }
 
 /// Runs the commands that take no compiler options (`fmt`, `doc`, `lsp`, the package
@@ -250,7 +250,7 @@ command_named :: fn(name: string) -> driver.Command needs Alloc + Env + Err {
 
 /// Reads the arguments after the command into `opts` and the input files. Returns false
 /// if help was asked for.
-read_options :: fn(args: []const string, opts: ^driver.Options, files: ^List(string)) -> bool needs Alloc + Env + Err + Sys {
+read_options :: fn(args: []const string, opts: ^driver.Options, lint_opts: ^lint.Options, files: ^List(string)) -> bool needs Alloc + Env + Err + Sys {
     i: usize = 2;
     while i < args.len {
         a := args[i];
@@ -271,7 +271,7 @@ read_options :: fn(args: []const string, opts: ^driver.Options, files: ^List(str
         }
         i += 1;
         if opts.command is .Lint {
-            match lint.parse_arg(&opts.lint, a) {
+            match lint.parse_arg(lint_opts, a) {
                 .Yes => continue,
                 .Bad(message) => usage_error(message),
                 .No => {}
@@ -335,14 +335,14 @@ check_input_files :: fn(command: driver.Command, files: []const string) needs Al
 }
 
 /// Runs the command on each file. The exit status is that of the first file that fails.
-process_files :: fn(files: []const string, opts: driver.Options) needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
+process_files :: fn(files: []const string, opts: driver.Options, lint_opts: ^const lint.Options) needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     status: u8 = 0;
     for path in files {
         if files.len > 1 {
             print("==> {} <==\n", path);
             eprint("==> {} <==\n", path)
         }
-        match process_file(path, opts) {
+        match process_file(path, opts, lint_opts) {
             !_ => {
                 eprint("gamma: cannot read `{}`\n", path);
                 status = 2
@@ -402,7 +402,7 @@ usage_error :: fn(message: string) -> never needs Alloc + Env + Err {
 
 /// Runs the command on one file and prints its output and diagnostics. Returns the exit
 /// status for the file: 0 if it had no errors.
-process_file :: fn(path: string, in_opts: driver.Options) -> IoError!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
+process_file :: fn(path: string, in_opts: driver.Options, lint_opts: ^const lint.Options) -> IoError!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     opts := in_opts;
     if opts.command in (.Check, .Build, .Run, .Test, .Bench, .Lint, .Fix) {
         apply_build_settings(path, &opts) or e => {
@@ -413,7 +413,7 @@ process_file :: fn(path: string, in_opts: driver.Options) -> IoError!u8 needs Al
     if opts.command in (.Lint, .Fix) {
         // With `--target`, the program is checked for the machine the toolchain builds for.
         if opts.target_triple is not null { driver.new_session(&opts) }
-        return lint_or_fix(path, opts)
+        return lint_or_fix(path, opts, lint_opts)
     }
     if opts.command not in (.Lex, .Parse) { return load_program(path, opts) }
     text := try fs.read_all(path);
@@ -471,21 +471,15 @@ prepare_packages :: fn(input: string, opts: driver.Options, l: ^load.Loader) -> 
 }
 
 /// Prints the diagnostics to standard error, in order, and empties the list.
-render :: fn(sm: ^const source.SourceMap, diags: ^diag.Diagnostics, format: diag.Format) needs Alloc + Err {
-    out := list(u8);
-    diags.sort();
-    for d in diags.list { diag.render(sm, &d, format, &out) }
-    Err.write(out.items);
-    diags.list.clear()
-}
+render :: fn(sm: ^const source.SourceMap, diags: ^diag.Diagnostics, format: diag.Format) needs Alloc + Err => diag.render_all(sm, diags, format)
 
 /// `lint` and `fix`: they load the program themselves, once for each round of fixes.
-lint_or_fix :: fn(path: string, opts: driver.Options) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
-    std := driver.std_root();
+lint_or_fix :: fn(path: string, opts: driver.Options, lint_opts: ^const lint.Options) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
+    std := load.std_root();
     packages := pkg.Options(offline: opts.offline, locked: opts.locked);
-    setup := fix.Setup(std: std, core: driver.core_root(std), mode: driver.mode_name(opts.mode), recover: opts.recover, format: opts.format, packages: packages, profile: opts.profile, target: opts.target);
+    setup := fix.Setup(std: std, core: load.core_root(std), mode: driver.mode_name(opts.mode), recover: opts.recover, format: opts.format, packages: packages, profile: opts.profile, target: opts.target);
     if opts.command is .Fix { return fix.command(path, setup) }
-    return linting.command(path, &opts.lint, setup)
+    return lint.command(path, lint_opts, setup)
 }
 
 /// The commands that load a program: loads the program rooted at `root`, runs the
@@ -497,7 +491,7 @@ load_program :: fn(input: string, in_opts: driver.Options) -> u8 needs Alloc + C
         sm := source.source_map();
         diags := diag.diagnostics();
         next_id: ast.NodeId = 0;
-        std := driver.std_root();
+        std := load.std_root();
         opts := in_opts;
         // The C toolchain and the target it compiles for, before anything is loaded.
         if opts.command in (.Check, .Build, .Run, .Test, .Bench) {
@@ -540,7 +534,7 @@ load_program :: fn(input: string, in_opts: driver.Options) -> u8 needs Alloc + C
             return if diags.has_errors() { 1 } else { 0 }
         }
         status: u8 = 0;
-        if l.load_core(driver.core_root(std), driver.mode_name(opts.mode)) {
+        if l.load_core(load.core_root(std), driver.mode_name(opts.mode)) {
             s := sema.sema(&l);
             check.install(&s);
             s.resolve_ambient();

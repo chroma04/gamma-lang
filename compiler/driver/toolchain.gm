@@ -20,7 +20,6 @@ process :: import "std/process"
 str :: import "std/str"
 
 /// A C compiler command and the extra options it is given.
-pub Toolchain :: pkg.Toolchain
 
 /// The compiler used when `CC` is unset.
 DEFAULT_CC :: "cc"
@@ -59,15 +58,15 @@ host_from_env :: fn(optimized: bool) -> string!Toolchain needs Alloc + Env + Fs 
 from_vars :: fn(cc, cflags, ldflags: ?string) -> string!Toolchain needs Alloc {
     t := Toolchain(cc: words_of(DEFAULT_CC, null), cflags: empty_slice(string), ldflags: empty_slice(string));
     if c? := cc {
-        words := pkg.split_words(c) or e => { return !str.format("cannot read CC: {}", e) };
+        words := split_words(c) or e => { return !str.format("cannot read CC: {}", e) };
         if words.len > 0 { t.cc = words.items }
     }
     if f? := cflags {
-        words := pkg.split_words(f) or e => { return !str.format("cannot read CFLAGS: {}", e) };
+        words := split_words(f) or e => { return !str.format("cannot read CFLAGS: {}", e) };
         t.cflags = words.items
     }
     if f? := ldflags {
-        words := pkg.split_words(f) or e => { return !str.format("cannot read LDFLAGS: {}", e) };
+        words := split_words(f) or e => { return !str.format("cannot read LDFLAGS: {}", e) };
         t.ldflags = words.items
     }
     return t
@@ -84,7 +83,7 @@ for_target :: fn(triple: string) -> string!Toolchain needs Alloc + Env + Fs {
             end := sdk.len;
             while end > 0 and (sdk[end - 1] is '/' or sdk[end - 1] is '\\') { end -= 1 }
             root := sdk[0..end];
-            cc = str.format("{} {}", pkg.quote_word(str.format("{}/bin/clang", root)), pkg.quote_word(str.format("--sysroot={}/share/wasi-sysroot", root)))
+            cc = str.format("{} {}", quote_word(str.format("{}/bin/clang", root)), quote_word(str.format("--sysroot={}/share/wasi-sysroot", root)))
         }
     }
     return for_triple(triple, cc, env_var("CFLAGS"), env_var("LDFLAGS"), load.program_on_path(str.format("{}-gcc", triple)), load.program_on_path("clang"))
@@ -193,41 +192,41 @@ with_manifest_flags :: fn(t: Toolchain, cflags, ldflags: []const string) -> Tool
 pub target :: fn(t: ^const Toolchain) -> string!load.Target needs Alloc + Proc {
     if is_default(t) { return load.host_target() }
     m := try macros(t);
-    return target_from_macros(m) or e => { return !str.format("the C compiler `{}` {}", pkg.display(t), e) }
+    return target_from_macros(m) or e => { return !str.format("the C compiler `{}` {}", display(t), e) }
 }
 
 /// As `target`, and checks that the compiler produces code for the target triple `triple`
 /// (its architecture, operating system and byte order).
 target_for :: fn(t: ^const Toolchain, triple: string) -> string!load.Target needs Alloc + Proc {
     m := try macros(t);
-    tg := target_from_macros(m) or e => { return !str.format("the C compiler `{}` {}", pkg.display(t), e) };
-    check_triple(triple, m, tg) or e => { return !str.format("the C compiler `{}` {}", pkg.display(t), e) };
+    tg := target_from_macros(m) or e => { return !str.format("the C compiler `{}` {}", display(t), e) };
+    check_triple(triple, m, tg) or e => { return !str.format("the C compiler `{}` {}", display(t), e) };
     return tg
 }
 
 /// The compiler's predefined macros (`cc -dM -E`).
 macros :: fn(t: ^const Toolchain) -> string!string needs Alloc + Proc {
     tail := [5]string("-dM", "-E", "-x", "c", "-");
-    argv := pkg.command(t, empty_slice(string), tail[..]);
+    argv := command(t, empty_slice(string), tail[..]);
     out := process.output(argv.items, process.SpawnOptions(stdin: .Null)) or e => {
-        return !str.format("cannot run the C compiler `{}`: {}", pkg.display(t), run_error(e))
+        return !str.format("cannot run the C compiler `{}`: {}", display(t), run_error(e))
     };
     if not process.success(out.status) {
-        return !str.format("cannot ask the C compiler `{}` for its target:\n{}", pkg.display(t), string(out.err.items))
+        return !str.format("cannot ask the C compiler `{}` for its target:\n{}", display(t), string(out.err.items))
     }
     return string(out.out.items)
 }
 
 /// An error of starting a program as the operating system words it.
 #allow("needless-pub")
-pub run_error :: fn(e: IoError) -> string needs Alloc => pkg.io_message(e)
+pub run_error :: fn(e: IoError) -> string needs Alloc => load.os_error_text(e)
 
 /// The command prefix from `GAMMA_RUNNER` that runs executables built for another machine
 /// (`qemu-s390x -L /usr/s390x-linux-gnu`), empty when it is unset.
 #allow("needless-pub")
 pub runner_from_env :: fn() -> string!List(string) needs Alloc + Env {
     v := Env.var("GAMMA_RUNNER") or return list(string);
-    return pkg.split_words(v) or e => { return !str.format("cannot read GAMMA_RUNNER: {}", e) }
+    return split_words(v) or e => { return !str.format("cannot read GAMMA_RUNNER: {}", e) }
 }
 
 /// The command prefix that runs the executable `exe`: `GAMMA_RUNNER` if it is set;

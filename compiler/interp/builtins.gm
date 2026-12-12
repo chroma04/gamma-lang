@@ -476,7 +476,7 @@ hash_val :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8, h: ^u64) -> Flow!
             for i in 0..us(s.n) { try m.hash_val(span, s.elem, s.data[i * s.esz..(i + 1) * s.esz], h) }
         }
         .Optional(inner) => {
-            if cgen.nullable_pointer(m.s, inner) {
+            if m.s.is_nullable_pointer(inner) {
                 hash_u64(h, m.ptr_of(b))
             } else if m.opt_present(t, b) {
                 hash_u64(h, 1);

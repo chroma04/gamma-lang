@@ -107,8 +107,7 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/fmt/` | the source formatter behind `gamma fmt` |
 | `compiler/doc/` | the API documentation generator behind `gamma doc` |
 | `compiler/manual/` | `gamma primer` and `gamma spec`: the primer, and the specification's sections by number and its contents (`manual.gm`); the search, by words with synonyms and ranking or by exact phrase (`search.gm`) |
-| `compiler/lint/` | the lint rules and their levels |
-| `compiler/linting/` | the `gamma lint` command line and its `--fix` rounds |
+| `compiler/lint/` | the lint rules, their levels, and the `gamma lint` command line with its `--fix` rounds |
 | `compiler/fix/` | choosing and applying the fixes that diagnostics carry (`gamma fix`) |
 | `compiler/repl/` | the REPL behind `gamma repl` |
 | `compiler/ide/` | the editor index: references, hover text, scopes and outlines of one module |
@@ -241,7 +240,6 @@ names are in every module's scope.
 | `resolve.gm` | the resolver: version selection, lock reuse, checkouts and archives, cycle and path-escape checks |
 | `lock.gm` | `gamma.lock`: deterministic rendering and parsing (git entries and archive entries) |
 | `build.gm` | build settings: the root package's settings for a profile, and the collection of C sources, include and library directories from the whole dependency graph |
-| `link.gm` | what a native build links besides the generated program: the C compiler's command and flags, the packages' C sources compiled to objects, and their libraries |
 | `cache.gm` | `gamma cache clean`: garbage collection by last use |
 | `edit.gm` | format-preserving manifest edits for `gamma add` and `gamma remove` (it edits the lines of the text, which keeps comments and layout) |
 | `scaffold.gm` | the files of `gamma new` and `gamma init` |
@@ -1484,7 +1482,7 @@ of rules, their levels (defaults, the `[lint]` table of `gamma.toml`, the comman
 a fix where one is safe. Linting checks the program with its tests (as `gamma test` would),
 and, in a package, with the other modules of the package.
 
-`compiler/linting/` is the `gamma lint` command line, with `--fix`: it reuses `gamma fix`'s
+`compiler/lint/command.gm` is the `gamma lint` command line, with `--fix`: it reuses `gamma fix`'s
 planning (`compiler/fix/`) in rounds and, when a round of fixes breaks the program, undoes it
 and retries the fixes one at a time, leaving out the ones that break it. Both only edit the
 package's own files, never the standard library.

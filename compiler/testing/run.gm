@@ -4,14 +4,12 @@
 //! or in parallel, with timing when asked for.
 
 arena :: import "std/arena"
-cgen :: import "../cgen"
 check :: import "../check"
 driver :: import "../driver"
 fs :: import "std/fs"
 hash_map :: import "std/collections/hash_map"
 load :: import "../load"
 math :: import "std/math"
-pkg :: import "../pkg"
 process :: import "std/process"
 sema :: import "../sema"
 source :: import "../source"
@@ -185,15 +183,13 @@ run_interp_tests :: fn(s: ^sema.Sema, input: string, opts: driver.Options, cases
     ip := InProcess(s: s, input: input, opts: opts, entries: roots.items);
     native := list(u32);
     at := list(?usize);
-    if opts.native_fallback {
-        p := cgen.prog(s);
-        for e in roots {
-            if driver.needs_native(&p, e) {
-                at.push(native.len);
-                native.push(e)
-            } else {
-                at.push(null)
-            }
+    p := sema.prog(s);
+    for e in roots {
+        if driver.needs_native(&p, e) {
+            at.push(native.len);
+            native.push(e)
+        } else {
+            at.push(null)
         }
     }
     if native.len is 0 {

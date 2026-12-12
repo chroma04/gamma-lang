@@ -14,7 +14,7 @@ sha256 :: import "std/hash/sha256"
 str :: import "std/str"
 
 /// An IO error as the operating system words it, with its `(os error N)` code.
-pub io_message :: fn(e: IoError) -> string needs Alloc => load.os_error_text(e)
+io_message :: fn(e: IoError) -> string needs Alloc => load.os_error_text(e)
 
 read_message :: fn(e: IoError) -> string needs Alloc => load.describe_read_error(e)
 
@@ -36,7 +36,7 @@ pub sha256_hex :: fn(data: []const u8) -> string needs Alloc {
 }
 
 /// The canonical form of `p` (absolute, without `.` and `..`), or `null` if it does not exist.
-pub canonicalize :: fn(p: string) -> ?string needs Alloc + Fs => load.canonicalize(p)
+canonicalize :: fn(p: string) -> ?string needs Alloc + Fs => load.canonicalize(p)
 
 pub join :: fn(a, b: string) -> string needs Alloc => load.join(a, b)
 
@@ -45,7 +45,7 @@ parent :: fn(p: string) -> ?string needs Alloc => load.parent(p)
 /// The last name of `p`.
 base_name :: fn(p: string) -> string needs Alloc => load.file_name(p) or ""
 
-pub is_dir :: fn(p: string) -> bool needs Fs => load.is_dir(p)
+is_dir :: fn(p: string) -> bool needs Fs => load.is_dir(p)
 
 pub is_file :: fn(p: string) -> bool needs Fs => load.is_file(p)
 

@@ -19,38 +19,39 @@ pub Level :: enum {
     Deny,
 }
 
-pub parse_level :: fn(s: string) -> ?Level => match s {
+parse_level :: fn(s: string) -> ?Level => match s {
     "allow" => .Allow,
     "warn" => .Warn,
     "deny" => .Deny,
     _ => null,
 }
 
-pub level_name :: fn(l: Level) -> string => match l {
+level_name :: fn(l: Level) -> string => match l {
     .Allow => "allow",
     .Warn => "warn",
     .Deny => "deny",
 }
 
 /// Every rule, grouped by kind.
+#allow("needless-pub")
 pub RULES :: load.LINT_RULES
 
 /// The number of rules.
 RULE_COUNT :: load.LINT_RULES.len
 
 /// The level of `r` when nothing configures it.
-pub default_level :: fn(r: ^const load.LintRule) -> Level => if r.allow_by_default { .Allow } else { .Warn }
+default_level :: fn(r: ^const load.LintRule) -> Level => if r.allow_by_default { .Allow } else { .Warn }
 
 /// The index in `RULES` of the rule named `name`.
 rule :: fn(name: string) -> ?usize => load.lint_rule(name)
 
 /// The level of each rule.
-pub Config :: struct {
+Config :: struct {
     levels: List(Level),
 }
 
 /// The levels of the rules when nothing configures them.
-pub default_config :: fn() -> Config needs Alloc {
+default_config :: fn() -> Config needs Alloc {
     c := Config(levels: list(Level));
     for r in RULES[..] { c.levels.push(default_level(&r)) }
     return c
@@ -58,7 +59,7 @@ pub default_config :: fn() -> Config needs Alloc {
 
 /// Sets the level of rule `name`, or of every rule for `all`. Gives the message for a name
 /// that is no rule.
-pub set :: fn(c: ^Config, name: string, level: Level) -> ?string needs Alloc {
+set :: fn(c: ^Config, name: string, level: Level) -> ?string needs Alloc {
     if name is "all" {
         for i in 0..RULE_COUNT { c.levels[i] = level }
         return null
@@ -69,7 +70,7 @@ pub set :: fn(c: ^Config, name: string, level: Level) -> ?string needs Alloc {
 }
 
 /// Makes every rule that warns an error instead.
-pub deny_warnings :: fn(c: ^Config) {
+deny_warnings :: fn(c: ^Config) {
     for i in 0..RULE_COUNT {
         if c.levels[i] is .Warn { c.levels[i] = .Deny }
     }
@@ -98,7 +99,7 @@ pub Site :: enum {
 }
 
 /// What linting found.
-pub Outcome :: struct {
+Outcome :: struct {
     /// Warnings and errors reported by the rules (also added to the diagnostics).
     pub warnings: usize,
     pub errors: usize,
@@ -107,7 +108,7 @@ pub Outcome :: struct {
 /// Which files are the package's own: those in its directory, but not in the standard
 /// library (unless that is what is linted) or in another package inside it (a path
 /// dependency, say).
-pub Scope :: struct {
+Scope :: struct {
     /// The canonical directory of the package.
     pub dir: string,
     pub std_root: string,
@@ -116,12 +117,12 @@ pub Scope :: struct {
     owners: hash_map.HashMap(string, string),
 }
 
-pub scope :: fn(dir, std_root: string, linting_std: bool) -> Scope needs Alloc {
+scope :: fn(dir, std_root: string, linting_std: bool) -> Scope needs Alloc {
     return Scope(dir: dir, std_root: std_root, linting_std: linting_std, owners: hash_map.hash_map(string, string))
 }
 
 /// Whether the file at `path` is one of the package's own.
-pub in_scope :: fn(sc: ^Scope, path: string) -> bool needs Alloc + Fs {
+in_scope :: fn(sc: ^Scope, path: string) -> bool needs Alloc + Fs {
     p := canonical(path);
     if not load.starts_with(p, sc.dir) or (load.starts_with(p, sc.std_root) and not sc.linting_std) { return false }
     dir := load.parent(p) or "";
@@ -136,10 +137,10 @@ pub in_scope :: fn(sc: ^Scope, path: string) -> bool needs Alloc + Fs {
 }
 
 /// The absolute form of `path`, without `.` and `..`.
-pub canonical :: fn(path: string) -> string needs Alloc + Fs => load.absolute_path(path)
+canonical :: fn(path: string) -> string needs Alloc + Fs => load.absolute_path(path)
 
 /// The nearest directory at or above `start` that holds a `gamma.toml`.
-pub find_root :: fn(start: string) -> ?string needs Alloc + Fs => load.find_package_root(start)
+find_root :: fn(start: string) -> ?string needs Alloc + Fs => load.find_package_root(start)
 
 /// The text of `span`.
 text_of :: fn(sm: ^const source.SourceMap, span: source.Span) -> string => sm.file(span.file).text[span.lo..span.hi]
@@ -148,7 +149,7 @@ text_of :: fn(sm: ^const source.SourceMap, span: source.Span) -> string => sm.fi
 /// tests) and whose files the loader kept in `parsed`: adds the findings of the rules in
 /// files for which `in_scope` holds to `diags`, at the levels of `config`. Returns `null`
 /// if the program does not compile (the errors are in `diags`).
-pub run :: fn(s: ^sema.Sema, parsed: []const load.Parsed, program: bool, sc: ^Scope, cfg: ^const Config) -> ?Outcome needs Alloc + Fs {
+run :: fn(s: ^sema.Sema, parsed: []const load.Parsed, program: bool, sc: ^Scope, cfg: ^const Config) -> ?Outcome needs Alloc + Fs {
     sm := s.l.sm;
     diags := s.l.diags;
     if diags.has_errors() { return null }

@@ -1,6 +1,5 @@
-// The checked program as the back end sees it (the parts of `tir.Program`
-// that it reads): every function with its signature and body, the ambient effects and
-// the operations that suspend.
+// The checked program as the back ends see it: every function with its signature and
+// body, the ambient effects and the operations that suspend.
 
 /// What kind of body a function has.
 pub FnKind :: enum {
@@ -32,7 +31,7 @@ pub Func :: struct {
     /// `#callconv(.Win64)`.
     pub win64: bool,
     pub hints: Hints,
-    pub body: ?^Expr,
+    pub body: ?^tir.Expr,
 }
 
 /// The ids of the predeclared ambient effects, where the program has them.
@@ -48,10 +47,10 @@ pub Prog :: struct {
     /// The functions by id, made on first use.
     funcs: List(?^Func),
     pub ambient: Ambient,
-    pub target: Target,
+    pub target: load.Target,
 }
 
-pub prog :: fn(s: ^Sema) -> Prog needs sema.Load {
+pub prog :: fn(s: ^Sema) -> Prog needs Load {
     a := Ambient();
     if prelude? := s.l.prelude {
         names := [4]string("Out", "Err", "Env", "Sys");
@@ -116,7 +115,7 @@ pub global_index :: fn(p: ^const Prog, decl: usize) -> ?usize {
     return null
 }
 
-fn_count :: fn(p: ^const Prog) -> usize => p.s.fns.len
+pub fn_count :: fn(p: ^const Prog) -> usize => p.s.fns.len
 
 /// Whether operation `op` of effect `eff` is a `ctl` operation (§14), which suspends the
 /// running fiber.
@@ -129,10 +128,10 @@ pub is_ctl :: fn(p: ^const Prog, eff: u32, op: u32) -> bool {
 pub handler_lit :: fn(p: ^const Prog, h: u32) -> ^const tir.HandlerLit => &p.s.handlers[h]
 
 /// The handler declaration `d` (§12.6).
-pub handler_decl :: fn(p: ^const Prog, d: u32) -> ^const sema.HandlerDeclInfo => &p.s.handler_decls[d]
+pub handler_decl :: fn(p: ^const Prog, d: u32) -> ^const HandlerDeclInfo => &p.s.handler_decls[d]
 
 /// The definition of the struct or union `id`.
-adt :: fn(p: ^const Prog, id: u32) -> ^const sema.AdtInfo => &p.s.adts[id]
+pub adt :: fn(p: ^const Prog, id: u32) -> ^const AdtInfo => &p.s.adts[id]
 
 /// How a debug build's backtrace names `f` (`null` for the core library's functions and
 /// `<entry>`).

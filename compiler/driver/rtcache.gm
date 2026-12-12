@@ -35,7 +35,7 @@ cache_key :: fn(parts: []const string) -> string needs Alloc {
 
 /// The first line of the output of `<compiler> --version` (all of its standard output), or
 /// `null` if the compiler cannot be run.
-compiler_version :: fn(tc: ^const pkg.Toolchain) -> ?string needs Alloc + Proc {
+compiler_version :: fn(tc: ^const Toolchain) -> ?string needs Alloc + Proc {
     argv := list(string);
     argv.extend(tc.cc);
     argv.push("--version");
@@ -48,7 +48,7 @@ compiler_version :: fn(tc: ^const pkg.Toolchain) -> ?string needs Alloc + Proc {
 /// a name starting with `prefix`; compiled now if it is not there. `compiler` is the
 /// compiler's `compiler_version`. `null` if there is no cache, no version, or the object
 /// cannot be made.
-runtime_object :: fn(tc: ^const pkg.Toolchain, flags: []const string, source: string, prefix: string, compiler: ?string) -> ?string needs Alloc + Env + Fs + Proc + Rand {
+runtime_object :: fn(tc: ^const Toolchain, flags: []const string, source: string, prefix: string, compiler: ?string) -> ?string needs Alloc + Env + Fs + Proc + Rand {
     dir := pkg.cache_dir() or return null;
     version := compiler or return null;
     key := cache_key([6]string("gammac", source, str.join(tc.cc, "\0"), str.join(tc.cflags, "\0"), str.join(flags, "\0"), version)[..]);
@@ -71,7 +71,7 @@ runtime_object :: fn(tc: ^const pkg.Toolchain, flags: []const string, source: st
     }
     tmp := private_name(dir, stem, "o");
     tail := [4]string("-c", "-o", tmp, c_file);
-    argv := pkg.command(tc, flags, tail[..]);
+    argv := command(tc, flags, tail[..]);
     if not pkg.run(argv.items).ok {
         _ = Fs.remove(tmp);
         return null
@@ -193,7 +193,7 @@ KEPT_UNITS :: 4000
 /// cached file for its `#line` directives (see `cgen.resolve_lines`). `.NoCache` if there
 /// is no cache or no compiler version; `.Failed` (reported) if a unit does not compile.
 /// An object made ahead (`adopt_object`) is taken instead of compiling its unit.
-unit_objects :: fn(tc: ^const pkg.Toolchain, flags: []const string, sources: []const string, compiler: ?string, jobs: usize, line_paths: bool) -> UnitObjects needs Alloc + Clock + Env + Err + Fs + Proc + Rand + Sys {
+unit_objects :: fn(tc: ^const Toolchain, flags: []const string, sources: []const string, compiler: ?string, jobs: usize, line_paths: bool) -> UnitObjects needs Alloc + Clock + Env + Err + Fs + Proc + Rand + Sys {
     dir := pkg.cache_dir() or return .NoCache;
     version := compiler or return .NoCache;
     pkg.make_cache_dirs(dir) or return .NoCache;
@@ -369,21 +369,21 @@ test "gcc and Clang are told apart by their versions" {
 
 /// Compiles the C sources of the packages (`extras`) for a build of `exe` and returns what
 /// the build links: each object from the cache (see `package_object`), or, without one,
-/// compiled next to `exe` for this build alone (`pkg.remove_objects` removes those).
-package_link :: fn(extras: ^const pkg.Extras, tc: ^const pkg.Toolchain, exe: string, debug, debug_info: bool) -> string!pkg.Link needs Alloc + Clock + Env + Fs + Proc + Rand {
-    link := pkg.no_link();
+/// compiled next to `exe` for this build alone (`remove_objects` removes those).
+package_link :: fn(extras: ^const pkg.Extras, tc: ^const Toolchain, exe: string, debug, debug_info: bool, target: load.Target) -> string!Link needs Alloc + Clock + Env + Fs + Proc + Rand {
+    link := no_link();
     link.libs = extras.libs.items;
     link.lib_dirs = extras.lib_dirs.items;
     version: ?string = if extras.sources.len > 0 { compiler_version(tc) } else { null };
     for i, src in enumerate(extras.sources.items) {
-        flags := pkg.object_flags(debug, debug_info, &src);
+        flags := object_flags(debug, debug_info, target, &src);
         if obj? := package_object(tc, flags.items, &src, version) {
             link.objects.push(obj);
             continue
         }
-        obj := pkg.temporary_object(exe, i);
-        pkg.compile_source(tc, &src, obj, flags.items) or e => {
-            pkg.remove_objects(&link);
+        obj := temporary_object(exe, i);
+        compile_source(tc, &src, obj, flags.items) or e => {
+            remove_objects(&link);
             return !e
         };
         link.objects.push(obj);
@@ -399,7 +399,7 @@ package_link :: fn(extras: ^const pkg.Extras, tc: ^const pkg.Toolchain, exe: str
 /// compiler and the flags; next to it, `obj-<key>.deps` lists every file the compilation
 /// read (the headers too, from the compiler's `-MD` output) with a hash of its text, and the
 /// object is used only while they all still have that text.
-package_object :: fn(tc: ^const pkg.Toolchain, flags: []const string, src: ^const pkg.CSource, compiler: ?string) -> ?string needs Alloc + Clock + Env + Fs + Proc + Rand {
+package_object :: fn(tc: ^const Toolchain, flags: []const string, src: ^const pkg.CSource, compiler: ?string) -> ?string needs Alloc + Clock + Env + Fs + Proc + Rand {
     base := pkg.cache_dir() or return null;
     version := compiler or return null;
     text := fs.read_all(src.path) or return null;
@@ -423,7 +423,7 @@ package_object :: fn(tc: ^const pkg.Toolchain, flags: []const string, src: ^cons
     tmp_d := private_name(dir, stem, "d");
     defer _ = Fs.remove(tmp_d);
     tail := [7]string("-MD", "-MF", tmp_d, "-c", "-o", tmp_o, src.path);
-    if not pkg.run(pkg.command(tc, flags, tail[..]).items).ok {
+    if not pkg.run(command(tc, flags, tail[..]).items).ok {
         _ = Fs.remove(tmp_o);
         return null
     }

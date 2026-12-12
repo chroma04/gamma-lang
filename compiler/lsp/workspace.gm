@@ -325,7 +325,7 @@ facts :: fn(ws: ^Workspace, dir: string, overlays: []const load.Overlay) -> ^Mod
 store :: fn(ws: ^Workspace, dir: string, a: ^Analysis, overlays: []const load.Overlay) -> ^ModuleFacts needs Alloc + Env + Fs {
     f := facts_of(a, dir);
     // The standard library is taken to stay as it is.
-    std := load.canonical_path(driver.std_root());
+    std := load.canonical_path(load.std_root());
     dirs := list(string);
     for kv in a.files.entries() {
         d := dir_of(kv.key);
@@ -365,7 +365,6 @@ test "paths order by component" {
 }
 
 arena :: import "std/arena"
-driver :: import "../driver"
 fs :: import "std/fs"
 hash_map :: import "std/collections/hash_map"
 ide :: import "../ide"

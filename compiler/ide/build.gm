@@ -4,24 +4,16 @@
 //! module's syntax is walked to resolve the names the typed IR no longer carries.
 
 ast :: import "../ast"
-diag :: import "../diag"
 hash_map :: import "std/collections/hash_map"
 load :: import "../load"
-parse :: import "../parse"
 sema :: import "../sema"
 source :: import "../source"
-syntax :: import "../syntax"
 types :: import "../types"
 
-/// A source file of the analyzed module.
-ModuleFile :: struct {
-    id: source.FileId,
-    text: string,
-}
-
 /// What editors need to know about the checked module rooted at `root` (a directory, or a
-/// single `.gm` file), whose declarations are resolved and bodies checked in `s`.
-pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize) -> IdeIndex needs Alloc {
+/// single `.gm` file), whose declarations are resolved and bodies checked in `s`, with the
+/// parsed files collected by the loader in `parsed`.
+pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize, parsed: []const load.Parsed) -> IdeIndex needs Alloc {
     facts := collect_facts(s);
     ix := index();
     for r in facts.refs { ix.refs.push(r) }
@@ -43,26 +35,18 @@ pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize) -> IdeIndex needs
         ix.finish();
         return ix
     };
-    // The files of the analyzed module.
-    files := list(ModuleFile);
-    for i in 0..s.l.sm.files.len {
-        f := &s.l.sm.files[i];
-        in_module := f.path is root;
-        if not in_module and f.path.ends_with(".gm") {
-            if p? := load.parent(f.path) { in_module = p is root }
-        }
-        if in_module { files.push(ModuleFile(id: i.to(u32), text: f.text)) }
-    }
     ix.module_items = module_scope_items(s, module).items;
-    ids: ast.NodeId = 0;
     w := walker(s, &facts, &ix, module);
-    for f in files {
-        diags := diag.diagnostics();
-        lexed := syntax.lex_recovering(f.id, f.text, &diags);
-        tree := parse.parse_file(f.id, &lexed, &ids, &diags);
+    for pf in parsed {
+        path := s.l.sm.file(pf.file).path;
+        in_module := path is root;
+        if not in_module and path.ends_with(".gm") {
+            if p? := load.parent(path) { in_module = p is root }
+        }
+        if not in_module { continue }
         out := list(DocSymbol);
-        for i in 0..tree.items.len { w.item(&tree.items[i], &out) }
-        ix.outlines.push(Outline(file: f.id, symbols: out.items))
+        for i in 0..pf.tree.items.len { w.item(&pf.tree.items[i], &out) }
+        ix.outlines.push(Outline(file: pf.file, symbols: out.items))
     }
     // What `.` offers after each expression whose type has members.
     by_type := hash_map.hash_map(types.Ty, []const Item);

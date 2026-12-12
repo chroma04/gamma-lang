@@ -288,7 +288,7 @@ equal :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool need
             return true
         }
         .Optional(inner) => {
-            if cgen.nullable_pointer(m.s, inner) { return m.ptr_of(x) is m.ptr_of(y) }
+            if m.s.is_nullable_pointer(inner) { return m.ptr_of(x) is m.ptr_of(y) }
             pa := m.opt_present(t, x);
             pb := m.opt_present(t, y);
             if not pa and not pb { return true }

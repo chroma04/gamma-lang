@@ -20,6 +20,9 @@ tir :: import "../tir"
 types :: import "../types"
 
 Sema :: sema.Sema
+Prog :: sema.Prog
+Func :: sema.Func
+Hints :: sema.Hints
 Ty :: types.Ty
 TyKind :: types.TyKind
 EffectRef :: types.EffectRef
@@ -54,7 +57,7 @@ pub Options :: struct {
 
 pub Gen :: struct {
     pub prog: ^Prog,
-    pub ty: CTypes,
+    ty: CTypes,
     pub opts: Options,
     /// The number identifying each effect instance in handler contexts, by its text.
     effect_ids: hash_map.HashMap(string, u32),

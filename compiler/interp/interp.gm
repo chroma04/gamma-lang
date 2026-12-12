@@ -27,7 +27,6 @@
 //! what it cannot run yet as an internal error.
 
 bigint :: import "../bigint"
-cgen :: import "../cgen"
 hash_map :: import "std/collections/hash_map"
 lir :: import "../lir"
 load :: import "../load"
@@ -41,7 +40,7 @@ Ty :: types.Ty
 TyKind :: types.TyKind
 Expr :: tir.Expr
 Sema :: sema.Sema
-Prog :: cgen.Prog
+Prog :: sema.Prog
 
 /// The effects of the system a program runs on.
 pub Host :: Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys
@@ -196,7 +195,6 @@ MAX_DEPTH :: u32(200_000)
 pub Machine :: struct {
     p: ^Prog,
     s: ^Sema,
-    lay: cgen.Layouts,
     mode: Mode,
     little: bool,
     /// Whether the register machine keeps word locals in its registers: when the host
@@ -322,7 +320,6 @@ machine :: fn(p: ^Prog, mode: Mode, args: []const string) -> Machine needs Alloc
     m := Machine(
         p: p,
         s: s,
-        lay: cgen.layouts(s, p.target),
         mode: mode,
         little: p.target.little_endian,
         word_locals: p.target.little_endian and host_little(),
