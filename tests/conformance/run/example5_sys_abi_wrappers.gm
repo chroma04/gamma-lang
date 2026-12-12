@@ -2,6 +2,7 @@
 //! ubsan: skip calls functions through pointers re-typed to their C ABI split (Clang's -fsanitize=function)
 //! os: unix
 // C-ABI wrappers of plain functions whose address is taken: called through function pointers re-typed to the scalars the System V ABI splits their big parameters into.
+// The re-typed pointers go through `@black_box`, as a C caller in another file would hold them: a C compiler that sees which function a re-typed pointer calls may compile the call by that function's own signature (Clang treats the pointer `ret_s3` returns in rax as no value at all).
 //! arch: x86_64
 //! native: calls through re-typed function pointers
 c :: import "std/c"
@@ -64,21 +65,21 @@ main :: fn() needs Out + Sys {
     t1: ^fn(a: i64, b: i64, c: i64, d: i64, e: i64, s: S3) -> i64 = with_s3;
     print("typed s3 {}\n", t1(1, 2, 3, 4, 5, S3(x: 6, y: 7, z: 8)));
     // Re-typed calls: what a C caller would do.
-    f1 := U1(typed: with_s3).flat;
+    f1 := @black_box(U1(typed: with_s3).flat);
     print("flat s3 {}\n", f1(1, 2, 3, 4, 5, -1, 6, 7, 8));
-    f2 := U2(typed: with_p2).flat;
+    f2 := @black_box(U2(typed: with_p2).flat);
     print("flat p2 {}\n", f2(1, 2, 3, 4));
-    f3 := U3(typed: with_f2).flat;
+    f3 := @black_box(U3(typed: with_f2).flat);
     pk := F2(a: 1.5, b: 0.5);
     packed := (u64(pk.b.bits(u32)) << 32 | u64(pk.a.bits(u32))).bits(f64);
     print("flat f2 {}\n", f3(7, packed, 0.25));
-    f4 := U4(typed: with_v2).flat;
+    f4 := @black_box(U4(typed: with_v2).flat);
     print("flat v2 {}\n", f4(1.0, 2.0, 3.0, 4.0));
-    f5 := U5(typed: ret_s3).flat;
+    f5 := @black_box(U5(typed: ret_s3).flat);
     out: S3 = ---;
     back := f5(&out, 40);
     print("flat ret s3 {} {} {} same {}\n", out.x, out.y, out.z, back is &out);
-    f6 := U6(typed: ret_p2).flat;
+    f6 := @black_box(U6(typed: ret_p2).flat);
     r6 := f6(21);
     print("flat ret p2 {} {}\n", (r6 & 0xffff_ffff_ffff_ffff).wrap(u64), (r6 >> 64).wrap(u64))
 }

@@ -1,0 +1,45 @@
+// Unsigned subtraction that may go below zero, in every flavor that notices it, with the
+// minuend read back from memory as the fallback (gcc 15 at -O1 once kept `x - 1` there).
+#inline(never)
+touch :: fn(p: ^u32) { _ = p }
+
+dec_or_same :: fn(x: u32) -> u32 {
+    v := x;
+    touch(&v);
+    return v -? 1 or v
+}
+
+dec_through :: fn(p: ^const u32) -> u32 => p^ -? 1 or p^
+
+sub_u8 :: fn(a: u8, b: u8) needs Out => print("{} {} {} {}\n", a -? b, a -| b, a -% b, a -? b or a)
+
+sub_u16 :: fn(a: u16, b: u16) needs Out => print("{} {} {} {}\n", a -? b, a -| b, a -% b, a -? b or a)
+
+sub_u32 :: fn(a: u32, b: u32) needs Out => print("{} {} {} {}\n", a -? b, a -| b, a -% b, a -? b or a)
+
+sub_u64 :: fn(a: u64, b: u64) needs Out => print("{} {} {} {}\n", a -? b, a -| b, a -% b, a -? b or a)
+
+sub_u128 :: fn(a: u128, b: u128) needs Out => print("{} {} {} {}\n", a -? b, a -| b, a -% b, a -? b or a)
+
+sub_u7 :: fn(a: u7, b: u7) needs Out => print("{} {} {} {}\n", a -? b, a -| b, a -% b, a -? b or a)
+
+sub_usize :: fn(a: usize, b: usize) needs Out => print("{} {} {} {}\n", a -? b, a -| b, a -% b, a -? b or a)
+
+main :: fn() needs Out {
+    zero: u32 = 0;
+    nine: u32 = 9;
+    print("{} {} {} {}\n", dec_or_same(0), dec_or_same(5), dec_through(&zero), dec_through(&nine));
+    sub_u8(0, 1);
+    sub_u8(200, 13);
+    sub_u16(1, 2);
+    sub_u32(0, 1);
+    sub_u32(4000000000, 1);
+    sub_u64(3, 4);
+    sub_u128(0, 1);
+    sub_u7(0, 1);
+    sub_u7(100, 1);
+    sub_usize(10, 10);
+    xs := [3]u32(0, 1, 2);
+    for x in xs => print("{} ", x -? 1 or x);
+    print("\n")
+}

@@ -85,6 +85,15 @@ Versions and what each kind of change means are described in
   overflow in chunked transfer size checks; `gamma fmt --check -` honors `--check` on stdin;
   `gamma test` cleans up temporary directories on build/run failure; `gamma doc` lists `f16`
   among primitives.
+- **Unsigned subtraction under gcc 15 and 16.** Their `-O1` if-conversion miscompiled
+  `__builtin_sub_overflow(x, 1, &r)` followed by a fallback to `x`, so `x -? 1 or x` could
+  give 4294967295 for 0. Checked, optional and saturating unsigned subtraction now compile
+  to the wrapped difference and a comparison, which gives the same machine code.
+- **`example5_sys_abi_wrappers` under Clang.** The test hides its re-typed function
+  pointers from the C optimizer with `@black_box`, as a C caller in another file would hold
+  them; Clang otherwise compiled the call to `ret_s3` by its own signature and lost the
+  returned pointer. §18.4 now lists calls through a function pointer re-typed beyond what
+  `cast` allows as undefined behavior.
 
 ## 0.6.0 - 2026-12-12
 

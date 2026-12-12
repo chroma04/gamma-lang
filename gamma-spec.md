@@ -2840,6 +2840,7 @@ The following, and only the following, have undefined behavior in Checked and Fa
 8. The Fast-build cases marked "undefined behavior" in §18.2.
 9. Violating the contract of a foreign function, or a foreign function's own undefined behavior.
 10. Volatile, atomic, or assembly operations used against their stated requirements (§19).
+11. Calling a function through a function pointer of a type that `cast` could not give it from the function's own type (§6.6, reachable only through an untagged `union` or foreign code), or through one `cast` gave it with arguments the callee misuses. An implementation may document what such a call does on a target; the C back end does not promise it, since the C compiler may compile the call by the callee's own signature when it can see the callee.
 
 Everything else is defined. In particular, integer overflow, reading `---` storage, NaN handling, and shift amounts never cause UB.
 

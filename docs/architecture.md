@@ -663,6 +663,13 @@ with `cc`; the compiler it builds then makes this choice for its own builds.) On
 other than x86-64, Clang compiles a checked multiplication of `i128`s to a call of
 `__muloti4`, which only its own support library has, and Linux links libgcc: the runtime
 defines a weak `__muloti4` there (`gm_muloti4`), which gives way to compiler-rt's.
+An unsigned checked, optional or saturating subtraction is written as the wrapped
+difference and a comparison (`r = a - b`, overflow when `r > a`), not with
+`__builtin_sub_overflow`: gcc 15 and 16 at `-O1` turn
+`if (__builtin_sub_overflow(x, 1u, &r)) r = x;` with `x` in memory into a conditional move
+that keeps `x - 1`, so `x -? 1 or x` gave 4294967295 for 0 (its RTL if-conversion; gcc 13
+and 14 and Clang are right). Both compilers turn the comparison into the same `sub` and
+carry test as the builtin.
 The
 compilation target is decided before semantic analysis, because layouts and `@target`
 depend on it: the default compiler (`cc`, or the `clang` chosen this way) means the host, and any other toolchain is asked
