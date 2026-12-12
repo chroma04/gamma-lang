@@ -1,10 +1,10 @@
 # Checker internals (compiler/check, compiler/sema): operational notes
 Contributor-facing design is in docs/architecture.md; these are the non-obvious mechanics.
 
-- FnCx (check/func.gm) = one OUTERMOST function body. Nested literals/clauses use
-  enter_fn/exit_fn, which swap per-frame state (locals, ret, declared, performed, labels,
-  clause, handled) into `outer`. Scopes are shared; `scope_depths` gives the owning frame
-  depth; lookup_local_at → (binding, depth); cross-frame references → Upvar(levels).
+- FnCx (check/func.gm) = one OUTERMOST function body, embedding `using cur: Frame` as its
+  first field. Nested literals/clauses use enter_fn/exit_fn, swapping `cur` into `outer`.
+  Scopes are shared; `scope_depths` gives the owning frame depth; lookup_local_at →
+  (binding, depth); cross-frame references → Upvar(levels).
 - Nested FnDefs are collected in `nested` and finalized with the same infer table at finish.
 - Literal inference: unresolved coercion placeholders + a pending list; obligations are
   checked in finalize.gm; `failed_coercions` dedups errors. FnCx.settle resolves a literal
@@ -35,6 +35,7 @@ Contributor-facing design is in docs/architecture.md; these are the non-obvious 
 - Gotcha hit 7x while writing the checker: a bare name at an optional position below the
   top of a pattern matches only present values; bind with `?x` (decisions/047).
 - Body analyses after checking (program.gm order): check_escapes, check_dangling_addresses,
-  check_dead_values (dead.gm, §15.6), check_continuations. dead.gm names are prefixed
-  `dv_`/`Dv` (check/ is one namespace); it reuses dangling.gm's `d_held`/`Held`. Its
-  probes for phase 2 (cases e/f/g/i) are listed in docs/design/compile-time-memory-safety.md §2.
+  check_dead_values (dead.gm, dead_domain.gm, dead_contract.gm, §15.6), check_continuations.
+  dead*.gm names are prefixed `dv_`/`Dv` (check/ is one namespace), using type-safe `DvAnchor`;
+  it reuses dangling.gm's `d_held`/`Held`. Its probes for phase 2 (cases e/f/g/i) are listed
+  in docs/design/compile-time-memory-safety.md §2.

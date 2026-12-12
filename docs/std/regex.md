@@ -107,14 +107,6 @@ Variants:
 
 ## Functions
 
-### `text`
-
-```gamma
-text :: fn(m: Match, haystack: string) -> string
-```
-
-The covered text, from the text that was searched.
-
 ### `compile`
 
 ```gamma
@@ -194,3 +186,11 @@ replace_all :: fn(re: ^Regex, haystack: string, template: string, out: ^List(u8)
 Appends `text` to `out` with every match replaced by `template`, in which `$1` or
 `${1}` stands for group 1, `${name}` for a named group, `$0` for the whole match and
 `$$` for a dollar sign. A group that did not take part, or does not exist, is empty.
+
+### `text`
+
+```gamma
+text :: fn(m: Match, haystack: string) -> string
+```
+
+The covered text, from the text that was searched.

@@ -73,3 +73,11 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   versions bumped (INDEX.md list, plus tree-sitter src/parser.c `minor_version`); seed not
   refreshed (version string only). CLAUDE.md → AGENTS.md (CLAUDE.md = `@AGENTS.md`), with
   a read-the-primer instruction; memory cleaned (history compressed, fixed bug deleted).
+- s114: full codebase architectural & tech-debt refactor: fixed `lir/checks.gm` `with`-block
+  bounds-check elision soundness bug, `vm_builtin` leak on traps, `#global` transitive codegen,
+  float min/max signed zero, `http` chunk overflow; decoupled module graph (`sema/program.gm`,
+  `load/roots.gm`, `driver/link.gm`, `linting/` → `lint/`, `ide` reuses `Loader.parsed`,
+  `cgen` pure leaf); dissolved `parse/seq.gm`, embedded `Frame` in `FnCx`, type-safe
+  `DvAnchor`; split monoliths across `compiler/`, `runtime/` (12 amalgamated `rt_*.c`),
+  `lib/core/` (7 prelude files), and `lib/std/` (10 modules + `ascii.hex_value`); replaced
+  harness subprocesses and O(N²) timing scans; refreshed bootstrap seed.

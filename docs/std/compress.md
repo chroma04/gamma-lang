@@ -81,6 +81,32 @@ The `limit` of the decompressors when none is given: no limit.
 
 ## Functions
 
+### `deflate`
+
+```gamma
+deflate :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs Alloc
+```
+
+Compresses `data` into a raw DEFLATE stream appended to `out`, at `level` 0 to 9
+(zlib's levels; a larger one traps).
+
+### `zlib_compress`
+
+```gamma
+zlib_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs Alloc
+```
+
+Compresses `data` into a zlib stream appended to `out`, at `level` 0 to 9.
+
+### `gzip_compress`
+
+```gamma
+gzip_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs Alloc
+```
+
+Compresses `data` into a gzip member appended to `out`, at `level` 0 to 9. The header
+has no name, comment or time.
+
 ### `inflate`
 
 ```gamma
@@ -108,29 +134,3 @@ gzip_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT)
 
 Decompresses the gzip data `data`, which may hold several members one after another,
 appending the output to `out`.
-
-### `deflate`
-
-```gamma
-deflate :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs Alloc
-```
-
-Compresses `data` into a raw DEFLATE stream appended to `out`, at `level` 0 to 9
-(zlib's levels; a larger one traps).
-
-### `zlib_compress`
-
-```gamma
-zlib_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs Alloc
-```
-
-Compresses `data` into a zlib stream appended to `out`, at `level` 0 to 9.
-
-### `gzip_compress`
-
-```gamma
-gzip_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs Alloc
-```
-
-Compresses `data` into a gzip member appended to `out`, at `level` 0 to 9. The header
-has no name, comment or time.

@@ -286,29 +286,22 @@ abs :: fn(z: ^Int)
 
 Makes `z` its absolute value.
 
-### `mul`
+### `shl`
 
 ```gamma
-mul :: fn(z: ^Int, b: Int) needs Alloc
+shl :: fn(z: ^Int, n: usize) needs Alloc
 ```
 
-Makes `z` the product `z * b`.
+Makes `z` the product `z * 2^n`.
 
-### `mul_i64`
+### `shr`
 
 ```gamma
-mul_i64 :: fn(z: ^Int, x: i64) needs Alloc
+shr :: fn(z: ^Int, n: usize) needs Alloc
 ```
 
-Makes `z` the product `z * x`.
-
-### `pow`
-
-```gamma
-pow :: fn(z: ^Int, n: u32) needs Alloc
-```
-
-Makes `z` the power `z^n` (1 when `n` is 0).
+Makes `z` the quotient `z / 2^n`, rounded toward negative infinity (as `>>` on a
+signed integer).
 
 ### `div_rem`
 
@@ -363,22 +356,29 @@ sqrt :: fn(z: ^Int) needs Alloc
 Makes `z` the integer square root of `z`: the largest integer whose square is at most
 `z`. A negative `z` traps.
 
-### `shl`
+### `mul`
 
 ```gamma
-shl :: fn(z: ^Int, n: usize) needs Alloc
+mul :: fn(z: ^Int, b: Int) needs Alloc
 ```
 
-Makes `z` the product `z * 2^n`.
+Makes `z` the product `z * b`.
 
-### `shr`
+### `mul_i64`
 
 ```gamma
-shr :: fn(z: ^Int, n: usize) needs Alloc
+mul_i64 :: fn(z: ^Int, x: i64) needs Alloc
 ```
 
-Makes `z` the quotient `z / 2^n`, rounded toward negative infinity (as `>>` on a
-signed integer).
+Makes `z` the product `z * x`.
+
+### `pow`
+
+```gamma
+pow :: fn(z: ^Int, n: u32) needs Alloc
+```
+
+Makes `z` the power `z^n` (1 when `n` is 0).
 
 ### `write`
 

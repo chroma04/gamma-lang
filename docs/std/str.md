@@ -68,6 +68,51 @@ Variants:
 
 ## Functions
 
+### `parse_int`
+
+```gamma
+parse_int :: fn(T: type, s: string) -> ParseError!T where Int(T)
+```
+
+Parses the integer in `s` as a `T`.
+
+The syntax is an optional sign (`+`, or `-` for signed types only), an optional
+`0x`, `0o` or `0b` prefix (any case) and one or more digits of that base (decimal
+without a prefix); a single `_` may separate two digits (`1_000`). Nothing else is
+allowed, not even whitespace. The most negative value of a signed type parses. The
+first problem found, scanning from the left, is the error.
+
+### `parse_radix`
+
+```gamma
+parse_radix :: fn(T: type, s: string, base: u32) -> ParseError!T where Int(T)
+```
+
+Parses the integer in `s` as a `T` in the given `base`, from 2 to 36 (a larger or
+smaller base traps). Digits above 9 are letters of either case. The syntax is
+`parse_int`'s without the prefix: an optional sign, then one or more digits with
+single `_` separators between them; `parse_radix(u8, "0xff", 16)` is an
+`.InvalidDigit(at: 1)` because `x` is not a base 16 digit.
+
+### `parse_float`
+
+```gamma
+parse_float :: fn(T: type, s: string) -> ParseError!T where Float(T)
+```
+
+Parses the decimal number in `s` as a `T` (`f16`, `f32` or `f64`).
+
+The syntax is an optional sign, then either `inf`, `infinity` or `nan` in any case,
+or digits with an optional fraction and an optional exponent: `12`, `1.5`, `.5`,
+`5.`, `1e-3`, `6.02E+23`. There must be a digit in the mantissa and in the exponent,
+and a single `_` may separate two digits (`1_000.5`). Nothing else is allowed, not
+even whitespace; an unexpected byte, a missing digit or a misplaced `_` is
+`.InvalidDigit` with the index (`s.len` when the string ends early).
+
+The result is the float nearest to the exact value of the decimal number, with ties
+to even, for any number of digits: subnormal values are exact and a number too large
+for `T` is infinite (with its sign). A number too small for `T` is zero.
+
 ### `trim_start`
 
 ```gamma
@@ -279,51 +324,6 @@ repeat :: fn(out: ^List(u8), s: string, n: usize) needs Alloc
 ```
 
 Appends `n` copies of `s` to `out`.
-
-### `parse_int`
-
-```gamma
-parse_int :: fn(T: type, s: string) -> ParseError!T where Int(T)
-```
-
-Parses the integer in `s` as a `T`.
-
-The syntax is an optional sign (`+`, or `-` for signed types only), an optional
-`0x`, `0o` or `0b` prefix (any case) and one or more digits of that base (decimal
-without a prefix); a single `_` may separate two digits (`1_000`). Nothing else is
-allowed, not even whitespace. The most negative value of a signed type parses. The
-first problem found, scanning from the left, is the error.
-
-### `parse_radix`
-
-```gamma
-parse_radix :: fn(T: type, s: string, base: u32) -> ParseError!T where Int(T)
-```
-
-Parses the integer in `s` as a `T` in the given `base`, from 2 to 36 (a larger or
-smaller base traps). Digits above 9 are letters of either case. The syntax is
-`parse_int`'s without the prefix: an optional sign, then one or more digits with
-single `_` separators between them; `parse_radix(u8, "0xff", 16)` is an
-`.InvalidDigit(at: 1)` because `x` is not a base 16 digit.
-
-### `parse_float`
-
-```gamma
-parse_float :: fn(T: type, s: string) -> ParseError!T where Float(T)
-```
-
-Parses the decimal number in `s` as a `T` (`f16`, `f32` or `f64`).
-
-The syntax is an optional sign, then either `inf`, `infinity` or `nan` in any case,
-or digits with an optional fraction and an optional exponent: `12`, `1.5`, `.5`,
-`5.`, `1e-3`, `6.02E+23`. There must be a digit in the mantissa and in the exponent,
-and a single `_` may separate two digits (`1_000.5`). Nothing else is allowed, not
-even whitespace; an unexpected byte, a missing digit or a misplaced `_` is
-`.InvalidDigit` with the index (`s.len` when the string ends early).
-
-The result is the float nearest to the exact value of the decimal number, with ties
-to even, for any number of digits: subnormal values are exact and a number too large
-for `T` is infinite (with its sign). A number too small for `T` is zero.
 
 ### `builder`
 

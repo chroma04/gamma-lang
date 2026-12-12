@@ -4,6 +4,27 @@ All notable changes to the Gamma language, its standard library and the `gamma` 
 Versions and what each kind of change means are described in
 [`docs/versioning.md`](docs/versioning.md).
 
+## Unreleased
+
+### Standard library
+
+- **`std/ascii` gains `hex_value(c: u8) -> ?u8`**, returning the value of a hexadecimal
+  digit (0–15) or `null`.
+
+### Fixed
+
+- **Bounds-check elimination across `with` blocks.** `compiler/lir/checks.gm` now invalidates
+  known bounds and lengths for locals mutated inside ordinary `with` blocks, preventing
+  unsound elision of bounds checks after handler-scoped mutation.
+- **Transitive `#global` initializer codegen.** Functions referenced by `#global`
+  initializers now enqueue their transitive callees and generic instances.
+- **Interpreter and evaluator cleanups.** `vm_builtin` releases scratch/heap allocations via
+  `defer` on traps; compile-time float `min`/`max` preserves signed-zero semantics;
+  `make_aligned` reports the effective alignment on overflow; `std/http` avoids addition
+  overflow in chunked transfer size checks; `gamma fmt --check -` honors `--check` on stdin;
+  `gamma test` cleans up temporary directories on build/run failure; `gamma doc` lists `f16`
+  among primitives.
+
 ## 0.6.0 - 2026-12-12
 
 This release revises the syntax. Newlines are whitespace: `;` separates statements and

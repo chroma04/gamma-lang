@@ -66,22 +66,6 @@ Fields:
 
 ## Enums
 
-### `Weekday`
-
-```gamma
-Weekday :: enum {
-    Monday,
-    Tuesday,
-    Wednesday,
-    Thursday,
-    Friday,
-    Saturday,
-    Sunday,
-}
-```
-
-A day of the week.
-
 ### `ParseError`
 
 ```gamma
@@ -100,6 +84,22 @@ Variants:
 - `Range`: The shape is right but a field is out of range (month 13, hour 24, February 30);
   the byte index where that field starts. A text with a syntax error reports it
   before any range error.
+
+### `Weekday`
+
+```gamma
+Weekday :: enum {
+    Monday,
+    Tuesday,
+    Wednesday,
+    Thursday,
+    Friday,
+    Saturday,
+    Sunday,
+}
+```
+
+A day of the week.
 
 ## Constants
 
@@ -169,6 +169,105 @@ DURATION_LEN :: 32
 The size of a buffer that always holds the output of `format_duration`.
 
 ## Functions
+
+### `format_rfc3339`
+
+```gamma
+format_rfc3339 :: fn(t: DateTime, buf: []u8) -> string
+```
+
+Formats `t` as RFC 3339 in UTC, `2024-05-17T09:30:00Z`, into `buf` and returns the
+bytes written. A fraction is added only when `t.nanosecond` is not zero, with 3, 6
+or 9 digits, the fewest that hold it exactly (`.500`, `.000001`). The year must be
+in 0 to 9999 and the fields valid. Traps if `buf` is too small (`RFC3339_LEN` bytes
+always suffice).
+
+### `format_date`
+
+```gamma
+format_date :: fn(d: Date, buf: []u8) -> string
+```
+
+Formats `d` as `YYYY-MM-DD` into `buf` (10 bytes suffice) and returns the bytes
+written. The year must be in 0 to 9999.
+
+### `format_iso_week`
+
+```gamma
+format_iso_week :: fn(d: Date, buf: []u8) -> string
+```
+
+Formats the ISO 8601 week date of `d`, `2004-W53-6` (week-numbering year, week 01 to
+53, and day 1 for Monday to 7 for Sunday), into `buf` and returns the bytes written.
+The week-numbering year (see `iso_week`) must be in 0 to 9999. Traps if `buf` is too
+small (`ISO_WEEK_LEN` bytes always suffice).
+
+### `format_ordinal`
+
+```gamma
+format_ordinal :: fn(d: Date, buf: []u8) -> string
+```
+
+Formats the ordinal date of `d`, `2024-060` (year and day of the year, 001 to 366),
+into `buf` and returns the bytes written. The year must be in 0 to 9999. Traps if
+`buf` is too small (`ORDINAL_LEN` bytes always suffice).
+
+### `parse_date`
+
+```gamma
+parse_date :: fn(s: string) -> ParseError!Date
+```
+
+Parses `YYYY-MM-DD` (four-digit year, years 0000 to 9999).
+
+A text that is not of that shape is `Syntax` with the position of the first wrong
+byte; a month outside 1 to 12 is `Range(5)` and a day that the month does not have
+is `Range(8)`.
+
+### `parse_iso_week`
+
+```gamma
+parse_iso_week :: fn(s: string) -> ParseError!Date
+```
+
+Parses an ISO 8601 week date in the extended form `YYYY-Www-D`: a four-digit
+week-numbering year, `W` and a two-digit week, and a day 1 (Monday) to 7 (Sunday).
+
+A text that is not of that shape is `Syntax` with the position of the first wrong
+byte; a week the year does not have (00, or 53 in a year with 52) is `Range(6)` and a
+day of 0, 8 or 9 is `Range(9)`. The date of `9999-W52-6` and `9999-W52-7` is in the
+year 10000, which `format_date` cannot write.
+
+### `parse_ordinal`
+
+```gamma
+parse_ordinal :: fn(s: string) -> ParseError!Date
+```
+
+Parses an ordinal date in the form `YYYY-DDD`: a four-digit year and the day of the
+year, 001 to 365 (366 in a leap year).
+
+A text that is not of that shape is `Syntax` with the position of the first wrong
+byte; a day the year does not have is `Range(5)`.
+
+### `parse_rfc3339`
+
+```gamma
+parse_rfc3339 :: fn(s: string) -> ParseError!DateTime
+```
+
+Parses an RFC 3339 timestamp and gives it in UTC.
+
+The form is `YYYY-MM-DDTHH:MM:SS`, optionally followed by `.` and 1 to 9 fraction
+digits, and then either `Z` or an offset `+HH:MM` / `-HH:MM`; the offset is applied
+so the result is UTC. The separator may be `T`, `t` or a space, and `Z` may be `z`.
+A leap second (`:60`) is out of range.
+
+Errors: `Syntax(i)` for the first byte that does not fit (the length of the text if it
+ended too early, and the index of the first byte after a complete timestamp if there
+is more); otherwise `Range(i)` where `i` is the start of the first field that is out of
+range: month (5), day (8), hour (11), minute (14), second (17), or the offset's hour or
+minute; `Range(0)` if the offset moves the moment out of the years 0 to 9999.
 
 ### `is_leap_year`
 
@@ -301,105 +400,6 @@ now :: fn() -> DateTime needs Clock
 ```
 
 The current date and time from the `Clock`'s wall clock.
-
-### `format_rfc3339`
-
-```gamma
-format_rfc3339 :: fn(t: DateTime, buf: []u8) -> string
-```
-
-Formats `t` as RFC 3339 in UTC, `2024-05-17T09:30:00Z`, into `buf` and returns the
-bytes written. A fraction is added only when `t.nanosecond` is not zero, with 3, 6
-or 9 digits, the fewest that hold it exactly (`.500`, `.000001`). The year must be
-in 0 to 9999 and the fields valid. Traps if `buf` is too small (`RFC3339_LEN` bytes
-always suffice).
-
-### `format_date`
-
-```gamma
-format_date :: fn(d: Date, buf: []u8) -> string
-```
-
-Formats `d` as `YYYY-MM-DD` into `buf` (10 bytes suffice) and returns the bytes
-written. The year must be in 0 to 9999.
-
-### `format_iso_week`
-
-```gamma
-format_iso_week :: fn(d: Date, buf: []u8) -> string
-```
-
-Formats the ISO 8601 week date of `d`, `2004-W53-6` (week-numbering year, week 01 to
-53, and day 1 for Monday to 7 for Sunday), into `buf` and returns the bytes written.
-The week-numbering year (see `iso_week`) must be in 0 to 9999. Traps if `buf` is too
-small (`ISO_WEEK_LEN` bytes always suffice).
-
-### `format_ordinal`
-
-```gamma
-format_ordinal :: fn(d: Date, buf: []u8) -> string
-```
-
-Formats the ordinal date of `d`, `2024-060` (year and day of the year, 001 to 366),
-into `buf` and returns the bytes written. The year must be in 0 to 9999. Traps if
-`buf` is too small (`ORDINAL_LEN` bytes always suffice).
-
-### `parse_date`
-
-```gamma
-parse_date :: fn(s: string) -> ParseError!Date
-```
-
-Parses `YYYY-MM-DD` (four-digit year, years 0000 to 9999).
-
-A text that is not of that shape is `Syntax` with the position of the first wrong
-byte; a month outside 1 to 12 is `Range(5)` and a day that the month does not have
-is `Range(8)`.
-
-### `parse_iso_week`
-
-```gamma
-parse_iso_week :: fn(s: string) -> ParseError!Date
-```
-
-Parses an ISO 8601 week date in the extended form `YYYY-Www-D`: a four-digit
-week-numbering year, `W` and a two-digit week, and a day 1 (Monday) to 7 (Sunday).
-
-A text that is not of that shape is `Syntax` with the position of the first wrong
-byte; a week the year does not have (00, or 53 in a year with 52) is `Range(6)` and a
-day of 0, 8 or 9 is `Range(9)`. The date of `9999-W52-6` and `9999-W52-7` is in the
-year 10000, which `format_date` cannot write.
-
-### `parse_ordinal`
-
-```gamma
-parse_ordinal :: fn(s: string) -> ParseError!Date
-```
-
-Parses an ordinal date in the form `YYYY-DDD`: a four-digit year and the day of the
-year, 001 to 365 (366 in a leap year).
-
-A text that is not of that shape is `Syntax` with the position of the first wrong
-byte; a day the year does not have is `Range(5)`.
-
-### `parse_rfc3339`
-
-```gamma
-parse_rfc3339 :: fn(s: string) -> ParseError!DateTime
-```
-
-Parses an RFC 3339 timestamp and gives it in UTC.
-
-The form is `YYYY-MM-DDTHH:MM:SS`, optionally followed by `.` and 1 to 9 fraction
-digits, and then either `Z` or an offset `+HH:MM` / `-HH:MM`; the offset is applied
-so the result is UTC. The separator may be `T`, `t` or a space, and `Z` may be `z`.
-A leap second (`:60`) is out of range.
-
-Errors: `Syntax(i)` for the first byte that does not fit (the length of the text if it
-ended too early, and the index of the first byte after a complete timestamp if there
-is more); otherwise `Range(i)` where `i` is the start of the first field that is out of
-range: month (5), day (8), hour (11), minute (14), second (17), or the offset's hour or
-minute; `Range(0)` if the offset moves the moment out of the years 0 to 9999.
 
 ### `format_duration`
 
