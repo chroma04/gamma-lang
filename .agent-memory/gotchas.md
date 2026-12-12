@@ -42,7 +42,10 @@ Current operational traps only. Delete entries once fixed or obsolete.
   handles via `#if`); Clang lowers signed `__int128` mul-overflow to `__muloti4` (missing in
   libgcc; cgen uses `gm_mul_ovf_i128` and runtime defines weak fallback).
 - **WASI (`wasm32-wasi`):** frames/locals are only 4-byte aligned (don't cast local `[N]i32`
-  to `[^]u64`). Wasmtime needs `--dir=.` and `-W max-wasm-stack=268435456`.
+  to `[^]u64`). Wasmtime needs `--dir=.` and `-W max-wasm-stack=268435456`. `cgen/wasi.gm`
+  passes `--one-caller-inline-max-function-size=20` to `wasm-opt` because Binaryen's
+  unlimited default (`-1`) inlines large single-caller asyncified functions into recursive
+  callers, bloating every Wasm frame.
 - **Fil-C (Safe mode):** no top-level asm or pointer operands in inline asm; integer casts
   destroy capabilities; SROA at `-O2` turns mixed int/ptr reads into `inttoptr` (why blobs
   are typed per word). Never put `/opt/fil/bin` first on `PATH`.
