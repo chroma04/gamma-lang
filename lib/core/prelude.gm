@@ -733,9 +733,10 @@ pub make :: fn(T: type, n: usize, site: SourceLocation = @caller_location()) -> 
 /// `align` (a power of two; at least the type's own alignment is used).
 pub make_aligned :: fn(T: type, n: usize, align: usize, site: SourceLocation = @caller_location()) -> []T needs Alloc where Plain(T) {
     if n is 0 { return empty_slice(T) }
-    if @size_of(T) > 0 and n > @max_value(usize) / @size_of(T) { too_large(@align_of(T)) }
+    eff := align.max(@align_of(T));
+    if @size_of(T) > 0 and n > @max_value(usize) / @size_of(T) { too_large(eff) }
     a := Alloc.current();
-    raw := a.vt.alloc(a.data, @size_of(T) * n, align.max(@align_of(T))) or Alloc.exhausted(@size_of(T) * n, align.max(@align_of(T)));
+    raw := a.vt.alloc(a.data, @size_of(T) * n, eff) or Alloc.exhausted(@size_of(T) * n, eff);
     tag(raw, a, site);
     return raw.cast([^]T)[0..n]
 }
@@ -1071,16 +1072,14 @@ new_node :: fn(m: ^MemFs, is_dir: bool, parent: usize, name: string, now: i64) -
 
 /// Copies `name` into the empty list `l`; on failure frees `l` and returns false.
 fill_name :: fn(l: ^List(u8), name: string) -> bool {
-    for b in name {
-        with (handler Alloc {
-            current() => l.allocator(),
-            exhausted(_, _) => {
-                l.deinit();
-                return false
-            }
-        }) {
-            l.push(b)
+    with (handler Alloc {
+        current() => l.allocator(),
+        exhausted(_, _) => {
+            l.deinit();
+            return false
         }
+    }) {
+        l.extend(name)
     }
     return true
 }
@@ -1260,28 +1259,28 @@ mem_write :: fn(m: ^MemFs, f: File, bytes: []const u8, now: i64) -> IoError!usiz
     if p.pos > MEM_FILE_MAX or bytes.len > MEM_FILE_MAX - p.pos.to(usize) { return !.NoSpace }
     start := p.pos.to(usize);
     // Seeking past the end and writing leaves a gap of zeros.
-    while n.data.items.len < start {
+    if n.data.items.len < start {
         with (handler Alloc {
             current() => m.alloc,
             exhausted(_, _) => return !.NoSpace,
         }) {
-            n.data.push(0)
+            while n.data.items.len < start { n.data.push(0) }
         }
     }
     written: usize = 0;
-    copy: while written < bytes.len {
-        at := start + written;
-        if at < n.data.items.len {
-            n.data.items[at] = bytes[written]
-        } else {
-            with (handler Alloc {
-                current() => m.alloc,
-                exhausted(_, _) => break copy,
-            }) {
+    copy: with (handler Alloc {
+        current() => m.alloc,
+        exhausted(_, _) => break copy,
+    }) {
+        while written < bytes.len {
+            at := start + written;
+            if at < n.data.items.len {
+                n.data.items[at] = bytes[written]
+            } else {
                 n.data.push(bytes[written])
             }
+            written += 1
         }
-        written += 1
     }
     if written is 0 { return !.NoSpace }
     p.pos += written.to(u64);
@@ -1356,12 +1355,12 @@ mem_truncate :: fn(m: ^MemFs, f: File, size: u64, now: i64) -> IoError!() {
     n := &m.nodes.items[p.node];
     want := size.to(usize);
     while n.data.items.len > want { _ = n.data.pop() }
-    while n.data.items.len < want {
+    if n.data.items.len < want {
         with (handler Alloc {
             current() => m.alloc,
             exhausted(_, _) => return !.NoSpace,
         }) {
-            n.data.push(0)
+            while n.data.items.len < want { n.data.push(0) }
         }
     }
     n.modified = now;
@@ -1689,14 +1688,14 @@ mem_send :: fn(n: ^MemNet, s: Socket, bytes: []const u8) -> IoError!usize {
     peer := &n.socks.items[p.peer];
     if not peer.open or p.write_shut { return !.BrokenPipe }
     sent: usize = 0;
-    copy: while sent < bytes.len {
-        with (handler Alloc {
-            current() => n.alloc,
-            exhausted(_, _) => break copy,
-        }) {
-            peer.inbox.push(bytes[sent])
+    copy: with (handler Alloc {
+        current() => n.alloc,
+        exhausted(_, _) => break copy,
+    }) {
+        while sent < bytes.len {
+            peer.inbox.push(bytes[sent]);
+            sent += 1
         }
-        sent += 1
     }
     if sent is 0 and bytes.len > 0 { return !.NoSpace }
     return sent

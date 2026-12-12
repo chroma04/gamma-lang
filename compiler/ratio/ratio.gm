@@ -247,7 +247,7 @@ pub to_float :: fn(r: Rat, bits: u16) -> f64 needs Alloc {
 
 /// The `f16` nearest to `r`, ties to even, rounded directly from the exact value, as the
 /// `f64` that holds it exactly: infinite when `r` is too large.
-pub to_f16 :: fn(r: Rat) -> f64 needs Alloc {
+to_f16 :: fn(r: Rat) -> f64 needs Alloc {
     neg := r.is_negative();
     s := round_scaled(r, 11, -14, 15);
     if s.overflow { return if neg { -1.0 / 0.0 } else { 1.0 / 0.0 } }

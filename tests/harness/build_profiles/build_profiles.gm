@@ -74,7 +74,7 @@ bad :: fn(w: ^const World, dir: string, args: []const string) -> kit.Fail!kit.Ou
 /// Runs gamma, which must succeed, and checks what it printed.
 prints :: fn(w: ^const World, dir: string, args: []const string, expected: string) -> kit.Fail!() needs kit.Run {
     out := try w.ok(dir, args);
-    return w.t.expect_text("the output of `gamma {}`", expected, out.out)
+    return w.t.expect_text(str.format("the output of `gamma {}`", str.join(args, " ")), expected, out.out)
 }
 
 /// Runs the executable `rel` of the world, which must succeed, and checks what it printed.

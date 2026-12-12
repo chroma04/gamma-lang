@@ -545,7 +545,11 @@ pub sci :: fn(x: f64, digits: u32, buf: []u8) -> string {
     d := [DIGITS]u8(..0);
     places := usize(digits);
     sd := sci_digits(x, places + 1, d[..]);
-    neg := x.sign_bit();
+    return write_sci(x.sign_bit(), sd, d[..], places, buf)
+}
+
+// Formats a rounded `SciDigits` value in scientific notation with `places` fractional digits.
+write_sci :: fn(neg: bool, sd: SciDigits, d: []const u8, places: usize, buf: []u8) -> string {
     ae := (if sd.exp < 0 { 0 - sd.exp } else { sd.exp }).to(u32);
     exp_digits: usize = if ae >= 100 { 3 } else { 2 };
     total := 1 + 2 + exp_digits;
@@ -557,13 +561,13 @@ pub sci :: fn(x: f64, digits: u32, buf: []u8) -> string {
         buf[out] = '-';
         out += 1
     }
-    buf[out] = '0' + sci_digit(sd, d[..], 0);
+    buf[out] = '0' + sci_digit(sd, d, 0);
     out += 1;
     if places > 0 {
         buf[out] = '.';
         out += 1;
         for i in 1..places + 1 {
-            buf[out] = '0' + sci_digit(sd, d[..], i);
+            buf[out] = '0' + sci_digit(sd, d, i);
             out += 1
         }
     }
@@ -578,6 +582,50 @@ pub sci :: fn(x: f64, digits: u32, buf: []u8) -> string {
         v /= 10
     }
     out += exp_digits;
+    return buf[0..out]
+}
+
+// Formats a rounded `SciDigits` value (`-4 <= sd.exp < p`) in fixed-point notation with
+// `p` total significant digits, without re-expanding the float.
+write_fixed_sci :: fn(neg: bool, sd: SciDigits, d: []const u8, p: usize, buf: []u8) -> string {
+    places := (p.to(i64) - 1 - sd.exp.to(i64)).to(usize);
+    int_digits: usize = if sd.exp >= 0 { sd.exp.to(usize) + 1 } else { 1 };
+    total := int_digits;
+    if neg { total += 1 }
+    if places > 0 { total += places + 1 }
+    if total > buf.len { trap("fmt: buffer too small for the formatted float") }
+    out: usize = 0;
+    if neg {
+        buf[out] = '-';
+        out += 1
+    }
+    if sd.exp >= 0 {
+        for i in 0..int_digits {
+            buf[out] = '0' + sci_digit(sd, d, i);
+            out += 1
+        }
+        if places > 0 {
+            buf[out] = '.';
+            out += 1;
+            for i in int_digits..p {
+                buf[out] = '0' + sci_digit(sd, d, i);
+                out += 1
+            }
+        }
+    } else {
+        buf[out] = '0';
+        buf[out + 1] = '.';
+        out += 2;
+        zeros := (0 - sd.exp - 1).to(usize);
+        for _ in 0..zeros {
+            buf[out] = '0';
+            out += 1
+        }
+        for i in 0..p {
+            buf[out] = '0' + sci_digit(sd, d, i);
+            out += 1
+        }
+    }
     return buf[0..out]
 }
 
@@ -605,12 +653,12 @@ pub general :: fn(x: f64, precision: u32, buf: []u8) -> string {
     p := if precision is 0 { 1 } else { usize(precision) };
     d := [DIGITS]u8(..0);
     sd := sci_digits(x, p, d[..]);
+    neg := x.sign_bit();
     if sd.exp >= -4 and sd.exp.to(i64) < p.to(i64) {
-        places := (p.to(i64) - 1 - sd.exp.to(i64)).to(u32);
-        r := fixed(x, places, buf);
+        r := write_fixed_sci(neg, sd, d[..], p, buf);
         return buf[0..trim_fraction(r, r.len)]
     }
-    r := sci(x, (p - 1).to(u32), buf);
+    r := write_sci(neg, sd, d[..], p - 1, buf);
     pe: usize = 0;
     for i in 0..r.len {
         if r[i] is 'e' { pe = i }

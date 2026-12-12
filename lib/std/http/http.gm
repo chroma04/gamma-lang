@@ -262,7 +262,7 @@ read_body :: fn(c: ^Conn, how: Framing, limit: usize, body: ^List(u8)) -> Error!
                 size_text := line[0..(line.index_of(';') or line.len)];
                 size := str.parse_radix(usize, str.trim(size_text), 16) or return !.BadMessage("a malformed chunk size");
                 if size is 0 { break }
-                if body.len + size > limit { return !.TooLarge }
+                if size > limit or body.len > limit - size { return !.TooLarge }
                 if not try want(c, size + 1) { return !.Io(.UnexpectedEof) }
                 body.extend(c.buf[c.pos..c.pos + size]);
                 c.pos += size;

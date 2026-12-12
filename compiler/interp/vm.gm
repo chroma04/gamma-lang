@@ -1722,10 +1722,12 @@ vm_perform :: fn(m: ^Machine, cx: u32, caller: ^const Code, args: []Arg, dst: De
 vm_builtin :: fn(m: ^Machine, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, ret: []u8) -> Flow!() needs Run {
     .Builtin(op, xs) := n.op else return !m.trap(n.span, "internal error: not a builtin");
     mk := m.mark();
+    defer m.release(mk);
     fixed := [MAX_BUILTIN_ARGS][]u8(..empty_slice(u8));
     // Most builtins have a few arguments; a vector shuffle may have many more.
     many := empty_slice([]u8);
     if args.len > MAX_BUILTIN_ARGS { many = make_fill(args.len, empty_slice(u8)) }
+    defer if many.len > 0 { free(many) };
     vs: [][]u8 = if args.len > MAX_BUILTIN_ARGS { many } else { fixed[..] };
     i: usize = 0;
     while i < args.len {
@@ -1759,8 +1761,6 @@ vm_builtin :: fn(m: ^Machine, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, re
             try m.apply_builtin(n.span, op, n.ty, t0, t1, vals, d)
         }
     }
-    m.release(mk);
-    if many.len > 0 { free(many) }
     if .Reg(r) := dst { regs[r] = m.rd_word(d) }
 }
 

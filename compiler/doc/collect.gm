@@ -195,9 +195,9 @@ module_doc :: fn(head: string) -> string needs Alloc {
 }
 
 /// Names of the builtin types, for telling `c_int :: i32` (a type alias) from a constant.
-PRIMITIVES :: [17]string(
-    "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "bool", "string", "i128",
-    "u128", "type",
+PRIMITIVES :: [18]string(
+    "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f16", "f32", "f64", "bool", "string",
+    "i128", "u128", "type",
 )
 
 /// A source file being read.

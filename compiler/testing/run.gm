@@ -77,16 +77,19 @@ pub run :: fn(s: ^sema.Sema, input: string, opts: driver.Options) -> u8 needs Al
     if opts.filter is not null { filtered_out = cases.len - chosen.len }
     report := Report(bench: bench, filtered_out: filtered_out, show_output: opts.show_output, time: opts.time, started: Clock.now().ns);
     if opts.interp {
-        run_interp_tests(s, input, opts, cases, chosen.items, bench, &report) or return 1;
+        run_interp_tests(s, input, opts, cases, chosen.items, bench, &report) or code => return code;
         return finish(&report)
     }
     if not opts.coverage {
-        run_native(s, opts, cases, chosen.items, bench, &report, null) or return 1;
+        run_native(s, opts, cases, chosen.items, bench, &report, null) or code => return code;
         return finish(&report)
     }
     cover := Cover(scope: scope(input), map: CoverMap(points: list(struct { file: source.FileId, line: u32 })), counts: list(u32));
     status: u8 = 1;
-    if run_native(s, opts, cases, chosen.items, bench, &report, &cover) is not null { status = finish(&report) }
+    match run_native(s, opts, cases, chosen.items, bench, &report, &cover) {
+        _! => { status = finish(&report) }
+        !code => { status = code }
+    }
     if not coverage_report(s, &cover.scope, &cover.map, cover.counts.items, opts.coverage_file) { return 1 }
     return status
 }
@@ -103,13 +106,13 @@ Cover :: struct {
 /// them it is given, and runs it once per test, recording each result in `report`. With
 /// `cover`, the program is instrumented for coverage and the counts of the tests are added
 /// up. Fails if the executable cannot be built, reporting why.
-run_native :: fn(s: ^sema.Sema, opts: driver.Options, cases: []const sema.TestCase, chosen: []const usize, bench: bool, report: ^Report, cover: ?^Cover) -> ?() needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
+run_native :: fn(s: ^sema.Sema, opts: driver.Options, cases: []const sema.TestCase, chosen: []const usize, bench: bool, report: ^Report, cover: ?^Cover) -> u8!() needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     entries := list(u32);
     for i in chosen { entries.push(entry_of(s, cases[i], bench)) }
     buf: [4096]u8 = ---;
     dir := fs.make_temp_dir(fs.temp_dir(), if bench { "gamma-bench-" } else { "gamma-test-" }, buf[..]) or {
         eprint("gamma: cannot create a temporary directory in `{}`\n", fs.temp_dir());
-        return null
+        return !1
     };
     defer _ = fs.remove_all(dir);
     if c? := cover {
@@ -117,10 +120,10 @@ run_native :: fn(s: ^sema.Sema, opts: driver.Options, cases: []const sema.TestCa
         roots := list(u32);
         roots.extend(entries.items);
         for f in s.export_fns { if f not in roots { roots.push(f) } }
-        if not check.prepare_codegen(s, roots.items) { return null }
+        if not check.prepare_codegen(s, roots.items) { return !1 }
         c.map = instrument(s, &c.scope)
     }
-    cmd := build_tests(s, opts, entries.items, dir) or return null;
+    cmd := try build_tests(s, opts, entries.items, dir);
     // Benchmarks time themselves, so they take turns.
     jobs := if bench { 1 } else { opts.jobs };
     // Each test writes its counters to a file of its own.
@@ -139,12 +142,12 @@ run_native :: fn(s: ^sema.Sema, opts: driver.Options, cases: []const sema.TestCa
 /// one whose position among them it is given; returns the command that runs it (behind
 /// `GAMMA_RUNNER` or a WebAssembly runtime when it is for another machine). Fails if it
 /// cannot be built, reporting why.
-build_tests :: fn(s: ^sema.Sema, opts: driver.Options, entries: []const u32, dir: string) -> ?[]const string needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
+build_tests :: fn(s: ^sema.Sema, opts: driver.Options, entries: []const u32, dir: string) -> u8![]const string needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     exe := load.join(dir, driver.native_exe_name(&opts, "tests"));
-    if not driver.compile_entries(s, entries, true, exe, opts) { return null }
+    if not driver.compile_entries(s, entries, true, exe, opts) { return !1 }
     runner := driver.runner_for(exe) or e => {
         eprint("gamma: {}\n", e);
-        Env.exit(2)
+        return !2
     };
     cmd := list(string);
     cmd.extend(runner.items);
@@ -167,7 +170,7 @@ entry_of :: fn(s: ^sema.Sema, c: sema.TestCase, bench: bool) -> u32 needs sema.L
 /// compiled into one native executable instead (unless `native_fallback` is off), as
 /// `gamma run --backend=interp` does with such a program. Fails if that executable cannot
 /// be built, reporting why.
-run_interp_tests :: fn(s: ^sema.Sema, input: string, opts: driver.Options, cases: []const sema.TestCase, chosen: []const usize, bench: bool, report: ^Report) -> ?() needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
+run_interp_tests :: fn(s: ^sema.Sema, input: string, opts: driver.Options, cases: []const sema.TestCase, chosen: []const usize, bench: bool, report: ^Report) -> u8!() needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     args := Env.args();
     cmd := list(string);
     cmd.push(load.executable());
@@ -178,7 +181,7 @@ run_interp_tests :: fn(s: ^sema.Sema, input: string, opts: driver.Options, cases
     roots := list(u32);
     for i in chosen { roots.push(entry_of(s, cases[i], bench)) }
     // Every test's code is prepared here once, rather than in each copy of this process.
-    if not check.prepare_codegen(s, roots.items) { return null }
+    if not check.prepare_codegen(s, roots.items) { return !1 }
     ip := InProcess(s: s, input: input, opts: opts, entries: roots.items);
     native := list(u32);
     at := list(?usize);
@@ -200,10 +203,10 @@ run_interp_tests :: fn(s: ^sema.Sema, input: string, opts: driver.Options, cases
     buf: [4096]u8 = ---;
     dir := fs.make_temp_dir(fs.temp_dir(), if bench { "gamma-bench-" } else { "gamma-test-" }, buf[..]) or {
         eprint("gamma: cannot create a temporary directory in `{}`\n", fs.temp_dir());
-        return null
+        return !1
     };
     defer _ = fs.remove_all(dir);
-    native_cmd := build_tests(s, opts, native.items, dir) or return null;
+    native_cmd := try build_tests(s, opts, native.items, dir);
     fallback := Fallback(cmd: native_cmd, at: at.items);
     run_all(cmd.items, .Interp, &fallback, &ip, cases, chosen, jobs, opts.timeout, null, report);
     return

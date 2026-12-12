@@ -733,7 +733,13 @@ cached_program :: fn(b: ^const Built, opts: Options) -> CacheLookup needs Alloc 
     tmp := private_name(dir, stem, "exe");
     built := compile_built(b, tmp, opts);
     _ = fs.remove_all(str.format("{}.c", tmp));
-    for i in 1..8 { _ = fs.remove_all(str.format("{}.{}.c", tmp, i)) }
+    i: usize = 1;
+    while true {
+        part := str.format("{}.{}.c", tmp, i);
+        if not load.is_file(part) { break }
+        _ = fs.remove_all(part);
+        i += 1
+    }
     if not built {
         _ = fs.remove_all(tmp);
         return .Failed

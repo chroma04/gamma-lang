@@ -159,13 +159,7 @@ has_white_space :: fn(s: string) -> bool {
 pub for_safe_build :: fn() -> string!Toolchain needs Alloc + Env + Fs {
     t := try from_env();
     if env_var("CC") is not null { return t }
-    found: ?string = null;
-    if path? := Env.var("PATH") {
-        for dir in str.split(path, ":") {
-            f := load.join(dir, "filcc");
-            if found is null and load.is_file(f) { found = f }
-        }
-    }
+    found := load.find_on_path("filcc");
     if found is null and load.is_file("/opt/fil/bin/filcc") { found = "/opt/fil/bin/filcc" }
     filcc := found or return !"Safe builds compile with the Fil-C compiler (https://fil-c.org), but `filcc` is neither on PATH nor in /opt/fil/bin; install it or set CC";
     t.cc = words_of(filcc, null);
@@ -207,7 +201,7 @@ pub target :: fn(t: ^const Toolchain) -> string!load.Target needs Alloc + Proc {
 target_for :: fn(t: ^const Toolchain, triple: string) -> string!load.Target needs Alloc + Proc {
     m := try macros(t);
     tg := target_from_macros(m) or e => { return !str.format("the C compiler `{}` {}", pkg.display(t), e) };
-    check_triple(triple, m) or e => { return !str.format("the C compiler `{}` {}", pkg.display(t), e) };
+    check_triple(triple, m, tg) or e => { return !str.format("the C compiler `{}` {}", pkg.display(t), e) };
     return tg
 }
 
@@ -267,7 +261,7 @@ pub strip_wasm_trap_report :: fn(stderr: string) -> string {
 
 /// Checks that the compiler whose predefined macros are `macros` produces code for the
 /// target triple `triple`. The error completes the sentence "the C compiler … ".
-check_triple :: fn(triple: string, macros: string) -> string!() needs Alloc {
+check_triple :: fn(triple: string, macros: string, tg: load.Target) -> string!() needs Alloc {
     parts := list(string);
     for p in str.split(triple, "-") { parts.push(p) }
     arch := parts[0];
@@ -317,7 +311,6 @@ check_triple :: fn(triple: string, macros: string) -> string!() needs Alloc {
     if not defined(macros, m1) and (m2.len is 0 or not defined(macros, m2)) {
         return !str.format("does not target the architecture of `{}` (it does not define {})", triple, m1)
     }
-    tg := try target_from_macros(macros);
     if big is tg.little_endian {
         return !str.format("targets a {}-endian machine, but `{}` is {}-endian", if tg.little_endian { "little" } else { "big" }, triple, if big { "big" } else { "little" })
     }
@@ -523,7 +516,7 @@ test "the predefined macros give the target" {
         };
         expect_eq(t.ptr_bytes, 8);
         expect(t.little_endian);
-        expect_eq(triple_error(check_triple("x86_64-linux-gnu", macros)), "");
-        expect(triple_error(check_triple("aarch64-linux-gnu", macros)).len > 0)
+        expect_eq(triple_error(check_triple("x86_64-linux-gnu", macros, t)), "");
+        expect(triple_error(check_triple("aarch64-linux-gnu", macros, t)).len > 0)
     }
 }

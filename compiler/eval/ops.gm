@@ -73,32 +73,30 @@ unary :: fn(m: ^Machine, op: tir.UnOp, x: ^Expr, e: ^Expr) -> Flow!Value needs L
     if .Agg(a) := v {
         lane := m.s.tys.vector_parts(e.ty)?.elem;
         out := list(Value);
-        for el in a.elems { out.push(try m.unary_value(op, el, lane, x.span, e.span)) }
+        for el in a.elems { out.push(try m.unary_value(op, el, lane, e.span)) }
         return .Agg(new(tir.Agg(elems: out.items)))
     }
-    return m.unary_value(op, v, x.ty, x.span, e.span)
+    return m.unary_value(op, v, x.ty, e.span)
 }
 
 /// The unary operator `op` on the scalar `v` of type `xt`.
-unary_value :: fn(m: ^Machine, op: tir.UnOp, v: Value, xt: Ty, xspan, span: source.Span) -> Flow!Value needs Load {
-    x := new(tir.Expr(ty: xt, kind: .Null, span: xspan));
-    e := new(tir.Expr(ty: xt, kind: .Null, span: span));
+unary_value :: fn(m: ^Machine, op: tir.UnOp, v: Value, xt: Ty, span: source.Span) -> Flow!Value needs Load {
     match op {
         .Not => {
-            .Bool(b) := v else return !m.unsupported(e.span, "this operator");
+            .Bool(b) := v else return !m.unsupported(span, "this operator");
             return .Bool(not b)
         }
         .BitNot => {
-            .Int(bits) := v else return !m.unsupported(e.span, "this operator");
-            return .Int(m.wrap(~bits, e.ty))
+            .Int(bits) := v else return !m.unsupported(span, "this operator");
+            return .Int(m.wrap(~bits, xt))
         }
         .Neg => match v {
             .Float(f) => return .Float(-f),
             .Int(bits) => {
-                if m.int_info(e.ty).bits <= 63 { return .Int(try m.fit_small(-m.int_value(bits, x.ty), .Checked, e.ty, "-", e.span)) }
-                return .Int(try m.fit(m.big_of(bits, x.ty).neg(), .Checked, e.ty, "-", e.span))
+                if m.int_info(xt).bits <= 63 { return .Int(try m.fit_small(-m.int_value(bits, xt), .Checked, xt, "-", span)) }
+                return .Int(try m.fit(m.big_of(bits, xt).neg(), .Checked, xt, "-", span))
             }
-            _ => return !m.unsupported(e.span, "this operator"),
+            _ => return !m.unsupported(span, "this operator"),
         }
     }
 }
@@ -192,14 +190,10 @@ float_rem :: fn(x, y: f64) -> f64 needs Alloc {
 }
 
 /// `x`, computed in `f64`, rounded to float type `t`.
-round_float :: fn(m: ^Machine, x: f64, t: Ty) -> Flow!f64 needs Alloc {
+round_float :: fn(m: ^Machine, x: f64, t: Ty) -> Flow!f64 {
     .Float(bits) := m.s.tys.kind(t) else return x;
     if bits is 32 { return f64(x.to(f32)) }
-    if bits is 16 {
-        if x - x is not 0.0 { return x }
-        r := float_exact(x) or return x;
-        return r.to_f16()
-    }
+    if bits is 16 { return ratio.f16_value(ratio.f16_bits(x)) }
     return x
 }
 
@@ -473,7 +467,11 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
                     .Float(b) := y else return !m.unsupported(span, "this builtin");
                     if a is not a { return y }
                     if b is not b { return x }
-                    return if (a <= b) is (op is .Min) { x } else { y }
+                    if a is 0.0 and b is 0.0 {
+                        if op is .Min { return if a.sign_bit() { x } else { y } }
+                        return if a.sign_bit() { y } else { x }
+                    }
+                    return if (a < b) is (op is .Min) { x } else { y }
                 }
                 _ => return !m.unsupported(span, "this builtin"),
             }

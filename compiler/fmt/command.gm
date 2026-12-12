@@ -32,7 +32,7 @@ pub command :: fn(args: []const string) -> u8 needs Alloc + Err + Fs + In + Out 
         eprint("gamma: no input file\n\n{}", USAGE);
         return 2
     }
-    if paths.len is 1 and paths[0] is "-" { return filter() }
+    if paths.len is 1 and paths[0] is "-" { return filter(check) }
     a := arena.new();
     defer a.deinit();
     with a.allocator() {
@@ -51,8 +51,8 @@ pub command :: fn(args: []const string) -> u8 needs Alloc + Err + Fs + In + Out 
     }
 }
 
-/// Filter mode: standard input to standard output.
-filter :: fn() -> u8 needs Alloc + Err + In + Out {
+/// Filter mode: standard input to standard output, or check stdin when `check` is set.
+filter :: fn(check: bool) -> u8 needs Alloc + Err + In + Out {
     a := arena.new();
     defer a.deinit();
     with a.allocator() {
@@ -68,6 +68,11 @@ filter :: fn() -> u8 needs Alloc + Err + In + Out {
             eprint("<stdin>:{}\n", e.message);
             return 1
         };
+        if check {
+            if out is data { return 0 }
+            eprint("<stdin>\n");
+            return 1
+        }
         Out.write(out);
         return 0
     }
