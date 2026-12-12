@@ -1,0 +1,554 @@
+// The test handler of `Fs` (§12.9): an in-memory file system. Every test starts with
+// a fresh, empty one, and it is freed when the test ends.
+//
+// The file system is a table of nodes (files and directories). A node knows its parent
+// and its name, so a directory's children are the linked nodes that name it as their
+// parent, and `rename` only changes those two fields. Open files and directories are
+// tables of handles that refer to nodes; a handle is its index plus one and is never
+// reused, so a closed or unknown handle always fails. A removed node lives on until the
+// last handle to it is closed, as on POSIX. All storage comes from the system heap, not
+// from the test's tracking allocator, so it does not count as a leak.
+//
+// There are no symbolic links: `symlink` and `read_link` fail with `Unsupported`. `canonical` gives
+// the path of an existing entry from the root; `set_mode` and `set_modified` change what `stat`
+// reports (new files have mode 0o644, directories 0o755).
+//
+// Paths are split at `/`; empty components and `.` are ignored (so a leading `/` is
+// accepted and means the root, and `a//b/./c` is `a/b/c`) and `..` is rejected with
+// `InvalidInput`. Errors other than the portable `IoError` variants are the Linux errno
+// values, as with the real file system: 9 (EBADF) for a closed handle or an operation the
+// handle's mode does not allow, 16 (EBUSY) for the root directory, 20 (ENOTDIR) for a file
+// used as a directory, 21 (EISDIR) for a directory used as a file (also for `remove`,
+// which never removes directories), and 39 (ENOTEMPTY) for removing or replacing a
+// directory that has entries.
+
+// Linux errno values reported by the in-memory test handlers.
+ERR_BADF :: 9
+ERR_BUSY :: 16
+ERR_NOTDIR :: 20
+ERR_ISDIR :: 21
+ERR_NOTEMPTY :: 39
+ERR_ADDRINUSE :: 98
+
+MemNode :: struct {
+    used: bool,              // the slot holds a node
+    linked: bool,            // reachable by path
+    is_dir: bool,
+    parent: usize,           // the root is its own parent
+    opens: usize,            // open handles
+    modified: i64,
+    mode: u32,               // the permission bits
+    name: List(u8),
+    data: List(u8),          // the contents of a file
+}
+
+MemOpen :: struct {
+    open: bool,
+    node: usize,
+    pos: u64,
+    can_read, can_write, append: bool,
+}
+
+MemDir :: struct {
+    open: bool,
+    node: usize,
+    next: usize,             // the next node slot to look at
+}
+
+MemFs :: struct {
+    alloc: Allocator,
+    nodes: List(MemNode),    // node 0 is the root
+    files: List(MemOpen),
+    dirs: List(MemDir),
+}
+
+/// The largest file, so that a wild `seek` and `write` cannot exhaust the memory.
+MEM_FILE_MAX :: 1 << 30
+
+/// An empty file system, holding just the root directory.
+mem_fs :: fn() -> MemFs {
+    a := heap_allocator();
+    m := with trapping(a) {
+        MemFs(alloc: a, nodes: list(MemNode), files: list(MemOpen), dirs: list(MemDir))
+    };
+    _ = new_node(&m, true, 0, "", 0);
+    return m
+}
+
+/// Frees everything.
+mem_fs_free :: fn(m: ^MemFs) {
+    for i in 0..m.nodes.items.len {
+        if m.nodes.items[i].used { release(m, i) }
+    }
+    m.nodes.deinit();
+    m.files.deinit();
+    m.dirs.deinit()
+}
+
+/// Adds a node named `name` in `parent`; its id.
+new_node :: fn(m: ^MemFs, is_dir: bool, parent: usize, name: string, now: i64) -> IoError!usize {
+    a := m.alloc;
+    node := with trapping(a) {
+        MemNode(used: true, linked: true, is_dir: is_dir, parent: parent, opens: 0, modified: now,
+                mode: if is_dir { 0o755 } else { 0o644 }, name: list(u8), data: list(u8))
+    };
+    if not fill_name(&node.name, name) { return !.NoSpace }
+    i: usize = 0;
+    while i < m.nodes.items.len {
+        if not m.nodes.items[i].used { break }
+        i += 1
+    }
+    if i < m.nodes.items.len {
+        m.nodes.items[i] = node;
+        return i
+    }
+    with (handler Alloc {
+        current() => m.alloc,
+        exhausted(_, _) => {
+            node.name.deinit();
+            node.data.deinit();
+            return !.NoSpace
+        }
+    }) {
+        m.nodes.push(node)
+    }
+    return i
+}
+
+/// Copies `name` into the empty list `l`; on failure frees `l` and returns false.
+fill_name :: fn(l: ^List(u8), name: string) -> bool {
+    with (handler Alloc {
+        current() => l.allocator(),
+        exhausted(_, _) => {
+            l.deinit();
+            return false
+        }
+    }) {
+        l.extend(name)
+    }
+    return true
+}
+
+/// Frees a node's storage and its slot.
+release :: fn(m: ^MemFs, id: usize) {
+    n := &m.nodes.items[id];
+    n.name.deinit();
+    n.data.deinit();
+    n.used = false;
+    n.linked = false
+}
+
+/// Removes a node from its directory; it is freed once no handle refers to it.
+unlink :: fn(m: ^MemFs, id: usize) {
+    n := &m.nodes.items[id];
+    n.linked = false;
+    if n.opens is 0 { release(m, id) }
+}
+
+/// The linked child of directory `dir` called `name`.
+find_child :: fn(m: ^MemFs, dir: usize, name: string) -> ?usize {
+    for i in 1..m.nodes.items.len {
+        n := &m.nodes.items[i];
+        if n.used and n.linked and n.parent is dir and n.name.items is name { return i }
+    }
+    return null
+}
+
+has_children :: fn(m: ^MemFs, dir: usize) -> bool {
+    for i in 1..m.nodes.items.len {
+        n := &m.nodes.items[i];
+        if n.used and n.linked and n.parent is dir { return true }
+    }
+    return false
+}
+
+/// The next component of `path` at or after `pos`, skipping empty ones and `.`.
+next_component :: fn(path: string, pos: ^usize) -> ?string {
+    i := pos^;
+    while i < path.len {
+        while i < path.len and path[i] is '/' { i += 1 }
+        start := i;
+        while i < path.len and path[i] is not '/' { i += 1 }
+        c := path[start..i];
+        if c.len is 0 or (c.len is 1 and c[0] is '.') { continue }
+        pos^ = i;
+        return c
+    }
+    pos^ = i;
+    return null
+}
+
+is_dot_dot :: fn(c: string) -> bool => c.len is 2 and c[0] is '.' and c[1] is '.'
+
+/// The node a path names.
+resolve :: fn(m: ^MemFs, path: string) -> IoError!usize {
+    cur: usize = 0;
+    pos: usize = 0;
+    while true {
+        c := next_component(path, &pos) or break;
+        if is_dot_dot(c) { return !.InvalidInput }
+        if not m.nodes.items[cur].is_dir { return !.Other(ERR_NOTDIR) }
+        cur = find_child(m, cur, c) or return !.NotFound
+    }
+    return cur
+}
+
+/// Where a path would be: the directory that holds it and its name there. The root has
+/// neither (`root` is true).
+MemPath :: struct {
+    parent: usize,
+    name: string,
+    root: bool,
+}
+
+resolve_parent :: fn(m: ^MemFs, path: string) -> IoError!MemPath {
+    cur: usize = 0;
+    pos: usize = 0;
+    pending: ?string = null;
+    while true {
+        c := next_component(path, &pos) or break;
+        if is_dot_dot(c) { return !.InvalidInput }
+        if p? := pending {
+            if not m.nodes.items[cur].is_dir { return !.Other(ERR_NOTDIR) }
+            cur = find_child(m, cur, p) or return !.NotFound
+        }
+        pending = c
+    }
+    name := pending or return MemPath(parent: 0, name: "", root: true);
+    if not m.nodes.items[cur].is_dir { return !.Other(ERR_NOTDIR) }
+    return MemPath(parent: cur, name: name, root: false)
+}
+
+touch :: fn(m: ^MemFs, id: usize, now: i64) {
+    m.nodes.items[id].modified = now
+}
+
+/// `open`. A directory can be opened for reading only; reading it then fails with
+/// EISDIR. Like POSIX, an access mode with neither `write` nor `append` is read-only.
+mem_open :: fn(m: ^MemFs, path: string, o: OpenOptions, now: i64) -> IoError!File {
+    p := try resolve_parent(m, path);
+    id: usize = 0;
+    if not p.root {
+        if existing? := find_child(m, p.parent, p.name) {
+            if o.exclusive { return !.AlreadyExists }
+            id = existing
+        } else {
+            if not (o.create or o.exclusive) { return !.NotFound }
+            id = try new_node(m, false, p.parent, p.name, now);
+            touch(m, p.parent, now)
+        }
+    } else if o.exclusive {
+        return !.AlreadyExists
+    }
+    wr := o.write or o.append;
+    node := &m.nodes.items[id];
+    if node.is_dir and (wr or o.truncate) { return !.Other(ERR_ISDIR) }
+    if o.truncate {
+        node.data.clear();
+        node.modified = now
+    }
+    h := MemOpen(open: true, node: id, pos: 0, can_read: o.read or not wr, can_write: wr, append: o.append);
+    with (handler Alloc {
+        current() => m.alloc,
+        exhausted(_, _) => return !.NoSpace,
+    }) {
+        m.files.push(h)
+    }
+    node.opens += 1;
+    return File(handle: m.files.items.len.to(i64))
+}
+
+mem_close :: fn(m: ^MemFs, f: File) {
+    p := get_open(m, f) or return;
+    p.open = false;
+    n := &m.nodes.items[p.node];
+    n.opens -= 1;
+    if not n.linked and n.opens is 0 { release(m, p.node) }
+}
+
+get_open :: fn(m: ^MemFs, f: File) -> IoError!^MemOpen {
+    if f.handle < 1 or f.handle > m.files.items.len.to(i64) { return !.Other(ERR_BADF) }
+    p := &m.files.items[(f.handle - 1).wrap(usize)];
+    if not p.open { return !.Other(ERR_BADF) }
+    return p
+}
+
+mem_read :: fn(m: ^MemFs, f: File, buf: []u8) -> IoError!usize {
+    p := try get_open(m, f);
+    if not p.can_read { return !.Other(ERR_BADF) }
+    n := &m.nodes.items[p.node];
+    if n.is_dir { return !.Other(ERR_ISDIR) }
+    size := n.data.items.len;
+    if p.pos >= size.to(u64) { return 0 }
+    start := p.pos.to(usize);
+    count := buf.len.min(size - start);
+    buf[0..count].copy_from(n.data.items[start..start + count]);
+    p.pos += count.to(u64);
+    return count
+}
+
+mem_write :: fn(m: ^MemFs, f: File, bytes: []const u8, now: i64) -> IoError!usize {
+    p := try get_open(m, f);
+    if not p.can_write { return !.Other(ERR_BADF) }
+    n := &m.nodes.items[p.node];
+    if p.append { p.pos = n.data.items.len.to(u64) }
+    if bytes.len is 0 { return 0 }
+    if p.pos > MEM_FILE_MAX or bytes.len > MEM_FILE_MAX - p.pos.to(usize) { return !.NoSpace }
+    start := p.pos.to(usize);
+    // Seeking past the end and writing leaves a gap of zeros.
+    if n.data.items.len < start {
+        with (handler Alloc {
+            current() => m.alloc,
+            exhausted(_, _) => return !.NoSpace,
+        }) {
+            while n.data.items.len < start { n.data.push(0) }
+        }
+    }
+    written: usize = 0;
+    copy: with (handler Alloc {
+        current() => m.alloc,
+        exhausted(_, _) => break copy,
+    }) {
+        while written < bytes.len {
+            at := start + written;
+            if at < n.data.items.len {
+                n.data.items[at] = bytes[written]
+            } else {
+                n.data.push(bytes[written])
+            }
+            written += 1
+        }
+    }
+    if written is 0 { return !.NoSpace }
+    p.pos += written.to(u64);
+    n.modified = now;
+    return written
+}
+
+mem_seek :: fn(m: ^MemFs, f: File, offset: i64, from: SeekFrom) -> IoError!u64 {
+    p := try get_open(m, f);
+    base: i64 = match from {
+        .Start => 0,
+        .Current => p.pos.to(i64),
+        .End => m.nodes.items[p.node].data.items.len.to(i64),
+    };
+    target := base +? offset or return !.InvalidInput;
+    if target < 0 { return !.InvalidInput }
+    p.pos = target.to(u64);
+    return p.pos
+}
+
+mem_stat :: fn(m: ^MemFs, path: string) -> IoError!FileInfo {
+    n := &m.nodes.items[try resolve(m, path)];
+    kind: FileKind = if n.is_dir { .Dir } else { .File };
+    return FileInfo(size: n.data.items.len.to(u64), kind: kind, modified: n.modified, mode: n.mode)
+}
+
+/// `canonical`: the absolute path of the node, from the root `/`. There are no links to
+/// resolve and `..` is not accepted in paths, so it is the path in normal form.
+mem_canonical :: fn(m: ^MemFs, path: string, buf: []u8) -> IoError!usize {
+    id := try resolve(m, path);
+    len: usize = 0;
+    a := id;
+    while a is not 0 {
+        len += 1 + m.nodes.items[a].name.items.len;
+        a = m.nodes.items[a].parent
+    }
+    if len is 0 {
+        if buf.len is 0 { return !.InvalidInput }
+        buf[0] = '/';
+        return 1
+    }
+    if len > buf.len { return !.InvalidInput }
+    end := len;
+    a = id;
+    while a is not 0 {
+        name := m.nodes.items[a].name.items;
+        end -= name.len;
+        buf[end..end + name.len].copy_from(name);
+        end -= 1;
+        buf[end] = '/';
+        a = m.nodes.items[a].parent
+    }
+    return len
+}
+
+mem_set_mode :: fn(m: ^MemFs, path: string, mode: u32) -> IoError!() {
+    id := try resolve(m, path);
+    m.nodes.items[id].mode = mode & 0o7777;
+    return
+}
+
+mem_set_modified :: fn(m: ^MemFs, path: string, ns: i64) -> IoError!() {
+    id := try resolve(m, path);
+    m.nodes.items[id].modified = ns;
+    return
+}
+
+mem_truncate :: fn(m: ^MemFs, f: File, size: u64, now: i64) -> IoError!() {
+    p := try get_open(m, f);
+    if not p.can_write { return !.Other(ERR_BADF) }
+    if size > MEM_FILE_MAX.to(u64) { return !.NoSpace }
+    n := &m.nodes.items[p.node];
+    want := size.to(usize);
+    while n.data.items.len > want { _ = n.data.pop() }
+    if n.data.items.len < want {
+        with (handler Alloc {
+            current() => m.alloc,
+            exhausted(_, _) => return !.NoSpace,
+        }) {
+            while n.data.items.len < want { n.data.push(0) }
+        }
+    }
+    n.modified = now;
+    return
+}
+
+mem_sync :: fn(m: ^MemFs, f: File) -> IoError!() {
+    _ = try get_open(m, f);
+    return
+}
+
+/// The working directory of the in-memory file system is its root, `/`.
+mem_cwd :: fn(buf: []u8) -> IoError!usize {
+    if buf.len is 0 { return !.InvalidInput }
+    buf[0] = '/';
+    return 1
+}
+
+mem_remove :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
+    id := try resolve(m, path);
+    if m.nodes.items[id].is_dir { return !.Other(ERR_ISDIR) }
+    touch(m, m.nodes.items[id].parent, now);
+    unlink(m, id);
+    return
+}
+
+mem_make_dir :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
+    p := try resolve_parent(m, path);
+    if p.root { return !.AlreadyExists }
+    if find_child(m, p.parent, p.name) is not null { return !.AlreadyExists }
+    _ = try new_node(m, true, p.parent, p.name, now);
+    touch(m, p.parent, now);
+    return
+}
+
+mem_remove_dir :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
+    id := try resolve(m, path);
+    if id is 0 { return !.Other(ERR_BUSY) }
+    if not m.nodes.items[id].is_dir { return !.Other(ERR_NOTDIR) }
+    if has_children(m, id) { return !.Other(ERR_NOTEMPTY) }
+    touch(m, m.nodes.items[id].parent, now);
+    unlink(m, id);
+    return
+}
+
+mem_rename :: fn(m: ^MemFs, from, to: string, now: i64) -> IoError!() {
+    id := try resolve(m, from);
+    dest := try resolve_parent(m, to);
+    if id is 0 or dest.root { return !.Other(ERR_BUSY) }
+    is_dir := m.nodes.items[id].is_dir;
+    // A directory cannot move into itself.
+    if is_dir {
+        a := dest.parent;
+        while true {
+            if a is id { return !.InvalidInput }
+            if a is 0 { break }
+            a = m.nodes.items[a].parent
+        }
+    }
+    existing := find_child(m, dest.parent, dest.name);
+    if e? := existing {
+        if e is id { return }
+        if m.nodes.items[e].is_dir {
+            if not is_dir { return !.Other(ERR_ISDIR) }
+            if has_children(m, e) { return !.Other(ERR_NOTEMPTY) }
+        } else if is_dir {
+            return !.Other(ERR_NOTDIR)
+        }
+    }
+    // Build the new name before changing anything.
+    a := m.alloc;
+    name := with trapping(a) { list(u8) };
+    if not fill_name(&name, dest.name) { return !.NoSpace }
+    if e? := existing { unlink(m, e) }
+    n := &m.nodes.items[id];
+    n.name.deinit();
+    n.name = name;
+    touch(m, n.parent, now);
+    touch(m, dest.parent, now);
+    n.parent = dest.parent;
+    return
+}
+
+mem_open_dir :: fn(m: ^MemFs, path: string) -> IoError!Dir {
+    id := try resolve(m, path);
+    if not m.nodes.items[id].is_dir { return !.Other(ERR_NOTDIR) }
+    with (handler Alloc {
+        current() => m.alloc,
+        exhausted(_, _) => return !.NoSpace,
+    }) {
+        m.dirs.push(MemDir(open: true, node: id, next: 1))
+    }
+    m.nodes.items[id].opens += 1;
+    return Dir(handle: m.dirs.items.len.to(i64))
+}
+
+get_dir :: fn(m: ^MemFs, d: Dir) -> IoError!^MemDir {
+    if d.handle < 1 or d.handle > m.dirs.items.len.to(i64) { return !.Other(ERR_BADF) }
+    p := &m.dirs.items[(d.handle - 1).wrap(usize)];
+    if not p.open { return !.Other(ERR_BADF) }
+    return p
+}
+
+/// The next entry, in the order of the node table. A name longer than `buf` is
+/// `InvalidInput`, and a later call with a larger buffer returns it.
+mem_next_entry :: fn(m: ^MemFs, d: Dir, buf: []u8) -> IoError!?DirEntry {
+    p := try get_dir(m, d);
+    while p.next < m.nodes.items.len {
+        n := &m.nodes.items[p.next];
+        if n.used and n.linked and n.parent is p.node {
+            len := n.name.items.len;
+            if len > buf.len { return !.InvalidInput }
+            buf[0..len].copy_from(n.name.items);
+            p.next += 1;
+            kind: FileKind = if n.is_dir { .Dir } else { .File };
+            return DirEntry(len: len, kind: kind)
+        }
+        p.next += 1
+    }
+    return null
+}
+
+mem_close_dir :: fn(m: ^MemFs, d: Dir) {
+    p := get_dir(m, d) or return;
+    p.open = false;
+    n := &m.nodes.items[p.node];
+    n.opens -= 1;
+    if not n.linked and n.opens is 0 { release(m, p.node) }
+}
+
+handler Fs for ^TestIo {
+    open(self, path, o) => mem_open(&self.fs, path, o, test_wall(self)),
+    close(self, f) => { mem_close(&self.fs, f) }
+    read(self, f, buf) => mem_read(&self.fs, f, buf),
+    write(self, f, bytes) => mem_write(&self.fs, f, bytes, test_wall(self)),
+    seek(self, f, offset, from) => mem_seek(&self.fs, f, offset, from),
+    stat(self, path) => mem_stat(&self.fs, path),
+    remove(self, path) => mem_remove(&self.fs, path, test_wall(self)),
+    rename(self, from, to) => mem_rename(&self.fs, from, to, test_wall(self)),
+    make_dir(self, path) => mem_make_dir(&self.fs, path, test_wall(self)),
+    remove_dir(self, path) => mem_remove_dir(&self.fs, path, test_wall(self)),
+    open_dir(self, path) => mem_open_dir(&self.fs, path),
+    next_entry(self, d, buf) => mem_next_entry(&self.fs, d, buf),
+    close_dir(self, d) => { mem_close_dir(&self.fs, d) }
+    lstat(self, path) => mem_stat(&self.fs, path),
+    truncate(self, f, size) => mem_truncate(&self.fs, f, size, test_wall(self)),
+    sync(self, f) => mem_sync(&self.fs, f),
+    cwd(self, buf) => mem_cwd(buf),
+    canonical(self, path, buf) => mem_canonical(&self.fs, path, buf),
+    read_link(self, path, buf) => !.Unsupported,
+    symlink(self, target, path) => !.Unsupported,
+    set_mode(self, path, mode) => mem_set_mode(&self.fs, path, mode),
+    set_modified(self, path, ns) => mem_set_modified(&self.fs, path, ns),
+}

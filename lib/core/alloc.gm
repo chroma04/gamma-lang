@@ -1,0 +1,179 @@
+// Allocation (§15.2, §21.2).
+
+/// The operations of an allocator. `resize` changes the size of a block where it is,
+/// and says whether it could; `remap`, which an allocator need not have, moves a block to
+/// one of a new size with the same contents if it can do that more cheaply than a new
+/// block and a copy, and gives null otherwise, leaving the block as it was.
+pub AllocVtable :: struct {
+    pub alloc:  ^fn(data: rawptr, size, align: usize) -> ?[^]u8,
+    pub resize: ^fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool,
+    pub free:   ^fn(data: rawptr, p: [^]u8, size, align: usize),
+    pub remap:  ?^fn(data: rawptr, p: [^]u8, old, new, align: usize) -> ?[^]u8 = null,
+}
+
+/// A first-class handle to an allocator.
+pub Allocator :: struct {
+    pub data: rawptr,
+    pub vt:   ^const AllocVtable,
+}
+
+/// The current allocator, and what happens when memory runs out (§15.2).
+pub Alloc :: effect {
+    current: fn() -> Allocator,
+    /// Performed when an allocation of `size` bytes aligned to `align` fails. The handler
+    /// decides: an `Allocator` traps, and a handler literal may `break` out of its `with`.
+    exhausted: esc(size: usize, align: usize) -> never,
+}
+
+/// An `Allocator` value is a handler for `Alloc`: `with arena.allocator() { … }` changes
+/// where memory comes from. What running out means stays with the `Alloc` handler outside
+/// the `with`.
+handler Alloc for Allocator needs Alloc {
+    current(self) => self,
+    exhausted(self, size, align) => Alloc.exhausted(size, align),
+}
+
+/// An allocator that traps when it runs out, for code with no `Alloc` handler outside it,
+/// such as an exported function or a function that performs no effects (§15.2).
+pub Trapping :: struct { a: Allocator }
+
+handler Alloc for Trapping {
+    current(self) => self.a,
+    exhausted(self, size, align) => trap("out of memory"),
+}
+
+/// `a`, trapping when it runs out: `with trapping(fb.allocator()) { … }`.
+pub trapping :: fn(a: Allocator) -> Trapping => Trapping(a: a)
+
+/// The `Alloc` handler of `main`: the system heap, trapping when it runs out (§21.2).
+default_alloc :: fn() -> Trapping => Trapping(a: heap_allocator())
+
+// The `Alloc` handler a deferred statement runs under (§8.8): the current allocator, and a
+// trap when memory runs out, since cleanup cannot become a second exit.
+CleanupAlloc :: struct { a: Allocator }
+
+handler Alloc for CleanupAlloc {
+    current(self) => self.a,
+    exhausted(self, size, align) => trap("out of memory in a deferred statement"),
+}
+
+cleanup_alloc :: fn() -> CleanupAlloc needs Alloc => CleanupAlloc(a: Alloc.current())
+
+/// Reports a request larger than the address space: it asks for the most bytes there are.
+too_large :: fn(align: usize) -> never needs Alloc => Alloc.exhausted(@max_value(usize), align)
+
+/// Runs `f` and reports whether it ran out of memory. Running out abandons `f` where it
+/// was, running its pending `defer` and `errdefer` statements on the way out (§12.7.1),
+/// instead of trapping; `f` gets the current allocator.
+pub out_of_memory :: fn(f: fn() needs Alloc) -> bool needs Alloc {
+    return with (handler Alloc {
+        current() => Alloc.current(),
+        exhausted(size, align) => break true,
+    }) {
+        f();
+        false
+    }
+}
+
+heap_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 => @heap_alloc(size, align)
+
+heap_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool => false
+
+heap_free :: fn(data: rawptr, p: [^]u8, size, align: usize) {
+    @heap_free(p, size, align)
+}
+
+// The C library's `realloc`, which can grow a block in place or move a large one by
+// remapping its pages.
+heap_remap :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> ?[^]u8 => @heap_remap(p, old, new, align)
+
+HEAP :: AllocVtable(alloc: heap_alloc, resize: heap_resize, free: heap_free, remap: heap_remap)
+
+/// The system heap; the default `Alloc` handler of `main`.
+pub heap_allocator :: fn() -> Allocator => Allocator(data: &HEAP, vt: &HEAP)
+
+/// An empty slice: a non-null, suitably aligned pointer that must not be dereferenced (§5.7).
+pub empty_slice :: fn(T: type) -> []T {
+    p := @align_of(T).to_ptr([^]T)?;
+    return p[0..0]
+}
+
+// Debug builds record which allocator made each block from `new` and `make`, and where,
+// so that freeing it through another allocator traps reporting both sites (§18.3).
+tag :: fn(raw: [^]u8, a: Allocator, site: SourceLocation) {
+    @alloc_tag(raw, a.data, a.vt.cast(rawptr), site.file, site.line, site.column);
+    // The test allocator remembers where each block came from, to report leaks.
+    if a.vt.cast(rawptr) is (&TRACKING).cast(rawptr) {
+        t := a.data.cast(^TestTracker);
+        if b? := t.blocks.get_ptr(raw.addr()) { b.site = site }
+    }
+}
+
+/// A new object holding `init`.
+pub new :: fn(T: type, init: T, site: SourceLocation = @caller_location()) -> ^T needs Alloc {
+    a := Alloc.current();
+    raw := a.vt.alloc(a.data, @size_of(T), @align_of(T)) or Alloc.exhausted(@size_of(T), @align_of(T));
+    tag(raw, a, site);
+    p := raw.cast(^T);
+    p^ = init;
+    return p
+}
+
+// Allocates an uninitialized slice of `n` elements of `T` aligned to `align`, tagged
+// with `site` for Debug-build allocator-mismatch checks.
+alloc_slice :: fn(T: type, n: usize, align: usize, site: SourceLocation) -> []T needs Alloc {
+    if n is 0 { return empty_slice(T) }
+    if @size_of(T) > 0 and n > @max_value(usize) / @size_of(T) { too_large(align) }
+    a := Alloc.current();
+    raw := a.vt.alloc(a.data, @size_of(T) * n, align) or Alloc.exhausted(@size_of(T) * n, align);
+    tag(raw, a, site);
+    return raw.cast([^]T)[0..n]
+}
+
+/// `n` objects of plain data, uninitialized.
+pub make :: fn(T: type, n: usize, site: SourceLocation = @caller_location()) -> []T needs Alloc where Plain(T) =>
+    alloc_slice(T, n, @align_of(T), site)
+
+/// `n` objects of plain data, uninitialized, at an address that is a multiple of
+/// `align` (a power of two; at least the type's own alignment is used).
+pub make_aligned :: fn(T: type, n: usize, align: usize, site: SourceLocation = @caller_location()) -> []T needs Alloc where Plain(T) =>
+    alloc_slice(T, n, align.max(@align_of(T)), site)
+
+/// `n` copies of `x`.
+pub make_fill :: fn(T: type, n: usize, x: T, site: SourceLocation = @caller_location()) -> []T needs Alloc {
+    s := alloc_slice(T, n, @align_of(T), site);
+    for i in 0..n { s[i] = x }
+    return s
+}
+
+/// A copy of `s` in memory from the current allocator, released with `free`.
+pub dupe :: fn(T: type, s: []const T, site: SourceLocation = @caller_location()) -> []T needs Alloc {
+    d := alloc_slice(T, s.len, @align_of(T), site);
+    if s.len > 0 { @copy_elems(d, s) }
+    return d
+}
+
+/// Releases a slice obtained from `make`, `make_fill` or `dupe` under the current allocator.
+/// Memory from `make_aligned` is released with `free_aligned`.
+pub free :: fn(T: type, s: []const T, site: SourceLocation = @caller_location()) needs Alloc {
+    if s.len is 0 { return }
+    a := Alloc.current();
+    @alloc_check(s.ptr.cast([^]u8), a.data, a.vt.cast(rawptr), site.file, site.line, site.column);
+    a.vt.free(a.data, s.ptr.cast([^]u8), @size_of(T) * s.len, @align_of(T))
+}
+
+/// Releases a slice obtained from `make_aligned(T, s.len, align)` under the current
+/// allocator; `align` must be the alignment it was requested with.
+pub free_aligned :: fn(T: type, s: []const T, align: usize, site: SourceLocation = @caller_location()) needs Alloc {
+    if s.len is 0 { return }
+    a := Alloc.current();
+    @alloc_check(s.ptr.cast([^]u8), a.data, a.vt.cast(rawptr), site.file, site.line, site.column);
+    a.vt.free(a.data, s.ptr.cast([^]u8), @size_of(T) * s.len, align.max(@align_of(T)))
+}
+
+/// Releases an object obtained from `new` under the current allocator.
+pub destroy :: fn(T: type, p: ^const T, site: SourceLocation = @caller_location()) needs Alloc {
+    a := Alloc.current();
+    @alloc_check(p.cast([^]u8), a.data, a.vt.cast(rawptr), site.file, site.line, site.column);
+    a.vt.free(a.data, p.cast([^]u8), @size_of(T), @align_of(T))
+}

@@ -130,10 +130,7 @@ generate_program :: fn(s: ^sema.Sema, roots_in: []const u32, entries: []const u3
         eprint("gamma: cannot read the runtime in `{}`\n", rt);
         return null
     };
-    rt_c := fs.read_all(load.join(rt, "gm_rt.c")) or {
-        eprint("gamma: cannot read the runtime in `{}`\n", rt);
-        return null
-    };
+    rt_c := read_runtime_c(rt) or return null;
     generated := result or u => {
         report_unsupported(s, u);
         return null
@@ -143,6 +140,38 @@ generate_program :: fn(s: ^sema.Sema, roots_in: []const u32, entries: []const u3
         return null
     };
     return Built(generated: generated, rt_h: rt_h, rt_c: rt_c)
+}
+
+/// Reads `gm_rt.c` from `rt` and expands any `#include "rt_..."` directives relative to
+/// `rt`, producing one self-contained C source for single-unit and `--emit-c` builds.
+read_runtime_c :: fn(rt: string) -> ?string needs Alloc + Err + Fs {
+    raw := fs.read_all(load.join(rt, "gm_rt.c")) or {
+        eprint("gamma: cannot read the runtime in `{}`\n", rt);
+        return null
+    };
+    out := list(u8);
+    out.reserve(raw.len);
+    pos: usize = 0;
+    while pos < raw.len {
+        nl := str.find(raw[pos..], "\n") or (raw.len - pos);
+        end := pos + nl;
+        line := raw[pos..end];
+        trimmed := str.trim_end(line);
+        if trimmed.starts_with("#include \"rt_") and trimmed.ends_with("\"") {
+            name := trimmed[10..trimmed.len - 1];
+            part := fs.read_all(load.join(rt, name)) or {
+                eprint("gamma: cannot read runtime source `{}` in `{}`\n", name, rt);
+                return null
+            };
+            out.extend(part);
+            if part.len > 0 and part[part.len - 1] is not '\n' { out.push('\n') }
+        } else {
+            out.extend(line);
+            if end < raw.len { out.push('\n') }
+        }
+        pos = if end < raw.len { end + 1 } else { raw.len }
+    }
+    return out.items
 }
 
 /// Reports a construct the back end cannot translate.

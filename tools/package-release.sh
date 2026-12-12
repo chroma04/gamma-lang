@@ -45,6 +45,7 @@ cp -R "$root/lib/core" "$work/$name/lib/gamma/core"
 for f in gm_rt.c gm_rt.h gdb_printers.py lldb_formatters.py; do
     cp "$root/runtime/$f" "$work/$name/lib/gamma/runtime/$f"
 done
+cp "$root"/runtime/rt_*.c "$work/$name/lib/gamma/runtime/"
 cp "$root/gamma-spec.md" "$root/docs/primer.md" "$work/$name/lib/gamma/doc/"
 cp "$root/LICENSE" "$root/README.md" "$work/$name/"
 

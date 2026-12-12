@@ -1,3 +1,2 @@
 trap: index 13 out of bounds for length 3
-  at tests/conformance/run/bounds_check_with_mutation.gm:14:16 in read_after_with
-  called from tests/conformance/run/bounds_check_with_mutation.gm:21:19 in main
+  at tests/conformance/run/bounds_check_with_mutation.gm:14:16

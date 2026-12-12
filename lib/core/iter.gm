@@ -1,0 +1,149 @@
+// Standard iterators (§13.3, §21.4).
+
+/// The integers `lo, lo + 1, …, hi - 1`.
+pub range :: fn(T: type, lo, hi: T) needs Yield(T) where Int(T) {
+    i := lo;
+    while i < hi {
+        yield(i);
+        i += 1
+    }
+}
+
+/// The integers `lo, …, hi`, without overflowing at `hi`; nothing if `lo > hi`.
+pub range_incl :: fn(T: type, lo, hi: T) needs Yield(T) where Int(T) {
+    if lo > hi { return }
+    i := lo;
+    while true {
+        yield(i);
+        if i is hi { return }
+        i += 1
+    }
+}
+
+/// The elements of `xs`, in order.
+pub each :: fn(T: type, xs: []const T) needs Yield(T) {
+    for x in xs { yield(x) }
+}
+
+/// Pointers to the elements of `xs`, for modifying them in place.
+pub each_ptr :: fn(T: type, xs: []T) needs Yield(^T) {
+    i: usize = 0;
+    while i < xs.len {
+        yield(&xs[i]);
+        i += 1
+    }
+}
+
+/// Each element with its index.
+pub enumerate :: fn(T: type, xs: []const T) needs Yield((usize, T)) {
+    i: usize = 0;
+    for x in xs {
+        yield((i, x));
+        i += 1
+    }
+}
+
+/// The elements of `xs`, last to first.
+pub reversed :: fn(T: type, xs: []const T) needs Yield(T) {
+    i := xs.len;
+    while i > 0 {
+        i -= 1;
+        yield(xs[i])
+    }
+}
+
+/// Pairs of the elements of `xs` and `ys` at the same index, up to the shorter length.
+pub zip :: fn(A, B: type, xs: []const A, ys: []const B) needs Yield((A, B)) {
+    n := if xs.len < ys.len { xs.len } else { ys.len };
+    i: usize = 0;
+    while i < n {
+        yield((xs[i], ys[i]));
+        i += 1
+    }
+}
+
+/// The values the iterator `it` yields, in a new list: `words := collect(str.fields(line))`.
+pub collect :: fn(T: type, it: fn() needs Yield(T)) -> List(T) needs Alloc {
+    l := list(T);
+    for x in it() { l.push(x) }
+    return l
+}
+
+/// The number of values the iterator `it` yields.
+pub count :: fn(T: type, it: fn() needs Yield(T)) -> usize {
+    n: usize = 0;
+    for _ in it() { n += 1 }
+    return n
+}
+
+/// The value the iterator `it` yields at index `n` (counting from 0), or `null` if it
+/// yields fewer; the iterator is stopped there.
+pub nth :: fn(T: type, it: fn() needs Yield(T), n: usize) -> ?T {
+    i: usize = 0;
+    for x in it() {
+        if i is n { return x }
+        i += 1
+    }
+    return null
+}
+
+/// The bytes of a string.
+pub bytes :: fn(s: string) needs Yield(u8) {
+    for b in s { yield(b) }
+}
+
+/// A Unicode code point.
+pub rune :: u32
+
+/// The code points of the UTF-8 text `s`. Each maximal ill-formed subsequence
+/// becomes one U+FFFD REPLACEMENT CHARACTER, as in the Unicode Standard (section 3.9, "Unicode Encoding Forms").
+pub runes :: fn(s: string) needs Yield(rune) {
+    i: usize = 0;
+    while i < s.len {
+        b := s[i];
+        if b < 0x80 {
+            yield(rune(b));
+            i += 1;
+            continue
+        }
+        // The number of continuation bytes, and the range of the first of them.
+        n: usize = 0;
+        lo: u8 = 0x80;
+        hi: u8 = 0xbf;
+        c: rune = 0;
+        if b >= 0xc2 and b <= 0xdf {
+            n = 1;
+            c = rune(b & 0x1f)
+        } else if b >= 0xe0 and b <= 0xef {
+            n = 2;
+            c = rune(b & 0x0f);
+            if b is 0xe0 { lo = 0xa0 }
+            if b is 0xed { hi = 0x9f }
+        } else if b >= 0xf0 and b <= 0xf4 {
+            n = 3;
+            c = rune(b & 0x07);
+            if b is 0xf0 { lo = 0x90 }
+            if b is 0xf4 { hi = 0x8f }
+        } else {
+            yield(0xfffd);
+            i += 1;
+            continue
+        }
+        k: usize = 1;
+        while k <= n {
+            if i + k >= s.len { break }
+            d := s[i + k];
+            if d < lo or d > hi { break }
+            c = (c << 6) | rune(d & 0x3f);
+            lo = 0x80;
+            hi = 0xbf;
+            k += 1
+        }
+        if k > n {
+            yield(c)
+        } else {
+            yield(0xfffd)
+        }
+        i += k
+    }
+}

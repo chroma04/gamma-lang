@@ -1,4 +1,4 @@
 trap: out of memory in a deferred statement
-  at <core>/prelude.gm:657:37
+  at <core>/alloc.gm:57:37
   called from tests/conformance/run/alloc_exhausted_in_defer.gm:15:21 in <fn>
   called from tests/conformance/run/alloc_exhausted_in_defer.gm:14:9 in main
