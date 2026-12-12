@@ -34,6 +34,17 @@ Current operational traps only. Delete entries once fixed or obsolete.
 ## Cross-platform & C compiler traps
 - **Always test `CC=clang` before pushing `cgen/` changes.** Clang rejects `(T){0}` on empty
   structs (use `(T){}`) and strict escapes in `_Static_assert`.
+- **C compiler bugs/UB worked around:** gcc 15.2/15.3/16.2 `-O1` RTL if-conversion turns
+  `if (__builtin_sub_overflow(x, 1u, &r)) r = x;` (x in memory) into a no-op `cmovnc`;
+  cgen writes unsigned sub as `r = a - b; o = r > a` (repro: 10-line C, `-fno-if-conversion`
+  fixes it; not yet reported upstream). Calls through `^fn` re-typed via union are UB in C:
+  Clang devirtualizes and uses the callee's IR signature (sret result becomes poison), so
+  tests of such calls must `@black_box` the pointer.
+- **GCC 15/16 without root apt:** `dpkg-deb -x` the `gcc-15`, `cpp-15`, `*-x86-64-linux-gnu`,
+  `gcc-15-base`, `libgcc-15-dev` debs from `archive.ubuntu.com/ubuntu/pool/main/g/gcc-15/`
+  (cc1 needs only glibc 2.38) plus binutils 2.45 debs (gcc 15 emits `.base64`, which noble's
+  `as` rejects); wrap as `gcc-15 -B<dir with as/ld wrappers>`. The index page 403s
+  intermittently; retry.
 - **`when @target.os` branches on other targets:** not checked on Linux unless you pass
   `--target=x86_64-w64-mingw32`, `aarch64-linux-gnu`, `s390x-linux-gnu`, `wasm32-wasi`.
   `when ... { return a }` followed by `return b` triggers "unreachable code" on the matched

@@ -170,6 +170,7 @@ Anything that is not on the following list is *defined*: it has a meaning, is un
 8. The Fast-build cases above marked undefined behavior.
 9. Violating the contract of a foreign function, or the foreign function's own undefined behavior.
 10. Volatile, atomic or assembly operations used against their stated requirements.
+11. Calling a function through a function pointer re-typed (through an untagged `union` or foreign code) to a signature `cast` would not allow, or through a `cast` pointer with arguments the callee misuses.
 
 You can see the pattern: almost everything on the list is a *memory* or *concurrency* error that cannot be checked cheaply, plus a few places where Fast builds drop a check. Arithmetic is never on it.
 
