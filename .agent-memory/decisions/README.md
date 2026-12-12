@@ -25,7 +25,7 @@ Status words: CURRENT (holds today), PARTLY (read with the later one), HISTORY (
 - 089 syntax move: s105 dual front end (per-file marker) and s106 translator, then the
   s111 switch (one syntax; marker, earlier grammar, `?.`, `gamma migrate` deleted); how
   the tree is built (`parse/seq.gm`), where the s109-s110 features live, what is open
-- 090 s112 follow-ups: one bare-name pattern kind, `present-only-binding` lint removed,
+- 090 s112 follow-ups (+ tree-sitter size: static `else`, nested `else if`): one bare-name pattern kind, `present-only-binding` lint removed,
   `#c_union` not user syntax, enum wording, fmt continuation rules, stray-operator error
 - 082 s93 whole-language review: ranked proposals with counts (ACCEPTED in part; done in PRs #153, #154; item 9 and spec split not done by evidence; drops await the user)
 

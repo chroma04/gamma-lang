@@ -16,6 +16,10 @@
         "named": true
       },
       {
+        "type": "assignment_statement",
+        "named": true
+      },
+      {
         "type": "attributed_type",
         "named": true
       },
@@ -524,10 +528,6 @@
             "named": true
           },
           {
-            "type": "assignment_statement",
-            "named": true
-          },
-          {
             "type": "case_block",
             "named": true
           }
@@ -617,24 +617,16 @@
           {
             "type": "_expression",
             "named": true
-          },
-          {
-            "type": "assignment_statement",
-            "named": true
           }
         ]
       }
     },
     "children": {
-      "multiple": true,
+      "multiple": false,
       "required": false,
       "types": [
         {
           "type": "else_clause",
-          "named": true
-        },
-        {
-          "type": "else_if_clause",
           "named": true
         }
       ]
@@ -1620,10 +1612,6 @@
           "named": true
         },
         {
-          "type": "assignment_statement",
-          "named": true
-        },
-        {
           "type": "attribute",
           "named": true
         },
@@ -1676,10 +1664,6 @@
       "types": [
         {
           "type": "_expression",
-          "named": true
-        },
-        {
-          "type": "assignment_statement",
           "named": true
         }
       ]
@@ -2139,10 +2123,6 @@
             "named": true
           },
           {
-            "type": "assignment_statement",
-            "named": true
-          },
-          {
             "type": "attribute",
             "named": true
           },
@@ -2415,11 +2395,195 @@
         "required": true,
         "types": [
           {
-            "type": "_expression",
+            "type": "array_type",
+            "named": true
+          },
+          {
+            "type": "arrow_if_expression",
+            "named": true
+          },
+          {
+            "type": "attributed_type",
+            "named": true
+          },
+          {
+            "type": "binary_expression",
+            "named": true
+          },
+          {
+            "type": "boolean_literal",
+            "named": true
+          },
+          {
+            "type": "break_expression",
+            "named": true
+          },
+          {
+            "type": "c_string_literal",
+            "named": true
+          },
+          {
+            "type": "call_expression",
+            "named": true
+          },
+          {
+            "type": "character_literal",
+            "named": true
+          },
+          {
+            "type": "continue_expression",
+            "named": true
+          },
+          {
+            "type": "dereference_expression",
+            "named": true
+          },
+          {
+            "type": "discard",
+            "named": true
+          },
+          {
+            "type": "effect_type",
+            "named": true
+          },
+          {
+            "type": "enum_type",
+            "named": true
+          },
+          {
+            "type": "error_union_expression",
+            "named": true
+          },
+          {
+            "type": "field_expression",
+            "named": true
+          },
+          {
+            "type": "float_literal",
+            "named": true
+          },
+          {
+            "type": "foreign_block",
+            "named": true
+          },
+          {
+            "type": "function_expression",
+            "named": true
+          },
+          {
+            "type": "function_type",
+            "named": true
+          },
+          {
+            "type": "handler_expression",
+            "named": true
+          },
+          {
+            "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "imaginary_literal",
+            "named": true
+          },
+          {
+            "type": "import_expression",
+            "named": true
+          },
+          {
+            "type": "index_expression",
+            "named": true
+          },
+          {
+            "type": "integer_literal",
+            "named": true
+          },
+          {
+            "type": "intrinsic_expression",
             "named": true
           },
           {
             "type": "let_condition",
+            "named": true
+          },
+          {
+            "type": "many_pointer_type",
+            "named": true
+          },
+          {
+            "type": "not_expression",
+            "named": true
+          },
+          {
+            "type": "null",
+            "named": true
+          },
+          {
+            "type": "optional_type",
+            "named": true
+          },
+          {
+            "type": "optional_unwrap_expression",
+            "named": true
+          },
+          {
+            "type": "parenthesized_expression",
+            "named": true
+          },
+          {
+            "type": "pointer_type",
+            "named": true
+          },
+          {
+            "type": "raw_string_literal",
+            "named": true
+          },
+          {
+            "type": "result_unwrap_expression",
+            "named": true
+          },
+          {
+            "type": "resume_expression",
+            "named": true
+          },
+          {
+            "type": "return_expression",
+            "named": true
+          },
+          {
+            "type": "slice_expression",
+            "named": true
+          },
+          {
+            "type": "slice_type",
+            "named": true
+          },
+          {
+            "type": "string_literal",
+            "named": true
+          },
+          {
+            "type": "struct_type",
+            "named": true
+          },
+          {
+            "type": "tuple_expression",
+            "named": true
+          },
+          {
+            "type": "unary_expression",
+            "named": true
+          },
+          {
+            "type": "uninitialized",
+            "named": true
+          },
+          {
+            "type": "union_type",
+            "named": true
+          },
+          {
+            "type": "variant_expression",
             "named": true
           }
         ]
@@ -2451,10 +2615,6 @@
       "types": [
         {
           "type": "_expression",
-          "named": true
-        },
-        {
-          "type": "assignment_statement",
           "named": true
         },
         {
@@ -2806,10 +2966,6 @@
         {
           "type": "_expression",
           "named": true
-        },
-        {
-          "type": "assignment_statement",
-          "named": true
         }
       ]
     }
@@ -3069,10 +3225,6 @@
           {
             "type": "_expression",
             "named": true
-          },
-          {
-            "type": "assignment_statement",
-            "named": true
           }
         ]
       },
@@ -3086,48 +3238,6 @@
           },
           {
             "type": "identifier",
-            "named": true
-          }
-        ]
-      }
-    }
-  },
-  {
-    "type": "else_if_clause",
-    "named": true,
-    "fields": {
-      "condition": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "_expression",
-            "named": true
-          },
-          {
-            "type": "condition_chain",
-            "named": true
-          },
-          {
-            "type": "condition_sequence",
-            "named": true
-          },
-          {
-            "type": "let_condition",
-            "named": true
-          }
-        ]
-      },
-      "consequence": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "_expression",
-            "named": true
-          },
-          {
-            "type": "assignment_statement",
             "named": true
           }
         ]
@@ -3866,10 +3976,6 @@
           {
             "type": "_expression",
             "named": true
-          },
-          {
-            "type": "assignment_statement",
-            "named": true
           }
         ]
       },
@@ -4018,10 +4124,6 @@
         "types": [
           {
             "type": "_expression",
-            "named": true
-          },
-          {
-            "type": "assignment_statement",
             "named": true
           },
           {
@@ -4213,15 +4315,11 @@
       }
     },
     "children": {
-      "multiple": true,
+      "multiple": false,
       "required": false,
       "types": [
         {
           "type": "else_clause",
-          "named": true
-        },
-        {
-          "type": "else_if_clause",
           "named": true
         }
       ]
@@ -5163,10 +5261,6 @@
             "named": true
           },
           {
-            "type": "assignment_statement",
-            "named": true
-          },
-          {
             "type": "attribute",
             "named": true
           },
@@ -6063,10 +6157,6 @@
             "named": true
           },
           {
-            "type": "assignment_statement",
-            "named": true
-          },
-          {
             "type": "case_block",
             "named": true
           }
@@ -6215,10 +6305,6 @@
       "types": [
         {
           "type": "_expression",
-          "named": true
-        },
-        {
-          "type": "assignment_statement",
           "named": true
         },
         {
@@ -6499,10 +6585,6 @@
       "types": [
         {
           "type": "_expression",
-          "named": true
-        },
-        {
-          "type": "assignment_statement",
           "named": true
         }
       ]

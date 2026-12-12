@@ -185,3 +185,6 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   code blocks in unchecked chapters fixed); `gamma decls` prints enums; stray-operator
   error after block-like elements; `bool and opt` error; missing-`,`-between-arms note;
   conformance tests for separators, bodies, chains, case blocks, stacked alternatives.
+  Then (user asked whether the tree-sitter size blowup is inevitable): grammar-only fixes
+  halved it (23 → 11 MB; decisions/090), fixed a condition-chain parse bug; difftest
+  CI failure fixed (`?u8(x)` after a loop is not a stray operator).

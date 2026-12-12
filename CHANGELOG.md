@@ -22,7 +22,8 @@ Versions and what each kind of change means are described in
   documentation are written in it, and the editor support reads it: the tree-sitter
   grammar has `or_expression`, `case_block`, `enum_type` with `variant_payload`, the
   untagged `union_type`, `arrow_if_expression`, `condition_sequence` and
-  `while_expression` (formerly `while_statement`), and no longer has `else_expression`.
+  `while_expression` (formerly `while_statement`), and no longer has `else_expression`
+  or `else_if_clause`: `else if` is an `if_expression` inside the `else_clause`.
 - **Error recovery follows the separators.** After a syntax error the parser resumes at
   the next `;`, or at the next `,` of the list it is in, skipping balanced brackets, so
   an error inside parentheses reports once. `try x or y` is an error with two fixes,
@@ -201,11 +202,17 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- The tree-sitter grammar parses a binding condition that follows a plain one in a
+  chain (`if p := e and n > 0 and q := f { … }`), which it reported as an error, and
+  always gives `else if` the same tree. Its generated parser is half the size (11 MB,
+  3,941 states, from 23 MB) and parses about a fifth faster.
+
 - `gamma fmt` no longer indents a match or case arm that follows an arm whose body is a
   block (with no comma after it) as if it continued that arm, nor a line starting with
   `.name` after a comment at the start of a block. A line that starts with an infix
   operator (`+ b`, `and c`, `is not d`) is indented as a continuation of the line before,
-  as one ending in an operator is.
+  as one ending in an operator is. After an element that ends at its `}`, a `-`, `?`,
+  `^`, `&` or `~` begins the next element and stays next to its operand (`?u8(x)`).
 - Parallel builds sharing the cache on Windows could fail to link with "Permission
   denied": a build put its copy of a cached object over the one another build was
   linking. A cached file named after its contents is now kept when it is there already.

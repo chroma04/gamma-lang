@@ -31,13 +31,14 @@ f :: fn() {
           (identifier)
           (block
             (integer_literal))
-          (else_if_clause
-            (identifier)
-            (block
-              (integer_literal)))
           (else_clause
-            (block
-              (integer_literal))))))))
+            (if_expression
+              (identifier)
+              (block
+                (integer_literal))
+              (else_clause
+                (block
+                  (integer_literal))))))))))
 
 ================================================================================
 If as an expression
@@ -83,6 +84,7 @@ f :: fn() {
     if v := get() { use(v) }
     if v := get() and v > 3 { use(v) }
     if a and v := get() and b { use(v) }
+    if v := get() and v > 3 and .Some(x) := w { use(x) }
     if .Some(x) := get() { use(x) }
     if x := f() or g() { }
 }
@@ -131,6 +133,29 @@ f :: fn() {
                   (identifier)
                   (arguments))))
             (identifier))
+          (block
+            (call_expression
+              (identifier)
+              (arguments
+                (identifier)))))
+        (if_expression
+          (condition_chain
+            (condition_chain
+              (let_condition
+                (identifier)
+                (call_expression
+                  (identifier)
+                  (arguments)))
+              (binary_expression
+                (identifier)
+                (integer_literal)))
+            (let_condition
+              (call_expression
+                (variant_expression
+                  (identifier))
+                (arguments
+                  (identifier)))
+              (identifier)))
           (block
             (call_expression
               (identifier)

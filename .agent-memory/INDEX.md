@@ -29,7 +29,7 @@
   THE SWITCH: one syntax; marker, earlier grammar, newline tokens, `?.` and
   `gamma migrate` deleted; parser recovery resumes at separators (`parse/seq.gm`).
   s112 syntax follow-ups (090): one bare-name pattern kind, enum wording, fmt rules,
-  guide prose, stray-operator error.
+  guide prose, stray-operator error; tree-sitter grammar halved (11 MB, 3,941 states).
 - Gotcha: `gamma build`/bootstrap default to Debug = gcc -Og (perf numbers in 068/069/072).
 
 ## Next steps

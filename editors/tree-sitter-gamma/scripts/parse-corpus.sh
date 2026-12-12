@@ -9,7 +9,7 @@
 #
 # Usage: scripts/parse-corpus.sh [-v] [directory ...]
 #   -v   also list the files that parse cleanly
-#   Directories default to lib/, tests/conformance/ and examples/.
+#   Directories default to lib/, compiler/, tools/, tests/conformance/ and examples/.
 #
 # Environment:
 #   GAMMA         the gamma executable (default: target/bootstrap/gamma, then PATH)
@@ -29,7 +29,7 @@ fi
 if [[ $# -gt 0 ]]; then
   dirs=("$@")
 else
-  dirs=("$repo/lib" "$repo/tests/conformance" "$repo/examples")
+  dirs=("$repo/lib" "$repo/compiler" "$repo/tools" "$repo/tests/conformance" "$repo/examples")
 fi
 
 gamma="${GAMMA:-}"

@@ -116,10 +116,11 @@
   with the conflicting rules; add them to `conflicts` (a loop that adds each suggested
   one works). Precedence settles a conflict statically, so GLR never sees the other
   parse: if a valid form errors, look for a precedence that wins too early.
-- Size (s109, revised grammar): 7,955 states, 5,146 large, parser.c 23 MB (1.2 MB
-  gzipped; was 4.3 MB / 2,232 states in the earlier syntax). Measured: block-like
-  operands, `_arrow_body`'s prec, `return x = …` cost ~nothing; assignments in `=>`
-  bodies cost ~30% (5,586 states without) but are valid syntax, so kept.
+- Size (s112): 3,941 states, parser.c 11 MB (was 7,955 / 23 MB; old syntax 2,232 /
+  4.3 MB). `prec.dynamic` + declared conflicts make GLR keep both parses and multiply
+  states: settle ambiguities with static `prec` where both readings mean the same
+  (decisions/090 has the measurements). Comparing variants' parses: tree-sitter caches
+  one `gamma.so` per grammar name, so give each its own `XDG_CACHE_HOME`.
 - Emacs tests need an ABI-14 copy: `npx tree-sitter generate --abi 14` in a temp copy,
   `cc -fPIC -shared -O2 -I src src/parser.c src/scanner.c -o $lib/libtree-sitter-gamma.so`,
   `GAMMA_TS_GRAMMAR_DIR=$lib emacs --batch …` (ci.yml "Emacs mode"; apt emacs-nox).
