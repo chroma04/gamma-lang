@@ -123,6 +123,14 @@ int_binary :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.BinOp, lt: Ty, a:
             if name is "mul" and ii.signed and c is "__int128" {
                 // Not `__builtin_mul_overflow`: Clang calls compiler-rt for it (`gm_rt.h`).
                 fg.linef("{} {}; bool {} = gm_mul_ovf_i128({}, {}, &{});", c, r, o, a, b, r)
+            } else if name is "sub" and not ii.signed {
+                // Not `__builtin_sub_overflow`: gcc 15 and 16 at `-O1` if-convert
+                // `x -? 1 or x` with `x` in memory into a conditional move that keeps `x - 1`
+                // (docs/architecture.md, "The C back end"). gcc and Clang compile the
+                // wrapped difference and its comparison to the same `sub` and carry test.
+                x := str.format("x{}", fg.fresh());
+                fg.linef("{} {} = {};", c, x, a);
+                fg.linef("{} {} = ({})({} - {}); bool {} = {} > {};", c, r, c, x, b, o, r, x)
             } else {
                 fg.linef("{} {}; bool {} = __builtin_{}_overflow({}, {}, &{});", c, r, o, name, a, b, r)
             }
