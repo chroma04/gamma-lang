@@ -139,3 +139,149 @@ to_text :: fn(v: Value) -> string needs Alloc {
 }
 
 str :: import "std/str"
+
+/// The message for a JSON syntax error at `offset`
+/// (or at the end of the text), by what the text before it was waiting for.
+syntax_error :: fn(bytes: []const u8, offset: usize, at_end: bool) -> string needs Alloc {
+    // The states: `0` a value at the top, `e` the end; in an object `{` a key or `}`, `k`
+    // a key, `:` the colon, `v` a value, `,` a comma or `}`; in an array `[` a value or `]`,
+    // `a` a value, `;` a comma or `]`.
+    stack := list(u8);
+    stack.push('0');
+    i: usize = 0;
+    word_start: usize = 0;
+    word_end: usize = 0;
+    open_string := false;
+    while i < offset and i < bytes.len {
+        c := bytes[i];
+        if c is ' ' or c is '\t' or c is '\n' or c is '\r' {
+            i += 1;
+            continue
+        }
+        top := stack.len - 1;
+        st := stack[top];
+        value_start := st is '0' or st is 'v' or st is '[' or st is 'a';
+        done := false;
+        if (value_start or st is '{' or st is 'k') and c is '"' {
+            i += 1;
+            while i < bytes.len and bytes[i] is not '"' {
+                if bytes[i] is '\\' { i += 1 }
+                i += 1
+            }
+            if i >= bytes.len { open_string = true }
+            i += 1;
+            done = true;
+            stack[top] = if value_start { after_value(st) } else { ':' }
+        } else if value_start and (c is '{' or c is '[') {
+            stack[top] = after_value(st);
+            stack.push(c);
+            stack[stack.len - 1] = if c is '{' { '{' } else { '[' };
+            i += 1;
+            done = true
+        } else if ((st is '{' or st is ',') and c is '}') or ((st is '[' or st is ';') and c is ']') {
+            stack.truncate(top);
+            i += 1;
+            done = true
+        } else if value_start and not (c is ']' or c is '}' or c is ',' or c is ':') {
+            // A number or a literal.
+            word_start = i;
+            while i < bytes.len and ((bytes[i] >= 'a' and bytes[i] <= 'z') or (bytes[i] >= '0' and bytes[i] <= '9') or bytes[i] is '-' or bytes[i] is '+' or bytes[i] is '.' or bytes[i] is 'E') {
+                i += 1
+            }
+            word_end = i;
+            stack[top] = after_value(st);
+            done = true
+        } else if st is ':' and c is ':' {
+            stack[top] = 'v';
+            i += 1;
+            done = true
+        } else if st is ',' and c is ',' {
+            stack[top] = 'k';
+            i += 1;
+            done = true
+        } else if st is ';' and c is ',' {
+            stack[top] = 'a';
+            i += 1;
+            done = true
+        }
+        if not done { break }
+    }
+    st := stack[stack.len - 1];
+    // A word that is not `true`, `false` or `null` ends at the error.
+    if word_end is offset and word_end > word_start and bytes[word_start] >= 'a' and bytes[word_start] <= 'z' {
+        word := bytes[word_start..word_end];
+        if word is not "true" and word is not "false" and word is not "null" { return "expected ident" }
+    }
+    if at_end {
+        if open_string { return "EOF while parsing a string" }
+        return match st {
+            '{' => 'k' => ':' => ',' => "EOF while parsing an object",
+            ';' => "EOF while parsing a list",
+            _ => "EOF while parsing a value",
+        }
+    }
+    if offset < bytes.len and ((st is 'a' and bytes[offset] is ']') or (st is 'k' and bytes[offset] is '}')) { return "trailing comma" }
+    return match st {
+        '{' => 'k' => "key must be a string",
+        ':' => "expected `:`",
+        ',' => "expected `,` or `}`",
+        ';' => "expected `,` or `]`",
+        _ => "expected value",
+    }
+}
+
+/// The state after a value in the state `st`.
+after_value :: fn(st: u8) -> u8 => match st {
+    'v' => ',',
+    '[' => 'a' => ';',
+    _ => 'e',
+}
+
+/// The text of a JSON syntax error.
+parse_error_text :: fn(bytes: []const u8, e: json.ParseError) -> string needs Alloc {
+    offset: usize = 0;
+    what := "expected value";
+    at_eof := false;
+    match e {
+        .UnexpectedEnd(o) => {
+            offset = o;
+            what = syntax_error(bytes, o, true);
+            at_eof = true
+        }
+        .UnexpectedByte(o) => {
+            offset = o;
+            what = syntax_error(bytes, o, false)
+        }
+        .InvalidNumber(o) => {
+            offset = o;
+            what = "invalid number"
+        }
+        .InvalidEscape(o) => {
+            offset = o;
+            what = "invalid escape"
+        }
+        .InvalidSurrogate(o) => {
+            offset = o;
+            what = "lone leading surrogate in hex escape"
+        }
+        .ControlCharacter(o) => {
+            offset = o;
+            what = "control character (\\u0000-\\u001F) found while parsing a string"
+        }
+        .InvalidUtf8(o) => {
+            offset = o;
+            what = "invalid unicode code point"
+        }
+        .TrailingData(o) => {
+            offset = o;
+            what = "trailing characters"
+        }
+        .TooDeep(o) => {
+            offset = o;
+            what = "recursion limit exceeded"
+        }
+    }
+    p := json.position(bytes, offset);
+    column := if at_eof and p.column > 0 { p.column - 1 } else { p.column };
+    return str.format("{} at line {} column {}", what, p.line, column)
+}

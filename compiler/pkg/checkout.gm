@@ -1,0 +1,278 @@
+// Mirroring, checking out, unpacking and verifying git and archive dependencies.
+
+/// Fetches the mirror of the repository of `key` once per run.
+mirror :: fn(r: ^Resolver, key: Key) -> string!() needs Alloc + Err + Fs + Proc {
+    for u in r.fetched {
+        if u is key.url { return }
+    }
+    first := r.constraints.get(key)?[0];
+    eprint("    Fetching {} ({})\n", first.dep, first.url);
+    db_dir := db(&r.store, key.url);
+    try fetch_mirror(db_dir, first.url);
+    refs := try list_refs(db_dir);
+    r.fetched.push(key.url);
+    r.refs.push(UrlRefs(url: key.url, refs: refs));
+    return
+}
+
+is_refreshed :: fn(r: ^const Resolver, key: Key) -> bool needs Alloc {
+    return match r.refresh {
+        .None => false,
+        .All => true,
+        .Names(names) => {
+            reqs := r.constraints.get(key)?;
+            for n in names {
+                for q in reqs {
+                    if q.dep is n { return true }
+                }
+                if l? := r.locked_entry(key) {
+                    if l.name is n { return true }
+                }
+            }
+            return false
+        }
+    }
+}
+
+LOCK_MISSING :: "gamma.lock is missing, but --locked was given; run `gamma fetch` and commit gamma.lock"
+
+refs_of :: fn(r: ^const Resolver, url: string) -> ?Refs {
+    for it in r.refs {
+        if it.url is url { return it.refs }
+    }
+    return null
+}
+
+choose :: fn(r: ^Resolver, key: Key) -> string!Choice needs Alloc + Err + Fs + Proc {
+    if c? := r.chosen.get(key) { return c }
+    reqs := r.constraints.get(key)?.items;
+    locked := r.locked_entry(key);
+    reuse := false;
+    if l? := locked {
+        if not r.is_refreshed(key) {
+            reuse = true;
+            for q in effective(reqs) {
+                if not satisfies(l.reference, l.rev, q.spec) { reuse = false }
+            }
+        }
+    }
+    choice := Choice(rev: "", version: null, reference: "");
+    if reuse {
+        l := locked?;
+        // The version follows from the tag; one edited by hand is repaired (and `--locked`
+        // then reports that the lock would change).
+        choice = Choice(rev: l.rev, version: recorded_version(reqs, l.reference), reference: l.reference)
+    } else {
+        dep := reqs[0].dep;
+        url := reqs[0].url;
+        if r.opts.locked and r.old is null { return !LOCK_MISSING }
+        if r.opts.locked {
+            return !str.format(
+                "gamma.lock does not satisfy dependency `{}` ({}), and --locked was given; run `gamma fetch` and commit gamma.lock",
+                dep,
+                url,
+            )
+        }
+        if r.opts.offline {
+            return !str.format(
+                "dependency `{}` ({}) is not in gamma.lock or the lock is out of date; it cannot be resolved with --offline (run `gamma fetch`)",
+                dep,
+                url,
+            )
+        }
+        try r.mirror(key);
+        refs := r.refs_of(key.url)?;
+        choice = try pick(url, reqs, &refs, db(&r.store, key.url))
+    }
+    r.chosen.put(key, choice);
+    return choice
+}
+
+short_rev :: fn(rev: string) -> string => rev[0..if rev.len < 12 { rev.len } else { 12 }]
+
+/// The checkout of the chosen revision, made if it is missing (and then verified against the
+/// lockfile's checksum). Returns its canonical path.
+ensure_checkout :: fn(r: ^Resolver, key: Key, choice: Choice) -> string!string needs Alloc + Err + Fs + Proc + Rand {
+    if p? := r.checkouts.get(key) { return p }
+    dest := checkout_dir(&r.store, key.url, choice.rev);
+    first := r.constraints.get(key)?[0];
+    dep := first.dep;
+    url := first.url;
+    if not is_dir(dest) {
+        db_dir := db(&r.store, key.url);
+        has := is_file(join(db_dir, "HEAD")) and (rev_parse(db_dir, choice.rev) or "") is choice.rev;
+        if not has {
+            if r.opts.offline {
+                return !str.format(
+                    "revision {} of `{}` ({}) is not in the cache, and --offline was given; run `gamma fetch`",
+                    short_rev(choice.rev),
+                    dep,
+                    url,
+                )
+            }
+            try r.mirror(key);
+            has2 := is_file(join(db_dir, "HEAD")) and (rev_parse(db_dir, choice.rev) or "") is choice.rev;
+            if not has2 {
+                return !str.format(
+                    "revision {} of `{}` ({}) is no longer available in the repository (a tag moved or history was rewritten?); run `gamma update {}`",
+                    choice.rev,
+                    dep,
+                    url,
+                    dep,
+                )
+            }
+        }
+        try checkout(db_dir, choice.rev, dest);
+        sum := tree_checksum(dest) or e => {
+            _ = remove_tree(dest);
+            return !e
+        };
+        if l? := r.locked_entry(key) {
+            if l.rev is choice.rev and l.checksum is not sum {
+                _ = remove_tree(dest);
+                return !str.format("checksum mismatch for package {} (expected {}, found {})", l.name, l.checksum, sum)
+            }
+        }
+        r.checksums.put(key, sum);
+        make_read_only(dest)
+    } else if r.checksums.get(key) is null {
+        if l? := r.locked_entry(key) {
+            if l.rev is choice.rev {
+                // A checkout from an earlier run: it must still be what the lock vouches for.
+                sum := try tree_checksum(dest);
+                if l.checksum is not sum {
+                    return !str.format(
+                        "checksum mismatch for package {} (expected {}, found {}); gamma.lock was edited or the cached checkout {} was modified (`gamma cache clean --all` removes it)",
+                        l.name,
+                        l.checksum,
+                        sum,
+                        dest,
+                    )
+                }
+                r.checksums.put(key, sum)
+            }
+        }
+    }
+    mark_used(dest);
+    canon := canonicalize(dest) or return !str.format("cannot read {}: No such file or directory (os error 2)", dest);
+    r.checkouts.put(key, canon);
+    return canon
+}
+
+sha_mismatch :: fn(dep, url, found, expected, origin: string) -> string needs Alloc {
+    return str.format("the archive of dependency `{}` ({}) has the SHA-256 {}, but {} says {}", dep, url, found, origin, expected)
+}
+
+/// Hashes an unpacked archive again: it must still be what the lock vouches for.
+summarize_archive :: fn(dep, url, hash, dir: string, locked: ?string) -> string!ArchiveInfo needs Alloc + Fs + Proc {
+    checksum := try tree_checksum(dir);
+    if l? := locked {
+        if l is not checksum {
+            return !str.format(
+                "checksum mismatch for package {} (expected {}, found {}); gamma.lock was edited or the cached archive {} was modified (`gamma cache clean --all` removes it)",
+                dep,
+                l,
+                checksum,
+                dir,
+            )
+        }
+    }
+    canon := canonicalize(dir) or return !str.format("cannot read {}: No such file or directory (os error 2)", dir);
+    return ArchiveInfo(url: url, sha256: hash, dir: canon, checksum: checksum)
+}
+
+archive_info :: fn(r: ^const Resolver, url: string) -> ?ArchiveInfo {
+    for a in r.archives {
+        if a.url is url { return a }
+    }
+    return null
+}
+
+/// The unpacked archive of the dependency `dep` (downloaded if it is not in the store yet),
+/// verified against the manifest's `sha256` and the lockfile.
+ensure_archive :: fn(r: ^Resolver, dep: string, u: load.UrlSource) -> string!ArchiveInfo needs Alloc + Err + Fs + Proc + Rand {
+    if info? := r.archive_info(u.url) {
+        if h? := u.sha256 {
+            if h is not info.sha256 { return !sha_mismatch(dep, u.url, info.sha256, h, "gamma.toml") }
+        }
+        return info
+    }
+    lock_key := str.format("url+{}", u.url);
+    locked: ?LockedPackage = null;
+    if old? := r.old {
+        for p in old.packages {
+            if p.url is lock_key { locked = p }
+        }
+    }
+    locked_hash: ?string = null;
+    if l? := locked {
+        if a? := l.archive { locked_hash = str.strip_prefix(a, "sha256:") or a }
+    }
+    // What the archive must hash to, and where that comes from.
+    expected_hash: ?string = null;
+    origin := "";
+    if h? := u.sha256 {
+        expected_hash = h;
+        origin = "gamma.toml"
+    } else if h? := locked_hash {
+        expected_hash = h;
+        origin = "gamma.lock"
+    }
+    // The lock vouches for the tree only if it vouches for this archive.
+    locked_sum: ?string = null;
+    if l? := locked {
+        if h? := expected_hash {
+            if l.archive is str.format("sha256:{}", h) { locked_sum = l.checksum }
+        }
+    }
+    if r.opts.locked and locked_sum is null {
+        if r.old is null { return !LOCK_MISSING }
+        return !str.format(
+            "gamma.lock does not satisfy dependency `{}` ({}), and --locked was given; run `gamma fetch` and commit gamma.lock",
+            dep,
+            u.url,
+        )
+    }
+    if h? := expected_hash {
+        dest := archive_dir(&r.store, u.url, h);
+        if is_dir(dest) {
+            mark_used(dest);
+            info := try summarize_archive(dep, u.url, h, dest, locked_sum);
+            r.archives.push(info);
+            return info
+        }
+    }
+    if r.opts.offline {
+        return !str.format("the archive of `{}` ({}) is not in the cache, and --offline was given; run `gamma fetch`", dep, u.url)
+    }
+    eprint("    Fetching {} ({})\n", dep, u.url);
+    dl := try download(u.url, downloads(&r.store));
+    defer discard(dl);
+    if h? := expected_hash {
+        if h is not dl.sha256 { return !sha_mismatch(dep, u.url, dl.sha256, h, origin) }
+    }
+    dest := archive_dir(&r.store, u.url, dl.sha256);
+    if not is_dir(dest) {
+        unpack(dl.path, dest) or e => { return !str.format("dependency `{}` ({}): {}", dep, u.url, e) };
+        sum := tree_checksum(dest) or e => {
+            _ = remove_tree(dest);
+            return !str.format("dependency `{}` ({}): {}", dep, u.url, e)
+        };
+        if l? := locked_sum {
+            if l is not sum {
+                _ = remove_tree(dest);
+                return !str.format("checksum mismatch for package {} (expected {}, found {})", dep, l, sum)
+            }
+        }
+        make_read_only(dest);
+        mark_used(dest);
+        dir := canonicalize(dest) or return !str.format("cannot read {}: No such file or directory (os error 2)", dest);
+        info := ArchiveInfo(url: u.url, sha256: dl.sha256, dir: dir, checksum: sum);
+        r.archives.push(info);
+        return info
+    }
+    mark_used(dest);
+    info := try summarize_archive(dep, u.url, dl.sha256, dest, locked_sum);
+    r.archives.push(info);
+    return info
+}

@@ -28,15 +28,10 @@ pub Finding :: enum {
     /// The address of local `name` (declared at `local`), taken at `span`, kept where it
     /// outlives the local: `why` is "stored", "passed to be stored" or "returned".
     DanglingAddress(span: source.Span, name: string, local: source.Span, why: string),
-    /// A bare name below the top of a `match` arm's pattern, in the position of an
-    /// optional (or of a result, if `is_result`), whose absent value (or error) no arm
-    /// names, so that it goes to the catch-all arm at `catch_all`.
     /// Local `name` (declared at `local`) holds a copy of the place at `origin`, which keeps
     /// its elements in a buffer it resizes, and is changed at `span` as if it were the
     /// original.
     MutatedCopy(span: source.Span, name: string, local: source.Span, origin: source.Span),
-    /// Local `name`, bound to a pointer or slice into the items of the list written at
-    /// `list`, is used at `span` after the call at `growth` that may have moved them.
     /// A use at `span` of local `name` after the call at `at` of function `call`, which may
     /// free or move what its argument `param` owns; `inferred` if the function's body says
     /// so rather than its contract.

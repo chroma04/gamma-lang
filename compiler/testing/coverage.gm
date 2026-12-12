@@ -176,27 +176,6 @@ Hit :: struct {
     hits: u32,
 }
 
-/// Whether path `a` sorts before path `b`, name by name.
-path_less :: fn(a, b: string) -> bool needs Alloc {
-    x := list(string);
-    for c in str.split(a, "/") { x.push(c) }
-    y := list(string);
-    for c in str.split(b, "/") { y.push(c) }
-    n := x.len.min(y.len);
-    for i in 0..n {
-        if x[i] is not y[i] { return bytes_less(x[i], y[i]) }
-    }
-    return x.len < y.len
-}
-
-/// Whether `a` sorts before `b`, byte by byte.
-bytes_less :: fn(a, b: string) -> bool {
-    for i in 0..a.len.min(b.len) {
-        if a[i] is not b[i] { return a[i] < b[i] }
-    }
-    return a.len < b.len
-}
-
 /// The number of characters of `s`, by which the report pads names.
 chars :: fn(s: string) -> usize {
     n: usize = 0;
@@ -229,7 +208,7 @@ coverage_report :: fn(s: ^sema.Sema, scope: ^const Scope, map: ^const CoverMap, 
         all.push(Hit(path: path, line: p.line, hits: if i < counts.len { counts[i] } else { 0 }))
     }
     all.items.sort_by(fn(a, b: ^const Hit) -> bool {
-        if a.path is not b.path { return path_less(a.path, b.path) }
+        if a.path is not b.path { return load.path_less(a.path, b.path) }
         return a.line < b.line
     });
     // One entry per line of a file, with the most any of its counters counted.
@@ -300,10 +279,10 @@ test "paths sort name by name" {
     a := arena.new();
     defer a.deinit();
     with a.allocator() {
-        expect(path_less("/p/a/b.gm", "/p/a.gm"));
-        expect(not path_less("/p/a.gm", "/p/a/b.gm"));
-        expect(path_less("/p/a.gm", "/p/b.gm"));
-        expect(path_less("/p", "/p/a.gm"));
+        expect(load.path_less("/p/a/b.gm", "/p/a.gm"));
+        expect(not load.path_less("/p/a.gm", "/p/a/b.gm"));
+        expect(load.path_less("/p/a.gm", "/p/b.gm"));
+        expect(load.path_less("/p", "/p/a.gm"));
         expect(under("/p/a.gm", "/p"));
         expect(not under("/pq/a.gm", "/p"));
         expect(under("/p", "/p"))

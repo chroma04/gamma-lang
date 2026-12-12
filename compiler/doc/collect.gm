@@ -254,7 +254,7 @@ handler_decl :: fn(cx: ^const Cx, item: ^const ast.Item, h: ^const ast.HandlerDe
         sig: sig,
         doc: item.doc,
         member_label: "",
-        members: list(Member).items,
+        members: empty_slice(Member),
         location: cx.location(item.span.lo),
         handler_target: target,
     ))

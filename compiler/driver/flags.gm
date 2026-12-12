@@ -196,7 +196,7 @@ OPTIONS :: [_]OptionSpec(
         form: .Attached,
         choices: "c interp",
         refuse: "cranelift",
-        refuse_message: "`--backend=cranelift` is not supported: gamma has the C back end and, for `run`, the interpreter",
+        refuse_message: "`--backend=cranelift` is not supported: gamma has the C back end and, for `run`, `test`, and `bench`, the interpreter",
         commands: "run test bench",
         help: "compile via C (the default) or run in the interpreter",
     ),

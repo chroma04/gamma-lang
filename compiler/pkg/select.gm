@@ -1,0 +1,154 @@
+// Version and ref selection for git package dependencies.
+
+/// The version a tag name stands for: `vX.Y.Z` or `X.Y.Z`.
+tag_version :: fn(tag: string) -> ?load.Version needs Alloc {
+    name := str.strip_prefix(tag, "v") or tag;
+    return load.parse_version(name) or null
+}
+
+is_default :: fn(s: load.GitSpec) -> bool => s is .Default
+
+/// The requirements that matter: a request for the default branch gives way to any other.
+effective :: fn(reqs: []const Req) -> []const Req needs Alloc {
+    others := list(Req);
+    for r in reqs {
+        if not is_default(r.spec) { others.push(r) }
+    }
+    if others.len is 0 { return reqs }
+    return others.items
+}
+
+/// The version a lock entry records for `reference`, given the requirements on it: the
+/// version of the tag when the tag was chosen by a version requirement (and not pinned by
+/// name), otherwise none.
+recorded_version :: fn(all: []const Req, reference: string) -> ?string needs Alloc {
+    reqs := effective(all);
+    pinned := false;
+    versioned := false;
+    for r in reqs {
+        match r.spec {
+            .Version(_) => { versioned = true }
+            .Default => {}
+            _ => { pinned = true }
+        }
+    }
+    if pinned or not versioned { return null }
+    tag := str.strip_prefix(reference, "tag=") or return null;
+    v := tag_version(tag) or return null;
+    return load.version_string(v)
+}
+
+/// Whether a revision with `reference` and `rev` is what `spec` asks for.
+satisfies :: fn(reference, rev: string, spec: load.GitSpec) -> bool needs Alloc {
+    return match spec {
+        .Default => reference is "default",
+        .Tag(t) => reference is str.format("tag={}", t),
+        .Branch(b) => reference is str.format("branch={}", b),
+        .Rev(r) => rev.starts_with(r),
+        .Version(req) => {
+            tag := str.strip_prefix(reference, "tag=") or return false;
+            v := tag_version(tag) or return false;
+            return load.req_matches(&req, v)
+        }
+    }
+}
+
+describe :: fn(reqs: []const Req) -> string needs Alloc {
+    parts := list(string);
+    for r in reqs { parts.push(str.format("`{}` requires {}", r.requirer, load.spec_text(r.spec))) }
+    parts.items.sort();
+    out := list(string);
+    for i, p in enumerate(parts.items) {
+        if i > 0 and parts[i - 1] is p { continue }
+        out.push(p)
+    }
+    return str.join(out.items, ", ")
+}
+
+/// The commit of `name` among `refs`.
+find_ref :: fn(refs: []const RefName, name: string) -> ?string {
+    for r in refs {
+        if r.name is name { return r.rev }
+    }
+    return null
+}
+
+/// Picks the revision for `reqs` among the references of a repository.
+pick :: fn(url: string, all: []const Req, refs: ^const Refs, db_dir: string) -> string!Choice needs Alloc + Proc {
+    reqs := effective(all);
+    pins := list(Req);
+    for r in reqs {
+        if r.spec is .Version(_) or r.spec is .Default { continue }
+        dup := false;
+        for p in pins {
+            if load.spec_equal(p.spec, r.spec) { dup = true }
+        }
+        if not dup { pins.push(r) }
+    }
+    versions := list(load.VersionReq);
+    for r in reqs {
+        if .Version(v) := r.spec { versions.push(v) }
+    }
+    conflict := str.format("conflicting requirements for {}: {}", url, describe(reqs));
+    if pins.len > 1 { return !conflict }
+    if pins.len > 0 {
+        pin := pins[0];
+        match pin.spec {
+            .Tag(t) => {
+                rev := find_ref(refs.tags.items, t) or {
+                    return !str.format("{} has no tag `{}` (required by `{}`)", url, t, pin.requirer)
+                };
+                if versions.len > 0 {
+                    v := tag_version(t) or return !conflict;
+                    for r in versions {
+                        if not load.req_matches(&r, v) { return !conflict }
+                    }
+                }
+                return Choice(rev: rev, version: null, reference: str.format("tag={}", t))
+            }
+            .Branch(b) => {
+                rev := find_ref(refs.branches.items, b) or {
+                    return !str.format("{} has no branch `{}` (required by `{}`)", url, b, pin.requirer)
+                };
+                if versions.len > 0 { return !conflict }
+                return Choice(rev: rev, version: null, reference: str.format("branch={}", b))
+            }
+            .Rev(r) => {
+                rev := rev_parse(db_dir, r) or {
+                    return !str.format("{} has no commit `{}` on a branch or tag (required by `{}`)", url, r, pin.requirer)
+                };
+                if versions.len > 0 { return !conflict }
+                return Choice(rev: rev, version: null, reference: str.format("rev={}", r))
+            }
+            _ => {}
+        }
+    }
+    if versions.len > 0 {
+        best_v: ?load.Version = null;
+        best_name := "";
+        best_rev := "";
+        for t in refs.tags {
+            v := tag_version(t.name) or continue;
+            ok := true;
+            for r in versions {
+                if not load.req_matches(&r, v) { ok = false }
+            }
+            if not ok { continue }
+            // The last of equal versions wins, as `max_by` does.
+            if b? := best_v {
+                if load.cmp_version(v, b) < 0 { continue }
+            }
+            best_v = v;
+            best_name = t.name;
+            best_rev = t.rev
+        }
+        v := best_v or {
+            return !str.format("no version tag of {} satisfies the requirements: {}", url, describe(reqs))
+        };
+        return Choice(rev: best_rev, version: load.version_string(v), reference: str.format("tag={}", best_name))
+    }
+    rev := refs.head or {
+        return !str.format("{} has no default branch to use (required by `{}`)", url, reqs[0].requirer)
+    };
+    return Choice(rev: rev, version: null, reference: "default")
+}

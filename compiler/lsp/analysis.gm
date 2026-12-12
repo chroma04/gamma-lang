@@ -169,7 +169,7 @@ real_path :: fn(a: ^const Analysis, file: source.FileId) -> ?string needs Alloc 
 }
 
 /// Where an editor can open the file: its path, or for the embedded core library a file
-/// with its text (see `corelib.gm`).
+/// with its text (via `core_path_for`).
 open_path :: fn(a: ^Analysis, file: source.FileId) -> ?string needs Alloc + Env + Fs + Proc + Rand {
     if p? := a.real_path(file) { return p }
     if usize(file) >= a.sm.files.len { return null }
