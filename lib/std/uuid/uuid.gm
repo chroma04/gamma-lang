@@ -18,6 +18,8 @@
 //! the `Rand` and `Clock` effects, so tests can substitute them. The module keeps no state
 //! and allocates nothing.
 
+ascii :: import "std/ascii"
+
 /// A UUID: sixteen bytes in the order of the RFC (most significant first), so comparing
 /// two with `is` compares all 128 bits.
 pub Uuid :: struct {
@@ -50,14 +52,6 @@ digit :: fn(d: u8) -> u8 {
     return 'a' + (d - 10)
 }
 
-// The value of the digit `c` (either case), or 255.
-value :: fn(c: u8) -> u8 {
-    if c >= '0' and c <= '9' { return c - '0' }
-    if c >= 'a' and c <= 'f' { return c - 'a' + 10 }
-    if c >= 'A' and c <= 'F' { return c - 'A' + 10 }
-    return 255
-}
-
 /// Writes the canonical text of `u` into `buf`, which must hold `LEN` bytes (a trap
 /// otherwise), and returns the part written.
 pub format :: fn(u: Uuid, buf: []u8) -> string {
@@ -87,8 +81,7 @@ pub parse :: fn(s: string) -> ParseError!Uuid {
         if hyphen_at(i) {
             if c is not '-' { return !.Syntax(i) }
         } else {
-            v := value(c);
-            if v is 255 { return !.Syntax(i) }
+            v := ascii.hex_value(c) or return !.Syntax(i);
             if at % 2 is 0 {
                 u.bytes[at / 2] = v << 4
             } else {

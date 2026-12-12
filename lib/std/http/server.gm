@@ -1,0 +1,204 @@
+// std/http: HTTP/1.1 server.
+
+// ---------------------------------------------------------------------------------
+// The server
+// ---------------------------------------------------------------------------------
+
+/// A request, as a handler sees it. Its strings are valid until the handler returns.
+pub Request :: struct {
+    /// `GET`, `POST`, …, as sent (methods are case-sensitive).
+    pub method: string,
+    /// The request target as sent: `/path?query` (or `*`, or an absolute URL from a proxy).
+    pub target: string,
+    /// The target's path, still percent-encoded (decode it with `url.decode`).
+    pub path: string,
+    /// The target's query, still encoded (split it with `url.query_pairs`).
+    pub query: ?string,
+    pub headers: Headers,
+    pub body: []const u8,
+}
+
+/// What a handler answers: a status (200 unless changed), header fields and a body. The
+/// server adds `Content-Length` and `Connection: close`, and `Content-Type:
+/// text/plain; charset=utf-8` if the body is not empty and no `Content-Type` was added.
+pub Response :: struct {
+    pub status: u16 = 200,
+    /// The body; append to it with `res.body.write(…)`, `res.body.extend(…)` or a
+    /// `json.writer(&res.body)`.
+    pub body: List(u8),
+    fields: List(u8),
+    has_type: bool = false,
+}
+
+// Whether a header field can be sent as it is: a token name, no line break in the value.
+valid_field :: fn(h: Header) -> bool {
+    if h.name.len is 0 { return false }
+    for c in h.name {
+        if not is_token(c) { return false }
+    }
+    for c in h.value {
+        if c is '\r' or c is '\n' or c is 0 { return false }
+    }
+    return true
+}
+
+/// Adds a header field to the response. The name must be a token and the value must not
+/// contain a line break (a trap otherwise, which prevents a value taken from a request from
+/// injecting fields); the server's own fields (`Content-Length`, `Transfer-Encoding`,
+/// `Connection`) may not be added.
+pub add_header :: fn(r: ^Response, name, value: string) needs Alloc {
+    assert(valid_field(Header(name: name, value: value)), "http.add_header: a bad name or a line break in the value");
+    for own in ("Content-Length", "Transfer-Encoding", "Connection") {
+        assert(not str.eq_ignore_case(name, own), "http.add_header: the server sets this field")
+    }
+    if str.eq_ignore_case(name, "Content-Type") { r.has_type = true }
+    r.fields.write("{}: {}\r\n", name, value);
+    return
+}
+
+/// The reason phrase of a status code (`Not Found` for 404), or the empty string for one
+/// RFC 9110 does not define.
+pub reason :: fn(status: u16) -> string => match status {
+    100 => "Continue",
+    101 => "Switching Protocols",
+    200 => "OK",
+    201 => "Created",
+    202 => "Accepted",
+    204 => "No Content",
+    206 => "Partial Content",
+    301 => "Moved Permanently",
+    302 => "Found",
+    303 => "See Other",
+    304 => "Not Modified",
+    307 => "Temporary Redirect",
+    308 => "Permanent Redirect",
+    400 => "Bad Request",
+    401 => "Unauthorized",
+    403 => "Forbidden",
+    404 => "Not Found",
+    405 => "Method Not Allowed",
+    406 => "Not Acceptable",
+    408 => "Request Timeout",
+    409 => "Conflict",
+    410 => "Gone",
+    411 => "Length Required",
+    413 => "Content Too Large",
+    414 => "URI Too Long",
+    415 => "Unsupported Media Type",
+    422 => "Unprocessable Content",
+    429 => "Too Many Requests",
+    431 => "Request Header Fields Too Large",
+    500 => "Internal Server Error",
+    501 => "Not Implemented",
+    502 => "Bad Gateway",
+    503 => "Service Unavailable",
+    504 => "Gateway Timeout",
+    505 => "HTTP Version Not Supported",
+    _ => "",
+}
+
+// Sends a response with `status`, the fields and body of `r` (the body left out for HEAD).
+send_response :: fn(s: net.Socket, r: ^Response, head_only: bool) -> Error!() needs Alloc + Net {
+    out := list(u8);
+    defer out.deinit();
+    out.write("HTTP/1.1 {} {}\r\n", r.status, reason(r.status));
+    out.extend(r.fields.items);
+    if r.body.len > 0 and not r.has_type { out.extend("Content-Type: text/plain; charset=utf-8\r\n") }
+    out.write("Content-Length: {}\r\nConnection: close\r\n\r\n", r.body.len);
+    if not head_only { out.extend(r.body.items) }
+    net.send_all(s, out.items) or e => return !.Io(e);
+    return
+}
+
+// Answers with a status and a short text body, for requests the server rejects itself.
+send_error :: fn(s: net.Socket, status: u16) -> Error!() needs Alloc + Net {
+    r := Response(body: list(u8), fields: list(u8));
+    defer r.body.deinit();
+    defer r.fields.deinit();
+    r.status = status;
+    r.body.write("{} {}\n", status, reason(status));
+    try send_response(s, &r, false);
+    return
+}
+
+/// The handler a server calls for each request: it fills in the response. Its allocations
+/// are the server's: if memory runs out, the client gets `500 Internal Server Error`
+/// instead, and the server goes on.
+pub Handler :: fn(req: Request, res: ^Response) needs Alloc
+
+/// Reads one request from the connection `s`, answers it with `handle` and closes the
+/// connection. Malformed requests are answered by the server itself (400, 413, 431, 501,
+/// 505). The error is returned for your logs; the client has had the best answer possible.
+pub handle_connection :: fn(s: net.Socket, handle: Handler, limits: Limits = Limits()) -> Error!() needs Alloc + Net {
+    defer Net.close(s);
+    h := read_head(s, limits.head) or e => {
+        if e is .TooLarge { _ = send_error(s, 431) }
+        if e is .BadMessage(_) { _ = send_error(s, 400) }
+        return !e
+    };
+    defer deinit_head(&h);
+    // The request line: method SP target SP HTTP/1.x.
+    parts := [3]string(.."");
+    if str.split_into(h.start, " ", parts[..]) is not 3 or parts[0].len is 0 or parts[1].len is 0 {
+        _ = send_error(s, 400);
+        return !.BadMessage("a malformed request line")
+    }
+    for c in parts[0] {
+        if not is_token(c) {
+            _ = send_error(s, 400);
+            return !.BadMessage("a malformed method")
+        }
+    }
+    if not parts[2].starts_with("HTTP/1.") or parts[2].len is not 8 {
+        _ = send_error(s, 505);
+        return !.BadMessage("not HTTP/1.x")
+    }
+    headers := Headers(items: h.fields.items);
+    how := framing(headers, .None, limits.body) or e => {
+        _ = send_error(s, if e is .TooLarge { 413 } else if e is .Unsupported(_) { 501 } else { 400 });
+        return !e
+    };
+    if expect? := headers.find("Expect") {
+        if str.eq_ignore_case(expect, "100-continue") and how is not .None {
+            net.send_all(s, "HTTP/1.1 100 Continue\r\n\r\n") or e => return !.Io(e)
+        }
+    }
+    body := list(u8);
+    defer body.deinit();
+    body_of(s, &h, how, limits.body, &body) or e => {
+        if e is .TooLarge { _ = send_error(s, 413) }
+        if e is .BadMessage(_) { _ = send_error(s, 400) }
+        return !e
+    };
+    target := parts[1];
+    q := target.index_of('?');
+    req := Request(
+        method: parts[0], target: target, path: target[0..(q or target.len)],
+        query: if i? := q { target[i + 1..] } else { null }, headers: headers, body: body.items);
+    res := Response(body: list(u8), fields: list(u8));
+    defer res.body.deinit();
+    defer res.fields.deinit();
+    served := with (handler Alloc {
+        current() => Alloc.current(),
+        exhausted(size, align) => break false,
+    }) {
+        handle(req, &res);
+        true
+    };
+    if not served {
+        try send_error(s, 500);
+        return
+    }
+    try send_response(s, &res, req.method is "HEAD");
+    return
+}
+
+/// Serves requests on `l`, one connection at a time, with `handle`, until accepting a
+/// connection fails (then the error is returned). Errors of single connections do not stop
+/// it.
+pub serve :: fn(l: net.Listener, handle: Handler, limits: Limits = Limits()) -> IoError!() needs Alloc + Net {
+    while true {
+        s := try l.accept();
+        _ = handle_connection(s, handle, limits)
+    }
+}

@@ -1,0 +1,193 @@
+// std/toml: TOML serializer.
+
+// ---------------------------------------------------------------------------------
+// Writing
+// ---------------------------------------------------------------------------------
+
+// The keys from the root to a table, innermost first.
+Path :: struct {
+    key: string,
+    parent: ?^const Path,
+}
+
+/// Appends `table` to `out` as a TOML document.
+pub write :: fn(out: ^List(u8), table: []Entry) needs Alloc {
+    write_table(out, table, null);
+    return
+}
+
+// Whether `v` is written as a section of its own rather than after `key =`.
+is_section :: fn(v: Value) -> bool => match v {
+    .Table(_) => true,
+    .Array(items) => items.len > 0 and all_tables(items),
+    _ => false,
+}
+
+all_tables :: fn(items: []Value) -> bool {
+    for x in items {
+        if x.as_table() is null { return false }
+    }
+    return true
+}
+
+write_table :: fn(out: ^List(u8), entries: []Entry, path: ?^const Path) needs Alloc {
+    for e in entries {
+        if is_section(e.value) { continue }
+        write_key(out, e.key);
+        out.extend(" = ");
+        write_value(out, e.value);
+        out.push('\n')
+    }
+    for e in entries {
+        here := Path(key: e.key, parent: path);
+        match e.value {
+            .Table(sub) => {
+                if out.len > 0 { out.push('\n') }
+                out.push('[');
+                write_path(out, &here);
+                out.extend("]\n");
+                write_table(out, sub, &here)
+            }
+            .Array(items) => {
+                if not is_section(e.value) { continue }
+                for x in items {
+                    if out.len > 0 { out.push('\n') }
+                    out.extend("[[");
+                    write_path(out, &here);
+                    out.extend("]]\n");
+                    write_table(out, x.as_table() or empty_slice(Entry), &here)
+                }
+            }
+            _ => {}
+        }
+    }
+    return
+}
+
+write_path :: fn(out: ^List(u8), path: ^const Path) needs Alloc {
+    if parent? := path.parent {
+        write_path(out, parent);
+        out.push('.')
+    }
+    write_key(out, path.key);
+    return
+}
+
+write_key :: fn(out: ^List(u8), key: string) needs Alloc {
+    bare := key.len > 0;
+    for c in key {
+        if not is_bare(c) { bare = false }
+    }
+    if bare { out.extend(key) } else { write_string(out, key) }
+    return
+}
+
+write_string :: fn(out: ^List(u8), s: string) needs Alloc {
+    out.push('"');
+    i: usize = 0;
+    while i < s.len {
+        c := s[i];
+        if c >= 0x80 {
+            if d? := unicode.decode_rune(s[i..]) {
+                out.extend(s[i..i + d.len]);
+                i += d.len
+            } else {
+                out.extend("\u{fffd}");
+                i += 1
+            }
+            continue
+        }
+        i += 1;
+        match c {
+            '"' => out.extend("\\\""),
+            '\\' => out.extend("\\\\"),
+            '\n' => out.extend("\\n"),
+            '\t' => out.extend("\\t"),
+            '\r' => out.extend("\\r"),
+            _ => if c < 0x20 or c is 0x7f { out.write("\\u{:04x}", c) } else { out.push(c) }
+        }
+    }
+    out.push('"');
+    return
+}
+
+write_value :: fn(out: ^List(u8), v: Value) needs Alloc {
+    match v {
+        .String(s) => write_string(out, s),
+        .Integer(n) => out.write("{}", n),
+        .Float(x) => {
+            if x.is_nan() {
+                out.extend("nan")
+            } else if x.is_inf() {
+                out.extend(if x < 0.0 { "-inf" } else { "inf" })
+            } else {
+                start := out.len;
+                out.write("{}", x);
+                plain := true;
+                for c in out[start..] {
+                    if c is '.' or c is 'e' { plain = false }
+                }
+                if plain { out.extend(".0") }
+            }
+        }
+        .Bool(b) => out.extend(if b { "true" } else { "false" }),
+        .Datetime(d) => write_datetime(out, d),
+        .Array(items) => {
+            out.push('[');
+            for i, x in enumerate(items) {
+                if i > 0 { out.extend(", ") }
+                write_value(out, x)
+            }
+            out.push(']')
+        }
+        .Table(entries) => {
+            if entries.len is 0 {
+                out.extend("{}");
+                return
+            }
+            out.extend("{ ");
+            for i, e in enumerate(entries) {
+                if i > 0 { out.extend(", ") }
+                write_key(out, e.key);
+                out.extend(" = ");
+                write_value(out, e.value)
+            }
+            out.extend(" }")
+        }
+    }
+    return
+}
+
+write_datetime :: fn(out: ^List(u8), d: Datetime) needs Alloc {
+    if date? := d.date {
+        out.write("{:04}-{:02}-{:02}", date.year, date.month, date.day);
+        if d.clock is not null { out.push('T') }
+    }
+    if c? := d.clock {
+        out.write("{:02}:{:02}:{:02}", c.hour, c.minute, c.second);
+        if c.nanosecond > 0 {
+            frac := c.nanosecond;
+            width: usize = 9;
+            while frac % 10 is 0 {
+                frac /= 10;
+                width -= 1
+            }
+            out.push('.');
+            buf: [9]u8 = ---;
+            for k in 0..width {
+                buf[width - 1 - k] = '0' + (frac % 10).to(u8);
+                frac /= 10
+            }
+            out.extend(buf[0..width])
+        }
+        if off? := d.offset {
+            if off is 0 {
+                out.push('Z')
+            } else {
+                m := if off < 0 { -i32(off) } else { i32(off) };
+                out.write("{}{:02}:{:02}", if off < 0 { "-" } else { "+" }, m / 60, m % 60)
+            }
+        }
+    }
+    return
+}

@@ -1,0 +1,158 @@
+// std/time/zone: POSIX TZ rule parser and evaluator.
+
+// ---------------------------------------------------------------------------------
+// POSIX TZ rules
+// ---------------------------------------------------------------------------------
+
+// An abbreviation at `s[p^..]`: three or more letters, or three or more letters, digits,
+// `+` and `-` between `<` and `>`. Errors are the byte index.
+read_name :: fn(s: string, p: ^usize) -> usize!string {
+    start := p^;
+    if start < s.len and s[start] is '<' {
+        i := start + 1;
+        while i < s.len and s[i] is not '>' {
+            c := s[i];
+            if not (ascii.is_alpha(c) or ascii.is_digit(c) or c is '+' or c is '-') { return !i }
+            i += 1
+        }
+        if i >= s.len { return !s.len }
+        if i - start - 1 < 3 { return !start }
+        p^ = i + 1;
+        return s[start + 1..i]
+    }
+    i := start;
+    while i < s.len and ascii.is_alpha(s[i]) { i += 1 }
+    if i - start < 3 { return !start }
+    p^ = i;
+    return s[start..i]
+}
+
+// Decimal digits at `s[p^..]`, at least one and at most `max_digits` of them, with a
+// value of at most `max`.
+read_num :: fn(s: string, p: ^usize, max_digits: usize, max: u32) -> usize!u32 {
+    start := p^;
+    v: u32 = 0;
+    i := start;
+    while i < s.len and ascii.is_digit(s[i]) and i - start < max_digits {
+        v = v * 10 + u32(s[i] - '0');
+        i += 1
+    }
+    if i is start { return !start }
+    if v > max { return !start }
+    p^ = i;
+    return v
+}
+
+// `[+-]hh[:mm[:ss]]` with the hour at most `max_hours`, as signed seconds.
+read_hms :: fn(s: string, p: ^usize, max_hours: u32) -> usize!i32 {
+    sign: i32 = 1;
+    if p^ < s.len and (s[p^] is '+' or s[p^] is '-') {
+        if s[p^] is '-' { sign = -1 }
+        p^ += 1
+    }
+    h := try read_num(s, p, 3, max_hours);
+    m: u32 = 0;
+    sec: u32 = 0;
+    if p^ < s.len and s[p^] is ':' {
+        p^ += 1;
+        m = try read_num(s, p, 2, 59);
+        if p^ < s.len and s[p^] is ':' {
+            p^ += 1;
+            sec = try read_num(s, p, 2, 59)
+        }
+    }
+    total := (h * 3600 + m * 60 + sec).to(i32);
+    return sign * total
+}
+
+// One `Jn`, `n` or `Mm.w.d` with an optional `/time`.
+read_spec :: fn(s: string, p: ^usize) -> usize!Spec {
+    sp := no_spec();
+    if p^ >= s.len { return !s.len }
+    c := s[p^];
+    if c is 'M' {
+        p^ += 1;
+        sp.kind = 2;
+        sp.month = (try read_num(s, p, 2, 12)).to(u8);
+        if sp.month is 0 { return !(p^ - 1) }
+        if p^ >= s.len or s[p^] is not '.' { return !p^ }
+        p^ += 1;
+        sp.week = (try read_num(s, p, 1, 5)).to(u8);
+        if sp.week is 0 { return !(p^ - 1) }
+        if p^ >= s.len or s[p^] is not '.' { return !p^ }
+        p^ += 1;
+        sp.wday = (try read_num(s, p, 1, 6)).to(u8)
+    } else if c is 'J' {
+        p^ += 1;
+        sp.kind = 0;
+        sp.day = (try read_num(s, p, 3, 365)).to(u16);
+        if sp.day is 0 { return !(p^ - 1) }
+    } else {
+        sp.kind = 1;
+        sp.day = (try read_num(s, p, 3, 365)).to(u16)
+    }
+    sp.at = 7200;
+    if p^ < s.len and s[p^] is '/' {
+        p^ += 1;
+        sp.at = try read_hms(s, p, 167)
+    }
+    return sp
+}
+
+// Parses a whole POSIX TZ string. The abbreviations in the result point into `s`.
+parse_rule :: fn(s: string) -> usize!Rule {
+    r := no_rule();
+    p: usize = 0;
+    r.std_abbr = try read_name(s, &p);
+    r.std_off = -(try read_hms(s, &p, 24));
+    r.has = true;
+    if p >= s.len { return r }
+    r.has_dst = true;
+    r.dst_abbr = try read_name(s, &p);
+    r.dst_off = r.std_off + 3600;
+    if p < s.len and s[p] is not ',' { r.dst_off = -(try read_hms(s, &p, 24)) }
+    if p >= s.len {
+        // No rule given: the United States rule, as the C library does.
+        r.start = Spec(kind: 2, month: 3, week: 2, wday: 0, day: 0, at: 7200);
+        r.end = Spec(kind: 2, month: 11, week: 1, wday: 0, day: 0, at: 7200);
+        return r
+    }
+    p += 1;
+    r.start = try read_spec(s, &p);
+    if p >= s.len or s[p] is not ',' { return !p }
+    p += 1;
+    r.end = try read_spec(s, &p);
+    if p < s.len { return !p }
+    return r
+}
+
+// The day (since 1970-01-01) that `sp` names in `year`.
+spec_day :: fn(sp: Spec, year: i32) -> i64 {
+    jan1 := time.days_from_civil(time.Date(year: year, month: 1, day: 1));
+    if sp.kind is 0 {
+        d := i64(sp.day) - 1;
+        if time.is_leap_year(year) and sp.day >= 60 { d += 1 }
+        return jan1 + d
+    }
+    if sp.kind is 1 { return jan1 + i64(sp.day) }
+    first := time.days_from_civil(time.Date(year: year, month: sp.month, day: 1));
+    first_wday := fmod(first + 4, 7);                            // 0 is Sunday; 1970-01-01 was a Thursday
+    d := first + fmod(i64(sp.wday) - first_wday, 7) + (i64(sp.week) - 1) * 7;
+    len := i64(time.days_in_month(year, sp.month));
+    while d >= first + len { d -= 7 }
+    return d
+}
+
+// The offset the rule gives at Unix time `t`.
+rule_offset :: fn(r: ^const Rule, t: i64) -> Offset {
+    if not r.has_dst { return Offset(seconds: r.std_off, is_dst: false, abbreviation: r.std_abbr) }
+    // Keep the year inside an `i32`.
+    limit: i64 = 60_000_000_000_000_000;
+    tc := if t > limit { limit } else if t < -limit { -limit } else { t };
+    year := time.civil_from_days(fdiv(tc + i64(r.std_off), 86400)).year;
+    start := spec_day(r.start, year) * 86400 + i64(r.start.at) - i64(r.std_off);
+    end := spec_day(r.end, year) * 86400 + i64(r.end.at) - i64(r.dst_off);
+    in_dst := if start < end { t >= start and t < end } else { t >= start or t < end };
+    if in_dst { return Offset(seconds: r.dst_off, is_dst: true, abbreviation: r.dst_abbr) }
+    return Offset(seconds: r.std_off, is_dst: false, abbreviation: r.std_abbr)
+}

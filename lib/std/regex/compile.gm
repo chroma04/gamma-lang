@@ -1,0 +1,177 @@
+// std/regex: NFA compiler and constructor.
+
+// --- Compiling -----------------------------------------------------------------------
+
+Compiler :: struct {
+    nodes: []const Node,
+    kids: []const u32,
+    prog: ^List(Inst),
+    // Generate the reversed pattern, without groups (for the reverse DFA).
+    reverse: bool = false,
+}
+
+emit :: fn(c: ^Compiler, i: Inst) -> Error!u32 needs Alloc {
+    if c.prog.len >= MAX_PROGRAM { return !.TooBig }
+    c.prog.push(i);
+    return (c.prog.len - 1).to(u32)
+}
+
+here :: fn(c: ^const Compiler) -> u32 => c.prog.len.to(u32)
+
+// Sets the targets of the split at `at`; `body` is preferred when `greedy`.
+patch_split :: fn(c: ^Compiler, at, body, out: u32, greedy: bool) {
+    c.prog[at] = if greedy { .Split(x: body, y: out) } else { .Split(x: out, y: body) }
+}
+
+gen :: fn(c: ^Compiler, n: u32) -> Error!() needs Alloc {
+    match c.nodes[n] {
+        .Empty => {}
+        .Char(r) => { _ = try emit(c, .Char(r)) }
+        .Class(first, count) => { _ = try emit(c, .Class(first: first, count: count)) }
+        .Any(dotall) => { _ = try emit(c, .Any(dotall)) }
+        .Assert(a) => { _ = try emit(c, .Assert(a)) }
+        .Group(capture, child) => {
+            if k? := capture and not c.reverse { _ = try emit(c, .Save(2 * k)) }
+            try gen(c, child);
+            if k? := capture and not c.reverse { _ = try emit(c, .Save(2 * k + 1)) }
+        }
+        .Concat(first, count) => {
+            for i in first..first + count {
+                k := if c.reverse { first + count - 1 - (i - first) } else { i };
+                try gen(c, c.kids[k])
+            }
+        }
+        .Alt(first, count) => {
+            ends := list(u32);
+            defer ends.deinit();
+            for i in first..first + count {
+                last := i + 1 is first + count;
+                split: u32 = 0;
+                if not last { split = try emit(c, .Jmp(0)) }
+                try gen(c, c.kids[i]);
+                if not last {
+                    ends.push(try emit(c, .Jmp(0)));
+                    patch_split(c, split, split + 1, here(c), true)
+                }
+            }
+            for j in ends { c.prog[j] = .Jmp(here(c)) }
+        }
+        .Repeat(child, min, max, greedy) => {
+            if hi? := max {
+                for _ in 0..min { try gen(c, child) }
+                // Each optional copy skips straight to the end when not taken.
+                splits := list(u32);
+                defer splits.deinit();
+                for _ in min..hi {
+                    splits.push(try emit(c, .Jmp(0)));
+                    try gen(c, child)
+                }
+                for s in splits { patch_split(c, s, s + 1, here(c), greedy) }
+            } else if min is 0 {
+                loop := try emit(c, .Jmp(0));
+                try gen(c, child);
+                _ = try emit(c, .Jmp(loop));
+                patch_split(c, loop, loop + 1, here(c), greedy)
+            } else {
+                for _ in 0..min - 1 { try gen(c, child) }
+                body := here(c);
+                try gen(c, child);
+                split := try emit(c, .Jmp(0));
+                patch_split(c, split, body, split + 1, greedy)
+            }
+        }
+    }
+    return
+}
+
+new_queue :: fn(n, ncap: usize) -> Queue needs Alloc {
+    dense := make(u32, n);
+    errdefer free(dense);
+    sparse := make(u32, n);
+    errdefer free(sparse);
+    sparse.fill(0);
+    caps := make(usize, n * ncap);
+    return Queue(dense: dense, sparse: sparse, len: 0, caps: caps)
+}
+
+free_queue :: fn(q: ^Queue) needs Alloc {
+    free(q.dense);
+    free(q.sparse);
+    free(q.caps)
+}
+
+/// Compiles `pattern`, using the current allocator for the regex.
+pub compile :: fn(pattern: string) -> Error!Regex needs Alloc {
+    p := Parser(pat: pattern, pos: 0, nodes: list(Node), kids: list(u32), ranges: list(Range), names: list(Match), ngroups: 0);
+    defer p.nodes.deinit();
+    defer p.kids.deinit();
+    errdefer p.ranges.deinit();
+    errdefer p.names.deinit();
+    p.names.push(Match(start: 0, end: 0));
+    flags := Flags();
+    root := try parse_alt(&p, &flags, 0);
+    if p.pos < pattern.len { return !fail(p.pos, "unmatched ')'") }
+    prog := list(Inst);
+    errdefer prog.deinit();
+    c := Compiler(nodes: p.nodes.items, kids: p.kids.items, prog: &prog);
+    _ = try emit(&c, .Save(0));
+    try gen(&c, root);
+    _ = try emit(&c, .Save(1));
+    _ = try emit(&c, .Match);
+    n := prog.len;
+    ncap := 2 * (usize(p.ngroups) + 1);
+    a := new_queue(n, ncap);
+    errdefer free_queue(&a);
+    b := new_queue(n, ncap);
+    errdefer free_queue(&b);
+    stack := make(Step, 3 * n + 3);
+    errdefer free(stack);
+    work := make(usize, ncap);
+    errdefer free(work);
+    slots := make(usize, ncap);
+    errdefer free(slots);
+    source := dupe(pattern);
+    errdefer free(source);
+    first: ?u8 = null;
+    if .Char(ch) := prog[1] and ch < 0x80 { first = ch.wrap(u8) }
+    re := Regex(prog: prog, ranges: p.ranges, source: source, names: p.names, ngroups: usize(p.ngroups), a: a, b: b, stack: stack, work: work, slots: slots, first: first, alloc: Alloc.current(), use_dfa: false, rprog: list(Inst), classes: [256]u8(..0), stride: 0, high_gives_up: false, nullable: false, fwd: no_dfa(), rev: no_dfa());
+    if not has_assertion(prog.items) {
+        rc := Compiler(nodes: p.nodes.items, kids: p.kids.items, prog: &re.rprog, reverse: true);
+        // The reversed program is no larger than the program, so this cannot fail.
+        if gen(&rc, root) is not !_ and emit(&rc, .Match) is not !_ { init_dfas(&re) }
+    }
+    return re
+}
+
+/// Releases the regex's memory.
+#invalidates(re)
+pub deinit :: fn(re: ^Regex) {
+    re.prog.deinit();
+    re.ranges.deinit();
+    re.names.deinit();
+    with trapping(re.alloc) {
+        free_queue(&re.a);
+        free_queue(&re.b);
+        free(re.stack);
+        free(re.work);
+        free(re.slots);
+        free(re.source);
+        if re.use_dfa {
+            free_dfa(&re.fwd);
+            free_dfa(&re.rev)
+        }
+    }
+    re.rprog.deinit()
+}
+
+/// The number of capturing groups (not counting the whole match, group 0).
+pub group_count :: fn(re: ^const Regex) -> usize => re.ngroups
+
+/// The number of the group named `name`, or null if there is none.
+pub group_index :: fn(re: ^const Regex, name: string) -> ?usize {
+    if name.len is 0 { return null }
+    for k, span in enumerate(re.names.items) {
+        if string(re.source[span.start..span.end]) is name and span.end > span.start { return k }
+    }
+    return null
+}

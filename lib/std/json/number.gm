@@ -1,0 +1,145 @@
+// std/json: numeric value conversion.
+
+// ---------------------------------------------------------------------------------
+// Numbers
+// ---------------------------------------------------------------------------------
+
+// The parts of a number literal: the digits of the integer and fraction parts, the
+// exponent.
+Parts :: struct {
+    neg: bool,
+    int_start: usize,
+    int_end: usize,
+    frac_start: usize,
+    frac_end: usize,
+    exp: i64,
+}
+
+// Splits a literal that has been checked against the grammar.
+split :: fn(s: string) -> Parts {
+    i: usize = 0;
+    neg := false;
+    if s[0] is '-' {
+        neg = true;
+        i = 1
+    }
+    int_start := i;
+    while i < s.len and s[i] >= '0' and s[i] <= '9' { i += 1 }
+    int_end := i;
+    frac_start := i;
+    frac_end := i;
+    if i < s.len and s[i] is '.' {
+        i += 1;
+        frac_start = i;
+        while i < s.len and s[i] >= '0' and s[i] <= '9' { i += 1 }
+        frac_end = i
+    }
+    exp: i64 = 0;
+    if i < s.len {
+        // An exponent: `e` or `E`, an optional sign and digits. Huge ones saturate.
+        i += 1;
+        eneg := false;
+        if s[i] is '-' {
+            eneg = true;
+            i += 1
+        } else if s[i] is '+' {
+            i += 1
+        }
+        while i < s.len {
+            if exp < 1_000_000_000 { exp = exp * 10 + (s[i] - '0').to(i64) }
+            i += 1
+        }
+        if eneg { exp = -exp }
+    }
+    return Parts(
+        neg: neg, int_start: int_start, int_end: int_end,
+        frac_start: frac_start, frac_end: frac_end, exp: exp)
+}
+
+// The significant digits of a literal: the digits of both parts without leading and
+// trailing zeros, and the decimal exponent of the first of them (the value is
+// `d.ddd * 10^exp`). A literal that is zero has no digits.
+Normal :: struct {
+    first: usize,     // index into the literal of the first significant digit (digits may skip the point)
+    count: usize,
+    exp: i64,
+}
+
+// The i-th digit of the integer and fraction parts taken together.
+digit_at :: fn(s: string, p: Parts, i: usize) -> u8 {
+    n := p.int_end - p.int_start;
+    if i < n { return s[p.int_start + i] }
+    return s[p.frac_start + (i - n)]
+}
+
+normalize :: fn(s: string, p: Parts) -> Normal {
+    total := (p.int_end - p.int_start) + (p.frac_end - p.frac_start);
+    lo: usize = 0;
+    while lo < total and digit_at(s, p, lo) is '0' { lo += 1 }
+    if lo is total { return Normal(first: 0, count: 0, exp: 0) }
+    hi := total;
+    while digit_at(s, p, hi - 1) is '0' { hi -= 1 }
+    int_len := (p.int_end - p.int_start).to(i64);
+    return Normal(first: lo, count: hi - lo, exp: int_len - 1 - lo.to(i64) + p.exp)
+}
+
+/// The number as an `i64`, if it denotes an integer in range: `12`, `-0`, `1e3` and
+/// `5.0` do; `1.5`, `1e-1` and `9223372036854775808` do not.
+pub to_i64 :: fn(n: Number) -> ?i64 {
+    p := split(n.text);
+    nm := normalize(n.text, p);
+    if nm.count is 0 { return 0 }
+    // value = digits * 10^e, with digits free of trailing zeros.
+    frac_len := (p.frac_end - p.frac_start).to(i64);
+    int_len := (p.int_end - p.int_start).to(i64);
+    total := int_len + frac_len;
+    e := p.exp - frac_len + (total - (nm.first.to(i64) + nm.count.to(i64)));
+    if e < 0 or nm.count > 19 or e > 19 { return null }
+    v: u128 = 0;
+    for i in 0..nm.count { v = v * 10 + (digit_at(n.text, p, nm.first + i) - '0').to(u128) }
+    for _ in 0..e.to(usize) {
+        v = v * 10;
+        if v > 18446744073709551616 { return null }
+    }
+    if p.neg {
+        if v > 9223372036854775808 { return null }
+        if v is 9223372036854775808 { return -9223372036854775807 - 1 }
+        return -(v.to(i64))
+    }
+    if v > 9223372036854775807 { return null }
+    return v.to(i64)
+}
+
+/// The number as an `f64`, correctly rounded, and whether nothing was lost: `exact` is
+/// true when the `f64` prints (shortest round-trip form) as the same decimal number as the
+/// literal, so `0.1` and `1e3` are exact and `0.1000000000000000000001`,
+/// `9007199254740993` and `1e400` (which is infinite) are not. A literal that is zero
+/// gives 0 or -0 and is exact.
+pub to_f64 :: fn(n: Number) -> struct { value: f64, exact: bool } {
+    x := str.parse_float(f64, n.text) or return (value: 0.0, exact: false);
+    p := split(n.text);
+    nm := normalize(n.text, p);
+    if nm.count is 0 { return (value: x, exact: true) }
+    if x.is_inf() or x.is_nan() { return (value: x, exact: false) }
+    // The shortest digits of |x| in scientific form, `d.ddde<exp>`.
+    buf: [64]u8 = ---;
+    b := str.builder(buf[..]);
+    b.write("{:e}", if x < 0.0 { -x } else { x });
+    s := b.str();
+    k: usize = 0;
+    digits: usize = 0;
+    while k < s.len and s[k] is not 'e' {
+        if s[k] is not '.' { digits += 1 }
+        k += 1
+    }
+    if digits is not nm.count { return (value: x, exact: false) }
+    // Same digits?
+    j: usize = 0;
+    for i in 0..k {
+        if s[i] is '.' { continue }
+        if s[i] is not digit_at(n.text, p, nm.first + j) { return (value: x, exact: false) }
+        j += 1
+    }
+    ex := str.parse_int(i64, s[k + 1..]) or return (value: x, exact: false);
+    return (value: x, exact: ex is nm.exp)
+}

@@ -1,0 +1,131 @@
+// std/time: date and RFC 3339 formatting.
+
+// ---------------------------------------------------------------------------------
+// Writing text
+// ---------------------------------------------------------------------------------
+
+// Writes `v` in decimal at `buf[pos..]` with at least `min` digits (zero padded) and
+// returns the position after it.
+put_uint :: fn(buf: []u8, pos: usize, v: u64, min: usize) -> usize {
+    n: usize = 1;
+    rest := v / 10;
+    while rest > 0 {
+        n += 1;
+        rest /= 10
+    }
+    if n < min { n = min }
+    if pos + n > buf.len { trap("time: buffer too small for the formatted text") }
+    x := v;
+    i := n;
+    while i > 0 {
+        i -= 1;
+        buf[pos + i] = '0' + (x % 10).to(u8);
+        x /= 10
+    }
+    return pos + n
+}
+
+put_byte :: fn(buf: []u8, pos: usize, c: u8) -> usize {
+    if pos >= buf.len { trap("time: buffer too small for the formatted text") }
+    buf[pos] = c;
+    return pos + 1
+}
+
+// Writes `YYYY-MM-DD` and returns the position after it.
+put_date :: fn(buf: []u8, pos: usize, d: Date) -> usize {
+    assert(d.year >= 0 and d.year <= 9999, "time: year outside 0..=9999");
+    assert(is_valid(d), "time: invalid date");
+    p := put_uint(buf, pos, d.year.to(u64), 4);
+    p = put_byte(buf, p, '-');
+    p = put_uint(buf, p, u64(d.month), 2);
+    p = put_byte(buf, p, '-');
+    return put_uint(buf, p, u64(d.day), 2)
+}
+
+// Writes `.` and `digits` fraction digits of `frac` (a value below 10^digits), or the
+// shortest form of it when `trim` is set: trailing zeros are dropped and nothing at all
+// is written for zero.
+put_fraction :: fn(buf: []u8, pos: usize, frac: u64, digits: usize, trim: bool) -> usize {
+    f := frac;
+    n := digits;
+    if trim {
+        if f is 0 { return pos }
+        while f % 10 is 0 {
+            f /= 10;
+            n -= 1
+        }
+    }
+    p := put_byte(buf, pos, '.');
+    return put_uint(buf, p, f, n)
+}
+
+/// The size of a buffer that always holds the output of `format_rfc3339`:
+/// `YYYY-MM-DDTHH:MM:SS.fffffffffZ`.
+pub RFC3339_LEN :: 30
+
+/// Formats `t` as RFC 3339 in UTC, `2024-05-17T09:30:00Z`, into `buf` and returns the
+/// bytes written. A fraction is added only when `t.nanosecond` is not zero, with 3, 6
+/// or 9 digits, the fewest that hold it exactly (`.500`, `.000001`). The year must be
+/// in 0 to 9999 and the fields valid. Traps if `buf` is too small (`RFC3339_LEN` bytes
+/// always suffice).
+pub format_rfc3339 :: fn(t: DateTime, buf: []u8) -> string {
+    assert(t.hour < 24 and t.minute < 60 and t.second < 60 and t.nanosecond < 1_000_000_000, "time: invalid time of day");
+    p := put_date(buf, 0, t.date);
+    p = put_byte(buf, p, 'T');
+    p = put_uint(buf, p, u64(t.hour), 2);
+    p = put_byte(buf, p, ':');
+    p = put_uint(buf, p, u64(t.minute), 2);
+    p = put_byte(buf, p, ':');
+    p = put_uint(buf, p, u64(t.second), 2);
+    ns := u64(t.nanosecond);
+    if ns % 1_000_000 is 0 {
+        if ns is not 0 { p = put_fraction(buf, p, ns / 1_000_000, 3, false) }
+    } else if ns % 1_000 is 0 {
+        p = put_fraction(buf, p, ns / 1_000, 6, false)
+    } else {
+        p = put_fraction(buf, p, ns, 9, false)
+    }
+    p = put_byte(buf, p, 'Z');
+    return buf[0..p]
+}
+
+/// Formats `d` as `YYYY-MM-DD` into `buf` (10 bytes suffice) and returns the bytes
+/// written. The year must be in 0 to 9999.
+pub format_date :: fn(d: Date, buf: []u8) -> string => buf[0..put_date(buf, 0, d)]
+
+// Writes `YYYY-Www-D` for the ISO week date of `d` and returns the position after it.
+put_iso_week :: fn(buf: []u8, pos: usize, d: Date) -> usize {
+    assert(is_valid(d), "time: invalid date");
+    w := iso_week(d);
+    assert(w.year >= 0 and w.year <= 9999, "time: week-numbering year outside 0..=9999");
+    p := put_uint(buf, pos, w.year.to(u64), 4);
+    p = put_byte(buf, p, '-');
+    p = put_byte(buf, p, 'W');
+    p = put_uint(buf, p, u64(w.week), 2);
+    p = put_byte(buf, p, '-');
+    return put_uint(buf, p, floor_mod(days_from_civil(d) + 3, 7).to(u64) + 1, 1)
+}
+
+/// The size of a buffer that always holds the output of `format_iso_week`: `YYYY-Www-D`.
+pub ISO_WEEK_LEN :: 10
+
+/// Formats the ISO 8601 week date of `d`, `2004-W53-6` (week-numbering year, week 01 to
+/// 53, and day 1 for Monday to 7 for Sunday), into `buf` and returns the bytes written.
+/// The week-numbering year (see `iso_week`) must be in 0 to 9999. Traps if `buf` is too
+/// small (`ISO_WEEK_LEN` bytes always suffice).
+pub format_iso_week :: fn(d: Date, buf: []u8) -> string => buf[0..put_iso_week(buf, 0, d)]
+
+/// The size of a buffer that always holds the output of `format_ordinal`: `YYYY-DDD`.
+pub ORDINAL_LEN :: 8
+
+/// Formats the ordinal date of `d`, `2024-060` (year and day of the year, 001 to 366),
+/// into `buf` and returns the bytes written. The year must be in 0 to 9999. Traps if
+/// `buf` is too small (`ORDINAL_LEN` bytes always suffice).
+pub format_ordinal :: fn(d: Date, buf: []u8) -> string {
+    assert(d.year >= 0 and d.year <= 9999, "time: year outside 0..=9999");
+    assert(is_valid(d), "time: invalid date");
+    p := put_uint(buf, 0, d.year.to(u64), 4);
+    p = put_byte(buf, p, '-');
+    p = put_uint(buf, p, u64(day_of_year(d)), 3);
+    return buf[0..p]
+}

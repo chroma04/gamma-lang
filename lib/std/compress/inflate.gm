@@ -1,0 +1,356 @@
+// std/compress: deflate/zlib/gzip decompression.
+
+// --- Decompression -------------------------------------------------------------------
+
+// Huffman codes whose length is at most this are decoded with one table lookup.
+FAST_BITS :: u32(10)
+
+// A canonical Huffman code (RFC 1951, section 3.2.2): the number of codes of each length, the
+// symbols in code order, and a table indexed by the next FAST_BITS input bits whose
+// entries are `symbol << 4 | length`, or 0 for codes longer than FAST_BITS.
+Huffman :: struct {
+    count: [16]u16,
+    symbol: [288]u16,
+    fast: [1024]u16,
+}
+
+// Why a list of code lengths does not make a usable code.
+CodeProblem :: enum {
+    // More codes of some length than the shorter ones leave room for.
+    Oversubscribed,
+    // Room left over, so some bit sequences decode to nothing.
+    Incomplete,
+}
+
+// Builds the code with the given lengths (0 = unused symbol). An incomplete code is still
+// built: whether it is allowed depends on which code it is.
+build :: fn(h: ^Huffman, lengths: []const u8) -> ?CodeProblem {
+    h.count = [16]u16(..0);
+    for l in lengths { h.count[l] += 1 }
+    left: i32 = 1;
+    for len in 1..16 {
+        left = left * 2 - i32(h.count[len]);
+        if left < 0 { return .Oversubscribed }
+    }
+    offs: [16]u16 = [16]u16(..0);
+    for len in 1..15 { offs[len + 1] = offs[len] + h.count[len] }
+    for sym, l in enumerate(lengths) {
+        if l is not 0 {
+            h.symbol[offs[l]] = sym.wrap(u16);
+            offs[l] += 1
+        }
+    }
+    h.fast = [1024]u16(..0);
+    code: u32 = 0;
+    index: usize = 0;
+    for len in 1..=FAST_BITS {
+        for _ in 0..h.count[len] {
+            entry := (h.symbol[index] << 4) | len.wrap(u16);
+            rev := reverse_bits(code, len);
+            step := u32(1) << len;
+            r := rev;
+            while r < 1 << FAST_BITS {
+                h.fast[r] = entry;
+                r += step
+            }
+            code += 1;
+            index += 1
+        }
+        code <<= 1
+    }
+    if left > 0 { return .Incomplete }
+    return null
+}
+
+// The low `n` bits of `code` in reverse order: Huffman codes are packed starting from
+// their first (most significant) bit, the rest of DEFLATE from the least significant.
+reverse_bits :: fn(code: u32, n: u32) -> u32 {
+    r: u32 = 0;
+    c := code;
+    for _ in 0..n {
+        r = (r << 1) | (c & 1);
+        c >>= 1
+    }
+    return r
+}
+
+// The bit reader and the output of one DEFLATE stream.
+Inflater :: struct {
+    data: []const u8,
+    // The next byte of `data` to load into `bits`.
+    pos: usize,
+    bits: u64,
+    nbits: u32,
+    out: ^List(u8),
+    // Where this stream's output starts in `out`.
+    start: usize,
+    limit: usize,
+}
+
+// Loads whole bytes into the bit buffer while there is room.
+refill :: fn(z: ^Inflater) {
+    while z.nbits <= 56 and z.pos < z.data.len {
+        z.bits |= u64(z.data[z.pos]) << z.nbits;
+        z.pos += 1;
+        z.nbits += 8
+    }
+}
+
+// The next `n` bits (n <= 32), least significant first.
+take_bits :: fn(z: ^Inflater, n: u32) -> Error!u32 {
+    if z.nbits < n {
+        refill(z);
+        if z.nbits < n { return !.Truncated }
+    }
+    v := (z.bits & ((u64(1) << n) - 1)).wrap(u32);
+    z.bits >>= n;
+    z.nbits -= n;
+    return v
+}
+
+// Gives back the whole bytes still in the bit buffer and drops the bits of a partial one,
+// so that `pos` is the next unread byte.
+align :: fn(z: ^Inflater) {
+    z.pos -= usize(z.nbits / 8);
+    z.bits = 0;
+    z.nbits = 0
+}
+
+// The offset of the byte holding the next unread bit, for error reports.
+offset :: fn(z: ^const Inflater) -> usize => (z.pos * 8 - usize(z.nbits)) / 8
+
+// Decodes one symbol of the code `h`.
+decode :: fn(z: ^Inflater, h: ^const Huffman) -> Error!u16 {
+    if z.nbits < 15 { refill(z) }
+    entry := h.fast[(z.bits & ((1 << FAST_BITS) - 1)).wrap(usize)];
+    if entry is not 0 {
+        len := u32(entry & 15);
+        if len > z.nbits { return !.Truncated }
+        z.bits >>= len;
+        z.nbits -= len;
+        return entry >> 4
+    }
+    // A longer code: walk the lengths one bit at a time (as in zlib's puff.c).
+    code: i32 = 0;
+    first: i32 = 0;
+    index: i32 = 0;
+    for len in 1..16 {
+        if z.nbits is 0 { return !.Truncated }
+        code |= (z.bits & 1).wrap(i32);
+        z.bits >>= 1;
+        z.nbits -= 1;
+        count := i32(h.count[len]);
+        if code - count < first { return h.symbol[(index + (code - first)).wrap(usize)] }
+        index += count;
+        first += count;
+        first <<= 1;
+        code <<= 1
+    }
+    return !.Malformed(offset(z))
+}
+
+// Base lengths and extra bits of the length symbols 257..285, and the same for the
+// distance symbols 0..29 (RFC 1951, section 3.2.5).
+LEN_BASE :: [29]u16(3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258)
+LEN_EXTRA :: [29]u8(0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0)
+DIST_BASE :: [30]u16(1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577)
+DIST_EXTRA :: [30]u8(0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13)
+
+// The order in which the lengths of the code-length code are stored.
+CLEN_ORDER :: [19]u8(16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15)
+
+// Decodes the symbols of one compressed block until its end-of-block symbol.
+codes :: fn(z: ^Inflater, lit: ^const Huffman, dist: ^const Huffman) -> Error!() needs Alloc {
+    while true {
+        at := offset(z);
+        sym := try decode(z, lit);
+        if sym < 256 {
+            if z.out.len - z.start >= z.limit { return !.TooLarge }
+            z.out.push(sym.wrap(u8));
+            continue
+        }
+        if sym is 256 { return }
+        si := usize(sym - 257);
+        if si >= 29 { return !.Malformed(at) }
+        len := usize(LEN_BASE[si]) + usize(try take_bits(z, u32(LEN_EXTRA[si])));
+        ds := usize(try decode(z, dist));
+        if ds >= 30 { return !.Malformed(at) }
+        d := usize(DIST_BASE[ds]) + usize(try take_bits(z, u32(DIST_EXTRA[ds])));
+        n := z.out.len;
+        if d > n - z.start { return !.Malformed(at) }
+        if len > z.limit - (n - z.start) { return !.TooLarge }
+        z.out.reserve(len);
+        from := n - d;
+        for i in 0..len { z.out.push(z.out[from + i]) }
+    }
+}
+
+// The fixed codes of block type 1.
+fixed_codes :: fn(lit: ^Huffman, dist: ^Huffman) {
+    lengths: [288]u8 = ---;
+    for i in 0..144 { lengths[i] = 8 }
+    for i in 144..256 { lengths[i] = 9 }
+    for i in 256..280 { lengths[i] = 7 }
+    for i in 280..288 { lengths[i] = 8 }
+    _ = build(lit, lengths[..]);
+    d: [30]u8 = [30]u8(..5);
+    _ = build(dist, d[..])
+}
+
+// Reads the code descriptions of a block of type 2 (RFC 1951, section 3.2.7).
+dynamic_codes :: fn(z: ^Inflater, lit: ^Huffman, dist: ^Huffman) -> Error!() {
+    at := offset(z);
+    nlen := usize(try take_bits(z, 5)) + 257;
+    ndist := usize(try take_bits(z, 5)) + 1;
+    ncode := usize(try take_bits(z, 4)) + 4;
+    if nlen > 286 or ndist > 30 { return !.Malformed(at) }
+    lengths: [320]u8 = [320]u8(..0);
+    for i in 0..ncode { lengths[CLEN_ORDER[i]] = (try take_bits(z, 3)).wrap(u8) }
+    clen: Huffman = ---;
+    if build(&clen, lengths[0..19]) is not null { return !.Malformed(at) }
+    i: usize = 0;
+    while i < nlen + ndist {
+        sym := try decode(z, &clen);
+        if sym < 16 {
+            lengths[i] = sym.wrap(u8);
+            i += 1;
+            continue
+        }
+        prev: u8 = 0;
+        rep: usize = 0;
+        if sym is 16 {
+            if i is 0 { return !.Malformed(at) }
+            prev = lengths[i - 1];
+            rep = 3 + usize(try take_bits(z, 2))
+        } else if sym is 17 {
+            rep = 3 + usize(try take_bits(z, 3))
+        } else {
+            rep = 11 + usize(try take_bits(z, 7))
+        }
+        if i + rep > nlen + ndist { return !.Malformed(at) }
+        for _ in 0..rep {
+            lengths[i] = prev;
+            i += 1
+        }
+    }
+    if lengths[256] is 0 { return !.Malformed(at) }
+    // An incomplete code is allowed only when it has at most one code, of one bit (as
+    // zlib allows).
+    if p? := build(lit, lengths[0..nlen]) {
+        if p is .Oversubscribed or nlen is not usize(lit.count[0] + lit.count[1]) { return !.Malformed(at) }
+    }
+    if p? := build(dist, lengths[nlen..nlen + ndist]) {
+        if p is .Oversubscribed or ndist is not usize(dist.count[0] + dist.count[1]) { return !.Malformed(at) }
+    }
+    return
+}
+
+// Decompresses one DEFLATE stream starting at `data[pos]`; returns where it ended.
+inflate_at :: fn(data: []const u8, pos: usize, out: ^List(u8), limit: usize) -> Error!usize needs Alloc {
+    z := Inflater(data: data, pos: pos, bits: 0, nbits: 0, out: out, start: out.len, limit: limit);
+    lit: Huffman = ---;
+    dist: Huffman = ---;
+    last: u32 = 0;
+    while last is 0 {
+        at := offset(&z);
+        last = try take_bits(&z, 1);
+        kind := try take_bits(&z, 2);
+        if kind is 0 {
+            align(&z);
+            if data.len - z.pos < 4 { return !.Truncated }
+            len := usize(data[z.pos]) | (usize(data[z.pos + 1]) << 8);
+            nlen := usize(data[z.pos + 2]) | (usize(data[z.pos + 3]) << 8);
+            if len ~ nlen is not 0xffff { return !.Malformed(at) }
+            z.pos += 4;
+            if data.len - z.pos < len { return !.Truncated }
+            if len > limit - (out.len - z.start) { return !.TooLarge }
+            out.extend(data[z.pos..z.pos + len]);
+            z.pos += len
+        } else if kind is 1 {
+            fixed_codes(&lit, &dist);
+            try codes(&z, &lit, &dist)
+        } else if kind is 2 {
+            try dynamic_codes(&z, &lit, &dist);
+            try codes(&z, &lit, &dist)
+        } else {
+            return !.Malformed(at)
+        }
+    }
+    align(&z);
+    return z.pos
+}
+
+/// Decompresses the raw DEFLATE stream at the start of `data`, appending the output to
+/// `out`. Returns the number of bytes of `data` the stream took: anything after it is not
+/// read.
+pub inflate :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!usize needs Alloc {
+    return inflate_at(data, 0, out, limit)
+}
+
+/// Decompresses the zlib stream `data`, appending the output to `out`. Bytes after the
+/// stream are an error (`Malformed`).
+pub zlib_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!() needs Alloc {
+    if data.len < 2 { return !.Truncated }
+    cmf := data[0];
+    flg := data[1];
+    if cmf & 15 is not 8 or cmf >> 4 > 7 or (u32(cmf) * 256 + u32(flg)) % 31 is not 0 or flg & 0x20 is not 0 {
+        return !.BadHeader(0)
+    }
+    start := out.len;
+    end := try inflate_at(data, 2, out, limit);
+    if data.len - end < 4 { return !.Truncated }
+    want := (u32(data[end]) << 24) | (u32(data[end + 1]) << 16) | (u32(data[end + 2]) << 8) | u32(data[end + 3]);
+    if adler32.checksum(out[start..]) is not want { return !.Checksum }
+    if end + 4 is not data.len { return !.Malformed(end + 4) }
+    return
+}
+
+// Skips a zero-terminated field of a gzip header; the offset after it.
+skip_string :: fn(data: []const u8, pos: usize) -> Error!usize {
+    i := pos;
+    while i < data.len {
+        if data[i] is 0 { return i + 1 }
+        i += 1
+    }
+    return !.Truncated
+}
+
+/// Decompresses the gzip data `data`, which may hold several members one after another,
+/// appending the output to `out`.
+pub gzip_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!() needs Alloc {
+    pos: usize = 0;
+    start := out.len;
+    while true {
+        if data.len - pos < 2 { return !.Truncated }
+        if data[pos] is not 0x1f or data[pos + 1] is not 0x8b { return !.BadHeader(pos) }
+        if data.len - pos < 10 { return !.Truncated }
+        if data[pos + 2] is not 8 or data[pos + 3] & 0xe0 is not 0 { return !.BadHeader(pos) }
+        flags := data[pos + 3];
+        p := pos + 10;
+        if flags & 4 is not 0 {
+            if data.len - p < 2 { return !.Truncated }
+            xlen := usize(data[p]) | (usize(data[p + 1]) << 8);
+            p += 2;
+            if data.len - p < xlen { return !.Truncated }
+            p += xlen
+        }
+        if flags & 8 is not 0 { p = try skip_string(data, p) }
+        if flags & 16 is not 0 { p = try skip_string(data, p) }
+        if flags & 2 is not 0 {
+            if data.len - p < 2 { return !.Truncated }
+            p += 2
+        }
+        member := out.len;
+        used := limit - (member - start);
+        end := try inflate_at(data, p, out, used);
+        if data.len - end < 8 { return !.Truncated }
+        produced := out[member..];
+        if crc32.checksum(produced) is not bytes.read_int(u32, data[end..], .Little) { return !.Checksum }
+        if produced.len.wrap(u32) is not bytes.read_int(u32, data[end + 4..], .Little) { return !.Checksum }
+        pos = end + 8;
+        // Zero bytes after the last member pad some files to a block size.
+        rest := pos;
+        while rest < data.len and data[rest] is 0 { rest += 1 }
+        if rest is data.len { return }
+    }
+}
