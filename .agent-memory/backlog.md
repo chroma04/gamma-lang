@@ -46,6 +46,10 @@ Delete items when finished (`git log` records history). Keep items concrete and 
   safe to apply in `lib/core/map.gm` once the refreshed seed is committed).
 
 ## Open bugs
+- **Clang-only `example5_sys_abi_wrappers` failure (container):** with `CC=clang`,
+  `flat ret s3 … same` prints `false` (sret pointer returned through a re-typed `^fn` is not
+  `&out`); GCC passes. Reproduces on the baseline before the enum-conversion change, so not a regression; check CI's
+  clang lane before assuming it is environmental.
 - **GCC 15 miscompile / latent UB probe:** old difftest seed 91451 on GCC 15.2 Debug gave
   `null 229 !.Worse` where interp/Clang/GCC 13-14 gave `null 0` for
   `((p1 -? 1u32 or p1) & e122.sat(u32)).checked(u8)` inside `match` (UBSan on GCC 14 clean).
