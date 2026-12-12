@@ -83,8 +83,7 @@ Current operational traps only. Delete entries once fixed or obsolete.
   (`gm_asan_*`). Ubuntu's libasan defaults to `detect_stack_use_after_return=1`: a fiber's
   fake stack is unmapped when it finishes, so a read of a finished fiber's frame is a SEGV,
   not a report. LSan only scans the running stack's bounds, so exiting on a fiber reports
-  false leaks (`gm_trap_bytes` uses `_exit` under `GM_ASAN`). The Clang step fails on
-  `example5_sys_abi_wrappers` until the Clang-only bug in `backlog.md` is fixed.
+  false leaks (`gm_trap_bytes` uses `_exit` under `GM_ASAN`).
 - **Cross lanes:** `GAMMA_TEST_LANE=aarch64` or `s390x` (needs `gcc-<arch>-linux-gnu qemu-user`).
 - **Tree-sitter (`editors/tree-sitter-gamma`):** `npm ci && npx tree-sitter generate` (~50 s).
   Prefer static `prec` over `prec.dynamic` + `conflicts` to prevent GLR state blowup. Emacs
