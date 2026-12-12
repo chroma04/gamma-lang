@@ -590,6 +590,23 @@ static char *gm_buf_extend(gm_buf *b, size_t n) {
 
 GM_API void gm_format_spec(gm_buf *out, const gm_type *t, const void *vp, const gm_spec *s) {
     const uint8_t *v = (const uint8_t *)vp;
+    /* An integer kind (d x X o b) on an array or slice of integers applies to each element. */
+    bool int_kind = (s->kind >= 1 && s->kind <= 4) || s->kind == 7;
+    if (int_kind && (t->kind == GM_K_ARRAY || t->kind == GM_K_SLICE) && t->elem->kind == GM_K_INT) {
+        const uint8_t *data = v;
+        uint64_t n = t->len;
+        if (t->kind == GM_K_SLICE) {
+            memcpy(&data, v, sizeof data);
+            n = gm_load_ptr(v + sizeof(void *));
+        }
+        gm_fmt_ch(out, '[');
+        for (uint64_t i = 0; i < n; i++) {
+            if (i > 0) gm_fmt_str(out, ", ");
+            gm_format_spec(out, t->elem, data + i * t->elem->size, s);
+        }
+        gm_fmt_ch(out, ']');
+        return;
+    }
     gm_buf body = {0};
     bool neg = false, finite = true, nan = false, number = true;
     if (t->kind == GM_K_INT) {

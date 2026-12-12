@@ -564,7 +564,11 @@ pub FmtSpec :: struct {
 
 pub FmtAlign :: enum { Auto, Left, Right, Center }
 
-pub FmtKind :: enum { Display, Hex, HexUpper, Oct, Bin, Exp, Quote }
+pub FmtKind :: enum { Display, Hex, HexUpper, Oct, Bin, Exp, Quote, Dec }
+
+/// Whether `k` writes an integer in a base (`d`, `x`, `X`, `o`, `b`), which also applies to
+/// each element of an array or slice of integers (§21.6.1).
+pub is_integer_kind :: fn(k: FmtKind) -> bool => k in (.Dec, .Hex, .HexUpper, .Oct, .Bin)
 
 pub default_spec :: fn() -> FmtSpec => FmtSpec(fill: ' ', align: .Auto, plus: false, alt: false, zero: false, width: 0, precision: null, kind: .Display)
 

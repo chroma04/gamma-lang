@@ -67,5 +67,6 @@ in `gamma-spec.md` Appendix C and `docs/design/`.
 - **Nominal `string` (one-field struct, Odin-style built-in, or `str`/`String` split)**: only
   `@write` treats text differently; ~2,840 `[]u8`->`string` sites in `compiler/` (1 per ~32
   lines); struct form loses substring type, `<`, patterns. Zero perf cost (same asm/ABI,
-  interp noise). Evidence + format-spec alternative: `docs/design/string-type.md`, spec C.8.
+  interp noise). Bytes print as numbers via integer kinds applied per element (`{:d}`,
+  `{:02x}` on integer arrays/slices, §21.6.1). Evidence: `docs/design/string-type.md`, C.8.
 - **Nested-line variant shorthand at start of line** (use `T.V(...)`, §2.8).

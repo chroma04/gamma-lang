@@ -19,6 +19,11 @@ Versions and what each kind of change means are described in
 - **Conversions take any type and give it as the expected type.** A parenthesized type
   converts or constructs (`(^fn() -> i32)(f)`, `(struct { a: i32 })(a: 1)`,
   `(enum { A, B }).A`), and `Dir(.N)` needs no other context.
+- **Byte slices print as numbers with an integer format kind.** The new kind `d` writes
+  integers in decimal, and `d`, `x`, `X`, `o` and `b` on an array or slice of integers apply
+  to each element: `{:d}` of a `[]u8` writes `[222, 173, 65, 66]` where `{}` writes the
+  bytes themselves, and `{:02x}` writes `[de, ad, 41, 42]`. The spec now states which bytes
+  a quoted string escapes (`\xHH` for every byte outside valid UTF-8).
 - **`struct`, `enum` and `union` literals in expressions take no postfix operators**, like
   blocks: write `(struct { … })(…)` and `[2](struct { … })(…)`; the error carries the fix.
 - **Generic types:** `T :: Pair(i32)` declares a local alias, and a generic type used
@@ -57,6 +62,8 @@ Versions and what each kind of change means are described in
 
 - **Polished `README.md` and Benchmarks Game comparison** against top C (`gcc`), C++ (`g++`),
   and Rust (`rustc`) entries (`bench/game/README.md`).
+- **`docs/design/string-type.md`** records why `string` stays an alias of `[]const u8`
+  rather than a nominal type, with measurements.
 - **Tightened `docs/primer.md`** (`gamma primer`) into a compact reference for coding agents.
 
 ### Fixed

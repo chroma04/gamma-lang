@@ -6,6 +6,7 @@ yxy
 z7z
 "x"|"y"  |
 "tab\there\x01"
+"a\xffé\xe2\x82A\xed\xa0\x80🙂\0\r\\\x1b\x7f"
 =""
 1-1-"z"
 <c a b "a b">

@@ -1,5 +1,6 @@
 // Format specs in templates (§21.6.1): width, fill, alignment, sign, zero padding,
-// integer bases, float precision and scientific notation.
+// integer bases, float precision and scientific notation, and integer kinds applied to
+// each element of an array or slice of integers.
 
 Point :: struct { x: i32, y: i32 }
 Suit :: enum { Hearts, Spades }
@@ -44,6 +45,14 @@ main :: fn() needs Out {
     print("[{:+}] [{:+}] [{:6.2}] [{:06}] [{:<6}] [{:e}]\n", nan, inf, -inf, inf, nan, inf);
     // Literal braces next to placeholders.
     print("{{{:>3}}}\n", 1);
+    // `d`, and the integer kinds on arrays and slices of integers: `{}` writes a byte
+    // slice as its bytes, `{:d}` as numbers.
+    bytes: []const u8 = "Hi!";
+    print("{} {:d} {:x} {:02X} {:#04x} {:b}\n", bytes, bytes, bytes, bytes, bytes, bytes[0..1]);
+    print("{:d} {:d} {:+d} {:05d} {:o}\n", 42, [_]u8(1, 2), [_]i32(-1, 2), [_]i64(-7), [Suit]u16(Hearts: 8, Spades: 9));
+    print("{:>3d}|{:<3d}|{:*^4x}\n", [_]i16(-5, 7)[..], [_]u8(1, 2), [_]u32(10, 11));
+    none: []u32 = empty_slice(u32);
+    print("{:x} {:x}\n", none, #simd [4]u8(1, 2, 3, 255));
     // Generic arguments.
     show(i16(-300));
     show(200u8)

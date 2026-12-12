@@ -184,6 +184,7 @@ parse_spec :: fn(s: []const u8) -> SpecResult needs Alloc {
     }
     if c? := s.get(i) {
         spec.kind = match c {
+            'd' => .Dec,
             'x' => .Hex,
             'X' => .HexUpper,
             'o' => .Oct,
@@ -208,10 +209,17 @@ parse_spec :: fn(s: []const u8) -> SpecResult needs Alloc {
     return .Ok(spec)
 }
 
-/// Why a placeholder's spec does not suit an argument of type `t` (§21.6.1): a base needs
-/// an integer, a precision or `e` a float, `q` a string, and `+` or `0` a number.
+/// Why a placeholder's spec does not suit an argument of type `t` (§21.6.1): a base or `d`
+/// needs an integer (or an array or slice of them, each element taking the spec), a
+/// precision or `e` a float, `q` a string, and `+` or `0` a number.
 check_spec :: fn(s: ^Sema, spec: ^const tir.FmtSpec, t: Ty) -> ?string needs Alloc {
     tys := &s.tys;
+    if tir.is_integer_kind(spec.kind) {
+        match tys.kind(t) {
+            .Array(_, e, _) => .Slice(_, e) => if tys.is_integer(e) { return check_spec(s, spec, e) }
+            _ => {}
+        }
+    }
     int := tys.is_integer(t);
     float := tys.kind(t) is .Float(_);
     based := spec.kind is .Hex or spec.kind is .HexUpper or spec.kind is .Oct or spec.kind is .Bin;
@@ -222,6 +230,8 @@ check_spec :: fn(s: ^Sema, spec: ^const tir.FmtSpec, t: Ty) -> ?string needs All
         want = "a `string` or byte slice, for `q`"
     } else if based and not int {
         want = "an integer, for a base"
+    } else if spec.kind is .Dec and not int {
+        want = "an integer, for `d`"
     } else if spec.kind is .Exp and not float {
         want = "a float, for `e`"
     } else if spec.precision is not null and not float {

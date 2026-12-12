@@ -35,7 +35,7 @@ main :: fn() needs Out {
 
 The placeholder count is checked at compile time against the values. (`print` is not a C-style variadic function: its values are a *rest parameter*, a typed tuple, as [chapter 6](06-functions.md) explains.) Every type has a fixed, structural display format (integers in decimal, structs as `Name(field: value, ...)`, enums as `.Name`, and so on); see §21.6.1 of the [specification][s21].
 
-A placeholder can carry a format spec after a colon, for tables and numbers: a width and alignment (`{:>8}`, `{:<12}`, `{:^5}`, with a fill character as in `{:*>8}`), a sign or zero padding (`{:+}`, `{:05}`), an integer base (`{:x}`, `{:#X}`, `{:b}`, `{:o}`), and for floats a precision or scientific notation (`{:.2}`, `{:e}`, `{:.3e}`):
+A placeholder can carry a format spec after a colon, for tables and numbers: a width and alignment (`{:>8}`, `{:<12}`, `{:^5}`, with a fill character as in `{:*>8}`), a sign or zero padding (`{:+}`, `{:05}`), an integer base (`{:x}`, `{:#X}`, `{:b}`, `{:o}`, and `{:d}` for decimal), and for floats a precision or scientific notation (`{:.2}`, `{:e}`, `{:.3e}`):
 
 ```gamma
 print("{:<8}|{:>6}|{:8.2}\n", "apples", 12, 0.8333);    // apples  |    12|    0.83
@@ -44,7 +44,15 @@ print("{:#06x} {:+} {:b}\n", 255, 5, 5)                  // 0x00ff +5 101
 
 A spec that does not fit the argument (`{:x}` on a float) is a compile error.
 
-`{:q}` writes a string quoted, with escapes, as it is written inside a struct or array: `print("{:q}", "a\tb\n")` writes `"a\tb\n"`, which shows whitespace and control bytes that would otherwise be invisible. A placeholder may also name its value by position, counting from zero, to write a value more than once or in another order: `print("{1} {0} {1}", a, b)`. A template numbers all its placeholders or none, and every value must be written by at least one of them. The values are evaluated once, in order, however often they are written.
+A `string` is a slice of bytes (`[]const u8`), and `{}` writes a byte slice as text. To see bytes as numbers, give an integer kind: on an array or slice of integers, `d`, `x`, `X`, `o` and `b` apply to each element, with the rest of the spec:
+
+```gamma
+digest :: [_]u8(0xde, 0xad, 0x41, 0x42);
+print("{:d}\n", digest[..]);       // [222, 173, 65, 66]
+print("{:02x}\n", digest[..])      // [de, ad, 41, 42]
+```
+
+`{:q}` writes a string quoted, with escapes, as it is written inside a struct or array: `print("{:q}", "a\tb\n")` writes `"a\tb\n"`, which shows whitespace and control bytes that would otherwise be invisible; a byte that is not part of valid UTF-8 is written `\xHH`. A placeholder may also name its value by position, counting from zero, to write a value more than once or in another order: `print("{1} {0} {1}", a, b)`. A template numbers all its placeholders or none, and every value must be written by at least one of them. The values are evaluated once, in order, however often they are written.
 
 ### Returning a status
 

@@ -758,6 +758,7 @@ spec_literal :: fn(s: tir.FmtSpec) -> string needs Alloc {
         .Bin => 4,
         .Exp => 5,
         .Quote => 6,
+        .Dec => 7,
     };
     precision: i64 = -1;
     if p? := s.precision { precision = i64(p) }

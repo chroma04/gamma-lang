@@ -3250,7 +3250,7 @@ index       = '0' | digit19 {digit}          (a decimal number, at most 65536, w
 
 | Type | Written as |
 | --- | --- |
-| `string` or `[]u8` as an argument itself | its bytes, unchanged |
+| `string` or `[]u8` as an argument itself | its bytes, unchanged (`{:d}` writes them as numbers, below) |
 | integers | decimal |
 | floats | the shortest decimal that reads back as the same value at the argument's type (among equally short candidates, the one nearest the exact value of the float, and on an exact tie the one whose last digit is even), without a trailing `.0`: positional notation when 10⁻⁶ ≤ \|x\| < 10²¹ (`1.5`, `-2`, `0.001`), otherwise `<digits>e<exponent>` (`1e21`, `2.5e-7`); `-0.0` is `-0`; `nan`, `inf`, `-inf` |
 | `bool` | `true`, `false` |
@@ -3264,6 +3264,8 @@ index       = '0' | digit19 {digit}          (a decimal number, at most 65536, w
 | pointers of every kind (including `cstring`), function pointers | `0x` and the address in hexadecimal; to print a C string, slice it: `s[0..s.cstr_len()]`. A named function written as a value is a compile error (as for inference, §16.2): give it a function pointer type first |
 | untagged `union`s, `cont`, `Allocator` internals | `<TypeName>` |
 
+A string or byte slice **quoted with escapes** is written between `"` characters. `"` and `\` are written `\"` and `\\`, a newline, carriage return, tab and NUL are written `\n`, `\r`, `\t` and `\0`, and printable ASCII characters (U+0020 to U+007E) and well-formed UTF-8 sequences are written as themselves. Every other byte, including each byte of an ill-formed sequence, is written `\x` and two lowercase hexadecimal digits: the bytes `61 ff c3 a9 e2 82 0a` are written `"a\xffé\xe2\x82\n"`.
+
 The rules are fixed and not extensible: there is no way for a type to customize its formatting. A type that wants a particular presentation provides a function that produces it (`date.iso(d, &buf)`), and the caller passes the result as a `string`.
 
 **Format specs.** A placeholder `{:spec}` writes its argument by the display rules, changed by the spec:
@@ -3271,7 +3273,7 @@ The rules are fixed and not extensible: there is no way for a type to customize 
 ```
 spec  = [[fill] align] ['+'] ['#'] ['0'] [width] ['.' precision] [kind]
 align = '<' | '>' | '^'          (left, right, centered: an odd leftover fill unit goes on the right)
-kind  = 'x' | 'X' | 'o' | 'b' | 'e' | 'q'
+kind  = 'd' | 'x' | 'X' | 'o' | 'b' | 'e' | 'q'
 ```
 
 `fill` is one printable ASCII character other than a brace (default a space); `width` and `precision` are decimal numbers up to 65536. `{:}` is `{}`.
@@ -3281,11 +3283,14 @@ kind  = 'x' | 'X' | 'o' | 'b' | 'e' | 'q'
 | `width` | any type | pads the text to at least `width` Unicode scalar values with `fill`; numbers are aligned right and other values left unless `align` says otherwise |
 | `+` | integers, floats | writes `+` before a non-negative number (not before `nan`) |
 | `0` | integers, floats | pads with zeros between the sign (and base prefix) and the digits instead of `fill`; not combined with `align`; ignored for `inf` and `nan`, which are padded with spaces |
+| `d` | integers | decimal, as the display form |
 | `x`, `X`, `o`, `b` | integers | base 16 (lowercase or uppercase digits), 8 or 2: a `-` and the magnitude, never two's complement |
 | `#` | with `x`, `X`, `o`, `b` | writes the prefix `0x`, `0o` or `0b` after the sign |
 | `.precision` | floats | exactly `precision` digits after the point, correctly rounded from the exact value (ties to even): `{:.2}` of `0.125` is `0.12` |
 | `q` | `string`, `[]u8`, `[]const u8` | writes the bytes quoted with escapes, as such a value is written inside an aggregate (`"a\tb\n"`, `"\x01"`); `width` and `align` apply to the quoted text; no other part but those applies |
 | `e` | floats | scientific notation, `d.ddde<exponent>`: the shortest digits that read back as the value, or `precision` digits after the point when given (`{:.2e}` of `1234.5` is `1.23e3`) |
+
+**Lists of integers.** A spec with one of the integer kinds `d`, `x`, `X`, `o` and `b` also applies to an array or slice (of any kind, §5.6) of integers: the value is written `[a, b, …]` as usual, and every part of the spec, the width and alignment included, applies to each element. This is how bytes are written as numbers, since `{}` writes a byte slice as its bytes: with `b: []u8` holding `de ad 41 42`, `{:d}` writes `[222, 173, 65, 66]`, `{:02x}` writes `[de, ad, 41, 42]` and `{:#04x}` writes `[0xde, 0xad, 0x41, 0x42]`.
 
 A spec that does not apply to its argument's type is a compile error at the placeholder; for an argument whose type is a type parameter, and for a template given as a compile-time parameter, it is reported at the instantiating call (§16.1). An untyped integer literal formatted with a precision or `e` has type `f64`.
 
@@ -3979,7 +3984,7 @@ The first four already exist, each with its cost and its code visible where it i
 | Complex numbers with operators and imaginary literals (`3 + 4j`) | P2, C.3 | operators never call library code, so a built-in complex type would be a core struct with a privilege no library type has (as `in` would be, C.8); `std/complex` gives `Complex(T)` methods, and complex arithmetic is too rare in systems code to earn literals and a fourth kind of literal inference |
 | Arithmetic on arrays of any length up to some bound | P4 | an arbitrary cliff (`[4]f32` adds, `[5]f32` does not); math vectors are marked, so a reader sees which arrays have arithmetic |
 | Relational constraints over several types (`Contains(C, T)`, `Iterable(C, T)`), to make `in` or `for` generic over containers | P5, one feature per job | with no traits (C.6) a relation can only cover built-in types, where it buys little: a generic body that scans takes the elements as a slice or an iterator, and one that tests membership takes a predicate. Opening it to library containers needs associated types and implementations found by type — the trait machinery C.6 omits |
-| A nominal `string` (a struct over `[]const u8`, or a distinct built-in text type), or a separate owned `String` | C.2, one feature per job | `string` would carry no encoding guarantee (§5.8), and formatting is the only place text and bytes behave differently, so the type would be a label. Substrings and buffers would cross between it and `[]u8` constantly: about one line in thirty of the compiler hands a `[]u8` to a `string`. Text buffers are `List(u8)`, and how to print bytes is a question for the format spec (`docs/design/string-type.md`) |
+| A nominal `string` (a struct over `[]const u8`, or a distinct built-in text type), or a separate owned `String` | C.2, one feature per job | `string` would carry no encoding guarantee (§5.8), and formatting is the only place text and bytes behave differently, so the type would be a label. Substrings and buffers would cross between it and `[]u8` constantly: about one line in thirty of the compiler hands a `[]u8` to a `string`. Text buffers are `List(u8)`, and a format spec writes bytes as numbers (`{:d}`, §21.6.1; `docs/design/string-type.md`) |
 | `in` on library containers (`k in m`) | P5, one feature per job | a privilege the core's containers would have and no library container could; `m.contains(k)` reads as well and works the same way for every container |
 | More containers in the core library | §22.1 | the core holds what the language definition refers to; `List` is the one container it refers to (§21.5), and the others are library code that needs nothing a program lacks |
 | A packed set type over an enum | one feature per job | `[E]bool` is a set indexed by the enum (§5.6.1), a `#bits` struct packs named flags (§5.10.5), and the library has integer bit sets |

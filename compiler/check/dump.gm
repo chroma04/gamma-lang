@@ -463,6 +463,7 @@ spec_text :: fn(spec: ^const tir.FmtSpec, out: ^List(u8)) needs Alloc {
         .Bin => "Bin",
         .Exp => "Exp",
         .Quote => "Quote",
+        .Dec => "Dec",
     };
     out.write("FmtSpec {{ fill: {}, align: {}, plus: {}, alt: {}, zero: {}, width: {}, precision: ", spec.fill, align, spec.plus, spec.alt, spec.zero, spec.width);
     if p? := spec.precision {

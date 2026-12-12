@@ -1,7 +1,8 @@
 # `string`: alias, not a nominal type
 
-**Status: decided.** `string` stays an alias for `[]const u8` (§5.1, §5.8). The one
-ambiguity the alias causes, printing byte data, belongs to the format layer (section 6).
+**Status: decided and implemented.** `string` stays an alias for `[]const u8` (§5.1, §5.8).
+The one ambiguity the alias causes, printing byte data, is settled by the format spec
+(section 6, §21.6.1).
 Spec Appendix C.8 records the decision; this note keeps the evidence.
 
 ## 1. The question
@@ -103,15 +104,20 @@ are common: substrings, ordering, and text in mutable buffers.
 
 ## 6. Where the ambiguity is resolved instead
 
-The intent is known where the value is printed, so the format spec should carry it. Zig
-does the same with `{s}`, but Gamma keeps text as the default because text is far more
-common. The proposed rule generalizes an existing one:
+The intent is known where the value is printed, so the format spec carries it. Zig does
+the same with `{s}`, but Gamma keeps text as the default because text is far more common.
+The rule generalizes the existing integer kinds instead of adding a mode:
 
-- The integer kinds `x`, `X`, `o`, `b`, together with `#`, `0` and the width, apply to
-  each element of an array or slice of integers. A new kind `d` (decimal) writes integers,
-  and lists of them, in decimal. So `{:d}` of a `[]u8` writes `[222, 173, 65, 66]`, and
-  `{:02x}` writes `[de, ad, 41, 42]`.
+- A new kind `d` writes an integer in decimal (the display form, made explicit).
+- The integer kinds `d`, `x`, `X`, `o` and `b` on an array or slice of integers apply to
+  each element, together with every other part of the spec (width, fill, alignment, `+`,
+  `#`, `0`). So `{:d}` of a `[]u8` writes `[222, 173, 65, 66]`, `{:02x}` writes
+  `[de, ad, 41, 42]` and `{:#04x}` writes `[0xde, 0xad, 0x41, 0x42]`.
 
-Relatedly, §21.6.1 does not say which bytes `{:q}` escapes. The implementation writes
-bytes ≥ 0x80 unchanged, even when they are not valid UTF-8, which defeats `{:q}` as the
-way to inspect binary data. It should escape every byte outside valid UTF-8 as `\xHH`.
+As a consequence, `{:x}` of a `string` is no longer an error: it writes the bytes in hex.
+That follows from `string` being a byte slice, and is what such a spec can only mean.
+
+§21.6.1 also now defines *quoted with escapes*, as `{:q}` and aggregates use it. Printable
+ASCII and well-formed UTF-8 are written as themselves, `"`, `\`, newline, CR, tab and NUL
+have short escapes, and every other byte, including each byte of an ill-formed sequence,
+is written `\xHH`. Both backends already behaved this way; the rule was unwritten.
