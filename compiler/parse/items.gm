@@ -138,7 +138,6 @@ parse_top_block :: fn(p: ^Parser) -> Abort![]ast.Item needs Alloc {
     items := list(ast.Item);
     p.members("block", fn() -> Abort!() needs Alloc {
         items.push(try p.parse_item());
-        p.end_member(null, false, "the declaration");
         return
     });
     return items.items

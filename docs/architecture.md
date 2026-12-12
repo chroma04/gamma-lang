@@ -90,7 +90,7 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/diag/` | diagnostics, their fixes, and their `human`, `short` and `json` renderings |
 | `compiler/syntax/` | tokens, the lexer, the exact values of literals, the token dump of `gamma lex` |
 | `compiler/ast/` | the syntax tree and its stable text dump (`gamma parse --dump`) |
-| `compiler/parse/` | the parser: `parser.gm` (state and helpers), `seq.gm` (separators, error recovery, sequences and elements, `or`/`and`, match arms, conditions, `if`, `while`, `enum`, `union`), `expr.gm`, `stmt.gm` (blocks, `when`, loops, `match`), `items.gm` (declarations), `types.gm`, `pattern.gm`, `lits.gm` (type, handler and foreign literals) |
+| `compiler/parse/` | the parser: `parser.gm` (state, separators, recovery and helpers), `expr.gm` (expressions, `or`/`and`, jumps, type functions), `stmt.gm` (sequences, elements, blocks, `when`, loops, `if`, `while`, `match`), `items.gm` (declarations), `types.gm`, `pattern.gm`, `lits.gm` (`struct`, `enum`, `union`, `effect`, `handler` and `foreign` literals) |
 | `compiler/bigint/`, `compiler/ratio/` | arbitrary-precision integers and exact rationals, for the values of literals and of integer and float constants |
 | `compiler/types/` | semantic types (hash-consed `Ty`), their display in messages, vector types |
 | `compiler/load/` | loading the root module and every module its imports name; packages from `gamma.toml` (`manifest.gm`, `toml.gm`, `semver.gm`); top-level `when` (`when.gm`); the core library (`core.gm`); the compilation target (`target.gm`); the path of the running executable (`exe.gm`); file paths (`paths.gm`) |

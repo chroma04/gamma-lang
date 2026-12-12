@@ -1,6 +1,5 @@
 // The conditions of top-level `when`s (§3.6), which decide what a module declares and
-// therefore what it imports. A condition is a compile-time expression; until gamma has a
-// checker, it evaluates the conditions programs use for this: the fields of `target`,
+// therefore what it imports, before semantic analysis runs: the fields of `@target`,
 // `@size_of` of an integer type, `bool` and integer literals, constants of the module
 // bound to such an expression, and `is`, `is not`, the orderings, `and`, `or` and `not`.
 

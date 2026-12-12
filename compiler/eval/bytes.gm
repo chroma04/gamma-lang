@@ -1,0 +1,110 @@
+// Compile-time `x.bits(T)` byte layout reinterpretation.
+
+// ---------------------------------------------------------------------------------
+// Bytes (`x.bits(T)`, §6.6)
+// ---------------------------------------------------------------------------------
+
+/// `x.bits(T)`: the plain-data value `v` of type `from` reinterpreted as type `to`, of
+/// the same size, through its bytes in the target's layout.
+reinterpret :: fn(m: ^Machine, v: Value, from: Ty, to: Ty, span: source.Span) -> Flow!Value needs Alloc {
+    size := m.s.layout(from).size;
+    bytes := list(u8);
+    for _ in 0..size { bytes.push(0) }
+    if not m.put_bytes(v, from, bytes.items, 0) { return !m.unsupported(span, "`bits` of this type at compile time") }
+    r := m.get_bytes(to, bytes.items, 0) or return !m.unsupported(span, "`bits` to this type at compile time");
+    return r
+}
+
+/// The byte offsets of the fields or elements of aggregate type `t`.
+offsets :: fn(m: ^Machine, t: Ty) -> ?struct { tys: []const Ty, offs: []const u64 } needs Alloc {
+    s := m.s;
+    match s.tys.kind(t) {
+        .Array(len, elem, _) => {
+            size := s.layout(elem).size;
+            tys := list(Ty);
+            offs := list(u64);
+            for i in 0..len {
+                tys.push(elem);
+                offs.push(i * size)
+            }
+            return (tys: tys.items, offs: offs.items)
+        }
+        .Tuple(elems, _) => return (tys: elems, offs: s.layout(t).offsets),
+        .Adt(id, _) => {
+            .Struct(def) := s.adts[id].kind else return null;
+            if def.bits is not null { return null }
+            tys := list(Ty);
+            for f in def.fields { tys.push(f.ty) }
+            return (tys: tys.items, offs: s.layout(t).offsets)
+        }
+        _ => return null,
+    }
+}
+
+/// The position, among the `n` bytes of a scalar, of its byte number `i` counting from the
+/// least significant, in the target's byte order.
+byte_at :: fn(m: ^const Machine, i, n: u64) -> u64 => if m.s.l.target.little_endian { i } else { n - 1 - i }
+
+/// Writes the plain-data value `v` of type `t` into `out` at `at`, in the target's byte
+/// order; `false` if it is not plain data that gamma can lay out.
+put_bytes :: fn(m: ^Machine, v: Value, t: Ty, out: []u8, at: u64) -> bool needs Alloc {
+    match v {
+        .Int(bits) => {
+            size := m.s.layout(t).size;
+            for i in 0..size { out[(at + m.byte_at(i, size)).wrap(usize)] = (bits >> u128(i * 8)).wrap(u8) }
+            return true
+        }
+        .Bool(b) => {
+            out[at.wrap(usize)] = if b { 1 } else { 0 };
+            return true
+        }
+        .Float(x) => {
+            .Float(w) := m.s.tys.kind(t) else return false;
+            raw: u64 = 0;
+            n: u64 = 8;
+            match w {
+                64 => { raw = x.bits(u64) }
+                32 => {
+                    raw = u64(x.to(f32).bits(u32));
+                    n = 4
+                }
+                _ => return false,
+            }
+            for i in 0..n { out[(at + m.byte_at(i, n)).wrap(usize)] = (raw >> (i * 8)).wrap(u8) }
+            return true
+        }
+        .Agg(a) => {
+            o := m.offsets(t) or return false;
+            for i, x in enumerate(a.elems) {
+                if not m.put_bytes(x, o.tys[i], out, at + o.offs[i]) { return false }
+            }
+            return true
+        }
+        _ => return false,
+    }
+}
+
+/// The plain-data value of type `t` whose bytes are in `b` at `at`.
+get_bytes :: fn(m: ^Machine, t: Ty, b: []const u8, at: u64) -> ?Value needs Alloc {
+    s := m.s;
+    match s.tys.kind(t) {
+        .Int(_) => .Usize => .Isize => {
+            size := s.layout(t).size;
+            v: u128 = 0;
+            for i in 0..size { v |= u128(b[(at + m.byte_at(i, size)).wrap(usize)]) << u128(i * 8) }
+            return .Int(m.wrap(v, t))
+        }
+        .Float(w) => {
+            n: u64 = if w is 64 { 8 } else if w is 32 { 4 } else { return null };
+            raw: u64 = 0;
+            for i in 0..n { raw |= u64(b[(at + m.byte_at(i, n)).wrap(usize)]) << (i * 8) }
+            return .Float(if w is 64 { raw.bits(f64) } else { f64(raw.wrap(u32).bits(f32)) })
+        }
+        _ => {
+            o := m.offsets(t) or return null;
+            elems := list(Value);
+            for i, et in enumerate(o.tys) { elems.push(m.get_bytes(et, b, at + o.offs[i]) or return null) }
+            return .Agg(new(tir.Agg(elems: elems.items)))
+        }
+    }
+}

@@ -1,0 +1,368 @@
+// Compile-time structural hashing, equality, ordering, display and constant cells.
+
+// ---------------------------------------------------------------------------------
+// Hashing
+// ---------------------------------------------------------------------------------
+
+// The structural hash (§16.8) computes what the C back end's helpers and the
+// interpreter (`interp/builtins.gm`) compute, value for value: 64-bit words mixed in
+// order. A pointer has no address at compile time, so only a null one is hashed.
+
+/// Mixes the word `x` into the hash `h`.
+hash_word :: fn(h: ^u64, x: u64) {
+    p := u128(h^ ~ x) *% 0x9E3779B97F4A7C15;
+    h^ = p.wrap(u64) ~ (p >> 64).wrap(u64)
+}
+
+/// Mixes `bytes` into `h` as little-endian words of eight, the last one of the bytes that
+/// are left.
+hash_byte_words :: fn(h: ^u64, bytes: []const u8) {
+    i: usize = 0;
+    while i < bytes.len {
+        w: u64 = 0;
+        for k in 0..(bytes.len - i).min(8) { w |= u64(bytes[i + k]) << u64(k * 8) }
+        hash_word(h, w);
+        i += 8
+    }
+}
+
+/// The bytes of `n` elements of type `u8` read by `elem`, or `null` if the elements are
+/// of another type.
+u8_elems :: fn(m: ^Machine, et: Ty, n: u64, elem: fn(k: u64) -> Value) -> ?[]u8 needs Alloc {
+    if not (m.s.tys.kind(et) is .Int(false, 8)) { return null }
+    out := list(u8);
+    for k in 0..n {
+        .Int(b) := elem(k) else return null;
+        out.push(b.wrap(u8))
+    }
+    return out.items
+}
+
+/// The bits of `v`, a value of `t` that is a `#bits` struct or the type of one of its
+/// fields, as they are stored: fields from the least significant bit in declaration
+/// order, an enum field as its tag.
+bits_of :: fn(m: ^Machine, v: Value, t: Ty) -> ?u128 needs Load {
+    match v {
+        .Bool(b) => return if b { 1 } else { 0 },
+        .Int(raw) => return raw & mask(m.s.field_bits(t)),
+        .Variant(index, _) => {
+            tag := m.variant_tag(t, index) or return null;
+            return tag.bits128() & mask(m.s.field_bits(t))
+        }
+        .Agg(a) => {
+            bl := m.s.bits_layout(t) or return null;
+            r: u128 = 0;
+            for i, f in enumerate(bl.fields) {
+                x := m.bits_of(a.elems[i], f.ty) or return null;
+                r |= (x & mask(f.width)) << u128(f.off)
+            }
+            return r
+        }
+        _ => return null,
+    }
+}
+
+/// Mixes the value `v` of type `t` into `h`.
+hash_value :: fn(m: ^Machine, v: Value, t: Ty, h: ^u64, span: source.Span) -> Flow!() needs Load {
+    tys := &m.s.tys;
+    match tys.kind(t) {
+        .Int(_, _) => .Usize => .Isize => {
+            .Int(raw) := v else return !m.unsupported(span, "`@hash` of this value");
+            info := m.int_info(t);
+            // The value, sign-extended: the low word, and the high one of a wider type.
+            x := raw & mask(info.bits);
+            if info.signed and info.bits < 128 and (x >> u128(info.bits - 1)) & 1 is 1 { x |= ~mask(info.bits) }
+            hash_word(h, x.wrap(u64));
+            if info.bits > 64 { hash_word(h, (x >> 64).wrap(u64)) }
+            return
+        }
+        .Float(_) => {
+            .Float(f) := v else return !m.unsupported(span, "`@hash` of this value");
+            x := if f is 0.0 { 0.0 } else { f };
+            hash_word(h, x.bits(u64));
+            return
+        }
+        .Bool => {
+            .Bool(b) := v else return !m.unsupported(span, "`@hash` of this value");
+            hash_word(h, if b { 1 } else { 0 });
+            return
+        }
+        .Never => return,
+        .Optional(inner) => {
+            if m.s.is_nullable_pointer(inner) {
+                if v is .Null {
+                    hash_word(h, 0);
+                    return
+                }
+                return !m.trap(span, NO_POINTER_HASH)
+            }
+            match v {
+                .Some(x) => {
+                    hash_word(h, 1);
+                    return m.hash_value(x^, inner, h, span)
+                }
+                .Null => {
+                    hash_word(h, 0);
+                    return
+                }
+                _ => return !m.unsupported(span, "`@hash` of this value"),
+            }
+        }
+        .Result(err, ok) => match v {
+            .Ok(x) => {
+                hash_word(h, 0);
+                return m.hash_value(x^, ok, h, span)
+            }
+            .Err(x) => {
+                hash_word(h, 1);
+                return m.hash_value(x^, err, h, span)
+            }
+            _ => return !m.unsupported(span, "`@hash` of this value"),
+        }
+        .Slice(_, et) => {
+            .Slice(sl) := v else return !m.unsupported(span, "`@hash` of this value");
+            hash_word(h, sl.len);
+            if bytes? := m.u8_elems(et, sl.len, fn(k) => m.load(offset(sl.start, k))) {
+                hash_byte_words(h, bytes);
+                return
+            }
+            for k in 0..sl.len { try m.hash_value(m.load(offset(sl.start, k)), et, h, span) }
+            return
+        }
+        .Array(_, et, _) => {
+            .Agg(a) := v else return !m.unsupported(span, "`@hash` of this value");
+            if bytes? := m.u8_elems(et, u64(a.elems.len), fn(k) => a.elems[k.wrap(usize)]) {
+                hash_byte_words(h, bytes);
+                return
+            }
+            for x in a.elems { try m.hash_value(x, et, h, span) }
+            return
+        }
+        .Tuple(elems, _) => {
+            .Agg(a) := v else return !m.unsupported(span, "`@hash` of this value");
+            for i, x in enumerate(a.elems) { try m.hash_value(x, elems[i], h, span) }
+            return
+        }
+        .Adt(id, _) => match m.s.adts[id].kind {
+            .Struct(def) => {
+                // A `#bits` struct is hashed as the integer that holds it.
+                if bt? := def.bits {
+                    raw := m.bits_of(v, t) or return !m.unsupported(span, "`@hash` of this value");
+                    return m.hash_value(.Int(raw), bt, h, span)
+                }
+                .Agg(a) := v else return !m.unsupported(span, "`@hash` of this value");
+                for i, x in enumerate(a.elems) { try m.hash_value(x, def.fields[i].ty, h, span) }
+                return
+            }
+            .Union(_, variants) => {
+                .Variant(index, payload) := v else return !m.unsupported(span, "`@hash` of this value");
+                hash_word(h, u64(index));
+                if pt? := variants[index].payload {
+                    p := payload or return !m.unsupported(span, "`@hash` of this value");
+                    return m.hash_value(p^, pt, h, span)
+                }
+                return
+            }
+            _ => return !m.unsupported(span, "`@hash` of this type at compile time"),
+        }
+        .Ptr(_, _) => .ManyPtr(_, _) => .Rawptr => .FnPtr(_) => .Fn(_) => return !m.trap(span, NO_POINTER_HASH),
+        _ => return !m.unsupported(span, "`@hash` of this type at compile time"),
+    }
+}
+
+/// Why a constant cannot hash a pointer.
+NO_POINTER_HASH :: "a pointer has no address at compile time: `@hash` of a value that holds one is not a constant (§16.8)"
+
+/// The nearest `f64` to `i`.
+big_float :: fn(m: ^const Machine, i: bigint.Int) -> f64 needs Alloc => ratio.from_int(i).to_f64()
+
+/// The tag value of variant `i` of union type `t`.
+variant_tag :: fn(m: ^const Machine, t: Ty, i: u32) -> ?bigint.Int {
+    .Adt(id, _) := m.s.tys.kind(t) else return null;
+    .Union(_, variants) := m.s.adts[id].kind else return null;
+    if usize(i) >= variants.len { return null }
+    return variants[i].tag
+}
+
+// ---------------------------------------------------------------------------------
+// Comparisons
+// ---------------------------------------------------------------------------------
+
+/// Whether `a` and `b`, of type `t`, are equal (`is`, §7.7).
+equal :: fn(m: ^Machine, a, b: Value, t: Ty, span: source.Span) -> Flow!bool needs Load {
+    tys := &m.s.tys;
+    match a {
+        .Int(x) => {
+            .Int(y) := b else return false;
+            return x is y
+        }
+        .Float(x) => {
+            .Float(y) := b else return false;
+            return x is y
+        }
+        .Bool(x) => {
+            .Bool(y) := b else return false;
+            return x is y
+        }
+        .Null => return b is .Null,
+        .Fn(f) => {
+            .Fn(g) := b else return false;
+            return f is g
+        }
+        .Some(x) => {
+            .Some(y) := b else return false;
+            .Optional(inner) := tys.kind(t) else return !m.unsupported(span, "this comparison");
+            return m.equal(x^, y^, inner, span)
+        }
+        .Ok(x) => {
+            .Ok(y) := b else return false;
+            .Result(_, ok) := tys.kind(t) else return !m.unsupported(span, "this comparison");
+            return m.equal(x^, y^, ok, span)
+        }
+        .Err(x) => {
+            .Err(y) := b else return false;
+            .Result(err, _) := tys.kind(t) else return !m.unsupported(span, "this comparison");
+            return m.equal(x^, y^, err, span)
+        }
+        .Variant(index, pa) => {
+            .Variant(index_b, pb) := b else return false;
+            if index is not index_b { return false }
+            x := pa or return true;
+            y := pb or return true;
+            pt := m.payload_ty(t, index) or return !m.unsupported(span, "this comparison");
+            return m.equal(x^, y^, pt, span)
+        }
+        .Agg(x) => {
+            .Agg(y) := b else return false;
+            if x.elems.len is not y.elems.len { return false }
+            elems := m.field_tys(t, x.elems.len) or return !m.unsupported(span, "this comparison");
+            for i in 0..x.elems.len {
+                if not try m.equal(x.elems[i], y.elems[i], elems[i], span) { return false }
+            }
+            return true
+        }
+        .Slice(x) => {
+            .Slice(y) := b else return false;
+            .Slice(_, et) := tys.kind(t) else return !m.unsupported(span, "this comparison");
+            if x.len is not y.len { return false }
+            for i in 0..x.len {
+                if not try m.equal(m.load(offset(x.start, i)), m.load(offset(y.start, i)), et, span) { return false }
+            }
+            return true
+        }
+        .Ptr(x) => {
+            .Ptr(y) := b else return false;
+            return same_place(x, y)
+        }
+        _ => return !m.unsupported(span, "this comparison at compile time"),
+    }
+}
+
+/// `a < b` for values of type `t` (§7.5): integers, floats, booleans, enums by tag value,
+/// and tuples, arrays and slices lexicographically.
+less :: fn(m: ^Machine, a, b: Value, t: Ty, span: source.Span) -> Flow!bool needs Load {
+    tys := &m.s.tys;
+    match a {
+        .Int(_) => .Float(_) => {
+            .Bool(r) := (try m.scalar_binary(.Lt, a, b, t, t, span)) else return !m.unsupported(span, "this comparison");
+            return r
+        }
+        .Bool(x) => {
+            .Bool(y) := b else return !m.unsupported(span, "this comparison");
+            return not x and y
+        }
+        .Variant(i, _) => {
+            .Variant(j, _) := b else return !m.unsupported(span, "this comparison");
+            ti := m.variant_tag(t, i) or return !m.unsupported(span, "this comparison");
+            tj := m.variant_tag(t, j) or return !m.unsupported(span, "this comparison");
+            return ti.cmp(tj) < 0
+        }
+        .Agg(x) => {
+            .Agg(y) := b else return !m.unsupported(span, "this comparison");
+            elems := m.field_tys(t, x.elems.len) or return !m.unsupported(span, "this comparison");
+            for i in 0..x.elems.len.min(y.elems.len) {
+                if not try m.equal(x.elems[i], y.elems[i], elems[i], span) { return m.less(x.elems[i], y.elems[i], elems[i], span) }
+            }
+            return x.elems.len < y.elems.len
+        }
+        .Slice(x) => {
+            .Slice(y) := b else return !m.unsupported(span, "this comparison");
+            .Slice(_, et) := tys.kind(t) else return !m.unsupported(span, "this comparison");
+            for i in 0..x.len.min(y.len) {
+                p := m.load(offset(x.start, i));
+                q := m.load(offset(y.start, i));
+                if not try m.equal(p, q, et, span) { return m.less(p, q, et, span) }
+            }
+            return x.len < y.len
+        }
+        _ => return !m.unsupported(span, "this comparison at compile time"),
+    }
+}
+
+same_place :: fn(a, b: Place) -> bool {
+    if a.cell is not b.cell or a.path.len is not b.path.len { return false }
+    for i, x in enumerate(a.path) {
+        if x is not b.path[i] { return false }
+    }
+    return true
+}
+
+/// The types of the fields or elements of the aggregate type `t` with `n` of them.
+field_tys :: fn(m: ^Machine, t: Ty, n: usize) -> ?[]const Ty needs Alloc {
+    tys := &m.s.tys;
+    match tys.kind(t) {
+        .Tuple(elems, _) => return elems,
+        .Array(_, elem, _) => {
+            out := list(Ty);
+            for _ in 0..n { out.push(elem) }
+            return out.items
+        }
+        .Adt(id, _) => {
+            .Struct(def) := m.s.adts[id].kind else return null;
+            out := list(Ty);
+            for f in def.fields { out.push(f.ty) }
+            return out.items
+        }
+        _ => return null,
+    }
+}
+
+/// The payload type of variant `i` of union type `t`.
+payload_ty :: fn(m: ^const Machine, t: Ty, i: u32) -> ?Ty {
+    .Adt(id, _) := m.s.tys.kind(t) else return null;
+    .Union(_, variants) := m.s.adts[id].kind else return null;
+    if usize(i) >= variants.len { return null }
+    return variants[i].payload
+}
+
+/// How `print` shows `v` of type `t`, for the simple values whose text gamma knows.
+display :: fn(m: ^Machine, v: Value, t: Ty) -> ?[]u8 needs Alloc {
+    match v {
+        .Int(bits) => if m.s.tys.is_integer(t) { return m.big_of(bits, t).to_decimal() }
+        .Bool(b) => return str.format("{}", b),
+        .Variant(index, null) => {
+            .Adt(id, _) := m.s.tys.kind(t) else return null;
+            .Union(_, variants) := m.s.adts[id].kind else return null;
+            return str.format(".{}", variants[index].name)
+        }
+        _ => {}
+    }
+    return null
+}
+
+// ---------------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------------
+
+/// The cell of the constant declared at `span` with type `ty`, which was evaluated
+/// before the evaluation began (or is being evaluated: then it depends on itself).
+const_cell :: fn(m: ^Machine, span: source.Span, ty: Ty, use_span: source.Span) -> Flow!^Cell needs Alloc {
+    id := m.s.const_id(span, ty) or return !m.unsupported(use_span, "this constant at compile time");
+    c := m.s.consts[id];
+    match c.state {
+        .Done => return c.cell?,
+        .Evaluating => return !m.trap(use_span, str.format("constant `{}` depends on itself", c.name)),
+        .Unchecked => return !m.unsupported(use_span, "this constant at compile time"),
+        _ => return !Flow.Blocked,
+    }
+}

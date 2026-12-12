@@ -80,7 +80,7 @@ drain_codegen_work :: fn(s: ^Sema, seen: ^hash_map.HashMap(u32, bool), work: ^Li
         def := s.def_of(f);
         if p? := def.parent { work.push(p) }
         b := def.body or continue;
-        visit(b, fn(n: ^Expr) {
+        tir.visit(b, fn(n: ^Expr) {
             match n.kind {
                 .Call(.Fn(g), _) => .FnRef(g) => .Closure(g) => work.push(g),
                 .HandlerRef(h) => work.extend(s.handlers[h].clauses),

@@ -23,30 +23,31 @@ LiteralArg :: struct {
 
 /// A call of generic function `f`; `receiver`, if given, is the method receiver bound to
 /// the first run-time parameter (§7.10).
+/// The index of the first run-time parameter of `sig`, if `has_receiver` is set.
+first_runtime_param :: fn(sig: ^const sema.FnSig, has_receiver: bool) -> ?usize {
+    if not has_receiver { return null }
+    for i, p in enumerate(sig.params) {
+        if p.generic is null { return i }
+    }
+    return null
+}
+
 generic_call :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     sig := cx.s.fns[f];
     written := args;
+    recv_index := first_runtime_param(&sig, receiver is not null);
     // A rest parameter's arguments become one tuple argument (§11.3).
     rest := false;
     for p in sig.params {
         if p.rest { rest = true }
     }
     if rest {
-        recv: ?usize = null;
-        if receiver is not null {
-            for i, p in enumerate(sig.params) {
-                if p.generic is null {
-                    recv = i;
-                    break
-                }
-            }
-        }
         named := list(string);
         for a in args {
             if .Named(n, _) := a.kind { named.push(n.name) }
         }
         slot := list(bool);
-        for i, p in enumerate(sig.params) { slot.push(recv is not i and not inferable_param(cx.s, &sig, i) and not sema.is_site(&p) and p.name not in named) }
+        for i, p in enumerate(sig.params) { slot.push(recv_index is not i and not inferable_param(cx.s, &sig, i) and not sema.is_site(&p) and p.name not in named) }
         if packed? := pack_rest_args(sig.params, slot.items, args, span) {
             match packed {
                 .Args(a) => { written = a }
@@ -65,26 +66,17 @@ generic_call :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast.Arg, s
             r: ?^Expr = null;
             if x? := receiver { r = cx.bind_temp(x, &stmts) }
             spread := cx.spread_generic_args(written, &stmts) or return error_expr(cx.s, span);
-            call := cx.generic_call_packed(f, r, spread, span);
+            call := cx.generic_call_packed(f, r, recv_index, spread, span);
             return block_typed(call.ty, stmts.items, call, span)
         }
     }
-    return cx.generic_call_packed(f, receiver, written, span)
+    return cx.generic_call_packed(f, receiver, recv_index, written, span)
 }
 
 /// A generic call whose rest arguments are packed and whose spreads are expanded.
-generic_call_packed :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+generic_call_packed :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, recv_index: ?usize, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     sig := cx.s.fns[f];
     tys := &cx.s.tys;
-    recv_index: ?usize = null;
-    if receiver is not null {
-        for i, p in enumerate(sig.params) {
-            if p.generic is null {
-                recv_index = i;
-                break
-            }
-        }
-    }
     named := list(string);
     positional := list(ast.Expr);
     for a in args {

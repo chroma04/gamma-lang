@@ -1,0 +1,233 @@
+// Internal core-library intrinsics: `@sys_*`, `@heap_*`, `@alloc_*`, `@copy_elems`.
+
+/// A system operation: its parameter types and its result type.
+SysSig :: struct {
+    op: tir.SysOp,
+    params: []Ty,
+    ret: Ty,
+}
+
+tys1 :: fn(a: Ty) -> []Ty needs Alloc {
+    l := list(Ty);
+    l.push(a);
+    return l.items
+}
+
+tys2 :: fn(a, b: Ty) -> []Ty needs Alloc {
+    l := list(Ty);
+    l.push(a);
+    l.push(b);
+    return l.items
+}
+
+tys3 :: fn(a, b, c: Ty) -> []Ty needs Alloc {
+    l := list(Ty);
+    l.push(a);
+    l.push(b);
+    l.push(c);
+    return l.items
+}
+
+tys5 :: fn(a, b, c, d, e: Ty) -> []Ty needs Alloc {
+    l := list(Ty);
+    l.push(a);
+    l.push(b);
+    l.push(c);
+    l.push(d);
+    l.push(e);
+    return l.items
+}
+
+/// The system operation `@name(..)` of the core library, if there is one.
+sys_sig :: fn(tys: ^types.Types, name: string) -> ?SysSig needs Alloc {
+    found: ?tir.SysOp = null;
+    for op in @variants(tir.SysOp) {
+        if tir.sys_name(op) is name { found = op }
+    }
+    op := found or return null;
+    i64_ty := tys.int(true, 64);
+    u64_ty := tys.int(false, 64);
+    u32_ty := tys.int(false, 32);
+    u16_ty := tys.int(false, 16);
+    u8_ty := tys.int(false, 8);
+    buf := tys.intern(.Slice(false, u8_ty));
+    string_ty := tys.string_ty();
+    raw := tys.intern(.Rawptr);
+    unit := tys.unit();
+    stat_buf := tys.intern(.Slice(false, i64_ty));
+    none := empty_slice(Ty);
+    return match op {
+        .Read => SysSig(op: .Read, params: tys1(buf), ret: i64_ty),
+        .ClockNow => SysSig(op: .ClockNow, params: none, ret: u64_ty),
+        .ClockWall => SysSig(op: .ClockWall, params: none, ret: i64_ty),
+        .Sleep => SysSig(op: .Sleep, params: tys1(u64_ty), ret: unit),
+        .RandFill => SysSig(op: .RandFill, params: tys1(buf), ret: unit),
+        .FsOpen => SysSig(op: .FsOpen, params: tys2(string_ty, u32_ty), ret: i64_ty),
+        .FsClose => SysSig(op: .FsClose, params: tys1(i64_ty), ret: i64_ty),
+        .FsRead => SysSig(op: .FsRead, params: tys2(i64_ty, buf), ret: i64_ty),
+        .FsWrite => SysSig(op: .FsWrite, params: tys2(i64_ty, string_ty), ret: i64_ty),
+        .FsSeek => SysSig(op: .FsSeek, params: tys3(i64_ty, i64_ty, u32_ty), ret: i64_ty),
+        .FsStat => SysSig(op: .FsStat, params: tys2(string_ty, stat_buf), ret: i64_ty),
+        .FsRemove => SysSig(op: .FsRemove, params: tys1(string_ty), ret: i64_ty),
+        .FsRename => SysSig(op: .FsRename, params: tys2(string_ty, string_ty), ret: i64_ty),
+        .FsMakeDir => SysSig(op: .FsMakeDir, params: tys1(string_ty), ret: i64_ty),
+        .FsRemoveDir => SysSig(op: .FsRemoveDir, params: tys1(string_ty), ret: i64_ty),
+        .FsOpenDir => SysSig(op: .FsOpenDir, params: tys1(string_ty), ret: i64_ty),
+        .FsNextEntry => SysSig(op: .FsNextEntry, params: tys2(i64_ty, buf), ret: i64_ty),
+        .FsCloseDir => SysSig(op: .FsCloseDir, params: tys1(i64_ty), ret: i64_ty),
+        .FsLstat => SysSig(op: .FsLstat, params: tys2(string_ty, stat_buf), ret: i64_ty),
+        .FsTruncate => SysSig(op: .FsTruncate, params: tys2(i64_ty, u64_ty), ret: i64_ty),
+        .FsSync => SysSig(op: .FsSync, params: tys1(i64_ty), ret: i64_ty),
+        .FsCwd => SysSig(op: .FsCwd, params: tys1(buf), ret: i64_ty),
+        .FsCanonical => SysSig(op: .FsCanonical, params: tys2(string_ty, buf), ret: i64_ty),
+        .FsReadLink => SysSig(op: .FsReadLink, params: tys2(string_ty, buf), ret: i64_ty),
+        .FsSymlink => SysSig(op: .FsSymlink, params: tys2(string_ty, string_ty), ret: i64_ty),
+        .FsSetMode => SysSig(op: .FsSetMode, params: tys2(string_ty, u32_ty), ret: i64_ty),
+        .FsSetModified => SysSig(op: .FsSetModified, params: tys2(string_ty, i64_ty), ret: i64_ty),
+        .NetConnect => SysSig(op: .NetConnect, params: tys2(string_ty, u16_ty), ret: i64_ty),
+        .NetListen => SysSig(op: .NetListen, params: tys2(string_ty, u16_ty), ret: i64_ty),
+        .NetLocalPort => SysSig(op: .NetLocalPort, params: tys1(i64_ty), ret: i64_ty),
+        .NetAccept => SysSig(op: .NetAccept, params: tys1(i64_ty), ret: i64_ty),
+        .NetSend => SysSig(op: .NetSend, params: tys2(i64_ty, string_ty), ret: i64_ty),
+        .NetRecv => SysSig(op: .NetRecv, params: tys2(i64_ty, buf), ret: i64_ty),
+        .NetClose => SysSig(op: .NetClose, params: tys1(i64_ty), ret: i64_ty),
+        .NetShutdown => SysSig(op: .NetShutdown, params: tys2(i64_ty, u32_ty), ret: i64_ty),
+        .NetSetTimeouts => SysSig(op: .NetSetTimeouts, params: tys3(i64_ty, u64_ty, u64_ty), ret: i64_ty),
+        .NetPeer => SysSig(op: .NetPeer, params: tys2(i64_ty, buf), ret: i64_ty),
+        .ProcLaunch => {
+            strs := tys.intern(.Slice(true, string_ty));
+            SysSig(op: .ProcLaunch, params: tys5(strs, strs, string_ty, string_ty, u32_ty), ret: i64_ty)
+        }
+        .ProcWriteIn => SysSig(op: .ProcWriteIn, params: tys2(i64_ty, string_ty), ret: i64_ty),
+        .ProcCloseIn => SysSig(op: .ProcCloseIn, params: tys1(i64_ty), ret: i64_ty),
+        .ProcReadOut => SysSig(op: .ProcReadOut, params: tys2(i64_ty, buf), ret: i64_ty),
+        .ProcWait => SysSig(op: .ProcWait, params: tys1(i64_ty), ret: i64_ty),
+        .ProcKill => SysSig(op: .ProcKill, params: tys1(i64_ty), ret: i64_ty),
+        .ProcTryWait => SysSig(op: .ProcTryWait, params: tys1(i64_ty), ret: i64_ty),
+        .EnvArgs => SysSig(op: .EnvArgs, params: none, ret: tys.intern(.Slice(true, string_ty))),
+        .EnvVar => SysSig(op: .EnvVar, params: tys1(string_ty), ret: tys.optional(string_ty)),
+        .EnvExit => SysSig(op: .EnvExit, params: tys1(u8_ty), ret: unit),
+        .ThreadSpawn => SysSig(op: .ThreadSpawn, params: tys2(raw, raw), ret: i64_ty),
+        .ThreadJoin => SysSig(op: .ThreadJoin, params: tys1(i64_ty), ret: i64_ty),
+        .ThreadDetach => SysSig(op: .ThreadDetach, params: tys1(i64_ty), ret: i64_ty),
+        .ThreadYield => SysSig(op: .ThreadYield, params: none, ret: unit),
+        .FutexWait => SysSig(op: .FutexWait, params: tys3(tys.ptr(false, u32_ty), u32_ty, i64_ty), ret: i64_ty),
+        .FutexWake => SysSig(op: .FutexWake, params: tys2(tys.ptr(false, u32_ty), u32_ty), ret: i64_ty),
+        .CpuCount => SysSig(op: .CpuCount, params: none, ret: u32_ty),
+        .SysWrite => SysSig(op: .SysWrite, params: tys2(tys.int(true, 32), string_ty), ret: unit),
+        .TermSize => SysSig(op: .TermSize, params: tys1(tys.int(true, 32)), ret: i64_ty),
+    }
+}
+
+/// A system operation of the core library (`SysOp`), called as `@name(..)`.
+sys_intrinsic :: fn(cx: ^FnCx, name: string, sig: SysSig, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+    if args.len is not sig.params.len {
+        cx.error(span, str.format("`@{}` takes {} argument(s)", name, sig.params.len));
+        return error_expr(cx.s, span)
+    }
+    vals := list(Expr);
+    for i in 0..args.len {
+        .Positional(e) := args[i].kind else return error_expr(cx.s, span);
+        if sig.op is .ThreadSpawn and i is 0 {
+            vals.push(cx.thread_entry_arg(&e)^);
+            continue
+        }
+        t := sig.params[i];
+        v := cx.expr(&e, t);
+        vals.push(cx.coerce(v, t)^)
+    }
+    return tir.mk(sig.ret, .Builtin(.Sys(sig.op), vals.items), span)
+}
+
+/// The entry function of a spawned thread: a plain function `^fn(arg: rawptr) needs Sys`
+/// (§19.6); a typed `^T` argument has the same representation as `rawptr`.
+thread_entry_arg :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
+    tys := &cx.s.tys;
+    v := cx.expr(e, null);
+    vt := cx.infer.resolve(cx.s, v.ty);
+    ok := false;
+    if .FnPtr(sig) := tys.kind(vt) {
+        ok = sig.params.len is 1 and tys.kind(sig.params[0]) in (.Rawptr, .Ptr(_)) and tys.is_unit(sig.ret) and not sig.win64;
+        sys := cx.s.sys_effect();
+        for x in sig.effects.effects {
+            if s? := sys {
+                if x.eff is not s { ok = false }
+            } else {
+                ok = false
+            }
+        }
+    }
+    if not ok and not tys.is_error(vt) {
+        cx.error(e.span, str.format("a thread runs a `^fn(arg: rawptr) needs Sys` with the C calling convention, not `{}`", cx.show(vt)))
+    }
+    return v
+}
+
+/// The positional arguments, each checked against and coerced to the matching type of `tys`;
+/// `null` when one is missing or not positional.
+coerced_args :: fn(cx: ^FnCx, tys: []const Ty, args: []const ast.Arg) -> ?[]Expr needs Load {
+    vals := list(Expr);
+    for i in 0..tys.len {
+        if i >= args.len { return null }
+        .Positional(e) := args[i].kind else return null;
+        v := cx.expr(&e, tys[i]);
+        vals.push(cx.coerce(v, tys[i])^)
+    }
+    return vals.items
+}
+
+/// The heap primitives behind the core library's allocator (`@alloc_tag`, `@alloc_check`,
+/// `@heap_alloc`, `@heap_free`, `@heap_remap`).
+heap_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+    tys := &cx.s.tys;
+    usize_ty := tys.usize_ty();
+    bytes := tys.intern(.ManyPtr(false, tys.int(false, 8)));
+    params := empty_slice(Ty);
+    op: tir.Builtin = .HeapFree;
+    ty := tys.unit();
+    match name {
+        "alloc_tag" => "alloc_check" => {
+            raw := tys.intern(.Rawptr);
+            u32_ty := tys.int(false, 32);
+            l := list(Ty);
+            for t in [6]Ty(bytes, raw, raw, tys.string_ty(), u32_ty, u32_ty) { l.push(t) }
+            params = l.items;
+            op = if name is "alloc_tag" { .AllocTag } else { .AllocCheck }
+        }
+        "heap_alloc" => {
+            params = tys2(usize_ty, usize_ty);
+            op = .HeapAlloc;
+            ty = tys.optional(bytes)
+        }
+        "heap_remap" => {
+            l := list(Ty);
+            for t in [4]Ty(bytes, usize_ty, usize_ty, usize_ty) { l.push(t) }
+            params = l.items;
+            op = .HeapRemap;
+            ty = tys.optional(bytes)
+        }
+        _ => { params = tys3(bytes, usize_ty, usize_ty) }
+    }
+    vals := cx.coerced_args(params, args) or return error_expr(cx.s, span);
+    return tir.mk(ty, .Builtin(op, vals), span)
+}
+
+/// `@copy_elems(dst, src)`: the element copy behind the core library's lists and
+/// `copy_from`, which the back ends make one block copy. The lengths must be equal (the
+/// callers make sure of it).
+copy_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+    tys := &cx.s.tys;
+    if args.len is 2 and .Positional(d) := args[0].kind and .Positional(s) := args[1].kind {
+        dv := cx.expr(&d, null);
+        if .Slice(false, elem) := tys.kind(cx.infer.resolve(cx.s, dv.ty)) {
+            st := tys.slice(true, elem);
+            sv := cx.coerce(cx.expr(&s, st), st);
+            vals := list(Expr);
+            vals.push(dv^);
+            vals.push(sv^);
+            return tir.mk(tys.unit(), .Builtin(.CopyElems, vals.items), span)
+        }
+    }
+    cx.error(span, "`@copy_elems` takes a slice and a slice of the same element type: `@copy_elems(dst, src)`");
+    return error_expr(cx.s, span)
+}

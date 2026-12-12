@@ -87,7 +87,6 @@ Parser :: struct {
     /// expression are read as that name, so one mistake gives one error.
     kw_names: List(syntax.Keyword),
     /// Whether the body of the handler clause last parsed began with a block-like form.
-    item_block_like: bool = false,
     /// The `and` or `or` whose capture body is being parsed: the body continues its
     /// chain, so the other word is mixing (§10.4).
     capture_chain: ?ast.BinOp = null,
@@ -430,11 +429,124 @@ parse_file_items :: fn(p: ^Parser) -> []ast.Item needs Alloc {
         }
         if item! := p.parse_item() {
             items.push(item);
-            p.end_member(null, false, "the declaration")
         } else {
             p.recover_to_declaration()
         }
         if p.pos is before { _ = p.bump() }
     }
     return items.items
+}
+
+// ----- separators and recovery -----
+
+/// Ends a member of a braced list, a declaration or an element: at `sep` (consumed) or
+/// before a closing bracket, or without a separator after one whose first token began a
+/// block-like form (`block_like`) and whose last was its `}` (A.7 rule 8).
+end_member :: fn(p: ^Parser, sep: syntax.Punct, block_like: bool, what: string) needs Alloc {
+    if p.eat(sep) { return }
+    if p.kind() in (.Eof, .Punct(.RBrace), .Punct(.RParen), .Punct(.RBracket)) { return }
+    if block_like and p.after_brace() {
+        if continues_only(p.kind()) {
+            _ = p.stray_operator();
+            p.recover_element()
+        }
+        return
+    }
+    _ = p.fail(p.span(), str.format("expected `{}` after {}, found {}", syntax.punct_text(sep), what, syntax.describe(p.kind())));
+    p.recover_element()
+}
+
+/// Whether a token of this kind continues an expression and cannot begin one: an infix
+/// or postfix operator, or an assignment. After an element that ended at its `}`, it is
+/// a stray operator (A.7 rule 8). A token that can begin an element is not among them:
+/// `-`, `&`, `~`, `?` and `^` (`?u8(x)`, a type), and `..` and `..=` (a range).
+continues_only :: fn(k: syntax.TokenKind) -> bool {
+    if can_begin_expr(k) or k in (.Punct(.DotDot), .Punct(.DotDotEq)) { return false }
+    return k in (.Keyword(.And), .Keyword(.Or)) or binary_follows(k) or assign_op(k) is not null
+}
+
+/// Reports an operator after an element that ended at its `}` (A.7 rule 8).
+stray_operator :: fn(p: ^Parser) -> Abort needs Alloc {
+    return p.fail(
+        p.span(),
+        "an element that begins with `if`, `match`, a loop or a block ends at its `}` and takes no operators after it; to use its value, parenthesize it: `(if c { a } else { b }) + 1` (§2.8)",
+    )
+}
+
+/// Whether the last token consumed is a `}`.
+after_brace :: fn(p: ^const Parser) -> bool => p.pos > 0 and p.toks[p.pos - 1].kind is .Punct(.RBrace)
+
+/// Skips the rest of a malformed element or member: through the next `;` or `,` outside
+/// brackets, or to an unmatched closing bracket (not consumed) or the end of the file.
+recover_element :: fn(p: ^Parser) { p.recover_from(p.pos, true) }
+
+/// Like `recover_element`, for an element that began at token `start`: the brackets it
+/// opened and left open are skipped to their ends first, so that an error inside them
+/// does not resume at a `,` or `;` among their contents. Without `comma`, only a `;` ends
+/// the element, as in a block.
+recover_from :: fn(p: ^Parser, start: usize, comma: bool) {
+    // Open brackets of each kind: `(`, `[`, `{`. A closer that matches none of them
+    // belongs to an enclosing construct, and recovery stops before it.
+    open := [3]usize(..0);
+    for t in p.toks[start.min(p.pos)..p.pos] {
+        if k? := opener_kind(t.kind) { open[k] += 1 }
+        if k? := closer_kind(t.kind) { open[k] -|= 1 }
+    }
+    while true {
+        kind := p.kind();
+        if kind is .Eof { return }
+        if k? := opener_kind(kind) {
+            open[k] += 1
+        } else if k? := closer_kind(kind) {
+            if open[k] is 0 { return }
+            open[k] -= 1
+        } else if open[0] + open[1] + open[2] is 0 and (kind is .Punct(.Semi) or (comma and kind is .Punct(.Comma))) {
+            _ = p.bump();
+            return
+        }
+        _ = p.bump()
+    }
+}
+
+/// 0, 1 or 2 for `(`, `[` or `{`.
+opener_kind :: fn(k: syntax.TokenKind) -> ?usize => match k {
+    .Punct(.LParen) => 0,
+    .Punct(.LBracket) => 1,
+    .Punct(.LBrace) => 2,
+    _ => null,
+}
+
+/// 0, 1 or 2 for `)`, `]` or `}`.
+closer_kind :: fn(k: syntax.TokenKind) -> ?usize => match k {
+    .Punct(.RParen) => 0,
+    .Punct(.RBracket) => 1,
+    .Punct(.RBrace) => 2,
+    _ => null,
+}
+
+/// Skips a malformed top-level declaration: to the next token in the first column of its
+/// line, where a declaration presumably starts, since declarations have no separator.
+recover_to_declaration :: fn(p: ^Parser) {
+    _ = p.bump();
+    while not p.at_eof() {
+        if p.in_first_column() and not p.at(.RBrace) { return }
+        _ = p.bump()
+    }
+}
+
+/// Whether the current token begins its line, in the first column.
+in_first_column :: fn(p: ^const Parser) -> bool {
+    lo := p.lo();
+    if lo is 0 { return true }
+    // A line feed, or a carriage return and line feed, directly before the token.
+    return has_offset(p.joined_lines, lo - 1) or (lo >= 2 and has_offset(p.joined_lines, lo - 2))
+}
+
+/// Whether the sorted offsets `xs` include `x`.
+has_offset :: fn(xs: []const u32, x: u32) -> bool => xs.binary_search(x).found
+
+/// Whether a line terminator lies in the bytes `lo..hi`.
+line_break_in :: fn(p: ^const Parser, lo, hi: u32) -> bool {
+    i := p.joined_lines.binary_search(lo).at;
+    return if o? := p.joined_lines.get(i) { o < hi } else { false }
 }
