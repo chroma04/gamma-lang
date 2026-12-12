@@ -26,6 +26,20 @@ fine :: fn(c: bool, e: E) -> i32 {
     (match e { .A => 1, .B => 2 }) * a + id(({ 3 }) - 1)
 }
 
+// A token that can begin an element begins the next one: `?i32(m)` is a conversion and
+// `-m` a negation, not operators applied to the loop.
+next_optional :: fn(n: i32) -> ?i32 {
+    m := n;
+    for i in 0..3 { m += i }
+    ?i32(m)
+}
+
+next_negation :: fn(n: i32) -> i32 {
+    m := n;
+    while m > 10 { m -= 10 }
+    -m
+}
+
 E :: enum { A, B }
 
 id :: fn(x: i32) -> i32 => x

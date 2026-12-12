@@ -121,6 +121,9 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
         match_body := false;
         txt: string = "";
         prev_kind := if p? := prev { toks[p].kind } else { TokenKind.Eof };
+        // An element that ends at a `}` takes no operators after it (§2.8), so an operator
+        // that can be a prefix is one there: `for … { … }` then `-x` or `?u8(x)`.
+        operand_before := ends and not is_punct(prev_kind, .RBrace);
         if t.kind in (.Punct(.Semi), .Punct(.Comma), .Punct(.LBrace), .Punct(.RBrace), .Punct(.FatArrow), .Punct(.Assign), .Punct(.ColonColon), .Punct(.ColonEq)) {
             colon_at = null
         }
@@ -210,8 +213,9 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                 }
                 .Question => .Caret => {
                     // Postfix after an operand, prefix otherwise.
-                    tb = ends;
-                    ta = not ends
+                    tb = operand_before;
+                    ta = not operand_before;
+                    ends = operand_before
                 }
                 .Bang => {
                     if not ends {
@@ -226,7 +230,7 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                     }
                 }
                 .Minus => .Amp => .Tilde => {
-                    ta = not ends;
+                    ta = not operand_before;
                     ends = false
                 }
                 .At => .Hash => { ends = false }

@@ -46,7 +46,10 @@ test "unary and postfix operators are tight" {
     check("v = x ? + 1\nw = y ! + 1\n", "v = x? + 1\nw = y! + 1\n");
     check("return - 1\n", "return -1\n");
     check("f(-1, - x, ! e)\n", "f(-1, -x, !e)\n");
-    check("return ! . NotFound\n", "return !.NotFound\n")
+    check("return ! . NotFound\n", "return !.NotFound\n");
+    // After an element that ends at its `}`, they begin the next element.
+    check("for i in 0..3 { m += i }\n? i32(m)\n", "for i in 0..3 { m += i }\n?i32(m)\n");
+    check("while m > 9 { m -= 9 }\n- m\n", "while m > 9 { m -= 9 }\n-m\n")
 }
 
 test "ranges and dots are tight" {

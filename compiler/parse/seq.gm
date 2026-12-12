@@ -29,12 +29,11 @@ end_member :: fn(p: ^Parser, sep: ?syntax.Punct, block_like: bool, what: string)
 
 /// Whether a token of this kind continues an expression and cannot begin one: an infix
 /// or postfix operator, or an assignment. After an element that ended at its `}`, it is
-/// a stray operator (A.7 rule 8). `-`, `&`, `~`, `!`, `..`, `.`, `(` and `[` can begin
-/// an element, so they are not among them.
+/// a stray operator (A.7 rule 8). A token that can begin an element is not among them:
+/// `-`, `&`, `~`, `?` and `^` (`?u8(x)`, a type), and `..` and `..=` (a range).
 continues_only :: fn(k: syntax.TokenKind) -> bool {
-    if k in (.Keyword(.And), .Keyword(.Or), .Punct(.Question), .Punct(.Caret)) { return true }
-    if k in (.Punct(.Minus), .Punct(.Amp), .Punct(.Tilde), .Punct(.DotDot), .Punct(.DotDotEq)) { return false }
-    return binary_follows(k) or assign_op(k) is not null
+    if can_begin_expr(k) or k in (.Punct(.DotDot), .Punct(.DotDotEq)) { return false }
+    return k in (.Keyword(.And), .Keyword(.Or)) or binary_follows(k) or assign_op(k) is not null
 }
 
 /// Reports an operator after an element that ended at its `}` (A.7 rule 8).
