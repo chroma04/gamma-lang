@@ -1,0 +1,19 @@
+// Structs containing `#simd` fields keep vector alignment and value semantics (§5.12).
+
+F4 :: #simd [4]f64
+
+Body :: struct {
+    pos: F4,
+    vel: F4,
+    mass: f64,
+}
+
+step :: fn(b: ^Body, dt: f64) {
+    b.pos += b.vel * F4(..dt)
+}
+
+main :: fn() needs Out {
+    b := Body(pos: F4(1, 2, 3, 4), vel: F4(0.5, 1.0, 1.5, 2.0), mass: 2.0);
+    step(&b, 2.0);
+    print("{} {} {}\n", @align_of(Body), b.pos.reduce_sum(), b.pos.sqrt()[3])
+}

@@ -1,0 +1,58 @@
+# Settled Design Decisions
+
+Do not re-litigate these without explicit user direction. Rationale contributors need lives
+in `gamma-spec.md` Appendix C and `docs/design/`.
+
+## Architecture
+- **Stay on C backend + shared LIR (no LLVM backend):** C gives portable ABI/FFI, cross-targets
+  (x86-64, aarch64, s390x, Windows MinGW, WASI, freestanding), Fil-C Safe mode, and top-tier
+  optimization (Clang `-O3` / GCC) without a multi-hundred-MB LLVM dependency. Shared LIR
+  (`compiler/lir/`) keeps interpreter and C codegen semantically aligned.
+- **Self-hosted C seed bootstrap:** Rust reference implementation retired (`rust-reference-final`).
+  `bootstrap/seed/` holds the compiler's own split C units so building requires only `cc`.
+- **Two backends must agree:** C (default for `run`/`build`/`test`/`bench`) and interpreter
+  (`--backend=interp`, `repl`). Any observable difference (outside `backlog.md` allowed list)
+  is a bug.
+
+## Language design (settled)
+- **No shadowing:** local/parameter shadowing is a compile error everywhere (including nested
+  blocks, loops, and patterns).
+- **Explicit conversions & equality:** `is`/`is not`, `and`/`or`/`not`; no `==`/`!=`/`&&`/`||`/`!`.
+  No implicit numeric casts, no `as`; lossless `T(x)` vs explicit `.to`/`.wrap`/`.checked`/`.sat`.
+  `usize` != `u64` (32-bit target portability).
+- **No user-defined traits/interfaces (§16.9):** generics use closed `where` predicates
+  (`Eq`, `Ord`, `Int`, `Float`, `Plain`, `Num`). Dynamic polymorphism uses `fn` params,
+  vtable structs of `^fn`, or effect handlers.
+- **0.6.0 syntax:** `;` sequences expressions, `,` separates lists, newlines are whitespace;
+  `enum` (tagged) + `union` (C untagged, `#c_union` removed); `or`/`and` on `?T`/`E!T`;
+  `p?`/`p!` patterns; single bare-name pattern semantics; `const N: usize` compile-time value
+  parameters; anonymous structs; type functions; `resume(k, v)`; `@target`.
+- **Effects & handlers:** `needs A + B`, `needs not` for pure foreign functions; ops always
+  qualified except bare `yield`; `fn` ops may declare constant default results (§12.1);
+  `defer` may perform only `fn` ops (a helper `needs Env` could `exit`, §8.8).
+- **Memory safety without a borrow checker:** compile-time must-analysis for dead values
+  (§15.6–§15.7, `#tied`/`#invalidates`, constant bounds §7.9) + may-mode lints + Fil-C
+  `--mode=safe` for runtime memory safety. No ownership/borrow checker and no stdlib handle
+  pool (use guide idioms).
+- **Errors & allocation:** OOM performs `Alloc.exhausted` (traps by default; `out_of_memory`
+  recovers, §15.2) rather than making every allocation return `E!T`. Postfix `?`/`!` always
+  traps (`try` propagates and lifts into wider enum errors).
+
+## Standard library policy (§22)
+- Closed nine-domain scope (all nine have tested reference examples in `examples/`). Admit
+  new modules or APIs only with concrete recurring evidence.
+- `HashMap` lives in `std/collections/hash_map` (backed by `lib/core/map.gm` for the test
+  runner's allocation tracker); sorted map is `std/collections/ordered_map`.
+
+## Explicitly rejected proposals (do not re-propose)
+- **Struct-typed error lifting / `!.V` through struct fields** (spec §10.6, C.8).
+- **`x or null` flattening `??S` -> `?S`** (breaks uniform per-type semantics, §16.1).
+- **`--cpu` CLI flag** (use `CFLAGS=-march=...` or `[profile]` `cflags`).
+- **Default forwarding clause on partial handlers** (emit a fix-it instead).
+- **Automatic `fn(sink)` format args / splitting `gamma-spec.md`** (insufficient evidence).
+- **Relational generic constraints** (e.g. `where A == B`).
+- **Implicit destructors / RAII** (explicit `defer`/`errdefer` is core to Gamma).
+- **Mutable `make(bool|string, n)`** (`make` is uninitialized plain storage; use `make_fill`).
+- **`getpid` or process-global `setenv` in `std`** (use `Rand` for unique names; `SpawnOptions.env`
+  for child processes).
+- **Nested-line variant shorthand at start of line** (use `T.V(...)`, §2.8).

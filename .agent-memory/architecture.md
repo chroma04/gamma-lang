@@ -1,0 +1,70 @@
+# Compiler & Runtime Internals
+
+Supplements `docs/architecture.md` (which must name every `compiler/` module). Records only
+non-obvious mechanics needed to modify the compiler safely.
+
+## Pipeline & module boundaries
+- `compiler/` builds `gamma` (package `gammac`). `main.gm` dispatches; `driver/` handles CLI
+  flags, native builds, toolchain detection, runtime/unit/run caches.
+- Front end: `syntax/` -> `parse/{parser,expr,stmt,lits,items,types,pattern}.gm` -> `ast/` ->
+  `load/` (`core.gm` loads multi-file `lib/core`, `roots.gm` locates std/core/runtime) ->
+  `sema/` (decls, layouts, `program.gm` backend view) -> `check/` -> `tir/` -> `eval/`.
+- Back ends are decoupled leaves: `interp/`, `repl/`, and `testing/` do not import `cgen/`.
+  Both back ends lower function bodies from LIR (`compiler/lir/{lower,lower_ctrl,lower_pat}.gm`);
+  inspect lowering with `gamma lir FILE`.
+- `lir/lower.gm` `escape` (`Tir` escapes) is NOT dead: generic checking can leave expressions
+  that interp rejects at runtime and cgen reports as unsupported without breaking compilation.
+
+## Checker (`compiler/check/`, `compiler/sema/`)
+- `FnCx` (`check/func.gm`) represents one outermost function body, embedding `using cur: Frame`
+  as its first field. Nested lambdas/clauses swap `cur` via `enter_fn`/`exit_fn`. Scopes are
+  shared; `scope_depths` tracks frame ownership and cross-frame reads become `Upvar(levels)`.
+- Literal inference queues coercion obligations checked in `finalize.gm`; `FnCx.settle`
+  resolves literal variables early at spec §6.1 sites (`@type_of`, atomics, `print`, `with &x`,
+  `expect_eq`, literal-only generic args).
+- Generic layout intrinsics (`@size_of`, `@align_of`, `@offset_of`) MUST defer via TIR
+  `.SizeOf` / `.OffsetOf` when `tys.has_param(t)` and resolve during monomorphization in
+  `check/program.gm` (monomorphization clones generic bodies; depth limit 256).
+- Generic handler declarations live in `check/handler_decls.gm` (`HandlerTemplate`, cached in
+  `Sema.handler_instances`; concrete declarations win over generic templates).
+- Spreads (`spread.gm`, `ArgBinder`): once any spread appears, all args bind to temps in
+  written order; `finish_call` hoists indirect callees / receivers.
+- Post-check body analyses (`check/program.gm` order): `check_escapes`,
+  `check_dangling_addresses`, `check_dead_values` (`dead.gm`, `dead_domain.gm`,
+  `dead_contract.gm` — `dv_`/`Dv` prefix, type-safe `DvAnchor`, §15.6–§15.7),
+  `check_continuations`.
+
+## Interpreter (`compiler/interp/`)
+- Translates LIR -> `Ins` (`vm_lir{,_inst,_ctrl,_place}.gm`) -> 16-byte `Bc` (`bc.gm`) ->
+  register VM dispatch (`vm.gm`, `vm_call.gm`, `vm_slow.gm`, `memory.gm`, `frames.gm`,
+  `fiber.gm`). Keep `vm_run` untouched (sensitive to `GM_LONG_FN` / codegen budget).
+
+## C back end (`compiler/cgen/`)
+- `names.gm`: content-stable C symbols (`gm_f_<name>_<hash>`).
+- `units.gm`: splits large builds by owning file into cached object units + `DATA_GROUPS`
+  data units; shares small/inline functions. Every declaration in `parts.data` MUST be a
+  single line starting with `static `, `extern `, `#`, or `static inline `.
+- `lirc{,_ctrl,_split}.gm`: translates LIR to C, segmenting long instruction lists into
+  blocks and outlining huge functions (`outline.gm`).
+- `consts.gm`: emits immutable `static const` arrays/structs (in topological order, with
+  `typedef`s in `consts.types` for mixed byte+pointer constants) so C optimizers constant-fold
+  and devirtualize vtables; falls back to `gm_init_consts` for `GM_PTR_TAG` relocs, unaligned
+  relocs, cycles, and mutable `gm_g*` globals.
+- `spec.gm` + `lirc.gm` + `calls.gm`: specializes direct calls inside single-handler `with`
+  bodies (both handler literals and `handler E for T` declarations) in non-Debug builds, and
+  elides `gm_unw` checks via `may_unwind_spec` when no handler clause can exit.
+- `calls.gm`: `call_indirect` applies `GM_PTR_UNTAG` ONLY on the tagged branch of `hidden`
+  calls; plain indirect calls invoke `p` directly so constant function pointers devirtualize.
+- `types.gm`: `field_cty` returns `null` for `#simd` arrays so mirror structs preserve vector
+  alignment instead of falling back to unaligned plain C arrays.
+
+## Core, runtime, tools, bootstrap
+- `lib/core/`: multi-file prelude + `list.gm`, `map.gm`, `slice.gm`. Allowed to use
+  core-only intrinsics (`@heap_*`, `@alloc_tag`/`@alloc_check`, `@copy_elems`).
+- `runtime/gm_rt.{h,c}`: `gm_rt.c` amalgamates 12 `rt_*.c` files (expanded by
+  `driver/native.gm:read_runtime_c` for single-TU / `--emit-c` builds).
+- `gamma lsp`: `lsp/supervisor.gm` supervises `gamma lsp --worker` and restarts on trap.
+  `ide/` reuses `load.Loader.parsed` (no double parse).
+- `gamma test/bench --backend=interp`: re-executes `gamma` with hidden `--run-test=j`.
+- `bootstrap/seed/`: hash-named C units of the compiler itself, adopted via
+  `GAMMA_UNIT_OBJECTS` during `bootstrap/build.sh`.

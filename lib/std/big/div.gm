@@ -117,14 +117,82 @@ pub div_rem :: fn(z: ^Int, b: Int, r: ^Int) needs Alloc {
     return
 }
 
+// Exact single-limb quotient `floor(u / b)` when `u.len == b.len >= 2` and `u >= b`.
+// Estimates `qhat` from the top two normalized limbs (so `q <= qhat <= q + 1`) and
+// verifies `qhat * b <= u` from the most significant limb down, stopping as soon as the
+// running remainder proves the inequality (typically in 2-3 limbs).
+div_same_len :: fn(u, b: []const u64) -> u64 {
+    n := b.len;
+    s := @clz(b[n - 1]);
+    up :: fn(x: []const u64, i: usize) -> u64 {
+        if s is 0 { return x[i] }
+        if i is 0 { return x[0] <<% s }
+        return (x[i] <<% s) | (x[i - 1] >> (64 - s))
+    };
+    uh_hi: u64 = if s is 0 { 0 } else { u[n - 1] >> (64 - s) };
+    base := u128(1) << 64;
+    vtop := u128(up(b, n - 1));
+    vnext := u128(up(b, n - 2));
+    num := (u128(uh_hi) << 64) | u128(up(u, n - 1));
+    qhat := num / vtop;
+    rhat := num % vtop;
+    unext := u128(up(u, n - 2));
+    while qhat >= base or qhat * vnext > ((rhat << 64) | unext) {
+        qhat -= 1;
+        rhat += vtop;
+        if rhat >= base { break }
+    }
+    // Check `qhat * b <= u` from top limb down. At step `i`, `rem` is the exact excess
+    // `(u[i..n] - qhat * b[i..n])`. Once `rem >= qhat`, `rem * B^i >= qhat * B^i > qhat * b[0..i]`.
+    rem: u128 = 0;
+    i := n;
+    while i > 0 {
+        i -= 1;
+        lhs := (rem << 64) | u128(u[i]);
+        rhs := qhat * u128(b[i]);
+        if lhs < rhs { return (qhat - 1).wrap(u64) }
+        rem = lhs - rhs;
+        if rem >= qhat { return qhat.wrap(u64) }
+    }
+    return qhat.wrap(u64)
+}
+
 /// Makes `z` the quotient `z / b`, truncated toward zero. Dividing by zero traps.
 pub div :: fn(z: ^Int, b: Int) needs Alloc {
     if b.limbs.len is 0 { trap("std/big: division by zero") }
+    neg_res := z.negative is not b.negative;
+    if z.limbs.len < b.limbs.len {
+        z.limbs.clear();
+        z.negative = false;
+        return
+    }
+    if b.limbs.len is 1 {
+        _ = div_limb(z, b.limbs[0]);
+        z.negative = if z.limbs.len is 0 { false } else { neg_res };
+        return
+    }
+    if z.limbs.len is b.limbs.len and b.limbs.ptr is not z.limbs.ptr {
+        c := mag_cmp(z.limbs.items, b.limbs.items);
+        if c < 0 {
+            z.limbs.clear();
+            z.negative = false;
+            return
+        }
+        q := if c is 0 { u64(1) } else { div_same_len(z.limbs.items, b.limbs.items) };
+        z.limbs.clear();
+        if q > 0 {
+            z.limbs.push(q);
+            z.negative = neg_res
+        } else {
+            z.negative = false
+        }
+        return
+    }
     d := divisor(z, b, null);
     defer d.copy.deinit();
     q := empty(z.alloc);
     divrem_mag(&z.limbs, d.limbs, &q);
-    replace(z, q, z.negative is not b.negative);
+    replace(z, q, neg_res);
     return
 }
 

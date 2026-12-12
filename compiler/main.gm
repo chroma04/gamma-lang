@@ -85,8 +85,7 @@ commands:
   repl    interactive read-eval-print loop on the interpreter: gamma repl [--quiet] [file]
           (loads the file's declarations)
   lsp     run the language server on standard input and output
-  primer  print a short briefing on the language and the tool, for a programmer or a
-          coding agent starting on Gamma code
+  primer  print a compact language and tool reference for coding agents
   spec    print the language specification's contents, a section (gamma spec 12.3), or
           the lines that contain a text (gamma spec --search TEXT)
   help    print this message

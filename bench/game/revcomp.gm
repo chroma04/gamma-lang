@@ -55,6 +55,28 @@ write_lines :: fn(p: ^Part) needs Sys {
     }
 }
 
+V16 :: #simd [16]u8
+REV16 :: V16(15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0)
+LUT_LO :: lut_half(0)
+LUT_HI :: lut_half(16)
+
+lut_half :: fn(base: u8) -> V16 {
+    t := [16]u8(..0);
+    for k in 0..16 {
+        code := base + k.wrap(u8);
+        if code >= 1 and code <= 26 { t[k] = COMPLEMENT[64 + usize(code)] }
+    }
+    return V16(t)
+}
+
+/// Reverses and complements 16 ASCII base bytes in parallel using `swizzle`.
+#inline
+revcomp16 :: fn(v: V16) -> V16 {
+    idx := v & V16(..31);
+    comp := LUT_LO.swizzle(idx) | LUT_HI.swizzle(idx -% V16(..16));
+    return comp.swizzle(REV16)
+}
+
 /// A part of one sequence reversed in place: the bases `from..to` of `body` (bases in
 /// lines of LINE and a line feed) swapped with their mirror images, both complemented.
 Swap :: struct {
@@ -72,22 +94,44 @@ swap_bases :: fn(p: ^Swap) needs Sys {
     body := p.body;
     f := at(p.from);
     e := at(p.n - 1 - p.from);
+    fc := f % (LINE + 1);
+    ec := e % (LINE + 1);
     left := p.to - p.from;
     while left > 0 {
         // A run that crosses no line feed at either end.
-        m := (LINE - f % (LINE + 1)).min(e % (LINE + 1) + 1).min(left);
+        m := (LINE - fc).min(ec + 1).min(left);
         front := body[f..f + m];
         back := body[e + 1 - m..e + 1];
-        for j in 0..m {
+        j: usize = 0;
+        while j + 16 <= m {
+            vf := V16.load(front[j..]);
+            vb := V16.load(back[m - 16 - j..]);
+            revcomp16(vb).store(front[j..]);
+            revcomp16(vf).store(back[m - 16 - j..]);
+            j += 16
+        }
+        while j < m {
             x := front[j];
             front[j] = COMPLEMENT[back[m - 1 - j]];
-            back[m - 1 - j] = COMPLEMENT[x]
+            back[m - 1 - j] = COMPLEMENT[x];
+            j += 1
         }
         left -= m;
         f += m;
         e -%= m;
-        if f % (LINE + 1) is LINE { f += 1 }
-        if left > 0 and e % (LINE + 1) is LINE { e -= 1 }
+        fc += m;
+        if fc is LINE {
+            f += 1;
+            fc = 0
+        }
+        if left > 0 {
+            if ec + 1 is m {
+                e -= 1;
+                ec = LINE - 1
+            } else {
+                ec -= m
+            }
+        }
     }
 }
 

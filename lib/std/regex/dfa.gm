@@ -60,6 +60,8 @@ Dfa :: struct {
     // they skip, and stop skipping if the runs are short.
     skip_state: u32,
     skip: [256]u8,
+    skip_count: u8,
+    skip_bytes: [3]u8,
     skip_pays: bool,
     exits: usize,
     skipped: usize,
@@ -73,14 +75,14 @@ Dfa :: struct {
 }
 
 no_dfa :: fn() -> Dfa {
-    return Dfa(cut: false, trans: empty_slice(u32), flags: empty_slice(u8), first: empty_slice(u32), count: empty_slice(u32), pool: empty_slice(u32), pool_len: 0, nstates: 0, table: empty_slice(u32), start: UNKNOWN, skip_state: UNKNOWN, skip: [256]u8(..0), skip_pays: false, exits: 0, skipped: 0, dense: empty_slice(u32), sparse: empty_slice(u32), len: 0, stack: empty_slice(u32), resets: 0)
+    return Dfa(cut: false, trans: empty_slice(u32), flags: empty_slice(u8), first: empty_slice(u32), count: empty_slice(u32), pool: empty_slice(u32), pool_len: 0, nstates: 0, table: empty_slice(u32), start: UNKNOWN, skip_state: UNKNOWN, skip: [256]u8(..0), skip_count: 0, skip_bytes: [3]u8(..0), skip_pays: false, exits: 0, skipped: 0, dense: empty_slice(u32), sparse: empty_slice(u32), len: 0, stack: empty_slice(u32), resets: 0)
 }
 
 new_dfa :: fn(cut: bool, n, stride: usize) -> Dfa needs Alloc {
     cap := (DFA_TABLE / stride).max(DFA_MIN_STATES).min(DFA_MAX_STATES);
     slots: usize = 1;
     while slots < 2 * cap { slots *= 2 }
-    d := Dfa(cut: cut, trans: make(u32, cap * stride), flags: make(u8, cap), first: make(u32, cap), count: make(u32, cap), pool: make(u32, (cap * 8).max(4 * n)), pool_len: 0, nstates: 0, table: make(u32, slots), start: UNKNOWN, skip_state: UNKNOWN, skip: [256]u8(..0), skip_pays: false, exits: 0, skipped: 0, dense: make(u32, n), sparse: make(u32, n), len: 0, stack: make(u32, 2 * n + 2), resets: 0);
+    d := Dfa(cut: cut, trans: make(u32, cap * stride), flags: make(u8, cap), first: make(u32, cap), count: make(u32, cap), pool: make(u32, (cap * 8).max(4 * n)), pool_len: 0, nstates: 0, table: make(u32, slots), start: UNKNOWN, skip_state: UNKNOWN, skip: [256]u8(..0), skip_count: 0, skip_bytes: [3]u8(..0), skip_pays: false, exits: 0, skipped: 0, dense: make(u32, n), sparse: make(u32, n), len: 0, stack: make(u32, 2 * n + 2), resets: 0);
     d.sparse.fill(0);
     dfa_reset(&d, stride);
     return d
@@ -329,17 +331,62 @@ thrashing :: fn(d: ^Dfa, seen: ^usize, bad: ^usize, last: ^usize, done: usize) -
     return bad^ > 3
 }
 
+// Finds the first byte in `s` equal to `a` or `b`, 32 bytes at a time.
+find_any2 :: fn(s: string, a, b: u8) -> ?usize {
+    V :: #simd [32]u8;
+    va := V(..a);
+    vb := V(..b);
+    i: usize = 0;
+    while i + 32 <= s.len {
+        chunk := V.load(s[i..]);
+        if k? := (chunk.lanes_eq(va) | chunk.lanes_eq(vb)).first() { return i + k }
+        i += 32
+    }
+    while i < s.len {
+        if s[i] is a or s[i] is b { return i }
+        i += 1
+    }
+    return null
+}
+
+// Finds the first byte in `s` equal to `a`, `b`, or `c`, 32 bytes at a time.
+find_any3 :: fn(s: string, a, b, c: u8) -> ?usize {
+    V :: #simd [32]u8;
+    va := V(..a);
+    vb := V(..b);
+    vc := V(..c);
+    i: usize = 0;
+    while i + 32 <= s.len {
+        chunk := V.load(s[i..]);
+        if k? := (chunk.lanes_eq(va) | chunk.lanes_eq(vb) | chunk.lanes_eq(vc)).first() { return i + k }
+        i += 32
+    }
+    while i < s.len {
+        if s[i] is a or s[i] is b or s[i] is c { return i }
+        i += 1
+    }
+    return null
+}
+
 // Fills the skip table for the start state at offset `st` (untagged and not matching),
 // computing its transitions. Returns false if that emptied the cache.
 dfa_skip_table :: fn(re: ^const Regex, d: ^Dfa, prog: []const Inst, st: u32) -> bool {
     resets := d.resets;
+    exits: u32 = 0;
     for b in 0..0x100 {
         byte := b.wrap(u8);
         at := usize(st) + usize(re.classes[byte]);
         if d.trans[at] is UNKNOWN { _ = dfa_next(re, d, prog, st, byte) }
         if d.resets is not resets { return false }
-        d.skip[b] = if d.trans[at] is st { 1 } else { 0 }
+        if d.trans[at] is st {
+            d.skip[b] = 1
+        } else {
+            d.skip[b] = 0;
+            if exits < 3 { d.skip_bytes[exits] = byte }
+            exits += 1
+        }
     }
+    d.skip_count = if exits <= 3 { exits.wrap(u8) } else { 4 };
     d.skip_state = st;
     d.skip_pays = true;
     d.exits = 0;
@@ -379,36 +426,55 @@ dfa_end :: fn(re: ^Regex, s: string, from: usize) -> usize {
     skip_from := if t is cur and d.skip_state is cur and d.skip_pays { cur } else { UNKNOWN };
     end := if t is not cur { from } else { NONE };
     trans := d.trans;
+    classes := &re.classes;
     skip := &d.skip;
+    scount := d.skip_count;
+    sb0 := d.skip_bytes[0];
+    sb1 := d.skip_bytes[1];
+    sb2 := d.skip_bytes[2];
     at := from;
     while at < s.len {
         if cur is skip_from {
             run := at;
-            while at < s.len and skip[s[at]] is 1 { at += 1 }
+            if scount is 1 {
+                if off? := s[at..].index_of(sb0) { at += off } else { at = s.len }
+            } else if scount is 2 {
+                if off? := find_any2(s[at..], sb0, sb1) { at += off } else { at = s.len }
+            } else if scount is 3 {
+                if off? := find_any3(s[at..], sb0, sb1, sb2) { at += off } else { at = s.len }
+            } else {
+                while at < s.len and skip[s[at]] is 1 { at += 1 }
+            }
             if not dfa_skipped(d, at - run) { skip_from = UNKNOWN }
             if at is s.len { break }
         }
-        b := s[at];
-        t = trans[usize(cur) + usize(re.classes[b])];
-        at += 1;
-        if t < TAGGED {
-            cur = t;
-            continue
-        }
-        if t is UNKNOWN {
-            t = dfa_next(re, d, prog, cur, b);
-            // Emptying the cache renumbers the states.
-            if d.resets is not seen { skip_from = UNKNOWN }
-            if thrashing(d, &seen, &bad, &last, at - from) { return GAVE_UP }
+        // Tight inner transition loop while transitions stay untagged and outside skip_from.
+        while at < s.len {
+            b := s[at];
+            t = trans[usize(cur) + usize(classes[b])];
+            at += 1;
             if t < TAGGED {
                 cur = t;
+                if cur is skip_from { break }
                 continue
             }
+            if t is UNKNOWN {
+                t = dfa_next(re, d, prog, cur, b);
+                // Emptying the cache renumbers the states.
+                if d.resets is not seen { skip_from = UNKNOWN }
+                if thrashing(d, &seen, &bad, &last, at - from) { return GAVE_UP }
+                if t < TAGGED {
+                    cur = t;
+                    if cur is skip_from { break }
+                    continue
+                }
+            }
+            if t is GIVE_UP { return GAVE_UP }
+            cur = t & ~TAGGED;
+            if cur is DEAD { return end }
+            end = at;
+            if cur is skip_from { break }
         }
-        if t is GIVE_UP { return GAVE_UP }
-        cur = t & ~TAGGED;
-        if cur is DEAD { return end }
-        end = at
     }
     return end
 }
@@ -593,9 +659,10 @@ pub matches :: fn(re: ^Regex, haystack: string) needs Yield(Match) {
 /// `$$` for a dollar sign. A group that did not take part, or does not exist, is empty.
 pub replace_all :: fn(re: ^Regex, haystack: string, template: string, out: ^List(u8)) needs Alloc {
     last: usize = 0;
-    each_match(re, haystack, template.index_of('$') is not null, fn(m) -> bool {
+    has_ref := template.index_of('$') is not null;
+    each_match(re, haystack, has_ref, fn(m) -> bool {
         out.extend(haystack[last..m.start]);
-        expand(re, haystack, template, out);
+        if has_ref { expand(re, haystack, template, out) } else { out.extend(template) }
         last = m.end;
         return true
     });

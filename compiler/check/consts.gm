@@ -33,7 +33,7 @@ array_length :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> sema.ArrayLen
     on_type := false;
     tir.visit(ex, fn(n: ^Expr) {
         if n.kind is .ValueParam(_) { has_value_param = true }
-        if s.tys.has_param(n.ty) or n.kind in (.SizeOf(_), .IntLimit(_), .TypeName(_), .TypeIs(_)) { on_type = true }
+        if s.tys.has_param(n.ty) or n.kind in (.SizeOf(_), .OffsetOf(_), .IntLimit(_), .TypeName(_), .TypeIs(_)) { on_type = true }
     });
     if on_type and not has_value_param {
         s.error(e.span, "an array length computed from a type parameter is not supported in a type; use a slice, or make the length a compile-time parameter (§16.5)");
@@ -419,6 +419,7 @@ depends_on_params :: fn(s: ^Sema, e: ^Expr) -> bool {
     tir.visit(e, fn(x: ^Expr) {
         if s.tys.has_param(x.ty) or x.kind in (.ValueParam(_), .TypeName(_), .TypeIs(_), .IntLimit(_)) { found = true }
         if .SizeOf(of, _) := x.kind and s.tys.has_param(of) { found = true }
+        if .OffsetOf(of, _) := x.kind and s.tys.has_param(of) { found = true }
     });
     return found
 }

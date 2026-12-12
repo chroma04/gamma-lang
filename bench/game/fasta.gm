@@ -4,7 +4,6 @@
 //!     gamma build --mode=fast fasta.gm && ./fasta 25000000 > out.fa
 
 str :: import "std/str"
-thread :: import "std/thread"
 
 LINE :: 60
 LINES_PER_BLOCK :: 1024
@@ -36,27 +35,28 @@ HOMO_SAPIENS :: [_]Base(
 
 /// Writes `n` bases of `seq` repeated, wrapped to lines of `LINE`.
 repeat :: fn(seq: string, n: usize) needs Out + Alloc {
-    // `seq` twice over, so that any line is one slice of it.
-    twice := make(u8, seq.len * 2);
+    twice := make(u8, seq.len + LINE);
     defer free(twice);
     twice[..seq.len].copy_from(seq);
-    twice[seq.len..].copy_from(seq);
-    buf := make(u8, (LINE + 1) * LINES_PER_BLOCK);
+    twice[seq.len..].copy_from(seq[..LINE]);
+    // `seq.len` lines is one full period of `(LINE + 1) * seq.len` bytes.
+    cycle_len := (LINE + 1) * seq.len;
+    buf := make(u8, cycle_len);
     defer free(buf);
-    at: usize = 0;
-    left := n;
-    while left > 0 {
-        len: usize = 0;
-        while left > 0 and len + LINE + 1 <= buf.len {
-            k := left.min(LINE);
-            buf[len..len + k].copy_from(twice[at..at + k]);
-            buf[len + k] = '\n';
-            len += k + 1;
-            left -= k;
-            at += k;
-            if at >= seq.len { at -= seq.len }
-        }
-        Out.write(buf[..len])
+    for i in 0..seq.len {
+        off := (i * LINE) % seq.len;
+        dst := i * (LINE + 1);
+        buf[dst..dst + LINE].copy_from(twice[off..off + LINE]);
+        buf[dst + LINE] = '\n'
+    }
+    bases_per_cycle := seq.len * LINE;
+    whole := n / bases_per_cycle;
+    for _ in 0..whole { Out.write(buf) }
+    rem := n - whole * bases_per_cycle;
+    if rem > 0 {
+        full_lines := rem / LINE;
+        Out.write(buf[..rem + full_lines]);
+        if rem % LINE is not 0 { Out.write("\n") }
     }
 }
 
@@ -65,99 +65,60 @@ Random :: struct {
     seed: u32 = 42,
 }
 
-/// A random sequence being written by several threads. The numbers must come from the
-/// generator in order, and the blocks must be written in order: a thread takes a block of
-/// numbers and a ticket under the lock, turns its numbers into bases on its own, then
-/// waits for its ticket's turn to write.
-Shared :: struct {
-    cumulative: []const f64,
-    codes: []const u8,
-    rng: ^Random,
-    lock: thread.Mutex,
-    left: usize,
-    next_ticket: u64 = 0,
-    turn: u64 = 0,
-}
-
-worker :: fn(sh: ^Shared) needs Sys {
-    thread.defaults(fn() needs Out + Alloc { convert_blocks(sh) })
-}
-
-convert_blocks :: fn(sh: ^Shared) needs Sys + Out + Alloc {
-    numbers := make(u32, LINE * LINES_PER_BLOCK);
-    buf := make(u8, (LINE + 1) * LINES_PER_BLOCK);
-    defer {
-        free(numbers);
-        free(buf)
-    }
-    while true {
-        sh.lock.lock();
-        count := sh.left.min(numbers.len);
-        if count is 0 {
-            sh.lock.unlock();
-            return
-        }
-        seed := sh.rng.seed;
-        for i in 0..count {
-            seed = (seed * IA + IC) % IM;
-            numbers[i] = seed
-        }
-        sh.rng.seed = seed;
-        sh.left -= count;
-        ticket := sh.next_ticket;
-        sh.next_ticket += 1;
-        sh.lock.unlock();
-
-        len: usize = 0;
-        col: usize = 0;
-        for i in 0..count {
-            r := numbers[i].to(f64) * (1.0 / IM.to(f64));
-            j: usize = 0;
-            while sh.cumulative[j] < r { j += 1 }
-            buf[len] = sh.codes[j];
-            len += 1;
-            col += 1;
-            if col is LINE {
-                buf[len] = '\n';
-                len += 1;
-                col = 0
-            }
-        }
-        if col is not 0 {
-            buf[len] = '\n';
-            len += 1
-        }
-
-        while @atomic_load(&sh.turn, .Acquire) is not ticket { thread.yield_now() }
-        Out.write(buf[..len]);
-        @atomic_store(&sh.turn, ticket + 1, .Release)
-    }
-}
-
 /// Writes `n` bases chosen at random with the weights of `table`.
-random :: fn(table: []const Base, n: usize, rng: ^Random) needs Alloc + Sys {
-    // Cumulative probabilities, the last forced to 1 so every number finds a base.
+random :: fn(table: []const Base, n: usize, rng: ^Random) needs Out + Alloc {
     cumulative := make_fill(T: f64, table.len, 0);
-    codes := make_fill(T: u8, table.len, 0);
-    defer {
-        free(cumulative);
-        free(codes)
-    }
+    defer free(cumulative);
     acc := 0.0;
     for i, b in enumerate(table) {
         acc += b.p;
-        cumulative[i] = acc;
-        codes[i] = b.code
+        cumulative[i] = acc
     }
     cumulative[table.len - 1] = 1.0;
-    sh := Shared(cumulative: cumulative, codes: codes, rng: rng, lock: thread.mutex(), left: n);
-    threads := make(thread.Thread, usize(thread.cpu_count()));
-    defer free(threads);
-    for i in 0..threads.len { threads[i] = thread.spawn(worker, &sh) or trap("cannot start a thread") }
-    for t in threads { t.join() }
+
+    // Map every possible LCG output `0..IM` directly to its base byte.
+    lut := make(u8, IM);
+    defer free(lut);
+    j: usize = 0;
+    for i in 0..IM {
+        r := i.to(f64) * (1.0 / IM.to(f64));
+        while cumulative[j] < r { j += 1 }
+        lut[i] = table[j].code
+    }
+
+    buf := make(u8, (LINE + 1) * LINES_PER_BLOCK);
+    defer free(buf);
+    for l in 0..LINES_PER_BLOCK { buf[l * (LINE + 1) + LINE] = '\n' }
+
+    seed := rng.seed;
+    left := n;
+    while left > 0 {
+        count := left.min(LINE * LINES_PER_BLOCK);
+        left -= count;
+        full_lines := count / LINE;
+        dst: usize = 0;
+        for _ in 0..full_lines {
+            for k in 0..LINE {
+                seed = (seed *% IA +% IC) % IM;
+                buf[dst + k] = lut[seed]
+            }
+            dst += LINE + 1
+        }
+        tail := count - full_lines * LINE;
+        if tail > 0 {
+            for k in 0..tail {
+                seed = (seed *% IA +% IC) % IM;
+                buf[dst + k] = lut[seed]
+            }
+            buf[dst + tail] = '\n';
+            dst += tail + 1
+        }
+        Out.write(buf[..dst])
+    }
+    rng.seed = seed
 }
 
-main :: fn() needs Out + Env + Alloc + Sys {
+main :: fn() needs Out + Env + Alloc {
     n := str.parse_int(usize, Env.args().get(1) or "1000") or 1000;
     rng := Random();
     print(">ONE Homo sapiens alu\n");

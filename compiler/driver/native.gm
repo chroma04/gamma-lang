@@ -185,10 +185,10 @@ report_unsupported :: fn(s: ^sema.Sema, u: cgen.Unsup) needs Alloc + Err {
 }
 
 /// The compiler options of a build in `opts`: the optimization level.
-opt_level :: fn(opts: ^const Options) -> string => match (opts.mode is .Debug, opts.debug_info) {
-    (true, true) => "-O0",
-    (true, false) => "-Og",
-    (false, _) => "-O2",
+opt_level :: fn(opts: ^const Options) -> string => match opts.mode {
+    .Debug => if opts.debug_info { "-O0" } else { "-Og" },
+    .Checked => .Safe => "-O2",
+    .Fast => "-O3",
 }
 
 /// The passes a Debug build (without debug information) adds to gcc's `-Og`, which compiles
@@ -278,7 +278,7 @@ PROGRAM_PRELUDE :: "#define GM_RT_SEPARATE 1\n#define GM_RT_PROGRAM 1\n"
 /// an array of bytes, so nearly every function would pay for one (6% of the compiler's
 /// instructions), for code whose indexing Checked builds check themselves. `CFLAGS` come
 /// after these flags and can ask for the protector again.
-BASE_CFLAGS :: [7]string("-std=gnu11", "-w", "-Wno-free-nonheap-object", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off", "-fno-stack-protector")
+BASE_CFLAGS :: [8]string("-std=gnu11", "-w", "-Wno-free-nonheap-object", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off", "-fno-math-errno", "-fno-stack-protector")
 
 /// The flags every build uses on `target`: `BASE_CFLAGS`, and `-pthread` except on Windows,
 /// where the runtime uses the Win32 API and programs need no thread library, and on WASI,
@@ -487,6 +487,7 @@ lto_link_flags :: fn() -> List(string) needs Alloc + Env {
 build_flags :: fn(opts: ^const Options, version: ?string) -> List(string) needs Alloc {
     flags := base_cflags(opts.target);
     flags.push(opt_level(opts));
+    if opts.mode is .Fast and not opts.debug_info { flags.push("-fomit-frame-pointer") }
     flags.extend(debug_flags(opts, version));
     if opts.debug_info { flags.push("-g") }
     if f? := f16c_flag(opts.target) { flags.push(f) }

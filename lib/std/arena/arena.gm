@@ -54,6 +54,12 @@ pub new :: fn() -> Arena needs Alloc => Arena(parent: Alloc.current(), chunk: nu
 #tied(a)
 pub allocator :: fn(a: ^Arena) -> Allocator => Allocator(data: a.cast(rawptr), vt: &ARENA)
 
+/// A pointer to an `Arena` is an `Alloc` handler directly: `with &a { … }`.
+handler Alloc for ^Arena needs Alloc {
+    current(self) => Allocator(data: self.cast(rawptr), vt: &ARENA),
+    exhausted(self, size, align) => Alloc.exhausted(size, align),
+}
+
 /// Releases every chunk; the arena is empty again and can be reused.
 #invalidates(a)
 pub deinit :: fn(a: ^Arena) {
@@ -114,10 +120,13 @@ arena_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
 chunk_alloc :: fn(a: ^Arena, size, align: usize) -> ?[^]u8 {
     if c? := a.chunk {
         // The fast path, in wrapping arithmetic: an address and an offset within a chunk
-        // do not overflow, and the comparisons reject what would not fit.
-        base := c.addr();
+        // do not overflow, and the comparisons reject what would not fit. Chunks are
+        // 16-byte aligned, so alignments up to 16 need only round `a.used`.
         mask := align -% 1;
-        start := ((base +% a.used +% mask) & ~mask) -% base;
+        start := if align <= 16 { (a.used +% mask) & ~mask } else {
+            base := c.addr();
+            ((base +% a.used +% mask) & ~mask) -% base
+        };
         if start <= a.size and size <= a.size -% start {
             a.last = start;
             a.used = start +% size;

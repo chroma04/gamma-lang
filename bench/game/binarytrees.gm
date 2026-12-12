@@ -17,8 +17,15 @@ Node :: struct {
 
 /// A perfect tree of the given depth, from the current allocator.
 make_tree :: fn(depth: u32) -> ^Node needs Alloc {
-    if depth is 0 { return new(Node(left: null, right: null)) }
-    return new(Node(left: make_tree(depth - 1), right: make_tree(depth - 1)))
+    n := new(Node(left: null, right: null));
+    if depth > 1 {
+        n.left = make_tree(depth - 1);
+        n.right = make_tree(depth - 1)
+    } else if depth is 1 {
+        n.left = new(Node(left: null, right: null));
+        n.right = new(Node(left: null, right: null))
+    }
+    return n
 }
 
 /// The number of nodes.
@@ -36,12 +43,19 @@ Depth :: struct {
     checks: u64 = 0,
 }
 
+/// A unit of work: `count` trees of depth `depths[depth_idx].depth`.
+Task :: struct {
+    depth_idx: usize,
+    count: u64,
+}
+
 Work :: struct {
     depths: []Depth,
+    tasks: []Task,
     next: usize = 0,
 }
 
-/// Takes depths until there are none left, building and walking their trees one at a
+/// Takes tasks until there are none left, building and walking their trees one at a
 /// time, each in an arena released before the next.
 worker :: fn(w: ^Work) needs Sys {
     with trapping(heap_allocator()) {
@@ -49,12 +63,17 @@ worker :: fn(w: ^Work) needs Sys {
         defer a.deinit();
         while true {
             i := @atomic_add(&w.next, 1, .Relaxed);
-            if i >= w.depths.len { return }
-            d := &w.depths[i];
-            for _ in 0..d.iterations {
-                with a.allocator() { d.checks += check(make_tree(d.depth)) }
-                a.reset()
+            if i >= w.tasks.len { return }
+            task := w.tasks[i];
+            d := &w.depths[task.depth_idx];
+            local: u64 = 0;
+            with &a {
+                for _ in 0..task.count {
+                    local += check(make_tree(d.depth));
+                    a.reset()
+                }
             }
+            _ = @atomic_add(&d.checks, local, .Relaxed)
         }
     }
 }
@@ -64,24 +83,41 @@ main :: fn() needs Out + Env + Alloc + Sys {
     max_depth := n.max(MIN_DEPTH + 2);
 
     stretch := arena.new();
-    with stretch.allocator() {
+    with &stretch {
         print("stretch tree of depth {}\t check: {}\n", max_depth + 1, check(make_tree(max_depth + 1)))
     }
     stretch.deinit();
 
     long_lived := arena.new();
     defer long_lived.deinit();
-    tree := with long_lived.allocator() { make_tree(max_depth) };
+    tree := with &long_lived { make_tree(max_depth) };
 
     depths := list(Depth);
     defer depths.deinit();
+    tasks := list(Task);
+    defer tasks.deinit();
+    k := usize(thread.cpu_count());
     d := MIN_DEPTH;
     while d <= max_depth {
-        depths.push(Depth(depth: d, iterations: u64(1) << (max_depth - d + MIN_DEPTH)));
+        iters := u64(1) << (max_depth - d + MIN_DEPTH);
+        depths.push(Depth(depth: d, iterations: iters));
         d += 2
     }
-    w := Work(depths: depths.items);
-    threads := make(thread.Thread, usize(thread.cpu_count()));
+    // Queue largest depths first so arenas reach their peak chunk immediately and long
+    // trees never trail at the end of the parallel pool.
+    idx := depths.len;
+    while idx > 0 {
+        idx -= 1;
+        iters := depths[idx].iterations;
+        chunks := (u64(k) * 4).min(iters);
+        base := iters / chunks;
+        rem := iters % chunks;
+        for c in 0..chunks {
+            tasks.push(Task(depth_idx: idx, count: base + (if c < rem { u64(1) } else { u64(0) })))
+        }
+    }
+    w := Work(depths: depths.items, tasks: tasks.items);
+    threads := make(thread.Thread, k);
     defer free(threads);
     for i in 0..threads.len { threads[i] = thread.spawn(worker, &w) or trap("cannot start a thread") }
     for t in threads { t.join() }

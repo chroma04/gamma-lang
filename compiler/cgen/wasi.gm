@@ -66,9 +66,14 @@ pub asyncify :: fn(path: string, opt: string, debug_info: bool) -> string!() nee
     // No import starts an unwind except those of the module `asyncify`, which the pass knows
     // about: naming a module that does not exist says so.
     argv.push("--pass-arg=asyncify-imports@gamma.none");
-    // Optimizing after the transformation recovers most of what it costs.
-    // `wasm-opt` has no `-Og`: a Debug build's module is optimized at `-O1`.
-    if opt is not "-O0" { argv.push(if opt is "-Og" { "-O1" } else { opt }) }
+    // Optimizing after the transformation recovers most of what it costs. Cap single-caller
+    // inlining: Clang already inlined at the C level, and Binaryen's unlimited default (-1)
+    // inlines large single-caller functions into recursive callers, bloating every Wasm frame
+    // and its Asyncify save state. `wasm-opt` has no `-Og`: Debug builds optimize at `-O1`.
+    if opt is not "-O0" {
+        argv.push("--one-caller-inline-max-function-size=20");
+        argv.push(if opt is "-Og" { "-O1" } else { opt })
+    }
     if debug_info { argv.push("-g") }
     argv.push("-o");
     argv.push(path);

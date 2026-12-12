@@ -372,6 +372,10 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
             l := m.s.layout(of);
             return .Int(u128(if align { l.align } else { l.size }))
         }
+        .OffsetOf(of, field) => {
+            if tys.has_param(of) { return !m.unsupported(e.span, "this offset") }
+            return .Int(u128(m.s.layout(of).offsets[field]))
+        }
         _ => return !m.unsupported(e.span, "this expression at compile time"),
     }
 }

@@ -1,0 +1,58 @@
+# Performance: Baselines, Wins & Dead Ends
+
+Always measure before and after. Never time while another build or test runs in parallel.
+
+## Measurement protocol
+- **Compiler speed:** wall time is ±5–30% noisy on shared VMs; compare `callgrind` `Ir`
+  (`docs/contributing.md` "Profiling the compiler"). Do NOT set `CFLAGS` or wrap `CC` when
+  measuring Debug builds (wrapping `CC` disables gcc detection and `GCC_DEBUG_PASSES`,
+  inflating `Ir` by +10–24%).
+- **Runtime / Benchmarks Game:** best of 3 runs (`RUNS=3`) on a quiet machine, comparing all
+  languages with identical `-march=ivybridge` (`CFLAGS=-march=ivybridge gamma build --mode=fast`).
+  Always verify output MD5 matches the C reference.
+
+## Compiler & VM lessons (kept vs dropped)
+- **Kept:**
+  - Debug mode uses `gcc -Og` + `GCC_DEBUG_PASSES` (`-finline-functions-called-once`,
+    `-ftree-bit-ccp`, `-fif-conversion`). Checked uses Clang `-O2`; Fast uses Clang `-O3
+    -fomit-frame-pointer`. All modes pass `-fno-math-errno`, `-fno-stack-protector`,
+    `-fno-strict-aliasing`, `-fwrapv`, `-ffp-contract=off`.
+  - ThinLTO (`-flto=thin -fuse-ld=lld`) on multi-unit Clang Checked/Fast builds.
+  - Shared template bodies for `@write` (compiler C size −13%); statement-run C blocks &
+    outlining (`GM_LONG_FN` `optnone,noinline` above 2,000 names prevents Clang ≥19 cubic
+    compile times).
+  - Copy elision on blob structs (GCC 13 defeats SRA on `memcpy`-read byte-array structs, so
+    avoid extra copy temporaries); in-place result construction.
+  - Core `index_of` on 1-byte types uses 32-byte `#simd` scanning.
+  - Direct wrapping arithmetic `(c)((u)a op (u)b)` in Fast mode (avoids `__builtin_*_overflow`
+    and `unsigned __int128` shift casts).
+  - Unrolled vector `.reduce_sum()` (≤ 16 lanes) and `.sqrt()` (`f32`/`f64`); 2-instruction
+    SSSE3 `vec.swizzle` (`vpaddusb` + `vpshufb`).
+  - Immutable `static const` data emission in `cgen/consts.gm` + skipping `GM_PTR_UNTAG` on
+    plain indirect calls in `cgen/calls.gm` -> enables C compilers to constant-fold and
+    devirtualize `AllocVtable` (`ARENA.alloc` inlines `chunk_alloc` straight into callers).
+  - Single-handler `with` specialization for both handler literals and `handler E for T`
+    declarations (`with &a`) + `may_unwind_spec` eliding `gm_unw` checks when clauses cannot exit.
+- **Measured and dropped (do not re-try without new evidence):**
+  - Frame `memset` in interp; constants-as-immediates in VM; nested helper outlining;
+    `#simd` deflate in `std/compress`; `rsqrt` via `vsqrtps + vdivps + Newton` in `n-body`
+    (slower than direct `vsqrtpd + vdivpd` without hardware `_mm_rsqrt_ps`).
+
+## Benchmarks Game baseline (2-core Xeon 2.30 GHz Haswell, `-march=ivybridge`, best of 3)
+Compilers: Gamma (Clang 18.1 `-O3`), C (GCC 13.3 `-O3`), C++ (G++ 13.3 `-O3`), Rust (`rustc`
+1.100 `--release`). Full details in `bench/game/README.md`.
+
+| Benchmark | Gamma | C | C++ | Rust | vs C | vs C++ | vs Rust |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| n-body (50M) | 2.60 s | 2.86 s (#9) | 2.82 s (#0) | 2.74 s (#9) | 0.91× | 0.92× | 0.95× |
+| spectral-norm (5500) | 1.07 s | 2.15 s (#6) | 2.00 s (#6) | 1.35 s (#6) | 0.50× | 0.53× | 0.79× |
+| mandelbrot (16000) | 3.19 s | 3.94 s (#6) | 3.23 s (#4) | 3.21 s (#7) | 0.81× | 0.99× | 0.99× |
+| fannkuch-redux (12) | 9.78 s | 6.25 s (#6) | 14.74 s (#6) | 13.32 s (#6) | 1.57× | 0.66× | 0.73× |
+| fasta (25M) | 0.95 s | 0.97 s (#3) | 0.95 s (#9) | 0.95 s (#7) | 0.98× | 1.00× | 1.00× |
+| revcomp (100M) | 0.99 s | 0.79 s (#7) | 0.97 s (#2) | 0.72 s (#2) | 1.26× | 1.02× | 1.37× |
+| k-nucleotide (25M) | 5.41 s | 7.75 s (#1) | 3.93 s (#2) | 5.54 s (#7) | 0.70× | 1.38× | 0.98× |
+| binary-trees (21) | 2.84 s | 3.38 s (#2) | 2.91 s (#7) | 3.22 s (#5) | 0.84× | 0.98× | 0.88× |
+| pidigits (10000, `std/big`) | 1.25 s | 0.86 s (#1) | 1.01 s (#4) | 0.66 s (#4) | 1.45× | 1.24× | 1.87× |
+| regex-redux (5M, `std/regex`) | 2.09 s | 1.92 s (#5) | 2.08 s (#2) | 1.77 s (#7) | 1.09× | 1.00× | 1.18× |
+| **Geomean (8 self-contained)** | — | — | — | — | **0.90×** | **0.90×** | **0.95×** |
+| **Geomean (all 10)** | — | — | — | — | **0.96×** | **0.94×** | **1.04×** |

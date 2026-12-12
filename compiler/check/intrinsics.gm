@@ -477,6 +477,7 @@ offset_of_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: 
     };
     for i in 0..fields.len {
         if fields[i].name is field {
+            if cx.s.tys.has_param(t) { return tir.mk(cx.s.tys.usize_ty(), .OffsetOf(t, i), span) }
             return tir.mk(cx.s.tys.usize_ty(), .Int(bigint.from_u64(cx.s.layout(t).offsets[i])), span)
         }
     }

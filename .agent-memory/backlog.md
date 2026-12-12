@@ -1,0 +1,59 @@
+# Open Work & Bugs
+
+Delete items when finished (`git log` records history). Keep items concrete and actionable.
+
+## Standing maintenance
+- Keep `CHANGELOG.md` (`## Unreleased` above `0.6.0`) and `docs/primer.md` in sync with
+  language/stdlib changes.
+- Regenerate `docs/std` after stdlib API changes: `gamma doc lib/std --all -o docs/std`.
+- Diagnostics follow `gamma-spec.md` ch. 23; run `cli/section_citations_name_sections` after
+  spec edits.
+
+## Prioritized backlog
+
+### Testing & robustness
+- **ASan CI lane (weekly):** annotate fiber stack switches in `runtime/gm_rt.c`
+  (`__sanitizer_start_switch_fiber`/`__sanitizer_finish_switch_fiber` under
+  `__has_feature(address_sanitizer)` / `__SANITIZE_ADDRESS__`) so heap-backed fiber stacks
+  don't false-report; mark stack-overflow and huge-alloc tests appropriately.
+- **Guide chapter code checks:** `tests/harness/doc_examples/doc_examples.gm` (`CHECKED_DOCS`)
+  currently verifies `docs/primer.md` and `docs/guide/for-*.md`, not the numbered guide
+  chapters (~240 blocks). Tag fragments `gamma fragment` or add chapter preludes so they can
+  join `CHECKED_DOCS`.
+- **Differential testing coverage:** extend `tools/difftest/` generator for newer constructs
+  and extend `tools/difftest/memory` oracle whenever §15.6/§15.7 dead-value rules grow
+  (struct field paths, `#tied` results, returns, `try`/`or`, params).
+
+### Tooling & platforms
+- **Safe mode on Windows/macOS:** Peregrine Fil-C (Cosmopolitan APEs) passed 845/891
+  conformance tests previously but lacked `ucontext` (fibers). Re-evaluate when upstream
+  Fil-C adds fiber/ucontext support.
+- **32-bit freestanding targets (`thumbv7em-none-eabi`, `riscv32-unknown-none-elf`):**
+  blocked on `__int128` check in `compiler/driver/native.gm` (~50 uses in `cgen/` + ~37 in
+  `runtime/`). Needs software `i128`/`u128` struct fallback when C compiler lacks `__int128`.
+- **Desktop-only / release items (user-owned):** verify `v0.6.0` tag; real Zed extension
+  smoke test; package registry, hosted website, Homebrew, macOS signing, extension
+  marketplaces, FreeBSD testing.
+
+### Evidence-gated (do NOT build without real usage demand)
+- **Compile-time memory safety phase 4:** `#keeps` store tracking, wrong-allocator free
+  checks, `with ... on` kills, merging `escape.gm`/`dangling.gm`.
+- **Stdlib follow-ups:** `std/big` subquadratic D&C `to_string` (currently O(n²)), negative
+  bitwise ops; `std/http` `Date` header, keep-alive, threaded server.
+- **Language / perf:** `fn(sink)` format args; splitting `gamma-spec.md`; compiler
+  `bigint` (value API) vs `std/big` (in-place API) unification; `HashMap` `Slot` reorder
+  (`state` last using `@offset_of(Slot(K, V), state)` — now supported by the compiler;
+  safe to apply in `lib/core/map.gm` once the refreshed seed is committed).
+
+## Open bugs
+- **GCC 15 miscompile / latent UB probe:** old difftest seed 91451 on GCC 15.2 Debug gave
+  `null 229 !.Worse` where interp/Clang/GCC 13-14 gave `null 0` for
+  `((p1 -? 1u32 or p1) & e122.sat(u32)).checked(u8)` inside `match` (UBSan on GCC 14 clean).
+  Re-check when GCC 15 is available.
+- **Duplicate generic-body check errors (unreproduced):** if a check error prints multiple
+  times, inspect `compiler/check/program.gm` `mono_expr` for per-instance re-checking.
+
+## Allowed backend differences
+- `print("{}", bytes)` on `[]u8` writes raw bytes (§21.6.1).
+- Stack-overflow backtrace depth differs between interpreter and C (different frame sizes).
+- UB programs in Checked/Fast modes may exit with different signals (139 vs 134).

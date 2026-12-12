@@ -103,6 +103,16 @@ int_binary :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.BinOp, lt: Ty, a:
     loc := fg.g.src_loc(span);
     match op {
         .Add(fl) => .Sub(fl) => .Mul(fl) => {
+            if fl is .Wrap or (fl is .Checked and not fg.g.opts.checks) {
+                sym: string = match op {
+                    .Add(_) => "+",
+                    .Sub(_) => "-",
+                    _ => "*",
+                };
+                u := ii_ucty(ii);
+                raw := str.format("({})(({}){} {} ({}){})", c, u, a, sym, u, b);
+                return fg.tmp(t, normalize(ii, raw))
+            }
             name: string = match op {
                 .Add(_) => "add",
                 .Sub(_) => "sub",
@@ -136,16 +146,19 @@ int_binary :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.BinOp, lt: Ty, a:
         .Shl(_) => .Shr => {
             fl: ast.Flavor = arith_flavor(op) or .Checked;
             n := str.format("n{}", fg.fresh());
-            fg.linef("unsigned __int128 {} = (unsigned __int128){};", n, b);
             if fg.g.opts.checks {
+                fg.linef("unsigned __int128 {} = (unsigned __int128){};", n, b);
                 fg.linef("if ({} >= {}) gm_trap_shift((uint64_t){}, \"{}\", {});", n, ii.bits, n, fg.g.ty.show(lt), loc)
+            } else if ii_exact(ii) {
+                fg.linef("unsigned {} = (unsigned)({}) & {}u;", n, b, ii.bits - 1)
             } else {
-                fg.linef("{} %= {};", n, ii.bits)
+                fg.linef("unsigned __int128 {} = (unsigned __int128){} % {};", n, b, ii.bits)
             }
             if op is .Shr { return fg.tmp(t, str.format("({})({} >> (int){})", c, a, n)) }
-            r := str.format("r{}", fg.fresh());
             raw := str.format("({})(({}){} << (int){})", c, ii_ucty(ii), a, n);
             norm := normalize(ii, raw);
+            if fl is .Wrap or (fl is .Checked and not fg.g.opts.checks) { return fg.tmp(t, norm) }
+            r := str.format("r{}", fg.fresh());
             fg.linef("{} {} = {};", c, r, norm);
             o := str.format("o{}", fg.fresh());
             fg.linef("bool {} = ({})({} >> (int){}) != {};", o, c, r, n, a);

@@ -1,82 +1,203 @@
-//! n-body: models the orbits of the Jovian planets with a simple symplectic integrator.
+//! n-body: models the orbits of the Jovian planets with a symplectic integrator.
+//! The four planets live in `#simd [4]f64` SoA registers so Sun–planet forces and
+//! position updates are vector operations, and pair distances are evaluated in SIMD.
 //!
 //!     gamma build --mode=fast nbody.gm && ./nbody 50000000
 
 str :: import "std/str"
 math :: import "std/math"
 
-Vec3 :: #vec [3]f64
+F4 :: #simd [4]f64
+F2 :: #simd [2]f64
 
 PI :: 3.141592653589793
 SOLAR_MASS :: 4.0 * PI * PI
 DAYS_PER_YEAR :: 365.24
 
+N :: 5
+
 Body :: struct {
-    pos: Vec3,
-    vel: Vec3,
+    x: f64,
+    y: f64,
+    z: f64,
+    vx: f64,
+    vy: f64,
+    vz: f64,
     mass: f64,
 }
 
-planet :: fn(pos, vel: Vec3, mass: f64) -> Body => Body(pos: pos, vel: vel * DAYS_PER_YEAR, mass: mass * SOLAR_MASS)
+planet :: fn(x, y, z, vx, vy, vz, mass: f64) -> Body => Body(
+    x: x,
+    y: y,
+    z: z,
+    vx: vx * DAYS_PER_YEAR,
+    vy: vy * DAYS_PER_YEAR,
+    vz: vz * DAYS_PER_YEAR,
+    mass: mass * SOLAR_MASS,
+)
 
-advance :: fn(bodies: []Body, dt: f64) {
-    for i in 0..bodies.len {
-        for j in i + 1..bodies.len {
-            d := bodies[i].pos - bodies[j].pos;
-            d2 := d.dot(d);
-            mag := dt / (d2 * math.sqrt(d2));
-            bodies[i].vel -= d * (bodies[j].mass * mag);
-            bodies[j].vel += d * (bodies[i].mass * mag)
-        }
+#noinline
+advance_n :: fn(bodies: ^[N]Body, n: u32, dt: f64) {
+    sx := bodies[0].x;
+    sy := bodies[0].y;
+    sz := bodies[0].z;
+    svx := bodies[0].vx;
+    svy := bodies[0].vy;
+    svz := bodies[0].vz;
+    sm := bodies[0].mass;
+    sm4 := F4(..sm);
+
+    px := F4(bodies[1].x, bodies[2].x, bodies[3].x, bodies[4].x);
+    py := F4(bodies[1].y, bodies[2].y, bodies[3].y, bodies[4].y);
+    pz := F4(bodies[1].z, bodies[2].z, bodies[3].z, bodies[4].z);
+    vx := F4(bodies[1].vx, bodies[2].vx, bodies[3].vx, bodies[4].vx);
+    vy := F4(bodies[1].vy, bodies[2].vy, bodies[3].vy, bodies[4].vy);
+    vz := F4(bodies[1].vz, bodies[2].vz, bodies[3].vz, bodies[4].vz);
+    m := F4(bodies[1].mass, bodies[2].mass, bodies[3].mass, bodies[4].mass);
+
+    dt4 := F4(..dt);
+    dt2 := F2(..dt);
+    m1 := m[0];
+    m2 := m[1];
+    m3 := m[2];
+    m4 := m[3];
+    m_a := F4(-m2, m1, m1, m1);
+    m_b := F4(-m3, -m3, m2, m2);
+    m_c := F4(-m4, -m4, -m4, m3);
+
+    for _ in 0..n {
+        // Group 0: Sun (0) vs planets (1, 2, 3, 4).
+        dx0 := F4(..sx) - px;
+        dy0 := F4(..sy) - py;
+        dz0 := F4(..sz) - pz;
+        d2_0 := dx0 * dx0 + dy0 * dy0 + dz0 * dz0;
+        mag0 := dt4 / (d2_0 * d2_0.sqrt());
+
+        // Group 1: planet pairs (1,2), (1,3), (1,4), (2,3) -> lanes (0,1), (0,2), (0,3), (1,2).
+        dx1 := px.shuffle(0, 0, 0, 1) - px.shuffle(1, 2, 3, 2);
+        dy1 := py.shuffle(0, 0, 0, 1) - py.shuffle(1, 2, 3, 2);
+        dz1 := pz.shuffle(0, 0, 0, 1) - pz.shuffle(1, 2, 3, 2);
+        d2_1 := dx1 * dx1 + dy1 * dy1 + dz1 * dz1;
+        mag1 := dt4 / (d2_1 * d2_1.sqrt());
+
+        // Group 2: planet pairs (2,4), (3,4) -> lanes (1,3), (2,3).
+        dx2 := F2(px[1] - px[3], px[2] - px[3]);
+        dy2 := F2(py[1] - py[3], py[2] - py[3]);
+        dz2 := F2(pz[1] - pz[3], pz[2] - pz[3]);
+        d2_2 := dx2 * dx2 + dy2 * dy2 + dz2 * dz2;
+        mag2 := dt2 / (d2_2 * d2_2.sqrt());
+
+        // Apply group 0 (Sun <-> all 4 planets).
+        dm0 := mag0 * m;
+        svx -= (dx0 * dm0).reduce_sum();
+        svy -= (dy0 * dm0).reduce_sum();
+        svz -= (dz0 * dm0).reduce_sum();
+        k0 := mag0 * sm4;
+        vx += dx0 * k0;
+        vy += dy0 * k0;
+        vz += dz0 * k0;
+
+        // Apply planet-planet forces (all 6 pairs) in parallel across the 4 planet lanes:
+        //   lane 0 (planet 1): -(1,2)*m2 -(1,3)*m3 -(1,4)*m4
+        //   lane 1 (planet 2): +(1,2)*m1 -(2,3)*m3 -(2,4)*m4
+        //   lane 2 (planet 3): +(1,3)*m1 +(2,3)*m2 -(3,4)*m4
+        //   lane 3 (planet 4): +(1,4)*m1 +(2,4)*m2 +(3,4)*m3
+        w_a := mag1.shuffle(0, 0, 1, 2) * m_a;
+        vx += dx1.shuffle(0, 0, 1, 2) * w_a;
+        vy += dy1.shuffle(0, 0, 1, 2) * w_a;
+        vz += dz1.shuffle(0, 0, 1, 2) * w_a;
+
+        w_b := F4(mag1[1], mag1[3], mag1[3], mag2[0]) * m_b;
+        vx += F4(dx1[1], dx1[3], dx1[3], dx2[0]) * w_b;
+        vy += F4(dy1[1], dy1[3], dy1[3], dy2[0]) * w_b;
+        vz += F4(dz1[1], dz1[3], dz1[3], dz2[0]) * w_b;
+
+        w_c := F4(mag1[2], mag2[0], mag2[1], mag2[1]) * m_c;
+        vx += F4(dx1[2], dx2[0], dx2[1], dx2[1]) * w_c;
+        vy += F4(dy1[2], dy2[0], dy2[1], dy2[1]) * w_c;
+        vz += F4(dz1[2], dz2[0], dz2[1], dz2[1]) * w_c;
+
+        sx += dt * svx;
+        sy += dt * svy;
+        sz += dt * svz;
+        px += vx * dt4;
+        py += vy * dt4;
+        pz += vz * dt4
     }
-    for i in 0..bodies.len { bodies[i].pos += bodies[i].vel * dt }
+
+    bodies[0].x = sx;
+    bodies[0].y = sy;
+    bodies[0].z = sz;
+    bodies[0].vx = svx;
+    bodies[0].vy = svy;
+    bodies[0].vz = svz;
+    for i in 0..4 {
+        bodies[i + 1].x = px[i];
+        bodies[i + 1].y = py[i];
+        bodies[i + 1].z = pz[i];
+        bodies[i + 1].vx = vx[i];
+        bodies[i + 1].vy = vy[i];
+        bodies[i + 1].vz = vz[i]
+    }
 }
 
-energy :: fn(bodies: []const Body) -> f64 {
+energy :: fn(bodies: ^const [N]Body) -> f64 {
     e := 0.0;
-    for i in 0..bodies.len {
+    for i in 0..N {
         b := bodies[i];
-        e += 0.5 * b.mass * b.vel.dot(b.vel);
-        for j in i + 1..bodies.len {
-            e -= b.mass * bodies[j].mass / (b.pos - bodies[j].pos).norm()
+        e += 0.5 * b.mass * (b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
+        for j in i + 1..N {
+            b2 := bodies[j];
+            dx := b.x - b2.x;
+            dy := b.y - b2.y;
+            dz := b.z - b2.z;
+            e -= b.mass * b2.mass / math.sqrt(dx * dx + dy * dy + dz * dz)
         }
     }
     return e
 }
 
-offset_momentum :: fn(bodies: []Body) {
-    p := Vec3(..0);
-    for b in bodies { p += b.vel * b.mass }
-    bodies[0].vel = p * (-1.0 / SOLAR_MASS)
+offset_momentum :: fn(bodies: ^[N]Body) {
+    px := 0.0;
+    py := 0.0;
+    pz := 0.0;
+    for i in 0..N {
+        px += bodies[i].vx * bodies[i].mass;
+        py += bodies[i].vy * bodies[i].mass;
+        pz += bodies[i].vz * bodies[i].mass
+    }
+    bodies[0].vx = -px / SOLAR_MASS;
+    bodies[0].vy = -py / SOLAR_MASS;
+    bodies[0].vz = -pz / SOLAR_MASS
 }
 
 main :: fn() needs Out + Env {
     n := str.parse_int(u32, Env.args().get(1) or "1000") or 1000;
-    bodies := [5]Body(
-        Body(pos: Vec3(..0), vel: Vec3(..0), mass: SOLAR_MASS),
+    bodies := [N]Body(
+        Body(x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, mass: SOLAR_MASS),
         planet(  // Jupiter
-            Vec3(4.84143144246472090e+00, -1.16032004402742839e+00, -1.03622044471123109e-01),
-            Vec3(1.66007664274403694e-03, 7.69901118419740425e-03, -6.90460016972063023e-05),
+            4.84143144246472090e+00, -1.16032004402742839e+00, -1.03622044471123109e-01,
+            1.66007664274403694e-03, 7.69901118419740425e-03, -6.90460016972063023e-05,
             9.54791938424326609e-04,
         ),
         planet(  // Saturn
-            Vec3(8.34336671824457987e+00, 4.12479856412430479e+00, -4.03523417114321381e-01),
-            Vec3(-2.76742510726862411e-03, 4.99852801234917238e-03, 2.30417297573763929e-05),
+            8.34336671824457987e+00, 4.12479856412430479e+00, -4.03523417114321381e-01,
+            -2.76742510726862411e-03, 4.99852801234917238e-03, 2.30417297573763929e-05,
             2.85885980666130812e-04,
         ),
         planet(  // Uranus
-            Vec3(1.28943695621391310e+01, -1.51111514016986312e+01, -2.23307578892655734e-01),
-            Vec3(2.96460137564761618e-03, 2.37847173959480950e-03, -2.96589568540237556e-05),
+            1.28943695621391310e+01, -1.51111514016986312e+01, -2.23307578892655734e-01,
+            2.96460137564761618e-03, 2.37847173959480950e-03, -2.96589568540237556e-05,
             4.36624404335156298e-05,
         ),
         planet(  // Neptune
-            Vec3(1.53796971148509165e+01, -2.59193146099879641e+01, 1.79258772950371181e-01),
-            Vec3(2.68067772490389322e-03, 1.62824170038242295e-03, -9.51592254519715870e-05),
+            1.53796971148509165e+01, -2.59193146099879641e+01, 1.79258772950371181e-01,
+            2.68067772490389322e-03, 1.62824170038242295e-03, -9.51592254519715870e-05,
             5.15138902046611451e-05,
         ),
     );
     offset_momentum(&bodies);
     print("{:.9}\n", energy(&bodies));
-    for _ in 0..n { advance(&bodies, 0.01) }
+    advance_n(&bodies, n, 0.01);
     print("{:.9}\n", energy(&bodies))
 }

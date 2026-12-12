@@ -6,13 +6,48 @@ Versions and what each kind of change means are described in
 
 ## Unreleased
 
+### Performance & code generation
+
+- **Fast mode (`--mode=fast`)** now compiles generated C at `-O3 -fomit-frame-pointer` and
+  all native modes pass `-fno-math-errno`.
+- **Immutable `static const` data & devirtualization.** Compile-time constants and constant
+  call arguments are emitted as `static const` initializers in topological order, and plain
+  indirect calls skip unnecessary pointer-tag untagging, enabling C compilers to constant-fold
+  and devirtualize vtables (such as `AllocVtable`).
+- **Handler declaration specialization.** Direct calls inside single-handler `with` bodies
+  (including `handler E for T` declarations such as `with &arena`) now specialize in
+  non-Debug builds and elide `gm_unw` checks when no clause can exit.
+- **Direct wrapping arithmetic & vector lowering.** Unchecked integer arithmetic in Fast mode
+  emits direct unsigned wrapping ops; `#simd` `.reduce_sum()` (≤ 16 lanes) and `f32`/`f64`
+  `.sqrt()` unroll directly on vector registers; 16-lane SSSE3 `.swizzle()` uses a
+  2-instruction saturating add + `pshufb`.
+
 ### Standard library
 
+- **`std/arena` implements `handler Alloc for ^Arena`**, allowing `with &arena { … }`
+  directly in addition to `with arena.allocator() { … }`.
+- **`HashMap.entry`** probes once on miss instead of hashing twice.
+- **`std/big`** adds an in-place same-length division fast path (`div_same_len`) and avoids
+  allocating/freeing quotient limbs on 1-limb and equal-length divisions.
+- **`std/regex`** adds a 32-byte SIMD literal-byte skip prefilter in `dfa_end` and fast-paths
+  literal replacement templates without `$`.
 - **`std/ascii` gains `hex_value(c: u8) -> ?u8`**, returning the value of a hexadecimal
   digit (0–15) or `null`.
 
+### Documentation & benchmarks
+
+- **Polished `README.md` and Benchmarks Game comparison** against top C (`gcc`), C++ (`g++`),
+  and Rust (`rustc`) entries (`bench/game/README.md`).
+- **Tightened `docs/primer.md`** (`gamma primer`) into a compact reference for coding agents.
+
 ### Fixed
 
+- **Generic `@offset_of(S(T), field)`.** `@offset_of` on a generic struct type now defers
+  evaluation until monomorphization instead of computing field offsets against uninstantiated
+  type parameters.
+- **`#simd` fields in structs.** C mirror struct generation (`compiler/cgen/types.gm`) now
+  preserves vector alignment for `#simd` array fields instead of emitting unaligned plain C
+  arrays.
 - **Bounds-check elimination across `with` blocks.** `compiler/lir/checks.gm` now invalidates
   known bounds and lengths for locals mutated inside ordinary `with` blocks, preventing
   unsound elision of bounds checks after handler-scoped mutation.

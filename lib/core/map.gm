@@ -165,17 +165,44 @@ pub Entry :: struct(K, V: type) {
 #inline
 pub entry :: fn(K, V: type, const hash: ?^fn(key: ^const K, seed: u64) -> u64, const eq: ?^fn(a, b: ^const K) -> bool,
                 m: ^HashMap(K, V, hash, eq), k: K, default: V) -> Entry(K, V) needs Alloc {
-    // The lookup is inlined where `entry` is called; adding a key is not.
-    if i? := m.find(&k) { return Entry(K, V)(key: &m.slots[i].key, value: &m.slots[i].value, found: true) }
+    n := m.slots.len;
+    if n > 0 {
+        mask := n - 1;
+        i := key_hash(hash, &k, m.seed).wrap(usize) & mask;
+        tomb: ?usize = null;
+        while true {
+            s := &m.slots[i];
+            if s.state is EMPTY {
+                if t? := tomb {
+                    m.slots[t] = Slot(K, V)(state: FULL, key: k, value: default);
+                    m.count += 1;
+                    return Entry(K, V)(key: &m.slots[t].key, value: &m.slots[t].value, found: false)
+                }
+                if (m.used + 1) * 4 <= n * 3 {
+                    s^ = Slot(K, V)(state: FULL, key: k, value: default);
+                    m.used += 1;
+                    m.count += 1;
+                    return Entry(K, V)(key: &s.key, value: &s.value, found: false)
+                }
+                break
+            }
+            if s.state is FULL {
+                if key_eq(eq, &s.key, &k) { return Entry(K, V)(key: &s.key, value: &s.value, found: true) }
+            } else if tomb is null {
+                tomb = i
+            }
+            i = (i + 1) & mask
+        }
+    }
     return m.entry_new(k, default)
 }
 
-/// `entry` for a key that is absent.
+/// `entry` for a key that needs the table to grow first.
 #tied(m) #invalidates(m)
 #noinline
 entry_new :: fn(K, V: type, const hash: ?^fn(key: ^const K, seed: u64) -> u64, const eq: ?^fn(a, b: ^const K) -> bool,
                 m: ^HashMap(K, V, hash, eq), k: K, default: V) -> Entry(K, V) needs Alloc {
-    if (m.used + 1) * 4 > m.slots.len * 3 { m.grow() }
+    m.grow();
     i := m.insert_new(&k, &default);
     return Entry(K, V)(key: &m.slots[i].key, value: &m.slots[i].value, found: false)
 }

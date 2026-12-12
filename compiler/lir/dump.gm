@@ -235,7 +235,7 @@ tir_kind :: fn(e: ^const Expr) -> string => match e.kind {
     .Int(_) => .Float(_) => .UntypedFloat(_) => .Bool(_) => .Null => "constant",
     .Str(_) => .CStr(_) => "string",
     .Uninit => "uninit",
-    .ValueParam(_) => .SizeOf(_) => .IntLimit(_) => .TypeName(_) => .TypeIs(_) => "generic",
+    .ValueParam(_) => .SizeOf(_) => .OffsetOf(_) => .IntLimit(_) => .TypeName(_) => .TypeIs(_) => "generic",
     .Const(_) => "const",
     .Local(_) => .Upvar(_) => .Global(_) => .Deref(_) => .Field(_) => .Index(_) => "place",
     .Slice(_) => "slice",

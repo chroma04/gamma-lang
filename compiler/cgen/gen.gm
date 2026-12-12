@@ -100,12 +100,13 @@ pub Gen :: struct {
     pub site_consts: List(SiteConst),
     /// The specializations interned so far, by number, and the numbers by key.
     pub spec_keys: List(SpecKey),
-    spec_ids: hash_map.HashMap((u32, u32, u32), u32),
+    spec_ids: hash_map.HashMap((u32, bool, u32, u32), u32),
     /// Specialized clones requested so far, and those still to generate.
     clones: hash_map.HashMap((u32, u32), bool),
     spec_queue: List((u32, u32)),
-    /// Handler literals whose table of clause clones for a specialization was emitted.
+    /// Handler literals and declarations whose table of clause clones for a specialization was emitted.
     spec_tables: hash_map.HashMap((u32, u32), bool),
+    spec_decl_tables: hash_map.HashMap((u32, u32), bool),
     /// Memo of `clause_may_exit`, by clause and specialization (see `spec_slot`): `1`
     /// while being computed, `2` false, `3` true.
     exits: hash_map.HashMap((u32, u32), u8),
@@ -214,10 +215,11 @@ generate_entries :: fn(p: ^Prog, entries: []const u32, select: bool, opts: Optio
         pure_memo: hash_map.hash_map(u32, u8),
         site_consts: list(SiteConst),
         spec_keys: list(SpecKey),
-        spec_ids: hash_map.hash_map((u32, u32, u32), u32),
+        spec_ids: hash_map.hash_map((u32, bool, u32, u32), u32),
         clones: hash_map.hash_map((u32, u32), bool),
         spec_queue: list((u32, u32)),
         spec_tables: hash_map.hash_map((u32, u32), bool),
+        spec_decl_tables: hash_map.hash_map((u32, u32), bool),
         exits: hash_map.hash_map((u32, u32), u8),
         handler_tables: list(u8),
         tmp_names: list(string),
@@ -251,6 +253,7 @@ generate_entries :: fn(p: ^Prog, entries: []const u32, select: bool, opts: Optio
     head := list(u8);
     head.extend(SUPPORT);
     head.extend(g.ty.blob_typedefs());
+    head.extend(consts.types);
     // The Gamma names of frame fields and mirror fields (with `-g`) are declared with any
     // macro of the same name suspended.
     names := g.ty.member_names();
@@ -305,7 +308,7 @@ generate_entries :: fn(p: ^Prog, entries: []const u32, select: bool, opts: Optio
     // A split by file prunes the types (with `-g`, the debugger views too) and frames of
     // each unit.
     split_support: string = SUPPORT;
-    split_types: string = str.format("{}{}{}", g.ty.blob_typedefs(), g.ty.mirror_text(), g.ty.view_defs());
+    split_types: string = str.format("{}{}{}{}", g.ty.blob_typedefs(), consts.types, g.ty.mirror_text(), g.ty.view_defs());
     split_frames: string = g.frames.items;
     parts := Parts(
         head: str.format("{}{}", head.items, frames),
@@ -350,7 +353,7 @@ queue_spec :: fn(g: ^Gen, f: u32, s: u32) -> string needs Alloc {
 
 /// The number of specialization `key`.
 spec :: fn(g: ^Gen, key: SpecKey) -> u32 needs Alloc {
-    k := (key.hid, key.eff, spec_slot(key.outer));
+    k := (key.hid, key.is_decl, key.eff, spec_slot(key.outer));
     if s? := g.spec_ids.get(k) { return s }
     s := g.spec_keys.len.to(u32);
     g.spec_keys.push(key);
@@ -642,6 +645,45 @@ decl_table :: fn(g: ^Gen, d: u32) -> Unsup!string needs Alloc {
     return g.decl_name(d)
 }
 
+/// The table of clause thunks of handler declaration `d` calling clones specialized for `s`.
+spec_decl_table :: fn(g: ^Gen, d: u32, s: u32) -> Unsup!string needs Alloc {
+    tag := hash_text(g.spec_text(s), 6);
+    table_name := str.format("{}_s{}", g.decl_name(d), tag);
+    if g.spec_decl_tables.get((d, s)) is null {
+        g.spec_decl_tables.put((d, s), true);
+        names := list(string);
+        for k, c in enumerate(g.prog.handler_decl(d).clauses) {
+            def := g.prog.func(c);
+            ret := g.ty.cty(def.ret);
+            ptys := list(Ty);
+            for p in def.params { ptys.push(def.locals[p].ty) }
+            self_ty := g.ty.cty(ptys[0]);
+            params := list(string);
+            params.extend([3]string("void *env", "gm_node *cx", "gm_node *inst")[..]);
+            self_arg: string = if g.ty.by_ref(ptys[0]) { "env" } else { str.format("GM_LD({}, env)", self_ty) };
+            args := list(string);
+            args.extend([4]string("NULL", "cx", "inst", self_arg)[..]);
+            for i in 1..ptys.len {
+                params.push(str.format("{} a{}", g.ty.param_cty(ptys[i]), i));
+                args.push(str.format("a{}", i))
+            }
+            name := str.format("gm_dt{}_s{}_{}", g.decl_name(d)["gm_hd".len..], tag, k);
+            ret_kw := "return ";
+            if g.ty.by_ref(def.ret) {
+                params.insert(0, "void *gm_out");
+                args.insert(0, "gm_out");
+                ret = "void";
+                ret_kw = ""
+            }
+            g.protos.write("static {} {}({});\n", ret, name, str.join(params.items, ", "));
+            g.bodies.write("static {} {}({}) {{ {}{}({}); }}\n", ret, name, str.join(params.items, ", "), ret_kw, g.queue_spec(c, s), str.join(args.items, ", "));
+            names.push(str.format("(void *){}", name))
+        }
+        g.handler_tables.write("static void *const {}[] = {{{}}};\n", table_name, str.join(names.items, ", "))
+    }
+    return table_name
+}
+
 /// Exported functions (§19.4): external C-ABI wrappers under their symbols.
 gen_exports :: fn(g: ^Gen) -> Unsup!string needs sema.Load {
     out := list(u8);
@@ -854,7 +896,7 @@ expr_may_exit :: fn(g: ^Gen, e: ^Expr, spec_: ?u32) -> bool needs Alloc {
                     if s? := spec_ {
                         if not g.prog.is_ctl(eff.eff, op) {
                             key := g.spec_key(s);
-                            clauses := g.prog.handler_lit(key.hid).clauses;
+                            clauses := spec_clauses(g.prog, key.hid, key.is_decl);
                             if usize(op) < clauses.len and g.effect_id(&eff) is key.eff {
                                 may = g.clause_may_exit(clauses[op], key.outer)
                             }
@@ -867,6 +909,30 @@ expr_may_exit :: fn(g: ^Gen, e: ^Expr, spec_: ?u32) -> bool needs Alloc {
         _ => {}
     }
     return tir.any_child(e, fn(c: ^Expr) -> bool => g.expr_may_exit(c, spec_))
+}
+
+/// True if calls to `f` (as clone `spec_` when given) can leave by a non-local exit.
+/// A specialized named function whose only non-`Sys` effect is the handled effect cannot
+/// unwind when none of the handler's clauses can exit.
+may_unwind_spec :: fn(g: ^Gen, f: u32, spec_: ?u32) -> bool needs Alloc {
+    if not g.may_unwind(f) { return false }
+    s := spec_ or return true;
+    def := g.prog.func(f);
+    if not (def.kind is .Named) or def.parent is not null { return true }
+    for p in def.params {
+        if g.ty.kind(def.locals[p].ty) is .Fn(_) { return true }
+    }
+    key := g.spec_key(s);
+    for e in def.effects.effects {
+        if g.prog.ambient.sys is not e.eff and g.effect_id(&e) is not key.eff { return true }
+    }
+    heff := spec_effect(g.prog, key.hid, key.is_decl);
+    clauses := spec_clauses(g.prog, key.hid, key.is_decl);
+    for op, c in enumerate(clauses) {
+        if g.prog.is_ctl(heff.eff, op.to(u32)) { return true }
+        if g.clause_may_exit(c, key.outer) { return true }
+    }
+    return false
 }
 
 /// True if calls to `f` can leave by a non-local exit (Appendix D.2). A function that

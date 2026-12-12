@@ -106,12 +106,19 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string) -> Unsup!string 
         }
     }
     name := "";
+    chosen_spec: ?u32 = null;
     if sn? := fg.spec_next {
         fg.spec_next = null;
+        chosen_spec = sn;
         name = fg.g.queue_spec(f, sn)
     }
     if name.len is 0 {
-        if s? := fg.passed_spec(f) { name = fg.g.queue_spec(f, s) } else { name = fg.g.callee_name(f) }
+        if s? := fg.passed_spec(f) {
+            chosen_spec = s;
+            name = fg.g.queue_spec(f, s)
+        } else {
+            name = fg.g.callee_name(f)
+        }
     }
     tys := list(Ty);
     for p in def.params { tys.push(def.locals[p].ty) }
@@ -153,7 +160,7 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string) -> Unsup!string 
             r = fg.call_result(rt, call)
         }
     }
-    if fg.g.may_unwind(f) { fg.check_unwind() }
+    if fg.g.may_unwind_spec(f, chosen_spec) { fg.check_unwind() }
     return r
 }
 
@@ -211,8 +218,7 @@ call_indirect :: fn(fg: ^FnGen, code: string, env: string, cx: string, vals: []c
     res: ?string = null;
     if not fg.g.ty.is_never(ret) { res = fg.result_var(ret) }
     pargs := fg.plain_args(vals, tys);
-    plain_call: string = str.format("(({})GM_PTR_UNTAG({}))({})", plain_ty, p, str.join(pargs.items, ", "));
-    plain_call = fg.gamma_value(ret, plain_call);
+    pargs_str := str.join(pargs.items, ", ");
     if hidden {
         fp := fg.fn_ptr_type(ret, tys);
         args := fg.gamma_args(vals, tys);
@@ -220,6 +226,7 @@ call_indirect :: fn(fg: ^FnGen, code: string, env: string, cx: string, vals: []c
         if r? := res {
             if fg.g.ty.by_ref(ret) { out = str.format("(void *)&{}, ", r) }
         }
+        plain_call := fg.gamma_value(ret, str.format("(({})GM_PTR_UNTAG({}))({})", plain_ty, p, pargs_str));
         hidden_call := str.format("(({}){})({}{}, {}, NULL{})", fp, p, out, env, cx, args);
         fg.linef("if (GM_PTR_TAGGED({})) {{", p);
         fg.indent += 1;
@@ -236,6 +243,7 @@ call_indirect :: fn(fg: ^FnGen, code: string, env: string, cx: string, vals: []c
         fg.indent -= 1;
         fg.line("}")
     } else {
+        plain_call := fg.gamma_value(ret, str.format("(({}){})({})", plain_ty, p, pargs_str));
         fg.calls_emit_plain(res, ret, plain_call)
     }
     if r? := res {

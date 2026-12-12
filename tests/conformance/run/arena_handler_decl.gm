@@ -1,0 +1,32 @@
+// `handler Alloc for ^Arena` installs an arena directly with `with &a` (§12.3, §15.2).
+
+arena :: import "std/arena"
+
+Node :: struct {
+    val: u32,
+    next: ?^Node,
+}
+
+build :: fn(n: u32) -> ?^Node needs Alloc {
+    if n is 0 { return null }
+    return new(Node(val: n, next: build(n - 1)))
+}
+
+sum :: fn(p: ?^Node) -> u32 {
+    acc: u32 = 0;
+    cur := p;
+    while n? := cur {
+        acc += n.val;
+        cur = n.next
+    }
+    return acc
+}
+
+main :: fn() needs Alloc + Out {
+    a := arena.new();
+    defer a.deinit();
+    total := with &a { sum(build(10)) };
+    a.reset();
+    total2 := with &a { sum(build(5)) };
+    print("{} {}\n", total, total2)
+}

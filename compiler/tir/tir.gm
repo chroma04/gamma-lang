@@ -38,6 +38,9 @@ pub ExprKind :: enum {
     /// `@size_of(T)` or (`align`) `@align_of(T)` of a type that mentions a type parameter,
     /// known per instance (§16.1).
     SizeOf(of: Ty, align: bool),
+    /// `@offset_of(S, field)` of a struct type that mentions a type parameter, known per
+    /// instance (§16.1).
+    OffsetOf(of: Ty, field: usize),
     /// `@max_value(T)` or `@min_value(T)` of a type parameter.
     IntLimit(of: Ty, max: bool),
     /// `@type_name(T)` of a type that mentions a type parameter.

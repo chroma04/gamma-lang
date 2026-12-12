@@ -1,0 +1,14 @@
+// @offset_of on generic structs evaluates after monomorphization (§16.1, §20.3).
+
+Pair :: struct(A, B: type) {
+    first: A,
+    second: B,
+    tag: u8,
+}
+
+tag_offset :: fn(A, B: type) -> usize => @offset_of(Pair(A, B), tag)
+second_offset :: fn(A, B: type) -> usize => @offset_of(Pair(A, B), second)
+
+main :: fn() needs Out {
+    print("{} {} {}\n", tag_offset(u64, u32), second_offset(u64, u32), tag_offset(u8, u16))
+}
