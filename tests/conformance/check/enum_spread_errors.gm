@@ -1,9 +1,9 @@
 //! stage: check
-// `..E` takes a tagged union; its names must not repeat, a union cannot include itself, and a
-// union that both includes `E` and carries it makes lifting ambiguous (§5.11, §10.6).
+// `..E` takes an enum; its names must not repeat, an enum cannot include itself, and an
+// enum that both includes `E` and carries it makes lifting ambiguous (§5.11, §10.6).
 A :: enum { X, Y(u8) }
-NotUnion :: enum { ..u32 }        //~ ERROR `..` includes the variants of a union, and `u32` is not one
-Itself :: enum { ..Itself, W }    //~ ERROR a union cannot include itself
+NotUnion :: enum { ..u32 }        //~ ERROR `..` includes the variants of an enum, and `u32` is not one
+Itself :: enum { ..Itself, W }    //~ ERROR an enum cannot include itself
 Twice :: enum { ..A, X }          //~ ERROR duplicate variant `X`
 SpreadTwice :: enum { ..A, ..A }  //~ ERROR duplicate variant `X`, `Y`: `A` declares it too
 Both :: enum { ..A, Wrap(A) }

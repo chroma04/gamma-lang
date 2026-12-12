@@ -11,7 +11,7 @@ main :: fn() {
     a: i64 = i64.MAX; //~ ERROR the largest `i64` is `i64.max`
     b := u8.Min; //~ ERROR the smallest `u8` is `u8.min`
     c := usize.max; //~ ERROR (its limits depend on the target): the largest `usize` is `@max_value(usize)`
-    d := i32.LIMIT; //~ ERROR needs a union type
+    d := i32.LIMIT; //~ ERROR needs an enum type
     // An enum's variants are unaffected, and the members and intrinsics work.
     m := Mode.MAX;
     e: i64 = @max_value(i64);

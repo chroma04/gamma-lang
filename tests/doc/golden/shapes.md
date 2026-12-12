@@ -73,6 +73,22 @@ Counter :: struct {
 
 Counts the shapes it hears about.
 
+## Enums
+
+### `Shape`
+
+```gamma
+Shape :: enum u8 {
+    Circle(f64),
+    Square(f64),
+}
+```
+
+A shape. Each variant holds its size.
+
+- `Circle(radius)` is round;
+- `Square(side)` has four equal sides.
+
 ## Unions
 
 ### `Slot`
@@ -91,20 +107,6 @@ Fields:
 
 - `empty`: Nothing at all.
 - `int`: A whole number.
-
-### `Shape`
-
-```gamma
-Shape :: enum u8 {
-    Circle(f64),
-    Square(f64),
-}
-```
-
-A shape. Each variant holds its size.
-
-- `Circle(radius)` is round;
-- `Square(side)` has four equal sides.
 
 ## Type aliases
 

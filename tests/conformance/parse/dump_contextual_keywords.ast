@@ -66,7 +66,7 @@
           (expr
             (if
               (branch
-                (cond (bind (bind-whole needs) (call (ident f) (int 1) (int 2))))
+                (cond (bind (bind needs) (call (ident f) (int 1) (int 2))))
                 (block
                   (expr (return))))))
           (expr (return (index (ident handler) (int 0)))))))))

@@ -1,0 +1,45 @@
+//! stage: parse
+// An element or item that begins with a block-like form ends at the `}` that closes it,
+// and takes no further operators (§2.8, A.7 rule 8). Parenthesized, it is an operand.
+
+f :: fn(c: bool) -> i32 {
+    if c { 1 } else { 2 } + 1 //~ ERROR takes no operators after it; to use its value, parenthesize it
+}
+
+g :: fn(c: bool) -> bool {
+    match c { true => 1, false => 2 } is 1 //~ ERROR takes no operators after it
+}
+
+h :: fn(c: bool, e: E) -> i32 => match e {
+    .A => if c { 1 } else { 2 } * 3, //~ ERROR takes no operators after it
+    .B => 0,
+}
+
+k :: fn(c: bool) -> i32 => id(if c { 1 } else { 2 } + 1) //~ ERROR takes no operators after it
+
+// Parenthesized, the same forms are operands; an element that begins with a block-like
+// form needs no `;` after it, and one that only ends in a block needs its `;`.
+fine :: fn(c: bool, e: E) -> i32 {
+    a := (if c { 1 } else { 2 }) + 1;
+    b := if c { 1 } else { 2 };
+    if a > b { a = b }
+    (match e { .A => 1, .B => 2 }) * a + id(({ 3 }) - 1)
+}
+
+// A token that can begin an element begins the next one: `?i32(m)` is a conversion and
+// `-m` a negation, not operators applied to the loop.
+next_optional :: fn(n: i32) -> ?i32 {
+    m := n;
+    for i in 0..3 { m += i }
+    ?i32(m)
+}
+
+next_negation :: fn(n: i32) -> i32 {
+    m := n;
+    while m > 10 { m -= 10 }
+    -m
+}
+
+E :: enum { A, B }
+
+id :: fn(x: i32) -> i32 => x

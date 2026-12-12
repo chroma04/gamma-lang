@@ -2,7 +2,7 @@
 
 [Contents](README.md) · [Previous: Control flow](03-control-flow.md) · [Next: Optionals and errors](05-optionals-and-errors.md)
 
-Gamma's data types will be familiar to a C programmer, with a few deliberate differences: slices carry their length, unions carry their tag, no pointer can be null unless its type says so, and conversions between numeric types are explicit. This chapter tours arrays, slices, strings, tuples, structs, unions, pointers and conversions. The numeric types and literals are in [chapter 2](02-basics.md); optionals and results are in [chapter 5](05-optionals-and-errors.md).
+Gamma's data types will be familiar to a C programmer, with a few deliberate differences: slices carry their length, enums carry their tag, no pointer can be null unless its type says so, and conversions between numeric types are explicit. This chapter tours arrays, slices, strings, tuples, structs, enums, pointers and conversions. The numeric types and literals are in [chapter 2](02-basics.md); optionals and results are in [chapter 5](05-optionals-and-errors.md).
 
 ## Arrays
 
@@ -233,7 +233,7 @@ A tuple expression can spread other tuples, arrays and structs into it, as an ar
 
 ## Structs
 
-A `struct` literal creates a new, nominal type. Fields are declared `name: Type`, optionally with a default, a constant that is computed once at compile time (a default that fails to evaluate is a compile error), and `a, b: T` declares several at once. Fields are separated by newlines (or `;`).
+A `struct` literal creates a new, nominal type. Fields are declared `name: Type`, optionally with a default, a constant that is computed once at compile time (a default that fails to evaluate is a compile error), and `a, b: T` declares several at once. Fields are separated by commas.
 
 ```gamma
 Vec2 :: struct { x, y: f32 }
@@ -343,9 +343,9 @@ ring_demo :: fn() needs Out {
 
 That is how the core `List(T)` is declared, `pub using items: []T` followed by its capacity and allocator, so `l[i]`, `l.len` and `for x in l` work on a list. Each one costs what the slice operation costs, and nothing more.
 
-## Unions and enums
+## Enums
 
-A `union` is a tagged union: each variant has a name and either a payload type or none. A union with no payloads is an enum.
+An `enum` is a tagged union: each variant has a name and either a payload type or none. An enum whose variants have no payloads is a simple enum, the kind C has.
 
 ```gamma
 Shape :: enum {
@@ -358,10 +358,10 @@ Dir :: enum { N, E, S, W }                       // an enum
 Errno :: enum i32 { Ok = 0, Perm = 1, NoEnt = 2 }   // explicit tag type and values
 ```
 
-Construct a variant with `.Name(payload)` when the union type is known from context, or `Shape.Circle(1.0)` otherwise. A tuple payload's elements are written directly. Take values apart with `match`, `if pattern := e` or test them with `is`:
+Construct a variant with `.Name(payload)` when the enum type is known from context, or `Shape.Circle(1.0)` otherwise. A tuple payload's elements are written directly. Take values apart with `match`, `if pattern := e` or test them with `is`:
 
 ```gamma
-unions_demo :: fn(s: Shape) needs Out {
+enums_demo :: fn(s: Shape) needs Out {
     unit_circle := Shape.Circle(1.0);
     box: Shape = .Rect(w: 2, h: 3);
     if s is .Circle(_) { print("a circle\n") }
@@ -383,8 +383,8 @@ Rules that differ from C:
 - A pattern on the right of `is` may not bind names (`s is .Circle(r)` is an error); use `if .Circle(r) := s`.
 - `d in (.N, .S)` tests an enum against several values; enums also compare with `<` by tag value.
 - Integers become enums only through `Dir.from_tag(x)`, which returns `?Dir` and is `null` for a value that is not a tag. There is no unchecked cast, because values from C or the network may be out of range. Going the other way is `u8(d)` (an enum converts losslessly to its tag type) and `d.tag()`.
-- `@variants(Dir)` is a constant array holding every variant of an enum in declaration order, so `for d in @variants(Dir)` visits them all and `@variants(Dir).len` counts them. `@variant_name(x)` gives the active variant's name as a `string` (`"E"` for `Dir.E`) for any tagged union, with or without payloads.
-- A tagged union is laid out as `{ tag, payload }`; an enum is just its tag.
+- `@variants(Dir)` is a constant array holding every variant of an enum in declaration order, so `for d in @variants(Dir)` visits them all and `@variants(Dir).len` counts them. `@variant_name(x)` gives the active variant's name as a `string` (`"E"` for `Dir.E`) for any enum, with or without payloads.
+- An enum with payloads is laid out as `{ tag, payload }`; a simple enum is just its tag.
 
 ```gamma
 errno_name :: fn(code: i32) -> string {
@@ -414,7 +414,7 @@ compass_demo :: fn() needs Out {
 
 An integer index is a compile error. The elements sit in declaration order (the order of `@variants`), and `a[..]` gives them as a slice when you do want positions, for example to call a slice method; there is no other slicing, no array method and no implicit conversion to a slice. `[Dir]bool` doubles as a set of directions.
 
-(Untagged C-style unions exist for interop and are described in [chapter 14](14-interop.md).)
+(Untagged C-style unions, `union { … }`, exist for interop and are described in [chapter 14](14-interop.md).)
 
 ## Pointers
 
@@ -537,7 +537,7 @@ lossy_demo :: fn(big: u32, f: f64, g: f32) needs Out {
 
 `to` is the conversion for "I know it fits": it says so, and a Debug or Checked build tells you when you were wrong. Choose `wrap` only when the low bits are what you want, as in hashing or encoding bytes; the two read differently in code review, which is the point.
 
-There is no conversion from an integer to `bool` (write `x is not 0`), none from integers to unions (use `from_tag`), none between distinct struct types, and none from a slice to a pointer (use `.ptr`).
+There is no conversion from an integer to `bool` (write `x is not 0`), none from integers to enums (use `from_tag`), none between distinct struct types, and none from a slice to a pointer (use `.ptr`).
 
 > **Common mistake.** There are no C-style casts. `(u8)x` and `x as u8` do not exist. Write `u8(x)` if it is lossless, or choose `x.to(u8)`, `x.wrap(u8)`, `x.checked(u8)` or `x.sat(u8)` to say what should happen when it is not.
 
@@ -556,7 +556,7 @@ alias_demo :: fn(xs: []const i32) {
 }
 ```
 
-Only `struct`, `union` and `effect` literals create new types. Effects are declared at top level. Aliases, structs and unions may also appear inside a function, where they are visible for the rest of the block:
+Only `struct`, `enum`, `union` and `effect` literals create new types. Effects are declared at top level. Aliases, structs and enums may also appear inside a function, where they are visible for the rest of the block:
 
 ```gamma
 summarize :: fn(xs: []const i32) needs Out {
@@ -575,7 +575,7 @@ A local type is private to its function and cannot be generic or have methods. I
 ## Summary
 
 - Arrays are values, slices are `(ptr, len)`, strings are `[]const u8`, and none of them converts implicitly to a pointer.
-- Structs are constructed by name; `using` embeds a struct or a slice; unions are tagged and matched exhaustively.
+- Structs are constructed by name; `using` embeds a struct or a slice; enums are tagged and matched exhaustively.
 - `[E]T` is an array indexed by an enum, built by naming every variant.
 - Pointers are never null unless spelled `?`; `[^]T` is for C-style arithmetic.
 - `T(x)` is lossless, and everything lossy is a named method.

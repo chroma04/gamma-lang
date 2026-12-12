@@ -20,7 +20,7 @@ describe :: fn(n: i32) needs Out {
 }
 ```
 
-`else` may also start the next line (a line beginning with `else` continues the `if`), but the `} else {` style is conventional.
+Line breaks do not matter, so `else` may also start a line of its own, but the `} else {` style is conventional.
 
 ### `if` is an expression
 
@@ -56,7 +56,7 @@ greet :: fn(id: u32) needs Out {
 }
 ```
 
-Against an optional `?T`, a bare name matches **only a present value** and binds a `T`. Against a result `E!T` it matches only success. To bind an optional or a result as it is, absent or failed included, write `?` before the name: in a `match` on a payload `(label: ?string, value: ?i32)`, `.Break(?label, _)` matches every `.Break` and binds `label: ?string`, where `.Break(label, _)` would match only a labeled one (and an incomplete `match` points at `label`). The present-only rule is what makes `.Return(null)` and `.Return(x)` a natural pair of arms. When a catch-all arm follows, though, `.Return(v) => …` quietly sends `.Return(null)` to the catch-all; `gamma lint` reports that (rule `present-only-binding`) unless an arm names the absent case or the catch-all is an empty `_ => {}`. Binding conditions work with union variants too:
+`name?` matches **only a present value** of an optional `?T` and binds a `T`; against a result `E!T`, `name!` matches only success and `!e` only an error. A bare name matches every value and binds it as it is: in a `match` on a payload `(label: ?string, value: ?i32)`, `.Break(label, _)` matches every `.Break` and binds `label: ?string`, where `.Break(label?, _)` matches only a labeled one (and an incomplete `match` points at it). `.Return(null)` and `.Return(x?)` are a natural pair of arms. Patterns that test a value, such as a literal or a variant, need no sigil: against a `?Shape`, `.Circle(r)` matches a present circle. Binding conditions work with enum variants too:
 
 ```gamma
 Shape :: enum {
@@ -75,14 +75,14 @@ Several conditions can be joined with `and`. They are evaluated left to right, s
 
 ```gamma
 long_name :: fn(id: u32) -> bool {
-    if name := lookup(id) and name.len > 3 {
+    if name? := lookup(id) and name.len > 3 {
         return true
     }
     return false
 }
 ```
 
-Binding conditions cannot be combined with `or` or `not`, and a binding that would always succeed (a plain name against a non-optional) is an error ("condition always succeeds").
+Binding conditions cannot be combined with `or` or `not`, and a binding that would always succeed (a bare name, which matches every value) is an error ("condition always succeeds").
 
 When the binding is on a result, the final `else` can capture the error with `else e => ...`:
 
@@ -114,7 +114,7 @@ area :: fn(s: Shape) -> ?f64 {
 }
 ```
 
-It means `if .Circle(r) := s { rest of the block } else { return null }`. A line that starts with `.Name(...)` and contains `:=` is such a binding, not a continuation of the previous line.
+It means `if .Circle(r) := s { rest of the block } else { return null }`.
 
 > **Common mistake.** There is no way to write the C typo `if (x = 0)`. Assignment is a statement and equality is `is`, so `if x = 0 { ... }` is simply a syntax error. Likewise, `if (n)` on an integer is an error; write `if n is not 0`.
 
@@ -221,7 +221,7 @@ first_pair :: fn(xs: []const i32, target: i32) -> i32 {
 
 ## `match`
 
-`match` selects the first arm whose pattern matches, and it must be **exhaustive**. Arms are separated by newlines; an arm's body is an expression or a block.
+`match` selects the first arm whose pattern matches, and it must be **exhaustive**. Arms are separated by commas; an arm's body is an expression or a block, and the comma after a block body may be left out.
 
 ```gamma
 PI :: 3.14159265358979323846
@@ -267,7 +267,7 @@ classify :: fn(c: u8) -> Class => match c {
 
 String patterns make the usual way to map an enum to text and back a pair of `match` functions, `keyword_text(k) -> string` and `keyword_from(s) -> ?Keyword`: both are exhaustive over what they must be, so a new variant cannot be forgotten in one of them.
 
-Patterns take apart tuples, structs and unions and bind names inside them:
+Patterns take apart tuples, structs and enums and bind names inside them:
 
 ```gamma
 Point :: struct { x, y: i32 }
@@ -323,16 +323,14 @@ The elements of a tuple payload are written directly (`.Rect(w, h)`); a single n
 > LIMIT :: 100
 >
 > check :: fn(n: u32) -> bool => match n {
->     LIMIT => true            // error: `LIMIT` names a constant; bare names bind
->     _     => false
+>     LIMIT => true,           // error: `LIMIT` names a constant; bare names bind
+>     _     => false,
 > }
 > ```
 >
-> Use a guard, `v if v is LIMIT => true`, or a qualified pattern for a constant from another module (`limits.MAX => ...`).
+> Use a guard, `v where v is LIMIT => true`, or a qualified pattern for a constant from another module (`limits.MAX => ...`).
 
-> **Common mistake: a method chain across arms.** Each line of a `match` body starts a new arm, even if the line begins with `.`. If an arm's expression needs to continue on the next line, wrap it in `( )` or `{ }`.
->
-> Elsewhere it is the other way round: a line that *starts* with `.Name` continues the previous line, so a variant that begins a line, such as the value at the end of a block arm, is written with its type: `ast.ItemKind.When(…)`.
+> **Common mistake: a missing comma between arms.** Line breaks do not separate arms, so an arm whose body is not a block needs its `,`. Without it, `.A => x` followed by `.B => y` on the next line reads as `.A => x.B => y`: one arm with the two patterns `.A` and `x.B` (an arm may list several patterns, each followed by `=>`).
 
 ## `defer` and `errdefer`
 

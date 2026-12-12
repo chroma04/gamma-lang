@@ -11,7 +11,7 @@ This guide is for experienced programmers, especially C programmers, who want to
 | Chapter | What it covers |
 | --- | --- |
 | [1. Getting started](01-getting-started.md) | Hello world, the `gamma` tool and its current state, source files and modules at a glance |
-| [2. Basics](02-basics.md) | Bindings, no shadowing, literals and literal inference, integer and float types, operators and overflow flavors, newlines and statements |
+| [2. Basics](02-basics.md) | Bindings, no shadowing, literals and literal inference, integer and float types, operators and overflow flavors, statements and separators |
 | [3. Control flow](03-control-flow.md) | `if` and `while` (as expressions and with binding conditions), `for`, labels, `match`, `defer` and `errdefer` |
 | [4. Types](04-types.md) | Arrays, slices, strings, tuples, structs, unions and enums, pointers, conversions |
 | [5. Optionals and errors](05-optionals-and-errors.md) | `?T`, `E!T`, unwrapping, `else`, `try`, error lifting, patterns, results versus effects |
@@ -20,7 +20,7 @@ This guide is for experienced programmers, especially C programmers, who want to
 | [8. Iteration](08-iteration.md) | `Yield`, `for` as a handler, writing iterators, standard iterators, early exit, cursors |
 | [9. Memory](09-memory.md) | Allocators and the `Alloc` effect, `new`/`make`/`free`, `List` and hash maps, cleanup with `defer` |
 | [10. Generics](10-generics.md) | Type parameters, inference, constraints, generic types, compile-time value parameters, life without traits |
-| [11. Compile time](11-compile-time.md) | Compile-time evaluation, constants, `when`, `target`, `@static_assert` |
+| [11. Compile time](11-compile-time.md) | Compile-time evaluation, constants, `when`, `@target`, `@static_assert` |
 | [12. Fibers](12-fibers.md) | `with ... on`, `ctl` operations, continuations, `resume` and `cancel()`, a scheduler sketch |
 | [13. Safety](13-safety.md) | Build modes, checked operations, traps, tests and the `Test` effect, what is undefined behavior |
 | [14. Interoperating with C](14-interop.md) | Foreign functions, C-compatible types, `#export`, `#global`, atomics, volatile access, freestanding programs |

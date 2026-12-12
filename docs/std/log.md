@@ -68,7 +68,7 @@ Discard :: struct {}
 
 A handler that wants no records: nothing is formatted or written.
 
-## Unions
+## Enums
 
 ### `Level`
 

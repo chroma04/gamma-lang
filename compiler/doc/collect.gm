@@ -11,12 +11,13 @@ syntax :: import "../syntax"
 
 /// What a public declaration is. The order of the variants is the order of the sections
 /// in the output.
-Kind :: enum { Struct, Union, TypeAlias, Effect, Handler, Const, Var, Function, Foreign, Import }
+Kind :: enum { Struct, Enum, Union, TypeAlias, Effect, Handler, Const, Var, Function, Foreign, Import }
 
 /// For each kind, the title of the section listing its declarations and what to call one
 /// in a warning.
 NAMES :: [Kind] struct { section: string, noun: string }(
     Struct: (section: "Structs", noun: "struct"),
+    Enum: (section: "Enums", noun: "enum"),
     Union: (section: "Unions", noun: "union"),
     TypeAlias: (section: "Type aliases", noun: "type alias"),
     Effect: (section: "Effects", noun: "effect"),
@@ -305,7 +306,7 @@ binding :: fn(cx: ^const Cx, item: ^const ast.Item, b: ^const ast.Binding, cond:
             label = if untagged { "Fields" } else { "Variants" };
             body := list(string);
             cx.variants(u.members, &body, &members);
-            kind = .Union;
+            kind = if untagged { .Union } else { .Enum };
             sig = cx.braced(name_lo, u.span.lo, body.items, false)
         }
         .Effect(e) => {

@@ -124,7 +124,7 @@ parse_path_pattern :: fn(p: ^Parser) -> Abort!ast.Pattern needs Alloc {
         args := try p.parse_pat_args();
         return p.mk_pat(.Path(ast.PathPattern(path: box(path), args: args)), p.span_from(start))
     }
-    if .Ident(id) := path.kind { return p.mk_pat(.Whole(id), p.span_from(start)) }
+    if .Ident(id) := path.kind { return p.mk_pat(.Bind(id), p.span_from(start)) }
     if p.at(.DotDot) or p.at(.DotDotEq) { return p.finish_range_pattern(start, path) }
     return p.mk_pat(.Path(ast.PathPattern(path: box(path), args: null)), p.span_from(start))
 }

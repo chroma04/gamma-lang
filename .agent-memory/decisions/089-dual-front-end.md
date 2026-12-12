@@ -20,10 +20,8 @@ are DELETED (see git history before the s111 PR for the translator, `compiler/mi
 - Checker: all `cx.revised(span)` branches resolved to the revised rule; `opt_link`,
   `opt_chain`, `ChainLink`, AST `OptLink`/`OptChain` deleted. A `struct {…}` that is not
   a binding's whole initializer is always anonymous.
-- LEFT (cleanup, optional): AST `PatternKind.Bind` vs `Whole`: the parser makes only
-  `Whole` for bare names; `Bind` now comes only from the checker's expr→pattern
-  (`check/matching.gm:363`) and carries the earlier unwrapping semantics in
-  `check/pattern.gm` (`bare := p.kind is .Bind(_)`). Merging them needs care.
+- DONE s112: `PatternKind.Whole` merged into `Bind` (one bare-name kind, binds the value as
+  it is); see 090.
 
 ## How the tree is built (unchanged by the switch)
 - Maps onto the earlier AST (no new expression kinds):
@@ -32,7 +30,7 @@ are DELETED (see git history before the s111 PR for the translator, `compiler/mi
   `UnionLit`; untagged `union` → `#c_union` (`Attributed`); payload `(a: T)` → named
   tuple type; captures/case blocks → `Else` (`ElseExpr.chain` true for `and`; a case
   block's capture is named `or`/`and`, which no user name can be); `a or b` stays
-  `Binary(.Or)`; bare pattern name → `Whole`; `p?`/`p!` → NEW `PatternKind.Present` /
+  `Binary(.Or)`; bare pattern name → `Bind`; `p?`/`p!` → NEW `PatternKind.Present` /
   `Success`; `x?` → `Unwrap`; `resume(k, v)` → `Resume`; `@target` → `Ident("target")`;
   `(a, b) := e` with plain names → old destructuring `Binding.names`; `(a, b) = …` →
   `Assign` with several places; `x: T : e` → typed `Const` binding (checker accepts it).

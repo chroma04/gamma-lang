@@ -140,7 +140,7 @@ oldest_first :: fn(people: []Person) {
 
 ## Generic types
 
-The parameters of a `struct`, `union` or `effect` are always compile-time values, because they are part of the type. They are declared with `:`. A struct can take a type and a size, for instance:
+The parameters of a `struct`, `enum` or `effect` are always compile-time values, because they are part of the type. They are declared with `:`. A struct can take a type and a size, for instance:
 
 ```gamma
 Stack :: struct(T: type, N: usize) {
@@ -192,7 +192,7 @@ concat :: fn(const A, B: usize, x: [A]u8, y: [B]u8) -> [A + B]u8 {
 - Inside the type's own module, methods take the generic type as a pointer, `^Stack(T, N)`, with the type's parameters as their leading compile-time parameters. Method syntax skips those parameters, which is why `st.push(10)` works and `T` and `N` are inferred.
 - Two instantiations are the same type if every argument is the same: types are identical, values are `is`-equal.
 
-Generic unions work the same way, with named parameters in parentheses:
+Generic enums work the same way, with named parameters in parentheses:
 
 ```gamma
 Either :: enum(L, R: type) {
@@ -336,7 +336,7 @@ If you are coming from Rust, C++ or Go, you probably expect user-defined traits,
 | Hash or compare keys | nothing to write: `@hash` and `is` are structural; custom ones are parameters of the hash map type |
 | A data structure with fixed, consistent behavior | a compile-time parameter of the type |
 | Print or log any value | `print("{}", x)` formats every type structurally; custom display is a function returning a string |
-| Dispatch over a closed set of cases at run time | a tagged union and `match` |
+| Dispatch over a closed set of cases at run time | an enum and `match` |
 | Dispatch over an open set (plugins, drivers) | a struct holding a data pointer and a `^const` vtable of `^fn`s, as `Allocator` does |
 | An implementation supplied by the caller's context | an effect and a handler ([chapter 7](07-effects.md)) |
 | Generic arithmetic over your own number types | pass the operations as a constant struct |

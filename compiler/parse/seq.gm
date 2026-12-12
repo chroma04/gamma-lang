@@ -16,9 +16,32 @@ end_member :: fn(p: ^Parser, sep: ?syntax.Punct, block_like: bool, what: string)
     s := sep or return;
     if p.eat(s) { return }
     if p.kind() in (.Eof, .Punct(.RBrace), .Punct(.RParen), .Punct(.RBracket)) { return }
-    if block_like and p.after_brace() { return }
+    if block_like and p.after_brace() {
+        if continues_only(p.kind()) {
+            _ = p.stray_operator();
+            p.recover_element()
+        }
+        return
+    }
     _ = p.fail(p.span(), str.format("expected `{}` after {}, found {}", syntax.punct_text(s), what, syntax.describe(p.kind())));
     p.recover_element()
+}
+
+/// Whether a token of this kind continues an expression and cannot begin one: an infix
+/// or postfix operator, or an assignment. After an element that ended at its `}`, it is
+/// a stray operator (A.7 rule 8). A token that can begin an element is not among them:
+/// `-`, `&`, `~`, `?` and `^` (`?u8(x)`, a type), and `..` and `..=` (a range).
+continues_only :: fn(k: syntax.TokenKind) -> bool {
+    if can_begin_expr(k) or k in (.Punct(.DotDot), .Punct(.DotDotEq)) { return false }
+    return k in (.Keyword(.And), .Keyword(.Or)) or binary_follows(k) or assign_op(k) is not null
+}
+
+/// Reports an operator after an element that ended at its `}` (A.7 rule 8).
+stray_operator :: fn(p: ^Parser) -> Abort needs Alloc {
+    return p.fail(
+        p.span(),
+        "an element that begins with `if`, `match`, a loop or a block ends at its `}` and takes no operators after it; to use its value, parenthesize it: `(if c { a } else { b }) + 1` (§2.8)",
+    )
 }
 
 /// Whether the last token consumed is a `}`.
@@ -122,9 +145,14 @@ parse_seq_until :: fn(p: ^Parser, close: syntax.Punct) -> []ast.Stmt needs Alloc
         block_like := p.starts_block_like();
         if s! := p.parse_elem() {
             stmts.push(s);
-            if not p.eat(.Semi) and not p.at(close) and not (block_like and p.after_brace()) {
-                p.missing_semi(close);
-                p.recover_from(p.pos, close is not .RBrace)
+            if not p.eat(.Semi) and not p.at(close) {
+                if not (block_like and p.after_brace()) {
+                    p.missing_semi(close);
+                    p.recover_from(p.pos, close is not .RBrace)
+                } else if continues_only(p.kind()) {
+                    _ = p.stray_operator();
+                    p.recover_from(p.pos, close is not .RBrace)
+                }
             }
         } else {
             p.recover_from(before, close is not .RBrace);
@@ -153,7 +181,9 @@ missing_semi :: fn(p: ^Parser, close: syntax.Punct) needs Alloc {
 /// its expression; several are a block (§8.1). Only `;` continues it.
 parse_seq_expr :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     start := p.lo();
+    block_like := p.starts_block_like();
     first := try p.parse_elem();
+    if block_like and p.after_brace() and continues_only(p.kind()) { return !p.stray_operator() }
     if not p.at(.Semi) { return p.stmt_expr(first) }
     stmts := list(ast.Stmt);
     stmts.push(first);
@@ -333,7 +363,7 @@ plain_names :: fn(pat: ^const ast.Pattern) -> ?[]ast.Ident needs Alloc {
     for a in args {
         if a.name is not null { return null }
         match a.pat.kind {
-            .Whole(id) => names.push(id),
+            .Bind(id) => names.push(id),
             .Wildcard => names.push(ast.Ident(name: "_", span: a.pat.span)),
             _ => return null,
         }

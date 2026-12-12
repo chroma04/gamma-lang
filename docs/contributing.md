@@ -288,7 +288,7 @@ To install Fil-C, download a release from <https://github.com/pizlonator/fil-c/r
 suite itself: every `run` and `test` test in the default or Checked mode also runs as a Safe
 build and must match. Mark a test that differs by design (for example one that depends on a
 Debug-only trap or on the size of a stack) with `//! safe: skip <reason>`. Write tests so that
-they print the same on both byte orders: use `target.endian` in a `when` where a program
+they print the same on both byte orders: use `@target.endian` in a `when` where a program
 inspects its own memory, or mark the test `//! endian:`. The generated C and the runtime must
 have no undefined behavior in any build mode; a test that does on purpose what C calls
 undefined (calling a function through a pointer re-typed to its C ABI split, which Clang's

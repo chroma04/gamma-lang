@@ -161,6 +161,8 @@ parse_attrs :: fn(p: ^Parser) -> Abort![]ast.Attribute needs Alloc {
     attrs := list(ast.Attribute);
     while .Attribute(sym) := p.kind() {
         t := p.bump();
+        // The tree marks an untagged union with `#c_union`, which is not written.
+        if sym is "c_union" { p.report(t.span, "an untagged union is written `union { … }`, without an attribute (§5.11.1)") }
         args: ?[]ast.Expr = null;
         if p.at(.LParen) { args = try p.parse_attr_args() }
         attrs.push(ast.Attribute(name: ast.Ident(name: sym, span: t.span), args: args, span: p.span_from(t.span.lo)))

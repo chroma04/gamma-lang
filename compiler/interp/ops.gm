@@ -337,7 +337,7 @@ invalid_tag_text :: fn(m: ^Machine, t: Ty, tag: Ty, b: []const u8) -> string nee
     raw := m.get_int(tag, b[0..us(m.size(tag))]);
     info := m.int_info(tag) or (signed: false, bits: 8);
     text := if info.signed { str.format("{}", raw.bits(i128)) } else { str.format("{}", raw) };
-    return str.format("invalid tag value S({}) for union {}", text, m.s.show(t))
+    return str.format("invalid tag value S({}) for enum {}", text, m.s.show(t))
 }
 
 /// Whether the byte strings are equal.

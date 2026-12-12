@@ -73,7 +73,7 @@
           (expr
             (if
               (branch
-                (cond (bind (bind-whole f) (call (ident open) (ident path))))
+                (cond (bind (bind f) (call (ident open) (ident path))))
                 (block
                   (expr (call (ident read) (ident f)))))
               (else-capture e
@@ -82,7 +82,7 @@
           (expr
             (if
               (branch
-                (cond (bind (bind-whole f) (call (ident open) (ident path))))
+                (cond (bind (bind f) (call (ident open) (ident path))))
                 (block
                   (expr (call (ident read) (ident f)))))
               (else-capture e (call (ident report) (ident e))))))))))

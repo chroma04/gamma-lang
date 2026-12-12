@@ -12,7 +12,6 @@
   (while_expression)
   (if_expression)
   (arrow_if_expression)
-  (else_if_clause)
   (else_clause)
   (or_expression)
   (and_expression)

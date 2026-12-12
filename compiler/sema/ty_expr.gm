@@ -488,10 +488,13 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
             }
             if inner.kind is .ArrayType(_) { return s.vector_type(module, attrs, inner, e.span) }
             if inner.kind not in (.Struct(_), .Union(_)) {
-                s.error(e.span, "attributes here must precede a `struct`, a `union`, an array type or a `^fn` type");
+                s.error(e.span, "attributes here must precede a `struct`, an `enum`, a `union`, an array type or a `^fn` type");
                 return tys.error()
             }
-            name := if inner.kind is .Union(_) { "union" } else { "struct" };
+            // An anonymous type is shown by its keyword.
+            untagged := false;
+            for a in attrs { untagged = untagged or a.name.name is "c_union" }
+            name := if inner.kind is not .Union(_) { "struct" } else if untagged { "union" } else { "enum" };
             return s.declare_adt(module, null, name, e)
         }
         .Struct(lit) => {
@@ -499,7 +502,7 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
             // structural (§5.10.1).
             return s.anonymous_struct(module, lit, e.span)
         }
-        .Union(_) => return s.declare_adt(module, null, "union", e),
+        .Union(_) => return s.declare_adt(module, null, "enum", e),
         .Intrinsic(i) => {
             if i.name.name is "type_of" {
                 if args? := i.args and args.len is 1 and .Positional(x) := args[0].kind {

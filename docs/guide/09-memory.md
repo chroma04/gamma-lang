@@ -204,21 +204,21 @@ Besides `put`, `get` and `remove`, a map has `contains(k)`, `len()`, `clear()` (
 `get` returns a copy of the value. To update a value in place, `get_ptr(k)` returns a `?^V` pointing into the map, and `entry(k, default)` stores `default` if `k` was absent and returns an `Entry`, whose `value` field points at the stored value, which makes counting a one-liner. A pointer is valid until the next insertion or removal:
 
 ```gamma
-counts := hm.hash_map(string, u32)
-defer counts.deinit()
+counts := hm.hash_map(string, u32);
+defer counts.deinit();
 for w in words {
-    c := (counts.entry(w, 0)).value
+    c := (counts.entry(w, 0)).value;
     c^ += 1
 }
-if p := counts.get_ptr("ada") { p^ = 0 }
+if p? := counts.get_ptr("ada") { p^ = 0 }
 ```
 
 That map stores the slices it is given. When the words live in a buffer that is reused (a line reader's, for instance), the map must own copies of its keys, or the keys change under it. The entry also says whether the key was found (`found`) and points at the stored key (`key`), so a copy is made only for a new word, and `remove_entry(k)` hands the stored key back for freeing:
 
 ```gamma
-e := counts.entry(word, 0)
+e := counts.entry(word, 0);
 if not e.found { e.key^ = dupe(word) }    // the map now owns this copy
-e.value^ += 1
+e.value^ += 1;
 ...
 for k in counts.keys() { free(k) }            // release the owned keys before deinit
 ```
@@ -228,9 +228,9 @@ for k in counts.keys() { free(k) }            // release the owned keys before d
 A `List(u8)` doubles as a growable string. `write` appends formatted text with the same templates as `print`, and `into_slice` hands the bytes over as one allocation, released with `free`:
 
 ```gamma
-out := list(u8)
-out.write("{:<8}{:>6}\n", name, total)
-report := out.into_slice()
+out := list(u8);
+out.write("{:<8}{:>6}\n", name, total);
+report := out.into_slice();
 defer free(report)
 ```
 
@@ -243,9 +243,9 @@ Because maps compare with `is`, a float key never finds a NaN, as `nan is nan` i
 A `List` keeps its elements in one block and moves them to a larger block when it grows, so a slice or a pointer into `l.items` is valid only until the next `push` (and a map's `get_ptr` until the next insertion). That includes the place of an assignment, which is evaluated *before* the right side (§4.7):
 
 ```gamma
-l.decls[id].state = l.import_decl(…)    // wrong if import_decl pushes to l.decls
+l.decls[id].state = l.import_decl(…);   // wrong if import_decl pushes to l.decls
 
-state := l.import_decl(…)                     // compute the value first, then store it
+state := l.import_decl(…);                    // compute the value first, then store it
 l.decls[id].state = state
 ```
 
@@ -394,12 +394,12 @@ Gamma removes C's *implicit* memory hazards but not all of them. These are undef
 
 Checked builds check local facts (array bounds, overflow, unwraps) but do not track lifetimes; Debug builds poison freed memory and tag allocations, which catches a lot but costs time. Safe builds turn most of the errors above into traps. See [chapter 13](13-safety.md).
 
-Safe builds protect whole allocations, not pieces of them: an allocator that carves many objects out of one big block protects only the block, so an overrun from one object into its neighbor goes unnoticed. For that reason `std/arena` gives each allocation its own block in Safe builds (slower, but every object is protected; `deinit` still frees them all), and an allocator you write can do the same under `when target.mode is .Safe { … }`.
+Safe builds protect whole allocations, not pieces of them: an allocator that carves many objects out of one big block protects only the block, so an overrun from one object into its neighbor goes unnoticed. For that reason `std/arena` gives each allocation its own block in Safe builds (slower, but every object is protected; `deinit` still frees them all), and an allocator you write can do the same under `when @target.mode is .Safe { … }`.
 
 ## Summary
 
 - Memory comes from static data, the stack, or an allocator; allocating functions say `needs Alloc`.
-- Pair every acquisition with a `defer` (or `errdefer`) on the next line.
+- Pair every acquisition with a `defer` (or `errdefer`) right after it.
 - The caller can swap the allocator with `with`; long-lived containers remember the allocator they were created with.
 - No construct allocates implicitly, and there is no ownership tracking: the compiler rejects only the uses after `free` or a scope's end that are certain, so the rest of use-after-free and double frees remain your responsibility (with Safe and Debug builds and tests to help).
 

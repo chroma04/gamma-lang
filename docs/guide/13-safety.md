@@ -17,7 +17,7 @@ A conforming implementation provides three build modes, and may provide a fourth
 
 The one rule behind every check (§18.1): **it traps in Debug, Checked and Safe builds and is removed in Fast builds.** There is no syntax to disable a check locally; the way to remove checks is to choose Fast for the whole build. Implementations also remove checks they can prove cannot fail, in every mode; the design expects loops such as `for i in 0..xs.len { xs[i] }` and `for x in xs` to compile to check-free code in Checked builds (Appendix D.7 of the specification).
 
-Your program can see the mode with `target.mode` ([chapter 11](11-compile-time.md)). How you select a mode on the command line is up to the implementation; the reference tool takes `--mode=debug|checked|safe|fast` on `run`, `build` and `test` (the default is `debug`).
+Your program can see the mode with `@target.mode` ([chapter 11](11-compile-time.md)). How you select a mode on the command line is up to the implementation; the reference tool takes `--mode=debug|checked|safe|fast` on `run`, `build` and `test` (the default is `debug`).
 
 ## Checked operations
 
@@ -29,7 +29,7 @@ An operation with a precondition that is verified at run time in Debug, Checked 
 | shift by at least the width (any flavor) | amount less than the width | an unspecified value |
 | `x.to(T)` between integer types | the value fits `T` | an unspecified value |
 | `x.trunc(T)`, `.round`, `.floor`, `.ceil` from float to integer | in range, not NaN | an unspecified value |
-| `x!` on an optional | not `null` | an unspecified value |
+| `x?` on an optional | not `null` | an unspecified value |
 | `x!` on a result | not an error | an unspecified value |
 | `a[i]` on arrays and slices | `i < len` | **undefined behavior** |
 | slicing `a[lo..hi]` | `lo <= hi <= len` | **undefined behavior** |
@@ -164,7 +164,7 @@ Anything that is not on the following list is *defined*: it has a meaning, is un
 2. Accessing memory through a pointer that does not point to a compatible object, including misaligned access and a wrong `downcast_unchecked`.
 3. Out-of-bounds indexing or slicing in Fast builds, any many-pointer access outside its allocation, pointer arithmetic that leaves an allocation (other than one past the end), and subtracting or comparing many-pointers into different allocations.
 4. Writing to a constant, a string literal, or other read-only static memory through a pointer obtained by `cast` from a `const` pointer.
-5. Reading a `bool`, union, optional, result, pointer or function pointer whose bytes are not a valid value of its type (reachable only through `#c_union`, foreign code or `cast`).
+5. Reading a `bool`, enum, optional, result, pointer or function pointer whose bytes are not a valid value of its type (reachable only through an untagged `union`, foreign code or `cast`).
 6. Freeing memory through the wrong allocator, or twice.
 7. A data race ([chapter 14](14-interop.md)).
 8. The Fast-build cases above marked undefined behavior.
@@ -207,9 +207,9 @@ The tool builds Safe through the C back end with [Fil-C](https://fil-c.org), a m
 - Linux on x86_64 or aarch64. The compiler looks for `filcc` on `PATH`, then in `/opt/fil/bin/filcc`; `CC` overrides. If the compiler it finds is not Fil-C, the build fails and says so. To install it, download a release from <https://github.com/pizlonator/fil-c/releases> (the `optfil` x86_64 tarball), extract it and run `sudo ./setup.sh`, which installs to `/opt/fil`.
 - Every C library you link must itself be built with Fil-C (it ships its own libc). `@asm` with pointer operands is rejected.
 - The interpreter, which has its own memory checks, treats Safe as Checked, so `gamma run --backend=interp --mode=safe` does not use Fil-C. `--target` cannot be combined with `--mode=safe`.
-- `target.mode is .Safe` lets code adapt at compile time.
+- `@target.mode is .Safe` lets code adapt at compile time.
 
-**Granularity.** Safe builds protect allocations, not pieces of them. An allocator that carves objects out of one big block protects only the block, so an overrun into the next object is not caught. `std/arena` therefore gives every allocation its own block in Safe builds, and your own allocator can do the same with `when target.mode is .Safe { … }` ([chapter 9](09-memory.md)).
+**Granularity.** Safe builds protect allocations, not pieces of them. An allocator that carves objects out of one big block protects only the block, so an overrun into the next object is not caught. `std/arena` therefore gives every allocation its own block in Safe builds, and your own allocator can do the same with `when @target.mode is .Safe { … }` ([chapter 9](09-memory.md)).
 
 **Stacks.** Fibers run on stacks Fil-C allocates, and overflowing a thread or fiber stack traps. Fil-C's frames are bigger, so deep recursion that fits in Checked may overflow in Safe.
 
@@ -233,7 +233,7 @@ The tool builds Safe through the C back end with [Fil-C](https://fil-c.org), a m
 ## Common mistakes
 
 - **Relying on a plain `+` to wrap.** It traps in Debug, Checked and Safe builds and gives an unspecified value in Fast builds. Say `+%`.
-- **Relying on `x!` for expected failures.** Those are for "cannot fail here". Use `if`, `else` or `try` for failures you expect.
+- **Relying on `x?` and `x!` for expected failures.** Those are for "cannot fail here". Use `if`, `or` or `try` for failures you expect.
 - **Side effects inside `assert`.** They disappear in Fast builds.
 - **Believing a trap can be handled.** It cannot, and `defer` does not run.
 - **Using many-pointers `p[i]` as if they were checked.** They are not; convert to a slice (`p[a..b]`) at the C boundary and use that.

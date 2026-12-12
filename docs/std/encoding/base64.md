@@ -39,7 +39,7 @@ Fields:
 - `pad`: Whether encoding ends with `=` to make the length a multiple of 4. When decoding,
   `true` requires that padding and `false` also accepts input that has it.
 
-## Unions
+## Enums
 
 ### `Alphabet`
 

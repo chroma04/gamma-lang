@@ -307,7 +307,7 @@ effect_sets_are_tight :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 }
 
 indentation_follows_brackets :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    try expect_format(t, "f :: fn() {\nx := 1\n  if a {\ny\n   }\n}\n", "f :: fn() {\n    x := 1\n    if a {\n        y\n    }\n}\n");
+    try expect_format(t, "f :: fn() {\nx := 1;\n  if a {\ny\n   }\n}\n", "f :: fn() {\n    x := 1;\n    if a {\n        y\n    }\n}\n");
     try expect_format(t, "f(\na,\n   b\n)\n", "f(\n    a,\n    b\n)\n");
     try expect_format(t, "x := [\n1,\n2,\n]\n", "x := [\n    1,\n    2,\n]\n");
     try expect_format(t, "if a {\n  x\n} else {\n  y\n}\n", "if a {\n    x\n} else {\n    y\n}\n");
@@ -319,6 +319,9 @@ continuation_lines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "x := a +\nb\n", "x := a +\n    b\n");
     try expect_format(t, "x := obj\n.a()\n.b()\n", "x := obj\n    .a()\n    .b()\n");
     try expect_format(t, "if a\nand b {\nc\n}\n", "if a\n    and b {\n    c\n}\n");
+    try expect_format(t, "x := a\n+ b\n- c;\ny := p\n  is not q;\n", "x := a\n    + b\n    - c;\ny := p\n    is not q;\n");
+    // After an ended element, a leading operator is not a continuation.
+    try expect_format(t, "f(a,\n-1)\n", "f(a,\n    -1)\n");
     return
 }
 
@@ -355,7 +358,7 @@ comments :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 aligned_columns_are_kept :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "a    :: 1\nbcde :: 2\n", "a    :: 1\nbcde :: 2\n");
-    try expect_format(t, "match x {\n.A     => 1\n.Bcdef => 2\n}\n", "match x {\n    .A     => 1\n    .Bcdef => 2\n}\n");
+    try expect_format(t, "match x {\n.A     => 1,\n.Bcdef => 2,\n}\n", "match x {\n    .A     => 1,\n    .Bcdef => 2,\n}\n");
     return
 }
 
@@ -374,11 +377,12 @@ padding_is_kept_only_when_it_aligns :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Ru
 }
 
 pattern_bindings_starting_with_a_dot_are_statements :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    try expect_format(t, "f :: fn(u: U) -> i32 {\n    x := 1\n    .A(n) := u else return 0\n    y := a\n        .b()\n    return n\n}\n", "f :: fn(u: U) -> i32 {\n    x := 1\n    .A(n) := u else return 0\n    y := a\n        .b()\n    return n\n}\n");
+    try expect_format(t, "f :: fn(u: U) -> i32 {\n    x := 1;\n    .A(n) := u else return 0;\n    y := a\n        .b();\n    n\n}\n", "f :: fn(u: U) -> i32 {\n    x := 1;\n    .A(n) := u else return 0;\n    y := a\n        .b();\n    n\n}\n");
+    try expect_format(t, "f :: fn(u: U) -> i32 {\n    // note\n        .A(n) := u else return 0;\n    n\n}\n", "f :: fn(u: U) -> i32 {\n    // note\n    .A(n) := u else return 0;\n    n\n}\n");
     return
 }
 
 a_variant_starting_a_block_is_not_a_continuation :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    try expect_format(t, "f :: fn(a: bool) -> V {\n    k: V = if a {\n            .A\n    } else {\n    .B\n    }\n    return k\n}\n", "f :: fn(a: bool) -> V {\n    k: V = if a {\n        .A\n    } else {\n        .B\n    }\n    return k\n}\n");
+    try expect_format(t, "f :: fn(a: bool) -> V {\n    k: V = if a {\n            .A\n    } else {\n    .B\n    };\n    k\n}\n", "f :: fn(a: bool) -> V {\n    k: V = if a {\n        .A\n    } else {\n        .B\n    };\n    k\n}\n");
     return
 }

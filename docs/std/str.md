@@ -44,7 +44,7 @@ buffer's length is a trap (`"str: builder is full"`). Create one with `builder`.
 To format into a builder, use it as the sink of `@write` (§21.6.1):
 `@write(fn(bytes) => b.push(bytes), "{} of {}", n, total)`.
 
-## Unions
+## Enums
 
 ### `ParseError`
 

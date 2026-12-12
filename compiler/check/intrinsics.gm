@@ -407,17 +407,17 @@ variants_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: s
     tys := &cx.s.tys;
     t := cx.intrinsic_type_arg(name, args, 0, span) or return error_expr(cx.s, span);
     if tys.kind(t) is .Param(_) {
-        cx.error(span, str.format("`@variants` needs a concrete union type, not the type parameter `{}`", cx.show(t)));
+        cx.error(span, str.format("`@variants` needs a concrete enum type, not the type parameter `{}`", cx.show(t)));
         return error_expr(cx.s, span)
     }
     uv := cx.s.union_variants(t) or {
-        why := if cx.is_c_union(t) { " (a `#c_union` has no tag)" } else { "" };
-        cx.error(span, str.format("`@variants` takes a tagged union type, not `{}`{}", cx.show(t), why));
+        why := if cx.is_c_union(t) { " (an untagged `union` has no tag)" } else { "" };
+        cx.error(span, str.format("`@variants` takes an enum type, not `{}`{}", cx.show(t), why));
         return error_expr(cx.s, span)
     };
     for v in uv.variants {
         if v.payload is not null {
-            cx.error(span, str.format("`@variants({})` needs a union without payloads, but variant `{}` has one", cx.show(t), v.name));
+            cx.error(span, str.format("`@variants({})` needs an enum without payloads, but variant `{}` has one", cx.show(t), v.name));
             return error_expr(cx.s, span)
         }
     }
@@ -432,7 +432,7 @@ variants_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: s
 variant_name_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys;
     if not (args.len is 1 and args[0].kind is .Positional(_)) {
-        cx.error(span, "`@variant_name` takes one union value: `@variant_name(x)`");
+        cx.error(span, "`@variant_name` takes one enum value: `@variant_name(x)`");
         return error_expr(cx.s, span)
     }
     .Positional(xe) := args[0].kind else return error_expr(cx.s, span);
@@ -440,8 +440,8 @@ variant_name_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span
     t := cx.infer.resolve(cx.s, x.ty);
     if tys.is_error(t) { return error_expr(cx.s, span) }
     uv := cx.s.union_variants(t) or {
-        why := if cx.is_c_union(t) { " (a `#c_union` has no tag)" } else { "" };
-        cx.error(span, str.format("`@variant_name` takes a value of a tagged union type, not `{}`{}", cx.show(t), why));
+        why := if cx.is_c_union(t) { " (an untagged `union` has no tag)" } else { "" };
+        cx.error(span, str.format("`@variant_name` takes a value of an enum type, not `{}`{}", cx.show(t), why));
         return error_expr(cx.s, span)
     };
     arms := list(tir.Arm);

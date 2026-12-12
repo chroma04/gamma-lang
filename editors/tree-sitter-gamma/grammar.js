@@ -27,6 +27,7 @@ const PREC = {
   ARROW: -1,
   LOGIC: 1,
   LET: 2,
+  ELSE: 2,
   NOT: 3,
   CMP: 4,
   RANGE: 5,
@@ -113,10 +114,6 @@ module.exports = grammar({
     [$._sequence_item, $.condition_sequence],
     [$._primary_expression, $._logic_right],
     [$._type_path, $.named_type],
-    [$._block_like_expression, $.else_clause],
-    [$._primary_expression, $.else_clause],
-    [$.if_expression, $.else_if_clause],
-    [$.arrow_if_expression, $.else_if_clause],
     [$._block_like_expression, $._logic_right],
   ],
 
@@ -228,7 +225,6 @@ module.exports = grammar({
     _element: $ => choice(
       seq($._attributes, $._declaration),
       $._declaration,
-      $.assignment_statement,
       $.defer_statement,
       $._expression,
     ),
@@ -252,7 +248,7 @@ module.exports = grammar({
 
     defer_statement: $ => prec.right(seq(
       choice('defer', 'errdefer'),
-      choice($.assignment_statement, $._expression),
+      $._expression,
     )),
     _defer_block: $ => seq(choice('defer', 'errdefer'), $.block),
 
@@ -285,7 +281,7 @@ module.exports = grammar({
       prec.left(PREC.LOGIC, seq(
         field('left', choice($.let_condition, $.condition_chain)),
         'and',
-        field('right', $._expression),
+        field('right', $._logic_operand),
       )),
     )),
 
@@ -309,9 +305,11 @@ module.exports = grammar({
     // Expressions
     // ------------------------------------------------------------------
 
+    // Level 11 of the precedence table: an operand, a block-like form or an assignment.
     _expression: $ => choice(
       $._operand,
       $._block_like_expression,
+      $.assignment_statement,
     ),
 
     // A block-like form as an operand: it takes no operators after it (A.7 rule 8).
@@ -538,7 +536,7 @@ module.exports = grammar({
 
     // The body of a function literal, a capture, an `if` branch after `=>`, `return` and
     // `break`: an expression or an assignment, up to `;`, `,`, `else` or a closing bracket.
-    _arrow_body: $ => prec(PREC.ARROW, choice($.assignment_statement, $._expression)),
+    _arrow_body: $ => prec(PREC.ARROW, $._expression),
 
     // Control flow.
 
@@ -546,7 +544,6 @@ module.exports = grammar({
       'if',
       field('condition', $._condition),
       field('consequence', $.block),
-      repeat($.else_if_clause),
       optional($.else_clause),
     )),
     // `if c => a else b`: a branch after `=>` (§8.2). It is not block-like.
@@ -555,16 +552,13 @@ module.exports = grammar({
       field('condition', $._condition),
       '=>',
       field('consequence', $._arrow_body),
-      repeat($.else_if_clause),
       optional($.else_clause),
     )),
-    else_if_clause: $ => prec.dynamic(2, seq(
-      'else',
-      'if',
-      field('condition', $._condition),
-      choice(field('consequence', $.block), seq('=>', field('consequence', $._arrow_body))),
-    )),
-    else_clause: $ => prec.dynamic(1, seq(
+    // An `else` belongs to the nearest `if`, and `else if` is an `if` in the `else`:
+    // `if a { … } else if b { … } else { … }` nests. A block after `else` is the body
+    // itself, not an expression made of it. The precedence settles both when the parser
+    // is generated, so it never keeps two parses of an `if` (which doubled its size).
+    else_clause: $ => prec(PREC.ELSE, seq(
       'else',
       choice(
         field('body', $.block),

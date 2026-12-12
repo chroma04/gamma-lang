@@ -110,7 +110,7 @@ expected (at the top level, in an array, or after a `key`), and every `begin_` i
 closed by its `end_`. Calls that break these rules, or nest deeper than
 `MAX_WRITE_DEPTH`, trap.
 
-## Unions
+## Enums
 
 ### `Value`
 

@@ -90,7 +90,7 @@ Writer :: struct {
 
 Writes records, field by field or a whole record at a time, appending to a list.
 
-## Unions
+## Enums
 
 ### `Error`
 

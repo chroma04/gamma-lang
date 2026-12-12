@@ -1,0 +1,63 @@
+// The extent of sequences, bodies and chains (§2.8, §7.3, §8.1, §8.6, §10.4).
+
+E :: enum { Empty, Bad(u8) }
+
+parse :: fn(s: string) -> E!i32 {
+    if s.len is 0 { return !.Empty }
+    n := 0;
+    for c in s {
+        if c not in '0'..='9' => return !.Bad(c);
+        n = n * 10 + i32(c - '0')
+    }
+    n
+}
+
+/// Arms list several patterns, each followed by `=>`, and a guard after the last (§8.6).
+kind :: fn(n: i32) -> string => match n {
+    0 => 1 => "small",
+    2 => 3 where n is 3 => "three",
+    2 => 3 => "two",
+    _ => "big",
+}
+
+/// The body of a match arm is an item of the list: a whole sequence.
+twice_plus :: fn(e: E) -> i32 => match e {
+    .Empty => t := 1; t + t,
+    .Bad(c) => i32(c),
+}
+
+main :: fn() needs Out {
+    // A `;` after the last element changes nothing (§8.1).
+    v := { a := 2; a * 21; };
+    print("{}\n", v);
+    // A capture's body stops at `;` (§7.3): the element after it is the next one.
+    total := 0;
+    total += parse("x") or e => -1; total += 10;
+    print("{}\n", total);
+    // `or` on a `?bool` is a fallback giving a `bool` (§7.8).
+    maybe: ?bool = null;
+    flag := maybe or false;
+    print("{}\n", flag);
+    // A chain tries each operand in turn and gives the first that succeeds (§10.4).
+    a: ?i32 = null;
+    b: ?i32 = null;
+    c: ?i32 = 7;
+    print("{} {}\n", a or b or c or 0, a or b or 0);
+    // An expression block after `or` is a fallback, a block of arms a case block.
+    w := parse("") or { print("using 5\n"); 5 };
+    u := parse("4x") or {
+        .Empty => 0,
+        .Bad(ch) => i32(ch),
+    };
+    print("{} {}\n", w, u);
+    // A chain whose body gives `()` is an element of its own.
+    c and n => print("present {}\n", n);
+    a and n => print("absent {}\n", n);
+    // `x or null` on a result of an optional is a `??T` whose outer `null` stands for the
+    // error.
+    r: E!?i32 = null;
+    s: E!?i32 = !.Empty;
+    print("{} {}\n", (r or null) is null, (s or null) is null);
+    print("{} {} {}\n", kind(1), kind(3), kind(2));
+    print("{} {}\n", twice_plus(.Empty), twice_plus(.Bad(65)))
+}

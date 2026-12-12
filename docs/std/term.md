@@ -56,7 +56,7 @@ Painter :: struct {
 
 Prints styled text, or plain text when disabled.
 
-## Unions
+## Enums
 
 ### `Color`
 

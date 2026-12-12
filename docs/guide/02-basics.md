@@ -14,7 +14,7 @@ Every name is introduced by one of a small family of forms (§4.1 of the [specif
 | `x := e` | mutable variable; the type comes from `e` |
 | `x: T = e` | mutable variable of type `T` |
 | `x: T = ---` | mutable variable of type `T`, deliberately uninitialized |
-| `a, b := e` | destructure a tuple |
+| `(a, b) := e` | destructure a tuple |
 
 The pattern is regular: `::` binds immutably and `:=` mutably, with the type from the value; a `:` followed by a type annotates a mutable variable, `x: T = e`. An immutable binding of a chosen type converts its value: `LIMIT :: usize(4096)`.
 
@@ -51,7 +51,7 @@ digits_in :: fn(n: u32) -> u32 {
 
 ### Reserved words
 
-These 31 words are keywords everywhere and cannot name anything: `and` `break` `continue` `ctl` `defer` `effect` `else` `errdefer` `esc` `false` `fn` `for` `if` `import` `in` `is` `match` `not` `null` `or` `pub` `resume` `return` `struct` `true` `try` `union` `using` `when` `while` `with`. Note `esc`, `ctl` and `resume` among them, which come from effects (chapter 7). A few more words are keywords only in one place (`const`, `on`, `where`, `test`, `bench`, and `needs`, `handler` and `foreign`, which are keywords only where a signature's effects, a handler or a foreign block begins, so `needs := deps(x)` is an ordinary variable), and `type` and `cont` are reserved type names (§B.3).
+These 32 words are keywords everywhere and cannot name anything: `and` `break` `continue` `ctl` `defer` `effect` `else` `enum` `errdefer` `esc` `false` `fn` `for` `if` `import` `in` `is` `match` `not` `null` `or` `pub` `resume` `return` `struct` `true` `try` `union` `using` `when` `while` `with`. Note `esc`, `ctl` and `resume` among them, which come from effects (chapter 7). A few more words are keywords only in one place (`const`, `on`, `where`, `test`, `bench`, and `needs`, `handler` and `foreign`, which are keywords only where a signature's effects, a handler or a foreign block begins, so `needs := deps(x)` is an ordinary variable), and `type` and `cont` are reserved type names (§B.3).
 
 ### No shadowing
 
@@ -89,7 +89,7 @@ A local *may* reuse a name from outside the function: a top-level name, an impor
 buf: [256]u8 = ---
 ```
 
-This is allowed only for **plain-data** types: integers, floats, and arrays, tuples and structs made only of those. Reading uninitialized plain data gives an unspecified value, but it is never undefined behavior. Types with invariants, such as `bool`, optionals, unions, pointers and slices, cannot be left uninitialized, so you cannot produce an invalid value by forgetting to initialize. Debug builds fill `---` storage with `0xAA` bytes so mistakes stand out.
+This is allowed only for **plain-data** types: integers, floats, and arrays, tuples and structs made only of those. Reading uninitialized plain data gives an unspecified value, but it is never undefined behavior. Types with invariants, such as `bool`, optionals, enums, pointers and slices, cannot be left uninitialized, so you cannot produce an invalid value by forgetting to initialize. Debug builds fill `---` storage with `0xAA` bytes so mistakes stand out.
 
 So a pointer or a slice that depends on a condition is chosen with an expression and bound once, rather than assigned later: `msg := if args.len is 0 { default_msg() } else { check(args[0]) }`, where a branch that cannot produce a value leaves through `return`.
 
@@ -109,7 +109,7 @@ use_it :: fn() -> u32 {
 
 The number of names must equal the number of elements. Individual names cannot be annotated; annotate the whole binding instead: `q, r: (u32, u32) = divmod(17, 5)`.
 
-Assignment can also be multiple, which makes a swap trivial: `a, b = b, a` (the right side is the tuple `(b, a)`). All the right-hand values are computed before any store.
+Assignment can also be multiple, which makes a swap trivial: `(a, b) = (b, a)`. All the right-hand values are computed before any store.
 
 ## Literals
 
@@ -253,7 +253,7 @@ overflow_demo :: fn() needs Out {
 }
 ```
 
-The `?` flavors chain: an operand of `+?`, `-?` or `*?` may itself be optional, and the result is `null` if any step overflowed, so `x *? 2 +? 1 else 255` checks both steps.
+The `?` flavors chain: an operand of `+?`, `-?` or `*?` may itself be optional, and the result is `null` if any step overflowed, so `x *? 2 +? 1 or 255` checks both steps.
 
 Division and remainder truncate toward zero, and dividing by zero (or computing `MIN / -1`) **always traps, in every build mode**. There are no flavors of `/` or `%`. Float division follows IEEE 754 and does not trap.
 
@@ -322,7 +322,7 @@ Tightest first (the full table is §7.3 and Appendix B of the specification):
 
 | Level | Operators |
 | --- | --- |
-| 1 | postfix: `x!` `p^` `f(...)` `a[i]` `.name` `x?.name` |
+| 1 | postfix: `x?` `x!` `p^` `f(...)` `a[i]` `.name` |
 | 2 | prefix: `-x` `~x` `&x` `!e` `try x` |
 | 3 | `*` `/` `%` and flavors |
 | 4 | `+` `-` and flavors |
@@ -332,46 +332,43 @@ Tightest first (the full table is §7.3 and Appendix B of the specification):
 | 8 | `is` `is not` `in` `not in` `<` `<=` `>` `>=` (never chain) |
 | 9 | `not` |
 | 10 | `and`, `or` (one kind per chain) |
-| 11 | `else` |
+| 11 | bindings and assignment: `x := e`, `x = e`, `x += e`, `p := e else d` |
+| 12 | `a; b` (sequence) |
 
-Two lexical notes: `---` is always a single token, so `a---b` is an error (write `a - -b`), and `is not` / `not in` must be written on one line.
+One lexical note: `---` is always a single token, so `a---b` is an error (write `a - -b`).
 
-## Newlines and statements
+## Statements, `;` and `,`
 
-A newline ends a statement; `;` is an equivalent separator that is never required. A line continues onto the next only in these cases (§2.8):
+Line breaks mean nothing to the grammar: they are whitespace, like spaces, so an expression can be broken across lines anywhere a space may appear. Two tokens give the structure instead (§2.8):
 
-1. The line **ends with** a binary operator (including `and`, `or`, `else`, `is`, `in`), an assignment operator, `,`, `::`, `:=`, `:`, `=>`, `->`, `needs`, `.`, or an opening bracket.
-2. The **next line starts with** `else`, `and`, `or`, or `.` followed by an identifier.
-3. The newline is directly inside `( )` or `[ ]`. (Inside a `{ }` block, even one nested inside parentheses, newlines count again.)
+- `;` separates the statements of a block. `a; b` runs `a`, then `b`, and its value is `b`'s. A `;` after the last statement is allowed and changes nothing.
+- `,` separates the items of a list: arguments, parameters, struct fields, enum variants, the arms of a `match`.
+
+A statement that begins with `if`, `match`, `while`, `for`, `with`, `defer {`, or a block `{` ends at its closing `}`, and the `;` after it may be left out. So can the `,` after a match arm whose body is such a form. Any other statement needs its `;`, including a binding whose value ends in a block (`x := if c { 1 } else { 2 };`).
 
 ```gamma
 continuation_demo :: fn(a, b, c: i32, delta: i32) -> i32 {
-    total := a +                       // trailing operator: continues
-        b +
-        c;
-    ok := a > 0
-        and b > 0                      // leading `and`: continues
-        and c > 0;
+    total := a
+        + b                            // a line break is only whitespace
+        + c;
+    ok := a > 0 and
+        b > 0 and
+        c > 0;
     step := delta
-        .abs()                         // leading `.name`: continues
+        .abs()
         .min(100);
-    if ok { return total + step }
+    if ok { return total + step }      // no `;` needed after the `}`
     return total
 }
 ```
 
-> **Common mistake.** A line that *starts* with `+`, `-`, `*` or another operator does not continue the previous line. Put the operator at the end of the line instead:
->
-> ```gamma
-> total := first_part
->     + second_part       // error: a new statement starting with `+`
-> ```
+> **Common mistake.** A missing `;` is not filled in by the end of the line. `x := 1` followed by `y := 2` on the next line is an error ("expected `;` or `}` after the element"), and a block-like form at the start of a statement takes no operators after it: `if c { a } else { b } + 1` is the `if` followed by a stray `+ 1`. Parenthesize the form to use its value: `(if c { a } else { b }) + 1`.
 
 Other rules about statements:
 
 - An expression used as a statement must have type `()` (or `never`). To throw a value away on purpose, assign it to `_`: `_ = f()`. This applies to results and optionals too, so an ignored error is always visible in the source.
 - Code after something that never completes (`return`, `break`, `continue`, a call to `trap`) in the same block is a compile error ("unreachable code").
-- A block `{ ... }` introduces a scope. As an expression, a block's value is its last statement if that is an expression, otherwise `()`.
+- A block `{ ... }` introduces a scope. As an expression, a block's value is the value of its last statement, and `{}` is `()`.
 - Assignment is a statement, never an expression, so `a = b = c` and `while (x = next())` do not exist. Compound assignments such as `+=` exist for all the arithmetic, bitwise and flavored operators.
 
 ## Summary

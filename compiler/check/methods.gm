@@ -517,7 +517,7 @@ check_from_tag :: fn(cx: ^FnCx, u: Ty, args: []const ast.Arg, span: source.Span)
     };
     for v in uv.variants {
         if v.payload is not null {
-            cx.error(span, str.format("`{}.from_tag` needs an enum (a union without payloads)", cx.show(u)));
+            cx.error(span, str.format("`{}.from_tag` needs an enum without payloads", cx.show(u)));
             break
         }
     }

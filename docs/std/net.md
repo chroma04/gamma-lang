@@ -67,7 +67,7 @@ Fields:
 
 - `octets`: The sixteen bytes in network order.
 
-## Unions
+## Enums
 
 ### `IpAddr`
 

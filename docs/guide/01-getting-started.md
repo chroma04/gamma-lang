@@ -38,7 +38,7 @@ The placeholder count is checked at compile time against the values. (`print` is
 A placeholder can carry a format spec after a colon, for tables and numbers: a width and alignment (`{:>8}`, `{:<12}`, `{:^5}`, with a fill character as in `{:*>8}`), a sign or zero padding (`{:+}`, `{:05}`), an integer base (`{:x}`, `{:#X}`, `{:b}`, `{:o}`), and for floats a precision or scientific notation (`{:.2}`, `{:e}`, `{:.3e}`):
 
 ```gamma
-print("{:<8}|{:>6}|{:8.2}\n", "apples", 12, 0.8333)     // apples  |    12|    0.83
+print("{:<8}|{:>6}|{:8.2}\n", "apples", 12, 0.8333);    // apples  |    12|    0.83
 print("{:#06x} {:+} {:b}\n", 255, 5, 5)                  // 0x00ff +5 101
 ```
 
@@ -197,13 +197,13 @@ pacman -S mingw-w64-ucrt-x86_64-gcc  # and add C:\msys64\ucrt64\bin to PATH
 
 or unpack an [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) release and add its `bin` directory to `PATH`. Executables are named `<name>.exe`, are linked statically against the compiler's own runtime libraries (so they run anywhere), and use the Win32 API and Winsock 2 for threads, files and sockets; the cache of compiled runtime objects is `%LOCALAPPDATA%\gamma`. File names and arguments are UTF-8 inside Gamma programs. Source file names in diagnostics always use `/`. Paths that programs pass to `std/fs` may use either separator.
 
-Two differences are visible to programs. `target.os` is `.Windows` and `c_long` is 32 bits wide, as in the C library there. And some C functions are missing from the Windows C library (`qsort_r`, `memmem`, `gmtime_r`, …), so a program that declares them in a `foreign` block needs the right ones for the platform with `when target.os is .Windows`.
+Two differences are visible to programs. `@target.os` is `.Windows` and `c_long` is 32 bits wide, as in the C library there. And some C functions are missing from the Windows C library (`qsort_r`, `memmem`, `gmtime_r`, …), so a program that declares them in a `foreign` block needs the right ones for the platform with `when @target.os is .Windows`.
 
 ### The C compiler and cross-compiling
 
 Native builds use the C compiler named by the environment variable `CC`, which may include arguments. Without `CC`, Debug builds use `cc`, and Checked and Fast builds use `clang` if it is installed (except on Windows), since it compiles large programs faster and the result usually runs faster too; otherwise they use `cc` as well. `CFLAGS` adds compiler options after the tool's own, so they can override them, and `LDFLAGS` adds linker options. Quotes and backslashes work as in a shell, so a path with spaces can be quoted. On Windows a backslash is an ordinary character (so `C:\msys64\ucrt64\bin\gcc.exe` works as written) except before a double quote, as in the Windows command line.
 
-When `CC` or `CFLAGS` selects another target, the program is compiled for that target: the tool asks the compiler which machine it targets, and the `target` constants (`target.arch`, `target.os`, `target.endian`, `target.ptr_bits`) and the layouts of types follow it. Any C compiler that can cross-compile works:
+When `CC` or `CFLAGS` selects another target, the program is compiled for that target: the tool asks the compiler which machine it targets, and `@target` (`@target.arch`, `@target.os`, `@target.endian`, `@target.ptr_bits`) and the layouts of types follow it. Any C compiler that can cross-compile works:
 
 ```text
 CC="zig cc -target aarch64-linux-musl" gamma build hello.gm
@@ -249,7 +249,7 @@ It needs three tools:
 - **Binaryen's `wasm-opt`**, for programs that use fibers (below); `WASM_OPT` names it if it is not on `PATH`.
 - A **WASI runtime** to run the modules. `gamma run` and `gamma test` start them with `wasmtime run --dir=. -S inherit-env`, which lets the program see the current directory (and everything below it) and the environment variables; `GAMMA_RUNNER` replaces that command.
 
-`target.os` is `.Wasi` and `target.arch` is `.Wasm32`, with 32-bit pointers (so `usize` and `c_long` are 32 bits wide). The program has `main` and every ambient effect as usual. Standard input and output, files and directories, clocks, random numbers, arguments and the environment work. WASI has no threads, child processes or sockets, so every operation of `Proc` and `Net` fails with `IoError.Unsupported`, and so does `thread.spawn` (spec §3.7.2). A program sees only the directories the runtime grants it (Wasmtime's `--dir`); paths are those of the runtime's view, and relative paths start at the current directory when it is granted as `.`.
+`@target.os` is `.Wasi` and `@target.arch` is `.Wasm32`, with 32-bit pointers (so `usize` and `c_long` are 32 bits wide). The program has `main` and every ambient effect as usual. Standard input and output, files and directories, clocks, random numbers, arguments and the environment work. WASI has no threads, child processes or sockets, so every operation of `Proc` and `Net` fails with `IoError.Unsupported`, and so does `thread.spawn` (spec §3.7.2). A program sees only the directories the runtime grants it (Wasmtime's `--dir`); paths are those of the runtime's view, and relative paths start at the current directory when it is granted as `.`.
 
 Fibers work as everywhere else. WebAssembly cannot switch stacks itself, so a module whose program uses fibers goes through Binaryen's [Asyncify](https://github.com/WebAssembly/binaryen/blob/main/src/passes/Asyncify.cpp) transformation after linking: `wasm-opt --asyncify` rewrites every function that may be running when a fiber switches so that it can save its locals and return, and be resumed later. The module grows (often by half) and runs slower around fiber code; a program without fibers is not transformed. When a fiber suspends, its saved state goes onto its own stack below its frames, so a fiber needs somewhat more stack on WASI than elsewhere; running out is reported as a stack overflow. A switch also takes time in proportion to the depth of the stacks involved (Asyncify unwinds the frames of the suspending fiber and rewinds those of the resumed one, including the frames below the scheduler's `with`), so a program that switches often should run its scheduler near the top of the stack, as `main` itself usually does.
 

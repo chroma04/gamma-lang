@@ -51,7 +51,7 @@ Int :: struct {
 An integer of any size. Make one with `new`, `from_i64` (and its siblings) or
 `parse`, and release it with `deinit`.
 
-## Unions
+## Enums
 
 ### `ParseError`
 

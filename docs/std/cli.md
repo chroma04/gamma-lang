@@ -81,7 +81,7 @@ a description for `commands_help`. The program reads the command from its first
 argument, finds it with `find_command`, and parses the rest with the command's own
 option table.
 
-## Unions
+## Enums
 
 ### `Arg`
 

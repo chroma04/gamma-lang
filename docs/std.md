@@ -43,8 +43,8 @@ Durations are built with `time.ns(n)`, `time.us(n)`, `time.ms(n)` and `time.secs
 ### Files: `Fs`
 
 ```gamma
-f := try Fs.open("notes.txt", OpenOptions(read: false, write: true, create: true, truncate: true))
-defer f.close()
+f := try Fs.open("notes.txt", OpenOptions(read: false, write: true, create: true, truncate: true));
+defer f.close();
 _ = try f.write("hello\n")
 ```
 
@@ -63,11 +63,11 @@ what a network call gives when its timeout runs out.
 ### The network: `Net`
 
 ```gamma
-l := try Net.listen("127.0.0.1", 0)      // any free port
-port := try l.local_port()
-c := try Net.connect("localhost", port)
-s := try l.accept()
-_ = try c.send("ping")
+l := try Net.listen("127.0.0.1", 0);     // any free port
+port := try l.local_port();
+c := try Net.connect("localhost", port);
+s := try l.accept();
+_ = try c.send("ping");
 n := try s.recv(buf[..])                 // 0 once the peer has closed
 ```
 
@@ -86,7 +86,7 @@ The test handlers are in-memory: nothing blocks, so timeouts are accepted and ig
 
 ## Builtin methods
 
-Numbers, slices, pointers and unions have methods built into the language (§21.3),
+Numbers, slices, pointers and enums have methods built into the language (§21.3),
 so no module repeats them. The ones people look for most:
 
 - Integers: `x.to(T)` (checked), `x.wrap(T)` (low bits), `x.checked(T)`, `x.sat(T)`

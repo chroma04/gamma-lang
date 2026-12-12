@@ -11,17 +11,15 @@ Linguist/nvim-treesitter submissions. (Private vulnerability reporting: enabled.
 - New diagnostics follow spec ch. 23 (kinds, what is an error, limits in §23.5).
 - Regenerate `docs/std` after std changes: `gamma doc lib/std --all -o docs/std`.
 
-## S. Syntax migration follow-ups (decisions/088, 089)
-The switch is DONE (s111): one syntax, marker/translator/old grammar deleted. Left:
-1. Guide PROSE still names earlier forms (~170 hits; code blocks are done): grep
-   docs/guide for `else` fallbacks, `?.`, `union` meaning a tagged union, `x!` on
-   optionals, newline rules (§2.8 now: newlines are whitespace). Also the primer's prose.
-2. Messages that say `union` for a tagged union (sweep `check/`, `sema/`).
-3. Optional cleanup: AST `PatternKind.Bind` vs `Whole` (089 "LEFT"); fmt's continuation
-   indentation (`fmt/layout.gm continues_line`, `continues_with_name`, lexer `line_binds`)
-   still follows the old newline rules: check what the revised layout needs.
-4. LSP completion after `x.` followed by a line break (the parser now reads past it).
-5. Conformance tests derived from the revised spec text where coverage is thin.
+## S. Syntax follow-ups (decisions/088-090)
+All §S items of s111 done in s112 (090). Left, optional:
+- The numbered guide chapters' code blocks are NOT checked: `doc_examples` CHECKED_DOCS
+  holds only the primer and docs/guide/for-*. s112 found ~10 stale blocks by hand
+  (missing `;`, bare-name binding conditions). To check them: tag each of the ~240
+  blocks `gamma fragment` or make it a complete program (many build on earlier blocks of
+  the chapter; a per-chapter prelude would help), then add the chapters to CHECKED_DOCS.
+  Recipe to find syntax errors meanwhile: extract blocks, wrap statement-only ones in
+  `__w :: fn() { … }`, `gamma check`, keep only `expected`/`unexpected` errors.
 
 ## 0. Compile-time memory safety (user-approved, decisions/084)
 - Phases 1-2 and phase 3 for `stale-element-pointer` done s98 (§15.6, §15.7,

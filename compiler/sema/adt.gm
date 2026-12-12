@@ -148,7 +148,7 @@ declare_adt_in :: fn(s: ^Sema, module: usize, decl: ?usize, name: string, lit: ^
             wheres = u.where_
         }
         _ => {
-            s.error(lit.span, "expected a struct or union literal after the attributes");
+            s.error(lit.span, "expected a struct, enum or union literal after the attributes");
             s.remove_in_progress(id);
             s.end_constraint_defer();
             return s.tys.error()
@@ -343,14 +343,14 @@ union_kind :: fn(s: ^Sema, module: usize, id: u32, u: ^const ast.UnionLit, attrs
     for a in attrs {
         match a.name.name {
             "c_union" => { c_union = true }
-            other => s.error(a.span, str.format("attribute `#{}` does not apply to a union", other)),
+            other => s.error(a.span, str.format("attribute `#{}` does not apply to an enum or a union", other)),
         }
     }
     explicit_tag: ?Ty = null;
     if t? := u.tag_type {
         tag := s.resolve_type(module, t);
         if not s.tys.is_integer(tag) and not s.tys.is_error(tag) {
-            s.error(u.span, str.format("a union's tag type must be an integer type, not `{}`", s.show(tag)))
+            s.error(u.span, str.format("an enum's tag type must be an integer type, not `{}`", s.show(tag)))
         }
         // Without a usable tag type, the tag values are not checked against it.
         explicit_tag = if s.tys.is_integer(tag) { tag } else { s.tys.error() }
@@ -367,8 +367,8 @@ union_kind :: fn(s: ^Sema, module: usize, id: u32, u: ^const ast.UnionLit, attrs
             e := s.resolve_type(module, sp.ty);
             if s.tys.is_error(e) { continue }
             uv := s.union_variants(e) or {
-                why := if .Adt(eid, _) := s.tys.kind(e) and eid in s.adts_in_progress { ": a union cannot include itself" } else { "" };
-                s.error(sp.span, str.format("`..` includes the variants of a union, and `{}` is not one{}", s.show(e), why));
+                why := if .Adt(eid, _) := s.tys.kind(e) and eid in s.adts_in_progress { ": an enum cannot include itself" } else { "" };
+                s.error(sp.span, str.format("`..` includes the variants of an enum, and `{}` is not one{}", s.show(e), why));
                 continue
             };
             if e not in spreads { spreads.push(e) }
@@ -411,7 +411,7 @@ union_kind :: fn(s: ^Sema, module: usize, id: u32, u: ^const ast.UnionLit, attrs
         }
         tag := next;
         if val? := v.value {
-            if explicit_tag is null { s.error(val.span, "explicit tag values need an explicit tag type: `union(u8) { … }`") }
+            if explicit_tag is null { s.error(val.span, "explicit tag values need an explicit tag type: `enum u8 { … }`") }
             match s.try_untyped(module, val) {
                 .Ok(c) => {
                     if .Int(i) := c {
@@ -434,7 +434,7 @@ union_kind :: fn(s: ^Sema, module: usize, id: u32, u: ^const ast.UnionLit, attrs
             if p? := v.payload {
                 fields.push(FieldDef(name: v.name, ty: p, vis: .Public, align: null))
             } else {
-                s.error(spans[i], "every field of a `#c_union` needs a type")
+                s.error(spans[i], "every field of a `union` needs a type")
             }
         }
         return .CUnion(fields.items)

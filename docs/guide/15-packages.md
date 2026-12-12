@@ -174,7 +174,7 @@ mode = "fast"
 
 **Profiles.** `[profile.<name>]` has the same keys as `[build]`. `--profile=<name>` (on `check`, `run`, `build` and `test`) applies the profile over `[build]`: a key the profile writes *replaces* the one in `[build]` (lists are replaced, not extended), and a key it leaves out keeps the `[build]` value. There are no built-in profiles and profiles do not inherit from each other; `release` and `dev` are only names. An unknown profile is an error that names the known ones.
 
-**Precedence**, from strongest to weakest: the command line (`--mode=…`, `-g`), the selected profile, `[build]`, the built-in defaults (Debug mode, no debug information). `mode` and `debug-info` affect `check` too, since programs can branch on `target.mode` at compile time.
+**Precedence**, from strongest to weakest: the command line (`--mode=…`, `-g`), the selected profile, `[build]`, the built-in defaults (Debug mode, no debug information). `mode` and `debug-info` affect `check` too, since programs can branch on `@target.mode` at compile time.
 
 **Flags.** `cflags` go to every C compiler invocation and `ldflags` to the link, before the environment's `CFLAGS` and `LDFLAGS`, so the user's environment can override a manifest. A Safe build or a cross build uses the same flags with its own compiler.
 
@@ -258,9 +258,9 @@ Modules of the standard library are marked `std` and their directories start wit
 ```text
 $ gamma decls shapes.gm
 module shapes
-  Shape :: union(u8) Shape
-    Circle: f64 = 0
-    Rect: (w: f64, h: f64) = 1
+  Shape :: enum u8 Shape
+    Circle(f64) = 0
+    Rect(w: f64, h: f64) = 1
   SIDES :: untyped int 4
   area :: fn(s: Shape) -> f64
   main :: fn() needs Out

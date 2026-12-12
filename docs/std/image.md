@@ -75,7 +75,7 @@ Fields:
 
 - `pixels`: `width * height` pixels, row by row: the pixel at (x, y) is `pixels[y * width + x]`.
 
-## Unions
+## Enums
 
 ### `Error`
 

@@ -1,7 +1,7 @@
 //! stage: check
-// A name in the position of an optional inside a pattern matches only a present value
-// (§9.3). When that leaves a `match` not exhaustive, the error points at the name and
-// says how to get the optional as it is: `?x`.
+// `x?` in the position of an optional inside a pattern matches only a present value
+// (§9.3). When that leaves a `match` not exhaustive, the error points at it and says how
+// to get the optional as it is: a bare name.
 
 Expr :: enum {
     Break(label: ?string, value: ?i32),
@@ -9,13 +9,13 @@ Expr :: enum {
     Int(i32),
 }
 
-describe :: fn(e: Expr) -> string => match e { //~ ERROR `.Break((null, null))` is not covered //~ NOTE write `?` before the name
+describe :: fn(e: Expr) -> string => match e { //~ ERROR `.Break((null, null))` is not covered //~ NOTE add an arm for `null`, or bind the optional as it is with a bare name
     .Break(label?, _) => label,
     .Return(_) => "return",
     .Int(_) => "int",
 }
 
-// `?x` binds the optional parts as they are.
+// A bare name binds the optional parts as they are.
 describe_whole :: fn(e: Expr) -> string => match e {
     .Break(label, _) => label or "break",
     .Return(null) => "return",

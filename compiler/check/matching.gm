@@ -89,8 +89,8 @@ report_match :: fn(cx: ^FnCx, report: MatchReport, span: source.Span, arms: []co
     if missing? := report.missing {
         d := diag.error(span, str.format("this `match` is not exhaustive: `{}` is not covered", missing));
         if at? := report.present_only {
-            d.add_label(at, "this name matches only a present value");
-            d.add_note("a name in the position of an optional matches only a present value (§9.3); to bind the optional as it is, absent value included, write `?` before the name (`.V(?x)`)")
+            d.add_label(at, "this matches only a present value");
+            d.add_note("`x?` matches only a present value (§9.3); add an arm for `null`, or bind the optional as it is with a bare name (`.V(x)`)")
         }
         cx.s.emit(d)
     }
@@ -183,7 +183,7 @@ binding_cond :: fn(cx: ^FnCx, pat: ^const ast.Pattern, value: ^const ast.Expr) -
     p := cx.pattern(pat, vty, .Refutable, &binds);
     if not cx.s.tys.is_error(vty) and cx.s.l.diags.error_count() is errors and irrefutable(cx.s, p) {
         optional := cx.s.tys.kind(vty) in (.Optional(_), .Result(_));
-        if optional and pat.kind is .Whole(_) {
+        if optional and pat.kind is .Bind(_) {
             // A bare name binds the optional or result itself (§8.2).
             sigil := if cx.s.tys.kind(vty) is .Optional(_) { "?" } else { "!" };
             d := diag.error(pat.span, str.format("this condition always succeeds: a bare name matches the whole value; `x{}` matches a {} value", sigil, if sigil is "?" { "present" } else { "successful" }));

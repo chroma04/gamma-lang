@@ -60,7 +60,7 @@ What happens when `quiz` calls `ask(...)`:
 
 1. The fiber running `quiz` is **suspended** at the call.
 2. The `ask` clause runs on the driver's stack (`main`'s). Besides the operation's parameter, it receives a **continuation** `k`, a `cont(u32)` because the operation's result type is `u32`.
-3. `resume k, n * 10` transfers control back to the suspended fiber, where the call to `ask` now returns `10`.
+3. `resume(k, n * 10)` transfers control back to the suspended fiber, where the call to `ask` now returns `10`.
 
 A few rules are visible in this small example. A `ctl` clause has type `never`: every path must end in `resume`, an exit (`break`, labeled `break`/`continue`, `return`), a call to a `never` function such as `trap`, or an infinite loop. `resume` is a **transfer**, not a call: it ends the clause (its pending `defer`s run) and the driver switches to the fiber. And the `with` here is an expression whose value is what the body returned.
 
@@ -187,7 +187,7 @@ handler Sched for ^Scheduler {
 Several points of the design show up here:
 
 - The continuations are stored in a queue inside the scheduler, which is why `cont(())` is first-class.
-- `resume self.next()` resumes the continuation that `next` returns. A value for the fiber follows a comma, `resume k, v`, so the continuation can be any expression.
+- `resume(self.next())` resumes the continuation that `next` returns: the continuation can be any expression, and a value for the fiber follows it, `resume(k, v)`.
 - Every clause ends in `resume`, and since `resume` transfers rather than calls, the scheduler can switch between any number of fibers **without its own stack growing**.
 - `exit` calls `cancel()` on the exiting task's continuation, because a fiber ends by being cancelled; this runs the task's `defer`s.
 
@@ -247,8 +247,8 @@ merge :: fn(a, b: ^gen.Generator(u32, Out)) needs gen.Pull(u32, Out) + Out {
     // ... print the smaller one and advance that generator, until both are null
 }
 
-a := gen.generator(evens, &limit_a, stack_a)    // nothing runs yet
-b := gen.generator(odds, &limit_b, stack_b)
+a := gen.generator(evens, &limit_a, stack_a);   // nothing runs yet
+b := gen.generator(odds, &limit_b, stack_b);
 gen.pull(main_stack, fn() => merge(&a, &b))
 ```
 
@@ -284,7 +284,7 @@ To `return` or `break` out of the consumer's code, write the scope yourself with
 ## Summary
 
 - `ctl` operations suspend the performer; `with h on stack { ... }` provides the stack for the fiber that runs the body.
-- A `ctl` clause gets a one-shot continuation and ends with `resume k, v` (or `resume k`), `k.cancel()` plus an exit, or another exit.
+- A `ctl` clause gets a one-shot continuation and ends with `resume(k, v)` (or `resume(k)`), `k.cancel()` plus an exit, or another exit.
 - Continuations are first-class so schedulers can queue them; one-shot use is checked.
 - `@fiber(f, arg, stack)` starts new fibers from function pointers.
 - Nothing allocates: you provide every stack.

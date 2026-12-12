@@ -1,0 +1,15 @@
+//! stage: check
+// Line breaks do not separate the arms of a `match` (§2.8, §8.6): without the `,`, the
+// lines `.A => x` and `.B => 2` read as one arm with the two patterns `.A` and `x.B`, and
+// the error says which `,` is missing.
+
+E :: enum { A, B }
+
+pick :: fn(e: E, x: i32) -> i32 => match e {
+    .A => x //~ ERROR expected an enum type or a module before `.` in a pattern //~ NOTE `x` is a value: is a `,` missing after the previous arm's body?
+    .B => 2,
+}
+
+main :: fn() {
+    _ = pick(.A, 1)
+}

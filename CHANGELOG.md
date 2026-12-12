@@ -22,7 +22,8 @@ Versions and what each kind of change means are described in
   documentation are written in it, and the editor support reads it: the tree-sitter
   grammar has `or_expression`, `case_block`, `enum_type` with `variant_payload`, the
   untagged `union_type`, `arrow_if_expression`, `condition_sequence` and
-  `while_expression` (formerly `while_statement`), and no longer has `else_expression`.
+  `while_expression` (formerly `while_statement`), and no longer has `else_expression`
+  or `else_if_clause`: `else if` is an `if_expression` inside the `else_clause`.
 - **Error recovery follows the separators.** After a syntax error the parser resumes at
   the next `;`, or at the next `,` of the list it is in, skipping balanced brackets, so
   an error inside parentheses reports once. `try x or y` is an error with two fixes,
@@ -150,6 +151,28 @@ Versions and what each kind of change means are described in
 
 ### Changed
 
+- The `present-only-binding` lint is removed: it reported a bare name that matched only a
+  present value, which no pattern does any more (a bare name binds the value as it is,
+  and `x?` says that it tests). An incomplete `match` still points at an `x?` that left
+  `null` uncovered.
+- Messages call a tagged union an enum (`cannot infer the enum type of `.A` here`,
+  `` `@variants` takes an enum type``), and an untagged union an untagged `union`; the
+  tag-type hint writes `enum u8 { … }`. `gamma doc` lists enums under "Enums", apart from
+  untagged unions. `#c_union` is not an attribute one writes: it is an error that says
+  an untagged union is `union { … }`.
+- `gamma decls` shows an enum as `enum u8 Shape` with variants such as `Circle(f64)`, and
+  an untagged union as `union`, as they are declared.
+- The error for a pattern `x.B`, which is what `.A => x` followed by `.B => …` on the next
+  line reads as, notes that a `,` is probably missing after the previous arm.
+- An operator after an element that begins with `if`, `match`, a loop or a block, such as
+  `if c { a } else { b } + 1`, is reported as such, with the parenthesized form to write
+  instead of "expected an expression" (§2.8).
+- `flag and opt` with a `bool` on the left and an optional or a result on the right is one
+  error that says a `bool` takes only another `bool` and suggests `if c => x else null`,
+  instead of two type mismatches (§7.8).
+- The guide's prose describes the revised syntax: `;` and `,` instead of line rules,
+  `or` and `and` instead of the fallback `else` and `?.`, `x?` on optionals, enums, and
+  `@target`.
 - `index_of` on a slice of a one-byte type (bytes, `bool`, small enums) compares 32
   elements at a time: about 3× faster on long slices.
 - A `break v` that gives a `with` its value is coerced to the `with`'s optional or
@@ -179,6 +202,17 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- The tree-sitter grammar parses a binding condition that follows a plain one in a
+  chain (`if p := e and n > 0 and q := f { … }`), which it reported as an error, and
+  always gives `else if` the same tree. Its generated parser is half the size (11 MB,
+  3,941 states, from 23 MB) and parses about a fifth faster.
+
+- `gamma fmt` no longer indents a match or case arm that follows an arm whose body is a
+  block (with no comma after it) as if it continued that arm, nor a line starting with
+  `.name` after a comment at the start of a block. A line that starts with an infix
+  operator (`+ b`, `and c`, `is not d`) is indented as a continuation of the line before,
+  as one ending in an operator is. After an element that ends at its `}`, a `-`, `?`,
+  `^`, `&` or `~` begins the next element and stays next to its operand (`?u8(x)`).
 - Parallel builds sharing the cache on Windows could fail to link with "Permission
   denied": a build put its copy of a cached object over the one another build was
   linking. A cached file named after its contents is now kept when it is there already.

@@ -456,7 +456,8 @@ jobs:
   editors:
     # The TextMate grammar's scope tests, and the tree-sitter grammar: its generated
     # parser must be up to date, its corpus tests must pass, and it must parse every file
-    # of the standard library and every conformance test the compiler accepts.
+    # of the standard library, the compiler, the tools, the examples and every
+    # conformance test the compiler accepts.
     name: Editor grammars
     runs-on: ubuntu-latest
     timeout-minutes: 20

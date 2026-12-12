@@ -22,7 +22,7 @@ Four conventions hold across the library, so that learning one module teaches th
 
 ## Formatted output
 
-`print` writes to `Out` and `eprint` to `Err`. The template is a compile-time string with `{}` placeholders; each placeholder takes one value, passed as a rest argument (`print("{} of {}\n", n, total)`), and a template without placeholders takes none (`print("hi\n")`). A tuple given as one value prints as a tuple: `print("{}\n", (n, total))` writes `(3, 10)`. Any value prints, structs and unions included:
+`print` writes to `Out` and `eprint` to `Err`. The template is a compile-time string with `{}` placeholders; each placeholder takes one value, passed as a rest argument (`print("{} of {}\n", n, total)`), and a template without placeholders takes none (`print("hi\n")`). A tuple given as one value prints as a tuple: `print("{}\n", (n, total))` writes `(3, 10)`. Any value prints, structs and enums included:
 
 ```gamma
 Point :: struct { x, y: f64 }
@@ -966,7 +966,7 @@ A float is written in the shortest form that reads back as the same value, NaN a
 
 ### TOML: `std/toml`
 
-`std/toml` reads TOML 1.0, the format of configuration files such as `gamma.toml`, into a tree of `Value`s, and writes a tree back. `get` takes a key or a dotted key, and `get_int`, `get_string` and their siblings give `null` both for a missing setting and for one of the wrong kind, so a default follows with `else`:
+`std/toml` reads TOML 1.0, the format of configuration files such as `gamma.toml`, into a tree of `Value`s, and writes a tree back. `get` takes a key or a dotted key, and `get_int`, `get_string` and their siblings give `null` both for a missing setting and for one of the wrong kind, so a default follows with `or`:
 
 ```gamma
 toml :: import "std/toml"

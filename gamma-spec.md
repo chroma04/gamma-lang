@@ -554,7 +554,7 @@ eval_pair :: fn(v: Value) -> EvalError!i64 {
 }
 ```
 
-`P := e else d; rest` means `if P := e { rest } else { d }`. `else` binds the whole binding, and the operators of `e` bind tighter, so `n? := find(k) or cached() else return` falls back first and leaves only if both are absent. An irrefutable pattern before `else` is a compile error ("pattern always matches"); a plain name takes its fallback with `or` instead (`x := opt or d`, §10.4). So is an `else` that captures an error (`else e => …`). A refutable pattern without `else` is a binding condition, allowed only as a condition (§8.2).
+`P := e else d; rest` means `if P := e { rest } else { d }`. `else` binds the whole binding, and the operators of `e` bind tighter, so `n? := find(k) or cached() else return` falls back first and leaves only if both are absent. An irrefutable pattern before `else` is a compile error, as an irrefutable binding condition is (§8.2); a plain name takes its fallback with `or` instead (`x := opt or d`, §10.4). So is an `else` that captures an error (`else e => …`). A refutable pattern without `else` is a binding condition, allowed only as a condition (§8.2).
 
 ### 4.6 Scopes and shadowing
 

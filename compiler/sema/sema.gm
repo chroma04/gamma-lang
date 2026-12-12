@@ -912,7 +912,7 @@ compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
                 if align_attr is null {
                     align_attr = attr
                 } else {
-                    s.error(attr.span, "`#align` goes directly before a `struct` or `union` literal (§20.2)")
+                    s.error(attr.span, "`#align` goes directly before a `struct`, `enum` or `union` literal (§20.2)")
                 }
             }
             "thread_local" => { thread_local = true }
@@ -982,7 +982,7 @@ compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
         if global {
             global_align = s.attr_power_of_two(module, &a)
         } else {
-            s.error(a.span, "`#align` goes directly before a `struct` or `union` literal, or on a `#global` (§20.2)")
+            s.error(a.span, "`#align` goes directly before a `struct`, `enum` or `union` literal, or on a `#global` (§20.2)")
         }
     }
     v: DeclValue = .Error;

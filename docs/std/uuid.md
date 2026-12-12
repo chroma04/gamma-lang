@@ -35,7 +35,7 @@ Uuid :: struct {
 A UUID: sixteen bytes in the order of the RFC (most significant first), so comparing
 two with `is` compares all 128 bits.
 
-## Unions
+## Enums
 
 ### `ParseError`
 

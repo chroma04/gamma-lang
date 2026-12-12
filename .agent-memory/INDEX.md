@@ -1,6 +1,6 @@
 # Gamma: agent memory INDEX (read first)
 
-## State (2026-12-11, s111)
+## State (2026-12-11, s112)
 - `main` = PRs #1–#170 merged (#171 = docs examples + the syntax switch, s111). 0.5.0 prepared in s97 (CHANGELOG section dated 2026-12-04,
   versions bumped; tag `v0.5.0` after merge, see docs/versioning.md "Cutting a release").
   Release recipe: docs/versioning.md;
@@ -28,10 +28,13 @@
   translator, repo migrated, editors, missing features (089) · s111 docs examples, then
   THE SWITCH: one syntax; marker, earlier grammar, newline tokens, `?.` and
   `gamma migrate` deleted; parser recovery resumes at separators (`parse/seq.gm`).
+  s112 syntax follow-ups (090): one bare-name pattern kind, enum wording, fmt rules,
+  guide prose, stray-operator error; tree-sitter grammar halved (11 MB, 3,941 states).
 - Gotcha: `gamma build`/bootstrap default to Debug = gcc -Og (perf numbers in 068/069/072).
 
 ## Next steps
-- FIRST: syntax follow-ups, roadmap/next.md §S (guide prose, `union` wording, cleanups). Check PR #171 is merged first.
+- FIRST: check the s112 PR (syntax follow-ups) is merged. Optional: check the numbered
+  guide chapters' code blocks (roadmap/next.md §S).
 - Memory safety: phases 1-3 done; phase 4 only with evidence (roadmap/next.md §0, 084);
   oracle covers §15.6/§15.7: extend it with the rules (085).
 - decisions/082 "Status": all user-approved items done in PRs #153 (merged) and #154
@@ -60,7 +63,7 @@
                   platforms.md (clang, aarch64, s390x, Windows, WASI, Fil-C) ·
                   codegen.md (generated C, runtime, host stack) ·
                   parallel-agents.md (worktree workers: stale bases, limits)
-- history.md      compact project history, s1–s111
+- history.md      compact project history, s1–s112
 
 ## Conventions in Gamma code (quick reminders; the guide is the reference)
 - Effects: `fn() -> T needs Alloc + Out`; effect-set args `Sched(Out + Clock)`; pure

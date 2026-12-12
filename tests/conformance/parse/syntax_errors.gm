@@ -14,3 +14,12 @@ main :: fn() {
     h := a or e => { b and v => v };
     k := a and v => b and w => w
 }
+
+// An untagged union is `union { … }`; the attribute the tree marks it with is not written.
+Raw :: #c_union union { a: u32 } //~ ERROR an untagged union is written `union { … }`, without an attribute
+
+// The `else` of a pattern binding leaves; it cannot capture an error (§4.5).
+value :: fn(r: E!i32) -> i32 {
+    v! := r else e => return 0; //~ ERROR the `else` of a pattern binding cannot capture an error
+    v
+}

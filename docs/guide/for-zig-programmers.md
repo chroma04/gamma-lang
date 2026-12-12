@@ -62,9 +62,9 @@ main :: fn() needs Out {
 
 The shape is the same: an error union `E!T`, `return !e` for `return error.E`, early exit on failure. The differences in this one program are small and typical:
 
-- An error type is **any type**, usually a union, so an error can carry data (`.BadDigit(i)`), which a Zig error set cannot.
-- `*?` and `+?` are arithmetic that gives `null` on overflow, so `a *? 10 +? d else …` replaces `std.math.mul` and `std.math.add` with `catch`.
-- `if n := r { … } else e => { … }` is `if (r) |n| … else |e| …`.
+- An error type is **any type**, usually an enum, so an error can carry data (`.BadDigit(i)`), which a Zig error set cannot.
+- `*?` and `+?` are arithmetic that gives `null` on overflow, so `a *? 10 +? d or …` replaces `std.math.mul` and `std.math.add` with `catch`.
+- `if n! := r { … } else e => { … }` is `if (r) |n| … else |e| …`.
 - `print` writes formatted output with no writer argument and no `try`: the `needs Out` in `main`'s signature is the dependency.
 
 ## A translation table
@@ -75,20 +75,21 @@ The shape is the same: an error union `E!T`, `return !e` for `return error.E`, e
 | `undefined` | `---` | only for plain data; reading it gives an unspecified value, never undefined behavior |
 | `@import("std")` | `str :: import "std/str"` | one module per file or directory |
 | `pub fn f() void` | `pub f :: fn()` | functions are constants bound with `::` |
-| `?T`, `orelse`, `.?` | `?T`, `else`, `x!` | `x!` traps on `null` in checked builds; `x?.f` is `null` if `x` is |
-| `E!T`, `try`, `catch` | `E!T`, `try`, `else e =>` | `x!` is `x catch unreachable` |
-| `error.Name` | `!.Name` | a variant of the function's error union |
+| `?T`, `orelse`, `.?` | `?T`, `or`, `x?` | `x?` traps on `null` in checked builds; `x and v => v.f` is `null` if `x` is |
+| `E!T`, `try`, `catch` | `E!T`, `try`, `or e =>` | `x!` is `x catch unreachable` |
+| `error.Name` | `!.Name` | a variant of the function's error enum |
 | inferred error sets (`!T`) | none | the error type is written; [lifting](05-optionals-and-errors.md) composes them |
 | `defer`, `errdefer` | `defer`, `errdefer` | the same |
 | `switch` | `match` | exhaustive, with patterns and bindings |
-| `union(enum)` | `union` | always tagged; `#c_union` for C's untagged union |
-| `enum` | `union` without payloads | |
+| `union(enum)` | `enum` | |
+| `enum` | `enum` without payloads | |
+| `extern union` | `union` | untagged, for C |
 | `packed struct(u16)` | `#bits(u16) struct` | |
 | `extern struct` | `struct` | structs have the C layout; `#packed` removes the padding |
 | `[]const u8` | `string` (= `[]const u8`) | strings are byte slices |
 | `[*]T`, `[*:0]u8` | `[^]T`, `cstring` | |
 | `comptime T: type` | `T: type` | compile-time parameters are ordinary parameters |
-| `comptime if` / `if (builtin.os…)` | `when target.os is .Linux { … }` | |
+| `comptime if` / `if (builtin.os…)` | `when @target.os is .Linux { … }` | |
 | `inline for` | none | see [below](#compile-time-type-parameters-not-type-functions) |
 | `std.mem.Allocator` parameter | `needs Alloc` | the caller installs the allocator with `with` |
 | `anytype` writer | `needs Out`, or a `fn(bytes: []const u8)` parameter | |
@@ -161,7 +162,7 @@ What does not: there is no unmanaged/managed split, because a container always c
 
 ## Errors: types, not sets
 
-A Zig error set is a set of names, global to the program, and errors carry no payload; data travels in an out-parameter or a diagnostics struct. A Gamma error is a value of any type. Most error types are unions, and a function's error type is written in its signature: there is no inferred error set. Composition is by **lifting**: if the function's error type is a union with exactly one variant whose payload is the callee's error type, `try` wraps the callee's error in that variant.
+A Zig error set is a set of names, global to the program, and errors carry no payload; data travels in an out-parameter or a diagnostics struct. A Gamma error is a value of any type. Most error types are enums, and a function's error type is written in its signature: there is no inferred error set. Composition is by **lifting**: if the function's error type is an enum with exactly one variant whose payload is the callee's error type, `try` wraps the callee's error in that variant.
 
 ```gamma
 ParseError :: enum { Empty, BadDigit(usize) }
@@ -199,7 +200,7 @@ true
 true
 ```
 
-Where Zig merges error sets with `||`, Gamma usually nests them, and the nesting is information: `.Parse(.BadDigit(2))` says which step failed. When the step does not matter, `LoadError :: union { ..IoError, ..ParseError }` merges them instead: the union includes both sets of variants, and each error lifts into it variant by variant. An error that is a struct (a position and a message, say) is fine as an error type, but it is not lifted into: its other fields would have to be made up. A small function that builds it from what the call site knows does the job.
+Where Zig merges error sets with `||`, Gamma usually nests them, and the nesting is information: `.Parse(.BadDigit(2))` says which step failed. When the step does not matter, `LoadError :: enum { ..IoError, ..ParseError }` merges them instead: the enum includes both sets of variants, and each error lifts into it variant by variant. An error that is a struct (a position and a message, say) is fine as an error type, but it is not lifted into: its other fields would have to be made up. A small function that builds it from what the call site knows does the job.
 
 Error return traces have no equivalent. A trap (`x!` on an error, a failed bounds check) prints a backtrace in Debug builds; a propagated error is just a value.
 
@@ -252,7 +253,7 @@ So far this is Zig's `comptime T: type`. The differences:
 - **Constraints are declared.** `where Ord(T)` states what the body needs; the checker checks the body against it, once, and a call with a type that is not ordered is an error at the call. Zig checks each instantiation instead. The predicates are a closed, built-in set (`Eq`, `Ord`, `Num`, `Int`, `Neg`, `Float`, `Plain`, §16.3); there are no user-defined traits.
 - **Types are never computed.** There is no function that returns a `type`, no `@typeInfo`, no `inline for` over fields. A generic *struct* (`Pair(A, B)`) is how a type is parameterized. Equality, hashing and printing are derived from a type's structure by the language, so the most common uses of reflection do not need it; serialization is code a program writes for its types (C.8 has the reasoning).
 - **Compile-time evaluation runs ordinary functions.** Any function without run-time effects can be called where a constant is needed (`TABLE :: build_table()`), and `@static_assert` checks conditions. A compile-time value parameter is written `const n: usize`, close to Zig's `comptime n: usize`.
-- **Conditional compilation is `when`**, which takes a compile-time condition (`target.os`, `target.arch`, `target.mode` or any constant) and checks only the branch taken.
+- **Conditional compilation is `when`**, which takes a compile-time condition (`@target.os`, `@target.arch`, `@target.mode` or any constant) and checks only the branch taken.
 
 ## Interfaces: function pointers, or effects
 
@@ -317,7 +318,7 @@ main :: fn() needs Out {
 ## Zig habits to unlearn
 
 - **Passing an allocator everywhere.** Write `needs Alloc` and let the caller choose with `with`. Take an `Allocator` value only when a structure must keep one.
-- **Error sets as global names.** Write a union per module or operation, give variants payloads, and let lifting compose them.
+- **Error sets as global names.** Write an enum per module or operation, give variants payloads, and let lifting compose them.
 - **`comptime` metaprogramming.** Reach for a generic struct, a function taking a type, or plain code that the compile-time evaluator runs; there is no type-level programming to fall back on.
 - **Shadowing.** Neither language allows it.
 - **`anytype`.** A parameter's type is always written or a type parameter; a callback is a `fn(…)` parameter, and an output sink is usually the `Out` effect.

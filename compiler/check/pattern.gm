@@ -24,7 +24,7 @@ Pat :: tir.Pat
 /// checked.
 bind_unchecked :: fn(cx: ^FnCx, p: ^const ast.Pattern, ctx: PatCtx, binds: ^List(PatBind)) needs Load {
     match p.kind {
-        .Bind(name) => .Whole(name) => if ctx is not .IsTest and not bound(binds, name.name) {
+        .Bind(name) => if ctx is not .IsTest and not bound(binds, name.name) {
             id := cx.new_local(name.name, cx.s.tys.error(), false, name.span);
             cx.locals[id].origin = .Pattern;
             binds.push(PatBind(name: name.name, local: id, span: name.span))
@@ -55,22 +55,19 @@ pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds: ^Li
         return tir.mk_pat(ty, .Wild, p.span)
     }
     // A bare name binds any value as it is (§9.3).
-    if .Whole(name) := p.kind {
+    if .Bind(name) := p.kind {
         return cx.bind_pattern(name, ty, ctx, binds, p.span)
     }
     if r? := cx.shape_pattern(p, ty, ctx, binds) { return r }
-    // Implicit unwrapping of optionals and results in refutable contexts (§9.3). A bare
-    // binding unwraps one level: against `??T` it binds the present `?T`.
+    // Patterns that test a value are matched against the present or successful value of
+    // an optional or a result (§9.3).
     if ctx is not .Irrefutable {
-        bare := p.kind is .Bind(_);
         match tys.kind(ty) {
             .Optional(inner) => if p.kind is not .Null and p.kind is not .Wildcard {
-                ip := if bare { cx.pattern_here(p, inner, ctx, binds) } else { cx.pattern(p, inner, ctx, binds) };
-                return tir.mk_pat(ty, .Some(ip), p.span)
+                return tir.mk_pat(ty, .Some(cx.pattern(p, inner, ctx, binds)), p.span)
             }
             .Result(_, ok) => if p.kind is not .Err(_) and p.kind is not .Wildcard {
-                ip := if bare { cx.pattern_here(p, ok, ctx, binds) } else { cx.pattern(p, ok, ctx, binds) };
-                return tir.mk_pat(ty, .Ok(ip), p.span)
+                return tir.mk_pat(ty, .Ok(cx.pattern(p, ok, ctx, binds)), p.span)
             }
             _ => {}
         }
@@ -135,7 +132,7 @@ pattern_here :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds
     wild := tir.mk_pat(ty, .Wild, span);
     match p.kind {
         .Wildcard => return wild,
-        .Bind(name) => .Whole(name) => return cx.bind_pattern(name, ty, ctx, binds, span),
+        .Bind(name) => return cx.bind_pattern(name, ty, ctx, binds, span),
         .Present(_) => .Success(_) => return cx.shape_pattern(p, ty, ctx, binds) or wild,
         .Null => {
             if tys.kind(ty) is not .Optional(_) {
@@ -379,7 +376,7 @@ struct_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, t0: ?Ty, args0: ?[]ast.Pa
         shorthand: ?ast.Ident = null;
         if a.name is null {
             shorthand = match a.pat.kind {
-                .Bind(n) => .Whole(n) => n,
+                .Bind(n) => n,
                 _ => null,
             }
         }
@@ -423,7 +420,13 @@ path_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, args: ?[]ast.PatArg, ty: Ty
                     return cx.struct_pattern(path, t, args, ty, ctx, binds, span)
                 }
             }
-            cx.error(path.span, "expected a union type or a module before `.` in a pattern");
+            d := diag.error(path.span, "expected an enum type or a module before `.` in a pattern");
+            // `.A => x` and `.B => y` on the next line, without a `,`, read as one arm with
+            // the patterns `.A` and `x.B`.
+            if .Ident(id) := base.kind and cx.lookup_local(id.name) is not null {
+                d.add_note(str.format("`{}` is a value: is a `,` missing after the previous arm's body? A line break does not end an arm (§2.8)", id.name))
+            }
+            cx.s.emit(d);
             return wild
         }
         .Ident(_) => return cx.struct_pattern(path, cx.type_of_name(path), args, ty, ctx, binds, span),
@@ -447,12 +450,12 @@ variant_pattern :: fn(cx: ^FnCx, u: Ty, vname: ast.Ident, args: ?[]ast.PatArg, t
             cx.error(span, c_union_match(cx.s, u));
             return wild
         }
-        d := diag.error(span, str.format("`.{}` matches a union variant, but this is `{}`", vname.name, cx.show(u)));
+        d := diag.error(span, str.format("`.{}` matches an enum variant, but this is `{}`", vname.name, cx.show(u)));
         // Results and optionals have no variants; their patterns unwrap (§9.3).
         if vname.name in ("Ok", "Err") {
-            d.add_note("a result is not a union: match its error with `!e` (or `!.Variant`) and its success value with a plain pattern, as in `!e => …` and `v => …` (§9.3)")
+            d.add_note("a result is not an enum: match its error with `!e` (or `!.Variant`) and its success value with a plain pattern, as in `!e => …` and `v => …` (§9.3)")
         } else if vname.name in ("Some", "None") {
-            d.add_note("an optional is not a union: match absence with `null` and the present value with a plain pattern, as in `null => …` and `v => …` (§9.3)")
+            d.add_note("an optional is not an enum: match absence with `null` and the present value with a plain pattern, as in `null => …` and `v => …` (§9.3)")
         }
         cx.s.emit(d);
         return wild
@@ -508,11 +511,11 @@ declare_binds :: fn(cx: ^FnCx, binds: ^const List(PatBind)) needs Load {
     for b in binds { cx.declare(b.name, .Var(b.local), b.span) }
 }
 
-/// Whether `t` is a `#c_union` type.
+/// Whether `t` is an untagged `union` type.
 is_c_union :: fn(cx: ^const FnCx, t: Ty) -> bool {
     .Adt(id, _) := cx.s.tys.kind(t) else return false;
     return cx.s.adts[id].kind is .CUnion(_)
 }
 
-/// The error for matching a value of `#c_union` type `t` (§5.11.1).
-c_union_match :: fn(s: ^Sema, t: Ty) -> string needs Alloc => str.format("`{}` is a `#c_union`: it has no tag, so it cannot be matched; read one of its fields instead (§5.11.1)", s.show(t))
+/// The error for matching a value of untagged `union` type `t` (§5.11.1).
+c_union_match :: fn(s: ^Sema, t: Ty) -> string needs Alloc => str.format("`{}` is an untagged `union`: it has no tag, so it cannot be matched; read one of its fields instead (§5.11.1)", s.show(t))

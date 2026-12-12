@@ -1,0 +1,26 @@
+//! stage: check
+// A `bool` operand of `and`, and a `bool` on the left of `or`, take only another `bool`
+// (§7.8); an optional or a result there is no chain or fallback. A pattern binding with
+// `else` needs a refutable pattern (§4.5).
+
+flag_and :: fn(flag: bool, o: ?i32) -> ?i32 => flag and o //~ ERROR `and` after a `bool` takes only another `bool`, but this is `?i32` //~ NOTE write `if c => x else null`
+
+flag_or :: fn(flag: bool, o: ?bool) -> bool => flag or o //~ ERROR `or` after a `bool` takes only another `bool`, but this is `?bool`
+
+// The fixes: a conditional, and a fallback on the optional itself.
+gated :: fn(flag: bool, o: ?i32) -> ?i32 => if flag => o else null
+
+either :: fn(flag: bool, o: ?bool) -> bool => flag or (o or false)
+
+pair :: fn(t: (i32, i32)) -> i32 {
+    (a, b) := t else return 0; //~ ERROR this condition always succeeds; use a plain binding instead
+    a + b
+}
+
+main :: fn() {
+    _ = flag_and(true, 1);
+    _ = flag_or(true, null);
+    _ = gated(true, 1);
+    _ = either(false, null);
+    _ = pair((1, 2))
+}

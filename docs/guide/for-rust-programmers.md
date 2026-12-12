@@ -91,10 +91,10 @@ too big
 Almost every line has a counterpart:
 
 - `Result<u8, ParseError>` is written `ParseError!u8`, with the error type first. `Err(e)` is `!e`, and `Ok(n)` is just `n`, because a success wraps implicitly.
-- `enum` with payloads is `union`. A union without payloads is an enum. Both are tagged, and `match` over them must be exhaustive.
+- `enum` is `enum`, with or without payloads. It is tagged, and `match` over it must be exhaustive.
 - `Option<T>` is `?T`, with `null` for `None` ([below](#absence-and-failure-t-et-and-try)).
-- Rust's `?` operator is the prefix word `try`. (A postfix `?` exists in Gamma too, but it means something else; see [the habits section](#rust-habits-to-unlearn).)
-- `checked_mul` and `checked_add` are the operators `*?` and `+?`, which give `null` on overflow and can be chained, so the whole computation reads as one expression with an `else` fallback.
+- Rust's `?` operator is the prefix word `try`. (A postfix `?` exists in Gamma too, but it means `unwrap`; see [the habits section](#rust-habits-to-unlearn).)
+- `checked_mul` and `checked_add` are the operators `*?` and `+?`, which give `null` on overflow and can be chained, so the whole computation reads as one expression with an `or` fallback.
 - `println!` is `print` with `{}` placeholders and no implicit newline. It is an ordinary function (the placeholders are checked against the arguments at compile time), not a macro.
 - There is no `&str` versus `String` split. A `string` is a read-only slice of bytes, `[]const u8`.
 - The one new thing in `main`'s signature is `needs Out`: the function says that it writes output. Leaving it off is a compile error. That is the effect system, and it gets its [own section](#effects-the-new-idea).
@@ -122,13 +122,13 @@ The table lists the Rust construct you would reach for and what Gamma uses. The 
 | `Option<T>`, `None`, `Some(x)` | `?T`, `null`, `x` | `Some` wraps implicitly |
 | `Result<T, E>`, `Err(e)`, `Ok(x)` | `E!T`, `!e`, `x` | error type first |
 | `e?` | `try e` | error types *lift* instead of using `From`; pending `defer`s run |
-| `x.unwrap()` | `x!` (optional or result) | traps; checked operation |
-| `x.map(\|v\| v.f)` | `x?.f` | `null` if `x` is; a chain of `?.` stays one level deep |
-| `x.unwrap_or(d)` / `unwrap_or_else` | `x else d` | `d` is evaluated lazily; `else e => d` sees the error |
-| `if let Some(v) = x { }` | `if v := x { }` | binding condition |
-| `let Some(v) = x else { return None };` | `v := x else return null` | the fallback has type `never` |
+| `x.unwrap()` | `x?` (optional), `x!` (result) | traps; checked operation |
+| `x.map(\|v\| v.f)` | `x and v => v.f` | `null` if `x` is; a chain stays one level deep |
+| `x.unwrap_or(d)` / `unwrap_or_else` | `x or d` | `d` is evaluated lazily; `or e => d` sees the error |
+| `if let Some(v) = x { }` | `if v? := x { }` | binding condition |
+| `let Some(v) = x else { return None };` | `v := x or return null` | the fallback has type `never` |
 | `match x { ... }` | `match x { ... }` | patterns are similar; `_`, ranges, guards |
-| `enum E { A, B(u32) }` | `E :: union { A, B: u32 }` | tagged union; no payloads makes it an enum |
+| `enum E { A, B(u32) }` | `E :: enum { A, B(u32) }` | |
 | `struct S { a: u32 }` | `S :: struct { a: u32 }` | constructed by name: `S(a: 1)` |
 | `impl S { fn f(&self) }` | `f :: fn(s: ^const S)` in the same module | called as `s.f()` |
 | `impl Trait for T` | none | see [generics](#generics-without-traits) |
@@ -145,7 +145,7 @@ The table lists the Rust construct you would reach for and what Gamma uses. The 
 | `[T; N]` | `[N]T` | arrays are values |
 | `(A, B)` | `(A, B)`, also named: `(x: A, y: B)` | |
 | `Drop`, RAII | `defer`, `errdefer` | nothing runs implicitly |
-| `std::mem::swap` | `a, b = b, a` | multiple assignment |
+| `std::mem::swap` | `(a, b) = (b, a)` | multiple assignment |
 | closures `\|x\| x + n` | `fn(x) => x + n` | second-class; capture by reference |
 | `fn(i32) -> i32` pointers | `^fn(x: i32) -> i32` | captures nothing |
 | `impl Fn(i32) -> i32` argument | `fn(i32) -> i32` parameter | no allocation, can't escape |
@@ -157,7 +157,7 @@ The table lists the Rust construct you would reach for and what Gamma uses. The 
 | `println!`, `format!`, `write!` | `print`, `str.format`, `@write` | not macros |
 | `macro_rules!`, proc macros | none | compile-time functions and `when` |
 | `const fn`, `const X: T` | any function with an empty effect set; `X :: e` | |
-| `#[cfg(...)]` | `when target.os is .Linux { ... }` | |
+| `#[cfg(...)]` | `when @target.os is .Linux { ... }` | |
 | `#[derive(Debug, Clone, Eq, Hash)]` | nothing to write | printing, `is` and `@hash` are structural |
 | `#[derive(PartialOrd)]` on structs | order a tuple of keys | structs are not ordered |
 | `unsafe { }` | no block; see [the safety section](#safety-and-what-plays-the-role-of-unsafe) | `Sys`, many-pointers, `cast` |
@@ -201,11 +201,11 @@ parse :: fn(text: string) -> usize {
 
 The reason is the same as for most of Gamma's rules: it removes a class of "which `x` did I mean?" mistakes, and it makes every use of a name refer to one thing within a function. The cost is that you invent a second name (`trimmed`, `n2`, or, for a mutable copy of a parameter, `m := n`). Sibling scopes are fine, so two loops can each use `x`. A local may hide a name from *outside* the function (a top-level function or an import), but never the name of a type, so `u8`, `string` or `Point` cannot be variable names.
 
-A mutable variable can be left uninitialized with `x: T = ---`, but only for plain-data types (integers, floats and arrays and structs of them). Reading it gives an unspecified value, never undefined behavior, which is a different bargain from Rust's `MaybeUninit`: a half-initialized integer is still a valid integer, so there is no invalid value to be careful about. Types with invariants (`bool`, unions, pointers, optionals) cannot be left uninitialized.
+A mutable variable can be left uninitialized with `x: T = ---`, but only for plain-data types (integers, floats and arrays and structs of them). Reading it gives an unspecified value, never undefined behavior, which is a different bargain from Rust's `MaybeUninit`: a half-initialized integer is still a valid integer, so there is no invalid value to be careful about. Types with invariants (`bool`, enums, pointers, optionals) cannot be left uninitialized.
 
-Assignment is a statement, not an expression, so `a = b = c` and `if (x = f())` do not exist. Multiple assignment, `a, b = b, a + b`, replaces `mem::swap` for locals and evaluates all right-hand values before storing.
+Assignment has type `()` and does not chain, so `a = b = c` and `if (x = f())` do not exist. Multiple assignment, `(a, b) = (b, a + b)`, replaces `mem::swap` for locals and evaluates all right-hand values before storing.
 
-Gamma reads like a language that uses words for logic and sigils for shapes. Equality is the word `is` (and `is not`), `and`, `or` and `not` replace `&&`, `||` and `!`, and `==` does not exist. Conditions must be `bool`, braces are mandatory, and a line break ends a statement. Mixing operators whose precedence people misremember (`a & b | c`, `1 << n - 1`, `a < b < c`, `p and q or r`) is a compile error that asks for parentheses. See [chapter 2](02-basics.md).
+Gamma reads like a language that uses words for logic and sigils for shapes. Equality is the word `is` (and `is not`), `and`, `or` and `not` replace `&&`, `||` and `!`, and `==` does not exist. Conditions must be `bool`, braces are mandatory, and statements are separated by `;` (line breaks are only whitespace). Mixing operators whose precedence people misremember (`a & b | c`, `1 << n - 1`, `a < b < c`, `p and q or r`) is a compile error that asks for parentheses. See [chapter 2](02-basics.md).
 
 ## Numbers: literals, conversions and overflow
 
@@ -285,15 +285,16 @@ The default build mode of the `gamma` tool is Debug. See [chapter 2](02-basics.m
 
 | Task | `Option` / `Result` in Rust | Gamma |
 | --- | --- | --- |
-| test and bind | `if let Some(v) = x { }` | `if v := x { }` |
-| bind, or leave | `let Some(v) = x else { return None };` | `v := x else return null` |
-| fallback value | `x.unwrap_or(d)` | `x else d` |
-| fallback from the error | `r.unwrap_or_else(\|e\| f(e))` | `r else e => f(e)` |
+| test and bind | `if let Some(v) = x { }` | `if v? := x { }` |
+| bind, or leave | `let Some(v) = x else { return None };` | `v := x or return null` |
+| fallback value | `x.unwrap_or(d)` | `x or d` |
+| fallback from the error | `r.unwrap_or_else(\|e\| f(e))` | `r or e => f(e)` |
+| go on with the value | `x.and_then(\|v\| f(v))` | `x and v => f(v)` |
 | propagate | `x?` | `try x` |
-| assert | `x.unwrap()` | `x!` |
-| turn a result into an option | `r.ok()` | `r else null` |
-| turn an option into a result | `o.ok_or(e)` | `o else return !e` |
-| match on all cases | `match r { Ok(v) => .., Err(e) => .. }` | `match r { !e => .., v => .. }` |
+| assert | `x.unwrap()` | `x?` (option), `x!` (result) |
+| turn a result into an option | `r.ok()` | `r or null` |
+| turn an option into a result | `o.ok_or(e)` | `o or !e` |
+| match on all cases | `match r { Ok(v) => .., Err(e) => .. }` | `match r { !e => .., v! => .. }` |
 
 ```gamma
 first_even :: fn(xs: []const i32) -> ?i32 {
@@ -327,9 +328,9 @@ total 8
 
 A few differences are worth knowing before you write real code:
 
-- **`try` does not convert between optional and result.** In Rust, `?` can turn `None` into an error only through `ok_or`. Here `try` on an optional needs a function that returns an optional, and `try` on a result needs a function that returns a result; the conversions are the `else` forms in the table.
-- **Errors lift instead of `From`.** Rust calls `From::from` on the error in `?`, which depends on which impls exist. Gamma has no traits to look up, so it has one built-in rule: if the function's error type is a union with *exactly one* variant that carries the source error's type, `try` wraps the error in that variant. If two variants match, it is ambiguous and a compile error, and you write the wrapping yourself.
-- **Errors are values of any type**, with no `Error` trait. The convention is a union with one variant per failure, which makes `match` exhaustive.
+- **`try` does not convert between optional and result.** In Rust, `?` can turn `None` into an error only through `ok_or`. Here `try` on an optional needs a function that returns an optional, and `try` on a result needs a function that returns a result; the conversions are the `or` forms in the table.
+- **Errors lift instead of `From`.** Rust calls `From::from` on the error in `?`, which depends on which impls exist. Gamma has no traits to look up, so it has one built-in rule: if the function's error type is an enum with *exactly one* variant that carries the source error's type, `try` wraps the error in that variant. If two variants match, it is ambiguous and a compile error, and you write the wrapping yourself.
+- **Errors are values of any type**, with no `Error` trait. The convention is an enum with one variant per failure, which makes `match` exhaustive.
 - **Ignoring a result is an error.** `f()` as a statement, where `f` returns anything but `()`, does not compile; write `_ = f()`. This is `#[must_use]` for every function, and it applies to optionals too.
 - **`main` can return `E!()`.** An error prints its type and variant to stderr and exits with status 1, like returning `Err` from Rust's `main`.
 
@@ -371,11 +372,11 @@ port 8080
 
 ### Traps are not panics
 
-`panic!` unwinds and can be caught with `catch_unwind`. A Gamma **trap** terminates the process at once: it cannot be caught, it does not unwind and it does not run `defer` statements. Debug builds print the call chain. Traps are for bugs (a failed check, an `assert`, `x!` on `null`), and everything recoverable is a value. For the cases where Rust programmers reach for panics to exit early across several frames, Gamma has `esc` operations, which unwind visibly and run cleanup ([effects](#effects-the-new-idea)).
+`panic!` unwinds and can be caught with `catch_unwind`. A Gamma **trap** terminates the process at once: it cannot be caught, it does not unwind and it does not run `defer` statements. Debug builds print the call chain. Traps are for bugs (a failed check, an `assert`, `x?` on `null`), and everything recoverable is a value. For the cases where Rust programmers reach for panics to exit early across several frames, Gamma has `esc` operations, which unwind visibly and run cleanup ([effects](#effects-the-new-idea)).
 
-## Unions and `match`
+## Enums and `match`
 
-A Gamma `union` is a tagged union: Rust's `enum`. Variants are constructed with `.Name(payload)` when the type is known from context, or `Type.Name(payload)` otherwise.
+A Gamma `enum` is Rust's `enum`, a tagged union. Variants are constructed with `.Name(payload)` when the type is known from context, or `Type.Name(payload)` otherwise.
 
 ```gamma
 Shape :: enum {
@@ -705,7 +706,7 @@ Gamma's design argument is that a trait bundles five jobs, and four of them have
 | `Hash` and `Eq` for map keys | nothing: both are structural; custom ones are parameters of `HashMap` |
 | `impl Display` | `print("{}", x)` formats every type structurally; custom text is a function |
 | `Box<dyn Trait>` | a struct with a data pointer and `^fn` pointers |
-| a trait object chosen at run time from a closed set | a `union` and `match` |
+| a trait object chosen at run time from a closed set | an `enum` and `match` |
 | `impl Trait for T` supplied by the application, not the library | an effect and a handler |
 | `impl Add for Matrix` | a function `add(a, b)`; operators never call user code |
 | `trait Monoid { ... }` for your own number types | a constant struct of operations, passed as an argument |
@@ -785,7 +786,7 @@ woof
 woof
 ```
 
-The `rawptr` casts are the unchecked part (`cast` checks alignment but not the type), and nothing prevents you from handing the wrong data pointer to `name`. For a **closed** set, use a `union` and `match` instead; the compiler checks every case and no pointers are involved.
+The `rawptr` casts are the unchecked part (`cast` checks alignment but not the type), and nothing prevents you from handing the wrong data pointer to `name`. For a **closed** set, use an `enum` and `match` instead; the compiler checks every case and no pointers are involved.
 
 Note how the effect set is part of the function pointer's type: `noise` is declared `needs Out`, so calling it requires `Out` in `introduce`. A stored function pointer has a fixed effect set; to be polymorphic over effects you give the containing generic type an effect-set parameter. See [chapter 10](10-generics.md).
 
@@ -923,7 +924,7 @@ Things you might look for, and where they went:
 | `iter.collect::<Vec<_>>()` | `collect(words(s))`, or `l.collect(...)` into an existing list |
 | `iter.count()`, `iter.nth(n)` | `count(words(s))`, `nth(words(s), n)` |
 | `map`, `filter`, `take`, `fold` | write the loop; or an adapter function that loops over one iterator and yields |
-| `peekable`, `chain`, two iterators advanced alternately | cursors (`xs.cursor()` with `while x := c.next()`), or a pull-style generator on a fiber |
+| `peekable`, `chain`, two iterators advanced alternately | cursors (`xs.cursor()` with `while x? := c.next()`), or a pull-style generator on a fiber |
 | `impl IntoIterator for MyType` | an iterator function that takes the value: `for x in items(my_value)` |
 
 Because there are no adapter types, the usual pipeline is a short loop:
@@ -1125,7 +1126,7 @@ main :: fn() needs Out {
 30
 ```
 
-The handler gets a continuation `k` (a `cont(u32)`, because the operation returns a `u32`) and ends with `resume k, v`, which makes the suspended `ask` return `v`. A continuation can be stored in a queue, which is all a scheduler needs; the specification's example is a short cooperative round-robin scheduler, and the standard library module `std/fiber` provides one, together with channels and sleeping (`std/fiber/channel`, `fiber.sleep`) and pull-style generators (`std/fiber/generator`).
+The handler gets a continuation `k` (a `cont(u32)`, because the operation returns a `u32`) and ends with `resume(k, v)`, which makes the suspended `ask` return `v`. A continuation can be stored in a queue, which is all a scheduler needs; the specification's example is a short cooperative round-robin scheduler, and the standard library module `std/fiber` provides one, together with channels and sleeping (`std/fiber/channel`, `fiber.sleep`) and pull-style generators (`std/fiber/generator`).
 
 How this compares with `async`/`await`:
 
@@ -1178,8 +1179,8 @@ main :: fn() needs Out {
 | --- | --- |
 | `const fn` | any function with an empty effect set |
 | `const X: T = ...;` | `X :: ...` at the top level (always evaluated at compile time) |
-| `#[cfg(target_os = "linux")]` | `when target.os is .Linux { ... }`, also for fields, variants and statements |
-| `cfg!(debug_assertions)` | `when target.mode is .Debug { ... }` |
+| `#[cfg(target_os = "linux")]` | `when @target.os is .Linux { ... }`, also for fields, variants and statements |
+| `cfg!(debug_assertions)` | `when @target.mode is .Debug { ... }` |
 | `compile_error!` | `@compile_error("...")` |
 | `static_assertions` | `@static_assert(cond, "message")` |
 | `std::mem::size_of::<T>()` | `@size_of(T)` |
@@ -1241,7 +1242,7 @@ A foreign function performs `Sys` unless you annotate it. `needs not` is a trust
 
 Other points:
 
-- **C-compatible types are an explicit subset.** Integers, floats, `bool`, pointers (`?^T` is a nullable `T *`), function pointers, fixed arrays inside structs, and structs of those. Tagged unions, optionals of non-pointers, results, slices and tuples cannot appear in a foreign signature, because their layouts are Gamma's business. There is no `#[repr(C)]` to remember, because C layout is the default for structs.
+- **C-compatible types are an explicit subset.** Integers, floats, `bool`, pointers (`?^T` is a nullable `T *`), function pointers, fixed arrays inside structs, and structs of those. Enums with payloads, optionals of non-pointers, results, slices and tuples cannot appear in a foreign signature, because their layouts are Gamma's business. There is no `#[repr(C)]` to remember, because C layout is the default for structs.
 - **Exports** are `#export("sym")` on a top-level function, using the C ABI. Its effect set must be empty or `Sys`, since a C caller cannot supply handlers.
 - **Callbacks** are `^fn` values with C-compatible signatures and an empty (or `Sys`) effect set.
 - **Strings.** A `string` is not NUL-terminated and never converts implicitly to a `cstring`; `c"..."` literals are NUL-terminated.
@@ -1347,7 +1348,7 @@ check :: fn(x: i32) -> bool {
 
 ```gamma error
 narrow :: fn(x: u32) -> u8 {
-    a := x; as u8              // error: there is no `as`
+    a := x as u8;              // error: there is no `as`
     return a
 }
 ```
@@ -1358,7 +1359,7 @@ narrow :: fn(x: u32) -> u8 {
 }
 ```
 
-**`x?` is not propagation.** Propagation is the prefix `try x`. Postfix `x!` *asserts* that an optional is present or a result succeeded and traps otherwise; it is the analog of `unwrap()`, and `!e` is how an error value is written. A bare postfix `x?` is a compile error that says so; `x?.f` is optional chaining, as in Swift.
+**`x?` is not propagation.** Propagation is the prefix `try x`. Postfix `x?` *asserts* that an optional is present, and `x!` that a result succeeded, and each traps otherwise; they are the analog of `unwrap()`. `!e` is how an error value is written. Chaining, Swift's `x?.f`, is `x and v => v.f`.
 
 **Relying on `Drop`.** Nothing runs when a value goes out of scope. A `List` that is not `deinit`ed leaks, a file that is not closed stays open, and the compiler does not tell you. Put `defer` on the line after the acquisition, and run your tests so the leak checker can tell you.
 

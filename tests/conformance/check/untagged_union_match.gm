@@ -1,0 +1,15 @@
+//! stage: check
+// An untagged `union` has no tag, so it cannot be matched (§5.11.1).
+W :: union { a: u32, b: f32 }
+
+main :: fn() {
+    w := W(a: 1);
+    x := match w {                    //~ ERROR `W` is an untagged `union`: it has no tag, so it cannot be matched
+        .a(v) => v,
+        _ => 0,
+    };
+    _ = x;
+    if w is .a(_) {                   //~ ERROR `W` is an untagged `union`
+    }
+    _ = w.a                           // reading a field is how an untagged `union` is used
+}

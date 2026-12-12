@@ -86,7 +86,7 @@ Regex :: struct {
 A compiled regular expression. It keeps the allocator it was compiled with, so it must
 be released with `deinit`.
 
-## Unions
+## Enums
 
 ### `Error`
 

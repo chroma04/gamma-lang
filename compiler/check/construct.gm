@@ -17,7 +17,7 @@ strip_wrappers :: fn(cx: ^FnCx, t0: Ty) -> Ty {
 /// `.V`, `.V(args)`, `U.V`, `U.V(args)` for a union type `u`.
 construct_variant :: fn(cx: ^FnCx, u: Ty, name: ast.Ident, args: ?[]const ast.Arg, span: source.Span) -> ^Expr needs Load {
     vs := cx.s.union_variants(u) or {
-        cx.error(span, str.format("`.{}` needs a union type, but the expected type is `{}`", name.name, cx.show(u)));
+        cx.error(span, str.format("`.{}` needs an enum type, but the expected type is `{}`", name.name, cx.show(u)));
         return error_expr(cx.s, span)
     };
     idx: ?usize = null;

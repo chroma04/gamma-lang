@@ -1,0 +1,14 @@
+//! stage: parse
+//! dump
+// 9.1 and 9.3: a bare name binds the value as it is, `p?` and `p!` unwrap one level, and
+// `!p` matches an error; `x??` unwraps two.
+
+f :: fn() {
+    match v {
+        a => a,
+        .Break(label, value?) => b,
+        (x!, !e) => c,
+        y?? => d,
+    }
+    if .Some(y)? := w { d }
+}

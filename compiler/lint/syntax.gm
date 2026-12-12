@@ -264,14 +264,6 @@ pattern :: fn(w: ^Walk, p: ^const ast.Pattern, ctx: PatSite) needs Alloc {
             };
             w.facts.sites.put(id.span, site)
         }
-        .Whole(id) => {
-            w.check_name(id, .Snake, "local");
-            // An unused `?x` is `_`; at the top it could not be `_` (a condition that
-            // always succeeds), and in a struct pattern it names the field.
-            fix: ?struct { at: source.Span, to: string } = null;
-            if ctx is .Nested { fix = (at: p.span, to: "_") }
-            w.facts.sites.put(id.span, Site.Pattern(fix: fix))
-        }
         .Err(inner) => w.pattern(inner, .Nested),
         .Present(inner) => .Success(inner) => w.pattern(inner, ctx),
         .Path(pp) => {

@@ -42,7 +42,7 @@ Left out: streaming over data that does not fit in memory, preset dictionaries (
 stream that needs one is a `BadHeader`), and the names, comments and times of gzip
 headers, which decompression skips and compression leaves empty.
 
-## Unions
+## Enums
 
 ### `Error`
 

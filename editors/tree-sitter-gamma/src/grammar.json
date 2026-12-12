@@ -647,10 +647,6 @@
         },
         {
           "type": "SYMBOL",
-          "name": "assignment_statement"
-        },
-        {
-          "type": "SYMBOL",
           "name": "defer_statement"
         },
         {
@@ -831,17 +827,8 @@
             ]
           },
           {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "assignment_statement"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "_expression"
-              }
-            ]
+            "type": "SYMBOL",
+            "name": "_expression"
           }
         ]
       }
@@ -1036,7 +1023,7 @@
                   "name": "right",
                   "content": {
                     "type": "SYMBOL",
-                    "name": "_expression"
+                    "name": "_logic_operand"
                   }
                 }
               ]
@@ -1130,6 +1117,10 @@
         {
           "type": "SYMBOL",
           "name": "_block_like_expression"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "assignment_statement"
         }
       ]
     },
@@ -2954,17 +2945,8 @@
       "type": "PREC",
       "value": -1,
       "content": {
-        "type": "CHOICE",
-        "members": [
-          {
-            "type": "SYMBOL",
-            "name": "assignment_statement"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "_expression"
-          }
-        ]
+        "type": "SYMBOL",
+        "name": "_expression"
       }
     },
     "if_expression": {
@@ -2991,13 +2973,6 @@
             "content": {
               "type": "SYMBOL",
               "name": "block"
-            }
-          },
-          {
-            "type": "REPEAT",
-            "content": {
-              "type": "SYMBOL",
-              "name": "else_if_clause"
             }
           },
           {
@@ -3046,13 +3021,6 @@
             }
           },
           {
-            "type": "REPEAT",
-            "content": {
-              "type": "SYMBOL",
-              "name": "else_if_clause"
-            }
-          },
-          {
             "type": "CHOICE",
             "members": [
               {
@@ -3067,64 +3035,9 @@
         ]
       }
     },
-    "else_if_clause": {
-      "type": "PREC_DYNAMIC",
-      "value": 2,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "else"
-          },
-          {
-            "type": "STRING",
-            "value": "if"
-          },
-          {
-            "type": "FIELD",
-            "name": "condition",
-            "content": {
-              "type": "SYMBOL",
-              "name": "_condition"
-            }
-          },
-          {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "FIELD",
-                "name": "consequence",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "block"
-                }
-              },
-              {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "STRING",
-                    "value": "=>"
-                  },
-                  {
-                    "type": "FIELD",
-                    "name": "consequence",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "_arrow_body"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      }
-    },
     "else_clause": {
-      "type": "PREC_DYNAMIC",
-      "value": 1,
+      "type": "PREC",
+      "value": 2,
       "content": {
         "type": "SEQ",
         "members": [
@@ -6539,22 +6452,6 @@
     [
       "_type_path",
       "named_type"
-    ],
-    [
-      "_block_like_expression",
-      "else_clause"
-    ],
-    [
-      "_primary_expression",
-      "else_clause"
-    ],
-    [
-      "if_expression",
-      "else_if_clause"
-    ],
-    [
-      "arrow_if_expression",
-      "else_if_clause"
     ],
     [
       "_block_like_expression",
