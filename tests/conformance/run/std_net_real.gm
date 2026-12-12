@@ -59,7 +59,7 @@ main :: fn() -> IoError!() needs Out + Net {
     Net.close(s2);
     Net.close_listener(l);
 
-    if !e := client.shutdown(.Both) { print("shutdown of a closed socket: {}\n", e.tag() > 0) }
+    if !e := client.shutdown(.Both) { print("shutdown of a closed socket: {}\n", u8(e) > 0) }
 }
 
 // The decimal digits of `port` in `out`.

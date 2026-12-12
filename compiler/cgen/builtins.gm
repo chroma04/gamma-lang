@@ -180,9 +180,11 @@ from_tag :: fn(fg: ^FnGen, span: source.Span, t: Ty, at: Ty, v0: string) -> Unsu
     .Union(_, variants) := fg.g.ty.adt_of(u).kind else return !unsupported(span, "from_tag");
     res0 := fg.make_none(t);
     res := fg.tmp(t, res0);
+    ii := fg.int_info(at) or return !unsupported(span, "from_tag");
     for i in 0..variants.len {
         vd := variants[i];
-        if vd.payload is not null { continue }
+        // `x` may have any integer type: a tag it cannot hold is never `x`.
+        if vd.payload is not null or not int_holds(ii, vd.tag) { continue }
         lit := fg.int_lit(at, vd.tag);
         fg.linef("if ({} == {}) {{", v0, lit);
         x := fg.make_variant(u, i, null);
@@ -191,6 +193,14 @@ from_tag :: fn(fg: ^FnGen, span: source.Span, t: Ty, at: Ty, v0: string) -> Unsu
         fg.line("}")
     }
     return res
+}
+
+/// Whether `v` is a value of the integer type `ii`.
+int_holds :: fn(ii: IntInfo, v: bigint.Int) -> bool needs Alloc {
+    if not v.negative { return bigint.bits(v) <= u64(ii.bits) - (if ii.signed { 1 } else { 0 }) }
+    if not ii.signed { return false }
+    // -2^(n-1) ..= -1: the magnitude less one has at most n - 1 bits.
+    return bigint.bits(bigint.sub(bigint.neg(v), bigint.one())) <= u64(ii.bits) - 1
 }
 
 /// A bit rotation.

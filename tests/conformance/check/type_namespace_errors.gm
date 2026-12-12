@@ -7,7 +7,7 @@ Dir :: enum { N, S }
 Missing.f :: fn() {}                //~ ERROR `Missing` is not a type of this module
 u32.f :: fn() {}                    //~ ERROR `u32` is not a type of this module
 Dir.N :: fn() {}                    //~ ERROR `Dir` has a variant `N`, so `Dir.N` would name both
-Dir.from_tag :: fn() {}             //~ ERROR `Dir.from_tag` is reserved for the builtin of that name
+Dir.make :: fn() {}                 //~ ERROR `Dir.make` is reserved for the builtin of that name
 Point.x :: fn(p: Point) -> i32 => p.x  //~ ERROR `Point` has a field `x`, so a method of that name could never be called
 Point.norm :: fn(p: Point) -> i32 => p.x
 norm :: fn(p: Point) -> i32 => p.x  //~ ERROR `Point` would have two methods named `norm`

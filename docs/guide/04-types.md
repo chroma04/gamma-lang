@@ -382,13 +382,13 @@ Rules that differ from C:
 
 - A pattern on the right of `is` may not bind names (`s is .Circle(r)` is an error); use `if .Circle(r) := s`.
 - `d in (.N, .S)` tests an enum against several values; enums also compare with `<` by tag value.
-- Integers become enums only through `Dir.from_tag(x)`, which returns `?Dir` and is `null` for a value that is not a tag. There is no unchecked cast, because values from C or the network may be out of range. Going the other way is `u8(d)` (an enum converts losslessly to its tag type) and `d.tag()`.
+- Integers become enums only through the conversion `?Dir(x)`, which takes an integer of any type, gives a `?Dir` and is `null` for a value that is not a tag. There is no unchecked cast, because values from C or the network may be out of range. Going the other way is `u8(d)`: every enum, with payloads or not, converts to its tag type or a wider integer type, giving its tag.
 - `@variants(Dir)` is a constant array holding every variant of an enum in declaration order, so `for d in @variants(Dir)` visits them all and `@variants(Dir).len` counts them. `@variant_name(x)` gives the active variant's name as a `string` (`"E"` for `Dir.E`) for any enum, with or without payloads.
 - An enum with payloads is laid out as `{ tag, payload }`; a simple enum is just its tag.
 
 ```gamma
 errno_name :: fn(code: i32) -> string {
-    e := Errno.from_tag(code) or return "unknown";
+    e := ?Errno(code) or return "unknown";
     return match e {
         .Ok    => "ok",
         .Perm  => "permission denied",
@@ -537,7 +537,7 @@ lossy_demo :: fn(big: u32, f: f64, g: f32) needs Out {
 
 `to` is the conversion for "I know it fits": it says so, and a Debug or Checked build tells you when you were wrong. Choose `wrap` only when the low bits are what you want, as in hashing or encoding bytes; the two read differently in code review, which is the point.
 
-There is no conversion from an integer to `bool` (write `x is not 0`), none from integers to enums (use `from_tag`), none between distinct struct types, and none from a slice to a pointer (use `.ptr`).
+There is no conversion from an integer to `bool` (write `x is not 0`), none from integers to enums (use `?E(x)`, which gives an optional), none between distinct struct types, and none from a slice to a pointer (use `.ptr`).
 
 > **Common mistake.** There are no C-style casts. `(u8)x` and `x as u8` do not exist. Write `u8(x)` if it is lossless, or choose `x.to(u8)`, `x.wrap(u8)`, `x.checked(u8)` or `x.sat(u8)` to say what should happen when it is not.
 

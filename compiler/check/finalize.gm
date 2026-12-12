@@ -77,6 +77,10 @@ check_obligation :: fn(cx: ^FnCx, o: Obligation) needs Load {
             hint := " (§6.5)";
             if cx.s.bits_struct_ty(to) is from {
                 hint = str.format(": not every `{}` is a valid `{}`, since a field has a type with invalid bit patterns; build it with `{}(field: …)` (§5.10.5)", cx.show(from), cx.show(to), cx.show(to))
+            } else if uv? := cx.s.union_variants(from) and tys.is_integer(to) {
+                hint = str.format(": the tag type of `{}` is `{}`, which `{}` does not hold every value of (§6.5)", cx.show(from), cx.show(uv.tag), cx.show(to))
+            } else if tys.is_integer(from) and cx.s.union_variants(to) is not null {
+                hint = str.format("; `?{}(x)` gives the variant whose tag is `x`, or `null` (§5.11)", cx.show(to))
             } else if methods.len > 0 {
                 parts := list(string);
                 for m in methods { parts.push(str.format("`x.{}({})`", m, cx.show(to))) }
@@ -288,12 +292,7 @@ conversion_ok :: fn(s: ^Sema, from, to: Ty) -> bool {
     if lossless(s, from, to) { return true }
     if b? := s.bits_struct_ty(from) and b is to and s.is_plain(from) { return true }
     if b? := s.bits_struct_ty(to) and b is from and s.is_plain(to) { return true }
-    // An enum converts by its tag.
-    if u? := s.union_variants(from) and s.tys.is_integer(to) {
-        for v in u.variants {
-            if v.payload is not null { return false }
-        }
-        return lossless(s, u.tag, to)
-    }
+    // An enum converts to its tag.
+    if u? := s.union_variants(from) and s.tys.is_integer(to) { return lossless(s, u.tag, to) }
     return false
 }

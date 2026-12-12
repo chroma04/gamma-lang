@@ -344,7 +344,7 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
                     .Type(t) => return t,
                     .Error => return tys.error(),
                     _ => {
-                        s.error(e.span, str.format("`{}` is not a type", id.name));
+                        s.error(e.span, not_a_type_message(s.resolve_decl(d), id.name));
                         return tys.error()
                     }
                 }
@@ -524,7 +524,7 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
                     .Type(t) => return t,
                     .Error => return tys.error(),
                     _ => {
-                        s.error(e.span, str.format("`{}` is not a type", name.name));
+                        s.error(e.span, not_a_type_message(s.resolve_decl(d), name.name));
                         return tys.error()
                     }
                 }
@@ -1079,4 +1079,13 @@ apply_alias :: fn(s: ^Sema, module: usize, a: u32, args: []const ast.Arg, span: 
     map := list(Subst);
     for i, pid in enumerate(info.params) { map.push(Subst(param: pid, ty: targs[i])) }
     return s.subst(info.body, map.items)
+}
+
+/// The message for the name of a declaration that is not a type where a type is expected:
+/// a generic type or alias is a type only once applied (§16.4).
+not_a_type_message :: fn(r: DeclValue, name: string) -> string needs Alloc {
+    if r in (.GenericType(_), .GenericAlias(_)) {
+        return str.format("`{}` is not a type but a generic type; apply it to its arguments: `{}(…)` (§16.4)", name, name)
+    }
+    return str.format("`{}` is not a type", name)
 }

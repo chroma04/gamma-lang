@@ -168,11 +168,12 @@ reject_assign_after_cond :: fn(p: ^Parser) -> Abort!() needs Alloc {
     return !p.fail_diag(d)
 }
 
-/// A loop or `with` body with `label` in scope.
+/// A loop or `with` body with `label` in scope: a block, or `=>` and a body (§8.3).
 parse_labeled_block :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.Block needs Alloc {
-    l := label or return p.parse_block();
-    p.labels.push(l.name);
-    defer _ = p.labels.pop();
+    if l? := label { p.labels.push(l.name) }
+    defer if label is not null { _ = p.labels.pop() };
+    if p.eat(.FatArrow) { return p.block_of(try p.parse_body()) }
+    if not p.at(.LBrace) { return !p.expected("`{` or `=>` to begin the body") }
     return p.parse_block()
 }
 

@@ -343,6 +343,9 @@ module.exports = grammar({
       $.slice_expression,
       $.field_expression,
       $.arrow_if_expression,
+      $.arrow_while_expression,
+      $.arrow_for_expression,
+      $.arrow_with_expression,
       $._primary_expression,
     ),
 
@@ -593,13 +596,31 @@ module.exports = grammar({
       field('condition', $._condition),
       field('body', $.block),
     ),
+    // `while c => e`, `for x in xs => e`, `with h => e`: a body after `=>` (§8.3), which,
+    // as for `if`, is not block-like.
+    arrow_while_expression: $ => prec.right(seq(
+      optional(seq(field('label', $.label), ':')),
+      'while',
+      field('condition', $._condition),
+      '=>',
+      field('body', $._arrow_body),
+    )),
 
     with_expression: $ => seq(
       optional(seq(field('label', $.label), ':')),
+      $._with_head,
+      field('body', $.block),
+    ),
+    arrow_with_expression: $ => prec.right(seq(
+      optional(seq(field('label', $.label), ':')),
+      $._with_head,
+      '=>',
+      field('body', $._arrow_body),
+    )),
+    _with_head: $ => seq(
       'with',
       commaSep1(seq(optional(seq(field('installs', $.installed_effects), ':')), field('handler', $._expression))),
       optional(seq('on', field('on', $._expression))),
-      field('body', $.block),
     ),
 
     // `Out + Err: h` in a `with` head: the effects a handler value installs.
@@ -608,11 +629,20 @@ module.exports = grammar({
 
     for_expression: $ => seq(
       optional(seq(field('label', $.label), ':')),
+      $._for_head,
+      field('body', $.block),
+    ),
+    arrow_for_expression: $ => prec.right(seq(
+      optional(seq(field('label', $.label), ':')),
+      $._for_head,
+      '=>',
+      field('body', $._arrow_body),
+    )),
+    _for_head: $ => seq(
       'for',
       commaSep1(field('pattern', $._for_pattern)),
       'in',
       field('iterable', $._expression),
-      field('body', $.block),
     ),
 
     // The patterns of a `for` cannot be general expressions: `x in xs` would read as a

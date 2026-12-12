@@ -63,7 +63,7 @@ main :: fn() needs Out {
     print("{} {} {}\n", load(2, "x1"), load(2, ""), load(2, "7"));
     print("{} {}\n", direct(0), direct(2));
     e: LoadError = .Missing;
-    print("{} {} {}\n", e, e.tag(), LoadError.BadDigit(2).tag());
+    print("{} {} {}\n", e, u8(e), u8(LoadError.BadDigit(2)));
     print("{} {} {}\n", outer(0), outer(1), outer(4));
     print("{} {}\n", outermost(0), Outermost.Last("end"));
     print("{}\n", AT_COMPILE_TIME);

@@ -20,6 +20,15 @@ in `gamma-spec.md` Appendix C and `docs/design/`.
 - **Explicit conversions & equality:** `is`/`is not`, `and`/`or`/`not`; no `==`/`!=`/`&&`/`||`/`!`.
   No implicit numeric casts, no `as`; lossless `T(x)` vs explicit `.to`/`.wrap`/`.checked`/`.sat`.
   `usize` != `u64` (32-bit target portability).
+- **Type changes are conversions, never builtins:** enum to tag is `T(e)` (any enum, payloads
+  dropped; `.tag()` removed), integer to simple enum is `?E(x)` (any int type; `from_tag`
+  removed; both have `gamma fix` rewrites). Conversion target is the operand's expected type
+  (non-numeric targets only; numbers keep the literal-only rule). Any type may be a target if
+  parenthesized: `(^fn() -> T)(f)`.
+- **Type literals are block-like in expressions:** `struct`/`enum`/`union` literals take no
+  postfix ops (`(struct { … })(…)`, `[2](struct { … })(…)`), like `(if …) + 1`.
+- **`=>` bodies everywhere a block body is:** `if`, `while`, `for`, `with`. In heads,
+  `or name =>` is not a capture (the `=>` starts the body); parenthesize a capture there.
 - **No user-defined traits/interfaces (§16.9):** generics use closed `where` predicates
   (`Eq`, `Ord`, `Int`, `Float`, `Plain`, `Num`). Dynamic polymorphism uses `fn` params,
   vtable structs of `^fn`, or effect handlers.

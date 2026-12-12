@@ -113,7 +113,7 @@ Several operations produce an optional so that "did it work" is a value rather t
 - `a +? b`, `a -? b`, `a *? b`, `a <<? b` give `null` on overflow ([chapter 2](02-basics.md)).
 - `x.checked(T)` gives `null` if the value does not fit in `T` ([chapter 4](04-types.md)).
 - `xs.get(i)`, `xs.first()`, `xs.last()` and `xs.index_of(v)` give `null` instead of trapping or returning `-1`.
-- `Dir.from_tag(n)` gives `null` for an integer that is not an enum tag.
+- `?Dir(n)` gives `null` for an integer that is not an enum tag.
 
 ```gamma
 scaled :: fn(xs: []const u16, i: usize, k: u16) -> u16 {

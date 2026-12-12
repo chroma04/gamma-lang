@@ -65,7 +65,7 @@ namespace_owner :: fn(s: ^Sema, module: usize, name: ast.Ident, owner: string) -
             }
         }
     }
-    if member in ("from_tag", "make", "load") {
+    if member in ("make", "load") {
         s.error(name.span, str.format("`{}.{}` is reserved for the builtin of that name (§7.10)", owner, member));
         return null
     }
@@ -260,7 +260,7 @@ provably_distinct :: fn(s: ^const Sema, a, b: Ty) -> bool {
         }
         _ => {}
     }
-    return ka.tag() is not kb.tag()
+    return @variant_name(ka) is not @variant_name(kb)
 }
 
 /// Whether a parameter's annotation is `effects`: an effect-set parameter (§16.6).

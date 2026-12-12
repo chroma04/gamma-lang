@@ -9,9 +9,9 @@ method_call :: fn(cx: ^FnCx, base: ^const ast.Expr, name: ast.Ident, args: []con
         if .Fn(f) := cx.s.resolve_decl(d) { return cx.call_fn(f, args, span) }
         return error_expr(cx.s, span)
     }
-    // `U.from_tag(x)` on an enum type, or a variant `T.V(…)`.
+    // A variant `T.V(…)`, or a builtin of the type.
     if t? := cx.type_of_name(base) {
-        if name.name is "from_tag" { return cx.check_from_tag(t, args, span) }
+        if name.name is "from_tag" and cx.s.union_variants(t) is not null { return cx.from_tag_removed(base, name, args, span) }
         if name.name is "load" and cx.s.tys.is_vector(t) { return cx.vector_load(t, args, span) }
         if info? := cx.s.soa_info(t) {
             if name.name is "make" { return cx.soa_make(t, info, args, span) }
@@ -146,10 +146,19 @@ builtin_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, name: ast.Ident, args: []c
         t := cx.type_arg(args, 0, span) or return null;
         return cx.bits_cast(recv, t, span)
     }
+    // `e.tag()`, which the conversion `T(e)` to the tag type replaced (§6.5).
     if n is "tag" and k is .Adt(_) {
         if uv? := cx.s.union_variants(rty) {
-            _ = cx.arity(args, 0, n, span);
-            return builtin(.Tag, uv.tag, [1]^Expr(recv)[..], span)
+            t := cx.show(uv.tag);
+            d := diag.error(name.span, str.format("an enum's tag is the conversion `{}(e)` to its tag type (§6.5), not a method", t));
+            if args.len is 0 {
+                edits := list(diag.Edit);
+                edits.push(diag.Edit(span: source.Span(file: span.file, lo: recv.span.lo, hi: recv.span.lo), text: str.format("{}(", t)));
+                edits.push(diag.Edit(span: source.Span(file: span.file, lo: recv.span.hi, hi: span.hi), text: ")"));
+                d.add_fix_edits(str.format("write `{}(e)`", t), edits.items)
+            }
+            cx.s.emit(d);
+            return error_expr(cx.s, span)
         }
     }
     return cx.collection_method(recv, rty, n, args, span)
@@ -509,21 +518,19 @@ bits_cast :: fn(cx: ^FnCx, v: ^Expr, t: Ty, span: source.Span) -> ^Expr needs Lo
     return builtin(.Bits, t, [1]^Expr(v)[..], span)
 }
 
-/// `U.from_tag(x)` (§5.11).
-check_from_tag :: fn(cx: ^FnCx, u: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
-    uv := cx.s.union_variants(u) or {
-        cx.error(span, str.format("`from_tag` is defined only for enums, not `{}`", cx.show(u)));
-        return error_expr(cx.s, span)
-    };
-    for v in uv.variants {
-        if v.payload is not null {
-            cx.error(span, str.format("`{}.from_tag` needs an enum without payloads", cx.show(u)));
-            break
-        }
+/// `E.from_tag(x)`, which the conversion `?E(x)` replaced (§5.11), with the fix that
+/// rewrites it.
+from_tag_removed :: fn(cx: ^FnCx, base: ^const ast.Expr, name: ast.Ident, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+    e := cx.span_text(base.span);
+    d := diag.error(name.span, str.format("`{}.from_tag(x)` is written as the conversion `?{}(x)`, which gives `null` for an integer that is not a tag (§5.11)", e, e));
+    if args.len is 1 and args[0].kind is .Positional(_) {
+        edits := list(diag.Edit);
+        edits.push(diag.Edit(span: source.Span(file: span.file, lo: span.lo, hi: span.lo), text: "?"));
+        edits.push(diag.Edit(span: source.Span(file: span.file, lo: base.span.hi, hi: name.span.hi), text: ""));
+        d.add_fix_edits(str.format("write `?{}(x)`", e), edits.items)
     }
-    if not cx.arity(args, 1, "from_tag", span) { return error_expr(cx.s, span) }
-    x := cx.value_arg(args, 0, uv.tag, span);
-    return builtin(.FromTag, cx.s.tys.optional(u), [1]^Expr(x)[..], span)
+    cx.s.emit(d);
+    return error_expr(cx.s, span)
 }
 
 /// The receiver `recv` (of type `rty`) adjusted to fill a first parameter of type

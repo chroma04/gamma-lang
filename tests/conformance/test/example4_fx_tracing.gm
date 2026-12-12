@@ -161,7 +161,7 @@ Counter :: struct {
 
 handler Trace for ^Counter needs Trace {
     event(self, level, msg, fields) => {
-        self.by_level[level.tag()] += 1;
+        self.by_level[u8(level)] += 1;
         Trace.event(level, msg, fields)
     }
     enter(self, name) => {

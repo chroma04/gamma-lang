@@ -6,6 +6,25 @@ Versions and what each kind of change means are described in
 
 ## Unreleased
 
+### Language
+
+- **`?E(x)` replaces `E.from_tag(x)`.** An integer of any type becomes a simple enum through
+  the conversion to the optional enum, `null` for a value that is not a tag. `gamma fix`
+  rewrites `E.from_tag(x)`.
+- **`T(e)` replaces `e.tag()`.** Every enum, payloads or not, converts to its tag type or a
+  wider integer type, giving its tag. `gamma fix` rewrites `e.tag()`.
+- **`=>` bodies for `while`, `for` and `with`**, as for `if`: `while i < n => i *= 2`,
+  `for x in xs => total += x`, `with h => run()`. In a head, `=>` after `or name` begins the
+  body (`while a or b => step()`) rather than a capture.
+- **Conversions take any type and give it as the expected type.** A parenthesized type
+  converts or constructs (`(^fn() -> i32)(f)`, `(struct { a: i32 })(a: 1)`,
+  `(enum { A, B }).A`), and `Dir(.N)` needs no other context.
+- **`struct`, `enum` and `union` literals in expressions take no postfix operators**, like
+  blocks: write `(struct { … })(…)` and `[2](struct { … })(…)`; the error carries the fix.
+- **Generic types:** `T :: Pair(i32)` declares a local alias, and a generic type used
+  without its arguments (`Opt.None`, `Pair(a: 1, b: 2)`) or applied where a value is expected
+  (`x := Opt(f32)`) is reported as such.
+
 ### Performance & code generation
 
 - **Fast mode (`--mode=fast`)** now compiles generated C at `-O3 -fomit-frame-pointer` and

@@ -96,7 +96,7 @@ handler Fs for SystemIoHandlers {
     read(self, f, buf) => io_result(@fs_read(f.handle, buf)),
     write(self, f, bytes) => io_result(@fs_write(f.handle, bytes)),
     seek(self, f, offset, from) => {
-        n := try io_value(@fs_seek(f.handle, offset, from.tag().to(u32)));
+        n := try io_value(@fs_seek(f.handle, offset, u32(from)));
         return n.to(u64)
     }
     stat(self, path) => {
@@ -156,7 +156,7 @@ handler Net for SystemIoHandlers {
     recv(self, s, buf) => io_result(@net_recv(s.handle, buf)),
     close(self, s) => { _ = @net_close(s.handle) }
     close_listener(self, l) => { _ = @net_close(l.handle) }
-    shutdown(self, s, how) => io_unit(@net_shutdown(s.handle, how.tag().to(u32))),
+    shutdown(self, s, how) => io_unit(@net_shutdown(s.handle, u32(how))),
     set_timeouts(self, s, recv, send) => io_unit(@net_set_timeouts(s.handle, timeout_ns(recv), timeout_ns(send))),
     peer(self, s, buf) => io_result(@net_peer(s.handle, buf)),
 }
@@ -165,7 +165,7 @@ handler Net for SystemIoHandlers {
 /// stdout from bit 2, stderr from bit 4: 0 inherit, 1 null, 2 pipe), 64 if the environment
 /// starts empty, 128 for a process group and 256 if `program` names the file to run.
 stdio_flags :: fn(o: SpawnOptions) -> u32 {
-    flags := o.stdin.tag().wrap(u32) | (o.stdout.tag().wrap(u32) << 2) | (o.stderr.tag().wrap(u32) << 4);
+    flags := u32(o.stdin) | (u32(o.stdout) << 2) | (u32(o.stderr) << 4);
     if o.clear_env { flags |= 64 }
     if o.group { flags |= 128 }
     if o.program is not null { flags |= 256 }

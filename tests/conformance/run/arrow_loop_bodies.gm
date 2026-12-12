@@ -1,0 +1,22 @@
+// The body of `while`, `for` and `with` is a block or `=>` and an expression, as for `if`
+// (§8.3, §8.4, §12.7). In a head, `=>` after `or name` begins the body (A.7 rule 4).
+Log :: effect { write: fn(msg: string) }
+
+main :: fn() needs Out {
+    i := 1;
+    while i < 100 => i *= 3;
+    total := 0;
+    for x in 0..5 => total += x;
+    for k, x in enumerate([_]i32(4, 5)) => print("{}:{} ", k, x);
+    print("\n");
+    n := 0;
+    h :: handler Log { write(msg) => { n += msg.len } };
+    with h => Log.write("four");
+    v := with h => 40 + 2;
+    found := false;
+    outer: for a in 0..4 => for b in 0..4 => if a * b is 6 => { found = true; break outer };
+    done := false;
+    j := 0;
+    while done or j < 3 => j += 1;
+    print("{} {} {} {} {} {}\n", i, total, n, v, found, j)
+}

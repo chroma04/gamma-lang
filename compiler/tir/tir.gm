@@ -433,7 +433,7 @@ pub Builtin :: enum {
     PtrDiff,
     /// `n.to_ptr(P)`.
     ToPtr,
-    /// `u.tag()` and `U.from_tag(x)`.
+    /// `T(u)` of an enum `u` to an integer type, and `?U(x)` of an integer `x`.
     Tag,
     FromTag,
     Min,

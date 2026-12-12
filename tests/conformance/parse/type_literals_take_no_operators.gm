@@ -1,0 +1,22 @@
+//! stage: parse
+// A `struct`, `enum` or `union` literal in an expression ends at its `}`, like a block,
+// and takes no postfix operators: a conversion, construction or variant of one is written
+// with the type in parentheses (A.7 rule 8).
+
+f :: fn() -> i32 {
+    s := struct { a: i32 }(a: 1);       //~ ERROR a `struct` literal takes no postfix operators
+    e := enum { A, B }.A;               //~ ERROR an `enum` literal takes no postfix operators
+    u := union { a: i32, b: f32 }(a: 2); //~ ERROR a `union` literal takes no postfix operators
+    xs := [2]struct { a: i32 }((a: 1), (a: 2)); //~ ERROR a `struct` literal takes no postfix operators
+    _ = (e, u, xs);
+    s.a
+}
+
+fine :: fn() -> i32 {
+    s := (struct { a: i32 })(a: 1);
+    e := (enum { A, B }).A;
+    u := (union { a: i32, b: f32 })(a: 2);
+    xs := [2](struct { a: i32 })((a: 1), (a: 2));
+    _ = (e, u, xs);
+    s.a
+}

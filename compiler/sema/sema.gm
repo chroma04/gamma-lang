@@ -1436,7 +1436,7 @@ adt_field_tys :: fn(s: ^const Sema, id: u32, vis: ast.Visibility, tys: ^List(Men
 push_field_tys :: fn(fields: []const FieldDef, vis: ast.Visibility, tys: ^List(Mention)) needs Alloc {
     for f in fields {
         if f.vis is .Private { continue }
-        need := if f.vis.tag() < vis.tag() { f.vis } else { vis };
+        need := if f.vis < vis { f.vis } else { vis };
         tys.push(Mention(ty: f.ty, need: need))
     }
 }
@@ -1450,7 +1450,7 @@ hidden_part :: fn(s: ^const Sema, t: Ty, need: ast.Visibility) -> ?struct { ty: 
             if .Adt(id, _) := s.tys.kind(x) {
                 if d? := s.adts[s.tys.template(id)].decl {
                     vis := s.l.decls[d].item.vis;
-                    if vis.tag() < need.tag() { found = (ty: x, vis: vis) }
+                    if vis < need { found = (ty: x, vis: vis) }
                 }
             }
         }

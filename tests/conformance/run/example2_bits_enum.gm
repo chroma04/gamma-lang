@@ -26,6 +26,6 @@ main :: fn() needs Out {
     r.count -= 4000;
     print("{} {}\n", r.prio, r.count);
     m := Mode.Run;
-    print("{} {} {}\n", m, m.tag(), u8(Mode.Halt));
-    print("{} {}\n", Mode.from_tag(7), Mode.from_tag(3))
+    print("{} {} {}\n", m, u8(m), u8(Mode.Halt));
+    print("{} {}\n", ?Mode(7), ?Mode(3))
 }

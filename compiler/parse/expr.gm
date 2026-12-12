@@ -348,9 +348,27 @@ parse_prefix :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 parse_postfix :: fn(p: ^Parser, allow_bang: bool) -> Abort!ast.Expr needs Alloc {
     // A block-like operand takes no postfix operators (A.7 rule 8).
     block_like := p.starts_block_like();
+    type_lit: ?string = match p.kind() {
+        .Keyword(.Struct) => "struct",
+        .Keyword(.Enum) => "enum",
+        .Keyword(.Union) => "union",
+        _ => null,
+    };
     base := try p.parse_primary();
     if block_like { return base }
+    if kw? := type_lit and p.kind() in (.Punct(.LParen), .Punct(.Dot), .Punct(.LBracket), .Punct(.Question), .Punct(.Caret), .Punct(.Bang)) {
+        p.report_type_lit_postfix(kw, base.span)
+    }
     return p.parse_postfix_ops(base, allow_bang)
+}
+
+/// A `struct`, `enum` or `union` literal in an expression ends at its `}`, like a block
+/// (A.7 rule 8): `(struct { … })(…)`, not `struct { … }(…)`.
+report_type_lit_postfix :: fn(p: ^Parser, kw: string, at: source.Span) needs Alloc {
+    article := if kw is "enum" { "an" } else { "a" };
+    d := diag.error(p.span(), str.format("{} `{}` literal takes no postfix operators; parenthesize it: `({} {{ … }})`", article, kw, kw));
+    d.add_fix_edits("parenthesize the type", parens(p.file, at.lo, at.hi)[..]);
+    p.report_diag(d)
 }
 
 parse_postfix_ops :: fn(p: ^Parser, base: ast.Expr, allow_bang: bool) -> Abort!ast.Expr needs Alloc {
@@ -804,7 +822,8 @@ parse_logic :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
             try_x = AmbiguousTry(at: lhs.span.to(p.span()), try_hi: lhs.span.hi, operand_lo: operand.span.lo, word: word)
         }
         _ = p.bump();
-        if p.nth_is_name(0) and p.nth_is(1, .FatArrow) {
+        // In a head, `=>` begins the body: `if a or b => c` (A.7 rule 4).
+        if p.nth_is_name(0) and p.nth_is(1, .FatArrow) and not p.restr.no_brace {
             name := try p.parse_name("a name");
             _ = p.bump();
             // A body that is not a block continues the chain (§10.4).
