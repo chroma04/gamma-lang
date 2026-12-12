@@ -55,6 +55,7 @@ name; first arg is `Env.args().get(1)` (`?string`). Modules are `.gm` files or d
 ```text
 Scalars     i8..i128 u8..u128 iN uN isize usize; f16 f32 f64; bool (not int)
 Text        string ([]const u8, UTF-8, no NUL); 'a' is u8; c"x" is cstring
+            {} writes bytes as text, {:d} / {:02x} as numbers ([1, 2] / [01, 02])
 Arrays/SIMD [N]T  [_]T(a, b)  [N]T(..fill)  (value, never decays); #simd [N]T
 Slices/Ptrs []T []const T (a[i..j] a[i..] a[..]); ^T ^const T (non-null: &x p^ p.f); [^]T; rawptr
 Composites  (A, B) (t.0); struct { a: i32, b: u8 = 0 }; enum { A, B(u32) } (.B(1)); union { ... }

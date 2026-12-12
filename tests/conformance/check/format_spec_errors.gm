@@ -18,14 +18,19 @@ main :: fn() needs Out {
     print("{:>5\n", 1);                //~ ERROR has no closing `}`
     print("{:99999}\n", 1);            //~ ERROR at most 65536
     print("{:x}\n", 1.5);              //~ ERROR needs an integer, for a base, not `f64`
+    print("{:d}\n", 1.5);              //~ ERROR needs an integer, for `d`, not `f64`
+    print("{:x}\n", [_]f64(1.0));      //~ ERROR needs an integer, for a base, not `[1]f64`
+    print("{:d}\n", [_][1]u8([_]u8(1))); //~ ERROR needs an integer, for `d`, not `[1][1]u8`
+    print("{:+}\n", [_]u8(1));         //~ ERROR needs a number, for `+` or `0`, not `[1]u8`
+    print("{:#d}\n", 1);               //~ ERROR `#` (the base prefix) goes with
     print("{:e}\n", 3u8);              //~ ERROR needs a float, for `e`, not `u8`
     print("{:.3}\n", "abc");           //~ ERROR needs a float, for a precision
     print("{:+}\n", true);             //~ ERROR needs a number, for `+` or `0`
-    print("{:>5} {:b}\n", 1, "s");   //~ ERROR needs an integer
+    print("{:>5} {:b}\n", 1, true);    //~ ERROR needs an integer
     log("{:x}\n", 2.5);                //~ ERROR needs an integer, for a base, not `f64` (in an instantiation used here)
     hexes(1.5);                        //~ ERROR (in an instantiation used here)
     hexes(7);
     mixed(1);
     mixed("s");
-    print("{:>8} {:.1}\n", "fine", 1)
+    print("{:>8} {:.1} {:d} {:x}\n", "fine", 1, "ok", [_]u8(1))
 }

@@ -338,6 +338,22 @@ fmt_float :: fn(out: ^List(u8), x: f64, bits: u16) needs Alloc {
 /// Appends `b`, a value of type `t`, as a placeholder with a format spec (§21.6.1): the
 /// number in the requested form, then the padding.
 format_spec :: fn(m: ^Machine, out: ^List(u8), t: Ty, b: []u8, spec: ^const tir.FmtSpec) -> string!() needs Alloc {
+    // An integer kind on an array or slice of integers applies to each element.
+    if tir.is_integer_kind(spec.kind) {
+        match m.kind(t) {
+            .Array(len, elem, _) => if m.s.tys.is_integer(elem) {
+                return fmt_spec_seq(m, out, elem, b, us(len), spec)
+            }
+            .Slice(_, elem) => if m.s.tys.is_integer(elem) {
+                sp := m.slice_parts(b);
+                total := sp.len *? m.size(elem) or return !"slice too large";
+                data: []u8 = empty_slice(u8);
+                if total > 0 { data = m.mem.read(sp.ptr, total, 1) or e => return !mem_message(e) }
+                return fmt_spec_seq(m, out, elem, data, us(sp.len), spec)
+            }
+            _ => {}
+        }
+    }
     body := list(u8);
     defer body.deinit();
     neg := false;
@@ -398,6 +414,17 @@ format_spec :: fn(m: ^Machine, out: ^List(u8), t: Ty, b: []u8, spec: ^const tir.
     } else {
         fmt_pad(out, head.items, body.items, spec.width, spec.fill, spec.align, spec.zero, number)
     }
+}
+
+/// Appends `n` integers of type `elem` stored in `data` as `[a, b, …]`, each with the spec.
+fmt_spec_seq :: fn(m: ^Machine, out: ^List(u8), elem: Ty, data: []u8, n: usize, spec: ^const tir.FmtSpec) -> string!() needs Alloc {
+    esz := us(m.size(elem));
+    out.push('[');
+    for i in 0..n {
+        if i > 0 { out.extend(", ") }
+        try format_spec(m, out, elem, data[i * esz..(i + 1) * esz], spec)
+    }
+    out.push(']')
 }
 
 /// Appends the magnitude `a` (finite) of a float of `bits` width in the form of the
