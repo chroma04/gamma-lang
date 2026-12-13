@@ -7,6 +7,8 @@
 //! - ```` ```gamma ```` is a complete program. It must be formatted as `gamma fmt`
 //!   formats it and must run with exit status 0. If the next fenced block is an
 //!   ```` ```output ```` block, that is the program's expected standard output.
+//!   A block that declares no `main` (no line starts with `main ::`) is a library
+//!   instead: it must be formatted and pass `gamma check`, and is not run.
 //! - ```` ```gamma test ```` is a complete module whose `test` declarations must all
 //!   pass under `gamma test`. It must be formatted, too.
 //! - ```` ```gamma error ```` is a program that must be rejected by `gamma check`.
@@ -33,7 +35,7 @@ kit :: import "../kit"
 str :: import "std/str"
 
 /// The documents whose examples are checked, relative to the repository root.
-CHECKED_DOCS :: [_]string("docs/primer.md", "docs/guide/for-c-programmers.md", "docs/guide/for-rust-programmers.md", "docs/guide/for-zig-programmers.md")
+CHECKED_DOCS :: [_]string("docs/primer.md", "docs/guide/01-getting-started.md", "docs/guide/02-basics.md", "docs/guide/03-control-flow.md", "docs/guide/04-types.md", "docs/guide/05-optionals-and-errors.md", "docs/guide/06-functions.md", "docs/guide/07-effects.md", "docs/guide/08-iteration.md", "docs/guide/09-memory.md", "docs/guide/10-generics.md", "docs/guide/11-compile-time.md", "docs/guide/12-fibers.md", "docs/guide/13-safety.md", "docs/guide/14-interop.md", "docs/guide/15-packages.md", "docs/guide/16-standard-library.md", "docs/guide/for-c-programmers.md", "docs/guide/for-rust-programmers.md", "docs/guide/for-zig-programmers.md")
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
     out.push(kit.Test(name: "fence_parsing", run: fence_parsing));
@@ -125,7 +127,7 @@ doc_comment_documents :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     return
 }
 
-Kind :: enum { Run, Test, Error }
+Kind :: enum { Run, Library, Test, Error }
 
 Block :: struct {
     /// `<document>:<line of the opening fence>`.
@@ -209,9 +211,18 @@ blocks :: fn(doc, text: string) -> string!List(Block) needs Alloc {
                 _ => return !str.format("{}: unknown block kind `{}` (expected test, error or fragment)", name, w),
             }
         }
+        if kind is .Run and not declares_main(f.body) { kind = .Library }
         out.push(Block(name: name, kind: kind, code: f.body, expected: null))
     }
     return out
+}
+
+/// Whether some line of `code` starts by declaring `main`.
+declares_main :: fn(code: string) -> bool {
+    for line in str.lines(code) {
+        if line.starts_with("main ::") or line.starts_with("main:") { return true }
+    }
+    return false
 }
 
 fence_parsing :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -226,6 +237,9 @@ fence_parsing :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         !_ => {}
         _ => return !t.fail("an unclosed block was accepted"),
     }
+    // A program block without `main` is a library.
+    bs := blocks("d.md", "```gamma\nf :: fn() {}\n```\n\n```gamma\nmain :: fn() {}\n```\n") or e => return !t.fail("{}", e);
+    try t.check(bs.len is 2 and bs[0].kind is .Library and bs[1].kind is .Run, "{} blocks", bs.len);
     return
 }
 
@@ -267,7 +281,9 @@ doc_example :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try t.run(gamma_in(t, dir, [_]string("fmt", "--check", "example.gm")));
     try t.check(out.success(), "not formatted as `gamma fmt` formats it:\n{}{}", out.out, out.err);
     problems := list(u8);
-    if block.kind is .Test {
+    if block.kind is .Library {
+        try check_lane(t, dir, &block, "[check]", [_]string("check"), &problems)
+    } else if block.kind is .Test {
         // `test` always compiles through C.
         if t.cfg.c { try check_lane(t, dir, &block, "[C back end]", [_]string("test"), &problems) }
     } else {

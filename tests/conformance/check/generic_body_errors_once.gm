@@ -1,0 +1,36 @@
+//! stage: check
+// An error in a generic body is reported once, however many instantiations use the body
+// (§16.1); one that depends on the type arguments is reported once for each instantiation
+// it breaks, at the call that first makes that instantiation.
+first :: fn(T: type, x: T) -> T {
+    y := undefined_name; //~ ERROR unknown name `undefined_name`
+    return x
+}
+
+Box :: struct(T: type) { v: T }
+
+Box.get :: fn(T: type, b: Box(T)) -> T {
+    _ = missing_in_method; //~ ERROR unknown name `missing_in_method`
+    return b.v
+}
+
+fill :: fn(T: type) -> T where Int(T) {
+    a: T = 300;
+    b: T = 300;
+    return a +% b
+}
+
+twice :: fn(T: type) -> T where Int(T) => fill(T)
+
+main :: fn() {
+    _ = first(1);
+    _ = first(true);
+    _ = first(1u8);
+    _ = Box(i32)(v: 1).get();
+    _ = Box(bool)(v: true).get();
+    _ = fill(i32);
+    _ = fill(u8); //~ ERROR the literal 300 does not fit in `u8`
+    _ = fill(u8);
+    _ = twice(u8);
+    _ = twice(i8) //~ ERROR the literal 300 does not fit in `i8`
+}

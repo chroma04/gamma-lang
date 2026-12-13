@@ -35,7 +35,7 @@ A `?T` is declared with a prefix `?`, and the prefix applies to everything after
 
 There are four ways to get a value out of an optional, in decreasing order of how often you want them:
 
-```gamma
+```gamma fragment
 use_optional :: fn(xs: []const i32) needs Out {
     // 1. Test and bind: the value exists only inside the block.
     if v? := first_even(xs) {
@@ -57,7 +57,7 @@ use_optional :: fn(xs: []const i32) needs Out {
 
 `x or d` evaluates `d` only when `x` is absent. `d` may be a `T`, another `?T` (which makes the whole thing optional, so `a or b or c` tries each in turn), or something of type `never` such as `return`, `break`, `continue` or `trap(...)`. When `d` has another type that `T` reaches by only adding `const`, the result has `d`'s type: with `name: ?[]u8`, `name or "anonymous"` is a `string`, as an `if` with those two branches would be. `d` may also be a block, whose value is the fallback or which leaves the function:
 
-```gamma
+```gamma fragment
 first_or_report :: fn(xs: []const i32) -> i32 needs Out {
     n := first_even(xs) or {
         print("no even number\n");
@@ -98,7 +98,7 @@ Absent values compare as you would hope: `x is null` and `x is not null` work, a
 
 In a function that itself returns an optional, `try x` unwraps a present value and otherwise makes the whole function return `null`:
 
-```gamma
+```gamma fragment
 sum_of_first_evens :: fn(a, b: []const i32) -> ?i32 {
     x := try first_even(a);
     y := try first_even(b);
@@ -156,7 +156,7 @@ Printing a result shows the success value or `!` followed by the error, for exam
 
 Everything you can do with an optional you can do with a result, with one addition: you can see the error.
 
-```gamma
+```gamma fragment
 handle_results :: fn(text: string) needs Out {
     // Bind on success.
     if port! := parse_u16(text) {
@@ -183,7 +183,7 @@ handle_results :: fn(text: string) needs Out {
 
 A `match` can handle every case at once. `!p` matches an error and `p!` a success:
 
-```gamma
+```gamma fragment
 report :: fn(text: string) needs Out {
     match parse_u16(text) {
         !.Empty        => print("empty input\n"),
@@ -202,7 +202,7 @@ To test without binding, use `is`: `r is !_` is true for any error and `r is not
 
 `try x` evaluates `x`; if it holds a success, the value is the result, and otherwise the *enclosing function returns the error immediately*, running its `defer` and `errdefer` statements on the way out. It is Gamma's replacement for the `if (rc != 0) return rc;` ladder.
 
-```gamma
+```gamma fragment
 ConfigError :: enum { Parse(ParseError), Missing }
 
 port_from :: fn(text: ?string) -> ConfigError!u16 {
@@ -219,7 +219,7 @@ main :: fn() -> ConfigError!() needs Out {
 
 Notice that `port_from` returns `ConfigError`, but `parse_u16` fails with `ParseError`. That is allowed because of **error lifting**: if the target error type is an enum with *exactly one* variant whose payload type is the source error type, the error is wrapped into that variant automatically. The same lifting applies to `return !e` and to any other place an `E!T` is converted to an `F!T`. Lifting goes one level only, and it requires exactly one match. If two variants carried a `ParseError`, the lift would be ambiguous and a compile error, and you would write the choice yourself:
 
-```gamma
+```gamma fragment
 Both :: enum { First(ParseError), Second(ParseError) }
 
 pick_first :: fn(s: string) -> Both!u16 {
@@ -230,7 +230,7 @@ pick_first :: fn(s: string) -> Both!u16 {
 
 Nesting keeps the step that failed: `.Parse(.BadDigit(2))` says the parse failed, not the read. When the extra level only gets in the way, an enum can instead **include** the variants of another with `..E`. The included variants become variants of the new enum, after the ones written before them, and an `E` lifts into it variant by variant, so `try` needs no wrapping at all:
 
-```gamma
+```gamma fragment
 ReadError :: enum { NotFound(string), Denied }
 LoadError :: enum { ..ReadError, ..ParseError, Missing }
 
@@ -313,7 +313,7 @@ sum :: fn(p: ^Parser) -> Abort!u32 needs Out {
 
 State that must be restored on every way out, such as a nesting depth or a mode flag, is saved and put back with `defer`, which also runs when a `try` propagates:
 
-```gamma
+```gamma fragment
 parse_head_expr :: fn(p: ^Parser) -> Abort!Expr needs Alloc {
     old := p.restr;
     p.restr = Restr(no_brace: true);
@@ -328,7 +328,7 @@ Behavior that varies inside a fixed frame, such as "parse one member" inside "lo
 
 Optionals and results compose with the loop constructs from [chapter 3](03-control-flow.md). `while line? := next_line() { ... }` runs until the producer returns `null`. An iterator that can fail returns a result, which the `for` loop's value carries:
 
-```gamma
+```gamma fragment
 try for token in tokens(src) {
     use_token(token)
 }

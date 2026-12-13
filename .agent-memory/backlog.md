@@ -18,10 +18,9 @@ Delete items when finished (`git log` records history). Keep items concrete and 
   `check/comptime_deep_recursion` loses its diagnostic, `std_alloc_huge` needs
   `allocator_may_return_null=1`, stderr goldens of overflow tests. Fix, then add to the
   `asan` job in `release.yml` (today it only has the sanitized compiler build itself).
-- **Guide chapter code checks:** `tests/harness/doc_examples/doc_examples.gm` (`CHECKED_DOCS`)
-  currently verifies `docs/primer.md` and `docs/guide/for-*.md`, not the numbered guide
-  chapters (~240 blocks). Tag fragments `gamma fragment` or add chapter preludes so they can
-  join `CHECKED_DOCS`.
+- **Guide fragments:** ~60 `gamma fragment` blocks in `docs/guide/` stay unchecked because
+  they use an earlier block's declarations (`first_even`, `parse_u16`, `Shape`, `Log`, ...).
+  A "continues the previous block" kind in `doc_examples.gm` would let them type-check.
 - **Differential testing coverage:** extend `tools/difftest/` generator for newer constructs
   and extend `tools/difftest/memory` oracle whenever §15.6/§15.7 dead-value rules grow
   (struct field paths, `#tied` results, returns, `try`/`or`, params).
@@ -57,8 +56,7 @@ Delete items when finished (`git log` records history). Keep items concrete and 
   safe to apply in `lib/core/map.gm` once the refreshed seed is committed).
 
 ## Open bugs
-- **Duplicate generic-body check errors (unreproduced):** if a check error prints multiple
-  times, inspect `compiler/check/program.gm` `mono_expr` for per-instance re-checking.
+- *(none known)*
 
 ## Allowed backend differences
 - `print("{}", bytes)` on `[]u8` writes raw bytes (§21.6.1).

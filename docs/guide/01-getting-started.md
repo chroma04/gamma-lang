@@ -37,7 +37,7 @@ The placeholder count is checked at compile time against the values. (`print` is
 
 A placeholder can carry a format spec after a colon, for tables and numbers: a width and alignment (`{:>8}`, `{:<12}`, `{:^5}`, with a fill character as in `{:*>8}`), a sign or zero padding (`{:+}`, `{:05}`), an integer base (`{:x}`, `{:#X}`, `{:b}`, `{:o}`, and `{:d}` for decimal), and for floats a precision or scientific notation (`{:.2}`, `{:e}`, `{:.3e}`):
 
-```gamma
+```gamma fragment
 print("{:<8}|{:>6}|{:8.2}\n", "apples", 12, 0.8333);    // apples  |    12|    0.83
 print("{:#06x} {:+} {:b}\n", 255, 5, 5)                  // 0x00ff +5 101
 ```
@@ -46,7 +46,7 @@ A spec that does not fit the argument (`{:x}` on a float) is a compile error.
 
 A `string` is a slice of bytes (`[]const u8`), and `{}` writes a byte slice as text. To see bytes as numbers, give an integer kind: on an array or slice of integers, `d`, `x`, `X`, `o` and `b` apply to each element, with the rest of the spec:
 
-```gamma
+```gamma fragment
 digest :: [_]u8(0xde, 0xad, 0x41, 0x42);
 print("{:d}\n", digest[..]);       // [222, 173, 65, 66]
 print("{:02x}\n", digest[..])      // [de, ad, 41, 42]
@@ -58,7 +58,7 @@ print("{:02x}\n", digest[..])      // [de, ad, 41, 42]
 
 `main` has three permitted shapes (§3.7 of the [specification][s3]). The effect set may be anything drawn from the ambient effects (`Alloc`, `Out`, `Err`, `In`, `Clock`, `Rand`, `Fs`, `Net`, `Proc`, `Env`, `Sys`):
 
-```gamma
+```gamma fragment
 // 1. no result: exit status 0
 main :: fn() needs Out { ... }
 
@@ -311,7 +311,7 @@ pub hello :: fn(name: string) needs Out {
 
 and `main.gm` imports the directory as a module:
 
-```gamma
+```gamma fragment
 greet :: import "./greet"
 
 main :: fn() needs Out {
@@ -344,7 +344,7 @@ Points worth knowing:
 
 A top-level `test` declaration is compiled only when building tests. Its body can perform the ambient effects, which the test runner replaces with fakes (captured output, an in-memory file system, a leak-checking allocator):
 
-```gamma
+```gamma fragment
 test "squares" {
     expect(square(7) is 49);
     expect_eq(square(-3), 9)          // on failure, shows both values

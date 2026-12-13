@@ -32,6 +32,8 @@ c :: import "std/c"
 Struct layout is C's: fields in declaration order, each aligned to its own alignment, the size rounded up to the struct's alignment. So a struct with C-compatible fields has the same layout as the corresponding C struct, and `?^T` is a nullable C pointer. Such structs can also be passed and returned by value, exactly as C passes the corresponding struct:
 
 ```gamma
+c :: import "std/c"
+
 DivT :: struct {
     quot: c.c_int,
     rem: c.c_int,
@@ -52,6 +54,8 @@ div_demo :: fn() -> c.c_int {
 A `foreign` block declares functions provided by a library. The block is bound to a name like a module, and you call its members through that name:
 
 ```gamma
+c :: import "std/c"
+
 libc :: foreign "c" {
     puts   :: fn(s: cstring) -> c.c_int
     printf :: fn(fmt: cstring, ...) -> c.c_int
@@ -66,7 +70,7 @@ libc :: foreign "c" {
 - A program that calls foreign functions runs only through the C back end (`gamma run`, `build`, `test`): the interpreter cannot call C, so with `--backend=interp` such a program (or test) is compiled and run natively. A package can bring its own C files and libraries with the `c-sources`, `include-dirs`, `libs` and `lib-dirs` keys of `gamma.toml`, which every build honours; see [Build settings](15-packages.md#build-settings).
 - Variadic functions end in `...`. Arguments in the variadic position must be C-compatible scalars of at least `c_int` width for integers and `f64` for floats, and C's default argument promotions are not applied for you: convert explicitly.
 
-```gamma
+```gamma fragment
 main :: fn() needs Sys {
     _ = libc.puts(c"hello from C");         // the result must be dealt with: here, discarded
     n: c.c_int = 42;
@@ -79,6 +83,8 @@ main :: fn() needs Sys {
 Narrowing at the boundary is never implicit. A Gamma `usize` length does not become a C `unsigned int` without you saying how:
 
 ```gamma
+c :: import "std/c"
+
 c_len :: fn(n: usize) -> c.c_uint {
     return n.checked(c.c_uint) or trap("length does not fit")
 }
@@ -90,7 +96,7 @@ c_len :: fn(n: usize) -> c.c_uint {
 
 A function pointer can be passed to C when its signature is C-compatible and its effect set is empty or `Sys`. Here C's `qsort` calls back into a Gamma comparator:
 
-```gamma
+```gamma fragment
 cmp_i32 :: fn(a, b: rawptr) -> c.c_int {
     x := a.cast(^const i32)^;               // rawptr -> ^const i32, then dereference
     y := b.cast(^const i32)^;
@@ -144,6 +150,8 @@ Every function uses the target's C ABI unless told otherwise. `#callconv(.X)` pi
 The attribute goes on a top-level function, on a foreign member, or on a `^fn` type:
 
 ```gamma
+c :: import "std/c"
+
 // Gamma code that a Windows-ABI caller (a plugin host, say) calls back into.
 #export("plugin_add")
 #callconv(.Win64)
@@ -315,7 +323,7 @@ Firmware, kernels and boot code run without an operating system. When the C comp
 - A **trap** calls the function marked `#trap_hook`, of type `fn(msg: string, loc: SourceLocation) -> never needs Sys` (an empty effect set also works). It must not return; it typically halts or resets the machine. Without a hook a trap executes the target's trap instruction (`ud2` on x86-64, `brk` on AArch64). `#trap_hook` is an error on a hosted target, and a program has at most one.
 - `gamma build` writes an **object file** (`<name>.o`, or the `-o` path) with the exported functions and the runtime support they use. It has no `main` and is linked by the target's own toolchain. `gamma run`, `test` and `bench` refuse a freestanding target, since there is nothing to run it on: tests run on the host, with test handlers standing in for the hardware, so leave `--target` out for them.
 
-```gamma
+```gamma fragment
 fixed_buffer :: import "std/fixed_buffer"
 
 hw :: foreign "c" {

@@ -193,13 +193,17 @@ The compile-time evaluator ([chapter 11](11-compile-time.md)) always performs ev
 
 A Safe build (§18.7) performs every check of a Checked build and also checks every memory access. Each pointer carries, invisibly, the allocation it came from. An access traps unless it lies inside that allocation, the allocation is still live, and the access is permitted. That turns most of the undefined-behavior list into traps: use after free, a dangling pointer to a dead local or a finished fiber's stack, a many-pointer access out of bounds, a double free, a write to read-only memory, and access through a pointer made from an integer with `to_ptr`. A data race still gives unspecified values, but it cannot corrupt memory.
 
-```gamma
+```gamma fragment
 main :: fn() needs Out + Alloc {
     p := new(T: i32, 7);
-    destroy(p);
+    release(p);
     print("{}\n", p^)    // Checked: undefined behavior. Safe: traps.
 }
+
+release :: fn(q: ^i32) needs Alloc { destroy(q) }
 ```
+
+(With `destroy(p)` written in `main` itself, the compiler sees the use after free and rejects the program, §15.6; a free inside another function is out of its sight.)
 
 Built with `gamma build --mode=safe` (or run with `gamma run --mode=safe`), the program ends with Fil-C's own report (`filc safety error: …`) and exit status 134, the same as a Gamma trap. Source locations are not reported.
 

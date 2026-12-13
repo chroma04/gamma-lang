@@ -1,0 +1,5 @@
+//! stage: run
+//~? ERROR must declare `main`
+// A program to run must declare `main` (§3.7); `gamma check` checks such a root as a
+// library instead (check/library_without_main.gm).
+f :: fn() {}

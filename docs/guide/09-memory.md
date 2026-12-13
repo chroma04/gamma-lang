@@ -15,7 +15,7 @@ Gamma manages memory the way C does: you decide where objects live and when they
 
 Automatic storage works exactly as in C, and so does the danger: a pointer to a local is invalid once the block ends. Gamma does not track lifetimes in general, but it rejects the cases it can see for certain at compile time: returning `&x`, `x[..]` or a slice of a local or parameter of the function being returned from, and using a pointer after the local it points into has ended (see [Dead values](#dead-values) below).
 
-```gamma
+```gamma error
 bad_slice :: fn() -> []u8 {
     local: [16]u8 = ---;
     return local[..]          // error: returns a slice of a local variable
@@ -132,7 +132,7 @@ When an allocator cannot provide a block, the function that asked performs `Allo
 - **`trapping(a)`** is `a`, trapping when it runs out: for code that has no `Alloc` handler outside it, such as an exported function, or a function with no effects that grows a structure it owns (`with trapping(q.allocator()) { q.push_back(x) }`).
 - **A handler of your own** can recover. Its `exhausted` clause leaves the `with` with `break`; every function in between unwinds through its `defer` and `errdefer` statements, so half-built structures are released as if an error had been returned:
 
-```gamma
+```gamma fragment
 serve_one :: fn(req: Request, res: ^Response) -> bool needs Alloc {
     return with (handler Alloc {
         current() => Alloc.current(),
@@ -150,7 +150,7 @@ A function without `Alloc` in its effect set does not allocate through the curre
 
 This makes **one arena per phase** the natural shape for most programs, which allocate in phases: read a file, build a structure, print a result, forget all of it. The code of the phase allocates through `Alloc` without caring where the memory comes from, nothing in it needs a `deinit` of its own, and the arena frees everything at once:
 
-```gamma
+```gamma fragment
 arena :: import "std/arena"
 
 main :: fn() needs Alloc + Out {
@@ -203,7 +203,7 @@ Besides `put`, `get` and `remove`, a map has `contains(k)`, `len()`, `clear()` (
 
 `get` returns a copy of the value. To update a value in place, `get_ptr(k)` returns a `?^V` pointing into the map, and `entry(k, default)` stores `default` if `k` was absent and returns an `Entry`, whose `value` field points at the stored value, which makes counting a one-liner. A pointer is valid until the next insertion or removal:
 
-```gamma
+```gamma fragment
 counts := hm.hash_map(string, u32);
 defer counts.deinit();
 for w in words {
@@ -215,7 +215,7 @@ if p? := counts.get_ptr("ada") { p^ = 0 }
 
 That map stores the slices it is given. When the words live in a buffer that is reused (a line reader's, for instance), the map must own copies of its keys, or the keys change under it. The entry also says whether the key was found (`found`) and points at the stored key (`key`), so a copy is made only for a new word, and `remove_entry(k)` hands the stored key back for freeing:
 
-```gamma
+```gamma fragment
 e := counts.entry(word, 0);
 if not e.found { e.key^ = dupe(word) }    // the map now owns this copy
 e.value^ += 1;
@@ -227,7 +227,7 @@ for k in counts.keys() { free(k) }            // release the owned keys before d
 
 A `List(u8)` doubles as a growable string. `write` appends formatted text with the same templates as `print`, and `into_slice` hands the bytes over as one allocation, released with `free`:
 
-```gamma
+```gamma fragment
 out := list(u8);
 out.write("{:<8}{:>6}\n", name, total);
 report := out.into_slice();
@@ -242,7 +242,7 @@ Because maps compare with `is`, a float key never finds a NaN, as `nan is nan` i
 
 A `List` keeps its elements in one block and moves them to a larger block when it grows, so a slice or a pointer into `l.items` is valid only until the next `push` (and a map's `get_ptr` until the next insertion). That includes the place of an assignment, which is evaluated *before* the right side (§4.7):
 
-```gamma
+```gamma fragment
 l.decls[id].state = l.import_decl(…);   // wrong if import_decl pushes to l.decls
 
 state := l.import_decl(…);                    // compute the value first, then store it
@@ -255,7 +255,7 @@ A `List` or a hash map is itself a small struct: a slice of its elements, a coun
 
 A loop variable, and a name a pattern binds, hold a *copy* of the element or payload in a slot that is reused. A pointer to one is fine for a call, but stored, it points at whatever the next iteration puts there:
 
-```gamma
+```gamma fragment
 for e in exprs { terms.push(&e) }            // wrong: every pointer is to `e`
 for i in 0..exprs.len { terms.push(&exprs[i]) }
 ```
@@ -345,7 +345,7 @@ Every object is aligned to at least its type's alignment, and allocators must ho
 
 When an object's lifetime ends, by `free`, `destroy` or the end of a local's scope, every pointer and slice into it is *dead*. You may overwrite a dead value and read its length or address, nothing else. Where a use is certainly of a dead value, on every path that reaches it, the compiler rejects it:
 
-```gamma
+```gamma error
 shouted :: fn(name: string) -> string needs Alloc {
     buf := dupe(name);
     defer free(buf);
@@ -368,7 +368,7 @@ The check follows each function body by itself and needs no annotations. It know
 
 Two attributes on a function tell callers what it does to the memory its arguments reach. `#invalidates(l)` says a call may free or move the memory that `l` owns: the memory reached through the pointers stored in what `l` points to. `#tied(m)` says the result points into memory reached through `m`. The core containers declare them: `push`, `insert`, `extend`, `reserve` and `deinit` of a list, `put`, `remove` and `deinit` of a map, and `deinit` of an arena are `#invalidates`; a map's `get_ptr` and an arena's `allocator` are `#tied`. So a pointer into a list does not survive a `push`, even when the capacity happened to suffice:
 
-```gamma
+```gamma error
 grow :: fn() needs Alloc + Out {
     l := list(i32);
     defer l.deinit();

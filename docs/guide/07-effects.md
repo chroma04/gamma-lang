@@ -24,7 +24,7 @@ Log :: effect {
 
 Each operation lives in its effect's namespace: `Log.log` is a function with the operation's parameters. Calling it **performs** the operation, and its signature says `needs Log`. Any function that performs `Log.log`, directly or through a call, must list `Log`. Because the call names the effect, it shows where it is written that it reaches into the context:
 
-```gamma
+```gamma fragment
 connect :: fn(host: string) -> bool needs Log {
     Log.log(.Info, "connecting");
     if host.len is 0 {
@@ -54,7 +54,7 @@ An effect declared `pub` in another module is named through the module, like its
 
 A **handler literal** supplies one *clause* for each operation. A `with` expression installs handlers around a block:
 
-```gamma
+```gamma fragment
 main :: fn() needs Out {
     printer :: handler Log {
         log(level, msg) => print("[{}] {}\n", level, msg),
@@ -81,7 +81,7 @@ Things to notice:
 
 A second handler for the same effect gives different behavior to the same code. Nothing in `connect` changed:
 
-```gamma
+```gamma fragment
 quiet_connect :: fn(host: string) -> bool {
     silent :: handler Log {
         log(l, m) => {}
@@ -214,7 +214,7 @@ The operation `fail` is declared `-> never`, because a handler for it can only e
 
 A handler literal is convenient but anonymous and local. When a *type* naturally implements an effect, declare it once with a **handler declaration**, and then use values of that type directly in `with`:
 
-```gamma
+```gamma fragment
 CountingLog :: struct {
     warnings: u32 = 0,
     errors: u32 = 0,
@@ -263,7 +263,7 @@ Declarations may not overlap. A type may match only one declaration of a given e
 
 A type may have declarations for several effects. A `with` over such a value then names the effects it installs, written before the value and followed by a colon, so a reader sees what the block handles and a later declaration cannot change it unseen:
 
-```gamma
+```gamma fragment
 buf := list(u8);
 lines := io.ListOut(list: &buf);
 with Out + Err: &lines { run() }                       // both of ListOut's handlers
@@ -317,7 +317,7 @@ The hello is swallowed by `counter` and never reaches standard output.
 
 Effect sets get long when a family of functions does the same kinds of things. A top-level binding can name a set, and using the name in another set adds its effects:
 
-```gamma
+```gamma fragment
 Io :: Fs + Alloc + Err
 
 load :: fn(path: string) -> IoError![]u8 needs Io { … }

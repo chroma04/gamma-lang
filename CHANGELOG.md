@@ -80,8 +80,19 @@ Versions and what each kind of change means are described in
   rather than a nominal type, with measurements.
 - **Tightened `docs/primer.md`** (`gamma primer`) into a compact reference for coding agents.
 
+### Tooling
+
+- **`gamma check` checks a library.** A root module without `main` is checked as a library,
+  with its tests, as `gamma tir` and `gamma test` check it, instead of failing because it has
+  no `main`; `gamma fix` does the same. `build` and `run` still require `main`.
+
 ### Testing
 
+- **The guide's code is checked.** The `doc_examples` suite checks the code blocks of every
+  chapter of `docs/guide/`: programs run through both back ends, blocks without `main`
+  type-check as libraries, and error examples must fail on their `// error:` lines. This
+  found and fixed a use-after-free example that the compiler rejects, a wrong comment on
+  pattern alternatives, and unformatted blocks.
 - **AddressSanitizer lane.** The `asan` lane of the `lanes` suite (`GAMMA_TEST_LANE=asan`)
   builds every run test with `-fsanitize=address` and leak checking; the release workflow
   runs it with gcc and Clang, with the runtime's own tests and a sanitized compiler building

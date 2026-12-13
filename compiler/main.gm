@@ -545,9 +545,9 @@ load_program :: fn(input: string, in_opts: driver.Options) -> u8 needs Alloc + C
                     check.check_consts(&s);
                     Out.write(s.decl_dump())
                 } else {
-                    // `tir` checks a root without `main` as a library, with its tests, as
-                    // `gamma tir` does; `test` and `bench` check the tests.
-                    tests := opts.command in (.Test, .Bench) or (opts.command in (.Tir, .Lir) and l.lookup(m, "main") is null);
+                    // `check`, `tir` and `lir` check a root without `main` as a library, with
+                    // its tests; `test` and `bench` always check the tests.
+                    tests := opts.command in (.Test, .Bench) or (opts.command in (.Check, .Tir, .Lir) and l.lookup(m, "main") is null);
                     check.check_program(&s, m, tests);
                     errors := diags.has_errors();
                     // The diagnostics of checking come first, then what the back end says.

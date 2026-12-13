@@ -13,6 +13,9 @@ in `gamma-spec.md` Appendix C and `docs/design/`.
 - **Two backends must agree:** C (default for `run`/`build`/`test`/`bench`) and interpreter
   (`--backend=interp`, `repl`). Any observable difference (outside `backlog.md` allowed list)
   is a bug.
+- **A root without `main` is a library for checking tools:** `check`, `tir`, `lir`, `fix`
+  check it with its tests (as `test` does); only `build`/`run` demand `main`. The
+  `doc_examples` suite relies on it: a ```` ```gamma ```` block without `main` must type-check.
 
 ## Language design (settled)
 - **No shadowing:** local/parameter shadowing is a compile error everywhere (including nested

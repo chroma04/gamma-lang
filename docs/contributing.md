@@ -355,19 +355,22 @@ tools/test.sh --filter wordfreq examples/
 
 ### Documentation examples
 
-The code blocks of the primer (`docs/primer.md`, printed by `gamma primer`) and of the guides
-for C, Rust and Zig programmers (`docs/guide/for-*-programmers.md`), and those in the doc
+The code blocks of the primer (`docs/primer.md`, printed by `gamma primer`) and of the guide
+(the numbered chapters and the guides for C, Rust and Zig programmers in `docs/guide/`),
+and those in the doc
 comments (`///`, `//!`) of every `.gm` file under `lib/`, are checked by the
 `doc_examples` suite. In a doc comment every code block must be fenced and name its
 language (```` ```gamma test ````, ```` ```text ````, ...): an indented or untagged block is
 an error, so no library example goes unchecked. Prefer a `gamma test` block that shows a
 call and its result with `expect_eq`; for an API that cannot run in a test (the network,
-say), a `gamma` program whose `main` does nothing still type-checks the functions around
-it. Regenerate `docs/std/` afterwards. A block tagged `gamma` is a whole program that must be formatted
+say), a `gamma` block without `main` still type-checks the functions in it. Regenerate
+`docs/std/` afterwards. A block tagged `gamma` is a whole program that must be formatted
 (`gamma fmt --check`) and must run with `gamma run --backend=interp` and with
-`gamma run --backend=c`, printing what the `output` block after it shows; `gamma test` blocks
+`gamma run --backend=c`, printing what the `output` block after it shows; one that declares no
+`main` is a library, which must be formatted and pass `gamma check`; `gamma test` blocks
 must pass `gamma test` (through C); `gamma error` blocks must be rejected with errors exactly
-on the lines marked `// error:`; `gamma fragment` blocks are not checked. The format is
+on the lines marked `// error:`; `gamma fragment` blocks are not checked, so use them only
+for code that cannot stand alone (statements, or declarations that use an earlier block's). The format is
 described in the header of
 [`tests/harness/doc_examples/doc_examples.gm`](../tests/harness/doc_examples/doc_examples.gm),
 and tests are named `<document>:<line>`:
