@@ -95,6 +95,13 @@ Versions and what each kind of change means are described in
 
 ### Tooling
 
+- **32-bit freestanding targets.** `gamma build --target=thumbv7em-none-eabi` (Cortex-M4/M7)
+  and `--target=riscv32-unknown-none-elf` build firmware objects with clang, which `gamma`
+  asks for `__int128` on 32-bit targets (`-fforce-enable-int128`); the object carries the
+  128-bit division and conversion routines that 32-bit support libraries lack. `@target.arch`
+  gains `.Arm` (32-bit Arm and Thumb) and `.Riscv32`. 32-bit x86 is reported as unsupported
+  (its structs align 8-byte values to 4 bytes) rather than as lacking `__int128`. CI runs the
+  freestanding test firmware on QEMU's Cortex-M4 and 32-bit RISC-V boards.
 - **`gamma check` checks a library.** A root module without `main` is checked as a library,
   with its tests, as `gamma tir` and `gamma test` check it, instead of failing because it has
   no `main`; `gamma fix` does the same. `build` and `run` still require `main`.
@@ -121,6 +128,10 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- **Float-to-integer conversions in freestanding programs** (`.trunc`, `.floor`, `.ceil`,
+  `.round` to an integer type) called the C library's `trunc` and its relatives on targets
+  without instructions for them (and in Debug builds everywhere), which a freestanding object
+  must not need. The runtime now rounds itself there.
 - **Stack-depth checks of the interpreter and the compile-time evaluator under
   AddressSanitizer.** They measured the stack by the address of a local, which the
   sanitizer's use-after-return checks move to a heap-allocated "fake stack": deep

@@ -13,7 +13,7 @@ pub Target :: struct {
     pub int128_align: u64,
     /// `Linux`, `MacOS`, `Windows`, `FreeBSD`, `Wasi` or `Freestanding`.
     pub os: string,
-    /// `X86_64`, `Aarch64`, `Riscv64`, `S390x`, `Wasm32` or `Other`.
+    /// `X86_64`, `Aarch64`, `Arm` (32-bit), `Riscv32`, `Riscv64`, `S390x`, `Wasm32` or `Other`.
     pub arch: string,
     /// The C compiler is Fil-C, whose pointers carry capabilities that are lost when a
     /// pointer travels as an integer: the C back end keeps pointers as C pointers, and

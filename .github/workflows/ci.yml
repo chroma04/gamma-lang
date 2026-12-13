@@ -387,6 +387,27 @@ jobs:
           GAMMA_TEST_LANE=wasi tools/test.sh lanes/
           tools/test.sh wasi/
 
+  bare32:
+    # 32-bit machines without an operating system: freestanding programs built with clang for
+    # Cortex-M4 (thumbv7em-none-eabi) and 32-bit RISC-V, linked with the GNU cross toolchains'
+    # libgcc and run on QEMU's emulated boards.
+    name: 32-bit freestanding (Arm, RISC-V), emulated
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install clang, lld, the GNU cross toolchains and the emulators
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld gcc-arm-none-eabi gcc-riscv64-unknown-elf \
+            qemu-system-arm qemu-system-misc
+      - name: Build gamma from the seed
+        run: bootstrap/build.sh
+      - name: Run freestanding and cross-compilation tests
+        env:
+          GAMMA_TEST_COMPILER: ${{ github.workspace }}/target/bootstrap/gamma
+        run: tools/test.sh -v freestanding/ cross/
+
   difftest:
     # Differential testing (tools/difftest): random well-typed programs must behave the same
     # on the interpreter and on the C back end compiled by gcc and by clang. The first batch

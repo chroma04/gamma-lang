@@ -35,7 +35,8 @@ gamma test compiler             # the compiler's own unit tests
 ```
 
 Run them before sending a change. CI also has jobs for the Safe, big-endian, AArch64 and WASI
-lanes (see Tests), differential testing and fuzzing (below), the editor grammars (see below
+lanes (see Tests), 32-bit freestanding machines (the `freestanding` suite, with clang, lld,
+`gcc-arm-none-eabi`, `gcc-riscv64-unknown-elf`, `qemu-system-arm` and `qemu-system-misc`), differential testing and fuzzing (below), the editor grammars (see below
 and [`editors.md`](editors.md)) and, on pull requests, benchmarks. Building and testing
 the compiler needs no Rust toolchain; the Zed editor extension (`editors/zed`) is Rust, because
 Zed requires it, and CI builds it with the Rust toolchain.

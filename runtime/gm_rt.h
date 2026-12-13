@@ -252,10 +252,41 @@ typedef char gm_c16 __attribute__((vector_size(16)));
 #define GM_CONV(T, v) ({ union { __typeof__(v) s; T d; } gm_cv_u_; gm_cv_u_.s = (v); gm_cv_u_.d; })
 /* Round half to even. The MinGW C library lacks roundeven; rint does it in the default
  * rounding mode, which programs never change. */
+/* The rounding of a float to a whole number (for a conversion to an integer) without the C
+ * library, which a freestanding program lacks and whose functions a target without
+ * instructions for it would call. Below 2^52 in magnitude a double converts to a 64-bit
+ * integer exactly once its fraction is dropped; above, and for infinities and NaN, it is
+ * whole. (The sign of a zero result may differ from the C library's, which no conversion to
+ * an integer sees.) */
+static inline double gm_trunc_f64(double x) { return x > -0x1p52 && x < 0x1p52 ? (double)(int64_t)x : x; }
+static inline double gm_floor_f64(double x) {
+    double t = gm_trunc_f64(x);
+    return t > x ? t - 1 : t;
+}
+static inline double gm_ceil_f64(double x) {
+    double t = gm_trunc_f64(x);
+    return t < x ? t + 1 : t;
+}
+static inline double gm_roundeven_f64(double x) {
+    double t = gm_trunc_f64(x), d = x - t; /* exact */
+    double s = x < 0 ? -1 : 1;
+    if (d * s > 0.5 || (d * s == 0.5 && (int64_t)t % 2 != 0)) t += s;
+    return t;
+}
+#if defined(GM_FREESTANDING)
+#define GM_TRUNC(x) gm_trunc_f64(x)
+#define GM_FLOOR(x) gm_floor_f64(x)
+#define GM_CEIL(x) gm_ceil_f64(x)
+#define GM_ROUNDEVEN(x) gm_roundeven_f64(x)
+#else
+#define GM_TRUNC(x) __builtin_trunc(x)
+#define GM_FLOOR(x) __builtin_floor(x)
+#define GM_CEIL(x) __builtin_ceil(x)
 #ifdef _WIN32
 #define GM_ROUNDEVEN(x) __builtin_rint(x)
 #else
 #define GM_ROUNDEVEN(x) __builtin_roundeven(x)
+#endif
 #endif
 /* `#fast_math` functions: float contraction and reassociation are permitted (§5.3). */
 #if defined(__clang__)
