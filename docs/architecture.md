@@ -68,6 +68,16 @@ as one module, as a direct emitter would, gave 8% fewer instructions on the comp
 with ThinLTO over its C units). Against these gains stands a second native code generator,
 since the C back end stays for the seed, gcc, MinGW and Fil-C.
 
+A prototype of such an emitter, kept unmerged on the `llvm` branch for reference, confirmed
+this: lowering LIR to LLVM IR and optimizing the program with the runtime as one module
+made the Benchmarks Game programs about 2% faster than Clang on the generated C, but only
+after IR annotations that the language's rules do not support (`!invariant.load` on handler
+fields that change, which miscompiled effect handlers once optimized). Its one large gain
+did not need LLVM: a vector mask read as bits with one byte movemask (`first()` on a
+32-lane comparison, the core of byte search) was three times faster than the C back end
+reading the mask's bytes as words, and the C back end now does the same
+(`cgen/vector.gm`).
+
 ### Demand-driven semantic analysis
 
 Type checking and compile-time evaluation depend on each other: checking `buf: [BLOCK * 2]u8`

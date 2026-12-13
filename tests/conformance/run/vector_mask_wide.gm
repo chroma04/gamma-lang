@@ -1,0 +1,49 @@
+//! mode: fast
+// Masks of 16 lanes or more (§5.6.2) from comparisons of wider lanes, from bool vectors
+// and from masks combined lane by lane: `first()`, `any()`, `all()` and `count()` see
+// every lane, in a Fast build too, where a mask fresh from a comparison may never be
+// stored as bytes.
+U16x16 :: #simd [16]u16
+I32x16 :: #simd [16]i32
+F32x16 :: #simd [16]f32
+U16x32 :: #simd [32]u16
+U8x64 :: #simd [64]u8
+B16 :: #simd [16]bool
+B32 :: #simd [32]bool
+
+report :: fn(name: string, m: B16) needs Out {
+    print("{}: first={} any={} all={} count={}\n", name, m.first(), m.any(), m.all(), m.count())
+}
+
+report32 :: fn(name: string, m: B32) needs Out {
+    print("{}: first={} any={} all={} count={}\n", name, m.first(), m.any(), m.all(), m.count())
+}
+
+main :: fn() needs Out {
+    a := U16x16(..7);
+    a[11] = 9;
+    a[15] = 9;
+    report("u16 gt", a.lanes_gt(U16x16(..8)));
+    report("u16 le", a.lanes_le(U16x16(..8)));
+    i := I32x16(..-1);
+    i[0] = 5;
+    report("i32 lt", i.lanes_lt(I32x16(..0)));
+    report("i32 none", i.lanes_gt(I32x16(..5)));
+    f := F32x16(..1.5);
+    f[13] = -0.5;
+    report("f32 ne", f.lanes_ne(F32x16(..1.5)));
+    w := U16x32(..3);
+    w[16] = 4;
+    w[31] = 4;
+    report32("u16x32 eq", w.lanes_eq(U16x32(..4)));
+    report32("u16x32 all", w.lanes_ge(U16x32(..3)));
+    bytes := U8x64(..0);
+    bytes[63] = 1;
+    m64 := bytes.lanes_ne(U8x64(..0));
+    print("u8x64: first={} any={} all={} count={}\n", m64.first(), m64.any(), m64.all(), m64.count());
+    lit := B16(false, false, false, true, false, false, false, false, false, false, false, false, false, false, false, true);
+    report("literal", lit);
+    report("and", lit & a.lanes_gt(U16x16(..8)));
+    report("or", lit | a.lanes_gt(U16x16(..8)));
+    report("not", ~lit)
+}

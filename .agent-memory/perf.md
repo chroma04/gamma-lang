@@ -24,6 +24,11 @@ Always measure before and after. Never time while another build or test runs in 
   - Copy elision on blob structs (GCC 13 defeats SRA on `memcpy`-read byte-array structs, so
     avoid extra copy temporaries); in-place result construction.
   - Core `index_of` on 1-byte types uses 32-byte `#simd` scanning.
+  - Masks of >= 16 lanes as bits under `GM_MASK_BITS` (x86 SSE2, not Fil-C): `pmovmskb` of
+    `-bytes` per 16 lanes (`cgen/vector.gm` `vec_mask_bits`). Clang folds `-(cmp & 1)` back to
+    the compare, so a fresh mask is `vpcmpeqb` + `vpmovmskb`. 32-lane `lanes_eq().first()`
+    scan of 64 MB ×40: 580 -> 170 ms (= the `llvm` branch); `revcomp` 100 MB 57 -> 44 ms.
+    GCC gains nothing here (2.3-2.7 s on the same scan: its cost is the blob `memcpy`s).
   - Direct wrapping arithmetic `(c)((u)a op (u)b)` in Fast mode (avoids `__builtin_*_overflow`
     and `unsigned __int128` shift casts).
   - Unrolled vector `.reduce_sum()` (≤ 16 lanes) and `.sqrt()` (`f32`/`f64`); 2-instruction
@@ -41,6 +46,13 @@ Always measure before and after. Never time while another build or test runs in 
   - Frame `memset` in interp; constants-as-immediates in VM; nested helper outlining;
     `#simd` deflate in `std/compress`; `rsqrt` via `vsqrtps + vdivps + Newton` in `n-body`
     (slower than direct `vsqrtpd + vdivpd` without hardware `_mm_rsqrt_ps`).
+  - Whole-program effect-escape analysis (drop `gm_unw` tests after calls whose effects no
+    exiting handler can reach; the `llvm` branch's `spec.gm`): an unsound upper bound
+    (every all-`fn`-op effect treated as non-unwinding) was within noise on all 10
+    benchmarks and on `gamma check compiler`.
+  - Direct LLVM IR back end (`llvm` branch, unmerged reference): ~1.02× geomean over Clang C
+    with LLVM 20, 1-5% on spot checks with LLVM 18; miscompiles 16 conformance tests in
+    Checked/Fast (C struct returns, `!invariant.load` on mutable handler fields).
 
 ## Benchmarks Game baseline (2-core Xeon 2.30 GHz Haswell, `-march=ivybridge`, best of 3)
 Compilers: Gamma (Clang 18.1 `-O3`), C (GCC 13.3 `-O3`), C++ (G++ 13.3 `-O3`), Rust (`rustc`

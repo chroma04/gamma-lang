@@ -1,0 +1,12 @@
+u16 gt: first=11 any=true all=false count=2
+u16 le: first=0 any=true all=false count=14
+i32 lt: first=1 any=true all=false count=15
+i32 none: first=null any=false all=false count=0
+f32 ne: first=13 any=true all=false count=1
+u16x32 eq: first=16 any=true all=false count=2
+u16x32 all: first=0 any=true all=true count=32
+u8x64: first=63 any=true all=false count=1
+literal: first=3 any=true all=false count=2
+and: first=15 any=true all=false count=1
+or: first=3 any=true all=false count=3
+not: first=0 any=true all=false count=14
