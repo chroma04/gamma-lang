@@ -486,12 +486,12 @@ test "json names the cited sections" {
     with a.allocator() {
         sm := source.source_map();
         id := sm.add("t.gm", "a == b\n");
-        d := error(source.span(id, 2, 4), "`==` is written `is` (§2.6, §C.5)");
+        d := error(source.span(id, 2, 4), "`==` is written `is` (§2.6, §B.2)");
         d.add_label(source.span(id, 0, 1), "compared here (§7.6.)");
         d.add_note("see §2.6 and §Foo; also §");
         out := list(u8);
         render(&sm, &d, .Json, &out);
-        assert(string(out.items).ends_with(`"severity":"error","spec":["2.6","C.5","7.6"]}
+        assert(string(out.items).ends_with(`"severity":"error","spec":["2.6","B.2","7.6"]}
 `));
         none := error(source.DUMMY, "no citation");
         expect_eq(citations(&none).len, 0)

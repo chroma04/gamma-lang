@@ -2,7 +2,7 @@
 
 [Contents](README.md) · [Gamma for Rust programmers](for-rust-programmers.md) · [Gamma for Zig programmers](for-zig-programmers.md)
 
-This page is for someone who writes C for a living and wants to know what Gamma looks like from there: which C constructs map onto which Gamma constructs, what has been removed, and why. It is a map, not a tutorial. Each section gives the C idiom, its Gamma replacement with a short program you can run, and a sentence on the reason. The chapters of the [guide](README.md) cover each area in depth, and this page links to them. The [specification](../../gamma-spec.md) is the normative definition; its [Appendix C](../../gamma-spec.md#appendix-c-design-rationale) derives every rule below from the five design principles.
+This page is for someone who writes C for a living and wants to know what Gamma looks like from there: which C constructs map onto which Gamma constructs, what has been removed, and why. It is a map, not a tutorial. Each section gives the C idiom, its Gamma replacement with a short program you can run, and a sentence on the reason. The chapters of the [guide](README.md) cover each area in depth, and this page links to them. The [specification](../../gamma-spec.md) is the normative definition, and the [design documents](../design/README.md) derive every rule below from the five design principles.
 
 Every complete program on this page is run by the documentation test suite, under the interpreter and under the C back end, and its output block is the real output.
 
@@ -1417,4 +1417,4 @@ origin :: fn() -> Vec2 {
 
 - The [guide](README.md) chapter by chapter: [basics](02-basics.md), [control flow](03-control-flow.md), [types](04-types.md), [optionals and errors](05-optionals-and-errors.md), [effects](07-effects.md), [memory](09-memory.md), [safety](13-safety.md), [interop](14-interop.md).
 - The `examples/` directory: `c_interop.gm` (libc, callbacks, bit structs), `allocators.gm` (a tracking allocator, arenas, fixed buffers), `grep.gm` and `wordfreq.gm` (small command-line tools), `sha256sum.gm` and `mandelbrot.gm` (numeric code).
-- The [specification](../../gamma-spec.md), whose [Appendix C](../../gamma-spec.md#appendix-c-design-rationale) compares what a C function depends on with what a Gamma signature says (C.1) and lists the alternatives Gamma considered and rejected, with the principle behind each decision (C.8).
+- The [design documents](../design/README.md), which compare what a C function depends on with what a Gamma signature says and list, by topic, the alternatives Gamma considered and rejected, with the reason behind each decision.

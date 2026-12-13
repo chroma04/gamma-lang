@@ -43,7 +43,7 @@ spec_lists_and_prints_sections :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(ch.out.starts_with("## 23. Errors and diagnostics"), "{}", kit.quote(ch.out[0..40]));
     try t.expect_contains("chapter 23", ch.out, "### 23.5 Limits");
     try t.check(not str.contains(ch.out, "Appendix A") and not ch.out.ends_with("---\n"), "chapter 23 runs on");
-    for id in ("c.5", "Appendix C", "A") {
+    for id in ("b.2", "Appendix C", "A") {
         s := try t.run_ok(t.gamma([_]string("spec", id)));
         try t.check(s.out.starts_with("##"), "gamma spec {} printed {}", id, kit.quote(s.out))
     }

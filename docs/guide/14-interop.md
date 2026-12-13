@@ -386,7 +386,7 @@ Everything in this chapter that crosses into C or bypasses the checks puts a con
 - Volatile loads and stores are for hardware registers.
 - A freestanding target (`@target.os` is `.Freestanding`) has no `main` and no default handlers; `gamma build` writes an object file of the `#export`ed functions, and `#trap_hook` takes over traps.
 
-You have now seen the whole language. The [specification](../../gamma-spec.md) is the place to look for exact rules, and its Appendix C explains the reasoning behind the design.
+You have now seen the whole language. The [specification](../../gamma-spec.md) is the place to look for exact rules, and the [design documents](../design/README.md) explain the reasoning behind them.
 
 For the full rules, see [§19 Interoperability and low-level facilities][s19] and [§5.10-5.11 on layout, enums and unions][s5] in the specification.
 

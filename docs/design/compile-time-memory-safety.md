@@ -69,8 +69,8 @@ declared `#tied(s)`; without that, the lint of phase 3 (section 8) reports it.
 
 The design must respect these, and they rule out most of the literature's mainstream:
 
-- **P1, C.8: no ownership.** Values own nothing and copy bitwise. Move semantics,
-  destructors and `#no_copy` are already rejected (C.8), and so is any scheme that needs
+- **P1: no ownership.** Values own nothing and copy bitwise. Move semantics,
+  destructors and `#no_copy` are already rejected ([Values and memory](values-and-memory.md#rejected-alternatives)), and so is any scheme that needs
   "the owner" of a value as a type-level fact.
 - **P2: cost is visible.** No hidden run-time checks outside §18.2. Compile-time checks
   are free in this sense.
@@ -85,7 +85,7 @@ The design must respect these, and they rule out most of the literature's mainst
     not "whatever the compiler can prove";
   - legality cannot differ between build modes. Safe builds therefore cannot add static
     errors (see section 9, question 4).
-- **The thesis (§1, C.1): everything a function depends on is in its signature.** A
+- **The thesis (§1): everything a function depends on is in its signature.** A
   result that points into an argument *depends* on it. Saying so in the signature
   (`#tied`) is the thesis applied to lifetimes, not a foreign concept.
 - **The brief for this work:** permissive (reject only what is provably unsafe) and
@@ -95,7 +95,7 @@ The design must respect these, and they rule out most of the literature's mainst
 
 | Work | Idea | Lesson for Gamma |
 | --- | --- | --- |
-| **Rust** borrow checker; NLL; **Polonius** (origins as sets of loans) | Lifetimes in types; every reference must be proved valid | Sound, but rejects correct programs and needs annotations: the opposite of the brief, and C.8 rules it out. Polonius's *loans flowing through origins* is still the right internal model for a dataflow. |
+| **Rust** borrow checker; NLL; **Polonius** (origins as sets of loans) | Lifetimes in types; every reference must be proved valid | Sound, but rejects correct programs and needs annotations: the opposite of the brief, and Gamma rejects it. Polonius's *loans flowing through origins* is still the right internal model for a dataflow. |
 | **Cyclone** (Grossman et al., PLDI 2002): region-based memory for C | Region-annotated pointer types, intraprocedural inference, defaults for signatures | Defaults make annotations rare, but region *types* are a second type system. Gamma's `with allocator` is already a lexical region: it can be used without region types (section 6.4). |
 | **Tofte–Talpin** region inference (ML Kit) | Whole-program inference of regions | Whole-program inference conflicts with P5. |
 | **Second-class values** (Osvald et al., OOPSLA 2016); **Hylo/Val** mutable value semantics; **Swift** non-escaping closures (SE-0103), `~Escapable` + lifetime dependence (SE-0446, `@lifetime`) | References that can be passed down but not stored | Gamma already does this for `fn(…)` values (§11.6). Making `^T` parameters second-class by default would forbid storing pointers in structs, which is C's bread and butter. Rejected for pointers (section 5, E), but Swift's lifetime dependence (`@lifetime(borrow x)`) confirms that one result-to-parameter annotation covers views like `Span`. |
@@ -113,7 +113,7 @@ The design must respect these, and they rule out most of the literature's mainst
 
 | | Approach | Verdict |
 | --- | --- | --- |
-| A | Borrow checking / lifetime types (Rust, Safe C++, SPARK pointers) | **Rejected.** Ownership (C.8), annotation-heavy, rejects correct programs. |
+| A | Borrow checking / lifetime types (Rust, Safe C++, SPARK pointers) | **Rejected.** Ownership, annotation-heavy, rejects correct programs. |
 | B | Region types (Cyclone) | **Rejected** as types. The useful kernel (lexical regions) is kept in section 6.4 through `with`. |
 | C | Whole-program escape/lifetime inference, results as errors | **Rejected for errors** (P5, §23.2). **Kept for lint**, which may read every body. |
 | D | Mode-dependent static errors ("Safe mode rejects possible errors") | **Rejected.** §23.2 forbids optional errors, and Safe builds already check completely at run time. Projects that want strictness run `gamma lint` in CI. |
@@ -262,7 +262,7 @@ print("{}\n", s[0])     // error: `s` was allocated from `a`, whose memory `a.de
 Library functions that allocate under the same `with` (`fs.read_all`) give results with
 no such anchor: whether they used the current allocator is not in their signature. Lint
 follows them. This is Cyclone's lexical region discipline without region types,
-and it is why the pain point "arena lifetimes" (filed as by design under C.8) gets a
+and it is why the pain point "arena lifetimes" (filed as by design) gets a
 partial answer without an ownership system.
 
 ### 6.5 What it does not do, and where that goes
@@ -272,7 +272,7 @@ partial answer without an ownership system.
 | A dangling address *stored through a pointer* or kept by a callee (`ptrs.push(&x)` in a loop) | Kept "may" happen; the store target's lifetime is unknown | lint `dangling-address` (now on the shared engine); maybe `#keeps(x in p)` later (section 8, phase 4) |
 | Use after free across functions without contracts | Needs inferred summaries | lint, which may read every body |
 | Pointers in heap data structures (graphs, intrusive lists) | Not tracked through memory, by design | Safe builds |
-| Data races | Needs a type-level `Send`-like rule (rejected, C.8) | Safe builds (§18.7, case 7), future lint |
+| Data races | Needs a type-level `Send`-like rule (rejected) | Safe builds (§18.7, case 7), future lint |
 | Wrong-allocator `free` | Provable only in narrow lexical cases | candidate, phase 4 |
 | Bounds | Checked at run time already. The certain case, a constant index or constant slice bound past the end of a fixed-length array (`a[5]` on `[4]i32`), is now a compile error | done: a constant-expression rule (§7.9), not an analysis |
 
@@ -331,7 +331,7 @@ and `docs/architecture.md` in the same change.
   it is given to cannot kill anything a local holds, so it is skipped; with that, the
   check costs about 3% of `gamma check compiler`'s instructions. Kills at the completion of `with … on` move to phase 4 with the other
   fiber-stack cases.
-- Spec: §1.3, §15.1 rewrite, a new section 15.6, §18.4 case 1 cross-reference, C.5/C.8 rows (rows
+- Spec: §1.3, §15.1 rewrite, a new section 15.6, §18.4 case 1 cross-reference, design-rationale entries (entries
   for A, D, E above). Guide: 09-memory, 13-safety, for-rust/for-c pages.
 - Tests: `tests/conformance/check/` cases a–d and h from section 2, each with its accepted form
   (reassign after free, use before free, `l.deinit(); l.push(x)`), loops, `match`, `else`,

@@ -690,6 +690,11 @@ reveals a contradiction, gap or impractical rule in the specification, fix the
 specification in the same change (keeping it self-consistent and updating its
 examples), rather than letting the implementation silently diverge.
 
+The specification says what Gamma is. Why it is that way belongs in the design documents
+in [`docs/design/`](design/README.md), one per topic: when a change settles a design
+question or rejects an alternative, record the reasoning there, under the topic it
+belongs to, and keep the specification to the rule and at most a short *Rationale* aside.
+
 ## Code style
 
 - Follow the existing structure of `compiler/` (see [`architecture.md`](architecture.md)).
