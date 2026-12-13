@@ -110,8 +110,7 @@ pub run :: fn(s: ^Sema, e: ^Expr, budget: u64) -> EvalResult needs Load {
     m := machine(s, budget);
     outermost := s.eval_stack_floor is 0;
     if outermost {
-        marker: u8 = 0;
-        here := (&marker).addr();
+        here := sema.stack_position();
         s.eval_stack_floor = if here > EVAL_STACK { here - EVAL_STACK } else { 1 }
     }
     defer if outermost { s.eval_stack_floor = 0 };
@@ -855,8 +854,7 @@ args :: fn(m: ^Machine, args: []Expr) -> Flow![]Value needs Load {
 /// Calls function `f` with `args`. A function literal runs in the frame it was made in
 /// (`env`); a nested function called by name finds the frame of its parent.
 call :: fn(m: ^Machine, f: u32, args: []Value, env: ?^EvalFrame, span: source.Span) -> Flow!Value needs Load {
-    marker: u8 = 0;
-    if m.depth >= MAX_DEPTH or (&marker).addr() < m.s.eval_stack_floor { return !m.trap(span, "stack overflow") }
+    if m.depth >= MAX_DEPTH or sema.stack_position() < m.s.eval_stack_floor { return !m.trap(span, "stack overflow") }
     try m.tick(span);
     sig := &m.s.fns[f];
     def := m.s.def_of(f);

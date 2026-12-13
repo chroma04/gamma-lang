@@ -26,7 +26,7 @@ holds history).
 ## Immediate priorities
 See `backlog.md` for full list:
 1. Verify `v0.6.0` release tag / open PRs before starting unrelated work.
-2. Testing gaps (`backlog.md`: sanitized compiler on conformance, difftest coverage).
+2. Testing gaps (`backlog.md`: difftest coverage, guide fragments).
 3. Evidence-gated items only when real Gamma code demonstrates the need (32-bit `__int128`
    fallback, memory-safety phase 4, new stdlib modules).
 

@@ -102,9 +102,18 @@ Versions and what each kind of change means are described in
   runs it with gcc and Clang, with the runtime's own tests and a sanitized compiler building
   itself, before it publishes. The runtime tells the sanitizer of each fiber switch, so
   fibers on any stack are checked without false reports. `//! asan: skip <reason>` leaves
-  out a test (stack-overflow traps, which the sanitizer reports itself).
+  out a test (stack-overflow traps, which the sanitizer reports itself). The sanitized
+  compiler also runs the whole `conformance` suite, its interpreter and compile-time
+  evaluator included.
 
 ### Fixed
+
+- **Stack-depth checks of the interpreter and the compile-time evaluator under
+  AddressSanitizer.** They measured the stack by the address of a local, which the
+  sanitizer's use-after-return checks move to a heap-allocated "fake stack": deep
+  compile-time recursion crashed a sanitized compiler instead of reporting a stack
+  overflow. They now read the frame address, which also speeds up interpreted calls
+  (recursive `fib` in `gamma run --backend=interp`: 2.8× faster).
 
 - **`?E(x)` of an `if` or `match`.** With an integer computed by branches, each branch got
   "expected `E`"; only an operand that names a variant (`.V`) now takes `E` from context.

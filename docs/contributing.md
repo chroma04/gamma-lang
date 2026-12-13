@@ -303,8 +303,8 @@ reports itself instead of the trap, as these builds have no stack probes) is mar
 thread's own. CI has a job for each lane (the s390x one also runs the C runtime tests, the
 WASI one the `wasi` suite, the `ubsan` one both gcc and Clang and the runtime tests under
 the sanitizer), except `asan`: it is slow, so the release workflow runs it (with gcc and
-Clang, the runtime tests, and a sanitized compiler building itself) before it publishes a
-release. Run that workflow by hand to run it on any branch.
+Clang, the runtime tests, and a sanitized compiler building itself and running the
+`conformance` suite) before it publishes a release. Run that workflow by hand to run it on any branch.
 
 The `cross` suite checks the toolchain variables and target detection; most of it needs
 `clang`. `CC` and `CFLAGS` select the C compiler the suites use, and `GAMMA_RUNNER` names an

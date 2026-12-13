@@ -808,6 +808,12 @@ GM_API gm_cont gm_fiber_cont(gm_with *w, gm_fiber *fb);
 GM_API_VAR GM_TLS gm_fiber *gm_cur_fiber;   /* the running fiber, or NULL on the thread's stack */
 GM_API_VAR GM_TLS uintptr_t gm_stack_limit;        /* of the running stack; 0 if unknown */
 GM_API_VAR GM_TLS uintptr_t gm_thread_stack_limit; /* of the thread's own stack */
+/* The position of the caller on the running stack: its frame address. Not the address of a
+   local, which AddressSanitizer's use-after-return checks move to a fake stack. */
+GM_API uintptr_t gm_stack_position(void);
+/* How many times their usual size the program's stack frames are: AddressSanitizer puts
+   guard zones around locals. */
+GM_API uint32_t gm_frame_scale(void);
 /* Records the stack limit of the calling thread (at the start of `main` or of a thread). */
 GM_API void gm_thread_stack(void);
 GM_API _Noreturn void gm_stack_overflow(void);

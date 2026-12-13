@@ -436,9 +436,8 @@ vm_unwind :: fn(m: ^Machine, a: Act, height: usize, run_err: bool) -> Flow!() ne
 /// what `vm_invoke` and `enter` do for it; any other goes through them.
 vm_call :: fn(m: ^Machine, cx: u32, caller: ^const Code, f: u32, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, ret: []u8) -> Flow!() needs Run {
     info := m.fn_info(f);
-    marker: u8 = 0;
     code := info.vm or return m.vm_invoke(caller, f, null, cx, null, false, null, args, dst, n, regs, ret);
-    if info.addressed_params or args.len is not info.params.len or info.cost > sema.MAX_FRAME or m.depth >= MAX_DEPTH or (&marker).addr() < m.stack_floor or m.fiber_stack is not ~u64(0) or m.threads.list.len > 1 {
+    if info.addressed_params or args.len is not info.params.len or info.cost > sema.MAX_FRAME or m.depth >= MAX_DEPTH or sema.stack_position() < m.stack_floor or m.fiber_stack is not ~u64(0) or m.threads.list.len > 1 {
         return m.vm_invoke(caller, f, null, cx, null, false, null, args, dst, n, regs, ret)
     }
     mk := m.mark();

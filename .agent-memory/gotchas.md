@@ -84,6 +84,12 @@ Current operational traps only. Delete entries once fixed or obsolete.
   fake stack is unmapped when it finishes, so a read of a finished fiber's frame is a SEGV,
   not a report. LSan only scans the running stack's bounds, so exiting on a fiber reports
   false leaks (`gm_trap_bytes` uses `_exit` under `GM_ASAN`).
+  The same fake stack holds every local whose address is taken, so never measure stack depth
+  with `(&local).addr()` in Gamma: use `sema.stack_position()` (`gm_stack_position`).
+- **Sanitized compiler:** `CC=gcc CFLAGS=$ASAN LDFLAGS=$ASAN gamma build compiler -o
+  target/asan/gamma` (~6 min; the default `cc` here is Clang without its ASan runtime), then
+  `GAMMA_TEST_COMPILER=$PWD/target/asan/gamma ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1
+  tools/test.sh conformance/` (~10 min on 2 threads; release.yml runs it).
 - **Cross lanes:** `GAMMA_TEST_LANE=aarch64` or `s390x` (needs `gcc-<arch>-linux-gnu qemu-user`).
 - **Tree-sitter (`editors/tree-sitter-gamma`):** `npm ci && npx tree-sitter generate` (~50 s).
   Prefer static `prec` over `prec.dynamic` + `conflicts` to prevent GLR state blowup. Emacs

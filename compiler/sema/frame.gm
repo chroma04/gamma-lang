@@ -6,6 +6,23 @@
 /// call of a function with a larger frame is a stack overflow.
 pub MAX_FRAME :: u64(1 << 30)
 
+rt :: foreign "c" {
+    gm_stack_position :: fn() -> usize needs not
+    gm_frame_scale :: fn() -> u32 needs not
+}
+
+/// The position of the calling code on the stack it runs on (stacks grow down), to
+/// measure how much of it is used. Not the address of a local: AddressSanitizer moves
+/// locals whose address is taken to a "fake stack" on the heap, to find their uses after
+/// return, and their addresses then say nothing of the stack's depth.
+#inline
+pub stack_position :: fn() -> usize => rt.gm_stack_position()
+
+/// How many times its usual size each stack frame of the compiler is: more than 1 when it
+/// is built with AddressSanitizer, which puts guard zones around the locals of a frame.
+/// The interpreter sizes the host stacks of fibers and threads by it.
+pub frame_scale :: fn() -> usize => usize(rt.gm_frame_scale())
+
 /// The number of bytes charged for one call of a function with these locals and body: a
 /// fixed overhead for the return address, saved registers and spills; the locals; every
 /// composite temporary bigger than a register (call results, constructed values, and the

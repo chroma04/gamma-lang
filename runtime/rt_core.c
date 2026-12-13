@@ -27,6 +27,23 @@ GM_API GM_TLS gm_unwind gm_unw;
 GM_API GM_TLS gm_fiber *gm_cur_fiber;
 GM_API GM_TLS uintptr_t gm_stack_limit;
 GM_API GM_TLS uintptr_t gm_thread_stack_limit;
+GM_API uintptr_t gm_stack_position(void) {
+#ifdef __wasm__
+    /* WebAssembly keeps addressed locals on the stack in linear memory, which is the one
+       that runs out. */
+    volatile char here = 0;
+    return (uintptr_t)&here;
+#else
+    return (uintptr_t)__builtin_frame_address(0);
+#endif
+}
+GM_API uint32_t gm_frame_scale(void) {
+#ifdef GM_ASAN
+    return 4;
+#else
+    return 1;
+#endif
+}
 
 /* ---- traps ---------------------------------------------------------------- */
 
