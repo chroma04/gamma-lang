@@ -90,6 +90,9 @@ Versions and what each kind of change means are described in
 - **Float vector arithmetic in the interpreter** works on whole `#simd` vectors of `f32` and
   `f64` instead of a lane at a time through the general operator: `nbody` 2.7× faster with
   `--backend=interp`.
+- **Integer to `f64` conversions in the interpreter** (`f64(x)`, `x.to(f64)` on integers of
+  8 to 64 bits) are one instruction of the machine's loop instead of a call of the general
+  conversion: a float loop counting with an integer runs 3.9× faster with `--backend=interp`.
 - **Loading sources finds line starts with the vectorized byte search** and checks for
   non-ASCII bytes 32 at a time: `gamma check compiler` runs 2% fewer instructions.
 

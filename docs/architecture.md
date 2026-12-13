@@ -566,7 +566,10 @@ every checked operation checked.
     of the frame's storage (a word's register is 8 such bytes) and applies the byte-level
     operation of the interpreter. Building structs, tuples, optionals and results in
     slots, slicing, pointer casts and string literals (whose storage is made when the body
-    is compiled) have instructions on words and slots instead.
+    is compiled) have instructions on words and slots instead, and so do the builtins
+    common in loops: conversions between integers (`IntConv`) and of an integer of 8 to 64
+    bits to `f64` (`IntToF`). Other builtins are a call of the general operation
+    (`vm_builtin`).
   - *Two forms of an instruction.* `vm_lir.gm` produces instructions that say everything
     (`Ins`: the types of the operands, the node to blame for a trap). For each,
     `vm_assemble` (`bc.gm`) picks a 16-byte form (`Bc`) that the loop dispatches on: its

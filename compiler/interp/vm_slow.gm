@@ -85,6 +85,7 @@ vm_free :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, dst: [
         .EqW(x) => { regs[x.r] = if word_eq(x.how, regs[x.a], regs[x.b]) is not x.negated { 1 } else { 0 } }
         .Not(r, x) => { regs[r] = if regs[x] is 0 { 1 } else { 0 } }
         .IntConv(x) => { regs[x.r] = conv_word(x.op, x.from, x.to, regs[x.a]) }
+        .IntToF(x) => { regs[x.r] = int_to_f64(x.from.signed, x.from.bits, regs[x.a]) }
         .IntBit(x) => { regs[x.r] = bit_word(x.op, x.t, regs[x.a], regs[x.b]) }
         .FloatOp(x) => { regs[x.r] = float_op(x.op, x.wide, regs[x.a], regs[x.b]) }
         .IntUn(x) => { regs[x.r] = try m.int_un(x.op, x.t, regs[x.a], x.n) }
