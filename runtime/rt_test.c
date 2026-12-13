@@ -176,15 +176,37 @@ static void test_wide_routines(void) {
     if (gm_f64_to_u128(-1.0) != 0 || gm_f64_to_u128(0x1p200) != ones || gm_f64_to_i128(-0x1p200) != min) FAIL("f64 to 128 bits does not saturate");
     if (gm_f64_to_i128(0.0 / 0.0) != 0) FAIL("NaN to i128 is not 0");
     if (gm_f64_to_i128(-123456.75) != -123456) FAIL("f64 to i128 does not truncate");
-    /* The rounding of freestanding programs agrees with the C library's. */
-    double xs[] = {0.0, 0.25, 0.5, 1.5, 2.5, -0.5, -1.5, -2.5, 2.75, -2.75, 3.0, -3.0, 4503599627370495.5,
-                   -4503599627370495.5, 0x1p52, 0x1p60 + 0x1p9, -0x1p63, 1e300, -1e300, 0.49999999999999994};
-    for (size_t i = 0; i < sizeof xs / sizeof xs[0]; i++) {
-        double x = xs[i];
-        if (gm_trunc_f64(x) != __builtin_trunc(x)) FAIL("trunc of %g", x);
-        if (gm_floor_f64(x) != __builtin_floor(x)) FAIL("floor of %g", x);
-        if (gm_ceil_f64(x) != __builtin_ceil(x)) FAIL("ceil of %g", x);
-        if (gm_roundeven_f64(x) != __builtin_rint(x)) FAIL("roundeven of %g", x);
+    /* The rounding of freestanding programs: x, then trunc, floor, ceil and round half to even
+     * (the expected values are written out, as this test links no math library). */
+    static const double r[][5] = {
+        {0.0, 0, 0, 0, 0},
+        {0.25, 0, 0, 1, 0},
+        {0.5, 0, 0, 1, 0},
+        {1.5, 1, 1, 2, 2},
+        {2.5, 2, 2, 3, 2},
+        {-0.5, 0, -1, 0, 0},
+        {-1.5, -1, -2, -1, -2},
+        {-2.5, -2, -3, -2, -2},
+        {2.75, 2, 2, 3, 3},
+        {-2.75, -2, -3, -2, -3},
+        {3.0, 3, 3, 3, 3},
+        {-3.0, -3, -3, -3, -3},
+        {0.49999999999999994, 0, 0, 1, 0},
+        {4503599627370495.5, 4503599627370495.0, 4503599627370495.0, 4503599627370496.0, 4503599627370496.0},
+        {-4503599627370495.5, -4503599627370495.0, -4503599627370496.0, -4503599627370495.0, -4503599627370496.0},
+        {4503599627370494.5, 4503599627370494.0, 4503599627370494.0, 4503599627370495.0, 4503599627370494.0},
+        {0x1p52, 0x1p52, 0x1p52, 0x1p52, 0x1p52},
+        {0x1p60 + 0x1p9, 0x1p60 + 0x1p9, 0x1p60 + 0x1p9, 0x1p60 + 0x1p9, 0x1p60 + 0x1p9},
+        {-0x1p63, -0x1p63, -0x1p63, -0x1p63, -0x1p63},
+        {1e300, 1e300, 1e300, 1e300, 1e300},
+        {-1e300, -1e300, -1e300, -1e300, -1e300},
+    };
+    for (size_t i = 0; i < sizeof r / sizeof r[0]; i++) {
+        double x = r[i][0];
+        if (gm_trunc_f64(x) != r[i][1]) FAIL("trunc of %g", x);
+        if (gm_floor_f64(x) != r[i][2]) FAIL("floor of %g", x);
+        if (gm_ceil_f64(x) != r[i][3]) FAIL("ceil of %g", x);
+        if (gm_roundeven_f64(x) != r[i][4]) FAIL("roundeven of %g", x);
     }
 }
 
