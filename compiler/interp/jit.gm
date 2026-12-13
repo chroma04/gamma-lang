@@ -21,19 +21,29 @@
 // native code (`jit_view`).
 
 /// A compiled body: runs from instruction `pc` on the registers `regs` of machine `m`.
-JitFn :: (#callconv(.SysV) ^fn(regs: [^]u64, pc: u64, m: rawptr) -> u64)
+JitFn :: (^fn(regs: [^]u64, pc: u64, m: rawptr) -> u64)
 
-JitView :: (#callconv(.SysV) ^fn(m: rawptr, addr: u64, size: u64, align: u64, write: u64) -> u64)
+JitView :: (^fn(m: rawptr, addr: u64, size: u64, align: u64, write: u64) -> u64)
 
-JitTick :: (#callconv(.SysV) ^fn(m: rawptr) -> u64)
+JitTick :: (^fn(m: rawptr) -> u64)
 
-jit_libc :: foreign "c" {
-    mmap :: fn(addr: ?rawptr, len: usize, prot: i32, flags: i32, fd: i32, off: isize) -> usize needs not
+when @target.os is .Linux and @target.arch is .X86_64 {
+    jit_libc :: foreign "c" {
+        mmap :: fn(addr: ?rawptr, len: usize, prot: i32, flags: i32, fd: i32, off: isize) -> usize needs not
+    }
+
+    /// `size` bytes of memory that can be written and executed (0 if there are none):
+    /// private and anonymous.
+    jit_map :: fn(size: usize) -> usize {
+        p := jit_libc.mmap(null, size, 7, 0x22, -1, 0);
+        return if p is ~usize(0) { 0 } else { p }
+    }
+} else {
+    jit_map :: fn(size: usize) -> usize => 0
 }
 
 /// The host address of the `size` bytes at `addr` aligned to `align`, or 0 if the access
 /// is not a valid one.
-#callconv(.SysV)
 jit_view :: fn(m: rawptr, addr: u64, size: u64, align: u64, write: u64) -> u64 {
     mm := m.cast(^const Machine);
     p := mm.vm_view(addr, size, align, write is not 0) or return 0;
@@ -41,7 +51,6 @@ jit_view :: fn(m: rawptr, addr: u64, size: u64, align: u64, write: u64) -> u64 {
 }
 
 /// A loop's back edge: 0 when the thread's turn is over (`vm_tick_fast`).
-#callconv(.SysV)
 jit_tick :: fn(m: rawptr) -> u64 {
     mm := m.cast(^Machine);
     return if mm.vm_tick_fast() { 1 } else { 0 }
@@ -780,9 +789,8 @@ jit_compile :: fn(m: ^const Machine, code: ^Code) needs Alloc {
     table := a.buf.len;
     a.j_patch(table_disp, table);
     size := table + 8 * code.bc.len;
-    // Read, write and execute; private and anonymous.
-    p := jit_libc.mmap(null, size, 7, 0x22, -1, 0);
-    if p is ~usize(0) or p is 0 { return }
+    p := jit_map(size);
+    if p is 0 { return }
     mem := (&p).cast(^[^]u8)^;
     for k in 0..table { mem[k] = a.buf[k] }
     for k in 0..code.bc.len {
