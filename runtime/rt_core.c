@@ -332,6 +332,12 @@ GM_API _Noreturn void gm_trap_bytes(const uint8_t *msg, size_t len, const char *
      * with WebAssembly's trap, which runtimes report (Wasmtime exits with 134). */
     __builtin_trap();
 #endif
+#ifdef GM_ASAN
+    /* What a trap leaves behind is not a leak, and the sanitizer's leak check at exit would
+     * not see the frames of a thread that traps on a fiber's stack: end without it. */
+    fflush(NULL);
+    _exit(134);
+#endif
     exit(134);
 }
 #endif /* GM_FREESTANDING */

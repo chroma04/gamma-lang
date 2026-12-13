@@ -1,23 +1,23 @@
 trap: stack overflow on a fiber stack
-  at tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
+  at tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
   ... more calls
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:13:12 in deep
-  called from tests/conformance/run/fiber_stack_overflow.gm:19:23 in main
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:14:12 in deep
+  called from tests/conformance/run/fiber_stack_overflow.gm:20:23 in main

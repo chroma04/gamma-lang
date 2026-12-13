@@ -704,6 +704,15 @@ GM_API bool gm_errdefer_runs(gm_frame *fr);
 #define GM_STACK_RESERVE 8192
 
 typedef struct gm_fiber gm_fiber;
+/* Whether the program is built with AddressSanitizer (gcc defines the first, Clang has the
+   feature test). */
+#if defined(__SANITIZE_ADDRESS__)
+#define GM_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define GM_ASAN 1
+#endif
+#endif
 /* A continuation: the suspended fiber and its epoch. The layout of `cont(R)`. */
 typedef struct { gm_fiber *fiber; uintptr_t epoch; } gm_cont;
 /* Calls a `ctl` clause for a pending perform: `req` holds the node and the arguments. */
@@ -743,6 +752,12 @@ struct gm_fiber {
     /* data for `start` */
     void *frame, *env, *fn, *arg;
     gm_node *cx, *inst;
+#ifdef GM_ASAN
+    /* For AddressSanitizer: the fiber's stack, and the stack of the code that ran it last,
+       to which it switches back. */
+    const void *stack_lo, *from_lo;
+    size_t stack_len, from_len;
+#endif
 };
 
 enum { GM_FB_NEW, GM_FB_RUNNING, GM_FB_SUSPENDED, GM_FB_DONE };
@@ -756,13 +771,6 @@ GM_API gm_fiber *gm_fiber_new(gm_with *w, uint8_t *stack, size_t len, void (*sta
 GM_API gm_cont gm_fiber_cont(gm_with *w, gm_fiber *fb);
 /* Checked builds compare each frame's address with the lowest address the running stack
    may use: the fiber's limit, or the thread's (§14.1, §18). */
-#if defined(__SANITIZE_ADDRESS__)
-#define GM_ASAN 1
-#elif defined(__has_feature)
-#if __has_feature(address_sanitizer)
-#define GM_ASAN 1
-#endif
-#endif
 #if defined(GM_ASAN) || defined(__FILC__)
 /* AddressSanitizer may place frames on a separate "fake stack", and Fil-C allocates frames
    whose address is taken on its heap and runs fibers on stacks of its own, so frame

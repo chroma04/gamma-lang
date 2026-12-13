@@ -66,6 +66,15 @@ Versions and what each kind of change means are described in
   rather than a nominal type, with measurements.
 - **Tightened `docs/primer.md`** (`gamma primer`) into a compact reference for coding agents.
 
+### Testing
+
+- **AddressSanitizer lane.** The `asan` lane of the `lanes` suite (`GAMMA_TEST_LANE=asan`)
+  builds every run test with `-fsanitize=address` and leak checking; the release workflow
+  runs it with gcc and Clang, with the runtime's own tests and a sanitized compiler building
+  itself, before it publishes. The runtime tells the sanitizer of each fiber switch, so
+  fibers on any stack are checked without false reports. `//! asan: skip <reason>` leaves
+  out a test (stack-overflow traps, which the sanitizer reports itself).
+
 ### Fixed
 
 - **Generic `@offset_of(S(T), field)`.** `@offset_of` on a generic struct type now defers
@@ -85,6 +94,11 @@ Versions and what each kind of change means are described in
   overflow in chunked transfer size checks; `gamma fmt --check -` honors `--check` on stdin;
   `gamma test` cleans up temporary directories on build/run failure; `gamma doc` lists `f16`
   among primitives.
+- **A clause that cancels its continuation** (`k.cancel()`) no longer reads its handler's
+  node from the cancelled fiber's finished frames afterwards, where the operation was
+  performed through a function value: the clause keeps its own copy.
+- **Fiber records are freed when their thread ends**, rather than kept by each thread that
+  ran a `with … on` until the process exits.
 - **Unsigned subtraction under gcc 15 and 16.** Their `-O1` if-conversion miscompiled
   `__builtin_sub_overflow(x, 1, &r)` followed by a fallback to `x`, so `x -? 1 or x` could
   give 4294967295 for 0. Checked, optional and saturating unsigned subtraction now compile

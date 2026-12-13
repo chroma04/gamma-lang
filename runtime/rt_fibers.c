@@ -9,6 +9,17 @@ static gm_fiber gm_fiber_slab[GM_MAX_FIBERS];
 static size_t gm_fiber_slab_used;
 #endif
 
+#ifndef GM_FREESTANDING
+/* Frees the records the calling thread keeps for its next fibers, as it ends. */
+static void gm_fiber_pool_free(void) {
+    while (gm_fiber_pool != NULL) {
+        gm_fiber *fb = gm_fiber_pool;
+        gm_fiber_pool = fb->pool_next;
+        free(fb);
+    }
+}
+#endif
+
 GM_API _Noreturn void gm_stack_overflow(void) {
     gm_overflowing = 1;
     const char *msg = gm_cur_fiber ? "stack overflow on a fiber stack" : "stack overflow";
@@ -190,6 +201,54 @@ GM_API void gm_thread_stack(void) {
 #endif
 }
 
+/* AddressSanitizer keeps the bounds of the running stack: each switch between a fiber and
+ * the code that runs it must tell it of the stack that runs next, and the code that runs
+ * after the switch must confirm it, or it takes frames on the other stack for overflows of
+ * this one and reports errors that are not there. `fake` keeps the fake stack (of frames
+ * moved off the real one, for use-after-return checks) of the code that switches away
+ * while it does not run. A fiber learns the bounds of the stack it returns to from the
+ * switch that started or resumed it. */
+#ifdef GM_ASAN
+void __sanitizer_start_switch_fiber(void **fake_stack_save, const void *bottom, size_t size);
+void __sanitizer_finish_switch_fiber(void *fake_stack_save, const void **bottom_old, size_t *size_old);
+#endif
+
+/* Before switching from the code that runs `fb` to `fb`. */
+static inline void gm_asan_to_fiber(gm_fiber *fb, void **fake) {
+#ifdef GM_ASAN
+    __sanitizer_start_switch_fiber(fake, fb->stack_lo, fb->stack_len);
+#else
+    (void)fb, (void)fake;
+#endif
+}
+
+/* After switching back from a fiber. */
+static inline void gm_asan_from_fiber(void *fake) {
+#ifdef GM_ASAN
+    __sanitizer_finish_switch_fiber(fake, NULL, NULL);
+#else
+    (void)fake;
+#endif
+}
+
+/* Before `fb` switches back to the code that ran it; `fake` is NULL if it never runs again. */
+static inline void gm_asan_leave_fiber(gm_fiber *fb, void **fake) {
+#ifdef GM_ASAN
+    __sanitizer_start_switch_fiber(fake, fb->from_lo, fb->from_len);
+#else
+    (void)fb, (void)fake;
+#endif
+}
+
+/* After `fb` starts or is resumed; `fake` is NULL when it starts. */
+static inline void gm_asan_enter_fiber(gm_fiber *fb, void *fake) {
+#ifdef GM_ASAN
+    __sanitizer_finish_switch_fiber(fake, &fb->from_lo, &fb->from_len);
+#else
+    (void)fb, (void)fake;
+#endif
+}
+
 /* Makes `fb` (NULL: the thread's own stack) the running stack. */
 static void gm_set_cur_fiber(gm_fiber *fb) {
     gm_cur_fiber = fb;
@@ -197,6 +256,7 @@ static void gm_set_cur_fiber(gm_fiber *fb) {
 }
 
 static void gm_fiber_entry(gm_fiber *fb) {
+    gm_asan_enter_fiber(fb, NULL);
     fb->start(fb);
     gm_fiber_finish(fb);
 }
@@ -236,6 +296,10 @@ GM_API gm_fiber *gm_fiber_new(gm_with *w, uint8_t *stack, size_t len, void (*sta
     }
     fb->limit = (uintptr_t)stack + GM_STACK_RESERVE;
     fb->sp = gm_ctx_init(top, top - (uintptr_t)stack, fb);
+#ifdef GM_ASAN
+    fb->stack_lo = stack;
+    fb->stack_len = len;
+#endif
     return fb;
 }
 
@@ -274,7 +338,10 @@ GM_API void gm_with_go(gm_with *w, gm_fiber *fb) {
     fb->state = GM_FB_RUNNING;
     fb->started = 1;
     w->event = 0;
+    void *fake = NULL;
+    gm_asan_to_fiber(fb, &fake);
     gm_rt_switch(&w->driver_sp, fb->sp, NULL);
+    gm_asan_from_fiber(fake);
     fb->bt = gm_bt_top;
     gm_bt_top = bt;
     gm_set_cur_fiber(me);
@@ -295,7 +362,10 @@ GM_API void gm_ctl_perform(gm_with *w, gm_clause_thunk thunk, void *req, void *r
     gm_susp_link(w, fb);
     w->event = GM_EV_PERFORM;
     w->event_fiber = fb;
+    void *fake = NULL;
+    gm_asan_leave_fiber(fb, &fake);
     gm_rt_switch(&fb->sp, w->driver_sp, NULL);
+    gm_asan_enter_fiber(fb, fake);
     if (fb->cancel) {
         fb->cancel = 0;
         gm_unw.kind = GM_CANCEL;
@@ -310,6 +380,7 @@ GM_API _Noreturn void gm_fiber_finish(gm_fiber *fb) {
     fb->state = GM_FB_DONE;
     w->event = GM_EV_DONE;
     w->event_fiber = fb;
+    gm_asan_leave_fiber(fb, NULL);
     gm_rt_switch(&fb->sp, w->driver_sp, NULL);
     __builtin_trap();
 }

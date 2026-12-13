@@ -154,7 +154,7 @@ what it checks, what it needs and when it skips itself.
 | `GAMMA_TEST_HARNESS` | a prebuilt harness executable, instead of building one (for example one cross-built for Windows) |
 | `GAMMA_TEST_C` | `0` skips the lanes that need a C compiler; `1` makes a missing C compiler a failure (CI sets it) |
 | `GAMMA_TEST_SAFE` | `1` adds the Safe lane (Fil-C) to the conformance tests; `0` turns the Safe tests off |
-| `GAMMA_TEST_LANE` | `safe`, `s390x`, `aarch64`, `wasi` or `ubsan`: the lane of the `lanes` suite (below) |
+| `GAMMA_TEST_LANE` | `safe`, `s390x`, `aarch64`, `wasi`, `ubsan` or `asan`: the lane of the `lanes` suite (below) |
 | `GAMMA_TEST_TIMEOUT` | seconds a program may run (default 600); the program and everything it started are killed |
 | `GAMMA_TEST_TMPDIR` | where tests keep their files (default `target/test-tmp`) |
 | `GAMMA_TEST_FILTER` | the same as `--filter` |
@@ -268,7 +268,7 @@ error the section requires.
 ### Other lanes
 
 The `lanes` suite builds every conformance `run` test for a platform the host is not (or,
-for `ubsan`, with a sanitizer), and checks the output and exit status. `GAMMA_TEST_LANE` names the lane, and without it the suite
+for `ubsan` and `asan`, with a sanitizer), and checks the output and exit status. `GAMMA_TEST_LANE` names the lane, and without it the suite
 does nothing:
 
 | `GAMMA_TEST_LANE` | What it does | Needs |
@@ -278,6 +278,7 @@ does nothing:
 | `aarch64` | cross-compiles for AArch64 Linux, runs under qemu-user | `aarch64-linux-gnu-gcc`, `qemu-aarch64` |
 | `wasi` | builds for `wasm32-wasi`, runs under Wasmtime | clang with the WASI C library, `wasmtime` |
 | `ubsan` | builds for the host with `-fsanitize=undefined -fno-sanitize-recover=undefined`, in each test's own mode: a report stops the program | gcc or Clang (`CC`) with the sanitizer runtime |
+| `asan` | builds for the host with `-fsanitize=address -fno-omit-frame-pointer`, in each test's own mode, with leak checking (`ASAN_OPTIONS=detect_leaks=1:allocator_may_return_null=1`): a report stops the program | gcc or Clang (`CC`) with the sanitizer runtime (`libclang-rt-*-dev` on Debian and Ubuntu) |
 
 ```sh
 GAMMA_TEST_LANE=aarch64 tools/test.sh lanes/
@@ -294,9 +295,16 @@ they print the same on both byte orders: use `@target.endian` in a `when` where 
 inspects its own memory, or mark the test `//! endian:`. The generated C and the runtime must
 have no undefined behavior in any build mode; a test that does on purpose what C calls
 undefined (calling a function through a pointer re-typed to its C ABI split, which Clang's
-sanitizer reports) is marked `//! ubsan: skip <reason>`. CI has a job for each lane (the s390x
-one also runs the C runtime tests, the WASI one the `wasi` suite, the `ubsan` one both gcc
-and Clang and the runtime tests under the sanitizer).
+sanitizer reports) is marked `//! ubsan: skip <reason>`. Nor may they have memory errors or
+leaks; a test whose behavior AddressSanitizer changes by design (a stack overflow, which it
+reports itself instead of the trap, as these builds have no stack probes) is marked
+`//! asan: skip <reason>`. The runtime tells the sanitizer of every switch between fibers
+(`__sanitizer_start_switch_fiber`), so fibers on stacks of any kind are checked like the
+thread's own. CI has a job for each lane (the s390x one also runs the C runtime tests, the
+WASI one the `wasi` suite, the `ubsan` one both gcc and Clang and the runtime tests under
+the sanitizer), except `asan`: it is slow, so the release workflow runs it (with gcc and
+Clang, the runtime tests, and a sanitized compiler building itself) before it publishes a
+release. Run that workflow by hand to run it on any branch.
 
 The `cross` suite checks the toolchain variables and target detection; most of it needs
 `clang`. `CC` and `CFLAGS` select the C compiler the suites use, and `GAMMA_RUNNER` names an

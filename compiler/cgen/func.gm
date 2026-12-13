@@ -203,6 +203,14 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
     clause_lit := if def.kind is .Clause { 1 } else { 0 };
     fg.linef("F.h.clause_lit = {} && env != NULL;", clause_lit);
     fg.line("(void)inst;");
+    // A clause that cancels a continuation runs that fiber to its end before going on, and
+    // its node may be a copy in a frame of that fiber (made where a function value's
+    // context was extended): the clause keeps a copy of its own.
+    if def.kind is .Clause {
+        if b? := def.body {
+            if has_cancel(b) { fg.line("gm_node gm_inst = *inst; inst = &gm_inst;") }
+        }
+    }
     for i, p in enumerate(def.params) {
         t := def.locals[p].ty;
         if fg.borrowed[i] { continue }
@@ -845,6 +853,12 @@ has_fiber_with :: fn(e: ^Expr) -> bool {
         if w.on is not null { return true }
     }
     return tir.any_child(e, fn(c: ^Expr) -> bool => has_fiber_with(c))
+}
+
+/// Whether `e` cancels a continuation (excluding nested functions).
+has_cancel :: fn(e: ^Expr) -> bool {
+    if .Cancel(_) := e.kind { return true }
+    return tir.any_child(e, fn(c: ^Expr) -> bool => has_cancel(c))
 }
 
 /// Adds the locals of enclosing functions that `e`, in the body of `f`, refers to.

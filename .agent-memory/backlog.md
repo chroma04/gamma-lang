@@ -12,10 +12,12 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 ## Prioritized backlog
 
 ### Testing & robustness
-- **ASan CI lane (weekly):** annotate fiber stack switches in `runtime/gm_rt.c`
-  (`__sanitizer_start_switch_fiber`/`__sanitizer_finish_switch_fiber` under
-  `__has_feature(address_sanitizer)` / `__SANITIZE_ADDRESS__`) so heap-backed fiber stacks
-  don't false-report; mark stack-overflow and huge-alloc tests appropriately.
+- **Sanitized compiler on the conformance suite:** `GAMMA_TEST_COMPILER=<gamma built with
+  -fsanitize=address> ASAN_OPTIONS=detect_leaks=0 tools/test.sh conformance/` fails 11:
+  interpreter fiber tests trap "stack overflow" (ASan frames outgrow the VM's fiber stacks),
+  `check/comptime_deep_recursion` loses its diagnostic, `std_alloc_huge` needs
+  `allocator_may_return_null=1`, stderr goldens of overflow tests. Fix, then add to the
+  `asan` job in `release.yml` (today it only has the sanitized compiler build itself).
 - **Guide chapter code checks:** `tests/harness/doc_examples/doc_examples.gm` (`CHECKED_DOCS`)
   currently verifies `docs/primer.md` and `docs/guide/for-*.md`, not the numbered guide
   chapters (~240 blocks). Tag fragments `gamma fragment` or add chapter preludes so they can
