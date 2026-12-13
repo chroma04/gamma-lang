@@ -1005,6 +1005,16 @@ lc_builtin :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, d: ?u32, b: tir.Buil
                 return
             }
         }
+        // An integer converted to `f64` (`f64(x)`, `x.to(f64)`), which never traps.
+        if b in (.Convert, .Narrow, .Round) and args.len is 1 and m.kind(rt) is .Float(64) {
+            if from? := t0 and from.bits in (8, 16, 32, 64) {
+                rv := c.lc_val(args[0]);
+                r := c.lc_target(dt, next);
+                if r.skip { taken^ = 2 }
+                c.lc_emit(.IntToF(from, r.reg, rv));
+                return
+            }
+        }
         rot := b in (.Rotl, .Rotr) and args.len is 2 and t0 is not null;
         hash := b is .Hash and args.len is 2 and t0 is not null and (if s? := int_w(m, lir.value_type(c.f, args[1])) { not s.signed } else { false });
         if (rot or hash) and c.lc_in_reg(args[1]) {

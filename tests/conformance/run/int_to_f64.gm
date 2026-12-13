@@ -1,0 +1,35 @@
+// Integers of every width converted to `f64` (§6.5, §6.6): exact below 2^53, rounded to
+// nearest (ties to even) above, and unsigned values with the top bit set stay positive.
+
+show :: fn(x: f64) needs Out => print("{} ", x)
+
+main :: fn() needs Out {
+    i8s := [_]i8(i8.min, -1, 0, 1, i8.max);
+    for v in i8s { show(f64(v)) }
+    print("\n");
+    i16s := [_]i16(i16.min, -300, 300, i16.max);
+    for v in i16s { show(f64(v)) }
+    print("\n");
+    i32s := [_]i32(i32.min, -70_000, 70_000, i32.max);
+    for v in i32s { show(f64(v)) }
+    print("\n");
+    i64s := [_]i64(i64.min, -9_007_199_254_740_993, -1, 9_007_199_254_740_993, 9_007_199_254_740_995, i64.max);
+    for v in i64s { show(v.to(f64)) }
+    print("\n");
+    u8s := [_]u8(0, 200, u8.max);
+    for v in u8s { show(f64(v)) }
+    print("\n");
+    u16s := [_]u16(40_000, u16.max);
+    for v in u16s { show(f64(v)) }
+    print("\n");
+    u32s := [_]u32(3_000_000_000, u32.max);
+    for v in u32s { show(f64(v)) }
+    print("\n");
+    u64s := [_]u64(9_007_199_254_740_993, 1 << 63, (1 << 63) + 1025, u64.max);
+    for v in u64s { show(v.to(f64)) }
+    print("\n");
+    // In a loop, as the integer counter of a float computation.
+    s := 0.0;
+    for k in 0..1000 { s += k.to(f64) * 0.5 }
+    print("{}\n", s)
+}

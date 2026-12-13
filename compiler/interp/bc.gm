@@ -55,6 +55,8 @@ BcOp :: enum {
     AddK,
     /// `a = (b is 0)`.
     Not,
+    /// `a` = the integer `b` of `f` bits (signed if `w` is 1) as an `f64`.
+    CvtIF,
     /// `a = b` truncated to `w` bits; `a = b` sign-extended from `f` bits, truncated to `w`.
     Mask,
     Sext,
@@ -386,6 +388,7 @@ bc_of :: fn(i: ^const Ins, words: bool) -> Bc {
             if x.from.signed { return Bc(op: .Sext, f: x.from.bits.to(u8), w: x.to.bits.to(u16), a: x.r, b: x.a, c: 0) }
             return Bc(op: .Mask, f: 0, w: x.to.bits.to(u16), a: x.r, b: x.a, c: 0)
         }
+        .IntToF(x) => return Bc(op: .CvtIF, f: x.from.bits.to(u8), w: if x.from.signed { 1 } else { 0 }, a: x.r, b: x.a, c: 0),
         .Cmp(x) => match x.how {
             .Unsigned => return bc_cmp(x.op, .LtU, .LeU, false, x.a, x.b, x.r, 0),
             .Signed(bits) => {
