@@ -55,6 +55,8 @@ BcOp :: enum {
     AddK,
     /// `a = (b is 0)`.
     Not,
+    /// `a` = the integer `b` of `f` bits (signed if `w` is 1) as an `f64`.
+    CvtIF,
     /// `a = b` truncated to `w` bits; `a = b` sign-extended from `f` bits, truncated to `w`.
     Mask,
     Sext,
@@ -167,6 +169,8 @@ BcOp :: enum {
     RetW,
     Ret,
     RetSlot,
+    /// Runs the body's native code from this instruction (`jit.gm`).
+    Jit,
 }
 
 Bc :: struct {
@@ -386,6 +390,7 @@ bc_of :: fn(i: ^const Ins, words: bool) -> Bc {
             if x.from.signed { return Bc(op: .Sext, f: x.from.bits.to(u8), w: x.to.bits.to(u16), a: x.r, b: x.a, c: 0) }
             return Bc(op: .Mask, f: 0, w: x.to.bits.to(u16), a: x.r, b: x.a, c: 0)
         }
+        .IntToF(x) => return Bc(op: .CvtIF, f: x.from.bits.to(u8), w: if x.from.signed { 1 } else { 0 }, a: x.r, b: x.a, c: 0),
         .Cmp(x) => match x.how {
             .Unsigned => return bc_cmp(x.op, .LtU, .LeU, false, x.a, x.b, x.r, 0),
             .Signed(bits) => {
@@ -560,6 +565,7 @@ vm_assemble :: fn(m: ^const Machine, info: ^const FnInfo, code: ^Code) needs All
     }
     code.sites = make_fill(usize(nsites), CallSite(state: 0, out_kind: 0, f: 0, ret_reg: NO_REG, out_at: 0, out_size: 0, callee: null, frame_size: 0, moves: empty_slice(Move)));
     code.bc = out;
+    if m.jit { jit_compile(m, code) }
     if code.sub or code.subs.len > 0 { frameless = false }
     code.frameless = frameless;
     // The frame a body captures is reached through a register after the others.

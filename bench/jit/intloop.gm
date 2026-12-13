@@ -1,0 +1,12 @@
+// Collatz steps of every start below N: integer arithmetic, compares and branches.
+main :: fn() needs Out {
+    total: u64 = 0;
+    for start in u64(1)..1_000_000 {
+        x := start;
+        while x is not 1 {
+            x = if x % 2 is 0 { x / 2 } else { 3 * x + 1 };
+            total += 1
+        }
+    }
+    print("{}\n", total)
+}

@@ -198,6 +198,8 @@ pub Machine :: struct {
     /// Whether the register machine keeps word locals in its registers: when the host
     /// reads a `u64` in the target's byte order, little-endian (`make_info`).
     word_locals: bool,
+    /// Whether bodies are compiled to native code as well (`jit.gm`).
+    jit: bool = false,
     /// The functions nested in each function, as lists: the first (plus one; 0 for none)
     /// by function, and the next by function (`nested_head`).
     first_nested: List(u32),
@@ -460,6 +462,7 @@ pub run_entry :: fn(p: ^Prog, entry: u32, mode: Mode, args: []const string, filt
     return with heap_allocator() {
         m := machine(p, mode, args);
         m.filter = filter;
+        m.jit = Env.var("GAMMA_JIT") is not null;
         mp := &m;
         run :: fn() -> Outcome needs Run {
             cx: u32 = 0;

@@ -1,0 +1,30 @@
+// Scalar float loop: midpoint-rule integral of 4 / (1 + x^2) and a scalar Mandelbrot count.
+main :: fn() needs Out {
+    n: i64 = 20_000_000;
+    h := 1.0 / n.to(f64);
+    s := 0.0;
+    i: i64 = 0;
+    while i < n {
+        x := (i.to(f64) + 0.5) * h;
+        s += 4.0 / (1.0 + x * x);
+        i += 1
+    }
+    inside := 0;
+    for py in 0..300 {
+        for px in 0..300 {
+            cr := 3.0 * px.to(f64) / 300.0 - 2.0;
+            ci := 2.0 * py.to(f64) / 300.0 - 1.0;
+            zr := 0.0;
+            zi := 0.0;
+            k := 0;
+            while k < 100 and zr * zr + zi * zi <= 4.0 {
+                t := zr * zr - zi * zi + cr;
+                zi = 2.0 * zr * zi + ci;
+                zr = t;
+                k += 1
+            }
+            if k is 100 { inside += 1 }
+        }
+    }
+    print("{} {}\n", s * h, inside)
+}

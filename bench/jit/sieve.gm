@@ -1,0 +1,24 @@
+// Sieve of Eratosthenes over a slice, repeated: slice loads, stores and bounds checks.
+main :: fn() needs Alloc + Out {
+    n: usize = 2_000_000;
+    flags := make(u8, n);
+    defer free(flags);
+    count := 0;
+    for _ in 0..10 {
+        flags.fill(1);
+        count = 0;
+        i: usize = 2;
+        while i < n {
+            if flags[i] is 1 {
+                count += 1;
+                j := i * 2;
+                while j < n {
+                    flags[j] = 0;
+                    j += i
+                }
+            }
+            i += 1
+        }
+    }
+    print("{}\n", count)
+}

@@ -1,0 +1,22 @@
+// Arrays of structs through pointers: field loads and stores, a small particle update.
+P :: struct { x: f64, y: f64, vx: f64, vy: f64 }
+
+step :: fn(ps: []P) {
+    for k in 0..ps.len {
+        p := &ps[k];
+        p.vx = p.vx - p.x * 0.001;
+        p.vy = p.vy - p.y * 0.001;
+        p.x = p.x + p.vx * 0.01;
+        p.y = p.y + p.vy * 0.01
+    }
+}
+
+main :: fn() needs Alloc + Out {
+    ps := make(P, 1000);
+    defer free(ps);
+    for k in 0..ps.len { ps[k] = P(x: k.to(f64), y: 0.0, vx: 0.0, vy: 1.0) }
+    for _ in 0..2000 { step(ps) }
+    s := 0.0;
+    for p in ps { s += p.x + p.y }
+    print("{}\n", s)
+}

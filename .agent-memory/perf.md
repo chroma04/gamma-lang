@@ -59,6 +59,12 @@ Always measure before and after. Never time while another build or test runs in 
     exiting handler can reach; the `llvm` branch's `spec.gm`): an unsound upper bound
     (every all-`fn`-op effect treated as non-unwinding) was within noise on all 10
     benchmarks and on `gamma check compiler`.
+  - Baseline x86-64 JIT for the interpreter (`claude/project-thread-9kfx26` branch,
+    `bench/jit/README.md`): templates per `Bc` on the in-memory register file, exits to
+    `vm_free`. 1.01x geomean on 5 Benchmarks Game programs, 1.51x on scalar loops (intloop
+    2.8x, sieve 2.2x, fib 0.91x). Time is in `vm_gen`/builtins/`vm_free`, not dispatch; fix
+    slow paths with `Bc` fast forms first (int->f64 `CvtIF`: floatloop 3.9x). Revisit only
+    with register allocation (an optimizing tier).
   - Direct LLVM IR back end (`llvm` branch, unmerged reference): ~1.02× geomean over Clang C
     with LLVM 20, 1-5% on spot checks with LLVM 18; miscompiles 16 conformance tests in
     Checked/Fast (C struct returns, `!invariant.load` on mutable handler fields).

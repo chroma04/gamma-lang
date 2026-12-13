@@ -50,6 +50,8 @@ Code :: struct {
     /// The sub-codes of a body compiled from LIR (`vm_lir.gm`): the bodies of its `defer`s
     /// and `with … on`s, which run in its frame with its registers.
     subs: []^Code = empty_slice(^Code),
+    /// The body's native code, if it was compiled (`jit.gm`).
+    jit: ?JitFn = null,
     /// Whether this is a sub-code: its end does not end the body, and the deferred
     /// statements a flow out of it runs are only those it pushed.
     sub: bool = false,
@@ -138,6 +140,8 @@ Ins :: enum {
     Not(r: u32, a: u32),
     IntUn(op: tir.UnOp, t: IntW, r: u32, a: u32, n: ^Node),
     IntConv(op: tir.Builtin, from: IntW, to: IntW, r: u32, a: u32),
+    /// An integer of 8, 16, 32 or 64 bits converted to `f64`.
+    IntToF(from: IntW, r: u32, a: u32),
     /// `bit_word` of registers `a` and `b` (`b` unused but by a rotation).
     IntBit(op: tir.Builtin, t: IntW, r: u32, a: u32, b: u32),
     FloatOp(op: tir.BinOp, wide: bool, r: u32, a: u32, b: u32),
@@ -282,6 +286,7 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
     pc: usize = 0;
     ip := bc;
     vm_consts(body, regs);
+    mraw := m.cast(rawptr);
     if body.env_reg is not NO_REG {
         if e? := a.fr.env { regs[body.env_reg] = u64(e.addr()) }
     }
@@ -328,6 +333,7 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
                 .Xor => { regs[i.a] = regs[i.b] ~ regs[i.c] }
                 .AddK => { regs[i.a] +%= u64(i.b) | (u64(i.c) <<% 32) }
                 .Not => { regs[i.a] = if regs[i.b] is 0 { 1 } else { 0 } }
+                .CvtIF => { regs[i.a] = int_to_f64(i.w is not 0, u32(i.f), regs[i.b]) }
                 .Mask => { regs[i.a] = regs[i.b] & mask64(u32(i.w)) }
                 .Sext => { regs[i.a] = sext(regs[i.b], u32(i.f)).bits(u64) & mask64(u32(i.w)) }
                 .LtU => { regs[i.a] = if regs[i.b] < regs[i.c] { 1 } else { 0 } }
@@ -584,6 +590,13 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
                     regs = cur.regs;
                     bc = cur.code.bc.ptr;
                     ip = bc_at(bc, cur.pc);
+                    continue
+                }
+                .Jit => {
+                    f := cur.code.jit or break;
+                    r := f(regs, bc_pc(bc, ip).to(u64), mraw);
+                    ip = bc_at(bc, us(r >> 1));
+                    if r & 1 is not 0 { break }
                     continue
                 }
                 .Free => .Framed => break,

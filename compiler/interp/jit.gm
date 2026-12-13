@@ -1,0 +1,796 @@
+// A prototype baseline compiler of the register machine's code (`Bc`, `bc.gm`) to
+// x86-64 machine code, enabled with `GAMMA_JIT=1` on x86-64 Linux.
+//
+// Each body is compiled once, when it is assembled, into one native function
+// `fn(regs, pc, machine) -> exit` that starts at instruction `pc` (through a table of
+// the native address of each instruction) and works on the same register file as the
+// loop: every `Bc` register stays in the frame's storage, so the loop and the native code
+// can hand a body to each other at any instruction with nothing to convert.
+//
+// An instruction is compiled when its common case is a few machine instructions; its `Bc`
+// in `Code.bc` then becomes `Jit`, which the loop runs by calling the native code at that
+// index. The native code returns the index of the instruction where it stopped, times two,
+// plus one if that instruction's common case did not apply (an overflow, a failed bounds
+// check, an access the memory does not allow): the loop then runs it from its `Ins`
+// (`vm_free`), which does every case and raises the traps, exactly as when the loop's own
+// arm leaves for it. An instruction that is not compiled (calls, returns, generic and
+// framed instructions) keeps its `Bc`: the native code stops before it, the loop runs it,
+// and the next `Jit` enters the native code again.
+//
+// Loads and stores through pointers check the access with `Memory.view`, called from the
+// native code (`jit_view`).
+
+/// A compiled body: runs from instruction `pc` on the registers `regs` of machine `m`.
+JitFn :: (#callconv(.SysV) ^fn(regs: [^]u64, pc: u64, m: rawptr) -> u64)
+
+JitView :: (#callconv(.SysV) ^fn(m: rawptr, addr: u64, size: u64, align: u64, write: u64) -> u64)
+
+JitTick :: (#callconv(.SysV) ^fn(m: rawptr) -> u64)
+
+jit_libc :: foreign "c" {
+    mmap :: fn(addr: ?rawptr, len: usize, prot: i32, flags: i32, fd: i32, off: isize) -> usize needs not
+}
+
+/// The host address of the `size` bytes at `addr` aligned to `align`, or 0 if the access
+/// is not a valid one.
+#callconv(.SysV)
+jit_view :: fn(m: rawptr, addr: u64, size: u64, align: u64, write: u64) -> u64 {
+    mm := m.cast(^const Machine);
+    p := mm.vm_view(addr, size, align, write is not 0) or return 0;
+    return p.addr().to(u64)
+}
+
+/// A loop's back edge: 0 when the thread's turn is over (`vm_tick_fast`).
+#callconv(.SysV)
+jit_tick :: fn(m: rawptr) -> u64 {
+    mm := m.cast(^Machine);
+    return if mm.vm_tick_fast() { 1 } else { 0 }
+}
+
+/// Whether the host can run the compiled code.
+jit_supported :: fn() -> bool => @target.os is .Linux and @target.arch is .X86_64
+
+// x86-64 registers.
+RAX :: u8(0)
+RCX :: u8(1)
+RDX :: u8(2)
+RBX :: u8(3)
+RSI :: u8(6)
+RDI :: u8(7)
+R8 :: u8(8)
+R12 :: u8(12)
+
+// Condition codes (the low nibble of `jcc` and `setcc`).
+CC_O :: u8(0x0)
+CC_B :: u8(0x2)
+CC_AE :: u8(0x3)
+CC_E :: u8(0x4)
+CC_NE :: u8(0x5)
+CC_BE :: u8(0x6)
+CC_A :: u8(0x7)
+CC_L :: u8(0xC)
+CC_GE :: u8(0xD)
+CC_LE :: u8(0xE)
+CC_G :: u8(0xF)
+
+JitFix :: struct {
+    /// Where the 32-bit displacement is, and the instruction it jumps to.
+    pos: usize,
+    pc: u32,
+}
+
+Asm :: struct {
+    buf: List(u8),
+    /// The offset of the code of each instruction.
+    at: List(u32),
+    /// Jumps to instructions, to the slow exits (by instruction) and to the epilogue.
+    jumps: List(JitFix),
+    slow: List(JitFix),
+    epi: List(usize),
+    /// The addresses of the helpers.
+    view: u64,
+    tick: u64,
+    /// The address of the number of threads (`Threads.list.len`).
+    nthreads: u64,
+}
+
+j_byte :: fn(a: ^Asm, b: u8) needs Alloc { a.buf.push(b) }
+
+j_dword :: fn(a: ^Asm, v: u32) needs Alloc {
+    a.j_byte(v.wrap(u8));
+    a.j_byte((v >> 8).wrap(u8));
+    a.j_byte((v >> 16).wrap(u8));
+    a.j_byte((v >> 24).wrap(u8))
+}
+
+j_qword :: fn(a: ^Asm, v: u64) needs Alloc {
+    a.j_dword(v.wrap(u32));
+    a.j_dword((v >> 32).wrap(u32))
+}
+
+j_rex :: fn(a: ^Asm, w: bool, reg: u8, base: u8) needs Alloc {
+    r := u8(0x40) | (if w { u8(8) } else { u8(0) }) | (if reg >= 8 { u8(4) } else { u8(0) }) | (if base >= 8 { u8(1) } else { u8(0) });
+    if r is not 0x40 { a.j_byte(r) }
+}
+
+/// `op reg, [base + disp]` (or the other direction, as `op` says), with an optional
+/// legacy prefix (`0x66`, `0xF2`, `0xF3`) and a one- or two-byte opcode (`0x0F` first).
+j_rm :: fn(a: ^Asm, pre: u8, w: bool, op: u16, reg: u8, base: u8, disp: u32) needs Alloc {
+    if pre is not 0 { a.j_byte(pre) }
+    a.j_rex(w, reg, base);
+    if op > 0xFF {
+        a.j_byte((op >> 8).wrap(u8));
+        a.j_byte(op.wrap(u8))
+    } else {
+        a.j_byte(op.wrap(u8))
+    }
+    a.j_byte(0x80 | ((reg & 7) << 3) | (base & 7));
+    if base & 7 is 4 { a.j_byte(0x24) }
+    a.j_dword(disp)
+}
+
+/// `op reg, rm` on registers.
+j_rr :: fn(a: ^Asm, pre: u8, w: bool, op: u16, reg: u8, r: u8) needs Alloc {
+    if pre is not 0 { a.j_byte(pre) }
+    a.j_rex(w, reg, r);
+    if op > 0xFF {
+        a.j_byte((op >> 8).wrap(u8));
+        a.j_byte(op.wrap(u8))
+    } else {
+        a.j_byte(op.wrap(u8))
+    }
+    a.j_byte(0xC0 | ((reg & 7) << 3) | (r & 7))
+}
+
+/// The displacement of `Bc` register `k` from `rbx`.
+reg_disp :: fn(k: u32) -> u32 => k *% 8
+
+/// `r = regs[k]`.
+j_ld_reg :: fn(a: ^Asm, r: u8, k: u32) needs Alloc => a.j_rm(0, true, 0x8B, r, RBX, reg_disp(k))
+
+/// `regs[k] = r`.
+j_st_reg :: fn(a: ^Asm, k: u32, r: u8) needs Alloc => a.j_rm(0, true, 0x89, r, RBX, reg_disp(k))
+
+/// `r = ` the `size` bytes at `[base + disp]`, zero-extended.
+j_ld_mem :: fn(a: ^Asm, size: u8, r: u8, base: u8, disp: u32) needs Alloc {
+    match size {
+        1 => a.j_rm(0, false, 0x0FB6, r, base, disp),
+        2 => a.j_rm(0, false, 0x0FB7, r, base, disp),
+        4 => a.j_rm(0, false, 0x8B, r, base, disp),
+        _ => a.j_rm(0, true, 0x8B, r, base, disp),
+    }
+}
+
+/// Writes the low `size` bytes of `r` (`rax`, `rcx` or `rdx`) to `[base + disp]`.
+j_st_mem :: fn(a: ^Asm, size: u8, base: u8, disp: u32, r: u8) needs Alloc {
+    match size {
+        1 => a.j_rm(0, false, 0x88, r, base, disp),
+        2 => a.j_rm(0x66, false, 0x89, r, base, disp),
+        4 => a.j_rm(0, false, 0x89, r, base, disp),
+        _ => a.j_rm(0, true, 0x89, r, base, disp),
+    }
+}
+
+/// `r = v`.
+j_mov_imm :: fn(a: ^Asm, r: u8, v: u64) needs Alloc {
+    if v <= 0xFFFF_FFFF {
+        a.j_rex(false, 0, r);
+        a.j_byte(0xB8 + (r & 7));
+        a.j_dword(v.wrap(u32))
+    } else {
+        a.j_rex(true, 0, r);
+        a.j_byte(0xB8 + (r & 7));
+        a.j_qword(v)
+    }
+}
+
+/// `shl`/`shr`/`sar` (`ext` 4, 5, 7) of `r` by `n` bits.
+j_shift_imm :: fn(a: ^Asm, ext: u8, r: u8, n: u8) needs Alloc {
+    a.j_rr(0, true, 0xC1, ext, r);
+    a.j_byte(n)
+}
+
+/// `r` sign-extended from `bits` bits, as `sext` does (only 8, 16 and 32 bits extend).
+j_sext_reg :: fn(a: ^Asm, r: u8, bits: u32) needs Alloc {
+    if bits is 8 or bits is 16 or bits is 32 {
+        a.j_shift_imm(4, r, (64 - bits).wrap(u8));
+        a.j_shift_imm(7, r, (64 - bits).wrap(u8))
+    }
+}
+
+/// `r &= mask64(bits)`.
+j_mask_reg :: fn(a: ^Asm, r: u8, bits: u32) needs Alloc {
+    if bits is 0 {
+        a.j_rr(0, false, 0x33, r, r)
+    } else if bits < 64 {
+        a.j_shift_imm(4, r, (64 - bits).wrap(u8));
+        a.j_shift_imm(5, r, (64 - bits).wrap(u8))
+    }
+}
+
+/// `xor eax, eax` before a comparison whose `setcc` writes `al`.
+j_zero :: fn(a: ^Asm, r: u8) needs Alloc => a.j_rr(0, false, 0x33, r, r)
+
+/// `setcc al; mov regs[k], rax` (with `rax` zeroed before the comparison).
+j_set_to :: fn(a: ^Asm, cc: u8, k: u32) needs Alloc {
+    a.j_byte(0x0F);
+    a.j_byte(0x90 | cc);
+    a.j_byte(0xC0);
+    a.j_st_reg(k, RAX)
+}
+
+/// A conditional jump to instruction `pc`.
+j_jcc_to :: fn(a: ^Asm, cc: u8, pc: u32) needs Alloc {
+    a.j_byte(0x0F);
+    a.j_byte(0x80 | cc);
+    a.jumps.push(JitFix(pos: a.buf.len, pc: pc));
+    a.j_dword(0)
+}
+
+j_jmp_to :: fn(a: ^Asm, pc: u32) needs Alloc {
+    a.j_byte(0xE9);
+    a.jumps.push(JitFix(pos: a.buf.len, pc: pc));
+    a.j_dword(0)
+}
+
+/// A conditional jump to the slow exit of instruction `pc` (the loop runs it from its `Ins`).
+j_jcc_slow :: fn(a: ^Asm, cc: u8, pc: u32) needs Alloc {
+    a.j_byte(0x0F);
+    a.j_byte(0x80 | cc);
+    a.slow.push(JitFix(pos: a.buf.len, pc: pc));
+    a.j_dword(0)
+}
+
+/// Leaves with `v` as the result.
+j_exit_with :: fn(a: ^Asm, v: u32) needs Alloc {
+    a.j_mov_imm(RAX, u64(v));
+    a.j_byte(0xE9);
+    a.epi.push(a.buf.len);
+    a.j_dword(0)
+}
+
+/// `call` the helper at `addr`.
+j_call_abs :: fn(a: ^Asm, addr: u64) needs Alloc {
+    a.j_mov_imm(RAX, addr);
+    a.j_byte(0xFF);
+    a.j_byte(0xD0)
+}
+
+/// Calls `jit_view` for the `size` bytes at the address in `rsi`; continues with the host
+/// address in `rax`, or leaves to the slow path of `pc`.
+j_view :: fn(a: ^Asm, pc: u32, size: u64, align: u64, write: bool) needs Alloc {
+    a.j_rr(0, true, 0x8B, RDI, R12);
+    a.j_mov_imm(RDX, size);
+    a.j_mov_imm(RCX, align);
+    a.j_mov_imm(R8, if write { 1 } else { 0 });
+    a.j_call_abs(a.view);
+    a.j_rr(0, true, 0x85, RAX, RAX);
+    a.j_jcc_slow(CC_E, pc)
+}
+
+/// Copies `n` bytes from `[src + s]` to `[dst + d]` through `rcx`.
+j_copy_bytes :: fn(a: ^Asm, dst: u8, d: u32, src: u8, s: u32, n: u32) needs Alloc {
+    k: u32 = 0;
+    while k < n {
+        left := n - k;
+        size: u8 = if left >= 8 { 8 } else if left >= 4 { 4 } else if left >= 2 { 2 } else { 1 };
+        a.j_ld_mem(size, RCX, src, s + k);
+        a.j_st_mem(size, dst, d + k, RCX);
+        k += u32(size)
+    }
+}
+
+/// The `op` of a three-register integer instruction: `rax = regs[b]; op rax, regs[c]`.
+j_bin_mem :: fn(a: ^Asm, op: u16, i: ^const Bc) needs Alloc {
+    a.j_ld_reg(RAX, i.b);
+    a.j_rm(0, true, op, RAX, RBX, reg_disp(i.c))
+}
+
+/// `regs[b]` and `regs[c]` in `rax` and `rcx`, sign-extended from `w` bits.
+j_pair_sext :: fn(a: ^Asm, x: u32, y: u32, w: u32) needs Alloc {
+    a.j_ld_reg(RAX, x);
+    a.j_ld_reg(RCX, y);
+    a.j_sext_reg(RAX, w);
+    a.j_sext_reg(RCX, w)
+}
+
+/// `xmm0 = regs[b]; op xmm0, regs[c]; regs[a] = xmm0` on `f64`s.
+j_float_bin :: fn(a: ^Asm, op: u16, i: ^const Bc) needs Alloc {
+    a.j_rm(0xF2, false, 0x0F10, 0, RBX, reg_disp(i.b));
+    a.j_rm(0xF2, false, op, 0, RBX, reg_disp(i.c));
+    a.j_rm(0xF2, false, 0x0F11, 0, RBX, reg_disp(i.a))
+}
+
+/// `ucomisd` of `regs[y]` with `regs[x]` (flags as for `regs[y]` against `regs[x]`).
+j_float_cmp :: fn(a: ^Asm, x: u32, y: u32) needs Alloc {
+    a.j_rm(0xF2, false, 0x0F10, 0, RBX, reg_disp(x));
+    a.j_rm(0xF2, false, 0x0F10, 1, RBX, reg_disp(y));
+    // ucomisd xmm1, xmm0
+    a.j_rr(0x66, false, 0x0F2E, 1, 0)
+}
+
+/// Compiles instruction `pc`; false if it has no compiled form (the native code then
+/// stops before it).
+j_jit_ins :: fn(a: ^Asm, i: ^const Bc, pc: u32) -> bool needs Alloc {
+    w := u32(i.w);
+    match i.op {
+        .Mov => {
+            a.j_ld_reg(RAX, i.b);
+            a.j_st_reg(i.a, RAX)
+        }
+        .K => {
+            a.j_mov_imm(RAX, u64(i.b) | (u64(i.c) <<% 32));
+            a.j_st_reg(i.a, RAX)
+        }
+        .AddI => .SubI => .AddW => .SubW => .AddU => .SubU => .And => .Or => .Xor => {
+            op: u16 = match i.op {
+                .AddI => .AddW => .AddU => 0x03,
+                .SubI => .SubW => .SubU => 0x2B,
+                .And => 0x23,
+                .Or => 0x0B,
+                _ => 0x33,
+            };
+            a.j_bin_mem(op, i);
+            if i.op is .AddI or i.op is .SubI { a.j_jcc_slow(CC_O, pc) }
+            if i.op is .AddU or i.op is .SubU { a.j_jcc_slow(CC_B, pc) }
+            a.j_st_reg(i.a, RAX)
+        }
+        .MulI => .MulW => {
+            a.j_bin_mem(0x0FAF, i);
+            if i.op is .MulI { a.j_jcc_slow(CC_O, pc) }
+            a.j_st_reg(i.a, RAX)
+        }
+        .MulU => {
+            a.j_ld_reg(RAX, i.b);
+            // mul qword [rbx + c]
+            a.j_rm(0, true, 0xF7, 4, RBX, reg_disp(i.c));
+            a.j_jcc_slow(CC_O, pc);
+            a.j_st_reg(i.a, RAX)
+        }
+        .AddS => .SubS => .MulS => {
+            a.j_pair_sext(i.b, i.c, w);
+            op: u16 = if i.op is .AddS { 0x03 } else if i.op is .SubS { 0x2B } else { 0x0FAF };
+            a.j_rr(0, true, op, RAX, RCX);
+            // In range if it is its own low bits, sign-extended.
+            a.j_rr(0, true, 0x8B, RDX, RAX);
+            a.j_sext_reg(RDX, w);
+            a.j_rr(0, true, 0x3B, RDX, RAX);
+            a.j_jcc_slow(CC_NE, pc);
+            a.j_mask_reg(RAX, w);
+            a.j_st_reg(i.a, RAX)
+        }
+        .AddN => .MulN => {
+            a.j_bin_mem(if i.op is .AddN { 0x03 } else { 0x0FAF }, i);
+            if w < 64 {
+                a.j_mov_imm(RDX, mask64(w));
+                a.j_rr(0, true, 0x3B, RAX, RDX);
+                a.j_jcc_slow(CC_A, pc)
+            }
+            a.j_st_reg(i.a, RAX)
+        }
+        .SubN => {
+            a.j_bin_mem(0x2B, i);
+            a.j_jcc_slow(CC_B, pc);
+            a.j_st_reg(i.a, RAX)
+        }
+        .AddM => .SubM => .MulM => {
+            op: u16 = if i.op is .AddM { 0x03 } else if i.op is .SubM { 0x2B } else { 0x0FAF };
+            a.j_bin_mem(op, i);
+            a.j_mask_reg(RAX, w);
+            a.j_st_reg(i.a, RAX)
+        }
+        .AddF => a.j_float_bin(0x0F58, i),
+        .SubF => a.j_float_bin(0x0F5C, i),
+        .MulF => a.j_float_bin(0x0F59, i),
+        .DivF => a.j_float_bin(0x0F5E, i),
+        .AddK => {
+            a.j_mov_imm(RAX, u64(i.b) | (u64(i.c) <<% 32));
+            // add [rbx + a], rax
+            a.j_rm(0, true, 0x01, RAX, RBX, reg_disp(i.a))
+        }
+        .Not => {
+            a.j_ld_reg(RCX, i.b);
+            a.j_zero(RAX);
+            a.j_rr(0, true, 0x85, RCX, RCX);
+            a.j_set_to(CC_E, i.a)
+        }
+        .CvtIF => {
+            // An unsigned 64-bit integer may not fit `cvtsi2sd`: the loop converts it.
+            if i.w is 0 and i.f is 64 { return false }
+            a.j_ld_reg(RAX, i.b);
+            if i.w is not 0 { a.j_sext_reg(RAX, u32(i.f)) }
+            // cvtsi2sd xmm0, rax; movsd [rbx + a], xmm0
+            a.j_rr(0xF2, true, 0x0F2A, 0, RAX);
+            a.j_rm(0xF2, false, 0x0F11, 0, RBX, reg_disp(i.a))
+        }
+        .Mask => {
+            a.j_ld_reg(RAX, i.b);
+            a.j_mask_reg(RAX, w);
+            a.j_st_reg(i.a, RAX)
+        }
+        .Sext => {
+            a.j_ld_reg(RAX, i.b);
+            a.j_sext_reg(RAX, u32(i.f));
+            a.j_mask_reg(RAX, w);
+            a.j_st_reg(i.a, RAX)
+        }
+        .LtU => .LeU => .LtI => .LeI => .Eq => .Ne => {
+            a.j_ld_reg(RCX, i.b);
+            a.j_zero(RAX);
+            a.j_rm(0, true, 0x3B, RCX, RBX, reg_disp(i.c));
+            cc := match i.op {
+                .LtU => CC_B,
+                .LeU => CC_BE,
+                .LtI => CC_L,
+                .LeI => CC_LE,
+                .Eq => CC_E,
+                _ => CC_NE,
+            };
+            a.j_set_to(cc, i.a)
+        }
+        .LtS => .LeS => {
+            a.j_pair_sext(i.b, i.c, w);
+            a.j_rr(0, true, 0x3B, RAX, RCX);
+            a.j_mov_imm(RAX, 0);
+            a.j_set_to(if i.op is .LtS { CC_L } else { CC_LE }, i.a)
+        }
+        .LtF => .LeF => {
+            a.j_zero(RAX);
+            a.j_float_cmp(i.b, i.c);
+            a.j_set_to(if i.op is .LtF { CC_A } else { CC_AE }, i.a)
+        }
+        .JLtU => .JLeU => .JLtI => .JLeI => .JEq => .JNe => {
+            a.j_ld_reg(RAX, i.a);
+            a.j_rm(0, true, 0x3B, RAX, RBX, reg_disp(i.b));
+            cc := match i.op {
+                .JLtU => CC_AE,
+                .JLeU => CC_A,
+                .JLtI => CC_GE,
+                .JLeI => CC_G,
+                .JEq => CC_E,
+                _ => CC_NE,
+            };
+            a.j_jcc_to(cc, i.c)
+        }
+        .JLtS => .JLeS => {
+            a.j_pair_sext(i.a, i.b, w);
+            a.j_rr(0, true, 0x3B, RAX, RCX);
+            a.j_jcc_to(if i.op is .JLtS { CC_GE } else { CC_G }, i.c)
+        }
+        .JLtF => .JLeF => {
+            a.j_float_cmp(i.a, i.b);
+            a.j_jcc_to(if i.op is .JLtF { CC_BE } else { CC_B }, i.c)
+        }
+        .Jmp => a.j_jmp_to(i.a),
+        .Jz => .Jnz => {
+            // cmp qword [rbx + a], 0
+            a.j_rm(0, true, 0x83, 7, RBX, reg_disp(i.a));
+            a.j_byte(0);
+            a.j_jcc_to(if i.op is .Jz { CC_E } else { CC_NE }, i.c)
+        }
+        .Loop => {
+            // One thread: jump back at once.
+            a.j_mov_imm(RAX, a.nthreads);
+            a.j_rm(0, true, 0x83, 7, RAX, 0);
+            a.j_byte(1);
+            a.j_jcc_to(CC_E, i.a);
+            a.j_rr(0, true, 0x8B, RDI, R12);
+            a.j_call_abs(a.tick);
+            a.j_rr(0, true, 0x85, RAX, RAX);
+            a.j_jcc_slow(CC_E, pc);
+            a.j_jmp_to(i.a)
+        }
+        .Fr1 => .Fr2 => .Fr4 => .Fr8 => {
+            size: u8 = match i.op {
+                .Fr1 => 1,
+                .Fr2 => 2,
+                .Fr4 => 4,
+                _ => 8,
+            };
+            a.j_ld_mem(size, RAX, RBX, i.b);
+            a.j_st_reg(i.a, RAX)
+        }
+        .FrSet1 => .FrSet2 => .FrSet4 => .FrSet8 => {
+            size: u8 = match i.op {
+                .FrSet1 => 1,
+                .FrSet2 => 2,
+                .FrSet4 => 4,
+                _ => 8,
+            };
+            a.j_ld_reg(RAX, i.b);
+            a.j_st_mem(size, RBX, i.a, RAX)
+        }
+        .FrD => {
+            a.j_ld_reg(RCX, i.c);
+            a.j_rr(0, true, 0x03, RCX, RBX);
+            a.j_ld_mem(i.f, RAX, RCX, i.b);
+            a.j_st_reg(i.a, RAX)
+        }
+        .FrSetD => {
+            a.j_ld_reg(RCX, i.b);
+            a.j_rr(0, true, 0x03, RCX, RBX);
+            a.j_ld_reg(RAX, i.c);
+            a.j_st_mem(i.f, RCX, i.a, RAX)
+        }
+        .Ld1 => .Ld2 => .Ld4 => .Ld8 => {
+            size: u8 = match i.op {
+                .Ld1 => 1,
+                .Ld2 => 2,
+                .Ld4 => 4,
+                _ => 8,
+            };
+            a.j_ld_reg(RSI, i.b);
+            a.j_mov_imm(RCX, u64(i.c));
+            a.j_rr(0, true, 0x03, RSI, RCX);
+            a.j_view(pc, u64(size), if size is 1 { 1 } else { u64(i.w) }, false);
+            a.j_ld_mem(size, RCX, RAX, 0);
+            a.j_st_reg(i.a, RCX)
+        }
+        .St1 => .St2 => .St4 => .St8 => {
+            size: u8 = match i.op {
+                .St1 => 1,
+                .St2 => 2,
+                .St4 => 4,
+                _ => 8,
+            };
+            a.j_ld_reg(RSI, i.a);
+            a.j_mov_imm(RCX, u64(i.c));
+            a.j_rr(0, true, 0x03, RSI, RCX);
+            a.j_view(pc, u64(size), if size is 1 { 1 } else { u64(i.w) }, true);
+            a.j_ld_reg(RCX, i.b);
+            a.j_st_mem(size, RAX, 0, RCX)
+        }
+        .SliceLd => .StepLd => {
+            a.j_ld_reg(RSI, i.c);
+            if i.op is .SliceLd {
+                a.j_rm(0, true, 0x3B, RSI, RBX, reg_disp(i.b + 1));
+                a.j_jcc_slow(CC_AE, pc)
+            }
+            // imul rsi, rsi, w
+            a.j_rr(0, true, 0x69, RSI, RSI);
+            a.j_dword(w);
+            a.j_rm(0, true, 0x03, RSI, RBX, reg_disp(i.b));
+            a.j_view(pc, u64(i.f), u64(i.f), false);
+            a.j_ld_mem(i.f, RCX, RAX, 0);
+            a.j_st_reg(i.a, RCX)
+        }
+        .SliceSt => .StepSt => {
+            a.j_ld_reg(RSI, i.c);
+            if i.op is .SliceSt {
+                a.j_rm(0, true, 0x3B, RSI, RBX, reg_disp(i.a + 1));
+                a.j_jcc_slow(CC_AE, pc)
+            }
+            a.j_rr(0, true, 0x69, RSI, RSI);
+            a.j_dword(w);
+            a.j_rm(0, true, 0x03, RSI, RBX, reg_disp(i.a));
+            a.j_view(pc, u64(i.f), u64(i.f), true);
+            a.j_ld_reg(RCX, i.b);
+            a.j_st_mem(i.f, RAX, 0, RCX)
+        }
+        .PtrIdx => {
+            if i.c > 0x7FFF_FFFF { return false }
+            a.j_ld_reg(RAX, i.b);
+            a.j_rr(0, true, 0x69, RAX, RAX);
+            a.j_dword(i.c);
+            a.j_rm(0, true, 0x01, RAX, RBX, reg_disp(i.a))
+        }
+        .ShrU => .ShrS => .ShlM => .ShlN => {
+            a.j_ld_reg(RCX, i.c);
+            // cmp rcx, w
+            a.j_rr(0, true, 0x81, 7, RCX);
+            a.j_dword(w);
+            a.j_jcc_slow(CC_AE, pc);
+            a.j_ld_reg(RAX, i.b);
+            match i.op {
+                .ShrU => a.j_rr(0, true, 0xD3, 5, RAX),
+                .ShrS => {
+                    a.j_sext_reg(RAX, w);
+                    a.j_rr(0, true, 0xD3, 7, RAX);
+                    a.j_mask_reg(RAX, w)
+                }
+                .ShlM => {
+                    a.j_rr(0, true, 0xD3, 4, RAX);
+                    a.j_mask_reg(RAX, w)
+                }
+                _ => {
+                    a.j_rr(0, true, 0x8B, RDX, RAX);
+                    a.j_rr(0, true, 0xD3, 4, RAX);
+                    a.j_mask_reg(RAX, w);
+                    a.j_rr(0, true, 0x8B, RSI, RAX);
+                    a.j_rr(0, true, 0xD3, 5, RSI);
+                    a.j_rr(0, true, 0x3B, RSI, RDX);
+                    a.j_jcc_slow(CC_NE, pc)
+                }
+            }
+            a.j_st_reg(i.a, RAX)
+        }
+        .DivU => .RemU => {
+            a.j_ld_reg(RCX, i.c);
+            a.j_rr(0, true, 0x85, RCX, RCX);
+            a.j_jcc_slow(CC_E, pc);
+            a.j_ld_reg(RAX, i.b);
+            a.j_zero(RDX);
+            // div rcx
+            a.j_rr(0, true, 0xF7, 6, RCX);
+            a.j_st_reg(i.a, if i.op is .DivU { RAX } else { RDX })
+        }
+        .DivS => .RemS => {
+            a.j_pair_sext(i.b, i.c, w);
+            a.j_rr(0, true, 0x85, RCX, RCX);
+            a.j_jcc_slow(CC_E, pc);
+            // y is -1 and x is the smallest value: the quotient overflows.
+            a.j_rr(0, true, 0x83, 7, RCX);
+            a.j_byte(0xFF);
+            skip := a.buf.len;
+            a.j_byte(0x75);
+            a.j_byte(0);
+            a.j_mov_imm(RDX, lo64(w).bits(u64));
+            a.j_rr(0, true, 0x3B, RAX, RDX);
+            a.j_jcc_slow(CC_E, pc);
+            a.buf[skip + 1] = (a.buf.len - skip - 2).to(u8);
+            // cqo; idiv rcx
+            a.j_byte(0x48);
+            a.j_byte(0x99);
+            a.j_rr(0, true, 0xF7, 7, RCX);
+            r := if i.op is .DivS { RAX } else { RDX };
+            a.j_mask_reg(r, w);
+            a.j_st_reg(i.a, r)
+        }
+        .LocalAddrH => {
+            a.j_ld_reg(RAX, i.c);
+            a.j_rr(0, true, 0x85, RAX, RAX);
+            a.j_jcc_slow(CC_E, pc);
+            a.j_st_reg(i.a, RAX)
+        }
+        .AlignChk => {
+            if i.b > 0x7FFF_FFFF { return false }
+            a.j_ld_reg(RAX, i.a);
+            // test rax, b
+            a.j_byte(0x48);
+            a.j_byte(0xA9);
+            a.j_dword(i.b);
+            a.j_jcc_slow(CC_NE, pc)
+        }
+        .Bnd => {
+            a.j_ld_reg(RAX, i.a);
+            a.j_rm(0, true, 0x3B, RAX, RBX, reg_disp(i.b));
+            a.j_jcc_slow(CC_AE, pc)
+        }
+        .Rng => {
+            a.j_ld_reg(RCX, i.b);
+            if i.f & 2 is not 0 {
+                // rcx = rcx +| 1
+                a.j_rr(0, true, 0x83, 0, RCX);
+                a.j_byte(1);
+                a.j_rr(0, true, 0x1B, RDX, RDX);
+                a.j_rr(0, true, 0x0B, RCX, RDX)
+            }
+            a.j_ld_reg(RAX, i.a);
+            a.j_rr(0, true, 0x3B, RAX, RCX);
+            a.j_jcc_slow(CC_A, pc);
+            if i.f & 1 is not 0 {
+                a.j_rm(0, true, 0x3B, RCX, RBX, reg_disp(i.c));
+                a.j_jcc_slow(CC_A, pc)
+            }
+        }
+        .MemGet => {
+            if i.w > 64 { return false }
+            a.j_ld_reg(RSI, i.b);
+            a.j_mov_imm(RCX, u64(i.c));
+            a.j_rr(0, true, 0x03, RSI, RCX);
+            a.j_view(pc, u64(i.w), u64(1) << u64(i.f), false);
+            a.j_copy_bytes(RBX, i.a, RAX, 0, w)
+        }
+        .MemPut => {
+            if i.w > 64 { return false }
+            a.j_ld_reg(RSI, i.a);
+            a.j_mov_imm(RCX, u64(i.c));
+            a.j_rr(0, true, 0x03, RSI, RCX);
+            a.j_view(pc, u64(i.w), u64(1) << u64(i.f), true);
+            a.j_copy_bytes(RAX, 0, RBX, i.b, w)
+        }
+        .CopySlot => {
+            // Only small copies between slots that do not overlap.
+            if i.c > 64 or (i.a < i.b + i.c and i.b < i.a + i.c) { return false }
+            a.j_copy_bytes(RBX, i.a, RBX, i.b, i.c)
+        }
+        .ZeroSlot => {
+            if i.b > 64 { return false }
+            a.j_zero(RCX);
+            k: u32 = 0;
+            while k < i.b {
+                left := i.b - k;
+                size: u8 = if left >= 8 { 8 } else if left >= 4 { 4 } else if left >= 2 { 2 } else { 1 };
+                a.j_st_mem(size, RBX, i.a + k, RCX);
+                k += u32(size)
+            }
+        }
+        _ => return false,
+    }
+    return true
+}
+
+/// Writes the 32-bit displacement at `pos` to jump to offset `to`.
+j_patch :: fn(a: ^Asm, pos: usize, to: usize) {
+    d := (to.to(i64) - (pos + 4).to(i64)).wrap(i32).bits(u32);
+    a.buf[pos] = d.wrap(u8);
+    a.buf[pos + 1] = (d >> 8).wrap(u8);
+    a.buf[pos + 2] = (d >> 16).wrap(u8);
+    a.buf[pos + 3] = (d >> 24).wrap(u8)
+}
+
+/// Compiles `code` to native code, and makes each compiled instruction's `Bc` a `Jit`.
+/// Leaves the code as it is if the host cannot run native code or nothing compiles.
+jit_compile :: fn(m: ^const Machine, code: ^Code) needs Alloc {
+    if not jit_supported() or code.bc.len is 0 or code.bc.len > 0x3FFF_FFFF { return }
+    view_fn: JitView = jit_view;
+    tick_fn: JitTick = jit_tick;
+    a := Asm(buf: list(u8), at: list(u32), jumps: list(JitFix), slow: list(JitFix), epi: list(usize), view: (&view_fn).cast(^u64)^, tick: (&tick_fn).cast(^u64)^, nthreads: (&m.threads.list).addr().to(u64) + @offset_of(List(ThreadRec), items).to(u64) + 8);
+    defer {
+        a.buf.deinit();
+        a.at.deinit();
+        a.jumps.deinit();
+        a.slow.deinit();
+        a.epi.deinit()
+    };
+    // push rbx; push r12; push rbp; mov rbx, rdi; mov r12, rdx; lea rax, [rip + table];
+    // jmp [rax + rsi * 8]
+    for b in [_]u8(0x53, 0x41, 0x54, 0x55, 0x48, 0x89, 0xFB, 0x49, 0x89, 0xD4, 0x48, 0x8D, 0x05)[..] { a.j_byte(b) }
+    table_disp := a.buf.len;
+    a.j_dword(0);
+    for b in [_]u8(0xFF, 0x24, 0xF0)[..] { a.j_byte(b) }
+    compiled := make_fill(code.bc.len, false);
+    defer free(compiled);
+    any := false;
+    for k in 0..code.bc.len {
+        a.at.push(a.buf.len.to(u32));
+        pc := k.to(u32);
+        if a.j_jit_ins(&code.bc[k], pc) {
+            compiled[k] = true;
+            any = true
+        } else {
+            // Stops before it: the loop runs it.
+            a.buf.truncate(us(u64(a.at[k])));
+            a.j_exit_with(pc << 1)
+        }
+    }
+    if not any { return }
+    // Past the last instruction (never reached: a body ends with a return or a jump).
+    a.j_exit_with(code.bc.len.to(u32) << 1);
+    // The epilogue: pop rbp; pop r12; pop rbx; ret.
+    epi := a.buf.len;
+    for b in [_]u8(0x5D, 0x41, 0x5C, 0x5B, 0xC3)[..] { a.j_byte(b) }
+    for e in a.epi { a.j_patch(e, epi) }
+    // A slow exit for each instruction that has one.
+    stub := make_fill(code.bc.len, ~usize(0));
+    defer free(stub);
+    for s in a.slow {
+        if stub[us(u64(s.pc))] is ~usize(0) {
+            stub[us(u64(s.pc))] = a.buf.len;
+            a.j_mov_imm(RAX, u64((s.pc << 1) | 1));
+            a.j_byte(0xE9);
+            a.j_dword(0);
+            a.j_patch(a.buf.len - 4, epi)
+        }
+        a.j_patch(s.pos, stub[us(u64(s.pc))])
+    }
+    for j in a.jumps { a.j_patch(j.pos, us(u64(a.at[us(u64(j.pc))]))) }
+    // The table of the address of each instruction's code, 8-aligned.
+    while a.buf.len % 8 is not 0 { a.j_byte(0xCC) }
+    table := a.buf.len;
+    a.j_patch(table_disp, table);
+    size := table + 8 * code.bc.len;
+    // Read, write and execute; private and anonymous.
+    p := jit_libc.mmap(null, size, 7, 0x22, -1, 0);
+    if p is ~usize(0) or p is 0 { return }
+    mem := (&p).cast(^[^]u8)^;
+    for k in 0..table { mem[k] = a.buf[k] }
+    for k in 0..code.bc.len {
+        v := u64(p) + u64(a.at[k]);
+        for j in 0..8 { mem[table + 8 * k + j] = (v >> u64(8 * j)).wrap(u8) }
+    }
+    code.jit = (&p).cast(^JitFn)^;
+    for k in 0..code.bc.len {
+        if compiled[k] { code.bc[k] = Bc(op: .Jit, f: 0, w: 0, a: 0, b: 0, c: 0) }
+    }
+}
