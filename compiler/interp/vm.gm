@@ -393,8 +393,8 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
                     continue
                 }
                 .Loop => {
-                    // Other threads run first (`vm_free`).
-                    if m.threads.list.len > 1 { break }
+                    // Other threads run first (`vm_free`) when the thread's turn is over.
+                    if not m.vm_tick_fast() { break }
                     ip = bc_at(bc, usize(i.a));
                     continue
                 }

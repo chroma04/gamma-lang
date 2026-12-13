@@ -81,6 +81,17 @@ Versions and what each kind of change means are described in
   reading its bytes as words, and a mask fresh from a comparison folds to the comparison and
   the movemask. Byte search (`index_of` on bytes, `str.find`) is about 3× faster in Fast
   builds, and `revcomp` from the Benchmarks Game about a fifth faster.
+- **Interpreted calls stay in the machine's loop on fibers and with threads.** Once a
+  program had started a thread or was running on a fiber, every call in the interpreter went
+  the general way, through a native call per Gamma call; such calls now take the fiber's
+  stack budget and count toward the thread's turn in the loop as well. Threaded programs run
+  1.6–3× faster with `--backend=interp` (`binarytrees` 3.1×, `fannkuchredux` 2.1×,
+  `spectralnorm` 1.7×, `mandelbrot` 1.6×).
+- **Float vector arithmetic in the interpreter** works on whole `#simd` vectors of `f32` and
+  `f64` instead of a lane at a time through the general operator: `nbody` 2.7× faster with
+  `--backend=interp`.
+- **Loading sources finds line starts with the vectorized byte search** and checks for
+  non-ASCII bytes 32 at a time: `gamma check compiler` runs 2% fewer instructions.
 
 ### Standard library
 
@@ -144,6 +155,10 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- **A chain of `!` or `?` on a value that is neither an optional nor a result** reported one
+  error per link, and rendering them took time quadratic in the chain's length (9.6 s for
+  50,000 links); the mistake is now reported once. The message names the sigil written
+  (`` `?` unwraps an optional or a result``), where it said `` `!` `` for both.
 - **Padding of `#bits` structs stays zero.** `B(..u)` kept the bits of `u` under padding
   fields `_`, so two values with equal fields could differ by `is`, `U(b)` and the bitwise
   operators; it now drops them. `~` left the padding of a nested `#bits` field complemented;

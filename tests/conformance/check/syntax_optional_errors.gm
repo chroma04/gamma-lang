@@ -20,5 +20,8 @@ main :: fn() {
     d := opt() and v => res();    //~ ERROR cannot chain an optional with a result
     f := res() and v => other();  //~ ERROR `bool` and `string` are error types neither of which lifts into the other
     e := 5 or 6;                  //~ ERROR expected `bool` //~ ERROR expected `bool`
-    _ = (a, b, c, d, e, f)
+    // A chain of unwraps of a value that is neither is one mistake, reported once.
+    g := 7!!!;                    //~ ERROR `!` unwraps an optional or a result, but this is
+    h := 8??;                     //~ ERROR `?` unwraps an optional or a result, but this is
+    _ = (a, b, c, d, e, f, g, h)
 }

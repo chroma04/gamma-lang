@@ -25,10 +25,14 @@ unwrap :: fn(cx: ^FnCx, inner: ^const ast.Expr, span: source.Span) -> ^Expr need
         .Optional(x) => return tir.mk(x, .Unwrap(v, false), span),
         .Error => return error_expr(cx.s, span),
         _ => {
-            d := diag.error(span, str.format("`!` unwraps an optional or a result, but this is `{}`", cx.show(t)));
-            d.add_fix("remove `!`", source.Span(file: span.file, lo: inner.span.hi, hi: span.hi), "");
+            // The value is what was meant: checking goes on with it. An unwrap of an
+            // unwrap that was already reported is the same mistake, reported once (which
+            // also keeps a long chain of them linear).
+            if inner.kind is .Unwrap(_) { return v }
+            sigil := if span.hi > span.lo { cx.s.l.sm.file(span.file).text[span.hi - 1..span.hi] } else { "!" };
+            d := diag.error(span, str.format("`{}` unwraps an optional or a result, but this is `{}`", sigil, cx.show(t)));
+            d.add_fix(str.format("remove `{}`", sigil), source.Span(file: span.file, lo: inner.span.hi, hi: span.hi), "");
             cx.s.emit(d);
-            // The value is what was meant: checking goes on with it.
             return v
         }
     }
