@@ -73,7 +73,7 @@ radius_of :: fn(s: Shape) -> f32 {
 
 Several conditions can be joined with `and`. They are evaluated left to right, stop at the first failure, and each can use names bound by earlier ones:
 
-```gamma
+```gamma fragment
 long_name :: fn(id: u32) -> bool {
     if name? := lookup(id) and name.len > 3 {
         return true
@@ -107,7 +107,7 @@ This capture form is permitted only when the `if` has a single condition part. [
 
 When a mismatch should leave the function (or loop) early, a pattern binding with `else` avoids nesting the rest of the code inside an `if`. The names stay bound for the rest of the block, and the `else` part must leave it with `return`, `break`, `continue` or `trap(...)`:
 
-```gamma
+```gamma fragment
 area :: fn(s: Shape) -> ?f64 {
     .Circle(r) := s else return null;
     return 3.14159 * r * r
@@ -175,7 +175,7 @@ An array stored in a variable can be iterated directly too (`for p in primes`), 
 
 The type of a range's variable comes from its bounds, falling back to `usize`. `0..n` counts up only; to walk a slice backwards use the standard iterator `reversed`:
 
-```gamma
+```gamma fragment
 for x in reversed(xs) { ... }
 ```
 
@@ -223,7 +223,7 @@ first_pair :: fn(xs: []const i32, target: i32) -> i32 {
 
 `match` selects the first arm whose pattern matches, and it must be **exhaustive**. Arms are separated by commas; an arm's body is an expression or a block, and the comma after a block body may be left out.
 
-```gamma
+```gamma fragment
 PI :: 3.14159265358979323846
 
 area :: fn(s: Shape) -> f32 => match s {
@@ -245,8 +245,8 @@ size_class :: fn(n: u32) -> string => match n {
     0         => "empty",
     1..10     => "small",             // half-open: 1 through 9
     10..=99   => "medium",            // inclusive: 10 through 99
-    100 => 200  => "round",             // commas separate alternatives
-    _         => "large",
+    100 => 200 => "round",             // `=>` separates alternatives
+    _ => "large",
 }
 ```
 
@@ -259,9 +259,9 @@ Class :: enum { Letter, Digit, Space, Other }
 
 classify :: fn(c: u8) -> Class => match c {
     'a'..='z' => 'A'..='Z' => '_' => .Letter,
-    '0'..='9'                 => .Digit,
-    ' ' => '\t' => '\n'           => .Space,
-    _                         => .Other,
+    '0'..='9' => .Digit,
+    ' ' => '\t' => '\n' => .Space,
+    _ => .Other,
 }
 ```
 
@@ -289,7 +289,7 @@ quadrant :: fn(x, y: i32) -> string => match (x >= 0, y >= 0) {
 
 For optionals and results, patterns unwrap implicitly: `null` matches the absent case, `!p` matches an error, and anything else is matched against the present or success value, so a bare name binds the payload.
 
-```gamma
+```gamma fragment
 label :: fn(id: u32) -> string => match lookup(id) {
     null => "nobody",
     name => name,                         // name: string
@@ -304,7 +304,7 @@ parse_label :: fn(c: u8) -> string => match digit_value(c) {
 
 When an arm needs several statements, use a block; its value is the arm's value:
 
-```gamma
+```gamma fragment
 describe_shape :: fn(s: Shape) -> f32 needs Out => match s {
     .Circle(r) => {
         print("a circle\n");

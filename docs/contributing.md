@@ -303,8 +303,8 @@ reports itself instead of the trap, as these builds have no stack probes) is mar
 thread's own. CI has a job for each lane (the s390x one also runs the C runtime tests, the
 WASI one the `wasi` suite, the `ubsan` one both gcc and Clang and the runtime tests under
 the sanitizer), except `asan`: it is slow, so the release workflow runs it (with gcc and
-Clang, the runtime tests, and a sanitized compiler building itself) before it publishes a
-release. Run that workflow by hand to run it on any branch.
+Clang, the runtime tests, and a sanitized compiler building itself and running the
+`conformance` suite) before it publishes a release. Run that workflow by hand to run it on any branch.
 
 The `cross` suite checks the toolchain variables and target detection; most of it needs
 `clang`. `CC` and `CFLAGS` select the C compiler the suites use, and `GAMMA_RUNNER` names an
@@ -355,19 +355,22 @@ tools/test.sh --filter wordfreq examples/
 
 ### Documentation examples
 
-The code blocks of the primer (`docs/primer.md`, printed by `gamma primer`) and of the guides
-for C, Rust and Zig programmers (`docs/guide/for-*-programmers.md`), and those in the doc
+The code blocks of the primer (`docs/primer.md`, printed by `gamma primer`) and of the guide
+(the numbered chapters and the guides for C, Rust and Zig programmers in `docs/guide/`),
+and those in the doc
 comments (`///`, `//!`) of every `.gm` file under `lib/`, are checked by the
 `doc_examples` suite. In a doc comment every code block must be fenced and name its
 language (```` ```gamma test ````, ```` ```text ````, ...): an indented or untagged block is
 an error, so no library example goes unchecked. Prefer a `gamma test` block that shows a
 call and its result with `expect_eq`; for an API that cannot run in a test (the network,
-say), a `gamma` program whose `main` does nothing still type-checks the functions around
-it. Regenerate `docs/std/` afterwards. A block tagged `gamma` is a whole program that must be formatted
+say), a `gamma` block without `main` still type-checks the functions in it. Regenerate
+`docs/std/` afterwards. A block tagged `gamma` is a whole program that must be formatted
 (`gamma fmt --check`) and must run with `gamma run --backend=interp` and with
-`gamma run --backend=c`, printing what the `output` block after it shows; `gamma test` blocks
+`gamma run --backend=c`, printing what the `output` block after it shows; one that declares no
+`main` is a library, which must be formatted and pass `gamma check`; `gamma test` blocks
 must pass `gamma test` (through C); `gamma error` blocks must be rejected with errors exactly
-on the lines marked `// error:`; `gamma fragment` blocks are not checked. The format is
+on the lines marked `// error:`; `gamma fragment` blocks are not checked, so use them only
+for code that cannot stand alone (statements, or declarations that use an earlier block's). The format is
 described in the header of
 [`tests/harness/doc_examples/doc_examples.gm`](../tests/harness/doc_examples/doc_examples.gm),
 and tests are named `<document>:<line>`:
@@ -582,7 +585,7 @@ and `for`, local variables and assignment, functions and bounded recursion, stru
 arrays, unions and `match`, optionals and results with `try`, and `print`. Checked
 operations may trap; the back ends must then trap in the same way.
 
-Five optional areas are switched on per program by the seed (so some programs stay small and
+Six optional areas are switched on per program by the seed (so some programs stay small and
 focused), and the generator keeps them well typed and terminating:
 
 - **Generics**: generic functions with inferred or written type arguments instantiated at
@@ -610,6 +613,13 @@ focused), and the generator keeps them well typed and terminating:
   `defer free(..)`. The generator simulates every run of it and leaves out each statement
   that would use memory that has ended, so the function is correct; `main` calls it first.
   It has a random source of its own, so the rest of a seed's program does not depend on it.
+- **Enums and tags**: a simple enum `Dk` with an explicit tag type and gaps between its tag
+  values, its tags (`T(d)`), `?Dk(x)` from integers of any type, an array indexed by it,
+  `@variants` and `@variant_name`, `match` on it with alternatives, `match` on integers with
+  ranges, alternatives and `where` guards, compile-time value parameters (`const K: u8`,
+  `const N: usize` sizing an array, `const D: Dk`), and `for` and `while` loops with `=>`
+  bodies. Like memory, it is chosen by a random source of its own, so a seed without it
+  gives the same program as before it existed.
 
 **The dead-value oracle.** For every seed, the whole memory function, statements that use
 ended memory included, is also written to `oracle.gm` and checked with `gamma check`,

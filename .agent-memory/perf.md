@@ -33,6 +33,10 @@ Always measure before and after. Never time while another build or test runs in 
     devirtualize `AllocVtable` (`ARENA.alloc` inlines `chunk_alloc` straight into callers).
   - Single-handler `with` specialization for both handler literals and `handler E for T`
     declarations (`with &a`) + `may_unwind_spec` eliding `gm_unw` checks when clauses cannot exit.
+  - Interp/eval stack-depth checks read `sema.stack_position()` (runtime frame address)
+    instead of `&marker` on a local: an addressed local in `vm_call`/`enter` forced the frame
+    into memory. `gamma run --backend=interp` of recursive `fib(22)`: 121.7M -> 61.6M `Ir`
+    (fib(31) 0.40 s -> 0.145 s); `check` of deep comptime recursion −5% `Ir`.
 - **Measured and dropped (do not re-try without new evidence):**
   - Frame `memset` in interp; constants-as-immediates in VM; nested helper outlining;
     `#simd` deflate in `std/compress`; `rsqrt` via `vsqrtps + vdivps + Newton` in `n-body`

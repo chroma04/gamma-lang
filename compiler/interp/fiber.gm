@@ -254,8 +254,7 @@ run_coroutines :: fn(m: ^Machine, body: fn() -> Outcome needs Run) -> Outcome ne
 /// Sets the lowest host stack address the evaluation may use, for a host stack of `size`
 /// bytes that the caller runs on.
 set_stack_floor :: fn(m: ^Machine, size: usize) {
-    marker: u8 = 0;
-    here := (&marker).addr();
+    here := sema.stack_position();
     m.stack_floor = here - (size - STACK_MARGIN.min(size / 2))
 }
 
@@ -355,7 +354,7 @@ new_fiber :: fn(m: ^Machine, owner: WithKey, start: Start, state: FState, stack:
     budget := if size > STACK_RESERVE { size - STACK_RESERVE } else { 0 };
     // The host stack of a fiber: room for the interpreter's own frames, which are larger
     // than the program's.
-    id := m.add_coro(start, (us(size.min(8 << 20)) * 32).max(4 << 20), m.threads.cur);
+    id := m.add_coro(start, (us(size.min(8 << 20)) * 32).max(4 << 20) * sema.frame_scale(), m.threads.cur);
     rec := &m.fib.coros[id];
     rec.owner = owner;
     rec.state = state;
@@ -365,7 +364,7 @@ new_fiber :: fn(m: ^Machine, owner: WithKey, start: Start, state: FState, stack:
 }
 
 /// A new coroutine for thread `thread`, starting with `start`.
-new_coro :: fn(m: ^Machine, start: Start, thread: u32) -> u32 needs Alloc => m.add_coro(start, 8 << 20, thread)
+new_coro :: fn(m: ^Machine, start: Start, thread: u32) -> u32 needs Alloc => m.add_coro(start, (8 << 20) * sema.frame_scale(), thread)
 
 /// A new coroutine starting with `start` on a host stack of at least `want` bytes.
 add_coro :: fn(m: ^Machine, start: Start, want: usize, thread: u32) -> u32 needs Alloc {

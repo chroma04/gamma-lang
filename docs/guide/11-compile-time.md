@@ -45,8 +45,8 @@ crc32 :: fn(data: []const u8) -> u32 {
 
 The evaluator implements the language exactly as the target would: the target's integer sizes, layout and float behavior, with **every checked operation checked** in all build modes and every kind of undefined behavior detected. A failing check, a `trap`, detected undefined behavior or running out of step budget is a **compile error** that reports the compile-time call stack. A compile-time bug is therefore never silent miscompilation.
 
-```gamma
-TOO_BIG :: 200u8 + 100u8        // compile error: u8 overflow, caught during evaluation
+```gamma error
+TOO_BIG :: 200u8 + 100u8        // error: u8 overflow, caught during evaluation
 ```
 
 ## Where compile-time evaluation happens
@@ -62,7 +62,7 @@ It is *required* (and failure is a compile error) for:
 
 It is *opportunistic* for an immutable local `x :: e` whose initializer is a constant expression: it is evaluated at compile time if that succeeds within the step budget, and otherwise at run time without error. A failing check is still an error, because the same call would fail at run time.
 
-```gamma
+```gamma fragment
 LINE_MAX :: 256                          // an untyped constant, used as an array length
 
 lookup_demo :: fn() -> u32 {
@@ -97,7 +97,7 @@ A local that is *not* a constant expression (for example `n := square(x)` of a r
 
 Each required evaluation has a budget of evaluation steps (implementation-defined, and at least ten million per top-level declaration). A runaway loop is a compile error rather than a hang. A declaration that needs more can ask for it with an attribute:
 
-```gamma
+```gamma fragment
 #fuel(50_000_000)
 BIG_TABLE :: crc_table(0x04C11DB7)
 ```

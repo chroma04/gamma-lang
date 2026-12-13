@@ -81,7 +81,7 @@ Rule 2 has a convenient consequence for exits that go *past* the `with`: a `retu
 
 `k.cancel()` cancels the suspended fiber. Control switches to it, and its frames unwind from the point of suspension to the base of the fiber, running their `defer` and `errdefer` statements, exactly like an `esc` exit. Then control returns to the clause. This is how a handler abandons work without leaking whatever the work had acquired:
 
-```gamma
+```gamma fragment
 Budget :: effect {
     tick: ctl(),
 }
@@ -141,7 +141,7 @@ A single fiber is enough for generators and cooperative sub-tasks. A scheduler n
 
 The specification's own example is a cooperative round-robin scheduler. This is a trimmed version of it, as a sketch, and you do not have to write it yourself: the standard library module `std/fiber` provides it (see the [standard library reference](../std.md)), with `Sched`, `Scheduler`, `scheduler()`, a typed `spawn(f, arg, stack)` (the type of `arg` is inferred) and the same `yield_now` and `join`. Reading the sketch is still the best way to see how the pieces fit. In it, `Queue`, `new_scheduler`, `next` and `spawn_task` stand for code that `std/fiber` contains (a queue of ready continuations from `std/collections/deque`, and a start-up wrapper that ends the task with `exit`). Assume a `Queue(T)` that has a `push` method and needs no effects, and that `next` removes and returns a ready continuation.
 
-```gamma
+```gamma fragment
 Sched :: effect {
     yield_now: ctl(),
     spawn: ctl(entry: ^fn(arg: rawptr) -> never needs Sched, arg: rawptr, stack: []u8),
@@ -193,7 +193,7 @@ Several points of the design show up here:
 
 A program using it hands the scheduler a main stack, spawns tasks, and `join`s them. Because the `with` cannot complete while a task is suspended, `join` is what keeps it alive:
 
-```gamma
+```gamma fragment
 Counter :: struct { ticks: u32 = 0 }
 
 worker :: fn(c: ^Counter) needs Sched {
@@ -223,7 +223,7 @@ In this sketch a task can perform only `Sched`, because the type of `spawn`'s en
 
 `Clock.sleep` blocks the whole thread, scheduler included. `fiber.sleep(d)` and `fiber.sleep_until(deadline)` suspend only the calling task, so the others keep running:
 
-```gamma
+```gamma fragment
 nap :: fn(j: ^Job) needs fiber.Sched(Clock) + Clock + Out {
     fiber.sleep(time.ms(j.millis)); // `E` is taken from the caller's Sched(Clock)
     print("{} is up\n", j.name)
@@ -238,7 +238,7 @@ Tasks that sleep list `Clock` among the effects of their scheduler (`Sched(Clock
 
 An iterator (a function that performs `Yield(T)`) pushes its values at a `for` loop, so two iterators cannot be advanced alternately with it. `std/fiber/generator` runs an iterator on a fiber of its own and lets you *pull* values with `next()`:
 
-```gamma
+```gamma fragment
 gen :: import "std/fiber/generator"
 
 merge :: fn(a, b: ^gen.Generator(u32, Out)) needs gen.Pull(u32, Out) + Out {
@@ -261,7 +261,7 @@ To `return` or `break` out of the consumer's code, write the scope yourself with
 - A fiber stack is just a slice you supply: a static array, a slice of a larger array, or memory from an allocator. `@min_stack` is the smallest stack the implementation supports.
 - `@stack_size(f)` is a compile-time upper bound on the stack a call of the named function `f` needs, including everything it calls and the reserve described below, and never less than `@min_stack`. A stack of that size is enough for a fiber that runs `f`:
 
-  ```gamma
+  ```gamma fragment
   // Enough for a fiber made by `@fiber(task_entry, …)`, whatever `task_entry` calls.
   task_stack: [@stack_size(task_entry)]u8 = ---
   ```

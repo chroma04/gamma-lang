@@ -57,7 +57,7 @@ These 32 words are keywords everywhere and cannot name anything: `and` `break` `
 
 Within a function, a local may not reuse the name of another local or parameter that is in scope. Nested blocks do not get a fresh start:
 
-```gamma
+```gamma error
 bad :: fn(n: u32) -> u32 {
     n := n + 1;                    // error: `n` is already a parameter
     total := 0;
@@ -85,7 +85,7 @@ A local *may* reuse a name from outside the function: a top-level name, an impor
 
 `x: T = ---` declares a variable without initializing it:
 
-```gamma
+```gamma fragment
 buf: [256]u8 = ---
 ```
 
@@ -150,7 +150,7 @@ unicode :: "caf\u{e9}"
 raw     :: `C:\dir\file`          // no escapes
 multi   :: `first line
 second line`
-cstr    :: c"for C functions"     // a cstring, NUL-terminated
+cstr :: c"for C functions"     // a cstring, NUL-terminated
 ```
 
 A `string` is a `[]const u8` slice of UTF-8 bytes in read-only static memory. A regular string literal is *not* NUL-terminated; a `c"..."` literal is. Adjacent literals are never concatenated, so a missing comma in a list of strings is an error rather than a silent bug.
@@ -177,10 +177,12 @@ index_demo :: fn(items: []const u8) -> usize {
 
 If nothing constrains a literal, it falls back to `i32` (integers), `f64` (floats), or `usize` (anything that counts or positions: range bounds, array lengths, indexes, slice bounds and shift amounts). The order of statements does not matter. What never happens is a silent conversion: the variable gets exactly one type, and a literal that does not fit it is an error.
 
-```gamma
-big: u8 = 256         // error: 256 does not fit u8
-x: i32 = 3.0          // error: a float literal never has an integer type
-y: f32 = 3            // fine: 3 converts exactly
+```gamma error
+literals :: fn() {
+    big: u8 = 256;          // error: 256 does not fit u8
+    x: i32 = 3.0;           // error: a float literal never has an integer type
+    y: f32 = 3              // fine: 3 converts exactly
+}
 ```
 
 ### Untyped constants
@@ -213,7 +215,7 @@ The range of an integer type is available as `@min_value(T)` and `@max_value(T)`
 
 **There are no implicit conversions between numeric types in expressions.** Binary operators need operands of the identical type. Lossless *widening* happens only at coercion sites: initialization, assignment, argument passing, return, and the like.
 
-```gamma
+```gamma error
 widen :: fn() -> u16 {
     a: u8 = 200;
     b: u16 = a;               // ok: coercion site, widening u8 -> u16

@@ -327,7 +327,7 @@ The top level of a file, and the bodies of `foreign` blocks and top-level `when`
 
 - A **module** is a directory. Every `.gm` file directly inside the directory belongs to the module; subdirectories are separate modules, and a directory without `.gm` files is not a module. All files of a module share one top-level namespace, and the order of files and of declarations within them has no meaning.
 - A **package** is a directory tree containing a `gamma.toml` manifest at its root. The manifest names the package and lists its dependencies, each as a name mapped to a source location and version. The manifest format is implementation-defined, except as stated here; the reference implementation's is described in chapter 15 of the guide (`docs/guide/15-packages.md`).
-- The **root module** of a program is the module named on the compiler's command line. (The reference implementation also accepts a single `.gm` file there, which then forms a module by itself.) It must declare `main` (§3.7). A library has no `main`.
+- The **root module** of a program is the module named on the compiler's command line. (The reference implementation also accepts a single `.gm` file there, which then forms a module by itself.) It must declare `main` (§3.7). A library has no `main`; a tool that only checks a root module without `main` (the reference implementation's `gamma check`) checks it as a library, with its tests (§3.8).
 
 ### 3.2 Imports
 

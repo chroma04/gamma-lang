@@ -12,19 +12,14 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 ## Prioritized backlog
 
 ### Testing & robustness
-- **Sanitized compiler on the conformance suite:** `GAMMA_TEST_COMPILER=<gamma built with
-  -fsanitize=address> ASAN_OPTIONS=detect_leaks=0 tools/test.sh conformance/` fails 11:
-  interpreter fiber tests trap "stack overflow" (ASan frames outgrow the VM's fiber stacks),
-  `check/comptime_deep_recursion` loses its diagnostic, `std_alloc_huge` needs
-  `allocator_may_return_null=1`, stderr goldens of overflow tests. Fix, then add to the
-  `asan` job in `release.yml` (today it only has the sanitized compiler build itself).
-- **Guide chapter code checks:** `tests/harness/doc_examples/doc_examples.gm` (`CHECKED_DOCS`)
-  currently verifies `docs/primer.md` and `docs/guide/for-*.md`, not the numbered guide
-  chapters (~240 blocks). Tag fragments `gamma fragment` or add chapter preludes so they can
-  join `CHECKED_DOCS`.
-- **Differential testing coverage:** extend `tools/difftest/` generator for newer constructs
-  and extend `tools/difftest/memory` oracle whenever §15.6/§15.7 dead-value rules grow
-  (struct field paths, `#tied` results, returns, `try`/`or`, params).
+- **Guide fragments:** ~60 `gamma fragment` blocks in `docs/guide/` stay unchecked because
+  they use an earlier block's declarations (`first_even`, `parse_u16`, `Shape`, `Log`, ...).
+  A "continues the previous block" kind in `doc_examples.gm` would let them type-check.
+- **Differential testing coverage:** areas covered: generics, strings, effects, fibers,
+  memory, enums (`program/enums.gm`). Not yet: `#bits` structs, `#simd`/`#vec`, slices of
+  structs, labeled loops, `defer` ordering across `try`. Extend the `memory` oracle whenever
+  §15.6/§15.7 dead-value rules grow. New areas pick on/off with their own `rng.new(seed ~ K)`
+  so other seeds keep their programs.
 
 ### Generics gaps (found by stress tests; reported, not crashes)
 - **Computed compile-time arguments:** `Inner(N + 1)` in a field type and `rec(n - 1)` in a
@@ -57,8 +52,7 @@ Delete items when finished (`git log` records history). Keep items concrete and 
   safe to apply in `lib/core/map.gm` once the refreshed seed is committed).
 
 ## Open bugs
-- **Duplicate generic-body check errors (unreproduced):** if a check error prints multiple
-  times, inspect `compiler/check/program.gm` `mono_expr` for per-instance re-checking.
+- *(none known)*
 
 ## Allowed backend differences
 - `print("{}", bytes)` on `[]u8` writes raw bytes (§21.6.1).

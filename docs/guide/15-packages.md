@@ -268,7 +268,7 @@ module shapes
 
 The diagnostics are those of declarations: an unknown type in a signature, a cycle between declarations, a duplicate field. Errors in function bodies are left to `gamma check`.
 
-`gamma tir` checks the whole program, as `gamma check` does, and, if there are no errors, prints the typed form the checker produces for every function outside the core library, in source order. Each function shows its parameters and locals, its return type and effects, then its body, one expression per line with its type; names are resolved, operators are typed, implicit conversions and literal types are explicit. A root module without `main` is checked as a library, the way `gamma test` checks it:
+`gamma tir` checks the whole program, as `gamma check` does, and, if there are no errors, prints the typed form the checker produces for every function outside the core library, in source order. Each function shows its parameters and locals, its return type and effects, then its body, one expression per line with its type; names are resolved, operators are typed, implicit conversions and literal types are explicit. A root module without `main` is checked as a library, the way `gamma check` and `gamma test` check it:
 
 ```text
 $ cat square.gm

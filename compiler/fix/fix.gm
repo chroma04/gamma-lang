@@ -161,7 +161,8 @@ pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + 
                 s.resolve_ambient();
                 if m? := l.load_root(path) {
                     s.resolve_declarations();
-                    check.check_program(&s, m, false)
+                    // A root without `main` is a library, checked with its tests.
+                    check.check_program(&s, m, l.lookup(m, "main") is null)
                 }
             }
             ok := not diags.has_errors();

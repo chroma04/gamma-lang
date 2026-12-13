@@ -28,7 +28,7 @@ largest :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
 
 Because `T` names a type inside the body, no local, parameter or loop variable there may be called `T`. The same rule applies to every type visible at that point: the predeclared ones (`u8`, `string`, and every sized integer name such as `u24`), top-level types and aliases, and the other type parameters. Functions and constants may still be hidden by a local, but a type may not.
 
-```gamma
+```gamma error
 f :: fn(T: type, x: T) {
     T := 3                         // error: `T` names a type; a local may not have the name of a type
 }
@@ -36,7 +36,7 @@ f :: fn(T: type, x: T) {
 
 Calls usually omit the type arguments, because they can be **inferred** from the value arguments:
 
-```gamma
+```gamma fragment
 generic_demo :: fn(scores: []const i32) -> i32 {
     p: i32 = 1;
     q: i32 = 2;
@@ -57,7 +57,7 @@ The rules are short and strict (§16.2, §11.3):
 - A function literal argument is checked after the others, so its parameter types can come from them. In `count_if(scores, fn(s) => s >= cutoff)` below, `s` has the element type of `scores`.
 - Named arguments may stand anywhere in the argument list; the positional ones bind, in order, the parameters that no named argument names and that are not inferable. By convention the named type arguments come first: `swap_values(T: i32, &p, &q)`.
 
-```gamma
+```gamma error
 pair_max :: fn(T: type, a, b: T) -> T where Ord(T) => if a > b { a } else { b }
 
 mistakes :: fn(x: u8, y: u16) {
@@ -178,7 +178,7 @@ stack_demo :: fn() needs Out {
 Observe three things.
 
 - `const N: usize` is a **compile-time value parameter**. It is declared like any parameter, with `const` in front, its argument must be a constant expression, and each distinct value produces its own instantiation. Inside the body it is a constant, so it can size arrays. When it appears in the type of another parameter (as `N` does in `s: ^Stack(T, N)`), it is inferable like a type parameter.
-- Because the body is checked once, without knowing `N`, an array length in it is either the parameter itself or plain `usize` arithmetic on such parameters and constants: `[N]T`, `[N + 1]T` and `[R * C]T` are fine, `[@size_of(T)]u8` is an error. Lengths are compared as written (`[A + B]T` and `[B + A]T` are different types, as are `[N + N]T` and `[2 * N]T`; only constant subexpressions are folded), and each instantiation computes them, so `[N - 1]T` with `N = 0` is a compile error where it is instantiated. Such an array is built with `[N]T(fill: x)` or `---`, since a list of elements cannot be counted against an unknown length.
+- Because the body is checked once, without knowing `N`, an array length in it is either the parameter itself or plain `usize` arithmetic on such parameters and constants: `[N]T`, `[N + 1]T` and `[R * C]T` are fine, `[@size_of(T)]u8` is an error. Lengths are compared as written (`[A + B]T` and `[B + A]T` are different types, as are `[N + N]T` and `[2 * N]T`; only constant subexpressions are folded), and each instantiation computes them, so `[N - 1]T` with `N = 0` is a compile error where it is instantiated. Such an array is built with `[N]T(..x)` or `---`, since a list of elements cannot be counted against an unknown length.
 
 ```
 concat :: fn(const A, B: usize, x: [A]u8, y: [B]u8) -> [A + B]u8 {
@@ -268,7 +268,7 @@ The outer loop handles the `Yield(u32)` of `0..times`, but only for that source 
 
 Because generic bodies are checked once, which handler a `yield` reaches must not depend on what `T` turns out to be. The rule: two instantiations of the same effect that meet (in one effect set, or one performed inside a `with` handling the other) must be identical or *provably* different. `Yield(i32)` and `Yield(u8)` are provably different; `Yield(T)` and `Yield(u32)` are not, since `T` might be `u32`. So this is a compile error:
 
-```gamma
+```gamma error
 bad_sum :: fn(T: type, xs: []const T) -> u32 needs Yield(T) {
     total := 0u32;
     with (handler Yield(u32) { yield(v) => { total += v } }) {
@@ -318,7 +318,7 @@ This is how `std/fiber/channel`'s `send` and `recv` work in any task, whatever i
 
 When the same group of effects is written in many signatures, give it a name. A top-level binding whose value is an effect set is a **named effect set**, used in other sets like a parameter, and it can be the argument of an effect-set parameter:
 
-```gamma
+```gamma fragment
 Io :: Fs + Alloc + Err
 
 report :: fn(msg: string) needs Io + Clock {

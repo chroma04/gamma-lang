@@ -55,8 +55,7 @@ call_function :: fn(m: ^Machine, span: source.Span, f: u32, args: []const []u8, 
 
 /// Runs the body of function `f` in a new frame whose storage `store` holds the arguments.
 enter :: fn(m: ^Machine, span: source.Span, f: u32, info: ^FnInfo, store: []u8, env: ?^Frame, cx: u32, installing: ?struct { frame: ^Frame, label: u32 }, is_clause_lit: bool, dst: []u8) -> Flow!() needs Run {
-    marker: u8 = 0;
-    if m.depth >= MAX_DEPTH or (&marker).addr() < m.stack_floor { return !m.trap(span, "stack overflow") }
+    if m.depth >= MAX_DEPTH or sema.stack_position() < m.stack_floor { return !m.trap(span, "stack overflow") }
     if m.threads.list.len > 1 { try m.tick(span) }
     on_fiber := m.fiber_stack is not ~u64(0);
     if on_fiber and info.cost > m.fiber_stack and not m.fast() { return !m.trap(span, "stack overflow on a fiber stack") }

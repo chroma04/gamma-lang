@@ -165,7 +165,7 @@ A comma-separated list of patterns in a `for` head is a tuple pattern without pa
 
 `return` inside a loop body leaves the whole function, unwinding the iterator:
 
-```gamma
+```gamma fragment
 index_of_word :: fn(text, target: string) -> ?usize {
     i := 0;
     for w in words(text) {
@@ -180,7 +180,7 @@ index_of_word :: fn(text, target: string) -> ?usize {
 
 A call of an iterator is not a value: `parts := str.split(line, ",")` is an error. But a function can take an iterator and run it. Its parameter is a second-class function with `Yield(T)` in its effect set, and a call written as the argument is passed as `fn() => call`:
 
-```gamma
+```gamma fragment
 words := collect(str.fields(line))     // List(string)
 n := count(runes(text))                    // usize
 third := nth(str.split(row, ","), 2)       // ?string; stops the iterator there

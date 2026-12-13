@@ -138,7 +138,8 @@ jobs:
     # AddressSanitizer over the generated C and the runtime, whose fiber switches tell the
     # sanitizer which stack runs: every run test in every build mode with gcc and with
     # Clang (the `asan` lane), the runtime's own tests, and the compiler built with the
-    # sanitizer building itself. A report stops the program, so the test fails.
+    # sanitizer building itself and running the conformance suite, interpreter and
+    # compile-time evaluator included. A report stops the program, so the test fails.
     name: Address sanitizer (gcc, clang)
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -165,6 +166,16 @@ jobs:
           CFLAGS="$ASAN" LDFLAGS="$ASAN" target/bootstrap/gamma build compiler -o target/asan-gamma
           target/asan-gamma build compiler -o target/asan-built-gamma
           target/asan-built-gamma version
+      - name: Conformance tests with the sanitized compiler
+        env:
+          GAMMA_TEST_COMPILER: ${{ github.workspace }}/target/asan-gamma
+          GAMMA_TEST_HARNESS: ${{ github.workspace }}/target/bootstrap/harness
+          GAMMA_STD: ${{ github.workspace }}/lib/std
+          GAMMA_RUNTIME: ${{ github.workspace }}/runtime
+          # Leaks aside, as above; `std_alloc_huge` asks the interpreter for more memory
+          # than the sanitizer's allocator gives, and expects `null` rather than a report.
+          ASAN_OPTIONS: detect_leaks=0:allocator_may_return_null=1
+        run: tools/test.sh conformance/
 
   publish:
     name: Publish the release

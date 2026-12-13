@@ -17,5 +17,9 @@ main :: fn() needs Out {
     wide: u16 = 255;
     print("{} {} {}\n", ?Byte(neg), ?Byte(wide), ?Byte(i64(1)));
     d := ?Dir(n) or .N;
-    print("{} {}\n", d, Dir(.E))
+    print("{} {}\n", d, Dir(.E));
+    // An integer computed by a branch keeps its type; a variant takes `Dir` from context.
+    up := n > 2;
+    print("{} {}\n", ?Dir(if up { 1i32 } else { 9i32 }), ?Dir(match up { true => 7u8, false => 0u8 }));
+    print("{} {} {}\n", ?Dir(.S), ?Dir(if up { .W } else { .N }), ?Dir(d))
 }

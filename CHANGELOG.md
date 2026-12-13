@@ -80,17 +80,43 @@ Versions and what each kind of change means are described in
   rather than a nominal type, with measurements.
 - **Tightened `docs/primer.md`** (`gamma primer`) into a compact reference for coding agents.
 
+### Tooling
+
+- **`gamma check` checks a library.** A root module without `main` is checked as a library,
+  with its tests, as `gamma tir` and `gamma test` check it, instead of failing because it has
+  no `main`; `gamma fix` does the same. `build` and `run` still require `main`.
+
 ### Testing
 
+- **The guide's code is checked.** The `doc_examples` suite checks the code blocks of every
+  chapter of `docs/guide/`: programs run through both back ends, blocks without `main`
+  type-check as libraries, and error examples must fail on their `// error:` lines. This
+  found and fixed a use-after-free example that the compiler rejects, a wrong comment on
+  pattern alternatives, and unformatted blocks.
+- **Differential testing of enums and tags.** `tools/difftest` generates simple enums with
+  explicit, sparse tags, their conversions to and from integers, enum-indexed arrays,
+  `match` on integers (ranges, alternatives, guards) and on enums, compile-time value
+  parameters and `=>` loop bodies.
 - **AddressSanitizer lane.** The `asan` lane of the `lanes` suite (`GAMMA_TEST_LANE=asan`)
   builds every run test with `-fsanitize=address` and leak checking; the release workflow
   runs it with gcc and Clang, with the runtime's own tests and a sanitized compiler building
   itself, before it publishes. The runtime tells the sanitizer of each fiber switch, so
   fibers on any stack are checked without false reports. `//! asan: skip <reason>` leaves
-  out a test (stack-overflow traps, which the sanitizer reports itself).
+  out a test (stack-overflow traps, which the sanitizer reports itself). The sanitized
+  compiler also runs the whole `conformance` suite, its interpreter and compile-time
+  evaluator included.
 
 ### Fixed
 
+- **Stack-depth checks of the interpreter and the compile-time evaluator under
+  AddressSanitizer.** They measured the stack by the address of a local, which the
+  sanitizer's use-after-return checks move to a heap-allocated "fake stack": deep
+  compile-time recursion crashed a sanitized compiler instead of reporting a stack
+  overflow. They now read the frame address, which also speeds up interpreted calls
+  (recursive `fib` in `gamma run --backend=interp`: 2.8× faster).
+
+- **`?E(x)` of an `if` or `match`.** With an integer computed by branches, each branch got
+  "expected `E`"; only an operand that names a variant (`.V`) now takes `E` from context.
 - **Compile-time value parameters of float, struct, tuple and array types.** A generic
   body that used one, as `clamp :: fn(const lo, hi: f32, n: f32) -> ?Clamped(lo, hi)`
   does, stopped both back ends with "an expression left over from generic checking".

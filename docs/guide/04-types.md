@@ -21,7 +21,7 @@ arrays_demo :: fn() needs Out {
 }
 ```
 
-Array constructors are calls on the array type: `[N]T(e1, ..., eN)` with exactly `N` elements, `[_]T(...)` to infer `N`, `[N]T(fill: x)` to repeat one value, and `[N]T(..t)` to spread a tuple. An array spreads too: `(T, T, T)(..a)` is the tuple of its three elements. The length is `a.len`, a constant. `a[i]` is bounds-checked (`i` must be an unsigned integer), and `a.get(i)` gives an optional instead of trapping:
+Array constructors are calls on the array type: `[N]T(e1, ..., eN)` with exactly `N` elements, `[_]T(...)` to infer `N`, `[N]T(..x)` to repeat one value, and `[N]T(..t)` to spread a tuple. An array spreads too: `(T, T, T)(..a)` is the tuple of its three elements. The length is `a.len`, a constant. `a[i]` is bounds-checked (`i` must be an unsigned integer), and `a.get(i)` gives an optional instead of trapping:
 
 ```gamma
 third :: fn(a: [4]i32) -> i32 => a.get(2) or 0
@@ -46,7 +46,7 @@ vectors_demo :: fn() needs Out {
 }
 ```
 
-Arrays have no arithmetic (`a + b` on arrays is an error): use a vector, a math vector (below), or a loop. Comparing vectors works as for arrays: `a is b` is one `bool`, true when every pair of lanes is equal (so a `NaN` lane makes it false), and vectors can be hash map keys. Vectors are not ordered, so `<` is an error; the methods `.lanes_eq(w)`, `.lanes_ne(w)`, `.lanes_lt(w)`, `.lanes_le(w)`, `.lanes_gt(w)` and `.lanes_ge(w)` compare lane by lane and give a mask `#simd [N]bool`. A mask is not a condition: write `m.all()` or `m.any()`; `m.count()` counts the set lanes and `m.first()` gives the index of the lowest one, or `null`. A scalar is never spread over the lanes (`a * 2` is an error; write `a * F4(fill: 2)`), and integer lanes have no `/` or `%`, since no processor divides integer lanes in one instruction. `F4.load(xs[i..])` reads four floats from a slice and `v.store(out[i..])` writes them back; both check the slice is long enough. Integer lanes keep the checks of their scalar operators, so `+` traps on overflow in Debug and Checked builds; `+%` wraps and `+|` saturates. The scalar methods `abs`, `min`, `max`, `sqrt`, `trunc`, `round`, `floor`, `ceil` and `sat` work lane by lane, with the same checks: `F4(1.5, -2.5, 3, 4).round(i32)` is a `#simd [4]i32`. `v.shuffle(2, 3, 0, 1)` picks lanes by constant index, and `a.shuffle(b, 0, 4, 1, 5)` picks from the lanes of `a` followed by those of `b`, here interleaving their first halves. Vectors of bytes can also pick lanes by indices known only at run time: `v.swizzle(idx)`, with `idx` a `#simd [N]u8`, gives `v[idx[i]]` in lane `i`, and 0 where the index is `N` or more. For 16 lanes it is one instruction on x86 processors with SSSE3 (build with `CFLAGS=-mssse3` or a later `-march`) and a loop elsewhere.
+Arrays have no arithmetic (`a + b` on arrays is an error): use a vector, a math vector (below), or a loop. Comparing vectors works as for arrays: `a is b` is one `bool`, true when every pair of lanes is equal (so a `NaN` lane makes it false), and vectors can be hash map keys. Vectors are not ordered, so `<` is an error; the methods `.lanes_eq(w)`, `.lanes_ne(w)`, `.lanes_lt(w)`, `.lanes_le(w)`, `.lanes_gt(w)` and `.lanes_ge(w)` compare lane by lane and give a mask `#simd [N]bool`. A mask is not a condition: write `m.all()` or `m.any()`; `m.count()` counts the set lanes and `m.first()` gives the index of the lowest one, or `null`. A scalar is never spread over the lanes (`a * 2` is an error; write `a * F4(..2)`), and integer lanes have no `/` or `%`, since no processor divides integer lanes in one instruction. `F4.load(xs[i..])` reads four floats from a slice and `v.store(out[i..])` writes them back; both check the slice is long enough. Integer lanes keep the checks of their scalar operators, so `+` traps on overflow in Debug and Checked builds; `+%` wraps and `+|` saturates. The scalar methods `abs`, `min`, `max`, `sqrt`, `trunc`, `round`, `floor`, `ceil` and `sat` work lane by lane, with the same checks: `F4(1.5, -2.5, 3, 4).round(i32)` is a `#simd [4]i32`. `v.shuffle(2, 3, 0, 1)` picks lanes by constant index, and `a.shuffle(b, 0, 4, 1, 5)` picks from the lanes of `a` followed by those of `b`, here interleaving their first halves. Vectors of bytes can also pick lanes by indices known only at run time: `v.swizzle(idx)`, with `idx` a `#simd [N]u8`, gives `v[idx[i]]` in lane `i`, and 0 where the index is `N` or more. For 16 lanes it is one instruction on x86 processors with SSSE3 (build with `CFLAGS=-mssse3` or a later `-march`) and a loop elsewhere.
 
 Byte scanning is where vectors pay off most often: load sixteen bytes as a `#simd [16]u8`, compare them with a filled vector, and take the mask's `first()` set lane, finishing the last few bytes one at a time. (The core `index_of` on a slice of bytes, or of any one-byte type, already does this 32 bytes at a time.) `std/str`'s `find` tests sixteen starting positions at once by the needle's first and last byte, and `std/json` skips sixteen bytes of a string at a time while none needs escaping. Two lessons from both: measure, since a vector test that usually fails within the first few bytes (as when comparing the candidates of a compressor's match search) costs more than the scalar loop it replaces; and after a vector test fails, go on byte by byte for a whole vector's width before testing again, or the bytes just before a stop each pay for a failed test.
 
@@ -72,7 +72,7 @@ math_vec_demo :: fn() needs Out {
 }
 ```
 
-Construct and index it like an array; `is` compares whole vectors, and `Vec3(xs)` and `[3]f32(v)` convert to and from an array. The operators `+ - *` and `/` (and the others the element type has, with the same overflow checks per element) take two vectors of one type; `*` and `/` also take a scalar, so `2 * d` scales every element. There is no `v + 1`: adding a scalar to every element is rarely what a formula means, and writing `v + Vec3(fill: 1)` says so. The methods are `dot`, `cross` (three elements), `norm` (float elements), and `min`, `max` and `abs` element by element. A math vector is not ordered (`<` is an error) and has none of the array methods.
+Construct and index it like an array; `is` compares whole vectors, and `Vec3(xs)` and `[3]f32(v)` convert to and from an array. The operators `+ - *` and `/` (and the others the element type has, with the same overflow checks per element) take two vectors of one type; `*` and `/` also take a scalar, so `2 * d` scales every element. There is no `v + 1`: adding a scalar to every element is rarely what a formula means, and writing `v + Vec3(..1)` says so. The methods are `dot`, `cross` (three elements), `norm` (float elements), and `min`, `max` and `abs` element by element. A math vector is not ordered (`<` is an error) and has none of the array methods.
 
 Matrices and quaternions are not built in. They are library types, ordinary structs of math vectors with functions, since the language only defines the operators that cost a handful of scalar operations.
 
@@ -129,7 +129,7 @@ soa_demo :: fn() needs Alloc + Out {
 
 `ps[i]` is the whole element: reading it gathers the fields into a `Particle`, and assigning to it stores each field in its column. `ps[i].pos` is one field of one element, an ordinary place you can read, assign and take the address of. The element as a whole has no address, since it is not stored anywhere in one piece, so `&ps[i]` is an error. `ps.pos` is the whole column: a `[]V2` for a slice, or the array `[N]V2` itself for `#soa [N]Particle`.
 
-A `#soa [N]S` array works like an array (`#soa [4]Particle(fill: p)`, `a[1..3]`, `&a` passes it as a `#soa []S`), and a `#soa []S` like a slice; `T.make(n)` allocates one and `s.free()` releases it. `for p in ps` gathers each element in turn. `dst.copy_from(src)` copies one `#soa` into another of the same length, a column at a time, and the two may overlap. `is` compares elements, and a `#soa` is not ordered.
+A `#soa [N]S` array works like an array (`#soa [4]Particle(..p)`, `a[1..3]`, `&a` passes it as a `#soa []S`), and a `#soa []S` like a slice; `T.make(n)` allocates one and `s.free()` releases it. `for p in ps` gathers each element in turn. `dst.copy_from(src)` copies one `#soa` into another of the same length, a column at a time, and the two may overlap. `is` compares elements, and a `#soa` is not ordered.
 
 Generic code can take a `#soa []T` of a type parameter. It does not know `T`'s fields, so it works with whole elements and with the shape: `a[i]`, `a[i] = x`, `a.len`, slicing, `for`, `copy_from`, `make` and `free`. Each instantiation checks that its `T` is a struct `#soa` can store:
 
@@ -249,7 +249,7 @@ Window :: struct {
 
 `S(...)` constructs a struct, and the arguments are **named**. Fields you leave out take their defaults; a field with no default must be supplied. `..e` spreads all the fields of another struct or a named tuple, and an explicit field after it overrides:
 
-```gamma
+```gamma fragment
 structs_demo :: fn() needs Out {
     v := Vec2(x: 1.5, y: -2);
     w := Window(title: "main");                   // size and open use defaults
@@ -360,7 +360,7 @@ Errno :: enum i32 { Ok = 0, Perm = 1, NoEnt = 2 }   // explicit tag type and val
 
 Construct a variant with `.Name(payload)` when the enum type is known from context, or `Shape.Circle(1.0)` otherwise. A tuple payload's elements are written directly. Take values apart with `match`, `if pattern := e` or test them with `is`:
 
-```gamma
+```gamma fragment
 enums_demo :: fn(s: Shape) needs Out {
     unit_circle := Shape.Circle(1.0);
     box: Shape = .Rect(w: 2, h: 3);
@@ -386,7 +386,7 @@ Rules that differ from C:
 - `@variants(Dir)` is a constant array holding every variant of an enum in declaration order, so `for d in @variants(Dir)` visits them all and `@variants(Dir).len` counts them. `@variant_name(x)` gives the active variant's name as a `string` (`"E"` for `Dir.E`) for any enum, with or without payloads.
 - An enum with payloads is laid out as `{ tag, payload }`; a simple enum is just its tag.
 
-```gamma
+```gamma fragment
 errno_name :: fn(code: i32) -> string {
     e := ?Errno(code) or return "unknown";
     return match e {
@@ -401,11 +401,11 @@ errno_name :: fn(code: i32) -> string {
 
 Where C keeps a table indexed by an enumeration constant (`names[COLOR_COUNT]`), Gamma has `[E]T`: one element per variant of the enum `E`, indexed by `E` values. It is built by naming every variant, so an entry cannot be forgotten or listed against the wrong variant, and indexing it needs no bounds check:
 
-```gamma
+```gamma fragment
 NAMES :: [Dir]string(N: "north", E: "east", S: "south", W: "west")
 
 compass_demo :: fn() needs Out {
-    visits := [Dir]u32(fill: 0);
+    visits := [Dir]u32(..0);
     visits[.E] += 1;                               // `.E` is a `Dir`, from the index
     visits[turn_right(.E)] += 2;
     for d in @variants(Dir) { print("{}: {}\n", NAMES[d], visits[d]) }
@@ -496,7 +496,7 @@ Because there are no implicit numeric conversions in expressions, you convert on
 
 **`T(x)` is lossless or it does not compile.** It is permitted only when every value of the source *type* fits in `T`, regardless of what the compiler can prove about the actual value:
 
-```gamma
+```gamma fragment
 lossless_demo :: fn(a: u8, b: i16, flag: bool, d: Dir) {
     w := u32(a);            // u8 -> u32
     s := i32(b);            // i16 -> i32

@@ -577,7 +577,7 @@ main :: fn() -> time.ParseError!() needs Out + Clock {
     db: [10]u8 = ---;
     print("{}\n", time.format_date(time.add_months(d, 1), db[..]));  // clamps to the month's end
     dur: [time.DURATION_LEN]u8 = ---;
-    print("{}\n", time.format_duration(time.secs(3725) .plus(time.ms(500)), dur[..]));
+    print("{}\n", time.format_duration(time.secs(3725).plus(time.ms(500)), dur[..]));
     r := try time.parse_rfc3339("2024-05-17T11:30:00+02:00");         // converted to UTC
     print("{}\n", time.format_rfc3339(r, buf[..]))
 }

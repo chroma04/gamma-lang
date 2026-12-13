@@ -4,3 +4,5 @@
 .Again null .NoEnt
 null .Hi .Lo
 .W .E
+.E null
+.S .W .W

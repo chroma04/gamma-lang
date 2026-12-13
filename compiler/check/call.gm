@@ -613,7 +613,9 @@ construct_optional :: fn(cx: ^FnCx, t: Ty, inner: Ty, args: []const ast.Arg, spa
 enum_from_tag :: fn(cx: ^FnCx, t: Ty, e: Ty, x: ^const ast.Expr, span: source.Span) -> ?^Expr needs Load {
     tys := &cx.s.tys;
     uv := cx.s.union_variants(e) or return null;
-    v := cx.expr(x, e);
+    // Only an operand that names a variant needs `E` from context: an integer computed by
+    // an `if` or a `match` keeps the types of its branches.
+    v := cx.expr(x, if names_variant(x) { e } else { null });
     vt := cx.infer.resolve(cx.s, v.ty);
     literal := cx.infer.var_kind(tys, vt) is .Int;
     if not literal and not tys.is_integer(vt) {
@@ -646,6 +648,43 @@ tir_literal :: fn(e: ^Expr) -> bool => match e.kind {
     .Unary(_, operand) => tir_literal(operand),
     .Binary(_, lhs, rhs) => tir_literal(lhs) and tir_literal(rhs),
     _ => false,
+}
+
+/// Whether `e` gives its value through an implicit variant, `.V` or `.V(…)`, directly or
+/// as the value of a branch of an `if`, a `match` or a block.
+names_variant :: fn(e: ^const ast.Expr) -> bool => match e.kind {
+    .DotIdent(_) => true,
+    .Paren(inner) => names_variant(inner),
+    .Call(callee, _, _) => callee.kind is .DotIdent(_),
+    .Block(b) => block_names_variant(&b),
+    .If(i) => {
+        found := false;
+        for br in i.branches {
+            if block_names_variant(&br.block) { found = true }
+        }
+        if els? := i.else_ {
+            match els {
+                .Block(b) => { if block_names_variant(&b) { found = true } }
+                .Capture(_, body) => { if names_variant(body) { found = true } }
+            }
+        }
+        found
+    }
+    .Match(m) => {
+        found := false;
+        for arm in m.arms {
+            if names_variant(arm.body) { found = true }
+        }
+        found
+    }
+    _ => false,
+}
+
+/// Whether the last statement of `b`, its value, names a variant (`names_variant`).
+block_names_variant :: fn(b: ^const ast.Block) -> bool {
+    last := b.stmts.last() or return false;
+    .Expr(e) := last.kind else return false;
+    return names_variant(e)
 }
 
 /// `trap(msg)`.
