@@ -42,6 +42,15 @@ Always measure before and after. Never time while another build or test runs in 
     instead of `&marker` on a local: an addressed local in `vm_call`/`enter` forced the frame
     into memory. `gamma run --backend=interp` of recursive `fib(22)`: 121.7M -> 61.6M `Ir`
     (fib(31) 0.40 s -> 0.145 s); `check` of deep comptime recursion −5% `Ir`.
+  - Interp in-loop calls on fibers / with threads (`vm_enter_fast`: fiber budget in
+    `CallRec.cost`, thread turn counted inline): `--backend=interp` binarytrees 12 1.16 ->
+    0.38 s, fannkuch 8 0.68 -> 0.33 s, spectralnorm 150 0.43 -> 0.26 s. Float `#simd` binops
+    via `ops.float_lanes` (nbody 50k 0.77 -> 0.28 s; `vm_gen` dispatch is the rest).
+  - `source.add` line starts via SIMD `index_of` + 32-byte ASCII OR: `check compiler`
+    2,632M -> 2,577M `Ir`. Remaining front-end profile is flat: `regrow_raw` 5.5% (~1.3M
+    first allocations of small lists, ~105 Ir each, mostly checked-mode overhead), lexer ~8%.
+  - Cold self-build: 443 units, ~150 s of clang CPU (biggest unit 2.2 s), 44 s wall on 4
+    cores; the fixed 50 KB runtime header costs ~22 ms/unit, so splitting is not the cost.
 - **Measured and dropped (do not re-try without new evidence):**
   - Frame `memset` in interp; constants-as-immediates in VM; nested helper outlining;
     `#simd` deflate in `std/compress`; `rsqrt` via `vsqrtps + vdivps + Newton` in `n-body`
