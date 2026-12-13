@@ -478,7 +478,6 @@ zero :: fn(m: ^Machine, t: Ty, span: source.Span) -> Flow!Value needs Load {
         }
         .Adt(id, _) => match m.s.adts[id].kind {
             .Struct(def) => {
-                if def.bits is not null { return !m.unsupported(span, "`#bits` structs") }
                 out := list(Value);
                 for f in def.fields { out.push(try m.zero(f.ty, span)) }
                 return .Agg(new(tir.Agg(elems: out.items)))

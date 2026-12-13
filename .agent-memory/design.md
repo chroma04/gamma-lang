@@ -43,7 +43,11 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   `p?`/`p!` patterns; single bare-name pattern semantics; `const N: usize` compile-time value
   parameters; anonymous structs; type functions; `resume(k, v)`; `@target`.
 - **Compile-time value types (§16.5):** ints, floats, `bool`, simple enums, and arrays/
-  tuples/non-`#bits` structs of those; `string` and `^fn`/`?^fn` only as the whole type.
+  tuples/structs of those, plain `#bits` structs (keyed by the packed integer, `pack_bits`;
+  enum fields excluded since variant index is not the tag); `string` and `^fn`/`?^fn` only
+  as the whole type. Computed args (`f(N - 1)`) reuse `LenExpr`, so only `usize`.
+  Field defaults may name the struct's params: checked once with `scope_adt_params`
+  (`generic_default`), evaluated per instance (`instance_default`, cached by span+inst).
   Checked at the declaration (`comptime_type_problem` in `sema/generics.gm`). Keys are
   canonical bytes (`-0.0` = `0.0`, one NaN); `check/program.gm` `key_expr` rebuilds the TIR
   constant per instance and `sema` `key_text` registers how type names show it. `?P` infers

@@ -25,11 +25,16 @@ const_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) -> 
     return null
 }
 
-/// Checks the default value `d` of a field of type `ty`.
-check_default :: fn(s: ^Sema, module: usize, d: ^const ast.Expr, ty: Ty) needs Load {
+/// Checks the default value `d` of a field of type `ty` of struct `adt`.
+check_default :: fn(s: ^Sema, module: usize, adt: u32, d: ^const ast.Expr, ty: Ty) needs Load {
     if s.tys.is_error(ty) or s.const_check(module, d, ty) is not null { return }
-    // A default is evaluated once, where it is declared (§17.2), unless its type mentions
-    // a type parameter of the struct.
+    // The default of a field of a generic struct may name the struct's parameters: it is
+    // checked with them in scope, with the function bodies (§5.10).
+    if s.adts[adt].params.len > 0 {
+        s.pending_consts.push(PendingConst(module: module, init: d, ty: ty, adt: adt));
+        return
+    }
+    // A default is evaluated once, where it is declared (§17.2).
     if hook? := s.eval_hook and not s.tys.has_param(ty) {
         _ = hook(s, module, d, ty, "<default>", d.span);
         return

@@ -1,0 +1,22 @@
+// Defaults of fields of generic structs may name the struct's parameters; each instance
+// evaluates them (§5.10, §17.2).
+Buf :: struct(N: usize) { data: [N]u8 = [N]u8(..0), cap: usize = N, half: usize = N / 2, len: usize = 0 }
+Box :: struct(T: type) { x: ?T = null, size: usize = @size_of(T) }
+Pt :: struct { x: i32 = 1 }
+Holder :: struct(T: type, n: T) { v: T = n, p: Pt = (x: 5) }
+
+// In a generic body, the default is computed for the body's instance.
+filled :: fn(const N: usize) -> usize {
+    b := Buf(N + 1)();
+    return b.cap + b.data.len
+}
+
+main :: fn() needs Out {
+    b := Buf(4)();
+    c := Buf(4)(len: 2);
+    d := Buf(8)();
+    bx := Box(u32)();
+    h := Holder(i16, -3)();
+    print("{} {} {} {} {}\n", b.data.len, b.cap, b.half, c.len, d.cap);
+    print("{} {} {} {} {}\n", bx.x, bx.size, h.v, h.p.x, filled(3))
+}

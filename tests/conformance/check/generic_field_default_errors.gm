@@ -1,0 +1,17 @@
+//! stage: check
+// A default that names a generic struct's parameters is checked once, in the declaration,
+// and evaluated for each instance: one that fails is an error at the default (§5.10).
+Div :: struct(N: usize) { q: usize = 10 / N } //~ ERROR compile-time evaluation failed: division by zero
+Bad :: struct(T: type) { v: T = "s" } //~ ERROR expected `T`, found `string`
+Unknown :: struct(N: usize) { v: usize = M } //~ ERROR unknown name `M`
+
+Tag :: enum(u2) { A, B }
+Mixed :: #bits(u8) struct { t: Tag, n: u6 }
+Keyed :: struct(m: Mixed) { x: u8 } //~ ERROR a compile-time parameter cannot have the type `Mixed`
+
+main :: fn() {
+    a := Div(2)();
+    b := Div(0)();
+    c := Div(0)();
+    _ = a.q + b.q + c.q
+}

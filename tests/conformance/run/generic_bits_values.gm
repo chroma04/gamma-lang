@@ -1,0 +1,15 @@
+// Plain `#bits` structs as compile-time values (§16.5), keyed by their underlying integer.
+Mode :: #bits(u8) struct { level: u3, bias: i3, on: bool, _: u1 }
+Wide :: #bits(u16) struct { lo: Mode, hi: u8 }
+Tagged :: struct(m: Mode) { x: u8 }
+
+score :: fn(const m: Mode) -> i8 => i8(m.level) + i8(m.bias)
+total :: fn(const w: Wide) -> u8 => w.hi + u8(w.lo.level)
+
+main :: fn() needs Out {
+    a: Tagged((level: 1, bias: -2, on: true)) = (x: 3);
+    // Written another way, the same value is the same type.
+    b: Tagged(Mode(level: 1, bias: -2, on: true)) = a;
+    print("{} {} {}\n", b.x, score((level: 5, bias: -1, on: false)), total((lo: (level: 2, bias: 0, on: true), hi: 40)));
+    print("{}\n", @type_name(Tagged((level: 1, bias: -2, on: true))))
+}

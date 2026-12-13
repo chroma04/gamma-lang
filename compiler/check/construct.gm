@@ -350,21 +350,66 @@ construct_struct :: fn(cx: ^FnCx, ty: Ty, args: []const ast.Arg, span: source.Sp
 /// used: the literal itself for a numeric, `bool` or `null` literal of the field's
 /// type, else the default's value in static memory.
 field_default :: fn(cx: ^FnCx, id: u32, i: usize, ty: Ty) -> ?^Expr needs Load {
-    defaults := cx.s.adts[id].defaults;
+    s := cx.s;
+    defaults := s.adts[id].defaults;
     if i >= defaults.len or not defaults[i] { return null }
-    d := cx.s.field_default_expr(id, i) or return null;
-    // A default whose type mentions a type parameter of the struct is checked as an
-    // expression of the declared field type, not of the instance's.
-    tid := cx.s.tys.template(id);
-    if tid is not id {
-        if .Struct(def) := cx.s.adts[tid].kind {
-            if i < def.fields.len and cx.s.tys.has_param(def.fields[i].ty) {
-                v := check_const_expr(cx.s, cx.s.adts[id].module, d, def.fields[i].ty);
-                return v or error_expr(cx.s, d.span)
+    d := s.field_default_expr(id, i) or return null;
+    module := s.adts[id].module;
+    // The default of a field of a generic struct that names the struct's parameters, or
+    // whose type mentions one, is evaluated for each instance (§5.10).
+    tid := s.tys.template(id);
+    if tid is not id and not literal_default(d) {
+        .Struct(def) := s.adts[tid].kind else return error_expr(s, d.span);
+        if i >= def.fields.len { return error_expr(s, d.span) }
+        decl_ty := def.fields[i].ty;
+        ex := generic_default(s, tid, module, d, decl_ty) or return error_expr(s, d.span);
+        if depends_on_params(s, ex) or s.tys.has_param(decl_ty) { return instance_default(cx, id, tid, d, ex) }
+    }
+    return cx.default_value(module, d, ty)
+}
+
+/// Whether the default `d` is a literal that `default_value` takes as it is, whatever
+/// instance its struct is.
+literal_default :: fn(d: ^const ast.Expr) -> bool {
+    e := d;
+    while .Paren(inner) := e.kind { e = inner }
+    if .Unary(.Neg, x) := e.kind { e = x }
+    return e.kind in (.Int(_), .Float(_), .Bool(_), .Null)
+}
+
+/// The value, for instance `inst` of the generic struct `tid`, of the field default
+/// `d` that is checked as `ex` with the struct's parameters: in static
+/// memory when the instance is known, else the default's expression for the instance of
+/// the generic body being checked.
+instance_default :: fn(cx: ^FnCx, inst: u32, tid: u32, d: ^const ast.Expr, ex: ^Expr) -> ^Expr needs Load {
+    s := cx.s;
+    span := d.span;
+    if known? := s.instance_defaults.get((span, inst)) { return tir.clone_expr(known) }
+    args := s.adt_instance_args(inst) or return error_expr(s, span);
+    map := list(sema.Subst);
+    for j, p in enumerate(s.adts[tid].params) {
+        if j < args.len { map.push(sema.Subst(param: p, ty: args[j])) }
+    }
+    locals := list(tir.LocalDecl);
+    mc := MonoCx(map: map.items, fn_map: list(FnPair), handler_map: list(FnPair), span: span, copying: false, locals: &locals, erased: empty_slice(struct { param: u32, table: u32, text: u32 }), sites: null);
+    v := tir.clone_expr(ex);
+    mono_expr(s, &mc, v);
+    result := v;
+    // An instance with known arguments evaluates its default at compile time, as any
+    // default is (§17.2).
+    if not depends_on_params(s, v) and not s.tys.mentions_error(v.ty) {
+        if value? := evaluate(s, v, s.fuel) {
+            if s.const_id(span, v.ty) is null {
+                c := s.add_const(tir.ConstDef(name: "<default>", span: span, ty: v.ty, module: s.adts[inst].module, ast: d, expected: v.ty, fuel: s.fuel, init: v, state: .Done));
+                s.consts[c].cell = new(tir.Cell(v: value, is_static: true));
+                result = tir.mk(v.ty, .Const("<default>", span), span)
             }
+        } else {
+            result = error_expr(s, span)
         }
     }
-    return cx.default_value(cx.s.adts[id].module, d, ty)
+    s.instance_defaults.put((span, inst), result);
+    return tir.clone_expr(result)
 }
 
 /// The value of the default `d` (written in `module`) of type `ty`.
