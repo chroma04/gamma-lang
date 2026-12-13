@@ -67,15 +67,48 @@ pub add :: fn(sm: ^SourceMap, path_as_given, text: string) -> FileId needs Alloc
     // Source lines are rarely shorter than 16 bytes on average.
     starts.reserve(text.len / 16 + 1);
     starts.push(0);
-    // The bytes or-ed together: the text is ASCII if the top bit stays clear.
-    bits: u8 = 0;
-    for i, c in enumerate(text) {
-        bits |= c;
-        if c is '\n' { starts.push((i + 1).to(u32)) }
+    // The lines are found with the vectorized `index_of`, a line or two of 32 bytes at a
+    // time (a byte at a time took a sixth of loading a file).
+    at: usize = 0;
+    while i? := text[at..].index_of('\n') {
+        at += i + 1;
+        starts.push(at.to(u32))
     }
-    ascii := bits < 0x80;
+    ascii := ascii_bytes(text);
     sm.files.push(SourceFile(path: path, text: text, line_starts: starts, ascii: ascii));
     return (sm.files.len - 1).to(u32)
+}
+
+Bytes32 :: #simd [32]u8
+
+/// Whether every byte of `s` is below 0x80: the bytes or-ed together 32 at a time.
+ascii_bytes :: fn(s: []const u8) -> bool {
+    acc := Bytes32(..0);
+    i: usize = 0;
+    while i + 32 <= s.len {
+        acc = acc | Bytes32.load(s[i..]);
+        i += 32
+    }
+    if acc.lanes_ge(Bytes32(..0x80)).any() { return false }
+    for c in s[i..] {
+        if c >= 0x80 { return false }
+    }
+    return true
+}
+
+test "lines and ASCII are found across 32-byte blocks" {
+    a := arena.new();
+    defer a.deinit();
+    with a.allocator() {
+        sm := source_map();
+        id := sm.add("a.gm", "0123456789012345678901234567890123456789\nab\n\nlast");
+        f := sm.file(id);
+        expect_eq(f.line_starts.items, [_]u32(0, 41, 44, 45)[..]);
+        expect(f.is_ascii())
+    }
+    expect(not ascii_bytes("0123456789012345678901234567890123456789\xc3\xa9"));
+    expect(not ascii_bytes("01234567890123456789012345678901\xc3\xa9 and more after the block"));
+    expect(ascii_bytes(""))
 }
 
 /// The file with id `id`.
