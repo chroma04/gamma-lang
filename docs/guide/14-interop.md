@@ -149,9 +149,7 @@ Every function uses the target's C ABI unless told otherwise. `#callconv(.X)` pi
 
 The attribute goes on a top-level function, on a foreign member, or on a `^fn` type:
 
-```gamma
-c :: import "std/c"
-
+```gamma fragment
 // Gamma code that a Windows-ABI caller (a plugin host, say) calls back into.
 #export("plugin_add")
 #callconv(.Win64)
