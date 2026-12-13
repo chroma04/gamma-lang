@@ -241,6 +241,21 @@ pub scope_type_params :: fn(s: ^Sema, params: []const ParamInfo) -> ScopeMark ne
     return before
 }
 
+/// Brings the parameters of the generic struct, enum or union `adt` into scope, as its
+/// declaration has them.
+pub scope_adt_params :: fn(s: ^Sema, adt: u32) -> ScopeMark needs Alloc {
+    before := s.scope_mark();
+    for pid in s.adts[adt].params {
+        name := s.tys.param_name(pid);
+        if s.params[pid].kind is .Value(_) {
+            s.value_scope.push(ValueScoped(name: name, param: pid))
+        } else {
+            s.type_params.push(Scoped(name: name, ty: s.tys.param(pid)))
+        }
+    }
+    return before
+}
+
 pub unscope_type_params :: fn(s: ^Sema, before: ScopeMark) {
     s.restore_scope(before)
 }
@@ -560,7 +575,9 @@ comptime_type_problem :: fn(s: ^const Sema, ty: Ty, top: bool) -> ?Ty {
             if id in s.adts_in_progress { return null }
             match s.adts[id].kind {
                 .Struct(def) => {
-                    if def.bits is not null { return ty }
+                    // A `#bits` struct is keyed by its underlying integer, which takes
+                    // every field's value only when it is plain (§5.19).
+                    if def.bits is not null { return if s.is_plain(ty) { null } else { ty } }
                     for f in def.fields {
                         if bad? := s.comptime_type_problem(f.ty, false) { return bad }
                     }
@@ -583,7 +600,7 @@ comptime_type_problem :: fn(s: ^const Sema, ty: Ty, top: bool) -> ?Ty {
 /// of a compile-time value parameter.
 comptime_type_message :: fn(s: ^Sema, ty: Ty, bad: Ty) -> string needs Alloc {
     what: string = if bad is ty { "" } else { str.format(", which contains `{}`", s.show(bad)) };
-    return str.format("a compile-time parameter cannot have the type `{}`{}: it must be an integer, float, `bool` or simple enum type, an array, tuple or struct of those, `string`, or a function pointer `^fn(…)` or `?^fn(…)` (§16.5)", s.show(ty), what)
+    return str.format("a compile-time parameter cannot have the type `{}`{}: it must be an integer, float, `bool` or simple enum type, an array, tuple or struct of those, a plain `#bits` struct, `string`, or a function pointer `^fn(…)` or `?^fn(…)` (§16.5)", s.show(ty), what)
 }
 
 /// Writes plain value `v` of type `ty` to `out` (its size) in the target's layout, but
@@ -645,7 +662,11 @@ canonical_bytes :: fn(s: ^Sema, v: tir.Value, ty: Ty, out: []u8) -> bool needs L
             }
             .Adt(id, _) => {
                 .Struct(def) := s.adts[id].kind else return false;
-                if def.bits is not null { return false }
+                if def.bits is not null {
+                    raw := s.pack_bits(v, ty) or return false;
+                    for i in 0..out.len { out[i] = if i < 16 { (raw >> u128(i * 8)).wrap(u8) } else { 0 } }
+                    return true
+                }
                 offs := s.layout(ty).offsets;
                 for i, f in enumerate(def.fields) {
                     if i >= a.elems.len or not s.canonical_field(a.elems[i], f.ty, offs[i], out) { return false }
@@ -706,6 +727,7 @@ key_text :: fn(s: ^Sema, ty: Ty, b: []const u8, out: ^List(u8)) -> bool needs Lo
                 out.write(".{}", vs.variants[i].name);
                 return true
             }
+            if s.bits_struct_ty(ty) is not null { return s.bits_text(ty, key_raw(b), out) }
             fields := s.struct_fields(ty) or return false;
             out.extend(s.show(ty));
             out.push('(');
@@ -719,6 +741,89 @@ key_text :: fn(s: ^Sema, ty: Ty, b: []const u8, out: ^List(u8)) -> bool needs Lo
         }
         _ => return false,
     }
+    return true
+}
+
+/// The width in bits of a field of type `ty` of a plain `#bits` struct (§5.10.5): one
+/// for `bool`, `N` for `uN` and `iN`, the width of its integer for a `#bits` struct.
+pub bits_width :: fn(s: ^const Sema, ty: Ty) -> ?u32 {
+    t := s.bits_struct_ty(ty) or ty;
+    match s.tys.kind(t) {
+        .Bool => return 1,
+        .Int(_, w) => return u32(w),
+        _ => return null,
+    }
+}
+
+/// The low `w` bits set.
+pub bits_mask :: fn(w: u32) -> u128 => if w >= 128 { ~u128(0) } else { (u128(1) << u128(w)) - 1 }
+
+/// The underlying integer of the value `v` of the plain `#bits` struct `ty`: its fields
+/// packed from the least significant bit, padding as zeros (§5.10.5).
+pack_bits :: fn(s: ^Sema, v: tir.Value, ty: Ty) -> ?u128 needs Load {
+    fields := s.struct_fields(ty) or return null;
+    .Agg(a) := v else return null;
+    raw: u128 = 0;
+    at: u32 = 0;
+    for i, f in enumerate(fields) {
+        w := s.bits_width(f.ty) or return null;
+        if i >= a.elems.len or at + w > 128 { return null }
+        x: u128 = 0;
+        if f.name is not "_" {
+            match a.elems[i] {
+                .Bool(b) => { x = if b { 1 } else { 0 } }
+                .Int(n) => { x = n }
+                .Agg(_) => { x = s.pack_bits(a.elems[i], f.ty) or return null }
+                _ => return null,
+            }
+        }
+        raw |= (x & bits_mask(w)) << u128(at);
+        at += w
+    }
+    return raw
+}
+
+/// The integer that the little-endian key bytes `b` hold (up to 16 of them).
+pub key_raw :: fn(b: []const u8) -> u128 {
+    raw: u128 = 0;
+    for i, c in enumerate(b[..b.len.min(16)]) { raw |= u128(c) << u128(i * 8) }
+    return raw
+}
+
+/// The value of the field of type `ty` and width `w` held by the low bits of `raw`, as
+/// an integer: sign-extended for a signed integer field.
+pub bits_field_int :: fn(s: ^const Sema, ty: Ty, raw: u128, w: u32) -> bigint.Int needs Alloc {
+    x := raw & bits_mask(w);
+    v := bigint.from_u128(x);
+    if s.tys.is_signed_integer(ty) and w > 0 and (x >> u128(w - 1)) & 1 is 1 { v = v.sub(bigint.one().shl(u64(w))) }
+    return v
+}
+
+/// `key_text` for the plain `#bits` struct `ty` whose underlying integer is `raw`:
+/// `Mode(read: true, kind: 3)`, without the padding fields.
+bits_text :: fn(s: ^Sema, ty: Ty, raw: u128, out: ^List(u8)) -> bool needs Load {
+    fields := s.struct_fields(ty) or return false;
+    out.extend(s.show(ty));
+    out.push('(');
+    at: u32 = 0;
+    first := true;
+    for f in fields {
+        w := s.bits_width(f.ty) or return false;
+        x := (raw >> u128(at)) & bits_mask(w);
+        at += w;
+        if f.name is "_" { continue }
+        if not first { out.extend(", ") }
+        first = false;
+        out.write("{}: ", f.name);
+        if s.bits_struct_ty(f.ty) is not null {
+            if not s.bits_text(f.ty, x, out) { return false }
+        } else if s.tys.kind(f.ty) is .Bool {
+            out.extend(if x is 1 { "true" } else { "false" })
+        } else {
+            out.extend(show_int(s.bits_field_int(f.ty, x, w)))
+        }
+    }
+    out.push(')');
     return true
 }
 

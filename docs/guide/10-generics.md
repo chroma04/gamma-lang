@@ -178,7 +178,7 @@ stack_demo :: fn() needs Out {
 Observe three things.
 
 - `const N: usize` is a **compile-time value parameter**. It is declared like any parameter, with `const` in front, its argument must be a constant expression, and each distinct value produces its own instantiation. Inside the body it is a constant, so it can size arrays. When it appears in the type of another parameter (as `N` does in `s: ^Stack(T, N)`), it is inferable like a type parameter.
-- Because the body is checked once, without knowing `N`, an array length in it is either the parameter itself or plain `usize` arithmetic on such parameters and constants: `[N]T`, `[N + 1]T` and `[R * C]T` are fine, `[@size_of(T)]u8` is an error. Lengths are compared as written (`[A + B]T` and `[B + A]T` are different types, as are `[N + N]T` and `[2 * N]T`; only constant subexpressions are folded), and each instantiation computes them, so `[N - 1]T` with `N = 0` is a compile error where it is instantiated. Such an array is built with `[N]T(..x)` or `---`, since a list of elements cannot be counted against an unknown length.
+- Because the body is checked once, without knowing `N`, an array length in it is either the parameter itself or plain `usize` arithmetic on such parameters and constants: `[N]T`, `[N + 1]T` and `[R * C]T` are fine, `[@size_of(T)]u8` is an error. Lengths are compared as written (`[A + B]T` and `[B + A]T` are different types, as are `[N + N]T` and `[2 * N]T`; only constant subexpressions are folded), and each instantiation computes them, so `[N - 1]T` with `N = 0` is a compile error where it is instantiated. Such an array is built with `[N]T(..x)` or `---`, since a list of elements cannot be counted against an unknown length. The same arithmetic may compute a `usize` compile-time argument: a body or a field type can name `Inner(N + 1)` or call `sum(N - 1)`.
 
 ```
 concat :: fn(const A, B: usize, x: [A]u8, y: [B]u8) -> [A + B]u8 {
@@ -192,7 +192,7 @@ concat :: fn(const A, B: usize, x: [A]u8, y: [B]u8) -> [A + B]u8 {
 - Inside the type's own module, methods take the generic type as a pointer, `^Stack(T, N)`, with the type's parameters as their leading compile-time parameters. Method syntax skips those parameters, which is why `st.push(10)` works and `T` and `N` are inferred.
 - Two instantiations are the same type if every argument is the same: types are identical, values are `is`-equal.
 
-A value parameter is not limited to `usize`. It may have any integer, float, `bool` or simple enum type, an array, tuple or struct of those, `string`, or a function pointer type. A type can carry its bounds, for instance:
+A value parameter is not limited to `usize`. It may have any integer, float, `bool` or simple enum type, an array, tuple or struct of those, a plain `#bits` struct, `string`, or a function pointer type. A type can carry its bounds, for instance:
 
 ```
 Clamped :: struct(lo, hi: f32) { n: f32 }

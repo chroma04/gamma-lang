@@ -16,6 +16,15 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- **Computed compile-time arguments.** In a generic body, a `usize` argument of a compile-time
+  value parameter or a generic type may be computed from the body's `usize` parameters, by the
+  rules for computed array lengths: `Inner(N + 1)` in a field type, `sum(N - 1)` in a body.
+  Each instantiation evaluates it, and overflow is a compile error there (§16.5).
+- **Plain `#bits` structs are compile-time values**: `Tagged :: struct(m: Mode)` and
+  `fn(const m: Mode)` take one, keyed by its underlying integer (§16.5).
+- **Field defaults may name a generic struct's parameters**: `buf: [N]u8 = [N]u8(..0)`,
+  `cap: usize = N`. Such a default is checked once and evaluated for each instance (§5.10,
+  §17.2); before, it was a spurious "unknown name" error or reported as not supported.
 - **`?E(x)` replaces `E.from_tag(x)`.** An integer of any type becomes a simple enum through
   the conversion to the optional enum, `null` for a value that is not a tag. `gamma fix`
   rewrites `E.from_tag(x)`.

@@ -1,0 +1,21 @@
+// Compile-time `usize` arguments computed from a generic body's parameters (§16.5).
+Inner :: struct(N: usize) { xs: [N]u8 }
+Outer :: struct(N: usize) { next: Inner(N + 1), double: Inner(N * 2) }
+
+tri :: fn(const n: usize) -> usize => n * (n + 1) / 2
+both :: fn(const n: usize) -> usize => tri(n + 1) + tri(2 * n)
+shrink :: fn(const n: usize) -> Inner(n - 1) => (xs: [n - 1]u8(..7))
+
+// The same computed argument names the same type.
+grow :: fn(const n: usize) -> usize {
+    a: Inner(n + 1) = (xs: [n + 1]u8(..0));
+    b: Inner(n + 1) = a;
+    return b.xs.len
+}
+
+main :: fn() needs Out {
+    o: Outer(3) = (next: (xs: [4]u8(..0)), double: (xs: [6]u8(..1)));
+    s := shrink(5);
+    print("{} {}\n", o.next.xs.len, o.double.xs.len);
+    print("{} {} {}\n", both(3), s.xs.len, grow(2))
+}

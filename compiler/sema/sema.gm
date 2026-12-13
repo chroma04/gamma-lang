@@ -157,6 +157,9 @@ pub PendingConst :: struct {
     pub module: usize,
     pub init: ^const ast.Expr,
     pub ty: Ty,
+    /// For the default of a field of a generic struct, the struct, whose parameters the
+    /// default may name (§5.10).
+    pub adt: ?u32 = null,
 }
 
 /// A handler declaration `handler E for T needs A { … }` for a non-generic type (§12.6).
@@ -496,17 +499,24 @@ pub Sema :: struct {
     /// constant `name` declared at `span`: its id once evaluated, or `null` after
     /// reporting why not (installed by the body checker).
     pub eval_hook: ?^fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty, name: string, span: source.Span) -> ?u32 needs Alloc + Fs = null,
-    /// The length of an array given by the typed constant expression `e` (installed by
-    /// the body checker).
-    pub length_hook: ?^fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ArrayLen needs Alloc + Fs = null,
+    /// The value of the typed constant `usize` expression `e`, an array length or (with
+    /// `arg` set) a compile-time argument, which may be computed from compile-time value
+    /// parameters (installed by the body checker).
+    pub length_hook: ?^fn(s: ^Sema, module: usize, e: ^const ast.Expr, arg: bool) -> ArrayLen needs Alloc + Fs = null,
     /// The type of the constant expression `e`, for `@type_of(e)` (installed by the body
     /// checker).
     pub type_of_hook: ?^fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty needs Alloc + Fs = null,
     /// The array lengths computed from compile-time parameters, with where they are
     /// written, checked for each instantiation (§16.5).
-    pub len_exprs: List(struct { t: Ty, span: source.Span }),
+    pub len_exprs: List(struct { t: Ty, span: source.Span, arg: bool }),
     /// The messages of the static assertions checked for each instance (§17.7).
     pub deferred_asserts: List(?[]u8),
+    /// The defaults of fields of generic structs, by where they are written, checked once
+    /// with the struct's parameters in scope: `null` if one has errors (§5.10).
+    pub generic_defaults: hash_map.HashMap(source.Span, ?^tir.Expr),
+    /// The value of such a default that names the parameters, for each instance of the
+    /// struct (by default and instance).
+    pub instance_defaults: hash_map.HashMap((source.Span, u32), ^tir.Expr),
     /// The generic nested functions, declared like top-level ones, by id with their name.
     pub nested_generic: List(struct { fn_id: u32, name: ast.Ident }),
     /// The step budget of compile-time evaluations in the declaration being resolved
@@ -611,8 +621,10 @@ pub sema :: fn(l: ^load.Loader) -> Sema needs Alloc {
         const_ids: hash_map.hash_map((source.Span, Ty), u32),
         inst_defs: hash_map.hash_map(u32, tir.FnDef),
         checking: list(u32),
-        len_exprs: list(struct { t: Ty, span: source.Span }),
+        len_exprs: list(struct { t: Ty, span: source.Span, arg: bool }),
         deferred_asserts: list(?[]u8),
+        generic_defaults: hash_map.hash_map(source.Span, ?^tir.Expr),
+        instance_defaults: hash_map.hash_map((source.Span, u32), ^tir.Expr),
         nested_generic: list(struct { fn_id: u32, name: ast.Ident }),
         soa: hash_map.hash_map(u32, SoaInfo),
         soa_types: list(SoaMade),
