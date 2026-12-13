@@ -302,6 +302,7 @@ site_fill :: fn(m: ^Machine, s: ^CallSite, f: u32, info: ^FnInfo, callee: ^Code,
     s.out_size = n.size.to(u32);
     s.callee = callee;
     s.frame_size = us(info.frame_size);
+    s.cost = info.cost;
     return true
 }
 
@@ -310,7 +311,7 @@ site_fill :: fn(m: ^Machine, s: ^CallSite, f: u32, info: ^FnInfo, callee: ^Code,
 /// room in the scratch chunk).
 #inline
 vm_push_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^const CallSite, cx: u32) -> ?^CallRec {
-    if m.depth >= MAX_DEPTH or m.fiber_stack is not ~u64(0) or m.threads.list.len > 1 { return null }
+    if m.depth >= MAX_DEPTH { return null }
     callee := s.callee or return null;
     sc := &m.scratch;
     chunk := sc.chunks.ptr[sc.cur];
@@ -318,6 +319,7 @@ vm_push_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^const CallSite, cx
     top := ((base +% sc.top +% 7) & ~us(7)) -% base;
     head := (@size_of(CallRec) + 7) / 8 * 8;
     if top +% head +% s.frame_size > chunk.len { return null }
+    cost := m.vm_enter_fast(s.cost) or return null;
     b := (&chunk.ptr[top]).cast([^]u8);
     n := b.cast(^CallRec);
     frame := (&b[head]).cast([^]u64);
@@ -347,6 +349,7 @@ vm_push_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^const CallSite, cx
     n.ret_reg = s.ret_reg;
     n.buf = [8]u8(..0);
     n.mark = Mark(cur: sc.cur, top: sc.top);
+    n.cost = cost;
     n.dst = if s.out_kind is 0 { n.buf[0..s.out_size] } else if s.out_kind is 1 { fat(regs, usize(s.out_at))[0..s.out_size] } else { cur.dst };
     sc.top = top +% head +% s.frame_size;
     vm_consts(callee, frame);
@@ -407,7 +410,8 @@ vm_push_fn :: fn(m: ^Machine, cur: ^CallRec, pc: usize, f: u32, env: ?^Frame, ca
     info := m.fn_info(f);
     callee := info.vm or return null;
     first: usize = if self_ is null { 0 } else { 1 };
-    if args.len + first is not info.params.len or info.cost > sema.MAX_FRAME or m.depth >= MAX_DEPTH or m.fiber_stack is not ~u64(0) or m.threads.list.len > 1 { return null }
+    if args.len + first is not info.params.len or info.cost > sema.MAX_FRAME or m.depth >= MAX_DEPTH { return null }
+    cost := m.vm_enter_fast(info.cost) or return null;
     regs := cur.regs;
     mk := m.mark();
     // The storage stays aligned to 8 bytes after the record.
@@ -429,6 +433,7 @@ vm_push_fn :: fn(m: ^Machine, cur: ^CallRec, pc: usize, f: u32, env: ?^Frame, ca
     r.pc = 0;
     r.f = f;
     r.mark = mk;
+    r.cost = cost;
     if e? := env and callee.env_reg is not NO_REG { r.regs[callee.env_reg] = u64(e.addr()) }
     r.ret_reg = NO_REG;
     size := us(n.size);
@@ -453,6 +458,7 @@ vm_push_fn :: fn(m: ^Machine, cur: ^CallRec, pc: usize, f: u32, env: ?^Frame, ca
                         // The call made the general way reports it.
                         m.end_frame(fr);
                         m.release(mk);
+                        m.fiber_stack +%= cost;
                         return null
                     }
                 }
@@ -496,5 +502,38 @@ vm_hidden_addr :: fn(m: ^Machine, code: ^const Code, regs: [^]u64, l: u32, span:
 vm_pop :: fn(m: ^Machine, r: ^const CallRec) {
     m.scratch.cur = r.mark.cur;
     m.scratch.top = r.mark.top;
+    m.fiber_stack +%= r.cost;
     m.depth -%= 1
+}
+
+/// What `enter` does before a body runs, for a call made in the loop whose callee's frame
+/// costs `cost`: on a fiber, takes the cost from the fiber's stack, and with other threads,
+/// counts the call toward the running thread's turn (`tick`). Returns the cost taken (0
+/// outside fibers), or `null`, changing nothing, if the call has to be made the general
+/// way: the fiber's stack is too small for it (`enter` reports that) or the thread's turn
+/// is over (`enter` lets the others run).
+#inline
+vm_enter_fast :: fn(m: ^Machine, cost: u64) -> ?u64 {
+    on_fiber := m.fiber_stack is not ~u64(0);
+    if on_fiber and cost > m.fiber_stack { return null }
+    th := &m.threads;
+    if th.list.len > 1 {
+        if th.since_yield >= SLICE - 1 { return null }
+        th.since_yield += 1
+    }
+    if not on_fiber { return 0 }
+    m.fiber_stack -= cost;
+    return cost
+}
+
+/// For a loop's back edge run in the loop: counts the iteration toward the running thread's
+/// turn, as `tick` does; false, changing nothing, if the turn is over (`tick` lets the
+/// other threads run).
+#inline
+vm_tick_fast :: fn(m: ^Machine) -> bool {
+    th := &m.threads;
+    if th.list.len is 1 { return true }
+    if th.since_yield >= SLICE - 1 { return false }
+    th.since_yield += 1;
+    return true
 }

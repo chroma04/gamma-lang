@@ -613,7 +613,12 @@ every checked operation checked.
     body that needs a frame gets one from the
     pool when it is called, and its deferred statements, handlers and temporaries end
     when it returns or a flow leaves it (`vm_ret`, `vm_raise`), exactly as for a call
-    made the general way (`enter`): through fibers or with several threads.
+    made the general way (`enter`). On a fiber a call in the loop takes its frame cost
+    from the fiber's stack budget and gives it back when it returns, and with several
+    threads it counts toward the running thread's turn, as a loop's back edge does
+    (`vm_enter_fast`, `vm_tick_fast`); a call that would overflow the fiber's stack or end
+    the turn is made the general way, which reports the overflow or lets the other threads
+    run.
   - *Handler contexts.* The machine keeps the current handler context: a `with` records
     it, installs its handlers on top, and goes back to it when left, by its end, by a
     `break` out of it (from its body or from a clause), by a jump out of a loop around it,
