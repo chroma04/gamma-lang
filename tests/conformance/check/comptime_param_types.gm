@@ -1,0 +1,37 @@
+//! stage: check
+// The types a compile-time value parameter may have (§16.5).
+Mode :: enum { Fast, Slow }
+Shape :: enum { Dot, Line(f32) }
+Named :: struct { s: string }
+Flags :: #bits(u8) struct { a: u4, b: u4 }
+Pt :: struct { x, y: f32 }
+
+ok_int :: fn(const n: i64) -> i64 => n
+ok_float :: fn(const x: f32) -> f32 => x
+ok_enum :: fn(const m: Mode) -> Mode => m
+ok_struct :: fn(const p: Pt, const a: [2]Pt, const t: (u8, Mode)) -> f32 => p.x
+ok_string :: fn(const s: string) -> usize => s.len
+ok_fn :: fn(const f: ?^fn() -> i32) -> bool => f is null
+
+bad_ptr :: fn(const p: ^i32) {}             //~ ERROR cannot have the type `^i32`
+bad_slice :: fn(const s: []const i32) {}    //~ ERROR cannot have the type `[]const i32`
+bad_opt :: fn(const o: ?u8) {}              //~ ERROR cannot have the type `?u8`
+bad_union :: fn(const s: Shape) {}          //~ ERROR cannot have the type `Shape`
+bad_field :: fn(const n: Named) {}          //~ ERROR cannot have the type `Named`, which contains `string`
+bad_nested :: fn(const t: (u8, string)) {}  //~ ERROR which contains `string`
+bad_bits :: fn(const f: Flags) {}           //~ ERROR cannot have the type `Flags`
+
+Holder :: struct(n: Named) { k: i32 }       //~ ERROR which contains `string`
+Pointed :: struct(p: ^u8) { k: i32 }        //~ ERROR cannot have the type `^u8`
+
+// A parameter whose type is a type parameter is checked when it is bound.
+Boxed :: struct(T: type, d: T) { n: T }
+get :: fn(T: type, const d: T) -> T => d
+
+main :: fn() {
+    _ = Holder(Named(s: "x"))(k: 1);
+    _ = Pointed(null)(k: 1);
+    _ = get(T: f32, 1.5);
+    _ = get(T: Named, Named(s: "x"));          //~ ERROR cannot have the type `Named`, which contains `string`
+    _ = Boxed(?u8, 3)(n: 1)                   //~ ERROR cannot have the type `?u8`
+}

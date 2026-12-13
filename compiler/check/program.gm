@@ -123,6 +123,67 @@ find_pair :: fn(l: ^const List(FnPair), from: u32) -> ?u32 {
     return null
 }
 
+/// The constant of type `t` whose canonical bytes (`Sema.value_key`) are `bytes`: the
+/// argument of a compile-time value parameter of plain-data type (§16.5) as an
+/// expression. `null` for a type whose values are not keyed by their bytes.
+key_expr :: fn(s: ^Sema, t: Ty, bytes: []const u8, span: source.Span) -> ?^Expr needs Load {
+    tys := &s.tys;
+    match tys.kind(t) {
+        .Int(_) => .Usize => .Isize => {
+            i := s.key_int(.Bytes(t, bytes)) or return null;
+            return tir.mk(t, .Int(i), span)
+        }
+        .Bool => return tir.mk(t, .Bool(bytes.len > 0 and bytes[0] is 1), span),
+        .Float(bits) => {
+            raw: u64 = 0;
+            for i, c in enumerate(bytes[..bytes.len.min(8)]) { raw |= u64(c) << u64(i * 8) }
+            x: f64 = match bits {
+                32 => f64(raw.wrap(u32).bits(f32)),
+                64 => raw.bits(f64),
+                _ => return null,
+            };
+            return tir.mk(t, .Float(x), span)
+        }
+        .Array(n, elem, _) => {
+            size := s.layout(elem).size.to(usize);
+            elems := list(Expr);
+            for i in 0..n.to(usize) {
+                if (i + 1) * size > bytes.len { return null }
+                x := key_expr(s, elem, bytes[i * size..(i + 1) * size], span) or return null;
+                elems.push(x^)
+            }
+            return tir.mk(t, .Array(elems.items), span)
+        }
+        .Tuple(fields, _) => return key_aggregate(s, t, fields, bytes, span),
+        .Adt(_) => {
+            if vs? := s.union_variants(t) {
+                i := sema.key_variant(bytes);
+                if i >= vs.variants.len { return null }
+                return tir.mk(t, .Variant(tir.VariantExpr(variant: i.to(u32), payload: null)), span)
+            }
+            def := s.struct_fields(t) or return null;
+            fields := list(Ty);
+            for f in def { fields.push(f.ty) }
+            return key_aggregate(s, t, fields.items, bytes, span)
+        }
+        _ => return null,
+    }
+}
+
+/// `key_expr` for a tuple or struct `t` with fields of types `fields`.
+key_aggregate :: fn(s: ^Sema, t: Ty, fields: []const Ty, bytes: []const u8, span: source.Span) -> ?^Expr needs Load {
+    offs := s.layout(t).offsets;
+    elems := list(Expr);
+    for i, f in enumerate(fields) {
+        start := offs[i].to(usize);
+        end := start + s.layout(f).size.to(usize);
+        if end > bytes.len { return null }
+        x := key_expr(s, f, bytes[start..end], span) or return null;
+        elems.push(x^)
+    }
+    return tir.mk(t, .Aggregate(elems.items), span)
+}
+
 /// Rewrites `e`, a copy of an expression of a generic body, for the instance with type
 /// arguments `mc.map`, reporting what fails for them at `mc.span`.
 mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
@@ -143,12 +204,10 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
             .Value(k) := s.tys.kind(b.ty) else break;
             match k {
                 .Bytes(kt, bytes) => {
-                    if i? := s.key_int(k) {
-                        e.kind = .Int(i)
-                    } else if s.tys.kind(kt) is .Bool {
-                        e.kind = .Bool(bytes.len > 0 and bytes[0] is 1)
-                    } else if mc.copying {
-                        s.unsupported(e.span, "compile-time arguments of this type in nested functions")
+                    if v? := key_expr(s, kt, bytes, e.span) {
+                        e.kind = v.kind
+                    } else {
+                        s.unsupported(e.span, "compile-time arguments of this type")
                     }
                 }
                 .Fn(f, _) => { e.kind = .FnRef(f) }

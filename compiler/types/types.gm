@@ -129,6 +129,9 @@ pub Types :: struct {
     adt_templates: List(u32),
     effect_names: List(string),
     param_names: List(string),
+    /// How messages show a compile-time argument of a struct, tuple or array type, such as
+    /// `Pt(x: 1, y: 2)`: written by the checker, which knows the fields.
+    key_texts: hash_map.HashMap(ConstKey, string),
 }
 
 /// The pseudo-effect of the `..E` terms of an effect set (§16.6), the first effect.
@@ -143,6 +146,7 @@ pub types :: fn() -> Types needs Alloc {
         adt_templates: list(u32),
         effect_names: list(string),
         param_names: list(string),
+        key_texts: hash_map.hash_map(ConstKey, string),
     );
     _ = t.fresh_effect("..");
     return t
@@ -166,6 +170,11 @@ pub intern :: fn(t: ^Types, k: TyKind) -> Ty needs Alloc {
     t.flags.push(flags);
     t.by_kind.put(owned, id);
     return Ty(id: id)
+}
+
+/// Records how messages show the compile-time argument `k` (the first text given wins).
+pub set_key_text :: fn(t: ^Types, k: ConstKey, text: string) needs Alloc {
+    if t.key_texts.get(k) is null { t.key_texts.put(owned_key(k), text) }
 }
 
 /// `k` with copies of the slices it holds.

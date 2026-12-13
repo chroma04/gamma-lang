@@ -87,7 +87,9 @@ Results     E!T: return !.Err | try x (propagates & lifts into wider enum) | x o
 - Type/const params come first: `fn(T: type, const N: usize, xs: []const T) -> ?T where Ord(T)`.
 - Closed `where` predicates: `Eq`, `Ord`, `Int`, `Float`, `Plain`, `Num` (no user traits, §16.9).
 - Inferred type params are omitted or named (`T: u8`), never positional.
-- Generic struct params are compile-time (`Stack :: struct(T: type, N: usize) { ... }`). Type alias
+- Compile-time values: ints, floats, `bool`, simple enums, arrays/tuples/structs of those, `string`,
+  `^fn`. Generic struct params are compile-time (`Stack :: struct(T: type, N: usize) { ... }`,
+  `Clamped :: struct(lo, hi: f32)`; `?Clamped(lo, hi)` in a `const lo, hi: f32` fn). Type alias
   function: `Grid :: fn(T: type, N: usize) -> type => [N][N]T`.
 - Compile-time branches & layout: `when @target.mode is .Safe { ... }`, `@size_of(T)`,
   `@align_of(T)`, `@offset_of(S, field)`, `@type_name(T)`.

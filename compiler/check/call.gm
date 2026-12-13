@@ -143,10 +143,13 @@ call_decl :: fn(cx: ^FnCx, d: usize, name: string, callee: ^const ast.Expr, args
         .Op(eff, op) => return cx.perform_op(eff, op, args, span),
         .Const(_) => return cx.call_value(cx.expr(callee, null), args, span),
         .GenericType(_) => .GenericAlias(_) => {
-            // `Pair(i32)` is a type; `Pair(a: 1, b: 2)` leaves out the type's arguments.
-            if cx.args_are_types(args) {
+            // `Pair(i32)` and `Buf(10)` are types; `Pair(a: 1, b: 2)` leaves out the type's
+            // arguments.
+            app := applied(callee, args, span);
+            if cx.args_are_types(args) or cx.is_applied_type(&app) {
                 cx.error(span, str.format("expected a value, found the type `{}`", cx.span_text(span)))
-            } else {
+            } else if not has_positional(args) or not cx.reports_type_errors(&app) {
+                // A construction names the fields.
                 cx.error(callee.span, str.format("`{}` is a generic type: construct it applied to its arguments, `{}(…)(…)` (§16.4)", name, name))
             }
             return error_expr(cx.s, span)
@@ -160,6 +163,39 @@ call_decl :: fn(cx: ^FnCx, d: usize, name: string, callee: ^const ast.Expr, args
 
 /// Whether `G(args)` reads as the application of a generic type: no argument, or one
 /// that is a type (`Stack(i32, 4)`), rather than the values of a construction.
+/// The call `callee(args)` at `span`, as a type expression.
+applied :: fn(callee: ^const ast.Expr, args: []const ast.Arg, span: source.Span) -> ast.Expr needs Alloc {
+    copied := list(ast.Arg);
+    copied.extend(args);
+    return ast.Expr(id: 0, kind: .Call(new(callee^), copied.items, false), span: span)
+}
+
+/// Whether `app`, a generic type applied to arguments, is a type (`Buf(10)`), whatever its
+/// arguments are: nothing is reported.
+is_applied_type :: fn(cx: ^FnCx, app: ^const ast.Expr) -> bool needs Load {
+    m := cx.s.l.diags.mark();
+    t := cx.s.resolve_type(cx.module, app);
+    clean := cx.s.l.diags.error_count() is m.raised;
+    cx.s.l.diags.reset(m);
+    return clean and not cx.s.tys.is_error(t)
+}
+
+/// Reports why `app`, a generic type applied to arguments, is not a type: whether anything
+/// was reported.
+reports_type_errors :: fn(cx: ^FnCx, app: ^const ast.Expr) -> bool needs Load {
+    errors := cx.s.l.diags.error_count();
+    _ = cx.s.resolve_type(cx.module, app);
+    return cx.s.l.diags.error_count() > errors
+}
+
+/// Whether some argument is positional, which a struct construction never is (§5.10.1).
+has_positional :: fn(args: []const ast.Arg) -> bool {
+    for a in args {
+        if a.kind is .Positional(_) { return true }
+    }
+    return false
+}
+
 args_are_types :: fn(cx: ^FnCx, args: []const ast.Arg) -> bool needs Load {
     if args.len is 0 { return true }
     for a in args {
