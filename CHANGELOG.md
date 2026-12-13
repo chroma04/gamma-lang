@@ -30,6 +30,20 @@ Versions and what each kind of change means are described in
   without its arguments (`Opt.None`, `Pair(a: 1, b: 2)`) or applied where a value is expected
   (`x := Opt(f32)`) is reported as such.
 
+- **Simple enums as compile-time values** (§16.5): `const m: Mode`, `Coded(.B)`. The spec
+  now lists the types a compile-time value may have, and a parameter of any other type (a
+  pointer, a slice, `?u8`, a struct with a `string` field) is an error at its declaration
+  instead of "not supported yet" at each use.
+- **A generic type applied to value arguments is reported as a type**, as one applied to
+  types is: `x := Buf(10)` says "expected a value, found the type `Buf(10)`" instead of
+  suggesting a construction, and `Buf(1, 2)` reports what is wrong with the type's
+  arguments. The construction hint remains for `Pair(a: 1, b: 2)`, which names fields.
+- **`?T` infers `T` from a non-optional argument** (§16.2): `first(box)` against
+  `first :: fn(T: type, b: ?Box(T))` no longer needs `T` written out.
+- **Type names show value arguments as constants:** `At(Pt(x: 1, y: 2))`, `Run(.Fast)`,
+  `Clamped(0.1, 1.0)`, where an error used to say "expected `At(Pt(…))`, found `At(Pt(…))`"
+  and an `f32` argument showed all the digits of its `f64` value.
+
 ### Performance & code generation
 
 - **Fast mode (`--mode=fast`)** now compiles generated C at `-O3 -fomit-frame-pointer` and
@@ -77,6 +91,11 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- **Compile-time value parameters of float, struct, tuple and array types.** A generic
+  body that used one, as `clamp :: fn(const lo, hi: f32, n: f32) -> ?Clamped(lo, hi)`
+  does, stopped both back ends with "an expression left over from generic checking".
+- **Negative integer value arguments in C builds.** `Ranged(-5, 5)` made the compiler trap
+  while naming the type.
 - **Generic `@offset_of(S(T), field)`.** `@offset_of` on a generic struct type now defers
   evaluation until monomorphization instead of computing field offsets against uninstantiated
   type parameters.

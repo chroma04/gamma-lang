@@ -30,7 +30,12 @@ param_kind_of :: fn(s: ^Sema, module: usize, p: ^const ast.Param) -> ParamKind n
     };
     if is_effects_kind(t) { return .Effects }
     if .Ident(i) := t.kind and i.name is "type" { return .Type }
-    return .Value(s.resolve_type(module, t))
+    ty := s.resolve_type(module, t);
+    if bad? := s.comptime_type_problem(ty, true) {
+        s.error(t.span, s.comptime_type_message(ty, bad));
+        return .Value(s.tys.error())
+    }
+    return .Value(ty)
 }
 
 pub(package) new_param :: fn(s: ^Sema, name: string, kind: ParamKind) -> u32 needs Alloc {

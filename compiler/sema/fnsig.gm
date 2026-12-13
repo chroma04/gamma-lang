@@ -107,8 +107,8 @@ resolve_fn_sig :: fn(s: ^Sema, module: usize, sig: ^const ast.FnSig, literal: bo
                 continue
             }
             ty := s.resolve_type(module, ty_expr);
-            if s.tys.kind(ty) in (.Fn(_), .Handler(_), .Type) {
-                s.error(ty_expr.span, str.format("a compile-time parameter cannot have the type `{}`", s.show(ty)));
+            if bad? := s.comptime_type_problem(ty, true) {
+                s.error(ty_expr.span, s.comptime_type_message(ty, bad));
                 ok = false;
                 continue
             }

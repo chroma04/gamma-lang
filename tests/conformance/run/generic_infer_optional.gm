@@ -1,0 +1,21 @@
+// A parameter `?P` infers its type parameters from a non-optional argument, which is
+// coerced to it (§16.2).
+Box :: struct(T: type) { v: T }
+Clamped :: struct(lo, hi: f32) { n: f32 }
+
+first :: fn(T: type, b: ?Box(T)) -> ?T {
+    x := b or return null;
+    return x.v
+}
+present :: fn(T: type, x: ??T) -> bool => x is not null
+same :: fn(T: type, a: T, b: ?T) -> bool where Eq(T) => b is a
+low :: fn(const lo, hi: f32, c: ?Clamped(lo, hi)) -> f32 => lo
+
+main :: fn() needs Out {
+    print("{} {}\n", first(Box(i64)(v: 9)), first(T: i64, null));
+    print("{} {}\n", same(3, 3), same("a", null));
+    none: ?i32 = null;
+    // `?i32` coerces to `??i32` as a present value.
+    print("{} {}\n", present(5), present(none));
+    print("{}\n", low(Clamped(0.5, 1.0)(n: 0.75)))
+}

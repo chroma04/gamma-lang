@@ -235,15 +235,17 @@ key :: fn(p: ^Printer, k: ^const ConstKey) needs Alloc {
                     raw: u64 = 0;
                     for i, c in enumerate(b) { raw |= u64(c) << u64(i * 8) }
                     if bits is 64 and b.len is 8 {
-                        write_float(raw.bits(f64), out)
+                        write_float_literal(raw.bits(f64), 64, out)
                     } else if bits is 32 and b.len is 4 {
-                        write_float(f64(raw.wrap(u32).bits(f32)), out)
+                        write_float_literal(f64(raw.wrap(u32).bits(f32)), 32, out)
                     } else {
                         p.ty(t);
                         out.extend("(…)")
                     }
                 }
-                _ => {
+                _ => if text? := p.t.key_texts.get(k^) {
+                    out.extend(text)
+                } else {
                     p.ty(t);
                     out.extend("(…)")
                 }
@@ -252,8 +254,18 @@ key :: fn(p: ^Printer, k: ^const ConstKey) needs Alloc {
     }
 }
 
-/// `x` in decimal, without an exponent: `1.5`, `-0.25`, `3`, `NaN`, `inf`.
-write_float :: fn(x: f64, out: ^List(u8)) needs Alloc {
+/// `x`, a value of a float type of `bits` bits, as a float literal would write it, with
+/// the fewest digits that give `x` back at that type: `1.5`, `-0.25`, `3.0`, `0.1` (an
+/// `f32`), `NaN`, `inf`.
+pub write_float_literal :: fn(x: f64, bits: u16, out: ^List(u8)) needs Alloc {
+    start := out.len;
+    write_float_text(x, if bits is 32 and x - x is 0.0 { str.format("{}", x.to(f32)) } else { str.format("{}", x) }, out);
+    if out[start..].index_of('.') is null and x - x is 0.0 { out.extend(".0") }
+}
+
+/// `x` in decimal, without an exponent (`1.5`, `-0.25`, `3`, `NaN`, `inf`), given `text`,
+/// the shortest text of `x` at its type, which may have an exponent.
+write_float_text :: fn(x: f64, text: string, out: ^List(u8)) needs Alloc {
     if x - x is not 0.0 and x is x {
         out.extend(if x < 0.0 { "-inf" } else { "inf" });
         return
@@ -262,7 +274,6 @@ write_float :: fn(x: f64, out: ^List(u8)) needs Alloc {
         out.extend("NaN");
         return
     }
-    text := str.format("{}", x);
     e := text.index_of('e') or {
         out.extend(text);
         return
@@ -314,7 +325,7 @@ write_int :: fn(b: []const u8, signed: bool, out: ^List(u8)) needs Alloc {
     for i, c in enumerate(b) { v |= u128(c) << u128(i * 8) }
     if signed and b.len > 0 and b.len < 16 and b[b.len - 1] >= 0x80 {
         // Sign-extend to 128 bits.
-        v |= ~u128(0) << u128(b.len * 8)
+        v |= ~u128(0) <<% u128(b.len * 8)
     }
     if signed and v >> 127 is 1 {
         out.push('-');

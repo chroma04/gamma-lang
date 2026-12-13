@@ -368,7 +368,8 @@ pub match_params :: fn(s: ^Sema, pat: Ty, actual: Ty, binds: ^List(Subst)) needs
         .Slice(_, x) => if .Slice(_, y) := a { s.match_params(x, y, binds) }
         .ManyPtr(_, x) => if .ManyPtr(_, y) := a { s.match_params(x, y, binds) }
         .Array(_, x, _) => if .Array(_, y, _) := a { s.match_params(x, y, binds) }
-        .Optional(x) => if .Optional(y) := a { s.match_params(x, y, binds) }
+        // `?T` against a non-optional argument matches `T`, which it coerces to (§6.4).
+        .Optional(x) => if .Optional(y) := a { s.match_params(x, y, binds) } else if a is not .Never { s.match_params(x, actual, binds) }
         .Result(e1, o1) => if .Result(e2, o2) := a {
             s.match_params(e1, e2, binds);
             s.match_params(o1, o2, binds)
@@ -511,16 +512,78 @@ pub value_key :: fn(s: ^Sema, v: tir.Value, ty: Ty, span: source.Span) -> ?types
             }
             return .Str(bytes.items)
         }
-        .Float(_) => .Agg(_) => {
+        .Float(_) => .Agg(_) => .Variant(_) => {
             // Plain data by its bytes, so that values equal with `is` have one key.
             bytes := list(u8);
             for _ in 0..s.layout(ty).size.to(usize) { bytes.push(0) }
-            if s.canonical_bytes(v, ty, bytes.items) { return .Bytes(ty, bytes.items) }
+            if s.canonical_bytes(v, ty, bytes.items) {
+                key: types.ConstKey = .Bytes(ty, bytes.items);
+                if tys.kind(ty) is not .Float(_) {
+                    // Struct, tuple, array and enum values are shown by the checker.
+                    text := list(u8);
+                    if s.key_text(ty, bytes.items, &text) { tys.set_key_text(key, text.items) }
+                }
+                return key
+            }
         }
         _ => {}
     }
+    if bad? := s.comptime_type_problem(ty, true) {
+        s.error(span, s.comptime_type_message(ty, bad));
+        return null
+    }
     s.unsupported(span, "compile-time arguments of this type");
     return null
+}
+
+/// The part of `ty` that keeps it from being the type of a compile-time value parameter
+/// (§16.5), or `null` if it can be: an integer, float, `bool` or simple enum type, an
+/// array, tuple or struct of those, or (only as the whole type, `top`) `string` or a
+/// function pointer `^fn(…)` or `?^fn(…)`. A type parameter is checked when it is bound.
+comptime_type_problem :: fn(s: ^const Sema, ty: Ty, top: bool) -> ?Ty {
+    tys := &s.tys;
+    match tys.kind(ty) {
+        .Int(_) => .Usize => .Isize => .Float(_) => .Bool => .Param(_) => .Error => return null,
+        .FnPtr(_) => return if top { null } else { ty },
+        .Optional(x) => return if top and tys.kind(x) is .FnPtr(_) { null } else { ty },
+        .Slice(is_const, elem) => return if top and is_const and tys.kind(elem) is .Int(false, 8) { null } else { ty },
+        .Array(_, elem, kind) => return if kind in (.Plain, .Enum(_)) { s.comptime_type_problem(elem, false) } else { ty },
+        .ParamArray(_, elem) => return s.comptime_type_problem(elem, false),
+        .Tuple(elems, _) => {
+            for e in elems {
+                if bad? := s.comptime_type_problem(e, false) { return bad }
+            }
+            return null
+        }
+        .Adt(id, _) => {
+            // A type whose declaration is still being resolved is checked where it is used.
+            if id in s.adts_in_progress { return null }
+            match s.adts[id].kind {
+                .Struct(def) => {
+                    if def.bits is not null { return ty }
+                    for f in def.fields {
+                        if bad? := s.comptime_type_problem(f.ty, false) { return bad }
+                    }
+                    return null
+                }
+                .Union(_, variants) => {
+                    for v in variants {
+                        if v.payload is not null { return ty }
+                    }
+                    return null
+                }
+                .CUnion(_) => return ty,
+            }
+        }
+        _ => return ty,
+    }
+}
+
+/// Why `ty`, whose part `bad` is not allowed (`comptime_type_problem`), cannot be the type
+/// of a compile-time value parameter.
+comptime_type_message :: fn(s: ^Sema, ty: Ty, bad: Ty) -> string needs Alloc {
+    what: string = if bad is ty { "" } else { str.format(", which contains `{}`", s.show(bad)) };
+    return str.format("a compile-time parameter cannot have the type `{}`{}: it must be an integer, float, `bool` or simple enum type, an array, tuple or struct of those, `string`, or a function pointer `^fn(…)` or `?^fn(…)` (§16.5)", s.show(ty), what)
 }
 
 /// Writes plain value `v` of type `ty` to `out` (its size) in the target's layout, but
@@ -556,6 +619,15 @@ canonical_bytes :: fn(s: ^Sema, v: tir.Value, ty: Ty, out: []u8) -> bool needs L
             for i in 0..out.len { out[i] = (raw >> u64(i * 8)).wrap(u8) }
             return true
         }
+        .Variant(index, payload) => {
+            // A simple enum by the index of its variant.
+            if payload is not null { return false }
+            .Adt(id, _) := tys.kind(ty) else return false;
+            .Union(_, variants) := s.adts[id].kind else return false;
+            if usize(index) >= variants.len { return false }
+            for i in 0..out.len.min(4) { out[i] = (usize(index) >> (i * 8)).wrap(u8) }
+            return true
+        }
         .Agg(a) => match tys.kind(ty) {
             .Array(_, elem, _) => {
                 size := s.layout(elem).size.to(usize);
@@ -584,6 +656,85 @@ canonical_bytes :: fn(s: ^Sema, v: tir.Value, ty: Ty, out: []u8) -> bool needs L
         }
         _ => return false,
     }
+}
+
+/// Writes the plain value of type `ty` whose canonical bytes are `b` to `out` as a
+/// construction would write it: `Pt(x: 1, y: -2)`, `(1, false)`, `[2]u16(9, 8)`, so that
+/// messages tell instantiations apart. False for a value it cannot write.
+key_text :: fn(s: ^Sema, ty: Ty, b: []const u8, out: ^List(u8)) -> bool needs Load {
+    tys := &s.tys;
+    match tys.kind(ty) {
+        .Int(_) => .Usize => .Isize => {
+            i := s.key_int(.Bytes(ty, b)) or return false;
+            out.extend(show_int(i))
+        }
+        .Bool => out.extend(if b.len > 0 and b[0] is 1 { "true" } else { "false" }),
+        .Float(bits) => {
+            raw: u64 = 0;
+            for i, c in enumerate(b[..b.len.min(8)]) { raw |= u64(c) << u64(i * 8) }
+            match bits {
+                32 => types.write_float_literal(f64(raw.wrap(u32).bits(f32)), 32, out),
+                64 => types.write_float_literal(raw.bits(f64), 64, out),
+                _ => return false,
+            }
+        }
+        .Array(n, elem, _) => {
+            out.extend(s.show(ty));
+            out.push('(');
+            size := s.layout(elem).size.to(usize);
+            for i in 0..n.to(usize) {
+                if i > 0 { out.extend(", ") }
+                if (i + 1) * size > b.len or not s.key_text(elem, b[i * size..(i + 1) * size], out) { return false }
+            }
+            out.push(')')
+        }
+        .Tuple(elems, names) => {
+            out.push('(');
+            offs := s.layout(ty).offsets;
+            for i, e in enumerate(elems) {
+                if i > 0 { out.extend(", ") }
+                if i < names.len { out.write("{}: ", names[i]) }
+                if not s.key_field_text(e, offs[i], b, out) { return false }
+            }
+            if elems.len is 1 and names.len is 0 { out.push(',') }
+            out.push(')')
+        }
+        .Adt(_) => {
+            if vs? := s.union_variants(ty) {
+                i := key_variant(b);
+                if i >= vs.variants.len { return false }
+                out.write(".{}", vs.variants[i].name);
+                return true
+            }
+            fields := s.struct_fields(ty) or return false;
+            out.extend(s.show(ty));
+            out.push('(');
+            offs := s.layout(ty).offsets;
+            for i, f in enumerate(fields) {
+                if i > 0 { out.extend(", ") }
+                out.write("{}: ", f.name);
+                if not s.key_field_text(f.ty, offs[i], b, out) { return false }
+            }
+            out.push(')')
+        }
+        _ => return false,
+    }
+    return true
+}
+
+/// The variant index that the key bytes `b` of a simple enum hold (`canonical_bytes`).
+pub key_variant :: fn(b: []const u8) -> usize {
+    i: usize = 0;
+    for k in 0..b.len.min(4) { i |= usize(b[k]) << usize(k * 8) }
+    return i
+}
+
+/// `key_text` for a field of type `ty` at byte `offset` of `b`.
+key_field_text :: fn(s: ^Sema, ty: Ty, offset: u64, b: []const u8, out: ^List(u8)) -> bool needs Load {
+    start := offset.to(usize);
+    end := start + s.layout(ty).size.to(usize);
+    if end > b.len { return false }
+    return s.key_text(ty, b[start..end], out)
 }
 
 /// `canonical_bytes` for a field at byte `offset` of `out`.

@@ -1,0 +1,17 @@
+//! stage: check
+// Value arguments of struct, tuple, array and enum types are shown by their values in
+// type names, and float arguments as literals, with the digits of their type.
+Pt :: struct { x, y: i32 }
+At :: struct(p: Pt) { n: i32 }
+Mode :: enum { Fast, Slow }
+Run :: struct(m: Mode, t: (u8, bool), a: [2]f32) { n: i32 }
+Near :: struct(x: f32, y: f64) { n: i32 }
+main :: fn() {
+    a: At(Pt(x: 1, y: 2)) = (n: 0);
+    b: At(Pt(x: 1, y: 3)) = a; //~ ERROR expected `At(Pt(x: 1, y: 3))`, found `At(Pt(x: 1, y: 2))`
+    c: Run(.Fast, (1, true), [2]f32(0.5, 2)) = (n: 0);
+    d: Run(.Slow, (1, true), [2]f32(0.5, 2)) = c; //~ ERROR expected `Run(.Slow, (1, true), [2]f32(0.5, 2.0))`, found `Run(.Fast, (1, true), [2]f32(0.5, 2.0))`
+    e: Near(0.1, 0.1) = (n: 0);
+    f: Near(1, 0.1) = e; //~ ERROR expected `Near(1.0, 0.1)`, found `Near(0.1, 0.1)`
+    _ = (b, d, f)
+}

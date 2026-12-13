@@ -303,6 +303,17 @@ pub program_dump :: fn(s: ^Sema) -> string needs Alloc {
 /// Whether `f` is a generic function, or nested in one, and not an instance: its body
 /// still mentions type parameters.
 generic_context :: fn(s: ^Sema, f: u32) -> bool {
+    // A function literal of a generic body that captures nothing has no parent, but its
+    // body is generic if it uses a compile-time value parameter: each instance has a copy.
+    if usize(f) < s.defs.len and s.fns[f].instance is null {
+        if b? := s.defs[f].body {
+            found := false;
+            tir.visit(b, fn(n: ^tir.Expr) {
+                if n.kind is .ValueParam(_) { found = true }
+            });
+            if found { return true }
+        }
+    }
     at: ?u32 = f;
     while g? := at {
         sig := &s.fns[g];

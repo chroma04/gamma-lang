@@ -1,0 +1,60 @@
+// Compile-time value parameters of float, enum, struct, tuple and array types (§16.5),
+// of functions and of generic types (§16.4), through both back ends.
+Clamped :: struct(lo, hi: f32) { n: f32 }
+
+clamp :: fn(const lo, hi: f32, n: f32) -> ?Clamped(lo, hi) {
+    if n < lo or n > hi { return null }
+    return Clamped(lo, hi)(n: n)
+}
+
+width :: fn(const lo, hi: f32, c: Clamped(lo, hi)) -> f32 => hi - lo
+
+Mode :: enum { Fast, Slow }
+Code :: enum(u8) { A = 5, B = 9, C = 200 }
+Pt :: struct { x, y: i32 }
+Cfg :: struct { m: Mode, k: [2]f64, t: (i8, bool) }
+Tuned :: struct(c: Cfg) { n: i32 }
+At :: struct(p: Pt) { n: i32 }
+Ranged :: struct(lo, hi: i32) { n: i32 }
+
+speed :: fn(const m: Mode) -> string => match m {
+    .Fast => "fast",
+    .Slow => "slow",
+}
+tag :: fn(const c: Code) -> u8 => u8(c)
+sum :: fn(const p: Pt) -> i32 => p.x + p.y
+pick :: fn(const t: (u8, bool)) -> u8 => if t.1 => t.0 else 0
+total :: fn(const a: [3]f64) -> f64 => a[0] + a[1] + a[2]
+tuned :: fn(const c: Cfg) -> Tuned(c) => (n: c.t.0)
+first_k :: fn(const c: Cfg, t: Tuned(c)) -> f64 => c.k[0]
+
+// The argument is a constant inside nested functions too.
+scaled :: fn(const k: f64, x: f64) -> f64 {
+    times :: fn(y: f64) -> f64 => y * k;
+    times(x) + k
+}
+
+AT_COMPILE :: clamp(0.0, 1.0, 0.75)
+ORIGIN :: Pt(x: 0, y: 0)
+SLOW :: Cfg(m: .Slow, k: [2]f64(-0.0, 1.5), t: (-3, true))
+
+main :: fn() needs Out {
+    a := clamp(0.0, 1.0, 0.5);
+    print("{} {}\n", a, clamp(0.0, 1.0, 1.5));
+    if c? := a { print("{}\n", width(c)) }
+    // Equal arguments, however written, give one type.
+    b: ?Clamped(0.0, 0.5 + 0.5) = a;
+    print("{} {}\n", b is a, AT_COMPILE);
+    print("{} {} {}\n", speed(.Fast), speed(Mode.Slow), tag(.C));
+    print("{} {} {}\n", sum(Pt(x: 1, y: 2)), pick((7, true)), total([3]f64(0.5, 1.0, 2.0)));
+    print("{}\n", scaled(1.5, 2.0));
+    t := tuned(SLOW);
+    t2: Tuned(Cfg(m: .Slow, k: [2]f64(0.0, 1.5), t: (-3, true))) = t;
+    print("{} {}\n", t2.n, first_k(t2));
+    o: At(ORIGIN) = (n: 2);
+    print("{}\n", o.n);
+    print("{}\n", @type_name(Clamped(0.1, 2.0)));
+    print("{}\n", @type_name(@type_of(t)));
+    print("{}\n", @type_name(At(Pt(x: 1, y: -2))));
+    print("{}\n", @type_name(Ranged(-5, 5)))
+}

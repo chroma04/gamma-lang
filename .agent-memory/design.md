@@ -36,6 +36,14 @@ in `gamma-spec.md` Appendix C and `docs/design/`.
   `enum` (tagged) + `union` (C untagged, `#c_union` removed); `or`/`and` on `?T`/`E!T`;
   `p?`/`p!` patterns; single bare-name pattern semantics; `const N: usize` compile-time value
   parameters; anonymous structs; type functions; `resume(k, v)`; `@target`.
+- **Compile-time value types (§16.5):** ints, floats, `bool`, simple enums, and arrays/
+  tuples/non-`#bits` structs of those; `string` and `^fn`/`?^fn` only as the whole type.
+  Checked at the declaration (`comptime_type_problem` in `sema/generics.gm`). Keys are
+  canonical bytes (`-0.0` = `0.0`, one NaN); `check/program.gm` `key_expr` rebuilds the TIR
+  constant per instance and `sema` `key_text` registers how type names show it. `?P` infers
+  from a non-optional argument (§16.2). A generic type applied to arguments in value
+  position is reported as a type ("found the type `Buf(10)`"); the construction hint is
+  only for all-named arguments that do not form a type.
 - **Effects & handlers:** `needs A + B`, `needs not` for pure foreign functions; ops always
   qualified except bare `yield`; `fn` ops may declare constant default results (§12.1);
   `defer` may perform only `fn` ops (a helper `needs Env` could `exit`, §8.8).

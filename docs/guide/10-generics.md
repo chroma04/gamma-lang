@@ -192,6 +192,21 @@ concat :: fn(const A, B: usize, x: [A]u8, y: [B]u8) -> [A + B]u8 {
 - Inside the type's own module, methods take the generic type as a pointer, `^Stack(T, N)`, with the type's parameters as their leading compile-time parameters. Method syntax skips those parameters, which is why `st.push(10)` works and `T` and `N` are inferred.
 - Two instantiations are the same type if every argument is the same: types are identical, values are `is`-equal.
 
+A value parameter is not limited to `usize`. It may have any integer, float, `bool` or simple enum type, an array, tuple or struct of those, `string`, or a function pointer type. A type can carry its bounds, for instance:
+
+```
+Clamped :: struct(lo, hi: f32) { n: f32 }
+
+clamp :: fn(const lo, hi: f32, n: f32) -> ?Clamped(lo, hi) {
+    if n < lo or n > hi { return null }
+    return Clamped(lo, hi)(n: n)
+}
+
+unit :: fn(n: f32) -> ?Clamped(0.0, 1.0) => clamp(0.0, 1.0, n)
+```
+
+`Clamped(0.0, 1.0)` and `Clamped(0.0, 2.0)` are different types, so a function that takes a `Clamped(0.0, 1.0)` cannot be given the other. Pointers, slices and optionals of values cannot be compile-time values, and neither can a struct with a field of such a type.
+
 Generic enums work the same way, with named parameters in parentheses:
 
 ```gamma

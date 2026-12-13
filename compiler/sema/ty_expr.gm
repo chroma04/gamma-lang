@@ -815,6 +815,8 @@ generic_args :: fn(s: ^Sema, module: usize, info: GenericParams, args: []const a
 /// Evaluates the argument of a compile-time value parameter of type `ty` (§16.5) to a
 /// type-level value. A compile-time parameter in scope is passed on as it is.
 pub comptime_value :: fn(s: ^Sema, module: usize, ty: Ty, e: ^const ast.Expr) -> ?Ty needs Load {
+    // The parameter's declaration was reported.
+    if s.tys.is_error(ty) { return null }
     if .Ident(id) := e.kind {
         if pid? := s.value_param(id.name) {
             .Value(have) := s.params[pid].kind else return null;
