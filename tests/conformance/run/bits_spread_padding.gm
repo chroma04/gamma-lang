@@ -1,0 +1,17 @@
+// `B(..u)` takes the named fields of a `#bits` struct from `u`; padding fields `_` are zero
+// in every constructed value, so the bits of `u` under them are dropped, and two values
+// with equal fields are equal (§5.10.5, §7.11).
+Tag :: #bits(u16) struct { kind: u7, _: u9 }
+Rec :: #bits(u32) struct { ok: bool, t: Tag, n: i8, _: u7 }
+
+main :: fn() needs Out {
+    a := Tag(kind: 5);
+    b := Tag(..u16(0xFF85));
+    print("{} {} {} {}\n", u16(b), b is a, u16(a | b), u16(~b));
+    r := Rec(..0xFFFF_FFFF);
+    print("{} {:x} {:x}\n", r, u32(r), r.bits(u32));
+    r.t = Tag(..u16(0xFFFF));
+    print("{:x} {}\n", u32(r), r is Rec(ok: true, t: Tag(kind: 127), n: -1));
+    // `~` leaves the padding of a nested field zero too.
+    print("{:x}\n", u32(~Rec(ok: false, t: Tag(kind: 0), n: 0)))
+}

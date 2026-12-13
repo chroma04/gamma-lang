@@ -586,7 +586,7 @@ and `for`, local variables and assignment, functions and bounded recursion, stru
 arrays, unions and `match`, optionals and results with `try`, and `print`. Checked
 operations may trap; the back ends must then trap in the same way.
 
-Six optional areas are switched on per program by the seed (so some programs stay small and
+Seven optional areas are switched on per program by the seed (so some programs stay small and
 focused), and the generator keeps them well typed and terminating:
 
 - **Generics**: generic functions with inferred or written type arguments instantiated at
@@ -621,6 +621,16 @@ focused), and the generator keeps them well typed and terminating:
   `const N: usize` sizing an array, `const D: Dk`), and `for` and `while` loops with `=>`
   bodies. Like memory, it is chosen by a random source of its own, so a seed without it
   gives the same program as before it existed.
+- **Control flow and bit structs**: a `#bits` struct `Bf` with a nested `#bits` field and a
+  layout chosen by the seed (construction, `Bf(..u)`, field reads and assignments, `U(m)`,
+  `m.bits(U)`, `&`, `|`, `~`); arrays of `P` sliced and passed to functions that fold and
+  update the elements (`[]const P`, `[]P`); labeled loops whose inner `while` or iterator
+  loop leaves by `break` and `continue` to the outer label; an iterator `it_walk` with a
+  result and `defer`s, left by `break` with a value; and a function `dfr` of random nested
+  blocks and loops (ranges and `it_walk`) with `defer`, `errdefer`, `try`, `return`,
+  `break` and `continue` (labeled or not), each cleanup folding its id or a variable's
+  current value into a log, so the result shows the order cleanups run in. `main` calls
+  `dfr` first, with several keys. It also has a random source of its own.
 
 **The dead-value oracle.** For every seed, the whole memory function, statements that use
 ended memory included, is also written to `oracle.gm` and checked with `gamma check`,
