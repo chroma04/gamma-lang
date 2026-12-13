@@ -1,7 +1,7 @@
 # Settled Design Decisions
 
 Do not re-litigate these without explicit user direction. Rationale contributors need lives
-in `gamma-spec.md` Appendix C and `docs/design/`.
+in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spec asides stay short).
 
 ## Architecture
 - **Stay on C backend + shared LIR (no LLVM backend):** C gives portable ABI/FFI, cross-targets
@@ -65,7 +65,7 @@ in `gamma-spec.md` Appendix C and `docs/design/`.
   runner's allocation tracker); sorted map is `std/collections/ordered_map`.
 
 ## Explicitly rejected proposals (do not re-propose)
-- **Struct-typed error lifting / `!.V` through struct fields** (spec §10.6, C.8).
+- **Struct-typed error lifting / `!.V` through struct fields** (spec §10.6, `docs/design/failure-and-absence.md`).
 - **`x or null` flattening `??S` -> `?S`** (breaks uniform per-type semantics, §16.1).
 - **`--cpu` CLI flag** (use `CFLAGS=-march=...` or `[profile]` `cflags`).
 - **Default forwarding clause on partial handlers** (emit a fix-it instead).
@@ -79,5 +79,5 @@ in `gamma-spec.md` Appendix C and `docs/design/`.
   `@write` treats text differently; ~2,840 `[]u8`->`string` sites in `compiler/` (1 per ~32
   lines); struct form loses substring type, `<`, patterns. Zero perf cost (same asm/ABI,
   interp noise). Bytes print as numbers via integer kinds applied per element (`{:d}`,
-  `{:02x}` on integer arrays/slices, §21.6.1). Evidence: `docs/design/string-type.md`, C.8.
+  `{:02x}` on integer arrays/slices, §21.6.1). Evidence: `docs/design/string-type.md`.
 - **Nested-line variant shorthand at start of line** (use `T.V(...)`, §2.8).

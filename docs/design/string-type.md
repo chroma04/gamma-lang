@@ -3,7 +3,7 @@
 **Status: decided and implemented.** `string` stays an alias for `[]const u8` (§5.1, §5.8).
 The one ambiguity the alias causes, printing byte data, is settled by the format spec
 (section 6, §21.6.1).
-Spec Appendix C.8 records the decision; this note keeps the evidence.
+[Generics and traits](generics-and-traits.md#rejected-alternatives) records the decision; this note keeps the evidence.
 
 ## 1. The question
 
@@ -27,14 +27,14 @@ Three alternatives were considered:
 ## 2. What a distinct type would buy in Gamma
 
 In languages with traits, a text type drives `Display`, `Debug`, `Hash` and the like. Gamma
-has no traits or overloading (C.6, C.8). Equality, ordering, hashing and printing come
+has no traits or overloading ([Generics and traits](generics-and-traits.md)). Equality, ordering, hashing and printing come
 from structure, so the only place in the language or the core library that treats text
 differently from bytes is `@write` (§21.6.1). That includes `print`, `str.format`,
 `expect_eq` notes and `{:q}`. The other gains would be documentation (a signature
 saying "text") and diagnostics that call a `[]const u8` by its own name instead of `string`.
 
 An encoding guarantee would be a real invariant, but Gamma rules one out on purpose: `string`
-values carry no encoding guarantee (§5.8), and data is bytes (C.2). A validated `str` is
+values carry no encoding guarantee (§5.8), and data is bytes (P1). A validated `str` is
 the Rust model. It would put a UTF-8 check, or an `unsafe` escape, at every boundary where
 bytes become text: `Fs`, `Net`, `Env.args`, `In` and foreign calls. Without the invariant, a
 distinct type is only a label.
@@ -67,7 +67,7 @@ the core, `using bytes` (§5.10.3) makes it worse than an alias:
 
 - `s[a..b]` slices the embedded field and gives `[]const u8`, so every substring
   (`str.trim`, `str.split`, `name[0..3]`) silently stops being text, and prints as numbers.
-- Structs are deliberately unordered (C.8), so `<`, sorting and ordered maps of strings
+- Structs are deliberately unordered, so `<`, sorting and ordered maps of strings
   stop working unless `string` is made an exception.
 - `T(x)` of a struct is construction (§7.11), so the ~2,840 inbound sites would need
   `string(bytes: x)`, or else a conversion that no other struct has.
@@ -91,12 +91,12 @@ the conversions between `string` and `[]u8` are implicit, and both choices are b
 **D, a separate `String`**, adds a third text type. `List(u8)` already does that job:
 `using items` gives indexing, `.len`, iteration and coercion to `string`, and `.write`
 appends formatted text. Owned results of `str.format` are `[]u8`, released with `free`.
-Without destructors (C.8), a `String` would be `List(u8)` with a different print rule. No
+Without destructors, a `String` would be `List(u8)` with a different print rule. No
 recurring pain point asks for it.
 
 ## 5. Decision
 
-Keep `string` as an alias. Gamma takes the type from the representation (C.2), the
+Keep `string` as an alias. Gamma takes the type from the representation (P1), the
 representation is a byte slice, and nothing in the language besides formatting needs to
 know the intent. A distinct type would tax about one line in thirty of real code to settle
 one formatting choice. The cases it would catch are rare, while the cases it would break

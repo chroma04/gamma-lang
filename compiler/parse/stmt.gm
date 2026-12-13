@@ -158,7 +158,7 @@ parse_cond_part :: fn(p: ^Parser) -> Abort!ast.CondPart needs Alloc {
     return ast.CondPart.Expr(box(try p.parse_expr()))
 }
 
-/// After the condition of an `if` or `while`, `=` is written for a comparison (§C.5):
+/// After the condition of an `if` or `while`, `=` is written for a comparison (§7.6):
 /// `if x = 1 {`.
 reject_assign_after_cond :: fn(p: ^Parser) -> Abort!() needs Alloc {
     if not p.at(.Assign) { return }

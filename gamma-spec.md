@@ -2,7 +2,7 @@
 
 Gamma is a systems programming language intended to replace C: C in which everything a function depends on appears in its signature, with algebraic effects carrying the context that C leaves implicit — allocation, I/O, iteration, early exit and coroutines.
 
-This specification is self-contained. Chapters 1–23 and Appendices A–B are normative; [Appendix C](#appendix-c-design-rationale) explains the reasoning behind the design, and [Appendix D](#appendix-d-implementation-notes) sketches the intended implementation.
+This specification is self-contained. Chapters 1–23 and Appendices A–B are normative. It says what Gamma is; why it is that way, and which alternatives were rejected, is the subject of the [design documents](docs/design/README.md) ([Appendix C](#appendix-c-design-rationale)). [Appendix D](#appendix-d-implementation-notes) sketches the intended implementation.
 
 | § | Chapter |
 | --- | --- |
@@ -42,7 +42,7 @@ Gamma is a systems programming language intended as a replacement for C. Its des
 
 > **Gamma is C in which everything a function depends on appears in its signature.** Its inputs are in its parameter list, its failures in `E!T`, its absences in `?T`, and its *context* — the allocator, input and output, the clock, randomness, the consumer of the values it produces, its scheduler, the outside world — in its effect set, after `needs`. Handlers supply that context, so it is explicit without being passed by hand.
 
-C programs reach their context through globals, `errno`, callbacks with a `void *`, `setjmp` and hand-written state machines. Gamma expresses all of these with **algebraic effects and handlers**, which the type system tracks and which tests can replace. Five principles follow from the three words *modern C alternative* and *algebraic effects*; every rule of this specification is meant to be derivable from one of them, and Appendix C gives the derivations.
+C programs reach their context through globals, `errno`, callbacks with a `void *`, `setjmp` and hand-written state machines. Gamma expresses all of these with **algebraic effects and handlers**, which the type system tracks and which tests can replace. Five principles follow from the three words *modern C alternative* and *algebraic effects*; every rule of this specification is meant to be derivable from one of them, and the [design documents](docs/design/README.md) give the derivations.
 
 | | Principle | What it means |
 | --- | --- | --- |
@@ -61,9 +61,9 @@ Four rules show how the principles combine, and are the best place to start read
 - **An operation's kind is its cost** (§12.2). An effect operation is declared `fn` (it always returns: a call), `esc` (it may exit: a flag test after the call) or `ctl` (it may suspend: a stack switch). The effect system that carries the context (P3) also says what using it costs (P2).
 - **Compile-time evaluable means an empty effect set** (§17.1). There is no `constexpr` and no compile-time sublanguage: a function that needs nothing has no hidden state, because `Sys`, the edge of the model, cannot be handled (§12.10). The same fact makes test handlers sound.
 - **`for` is a `with`** (§13.2). A loop installs a handler for `Yield`, so iterators are ordinary functions, `break` unwinds them, and an iterator can be written as a loop over another.
-- **Results or `esc`** (Appendix C.1). If the nearest caller should decide about a failure, it is a result; if whoever installed the context should, it is an `esc` operation. There are no exceptions.
+- **Results or `esc`** (§10, §12.2). If the nearest caller should decide about a failure, it is a result; if whoever installed the context should, it is an `esc` operation. There are no exceptions.
 
-**Admitting a feature.** A feature belongs in Gamma when it answers three questions in a sentence each: *Which word does it come from* — *C* (layout or cost), *algebraic effects* (context) or *modern* (rejecting mistakes, local rules)? *What does it replace* — which feature does it make redundant, or why does none overlap it (the tie-breaker)? *Where is its cost written* — in its syntax, in a signature, or in §18.2? Appendix C.8 lists features that failed.
+**Admitting a feature.** A feature belongs in Gamma when it answers three questions in a sentence each: *Which word does it come from* — *C* (layout or cost), *algebraic effects* (context) or *modern* (rejecting mistakes, local rules)? *What does it replace* — which feature does it make redundant, or why does none overlap it (the tie-breaker)? *Where is its cost written* — in its syntax, in a signature, or in §18.2? The [design documents](docs/design/README.md) list, by topic, features that failed.
 
 A short program shows most of this at once:
 
@@ -610,13 +610,13 @@ Types are compile-time values of type `type`. A type expression may appear where
 
 **Storage.** An integer of width N occupies the smallest of 1, 2, 4, 8, 16 bytes that holds N bits. Alignment equals the size up to 8 bytes; 16-byte integers have the alignment the target C ABI gives `__int128` (or 16 if none). Byte order is the target's. The bits above N in the storage are **padding**: they have unspecified content, and loads ignore them. There is no implicit bit-packing of integers in arrays or ordinary structs; use `#bits` structs (§5.10.5) for that.
 
-*Rationale:* widths stop at 128 because arithmetic on wider integers is a loop over machine words, which an operator would hide (P2). A program that needs it uses a library type whose calls show it.
+*Rationale:* widths stop at 128 because arithmetic on wider integers is a loop over machine words, which an operator would hide. A program that needs it uses a library type whose calls show it.
 
 ### 5.3 Floating-point types
 
 `f16`, `f32` and `f64` are IEEE 754 binary16, binary32 and binary64. Arithmetic is correctly rounded with round-to-nearest-even; no contraction (fused multiply-add), reassociation or flush-to-zero is performed unless the program opts in per function with `#fast_math` (§20.2). NaN payloads are unspecified except as preserved by `bits` (§6.6).
 
-*Rationale:* complex numbers are not built in. `std/complex` declares `Complex(T)`, an ordinary struct with the layout of C's `_Complex` types, whose arithmetic is methods (`a.mul(b).add(c)`), like any library type's: operators never call library code (C.3), and giving one library struct operators would be a privilege no other type could have.
+*Rationale:* complex numbers are not built in. `std/complex` declares `Complex(T)`, an ordinary struct with the layout of C's `_Complex` types, whose arithmetic is methods (`a.mul(b).add(c)`), like any library type's: operators never call library code, and giving one library struct operators would be a privilege no other type could have.
 
 ### 5.4 `bool`
 
@@ -726,11 +726,11 @@ lerp :: fn(a, b: Vec3, t: f32) -> Vec3 => a + (b - a) * t
 - **Operators** (§7.4.7) apply element by element, and `*` and `/` also scale by a scalar. `is` and `is not` compare whole math vectors, as for arrays (§7.6); unlike arrays, math vectors are not ordered, since no order of points is the natural one.
 - **Methods** (§21.3): `v.dot(w)` (`v[0]·w[0] + …`, added in element order with the rules of `+` and `*`), `v.cross(w)` (`N` = 3), `v.norm()` (`√(v.dot(v))`, float elements), and element by element `min(w)`, `max(w)` and `abs()`. A math vector has none of the array methods (§21.3).
 
-*Rationale:* the operators cost `N` scalar operations, at most four, with the checks of the scalar operator for each element (§18.2), so they hide no loop (C.3); this is why the length is bounded, and why ordinary arrays have no arithmetic. Matrices and quaternions are left to libraries (C.8).
+*Rationale:* the operators cost `N` scalar operations, at most four, with the checks of the scalar operator for each element (§18.2), so they hide no loop; this is why the length is bounded, and why ordinary arrays have no arithmetic. Matrices and quaternions are left to libraries.
 
 #### 5.6.4 Structure-of-arrays
 
-`#soa [N]S`, for a struct type `S`, is an array of `N` values of `S` stored **by field**: one array `[N]F` for each field `f: F` of `S`. `#soa []S` and `#soa []const S` are the slices of such arrays. They replace the parallel arrays a C program keeps in step by hand, which a library cannot generate from a struct, since Gamma has no field reflection (C.8).
+`#soa [N]S`, for a struct type `S`, is an array of `N` values of `S` stored **by field**: one array `[N]F` for each field `f: F` of `S`. `#soa []S` and `#soa []const S` are the slices of such arrays. They replace the parallel arrays a C program keeps in step by hand, which a library cannot generate from a struct, since Gamma has no field reflection.
 
 ```
 Particle :: struct { pos, vel: #vec [2]f32, alive: bool }
@@ -762,7 +762,7 @@ simulate :: fn(n: usize) needs Alloc + Out {
 - **Iteration and comparison.** `for s in a` gathers each element in order. `is` compares the elements (for slices also the lengths), so it compares the columns; `@hash` agrees with it (§16.8). They are not ordered. Of the array methods (§21.3) they have only `a.copy_from(src)`, for an array place or a slice that is not `const`: `src` is coerced to `#soa []const S`, must have the same length (checked) and may overlap `a`; each column is copied as by the slice method. Formatting writes the columns: an array as `#soa [2]P(x: [1, 2], y: [3, 4])`, a slice as `(x: [1, 2], y: [3, 4])` (§21.6.1).
 - **Allocation.** For a slice type `T :: #soa []S`, `T.make(n) -> T needs Alloc` allocates `n` elements, uninitialized as by `make` (§21.2), in one block that holds every column, each aligned for its type; `s.free() needs Alloc` releases it, and must be given exactly what `make` returned.
 
-*Rationale:* the layout is one a C programmer would write (P1), and the costs are those of the C: `a[i].f` is one access, `a[i]` as a whole one per field (P2). Elements are not addressable because no `S` exists in memory; that rule is local to the expression (P5).
+*Rationale:* the layout is one a C programmer would write, and the costs are those of the C: `a[i].f` is one access, `a[i]` as a whole one per field. Elements are not addressable because no `S` exists in memory.
 
 ### 5.7 Slices
 
@@ -1196,7 +1196,7 @@ Float division follows IEEE 754 (division by zero gives ±∞ or NaN; it does no
 
 #### 7.4.6 Vector operators
 
-Arithmetic and bitwise operators do not apply to arrays: on an array of any length they would be a hidden loop (P2). They apply to vectors, whose operations are single instructions, and to math vectors, whose operations are at most four scalar operations (§7.4.7).
+Arithmetic and bitwise operators do not apply to arrays: on an array of any length they would be a hidden loop. They apply to vectors, whose operations are single instructions, and to math vectors, whose operations are at most four scalar operations (§7.4.7).
 
 On vectors (§5.6.2) every operator applies lane by lane, with the rules and checks of the scalar operator for each lane; the two operands have the same vector type (a scalar is never spread over the lanes: use `V(..x)`), except that a shift takes one scalar amount for every lane.
 
@@ -1206,7 +1206,7 @@ On vectors (§5.6.2) every operator applies lane by lane, with the rules and che
 | `/` | float | the vector type |
 | `& \| ~`, unary `~`; `<< >>` (and `<<%`) by a scalar amount | integer; `& \| ~` also `bool` | the vector type |
 
-`/` and `%` on integer lanes do not exist: no target divides integer lanes in one instruction, so the cost would be hidden (P2); divide lanes one by one. The `?` flavors do not exist, since a lane cannot be absent, and `and`, `or`, `not` and `in` take `bool` values, not masks: combine masks with `&`, `|` and `~`. `is` and `is not` compare whole vectors (§7.6); lanes are compared by the `lanes_*` methods (§5.6.2), so that a word always gives `bool` (§1).
+`/` and `%` on integer lanes do not exist: no target divides integer lanes in one instruction, so the cost would be hidden; divide lanes one by one. The `?` flavors do not exist, since a lane cannot be absent, and `and`, `or`, `not` and `in` take `bool` values, not masks: combine masks with `&`, `|` and `~`. `is` and `is not` compare whole vectors (§7.6); lanes are compared by the `lanes_*` methods (§5.6.2), so that a word always gives `bool` (§1).
 #### 7.4.7 Math-vector operators
 
 On math vectors (§5.6.3), the operands of `+`, `-`, `*` and `/` have the same type, except that `*` also takes a scalar of the element type on either side and `/` one on the right (an untyped literal takes the element type: `2 * v`, `v / 2`).
@@ -1260,7 +1260,7 @@ Comparing slices by content is the one place where `is` looks through a value to
 
 The tuple form is written inline: `c in ('\n', '\r')`, `d in (.N, .S)`. `x` and the members are compared at one type, found as for the branches of an `if` (§7.12): for an array or slice, the element type, to which `x` must coerce (§6.4); for an inline tuple, the first of `x`'s type and the members' types to which all the others coerce; for a tuple value, the type of its elements, or their join to which every element converts as in `for` (§8.4), so that with `p: []u8` both `p in ("get", "put")` and `p in names` (`names: []string`) compare `string`s. When `x` is an optional or a result, the members of an inline tuple convert to its type as the right operand of `is` does (§7.6): with `c: ?u8`, `c in (' ', '\t')` is true only for a present space or tab, and `null` may be a member. A member may also be a pattern form as on the right of `is` (§7.6): `k in (.Fn(_), .Handler(_), .Type)` is `k is .Fn(_) or k is .Handler(_) or k is .Type`, with `k` evaluated once. When one member is such a pattern, every member must have the shape of a pattern (a variant, a literal, `null`, `_`, an error pattern or a tuple of these), and none may bind a name.
 
-`in` is defined only for these built-in forms, whose test is a comparison or a scan the reader can see. A library container answers membership with a method (`m.contains(k)`), and a generic function that needs a membership test takes it as a function parameter (`has: fn(x: T) -> bool`) or the elements as an iterator (§13.5); see C.8.
+`in` is defined only for these built-in forms, whose test is a comparison or a scan the reader can see. A library container answers membership with a method (`m.contains(k)`), and a generic function that needs a membership test takes it as a function parameter (`has: fn(x: T) -> bool`) or the elements as an iterator (§13.5).
 
 ### 7.8 Logical operators
 
@@ -1605,7 +1605,7 @@ Wrapping is one level. For `x: ??i32`, `null` is the outer absent value, and the
 
 `!e` is a prefix expression that makes a result in the error state from `e`. Its type is `E!T` where `E` is `e`'s type and `T` comes from context. With an enum error type known from context, variant shorthand works: `return !.TooBig`.
 
-`!` is never logical negation, which is the word `not` (§7.8, §C.5); where `!e` is used as a `bool`, implementations should say so.
+`!` is never logical negation, which is the word `not` (§7.8); where `!e` is used as a `bool`, implementations should say so.
 
 ### 10.3 Unwrap: `x?` and `x!`
 
@@ -1679,7 +1679,7 @@ If both apply, lifting is ambiguous and a compile error. Lifting applies:
 
 Lifting by payload is one level: it does not search payloads of payloads. If two variants carry payload type `E`, lifting is ambiguous and a compile error; handle the error explicitly: `x or e => return !.Which(e)`. An error type that should take the variants of several others without nesting includes them by spread.
 
-Only an enum is a lifting target. An error type that is a struct (`CalcError :: struct { kind: ErrorKind, pos: usize }`) gets no lifting and no variant shorthand: its other fields are context that a lift would have to make up. Name the conversion in a function and call it where the context is known: `store(vars, v) or e => return !calc_error(.Memory(e), pos)` (C.8).
+Only an enum is a lifting target. An error type that is a struct (`CalcError :: struct { kind: ErrorKind, pos: usize }`) gets no lifting and no variant shorthand: its other fields are context that a lift would have to make up. Name the conversion in a function and call it where the context is known: `store(vars, v) or e => return !calc_error(.Memory(e), pos)`.
 
 ```
 LoadError :: enum { Parse(ParseError), Io(IoError), Missing }
@@ -2421,7 +2421,7 @@ An allocator's `resize` and `free` receive the size and alignment that the block
 
 A function without `Alloc` in its effect set does not allocate, unless it installs a handler for `Alloc` itself.
 
-*Rationale:* running out of memory is an `esc` operation rather than an error result because almost no caller of an individual allocation can do anything about it but pass it up. As a result type it put a `try` on every `push`, a `Memory` variant in error unions that had nothing to do with memory, and a choice on every call site that was the same at nearly all of them. As an effect operation the choice is made once, by the `with` that knows what to do, and recovery stays precise: the frames in between unwind through their `defer`s and `errdefer`s. An `Allocator` forwards `exhausted` rather than trapping so that a library that switches allocators (`with arena.allocator()` inside `json.parse`) cannot override its caller's choice.
+*Rationale:* running out of memory is an `esc` operation rather than an error result because almost no caller of an individual allocation can do anything about it but pass it up; the `with` that knows what to do decides once, and the frames in between unwind through their `defer`s and `errdefer`s. An `Allocator` forwards `exhausted` rather than trapping so that a library that switches allocators (`with arena.allocator()` inside `json.parse`) cannot override its caller's choice.
 
 ### 15.3 No hidden allocation
 
@@ -2543,7 +2543,7 @@ scratch :: fn() needs Alloc + Out {
 
 The contracts of the core library: `List`'s `reserve`, `push`, `extend`, `insert`, `write`, `collect`, `into_slice` and `deinit`, and `HashMap`'s `put`, `remove`, `remove_entry`, `entry` and `deinit`, are `#invalidates` of the list or map; `HashMap`'s `get_ptr` and `entry` are `#tied` to the map. `clear`, `truncate`, `pop`, `remove` and `swap_remove` of a list keep its storage, and are not.
 
-*Rationale:* the rules of §15.6 see one body at a time, and the commonest mistakes cross a call: a pointer into a list kept across a `push`, a slice of a container used after `deinit`. A contract states what the function promises callers, so code that relies on more than the promise (that `push` did not reallocate this time) is rejected, as C++ makes iterator invalidation undefined even when the capacity sufficed. Contracts are optional: without them a call kills and ties nothing, so user code needs none, and adding one only rejects programs that break the promise it states. Ownership is not tracked (§15.4): "owned" names only where a pointer was read from.
+*Rationale:* the rules of §15.6 see one body at a time, and the commonest mistakes cross a call: a pointer into a list kept across a `push`, a slice of a container used after `deinit`. A contract states what the function promises callers, so code that relies on more than the promise (that `push` did not reallocate this time) is rejected. Contracts are optional: without them a call kills and ties nothing, so user code needs none, and adding one only rejects programs that break the promise it states. Ownership is not tracked (§15.4): "owned" names only where a pointer was read from.
 
 ---
 
@@ -2713,7 +2713,7 @@ The algorithm is implementation-defined, need not be stable across builds or tar
 
 Gamma has no user-defined traits, interfaces or typeclasses: no declaration that lets a type promise to provide named operations, and no mechanism that finds an implementation implicitly. The closed constraints of §16.3 are fixed by the language.
 
-*Rationale.* Traits combine five jobs. Four are already done by other features, each with its cost visible at the use site; the fifth — implicit, compositional resolution of implementations — is what Gamma deliberately omits, because its rules (coherence, orphan rules, overlap, associated types, effect sets on trait methods) would be the largest and least predictable part of the language, and because a reader could not tell from a call which code runs. Handler declarations (§12.6) are the one, confined, place where a type supplies an implementation. See Appendix C.6.
+*Rationale.* Implicit, compositional resolution of implementations (coherence, orphan rules, overlap, associated types, effect sets on trait methods) would be the largest and least predictable part of the language, and a reader could not tell from a call which code runs. Each need a trait would serve has an idiom below whose cost is visible where it is used, and handler declarations (§12.6) are the one, confined, place where a type supplies an implementation. [Generics and traits](docs/design/generics-and-traits.md) has the full argument.
 
 The idiomatic replacements:
 
@@ -3534,8 +3534,8 @@ A mistake is classified by the earliest point at which it can be known. If the t
 
 Every compile error is stated by a rule of this specification. A rule makes text a compile error only when all of these hold:
 
-1. **The text has no meaning, or more than one.** It breaks the grammar, a typing, effect or scoping rule, or it could be read two ways that readers confuse (mixing `and` with `or`, chained comparisons, §7.3). Gamma rejects what it would otherwise have to guess at (§C.5).
-2. **It is decided locally.** The rule is checked from the declaration and the signatures it uses (§C.6), without whole-program analysis, heuristics or a limit an implementation picks, so every implementation rejects the same programs. Where a bound is unavoidable, this specification states it (§23.5).
+1. **The text has no meaning, or more than one.** It breaks the grammar, a typing, effect or scoping rule, or it could be read two ways that readers confuse (mixing `and` with `or`, chained comparisons, §7.3). Gamma rejects what it would otherwise have to guess at.
+2. **It is decided locally.** The rule is checked from the declaration and the signatures it uses, without whole-program analysis, heuristics or a limit an implementation picks, so every implementation rejects the same programs. Where a bound is unavoidable, this specification states it (§23.5).
 3. **It rejects only what it is meant to.** No correct program falls under the rule by accident, and every program it rejects has a form the rules accept that says what was meant.
 
 Code that is well-formed but suspicious — a variable that is never read, a comparison whose result is always the same, an unneeded import, a construct that has a simpler form — is not an error. Rejecting it would reject correct programs (code being written, generated code, a deliberate choice), and where suspicious ends depends on taste. Such findings are warnings of tools that report on code on request (`#allow`, §20.2), which a project may enforce or not.
@@ -3556,7 +3556,7 @@ A compile error is reported by a diagnostic, written for the programmer in the t
 
 A diagnostic explains the program in terms of Gamma. Its suggestions come from the program (its declarations, the names in scope, the expected type, the import that would make a name resolve) and from this specification (the rule broken and the alternative it states). Nothing else is consulted:
 
-- **Other languages.** Their notation is recognized only where this specification replaced a widespread notation and names the replacement: `==`, `!=`, `&&` and `||` (§2.6), `!` as negation (§10.2), `=` as a comparison (§C.5), octal by leading zero (§2.5.1), integer limits written in another case (`u8.MAX`) or as members of a type that has none (`usize.max`, §5.2), and a postfix `?` on a result (§10.3). Any other foreign syntax gets the diagnostic the text earns as Gamma.
+- **Other languages.** Their notation is recognized only where this specification replaced a widespread notation and names the replacement: `==`, `!=`, `&&` and `||` (§2.6), `!` as negation (§10.2), `=` as a comparison (§7.6), octal by leading zero (§2.5.1), integer limits written in another case (`u8.MAX`) or as members of a type that has none (`usize.max`, §5.2), and a postfix `?` on a result (§10.3). Any other foreign syntax gets the diagnostic the text earns as Gamma.
 - **Characters.** A character that is not part of the language is reported by its code point (§2.1). A diagnostic does not say what it looks like (a Greek question mark for `;`, a typographic quote, a non-breaking space): the code point identifies it, and what it resembles depends on the font.
 
 *Rationale.* Guesses from outside the language need tables that are never complete (every look-alike character, every other language's syntax), must be maintained forever, and mislead when they guess wrong. The rules of this specification are finite, and a diagnostic that rests on one can be checked against it.
@@ -3845,156 +3845,17 @@ Type operators: prefix `?`, `^`, `^const`, `[]`, `[]const`, `[N]`, `[^]`, `[^]co
 
 ## Appendix C. Design rationale
 
-This appendix is non-normative. It derives the design from the thesis and the principles of §1 — **P1** data is bytes you can lay out, **P2** cost is visible where it is paid, **P3** context is an effect, **P4** mistakes are rejected, not interpreted, **P5** every rule is local, and the tie-breaker *one feature per job* — and lists, under the principle they would violate, the main alternatives Gamma rejects.
+This appendix is non-normative. The reasoning behind the rules of this specification, and the main alternatives Gamma considered and rejected, are in the design documents in [`docs/design/`](docs/design/README.md), organized by topic:
 
-### C.1 The thesis: everything a function depends on is in its signature
-
-A Gamma signature `fn(path: string) -> LoadError!Config needs Alloc + Fs` says what the function takes, how it can fail, and what it asks of its context. C says the first and leaves the rest to globals, `errno`, conventions and comments. Each part of the signature has one job:
-
-| What a function depends on | Where it is written | In C |
-| --- | --- | --- |
-| its inputs | parameters, copied as values (§11.2) | parameters |
-| whether a result may be absent | `?T` (§10) | a null pointer, a sentinel |
-| how it can fail, for its caller to decide | `E!T` (§10) | a return code and `errno` |
-| the context it uses | the effect set `needs …` (§12) | globals, callbacks with `void *`, `setjmp` |
-
-**Results versus effects.** Failure could be an effect too, and Gamma deliberately does not make it one. The rule is: *if the nearest caller is the right one to decide, return a result; if whoever installed the context is, perform an `esc` operation.* A parse error or a missing file is the caller's business, so it is data (P1) in the return type (P2) and costs a branch, as an error code does in C. Abort this request, exit the process (`Env.exit`), fail this test (`Test.fail`, §3.8), stop this iteration (`yield`, §13) are decisions made far up the stack, so they are `esc` operations, whose cost — the exit-flag protocol of Appendix D — the signature shows. `try` and lifting (§10.5, §10.6) make results cheap to propagate, so neither mechanism is stretched to do the other's job.
-
-### C.2 P1 — Data is bytes you can lay out
-
-- **C layout by default** for structs, unions and pointers; `?^T` is a nullable C pointer (§5.10.4, §5.12). Enums, optionals of non-pointers, slices and tuples stay out of foreign signatures, where their layouts would be a promise to C (§19.1).
-- **Values copy bitwise and own nothing.** There are no destructors, move semantics or copy constructors (§15.4); cleanup is explicit, structured by `defer` and `errdefer` (§8.8). Ownership tracking would make Gamma a different language; Debug builds tag allocations, poison freed memory and detect leaks instead (§18.3).
-- **Vectors are arrays with lane-wise operators** (§5.6.2). Their layout is fixed (the array of the lanes, aligned to its size), so they are plain data like any array. They are the way to apply an operator to many values in one instruction; ordinary arrays have no arithmetic, since `+` on an array of any length would be a loop (P2). Lane comparisons are methods that give masks, so `is` keeps its one meaning (C.5).
-- **Math vectors are arrays with element-wise operators** (§5.6.3): the layout of `[N]T`, so they belong in C structs and buffers, and at most four elements, so an operator is at most four scalar operations. They differ from vectors in what they promise: a vector promises one instruction and an alignment, a math vector a C layout. Both follow the same operator rules.
-- **Structure-of-arrays is a layout of arrays and slices** (§5.6.4): one array per field, the layout of the parallel arrays a C program would declare. Indexing gives the element by value and fields of elements as places, so no element needs an address it does not have.
-- **Arbitrary-width integers** (`u1` … `u128`, as C23's `_BitInt` up to the widths machines compute with) make protocol fields and bit manipulation exact, with storage rules that keep them addressable; packing is opt-in through `#bits` structs, whose layout is fully specified, unlike C bitfields (§5.2, §5.10.5).
-- **`---` only for plain data.** Reading uninitialized integers gives an unspecified value, never UB; types with invariants (`bool`, enums, pointers) must be initialized, so forgetting to cannot create an invalid value (§4.4, §5.19).
-- **One-shot continuations on caller-provided stacks.** Multi-shot continuations would copy stacks and break pointers into them. One-shot ones allocate nothing and keep every pointer valid (§14). This is also where the effects of Gamma stop: it covers exactly the one-shot uses of algebraic effects — generators, async I/O and schedulers, early exit, dependency injection — and leaves out the multi-shot ones, such as backtracking by re-running a continuation.
-- **Threads follow the C11 memory model**, with atomics as intrinsics (§19.6). Existing knowledge and tools apply unchanged.
-
-### C.3 P2 — Cost is visible where it is paid
-
-- **No hidden allocation.** No construct allocates (§15.3). The current allocator comes from the `Alloc` effect; long-lived structures capture their allocator when constructed, so memory is freed through the allocator that produced it (§15.2).
-- **No hidden calls.** An operator never calls user code, so `a + b` costs what it looks like it costs; there is no operator overloading. `is` and `in` are the operators whose cost grows with the data: `is` compares slices by content, so that `name is "admin"` means what it says (§7.6), and `x in xs` scans an array or slice (§7.7). Both are loops over values, never user code, and both are words, which mark logic rather than a machine operation (C.5). No sigil operator hides a loop: arithmetic applies to scalars, vectors and math vectors, each a fixed number of operations, never to arrays (§7.4.6, §7.4.7).
-- **The kind of an effect operation is its cost** (§12.2): `fn` operations always return (a call), `esc` operations may exit (a return-flag check), `ctl` operations may suspend (a stack switch). Programs pay only for the kind they use, and `with … on stack` makes the program provide the stack a suspension needs (§14.1).
-- **No hidden conversions.** Lossless widening happens only at coercion sites and on the right of a compound assignment; `T(x)` converts only when lossless for every value of the source *type*; lossy conversions are named methods (`to`, `wrap`, `trunc`, `round`, `checked`, `sat`, `bits`, §6). The one implicit conversion between two distinct nominal types is error lifting (§10.6): a `try` or `return` wraps an error in the one variant of the function's error union that carries it. It is allowed because it is decided at the site, by one unambiguous variant, and is a compile error when ambiguous.
-- **Second-class closures.** `fn(…)` values capture by reference, cost no allocation, and can be passed down but never stored or returned; `^fn(…)` is a plain code pointer, first-class and C-compatible (§11.6, §11.7). Between them they cover callbacks and stored function pointers without closures that allocate or dangle.
-- **Mutation of an argument is visible at the call** (§7.2). A read-only argument may be a temporary, or an array passed for a `[]const T` — the compiler adapts it, since nothing can change — but a mutable one must be a named mutable place written explicitly (`a[..]`, `&x`). The array rule is not special to calls: an array stands for a `[]const T` wherever a value is coerced, held like a local until the end of its block (§15.1), so a list of flags in a struct field needs no variable of its own. The one exception is the receiver of a method call, which is the subject of the call: `names.push(x)` visibly acts on `names`.
-- **Rest parameters, not varargs** (§11.2). `print("{} of {}", n, total)` takes a typed, counted tuple; nothing is allocated and nothing is unchecked. The same `..` that spreads a tuple into arguments collects arguments into one.
-- **One rule for checks.** Checks are the one cost Gamma inserts by default, and all of them are listed in §18.2. Every run-time check traps in Debug, Checked and Safe builds and is removed in Fast builds; nothing in the source opts out. Integer division by zero always traps, since hardware does anyway (§18.1).
-
-### C.4 P3 — Context is an effect
-
-- **Why effects at all.** C programs express allocation policy, logging, I/O, iteration, early exit and coroutines with globals, callback-plus-`void *` pairs, `setjmp` and hand-written state machines. Effects express all six with one mechanism that the type system tracks and that tests can replace (§12).
-- **`Sys` marks the edge of the model.** Foreign calls, globals, volatile memory and threads all perform `Sys`, which cannot be handled; a function without it has no hidden state (§12.10). This is what makes **compile-time evaluation** an ordinary call of a function whose effect set is empty (§17), and **test handlers** sound (§12.9). It is not purity: such functions may still write through pointers they are given.
-- **Iteration is an effect.** `for` is a `with` that installs a handler for `Yield` (§13.2); ranges, slices and user iterators are one mechanism, and there is no iterator protocol. Cursors (§13.4) are ordinary methods that `while` uses; `for` knows only `Yield`.
-- **Testing is an effect.** A test fails by performing `Test.fail`, an `esc` operation, so a helper that checks something on a test's behalf says so in its signature (`needs Test`), and a failure unwinds the test, running its `defer`s (§3.8).
-- **Calls show the context they use.** An operation lives in its effect's namespace and is called through it (§12.1): `Clock.now()`, `Log.log(.Warn, msg)`, `Fs.open(path, opts)` say at the call that they reach into the context, names like `now`, `read` and `exit` stay free, and two effects can both have a `write`. Only `yield` is also a bare name, because every iterator performs it. Operations on a handle (`f.read(buf)`, `sock.close()`) are methods, found by the lookup that finds every method (§7.10).
-- **A clause never handles its own performs.** Clauses run in the context outside their handler (§12.5). This makes an iterator written as a loop over another iterator correct, and makes nested handlers for the same effect compose predictably.
-- **Exits are explicit control flow.** An `esc` clause leaves by `break` (the `with` is an expression, so this can carry a value), and the frames in between run their `defer`s (§12.7). There are no exceptions, unwinding tables or `setjmp`.
-- **Structured lifetime for fibers.** A `with … on` cannot complete while any fiber it created is suspended; an exit that crosses it cancels the remaining fibers first (§14.4). Continuations are first-class so schedulers can queue them, with one-shot use checked at run time where it cannot be checked statically. Fibers start from a function pointer and an argument, never from a second-class closure, since a fiber can outlive the frame that would have created the closure (§14.6).
-- **Effect polymorphism, in two forms.** Higher-order functions are polymorphic in their callbacks' effects through second-class parameters: a callback's effects are handled where it was written, except those its parameter type lists, which the callee handles (§11.6), so `retry(3, fn() => Net.send(c, p))` needs no annotation. Stored function pointers are polymorphic through effect-set parameters (`E: effects`, §16.6), fixed per instantiation like type parameters. What Gamma rejects is effect variables in the types of run-time *values*, which would need a run-time representation of effect rows. **Named effect sets** (§12.3) keep long sets readable without adding anything to the type system: `needs Io` is only an abbreviation.
-- **Generic effect instances must be distinguishable** when checked once (§16.6), so `needs Yield(T) + Yield(U)` is rejected: which handler a `yield` reaches must not depend on the instantiation (P5).
-
-### C.5 P4 — Mistakes are rejected, not interpreted
-
-- **Equality is the word `is`.** `=` is only assignment, so `if x = 0` cannot be written. Words describe logic (`and`, `or`, `not`, `is`, `in`), sigils describe shapes: `?` maybe absent, `!` may have failed, `^` a pointer, each telling one story across types, operators and unwrapping (§B.2). Freeing `!` from "not" lets it mean "failed" everywhere, and `?` and `!` each unwrap only their own type (§10.3). `and` and `or` say "if it succeeded, go on" and "if it failed, try this", for a `bool` as for an optional or a result, and they never turn one kind into another (§7.8); the comparison words always give `bool`, so vectors compare lanes with methods (`v.lanes_eq(w)`) and `is` on vectors compares them whole (§5.6.2).
-- **Precedence errors instead of precedence rules.** Mixing `and` with `or`, different bitwise operators, or shifts with arithmetic requires parentheses; comparisons do not chain (§7.3). These are the precedences programmers most often misremember; Gamma rejects the ambiguous text rather than choosing a meaning for it. Binary `~` is exclusive-or, since `^` is the pointer sigil and pointers are far more common than XOR.
-- **No null by default.** Every pointer kind is non-null; `?^T` is nullable and costs nothing extra. Optionals and results mirror each other and wrap implicitly, so success paths read like plain code (§10).
-- **Enums are tagged unions, and matches are exhaustive** (§8.6). Integers become enums only through the conversion `?E(x)`, which checks, because values arriving from C or the network may be out of range. A table indexed by an enum is `[E]T`, built by naming every variant, so it cannot miss an entry or list one against the wrong variant, and indexing it cannot go out of range (§5.6.1).
-- **Arithmetic is never undefined.** Overflow without a check gives an unspecified value, so an optimizer cannot use overflow to delete a program's own safety checks; undefined behavior is confined to a closed list of memory and concurrency errors that cannot be checked cheaply (§18.4). The overflow flavors are spelled by the sigil story: `+%` wraps, `+|` saturates, `+?` gives an optional; their method forms follow the conversions, where `wrap`, `sat` and `checked` name the flavors and the plain name is checked (`x.to(T)`, `x.wrap(T)`, `x.checked(T)`; `x.pow(n)`, `x.pow_checked(n)`).
-- **Literals are typed by inference, not defaults.** `count := 0` takes its type from how `count` is used, and a literal that does not fit its type is an error, not a wrap (§6.1). Only a literal that nothing constrains falls back: to `usize` if it counts or positions something (a range bound, a length, an index, a shift amount), otherwise `i32` or `f64`.
-- **A dead pointer is rejected where its death is certain.** Using a value after a `free` or a scope end that it certainly points into is a compile error (§15.6). The rule follows one body and the core functions' signatures and needs no annotations; it does not try to prove the rest safe, which is what Safe builds are for (§18.7).
-- **`usize` is not `u64`.** Code correct on a 64-bit target must not silently break on a 32-bit one (§5.1).
-- **Ignored results must be discarded explicitly** (`_ = f()`), so an unhandled error is always visible in the source (§7.14).
-- **Struct construction is by name only**, so reordering fields can never silently change a constructor's meaning (§7.11).
-- **No octal-by-leading-zero, no implicit string concatenation, no fallthrough, no truthiness.** Each is a classic C bug with no compensating benefit.
-- **Separators are written, not inferred.** Newlines are whitespace; `;` sequences and `,` lists (§2.8). No rule depends on where a line breaks, so a long expression can be broken anywhere, and a line that begins with `.`, `-` or `(` never silently joins or splits a statement.
-
-### C.6 P5 — Every rule is local
-
-Generic code is ordinary code with compile-time parameters, **checked once** where it is written and monomorphized (§16.1). Constraints are a closed set (`Eq`, `Ord`, `Num`, `Int`, `Neg`, `Float`, `Plain`) that describe which built-in operators a body may use, and each is named for what it grants: `Neg` grants unary `-`, so it covers the signed integers and the floats.
-
-**Inference never depends on reading order or on positions** (§16.2). A compile-time parameter that another parameter's type mentions is inferred, or written by name; it is never bound by position, so a reader can tell which argument binds which parameter without counting. Function literals are matched after the other arguments, so writing them first or last does not change what a call means.
-
-**`T(x)` is legal by type, never by value** (§6.5), and `@hash`, `is` and formatting are derived from a type's structure, which nothing can override and nothing needs to resolve (§7.6, §16.8, §21.6). Compile-time introspection of a type's *shape* (`@size_of`, `@variants`, `@type_name`) is part of this structural derivation; open run-time reflection is not part of the language.
-
-**Gamma has no user-defined traits, interfaces or typeclasses.** Traits combine five jobs:
-
-| Job | In Gamma |
+| Document | Covers |
 | --- | --- |
-| Bounding a generic body | closed constraints, plus function parameters |
-| Implementation fixed per type, called directly | compile-time parameters of functions and types (a hash map's `hash` and `eq`, §16.4) |
-| Implementation chosen at run time | a struct with a vtable of `^fn` (as `Allocator`), or an enum |
-| Implementation supplied by context | effects and handlers |
-| Implementation found **implicitly** and **composed** (`Hash` for `(A, B)` from `Hash` for `A` and `B`) | deliberately absent |
-
-The first four already exist, each with its cost and its code visible where it is used. The fifth is the part that makes a trait system: coherence and orphan rules, overlap resolution, associated types, conditional implementations, and — in a language with effects — either fixed effect sets on trait methods or effect variables in value types. It is the largest and least predictable component of the languages that have it, and it means a reader cannot tell from `m.put(k, v)` which code runs. What implicit composition is usually *for* is covered structurally instead: hashing (§16.8), ordering by key tuples (`xs.sort_by_key(fn(p) => (p.last, p.first))`; structs are not ordered, since their field order records layout, not priority), and printing (§21.6.1). What remains costs one explicit argument, such as a constant struct of operations for generic arithmetic over user-defined number types (§16.9).
-
-**Handler declarations are the one place a type supplies an implementation** (§12.6): `with x` installs the handlers declared for `x`'s type. This is type-directed, and it is admitted because it is confined: it happens only at a `with`, a syntactically marked site; it is resolved against one value's static type; it is never composed from other declarations; and declarations may not overlap, so finding a value's handlers is a lookup, never a choice between candidates. A declaration lives in the module of the effect or of the type, as methods live in the type's module (§7.10).
-
-### C.7 One feature per job
-
-- **`::` names everything, `T(...)` makes everything.** A reader learns three patterns and then reads declarations, construction and control flow uniformly (§3.4, §7.11). `T(…)` on a struct, enum variant, tuple or array always constructs, and a spread takes a value apart for it (`B(..a)`, `[N]T(..x)`); only a scalar type converts.
-- **`or` and `and` are the conditionals of values**, `if` and `match` the conditionals of code: a fallback `x or d`, a chain `x and y`, a capture `x or e => …`, a case block `x or { … }` (§10.4). `else` belongs to `if`, and to a pattern binding `P := e else d`, which leaves when the pattern does not match (§4.5).
-- **`;` sequences and `,` lists**, everywhere: a function body, a parenthesized expression and a condition are sequences; arguments, fields, variants, operations, clauses and arms are lists (§2.8).
-- **`..` means "span or splice"**: ranges and slicing, spreading arguments, rest parameters.
-- **`{ }` holds code or members**: blocks, and the bodies of `struct`, `enum`, `union`, `effect` and handler literals — never a list of names. An effect set is a sum after `needs` (`needs Alloc + Out`), so a signature never ends in a brace pair next to its body (§11.1).
-- **One mechanism for context** (effects), **one for failure the caller decides** (results), **one for iteration** (`Yield`), **one for generics** (compile-time parameters).
-- **The standard library obeys the same rules** (§22): no hidden allocation, I/O through effects, nothing that needs a mechanism the language lacks.
-
-### C.8 Alternatives considered and rejected
-
-| Alternative | Violates | Reason |
-| --- | --- | --- |
-| User-defined traits / interfaces / typeclasses | P5 | implicit, global resolution (C.6) |
-| Operator overloading | P2 | operators would hide calls and costs |
-| Move semantics, destructors or a `#no_copy` marker | P1 | an ownership system; Debug tagging catches the double frees it would prevent, and the certain ones are compile errors (§15.6) |
-| Borrow checking, or lifetimes in pointer types | P1, P5 | rejects correct programs to prove incorrect ones absent, and asks for annotations; §15.6 rejects only what is certainly wrong, Safe builds catch the rest (§18.7) |
-| Compile errors that depend on the build mode (a stricter Safe mode) | §23.2 | a program would compile in one mode and not another; every mode accepts the same programs |
-| Inferring which calls free or move memory from their bodies | P5 | a body's change would break its callers; §15.6 knows only the core functions' signatures |
-| Lexicographic ordering of structs | P4 | field order records layout, not priority; order key tuples instead |
-| Bitwise equality for floats (to find NaN keys) | one feature per job | two notions of equality is worse than one documented caveat |
-| A default literal type without inference | P4 | `i := 0; while i < xs.len` would fail or wrap |
-| `T(x)` succeeding when the *value* is provably in range | P5 | legality would depend on the compiler's analysis |
-| Binding inferred type arguments by position | P5 | which argument binds which parameter would depend on counting them |
-| Case-sensitive grammar (`.lower` a member and `.Upper` a variant, so that `x and .name` could call a method on the success) | P4 | would make naming conventions part of the grammar; `x and v => v.name` names the value instead |
-| Significant newlines | P4 | made the meaning of a line depend on the one before it, with exceptions for lines that obviously continue; `;` and `,` say it instead (§2.8) |
-| A postfix `?` that propagates, or `?.` that chains | one feature per job | `try` propagates and `and` chains, on optionals and results alike; `x?` keeps one meaning, the unwrap of an optional (§10.3) |
-| Separating effects with `,` like constraints, or constraints with `+` like effects | one feature per job | they are different things. An effect set is one value, a union that can be named (`Io :: Fs + Alloc`) and passed as one argument (`Sched(Out + Clock)`), where a comma would start the next argument. A `where` clause is a list of separate predicates on different types, like a parameter list, and there is nothing to name or pass (§12.3, §16.3) |
-| Effect variables in the types of run-time values | P2 | needs a run-time representation of effect rows; second-class callbacks and effect-set parameters cover the uses (C.4) |
-| Multi-shot continuations | P1 | require copying stacks; break pointers into them |
-| Exceptions | P3, P2 | `esc` exits and results cover early exit and failure, visibly (C.1) |
-| C-style variadic functions | P2, P4 | untyped and unchecked; rest parameters are typed tuples |
-| Implicit allocation for closures | P2 | second-class closures need none |
-| Macros | one feature per job | compile-time evaluation of ordinary functions covers tables and constants; `when` covers configuration |
-| Effect operations as bare names (in the universe scope, or as top-level names of their module) | P3 | a bare `now()` or `log(msg)` hides that it reaches into the context, and operations of different effects could not share a name |
-| Field reflection (`@fields(T)`) | one feature per job, P5 | a field list without the fields' types drives no code, and with them it needs loops whose variable is a type: a compile-time sublanguage (§17). Equality, hashing and printing are derived from structure already (C.6); serialization is code a program writes for its types. The one job reflection would do that ordinary code cannot, storing a struct by field, is `#soa` (§5.6.4) |
-| Growable structure-of-arrays containers, or `#soa` of chunks (AoSoA) in the language | one feature per job | a container is generic library code over `#soa []T` slices, which need no fields (`make` and `free` are the only allocation the layout needs, §5.6.4); a chunked layout is `[K]#soa [N]S` |
-| Addressable elements of a `#soa` | P1 | no `S` exists in memory: `&a[i]` would need a gather into a temporary that writes back, a hidden copy |
-| Target-specific SIMD types and intrinsics | P1, P5 | their layouts and meanings differ by target; `#simd [N]T` has one layout and one meaning everywhere (§5.6.2), and anything beyond it is reached through foreign C or `@asm` (§19) |
-| Integer division of vector lanes | P2 | no target has the instruction, so `/` would hide a loop |
-| Elementwise arithmetic on arrays | P2, one feature per job | `+` would hide a loop of any length; vectors do the job in one instruction (§5.6.2), math vectors for two to four numbers (§5.6.3), loops do the rest |
-| `is` on vectors giving a mask | P4 | a word would mean two things depending on the type; lane comparisons are named methods |
-| Integers wider than 128 bits | P2 | arithmetic on them is a loop over words behind an operator; a library type makes those calls visible |
-| Re-evaluating an iterator argument's arguments on each run | P2 | they would run an unknown number of times with nothing at the call to say so; they are evaluated once, as for `for` (§13.5) |
-| Fibers that migrate between threads (a `Send`-like rule) | P1, P5 | values own nothing, so no rule on types can tell whether the memory a fiber reaches is shared with its old thread; and its handlers live on that thread (§14.9). Threads exchange data explicitly (§19.6) |
-| Matrix types with a `*` that multiplies them | P2, P4 | `*` would be a matrix product on matrices and an element-wise product on math vectors; an `M×N` product costs `M·N·K` multiplications behind one sigil; storage order and the algorithms of inversion are policies. A library type built on math vectors (§5.6.3) states them |
-| Quaternion types | admission (§1) | no word asks for them, and nothing they would replace is broken; `p / q` would have to choose between `p·q⁻¹` and `q⁻¹·p`. A library type over `#vec [4]T` serves them |
-| A scalar added to a math vector (`v + 1`) | P4 | adding a number to every element is not an operation of the vector space; `*` and `/` by a scalar are. |
-| Complex numbers with operators and imaginary literals (`3 + 4j`) | P2, C.3 | operators never call library code, so a built-in complex type would be a core struct with a privilege no library type has (as `in` would be, C.8); `std/complex` gives `Complex(T)` methods, and complex arithmetic is too rare in systems code to earn literals and a fourth kind of literal inference |
-| Arithmetic on arrays of any length up to some bound | P4 | an arbitrary cliff (`[4]f32` adds, `[5]f32` does not); math vectors are marked, so a reader sees which arrays have arithmetic |
-| Relational constraints over several types (`Contains(C, T)`, `Iterable(C, T)`), to make `in` or `for` generic over containers | P5, one feature per job | with no traits (C.6) a relation can only cover built-in types, where it buys little: a generic body that scans takes the elements as a slice or an iterator, and one that tests membership takes a predicate. Opening it to library containers needs associated types and implementations found by type — the trait machinery C.6 omits |
-| A nominal `string` (a struct over `[]const u8`, or a distinct built-in text type), or a separate owned `String` | C.2, one feature per job | `string` would carry no encoding guarantee (§5.8), and formatting is the only place text and bytes behave differently, so the type would be a label. Substrings and buffers would cross between it and `[]u8` constantly: about one line in thirty of the compiler hands a `[]u8` to a `string`. Text buffers are `List(u8)`, and a format spec writes bytes as numbers (`{:d}`, §21.6.1; `docs/design/string-type.md`) |
-| `in` on library containers (`k in m`) | P5, one feature per job | a privilege the core's containers would have and no library container could; `m.contains(k)` reads as well and works the same way for every container |
-| More containers in the core library | §22.1 | the core holds what the language definition refers to; `List` is the one container it refers to (§21.5), and the others are library code that needs nothing a program lacks |
-| A packed set type over an enum | one feature per job | `[E]bool` is a set indexed by the enum (§5.6.1), a `#bits` struct packs named flags (§5.10.5), and the library has integer bit sets |
-| Lifting into a struct error type (the other fields from their defaults), or variant shorthand through a struct's enum field (`!.Memory(e)` for `CalcError(kind: .Memory(e), pos: 0)`) | P4, P2 | a struct error's other fields are context, such as where the error happened, that the lift would make up, and the made-up value reads as a real one; an enum variant adds nothing that is not there. A function that builds the error from what the site knows says what is filled in (§10.6) |
-
-### C.9 Future directions
-
-- Stored function values polymorphic in their effects at run time (existential handlers), if a representation can be found that keeps P2.
-- If experience shows heavy dictionary-passing boilerplate for user-defined numeric types, a compile-time parameter defaulting to a constant found by name in the type's own module — which would still involve no global resolution.
+| [Gamma's design](docs/design/README.md) | the thesis, the principles of §1, and how a feature is admitted |
+| [Syntax and notation](docs/design/syntax.md) | words and sigils, `is`, precedence, separators, one form per job |
+| [Values and memory](docs/design/values-and-memory.md) | C layout, plain values, allocation, dead values, checks, threads |
+| [Numbers, conversions and vectors](docs/design/numbers-and-vectors.md) | integer widths, overflow, literals, conversions, vectors, structure-of-arrays |
+| [Failure and absence](docs/design/failure-and-absence.md) | results versus effects, optionals, enums, error lifting, exceptions |
+| [Functions and effects](docs/design/functions-and-effects.md) | why effects, operation kinds, closures, iteration, fibers, effect polymorphism |
+| [Generics and traits](docs/design/generics-and-traits.md) | checked-once generics, structural derivation, the absence of traits, compile-time evaluation |
 
 ---
 

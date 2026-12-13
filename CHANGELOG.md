@@ -6,6 +6,14 @@ Versions and what each kind of change means are described in
 
 ## Unreleased
 
+### Documentation
+
+- **The design rationale moved out of the specification** into design documents in
+  [`docs/design/`](docs/design/README.md), organized by topic (syntax, values and memory,
+  numbers and vectors, failure and absence, functions and effects, generics and traits),
+  with the rejected alternatives under the topic they belong to. Appendix C of the
+  specification now lists them, and the website renders them.
+
 ### Language
 
 - **`?E(x)` replaces `E.from_tag(x)`.** An integer of any type becomes a simple enum through

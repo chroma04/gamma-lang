@@ -36,6 +36,9 @@ pub page_for :: fn(rel: string) -> ?Target needs Alloc {
     } else if rel.starts_with("docs/guide/") {
         out = stem["docs/".len..];
         section = "guide"
+    } else if rel.starts_with("docs/design/") {
+        out = stem;
+        section = "docs"
     } else if rel.starts_with("docs/std/") {
         out = stem["docs/".len..];
         section = "std"
@@ -158,6 +161,7 @@ test "mapping" {
         expect_eq(page_for("docs/std/hash/sha256.md")?.out, "std/hash/sha256.html");
         expect_eq(page_for("docs/std.md")?.out, "docs/std.html");
         expect_eq(page_for("docs/lint.md")?.out, "docs/lint.html");
+        expect_eq(page_for("docs/design/syntax.md")?.out, "docs/design/syntax.html");
         expect_eq(page_for("CHANGELOG.md")?.out, "changelog.html");
         expect(page_for("README.md") is null);
         expect(page_for("lib/x.md") is null)

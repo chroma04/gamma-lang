@@ -6,7 +6,8 @@ body:
     attributes:
       value: |
         Gamma's specification is gamma-spec.md. Library additions must meet the
-        standard library policy in §22 of the spec.
+        standard library policy in §22 of the spec. Alternatives that were already
+        considered are recorded, with the reason each was rejected, in docs/design/.
   - type: textarea
     id: problem
     attributes:

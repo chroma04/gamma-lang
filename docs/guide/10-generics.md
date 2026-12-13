@@ -341,7 +341,7 @@ The same once-checked rule applies: performing `E` inside a `with` that handles 
 
 ## Why there are no traits
 
-If you are coming from Rust, C++ or Go, you probably expect user-defined traits, concepts or interfaces. **Gamma has none**, by design. A trait system bundles five jobs. Four already have a direct, visible mechanism in Gamma. The fifth, *implicit, compositional resolution of implementations*, is what Gamma omits, because its rules (coherence, overlap, associated types, effect sets on trait methods) are the largest and least predictable part of the languages that have them, and because you could no longer tell from `m.put(k, v)` which code runs. Appendix C.4 of the specification makes the argument in full. Here is what to do instead (§16.9):
+If you are coming from Rust, C++ or Go, you probably expect user-defined traits, concepts or interfaces. **Gamma has none**, by design. A trait system bundles five jobs. Four already have a direct, visible mechanism in Gamma. The fifth, *implicit, compositional resolution of implementations*, is what Gamma omits, because its rules (coherence, overlap, associated types, effect sets on trait methods) are the largest and least predictable part of the languages that have them, and because you could no longer tell from `m.put(k, v)` which code runs. [Generics and traits](../design/generics-and-traits.md#no-user-defined-traits) makes the argument in full. Here is what to do instead (§16.9):
 
 | Need | Gamma idiom |
 | --- | --- |
@@ -394,6 +394,6 @@ The cost is one explicit argument. In exchange, every call tells you exactly whi
 
 Next, [chapter 11](11-compile-time.md) covers compile-time evaluation.
 
-For the full rules, see [§16 Generics][s16] of the specification, and Appendix C.4 for the rationale.
+For the full rules, see [§16 Generics][s16] of the specification, and [Generics and traits](../design/generics-and-traits.md) for the rationale.
 
 [s16]: ../../gamma-spec.md#16-generics

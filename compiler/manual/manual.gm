@@ -2,7 +2,7 @@
 //!
 //! `gamma primer` prints the primer, a short briefing on the language and its tools for a
 //! programmer (or a program) about to write Gamma. `gamma spec` reads the specification:
-//! with no arguments it lists the sections, with section numbers (`12.3`, `§10.2`, `C.5`,
+//! with no arguments it lists the sections, with section numbers (`12.3`, `§10.2`, `B.2`,
 //! `A`) it prints those sections, and with `--search` it lists the lines that contain a
 //! phrase under the sections they belong to. Diagnostics cite rules by section (spec
 //! §23.3), so `gamma spec` turns a citation into the rule's text.
@@ -23,7 +23,7 @@ languages, type/effect/memory cheat sheets, stdlib map, and tool commands. Rules
 `
 
 SPEC_USAGE :: `usage: gamma spec                    list the chapters and sections of the specification
-       gamma spec SECTION...         print sections: 12, 12.3, §10.2, C.5, A
+       gamma spec SECTION...         print sections: 12, 12.3, §10.2, B.2, A
        gamma spec --toc SECTION      list the sections inside a section
        gamma spec --search TEXT      the lines about TEXT, by section (see below)
 
@@ -38,7 +38,7 @@ characters (==, args:) finds that text exactly, in any case.
 
 /// A numbered heading of the specification and the text it covers.
 Section :: struct {
-    /// `12`, `12.3`, `2.5.1`, `A`, `C.5`.
+    /// `12`, `12.3`, `2.5.1`, `A`, `B.2`.
     id: string,
     title: string,
     /// The number of `#` of the heading: 2 for chapters and appendices.

@@ -3,7 +3,7 @@
 arena :: import "std/arena"
 str :: import "std/str"
 
-SPEC :: "# Title\n\nintro\n\n## 1. One\n\nfirst\n\n### 1.1 Inner\n\ninner text\n\n#### 1.1.1 Deep\n\ndeep\n\n### 1.2 Next\n\n```\n## 2. in a code block\n```\n\n---\n\n## Appendix C. Rationale\n\n### C.5 Words\n\nwords\n"
+SPEC :: "# Title\n\nintro\n\n## 1. One\n\nfirst\n\n### 1.1 Inner\n\ninner text\n\n#### 1.1.1 Deep\n\ndeep\n\n### 1.2 Next\n\n```\n## 2. in a code block\n```\n\n---\n\n## Appendix B. Tables\n\n### B.2 Words\n\nwords\n"
 
 test "sections are numbered headings outside code blocks" {
     a := arena.new();
@@ -12,9 +12,9 @@ test "sections are numbered headings outside code blocks" {
         secs := sections(SPEC);
         ids := list(string);
         for s in secs { ids.push(s.id) }
-        expect_eq(ids.items, [_]string("1", "1.1", "1.1.1", "1.2", "C", "C.5")[..]);
-        c := find(secs.items, "C")?;
-        expect_eq(c.title, "Rationale");
+        expect_eq(ids.items, [_]string("1", "1.1", "1.1.1", "1.2", "B", "B.2")[..]);
+        c := find(secs.items, "B")?;
+        expect_eq(c.title, "Tables");
         expect_eq(c.level, 2);
         expect_eq(find(secs.items, "1.1.1")?.level, 4);
         expect(find(secs.items, "2") is null)
@@ -29,9 +29,9 @@ test "a section ends at the next heading of its level or a higher one" {
         expect_eq(section_text(SPEC, find(secs.items, "1.1")?), "### 1.1 Inner\n\ninner text\n\n#### 1.1.1 Deep\n\ndeep");
         // A chapter loses the rule that separates it from the next.
         expect_eq(section_text(SPEC, find(secs.items, "1.2")?), "### 1.2 Next\n\n```\n## 2. in a code block\n```");
-        expect_eq(section_text(SPEC, find(secs.items, "C.5")?), "### C.5 Words\n\nwords");
+        expect_eq(section_text(SPEC, find(secs.items, "B.2")?), "### B.2 Words\n\nwords");
         expect_eq(inside(secs.items, find(secs.items, "1")?).len, 4);
-        expect_eq(inside(secs.items, find(secs.items, "C.5")?).len, 1)
+        expect_eq(inside(secs.items, find(secs.items, "B.2")?).len, 1)
     }
 }
 
@@ -41,10 +41,10 @@ test "section numbers as readers write them" {
     with a.allocator() {
         expect_eq(normalize_id("§12.3"), "12.3");
         expect_eq(normalize_id(" § 12.3. "), "12.3");
-        expect_eq(normalize_id("c.5"), "C.5");
+        expect_eq(normalize_id("b.2"), "B.2");
         expect_eq(normalize_id("Appendix B"), "B");
         expect_eq(normalize_id("appendix b"), "B");
-        for id in ("1", "12.3", "2.5.1", "A", "C.5") { expect(is_section_id(id)) }
+        for id in ("1", "12.3", "2.5.1", "A", "B.2") { expect(is_section_id(id)) }
         for id in ("", "Contents", "1..2", ".1", "1.", "AB", "C5") { expect(not is_section_id(id)) }
     }
 }
@@ -56,14 +56,14 @@ test "contents and search" {
         secs := sections(SPEC);
         out := list(u8);
         contents(&out, secs.items, 2, 1);
-        expect_eq(string(out.items), "1  One\n  1.1  Inner\n  1.2  Next\nC  Rationale\n  C.5  Words\n");
+        expect_eq(string(out.items), "1  One\n  1.1  Inner\n  1.2  Next\nB  Tables\n  B.2  Words\n");
         out.clear();
         expect_eq(search(&out, SPEC, secs.items, "TEXT"), 1);
         expect_eq(string(out.items), "§1.1 Inner\n  inner text\n");
         // A heading ranks first; a plural finds the singular.
         out.clear();
         expect_eq(search(&out, SPEC, secs.items, "words"), 2);
-        expect_eq(string(out.items), "§C.5 Words\n  ### C.5 Words\n  words\n");
+        expect_eq(string(out.items), "§B.2 Words\n  ### B.2 Words\n  words\n");
         // A phrase with other characters is matched as written, in the order of the text.
         out.clear();
         expect_eq(search(&out, SPEC, secs.items, "r text"), 1);

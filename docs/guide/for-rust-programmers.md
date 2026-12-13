@@ -696,7 +696,7 @@ A few notes on inference. A type parameter that another parameter's type mention
 
 ### The five jobs of a trait
 
-Gamma's design argument is that a trait bundles five jobs, and four of them have a direct mechanism here. What Gamma leaves out is the fifth, *implicit, compositional resolution* of implementations (coherence, orphan rules, blanket impls, associated types), which is the most complex part of a trait system and the part that makes it impossible to tell from `m.put(k, v)` which code runs. Appendix C.6 of the specification has the full argument. In practice:
+Gamma's design argument is that a trait bundles five jobs, and four of them have a direct mechanism here. What Gamma leaves out is the fifth, *implicit, compositional resolution* of implementations (coherence, orphan rules, blanket impls, associated types), which is the most complex part of a trait system and the part that makes it impossible to tell from `m.put(k, v)` which code runs. [Generics and traits](../design/generics-and-traits.md#no-user-defined-traits) has the full argument. In practice:
 
 | In Rust you would write | In Gamma |
 | --- | --- |
@@ -1406,6 +1406,6 @@ make :: fn() -> Point {
 ## Where to go next
 
 - The [tutorial chapters](README.md) are the full introduction; [chapter 7](07-effects.md) (effects), [chapter 9](09-memory.md) (memory) and [chapter 13](13-safety.md) (safety) are the ones that differ most from what a Rust programmer expects.
-- [§1 of the specification](../../gamma-spec.md#1-introduction) states the five principles, and [Appendix C](../../gamma-spec.md#appendix-c-design-rationale) derives each rule from them, including why Gamma has no traits (C.6), what was rejected (C.8), and the design of results versus effects (C.1).
+- [§1 of the specification](../../gamma-spec.md#1-introduction) states the five principles, and the [design documents](../design/README.md) derive each rule from them, including why Gamma has no traits, what was rejected, and the design of results versus effects.
 - `examples/` in the repository has complete programs: `generators.gm` (iterators and fibers), `allocators.gm` (custom allocators), `fibers.gm`, `wordfreq.gm` and the multi-module `bank/` package.
 - If you also know C, [Gamma for C programmers](for-c-programmers.md) covers the same ground from C's side.

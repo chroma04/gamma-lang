@@ -129,6 +129,8 @@ Run `gamma help` for the full CLI (including package management: `add`, `fetch`,
   [C](docs/guide/for-c-programmers.md), [Rust](docs/guide/for-rust-programmers.md), and
   [Zig](docs/guide/for-zig-programmers.md) programmers.
 - [Language Specification](gamma-spec.md) — complete normative specification.
+- [Design](docs/design/README.md) — why the language is the way it is, and the alternatives
+  it rejected, by topic.
 - [Standard Library](docs/std.md) — overview and generated API reference in [`docs/std/`](docs/std/index.md).
 - [Editors](editors/) — `gamma lsp` plus extensions and grammars for VS Code, Zed, Emacs,
   TextMate, and tree-sitter.
