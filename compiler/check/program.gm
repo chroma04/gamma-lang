@@ -161,6 +161,7 @@ key_expr :: fn(s: ^Sema, t: Ty, bytes: []const u8, span: source.Span) -> ?^Expr 
                 if i >= vs.variants.len { return null }
                 return tir.mk(t, .Variant(tir.VariantExpr(variant: i.to(u32), payload: null)), span)
             }
+            if s.bits_struct_ty(t) is not null { return bits_expr(s, t, sema.key_raw(bytes), span) }
             def := s.struct_fields(t) or return null;
             fields := list(Ty);
             for f in def { fields.push(f.ty) }
@@ -168,6 +169,28 @@ key_expr :: fn(s: ^Sema, t: Ty, bytes: []const u8, span: source.Span) -> ?^Expr 
         }
         _ => return null,
     }
+}
+
+/// `key_expr` for the plain `#bits` struct `t` whose underlying integer is `raw`: the
+/// construction of its fields (§5.10.5).
+bits_expr :: fn(s: ^Sema, t: Ty, raw: u128, span: source.Span) -> ?^Expr needs Load {
+    fields := s.struct_fields(t) or return null;
+    elems := list(Expr);
+    at: u32 = 0;
+    for f in fields {
+        w := s.bits_width(f.ty) or return null;
+        x := (raw >> u128(at)) & sema.bits_mask(w);
+        at += w;
+        if s.bits_struct_ty(f.ty) is not null {
+            v := bits_expr(s, f.ty, x, span) or return null;
+            elems.push(v^)
+        } else if s.tys.kind(f.ty) is .Bool {
+            elems.push(tir.mk(f.ty, .Bool(x is 1), span)^)
+        } else {
+            elems.push(tir.mk(f.ty, .Int(s.bits_field_int(f.ty, x, w)), span)^)
+        }
+    }
+    return tir.mk(t, .Aggregate(elems.items), span)
 }
 
 /// `key_expr` for a tuple or struct `t` with fields of types `fields`.
@@ -182,6 +205,34 @@ key_aggregate :: fn(s: ^Sema, t: Ty, fields: []const Ty, bytes: []const u8, span
         elems.push(x^)
     }
     return tir.mk(t, .Aggregate(elems.items), span)
+}
+
+/// The `usize` expression that computes the length type `t`: a compile-time value
+/// parameter, a `usize` value, or a computed length over them (§16.5).
+len_value_expr :: fn(s: ^Sema, t: Ty, span: source.Span) -> ?^Expr needs Load {
+    u := s.tys.usize_ty();
+    match s.tys.kind(t) {
+        .Param(p) => return tir.mk(u, .ValueParam(p), span),
+        .Value(.Bytes(kt, bytes)) => return key_expr(s, kt, bytes, span),
+        .LenExpr(op, a, b) => {
+            lhs := len_value_expr(s, a, span) or return null;
+            rhs := len_value_expr(s, b, span) or return null;
+            bop: tir.BinOp = match op {
+                .Add => .Add(.Checked),
+                .Sub => .Sub(.Checked),
+                .Mul => .Mul(.Checked),
+                .Shl => .Shl(.Checked),
+                .Div => .Div,
+                .Rem => .Rem,
+                .Shr => .Shr,
+                .And => .BitAnd,
+                .Or => .BitOr,
+                .Xor => .BitXor,
+            };
+            return tir.mk(u, .Binary(bop, lhs, rhs), span)
+        }
+        _ => return null,
+    }
 }
 
 /// Rewrites `e`, a copy of an expression of a generic body, for the instance with type
@@ -201,6 +252,12 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
         }
         for b in mc.map {
             if b.param is not p { continue }
+            // An argument that is itself computed from parameters (an instance used in a
+            // generic body, §16.5) stays an expression over them.
+            if s.tys.kind(b.ty) in (.Param(_), .LenExpr(_)) {
+                if v? := len_value_expr(s, b.ty, e.span) { e.kind = v.kind }
+                return
+            }
             .Value(k) := s.tys.kind(b.ty) else break;
             match k {
                 .Bytes(kt, bytes) => {

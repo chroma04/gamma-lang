@@ -189,19 +189,39 @@ with_manifest_flags :: fn(t: Toolchain, cflags, ldflags: []const string) -> Tool
 
 /// The target the compiler produces code for. The host when this is the default toolchain;
 /// otherwise the compiler is asked for its predefined macros.
-pub target :: fn(t: ^const Toolchain) -> string!load.Target needs Alloc + Proc {
+pub target :: fn(t: ^Toolchain) -> string!load.Target needs Alloc + Proc {
     if is_default(t) { return load.host_target() }
-    m := try macros(t);
+    m := try with_int128(t, try macros(t));
     return target_from_macros(m) or e => { return !str.format("the C compiler `{}` {}", display(t), e) }
 }
 
 /// As `target`, and checks that the compiler produces code for the target triple `triple`
 /// (its architecture, operating system and byte order).
-target_for :: fn(t: ^const Toolchain, triple: string) -> string!load.Target needs Alloc + Proc {
-    m := try macros(t);
+target_for :: fn(t: ^Toolchain, triple: string) -> string!load.Target needs Alloc + Proc {
+    m := try with_int128(t, try macros(t));
     tg := target_from_macros(m) or e => { return !str.format("the C compiler `{}` {}", display(t), e) };
     check_triple(triple, m, tg) or e => { return !str.format("the C compiler `{}` {}", display(t), e) };
     return tg
+}
+
+/// The option that gives clang `__int128` on a 32-bit target, where it is otherwise missing.
+FORCE_INT128 :: "-fforce-enable-int128"
+
+/// `m`, the predefined macros of `t`, or, when they lack `__int128` (which the C back end
+/// needs) and `t` is clang, which has it on 32-bit targets when asked, those of `t` asked
+/// for it: `FORCE_INT128` is then added to `t`'s command, for every compilation. The runtime
+/// defines the 128-bit routines such a target's support library lacks.
+with_int128 :: fn(t: ^Toolchain, m: string) -> string!string needs Alloc + Proc {
+    if defined(m, "__SIZEOF_INT128__") or not defined(m, "__clang__") { return m }
+    words := list(string);
+    words.extend(t.cc);
+    words.push(FORCE_INT128);
+    forced := t^;
+    forced.cc = words.items;
+    fm := macros(&forced) or return m;
+    if not defined(fm, "__SIZEOF_INT128__") { return m }
+    t.cc = words.items;
+    return fm
 }
 
 /// The compiler's predefined macros (`cc -dM -E`).
@@ -305,7 +325,17 @@ check_triple :: fn(triple: string, macros: string, tg: load.Target) -> string!()
         }
         "wasm32" => { m1 = "__wasm32__" }
         "loongarch64" => { m1 = "__loongarch64" }
-        _ => return !str.format("cannot be checked against `{}`: unknown architecture `{}`", triple, arch),
+        "riscv32" => { m1 = "__riscv" }
+        "i386" => "i486" => "i586" => "i686" => { m1 = "__i386__" }
+        _ => {
+            // 32-bit Arm: `arm…` or `thumb…` and a version (`armv7a`, `thumbv7em`,
+            // `thumbv8m.main`), with `eb` at the end when big-endian.
+            if not (arch.starts_with("arm") or arch.starts_with("thumb")) {
+                return !str.format("cannot be checked against `{}`: unknown architecture `{}`", triple, arch)
+            }
+            m1 = "__arm__";
+            big = arch.ends_with("eb")
+        }
     }
     if not defined(macros, m1) and (m2.len is 0 or not defined(macros, m2)) {
         return !str.format("does not target the architecture of `{}` (it does not define {})", triple, m1)
@@ -381,7 +411,10 @@ target_from_macros :: fn(macros: string) -> string!load.Target needs Alloc {
         return !str.format("targets {}-byte pointers; only 4 and 8 are supported", ptr_bytes)
     }
     if defs.get("__SIZEOF_INT128__") is null {
-        return !"targets a machine without `__int128`, which the C back end needs (a 64-bit target)"
+        return !"targets a machine without `__int128`, which the C back end needs (clang has it on 32-bit targets too; gcc only on 64-bit ones)"
+    }
+    if defs.get("__i386__") is not null {
+        return !"targets 32-bit x86, whose C ABI aligns 8-byte integers and floating-point numbers in structs to 4 bytes rather than to their size, as Gamma's layouts do"
     }
     // `__BYTE_ORDER__` is defined as one of the `__ORDER_…__` macros or as its value.
     value :: fn(m: string) -> ?string {
@@ -398,8 +431,12 @@ target_from_macros :: fn(macros: string) -> string!load.Target needs Alloc {
         arch = "X86_64"
     } else if has("__aarch64__") {
         arch = "Aarch64"
+    } else if has("__arm__") {
+        arch = "Arm"
     } else if has("__riscv") and num("__riscv_xlen") is 64 {
         arch = "Riscv64"
+    } else if has("__riscv") and num("__riscv_xlen") is 32 {
+        arch = "Riscv32"
     } else if has("__s390x__") {
         arch = "S390x"
     } else if has("__wasm32__") {
@@ -517,5 +554,54 @@ test "the predefined macros give the target" {
         expect(t.little_endian);
         expect_eq(triple_error(check_triple("x86_64-linux-gnu", macros, t)), "");
         expect(triple_error(check_triple("aarch64-linux-gnu", macros, t)).len > 0)
+    }
+}
+
+test "32-bit targets are recognized" {
+    ar := arena.new();
+    defer ar.deinit();
+    with ar.allocator() {
+        common :: "#define __SIZEOF_POINTER__ 4\n#define __SIZEOF_INT128__ 16\n#define __ORDER_LITTLE_ENDIAN__ 1234\n#define __BYTE_ORDER__ 1234\n";
+        arm := str.format("#define __arm__ 1\n#define __thumb__ 1\n{}", common);
+        t := target_from_macros(arm) or e => {
+            expect_eq(e, "");
+            return
+        };
+        expect_eq(t.ptr_bytes, 4);
+        expect_eq(t.arch, "Arm");
+        expect_eq(t.os, "Freestanding");
+        expect_eq(triple_error(check_triple("thumbv7em-none-eabi", arm, t)), "");
+        expect_eq(triple_error(check_triple("armv7a-none-eabihf", arm, t)), "");
+        expect(triple_error(check_triple("thumbv7emeb-none-eabi", arm, t)).len > 0);
+        expect(triple_error(check_triple("riscv32-unknown-none-elf", arm, t)).len > 0);
+
+        rv := str.format("#define __riscv 1\n#define __riscv_xlen 32\n{}", common);
+        r := target_from_macros(rv) or e => {
+            expect_eq(e, "");
+            return
+        };
+        expect_eq(r.arch, "Riscv32");
+        expect_eq(triple_error(check_triple("riscv32-unknown-none-elf", rv, r)), "");
+
+        // Without `__int128`, and on 32-bit x86, there is no target.
+        no_int128 := "#define __arm__ 1\n#define __SIZEOF_POINTER__ 4\n";
+        _ = target_from_macros(no_int128) or e => {
+            expect(str.contains(e, "`__int128`"));
+            return
+        };
+        expect(false)
+    }
+}
+
+test "32-bit x86 is refused" {
+    ar := arena.new();
+    defer ar.deinit();
+    with ar.allocator() {
+        x86 := "#define __i386__ 1\n#define __linux__ 1\n#define __SIZEOF_POINTER__ 4\n#define __SIZEOF_INT128__ 16\n";
+        _ = target_from_macros(x86) or e => {
+            expect(str.contains(e, "32-bit x86"));
+            return
+        };
+        expect(false)
     }
 }

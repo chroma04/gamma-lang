@@ -237,9 +237,9 @@ struct_kind :: fn(s: ^Sema, module: usize, id: u32, st: ^const ast.StructLit, at
                 has_using = true
             }
         }
-        // A default is evaluated once (§17.2), unless its type mentions a type parameter of
-        // the struct: then each use checks it.
-        if d? := f.default { s.check_default(module, d, ty) }
+        // A default is evaluated once (§17.2), unless it names a parameter of the struct or
+        // its type mentions one: then each instance evaluates it.
+        if d? := f.default { s.check_default(module, id, d, ty) }
         for n in f.names {
             if n.name is not "_" {
                 for x in fields {
@@ -739,6 +739,15 @@ contains_by_value :: fn(s: ^const Sema, ty: Ty, target_: u32, seen: ^List(u32)) 
 pub Subst :: struct {
     pub param: u32,
     pub ty: Ty,
+}
+
+/// The arguments that instance `inst` of a generic struct, enum or union was made with,
+/// in the order of the template's parameters.
+pub adt_instance_args :: fn(s: ^const Sema, inst: u32) -> ?[]const Ty {
+    for i in s.instances {
+        if i.inst is inst { return i.args }
+    }
+    return null
 }
 
 /// Replaces type parameters in `t`, re-instantiating generic types (§16.4).

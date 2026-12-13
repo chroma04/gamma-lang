@@ -148,6 +148,14 @@ target_follows_the_compiler :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.write(wasm, "S :: struct { a: u8, p: rawptr, c: u16 }\n@static_assert(target.ptr_bits is 32)\n@static_assert(@size_of(S) is 12)\n@static_assert(@offset_of(S, c) is 8)\n");
     out = try gamma(t, [_]string("check", wasm), [_]string("CC=clang --target=wasm32-unknown-unknown"));
     try t.check(out.success(), "{}", out.err);
+    // 32-bit Arm and RISC-V, where clang has `__int128` only when asked: 8-byte integers and
+    // floats are aligned to 8 bytes, and 128-bit integers to 16.
+    for (triple, arch) in [_](string, string)(("thumbv7em-none-eabi", "Arm"), ("riscv32-unknown-none-elf", "Riscv32")) {
+        bits32 := kit.join(s.dir, "bits32_layout.gm");
+        try t.write(bits32, str.format("S :: struct {{ a: u8, b: u64, c: u8, d: i128 }}\n@static_assert(target.arch is .{})\n@static_assert(target.ptr_bits is 32)\n@static_assert(@size_of(usize) is 4)\n@static_assert(@offset_of(S, b) is 8)\n@static_assert(@offset_of(S, d) is 32)\n@static_assert(@align_of(f64) is 8)\n", arch));
+        out = try gamma(t, [_]string("check", bits32), [_]string(str.format("CC=clang --target={}", triple)));
+        try t.check(out.success(), "{}: {}", triple, out.err)
+    }
     out = try gamma(t, [_]string("run", "--backend=interp", s.src), [_]string("CC=clang --target=s390x-linux-gnu"));
     try t.expect_text("the output for s390x", "s390x\nbig\n64 24 16\n", out.out);
     return
@@ -156,9 +164,16 @@ target_follows_the_compiler :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 unsupported_targets :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not kit.runs("clang") { return !t.skip("needs clang") }
     s := try setup(t, "unsupported");
+    // 32-bit x86 aligns 8-byte values in structs to 4 bytes.
     out := try gamma(t, [_]string("build", "-o", kit.join(s.dir, "layout"), s.src), [_]string("CC=clang --target=i686-linux-gnu"));
-    try t.check(not out.success(), "a target without __int128 was accepted");
-    try t.expect_contains("stderr", out.err, "without `__int128`");
+    try t.check(not out.success(), "32-bit x86 was accepted");
+    try t.expect_contains("stderr", out.err, "targets 32-bit x86");
+    // gcc has `__int128` only on 64-bit targets.
+    if kit.runs("arm-none-eabi-gcc") {
+        out = try gamma(t, [_]string("build", "-o", kit.join(s.dir, "layout"), s.src), [_]string("CC=arm-none-eabi-gcc"));
+        try t.check(not out.success(), "a target without __int128 was accepted");
+        try t.expect_contains("stderr", out.err, "without `__int128`")
+    }
     return
 }
 

@@ -1,0 +1,17 @@
+//! stage: check
+// Computed compile-time arguments (§16.5): `usize` only, by the rules for computed lengths.
+Inner :: struct(N: usize) { xs: [N]u8 }
+Wrapped :: struct(N: usize) { i: Inner(N +% 1) } //~ ERROR this compile-time argument is not supported
+Sized :: struct(T: type) { i: Inner(@size_of(T)) } //~ ERROR a compile-time argument computed from a type parameter
+
+id :: fn(const n: usize) -> usize => n
+dec :: fn(const n: usize) -> usize => id(n - 1) //~ ERROR the compile-time argument `n - 1` overflows or divides by zero with `n` = 0
+
+neg :: fn(const n: i32) -> i32 => n
+negd :: fn(const n: i32) -> i32 => neg(n - 1) //~ ERROR a compile-time argument of type `i32` cannot be computed from compile-time parameters
+
+main :: fn() {
+    _ = dec(0);
+    _ = dec(2);
+    _ = negd(1)
+}

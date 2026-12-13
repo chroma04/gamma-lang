@@ -22,10 +22,10 @@ type_of_expr :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty needs Load
     return ex.ty
 }
 
-/// The length of an array given by the typed constant expression `e` (§7.15): its value,
-/// or, when it is computed from compile-time value parameters, the length type known at
-/// instantiation (§16.5).
-array_length :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> sema.ArrayLen needs Alloc + Fs {
+/// The value of the typed constant `usize` expression `e` (§7.15), an array length or
+/// (with `arg` set) a compile-time argument: its value, or, when it is computed from
+/// compile-time value parameters, the length type known at instantiation (§16.5).
+array_length :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, arg: bool) -> sema.ArrayLen needs Alloc + Fs {
     errors := s.l.diags.error_count();
     ex := check_const_expr(s, module, e, s.tys.usize_ty()) or return .Failed;
     if s.l.diags.error_count() is not errors or s.tys.is_error(ex.ty) { return .Failed }
@@ -36,13 +36,18 @@ array_length :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> sema.ArrayLen
         if s.tys.has_param(n.ty) or n.kind in (.SizeOf(_), .OffsetOf(_), .IntLimit(_), .TypeName(_), .TypeIs(_)) { on_type = true }
     });
     if on_type and not has_value_param {
-        s.error(e.span, "an array length computed from a type parameter is not supported in a type; use a slice, or make the length a compile-time parameter (§16.5)");
+        if arg {
+            s.error(e.span, "a compile-time argument computed from a type parameter is not supported; make the value a compile-time parameter of its own (§16.5)")
+        } else {
+            s.error(e.span, "an array length computed from a type parameter is not supported in a type; use a slice, or make the length a compile-time parameter (§16.5)")
+        }
         return .Failed
     }
-    // A length computed from compile-time value parameters is known at instantiation.
+    // A value computed from compile-time value parameters is known at instantiation.
     if has_value_param {
         t := len_ty(s, ex) or {
-            s.error(e.span, "this array length is not supported in a type: a length computed from compile-time parameters may use only `usize` parameters, integer constants and the plain operators `+ - * / % << >> & | ~` (§16.5)");
+            what: string = if arg { "this compile-time argument is not supported: a value" } else { "this array length is not supported in a type: a length" };
+            s.error(e.span, str.format("{} computed from compile-time parameters may use only `usize` parameters, integer constants and the plain operators `+ - * / % << >> & | ~` (§16.5)", what));
             return .Failed
         };
         if s.tys.kind(t) is .LenExpr(_) {
@@ -50,7 +55,7 @@ array_length :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> sema.ArrayLen
             for le in s.len_exprs {
                 if le.t is t and le.span is e.span { known = true }
             }
-            if not known { s.len_exprs.push((t: t, span: e.span)) }
+            if not known { s.len_exprs.push((t: t, span: e.span, arg: arg)) }
         }
         return .Param(t)
     }
@@ -99,7 +104,7 @@ const_hook :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty, nam
     ex := check_const_expr(s, module, e, expected) or return null;
     if s.l.diags.error_count() is not errors or s.tys.is_error(ex.ty) { return null }
     if name in ("<length>", "<argument>") and depends_on_params(s, ex) {
-        s.unsupported(e.span, "compile-time values computed from parameters");
+        s.error(e.span, str.format("a compile-time argument of type `{}` cannot be computed from compile-time parameters; only a `usize` argument can (§16.5)", s.show(ex.ty)));
         return null
     }
     if name not in ("<default>", "<length>", "<argument>", "<global>") {
@@ -254,17 +259,48 @@ default_const :: fn(s: ^Sema, module: usize, d: ^const ast.Expr, ty: Ty) -> bool
 }
 
 /// Checks the initializers left to the body checker: the defaults of fields of generic
-/// types, checked once as expressions (gamma does not evaluate them per use yet).
+/// structs, and typed initializers that need the body checker.
 pub check_consts :: fn(s: ^Sema) needs Load {
     for i in 0..s.pending_consts.len {
         c := s.pending_consts[i];
         if s.l.modules[c.module].is_prelude { continue }
+        if adt? := c.adt {
+            _ = generic_default(s, adt, c.module, c.init, c.ty);
+            continue
+        }
         if s.tys.has_param(c.ty) {
             s.unsupported(c.init.span, "defaults of fields of generic types");
             continue
         }
         _ = default_const(s, c.module, c.init, c.ty)
     }
+}
+
+/// The default `d` (written in `module`) of a field of type `ty` of the generic struct
+/// `adt`, checked once with the struct's parameters in scope (§5.10): `null` if it has
+/// errors. A default that names no parameter, of a type that mentions none, is evaluated
+/// once, as any default is (§17.2).
+generic_default :: fn(s: ^Sema, adt: u32, module: usize, d: ^const ast.Expr, ty: Ty) -> ?^Expr needs Load {
+    if known? := s.generic_defaults.get(d.span) { return known }
+    // A default that depends on itself is reported by the constant it is evaluated as.
+    s.generic_defaults.put(d.span, null);
+    scope := s.scope_adt_params(adt);
+    ex := check_const_expr(s, module, d, ty);
+    s.unscope_type_params(scope);
+    result: ?^Expr = ex;
+    if e? := ex {
+        // An initializer that needs locals becomes a function without parameters
+        // (`check_const_expr`), which an instance cannot copy.
+        if .Call(.Fn(f), args) := e.kind and args.len is 0 and s.fns[f].name is "<constant>" {
+            if b? := s.def_of(f).body and depends_on_params(s, b) {
+                s.unsupported(d.span, "defaults that name a generic struct's parameters and need local variables");
+                result = null
+            }
+        }
+        if result is not null and not depends_on_params(s, e) and not s.tys.has_param(ty) and not default_const(s, module, d, ty) { result = null }
+    }
+    s.generic_defaults.put(d.span, result);
+    return result
 }
 
 /// Evaluates the defaults of declared parameters and the default results of operations,

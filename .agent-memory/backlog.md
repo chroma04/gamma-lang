@@ -22,22 +22,21 @@ Delete items when finished (`git log` records history). Keep items concrete and 
   §15.6/§15.7 dead-value rules grow. New areas pick on/off with their own `rng.new(seed ~ K)`
   so other seeds keep their programs.
 
-### Generics gaps (found by stress tests; reported, not crashes)
-- **Computed compile-time arguments:** `Inner(N + 1)` in a field type and `rec(n - 1)` in a
-  generic body are "not supported yet" (`const_hook` in `check/consts.gm`). For `usize`,
-  could reuse `LenExpr` (as `[N + 1]T` does) via `length_hook` in `sema.comptime_value`.
-- **`#bits` structs as compile-time values:** eval cannot build `#bits` values
-  (`eval/eval.gm` "`#bits` structs"), so they are excluded from §16.5; pass `U` instead.
-- **Field defaults naming value params** (`struct(N: usize) { len: usize = N }`): an error
-  by design, but `[N]u8(..0)` as a default also reports a spurious "unknown name `N`".
+### Generics gaps (residual)
+- **Field defaults in generic bodies:** `Buf(N + 1)()` inside a generic fn inlines the default's
+  expression (`instance_default` in `check/construct.gm`), so a default that traps for that
+  instance traps at run time instead of being a compile error. Fix: evaluate per instance in
+  `mono_expr` (like `.StaticAssert`). Defaults naming params that need locals are unsupported.
+- **Computed compile-time args are `usize` only** (LenExpr); other types need per-instance eval.
 
 ### Tooling & platforms
 - **Safe mode on Windows/macOS:** Peregrine Fil-C (Cosmopolitan APEs) passed 845/891
   conformance tests previously but lacked `ucontext` (fibers). Re-evaluate when upstream
   Fil-C adds fiber/ucontext support.
-- **32-bit freestanding targets (`thumbv7em-none-eabi`, `riscv32-unknown-none-elf`):**
-  blocked on `__int128` check in `compiler/driver/native.gm` (~50 uses in `cgen/` + ~37 in
-  `runtime/`). Needs software `i128`/`u128` struct fallback when C compiler lacks `__int128`.
+- **32-bit follow-ups (only on demand):** hosted 32-bit Arm/RISC-V Linux is untested (needs
+  libgcc-less `__divti3` too; runtime defines it weak for any clang 32-bit target); 64-bit
+  atomics on Cortex-M need `__atomic_*_8` from the firmware's toolchain; fibers have no Arm/rv32
+  context switch (`cgen/gen.gm` refuses them).
 - **Desktop-only / release items (user-owned):** verify `v0.6.0` tag; real Zed extension
   smoke test; package registry, hosted website, Homebrew, macOS signing, extension
   marketplaces, FreeBSD testing.

@@ -662,7 +662,7 @@ pub array_len :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ArrayLen nee
                 s.unsupported(e.span, "array lengths that are typed constant expressions");
                 return .Failed
             };
-            return hook(s, module, e)
+            return hook(s, module, e, false)
         }
     }
 }
@@ -675,7 +675,8 @@ pub check_len_exprs :: fn(s: ^Sema, map: []const Subst, at: ?source.Span) needs 
         if not s.len_params_bound(le.t, map) or not s.tys.is_error(s.subst(le.t, map)) { continue }
         names := list(string);
         s.len_param_names(le.t, map, &names);
-        d := diag.error(le.span, str.format("the array length `{}` overflows or divides by zero with {} (§16.5)", s.show(le.t), str.join(names.items, ", ")));
+        what: string = if le.arg { "compile-time argument" } else { "array length" };
+        d := diag.error(le.span, str.format("the {} `{}` overflows or divides by zero with {} (§16.5)", what, s.show(le.t), str.join(names.items, ", ")));
         if a? := at { d.add_label(a, "instantiated here") }
         s.emit(d)
     }
@@ -828,6 +829,15 @@ pub comptime_value :: fn(s: ^Sema, module: usize, ty: Ty, e: ^const ast.Expr) ->
         }
     }
     if key? := s.const_key_of(module, e, ty) { return s.tys.intern(.Value(key)) }
+    // A `usize` argument in a generic body may be computed from the body's compile-time
+    // `usize` parameters, as an array length may (§16.5).
+    if hook? := s.length_hook and ty is s.tys.usize_ty() and s.in_generic_scope() {
+        match hook(s, module, e, true) {
+            .Known(n) => return s.tys.intern(.Value(s.tys.usize_key(n))),
+            .Param(t) => return t,
+            .Failed => return null,
+        }
+    }
     if hook? := s.eval_hook and not s.tys.has_param(ty) {
         id := hook(s, module, e, ty, "<argument>", e.span) or return null;
         cell := s.consts[id].cell or return null;

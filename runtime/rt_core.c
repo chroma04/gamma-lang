@@ -478,3 +478,130 @@ __attribute__((weak, used)) __int128 __muloti4(__int128 a, __int128 b, int *over
 }
 #endif
 
+/* ---- 128-bit support routines of 32-bit targets ------------------------------------------
+ *
+ * On a 32-bit target clang has `__int128` only with -fforce-enable-int128 (which the driver
+ * passes), and the support libraries of such targets (libgcc, compiler-rt) lack the routines
+ * that clang calls for 128-bit division and for conversions between 128-bit integers and
+ * floating point. These are written with 64-bit arithmetic only, so that they never call
+ * themselves, and are defined (weak, so that a library's own definitions win) where they are
+ * missing. The host's tests call them directly. */
+
+typedef unsigned __int128 gm_u128;
+
+static int gm_clz128(gm_u128 v) {
+    uint64_t hi = (uint64_t)(v >> 64), lo = (uint64_t)v;
+    return hi ? __builtin_clzll(hi) : lo ? 64 + __builtin_clzll(lo) : 128;
+}
+
+/* n / d, and n % d in *rem; d is not zero. */
+__attribute__((unused)) static gm_u128 gm_udivmod128(gm_u128 n, gm_u128 d, gm_u128 *rem) {
+    if ((n >> 64) == 0 && (d >> 64) == 0) {
+        uint64_t a = (uint64_t)n, b = (uint64_t)d;
+        *rem = a % b;
+        return a / b;
+    }
+    if (d > n) {
+        *rem = n;
+        return 0;
+    }
+    /* Shift and subtract, from the divisor aligned with the dividend's top bit. */
+    int shift = gm_clz128(d) - gm_clz128(n);
+    d <<= shift;
+    gm_u128 q = 0;
+    for (int i = 0; i <= shift; i++) {
+        q <<= 1;
+        if (n >= d) {
+            n -= d;
+            q |= 1;
+        }
+        d >>= 1;
+    }
+    *rem = n;
+    return q;
+}
+
+__attribute__((unused)) static __int128 gm_divmod128(__int128 a, __int128 b, __int128 *rem) {
+    gm_u128 ua = a < 0 ? -(gm_u128)a : (gm_u128)a;
+    gm_u128 ub = b < 0 ? -(gm_u128)b : (gm_u128)b;
+    gm_u128 r, q = gm_udivmod128(ua, ub, &r);
+    *rem = (__int128)(a < 0 ? -r : r);
+    return (__int128)((a < 0) != (b < 0) ? -q : q);
+}
+
+/* 2^k as a double, for 0 <= k <= 64. */
+static double gm_pow2(int k) { return k == 64 ? 0x1p64 : (double)((uint64_t)1 << k); }
+
+/* v rounded to a double (to nearest, ties to even). The top 64 bits of v are converted with
+ * the bits below them folded into the lowest one: that bit lies far below a double's (or a
+ * float's) precision, so it only breaks ties, and scaling by a power of two is exact. */
+__attribute__((unused)) static double gm_u128_to_f64(gm_u128 v) {
+    if ((v >> 64) == 0) return (double)(uint64_t)v;
+    int shift = 64 - gm_clz128(v);
+    uint64_t top = (uint64_t)(v >> shift) | (uint64_t)((v & (((gm_u128)1 << shift) - 1)) != 0);
+    return (double)top * gm_pow2(shift);
+}
+__attribute__((unused)) static float gm_u128_to_f32(gm_u128 v) {
+    if ((v >> 64) == 0) return (float)(uint64_t)v;
+    int shift = 64 - gm_clz128(v);
+    uint64_t top = (uint64_t)(v >> shift) | (uint64_t)((v & (((gm_u128)1 << shift) - 1)) != 0);
+    return (float)top * (float)gm_pow2(shift);
+}
+__attribute__((unused)) static double gm_i128_to_f64(__int128 v) {
+    double r = gm_u128_to_f64(v < 0 ? -(gm_u128)v : (gm_u128)v);
+    return v < 0 ? -r : r;
+}
+__attribute__((unused)) static float gm_i128_to_f32(__int128 v) {
+    float r = gm_u128_to_f32(v < 0 ? -(gm_u128)v : (gm_u128)v);
+    return v < 0 ? -r : r;
+}
+
+/* x truncated toward zero; out of range values saturate and NaN gives 0. */
+__attribute__((unused)) static gm_u128 gm_f64_to_u128(double x) {
+    if (!(x >= 1.0)) return 0;
+    if (x >= 0x1p128) return ~(gm_u128)0;
+    if (x < 0x1p64) return (uint64_t)x;
+    /* x is a whole number here; both halves are exact. */
+    uint64_t hi = (uint64_t)(x * 0x1p-64);
+    uint64_t lo = (uint64_t)(x - (double)hi * 0x1p64);
+    return ((gm_u128)hi << 64) | lo;
+}
+__attribute__((unused)) static __int128 gm_f64_to_i128(double x) {
+    gm_u128 max = ~(gm_u128)0 >> 1;
+    if (x != x) return 0;
+    if (x >= 0x1p127) return (__int128)max;
+    if (x <= -0x1p127) return -(__int128)max - 1;
+    return x < 0 ? (__int128)-gm_f64_to_u128(-x) : (__int128)gm_f64_to_u128(x);
+}
+
+#if defined(__clang__) && defined(__SIZEOF_INT128__) && __SIZEOF_POINTER__ == 4 && !defined(__wasm__)
+#define GM_RT_LIBCALL __attribute__((weak, visibility("hidden")))
+GM_RT_LIBCALL gm_u128 __udivti3(gm_u128 a, gm_u128 b) {
+    gm_u128 r;
+    return gm_udivmod128(a, b, &r);
+}
+GM_RT_LIBCALL gm_u128 __umodti3(gm_u128 a, gm_u128 b) {
+    gm_u128 r;
+    (void)gm_udivmod128(a, b, &r);
+    return r;
+}
+GM_RT_LIBCALL __int128 __divti3(__int128 a, __int128 b) {
+    __int128 r;
+    return gm_divmod128(a, b, &r);
+}
+GM_RT_LIBCALL __int128 __modti3(__int128 a, __int128 b) {
+    __int128 r;
+    (void)gm_divmod128(a, b, &r);
+    return r;
+}
+GM_RT_LIBCALL double __floatuntidf(gm_u128 v) { return gm_u128_to_f64(v); }
+GM_RT_LIBCALL float __floatuntisf(gm_u128 v) { return gm_u128_to_f32(v); }
+GM_RT_LIBCALL double __floattidf(__int128 v) { return gm_i128_to_f64(v); }
+GM_RT_LIBCALL float __floattisf(__int128 v) { return gm_i128_to_f32(v); }
+GM_RT_LIBCALL gm_u128 __fixunsdfti(double x) { return gm_f64_to_u128(x); }
+GM_RT_LIBCALL gm_u128 __fixunssfti(float x) { return gm_f64_to_u128(x); }
+GM_RT_LIBCALL __int128 __fixdfti(double x) { return gm_f64_to_i128(x); }
+GM_RT_LIBCALL __int128 __fixsfti(float x) { return gm_f64_to_i128(x); }
+#undef GM_RT_LIBCALL
+#endif
+

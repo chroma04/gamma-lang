@@ -16,6 +16,15 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- **Computed compile-time arguments.** In a generic body, a `usize` argument of a compile-time
+  value parameter or a generic type may be computed from the body's `usize` parameters, by the
+  rules for computed array lengths: `Inner(N + 1)` in a field type, `sum(N - 1)` in a body.
+  Each instantiation evaluates it, and overflow is a compile error there (§16.5).
+- **Plain `#bits` structs are compile-time values**: `Tagged :: struct(m: Mode)` and
+  `fn(const m: Mode)` take one, keyed by its underlying integer (§16.5).
+- **Field defaults may name a generic struct's parameters**: `buf: [N]u8 = [N]u8(..0)`,
+  `cap: usize = N`. Such a default is checked once and evaluated for each instance (§5.10,
+  §17.2); before, it was a spurious "unknown name" error or reported as not supported.
 - **`?E(x)` replaces `E.from_tag(x)`.** An integer of any type becomes a simple enum through
   the conversion to the optional enum, `null` for a value that is not a tag. `gamma fix`
   rewrites `E.from_tag(x)`.
@@ -95,6 +104,13 @@ Versions and what each kind of change means are described in
 
 ### Tooling
 
+- **32-bit freestanding targets.** `gamma build --target=thumbv7em-none-eabi` (Cortex-M4/M7)
+  and `--target=riscv32-unknown-none-elf` build firmware objects with clang, which `gamma`
+  asks for `__int128` on 32-bit targets (`-fforce-enable-int128`); the object carries the
+  128-bit division and conversion routines that 32-bit support libraries lack. `@target.arch`
+  gains `.Arm` (32-bit Arm and Thumb) and `.Riscv32`. 32-bit x86 is reported as unsupported
+  (its structs align 8-byte values to 4 bytes) rather than as lacking `__int128`. CI runs the
+  freestanding test firmware on QEMU's Cortex-M4 and 32-bit RISC-V boards.
 - **`gamma check` checks a library.** A root module without `main` is checked as a library,
   with its tests, as `gamma tir` and `gamma test` check it, instead of failing because it has
   no `main`; `gamma fix` does the same. `build` and `run` still require `main`.
@@ -132,6 +148,10 @@ Versions and what each kind of change means are described in
   fields `_`, so two values with equal fields could differ by `is`, `U(b)` and the bitwise
   operators; it now drops them. `~` left the padding of a nested `#bits` field complemented;
   it now keeps it zero as it does the struct's own.
+- **Float-to-integer conversions in freestanding programs** (`.trunc`, `.floor`, `.ceil`,
+  `.round` to an integer type) called the C library's `trunc` and its relatives on targets
+  without instructions for them (and in Debug builds everywhere), which a freestanding object
+  must not need. The runtime now rounds itself there.
 - **Stack-depth checks of the interpreter and the compile-time evaluator under
   AddressSanitizer.** They measured the stack by the address of a local, which the
   sanitizer's use-after-return checks move to a heap-allocated "fake stack": deep

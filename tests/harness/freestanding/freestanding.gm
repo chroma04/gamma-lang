@@ -4,7 +4,11 @@
 //! The end-to-end test builds `tests/freestanding/firmware.gm` with `clang` for the bare-metal
 //! target of the host's architecture, checks the object's undefined symbols, links it with a C
 //! program that stands in for the hardware (`tests/freestanding/harness.c`) and runs the result.
-//! Tests that need `clang`, `nm` or a C compiler for the host are skipped when they are missing.
+//! The same firmware is also built for two 32-bit machines, the Arm MPS2-AN386 board (Cortex-M4,
+//! `thumbv7em-none-eabi`) and the RISC-V `virt` board (`riscv32-unknown-none-elf`), linked with
+//! startup code of its own (`tests/freestanding/bare/`) and run in QEMU.
+//! Tests that need `clang`, `nm`, a C compiler for the host, QEMU or a GNU cross compiler (whose
+//! `libgcc` provides the target's arithmetic routines) are skipped when they are missing.
 
 kit :: import "../kit"
 process :: import "std/process"
@@ -13,6 +17,7 @@ str :: import "std/str"
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "firmware_runs_against_a_harness", run: firmware_runs_against_a_harness));
     out.push(kit.Test(name: "trap_calls_the_hook", run: trap_calls_the_hook));
+    out.push(kit.Test(name: "firmware_runs_on_32_bit_machines", run: firmware_runs_on_32_bit_machines));
     out.push(kit.Test(name: "trap_without_a_hook_executes_the_trap_instruction", run: trap_without_a_hook));
     out.push(kit.Test(name: "freestanding_rules_are_checked", run: freestanding_rules_are_checked));
     out.push(kit.Test(name: "freestanding_programs_are_built_not_run", run: freestanding_programs_are_built_not_run));
@@ -20,6 +25,12 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
 }
 
 FIRMWARE :: "tests/freestanding/firmware.gm"
+
+/// What the firmware prints on every machine.
+FIRMWARE_OUTPUT :: "hello from firmware with 3.14 and ff\nlist: [0, 3, 6, 9, 12]\nsquares sum: 30\nwide: -30000000000000000000000 -4285714285714285714285 -5\nu128: 11342745564031282115445820247725607048 575987746\nfloat: -3e22 -15000000000000000000000 1.1342746e37\nused: true\n"
+
+/// The trap of `gm_crash(9)`, as the firmware's hook reports it.
+trap_report :: fn() -> string needs Alloc => str.format("TRAP: index 9 out of bounds for length 4 (line 53, col 12, file name of {} bytes)\n", FIRMWARE.len)
 HARNESS :: "tests/freestanding/harness.c"
 
 /// The bare-metal target triple for the host's architecture, if the test supports it.
@@ -84,11 +95,13 @@ undefined_symbols :: fn(t: ^kit.T, obj: string) -> kit.Fail![]string needs kit.R
     return last_words(out.out)
 }
 
-/// Fails the test unless `obj` is undefined only in the memory functions and the symbols
-/// `foreign`, which the program declares foreign.
+/// Fails the test unless `obj` is undefined only in the memory functions, the routines of the
+/// C compiler's support library (libgcc or compiler-rt, all named `__…`: 128-bit division, and
+/// on 32-bit machines 64-bit division and floating point), and the symbols `declared`, which the
+/// program declares foreign.
 assert_needs_only :: fn(t: ^kit.T, obj: string, declared: []const string) -> kit.Fail!() needs kit.Run {
     for sym in try undefined_symbols(t, obj) {
-        ok := sym in ("memcpy", "memmove", "memset", "memcmp") or sym in declared;
+        ok := sym in ("memcpy", "memmove", "memset", "memcmp") or sym.starts_with("__") or sym in declared;
         try t.check(ok, "the object needs `{}`, which a freestanding program may not", sym)
     }
     return
@@ -135,8 +148,7 @@ firmware_runs_against_a_harness :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         exe := try build_firmware(t, s, mode);
         out := try t.run(kit.command(exe));
         try t.check(out.success(), "{}: exit {}", mode, out.status);
-        expected :: "hello from firmware with 3.14 and ff\nlist: [0, 3, 6, 9, 12]\nsquares sum: 30\nused: true\n";
-        try t.expect_text(mode, expected, out.out)
+        try t.expect_text(mode, FIRMWARE_OUTPUT, out.out)
     }
     return
 }
@@ -150,10 +162,7 @@ trap_calls_the_hook :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         out := try t.run(c);
         // The hook ends the program with status 3 after the harness reports what it was given.
         try t.check(out.code() is 3, "{}: {} {}", mode, out.status, out.out);
-        expected := str.format(
-            "in range: 3\nTRAP: index 9 out of bounds for length 4 (line 46, col 12, file name of {} bytes)\n",
-            FIRMWARE.len,
-        );
+        expected := str.format("in range: 3\n{}", trap_report());
         try t.expect_text(mode, expected, out.out)
     }
     return
@@ -290,5 +299,98 @@ fibers_work_on_freestanding_targets :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Ru
         try t.check(not out.success(), "fibers built for riscv64");
         try t.expect_contains("the error", out.err, "fibers (`with … on`) need a context switch")
     }
+    return
+}
+
+/// A 32-bit machine QEMU emulates without an operating system, and how a program is built and
+/// run on it.
+Machine :: struct {
+    triple: string,
+    /// The linker script in `tests/freestanding/bare/`.
+    script: string,
+    /// The GNU cross compiler, and the options that pick the `libgcc` for the machine's
+    /// processor.
+    gcc: string,
+    gcc_flags: []const string,
+    /// The emulator and its options, before `-kernel` and the program.
+    qemu: []const string,
+}
+
+ARM_GCC_FLAGS :: [_]string("-mthumb", "-march=armv7e-m", "-mfloat-abi=soft")
+// The program writes through semihosting, whose output goes to standard output only when it
+// has a character device of its own.
+ARM_QEMU :: [_]string("qemu-system-arm", "-M", "mps2-an386", "-nographic", "-monitor", "none", "-serial", "none", "-chardev", "stdio,id=out", "-semihosting-config", "enable=on,chardev=out")
+RISCV_GCC_FLAGS :: [_]string("-march=rv32imac", "-mabi=ilp32")
+RISCV_QEMU :: [_]string("qemu-system-riscv32", "-M", "virt", "-bios", "none", "-nographic", "-monitor", "none", "-serial", "stdio")
+
+MACHINES :: [_]Machine(
+    (
+        triple: "thumbv7em-none-eabi",
+        script: "arm.ld",
+        gcc: "arm-none-eabi-gcc",
+        gcc_flags: ARM_GCC_FLAGS[..],
+        qemu: ARM_QEMU[..],
+    ),
+    (
+        triple: "riscv32-unknown-none-elf",
+        script: "riscv32.ld",
+        gcc: "riscv64-unknown-elf-gcc",
+        gcc_flags: RISCV_GCC_FLAGS[..],
+        qemu: RISCV_QEMU[..],
+    ),
+)
+
+/// Links the firmware object `obj` for `m` with the startup code (`-DCRASH` in `defines` runs
+/// the crash test) and the support library `libgcc` into `elf`.
+link_bare :: fn(t: ^kit.T, m: Machine, libgcc, obj, elf: string, defines: []const string) -> kit.Fail!() needs kit.Run {
+    c := kit.command("clang");
+    c.arg(str.format("--target={}", m.triple));
+    c.args(defines);
+    c.args([_]string("-ffreestanding", "-fno-builtin", "-O1", "-nostdlib", "-fuse-ld=lld", "-T", t.repo(str.format("tests/freestanding/bare/{}", m.script)), t.repo("tests/freestanding/bare/bare.c"), obj, libgcc, "-o", elf));
+    _ = try t.run_ok(c);
+    return
+}
+
+/// Runs `elf` on the emulated machine of `m`.
+run_bare :: fn(t: ^kit.T, m: Machine, elf: string) -> kit.Fail!kit.Output needs kit.Run {
+    c := kit.command(m.qemu[0]);
+    c.args(m.qemu[1..]);
+    c.args([_]string("-kernel", elf));
+    return t.run(c)
+}
+
+firmware_runs_on_32_bit_machines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    if not kit.runs("clang") or not kit.runs("nm") or not kit.runs("ld.lld") {
+        return !t.skip("needs clang, nm and ld.lld")
+    }
+    dir := try t.scratch("freestanding-32-bit");
+    ran := 0;
+    for m in MACHINES {
+        if not kit.runs(m.gcc) or not kit.runs(m.qemu[0]) { continue }
+        lib := kit.command(m.gcc);
+        lib.args(m.gcc_flags);
+        lib.arg("-print-libgcc-file-name");
+        libgcc := str.trim((try t.run_ok(lib)).out);
+        for mode in ("debug", "checked", "fast") {
+            obj := kit.join(dir, str.format("{}-{}.o", m.triple, mode));
+            _ = try t.run_ok(gamma(t, [_]string("build", str.format("--target={}", m.triple), str.format("--mode={}", mode), FIRMWARE, "-o", obj)));
+            try assert_needs_only(t, obj, [_]string("uart_putc", "harness_trap"));
+            elf := kit.join(dir, str.format("{}-{}.elf", m.triple, mode));
+            try link_bare(t, m, libgcc, obj, elf, empty_slice(string));
+            out := try run_bare(t, m, elf);
+            what := str.format("{} {}", m.triple, mode);
+            try t.check(out.success(), "{}: exit {}: {}", what, out.status, out.err);
+            try t.expect_text(what, FIRMWARE_OUTPUT, out.out);
+            if mode is "fast" { continue }
+            // A trap calls the hook, which ends the machine with status 3.
+            crash := kit.join(dir, str.format("{}-{}-crash.elf", m.triple, mode));
+            try link_bare(t, m, libgcc, obj, crash, [_]string("-DCRASH"));
+            trapped := try run_bare(t, m, crash);
+            try t.check(trapped.code() is 3, "{} crash: {} {}", what, trapped.status, trapped.out);
+            try t.expect_text(str.format("{} crash", what), str.format("in range: 3\nout of range: {}", trap_report()), trapped.out)
+        }
+        ran += 1
+    }
+    if ran is 0 { return !t.skip("needs QEMU and a GNU cross compiler for Arm or RISC-V") }
     return
 }
