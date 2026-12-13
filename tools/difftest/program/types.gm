@@ -25,6 +25,7 @@ WIDE :: [2]It(It(bits: 128, signed: true), It(bits: 128, signed: false))
 
 U8 :: It(bits: 8, signed: false)
 U32 :: It(bits: 32, signed: false)
+I32 :: It(bits: 32, signed: true)
 
 /// The name of the type in Gamma source.
 it_name :: fn(t: It) -> string {
@@ -76,6 +77,8 @@ Ty :: enum {
     Str,
     /// The generic struct `Pair(T)`.
     Gp(It),
+    /// The simple enum `Dk`.
+    Dk,
 }
 
 ty_name :: fn(t: Ty) -> string needs Alloc => match t {
@@ -90,6 +93,7 @@ ty_name :: fn(t: Ty) -> string needs Alloc => match t {
     .Flt(b) => str.format("f{}", b),
     .Str => "string",
     .Gp(i) => str.format("Pair({})", it_name(i)),
+    .Dk => "Dk",
 }
 
 /// A variable in scope.
@@ -124,10 +128,13 @@ Features :: struct {
     fibers: bool,
     /// Pointer code over the heap, an arena and a list (`../memory`).
     memory: bool = false,
+    /// A simple enum, its tags, integer `match` and compile-time value parameters
+    /// (`enums.gm`).
+    enums: bool = false,
 }
 
 /// Whether any area that adds expressions and statements to ordinary code is on.
-feat_any :: fn(f: Features) -> bool => f.generics or f.strings or f.effects
+feat_any :: fn(f: Features) -> bool => f.generics or f.strings or f.effects or f.enums
 
 /// The generator: the random source, what the program declares and the state of the
 /// function being generated.
@@ -162,6 +169,9 @@ Gen :: struct {
     fib_it: It,
     /// The call of the pointer-code function, for `main`.
     mem_call: string = "",
+    /// The tag type of `Dk` and the tag of its first variant.
+    dk_t: It = U8,
+    dk_base: i64 = 0,
 }
 
 SPACES :: "                                                                                                                                                                                                                                                                "

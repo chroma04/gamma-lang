@@ -29,6 +29,11 @@ pub program :: fn(seed: u64) -> string needs Alloc {
     // the program of a seed as it was.
     mr := rng.new(seed ~ 0x6D65_6D6F_7279_0002);
     feat.memory = mr.chance(40);
+    // So has the choice of the `enums` area, for the same reason.
+    er := rng.new(seed ~ 0x656E_756D_7300_0003);
+    feat.enums = er.chance(45);
+    dk_t := pick_int(&er);
+    dk_base := er.below(21).to(i64) - if dk_t.signed { er.below(9).to(i64) } else { 0 };
     ev0 := pick_int(&r);
     ev1 := pick_int(&r);
     ev2 := pick_int(&r);
@@ -48,6 +53,8 @@ pub program :: fn(seed: u64) -> string needs Alloc {
         ev_t: [_]It(ev0, ev1, ev2),
         co_t: [_]It(co0, co1),
         fib_it: fib_it,
+        dk_t: dk_t,
+        dk_base: dk_base,
     );
     out := list(u8);
     out.write("// difftest seed {}\n", seed);
@@ -55,6 +62,7 @@ pub program :: fn(seed: u64) -> string needs Alloc {
     out.write("Sh :: enum {{ Circle({}), Rect(w: {}, h: {}), Empty }}\n", sh_circle.it_name(), sh0.it_name(), sh1.it_name());
     out.write("Er :: enum {{ Bad({}), Worse }}\n", er_bad.it_name());
     out.extend(g.extra_decls());
+    if feat.enums { out.extend(g.enum_decls()) }
     mem: ?memory.Case = null;
     if feat.memory {
         m := memory.generate(seed);

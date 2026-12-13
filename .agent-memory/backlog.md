@@ -21,9 +21,11 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 - **Guide fragments:** ~60 `gamma fragment` blocks in `docs/guide/` stay unchecked because
   they use an earlier block's declarations (`first_even`, `parse_u16`, `Shape`, `Log`, ...).
   A "continues the previous block" kind in `doc_examples.gm` would let them type-check.
-- **Differential testing coverage:** extend `tools/difftest/` generator for newer constructs
-  and extend `tools/difftest/memory` oracle whenever §15.6/§15.7 dead-value rules grow
-  (struct field paths, `#tied` results, returns, `try`/`or`, params).
+- **Differential testing coverage:** areas covered: generics, strings, effects, fibers,
+  memory, enums (`program/enums.gm`). Not yet: `#bits` structs, `#simd`/`#vec`, slices of
+  structs, labeled loops, `defer` ordering across `try`. Extend the `memory` oracle whenever
+  §15.6/§15.7 dead-value rules grow. New areas pick on/off with their own `rng.new(seed ~ K)`
+  so other seeds keep their programs.
 
 ### Generics gaps (found by stress tests; reported, not crashes)
 - **Computed compile-time arguments:** `Inner(N + 1)` in a field type and `rec(n - 1)` in a

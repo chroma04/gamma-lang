@@ -39,6 +39,7 @@ rand_ret_ty :: fn(g: ^Gen) -> Ty needs Alloc {
 rand_ty :: fn(g: ^Gen) -> Ty needs Alloc {
     if g.feat.generics and g.rng.chance(9) { return .Gp(g.any_int()) }
     if g.feat.strings and g.rng.chance(7) { return .Str }
+    if g.feat.enums and g.rng.chance(6) { return .Dk }
     return match g.rng.below(100) {
         0..=54 => .Int(g.any_int()),
         55..=64 => .Bool,
@@ -224,6 +225,7 @@ expr :: fn(g: ^Gen, ty: Ty, d: u32) -> string needs Alloc => match ty {
     .Flt(b) => g.flt_expr(b, d),
     .Str => g.str_expr(d),
     .Gp(t) => g.gp_expr(t, d),
+    .Dk => g.dk_expr(d),
 }
 
 int_leaf :: fn(g: ^Gen, t: It) -> string needs Alloc {
@@ -424,6 +426,7 @@ bool_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
     }
     d1 := d - 1;
     if g.feat.strings and g.rng.chance(10) { return g.str_bool(d1) }
+    if g.feat.enums and g.rng.chance(8) { return g.enum_bool(d1) }
     return match g.rng.below(100) {
         0..=44 => {
             t := g.any_int();

@@ -585,7 +585,7 @@ and `for`, local variables and assignment, functions and bounded recursion, stru
 arrays, unions and `match`, optionals and results with `try`, and `print`. Checked
 operations may trap; the back ends must then trap in the same way.
 
-Five optional areas are switched on per program by the seed (so some programs stay small and
+Six optional areas are switched on per program by the seed (so some programs stay small and
 focused), and the generator keeps them well typed and terminating:
 
 - **Generics**: generic functions with inferred or written type arguments instantiated at
@@ -613,6 +613,13 @@ focused), and the generator keeps them well typed and terminating:
   `defer free(..)`. The generator simulates every run of it and leaves out each statement
   that would use memory that has ended, so the function is correct; `main` calls it first.
   It has a random source of its own, so the rest of a seed's program does not depend on it.
+- **Enums and tags**: a simple enum `Dk` with an explicit tag type and gaps between its tag
+  values, its tags (`T(d)`), `?Dk(x)` from integers of any type, an array indexed by it,
+  `@variants` and `@variant_name`, `match` on it with alternatives, `match` on integers with
+  ranges, alternatives and `where` guards, compile-time value parameters (`const K: u8`,
+  `const N: usize` sizing an array, `const D: Dk`), and `for` and `while` loops with `=>`
+  bodies. Like memory, it is chosen by a random source of its own, so a seed without it
+  gives the same program as before it existed.
 
 **The dead-value oracle.** For every seed, the whole memory function, statements that use
 ended memory included, is also written to `oracle.gm` and checked with `gamma check`,

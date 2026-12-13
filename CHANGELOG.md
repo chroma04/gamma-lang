@@ -93,6 +93,10 @@ Versions and what each kind of change means are described in
   type-check as libraries, and error examples must fail on their `// error:` lines. This
   found and fixed a use-after-free example that the compiler rejects, a wrong comment on
   pattern alternatives, and unformatted blocks.
+- **Differential testing of enums and tags.** `tools/difftest` generates simple enums with
+  explicit, sparse tags, their conversions to and from integers, enum-indexed arrays,
+  `match` on integers (ranges, alternatives, guards) and on enums, compile-time value
+  parameters and `=>` loop bodies.
 - **AddressSanitizer lane.** The `asan` lane of the `lanes` suite (`GAMMA_TEST_LANE=asan`)
   builds every run test with `-fsanitize=address` and leak checking; the release workflow
   runs it with gcc and Clang, with the runtime's own tests and a sanitized compiler building
@@ -102,6 +106,8 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- **`?E(x)` of an `if` or `match`.** With an integer computed by branches, each branch got
+  "expected `E`"; only an operand that names a variant (`.V`) now takes `E` from context.
 - **Compile-time value parameters of float, struct, tuple and array types.** A generic
   body that used one, as `clamp :: fn(const lo, hi: f32, n: f32) -> ?Clamped(lo, hi)`
   does, stopped both back ends with "an expression left over from generic checking".

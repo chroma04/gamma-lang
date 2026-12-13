@@ -1,0 +1,155 @@
+// The optional area `enums`: a simple enum with an explicit tag type and gaps between its
+// tag values, the conversions between it and integers, arrays indexed by it, `@variants`
+// and `@variant_name`, `match` on integers (ranges, alternatives, guards) and on the enum,
+// compile-time value parameters, and `=>` loop bodies.
+
+/// The declarations of the area: `Dk`, with tags `base`, `base + 1`, `base + 5` and
+/// `base + 6` of the tag type `g.dk_t`, and the functions that use it.
+enum_decls :: fn(g: ^const Gen) -> string needs Alloc {
+    s := list(u8);
+    b := g.dk_base;
+    s.write("Dk :: enum {} {{ K0 = {}, K1, K2 = {}, K3 }}\n", g.dk_t.it_name(), b, b + 5);
+    s.extend("dk_next :: fn(d: Dk) -> Dk => match d {\n    .K0 => .K1,\n    .K1 => .K2,\n    .K2 => .K3,\n    .K3 => .K0,\n}\n");
+    s.extend("DK_W :: [Dk]i32(K0: 3, K1: -1, K2: 7, K3: 0)\n");
+    s.extend("vp_mix :: fn(const K: u8, T: type, x: T) -> T where Int(T) => (x ~ K.wrap(T)) +% K.wrap(T)\n");
+    s.extend("vp_fold :: fn(const N: usize, T: type, x: T) -> T where Int(T) {\n    a := [N]T(..x);\n    total: T = 0;\n    for v in a => total +%= v;\n    return total\n}\n");
+    s.extend("vp_is :: fn(const D: Dk, d: Dk) -> bool => d is D\n");
+    return s.items
+}
+
+/// The name of a variant of `Dk`.
+variant :: fn(g: ^Gen) -> string => g.rng.pick(DK_VARIANTS)
+
+DK_VARIANTS :: [4]string("K0", "K1", "K2", "K3")
+
+/// An expression of type `Dk`.
+dk_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
+    vars := g.vars_of(.Dk);
+    r := g.rng.below(10);
+    if (d is 0 or r < 3) and vars.len > 0 { return g.pick_name(vars) }
+    if d is 0 { return format("Dk.{}", g.variant()) }
+    d1 := d - 1;
+    return match r {
+        3 => {
+            if c? := g.call(.Dk, d1) { c } else { format("Dk.{}", g.variant()) }
+        }
+        4 => {
+            // Sometimes a tag of `Dk`, more often not.
+            t := g.any_int();
+            e := if g.rng.chance(50) { g.conv(g.dk_t, t, format("{}({})", g.dk_t.it_name(), g.dk_expr(d1))) } else { g.int_expr(t, d1) };
+            v := g.variant();
+            format("(?Dk({}) or .{})", e, v)
+        }
+        5 => {
+            e := g.dk_expr(d1);
+            format("dk_next({})", e)
+        }
+        6 => format("@variants(Dk)[{}]", g.rng.below(4)),
+        7 => {
+            c := g.bool_expr(d1);
+            a := g.dk_expr(d1);
+            b := g.dk_expr(d1);
+            format("(if {} {{ {} }} else {{ {} }})", c, a, b)
+        }
+        _ => format("Dk.{}", g.variant()),
+    }
+}
+
+/// An integer expression of type `t` from the area.
+enum_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
+    tn := t.it_name();
+    return match g.rng.below(7) {
+        0 => {
+            e := g.dk_expr(d);
+            g.conv(g.dk_t, t, format("{}({})", g.dk_t.it_name(), e))
+        }
+        1 => {
+            e := g.dk_expr(d);
+            g.conv(I32, t, format("DK_W[{}]", e))
+        }
+        2 => {
+            // Patterns are literals that every integer type holds.
+            s := g.int_expr(t, d);
+            a := g.int_expr(t, d);
+            b := g.int_expr(t, d);
+            v := g.fresh("m");
+            c := g.int_expr(t, d);
+            e := g.int_expr(t, d);
+            format("(match {} {{ 0 => {}, 1..5 => 7 => {}, {} where ({} > ({}{})) => ({} +% {}), _ => {} }})", s, a, b, v, v, 9 + g.rng.below(20), tn, v, c, e)
+        }
+        3 => {
+            x := g.int_expr(t, d);
+            k := g.rng.below(256);
+            if g.rng.chance(30) { format("vp_mix(K: {}, {})", k, x) } else { format("vp_mix({}, {})", k, x) }
+        }
+        4 => {
+            x := g.int_expr(t, d);
+            format("vp_fold({}, {})", g.rng.below(5), x)
+        }
+        5 => {
+            e := g.dk_expr(d);
+            g.usize_to(format("@variant_name({}).len", e), t)
+        }
+        _ => {
+            s := g.dk_expr(d);
+            a := g.int_expr(t, d);
+            b := g.int_expr(t, d);
+            c := g.int_expr(t, d);
+            v := if g.rng.chance(50) { "K1" } else { "K2" };
+            format("(match {} {{ .K0 => .K3 => {}, .{} => {}, _ => {} }})", s, a, v, b, c)
+        }
+    }
+}
+
+/// A `bool` expression from the area.
+enum_bool :: fn(g: ^Gen, d: u32) -> string needs Alloc {
+    a := g.dk_expr(d);
+    return match g.rng.below(3) {
+        0 => format("({} is .{})", a, g.variant()),
+        1 => {
+            b := g.dk_expr(d);
+            format("({} is not {})", a, b)
+        }
+        _ => format("vp_is(.{}, {})", g.variant(), a),
+    }
+}
+
+/// A statement from the area: a loop with a `=>` body, or a `match` on `Dk`.
+enum_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
+    ind := indent(level);
+    ints := list(usize);
+    for i in g.assignable_vars() {
+        if g.vars[i].ty is .Int(_) { ints.push(i) }
+    }
+    match g.rng.below(4) {
+        0 where ints.len > 0 => {
+            // The loop runs four times: what it calls counts four times.
+            v := g.vars[g.rng.pick(ints.items)];
+            .Int(t) := v.ty else return;
+            e := g.fresh("e");
+            g.push_var(e, .Dk, false);
+            g.mult *= 4;
+            x := g.int_expr(t, 1);
+            g.mult /= 4;
+            _ = g.vars.pop();
+            tag := g.conv(g.dk_t, t, format("{}({})", g.dk_t.it_name(), e));
+            out.write("{}for {} in @variants(Dk) => {} +%= ({} ~ {});\n", ind, e, v.name, tag, x)
+        }
+        1 => {
+            w := g.fresh("w");
+            n := g.rng.below(6);
+            out.write("{}{}: u8 = 0;\n{}while {} < {} => {} += 1;\n", ind, w, ind, w, n, w);
+            g.push_var(w, .Int(U8), false)
+        }
+        2 => {
+            s := g.dk_expr(2);
+            a := g.int_expr(I32, 2);
+            k := g.fresh("k");
+            out.write("{}match {} {{\n{}    .K0 => .K2 => print(\"even {{}}\\n\", {}),\n{}    {} => print(\"{{}} {{}}\\n\", {}, @variant_name({})),\n{}}}\n", ind, s, ind, a, ind, k, k, k, ind)
+        }
+        _ => {
+            s := g.dk_expr(2);
+            out.write("{}print(\"{{}}\\n\", {});\n", ind, s)
+        }
+    }
+}
