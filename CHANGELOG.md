@@ -67,6 +67,11 @@ Versions and what each kind of change means are described in
   emits direct unsigned wrapping ops; `#simd` `.reduce_sum()` (≤ 16 lanes) and `f32`/`f64`
   `.sqrt()` unroll directly on vector registers; 16-lane SSSE3 `.swizzle()` uses a
   2-instruction saturating add + `pshufb`.
+- **Vector masks of 16 lanes or more read as bits on x86.** `first()`, `any()`, `all()` and
+  `count()` gather the mask with one byte movemask per 16 lanes (`pmovmskb`) instead of
+  reading its bytes as words, and a mask fresh from a comparison folds to the comparison and
+  the movemask. Byte search (`index_of` on bytes, `str.find`) is about 3× faster in Fast
+  builds, and `revcomp` from the Benchmarks Game about a fifth faster.
 
 ### Standard library
 

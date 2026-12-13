@@ -242,6 +242,12 @@ static inline bool gm_mul_ovf_i128(__int128 a, __int128 b, __int128 *r) {
 #define GM_LD(T, p) ({ T gm_ld_v_; memcpy(&gm_ld_v_, (const void *)(p), sizeof(T)); gm_ld_v_; })
 #define GM_ST(T, p, v) do { T gm_st_v_ = (v); memcpy((void *)(p), &gm_st_v_, sizeof(T)); } while (0)
 #endif
+/* A mask (`#simd [N]bool`, a byte 0 or 1 per lane) of 16 lanes or more is read as bits,
+ * 16 lanes at a time, with a byte movemask where the target has one (cgen/vector.gm). */
+#if defined(__SSE2__) && !defined(__FILC__)
+#define GM_MASK_BITS 1
+typedef char gm_c16 __attribute__((vector_size(16)));
+#endif
 /* The value v as C type T of the same size: a blob as its mirror or back. */
 #define GM_CONV(T, v) ({ union { __typeof__(v) s; T d; } gm_cv_u_; gm_cv_u_.s = (v); gm_cv_u_.d; })
 /* Round half to even. The MinGW C library lacks roundeven; rint does it in the default

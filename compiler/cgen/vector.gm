@@ -319,7 +319,8 @@ vec_reduce :: fn(fg: ^FnGen, span: source.Span, op: tir.Builtin, t: Ty, v: strin
 
 /// `all()`, `any()` or `count()` of a mask, a lane being a byte that is 0 or 1: the mask
 /// is read as whole words (at most eight bytes each, at most eight words), so that the
-/// test is a few word operations rather than a loop over the lanes.
+/// test is a few word operations rather than a loop over the lanes. A mask of 16 lanes or
+/// more is read as bits instead on x86 (`vec_mask_bits`).
 vec_mask_test :: fn(fg: ^FnGen, t: Ty, op: tir.Builtin, xt: Ty, v: string) -> string needs sema.Load {
     n := vec_parts(fg, xt).n;
     p := fg.addr_of(xt, v);
@@ -338,23 +339,56 @@ vec_mask_test :: fn(fg: ^FnGen, t: Ty, op: tir.Builtin, xt: Ty, v: string) -> st
             str.join(counts.items, " + ")
         }
     };
-    return fg.tmp(t, r)
+    if n < 16 { return fg.tmp(t, r) }
+    res := fg.tmp_uninit(t);
+    bits := vec_mask_bits(n, p);
+    fg.line("#ifdef GM_MASK_BITS");
+    match op {
+        .MaskAll => fg.linef("{} = (uint8_t)({} == {}ULL);", res, bits, if n is 64 { u64.max } else { (u64(1) << n) - 1 }),
+        .MaskAny => fg.linef("{} = (uint8_t)({} != 0);", res, bits),
+        _ => fg.linef("{} = (size_t)__builtin_popcountll({});", res, bits),
+    }
+    fg.line("#else");
+    fg.linef("{} = {};", res, r);
+    fg.line("#endif");
+    return res
+}
+
+/// The lanes of the mask of `n` lanes (16 or more) at `p` as the bits of a `uint64_t`
+/// (lane `i` is bit `i`), for code under `#ifdef GM_MASK_BITS` (x86): a lane byte 0 or 1
+/// negated is 0 or 0xff, so a byte movemask (`pmovmskb`) gathers 16 lanes at once, and
+/// a mask fresh from a comparison folds to the comparison and the movemask alone.
+vec_mask_bits :: fn(n: u64, p: string) -> string needs Alloc {
+    parts := list(string);
+    for k in 0..n / 16 {
+        parts.push(str.format("(uint64_t)(uint16_t)__builtin_ia32_pmovmskb128(-GM_LD(gm_c16, (uint8_t *){} + {})) << {}", p, k * 16, k * 16))
+    }
+    return str.format("({})", str.join(parts.items, " | "))
 }
 
 /// `m.first()`: each word of the mask's lane bytes, the first nonzero one's lowest set
-/// lane found by counting zero bits from the lane-0 end.
+/// lane found by counting zero bits from the lane-0 end; on x86, the lowest set bit of
+/// the lanes as bits for 16 lanes or more (`vec_mask_bits`).
 vec_mask_first :: fn(fg: ^FnGen, t: Ty, xt: Ty, v: string) -> string needs sema.Load {
     n := vec_parts(fg, xt).n;
     p := fg.addr_of(xt, v);
     w := if n < 8 { n } else { 8 };
     wt := str.format("uint{}_t", w * 8);
     at := fg.tmp(fg.g.ty.usize_ty(), str.format("{}", n));
+    if n >= 16 {
+        b := fg.fresh_tmp();
+        fg.line("#ifdef GM_MASK_BITS");
+        fg.linef("uint64_t {} = {};", b, vec_mask_bits(n, p));
+        fg.linef("if ({} != 0) {} = (size_t)__builtin_ctzll({});", b, at, b);
+        fg.line("#else")
+    }
     for k in 0..n / w {
         x := fg.fresh_tmp();
         fg.linef("{} {} = GM_LD({}, (uint8_t *){} + {});", wt, x, wt, p, k * w);
         // Lane 0 is the lowest byte on a little-endian target, the highest otherwise.
         fg.linef("if ({} == {} && {} != 0) {} = {} + (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ ? (size_t)__builtin_ctzll({}) : (size_t)__builtin_clzll({}) - {}) / 8;", at, n, x, at, k * w, x, x, 64 - w * 8)
     }
+    if n >= 16 { fg.line("#endif") }
     res := fg.tmp_uninit(t);
     fg.linef("if ({} == {}) {{", at, n);
     none := fg.make_none(t);

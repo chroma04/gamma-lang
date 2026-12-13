@@ -7,7 +7,10 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
 - **Stay on C backend + shared LIR (no LLVM backend):** C gives portable ABI/FFI, cross-targets
   (x86-64, aarch64, s390x, Windows MinGW, WASI, freestanding), Fil-C Safe mode, and top-tier
   optimization (Clang `-O3` / GCC) without a multi-hundred-MB LLVM dependency. Shared LIR
-  (`compiler/lir/`) keeps interpreter and C codegen semantically aligned.
+  (`compiler/lir/`) keeps interpreter and C codegen semantically aligned. Re-decided with
+  evidence (Dec 2026): the `llvm` branch prototype stays unmerged as reference (≈2% gain,
+  third backend to keep in sync with LIR, x86-64 only, miscompiles once optimized); port
+  its backend-independent wins to cgen/LIR instead (`perf.md` lists what was kept/dropped).
 - **Self-hosted C seed bootstrap:** Rust reference implementation retired (`rust-reference-final`).
   `bootstrap/seed/` holds the compiler's own split C units so building requires only `cc`.
 - **Two backends must agree:** C (default for `run`/`build`/`test`/`bench`) and interpreter
