@@ -16,8 +16,9 @@ Delete items when finished (`git log` records history). Keep items concrete and 
   they use an earlier block's declarations (`first_even`, `parse_u16`, `Shape`, `Log`, ...).
   A "continues the previous block" kind in `doc_examples.gm` would let them type-check.
 - **Differential testing coverage:** areas covered: generics, strings, effects, fibers,
-  memory, enums (`program/enums.gm`). Not yet: `#bits` structs, `#simd`/`#vec`, slices of
-  structs, labeled loops, `defer` ordering across `try`. Extend the `memory` oracle whenever
+  memory, enums (`program/enums.gm`), control (`program/control.gm`: `#bits`, slices of
+  structs, labeled loops, iterator unwinding, `defer`/`errdefer` order). Not yet: `#simd`/
+  `#vec`, floats beyond leaves, `#soa`, closures escaping loops, `with` labels. Extend the `memory` oracle whenever
   §15.6/§15.7 dead-value rules grow. New areas pick on/off with their own `rng.new(seed ~ K)`
   so other seeds keep their programs.
 

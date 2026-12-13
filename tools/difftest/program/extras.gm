@@ -102,12 +102,14 @@ extra_int :: fn(g: ^Gen, t: It, d: u32) -> ?string needs Alloc {
     if g.feat.strings { cats.push(1) }
     if g.feat.effects and (g.ev or g.co) { cats.push(2) }
     if g.feat.enums { cats.push(3) }
+    if g.feat.control { cats.push(4) }
     if cats.len is 0 { return null }
     return match g.rng.pick(cats.items) {
         0 => g.generic_int(t, d),
         1 => g.string_int(t, d),
         2 => g.effect_int(t, d),
-        _ => g.enum_int(t, d),
+        3 => g.enum_int(t, d),
+        _ => g.control_int(t, d),
     }
 }
 
@@ -311,6 +313,10 @@ extra_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize, nested_ok: bool) -> bool
         opts.push(5);
         opts.push(5)
     }
+    if g.feat.control {
+        opts.push(6);
+        opts.push(6)
+    }
     if opts.len is 0 { return false }
     match g.rng.pick(opts.items) {
         0 => g.string_builder(out, level),
@@ -325,7 +331,8 @@ extra_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize, nested_ok: bool) -> bool
         }
         3 => out.write("{}Co.co_tick();\n", ind),
         4 => g.with_stmt(out, level),
-        _ => g.enum_stmt(out, level),
+        5 => g.enum_stmt(out, level),
+        _ => g.control_stmt(out, level, nested_ok and g.loops < 2),
     }
     return true
 }

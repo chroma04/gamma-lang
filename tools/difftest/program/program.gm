@@ -34,6 +34,12 @@ pub program :: fn(seed: u64) -> string needs Alloc {
     feat.enums = er.chance(45);
     dk_t := pick_int(&er);
     dk_base := er.below(21).to(i64) - if dk_t.signed { er.below(9).to(i64) } else { 0 };
+    // And so has the `control` area, which also shapes its declarations with it.
+    cr := rng.new(seed ~ 0x636F_6E74_726F_0004);
+    feat.control = cr.chance(45);
+    bf_w := cr.pick([_]u32(16, 32, 64)[..]);
+    bf_a := 1 + cr.below((bf_w - 11).wrap(usize)).wrap(u32);
+    bf_b := 2 + cr.below((bf_w - 10 - bf_a).wrap(usize)).wrap(u32);
     ev0 := pick_int(&r);
     ev1 := pick_int(&r);
     ev2 := pick_int(&r);
@@ -55,6 +61,10 @@ pub program :: fn(seed: u64) -> string needs Alloc {
         fib_it: fib_it,
         dk_t: dk_t,
         dk_base: dk_base,
+        bf_w: bf_w,
+        bf_a: bf_a,
+        bf_b: bf_b,
+        bf_pad: bf_w - 9 - bf_a - bf_b,
     );
     out := list(u8);
     out.write("// difftest seed {}\n", seed);
@@ -63,6 +73,7 @@ pub program :: fn(seed: u64) -> string needs Alloc {
     out.write("Er :: enum {{ Bad({}), Worse }}\n", er_bad.it_name());
     out.extend(g.extra_decls());
     if feat.enums { out.extend(g.enum_decls()) }
+    if feat.control { out.extend(g.control_decls(&cr)) }
     mem: ?memory.Case = null;
     if feat.memory {
         m := memory.generate(seed);

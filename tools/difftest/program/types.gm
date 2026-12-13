@@ -26,6 +26,8 @@ WIDE :: [2]It(It(bits: 128, signed: true), It(bits: 128, signed: false))
 U8 :: It(bits: 8, signed: false)
 U32 :: It(bits: 32, signed: false)
 I32 :: It(bits: 32, signed: true)
+U64 :: It(bits: 64, signed: false)
+I64 :: It(bits: 64, signed: true)
 
 /// The name of the type in Gamma source.
 it_name :: fn(t: It) -> string {
@@ -79,6 +81,8 @@ Ty :: enum {
     Gp(It),
     /// The simple enum `Dk`.
     Dk,
+    /// The `#bits` struct `Bf`.
+    Bf,
 }
 
 ty_name :: fn(t: Ty) -> string needs Alloc => match t {
@@ -94,6 +98,7 @@ ty_name :: fn(t: Ty) -> string needs Alloc => match t {
     .Str => "string",
     .Gp(i) => str.format("Pair({})", it_name(i)),
     .Dk => "Dk",
+    .Bf => "Bf",
 }
 
 /// A variable in scope.
@@ -131,10 +136,13 @@ Features :: struct {
     /// A simple enum, its tags, integer `match` and compile-time value parameters
     /// (`enums.gm`).
     enums: bool = false,
+    /// A `#bits` struct, slices of structs, labeled loops, an iterator with `defer`s and
+    /// `defer`/`errdefer` ordering (`control.gm`).
+    control: bool = false,
 }
 
 /// Whether any area that adds expressions and statements to ordinary code is on.
-feat_any :: fn(f: Features) -> bool => f.generics or f.strings or f.effects or f.enums
+feat_any :: fn(f: Features) -> bool => f.generics or f.strings or f.effects or f.enums or f.control
 
 /// The generator: the random source, what the program declares and the state of the
 /// function being generated.
@@ -172,6 +180,11 @@ Gen :: struct {
     /// The tag type of `Dk` and the tag of its first variant.
     dk_t: It = U8,
     dk_base: i64 = 0,
+    /// The layout of `Bf`: its width and the widths of its fields `a`, `b` and padding.
+    bf_w: u32 = 16,
+    bf_a: u32 = 1,
+    bf_b: u32 = 2,
+    bf_pad: u32 = 0,
 }
 
 SPACES :: "                                                                                                                                                                                                                                                                "

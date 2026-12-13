@@ -110,6 +110,13 @@ Versions and what each kind of change means are described in
   explicit, sparse tags, their conversions to and from integers, enum-indexed arrays,
   `match` on integers (ranges, alternatives, guards) and on enums, compile-time value
   parameters and `=>` loop bodies.
+- **Differential testing of control flow and bit structs.** `tools/difftest` generates a
+  `#bits` struct with a nested `#bits` field (construction, spreads, field reads and writes,
+  conversions, bitwise operators), slices of structs read and updated through functions,
+  labeled loops left by `break` and `continue` to the label, an iterator with a result and
+  `defer`s left early by `break` with a value, `continue` to an outer loop, `return` and
+  `try`, and a function of random nested blocks and loops whose `defer` and `errdefer`
+  record the order in which they run.
 - **AddressSanitizer lane.** The `asan` lane of the `lanes` suite (`GAMMA_TEST_LANE=asan`)
   builds every run test with `-fsanitize=address` and leak checking; the release workflow
   runs it with gcc and Clang, with the runtime's own tests and a sanitized compiler building
@@ -121,6 +128,10 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- **Padding of `#bits` structs stays zero.** `B(..u)` kept the bits of `u` under padding
+  fields `_`, so two values with equal fields could differ by `is`, `U(b)` and the bitwise
+  operators; it now drops them. `~` left the padding of a nested `#bits` field complemented;
+  it now keeps it zero as it does the struct's own.
 - **Stack-depth checks of the interpreter and the compile-time evaluator under
   AddressSanitizer.** They measured the stack by the address of a local, which the
   sanitizer's use-after-return checks move to a heap-allocated "fake stack": deep

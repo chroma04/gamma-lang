@@ -368,22 +368,31 @@ arith_op :: fn(cx: ^FnCx, op: ast.BinOp, lhs, r: ^Expr, span: source.Span) -> ^E
 }
 
 /// The bits of the named (non-padding) fields of `#bits` struct `t`, if it has padding
-/// fields `_`.
+/// fields `_`, its own or those of a nested `#bits` field.
 bits_padding_mask :: fn(cx: ^FnCx, t: Ty) -> ?bigint.Int needs Alloc {
     fields := cx.s.struct_fields(t) or return null;
     padded := false;
-    for f in fields {
-        if f.name is "_" { padded = true }
-    }
-    if not padded { return null }
     mask := bigint.zero();
     off: u64 = 0;
     for f in fields {
         w := cx.s.bit_width(f.ty) or return null;
-        if f.name is not "_" { mask = mask.bit_or(bigint.one().shl(w).sub(bigint.one()).shl(off)) }
+        if f.name is "_" {
+            padded = true
+        } else if inner? := cx.nested_padding_mask(f.ty) {
+            padded = true;
+            mask = mask.bit_or(inner.shl(off))
+        } else {
+            mask = mask.bit_or(bigint.one().shl(w).sub(bigint.one()).shl(off))
+        }
         off += w
     }
-    return mask
+    return if padded { mask } else { null }
+}
+
+/// The mask of `bits_padding_mask` for a field of type `t` that is itself a `#bits` struct.
+nested_padding_mask :: fn(cx: ^FnCx, t: Ty) -> ?bigint.Int needs Alloc {
+    _ = cx.s.bits_struct_ty(t) or return null;
+    return cx.bits_padding_mask(t)
 }
 
 /// The underlying integer of `t` if it is a `#bits` struct, for the bitwise operator `op`

@@ -590,6 +590,9 @@ bits_spread :: fn(cx: ^FnCx, t: Ty, x: ^const ast.Expr, span: source.Span) -> ?^
         .Error => return error_expr(cx.s, span),
         _ => { v = cx.coerce(v, u) }
     }
+    // Padding fields `_` are zero in every constructed value (§5.10.5), so the bits of `x`
+    // under them are dropped; otherwise two values with equal fields could differ by `is`.
+    if mask? := cx.bits_padding_mask(t) { v = tir.mk(u, .Binary(.BitAnd, v, tir.mk(u, .Int(mask), span)), span) }
     // Only a plain bit struct is made from its integer, a literal included.
     cx.obligations.push(.Conversion(u, t, span));
     return tir.mk(t, .Builtin(.Convert, one_expr(v)), span)
