@@ -1280,6 +1280,21 @@ static arena (`gm_scratch`) that is emptied whenever no buffer is live. The stub
 never runs without a handler installed, compiles. `gamma` refuses `run`, `test` and `bench` for
 such a target (`refuse_freestanding`) and `build` calls `build_object`.
 
+On a 32-bit target without `__int128` (32-bit Arm and RISC-V in clang), `with_int128` in
+`driver/toolchain.gm` asks clang again with `-fforce-enable-int128` and, when that defines
+`__SIZEOF_INT128__`, adds the option to the toolchain's command, so every compilation and the
+layouts (`int128_align` 16) agree. The support libraries of such targets lack the 128-bit
+routines clang then calls (`__udivti3`, `__divti3`, their remainders, and the conversions
+`__floattidf`, `__fixdfti` and their relatives), so `rt_core.c` defines them, weak and hidden,
+from 64-bit arithmetic only (`gm_udivmod128`, `gm_u128_to_f64`, ...; `rt_test.c` checks them
+against the host's). Without a C library the rounding of a float conversion to an integer uses
+the runtime's own `gm_trunc_f64` and its relatives (`GM_TRUNC`, `GM_FLOOR`, `GM_CEIL`,
+`GM_ROUNDEVEN` in `gm_rt.h`) rather than the C library's `trunc`. 32-bit x86 is refused
+(`target_from_macros`): its C ABI aligns 8-byte values in structs to 4 bytes, where the layouts
+of `sema/layout.gm` align every scalar to its size. The `freestanding` suite runs the firmware
+on QEMU's MPS2-AN386 (Cortex-M4) and RISC-V `virt` boards, with the startup code and linker
+scripts of `tests/freestanding/bare/`.
+
 ### Windows
 
 The runtime has a second implementation of its system layer for x86-64

@@ -31,6 +31,13 @@ entry :: fn() needs Sys {
         total: u32 = 0;
         for s in squares(5) { total += s }
         print("squares sum: {}\n", total);
+        // 128-bit arithmetic, which 32-bit targets do in software.
+        wide := i128(total) * -1_000_000_000_000_000_000_000;
+        print("wide: {} {} {}\n", wide, wide / 7, wide % 7);
+        top := u128.max / u128(total);
+        print("u128: {} {}\n", top, top % 1_000_000_007);
+        half := (wide.to(f64) * 0.5).trunc(i128);
+        print("float: {} {} {}\n", wide.to(f64), half, top.to(f32));
         print("used: {}\n", fb.bytes_used() > 0)
     }
 }

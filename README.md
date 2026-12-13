@@ -102,7 +102,8 @@ irm https://github.com/chroma04/gamma-lang/releases/latest/download/install.ps1 
 
 Native builds require a C compiler on `PATH` (`clang` or `gcc`; on Windows, MinGW-w64 such
 as MSYS2 UCRT64 or [llvm-mingw](https://github.com/mstorsjo/llvm-mingw)). Cross-compilation
-supports Linux, macOS, Windows, `aarch64`, big-endian `s390x`, and `wasm32-wasi`.
+supports Linux, macOS, Windows, `aarch64`, big-endian `s390x`, `wasm32-wasi`, and freestanding
+32-bit Arm and RISC-V microcontrollers.
 
 ### Everyday Commands
 

@@ -39,7 +39,8 @@ which compiles C, so they use the C back end only.
 ## Where the C back end runs
 
 Linux and macOS on x86-64 and AArch64, and x86-64 Windows with MinGW-w64, as well as
-cross targets (`--target`), freestanding programs and WebAssembly (`wasm32-wasi`). A C
+cross targets (`--target`), freestanding programs (on 64-bit machines and, built with clang,
+on 32-bit Arm and RISC-V) and WebAssembly (`wasm32-wasi`). A C
 compiler is needed on the machine that builds: it compiles the C runtime that every Gamma
 program links (once, then cached in the cache directory) and the generated code. `CC`,
 `CFLAGS`, `LDFLAGS`, `--target` and `GAMMA_RUNNER` are described in

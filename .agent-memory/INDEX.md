@@ -20,15 +20,16 @@ holds history).
   across all 10; see `perf.md` and `bench/game/README.md`).
 - **Tests & CI:** `tools/test.sh` builds `gamma` + `tests/harness/` and runs all suites.
   CI (`ci.yml`) tests Linux/macOS/Windows (x64 & arm64), Safe (Fil-C), aarch64, s390x,
-  WASI, UBSan, difftest, fuzz smoke, benchmarks, and editors; `release.yml` also gates
+  WASI, 32-bit freestanding (`bare32`: Cortex-M4 + rv32 under qemu-system), UBSan, difftest,
+  fuzz smoke, benchmarks, and editors; `release.yml` also gates
   publishing on an ASan job (gcc + Clang `asan` lane, runtime tests, sanitized self-build).
 
 ## Immediate priorities
 See `backlog.md` for full list:
 1. Verify `v0.6.0` release tag / open PRs before starting unrelated work.
 2. Testing gaps (`backlog.md`: difftest coverage, guide fragments).
-3. Evidence-gated items only when real Gamma code demonstrates the need (32-bit `__int128`
-   fallback, memory-safety phase 4, new stdlib modules).
+3. Evidence-gated items only when real Gamma code demonstrates the need (memory-safety
+   phase 4, new stdlib modules).
 
 ## File map (fixed 7-file set — do not add files)
 | File | Owns |

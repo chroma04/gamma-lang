@@ -450,9 +450,9 @@ convert :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, src: Ty, v:
             x := fg.tmp(f64_ty, src_val);
             rounded: string = match op {
                 .Round => str.format("GM_ROUNDEVEN({})", x),
-                .Floor => str.format("__builtin_floor({})", x),
-                .Ceil => str.format("__builtin_ceil({})", x),
-                _ => str.format("__builtin_trunc({})", x),
+                .Floor => str.format("GM_FLOOR({})", x),
+                .Ceil => str.format("GM_CEIL({})", x),
+                _ => str.format("GM_TRUNC({})", x),
             };
             r := fg.tmp(f64_ty, rounded);
             lo := str.format("{:e}", arith_int_to_f64(ii_min(ii)));

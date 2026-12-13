@@ -172,7 +172,7 @@ The intrinsic `@target` is a compile-time constant struct that describes the pla
 | Name | Value |
 | --- | --- |
 | `@target.os` | an enum: `.Linux`, `.MacOS`, `.Windows`, `.FreeBSD`, `.Wasi`, `.Freestanding` |
-| `@target.arch` | `.X86_64`, `.Aarch64`, `.Riscv64`, `.S390x`, `.Wasm32`, ... |
+| `@target.arch` | `.X86_64`, `.Aarch64`, `.Arm`, `.Riscv32`, `.Riscv64`, `.S390x`, `.Wasm32`, ... |
 | `@target.endian` | `.Little` or `.Big` |
 | `@target.ptr_bits` | an untyped integer constant |
 | `@target.mode` | `.Debug`, `.Checked`, `.Safe` or `.Fast` |

@@ -57,6 +57,12 @@ Current operational traps only. Delete entries once fixed or obsolete.
   passes `--one-caller-inline-max-function-size=20` to `wasm-opt` because Binaryen's
   unlimited default (`-1`) inlines large single-caller asyncified functions into recursive
   callers, bloating every Wasm frame.
+- **32-bit bare metal (thumbv7em, riscv32):** only clang, with `-fforce-enable-int128`
+  (added by `with_int128`); gcc has no `__int128` there. LLVM inlines i128 div on Arm but
+  calls `__udivti3`/`__divti3` on rv32; conversions call `__floattidf`/`__fixdfti` on both
+  (runtime's weak copies). Link with the GNU cross `libgcc` (`-print-libgcc-file-name`).
+  QEMU Arm semihosting writes to stderr unless given `-chardev stdio,id=out
+  -semihosting-config enable=on,chardev=out -serial none`. i386 is refused (u64 align 4).
 - **Fil-C (Safe mode):** no top-level asm or pointer operands in inline asm; integer casts
   destroy capabilities; SROA at `-O2` turns mixed int/ptr reads into `inttoptr` (why blobs
   are typed per word). Never put `/opt/fil/bin` first on `PATH`.

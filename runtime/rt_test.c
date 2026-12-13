@@ -139,6 +139,77 @@ static void test_muloti4(void) {
     }
 }
 
+/* The 128-bit routines of 32-bit targets agree with the host's own 128-bit arithmetic. */
+static void test_wide_routines(void) {
+    typedef unsigned __int128 u128;
+    u128 one = 1, ones = ~(u128)0;
+    __int128 max = (__int128)(ones >> 1), min = -max - 1;
+    __int128 vals[] = {0, 1, -1, 2, -3, 7, 10, -1000000007, (__int128)1 << 63, -((__int128)1 << 63),
+                       ((__int128)1 << 64) - 1, (__int128)1 << 64, -((__int128)1 << 64) - 5, max, min, max / 3,
+                       min / 7, (__int128)0x123456789abcdefLL * 1000003, (__int128)(one << 100) + 12345,
+                       (__int128)((one << 53) + 1), (__int128)((one << 54) + 3) << 40};
+    size_t n = sizeof vals / sizeof vals[0];
+    for (size_t i = 0; i < n; i++) {
+        for (size_t j = 0; j < n; j++) {
+            u128 ua = (u128)vals[i], ub = (u128)vals[j], ur;
+            if (ub != 0) {
+                u128 uq = gm_udivmod128(ua, ub, &ur);
+                if (uq != ua / ub || ur != ua % ub) FAIL("udivmod128 of values %zu and %zu", i, j);
+            }
+            if (vals[j] != 0 && !(vals[i] == min && vals[j] == -1)) {
+                __int128 r, q = gm_divmod128(vals[i], vals[j], &r);
+                if (q != vals[i] / vals[j] || r != vals[i] % vals[j]) FAIL("divmod128 of values %zu and %zu", i, j);
+            }
+        }
+        __int128 v = vals[i];
+        if (gm_i128_to_f64(v) != (double)v) FAIL("i128 to f64 of value %zu", i);
+        if (gm_i128_to_f32(v) != (float)v) FAIL("i128 to f32 of value %zu", i);
+        if (gm_u128_to_f64((u128)v) != (double)(u128)v) FAIL("u128 to f64 of value %zu", i);
+        if (gm_u128_to_f32((u128)v) != (float)(u128)v) FAIL("u128 to f32 of value %zu", i);
+        double d = (double)v;
+        if (d < 0x1p127 && gm_f64_to_i128(d) != (__int128)d) FAIL("f64 to i128 of value %zu", i);
+        if (d >= 0 && d < 0x1p128 && gm_f64_to_u128(d) != (u128)d) FAIL("f64 to u128 of value %zu", i);
+    }
+    /* Ties round to even: 2^64 + 2^11 lies halfway between two doubles. */
+    if (gm_u128_to_f64((one << 64) + (one << 11)) != 0x1p64) FAIL("u128 to f64 rounds a tie up");
+    if (gm_u128_to_f64((one << 64) + (one << 11) + 1) != 0x1p64 + 0x1p12) FAIL("u128 to f64 rounds past a tie down");
+    if (gm_f64_to_u128(-1.0) != 0 || gm_f64_to_u128(0x1p200) != ones || gm_f64_to_i128(-0x1p200) != min) FAIL("f64 to 128 bits does not saturate");
+    if (gm_f64_to_i128(0.0 / 0.0) != 0) FAIL("NaN to i128 is not 0");
+    if (gm_f64_to_i128(-123456.75) != -123456) FAIL("f64 to i128 does not truncate");
+    /* The rounding of freestanding programs: x, then trunc, floor, ceil and round half to even
+     * (the expected values are written out, as this test links no math library). */
+    static const double r[][5] = {
+        {0.0, 0, 0, 0, 0},
+        {0.25, 0, 0, 1, 0},
+        {0.5, 0, 0, 1, 0},
+        {1.5, 1, 1, 2, 2},
+        {2.5, 2, 2, 3, 2},
+        {-0.5, 0, -1, 0, 0},
+        {-1.5, -1, -2, -1, -2},
+        {-2.5, -2, -3, -2, -2},
+        {2.75, 2, 2, 3, 3},
+        {-2.75, -2, -3, -2, -3},
+        {3.0, 3, 3, 3, 3},
+        {-3.0, -3, -3, -3, -3},
+        {0.49999999999999994, 0, 0, 1, 0},
+        {4503599627370495.5, 4503599627370495.0, 4503599627370495.0, 4503599627370496.0, 4503599627370496.0},
+        {-4503599627370495.5, -4503599627370495.0, -4503599627370496.0, -4503599627370495.0, -4503599627370496.0},
+        {4503599627370494.5, 4503599627370494.0, 4503599627370494.0, 4503599627370495.0, 4503599627370494.0},
+        {0x1p52, 0x1p52, 0x1p52, 0x1p52, 0x1p52},
+        {0x1p60 + 0x1p9, 0x1p60 + 0x1p9, 0x1p60 + 0x1p9, 0x1p60 + 0x1p9, 0x1p60 + 0x1p9},
+        {-0x1p63, -0x1p63, -0x1p63, -0x1p63, -0x1p63},
+        {1e300, 1e300, 1e300, 1e300, 1e300},
+        {-1e300, -1e300, -1e300, -1e300, -1e300},
+    };
+    for (size_t i = 0; i < sizeof r / sizeof r[0]; i++) {
+        double x = r[i][0];
+        if (gm_trunc_f64(x) != r[i][1]) FAIL("trunc of %g", x);
+        if (gm_floor_f64(x) != r[i][2]) FAIL("floor of %g", x);
+        if (gm_ceil_f64(x) != r[i][3]) FAIL("ceil of %g", x);
+        if (gm_roundeven_f64(x) != r[i][4]) FAIL("roundeven of %g", x);
+    }
+}
+
 static void test_floats(void) {
     double d;
     float f;
@@ -758,6 +829,7 @@ int main(int argc, char **argv) {
     if (argc > 1) return scenario(argv[1]);
     test_ints();
     test_muloti4();
+    test_wide_routines();
     test_byte_order();
     test_floats();
     test_float_shortest();

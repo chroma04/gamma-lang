@@ -32,9 +32,10 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 - **Safe mode on Windows/macOS:** Peregrine Fil-C (Cosmopolitan APEs) passed 845/891
   conformance tests previously but lacked `ucontext` (fibers). Re-evaluate when upstream
   Fil-C adds fiber/ucontext support.
-- **32-bit freestanding targets (`thumbv7em-none-eabi`, `riscv32-unknown-none-elf`):**
-  blocked on `__int128` check in `compiler/driver/native.gm` (~50 uses in `cgen/` + ~37 in
-  `runtime/`). Needs software `i128`/`u128` struct fallback when C compiler lacks `__int128`.
+- **32-bit follow-ups (only on demand):** hosted 32-bit Arm/RISC-V Linux is untested (needs
+  libgcc-less `__divti3` too; runtime defines it weak for any clang 32-bit target); 64-bit
+  atomics on Cortex-M need `__atomic_*_8` from the firmware's toolchain; fibers have no Arm/rv32
+  context switch (`cgen/gen.gm` refuses them).
 - **Desktop-only / release items (user-owned):** verify `v0.6.0` tag; real Zed extension
   smoke test; package registry, hosted website, Homebrew, macOS signing, extension
   marketplaces, FreeBSD testing.
