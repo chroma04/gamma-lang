@@ -181,6 +181,11 @@ Versions and what each kind of change means are described in
   out a test (stack-overflow traps, which the sanitizer reports itself). The sanitized
   compiler also runs the whole `conformance` suite, its interpreter and compile-time
   evaluator included.
+- **Obsolete and duplicate conformance tests removed.** Two lexer tests written in the
+  syntax before 0.6.0 (one of them for the newline rule that `match` bodies switched off),
+  two parse tests that copied the core library and the allocation model of earlier
+  specifications, a parse test of one-line lists (a distinction that newlines as
+  whitespace removed), and `run/hello`, which repeats `examples/hello.gm`.
 
 ### Fixed
 
