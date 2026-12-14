@@ -430,6 +430,7 @@ bool_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
     if g.feat.strings and g.rng.chance(10) { return g.str_bool(d1) }
     if g.feat.enums and g.rng.chance(8) { return g.enum_bool(d1) }
     if g.feat.control and g.rng.chance(6) { return g.control_bool(d1) }
+    if g.feat.vectors and g.rng.chance(6) { return g.vector_bool(d1) }
     return match g.rng.below(100) {
         0..=44 => {
             t := g.any_int();
@@ -635,6 +636,7 @@ flt_expr :: fn(g: ^Gen, bits: u32, d: u32) -> string needs Alloc {
         return g.flt_lit(bits)
     }
     d1 := d - 1;
+    if g.feat.vectors and g.rng.chance(12) { return g.vector_flt(bits, d1) }
     fname := format("f{}", bits);
     return match g.rng.below(100) {
         0..=44 => {

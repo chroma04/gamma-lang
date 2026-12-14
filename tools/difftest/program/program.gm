@@ -40,6 +40,12 @@ pub program :: fn(seed: u64) -> string needs Alloc {
     bf_w := cr.pick([_]u32(16, 32, 64)[..]);
     bf_a := 1 + cr.below((bf_w - 11).wrap(usize)).wrap(u32);
     bf_b := 2 + cr.below((bf_w - 10 - bf_a).wrap(usize)).wrap(u32);
+    // And so has the `vectors` area.
+    vr := rng.new(seed ~ 0x7665_6374_6F72_0005);
+    feat.vectors = vr.chance(40);
+    vi_t := vr.pick(INTS[..]);
+    vi_n := vr.pick([_]usize(2, 4, 8)[..]);
+    vf_bits := vr.pick(SHIFT_BITS[..]);
     ev0 := pick_int(&r);
     ev1 := pick_int(&r);
     ev2 := pick_int(&r);
@@ -65,6 +71,9 @@ pub program :: fn(seed: u64) -> string needs Alloc {
         bf_a: bf_a,
         bf_b: bf_b,
         bf_pad: bf_w - 9 - bf_a - bf_b,
+        vi_t: vi_t,
+        vi_n: vi_n,
+        vf_bits: vf_bits,
     );
     out := list(u8);
     out.write("// difftest seed {}\n", seed);
@@ -74,6 +83,7 @@ pub program :: fn(seed: u64) -> string needs Alloc {
     out.extend(g.extra_decls());
     if feat.enums { out.extend(g.enum_decls()) }
     if feat.control { out.extend(g.control_decls(&cr)) }
+    if feat.vectors { out.extend(g.vector_decls()) }
     mem: ?memory.Case = null;
     if feat.memory {
         m := memory.generate(seed);

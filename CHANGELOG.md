@@ -151,6 +151,12 @@ Versions and what each kind of change means are described in
   `defer`s left early by `break` with a value, `continue` to an outer loop, `return` and
   `try`, and a function of random nested blocks and loops whose `defer` and `errdefer`
   record the order in which they run.
+- **Differential testing of vectors, floats and closures.** `tools/difftest` generates
+  `#simd` vectors of integer and float lanes (lane arithmetic, masks and `select`, shuffles,
+  reductions), a `#vec` math vector with `dot`, a `#soa` array of a struct, the float
+  methods and float-to-integer conversions, closures made in a loop that capture its
+  variable, and labeled `with` expressions left by `break` from their body and from a
+  clause of a nested `with`'s handler.
 - **AddressSanitizer lane.** The `asan` lane of the `lanes` suite (`GAMMA_TEST_LANE=asan`)
   builds every run test with `-fsanitize=address` and leak checking; the release workflow
   runs it with gcc and Clang, with the runtime's own tests and a sanitized compiler building
