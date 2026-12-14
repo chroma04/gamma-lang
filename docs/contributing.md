@@ -370,8 +370,11 @@ say), a `gamma` block without `main` still type-checks the functions in it. Rege
 `gamma run --backend=c`, printing what the `output` block after it shows; one that declares no
 `main` is a library, which must be formatted and pass `gamma check`; `gamma test` blocks
 must pass `gamma test` (through C); `gamma error` blocks must be rejected with errors exactly
-on the lines marked `// error:`; `gamma fragment` blocks are not checked, so use them only
-for code that cannot stand alone (statements, or declarations that use an earlier block's). The format is
+on the lines marked `// error:`. A block that uses an earlier block's declarations is tagged
+`gamma continued` (or `gamma error continued`): it is checked with the code of every earlier
+library block of its document in front of it. `gamma fragment` blocks are not checked, so use
+them only for code that cannot stand alone: statements, sketches that assume code the page
+does not show, and code for another target. The format is
 described in the header of
 [`tests/harness/doc_examples/doc_examples.gm`](../tests/harness/doc_examples/doc_examples.gm),
 and tests are named `<document>:<line>`:
@@ -586,7 +589,7 @@ and `for`, local variables and assignment, functions and bounded recursion, stru
 arrays, unions and `match`, optionals and results with `try`, and `print`. Checked
 operations may trap; the back ends must then trap in the same way.
 
-Seven optional areas are switched on per program by the seed (so some programs stay small and
+Eight optional areas are switched on per program by the seed (so some programs stay small and
 focused), and the generator keeps them well typed and terminating:
 
 - **Generics**: generic functions with inferred or written type arguments instantiated at
@@ -631,6 +634,19 @@ focused), and the generator keeps them well typed and terminating:
   `break` and `continue` (labeled or not), each cleanup folding its id or a variable's
   current value into a log, so the result shows the order cleanups run in. `main` calls
   `dfr` first, with several keys. It also has a random source of its own.
+- **Vectors, floats and closures**: a `#simd` vector of integer lanes (2, 4 or 8 lanes of a
+  type the seed picks) built from lanes or a fill, with wrapping and checked lane operators,
+  `min`/`max`, shuffles of one and two vectors, comparison masks with `select`, `count`,
+  `any` and `all`, and reductions; a `#simd` vector of four float lanes (arithmetic, `abs`,
+  `sqrt`, `min`/`max`, reductions, conversion to integer lanes); a `#vec` math vector of
+  three integers (checked `+`/`-`, `min`, `abs`, `dot`); a `#soa` array of a struct with an
+  integer and a float field, written element by element and field by field and folded
+  through `#soa []const` slices; the float methods `sqrt`, `abs`, `min`, `max`, `is_nan`,
+  `is_inf`, `is_finite`, `sign_bit`, and the conversions `sat`, `checked`, `trunc`,
+  `round`, `floor` and `ceil` to integers; closures made in a loop that capture its variable
+  and a local and are called twice; and labeled `with` expressions left by `break` to the
+  label from a loop in the body, by an `esc` clause of their own handler, and by an `esc`
+  clause of a nested `with`'s handler. It has a random source of its own too.
 
 **The dead-value oracle.** For every seed, the whole memory function, statements that use
 ended memory included, is also written to `oracle.gm` and checked with `gamma check`,

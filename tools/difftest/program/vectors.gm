@@ -1,0 +1,334 @@
+// The optional area `vectors`: a `#simd` vector of integer lanes (lane arithmetic with
+// wrapping and checked operators, reductions, comparison masks and `select`, shuffles), a
+// `#simd` vector of float lanes, a `#vec` math vector (checked element arithmetic and
+// `dot`), a `#soa` array of a struct with an integer and a float field, the float methods
+// (`sqrt`, `abs`, `min`, `max`, the tests, and the conversions to integers), closures made
+// in a loop that capture its variable, and `with` expressions left by `break` to their
+// label from their body and from a clause of a handler that a nested `with` installs.
+
+/// The declarations of the area: `VI` (`g.vi_n` lanes of `g.vi_t`), `VF` (four lanes of
+/// `f{g.vf_bits}`), `MV` (a math vector of three `g.vi_t`), `SP` and the functions over
+/// them, and the effect `Tk` of the labeled `with`s.
+vector_decls :: fn(g: ^const Gen) -> string needs Alloc {
+    s := list(u8);
+    tn := g.vi_t.it_name();
+    fb := format("f{}", g.vf_bits);
+    s.write("VI :: #simd [{}]{}\n", g.vi_n, tn);
+    s.write("VF :: #simd [4]{}\n", fb);
+    s.write("MV :: #vec [3]{}\n", tn);
+    s.write("SP :: struct {{ a: {}, b: {} }}\n", tn, fb);
+    s.write("vi_rev :: fn(v: VI) -> VI => v.shuffle({})\n", reversed_lanes(g.vi_n));
+    s.write("sp_fold :: fn(s: #soa []const SP) -> {} {{\n    t: {} = 0;\n    for p in s {{ t = (t *% 3) +% p.a }}\n    return t\n}}\n", tn, tn);
+    s.write("sp_floats :: fn(s: #soa []const SP) -> {} {{\n    t: {} = 0;\n    for p in s {{ t = t + p.b }}\n    return t\n}}\n", fb, fb);
+    s.extend("apply2 :: fn(x: i64, f: fn(i64) -> i64) -> i64 => f(f(x))\n");
+    s.extend("Tk :: effect {\n    tk: fn(x: i64) -> i64,\n    tq: esc(x: i64) -> never,\n}\n");
+    return s.items
+}
+
+/// The lane indexes of an `n`-lane vector in reverse order, comma separated.
+reversed_lanes :: fn(n: usize) -> string needs Alloc {
+    parts := list(string);
+    for i in 0..n { parts.push(format("{}", n - 1 - i)) }
+    return join(parts.items, ", ")
+}
+
+/// A `VI` expression.
+vi_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
+    t := g.vi_t;
+    if d is 0 or g.rng.chance(40) {
+        if g.rng.chance(30) { return format("VI(..{})", g.int_expr(t, 0)) }
+        lanes := list(string);
+        for _ in 0..g.vi_n { lanes.push(g.int_expr(t, 0)) }
+        return format("VI({})", join(lanes.items, ", "))
+    }
+    d1 := d - 1;
+    return match g.rng.below(6) {
+        0 => {
+            a := g.vi_expr(d1);
+            b := g.vi_expr(d1);
+            op := if g.rng.chance(g.trap_bias) { g.rng.pick(VI_TRAP_OPS) } else { g.rng.pick(VI_OPS) };
+            format("({} {} {})", a, op, b)
+        }
+        1 => {
+            a := g.vi_expr(d1);
+            format("vi_rev({})", a)
+        }
+        2 => {
+            a := g.vi_expr(d1);
+            b := g.vi_expr(d1);
+            f := if g.rng.chance(50) { "min" } else { "max" };
+            format("{}.{}({})", a, f, b)
+        }
+        3 => {
+            // A mask picks each lane from one vector or the other.
+            a := g.vi_expr(d1);
+            b := g.vi_expr(d1);
+            x := g.vi_expr(d1);
+            y := g.vi_expr(d1);
+            f := g.rng.pick(LANE_CMP);
+            format("{}.{}({}).select({}, {})", a, f, b, x, y)
+        }
+        4 => {
+            a := g.vi_expr(d1);
+            perm := list(string);
+            for _ in 0..g.vi_n { perm.push(format("{}", g.rng.below(g.vi_n))) }
+            format("{}.shuffle({})", a, join(perm.items, ", "))
+        }
+        _ => {
+            // Lanes from either of two vectors.
+            a := g.vi_expr(d1);
+            b := g.vi_expr(d1);
+            perm := list(string);
+            for _ in 0..g.vi_n { perm.push(format("{}", g.rng.below(2 * g.vi_n))) }
+            format("{}.shuffle({}, {})", a, b, join(perm.items, ", "))
+        }
+    }
+}
+
+VI_OPS :: [6]string("+%", "-%", "*%", "&", "|", "~")
+VI_TRAP_OPS :: [3]string("+", "-", "*")
+LANE_CMP :: [6]string("lanes_eq", "lanes_ne", "lanes_lt", "lanes_le", "lanes_gt", "lanes_ge")
+
+/// A `VF` expression.
+vf_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
+    b := g.vf_bits;
+    if d is 0 or g.rng.chance(40) {
+        if g.rng.chance(30) { return format("VF(..{})", g.flt_expr(b, 0)) }
+        lanes := list(string);
+        for _ in 0..4 { lanes.push(g.flt_expr(b, 0)) }
+        return format("VF({})", join(lanes.items, ", "))
+    }
+    d1 := d - 1;
+    return match g.rng.below(4) {
+        0 => {
+            x := g.vf_expr(d1);
+            y := g.vf_expr(d1);
+            op := g.rng.pick(FLT_OPS);
+            format("({} {} {})", x, op, y)
+        }
+        1 => format("{}.abs()", g.vf_expr(d1)),
+        2 => {
+            x := g.vf_expr(d1);
+            y := g.vf_expr(d1);
+            f := if g.rng.chance(50) { "min" } else { "max" };
+            format("{}.{}({})", x, f, y)
+        }
+        _ => format("{}.sqrt()", g.vf_expr(d1)),
+    }
+}
+
+/// An `MV` expression: elements kept small, so that checked arithmetic on them traps
+/// only sometimes.
+mv_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
+    tn := g.vi_t.it_name();
+    if d is 0 or g.rng.chance(50) {
+        els := list(string);
+        for _ in 0..3 { els.push(format("({} % (4{}))", g.int_expr(g.vi_t, 0), tn)) }
+        return format("MV({})", join(els.items, ", "))
+    }
+    d1 := d - 1;
+    a := g.mv_expr(d1);
+    b := g.mv_expr(d1);
+    return match g.rng.below(4) {
+        0 => format("({} + {})", a, b),
+        1 => if g.vi_t.signed { format("({} - {})", a, b) } else { format("({} + {})", a, b) },
+        2 => format("{}.min({})", a, b),
+        _ => if g.vi_t.signed { format("{}.abs()", a) } else { format("{}.max({})", a, b) },
+    }
+}
+
+/// An integer expression of type `t` from the area.
+vector_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
+    vt := g.vi_t;
+    vd := d.min(2);
+    return match g.rng.below(8) {
+        0 => {
+            v := g.vi_expr(vd);
+            g.conv(vt, t, format("{}[{}]", v, g.rng.below(g.vi_n)))
+        }
+        1 => {
+            v := g.vi_expr(vd);
+            f := match g.rng.below(3) {
+                0 where g.rng.chance(g.trap_bias) => "reduce_sum",
+                0 => "reduce_min",
+                1 => "reduce_min",
+                _ => "reduce_max",
+            };
+            g.conv(vt, t, format("{}.{}()", v, f))
+        }
+        2 => {
+            a := g.vi_expr(vd);
+            b := g.vi_expr(vd);
+            f := g.rng.pick(LANE_CMP);
+            g.usize_to(format("{}.{}({}).count()", a, f, b), t)
+        }
+        3 => {
+            m := g.mv_expr(vd);
+            if g.rng.chance(50) {
+                n := g.mv_expr(vd);
+                g.conv(vt, t, format("{}.dot({})", m, n))
+            } else {
+                g.conv(vt, t, format("{}[{}]", m, g.rng.below(3)))
+            }
+        }
+        4 => {
+            // A float to an integer: saturating, optional, or rounding (which traps out
+            // of range).
+            x := g.flt_expr(g.rng.pick(SHIFT_BITS), vd);
+            tn := t.it_name();
+            match g.rng.below(3) {
+                0 => format("{}.sat({})", x, tn),
+                1 => format("({}.checked({}) or {})", x, tn, g.lit(t)),
+                _ => {
+                    f := g.rng.pick(ROUNDINGS);
+                    lo := if t.signed { "-100.0" } else { "0.0" };
+                    if g.rng.chance(g.trap_bias) { format("{}.{}({})", x, f, tn) } else { format("{}.min(100.0).max({}).{}({})", x, lo, f, tn) }
+                }
+            }
+        }
+        5 => {
+            v := g.vf_expr(vd);
+            format("{}.sat({})", g.vf_reduce(v), t.it_name())
+        }
+        6 => {
+            // Lanes of a float vector converted to integer lanes.
+            v := g.vf_expr(vd);
+            f := if g.rng.chance(g.trap_bias) { g.rng.pick(ROUNDINGS) } else { "sat" };
+            g.conv(It(bits: 32, signed: true), t, format("{}.{}(i32)[{}]", v, f, g.rng.below(4)))
+        }
+        _ => {
+            v := g.vi_expr(vd);
+            w := g.vi_expr(vd);
+            f := if vt.signed and g.rng.chance(g.trap_bias) { format("{}.abs()", v) } else { format("{}.max({})", v, w) };
+            g.conv(vt, t, format("{}[{}]", f, g.rng.below(g.vi_n)))
+        }
+    }
+}
+
+ROUNDINGS :: [4]string("trunc", "round", "floor", "ceil")
+
+/// A reduction of the float vector `v` to a scalar.
+vf_reduce :: fn(g: ^Gen, v: string) -> string needs Alloc {
+    f := g.rng.pick([_]string("reduce_sum", "reduce_min", "reduce_max")[..]);
+    return format("{}.{}()", v, f)
+}
+
+/// A float expression of `bits` bits from the area.
+vector_flt :: fn(g: ^Gen, bits: u32, d: u32) -> string needs Alloc {
+    x := g.flt_expr(bits, d);
+    return match g.rng.below(6) {
+        0 => format("{}.sqrt()", x),
+        1 => format("{}.abs()", x),
+        2 => {
+            y := g.flt_expr(bits, d);
+            f := if g.rng.chance(50) { "min" } else { "max" };
+            format("{}.{}({})", x, f, y)
+        }
+        3 where bits is g.vf_bits => {
+            v := g.vf_expr(d.min(2));
+            g.vf_reduce(v)
+        }
+        4 where bits is g.vf_bits => format("{}[{}]", g.vf_expr(d.min(2)), g.rng.below(4)),
+        _ => {
+            other: u32 = if bits is 32 { 64 } else { 32 };
+            y := g.flt_expr(other, d);
+            if bits is 64 { format("f64({}.sqrt())", y) } else { format("{}.sqrt().to(f32)", y) }
+        }
+    }
+}
+
+/// A `bool` expression from the area.
+vector_bool :: fn(g: ^Gen, d: u32) -> string needs Alloc {
+    return match g.rng.below(4) {
+        0 => {
+            a := g.vi_expr(d.min(2));
+            b := g.vi_expr(d.min(2));
+            f := if g.rng.chance(50) { "any" } else { "all" };
+            format("{}.{}({}).{}()", a, g.rng.pick(LANE_CMP), b, f)
+        }
+        1 => {
+            x := g.flt_expr(g.rng.pick(SHIFT_BITS), d);
+            f := g.rng.pick([_]string("is_nan", "is_inf", "is_finite", "sign_bit")[..]);
+            format("{}.{}()", x, f)
+        }
+        2 => {
+            a := g.vi_expr(d.min(2));
+            b := g.vi_expr(d.min(2));
+            op := if g.rng.chance(50) { "is" } else { "is not" };
+            format("({} {} {})", a, op, b)
+        }
+        _ => {
+            a := g.mv_expr(d.min(2));
+            b := g.mv_expr(d.min(2));
+            format("({} is {})", a, b)
+        }
+    }
+}
+
+/// A statement from the area: a `#soa` array, closures made in a loop, or a labeled `with`.
+vector_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
+    ind := indent(level);
+    tn := g.vi_t.it_name();
+    match g.rng.below(4) {
+        0 => {
+            s := g.fresh("soa");
+            n := 1 + g.rng.below(4);
+            a := g.int_expr(g.vi_t, 1);
+            b := g.flt_expr(g.vf_bits, 1);
+            out.write("{}{}: #soa [{}]SP = #soa [{}]SP(..SP(a: {}, b: {}));\n", ind, s, n, n, a, b);
+            k := g.rng.below(n);
+            e := g.int_expr(g.vi_t, 1);
+            out.write("{}{}[{}].a = {};\n", ind, s, k, e);
+            f := g.flt_expr(g.vf_bits, 1);
+            out.write("{}{}[{}] = SP(a: {}[{}].a +% (1{}), b: {});\n", ind, s, n - 1 - k, s, k, tn, f);
+            out.write("{}print(\"soa {{}} {{}} {{}}\\n\", sp_fold(&{}), sp_floats(&{}), {}[{}]);\n", ind, s, s, s, g.rng.below(n))
+        }
+        1 => {
+            // Each closure captures the loop's variable and a local, and is called twice.
+            c := g.fresh("cl");
+            k := g.fresh("ck");
+            i := g.fresh("ci");
+            p := g.fresh("cp");
+            n := 1 + g.rng.below(5);
+            x := g.int_expr(It(bits: 64, signed: true), 1);
+            y := g.int_expr(It(bits: 64, signed: true), 1);
+            op := g.rng.pick([_]string("+%", "-%", "~", "*%")[..]);
+            out.write("{}{}: i64 = {};\n{}{}: i64 = {};\n", ind, c, x, ind, k, y);
+            out.write("{}for {} in 0..{} {{\n{}    {} = apply2({}, fn({}) => (({} {} {}) +% i64({})));\n{}}}\n", ind, i, n, ind, c, c, p, p, op, k, i, ind);
+            out.write("{}print(\"closures {{}}\\n\", {});\n", ind, c)
+        }
+        2 => {
+            // A `break` to the `with`'s label from a loop in its body, and from its handler.
+            r := g.fresh("lw");
+            lbl := g.fresh("lbl");
+            a := g.fresh("la");
+            i := g.fresh("li");
+            lim := g.int_expr(It(bits: 64, signed: true), 1);
+            x := g.int_expr(It(bits: 64, signed: true), 1);
+            stop := g.rng.below(6);
+            q := g.fresh("hx");
+            out.write("{}{}: i64 = {}: with (handler Tk {{ tk({}) => {} +% 1, tq({}) => break {} }}) {{\n", ind, r, lbl, q, q, q, q);
+            out.write("{}    {}: i64 = {};\n{}    for {} in 0..6 {{\n", ind, a, x, ind, i);
+            out.write("{}        if {} is {} {{ break {} ({} *% 2) }}\n", ind, i, stop, lbl, a);
+            out.write("{}        if {} > {} {{ Tk.tq({}) }}\n", ind, a, lim, a);
+            out.write("{}        {} = Tk.tk({} +% i64({}))\n{}    }}\n{}    {}\n{}}};\n", ind, a, a, i, ind, ind, a, ind);
+            out.write("{}print(\"with {{}}\\n\", {});\n", ind, r)
+        }
+        _ => {
+            // A clause of a nested `with`'s handler leaves the outer one.
+            r := g.fresh("lw");
+            lbl := g.fresh("lbl");
+            inner := g.fresh("lin");
+            lim := g.int_expr(It(bits: 64, signed: true), 1);
+            x := g.int_expr(It(bits: 64, signed: true), 1);
+            y := g.int_expr(It(bits: 64, signed: true), 1);
+            q := g.fresh("hx");
+            out.write("{}{}: i64 = {}: with (handler Tk {{ tk({}) => {} *% 3, tq({}) => break {} }}) {{\n", ind, r, lbl, q, q, q, q);
+            out.write("{}    {} := with (handler Tk {{ tk({}) => {} ~ 5, tq({}) => break {} ({} -% 1) }}) {{\n", ind, inner, q, q, q, lbl, q);
+            k := g.fresh("lk");
+            out.write("{}        {} := Tk.tk({});\n{}        if {} < {} {{ Tk.tq({}) }}\n{}        {} +% Tk.tk({})\n{}    }};\n", ind, k, x, ind, k, lim, k, ind, k, y, ind);
+            out.write("{}    Tk.tk({})\n{}}};\n", ind, inner, ind);
+            out.write("{}print(\"nested {{}}\\n\", {});\n", ind, r)
+        }
+    }
+}

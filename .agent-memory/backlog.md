@@ -8,19 +8,14 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 - Regenerate `docs/std` after stdlib API changes: `gamma doc lib/std --all -o docs/std`.
 - Diagnostics follow `gamma-spec.md` ch. 23; run `cli/section_citations_name_sections` after
   spec edits.
+- **Difftest:** add a generator area (`tools/difftest/program/`, own `rng.new(seed ~ K)` so
+  other seeds keep their programs) for each new construct; covered: generics, strings,
+  effects, fibers, memory, enums, control, vectors. Extend the `memory` oracle whenever
+  §15.6/§15.7 dead-value rules grow.
+- **Guide examples:** a block that builds on an earlier one is `gamma continued`; keep
+  `gamma fragment` (33 left) for statement snippets, sketches and other-target code.
 
 ## Prioritized backlog
-
-### Testing & robustness
-- **Guide fragments:** ~60 `gamma fragment` blocks in `docs/guide/` stay unchecked because
-  they use an earlier block's declarations (`first_even`, `parse_u16`, `Shape`, `Log`, ...).
-  A "continues the previous block" kind in `doc_examples.gm` would let them type-check.
-- **Differential testing coverage:** areas covered: generics, strings, effects, fibers,
-  memory, enums (`program/enums.gm`), control (`program/control.gm`: `#bits`, slices of
-  structs, labeled loops, iterator unwinding, `defer`/`errdefer` order). Not yet: `#simd`/
-  `#vec`, floats beyond leaves, `#soa`, closures escaping loops, `with` labels. Extend the `memory` oracle whenever
-  §15.6/§15.7 dead-value rules grow. New areas pick on/off with their own `rng.new(seed ~ K)`
-  so other seeds keep their programs.
 
 ### Tooling & platforms
 - **Safe mode on Windows/macOS:** Peregrine Fil-C (Cosmopolitan APEs) passed 845/891

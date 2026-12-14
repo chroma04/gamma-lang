@@ -81,7 +81,7 @@ Rule 2 has a convenient consequence for exits that go *past* the `with`: a `retu
 
 `k.cancel()` cancels the suspended fiber. Control switches to it, and its frames unwind from the point of suspension to the base of the fiber, running their `defer` and `errdefer` statements, exactly like an `esc` exit. Then control returns to the clause. This is how a handler abandons work without leaking whatever the work had acquired:
 
-```gamma fragment
+```gamma continued
 Budget :: effect {
     tick: ctl(),
 }
@@ -98,7 +98,7 @@ job :: fn() needs Budget + Out {
 }
 
 run_limited :: fn(limit: u32) needs Out {
-    stack: [STACK_SIZE]u8 = ---;
+    stack: [16384]u8 = ---;
     seen: u32 = 0;
     meter :: handler Budget {
         tick(k) => {

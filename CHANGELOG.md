@@ -136,7 +136,10 @@ Versions and what each kind of change means are described in
   chapter of `docs/guide/`: programs run through both back ends, blocks without `main`
   type-check as libraries, and error examples must fail on their `// error:` lines. This
   found and fixed a use-after-free example that the compiler rejects, a wrong comment on
-  pattern alternatives, and unformatted blocks.
+  pattern alternatives, and unformatted blocks. A ```` ```gamma continued ```` block is checked
+  with the library blocks before it, so examples that build on earlier ones are checked
+  too; that caught chapter 3 binding an optional's payload with a bare name, which binds
+  the optional itself (`name? => name` is the payload).
 - **Differential testing of enums and tags.** `tools/difftest` generates simple enums with
   explicit, sparse tags, their conversions to and from integers, enum-indexed arrays,
   `match` on integers (ranges, alternatives, guards) and on enums, compile-time value
@@ -148,6 +151,12 @@ Versions and what each kind of change means are described in
   `defer`s left early by `break` with a value, `continue` to an outer loop, `return` and
   `try`, and a function of random nested blocks and loops whose `defer` and `errdefer`
   record the order in which they run.
+- **Differential testing of vectors, floats and closures.** `tools/difftest` generates
+  `#simd` vectors of integer and float lanes (lane arithmetic, masks and `select`, shuffles,
+  reductions), a `#vec` math vector with `dot`, a `#soa` array of a struct, the float
+  methods and float-to-integer conversions, closures made in a loop that capture its
+  variable, and labeled `with` expressions left by `break` from their body and from a
+  clause of a nested `with`'s handler.
 - **AddressSanitizer lane.** The `asan` lane of the `lanes` suite (`GAMMA_TEST_LANE=asan`)
   builds every run test with `-fsanitize=address` and leak checking; the release workflow
   runs it with gcc and Clang, with the runtime's own tests and a sanitized compiler building

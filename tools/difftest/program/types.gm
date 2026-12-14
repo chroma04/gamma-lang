@@ -139,10 +139,13 @@ Features :: struct {
     /// A `#bits` struct, slices of structs, labeled loops, an iterator with `defer`s and
     /// `defer`/`errdefer` ordering (`control.gm`).
     control: bool = false,
+    /// `#simd`, `#vec` and `#soa` values, float methods, closures made in loops and
+    /// labeled `with`s (`vectors.gm`).
+    vectors: bool = false,
 }
 
 /// Whether any area that adds expressions and statements to ordinary code is on.
-feat_any :: fn(f: Features) -> bool => f.generics or f.strings or f.effects or f.enums or f.control
+feat_any :: fn(f: Features) -> bool => f.generics or f.strings or f.effects or f.enums or f.control or f.vectors
 
 /// The generator: the random source, what the program declares and the state of the
 /// function being generated.
@@ -185,6 +188,10 @@ Gen :: struct {
     bf_a: u32 = 1,
     bf_b: u32 = 2,
     bf_pad: u32 = 0,
+    /// The lanes of `VI` and their type, and the width of `VF`'s float lanes.
+    vi_t: It = U8,
+    vi_n: usize = 4,
+    vf_bits: u32 = 32,
 }
 
 SPACES :: "                                                                                                                                                                                                                                                                "

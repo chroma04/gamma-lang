@@ -62,7 +62,7 @@ It is *required* (and failure is a compile error) for:
 
 It is *opportunistic* for an immutable local `x :: e` whose initializer is a constant expression: it is evaluated at compile time if that succeeds within the step budget, and otherwise at run time without error. A failing check is still an error, because the same call would fail at run time.
 
-```gamma fragment
+```gamma continued
 LINE_MAX :: 256                          // an untyped constant, used as an array length
 
 lookup_demo :: fn() -> u32 {
@@ -97,7 +97,7 @@ A local that is *not* a constant expression (for example `n := square(x)` of a r
 
 Each required evaluation has a budget of evaluation steps (implementation-defined, and at least ten million per top-level declaration). A runaway loop is a compile error rather than a hang. A declaration that needs more can ask for it with an attribute:
 
-```gamma fragment
+```gamma continued
 #fuel(50_000_000)
 BIG_TABLE :: crc_table(0x04C11DB7)
 ```

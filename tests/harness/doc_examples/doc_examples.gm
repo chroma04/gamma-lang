@@ -15,6 +15,11 @@
 //!   Each line that ends in a `// error: ...` comment must get at least one error,
 //!   and every error must be on such a line, so the block fails for the reason
 //!   the text gives.
+//! - ```` ```gamma continued ```` (also ```` ```gamma error continued ````) builds on the
+//!   blocks before it: it is checked as above with the code of every earlier library
+//!   block of the document (and of every earlier `continued` block without `main`) in
+//!   front of it, so it may use their declarations. Only its own lines must be
+//!   formatted.
 //! - ```` ```gamma fragment ```` is part of a program and is not checked.
 //!
 //! Blocks in other languages (`c`, `rust`, `sh`, `text`, ...) are not checked. In doc
@@ -135,6 +140,8 @@ Block :: struct {
     kind: Kind,
     code: string,
     expected: ?string,
+    /// The earlier blocks that a `continued` block builds on.
+    prefix: string = "",
 }
 
 /// A fenced block: the line of its opening fence, its info string and its contents.
@@ -180,17 +187,24 @@ fences :: fn(text: string) -> string!List(Fence) needs Alloc {
 blocks :: fn(doc, text: string) -> string!List(Block) needs Alloc {
     found := try fences(text);
     out := list(Block);
+    // The code of the library blocks so far, for `continued` blocks.
+    libraries := list(u8);
     for f in found {
         name := str.format("{}:{}", doc, f.line);
         lang := "";
         kind_word: ?string = null;
+        continued := false;
         first := true;
         for word in str.fields(f.info) {
             if first {
                 lang = word;
                 first = false
+            } else if word is "continued" {
+                continued = true
             } else if kind_word is null {
                 kind_word = word
+            } else {
+                return !str.format("{}: too many block kinds in `{}`", name, f.info)
             }
         }
         if lang is "output" {
@@ -207,12 +221,17 @@ blocks :: fn(doc, text: string) -> string!List(Block) needs Alloc {
             match w {
                 "test" => { kind = .Test }
                 "error" => { kind = .Error }
-                "fragment" => continue,
-                _ => return !str.format("{}: unknown block kind `{}` (expected test, error or fragment)", name, w),
+                "fragment" where not continued => continue,
+                _ => return !str.format("{}: unknown block kind `{}` (expected test, error, fragment or continued)", name, w),
             }
         }
         if kind is .Run and not declares_main(f.body) { kind = .Library }
-        out.push(Block(name: name, kind: kind, code: f.body, expected: null))
+        prefix := if continued { string(libraries.items) } else { "" };
+        if kind is .Library {
+            libraries.extend(f.body);
+            libraries.push('\n')
+        }
+        out.push(Block(name: name, kind: kind, code: f.body, expected: null, prefix: prefix))
     }
     return out
 }
@@ -237,9 +256,12 @@ fence_parsing :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         !_ => {}
         _ => return !t.fail("an unclosed block was accepted"),
     }
-    // A program block without `main` is a library.
-    bs := blocks("d.md", "```gamma\nf :: fn() {}\n```\n\n```gamma\nmain :: fn() {}\n```\n") or e => return !t.fail("{}", e);
-    try t.check(bs.len is 2 and bs[0].kind is .Library and bs[1].kind is .Run, "{} blocks", bs.len);
+    // A program block without `main` is a library; a `continued` block builds on the
+    // libraries before it.
+    bs := blocks("d.md", "```gamma\nf :: fn() {}\n```\n\n```gamma\nmain :: fn() {}\n```\n\n```gamma continued\ng :: fn() { f() }\n```\n\n```gamma error continued\nh :: fn() { f(1) } // error: x\n```\n") or e => return !t.fail("{}", e);
+    try t.check(bs.len is 4 and bs[0].kind is .Library and bs[1].kind is .Run and bs[2].kind is .Library and bs[3].kind is .Error, "{} blocks", bs.len);
+    try t.expect_text("the prefix of a continued block", "f :: fn() {}\n\n", bs[2].prefix);
+    try t.expect_text("the prefix of the next one", "f :: fn() {}\n\ng :: fn() { f() }\n\n", bs[3].prefix);
     return
 }
 
@@ -275,10 +297,16 @@ doc_example :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     block := try find_block(t, t.param);
     dir := try t.scratch(sanitize(str.format("doc-examples/{}", block.name)));
     file := kit.join(dir, "example.gm");
-    try t.write(file, block.code);
+    try t.write(file, str.format("{}{}", block.prefix, block.code));
     if block.kind is .Error { return check_error(t, &block, dir) }
 
-    out := try t.run(gamma_in(t, dir, [_]string("fmt", "--check", "example.gm")));
+    // Only the block's own lines need be formatted.
+    own := dir;
+    if block.prefix.len > 0 {
+        own = try t.scratch(sanitize(str.format("doc-examples/{}/own", block.name)));
+        try t.write(kit.join(own, "example.gm"), block.code)
+    }
+    out := try t.run(gamma_in(t, own, [_]string("fmt", "--check", "example.gm")));
     try t.check(out.success(), "not formatted as `gamma fmt` formats it:\n{}{}", out.out, out.err);
     problems := list(u8);
     if block.kind is .Library {
@@ -335,7 +363,9 @@ check_error :: fn(t: ^kit.T, block: ^const Block, dir: string) -> kit.Fail!() ne
     out := try t.run(gamma_in(t, dir, [_]string("check", "--diag-format=short")));
     if out.success() { return !t.fail("the program was accepted, but the block is marked `error`") }
     marked := list(usize);
+    // The block's own lines come after its prefix.
     n: usize = 0;
+    for _ in str.lines(block.prefix) { n += 1 }
     for line in str.lines(block.code) {
         n += 1;
         if str.contains(line, "// error:") { marked.push(n) }
