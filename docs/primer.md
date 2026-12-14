@@ -90,9 +90,9 @@ Results     E!T: return !.Err | try x (propagates & lifts into wider enum) | x o
 - Compile-time values: ints, floats, `bool`, simple enums, arrays/tuples/structs of those, plain
   `#bits` structs, `string`, `^fn`. Generic struct params are compile-time (`Stack :: struct(T: type,
   N: usize) { ... }`, `Clamped :: struct(lo, hi: f32)`; `?Clamped(lo, hi)` in a `const lo, hi: f32`
-  fn); field defaults may name them (`cap: usize = N`). In a generic body a `usize` argument may be
-  computed like a length (`Inner(N + 1)`, `f(N - 1)`). Type alias function:
-  `Grid :: fn(T: type, N: usize) -> type => [N][N]T`.
+  fn); field defaults may name them (`cap: usize = N`). In a generic body a compile-time argument
+  may be computed from params (`Inner(N + 1)`, `f(n - 1)`, `Inner(@size_of(T))`). Type alias
+  function: `Grid :: fn(T: type, N: usize) -> type => [N][N]T`.
 - Compile-time branches & layout: `when @target.mode is .Safe { ... }`, `@size_of(T)`,
   `@align_of(T)`, `@offset_of(S, field)`, `@type_name(T)`.
 

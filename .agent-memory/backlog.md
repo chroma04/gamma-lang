@@ -22,13 +22,6 @@ Delete items when finished (`git log` records history). Keep items concrete and 
   §15.6/§15.7 dead-value rules grow. New areas pick on/off with their own `rng.new(seed ~ K)`
   so other seeds keep their programs.
 
-### Generics gaps (residual)
-- **Field defaults in generic bodies:** `Buf(N + 1)()` inside a generic fn inlines the default's
-  expression (`instance_default` in `check/construct.gm`), so a default that traps for that
-  instance traps at run time instead of being a compile error. Fix: evaluate per instance in
-  `mono_expr` (like `.StaticAssert`). Defaults naming params that need locals are unsupported.
-- **Computed compile-time args are `usize` only** (LenExpr); other types need per-instance eval.
-
 ### Tooling & platforms
 - **Safe mode on Windows/macOS:** Peregrine Fil-C (Cosmopolitan APEs) passed 845/891
   conformance tests previously but lacked `ucontext` (fibers). Re-evaluate when upstream

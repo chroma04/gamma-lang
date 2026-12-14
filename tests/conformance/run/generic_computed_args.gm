@@ -1,6 +1,8 @@
-// Compile-time `usize` arguments computed from a generic body's parameters (§16.5).
+// Compile-time arguments computed from a generic body's parameters (§16.5).
 Inner :: struct(N: usize) { xs: [N]u8 }
 Outer :: struct(N: usize) { next: Inner(N + 1), double: Inner(N * 2) }
+Raw :: struct(T: type) { bytes: Inner(@size_of(T)) }
+Scaled :: struct(k: i32) { x: i32 }
 
 tri :: fn(const n: usize) -> usize => n * (n + 1) / 2
 both :: fn(const n: usize) -> usize => tri(n + 1) + tri(2 * n)
@@ -13,9 +15,26 @@ grow :: fn(const n: usize) -> usize {
     return b.xs.len
 }
 
+// Arguments of other types, and those computed from types, are evaluated per instance.
+neg :: fn(const n: i32) -> i32 => -n
+twice :: fn(const n: i32) -> i32 => neg(n - 1) + neg(n - 1)
+scaled :: fn(const k: i32) -> Scaled(k * 3) => (x: k)
+pick :: fn(const on: bool) -> bool => on
+flip :: fn(const on: bool) -> bool => pick(not on)
+measure :: fn(const s: string) -> i32 => neg(s.len.to(i32) * 2)
+wrapping :: fn(const n: usize) -> usize => Inner(n +% 1)(xs: ---).xs.len
+sized :: fn(T: type) -> usize {
+    r: Raw(T) = (bytes: (xs: ---));
+    return r.bytes.xs.len
+}
+
 main :: fn() needs Out {
     o: Outer(3) = (next: (xs: [4]u8(..0)), double: (xs: [6]u8(..1)));
     s := shrink(5);
     print("{} {}\n", o.next.xs.len, o.double.xs.len);
-    print("{} {} {}\n", both(3), s.xs.len, grow(2))
+    print("{} {} {}\n", both(3), s.xs.len, grow(2));
+    a := scaled(2);
+    b: Scaled(6) = a;
+    print("{} {} {} {} {}\n", twice(5), b.x, flip(true), measure("abc"), wrapping(3));
+    print("{} {}\n", sized(u64), @type_name(@type_of(scaled(4))))
 }

@@ -534,6 +534,10 @@ pub Builtin :: enum {
     /// `@static_assert` on a condition that depends on the parameters of the generic body
     /// it is in, checked for each instance; the index of its message (§17.7).
     StaticAssert(u32),
+    /// The default of a field of a generic struct, for an instance of the struct that
+    /// depends on the parameters of the generic body it is in: evaluated for each instance
+    /// of the body; the index of the default (§5.10, §17.2).
+    InstanceDefault(u32),
     /// Counts one execution of the source line with this counter (`gamma test
     /// --coverage`).
     Cover(u32),

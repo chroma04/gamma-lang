@@ -368,6 +368,8 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
                     return zero(e.ty)
                 }
                 .StaticAssert(_) => return zero(e.ty),
+                // Each instance replaces it, so only a body that is not lowered has one.
+                .InstanceDefault(_) => return lw.expr(&args[0]),
                 .Get => .GetPtr => .First => .Last => return lw.get(e, op, args),
                 _ => {}
             }

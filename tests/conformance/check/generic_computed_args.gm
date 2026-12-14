@@ -1,17 +1,21 @@
 //! stage: check
-// Computed compile-time arguments (§16.5): `usize` only, by the rules for computed lengths.
-Inner :: struct(N: usize) { xs: [N]u8 }
-Wrapped :: struct(N: usize) { i: Inner(N +% 1) } //~ ERROR this compile-time argument is not supported
-Sized :: struct(T: type) { i: Inner(@size_of(T)) } //~ ERROR a compile-time argument computed from a type parameter
+// Computed compile-time arguments (§16.5): each instantiation evaluates them, and one that
+// fails is an error at the argument.
+Scaled :: struct(k: i8) { x: i8 }
 
 id :: fn(const n: usize) -> usize => n
 dec :: fn(const n: usize) -> usize => id(n - 1) //~ ERROR the compile-time argument `n - 1` overflows or divides by zero with `n` = 0
 
-neg :: fn(const n: i32) -> i32 => n
-negd :: fn(const n: i32) -> i32 => neg(n - 1) //~ ERROR a compile-time argument of type `i32` cannot be computed from compile-time parameters
+small :: fn(const n: i8) -> i8 => n
+grow :: fn(const n: i8) -> i8 => small(n * 100) //~ ERROR the compile-time argument `n * 100` fails with `n` = 2: integer overflow in `*`
+
+// Computed arguments are compared as written.
+same :: fn(const k: i8, a: Scaled(k * 3)) -> Scaled(k * 3) => a
+other :: fn(const k: i8, a: Scaled(k * 3)) -> Scaled(k + k + k) => a //~ ERROR expected `Scaled(k + k + k)`, found `Scaled(k * 3)`
 
 main :: fn() {
     _ = dec(0);
     _ = dec(2);
-    _ = negd(1)
+    _ = grow(1);
+    _ = grow(2)
 }

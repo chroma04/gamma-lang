@@ -838,6 +838,7 @@ pub comptime_value :: fn(s: ^Sema, module: usize, ty: Ty, e: ^const ast.Expr) ->
             .Failed => return null,
         }
     }
+    if hook? := s.arg_hook and s.in_generic_scope() and not s.tys.has_param(ty) { return hook(s, module, e, ty) }
     if hook? := s.eval_hook and not s.tys.has_param(ty) {
         id := hook(s, module, e, ty, "<argument>", e.span) or return null;
         cell := s.consts[id].cell or return null;

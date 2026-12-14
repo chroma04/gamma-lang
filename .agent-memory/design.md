@@ -45,9 +45,13 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
 - **Compile-time value types (§16.5):** ints, floats, `bool`, simple enums, and arrays/
   tuples/structs of those, plain `#bits` structs (keyed by the packed integer, `pack_bits`;
   enum fields excluded since variant index is not the tag); `string` and `^fn`/`?^fn` only
-  as the whole type. Computed args (`f(N - 1)`) reuse `LenExpr`, so only `usize`.
+  as the whole type. Computed args: `usize` ones a `LenExpr` expresses compare structurally;
+  others are `TyKind.Computed(id, ty, args)` (`computed_arg`/`eval_computed` in
+  `check/consts.gm`), keyed by (module, text, type, scoped params), evaluated in `subst`
+  via `computed_hook`; `subst` must not evaluate for the `template_marker` probe.
   Field defaults may name the struct's params: checked once with `scope_adt_params`
-  (`generic_default`), evaluated per instance (`instance_default`, cached by span+inst).
+  (`generic_default`), evaluated per instance (`instance_default`, cached by span+inst);
+  in a generic body via `.Builtin(.InstanceDefault)` resolved in `mono_expr`.
   Checked at the declaration (`comptime_type_problem` in `sema/generics.gm`). Keys are
   canonical bytes (`-0.0` = `0.0`, one NaN); `check/program.gm` `key_expr` rebuilds the TIR
   constant per instance and `sema` `key_text` registers how type names show it. `?P` infers

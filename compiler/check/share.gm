@@ -74,7 +74,7 @@ scan_uses :: fn(u: ^TemplateUses, e: ^Expr, top: bool) needs Load {
             return
         }
         .ValueParam(p) => if p is u.g and not top { u.other = true }
-        .Builtin(.StaticAssert(_), args) => for i in 0..args.len {
+        .Builtin(.StaticAssert(_), args) => .Builtin(.InstanceDefault(_), args) => for i in 0..args.len {
             if mentions_value(&args[i], u.g) { u.other = true }
         }
         .Call(.Fn(c), _) => .FnRef(c) => .Closure(c) => {

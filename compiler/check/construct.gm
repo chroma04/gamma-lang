@@ -363,7 +363,7 @@ field_default :: fn(cx: ^FnCx, id: u32, i: usize, ty: Ty) -> ?^Expr needs Load {
         if i >= def.fields.len { return error_expr(s, d.span) }
         decl_ty := def.fields[i].ty;
         ex := generic_default(s, tid, module, d, decl_ty) or return error_expr(s, d.span);
-        if depends_on_params(s, ex) or s.tys.has_param(decl_ty) { return instance_default(cx, id, tid, d, ex) }
+        if names_params(s, ex) or s.tys.has_param(decl_ty) { return instance_default(cx, id, tid, d, ex) }
     }
     return cx.default_value(module, d, ty)
 }
@@ -378,9 +378,9 @@ literal_default :: fn(d: ^const ast.Expr) -> bool {
 }
 
 /// The value, for instance `inst` of the generic struct `tid`, of the field default
-/// `d` that is checked as `ex` with the struct's parameters: in static
-/// memory when the instance is known, else the default's expression for the instance of
-/// the generic body being checked.
+/// `d` that is checked as `ex` with the struct's parameters. An instance whose arguments
+/// depend on the parameters of the generic body being checked evaluates it for each
+/// instance of the body (`.InstanceDefault`).
 instance_default :: fn(cx: ^FnCx, inst: u32, tid: u32, d: ^const ast.Expr, ex: ^Expr) -> ^Expr needs Load {
     s := cx.s;
     span := d.span;
@@ -394,19 +394,32 @@ instance_default :: fn(cx: ^FnCx, inst: u32, tid: u32, d: ^const ast.Expr, ex: ^
     mc := MonoCx(map: map.items, fn_map: list(FnPair), handler_map: list(FnPair), span: span, copying: false, locals: &locals, erased: empty_slice(struct { param: u32, table: u32, text: u32 }), sites: null);
     v := tir.clone_expr(ex);
     mono_expr(s, &mc, v);
+    if names_params(s, v) {
+        id := s.deferred_defaults.len.to(u32);
+        s.deferred_defaults.push((d: d, module: s.adts[inst].module, struct_ty: s.instantiate_adt(tid, args)));
+        return tir.mk(v.ty, .Builtin(.InstanceDefault(id), one_expr(v)), span)
+    }
+    return default_for_instance(s, d, s.adts[inst].module, inst, v)
+}
+
+/// The value of the default `d` of a field of the struct instance `inst`, whose
+/// arguments are known, given as `v`: evaluated at compile time, as any default is
+/// (§17.2), once for each instance; in static memory unless a constant of the same type
+/// already holds this default for another instance, when it is `v` itself.
+default_for_instance :: fn(s: ^Sema, d: ^const ast.Expr, module: usize, inst: u32, v: ^Expr) -> ^Expr needs Load {
+    span := d.span;
+    if known? := s.instance_defaults.get((span, inst)) { return tir.clone_expr(known) }
     result := v;
-    // An instance with known arguments evaluates its default at compile time, as any
-    // default is (§17.2).
-    if not depends_on_params(s, v) and not s.tys.mentions_error(v.ty) {
-        if value? := evaluate(s, v, s.fuel) {
-            if s.const_id(span, v.ty) is null {
-                c := s.add_const(tir.ConstDef(name: "<default>", span: span, ty: v.ty, module: s.adts[inst].module, ast: d, expected: v.ty, fuel: s.fuel, init: v, state: .Done));
-                s.consts[c].cell = new(tir.Cell(v: value, is_static: true));
-                result = tir.mk(v.ty, .Const("<default>", span), span)
-            }
-        } else {
-            result = error_expr(s, span)
+    if s.tys.mentions_error(v.ty) {
+        result = error_expr(s, span)
+    } else if value? := evaluate(s, v, s.fuel) {
+        if s.const_id(span, v.ty) is null {
+            c := s.add_const(tir.ConstDef(name: "<default>", span: span, ty: v.ty, module: module, ast: d, expected: v.ty, fuel: s.fuel, init: v, state: .Done));
+            s.consts[c].cell = new(tir.Cell(v: value, is_static: true));
+            result = tir.mk(v.ty, .Const("<default>", span), span)
         }
+    } else {
+        result = error_expr(s, span)
     }
     s.instance_defaults.put((span, inst), result);
     return tir.clone_expr(result)
