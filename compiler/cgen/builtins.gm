@@ -197,7 +197,7 @@ from_tag :: fn(fg: ^FnGen, span: source.Span, t: Ty, at: Ty, v0: string) -> Unsu
 
 /// Whether `v` is a value of the integer type `ii`.
 int_holds :: fn(ii: IntInfo, v: bigint.Int) -> bool needs Alloc {
-    if not v.negative { return bigint.bits(v) <= u64(ii.bits) - (if ii.signed { 1 } else { 0 }) }
+    if not v.is_negative() { return bigint.bits(v) <= u64(ii.bits) - (if ii.signed { 1 } else { 0 }) }
     if not ii.signed { return false }
     // -2^(n-1) ..= -1: the magnitude less one has at most n - 1 bits.
     return bigint.bits(bigint.sub(bigint.neg(v), bigint.one())) <= u64(ii.bits) - 1
@@ -455,8 +455,8 @@ convert :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, src: Ty, v:
                 _ => str.format("GM_TRUNC({})", x),
             };
             r := fg.tmp(f64_ty, rounded);
-            lo := str.format("{:e}", arith_int_to_f64(ii_min(ii)));
-            hi := str.format("{:e}", arith_int_to_f64(bigint.add(ii_max(ii), bigint.one())));
+            lo := str.format("{:e}", bigint.to_f64(ii_min(ii)));
+            hi := str.format("{:e}", bigint.to_f64(bigint.add(ii_max(ii), bigint.one())));
             in_range := str.format("(__builtin_isfinite({}) && {} >= {} && {} < {})", r, r, lo, r, hi);
             match op {
                 .Checked => {

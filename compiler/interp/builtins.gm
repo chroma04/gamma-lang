@@ -253,9 +253,9 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
             info := m.int_info(t0) or return !m.trap(span, "from_tag of a value that is not an integer");
             x := num_val(info.signed, m.get_int(t0, v[0]));
             for i, d in enumerate(def.variants) {
-                if d.payload is null and d.tag.negative is x.neg {
+                if d.payload is null and d.tag.is_negative() is x.neg {
                     tb := bigint.bits128(d.tag);
-                    mag := if d.tag.negative { 0 -% tb } else { tb };
+                    mag := if d.tag.is_negative() { 0 -% tb } else { tb };
                     if mag is x.mag {
                         mk := m.mark();
                         vb := m.tmp(m.size(u));
