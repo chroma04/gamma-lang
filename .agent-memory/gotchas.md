@@ -22,6 +22,10 @@ Current operational traps only. Delete entries once fixed or obsolete.
     `gamma check` on all files there after checker/safety rule changes.
   - `tools/test.sh` does NOT run `tools/difftest` or `bench/`. After syntax or std changes,
     run `gamma check bench/game/*.gm` and `difftest` (300 seeds).
+  - `//! stage: lex` and `//! stage: parse` conformance tests are never type-checked, so
+    they keep passing after a semantic change makes their content wrong (old allocation
+    model, named tuples, `try make`). After such a change, `gamma check` copies of them and
+    grep the non-"unknown name" errors.
   - `pkg/archive_subdirectories_add_and_bad_archives` is a known container-environment
     failure on `main` (symlink-escape archive unpacks cleanly in some containers; CI passes).
 - **Seed refresh order:** commit `compiler/` + `lib/` + `runtime/` first, run
