@@ -55,3 +55,21 @@ long division
   385 divisions checked, 0 wrong
   (2^128 + 1) / (2^64 + 13): 18446744073709551603
   remainder: 170
+bitwise operations
+  0 small cases wrong
+  signs -1 1: sum true, xor true
+  signs 1 1: sum true, xor true
+  signs 1 -1: sum true, xor true
+  signs -1 -1: sum true, xor true
+  -2^64 & (2^65 - 1): 18446744073709551616
+  x ~ x: 0
+long text
+  10^5000: 5001 digits, starts 1, zeros after it 5000
+  10^5000 - 1: 5000 nines true
+  base 2: 25270 digits, round trip true
+  base 3: 15943 digits, round trip true
+  base 10: 7607 digits, round trip true
+  base 16: 6318 digits, round trip true
+  base 36: 4888 digits, round trip true
+unbalanced products
+  0 wrong

@@ -94,8 +94,8 @@ divrem_mag :: fn(u: ^List(u64), b: []const u64, q: ^List(u64)) needs Alloc {
 // The limbs of `b`, copied from `a`'s allocator if they share memory with `z` (or `r`).
 divisor :: fn(z: ^const Int, b: Int, other: ?^const Int) -> struct { limbs: []const u64, copy: List(u64) } needs Alloc {
     shared := b.limbs.ptr is z.limbs.ptr or (if r? := other { b.limbs.ptr is r.limbs.ptr } else { false });
-    if not shared { return (limbs: b.limbs.items, copy: empty(z.alloc)) }
-    c := empty(z.alloc);
+    if not shared { return (limbs: b.limbs.items, copy: empty(z.limbs.allocator())) }
+    c := empty(z.limbs.allocator());
     c.extend(b.limbs.items);
     return (limbs: c.items, copy: c)
 }
@@ -107,7 +107,7 @@ pub div_rem :: fn(z: ^Int, b: Int, r: ^Int) needs Alloc {
     if b.limbs.len is 0 { trap("std/big: division by zero") }
     d := divisor(z, b, r);
     defer d.copy.deinit();
-    q := empty(z.alloc);
+    q := empty(z.limbs.allocator());
     divrem_mag(&z.limbs, d.limbs, &q);
     negative := z.negative;
     replace(r, z.limbs, negative);
@@ -190,7 +190,7 @@ pub div :: fn(z: ^Int, b: Int) needs Alloc {
     }
     d := divisor(z, b, null);
     defer d.copy.deinit();
-    q := empty(z.alloc);
+    q := empty(z.limbs.allocator());
     divrem_mag(&z.limbs, d.limbs, &q);
     replace(z, q, neg_res);
     return
@@ -201,7 +201,7 @@ pub rem :: fn(z: ^Int, b: Int) needs Alloc {
     if b.limbs.len is 0 { trap("std/big: division by zero") }
     d := divisor(z, b, null);
     defer d.copy.deinit();
-    q := empty(z.alloc);
+    q := empty(z.limbs.allocator());
     defer q.deinit();
     divrem_mag(&z.limbs, d.limbs, &q);
     norm(z);
@@ -270,11 +270,11 @@ pub sqrt :: fn(z: ^Int) needs Alloc {
     if z.negative { trap("std/big: square root of a negative number") }
     if z.limbs.len is 0 { return }
     // Newton's iteration from a power of two above the root, which decreases to it.
-    x := new_in(z.alloc);
+    x := new_in(z.limbs.allocator());
     defer x.deinit();
     set_i64(&x, 1);
     shl(&x, (bit_len(z^) + 1) / 2);
-    y := new_in(z.alloc);
+    y := new_in(z.limbs.allocator());
     defer y.deinit();
     while true {
         set(&y, z^);
@@ -289,4 +289,4 @@ pub sqrt :: fn(z: ^Int) needs Alloc {
     return set(z, x)
 }
 
-new_in :: fn(a: Allocator) -> Int => Int(negative: false, limbs: empty(a), alloc: a)
+new_in :: fn(a: Allocator) -> Int => Int(negative: false, limbs: empty(a))

@@ -17,41 +17,107 @@ chunk :: fn(base: u32) -> struct { power: u64, digits: usize } {
     return (power: p.wrap(u64), digits: k)
 }
 
+// Numbers of at most this many limbs are written by dividing them by the chunk power one
+// limb at a time, which takes time quadratic in their length. Longer ones are split at
+// a power of the base into halves written separately, as dividing by a large power at once
+// does the same work in fewer, cheaper steps. Text longer than this many chunks is read
+// in halves likewise, the high half multiplied by a power of the base.
+SPLIT_LIMBS :: 40
+SPLIT_CHUNKS :: 40
+
+// The powers `p^(2^k)` of the chunk power `p`, made as `power` asks for them.
+Powers :: struct {
+    chunk: u64,
+    digits: usize,
+    items: List(Int),
+}
+
+powers :: fn(base: u32, a: Allocator) -> Powers {
+    c := chunk(base);
+    return Powers(chunk: c.power, digits: c.digits, items: with trapping(a) { list(Int) })
+}
+
+deinit_powers :: fn(p: ^Powers) {
+    for i in 0..p.items.len { p.items[i].deinit() }
+    p.items.deinit()
+}
+
+// The chunk power to the `2^k`, which has `p.digits << k` digits in the base (with zeros
+// in front).
+power :: fn(p: ^Powers, k: usize) -> Int needs Alloc {
+    if p.items.len is 0 { p.items.push(from_u64(p.chunk)) }
+    while p.items.len <= k {
+        next := clone(p.items[p.items.len - 1]);
+        next.mul(p.items[p.items.len - 1]);
+        p.items.push(next)
+    }
+    return p.items[k]
+}
+
 /// Appends `a` in `base` (2 to 36, lowercase letters above 9; a trap otherwise) to
 /// `out`, with a `-` before a negative number.
 pub write :: fn(a: Int, out: ^List(u8), base: u32 = 10) needs Alloc {
     if base < 2 or base > 36 { trap("std/big: base out of range") }
     if a.limbs.len is 0 { return out.push('0') }
     if a.negative { out.push('-') }
-    c := chunk(base);
-    // Divide a copy by the chunk power; the remainders are the chunks, last first.
+    p := powers(base, a.limbs.allocator());
+    defer deinit_powers(&p);
     work := clone(a);
-    defer work.deinit();
-    parts := empty(a.alloc);
+    work.negative = false;
+    write_mag(&work, out, base, &p, 0);
+    return
+}
+
+// Appends the digits of `x`, which is not negative, with zeros in front to make `width`
+// digits when it has fewer; releases `x`.
+write_mag :: fn(x: ^Int, out: ^List(u8), base: u32, p: ^Powers, width: usize) needs Alloc {
+    if x.limbs.len > SPLIT_LIMBS {
+        // The largest power of at most half the length of `x`: x = hi * power + lo.
+        k: usize = 0;
+        while power(p, k + 1).limbs.len * 2 <= x.limbs.len { k += 1 }
+        lo := new();
+        div_rem(x, power(p, k), &lo);
+        low_digits := p.digits << k;
+        write_mag(x, out, base, p, if width > low_digits { width - low_digits } else { 0 });
+        write_mag(&lo, out, base, p, low_digits);
+        return
+    }
+    defer x.deinit();
+    // Divide by the chunk power; the remainders are the chunks, last first.
+    parts := empty(x.limbs.allocator());
     defer parts.deinit();
-    parts.reserve(a.limbs.len * 64 / c.digits + 1);
-    while work.limbs.len > 0 { parts.push(div_limb(&work, c.power)) }
-    out.reserve(parts.len * c.digits);
+    parts.reserve(x.limbs.len * 64 / p.digits + 1);
+    while x.limbs.len > 0 { parts.push(div_limb(x, p.chunk)) }
+    // The digits of the first chunk, then the full chunks after it.
+    first: usize = 0;
+    if parts.len > 0 {
+        v := parts[parts.len - 1];
+        while v > 0 {
+            v /= u64(base);
+            first += 1
+        }
+    }
+    n := if parts.len is 0 { 0 } else { (parts.len - 1) * p.digits + first };
+    out.reserve(width.max(n));
+    for _ in n..width { out.push('0') }
     i := parts.len;
-    first := true;
     while i > 0 {
         i -= 1;
         v := parts[i];
         digits: [64]u8 = ---;
-        n: usize = 0;
+        m: usize = 0;
         while v > 0 {
-            digits[n] = DIGITS[v % u64(base)];
+            digits[m] = DIGITS[v % u64(base)];
             v /= u64(base);
-            n += 1
+            m += 1
         }
-        if not first {
-            for _ in n..c.digits { out.push('0') }
+        if i < parts.len - 1 {
+            for _ in m..p.digits { out.push('0') }
         }
-        while n > 0 {
-            n -= 1;
-            out.push(digits[n])
+        while m > 0 {
+            m -= 1;
+            out.push(digits[m])
         }
-        first = false
     }
     return
 }
@@ -82,42 +148,58 @@ pub parse :: fn(text: string, base: u32 = 10) -> ParseError!Int needs Alloc {
         i = 1
     }
     if i >= text.len { return !.Syntax(text.len) }
-    c := chunk(base);
-    z := new();
-    // Gather up to c.digits digits at a time: z = z * base^k + value.
-    acc: u64 = 0;
-    mult: u64 = 1;
-    count: usize = 0;
+    // The value of each digit, most significant first.
+    digits := list(u8);
+    defer digits.deinit();
+    digits.reserve(text.len - i);
     while i < text.len {
         ch := text[i];
         if ch is '_' {
-            if count is 0 or i + 1 >= text.len or digit_value(text[i + 1]) >= base {
-                z.deinit();
-                return !.Syntax(i)
-            }
+            if digits.len is 0 or i + 1 >= text.len or digit_value(text[i + 1]) >= base { return !.Syntax(i) }
             i += 1;
             continue
         }
         d := digit_value(ch);
-        if d >= base {
-            z.deinit();
-            return !.Syntax(i)
-        }
-        acc = acc * u64(base) + u64(d);
+        if d >= base { return !.Syntax(i) }
+        digits.push(d.wrap(u8));
+        i += 1
+    }
+    p := powers(base, Alloc.current());
+    defer deinit_powers(&p);
+    z := from_digits(digits.items, base, &p);
+    z.negative = negative;
+    norm(&z);
+    return z
+}
+
+// The number whose digits in `base` are `d`, most significant first.
+from_digits :: fn(d: []const u8, base: u32, p: ^Powers) -> Int needs Alloc {
+    if d.len > p.digits * SPLIT_CHUNKS {
+        // Split off the low digits of the largest power of at most half the length.
+        k: usize = 0;
+        while p.digits << (k + 1) <= d.len / 2 { k += 1 }
+        cut := d.len - (p.digits << k);
+        z := from_digits(d[0..cut], base, p);
+        z.mul(power(p, k));
+        lo := from_digits(d[cut..], base, p);
+        defer lo.deinit();
+        z.add(lo);
+        return z
+    }
+    z := new();
+    // Gather up to p.digits digits at a time: z = z * base^k + value.
+    acc: u64 = 0;
+    mult: u64 = 1;
+    for i in 0..d.len {
+        acc = acc * u64(base) + u64(d[i]);
         mult *= u64(base);
-        count += 1;
-        if count % c.digits is 0 {
+        if (i + 1) % p.digits is 0 {
             push_digits(&z, mult, acc);
             acc = 0;
             mult = 1
         }
-        i += 1
     }
-    if mult > 1 {
-        push_digits(&z, mult, acc)
-    }
-    z.negative = negative;
-    norm(&z);
+    if mult > 1 { push_digits(&z, mult, acc) }
     return z
 }
 

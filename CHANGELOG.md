@@ -112,6 +112,14 @@ Versions and what each kind of change means are described in
   with a clock, so `handle_connection` and `serve` now need `Clock` (a test's fake clock
   dates replies deterministically). `http.write_date` formats a time the same way, for
   fields such as `Last-Modified`; a handler may not add `Date` itself.
+- **`std/big` gains `bit_and`, `bit_or`, `bit_xor` and `bit_not`**, acting on two's
+  complement forms of unbounded width as the built-in operators do on signed integers
+  (negative numbers included), like `shr`, and `wrap_u128`, the low 128 bits as `.wrap`
+  gives them.
+- **`std/big` writes and reads long numbers in halves**: `to_string`/`write` split a number
+  of more than 40 limbs at a power of the base and `parse` multiplies the high half by one.
+  A 477,000-digit number now prints 3.5× faster (445 ms instead of 1,574 ms) and parses
+  4× faster (46 ms instead of 190 ms).
 
 ### Documentation & benchmarks
 
@@ -175,6 +183,10 @@ Versions and what each kind of change means are described in
 - **`gamma lint` no longer calls `usize(e)` of an enum `e` a needless index conversion**:
   the enum converts through its tag, and an index may not be an enum, so the suggested
   `xs[e]` did not compile.
+- **`std/big` multiplication of factors of very different lengths** trapped on a slice
+  bound once both were past Karatsuba's threshold and one was at least about three times
+  longer (a 1,000-limb number times a 200-limb one): the scratch space was sized for
+  similar lengths. The longer factor is now cut into pieces as long as the other.
 - **A chain of `!` or `?` on a value that is neither an optional nor a result** reported one
   error per link, and rendering them took time quadratic in the chain's length (9.6 s for
   50,000 links); the mistake is now reported once. The message names the sigil written

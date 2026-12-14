@@ -44,7 +44,6 @@ pub Int :: struct {
     // The magnitude in base 2^64, least significant limb first, with no zero limb at the
     // top: zero has no limbs.
     limbs: List(u64),
-    alloc: Allocator,
 }
 
 /// Why `parse` failed.
@@ -76,7 +75,7 @@ replace :: fn(z: ^Int, l: List(u64), negative: bool) {
 // ---------------------------------------------------------------------------------
 
 /// Zero. It takes no memory until it grows.
-pub new :: fn() -> Int needs Alloc => Int(negative: false, limbs: list(u64), alloc: Alloc.current())
+pub new :: fn() -> Int needs Alloc => Int(negative: false, limbs: list(u64))
 
 /// `x` as an `Int`.
 pub from_i64 :: fn(x: i64) -> Int needs Alloc => from_i128(i128(x))
@@ -112,9 +111,9 @@ set_magnitude :: fn(z: ^Int, m: u128) needs Alloc {
 
 /// A copy of `a`, with memory from the same allocator.
 pub clone :: fn(a: Int) -> Int needs Alloc {
-    l := empty(a.alloc);
+    l := empty(a.limbs.allocator());
     l.extend(a.limbs.items);
-    return Int(negative: a.negative, limbs: l, alloc: a.alloc)
+    return Int(negative: a.negative, limbs: l)
 }
 
 /// Releases the memory of `z`, which is zero afterwards.
@@ -231,6 +230,16 @@ pub to_i128 :: fn(a: Int) -> ?i128 {
 pub to_u128 :: fn(a: Int) -> ?u128 {
     if a.negative { return null }
     return low128(a)
+}
+
+/// The low 128 bits of `a` in two's complement, as `.wrap(u128)` gives those of a built-in
+/// integer: `-1` gives `@max_value(u128)`.
+pub wrap_u128 :: fn(a: Int) -> u128 {
+    l := a.limbs.items;
+    v: u128 = 0;
+    if l.len > 0 { v = u128(l[0]) }
+    if l.len > 1 { v |= u128(l[1]) << 64 }
+    return if a.negative { 0 -% v } else { v }
 }
 
 /// The `f64` nearest to `a` (ties to even); infinite beyond the range of `f64`.
@@ -435,5 +444,88 @@ pub shr :: fn(z: ^Int, n: usize) needs Alloc {
         mag_add(z, one[..]);
         z.negative = negative
     }
+    return
+}
+
+// ---------------------------------------------------------------------------------
+// Bitwise operations, as on two's complement numbers of unbounded width
+// ---------------------------------------------------------------------------------
+
+BitOp :: enum { And, Or, Xor }
+
+// z = z op b, each limb of both operands taken in two's complement (a negative number
+// is the complement of its magnitude, plus one, with ones above it) as it is needed,
+// and the result taken back to a sign and magnitude the same way.
+bitwise :: fn(z: ^Int, op: BitOp, b: Int) needs Alloc {
+    if b.limbs.ptr is z.limbs.ptr and b.limbs.len is z.limbs.len {
+        // z op z: `and` and `or` leave it, `xor` gives zero.
+        if op is .Xor {
+            z.limbs.clear();
+            z.negative = false
+        }
+        return
+    }
+    zn := z.negative;
+    bn := b.negative;
+    negative := match op {
+        .And => zn and bn,
+        .Or => zn or bn,
+        .Xor => zn is not bn,
+    };
+    // One limb more than either operand holds the sign of every operand and the result.
+    n := z.limbs.len.max(b.limbs.len) + 1;
+    z.limbs.reserve(n - z.limbs.len);
+    while z.limbs.len < n { z.limbs.push(0) }
+    l := z.limbs.items;
+    bl := b.limbs.items;
+    zc: u128 = 1;
+    bc: u128 = 1;
+    rc: u128 = 1;
+    for i in 0..n {
+        x := l[i];
+        if zn {
+            t := u128(~x) + zc;
+            x = t.wrap(u64);
+            zc = t >> 64
+        }
+        y: u64 = if i < bl.len { bl[i] } else { 0 };
+        if bn {
+            t := u128(~y) + bc;
+            y = t.wrap(u64);
+            bc = t >> 64
+        }
+        r := match op {
+            .And => x & y,
+            .Or => x | y,
+            .Xor => x ~ y,
+        };
+        if negative {
+            t := u128(~r) + rc;
+            r = t.wrap(u64);
+            rc = t >> 64
+        }
+        l[i] = r
+    }
+    z.negative = negative;
+    norm(z);
+    return
+}
+
+/// Makes `z` the bitwise and `z & b`. Like every bitwise operation of this module, it
+/// acts on two's complement forms of unbounded width, as `&` does on signed integers: a
+/// negative number has ones in all its high bits, so `-1 & b` is `b`.
+pub bit_and :: fn(z: ^Int, b: Int) needs Alloc => bitwise(z, .And, b)
+
+/// Makes `z` the bitwise or `z | b` (on two's complement forms, as `bit_and` says).
+pub bit_or :: fn(z: ^Int, b: Int) needs Alloc => bitwise(z, .Or, b)
+
+/// Makes `z` the bitwise exclusive or `z ~ b` (on two's complement forms, as `bit_and`
+/// says).
+pub bit_xor :: fn(z: ^Int, b: Int) needs Alloc => bitwise(z, .Xor, b)
+
+/// Makes `z` its bitwise complement `~z`, which is `-z - 1`.
+pub bit_not :: fn(z: ^Int) needs Alloc {
+    neg(z);
+    add_i64(z, -1);
     return
 }

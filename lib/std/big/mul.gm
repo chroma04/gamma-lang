@@ -91,10 +91,29 @@ karatsuba :: fn(r: []u64, a, b: []const u64, scratch: []u64) {
     _ = add_into(r[h..], trimmed(mid))
 }
 
-// r = a * b for any lengths, with r zeroed and of a.len + b.len limbs.
+// r = a * b for any lengths, with r zeroed and of a.len + b.len limbs, and `scratch` of
+// `4 * (a.len + b.len)` limbs. A factor at least twice as long as the other is cut into
+// pieces as long as the other, so that Karatsuba only ever splits factors of similar
+// lengths, whose scratch space that bound covers.
 mul_into :: fn(r: []u64, a, b: []const u64, scratch: []u64) {
     if a.len is 0 or b.len is 0 { return }
-    if a.len >= b.len { karatsuba(r[0..a.len + b.len], a, b, scratch) } else { karatsuba(r[0..a.len + b.len], b, a, scratch) }
+    if a.len < b.len { return mul_into(r, b, a, scratch) }
+    if b.len < KARATSUBA or a.len < 2 * b.len { return karatsuba(r[0..a.len + b.len], a, b, scratch) }
+    // r = the sum of (piece * b) * B^i over the pieces of `a`, which start at limb i.
+    m := b.len;
+    t := scratch[0..2 * m];
+    rest := scratch[2 * m..];
+    i: usize = 0;
+    while i < a.len {
+        piece := trimmed(a[i..(i + m).min(a.len)]);
+        if piece.len > 0 {
+            n := piece.len + m;
+            for j in 0..n { t[j] = 0 }
+            mul_into(t[0..n], piece, b, rest);
+            _ = add_into(r[i..], trimmed(t[0..n]))
+        }
+        i += m
+    }
 }
 
 // The product of two magnitudes, with memory from `alloc`.
@@ -128,7 +147,7 @@ pub mul :: fn(z: ^Int, b: Int) needs Alloc {
         z.negative = z.negative is not b.negative;
         return
     }
-    r := mag_mul(z.alloc, z.limbs.items, b.limbs.items);
+    r := mag_mul(z.limbs.allocator(), z.limbs.items, b.limbs.items);
     replace(z, r, z.negative is not b.negative);
     return
 }

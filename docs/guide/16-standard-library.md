@@ -1103,7 +1103,7 @@ x > y: true, x as f64: 1.6069380442589903e60
 .Syntax(2)
 ```
 
-Multiplication switches to Karatsuba's method for large numbers. The example [`factorial.gm`](../../examples/factorial.gm) computes factorials such as 1000!, which has 2568 digits.
+Shifts and the bitwise operations (`bit_and`, `bit_or`, `bit_xor`, `bit_not`) treat a negative number as two's complement with ones in all its high bits, as `>>`, `&`, `|`, `~` do on signed integers, so `shr` rounds toward negative infinity and `-1` is all ones. Multiplication switches to Karatsuba's method for large numbers, and text of thousands of digits is written and read in halves rather than digit group by digit group. The example [`factorial.gm`](../../examples/factorial.gm) computes factorials such as 1000!, which has 2568 digits.
 
 ## URLs, HTTP and the terminal
 
