@@ -19,7 +19,7 @@ pub Request :: struct {
 }
 
 /// What a handler answers: a status (200 unless changed), header fields and a body. The
-/// server adds `Content-Length` and `Connection: close`, and `Content-Type:
+/// server adds `Date`, `Content-Length` and `Connection: close`, and `Content-Type:
 /// text/plain; charset=utf-8` if the body is not empty and no `Content-Type` was added.
 pub Response :: struct {
     pub status: u16 = 200,
@@ -44,11 +44,11 @@ valid_field :: fn(h: Header) -> bool {
 
 /// Adds a header field to the response. The name must be a token and the value must not
 /// contain a line break (a trap otherwise, which prevents a value taken from a request from
-/// injecting fields); the server's own fields (`Content-Length`, `Transfer-Encoding`,
-/// `Connection`) may not be added.
+/// injecting fields); the server's own fields (`Date`, `Content-Length`,
+/// `Transfer-Encoding`, `Connection`) may not be added.
 pub add_header :: fn(r: ^Response, name, value: string) needs Alloc {
     assert(valid_field(Header(name: name, value: value)), "http.add_header: a bad name or a line break in the value");
-    for own in ("Content-Length", "Transfer-Encoding", "Connection") {
+    for own in ("Date", "Content-Length", "Transfer-Encoding", "Connection") {
         assert(not str.eq_ignore_case(name, own), "http.add_header: the server sets this field")
     }
     if str.eq_ignore_case(name, "Content-Type") { r.has_type = true }
@@ -97,11 +97,24 @@ pub reason :: fn(status: u16) -> string => match status {
     _ => "",
 }
 
-// Sends a response with `status`, the fields and body of `r` (the body left out for HEAD).
-send_response :: fn(s: net.Socket, r: ^Response, head_only: bool) -> Error!() needs Alloc + Net {
+/// The `Date` field's form of the time `t` (RFC 9110's IMF-fixdate, always in GMT):
+/// `Sun, 06 Nov 1994 08:49:37 GMT`, appended to `out`.
+pub write_date :: fn(t: time.DateTime, out: ^List(u8)) needs Alloc {
+    days := [_]string("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun");
+    months := [_]string("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec");
+    d := t.date;
+    out.write("{}, {:02} {} {:04} {:02}:{:02}:{:02} GMT", days[usize(time.weekday(d))], d.day, months[d.month - 1], d.year, t.hour, t.minute, t.second);
+    return
+}
+
+// Sends a response with `status`, the fields and body of `r` (the body left out for HEAD),
+// dated by the wall clock.
+send_response :: fn(s: net.Socket, r: ^Response, head_only: bool) -> Error!() needs Alloc + Net + Clock {
     out := list(u8);
     defer out.deinit();
-    out.write("HTTP/1.1 {} {}\r\n", r.status, reason(r.status));
+    out.write("HTTP/1.1 {} {}\r\nDate: ", r.status, reason(r.status));
+    write_date(time.now(), &out);
+    out.extend("\r\n");
     out.extend(r.fields.items);
     if r.body.len > 0 and not r.has_type { out.extend("Content-Type: text/plain; charset=utf-8\r\n") }
     out.write("Content-Length: {}\r\nConnection: close\r\n\r\n", r.body.len);
@@ -111,7 +124,7 @@ send_response :: fn(s: net.Socket, r: ^Response, head_only: bool) -> Error!() ne
 }
 
 // Answers with a status and a short text body, for requests the server rejects itself.
-send_error :: fn(s: net.Socket, status: u16) -> Error!() needs Alloc + Net {
+send_error :: fn(s: net.Socket, status: u16) -> Error!() needs Alloc + Net + Clock {
     r := Response(body: list(u8), fields: list(u8));
     defer r.body.deinit();
     defer r.fields.deinit();
@@ -129,7 +142,7 @@ pub Handler :: fn(req: Request, res: ^Response) needs Alloc
 /// Reads one request from the connection `s`, answers it with `handle` and closes the
 /// connection. Malformed requests are answered by the server itself (400, 413, 431, 501,
 /// 505). The error is returned for your logs; the client has had the best answer possible.
-pub handle_connection :: fn(s: net.Socket, handle: Handler, limits: Limits = Limits()) -> Error!() needs Alloc + Net {
+pub handle_connection :: fn(s: net.Socket, handle: Handler, limits: Limits = Limits()) -> Error!() needs Alloc + Net + Clock {
     defer Net.close(s);
     h := read_head(s, limits.head) or e => {
         if e is .TooLarge { _ = send_error(s, 431) }
@@ -196,7 +209,7 @@ pub handle_connection :: fn(s: net.Socket, handle: Handler, limits: Limits = Lim
 /// Serves requests on `l`, one connection at a time, with `handle`, until accepting a
 /// connection fails (then the error is returned). Errors of single connections do not stop
 /// it.
-pub serve :: fn(l: net.Listener, handle: Handler, limits: Limits = Limits()) -> IoError!() needs Alloc + Net {
+pub serve :: fn(l: net.Listener, handle: Handler, limits: Limits = Limits()) -> IoError!() needs Alloc + Net + Clock {
     while true {
         s := try l.accept();
         _ = handle_connection(s, handle, limits)

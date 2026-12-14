@@ -1,11 +1,12 @@
 //! stage: test
 // std/http over the loopback Net handler: a request written with send_request, answered
 // by handle_connection and read back with read_reply; bodies by length and chunked;
-// HEAD; malformed requests the server rejects itself; replies the client rejects; and
-// the URL checks of http.get.
+// HEAD; the Date field; malformed requests the server rejects itself; replies the client
+// rejects; and the URL checks of http.get.
 http :: import "std/http"
 net :: import "std/net"
 url :: import "std/url"
+time :: import "std/time"
 
 // A handler that echoes what it was asked.
 echo :: fn(req: http.Request, res: ^http.Response) needs Alloc {
@@ -21,7 +22,7 @@ echo :: fn(req: http.Request, res: ^http.Response) needs Alloc {
 }
 
 // Sends a request through a fresh connection and serves it; the client's socket.
-roundtrip :: fn(method, target: string, headers: []const http.Header, body: string) -> http.Error!http.Reply needs Alloc + Net {
+roundtrip :: fn(method, target: string, headers: []const http.Header, body: string) -> http.Error!http.Reply needs Alloc + Net + Clock {
     l := Net.listen("localhost", 0) or e => return !.Io(e);
     defer Net.close_listener(l);
     port := l.local_port() or e => return !.Io(e);
@@ -36,7 +37,7 @@ roundtrip :: fn(method, target: string, headers: []const http.Header, body: stri
 }
 
 // Sends raw bytes as a request and returns the raw answer.
-raw :: fn(request: string, out: ^List(u8)) -> http.Error!() needs Alloc + Net {
+raw :: fn(request: string, out: ^List(u8)) -> http.Error!() needs Alloc + Net + Clock {
     l := Net.listen("localhost", 0) or e => return !.Io(e);
     defer Net.close_listener(l);
     port := l.local_port() or e => return !.Io(e);
@@ -75,6 +76,7 @@ test "a request and its reply" {
     expect_eq(r.headers.find("content-type"), "text/plain; charset=utf-8");
     expect_eq(r.headers.find("X-Method"), "GET");
     expect_eq(r.headers.find("Connection"), "close");
+    expect_eq(r.headers.find("Date"), "Tue, 14 Nov 2023 22:13:20 GMT");     // the test clock
     expect(r.headers.find("Host") is null);
     expect(string(r.body).starts_with("GET /hello query=\"x=1\" host=\"localhost:"));
     expect(string(r.body).ends_with("\" body=\"\""))
@@ -172,6 +174,15 @@ test "get checks its URL" {
     expect(http.get("http:///no-host") is !.UnsupportedUrl);
     expect(http.get("http://exa mple.com/") is !.Url(.BadChar(10)));
     expect(http.get("http://localhost:1/") is !.Io(.ConnectionRefused))
+}
+
+test "dates" {
+    for (ns, want) in ((i64(0), "Thu, 01 Jan 1970 00:00:00 GMT"), (784_111_777_000_000_000, "Sun, 06 Nov 1994 08:49:37 GMT"), (946_684_799_000_000_000, "Fri, 31 Dec 1999 23:59:59 GMT")) {
+        out := list(u8);
+        defer out.deinit();
+        http.write_date(time.from_unix(ns), &out);
+        expect_eq(string(out.items), want)
+    }
 }
 
 test "reason phrases" {

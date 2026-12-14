@@ -6,5 +6,6 @@ test "chunked requests, LF line endings and Expect" ... ok
 test "the client reads every framing" ... ok
 test "the client rejects malformed replies" ... ok
 test "get checks its URL" ... ok
+test "dates" ... ok
 test "reason phrases" ... ok
-9 passed, 0 failed
+10 passed, 0 failed

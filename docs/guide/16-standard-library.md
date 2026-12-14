@@ -1107,7 +1107,7 @@ Multiplication switches to Karatsuba's method for large numbers. The example [`f
 
 ## URLs, HTTP and the terminal
 
-`std/url` parses RFC 3986 URLs into components that are slices of the text, still percent-encoded, and decodes, encodes and resolves them. `std/http` is an HTTP/1.1 client (`http.get`, `http.request`) and a server that calls a function of yours for each request (`http.serve`); without TLS, since cryptography belongs in packages. `std/term` styles text with ANSI colors through a `Painter`. `term.painter()` (standard output) and `term.error_painter()` (standard error) turn colors on only when their stream is a terminal (`Out.terminal()`, `Err.terminal()`) and the environment's conventions (`NO_COLOR`, `TERM=dumb`) do not switch them off, so output piped to another program or a file stays plain:
+`std/url` parses RFC 3986 URLs into components that are slices of the text, still percent-encoded, and decodes, encodes and resolves them. `std/http` is an HTTP/1.1 client (`http.get`, `http.request`) and a server that calls a function of yours for each request (`http.serve`, which reads the `Clock` to date each reply); without TLS, since cryptography belongs in packages. `std/term` styles text with ANSI colors through a `Painter`. `term.painter()` (standard output) and `term.error_painter()` (standard error) turn colors on only when their stream is a terminal (`Out.terminal()`, `Err.terminal()`) and the environment's conventions (`NO_COLOR`, `TERM=dumb`) do not switch them off, so output piped to another program or a file stays plain:
 
 ```gamma
 url :: import "std/url"
@@ -1119,9 +1119,9 @@ hello :: fn(req: http.Request, res: ^http.Response) needs Alloc {
     return
 }
 
-serve :: fn() -> IoError!() needs Alloc + Net {
+serve :: fn() -> IoError!() needs Alloc + Net + Clock {
     l := try Net.listen("127.0.0.1", 8080);
-    return http.serve(l, hello)                 // checked, not run here
+    return http.serve(l, hello)                 // checked, not run here; Clock dates replies
 }
 
 main :: fn() needs Alloc + Env + Out {

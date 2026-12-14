@@ -108,6 +108,10 @@ Versions and what each kind of change means are described in
   literal replacement templates without `$`.
 - **`std/ascii` gains `hex_value(c: u8) -> ?u8`**, returning the value of a hexadecimal
   digit (0–15) or `null`.
+- **The `std/http` server sends `Date`** on every reply, as RFC 9110 requires of a server
+  with a clock, so `handle_connection` and `serve` now need `Clock` (a test's fake clock
+  dates replies deterministically). `http.write_date` formats a time the same way, for
+  fields such as `Last-Modified`; a handler may not add `Date` itself.
 
 ### Documentation & benchmarks
 
