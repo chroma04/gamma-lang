@@ -597,6 +597,7 @@ builtin_text :: fn(op: tir.Builtin) -> string needs Alloc => match op {
     .Sys(s) => str.format("Sys({})", sys_text(s)),
     .Asm(outputs, inputs) => str.format("Asm {{ outputs: {}, inputs: {} }}", outputs, inputs),
     .StaticAssert(id) => str.format("StaticAssert({})", id),
+    .InstanceDefault(id) => str.format("InstanceDefault({})", id),
     .Cover(id) => str.format("Cover({})", id),
     _ => @variant_name(op),
 }

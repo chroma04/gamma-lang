@@ -147,6 +147,7 @@ components :: fn(p: ^Printer, ty: Ty) needs Alloc {
             }
         }
         .Value(k) => p.key(&k),
+        .Computed(id, _, _) => out.extend(p.t.computed_text(id)),
         .Effects(set) => p.effects(&set),
         .Handler(_) => out.extend("handler"),
         .Infer(_) => out.extend("{integer}"),

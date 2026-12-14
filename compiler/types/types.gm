@@ -103,6 +103,9 @@ pub TyKind :: enum {
     Value(ConstKey),
     /// An array length computed from compile-time value parameters (§16.5).
     LenExpr(op: LenOp, lhs: Ty, rhs: Ty),
+    /// A compile-time argument of type `ty` that the expression `id` computes from the
+    /// parameters `args` of a generic body, evaluated at instantiation (§16.5).
+    Computed(id: u32, ty: Ty, args: []const Ty),
     /// An unresolved literal type variable.
     Infer(u32),
     /// A compile-time effect set used as a generic argument (§16.6).
@@ -129,6 +132,8 @@ pub Types :: struct {
     adt_templates: List(u32),
     effect_names: List(string),
     param_names: List(string),
+    /// The text of each computed compile-time argument (`Computed`), as written.
+    computed_texts: List(string),
     /// How messages show a compile-time argument of a struct, tuple or array type, such as
     /// `Pt(x: 1, y: 2)`: written by the checker, which knows the fields.
     key_texts: hash_map.HashMap(ConstKey, string),
@@ -146,6 +151,7 @@ pub types :: fn() -> Types needs Alloc {
         adt_templates: list(u32),
         effect_names: list(string),
         param_names: list(string),
+        computed_texts: list(string),
         key_texts: hash_map.hash_map(ConstKey, string),
     );
     _ = t.fresh_effect("..");
@@ -232,6 +238,7 @@ pub for_each_component :: fn(k: ^const TyKind, f: fn(t: Ty)) {
             f(a);
             f(b)
         }
+        .Computed(_, _, args) => for a in args { f(a) }
         .Result(a, b) => {
             f(a);
             f(b)
@@ -297,6 +304,15 @@ pub fresh_param :: fn(t: ^Types, name: string) -> u32 needs Alloc {
 }
 
 pub param_name :: fn(t: ^const Types, id: u32) -> string => t.param_names[id]
+
+/// Registers a computed compile-time argument written `text`: its id (`Computed`).
+pub new_computed :: fn(t: ^Types, text: string) -> u32 needs Alloc {
+    t.computed_texts.push(text);
+    return (t.computed_texts.len - 1).to(u32)
+}
+
+/// How messages show the computed compile-time argument `id`: as written.
+pub computed_text :: fn(t: ^const Types, id: u32) -> string => t.computed_texts[id]
 
 // ---------------------------------------------------------------------------------
 // Constructors

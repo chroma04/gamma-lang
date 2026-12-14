@@ -393,6 +393,13 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
         e^ = unit(s, e.span)^;
         return
     }
+    // A default of a field of a generic struct, for this instance (§5.10).
+    if .Builtin(.InstanceDefault(id), args) := e.kind and not names_params(s, &args[0]) {
+        rec := s.deferred_defaults[id];
+        .Adt(inst, _) := s.tys.kind(s.subst(rec.struct_ty, mc.map)) else return;
+        e^ = default_for_instance(s, rec.d, rec.module, inst, &args[0])^;
+        return
+    }
     if e.kind is .SoaDeferred(_) {
         e^ = s.soa_expand(mc.locals, e)^;
         return

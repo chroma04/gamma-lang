@@ -4,11 +4,20 @@ Buf :: struct(N: usize) { data: [N]u8 = [N]u8(..0), cap: usize = N, half: usize 
 Box :: struct(T: type) { x: ?T = null, size: usize = @size_of(T) }
 Pt :: struct { x: i32 = 1 }
 Holder :: struct(T: type, n: T) { v: T = n, p: Pt = (x: 5) }
+Pair :: struct { a, b: usize }
+base :: fn(n: usize) -> Pair => (a: n, b: 1)
+// A default that needs local variables (a spread) may name the parameters too.
+Spread :: struct(N: usize) { p: Pair = (..base(N), b: 7), q: usize = if N > 3 { N } else { 3 } }
 
 // In a generic body, the default is computed for the body's instance.
 filled :: fn(const N: usize) -> usize {
     b := Buf(N + 1)();
     return b.cap + b.data.len
+}
+
+spread :: fn(const N: usize) -> usize {
+    x := Spread(N * 2)();
+    return x.p.a + x.q
 }
 
 main :: fn() needs Out {
@@ -18,5 +27,7 @@ main :: fn() needs Out {
     bx := Box(u32)();
     h := Holder(i16, -3)();
     print("{} {} {} {} {}\n", b.data.len, b.cap, b.half, c.len, d.cap);
-    print("{} {} {} {} {}\n", bx.x, bx.size, h.v, h.p.x, filled(3))
+    print("{} {} {} {} {}\n", bx.x, bx.size, h.v, h.p.x, filled(3));
+    sp := Spread(5)();
+    print("{} {} {} {}\n", sp.p.a, sp.p.b, sp.q, spread(1))
 }

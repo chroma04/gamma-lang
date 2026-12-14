@@ -953,7 +953,7 @@ lc_builtin :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, d: ?u32, b: tir.Buil
     next: ?^const lir.Inst = if i + 1 < insts.len { &insts[i + 1] } else { null };
     rt: Ty = if x? := d { c.f.temps[x] } else { m.s.tys.unit() };
     match b {
-        .Cover(_) => .StaticAssert(_) => return,
+        .Cover(_) => .StaticAssert(_) => .InstanceDefault(_) => return,
         .Unreachable => {
             c.lc_gen(.Fail("reached `@unreachable()`"), empty_slice(Arg), .None, rt, span, false);
             return

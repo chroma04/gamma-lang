@@ -256,6 +256,18 @@ pub scope_adt_params :: fn(s: ^Sema, adt: u32) -> ScopeMark needs Alloc {
     return before
 }
 
+/// The type and compile-time value parameters in scope.
+pub scoped_params :: fn(s: ^const Sema) -> []const u32 needs Alloc {
+    out := list(u32);
+    for t in s.type_params {
+        if .Param(p) := s.tys.kind(t.ty) and p not in out { out.push(p) }
+    }
+    for v in s.value_scope {
+        if v.param not in out { out.push(v.param) }
+    }
+    return out.items
+}
+
 pub unscope_type_params :: fn(s: ^Sema, before: ScopeMark) {
     s.restore_scope(before)
 }

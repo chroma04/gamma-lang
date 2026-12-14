@@ -806,6 +806,21 @@ pub subst :: fn(s: ^Sema, t: Ty, map: []const Subst) -> Ty needs Load {
             b := s.subst(rhs, map);
             return s.tys.len_expr(op, a, b)
         }
+        .Computed(id, ct, args) => {
+            new_args := list(Ty);
+            open := false;
+            for a in args {
+                x := s.subst(a, map);
+                // The stand-in for templates (`template_marker`) only tells whether
+                // the argument depends on one.
+                if s.tys.has_param(x) or x is s.template_marker() { open = true }
+                if s.tys.is_error(x) { return x }
+                new_args.push(x)
+            }
+            if open { return s.tys.intern(.Computed(id, ct, new_args.items)) }
+            hook := s.computed_hook or return s.tys.error();
+            return hook(s, id, ct, new_args.items)
+        }
         .Optional(x) => return s.tys.optional(s.subst(x, map)),
         .Cont(x) => return s.tys.intern(.Cont(s.subst(x, map))),
         .Result(err, ok) => {

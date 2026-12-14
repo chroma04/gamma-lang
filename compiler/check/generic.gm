@@ -554,6 +554,11 @@ normalize_value :: fn(cx: ^FnCx, v: Ty, ty: Ty, name: string, span: source.Span)
     match tys.kind(v) {
         .Value(x) => { k = x }
         .Param(p) => if cx.s.param_kind(p) is .Value(_) { return v }
+        .Computed(_, ct, _) => {
+            if ct is ty { return v }
+            cx.error(span, str.format("`{}` = {} has type `{}`, but `{}` has type `{}`", name, cx.show(v), cx.show(ct), name, cx.show(ty)));
+            return null
+        }
         // A computed length `[A + B]T` (§16.5) is a `usize`.
         .LenExpr(_) => {
             if ty is tys.usize_ty() { return v }
