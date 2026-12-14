@@ -30,14 +30,17 @@ Delete items when finished (`git log` records history). Keep items concrete and 
   marketplaces, FreeBSD testing.
 
 ### Evidence-gated (do NOT build without real usage demand)
-- **Compile-time memory safety phase 4:** `#keeps` store tracking, wrong-allocator free
-  checks, `with ... on` kills, merging `escape.gm`/`dangling.gm`.
-- **Stdlib follow-ups:** `std/big` subquadratic D&C `to_string` (currently O(n²)), negative
-  bitwise ops; `std/http` `Date` header, keep-alive, threaded server.
-- **Language / perf:** `fn(sink)` format args; splitting `gamma-spec.md`; compiler
-  `bigint` (value API) vs `std/big` (in-place API) unification; `HashMap` `Slot` reorder
-  (`state` last using `@offset_of(Slot(K, V), state)` — now supported by the compiler;
-  safe to apply in `lib/core/map.gm` once the refreshed seed is committed).
+Triaged Dec 2026 on intrinsic merit (correctness, coherence, maintainability); what was worth
+doing is shipped. Left, each with the reason it waits:
+- **Memory safety phase 4:** `#keeps`, wrong-allocator `free`, `with … on` fiber-stack kills,
+  and merging `escape.gm`/`dangling.gm`. Reasons in `docs/design/compile-time-memory-safety.md`
+  (phase 4): lint/Debug/Safe already cover them; the merge changes no verdict.
+- **`std/big` subquadratic division** (Burnikel–Ziegler on Karatsuba): `to_string`/`div`
+  stay O(n²) (split `to_string` is 3.5× faster but still divides with Knuth D). Build only
+  for division-heavy users of numbers past ~10^5 digits.
+- **`std/http` keep-alive and a threaded server:** one request per connection with
+  `Connection: close` is compliant; concurrency is `handle_connection` on the caller's own
+  threads/fibers (module docs say so).
 
 ## Open bugs
 - *(none known)*

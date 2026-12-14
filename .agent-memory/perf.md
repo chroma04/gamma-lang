@@ -38,6 +38,13 @@ Always measure before and after. Never time while another build or test runs in 
     devirtualize `AllocVtable` (`ARENA.alloc` inlines `chunk_alloc` straight into callers).
   - Single-handler `with` specialization for both handler literals and `handler E for T`
     declarations (`with &a`) + `may_unwind_spec` eliding `gm_unw` checks when clauses cannot exit.
+  - `HashMap` `Slot` is `key, state, value` (state in the key's or value's padding): never
+    larger than state-first; `(u64, u32)` 24 -> 16 B, `(string, u32)` 32 -> 24 B.
+    k-nucleotide 25M: ~1.63 -> ~1.55 s (-5%, 4-core host, `-march=native`).
+  - `std/big` text in halves (split > 40 limbs / 40 chunks): 477k digits `to_string`
+    1,574 -> 445 ms, `parse` 190 -> 46 ms (Fast). Dropped `Int.alloc` (the list has it).
+  - `compiler/bigint` wraps `std/big`: `gamma check compiler` +0.25% Ir, peak RSS -0.3%
+    (with the slot change); before dropping `Int.alloc` it was +1.2% Ir, +7% RSS.
   - Interp/eval stack-depth checks read `sema.stack_position()` (runtime frame address)
     instead of `&marker` on a local: an addressed local in `vm_call`/`enter` forced the frame
     into memory. `gamma run --backend=interp` of recursive `fib(22)`: 121.7M -> 61.6M `Ir`

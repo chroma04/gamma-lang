@@ -16,6 +16,10 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
 - **Two backends must agree:** C (default for `run`/`build`/`test`/`bench`) and interpreter
   (`--backend=interp`, `repl`). Any observable difference (outside `backlog.md` allowed list)
   is a bug.
+- **One big-integer implementation:** `compiler/bigint` is a value-API wrapper over `std/big`
+  (each result `copy`'d into the current allocator: a `std/big` number grows through the
+  allocator it was made with, which may be a shorter-lived arena). Keep `Int` opaque there
+  (`v` field) so `x.add(y)` can never resolve to `std/big`'s in-place `add`.
 - **A root without `main` is a library for checking tools:** `check`, `tir`, `lir`, `fix`
   check it with its tests (as `test` does); only `build`/`run` demand `main`. The
   `doc_examples` suite relies on it: a ```` ```gamma ```` block without `main` must type-check.
