@@ -64,6 +64,10 @@ Versions and what each kind of change means are described in
 
 ### Performance & code generation
 
+- **`HashMap` slots keep their state byte after the key**, in padding the key leaves before
+  the value or in the slot's tail padding, so no slot is larger than before and many are
+  smaller: `HashMap(u64, u32)` 24 to 16 bytes, `HashMap(string, u32)` 32 to 24.
+  k-nucleotide runs about 5% faster.
 - **Fast mode (`--mode=fast`)** now compiles generated C at `-O3 -fomit-frame-pointer` and
   all native modes pass `-fno-math-errno`.
 - **Immutable `static const` data & devirtualization.** Compile-time constants and constant
