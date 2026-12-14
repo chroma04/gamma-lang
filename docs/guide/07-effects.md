@@ -24,7 +24,7 @@ Log :: effect {
 
 Each operation lives in its effect's namespace: `Log.log` is a function with the operation's parameters. Calling it **performs** the operation, and its signature says `needs Log`. Any function that performs `Log.log`, directly or through a call, must list `Log`. Because the call names the effect, it shows where it is written that it reaches into the context:
 
-```gamma fragment
+```gamma continued
 connect :: fn(host: string) -> bool needs Log {
     Log.log(.Info, "connecting");
     if host.len is 0 {
@@ -54,7 +54,7 @@ An effect declared `pub` in another module is named through the module, like its
 
 A **handler literal** supplies one *clause* for each operation. A `with` expression installs handlers around a block:
 
-```gamma fragment
+```gamma continued
 main :: fn() needs Out {
     printer :: handler Log {
         log(level, msg) => print("[{}] {}\n", level, msg),
@@ -81,7 +81,7 @@ Things to notice:
 
 A second handler for the same effect gives different behavior to the same code. Nothing in `connect` changed:
 
-```gamma fragment
+```gamma continued
 quiet_connect :: fn(host: string) -> bool {
     silent :: handler Log {
         log(l, m) => {}
@@ -214,7 +214,7 @@ The operation `fail` is declared `-> never`, because a handler for it can only e
 
 A handler literal is convenient but anonymous and local. When a *type* naturally implements an effect, declare it once with a **handler declaration**, and then use values of that type directly in `with`:
 
-```gamma fragment
+```gamma continued
 CountingLog :: struct {
     warnings: u32 = 0,
     errors: u32 = 0,

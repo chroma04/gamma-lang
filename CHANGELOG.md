@@ -136,7 +136,10 @@ Versions and what each kind of change means are described in
   chapter of `docs/guide/`: programs run through both back ends, blocks without `main`
   type-check as libraries, and error examples must fail on their `// error:` lines. This
   found and fixed a use-after-free example that the compiler rejects, a wrong comment on
-  pattern alternatives, and unformatted blocks.
+  pattern alternatives, and unformatted blocks. A ```` ```gamma continued ```` block is checked
+  with the library blocks before it, so examples that build on earlier ones are checked
+  too; that caught chapter 3 binding an optional's payload with a bare name, which binds
+  the optional itself (`name? => name` is the payload).
 - **Differential testing of enums and tags.** `tools/difftest` generates simple enums with
   explicit, sparse tags, their conversions to and from integers, enum-indexed arrays,
   `match` on integers (ranges, alternatives, guards) and on enums, compile-time value

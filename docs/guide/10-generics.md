@@ -36,7 +36,7 @@ f :: fn(T: type, x: T) {
 
 Calls usually omit the type arguments, because they can be **inferred** from the value arguments:
 
-```gamma fragment
+```gamma continued
 generic_demo :: fn(scores: []const i32) -> i32 {
     p: i32 = 1;
     q: i32 = 2;
@@ -318,7 +318,7 @@ This is how `std/fiber/channel`'s `send` and `recv` work in any task, whatever i
 
 When the same group of effects is written in many signatures, give it a name. A top-level binding whose value is an effect set is a **named effect set**, used in other sets like a parameter, and it can be the argument of an effect-set parameter:
 
-```gamma fragment
+```gamma continued
 Io :: Fs + Alloc + Err
 
 report :: fn(msg: string) needs Io + Clock {

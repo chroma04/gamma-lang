@@ -73,7 +73,7 @@ radius_of :: fn(s: Shape) -> f32 {
 
 Several conditions can be joined with `and`. They are evaluated left to right, stop at the first failure, and each can use names bound by earlier ones:
 
-```gamma fragment
+```gamma continued
 long_name :: fn(id: u32) -> bool {
     if name? := lookup(id) and name.len > 3 {
         return true
@@ -107,8 +107,8 @@ This capture form is permitted only when the `if` has a single condition part. [
 
 When a mismatch should leave the function (or loop) early, a pattern binding with `else` avoids nesting the rest of the code inside an `if`. The names stay bound for the rest of the block, and the `else` part must leave it with `return`, `break`, `continue` or `trap(...)`:
 
-```gamma fragment
-area :: fn(s: Shape) -> ?f64 {
+```gamma continued
+circle_area :: fn(s: Shape) -> ?f64 {
     .Circle(r) := s else return null;
     return 3.14159 * r * r
 }
@@ -223,11 +223,11 @@ first_pair :: fn(xs: []const i32, target: i32) -> i32 {
 
 `match` selects the first arm whose pattern matches, and it must be **exhaustive**. Arms are separated by commas; an arm's body is an expression or a block, and the comma after a block body may be left out.
 
-```gamma fragment
+```gamma continued
 PI :: 3.14159265358979323846
 
 area :: fn(s: Shape) -> f32 => match s {
-    .Circle(r)            => PI * r * r,
+    .Circle(r) => PI * r * r,
     .Rect(w, h) where w is h => w * w,          // a guard
     .Rect(w, h)           => w * h,
     .Empty                => 0,
@@ -287,24 +287,24 @@ quadrant :: fn(x, y: i32) -> string => match (x >= 0, y >= 0) {
 }
 ```
 
-For optionals and results, patterns unwrap implicitly: `null` matches the absent case, `!p` matches an error, and anything else is matched against the present or success value, so a bare name binds the payload.
+For optionals and results, `null` matches the absent case and `!p` an error. A literal, range, variant or struct pattern is matched against the present or success value, but a bare name binds the value as it is (a `?string`, say), so the payload is bound with the shape of its type: `name?` for a present optional, `d!` for a success (§9.3).
 
-```gamma fragment
+```gamma continued
 label :: fn(id: u32) -> string => match lookup(id) {
     null => "nobody",
-    name => name,                         // name: string
+    name? => name,                        // name: string
 }
 
 parse_label :: fn(c: u8) -> string => match digit_value(c) {
     !.Empty    => "empty",
     !.BadDigit => "bad digit",
-    d          => if d < 5 { "low" } else { "high" }
+    d!         => if d < 5 { "low" } else { "high" }
 }
 ```
 
 When an arm needs several statements, use a block; its value is the arm's value:
 
-```gamma fragment
+```gamma continued
 describe_shape :: fn(s: Shape) -> f32 needs Out => match s {
     .Circle(r) => {
         print("a circle\n");

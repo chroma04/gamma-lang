@@ -370,8 +370,11 @@ say), a `gamma` block without `main` still type-checks the functions in it. Rege
 `gamma run --backend=c`, printing what the `output` block after it shows; one that declares no
 `main` is a library, which must be formatted and pass `gamma check`; `gamma test` blocks
 must pass `gamma test` (through C); `gamma error` blocks must be rejected with errors exactly
-on the lines marked `// error:`; `gamma fragment` blocks are not checked, so use them only
-for code that cannot stand alone (statements, or declarations that use an earlier block's). The format is
+on the lines marked `// error:`. A block that uses an earlier block's declarations is tagged
+`gamma continued` (or `gamma error continued`): it is checked with the code of every earlier
+library block of its document in front of it. `gamma fragment` blocks are not checked, so use
+them only for code that cannot stand alone: statements, sketches that assume code the page
+does not show, and code for another target. The format is
 described in the header of
 [`tests/harness/doc_examples/doc_examples.gm`](../tests/harness/doc_examples/doc_examples.gm),
 and tests are named `<document>:<line>`:

@@ -249,7 +249,7 @@ Window :: struct {
 
 `S(...)` constructs a struct, and the arguments are **named**. Fields you leave out take their defaults; a field with no default must be supplied. `..e` spreads all the fields of another struct or a named tuple, and an explicit field after it overrides:
 
-```gamma fragment
+```gamma continued
 structs_demo :: fn() needs Out {
     v := Vec2(x: 1.5, y: -2);
     w := Window(title: "main");                   // size and open use defaults
@@ -360,7 +360,7 @@ Errno :: enum i32 { Ok = 0, Perm = 1, NoEnt = 2 }   // explicit tag type and val
 
 Construct a variant with `.Name(payload)` when the enum type is known from context, or `Shape.Circle(1.0)` otherwise. A tuple payload's elements are written directly. Take values apart with `match`, `if pattern := e` or test them with `is`:
 
-```gamma fragment
+```gamma continued
 enums_demo :: fn(s: Shape) needs Out {
     unit_circle := Shape.Circle(1.0);
     box: Shape = .Rect(w: 2, h: 3);
@@ -386,7 +386,7 @@ Rules that differ from C:
 - `@variants(Dir)` is a constant array holding every variant of an enum in declaration order, so `for d in @variants(Dir)` visits them all and `@variants(Dir).len` counts them. `@variant_name(x)` gives the active variant's name as a `string` (`"E"` for `Dir.E`) for any enum, with or without payloads.
 - An enum with payloads is laid out as `{ tag, payload }`; a simple enum is just its tag.
 
-```gamma fragment
+```gamma continued
 errno_name :: fn(code: i32) -> string {
     e := ?Errno(code) or return "unknown";
     return match e {
@@ -401,7 +401,7 @@ errno_name :: fn(code: i32) -> string {
 
 Where C keeps a table indexed by an enumeration constant (`names[COLOR_COUNT]`), Gamma has `[E]T`: one element per variant of the enum `E`, indexed by `E` values. It is built by naming every variant, so an entry cannot be forgotten or listed against the wrong variant, and indexing it needs no bounds check:
 
-```gamma fragment
+```gamma continued
 NAMES :: [Dir]string(N: "north", E: "east", S: "south", W: "west")
 
 compass_demo :: fn() needs Out {
@@ -496,7 +496,7 @@ Because there are no implicit numeric conversions in expressions, you convert on
 
 **`T(x)` is lossless or it does not compile.** It is permitted only when every value of the source *type* fits in `T`, regardless of what the compiler can prove about the actual value:
 
-```gamma fragment
+```gamma continued
 lossless_demo :: fn(a: u8, b: i16, flag: bool, d: Dir) {
     w := u32(a);            // u8 -> u32
     s := i32(b);            // i16 -> i32

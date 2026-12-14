@@ -70,7 +70,7 @@ clamp_add :: fn(a, b: i32, lo: i32 = 0, hi: i32 = 100) -> i32 {
 
 At a call, **named** arguments (`name: value`) bind by name, wherever they are written, and **positional** arguments bind, in order, the parameters that no named argument names. Every parameter must end up bound exactly once or have a default:
 
-```gamma fragment
+```gamma continued
 call_demo :: fn() -> i32 {
     x := clamp_add(5, 7);                  // lo and hi use their defaults
     y := clamp_add(5, 7, hi: 10);          // skip lo, set hi
@@ -83,7 +83,7 @@ Arguments are evaluated left to right in the order written, each coerced to its 
 
 `..e` **spreads** a tuple or struct into arguments. An unnamed tuple becomes positional arguments, and a named tuple or a struct becomes named ones. A later explicit named argument overrides a spread one:
 
-```gamma fragment
+```gamma continued
 spread_demo :: fn() -> i32 {
     args := (5, 7);
     opts := (lo: 0, hi: 10);
@@ -170,7 +170,7 @@ The **receiver rules** adapt `e` to the first parameter in exactly these ways an
 - If the parameter is `T` and `e` has type `^T` or `^const T`, `e^` is passed.
 - If `e` is not a place and the parameter is `^const T`, a temporary is created and its address passed.
 
-```gamma fragment
+```gamma error continued
 mutability_demo :: fn() {
     frozen :: Counter();
     frozen.bump();         // error: bump needs a mutable place, `frozen` is immutable
@@ -184,7 +184,7 @@ Because a struct may not have both a field and a method candidate with the same 
 
 A module has one declaration per name, so two of its types cannot both have a free function `reset`. Declare such functions in the **namespace of their type** instead: `T.f :: fn(…)` is named `T.f`, not `f`, and if it takes a `T` first it is a method of `T`. A namespaced function that takes no `T` is called by its full name, which suits constructors:
 
-```gamma fragment
+```gamma continued
 Timer :: struct { ticks: u32 = 0 }
 
 Counter.reset :: fn(c: ^Counter) { c.count = 0 }
@@ -285,7 +285,7 @@ lerp :: fn(a, b, t: f32) -> f32 => a + (b - a) * t
 
 `#deprecated("message")`, on any declaration, makes every use of it a compile-time warning that quotes the message:
 
-```gamma fragment
+```gamma continued
 #deprecated("use `lerp`")
 mix :: fn(a, b, t: f32) -> f32 => lerp(a, b, t)
 ```
