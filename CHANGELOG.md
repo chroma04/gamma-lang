@@ -168,6 +168,9 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- **`gamma lint` no longer calls `usize(e)` of an enum `e` a needless index conversion**:
+  the enum converts through its tag, and an index may not be an enum, so the suggested
+  `xs[e]` did not compile.
 - **A chain of `!` or `?` on a value that is neither an optional nor a result** reported one
   error per link, and rendering them took time quadratic in the chain's length (9.6 s for
   50,000 links); the mistake is now reported once. The message names the sigil written

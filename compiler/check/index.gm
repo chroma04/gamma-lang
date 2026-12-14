@@ -60,6 +60,9 @@ index_operand :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
         .Coerce(_, x) => x,
         _ => return v,
     };
+    // An enum converts through its tag, which has an integer type, but an index may not be
+    // an enum.
+    if .Builtin(.Tag, _) := inner.kind { return v }
     t := cx.infer.resolve(cx.s, inner.ty);
     if not (cx.s.tys.kind(t) is .Usize or (cx.s.tys.kind(t) is .Int(false, _))) { return v }
     .Positional(a) := args[0].kind else return v;
