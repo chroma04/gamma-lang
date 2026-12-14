@@ -15,7 +15,7 @@
 //!     return
 //! }
 //!
-//! run :: fn() -> IoError!() needs Alloc + Net + Out {
+//! run :: fn() -> IoError!() needs Alloc + Net + Out + Clock {
 //!     l := try Net.listen("127.0.0.1", 8080);
 //!     print("listening on http://127.0.0.1:8080/\n");
 //!     return http.serve(l, hello)
@@ -45,12 +45,14 @@
 //! accept connections yourself and pass each to `handle_connection` on a thread or fiber of
 //! your own to serve several at once. Request and reply bodies are read whole into memory,
 //! up to a limit. Bodies may be sent with `Content-Length` or chunked; the library sends
-//! `Content-Length`.
+//! `Content-Length`. The server dates each reply with the wall clock (the `Date` field
+//! RFC 9110 requires), so serving needs `Clock`.
 
 net :: import "std/net"
 str :: import "std/str"
 ascii :: import "std/ascii"
 url :: import "std/url"
+time :: import "std/time"
 
 /// A header field: a name (compared without regard to case) and its value.
 pub Header :: struct {

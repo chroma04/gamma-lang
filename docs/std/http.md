@@ -19,7 +19,7 @@ hello :: fn(req: http.Request, res: ^http.Response) needs Alloc {
     return
 }
 
-run :: fn() -> IoError!() needs Alloc + Net + Out {
+run :: fn() -> IoError!() needs Alloc + Net + Out + Clock {
     l := try Net.listen("127.0.0.1", 8080);
     print("listening on http://127.0.0.1:8080/\n");
     return http.serve(l, hello)
@@ -49,7 +49,8 @@ server both send `Connection: close`. The server handles one connection at a tim
 accept connections yourself and pass each to `handle_connection` on a thread or fiber of
 your own to serve several at once. Request and reply bodies are read whole into memory,
 up to a limit. Bodies may be sent with `Content-Length` or chunked; the library sends
-`Content-Length`.
+`Content-Length`. The server dates each reply with the wall clock (the `Date` field
+RFC 9110 requires), so serving needs `Clock`.
 
 ## Structs
 
@@ -142,7 +143,7 @@ Response :: struct {
 ```
 
 What a handler answers: a status (200 unless changed), header fields and a body. The
-server adds `Content-Length` and `Connection: close`, and `Content-Type:
+server adds `Date`, `Content-Length` and `Connection: close`, and `Content-Type:
 text/plain; charset=utf-8` if the body is not empty and no `Content-Type` was added.
 
 Fields:
@@ -254,8 +255,8 @@ add_header :: fn(r: ^Response, name, value: string) needs Alloc
 
 Adds a header field to the response. The name must be a token and the value must not
 contain a line break (a trap otherwise, which prevents a value taken from a request from
-injecting fields); the server's own fields (`Content-Length`, `Transfer-Encoding`,
-`Connection`) may not be added.
+injecting fields); the server's own fields (`Date`, `Content-Length`,
+`Transfer-Encoding`, `Connection`) may not be added.
 
 ### `reason`
 
@@ -266,10 +267,19 @@ reason :: fn(status: u16) -> string
 The reason phrase of a status code (`Not Found` for 404), or the empty string for one
 RFC 9110 does not define.
 
+### `write_date`
+
+```gamma
+write_date :: fn(t: time.DateTime, out: ^List(u8)) needs Alloc
+```
+
+The `Date` field's form of the time `t` (RFC 9110's IMF-fixdate, always in GMT):
+`Sun, 06 Nov 1994 08:49:37 GMT`, appended to `out`.
+
 ### `handle_connection`
 
 ```gamma
-handle_connection :: fn(s: net.Socket, handle: Handler, limits: Limits = Limits()) -> Error!() needs Alloc + Net
+handle_connection :: fn(s: net.Socket, handle: Handler, limits: Limits = Limits()) -> Error!() needs Alloc + Net + Clock
 ```
 
 Reads one request from the connection `s`, answers it with `handle` and closes the
@@ -279,7 +289,7 @@ connection. Malformed requests are answered by the server itself (400, 413, 431,
 ### `serve`
 
 ```gamma
-serve :: fn(l: net.Listener, handle: Handler, limits: Limits = Limits()) -> IoError!() needs Alloc + Net
+serve :: fn(l: net.Listener, handle: Handler, limits: Limits = Limits()) -> IoError!() needs Alloc + Net + Clock
 ```
 
 Serves requests on `l`, one connection at a time, with `handle`, until accepting a

@@ -163,7 +163,7 @@ Canned :: struct {
 }
 
 /// Asks the canned service about `address` over the in-memory network, as `main` would.
-ask_canned :: fn(c: ^Canned, address: string) -> http.Reply needs Alloc + Net {
+ask_canned :: fn(c: ^Canned, address: string) -> http.Reply needs Alloc + Net + Clock {
     l := Net.listen("localhost", 0)!;
     defer Net.close_listener(l);
     port := l.local_port()!;

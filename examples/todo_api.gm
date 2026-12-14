@@ -97,7 +97,7 @@ deinit :: fn(store: ^Store) needs Alloc {
     store.todos.deinit()
 }
 
-main :: fn() -> u8 needs Alloc + Net + Out + Err + Env {
+main :: fn() -> u8 needs Alloc + Net + Out + Err + Env + Clock {
     port := str.parse_int(u16, Env.args().get(1) or "8080") or {
         eprint("usage: todo_api [PORT]\n");
         return 2
@@ -114,7 +114,7 @@ main :: fn() -> u8 needs Alloc + Net + Out + Err + Env {
 }
 
 // Sends one request to the handler over the in-memory network and returns the reply.
-call :: fn(store: ^Store, method, path, body: string) -> http.Reply needs Alloc + Net {
+call :: fn(store: ^Store, method, path, body: string) -> http.Reply needs Alloc + Net + Clock {
     l := Net.listen("localhost", 0)!;
     defer Net.close_listener(l);
     port := l.local_port()!;

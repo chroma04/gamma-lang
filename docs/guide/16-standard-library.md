@@ -1103,11 +1103,11 @@ x > y: true, x as f64: 1.6069380442589903e60
 .Syntax(2)
 ```
 
-Multiplication switches to Karatsuba's method for large numbers. The example [`factorial.gm`](../../examples/factorial.gm) computes factorials such as 1000!, which has 2568 digits.
+Shifts and the bitwise operations (`bit_and`, `bit_or`, `bit_xor`, `bit_not`) treat a negative number as two's complement with ones in all its high bits, as `>>`, `&`, `|`, `~` do on signed integers, so `shr` rounds toward negative infinity and `-1` is all ones. Multiplication switches to Karatsuba's method for large numbers, and text of thousands of digits is written and read in halves rather than digit group by digit group. The example [`factorial.gm`](../../examples/factorial.gm) computes factorials such as 1000!, which has 2568 digits.
 
 ## URLs, HTTP and the terminal
 
-`std/url` parses RFC 3986 URLs into components that are slices of the text, still percent-encoded, and decodes, encodes and resolves them. `std/http` is an HTTP/1.1 client (`http.get`, `http.request`) and a server that calls a function of yours for each request (`http.serve`); without TLS, since cryptography belongs in packages. `std/term` styles text with ANSI colors through a `Painter`. `term.painter()` (standard output) and `term.error_painter()` (standard error) turn colors on only when their stream is a terminal (`Out.terminal()`, `Err.terminal()`) and the environment's conventions (`NO_COLOR`, `TERM=dumb`) do not switch them off, so output piped to another program or a file stays plain:
+`std/url` parses RFC 3986 URLs into components that are slices of the text, still percent-encoded, and decodes, encodes and resolves them. `std/http` is an HTTP/1.1 client (`http.get`, `http.request`) and a server that calls a function of yours for each request (`http.serve`, which reads the `Clock` to date each reply); without TLS, since cryptography belongs in packages. `std/term` styles text with ANSI colors through a `Painter`. `term.painter()` (standard output) and `term.error_painter()` (standard error) turn colors on only when their stream is a terminal (`Out.terminal()`, `Err.terminal()`) and the environment's conventions (`NO_COLOR`, `TERM=dumb`) do not switch them off, so output piped to another program or a file stays plain:
 
 ```gamma
 url :: import "std/url"
@@ -1119,9 +1119,9 @@ hello :: fn(req: http.Request, res: ^http.Response) needs Alloc {
     return
 }
 
-serve :: fn() -> IoError!() needs Alloc + Net {
+serve :: fn() -> IoError!() needs Alloc + Net + Clock {
     l := try Net.listen("127.0.0.1", 8080);
-    return http.serve(l, hello)                 // checked, not run here
+    return http.serve(l, hello)                 // checked, not run here; Clock dates replies
 }
 
 main :: fn() needs Alloc + Env + Out {

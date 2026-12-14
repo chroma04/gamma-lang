@@ -230,6 +230,15 @@ to_u128 :: fn(a: Int) -> ?u128
 
 `a` as a `u128`, or `null` if it is negative or does not fit.
 
+### `wrap_u128`
+
+```gamma
+wrap_u128 :: fn(a: Int) -> u128
+```
+
+The low 128 bits of `a` in two's complement, as `.wrap(u128)` gives those of a built-in
+integer: `-1` gives `@max_value(u128)`.
+
 ### `to_f64`
 
 ```gamma
@@ -302,6 +311,41 @@ shr :: fn(z: ^Int, n: usize) needs Alloc
 
 Makes `z` the quotient `z / 2^n`, rounded toward negative infinity (as `>>` on a
 signed integer).
+
+### `bit_and`
+
+```gamma
+bit_and :: fn(z: ^Int, b: Int) needs Alloc
+```
+
+Makes `z` the bitwise and `z & b`. Like every bitwise operation of this module, it
+acts on two's complement forms of unbounded width, as `&` does on signed integers: a
+negative number has ones in all its high bits, so `-1 & b` is `b`.
+
+### `bit_or`
+
+```gamma
+bit_or :: fn(z: ^Int, b: Int) needs Alloc
+```
+
+Makes `z` the bitwise or `z | b` (on two's complement forms, as `bit_and` says).
+
+### `bit_xor`
+
+```gamma
+bit_xor :: fn(z: ^Int, b: Int) needs Alloc
+```
+
+Makes `z` the bitwise exclusive or `z ~ b` (on two's complement forms, as `bit_and`
+says).
+
+### `bit_not`
+
+```gamma
+bit_not :: fn(z: ^Int) needs Alloc
+```
+
+Makes `z` its bitwise complement `~z`, which is `-z - 1`.
 
 ### `div_rem`
 

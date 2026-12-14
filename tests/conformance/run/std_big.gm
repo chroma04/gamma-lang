@@ -1,7 +1,8 @@
 // std/big: construction and conversion, the four operations with Gamma's rounding rules,
 // operations whose receiver is also the operand, powers, modular powers, gcd, square
-// roots, shifts of negative numbers, text in any base, parse errors, and numbers large
-// enough for Karatsuba multiplication.
+// roots, shifts of negative numbers, bitwise operations on negative numbers, text in any
+// base (long enough to be split), parse errors, and numbers large enough for Karatsuba
+// multiplication, with factors of very different lengths.
 big :: import "std/big"
 
 show :: fn(label: string, a: big.Int) needs Alloc + Out {
@@ -210,5 +211,131 @@ long_division :: fn() needs Alloc + Out {
     defer r3.deinit();
     q3.div_rem(d3, &r3);
     show("  (2^128 + 1) / (2^64 + 13)", q3);
-    show("  remainder", r3)
+    show("  remainder", r3);
+    bitwise();
+    long_text();
+    unbalanced()
+}
+
+// The bitwise operations agree with those of `i128`, and on many limbs with the identities
+// a & b + a | b == a + b, a ~ b == a | b - a & b and ~a == -a - 1.
+bitwise :: fn() needs Alloc + Out {
+    print("bitwise operations\n");
+    values := [_]i128(0, 1, -1, 6, -6, 255, -256, 0x7fff_ffff_ffff_ffff, -0x8000_0000_0000_0000, 0x1_0000_0000_0000_0000, -0x1_0000_0000_0000_0001);
+    wrong := 0;
+    for x in values {
+        for y in values {
+            for op in 0..3 {
+                z := big.from_i128(x);
+                defer z.deinit();
+                b := big.from_i128(y);
+                defer b.deinit();
+                want: i128 = 0;
+                match op {
+                    0 => { z.bit_and(b); want = x & y }
+                    1 => { z.bit_or(b); want = x | y }
+                    _ => { z.bit_xor(b); want = x ~ y }
+                }
+                if z.to_i128() is not want { wrong += 1 }
+            }
+        }
+        n := big.from_i128(x);
+        defer n.deinit();
+        n.bit_not();
+        if n.to_i128() is not ~x { wrong += 1 }
+    }
+    print("  {} small cases wrong\n", wrong);
+    a := n("-123456789012345678901234567890123456789012345678901234567890");
+    defer a.deinit();
+    b := n("98765432109876543210987654321098765432109876543210");
+    defer b.deinit();
+    for sign in 0..4 {
+        if sign is 1 or sign is 3 { a.neg() }
+        if sign is 2 { b.neg() }
+        and_ := a.clone();
+        defer and_.deinit();
+        and_.bit_and(b);
+        or_ := a.clone();
+        defer or_.deinit();
+        or_.bit_or(b);
+        xor_ := a.clone();
+        defer xor_.deinit();
+        xor_.bit_xor(b);
+        sum := and_.clone();
+        defer sum.deinit();
+        sum.add(or_);
+        want := a.clone();
+        defer want.deinit();
+        want.add(b);
+        diff := or_.clone();
+        defer diff.deinit();
+        diff.sub(and_);
+        print("  signs {} {}: sum {}, xor {}\n", a.sign(), b.sign(), sum.equal(want), diff.equal(xor_))
+    }
+    m := n("-18446744073709551616");
+    defer m.deinit();
+    mask := n("36893488147419103231");
+    defer mask.deinit();
+    m.bit_and(mask);
+    show("  -2^64 & (2^65 - 1)", m);
+    self := n("-12345678901234567890123");
+    defer self.deinit();
+    self.bit_xor(self);
+    show("  x ~ x", self)
+}
+
+// Numbers long enough that text is written and read in halves: the zeros inside, which
+// the halves must keep, and a round trip in several bases.
+long_text :: fn() needs Alloc + Out {
+    print("long text\n");
+    t := ten_to(5000);
+    defer t.deinit();
+    s := t.to_string();
+    defer free(s);
+    zeros := 0;
+    for c in s[1..] {
+        if c is '0' { zeros += 1 }
+    }
+    print("  10^5000: {} digits, starts {}, zeros after it {}\n", s.len, s[0..1], zeros);
+    t.sub_i64(1);
+    nines := t.to_string();
+    defer free(nines);
+    all_nines := true;
+    for c in nines {
+        if c is not '9' { all_nines = false }
+    }
+    print("  10^5000 - 1: {} nines {}\n", nines.len, all_nines);
+    x := big.from_i64(-7);
+    defer x.deinit();
+    x.pow(9001);
+    for base in [_]u32(2, 3, 10, 16, 36) {
+        text := x.to_string(base);
+        defer free(text);
+        back := big.parse(text, base)!;
+        defer back.deinit();
+        print("  base {}: {} digits, round trip {}\n", base, text.len - 1, back.equal(x))
+    }
+}
+
+// Products whose factors differ in length by more than twice, both past Karatsuba's
+// threshold, checked by dividing again.
+unbalanced :: fn() needs Alloc + Out {
+    print("unbalanced products\n");
+    wrong := 0;
+    for la in [_]u32(100, 300, 1000, 3000) {
+        for lb in [_]u32(64, 100, 200, 500) {
+            a := big.from_u64(3);
+            defer a.deinit();
+            a.pow(la * 40);
+            b := big.from_u64(7);
+            defer b.deinit();
+            b.pow(lb * 22);
+            c := a.clone();
+            defer c.deinit();
+            c.mul(b);
+            c.div(b);
+            if not c.equal(a) { wrong += 1 }
+        }
+    }
+    print("  {} wrong\n", wrong)
 }

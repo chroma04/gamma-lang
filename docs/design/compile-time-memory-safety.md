@@ -391,6 +391,21 @@ stack pointers kept past `with … on` through continuations. Independent of the
 small, and done: a constant index or slice bound past a fixed-length array's end, or
 reversed constant slice bounds, is a compile error (§7.9; `check_const_index` and
 `check_const_slice` in `compiler/check/index.gm`, run by `finalize` once types settle).
+The other three wait for code that needs them, for these reasons:
+- `#keeps` adds an attribute that every retaining API would have to carry before it
+  rejects anything, while the `dangling-address` lint already reports `ptrs.push(&x)`
+  without annotations.
+- A wrong-allocator `free` is provable only where both allocators are known to differ
+  (an arena made in the function against the allocator outside its `with`), and Debug
+  builds already trap on every mismatch, naming both call sites (§15.2).
+- A fiber-stack pointer kept through a continuation must be followed from a `perform`'s
+  arguments into the clause's parameters and out to where the clause stores them, across
+  the handler; Debug and Safe builds catch the use.
+
+Merging `check/escape.gm` into `check/dangling.gm` (or both into the dead-value engine) is
+not planned either: together with `dead.gm` they already give each mistake exactly one
+error (returning `&x` through `if` or `match` included), so the merge would move code
+without changing what is rejected.
 
 ## 9. Questions, and how they were settled
 

@@ -64,6 +64,10 @@ Versions and what each kind of change means are described in
 
 ### Performance & code generation
 
+- **`HashMap` slots keep their state byte after the key**, in padding the key leaves before
+  the value or in the slot's tail padding, so no slot is larger than before and many are
+  smaller: `HashMap(u64, u32)` 24 to 16 bytes, `HashMap(string, u32)` 32 to 24.
+  k-nucleotide runs about 5% faster.
 - **Fast mode (`--mode=fast`)** now compiles generated C at `-O3 -fomit-frame-pointer` and
   all native modes pass `-fno-math-errno`.
 - **Immutable `static const` data & devirtualization.** Compile-time constants and constant
@@ -108,6 +112,18 @@ Versions and what each kind of change means are described in
   literal replacement templates without `$`.
 - **`std/ascii` gains `hex_value(c: u8) -> ?u8`**, returning the value of a hexadecimal
   digit (0–15) or `null`.
+- **The `std/http` server sends `Date`** on every reply, as RFC 9110 requires of a server
+  with a clock, so `handle_connection` and `serve` now need `Clock` (a test's fake clock
+  dates replies deterministically). `http.write_date` formats a time the same way, for
+  fields such as `Last-Modified`; a handler may not add `Date` itself.
+- **`std/big` gains `bit_and`, `bit_or`, `bit_xor` and `bit_not`**, acting on two's
+  complement forms of unbounded width as the built-in operators do on signed integers
+  (negative numbers included), like `shr`, and `wrap_u128`, the low 128 bits as `.wrap`
+  gives them.
+- **`std/big` writes and reads long numbers in halves**: `to_string`/`write` split a number
+  of more than 40 limbs at a power of the base and `parse` multiplies the high half by one.
+  A 477,000-digit number now prints 3.5× faster (445 ms instead of 1,574 ms) and parses
+  4× faster (46 ms instead of 190 ms).
 
 ### Documentation & benchmarks
 
@@ -168,6 +184,13 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- **`gamma lint` no longer calls `usize(e)` of an enum `e` a needless index conversion**:
+  the enum converts through its tag, and an index may not be an enum, so the suggested
+  `xs[e]` did not compile.
+- **`std/big` multiplication of factors of very different lengths** trapped on a slice
+  bound once both were past Karatsuba's threshold and one was at least about three times
+  longer (a 1,000-limb number times a 200-limb one): the scratch space was sized for
+  similar lengths. The longer factor is now cut into pieces as long as the other.
 - **A chain of `!` or `?` on a value that is neither an optional nor a result** reported one
   error per link, and rendering them took time quadratic in the chain's length (9.6 s for
   50,000 links); the mistake is now reported once. The message names the sigil written
