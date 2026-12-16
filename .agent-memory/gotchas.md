@@ -61,7 +61,9 @@ Current operational traps only. Delete entries once fixed or obsolete.
   target—always use `else`.
 - **AArch64:** GCC without stack protector puts frame record at frame bottom (`GM_STACK_CHECK`
   handles via `#if`); Clang lowers signed `__int128` mul-overflow to `__muloti4` (missing in
-  libgcc; cgen uses `gm_mul_ovf_i128` and runtime defines weak fallback).
+  libgcc; cgen uses `gm_mul_ovf_i128` and runtime defines weak fallback, only under clang).
+  Unsigned `__int128` `__builtin_mul_overflow` at `-Og` also calls it, so `build.sh` gives
+  gamma0 `CC=$cc`: a clang-built changed unit linked with gcc-built seed objects lacked it.
 - **WASI (`wasm32-wasi`):** frames/locals are only 4-byte aligned (don't cast local `[N]i32`
   to `[^]u64`). Wasmtime needs `--dir=.` and `-W max-wasm-stack=268435456`. `cgen/wasi.gm`
   passes `--one-caller-inline-max-function-size=20` to `wasm-opt` because Binaryen's
