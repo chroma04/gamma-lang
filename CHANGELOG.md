@@ -153,6 +153,13 @@ Versions and what each kind of change means are described in
   gains `.Arm` (32-bit Arm and Thumb) and `.Riscv32`. 32-bit x86 is reported as unsupported
   (its structs align 8-byte values to 4 bytes) rather than as lacking `__int128`. CI runs the
   freestanding test firmware on QEMU's Cortex-M4 and 32-bit RISC-V boards.
+- **Four lint rules prefer the short forms**, each with a fix: `needless-return` (`return v`
+  at the end of a function, or of a branch that ends it, is `v`), `prefer-arrow` (a function
+  body of one expression is `=> e`, and a one-line `if` that gives a value is
+  `if c => a else b`), `prefer-or-and` (`if v? := x { v } else { d }` is `x or d`, and
+  `if v? := x { f(v) } else { null }` is `x and v => f(v)`) and `prefer-typed-constant`
+  (`X :: u32(5)` is `X: u32 : 5`, §6.3). The compiler, the libraries, the examples, the
+  tools, the tests and the guide are written in these forms.
 - **`gamma check` checks a library.** A root module without `main` is checked as a library,
   with its tests, as `gamma tir` and `gamma test` check it, instead of failing because it has
   no `main`; `gamma fix` does the same. `build` and `run` still require `main`.
@@ -200,6 +207,11 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- **A block at the end of a body gives its value**, as §8.1 says: `fn(x: i32) -> i32 { { y
+  := x + 1; y * 2 } }` was rejected (the value unused, the end of the body reachable), so a
+  value kept inside a block with its own `defer`s had to be written `return v`.
+- **`gamma fmt` keeps `!` tight against a string after a block**: `!"too big"` beginning
+  the element after a `while … { … }` was written `! "too big"`.
 - **`gamma lint` no longer calls `usize(e)` of an enum `e` a needless index conversion**:
   the enum converts through its tag, and an index may not be an enum, so the suggested
   `xs[e]` did not compile.

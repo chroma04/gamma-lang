@@ -28,7 +28,7 @@ main :: fn() needs Out + Alloc {
     out.clear();
     d := log.Discard();
     with &d { work() }
-    print("-- discard: {} bytes\n", out.items.len);
+    print("-- discard: {} bytes\n", out.len);
 
     // An inner handler overrides the outer one for its body only.
     out.clear();

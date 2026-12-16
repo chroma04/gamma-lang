@@ -17,27 +17,27 @@ Gen :: effect { give: ctl(l: Line) -> Line }
 line :: fn(k: u64) -> Line {
     l := Line(data: [6]u64(..k), tag: 1);
     l.data[5] = k * 100;
-    return l
+    l
 }
 
 align_of_param :: fn(l: Line) -> u64 => (&l).addr().wrap(u64) % 64
 
 through :: fn(l: Line, p: ^Line) -> u64 {
     p.data[0] = 999;
-    return l.data[0] + p.addr().to(u64) % 64 + align_of_param(l) * 1000
+    l.data[0] + p.addr().to(u64) % 64 + align_of_param(l) * 1000
 }
 
 page_param :: fn(p: Page) -> u64 => (&p).addr().wrap(u64) % 4096
 
 ret_page :: fn(k: u8) -> Page {
     p := Page(bytes: [64]u8(..k));
-    return p
+    p
 }
 
 pk_sum :: fn(p: Pk) -> u32 {
     s: u32 = u32(p.a) + p.b + u32(p.d);
     for c in p.c { s += u32(c) }
-    return s
+    s
 }
 
 pk_make :: fn(k: u8) -> Pk => Pk(a: k, b: u32(k) * 1000, c: [5]u16(..u16(k)), d: k + 1)
@@ -52,13 +52,13 @@ flags_roundtrip :: fn(f: Flags) -> Flags {
     g := f;
     g.b += 1;
     g.c *= 2;
-    return g
+    g
 }
 
 fiber_line :: fn() -> u64 needs Gen {
     l := line(3);
     m := Gen.give(l);
-    return m.data[0] + m.data[5] + align_of_param(m)
+    m.data[0] + m.data[5] + align_of_param(m)
 }
 
 main :: fn() needs Out {

@@ -18,7 +18,7 @@ main :: fn() -> IoError!() needs Out + Sys {
     s := Shared(m: thread.mutex(), cv: thread.condvar(), ready: false);
     n: u8 = 100;
     a := try thread.spawn(waiter, &s);
-    b := try thread.spawn(boom, &n);
+    _ = try thread.spawn(boom, &n);
     a.join();
     print("unreachable\n")
 }

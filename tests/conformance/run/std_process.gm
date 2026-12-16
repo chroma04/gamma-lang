@@ -8,8 +8,8 @@ sh :: fn(script: string) -> [3]string => [_]string("sh", "-c", script)
 
 /// The next chunk of output, or null at the end (or on an error).
 next :: fn(c: process.Child, buf: []u8) -> ?process.Chunk needs Proc {
-    r := Proc.read(c, buf) or e => return null;
-    return r
+    r := Proc.read(c, buf) or return null;
+    r
 }
 
 main :: fn() needs Out + Proc + Alloc {
@@ -40,7 +40,7 @@ main :: fn() needs Out + Proc + Alloc {
 
     // Our output comes before what an inheriting child prints.
     print("before\n");
-    _: process.ExitStatus = process.status(sh("echo from child")) or e => .Exited(0);
+    _: process.ExitStatus = process.status(sh("echo from child")) or .Exited(0);
     print("after\n");
 
     // Feeding a program through a pipe.
@@ -48,8 +48,8 @@ main :: fn() needs Out + Proc + Alloc {
         print("spawn failed: {}\n", e);
         return
     };
-    n := Proc.write(c, "hello, ") or e => 0;
-    m := Proc.write(c, "pipes\n") or e => 0;
+    n := Proc.write(c, "hello, ") or 0;
+    m := Proc.write(c, "pipes\n") or 0;
     print("wrote {}\n", n + m);
     Proc.close_in(c);
     Proc.close_in(c);
@@ -59,20 +59,20 @@ main :: fn() needs Out + Proc + Alloc {
         if k? := next(c, buf[got..]) { got += k.len } else { break }
     }
     print("read [{}]\n", string(buf[0..got]));
-    print("then {}\n", Proc.wait(c) or e => process.ExitStatus.Exited(99));
+    print("then {}\n", Proc.wait(c) or process.ExitStatus.Exited(99));
 
     // Not piped: writing is refused, and there is nothing to read.
     t := Proc.spawn(sh("exit 4"), process.SpawnOptions()) or e => {
         print("spawn failed: {}\n", e);
         return
     };
-    w := Proc.write(t, "x") or e => {
+    _ = Proc.write(t, "x") or e => {
         print("write to inherited stdin: {}\n", e);
         0
     };
     r := next(t, buf[..]);
     print("read from nothing: {}\n", r is null);
-    print("wait: {}\n", Proc.wait(t) or e => process.ExitStatus.Exited(99));
+    print("wait: {}\n", Proc.wait(t) or process.ExitStatus.Exited(99));
 
     // Options: the working directory and the environment.
     d := process.output(sh("pwd"), process.SpawnOptions(dir: "/")) or e => {
@@ -105,7 +105,7 @@ main :: fn() needs Out + Proc + Alloc {
         print("null stdin failed: {}\n", e);
         return
     };
-    print("null stdin gives {} bytes\n", null_in.out.items.len);
+    print("null stdin gives {} bytes\n", null_in.out.len);
     null_in.deinit();
 
     // A program that ignores its input: writing ends in an error, not in a signal.
@@ -124,8 +124,8 @@ main :: fn() needs Out + Proc + Alloc {
         }
     }
     print("write failed: {}\n", failed);
-    Proc.kill(z) or e => {};
-    print("killed: {}\n", Proc.wait(z) or e => process.ExitStatus.Exited(99));
+    Proc.kill(z) or {};
+    print("killed: {}\n", Proc.wait(z) or process.ExitStatus.Exited(99));
 
     // Kill a running program.
     k := Proc.spawn([_]string("sleep", "30"), process.SpawnOptions()) or e => {
@@ -133,7 +133,7 @@ main :: fn() needs Out + Proc + Alloc {
         return
     };
     Proc.kill(k) or e => print("kill failed: {}\n", e);
-    print("killed: {}\n", Proc.wait(k) or e => process.ExitStatus.Exited(99));
+    print("killed: {}\n", Proc.wait(k) or process.ExitStatus.Exited(99));
 
     // Killing a group ends what the child started too: the grandchild holds the pipe open,
     // so reading ends only once it is gone.
@@ -143,13 +143,13 @@ main :: fn() needs Out + Proc + Alloc {
     };
     Proc.kill(g) or e => print("kill failed: {}\n", e);
     print("group read ends: {}\n", next(g, buf[..]) is null);
-    print("killed group: {}\n", Proc.wait(g) or e => process.ExitStatus.Exited(99));
+    print("killed group: {}\n", Proc.wait(g) or process.ExitStatus.Exited(99));
 
     // Much output on both streams at once.
     big_out := process.output(sh("head -c 300000 /dev/zero >&2 & head -c 300000 /dev/zero; wait")) or e => {
         print("big output failed: {}\n", e);
         return
     };
-    print("big: {} {} {}\n", big_out.status, big_out.out.items.len, big_out.err.items.len);
+    print("big: {} {} {}\n", big_out.status, big_out.out.len, big_out.err.len);
     big_out.deinit()
 }

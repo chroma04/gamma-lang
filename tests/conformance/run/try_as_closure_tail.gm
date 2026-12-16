@@ -3,17 +3,16 @@
 E :: enum { Bad }
 
 work :: fn(ok: bool) -> E!() {
-    if ok { return () }
-    return !.Bad
+    if ok { return }
+    !.Bad
 }
 
 call :: fn(body: fn() -> E!()) -> E!() {
-    try body();
-    return ()
+    try body()
 }
 
 main :: fn() needs Out {
-    good := call(fn() -> E!() { try work(true) });
-    bad := call(fn() -> E!() { try work(false) });
+    good := call(fn() -> E!() => try work(true));
+    bad := call(fn() -> E!() => try work(false));
     print("{} {}\n", good is !_, bad is !_)
 }

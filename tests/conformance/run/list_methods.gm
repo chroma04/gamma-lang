@@ -1,7 +1,7 @@
 // The list operations of core/list (§21.5).
 show :: fn(l: ^const List(i32)) needs Out {
-    for x in l.items { print("{} ", x) }
-    print("(len {})\n", l.items.len)
+    for x in l { print("{} ", x) }
+    print("(len {})\n", l.len)
 }
 
 main :: fn() needs Out + Alloc {
@@ -12,7 +12,7 @@ main :: fn() needs Out + Alloc {
     show(&l);
     l.insert(0, -1);
     l.insert(3, 15);
-    l.insert(l.items.len, 99);
+    l.insert(l.len, 99);
     show(&l);
     print("removed {}\n", l.remove(1));
     print("swap-removed {}\n", l.swap_remove(0));
@@ -27,6 +27,5 @@ main :: fn() needs Out + Alloc {
     big := list(u8);
     defer big.deinit();
     for i in 0..100 { big.insert(0, i.to(u8)) }
-    print("{} {} {}\n", big.items.len, big.items[0], big.items[99]);
-    return ()
+    print("{} {} {}\n", big.len, big[0], big[99])
 }

@@ -46,7 +46,7 @@ SYNONYMS :: [_]string(
 STOPWORDS :: [_]string("a", "an", "the", "of", "to", "how", "do", "does", "what", "with", "my", "can", "i")
 
 /// How many lines a word search prints.
-SHOWN_LINES :: usize(20)
+SHOWN_LINES: usize : 20
 
 /// A word of the query and the words that it matches the start of.
 Term :: struct {
@@ -59,18 +59,18 @@ is_word_query :: fn(query: string) -> bool {
     for c in query {
         if not (is_word_char(c) or c is ' ' or c is '-') { return false }
     }
-    return true
+    true
 }
 
 is_word_char :: fn(c: u8) -> bool => c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c is '_' or c >= 0x80
 
-lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' { c - 'A' + 'a' } else { c }
+lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' => c - 'A' + 'a' else c
 
 /// `s` in lower case (ASCII), allocated.
 lowered :: fn(s: string) -> string needs Alloc {
     out := list(u8);
     for c in s { out.push(lower(c)) }
-    return out.items
+    out.items
 }
 
 /// The terms of a word query: its words in lower case, without stopwords unless that would
@@ -84,7 +84,7 @@ terms :: fn(query: string) -> List(Term) needs Alloc {
     for w in words {
         if w not in STOPWORDS { content.push(w) }
     }
-    chosen := if content.len > 0 { content.items } else { words.items };
+    chosen := if content.len > 0 => content.items else words.items;
     out := list(Term);
     for w0 in chosen {
         w := w0;
@@ -104,7 +104,7 @@ terms :: fn(query: string) -> List(Term) needs Alloc {
         }
         out.push(Term(word: w, alternatives: alts))
     }
-    return out
+    out
 }
 
 /// Where in `line` a word starts with one of the term's alternatives (equals one, for an
@@ -131,7 +131,7 @@ term_at :: fn(line: string, t: ^const Term) -> ?struct { at: usize, own: bool } 
             if same { return (at: start, own: n is 0) }
         }
     }
-    return null
+    null
 }
 
 /// A line of the specification that matched some terms.
@@ -186,7 +186,7 @@ search :: fn(out: ^List(u8), text: string, secs: []const Section, query: string)
             if found[i] & bit(k) is 0 { continue }
             w := 3 * total / (df[k] + 1);
             // A synonym's match counts two thirds of the word's own.
-            s += if found[i] & bit(k + MAX_TERMS) is not 0 { w } else { w * 2 / 3 }
+            s += if found[i] & bit(k + MAX_TERMS) is not 0 => w else w * 2 / 3
         }
         if hits[i].line.starts_with("#") { s *= 3 }
         hits[i].score = s
@@ -200,7 +200,7 @@ search :: fn(out: ^List(u8), text: string, secs: []const Section, query: string)
     for t in ts[0..n] { words.push(t.word) }
     if complete is 0 { out.write("No line contains all of: {}. The closest lines:\n\n", str.join(words.items, ", ")) }
     // Complete matches come first in the order; without any, the closest lines.
-    candidates := if complete > 0 { complete } else { hits.len };
+    candidates := if complete > 0 => complete else hits.len;
     shown := hits[0..candidates.min(SHOWN_LINES)];
     current: ?usize = null;
     for h in shown {
@@ -215,11 +215,11 @@ search :: fn(out: ^List(u8), text: string, secs: []const Section, query: string)
     if complete > shown.len {
         out.write("\n{} more lines contain all of: {}; add words to narrow the search.\n", complete - shown.len, str.join(words.items, ", "))
     }
-    return shown.len
+    shown.len
 }
 
 /// At most this many query words count.
-MAX_TERMS :: usize(32)
+MAX_TERMS: usize : 32
 
 bit :: fn(k: usize) -> u64 => u64(1) << k.wrap(u6)
 
@@ -228,7 +228,7 @@ closer :: fn(a, b: ^const Hit) -> bool {
     if a.count is not b.count { return a.count > b.count }
     if a.score is not b.score { return a.score > b.score }
     if a.line.len is not b.line.len { return a.line.len < b.line.len }
-    return a.pos < b.pos
+    a.pos < b.pos
 }
 
 count_lines :: fn(text: string) -> usize {
@@ -236,7 +236,7 @@ count_lines :: fn(text: string) -> usize {
     for c in text {
         if c is '\n' { n += 1 }
     }
-    return n
+    n
 }
 
 /// Writes `hits`, which are in the order of the text, each under the innermost section it
@@ -253,7 +253,7 @@ print_in_order :: fn(out: ^List(u8), secs: []const Section, hits: []const Hit) -
         }
         out.write("  {}\n", excerpt(h.line, h.at, 0))
     }
-    return hits.len
+    hits.len
 }
 
 /// The lines of `text` that contain `phrase` in any case, each under the innermost section
@@ -267,5 +267,5 @@ search_phrase :: fn(out: ^List(u8), text: string, secs: []const Section, phrase:
         if at? := str.find_ignore_case(line, phrase) { hits.push(Hit(pos: pos, line: line, count: 1, score: 0, at: at)) }
         pos = eol + 1
     }
-    return print_in_order(out, secs, hits.items)
+    print_in_order(out, secs, hits.items)
 }

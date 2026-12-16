@@ -64,9 +64,9 @@ Parser :: struct {
 }
 
 add_node :: fn(p: ^Parser, n: Node) -> RegexError!u32 needs Alloc {
-    id := p.nodes.items.len.to(u32);
+    id := p.nodes.len.to(u32);
     p.nodes.push(n);
-    return id
+    id
 }
 
 fail :: fn(p: ^Parser, msg: string) -> RegexError => RegexError.Syntax(msg: msg, at: p.pos)
@@ -75,7 +75,7 @@ peek :: fn(p: ^Parser) -> ?u8 => p.src.get(p.pos)
 
 // Adds the class for an escape letter (d, w, s and their upper-case negations) to `c`.
 escape_class :: fn(ch: u8, c: ^Class) -> bool {
-    lower := if ch in 'A'..='Z' { ch + 32 } else { ch };
+    lower := if ch in 'A'..='Z' => ch + 32 else ch;
     tmp := Class(bits: [4]u64(..0));
     match lower {
         'd' => class_range(&tmp, '0', '9'),
@@ -94,7 +94,7 @@ escape_class :: fn(ch: u8, c: ^Class) -> bool {
     }
     if ch in 'A'..='Z' { class_negate(&tmp) }
     for i in 0..4 { c.bits[i] |= tmp.bits[i] }
-    return true
+    true
 }
 
 parse_class :: fn(p: ^Parser) -> RegexError!u32 needs Alloc {
@@ -133,13 +133,13 @@ parse_class :: fn(p: ^Parser) -> RegexError!u32 needs Alloc {
     }
     if count is 0 { return !fail(p, "empty class") }
     if negate { class_negate(&cls) }
-    return try add_node(p, .Set(cls))
+    try add_node(p, .Set(cls))
 }
 
 parse_atom :: fn(p: ^Parser) -> RegexError!u32 needs Alloc {
     ch := peek(p) or return !fail(p, "unexpected end");
     p.pos += 1;
-    return match ch {
+    match ch {
         '(' => {
             inner := try parse_alt(p);
             close := peek(p) or return !fail(p, "missing )");
@@ -153,7 +153,7 @@ parse_atom :: fn(p: ^Parser) -> RegexError!u32 needs Alloc {
         '$' => try add_node(p, .Eol),
         '*' => '+' => '?' => {
             p.pos -= 1;
-            return !fail(p, "nothing to repeat")
+            !fail(p, "nothing to repeat")
         }
         '\\' => {
             e := peek(p) or return !fail(p, "dangling escape");
@@ -183,7 +183,7 @@ parse_rep :: fn(p: ^Parser) -> RegexError!u32 needs Alloc {
     if again? := peek(p) {
         if again in ('*', '+', '?') { return !fail(p, "nothing to repeat") }
     }
-    return id
+    id
 }
 
 parse_cat :: fn(p: ^Parser) -> RegexError!u32 needs Alloc {
@@ -191,9 +191,9 @@ parse_cat :: fn(p: ^Parser) -> RegexError!u32 needs Alloc {
     while c? := peek(p) {
         if c in ('|', ')') { break }
         item := try parse_rep(p);
-        acc = if prev? := acc { try add_node(p, .Cat(a: prev, b: item)) } else { item }
+        acc = if prev? := acc => try add_node(p, .Cat(a: prev, b: item)) else item
     }
-    return acc or try add_node(p, .Empty)
+    acc or try add_node(p, .Empty)
 }
 
 parse_alt :: fn(p: ^Parser) -> RegexError!u32 needs Alloc {
@@ -205,13 +205,13 @@ parse_alt :: fn(p: ^Parser) -> RegexError!u32 needs Alloc {
             return try add_node(p, .Alt(a: left, b: right))
         }
     }
-    return left
+    left
 }
 
 // ------------------------------------------------------------------ compiler
 
 emit :: fn(re: ^Regex, n: u32) -> RegexError!() needs Alloc {
-    match re.nodes.items[n] {
+    match re.nodes[n] {
         .Empty => {}
         .Lit(c) => re.prog.push(.Char(c)),
         .Any => re.prog.push(.Any),
@@ -223,37 +223,36 @@ emit :: fn(re: ^Regex, n: u32) -> RegexError!() needs Alloc {
             try emit(re, cb)
         }
         .Alt(ca, cb) => {
-            split := re.prog.items.len.to(u32);
+            split := re.prog.len.to(u32);
             re.prog.push(.Jmp(0));
             try emit(re, ca);
-            jmp := re.prog.items.len.to(u32);
+            jmp := re.prog.len.to(u32);
             re.prog.push(.Jmp(0));
-            second := re.prog.items.len.to(u32);
+            second := re.prog.len.to(u32);
             try emit(re, cb);
-            re.prog.items[split] = .Split(x: split + 1, y: second);
-            re.prog.items[jmp] = .Jmp(re.prog.items.len.to(u32))
+            re.prog[split] = .Split(x: split + 1, y: second);
+            re.prog[jmp] = .Jmp(re.prog.len.to(u32))
         }
         .Star(e) => {
-            split := re.prog.items.len.to(u32);
+            split := re.prog.len.to(u32);
             re.prog.push(.Jmp(0));
             try emit(re, e);
             re.prog.push(.Jmp(split));
-            re.prog.items[split] = .Split(x: split + 1, y: re.prog.items.len.to(u32))
+            re.prog[split] = .Split(x: split + 1, y: re.prog.len.to(u32))
         }
         .Plus(e) => {
-            start := re.prog.items.len.to(u32);
+            start := re.prog.len.to(u32);
             try emit(re, e);
-            at := re.prog.items.len.to(u32);
+            at := re.prog.len.to(u32);
             re.prog.push(.Split(x: start, y: at + 1))
         }
         .Opt(e) => {
-            split := re.prog.items.len.to(u32);
+            split := re.prog.len.to(u32);
             re.prog.push(.Jmp(0));
             try emit(re, e);
-            re.prog.items[split] = .Split(x: split + 1, y: re.prog.items.len.to(u32))
+            re.prog[split] = .Split(x: split + 1, y: re.prog.len.to(u32))
         }
     }
-    return ()
 }
 
 compile :: fn(pattern: string) -> RegexError!Regex needs Alloc {
@@ -264,8 +263,8 @@ compile :: fn(pattern: string) -> RegexError!Regex needs Alloc {
     if p.pos < pattern.len { return !fail(&p, "unmatched )") }
     try emit(&re, re.root);
     re.prog.push(.Match);
-    if re.prog.items.len > MAXP { return !RegexError.TooBig }
-    return re
+    if re.prog.len > MAXP { return !RegexError.TooBig }
+    re
 }
 
 deinit :: fn(re: ^Regex) {
@@ -285,23 +284,23 @@ Bt :: struct {
 bt :: fn(b: ^Bt, n: u32, pos: usize, k: fn(usize) -> bool) -> bool {
     b.steps += 1;
     match b.nodes[n] {
-        .Empty => return k(pos),
-        .Lit(c) => return pos < b.text.len and b.text[pos] is c and k(pos + 1),
-        .Any => return pos < b.text.len and k(pos + 1),
-        .Set(s) => return pos < b.text.len and class_has(&s, b.text[pos]) and k(pos + 1),
-        .Bol => return pos is 0 and k(pos),
-        .Eol => return pos is b.text.len and k(pos),
-        .Cat(ca, cb) => return bt(b, ca, pos, fn(q) => bt(b, cb, q, k)),
-        .Alt(ca, cb) => return bt(b, ca, pos, k) or bt(b, cb, pos, k),
-        .Opt(e) => return bt(b, e, pos, k) or k(pos),
-        .Star(e) => return star(b, e, pos, k),
-        .Plus(e) => return bt(b, e, pos, fn(q) => star(b, e, q, k)),
+        .Empty => k(pos),
+        .Lit(c) => pos < b.text.len and b.text[pos] is c and k(pos + 1),
+        .Any => pos < b.text.len and k(pos + 1),
+        .Set(s) => pos < b.text.len and class_has(&s, b.text[pos]) and k(pos + 1),
+        .Bol => pos is 0 and k(pos),
+        .Eol => pos is b.text.len and k(pos),
+        .Cat(ca, cb) => bt(b, ca, pos, fn(q) => bt(b, cb, q, k)),
+        .Alt(ca, cb) => bt(b, ca, pos, k) or bt(b, cb, pos, k),
+        .Opt(e) => bt(b, e, pos, k) or k(pos),
+        .Star(e) => star(b, e, pos, k),
+        .Plus(e) => bt(b, e, pos, fn(q) => star(b, e, q, k)),
     }
 }
 
 star :: fn(b: ^Bt, e: u32, pos: usize, k: fn(usize) -> bool) -> bool {
     // An iteration that consumes nothing cannot make progress, so it is not repeated.
-    return bt(b, e, pos, fn(q) => q > pos and star(b, e, q, k)) or k(pos)
+    bt(b, e, pos, fn(q) => q > pos and star(b, e, q, k)) or k(pos)
 }
 
 Found :: struct { start: usize, end: usize }
@@ -312,14 +311,14 @@ bt_find :: fn(re: ^const Regex, text: string, steps: ^u64) -> ?Found {
         end := s;
         if bt(&b, re.root, s, fn(q) -> bool {
             end = q;
-            return true
+            true
         }) {
             steps^ += b.steps;
             return Found(start: s, end: end)
         }
     }
     steps^ += b.steps;
-    return null
+    null
 }
 
 // ------------------------------------------------------------------ Thompson / Pike simulation
@@ -385,7 +384,7 @@ longest_at :: fn(vm: ^Vm, start: usize) -> ?usize {
         nlist = tmp;
         pos += 1
     }
-    return best
+    best
 }
 
 nfa_find_from :: fn(re: ^const Regex, text: string, from: usize, steps: ^u64) -> ?Found {
@@ -394,7 +393,7 @@ nfa_find_from :: fn(re: ^const Regex, text: string, from: usize, steps: ^u64) ->
     for s in from..=text.len {
         if e? := longest_at(&vm, s) { return Found(start: s, end: e) }
     }
-    return null
+    null
 }
 
 // Non-overlapping matches, left to right; an empty match advances by one byte.
@@ -404,7 +403,7 @@ find_all :: fn(re: ^const Regex, text: string) needs Yield(Found) {
     while at <= text.len {
         m := nfa_find_from(re, text, at, &scratch) or break;
         yield(m);
-        at = if m.end > m.start { m.end } else { m.end + 1 }
+        at = if m.end > m.start => m.end else m.end + 1
     }
 }
 
@@ -444,7 +443,7 @@ report :: fn(pattern, text: string) needs Out + Alloc {
     } else {
         print(", backtrack no match")
     }
-    print("{}\n", if a is b { "" } else { "  <- engines differ" })
+    print("{}\n", if a is b => "" else "  <- engines differ")
 }
 
 main :: fn() needs Out + Alloc {

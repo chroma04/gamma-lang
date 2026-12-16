@@ -16,7 +16,7 @@ Point :: struct {
 
 next_random :: fn(state: ^u64) -> u64 {
     state^ = state^ *% 6364136223846793005 +% 1442695040888963407;
-    return state^ >> 33
+    state^ >> 33
 }
 
 main :: fn() needs Out + Alloc {
@@ -135,20 +135,18 @@ main :: fn() needs Out + Alloc {
             big.push_front(v);
             model.insert(0, v)
         } else if op is 4 {
-            m: ?u32 = if model.items.len is 0 { null } else { model.remove(0) };
+            m: ?u32 = if model.len is 0 => null else model.remove(0);
             if big.pop_front() is not m { mismatches += 1 }
-        } else {
-            if big.pop_back() is not model.pop() { mismatches += 1 }
-        }
+        } else if big.pop_back() is not model.pop() { mismatches += 1 }
         if big.len() > max_len { max_len = big.len() }
-        if big.len() is not model.items.len { mismatches += 1 }
+        if big.len() is not model.len { mismatches += 1 }
     }
     cm := big.cursor();
-    for i in 0..model.items.len {
-        if cm.next() is not model.items[i] { mismatches += 1 }
-        if big.get(i) is not model.items[i] { mismatches += 1 }
+    for i in 0..model.len {
+        if cm.next() is not model[i] { mismatches += 1 }
+        if big.get(i) is not model[i] { mismatches += 1 }
     }
-    print("random: final len {} (model {}), mismatches {}\n", big.len(), model.items.len, mismatches);
+    print("random: final len {} (model {}), mismatches {}\n", big.len(), model.len, mismatches);
 
     // A deque used as a queue never grows beyond what is live.
     q := dq.deque(u32);
@@ -159,6 +157,5 @@ main :: fn() needs Out + Alloc {
         _ = q.pop_front();
         _ = q.pop_front()
     }
-    print("queue: len {} capacity {}\n", q.len(), q.capacity());
-    return ()
+    print("queue: len {} capacity {}\n", q.len(), q.capacity())
 }

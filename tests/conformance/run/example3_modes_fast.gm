@@ -6,12 +6,12 @@ collatz_max :: fn(limit: u32) -> u32 {
         x: u64 = u64(n);
         steps: u32 = 0;
         while x is not 1 {
-            x = if x % 2 is 0 { x / 2 } else { 3 * x + 1 };
+            x = if x % 2 is 0 => x / 2 else 3 * x + 1;
             steps += 1
         }
         if steps > best { best = steps }
     }
-    return best
+    best
 }
 
 #fuel(200_000_000)

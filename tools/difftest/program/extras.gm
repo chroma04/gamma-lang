@@ -15,7 +15,7 @@ features :: fn(r: ^rng.Rng) -> Features {
     strings := r.chance(50);
     effects := r.chance(55);
     fibers := r.chance(15);
-    return Features(generics: generics, strings: strings, effects: effects, fibers: fibers)
+    Features(generics: generics, strings: strings, effects: effects, fibers: fibers)
 }
 
 STRINGS :: [16]string(
@@ -54,7 +54,7 @@ wrap :: fn(w: ^const With, body: string) -> string needs Alloc {
     inner := body;
     if h? := w.co { inner = format("with {} on {}[..] {{ {} }}", h, w.co_stack, body) }
     if h? := w.ev { return format("with {} {{ {} }}", h, inner) }
-    return inner
+    inner
 }
 
 /// The effect set of a function: `Out`, `Alloc` where strings or fibers need it, and the
@@ -65,7 +65,7 @@ effect_set :: fn(g: ^const Gen, ev: bool, co: bool) -> string needs Alloc {
     if g.feat.strings or g.feat.fibers or g.feat.memory { s.extend(" + Alloc") }
     if ev { s.extend(" + Ev") }
     if co { s.extend(" + Co") }
-    return s.items
+    s.items
 }
 
 /// Imports, generic definitions and effect declarations.
@@ -89,7 +89,7 @@ extra_decls :: fn(g: ^const Gen) -> string needs Alloc {
         s.write("Ev :: effect {{\n    ev_get: fn(x: {}) -> {},\n    ev_log: fn(x: {}),\n    ev_fail: esc(x: {}) -> never,\n}}\n", g.ev_t[0].it_name(), g.ev_t[1].it_name(), g.ev_t[0].it_name(), g.ev_t[2].it_name());
         s.write("Co :: effect {{\n    co_ask: ctl(q: {}) -> {},\n    co_tick: ctl(),\n}}\n", g.co_t[0].it_name(), g.co_t[1].it_name())
     }
-    return s.items
+    s.items
 }
 
 // ----- expressions ----------------------------------------------------------------
@@ -105,7 +105,7 @@ extra_int :: fn(g: ^Gen, t: It, d: u32) -> ?string needs Alloc {
     if g.feat.control { cats.push(4) }
     if g.feat.vectors { cats.push(5) }
     if cats.len is 0 { return null }
-    return match g.rng.pick(cats.items) {
+    match g.rng.pick(cats.items) {
         0 => g.generic_int(t, d),
         1 => g.string_int(t, d),
         2 => g.effect_int(t, d),
@@ -118,8 +118,8 @@ extra_int :: fn(g: ^Gen, t: It, d: u32) -> ?string needs Alloc {
 generic_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
     n := t.it_name();
     // Sometimes the type argument is written out instead of inferred.
-    explicit := if g.rng.chance(25) { format("T: {}, ", n) } else { "" };
-    return match g.rng.below(7) {
+    explicit := if g.rng.chance(25) => format("T: {}, ", n) else "";
+    match g.rng.below(7) {
         0 => {
             a := g.int_expr(t, d);
             b := g.int_expr(t, d);
@@ -127,7 +127,7 @@ generic_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
             format("g_pick({}{}, {}, {})", explicit, a, b, c)
         }
         1 => {
-            f := if g.rng.chance(50) { "g_max" } else { "g_min" };
+            f := if g.rng.chance(50) => "g_max" else "g_min";
             a := g.int_expr(t, d);
             b := g.int_expr(t, d);
             format("{}({}{}, {})", f, explicit, a, b)
@@ -159,7 +159,7 @@ generic_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
             pairs := g.vars_of(.Gp(t));
             if pairs.len is 0 { return g.int_expr(t, 0) }
             v := g.pick_name(pairs);
-            f := if g.rng.chance(50) { "pair_sum" } else { "pair_max" };
+            f := if g.rng.chance(50) => "pair_sum" else "pair_max";
             format("{}(&{})", f, v)
         }
     }
@@ -168,16 +168,16 @@ generic_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
 /// A `usize` expression converted to `t`.
 usize_to :: fn(g: ^Gen, e: string, t: It) -> string needs Alloc {
     if g.rng.chance(50) { return format("({}).wrap({})", e, t.it_name()) }
-    return format("({}).sat({})", e, t.it_name())
+    format("({}).sat({})", e, t.it_name())
 }
 
 string_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
     s := g.str_leaf();
-    return match g.rng.below(7) {
+    match g.rng.below(7) {
         0 => g.usize_to(format("{}.len", s), t),
         1 => {
             fb := g.lit(U8);
-            m := if g.rng.chance(50) { "first" } else { "last" };
+            m := if g.rng.chance(50) => "first" else "last";
             g.conv(U8, t, format("({}.{}() or {})", s, m, fb))
         }
         2 => {
@@ -212,7 +212,7 @@ effect_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
         return g.conv(g.co_t[1], t, format("Co.co_ask({})", a))
     }
     x := g.int_expr(g.ev_t[0], d.min(2));
-    return g.conv(g.ev_t[1], t, format("Ev.ev_get({})", x))
+    g.conv(g.ev_t[1], t, format("Ev.ev_get({})", x))
 }
 
 needle :: fn(g: ^Gen) -> string needs Alloc => format("\"{}\"", g.rng.pick(NEEDLES))
@@ -223,13 +223,13 @@ str_lit :: fn(g: ^Gen) -> string needs Alloc => format("\"{}\"", g.rng.pick(STRI
 str_leaf :: fn(g: ^Gen) -> string needs Alloc {
     vars := g.vars_of(.Str);
     if vars.len > 0 and g.rng.chance(60) { return g.pick_name(vars) }
-    return g.str_lit()
+    g.str_lit()
 }
 
 str_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
     if d is 0 or g.rng.chance(30) { return g.str_leaf() }
     d1 := d - 1;
-    return match g.rng.below(6) {
+    match g.rng.below(6) {
         0 => 1 => {
             // A slice that is always in bounds.
             v := g.str_leaf();
@@ -262,7 +262,7 @@ str_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
 str_bool :: fn(g: ^Gen, d: u32) -> string needs Alloc {
     a := g.str_expr(d);
     b := g.str_expr(d);
-    return match g.rng.below(8) {
+    match g.rng.below(8) {
         0 => format("({} is {})", a, b),
         1 => format("({} is not {})", a, b),
         2..=4 => format("({} {} {})", a, g.rng.pick(ORDER), b),
@@ -286,7 +286,7 @@ gp_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
     }
     a := g.int_expr(t, d1);
     b := g.int_expr(t, d1);
-    return format("Pair({})(a: {}, b: {})", t.it_name(), a, b)
+    format("Pair({})(a: {}, b: {})", t.it_name(), a, b)
 }
 
 // ----- statements -----------------------------------------------------------------
@@ -341,7 +341,7 @@ extra_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize, nested_ok: bool) -> bool
         6 => g.control_stmt(out, level, nested_ok and g.loops < 2),
         _ => g.vector_stmt(out, level),
     }
-    return true
+    true
 }
 
 /// Builds a string in a growable buffer, with `write` calls and templates, and binds it.
@@ -414,7 +414,7 @@ open_ev :: fn(g: ^Gen, out: ^List(u8), level: usize, rty: Ty) -> string needs Al
     r := g.expr(rty, 2);
     g.vars.truncate(g.vars.len - 1);
     out.write("{}    ev_fail({}) => {{\n{}        print(\"fail {{}}\\n\", {});\n{}        break {};\n{}    }}\n{}}};\n", ind, z, ind, z, ind, r, ind, ind);
-    return h
+    h
 }
 
 /// Declares a stack and the handler for `Co`: it answers questions, and sometimes
@@ -453,7 +453,7 @@ open_co :: fn(g: ^Gen, out: ^List(u8), level: usize, rty: Ty) -> struct { hd: st
     }
     out.write("{}        resume(k)\n{}    }}\n{}}};\n", ind, ind, ind);
     g.co = saved_co;
-    return (hd: h, stack: stk)
+    (hd: h, stack: stk)
 }
 
 /// Declares the handlers for the wanted effects. `rty` is the type of the `with`
@@ -467,7 +467,7 @@ open_with :: fn(g: ^Gen, out: ^List(u8), level: usize, ev: bool, co: bool, rty: 
         w.co = c.hd;
         w.co_stack = c.stack
     }
-    return w
+    w
 }
 
 /// `r: T = with handlers { statements; value }`.
@@ -525,7 +525,7 @@ fiber_decls :: fn(g: ^Gen) -> string needs Alloc {
         } else {
             text.extend("consumer :: fn(j: ^Job) needs Task + Out + Alloc {\n    inp := j.ch?;\n    while x? := inp.recv() {\n")
         }
-        g.push_var(if producer { "i" } else { "x" }, .Int(if producer { U8 } else { it }), false);
+        g.push_var(if producer => "i" else "x", .Int(if producer => U8 else it), false);
         g.mult = mult;
         g.loops = 1;
         e := g.int_expr(it, 3);
@@ -542,7 +542,7 @@ fiber_decls :: fn(g: ^Gen) -> string needs Alloc {
         for _ in 0..extra { g.stmt(&text, 2) }
         text.extend("    }\n}\n")
     }
-    return text.items
+    text.items
 }
 
 /// Runs one or two producer/consumer pairs under a scheduler.

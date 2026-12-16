@@ -7,7 +7,7 @@ gcd :: fn(T: type, a, b: T) -> T where Int(T) {
         x = y;
         y = t
     }
-    return x
+    x
 }
 
 Ratio :: struct(T: type) {
@@ -27,7 +27,7 @@ make_ratio :: fn(T: type, n, d: T) -> Invalid!Ratio(T) where Int(T), Neg(T) {
         nn = 0 -? nn or return !.Overflow;
         dd = 0 -? dd or return !.Overflow
     }
-    return Ratio(T)(num: nn, den: dd)
+    Ratio(T)(num: nn, den: dd)
 }
 
 whole :: fn(T: type, n: T) -> Ratio(T) where Int(T) => Ratio(T)(num: n, den: 1)
@@ -39,7 +39,7 @@ add :: fn(T: type, a, b: Ratio(T)) -> Invalid!Ratio(T) where Int(T), Neg(T) {
     right := b.num *? (a.den / g) or return !.Overflow;
     n := left +? right or return !.Overflow;
     d := (a.den / g) *? b.den or return !.Overflow;
-    return try make_ratio(n, d)
+    try make_ratio(n, d)
 }
 
 mul :: fn(T: type, a, b: Ratio(T)) -> Invalid!Ratio(T) where Int(T), Neg(T) {
@@ -48,19 +48,17 @@ mul :: fn(T: type, a, b: Ratio(T)) -> Invalid!Ratio(T) where Int(T), Neg(T) {
     g2 := gcd(b.num.abs(), a.den);
     n := (a.num / g1) *? (b.num / g2) or return !.Overflow;
     d := (a.den / g2) *? (b.den / g1) or return !.Overflow;
-    return try make_ratio(n, d)
+    try make_ratio(n, d)
 }
 
-recip :: fn(T: type, a: Ratio(T)) -> Invalid!Ratio(T) where Int(T), Neg(T) {
-    return try make_ratio(a.den, a.num)
-}
+recip :: fn(T: type, a: Ratio(T)) -> Invalid!Ratio(T) where Int(T), Neg(T) =>
+    try make_ratio(a.den, a.num)
 
 neg :: fn(T: type, a: Ratio(T)) -> Ratio(T) where Neg(T) => Ratio(T)(num: -a.num, den: a.den)
 
 // Compares by cross-multiplying in 128 bits, which cannot overflow for 64-bit parts.
-less :: fn(T: type, a, b: Ratio(T)) -> bool where Int(T), Neg(T) {
-    return a.num.to(i128) * b.den.to(i128) < b.num.to(i128) * a.den.to(i128)
-}
+less :: fn(T: type, a, b: Ratio(T)) -> bool where Int(T), Neg(T) =>
+    a.num.to(i128) * b.den.to(i128) < b.num.to(i128) * a.den.to(i128)
 
 to_f64 :: fn(T: type, a: Ratio(T)) -> f64 where Int(T) => a.num.to(f64) / a.den.to(f64)
 
@@ -85,7 +83,7 @@ continued_fraction :: fn(n, d: i64, out: []i64) -> usize {
         x = y;
         y = t
     }
-    return k
+    k
 }
 
 // Convergents h/k of a continued fraction.
@@ -103,7 +101,7 @@ convergent :: fn(terms: []const i64, upto: usize) -> Ratio(i64) {
         k0 = k1;
         k1 = k2
     }
-    return Ratio(i64)(num: h1, den: k1)
+    Ratio(i64)(num: h1, den: k1)
 }
 
 main :: fn() needs Out {
@@ -179,7 +177,7 @@ main :: fn() needs Out {
     // pi from a double: its continued fraction gives the famous 22/7, 333/106, 355/113.
     // 3.14159265358979323846 approximated by 31415926535897932 / 10^16 (exact integer arithmetic).
     pterms: [12]i64 = ---;
-    pn := continued_fraction(31415926535897932, 10000000000000000, pterms[..]);
+    _ = continued_fraction(31415926535897932, 10000000000000000, pterms[..]);
     print("pi = {}\n", pterms[0..8]);
     print("pi convergents:");
     for i in 0..6 {

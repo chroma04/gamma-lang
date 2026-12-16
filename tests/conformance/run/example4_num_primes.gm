@@ -31,12 +31,12 @@ build_sieve :: fn(s: ^Sieve) {
 count_primes :: fn(s: ^const Sieve) -> u32 {
     composites: u32 = 0;
     for w in s.bits { composites += @popcount(w) }
-    return (LIMIT + 1).to(u32) - composites
+    (LIMIT + 1).to(u32) - composites
 }
 
 mulmod :: fn(a, b, m: u64) -> u64 {
     wide := u128(a) * u128(b);
-    return (wide % u128(m)).to(u64)
+    (wide % u128(m)).to(u64)
 }
 
 powmod :: fn(base, exp, m: u64) -> u64 {
@@ -48,7 +48,7 @@ powmod :: fn(base, exp, m: u64) -> u64 {
         b = mulmod(b, b, m);
         e >>= 1
     }
-    return result
+    result
 }
 
 // Deterministic for all u64 with these twelve bases.
@@ -77,7 +77,7 @@ is_prime :: fn(n: u64) -> bool {
         }
         if composite { return false }
     }
-    return true
+    true
 }
 
 gcd :: fn(a, b: u64) -> u64 {
@@ -88,7 +88,7 @@ gcd :: fn(a, b: u64) -> u64 {
         x = y;
         y = t
     }
-    return x
+    x
 }
 
 // Pollard's rho with f(x) = x^2 + c; returns a non-trivial factor of a composite n.
@@ -103,7 +103,7 @@ rho :: fn(n: u64) -> u64 {
             x = (mulmod(x, x, n) + c) % n;
             y = (mulmod(y, y, n) + c) % n;
             y = (mulmod(y, y, n) + c) % n;
-            diff := if x > y { x - y } else { y - x };
+            diff := if x > y => x - y else y - x;
             d = gcd(diff, n)
         }
         if d is not n { return d }
@@ -132,7 +132,7 @@ factor :: fn(n: u64, out: []u64) -> usize {
         sp += 2
     }
     out[..k].sort();
-    return k
+    k
 }
 
 isqrt64 :: fn(n: u64) -> u64 {
@@ -171,7 +171,7 @@ totient :: fn(n: u32) -> u32 {
         p += 1
     }
     if m > 1 { result -= result / m }
-    return result
+    result
 }
 
 main :: fn() needs Out {

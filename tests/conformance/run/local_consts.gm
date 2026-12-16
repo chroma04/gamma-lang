@@ -4,7 +4,7 @@ square :: fn(x: i32) -> i32 => x * x
 table :: fn(n: u32) -> [8]u32 {
     t := [8]u32(..0);
     for i in 0..8 { t[i] = u32(i) * n }
-    return t
+    t
 }
 apply :: fn(f: ^fn(x: i32) -> i32, v: i32) -> i32 => f(v)
 main :: fn() needs Out {

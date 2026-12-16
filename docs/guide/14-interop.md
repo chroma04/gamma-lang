@@ -45,7 +45,7 @@ libc :: foreign "c" {
 
 div_demo :: fn() -> c.c_int {
     d := libc.div(17, 5);     // d.quot is 3, d.rem is 2
-    return d.quot + d.rem
+    d.quot + d.rem
 }
 ```
 
@@ -85,9 +85,7 @@ Narrowing at the boundary is never implicit. A Gamma `usize` length does not bec
 ```gamma
 c :: import "std/c"
 
-c_len :: fn(n: usize) -> c.c_uint {
-    return n.checked(c.c_uint) or trap("length does not fit")
-}
+c_len :: fn(n: usize) -> c.c_uint => n.checked(c.c_uint) or trap("length does not fit")
 ```
 
 (`T(x)` checks the *type's* range, never a proven value range, so whether a conversion is legal never depends on how clever the compiler's analysis is. Use `to`, `wrap`, `checked` or `sat`, as in [chapter 4](04-types.md).)
@@ -134,7 +132,7 @@ checksum :: fn(data: [^]const u8, len: usize) -> u32 {
     for i in 0..len {
         sum = sum +% u32(data[i])       // unchecked many-pointer indexing: C vouches for len
     }
-    return sum
+    sum
 }
 ```
 
@@ -206,7 +204,7 @@ Mode :: #bits(u16) struct {
 
 mode_demo :: fn() -> u16 {
     m := Mode(read: true, write: true, exec: false, kind: 3);
-    return u16(m)                       // 27: bits 0 and 1, and 3 in bits 3 to 6
+    u16(m)                              // 27: bits 0 and 1, and 3 in bits 3 to 6
 }
 ```
 
@@ -224,7 +222,7 @@ Word :: union {
 
 float_bits :: fn(x: f32) -> u32 {
     w := Word(as_f32: x);
-    return w.as_u32
+    w.as_u32
 }
 ```
 
@@ -239,7 +237,7 @@ Top-level bindings are immutable. Mutable static storage exists only through `#g
 
 next_request :: fn() -> u32 needs Sys {
     request_count += 1;
-    return request_count
+    request_count
 }
 ```
 
@@ -264,7 +262,7 @@ Atomics do not require `Sys`; they are memory operations on memory the function 
 
 ```gamma
 increment :: fn(counter: ^u32) -> u32 {
-    return @atomic_add(counter, 1, .SeqCst)         // returns the previous value
+    @atomic_add(counter, 1, .SeqCst)                // returns the previous value
 }
 
 lock :: fn(flag: ^u32) {
@@ -285,11 +283,11 @@ Note that `@atomic_cas` reports *success* as `null` and failure as the value it 
 Memory-mapped I/O needs loads and stores that the compiler may not elide, merge or reorder. `@volatile_load(p)` and `@volatile_store(p, v)` do that; `p` points to an integer, float, pointer or `#bits` type. Both perform `Sys`. Getting a pointer from a hardware address is `n.to_ptr(P)`, which gives a `?P` that is `null` for address 0:
 
 ```gamma
-UART_BASE :: usize(0x1000_0000)
+UART_BASE: usize : 0x1000_0000
 
 uart_ready :: fn() -> bool needs Sys {
     status := UART_BASE.to_ptr(^const u32) or return false;
-    return @volatile_load(status) & 1 is 1
+    @volatile_load(status) & 1 is 1
 }
 
 uart_write :: fn(byte: u8) needs Sys {
@@ -304,7 +302,7 @@ uart_write :: fn(byte: u8) needs Sys {
 add :: fn(a, b: u32) -> u32 needs Sys {
     r := a;
     @asm("addl %1, %0", ("+r", &r), ("r", b), "cc");  // x86-64
-    return r
+    r
 }
 
 barrier :: fn() needs Sys => @asm("", (), (), "memory")

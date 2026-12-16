@@ -29,7 +29,7 @@ number :: fn(p: ^Pnm) -> Error!usize {
         p.pos += 1
     }
     if p.pos is start { return !.Malformed(start) }
-    return n
+    n
 }
 
 /// Decodes a Netpbm file: PBM (`P1`, `P4`), PGM (`P2`, `P5`) or PPM (`P3`, `P6`), with any
@@ -47,7 +47,7 @@ pub read_netpbm :: fn(data: []const u8) -> Error!Image needs Alloc {
         maxval = try number(&p);
         if maxval is 0 or maxval > 65535 { return !.Malformed(at) }
     }
-    channels: usize = if kind is 3 or kind is 6 { 3 } else { 1 };
+    channels: usize = if kind is 3 or kind is 6 => 3 else 1;
     // Raw formats: exactly one whitespace byte before the samples.
     if kind >= 4 {
         if p.pos >= data.len or data[p.pos] not in [_]u8(' ', '\t', '\n', '\r', 0x0b, 0x0c)[..] { return !.Malformed(p.pos) }
@@ -59,9 +59,9 @@ pub read_netpbm :: fn(data: []const u8) -> Error!Image needs Alloc {
     // platform.
     pixels := width *? height or return !.Malformed(data.len);
     wide := maxval > 255;
-    sample_bytes: usize = if wide { 2 } else { 1 };
+    sample_bytes: usize = if wide => 2 else 1;
     stride := (width + 7) / 8;
-    need := (if kind is 4 { stride *? height } else { pixels *? channels *? (if kind >= 5 { sample_bytes } else { 1 }) }) or return !.Malformed(data.len);
+    need := (if kind is 4 => stride *? height else pixels *? channels *? (if kind >= 5 => sample_bytes else 1)) or return !.Malformed(data.len);
     if data.len - p.pos < need { return !.Malformed(data.len) }
     img := try new(width, height);
     errdefer img.deinit();
@@ -69,7 +69,7 @@ pub read_netpbm :: fn(data: []const u8) -> Error!Image needs Alloc {
         for y in 0..height {
             for x in 0..width {
                 bit := (data[p.pos + y * stride + x / 8] >> (7 - (x % 8).wrap(u32))) & 1;
-                img.pixels[y * width + x] = if bit is 1 { BLACK } else { WHITE }
+                img.pixels[y * width + x] = if bit is 1 => BLACK else WHITE
             }
         }
         return img
@@ -89,54 +89,52 @@ pub read_netpbm :: fn(data: []const u8) -> Error!Image needs Alloc {
                 v = try number(&p);
                 if v > maxval { return !.Malformed(at) }
             } else {
-                v = if wide { (usize(data[p.pos]) << 8) | usize(data[p.pos + 1]) } else { usize(data[p.pos]) };
+                v = if wide => (usize(data[p.pos]) << 8) | usize(data[p.pos + 1]) else usize(data[p.pos]);
                 if v > maxval { return !.Malformed(p.pos) }
                 p.pos += sample_bytes
             }
             if kind is 1 {
                 // PBM: 1 is black.
-                s[c] = if v is 1 { 0 } else { 255 }
+                s[c] = if v is 1 => 0 else 255
             } else {
                 s[c] = ((v * 255 + maxval / 2) / maxval).to(u8)
             }
         }
-        img.pixels[i] = if channels is 3 { rgb(s[0], s[1], s[2]) } else { rgb(s[0], s[0], s[0]) }
+        img.pixels[i] = if channels is 3 => rgb(s[0], s[1], s[2]) else rgb(s[0], s[0], s[0])
     }
-    return img
+    img
 }
 
 /// Appends the image as a PPM file (color, 8 bits per sample) to `out`: raw (`P6`), or
 /// plain text (`P3`) if `plain`. Alpha is dropped.
 pub write_ppm :: fn(img: ^const Image, out: ^List(u8), plain: bool = false) needs Alloc {
-    out.write("P{}\n{} {}\n255\n", if plain { 3 } else { 6 }, img.width, img.height);
+    out.write("P{}\n{} {}\n255\n", if plain => 3 else 6, img.width, img.height);
     for y in 0..img.height {
         for x in 0..img.width {
             p := img.pixels[y * img.width + x];
             if plain {
-                out.write("{}{} {} {}", if x > 0 { " " } else { "" }, p.r, p.g, p.b)
+                out.write("{}{} {} {}", if x > 0 => " " else "", p.r, p.g, p.b)
             } else {
                 out.extend([_]u8(p.r, p.g, p.b))
             }
         }
         if plain { out.push('\n') }
     }
-    return
 }
 
 /// Appends the image as a PGM file (gray, 8 bits per sample: each pixel's `luma`) to
 /// `out`: raw (`P5`), or plain text (`P2`) if `plain`. Alpha is dropped.
 pub write_pgm :: fn(img: ^const Image, out: ^List(u8), plain: bool = false) needs Alloc {
-    out.write("P{}\n{} {}\n255\n", if plain { 2 } else { 5 }, img.width, img.height);
+    out.write("P{}\n{} {}\n255\n", if plain => 2 else 5, img.width, img.height);
     for y in 0..img.height {
         for x in 0..img.width {
             v := luma(img.pixels[y * img.width + x]);
             if plain {
-                out.write("{}{}", if x > 0 { " " } else { "" }, v)
+                out.write("{}{}", if x > 0 => " " else "", v)
             } else {
                 out.push(v)
             }
         }
         if plain { out.push('\n') }
     }
-    return
 }

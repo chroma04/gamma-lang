@@ -14,7 +14,7 @@ syntax :: import "gammac/syntax"
 pub escape :: fn(s: string) -> string needs Alloc {
     out := list(u8);
     push_escaped(&out, s);
-    return out.items
+    out.items
 }
 
 /// Appends `s` to `out`, escaped.
@@ -66,20 +66,20 @@ pub unescape :: fn(s: string) -> string needs Alloc {
         out.push(s[i]);
         i += 1
     }
-    return out.items
+    out.items
 }
 
 /// Whether `i` is a position between two characters of `s` (or at either end).
 is_char_boundary :: fn(s: string, i: usize) -> bool {
     if i > s.len { return false }
-    return i is s.len or (s[i] & 0xC0) is not 0x80
+    i is s.len or (s[i] & 0xC0) is not 0x80
 }
 
 /// Highlights Gamma source as HTML (the inside of a `<code>` element).
 pub highlight :: fn(src: string) -> string needs Alloc {
     out := list(u8);
     write_highlighted(&out, src);
-    return out.items
+    out.items
 }
 
 /// Appends the highlighted `src` to `out`.
@@ -116,7 +116,7 @@ pub write_highlighted :: fn(out: ^List(u8), src: string) needs Alloc {
 /// The CSS class of token `i`, if it has one.
 class :: fn(src: string, tokens: []const syntax.Token, i: usize) -> ?string {
     tok := tokens[i];
-    return match tok.kind {
+    match tok.kind {
         .Keyword(_) => "k",
         .Ident(name) => if name in ("const", "on", "where", "test") or is_contextual_keyword(tokens, i, name) {
             "k"
@@ -141,7 +141,7 @@ class :: fn(src: string, tokens: []const syntax.Token, i: usize) -> ?string {
 is_contextual_keyword :: fn(tokens: []const syntax.Token, i: usize, name: string) -> bool {
     next := tokens.get(i + 1) or return false;
     if i > 0 and tokens[i - 1].kind is .Punct(.Dot) { return false }
-    return match name {
+    match name {
         "needs" => next.kind is .Ident(_) or next.kind is .Keyword(.Not),
         "handler" => next.kind is .Ident(_) or (next.kind is .Punct(.LParen) and (i is 0 or tokens[i - 1].kind in (.Punct(.RBrace), .Punct(.Semi), .Punct(.LBrace)))),
         "foreign" => next.kind is .Str(_),
@@ -157,7 +157,7 @@ is_function_name :: fn(tokens: []const syntax.Token, i: usize) -> bool {
         third := tokens.get(i + 2) or return false;
         return third.kind is .Keyword(.Fn)
     }
-    return false
+    false
 }
 
 /// Emits the text between tokens: whitespace as is, comments wrapped in `<span class="c">`.
@@ -167,7 +167,7 @@ gap :: fn(out: ^List(u8), text: string) needs Alloc {
         line := str.find(rest, "//");
         block := str.find(rest, "/*");
         start := if line is not null and block is not null {
-            if line? < block? { line? } else { block? }
+            if line? < block? => line? else block?
         } else if line is not null {
             line?
         } else {
@@ -207,7 +207,7 @@ block_len :: fn(s: string) -> usize {
             i += 1
         }
     }
-    return s.len
+    s.len
 }
 
 with_arena :: fn(body: fn() needs Alloc) needs Alloc {
@@ -229,7 +229,7 @@ plain :: fn(html: string) -> string needs Alloc {
             out.push(c)
         }
     }
-    return unescape(out.items)
+    unescape(out.items)
 }
 
 test "classes" {

@@ -169,7 +169,7 @@ Fail :: effect {
 
 digit :: fn(c: u8) -> u32 needs Fail {
     if c not in '0'..='9' { Fail.fail("not a digit") }
-    return u32(c - '0')
+    u32(c - '0')
 }
 
 sum_digits :: fn(s: string) -> ?u32 {
@@ -185,7 +185,7 @@ sum_digits :: fn(s: string) -> ?u32 {
         for c in bytes(s) { total += digit(c) }
     }
     if ok { return total }
-    return null
+    null
 }
 
 fail_demo :: fn() needs Out {
@@ -302,7 +302,7 @@ count_output :: fn(body: fn() needs Out) -> usize {
         write(chunk) => { total += chunk.len }
     };
     with counter { body() }
-    return total
+    total
 }
 
 measure_demo :: fn() needs Out {

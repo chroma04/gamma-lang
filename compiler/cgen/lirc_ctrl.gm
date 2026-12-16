@@ -84,7 +84,7 @@ has_defer :: fn(insts: []const lir.Inst) -> bool {
     for x in insts {
         if x.op is .Defer(_) { return true }
     }
-    return false
+    false
 }
 
 /// A jump to the end of LIR block `l`: through the ladder if it crosses deferred statements.
@@ -199,7 +199,7 @@ lc_outline_body :: fn(c: ^LirC, l: u32, tl: u32, body: []const lir.Inst) -> Unsu
         // The body belongs to the frame of the enclosing function, whose record the
         // driver's chain ends with: its record stands in for that one.
         if fg.g.opts.debug {
-            fname := if n? := fg.g.prog.backtrace_name(fg.fid) { c_string(n) } else { "NULL" };
+            fname := if n? := fg.g.prog.backtrace_name(fg.fid) => c_string(n) else "NULL";
             fg.linef("gm_bt B = {{ gm_bt_top ? gm_bt_top->prev : NULL, {}, NULL, 0, 0 }}; gm_bt_top = &B;", fname)
         }
         fg.out.extend("#define F (*gm_Fp)\n");
@@ -236,7 +236,7 @@ lc_outline_body :: fn(c: ^LirC, l: u32, tl: u32, body: []const lir.Inst) -> Unsu
     t := try text;
     fg.g.protos.write("static void {}(gm_fiber *fb);\n", name);
     fg.g.bodies.extend(t);
-    return name
+    name
 }
 
 /// The single handler a `with` installs: either a handler literal/value or a single
@@ -262,7 +262,7 @@ single_handler :: fn(install: []const lir.Inst) -> ?SingleHandler {
             }
         }
     }
-    return if n is 1 { found } else { null }
+    if n is 1 => found else null
 }
 
 /// Whether the one handler of `install` runs with the installing `with`'s enclosing
@@ -276,7 +276,7 @@ lit_install :: fn(install: []const lir.Inst) -> bool {
             _ => {}
         }
     }
-    return false
+    false
 }
 
 /// The call of a named function that the body of a `with` ends with, if it does: only the
@@ -292,5 +292,5 @@ spec_candidate :: fn(body: []const lir.Inst) -> ?^const lir.Inst {
             _ => return null,
         }
     }
-    return null
+    null
 }

@@ -7,7 +7,7 @@ thread :: import "std/thread"
 #global shared: u32 = 0
 
 bump :: fn(arg: ^u32) needs Sys {
-    for i in 0..5 { mine += 1 }
+    for _ in 0..5 { mine += 1 }
     _ = @atomic_add(&shared, mine, .Relaxed)
 }
 

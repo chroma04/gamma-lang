@@ -6,8 +6,8 @@ fill_list :: fn(n: u32) -> u32 needs Alloc {
     defer l.deinit();
     for i in 0..n { l.push(i * i) }
     total: u32 = 0;
-    for x in l.items { total += x }
-    return total
+    for x in l { total += x }
+    total
 }
 
 main :: fn() needs Out + Alloc {

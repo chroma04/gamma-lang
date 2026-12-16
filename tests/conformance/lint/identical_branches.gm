@@ -19,6 +19,6 @@ main :: fn() needs Out {
     } else {
         bye()
     }
-    v := if n > 1 { 5 } else { 5 }; //~ WARNING [identical-branches]
+    v := if n > 1 => 5 else 5;      //~ WARNING [identical-branches]
     print("{}\n", v)
 }

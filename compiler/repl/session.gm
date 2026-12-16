@@ -68,7 +68,7 @@ prepare :: fn(s: ^sema.Sema, m: usize, c: ^Compiled) -> ?^sema.Prog needs Alloc 
     roots := [1]u32(entry);
     if not check.prepare_codegen(s, roots[..]) { return null }
     c.entry = entry;
-    return new(sema.prog(s))
+    new(sema.prog(s))
 }
 
 /// The diagnostics of `c` as `render_region` shows them.
@@ -94,10 +94,10 @@ run :: fn(c: ^const Compiled, mode: driver.Mode, replayed: bool) -> bool needs A
     flt := interp.filter(SENTINEL, replayed);
     args := [1]string("repl");
     match interp.run_entry(p, c.entry, imode, args[..], &flt) {
-        .Exit(code) => return code is 0,
+        .Exit(code) => code is 0,
         .Trap(t) => {
             Err.write(trap_report(c, t));
-            return false
+            false
         }
     }
 }

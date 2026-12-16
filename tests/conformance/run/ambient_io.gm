@@ -14,7 +14,7 @@ count_lines :: fn() -> IoError!struct { lines: usize, bytes: usize } needs In {
             if b is '\n' { lines += 1 }
         }
     }
-    return (lines: lines, bytes: bytes)
+    (lines: lines, bytes: bytes)
 }
 
 main :: fn() -> IoError!() needs Out + In + Clock + Rand {

@@ -3,12 +3,12 @@
 // --- Compression ---------------------------------------------------------------------
 
 // The window: how far back a match may reach.
-WSIZE :: usize(32768)
+WSIZE: usize : 32768
 
-HASH_BITS :: u32(15)
+HASH_BITS: u32 : 15
 
 // Symbols per block: a block ends after this many, so its codes follow the data.
-BLOCK_SYMBOLS :: usize(16384)
+BLOCK_SYMBOLS: usize : 16384
 
 // How hard each level looks for matches (zlib's configuration table): a match this long
 // is good enough to search less for a better one, short enough to try a lazy match
@@ -45,12 +45,12 @@ LEN_SYM :: len_sym_table()
 len_sym_table :: fn() -> [259]u8 {
     t: [259]u8 = [259]u8(..0);
     for s in 0..29 {
-        top := if s is 28 { 259 } else { usize(LEN_BASE[s]) + (usize(1) << LEN_EXTRA[s]) };
+        top := if s is 28 => 259 else usize(LEN_BASE[s]) + (usize(1) << LEN_EXTRA[s]);
         for l in usize(LEN_BASE[s])..top {
             if s < 28 or l is 258 { t[l] = s.wrap(u8) }
         }
     }
-    return t
+    t
 }
 
 // The distance symbol of distances 1..256 (index d - 1), and of longer ones (index
@@ -66,12 +66,12 @@ dist_sym_table :: fn(shift: u32) -> [256]u8 {
         while s + 1 < 30 and usize(DIST_BASE[s + 1]) <= d { s += 1 }
         t[i] = s.wrap(u8)
     }
-    return t
+    t
 }
 
 dist_sym :: fn(d: usize) -> usize {
     if d <= 256 { return usize(DIST_SYM_LO[d - 1]) }
-    return usize(DIST_SYM_HI[(d - 1) >> 7])
+    usize(DIST_SYM_HI[(d - 1) >> 7])
 }
 
 // The bit writer and the matcher's state.
@@ -98,18 +98,16 @@ put :: fn(d: ^Deflater, value: u32, n: u32) needs Alloc {
         d.bits >>= 8;
         d.nbits -= 8
     }
-    return
 }
 
 // Pads to a byte boundary with zero bits.
 flush_bits :: fn(d: ^Deflater) needs Alloc {
     if d.nbits > 0 { put(d, 0, 8 - d.nbits) }
-    return
 }
 
 hash3 :: fn(b: []const u8, i: usize) -> usize {
     v := (u32(b[i]) << 16) | (u32(b[i + 1]) << 8) | u32(b[i + 2]);
-    return usize((v *% 2654435761) >> (32 - HASH_BITS))
+    usize((v *% 2654435761) >> (32 - HASH_BITS))
 }
 
 // Records position `i` in the hash chains.
@@ -125,8 +123,8 @@ insert :: fn(d: ^Deflater, i: usize) {
 longest :: fn(d: ^const Deflater, i: usize, shorter: usize) -> struct { len: usize, dist: usize } {
     b := d.data;
     if i + 3 > b.len { return (len: 0, dist: 0) }
-    most := if b.len - i < 258 { b.len - i } else { 258 };
-    best := if shorter < 2 { 2 } else { shorter };
+    most := if b.len - i < 258 => b.len - i else 258;
+    best := if shorter < 2 => 2 else shorter;
     if best >= most { return (len: 0, dist: 0) }
     best_dist: usize = 0;
     chain := d.effort.chain;
@@ -151,19 +149,17 @@ longest :: fn(d: ^const Deflater, i: usize, shorter: usize) -> struct { len: usi
     }
     // A short match far back costs more than its literals.
     if best_dist is 0 or (best is 3 and best_dist > 4096) { return (len: 0, dist: 0) }
-    return (len: best, dist: best_dist)
+    (len: best, dist: best_dist)
 }
 
 literal :: fn(d: ^Deflater, i: usize) needs Alloc {
     d.syms.push(Sym(len: 0, val: u16(d.data[i])));
     if d.syms.len >= BLOCK_SYMBOLS { end_block(d, i + 1, false) }
-    return
 }
 
 match_at :: fn(d: ^Deflater, end: usize, len, dist: usize) needs Alloc {
     d.syms.push(Sym(len: len.wrap(u16), val: dist.wrap(u16)));
     if d.syms.len >= BLOCK_SYMBOLS { end_block(d, end, false) }
-    return
 }
 
 // Finds the matches of the whole input, lazily (a match is taken only if the next
@@ -190,7 +186,7 @@ lz77 :: fn(d: ^Deflater, level: u8) needs Alloc {
     prev_dist: usize = 0;
     pending := false;
     while i < n {
-        m := if prev_len < d.effort.lazy { longest(d, i, prev_len) } else { (len: usize(0), dist: usize(0)) };
+        m := if prev_len < d.effort.lazy => longest(d, i, prev_len) else (len: usize(0), dist: usize(0));
         insert(d, i);
         if prev_len >= 3 and m.len <= prev_len {
             // The match starting at i - 1 wins.
@@ -209,7 +205,6 @@ lz77 :: fn(d: ^Deflater, level: u8) needs Alloc {
         }
     }
     if pending { literal(d, n - 1) }
-    return
 }
 
 // Code lengths for symbols with the frequencies `freq`, at most `max` bits long: a
@@ -336,7 +331,7 @@ rle :: fn(lengths: []const u8, syms: []u16) -> usize {
         i += run;
         if l is 0 {
             while run >= 11 {
-                r := if run > 138 { 138 } else { run };
+                r := if run > 138 => 138 else run;
                 syms[n] = 18 | ((r - 11).wrap(u16) << 8);
                 n += 1;
                 run -= r
@@ -351,7 +346,7 @@ rle :: fn(lengths: []const u8, syms: []u16) -> usize {
             n += 1;
             run -= 1;
             while run >= 3 {
-                r := if run > 6 { 6 } else { run };
+                r := if run > 6 => 6 else run;
                 syms[n] = 16 | ((r - 3).wrap(u16) << 8);
                 n += 1;
                 run -= r
@@ -362,7 +357,7 @@ rle :: fn(lengths: []const u8, syms: []u16) -> usize {
             n += 1
         }
     }
-    return n
+    n
 }
 
 CLEN_EXTRA :: [19]u32(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 7)
@@ -411,7 +406,7 @@ end_block :: fn(d: ^Deflater, end: usize, last: bool) needs Alloc {
     fix_bits: u64 = 3 + extra;
     for s in 0..286 {
         dyn_bits += u64(lfreq[s]) * u64(llen[s]);
-        fixed := if s < 144 { 8 } else if s < 256 { 9 } else if s < 280 { 7 } else { 8 };
+        fixed := if s < 144 => 8 else if s < 256 => 9 else if s < 280 => 7 else 8;
         fix_bits += u64(lfreq[s]) * u64(fixed)
     }
     for s in 0..30 {
@@ -419,13 +414,13 @@ end_block :: fn(d: ^Deflater, end: usize, last: bool) needs Alloc {
         fix_bits += u64(dfreq[s]) * 5
     }
     raw := end - d.block_start;
-    chunks := if raw is 0 { 1 } else { (raw + 65534) / 65535 };
+    chunks := if raw is 0 => 1 else (raw + 65534) / 65535;
     stored_bits := u64(raw) * 8 + u64(chunks) * 40 + 8;
 
     if stored_bits <= dyn_bits and stored_bits <= fix_bits {
         stored(d, d.data[d.block_start..end], last)
     } else if fix_bits <= dyn_bits {
-        put(d, if last { 1 } else { 0 }, 1);
+        put(d, if last => 1 else 0, 1);
         put(d, 1, 2);
         flen: [288]u8 = ---;
         for s in 0..144 { flen[s] = 8 }
@@ -436,7 +431,7 @@ end_block :: fn(d: ^Deflater, end: usize, last: bool) needs Alloc {
         // All 288 lengths: the two unused symbols still take part in the canonical codes.
         write_symbols(d, flen[..], fd[..])
     } else {
-        put(d, if last { 1 } else { 0 }, 1);
+        put(d, if last => 1 else 0, 1);
         put(d, 2, 2);
         put(d, (nlit - 257).wrap(u32), 5);
         put(d, (ndist - 1).wrap(u32), 5);
@@ -452,8 +447,7 @@ end_block :: fn(d: ^Deflater, end: usize, last: bool) needs Alloc {
         write_symbols(d, llen[..], dlen[..])
     }
     d.syms.clear();
-    d.block_start = end;
-    return
+    d.block_start = end
 }
 
 // Writes the pending symbols and the end of the block with the codes of these lengths.
@@ -477,17 +471,16 @@ write_symbols :: fn(d: ^Deflater, llen: []const u8, dlen: []const u8) needs Allo
         put(d, u32(dcode[ds]), u32(dlen[ds]));
         if DIST_EXTRA[ds] > 0 { put(d, (dist - usize(DIST_BASE[ds])).wrap(u32), u32(DIST_EXTRA[ds])) }
     }
-    put(d, u32(lcode[256]), u32(llen[256]));
-    return
+    put(d, u32(lcode[256]), u32(llen[256]))
 }
 
 // Writes `bytes` as stored blocks of at most 65535 bytes each.
 stored :: fn(d: ^Deflater, bytes: []const u8, last: bool) needs Alloc {
     i: usize = 0;
     while true {
-        n := if bytes.len - i > 65535 { 65535 } else { bytes.len - i };
+        n := if bytes.len - i > 65535 => 65535 else bytes.len - i;
         final := last and i + n is bytes.len;
-        put(d, if final { 1 } else { 0 }, 1);
+        put(d, if final => 1 else 0, 1);
         put(d, 0, 2);
         flush_bits(d);
         len := n.wrap(u32);
@@ -497,7 +490,6 @@ stored :: fn(d: ^Deflater, bytes: []const u8, last: bool) needs Alloc {
         i += n;
         if i is bytes.len { break }
     }
-    return
 }
 
 /// Compresses `data` into a raw DEFLATE stream appended to `out`, at `level` 0 to 9
@@ -518,14 +510,13 @@ pub deflate :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs Alloc {
     d.prev.fill(0);
     lz77(&d, level);
     end_block(&d, data.len, true);
-    flush_bits(&d);
-    return
+    flush_bits(&d)
 }
 
 /// Compresses `data` into a zlib stream appended to `out`, at `level` 0 to 9.
 pub zlib_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs Alloc {
     // The level hint of the header: fastest, fast, default or best.
-    hint: u32 = if level < 2 { 0 } else if level < 6 { 1 } else if level is 6 { 2 } else { 3 };
+    hint: u32 = if level < 2 => 0 else if level < 6 => 1 else if level is 6 => 2 else 3;
     cmf: u32 = 0x78;
     flg := hint << 6;
     flg += 31 - (cmf * 256 + flg) % 31;
@@ -534,13 +525,12 @@ pub zlib_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs A
     deflate(data, out, level);
     sum := adler32.checksum(data);
     for k in 0..4 { out.push((sum >> (24 - 8 * k.wrap(u32))).wrap(u8)) }
-    return
 }
 
 /// Compresses `data` into a gzip member appended to `out`, at `level` 0 to 9. The header
 /// has no name, comment or time.
 pub gzip_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs Alloc {
-    xfl: u8 = if level is 9 { 2 } else if level is 1 { 4 } else { 0 };
+    xfl: u8 = if level is 9 => 2 else if level is 1 => 4 else 0;
     // Magic, DEFLATE, no flags, no time, the level hint, and "unknown" for the OS.
     out.extend([_]u8(0x1f, 0x8b, 8, 0, 0, 0, 0, 0, xfl, 255));
     deflate(data, out, level);
@@ -548,5 +538,4 @@ pub gzip_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs A
     size := data.len.wrap(u32);
     for k in 0..4 { out.push((crc >> (8 * k.wrap(u32))).wrap(u8)) }
     for k in 0..4 { out.push((size >> (8 * k.wrap(u32))).wrap(u8)) }
-    return
 }

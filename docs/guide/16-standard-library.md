@@ -1010,7 +1010,6 @@ main :: fn() needs Alloc + Out {
 
     bad := "port = 80\nport = 81\n";
     if !e := toml.parse(bad) { print("{}\n", e) }
-    return
 }
 ```
 
@@ -1092,7 +1091,6 @@ main :: fn() -> big.ParseError!() needs Alloc + Out {
     print("quotient {}, remainder has {} bits\n", q.to_i64(), r.bit_len());
     print("x > y: {}, x as f64: {}\n", x.compare(y) > 0, x.to_f64());
     if !e := big.parse("12x4") { print("{}\n", e) }
-    return
 }
 ```
 
@@ -1115,8 +1113,7 @@ http :: import "std/http"
 term :: import "std/term"
 
 hello :: fn(req: http.Request, res: ^http.Response) needs Alloc {
-    res.body.write("hello, {}\n", req.query or "world");
-    return
+    res.body.write("hello, {}\n", req.query or "world")
 }
 
 serve :: fn() -> IoError!() needs Alloc + Net + Clock {

@@ -5,7 +5,7 @@
 next :: fn(i: u32) -> IoError!?string {
     if i is 0 { return !.NotFound }
     if i is 1 { return null }
-    return "line"
+    "line"
 }
 
 main :: fn() needs Out {
@@ -13,7 +13,7 @@ main :: fn() needs Out {
         r: ??string = next(i) or null;
         match r {
             null => print("{}: error\n", i),
-            inner? => if s? := inner { print("{}: {}\n", i, s) } else { print("{}: absent\n", i) }
+            inner? => if s? := inner => print("{}: {}\n", i, s) else print("{}: absent\n", i)
         }
     }
     for i in 0..3 {

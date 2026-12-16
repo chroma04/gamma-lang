@@ -1,7 +1,7 @@
 // The `?` flavors take optional operands, so `a *? b +? c` chains (§7.4.2).
 note :: fn(x: u8) -> u8 needs Out {
     print("evaluated {}\n", x);
-    return x
+    x
 }
 
 parse_u8 :: fn(s: string) -> ?u8 {
@@ -9,7 +9,7 @@ parse_u8 :: fn(s: string) -> ?u8 {
     for c in s {
         n = n *? 10 +? (c - '0') or return null
     }
-    return n
+    n
 }
 
 main :: fn() needs Out {

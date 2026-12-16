@@ -16,7 +16,7 @@ n :: fn(s: string) -> big.Int needs Alloc => big.parse(s)!
 ten_to :: fn(k: u32) -> big.Int needs Alloc {
     t := big.from_i64(10);
     t.pow(k);
-    return t
+    t
 }
 
 main :: fn() needs Alloc + Out {
@@ -149,7 +149,7 @@ long_division :: fn() needs Alloc + Out {
     x: u64 = 1;
     next :: fn() -> u64 {
         x = x *% 6364136223846793005 +% 1442695040888963407;
-        return match (x >> 61) % 4 {
+        match (x >> 61) % 4 {
             0 => 0,
             1 => 0xFFFF_FFFF_FFFF_FFFF,
             2 => 0x8000_0000_0000_0000,
@@ -164,7 +164,7 @@ long_division :: fn() needs Alloc + Out {
             z.add(big.from_u64(v))
         }
         if next() % 2 is 1 { z.neg() }
-        return z
+        z
     };
     checked := 0;
     failed := 0;

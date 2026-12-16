@@ -3,18 +3,18 @@ hm :: import "std/collections/hash_map"
 
 Line :: []const string
 
-lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' { c + 32 } else { c }
+lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' => c + 32 else c
 
 fold_hash :: fn(k: ^const string, seed: u64) -> u64 {
     h: u64 = seed;
     for c in bytes(k^) { h = (h ~ u64(lower(c))) *% 1099511628211 }
-    return h
+    h
 }
 
 fold_eq :: fn(a, b: ^const string) -> bool {
     if a^.len is not b^.len { return false }
     for i in 0..a^.len { if lower(a^[i]) is not lower(b^[i]) { return false } }
-    return true
+    true
 }
 
 Ctx :: struct {
@@ -33,12 +33,12 @@ cmd_add :: fn(ctx: ^Ctx, args: []const string) -> ?string needs Out {
         ctx.total += parse(a) or return "not a number"
     }
     print("total={}\n", ctx.total);
-    return null
+    null
 }
 
 cmd_reset :: fn(ctx: ^Ctx, args: []const string) -> ?string needs Out {
     ctx.total = 0;
-    return null
+    null
 }
 
 cmd_echo :: fn(ctx: ^Ctx, args: []const string) -> ?string needs Out {
@@ -47,24 +47,24 @@ cmd_echo :: fn(ctx: ^Ctx, args: []const string) -> ?string needs Out {
         print("{}", a)
     }
     print("\n");
-    return null
+    null
 }
 
 parse :: fn(s: string) -> ?i64 {
     if s.len is 0 { return null }
     neg := s[0] is '-';
     v: i64 = 0;
-    for c in bytes(if neg { s[1..] } else { s }) {
+    for c in bytes(if neg => s[1..] else s) {
         if c not in '0'..='9' { return null }
         v = v * 10 + i64(c - '0')
     }
-    return if neg { -v } else { v }
+    if neg => -v else v
 }
 
 largest_by :: fn(T: type, xs: []const T, better: fn(a, b: T) -> bool) -> ?T {
     best := xs.first() or return null;
     for x in xs[1..] { if better(x, best) { best = x } }
-    return best
+    best
 }
 
 main :: fn() needs Out + Alloc {
@@ -100,6 +100,5 @@ main :: fn() needs Out + Alloc {
     print("{}\n", largest_by(words[..], fn(a, b) => a.len > b.len));
     print("{}\n", largest_by(words[..], fn(a, b) => a < b));
     nums := [0]i32();
-    print("{}\n", largest_by(nums[..], fn(a, b) => a > b));
-    return ()
+    print("{}\n", largest_by(nums[..], fn(a, b) => a > b))
 }

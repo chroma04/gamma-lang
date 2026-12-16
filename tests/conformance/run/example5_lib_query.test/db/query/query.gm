@@ -5,15 +5,14 @@ pub Query :: struct(T: type) {
     limit: ?usize = null,
 }
 
-pub query :: fn(T: type) -> Query(T) needs Alloc {
-    return Query(T)(filters: list(^fn(row: ^const T) -> bool))
-}
+pub query :: fn(T: type) -> Query(T) needs Alloc =>
+    Query(T)(filters: list(^fn(row: ^const T) -> bool))
 
 pub deinit :: fn(T: type, q: ^Query(T)) { q.filters.deinit() }
 
 /// Adds a predicate; a row must satisfy all of them.
 pub filter :: fn(T: type, q: ^Query(T), pred: ^fn(row: ^const T) -> bool) needs Alloc {
-    return q.filters.push(pred)
+    q.filters.push(pred)
 }
 
 /// Rows come out in the order `less` defines (`less(a, b)`: a before b).
@@ -23,14 +22,14 @@ pub take :: fn(T: type, q: ^Query(T), n: usize) { q.limit = n }
 
 /// Whether `row` passes every predicate.
 pub accepts :: fn(T: type, q: ^const Query(T), row: ^const T) -> bool {
-    for f in q.filters.items {
+    for f in q.filters {
         if not f(row) { return false }
     }
-    return true
+    true
 }
 
 pub ordering :: fn(T: type, q: ^const Query(T)) -> ?^fn(a, b: ^const T) -> bool => q.order
 
 pub limit_of :: fn(T: type, q: ^const Query(T)) -> ?usize => q.limit
 
-pub predicate_count :: fn(T: type, q: ^const Query(T)) -> usize => q.filters.items.len
+pub predicate_count :: fn(T: type, q: ^const Query(T)) -> usize => q.filters.len

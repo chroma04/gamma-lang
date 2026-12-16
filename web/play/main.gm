@@ -97,7 +97,7 @@ run_input :: fn(p: ^Prepared) -> u8 needs Alloc + Clock + Env + Err + Fs + In + 
         eprint("gamma: the program is not valid UTF-8\n");
         return 2
     }
-    return run(p, string(text))
+    run(p, string(text))
 }
 
 /// Loads and checks the core library.
@@ -114,7 +114,7 @@ prepare :: fn() -> ^Prepared needs Alloc + Fs {
         check.install(s);
         s.resolve_ambient()
     }
-    return new(Prepared(sm: sm, diags: diags, l: l, s: s, opts: opts, ok: ok))
+    new(Prepared(sm: sm, diags: diags, l: l, s: s, opts: opts, ok: ok))
 }
 
 /// Checks the program `text` and runs it. Returns the exit status.
@@ -133,7 +133,7 @@ run :: fn(p: ^Prepared, text: string) -> u8 needs Alloc + Clock + Env + Err + Fs
     }
     if p.diags.has_errors() and status is 0 { status = 1 }
     render(p.sm, p.diags);
-    return status
+    status
 }
 
 /// Prints the diagnostics to standard error, in order, and empties the list.

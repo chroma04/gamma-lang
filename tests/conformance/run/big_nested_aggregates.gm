@@ -22,7 +22,7 @@ sum :: fn(g: Grid) -> i64 {
     for c in g.cells {
         s += i64(c.id) + c.pos.x + c.pos.y + c.vals[0] + c.vals[1] + c.vals[2]
     }
-    return s
+    s
 }
 
 // Reads its parameter while building the result (`g = rev(g)`).
@@ -33,9 +33,7 @@ rev :: fn(g: Grid) -> Grid =>
 via :: fn(p: ^const Grid) -> Grid =>
     Grid(n: p.n + 1, cells: [4]Cell(p.cells[1], p.cells[0], p.cells[3], p.cells[2]), last: V(x: p.n, y: p.last.x))
 
-again :: fn(p: ^const Grid) -> Grid {
-    return via(p)
-}
+again :: fn(p: ^const Grid) -> Grid => via(p)
 
 // Calls that read the destination while the result is built.
 peek :: fn(p: ^const Grid, i: usize) -> Cell => p.cells[i]
@@ -47,27 +45,26 @@ mix :: fn(k: i64) -> Grid {
     c := cell(k);
     d := c;
     d.pos.x = 77;
-    return Grid(n: c.pos.x + d.pos.x, cells: [4]Cell(c, cell(k + 1), d, Cell(id: 9, pos: c.pos, vals: c.vals)), last: d.pos)
+    Grid(n: c.pos.x + d.pos.x, cells: [4]Cell(c, cell(k + 1), d, Cell(id: 9, pos: c.pos, vals: c.vals)), last: d.pos)
 }
 
-pad :: fn(k: i64) -> Mixed {
-    return Mixed(p: P(a: 1, b: 70000 + k.to(u32)), f: Flags(lo: 3, hi: 12), c: cell(k), tail: 250)
-}
+pad :: fn(k: i64) -> Mixed =>
+    Mixed(p: P(a: 1, b: 70000 + k.to(u32)), f: Flags(lo: 3, hi: 12), c: cell(k), tail: 250)
 
 shape :: fn(k: i64) -> Shape {
     if k % 3 is 0 { return .Big(grid(k)) }
     if k % 3 is 1 { return .Pair(V(x: k, y: k + 1), V(x: -k, y: -k)) }
-    return .Small(k)
+    .Small(k)
 }
 
 Fail :: enum { Bad(i64) }
 find :: fn(k: i64) -> ?Grid {
     if k > 0 { return grid(k) }
-    return null
+    null
 }
 checked :: fn(k: i64) -> Fail!Grid {
     if k < 0 { return !Fail.Bad(k) }
-    return grid(k)
+    grid(k)
 }
 
 wrap :: fn(k: i64) -> Wrap => Wrap(tag: 7, shape: shape(k), mixed: pad(k))

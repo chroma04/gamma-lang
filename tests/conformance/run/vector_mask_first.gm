@@ -17,7 +17,7 @@ check2 :: fn() -> usize {
         last[2 - 1] = 1;
         if last.lanes_eq(V2(..1)).first() is not k { wrong += 1 }
     }
-    return wrong
+    wrong
 }
 
 V4 :: #simd [4]u8
@@ -35,7 +35,7 @@ check4 :: fn() -> usize {
         last[4 - 1] = 1;
         if last.lanes_eq(V4(..1)).first() is not k { wrong += 1 }
     }
-    return wrong
+    wrong
 }
 
 V8 :: #simd [8]u8
@@ -53,7 +53,7 @@ check8 :: fn() -> usize {
         last[8 - 1] = 1;
         if last.lanes_eq(V8(..1)).first() is not k { wrong += 1 }
     }
-    return wrong
+    wrong
 }
 
 V16 :: #simd [16]u8
@@ -71,7 +71,7 @@ check16 :: fn() -> usize {
         last[16 - 1] = 1;
         if last.lanes_eq(V16(..1)).first() is not k { wrong += 1 }
     }
-    return wrong
+    wrong
 }
 
 V32 :: #simd [32]u8
@@ -89,7 +89,7 @@ check32 :: fn() -> usize {
         last[32 - 1] = 1;
         if last.lanes_eq(V32(..1)).first() is not k { wrong += 1 }
     }
-    return wrong
+    wrong
 }
 
 V64 :: #simd [64]u8
@@ -107,7 +107,7 @@ check64 :: fn() -> usize {
         last[64 - 1] = 1;
         if last.lanes_eq(V64(..1)).first() is not k { wrong += 1 }
     }
-    return wrong
+    wrong
 }
 
 main :: fn() needs Out {

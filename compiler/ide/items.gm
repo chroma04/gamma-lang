@@ -54,7 +54,7 @@ params :: fn(w: ^Walker, ps: []const ast.Param, declare: bool) needs Alloc {
         if t? := p.ty {
             if .Ident(id) := t.kind { is_type = id.name is "type" }
         }
-        kind := if is_type { Kind.TypeParam } else if p.comptime { Kind.Const } else { Kind.Parameter };
+        kind := if is_type => Kind.TypeParam else if p.comptime => Kind.Const else Kind.Parameter;
         for n in p.names { w.declare(n, kind, n.span.hi) }
     }
 }
@@ -228,7 +228,7 @@ item :: fn(w: ^Walker, it: ^const ast.Item, out: ^List(DocSymbol)) needs Alloc {
         }
         .Test(t) => {
             w.block(&t.body);
-            word := if t.bench { "bench" } else { "test" };
+            word := if t.bench => "bench" else "test";
             out.push(DocSymbol(
                 name: str.format("{} \"{}\"", word, t.name.bytes),
                 kind: .Test,
@@ -335,5 +335,5 @@ first_file_of :: fn(w: ^Walker, m: usize) -> ?source.FileId needs Alloc {
     for i in 0..sm.files.len {
         if load.parent(sm.files[i].path) is dir { return i.to(u32) }
     }
-    return null
+    null
 }

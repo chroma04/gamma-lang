@@ -23,25 +23,25 @@ insert :: fn(K, V: type, t: ^Tree(K, V), key: K, value: V) -> bool needs Alloc w
             n.value = value;
             return false
         }
-        link = if key < n.key { &n.left } else { &n.right }
+        link = if key < n.key => &n.left else &n.right
     }
     link^ = new(T: Node(K, V), Node(K, V)(key: key, value: value));
     t.size += 1;
-    return true
+    true
 }
 
 find :: fn(K, V: type, t: ^const Tree(K, V), key: K) -> ?V where Ord(K) {
     cur := t.root;
     while n? := cur {
         if key is n.key { return n.value }
-        cur = if key < n.key { n.left } else { n.right }
+        cur = if key < n.key => n.left else n.right
     }
-    return null
+    null
 }
 
 height :: fn(K, V: type, n: ?^const Node(K, V)) -> u32 {
     p := n or return 0;
-    return 1 + height(p.left).max(height(p.right))
+    1 + height(p.left).max(height(p.right))
 }
 
 in_order :: fn(K, V: type, n: ?^const Node(K, V)) needs Yield((K, V)) {
@@ -58,7 +58,7 @@ entries :: fn(K, V: type, t: ^const Tree(K, V)) needs Yield((K, V)) {
 min_node :: fn(K, V: type, start: ^Node(K, V)) -> ^Node(K, V) {
     cur := start;
     while l? := cur.left { cur = l }
-    return cur
+    cur
 }
 
 // Removes `key`; returns whether it was present.
@@ -94,7 +94,7 @@ remove :: fn(K, V: type, t: ^Tree(K, V), key: K) -> bool needs Alloc where Ord(K
             t.size -= 1;
             return true
         }
-        link = if key < n.key { &n.left } else { &n.right }
+        link = if key < n.key => &n.left else &n.right
     }
 }
 
@@ -169,6 +169,5 @@ main :: fn() needs Out + Alloc {
     teach(&dog);
     teach(&dog);
     describe(&dog);
-    print("{} knows {} tricks; name via promotion: {}\n", dog.name, dog.tricks, dog.base.name);
-    return ()
+    print("{} knows {} tricks; name via promotion: {}\n", dog.name, dog.tricks, dog.base.name)
 }

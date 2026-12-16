@@ -17,7 +17,7 @@ show :: fn(v: V) needs Out {
 // Writes through the pointer before reading the value it was given.
 poke :: fn(p: ^V, v: V) -> f64 {
     p.x = 100.0;
-    return v.x
+    v.x
 }
 
 main :: fn() needs Out + Alloc {
@@ -43,6 +43,5 @@ main :: fn() needs Out + Alloc {
     destroy(g);
     // Out of bounds: traps before the call.
     j := 2;
-    show(a[j]);
-    return ()
+    show(a[j])
 }

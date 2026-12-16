@@ -61,7 +61,7 @@ all_documents :: fn(root: string) -> []string needs Alloc + Fs {
     out := list(string);
     out.extend(CHECKED_DOCS);
     library_files(root, "lib", &out);
-    return out.items
+    out.items
 }
 
 library_files :: fn(root, rel: string, out: ^List(string)) needs Alloc + Fs {
@@ -81,7 +81,7 @@ library_files :: fn(root, rel: string, out: ^List(string)) needs Alloc + Fs {
 document_text :: fn(root, doc: string) -> ?string needs Alloc + Fs {
     text := fs.read_all(kit.join(root, doc)) or return null;
     if not doc.ends_with(".gm") { return text }
-    return doc_comments(text) or null
+    doc_comments(text) or null
 }
 
 /// The doc comments of a source file as a Markdown document with the file's line numbers:
@@ -115,7 +115,7 @@ doc_comments :: fn(source: string) -> string!string needs Alloc {
         }
         out.push('\n')
     }
-    return out.items
+    out.items
 }
 
 doc_comment_documents :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -128,8 +128,7 @@ doc_comment_documents :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if doc_comments(bad) is not !_ { return !t.fail("accepted {}", kit.quote(bad)) }
     }
     // Indented continuation lines of a list item are not code.
-    _ = doc_comments("//! - item\n//!   more\n") or e => return !t.fail("{}", e);
-    return
+    _ = doc_comments("//! - item\n//!   more\n") or e => return !t.fail("{}", e)
 }
 
 Kind :: enum { Run, Library, Test, Error }
@@ -180,7 +179,7 @@ fences :: fn(text: string) -> string!List(Fence) needs Alloc {
         }
     }
     if is_open { return !str.format("line {}: unclosed code block", start) }
-    return out
+    out
 }
 
 /// The blocks of the document `doc` with text `text` that are checked.
@@ -226,14 +225,14 @@ blocks :: fn(doc, text: string) -> string!List(Block) needs Alloc {
             }
         }
         if kind is .Run and not declares_main(f.body) { kind = .Library }
-        prefix := if continued { string(libraries.items) } else { "" };
+        prefix := if continued => string(libraries.items) else "";
         if kind is .Library {
             libraries.extend(f.body);
             libraries.push('\n')
         }
         out.push(Block(name: name, kind: kind, code: f.body, expected: null, prefix: prefix))
     }
-    return out
+    out
 }
 
 /// Whether some line of `code` starts by declaring `main`.
@@ -241,7 +240,7 @@ declares_main :: fn(code: string) -> bool {
     for line in str.lines(code) {
         if line.starts_with("main ::") or line.starts_with("main:") { return true }
     }
-    return false
+    false
 }
 
 fence_parsing :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -261,8 +260,7 @@ fence_parsing :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     bs := blocks("d.md", "```gamma\nf :: fn() {}\n```\n\n```gamma\nmain :: fn() {}\n```\n\n```gamma continued\ng :: fn() { f() }\n```\n\n```gamma error continued\nh :: fn() { f(1) } // error: x\n```\n") or e => return !t.fail("{}", e);
     try t.check(bs.len is 4 and bs[0].kind is .Library and bs[1].kind is .Run and bs[2].kind is .Library and bs[3].kind is .Error, "{} blocks", bs.len);
     try t.expect_text("the prefix of a continued block", "f :: fn() {}\n\n", bs[2].prefix);
-    try t.expect_text("the prefix of the next one", "f :: fn() {}\n\ng :: fn() { f() }\n\n", bs[3].prefix);
-    return
+    try t.expect_text("the prefix of the next one", "f :: fn() {}\n\ng :: fn() { f() }\n\n", bs[3].prefix)
 }
 
 /// Every checked document has well-formed fences, block kinds and output blocks.
@@ -277,7 +275,6 @@ documents_are_well_formed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         }
     }
     if problems.len > 0 { return !t.fail("{}", string(problems.items)) }
-    return
 }
 
 /// The block `name` (`<document>:<line>`).
@@ -289,7 +286,7 @@ find_block :: fn(t: ^kit.T, name: string) -> kit.Fail!Block needs Alloc + Fs {
     for b in bs {
         if b.name is name { return b }
     }
-    return !t.fail("{} has no block {}", doc, name)
+    !t.fail("{} has no block {}", doc, name)
 }
 
 /// Checks one block, as its kind says.
@@ -320,7 +317,6 @@ doc_example :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if t.cfg.c { try check_lane(t, dir, &block, "[C back end]", [_]string("run", "--backend=c"), &problems) }
     }
     if problems.len > 0 { return !t.fail("{}", string(problems.items)) }
-    return
 }
 
 check_lane :: fn(t: ^kit.T, dir: string, block: ^const Block, lane: string, args: []const string, problems: ^List(u8)) -> kit.Fail!() needs kit.Run {
@@ -334,7 +330,6 @@ check_lane :: fn(t: ^kit.T, dir: string, block: ^const Block, lane: string, args
             problems.write("{} output differs.\nexpected:\n{}actual:\n{}\n", lane, expected, out.out)
         }
     }
-    return
 }
 
 /// `gamma args… example.gm`, run in `dir`.
@@ -342,7 +337,7 @@ gamma_in :: fn(t: ^kit.T, dir: string, args: []const string) -> kit.Command need
     c := t.gamma(args);
     c.arg("example.gm");
     c.dir = dir;
-    return c
+    c
 }
 
 /// `name` with everything but ASCII letters and digits replaced by `_`.
@@ -353,9 +348,9 @@ sanitize :: fn(name: string) -> string needs Alloc {
             'a'..='z' => 'A'..='Z' => '0'..='9' => true,
             _ => false,
         };
-        out.push(if keep { c } else { '_' })
+        out.push(if keep => c else '_')
     }
-    return out.items
+    out.items
 }
 
 /// Checks that the errors `gamma check` reports are exactly on the `// error:` lines.
@@ -396,5 +391,4 @@ check_error :: fn(t: ^kit.T, block: ^const Block, dir: string) -> kit.Fail!() ne
         if not found { problems.write("line {} is marked `// error:` but gets no error\n", m) }
     }
     if problems.len > 0 { return !t.fail("{}\ndiagnostics:\n{}", string(problems.items), out.err) }
-    return
 }

@@ -43,7 +43,9 @@ doing is shipped. Left, each with the reason it waits:
   threads/fibers (module docs say so).
 
 ## Open bugs
-- *(none known)*
+- **`pkg/archive_subdirectories_add_and_bad_archives` fails in the cloud container**, also on
+  untouched `main` (`fetch` accepts the `../../../etc/passwd` symlink archive); likely the
+  host's `tar`/root. Passes in CI.
 
 ## Allowed backend differences
 - `print("{}", bytes)` on `[]u8` writes raw bytes (§21.6.1).

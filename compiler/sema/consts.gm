@@ -22,7 +22,7 @@ const_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) -> 
         return t
     }
     s.unsupported(e.span, "this constant expression");
-    return null
+    null
 }
 
 /// Checks the default value `d` of a field of type `ty` of struct `adt`.
@@ -49,7 +49,7 @@ const_check :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) ->
         .Paren(inner) => return s.const_check(module, inner, expected),
         .Null => {
             t := expected or return null;
-            return if s.tys.kind(t) is .Optional(_) { t } else { null }
+            return if s.tys.kind(t) is .Optional(_) => t else null
         }
         .Bool(_) => return s.expect_bool(expected),
         .Str(lit) => {
@@ -62,7 +62,7 @@ const_check :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) ->
             if .Optional(inner) := s.tys.kind(t) { target_ = inner }
             u := s.union_variants(target_) or return null;
             for v in u.variants {
-                if v.name is id.name { return if v.payload is null { t } else { null } }
+                if v.name is id.name { return if v.payload is null => t else null }
             }
             return null
         }
@@ -95,7 +95,7 @@ const_check :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) ->
                     if v.name is name.name {
                         if v.payload is not null { return null }
                         x := expected or return t;
-                        return if x is t or s.tys.kind(x) is .Optional(t) { x } else { null }
+                        return if x is t or s.tys.kind(x) is .Optional(t) => x else null
                     }
                 }
                 return null
@@ -107,7 +107,7 @@ const_check :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) ->
     }
     t := expected or return null;
     if e.kind in (.Ident(_), .Field(_)) and s.fn_ref(module, e, t) is not null { return t }
-    return if s.untyped_fits(module, e, t) { t } else { null }
+    if s.untyped_fits(module, e, t) => t else null
 }
 
 /// `bool`, or an optional `bool` if that is expected.
@@ -115,13 +115,13 @@ expect_bool :: fn(s: ^Sema, expected: ?Ty) -> ?Ty needs Alloc {
     b := s.tys.bool_ty();
     x := expected or return b;
     if x is b or s.tys.kind(x) is .Optional(b) { return x }
-    return null
+    null
 }
 
 /// `t` if it is the expected type (or nothing is expected), else `null`.
 expect_type :: fn(_s: ^const Sema, t: Ty, expected: ?Ty) -> ?Ty {
     x := expected or return t;
-    return if x is t { t } else { null }
+    if x is t => t else null
 }
 
 pub(package) suffix_type :: fn(s: ^Sema, suffix: syntax.IntSuffix) -> Ty needs Alloc => match suffix {
@@ -150,36 +150,34 @@ const_array :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) ->
         .Positional(x) := arg.kind else return null;
         if s.const_check(module, &x, elem) is null { return null }
     }
-    return s.expect_type(t, expected)
+    s.expect_type(t, expected)
 }
 
 /// The type a construction's prefixes and callee spell, with `[_]` standing for `n`
 /// elements; `null` if gamma cannot tell it without reporting anything.
-construction_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, n: usize) -> ?Ty needs Load {
-    match e.kind {
-        .Call(callee, _, _) => {
-            if not s.syntax_is_type(module, callee, 0) { return null }
-            errors := s.l.diags.list.len;
-            t := s.resolve_type(module, callee);
-            if s.l.diags.list.len is not errors or s.tys.is_error(t) { return null }
-            return t
-        }
-        .ArrayType(a) => {
-            elem := s.construction_type(module, a.elem, n) or return null;
-            len := u64(n);
-            if l? := a.len {
-                if .Ident(_) := l.kind and s.length_is_type(module, l) { return null }
-                errors := s.l.diags.list.len;
-                match s.array_len(module, l) {
-                    .Known(k) => { len = k }
-                    _ => return null,
-                }
-                if s.l.diags.list.len is not errors { return null }
-            }
-            return s.tys.array(len, elem)
-        }
-        _ => return null,
+construction_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, n: usize) -> ?Ty needs Load => match e.kind {
+    .Call(callee, _, _) => {
+        if not s.syntax_is_type(module, callee, 0) { return null }
+        errors := s.l.diags.list.len;
+        t := s.resolve_type(module, callee);
+        if s.l.diags.list.len is not errors or s.tys.is_error(t) { return null }
+        t
     }
+    .ArrayType(a) => {
+        elem := s.construction_type(module, a.elem, n) or return null;
+        len := u64(n);
+        if l? := a.len {
+            if .Ident(_) := l.kind and s.length_is_type(module, l) { return null }
+            errors := s.l.diags.list.len;
+            match s.array_len(module, l) {
+                .Known(k) => { len = k }
+                _ => return null,
+            }
+            if s.l.diags.list.len is not errors { return null }
+        }
+        s.tys.array(len, elem)
+    }
+    _ => null,
 }
 
 /// A construction `S(args)` of a struct.
@@ -213,7 +211,7 @@ const_construction :: fn(s: ^Sema, module: usize, callee: ^const ast.Expr, args:
     for i, g in enumerate(given.items) {
         if not g and not (i < defaults.len and defaults[i]) { return null }
     }
-    return s.expect_type(t, expected)
+    s.expect_type(t, expected)
 }
 
 /// Whether field `f` of struct `id` may be named in `module` (§3.3).
@@ -232,11 +230,11 @@ untyped_fits :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, t: Ty) -> bool n
             // An integer must convert exactly (§6.1); the checker reports one that does not.
             .Float(bits) := s.tys.kind(inner) else return false;
             q := ratio.from_int(i);
-            return s.float_finite(q, inner) and ratio.from_f64(q.to_float(bits)).eq(q)
+            s.float_finite(q, inner) and ratio.from_f64(q.to_float(bits)).eq(q)
         }
-        .Float(q) => return s.tys.kind(inner) is .Float(_) and s.float_finite(q, inner),
-        .NegZero => return s.tys.kind(inner) is .Float(_),
-        .Bool(_) => return s.tys.kind(inner) is .Bool,
+        .Float(q) => s.tys.kind(inner) is .Float(_) and s.float_finite(q, inner),
+        .NegZero => s.tys.kind(inner) is .Float(_),
+        .Bool(_) => s.tys.kind(inner) is .Bool,
     }
 }
 
@@ -249,7 +247,7 @@ untyped_if_plain :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?UntypedR
     r := s.try_untyped(module, e);
     s.quiet_untyped = was;
     if s.l.diags.list.len is not errors or r is .Failed { return null }
-    return r
+    r
 }
 
 /// Whether the exact value `q` converts to a finite value of float type `t`.
@@ -263,7 +261,7 @@ float_finite :: fn(s: ^const Sema, q: Rat, t: Ty) -> bool needs Alloc {
         x := q.to_f32();
         return x - x is 0.0
     }
-    return false
+    false
 }
 
 syntax :: import "../syntax"

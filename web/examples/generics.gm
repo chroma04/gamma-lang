@@ -6,13 +6,13 @@ largest :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
     for x in xs {
         if x > best { best = x }
     }
-    return best
+    best
 }
 
 sum_all :: fn(T: type, xs: []const T) -> T where Num(T) {
     total: T = 0;
     for x in xs { total += x }
-    return total
+    total
 }
 
 Stack :: struct(T: type, N: usize) {
@@ -20,15 +20,13 @@ Stack :: struct(T: type, N: usize) {
     len: usize = 0,
 }
 
-stack :: fn(T: type, const N: usize) -> Stack(T, N) where Plain(T) {
-    return Stack(T, N)(items: ---)
-}
+stack :: fn(T: type, const N: usize) -> Stack(T, N) where Plain(T) => Stack(T, N)(items: ---)
 
 push :: fn(T: type, const N: usize, s: ^Stack(T, N), x: T) -> bool {
     if s.len is N { return false }
     s.items[s.len] = x;
     s.len += 1;
-    return true
+    true
 }
 
 main :: fn() needs Out {

@@ -5,6 +5,5 @@ main :: fn() needs Out + Alloc {
     for i in 0..100000 { l.push(i) }
     total: i64 = 0;
     for x in each(l.items) { total += x }
-    print("{}\n", total);
-    return ()
+    print("{}\n", total)
 }

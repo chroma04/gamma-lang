@@ -9,7 +9,7 @@ str :: import "std/str"
 measure :: fn(A: type, const template: string, args: ..A) -> struct { written: usize, len: usize } {
     n: usize = 0;
     @write(fn(b) { n += b.len }, template, ..args);
-    return (written: n, len: template.len)
+    (written: n, len: template.len)
 }
 
 /// Writes to the ambient output, twice: through `print` and through `@write`.
@@ -34,7 +34,7 @@ strict :: fn(A: type, const template: string, args: ..A) -> u32 needs Fail {
         if b is "!" { Fail.fail("bang") }
         pieces += 1
     }, template, ..args);
-    return pieces
+    pieces
 }
 
 Pair :: struct { a: i32, b: string }
@@ -64,7 +64,7 @@ main :: fn() needs Out + Alloc {
             }
         };
         with stop {
-            r = if t is 0 { strict("a{}b{}c", "1", "2") } else { strict("a{}{}c", "1", "!") }
+            r = if t is 0 => strict("a{}b{}c", "1", "2") else strict("a{}{}c", "1", "!")
         }
         print("{}\n", r)
     }

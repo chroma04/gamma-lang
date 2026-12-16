@@ -3,7 +3,7 @@
 // struct, which also yields the paths.
 hp :: import "std/collections/heap"
 
-INF :: u32(0xffff_ffff)
+INF: u32 : 0xffff_ffff
 
 Edge :: struct {
     to: u32,
@@ -12,7 +12,7 @@ Edge :: struct {
 
 next_random :: fn(state: ^u64) -> u64 {
     state^ = state^ *% 6364136223846793005 +% 1442695040888963407;
-    return state^ >> 33
+    state^ >> 33
 }
 
 free_graph :: fn(adj: ^List(List(Edge))) {
@@ -24,13 +24,12 @@ make_graph :: fn(n: usize) -> List(List(Edge)) needs Alloc {
     adj := list(List(Edge));
     errdefer free_graph(&adj);
     for _ in 0..n { adj.push(list(Edge)) }
-    return adj
+    adj
 }
 
 add_edge :: fn(adj: ^List(List(Edge)), a, b, w: u32) needs Alloc {
-    adj.items[a].push(Edge(to: b, w: w));
-    adj.items[b].push(Edge(to: a, w: w));
-    return ()
+    adj[a].push(Edge(to: b, w: w));
+    adj[b].push(Edge(to: a, w: w))
 }
 
 // With the heap of tuples ordered by distance first.
@@ -44,7 +43,7 @@ shortest :: fn(adj: []List(Edge), src: u32, dist: []u32) needs Alloc {
         d := top.0;
         u := top.1;
         if d > dist[u] { continue }
-        for e in adj[u].items {
+        for e in adj[u] {
             nd := d + e.w;
             if nd < dist[e.to] {
                 dist[e.to] = nd;
@@ -52,7 +51,6 @@ shortest :: fn(adj: []List(Edge), src: u32, dist: []u32) needs Alloc {
             }
         }
     }
-    return ()
 }
 
 // Without a heap: scan for the nearest unfinished node each round.
@@ -73,7 +71,7 @@ shortest_slow :: fn(adj: []List(Edge), src: u32, dist: []u32, done: []u8) {
         }
         if u is dist.len { break }
         done[u] = 1;
-        for e in adj[u].items {
+        for e in adj[u] {
             if dist[u] + e.w < dist[e.to] { dist[e.to] = dist[u] + e.w }
         }
     }
@@ -116,7 +114,7 @@ main :: fn() needs Out + Alloc {
     while s? := pq.pop() {
         if s.cost > best[s.node] { continue }
         prev[s.node] = s.via;
-        for e in g.items[s.node].items {
+        for e in g[s.node] {
             nc := s.cost + e.w;
             if nc < best[e.to] {
                 best[e.to] = nc;
@@ -132,10 +130,10 @@ main :: fn() needs Out + Alloc {
         at = prev[at]
     }
     print("path to 4 (cost {}):", best[4]);
-    i := route.items.len;
+    i := route.len;
     while i > 0 {
         i -= 1;
-        print(" {}", route.items[i])
+        print(" {}", route[i])
     }
     print("\n");
 
@@ -169,6 +167,5 @@ main :: fn() needs Out + Alloc {
         total += u64(fast[k]);
         if fast[k] > far { far = fast[k] }
     }
-    print("random graph: {} nodes differ, total distance {}, farthest {}\n", differ, total, far);
-    return ()
+    print("random graph: {} nodes differ, total distance {}, farthest {}\n", differ, total, far)
 }

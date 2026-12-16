@@ -18,7 +18,7 @@ round_trips :: fn(ns: u64) -> bool {
     buf: [time.DURATION_LEN]u8 = ---;
     text := time.format_duration(Duration(ns: ns), buf[..]);
     d := time.parse_duration(text) or return false;
-    return d.ns is ns
+    d.ns is ns
 }
 
 main :: fn() needs Out {

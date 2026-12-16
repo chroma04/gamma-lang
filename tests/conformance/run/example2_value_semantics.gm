@@ -4,7 +4,7 @@ Big :: struct { a: [4]i32, n: i32 }
 make_big :: fn(s: i32) -> Big {
     r := Big(a: [4]i32(..s), n: s);
     r.a[1] = s + 1;
-    return r
+    r
 }
 
 twist :: fn(b: Big) -> Big {
@@ -12,7 +12,7 @@ twist :: fn(b: Big) -> Big {
     r.a[0] = b.a[3];
     r.a[3] = b.a[0];
     r.n = b.n * 2;
-    return r
+    r
 }
 
 main :: fn() needs Out {
@@ -50,7 +50,7 @@ main :: fn() needs Out {
     k := 0;
     idx :: fn(q: ^i32) -> usize {
         q^ += 1;
-        return q^.to(usize)
+        q^.to(usize)
     };
     v := [_]i32(10, 20, 30, 40);
     v[idx(&k)] += v[idx(&k)];

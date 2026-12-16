@@ -26,7 +26,7 @@ v6 :: fn(s: string) needs Out {
     };
     buf: [net.IPV6_LEN]u8 = ---;
     out := net.format_ipv6(a, buf[..]);
-    again := net.parse_ipv6(out) or e => {
+    again := net.parse_ipv6(out) or {
         print("reparse failed\n");
         return
     };
@@ -34,7 +34,7 @@ v6 :: fn(s: string) needs Out {
     for i in 0..16 {
         if again.octets[i] is not a.octets[i] { same = false }
     }
-    print("{}{}\n", out, if same { "" } else { " ROUND TRIP MISMATCH" })
+    print("{}{}\n", out, if same => "" else " ROUND TRIP MISMATCH")
 }
 
 any :: fn(s: string) needs Out {
@@ -145,10 +145,10 @@ main :: fn() needs Out {
 
     // Exact-size buffers: the longest outputs of each form.
     longest: [39]u8 = ---;
-    all_ones := net.parse_ipv6("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff") or e => trap("parse failed");
+    all_ones := net.parse_ipv6("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff") or trap("parse failed");
     print("{}\n", net.format_ipv6(all_ones, longest[..]));
     mapped: [22]u8 = ---;
-    m := net.parse_ipv6("::ffff:255.255.255.255") or e => trap("parse failed");
+    m := net.parse_ipv6("::ffff:255.255.255.255") or trap("parse failed");
     print("{}\n", net.format_ipv6(m, mapped[..]));
     small: [7]u8 = ---;
     print("{}\n", net.format_ipv4(net.Ipv4(octets: [_]u8(1, 2, 3, 4)), small[..]));

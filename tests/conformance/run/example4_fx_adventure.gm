@@ -105,7 +105,7 @@ item_id :: fn(name: string) -> ?usize {
     for i in 0..N_ITEMS {
         if ITEM_NAMES[i] is name { return i }
     }
-    return null
+    null
 }
 
 carried :: fn(w: ^const World) -> u32 {
@@ -113,7 +113,7 @@ carried :: fn(w: ^const World) -> u32 {
     for i in 0..N_ITEMS {
         if w.where_[i] is HELD { n += 1 }
     }
-    return n
+    n
 }
 
 has_lamp :: fn(w: ^const World) -> bool => w.where_[LAMP] is HELD
@@ -174,7 +174,7 @@ use :: fn(w: ^World, name: string) -> CmdError!() needs Say {
         w.door_open = true;
         w.moves += 1;
         Say.say("The key turns with a groan and the iron door swings open.");
-        return ()
+        return
     }
     Say.say("Nothing happens.")
 }
@@ -202,7 +202,7 @@ direction :: fn(name: string) -> ?usize {
     if name is "east" or name is "e" { return EAST }
     if name is "south" or name is "s" { return SOUTH }
     if name is "west" or name is "w" { return WEST }
-    return null
+    null
 }
 
 report :: fn(e: CmdError) needs Say {
@@ -218,7 +218,7 @@ report :: fn(e: CmdError) needs Say {
         .NotHere(what) => b.write("There is no {} here.", what),
         .NotCarrying(what) => b.write("You are not carrying a {}.", what),
         .Missing(verb) => {
-            if verb is "go" { b.push("Go where?") } else { b.write("{} what?", verb) }
+            if verb is "go" => b.push("Go where?") else b.write("{} what?", verb)
         }
     }
     Say.say(b.str())
@@ -230,7 +230,7 @@ execute :: fn(w: ^World, line: string, scratch: []u8) -> CmdError!() needs Say +
     trimmed := str.trim(line);
     text := str.to_lower(trimmed[0..trimmed.len.min(scratch.len)], scratch);
     text = str.trim(text);
-    if text.len is 0 { return () }
+    if text.len is 0 { return }
     verb := text;
     noun := "";
     if parts? := str.split_once(text, " ") {
@@ -261,7 +261,7 @@ execute :: fn(w: ^World, line: string, scratch: []u8) -> CmdError!() needs Say +
         }
         "inventory" => "i" => inventory(w),
         "quit" => "q" => Quit.leave(.Quit),
-        _ => return !.Unknown(verb),
+        _ => !.Unknown(verb),
     }
 }
 
@@ -313,7 +313,7 @@ play :: fn(r: ^io.Reader) -> IoError!Outcome needs Say + In {
         }
         Outcome.Eof
     };
-    return outcome
+    outcome
 }
 
 main :: fn() -> IoError!() needs Out + In {

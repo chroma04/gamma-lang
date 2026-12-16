@@ -89,7 +89,7 @@ try_transfer :: fn(m: ^Mem, clock: ^Fake, from, to: u32, amount: i64) -> bool ne
         print("  failed: {}\n", m.reason);
         return false
     }
-    return true
+    true
 }
 
 main :: fn() needs Out {
@@ -111,7 +111,7 @@ main :: fn() needs Out {
     audit :: handler Storage {
         load(id) => {
             calls += 1;
-            if id is 3 { 77 } else { null }
+            if id is 3 => 77 else null
         }
         store(id, bal) => { calls += 100 }
         abort(reason) => { break }

@@ -3,9 +3,7 @@
 // The test allocator also checks that `walk` frees everything, also when left early.
 fs :: import "std/fs"
 
-put :: fn(path: string, text: string) -> IoError!() needs Fs {
-    try fs.write_all(path, text)
-}
+put :: fn(path: string, text: string) -> IoError!() needs Fs => try fs.write_all(path, text)
 
 // Builds:  t/a.txt  t/sub/b.txt  t/sub/deep/c.txt  t/sub/deep/d.txt  t/other/  t/z.txt
 tree :: fn() -> IoError!() needs Fs {

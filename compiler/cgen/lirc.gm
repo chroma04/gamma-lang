@@ -14,7 +14,7 @@ lir_of :: fn(g: ^Gen, f: u32) -> lir.Func needs sema.Load {
     cx := g.lir_cx or @unreachable();
     func := cx.lower(f);
     g.lir_last = (f: f, func: func);
-    return func
+    func
 }
 
 /// Whether function `f` is the parent of a nested function: its loops and `with`s may be
@@ -26,21 +26,21 @@ has_nested :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
             if p? := d.parent and usize(p) < g.lir_parents.len { g.lir_parents[p] = true }
         }
     }
-    return usize(f) < g.lir_parents.len and g.lir_parents[f]
+    usize(f) < g.lir_parents.len and g.lir_parents[f]
 }
 
 /// Checks that the body `func` of `def` has only what this file translates: lowering leaves
 /// an expression it cannot lower (`Tir`) only in code that generic checking left behind.
 lir_check :: fn(g: ^Gen, def: ^const Func, func: ^const lir.Func) -> Unsup!() needs sema.Load {
     why := lir_list_unsupported(g, func, func.body) or return;
-    return !unsupported(def.span, str.format("the C back end cannot translate {} in `{}`", why, def.name))
+    !unsupported(def.span, str.format("the C back end cannot translate {} in `{}`", why, def.name))
 }
 
 lir_list_unsupported :: fn(g: ^Gen, func: ^const lir.Func, insts: []const lir.Inst) -> ?string needs sema.Load {
     for i in insts {
         if why? := lir_inst_unsupported(g, func, &i) { return why }
     }
-    return null
+    null
 }
 
 lir_inst_unsupported :: fn(g: ^Gen, func: ^const lir.Func, i: ^const lir.Inst) -> ?string needs sema.Load {
@@ -50,31 +50,31 @@ lir_inst_unsupported :: fn(g: ^Gen, func: ^const lir.Func, i: ^const lir.Inst) -
     });
     if why? := bad { return why }
     match i.op {
-        .Move(_) => .Load(_) => .AddrOf(_) => .Store(_) => .Str(_) => .Return(_) => .Br(_) => .BrIf(_) => .NoArm => .Unreachable => .Trap(_) => .Assert(_) => return null,
-        .Un(_) => .Eq(_) => return null,
-        .Bin(_) => return null,
-        .Call(_) => return null,
-        .Check(_) => .Coerce(_) => .Variant(_) => .Wrap(_) => .MakeSlice(_) => .IsPresent(_) => return null,
-        .Block(_, body) => .Loop(_, body) => .DebugOnly(body) => .Defer(_, body) => return lir_list_unsupported(g, func, body),
-        .If(_, a, b) => return lir_list_unsupported(g, func, a) or lir_list_unsupported(g, func, b),
+        .Move(_) => .Load(_) => .AddrOf(_) => .Store(_) => .Str(_) => .Return(_) => .Br(_) => .BrIf(_) => .NoArm => .Unreachable => .Trap(_) => .Assert(_) => null,
+        .Un(_) => .Eq(_) => null,
+        .Bin(_) => null,
+        .Call(_) => null,
+        .Check(_) => .Coerce(_) => .Variant(_) => .Wrap(_) => .MakeSlice(_) => .IsPresent(_) => null,
+        .Block(_, body) => .Loop(_, body) => .DebugOnly(body) => .Defer(_, body) => lir_list_unsupported(g, func, body),
+        .If(_, a, b) => lir_list_unsupported(g, func, a) or lir_list_unsupported(g, func, b),
         .Aggregate(d, _) => .Fill(d, _) => {
             t := func.temps[d];
             if g.ty.bits_layout(t) is not null { return null }
             if g.ty.repr(t) is not .Blob and g.ty.size(t) > 0 { return "an aggregate held in a scalar" }
-            return null
+            null
         }
-        .TagIs(_) => return null,
-        .In(_) => .BitsGet(_) => .BitsSet(_) => return null,
-        .Builtin(_, op, _) => return if lir_builtin(op) or is_vector_builtin(op) { null } else { str.format("the builtin {}", op) },
-        .Write(_) => .FnRef(_) => .Template(_) => .Closure(_) => return null,
-        .HandlerRef(_) => .Install(_) => .Exit(_) => .Resume(_) => .Cancel(_) => return null,
+        .TagIs(_) => null,
+        .In(_) => .BitsGet(_) => .BitsSet(_) => null,
+        .Builtin(_, op, _) => if lir_builtin(op) or is_vector_builtin(op) => null else str.format("the builtin {}", op),
+        .Write(_) => .FnRef(_) => .Template(_) => .Closure(_) => null,
+        .HandlerRef(_) => .Install(_) => .Exit(_) => .Resume(_) => .Cancel(_) => null,
         .With(_, _, install, on, body) => {
             // The body of a `with … on` is a C function of its own: it cannot read the C
             // temporaries of the enclosing one.
             if on is not null and reads_outer_temp(body) { return "a `with … on` body reading an outer temporary" }
-            return lir_list_unsupported(g, func, install) or lir_list_unsupported(g, func, body)
+            lir_list_unsupported(g, func, install) or lir_list_unsupported(g, func, body)
         }
-        .Tir(_) => return "an expression left over from generic checking",
+        .Tir(_) => "an expression left over from generic checking",
     }
 }
 
@@ -114,7 +114,7 @@ fold_const_args :: fn(fg: ^FnGen, func: ^const lir.Func) -> []?string needs sema
             out[t] = str.format("(*({} *){})", g.ty.cty(ty), g.site_const_storage(sc))
         }
     }
-    return out
+    out
 }
 
 /// How many times each temporary of `func` is read.
@@ -128,7 +128,7 @@ temp_uses :: fn(func: ^const lir.Func) -> []u32 needs Alloc {
             if .Deref(t) := p.base { uses[t] += 1 }
         })
     });
-    return uses
+    uses
 }
 
 /// Whether `body` reads a temporary that it does not write.
@@ -144,7 +144,7 @@ reads_outer_temp :: fn(body: []const lir.Inst) -> bool needs Alloc {
             if .Deref(t) := p.base and written.get(t) is null { outer = true }
         })
     });
-    return outer
+    outer
 }
 
 collect_dsts :: fn(body: []const lir.Inst, out: ^hash_map.HashMap(u32, bool)) needs Alloc {
@@ -175,11 +175,11 @@ visit_insts :: fn(insts: []const lir.Inst, f: fn(i: ^const lir.Inst) needs Alloc
 
 lir_value_unsupported :: fn(g: ^Gen, v: lir.Value) -> ?string needs sema.Load {
     .Word(t, bits) := v else return null;
-    return match g.ty.repr(t) {
+    match g.ty.repr(t) {
         .Int(_, _, _) => null,
         .Float(_) => null,
         .Bool => .Ptr => null,
-        _ => if bits is 0 { null } else { "a constant of this type" }
+        _ => if bits is 0 => null else "a constant of this type"
     }
 }
 
@@ -315,7 +315,7 @@ exit_label :: fn(l: u32) -> u32 => 0x4000_0000 + l
 crosses_defer :: fn(insts: []const lir.Inst, l: u32) -> bool {
     found := (defer_: false, br: false, out: false);
     scan_defer_br(insts, l, false, &found);
-    return (found.defer_ and found.br) or found.out
+    (found.defer_ and found.br) or found.out
 }
 
 scan_defer_br :: fn(xs: []const lir.Inst, l: u32, on: bool, found: ^struct { defer_: bool, br: bool, out: bool }) {
@@ -345,18 +345,18 @@ lc_val :: fn(c: ^LirC, v: lir.Value) -> string needs sema.Load {
     match v {
         .Temp(t) => {
             c.lc_compute(t);
-            return c.temps[t]
+            c.temps[t]
         }
-        .Word(t, bits) => return word_lit(fg, t, bits),
-        .Zero(t) => return fg.zero(t),
+        .Word(t, bits) => word_lit(fg, t, bits),
+        .Zero(t) => fg.zero(t),
         .Uninit(t) => {
             n := fg.tmp_uninit(t);
             if fg.g.opts.debug { fg.linef("memset(&{}, 0xAA, sizeof {});", n, n) }
-            return n
+            n
         }
         .Big(t, bits) => {
             .Int(signed, _, storage) := fg.g.ty.repr(t) else return fg.zero(t);
-            return str.format("(({})(((unsigned __int128){}ULL << 64) | {}ULL))", int_cty(signed, storage), (bits >> 64).wrap(u64), bits.wrap(u64))
+            str.format("(({})(((unsigned __int128){}ULL << 64) | {}ULL))", int_cty(signed, storage), (bits >> 64).wrap(u64), bits.wrap(u64))
         }
     }
 }
@@ -400,7 +400,7 @@ lc_arg :: fn(c: ^LirC, v: lir.Value) -> string needs sema.Load {
             if .Load(a, ty) := x { return str.format("(*({} *){})", c.fg.g.ty.cty(ty), a) }
         }
     }
-    return c.lc_val(v)
+    c.lc_val(v)
 }
 
 /// Whether instruction `op` leaves memory as it is, so the loads not computed yet may
@@ -419,7 +419,7 @@ lc_addr_of :: fn(c: ^LirC, v: lir.Value) -> string needs sema.Load {
             if .Load(a, _) := x { return a }
         }
     }
-    return c.fg.addr_of(lir.value_type(c.f, v), c.lc_val(v))
+    c.fg.addr_of(lir.value_type(c.f, v), c.lc_val(v))
 }
 
 /// The variant a value is known to be and its payload, if it is a variant not built yet.
@@ -427,33 +427,31 @@ lc_lazy_variant :: fn(c: ^LirC, v: lir.Value) -> ?struct { variant: u32, payload
     .Temp(t) := v else return null;
     x := c.lazy[t] or return null;
     .Variant(variant, payload, _) := x else return null;
-    return (variant: variant, payload: payload)
+    (variant: variant, payload: payload)
 }
 
 /// The C literal of type `t` with the bits `bits` (`lir.Value.Word`).
-word_lit :: fn(fg: ^FnGen, t: Ty, bits: u64) -> string needs sema.Load {
-    match fg.g.ty.repr(t) {
-        .Int(signed, _, storage) => {
-            ct := int_cty(signed, storage);
-            if signed {
-                x := bits.bits(i64);
-                if x is -9223372036854775808 { return str.format("(({})(-9223372036854775807LL - 1))", ct) }
-                return str.format("(({}){}LL)", ct, x)
-            }
-            return str.format("(({}){}ULL)", ct, bits)
+word_lit :: fn(fg: ^FnGen, t: Ty, bits: u64) -> string needs sema.Load => match fg.g.ty.repr(t) {
+    .Int(signed, _, storage) => {
+        ct := int_cty(signed, storage);
+        if signed {
+            x := bits.bits(i64);
+            if x is -9223372036854775808 { return str.format("(({})(-9223372036854775807LL - 1))", ct) }
+            return str.format("(({}){}LL)", ct, x)
         }
-        .Float(w) => {
-            x: f64 = match w {
-                16 => ratio.f16_value(bits.wrap(u16)),
-                32 => f64(bits.wrap(u32).bits(f32)),
-                _ => bits.bits(f64),
-            };
-            return float_lit(w, x)
-        }
-        .Bool => return if bits is 0 { "((uint8_t)0)" } else { "((uint8_t)1)" },
-        .Ptr => return if bits is 0 { "((void *)0)" } else { str.format("((void *)(uintptr_t){}ULL)", bits) },
-        _ => return fg.zero(t),
+        str.format("(({}){}ULL)", ct, bits)
     }
+    .Float(w) => {
+        x: f64 = match w {
+            16 => ratio.f16_value(bits.wrap(u16)),
+            32 => f64(bits.wrap(u32).bits(f32)),
+            _ => bits.bits(f64),
+        };
+        float_lit(w, x)
+    }
+    .Bool => if bits is 0 => "((uint8_t)0)" else "((uint8_t)1)",
+    .Ptr => if bits is 0 => "((void *)0)" else str.format("((void *)(uintptr_t){}ULL)", bits),
+    _ => fg.zero(t),
 }
 
 /// Sets temporary `d` to the C expression `v`, in a C temporary of its own.
@@ -469,13 +467,12 @@ lc_local_ty :: fn(c: ^LirC, l: u32) -> Ty => c.f.locals[l].ty
 lc_whole_local :: fn(c: ^LirC, p: ^const lir.Place) -> ?string needs Alloc {
     .Local(l) := p.base else return null;
     if p.proj.len is not 0 or c.fg.is_borrowed(l) { return null }
-    return c.fg.local_lv(l)
+    c.fg.local_lv(l)
 }
 
 /// The type of the value at place `p`.
-lc_place_type :: fn(c: ^LirC, p: ^const lir.Place, span: source.Span) -> Unsup!Ty needs sema.Load {
-    return lir.place_type(c.fg.g.prog.s, c.f, p) or !unsupported(span, "a place of unknown type")
-}
+lc_place_type :: fn(c: ^LirC, p: ^const lir.Place, span: source.Span) -> Unsup!Ty needs sema.Load =>
+    lir.place_type(c.fg.g.prog.s, c.f, p) or !unsupported(span, "a place of unknown type")
 
 /// The result type of a function value of type `t`.
 fn_ret :: fn(fg: ^FnGen, t: Ty) -> Ty needs Alloc => match fg.g.ty.kind(t) {
@@ -491,7 +488,7 @@ lc_builtin :: fn(c: ^LirC, span: source.Span, t: Ty, op: tir.Builtin, args: []co
     lanes := list(u64);
     for k, a in enumerate(args) {
         if .Shuffle(nv) := op and k >= usize(nv) {
-            lanes.push(if .Word(_, bits) := a { bits } else { 0 });
+            lanes.push(if .Word(_, bits) := a => bits else 0);
             continue
         }
         vals.push(c.lc_val(a));
@@ -502,25 +499,25 @@ lc_builtin :: fn(c: ^LirC, span: source.Span, t: Ty, op: tir.Builtin, args: []co
     match op {
         .Unreachable => {
             fg.linef("gm_trap(\"reached `@unreachable()`\", {});", loc);
-            return fg.zero(t)
+            fg.zero(t)
         }
         .Cover(id) => {
             fg.linef("GM_COVER({});", id);
-            return fg.unit()
+            fg.unit()
         }
         .HeapAlloc => {
             a := vals[1];
             fg.linef("if (({}) == 0 || (({}) & (({}) - 1)) != 0) gm_trap(\"allocation alignment is not a power of two\", {});", a, a, a, loc);
             p := fg.tmp(fg.g.ty.s.tys.intern(.Rawptr), str.format("gm_heap_alloc({}, {})", vals[0], a));
-            return fg.tmp(t, p)
+            fg.tmp(t, p)
         }
         .HeapFree => {
             fg.linef("gm_heap_free({}, {}, {}, {});", vals[0], vals[1], vals[2], loc);
-            return fg.unit()
+            fg.unit()
         }
         .HeapRemap => {
             p := fg.tmp(fg.g.ty.s.tys.intern(.Rawptr), str.format("gm_heap_remap({}, {}, {}, {})", vals[0], vals[1], vals[2], vals[3]));
-            return fg.tmp(t, p)
+            fg.tmp(t, p)
         }
         .CopyElems => {
             .Slice(_, elem) := fg.g.ty.kind(tys[0]) else return fg.unit();
@@ -528,14 +525,14 @@ lc_builtin :: fn(c: ^LirC, span: source.Span, t: Ty, op: tir.Builtin, args: []co
             s := fg.addr_of(tys[1], vals[1]);
             n := fg.slice_len(d);
             fg.linef("if ({} != 0) memmove({}, {}, {} * {});", n, slice_ptr(d), slice_ptr(s), n, fg.g.ty.size(elem));
-            return fg.unit()
+            fg.unit()
         }
-        .Sys(sop) => return fg.sys_values(t, sop, tys.items, vals.items),
+        .Sys(sop) => fg.sys_values(t, sop, tys.items, vals.items),
         .Asm(counts) => {
             // As `arith_asm`: the template, constraints and clobbers are string literals.
             text :: fn(k: usize) -> string {
                 .Temp(x) := args[k] else return "\"\"";
-                return c_string(c.str_bytes[x] or "")
+                c_string(c.str_bytes[x] or "")
             };
             no := usize(counts.outputs);
             ni := usize(counts.inputs);
@@ -549,19 +546,19 @@ lc_builtin :: fn(c: ^LirC, span: source.Span, t: Ty, op: tir.Builtin, args: []co
             clobbers := list(string);
             for k in (1 + 2 * (no + ni))..args.len { clobbers.push(text(k)) }
             fg.linef("__asm__ volatile ({} : {} : {} : {});", text(0), str.join(outs.items, ", "), str.join(ins.items, ", "), str.join(clobbers.items, ", "));
-            return fg.unit()
+            fg.unit()
         }
         .Fiber => {
             .FnPtr(sig) := fg.g.ty.kind(tys[0]) else return !unsupported(span, "`@fiber` with this function");
-            return fg.fiber_values(span, t, &sig, vals[0], tys[1], vals[1], tys[2], vals[2])
+            fg.fiber_values(span, t, &sig, vals[0], tys[1], vals[1], tys[2], vals[2])
         }
-        .AllocTag => .AllocCheck => return fg.alloc_tag_values(span, op, tys.items, vals.items),
-        _ => return try fg.builtin_values(span, t, op, tys.items, vals.items),
+        .AllocTag => .AllocCheck => fg.alloc_tag_values(span, op, tys.items, vals.items),
+        _ => try fg.builtin_values(span, t, op, tys.items, vals.items),
     }
 }
 
 /// The local at the base of place `p` (which is in a local).
-local_of :: fn(p: ^const lir.Place) -> u32 => if .Local(l) := p.base { l } else { 0 }
+local_of :: fn(p: ^const lir.Place) -> u32 => if .Local(l) := p.base => l else 0
 
 /// The address (`uint8_t *`) of place `p`.
 lc_addr :: fn(c: ^LirC, p: ^const lir.Place, span: source.Span) -> Unsup!string needs sema.Load {
@@ -580,7 +577,7 @@ lc_addr :: fn(c: ^LirC, p: ^const lir.Place, span: source.Span) -> Unsup!string 
             .Deref => { a = str.format("((uint8_t *)GM_LD(void *, {}))", a) }
         }
     }
-    return a
+    a
 }
 
 lc_inst :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
@@ -719,11 +716,11 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                     fg.line("}");
                     cond = r
                 }
-                c.lc_set(d, str.format("(uint8_t)({}{})", if negated { "!" } else { "" }, cond));
+                c.lc_set(d, str.format("(uint8_t)({}{})", if negated => "!" else "", cond));
                 return
             }
             e := fg.equal(t, c.lc_val(a), c.lc_val(b));
-            c.lc_set(d, str.format("({}{})", if negated { "!" } else { "" }, e))
+            c.lc_set(d, str.format("({}{})", if negated => "!" else "", e))
         }
         .Call(d, callee, args) => {
             // The callee is computed before the arguments (§7.1).
@@ -809,7 +806,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                 parts := list(BlobPart);
                 vals := list(string);
                 for k, x in enumerate(items) {
-                    off := if offs.len > k { offs[k] } else { u64(k) * esz };
+                    off := if offs.len > k => offs[k] else u64(k) * esz;
                     parts.push(BlobPart(off: off, len: fg.g.ty.size(lir.value_type(c.f, x))));
                     vals.push(c.lc_val(x))
                 }
@@ -870,14 +867,14 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
         }
         .MakeSlice(d, ptr, lo, hi, inclusive, size) => {
             l := c.lc_val(lo);
-            h := str.format("((uintptr_t){}{})", c.lc_val(hi), if inclusive { " + 1" } else { "" });
+            h := str.format("((uintptr_t){}{})", c.lc_val(hi), if inclusive => " + 1" else "");
             n := fg.tmp(fg.g.ty.usize_ty(), str.format("{} - (uintptr_t){}", h, l));
             c.temps[d] = fg.make_slice(c.f.temps[d], str.format("((uint8_t *){} + (uintptr_t){} * {})", c.lc_val(ptr), l, size), n)
         }
         .IsPresent(d, p, result) => {
             t := try c.lc_place_type(&p, span);
             a := try c.lc_addr(&p, span);
-            cond := if result { str.format("!{}", fg.res_is_err(t, a)) } else { fg.opt_present(t, a) };
+            cond := if result => str.format("!{}", fg.res_is_err(t, a)) else fg.opt_present(t, a);
             c.lc_set(d, str.format("(uint8_t){}", cond))
         }
         .TagIs(d, p, variant) => {
@@ -912,7 +909,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             name := fg.g.addr_name(f);
             // A plain function where hidden-convention code is expected is marked by
             // tagging its address (GM_PTR_TAG, see `call_indirect`).
-            code: string = if fg.g.is_plain(f) and not fg.ptr_type_plain(t) { str.format("GM_PTR_TAG({})", name) } else { str.format("((void *){})", name) };
+            code: string = if fg.g.is_plain(f) and not fg.ptr_type_plain(t) => str.format("GM_PTR_TAG({})", name) else str.format("((void *){})", name);
             if fg.g.ty.kind(t) is .Fn(_) {
                 c.lc_set(d, str.format("((gm_closure){{{}, NULL, {}}})", code, fg.cx))
             } else {
@@ -1017,7 +1014,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             fg.line("{");
             fg.indent += 1;
             hid := single_handler(install);
-            allow_spec := if h? := hid { not h.is_decl or not fg.g.opts.debug } else { false };
+            allow_spec := if h? := hid => not h.is_decl or not fg.g.opts.debug else false;
             nested: ?u32 = null;
             if h? := hid and allow_spec and lit_install(install) {
                 nested = fg.nested_spec_of(h.id, h.is_decl, false);
@@ -1108,7 +1105,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                 .Lit(hid) => {
                     eref := fg.g.prog.handler_lit(hid).effect_;
                     n := str.format("wn{}", fg.fresh());
-                    table := if ns? := w.nested { fg.g.spec_handler_table(hid, ns) } else { fg.g.handler_table(hid) };
+                    table := if ns? := w.nested => fg.g.spec_handler_table(hid, ns) else fg.g.handler_table(hid);
                     fg.linef("gm_node {} = {{.eff = {}, .kind = GM_LIT, .clauses = {}, .env = (void *)&F.h, .hctx = {}, .with_frame = &F.h, .with_label = {}, .result = {}, .fw = {}, .next = {}}};", n, fg.g.effect_id(&eref), table, w.outer, w.label, slot, w.fw, w.cur);
                     w.cur = str.format("(&{})", n)
                 }
@@ -1123,7 +1120,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                     hv := fg.tmp(lir.value_type(c.f, v), c.lc_val(v));
                     outer := w.cur;
                     for d in decls {
-                        table := if ns? := w.nested and decls.len is 1 { try fg.g.spec_decl_table(d, ns) } else { try fg.g.decl_table(d) };
+                        table := if ns? := w.nested and decls.len is 1 => try fg.g.spec_decl_table(d, ns) else try fg.g.decl_table(d);
                         eref := fg.g.prog.handler_decl(d).effect_;
                         n := str.format("wn{}", fg.fresh());
                         fg.linef("gm_node {} = {{.eff = {}, .kind = GM_DECL, .clauses = {}, .env = (void *)&{}, .hctx = {}, .with_frame = &F.h, .with_label = {}, .result = {}, .fw = {}, .next = {}}};", n, fg.g.effect_id(&eref), table, hv, outer, w.label, slot, w.fw, w.cur);
@@ -1171,7 +1168,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
         }
         .Br(l) => c.lc_br(l),
         .BrIf(cond, negated, l) => {
-            fg.linef("if ({}{}) {{", if negated { "!" } else { "" }, c.lc_val(cond));
+            fg.linef("if ({}{}) {{", if negated => "!" else "", c.lc_val(cond));
             fg.indent += 1;
             c.lc_br(l);
             fg.indent -= 1;
@@ -1225,6 +1222,6 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
         }
         .NoArm => fg.linef("gm_trap(\"no match arm matched the scrutinee\", {});", fg.g.src_loc(span)),
         .Unreachable => fg.line("__builtin_unreachable();"),
-        _ => return !unsupported(span, "this LIR instruction"),
+        _ => !unsupported(span, "this LIR instruction"),
     }
 }

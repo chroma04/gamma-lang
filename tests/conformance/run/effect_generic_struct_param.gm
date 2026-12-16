@@ -32,7 +32,7 @@ handler(T: type, E: effects) Store(T, E) for ^Holder(T, E) {
 use_it :: fn(T: type, E: effects, b: ^Box(T), p: ^Pair(T, E)) -> T needs Store(T, E) {
     Store(T, E).swap(b);
     r := Store(T, E).put(b, p);
-    return r.value
+    r.value
 }
 
 main :: fn() needs Out {

@@ -6,7 +6,7 @@
 
 unary :: fn(cx: ^FnCx, op: ast.UnOp, operand: ^const ast.Expr, expect: ?Ty, span: source.Span) -> ^Expr needs Load {
     match op {
-        .Neg => return cx.neg_expr(operand, expect, span),
+        .Neg => cx.neg_expr(operand, expect, span),
         .BitNot => {
             v := cx.expr(operand, expect);
             st := cx.infer.resolve(cx.s, v.ty);
@@ -21,24 +21,24 @@ unary :: fn(cx: ^FnCx, op: ast.UnOp, operand: ^const ast.Expr, expect: ?Ty, span
             }
             if cx.s.tys.kind(st) is .Adt(_) { return cx.unsupported(span, "`~` on this type") }
             cx.obligations.push(.Numeric(NumericObligation(ty: v.ty, span: span, op: "~", int_only: true, signed_only: false)));
-            return tir.mk(v.ty, .Unary(.BitNot, v), span)
+            tir.mk(v.ty, .Unary(.BitNot, v), span)
         }
         .Not => {
             v := cx.expr(operand, cx.s.tys.bool_ty());
             if cx.s.tys.is_vector(cx.infer.resolve(cx.s, v.ty)) { return cx.vector_unary(.Not, v, span) }
             v = cx.expect_bool(v);
-            return tir.mk(cx.s.tys.bool_ty(), .Unary(.Not, v), span)
+            tir.mk(cx.s.tys.bool_ty(), .Unary(.Not, v), span)
         }
-        .AddrOf => return cx.addr_of_expr(operand, expect, span),
+        .AddrOf => cx.addr_of_expr(operand, expect, span),
         .MakeErr => {
             // `!e` where `?(E!T)` is expected: the result, then wrapped (§6.4).
             if t? := expect and .Optional(inner) := cx.s.tys.kind(cx.infer.shallow(&cx.s.tys, t)) and cx.s.tys.kind(cx.infer.shallow(&cx.s.tys, inner)) is .Result(_) {
                 r := cx.make_err_expr(operand, inner, span);
                 return cx.coerce(r, t)
             }
-            return cx.make_err_expr(operand, expect, span)
+            cx.make_err_expr(operand, expect, span)
         }
-        .Try => return cx.try_expr(operand, span),
+        .Try => cx.try_expr(operand, span),
     }
 }
 
@@ -65,7 +65,7 @@ neg_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, expect: ?Ty, span: source.Sp
     if cx.is_compound_number(v.ty) { return cx.compound_number_unary(.Neg, v, span) }
     if cx.s.tys.kind(t) is .Adt(_) { return cx.unsupported(span, "`-` on this type") }
     cx.obligations.push(.Numeric(NumericObligation(ty: v.ty, span: span, op: "-", int_only: false, signed_only: true)));
-    return tir.mk(v.ty, .Unary(.Neg, v), span)
+    tir.mk(v.ty, .Unary(.Neg, v), span)
 }
 
 is_literal :: fn(e: ^const ast.Expr) -> bool => match e.kind {
@@ -92,12 +92,12 @@ addr_of_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, expect: ?Ty, span: sourc
         return error_expr(cx.s, span)
     }
     match cx.place_mutability(v) {
-        true => return tir.mk(cx.s.tys.ptr(false, v.ty), .AddrOf(v), span),
-        false => return tir.mk(cx.s.tys.ptr(true, v.ty), .AddrOf(v), span),
+        true => tir.mk(cx.s.tys.ptr(false, v.ty), .AddrOf(v), span),
+        false => tir.mk(cx.s.tys.ptr(true, v.ty), .AddrOf(v), span),
         null => {
             if temp_ok { return tir.mk(cx.s.tys.ptr(true, v.ty), .AddrOfTemp(v), span) }
             cx.error(span, "`&` needs a place (a variable, `p^`, field or element), not a temporary value");
-            return error_expr(cx.s, span)
+            error_expr(cx.s, span)
         }
     }
 }
@@ -117,7 +117,7 @@ unify_operands :: fn(cx: ^FnCx, a, b: Ty, span: source.Span, what: string) -> Ty
         cx.s.emit(d);
         return cx.s.tys.error()
     }
-    return cx.infer.shallow(&cx.s.tys, a)
+    cx.infer.shallow(&cx.s.tys, a)
 }
 
 /// Checks `lhs op rhs` given the already-checked left operand.
@@ -136,7 +136,7 @@ binary_op :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, span
             // any other left operand.
             lk := cx.s.tys.kind(lt);
             if lk is not .Bool and lk is not .Never and lk is not .Error and not cx.s.tys.is_vector(lt) and lk is not .Infer(_) {
-                word := if op is .And { "and" } else { "or" };
+                word := if op is .And => "and" else "or";
                 cx.error(lhs.span, str.format("`{}` needs a `bool`, an optional or a result on its left, but this is `{}` (§7.8)", word, cx.show(lt)));
                 _ = cx.expr(rhs, null);
                 return error_expr(cx.s, span)
@@ -145,14 +145,14 @@ binary_op :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, span
             r := cx.expr(rhs, tys.bool_ty());
             // A `bool` takes only another `bool` (§7.8): `flag and opt` is no chain.
             if lk is .Bool and cx.s.tys.kind(cx.infer.resolve(cx.s, r.ty)) in (.Optional(_), .Result(_)) {
-                word := if op is .And { "and" } else { "or" };
+                word := if op is .And => "and" else "or";
                 d := diag.error(rhs.span, str.format("`{}` after a `bool` takes only another `bool`, but this is `{}` (§7.8)", word, cx.show(r.ty)));
                 if op is .And { d.add_note("to give the value only when the condition holds, write `if c => x else null`") }
                 cx.s.emit(d);
                 return error_expr(cx.s, span)
             }
             r = cx.expect_bool(r);
-            return tir.mk(tys.bool_ty(), .Logic(op is .And, l, r), span)
+            tir.mk(tys.bool_ty(), .Logic(op is .And, l, r), span)
         }
         .Is => .IsNot => {
             if p? := cx.is_pattern_operand(rhs, lhs.ty) { return cx.is_pattern_test(lhs, &p, op is .IsNot, span) }
@@ -161,12 +161,12 @@ binary_op :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, span
             if li? := cx.soa_of(lhs) {
                 if ri? := cx.soa_of(r) {
                     if li.len is null and ri.len is null and ri.elem is li.elem {
-                        return cx.soa_eq(lhs, r, if li.is_const { li } else { ri }, op is .IsNot, span)
+                        return cx.soa_eq(lhs, r, if li.is_const => li else ri, op is .IsNot, span)
                     }
                 }
             }
             eq := cx.equalize(lhs, r, span);
-            return tir.mk(tys.bool_ty(), .Eq(eq.l, eq.r, op is .IsNot), span)
+            tir.mk(tys.bool_ty(), .Eq(eq.l, eq.r, op is .IsNot), span)
         }
         .Lt => .Le => .Gt => .Ge => {
             r := cx.expr(rhs, lhs.ty);
@@ -178,7 +178,7 @@ binary_op :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, span
                 .Gt => .Gt,
                 _ => .Ge,
             };
-            return tir.mk(tys.bool_ty(), .Binary(top, lhs, r), span)
+            tir.mk(tys.bool_ty(), .Binary(top, lhs, r), span)
         }
         .Shl(_) => .Shr => {
             r := cx.expr(rhs, null);
@@ -188,9 +188,9 @@ binary_op :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, span
             }
             if op is .Shl(.Opt) and cx.has_optional_operand(lhs, lhs) { return cx.chained_opt_op(op, lhs, r, span) }
             cx.obligations.push(.Numeric(NumericObligation(ty: lhs.ty, span: span, op: ast.binop_text(op), int_only: true, signed_only: false)));
-            top: tir.BinOp = if .Shl(f) := op { .Shl(f) } else { .Shr };
-            ty := if op is .Shl(.Opt) { tys.optional(lhs.ty) } else { lhs.ty };
-            return tir.mk(ty, .Binary(top, lhs, r), span)
+            top: tir.BinOp = if .Shl(f) := op => .Shl(f) else .Shr;
+            ty := if op is .Shl(.Opt) => tys.optional(lhs.ty) else lhs.ty;
+            tir.mk(ty, .Binary(top, lhs, r), span)
         }
         .Add(_) => .Sub(_) => .Mul(_) => .Div => .Rem => .BitAnd => .BitOr => .BitXor => {
             if tys.kind(lt) is .ManyPtr(_) and op in (ast.BinOp.Add(.Checked), ast.BinOp.Sub(.Checked)) { return cx.pointer_arith(op, lhs, rhs, span) }
@@ -206,12 +206,12 @@ binary_op :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, span
             r := cx.expr(rhs, expect);
             // `2 * v`: a scalar times a math vector (§7.4.7).
             if cx.is_compound_number(r.ty) { return cx.compound_number_binary(op, lhs, r, span) }
-            return cx.arith_op(op, lhs, r, span)
+            cx.arith_op(op, lhs, r, span)
         }
-        .In => .NotIn => return cx.in_expr(lhs, rhs, op is .NotIn, span),
+        .In => .NotIn => cx.in_expr(lhs, rhs, op is .NotIn, span),
         .Range => .RangeIncl => {
             cx.error(span, "a range cannot be an operand here; put it in parentheses");
-            return error_expr(cx.s, span)
+            error_expr(cx.s, span)
         }
     }
 }
@@ -231,8 +231,8 @@ range_value :: fn(cx: ^FnCx, inclusive: bool, lo, hi: ^const ast.Expr, expect: ?
         }
     }
     l := cx.expr(lo, want);
-    h := cx.expr(hi, if w? := want { w } else { l.ty });
-    elem := if w? := want { w } else { cx.unify_operands(l.ty, h.ty, span, "range bounds") };
+    h := cx.expr(hi, want or l.ty);
+    elem := want or cx.unify_operands(l.ty, h.ty, span, "range bounds");
     // The struct type needs a concrete `T` now: untyped bounds take the range fallback
     // (§6.1).
     if tys.has_infer(cx.infer.resolve(cx.s, elem)) { _ = cx.infer.unify(tys, elem, tys.usize_ty()) }
@@ -249,7 +249,7 @@ range_value :: fn(cx: ^FnCx, inclusive: bool, lo, hi: ^const ast.Expr, expect: ?
     parts := list(Expr);
     parts.push(l^);
     parts.push(h^);
-    return tir.mk(ty, .Aggregate(parts.items), span)
+    tir.mk(ty, .Aggregate(parts.items), span)
 }
 
 /// `p + n`, `p - n` and `p - q` on a many-pointer `p` (§5.5).
@@ -262,7 +262,7 @@ pointer_arith :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, 
     if .ManyPtr(_, elem) := tys.kind(rt) {
         .ManyPtr(_, le) := tys.kind(lt) else return error_expr(cx.s, span);
         if not sub or elem is not le {
-            cx.error(span, str.format("cannot {} `{}` and `{}`", if sub { "subtract" } else { "add" }, cx.show(lt), cx.show(rt)));
+            cx.error(span, str.format("cannot {} `{}` and `{}`", if sub => "subtract" else "add", cx.show(lt), cx.show(rt)));
             return error_expr(cx.s, span)
         }
         // The distance does not depend on `const`: make both sides read-only.
@@ -277,7 +277,7 @@ pointer_arith :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, 
         cx.error(r.span, str.format("a pointer offset must be a `usize` or an `isize`, not `{}`", cx.show(rt)));
         return error_expr(cx.s, span)
     }
-    return builtin(if sub { tir.Builtin.PtrSub } else { tir.Builtin.PtrAdd }, lt, [2]^Expr(lhs, r), span)
+    builtin(if sub => tir.Builtin.PtrSub else tir.Builtin.PtrAdd, lt, [2]^Expr(lhs, r), span)
 }
 
 /// True if `a` or `b` has an optional type.
@@ -285,7 +285,7 @@ has_optional_operand :: fn(cx: ^FnCx, a, b: ^Expr) -> bool needs Load {
     for t in (a.ty, b.ty) {
         if cx.s.tys.kind(cx.infer.resolve(cx.s, t)) is .Optional(_) { return true }
     }
-    return false
+    false
 }
 
 /// `a +? b` with an optional operand, as in `a *? b +? c` (§7.4.2): both operands are
@@ -321,7 +321,7 @@ chained_opt_op :: fn(cx: ^FnCx, op: ast.BinOp, lhs, r: ^Expr, span: source.Span)
     }
     ty := then.ty;
     test := tir.mk(ty, .If(tir.IfExpr(cond: cond.items, then: then, else_: tir.mk(ty, .Null, span))), span);
-    return block_typed(ty, stmts.items, test, span)
+    block_typed(ty, stmts.items, test, span)
 }
 
 /// An arithmetic or bitwise operator applied to checked operands.
@@ -337,8 +337,8 @@ arith_op :: fn(cx: ^FnCx, op: ast.BinOp, lhs, r: ^Expr, span: source.Span) -> ^E
                 .Sub(_) => .Sub(f),
                 _ => .Mul(f),
             };
-            rty := if f is .Opt { cx.s.tys.optional(ty) } else { ty };
-            return tir.mk(rty, .Binary(top, lhs, r), span)
+            rty := if f is .Opt => cx.s.tys.optional(ty) else ty;
+            tir.mk(rty, .Binary(top, lhs, r), span)
         }
         _ => {
             ty := cx.unify_operands(lhs.ty, r.ty, span, what);
@@ -362,7 +362,7 @@ arith_op :: fn(cx: ^FnCx, op: ast.BinOp, lhs, r: ^Expr, span: source.Span) -> ^E
                 .BitOr => .BitOr,
                 _ => .BitXor,
             };
-            return tir.mk(ty, .Binary(top, lhs, r), span)
+            tir.mk(ty, .Binary(top, lhs, r), span)
         }
     }
 }
@@ -386,13 +386,13 @@ bits_padding_mask :: fn(cx: ^FnCx, t: Ty) -> ?bigint.Int needs Alloc {
         }
         off += w
     }
-    return if padded { mask } else { null }
+    if padded => mask else null
 }
 
 /// The mask of `bits_padding_mask` for a field of type `t` that is itself a `#bits` struct.
 nested_padding_mask :: fn(cx: ^FnCx, t: Ty) -> ?bigint.Int needs Alloc {
     _ = cx.s.bits_struct_ty(t) or return null;
-    return cx.bits_padding_mask(t)
+    cx.bits_padding_mask(t)
 }
 
 /// The underlying integer of `t` if it is a `#bits` struct, for the bitwise operator `op`
@@ -402,7 +402,7 @@ bits_operand :: fn(cx: ^FnCx, t: Ty, op: string, span: source.Span) -> ?Ty needs
     if not cx.s.is_plain(t) {
         cx.error(span, str.format("`{}` applies only to `#bits` structs whose fields are all `bool` or integers", op))
     }
-    return u
+    u
 }
 
 /// Converts between a `#bits` struct and its underlying integer.
@@ -427,5 +427,5 @@ equalize :: fn(cx: ^FnCx, l: ^Expr, r: ^Expr, span: source.Span) -> struct { l: 
     if cx.coercion_steps(rt, lt) is not null { return (l: l, r: cx.coerce(r, lt)) }
     if cx.coercion_steps(lt, rt) is not null { return (l: cx.coerce(l, rt), r: r) }
     cx.error(span, str.format("cannot compare `{}` with `{}`", cx.show(lt), cx.show(rt)));
-    return (l: l, r: r)
+    (l: l, r: r)
 }

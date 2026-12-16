@@ -14,9 +14,8 @@ pub Matches :: struct {
     rest: List(string),
 }
 
-pub matches :: fn() -> Matches needs Alloc {
-    return Matches(vals: hm.hash_map(string, Value), rest: list(string))
-}
+pub matches :: fn() -> Matches needs Alloc =>
+    Matches(vals: hm.hash_map(string, Value), rest: list(string))
 
 pub deinit :: fn(m: ^Matches) {
     m.vals.deinit();
@@ -31,23 +30,23 @@ pub value :: fn(m: ^const Matches, name: string) -> ?Value => m.vals.get(name)
 
 pub flag :: fn(m: ^const Matches, name: string) -> bool {
     .Flag(b) := m.vals.get(name) else return false;
-    return b
+    b
 }
 
 pub count :: fn(m: ^const Matches, name: string) -> u32 {
     .Count(n) := m.vals.get(name) else return 0;
-    return n
+    n
 }
 
 pub text :: fn(m: ^const Matches, name: string) -> ?string {
     .Str(s) := m.vals.get(name) else return null;
-    return s
+    s
 }
 
 /// An integer option converted to `T`; null if absent or out of range for `T`.
 pub get :: fn(T: type, m: ^const Matches, name: string) -> ?T where Int(T) {
     .Int(n) := m.vals.get(name) else return null;
-    return n.checked(T)
+    n.checked(T)
 }
 
 /// A choice option mapped through a table of (name, value) pairs.
@@ -56,7 +55,7 @@ pub pick :: fn(T: type, m: ^const Matches, name: string, table: []const (string,
     for entry in table {
         if entry.0 is s { return entry.1 }
     }
-    return null
+    null
 }
 
 pub positional :: fn(m: ^const Matches, i: usize) -> ?string => m.rest.items.get(i)

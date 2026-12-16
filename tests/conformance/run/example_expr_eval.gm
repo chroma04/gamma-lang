@@ -42,7 +42,7 @@ next_token :: fn(lx: ^Lexer) -> EvalError!Token {
     }
     start := lx.pos;
     lx.pos += 1;
-    return match c {
+    match c {
         '+' => Token.Plus,
         '-' => Token.Minus,
         '*' => Token.Star,
@@ -50,7 +50,7 @@ next_token :: fn(lx: ^Lexer) -> EvalError!Token {
         '%' => Token.Percent,
         '(' => Token.LParen,
         ')' => Token.RParen,
-        _ => return !.BadChar(start),
+        _ => !.BadChar(start),
     }
 }
 
@@ -60,30 +60,27 @@ Parser :: struct {
 }
 
 advance :: fn(p: ^Parser) -> EvalError!() {
-    p.cur = try next_token(&p.lx);
-    return ()
+    p.cur = try next_token(&p.lx)
 }
 
-primary :: fn(p: ^Parser) -> EvalError!i64 {
-    match p.cur {
-        .Num(n) => {
-            try advance(p);
-            return n
-        }
-        .Minus => {
-            try advance(p);
-            v := try primary(p);
-            return 0 -? v or !.Overflow
-        }
-        .LParen => {
-            try advance(p);
-            v := try expr(p);
-            if p.cur is not .RParen { return !.Unbalanced }
-            try advance(p);
-            return v
-        }
-        _ => return !.UnexpectedToken(p.lx.pos),
+primary :: fn(p: ^Parser) -> EvalError!i64 => match p.cur {
+    .Num(n) => {
+        try advance(p);
+        n
     }
+    .Minus => {
+        try advance(p);
+        v := try primary(p);
+        0 -? v or !.Overflow
+    }
+    .LParen => {
+        try advance(p);
+        v := try expr(p);
+        if p.cur is not .RParen { return !.Unbalanced }
+        try advance(p);
+        v
+    }
+    _ => !.UnexpectedToken(p.lx.pos),
 }
 
 term :: fn(p: ^Parser) -> EvalError!i64 {
@@ -99,7 +96,7 @@ term :: fn(p: ^Parser) -> EvalError!i64 {
             _ => if rhs is 0 { return !.DivByZero } else { acc % rhs }
         }
     }
-    return acc
+    acc
 }
 
 expr :: fn(p: ^Parser) -> EvalError!i64 {
@@ -109,9 +106,9 @@ expr :: fn(p: ^Parser) -> EvalError!i64 {
         if op is not .Plus and op is not .Minus { break }
         try advance(p);
         rhs := try term(p);
-        acc = if op is .Plus { acc +? rhs or return !.Overflow } else { acc -? rhs or return !.Overflow }
+        acc = if op is .Plus => acc +? rhs or return !.Overflow else acc -? rhs or return !.Overflow
     }
-    return acc
+    acc
 }
 
 evaluate :: fn(src: string) -> EvalError!i64 {
@@ -119,7 +116,7 @@ evaluate :: fn(src: string) -> EvalError!i64 {
     try advance(&p);
     v := try expr(&p);
     if p.cur is not .End { return !.UnexpectedToken(p.lx.pos) }
-    return v
+    v
 }
 
 main :: fn() needs Out {

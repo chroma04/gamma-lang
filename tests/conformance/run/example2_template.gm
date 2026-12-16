@@ -75,7 +75,7 @@ parse_nodes :: fn(p: ^Parser, close: string) -> TplError![]Node needs Alloc {
         }
     }
     if close.len > 0 { return !.Unclosed(close) }
-    return nodes.items
+    nodes.items
 }
 
 truthy :: fn(v: Value) -> bool => match v {
@@ -92,7 +92,7 @@ render :: fn(nodes: []const Node) needs Emit + Scope + Fail {
                 v := Scope.lookup(name) or Fail.fail(.Unbound(name));
                 match v {
                     .Text(s) => Emit.put(s),
-                    .Flag(b) => Emit.put(if b { "yes" } else { "no" }),
+                    .Flag(b) => Emit.put(if b => "yes" else "no"),
                     .Items(_) => Fail.fail(.NotAList(name)),
                 }
             }

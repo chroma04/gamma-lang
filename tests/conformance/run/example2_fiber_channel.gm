@@ -38,7 +38,7 @@ dequeue :: fn(rt: ^Runtime) -> cont(()) {
     rt.qh = (rt.qh + 1) % 8;
     rt.qn -= 1;
     rt.switches += 1;
-    return k
+    k
 }
 
 handler Sched for ^Runtime needs Out {
@@ -83,7 +83,7 @@ recv :: fn(c: ^Chan) -> ?u32 needs Sched {
     x := c.buf[c.head];
     c.head = (c.head + 1) % 3;
     c.len -= 1;
-    return x
+    x
 }
 
 Args :: struct { c: ^Chan, id: u32 }

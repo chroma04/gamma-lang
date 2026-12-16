@@ -1,7 +1,7 @@
 // std/bytes: integers and floats as bytes in both byte orders, and the Reader cursor.
 bytes :: import "std/bytes"
 
-digit :: fn(d: u8) -> u8 => if d < 10 { '0' + d } else { 'a' + d - 10 }
+digit :: fn(d: u8) -> u8 => if d < 10 => '0' + d else 'a' + d - 10
 
 // Prints `b` as hexadecimal pairs.
 hex :: fn(b: []const u8) needs Out {
@@ -13,7 +13,7 @@ hex :: fn(b: []const u8) needs Out {
 
 // Prints `b` as hexadecimal pairs, or `null`.
 hex_opt :: fn(b: ?[]const u8) needs Out {
-    if v? := b { hex(v) } else { print("null") }
+    if v? := b => hex(v) else print("null")
 }
 
 // Writes `x` in both orders, shows the bytes, and reads each back.
@@ -87,7 +87,7 @@ main :: fn() needs Out + Alloc {
     bytes.append_int(T: u16, &out, 0x0102, .Little);
     bytes.append_int(T: i32, &out, -1, .Little);
     bytes.append_int(T: u64, &out, 1, .Big);
-    print("appended {} bytes: ", out.items.len);
+    print("appended {} bytes: ", out.len);
     hex(out.items);
     print("\n");
 
@@ -127,6 +127,5 @@ main :: fn() needs Out + Alloc {
 
     // The empty reader.
     r3 := bytes.Reader(data: short[0..0]);
-    print("empty: {} {} {} {}\n", r3.byte() is null, r3.take(0) is not null, r3.skip(0), r3.rest().len);
-    return ()
+    print("empty: {} {} {} {}\n", r3.byte() is null, r3.take(0) is not null, r3.skip(0), r3.rest().len)
 }

@@ -12,7 +12,7 @@ ALL :: @variants(Color)
 next :: fn(counter: ^u32) -> Shape needs Out {
     print("next called\n");
     counter^ += 1;
-    return .Circle(1.0)
+    .Circle(1.0)
 }
 
 name_of :: fn(T: type, o: Opt(T)) -> string => @variant_name(o)

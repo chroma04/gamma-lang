@@ -4,13 +4,13 @@ when @target.arch is .X86_64 {
     add :: fn(a, b: u32) -> u32 needs Sys {
         r := a;
         @asm("addl %1, %0", ("+r", &r), ("r", b), "cc");
-        return r
+        r
     }
 
     mul_add :: fn(a, b, c: u64) -> u64 needs Sys {
         r := a;
         @asm("imulq %1, %0\n\taddq %2, %0", ("+r", &r), (("r", b), ("r", c)), ("cc",));
-        return r
+        r
     }
 
     // Two outputs, one of them a float: the constraints tie each output to an
@@ -19,19 +19,19 @@ when @target.arch is .X86_64 {
         bits: u64 = 0;
         copy: f64 = 0.0;
         @asm("", (("=r", &bits), ("=x", &copy)), (("0", x.bits(u64)), ("1", x)), ());
-        return (bits: bits, copy: copy)
+        (bits: bits, copy: copy)
     }
 } else when @target.arch is .Aarch64 {
     add :: fn(a, b: u32) -> u32 needs Sys {
         r: u32 = 0;
         @asm("add %w0, %w1, %w2", ("=r", &r), (("r", a), ("r", b)), ());
-        return r
+        r
     }
 
     mul_add :: fn(a, b, c: u64) -> u64 needs Sys {
         r: u64 = 0;
         @asm("madd %0, %1, %2, %3", ("=r", &r), (("r", a), ("r", b), ("r", c)), ());
-        return r
+        r
     }
 
     // Two outputs, one of them a float: the constraints tie each output to an
@@ -40,7 +40,7 @@ when @target.arch is .X86_64 {
         bits: u64 = 0;
         copy: f64 = 0.0;
         @asm("", (("=r", &bits), ("=w", &copy)), (("0", x.bits(u64)), ("1", x)), ());
-        return (bits: bits, copy: copy)
+        (bits: bits, copy: copy)
     }
 } else {
     add :: fn(a, b: u32) -> u32 needs Sys => a + b

@@ -2,7 +2,7 @@
 pair :: fn() -> (string, string) => ("x", "y")
 noisy :: fn(x: i32) -> i32 needs Out {
     print("[{}]", x);
-    return x
+    x
 }
 main :: fn() needs Out {
     for x in (1, 2, 3) { print("{} ", x) }

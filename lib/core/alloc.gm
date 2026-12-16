@@ -95,7 +95,7 @@ pub heap_allocator :: fn() -> Allocator => Allocator(data: &HEAP, vt: &HEAP)
 /// An empty slice: a non-null, suitably aligned pointer that must not be dereferenced (§5.7).
 pub empty_slice :: fn(T: type) -> []T {
     p := @align_of(T).to_ptr([^]T)?;
-    return p[0..0]
+    p[0..0]
 }
 
 // Debug builds record which allocator made each block from `new` and `make`, and where,
@@ -116,7 +116,7 @@ pub new :: fn(T: type, init: T, site: SourceLocation = @caller_location()) -> ^T
     tag(raw, a, site);
     p := raw.cast(^T);
     p^ = init;
-    return p
+    p
 }
 
 // Allocates an uninitialized slice of `n` elements of `T` aligned to `align`, tagged
@@ -127,7 +127,7 @@ alloc_slice :: fn(T: type, n: usize, align: usize, site: SourceLocation) -> []T 
     a := Alloc.current();
     raw := a.vt.alloc(a.data, @size_of(T) * n, align) or Alloc.exhausted(@size_of(T) * n, align);
     tag(raw, a, site);
-    return raw.cast([^]T)[0..n]
+    raw.cast([^]T)[0..n]
 }
 
 /// `n` objects of plain data, uninitialized.
@@ -143,14 +143,14 @@ pub make_aligned :: fn(T: type, n: usize, align: usize, site: SourceLocation = @
 pub make_fill :: fn(T: type, n: usize, x: T, site: SourceLocation = @caller_location()) -> []T needs Alloc {
     s := alloc_slice(T, n, @align_of(T), site);
     for i in 0..n { s[i] = x }
-    return s
+    s
 }
 
 /// A copy of `s` in memory from the current allocator, released with `free`.
 pub dupe :: fn(T: type, s: []const T, site: SourceLocation = @caller_location()) -> []T needs Alloc {
     d := alloc_slice(T, s.len, @align_of(T), site);
     if s.len > 0 { @copy_elems(d, s) }
-    return d
+    d
 }
 
 /// Releases a slice obtained from `make`, `make_fill` or `dupe` under the current allocator.

@@ -26,7 +26,7 @@ sign :: fn(T: type, s: string) -> ParseError! struct { neg: bool, at: usize } wh
         return (neg: true, at: 1)
     }
     if s[0] is '+' { return (neg: false, at: 1) }
-    return (neg: false, at: 0)
+    (neg: false, at: 0)
 }
 
 // The digits of `s` from index `i` to the end, in `base` (2 to 36), as a `T`; negative
@@ -63,7 +63,7 @@ digits :: fn(T: type, s: string, start: usize, neg: bool, base: u32) -> ParseErr
         i += 1
     }
     if not after_digit { return !.InvalidDigit(at: s.len) }
-    return acc
+    acc
 }
 
 /// Parses the integer in `s` as a `T`.
@@ -83,7 +83,7 @@ pub parse_int :: fn(T: type, s: string) -> ParseError!T where Int(T) {
         if c is 'x' { base = 16 } else if c is 'o' { base = 8 } else if c is 'b' { base = 2 }
         if base is not 10 { i += 2 }
     }
-    return digits(T, s, i, sg.neg, base)
+    digits(T, s, i, sg.neg, base)
 }
 
 /// Parses the integer in `s` as a `T` in the given `base`, from 2 to 36 (a larger or
@@ -95,7 +95,7 @@ pub parse_radix :: fn(T: type, s: string, base: u32) -> ParseError!T where Int(T
     assert(base >= 2 and base <= 36, "str: parse_radix base must be from 2 to 36");
     if s.len is 0 { return !.Empty }
     sg := try sign(T, s);
-    return digits(T, s, sg.at, sg.neg, base)
+    digits(T, s, sg.at, sg.neg, base)
 }
 
 // ---------------------------------------------------------------------------------
@@ -199,7 +199,7 @@ left_shift :: fn(a: ^Decimal, k: u32) {
         n = quo
     }
     start := end - p;
-    keep := if p > MAX_DIGITS { MAX_DIGITS } else { p };
+    keep := if p > MAX_DIGITS => MAX_DIGITS else p;
     for i in 0..keep { a.d[i] = scratch[start + i] }
     for i in keep..p {
         if scratch[start + i] is not 0 { a.trunc = 1 }
@@ -234,7 +234,7 @@ should_round_up :: fn(a: ^const Decimal, nd: usize) -> bool {
         if a.trunc is 1 { return true }
         return nd > 0 and a.d[nd - 1] % 2 is 1
     }
-    return a.d[nd] >= 5
+    a.d[nd] >= 5
 }
 
 // The integer part of `a`, rounded half to even. Only used when it is below 2^64.
@@ -252,7 +252,7 @@ rounded_integer :: fn(a: ^const Decimal) -> u64 {
         i += 1
     }
     if should_round_up(a, dp) { n += 1 }
-    return n
+    n
 }
 
 // The bits of the nonnegative float nearest to `a`, in a format with `mant_bits` stored
@@ -298,7 +298,7 @@ decimal_bits :: fn(a: ^Decimal, mant_bits, exp_bits: u32, bias: i64) -> u64 {
     }
     // Without the leading bit, the number is subnormal.
     if mant & (u64(1) << mant_bits) is 0 { exp = bias }
-    return (mant & ((u64(1) << mant_bits) - 1)) | ((exp - bias).wrap(u64) << mant_bits)
+    (mant & ((u64(1) << mant_bits) - 1)) | ((exp - bias).wrap(u64) << mant_bits)
 }
 
 // The float of type `T` with the bits `b` (in the low bits).
@@ -307,10 +307,10 @@ from_bits :: fn(T: type, b: u64) -> T where Float(T) {
     bytes := (&x).cast([^]u8);
     n := @size_of(T);
     for i in 0..n {
-        at := if target.endian is .Little { i } else { n - 1 - i };
+        at := if target.endian is .Little => i else n - 1 - i;
         bytes[at] = ((b >> (8 * i).wrap(u32)) & 0xff).wrap(u8)
     }
-    return x
+    x
 }
 
 /// Parses the decimal number in `s` as a `T` (`f16`, `f32` or `f64`).
@@ -329,8 +329,8 @@ pub parse_float :: fn(T: type, s: string) -> ParseError!T where Float(T) {
     if s.len is 0 { return !.Empty }
     // The format: stored significand bits, exponent bits and the bias.
     size := @size_of(T);
-    mant_bits: u32 = if size is 8 { 52 } else if size is 4 { 23 } else { 10 };
-    exp_bits: u32 = if size is 8 { 11 } else if size is 4 { 8 } else { 5 };
+    mant_bits: u32 = if size is 8 => 52 else if size is 4 => 23 else 10;
+    exp_bits: u32 = if size is 8 => 11 else if size is 4 => 8 else 5;
     bias: i64 = 1 - (i64(1) << (exp_bits - 1));
     i: usize = 0;
     sign_bit: u64 = 0;
@@ -428,5 +428,5 @@ pub parse_float :: fn(T: type, s: string) -> ParseError!T where Float(T) {
     if i < s.len { return !.InvalidDigit(at: i) }
     dec.dp = dp + e;
     trim_decimal(&dec);
-    return from_bits(T, sign_bit | decimal_bits(&dec, mant_bits, exp_bits, bias))
+    from_bits(T, sign_bit | decimal_bits(&dec, mant_bits, exp_bits, bias))
 }

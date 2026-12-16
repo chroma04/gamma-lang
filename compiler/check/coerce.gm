@@ -95,7 +95,7 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
         cx.s.emit(d);
         return e
     };
-    return apply_steps(e, steps)
+    apply_steps(e, steps)
 }
 
 /// A coercion and the type it gives.
@@ -113,7 +113,7 @@ coercion_steps :: fn(cx: ^FnCx, src, target: Ty) -> ?[]Step needs Load => cx.ste
 steps_for :: fn(cx: ^FnCx, src, target: Ty, lift: bool) -> ?[]Step needs Load {
     out := list(Step);
     if cx.steps_into(src, target, lift, &out) { return out.items }
-    return null
+    null
 }
 
 steps_into :: fn(cx: ^FnCx, src, target: Ty, lift: bool, out: ^List(Step)) -> bool needs Load {
@@ -145,21 +145,21 @@ steps_into :: fn(cx: ^FnCx, src, target: Ty, lift: bool, out: ^List(Step)) -> bo
         .Optional(inner) => {
             if not cx.steps_into(src, inner, lift, out) { return false }
             out.push(Step(kind: .WrapOptional, ty: target));
-            return true
+            true
         }
         .Result(_, ok) => {
             if not cx.steps_into(src, ok, lift, out) { return false }
             out.push(Step(kind: .WrapOk, ty: target));
-            return true
+            true
         }
-        _ => return false,
+        _ => false,
     }
 }
 
 apply_steps :: fn(e0: ^Expr, steps: []const Step) -> ^Expr needs Alloc {
     e := e0;
     for s in steps { e = tir.mk(s.ty, .Coerce(s.kind, e), e.span) }
-    return e
+    e
 }
 
 /// A single non-wrapping coercion from `src` to `target` (§6.4), if one applies.
@@ -169,14 +169,14 @@ base_coercion :: fn(s: ^Sema, src, target: Ty) -> ?tir.Coercion needs Alloc {
         .Never => return .FromNever,
         .Int(sa, ba) => match tys.kind(target) {
             .Int(sb, bb) => {
-                ok := if sa is sb { bb >= ba } else if not sa { bb > ba } else { false };
-                return if ok { tir.Coercion.IntWiden } else { null }
+                ok := if sa is sb => bb >= ba else if not sa => bb > ba else false;
+                return if ok => tir.Coercion.IntWiden else null
             }
-            .Usize => return if not sa and ba <= 32 { tir.Coercion.IntWiden } else { null },
-            .Isize => return if (not sa and ba <= 31) or (sa and ba <= 32) { tir.Coercion.IntWiden } else { null },
+            .Usize => return if not sa and ba <= 32 => tir.Coercion.IntWiden else null,
+            .Isize => return if (not sa and ba <= 31) or (sa and ba <= 32) => tir.Coercion.IntWiden else null,
             _ => {}
         }
-        .Float(a) => if .Float(b) := tys.kind(target) { return if b > a { tir.Coercion.FloatWiden } else { null } }
+        .Float(a) => if .Float(b) := tys.kind(target) { return if b > a => tir.Coercion.FloatWiden else null }
         .Tuple(a, na) => if .Tuple(b, nb) := tys.kind(target) {
             same := a.len is b.len;
             if same {
@@ -184,10 +184,10 @@ base_coercion :: fn(s: ^Sema, src, target: Ty) -> ?tir.Coercion needs Alloc {
                     if a[i] is not b[i] { same = false }
                 }
             }
-            return if same and na is not nb and (na.len is 0 or nb.len is 0) { tir.Coercion.TupleRename } else { null }
+            return if same and na is not nb and (na.len is 0 or nb.len is 0) => tir.Coercion.TupleRename else null
         }
         .Optional(a) => if .Optional(b) := tys.kind(target) {
-            if s.is_nullable_pointer(a) { return if pointer_coercion(s, a, b) { tir.Coercion.InOptional } else { null } }
+            if s.is_nullable_pointer(a) { return if pointer_coercion(s, a, b) => tir.Coercion.InOptional else null }
             if adds_const(s, a, b) { return .PtrToPtr }
         }
         .Result(e1, a) => if .Result(e2, b) := tys.kind(target) and e1 is e2 and adds_const(s, a, b) { return .PtrToPtr }
@@ -212,7 +212,7 @@ base_coercion :: fn(s: ^Sema, src, target: Ty) -> ?tir.Coercion needs Alloc {
         }
         return .PtrToPtr
     }
-    return null
+    null
 }
 
 /// Whether `src` becomes `target` only by gaining `const` (§5.5), possibly inside
@@ -228,7 +228,7 @@ adds_const :: fn(s: ^Sema, src, target: Ty) -> bool {
         .Result(e1, a) => if .Result(e2, b) := tys.kind(target) { return e1 is e2 and adds_const(s, a, b) }
         _ => {}
     }
-    return false
+    false
 }
 
 /// The pointer coercions of §5.5 (a sequence of them counts as one).
@@ -288,14 +288,14 @@ pointer_coercion :: fn(s: ^Sema, src, target: Ty) -> bool {
     }
     if sk is 0 and tk is 1 { return se is te or array_elem is te }
     if sk is 0 and tk is 2 { return array_elem is te }
-    return false
+    false
 }
 
 /// Whether a pointer to `t` may become a pointer to its first element: `t` is not an
 /// array indexed by an enum (§5.6.1).
 src_array_ok :: fn(tys: ^types.Types, t: Ty) -> bool {
     .Array(_, _, kind) := tys.kind(t) else return true;
-    return kind is not .Enum(_)
+    kind is not .Enum(_)
 }
 
 /// Whether two function types take the same parameters and return the same type.
@@ -304,7 +304,7 @@ same_shape :: fn(a, b: ^const types.FnTy) -> bool {
     for i in 0..a.params.len {
         if a.params[i] is not b.params[i] { return false }
     }
-    return true
+    true
 }
 
 /// Whether `src` is an anonymous struct (a tuple of named elements) and `target` a named
@@ -321,5 +321,5 @@ anonymous_fits :: fn(cx: ^FnCx, src, target: Ty) -> bool needs Load {
     }
     a := cx.s.layout(src);
     b := cx.s.layout(target);
-    return a.size is b.size and a.align is b.align and a.offsets is b.offsets
+    a.size is b.size and a.align is b.align and a.offsets is b.offsets
 }

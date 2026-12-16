@@ -1,16 +1,14 @@
 // std/time: calendar arithmetic, Unix time conversion, RFC 3339 text and durations.
 time :: import "std/time"
 
-name :: fn(w: time.Weekday) -> string {
-    return match w {
-        .Monday => "Mon",
-        .Tuesday => "Tue",
-        .Wednesday => "Wed",
-        .Thursday => "Thu",
-        .Friday => "Fri",
-        .Saturday => "Sat",
-        .Sunday => "Sun",
-    }
+name :: fn(w: time.Weekday) -> string => match w {
+    .Monday => "Mon",
+    .Tuesday => "Tue",
+    .Wednesday => "Wed",
+    .Thursday => "Thu",
+    .Friday => "Fri",
+    .Saturday => "Sat",
+    .Sunday => "Sun",
 }
 
 date :: fn(y: i32, m, d: u8) -> time.Date => time.Date(year: y, month: m, day: d)

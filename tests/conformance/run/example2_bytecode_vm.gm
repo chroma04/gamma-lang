@@ -39,7 +39,7 @@ push :: fn(vm: ^Vm, v: i64) {
 pop :: fn(vm: ^Vm) -> i64 {
     if vm.sp is 0 { trap("stack underflow") }
     vm.sp -= 1;
-    return vm.stack[vm.sp]
+    vm.stack[vm.sp]
 }
 
 run :: fn(vm: ^Vm, code: []const Op, max_steps: u32) needs Io + Trace {
@@ -57,8 +57,8 @@ run :: fn(vm: ^Vm, code: []const Op, max_steps: u32) needs Io + Trace {
             .Dup => { a := pop(vm); push(vm, a); push(vm, a) }
             .Swap => { b := pop(vm); a := pop(vm); push(vm, b); push(vm, a) }
             .Pop => { _ = pop(vm) }
-            .Load(r) => push(vm, vm.regs[usize(r)]),
-            .Store(r) => { vm.regs[usize(r)] = pop(vm) }
+            .Load(r) => push(vm, vm.regs[r]),
+            .Store(r) => { vm.regs[r] = pop(vm) }
             .Jmp(t) => { vm.pc = t }
             .Jz(t) => { if pop(vm) is 0 { vm.pc = t } }
             .Print => Io.emit(pop(vm)),

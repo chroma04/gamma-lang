@@ -49,14 +49,12 @@ load :: fn(staff: ^Staff, depts: ^Depts) needs Alloc {
     for d in [_]Dept(Dept(id: 1, name: "eng"), Dept(id: 2, name: "ops"), Dept(id: 3, name: "sales"), Dept(id: 4, name: "hr"), Dept(id: 5, name: "legal")) {
         _ = depts.insert(d)
     }
-    return ()
 }
 
 names :: fn(label: string, q: ^const Query(Employee), staff: ^const Staff) needs Out + Alloc + db.Trace {
     print("{}:", label);
     for e in db.rows(staff, q) { print(" {}", e.name) }
-    print("\n");
-    return ()
+    print("\n")
 }
 
 main :: fn() needs Out + Alloc {
@@ -102,7 +100,7 @@ main :: fn() needs Out + Alloc {
         defer out.deinit();
         for g in groups.entries() { out.push((dept: g.key, n: g.value.n, total: g.value.total)) }
         out.items.sort_by_key(fn(x) => x.dept);
-        for x in out.items { print("dept {}: {} earners over 90, total {}\n", x.dept, x.n, x.total) }
+        for x in out { print("dept {}: {} earners over 90, total {}\n", x.dept, x.n, x.total) }
 
         print("-- join --\n");
         joined: u32 = 0;
@@ -153,6 +151,5 @@ main :: fn() needs Out + Alloc {
         if out_of_memory(fn() { n = db.count(&staff, &q) }) { print("sorted scan ran out of memory\n") }
         print("n = {}\n", n)
     }
-    print("{} steps in total\n", tally.steps);
-    return ()
+    print("{} steps in total\n", tally.steps)
 }

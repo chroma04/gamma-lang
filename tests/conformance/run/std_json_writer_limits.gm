@@ -18,7 +18,7 @@ main :: fn() needs Out + Alloc {
         print("write {}\n", e);
         return
     };
-    print("{}\n", out.items.len);
+    print("{}\n", out.len);
 
     out.clear();
     w := json.writer(&out, 0);

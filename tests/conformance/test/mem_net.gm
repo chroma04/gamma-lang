@@ -14,7 +14,7 @@ say :: fn(s: net.Socket, text: string) -> IoError!() needs Net {
 hears :: fn(s: net.Socket, text: string) -> IoError!bool needs Net {
     buf: [64]u8 = ---;
     n := try s.recv(buf[..]);
-    return buf[0..n] is text
+    buf[0..n] is text
 }
 
 test "localhost, 127.0.0.1 and ::1 are one host" {

@@ -39,7 +39,7 @@ index_of :: fn(b: ^const Bank, id: u32) -> ?usize {
     for i in 0..b.n {
         if b.accts[i].id is id and b.accts[i].open { return i }
     }
-    return null
+    null
 }
 
 /// The pure reducer: the state after one more event.
@@ -63,12 +63,12 @@ pub apply :: fn(b: Bank, e: Event) -> Bank {
             s.accts[i].open = false
         }
     }
-    return s
+    s
 }
 
 pub balance :: fn(b: ^const Bank, id: u32) -> ?u64 {
     i := index_of(b, id) or return null;
-    return b.accts[i].cents
+    b.accts[i].cents
 }
 
 pub total :: fn(b: ^const Bank) -> u64 {
@@ -76,7 +76,7 @@ pub total :: fn(b: ^const Bank) -> u64 {
     for i in 0..b.n {
         if b.accts[i].open { t += b.accts[i].cents }
     }
-    return t
+    t
 }
 
 pub open_account :: fn(b: ^const Bank, id: u32, owner: string) needs es.Events(Event) + Fail {

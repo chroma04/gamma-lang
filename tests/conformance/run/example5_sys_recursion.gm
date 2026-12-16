@@ -6,7 +6,7 @@ LCG :: struct { s: u64 }
 
 next :: fn(g: ^LCG) -> u32 {
     g.s = g.s *% 6364136223846793005 +% 1442695040888963407;
-    return (g.s >> 40).wrap(u32)
+    (g.s >> 40).wrap(u32)
 }
 
 // Merge sort on whole arrays: halves are copied out, sorted by recursive calls, and merged into a result.
@@ -15,15 +15,15 @@ merge :: fn(a: Arr, b: Arr) -> Arr {
     i: u32 = 0;
     j: u32 = 0;
     for k in 0..usize(r.n) {
-        if j >= b.n or (i < a.n and a.v[usize(i)] <= b.v[usize(j)]) {
-            r.v[k] = a.v[usize(i)];
+        if j >= b.n or (i < a.n and a.v[i] <= b.v[j]) {
+            r.v[k] = a.v[i];
             i += 1
         } else {
-            r.v[k] = b.v[usize(j)];
+            r.v[k] = b.v[j];
             j += 1
         }
     }
-    return r
+    r
 }
 
 sort :: fn(a: Arr) -> Arr {
@@ -33,14 +33,14 @@ sort :: fn(a: Arr) -> Arr {
     right := Arr(v: [32]i32(..0), n: a.n - mid);
     for i in 0..usize(mid) { left.v[i] = a.v[i] }
     for i in 0..usize(a.n - mid) { right.v[i] = a.v[usize(mid) + i] }
-    return merge(sort(left), sort(right))
+    merge(sort(left), sort(right))
 }
 
 is_sorted :: fn(a: Arr) -> bool {
     for i in 1..usize(a.n) {
         if a.v[i - 1] > a.v[i] { return false }
     }
-    return true
+    true
 }
 
 // N-queens: the board is passed by value so backtracking is just returning.
@@ -53,14 +53,14 @@ place :: fn(b: Board, n: u32) -> u32 {
         d2: u32 = 1 << (b.row + n - c);
         if b.used & bit is not 0 or b.diag1 & d1 is not 0 or b.diag2 & d2 is not 0 { continue }
         nb := b;
-        nb.cols[usize(b.row)] = c.to(i8);
+        nb.cols[b.row] = c.to(i8);
         nb.row += 1;
         nb.used |= bit;
         nb.diag1 |= d1;
         nb.diag2 |= d2;
         count += place(nb, n)
     }
-    return count
+    count
 }
 
 first_solution :: fn(b: Board, n: u32) -> ?Board {
@@ -71,14 +71,14 @@ first_solution :: fn(b: Board, n: u32) -> ?Board {
         d2: u32 = 1 << (b.row + n - c);
         if b.used & bit is not 0 or b.diag1 & d1 is not 0 or b.diag2 & d2 is not 0 { continue }
         nb := b;
-        nb.cols[usize(b.row)] = c.to(i8);
+        nb.cols[b.row] = c.to(i8);
         nb.row += 1;
         nb.used |= bit;
         nb.diag1 |= d1;
         nb.diag2 |= d2;
         if sol? := first_solution(nb, n) { return sol }
     }
-    return null
+    null
 }
 
 // Mutual recursion with big values.
@@ -86,14 +86,14 @@ is_even :: fn(a: Arr, k: u32) -> Arr {
     if k is 0 { return a }
     b := a;
     b.v[0] += 1;
-    return is_odd(b, k - 1)
+    is_odd(b, k - 1)
 }
 
 is_odd :: fn(a: Arr, k: u32) -> Arr {
     if k is 0 { return a }
     b := a;
     b.v[1] += 10;
-    return is_even(b, k - 1)
+    is_even(b, k - 1)
 }
 
 // f(f(f(x))) with a big result used directly as the next argument.
@@ -102,7 +102,7 @@ rot :: fn(a: Arr) -> Arr {
     first := a.v[0];
     for i in 1..usize(a.n) { r.v[i - 1] = a.v[i] }
     r.v[usize(a.n) - 1] = first;
-    return r
+    r
 }
 
 main :: fn() needs Out {

@@ -20,7 +20,7 @@ vector_construction :: fn(cx: ^FnCx, attrs: []const ast.Attribute, inner: ^const
     tys := &cx.s.tys;
     if p? := tys.vector_parts(t) { return cx.construct_array(t, p.len, p.elem, args, span) }
     if p? := tys.math_vector_parts(t) { return cx.construct_array(t, p.len, p.elem, args, span) }
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 /// A binary operator whose left operand is the vector `lhs` (§7.4.6): every operator
@@ -56,7 +56,7 @@ vector_binary :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, 
                 t := cx.infer.resolve(cx.s, r.ty);
                 cx.error(r.span, str.format("a shift amount must have an unsigned integer type, not `{}`", cx.show(t)))
             }
-            top: tir.BinOp = if .Shl(f) := op { .Shl(f) } else { .Shr };
+            top: tir.BinOp = if .Shl(f) := op => .Shl(f) else .Shr;
             return tir.mk(vt, .Binary(top, lhs, r), span)
         }
         _ => {}
@@ -65,7 +65,7 @@ vector_binary :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, 
     rt := cx.infer.resolve(cx.s, r.ty);
     if tys.is_error(rt) { return error_expr(cx.s, span) }
     if rt is not vt {
-        hint := if tys.is_vector(rt) { "" } else { "; a scalar is not spread over the lanes: use `V(..x)`" };
+        hint := if tys.is_vector(rt) => "" else "; a scalar is not spread over the lanes: use `V(..x)`";
         cx.error(span, str.format("the operands of `{}` have different types: `{}` and `{}`{}", opn, cx.show(vt), cx.show(rt), hint));
         return error_expr(cx.s, span)
     }
@@ -111,18 +111,18 @@ vector_binary :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, 
     }
     // `/` and `%` on integer lanes.
     cx.error(span, str.format("`{}` is not available on vectors of `{}`: targets have no instruction that divides integer lanes, so the cost would be hidden; divide the lanes one by one", opn, cx.show(lane)));
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 lane_needs :: fn(cx: ^FnCx, n: string, vt: Ty, what: string, span: source.Span) -> ^Expr needs Load {
     lane := cx.s.tys.vector_parts(vt)?.elem;
     cx.error(span, str.format("`.{}` needs {}, and `{}` has `{}` lanes", n, what, cx.show(vt), cx.show(lane)));
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 lane_error :: fn(cx: ^FnCx, opn: string, what: string, vt: Ty, span: source.Span) -> ^Expr needs Load {
     cx.error(span, str.format("`{}` applies to {}, not to the lanes of `{}`", opn, what, cx.show(vt)));
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 /// A unary operator on the vector `v` (§7.4.6).
@@ -135,15 +135,15 @@ vector_unary :: fn(cx: ^FnCx, op: ast.UnOp, v: ^Expr, span: source.Span) -> ^Exp
         .Neg => if tys.is_signed_integer(lane) or tys.is_float(lane) { return tir.mk(vt, .Unary(.Neg, v), span) }
         .BitNot => if not tys.is_float(lane) { return tir.mk(vt, .Unary(.BitNot, v), span) }
         .Not => {
-            hint := if tys.is_bool(lane) { "; the lanes of a mask are complemented by `~m`" } else { "" };
+            hint := if tys.is_bool(lane) => "; the lanes of a mask are complemented by `~m`" else "";
             cx.error(span, str.format("`not` takes a `bool`, not `{}`{}", cx.show(vt), hint));
             return error_expr(cx.s, span)
         }
         _ => {}
     }
-    s := if op is .Neg { "-" } else { "~" };
+    s := if op is .Neg => "-" else "~";
     cx.error(span, str.format("`{}` does not apply to the lanes of `{}`", s, cx.show(vt)));
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 /// A builtin method of the vector `recv` (§21.3).
@@ -212,7 +212,7 @@ vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []const ast
             if not cx.arity(args, 1, n, span) { return error_expr(cx.s, span) }
             if not numeric { return cx.lane_needs(n, vt, "numeric lanes", span) }
             y := cx.value_arg(args, 0, vt, span);
-            return builtin(if n is "min" { tir.Builtin.LaneMin } else { tir.Builtin.LaneMax }, vt, [2]^Expr(recv, y)[..], span)
+            return builtin(if n is "min" => tir.Builtin.LaneMin else tir.Builtin.LaneMax, vt, [2]^Expr(recv, y)[..], span)
         }
         "abs" => {
             if not cx.arity(args, 0, n, span) { return error_expr(cx.s, span) }
@@ -253,7 +253,7 @@ vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []const ast
         _ => {}
     }
     cx.error(span, str.format("vectors have no method `.{}`; they have `reduce_sum`, `reduce_min`, `reduce_max`, `min`, `max`, `abs`, `sqrt`, `to`, `trunc`, `wrap`, `round`, `floor`, `ceil`, `sat`, `shuffle`, `swizzle`, `store` and the comparisons `lanes_eq`, `lanes_ne`, `lanes_lt`, `lanes_le`, `lanes_gt` and `lanes_ge`, and masks `all`, `any`, `count` and `select` (§21.3)", n));
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 /// `v.trunc(T)`, `.wrap(T)`, `.round(T)`, `.floor(T)`, `.ceil(T)` and `.sat(T)`: the scalar conversion
@@ -275,7 +275,7 @@ vector_lane_conversion :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []
     };
     // As for scalars: `wrap` takes integer lanes, `sat` integer or float lanes, the
     // roundings float lanes; all give integer lanes.
-    src_ok := if n is "wrap" { from_int } else if op is .Sat { from_int or from_float } else { from_float };
+    src_ok := if n is "wrap" => from_int else if op is .Sat => from_int or from_float else from_float;
     if from_int and n is "trunc" {
         cx.error(span, str.format("`.trunc` rounds float lanes; the integer lanes of `{}` convert with `.wrap(T)`, which keeps the low bits, or `.sat(T)` (§6.6)", cx.show(vt)));
         return error_expr(cx.s, span)
@@ -288,7 +288,7 @@ vector_lane_conversion :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []
         cx.error(span, msg);
         return error_expr(cx.s, span)
     }
-    return builtin(.LaneMap(op), tys.simd(parts.len, t), [1]^Expr(recv)[..], span)
+    builtin(.LaneMap(op), tys.simd(parts.len, t), [1]^Expr(recv)[..], span)
 }
 
 /// `v.shuffle(i0, i1, …)`: a vector of the lanes `v[i0], v[i1], …`, whose indices are
@@ -328,7 +328,7 @@ vector_shuffle :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, args: []const ast.Arg, span
             cx.error(a.span, "`.shuffle` takes lane indices, written positionally");
             return error_expr(cx.s, span)
         };
-        v := if k is 0 { first? } else { cx.expr(&e, usize_t) };
+        v := if k is 0 => first? else cx.expr(&e, usize_t);
         x := cx.shuffle_index(v, vt, len, second is not null) or return error_expr(cx.s, span);
         idx.push(tir.mk(usize_t, .Int(bigint.from_u64(x)), v.span)^)
     }
@@ -341,8 +341,8 @@ vector_shuffle :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, args: []const ast.Arg, span
     all.push(recv^);
     if w? := second { all.push(w^) }
     for i in idx { all.push(i) }
-    nv: u8 = if second is null { 1 } else { 2 };
-    return tir.mk(tys.simd(m, parts.elem), .Builtin(.Shuffle(nv), all.items), span)
+    nv: u8 = if second is null => 1 else 2;
+    tir.mk(tys.simd(m, parts.elem), .Builtin(.Shuffle(nv), all.items), span)
 }
 
 /// The constant lane index `v` of a shuffle of `vt`, below `len` (the lanes of both
@@ -367,7 +367,7 @@ shuffle_index :: fn(cx: ^FnCx, v: ^Expr, vt: Ty, len: u64, two: bool) -> ?u64 ne
             if .Int(n) := cell.v { k = n.checked(u64) }
         }
     }
-    which: string = if two { str.format("`v` and `w` of `{}` together have lanes 0 to {}", cx.show(vt), len - 1) } else { str.format("`{}` has lanes 0 to {}", cx.show(vt), len - 1) };
+    which: string = if two => str.format("`v` and `w` of `{}` together have lanes 0 to {}", cx.show(vt), len - 1) else str.format("`{}` has lanes 0 to {}", cx.show(vt), len - 1);
     if x? := k {
         if x >= len {
             cx.error(v.span, str.format("lane {} does not exist: {}", x, which));
@@ -380,7 +380,7 @@ shuffle_index :: fn(cx: ^FnCx, v: ^Expr, vt: Ty, len: u64, two: bool) -> ?u64 ne
         return null
     }
     cx.error(v.span, "a lane index of `.shuffle` must be a compile-time constant");
-    return null
+    null
 }
 
 /// `V.load(xs)`: a vector of the first lanes of the slice `xs` (checked: long enough).
@@ -389,7 +389,7 @@ vector_load :: fn(cx: ^FnCx, vt: Ty, args: []const ast.Arg, span: source.Span) -
     parts := tys.vector_parts(vt) or return error_expr(cx.s, span);
     if not cx.arity(args, 1, "load", span) { return error_expr(cx.s, span) }
     s := cx.value_arg(args, 0, tys.slice(true, parts.elem), span);
-    return builtin(.VecLoad, vt, [1]^Expr(s)[..], span)
+    builtin(.VecLoad, vt, [1]^Expr(s)[..], span)
 }
 
 /// `T(x)` where `T` or `x`'s type is a vector (§6.5), or `null` if neither is. A vector
@@ -413,7 +413,7 @@ vector_conversion :: fn(cx: ^FnCx, target: Ty, x: ^Expr, span: source.Span) -> ?
         return builtin(.Bits, target, [1]^Expr(x)[..], span)
     }
     if both and n is m and lossless(cx.s, a, b) { return builtin(.LaneConvert, target, [1]^Expr(x)[..], span) }
-    why: string = if both and n is m { str.format("; `{}` does not convert to `{}` losslessly", cx.show(a), cx.show(b)) } else { "" };
+    why: string = if both and n is m => str.format("; `{}` does not convert to `{}` losslessly", cx.show(a), cx.show(b)) else "";
     cx.error(span, str.format("cannot convert `{}` to `{}`{}", cx.show(st), cx.show(target), why));
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }

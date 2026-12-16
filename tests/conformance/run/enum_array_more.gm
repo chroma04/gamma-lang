@@ -9,7 +9,7 @@ LEN :: count_long()
 count_long :: fn() -> usize {
     n: usize = 0;
     for d in @variants(Dir) { if NAMES[d].len > 4 { n += 1 } }
-    return n
+    n
 }
 Table :: struct(T: type) { cells: [Dir][Color]T }
 rot :: fn(t: [Dir]u8) -> [Dir]u8 => [Dir]u8(N: t[.W], E: t[.N], S: t[.E], W: t[.S])

@@ -102,7 +102,7 @@ pub parse :: fn(line: string) -> ParseError!Command {
         if n < 4 or words[2] is not "on" { return !.MissingObject(verb) }
         return Command.Use(item: words[1], target: words[3])
     }
-    return !.UnknownVerb(verb)
+    !.UnknownVerb(verb)
 }
 
 describe :: fn(g: ^w.World) needs Narrate {
@@ -111,7 +111,7 @@ describe :: fn(g: ^w.World) needs Narrate {
     Narrate.say(r.desc);
     buf: [160]u8 = ---;
     b := str.builder(buf[..]);
-    for x in r.items.items {
+    for x in r.items {
         if b.len() > 0 { b.push(", ") }
         b.push(g.item(x).name)
     }
@@ -131,7 +131,7 @@ has_item :: fn(items: []const u16, id: u16) -> bool {
     for x in items {
         if x is id { return true }
     }
-    return false
+    false
 }
 
 /// The shortest unlocked path from the player's room to room `to`, if any.
@@ -157,7 +157,7 @@ pub route :: fn(g: ^w.World, to: u16) -> ?List(w.Dir) needs Alloc {
                 path.push(d);
                 at = from_room[at]
             }
-            m := path.items.len;
+            m := path.len;
             for i in 0..m / 2 { path.items.swap(i, m - 1 - i) }
             return path
         }
@@ -171,7 +171,7 @@ pub route :: fn(g: ^w.World, to: u16) -> ?List(w.Dir) needs Alloc {
             queue.push_back(next)
         }
     }
-    return null
+    null
 }
 
 /// Carries out one command.
@@ -179,10 +179,10 @@ pub step :: fn(g: ^w.World, c: Command) needs Narrate + Dice + Halt + Alloc {
     match c {
         .Look => describe(g),
         .Inventory => {
-            if g.carried.items.len is 0 {
+            if g.carried.len is 0 {
                 Narrate.say("You carry nothing.")
             } else {
-                for x in g.carried.items { sayf("- {}: {}", g.item(x).name, g.item(x).desc) }
+                for x in g.carried { sayf("- {}: {}", g.item(x).name, g.item(x).desc) }
                 sayf("Load: {} of {}", w.load(g), w.MAX_WEIGHT)
             }
         }
@@ -190,11 +190,11 @@ pub step :: fn(g: ^w.World, c: Command) needs Narrate + Dice + Halt + Alloc {
             r := g.current();
             dest := r.exits[w.slot(d)] or {
                 sayf("You can't go {}.", w.dir_name(d));
-                return ()
+                return
             };
             if r.locked[w.slot(d)] {
                 sayf("The way {} is locked.", w.dir_name(d));
-                return ()
+                return
             }
             g.here = dest;
             g.moves += 1;
@@ -204,20 +204,20 @@ pub step :: fn(g: ^w.World, c: Command) needs Narrate + Dice + Halt + Alloc {
         .Take(name) => {
             id := g.things.find(name) or {
                 sayf("There is no {}.", name);
-                return ()
+                return
             };
             if not has_item(g.current().items.items, id) {
                 sayf("There is no {} here.", name);
-                return ()
+                return
             }
             it := g.item(id);
             if not it.takeable {
                 sayf("The {} cannot be taken.", name);
-                return ()
+                return
             }
             if w.load(g) + u32(it.weight) > w.MAX_WEIGHT {
                 sayf("The {} is too heavy to add to your load.", name);
-                return ()
+                return
             }
             w.pick_up(g, id);
             if name is "gold" { g.score += 50 } else { g.score += 5 }
@@ -226,11 +226,11 @@ pub step :: fn(g: ^w.World, c: Command) needs Narrate + Dice + Halt + Alloc {
         .Drop(name) => {
             id := g.things.find(name) or {
                 sayf("There is no {}.", name);
-                return ()
+                return
             };
             if not w.holds(g, id) {
                 sayf("You don't have the {}.", name);
-                return ()
+                return
             }
             w.drop(g, id);
             sayf("Dropped: {}.", name)
@@ -238,7 +238,7 @@ pub step :: fn(g: ^w.World, c: Command) needs Narrate + Dice + Halt + Alloc {
         .Examine(name) => {
             id := g.things.find(name) or {
                 sayf("You see no {}.", name);
-                return ()
+                return
             };
             if w.holds(g, id) or has_item(g.current().items.items, id) {
                 Narrate.say(g.item(id).desc)
@@ -249,11 +249,11 @@ pub step :: fn(g: ^w.World, c: Command) needs Narrate + Dice + Halt + Alloc {
         .Use(u) => {
             key := g.things.find(u.item) or {
                 sayf("What is a {}?", u.item);
-                return ()
+                return
             };
             if not w.holds(g, key) {
                 sayf("You are not carrying the {}.", u.item);
-                return ()
+                return
             }
             if u.item is "key" and u.target is "door" and g.here is g.rooms.find("Hall")? {
                 g.current().locked[w.slot(.E)] = false;
@@ -266,21 +266,21 @@ pub step :: fn(g: ^w.World, c: Command) needs Narrate + Dice + Halt + Alloc {
         .Route(name) => {
             target := g.rooms.find(name) or {
                 sayf("Where is {}?", name);
-                return ()
+                return
             };
             found := route(g, target);
             path := found or {
                 sayf("There is no open route to {}.", name);
-                return ()
+                return
             };
             defer path.deinit();
             buf: [160]u8 = ---;
             b := str.builder(buf[..]);
-            for d in path.items {
+            for d in path {
                 if b.len() > 0 { b.push(", ") }
                 b.push(w.dir_name(d))
             }
-            if path.items.len is 0 { b.push("you are already there") }
+            if path.len is 0 { b.push("you are already there") }
             sayf("Route to {}: {}", name, b.str())
         }
         .Quit => {
@@ -288,5 +288,4 @@ pub step :: fn(g: ^w.World, c: Command) needs Narrate + Dice + Halt + Alloc {
             Halt.halt()
         }
     }
-    return ()
 }

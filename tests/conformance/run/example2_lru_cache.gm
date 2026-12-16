@@ -17,9 +17,8 @@ Lru :: struct(K, V: type) {
     misses: u32 = 0,
 }
 
-lru :: fn(K, V: type, cap: usize) -> Lru(K, V) needs Alloc where Eq(K) {
-    return Lru(K, V)(index: hm.hash_map(K, ^Node(K, V)), cap: cap)
-}
+lru :: fn(K, V: type, cap: usize) -> Lru(K, V) needs Alloc where Eq(K) =>
+    Lru(K, V)(index: hm.hash_map(K, ^Node(K, V)), cap: cap)
 
 unlink :: fn(K, V: type, c: ^Lru(K, V), n: ^Node(K, V)) {
     if p? := n.prev { p.next = n.next } else { c.head = n.next }
@@ -44,7 +43,7 @@ get :: fn(K, V: type, c: ^Lru(K, V), key: K) -> ?V {
     c.hits += 1;
     unlink(c, n);
     push_front(c, n);
-    return n.val
+    n.val
 }
 
 // Returns the evicted key, if any.
@@ -67,7 +66,7 @@ put :: fn(K, V: type, c: ^Lru(K, V), key: K, val: V) -> ?K needs Alloc {
         destroy(victim);
         return evicted
     }
-    return null
+    null
 }
 
 // Most- to least-recently used.
@@ -122,7 +121,6 @@ main :: fn() needs Out + Alloc {
     for k in oldest_first(&c) { print("old {}\n", k) }
 
     // stop early; the iterator's frames unwind
-    for k, v in entries(&c) { if k < 3 { print("stop at {}\n", k); break } }
-    print("hits {} misses {} len {}\n", c.hits, c.misses, c.index.len());
-    return ()
+    for k, _ in entries(&c) { if k < 3 { print("stop at {}\n", k); break } }
+    print("hits {} misses {} len {}\n", c.hits, c.misses, c.index.len())
 }

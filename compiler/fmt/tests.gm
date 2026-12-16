@@ -4,9 +4,8 @@ arena :: import "std/arena"
 str :: import "std/str"
 
 /// Formats `input` and returns the result, or the error message.
-formatted :: fn(input: string) -> string needs Alloc {
-    return format_source(input) or e => str.format("error: {}", e.message)
-}
+formatted :: fn(input: string) -> string needs Alloc =>
+    format_source(input) or e => str.format("error: {}", e.message)
 
 /// Checks that `input` is formatted as `expected` and that the result is a fixed point.
 check :: fn(input, expected: string) needs Alloc + Out {
@@ -49,7 +48,8 @@ test "unary and postfix operators are tight" {
     check("return ! . NotFound\n", "return !.NotFound\n");
     // After an element that ends at its `}`, they begin the next element.
     check("for i in 0..3 { m += i }\n? i32(m)\n", "for i in 0..3 { m += i }\n?i32(m)\n");
-    check("while m > 9 { m -= 9 }\n- m\n", "while m > 9 { m -= 9 }\n-m\n")
+    check("while m > 9 { m -= 9 }\n- m\n", "while m > 9 { m -= 9 }\n-m\n");
+    check("while m > 9 { m -= 9 }\n! \"too big\"\n", "while m > 9 { m -= 9 }\n!\"too big\"\n")
 }
 
 test "ranges and dots are tight" {

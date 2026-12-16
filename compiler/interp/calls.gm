@@ -5,7 +5,7 @@
 call_missing :: fn(m: ^Machine, span: source.Span, f: u32) -> Flow!() needs Alloc {
     def := m.func(f);
     if def.kind is .Foreign(_) { return !m.unsupported(span, str.format("calls to foreign functions (`{}`)", def.name)) }
-    return !m.trap(span, str.format("internal error: `{}` has no body", def.name))
+    !m.trap(span, str.format("internal error: `{}` has no body", def.name))
 }
 
 /// Calls the function value `cv` of type `cty` (a second-class function or a function
@@ -30,7 +30,7 @@ call_value :: fn(m: ^Machine, cx: u32, span: source.Span, cv: []const u8, cty: T
     addr := m.ptr_of(cv);
     if addr is 0 { return !m.trap(span, "call through a null function pointer") }
     f := m.fn_from_addr(addr) or return !m.trap(span, str.format("call through an invalid function pointer {:#x}", addr));
-    return m.call_function(span, f, args, null, cx, null, false, dst)
+    m.call_function(span, f, args, null, cx, null, false, dst)
 }
 
 /// Calls function `f` with the argument values `args`; its result goes to `dst`.
@@ -50,7 +50,7 @@ call_function :: fn(m: ^Machine, span: source.Span, f: u32, args: []const []u8, 
     }
     r := m.enter(span, f, info, store, env, cx, installing, is_clause_lit, dst);
     m.release(mk);
-    return r
+    r
 }
 
 /// Runs the body of function `f` in a new frame whose storage `store` holds the arguments.
@@ -64,7 +64,7 @@ enter :: fn(m: ^Machine, span: source.Span, f: u32, info: ^FnInfo, store: []u8, 
     fr.is_clause_lit = is_clause_lit;
     // Parameters whose address is taken move to memory of their own.
     // (Without a frame, the body gives them memory itself: `Code.hidden`.)
-    frameless := if c? := info.vm { c.frameless } else { false };
+    frameless := if c? := info.vm => c.frameless else false;
     if info.addressed_params and not frameless {
         for p in info.params {
             if info.addressed[us(p)] {
@@ -100,7 +100,7 @@ perform :: fn(m: ^Machine, cx: u32, span: source.Span, effect_: ^const types.Eff
     n := m.find_ctx(cx, effect_);
     if n is 0 { return !m.trap(span, str.format("no handler installed for effect `{}`", m.s.tys.effect_name(effect_.eff))) }
     if m.p.is_ctl(effect_.eff, op) { return m.ctl_perform(span, n, op, args, dst) }
-    return m.call_clause(span, n, op, args, dst)
+    m.call_clause(span, n, op, args, dst)
 }
 
 /// Calls the clause for operation `op` of the handler installed at context `n`.
@@ -111,7 +111,7 @@ call_clause :: fn(m: ^Machine, span: source.Span, n: u32, op: u32, args: []const
     match node.installed {
         .Lit(h, env, cx) => {
             clause := m.p.handler_lit(h).clauses[us(op)];
-            return m.call_function(span, clause, args, env, cx, installing, true, dst)
+            m.call_function(span, clause, args, env, cx, installing, true, dst)
         }
         .Decl(decls, value, outer) => {
             // The handler declaration of this effect among those installed together.
@@ -125,9 +125,9 @@ call_clause :: fn(m: ^Machine, span: source.Span, n: u32, op: u32, args: []const
                 all.extend(args);
                 return m.call_function(span, clause, all.items, null, outer, installing, false, dst)
             }
-            return !m.trap(span, "internal error: no handler declaration for the effect")
+            !m.trap(span, "internal error: no handler declaration for the effect")
         }
-        .Native(kind) => return m.perform_native(span, kind, op, args, dst),
+        .Native(kind) => m.perform_native(span, kind, op, args, dst),
     }
 }
 
@@ -135,7 +135,7 @@ call_clause :: fn(m: ^Machine, span: source.Span, n: u32, op: u32, args: []const
 /// written to `dst` as a `?TermSize`.
 native_terminal :: fn(m: ^Machine, kind: NativeKind, dst: []u8) needs Run {
     dst.fill(0);
-    eff := (if kind is .Out { m.p.ambient.out } else { m.p.ambient.err }) or return;
+    eff := (if kind is .Out => m.p.ambient.out else m.p.ambient.err) or return;
     t := m.s.effects[us(eff)].ops[1].ret;
     size := m.host_terminal(kind is .Err) or return;
     offs := m.offsets(m.opt_inner(t));
@@ -146,14 +146,14 @@ native_terminal :: fn(m: ^Machine, kind: NativeKind, dst: []u8) needs Run {
 
 /// Whether the interpreter's own standard output (or error) is a terminal, and its size: the
 /// interpreted program's output goes there (`host_write`).
-host_terminal :: fn(m: ^Machine, err: bool) -> ?TermSize needs Run => if err { Err.terminal() } else { Out.terminal() }
+host_terminal :: fn(m: ^Machine, err: bool) -> ?TermSize needs Run => if err => Err.terminal() else Out.terminal()
 
 perform_native :: fn(m: ^Machine, span: source.Span, kind: NativeKind, op: u32, args: []const []u8, dst: []u8) -> Flow!() needs Run {
     match kind {
         .Out => .Err where op is 1 => m.native_terminal(kind, dst),
         .Out => .Err => {
             data := try m.read_string(span, args[0]);
-            m.host_write(if kind is .Out { .Out } else { .Err }, data);
+            m.host_write(if kind is .Out => .Out else .Err, data);
             free(data)
         }
         .Env => match op {
@@ -190,8 +190,8 @@ perform_native :: fn(m: ^Machine, span: source.Span, kind: NativeKind, op: u32, 
                 st := m.s.tys.string_ty();
                 m.make_some(m.s.tys.optional(st), dst, s)
             }
-            2 => return !.Exit(if args[0].len > 0 { args[0][0] } else { 0 }),
-            _ => return !m.trap(span, str.format("internal error: native operation {} of `Env`", op)),
+            2 => !.Exit(if args[0].len > 0 => args[0][0] else 0),
+            _ => !m.trap(span, str.format("internal error: native operation {} of `Env`", op)),
         }
     }
 }

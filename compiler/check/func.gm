@@ -264,32 +264,30 @@ Shielded :: struct {
     handled: usize,
 }
 
-new_frame :: fn(ret: Ty, declared: EffectSet, fn_id: ?u32) -> Frame needs Alloc {
-    return Frame(
-        locals: list(tir.LocalDecl),
-        ret: ret,
-        declared: declared,
-        performed: list(Performed),
-        labels: list(LabelInfo),
-        next_label: 0,
-        in_defer: false,
-        defer_label_base: 0,
-        fn_id: fn_id,
-        captures: false,
-        open_ret: false,
-        open_ty: null,
-        clause: null,
-        handled: list(EffectRef),
-        block_temps: list(u32),
-    )
-}
+new_frame :: fn(ret: Ty, declared: EffectSet, fn_id: ?u32) -> Frame needs Alloc => Frame(
+    locals: list(tir.LocalDecl),
+    ret: ret,
+    declared: declared,
+    performed: list(Performed),
+    labels: list(LabelInfo),
+    next_label: 0,
+    in_defer: false,
+    defer_label_base: 0,
+    fn_id: fn_id,
+    captures: false,
+    open_ret: false,
+    open_ty: null,
+    clause: null,
+    handled: list(EffectRef),
+    block_temps: list(u32),
+)
 
 fn_cx :: fn(s: ^Sema, module: usize, ret: Ty, declared: EffectSet) -> FnCx needs Alloc {
     scopes := list(List(Binding));
     scopes.push(list(Binding));
     depths := list(u32);
     depths.push(0);
-    return FnCx(
+    FnCx(
         s: s,
         module: module,
         cur: new_frame(ret, declared, null),
@@ -329,7 +327,7 @@ error :: fn(cx: ^FnCx, span: source.Span, msg: string) needs Alloc {
 /// Reports that gamma cannot check `what` yet, and returns an error expression.
 unsupported :: fn(cx: ^FnCx, span: source.Span, what: string) -> ^Expr needs Alloc {
     cx.s.unsupported(span, what);
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 show :: fn(cx: ^const FnCx, t: Ty) -> string needs Alloc => cx.s.show(t)
@@ -431,7 +429,7 @@ finish :: fn(cx: ^FnCx, body: ^Expr) needs Load {
 
 new_local :: fn(cx: ^FnCx, name: string, ty: Ty, mutable: bool, span: source.Span) -> u32 needs Alloc {
     cx.locals.push(tir.LocalDecl(name: name, ty: ty, mutable: mutable, span: span));
-    return (cx.locals.len - 1).to(u32)
+    (cx.locals.len - 1).to(u32)
 }
 
 /// A compiler-generated local that is never named by the program.
@@ -439,41 +437,39 @@ temp :: fn(cx: ^FnCx, ty: Ty, span: source.Span) -> u32 needs Alloc => cx.new_lo
 
 /// The value of `e` if it is an untyped constant expression (§6.2), which may name
 /// untyped constant locals.
-try_untyped :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?sema.UntypedResult needs Load {
-    match e.kind {
-        .Ident(id) => {
-            b := cx.lookup_local(id.name) or return cx.s.try_untyped(cx.module, e);
-            .Untyped(v) := b else return null;
-            return .Ok(v)
-        }
-        .Paren(inner) => return cx.try_untyped(inner),
-        .Unary(.Neg, operand) => {
-            r := cx.try_untyped(operand) or return null;
-            .Ok(v) := r else return .Failed;
-            match sema.negate(&v) {
-                .Ok(x) => return .Ok(x),
-                .Err(m) => {
-                    cx.error(e.span, m);
-                    return .Failed
-                }
-            }
-        }
-        .Binary(op, lhs, rhs) => {
-            if not untyped_op(op) { return null }
-            a := cx.try_untyped(lhs) or return null;
-            b := cx.try_untyped(rhs) or return null;
-            .Ok(x) := a else return .Failed;
-            .Ok(y) := b else return .Failed;
-            match sema.binary(op, &x, &y) {
-                .Ok(v) => return .Ok(v),
-                .Err(m) => {
-                    cx.error(e.span, m);
-                    return .Failed
-                }
-            }
-        }
-        _ => return cx.s.try_untyped(cx.module, e),
+try_untyped :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?sema.UntypedResult needs Load => match e.kind {
+    .Ident(id) => {
+        b := cx.lookup_local(id.name) or return cx.s.try_untyped(cx.module, e);
+        .Untyped(v) := b else return null;
+        .Ok(v)
     }
+    .Paren(inner) => cx.try_untyped(inner),
+    .Unary(.Neg, operand) => {
+        r := cx.try_untyped(operand) or return null;
+        .Ok(v) := r else return .Failed;
+        match sema.negate(&v) {
+            .Ok(x) => .Ok(x),
+            .Err(m) => {
+                cx.error(e.span, m);
+                .Failed
+            }
+        }
+    }
+    .Binary(op, lhs, rhs) => {
+        if not untyped_op(op) { return null }
+        a := cx.try_untyped(lhs) or return null;
+        b := cx.try_untyped(rhs) or return null;
+        .Ok(x) := a else return .Failed;
+        .Ok(y) := b else return .Failed;
+        match sema.binary(op, &x, &y) {
+            .Ok(v) => .Ok(v),
+            .Err(m) => {
+                cx.error(e.span, m);
+                .Failed
+            }
+        }
+    }
+    _ => cx.s.try_untyped(cx.module, e),
 }
 
 /// The operators of untyped constant expressions (§6.2).
@@ -494,7 +490,7 @@ lookup_local :: fn(cx: ^const FnCx, name: string) -> ?LocalBinding {
             if scope[j].name is name { return scope[j].value }
         }
     }
-    return null
+    null
 }
 
 /// Declares a local name, enforcing the no-shadowing rule and the rule that a local may
@@ -543,7 +539,7 @@ lookup_local_at :: fn(cx: ^const FnCx, name: string) -> ?struct { binding: Local
             if scope[j].name is name { return (binding: scope[j].value, depth: cx.scope_depths[i]) }
         }
     }
-    return null
+    null
 }
 
 // ---------------------------------------------------------------------------------
@@ -556,7 +552,7 @@ depth :: fn(cx: ^const FnCx) -> u32 => cx.outer.len.to(u32)
 /// The declaration of local `id` of the function at `depth`.
 local_at :: fn(cx: ^const FnCx, depth: u32, id: u32) -> tir.LocalDecl {
     if depth is cx.depth() { return cx.locals[id] }
-    return cx.outer[depth].locals[id]
+    cx.outer[depth].locals[id]
 }
 
 /// Marks the functions above `depth` as capturing: they use a local of that function.
@@ -581,21 +577,21 @@ exit_fn :: fn(cx: ^FnCx) -> struct { locals: []tir.LocalDecl, performed: []Perfo
     f := cx.outer.pop() or return (locals: cx.locals.items, performed: cx.performed.items, captures: cx.captures);
     out := (locals: cx.locals.items, performed: cx.performed.items, captures: cx.captures);
     cx.cur = f;
-    return out
+    out
 }
 
 /// Puts frame `f`'s state in place of the current function's, which it returns.
 swap_frame :: fn(cx: ^FnCx, f: Frame) -> Frame {
     out := cx.cur;
     cx.cur = f;
-    return out
+    out
 }
 
 new_label :: fn(cx: ^FnCx, name: ?string, is_loop: bool, value: LabelValue) -> u32 needs Alloc {
     id := cx.next_label;
     cx.next_label += 1;
     cx.labels.push(LabelInfo(name: name, id: id, is_loop: is_loop, value: value));
-    return id
+    id
 }
 
 // ---------------------------------------------------------------------------------
@@ -608,7 +604,7 @@ fn_body :: fn(cx: ^FnCx, body: ^const ast.FnBody) -> ^Expr needs Load {
         .Expr(e) => cx.coerce(cx.expr(e, ret), ret),
         .Block(b) => cx.block_body(&b),
     };
-    return cx.declare_temps(0, checked)
+    cx.declare_temps(0, checked)
 }
 
 /// A function's block body, whose value is returned (§11.1).
@@ -617,15 +613,16 @@ block_body :: fn(cx: ^FnCx, b: ^const ast.Block) -> ^Expr needs Load {
     tys := &cx.s.tys;
     if tys.is_unit(ret) or b.stmts.len is 0 { return cx.finish_block_body(cx.block(b, false), b) }
     last := &b.stmts[b.stmts.len - 1];
-    // A last element that is a statement, not a value, falls off the end.
-    if last.kind is not .Expr(_) { return cx.finish_block_body(cx.block(b, false), b) }
+    // A last element that is a statement, not a value, falls off the end; a block is a
+    // value (§8.1).
+    if last.kind is not .Expr(_) and last.kind is not .Block(_) { return cx.finish_block_body(cx.block(b, false), b) }
     block := cx.block_expected(b, true, ret);
     bt := cx.infer.resolve(cx.s, block.ty);
     if tys.kind(bt) is .Never or tys.is_error(bt) { return block }
     if tys.is_unit(bt) {
         if .Result(_, ok) := tys.kind(ret) and tys.is_unit(ok) { return cx.finish_block_body(block, b) }
     }
-    return cx.coerce(block, ret)
+    cx.coerce(block, ret)
 }
 
 /// `e` preceded by the declarations of the hidden locals made since `mark`: those of the
@@ -634,7 +631,7 @@ declare_temps :: fn(cx: ^FnCx, mark: usize, e: ^Expr) -> ^Expr needs Alloc {
     if cx.block_temps.len <= mark { return e }
     stmts := list(tir.Stmt);
     cx.push_temps(mark, &stmts);
-    return block_typed(e.ty, stmts.items, e, e.span)
+    block_typed(e.ty, stmts.items, e, e.span)
 }
 
 /// Adds to `stmts` the declarations of the hidden locals made since `mark`.
@@ -656,7 +653,7 @@ finish_block_body :: fn(cx: ^FnCx, block: ^Expr, b: ^const ast.Block) -> ^Expr n
         return block_typed(ret, stmts.items, success, b.span)
     }
     if not tys.is_unit(ret) and tys.kind(block.ty) is not .Never { cx.missing_return(b, ret) }
-    return block
+    block
 }
 
 /// Reports that a block body returning `ret` can end without a value.
@@ -700,7 +697,7 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
         }
         // `P := v else d`: `if P := v { rest of the block } else { d }` (§4.5).
         if .LetElse(pat, v, fallback) := s.kind {
-            rest_span := if i + 1 < n { b.stmts[i + 1].span.to(source.Span(file: b.span.file, lo: b.span.hi, hi: b.span.hi)) } else { source.Span(file: s.span.file, lo: s.span.hi, hi: s.span.hi) };
+            rest_span := if i + 1 < n => b.stmts[i + 1].span.to(source.Span(file: b.span.file, lo: b.span.hi, hi: b.span.hi)) else source.Span(file: s.span.file, lo: s.span.hi, hi: s.span.hi);
             rest := ast.Block(id: b.id, stmts: b.stmts[i + 1..], span: rest_span);
             fb_stmts := list(ast.Stmt);
             fb_stmts.push(ast.Stmt(id: s.id, kind: .Expr(fallback), span: fallback.span));
@@ -717,7 +714,7 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
             if .If(x) := ex.kind {
                 if e? := x.else_ {
                     // In value position the fallback may be coerced to the expected type.
-                    fallback_ty := if .Coerce(kind, inner) := e.kind and kind is .FromNever { inner.ty } else { e.ty };
+                    fallback_ty := if .Coerce(kind, inner) := e.kind and kind is .FromNever => inner.ty else e.ty;
                     if cx.s.tys.kind(fallback_ty) is not .Never and not cx.s.tys.is_error(e.ty) {
                         // One error, not also an unused value or a missing return after it.
                         k := 0;
@@ -737,8 +734,13 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
             break
         }
         if i + 1 is n and value {
-            if .Expr(e) := s.kind {
-                ex := cx.expr(e, expected);
+            // The last element gives the block's value, a block statement too (§8.1).
+            tail_ex: ?^Expr = match s.kind {
+                .Expr(e) => cx.expr(e, expected),
+                .Block(inner) => cx.block_expected(&inner, true, expected),
+                _ => null,
+            };
+            if ex? := tail_ex {
                 diverges = cx.s.tys.kind(ex.ty) is .Never;
                 tail = ex;
                 break
@@ -753,8 +755,8 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
     }
     if cx.pending_handlers.len > 0 { cx.check_pending_handlers_of_scope() }
     cx.pop_scope();
-    ty := if t? := tail { t.ty } else if diverges { cx.s.tys.never_ty() } else { cx.s.tys.unit() };
-    return block_typed(ty, stmts.items, tail, b.span)
+    ty := if t? := tail => t.ty else if diverges => cx.s.tys.never_ty() else cx.s.tys.unit();
+    block_typed(ty, stmts.items, tail, b.span)
 }
 
 stmt :: fn(cx: ^FnCx, s: ^const ast.Stmt) -> tir.Stmt needs Load {
@@ -763,17 +765,17 @@ stmt :: fn(cx: ^FnCx, s: ^const ast.Stmt) -> tir.Stmt needs Load {
             for a in attrs {
                 cx.error(a.span, str.format("attribute `#{}` does not apply to a local binding (§20.2)", a.name.name))
             }
-            return cx.binding(&binding)
+            cx.binding(&binding)
         }
-        .Assign(places, op, value) => return cx.assign(places, op, value, s.span),
-        .Expr(e) => return .Expr(cx.stmt_expr(e)),
-        .While(w) => return .Expr(cx.while_loop(w.label, &w.cond, &w.body, s.span)),
-        .Block(b) => return .Expr(cx.block(&b, false)),
-        .Defer(is_err, body) => return cx.defer_stmt(is_err, body),
-        .When(w) => return .Expr(cx.when_stmt(w)),
+        .Assign(places, op, value) => cx.assign(places, op, value, s.span),
+        .Expr(e) => .Expr(cx.stmt_expr(e)),
+        .While(w) => .Expr(cx.while_loop(w.label, &w.cond, &w.body, s.span)),
+        .Block(b) => .Expr(cx.block(&b, false)),
+        .Defer(is_err, body) => cx.defer_stmt(is_err, body),
+        .When(w) => .Expr(cx.when_stmt(w)),
         .LetElse(_, value, _) => {
             cx.error(s.span, "a binding with a pattern that can fail must be a statement of a block");
-            return .Expr(cx.expr(value, null))
+            .Expr(cx.expr(value, null))
         }
     }
 }
@@ -784,9 +786,9 @@ when_stmt :: fn(cx: ^FnCx, w: ^const ast.WhenStmt) -> ^Expr needs Load {
     taken := body_when_cond(cx.s, cx.module, w.cond) or return unit(cx.s, w.span);
     if taken { return cx.block(&w.then, false) }
     match w.else_ {
-        .Block(b) => return cx.block(&b, false),
-        .When(inner) => return cx.when_stmt(inner),
-        null => return unit(cx.s, w.span),
+        .Block(b) => cx.block(&b, false),
+        .When(inner) => cx.when_stmt(inner),
+        null => unit(cx.s, w.span),
     }
 }
 
@@ -830,7 +832,7 @@ defer_stmt :: fn(cx: ^FnCx, is_err: bool, body: ^const ast.Stmt) -> tir.Stmt nee
         }
     };
     if allocates { x = cx.cleanup_alloc_with(x) }
-    return .Defer(is_err, x)
+    .Defer(is_err, x)
 }
 
 /// `x` inside a `with` of the core library's handler for deferred statements, which takes
@@ -846,7 +848,7 @@ cleanup_alloc_with :: fn(cx: ^FnCx, x: ^Expr) -> ^Expr needs Load {
     handlers.push(.Decl(handlers_of_type(s, ty), value));
     label := cx.new_label(null, false, .With(null));
     _ = cx.labels.pop();
-    return tir.mk(x.ty, .With(tir.WithExpr(label: label, handlers: handlers.items, on: null, body: x)), x.span)
+    tir.mk(x.ty, .With(tir.WithExpr(label: label, handlers: handlers.items, on: null, body: x)), x.span)
 }
 
 /// An expression in statement position: its value must be `()` or `never` (§7.14).
@@ -867,7 +869,7 @@ stmt_expr :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
         }
     };
     cx.obligations.push(.UnitStatement(ex.ty, e.span));
-    return ex
+    ex
 }
 
 // ---------------------------------------------------------------------------------
@@ -894,9 +896,9 @@ while_loop :: fn(cx: ^FnCx, label: ?ast.Ident, cond: ^const ast.Cond, body: ^con
         }
     }
     breaks := cx.forget_label_breaks(id);
-    ty := if infinite and not breaks { cx.s.tys.never_ty() } else { cx.s.tys.unit() };
+    ty := if infinite and not breaks => cx.s.tys.never_ty() else cx.s.tys.unit();
     .Block(blk) := b.kind else return b;
-    return tir.mk(ty, .Loop(tir.LoopExpr(label: id, cond: c, body: blk, step: null)), span)
+    tir.mk(ty, .Loop(tir.LoopExpr(label: id, cond: c, body: blk, step: null)), span)
 }
 
 /// Checks an `if`/`while` condition (§8.2).
@@ -911,7 +913,7 @@ cond :: fn(cx: ^FnCx, c: ^const ast.Cond) -> []tir.CondPart needs Load {
             .Bind(pat, value) => parts.push(cx.binding_cond(&pat, value)),
         }
     }
-    return parts.items
+    parts.items
 }
 
 expect_bool :: fn(cx: ^FnCx, e: ^Expr) -> ^Expr needs Load {
@@ -920,10 +922,10 @@ expect_bool :: fn(cx: ^FnCx, e: ^Expr) -> ^Expr needs Load {
         t := cx.infer.resolve(cx.s, e.ty);
         mask := false;
         if p? := cx.s.tys.vector_parts(t) { mask = cx.s.tys.is_bool(p.elem) }
-        hint := if mask { "; a mask is tested with `.all()` or `.any()`" } else { " (there are no truthy values)" };
+        hint := if mask => "; a mask is tested with `.all()` or `.any()`" else " (there are no truthy values)";
         cx.error(e.span, str.format("expected `bool`, found `{}`{}", cx.show(t), hint))
     }
-    return e
+    e
 }
 
 // ---------------------------------------------------------------------------------
@@ -936,8 +938,8 @@ error_expr :: fn(s: ^Sema, span: source.Span) -> ^Expr needs Alloc => tir.mk(s.t
 
 /// The error for `---` at a type that is not plain data (§4.4).
 uninit_message :: fn(s: ^Sema, ty: Ty) -> string needs Alloc {
-    hint := if s.tys.kind(ty) is .Array(_) { "; an array can start filled: `[N]T(..v)`" } else { "" };
-    return str.format("`---` requires a plain-data type, but `{}` is not (§4.4){}", s.show(ty), hint)
+    hint := if s.tys.kind(ty) is .Array(_) => "; an array can start filled: `[N]T(..v)`" else "";
+    str.format("`---` requires a plain-data type, but `{}` is not (§4.4){}", s.show(ty), hint)
 }
 
 /// Forgets the `break`s to the label `id` of the current function; returns whether
@@ -954,25 +956,23 @@ forget_label_breaks :: fn(cx: ^FnCx, id: u32) -> bool {
             i += 1
         }
     }
-    return found
+    found
 }
 
 /// A block of statements as a `()` expression.
-block_of :: fn(s: ^Sema, stmts: []tir.Stmt, span: source.Span) -> ^Expr needs Alloc {
-    return block_typed(s.tys.unit(), stmts, null, span)
-}
+block_of :: fn(s: ^Sema, stmts: []tir.Stmt, span: source.Span) -> ^Expr needs Alloc =>
+    block_typed(s.tys.unit(), stmts, null, span)
 
 /// A block of type `ty` running `stmts`, then `tail` if there is one.
-block_typed :: fn(ty: Ty, stmts: []tir.Stmt, tail: ?^Expr, span: source.Span) -> ^Expr needs Alloc {
-    return tir.mk(ty, .Block(new(tir.Block(stmts: stmts, tail: tail, span: span))), span)
-}
+block_typed :: fn(ty: Ty, stmts: []tir.Stmt, tail: ?^Expr, span: source.Span) -> ^Expr needs Alloc =>
+    tir.mk(ty, .Block(new(tir.Block(stmts: stmts, tail: tail, span: span))), span)
 
 /// The error for a literal whose type an earlier use already fixed (§6.1).
 early_fallback_error :: fn(s: ^Sema, span: source.Span, ty: Ty, settled_at: source.Span) -> diag.Diagnostic needs Alloc {
     t := s.show(ty);
     d := diag.error(span, str.format("the type of this value was already fixed as `{}` at an earlier use (§6.1); annotate it, e.g. `n: usize = 0`", t));
     d.add_label(settled_at, str.format("this use fixed the type as `{}`", t));
-    return d
+    d
 }
 
 stmt_diverges :: fn(s: ^Sema, st: tir.Stmt) -> bool => match st {
@@ -984,14 +984,12 @@ stmt_diverges :: fn(s: ^Sema, st: tir.Stmt) -> bool => match st {
 }
 
 /// The expression that makes statement `st` diverge, with the reason it never completes.
-stmt_never_cause :: fn(s: ^Sema, st: tir.Stmt) -> ?struct { span: source.Span, why: string } {
-    match st {
-        .Expr(e) => return never_cause(s, e),
-        .Let(_, null) => return null,
-        .Let(_, x?) => return never_cause(s, x),
-        .Assign(_, v) => return never_cause(s, v),
-        .LetTuple(_) => .AssignTuple(_) => .Defer(_, _) => return null,
-    }
+stmt_never_cause :: fn(s: ^Sema, st: tir.Stmt) -> ?struct { span: source.Span, why: string } => match st {
+    .Expr(e) => never_cause(s, e),
+    .Let(_, null) => null,
+    .Let(_, x?) => never_cause(s, x),
+    .Assign(_, v) => never_cause(s, v),
+    .LetTuple(_) => .AssignTuple(_) => .Defer(_, _) => null,
 }
 
 /// Why `e`, an expression of type `never`, never completes.
@@ -1015,7 +1013,7 @@ never_cause :: fn(s: ^Sema, e: ^Expr) -> ?struct { span: source.Span, why: strin
         }
         _ => return null,
     };
-    return (span: e.span, why: why)
+    (span: e.span, why: why)
 }
 
 /// Whether `set` contains the effect `e`.

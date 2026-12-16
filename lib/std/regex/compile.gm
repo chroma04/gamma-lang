@@ -13,14 +13,14 @@ Compiler :: struct {
 emit :: fn(c: ^Compiler, i: Inst) -> Error!u32 needs Alloc {
     if c.prog.len >= MAX_PROGRAM { return !.TooBig }
     c.prog.push(i);
-    return (c.prog.len - 1).to(u32)
+    (c.prog.len - 1).to(u32)
 }
 
 here :: fn(c: ^const Compiler) -> u32 => c.prog.len.to(u32)
 
 // Sets the targets of the split at `at`; `body` is preferred when `greedy`.
 patch_split :: fn(c: ^Compiler, at, body, out: u32, greedy: bool) {
-    c.prog[at] = if greedy { .Split(x: body, y: out) } else { .Split(x: out, y: body) }
+    c.prog[at] = if greedy => .Split(x: body, y: out) else .Split(x: out, y: body)
 }
 
 gen :: fn(c: ^Compiler, n: u32) -> Error!() needs Alloc {
@@ -37,7 +37,7 @@ gen :: fn(c: ^Compiler, n: u32) -> Error!() needs Alloc {
         }
         .Concat(first, count) => {
             for i in first..first + count {
-                k := if c.reverse { first + count - 1 - (i - first) } else { i };
+                k := if c.reverse => first + count - 1 - (i - first) else i;
                 try gen(c, c.kids[k])
             }
         }
@@ -81,7 +81,6 @@ gen :: fn(c: ^Compiler, n: u32) -> Error!() needs Alloc {
             }
         }
     }
-    return
 }
 
 new_queue :: fn(n, ncap: usize) -> Queue needs Alloc {
@@ -91,7 +90,7 @@ new_queue :: fn(n, ncap: usize) -> Queue needs Alloc {
     errdefer free(sparse);
     sparse.fill(0);
     caps := make(usize, n * ncap);
-    return Queue(dense: dense, sparse: sparse, len: 0, caps: caps)
+    Queue(dense: dense, sparse: sparse, len: 0, caps: caps)
 }
 
 free_queue :: fn(q: ^Queue) needs Alloc {
@@ -140,7 +139,7 @@ pub compile :: fn(pattern: string) -> Error!Regex needs Alloc {
         // The reversed program is no larger than the program, so this cannot fail.
         if gen(&rc, root) is not !_ and emit(&rc, .Match) is not !_ { init_dfas(&re) }
     }
-    return re
+    re
 }
 
 /// Releases the regex's memory.
@@ -173,5 +172,5 @@ pub group_index :: fn(re: ^const Regex, name: string) -> ?usize {
     for k, span in enumerate(re.names.items) {
         if string(re.source[span.start..span.end]) is name and span.end > span.start { return k }
     }
-    return null
+    null
 }

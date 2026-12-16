@@ -47,7 +47,7 @@ pub command :: fn(args: []const string) -> u8 needs Alloc + Err + Fs + In + Out 
         for f in files {
             if not format_file(f, check) { failed = true }
         }
-        return if failed { 1 } else { 0 }
+        return if failed => 1 else 0
     }
 }
 
@@ -115,8 +115,7 @@ format_file :: fn(path: string, check: bool) -> bool needs Alloc + Err + Fs + Ou
 collect_gm_files :: fn(path: string, out: ^List(string)) -> IoError!() needs Alloc + Fs {
     if load.is_dir(path) { return collect_dir(path, out) }
     _ = try Fs.stat(path);
-    out.push(path);
-    return
+    out.push(path)
 }
 
 collect_dir :: fn(dir: string, out: ^List(string)) -> IoError!() needs Alloc + Fs {
@@ -138,7 +137,6 @@ collect_dir :: fn(dir: string, out: ^List(string)) -> IoError!() needs Alloc + F
             out.push(entry)
         }
     }
-    return
 }
 
 /// The extension of a file name: what follows its last `.`, unless that is its start.
@@ -151,7 +149,7 @@ extension :: fn(name: string) -> string {
             return name[i + 1..]
         }
     }
-    return ""
+    ""
 }
 
 INVALID_UTF8 :: "stream did not contain valid UTF-8"

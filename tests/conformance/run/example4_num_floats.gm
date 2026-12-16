@@ -12,19 +12,19 @@ kahan_f32 :: fn(n: u32, x: f32) -> f32 {
         comp = (t - sum) - y;
         sum = t
     }
-    return sum
+    sum
 }
 
 naive_f32 :: fn(n: u32, x: f32) -> f32 {
     sum: f32 = 0.0;
     for _ in 0..n { sum += x }
-    return sum
+    sum
 }
 
 naive_f64 :: fn(n: u32, x: f64) -> f64 {
     sum := 0.0;
     for _ in 0..n { sum += x }
-    return sum
+    sum
 }
 
 main :: fn() needs Out {
@@ -116,5 +116,5 @@ main :: fn() needs Out {
 f16_sum :: fn() -> f16 {
     s: f16 = 0.0;
     for _ in 0..10 { s += 0.1 }
-    return s
+    s
 }

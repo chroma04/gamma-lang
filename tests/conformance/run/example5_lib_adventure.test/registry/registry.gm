@@ -6,9 +6,8 @@ pub Registry :: struct(T: type) {
     names: hm.HashMap(string, u16),
 }
 
-pub registry :: fn(T: type) -> Registry(T) needs Alloc {
-    return Registry(T)(items: list(T), names: hm.hash_map(string, u16))
-}
+pub registry :: fn(T: type) -> Registry(T) needs Alloc =>
+    Registry(T)(items: list(T), names: hm.hash_map(string, u16))
 
 pub deinit :: fn(T: type, r: ^Registry(T)) {
     r.items.deinit();
@@ -18,22 +17,22 @@ pub deinit :: fn(T: type, r: ^Registry(T)) {
 /// Adds `v` under `name` and returns its id; adding a name twice traps.
 pub add :: fn(T: type, r: ^Registry(T), name: string, v: T) -> u16 needs Alloc {
     if r.names.contains(name) { trap("duplicate registry name") }
-    id := r.items.items.len.to(u16);
+    id := r.items.len.to(u16);
     r.items.push(v);
     r.names.put(name, id);
-    return id
+    id
 }
 
 pub find :: fn(T: type, r: ^const Registry(T), name: string) -> ?u16 => r.names.get(name)
 
 pub get :: fn(T: type, r: ^Registry(T), id: u16) -> ?^T {
-    if usize(id) >= r.items.items.len { return null }
-    return &r.items.items[id]
+    if usize(id) >= r.items.len { return null }
+    &r.items[id]
 }
 
 pub view :: fn(T: type, r: ^const Registry(T), id: u16) -> ?^const T {
-    if usize(id) >= r.items.items.len { return null }
-    return &r.items.items[id]
+    if usize(id) >= r.items.len { return null }
+    &r.items[id]
 }
 
-pub len :: fn(T: type, r: ^const Registry(T)) -> usize => r.items.items.len
+pub len :: fn(T: type, r: ^const Registry(T)) -> usize => r.items.len

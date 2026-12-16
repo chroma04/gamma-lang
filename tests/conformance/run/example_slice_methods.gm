@@ -5,7 +5,7 @@ lt :: fn(a, b: ^const Rec) -> bool => a.k < b.k
 sum_slice :: fn(xs: []const u32) -> u32 {
     t: u32 = 0;
     for x in xs { t += x }
-    return t
+    t
 }
 
 main :: fn() needs Out {

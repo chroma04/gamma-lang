@@ -131,7 +131,7 @@ pivot_partition :: fn(T: type, s: []T, less: fn(a, b: ^const T) -> bool) -> usiz
         j -= 1
     }
     s.swap(0, i - 1);
-    return i - 1
+    i - 1
 }
 
 // Quicksort that falls back to heapsort when a range has been partitioned too often.
@@ -383,7 +383,7 @@ pub partition :: fn(T: type, s: []T, pred: fn(x: ^const T) -> bool) -> usize {
         i += 1;
         j -= 1
     }
-    return i
+    i
 }
 
 /// Whether no element is less than the one before it.
@@ -399,7 +399,7 @@ pub is_sorted_by :: fn(T: type, s: []const T, less: fn(a, b: ^const T) -> bool) 
     for i in 1..s.len {
         if less(&s[i], &s[i - 1]) { return false }
     }
-    return true
+    true
 }
 
 /// The index of the first element equal to `x`.
@@ -426,7 +426,7 @@ index_of_byte :: fn(s: []const u8, c: u8) -> ?usize {
     for j in i..s.len {
         if s[j] is c { return j }
     }
-    return null
+    null
 }
 
 /// Whether `s` begins with the elements of `p`.
@@ -525,7 +525,7 @@ pub utf8_valid :: fn(s: []const u8) -> bool {
         }
         i += n + 1
     }
-    return true
+    true
 }
 
 /// A position in a slice, for advancing through several sequences in lockstep (§13.4).
@@ -542,7 +542,7 @@ pub next :: fn(T: type, c: ^Cursor(T)) -> ?T {
     if c.pos >= c.items.len { return null }
     x := c.items[c.pos];
     c.pos += 1;
-    return x
+    x
 }
 
 // Structure-of-arrays storage (§5.6.4): the columns of `n` elements whose fields have
@@ -562,7 +562,7 @@ soa_extent :: fn(const K: usize, sizes, aligns: [K]usize, n: usize, offsets: ^[K
         bytes := sizes[k] *? n or return null;
         off = off +? bytes or return null
     }
-    return (size: off, align: align)
+    (size: off, align: align)
 }
 
 /// The column pointers of `n` new elements (`T.make(n)` of a `#soa []S`).
@@ -578,7 +578,7 @@ pub soa_alloc :: fn(const K: usize, sizes, aligns: [K]usize, n: usize, site: Sou
     raw := a.vt.alloc(a.data, ext.size, ext.align) or Alloc.exhausted(ext.size, ext.align);
     tag(raw, a, site);
     for k in 0..K { ptrs[k] = raw + offsets[k] }
-    return ptrs
+    ptrs
 }
 
 /// Releases the block of a `#soa` slice of `n` elements whose first column is at `base`

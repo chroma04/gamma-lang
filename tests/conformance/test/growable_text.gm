@@ -18,7 +18,7 @@ test "into_slice hands over the storage" {
     l.write("hello, {}", "world");
     s := l.into_slice();
     expect(s is "hello, world");
-    expect(l.items.len is 0);
+    expect(l.len is 0);
     free(s);
     empty := list(i32);
     z := empty.into_slice();

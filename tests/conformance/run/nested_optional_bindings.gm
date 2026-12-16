@@ -5,7 +5,7 @@ E :: enum { Bad }
 res :: fn(k: i32) -> E!?u16 {
     if k is 0 { return !.Bad }
     if k is 1 { return null }
-    return 7
+    7
 }
 show :: fn(v: ??u8) needs Out {
     match v {
@@ -22,19 +22,18 @@ main :: fn() needs Out + Alloc {
     m.put("none", null);
     m.put("five", 5);
     for k in [3]string("none", "five", "missing") {
-        if v? := m.get(k) { print("{}: present {}\n", k, v) } else { print("{}: absent\n", k) }
+        if v? := m.get(k) => print("{}: present {}\n", k, v) else print("{}: absent\n", k)
     }
     show(null);
     show(?u8(null));
     show(3);
     for k in 0..3 {
         if v! := res(k) {
-            if w? := v { print("ok {}\n", w) } else { print("ok null\n") }
+            if w? := v => print("ok {}\n", w) else print("ok null\n")
         } else {
             print("error\n")
         }
     }
     a: ??u8 = 4;
     if 4 := a { print("four\n") }
-    return ()
 }

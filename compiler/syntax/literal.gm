@@ -8,7 +8,7 @@ str :: import "std/str"
 
 /// Decimal and binary exponents beyond this magnitude are rejected so that a literal
 /// such as `1e999999999999` cannot exhaust memory (§23.5).
-MAX_EXPONENT :: i64(100_000)
+MAX_EXPONENT: i64 : 100_000
 
 /// A processed escape sequence.
 Escape :: enum {
@@ -132,11 +132,11 @@ lex_number :: fn(lx: ^Lexer) needs Alloc {
 /// In a hexadecimal literal, `.` starts a fraction only before a decimal digit or before
 /// hex digits and a `p` exponent; otherwise it is member access (`0xFF.abs()`).
 fraction_follows :: fn(lx: ^const Lexer, radix: u32, i: usize) -> bool {
-    first_is_digit := if c? := lx.byte(i) { ascii.is_digit(c) } else { false };
+    first_is_digit := if c? := lx.byte(i) => ascii.is_digit(c) else false;
     if radix is 10 { return first_is_digit }
     j := i;
     while j < lx.src.len and (ascii.is_hex_digit(lx.src[j]) or lx.src[j] is '_') { j += 1 }
-    return first_is_digit or lx.byte(j) is 'p'
+    first_is_digit or lx.byte(j) is 'p'
 }
 
 /// Lexes the digits of a numeric field name such as the `0` in `t.0` (§2.6).
@@ -155,7 +155,7 @@ lex_field_index :: fn(lx: ^Lexer, lo: usize) needs Alloc {
 scan_digits :: fn(lx: ^Lexer, radix: u32, err: ^?string) -> Digits needs Alloc {
     start := lx.pos;
     while c? := lx.peek() {
-        ok := if radix is 16 { ascii.is_hex_digit(c) } else { ascii.is_digit(c) };
+        ok := if radix is 16 => ascii.is_hex_digit(c) else ascii.is_digit(c);
         if not (ok or c is '_') { break }
         lx.pos += 1
     }
@@ -171,7 +171,7 @@ scan_digits :: fn(lx: ^Lexer, radix: u32, err: ^?string) -> Digits needs Alloc {
             }
         }
     }
-    return Digits(lo: start, hi: lx.pos)
+    Digits(lo: start, hi: lx.pos)
 }
 
 /// True if an exponent marker from `markers`, an optional sign and a digit follow.
@@ -181,7 +181,7 @@ at_exponent :: fn(lx: ^const Lexer, markers: string) -> bool {
     i: usize = 1;
     if lx.peek_at(i) in ('+', '-') { i += 1 }
     c := lx.peek_at(i) or return false;
-    return ascii.is_digit(c)
+    ascii.is_digit(c)
 }
 
 /// Consumes an exponent (the marker is known to be present) and returns its value.
@@ -207,20 +207,19 @@ scan_exponent :: fn(lx: ^Lexer, err: ^?string) -> i64 needs Alloc {
         }
         value = 0
     }
-    return if negative { -value } else { value }
+    if negative => -value else value
 }
 
 /// The value of the digits, or zero if one of them is not a digit of `radix` (the
 /// literal has been reported then).
-int_value :: fn(lx: ^const Lexer, digits: Digits, radix: u32) -> bigint.Int needs Alloc {
-    return parse_valid(lx.src[digits.lo..digits.hi], radix)
-}
+int_value :: fn(lx: ^const Lexer, digits: Digits, radix: u32) -> bigint.Int needs Alloc =>
+    parse_valid(lx.src[digits.lo..digits.hi], radix)
 
 parse_valid :: fn(text: string, radix: u32) -> bigint.Int needs Alloc {
     for c in text {
         if c is not '_' and bigint.digit_value(c) >= radix { return bigint.zero() }
     }
-    return bigint.parse(text, radix)
+    bigint.parse(text, radix)
 }
 
 float_value :: fn(lx: ^const Lexer, radix: u32, int_part: Digits, frac_part: ?Digits, exp: i64) -> ratio.Rat needs Alloc {
@@ -240,7 +239,7 @@ float_value :: fn(lx: ^const Lexer, radix: u32, int_part: Digits, frac_part: ?Di
     mantissa := parse_valid(digits.items, radix);
     // value = mantissa * base^scale where base is 10 (decimal) or 2 (hex float).
     if radix is 16 { return ratio.scaled(mantissa, 2, exp - 4 * frac_digits) }
-    return ratio.scaled(mantissa, 10, exp - frac_digits)
+    ratio.scaled(mantissa, 10, exp - frac_digits)
 }
 
 // ----- characters -----
@@ -303,7 +302,7 @@ skip_to_closing_quote :: fn(lx: ^Lexer) -> bool {
         if b in ('\n', '\r') { break }
         i += 1
     }
-    return false
+    false
 }
 
 emit_char :: fn(lx: ^Lexer, value: u32, lo: usize) needs Alloc {
@@ -343,18 +342,18 @@ lex_escape :: fn(lx: ^Lexer) -> ?Escape needs Alloc {
             }
             while lx.pos < lo + 4 and lx.pos < lx.src.len and ascii.is_hex_digit(lx.src[lx.pos]) { lx.pos += 1 }
             lx.error(lo, lx.pos, "invalid `\\x` escape: expected exactly two hexadecimal digits");
-            return null
+            null
         }
         'u' => {
             lx.pos += 1;
-            return lx.lex_unicode_escape(lo)
+            lx.lex_unicode_escape(lo)
         }
-        '\n' => '\r' => return null,
+        '\n' => '\r' => null,
         _ => {
             c := lx.current_char();
             lx.pos += c.len;
             lx.error(lo, lx.pos, str.format("unknown escape sequence `\\{}`", lx.src[lo + 1..lx.pos]));
-            return null
+            null
         }
     }
 }
@@ -381,11 +380,11 @@ lex_unicode_escape :: fn(lx: ^Lexer, lo: usize) -> ?Escape needs Alloc {
     value: u32 = 0;
     for c in digits { value = value * 16 + bigint.digit_value(c) }
     if value > 0x10FFFF or value in 0xD800..=0xDFFF {
-        why := if value > 0x10FFFF { "it is above U+10FFFF" } else { "it is a surrogate" };
+        why := if value > 0x10FFFF => "it is above U+10FFFF" else "it is a surrogate";
         lx.error(lo, lx.pos, str.format("invalid unicode escape `\\u{{{}}}`: {}", digits, why));
         return null
     }
-    return .Char(value)
+    .Char(value)
 }
 
 /// Appends the UTF-8 encoding of the scalar value `c`.
@@ -505,7 +504,7 @@ all_digits :: fn(s: string) -> bool {
     for c in s {
         if not ascii.is_digit(c) { return false }
     }
-    return true
+    true
 }
 
 /// Parses an integer literal suffix (`u8`, `i64`, `usize`, …).
@@ -529,7 +528,7 @@ int_suffix :: fn(s: string) -> string!IntSuffix needs Alloc {
     if float_suffix(s) is not null {
         return !str.format("invalid suffix `{}` for a binary or octal literal; only decimal and hexadecimal floats exist", s)
     }
-    return !str.format("invalid suffix `{}` for integer literal", s)
+    !str.format("invalid suffix `{}` for integer literal", s)
 }
 
 float_suffix :: fn(s: string) -> ?FloatSuffix => match s {

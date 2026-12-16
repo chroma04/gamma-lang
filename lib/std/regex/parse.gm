@@ -22,7 +22,7 @@ fail :: fn(at: usize, what: string) -> Error => .Syntax(at: at, what: what)
 
 add_node :: fn(p: ^Parser, n: Node) -> Error!u32 needs Alloc {
     p.nodes.push(n);
-    return (p.nodes.len - 1).to(u32)
+    (p.nodes.len - 1).to(u32)
 }
 
 // Consumes the next character.
@@ -33,7 +33,7 @@ next_rune :: fn(p: ^Parser) -> ?u32 {
         return d.rune
     }
     p.pos += 1;
-    return 0xfffd
+    0xfffd
 }
 
 is_word :: fn(c: u32) -> bool => (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c is '_'
@@ -51,7 +51,7 @@ parse_alt :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc 
     if branches.len is 1 { return branches[0] }
     first := p.kids.len.to(u32);
     p.kids.extend(branches.items);
-    return add_node(p, .Alt(first: first, count: branches.len.to(u32)))
+    add_node(p, .Alt(first: first, count: branches.len.to(u32)))
 }
 
 // concat := repeat*, up to `|` or `)`.
@@ -74,14 +74,14 @@ parse_concat :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs All
     if items.len is 1 { return items[0] }
     first := p.kids.len.to(u32);
     p.kids.extend(items.items);
-    return add_node(p, .Concat(first: first, count: items.len.to(u32)))
+    add_node(p, .Concat(first: first, count: items.len.to(u32)))
 }
 
 // Whether the `(?` at `pos` is a bare flag setting `(?flags)`.
 is_flag_group :: fn(p: ^const Parser) -> bool {
     i := p.pos + 2;
     while i < p.pat.len and p.pat[i] in [_]u8('i', 'm', 's', '-')[..] { i += 1 }
-    return i < p.pat.len and p.pat[i] is ')'
+    i < p.pat.len and p.pat[i] is ')'
 }
 
 // Reads flag letters after `(?` up to `)` or `:` (not consumed) into `flags`.
@@ -104,14 +104,13 @@ read_flags :: fn(p: ^Parser, flags: ^Flags) -> Error!() {
         }
         p.pos += 1
     }
-    return !fail(p.pos, "missing ')'")
+    !fail(p.pos, "missing ')'")
 }
 
 parse_flags :: fn(p: ^Parser, flags: ^Flags) -> Error!() {
     p.pos += 2;
     try read_flags(p, flags);
-    p.pos += 1;
-    return
+    p.pos += 1
 }
 
 parse_atom :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc {
@@ -123,7 +122,7 @@ parse_atom :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc
         if p.pat[p.pos..].starts_with("?") {
             rest := p.pat[p.pos..];
             if rest.starts_with("?P<") or (rest.starts_with("?<") and not rest.starts_with("?<=") and not rest.starts_with("?<!")) {
-                p.pos += if rest.starts_with("?P<") { 3 } else { 2 };
+                p.pos += if rest.starts_with("?P<") => 3 else 2;
                 name_start := p.pos;
                 while p.pos < p.pat.len and is_word(u32(p.pat[p.pos])) { p.pos += 1 }
                 if p.pos >= p.pat.len or p.pat[p.pos] is not '>' or p.pos is name_start { return !fail(name_start, "bad group name") }
@@ -157,8 +156,8 @@ parse_atom :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc
     if c is '*' or c is '+' or c is '?' { return !fail(start, "repetition of nothing") }
     if c is '{' and repeat_ahead(p, start) { return !fail(start, "repetition of nothing") }
     if c is '.' { return add_node(p, .Any(flags.dotall)) }
-    if c is '^' { return add_node(p, .Assert(if flags.multiline { .LineStart } else { .TextStart })) }
-    if c is '$' { return add_node(p, .Assert(if flags.multiline { .LineEnd } else { .TextEnd })) }
+    if c is '^' { return add_node(p, .Assert(if flags.multiline => .LineStart else .TextStart)) }
+    if c is '$' { return add_node(p, .Assert(if flags.multiline => .LineEnd else .TextEnd)) }
     if c is '[' { return parse_class(p, flags, start) }
     if c is '\\' {
         e := next_rune(p) or return !fail(start, "trailing '\\'");
@@ -174,7 +173,7 @@ parse_atom :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc
         r := try escape_char(p, start);
         return char_node(p, r, flags)
     }
-    return char_node(p, c, flags)
+    char_node(p, c, flags)
 }
 
 // A literal character, as a class of both cases when folding.
@@ -186,7 +185,7 @@ char_node :: fn(p: ^Parser, c: u32, flags: ^const Flags) -> Error!u32 needs Allo
         p.ranges.push(Range(lo: lower, hi: lower));
         return add_node(p, .Class(first: first, count: 2))
     }
-    return add_node(p, .Char(c))
+    add_node(p, .Char(c))
 }
 
 // Whether `{` at `at` starts a repetition count (`{2}`, `{2,}`, `{2,5}`); otherwise it
@@ -203,7 +202,7 @@ repeat_ahead :: fn(p: ^const Parser, at: usize) -> bool {
         i += 1;
         while i < p.pat.len and p.pat[i] in '0'..='9' { i += 1 }
     }
-    return i < p.pat.len and p.pat[i] is '}'
+    i < p.pat.len and p.pat[i] is '}'
 }
 
 read_count :: fn(p: ^Parser) -> Error!u32 {
@@ -214,7 +213,7 @@ read_count :: fn(p: ^Parser) -> Error!u32 {
         p.pos += 1
     }
     if n > MAX_REPEAT { return !fail(start, "repetition count too large") }
-    return n
+    n
 }
 
 parse_repeat :: fn(p: ^Parser, atom: u32) -> Error!u32 needs Alloc {
@@ -238,7 +237,7 @@ parse_repeat :: fn(p: ^Parser, atom: u32) -> Error!u32 needs Alloc {
             max = min;
             if p.pat[p.pos] is ',' {
                 p.pos += 1;
-                max = if p.pat[p.pos] is '}' { null } else { try read_count(p) }
+                max = if p.pat[p.pos] is '}' => null else try read_count(p)
             }
             p.pos += 1;
             if hi? := max {
@@ -258,7 +257,7 @@ parse_repeat :: fn(p: ^Parser, atom: u32) -> Error!u32 needs Alloc {
         }
         node = try add_node(p, .Repeat(child: node, min: min, max: max, greedy: greedy))
     }
-    return node
+    node
 }
 
 // Appends the ranges of `\d \w \s \D \W \S` at `pos` (which holds the `\`) and returns
@@ -270,9 +269,9 @@ class_escape :: fn(p: ^Parser) -> Error!bool needs Alloc {
     if lower is not 'd' and lower is not 'w' and lower is not 's' { return false }
     p.pos += 2;
     from := p.ranges.len;
-    try add_named(p, if lower is 'd' { "digit" } else if lower is 'w' { "word" } else { "perl_space" });
+    try add_named(p, if lower is 'd' => "digit" else if lower is 'w' => "word" else "perl_space");
     if e is not lower { try negate(p, from) }
-    return true
+    true
 }
 
 // Appends the ranges of a named ASCII class.
@@ -309,7 +308,6 @@ add_named :: fn(p: ^Parser, name: string) -> Error!() needs Alloc {
     } else {
         r.push(Range(lo: 0, hi: 0x7f))
     }
-    return
 }
 
 POSIX_NAMES :: [_]string("alnum", "alpha", "ascii", "blank", "cntrl", "digit", "graph", "lower", "print", "punct", "space", "upper", "word", "xdigit")
@@ -343,8 +341,7 @@ negate :: fn(p: ^Parser, from: usize) -> Error!() needs Alloc {
     if next <= 0x10ffff { p.ranges.push(Range(lo: next, hi: 0x10ffff)) }
     // Move the complement down over the original ranges.
     for i in 0..p.ranges.len - from - count { p.ranges[from + i] = p.ranges[from + count + i] }
-    p.ranges.truncate(p.ranges.len - count);
-    return
+    p.ranges.truncate(p.ranges.len - count)
 }
 
 // Adds the other case of the ASCII letters in the ranges from `from` on.
@@ -359,13 +356,12 @@ fold_ranges :: fn(p: ^Parser, from: usize) -> Error!() needs Alloc {
         hi2 := r.hi.min('Z');
         if lo2 <= hi2 { p.ranges.push(Range(lo: lo2 + 32, hi: hi2 + 32)) }
     }
-    return
 }
 
 finish_class :: fn(p: ^Parser, first: usize, negated: bool, flags: ^const Flags) -> Error!u32 needs Alloc {
     if flags.fold { try fold_ranges(p, first) }
     if negated { try negate(p, first) } else { normalize(p, first) }
-    return add_node(p, .Class(first: first.to(u32), count: (p.ranges.len - first).to(u32)))
+    add_node(p, .Class(first: first.to(u32), count: (p.ranges.len - first).to(u32)))
 }
 
 // An escape that stands for one character, at `p.pos` (the `\`).
@@ -397,7 +393,7 @@ escape_char :: fn(p: ^Parser, start: usize) -> Error!u32 {
         return v
     }
     if e < 0x80 and not is_word(e) { return e }
-    return !fail(start, "unknown escape")
+    !fail(start, "unknown escape")
 }
 
 // `[...]` after its `[`.
@@ -427,14 +423,14 @@ parse_class :: fn(p: ^Parser, flags: ^const Flags, start: usize) -> Error!u32 ne
         }
         if c is '\\' and (try class_escape(p)) { continue }
         lo_at := p.pos;
-        lo := if c is '\\' { try escape_char(p, p.pos) } else { next_rune(p)? };
+        lo := if c is '\\' => try escape_char(p, p.pos) else next_rune(p)?;
         hi := lo;
         if p.pos + 1 < p.pat.len and p.pat[p.pos] is '-' and p.pat[p.pos + 1] is not ']' {
             p.pos += 1;
-            hi = if p.pat[p.pos] is '\\' { try escape_char(p, p.pos) } else { next_rune(p)? };
+            hi = if p.pat[p.pos] is '\\' => try escape_char(p, p.pos) else next_rune(p)?;
             if hi < lo { return !fail(lo_at, "class range out of order") }
         }
         p.ranges.push(Range(lo: lo, hi: hi))
     }
-    return finish_class(p, first, negated, flags)
+    finish_class(p, first, negated, flags)
 }

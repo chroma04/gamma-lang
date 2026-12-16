@@ -22,7 +22,7 @@ show_replace :: fn(s, from, to: string) needs Out + Alloc {
     str.replace(&out, s, from, to);
     a := str.replace_alloc(s, from, to);
     defer free(a);
-    same := a.len is out.items.len and str.find(a, out.items) is 0;
+    same := a.len is out.len and str.find(a, out.items) is 0;
     print("replace({}, {}, {}) = <{}> {}\n", s, from, to, a, same)
 }
 

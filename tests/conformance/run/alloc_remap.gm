@@ -12,7 +12,7 @@ Mover :: struct {
 mover_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
     m := data.cast(^Mover);
     m.allocs += 1;
-    return m.inner.vt.alloc(m.inner.data, size, align)
+    m.inner.vt.alloc(m.inner.data, size, align)
 }
 
 mover_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool => false
@@ -33,7 +33,7 @@ mover_remap :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> ?[^]u8 {
     for i in 0..old.min(new) { q[i] = p[i] }
     m.inner.vt.free(m.inner.data, p, old, align);
     m.remaps += 1;
-    return q
+    q
 }
 
 MOVING :: AllocVtable(alloc: mover_alloc, resize: mover_resize, free: mover_free, remap: mover_remap)
@@ -43,7 +43,7 @@ fill :: fn(m: ^Mover) needs Out + Alloc {
     defer l.deinit();
     for i in 0..1000 { l.push(u64(i) * u64(i)) }
     // Extending a list from its own items: the source lies in the block being moved.
-    l.extend(l.items[0..l.len]);
+    l.extend(l[0..l.len]);
     l.insert(1, 7);
     sum: u64 = 0;
     for x in l { sum += x }

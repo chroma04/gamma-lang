@@ -15,7 +15,7 @@ block :: fn(lw: ^Lw, b: ^tir.Block, t: Ty) -> Value needs Alloc {
         return lw.expr(tail)
     }
     sized := lw.s.layout(t).size > 0 and lw.s.tys.kind(t) is not .Never;
-    res: ?u32 = if sized { lw.synthetic(t) } else { null };
+    res: ?u32 = if sized => lw.synthetic(t) else null;
     l := lw.label();
     body := lw.region(fn() {
         lw.stmts(b);
@@ -26,7 +26,7 @@ block :: fn(lw: ^Lw, b: ^tir.Block, t: Ty) -> Value needs Alloc {
     });
     lw.emit(.Block(l, body), b.span);
     r := res or return zero(t);
-    return lw.load(local_place(r), t, b.span)
+    lw.load(local_place(r), t, b.span)
 }
 
 stmts :: fn(lw: ^Lw, b: ^tir.Block) needs Alloc {
@@ -168,7 +168,7 @@ escape_stmt :: fn(lw: ^Lw, st: ^tir.Stmt, span: source.Span) needs Alloc {
 /// none: unit, zero-size or `never`).
 result_local :: fn(lw: ^Lw, t: Ty) -> ?u32 needs Alloc {
     if lw.s.layout(t).size is 0 or lw.s.tys.kind(t) is .Never { return null }
-    return lw.synthetic(t)
+    lw.synthetic(t)
 }
 
 /// The local the branching expression `e` leaves its value in: the one a `let` stores
@@ -181,7 +181,7 @@ result_for :: fn(lw: ^Lw, e: ^Expr) -> ?u32 needs Alloc {
             return h.l
         }
     }
-    return lw.result_local(e.ty)
+    lw.result_local(e.ty)
 }
 
 /// Stores the value of `e` in the result local `res`, unless `e` does not complete.
@@ -194,7 +194,7 @@ store_result :: fn(lw: ^Lw, res: ?u32, e: ^Expr) needs Alloc {
 
 read_result :: fn(lw: ^Lw, res: ?u32, t: Ty, span: source.Span) -> Value needs Alloc {
     r := res or return zero(t);
-    return lw.load(local_place(r), t, span)
+    lw.load(local_place(r), t, span)
 }
 
 if_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.IfExpr) -> Value needs Alloc {
@@ -225,7 +225,7 @@ if_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.IfExpr) -> Value needs Alloc {
         if el? := x.else_ { lw.store_result(res, el) }
     });
     lw.emit(.Block(end, outer), e.span);
-    return lw.read_result(res, e.ty, e.span)
+    lw.read_result(res, e.ty, e.span)
 }
 
 /// The conditions of an `if` or loop, in order: each that fails leaves block `fail`.
@@ -253,7 +253,7 @@ conds :: fn(lw: ^Lw, cond: []tir.CondPart, fail: u32) needs Alloc {
 /// The labels of the loop or `with` that `t` targets, if it is one of this function.
 local_target :: fn(lw: ^Lw, t: tir.Target) -> ?LoopLabels {
     .Label(0, tl) := t else return null;
-    return lw.loop_labels(tl)
+    lw.loop_labels(tl)
 }
 
 /// The labels of TIR's loop or `with` `tl`, if this lowering made them.
@@ -261,12 +261,12 @@ loop_labels :: fn(lw: ^Lw, tl: u32) -> ?LoopLabels {
     for x in lw.loops {
         if x.label is tl { return x }
     }
-    return null
+    null
 }
 
 result_of :: fn(lw: ^Lw, tl: u32) -> ?u32 {
     if usize(tl) >= lw.results.len { return null }
-    return lw.results[tl]
+    lw.results[tl]
 }
 
 /// A loop: `brk: { loop { conditions (failing: break); cont: { body }; step } }`.
@@ -288,7 +288,7 @@ loop_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.LoopExpr) -> Value needs Alloc {
         lw.emit(.Loop(top, looped), e.span)
     });
     lw.emit(.Block(brk, outer), e.span);
-    return lw.read_result(res, e.ty, e.span)
+    lw.read_result(res, e.ty, e.span)
 }
 
 // ---------------------------------------------------------------------------------
@@ -330,7 +330,7 @@ else_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.ElseExpr) -> Value needs Alloc {
             // The value as a present optional (`r else null`) or a success of another
             // result type.
             w := lw.temp(e.ty);
-            lw.emit(.Wrap(w, if s.tys.kind(e.ty) is .Optional(_) { .Some } else { .Ok }, v), e.span);
+            lw.emit(.Wrap(w, if s.tys.kind(e.ty) is .Optional(_) => .Some else .Ok, v), e.span);
             v = .Temp(w)
         } else if s.layout(inner).size is 0 {
             return
@@ -348,7 +348,7 @@ else_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.ElseExpr) -> Value needs Alloc {
         lw.store_result(res, x.rhs)
     });
     lw.emit(.If(.Temp(present), then, otherwise), e.span);
-    return lw.read_result(res, e.ty, e.span)
+    lw.read_result(res, e.ty, e.span)
 }
 
 /// `try x`: the value of `x` if present, else the function (or the one `levels` frames
@@ -366,7 +366,7 @@ try_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.TryExpr) -> Value needs Alloc {
         if x.levels is 0 {
             lw.emit(.Return(v), e.span)
         } else {
-            lw.emit(.Exit(.Return(x.levels), if s.layout(ret).size > 0 { v } else { null }), e.span)
+            lw.emit(.Exit(.Return(x.levels), if s.layout(ret).size > 0 => v else null), e.span)
         }
     };
     fail := lw.region(fn() {
@@ -395,7 +395,7 @@ try_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.TryExpr) -> Value needs Alloc {
     });
     lw.emit(.If(.Temp(present), empty_slice(Inst), fail), e.span);
     if s.layout(e.ty).size is 0 { return zero(e.ty) }
-    return lw.load(project(p, .Payload(off, e.ty)), e.ty, e.span)
+    lw.load(project(p, .Payload(off, e.ty)), e.ty, e.span)
 }
 
 /// `[label:] with h1, h2, … [on stack] { body }`: the stack, then each handler's value and
@@ -431,7 +431,7 @@ with_expr :: fn(lw: ^Lw, e: ^Expr, w: tir.WithExpr) -> Value needs Alloc {
     });
     body := lw.region(fn() { lw.store_result(res, w.body) });
     lw.emit(.With(l, w.label, install, on, body), e.span);
-    return lw.read_result(res, e.ty, e.span)
+    lw.read_result(res, e.ty, e.span)
 }
 
 /// `base[lo..hi]` and its other forms: the bounds are checked, then the slice is made.
@@ -482,5 +482,5 @@ slice :: fn(lw: ^Lw, e: ^Expr, sl: tir.SliceExpr) -> Value needs Alloc {
     lw.emit(.Check(.Range(lo, hi, len, inclusive)), e.span);
     d := lw.temp(e.ty);
     lw.emit(.MakeSlice(d, ptr, lo, hi, inclusive, esz), e.span);
-    return .Temp(d)
+    .Temp(d)
 }

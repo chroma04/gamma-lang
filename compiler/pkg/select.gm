@@ -3,7 +3,7 @@
 /// The version a tag name stands for: `vX.Y.Z` or `X.Y.Z`.
 tag_version :: fn(tag: string) -> ?load.Version needs Alloc {
     name := str.strip_prefix(tag, "v") or tag;
-    return load.parse_version(name) or null
+    load.parse_version(name) or null
 }
 
 is_default :: fn(s: load.GitSpec) -> bool => s is .Default
@@ -15,7 +15,7 @@ effective :: fn(reqs: []const Req) -> []const Req needs Alloc {
         if not is_default(r.spec) { others.push(r) }
     }
     if others.len is 0 { return reqs }
-    return others.items
+    others.items
 }
 
 /// The version a lock entry records for `reference`, given the requirements on it: the
@@ -35,21 +35,19 @@ recorded_version :: fn(all: []const Req, reference: string) -> ?string needs All
     if pinned or not versioned { return null }
     tag := str.strip_prefix(reference, "tag=") or return null;
     v := tag_version(tag) or return null;
-    return load.version_string(v)
+    load.version_string(v)
 }
 
 /// Whether a revision with `reference` and `rev` is what `spec` asks for.
-satisfies :: fn(reference, rev: string, spec: load.GitSpec) -> bool needs Alloc {
-    return match spec {
-        .Default => reference is "default",
-        .Tag(t) => reference is str.format("tag={}", t),
-        .Branch(b) => reference is str.format("branch={}", b),
-        .Rev(r) => rev.starts_with(r),
-        .Version(req) => {
-            tag := str.strip_prefix(reference, "tag=") or return false;
-            v := tag_version(tag) or return false;
-            return load.req_matches(&req, v)
-        }
+satisfies :: fn(reference, rev: string, spec: load.GitSpec) -> bool needs Alloc => match spec {
+    .Default => reference is "default",
+    .Tag(t) => reference is str.format("tag={}", t),
+    .Branch(b) => reference is str.format("branch={}", b),
+    .Rev(r) => rev.starts_with(r),
+    .Version(req) => {
+        tag := str.strip_prefix(reference, "tag=") or return false;
+        v := tag_version(tag) or return false;
+        load.req_matches(&req, v)
     }
 }
 
@@ -62,7 +60,7 @@ describe :: fn(reqs: []const Req) -> string needs Alloc {
         if i > 0 and parts[i - 1] is p { continue }
         out.push(p)
     }
-    return str.join(out.items, ", ")
+    str.join(out.items, ", ")
 }
 
 /// The commit of `name` among `refs`.
@@ -70,7 +68,7 @@ find_ref :: fn(refs: []const RefName, name: string) -> ?string {
     for r in refs {
         if r.name is name { return r.rev }
     }
-    return null
+    null
 }
 
 /// Picks the revision for `reqs` among the references of a repository.
@@ -150,5 +148,5 @@ pick :: fn(url: string, all: []const Req, refs: ^const Refs, db_dir: string) -> 
     rev := refs.head or {
         return !str.format("{} has no default branch to use (required by `{}`)", url, reqs[0].requirer)
     };
-    return Choice(rev: rev, version: null, reference: "default")
+    Choice(rev: rev, version: null, reference: "default")
 }

@@ -23,7 +23,7 @@ demo :: fn() needs Out {
     greeting :: "hello";           // immutable, type string
     count := 0;                    // mutable; the type is inferred from use
     ratio: f32 = 0.5;              // mutable with an explicit type
-    LIMIT :: usize(4096);          // immutable, converted to an explicit type
+    LIMIT: usize : 4096;           // immutable, converted to an explicit type
     count += 1;
     print("{} {} {} {}\n", greeting, count, ratio, LIMIT)
 }
@@ -45,7 +45,7 @@ digits_in :: fn(n: u32) -> u32 {
         m /= 10;
         count += 1
     }
-    return count
+    count
 }
 ```
 
@@ -75,7 +75,7 @@ ok :: fn(xs: []const i32, ys: []const i32) -> i32 {
     total := 0;
     for x in xs { total += x }     // `x` goes out of scope with the loop
     for x in ys { total += x }     // so this `x` is a new binding
-    return total
+    total
 }
 ```
 
@@ -91,7 +91,7 @@ buf: [256]u8 = ---
 
 This is allowed only for **plain-data** types: integers, floats, and arrays, tuples and structs made only of those. Reading uninitialized plain data gives an unspecified value, but it is never undefined behavior. Types with invariants, such as `bool`, optionals, enums, pointers and slices, cannot be left uninitialized, so you cannot produce an invalid value by forgetting to initialize. Debug builds fill `---` storage with `0xAA` bytes so mistakes stand out.
 
-So a pointer or a slice that depends on a condition is chosen with an expression and bound once, rather than assigned later: `msg := if args.len is 0 { default_msg() } else { check(args[0]) }`, where a branch that cannot produce a value leaves through `return`.
+So a pointer or a slice that depends on a condition is chosen with an expression and bound once, rather than assigned later: `msg := if args.len is 0 => default_msg() else check(args[0])`, where a branch that cannot produce a value leaves through `return`.
 
 ### Destructuring
 
@@ -103,7 +103,7 @@ divmod :: fn(n, d: u32) -> struct { q: u32, r: u32 } => (n / d, n % d)
 use_it :: fn() -> u32 {
     (q, r) := divmod(17, 5);         // q is 3, r is 2
     (_, rest) := divmod(100, 7);     // `_` discards one element
-    return q + r + rest
+    q + r + rest
 }
 ```
 
@@ -163,7 +163,7 @@ Untyped literals get their types by *inference over the whole function*, not fro
 sum_to :: fn(xs: []const u32) -> u32 {
     total := 0;               // becomes u32: it is returned as u32 and added to u32s
     for x in xs { total += x }
-    return total
+    total
 }
 
 index_demo :: fn(items: []const u8) -> usize {
@@ -171,7 +171,7 @@ index_demo :: fn(items: []const u8) -> usize {
     while count < items.len { count += 1 }
     other := 0;               // nothing constrains it: falls back to i32
     scale := 1.5;             // falls back to f64
-    return count + 0
+    count + 0
 }
 ```
 
@@ -269,7 +269,7 @@ bit_demo :: fn(flags: u32, n: u32) -> u32 {
     has_bit := flags & (1 << n) is not 0;
     mask := (1 << n) - 1;
     if has_bit { return low ~ mask }
-    return low
+    low
 }
 ```
 
@@ -295,7 +295,7 @@ check :: fn(x: i32, name: string, v: f64) -> bool {
     if x is 0 { return true }
     if name is "admin" { return true }       // compares contents, not addresses
     if v is not 1.5 { return false }
-    return x < 10 and name.len <= 5
+    x < 10 and name.len <= 5
 }
 ```
 
@@ -310,7 +310,7 @@ classify :: fn(c: u8) -> u32 {
     if c in '0'..='9' { return 1 }                 // inclusive range
     if c in ('a', 'e', 'i', 'o', 'u') { return 2 } // inline tuple
     if c not in 'a'..='z' { return 3 }
-    return 4
+    4
 }
 ```
 
@@ -360,7 +360,7 @@ continuation_demo :: fn(a, b, c: i32, delta: i32) -> i32 {
         .abs()
         .min(100);
     if ok { return total + step }      // no `;` needed after the `}`
-    return total
+    total
 }
 ```
 

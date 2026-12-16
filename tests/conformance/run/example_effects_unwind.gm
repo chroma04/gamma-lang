@@ -14,13 +14,13 @@ inner :: fn(depth: u32) -> u32 needs Log + Fail {
     defer Log.log("inner defer");
     Log.log("inner start");
     if depth is 0 { Fail.fail(42) }
-    return inner(depth - 1) + 1
+    inner(depth - 1) + 1
 }
 
 middle :: fn(depth: u32) -> u32 needs Log + Fail {
     defer Log.log("middle defer");
     errdefer Log.log("middle errdefer");
-    return inner(depth) * 2
+    inner(depth) * 2
 }
 
 run_nested :: fn() needs Out {
@@ -50,7 +50,7 @@ run_fail :: fn(depth: u32) -> i32 needs Out {
     r := with printer, (handler Fail { fail(c) => break c }) {
         middle(depth).to(i32)
     };
-    return r
+    r
 }
 
 find_first :: fn(limit: u32) -> ?u32 needs Out {
@@ -61,7 +61,7 @@ find_first :: fn(limit: u32) -> ?u32 needs Out {
         };
         if r > 10 { return r }
     }
-    return null
+    null
 }
 
 labelled :: fn() -> u32 needs Out {
@@ -73,7 +73,7 @@ labelled :: fn() -> u32 needs Out {
             }
         }
     }
-    return total
+    total
 }
 
 main :: fn() needs Out {

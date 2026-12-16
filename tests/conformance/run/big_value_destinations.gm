@@ -13,7 +13,7 @@ big :: fn(k: i64) -> Big => Big(a: [6]i64(k, k + 1, k + 2, k + 3, k + 4, k + 5),
 sum :: fn(b: Big) -> i64 {
     s: i64 = 0;
     for v in b.a { s += v }
-    return s + i64(b.tag)
+    s + i64(b.tag)
 }
 
 // Builds its result from the parameter it is about to replace (`p = swap(p)`).
@@ -25,31 +25,31 @@ via :: fn(p: ^const Big) -> Big => Big(a: [6]i64(p.a[5], p.a[4], p.a[3], p.a[2],
 // Changes the caller's value, then returns another: the returned value wins.
 clobber :: fn(p: ^Big) -> Big {
     p.a[0] = -1;
-    return big(40)
+    big(40)
 }
 
 // A deferred statement runs after the result is computed and before it is stored.
 deferred :: fn(p: ^const Big) -> Big needs Out {
     defer print("deferred sees {}\n", p.a[0]);
-    return big(70)
+    big(70)
 }
 
 // Exits before returning: the destination keeps its value.
 maybe :: fn(k: i64) -> Big needs Stop {
     b := big(k);
     if k > 50 { Stop.stop(k) }
-    return b
+    b
 }
 
 checked :: fn(k: i64) -> Fail!Big {
     if k < 0 { return !Fail.Bad(k) }
-    return big(k)
+    big(k)
 }
 
 relay :: fn(k: i64) -> Fail!Big needs Out {
     errdefer print("relay failed for {}\n", k);
     b := try checked(k);
-    return b
+    b
 }
 
 // A pure function reading its parameters in place, recursively.
@@ -57,19 +57,19 @@ depth_sum :: fn(b: Big, n: i64) -> i64 {
     if n is 0 { return sum(b) }
     c := b;
     c.a[0] += n;
-    return depth_sum(c, n - 1) + b.a[0]
+    depth_sum(c, n - 1) + b.a[0]
 }
 
 // A parameter whose address is taken is a copy.
 peek :: fn(b: Big, p: ^Big) -> i64 {
     q := &b;
     p.a[2] = 0;
-    return q.a[2]
+    q.a[2]
 }
 
 pick :: fn(T: type, c: bool, x, y: T) -> T {
     if c { return x }
-    return y
+    y
 }
 
 Maker :: struct { base: i64 }
@@ -83,7 +83,7 @@ build :: fn() -> Big needs Make => Make.make(5)
 // A body whose final expression is its value.
 pair_of :: fn(k: i64) -> Pair {
     t := big(k);
-    return Pair(x: t, y: big(k + 1))
+    Pair(x: t, y: big(k + 1))
 }
 
 main :: fn() needs Out {
@@ -121,7 +121,7 @@ main :: fn() needs Out {
     print("decl {}\n", m.a[0]);
     twice :: fn(f: fn(k: i64) -> Big) -> Big {
         first := f(1);
-        return f(first.a[0])
+        f(first.a[0])
     };
     print("closure {}\n", twice(fn(k) => big(k * 2)).a[0])
 }

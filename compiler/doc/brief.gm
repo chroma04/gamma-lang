@@ -30,7 +30,7 @@ brief_module :: fn(m: ^const Module) -> string needs Alloc {
             out.write("{}\n", sig)
         }
     }
-    return out.items
+    out.items
 }
 
 /// The brief listings of `modules`, separated by blank lines.
@@ -40,5 +40,5 @@ brief_modules :: fn(modules: []const Module) -> string needs Alloc {
         if i > 0 { out.push('\n') }
         out.extend(brief_module(&m))
     }
-    return out.items
+    out.items
 }

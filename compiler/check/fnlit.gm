@@ -53,14 +53,14 @@ fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident
                 kept.push(e)
             }
         }
-        effects = if open_effects.len is 0 { f.effects } else { types.effect_set(kept.items) }
+        effects = if open_effects.len is 0 => f.effects else types.effect_set(kept.items)
     }
     // The literal passed for an iterator argument (§13.5), checked for being one below.
     iterator_arg := lit.span in cx.iterator_args;
     infer_ret := (ret_known is null or iterator_arg) and lit.body is .Expr(_);
     infer_block := ret_known is null and lit.body is .Block(_);
     ret := ret_known or tys.unit();
-    fn_name := if n? := name { n.name } else { "<fn>" };
+    fn_name := if n? := name => n.name else "<fn>";
     fn_id := cx.s.new_literal_fn(fn_name, span, cx.module, params, ret, effects);
     // Visible inside its own body, so that it can call itself.
     if n? := name { cx.declare(n.name, .NestedFn(fn_id), span) }
@@ -145,8 +145,8 @@ fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident
     if t? := expect and tys.kind(t) is .Fn(_) { expects_fn = true }
     // A literal that performs effects outside its type carries the handlers where it is
     // written, so it is second-class like one that captures (§11.6).
-    ty := if carries_context or expects_fn { tys.intern(.Fn(fty)) } else { tys.intern(.FnPtr(fty)) };
-    return tir.mk(ty, .FnRef(fn_id), span)
+    ty := if carries_context or expects_fn => tys.intern(.Fn(fty)) else tys.intern(.FnPtr(fty));
+    tir.mk(ty, .FnRef(fn_id), span)
 }
 
 /// Whether a function literal has compile-time parameters or constraints (§16.1).
@@ -156,7 +156,7 @@ is_generic :: fn(lit: ^const ast.FnLit) -> bool {
         if p.comptime { return true }
         if t? := p.ty and .Ident(i) := t.kind and i.name is "type" { return true }
     }
-    return false
+    false
 }
 
 /// The parameters of a literal: their types come from annotations, or from the expected
@@ -185,7 +185,7 @@ literal_params :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expected: ?types.FnTy) ->
     if f? := expected and f.params.len is not params.len {
         cx.error(lit.sig.span, str.format("expected a function with {} parameters, but this one has {}", f.params.len, params.len))
     }
-    return params.items
+    params.items
 }
 
 /// Checks the body of a literal whose function has been entered.
@@ -197,7 +197,7 @@ literal_body :: fn(cx: ^FnCx, body: ^const ast.FnBody, ret: Ty, infer_ret: bool)
                 cx.ret = b.ty;
                 return b
             }
-            return cx.coerce(cx.expr(e, ret), ret)
+            cx.coerce(cx.expr(e, ret), ret)
         }
         .Block(b) => {
             if not cx.open_ret { return cx.block_body(&b) }
@@ -207,7 +207,7 @@ literal_body :: fn(cx: ^FnCx, body: ^const ast.FnBody, ret: Ty, infer_ret: bool)
                 cx.ret = cx.open_ty or cx.s.tys.unit();
                 cx.open_ret = false
             }
-            return cx.finish_block_body(block, &b)
+            cx.finish_block_body(block, &b)
         }
     }
 }
@@ -242,7 +242,7 @@ route_performed :: fn(cx: ^FnCx, performed: []const Performed, effects: ^const E
             cx.performed.push(p)
         }
     }
-    return own.items
+    own.items
 }
 
 /// Whether an effect's arguments mention a type parameter.
@@ -252,7 +252,7 @@ effect_has_param_args :: fn(tys: ^const types.Types, e: ^const EffectRef) -> boo
             if tys.has_param(t) { return true }
         }
     }
-    return false
+    false
 }
 
 /// Adds to `effects` (and the function's signature) the instance of the open effect `id`
@@ -280,7 +280,7 @@ infer_open_effect :: fn(cx: ^FnCx, id: u32, performed: []const Performed, effect
         effects^ = types.effect_set(all.items);
         cx.s.fns[fn_id].effects = effects^
     }
-    return true
+    true
 }
 
 recursive_without_ret :: fn(cx: ^FnCx, name: string, span: source.Span) needs Alloc {
@@ -312,7 +312,7 @@ nested_generic_fn :: fn(cx: ^FnCx, name: ast.Ident, lit: ^const ast.FnLit, span:
         cx.s.nested_generic.push((fn_id: f, name: name));
         cx.declare(name.name, .NestedFn(f), name.span)
     }
-    return .Expr(unit(cx.s, span))
+    .Expr(unit(cx.s, span))
 }
 
 /// `name :: fn …` inside a function body.
@@ -335,5 +335,5 @@ nested_fn_binding :: fn(cx: ^FnCx, name: ast.Ident, lit: ^const ast.FnLit, span:
         return .Let(id, v)
     }
     if .FnRef(f) := v.kind { cx.s.local_fns.push(sema.LocalFn(name: name.name, fn_id: f)) }
-    return .Expr(unit(cx.s, span))
+    .Expr(unit(cx.s, span))
 }

@@ -26,7 +26,7 @@ pub decl_dump :: fn(s: ^Sema) -> string needs Alloc {
             }
         }
     }
-    return out.items
+    out.items
 }
 
 dump_value :: fn(s: ^Sema, id: usize, v: DeclValue, out: ^List(u8)) needs Alloc {
@@ -101,7 +101,7 @@ dump_adt :: fn(s: ^Sema, a: u32, out: ^List(u8)) needs Alloc {
             // A tuple payload's elements are written directly, as in the declaration.
             if p? := v.payload {
                 shown := s.show(p);
-                out.extend(if shown.len > 0 and shown[0] is '(' { shown } else { str.format("({})", shown) })
+                out.extend(if shown.len > 0 and shown[0] is '(' => shown else str.format("({})", shown))
             }
             out.write(" = {}\n", v.tag.to_decimal())
         }
@@ -139,13 +139,13 @@ sig_text :: fn(s: ^Sema, params: []const ParamInfo, ret: Ty, effects: EffectSet)
     out.push('(');
     for i, p in enumerate(params) {
         if i > 0 { out.extend(", ") }
-        out.write("{}: {}{}", p.name, if p.rest { ".." } else { "" }, s.show(p.ty));
+        out.write("{}: {}{}", p.name, if p.rest => ".." else "", s.show(p.ty));
         if p.default is not null { out.extend(" = …") }
     }
     out.push(')');
     if not s.tys.is_unit(ret) { out.write(" -> {}", s.show(ret)) }
     if effects.effects.len > 0 { out.write(" needs {}", s.tys.show_effects(&effects)) }
-    return out.items
+    out.items
 }
 
 /// How the visibility of a field is written before its name.

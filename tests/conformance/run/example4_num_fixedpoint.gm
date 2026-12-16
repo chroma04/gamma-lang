@@ -11,7 +11,7 @@ from_int :: fn(const F: u32, n: i32) -> Fx(F) => Fx(F)(raw: n << F)
 
 from_f64 :: fn(const F: u32, x: f64) -> Fx(F) {
     scaled := x * (i64(1) << F).to(f64);
-    return Fx(F)(raw: scaled.round(i64).sat(i32))
+    Fx(F)(raw: scaled.round(i64).sat(i32))
 }
 
 to_f64 :: fn(const F: u32, x: Fx(F)) -> f64 => x.raw.to(f64) / (i64(1) << F).to(f64)
@@ -26,25 +26,25 @@ add_wrap :: fn(const F: u32, a, b: Fx(F)) -> Fx(F) => Fx(F)(raw: a.raw +% b.raw)
 // Checked arithmetic: null on overflow.
 add_checked :: fn(const F: u32, a, b: Fx(F)) -> ?Fx(F) {
     r := a.raw +? b.raw or return null;
-    return Fx(F)(raw: r)
+    Fx(F)(raw: r)
 }
 
 mul_checked :: fn(const F: u32, a, b: Fx(F)) -> ?Fx(F) {
     wide := i64(a.raw) * i64(b.raw);
-    half: i64 = if F > 0 { i64(1) << (F - 1) } else { 0 };
+    half: i64 = if F > 0 => i64(1) << (F - 1) else 0;
     r := ((wide + half) >> F).checked(i32) or return null;
-    return Fx(F)(raw: r)
+    Fx(F)(raw: r)
 }
 
 mul_sat :: fn(const F: u32, a, b: Fx(F)) -> Fx(F) {
     wide := i64(a.raw) * i64(b.raw);
-    half: i64 = if F > 0 { i64(1) << (F - 1) } else { 0 };
-    return Fx(F)(raw: ((wide + half) >> F).sat(i32))
+    half: i64 = if F > 0 => i64(1) << (F - 1) else 0;
+    Fx(F)(raw: ((wide + half) >> F).sat(i32))
 }
 
 div_sat :: fn(const F: u32, a, b: Fx(F)) -> Fx(F) {
     num := i64(a.raw) << F;
-    return Fx(F)(raw: (num / i64(b.raw)).sat(i32))
+    Fx(F)(raw: (num / i64(b.raw)).sat(i32))
 }
 
 // floor(sqrt(n)) by Newton's method
@@ -56,13 +56,13 @@ isqrt :: fn(n: u64) -> u64 {
         x = y;
         y = (x + n / x) / 2
     }
-    return x
+    x
 }
 
 sqrt_fx :: fn(const F: u32, a: Fx(F)) -> Fx(F) {
     if a.raw <= 0 { return Fx(F)(raw: 0) }
     wide := a.raw.wrap(u64) << F;
-    return Fx(F)(raw: isqrt(wide).to(i32))
+    Fx(F)(raw: isqrt(wide).to(i32))
 }
 
 // Quarter-wave sine table in Q16.16, built at compile time from std/math.
@@ -73,7 +73,7 @@ sin_table :: fn() -> [TABLE_N]i32 {
         angle := math.pi / 2.0 * i.to(f64) / 64.0;
         t[i] = (math.sin(angle) * 65536.0).round(i32)
     }
-    return t
+    t
 }
 SIN_TABLE :: sin_table()
 
@@ -87,7 +87,7 @@ sin_quarter :: fn(angle: Fx(16)) -> Fx(16) {
     if idx >= TABLE_N - 1 { return Fx(16)(raw: SIN_TABLE[TABLE_N - 1]) }
     lo := i64(SIN_TABLE[idx]);
     hi := i64(SIN_TABLE[idx + 1]);
-    return Fx(16)(raw: (lo + (((hi - lo) * frac) >> 16)).wrap(i32))
+    Fx(16)(raw: (lo + (((hi - lo) * frac) >> 16)).wrap(i32))
 }
 
 Q16 :: Fx(16)

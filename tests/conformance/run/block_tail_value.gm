@@ -1,0 +1,28 @@
+// A block that ends a body, a branch or another block gives its value (§8.1), and the
+// `defer`s of the block run when it ends.
+
+E :: enum { Odd }
+
+half :: fn(x: i32) -> E!i32 needs Out {
+    {
+        defer print("half {} done\n", x);
+        if x % 2 is not 0 { return !.Odd }
+        x / 2
+    }
+}
+
+nested :: fn(x: i32) -> i32 {
+    y := x + 1;
+    { { y * 2 } }
+}
+
+pick :: fn(c: bool) -> string => if c {
+    { "yes" }
+} else {
+    "no"
+}
+
+main :: fn() needs Out {
+    print("{} {} {}\n", half(8) or 0, nested(1), pick(true));
+    if !e := half(3) { print("{}\n", e) }
+}

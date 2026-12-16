@@ -22,7 +22,7 @@ search :: fn(n: u32, target: u32) -> ?u32 needs Yield(u32) + Out {
         yield(x);
         if x is target { return x }
     }
-    return null
+    null
 }
 
 run_with :: fn(body: fn(u32)) {

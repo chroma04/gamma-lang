@@ -30,7 +30,7 @@ compile_objects :: fn(tc: ^const Toolchain, flags: []const string, c_files, obje
             }
         }
     }
-    return true
+    true
 }
 
 /// The C compilations of `compile_objects`, which its threads take in turn.
@@ -74,7 +74,7 @@ compile_one :: fn(argv: []const string) -> Compiled needs Alloc + Proc {
     }
     status := c.wait() or .Exited(1);
     if process.success(status) { return .Ok }
-    return .Failed(string(err.items))
+    .Failed(string(err.items))
 }
 
 /// Runs the C compiler command `argv` and returns whether it succeeded, reporting why not.
@@ -87,16 +87,16 @@ run_compiler :: fn(tc: ^const Toolchain, argv: []const string) -> bool needs All
         eprint("the C compiler failed:\n{}", string(result.err.items));
         return false
     }
-    return true
+    true
 }
 
 /// The executable `build` writes by default: the root's name without `.gm`.
 default_exe :: fn(root: string) -> string {
     if root.ends_with(".gm") { return root[0..root.len - 3] }
-    trimmed := if root.ends_with("/") { root[0..root.len - 1] } else { root };
+    trimmed := if root.ends_with("/") => root[0..root.len - 1] else root;
     // The current directory has no name of its own: the program is `main`.
     if trimmed in (".", "..") or trimmed.ends_with("/.") or trimmed.ends_with("/..") { return "main" }
-    return trimmed
+    trimmed
 }
 
 /// `run`: compiles the checked program rooted at module `root` (from the file or directory
@@ -129,7 +129,7 @@ pub run :: fn(s: ^sema.Sema, root: usize, input: string, opts: Options) -> u8 ne
             dir = "";
             return false
         }
-        return true
+        true
     };
     cached := false;
     match cached_program(&b, opts) {
@@ -170,7 +170,7 @@ pub run :: fn(s: ^sema.Sema, root: usize, input: string, opts: Options) -> u8 ne
         eprint("gamma: cannot run {}: {}\n", exe, load.os_error_text(e));
         return 1
     };
-    return exit_code(status)
+    exit_code(status)
 }
 
 /// The result of looking a program up in the cache of built programs.
@@ -197,7 +197,7 @@ cached_program :: fn(b: ^const Built, opts: Options) -> CacheLookup needs Alloc 
     version := compiler_version(&tc) or return .Uncached;
     libs := str.join(b.generated.libs, "\0");
     parts := list(string);
-    parts.extend([9]string("gammac", b.rt_h, b.rt_c, b.generated.code, libs, mode_name(opts.mode), if opts.debug_info { "g" } else { "-" }, str.join(tc.cc, "\0"), str.join(tc.cflags, "\0"))[..]);
+    parts.extend([9]string("gammac", b.rt_h, b.rt_c, b.generated.code, libs, mode_name(opts.mode), if opts.debug_info => "g" else "-", str.join(tc.cc, "\0"), str.join(tc.cflags, "\0"))[..]);
     parts.extend([4]string(str.join(tc.ldflags, "\0"), version, target_text(opts.target), library_stamps(b.generated.libs, tc.ldflags))[..]);
     if opts.target.os is "Wasi" { parts.push(cgen.wasm_opt_version()) }
     stem := str.format("prog-{}", cache_key(parts.items));
@@ -224,7 +224,7 @@ cached_program :: fn(b: ^const Built, opts: Options) -> CacheLookup needs Alloc 
     }
     rename_or_remove(tmp, exe) or return .Uncached;
     prune(dir);
-    return .Exe(exe)
+    .Exe(exe)
 }
 
 /// The size and modification time of each library file of `libs` (`foreign` blocks) found in
@@ -250,7 +250,7 @@ library_stamps :: fn(libs: []const string, ldflags: []const string) -> string ne
             }
         }
     }
-    return str.join(stamps.items, "\0")
+    str.join(stamps.items, "\0")
 }
 
 /// A target as text, for cache keys.

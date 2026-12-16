@@ -1,5 +1,4 @@
 // Particle simulation in f32 with structure-of-arrays storage, Yield iterators over particles and pairs, and Collide/Log effects handled by handler literals.
-math :: import "std/math"
 fmt :: import "std/fmt"
 
 COUNT :: 24
@@ -39,7 +38,7 @@ init :: fn() -> Bodies {
         b.vy[i] = ((seed >> 16) & 0xFF).to(f32) / 128.0 - 1.0;
         if i % 5 is 0 { b.mass[i] = 2.0 }
     }
-    return b
+    b
 }
 
 // Iterates over the indices of live particles.
@@ -78,7 +77,7 @@ step :: fn(b: ^Bodies, dt: f32) {
 kinetic :: fn(b: ^const Bodies) -> f32 {
     e: f32 = 0.0;
     for i in live(b) { e += 0.5 * b.mass[i] * (b.vx[i] * b.vx[i] + b.vy[i] * b.vy[i]) }
-    return e
+    e
 }
 
 momentum :: fn(b: ^const Bodies) -> struct { px: f32, py: f32 } {
@@ -88,7 +87,7 @@ momentum :: fn(b: ^const Bodies) -> struct { px: f32, py: f32 } {
         px += b.mass[i] * b.vx[i];
         py += b.mass[i] * b.vy[i]
     }
-    return (px, py)
+    (px, py)
 }
 
 // Perfectly inelastic merge of j into i.

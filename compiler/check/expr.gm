@@ -13,8 +13,8 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
     match e.kind {
         .Int(lit) => {
             cx.note_char(lit, span);
-            ty := if suffix? := lit.suffix { cx.s.suffix_type(suffix) } else { cx.infer.new_var(tys, .Int) };
-            return tir.mk(ty, .Int(lit.value), span)
+            ty := if suffix? := lit.suffix => cx.s.suffix_type(suffix) else cx.infer.new_var(tys, .Int);
+            tir.mk(ty, .Int(lit.value), span)
         }
         .Float(lit) => {
             ty: Ty = cx.infer.new_var(tys, .Float);
@@ -25,26 +25,26 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
                     .F64 => 64,
                 }))
             }
-            return tir.mk(ty, tir.untyped_float(lit.value), span)
+            tir.mk(ty, tir.untyped_float(lit.value), span)
         }
         .Str(lit) => {
             if lit.kind is .C { return tir.mk(tys.many_ptr(true, tys.u8_ty()), .CStr(lit.bytes), span) }
-            return tir.mk(tys.string_ty(), .Str(lit.bytes), span)
+            tir.mk(tys.string_ty(), .Str(lit.bytes), span)
         }
-        .Bool(b) => return tir.mk(tys.bool_ty(), .Bool(b), span),
-        .Null => return cx.null_value(expect, span),
+        .Bool(b) => tir.mk(tys.bool_ty(), .Bool(b), span),
+        .Null => cx.null_value(expect, span),
         .Uninit => {
             cx.error(span, "`---` may only initialize a variable, field or argument");
-            return error_expr(cx.s, span)
+            error_expr(cx.s, span)
         }
         .Underscore => {
             cx.error(span, "`_` cannot be used as a value");
-            return error_expr(cx.s, span)
+            error_expr(cx.s, span)
         }
-        .Ident(id) => return cx.name(id.name, expect, span),
-        .Paren(inner) => return cx.expr(inner, expect),
-        .Tuple(elems) => return cx.tuple(elems, expect, span),
-        .Unary(op, operand) => return cx.unary(op, operand, expect, span),
+        .Ident(id) => cx.name(id.name, expect, span),
+        .Paren(inner) => cx.expr(inner, expect),
+        .Tuple(elems) => cx.tuple(elems, expect, span),
+        .Unary(op, operand) => cx.unary(op, operand, expect, span),
         .Binary(op, lhs, rhs) => {
             if op in (.Range, .RangeIncl) { return cx.range_value(op is .RangeIncl, lhs, rhs, expect, span) }
             if op in (.Is, .IsNot) and (cx.type_operand(lhs) or cx.type_operand(rhs)) {
@@ -57,10 +57,10 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
                 if op is .Or { return cx.else_checked(l, lhs, null, rhs, expect, span) }
                 return cx.and_expr(l, null, rhs, span)
             }
-            return cx.binary_op(op, l, rhs, span)
+            cx.binary_op(op, l, rhs, span)
         }
-        .Deref(p) => return cx.deref_expr(p, span),
-        .Unwrap(inner) => return cx.unwrap(inner, span),
+        .Deref(p) => cx.deref_expr(p, span),
+        .Unwrap(inner) => cx.unwrap(inner, span),
         .Else(x) => {
             if x.chain {
                 l := cx.expr(x.lhs, null);
@@ -71,10 +71,10 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
                 }
                 return cx.and_expr(l, x.capture, x.rhs, span)
             }
-            return cx.else_expr(x.lhs, x.capture, x.rhs, expect, span)
+            cx.else_expr(x.lhs, x.capture, x.rhs, expect, span)
         }
-        .Index(base, i) => return cx.index(base, i, span),
-        .Slice(sl) => return cx.slice_expr(sl.base, sl.lo, sl.hi, sl.inclusive, span),
+        .Index(base, i) => cx.index(base, i, span),
+        .Slice(sl) => cx.slice_expr(sl.base, sl.lo, sl.hi, sl.inclusive, span),
         .ArrayType(a) => {
             // `[2]P(…)[1].y`: the prefix and the construction come first (§A.7 rule 12).
             if r? := sema.hoist_prefix(e) { return cx.expr(r, expect) }
@@ -83,57 +83,57 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
                 cx.error(span, "expected a value, found a type");
                 return error_expr(cx.s, span)
             }
-            return cx.array_type_construction(e, a.len, a.elem, span)
+            cx.array_type_construction(e, a.len, a.elem, span)
         }
-        .Field(base, name) => return cx.field(base, name, span),
-        .TupleField(base, index, _) => return cx.tuple_field(base, index, span),
-        .Call(callee, args, _) => return cx.call(callee, args, expect, span),
-        .If(i) => return cx.if_expr(i, true, expect),
-        .Match(m) => return cx.match_expr(m, true, expect),
-        .For(f) => return cx.for_loop(f),
-        .Block(b) => return cx.block_expected(&b, true, expect),
-        .Return(v?) => return cx.return_expr(v, span),
-        .Return(null) => return cx.return_expr(null, span),
-        .Break(b) => return cx.break_expr(b.label, b.value, span),
-        .Continue(label?) => return cx.continue_expr(label, span),
-        .Continue(null) => return cx.continue_expr(null, span),
+        .Field(base, name) => cx.field(base, name, span),
+        .TupleField(base, index, _) => cx.tuple_field(base, index, span),
+        .Call(callee, args, _) => cx.call(callee, args, expect, span),
+        .If(i) => cx.if_expr(i, true, expect),
+        .Match(m) => cx.match_expr(m, true, expect),
+        .For(f) => cx.for_loop(f),
+        .Block(b) => cx.block_expected(&b, true, expect),
+        .Return(v?) => cx.return_expr(v, span),
+        .Return(null) => cx.return_expr(null, span),
+        .Break(b) => cx.break_expr(b.label, b.value, span),
+        .Continue(label?) => cx.continue_expr(label, span),
+        .Continue(null) => cx.continue_expr(null, span),
         .DotIdent(name) => {
             t := expect or {
                 cx.error(span, str.format("cannot infer the enum type of `.{}` here", name.name));
                 return error_expr(cx.s, span)
             };
-            return cx.construct_variant(cx.strip_wrappers(cx.infer.resolve(cx.s, t)), name, null, span)
+            cx.construct_variant(cx.strip_wrappers(cx.infer.resolve(cx.s, t)), name, null, span)
         }
         .OptionalType(_) where sema.hoist_prefix(e) is not null => {
             r := sema.hoist_prefix(e) or return error_expr(cx.s, span);
-            return cx.expr(r, expect)
+            cx.expr(r, expect)
         }
         .OptionalType(inner) where prefix_on_call(inner) => {
             call := sema.construction_call(inner) or return cx.unsupported(span, "postfix operators after a construction");
             .Call(_, args, _) := call.kind else return error_expr(cx.s, span);
             t := cx.construction_elem_type(inner) or return error_expr(cx.s, span);
-            return cx.construct_optional(cx.s.tys.optional(t), t, args, span)
+            cx.construct_optional(cx.s.tys.optional(t), t, args, span)
         }
         // `#simd [4]f32(…)` or `#vec [3]f32(…)`: constructing a vector or a math vector.
         .Attributed(attrs, inner) where inner.kind is .ArrayType(_) and sema.construction_call(inner) is not null => {
-            return cx.vector_construction(attrs, inner, span)
+            cx.vector_construction(attrs, inner, span)
         }
         .OptionalType(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => .Struct(_) => .Union(_) => .Effect(_) => {
             cx.error(span, "expected a value, found a type");
-            return error_expr(cx.s, span)
+            error_expr(cx.s, span)
         }
         // After a syntax error the parser leaves a placeholder; it has been reported already.
-        .Error => return error_expr(cx.s, span),
-        .Intrinsic(i) => return cx.intrinsic(i, span),
-        .Fn(lit) => return cx.fn_literal(lit, expect, null, span),
-        .Handler(lit) => return cx.handler_literal(lit, null, span),
-        .With(w) => return cx.with_expr(w, true, expect),
-        .Resume(r) => return cx.resume_expr(r.cont, r.value, span),
+        .Error => error_expr(cx.s, span),
+        .Intrinsic(i) => cx.intrinsic(i, span),
+        .Fn(lit) => cx.fn_literal(lit, expect, null, span),
+        .Handler(lit) => cx.handler_literal(lit, null, span),
+        .With(w) => cx.with_expr(w, true, expect),
+        .Resume(r) => cx.resume_expr(r.cont, r.value, span),
         .Elements(inner) => {
             v := cx.expr(inner, null);
-            return cx.elements_tuple(v, inner.span) or error_expr(cx.s, span)
+            cx.elements_tuple(v, inner.span) or error_expr(cx.s, span)
         }
-        _ => return cx.unsupported(span, expr_kind_text(&e.kind)),
+        _ => cx.unsupported(span, expr_kind_text(&e.kind)),
     }
 }
 
@@ -156,7 +156,7 @@ expr_kind_text :: fn(k: ^const ast.ExprKind) -> string => match k^ {
 /// Whether `e`, an operand of `is`, denotes a type (`T is U`); `()` is the unit value.
 type_operand :: fn(cx: ^FnCx, e: ^const ast.Expr) -> bool needs Load {
     if .Tuple(elems) := e.kind and elems.len is 0 { return false }
-    return cx.denotes_type(e)
+    cx.denotes_type(e)
 }
 
 /// The type `e` denotes in this body: `@type_of(x)` checks `x` here, without evaluating
@@ -173,7 +173,7 @@ resolve_ty :: fn(cx: ^FnCx, e: ^const ast.Expr) -> Ty needs Load {
         cx.error(e.span, "`@type_of(e)` takes one expression");
         return cx.s.tys.error()
     }
-    return cx.s.resolve_type(cx.module, e)
+    cx.s.resolve_type(cx.module, e)
 }
 
 /// `T is U` and `T is not U`: known now, or per instance where a side mentions a type
@@ -187,7 +187,7 @@ type_is :: fn(cx: ^FnCx, negated: bool, lhs: ^const ast.Expr, rhs: ^const ast.Ex
     b := cx.resolve_ty(rhs);
     if cx.s.tys.is_error(a) or cx.s.tys.is_error(b) { return error_expr(cx.s, span) }
     if cx.s.tys.has_param(a) or cx.s.tys.has_param(b) { return tir.mk(cx.s.tys.bool_ty(), .TypeIs(a, b, negated), span) }
-    return tir.mk(cx.s.tys.bool_ty(), .Bool((a is b) is not negated), span)
+    tir.mk(cx.s.tys.bool_ty(), .Bool((a is b) is not negated), span)
 }
 
 /// `null`, typed by the optional it is expected to be.
@@ -198,19 +198,19 @@ null_value :: fn(cx: ^FnCx, expect: ?Ty, span: source.Span) -> ^Expr needs Load 
         if .Result(_, ok) := cx.s.tys.kind(t) and cx.s.tys.kind(ok) is .Optional(_) { return tir.mk(ok, .Null, span) }
     }
     cx.error(span, "cannot infer the type of `null` here; annotate the optional type");
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 /// `p^`.
 deref_expr :: fn(cx: ^FnCx, p: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
     v := cx.expr(p, null);
     match cx.s.tys.kind(cx.infer.shallow(&cx.s.tys, v.ty)) {
-        .Ptr(_, pointee) => return tir.mk(pointee, .Deref(v), span),
-        .Error => return error_expr(cx.s, span),
+        .Ptr(_, pointee) => tir.mk(pointee, .Deref(v), span),
+        .Error => error_expr(cx.s, span),
         _ => {
             t := cx.infer.resolve(cx.s, v.ty);
             cx.error(span, str.format("`^` dereferences a pointer `^T`, but this is `{}`", cx.show(t)));
-            return error_expr(cx.s, span)
+            error_expr(cx.s, span)
         }
     }
 }
@@ -226,13 +226,13 @@ tuple_field :: fn(cx: ^FnCx, base: ^const ast.Expr, index: u32, span: source.Spa
         _ => {}
     }
     cx.error(span, str.format("type `{}` has no element {}", cx.show(bt), index));
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 /// Field access dereferences one pointer level (§5.5).
 auto_deref :: fn(cx: ^FnCx, b: ^Expr) -> ^Expr needs Alloc {
     if .Ptr(_, pointee) := cx.s.tys.kind(cx.infer.shallow(&cx.s.tys, b.ty)) { return tir.mk(pointee, .Deref(b), b.span) }
-    return b
+    b
 }
 
 /// A name used as a value.
@@ -303,13 +303,13 @@ name :: fn(cx: ^FnCx, name: string, expect: ?Ty, span: source.Span) -> ^Expr nee
     } else {
         cx.s.unknown_name(cx.module, name, span)
     }
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 /// The type of compile-time value parameter `pid`.
 value_param_ty :: fn(cx: ^FnCx, pid: u32) -> Ty needs Alloc {
     .Value(t) := cx.s.param_kind(pid) else return cx.s.tys.error();
-    return t
+    t
 }
 
 /// The length `len` of an array type `[len]T`, as a `usize` value: a compile-time value
@@ -320,11 +320,11 @@ len_value :: fn(cx: ^FnCx, len: Ty, span: source.Span) -> ^Expr needs Load {
         .Param(p) => {
             v := tir.mk(cx.value_param_ty(p), .ValueParam(p), span);
             if v.ty is tys.usize_ty() { return v }
-            return tir.mk(tys.usize_ty(), .Coerce(.IntWiden, v), span)
+            tir.mk(tys.usize_ty(), .Coerce(.IntWiden, v), span)
         }
         .Value(k) => {
             n := cx.s.key_int(k) or return error_expr(cx.s, span);
-            return tir.mk(tys.usize_ty(), .Int(n), span)
+            tir.mk(tys.usize_ty(), .Int(n), span)
         }
         .LenExpr(op, lhs, rhs) => {
             bop: tir.BinOp = match op {
@@ -341,7 +341,7 @@ len_value :: fn(cx: ^FnCx, len: Ty, span: source.Span) -> ^Expr needs Load {
             };
             l := cx.len_value(lhs, span);
             r := cx.len_value(rhs, span);
-            return tir.mk(tys.usize_ty(), .Binary(bop, l, r), span)
+            tir.mk(tys.usize_ty(), .Binary(bop, l, r), span)
         }
         .Computed(id, _, args) => {
             // The expression that computes it, for the parameters it names.
@@ -354,9 +354,9 @@ len_value :: fn(cx: ^FnCx, len: Ty, span: source.Span) -> ^Expr needs Load {
             mc := MonoCx(map: map.items, fn_map: list(FnPair), handler_map: list(FnPair), span: span, copying: false, locals: &locals, erased: empty_slice(struct { param: u32, table: u32, text: u32 }), sites: null);
             v := tir.clone_expr(rec.ex);
             mono_expr(cx.s, &mc, v);
-            return v
+            v
         }
-        _ => return error_expr(cx.s, span),
+        _ => error_expr(cx.s, span),
     }
 }
 
@@ -367,7 +367,7 @@ named_fn_value :: fn(cx: ^FnCx, f: u32, name: string, expect: ?Ty, span: source.
         cx.error(span, str.format("`{}` is generic, so it needs its compile-time arguments to be a function value: write `{}(…)` with only the types and `::` values, or give a function pointer type that determines them (§16.7)", name, name));
         return error_expr(cx.s, span)
     }
-    return cx.fn_ref(f, span)
+    cx.fn_ref(f, span)
 }
 
 /// The value of a top-level declaration named `name`.
@@ -391,26 +391,26 @@ decl_expr :: fn(cx: ^FnCx, d: usize, name: string, expect: ?Ty, span: source.Spa
         }
         .Error => {}
     }
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 /// A named function used as a value: a function pointer (§5.14).
 fn_ref :: fn(cx: ^FnCx, f: u32, span: source.Span) -> ^Expr needs Alloc {
     ty := cx.s.tys.intern(.FnPtr(cx.s.fn_ty(&cx.s.fns[f])));
-    return tir.mk(ty, .FnRef(f), span)
+    tir.mk(ty, .FnRef(f), span)
 }
 
 /// An untyped constant used as a value becomes a literal (§6.2).
 untyped_literal :: fn(cx: ^FnCx, v: ^const sema.Untyped, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys;
     match v^ {
-        .Int(i) => return tir.mk(cx.infer.new_var(tys, .Int), .Int(i), span),
-        .Float(r) => return tir.mk(cx.infer.new_var(tys, .Float), tir.untyped_float(r), span),
+        .Int(i) => tir.mk(cx.infer.new_var(tys, .Int), .Int(i), span),
+        .Float(r) => tir.mk(cx.infer.new_var(tys, .Float), tir.untyped_float(r), span),
         .NegZero => {
             zero := tir.mk(cx.infer.new_var(tys, .Float), tir.untyped_float(ratio.zero()), span);
-            return tir.mk(zero.ty, .Unary(.Neg, zero), span)
+            tir.mk(zero.ty, .Unary(.Neg, zero), span)
         }
-        .Bool(b) => return tir.mk(tys.bool_ty(), .Bool(b), span),
+        .Bool(b) => tir.mk(tys.bool_ty(), .Bool(b), span),
     }
 }
 
@@ -429,7 +429,7 @@ tuple :: fn(cx: ^FnCx, elems: []const ast.TupleElem, expect: ?Ty, span: source.S
     if w? := want and cx.s.struct_fields(w) is not null and struct_literal(elems) {
         args := list(ast.Arg);
         for el in elems {
-            kind: ast.ArgKind = if n? := el.name { .Named(n, el.value) } else { .Spread(el.value) };
+            kind: ast.ArgKind = if n? := el.name => .Named(n, el.value) else .Spread(el.value);
             args.push(ast.Arg(kind: kind, span: el.value.span))
         }
         return cx.conversion(w, args.items, span)
@@ -468,7 +468,7 @@ tuple :: fn(cx: ^FnCx, elems: []const ast.TupleElem, expect: ?Ty, span: source.S
     }
     ts := list(Ty);
     for v in vals { ts.push(v.ty) }
-    return tir.mk(tys.intern(.Tuple(ts.items, names.items)), .Aggregate(vals.items), span)
+    tir.mk(tys.intern(.Tuple(ts.items, names.items)), .Aggregate(vals.items), span)
 }
 
 /// Whether a parenthesized list is an anonymous struct literal: named elements and
@@ -482,7 +482,7 @@ struct_literal :: fn(elems: []const ast.TupleElem) -> bool {
             return false
         }
     }
-    return named
+    named
 }
 
 /// `v` converted to the expected element type `exp` of a tuple expression where it can
@@ -496,7 +496,7 @@ coerce_element :: fn(cx: ^FnCx, v: ^Expr, exp: ?Ty) -> ^Expr needs Load {
     if vt is not et and (tys.kind(vt) is .Infer(_) or (not tys.has_infer(vt) and cx.coercion_steps(vt, et) is not null)) {
         return cx.coerce(v, et)
     }
-    return v
+    v
 }
 
 /// A tuple expression with spreads (§11.4): `(a, ..t)`, `(..p, z: 0)`. Its elements are
@@ -558,7 +558,7 @@ spread_tuple :: fn(cx: ^FnCx, elems: []const ast.TupleElem, want: ?Ty, span: sou
         }
         v := cx.coerce_element(cx.expr(&el.value, exp), exp);
         _ = cx.reject_second_class(v, "a tuple element");
-        parts.push(TuplePart(name: if n? := el.name { n.name } else { null }, value: cx.bind_temp(v, &stmts), at: at));
+        parts.push(TuplePart(name: el.name and n => n.name, value: cx.bind_temp(v, &stmts), at: at));
         spread.push(false)
     }
     named := parts.len > 0 and parts[0].name is not null;
@@ -589,7 +589,7 @@ spread_tuple :: fn(cx: ^FnCx, elems: []const ast.TupleElem, want: ?Ty, span: sou
     ty := tys.intern(.Tuple(ts.items, names.items));
     agg := tir.mk(ty, .Aggregate(values.items), span);
     if stmts.len is 0 { return agg }
-    return block_typed(ty, stmts.items, agg, span)
+    block_typed(ty, stmts.items, agg, span)
 }
 
 /// The index of the part named `name`.
@@ -597,7 +597,7 @@ index_of_part :: fn(parts: []const TuplePart, name: string) -> ?usize {
     for i, p in enumerate(parts) {
         if p.name is name { return i }
     }
-    return null
+    null
 }
 
 /// Reports a second-class value used as `what`. True if it was reported.
@@ -607,7 +607,7 @@ reject_second_class :: fn(cx: ^FnCx, v: ^Expr, what: string) -> bool needs Load 
         .Handler(_) => cx.error(v.span, str.format("a handler literal is second-class and cannot be {} (§11.6)", what)),
         _ => return false,
     }
-    return true
+    true
 }
 
 // ---------------------------------------------------------------------------------
@@ -646,7 +646,7 @@ if_expr :: fn(cx: ^FnCx, i: ^const ast.IfExpr, value_: bool, expect: ?Ty) -> ^Ex
             id := cx.new_local(name.name, err, false, name.span);
             cx.locals[id].origin = .Pattern;
             cx.declare(name.name, .Var(id), name.span);
-            d := cx.expr(body, if value { expect } else { null });
+            d := cx.expr(body, if value => expect else null);
             cx.pop_scope();
             if not value and tys.kind(d.ty) is not .Never {
                 // As a statement, the fallback's value is discarded.
@@ -690,7 +690,7 @@ if_expr :: fn(cx: ^FnCx, i: ^const ast.IfExpr, value_: bool, expect: ?Ty) -> ^Ex
         if all_never { ty = tys.never_ty() }
     }
     if c? := captured {
-        then := if value { cx.join_branch(c.then, ty) } else { c.then };
+        then := if value => cx.join_branch(c.then, ty) else c.then;
         d := else_ or return error_expr(cx.s, i.span);
         arms := list(tir.Arm);
         arms.push(tir.Arm(pat: c.pat, guard: null, body: then));
@@ -706,7 +706,7 @@ if_expr :: fn(cx: ^FnCx, i: ^const ast.IfExpr, value_: bool, expect: ?Ty) -> ^Ex
     }
     r := else_ or unit(cx.s, i.span);
     r.span = i.span;
-    return r
+    r
 }
 
 /// The last branch of an `if` with `else e => d`: the result it matches, the pattern of
@@ -741,7 +741,7 @@ join_type :: fn(cx: ^FnCx, branches: []const Ty) -> Ty needs Load {
     }
     // Arrays of one element type join as a slice of it (§7.12).
     if elem? := cx.array_elem_join(live.items) { return tys.slice(true, elem) }
-    return live[0]
+    live[0]
 }
 
 /// The element type of `types` if they are all positional arrays of it.
@@ -755,12 +755,12 @@ array_elem_join :: fn(cx: ^FnCx, types: []const Ty) -> ?Ty needs Load {
         if p? := elem and p is not e { return null }
         elem = e
     }
-    return elem
+    elem
 }
 
 join_branch :: fn(cx: ^FnCx, b: ^Expr, ty: Ty) -> ^Expr needs Load {
     if cx.s.tys.kind(ty) is .Never { return b }
-    return cx.coerce(b, ty)
+    cx.coerce(b, ty)
 }
 
 /// Whether `is` applies to values of type `t`: types with equality, and in the core

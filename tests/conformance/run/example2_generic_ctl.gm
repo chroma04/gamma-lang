@@ -17,7 +17,7 @@ collect_sum :: fn(T: type, items: []const T) -> T where Num(T) {
     }) on stack[..] {
         producer(items)
     }
-    return total
+    total
 }
 
 quiz :: fn() -> u32 needs Ask(u32) + Out {
@@ -25,13 +25,13 @@ quiz :: fn() -> u32 needs Ask(u32) + Out {
     a := Ask.ask("a?");
     b := Ask.ask("b?");
     print("a={} b={}\n", a, b);
-    return a * b
+    a * b
 }
 
 answer :: fn() -> u32 needs Out {
     stack: [16384]u8 = ---;
     n: u32 = 6;
-    return with (handler Ask(u32) {
+    with (handler Ask(u32) {
         ask(q, k) => {
             print("asked {}\n", q);
             n += 1;

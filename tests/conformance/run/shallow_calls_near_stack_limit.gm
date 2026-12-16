@@ -23,7 +23,7 @@ deep :: fn(n: i64) -> i64 needs Gen {
         Gen.emit(t);
         return t
     }
-    return deep(n - 1) + t
+    deep(n - 1) + t
 }
 
 main :: fn() needs Out {

@@ -38,14 +38,14 @@ build_csr :: fn() -> Csr {
     for i in 0..N_NODES { c.start[i + 1] += c.start[i] }
     fill := c.start;     // next free slot per node
     for e in EDGES {
-        c.to[fill[usize(e.a)]] = e.b;
-        c.wt[fill[usize(e.a)]] = e.w;
-        fill[usize(e.a)] += 1;
-        c.to[fill[usize(e.b)]] = e.a;
-        c.wt[fill[usize(e.b)]] = e.w;
-        fill[usize(e.b)] += 1
+        c.to[fill[e.a]] = e.b;
+        c.wt[fill[e.a]] = e.w;
+        fill[e.a] += 1;
+        c.to[fill[e.b]] = e.a;
+        c.wt[fill[e.b]] = e.w;
+        fill[e.b] += 1
     }
-    return c
+    c
 }
 
 // ---- generic binary min-heap ----
@@ -65,7 +65,7 @@ heap_push :: fn(T: type, const N: usize, h: ^Heap(T, N), x: T) -> bool where Ord
         h.items.swap(parent, i);
         i = parent
     }
-    return true
+    true
 }
 
 heap_pop :: fn(T: type, const N: usize, h: ^Heap(T, N)) -> ?T where Ord(T) {
@@ -84,7 +84,7 @@ heap_pop :: fn(T: type, const N: usize, h: ^Heap(T, N)) -> ?T where Ord(T) {
         h.items.swap(m, i);
         i = m
     }
-    return top
+    top
 }
 
 // ---- union-find ----
@@ -97,34 +97,34 @@ Dsu :: struct(N: usize) {
 dsu :: fn(const N: usize) -> Dsu(N) {
     d := Dsu(N)(parent: [N]u32(..0), size: [N]u32(..1), sets: N.to(u32));
     for i in 0..N { d.parent[i] = i.to(u32) }
-    return d
+    d
 }
 
 find :: fn(const N: usize, d: ^Dsu(N), x: u32) -> u32 {
     root := x;
-    while d.parent[usize(root)] is not root { root = d.parent[usize(root)] }
+    while d.parent[root] is not root { root = d.parent[root] }
     cur := x;
-    while d.parent[usize(cur)] is not root {          // path compression
-        next := d.parent[usize(cur)];
-        d.parent[usize(cur)] = root;
+    while d.parent[cur] is not root {                 // path compression
+        next := d.parent[cur];
+        d.parent[cur] = root;
         cur = next
     }
-    return root
+    root
 }
 
 union_sets :: fn(const N: usize, d: ^Dsu(N), a, b: u32) -> bool {
     ra := find(N: N, d, a);
     rb := find(N: N, d, b);
     if ra is rb { return false }
-    if d.size[usize(ra)] < d.size[usize(rb)] {
-        d.parent[usize(ra)] = rb;
-        d.size[usize(rb)] += d.size[usize(ra)]
+    if d.size[ra] < d.size[rb] {
+        d.parent[ra] = rb;
+        d.size[rb] += d.size[ra]
     } else {
-        d.parent[usize(rb)] = ra;
-        d.size[usize(ra)] += d.size[usize(rb)]
+        d.parent[rb] = ra;
+        d.size[ra] += d.size[rb]
     }
     d.sets -= 1;
-    return true
+    true
 }
 
 bfs :: fn(g: ^const Csr, src: u32) -> [N_NODES]i32 {
@@ -134,20 +134,20 @@ bfs :: fn(g: ^const Csr, src: u32) -> [N_NODES]i32 {
     tail: usize = 0;
     queue[tail] = src;
     tail += 1;
-    dist[usize(src)] = 0;
+    dist[src] = 0;
     while head < tail {
         u := queue[head];
         head += 1;
-        for k in g.start[usize(u)]..g.start[usize(u) + 1] {
+        for k in g.start[u]..g.start[usize(u) + 1] {
             v := g.to[k];
-            if dist[usize(v)] < 0 {
-                dist[usize(v)] = dist[usize(u)] + 1;
+            if dist[v] < 0 {
+                dist[v] = dist[u] + 1;
                 queue[tail] = v;
                 tail += 1
             }
         }
     }
-    return dist
+    dist
 }
 
 // Iterative DFS preorder using an explicit stack and visiting neighbours in index order.
@@ -161,43 +161,43 @@ dfs_order :: fn(g: ^const Csr, src: u32, out: []u32) -> usize {
     while sp > 0 {
         sp -= 1;
         u := stack[sp];
-        if seen[usize(u)] { continue }
-        seen[usize(u)] = true;
+        if seen[u] { continue }
+        seen[u] = true;
         out[n] = u;
         n += 1;
         // push in reverse so that smaller neighbours pop first
         k := g.start[usize(u) + 1];
-        while k > g.start[usize(u)] {
+        while k > g.start[u] {
             k -= 1;
             v := g.to[k];
-            if not seen[usize(v)] {
+            if not seen[v] {
                 stack[sp] = v;
                 sp += 1
             }
         }
     }
-    return n
+    n
 }
 
 dijkstra :: fn(g: ^const Csr, src: u32) -> [N_NODES]u32 {
     inf :: 0xFFFF_FFFF;
     dist := [N_NODES]u32(..inf);
     pq := Heap((u32, u32), 64)(items: [64](u32, u32)(..(0, 0)));
-    dist[usize(src)] = 0;
+    dist[src] = 0;
     _ = pq.heap_push((0, src));
     while top? := pq.heap_pop() {
         (d, u) := top;
-        if d > dist[usize(u)] { continue }
-        for k in g.start[usize(u)]..g.start[usize(u) + 1] {
+        if d > dist[u] { continue }
+        for k in g.start[u]..g.start[usize(u) + 1] {
             v := g.to[k];
             nd := d + g.wt[k];
-            if nd < dist[usize(v)] {
-                dist[usize(v)] = nd;
+            if nd < dist[v] {
+                dist[v] = nd;
                 _ = pq.heap_push((nd, v))
             }
         }
     }
-    return dist
+    dist
 }
 
 kruskal :: fn() -> struct { weight: u32, picked: usize } {
@@ -212,13 +212,13 @@ kruskal :: fn() -> struct { weight: u32, picked: usize } {
             picked += 1
         }
     }
-    return (total, picked)
+    (total, picked)
 }
 
 // Topological order of a DAG by Kahn's algorithm; ties broken by smallest index.
 topo :: fn(const N: usize, edges: []const (u32, u32), out: []u32) -> usize {
     indeg := [N]u32(..0);
-    for e in edges { indeg[usize(e.1)] += 1 }
+    for e in edges { indeg[e.1] += 1 }
     ready := Heap(u32, N)(items: [N]u32(..0));
     for i in 0..N {
         if indeg[i] is 0 { _ = ready.heap_push(i.to(u32)) }
@@ -229,12 +229,12 @@ topo :: fn(const N: usize, edges: []const (u32, u32), out: []u32) -> usize {
         n += 1;
         for e in edges {
             if e.0 is u {
-                indeg[usize(e.1)] -= 1;
-                if indeg[usize(e.1)] is 0 { _ = ready.heap_push(e.1) }
+                indeg[e.1] -= 1;
+                if indeg[e.1] is 0 { _ = ready.heap_push(e.1) }
             }
         }
     }
-    return n
+    n
 }
 
 // ---- A* on a grid ----
@@ -255,7 +255,7 @@ MAP :: [_]string(
 ROWS :: MAP.len
 COLS :: 12
 
-abs_diff_u :: fn(a, b: usize) -> usize => if a > b { a - b } else { b - a }
+abs_diff_u :: fn(a, b: usize) -> usize => if a > b => a - b else b - a
 
 CELLS :: ROWS * COLS
 
@@ -313,7 +313,7 @@ astar :: fn(canvas: ^[ROWS][COLS]u8, start, goal: usize) -> ?u32 needs Out {
             }
         }
     }
-    return null
+    null
 }
 
 main :: fn() needs Out {

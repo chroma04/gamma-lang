@@ -23,7 +23,7 @@ detached :: fn(fg: ^FnGen, head: string, cx: string, emit: fn() -> Unsup!() need
     text := fg.out;
     fg.restore(saved);
     try r;
-    return text.items
+    text.items
 }
 
 /// Performs `ctl` operation `op` through node `n` (§14.2): the arguments go into a
@@ -63,11 +63,11 @@ ctl_perform :: fn(fg: ^FnGen, n: string, op: u32, vals: []const string, tys: []c
     fg.linef("struct {} {} = {{{}}};", req, r, str.join(init.items, ", "));
     res: ?string = null;
     if not fg.g.ty.is_void(ret) { res = fg.tmp_uninit(ret) }
-    res_ptr: string = if x? := res { str.format("&{}", x) } else { "NULL" };
+    res_ptr: string = if x? := res => str.format("&{}", x) else "NULL";
     fg.linef("gm_ctl_perform({}->fw, {}, &{}, {});", n, thunk, r, res_ptr);
     fg.check_unwind();
     if x? := res { return x }
-    return fg.zero(ret)
+    fg.zero(ret)
 }
 
 /// `@fiber(f, a, s)` of type `t`, for the function pointer `f` of signature `sig`, the
@@ -83,7 +83,7 @@ fiber_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, sig: ^const types.FnTy,
     start := str.format("gm_fs{}_{}", fg.tag, k);
     never_t := fg.g.ty.s.tys.never_ty();
     emit :: fn() -> Unsup!() needs sema.Load {
-        arg0 := if size is 0 { fg.zero(aty) } else { str.format("GM_LD({}, fb->arg)", ac) };
+        arg0 := if size is 0 => fg.zero(aty) else str.format("GM_LD({}, fb->arg)", ac);
         arg := fg.tmp(aty, arg0);
         vals := [1]string(arg);
         tys := [1]Ty(aty);
@@ -103,5 +103,5 @@ fiber_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, sig: ^const types.FnTy,
     kc := str.format("kc{}", fg.fresh());
     fg.linef("gm_cont {} = gm_fiber_cont(inst->fw, {});", kc, fb);
     c := fg.g.ty.cty(t);
-    return fg.tmp(t, str.format("GM_LD({}, &{})", c, kc))
+    fg.tmp(t, str.format("GM_LD({}, &{})", c, kc))
 }

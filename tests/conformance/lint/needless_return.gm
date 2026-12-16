@@ -1,0 +1,70 @@
+// A function's last element is its value, so `return` there is not needed (§8.1, §8.7).
+//! stage: lint
+
+Fail :: enum { Bad }
+
+last :: fn(n: u32) -> u32 {
+    m := n + 1;
+    return m * 2 //~ WARNING [needless-return]
+}
+
+branches :: fn(n: u32) -> u32 {
+    m := n + 1;
+    if m > 3 {
+        return 1 //~ WARNING [needless-return]
+    } else if m > 2 {
+        return 2 //~ WARNING [needless-return]
+    } else {
+        m
+    }
+}
+
+arms :: fn(n: u32) -> ?u32 {
+    m := n * 2;
+    match m {
+        0 => return null, //~ WARNING [needless-return]
+        _ => return m, //~ WARNING [needless-return]
+    }
+}
+
+unit :: fn(n: u32) needs Out {
+    print("{}\n", n);
+    return //~ WARNING [needless-return]
+}
+
+result :: fn(n: u32) -> Fail!() needs Out {
+    if n > 9 { return !.Bad }
+    print("{}\n", n);
+    return //~ WARNING [needless-return]
+}
+
+inner :: fn(n: u32) -> u32 needs Out {
+    {
+        defer print("block\n");
+        return n //~ WARNING [needless-return]
+    }
+}
+
+// Early returns, a `return` alone in its block and one after a `defer` are needed or left
+// alone.
+fine :: fn(n: u32) -> u32 {
+    if n is 0 { return 1 }
+    for i in 0..n {
+        if i is 3 { return i }
+    }
+    n
+}
+
+deferred :: fn(n: u32) needs Out {
+    defer print("done\n");
+    if n is 0 { return }
+    print("{}\n", n);
+    defer print("{}\n", n + 1);
+    return
+}
+
+main :: fn() needs Out {
+    unit(last(1) + branches(2) + (arms(3) or 0) + fine(0) + inner(4));
+    _ = result(1);
+    deferred(2)
+}

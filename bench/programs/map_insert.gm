@@ -11,6 +11,5 @@ main :: fn() needs Out + Alloc {
     for i in 0..20000 {
         total += u64(m.get(i)?)
     }
-    print("{}\n", total);
-    return ()
+    print("{}\n", total)
 }

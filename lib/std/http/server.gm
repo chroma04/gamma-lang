@@ -39,7 +39,7 @@ valid_field :: fn(h: Header) -> bool {
     for c in h.value {
         if c is '\r' or c is '\n' or c is 0 { return false }
     }
-    return true
+    true
 }
 
 /// Adds a header field to the response. The name must be a token and the value must not
@@ -52,8 +52,7 @@ pub add_header :: fn(r: ^Response, name, value: string) needs Alloc {
         assert(not str.eq_ignore_case(name, own), "http.add_header: the server sets this field")
     }
     if str.eq_ignore_case(name, "Content-Type") { r.has_type = true }
-    r.fields.write("{}: {}\r\n", name, value);
-    return
+    r.fields.write("{}: {}\r\n", name, value)
 }
 
 /// The reason phrase of a status code (`Not Found` for 404), or the empty string for one
@@ -103,8 +102,7 @@ pub write_date :: fn(t: time.DateTime, out: ^List(u8)) needs Alloc {
     days := [_]string("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun");
     months := [_]string("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec");
     d := t.date;
-    out.write("{}, {:02} {} {:04} {:02}:{:02}:{:02} GMT", days[usize(time.weekday(d))], d.day, months[d.month - 1], d.year, t.hour, t.minute, t.second);
-    return
+    out.write("{}, {:02} {} {:04} {:02}:{:02}:{:02} GMT", days[usize(time.weekday(d))], d.day, months[d.month - 1], d.year, t.hour, t.minute, t.second)
 }
 
 // Sends a response with `status`, the fields and body of `r` (the body left out for HEAD),
@@ -119,8 +117,7 @@ send_response :: fn(s: net.Socket, r: ^Response, head_only: bool) -> Error!() ne
     if r.body.len > 0 and not r.has_type { out.extend("Content-Type: text/plain; charset=utf-8\r\n") }
     out.write("Content-Length: {}\r\nConnection: close\r\n\r\n", r.body.len);
     if not head_only { out.extend(r.body.items) }
-    net.send_all(s, out.items) or e => return !.Io(e);
-    return
+    net.send_all(s, out.items) or e => return !.Io(e)
 }
 
 // Answers with a status and a short text body, for requests the server rejects itself.
@@ -130,8 +127,7 @@ send_error :: fn(s: net.Socket, status: u16) -> Error!() needs Alloc + Net + Clo
     defer r.fields.deinit();
     r.status = status;
     r.body.write("{} {}\n", status, reason(status));
-    try send_response(s, &r, false);
-    return
+    try send_response(s, &r, false)
 }
 
 /// The handler a server calls for each request: it fills in the response. Its allocations
@@ -168,7 +164,7 @@ pub handle_connection :: fn(s: net.Socket, handle: Handler, limits: Limits = Lim
     }
     headers := Headers(items: h.fields.items);
     how := framing(headers, .None, limits.body) or e => {
-        _ = send_error(s, if e is .TooLarge { 413 } else if e is .Unsupported(_) { 501 } else { 400 });
+        _ = send_error(s, if e is .TooLarge => 413 else if e is .Unsupported(_) => 501 else 400);
         return !e
     };
     if expect? := headers.find("Expect") {
@@ -187,7 +183,7 @@ pub handle_connection :: fn(s: net.Socket, handle: Handler, limits: Limits = Lim
     q := target.index_of('?');
     req := Request(
         method: parts[0], target: target, path: target[0..(q or target.len)],
-        query: if i? := q { target[i + 1..] } else { null }, headers: headers, body: body.items);
+        query: q and i => target[i + 1..], headers: headers, body: body.items);
     res := Response(body: list(u8), fields: list(u8));
     defer res.body.deinit();
     defer res.fields.deinit();
@@ -202,8 +198,7 @@ pub handle_connection :: fn(s: net.Socket, handle: Handler, limits: Limits = Lim
         try send_error(s, 500);
         return
     }
-    try send_response(s, &res, req.method is "HEAD");
-    return
+    try send_response(s, &res, req.method is "HEAD")
 }
 
 /// Serves requests on `l`, one connection at a time, with `handle`, until accepting a

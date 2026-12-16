@@ -19,17 +19,17 @@ pub Value :: enum {
 /// The member `key` of an object, or null for other kinds of value.
 pub get :: fn(v: ^const Value, key: string) -> ?^const Value {
     .Obj(members) := v^ else return null;
-    for i in 0..members.items.len {
-        if members.items[i].key is key { return &members.items[i].val }
+    for i in 0..members.len {
+        if members[i].key is key { return &members[i].val }
     }
-    return null
+    null
 }
 
 /// The element `i` of an array.
 pub at :: fn(v: ^const Value, i: usize) -> ?^const Value {
     .Arr(xs) := v^ else return null;
-    if i >= xs.items.len { return null }
-    return &xs.items[i]
+    if i >= xs.len { return null }
+    &xs[i]
 }
 
 /// Follows a path such as `users[1].name`; null when any step is missing.
@@ -51,7 +51,7 @@ pub lookup :: fn(v: ^const Value, path: string) -> ?^const Value {
             cur = get(cur, rest) or return null
         }
     }
-    return cur
+    cur
 }
 
 /// Releases everything a value owns (strings, arrays, objects) recursively.
@@ -60,14 +60,14 @@ pub free_value :: fn(v: ^Value) needs Alloc {
         .Str(s) => free(s),
         .Arr(xs) => {
             l := xs;
-            for i in 0..l.items.len { free_value(&l.items[i]) }
+            for i in 0..l.len { free_value(&l[i]) }
             l.deinit()
         }
         .Obj(ms) => {
             l := ms;
-            for i in 0..l.items.len {
-                free(l.items[i].key);
-                free_value(&l.items[i].val)
+            for i in 0..l.len {
+                free(l[i].key);
+                free_value(&l[i].val)
             }
             l.deinit()
         }

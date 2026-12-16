@@ -37,11 +37,11 @@ Inliner :: struct {
 
 /// Parses the inline content of every paragraph, heading and table cell of the tree.
 parse_inlines :: fn(t: ^Tree, refs: []const RefDef) needs Alloc {
-    count := t.nodes.items.len;
+    count := t.nodes.len;
     for id in 0..count {
-        match t.nodes.items[id].kind {
+        match t.nodes[id].kind {
             .Paragraph => .Heading => .TableCell => {
-                content := str.trim(t.nodes.items[id].content.items);
+                content := str.trim(t.nodes[id].content.items);
                 p := Inliner(t: t, refs: refs, subject: content, delims: list(Delim), brackets: list(Bracket));
                 p.parse_into(id)
             }
@@ -88,28 +88,28 @@ parse_string :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
     while p.pos < p.subject.len and not is_special(p.subject[p.pos]) { p.pos += 1 }
     if p.pos is start { return false }
     p.append_text(block, p.subject[start..p.pos]);
-    return true
+    true
 }
 
 parse_newline :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
     p.pos += 1;
     hard := false;
-    if last? := p.t.nodes.items[block].last {
-        if p.t.nodes.items[last].kind is .Text {
-            lit := p.t.nodes.items[last].literal;
+    if last? := p.t.nodes[block].last {
+        if p.t.nodes[last].kind is .Text {
+            lit := p.t.nodes[last].literal;
             if lit.len > 0 and lit[lit.len - 1] is ' ' {
                 hard = lit.len > 1 and lit[lit.len - 2] is ' ';
                 end := lit.len;
                 while end > 0 and lit[end - 1] is ' ' { end -= 1 }
-                p.t.nodes.items[last].literal = lit[0..end]
+                p.t.nodes[last].literal = lit[0..end]
             }
         }
     }
-    id := p.t.new_node(if hard { Kind.HardBreak } else { Kind.SoftBreak });
+    id := p.t.new_node(if hard => Kind.HardBreak else Kind.SoftBreak);
     p.t.append_child(block, id);
     // Spaces at the start of the next line are dropped.
     while p.pos < p.subject.len and p.subject[p.pos] is ' ' { p.pos += 1 }
-    return true
+    true
 }
 
 parse_backslash :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
@@ -130,7 +130,7 @@ parse_backslash :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
     } else {
         p.append_text(block, "\\")
     }
-    return true
+    true
 }
 
 parse_backticks :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
@@ -149,7 +149,7 @@ parse_backticks :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
         if p.pos - run_start is ticks.len {
             raw := p.subject[after_open..run_start];
             contents := list(u8);
-            for b in raw { contents.push(if b is '\n' { ' ' } else { b }) }
+            for b in raw { contents.push(if b is '\n' => ' ' else b) }
             lit: string = contents.items;
             if lit.len > 0 and lit[0] is ' ' and lit[lit.len - 1] is ' ' {
                 all_space := true;
@@ -163,7 +163,7 @@ parse_backticks :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
     }
     p.pos = after_open;
     p.append_text(block, ticks);
-    return true
+    true
 }
 
 // ----- emphasis -----
@@ -195,7 +195,7 @@ scan_delims :: fn(p: ^Inliner, cc: u8) -> Scan {
         can_open = left and (not right or before_punct);
         can_close = right and (not left or after_punct)
     }
-    return Scan(count: n, can_open: can_open, can_close: can_close)
+    Scan(count: n, can_open: can_open, can_close: can_close)
 }
 
 handle_delim :: fn(p: ^Inliner, cc: u8, block: usize) -> bool needs Alloc {
@@ -216,28 +216,28 @@ handle_delim :: fn(p: ^Inliner, cc: u8, block: usize) -> bool needs Alloc {
             can_open: scan.can_open,
             can_close: scan.can_close,
         ));
-        id := p.delims.items.len - 1;
-        if prev? := p.delimiters { p.delims.items[prev].next = id }
+        id := p.delims.len - 1;
+        if prev? := p.delimiters { p.delims[prev].next = id }
         p.delimiters = id
     }
-    return true
+    true
 }
 
 remove_delimiter :: fn(p: ^Inliner, d: usize) {
-    prev := p.delims.items[d].previous;
-    next := p.delims.items[d].next;
-    if pr? := prev { p.delims.items[pr].next = next }
+    prev := p.delims[d].previous;
+    next := p.delims[d].next;
+    if pr? := prev { p.delims[pr].next = next }
     if nx? := next {
-        p.delims.items[nx].previous = prev
+        p.delims[nx].previous = prev
     } else {
         p.delimiters = prev
     }
 }
 
 remove_delimiters_between :: fn(p: ^Inliner, bottom, top: usize) {
-    if p.delims.items[bottom].next is not top {
-        p.delims.items[bottom].next = top;
-        p.delims.items[top].previous = bottom
+    if p.delims[bottom].next is not top {
+        p.delims[bottom].next = top;
+        p.delims[top].previous = bottom
     }
 }
 
@@ -249,7 +249,7 @@ bottom_index :: fn(cc: u8, can_open: bool, orig: usize) -> usize {
         '_' => 1,
         _ => 2,
     };
-    return kind * 6 + (if can_open { 3 } else { 0 }) + orig % 3
+    kind * 6 + (if can_open => 3 else 0) + orig % 3
 }
 
 process_emphasis :: fn(p: ^Inliner, stack_bottom: ?usize) needs Alloc {
@@ -257,77 +257,77 @@ process_emphasis :: fn(p: ^Inliner, stack_bottom: ?usize) needs Alloc {
     // The first closer above the bottom of the stack.
     closer := p.delimiters;
     while c? := closer {
-        if p.delims.items[c].previous is stack_bottom { break }
-        closer = p.delims.items[c].previous
+        if p.delims[c].previous is stack_bottom { break }
+        closer = p.delims[c].previous
     }
     while cl? := closer {
-        if not p.delims.items[cl].can_close {
-            closer = p.delims.items[cl].next;
+        if not p.delims[cl].can_close {
+            closer = p.delims[cl].next;
             continue
         }
-        cc := p.delims.items[cl].cc;
-        slot := bottom_index(cc, p.delims.items[cl].can_open, p.delims.items[cl].origdelims);
+        cc := p.delims[cl].cc;
+        slot := bottom_index(cc, p.delims[cl].can_open, p.delims[cl].origdelims);
         // Look back for the first matching opener.
-        opener := p.delims.items[cl].previous;
+        opener := p.delims[cl].previous;
         found: ?usize = null;
         while o? := opener {
             if o is stack_bottom or o is openers_bottom[slot] { break }
-            odd_match := (p.delims.items[cl].can_open or p.delims.items[o].can_close) and p.delims.items[cl].origdelims % 3 is not 0 and (p.delims.items[o].origdelims + p.delims.items[cl].origdelims) % 3 is 0;
-            if p.delims.items[o].cc is cc and p.delims.items[o].can_open and not odd_match {
+            odd_match := (p.delims[cl].can_open or p.delims[o].can_close) and p.delims[cl].origdelims % 3 is not 0 and (p.delims[o].origdelims + p.delims[cl].origdelims) % 3 is 0;
+            if p.delims[o].cc is cc and p.delims[o].can_open and not odd_match {
                 found = o;
                 break
             }
-            opener = p.delims.items[o].previous
+            opener = p.delims[o].previous
         }
         old_closer := cl;
         if op? := found {
             // Use two delimiters (strong) if both runs have two, else one.
             use: usize = 1;
             if cc is '~' {
-                use = if p.delims.items[op].numdelims > 1 and p.delims.items[cl].numdelims > 1 { 2 } else { 1 };
-                if p.delims.items[op].numdelims is not p.delims.items[cl].numdelims {
+                use = if p.delims[op].numdelims > 1 and p.delims[cl].numdelims > 1 => 2 else 1;
+                if p.delims[op].numdelims is not p.delims[cl].numdelims {
                     // Strikethrough runs must be as long as each other.
                     found = null
                 }
-            } else if p.delims.items[cl].numdelims >= 2 and p.delims.items[op].numdelims >= 2 {
+            } else if p.delims[cl].numdelims >= 2 and p.delims[op].numdelims >= 2 {
                 use = 2
             }
             if found is not null {
-                opener_node := p.delims.items[op].node;
-                closer_node := p.delims.items[cl].node;
-                p.delims.items[op].numdelims -= use;
-                p.delims.items[cl].numdelims -= use;
-                ol := p.t.nodes.items[opener_node].literal;
-                p.t.nodes.items[opener_node].literal = ol[0..ol.len - use];
-                cl_lit := p.t.nodes.items[closer_node].literal;
-                p.t.nodes.items[closer_node].literal = cl_lit[0..cl_lit.len - use];
-                kind: Kind = if cc is '~' { Kind.Strike } else if use is 1 { Kind.Emph } else { Kind.Strong };
+                opener_node := p.delims[op].node;
+                closer_node := p.delims[cl].node;
+                p.delims[op].numdelims -= use;
+                p.delims[cl].numdelims -= use;
+                ol := p.t.nodes[opener_node].literal;
+                p.t.nodes[opener_node].literal = ol[0..ol.len - use];
+                cl_lit := p.t.nodes[closer_node].literal;
+                p.t.nodes[closer_node].literal = cl_lit[0..cl_lit.len - use];
+                kind: Kind = if cc is '~' => Kind.Strike else if use is 1 => Kind.Emph else Kind.Strong;
                 emph := p.t.new_node(kind);
-                tmp := p.t.nodes.items[opener_node].next;
+                tmp := p.t.nodes[opener_node].next;
                 while tm? := tmp {
                     if tm is closer_node { break }
-                    next := p.t.nodes.items[tm].next;
+                    next := p.t.nodes[tm].next;
                     p.t.append_child(emph, tm);
                     tmp = next
                 }
                 p.t.insert_after(opener_node, emph);
                 p.remove_delimiters_between(op, cl);
-                if p.delims.items[op].numdelims is 0 {
+                if p.delims[op].numdelims is 0 {
                     p.t.unlink(opener_node);
                     p.remove_delimiter(op)
                 }
-                if p.delims.items[cl].numdelims is 0 {
+                if p.delims[cl].numdelims is 0 {
                     p.t.unlink(closer_node);
-                    after := p.delims.items[cl].next;
+                    after := p.delims[cl].next;
                     p.remove_delimiter(cl);
                     closer = after
                 }
             }
         }
         if found is null {
-            closer = p.delims.items[old_closer].next;
-            openers_bottom[slot] = p.delims.items[old_closer].previous;
-            if not p.delims.items[old_closer].can_open { p.remove_delimiter(old_closer) }
+            closer = p.delims[old_closer].next;
+            openers_bottom[slot] = p.delims[old_closer].previous;
+            if not p.delims[old_closer].can_open { p.remove_delimiter(old_closer) }
         }
     }
     // Drop all delimiters above the bottom of the stack.
@@ -340,7 +340,7 @@ process_emphasis :: fn(p: ^Inliner, stack_bottom: ?usize) needs Alloc {
 // ----- links and images -----
 
 add_bracket :: fn(p: ^Inliner, node: usize, index: usize, image: bool) needs Alloc {
-    if top? := p.bracket_top { p.brackets.items[top].bracket_after = true }
+    if top? := p.bracket_top { p.brackets[top].bracket_after = true }
     p.brackets.push(Bracket(
         node: node,
         previous: p.bracket_top,
@@ -350,7 +350,7 @@ add_bracket :: fn(p: ^Inliner, node: usize, index: usize, image: bool) needs All
         active: true,
         bracket_after: false,
     ));
-    p.bracket_top = p.brackets.items.len - 1
+    p.bracket_top = p.brackets.len - 1
 }
 
 parse_open_bracket :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
@@ -359,7 +359,7 @@ parse_open_bracket :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
     node := p.t.new_text(.Text, "[");
     p.t.append_child(block, node);
     p.add_bracket(node, start, false);
-    return true
+    true
 }
 
 parse_bang :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
@@ -373,7 +373,7 @@ parse_bang :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
     } else {
         p.append_text(block, "!")
     }
-    return true
+    true
 }
 
 /// Skips spaces and at most one line ending (with the spaces after it).
@@ -405,7 +405,7 @@ parse_link_label :: fn(p: ^Inliner) -> usize {
             i += 1
         }
     }
-    return 0
+    0
 }
 
 /// The link destination at the cursor, with escapes resolved; null if there is none.
@@ -450,7 +450,7 @@ parse_link_destination :: fn(p: ^Inliner) -> ?string needs Alloc {
     }
     if p.pos is start and s.get(p.pos) is not ')' { return null }
     if parens is not 0 { return null }
-    return unescape_string(s[start..p.pos])
+    unescape_string(s[start..p.pos])
 }
 
 /// The link title at the cursor, with escapes resolved; null if there is none.
@@ -478,7 +478,7 @@ parse_link_title :: fn(p: ^Inliner) -> ?string needs Alloc {
             i += 1
         }
     }
-    return null
+    null
 }
 
 /// The key under which a reference label is stored: without brackets, trimmed, with runs of
@@ -491,12 +491,12 @@ normalize_label :: fn(label: string) -> string needs Alloc {
         if is_ws(c) {
             in_space = true
         } else {
-            if in_space and out.items.len > 0 { out.push(' ') }
+            if in_space and out.len > 0 { out.push(' ') }
             in_space = false;
-            out.push(if c in 'a'..='z' { c - 32 } else { c })
+            out.push(if c in 'a'..='z' => c - 32 else c)
         }
     }
-    return out.items
+    out.items
 }
 
 find_ref :: fn(refs: []const RefDef, label: string) -> ?RefDef needs Alloc {
@@ -504,7 +504,7 @@ find_ref :: fn(refs: []const RefDef, label: string) -> ?RefDef needs Alloc {
     for r in refs {
         if r.label is key { return r }
     }
-    return null
+    null
 }
 
 parse_close_bracket :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
@@ -514,12 +514,12 @@ parse_close_bracket :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
         p.append_text(block, "]");
         return true
     };
-    if not p.brackets.items[top].active {
+    if not p.brackets[top].active {
         p.append_text(block, "]");
-        p.bracket_top = p.brackets.items[top].previous;
+        p.bracket_top = p.brackets[top].previous;
         return true
     }
-    is_image := p.brackets.items[top].image;
+    is_image := p.brackets[top].image;
     saved := p.pos;
     dest: ?string = null;
     title: ?string = null;
@@ -549,8 +549,8 @@ parse_close_bracket :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
         label: ?string = null;
         if n > 2 {
             label = p.subject[before_label..before_label + n]
-        } else if not p.brackets.items[top].bracket_after {
-            label = p.subject[p.brackets.items[top].index..start]
+        } else if not p.brackets[top].bracket_after {
+            label = p.subject[p.brackets[top].index..start]
         }
         if n is 0 { p.pos = saved }
         if l? := label {
@@ -562,35 +562,35 @@ parse_close_bracket :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
         }
     }
     if matched {
-        opener_node := p.brackets.items[top].node;
-        prev_delim := p.brackets.items[top].previous_delim;
-        node := p.t.new_node(if is_image { Kind.Image } else { Kind.Link });
-        p.t.nodes.items[node].dest = dest or "";
-        p.t.nodes.items[node].title = title or "";
-        tmp := p.t.nodes.items[opener_node].next;
+        opener_node := p.brackets[top].node;
+        prev_delim := p.brackets[top].previous_delim;
+        node := p.t.new_node(if is_image => Kind.Image else Kind.Link);
+        p.t.nodes[node].dest = dest or "";
+        p.t.nodes[node].title = title or "";
+        tmp := p.t.nodes[opener_node].next;
         while tm? := tmp {
-            next := p.t.nodes.items[tm].next;
+            next := p.t.nodes[tm].next;
             p.t.append_child(node, tm);
             tmp = next
         }
         p.t.append_child(block, node);
         p.process_emphasis(prev_delim);
-        p.bracket_top = p.brackets.items[top].previous;
+        p.bracket_top = p.brackets[top].previous;
         p.t.unlink(opener_node);
         if not is_image {
             // Links do not nest: earlier link openers can no longer match.
             b := p.bracket_top;
             while bb? := b {
-                if not p.brackets.items[bb].image { p.brackets.items[bb].active = false }
-                b = p.brackets.items[bb].previous
+                if not p.brackets[bb].image { p.brackets[bb].active = false }
+                b = p.brackets[bb].previous
             }
         }
         return true
     }
-    p.bracket_top = p.brackets.items[top].previous;
+    p.bracket_top = p.brackets[top].previous;
     p.pos = start;
     p.append_text(block, "]");
-    return true
+    true
 }
 
 // ----- autolinks, raw HTML and character references -----
@@ -623,17 +623,17 @@ parse_autolink :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
         if k > at + 1 and s.get(k) is '>' and is_ascii_alnum(s[at + 1]) and is_ascii_alnum(s[k - 1]) {
             text := s[i..k];
             p.add_autolink(block, text, text);
-            p.t.nodes.items[p.t.nodes.items[block].last?].email = true;
+            p.t.nodes[p.t.nodes[block].last?].email = true;
             p.pos = k + 1;
             return true
         }
     }
-    return false
+    false
 }
 
 add_autolink :: fn(p: ^Inliner, block: usize, dest, text: string) needs Alloc {
     link := p.t.new_node(.Link);
-    p.t.nodes.items[link].dest = dest;
+    p.t.nodes[link].dest = dest;
     inner := p.t.new_text(.Text, text);
     p.t.append_child(link, inner);
     p.t.append_child(block, link)
@@ -645,14 +645,14 @@ parse_html_tag :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
     id := p.t.new_text(.HtmlInline, p.subject[p.pos..p.pos + n]);
     p.t.append_child(block, id);
     p.pos += n;
-    return true
+    true
 }
 
 parse_entity :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
     e := match_entity(p.subject, p.pos) or return false;
     p.append_text(block, e.text);
     p.pos += e.len;
-    return true
+    true
 }
 
 // ----- link reference definitions -----
@@ -686,9 +686,9 @@ parse_reference :: fn(s: string, refs: ^List(RefDef)) -> usize needs Alloc {
     }
     key := normalize_label(raw_label[1..raw_label.len - 1]);
     if key.len is 0 { return 0 }
-    for r in refs.items { if r.label is key { return p.pos } }
+    for r in refs { if r.label is key { return p.pos } }
     refs.push(RefDef(label: key, dest: dest, title: title or ""));
-    return p.pos
+    p.pos
 }
 
 /// Skips spaces and a line ending; whether the cursor then is at the end of a line.
@@ -699,7 +699,7 @@ at_line_end :: fn(p: ^Inliner) -> bool {
         p.pos += 1;
         return true
     }
-    return false
+    false
 }
 
 str :: import "std/str"

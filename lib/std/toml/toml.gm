@@ -135,7 +135,7 @@ pub position :: fn(text: string, offset: usize) -> Position {
             start = i + 1
         }
     }
-    return Position(line: line, column: end - start + 1)
+    Position(line: line, column: end - start + 1)
 }
 
 // ---------------------------------------------------------------------------------
@@ -169,7 +169,7 @@ path_key :: fn(path: string, i: usize) -> struct { key: string, next: usize } {
         if path[j] is not '.' or j + 1 >= path.len { trap("std/toml: malformed key path") }
         j += 1
     }
-    return (key: key, next: j)
+    (key: key, next: j)
 }
 
 /// The entry that `path` names in table `v`, or `null` if there is none. The path is a
@@ -199,7 +199,7 @@ pub entry :: fn(v: Value, path: string) -> ?Entry {
 /// The value that `path` names in table `v` (as for `entry`), or `null`.
 pub get :: fn(v: Value, path: string) -> ?Value {
     e := entry(v, path) or return null;
-    return e.value
+    e.value
 }
 
 /// The string at `path` in table `v`, or `null` if there is none or it is not a string.
@@ -224,11 +224,9 @@ pub get_array :: fn(v: Value, path: string) -> ?[]Value => as_array(get(v, path)
 pub get_table :: fn(v: Value, path: string) -> ?[]Entry => as_table(get(v, path) or return null)
 
 /// Element `i` of an array, or `null` if `v` is not an array or `i` is out of range.
-pub at :: fn(v: Value, i: usize) -> ?Value {
-    match v {
-        .Array(items) => return items.get(i),
-        _ => return null,
-    }
+pub at :: fn(v: Value, i: usize) -> ?Value => match v {
+    .Array(items) => items.get(i),
+    _ => null,
 }
 
 /// `v` if it is a string.
@@ -282,11 +280,11 @@ pub utc :: fn(d: Datetime) -> ?time.DateTime {
     c := d.clock or return null;
     off := d.offset or return null;
     secs := i64(c.hour) * 3600 + i64(c.minute) * 60 + i64(c.second) - i64(off) * 60;
-    days := secs / 86400 - (if secs % 86400 < 0 { 1 } else { 0 });
+    days := secs / 86400 - (if secs % 86400 < 0 => 1 else 0);
     rest := secs - days * 86400;
     shifted := time.add_days(date, days);
     if shifted.year < 0 or shifted.year > 9999 { return null }
-    return time.DateTime(date: shifted, hour: (rest / 3600).to(u8), minute: (rest % 3600 / 60).to(u8), second: (rest % 60).to(u8), nanosecond: c.nanosecond)
+    time.DateTime(date: shifted, hour: (rest / 3600).to(u8), minute: (rest % 3600 / 60).to(u8), second: (rest % 60).to(u8), nanosecond: c.nanosecond)
 }
 
 /// Releases the document's memory. The root and everything reached from it are invalid

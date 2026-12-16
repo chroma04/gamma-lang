@@ -23,6 +23,5 @@ main :: fn() needs Alloc + Out {
     ps.truncate(2);
     print("{} {}\n", ps.len(), ps.items);
     ps.clear();
-    print("{} {}\n", ps.is_empty(), ps.pop());
-    return ()
+    print("{} {}\n", ps.is_empty(), ps.pop())
 }

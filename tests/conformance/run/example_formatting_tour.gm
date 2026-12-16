@@ -38,7 +38,7 @@ money :: fn(cents: u64, buf: []u8) -> string {
     buf[n] = '.';
     buf[n + 1] = '0' + (cents % 100 / 10).to(u8);
     buf[n + 2] = '0' + (cents % 10).to(u8);
-    return buf[0..n + 3]
+    buf[0..n + 3]
 }
 
 invoice :: fn(items: []const Item) needs Out {

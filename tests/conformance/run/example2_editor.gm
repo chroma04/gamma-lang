@@ -19,7 +19,7 @@ budget_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
     }
     p := b.inner.vt.alloc(b.inner.data, size, align) or return null;
     b.live += size;
-    return p
+    p
 }
 
 budget_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool => false
@@ -62,42 +62,40 @@ release :: fn(s: string) needs Alloc {
 copy_of :: fn(s: string) -> string needs Alloc {
     buf := make(u8, s.len);
     buf.copy_from(s);
-    return buf
+    buf
 }
 
 upper_copy :: fn(s: string) -> string needs Alloc {
     buf := make(u8, s.len);
     for i in 0..s.len {
         c := s[i];
-        buf[i] = if c in 'a'..='z' { c - 32 } else { c }
+        buf[i] = if c in 'a'..='z' => c - 32 else c
     }
-    return buf
+    buf
 }
 
 // Inserts `x` before index `at`.
 list_insert :: fn(T: type, l: ^List(T), at: usize, x: T) needs Alloc {
     l.push(x);
-    i := l.items.len - 1;
+    i := l.len - 1;
     while i > at {
-        l.items[i] = l.items[i - 1];
+        l[i] = l[i - 1];
         i -= 1
     }
-    l.items[at] = x;
-    return ()
+    l[at] = x
 }
 
 // Removes and returns the element at `at`, keeping the order of the rest.
 list_remove :: fn(T: type, l: ^List(T), at: usize) -> T {
-    x := l.items[at];
-    for i in at + 1..l.items.len { l.items[i - 1] = l.items[i] }
+    x := l[at];
+    for i in at + 1..l.len { l[i - 1] = l[i] }
     _ = l.pop();
-    return x
+    x
 }
 
 // Records how to reverse the next edit. Called before the edit, so a full budget aborts it cleanly.
 log_undo :: fn(ed: ^Editor, u: Undo) needs Alloc {
-    ed.undo.push(u);
-    return ()
+    ed.undo.push(u)
 }
 
 // Adds `text` as a new line at `at`. Either everything happens or nothing does.
@@ -107,18 +105,17 @@ insert_line :: fn(ed: ^Editor, at: usize, text: string) -> EditError!() needs Al
     list_insert(&ed.lines, at, mine);
     errdefer { _ = list_remove(&ed.lines, at) }
     log_undo(ed, Undo.Remove(at));
-    ed.edits += 1;
-    return ()
+    ed.edits += 1
 }
 
 check_index :: fn(ed: ^Editor, n: usize) -> EditError!usize {
-    if n >= ed.lines.items.len { return !.OutOfRange(index: n, len: ed.lines.items.len) }
-    return n
+    if n >= ed.lines.len { return !.OutOfRange(index: n, len: ed.lines.len) }
+    n
 }
 
 number :: fn(s: string, usage: string) -> EditError!usize {
     if s.len is 0 { return !.Usage(usage) }
-    return try str.parse_int(usize, s)
+    try str.parse_int(usize, s)
 }
 
 // Runs one command; the result says whether the session is over.
@@ -129,27 +126,27 @@ execute :: fn(ed: ^Editor, line: string) -> EditError!bool needs Alloc + Out {
     match cmd {
         "add" => {
             if rest.len is 0 { return !.Usage("add TEXT") }
-            try insert_line(ed, ed.lines.items.len, rest)
+            try insert_line(ed, ed.lines.len, rest)
         }
         "ins" => {
             sp := str.split_once(rest, " ") or return !.Usage("ins N TEXT");
             n := try number(sp.before, "ins N TEXT");
-            if n > ed.lines.items.len { return !.OutOfRange(index: n, len: ed.lines.items.len) }
+            if n > ed.lines.len { return !.OutOfRange(index: n, len: ed.lines.len) }
             try insert_line(ed, n, sp.after)
         }
         "del" => {
             n := try check_index(ed, try number(rest, "del N"));
-            log_undo(ed, Undo.Reinsert(at: n, text: ed.lines.items[n]));
+            log_undo(ed, Undo.Reinsert(at: n, text: ed.lines[n]));
             _ = list_remove(&ed.lines, n);
             ed.edits += 1
         }
         "up" => {
             n := try check_index(ed, try number(rest, "up N"));
-            old := ed.lines.items[n];
+            old := ed.lines[n];
             fresh := upper_copy(old);
             errdefer release(fresh);
             log_undo(ed, Undo.Restore(at: n, text: old));
-            ed.lines.items[n] = fresh;
+            ed.lines[n] = fresh;
             ed.edits += 1
         }
         "swap" => {
@@ -172,7 +169,7 @@ execute :: fn(ed: ^Editor, line: string) -> EditError!bool needs Alloc + Out {
             if hits is 0 { print("  no match for {}\n", rest) }
         }
         "list" => {
-            if ed.lines.items.len is 0 { print("  (empty)\n") }
+            if ed.lines.len is 0 { print("  (empty)\n") }
             for i, l in enumerate(ed.lines.items) { print("  {}: {}\n", i, l) }
         }
         "undo" => {
@@ -182,8 +179,8 @@ execute :: fn(ed: ^Editor, line: string) -> EditError!bool needs Alloc + Out {
                 .Remove(at) => release(list_remove(&ed.lines, at)),
                 .Reinsert(at, text) => list_insert(&ed.lines, at, text),
                 .Restore(at, text) => {
-                    release(ed.lines.items[at]);
-                    ed.lines.items[at] = text
+                    release(ed.lines[at]);
+                    ed.lines[at] = text
                 }
                 .Swap(a, b) => ed.lines.items.swap(a, b),
             }
@@ -193,16 +190,16 @@ execute :: fn(ed: ^Editor, line: string) -> EditError!bool needs Alloc + Out {
         "quit" => return true,
         _ => return !.Unknown(cmd),
     }
-    return false
+    false
 }
 
 main :: fn() -> IoError!() needs Out + In + Alloc {
     budget := Budget(limit: 260, inner: Alloc.current());
     ed := with Allocator(data: &budget, vt: &BUDGET_VT) { Editor(lines: list(string), undo: list(Undo), budget: &budget) };
     defer {
-        for l in ed.lines.items { release(l) }
+        for l in ed.lines { release(l) }
         ed.lines.deinit();
-        for u in ed.undo.items {
+        for u in ed.undo {
             match u {
                 .Reinsert(_, text) => release(text),
                 .Restore(_, text) => release(text),
@@ -244,6 +241,5 @@ main :: fn() -> IoError!() needs Out + In + Alloc {
             .NothingToUndo => print("  nothing to undo\n"),
         }
     }
-    print("processed {} lines\n", n);
-    return ()
+    print("processed {} lines\n", n)
 }

@@ -49,10 +49,10 @@ pub is_print :: fn(c: u8) -> bool => c >= 0x20 and c <= 0x7e
 pub is_control :: fn(c: u8) -> bool => c < 0x20 or c is 0x7f
 
 /// `c` as a lowercase letter if it is a capital, and `c` otherwise.
-pub to_lower :: fn(c: u8) -> u8 => if is_upper(c) { c + 32 } else { c }
+pub to_lower :: fn(c: u8) -> u8 => if is_upper(c) => c + 32 else c
 
 /// `c` as a capital if it is a lowercase letter, and `c` otherwise.
-pub to_upper :: fn(c: u8) -> u8 => if is_lower(c) { c - 32 } else { c }
+pub to_upper :: fn(c: u8) -> u8 => if is_lower(c) => c - 32 else c
 
 /// The value of `c` as a digit in a base up to 36: 0 to 9 for `0`-`9`, and 10 to 35 for
 /// `a`-`z` or `A`-`Z`. `null` for any other byte.
@@ -60,7 +60,7 @@ pub digit_value :: fn(c: u8) -> ?u8 {
     if is_digit(c) { return c - '0' }
     if is_lower(c) { return c - 'a' + 10 }
     if is_upper(c) { return c - 'A' + 10 }
-    return null
+    null
 }
 
 /// The value of `c` as a hexadecimal digit: 0 to 9 for `0`-`9`, and 10 to 15 for
@@ -69,5 +69,5 @@ pub hex_value :: fn(c: u8) -> ?u8 {
     if is_digit(c) { return c - '0' }
     if c >= 'a' and c <= 'f' { return c - 'a' + 10 }
     if c >= 'A' and c <= 'F' { return c - 'A' + 10 }
-    return null
+    null
 }

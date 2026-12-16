@@ -87,15 +87,15 @@ Machine :: struct {
 }
 
 /// The function of the frame of an evaluation's own expression.
-NO_FN :: u32(0xFFFF_FFFF)
+NO_FN: u32 : 0xFFFF_FFFF
 
 /// How deeply calls may nest.
-MAX_DEPTH :: u32(200_000)
+MAX_DEPTH: u32 : 200_000
 
 /// How much host stack an evaluation may use below the point where it starts. Each call
 /// evaluated takes several kilobytes, so the host stack, not `MAX_DEPTH`, usually limits
 /// recursion; the compiler runs on a stack of 1 GiB (`COMPILER_STACK` in main.gm).
-EVAL_STACK :: usize(1 << 29)
+EVAL_STACK: usize : 1 << 29
 
 /// What evaluating an expression gives.
 pub EvalResult :: enum {
@@ -111,10 +111,10 @@ pub run :: fn(s: ^Sema, e: ^Expr, budget: u64) -> EvalResult needs Load {
     outermost := s.eval_stack_floor is 0;
     if outermost {
         here := sema.stack_position();
-        s.eval_stack_floor = if here > EVAL_STACK { here - EVAL_STACK } else { 1 }
+        s.eval_stack_floor = if here > EVAL_STACK => here - EVAL_STACK else 1
     }
     defer if outermost { s.eval_stack_floor = 0 };
-    return match m.eval(e) {
+    match m.eval(e) {
         !.Trap(t) => .Trap(t),
         !.Unsupported(u) => .Unsupported(u.span, u.what),
         !.Blocked => .Blocked,
@@ -128,13 +128,13 @@ machine :: fn(s: ^Sema, budget: u64) -> Machine needs Alloc => Machine(s: s, fra
 /// The bytes of `v` if it is a `string`.
 pub string_bytes :: fn(s: ^Sema, v: Value) -> ?[]u8 needs Alloc {
     m := machine(s, 0);
-    return m.string_of(v)
+    m.string_of(v)
 }
 
 new_frame :: fn(fn_id: u32, locals: []const tir.LocalDecl, parent: ?^EvalFrame) -> ^EvalFrame needs Alloc {
     cells := list(^Cell);
     for _ in locals { cells.push(new(Cell(v: .Null, is_static: false))) }
-    return new(EvalFrame(fn_id: fn_id, cells: cells.items, parent: parent))
+    new(EvalFrame(fn_id: fn_id, cells: cells.items, parent: parent))
 }
 
 unsupported :: fn(m: ^const Machine, span: source.Span, what: string) -> Flow => .Unsupported(span, what)
@@ -153,7 +153,7 @@ tick :: fn(m: ^Machine, span: source.Span) -> Flow!() needs Alloc {
 frame_up :: fn(m: ^Machine, levels: u32) -> ^EvalFrame {
     f := m.frame;
     for _ in 0..levels { f = f.parent or return f }
-    return f
+    f
 }
 
 // ---------------------------------------------------------------------------------
@@ -164,79 +164,79 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
     m.steps += 1;
     tys := &m.s.tys;
     match e.kind {
-        .Int(i) => return .Int(bigint.bits128(i)),
-        .Float(x) => return .Float(x),
+        .Int(i) => .Int(bigint.bits128(i)),
+        .Float(x) => .Float(x),
         .UntypedFloat(r) => {
             .Float(bits) := tys.kind(e.ty) else return !m.unsupported(e.span, "float literals of this type");
-            return .Float(r.to_float(bits))
+            .Float(r.to_float(bits))
         }
-        .Bool(b) => return .Bool(b),
-        .Null => return .Null,
-        .Str(bytes) => return string_value(bytes),
+        .Bool(b) => .Bool(b),
+        .Null => .Null,
+        .Str(bytes) => string_value(bytes),
         .CStr(bytes) => {
             elems := list(Value);
             for b in bytes { elems.push(.Int(u128(b))) }
             elems.push(.Int(0));
             cell := new(Cell(v: .Agg(new(tir.Agg(elems: elems.items))), is_static: true));
-            return .Ptr(Place(cell: cell, path: one_index(0)))
+            .Ptr(Place(cell: cell, path: one_index(0)))
         }
-        .Uninit => return m.zero(e.ty, e.span),
+        .Uninit => m.zero(e.ty, e.span),
         .Const(_, span) => {
             cell := try m.const_cell(span, e.ty, e.span);
-            return cell.v
+            cell.v
         }
-        .Local(_) => .Upvar(_) => .Deref(_) => .Global(_) => return m.load(try m.place(e)),
+        .Local(_) => .Upvar(_) => .Deref(_) => .Global(_) => m.load(try m.place(e)),
         .Field(base, index) => {
             if is_place(base) { return m.load(try m.place(e)) }
             v := try m.eval(base);
             .Agg(a) := v else return !m.unsupported(e.span, "this field access");
-            return a.elems[index]
+            a.elems[index]
         }
-        .Index(_, _, _) => return m.load(try m.place(e)),
-        .Slice(sl) => return m.slice(sl, e.span),
+        .Index(_, _, _) => m.load(try m.place(e)),
+        .Slice(sl) => m.slice(sl, e.span),
         .SliceLen(x) => {
             match try m.eval(x) {
-                .Slice(sl) => return .Int(u128(sl.len)),
-                _ => return !m.unsupported(e.span, "this slice"),
+                .Slice(sl) => .Int(u128(sl.len)),
+                _ => !m.unsupported(e.span, "this slice"),
             }
         }
         .SlicePtr(x) => {
             match try m.eval(x) {
-                .Slice(sl) => return .Ptr(sl.start),
-                _ => return !m.unsupported(e.span, "this slice"),
+                .Slice(sl) => .Ptr(sl.start),
+                _ => !m.unsupported(e.span, "this slice"),
             }
         }
-        .AddrOf(x) => return .Ptr(try m.place(x)),
+        .AddrOf(x) => .Ptr(try m.place(x)),
         .AddrOfTemp(x) => {
             v := try m.eval(x);
-            return .Ptr(Place(cell: new(Cell(v: copy(v), is_static: false)), path: empty_slice(u64)))
+            .Ptr(Place(cell: new(Cell(v: copy(v), is_static: false)), path: empty_slice(u64)))
         }
         .StaticTemp(x) => {
             v := try m.eval(x);
-            return .Ptr(Place(cell: new(Cell(v: copy(v), is_static: true)), path: empty_slice(u64)))
+            .Ptr(Place(cell: new(Cell(v: copy(v), is_static: true)), path: empty_slice(u64)))
         }
-        .FnRef(f) => return .Fn(f),
-        .Closure(f) => return .Closure(f, m.frame),
-        .HandlerRef(h) => return .Handler(h, m.frame),
-        .Unary(op, x) => return m.unary(op, x, e),
+        .FnRef(f) => .Fn(f),
+        .Closure(f) => .Closure(f, m.frame),
+        .HandlerRef(h) => .Handler(h, m.frame),
+        .Unary(op, x) => m.unary(op, x, e),
         .Binary(op, l, r) => {
             a := try m.eval(l);
             b := try m.eval(r);
-            return m.binary(op, a, b, l.ty, r.ty, e.span)
+            m.binary(op, a, b, l.ty, r.ty, e.span)
         }
         .Logic(is_and, l, r) => {
             a := try m.eval(l);
             .Bool(x) := a else return !m.unsupported(e.span, "this condition");
             if x is not is_and { return .Bool(x) }
-            return m.eval(r)
+            m.eval(r)
         }
-        .Coerce(kind, x) => return m.coerce(kind, x, e),
-        .Builtin(op, args) => return m.builtin(op, args, e),
-        .Call(callee, args) => return m.call_expr(callee, args, e),
+        .Coerce(kind, x) => m.coerce(kind, x, e),
+        .Builtin(op, args) => m.builtin(op, args, e),
+        .Call(callee, args) => m.call_expr(callee, args, e),
         .Aggregate(xs) => .Array(xs) => {
             elems := list(Value);
             for i in 0..xs.len { elems.push(copy(try m.eval(&xs[i]))) }
-            return .Agg(new(tir.Agg(elems: elems.items)))
+            .Agg(new(tir.Agg(elems: elems.items)))
         }
         .ArrayFill(x) => {
             .Array(len, _, _) := tys.kind(e.ty) else return !m.unsupported(e.span, "this array");
@@ -246,25 +246,25 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
                 m.steps += 1;
                 elems.push(copy(v))
             }
-            return .Agg(new(tir.Agg(elems: elems.items)))
+            .Agg(new(tir.Agg(elems: elems.items)))
         }
         .Variant(v) => {
             p: ?^Value = null;
             if x? := v.payload { p = new(copy(try m.eval(x))) }
-            return .Variant(v.variant, p)
+            .Variant(v.variant, p)
         }
-        .MakeErr(x) => return .Err(new(copy(try m.eval(x)))),
+        .MakeErr(x) => .Err(new(copy(try m.eval(x)))),
         .Unwrap(x, _) => {
             v := try m.eval(x);
             match v {
-                .Some(p) => .Ok(p) => return p^,
-                .Null => return !m.trap(e.span, "unwrap of null"),
+                .Some(p) => .Ok(p) => p^,
+                .Null => !m.trap(e.span, "unwrap of null"),
                 .Err(p) => {
                     .Result(et, _) := tys.kind(x.ty) else return !m.unsupported(e.span, "this unwrap");
                     text := m.display(p^, et) or return !m.unsupported(e.span, "unwrapping this error value");
-                    return !m.trap(e.span, str.format("unwrap of error value {}", text))
+                    !m.trap(e.span, str.format("unwrap of error value {}", text))
                 }
-                _ => return !m.unsupported(e.span, "this unwrap"),
+                _ => !m.unsupported(e.span, "this unwrap"),
             }
         }
         .Else(x) => {
@@ -272,34 +272,34 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
             match v {
                 .Some(p) => .Ok(p) => {
                     if e.ty is x.lhs.ty { return v }
-                    return wrap_as(tys, e.ty, x.rhs.ty, p^)
+                    wrap_as(tys, e.ty, x.rhs.ty, p^)
                 }
-                .Null => return m.eval(x.rhs),
+                .Null => m.eval(x.rhs),
                 .Err(p) => {
                     if c? := x.capture { m.frame.cells[c].v = copy(p^) }
-                    return m.eval(x.rhs)
+                    m.eval(x.rhs)
                 }
-                _ => return !m.unsupported(e.span, "this `else`"),
+                _ => !m.unsupported(e.span, "this `else`"),
             }
         }
         .Try(x) => {
             v := try m.eval(x.expr);
             match v {
-                .Some(p) => .Ok(p) => return p^,
-                .Null => return !Flow.Return(m.frame_up(x.levels), .Null),
+                .Some(p) => .Ok(p) => p^,
+                .Null => !Flow.Return(m.frame_up(x.levels), .Null),
                 .Err(p) => {
                     err: Value = p^;
                     if i? := x.lift { err = .Variant(i, new(err)) }
-                    return !Flow.Return(m.frame_up(x.levels), .Err(new(err)))
+                    !Flow.Return(m.frame_up(x.levels), .Err(new(err)))
                 }
-                _ => return !m.unsupported(e.span, "this `try`"),
+                _ => !m.unsupported(e.span, "this `try`"),
             }
         }
         .Eq(l, r, negated) => {
             a := try m.eval(l);
             b := try m.eval(r);
             same := try m.equal(a, b, l.ty, e.span);
-            return .Bool(same is not negated)
+            .Bool(same is not negated)
         }
         .In(x, container, negated) => {
             v := try m.eval(x);
@@ -327,7 +327,7 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
                 }
                 _ => return !m.unsupported(e.span, "this `in`"),
             }
-            return .Bool(found is not negated)
+            .Bool(found is not negated)
         }
         .Match(scrutinee, arms) => {
             v := try m.eval(scrutinee);
@@ -339,47 +339,47 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
                 }
                 return m.eval(a.body)
             }
-            return !m.unsupported(e.span, "a `match` that no arm matches")
+            !m.unsupported(e.span, "a `match` that no arm matches")
         }
-        .Block(b) => return m.block(b),
+        .Block(b) => m.block(b),
         .If(x) => {
             if try m.conds(x.cond) { return m.eval(x.then) }
             if el? := x.else_ { return m.eval(el) }
-            return unit_value()
+            unit_value()
         }
-        .Loop(x) => return m.loop_(x, e),
+        .Loop(x) => m.loop_(x, e),
         .Break(x) => {
             v: ?Value = null;
             if val? := x.value { v = try m.eval(val) }
             match x.target {
-                .Label(levels, label) => return !Flow.Break(m.frame_up(levels), label, v),
-                .InstallingWith => return !m.break_with(v, e.span),
+                .Label(levels, label) => !Flow.Break(m.frame_up(levels), label, v),
+                .InstallingWith => !m.break_with(v, e.span),
             }
         }
         .Continue(target) => match target {
-            .Label(levels, label) => return !Flow.Continue(m.frame_up(levels), label),
-            .InstallingWith => return !m.unsupported(e.span, "`continue` to a `with`"),
+            .Label(levels, label) => !Flow.Continue(m.frame_up(levels), label),
+            .InstallingWith => !m.unsupported(e.span, "`continue` to a `with`"),
         }
         .Return(levels, x) => {
             v := try m.eval(x);
-            return !Flow.Return(m.frame_up(levels), v)
+            !Flow.Return(m.frame_up(levels), v)
         }
         .Trap(x) => {
             v := try m.eval(x);
             text := m.string_of(v) or return !m.unsupported(e.span, "this trap message");
-            return !m.trap(e.span, text)
+            !m.trap(e.span, text)
         }
-        .With(w) => return m.with_(w, e),
+        .With(w) => m.with_(w, e),
         .SizeOf(of, align) => {
             if tys.has_param(of) { return !m.unsupported(e.span, "this size") }
             l := m.s.layout(of);
-            return .Int(u128(if align { l.align } else { l.size }))
+            .Int(u128(if align => l.align else l.size))
         }
         .OffsetOf(of, field) => {
             if tys.has_param(of) { return !m.unsupported(e.span, "this offset") }
-            return .Int(u128(m.s.layout(of).offsets[field]))
+            .Int(u128(m.s.layout(of).offsets[field]))
         }
-        _ => return !m.unsupported(e.span, "this expression at compile time"),
+        _ => !m.unsupported(e.span, "this expression at compile time"),
     }
 }
 
@@ -392,16 +392,14 @@ is_place :: fn(e: ^const Expr) -> bool => match e.kind {
 }
 
 /// The element types of a tuple or array type with `n` elements.
-tuple_elems :: fn(tys: ^types.Types, t: Ty, n: usize) -> []const Ty needs Alloc {
-    match tys.kind(t) {
-        .Tuple(elems, _) => return elems,
-        .Array(_, elem, _) => {
-            out := list(Ty);
-            for _ in 0..n { out.push(elem) }
-            return out.items
-        }
-        _ => return empty_slice(Ty),
+tuple_elems :: fn(tys: ^types.Types, t: Ty, n: usize) -> []const Ty needs Alloc => match tys.kind(t) {
+    .Tuple(elems, _) => elems,
+    .Array(_, elem, _) => {
+        out := list(Ty);
+        for _ in 0..n { out.push(elem) }
+        out.items
     }
+    _ => empty_slice(Ty),
 }
 
 /// `x`, a present value of type `present`, as a value of type `t`: itself, or wrapped in
@@ -412,7 +410,7 @@ wrap_as :: fn(tys: ^types.Types, t: Ty, present: Ty, x: Value) -> Value needs Al
         .Result(_) => if tys.kind(present) is not .Result(_) { return .Ok(new(x)) }
         _ => {}
     }
-    return x
+    x
 }
 
 /// A string literal: a slice of static bytes.
@@ -420,13 +418,13 @@ string_value :: fn(bytes: []const u8) -> Value needs Alloc {
     elems := list(Value);
     for b in bytes { elems.push(.Int(u128(b))) }
     cell := new(Cell(v: .Agg(new(tir.Agg(elems: elems.items))), is_static: true));
-    return .Slice(Place(cell: cell, path: one_index(0)), u64(bytes.len))
+    .Slice(Place(cell: cell, path: one_index(0)), u64(bytes.len))
 }
 
 one_index :: fn(i: u64) -> []const u64 needs Alloc {
     out := list(u64);
     out.push(i);
-    return out.items
+    out.items
 }
 
 /// The bytes of a `string` value, if it is one.
@@ -437,59 +435,57 @@ string_of :: fn(m: ^Machine, v: Value) -> ?[]u8 needs Alloc {
         .Int(b) := m.load(offset(sl.start, i)) else return null;
         out.push(b.wrap(u8))
     }
-    return out.items
+    out.items
 }
 
 /// A deep copy of `v`, which shares no aggregate with it (pointers still point to the
 /// same places).
-copy :: fn(v: Value) -> Value needs Alloc {
-    match v {
-        .Agg(a) => {
-            elems := list(Value);
-            for x in a.elems { elems.push(copy(x)) }
-            return .Agg(new(tir.Agg(elems: elems.items)))
-        }
-        .Some(p) => return .Some(new(copy(p^))),
-        .Ok(p) => return .Ok(new(copy(p^))),
-        .Err(p) => return .Err(new(copy(p^))),
-        .Variant(index, payload) => {
-            q := payload or return v;
-            return .Variant(index, new(copy(q^)))
-        }
-        _ => return v,
+copy :: fn(v: Value) -> Value needs Alloc => match v {
+    .Agg(a) => {
+        elems := list(Value);
+        for x in a.elems { elems.push(copy(x)) }
+        .Agg(new(tir.Agg(elems: elems.items)))
     }
+    .Some(p) => .Some(new(copy(p^))),
+    .Ok(p) => .Ok(new(copy(p^))),
+    .Err(p) => .Err(new(copy(p^))),
+    .Variant(index, payload) => {
+        q := payload or return v;
+        .Variant(index, new(copy(q^)))
+    }
+    _ => v,
 }
 
 /// The value of type `t` that memory left uninitialized holds: zeros.
 zero :: fn(m: ^Machine, t: Ty, span: source.Span) -> Flow!Value needs Load {
     tys := &m.s.tys;
     match tys.kind(t) {
-        .Int(_) => .Usize => .Isize => return .Int(0),
-        .Float(_) => return .Float(0.0),
-        .Bool => return .Bool(false),
+        .Int(_) => .Usize => .Isize => .Int(0),
+        .Float(_) => .Float(0.0),
+        .Bool => .Bool(false),
         .Array(len, elem, _) => {
             elems := list(Value);
             for _ in 0..len {
                 m.steps += 1;
                 elems.push(try m.zero(elem, span))
             }
-            return .Agg(new(tir.Agg(elems: elems.items)))
+            .Agg(new(tir.Agg(elems: elems.items)))
         }
         .Tuple(elems, _) => {
             out := list(Value);
             for x in elems { out.push(try m.zero(x, span)) }
-            return .Agg(new(tir.Agg(elems: out.items)))
+            .Agg(new(tir.Agg(elems: out.items)))
         }
         .Adt(id, _) => match m.s.adts[id].kind {
             .Struct(def) => {
                 out := list(Value);
                 for f in def.fields { out.push(try m.zero(f.ty, span)) }
-                return .Agg(new(tir.Agg(elems: out.items)))
+                .Agg(new(tir.Agg(elems: out.items)))
             }
-            _ => return !m.unsupported(span, "uninitialized unions"),
+            _ => !m.unsupported(span, "uninitialized unions"),
         }
-        .Optional(_) => .Ptr(_) => .ManyPtr(_) => .FnPtr(_) => .Rawptr => return .Null,
-        _ => return !m.unsupported(span, "uninitialized values of this type"),
+        .Optional(_) => .Ptr(_) => .ManyPtr(_) => .FnPtr(_) => .Rawptr => .Null,
+        _ => !m.unsupported(span, "uninitialized values of this type"),
     }
 }
 
@@ -502,23 +498,23 @@ zero :: fn(m: ^Machine, t: Ty, span: source.Span) -> Flow!Value needs Load {
 place :: fn(m: ^Machine, e: ^Expr) -> Flow!Place needs Load {
     tys := &m.s.tys;
     match e.kind {
-        .Local(l) => return Place(cell: m.frame.cells[l], path: empty_slice(u64)),
+        .Local(l) => Place(cell: m.frame.cells[l], path: empty_slice(u64)),
         .Upvar(levels, l) => {
             f := m.frame_up(levels);
-            return Place(cell: f.cells[l], path: empty_slice(u64))
+            Place(cell: f.cells[l], path: empty_slice(u64))
         }
-        .Const(_, span) => return Place(cell: try m.const_cell(span, e.ty, e.span), path: empty_slice(u64)),
+        .Const(_, span) => Place(cell: try m.const_cell(span, e.ty, e.span), path: empty_slice(u64)),
         .Deref(p) => {
             match try m.eval(p) {
-                .Ptr(pl) => return pl,
-                .Null => return !m.trap(e.span, "null pointer dereference"),
-                _ => return !m.unsupported(e.span, "this dereference"),
+                .Ptr(pl) => pl,
+                .Null => !m.trap(e.span, "null pointer dereference"),
+                _ => !m.unsupported(e.span, "this dereference"),
             }
         }
-        .Global(_) => return !m.unsupported(e.span, "global variables at compile time"),
+        .Global(_) => !m.unsupported(e.span, "global variables at compile time"),
         .Field(base, index) => {
             pl := try m.place(base);
-            return Place(cell: pl.cell, path: append(pl.path, u64(index)))
+            Place(cell: pl.cell, path: append(pl.path, u64(index)))
         }
         .Index(base, index, _) => {
             bt := tys.kind(base.ty);
@@ -526,24 +522,24 @@ place :: fn(m: ^Machine, e: ^Expr) -> Flow!Place needs Load {
                 .Array(len, _, _) => {
                     pl := try m.place(base);
                     i := try m.index_value(index, len, e.span);
-                    return Place(cell: pl.cell, path: append(pl.path, i))
+                    Place(cell: pl.cell, path: append(pl.path, i))
                 }
                 .Slice(_) => {
                     .Slice(sl) := (try m.eval(base)) else return !m.unsupported(e.span, "this slice");
                     i := try m.index_value(index, sl.len, e.span);
-                    return offset(sl.start, i)
+                    offset(sl.start, i)
                 }
                 .ManyPtr(_) => {
                     .Ptr(pl) := (try m.eval(base)) else return !m.unsupported(e.span, "this pointer");
                     .Int(i) := (try m.eval(index)) else return !m.unsupported(e.span, "this index");
-                    return offset(pl, i.wrap(u64))
+                    offset(pl, i.wrap(u64))
                 }
-                _ => return !m.unsupported(e.span, "indexing this type at compile time"),
+                _ => !m.unsupported(e.span, "indexing this type at compile time"),
             }
         }
         _ => {
             v := try m.eval(e);
-            return Place(cell: new(Cell(v: copy(v), is_static: false)), path: empty_slice(u64))
+            Place(cell: new(Cell(v: copy(v), is_static: false)), path: empty_slice(u64))
         }
     }
 }
@@ -554,14 +550,14 @@ index_value :: fn(m: ^Machine, index: ^Expr, len: u64, span: source.Span) -> Flo
     .Int(bits) := v else return !m.unsupported(span, "this index");
     i := m.int_value(bits, index.ty);
     if i < 0 or i >= i128(len) { return !m.trap(span, str.format("index {} out of bounds for length {}", i, len)) }
-    return u64(i.wrap(u64))
+    u64(i.wrap(u64))
 }
 
 append :: fn(path: []const u64, i: u64) -> []const u64 needs Alloc {
     out := list(u64);
     out.extend(path);
     out.push(i);
-    return out.items
+    out.items
 }
 
 /// The place `k` elements after `pl`, which is an element of an array.
@@ -570,7 +566,7 @@ offset :: fn(pl: Place, k: u64) -> Place needs Alloc {
     out := list(u64);
     out.extend(pl.path);
     if out.len is 0 { out.push(k) } else { out[out.len - 1] +%= k }
-    return Place(cell: pl.cell, path: out.items)
+    Place(cell: pl.cell, path: out.items)
 }
 
 /// The value at `pl`, shared with the place (copy it before keeping it in another).
@@ -581,7 +577,7 @@ load :: fn(m: ^Machine, pl: Place) -> Value {
         if i >= u64(a.elems.len) { return .Null }
         v = a.elems[i.wrap(usize)]
     }
-    return v
+    v
 }
 
 /// Stores `v`, which nothing else shares, at `pl`.
@@ -648,7 +644,7 @@ slice :: fn(m: ^Machine, sl: tir.SliceExpr, span: source.Span) -> Flow!Value nee
     if lo < 0 or hi < lo or (hi > i128(len) and not unbounded) {
         return !m.trap(span, str.format("slice bounds {}..{} invalid for length {}", lo, hi, len))
     }
-    return .Slice(offset(start, lo.wrap(u64)), (hi - lo).wrap(u64))
+    .Slice(offset(start, lo.wrap(u64)), (hi - lo).wrap(u64))
 }
 
 // ---------------------------------------------------------------------------------
@@ -675,7 +671,7 @@ block :: fn(m: ^Machine, b: ^tir.Block) -> Flow!Value needs Load {
         }
     }
     try m.run_defers(&defers);
-    return v
+    v
 }
 
 run_defers :: fn(m: ^Machine, defers: ^List(^Expr)) -> Flow!() needs Load {
@@ -708,7 +704,7 @@ stmt :: fn(m: ^Machine, st: tir.Stmt, defers: ^List(^Expr)) -> Flow!() needs Loa
         .AssignTuple(places, value) => {
             pls := list(?Place);
             for p in places {
-                if x? := p { pls.push(try m.place(x)) } else { pls.push(null) }
+                if x? := p => pls.push(try m.place(x)) else pls.push(null)
             }
             v := try m.eval(value);
             .Agg(a) := v else return !m.unsupported(value.span, "this assignment");
@@ -728,7 +724,7 @@ stmt :: fn(m: ^Machine, st: tir.Stmt, defers: ^List(^Expr)) -> Flow!() needs Loa
 local_ty :: fn(m: ^Machine, l: u32) -> Ty needs Alloc {
     f := m.frame.fn_id;
     if f is NO_FN { return m.s.tys.error() }
-    return m.s.def_of(f).locals[l].ty
+    m.s.def_of(f).locals[l].ty
 }
 
 /// Whether every part of a condition holds; a pattern binds its names.
@@ -742,7 +738,7 @@ conds :: fn(m: ^Machine, parts: []tir.CondPart) -> Flow!bool needs Load {
             .Match(pat, x) => if not try m.matches(pat, try m.eval(x)) { return false }
         }
     }
-    return true
+    true
 }
 
 loop_ :: fn(m: ^Machine, x: tir.LoopExpr, e: ^Expr) -> Flow!Value needs Load {
@@ -760,7 +756,7 @@ loop_ :: fn(m: ^Machine, x: tir.LoopExpr, e: ^Expr) -> Flow!Value needs Load {
         }
         if st? := x.step { _ = try m.eval(st) }
     }
-    return unit_value()
+    unit_value()
 }
 
 // ---------------------------------------------------------------------------------
@@ -768,56 +764,54 @@ loop_ :: fn(m: ^Machine, x: tir.LoopExpr, e: ^Expr) -> Flow!Value needs Load {
 // ---------------------------------------------------------------------------------
 
 /// Whether `v` matches `p`; binds the names of `p` if it does.
-matches :: fn(m: ^Machine, p: ^tir.Pat, v: Value) -> Flow!bool needs Load {
-    match p.kind {
-        .Wild => return true,
-        .Bind(l) => {
-            m.frame.cells[l].v = copy(v);
-            return true
+matches :: fn(m: ^Machine, p: ^tir.Pat, v: Value) -> Flow!bool needs Load => match p.kind {
+    .Wild => true,
+    .Bind(l) => {
+        m.frame.cells[l].v = copy(v);
+        true
+    }
+    .Const(c) => m.equal(v, try m.eval(c), p.ty, p.span),
+    .Range(lo, hi, inclusive) => {
+        .Int(bits) := v else return false;
+        x := m.int_value(bits, p.ty);
+        l := bigint_i128(lo) or return false;
+        h := bigint_i128(hi) or return false;
+        x >= l and (if inclusive => x <= h else x < h)
+    }
+    .Null => v is .Null,
+    .Some(q) => {
+        .Some(x) := v else return false;
+        m.matches(q, x^)
+    }
+    .Ok(q) => {
+        .Ok(x) := v else return false;
+        m.matches(q, x^)
+    }
+    .Err(q) => {
+        .Err(x) := v else return false;
+        m.matches(q, x^)
+    }
+    .Variant(variant, sub) => {
+        .Variant(index, payload) := v else return false;
+        if index is not variant { return false }
+        if q? := sub {
+            y := payload or return false;
+            return m.matches(q, y^)
         }
-        .Const(c) => return m.equal(v, try m.eval(c), p.ty, p.span),
-        .Range(lo, hi, inclusive) => {
-            .Int(bits) := v else return false;
-            x := m.int_value(bits, p.ty);
-            l := bigint_i128(lo) or return false;
-            h := bigint_i128(hi) or return false;
-            return x >= l and (if inclusive { x <= h } else { x < h })
+        true
+    }
+    .Fields(fs) => {
+        .Agg(a) := v else return false;
+        for f in fs {
+            if not try m.matches(f.pat, a.elems[f.index]) { return false }
         }
-        .Null => return v is .Null,
-        .Some(q) => {
-            .Some(x) := v else return false;
-            return m.matches(q, x^)
+        true
+    }
+    .Or(alts) => {
+        for q in alts {
+            if try m.matches(q, v) { return true }
         }
-        .Ok(q) => {
-            .Ok(x) := v else return false;
-            return m.matches(q, x^)
-        }
-        .Err(q) => {
-            .Err(x) := v else return false;
-            return m.matches(q, x^)
-        }
-        .Variant(variant, sub) => {
-            .Variant(index, payload) := v else return false;
-            if index is not variant { return false }
-            if q? := sub {
-                y := payload or return false;
-                return m.matches(q, y^)
-            }
-            return true
-        }
-        .Fields(fs) => {
-            .Agg(a) := v else return false;
-            for f in fs {
-                if not try m.matches(f.pat, a.elems[f.index]) { return false }
-            }
-            return true
-        }
-        .Or(alts) => {
-            for q in alts {
-                if try m.matches(q, v) { return true }
-            }
-            return false
-        }
+        false
     }
 }
 
@@ -825,33 +819,31 @@ matches :: fn(m: ^Machine, p: ^tir.Pat, v: Value) -> Flow!bool needs Load {
 // Calls and effects
 // ---------------------------------------------------------------------------------
 
-call_expr :: fn(m: ^Machine, callee: tir.Callee, args: []Expr, e: ^Expr) -> Flow!Value needs Load {
-    match callee {
-        .Fn(f) => {
-            vals := try m.args(args);
-            return m.call(f, vals, null, e.span)
+call_expr :: fn(m: ^Machine, callee: tir.Callee, args: []Expr, e: ^Expr) -> Flow!Value needs Load => match callee {
+    .Fn(f) => {
+        vals := try m.args(args);
+        m.call(f, vals, null, e.span)
+    }
+    .Indirect(c) => {
+        fv := try m.eval(c);
+        vals := try m.args(args);
+        match fv {
+            .Fn(f) => m.call(f, vals, null, e.span),
+            .Closure(f, frame) => m.call(f, vals, frame, e.span),
+            .Null => !m.trap(e.span, "call through a null function pointer"),
+            _ => !m.unsupported(e.span, "this call"),
         }
-        .Indirect(c) => {
-            fv := try m.eval(c);
-            vals := try m.args(args);
-            match fv {
-                .Fn(f) => return m.call(f, vals, null, e.span),
-                .Closure(f, frame) => return m.call(f, vals, frame, e.span),
-                .Null => return !m.trap(e.span, "call through a null function pointer"),
-                _ => return !m.unsupported(e.span, "this call"),
-            }
-        }
-        .Perform(eref, op) => {
-            vals := try m.args(args);
-            return m.perform(eref, op, vals, e.span)
-        }
+    }
+    .Perform(eref, op) => {
+        vals := try m.args(args);
+        m.perform(eref, op, vals, e.span)
     }
 }
 
 args :: fn(m: ^Machine, args: []Expr) -> Flow![]Value needs Load {
     vals := list(Value);
     for i in 0..args.len { vals.push(try m.eval(&args[i])) }
-    return vals.items
+    vals.items
 }
 
 /// Calls function `f` with `args`. A function literal runs in the frame it was made in
@@ -887,13 +879,13 @@ call :: fn(m: ^Machine, f: u32, args: []Value, env: ?^EvalFrame, span: source.Sp
     m.depth -= 1;
     m.frame = outer;
     match r {
-        !.Return(ret) where ret.frame is frame => return ret.value,
+        !.Return(ret) where ret.frame is frame => ret.value,
         !.Trap(t) => {
             t.trace.push(TraceCall(fn_id: f, span: span));
-            return !Flow.Trap(t)
+            !Flow.Trap(t)
         }
-        !x => return !x,
-        v! => return v,
+        !x => !x,
+        v! => v,
     }
 }
 
@@ -926,7 +918,7 @@ perform :: fn(m: ^Machine, eref: types.EffectRef, op: u32, args: []Value, span: 
         m.top = saved;
         return r
     }
-    return !m.unsupported(span, "effects without a handler at compile time")
+    !m.unsupported(span, "effects without a handler at compile time")
 }
 
 same_effect :: fn(a, b: ^const types.EffectRef) -> bool => types.cmp_ref(a, b) is 0
@@ -934,7 +926,7 @@ same_effect :: fn(a, b: ^const types.EffectRef) -> bool => types.cmp_ref(a, b) i
 /// The `break` of a clause out of the `with` that installed its handler.
 break_with :: fn(m: ^Machine, v: ?Value, span: source.Span) -> Flow {
     id := m.clause_withs.items.last() or return m.unsupported(span, "this `break`");
-    return .BreakWith(id, v)
+    .BreakWith(id, v)
 }
 
 with_ :: fn(m: ^Machine, w: tir.WithExpr, e: ^Expr) -> Flow!Value needs Load {
@@ -971,9 +963,9 @@ with_ :: fn(m: ^Machine, w: tir.WithExpr, e: ^Expr) -> Flow!Value needs Load {
     m.handlers.truncate(saved_len);
     m.top = saved_top;
     match r {
-        !.BreakWith(with_id, value) where with_id is id => return value or unit_value(),
-        !.Break(f, label, value) where f is frame and label is w.label => return value or unit_value(),
-        !f => return !f,
-        v! => return v,
+        !.BreakWith(with_id, value) where with_id is id => value or unit_value(),
+        !.Break(f, label, value) where f is frame and label is w.label => value or unit_value(),
+        !f => !f,
+        v! => v,
     }
 }

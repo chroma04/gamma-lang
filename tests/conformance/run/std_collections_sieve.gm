@@ -61,6 +61,5 @@ main :: fn() needs Out + Alloc {
     both.intersect_with(&three);
     print("in both: {}\n", both.count());
     one.union_with(&three);
-    print("union is the odd primes: {}\n", one.count() + 1 is primes.count());
-    return ()
+    print("union is the odd primes: {}\n", one.count() + 1 is primes.count())
 }

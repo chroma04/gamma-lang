@@ -26,7 +26,7 @@ pub Int :: struct {
 copy :: fn(a: Int) -> Int needs Alloc {
     r := std_big.new();
     r.set(a.v);
-    return Int(v: r)
+    Int(v: r)
 }
 
 /// Zero.
@@ -92,32 +92,32 @@ pub to_f64 :: fn(a: Int) -> f64 => a.v.to_f64()
 pub neg :: fn(a: Int) -> Int needs Alloc {
     r := copy(a);
     r.v.neg();
-    return r
+    r
 }
 
 /// `|a|`.
 pub abs :: fn(a: Int) -> Int needs Alloc {
     r := copy(a);
     r.v.abs();
-    return r
+    r
 }
 
 pub add :: fn(a, b: Int) -> Int needs Alloc {
     r := copy(a);
     r.v.add(b.v);
-    return r
+    r
 }
 
 pub sub :: fn(a, b: Int) -> Int needs Alloc {
     r := copy(a);
     r.v.sub(b.v);
-    return r
+    r
 }
 
 pub mul :: fn(a, b: Int) -> Int needs Alloc {
     r := copy(a);
     r.v.mul(b.v);
-    return r
+    r
 }
 
 /// The quotient (rounded toward zero) and the remainder (with the sign of `a`) of `a` and
@@ -127,19 +127,19 @@ pub div_rem :: fn(a, b: Int) -> struct { q: Int, r: Int } needs Alloc {
     q := copy(a);
     r := zero();
     q.v.div_rem(b.v, &r.v);
-    return (q, r)
+    (q, r)
 }
 
 /// `a / b`, rounded toward zero.
 pub div :: fn(a, b: Int) -> Int needs Alloc {
     (q, _) := div_rem(a, b);
-    return q
+    q
 }
 
 /// `a % b`, with the sign of `a`.
 pub rem :: fn(a, b: Int) -> Int needs Alloc {
     (_, r) := div_rem(a, b);
-    return r
+    r
 }
 
 /// The quotient of `a` and `b` rounded toward negative infinity, and the remainder, which
@@ -149,47 +149,47 @@ div_mod_floor :: fn(a, b: Int) -> struct { q: Int, r: Int } needs Alloc {
     if not r.is_zero() and r.is_negative() is not b.is_negative() {
         return (q.sub(one()), r.add(b))
     }
-    return (q, r)
+    (q, r)
 }
 
 /// `a / b`, rounded toward negative infinity.
 pub div_floor :: fn(a, b: Int) -> Int needs Alloc {
     (q, _) := div_mod_floor(a, b);
-    return q
+    q
 }
 
 /// `a` modulo `b`, with the sign of `b`.
 mod_floor :: fn(a, b: Int) -> Int needs Alloc {
     (_, r) := div_mod_floor(a, b);
-    return r
+    r
 }
 
 /// `base` to the power `exp`.
 pub pow :: fn(base: Int, exp: u32) -> Int needs Alloc {
     r := copy(base);
     r.v.pow(exp);
-    return r
+    r
 }
 
 /// The greatest common divisor of `a` and `b`, never negative; `gcd(0, 0)` is 0.
 pub gcd :: fn(a, b: Int) -> Int needs Alloc {
     r := copy(a);
     r.v.gcd(b.v);
-    return r
+    r
 }
 
 /// `a <<% n`.
 pub shl :: fn(a: Int, n: u64) -> Int needs Alloc {
     r := copy(a);
     r.v.shl(n.to(usize));
-    return r
+    r
 }
 
 /// `a >> n`, rounded toward negative infinity.
 pub shr :: fn(a: Int, n: u64) -> Int needs Alloc {
     r := copy(a);
     r.v.shr(n.to(usize));
-    return r
+    r
 }
 
 // ---------------------------------------------------------------------------
@@ -199,26 +199,26 @@ pub shr :: fn(a: Int, n: u64) -> Int needs Alloc {
 pub bit_and :: fn(a, b: Int) -> Int needs Alloc {
     r := copy(a);
     r.v.bit_and(b.v);
-    return r
+    r
 }
 
 pub bit_or :: fn(a, b: Int) -> Int needs Alloc {
     r := copy(a);
     r.v.bit_or(b.v);
-    return r
+    r
 }
 
 pub bit_xor :: fn(a, b: Int) -> Int needs Alloc {
     r := copy(a);
     r.v.bit_xor(b.v);
-    return r
+    r
 }
 
 /// `!a`, which is `-a - 1`.
 bit_not :: fn(a: Int) -> Int needs Alloc {
     r := copy(a);
     r.v.bit_not();
-    return r
+    r
 }
 
 // ---------------------------------------------------------------------------
@@ -232,7 +232,7 @@ pub write_decimal :: fn(a: Int, out: ^List(u8)) needs Alloc => std_big.write(a.v
 pub to_decimal :: fn(a: Int) -> []u8 needs Alloc {
     out := list(u8);
     write_decimal(a, &out);
-    return out.into_slice()
+    out.into_slice()
 }
 
 /// The value of a hexadecimal digit (either case); 0 for other bytes.
@@ -262,7 +262,7 @@ pub parse :: fn(text: string, radix: u32) -> Int needs Alloc {
     for c in text {
         if c is not '_' { digits.push(DIGITS[digit_value(c).min(radix - 1)]) }
     }
-    return Int(v: std_big.parse(digits.items, radix)!)
+    Int(v: std_big.parse(digits.items, radix)!)
 }
 
 DIGITS :: "0123456789abcdef"
@@ -283,7 +283,7 @@ with_arena :: fn(body: fn() needs Alloc) needs Alloc {
 // The integer written in decimal, with an optional leading `-`.
 dec :: fn(s: string) -> Int needs Alloc {
     if s.len > 0 and s[0] is '-' { return parse(s[1..], 10).neg() }
-    return parse(s, 10)
+    parse(s, 10)
 }
 
 // `a` in decimal, as a string.

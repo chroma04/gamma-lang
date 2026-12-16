@@ -20,7 +20,7 @@ is_alnum :: fn(c: u8) -> bool => c in 'a'..='z' or c in 'A'..='Z' or c in '0'..=
 find_from :: fn(s, needle: string, from: usize) -> ?usize {
     if from > s.len { return null }
     i := str.find(s[from..], needle) or return null;
-    return from + i
+    from + i
 }
 
 // Writes `s` with the characters that are special in HTML replaced.
@@ -52,7 +52,7 @@ emit_slug :: fn(title: string) needs Emit {
             if pending_dash and started { Emit.emit("-") }
             pending_dash = false;
             started = true;
-            one: [1]u8 = [_]u8(if c in 'A'..='Z' { c + 32 } else { c });
+            one: [1]u8 = [_]u8(if c in 'A'..='Z' => c + 32 else c);
             Emit.emit(one[..])
         } else {
             pending_dash = true
@@ -72,7 +72,7 @@ find_close :: fn(s: string, at: usize, delim: u8, width: usize) -> ?usize {
         }
         j += 1
     }
-    return null
+    null
 }
 
 inline :: fn(s: string) needs Emit {
@@ -95,11 +95,11 @@ inline :: fn(s: string) needs Emit {
             }
         } else if c in ('*', '_') {
             opens := c is '*' or i is 0 or not is_alnum(s[i - 1]);
-            width: usize = if i + 1 < s.len and s[i + 1] is c { 2 } else { 1 };
+            width: usize = if i + 1 < s.len and s[i + 1] is c => 2 else 1;
             if opens {
                 if close? := find_close(s, i, c, width) {
                     emit_escaped(s[run..i]);
-                    tag := if width is 2 { "strong" } else { "em" };
+                    tag := if width is 2 => "strong" else "em";
                     Emit.emit("<");
                     Emit.emit(tag);
                     Emit.emit(">");
@@ -167,7 +167,7 @@ heading_level :: fn(line: string) -> usize {
     n: usize = 0;
     while n < line.len and line[n] is '#' { n += 1 }
     if n >= 1 and n <= 6 and n < line.len and line[n] is ' ' { return n }
-    return 0
+    0
 }
 
 // The length of a list marker like "12. " at the start of `line`, or 0.
@@ -175,7 +175,7 @@ number_marker :: fn(line: string) -> usize {
     n: usize = 0;
     while n < line.len and line[n] in '0'..='9' { n += 1 }
     if n > 0 and n + 1 < line.len and line[n] is '.' and line[n + 1] is ' ' { return n + 2 }
-    return 0
+    0
 }
 
 is_rule :: fn(line: string) -> bool {
@@ -183,7 +183,7 @@ is_rule :: fn(line: string) -> bool {
     for c in bytes(line) {
         if c is not line[0] { return false }
     }
-    return line[0] in ('-', '*', '_')
+    line[0] in ('-', '*', '_')
 }
 
 convert_line :: fn(c: ^Conv, line: string) needs Emit {
@@ -251,7 +251,7 @@ convert :: fn(text: string) -> u32 needs Emit {
         convert_line(&c, line)
     }
     close_block(&c);
-    return c.blocks
+    c.blocks
 }
 
 // ------------------------------------------------------------------ table of contents
@@ -274,7 +274,7 @@ collect_headings :: fn(text: string, out: []Heading) -> usize {
             n += 1
         }
     }
-    return n
+    n
 }
 
 emit_toc :: fn(heads: []const Heading) needs Emit {
@@ -330,7 +330,7 @@ main :: fn() needs Out {
     i: usize = 0;
     src := DOC;
     while i < src.len {
-        doc[n] = if src[i] is '^' { '`' } else { src[i] };
+        doc[n] = if src[i] is '^' => '`' else src[i];
         n += 1;
         i += 1
     }

@@ -35,7 +35,7 @@ handler Sink for ^Stdout needs Out {
     put(self, t) => print("{}", t),
 }
 
-hex_digit :: fn(n: u8) -> u8 => if n < 10 { '0' + n } else { 'a' + (n - 10) }
+hex_digit :: fn(n: u8) -> u8 => if n < 10 => '0' + n else 'a' + (n - 10)
 
 quote :: fn(s: string) needs Sink {
     Sink.put("\"");
@@ -79,25 +79,25 @@ int :: fn(x: i64) needs Sink {
 pub compact :: fn(v: ^const Value) needs Sink {
     match v^ {
         .Null => Sink.put("null"),
-        .Bool(b) => Sink.put(if b { "true" } else { "false" }),
+        .Bool(b) => Sink.put(if b => "true" else "false"),
         .Int(n) => int(n),
         .Num(x) => number(x),
         .Str(s) => quote(s),
         .Arr(xs) => {
             Sink.put("[");
-            for i in 0..xs.items.len {
+            for i in 0..xs.len {
                 if i > 0 { Sink.put(",") }
-                compact(&xs.items[i])
+                compact(&xs[i])
             }
             Sink.put("]")
         }
         .Obj(ms) => {
             Sink.put("{");
-            for i in 0..ms.items.len {
+            for i in 0..ms.len {
                 if i > 0 { Sink.put(",") }
-                quote(ms.items[i].key);
+                quote(ms[i].key);
                 Sink.put(":");
-                compact(&ms.items[i].val)
+                compact(&ms[i].val)
             }
             Sink.put("}")
         }
@@ -116,31 +116,31 @@ pub pretty :: fn(v: ^const Value, width: u32 = 2) needs Sink {
 pretty_at :: fn(v: ^const Value, level: u32, width: u32) needs Sink {
     match v^ {
         .Arr(xs) => {
-            if xs.items.len is 0 {
+            if xs.len is 0 {
                 Sink.put("[]");
                 return
             }
             Sink.put("[\n");
-            for i in 0..xs.items.len {
+            for i in 0..xs.len {
                 indent(level + 1, width);
-                pretty_at(&xs.items[i], level + 1, width);
-                Sink.put(if i + 1 < xs.items.len { ",\n" } else { "\n" })
+                pretty_at(&xs[i], level + 1, width);
+                Sink.put(if i + 1 < xs.len => ",\n" else "\n")
             }
             indent(level, width);
             Sink.put("]")
         }
         .Obj(ms) => {
-            if ms.items.len is 0 {
+            if ms.len is 0 {
                 Sink.put("{}");
                 return
             }
             Sink.put("{\n");
-            for i in 0..ms.items.len {
+            for i in 0..ms.len {
                 indent(level + 1, width);
-                quote(ms.items[i].key);
+                quote(ms[i].key);
                 Sink.put(": ");
-                pretty_at(&ms.items[i].val, level + 1, width);
-                Sink.put(if i + 1 < ms.items.len { ",\n" } else { "\n" })
+                pretty_at(&ms[i].val, level + 1, width);
+                Sink.put(if i + 1 < ms.len => ",\n" else "\n")
             }
             indent(level, width);
             Sink.put("}")

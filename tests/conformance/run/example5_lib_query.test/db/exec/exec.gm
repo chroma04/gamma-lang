@@ -59,14 +59,13 @@ pub rows :: fn(T: type, t: ^const table.Table(T), q: ^const query.Query(T)) need
             }
         }
     }
-    Trace.step("emit", emitted);
-    return ()
+    Trace.step("emit", emitted)
 }
 
 pub count :: fn(T: type, t: ^const table.Table(T), q: ^const query.Query(T)) -> usize needs Alloc + Trace {
     n: usize = 0;
     for _ in rows(t, q) { n += 1 }
-    return n
+    n
 }
 
 pub sum :: fn(T: type, t: ^const table.Table(T), q: ^const query.Query(T), val: fn(row: ^const T) -> i64) -> i64 needs Alloc + Trace {
@@ -75,7 +74,7 @@ pub sum :: fn(T: type, t: ^const table.Table(T), q: ^const query.Query(T), val: 
         copy := r;
         total += val(&copy)
     }
-    return total
+    total
 }
 
 pub Group :: struct {
@@ -95,7 +94,7 @@ pub group_by :: fn(T: type, K: type, t: ^const table.Table(T), q: ^const query.Q
         g.total += val(&copy)
     }
     Trace.step("groups", groups.len());
-    return groups
+    groups
 }
 
 /// An inner hash join of `ta` and `tb` on equal keys; `tb`'s key should be unique.
@@ -114,8 +113,7 @@ pub join :: fn(A: type, B: type, K: type, ta: ^const table.Table(A), tb: ^const 
             matched += 1
         }
     }
-    Trace.step("join matched", matched);
-    return ()
+    Trace.step("join matched", matched)
 }
 
 /// The set of row numbers satisfying `pred`.
@@ -125,5 +123,5 @@ pub mask :: fn(T: type, t: ^const table.Table(T), pred: fn(row: ^const T) -> boo
     for i in 0..all.len {
         if pred(&all[i]) { set.insert(i) }
     }
-    return set
+    set
 }

@@ -2,18 +2,18 @@ Counter :: struct { n: u32 = 0 }
 
 next :: fn(c: ^Counter) -> usize {
     c.n += 1;
-    return (c.n - 1).to(usize)
+    (c.n - 1).to(usize)
 }
 
 trace :: fn(c: ^Counter, label: string, v: i32) -> i32 needs Out {
     print("{}{} ", label, c.n);
     c.n += 1;
-    return v
+    v
 }
 
 modify :: fn(a: [3]i32, p: ^[3]i32) -> i32 {
     p^[0] = 99;
-    return a[0]
+    a[0]
 }
 
 main :: fn() needs Out {

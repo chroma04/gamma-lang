@@ -23,7 +23,7 @@ pub run_interp :: fn(s: ^sema.Sema, root: usize, input: string, opts: Options) -
     args := list(string);
     args.push(input);
     args.extend(opts.program_args);
-    return interpret(&p, entry, opts, args.items)
+    interpret(&p, entry, opts, args.items)
 }
 
 /// Runs `entry` (a function of the program's ambient effects that returns the exit status,
@@ -39,7 +39,7 @@ pub run_interp_entry :: fn(s: ^sema.Sema, entry: u32, input: string, opts: Optio
         return 1
     }
     args := [1]string(input);
-    return interpret(&p, entry, opts, args[..])
+    interpret(&p, entry, opts, args[..])
 }
 
 /// Runs `entry` of `p` in the interpreter in `opts.mode`, with the program arguments `args`.
@@ -51,11 +51,11 @@ interpret :: fn(p: ^sema.Prog, entry: u32, opts: Options, args: []const string) 
         .Fast => .Fast,
     };
     match interp.run_entry(p, entry, mode, args, null) {
-        .Exit(code) => return code,
+        .Exit(code) => code,
         .Trap(t) => {
             eprint("trap: {}", interp.trap_report(p, t));
             // The status of a process terminated by `abort` (SIGABRT).
-            return 134
+            134
         }
     }
 }
@@ -73,7 +73,7 @@ pub needs_native :: fn(p: ^sema.Prog, entry: u32) -> bool needs Alloc {
         if def.kind is .Foreign(_) { return true }
         if b? := def.body { scan_native(&sc, b) }
     }
-    return sc.found
+    sc.found
 }
 
 /// The functions left to look at, and whether something needs a native run.

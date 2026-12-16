@@ -14,7 +14,7 @@ attempt :: fn(l: ^Ledger, body: fn() needs es.Events(bank.Event) + bank.Fail) ->
         }
     };
     with l, h { body() }
-    return result
+    result
 }
 
 test "commands emit events and project state" {

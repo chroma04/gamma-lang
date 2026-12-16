@@ -10,14 +10,14 @@ SysSig :: struct {
 tys1 :: fn(a: Ty) -> []Ty needs Alloc {
     l := list(Ty);
     l.push(a);
-    return l.items
+    l.items
 }
 
 tys2 :: fn(a, b: Ty) -> []Ty needs Alloc {
     l := list(Ty);
     l.push(a);
     l.push(b);
-    return l.items
+    l.items
 }
 
 tys3 :: fn(a, b, c: Ty) -> []Ty needs Alloc {
@@ -25,7 +25,7 @@ tys3 :: fn(a, b, c: Ty) -> []Ty needs Alloc {
     l.push(a);
     l.push(b);
     l.push(c);
-    return l.items
+    l.items
 }
 
 tys5 :: fn(a, b, c, d, e: Ty) -> []Ty needs Alloc {
@@ -35,7 +35,7 @@ tys5 :: fn(a, b, c, d, e: Ty) -> []Ty needs Alloc {
     l.push(c);
     l.push(d);
     l.push(e);
-    return l.items
+    l.items
 }
 
 /// The system operation `@name(..)` of the core library, if there is one.
@@ -56,7 +56,7 @@ sys_sig :: fn(tys: ^types.Types, name: string) -> ?SysSig needs Alloc {
     unit := tys.unit();
     stat_buf := tys.intern(.Slice(false, i64_ty));
     none := empty_slice(Ty);
-    return match op {
+    match op {
         .Read => SysSig(op: .Read, params: tys1(buf), ret: i64_ty),
         .ClockNow => SysSig(op: .ClockNow, params: none, ret: u64_ty),
         .ClockWall => SysSig(op: .ClockWall, params: none, ret: i64_ty),
@@ -136,7 +136,7 @@ sys_intrinsic :: fn(cx: ^FnCx, name: string, sig: SysSig, args: []const ast.Arg,
         v := cx.expr(&e, t);
         vals.push(cx.coerce(v, t)^)
     }
-    return tir.mk(sig.ret, .Builtin(.Sys(sig.op), vals.items), span)
+    tir.mk(sig.ret, .Builtin(.Sys(sig.op), vals.items), span)
 }
 
 /// The entry function of a spawned thread: a plain function `^fn(arg: rawptr) needs Sys`
@@ -160,7 +160,7 @@ thread_entry_arg :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
     if not ok and not tys.is_error(vt) {
         cx.error(e.span, str.format("a thread runs a `^fn(arg: rawptr) needs Sys` with the C calling convention, not `{}`", cx.show(vt)))
     }
-    return v
+    v
 }
 
 /// The positional arguments, each checked against and coerced to the matching type of `tys`;
@@ -173,7 +173,7 @@ coerced_args :: fn(cx: ^FnCx, tys: []const Ty, args: []const ast.Arg) -> ?[]Expr
         v := cx.expr(&e, tys[i]);
         vals.push(cx.coerce(v, tys[i])^)
     }
-    return vals.items
+    vals.items
 }
 
 /// The heap primitives behind the core library's allocator (`@alloc_tag`, `@alloc_check`,
@@ -192,7 +192,7 @@ heap_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sourc
             l := list(Ty);
             for t in [6]Ty(bytes, raw, raw, tys.string_ty(), u32_ty, u32_ty) { l.push(t) }
             params = l.items;
-            op = if name is "alloc_tag" { .AllocTag } else { .AllocCheck }
+            op = if name is "alloc_tag" => .AllocTag else .AllocCheck
         }
         "heap_alloc" => {
             params = tys2(usize_ty, usize_ty);
@@ -209,7 +209,7 @@ heap_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sourc
         _ => { params = tys3(bytes, usize_ty, usize_ty) }
     }
     vals := cx.coerced_args(params, args) or return error_expr(cx.s, span);
-    return tir.mk(ty, .Builtin(op, vals), span)
+    tir.mk(ty, .Builtin(op, vals), span)
 }
 
 /// `@copy_elems(dst, src)`: the element copy behind the core library's lists and
@@ -229,5 +229,5 @@ copy_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Ex
         }
     }
     cx.error(span, "`@copy_elems` takes a slice and a slice of the same element type: `@copy_elems(dst, src)`");
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }

@@ -62,10 +62,10 @@ pub pow :: fn(x: f64, y: f64) -> f64 {
     if ly is 0 {
         if iy is 0x7ff00000 {
             if ix is 0x3ff00000 and lx is 0 { return 1.0 }
-            if ix >= 0x3ff00000 { return if hy >= 0 { y } else { 0.0 } }
-            return if hy < 0 { -y } else { 0.0 }
+            if ix >= 0x3ff00000 { return if hy >= 0 => y else 0.0 }
+            return if hy < 0 => -y else 0.0
         }
-        if iy is 0x3ff00000 { return if hy < 0 { 1.0 / x } else { x } }
+        if iy is 0x3ff00000 { return if hy < 0 => 1.0 / x else x }
         if hy is 0x40000000 { return x * x }
         if hy is 0x3fe00000 and hx >= 0 { return x.sqrt() }
     }
@@ -90,7 +90,7 @@ pub pow :: fn(x: f64, y: f64) -> f64 {
     // (x < 0) ** (non-integer) is NaN.
     if hx < 0 and yisint is 0 { return nan }
     // The sign of the result: -1 for a negative x and an odd integer y.
-    s := if hx < 0 and yisint is 1 { -1.0 } else { 1.0 };
+    s := if hx < 0 and yisint is 1 => -1.0 else 1.0;
 
     // log2(|x|) = t1 + t2.
     t1 := 0.0;
@@ -99,12 +99,12 @@ pub pow :: fn(x: f64, y: f64) -> f64 {
         // |y| > 2**31.
         if iy > 0x43f00000 {
             // |y| > 2**64: must overflow or underflow.
-            if ix <= 0x3fefffff { return if hy < 0 { inf } else { 0.0 } }
-            if ix >= 0x3ff00000 { return if hy > 0 { inf } else { 0.0 } }
+            if ix <= 0x3fefffff { return if hy < 0 => inf else 0.0 }
+            if ix >= 0x3ff00000 { return if hy > 0 => inf else 0.0 }
         }
         // Overflow or underflow unless x is close to 1.
-        if ix < 0x3fefffff { return if hy < 0 { s * inf } else { s * 0.0 } }
-        if ix > 0x3ff00000 { return if hy > 0 { s * inf } else { s * 0.0 } }
+        if ix < 0x3fefffff { return if hy < 0 => s * inf else s * 0.0 }
+        if ix > 0x3ff00000 { return if hy > 0 => s * inf else s * 0.0 }
         // |1 - x| <= 2**-20: log(x) = t - t^2/2 + t^3/3 - t^4/4 suffices.
         t := ax - 1.0;
         w := (t * t) * (0.5 - t * (0.3333333333333333 - t * 0.25));
@@ -138,7 +138,7 @@ pub pow :: fn(x: f64, y: f64) -> f64 {
         }
         axn = set_high(axn, ixn);
         // ss = (x - bp)/(x + bp) with bp = 1 or 1.5, as s_h + s_l.
-        bp := if k is 0 { 1.0 } else { 1.5 };
+        bp := if k is 0 => 1.0 else 1.5;
         u := axn - bp;
         v := 1.0 / (axn + bp);
         ss := u * v;
@@ -160,8 +160,8 @@ pub pow :: fn(x: f64, y: f64) -> f64 {
         p_h := clear_low(uu + vv);
         p_l := vv - (p_h - uu);
         z_h := POW_CP_H * p_h;
-        dp_h := if k is 0 { 0.0 } else { POW_DP_H };
-        dp_l := if k is 0 { 0.0 } else { POW_DP_L };
+        dp_h := if k is 0 => 0.0 else POW_DP_H;
+        dp_l := if k is 0 => 0.0 else POW_DP_L;
         z_l := POW_CP_L * p_h + p_l * POW_CP + dp_l;
         // log2(ax) = n + dp_h + z_h + z_l
         tn := f64(n);
@@ -214,5 +214,5 @@ pub pow :: fn(x: f64, y: f64) -> f64 {
     } else {
         zr = set_high(zr, jz)
     }
-    return s * zr
+    s * zr
 }

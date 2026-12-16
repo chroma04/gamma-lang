@@ -80,6 +80,5 @@ main :: fn() -> IoError!() needs In + Out + Alloc {
         eprint("(err) ");
         for i in 0..3 { print("{} ", i) }
     }
-    print("list: {}\n", text.items);
-    return ()
+    print("list: {}\n", text.items)
 }

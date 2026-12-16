@@ -22,7 +22,6 @@ count_words :: fn(m: ^hm.HashMap(string, u32), text: string) needs Alloc {
         }
         start = i + 1
     }
-    return ()
 }
 
 main :: fn() needs Out + Alloc {
@@ -31,7 +30,7 @@ main :: fn() needs Out + Alloc {
     words := list(string);
     words.collect(fn() => m.keys());
     words.items.sort();
-    for w in words.items { print("{} {}\n", w, m.get(w) or 0) }
+    for w in words { print("{} {}\n", w, m.get(w) or 0) }
     words.deinit();
     total: u32 = 0;
     for v in m.values() { total += v }

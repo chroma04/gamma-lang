@@ -68,7 +68,7 @@ parse_blocks :: fn(src: string) -> Parsed needs Alloc {
     }
     while p.tip is not p.doc { p.finalize(p.tip) }
     p.finalize(p.doc);
-    return Parsed(tree: p.t, doc: doc, refs: p.refs)
+    Parsed(tree: p.t, doc: doc, refs: p.refs)
 }
 
 is_space_or_tab :: fn(c: ?u8) -> bool => c in (' ', '\t')
@@ -111,7 +111,7 @@ advance_offset :: fn(p: ^Parser, count: usize, columns: bool) {
             to_tab := 4 - (p.column % 4);
             if columns {
                 p.partially_consumed_tab = to_tab > left;
-                advance := if to_tab > left { left } else { to_tab };
+                advance := if to_tab > left => left else to_tab;
                 p.column += advance;
                 if not p.partially_consumed_tab { p.offset += 1 }
                 left -= advance
@@ -135,22 +135,22 @@ add_line :: fn(p: ^Parser) needs Alloc {
     tip := p.tip;
     if p.partially_consumed_tab {
         p.offset += 1;
-        for _ in 0..4 - (p.column % 4) { p.t.nodes.items[tip].content.push(' ') }
+        for _ in 0..4 - (p.column % 4) { p.t.nodes[tip].content.push(' ') }
     }
     if p.offset <= p.line.len {
-        p.t.nodes.items[tip].content.extend(p.line[p.offset..])
+        p.t.nodes[tip].content.extend(p.line[p.offset..])
     }
-    p.t.nodes.items[tip].content.push('\n')
+    p.t.nodes[tip].content.push('\n')
 }
 
 /// Adds a new block as a child of the innermost block that can contain it.
 add_child :: fn(p: ^Parser, kind: Kind) -> usize needs Alloc {
-    while not can_contain(p.t.nodes.items[p.tip].kind, kind) { p.finalize(p.tip) }
+    while not can_contain(p.t.nodes[p.tip].kind, kind) { p.finalize(p.tip) }
     id := p.t.new_node(kind);
-    p.t.nodes.items[id].start_line = p.line_number;
+    p.t.nodes[id].start_line = p.line_number;
     p.t.append_child(p.tip, id);
     p.tip = id;
-    return id
+    id
 }
 
 can_contain :: fn(parent, child: Kind) -> bool => match parent {
@@ -165,7 +165,7 @@ accepts_lines :: fn(k: Kind) -> bool => k in (.Paragraph, .CodeBlock, .HtmlBlock
 close_unmatched_blocks :: fn(p: ^Parser) needs Alloc {
     if not p.all_closed {
         while p.oldtip is not p.last_matched {
-            parent := p.t.nodes.items[p.oldtip].parent?;
+            parent := p.t.nodes[p.oldtip].parent?;
             p.finalize(p.oldtip);
             p.oldtip = parent
         }
@@ -177,30 +177,30 @@ close_unmatched_blocks :: fn(p: ^Parser) needs Alloc {
 ends_with_blank_line :: fn(p: ^Parser, start: usize) -> bool {
     block := start;
     while true {
-        if p.t.nodes.items[block].last_line_blank { return true }
-        k := p.t.nodes.items[block].kind;
-        if not p.t.nodes.items[block].last_line_checked and k in (.List, .Item) {
-            p.t.nodes.items[block].last_line_checked = true;
-            block = p.t.nodes.items[block].last or return false
+        if p.t.nodes[block].last_line_blank { return true }
+        k := p.t.nodes[block].kind;
+        if not p.t.nodes[block].last_line_checked and k in (.List, .Item) {
+            p.t.nodes[block].last_line_checked = true;
+            block = p.t.nodes[block].last or return false
         } else {
-            p.t.nodes.items[block].last_line_checked = true;
+            p.t.nodes[block].last_line_checked = true;
             break
         }
     }
-    return false
+    false
 }
 
 // ----- finishing blocks -----
 
 finalize :: fn(p: ^Parser, id: usize) needs Alloc {
-    above := p.t.nodes.items[id].parent;
-    p.t.nodes.items[id].open = false;
-    match p.t.nodes.items[id].kind {
+    above := p.t.nodes[id].parent;
+    p.t.nodes[id].open = false;
+    match p.t.nodes[id].kind {
         .List => p.finalize_list(id),
         .CodeBlock => p.finalize_code(id),
         .HtmlBlock => {
-            content := p.t.nodes.items[id].content.items;
-            p.t.nodes.items[id].literal = trim_trailing_blank_lines(content, false)
+            content := p.t.nodes[id].content.items;
+            p.t.nodes[id].literal = trim_trailing_blank_lines(content, false)
         }
         .Paragraph => p.finalize_paragraph(id),
         .Table => p.finalize_table(id),
@@ -210,18 +210,18 @@ finalize :: fn(p: ^Parser, id: usize) needs Alloc {
 }
 
 finalize_list :: fn(p: ^Parser, id: usize) {
-    item := p.t.nodes.items[id].first;
+    item := p.t.nodes[id].first;
     while it? := item {
-        next := p.t.nodes.items[it].next;
+        next := p.t.nodes[it].next;
         if p.ends_with_blank_line(it) and next is not null {
-            p.t.nodes.items[id].tight = false;
+            p.t.nodes[id].tight = false;
             break
         }
-        sub := p.t.nodes.items[it].first;
+        sub := p.t.nodes[it].first;
         while s? := sub {
-            sub_next := p.t.nodes.items[s].next;
+            sub_next := p.t.nodes[s].next;
             if p.ends_with_blank_line(s) and (next is not null or sub_next is not null) {
-                p.t.nodes.items[id].tight = false;
+                p.t.nodes[id].tight = false;
                 break
             }
             sub = sub_next
@@ -245,23 +245,23 @@ trim_trailing_blank_lines :: fn(s: string, keep_newline: bool) -> string {
         }
     }
     if keep_newline and end < s.len { return s[0..end + 1] }
-    return s[0..end]
+    s[0..end]
 }
 
 finalize_code :: fn(p: ^Parser, id: usize) needs Alloc {
-    content := p.t.nodes.items[id].content.items;
-    if p.t.nodes.items[id].fenced {
+    content := p.t.nodes[id].content.items;
+    if p.t.nodes[id].fenced {
         // The first line is the info string.
         nl := content.index_of('\n') or content.len;
-        p.t.nodes.items[id].info = unescape_string(str.trim(content[0..nl]));
-        p.t.nodes.items[id].literal = if nl < content.len { content[nl + 1..] } else { "" }
+        p.t.nodes[id].info = unescape_string(str.trim(content[0..nl]));
+        p.t.nodes[id].literal = if nl < content.len => content[nl + 1..] else ""
     } else {
-        p.t.nodes.items[id].literal = trim_trailing_blank_lines(content, true)
+        p.t.nodes[id].literal = trim_trailing_blank_lines(content, true)
     }
 }
 
 finalize_paragraph :: fn(p: ^Parser, id: usize) needs Alloc {
-    content := p.t.nodes.items[id].content.items;
+    content := p.t.nodes[id].content.items;
     start: usize = 0;
     defs := false;
     while start < content.len and content[start] is '[' {
@@ -272,8 +272,8 @@ finalize_paragraph :: fn(p: ^Parser, id: usize) needs Alloc {
     }
     if defs {
         rest := content[start..];
-        p.t.nodes.items[id].content = list(u8);
-        p.t.nodes.items[id].content.extend(rest);
+        p.t.nodes[id].content = list(u8);
+        p.t.nodes[id].content.extend(rest);
         if str.trim(rest).len is 0 { p.t.unlink(id) }
     }
 }
@@ -306,8 +306,8 @@ split_row :: fn(line: string) -> List(string) needs Alloc {
             last_was_pipe = false
         }
     }
-    if not last_was_pipe or cur.items.len > 0 { cells.push(str.trim(cur.items)) }
-    return cells
+    if not last_was_pipe or cur.len > 0 { cells.push(str.trim(cur.items)) }
+    cells
 }
 
 /// The alignments of a delimiter row such as `| :-- | --: |`, or null if the line is not one.
@@ -315,7 +315,7 @@ delimiter_row :: fn(line: string) -> ?List(Align) needs Alloc {
     if not str.contains(line, "|") { return null }
     cells := split_row(line);
     aligns := list(Align);
-    for cell in cells.items {
+    for cell in cells {
         c := cell;
         left := c.starts_with(":");
         if left { c = c[1..] }
@@ -323,16 +323,16 @@ delimiter_row :: fn(line: string) -> ?List(Align) needs Alloc {
         if right { c = c[0..c.len - 1] }
         if c.len is 0 { return null }
         for b in c { if b is not '-' { return null } }
-        aligns.push(if left and right { Align.Center } else if left { Align.Left } else if right { Align.Right } else { Align.None })
+        aligns.push(if left and right => Align.Center else if left => Align.Left else if right => Align.Right else Align.None)
     }
-    if aligns.items.len is 0 { return null }
-    return aligns
+    if aligns.len is 0 { return null }
+    aligns
 }
 
 /// Turns the last line of the paragraph `para` (the header row) into a table, which comes
 /// after what is left of the paragraph.
 start_table :: fn(p: ^Parser, para: usize, aligns: List(Align)) -> ?usize needs Alloc {
-    content: string = p.t.nodes.items[para].content.items;
+    content: string = p.t.nodes[para].content.items;
     body := content[0..content.len - 1];
     before := "";
     header := body;
@@ -343,45 +343,45 @@ start_table :: fn(p: ^Parser, para: usize, aligns: List(Align)) -> ?usize needs 
     header = str.trim(header);
     if not str.contains(header, "|") { return null }
     cells := split_row(header);
-    if cells.items.len is not aligns.items.len { return null }
-    parent := p.t.nodes.items[para].parent?;
+    if cells.len is not aligns.len { return null }
+    parent := p.t.nodes[para].parent?;
     table := p.t.new_node(.Table);
-    p.t.nodes.items[table].start_line = p.t.nodes.items[para].start_line;
-    p.t.nodes.items[table].aligns = aligns;
+    p.t.nodes[table].start_line = p.t.nodes[para].start_line;
+    p.t.nodes[table].aligns = aligns;
     head := p.t.new_node(.TableHead);
-    p.t.nodes.items[head].open = false;
+    p.t.nodes[head].open = false;
     p.t.append_child(table, head);
-    for cell in cells.items {
+    for cell in cells {
         c := p.t.new_node(.TableCell);
-        p.t.nodes.items[c].open = false;
-        p.t.nodes.items[c].content.extend(cell);
+        p.t.nodes[c].open = false;
+        p.t.nodes[c].content.extend(cell);
         p.t.append_child(head, c)
     }
     if before.len > 0 {
-        p.t.nodes.items[para].content = list(u8);
-        p.t.nodes.items[para].content.extend(before);
+        p.t.nodes[para].content = list(u8);
+        p.t.nodes[para].content.extend(before);
         p.finalize(para);
         p.t.append_child(parent, table)
     } else {
         p.t.insert_after(para, table);
         p.t.unlink(para)
     }
-    return table
+    table
 }
 
 finalize_table :: fn(p: ^Parser, id: usize) needs Alloc {
-    columns := p.t.nodes.items[id].aligns.items.len;
-    content := p.t.nodes.items[id].content.items;
+    columns := p.t.nodes[id].aligns.len;
+    content := p.t.nodes[id].content.items;
     for line in str.lines(content) {
         if str.trim(line).len is 0 { continue }
         cells := split_row(line);
         row := p.t.new_node(.TableRow);
-        p.t.nodes.items[row].open = false;
+        p.t.nodes[row].open = false;
         p.t.append_child(id, row);
         for i in 0..columns {
             c := p.t.new_node(.TableCell);
-            p.t.nodes.items[c].open = false;
-            if i < cells.items.len { p.t.nodes.items[c].content.extend(cells.items[i]) }
+            p.t.nodes[c].open = false;
+            if i < cells.len { p.t.nodes[c].content.extend(cells[i]) }
             p.t.append_child(row, c)
         }
     }
@@ -392,71 +392,69 @@ finalize_table :: fn(p: ^Parser, id: usize) needs Alloc {
 ends_table :: fn(p: ^Parser) -> bool {
     rest := p.line[p.next_nonspace..];
     if p.indented { return false }
-    return rest.starts_with(">") or atx_marker_len(rest) > 0 or fence_len(rest) > 0 or is_thematic_break(rest)
+    rest.starts_with(">") or atx_marker_len(rest) > 0 or fence_len(rest) > 0 or is_thematic_break(rest)
 }
 
 // ----- continuing blocks -----
 
 /// Tries to continue the open block `id` on this line: 0 if it continues, 1 if not, 2 if
 /// the line was the end of the block and is used up.
-continue_block :: fn(p: ^Parser, id: usize) -> u8 needs Alloc {
-    match p.t.nodes.items[id].kind {
-        .BlockQuote => {
-            if not p.indented and p.line.get(p.next_nonspace) is '>' {
-                p.advance_next_nonspace();
-                p.advance_offset(1, false);
-                if is_space_or_tab(p.line.get(p.offset)) { p.advance_offset(1, true) }
-                return 0
-            }
+continue_block :: fn(p: ^Parser, id: usize) -> u8 needs Alloc => match p.t.nodes[id].kind {
+    .BlockQuote => {
+        if not p.indented and p.line.get(p.next_nonspace) is '>' {
+            p.advance_next_nonspace();
+            p.advance_offset(1, false);
+            if is_space_or_tab(p.line.get(p.offset)) { p.advance_offset(1, true) }
+            return 0
+        }
+        1
+    }
+    .Item => {
+        n := &p.t.nodes[id];
+        if p.blank {
+            if n.first is null { return 1 }
+            p.advance_next_nonspace()
+        } else if p.indent >= n.marker_offset + n.padding {
+            p.advance_offset(n.marker_offset + n.padding, true)
+        } else {
             return 1
         }
-        .Item => {
-            n := &p.t.nodes.items[id];
-            if p.blank {
-                if n.first is null { return 1 }
-                p.advance_next_nonspace()
-            } else if p.indent >= n.marker_offset + n.padding {
-                p.advance_offset(n.marker_offset + n.padding, true)
-            } else {
-                return 1
-            }
-            return 0
-        }
-        .Heading => .ThematicBreak => return 1,
-        .CodeBlock => {
-            if p.t.nodes.items[id].fenced {
-                fence_char := p.t.nodes.items[id].fence_char;
-                if p.indent <= 3 and p.line.get(p.next_nonspace) is fence_char {
-                    rest := p.line[p.next_nonspace..];
-                    run: usize = 0;
-                    while run < rest.len and rest[run] is fence_char { run += 1 }
-                    if run >= p.t.nodes.items[id].fence_len and str.trim(rest[run..]).len is 0 {
-                        p.finalize(id);
-                        return 2
-                    }
-                }
-                skip := p.t.nodes.items[id].fence_offset;
-                while skip > 0 and is_space_or_tab(p.line.get(p.offset)) {
-                    p.advance_offset(1, true);
-                    skip -= 1
-                }
-            } else if p.indent >= CODE_INDENT {
-                p.advance_offset(CODE_INDENT, true)
-            } else if p.blank {
-                p.advance_next_nonspace()
-            } else {
-                return 1
-            }
-            return 0
-        }
-        .HtmlBlock => {
-            t := p.t.nodes.items[id].html_type;
-            return if p.blank and t in (6, 7) { 1 } else { 0 }
-        }
-        .Paragraph => return if p.blank { 1 } else { 0 },
-        .Table => return if p.blank or p.ends_table() { 1 } else { 0 },
-        _ => return 0,
+        0
     }
+    .Heading => .ThematicBreak => 1,
+    .CodeBlock => {
+        if p.t.nodes[id].fenced {
+            fence_char := p.t.nodes[id].fence_char;
+            if p.indent <= 3 and p.line.get(p.next_nonspace) is fence_char {
+                rest := p.line[p.next_nonspace..];
+                run: usize = 0;
+                while run < rest.len and rest[run] is fence_char { run += 1 }
+                if run >= p.t.nodes[id].fence_len and str.trim(rest[run..]).len is 0 {
+                    p.finalize(id);
+                    return 2
+                }
+            }
+            skip := p.t.nodes[id].fence_offset;
+            while skip > 0 and is_space_or_tab(p.line.get(p.offset)) {
+                p.advance_offset(1, true);
+                skip -= 1
+            }
+        } else if p.indent >= CODE_INDENT {
+            p.advance_offset(CODE_INDENT, true)
+        } else if p.blank {
+            p.advance_next_nonspace()
+        } else {
+            return 1
+        }
+        0
+    }
+    .HtmlBlock => {
+        t := p.t.nodes[id].html_type;
+        if p.blank and t in (6, 7) => 1 else 0
+    }
+    .Paragraph => if p.blank => 1 else 0,
+    .Table => if p.blank or p.ends_table() => 1 else 0,
+    _ => 0,
 }
 
 // ----- starting blocks -----
@@ -468,7 +466,7 @@ atx_marker_len :: fn(rest: string) -> usize {
     while n < rest.len and rest[n] is '#' { n += 1 }
     if n is 0 or n > 6 { return 0 }
     if n < rest.len and rest[n] not in (' ', '\t') { return 0 }
-    return n
+    n
 }
 
 /// The length of the opening code fence at the start of `rest`, or 0.
@@ -479,7 +477,7 @@ fence_len :: fn(rest: string) -> usize {
     while n < rest.len and rest[n] is c { n += 1 }
     if n < 3 { return 0 }
     if c is '`' and str.contains(rest[n..], "`") { return 0 }
-    return n
+    n
 }
 
 is_thematic_break :: fn(rest: string) -> bool {
@@ -493,7 +491,7 @@ is_thematic_break :: fn(rest: string) -> bool {
             return false
         }
     }
-    return count >= 3
+    count >= 3
 }
 
 /// The marker at the start of a list item, with the cursor moved past it and the spaces
@@ -548,13 +546,13 @@ parse_list_marker :: fn(p: ^Parser, in_paragraph: bool) -> ?ListData {
     } else {
         data.padding = marker_len + spaces_after
     }
-    return data
+    data
 }
 
 /// Tries the block starts in turn: 0 if none matches, 1 if a container started, 2 if a leaf.
 try_block_starts :: fn(p: ^Parser, container: usize) -> u8 needs Alloc {
     rest := p.line[p.next_nonspace..];
-    cont_kind := p.t.nodes.items[container].kind;
+    cont_kind := p.t.nodes[container].kind;
     // Block quote.
     if not p.indented and rest.starts_with(">") {
         p.advance_next_nonspace();
@@ -575,10 +573,10 @@ try_block_starts :: fn(p: ^Parser, container: usize) -> u8 needs Alloc {
             p.advance_offset(after, false);
             p.close_unmatched_blocks();
             h := p.add_child(.Heading);
-            p.t.nodes.items[h].level = n.to(u8);
+            p.t.nodes[h].level = n.to(u8);
             text := p.line[p.offset..];
             // A closing sequence of `#`s, with the spaces around it, is not part of the text.
-            p.t.nodes.items[h].content.extend(strip_closing_hashes(text));
+            p.t.nodes[h].content.extend(strip_closing_hashes(text));
             p.advance_offset(p.line.len - p.offset, false);
             return 2
         }
@@ -589,10 +587,10 @@ try_block_starts :: fn(p: ^Parser, container: usize) -> u8 needs Alloc {
         if n > 0 {
             p.close_unmatched_blocks();
             c := p.add_child(.CodeBlock);
-            p.t.nodes.items[c].fenced = true;
-            p.t.nodes.items[c].fence_len = n;
-            p.t.nodes.items[c].fence_char = rest[0];
-            p.t.nodes.items[c].fence_offset = p.indent;
+            p.t.nodes[c].fenced = true;
+            p.t.nodes[c].fence_len = n;
+            p.t.nodes[c].fence_char = rest[0];
+            p.t.nodes[c].fence_offset = p.indent;
             p.advance_next_nonspace();
             p.advance_offset(n, false);
             return 2
@@ -605,12 +603,12 @@ try_block_starts :: fn(p: ^Parser, container: usize) -> u8 needs Alloc {
             if kind is 7 {
                 // Type 7 cannot interrupt a paragraph.
                 if cont_kind is .Paragraph { continue }
-                if not p.all_closed and not p.blank and p.t.nodes.items[p.tip].kind is .Paragraph { continue }
+                if not p.all_closed and not p.blank and p.t.nodes[p.tip].kind is .Paragraph { continue }
             }
             p.close_unmatched_blocks();
             // The offset stays where it is: the indentation belongs to the block.
             b := p.add_child(.HtmlBlock);
-            p.t.nodes.items[b].html_type = kind.to(u8);
+            p.t.nodes[b].html_type = kind.to(u8);
             return 2
         }
     }
@@ -629,7 +627,7 @@ try_block_starts :: fn(p: ^Parser, container: usize) -> u8 needs Alloc {
     if not p.indented and cont_kind is .Paragraph and is_setext_line(rest) {
         p.close_unmatched_blocks();
         // Reference definitions at the start of the paragraph are not part of the heading.
-        content := p.t.nodes.items[container].content.items;
+        content := p.t.nodes[container].content.items;
         start: usize = 0;
         while start < content.len and content[start] is '[' {
             used := parse_reference(content[start..], &p.refs);
@@ -638,9 +636,9 @@ try_block_starts :: fn(p: ^Parser, container: usize) -> u8 needs Alloc {
         }
         if start < content.len {
             h := p.t.new_node(.Heading);
-            p.t.nodes.items[h].start_line = p.t.nodes.items[container].start_line;
-            p.t.nodes.items[h].level = if rest[0] is '=' { 1 } else { 2 };
-            p.t.nodes.items[h].content.extend(content[start..]);
+            p.t.nodes[h].start_line = p.t.nodes[container].start_line;
+            p.t.nodes[h].level = if rest[0] is '=' => 1 else 2;
+            p.t.nodes[h].content.extend(content[start..]);
             p.t.insert_after(container, h);
             p.t.unlink(container);
             p.tip = h;
@@ -661,29 +659,29 @@ try_block_starts :: fn(p: ^Parser, container: usize) -> u8 needs Alloc {
             p.close_unmatched_blocks();
             tip := p.tip;
             matches := false;
-            if p.t.nodes.items[tip].kind is .List {
-                matches = p.t.nodes.items[tip].ordered is data.ordered and p.t.nodes.items[tip].marker is data.marker
+            if p.t.nodes[tip].kind is .List {
+                matches = p.t.nodes[tip].ordered is data.ordered and p.t.nodes[tip].marker is data.marker
             }
             if not matches {
                 list := p.add_child(.List);
-                p.t.nodes.items[list].ordered = data.ordered;
-                p.t.nodes.items[list].marker = data.marker;
-                p.t.nodes.items[list].start = data.start
+                p.t.nodes[list].ordered = data.ordered;
+                p.t.nodes[list].marker = data.marker;
+                p.t.nodes[list].start = data.start
             }
             item := p.add_child(.Item);
-            p.t.nodes.items[item].marker_offset = data.marker_offset;
-            p.t.nodes.items[item].padding = data.padding;
+            p.t.nodes[item].marker_offset = data.marker_offset;
+            p.t.nodes[item].padding = data.padding;
             return 1
         }
     }
     // Indented code block.
-    if p.indented and p.t.nodes.items[p.tip].kind is not .Paragraph and not p.blank {
+    if p.indented and p.t.nodes[p.tip].kind is not .Paragraph and not p.blank {
         p.advance_offset(CODE_INDENT, true);
         p.close_unmatched_blocks();
         _ = p.add_child(.CodeBlock);
         return 2
     }
-    return 0
+    0
 }
 
 is_setext_line :: fn(rest: string) -> bool {
@@ -691,7 +689,7 @@ is_setext_line :: fn(rest: string) -> bool {
     if c not in ('=', '-') { return false }
     i: usize = 0;
     while i < rest.len and rest[i] is c { i += 1 }
-    return str.trim(rest[i..]).len is 0 and (rest[i..].len is 0 or rest[i] in (' ', '\t'))
+    str.trim(rest[i..]).len is 0 and (rest[i..].len is 0 or rest[i] in (' ', '\t'))
 }
 
 /// A heading's text without its closing sequence of `#`s.
@@ -710,7 +708,7 @@ strip_closing_hashes :: fn(text: string) -> string {
         while end > 0 and text[end - 1] in (' ', '\t') { end -= 1 }
         return text[0..end]
     }
-    return text
+    text
 }
 
 // ----- lines -----
@@ -726,8 +724,8 @@ incorporate_line :: fn(p: ^Parser, ln: string) needs Alloc {
     p.line_number += 1;
     p.line = ln;
     // Continue the open blocks as far as this line allows.
-    while last? := p.t.nodes.items[container].last {
-        if not p.t.nodes.items[last].open { break }
+    while last? := p.t.nodes[container].last {
+        if not p.t.nodes[last].open { break }
         container = last;
         p.find_next_nonspace();
         match p.continue_block(container) {
@@ -736,13 +734,13 @@ incorporate_line :: fn(p: ^Parser, ln: string) needs Alloc {
             _ => return,
         }
         if not all_matched {
-            container = p.t.nodes.items[container].parent?;
+            container = p.t.nodes[container].parent?;
             break
         }
     }
     p.all_closed = container is p.oldtip;
     p.last_matched = container;
-    cont_kind := p.t.nodes.items[container].kind;
+    cont_kind := p.t.nodes[container].kind;
     matched_leaf := cont_kind is not .Paragraph and accepts_lines(cont_kind);
     // Unless a code block or the like is open, see which new blocks this line starts.
     while not matched_leaf {
@@ -760,24 +758,24 @@ incorporate_line :: fn(p: ^Parser, ln: string) needs Alloc {
         if res is 2 { matched_leaf = true }
     }
     // What remains at the offset is text for the innermost block.
-    if not p.all_closed and not p.blank and p.t.nodes.items[p.tip].kind is .Paragraph {
+    if not p.all_closed and not p.blank and p.t.nodes[p.tip].kind is .Paragraph {
         p.add_line()
     } else {
         p.close_unmatched_blocks();
         if p.blank {
-            if lc? := p.t.nodes.items[container].last { p.t.nodes.items[lc].last_line_blank = true }
+            if lc? := p.t.nodes[container].last { p.t.nodes[lc].last_line_blank = true }
         }
-        kind := p.t.nodes.items[container].kind;
-        last_line_blank := p.blank and not (kind is .BlockQuote or (kind is .CodeBlock and p.t.nodes.items[container].fenced) or (kind is .Item and p.t.nodes.items[container].first is null and p.t.nodes.items[container].start_line is p.line_number));
+        kind := p.t.nodes[container].kind;
+        last_line_blank := p.blank and not (kind is .BlockQuote or (kind is .CodeBlock and p.t.nodes[container].fenced) or (kind is .Item and p.t.nodes[container].first is null and p.t.nodes[container].start_line is p.line_number));
         walker: ?usize = container;
         while c? := walker {
-            p.t.nodes.items[c].last_line_blank = last_line_blank;
-            walker = p.t.nodes.items[c].parent
+            p.t.nodes[c].last_line_blank = last_line_blank;
+            walker = p.t.nodes[c].parent
         }
         if accepts_lines(kind) {
             p.add_line();
             if kind is .HtmlBlock {
-                ht := p.t.nodes.items[container].html_type;
+                ht := p.t.nodes[container].html_type;
                 if ht >= 1 and ht <= 5 and html_block_end(p.line[p.offset..], ht) { p.finalize(container) }
             }
         } else if p.offset < ln.len and not p.blank {
@@ -791,5 +789,5 @@ incorporate_line :: fn(p: ^Parser, ln: string) needs Alloc {
 /// Whether a line starting with `c` can start a block at all (a shortcut for plain text).
 may_start_block :: fn(c: ?u8) -> bool {
     b := c or return false;
-    return b in ('#', '`', '~', '*', '+', '_', '=', '<', '>', '-', '|', ':') or b in '0'..='9'
+    b in ('#', '`', '~', '*', '+', '_', '=', '<', '>', '-', '|', ':') or b in '0'..='9'
 }

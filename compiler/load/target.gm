@@ -30,7 +30,7 @@ pub Target :: struct {
 /// compiled, a compiler for that host.
 pub host_target :: fn() -> Target {
     (os, arch) := host_names();
-    return Target(
+    Target(
         ptr_bytes: u64(target.ptr_bits / 8),
         little_endian: target.endian is .Little,
         int128_align: 16,
@@ -54,7 +54,7 @@ when @target.os is .Linux or @target.os is .MacOS or @target.os is .FreeBSD {
         buf: [2048]u8 = ---;
         if libc.uname(buf[..].ptr) is not 0 { return built_names() }
         sys := c_string(buf[0..256]);
-        field: usize = if sys is "Linux" { 65 } else { 256 };
+        field: usize = if sys is "Linux" => 65 else 256;
         os := match sys {
             "Linux" => "Linux",
             "Darwin" => "MacOS",
@@ -71,7 +71,7 @@ when @target.os is .Linux or @target.os is .MacOS or @target.os is .FreeBSD {
             "s390x" => "S390x",
             _ => @variant_name(target.arch),
         };
-        return (os, arch)
+        (os, arch)
     }
 
     /// The bytes of `b` before its first zero byte.
@@ -79,7 +79,7 @@ when @target.os is .Linux or @target.os is .MacOS or @target.os is .FreeBSD {
         for i, c in enumerate(b) {
             if c is 0 { return string(b[0..i]) }
         }
-        return string(b)
+        string(b)
     }
 } else {
     host_names :: fn() -> (string, string) => built_names()

@@ -7,9 +7,7 @@ Node :: struct {
     hits: u32 = 0,
 }
 
-new_node :: fn() -> ^Node needs Alloc {
-    return new(Node(kids: hm.hash_map(u8, ^Node)))
-}
+new_node :: fn() -> ^Node needs Alloc => new(Node(kids: hm.hash_map(u8, ^Node)))
 
 insert :: fn(root: ^Node, word: string) needs Alloc {
     cur := root;
@@ -23,8 +21,7 @@ insert :: fn(root: ^Node, word: string) needs Alloc {
         cur = next
     }
     cur.end = true;
-    cur.hits += 1;
-    return ()
+    cur.hits += 1
 }
 
 free_trie :: fn(n: ^Node) needs Alloc {
@@ -50,7 +47,7 @@ find_prefix :: fn(root: ^const Node, prefix: string) -> ?^const Node {
     for c in bytes(prefix) {
         cur = cur.kids.get(c) or return null
     }
-    return cur
+    cur
 }
 
 complete :: fn(root: ^const Node, prefix: string, buf: []u8) needs Yield(string) {
@@ -75,14 +72,13 @@ main :: fn() needs Out + Alloc {
         all.push(s)
     }
     all.items.sort();
-    for w in all.items { print("{} ", w) }
+    for w in all { print("{} ", w) }
     print("\n");
     n := 0;
-    for w in all.items { free(T: u8, w.ptr.cast([^]u8)[0..w.len]); n += 1 }
+    for w in all { free(T: u8, w.ptr.cast([^]u8)[0..w.len]); n += 1 }
     print("{} words\n", n);
     cnt: u32 = 0;
     for w in complete(root, "te", buf[..]) { cnt += 1; _ = w }
     print("te*: {}\n", cnt);
-    print("{}\n", (find_prefix(root, "tea")?).hits);
-    return ()
+    print("{}\n", (find_prefix(root, "tea")?).hits)
 }

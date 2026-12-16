@@ -16,12 +16,12 @@ Config.find :: fn(c: ^const Config, name: string) -> ?^const Server {
     for i in 0..c.servers.len {
         if c.servers[i].name is name { return &c.servers[i] }
     }
-    return null
+    null
 }
 
 noisy :: fn(n: u16) -> u16 needs Out {
     print("evaluated {}\n", n);
-    return n
+    n
 }
 
 main :: fn() needs Out {

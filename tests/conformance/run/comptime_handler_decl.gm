@@ -9,7 +9,7 @@ handler Acc for ^Sum { add(self, x) => { self.t += x } }
 calc :: fn() -> usize {
     s := Sum(t: 0);
     with &s { Acc.add(3); Acc.add(4) }
-    return s.t
+    s.t
 }
 
 build :: fn() -> [6]u32 {
@@ -20,9 +20,9 @@ build :: fn() -> [6]u32 {
         l := list(u32);
         defer l.deinit();
         for i in 0..6 { l.push(u32(i) * 3) }
-        for i in 0..6 { out[i] = l.items[i] }
+        for i in 0..6 { out[i] = l[i] }
     }
-    return out
+    out
 }
 
 K :: calc()

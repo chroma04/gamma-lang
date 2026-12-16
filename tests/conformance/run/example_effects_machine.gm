@@ -57,7 +57,7 @@ pop :: fn() -> i32 needs State(Stack) + Fail {
     if s.top is 0 { Fail.fail(2, "stack underflow") }
     s.top -= 1;
     State.put(s);
-    return s.items[s.top]
+    s.items[s.top]
 }
 
 run_program :: fn(code: []const Instr) -> i32 needs State(Stack) + Fail + Reader + Trace {
@@ -88,7 +88,7 @@ run_program :: fn(code: []const Instr) -> i32 needs State(Stack) + Fail + Reader
             .Halt => { return pop() }
         }
     }
-    return pop()
+    pop()
 }
 
 // Handler declarations for concrete types.
@@ -120,7 +120,7 @@ execute :: fn(code: []const Instr, cfg: Config, log_steps: ^u32) -> Outcome {
         run_program(code)
     };
     if f? := failure { return Outcome.Failed(code: f.code, msg: f.msg) }
-    return Outcome.Ok(r)
+    Outcome.Ok(r)
 }
 
 // ---- resumable warnings (ctl): the handler decides to continue or stop ---------------------------
@@ -139,7 +139,7 @@ checked_sum :: fn(xs: []const i32, limit: i32) -> i32 needs Warn + Out {
         }
         total += x
     }
-    return total
+    total
 }
 
 with_warnings :: fn(xs: []const i32, limit: i32, max_warnings: u32) -> i32 needs Out {
@@ -154,7 +154,7 @@ with_warnings :: fn(xs: []const i32, limit: i32, max_warnings: u32) -> i32 needs
     }) on stack[..] {
         checked_sum(xs, limit)
     };
-    return r
+    r
 }
 
 main :: fn() needs Out {

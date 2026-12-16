@@ -66,7 +66,7 @@ parse_u8 :: fn(s: string) -> ParseError!u8 {
         if c not in '0'..='9' { return !.BadDigit(i) }
         n = n *? 10 +? (c - '0') or return !.TooBig
     }
-    return n
+    n
 }
 
 main :: fn() needs Out {
@@ -178,7 +178,7 @@ main :: fn() needs Out {
     greeting :: "hello";      // let greeting = "hello";
     count := 0;               // let mut count = ...;
     ratio: f32 = 0.5;         // let mut ratio: f32 = 0.5;
-    LIMIT :: usize(4096);     // let limit: usize = 4096;
+    LIMIT: usize : 4096;      // let limit: usize = 4096;
     count += 1;
     print("{} {} {} {}\n", greeting, count, ratio, LIMIT)
 }
@@ -301,13 +301,13 @@ first_even :: fn(xs: []const i32) -> ?i32 {
     for x in xs {
         if x % 2 is 0 { return x }
     }
-    return null
+    null
 }
 
 sum_of_first_evens :: fn(a, b: []const i32) -> ?i32 {
     x := try first_even(a);
     y := try first_even(b);
-    return x + y
+    x + y
 }
 
 main :: fn() needs Out {
@@ -345,20 +345,19 @@ parse_port :: fn(s: string) -> ParseError!u16 {
         if c not in '0'..='9' { return !.BadDigit(i) }
         n = n *% 10 +% u16(c - '0')
     }
-    return n
+    n
 }
 
 port_from :: fn(text: ?string) -> ConfigError!u16 {
     s := text or return !.Missing;
-    return try parse_port(s)          // ParseError is lifted into ConfigError.Parse
+    try parse_port(s)                 // ParseError is lifted into ConfigError.Parse
 }
 
 main :: fn() -> ConfigError!() needs Out {
     port := try port_from("8080");
     print("port {}\n", port);
     print("{}\n", port_from(null));
-    print("{}\n", port_from("80x"));
-    return
+    print("{}\n", port_from("80x"))
 }
 ```
 
@@ -568,7 +567,6 @@ main :: fn() needs Alloc + Out {
         age := ages.get(name) or 0;
         print("{} is {}, p.x = {}\n", name, age, p.x)
     }
-    return
 }
 ```
 
@@ -603,8 +601,7 @@ main :: fn() needs Alloc + Out {
             total += buf.len
         }
     }
-    print("{}\n", total);
-    return
+    print("{}\n", total)
 }
 ```
 
@@ -664,7 +661,7 @@ largest :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
     for x in xs {
         if x > best { best = x }
     }
-    return best
+    best
 }
 
 main :: fn() needs Out {
@@ -716,12 +713,12 @@ Passing behavior is first-class. The standard `sort_by` takes a comparison, and 
 ```gamma
 hm :: import "std/collections/hash_map"
 
-lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' { c + 32 } else { c }
+lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' => c + 32 else c
 
 fold_hash :: fn(key: ^const string, seed: u64) -> u64 {
     h := seed;
     for b in bytes(key^) { h = (h ~ u64(lower(b))) *% 1099511628211 }
-    return h
+    h
 }
 
 fold_eq :: fn(a, b: ^const string) -> bool {
@@ -729,15 +726,14 @@ fold_eq :: fn(a, b: ^const string) -> bool {
     for i in 0..a^.len {
         if lower(a^[i]) is not lower(b^[i]) { return false }
     }
-    return true
+    true
 }
 
 main :: fn() needs Alloc + Out {
     names := hm.hash_map_with(K: string, u32, hash: fold_hash, eq: fold_eq);
     defer names.deinit();
     names.put("Ada", 1);
-    print("{} {}\n", names.get("ADA"), names.get("grace"));
-    return
+    print("{} {}\n", names.get("ADA"), names.get("grace"))
 }
 ```
 
@@ -811,7 +807,7 @@ count_if :: fn(T: type, xs: []const T, pred: fn(T) -> bool) -> usize {
     for x in xs {
         if pred(x) { n += 1 }
     }
-    return n
+    n
 }
 
 main :: fn() needs Out {
@@ -867,7 +863,7 @@ index_of_word :: fn(text, target: string) -> ?usize {
         if w is target { return i }
         i += 1
     }
-    return null
+    null
 }
 
 main :: fn() needs Out {
@@ -975,7 +971,7 @@ connect :: fn(host: string) -> bool needs Log {
         Log.log(.Error, "empty host name");
         return false
     }
-    return true
+    true
 }
 
 main :: fn() needs Out {
@@ -1010,7 +1006,7 @@ Store :: effect {
 bump :: fn(key: string) -> u32 needs Store {
     n := (Store.load(key) or 0) + 1;
     Store.save(key, n);
-    return n
+    n
 }
 
 test "bump counts up" {
@@ -1047,7 +1043,7 @@ Fail :: effect {
 
 digit :: fn(c: u8) -> u32 needs Fail {
     if c not in '0'..='9' { Fail.fail("not a digit") }
-    return u32(c - '0')
+    u32(c - '0')
 }
 
 sum_digits :: fn(s: string) -> ?u32 {
@@ -1063,7 +1059,7 @@ sum_digits :: fn(s: string) -> ?u32 {
         for c in bytes(s) { total += digit(c) }
     }
     if ok { return total }
-    return null
+    null
 }
 
 main :: fn() needs Out {
@@ -1100,7 +1096,7 @@ Ask :: effect {
 quiz :: fn() -> u32 needs Ask {
     a := Ask.ask("first number?");
     b := Ask.ask("second number?");
-    return a + b
+    a + b
 }
 
 STACK_SIZE :: 16384
@@ -1153,7 +1149,7 @@ squares :: fn() -> [8]u32 {
     for i in 0..8 {
         table[i] = u32(i * i)
     }
-    return table
+    table
 }
 
 SQUARES :: squares()

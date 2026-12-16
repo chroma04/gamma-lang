@@ -44,7 +44,7 @@ dequeue :: fn(rt: ^Runtime) -> cont(()) {
     rt.ready[rt.qh] = null;
     rt.qh = (rt.qh + 1) % 8;
     rt.qn -= 1;
-    return k
+    k
 }
 
 handler Sched for ^Runtime needs Net + Out {
@@ -107,7 +107,7 @@ read_message :: fn(s: net.Socket, buf: []u8) -> IoError!string needs Net + Sched
             }
         }
     }
-    return buf[0..have]
+    buf[0..have]
 }
 
 content_length :: fn(head: string) -> usize {
@@ -118,12 +118,12 @@ content_length :: fn(head: string) -> usize {
             }
         }
     }
-    return 0
+    0
 }
 
 complete :: fn(msg: string) -> bool {
     parts := str.split_once(msg, "\r\n\r\n") or return false;
-    return parts.after.len >= content_length(parts.before)
+    parts.after.len >= content_length(parts.before)
 }
 
 // ---- Requests and responses -----------------------------------------------------
@@ -156,7 +156,7 @@ parse_request :: fn(raw: string) -> ?Request {
         req.path = q.before;
         req.query = q.after
     }
-    return req
+    req
 }
 
 query_int :: fn(query: string, key: string) -> ?i64 {
@@ -167,7 +167,7 @@ query_int :: fn(query: string, key: string) -> ?i64 {
             return null
         }
     }
-    return null
+    null
 }
 
 reason :: fn(code: u32) -> string => match code {
@@ -214,7 +214,7 @@ route :: fn(ctx: ^Ctx, req: Request, s: net.Socket) -> IoError!() needs Net + Sc
         loud: [128]u8 = ---;
         return respond(s, 200, str.to_upper(req.body, loud[0..req.body.len]))
     }
-    return respond(s, 404, "no such route")
+    respond(s, 404, "no such route")
 }
 
 // ---- Tasks ----------------------------------------------------------------------

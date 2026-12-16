@@ -34,7 +34,7 @@ Ask :: effect {
 quiz :: fn() -> u32 needs Ask {
     a := Ask.ask("first number?");
     b := Ask.ask("second number?");
-    return a + b
+    a + b
 }
 
 STACK_SIZE :: 16384

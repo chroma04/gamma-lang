@@ -75,14 +75,14 @@ sections :: fn(text: string) -> List(Section) needs Alloc {
     for i in 0..out.len {
         if out[i].end > text.len { out[i].end = text.len }
     }
-    return out
+    out
 }
 
 /// The offset of the end of the line that starts at `pos`: its `\n`, or the end of the text.
 line_end :: fn(text: string, pos: usize) -> usize {
     i := pos;
     while i < text.len and text[i] is not '\n' { i += 1 }
-    return i
+    i
 }
 
 /// The section a heading line starts, with an end to be found, or null for other lines.
@@ -97,7 +97,7 @@ heading :: fn(line: string, start: usize) -> ?Section {
     words := str.split_once(rest, " ") or return null;
     id := str.strip_suffix(words.before, ".") or words.before;
     if not is_section_id(id) { return null }
-    return Section(id: id, title: str.trim(words.after), level: level, start: start, end: @max_value(usize))
+    Section(id: id, title: str.trim(words.after), level: level, start: start, end: @max_value(usize))
 }
 
 /// Whether `s` is a section number: numbers joined by dots, or a capital letter (an
@@ -122,7 +122,7 @@ is_section_id :: fn(s: string) -> bool {
         }
         i += 1
     }
-    return digits
+    digits
 }
 
 /// A section number as a reader writes it, in the form of `Section.id`: without `§`,
@@ -138,7 +138,7 @@ normalize_id :: fn(text: string) -> string needs Alloc {
         out[0] = out[0] - 'a' + 'A';
         return out.items
     }
-    return s
+    s
 }
 
 /// The section numbered `id` (as `normalize_id` gives it).
@@ -146,7 +146,7 @@ find :: fn(secs: []const Section, id: string) -> ?Section {
     for s in secs {
         if s.id is id { return s }
     }
-    return null
+    null
 }
 
 /// The text of a section: from its heading to its end, without the trailing blank lines
@@ -181,7 +181,7 @@ inside :: fn(secs: []const Section, s: Section) -> []const Section {
         if o.start is s.start { first = i }
         if o.start >= s.start and o.start < s.end { last = i }
     }
-    return secs[first..last + 1]
+    secs[first..last + 1]
 }
 
 /// The index of the innermost section that contains the offset `pos`.
@@ -190,14 +190,14 @@ innermost :: fn(secs: []const Section, pos: usize) -> ?usize {
     for i, s in enumerate(secs) {
         if s.start <= pos and pos < s.end { found = i }
     }
-    return found
+    found
 }
 
 /// The part of `line` around the match of `len` bytes at `at`: at most `EXCERPT_BEFORE`
 /// bytes before it and `EXCERPT_AFTER` after, cut at character boundaries, with `…` where
 /// the line goes on.
 excerpt :: fn(line: string, at, len: usize) -> string needs Alloc {
-    lo: usize = if at > EXCERPT_BEFORE { at - EXCERPT_BEFORE } else { 0 };
+    lo: usize = if at > EXCERPT_BEFORE => at - EXCERPT_BEFORE else 0;
     while lo > 0 and is_continuation(line[lo]) { lo -= 1 }
     hi := at + len + EXCERPT_AFTER;
     if hi >= line.len {
@@ -205,11 +205,11 @@ excerpt :: fn(line: string, at, len: usize) -> string needs Alloc {
     } else {
         while hi > at + len and is_continuation(line[hi]) { hi -= 1 }
     }
-    return str.format("{}{}{}", if lo > 0 { "…" } else { "" }, str.trim(line[lo..hi]), if hi < line.len { "…" } else { "" })
+    str.format("{}{}{}", if lo > 0 => "…" else "", str.trim(line[lo..hi]), if hi < line.len => "…" else "")
 }
 
-EXCERPT_BEFORE :: usize(60)
-EXCERPT_AFTER :: usize(140)
+EXCERPT_BEFORE: usize : 60
+EXCERPT_AFTER: usize : 140
 
 is_continuation :: fn(b: u8) -> bool => b >= 0x80 and b < 0xC0
 
@@ -219,13 +219,13 @@ doc_path :: fn(installed, in_repo: string) -> string needs Alloc + Env + Fs {
     std := load.std_root();
     path := load.join(load.join(load.join(std, ".."), "doc"), installed);
     if load.is_file(path) { return path }
-    return load.join(load.join(load.join(std, ".."), ".."), in_repo)
+    load.join(load.join(load.join(std, ".."), ".."), in_repo)
 }
 
 /// Reads a documentation file, or reports why it cannot.
 read_doc :: fn(installed, in_repo: string) -> ?string needs Alloc + Env + Err + Fs {
     path := doc_path(installed, in_repo);
-    return fs.read_all(path) or e => {
+    fs.read_all(path) or e => {
         eprint("gamma: cannot read {}: {}\n", path, load.describe_read_error(e));
         return null
     }
@@ -324,5 +324,5 @@ pub spec_command :: fn(args: []const string) -> u8 needs Alloc + Env + Err + Fs 
 
 usage_error :: fn(message: string) -> u8 needs Err {
     eprint("gamma: {}\n\n{}", message, SPEC_USAGE);
-    return 2
+    2
 }

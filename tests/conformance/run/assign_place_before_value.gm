@@ -8,12 +8,12 @@ Holder :: struct {
 
 swap_slice :: fn(h: ^Holder, to: []u32) -> u32 {
     h.xs = to;
-    return 9
+    9
 }
 
 swap_ptr :: fn(h: ^Holder, to: ^u32) -> u32 {
     h.p = to;
-    return 7
+    7
 }
 
 main :: fn() needs Out {

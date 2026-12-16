@@ -42,7 +42,7 @@ drain :: fn(E: effects, name: string, c: ^chan.Channel(u32)) -> u32 needs fiber.
         n += 1;
         fiber.Sched.yield_now()
     }
-    return n
+    n
 }
 
 Worker :: struct {

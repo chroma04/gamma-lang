@@ -52,10 +52,10 @@ main :: fn() needs Out + Alloc {
         };
         print("handle: {}\n", f.handle);
         buf: [32]u8 = ---;
-        n := f.read(buf[..]) or e => 0;
+        n := f.read(buf[..]) or 0;
         print("read: {}\n", string(buf[0..n]));
         Fs.close(f);
-        d := Fs.open_dir("dir") or e => fs.Dir(handle: 0);
+        d := Fs.open_dir("dir") or fs.Dir(handle: 0);
         print("dir handle: {}\n", d.handle);
         wrong := Fs.read(fs.File(handle: 8), buf[..]);
         print("other handle: {}\n", wrong is !.InvalidInput)
@@ -66,6 +66,4 @@ main :: fn() needs Out + Alloc {
     print("child: {} {}\n", c.handle, s)
 }
 
-net_handles :: fn() -> i64 {
-    return net.Socket(handle: 4).handle + net.Listener(handle: 5).handle
-}
+net_handles :: fn() -> i64 => net.Socket(handle: 4).handle + net.Listener(handle: 5).handle

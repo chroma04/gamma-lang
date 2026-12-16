@@ -247,7 +247,7 @@ receiver :: fn(h: ^Chat) needs fiber.Sched(Clock) + Clock {
 
 ticker :: fn(h: ^Chat) needs fiber.Sched(Clock) + Clock {
     // Sleeps on a different rhythm, between the sends.
-    for i in 0..3 {
+    for _ in 0..3 {
         fiber.sleep(time.ms(15));
         rec(h.log, 100 + Clock.now().since(h.t0).to_ms().to(u32))
     }

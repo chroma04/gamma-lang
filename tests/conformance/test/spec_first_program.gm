@@ -18,7 +18,7 @@ count_todos :: fn(path: string) -> IoError!usize needs Fs + Alloc {
     defer free(text);
     n: usize = 0;
     for line in lines(text) { if line.starts_with("TODO") { n += 1 } }
-    return n
+    n
 }
 
 main :: fn() -> IoError!() needs Fs + Alloc + Out {

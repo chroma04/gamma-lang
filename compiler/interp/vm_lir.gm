@@ -120,7 +120,7 @@ lir_of :: fn(m: ^Machine, f: u32) -> lir.Func needs Alloc {
         m.lir_defs = n
     }
     cx := m.lir_cx or @unreachable();
-    return cx.lower(f)
+    cx.lower(f)
 }
 
 /// The LIR of a function and its analysis, ready to compile.
@@ -134,7 +134,7 @@ lir_prepare :: fn(m: ^Machine, f: u32, info: ^FnInfo) -> LirBody needs Alloc {
     func := new(m.lir_of(f));
     an := m.lir_analyze(info, func);
     m.lir_extend(info, func);
-    return LirBody(func: func, an: an)
+    LirBody(func: func, an: an)
 }
 
 /// Gives the locals LIR adds (after the function's own) their place in the frame, as
@@ -176,7 +176,7 @@ lir_extend :: fn(m: ^Machine, info: ^FnInfo, func: ^const lir.Func) needs Alloc 
         sizes.push(sz);
         aligns.push(m.align(l.ty).max(1));
         addressed.push(l.addressed);
-        top += if word { 8 } else { sz }
+        top += if word => 8 else sz
     }
     info.offsets = offs.items;
     info.sizes = sizes.items;
@@ -215,14 +215,14 @@ lir_compile :: fn(m: ^Machine, info: ^FnInfo, lb: LirBody) -> ^Code needs Alloc 
         s.consts = an.consts.items;
         s.locals_size = info.store_size
     }
-    return code
+    code
 }
 
 /// The instructions of a body that only returns.
 lir_ret_only :: fn(m: ^Machine) -> []Ins needs Alloc {
     out := list(Ins);
     out.push(.Ret);
-    return out.items
+    out.items
 }
 
 /// After `vm_assemble` assembled `code`: assembles its sub-codes, which run in its frame
@@ -262,7 +262,7 @@ lir_analyze :: fn(m: ^Machine, info: ^const FnInfo, func: ^const lir.Func) -> ^L
         an.dying[r].push(t.to(u32))
     }
     lir_slots(m, func, an);
-    return an
+    an
 }
 
 /// A loop open around the instruction being numbered: where it starts, and the
@@ -408,7 +408,7 @@ lir_slots :: fn(m: ^Machine, func: ^const lir.Func, an: ^LirAnalysis) needs Allo
         }
         at := top;
         top += n;
-        return at
+        at
     };
     for _ in 0..an.count + 1 { an.scratch.push(NO_REG) }
     // The scratch slots freed after each position.
@@ -456,7 +456,7 @@ lir_scratch_need :: fn(m: ^Machine, func: ^const lir.Func, op: ^const lir.Op) ->
         _ => {}
     }
     // A frame too large for any stack is reported by the frame check, not here.
-    return n.sat(u32)
+    n.sat(u32)
 }
 
 /// The constants instruction `op` compares with, besides its operands: 0 for the test of
@@ -487,7 +487,7 @@ lir_op_consts :: fn(m: ^Machine, func: ^const lir.Func, op: ^const lir.Op) -> []
         }
         _ => {}
     }
-    return out.items
+    out.items
 }
 
 /// The type of the value coerced by `op` (a `Coerce`).
@@ -501,7 +501,7 @@ lir_coerce_src :: fn(func: ^const lir.Func, op: ^const lir.Op) -> Ty => match op
 lir_wrap_word_flag :: fn(m: ^Machine, t: Ty) -> ?u64 needs Alloc {
     .Optional(inner) := m.kind(t) else return null;
     if m.s.is_nullable_pointer(inner) or m.size(t) > 8 or not m.little { return null }
-    return u64(1) << (8 * m.offsets(t)[1])
+    u64(1) << (8 * m.offsets(t)[1])
 }
 
 /// The size of the tag of union type `t` and the tag of each variant as a word, if the tag
@@ -512,24 +512,22 @@ lir_tag :: fn(m: ^Machine, t: Ty) -> ?struct { size: u32, values: []u64 } needs 
     if ts > 8 or ts is 0 { return null }
     vals := list(u64);
     for v in u.variants { vals.push(bigint.bits128(v.tag).wrap(u64) & mask64((8 * ts).wrap(u32))) }
-    return (size: ts.wrap(u32), values: vals.items)
+    (size: ts.wrap(u32), values: vals.items)
 }
 
 /// How many positions instruction `i` takes: one, and for an instruction with lists those
 /// of its lists and one after them.
-lir_positions :: fn(i: ^const lir.Inst) -> u32 {
-    match i.op {
-        .Block(_, body) => .Loop(_, body) => .Defer(_, body) => .DebugOnly(body) => return 2 + lir_list_positions(body),
-        .If(_, then, else_) => return 2 + lir_list_positions(then) + lir_list_positions(else_),
-        .With(_, _, install, _, body) => return 2 + lir_list_positions(install) + lir_list_positions(body),
-        _ => return 1,
-    }
+lir_positions :: fn(i: ^const lir.Inst) -> u32 => match i.op {
+    .Block(_, body) => .Loop(_, body) => .Defer(_, body) => .DebugOnly(body) => 2 + lir_list_positions(body),
+    .If(_, then, else_) => 2 + lir_list_positions(then) + lir_list_positions(else_),
+    .With(_, _, install, _, body) => 2 + lir_list_positions(install) + lir_list_positions(body),
+    _ => 1,
 }
 
 lir_list_positions :: fn(insts: []const lir.Inst) -> u32 {
     n: u32 = 0;
     for k in 0..insts.len { n += lir_positions(&insts[k]) }
-    return n
+    n
 }
 
 /// Calls `f` on each temporary instruction `op` reads (not in its nested lists).
@@ -573,7 +571,7 @@ lir_bin :: fn(m: ^Machine, t: Ty, rt: Ty, op: tir.BinOp) -> ?LirBin needs Alloc 
         .Bool => if op in (.BitAnd, .BitOr, .BitXor) { return .Bit }
         _ => {}
     }
-    return null
+    null
 }
 
 /// How an implicit coercion of a word of type `from` to `to` compiles: `true` for the same
@@ -588,5 +586,5 @@ lir_coerce :: fn(m: ^Machine, kind: tir.Coercion, from: Ty, to: Ty) -> ?struct {
         w := IntW(signed: false, bits: 64);
         return (same: true, from: w, to: w)
     }
-    return null
+    null
 }

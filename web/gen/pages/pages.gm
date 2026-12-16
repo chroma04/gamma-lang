@@ -47,7 +47,7 @@ pub apply_layout :: fn(template: string, meta: Meta, root, body: string) -> stri
         rest = after[end + 2..]
     }
     out.extend(rest);
-    return out.items
+    out.items
 }
 
 /// A fragment split into its front matter and body.
@@ -80,7 +80,7 @@ pub parse_fragment :: fn(text: string) -> Fragment {
             _ => {}
         }
     }
-    return Fragment(meta: meta, body: rest)
+    Fragment(meta: meta, body: rest)
 }
 
 /// Replaces the escaped source inside `<pre class="code gamma"><code>…</code></pre>` with its
@@ -98,7 +98,7 @@ pub highlight_fragment_code :: fn(body: string) -> string needs Alloc {
         rest = rest[inner_start + len..]
     }
     out.extend(rest);
-    return out.items
+    out.items
 }
 
 /// A rendered Markdown page together with what navigation needs to know about it.
@@ -114,9 +114,9 @@ pub Doc :: struct {
 /// The HTML title and meta description of the page.
 pub meta :: fn(doc: ^const Doc) -> Meta needs Alloc {
     description := markdown.truncate(doc.rendered.first_paragraph, 200);
-    return Meta(
+    Meta(
         title: str.format("{} · Gamma", doc.title),
-        description: if description.len is 0 { SITE_DESCRIPTION } else { description },
+        description: if description.len is 0 => SITE_DESCRIPTION else description,
         section: doc.target.section,
         layout: "doc",
     )
@@ -130,7 +130,7 @@ ordered :: fn(docs: []const Doc, index_src, prefix: string, by_name: bool) -> Li
     index := position_of(docs, index_src) or return order;
     order.push(index);
     if not by_name {
-        for target in docs[index].rendered.link_targets.items {
+        for target in docs[index].rendered.link_targets {
             if i? := position_of(docs, target) {
                 if target.starts_with(prefix) and not contains_index(order.items, i) { order.push(i) }
             }
@@ -142,29 +142,29 @@ ordered :: fn(docs: []const Doc, index_src, prefix: string, by_name: bool) -> Li
         if docs[i].src.starts_with(prefix) and not contains_index(order.items, i) { rest.push(i) }
     }
     // Insertion sort by path: the lists are short.
-    for i in 1..rest.items.len {
+    for i in 1..rest.len {
         j := i;
-        while j > 0 and docs[rest.items[j]].src < docs[rest.items[j - 1]].src {
-            tmp := rest.items[j];
-            rest.items[j] = rest.items[j - 1];
-            rest.items[j - 1] = tmp;
+        while j > 0 and docs[rest[j]].src < docs[rest[j - 1]].src {
+            tmp := rest[j];
+            rest[j] = rest[j - 1];
+            rest[j - 1] = tmp;
             j -= 1
         }
     }
     order.extend(rest.items);
-    return order
+    order
 }
 
 position_of :: fn(docs: []const Doc, src: string) -> ?usize {
     for i, d in enumerate(docs) {
         if d.src is src { return i }
     }
-    return null
+    null
 }
 
 contains_index :: fn(items: []const usize, i: usize) -> bool {
     for x in items { if x is i { return true } }
-    return false
+    false
 }
 
 /// The pages of the site's Markdown sections, with the sidebar orders of the guide and library.
@@ -174,21 +174,17 @@ pub Site :: struct {
     pub std: List(usize),
 }
 
-pub site :: fn(docs: []const Doc) -> Site needs Alloc {
-    return Site(
-        docs: docs,
-        guide: ordered(docs, "docs/guide/README.md", "docs/guide/", true),
-        std: ordered(docs, "docs/std/index.md", "docs/std/", false),
-    )
-}
+pub site :: fn(docs: []const Doc) -> Site needs Alloc => Site(
+    docs: docs,
+    guide: ordered(docs, "docs/guide/README.md", "docs/guide/", true),
+    std: ordered(docs, "docs/std/index.md", "docs/std/", false),
+)
 
 /// The name a page has in lists: the first heading, except for the two index pages.
-label :: fn(s: ^const Site, i: usize) -> string {
-    return match s.docs[i].src {
-        "docs/guide/README.md" => "Contents",
-        "docs/std/index.md" => "Overview",
-        _ => s.docs[i].title,
-    }
+label :: fn(s: ^const Site, i: usize) -> string => match s.docs[i].src {
+    "docs/guide/README.md" => "Contents",
+    "docs/std/index.md" => "Overview",
+    _ => s.docs[i].title,
 }
 
 /// The `<div class="doc">` body for page `i`.
@@ -196,7 +192,7 @@ pub doc_body :: fn(s: ^const Site, i: usize) -> string needs Alloc {
     doc := &s.docs[i];
     h2 := list(markdown.Heading);
     defer h2.deinit();
-    for h in doc.rendered.headings.items { if h.level is 2 { h2.push(h) } }
+    for h in doc.rendered.headings { if h.level is 2 { h2.push(h) } }
     aside := list(u8);
     match doc.target.section {
         "guide" => {
@@ -214,8 +210,8 @@ pub doc_body :: fn(s: ^const Site, i: usize) -> string needs Alloc {
     article.write("<article class=\"prose\">\n{}", doc.rendered.html);
     if doc.target.section is "guide" { article.extend(s.pager(i)) }
     article.extend("</article>\n");
-    if aside.items.len is 0 { return str.format("<div class=\"doc solo\">\n{}</div>\n", article.items) }
-    return str.format("<div class=\"doc\">\n<aside class=\"side\">\n{}</aside>\n{}</div>\n", aside.items, article.items)
+    if aside.len is 0 { return str.format("<div class=\"doc solo\">\n{}</div>\n", article.items) }
+    str.format("<div class=\"doc\">\n<aside class=\"side\">\n{}</aside>\n{}</div>\n", aside.items, article.items)
 }
 
 /// A `<nav class="chapters">` list of the pages in `order`, marking page `current`.
@@ -224,12 +220,12 @@ chapter_list :: fn(s: ^const Site, order: []const usize, current: usize, tag: st
     out := list(u8);
     out.write("<nav class=\"chapters\"><{}>\n", tag);
     for j in order {
-        here := if j is current { " class=\"here\"" } else { "" };
+        here := if j is current => " class=\"here\"" else "";
         href := links.relative(cur, s.docs[j].target.out);
         out.write("<li><a{} href=\"{}\">{}</a></li>\n", here, href, highlight.escape(s.label(j)))
     }
     out.write("</{}></nav>\n", tag);
-    return out.items
+    out.items
 }
 
 /// Previous/next links between guide pages.
@@ -245,10 +241,10 @@ pager :: fn(s: ^const Site, current: usize) -> string needs Alloc {
     if not found { return "" }
     out := list(u8);
     out.extend("<nav class=\"pager\">");
-    if pos > 0 { s.write_pager_link(&out, s.guide.items[pos - 1], current, "prev", "← ", "") }
-    if pos + 1 < s.guide.items.len { s.write_pager_link(&out, s.guide.items[pos + 1], current, "next", "", " →") }
+    if pos > 0 { s.write_pager_link(&out, s.guide[pos - 1], current, "prev", "← ", "") }
+    if pos + 1 < s.guide.len { s.write_pager_link(&out, s.guide[pos + 1], current, "next", "", " →") }
     out.extend("</nav>\n");
-    return out.items
+    out.items
 }
 
 write_pager_link :: fn(s: ^const Site, out: ^List(u8), j, current: usize, class, before, after: string) needs Alloc {
@@ -263,7 +259,7 @@ flat_toc :: fn(headings: []const markdown.Heading, min: usize) -> string needs A
     out.extend("<nav class=\"toc\"><ul>\n");
     for h in headings { out.write("<li><a href=\"#{}\">{}</a></li>\n", h.id, highlight.escape(h.text)) }
     out.extend("</ul></nav>\n");
-    return out.items
+    out.items
 }
 
 /// A two-level table of contents: `##` sections with their `###` subsections nested.
@@ -290,7 +286,7 @@ nested_toc :: fn(headings: []const markdown.Heading) -> string needs Alloc {
     if sub { out.extend("</ul>") }
     if open { out.extend("</li>\n") }
     out.extend("</ul></nav>\n");
-    return out.items
+    out.items
 }
 
 with_arena :: fn(body: fn() needs Alloc) needs Alloc {

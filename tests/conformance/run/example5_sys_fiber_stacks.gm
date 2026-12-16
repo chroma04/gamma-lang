@@ -15,15 +15,15 @@ checksum :: fn(c: Chunk) -> u32 {
     for i in 0..usize(c.len) {
         s = s *% 31 +% u32(c.data[i]) +% u32(scratch[i])
     }
-    return s
+    s
 }
 
 step :: fn(f: Frame, k: i64) -> Frame {
     tmp: [64]i64 = [64]i64(..k);
     g := f;
-    g.regs[usize(g.pc % 12)] += tmp[3];
+    g.regs[g.pc % 12] += tmp[3];
     g.pc += 1;
-    return g
+    g
 }
 
 advance :: fn(f: Frame, n: u32) -> Frame {
@@ -32,13 +32,13 @@ advance :: fn(f: Frame, n: u32) -> Frame {
     for i in 0..usize(n) {
         cur = step(cur, i64(big[i]) + i.to(i64))
     }
-    return cur
+    cur
 }
 
 make_chunk :: fn(seed: u8) -> Chunk {
     c := Chunk(data: [96]u8(..seed), len: 40);
     for i in 0..96 { c.data[i] = seed +% i.wrap(u8) }
-    return c
+    c
 }
 
 worker :: fn(rounds: u32) -> u32 needs Gen + Log {
@@ -49,7 +49,7 @@ worker :: fn(rounds: u32) -> u32 needs Gen + Log {
         f = Gen.emit(f);
         total = total +% Log.log(make_chunk(r.wrap(u8)))
     }
-    return total + f.regs[0].to(u32) + f.pc
+    total + f.regs[0].to(u32) + f.pc
 }
 
 // The fiber's entry: the Log handler is installed on the fiber, so its clause is part of the bound.
@@ -58,7 +58,7 @@ fiber_main :: fn(rounds: u32) -> u32 needs Gen {
     r := with (handler Log { log(c) => { calls += 1; checksum(c) + calls } }) {
         worker(rounds)
     };
-    return r + calls * 1000
+    r + calls * 1000
 }
 
 STACK :: @stack_size(fiber_main)
@@ -66,7 +66,7 @@ STACK :: @stack_size(fiber_main)
 sum_regs :: fn(f: Frame) -> i64 {
     s: i64 = 0;
     for v in f.regs { s += v }
-    return s
+    s
 }
 
 main :: fn() needs Out {

@@ -15,7 +15,7 @@ program_text :: fn(lines: []const string) -> string needs Alloc {
         text.extend(l);
         text.push('\n')
     }
-    return text.items
+    text.items
 }
 
 /// Whether `lines` is still a program on which the same configurations disagree with the
@@ -56,7 +56,7 @@ pub reduce_file :: fn(cfg: ^const runner.Config, file: string) needs Effects {
         changed := false;
         at: usize = 0;
         while at < lines.len {
-            end := if at + chunk < lines.len { at + chunk } else { lines.len };
+            end := if at + chunk < lines.len => at + chunk else lines.len;
             candidate := list(string);
             candidate.extend(lines[0..at]);
             candidate.extend(lines[end..]);
@@ -75,7 +75,7 @@ pub reduce_file :: fn(cfg: ^const runner.Config, file: string) needs Effects {
         }
     }
     ext := path.extension(file);
-    prefix := if ext.len > 0 { file[0..file.len - ext.len - 1] } else { file };
+    prefix := if ext.len > 0 => file[0..file.len - ext.len - 1] else file;
     out := str.format("{}.min.gm", prefix);
     fs.write_all(out, program_text(lines.items)) or e => {
         eprint("difftest: cannot write {}: {}\n", out, e);

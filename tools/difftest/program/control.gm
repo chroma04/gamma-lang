@@ -11,7 +11,7 @@ rng :: import "../rng"
 control_decls :: fn(g: ^const Gen, r: ^rng.Rng) -> string needs Alloc {
     s := list(u8);
     s.extend("Bin :: #bits(u8) struct { x: u3, y: bool, z: i4 }\n");
-    pad := if g.bf_pad > 0 { format(", _: u{}", g.bf_pad) } else { "" };
+    pad := if g.bf_pad > 0 => format(", _: u{}", g.bf_pad) else "";
     s.write("Bf :: #bits(u{}) struct {{ f: bool, a: u{}, n: Bin, b: i{}{} }}\n", g.bf_w, g.bf_a, g.bf_b, pad);
     s.write("bf_mix :: fn(m: Bf, k: u8) -> Bf {{\n    r := m;\n    r.a = r.a +% k.wrap(u{});\n    r.n.y = not r.n.y;\n    r.n.z = r.n.z ~ k.wrap(i4);\n    r.b = r.b -% k.wrap(i{});\n    return r\n}}\n", g.bf_a, g.bf_b);
     // Slices of `P`: a fold that depends on the order, and an update in place.
@@ -26,17 +26,17 @@ control_decls :: fn(g: ^const Gen, r: ^rng.Rng) -> string needs Alloc {
     d.d_block(1, 3);
     d.out.extend("    return acc\n}\n");
     s.extend(d.out.items);
-    return s.items
+    s.items
 }
 
 /// `e` of type `t` as a `u64`.
-to_u64 :: fn(t: It, e: string) -> string needs Alloc => if t.bits is 64 and not t.signed { e } else { format("{}.wrap(u64)", e) }
+to_u64 :: fn(t: It, e: string) -> string needs Alloc => if t.bits is 64 and not t.signed => e else format("{}.wrap(u64)", e)
 
 /// `e` of type `u8` as a `t`.
-from_u8 :: fn(t: It, e: string) -> string needs Alloc => if t.bits is 8 and not t.signed { e } else { format("{}.wrap({})", e, t.it_name()) }
+from_u8 :: fn(t: It, e: string) -> string needs Alloc => if t.bits is 8 and not t.signed => e else format("{}.wrap({})", e, t.it_name())
 
 /// `e` of type `src` wrapped to `to`.
-wrap_to :: fn(src: It, to: It, e: string) -> string needs Alloc => if src is to { e } else { format("{}.wrap({})", e, to.it_name()) }
+wrap_to :: fn(src: It, to: It, e: string) -> string needs Alloc => if src is to => e else format("{}.wrap({})", e, to.it_name())
 
 /// A loop of `dfr` that encloses the code being generated.
 DLoop :: struct {
@@ -70,19 +70,19 @@ d_key :: fn(s: ^Dfr) -> string needs Alloc {
         l := s.loops[s.r.below(s.loops.len)];
         e = format("({} +% {})", e, l.var)
     }
-    return e
+    e
 }
 
 /// A condition that holds for some keys.
 d_cond :: fn(s: ^Dfr) -> string needs Alloc {
     m := 2 + s.r.below(4);
-    return format("({} % {}) is {}", s.d_key(), m, s.r.below(m))
+    format("({} % {}) is {}", s.d_key(), m, s.r.below(m))
 }
 
 /// What a deferred statement records: an id, or a value read when it runs.
 d_record :: fn(s: ^Dfr, id: usize, mul: u32) -> string needs Alloc {
-    what := if s.r.chance(30) { "u64(acc)" } else { format("{}", id) };
-    return format("log^ = (log^ *% {}) +% {}", mul, what)
+    what := if s.r.chance(30) => "u64(acc)" else format("{}", id);
+    format("log^ = (log^ *% {}) +% {}", mul, what)
 }
 
 /// One statement of `dfr`.
@@ -166,7 +166,7 @@ d_loop :: fn(s: ^Dfr, level: usize, depth: usize, iter: bool) needs Alloc {
     s.out = saved;
     l := s.loops[n];
     s.loops.truncate(n);
-    head := if l.used { format("{}: ", label) } else { "" };
+    head := if l.used => format("{}: ", label) else "";
     count := 1 + s.r.below(4);
     if iter {
         t := format("t{}", u);
@@ -199,9 +199,9 @@ bf_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
     if (d is 0 or r < 3) and vars.len > 0 { return g.pick_name(vars) }
     if d is 0 { return format("Bf(..{}{})", g.rng.below(256), g.bf_it().it_name()) }
     d1 := d - 1;
-    return match r {
+    match r {
         3 => {
-            if c? := g.call(.Bf, d1) { c } else { g.bf_expr(0) }
+            g.call(.Bf, d1) or g.bf_expr(0)
         }
         4 => {
             u := g.int_expr(g.bf_it(), d1);
@@ -243,47 +243,45 @@ bf_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
 small_int :: fn(g: ^Gen, bits: u32, signed: bool, d: u32) -> string needs Alloc {
     t := g.any_int();
     e := g.int_expr(t, d);
-    return format("{}.wrap({}{})", e, if signed { "i" } else { "u" }, bits)
+    format("{}.wrap({}{})", e, if signed => "i" else "u", bits)
 }
 
 /// An integer expression of type `t` from the area.
-control_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
-    return match g.rng.below(6) {
-        0 => {
-            e := g.bf_expr(d);
-            w := g.bf_it();
-            g.conv(w, t, format("{}({})", w.it_name(), e))
-        }
-        1 => {
-            e := g.bf_expr(d);
-            w := g.bf_it();
-            g.conv(w, t, format("{}.bits({})", e, w.it_name()))
-        }
-        2 => {
-            e := g.bf_expr(d);
-            g.conv(U64, t, format("u64({}.a)", e))
-        }
-        3 => {
-            e := g.bf_expr(d);
-            f := if g.rng.chance(50) { ".b" } else { ".n.z" };
-            g.conv(I64, t, format("i64({}{})", e, f))
-        }
-        _ => {
-            // A slice of a struct array: ends that are in bounds.
-            n := 1 + g.rng.below(4);
-            ps := list(string);
-            for _ in 0..n { ps.push(g.pt_expr(d)) }
-            lo := g.rng.below(n + 1);
-            hi := lo + g.rng.below(n + 1 - lo);
-            g.conv(U64, t, format("ps_sum([{}]P({})[{}..{}])", n, join(ps.items, ", "), lo, hi))
-        }
+control_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc => match g.rng.below(6) {
+    0 => {
+        e := g.bf_expr(d);
+        w := g.bf_it();
+        g.conv(w, t, format("{}({})", w.it_name(), e))
+    }
+    1 => {
+        e := g.bf_expr(d);
+        w := g.bf_it();
+        g.conv(w, t, format("{}.bits({})", e, w.it_name()))
+    }
+    2 => {
+        e := g.bf_expr(d);
+        g.conv(U64, t, format("u64({}.a)", e))
+    }
+    3 => {
+        e := g.bf_expr(d);
+        f := if g.rng.chance(50) => ".b" else ".n.z";
+        g.conv(I64, t, format("i64({}{})", e, f))
+    }
+    _ => {
+        // A slice of a struct array: ends that are in bounds.
+        n := 1 + g.rng.below(4);
+        ps := list(string);
+        for _ in 0..n { ps.push(g.pt_expr(d)) }
+        lo := g.rng.below(n + 1);
+        hi := lo + g.rng.below(n + 1 - lo);
+        g.conv(U64, t, format("ps_sum([{}]P({})[{}..{}])", n, join(ps.items, ", "), lo, hi))
     }
 }
 
 /// A `bool` expression from the area.
 control_bool :: fn(g: ^Gen, d: u32) -> string needs Alloc {
     a := g.bf_expr(d);
-    return match g.rng.below(4) {
+    match g.rng.below(4) {
         0 => format("{}.f", a),
         1 => format("{}.n.y", a),
         2 => {

@@ -7,7 +7,7 @@ E :: enum { Bad(i32) }
 
 check :: fn(n: i32) -> E!i32 {
     if n > 2 { return !.Bad(n) }
-    return n
+    n
 }
 
 // Runs a body that emits values, printing each; the body's own flow decides how it ends.
@@ -35,7 +35,7 @@ from_body :: fn(limit: i32) -> E!i32 needs Out {
         i
     };
     print("  seen {}, value {}\n", seen, r);
-    return r
+    r
 }
 
 // `break` and `continue` from a fiber body to a loop of the driver.
@@ -83,12 +83,10 @@ nested :: fn() -> i32 needs Out {
         }
         Gen.emit(100)
     }
-    return sum
+    sum
 }
 
-arr :: fn(k: i32) -> [4]i32 {
-    return [_]i32(k, k + 1, k + 2, k + 3)
-}
+arr :: fn(k: i32) -> [4]i32 => [_]i32(k, k + 1, k + 2, k + 3)
 
 main :: fn() needs Out {
     print("{}\n", from_body(1));

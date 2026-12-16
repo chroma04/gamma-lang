@@ -24,9 +24,8 @@ pub deinit :: fn(r: ^Reply) {
 }
 
 /// Sends a `GET` request for the absolute `http` URL `target` and reads the reply.
-pub get :: fn(target: string, limits: Limits = Limits()) -> Error!Reply needs Alloc + Net {
-    return request("GET", target, empty_slice(Header), empty_slice(u8), limits)
-}
+pub get :: fn(target: string, limits: Limits = Limits()) -> Error!Reply needs Alloc + Net =>
+    request("GET", target, empty_slice(Header), empty_slice(u8), limits)
 
 /// Sends a request with the `method`, header fields and body given to the absolute `http`
 /// URL `target`, and reads the reply. The library adds `Host`, `Connection: close` and,
@@ -41,7 +40,7 @@ pub request :: fn(method: string, target: string, headers: []const Header, body:
     s := Net.connect(host, port) or e => return !.Io(e);
     defer Net.close(s);
     try send_request(s, method, u, headers, body);
-    return read_reply(s, method, limits)
+    read_reply(s, method, limits)
 }
 
 /// Writes a request to an open connection: the first half of `request`, for connections
@@ -51,7 +50,7 @@ pub send_request :: fn(s: net.Socket, method: string, u: url.Url, headers: []con
     defer out.deinit();
     out.extend(method);
     out.push(' ');
-    out.extend(if u.path.len is 0 { "/" } else { u.path });
+    out.extend(if u.path.len is 0 => "/" else u.path);
     if q? := u.query {
         out.push('?');
         out.extend(q)
@@ -71,8 +70,7 @@ pub send_request :: fn(s: net.Socket, method: string, u: url.Url, headers: []con
     }
     out.extend("\r\n");
     out.extend(body);
-    net.send_all(s, out.items) or e => return !.Io(e);
-    return
+    net.send_all(s, out.items) or e => return !.Io(e)
 }
 
 /// Reads the reply to a request sent on `s` with `send_request`: the second half of
@@ -96,10 +94,10 @@ pub read_reply :: fn(s: net.Socket, method: string, limits: Limits = Limits()) -
             continue
         }
         headers := Headers(items: h.fields.items);
-        how := if method is "HEAD" or status is 204 or status is 304 { Framing.None } else { try framing(headers, .UntilClose, limits.body) };
+        how := if method is "HEAD" or status is 204 or status is 304 => Framing.None else try framing(headers, .UntilClose, limits.body);
         content := list(u8);
         errdefer content.deinit();
         try body_of(s, &h, how, limits.body, &content);
-        return Reply(status: status, reason: if line.len > 13 { line[13..] } else { "" }, headers: headers, body: content.items, head: h, content: content)
+        return Reply(status: status, reason: if line.len > 13 => line[13..] else "", headers: headers, body: content.items, head: h, content: content)
     }
 }

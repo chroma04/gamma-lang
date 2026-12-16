@@ -20,7 +20,7 @@ largest :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
     for x in xs {
         if x > best { best = x }
     }
-    return best
+    best
 }
 ```
 
@@ -92,11 +92,11 @@ Several constraints are separated by commas: `where Num(T), Plain(T)`.
 sum_all :: fn(T: type, xs: []const T) -> T where Num(T) {
     total: T = 0;                  // an untyped literal at T: granted by Num
     for x in xs { total += x }
-    return total
+    total
 }
 
 first_or :: fn(T: type, xs: []const T, fallback: T) -> T {
-    return xs.first() or fallback    // needs no constraint: it only copies
+    xs.first() or fallback           // needs no constraint: it only copies
 }
 ```
 
@@ -112,11 +112,11 @@ count_if :: fn(T: type, xs: []const T, pred: fn(T) -> bool) -> usize {
     for x in xs {
         if pred(x) { n += 1 }
     }
-    return n
+    n
 }
 
 passing :: fn(scores: []const u32, cutoff: u32) -> usize {
-    return count_if(scores, fn(s) => s >= cutoff)     // captures `cutoff`
+    count_if(scores, fn(s) => s >= cutoff)            // captures `cutoff`
 }
 ```
 
@@ -148,21 +148,19 @@ Stack :: struct(T: type, N: usize) {
     len: usize = 0,
 }
 
-stack :: fn(T: type, const N: usize) -> Stack(T, N) where Plain(T) {
-    return Stack(T, N)(items: ---)
-}
+stack :: fn(T: type, const N: usize) -> Stack(T, N) where Plain(T) => Stack(T, N)(items: ---)
 
 push :: fn(T: type, const N: usize, s: ^Stack(T, N), x: T) -> bool {
     if s.len is N { return false }
     s.items[s.len] = x;
     s.len += 1;
-    return true
+    true
 }
 
 pop :: fn(T: type, const N: usize, s: ^Stack(T, N)) -> ?T {
     if s.len is 0 { return null }
     s.len -= 1;
-    return s.items[s.len]
+    s.items[s.len]
 }
 
 stack_demo :: fn() needs Out {
@@ -226,12 +224,12 @@ describe :: fn(e: Either(i32, string)) -> string => match e {
 ```gamma
 hm :: import "std/collections/hash_map"
 
-lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' { c + 32 } else { c }
+lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' => c + 32 else c
 
 fold_hash :: fn(key: ^const string, seed: u64) -> u64 {
     h := seed;
     for b in bytes(key^) { h = (h ~ u64(lower(b))) *% 1099511628211 }
-    return h
+    h
 }
 
 fold_eq :: fn(a, b: ^const string) -> bool {
@@ -239,14 +237,13 @@ fold_eq :: fn(a, b: ^const string) -> bool {
     for i in 0..a^.len {
         if lower(a^[i]) is not lower(b^[i]) { return false }
     }
-    return true
+    true
 }
 
 case_insensitive_demo :: fn() needs Alloc {
     names := hm.hash_map_with(K: string, u32, hash: fold_hash, eq: fold_eq);
     defer names.deinit();
-    names.put("Ada", 1);
-    return
+    names.put("Ada", 1)
 }
 ```
 
@@ -283,9 +280,7 @@ bad_sum :: fn(T: type, xs: []const T) -> u32 needs Yield(T) {
 A parameter declared `E: effects` stands for a whole set of effects. Written as a term of an effect set, it adds all of those effects, so a function can pass on whatever its callback performs:
 
 ```gamma
-apply :: fn(E: effects, f: ^fn(x: i32) -> i32 needs E, x: i32) -> i32 needs E {
-    return f(x)
-}
+apply :: fn(E: effects, f: ^fn(x: i32) -> i32 needs E, x: i32) -> i32 needs E => f(x)
 ```
 
 `E` is inferable here (the type of `f` mentions it), so, like a type parameter, it is never positional. It is usually inferred from the argument (`apply(noisy, 4)` with `noisy :: fn(x: i32) -> i32 needs Out` gives `E = Out`, so that call performs `Out`). To give it, write it by name, as an effect set without `needs` (`apply(E: Out + Alloc, noisy, 4)`) or a single effect (`apply(E: Out, noisy, 4)`), and an `E` that is neither given nor inferred is empty. Generic types, effects and handlers take such parameters too, which is what lets a *stored* function pointer be polymorphic in its effects:
@@ -376,7 +371,7 @@ dot :: fn(T: type, ring: Ring(T), xs, ys: []const T) -> T {
     for i in 0..xs.len {
         acc = ring.add(acc, ring.mul(xs[i], ys[i]))
     }
-    return acc
+    acc
 }
 
 use_dot :: fn(xs, ys: []const i32) -> i32 => dot(SAT_RING, xs, ys)

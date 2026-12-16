@@ -19,7 +19,7 @@ Bad :: enum { Empty }
 
 parse :: fn(s: string) -> Bad!u32 {
     if s.len is 0 { return !.Empty }
-    return s.len.to(u32)
+    s.len.to(u32)
 }
 
 bump :: fn(p: ^i32) { p^ += 10 }
@@ -38,19 +38,19 @@ mixed :: fn(n: u32) -> u32 needs Out {
     base: u32 = 5;
     outer :: fn(a: u32) -> u32 {
         inner :: fn(b: u32) -> u32 => b + base;
-        return inner(a) * 2
+        inner(a) * 2
     };
     (q, r) := (n / 3, n % 3);
     pt := Pt(x: 1, y: 2);
     pt.y += q.to(i32);
     z: i32 = 7;
     bump(&z);
-    tag: u32 = if v! := parse("abc") { v } else e => 0;
-    bad: u32 = parse("") or e => 99;
+    tag: u32 = parse("abc") or 0;
+    bad: u32 = parse("") or 99;
     defer print("deferred plain={} r={}\n", plain, r);
     print("seen={} outer={} pt=({},{}) z={} tag={} bad={}\n",
         seen, outer(n), pt.x, pt.y, z, tag, bad);
-    return seen + plain + q + r
+    seen + plain + q + r
 }
 
 main :: fn() needs Out {

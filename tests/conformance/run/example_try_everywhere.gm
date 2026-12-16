@@ -7,22 +7,20 @@ Visit :: effect {
 check :: fn(n: u32) -> Err1!u32 {
     if n > 100 { return !.Worse }
     if n is 13 { return !.Bad(n) }
-    return n * 2
+    n * 2
 }
 
 sum_with :: fn(xs: []const u32, f: fn(u32) -> Err1!u32) -> Err1!u32 {
     total: u32 = 0;
     for x in xs { total += try f(x) }
-    return total
+    total
 }
 
 // `try` inside a function literal returns from the literal
-fwd :: fn(xs: []const u32) -> Err1!u32 {
-    return sum_with(xs, fn(n) -> Err1!u32 {
-        v := try check(n);
-        return v + 1
-    })
-}
+fwd :: fn(xs: []const u32) -> Err1!u32 => sum_with(xs, fn(n) -> Err1!u32 {
+    v := try check(n);
+    v + 1
+})
 
 // `try` inside a handler clause returns from the enclosing function
 run :: fn(xs: []const u32) -> Err1!u32 needs Out {
@@ -37,18 +35,18 @@ run :: fn(xs: []const u32) -> Err1!u32 needs Out {
     with h {
         for x in xs { _ = Visit.visit(x) }
     }
-    return total
+    total
 }
 
 opt_chain :: fn(a, b: ?u32) -> ?u32 {
     x := try a;
     y := try b;
-    return x + y
+    x + y
 }
 
 nested_try :: fn(xs: []const u32) -> Err1!u32 {
     r := try check(try check(xs[0]));
-    return r
+    r
 }
 
 main :: fn() needs Out {

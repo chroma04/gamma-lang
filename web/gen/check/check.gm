@@ -9,7 +9,7 @@ str :: import "std/str"
 pub walk :: fn(dir: string) -> List(string) needs Alloc + Fs {
     files := list(string);
     collect(dir, "", &files);
-    return files
+    files
 }
 
 collect :: fn(root, rel: string, files: ^List(string)) needs Alloc + Fs {
@@ -23,7 +23,7 @@ collect :: fn(root, rel: string, files: ^List(string)) needs Alloc + Fs {
         names.push(copy)
     }
     names.items.sort();
-    for name in names.items {
+    for name in names {
         child := join(rel, name);
         info := Fs.stat(join(root, child)) or continue;
         if info.kind is .Dir {
@@ -39,7 +39,7 @@ pub join :: fn(dir, name: string) -> string needs Alloc {
     if dir.len is 0 { return name }
     if name.len is 0 { return dir }
     if dir.ends_with("/") { return str.format("{}{}", dir, name) }
-    return str.format("{}/{}", dir, name)
+    str.format("{}/{}", dir, name)
 }
 
 /// The values of attribute `name` (as in `name="…"`) in an HTML text.
@@ -54,7 +54,7 @@ attr_values :: fn(html, name: string) -> List(string) needs Alloc {
             rest = rest[end..]
         }
     }
-    return values
+    values
 }
 
 /// Normalizes `a/b/../c` without touching the file system; `null` if it climbs above the start.
@@ -69,13 +69,13 @@ normalize :: fn(path: string) -> ?string needs Alloc {
             parts.push(seg)
         }
     }
-    return str.join(parts.items, "/")
+    str.join(parts.items, "/")
 }
 
 /// The directory part of a `/`-separated path.
 dir_of :: fn(path: string) -> string {
     i := str.rfind(path, "/") or return "";
-    return path[0..i]
+    path[0..i]
 }
 
 /// The ids and names a page defines, which links may point to.
@@ -89,10 +89,10 @@ pub check_site :: fn(out: string) -> List(string) needs Alloc + Fs {
     problems := list(string);
     cache := list(Anchors);
     all := walk(out);
-    for page in all.items {
+    for page in all {
         if not page.ends_with(".html") { continue }
         html := read_text(join(out, page));
-        for href_raw in attr_values(html, "href").items {
+        for href_raw in attr_values(html, "href") {
             href: string = str.replace_alloc(href_raw, "&amp;", "&");
             if href.len is 0 or href.starts_with("//") { continue }
             head_end := 0;
@@ -129,37 +129,37 @@ pub check_site :: fn(out: string) -> List(string) needs Alloc + Fs {
             }
         }
     }
-    return problems
+    problems
 }
 
 /// The ids and names defined by the page `target` (cached).
 anchors_of :: fn(cache: ^List(Anchors), out, target: string) -> []const string needs Alloc + Fs {
-    for a in cache.items { if a.path is target { return a.ids.items } }
+    for a in cache { if a.path is target { return a.ids.items } }
     text := read_text(join(out, target));
     ids := attr_values(text, "id");
     ids.extend(attr_values(text, "name").items);
     cache.push(Anchors(path: target, ids: ids));
-    return ids.items
+    ids.items
 }
 
 contains :: fn(items: []const string, s: string) -> bool {
     for x in items { if x is s { return true } }
-    return false
+    false
 }
 
 read_text :: fn(path: string) -> string needs Alloc + Fs {
     data := fs.read_all(path) or return "";
-    return data
+    data
 }
 
 is_dir :: fn(path: string) -> bool needs Fs {
     info := Fs.stat(path) or return false;
-    return info.kind is .Dir
+    info.kind is .Dir
 }
 
 is_file :: fn(path: string) -> bool needs Fs {
     info := Fs.stat(path) or return false;
-    return info.kind is .File
+    info.kind is .File
 }
 
 with_arena :: fn(body: fn() needs Alloc + Fs) needs Alloc + Fs {
@@ -176,9 +176,9 @@ test "finds broken links" {
         page :: "<h2 id=\"x\"></h2><a href=\"../index.html\">up</a> <a href=\"#x\">self</a>";
         ok(fs.write_all("site/a/p.html", page));
         problems := check_site("site");
-        expect_eq(problems.items.len, 2);
-        expect(str.contains(problems.items[0], "nope"));
-        expect(str.contains(problems.items[1], "gone.html"))
+        expect_eq(problems.len, 2);
+        expect(str.contains(problems[0], "nope"));
+        expect(str.contains(problems[1], "gone.html"))
     })
 }
 
@@ -189,9 +189,9 @@ test "walk lists files in path order" {
         ok(fs.write_all("w/a.txt", ""));
         ok(fs.write_all("w/b", ""));
         files := walk("w");
-        expect_eq(files.items.len, 3);
-        expect_eq(files.items[0], "a/x");
-        expect_eq(files.items[1], "a.txt");
-        expect_eq(files.items[2], "b")
+        expect_eq(files.len, 3);
+        expect_eq(files[0], "a/x");
+        expect_eq(files[1], "a.txt");
+        expect_eq(files[2], "b")
     })
 }

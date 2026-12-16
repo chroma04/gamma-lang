@@ -27,11 +27,11 @@ Line breaks do not matter, so `else` may also start a line of its own, but the `
 An `if` produces a value, so the C ternary operator is not needed. Every branch must have the same type, and an `if` without an `else` has type `()`:
 
 ```gamma
-sign :: fn(x: i32) -> i32 => if x < 0 { -1 } else if x > 0 { 1 } else { 0 }
+sign :: fn(x: i32) -> i32 => if x < 0 => -1 else if x > 0 => 1 else 0
 
 shout :: fn(loud: bool) -> string {
-    greeting := if loud { "HELLO" } else { "hello" };
-    return greeting
+    greeting := if loud => "HELLO" else "hello";
+    greeting
 }
 ```
 
@@ -44,7 +44,7 @@ The most important form of `if` replaces C's "test for NULL, then use" pattern. 
 ```gamma
 lookup :: fn(id: u32) -> ?string {
     if id is 1 { return "ada" }
-    return null
+    null
 }
 
 greet :: fn(id: u32) needs Out {
@@ -67,7 +67,7 @@ Shape :: enum {
 
 radius_of :: fn(s: Shape) -> f32 {
     if .Circle(r) := s { return r }
-    return 0
+    0
 }
 ```
 
@@ -91,7 +91,7 @@ ParseError :: enum { Empty, BadDigit }
 
 digit_value :: fn(c: u8) -> ParseError!u8 {
     if c in '0'..='9' { return c - '0' }
-    return !.BadDigit
+    !.BadDigit
 }
 
 show :: fn(c: u8) needs Out {
@@ -132,7 +132,7 @@ collatz_steps :: fn(start: u64) -> u32 {
         }
         steps += 1
     }
-    return steps
+    steps
 }
 ```
 
@@ -144,7 +144,7 @@ sum_all :: fn(first: ?u32, rest: []const u32) -> u32 {
     if f? := first { total += f }
     cur := rest.cursor();
     while x? := cur.next() { total += x }
-    return total
+    total
 }
 ```
 
@@ -196,7 +196,7 @@ first_zero_row :: fn(grid: [4][4]u8) -> ?usize {
             }
         }
     }
-    return found
+    found
 }
 ```
 
@@ -208,7 +208,7 @@ Labels sit in front of `while`, `for` and `with` and nothing else. Labels share 
 E :: effect { fail: esc() -> never }
 
 first_pair :: fn(xs: []const i32, target: i32) -> i32 {
-    return found: with (handler E { fail() => break -1 }) {
+    found: with (handler E { fail() => break -1 }) {
         for a in xs {
             for b in xs {
                 if a + b is target { break found a * b }
@@ -354,7 +354,7 @@ copy_into :: fn(src: []const u8) -> usize needs Alloc {
     n := src.len;
     if n > buf.len { n = buf.len }
     buf[0..n].copy_from(src[0..n]);
-    return n
+    n
 }
 ```
 
@@ -367,7 +367,7 @@ make_pair :: fn() -> struct { a: []u8, b: []u8 } needs Alloc {
     first := make(u8, 64);
     errdefer free(first);             // only if we fail after this point
     second := make(u8, 64);       // if this fails, `first` is freed
-    return (first, second)
+    (first, second)
 }
 ```
 

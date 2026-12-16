@@ -4,14 +4,13 @@ Matrix :: struct(T: type, R: usize, C: usize) {
     cells: [R][C]T,
 }
 
-zero_matrix :: fn(T: type, const R, C: usize) -> Matrix(T, R, C) where Num(T) {
-    return Matrix(T, R, C)(cells: [R][C]T(..[C]T(..0)))
-}
+zero_matrix :: fn(T: type, const R, C: usize) -> Matrix(T, R, C) where Num(T) =>
+    Matrix(T, R, C)(cells: [R][C]T(..[C]T(..0)))
 
 identity :: fn(T: type, const N: usize) -> Matrix(T, N, N) where Num(T) {
     m := zero_matrix(T, N, N);
     for i in 0..N { m.cells[i][i] = 1 }
-    return m
+    m
 }
 
 // Dimensions are checked by the type system: (R x K) * (K x C) = (R x C).
@@ -24,7 +23,7 @@ mul :: fn(T: type, const R, K, C: usize, a: Matrix(T, R, K), b: Matrix(T, K, C))
             out.cells[i][j] = acc
         }
     }
-    return out
+    out
 }
 
 transpose :: fn(T: type, const R, C: usize, a: Matrix(T, R, C)) -> Matrix(T, C, R) where Num(T) {
@@ -32,13 +31,13 @@ transpose :: fn(T: type, const R, C: usize, a: Matrix(T, R, C)) -> Matrix(T, C, 
     for i in 0..R {
         for j in 0..C { out.cells[j][i] = a.cells[i][j] }
     }
-    return out
+    out
 }
 
 trace :: fn(T: type, const N: usize, a: Matrix(T, N, N)) -> T where Num(T) {
     t: T = 0;
     for i in 0..N { t += a.cells[i][i] }
-    return t
+    t
 }
 
 power :: fn(T: type, const N: usize, a: Matrix(T, N, N), e: u32) -> Matrix(T, N, N) where Num(T) {
@@ -50,7 +49,7 @@ power :: fn(T: type, const N: usize, a: Matrix(T, N, N), e: u32) -> Matrix(T, N,
         base = mul(base, base);
         n >>= 1
     }
-    return result
+    result
 }
 
 show :: fn(T: type, const R, C: usize, a: Matrix(T, R, C)) needs Out {
@@ -82,7 +81,7 @@ sieve :: fn() -> [SIEVE_LIMIT]bool {
         }
         i += 1
     }
-    return composite
+    composite
 }
 
 COMPOSITE :: sieve()
@@ -90,7 +89,7 @@ COMPOSITE :: sieve()
 count_primes :: fn(flags: [SIEVE_LIMIT]bool) -> u32 {
     n: u32 = 0;
     for f in flags { if not f { n += 1 } }
-    return n
+    n
 }
 
 PRIME_COUNT :: count_primes(COMPOSITE)
@@ -100,10 +99,10 @@ pascal :: fn(const N: usize) -> [N][N]u64 {
     for i in 0..N {
         t[i][0] = 1;
         for j in 1..=i {
-            t[i][j] = t[i - 1][j - 1] + (if j < i { t[i - 1][j] } else { 0 })
+            t[i][j] = t[i - 1][j - 1] + (if j < i => t[i - 1][j] else 0)
         }
     }
-    return t
+    t
 }
 
 PASCAL :: pascal(12)
@@ -113,11 +112,11 @@ crc_table :: fn(poly: u32) -> [256]u32 {
     for n in 0..256 {
         c := n.to(u32);
         for _ in 0..8 {
-            c = if c & 1 is 1 { (c >> 1) ~ poly } else { c >> 1 }
+            c = if c & 1 is 1 => (c >> 1) ~ poly else c >> 1
         }
         table[n] = c
     }
-    return table
+    table
 }
 
 CRC :: crc_table(0xEDB88320)
@@ -127,7 +126,7 @@ crc32 :: fn(data: string) -> u32 {
     for b in bytes(data) {
         crc = (crc >> 8) ~ CRC[((crc ~ u32(b)) & 0xFF).wrap(usize)]
     }
-    return crc ~ 0xFFFFFFFF
+    crc ~ 0xFFFFFFFF
 }
 
 @static_assert(PRIME_COUNT is 25, "there are 25 primes below 100")

@@ -1,7 +1,6 @@
 // while, for, labels, break and continue, if as an expression.
-classify :: fn(n: i32) -> string {
-    return if n < 0 { "negative" } else if n is 0 { "zero" } else { "positive" }
-}
+classify :: fn(n: i32) -> string =>
+    if n < 0 => "negative" else if n is 0 => "zero" else "positive"
 
 main :: fn() needs Out {
     i := 0;

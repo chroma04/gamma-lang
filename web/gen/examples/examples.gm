@@ -30,7 +30,7 @@ parse_list :: fn(text: string) -> List(Entry) needs Alloc {
         if more? := str.split_once(rest, "|") { title = more.before }
         entries.push(Entry(path: str.trim(first.before), title: str.trim(title)))
     }
-    return entries
+    entries
 }
 
 /// Appends `s` as a JSON string, with `</` written as `<\/` so the text is safe in a script.
@@ -82,7 +82,7 @@ to_js :: fn(examples: []const Example) -> string needs Alloc {
         out.push('}')
     }
     out.extend("\n];\n");
-    return out.items
+    out.items
 }
 
 /// The reason an example list could not be built.
@@ -95,25 +95,25 @@ pub build :: fn(root: string) -> BuildError!string needs Alloc + Fs {
     list_path := join(root, "web/examples/list.txt");
     text := read_or_empty(list_path);
     examples := list(Example);
-    for entry in parse_list(text).items {
+    for entry in parse_list(text) {
         source := fs.read_all(join(root, entry.path)) or return !.Missing(entry.path);
         file := entry.path;
         if slash? := str.rfind(file, "/") { file = file[slash + 1..] }
         examples.push(Example(title: entry.title, file: file, source: source))
     }
-    return to_js(examples.items)
+    to_js(examples.items)
 }
 
 /// The contents of the file, or nothing if it cannot be read.
 read_or_empty :: fn(path: string) -> string needs Alloc + Fs {
     data := fs.read_all(path) or return "";
-    return data
+    data
 }
 
 join :: fn(dir, name: string) -> string needs Alloc {
     if dir.len is 0 { return name }
     if dir.ends_with("/") { return str.format("{}{}", dir, name) }
-    return str.format("{}/{}", dir, name)
+    str.format("{}/{}", dir, name)
 }
 
 with_arena :: fn(body: fn() needs Alloc) needs Alloc {
@@ -125,11 +125,11 @@ with_arena :: fn(body: fn() needs Alloc) needs Alloc {
 test "list parsing" {
     with_arena(fn() {
         l := parse_list("# c\n\nexamples/a.gm | Hello | exit 1\n  examples/b.gm|B  \nbad line\n");
-        expect_eq(l.items.len, 2);
-        expect_eq(l.items[0].path, "examples/a.gm");
-        expect_eq(l.items[0].title, "Hello");
-        expect_eq(l.items[1].path, "examples/b.gm");
-        expect_eq(l.items[1].title, "B")
+        expect_eq(l.len, 2);
+        expect_eq(l[0].path, "examples/a.gm");
+        expect_eq(l[0].title, "Hello");
+        expect_eq(l[1].path, "examples/b.gm");
+        expect_eq(l[1].title, "B")
     })
 }
 

@@ -7,7 +7,7 @@ process :: import "std/process"
 fs :: import "std/fs"
 time :: import "std/time"
 
-hex :: fn(b: u8) -> u8 => if b < 10 { '0' + b } else { 'a' + b - 10 }
+hex :: fn(b: u8) -> u8 => if b < 10 => '0' + b else 'a' + b - 10
 
 Job :: struct {
     file: fs.File,

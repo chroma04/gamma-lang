@@ -5,7 +5,7 @@
 dot :: fn(a, b: [4]f64) -> f64 {
     s := 0.0;
     for i in 0..4 { s += a[i] * b[i] }
-    return s
+    s
 }
 
 #deprecated("use `dot`")

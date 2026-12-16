@@ -32,10 +32,10 @@ Report :: struct {
 /// Prints the line for `t`; below it, a failure's detail (its output and the reason)
 /// and, with `--show-output`, the output of a case that passed, indented.
 record :: fn(r: ^Report, t: sema.TestCase, f: Finished) needs Alloc + Out {
-    word := if r.bench { "bench" } else { "test" };
+    word := if r.bench => "bench" else "test";
     name := str.format("\"{}\"", t.name);
     if m? := t.module { name = str.format("\"{}\" in {}", t.name, m) }
-    took: string = if r.time and not r.bench { str.format(" ({})", fmt_duration(f.elapsed)) } else { "" };
+    took: string = if r.time and not r.bench => str.format(" ({})", fmt_duration(f.elapsed)) else "";
     shown := "";
     if detail? := f.failure {
         r.failed += 1;
@@ -72,7 +72,7 @@ finish :: fn(r: ^const Report) -> u8 needs Alloc + Clock + Out {
     };
     if r.time { line = str.format("{} (finished in {})", line, fmt_duration(Clock.now().ns - r.started)) }
     print("{}\n", line);
-    return if r.failed is 0 { 0 } else { 1 }
+    if r.failed is 0 => 0 else 1
 }
 
 /// A duration for a report: `850µs`, `12.3ms`, `1.52s`.
@@ -80,7 +80,7 @@ fmt_duration :: fn(ns: u64) -> string needs Alloc {
     us := ns.to(f64) / 1e3;
     if us < 1000.0 { return str.format("{}µs", math.round(us).sat(u64)) }
     if us < 1e6 { return str.format("{:.1}ms", us / 1e3) }
-    return str.format("{:.2}s", us / 1e6)
+    str.format("{:.2}s", us / 1e6)
 }
 
 /// A time per run in nanoseconds, with a unit that keeps the number short.
@@ -88,14 +88,14 @@ fmt_per_run :: fn(ns: f64) -> string needs Alloc {
     if ns < 1e3 { return str.format("{:.2} ns/run", ns) }
     if ns < 1e6 { return str.format("{:.3} µs/run", ns / 1e3) }
     if ns < 1e9 { return str.format("{:.3} ms/run", ns / 1e6) }
-    return str.format("{:.3} s/run", ns / 1e9)
+    str.format("{:.3} s/run", ns / 1e9)
 }
 
 /// A number as a test report reads it: the syntax of
 /// `str.parse_float`, but without the `_` separators.
 parse_number :: fn(text: string) -> ?f64 {
     if str.contains(text, "_") { return null }
-    return str.parse_float(f64, text) or null
+    str.parse_float(f64, text) or null
 }
 
 /// The summary of what a benchmark measured, and the rest of its output: the last line that
@@ -131,7 +131,7 @@ summarize :: fn(output: string) -> ?struct { line: string, rest: string } needs 
     squares: f64 = 0.0;
     for x in per_run { squares += (x - mean) * (x - mean) }
     var := squares / n;
-    rel: f64 = if mean > 0.0 { math.sqrt(var) / mean * 100.0 } else { 0.0 };
+    rel: f64 = if mean > 0.0 => math.sqrt(var) / mean * 100.0 else 0.0;
     summary := str.format("{} (± {:.1}%, {} samples of {} runs)", fmt_per_run(mean), rel, samples, n_iters.sat(u64));
     // What the benchmark itself wrote precedes the line; the line ends the output.
     rest := output[line_end..];
@@ -139,7 +139,7 @@ summarize :: fn(output: string) -> ?struct { line: string, rest: string } needs 
     if before.len > 0 { return (line: summary, rest: before) }
     skip: usize = 0;
     while skip < rest.len and rest[skip] is '\n' { skip += 1 }
-    return (line: summary, rest: rest[skip..])
+    (line: summary, rest: rest[skip..])
 }
 
 test "durations and rates" {

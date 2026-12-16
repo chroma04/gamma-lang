@@ -23,7 +23,7 @@ complement_table :: fn() -> [256]u8 {
         t[pairs[i] + ('a' - 'A')] = pairs[i + 1];
         i += 2
     }
-    return t
+    t
 }
 
 /// A part of one sequence's output: the output lines `first..last` of the reverse
@@ -66,7 +66,7 @@ lut_half :: fn(base: u8) -> V16 {
         code := base + k.wrap(u8);
         if code >= 1 and code <= 26 { t[k] = COMPLEMENT[64 + usize(code)] }
     }
-    return V16(t)
+    V16(t)
 }
 
 /// Reverses and complements 16 ASCII base bytes in parallel using `swizzle`.
@@ -74,7 +74,7 @@ lut_half :: fn(base: u8) -> V16 {
 revcomp16 :: fn(v: V16) -> V16 {
     idx := v & V16(..31);
     comp := LUT_LO.swizzle(idx) | LUT_HI.swizzle(idx -% V16(..16));
-    return comp.swizzle(REV16)
+    comp.swizzle(REV16)
 }
 
 /// A part of one sequence reversed in place: the bases `from..to` of `body` (bases in
@@ -143,7 +143,7 @@ uniform :: fn(body: []const u8, width: usize) -> ?usize {
     }
     rest := body[lines * (width + 1)..];
     if k? := rest.index_of('\n') and k + 1 is not rest.len { return null }
-    return lines * width + (if rest.len > 0 and rest[rest.len - 1] is '\n' { rest.len - 1 } else { rest.len })
+    lines * width + (if rest.len > 0 and rest[rest.len - 1] is '\n' => rest.len - 1 else rest.len)
 }
 
 /// `body` without its line feeds, moved to its start.
@@ -156,7 +156,7 @@ squeeze :: fn(body: []u8) -> []u8 {
             n += 1
         }
     }
-    return body[..n]
+    body[..n]
 }
 
 /// Writes the header and reverse complement of the sequence `body` (lines with their line

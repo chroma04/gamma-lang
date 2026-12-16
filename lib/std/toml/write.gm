@@ -12,8 +12,7 @@ Path :: struct {
 
 /// Appends `table` to `out` as a TOML document.
 pub write :: fn(out: ^List(u8), table: []Entry) needs Alloc {
-    write_table(out, table, null);
-    return
+    write_table(out, table, null)
 }
 
 // Whether `v` is written as a section of its own rather than after `key =`.
@@ -27,7 +26,7 @@ all_tables :: fn(items: []Value) -> bool {
     for x in items {
         if x.as_table() is null { return false }
     }
-    return true
+    true
 }
 
 write_table :: fn(out: ^List(u8), entries: []Entry, path: ?^const Path) needs Alloc {
@@ -61,7 +60,6 @@ write_table :: fn(out: ^List(u8), entries: []Entry, path: ?^const Path) needs Al
             _ => {}
         }
     }
-    return
 }
 
 write_path :: fn(out: ^List(u8), path: ^const Path) needs Alloc {
@@ -69,8 +67,7 @@ write_path :: fn(out: ^List(u8), path: ^const Path) needs Alloc {
         write_path(out, parent);
         out.push('.')
     }
-    write_key(out, path.key);
-    return
+    write_key(out, path.key)
 }
 
 write_key :: fn(out: ^List(u8), key: string) needs Alloc {
@@ -78,8 +75,7 @@ write_key :: fn(out: ^List(u8), key: string) needs Alloc {
     for c in key {
         if not is_bare(c) { bare = false }
     }
-    if bare { out.extend(key) } else { write_string(out, key) }
-    return
+    if bare => out.extend(key) else write_string(out, key)
 }
 
 write_string :: fn(out: ^List(u8), s: string) needs Alloc {
@@ -104,11 +100,10 @@ write_string :: fn(out: ^List(u8), s: string) needs Alloc {
             '\n' => out.extend("\\n"),
             '\t' => out.extend("\\t"),
             '\r' => out.extend("\\r"),
-            _ => if c < 0x20 or c is 0x7f { out.write("\\u{:04x}", c) } else { out.push(c) }
+            _ => if c < 0x20 or c is 0x7f => out.write("\\u{:04x}", c) else out.push(c)
         }
     }
-    out.push('"');
-    return
+    out.push('"')
 }
 
 write_value :: fn(out: ^List(u8), v: Value) needs Alloc {
@@ -119,7 +114,7 @@ write_value :: fn(out: ^List(u8), v: Value) needs Alloc {
             if x.is_nan() {
                 out.extend("nan")
             } else if x.is_inf() {
-                out.extend(if x < 0.0 { "-inf" } else { "inf" })
+                out.extend(if x < 0.0 => "-inf" else "inf")
             } else {
                 start := out.len;
                 out.write("{}", x);
@@ -130,7 +125,7 @@ write_value :: fn(out: ^List(u8), v: Value) needs Alloc {
                 if plain { out.extend(".0") }
             }
         }
-        .Bool(b) => out.extend(if b { "true" } else { "false" }),
+        .Bool(b) => out.extend(if b => "true" else "false"),
         .Datetime(d) => write_datetime(out, d),
         .Array(items) => {
             out.push('[');
@@ -155,7 +150,6 @@ write_value :: fn(out: ^List(u8), v: Value) needs Alloc {
             out.extend(" }")
         }
     }
-    return
 }
 
 write_datetime :: fn(out: ^List(u8), d: Datetime) needs Alloc {
@@ -184,10 +178,9 @@ write_datetime :: fn(out: ^List(u8), d: Datetime) needs Alloc {
             if off is 0 {
                 out.push('Z')
             } else {
-                m := if off < 0 { -i32(off) } else { i32(off) };
-                out.write("{}{:02}:{:02}", if off < 0 { "-" } else { "+" }, m / 60, m % 60)
+                m := if off < 0 => -i32(off) else i32(off);
+                out.write("{}{:02}:{:02}", if off < 0 => "-" else "+", m / 60, m % 60)
             }
         }
     }
-    return
 }

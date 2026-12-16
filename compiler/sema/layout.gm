@@ -14,11 +14,11 @@ pub Layout :: struct {
 scalar :: fn(size: u64) -> Layout => Layout(size: size, align: size.max(1))
 
 /// The size in bytes of the storage of an integer of `bits` bits (§5.2).
-int_storage_bytes :: fn(bits: u16) -> u64 => if bits <= 8 { 1 } else if bits <= 16 { 2 } else if bits <= 32 { 4 } else if bits <= 64 { 8 } else { 16 }
+int_storage_bytes :: fn(bits: u16) -> u64 => if bits <= 8 => 1 else if bits <= 16 => 2 else if bits <= 32 => 4 else if bits <= 64 => 8 else 16
 
 round_up :: fn(x, align: u64) -> u64 {
-    q := x / align + (if x % align is 0 { 0 } else { 1 });
-    return q *| align
+    q := x / align + (if x % align is 0 => 0 else 1);
+    q *| align
 }
 
 /// Lays out fields in order with C rules.
@@ -27,19 +27,19 @@ struct_layout :: fn(fields: []const struct { layout: Layout, align: ?u64 }, pack
     align: u64 = 1;
     offsets := list(u64);
     for f in fields {
-        a := if packed { u64(1) } else if fa? := f.align { fa.max(f.layout.align) } else { f.layout.align };
+        a := if packed => u64(1) else if fa? := f.align => fa.max(f.layout.align) else f.layout.align;
         offset = round_up(offset, a);
         offsets.push(offset);
         offset = offset +| f.layout.size;
         align = align.max(a)
     }
     if m? := min_align { align = align.max(m) }
-    return Layout(size: round_up(offset, align), align: align, offsets: offsets.items)
+    Layout(size: round_up(offset, align), align: align, offsets: offsets.items)
 }
 
 pair :: fn(a, b: Layout) -> Layout needs Alloc {
     fields := [2](struct { layout: Layout, align: ?u64 })((layout: a, align: null), (layout: b, align: null));
-    return struct_layout(fields[..], false, null)
+    struct_layout(fields[..], false, null)
 }
 
 /// True for the pointer kinds whose optional uses address 0 as null (§5.12).
@@ -56,7 +56,7 @@ pub layout :: fn(s: ^Sema, t: Ty) -> Layout needs Alloc {
     l := s.compute_layout(t);
     while s.layout_cache.len <= i { s.layout_cache.push(CachedLayout(gen: 0, layout: Layout(size: 0, align: 1))) }
     s.layout_cache[i] = CachedLayout(gen: s.layout_gen, layout: l);
-    return l
+    l
 }
 
 /// An entry of `Sema.layout_cache`.
@@ -70,76 +70,74 @@ compute_layout :: fn(s: ^Sema, t: Ty) -> Layout needs Alloc {
     match s.tys.kind(t) {
         .Int(_, bits) => {
             size := int_storage_bytes(bits);
-            return Layout(size: size, align: if size is 16 { s.l.target.int128_align } else { size })
+            Layout(size: size, align: if size is 16 => s.l.target.int128_align else size)
         }
-        .Usize => .Isize => return scalar(p),
-        .Float(bits) => return scalar(u64(bits / 8)),
-        .Bool => return scalar(1),
-        .Rawptr => .Ptr(_) => .ManyPtr(_) => .FnPtr(_) => return scalar(p),
-        .Slice(_) => return pair(scalar(p), scalar(p)),
+        .Usize => .Isize => scalar(p),
+        .Float(bits) => scalar(u64(bits / 8)),
+        .Bool => scalar(1),
+        .Rawptr => .Ptr(_) => .ManyPtr(_) => .FnPtr(_) => scalar(p),
+        .Slice(_) => pair(scalar(p), scalar(p)),
         .Array(len, elem, kind) => {
             e := s.layout(elem);
             // A vector is aligned to its size, a power of two (§5.6.2).
-            return Layout(size: e.size *| len, align: if kind is .Simd { e.size *| len } else { e.align })
+            Layout(size: e.size *| len, align: if kind is .Simd => e.size *| len else e.align)
         }
         .Tuple(elems, _) => {
             fields := list(struct { layout: Layout, align: ?u64 });
             for e in elems { fields.push((layout: s.layout(e), align: null)) }
-            return struct_layout(fields.items, false, null)
+            struct_layout(fields.items, false, null)
         }
         .Optional(inner) => {
             if s.is_nullable_pointer(inner) { return s.layout(inner) }
-            return pair(s.layout(inner), scalar(1))
+            pair(s.layout(inner), scalar(1))
         }
         .Result(err, ok) => {
             e := s.layout(err);
             o := s.layout(ok);
-            return pair(scalar(1), Layout(size: e.size.max(o.size), align: e.align.max(o.align)))
+            pair(scalar(1), Layout(size: e.size.max(o.size), align: e.align.max(o.align)))
         }
-        .Fn(_) => return Layout(size: 3 * p, align: p),
-        .Handler(_) => .Cont(_) => return Layout(size: 2 * p, align: p),
-        .Adt(id, _) => return s.adt_layout(id),
-        _ => return Layout(size: 0, align: 1),
+        .Fn(_) => Layout(size: 3 * p, align: p),
+        .Handler(_) => .Cont(_) => Layout(size: 2 * p, align: p),
+        .Adt(id, _) => s.adt_layout(id),
+        _ => Layout(size: 0, align: 1),
     }
 }
 
-adt_layout :: fn(s: ^Sema, id: u32) -> Layout needs Alloc {
-    match s.adts[id].kind {
-        .Struct(def) => {
-            if u? := def.bits {
-                l := s.layout(u);
-                return Layout(size: l.size, align: l.align)
-            }
-            fields := list(struct { layout: Layout, align: ?u64 });
-            for f in def.fields { fields.push((layout: s.layout(f.ty), align: f.align)) }
-            return struct_layout(fields.items, def.packed, def.align)
+adt_layout :: fn(s: ^Sema, id: u32) -> Layout needs Alloc => match s.adts[id].kind {
+    .Struct(def) => {
+        if u? := def.bits {
+            l := s.layout(u);
+            return Layout(size: l.size, align: l.align)
         }
-        .Union(tag, variants) => {
-            tag_l := s.layout(tag);
-            size: u64 = 0;
-            align: u64 = 1;
-            any := false;
-            for v in variants {
-                if p? := v.payload {
-                    l := s.layout(p);
-                    size = size.max(l.size);
-                    align = align.max(l.align);
-                    any = true
-                }
-            }
-            if not any { return Layout(size: tag_l.size, align: tag_l.align, offsets: zeros(1)) }
-            return pair(tag_l, Layout(size: size, align: align))
-        }
-        .CUnion(fields) => {
-            size: u64 = 0;
-            align: u64 = 1;
-            for f in fields {
-                l := s.layout(f.ty);
+        fields := list(struct { layout: Layout, align: ?u64 });
+        for f in def.fields { fields.push((layout: s.layout(f.ty), align: f.align)) }
+        struct_layout(fields.items, def.packed, def.align)
+    }
+    .Union(tag, variants) => {
+        tag_l := s.layout(tag);
+        size: u64 = 0;
+        align: u64 = 1;
+        any := false;
+        for v in variants {
+            if p? := v.payload {
+                l := s.layout(p);
                 size = size.max(l.size);
-                align = align.max(l.align)
+                align = align.max(l.align);
+                any = true
             }
-            return Layout(size: round_up(size, align), align: align, offsets: zeros(fields.len))
         }
+        if not any { return Layout(size: tag_l.size, align: tag_l.align, offsets: zeros(1)) }
+        pair(tag_l, Layout(size: size, align: align))
+    }
+    .CUnion(fields) => {
+        size: u64 = 0;
+        align: u64 = 1;
+        for f in fields {
+            l := s.layout(f.ty);
+            size = size.max(l.size);
+            align = align.max(l.align)
+        }
+        Layout(size: round_up(size, align), align: align, offsets: zeros(fields.len))
     }
 }
 
@@ -151,11 +149,11 @@ pub type_size_ok :: fn(s: ^Sema, ty: Ty, span: source.Span) -> bool needs Alloc 
     s.layout_gen += 1;
     if not aggregate or s.tys.has_param(ty) or s.layout(ty).size <= max { return true }
     s.error(span, str.format("the type `{}` is too large: an object is at most {} bytes", s.show(ty), max));
-    return false
+    false
 }
 
 zeros :: fn(n: usize) -> []const u64 needs Alloc {
     z := list(u64);
     for _ in 0..n { z.push(0) }
-    return z.items
+    z.items
 }

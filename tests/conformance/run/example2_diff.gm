@@ -32,7 +32,6 @@ Op :: enum {
 
 split_lines :: fn(text: string, out: ^List(string)) needs Alloc {
     for l in str.lines(text) { out.push(l) }
-    return ()
 }
 
 // Yields the edit script turning `a` into `b`.
@@ -72,7 +71,6 @@ edits :: fn(a, b: []const string) needs Yield(Op) + Alloc {
             i += 1
         }
     }
-    return ()
 }
 
 main :: fn() needs Out + Alloc {
@@ -82,7 +80,7 @@ main :: fn() needs Out + Alloc {
     defer b.deinit();
     split_lines(OLD, &a);
     split_lines(NEW, &b);
-    print("{} lines -> {} lines\n", a.items.len, b.items.len);
+    print("{} lines -> {} lines\n", a.len, b.len);
 
     ops := list(Op);
     defer ops.deinit();
@@ -91,7 +89,7 @@ main :: fn() needs Out + Alloc {
     added: u32 = 0;
     removed: u32 = 0;
     kept: u32 = 0;
-    for op in ops.items {
+    for op in ops {
         match op {
             .Keep(l) => {
                 kept += 1;
@@ -112,18 +110,17 @@ main :: fn() needs Out + Alloc {
     // Applying the script to the old text must give the new text.
     rebuilt := list(string);
     defer rebuilt.deinit();
-    for op in ops.items {
+    for op in ops {
         match op {
             .Keep(l) => .Add(l) => rebuilt.push(l),
             .Del(_) => {}
         }
     }
-    same := rebuilt.items.len is b.items.len;
+    same := rebuilt.len is b.len;
     if same {
-        for i in 0..b.items.len {
-            if rebuilt.items[i] is not b.items[i] { same = false }
+        for i in 0..b.len {
+            if rebuilt[i] is not b[i] { same = false }
         }
     }
-    print("rebuilt equals new: {}\n", same);
-    return ()
+    print("rebuilt equals new: {}\n", same)
 }

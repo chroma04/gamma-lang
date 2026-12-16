@@ -11,7 +11,7 @@ widen :: fn(xs: []const u8) needs Yield(u32) {
 
 main :: fn() needs Out {
     (a, b) := (0, 1);
-    for i in 0..10 { (a, b) = (b, a + b) }
+    for _ in 0..10 { (a, b) = (b, a + b) }
     x := [3]i32(1, 2, 3);
     (x[0], x[2]) = (x[2], x[0]);
     (q, r): (u32, u32) = (17 / 5, 17 % 5);

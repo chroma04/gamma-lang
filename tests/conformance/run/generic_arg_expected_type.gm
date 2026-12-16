@@ -1,10 +1,10 @@
 // An argument whose parameter type the explicit type arguments fix is checked against
 // that type, also inside a generic body: `g(?T, null)` passes a `?T`.
-g :: fn(T: type, x: ?T) -> bool { return x is not null }
-f :: fn(T: type, x: T) -> bool { return g(T: ?T, null) }
+g :: fn(T: type, x: ?T) -> bool => x is not null
+f :: fn(T: type, x: T) -> bool => g(T: ?T, null)
 h :: fn(T: type, x: T) -> bool {
     y: ??T = x;
-    return g(y)
+    g(y)
 }
 main :: fn() needs Out {
     print("{} {} {}\n", g(T: u8, null), f(T: u8, 1), h(T: u8, 1))

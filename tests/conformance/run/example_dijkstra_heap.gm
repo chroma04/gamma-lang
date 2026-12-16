@@ -3,15 +3,13 @@ Heap :: struct(T: type) {
     data: List(T),
 }
 
-heap :: fn(T: type) -> Heap(T) needs Alloc {
-    return Heap(T)(data: list(T))
-}
+heap :: fn(T: type) -> Heap(T) needs Alloc => Heap(T)(data: list(T))
 
 heap_free :: fn(T: type, h: ^Heap(T)) {
     h.data.deinit()
 }
 
-heap_len :: fn(T: type, h: ^const Heap(T)) -> usize => h.data.items.len
+heap_len :: fn(T: type, h: ^const Heap(T)) -> usize => h.data.len
 
 heap_push :: fn(T: type, h: ^Heap(T), x: T) needs Alloc where Ord(T) {
     h.data.push(x);
@@ -23,11 +21,10 @@ heap_push :: fn(T: type, h: ^Heap(T), x: T) needs Alloc where Ord(T) {
         items.swap(parent, i);
         i = parent
     }
-    return ()
 }
 
 heap_pop :: fn(T: type, h: ^Heap(T)) -> ?T where Ord(T) {
-    n := h.data.items.len;
+    n := h.data.len;
     if n is 0 { return null }
     items := h.data.items;
     top := items[0];
@@ -46,7 +43,7 @@ heap_pop :: fn(T: type, h: ^Heap(T)) -> ?T where Ord(T) {
         items.swap(i, smallest);
         i = smallest
     }
-    return top
+    top
 }
 
 Edge :: struct {
@@ -64,7 +61,7 @@ graph :: fn(n: usize) -> Graph needs Alloc {
     for _ in 0..n {
         g.adj.push(list(Edge))
     }
-    return g
+    g
 }
 
 graph_free :: fn(g: ^Graph) {
@@ -73,9 +70,8 @@ graph_free :: fn(g: ^Graph) {
 }
 
 add_edge :: fn(g: ^Graph, a, b, w: u32) needs Alloc {
-    g.adj.items[a].push(Edge(to: b, w: w));
-    g.adj.items[b].push(Edge(to: a, w: w));
-    return ()
+    g.adj[a].push(Edge(to: b, w: w));
+    g.adj[b].push(Edge(to: a, w: w))
 }
 
 INF :: 4_000_000_000u32
@@ -93,7 +89,7 @@ dijkstra :: fn(g: ^Graph, src: u32, dist: []u32, prev: []?u32) -> u32 needs Allo
         (d, u) := top;
         pops += 1;
         if d > dist[u] { continue }
-        for e in g.adj.items[u].items {
+        for e in g.adj[u] {
             nd := d + e.w;
             if nd < dist[e.to] {
                 dist[e.to] = nd;
@@ -102,7 +98,7 @@ dijkstra :: fn(g: ^Graph, src: u32, dist: []u32, prev: []?u32) -> u32 needs Allo
             }
         }
     }
-    return pops
+    pops
 }
 
 print_path :: fn(prev: []const ?u32, target: u32) needs Out {
@@ -158,5 +154,4 @@ main :: fn() needs Out + Alloc {
             print_path(prev[..], i.to(u32))
         }
     }
-    return ()
 }

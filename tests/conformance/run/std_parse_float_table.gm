@@ -443,17 +443,17 @@ CASES :: [_](string, u64, u32, u16)(
 // The bits of the float that `s` parses to, as a number of the format's width.
 bits64 :: fn(s: string) -> u64 {
     x := str.parse_float(f64, s) or return 0xdead_beef_dead_beef;
-    return x.bits(u64)
+    x.bits(u64)
 }
 
 bits32 :: fn(s: string) -> u32 {
     x := str.parse_float(f32, s) or return 0xdead_beef;
-    return x.bits(u32)
+    x.bits(u32)
 }
 
 bits16 :: fn(s: string) -> u16 {
     x := str.parse_float(f16, s) or return 0xdead;
-    return x.bits(u16)
+    x.bits(u16)
 }
 
 main :: fn() needs Out {

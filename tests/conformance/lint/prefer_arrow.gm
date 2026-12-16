@@ -1,0 +1,36 @@
+// A function body or `if` branches holding one expression are written with `=>`
+// (§8.2, §11.1).
+//! stage: lint
+
+twice :: fn(n: u32) -> u32 { return n * 2 } //~ WARNING [prefer-arrow]
+
+pick :: fn(n: u32) -> string { match n { 0 => "none", _ => "some" } } //~ WARNING [prefer-arrow]
+
+values :: fn(n: u32, c: bool) -> u32 {
+    a := if c { n } else { 0 }; //~ WARNING [prefer-arrow]
+    b := if n > 3 { 1 } else if n > 2 { 2 } else { 3 }; //~ WARNING [prefer-arrow]
+    a + b + (if c { 4 } else { 5 }) //~ WARNING [prefer-arrow]
+}
+
+// A function giving `()`, a body of several elements or with a comment, a statement
+// `if`, one that spans lines or holds a block, and a loop are left alone.
+fine :: fn(n: u32, c: bool) -> u32 needs Out {
+    show :: fn(m: u32) needs Out { print("{}\n", m) };
+    if c { show(n) } else { show(0) }
+    x := if c {
+        n
+    } else {
+        0
+    };
+    y := if c { if n > 1 => 1 else 2 } else { 3 };
+    x + y
+}
+
+commented :: fn(n: u32) -> u32 {
+    // Doubled.
+    n * 2
+}
+
+main :: fn() needs Out {
+    print("{} {} {} {} {}\n", twice(1), pick(0), values(4, true), fine(2, false), commented(3))
+}

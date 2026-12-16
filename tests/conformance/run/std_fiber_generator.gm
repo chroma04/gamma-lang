@@ -86,12 +86,12 @@ walk :: fn(t: ^Tree) needs Yield(u32) + Out {
 
 leaf :: fn(pool: []Node, i: usize, key: u32) -> ^Node {
     pool[i] = Node(key: key);
-    return &pool[i]
+    &pool[i]
 }
 
 inner :: fn(pool: []Node, i: usize, l, r: ^Node) -> ^Node {
     pool[i] = Node(key: 0, left: l, right: r);
-    return &pool[i]
+    &pool[i]
 }
 
 same_fringe :: fn(a, b: ^gen.Generator(u32, Out)) -> bool needs gen.Pull(u32, Out) + Out {
@@ -162,13 +162,13 @@ take_fib :: fn() needs Out {
     g := gen.generator(fib, &nothing, st[..]);
     sum := gen.pull(main_stack[..], fn() -> u64 {
         total: u64 = 0;
-        for i in 0..10 {
+        for _ in 0..10 {
             v := g.next() or break;
             print("{} ", v);
             total += v
         }
         print("\n");
-        return total
+        total
     });
     print("sum of the first ten: {}\n", sum)
 }
@@ -189,7 +189,7 @@ first_above :: fn(limit: u64) -> ?u64 needs Out {
         }
         gen.Pull.finish()
     }
-    return null
+    null
 }
 
 // A consumer that is itself an iterator: the `for` loop that calls it breaks, which exits the
@@ -236,7 +236,7 @@ dot :: fn(a, b: ^gen.Generator(u32)) -> u32 needs gen.Pull(u32) {
         y := b.next() or break;
         total += x * y
     }
-    return total
+    total
 }
 
 pure :: fn() needs Out {

@@ -95,7 +95,7 @@ main :: fn() needs Out + Alloc {
     text.append_rune(&out, 0xe9);
     text.append_rune(&out, 0x20ac);
     text.append_rune(&out, 0x1f600);
-    print("{} {}\n", out.items.len, out.items.utf8_valid());
+    print("{} {}\n", out.len, out.items.utf8_valid());
     print("{}\n", out.items);
 
     // Stepping through a string with decode_rune.

@@ -14,48 +14,48 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             msg := try m.eval(&args[1]);
             if ok { return unit_value() }
             text := m.string_of(msg) or return !m.unsupported(span, "this assertion message");
-            return !m.trap(span, if text is "assertion failed" { text } else { str.format("assertion failed: {}", text) })
+            return !m.trap(span, if text is "assertion failed" => text else str.format("assertion failed: {}", text))
         }
         _ => {}
     }
     vals := try m.args(args);
-    x := if vals.len > 0 { vals[0] } else { Value.Null };
-    at := if args.len > 0 { args[0].ty } else { e.ty };
+    x := if vals.len > 0 => vals[0] else Value.Null;
+    at := if args.len > 0 => args[0].ty else e.ty;
     match op {
         .Convert => match x {
             .Int(bits) => match tys.kind(e.ty) {
-                .Float(_) => return .Float(try m.round_float(m.big_float(m.big_of(bits, at)), e.ty)),
-                .Int(_) => .Usize => .Isize => return .Int(m.wrap(m.int_value(bits, at).bits(u128), e.ty)),
-                _ => return !m.unsupported(span, "this conversion"),
+                .Float(_) => .Float(try m.round_float(m.big_float(m.big_of(bits, at)), e.ty)),
+                .Int(_) => .Usize => .Isize => .Int(m.wrap(m.int_value(bits, at).bits(u128), e.ty)),
+                _ => !m.unsupported(span, "this conversion"),
             }
-            .Bool(b) => return .Int(if b { 1 } else { 0 }),
-            .Float(f) => return .Float(try m.round_float(f, e.ty)),
+            .Bool(b) => .Int(if b => 1 else 0),
+            .Float(f) => .Float(try m.round_float(f, e.ty)),
             .Variant(i, _) => {
                 tag := m.variant_tag(at, i) or return !m.unsupported(span, "this conversion");
-                return .Int(m.wrap(bigint.bits128(tag), e.ty))
+                .Int(m.wrap(bigint.bits128(tag), e.ty))
             }
-            _ => return !m.unsupported(span, "this conversion"),
+            _ => !m.unsupported(span, "this conversion"),
         }
         .Trunc => .Round => .Floor => .Ceil => match x {
             .Int(bits) => {
                 if .Float(_) := tys.kind(e.ty) { return .Float(try m.round_float(m.big_float(m.big_of(bits, at)), e.ty)) }
-                return .Int(m.wrap(bits, e.ty))
+                .Int(m.wrap(bits, e.ty))
             }
             .Float(f) => {
                 if .Float(_) := tys.kind(e.ty) { return .Float(try m.round_float(f, e.ty)) }
                 i := m.float_to_int(f, e.ty, op) or return !m.trap(span, "float to integer conversion out of range");
-                return .Int(m.wrap(bigint.bits128(i), e.ty))
+                .Int(m.wrap(bigint.bits128(i), e.ty))
             }
-            _ => return !m.unsupported(span, "this conversion"),
+            _ => !m.unsupported(span, "this conversion"),
         }
         .Narrow => match x {
             .Int(bits) => {
                 v := m.big_of(bits, at);
                 r := m.int_range(e.ty);
                 if v.cmp(r.lo) < 0 or v.cmp(r.hi) > 0 { return !m.trap(span, "integer conversion out of range") }
-                return .Int(m.wrap(bigint.bits128(v), e.ty))
+                .Int(m.wrap(bigint.bits128(v), e.ty))
             }
-            _ => return !m.unsupported(span, "this conversion"),
+            _ => !m.unsupported(span, "this conversion"),
         }
         .Checked => {
             .Optional(t) := tys.kind(e.ty) else return !m.unsupported(span, "this conversion");
@@ -64,16 +64,16 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
                     v := m.big_of(bits, at);
                     r := m.int_range(t);
                     if v.cmp(r.lo) < 0 or v.cmp(r.hi) > 0 { return .Null }
-                    return .Some(new(Value.Int(m.wrap(bigint.bits128(v), t))))
+                    .Some(new(Value.Int(m.wrap(bigint.bits128(v), t))))
                 }
                 .Float(f) => {
                     q := float_exact(f) or return .Null;
                     if not q.is_integer() { return .Null }
                     r := m.int_range(t);
                     if q.num.cmp(r.lo) < 0 or q.num.cmp(r.hi) > 0 { return .Null }
-                    return .Some(new(Value.Int(m.wrap(bigint.bits128(q.num), t))))
+                    .Some(new(Value.Int(m.wrap(bigint.bits128(q.num), t))))
                 }
-                _ => return !m.unsupported(span, "this conversion"),
+                _ => !m.unsupported(span, "this conversion"),
             }
         }
         .Sat => {
@@ -87,14 +87,14 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
                         v = q.num.div_floor(q.den);
                         if q.is_negative() and not q.is_integer() { v = v.add(bigint.one()) }
                     } else {
-                        v = if f < 0.0 { r.lo } else { r.hi }
+                        v = if f < 0.0 => r.lo else r.hi
                     }
                 }
                 _ => return !m.unsupported(span, "this conversion"),
             }
             if v.cmp(r.lo) < 0 { v = r.lo }
             if v.cmp(r.hi) > 0 { v = r.hi }
-            return .Int(m.wrap(bigint.bits128(v), e.ty))
+            .Int(m.wrap(bigint.bits128(v), e.ty))
         }
         .Min => .Max => {
             y := vals[1];
@@ -102,19 +102,19 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
                 .Int(a) => {
                     .Int(b) := y else return !m.unsupported(span, "this builtin");
                     c := m.big_of(a, at).cmp(m.big_of(b, args[1].ty));
-                    return if (c <= 0) is (op is .Min) { x } else { y }
+                    if (c <= 0) is (op is .Min) => x else y
                 }
                 .Float(a) => {
                     .Float(b) := y else return !m.unsupported(span, "this builtin");
                     if a is not a { return y }
                     if b is not b { return x }
                     if a is 0.0 and b is 0.0 {
-                        if op is .Min { return if a.sign_bit() { x } else { y } }
-                        return if a.sign_bit() { y } else { x }
+                        if op is .Min { return if a.sign_bit() => x else y }
+                        return if a.sign_bit() => y else x
                     }
-                    return if (a < b) is (op is .Min) { x } else { y }
+                    if (a < b) is (op is .Min) => x else y
                 }
-                _ => return !m.unsupported(span, "this builtin"),
+                _ => !m.unsupported(span, "this builtin"),
             }
         }
         .Clamp => {
@@ -124,7 +124,7 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             a := m.big_of(v, at);
             if a.cmp(m.big_of(lo, at)) < 0 { return vals[1] }
             if a.cmp(m.big_of(hi, at)) > 0 { return vals[2] }
-            return x
+            x
         }
         .Abs => match x {
             .Int(bits) => {
@@ -132,16 +132,16 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
                 r := m.int_range(e.ty);
                 a := v.abs();
                 if a.cmp(r.hi) > 0 { return !m.trap(span, "integer overflow in `abs`") }
-                return .Int(m.wrap(bigint.bits128(a), e.ty))
+                .Int(m.wrap(bigint.bits128(a), e.ty))
             }
-            .Float(f) => return .Float(if f < 0.0 or (f is 0.0 and f.bits(u64) >> 63 is 1) { -f } else { f }),
-            _ => return !m.unsupported(span, "this builtin"),
+            .Float(f) => .Float(if f < 0.0 or (f is 0.0 and f.bits(u64) >> 63 is 1) => -f else f),
+            _ => !m.unsupported(span, "this builtin"),
         }
         .AbsDiff => {
             .Int(a) := x else return !m.unsupported(span, "this builtin");
             .Int(b) := vals[1] else return !m.unsupported(span, "this builtin");
             d := m.big_of(a, at).sub(m.big_of(b, args[1].ty)).abs();
-            return .Int(m.wrap(bigint.bits128(d), e.ty))
+            .Int(m.wrap(bigint.bits128(d), e.ty))
         }
         .Pow(flavor) => {
             .Int(base) := x else return !m.unsupported(span, "this builtin");
@@ -151,35 +151,35 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             r := m.int_range(t);
             fits := exact.cmp(r.lo) >= 0 and exact.cmp(r.hi) <= 0;
             match flavor {
-                .Opt => return if fits { Value.Some(new(Value.Int(m.wrap(bigint.bits128(exact), t)))) } else { Value.Null },
+                .Opt => return if fits => Value.Some(new(Value.Int(m.wrap(bigint.bits128(exact), t)))) else Value.Null,
                 .Checked => if not fits {
                     text := m.big_of(base, at).to_decimal();
                     return !m.trap(span, str.format("integer overflow in `pow` ({}^{})", text, n))
                 }
                 _ => {}
             }
-            return .Int(try m.fit(exact, flavor, t, "pow", span))
+            .Int(try m.fit(exact, flavor, t, "pow", span))
         }
         .IsNan => {
             .Float(f) := x else return !m.unsupported(span, "this builtin");
-            return .Bool(f is not f)
+            .Bool(f is not f)
         }
         .IsInf => {
             .Float(f) := x else return !m.unsupported(span, "this builtin");
-            return .Bool(f is f and f - f is not 0.0)
+            .Bool(f is f and f - f is not 0.0)
         }
         .IsFinite => {
             .Float(f) := x else return !m.unsupported(span, "this builtin");
-            return .Bool(f - f is 0.0)
+            .Bool(f - f is 0.0)
         }
         .SignBit => {
             .Float(f) := x else return !m.unsupported(span, "this builtin");
-            return .Bool(f.bits(u64) >> 63 is 1)
+            .Bool(f.bits(u64) >> 63 is 1)
         }
         .Tag => {
             .Variant(i, _) := x else return !m.unsupported(span, "this builtin");
             tag := m.variant_tag(at, i) or return !m.unsupported(span, "this builtin");
-            return .Int(m.wrap(bigint.bits128(tag), e.ty))
+            .Int(m.wrap(bigint.bits128(tag), e.ty))
         }
         .Get => .GetPtr => .First => .Last => {
             n: u64 = 0;
@@ -211,9 +211,9 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
                 .Agg(a) := x else return !m.unsupported(span, "this builtin");
                 a.elems[k.wrap(usize)]
             };
-            return .Some(new(copy(v)))
+            .Some(new(copy(v)))
         }
-        .BlackBox => return x,
+        .BlackBox => x,
         .CopyElems => {
             .Slice(d) := x else return !m.unsupported(span, "this copy");
             .Slice(s) := vals[1] else return !m.unsupported(span, "this copy");
@@ -221,24 +221,24 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             elems := list(Value);
             for k in 0..s.len { elems.push(copy(m.load(offset(s.start, k)))) }
             for k, v in enumerate(elems.items) { try m.store(offset(d.start, u64(k)), v, span) }
-            return unit_value()
+            unit_value()
         }
         // A pointer cast keeps the address: the place is the same (§6.7).
-        .Cast => return x,
+        .Cast => x,
         // The evaluator's places have no addresses; one is made up from where the cell is
         // in the compiler's memory and the element's position, which keeps differences
         // and alignment of pointers into one object right.
         .Addr => {
-            pv := if .Some(inner) := x { inner^ } else { x };
+            pv := if .Some(inner) := x => inner^ else x;
             .Ptr(pl) := pv else return .Int(0);
             elem: u64 = 1;
             match tys.kind(at) {
                 .Ptr(_, t) => .ManyPtr(_, t) => { elem = m.s.layout(t).size.max(1) }
                 _ => {}
             }
-            index: u64 = if pl.path.len > 0 { pl.path[pl.path.len - 1] } else { 0 };
+            index: u64 = if pl.path.len > 0 => pl.path[pl.path.len - 1] else 0;
             base := u64(pl.cell.cast(rawptr).addr()) << 12;
-            return .Int(m.wrap(u128(base +% index *% elem), e.ty))
+            .Int(m.wrap(u128(base +% index *% elem), e.ty))
         }
         .ToPtr => {
             .Int(bits) := x else return !m.unsupported(span, "this builtin");
@@ -247,12 +247,12 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             // read through it would need one.
             path := list(u64);
             path.push(0);
-            return .Some(new(Value.Ptr(Place(cell: new(Cell(v: unit_value(), is_static: true)), path: path.items))))
+            .Some(new(Value.Ptr(Place(cell: new(Cell(v: unit_value(), is_static: true)), path: path.items))))
         }
-        .Bits => return m.reinterpret(x, at, e.ty, span),
+        .Bits => m.reinterpret(x, at, e.ty, span),
         .Sqrt => {
             .Float(f) := x else return !m.unsupported(span, "this builtin");
-            return .Float(try m.round_float(f.sqrt(), e.ty))
+            .Float(try m.round_float(f.sqrt(), e.ty))
         }
         .Clz => .Ctz => .Popcount => .Bswap => .Bitreverse => .Rotl => .Rotr => {
             .Int(raw) := x else return !m.unsupported(span, "this builtin");
@@ -298,14 +298,14 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
                     }
                 }
             }
-            return .Int(m.wrap(r, at))
+            .Int(m.wrap(r, at))
         }
         .Hash => {
             .Int(seed) := vals[1] else return !m.unsupported(span, "this hash seed");
             h := 0xcbf29ce484222325 ~ seed.wrap(u64);
             try m.hash_value(x, at, &h, span);
-            return .Int(u128(h))
+            .Int(u128(h))
         }
-        other => return !m.unsupported(span, str.format("the builtin `{}` at compile time", other)),
+        other => !m.unsupported(span, str.format("the builtin `{}` at compile time", other)),
     }
 }

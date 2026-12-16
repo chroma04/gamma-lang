@@ -4,34 +4,34 @@
 // the callee's caller either: not the rest of the expression, not the next statement.
 Co :: effect { ask: ctl(q: i64) -> i64 }
 
-twice :: fn(x: i64, f: fn(i64) -> i64) -> i64 { return f(f(x)) }
-twice_g :: fn(T: type, x: T, f: fn(T) -> T) -> T { return f(f(x)) }
+twice :: fn(x: i64, f: fn(i64) -> i64) -> i64 => f(f(x))
+twice_g :: fn(T: type, x: T, f: fn(T) -> T) -> T => f(f(x))
 // Passes its function on without calling it.
 relay :: fn(x: i64, f: fn(i64) -> i64) -> i64 => twice(x, f)
 
 direct :: fn() -> i64 needs Out + Co {
     print("{} {}\n", true, twice(1, fn(v) => v + Co.ask(3)));
     print("not reached\n");
-    return 0
+    0
 }
 
 statement :: fn() -> i64 needs Out + Co {
     y := twice_g(T: i64, 1, fn(v) => v + Co.ask(3));
     print("not reached: {}\n", y);
-    return 0
+    0
 }
 
 relayed :: fn() -> i64 needs Out + Co {
     y := relay(1, fn(v) => v + Co.ask(3));
     print("not reached: {}\n", y);
-    return 0
+    0
 }
 
 pointer :: fn() -> i64 needs Out + Co {
     p: ^fn(x: i64, f: fn(i64) -> i64) -> i64 = twice;
     y := p(1, fn(v) => v + Co.ask(3));
     print("not reached: {}\n", y);
-    return 0
+    0
 }
 
 // The first `ask` is answered; the second leaves the `with` with 7 + the run's number.
@@ -48,7 +48,7 @@ run :: fn(i: i64, body: fn() -> i64 needs Out + Co) -> i64 needs Out {
             resume(k, q)
         }
     };
-    return with h on stk[..] { body() }
+    with h on stk[..] { body() }
 }
 
 main :: fn() needs Out {

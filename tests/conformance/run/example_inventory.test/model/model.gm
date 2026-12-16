@@ -9,9 +9,8 @@ pub Item :: struct {
     cents: u64,
 }
 
-pub item :: fn(sku: u32, name: string, category: Category, cents: u64) -> Item {
-    return Item(sku: sku, name: name, category: category, qty: 0, cents: cents)
-}
+pub item :: fn(sku: u32, name: string, category: Category, cents: u64) -> Item =>
+    Item(sku: sku, name: name, category: category, qty: 0, cents: cents)
 
 pub quantity :: fn(i: ^const Item) -> u32 => i.qty
 
@@ -23,8 +22,7 @@ pub add_stock :: fn(i: ^Item, n: u32) { i.qty += n }
 
 pub remove_stock :: fn(i: ^Item, n: u32) -> StockError!() {
     if n > i.qty { return !.Insufficient(have: i.qty, want: n) }
-    i.qty -= n;
-    return ()
+    i.qty -= n
 }
 
 pub label :: fn(c: Category) -> string => match c {

@@ -11,7 +11,7 @@ show :: fn(l: Loc) needs Note + Out {
 }
 
 relay :: fn(l: Loc, depth: i64) needs Note + Out {
-    if depth > 0 { relay(l, depth - 1) } else { show(l) }
+    if depth > 0 => relay(l, depth - 1) else show(l)
 }
 
 // Runs `f` between two looks at `l`: `f` may write the caller's value.

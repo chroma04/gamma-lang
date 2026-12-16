@@ -13,7 +13,7 @@ Failure :: enum { Io(IoError) }
 
 is_letter :: fn(c: u8) -> bool => c in 'a'..='z' or c in 'A'..='Z' or c is '\''
 
-lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' { c + 32 } else { c }
+lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' => c + 32 else c
 
 // Splits a line into words (maximal runs of letters and apostrophes).
 words_of :: fn(line: string) needs Yield(string) {
@@ -32,7 +32,7 @@ words_of :: fn(line: string) needs Yield(string) {
 dup_lower :: fn(w: string) -> string needs Alloc {
     buf := make(u8, w.len);
     for i in 0..w.len { buf[i] = lower(w[i]) }
-    return buf
+    buf
 }
 
 release :: fn(w: string) needs Alloc {
@@ -41,7 +41,7 @@ release :: fn(w: string) needs Alloc {
 
 more_frequent :: fn(a, b: ^const Entry) -> bool {
     if a.count is not b.count { return a.count > b.count }
-    return a.word < b.word
+    a.word < b.word
 }
 
 free_keys :: fn(m: ^hm.HashMap(string, u32)) needs Alloc {
@@ -78,7 +78,7 @@ main :: fn() -> Failure!() needs Out + In + Alloc {
     entries.items.sort_by(more_frequent);
 
     shown: usize = 0;
-    for e in entries.items {
+    for e in entries {
         if shown is 8 { break }
         print("{}: {}\n", e.word, e.count);
         shown += 1
@@ -86,13 +86,12 @@ main :: fn() -> Failure!() needs Out + In + Alloc {
 
     longest := "";
     singles: u32 = 0;
-    for e in entries.items {
+    for e in entries {
         if e.word.len > longest.len or (e.word.len is longest.len and e.word < longest) {
             longest = e.word
         }
         if e.count is 1 { singles += 1 }
     }
     print("longest word: {} ({} letters)\n", longest, longest.len);
-    print("words seen once: {}\n", singles);
-    return ()
+    print("words seen once: {}\n", singles)
 }

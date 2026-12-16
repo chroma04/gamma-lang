@@ -53,7 +53,11 @@ GAMMA_CACHE_DIR="$out/cache"
 export GAMMA_STD GAMMA_RUNTIME GAMMA_CACHE_DIR
 echo "bootstrap: building gamma with the seed's compiler"
 # Each seed object is named after the hash of its unit's text, which is how gamma0 finds it.
-GAMMA_UNIT_OBJECTS="$out/seed" "$out/gamma0" build compiler -o "$out/gamma1"
+# The units that changed since the seed are compiled with the C compiler that compiled the
+# seed's objects, which they are linked with: the runtime unit's fallbacks for a compiler's
+# support routines (such as clang's `__muloti4`) are there only for the compiler that
+# compiled it, so a clang unit linked with a gcc runtime may miss one.
+CC=$cc GAMMA_UNIT_OBJECTS="$out/seed" "$out/gamma0" build compiler -o "$out/gamma1"
 echo "bootstrap: building gamma with itself"
 "$out/gamma1" build compiler -o "$out/gamma"
 echo "bootstrap: $out/gamma"

@@ -5,7 +5,7 @@ Stack :: struct { items: [4]i32, n: usize }
 
 top :: fn(s: ^const Stack) -> i32 {
     assert(s.n > 0, "top of an empty stack");
-    return s.items[s.n - 1]
+    s.items[s.n - 1]
 }
 
 apply :: fn(f: fn(x: i32) -> i32, x: i32) -> i32 => f(x)

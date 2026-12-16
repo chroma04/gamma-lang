@@ -44,7 +44,7 @@ TestTracker :: struct {
 
 test_tracker :: fn() -> TestTracker {
     heap := heap_allocator();
-    return TestTracker(live: 0, inner: heap, blocks: with trapping(heap) { map.hash_map(usize, LiveBlock) })
+    TestTracker(live: 0, inner: heap, blocks: with trapping(heap) { map.hash_map(usize, LiveBlock) })
 }
 
 track_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
@@ -52,7 +52,7 @@ track_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
     p := t.inner.vt.alloc(t.inner.data, size, align) or return null;
     t.live += size;
     with trapping(t.inner) { t.blocks.put(p.addr(), LiveBlock(size: size)) }
-    return p
+    p
 }
 
 track_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool => false
@@ -92,7 +92,7 @@ leaked :: fn(t: ^TestTracker) -> u8 needs Err {
         }
         shown += 1
     }
-    return 1
+    1
 }
 
 // The test handlers of `In`, `Clock` and `Rand` (§12.9): empty input, a fake clock that
@@ -178,7 +178,7 @@ run_test :: fn(body: ^fn() needs Ambient + Test) -> u8 needs Out + Err + Env {
         t.blocks.deinit();
         return 1
     }
-    return leaked(&t)
+    leaked(&t)
 }
 
 // Running benchmarks (§3.9): `gamma bench` calls `run_bench` for each
@@ -197,7 +197,7 @@ bench_next_iters :: fn(iters: u64, elapsed: u64) -> u64 {
     if elapsed is 0 { return iters * 100 }
     next := iters * (BENCH_SAMPLE_NS + BENCH_SAMPLE_NS / 5) / elapsed + 1;
     if next <= iters { return iters + 1 }
-    return next
+    next
 }
 
 /// Runs a benchmark: 0 if it completed, 1 if it failed.

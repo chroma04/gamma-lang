@@ -23,7 +23,7 @@ Lru :: struct {
 
 lru :: fn(capacity: usize) -> Lru needs Alloc {
     slots := make_fill(capacity, Slot(key: 0, value: 0, stamp: 0, expires: 0));
-    return Lru(slots: slots)
+    Lru(slots: slots)
 }
 
 drop :: fn(c: ^Lru) needs Alloc {
@@ -34,12 +34,12 @@ find_slot :: fn(c: ^Lru, key: u32) -> ?usize {
     for i in 0..c.slots.len {
         if c.slots[i].used and c.slots[i].key is key { return i }
     }
-    return null
+    null
 }
 
 put :: fn(c: ^Lru, key: u32, value: i64, ttl: Duration) needs Clock {
     c.clock += 1;
-    expires: u64 = if ttl.ns is 0 { 0 } else { Clock.now().ns + ttl.ns };
+    expires: u64 = if ttl.ns is 0 => 0 else Clock.now().ns + ttl.ns;
     if i? := find_slot(c, key) {
         c.slots[i] = Slot(key: key, value: value, stamp: c.clock, expires: expires, used: true);
         return
@@ -72,7 +72,7 @@ get :: fn(c: ^Lru, key: u32) -> ?i64 needs Clock {
     }
     s.stamp = c.clock;
     c.hits += 1;
-    return s.value
+    s.value
 }
 
 // ---- persistence ---------------------------------------------------------------------------------
@@ -86,7 +86,6 @@ save :: fn(c: ^const Lru, path: string) -> IoError!() needs Fs {
         n := render(s.key, s.value, line[..]);
         try fs.write_all_to(f, line[0..n])
     }
-    return ()
 }
 
 render :: fn(key: u32, value: i64, out: []u8) -> usize {
@@ -102,7 +101,7 @@ render :: fn(key: u32, value: i64, out: []u8) -> usize {
     }
     n += put_num(v.to(u64), out[n..]);
     out[n] = '\n';
-    return n + 1
+    n + 1
 }
 
 put_num :: fn(x: u64, out: []u8) -> usize {
@@ -116,7 +115,7 @@ put_num :: fn(x: u64, out: []u8) -> usize {
         if v is 0 { break }
     }
     for i in 0..k { out[i] = tmp[k - 1 - i] }
-    return k
+    k
 }
 
 // ---- tests ---------------------------------------------------------------------------------------

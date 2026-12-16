@@ -20,7 +20,7 @@ build :: fn(log: ^Log, n: usize) -> List([]u8) needs Alloc {
         note(log, "build: released")
     }
     for _ in 0..n { blocks.push(make(u8, 32)) }
-    return blocks
+    blocks
 }
 
 // Switches to its own allocator for part of the work, as a library might.
@@ -28,7 +28,7 @@ scratch :: fn(log: ^Log, n: usize) -> usize needs Alloc {
     store: [64]u8 = ---;
     fb := fixed_buffer.over(store[..]);
     defer note(log, "scratch: done");
-    return with fb.allocator() { make(u8, n).len }
+    with fb.allocator() { make(u8, n).len }
 }
 
 main :: fn() needs Alloc + Out {

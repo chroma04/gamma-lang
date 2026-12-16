@@ -27,7 +27,7 @@ check :: fn(x: i32) -> E!i32 needs Out {
     defer print("check {} done\n", x);
     errdefer print("check {} failed\n", x);
     if x < 0 { return !.Bad(x) }
-    return x * 2
+    x * 2
 }
 
 twice :: fn(x: i32) -> E!i32 needs Out {
@@ -36,7 +36,7 @@ twice :: fn(x: i32) -> E!i32 needs Out {
     {
         defer print("inner block\n");
         a := try check(x);
-        return a + 1
+        a + 1
     }
 }
 
@@ -46,7 +46,7 @@ first_even :: fn(xs: []const i32) -> ?i32 needs Out {
         defer print("saw {}\n", x);
         if x % 2 is 0 { return x }
     }
-    return null
+    null
 }
 
 E2 :: effect { stop: esc(code: i32) -> never }
@@ -60,7 +60,7 @@ with_break :: fn() -> i32 needs Out {
         }
         0
     };
-    return r
+    r
 }
 
 main :: fn() needs Out {

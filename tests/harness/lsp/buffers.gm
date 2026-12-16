@@ -23,8 +23,7 @@ closing_a_document_clears_its_diagnostics :: fn(t: ^kit.T) -> kit.Fail!() needs 
             break
         }
     }
-    try l.shutdown();
-    return
+    try l.shutdown()
 }
 
 closing_the_last_document_clears_diagnostics_of_its_siblings :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -52,14 +51,12 @@ closing_the_last_document_clears_diagnostics_of_its_siblings :: fn(t: ^kit.T) ->
             break
         }
     }
-    try l.shutdown();
-    return
+    try l.shutdown()
 }
 
 /// True if `m` publishes diagnostics for `path`, whatever the version.
-publishes_for :: fn(m: json.Value, path: string) -> bool needs Alloc {
-    return text_is(field(m, "method"), "textDocument/publishDiagnostics") and text_is(dig(m, "params.uri"), uri(path))
-}
+publishes_for :: fn(m: json.Value, path: string) -> bool needs Alloc =>
+    text_is(field(m, "method"), "textDocument/publishDiagnostics") and text_is(dig(m, "params.uri"), uri(path))
 
 an_unsaved_import_target_is_seen_by_its_importer :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch("lsp-an_unsaved_import_target");
@@ -74,8 +71,7 @@ an_unsaved_import_target_is_seen_by_its_importer :: fn(t: ^kit.T) -> kit.Fail!()
     // The dependency's buffer (never saved) drops the function.
     try l.open(util, "pub other :: fn() {}\n");
     try expect_message(t, try l.diagnostics(main, 1), "no declaration `double`");
-    try l.shutdown();
-    return
+    try l.shutdown()
 }
 
 requests_on_unopened_documents_return_null :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -86,8 +82,7 @@ requests_on_unopened_documents_return_null :: fn(t: ^kit.T) -> kit.Fail!() needs
     _ = try l.initialize();
     h := try l.result("textDocument/hover", at(path, 0, 1));
     try expect_null(t, "the hover", h);
-    try l.shutdown();
-    return
+    try l.shutdown()
 }
 
 only_gamma_files_are_analyzed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -99,8 +94,7 @@ only_gamma_files_are_analyzed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try l.open(readme, "# not code\n");
     h := try l.result("textDocument/hover", at(readme, 0, 1));
     try expect_null(t, "the hover", h);
-    try l.shutdown();
-    return
+    try l.shutdown()
 }
 
 a_new_unsaved_file_belongs_to_its_directorys_module :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -125,8 +119,7 @@ a_new_unsaved_file_belongs_to_its_directorys_module :: fn(t: ^kit.T) -> kit.Fail
     // Closing it removes it from the module again.
     try l.close(extra);
     try expect_some(t, try l.diagnostics(main, 1));
-    try l.shutdown();
-    return
+    try l.shutdown()
 }
 
 a_file_in_a_new_directory_is_analyzed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -139,6 +132,5 @@ a_file_in_a_new_directory_is_analyzed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.
     try expect_clean(t, try l.diagnostics(path, 1));
     def := try l.result("textDocument/definition", at(path, 2, 26));
     try expect_string(t, "the file of the definition", field(def, "uri"), uri(path));
-    try l.shutdown();
-    return
+    try l.shutdown()
 }

@@ -38,22 +38,22 @@ assemble :: fn(n: usize, entries: []const Entry) -> Csr needs Alloc {
 
     row_start := make_fill(T: usize, n + 1, 0);
     errdefer free(row_start);
-    cols := make(u32, flat.items.len);
+    cols := make(u32, flat.len);
     errdefer free(cols);
-    vals := make(f64, flat.items.len);
+    vals := make(f64, flat.len);
     for i, e in enumerate(flat.items) {
         cols[i] = e.col;
         vals[i] = e.val;
         row_start[usize(e.row) + 1] += 1
     }
     for r in 0..n { row_start[r + 1] += row_start[r] }
-    return Csr(n: n, row_start: row_start, cols: cols, vals: vals)
+    Csr(n: n, row_start: row_start, cols: cols, vals: vals)
 }
 
 matvec :: fn(m: ^const Csr, x, y: []f64) {
     for r in 0..m.n {
         acc := 0.0;
-        for k in m.row_start[r]..m.row_start[r + 1] { acc += m.vals[k] * x[usize(m.cols[k])] }
+        for k in m.row_start[r]..m.row_start[r + 1] { acc += m.vals[k] * x[m.cols[k]] }
         y[r] = acc
     }
 }
@@ -61,7 +61,7 @@ matvec :: fn(m: ^const Csr, x, y: []f64) {
 dot :: fn(a, b: []const f64) -> f64 {
     s := 0.0;
     for i in 0..a.len { s += a[i] * b[i] }
-    return s
+    s
 }
 
 // Conjugate gradients; returns the iteration count or null if it did not converge.
@@ -90,7 +90,7 @@ cg :: fn(m: ^const Csr, b, x: []f64, tol: f64, max_iter: u32) -> ?u32 needs Allo
         for i in 0..n { p[i] = r[i] + beta * p[i] }
         rs = rs_new
     }
-    return null
+    null
 }
 
 main :: fn() needs Alloc + Out {
@@ -113,7 +113,7 @@ main :: fn() needs Alloc + Out {
             if j + 1 < K { triplets.push(Entry(row: row, col: row + 1, val: -1.0)) }
         }
     }
-    print("{} triplets for a {}x{} system\n", triplets.items.len, n, n);
+    print("{} triplets for a {}x{} system\n", triplets.len, n, n);
 
     m := assemble(n, triplets.items);
     defer free_csr(&m);

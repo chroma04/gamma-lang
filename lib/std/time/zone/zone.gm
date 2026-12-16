@@ -130,17 +130,13 @@ pub Zone :: struct {
     alloc: ?Allocator,
 }
 
-no_spec :: fn() -> Spec {
-    return Spec(kind: 0, month: 0, week: 0, wday: 0, day: 0, at: 0)
-}
+no_spec :: fn() -> Spec => Spec(kind: 0, month: 0, week: 0, wday: 0, day: 0, at: 0)
 
-no_rule :: fn() -> Rule {
-    return Rule(has: false, has_dst: false, std_abbr: "", std_off: 0, dst_abbr: "", dst_off: 0, start: no_spec(), end: no_spec())
-}
+no_rule :: fn() -> Rule =>
+    Rule(has: false, has_dst: false, std_abbr: "", std_off: 0, dst_abbr: "", dst_off: 0, start: no_spec(), end: no_spec())
 
-empty_zone :: fn() -> Zone {
-    return Zone(times: empty_slice(i64), idx: empty_slice(u8), types: empty_slice(LType), abbrs: empty_slice(u8), rule: no_rule(), alloc: null)
-}
+empty_zone :: fn() -> Zone =>
+    Zone(times: empty_slice(i64), idx: empty_slice(u8), types: empty_slice(LType), abbrs: empty_slice(u8), rule: no_rule(), alloc: null)
 
 // ---------------------------------------------------------------------------------
 // Small helpers
@@ -149,25 +145,24 @@ empty_zone :: fn() -> Zone {
 fdiv :: fn(a, b: i64) -> i64 {
     q := a / b;
     if a % b < 0 { q -= 1 }
-    return q
+    q
 }
 
 fmod :: fn(a, b: i64) -> i64 {
     r := a % b;
     if r < 0 { r += b }
-    return r
+    r
 }
 
 /// The Unix seconds of `t`, a date and time in UTC; its nanoseconds are ignored.
-pub secs_from_datetime :: fn(t: time.DateTime) -> i64 {
-    return time.days_from_civil(t.date) * 86400 + i64(t.hour) * 3600 + i64(t.minute) * 60 + i64(t.second)
-}
+pub secs_from_datetime :: fn(t: time.DateTime) -> i64 =>
+    time.days_from_civil(t.date) * 86400 + i64(t.hour) * 3600 + i64(t.minute) * 60 + i64(t.second)
 
 /// The date and time in UTC of Unix seconds `s`, with `nanosecond` carried over. Traps if
 /// the year does not fit an `i32`.
 pub datetime_from_secs :: fn(s: i64, nanosecond: u32 = 0) -> time.DateTime {
     rem := fmod(s, 86400);
-    return time.DateTime(
+    time.DateTime(
         date: time.civil_from_days(fdiv(s, 86400)),
         hour: (rem / 3600).to(u8),
         minute: (rem / 60 % 60).to(u8),
@@ -189,13 +184,13 @@ pub fixed :: fn(seconds: i32) -> Zone {
     z := empty_zone();
     z.rule.has = true;
     z.rule.std_off = seconds;
-    z.rule.std_abbr = if seconds is 0 { "UTC" } else { "" };
-    return z
+    z.rule.std_abbr = if seconds is 0 => "UTC" else "";
+    z
 }
 
 alloc_slice :: fn(T: type, n: usize) -> []T needs Alloc where Plain(T) {
     if n is 0 { return empty_slice(T) }
-    return make(T, n)
+    make(T, n)
 }
 
 release :: fn(T: type, a: Allocator, s: []T) {
@@ -232,7 +227,7 @@ pub from_tz_string :: fn(s: string) -> ZoneError!Zone needs Alloc {
     z := empty_zone();
     z.alloc = Alloc.current();
     try give_rule(&z, rule, 0);
-    return z
+    z
 }
 
 // Stores `rule` in `z`, with its abbreviations copied to the end of `z.abbrs`, which is
@@ -247,8 +242,7 @@ give_rule :: fn(z: ^Zone, rule: Rule, base: usize) -> ZoneError!() needs Alloc {
     z.abbrs[base..base + n1].copy_from(rule.std_abbr);
     z.abbrs[base + n1..base + n1 + n2].copy_from(rule.dst_abbr);
     z.rule.std_abbr = z.abbrs[base..base + n1];
-    z.rule.dst_abbr = z.abbrs[base + n1..base + n1 + n2];
-    return
+    z.rule.dst_abbr = z.abbrs[base + n1..base + n1 + n2]
 }
 
 // ---------------------------------------------------------------------------------
@@ -265,14 +259,14 @@ name_is_safe :: fn(name: string) -> bool {
             start = i + 1
         }
     }
-    return true
+    true
 }
 
 // Reads and parses the file at `path`.
 load_file :: fn(path: string) -> ZoneError!Zone needs Fs + Alloc {
     data := fs.read_all(path) or e => return !.Io(e);
     defer free(data);
-    return parse(data)
+    parse(data)
 }
 
 /// Loads the zone `name` (such as `Europe/Paris`) from the directory `dir`. A name that is
@@ -281,13 +275,13 @@ load_file :: fn(path: string) -> ZoneError!Zone needs Fs + Alloc {
 pub load_from :: fn(dir, name: string) -> ZoneError!Zone needs Fs + Alloc {
     if not name_is_safe(name) { return !.Io(.InvalidInput) }
     buf: [4096]u8 = ---;
-    sep: usize = if dir.len > 0 and dir[dir.len - 1] is not '/' { 1 } else { 0 };
+    sep: usize = if dir.len > 0 and dir[dir.len - 1] is not '/' => 1 else 0;
     n := dir.len + sep + name.len;
     if n > buf.len - 1 { return !.Io(.InvalidInput) }
     buf[0..dir.len].copy_from(dir);
     if sep is 1 { buf[dir.len] = '/' }
     buf[dir.len + sep..n].copy_from(name);
-    return load_file(buf[0..n])
+    load_file(buf[0..n])
 }
 
 /// Loads the zone `name` from `$TZDIR` if that is set and not empty, otherwise from
@@ -295,7 +289,7 @@ pub load_from :: fn(dir, name: string) -> ZoneError!Zone needs Fs + Alloc {
 /// is `Io(NotFound)`.
 pub load :: fn(name: string) -> ZoneError!Zone needs Fs + Env + Alloc {
     dir := Env.var("TZDIR") or "/usr/share/zoneinfo";
-    return load_from(if dir.len is 0 { "/usr/share/zoneinfo" } else { dir }, name)
+    load_from(if dir.len is 0 => "/usr/share/zoneinfo" else dir, name)
 }
 
 // A zone that is not there is UTC; other errors stay.
@@ -307,7 +301,7 @@ missing_is_utc :: fn(r: ZoneError!Zone) -> ZoneError!Zone {
             _ => { return !e }
         }
     };
-    return z
+    z
 }
 
 /// The zone the environment asks for, as the C library reads it:
@@ -326,7 +320,7 @@ pub local :: fn() -> ZoneError!Zone needs Fs + Env + Alloc {
     };
     if tz.len is 0 { return utc() }
     if tz[0] is ':' { return missing_is_utc(load(tz[1..tz.len])) }
-    return from_name_or_rule(tz)
+    from_name_or_rule(tz)
 }
 
 from_name_or_rule :: fn(tz: string) -> ZoneError!Zone needs Fs + Env + Alloc {
@@ -338,7 +332,7 @@ from_name_or_rule :: fn(tz: string) -> ZoneError!Zone needs Fs + Env + Alloc {
             _ => { return !e }
         }
     };
-    return z
+    z
 }
 
 // ---------------------------------------------------------------------------------
@@ -347,7 +341,7 @@ from_name_or_rule :: fn(tz: string) -> ZoneError!Zone needs Fs + Env + Alloc {
 
 of_type :: fn(z: ^const Zone, i: usize) -> Offset {
     ty := z.types[i];
-    return Offset(seconds: ty.off, is_dst: ty.dst is 1, abbreviation: z.abbrs[ty.abbr_start..ty.abbr_start + ty.abbr_len])
+    Offset(seconds: ty.off, is_dst: ty.dst is 1, abbreviation: z.abbrs[ty.abbr_start..ty.abbr_start + ty.abbr_len])
 }
 
 /// The offset from UTC in force at the instant `unix_seconds`.
@@ -371,7 +365,7 @@ pub offset_at :: fn(z: ^const Zone, unix_seconds: i64) -> Offset {
         mid := lo + (hi - lo) / 2;
         if z.times[mid] <= unix_seconds { lo = mid } else { hi = mid }
     }
-    return of_type(z, usize(z.idx[lo]))
+    of_type(z, usize(z.idx[lo]))
 }
 
 /// The local date and time at the UTC instant `t`, with the offset that was applied.
@@ -379,7 +373,7 @@ pub offset_at :: fn(z: ^const Zone, unix_seconds: i64) -> Offset {
 pub to_local :: fn(z: ^const Zone, t: time.DateTime) -> LocalTime {
     secs := secs_from_datetime(t);
     off := offset_at(z, secs);
-    return LocalTime(time: datetime_from_secs(secs + i64(off.seconds), t.nanosecond), offset: off)
+    LocalTime(time: datetime_from_secs(secs + i64(off.seconds), t.nanosecond), offset: off)
 }
 
 /// What the local (wall clock) date and time `local` is in `z`: one instant (`Unique`),
@@ -407,7 +401,7 @@ pub from_local :: fn(z: ^const Zone, local: time.DateTime) -> Resolved {
     }
     if ok1 { return Resolved.Unique(ua) }
     if ok2 { return Resolved.Unique(ub) }
-    return Resolved.Missing(before: ua, after: ub)
+    Resolved.Missing(before: ua, after: ub)
 }
 
 // ---------------------------------------------------------------------------------
@@ -428,14 +422,14 @@ pub format_rfc3339_local :: fn(t: LocalTime, buf: []u8) -> string {
     p := s.len - 1;                                              // the `Z`
     if p + 6 > buf.len { trap("zone: buffer too small for the formatted text") }
     off := i64(t.offset.seconds);
-    mag := if off < 0 { -off } else { off };
+    mag := if off < 0 => -off else off;
     mins := (mag + 30) / 60;
     assert(mins < 6000, "zone: offset of 100 hours or more");
-    buf[p] = if off < 0 and mins > 0 { '-' } else { '+' };
+    buf[p] = if off < 0 and mins > 0 => '-' else '+';
     buf[p + 1] = '0' + (mins / 600).to(u8);
     buf[p + 2] = '0' + (mins / 60 % 10).to(u8);
     buf[p + 3] = ':';
     buf[p + 4] = '0' + (mins % 60 / 10).to(u8);
     buf[p + 5] = '0' + (mins % 10).to(u8);
-    return buf[0..p + 6]
+    buf[0..p + 6]
 }

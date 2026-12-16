@@ -77,7 +77,7 @@ debug_view :: fn(ty: ^CTypes, t: Ty) -> ?View needs Alloc {
     v := ty.view(t);
     while p? := ty.views.pending.pop() { ty.define_view(p) }
     ty.views.building = false;
-    return v
+    v
 }
 
 /// The definitions of the views used.
@@ -129,46 +129,42 @@ view :: fn(ty: ^CTypes, t: Ty) -> ?View needs Alloc {
         _ => scalar(ty.cty(t)),
     };
     ty.views.cache.put(t.id, v);
-    return v
+    v
 }
 
 /// Whether the view of `t` is a struct (or union) of its own.
-is_aggregate :: fn(ty: ^CTypes, t: Ty) -> bool needs Alloc {
-    match ty.kind(t) {
-        .Tuple(_, _) => .Slice(_, _) => .Result(_, _) => return true,
-        // An optional pointer is a pointer that may be null.
-        .Optional(_) => return ty.repr(t) is not .Ptr,
-        .Adt(_, _) => {
-            match ty.adt_of(t).kind {
-                .Struct(def) => return def.bits is null,
-                .CUnion(_) => return true,
-                .Union(_, variants) => {
-                    for v in variants {
-                        if p? := v.payload {
-                            if ty.size(p) > 0 { return true }
-                        }
+is_aggregate :: fn(ty: ^CTypes, t: Ty) -> bool needs Alloc => match ty.kind(t) {
+    .Tuple(_, _) => .Slice(_, _) => .Result(_, _) => true,
+    // An optional pointer is a pointer that may be null.
+    .Optional(_) => ty.repr(t) is not .Ptr,
+    .Adt(_, _) => {
+        match ty.adt_of(t).kind {
+            .Struct(def) => def.bits is null,
+            .CUnion(_) => true,
+            .Union(_, variants) => {
+                for v in variants {
+                    if p? := v.payload {
+                        if ty.size(p) > 0 { return true }
                     }
-                    return false
                 }
+                false
             }
         }
-        _ => return false,
     }
+    _ => false,
 }
 
 /// The suffix of the name of `t`'s view by which the gdb pretty printers
 /// (`gdb_script_section`) recognize views they show differently.
-view_kind :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
-    match ty.kind(t) {
-        .Slice(_, elem) => {
-            if ty.kind(elem) is .Int(_, 8) { return "_string" }
-            return "_slice"
-        }
-        .Optional(_) => return "_optional",
-        .Result(_, _) => return "_result",
-        .Adt(_, _) => return if ty.enum_info(t) is not null { "_union" } else { "" },
-        _ => return "",
+view_kind :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc => match ty.kind(t) {
+    .Slice(_, elem) => {
+        if ty.kind(elem) is .Int(_, 8) { return "_string" }
+        "_slice"
     }
+    .Optional(_) => "_optional",
+    .Result(_, _) => "_result",
+    .Adt(_, _) => if ty.enum_info(t) is not null => "_union" else "",
+    _ => "",
 }
 
 /// The number in the name of the view of the type whose text is `key`: a hash of it, so
@@ -177,16 +173,16 @@ view_number :: fn(ty: ^CTypes, key: string) -> u64 needs Alloc {
     n := hash64(key) % 1_000_000_000_000;
     while ty.views.numbers.get(n) is not null { n = (n + 1) % 1_000_000_000_000 }
     ty.views.numbers.put(n, ());
-    return n
+    n
 }
 
 /// Gives `t`'s view its name before its definition, so pointers can refer to it.
 reserve :: fn(ty: ^CTypes, t: Ty) -> ?View needs Alloc {
     n := ty.view_number(ty.show(t));
-    cty: string = if ty.is_aggregate(t) { str.format("struct gm_dv{}{}", n, ty.view_kind(t)) } else { str.format("enum gm_dv{}", n) };
+    cty: string = if ty.is_aggregate(t) => str.format("struct gm_dv{}{}", n, ty.view_kind(t)) else str.format("enum gm_dv{}", n);
     v := scalar(cty);
     ty.views.cache.put(t.id, v);
-    return v
+    v
 }
 
 /// The C type of a pointer of type `t` to a value: a pointer to the target's view.
@@ -197,7 +193,7 @@ pointer_view :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
         .Optional(inner) => return ty.pointer_view(inner),
         _ => return "void *",
     };
-    return str.format("{} *", ty.target_view(target))
+    str.format("{} *", ty.target_view(target))
 }
 
 /// The C type a pointer to a `t` points to.
@@ -219,7 +215,7 @@ target_view :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
         if v.dims.len is 0 and not v.cty.starts_with("enum ") { return v.cty }
     }
     // An array, or an enum (which C cannot point at before its definition).
-    return "void"
+    "void"
 }
 
 /// Writes the definition of the view of `t`, whose name is reserved.
@@ -362,7 +358,7 @@ enum_info :: fn(ty: ^CTypes, t: Ty) -> ?EnumInfo needs Alloc {
     while n < def.name.len and (def.name[n] in 'a'..='z' or def.name[n] in 'A'..='Z' or def.name[n] in '0'..='9' or def.name[n] is '_') { n += 1 }
     base := def.name[0..n];
     if member_name(base) is null { return null }
-    return EnumInfo(base: base, size: size, signed: ty.is_signed_integer(tag))
+    EnumInfo(base: base, size: size, signed: ty.is_signed_integer(tag))
 }
 
 /// Declares the C enum of a union's tag (if it has one) and returns the C type of the
@@ -407,7 +403,7 @@ define_enum :: fn(ty: ^CTypes, t: Ty, view: string) -> string needs Alloc {
     natural: u64 = 4;
     for s in [3]u64(1, 2, 4) {
         bits := 8 * s;
-        fits := if lo < 0 { lo >= -(i64(1) << (bits - 1)) and hi < (i64(1) << (bits - 1)) } else { hi < (i64(1) << bits) };
+        fits := if lo < 0 => lo >= -(i64(1) << (bits - 1)) and hi < (i64(1) << (bits - 1)) else hi < (i64(1) << bits);
         if fits {
             natural = s;
             break
@@ -415,7 +411,7 @@ define_enum :: fn(ty: ^CTypes, t: Ty, view: string) -> string needs Alloc {
     }
     if natural < info.size {
         bits := 8 * (info.size / 2);
-        wide: i64 = if info.signed { -(i64(1) << (bits - 1)) - 1 } else { i64(1) << bits };
+        wide: i64 = if info.signed => -(i64(1) << (bits - 1)) - 1 else i64(1) << bits;
         e := str.format("{}__size", prefix);
         ty.views.enumerators.put(e, true);
         ty.add_member_name(e);
@@ -423,13 +419,13 @@ define_enum :: fn(ty: ^CTypes, t: Ty, view: string) -> string needs Alloc {
     }
     ty.views.defs.write("{} {{ {} }};\n", packed(name), str.join(items.items, ", "));
     ty.static_assert(name, info.size);
-    return name
+    name
 }
 
 /// `struct x` or `enum x` as the head of a packed definition.
 packed :: fn(cty: string) -> string needs Alloc {
     if sp? := str.split_once(cty, " ") { return str.format("{} __attribute__((packed)) {}", sp.before, sp.after) }
-    return str.format("struct __attribute__((packed)) {}", cty)
+    str.format("struct __attribute__((packed)) {}", cty)
 }
 
 /// Padding of `bytes` bytes: unnamed bit-fields, which debuggers do not show.

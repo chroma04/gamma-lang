@@ -65,7 +65,7 @@ tokens :: fn(src: string) -> Failure!() needs Yield(Token) {
             yield(Token(kind: keyword(word), pos: start, text: word));
             continue
         } else {
-            next: u8 = if i < src.len { src[i] } else { 0 };
+            next: u8 = if i < src.len => src[i] else 0;
             two := true;
             kind = match (c, next) {
                 ('=', '=') => .EqEq,
@@ -98,8 +98,7 @@ tokens :: fn(src: string) -> Failure!() needs Yield(Token) {
         }
         yield(Token(kind: kind, pos: start))
     }
-    yield(Token(kind: .End, pos: src.len));
-    return ()
+    yield(Token(kind: .End, pos: src.len))
 }
 
 // ------------------------------------------------------------------ syntax tree
@@ -140,18 +139,16 @@ cur :: fn(p: ^Parser) -> Token => p.toks[p.at]
 bump :: fn(p: ^Parser) -> Token {
     t := p.toks[p.at];
     if p.at + 1 < p.toks.len { p.at += 1 }
-    return t
+    t
 }
 
 expect :: fn(p: ^Parser, kind: Kind, what: string) -> Failure!Token {
     t := cur(p);
     if t.kind is not kind { return !at(t.pos, what) }
-    return bump(p)
+    bump(p)
 }
 
-mk :: fn(pos: usize, kind: NodeKind) -> Failure!^Node needs Alloc {
-    return new(Node(pos: pos, kind: kind))
-}
+mk :: fn(pos: usize, kind: NodeKind) -> Failure!^Node needs Alloc => new(Node(pos: pos, kind: kind))
 
 // Binding powers: (left, right). Right-associative operators have right < left.
 Infix :: struct { l, r: u8, op: ?Op }
@@ -175,7 +172,7 @@ infix :: fn(k: Kind) -> ?Infix => match k {
     _ => null,
 }
 
-PREFIX_BP :: u8(15)
+PREFIX_BP: u8 : 15
 
 parse_expr :: fn(p: ^Parser, min_bp: u8) -> Failure!^Node needs Alloc {
     t := bump(p);
@@ -232,13 +229,12 @@ parse_expr :: fn(p: ^Parser, min_bp: u8) -> Failure!^Node needs Alloc {
             result = try mk(op_tok.pos, .Set(name: name, value: rhs))
         }
     }
-    return result
+    result
 }
 
 end_of_stmt :: fn(p: ^Parser) -> Failure!() {
     end := cur(p);
     if end.kind is not .Sep and end.kind is not .End { return !at(end.pos, "unexpected input after the statement") }
-    return ()
 }
 
 parse_stmt :: fn(p: ^Parser) -> Failure!Stmt needs Alloc {
@@ -272,7 +268,7 @@ parse_stmt :: fn(p: ^Parser) -> Failure!Stmt needs Alloc {
     }
     e := try parse_expr(p, 0);
     try end_of_stmt(p);
-    return Stmt.Expr(e)
+    Stmt.Expr(e)
 }
 
 // ------------------------------------------------------------------ evaluator
@@ -303,7 +299,7 @@ lookup :: fn(it: ^Interp, sc: ^Scope, name: string) -> ?i64 {
     for i in 0..sc.n {
         if sc.names[i] is name { return sc.vals[i] }
     }
-    return it.globals.get(name)
+    it.globals.get(name)
 }
 
 ipow :: fn(base, exp: i64, pos: usize) -> Failure!i64 {
@@ -312,74 +308,72 @@ ipow :: fn(base, exp: i64, pos: usize) -> Failure!i64 {
     for _ in 0..exp {
         r = r *? base or return !at(pos, "integer overflow")
     }
-    return r
+    r
 }
 
-eval :: fn(it: ^Interp, sc: ^Scope, n: ^Node) -> Failure!i64 needs Alloc {
-    return match n.kind {
-        .Num(v) => v,
-        .Var(name) => lookup(it, sc, name) or return !at(n.pos, "undefined variable"),
-        .Neg(e) => 0 -? try eval(it, sc, e) or return !at(n.pos, "integer overflow"),
-        .Not(e) => if try eval(it, sc, e) is 0 { 1 } else { 0 }
-        .Cond(test, yes, no) => if try eval(it, sc, test) is not 0 { try eval(it, sc, yes) } else { try eval(it, sc, no) }
-        .Set(name, value) => {
-            v := try eval(it, sc, value);
-            slot: ?usize = null;
-            for i in 0..sc.n {
-                if sc.names[i] is name { slot = i }
-            }
-            if s? := slot {
-                sc.vals[s] = v
-            } else if not sc.in_call or it.globals.contains(name) {
-                it.globals.put(name, v)
-            } else {
-                return !at(n.pos, "assignment to an undefined variable")
-            }
-            v
+eval :: fn(it: ^Interp, sc: ^Scope, n: ^Node) -> Failure!i64 needs Alloc => match n.kind {
+    .Num(v) => v,
+    .Var(name) => lookup(it, sc, name) or return !at(n.pos, "undefined variable"),
+    .Neg(e) => 0 -? try eval(it, sc, e) or return !at(n.pos, "integer overflow"),
+    .Not(e) => if try eval(it, sc, e) is 0 { 1 } else { 0 }
+    .Cond(test, yes, no) => if try eval(it, sc, test) is not 0 { try eval(it, sc, yes) } else { try eval(it, sc, no) }
+    .Set(name, value) => {
+        v := try eval(it, sc, value);
+        slot: ?usize = null;
+        for i in 0..sc.n {
+            if sc.names[i] is name { slot = i }
         }
-        .Bin(op, lhs, rhs) => {
-            if op is .And {
-                l := try eval(it, sc, lhs);
-                return if l is 0 { 0 } else { if try eval(it, sc, rhs) is 0 { 0 } else { 1 } }
-            }
-            if op is .Or {
-                l := try eval(it, sc, lhs);
-                return if l is not 0 { 1 } else { if try eval(it, sc, rhs) is 0 { 0 } else { 1 } }
-            }
-            a := try eval(it, sc, lhs);
-            b := try eval(it, sc, rhs);
-            match op {
-                .Add => a +? b or return !at(n.pos, "integer overflow"),
-                .Sub => a -? b or return !at(n.pos, "integer overflow"),
-                .Mul => a *? b or return !at(n.pos, "integer overflow"),
-                .Div => if b is 0 { return !at(n.pos, "division by zero") } else { a / b }
-                .Rem => if b is 0 { return !at(n.pos, "division by zero") } else { a % b }
-                .Pow => try ipow(a, b, n.pos),
-                .Lt => i64(a < b),
-                .Le => i64(a <= b),
-                .Gt => i64(a > b),
-                .Ge => i64(a >= b),
-                .Eq => i64(a is b),
-                .Ne => i64(a is not b),
-                .And => .Or => 0,
-            }
+        if s? := slot {
+            sc.vals[s] = v
+        } else if not sc.in_call or it.globals.contains(name) {
+            it.globals.put(name, v)
+        } else {
+            return !at(n.pos, "assignment to an undefined variable")
         }
-        .Call(name, args) => {
-            def := it.funcs.get(name) or return !at(n.pos, "undefined function");
-            if args.items.len is not def.params.items.len { return !at(n.pos, "wrong number of arguments") }
-            if it.depth >= MAX_DEPTH { return !at(n.pos, "recursion too deep") }
-            callee := Scope(in_call: true);
-            for i in 0..args.items.len {
-                if callee.n >= MAX_LOCALS { return !at(n.pos, "too many parameters") }
-                callee.vals[callee.n] = try eval(it, sc, args.items[i]);
-                callee.names[callee.n] = def.params.items[i];
-                callee.n += 1
-            }
-            it.depth += 1;
-            defer it.depth -= 1;
-            it.calls += 1;
-            try eval(it, &callee, def.body)
+        v
+    }
+    .Bin(op, lhs, rhs) => {
+        if op is .And {
+            l := try eval(it, sc, lhs);
+            return if l is 0 { 0 } else if try eval(it, sc, rhs) is 0 => 0 else 1
         }
+        if op is .Or {
+            l := try eval(it, sc, lhs);
+            return if l is not 0 { 1 } else if try eval(it, sc, rhs) is 0 => 0 else 1
+        }
+        a := try eval(it, sc, lhs);
+        b := try eval(it, sc, rhs);
+        match op {
+            .Add => a +? b or return !at(n.pos, "integer overflow"),
+            .Sub => a -? b or return !at(n.pos, "integer overflow"),
+            .Mul => a *? b or return !at(n.pos, "integer overflow"),
+            .Div => if b is 0 { !at(n.pos, "division by zero") } else { a / b }
+            .Rem => if b is 0 { !at(n.pos, "division by zero") } else { a % b }
+            .Pow => try ipow(a, b, n.pos),
+            .Lt => i64(a < b),
+            .Le => i64(a <= b),
+            .Gt => i64(a > b),
+            .Ge => i64(a >= b),
+            .Eq => i64(a is b),
+            .Ne => i64(a is not b),
+            .And => .Or => 0,
+        }
+    }
+    .Call(name, args) => {
+        def := it.funcs.get(name) or return !at(n.pos, "undefined function");
+        if args.len is not def.params.len { return !at(n.pos, "wrong number of arguments") }
+        if it.depth >= MAX_DEPTH { return !at(n.pos, "recursion too deep") }
+        callee := Scope(in_call: true);
+        for i in 0..args.len {
+            if callee.n >= MAX_LOCALS { return !at(n.pos, "too many parameters") }
+            callee.vals[callee.n] = try eval(it, sc, args[i]);
+            callee.names[callee.n] = def.params[i];
+            callee.n += 1
+        }
+        it.depth += 1;
+        defer it.depth -= 1;
+        it.calls += 1;
+        try eval(it, &callee, def.body)
     }
 }
 
@@ -389,13 +383,13 @@ run_stmt :: fn(it: ^Interp, stmt: Stmt) -> Failure!?i64 needs Alloc {
         .Let(name, value) => {
             v := try eval(it, &root, value);
             it.globals.put(name, v);
-            return null
+            null
         }
         .Def(name, params, body) => {
             it.funcs.put(name, Def(params: params, body: body));
-            return null
+            null
         }
-        .Expr(e) => return try eval(it, &root, e),
+        .Expr(e) => try eval(it, &root, e),
     }
 }
 
@@ -454,8 +448,7 @@ run_source :: fn(it: ^Interp, src: string) needs Out + Alloc {
 try_collect :: fn(src: string, out: ^List(Token)) -> Failure!() needs Alloc {
     try for t in tokens(src) {
         out.push(t)
-    };
-    return ()
+    }
 }
 
 PROGRAM_OK :: `

@@ -7,18 +7,18 @@ Big :: struct { a: [8]i64, tag: u8 }
 total :: fn(b: Big) -> i64 {
     s: i64 = 0;
     for x in b.a { s += x }
-    return s + i64(b.tag)
+    s + i64(b.tag)
 }
 
 make :: fn(k: i64) -> Big {
     b := Big(a: [8]i64(..k), tag: 1);
     b.a[7] = 100;
-    return b
+    b
 }
 
 bump :: fn(p: ^Big) -> i64 {
     p.a[0] += 1000;
-    return 0
+    0
 }
 
 both :: fn(x: Big, n: i64, y: Big) -> i64 => total(x) * 10000 + n + total(y)
@@ -27,7 +27,7 @@ Log :: effect { note: fn(b: Big) -> Big }
 
 logged :: fn(b: Big) -> i64 needs Log {
     c := Log.note(b);
-    return total(c)
+    total(c)
 }
 
 Pull :: effect { give: ctl(b: Big) -> i64 }
@@ -36,7 +36,7 @@ producer :: fn() -> i64 needs Pull {
     x := make(2);
     r := Pull.give(x);
     x.a[1] = 50;
-    return r + Pull.give(x)
+    r + Pull.give(x)
 }
 
 Scaler :: struct { by: [6]i64 }
@@ -62,7 +62,7 @@ main :: fn() needs Out {
     c := twice(fn(x: Big) -> Big {
         y := x;
         y.tag += 1;
-        return y
+        y
     }, b);
     print("closure {} {}\n", c.tag, total(c));
     seen: i64 = 0;

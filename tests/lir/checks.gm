@@ -5,7 +5,7 @@
 range :: fn(xs: []const i64) -> i64 {
     t: i64 = 0;
     for i in 0..xs.len { t += xs[i] }
-    return t
+    t
 }
 
 array :: fn() -> i64 {
@@ -17,7 +17,7 @@ array :: fn() -> i64 {
         t += a[i];
         i += 1
     }
-    return t + a[7]
+    t + a[7]
 }
 
 // Through a bound no greater than the length: i < n <= xs.len.
@@ -25,7 +25,7 @@ shorter :: fn(xs: []const i64, n: usize) -> i64 {
     if n > xs.len { return 0 }
     t: i64 = 0;
     for i in 0..n { t += xs[i] }
-    return t
+    t
 }
 
 // Each of these keeps its check.
@@ -40,7 +40,7 @@ grow :: fn(xs: []const i64) -> i64 {
         t += xs[i];
         i += 1
     }
-    return t
+    t
 }
 
 // The slice changes in the loop.
@@ -51,7 +51,7 @@ reassign :: fn(xs: []const i64, ys: []const i64) -> i64 {
         s = ys;
         t += s[i]
     }
-    return t
+    t
 }
 
 // The index may change after the comparison.
@@ -61,20 +61,20 @@ maybe :: fn(xs: []const i64, c: bool) -> i64 {
         if c { i = 100 }
         return xs[i]
     }
-    return 0
+    0
 }
 
 // The comparison is not against the length.
 other :: fn(xs: []const i64, i: u8) -> i64 {
     if i < 3 { return xs[i] }
-    return 0
+    0
 }
 
 // After the loop, the condition is false.
 after :: fn(xs: []const i64) -> i64 {
     i: usize = 0;
     while i < xs.len { i += 1 }
-    return xs[i]
+    xs[i]
 }
 
 // The address of the index is taken.
@@ -87,7 +87,7 @@ addressed :: fn(xs: []const i64) -> i64 {
         t += xs[i];
         i += 1
     }
-    return t
+    t
 }
 
 main :: fn() {

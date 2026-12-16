@@ -41,7 +41,7 @@ tokens :: fn(src: string) needs Yield(Token) + Report {
         } else if is_alpha(c) {
             while i < src.len and (is_alpha(src[i]) or is_digit(src[i])) { i += 1 }
             word := src[start..i];
-            kind: Kind = if word is "let" { .Let } else { .Ident };
+            kind: Kind = if word is "let" => .Let else .Ident;
             yield(Token(kind: kind, pos: start, text: word))
         } else {
             kind: Kind = match c {
@@ -80,7 +80,7 @@ power :: fn(base, exp: i64, pos: usize) -> i64 needs Report {
     for _ in 0..exp {
         r = r *? base or Report.fail("overflow in power", pos)
     }
-    return r
+    r
 }
 
 primary :: fn(p: ^Parser) -> i64 needs Vars + Report {
@@ -88,23 +88,23 @@ primary :: fn(p: ^Parser) -> i64 needs Vars + Report {
     match t.kind {
         .Num => {
             advance(p);
-            return t.num
+            t.num
         }
         .Ident => {
             advance(p);
-            return Vars.lookup(t.text) or Report.fail("undefined variable", t.pos)
+            Vars.lookup(t.text) or Report.fail("undefined variable", t.pos)
         }
         .Minus => {
             advance(p);
             v := unary(p);
-            return 0 -? v or Report.fail("overflow", t.pos)
+            0 -? v or Report.fail("overflow", t.pos)
         }
         .LParen => {
             advance(p);
             v := sum(p);
             if cur(p).kind is not .RParen { Report.fail("expected )", cur(p).pos) }
             advance(p);
-            return v
+            v
         }
         _ => Report.fail("expected a value", t.pos),
     }
@@ -117,7 +117,7 @@ unary :: fn(p: ^Parser) -> i64 needs Vars + Report {
         advance(p);
         return power(base, unary(p), pos)
     }
-    return base
+    base
 }
 
 product :: fn(p: ^Parser) -> i64 needs Vars + Report {
@@ -130,10 +130,10 @@ product :: fn(p: ^Parser) -> i64 needs Vars + Report {
         acc = match op.kind {
             .Star => acc *? rhs or Report.fail("overflow", op.pos),
             .Slash => if rhs is 0 { Report.fail("division by zero", op.pos) } else { acc / rhs }
-            _ => if rhs is 0 { Report.fail("division by zero", op.pos) } else { acc % rhs }
+            _ => if rhs is 0 => Report.fail("division by zero", op.pos) else acc % rhs
         }
     }
-    return acc
+    acc
 }
 
 sum :: fn(p: ^Parser) -> i64 needs Vars + Report {
@@ -143,9 +143,9 @@ sum :: fn(p: ^Parser) -> i64 needs Vars + Report {
         if op.kind is not .Plus and op.kind is not .Minus { break }
         advance(p);
         rhs := product(p);
-        acc = if op.kind is .Plus { acc +? rhs or Report.fail("overflow", op.pos) } else { acc -? rhs or Report.fail("overflow", op.pos) }
+        acc = if op.kind is .Plus => acc +? rhs or Report.fail("overflow", op.pos) else acc -? rhs or Report.fail("overflow", op.pos)
     }
-    return acc
+    acc
 }
 
 statement :: fn(p: ^Parser) -> i64 needs Vars + Report {
@@ -160,7 +160,7 @@ statement :: fn(p: ^Parser) -> i64 needs Vars + Report {
         Vars.define(name.text, v);
         return v
     }
-    return sum(p)
+    sum(p)
 }
 
 // Variables live in a map owned by the caller.
@@ -198,7 +198,7 @@ run_line :: fn(store: ^Store, src: string) -> ?i64 needs Alloc + Out {
             v
         }
     };
-    return outcome
+    outcome
 }
 
 main :: fn() needs Out + Alloc {

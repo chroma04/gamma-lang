@@ -5,7 +5,7 @@ Clamped :: struct(lo, hi: f32) { n: f32 }
 
 first :: fn(T: type, b: ?Box(T)) -> ?T {
     x := b or return null;
-    return x.v
+    x.v
 }
 present :: fn(T: type, x: ??T) -> bool => x is not null
 same :: fn(T: type, a: T, b: ?T) -> bool where Eq(T) => b is a

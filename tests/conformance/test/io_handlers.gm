@@ -8,7 +8,7 @@ wait_and_measure :: fn() -> Duration needs Clock {
     t0 := Clock.now();
     Clock.sleep(time.secs(3));
     Clock.sleep(time.ms(250));
-    return Clock.now().since(t0)
+    Clock.now().since(t0)
 }
 
 test "input is empty" {

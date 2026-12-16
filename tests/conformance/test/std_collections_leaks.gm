@@ -22,7 +22,7 @@ test "a deque frees its ring after growing while wrapped" {
     _ = d.pop_front();
     _ = d.pop_front();
     for i in 0..40 {
-        if i % 2 is 0 { d.push_front(i) } else { d.push_back(i) }
+        if i % 2 is 0 => d.push_front(i) else d.push_back(i)
     }
     expect(d.len() is 43);
     d.clear();

@@ -32,7 +32,7 @@ pub vector_shape_error :: fn(s: ^Sema, len: u64, elem: Ty) -> ?string needs Load
     if bytes > MAX_VECTOR_BYTES {
         return str.format("a vector holds at most {} bytes; {} lanes of `{}` are {}", MAX_VECTOR_BYTES, len, s.show(elem), bytes)
     }
-    return null
+    null
 }
 
 /// Why `len` elements of `elem` do not make a math vector, if they do not.
@@ -41,7 +41,7 @@ math_vector_shape_error :: fn(s: ^Sema, len: u64, elem: Ty) -> ?string needs Loa
         return str.format("a math vector's elements are integers or floats, not `{}`", s.show(elem))
     }
     if len < 2 or len > 4 { return str.format("a math vector has 2, 3 or 4 elements, not {}", len) }
-    return null
+    null
 }
 
 /// `#simd [N]T` or `#vec [N]T`: `attrs` are the attributes before the array type `inner`.
@@ -54,9 +54,9 @@ pub vector_type :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute, inn
         }
     }
     math := attrs[0].name.name is "vec";
-    attr := if math { "vec" } else { "simd" };
-    what := if math { "a math vector" } else { "a vector" };
-    example := if math { "#vec [3]f32" } else { "#simd [4]f32" };
+    attr := if math => "vec" else "simd";
+    what := if math => "a math vector" else "a vector";
+    example := if math => "#vec [3]f32" else "#simd [4]f32";
     if attrs.len > 1 or attrs[0].args is not null {
         s.error(span, str.format("`#{}` takes no arguments and is written once: `#{} [N]T`", attr, attr));
         return tys.error()
@@ -71,7 +71,7 @@ pub vector_type :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute, inn
     elem := s.resolve_type(module, a.elem);
     if tys.is_error(elem) { return tys.error() }
     if tys.has_param(elem) {
-        part := if math { "element" } else { "lane" };
+        part := if math => "element" else "lane";
         s.error(span, str.format("{} needs a concrete {} type, not `{}`", what, part, s.show(elem)));
         return tys.error()
     }
@@ -79,7 +79,7 @@ pub vector_type :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute, inn
     match s.array_len(module, len) {
         .Known(k) => { n = k }
         .Param(_) => {
-            part := if math { "length" } else { "lane count" };
+            part := if math => "length" else "lane count";
             s.error(len.span, str.format("{}'s {} is a constant, not a compile-time parameter", what, part));
             return tys.error()
         }
@@ -96,5 +96,5 @@ pub vector_type :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute, inn
         s.error(span, msg);
         return tys.error()
     }
-    return tys.simd(n, elem)
+    tys.simd(n, elem)
 }

@@ -9,7 +9,7 @@ Node :: struct {
 
 build :: fn(n: u32) -> ?^Node needs Alloc {
     if n is 0 { return null }
-    return new(Node(val: n, next: build(n - 1)))
+    new(Node(val: n, next: build(n - 1)))
 }
 
 sum :: fn(p: ?^Node) -> u32 {
@@ -19,7 +19,7 @@ sum :: fn(p: ?^Node) -> u32 {
         acc += n.val;
         cur = n.next
     }
-    return acc
+    acc
 }
 
 main :: fn() needs Alloc + Out {

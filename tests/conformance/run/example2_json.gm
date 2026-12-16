@@ -38,14 +38,13 @@ skip_ws :: fn(p: ^Parser) {
 peek :: fn(p: ^Parser) -> ParseError!u8 {
     skip_ws(p);
     if p.pos >= p.src.len { return !.Eof(p.pos) }
-    return p.src[p.pos]
+    p.src[p.pos]
 }
 
 expect_byte :: fn(p: ^Parser, want: u8) -> ParseError!() {
     c := try peek(p);
     if c is not want { return !.Unexpected(pos: p.pos, ch: c) }
-    p.pos += 1;
-    return ()
+    p.pos += 1
 }
 
 expect_word :: fn(p: ^Parser, word: string) -> ParseError!() {
@@ -54,7 +53,6 @@ expect_word :: fn(p: ^Parser, word: string) -> ParseError!() {
         if p.src[p.pos] is not w { return !.Unexpected(pos: p.pos, ch: p.src[p.pos]) }
         p.pos += 1
     }
-    return ()
 }
 
 // Parses a string literal; escapes are decoded into a fresh buffer from the current allocator.
@@ -84,7 +82,7 @@ parse_string :: fn(p: ^Parser) -> ParseError!string needs Alloc {
         }
         n += 1
     }
-    return buf[0..n]
+    buf[0..n]
 }
 
 parse_number :: fn(p: ^Parser) -> ParseError!f64 {
@@ -111,12 +109,12 @@ parse_number :: fn(p: ^Parser) -> ParseError!f64 {
         }
         if fd is 0 { return !.BadNumber(start) }
     }
-    return if neg { -int_part } else { int_part }
+    if neg => -int_part else int_part
 }
 
 parse_value :: fn(p: ^Parser) -> ParseError!Json needs Alloc {
     c := try peek(p);
-    return match c {
+    match c {
         'n' => {
             try expect_word(p, "null");
             Json.Null
@@ -133,7 +131,7 @@ parse_value :: fn(p: ^Parser) -> ParseError!Json needs Alloc {
         '[' => try parse_array(p),
         '{' => try parse_object(p),
         '-' => '0'..='9' => Json.Num(try parse_number(p)),
-        _ => return !.Unexpected(pos: p.pos, ch: c),
+        _ => !.Unexpected(pos: p.pos, ch: c),
     }
 }
 
@@ -152,7 +150,7 @@ parse_array :: fn(p: ^Parser) -> ParseError!Json needs Alloc {
         if c is ']' { break }
         if c is not ',' { return !.Unexpected(pos: p.pos - 1, ch: c) }
     }
-    return Json.Arr(items.items)
+    Json.Arr(items.items)
 }
 
 parse_object :: fn(p: ^Parser) -> ParseError!Json needs Alloc {
@@ -173,7 +171,7 @@ parse_object :: fn(p: ^Parser) -> ParseError!Json needs Alloc {
         if c is '}' { break }
         if c is not ',' { return !.Unexpected(pos: p.pos - 1, ch: c) }
     }
-    return Json.Obj(members.items)
+    Json.Obj(members.items)
 }
 
 parse :: fn(src: string) -> ParseError!Json needs Alloc {
@@ -181,7 +179,7 @@ parse :: fn(src: string) -> ParseError!Json needs Alloc {
     v := try parse_value(&p);
     skip_ws(&p);
     if p.pos < p.src.len { return !.Trailing(p.pos) }
-    return v
+    v
 }
 
 indent :: fn(n: u32) needs Out {
@@ -202,7 +200,7 @@ show :: fn(j: Json, depth: u32) needs Out {
                 for i, x in enumerate(items) {
                     indent(depth + 1);
                     show(x, depth + 1);
-                    print("{}\n", if i + 1 < items.len { "," } else { "" })
+                    print("{}\n", if i + 1 < items.len => "," else "")
                 }
                 indent(depth);
                 print("]")
@@ -217,7 +215,7 @@ show :: fn(j: Json, depth: u32) needs Out {
                     indent(depth + 1);
                     print("\"{}\": ", m.key);
                     show(m.val, depth + 1);
-                    print("{}\n", if i + 1 < ms.len { "," } else { "" })
+                    print("{}\n", if i + 1 < ms.len => "," else "")
                 }
                 indent(depth);
                 print("}}")

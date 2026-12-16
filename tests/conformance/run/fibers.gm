@@ -28,7 +28,7 @@ sum_of :: fn(n: i32) -> i32 {
     }) on stack[..] {
         numbers(n)
     }
-    return total
+    total
 }
 
 // Resuming with a value: the perform returns it.
@@ -46,7 +46,7 @@ asking :: fn() -> i32 needs Out {
         b := Ask.ask("second");
         a * 100 + b
     };
-    return r
+    r
 }
 
 // `break` from a clause completes the `with`; the continuation is discarded first,
@@ -66,7 +66,7 @@ first_big :: fn(limit: i32) -> i32 needs Out {
         numbers(100);
         -1
     };
-    return r
+    r
 }
 
 // A scheduler: tasks are fibers made with `@fiber`, kept in a queue of continuations.
@@ -84,15 +84,15 @@ Sched :: struct {
 }
 
 next_task :: fn(s: ^Sched) -> cont(()) {
-    if s.ready.items.len is 0 { trap("no task is ready") }
-    k := s.ready.items[0];
+    if s.ready.len is 0 { trap("no task is ready") }
+    k := s.ready[0];
     i: usize = 1;
-    while i < s.ready.items.len {
-        s.ready.items[i - 1] = s.ready.items[i];
+    while i < s.ready.len {
+        s.ready[i - 1] = s.ready[i];
         i += 1
     }
     _ = s.ready.pop();
-    return k
+    k
 }
 
 handler Task for ^Sched needs Alloc + Out {
@@ -168,7 +168,7 @@ crossing :: fn() -> i32 needs Out {
             0
         }
     };
-    return r
+    r
 }
 
 failing :: fn(n: i32) -> never needs Fail + Out {
@@ -188,7 +188,7 @@ nested :: fn() -> i32 {
         }
         Gen.emit(100)
     }
-    return total
+    total
 }
 
 // Values of any type travel through `resume`; a clause's defers run when it resumes.

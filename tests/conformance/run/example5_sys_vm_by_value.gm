@@ -25,17 +25,17 @@ fresh :: fn() -> Vm => Vm(regs: [16]i64(..0), pc: 0, steps: 0, out: [6]i64(..0),
 
 set :: fn(vm: Vm, r: u8, v: i64) -> Vm {
     n := vm;
-    n.regs[usize(r)] = v;
-    return n
+    n.regs[r] = v;
+    n
 }
 
 emit_out :: fn(vm: Vm, v: i64) -> Vm {
     n := vm;
     if n.nout < 6 {
-        n.out[usize(n.nout)] = v
+        n.out[n.nout] = v
     }
     n.nout += 1;
-    return n
+    n
 }
 
 // 1. A stepper with a match.
@@ -44,26 +44,26 @@ step :: fn(vm: Vm, ins: Instr) -> Vm {
     n.steps += 1;
     n.pc += 1;
     match ins {
-        .Li(a, imm) => { n.regs[usize(a)] = imm }
-        .Mov(a, b) => { n.regs[usize(a)] = n.regs[usize(b)] }
-        .Add(a, b, c) => { n.regs[usize(a)] = n.regs[usize(b)] + n.regs[usize(c)] }
-        .Mul(a, b, c) => { n.regs[usize(a)] = n.regs[usize(b)] * n.regs[usize(c)] }
-        .Rem(a, b, c) => { n.regs[usize(a)] = n.regs[usize(b)] % n.regs[usize(c)] }
+        .Li(a, imm) => { n.regs[a] = imm }
+        .Mov(a, b) => { n.regs[a] = n.regs[b] }
+        .Add(a, b, c) => { n.regs[a] = n.regs[b] + n.regs[c] }
+        .Mul(a, b, c) => { n.regs[a] = n.regs[b] * n.regs[c] }
+        .Rem(a, b, c) => { n.regs[a] = n.regs[b] % n.regs[c] }
         .Jmp(to) => { n.pc = to }
-        .Jlt(a, b, to) => { if n.regs[usize(a)] < n.regs[usize(b)] { n.pc = to } }
-        .Jeq(a, b, to) => { if n.regs[usize(a)] is n.regs[usize(b)] { n.pc = to } }
-        .Out(a) => { n = emit_out(n, n.regs[usize(a)]) }
+        .Jlt(a, b, to) => { if n.regs[a] < n.regs[b] { n.pc = to } }
+        .Jeq(a, b, to) => { if n.regs[a] is n.regs[b] { n.pc = to } }
+        .Out(a) => { n = emit_out(n, n.regs[a]) }
         .Halt => { n.halted = true; n.pc -= 1 }
     }
-    return n
+    n
 }
 
 run :: fn(start: Vm, code: []const Instr) -> Vm {
     vm := start;
     while not vm.halted {
-        vm = step(vm, code[usize(vm.pc)])
+        vm = step(vm, code[vm.pc])
     }
-    return vm
+    vm
 }
 
 // 2. Handlers in a table indexed by a tag; each takes and returns the machine by value.
@@ -73,25 +73,23 @@ h_arith :: fn(vm: Vm, ins: Instr) -> Vm => step(vm, ins)
 
 h_out :: fn(vm: Vm, ins: Instr) -> Vm {
     n := step(vm, ins);
-    return n
+    n
 }
 
-kind :: fn(ins: Instr) -> usize {
-    return match ins {
-        .Out(_) => 1,
-        .Halt => 2,
-        _ => 0,
-    }
+kind :: fn(ins: Instr) -> usize => match ins {
+    .Out(_) => 1,
+    .Halt => 2,
+    _ => 0,
 }
 
 run_table :: fn(start: Vm, code: []const Instr) -> Vm {
     table := [3]Handler(h_arith, h_out, h_arith);
     vm := start;
     while not vm.halted {
-        ins := code[usize(vm.pc)];
+        ins := code[vm.pc];
         vm = table[kind(ins)](vm, ins)
     }
-    return vm
+    vm
 }
 
 // 3. An effect whose handler carries a big configuration by value.
@@ -110,9 +108,9 @@ handler Exec for Config {
 run_effect :: fn(start: Vm, code: []const Instr) -> Vm needs Exec {
     vm := start;
     while not vm.halted {
-        vm = Exec.exec(vm, code[usize(vm.pc)])
+        vm = Exec.exec(vm, code[vm.pc])
     }
-    return vm
+    vm
 }
 
 // Sum of the primes below 60, then the count of steps.
@@ -141,11 +139,11 @@ Gen :: effect { give: ctl(v: i64) }
 run_gen :: fn(start: Vm, code: []const Instr) -> Vm needs Gen {
     vm := start;
     while not vm.halted {
-        ins := code[usize(vm.pc)];
-        if ins is .Out(_) { Gen.give(vm.regs[usize(vm.pc % 16)]) }
+        ins := code[vm.pc];
+        if ins is .Out(_) { Gen.give(vm.regs[vm.pc % 16]) }
         vm = step(vm, ins)
     }
-    return vm
+    vm
 }
 
 main :: fn() needs Out {
@@ -162,7 +160,7 @@ main :: fn() needs Out {
     print("effect cut: steps {} halted {} out {}\n", d.steps, d.halted, d.nout);
     // Snapshot and restore: resume from a copy taken mid-run.
     mid := fresh();
-    for _ in 0..40 { mid = step(mid, code[usize(mid.pc)]) }
+    for _ in 0..40 { mid = step(mid, code[mid.pc]) }
     snap := mid;
     mid = set(mid, 0, 1000);
     e := run(snap, code);

@@ -43,14 +43,14 @@ pair_kind :: fn(p: Pair) -> i64 => match p {
 
 parse :: fn(n: i64) -> string!i64 {
     if n < 0 { return !"negative" }
-    return n
+    n
 }
 
 main :: fn() needs Out {
     x: i64 = 1;
     set :: fn(v: i64) -> i64 {
         x = v;
-        return v
+        v
     };
     a := x + set(5);
     print("{} {}\n", a, x);

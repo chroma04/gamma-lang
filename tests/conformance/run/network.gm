@@ -9,7 +9,6 @@ send_all :: fn(s: net.Socket, bytes: []const u8) -> IoError!() needs Net {
     while done < bytes.len {
         done += try s.send(bytes[done..bytes.len])
     }
-    return ()
 }
 
 main :: fn() -> IoError!() needs Out + Net {

@@ -91,7 +91,7 @@ count_lines :: fn(text: []const u8) -> ?u64 {
         if b is '\n' { n += 1 }
     }
     if text.len > 0 and text[text.len - 1] is not '\n' { n += 1 }
-    return n
+    n
 }
 
 /// Adds the file at `p` to `t`.
@@ -148,7 +148,7 @@ print_table :: fn(t: ^const Tally) needs Out + Alloc {
     print("{:<10} {:>6} {:>8} {:>10}\n", "extension", "files", "lines", "bytes");
     for e in exts {
         c := t.by_ext.get(e)?;
-        print("{:<10} {:>6} {:>8} {:>10}\n", if e.len is 0 { "(none)" } else { e }, c.files, c.lines, c.bytes)
+        print("{:<10} {:>6} {:>8} {:>10}\n", if e.len is 0 => "(none)" else e, c.files, c.lines, c.bytes)
     }
     print("{:<10} {:>6} {:>8} {:>10}\n", "total", t.total.files, t.total.lines, t.total.bytes)
 }
@@ -165,7 +165,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env + Clock {
     defer dirs.deinit();
     for a in cli.parse(Env.args()[1..], opts[..]) {
         match a {
-            .Opt(o) => { logger.min = if o.index is 0 { .Debug } else { .Warn } }
+            .Opt(o) => { logger.min = if o.index is 0 => .Debug else .Warn }
             .Pos(p) => dirs.push(p),
             _ => {
                 usage();
@@ -184,7 +184,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env + Clock {
         log.info("done: {} files, {} lines, {} bytes", t.total.files, t.total.lines, t.total.bytes)
     }
     print_table(&t);
-    return if t.unreadable > 0 { 1 } else { 0 }
+    if t.unreadable > 0 => 1 else 0
 }
 
 test "counts by extension" {

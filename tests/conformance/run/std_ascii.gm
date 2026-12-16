@@ -6,7 +6,7 @@ count :: fn(pred: fn(c: u8) -> bool) -> usize {
     for c in 0..256 {
         if pred(c.to(u8)) { n += 1 }
     }
-    return n
+    n
 }
 
 main :: fn() needs Out {

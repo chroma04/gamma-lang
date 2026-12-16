@@ -154,7 +154,7 @@ energy :: fn(bodies: ^const [N]Body) -> f64 {
             e -= b.mass * b2.mass / math.sqrt(dx * dx + dy * dy + dz * dz)
         }
     }
-    return e
+    e
 }
 
 offset_momentum :: fn(bodies: ^[N]Body) {

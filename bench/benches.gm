@@ -4,9 +4,7 @@
 // each body does 1,000 of the operation it is about.
 hm :: import "std/collections/hash_map"
 
-plain_bump :: fn(n: i64) -> i64 {
-    return n + 1
-}
+plain_bump :: fn(n: i64) -> i64 => n + 1
 
 Counter :: effect {
     bump: fn(n: i64) -> i64,
@@ -25,7 +23,7 @@ work :: fn(n: i64) -> i64 needs Counter {
     for i in 0..n {
         s += Counter.bump(@black_box(i))
     }
-    return s
+    s
 }
 
 P :: struct { a: i64, b: i64 }
@@ -33,9 +31,7 @@ P :: struct { a: i64, b: i64 }
 // A value too large for registers: passed and returned by address in C.
 V4 :: struct { x: f64, y: f64, z: f64, w: f64 }
 
-add4 :: fn(p: V4, q: V4) -> V4 {
-    return V4(x: p.x + q.x, y: p.y + q.y, z: p.z + q.z, w: p.w + q.w)
-}
+add4 :: fn(p: V4, q: V4) -> V4 => V4(x: p.x + q.x, y: p.y + q.y, z: p.z + q.z, w: p.w + q.w)
 
 bench "1000 plain calls" {
     s: i64 = 0;

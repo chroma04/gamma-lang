@@ -10,7 +10,7 @@ lookup :: fn(v: Vars, name: string) -> ?string {
     for i, n in enumerate(v.names) {
         if n is name { return v.values[i] }
     }
-    return null
+    null
 }
 
 enabled_with :: fn(names, values: []const string, terminal: bool = true) -> bool needs Env {
@@ -20,7 +20,7 @@ enabled_with :: fn(names, values: []const string, terminal: bool = true) -> bool
         var(name) => lookup(v, name),
         exit(code) => Env.exit(code),
     };
-    return with env { term.color_enabled(terminal) }
+    with env { term.color_enabled(terminal) }
 }
 
 // The painters of standard output and standard error when only standard error is a
@@ -87,6 +87,5 @@ main :: fn() needs Alloc + Env + Err + Out {
     print("FORCE_COLOR=1: {}\n", enabled_with([_]string("NO_COLOR", "FORCE_COLOR")[..], [_]string("1", "1")[..]));
     print("FORCE_COLOR=0: {}\n", enabled_with([_]string("FORCE_COLOR")[..], [_]string("0")[..]));
     print("CLICOLOR_FORCE: {}\n", enabled_with([_]string("TERM", "CLICOLOR_FORCE")[..], [_]string("dumb", "yes")[..]));
-    painters();
-    return ()
+    painters()
 }

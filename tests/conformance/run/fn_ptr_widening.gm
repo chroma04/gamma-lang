@@ -5,7 +5,7 @@ Log :: effect { log: fn(s: string) }
 twice :: fn(x: i32) -> i32 => x * 2
 shout :: fn(x: i32) -> i32 needs Log {
     Log.log("shout");
-    return x * 10
+    x * 10
 }
 
 apply :: fn(f: ^fn(x: i32) -> i32 needs Log, x: i32) -> i32 needs Log => f(x)

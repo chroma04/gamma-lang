@@ -51,7 +51,7 @@ Log :: effect {
 fnv :: fn(seed: u64, s: string) -> u64 {
     h := seed;
     for c in bytes(s) { h = (h ~ u64(c)) *% 1099511628211 }
-    return h
+    h
 }
 
 // The fake runner: records what it was asked to do and fails on commands containing "bad".
@@ -110,7 +110,7 @@ find_task :: fn(graph: []const Task, name: string) -> ?usize {
     for i in 0..graph.len {
         if graph[i].name is name { return i }
     }
-    return null
+    null
 }
 
 // Depth-first post-order from `root`, yielding task indices so that dependencies come first.
@@ -217,12 +217,10 @@ build :: fn(b: ^Build, graph: []const Task, root: string) -> BuildError!() needs
         say(1, "cycle through", cycle_to);
         return !.Cyclic(cycle_from)
     }
-    return ()
 }
 
-new_build :: fn() -> Build needs Alloc {
-    return Build(cache: hm.hash_map(string, CacheEntry), outputs: hm.hash_map(string, u64))
-}
+new_build :: fn() -> Build needs Alloc =>
+    Build(cache: hm.hash_map(string, CacheEntry), outputs: hm.hash_map(string, u64))
 
 drop :: fn(b: ^Build) {
     b.cache.deinit();

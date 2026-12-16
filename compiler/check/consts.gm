@@ -29,7 +29,7 @@ generic_arg :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, ty: Ty) -> ?Ty ne
     id := const_hook(s, module, e, ty, "<argument>", e.span) or return null;
     cell := s.consts[id].cell or return null;
     key := s.value_key(cell.v, ty, e.span) or return null;
-    return s.tys.intern(.Value(key))
+    s.tys.intern(.Value(key))
 }
 
 /// The compile-time argument `e` of type `ty`, checked as `ex`, that names parameters of
@@ -58,7 +58,7 @@ computed_arg :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, ex: ^Expr, ty: T
     }
     args := list(Ty);
     for p in params { args.push(s.tys.param(p)) }
-    return s.tys.intern(.Computed(id, ty, args.items))
+    s.tys.intern(.Computed(id, ty, args.items))
 }
 
 /// The value of the computed compile-time argument `id` of type `ty` for the arguments
@@ -99,13 +99,13 @@ eval_computed :: fn(s: ^Sema, id: u32, ty: Ty, args: []const Ty) -> Ty needs All
     owned := list(Ty);
     owned.extend(args);
     s.computed_values.put((id, owned.items), result);
-    return result
+    result
 }
 
 /// The type of `e` for `@type_of(e)`.
 type_of_expr :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty needs Load {
     ex := check_const_expr(s, module, e, null) or return s.tys.error();
-    return ex.ty
+    ex.ty
 }
 
 /// The value of the typed constant `usize` expression `e` (§7.15), an array length or
@@ -147,40 +147,38 @@ array_length :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, arg: bool) -> se
     if not finish_const(s, id) { return .Failed }
     cell := s.consts[id].cell or return .Failed;
     .Int(n) := cell.v else return .Failed;
-    return .Known(n.to(u64))
+    .Known(n.to(u64))
 }
 
 /// The length type of a constant `usize` expression over compile-time value parameters,
 /// if it uses only what a `LenExpr` can express.
-len_ty :: fn(s: ^Sema, e: ^const Expr) -> ?Ty needs Alloc {
-    match e.kind {
-        .ValueParam(p) => return s.tys.param(p),
-        .Int(i) => {
-            n := i.to_u64() or return null;
-            return s.tys.intern(.Value(s.tys.usize_key(n)))
-        }
-        .Coerce(.IntWiden, x) => return if s.tys.is_signed_integer(x.ty) { null } else { len_ty(s, x) },
-        .Binary(op, lhs, rhs) => {
-            if s.tys.kind(e.ty) is not .Usize { return null }
-            lop: types.LenOp = match op {
-                .Add(.Checked) => .Add,
-                .Sub(.Checked) => .Sub,
-                .Mul(.Checked) => .Mul,
-                .Shl(.Checked) => .Shl,
-                .Div => .Div,
-                .Rem => .Rem,
-                .Shr => .Shr,
-                .BitAnd => .And,
-                .BitOr => .Or,
-                .BitXor => .Xor,
-                _ => return null,
-            };
-            a := len_ty(s, lhs) or return null;
-            b := len_ty(s, rhs) or return null;
-            return s.tys.len_expr(lop, a, b)
-        }
-        _ => return null,
+len_ty :: fn(s: ^Sema, e: ^const Expr) -> ?Ty needs Alloc => match e.kind {
+    .ValueParam(p) => s.tys.param(p),
+    .Int(i) => {
+        n := i.to_u64() or return null;
+        s.tys.intern(.Value(s.tys.usize_key(n)))
     }
+    .Coerce(.IntWiden, x) => if s.tys.is_signed_integer(x.ty) => null else len_ty(s, x),
+    .Binary(op, lhs, rhs) => {
+        if s.tys.kind(e.ty) is not .Usize { return null }
+        lop: types.LenOp = match op {
+            .Add(.Checked) => .Add,
+            .Sub(.Checked) => .Sub,
+            .Mul(.Checked) => .Mul,
+            .Shl(.Checked) => .Shl,
+            .Div => .Div,
+            .Rem => .Rem,
+            .Shr => .Shr,
+            .BitAnd => .And,
+            .BitOr => .Or,
+            .BitXor => .Xor,
+            _ => return null,
+        };
+        a := len_ty(s, lhs) or return null;
+        b := len_ty(s, rhs) or return null;
+        s.tys.len_expr(lop, a, b)
+    }
+    _ => null,
 }
 
 const_hook :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty, name: string, span: source.Span) -> ?u32 needs Alloc + Fs {
@@ -198,7 +196,7 @@ const_hook :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty, nam
         }
     }
     id := s.add_const(tir.ConstDef(name: name, span: span, ty: ex.ty, module: module, ast: e, expected: expected, fuel: s.fuel, init: ex, state: .Evaluating));
-    return if finish_const(s, id) { id } else { null }
+    if finish_const(s, id) => id else null
 }
 
 /// Checks the constant expression `e` (against `expected`), as a function body without
@@ -217,7 +215,7 @@ check_const_expr :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?T
     // function without parameters, called where the value is needed.
     f := s.new_nested_fn(.Named, "<constant>", ex.span, module, empty_slice(sema.ParamInfo), ex.ty, types.empty_effects());
     s.defs[f] = tir.FnDef(kind: .Named, params: empty_slice(u32), locals: cx.locals.items, body: ex);
-    return tir.mk(ex.ty, .Call(.Fn(f), empty_slice(Expr)), ex.span)
+    tir.mk(ex.ty, .Call(.Fn(f), empty_slice(Expr)), ex.span)
 }
 
 /// Evaluates constant `id`, whose initializer is checked, and records its value; reports
@@ -232,7 +230,7 @@ finish_const :: fn(s: ^Sema, id: u32) -> bool needs Load {
         state = .Done
     }
     s.consts[id].state = state;
-    return state is .Done
+    state is .Done
 }
 
 /// Whether `v` points into memory that exists only during its evaluation (§17.4).
@@ -268,7 +266,7 @@ evaluate :: fn(s: ^Sema, e: ^Expr, budget: u64) -> ?Value needs Load {
         .Unsupported(span, what) => s.unsupported(span, what),
         .Blocked => {}
     }
-    return null
+    null
 }
 
 /// Reports the failed evaluation of `e` with its call stack (§17.1).
@@ -279,7 +277,7 @@ report_trap :: fn(s: ^Sema, e: ^const Expr, t: ^eval.EvalTrap) needs Alloc {
     shown: usize = 12;
     for c in t.trace[0..t.trace.len.min(shown)] {
         if c.span is source.DUMMY or c.span is e.span { continue }
-        what: string = if name? := backtrace_name(s, c.fn_id) { str.format("`{}`", name) } else { "a core library function" };
+        what: string = if name? := backtrace_name(s, c.fn_id) => str.format("`{}`", name) else "a core library function";
         d.add_label(c.span, str.format("{} was called here", what))
     }
     if t.trace.len > shown { d.add_note(str.format("{} more calls are not shown", t.trace.len - shown)) }
@@ -302,7 +300,7 @@ backtrace_name :: fn(s: ^const Sema, f: u32) -> ?string needs Alloc {
     } else if clause {
         return str.format("`{}` clause", sig.name)
     }
-    return sig.name
+    sig.name
 }
 
 /// The cell of the constant declared at `span` with type `ty`, evaluated now if it was
@@ -311,7 +309,7 @@ pub const_value :: fn(s: ^Sema, span: source.Span, ty: Ty) -> ?^Cell needs Load 
     id := s.const_id(span, ty) or return null;
     c := s.consts[id];
     match c.state {
-        .Done => return c.cell,
+        .Done => c.cell,
         .Unchecked => {
             s.consts[id].state = .Evaluating;
             ex := check_const_expr(s, c.module, c.ast, c.expected) or {
@@ -320,9 +318,9 @@ pub const_value :: fn(s: ^Sema, span: source.Span, ty: Ty) -> ?^Cell needs Load 
             };
             s.consts[id].init = ex;
             if not finish_const(s, id) { return null }
-            return s.consts[id].cell
+            s.consts[id].cell
         }
-        _ => return null,
+        _ => null,
     }
 }
 
@@ -339,7 +337,7 @@ default_const :: fn(s: ^Sema, module: usize, d: ^const ast.Expr, ty: Ty) -> bool
         }
         return c.state is .Done
     }
-    return const_hook(s, module, d, ty, "<default>", d.span) is not null
+    const_hook(s, module, d, ty, "<default>", d.span) is not null
 }
 
 /// Checks the initializers left to the body checker: the defaults of fields of generic
@@ -376,7 +374,7 @@ generic_default :: fn(s: ^Sema, adt: u32, module: usize, d: ^const ast.Expr, ty:
         if result is not null and not names_params(s, e) and not s.tys.has_param(ty) and not default_const(s, module, d, ty) { result = null }
     }
     s.generic_defaults.put(d.span, result);
-    return result
+    result
 }
 
 /// Whether the checked constant expression `e` names the parameters of the generic body
@@ -390,7 +388,7 @@ names_params :: fn(s: ^Sema, e: ^Expr) -> bool {
             return true
         }
     }
-    return false
+    false
 }
 
 /// Evaluates the defaults of declared parameters and the default results of operations,
@@ -458,7 +456,7 @@ local_const :: fn(s: ^Sema, module: usize, init: ^const ast.Expr, annot: ?Ty, na
     }
     id := s.add_const(tir.ConstDef(name: name, span: span, ty: ex.ty, module: module, ast: init, expected: annot, fuel: s.fuel, init: ex, state: .Done));
     s.consts[id].cell = new(Cell(v: v, is_static: true));
-    return id
+    id
 }
 
 // ---------------------------------------------------------------------------------
@@ -469,7 +467,7 @@ local_const :: fn(s: ^Sema, module: usize, init: ^const ast.Expr, annot: ?Ty, na
 /// compile-time argument), declared in `module`: its value, or `null` after reporting.
 eval_typed :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, ty: Ty) -> ?Value needs Load {
     ex := check_const_expr(s, module, e, ty) or return null;
-    return evaluate(s, ex, s.fuel)
+    evaluate(s, ex, s.fuel)
 }
 
 // ---------------------------------------------------------------------------------
@@ -494,7 +492,7 @@ static_assert :: fn(s: ^Sema, module: usize, args: []const ast.Arg, span: source
         return tir.mk(s.tys.unit(), .Builtin(.StaticAssert(id), one_expr(ex)), span)
     }
     check_static_assert(s, ex, msg, span, null);
-    return null
+    null
 }
 
 /// Reports a failed static assertion with condition `ex`; `instance` is the use that
@@ -502,7 +500,7 @@ static_assert :: fn(s: ^Sema, module: usize, args: []const ast.Arg, span: source
 check_static_assert :: fn(s: ^Sema, ex: ^Expr, msg: ?[]u8, span: source.Span, instance: ?source.Span) needs Load {
     v := evaluate(s, ex, s.fuel) or return;
     if v is .Bool(false) {
-        text: string = if t? := msg { t } else { "(no message)" };
+        text: string = msg or "(no message)";
         d := diag.error(span, str.format("static assertion failed: {}", text));
         if at? := instance { d.add_label(at, "in the instance used here") }
         s.emit(d)
@@ -518,7 +516,7 @@ body_when_cond :: fn(s: ^Sema, module: usize, cond: ^const ast.Expr) -> ?bool ne
         return null
     }
     .Bool(b) := evaluate(s, ex, s.fuel) else return null;
-    return b
+    b
 }
 
 /// `@compile_error(msg)` (§20.3): reports `msg`.
@@ -536,7 +534,7 @@ compile_error :: fn(s: ^Sema, module: usize, args: []const ast.Arg, span: source
 const_string :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?[]u8 needs Load {
     ex := check_const_expr(s, module, e, s.tys.string_ty()) or return null;
     v := evaluate(s, ex, s.fuel) or return null;
-    return eval.string_bytes(s, v)
+    eval.string_bytes(s, v)
 }
 
 /// Whether `e` depends on the type or value parameters of the generic body it is in.
@@ -547,5 +545,5 @@ depends_on_params :: fn(s: ^Sema, e: ^Expr) -> bool {
         if .SizeOf(of, _) := x.kind and s.tys.has_param(of) { found = true }
         if .OffsetOf(of, _) := x.kind and s.tys.has_param(of) { found = true }
     });
-    return found
+    found
 }

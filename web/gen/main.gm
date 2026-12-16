@@ -64,9 +64,9 @@ run :: fn() -> Failure!bool needs Alloc + Env + Err + Fs + Out {
     count := try build(root, out_dir);
     print("wrote {} pages to {}\n", count, out_dir);
     problems := check.check_site(out_dir);
-    for p in problems.items { eprint("{}\n", p) }
-    if problems.items.len > 0 { eprint("{} broken links\n", problems.items.len) }
-    return problems.items.len is 0
+    for p in problems { eprint("{}\n", p) }
+    if problems.len > 0 { eprint("{} broken links\n", problems.len) }
+    problems.len is 0
 }
 
 /// A failure with the path it concerns and what went wrong.
@@ -78,13 +78,12 @@ write_file :: fn(out, rel: string, text: string) -> Failure!() needs Alloc + Fs 
     if slash? := str.rfind(path, "/") {
         fs.make_dir_all(path[0..slash]) or _ => return !failed(path[0..slash], "cannot create the directory")
     }
-    fs.write_all(path, text) or _ => return !failed(path, "cannot write the file");
-    return
+    fs.write_all(path, text) or _ => return !failed(path, "cannot write the file")
 }
 
 read_file :: fn(path: string) -> Failure!string needs Alloc + Fs {
     data := fs.read_all(path) or _ => return !failed(path, "cannot read the file");
-    return data
+    data
 }
 
 /// Repo-relative paths of the Markdown files that become pages.
@@ -94,23 +93,23 @@ markdown_sources :: fn(root: string) -> List(string) needs Alloc + Fs {
         info := Fs.stat(check.join(root, f)) or continue;
         if info.kind is .File { found.push(f) }
     }
-    for rel in check.walk(check.join(root, "docs")).items {
+    for rel in check.walk(check.join(root, "docs")) {
         if rel.ends_with(".md") {
             src := str.format("docs/{}", rel);
             if links.page_for(src) is not null { found.push(src) }
         }
     }
-    return found
+    found
 }
 
 /// The title of a page: its first level-1 heading, else its first heading, else the file stem.
 page_title :: fn(src: string, rendered: markdown.Rendered) -> string {
-    for h in rendered.headings.items { if h.level is 1 { return h.text } }
+    for h in rendered.headings { if h.level is 1 { return h.text } }
     if first? := rendered.headings.items.first() { return first.text }
     stem := src;
     while stem.ends_with(".md") { stem = stem[0..stem.len - 3] }
     if slash? := str.rfind(stem, "/") { stem = stem[slash + 1..] }
-    return stem
+    stem
 }
 
 /// Builds the whole site into `out` and returns the number of HTML pages written.
@@ -119,7 +118,7 @@ build :: fn(root, out: string) -> Failure!usize needs Alloc + Fs {
 
     // Static assets.
     static_dir := check.join(root, "web/static");
-    for rel in check.walk(static_dir).items {
+    for rel in check.walk(static_dir) {
         dest := check.join(out, check.join("assets", rel));
         if slash? := str.rfind(dest, "/") {
             fs.make_dir_all(dest[0..slash]) or _ => return !failed(dest[0..slash], "cannot create the directory")
@@ -134,7 +133,7 @@ build :: fn(root, out: string) -> Failure!usize needs Alloc + Fs {
 
     // Markdown pages.
     docs := list(pages.Doc);
-    for src in markdown_sources(root).items {
+    for src in markdown_sources(root) {
         target := links.page_for(src) or return !Failure(message: "unmapped source");
         text := try read_file(check.join(root, src));
         rendered := markdown.render(text, markdown.Context(src: src, out: target.out, root: root));
@@ -152,7 +151,7 @@ build :: fn(root, out: string) -> Failure!usize needs Alloc + Fs {
 
     // Hand-written fragments.
     pages_dir := check.join(root, "web/pages");
-    for rel in check.walk(pages_dir).items {
+    for rel in check.walk(pages_dir) {
         if not rel.ends_with(".html") { continue }
         text := try read_file(check.join(pages_dir, rel));
         fragment := pages.parse_fragment(text);
@@ -162,5 +161,5 @@ build :: fn(root, out: string) -> Failure!usize needs Alloc + Fs {
         try write_file(out, rel, pages.apply_layout(layout, fragment.meta, root_prefix, body));
         count += 1
     }
-    return count
+    count
 }

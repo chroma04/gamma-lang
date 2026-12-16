@@ -37,7 +37,7 @@ rollback_to :: fn(l: ^Ledger, mark: usize) -> usize {
         l.slots[l.undo_slot[l.undo_len]] = l.undo_old[l.undo_len];
         undone += 1
     }
-    return undone
+    undone
 }
 
 Outcome :: enum { Committed, Aborted(string) }
@@ -62,7 +62,7 @@ atomically :: fn(l: ^Ledger, label: string, body: fn() needs Store + Abort) -> O
         return .Aborted(why)
     }
     print("  [{}] committed\n", label);
-    return .Committed
+    .Committed
 }
 
 transfer :: fn(from, to: usize, amount: i64) needs Store + Abort + Out {

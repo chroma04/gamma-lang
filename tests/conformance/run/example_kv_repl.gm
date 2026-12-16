@@ -36,13 +36,13 @@ split :: fn(line: string) -> Words {
             start = i
         }
     }
-    return w
+    w
 }
 
 parse_i64 :: fn(s: string) -> CmdError!i64 {
     if s.len is 0 { return !.BadNumber(s) }
     neg := s[0] is '-';
-    body := if neg { s[1..] } else { s };
+    body := if neg => s[1..] else s;
     if body.len is 0 { return !.BadNumber(s) }
     v: i64 = 0;
     for c in bytes(body) {
@@ -50,7 +50,7 @@ parse_i64 :: fn(s: string) -> CmdError!i64 {
         v = v *? 10 or return !.BadNumber(s);
         v = v +? i64(c - '0') or return !.BadNumber(s)
     }
-    return if neg { -v } else { v }
+    if neg => -v else v
 }
 
 Db :: struct {
@@ -62,12 +62,12 @@ Db :: struct {
 intern :: fn(a: Allocator, s: string) -> string needs Alloc {
     buf := with a { make(u8, s.len) };
     buf.copy_from(s);
-    return buf
+    buf
 }
 
 arg :: fn(w: Words, i: usize, what: string) -> CmdError!string {
     if i >= w.count { return !.MissingArg(what) }
-    return w.parts[i]
+    w.parts[i]
 }
 
 execute :: fn(db: ^Db, w: Words) -> CmdError!() needs Out + Alloc {
@@ -89,7 +89,7 @@ execute :: fn(db: ^Db, w: Words) -> CmdError!() needs Out + Alloc {
         print("{}\n", v)
     } else if cmd is "INCR" {
         key := try arg(w, 1, "key");
-        by := if w.count > 2 { try parse_i64(w.parts[2]) } else { 1 };
+        by := if w.count > 2 => try parse_i64(w.parts[2]) else 1;
         old := db.data.get(key) or return !.NoSuchKey(key);
         sum := old +? by or return !.BadNumber("overflow");
         db.data.put(key, sum);
@@ -105,14 +105,13 @@ execute :: fn(db: ^Db, w: Words) -> CmdError!() needs Out + Alloc {
     } else if cmd is "MAX" {
         best: ?struct { key: string, value: i64 } = null;
         for e in db.data.entries() {
-            replace := if b? := best { e.value > b.value or (e.value is b.value and e.key < b.key) } else { true };
+            replace := if b? := best => e.value > b.value or (e.value is b.value and e.key < b.key) else true;
             if replace { best = (key: e.key, value: e.value) }
         }
-        if b? := best { print("{}={}\n", b.key, b.value) } else { print("empty\n") }
+        if b? := best => print("{}={}\n", b.key, b.value) else print("empty\n")
     } else {
         return !.Unknown(cmd)
     }
-    return ()
 }
 
 main :: fn() -> IoError!() needs Out + In + Alloc + Env {
@@ -142,5 +141,4 @@ main :: fn() -> IoError!() needs Out + In + Alloc + Env {
     }
     print("{} lines, {} commands run, {} failed\n", line_no, db.ops, failures);
     if failures > 0 { Env.exit(2) }
-    return ()
 }

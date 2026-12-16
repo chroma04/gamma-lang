@@ -15,7 +15,7 @@ work :: fn(n: i32) -> i32 needs Log + Abort + Ask {
     Log.log("working");
     defer Log.log("cleanup");
     if n < 0 { Abort.abort(-n) }
-    return n + Ask.ask()
+    n + Ask.ask()
 }
 
 countdown :: fn(from: u32) needs Yield(u32) {
@@ -36,7 +36,7 @@ sum_until :: fn(limit: u32) -> u32 {
         if v < limit { break }
         total += v
     }
-    return total
+    total
 }
 
 main :: fn() needs Out {

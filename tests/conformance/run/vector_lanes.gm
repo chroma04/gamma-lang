@@ -14,7 +14,7 @@ ONES :: F4(..1)
 SQUARES :: squares()
 squares :: fn() -> I4 {
     v := I4(0, 1, 2, 3);
-    return v * v
+    v * v
 }
 
 Particle :: struct {

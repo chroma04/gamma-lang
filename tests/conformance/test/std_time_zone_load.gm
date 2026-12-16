@@ -44,13 +44,10 @@ install :: fn(path: string, text: string) needs Fs + Test {
     ok(fs.write_all(path, bytes))
 }
 
-at :: fn(text: string) -> i64 needs Test {
-    return zone.secs_from_datetime(ok(time.parse_rfc3339(text)))
-}
+at :: fn(text: string) -> i64 needs Test => zone.secs_from_datetime(ok(time.parse_rfc3339(text)))
 
-offset :: fn(z: ^const zone.Zone, text: string) -> i32 needs Test {
-    return zone.offset_at(z, at(text)).seconds
-}
+offset :: fn(z: ^const zone.Zone, text: string) -> i32 needs Test =>
+    zone.offset_at(z, at(text)).seconds
 
 test "load_from reads a zone from a directory" {
     install("/db/Europe/Paris", PARIS);

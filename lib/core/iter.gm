@@ -73,7 +73,7 @@ pub collect :: fn(T: type, it: fn() needs Yield(T)) -> List(T) needs Alloc {
 pub count :: fn(T: type, it: fn() needs Yield(T)) -> usize {
     n: usize = 0;
     for _ in it() { n += 1 }
-    return n
+    n
 }
 
 /// The value the iterator `it` yields at index `n` (counting from 0), or `null` if it
@@ -84,7 +84,7 @@ pub nth :: fn(T: type, it: fn() needs Yield(T), n: usize) -> ?T {
         if i is n { return x }
         i += 1
     }
-    return null
+    null
 }
 
 /// The bytes of a string.

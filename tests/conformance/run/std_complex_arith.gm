@@ -14,7 +14,7 @@ mandelbrot_steps :: fn(c: C64, limit: u32) -> u32 {
         }
         z = z.mul(z).add(c)
     }
-    return limit
+    limit
 }
 
 square :: fn(T: type, z: cx.Complex(T)) -> cx.Complex(T) where Float(T) => z.mul(z)

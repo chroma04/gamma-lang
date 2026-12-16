@@ -7,8 +7,8 @@ sh :: fn(script: string) -> [3]string => [_]string("sh", "-c", script)
 
 /// The next chunk of output, or null at the end (or on an error).
 next :: fn(c: process.Child, buf: []u8) -> ?process.Chunk needs Proc {
-    r := Proc.read(c, buf) or e => return null;
-    return r
+    r := Proc.read(c, buf) or return null;
+    r
 }
 
 main :: fn() needs Out + Proc + Alloc + Clock + Sys {
@@ -28,7 +28,7 @@ main :: fn() needs Out + Proc + Alloc + Clock + Sys {
         print("cat failed: {}\n", e);
         return
     };
-    print("cat: {} {} {}\n", c.status, c.out.items.len, c.timed_out);
+    print("cat: {} {} {}\n", c.status, c.out.len, c.timed_out);
     c.deinit();
 
     // A program that outlives the limit is killed, with what it started: the grandchild holds
@@ -59,11 +59,11 @@ main :: fn() needs Out + Proc + Alloc + Clock + Sys {
     buf: [8]u8 = ---;
     print("watchdog read ends: {}\n", next(child, buf[..]) is null);
     fired := w.disarm();
-    print("killed {}: {}\n", fired, child.wait() or e => process.ExitStatus.Exited(99));
+    print("killed {}: {}\n", fired, child.wait() or process.ExitStatus.Exited(99));
 
     // Disarmed in time: nothing is killed.
-    quick := Proc.spawn([_]string("true"), process.SpawnOptions()) or e => return;
-    w2 := process.watch(quick, limit) or e => return;
-    print("ended: {}\n", quick.wait() or e => process.ExitStatus.Exited(99));
+    quick := Proc.spawn([_]string("true"), process.SpawnOptions()) or return;
+    w2 := process.watch(quick, limit) or return;
+    print("ended: {}\n", quick.wait() or process.ExitStatus.Exited(99));
     print("fired: {}\n", w2.disarm())
 }

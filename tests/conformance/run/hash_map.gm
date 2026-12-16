@@ -1,12 +1,12 @@
 // The hash map of std/collections/hash_map: default and custom hashing, growth, removal, iteration.
 hm :: import "std/collections/hash_map"
 
-lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' { c + 32 } else { c }
+lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' => c + 32 else c
 
 fold_hash :: fn(key: ^const string, seed: u64) -> u64 {
     h := seed;
     for b in bytes(key^) { h = (h ~ u64(lower(b))) *% 1099511628211 }
-    return h
+    h
 }
 
 fold_eq :: fn(a, b: ^const string) -> bool {
@@ -14,7 +14,7 @@ fold_eq :: fn(a, b: ^const string) -> bool {
     for i in 0..a^.len {
         if lower(a^[i]) is not lower(b^[i]) { return false }
     }
-    return true
+    true
 }
 
 main :: fn() needs Out + Alloc {
@@ -48,6 +48,5 @@ main :: fn() needs Out + Alloc {
     pairs := hm.hash_map((i32, bool), string);
     defer pairs.deinit();
     pairs.put((1, true), "one-true");
-    print("{} {}\n", pairs.get((1, true)), pairs.get((1, false)));
-    return ()
+    print("{} {}\n", pairs.get((1, true)), pairs.get((1, false)))
 }

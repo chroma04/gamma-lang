@@ -76,7 +76,7 @@ list_weight :: fn(insts: []const lir.Inst, cap: u32) -> u32 {
         if n >= cap { return cap }
         n += inst_weight(&insts[k], cap - n)
     }
-    return n.min(cap)
+    n.min(cap)
 }
 
 /// The number of instructions in `i`, nested ones included, counting up to `cap`.
@@ -90,22 +90,22 @@ inst_weight :: fn(i: ^const lir.Inst, cap: u32) -> u32 {
         }
         _ => {}
     }
-    return n.min(cap)
+    n.min(cap)
 }
 
 /// A list longer than this, in instructions (`list_weight`), is emitted in segments.
-LONG_LIST :: u32(256)
+LONG_LIST: u32 : 256
 
 /// The weight of a segment of a long list, each a C block of its own: the temporaries
 /// live in any C block stay few, which the C compilers' time depends on (Clang tracks the
 /// lifetime of each variable of a scope at every branch out of it, so a chain of tens of
 /// thousands of operations in one block takes minutes).
-SEG_WEIGHT :: u32(64)
+SEG_WEIGHT: u32 : 64
 
 /// The weight of a segment moved into a helper in a long function (`outline.gm`), and the
 /// least weight worth moving.
-LIR_RUN_WEIGHT :: u32(600)
-LIR_MIN_RUN :: u32(60)
+LIR_RUN_WEIGHT: u32 : 600
+LIR_MIN_RUN: u32 : 60
 
 /// A long list (`LONG_LIST`), in segments: each is a C block whose temporaries read later
 /// are copied to variables declared before it, or, in a function whose long runs move to
@@ -117,7 +117,7 @@ lc_segments :: fn(c: ^LirC, insts: []const lir.Inst) -> Unsup!() needs sema.Load
     live := list_liveness(insts, &last);
     // A helper reaches the locals through the frame: all of them must live there.
     split := fg.split_runs and fg.runs.len is 0 and false not in fg.in_frame;
-    target := if split { LIR_RUN_WEIGHT } else { SEG_WEIGHT };
+    target := if split => LIR_RUN_WEIGHT else SEG_WEIGHT;
     start: usize = 0;
     acc: u32 = 0;
     for k in 0..n {
@@ -167,7 +167,7 @@ list_liveness :: fn(insts: []const lir.Inst, last: ^hash_map.HashMap(u32, usize)
         if u + 1 <= n { live[u + 1] -= 1 }
     }
     for k in 1..n + 1 { live[k] += live[k - 1] }
-    return live
+    live
 }
 
 /// A short list, with each run of instructions that holds large temporaries and shares
@@ -246,10 +246,10 @@ lc_runs :: fn(c: ^LirC, insts: []const lir.Inst, mark: usize) -> Unsup!() needs 
 is_blob :: fn(c: ^LirC, t: u32) -> bool needs Alloc {
     k := c.blob[t];
     if k is 0 {
-        k = if c.fg.g.ty.by_ref(c.f.temps[t]) { 2 } else { 1 };
+        k = if c.fg.g.ty.by_ref(c.f.temps[t]) => 2 else 1;
         c.blob[t] = k
     }
-    return k is 2
+    k is 2
 }
 
 /// Whether the top level of `insts` writes a temporary that is a blob in C.
@@ -257,7 +257,7 @@ holds_blobs :: fn(c: ^LirC, insts: []const lir.Inst) -> bool needs Alloc {
     for x in insts {
         if d? := lir.dst_of(&x.op) and c.is_blob(d) { return true }
     }
-    return false
+    false
 }
 
 /// Segment `a..b` of a long list (`lc_segments`) of weight `w`: a helper if `split` allows
@@ -303,7 +303,7 @@ has_rung_target :: fn(c: ^LirC, insts: []const lir.Inst) -> bool needs Alloc {
             }
         }
     });
-    return found
+    found
 }
 
 /// Moves instructions `a..b` of `insts`, which read no temporary from outside them and
@@ -342,7 +342,7 @@ lc_dest :: fn(c: ^LirC, a: ^const lir.Inst, b: ^const lir.Inst) -> ?string needs
             x := v or return null;
             if x is not .Temp(d) or not fg.g.ty.by_ref(fg.def.ret) or fg.def.ret is not t or fg.outlined { return null }
             if not fg.no_defers() { return "F.ret" }
-            return str.format("(*({} *)gm_out)", fg.g.ty.cty(t))
+            str.format("(*({} *)gm_out)", fg.g.ty.cty(t))
         }
         .Store(p, x) => {
             if x is not .Temp(d) { return null }
@@ -350,9 +350,9 @@ lc_dest :: fn(c: ^LirC, a: ^const lir.Inst, b: ^const lir.Inst) -> ?string needs
             if p.proj.len is not 0 or fg.is_borrowed(l) or c.f.locals[l].ty is not t { return null }
             loc := &c.f.locals[l];
             if loc.addressed or loc.captured { return null }
-            return fg.local_lv(l)
+            fg.local_lv(l)
         }
-        _ => return null,
+        _ => null,
     }
 }
 
@@ -377,7 +377,7 @@ lc_build :: fn(c: ^LirC, make: fn() -> string needs sema.Load) -> string needs s
     r := make();
     c.dest_taken = c.build_dest is not null and fg.blob_dest is null;
     fg.blob_dest = null;
-    return r
+    r
 }
 
 /// A nested list, as a C block.

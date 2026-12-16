@@ -5,7 +5,7 @@ Counter :: struct { n: i32 }
 next :: fn(c: ^Counter) -> i32 needs Out {
     c.n += 1;
     print("next {}\n", c.n);
-    return c.n
+    c.n
 }
 
 upto :: fn(n: i32) needs Yield(i32) {
@@ -16,7 +16,7 @@ Bag :: struct { k: i32 }
 
 make_bag :: fn(c: ^Counter) -> Bag needs Out {
     print("make_bag\n");
-    return Bag(k: next(c))
+    Bag(k: next(c))
 }
 
 // Each run counts how often it was started, in the receiver.
@@ -33,7 +33,7 @@ twice :: fn(it: fn() needs Yield(i32)) -> i32 {
     s: i32 = 0;
     for x in it() { s += x }
     for x in it() { s += x }
-    return s
+    s
 }
 
 skip :: fn(it: fn() needs Yield(i32)) -> i32 => 7

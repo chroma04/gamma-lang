@@ -4,12 +4,12 @@ Mat :: struct(R: usize, C: usize) { v: [R][C]i32 }
 transpose :: fn(const R: usize, const C: usize, m: ^const Mat(R, C)) -> Mat(C, R) {
     out := Mat(C, R)(v: ---);
     for i in 0..R { for j in 0..C { out.v[j][i] = m.v[i][j] } }
-    return out
+    out
 }
 trace :: fn(const N: usize, m: ^const Mat(N, N)) -> i32 {
     s: i32 = 0;
     for i in 0..N { s += m.v[i][i] }
-    return s
+    s
 }
 Pt :: struct { x, y: i32 }
 len2 :: fn(p: ^const Pt) -> i32 => p.x * p.x + p.y * p.y
@@ -25,7 +25,7 @@ main :: fn() needs Out {
 total :: fn(xs: []const i64) -> i64 {
     s: i64 = 0;
     for x in xs { s += x }
-    return s
+    s
 }
 names :: fn(ns: []const string) -> usize => ns.len
 three :: fn() -> [3]i64 => [3]i64(4, 5, 6)

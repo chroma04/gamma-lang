@@ -75,5 +75,5 @@ pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize, parsed: []const l
         }
     }
     ix.finish();
-    return ix
+    ix
 }

@@ -94,7 +94,7 @@ gen_bytes :: fn(regs: [^]u64, a: Arg) -> []u8 => match a {
 gen_index :: fn(m: ^Machine, b: []const u8) -> u64 {
     if b.len <= 8 { return m.rd_word(b) }
     v := m.get_uint(b);
-    return if v > u128(~u64(0)) { ~u64(0) } else { v.wrap(u64) }
+    if v > u128(~u64(0)) => ~u64(0) else v.wrap(u64)
 }
 
 /// Runs the generic instruction `g`, in handler context `cx` and (for `GenF`) frame `fr`.
@@ -105,14 +105,14 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
     many := empty_slice([]u8);
     if g.args.len > 4 { many = make_fill(g.args.len, empty_slice(u8)) }
     defer if many.len > 0 { free(many) };
-    v: [][]u8 = if g.args.len > 4 { many } else { fixed[0..g.args.len] };
+    v: [][]u8 = if g.args.len > 4 => many else fixed[0..g.args.len];
     for k in 0..g.args.len { v[k] = gen_bytes(regs, g.args[k]) }
     n := m.size(g.ty);
     b: [8]u8 = [8]u8(0, 0, 0, 0, 0, 0, 0, 0);
     d: []u8 = match g.dst {
         .Reg(_) => b[0..us(n.min(8))],
         .Slot(at) => fat(regs, usize(at))[0..us(n)],
-        _ => if n <= 8 { b[0..us(n)] } else { m.tmp(n) }
+        _ => if n <= 8 => b[0..us(n)] else m.tmp(n)
     };
     span := g.span;
     match g.op {
@@ -120,11 +120,11 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
         .Un(op, t) => try m.unop(span, op, t, v[0], d),
         .Eq(negated, t) => {
             x := try m.equal(span, t, v[0], v[1]);
-            d[0] = if x is not negated { 1 } else { 0 }
+            d[0] = if x is not negated => 1 else 0
         }
         .In(negated, et, ct) => {
             x := try m.contains(span, et, v[0], ct, v[1]);
-            d[0] = if x is not negated { 1 } else { 0 }
+            d[0] = if x is not negated => 1 else 0
         }
         .Coerce(kind, from) => match kind {
             .FromNever => return !m.trap(span, "internal error: a `never` expression produced a value"),
@@ -169,7 +169,7 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
             k := us(m.size(u));
             whole := m.get_uint(d[0..k]);
             w := m.bit_width(bf.ty);
-            mask := (if w >= 128 { ~u128(0) } else { (u128(1) << u128(w)) - 1 }) << u128(bf.off);
+            mask := (if w >= 128 => ~u128(0) else (u128(1) << u128(w)) - 1) << u128(bf.off);
             raw := m.bits_raw(bf.ty, v[1]);
             m.put_uint(d[0..k], (whole & ~mask) | ((raw << u128(bf.off)) & mask))
         }
@@ -186,15 +186,15 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
         .Bytes(x) => d.fill(x),
         .Str(bytes, c) => {
             addr := try m.string_literal(span, bytes, c);
-            if c { m.put_ptr(d, addr) } else { m.put_slice(d, addr, u64(bytes.len)) }
+            if c => m.put_ptr(d, addr) else m.put_slice(d, addr, u64(bytes.len))
         }
         .Wrap(kind) => match kind {
             .None => d.fill(0),
             .Some => m.make_some(g.ty, d, v[0]),
-            .Ok => m.make_res(g.ty, d, false, if v.len > 0 { v[0] } else { empty_slice(u8) }),
+            .Ok => m.make_res(g.ty, d, false, if v.len > 0 => v[0] else empty_slice(u8)),
             .Err => m.make_res(g.ty, d, true, v[0]),
         }
-        .Variant(variant) => m.make_variant(g.ty, d, variant, if v.len > 0 { v[0] } else { empty_slice(u8) }),
+        .Variant(variant) => m.make_variant(g.ty, d, variant, if v.len > 0 => v[0] else empty_slice(u8)),
         .MakeSlice(inclusive, esz) => {
             lo := gen_index(m, v[1]);
             hi := gen_index(m, v[2]);
@@ -205,11 +205,11 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
             lo := gen_index(m, v[0]);
             hi := gen_index(m, v[1]);
             if inclusive { hi = hi +| 1 }
-            len: ?u64 = if has_len { gen_index(m, v[2]) } else { null };
+            len: ?u64 = if has_len => gen_index(m, v[2]) else null;
             bad := lo > hi;
             if l? := len and hi > l { bad = true }
             if bad {
-                text := if l? := len { str.format("{}", l) } else { "?" };
+                text := if l? := len => str.format("{}", l) else "?";
                 return !m.trap(span, str.format("slice bounds {}..{} invalid for length {}", lo, hi, text))
             }
         }
@@ -220,7 +220,7 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
         }
         .TagIs(variant, t) => {
             x := m.variant_index(t, v[0]);
-            d[0] = if x is variant { 1 } else { 0 }
+            d[0] = if x is variant => 1 else 0
         }
         .Trap => {
             s := try m.read_string(span, v[0]);
@@ -269,8 +269,8 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
 
 /// A formatted write (`GenOp.Write`) of the values `v`.
 gen_write :: fn(m: ^Machine, cx: u32, span: source.Span, sink: GenSink, pieces: []const []const u8, specs: []const tir.FmtSpec, tys: []Ty, table: bool, v: [][]u8) -> Flow!() needs Run {
-    first: usize = if sink is .Value(_) { 1 } else { 0 };
-    sv: []u8 = if first is 1 { v[0] } else { empty_slice(u8) };
+    first: usize = if sink is .Value(_) => 1 else 0;
+    sv: []u8 = if first is 1 => v[0] else empty_slice(u8);
     vals := v[first..first + tys.len];
     ps := pieces;
     ss := specs;
@@ -295,7 +295,7 @@ gen_write :: fn(m: ^Machine, cx: u32, span: source.Span, sink: GenSink, pieces: 
         out := list(u8);
         defer out.deinit();
         custom := i < ss.len and not tir.is_default_spec(&ss[i]);
-        r := if custom { m.format_spec(&out, tys[j], vals[j], &ss[i]) } else { m.format_value(&out, tys[j], vals[j], true) };
+        r := if custom => m.format_spec(&out, tys[j], vals[j], &ss[i]) else m.format_value(&out, tys[j], vals[j], true);
         r or msg => return !m.trap(span, msg);
         if out.len > 0 { try m.gen_emit(cx, span, sink, sv, out.items) }
     }
@@ -315,7 +315,7 @@ gen_emit :: fn(m: ^Machine, cx: u32, span: source.Span, sink: GenSink, sv: []con
     };
     m.release(mk);
     _ = m.mem.kill(addr);
-    return r
+    r
 }
 
 /// `@fiber(f, arg, stack)` (§14.6) in a clause running in `fr` (`fiber_builtin`).
@@ -346,7 +346,7 @@ vm_exit :: fn(m: ^Machine, a: Act, regs: [^]u64, x: ^const ExitIns) -> Flow!() n
                 k := b.len.min(d.len);
                 d[0..k].copy_from(b[0..k])
             }
-            return !.Break(t.frame.id, t.label)
+            !.Break(t.frame.id, t.label)
         }
         .Continue(target) => {
             if target is .InstallingWith {
@@ -355,7 +355,7 @@ vm_exit :: fn(m: ^Machine, a: Act, regs: [^]u64, x: ^const ExitIns) -> Flow!() n
                 return !.Return(a.fr.id, false)
             }
             t := try m.resolve_target(a, target, x.span);
-            return !.Continue(t.frame.id, t.label)
+            !.Continue(t.frame.id, t.label)
         }
         .Return(levels) => {
             target := frame_up(a.fr, levels) or return !m.trap(x.span, "internal error: return from a missing frame");
@@ -364,8 +364,8 @@ vm_exit :: fn(m: ^Machine, a: Act, regs: [^]u64, x: ^const ExitIns) -> Flow!() n
                 k := b.len.min(target.ret.len);
                 target.ret[0..k].copy_from(b[0..k])
             }
-            is_err := if o? := target.info.err_flag { target.ret[us(o)] is not 0 } else { false };
-            return !.Return(target.id, is_err)
+            is_err := if o? := target.info.err_flag => target.ret[us(o)] is not 0 else false;
+            !.Return(target.id, is_err)
         }
     }
 }
@@ -408,7 +408,7 @@ slot_d :: fn(regs: [^]u64, at: u32, d: u32, size: u32) -> []u8 => fat(regs, usiz
 /// The frame `levels` out of the one the code captures (`code.env_reg`).
 gen_up :: fn(m: ^Machine, code: ^const Code, regs: [^]u64, levels: u32, n: ^Node) -> Flow!^Frame needs Alloc {
     e := us(regs[code.env_reg]).to_ptr(^Frame) or return !m.trap(n.span, "internal error: upvar without an enclosing frame");
-    return frame_up(e, levels - 1) or !m.trap(n.span, "internal error: upvar without an enclosing frame")
+    frame_up(e, levels - 1) or !m.trap(n.span, "internal error: upvar without an enclosing frame")
 }
 
 /// Copies the `size` bytes at offset `rel` of local `l` of frame `up` to `dst`.

@@ -34,14 +34,14 @@ encode :: fn(h: Header, out: []u8) -> usize {
     out[2] = h.flags;
     put16(out, 3, h.len);
     put32(out, 5, h.seq);
-    return 9
+    9
 }
 
 decode :: fn(buf: []const u8) -> ?Header {
     if buf.len < 9 { return null }
     h := Header(magic: get16(buf, 0), flags: buf[2], len: get16(buf, 3), seq: get32(buf, 5));
     if h.magic is not 0xCAFE { return null }
-    return h
+    h
 }
 
 dump :: fn(bs: []const u8) needs Out {
@@ -60,7 +60,7 @@ checksum :: fn(data: []const u8) -> u16 {
     while (sum >> 16) is not 0 {
         sum = (sum & 0xFFFF) + (sum >> 16)
     }
-    return (~sum).wrap(u16)
+    (~sum).wrap(u16)
 }
 
 // ---- LEB128 ----------------------------------------------------------------------------
@@ -89,7 +89,7 @@ get_varint :: fn(buf: []const u8) -> ?struct { value: u64, used: usize } {
         if buf[i] & 0x80 is 0 { return (value: v, used: i + 1) }
         shift += 7
     }
-    return null
+    null
 }
 
 // ---- base64 --------------------------------------------------------------------------------
@@ -102,17 +102,17 @@ base64 :: fn(data: []const u8, out: []u8) -> usize {
     while i < data.len {
         rest := data.len - i;
         b0 := u32(data[i]);
-        b1 := if rest > 1 { u32(data[i + 1]) } else { 0 };
-        b2 := if rest > 2 { u32(data[i + 2]) } else { 0 };
+        b1 := if rest > 1 => u32(data[i + 1]) else 0;
+        b2 := if rest > 2 => u32(data[i + 2]) else 0;
         triple := (b0 << 16) | (b1 << 8) | b2;
         out[n] = ALPHABET[((triple >> 18) & 63).wrap(usize)];
         out[n + 1] = ALPHABET[((triple >> 12) & 63).wrap(usize)];
-        out[n + 2] = if rest > 1 { ALPHABET[((triple >> 6) & 63).wrap(usize)] } else { '=' };
-        out[n + 3] = if rest > 2 { ALPHABET[(triple & 63).wrap(usize)] } else { '=' };
+        out[n + 2] = if rest > 1 => ALPHABET[((triple >> 6) & 63).wrap(usize)] else '=';
+        out[n + 3] = if rest > 2 => ALPHABET[(triple & 63).wrap(usize)] else '=';
         n += 4;
         i += 3
     }
-    return n
+    n
 }
 
 // ---- hashing and bitsets ------------------------------------------------------------------------
@@ -122,7 +122,7 @@ fnv1a :: fn(data: string) -> u64 {
     for b in bytes(data) {
         h = (h ~ u64(b)) *% 0x100000001b3
     }
-    return h
+    h
 }
 
 BitSet :: struct { words: [4]u64 = [4]u64(..0) }
@@ -131,14 +131,13 @@ set_bit :: fn(s: ^BitSet, i: usize) {
     s.words[i / 64] |= u64(1) << (i % 64).wrap(u32)
 }
 
-has_bit :: fn(s: ^const BitSet, i: usize) -> bool {
-    return s.words[i / 64] & (u64(1) << (i % 64).wrap(u32)) is not 0
-}
+has_bit :: fn(s: ^const BitSet, i: usize) -> bool =>
+    s.words[i / 64] & (u64(1) << (i % 64).wrap(u32)) is not 0
 
 count_bits :: fn(s: ^const BitSet) -> u32 {
     n: u32 = 0;
     for w in s.words { n += @popcount(w) }
-    return n
+    n
 }
 
 main :: fn() needs Out {

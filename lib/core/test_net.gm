@@ -67,7 +67,7 @@ find_listener :: fn(n: ^MemNet, port: u16) -> ?usize {
         l := &n.listeners.items[i];
         if l.open and l.port is port { return i }
     }
-    return null
+    null
 }
 
 /// The first unused port at or after `next_port`, wrapping from 65535 to 49152.
@@ -79,21 +79,21 @@ free_port :: fn(n: ^MemNet) -> IoError!u16 {
         if find_listener(n, p) is null { return p }
         tries += 1
     }
-    return !.Other(ERR_ADDRINUSE)
+    !.Other(ERR_ADDRINUSE)
 }
 
 get_sock :: fn(n: ^MemNet, s: Socket) -> IoError!^MemSock {
     if s.handle < 1 or s.handle > n.socks.items.len.to(i64) { return !.Other(ERR_BADF) }
     p := &n.socks.items[(s.handle - 1).wrap(usize)];
     if not p.open { return !.Other(ERR_BADF) }
-    return p
+    p
 }
 
 get_listener :: fn(n: ^MemNet, l: Listener) -> IoError!^MemListener {
     if l.handle < 1 or l.handle > n.listeners.items.len.to(i64) { return !.Other(ERR_BADF) }
     p := &n.listeners.items[(l.handle - 1).wrap(usize)];
     if not p.open { return !.Other(ERR_BADF) }
-    return p
+    p
 }
 
 mem_listen :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Listener {
@@ -114,12 +114,12 @@ mem_listen :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Listener {
     }) {
         n.listeners.push(l)
     }
-    return Listener(handle: n.listeners.items.len.to(i64))
+    Listener(handle: n.listeners.items.len.to(i64))
 }
 
 mem_local_port :: fn(n: ^MemNet, l: Listener) -> IoError!u16 {
     p := try get_listener(n, l);
-    return p.port
+    p.port
 }
 
 mem_connect :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Socket {
@@ -149,7 +149,7 @@ mem_connect :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Socket {
         pushed += 1;
         n.listeners.items[li].backlog.push(client + 1)
     }
-    return Socket(handle: (client + 1).to(i64))
+    Socket(handle: (client + 1).to(i64))
 }
 
 mem_accept :: fn(n: ^MemNet, l: Listener) -> IoError!Socket {
@@ -161,7 +161,7 @@ mem_accept :: fn(n: ^MemNet, l: Listener) -> IoError!Socket {
         p.backlog.clear();
         p.head = 0
     }
-    return Socket(handle: (i + 1).to(i64))
+    Socket(handle: (i + 1).to(i64))
 }
 
 mem_send :: fn(n: ^MemNet, s: Socket, bytes: []const u8) -> IoError!usize {
@@ -179,7 +179,7 @@ mem_send :: fn(n: ^MemNet, s: Socket, bytes: []const u8) -> IoError!usize {
         }
     }
     if sent is 0 and bytes.len > 0 { return !.NoSpace }
-    return sent
+    sent
 }
 
 mem_recv :: fn(n: ^MemNet, s: Socket, buf: []u8) -> IoError!usize {
@@ -198,7 +198,7 @@ mem_recv :: fn(n: ^MemNet, s: Socket, buf: []u8) -> IoError!usize {
         p.inbox.clear();
         p.head = 0
     }
-    return count
+    count
 }
 
 /// Closes one end of a connection and drops what was waiting to be read there.
@@ -223,12 +223,10 @@ mem_shutdown :: fn(n: ^MemNet, s: Socket, how: Shutdown) -> IoError!() {
             p.write_shut = true
         }
     }
-    return
 }
 
 mem_set_timeouts :: fn(n: ^MemNet, s: Socket) -> IoError!() {
-    _ = try get_sock(n, s);
-    return
+    _ = try get_sock(n, s)
 }
 
 mem_peer :: fn(n: ^MemNet, s: Socket, buf: []u8) -> IoError!usize {
@@ -246,7 +244,7 @@ mem_peer :: fn(n: ^MemNet, s: Socket, buf: []u8) -> IoError!usize {
     if prefix.len + count > buf.len { return !.InvalidInput }
     buf[0..prefix.len].copy_from(prefix);
     for i in 0..count { buf[prefix.len + i] = digits[count - 1 - i] }
-    return prefix.len + count
+    prefix.len + count
 }
 
 mem_close_listener :: fn(n: ^MemNet, l: Listener) {

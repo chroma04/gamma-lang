@@ -24,22 +24,14 @@ libc :: foreign "c" {
     ldiv :: fn(n, d: c.c_long) -> LDivT needs not
 }
 
-my_div :: fn(n, d: c.c_int) -> DivT {
-    return DivT(quot: n / d, rem: n % d)
-}
+my_div :: fn(n, d: c.c_int) -> DivT => DivT(quot: n / d, rem: n % d)
 
-sum :: fn(x: Big, y: DivT) -> Big {
-    return Big(a: x.a + i64(y.quot), b: x.b + i64(y.rem), c: x.c)
-}
+sum :: fn(x: Big, y: DivT) -> Big => Big(a: x.a + i64(y.quot), b: x.b + i64(y.rem), c: x.c)
 
-apply :: fn(f: ^fn(n, d: c.c_int) -> DivT, n, d: c.c_int) -> DivT {
-    return f(n, d)
-}
+apply :: fn(f: ^fn(n, d: c.c_int) -> DivT, n, d: c.c_int) -> DivT => f(n, d)
 
 // A second-class function made from a pointer known only at run time.
-apply2 :: fn(f: fn(n, d: c.c_int) -> DivT, n, d: c.c_int) -> DivT {
-    return f(n, d)
-}
+apply2 :: fn(f: fn(n, d: c.c_int) -> DivT, n, d: c.c_int) -> DivT => f(n, d)
 
 Ops :: struct {
     op: ^fn(n, d: c.c_int) -> DivT,

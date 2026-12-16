@@ -63,61 +63,61 @@ tree :: fn() -> Tree needs Alloc => Tree(nodes: list(Node))
 /// Adds a new, unattached node and returns its index.
 new_node :: fn(t: ^Tree, kind: Kind) -> usize needs Alloc {
     t.nodes.push(Node(kind: kind, content: list(u8), aligns: list(Align)));
-    return t.nodes.items.len - 1
+    t.nodes.len - 1
 }
 
 /// Adds a text-like inline node holding `literal`.
 new_text :: fn(t: ^Tree, kind: Kind, literal: string) -> usize needs Alloc {
     id := t.new_node(kind);
-    t.nodes.items[id].literal = literal;
-    return id
+    t.nodes[id].literal = literal;
+    id
 }
 
 /// Detaches node `id` from its parent and siblings.
 unlink :: fn(t: ^Tree, id: usize) {
-    prev := t.nodes.items[id].prev;
-    next := t.nodes.items[id].next;
-    parent := t.nodes.items[id].parent;
+    prev := t.nodes[id].prev;
+    next := t.nodes[id].next;
+    parent := t.nodes[id].parent;
     if p? := prev {
-        t.nodes.items[p].next = next
+        t.nodes[p].next = next
     } else if par? := parent {
-        t.nodes.items[par].first = next
+        t.nodes[par].first = next
     }
     if n? := next {
-        t.nodes.items[n].prev = prev
+        t.nodes[n].prev = prev
     } else if par? := parent {
-        t.nodes.items[par].last = prev
+        t.nodes[par].last = prev
     }
-    t.nodes.items[id].parent = null;
-    t.nodes.items[id].prev = null;
-    t.nodes.items[id].next = null
+    t.nodes[id].parent = null;
+    t.nodes[id].prev = null;
+    t.nodes[id].next = null
 }
 
 /// Makes `child` the last child of `parent`.
 append_child :: fn(t: ^Tree, parent, child: usize) {
     t.unlink(child);
-    t.nodes.items[child].parent = parent;
-    if last? := t.nodes.items[parent].last {
-        t.nodes.items[last].next = child;
-        t.nodes.items[child].prev = last
+    t.nodes[child].parent = parent;
+    if last? := t.nodes[parent].last {
+        t.nodes[last].next = child;
+        t.nodes[child].prev = last
     } else {
-        t.nodes.items[parent].first = child
+        t.nodes[parent].first = child
     }
-    t.nodes.items[parent].last = child
+    t.nodes[parent].last = child
 }
 
 /// Puts `sibling` right after `id`.
 insert_after :: fn(t: ^Tree, id, sibling: usize) {
     t.unlink(sibling);
-    parent := t.nodes.items[id].parent;
-    next := t.nodes.items[id].next;
-    t.nodes.items[sibling].parent = parent;
-    t.nodes.items[sibling].prev = id;
-    t.nodes.items[sibling].next = next;
-    t.nodes.items[id].next = sibling;
+    parent := t.nodes[id].parent;
+    next := t.nodes[id].next;
+    t.nodes[sibling].parent = parent;
+    t.nodes[sibling].prev = id;
+    t.nodes[sibling].next = next;
+    t.nodes[id].next = sibling;
     if n? := next {
-        t.nodes.items[n].prev = sibling
+        t.nodes[n].prev = sibling
     } else if par? := parent {
-        t.nodes.items[par].last = sibling
+        t.nodes[par].last = sibling
     }
 }

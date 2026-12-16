@@ -10,7 +10,7 @@ pub world_dir :: fn(t: ^T, suite, name: string) -> Fail!string needs Run {
     dir := join(join(t.cfg.tmp, suite), name);
     try force_remove(t, dir);
     fs.make_dir_all(dir) or e => return !t.fail("cannot make {}: {}", dir, e);
-    return try canonical(t, dir)
+    try canonical(t, dir)
 }
 
 /// Deletes a tree whose directories may be read-only (fetched packages are).
@@ -23,8 +23,7 @@ pub force_remove :: fn(t: ^T, p: string) -> Fail!() needs Run {
     }
     fs.remove_all(p) or e => {
         if e is not .NotFound { return !t.fail("cannot remove {}: {}", p, e) }
-    };
-    return
+    }
 }
 
 /// The absolute path of `p` with symbolic links resolved.

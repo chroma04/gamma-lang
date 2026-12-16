@@ -7,11 +7,11 @@ crc_table :: fn(poly: u32) -> [256]u32 {
     for n in 0..256 {
         c := n.to(u32);
         for _ in 0..8 {
-            c = if c & 1 is 1 { (c >> 1) ~ poly } else { c >> 1 }
+            c = if c & 1 is 1 => (c >> 1) ~ poly else c >> 1
         }
         table[n] = c
     }
-    return table
+    table
 }
 
 CRC_TABLE :: crc_table(0xEDB88320)
@@ -21,7 +21,7 @@ crc32 :: fn(data: []const u8) -> u32 {
     for b in data {
         crc = (crc >> 8) ~ CRC_TABLE[((crc ~ u32(b)) & 0xFF).wrap(usize)]
     }
-    return crc ~ 0xFFFFFFFF
+    crc ~ 0xFFFFFFFF
 }
 
 @static_assert(CRC_TABLE[1] is 0x77073096, "standard first entries")
@@ -35,7 +35,7 @@ sine_quarter :: fn() -> [QUARTER + 1]i32 {
         angle := math.pi / 2.0 * i.to(f64) / QUARTER.to(f64);
         t[i] = math.round(math.sin(angle) * 32767.0).trunc(i32)
     }
-    return t
+    t
 }
 SINE_Q :: sine_quarter()
 
@@ -43,9 +43,9 @@ SINE_Q :: sine_quarter()
 isin :: fn(idx: i32) -> i32 {
     n := (idx % (4 * QUARTER) + 4 * QUARTER) % (4 * QUARTER);
     half := n % (2 * QUARTER);
-    q := if half > QUARTER { 2 * QUARTER - half } else { half };
+    q := if half > QUARTER => 2 * QUARTER - half else half;
     v := SINE_Q[q.to(usize)];
-    return if n >= 2 * QUARTER { -v } else { v }
+    if n >= 2 * QUARTER => -v else v
 }
 
 Ring :: struct(T: type, N: usize) {
@@ -65,7 +65,7 @@ push :: fn(T: type, const N: usize, r: ^Ring(T, N), x: T) -> ?T {
         r.items[(r.head + r.count) % N] = x;
         r.count += 1
     }
-    return evicted
+    evicted
 }
 
 Header :: #packed struct {

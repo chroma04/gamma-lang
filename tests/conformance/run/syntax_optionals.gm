@@ -42,7 +42,7 @@ main :: fn() needs Out {
     print("{} {}\n", find(xs[..], 6)?, parse(5)!);
     // Fallbacks, captures and case blocks.
     a := find(xs[..], 9) or 99;
-    b := parse(0) or e => -1;
+    b := parse(0) or -1;
     c := parse(-7) or {
         .Empty => 0,
         .Bad(n) => n,

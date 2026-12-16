@@ -28,7 +28,7 @@ mul_rows :: fn(p: ^Part) needs Sys {
         fi := i.to(f64);
         sum := F4(..0);
         ij := steps + F4(..fi);
-        base := if p.transposed { steps + F4(..1) } else { F4(..fi + 1) };
+        base := if p.transposed => steps + F4(..1) else F4(..fi + 1);
         j: usize = 0;
         while j + 4 <= n {
             sum += F4.load(p.v[j..]) / (ij * (ij + F4(..1)) * F4(..0.5) + base);
@@ -38,7 +38,7 @@ mul_rows :: fn(p: ^Part) needs Sys {
         }
         total := sum.reduce_sum();
         while j < n {
-            a := if p.transposed { eval_a(j, i) } else { eval_a(i, j) };
+            a := if p.transposed => eval_a(j, i) else eval_a(i, j);
             total += p.v[j] / a;
             j += 1
         }

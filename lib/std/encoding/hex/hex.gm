@@ -33,7 +33,7 @@ pub AppendError :: enum {
 // The digit for the value `d` (0 to 15).
 digit :: fn(d: u8, upper: bool) -> u8 {
     if d < 10 { return '0' + d }
-    return (if upper { 'A' } else { 'a' }) + (d - 10)
+    (if upper => 'A' else 'a') + (d - 10)
 }
 
 /// Encodes `src` into `dst`, which must hold `2 * src.len` bytes (a trap otherwise), with
@@ -44,7 +44,7 @@ pub encode :: fn(src: []const u8, dst: []u8, upper: bool) -> string {
         dst[2 * i] = digit(src[i] >> 4, upper);
         dst[2 * i + 1] = digit(src[i] & 15, upper)
     }
-    return dst[0..2 * src.len]
+    dst[0..2 * src.len]
 }
 
 /// Appends the encoding of `src` to `out`.
@@ -54,7 +54,6 @@ pub encode_append :: fn(out: ^List(u8), src: []const u8, upper: bool) needs Allo
         out.push(digit(b >> 4, upper));
         out.push(digit(b & 15, upper))
     }
-    return
 }
 
 // Checks that `src` is made of digit pairs.
@@ -63,7 +62,6 @@ check :: fn(src: string) -> DecodeError!() {
         if ascii.hex_value(src[i]) is null { return !.InvalidByte(i) }
     }
     if src.len % 2 is not 0 { return !.OddLength }
-    return
 }
 
 /// Decodes `src`, digits of either case, into `dst`, which must hold `src.len / 2` bytes
@@ -78,7 +76,7 @@ pub decode :: fn(src: string, dst: []u8) -> DecodeError![]u8 {
         lo := ascii.hex_value(src[2 * i + 1]) or 0;
         dst[i] = (hi << 4) | lo
     }
-    return dst[0..n]
+    dst[0..n]
 }
 
 /// Appends the decoding of `src` to `out`, with the rules of `decode`. If `src` is
@@ -91,5 +89,4 @@ pub decode_append :: fn(out: ^List(u8), src: string) -> AppendError!() needs All
         lo := ascii.hex_value(src[2 * i + 1]) or 0;
         out.push((hi << 4) | lo)
     }
-    return
 }

@@ -38,7 +38,7 @@ binding :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
         cx.pending_handler_literal(lit, b.init.span)
     } else {
         ex := cx.expr(b.init, annot);
-        if t? := annot { cx.coerce(ex, t) } else { ex }
+        if t? := annot => cx.coerce(ex, t) else ex
     };
     // An immutable local whose initializer is a constant expression is evaluated at
     // compile time when that succeeds within the step budget (§17.2).
@@ -58,7 +58,7 @@ binding :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
     id := cx.new_local(name.name, ty, mutable, name.span);
     // The name is in scope only after its initializer (§4.6).
     cx.declare(name.name, .Var(id), name.span);
-    return .Let(id, init)
+    .Let(id, init)
 }
 
 /// `a, b := e`: binds the elements of a tuple (§4.5).
@@ -76,7 +76,7 @@ destructure :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
         }
     } else {
         ex := cx.expr(b.init, annot);
-        init = if t? := annot { cx.coerce(ex, t) } else { ex }
+        init = if t? := annot => cx.coerce(ex, t) else ex
     }
     t := cx.infer.resolve(cx.s, init.ty);
     elems := list(Ty);
@@ -105,7 +105,7 @@ destructure :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
     }
     // The names are in scope only after the initializer (§4.6).
     for d in declared { cx.declare(d.name, .Var(d.id), d.span) }
-    return .LetTuple(locals.items, init)
+    .LetTuple(locals.items, init)
 }
 
 Declared :: struct {
@@ -117,12 +117,10 @@ Declared :: struct {
 is_plain_data :: fn(cx: ^FnCx, t: Ty) -> bool needs Alloc => cx.s.tys.is_error(t) or cx.s.is_plain(t)
 
 /// Whether `e` is a `struct` or `union` literal, possibly preceded by attributes.
-nominal_lit :: fn(e: ^const ast.Expr) -> bool {
-    match e.kind {
-        .Struct(_) => .Union(_) => return true,
-        .Attributed(_, inner) => return inner.kind in (.Struct(_), .Union(_)),
-        _ => return false,
-    }
+nominal_lit :: fn(e: ^const ast.Expr) -> bool => match e.kind {
+    .Struct(_) => .Union(_) => true,
+    .Attributed(_, inner) => inner.kind in (.Struct(_), .Union(_)),
+    _ => false,
 }
 
 /// `Name :: struct { … }` or `union { … }` inside a body: a local type (§3.5).
@@ -138,7 +136,7 @@ local_adt_binding :: fn(cx: ^FnCx, name: ast.Ident, b: ^const ast.Binding) -> ti
     // The type itself puts its name in scope, for its own fields.
     t := cx.s.declare_local_adt(cx.module, n, b.init);
     cx.scopes[cx.scopes.len - 1].push(Binding(name: n, value: .Type(t)));
-    return .Expr(unit(cx.s, b.span))
+    .Expr(unit(cx.s, b.span))
 }
 
 /// The type that the initializer `e` of a local `::` binding denotes, if it is a type
@@ -147,31 +145,31 @@ local_type_init :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
     match e.kind {
         .ArrayType(_) => .OptionalType(_) where is_construction(e) => {
             if cx.s.looks_like_type(cx.module, e) { return cx.resolve_ty(e) }
-            return null
+            null
         }
         .Tuple(_) => {
             if cx.local_is_type(e) { return cx.resolve_ty(e) }
-            return null
+            null
         }
-        .OptionalType(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ArrayType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => return cx.resolve_ty(e),
+        .OptionalType(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ArrayType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => cx.resolve_ty(e),
         .Intrinsic(i) => {
             if i.name.name is "type_of" { return cx.resolve_ty(e) }
-            return null
+            null
         }
         // `Cols :: #soa []T`; `#soa [2]P(…)` constructs a value.
         .Attributed(_, inner) => {
             if inner.kind is .SliceType(_) or (inner.kind is .ArrayType(_) and not is_construction(inner)) { return cx.resolve_ty(e) }
-            return null
+            null
         }
         .Effect(_) => {
             cx.error(e.span, "an effect is declared at top level; inside a function only aliases, structs, enums and unions can be declared (§3.5)");
-            return cx.s.tys.error()
+            cx.s.tys.error()
         }
-        .Paren(inner) => return cx.local_type_init(inner),
+        .Paren(inner) => cx.local_type_init(inner),
         // `T :: Pair(i32)`: an application of a generic type or alias (§16.4).
         .Call(_) => {
             if cx.s.looks_like_type(cx.module, e) { return cx.resolve_ty(e) }
-            return null
+            null
         }
         .Ident(id) => {
             if b? := cx.lookup_local(id.name) {
@@ -183,16 +181,16 @@ local_type_init :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
                 if .Type(t) := cx.s.resolve_decl(d) { return t }
                 return null
             }
-            return cx.s.builtin_type(id.name)
+            cx.s.builtin_type(id.name)
         }
         .Field(base, name) => {
             m := cx.s.module_named(cx.module, base) or return null;
             d := cx.s.l.lookup(m, name.name) or return null;
             if not cx.s.decl_visible(d, cx.module) { return null }
             if .Type(t) := cx.s.resolve_decl(d) { return t }
-            return null
+            null
         }
-        _ => return null,
+        _ => null,
     }
 }
 
@@ -204,26 +202,24 @@ is_construction :: fn(e: ^const ast.Expr) -> bool needs Alloc {
         .OptionalType(x) => x,
         _ => return false,
     };
-    return sema.construction_call(inner) is not null or sema.hoist_prefix(e) is not null
+    sema.construction_call(inner) is not null or sema.hoist_prefix(e) is not null
 }
 
 /// Whether `e` denotes a type, given the local aliases in scope (the local counterpart of
 /// `looks_like_type`); reports nothing.
-local_is_type :: fn(cx: ^FnCx, e: ^const ast.Expr) -> bool needs Load {
-    match e.kind {
-        .Tuple(elems) => {
-            for el in elems {
-                if el.spread or not cx.local_is_type(&el.value) { return false }
-            }
-            return true
+local_is_type :: fn(cx: ^FnCx, e: ^const ast.Expr) -> bool needs Load => match e.kind {
+    .Tuple(elems) => {
+        for el in elems {
+            if el.spread or not cx.local_is_type(&el.value) { return false }
         }
-        .Paren(inner) => return cx.local_is_type(inner),
-        .Ident(_) => .Field(_) => return cx.local_type_init(e) is not null,
-        .Call(_) => .Struct(_) => .Union(_) => return cx.s.looks_like_type(cx.module, e),
-        .ArrayType(_) => .OptionalType(_) where is_construction(e) => return cx.s.looks_like_type(cx.module, e),
-        .OptionalType(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ArrayType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => return true,
-        _ => return false,
+        true
     }
+    .Paren(inner) => cx.local_is_type(inner),
+    .Ident(_) => .Field(_) => cx.local_type_init(e) is not null,
+    .Call(_) => .Struct(_) => .Union(_) => cx.s.looks_like_type(cx.module, e),
+    .ArrayType(_) => .OptionalType(_) where is_construction(e) => cx.s.looks_like_type(cx.module, e),
+    .OptionalType(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ArrayType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => true,
+    _ => false,
 }
 
 /// Whether the signature of a function that `e` calls is not known yet.
@@ -241,7 +237,7 @@ unsettled :: fn(cx: ^FnCx, e: ^Expr) -> bool needs Load {
             if cx.s.tys.has_infer(sig.ret) { found = true }
         }
     });
-    return found
+    found
 }
 
 /// True if `e` mentions no locals and, in a generic body, depends on none of its
@@ -271,7 +267,7 @@ closed_const :: fn(s: ^Sema, e: ^Expr) -> bool needs Alloc {
             _ => {}
         }
     });
-    return ok
+    ok
 }
 
 /// Whether the function `id` is the same in every instance of the generic body that
@@ -282,5 +278,5 @@ closed_fn :: fn(s: ^Sema, id: u32) -> bool {
     for a in inst.args {
         if s.tys.has_param(a) { return false }
     }
-    return true
+    true
 }

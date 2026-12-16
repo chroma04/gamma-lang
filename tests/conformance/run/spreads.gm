@@ -12,12 +12,12 @@ describe :: fn(title: string, w, h: i32) -> string => title
 // Arguments are evaluated once each, in the order written.
 note :: fn(s: string, v: i32) -> i32 needs Out {
     print("{} ", s);
-    return v
+    v
 }
 
 pair :: fn(s: string) -> (i32, i32) needs Out {
     print("{} ", s);
-    return (2, 3)
+    (2, 3)
 }
 
 sub3 :: fn(a, b, c: i32) -> i32 => a - b - c
@@ -30,7 +30,7 @@ Log :: effect {
     log: fn(level: u8, msg: string),
 }
 
-biggest :: fn(T: type, a, b: T) -> T where Ord(T) => if a > b { a } else { b }
+biggest :: fn(T: type, a, b: T) -> T where Ord(T) => if a > b => a else b
 
 main :: fn() needs Out {
     t: (i32, i32) = (6, 7);

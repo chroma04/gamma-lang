@@ -57,35 +57,33 @@ pub Diagnostics :: struct {
 pub diagnostics :: fn() -> Diagnostics needs Alloc => Diagnostics(list: list(Diagnostic), errors: 0, raised: 0, suppressed: 0)
 
 /// A new error at `span`.
-pub error :: fn(span: source.Span, message: string) -> Diagnostic needs Alloc {
-    return Diagnostic(
-        severity: .Error,
-        message: message,
-        span: span,
-        labels: list(Label),
-        notes: list(string),
-        fixes: list(Fix),
-    )
-}
+pub error :: fn(span: source.Span, message: string) -> Diagnostic needs Alloc => Diagnostic(
+    severity: .Error,
+    message: message,
+    span: span,
+    labels: list(Label),
+    notes: list(string),
+    fixes: list(Fix),
+)
 
 /// A new warning at `span`.
 pub warning :: fn(span: source.Span, message: string) -> Diagnostic needs Alloc {
     d := error(span, message);
     d.severity = .Warning;
-    return d
+    d
 }
 
 /// A new warning of lint rule `code` at `span`.
 pub lint :: fn(span: source.Span, code: string, message: string) -> Diagnostic needs Alloc {
     d := warning(span, message);
     d.code = code;
-    return d
+    d
 }
 
 /// The severity as printed: `warning`, or `warning[code]` for a lint.
 heading :: fn(d: ^const Diagnostic) -> string needs Alloc {
     c := d.code or return severity_name(d.severity);
-    return str.format("{}[{}]", severity_name(d.severity), c)
+    str.format("{}[{}]", severity_name(d.severity), c)
 }
 
 pub add_label :: fn(d: ^Diagnostic, span: source.Span, message: string) needs Alloc {
@@ -148,7 +146,7 @@ pub any_since :: fn(ds: ^const Diagnostics, m: Mark, prefix: string) -> bool {
     for d in ds.list[m.len..] {
         if d.message.starts_with(prefix) { return true }
     }
-    return false
+    false
 }
 
 /// Drops the diagnostics reported until the matching `unsuppress`.
@@ -234,9 +232,9 @@ render_human :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, out: ^List
         pad := spaces(gutter);
         out.write("{}--> {}:{}:{}\n", pad, f.path, line, col);
         text := f.line_text(line);
-        len := if f.is_ascii() { text.len.to(u32) } else { source.char_count(text).to(u32) };
+        len := if f.is_ascii() => text.len.to(u32) else source.char_count(text).to(u32);
         end := f.line_col(d.span.hi);
-        width := if end.line is line { (end.col - col).max(1) } else { (len + 1 - col).max(1) };
+        width := if end.line is line => (end.col - col).max(1) else (len + 1 - col).max(1);
         shown := list(u8);
         caret := col - 1;
         if len > LONG_LINE {
@@ -245,11 +243,11 @@ render_human :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, out: ^List
             start := (col - 1) -| WINDOW / 3;
             stop := (start + WINDOW).min(len);
             if start > 0 { shown.extend("…") }
-            body := if f.is_ascii() { text[start..stop] } else { text[source.char_offset(text, usize(start))..source.char_offset(text, usize(stop))] };
+            body := if f.is_ascii() => text[start..stop] else text[source.char_offset(text, usize(start))..source.char_offset(text, usize(stop))];
             push_untabbed(&shown, body);
             if stop < len { shown.extend("…") }
             width = width.min(stop + 1 - col);
-            caret = col - 1 - start + (if start > 0 { u32(1) } else { 0 })
+            caret = col - 1 - start + (if start > 0 => u32(1) else 0)
         } else {
             push_untabbed(&shown, text)
         }
@@ -272,12 +270,12 @@ render_human :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, out: ^List
 spaces :: fn(n: usize) -> string needs Alloc {
     s := list(u8);
     for _ in 0..n { s.push(' ') }
-    return s.items
+    s.items
 }
 
 /// Appends `text` with each tab replaced by a space.
 push_untabbed :: fn(out: ^List(u8), text: string) needs Alloc {
-    for c in text { out.push(if c is '\t' { ' ' } else { c }) }
+    for c in text { out.push(if c is '\t' => ' ' else c) }
 }
 
 render_short :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, out: ^List(u8)) needs Alloc {
@@ -371,7 +369,7 @@ citations :: fn(d: ^const Diagnostic) -> List(string) needs Alloc {
     add_citations(d.message, &ids);
     for l in d.labels { add_citations(l.message, &ids) }
     for n in d.notes { add_citations(n, &ids) }
-    return ids
+    ids
 }
 
 add_citations :: fn(text: string, ids: ^List(string)) needs Alloc {
@@ -400,7 +398,7 @@ citation :: fn(s: string) -> string {
         i += 1;
         while i < s.len and s[i] in '0'..='9' { i += 1 }
     }
-    return s[0..i]
+    s[0..i]
 }
 
 // The location fields of `span`, `column` to `file` and then `line` and `offset`.

@@ -14,7 +14,7 @@ kept_by_clear :: fn() -> i32 needs Alloc {
     l.push(1);
     s := l.items;
     l.clear();
-    return s.len.to(i32)
+    s.len.to(i32)
 }
 
 taken_again :: fn() -> i32 needs Alloc {
@@ -24,7 +24,7 @@ taken_again :: fn() -> i32 needs Alloc {
     p := &l[0];
     l.push(2);
     p = &l[1];
-    return p^
+    p^
 }
 
 replaced_root :: fn() -> i32 needs Alloc {
@@ -34,7 +34,7 @@ replaced_root :: fn() -> i32 needs Alloc {
     l = list(i32);
     l.push(4);
     defer l.deinit();
-    return s[0] + l[0]
+    s[0] + l[0]
 }
 
 sibling_field :: fn() -> i32 needs Alloc {
@@ -44,7 +44,7 @@ sibling_field :: fn() -> i32 needs Alloc {
     t.a.push(5);
     p := &t.a[0];
     t.b.push(6);
-    return p^ + t.b[0]
+    p^ + t.b[0]
 }
 
 reused_after_deinit :: fn() -> i32 needs Alloc {
@@ -53,7 +53,7 @@ reused_after_deinit :: fn() -> i32 needs Alloc {
     l.deinit();
     l.push(7);
     defer l.deinit();
-    return l[0]
+    l[0]
 }
 
 map_pointers :: fn() -> i32 needs Alloc {
@@ -63,14 +63,14 @@ map_pointers :: fn() -> i32 needs Alloc {
     if v? := m.get_ptr(1) { v^ += 1 }
     m.put(2, 20);
     if v? := m.get_ptr(2) { v^ += 1 }
-    return (m.get(1) or 0) + (m.get(2) or 0)
+    (m.get(1) or 0) + (m.get(2) or 0)
 }
 
 refreshed_after_push :: fn(l: ^List(i32)) -> i32 needs Alloc {
     s := l.items;
     l.push(8);
     s = l.items;
-    return s[s.len - 1]
+    s[s.len - 1]
 }
 
 other_arena_block :: fn() -> i32 needs Alloc {
@@ -82,7 +82,7 @@ other_arena_block :: fn() -> i32 needs Alloc {
         q := make_fill(2, i32(1));
         free(q)
     }
-    return p[0]
+    p[0]
 }
 
 main :: fn() needs Alloc + Out {

@@ -37,19 +37,15 @@ Place :: struct {
 }
 
 /// The string member `key` of `v`, or "".
-text :: fn(v: json.Value, key: string) -> string {
-    return match v.get(key) or .Null {
-        .String(s) => s,
-        _ => "",
-    }
+text :: fn(v: json.Value, key: string) -> string => match v.get(key) or .Null {
+    .String(s) => s,
+    _ => "",
 }
 
 /// The number member `key` of `v`.
-number :: fn(v: json.Value, key: string) -> ?f64 {
-    return match v.get(key) or .Null {
-        .Number(n) => n.to_f64().value,
-        _ => null,
-    }
+number :: fn(v: json.Value, key: string) -> ?f64 => match v.get(key) or .Null {
+    .Number(n) => n.to_f64().value,
+    _ => null,
 }
 
 /// The place described by the service's answer `v`, or why there is none.
@@ -57,11 +53,11 @@ decode :: fn(v: json.Value) -> string!Place {
     if v is not .Object(_) { return !"the answer is not a JSON object" }
     if text(v, "status") is not "success" {
         message := text(v, "message");
-        return !(if message.len > 0 { message } else { "the service gave no reason" })
+        return !(if message.len > 0 => message else "the service gave no reason")
     }
     lat := number(v, "lat") or return !"the answer has no latitude";
     lon := number(v, "lon") or return !"the answer has no longitude";
-    return Place(
+    Place(
         address: text(v, "query"),
         city: text(v, "city"),
         region: text(v, "regionName"),
@@ -86,8 +82,8 @@ show :: fn(p: Place) needs Out {
     }
     print("\n");
     // Hemispheres instead of signs.
-    ns := if p.latitude < 0.0 { "S" } else { "N" };
-    ew := if p.longitude < 0.0 { "W" } else { "E" };
+    ns := if p.latitude < 0.0 => "S" else "N";
+    ew := if p.longitude < 0.0 => "W" else "E";
     print("coordinates  {:.4}°{} {:.4}°{}\n", p.latitude.abs(), ns, p.longitude.abs(), ew);
     if p.time_zone.len > 0 { print("time zone    {}\n", p.time_zone) }
     if p.network.len > 0 { print("network      {}\n", p.network) }
@@ -106,11 +102,11 @@ report :: fn(reply: ^const http.Reply, address: string) -> bool needs Out + Err 
     };
     defer doc.deinit();
     p := decode(doc.root) or why => {
-        eprint("whereis: {}: {}\n", if address.len > 0 { address } else { "your address" }, why);
+        eprint("whereis: {}: {}\n", if address.len > 0 => address else "your address", why);
         return false
     };
     show(p);
-    return true
+    true
 }
 
 /// The URL that asks the service at `api` about `address`.
@@ -151,7 +147,7 @@ main :: fn() -> u8 needs Alloc + Net + Out + Err + Env {
         return 1
     };
     defer reply.deinit();
-    return if report(&reply, asked) { 0 } else { 1 }
+    if report(&reply, asked) => 0 else 1
 }
 
 // The service of the tests: answers every request with `status` and `body`, and keeps
@@ -179,11 +175,10 @@ ask_canned :: fn(c: ^Canned, address: string) -> http.Reply needs Alloc + Net + 
         c.asked.extend(req.target);
         res.status = c.status;
         res.add_header("Content-Type", "application/json; charset=utf-8");
-        res.body.extend(c.body);
-        return
+        res.body.extend(c.body)
     };
     _ = http.handle_connection(l.accept()!, answer);
-    return http.read_reply(s, "GET")!
+    http.read_reply(s, "GET")!
 }
 
 test "a place" {

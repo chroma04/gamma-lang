@@ -3,7 +3,7 @@
 // their entry function on a large stack.
 depth :: fn(n: u64) -> u64 {
     if n is 0 { return 0 }
-    return 1 + depth(n - 1)
+    1 + depth(n - 1)
 }
 
 main :: fn() needs Out { print("{}\n", depth(100000)) }

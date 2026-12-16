@@ -37,46 +37,44 @@ name_of :: fn(p: Product) -> string => match p {
     .Soda => "soda",
 }
 
-step :: fn(s: State, e: Event) -> State needs Log {
-    return match s {
-        .OutOfOrder(why) => {
-            Log.log(.Alert, why);
+step :: fn(s: State, e: Event) -> State needs Log => match s {
+    .OutOfOrder(why) => {
+        Log.log(.Alert, why);
+        s
+    }
+    .Idle => match e {
+        .Insert(c) => State.Collecting(u32(u8(c))),
+        .Select(_) => {
+            Log.log(.Warn, "insert coins first");
             s
         }
-        .Idle => match e {
-            .Insert(c) => State.Collecting(u32(u8(c))),
-            .Select(_) => {
-                Log.log(.Warn, "insert coins first");
+        .Kick => State.OutOfOrder("kicked while idle"),
+        _ => s,
+    }
+    .Collecting(credit) => match e {
+        .Insert(c) => State.Collecting(credit + u32(u8(c))),
+        .Select(p) => {
+            if credit >= price(p) {
+                Log.log(.Info, name_of(p));
+                State.Dispensing(item: p, change: credit - price(p))
+            } else {
+                Log.log(.Warn, "not enough credit");
                 s
             }
-            .Kick => State.OutOfOrder("kicked while idle"),
-            _ => s,
         }
-        .Collecting(credit) => match e {
-            .Insert(c) => State.Collecting(credit + u32(u8(c))),
-            .Select(p) => {
-                if credit >= price(p) {
-                    Log.log(.Info, name_of(p));
-                    State.Dispensing(item: p, change: credit - price(p))
-                } else {
-                    Log.log(.Warn, "not enough credit");
-                    s
-                }
-            }
-            .Cancel => {
-                Log.log(.Info, "refund");
-                State.Idle
-            }
-            .Kick => State.OutOfOrder("kicked with money inside"),
-            .Take => s,
+        .Cancel => {
+            Log.log(.Info, "refund");
+            State.Idle
         }
-        .Dispensing(item, change) => match e {
-            .Take => if change > 0 { State.Collecting(change) } else { State.Idle }
-            .Kick => State.OutOfOrder("kicked while dispensing"),
-            _ => {
-                Log.log(.Warn, "take your item first");
-                s
-            }
+        .Kick => State.OutOfOrder("kicked with money inside"),
+        .Take => s,
+    }
+    .Dispensing(_, change) => match e {
+        .Take => if change > 0 { State.Collecting(change) } else { State.Idle }
+        .Kick => State.OutOfOrder("kicked while dispensing"),
+        _ => {
+            Log.log(.Warn, "take your item first");
+            s
         }
     }
 }

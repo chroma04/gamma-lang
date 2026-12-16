@@ -21,7 +21,7 @@ below :: fn(limit: u32) -> u32 {
             n += 1
         }
     }
-    return n
+    n
 }
 
 checks :: fn(xs: [4]u8, f: Flags) -> u128 {
@@ -31,5 +31,5 @@ checks :: fn(xs: [4]u8, f: Flags) -> u128 {
     k: u128 = 1 << 100;
     if 3 in xs and g.a { return k }
     v := xs.get(9) or 0;
-    return u128(v) + u128((xs.first() or 0))
+    u128(v) + u128((xs.first() or 0))
 }

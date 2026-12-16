@@ -12,12 +12,12 @@ Spread :: struct(N: usize) { p: Pair = (..base(N), b: 7), q: usize = if N > 3 { 
 // In a generic body, the default is computed for the body's instance.
 filled :: fn(const N: usize) -> usize {
     b := Buf(N + 1)();
-    return b.cap + b.data.len
+    b.cap + b.data.len
 }
 
 spread :: fn(const N: usize) -> usize {
     x := Spread(N * 2)();
-    return x.p.a + x.q
+    x.p.a + x.q
 }
 
 main :: fn() needs Out {

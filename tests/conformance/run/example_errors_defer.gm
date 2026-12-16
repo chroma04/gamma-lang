@@ -18,13 +18,13 @@ trim :: fn(s: string) -> string {
     hi := s.len;
     while lo < hi and s[lo] is ' ' { lo += 1 }
     while hi > lo and s[hi - 1] is ' ' { hi -= 1 }
-    return s[lo..hi]
+    s[lo..hi]
 }
 
 parse_int :: fn(s: string) -> ParseError!i64 {
     if s.len is 0 { return !.Empty }
     neg := s[0] is '-';
-    digits := if neg { s[1..] } else { s };
+    digits := if neg => s[1..] else s;
     if digits.len is 0 { return !.BadNumber(s) }
     v: i64 = 0;
     for c in bytes(digits) {
@@ -32,26 +32,26 @@ parse_int :: fn(s: string) -> ParseError!i64 {
         v = v *? 10 or return !.BadNumber(s);
         v = v +? i64(c - '0') or return !.BadNumber(s)
     }
-    return if neg { -v } else { v }
+    if neg => -v else v
 }
 
 bounded :: fn(v: i64, lo, hi: i64) -> ParseError!i64 {
     if v < lo or v > hi { return !.Range(lo: lo, hi: hi) }
-    return v
+    v
 }
 
 split_pair :: fn(line: string) -> ParseError!struct { key: string, val: string } {
     for i in 0..line.len {
         if line[i] is '=' { return (key: trim(line[..i]), val: trim(line[i + 1..])) }
     }
-    return !.MissingEquals(line.len)
+    !.MissingEquals(line.len)
 }
 
 get :: fn(s: ^const Store, key: string) -> ?i64 {
     for i in 0..s.len {
         if s.entries[i].key is key { return s.entries[i].value }
     }
-    return null
+    null
 }
 
 add :: fn(s: ^Store, line: string) -> StoreError!() {
@@ -60,8 +60,7 @@ add :: fn(s: ^Store, line: string) -> StoreError!() {
     if get(s, pair.key) is not null { return !.Duplicate(pair.key) }
     if s.len is s.entries.len { return !.Full }
     s.entries[s.len] = Entry(key: pair.key, value: v);
-    s.len += 1;
-    return ()
+    s.len += 1
 }
 
 // ---- cleanup ordering -----------------------------------------------------------------------
@@ -75,7 +74,6 @@ step :: fn(name: string, fail: bool) -> StoreError!() needs Trace {
     defer Trace.note("  defer: leave step");
     errdefer Trace.note("  errdefer: undo step");
     if fail { return !.Full }
-    return ()
 }
 
 transaction :: fn(fail_at: u32) -> StoreError!u32 needs Trace {
@@ -85,7 +83,7 @@ transaction :: fn(fail_at: u32) -> StoreError!u32 needs Trace {
         defer Trace.note("  defer: end of iteration");
         try step("step", i.to(u32) is fail_at)
     }
-    return 3
+    3
 }
 
 // A failing iterator: yields parsed numbers, returns an error at the first bad token.
@@ -95,7 +93,7 @@ numbers :: fn(items: []const string) -> ParseError!u32 needs Yield(i64) {
         yield(try parse_int(trim(it)));
         count += 1
     }
-    return count
+    count
 }
 
 sum_numbers :: fn(items: []const string) -> ParseError!i64 {
@@ -103,7 +101,7 @@ sum_numbers :: fn(items: []const string) -> ParseError!i64 {
     n := try for v in numbers(items) {
         total += v
     };
-    return total * i64(n)
+    total * i64(n)
 }
 
 describe :: fn(e: StoreError) needs Out {

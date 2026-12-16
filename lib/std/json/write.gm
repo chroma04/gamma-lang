@@ -34,18 +34,15 @@ pub Writer :: struct {
 /// A writer appending to `out`. With `indent` 0 the output is compact; otherwise each
 /// element goes on its own line, indented by `indent` spaces per level, and a space follows
 /// each colon.
-pub writer :: fn(out: ^List(u8), indent: usize = 0) -> Writer {
-    return Writer(
-        out: out, indent: indent, depth: 0,
-        in_object: [MAX_WRITE_DEPTH]bool(..false), has_items: [MAX_WRITE_DEPTH]bool(..false), after_key: false)
-}
+pub writer :: fn(out: ^List(u8), indent: usize = 0) -> Writer => Writer(
+    out: out, indent: indent, depth: 0,
+    in_object: [MAX_WRITE_DEPTH]bool(..false), has_items: [MAX_WRITE_DEPTH]bool(..false), after_key: false)
 
 // A line break and the indentation for `depth` levels.
 newline :: fn(w: ^Writer, depth: usize) -> WriteError!() needs Alloc {
     if w.indent is 0 { return }
     w.out.push('\n');
     for _ in 0..depth * w.indent { w.out.push(' ') }
-    return
 }
 
 // What comes before a value or a key: a comma and a line break between elements.
@@ -54,8 +51,7 @@ separate :: fn(w: ^Writer) -> WriteError!() needs Alloc {
     d := w.depth - 1;
     if w.has_items[d] { w.out.push(',') }
     w.has_items[d] = true;
-    try newline(w, w.depth);
-    return
+    try newline(w, w.depth)
 }
 
 // Called before every value.
@@ -65,8 +61,7 @@ before_value :: fn(w: ^Writer) -> WriteError!() needs Alloc {
         w.after_key = false;
         return
     }
-    try separate(w);
-    return
+    try separate(w)
 }
 
 /// Starts an object.
@@ -76,8 +71,7 @@ pub begin_object :: fn(w: ^Writer) -> WriteError!() needs Alloc {
     w.out.push('{');
     w.in_object[w.depth] = true;
     w.has_items[w.depth] = false;
-    w.depth += 1;
-    return
+    w.depth += 1
 }
 
 /// Starts an array.
@@ -87,8 +81,7 @@ pub begin_array :: fn(w: ^Writer) -> WriteError!() needs Alloc {
     w.out.push('[');
     w.in_object[w.depth] = false;
     w.has_items[w.depth] = false;
-    w.depth += 1;
-    return
+    w.depth += 1
 }
 
 // Closes the innermost container with `close`.
@@ -96,8 +89,7 @@ end :: fn(w: ^Writer, want_object: bool, close: u8) -> WriteError!() needs Alloc
     assert(w.depth > 0 and w.in_object[w.depth - 1] is want_object and not w.after_key, "json.Writer: unbalanced end");
     w.depth -= 1;
     if w.has_items[w.depth] { try newline(w, w.depth) }
-    w.out.push(close);
-    return
+    w.out.push(close)
 }
 
 /// Ends the innermost object, which must be open and have no key waiting for its value.
@@ -114,8 +106,7 @@ pub key :: fn(w: ^Writer, name: string) -> WriteError!() needs Alloc {
     try write_quoted(w, name);
     w.out.push(':');
     if w.indent > 0 { w.out.push(' ') }
-    w.after_key = true;
-    return
+    w.after_key = true
 }
 
 // A string literal with the escapes JSON needs.
@@ -162,22 +153,19 @@ write_quoted :: fn(w: ^Writer, s: string) -> WriteError!() needs Alloc {
         }
     }
     out.extend(s[start..]);
-    out.push('"');
-    return
+    out.push('"')
 }
 
 /// Writes `null`.
 pub write_null :: fn(w: ^Writer) -> WriteError!() needs Alloc {
     try before_value(w);
-    w.out.extend("null");
-    return
+    w.out.extend("null")
 }
 
 /// Writes `true` or `false`.
 pub write_bool :: fn(w: ^Writer, b: bool) -> WriteError!() needs Alloc {
     try before_value(w);
-    w.out.extend(if b { "true" } else { "false" });
-    return
+    w.out.extend(if b => "true" else "false")
 }
 
 /// Writes a string, escaping `"`, `\` and the control characters. Everything else,
@@ -185,15 +173,13 @@ pub write_bool :: fn(w: ^Writer, b: bool) -> WriteError!() needs Alloc {
 pub write_string :: fn(w: ^Writer, s: string) -> WriteError!() needs Alloc {
     if not s.utf8_valid() { return !.InvalidUtf8 }
     try before_value(w);
-    try write_quoted(w, s);
-    return
+    try write_quoted(w, s)
 }
 
 /// Writes an integer of any size.
 pub write_int :: fn(T: type, w: ^Writer, x: T) -> WriteError!() needs Alloc where Int(T) {
     try before_value(w);
-    w.out.write("{}", x);
-    return
+    w.out.write("{}", x)
 }
 
 /// Writes a float in the shortest form that reads back as the same value (the form
@@ -201,16 +187,14 @@ pub write_int :: fn(T: type, w: ^Writer, x: T) -> WriteError!() needs Alloc wher
 pub write_float :: fn(T: type, w: ^Writer, x: T) -> WriteError!() needs Alloc where Float(T) {
     if x.is_nan() or x.is_inf() { return !.NonFinite }
     try before_value(w);
-    w.out.write("{}", x);
-    return
+    w.out.write("{}", x)
 }
 
 /// Writes a number literal as it is. The text must be a valid JSON number, such as the
 /// `text` of a parsed `Number` (anything else makes the output invalid JSON).
 pub write_number :: fn(w: ^Writer, n: Number) -> WriteError!() needs Alloc {
     try before_value(w);
-    w.out.extend(n.text);
-    return
+    w.out.extend(n.text)
 }
 
 /// Writes a whole value tree.
@@ -234,13 +218,11 @@ pub write_value :: fn(w: ^Writer, v: Value) -> WriteError!() needs Alloc {
             try end_object(w)
         }
     }
-    return
 }
 
 /// Appends the JSON text of `v` to `out`: compact when `indent` is 0, otherwise indented
 /// as for `writer`.
 pub write :: fn(out: ^List(u8), v: Value, indent: usize = 0) -> WriteError!() needs Alloc {
     w := writer(out, indent);
-    try write_value(&w, v);
-    return
+    try write_value(&w, v)
 }

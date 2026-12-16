@@ -30,6 +30,5 @@ main :: fn() needs Alloc + Out {
         big := Bodies.make(@max_value(usize) / 4);
         big.free()
     });
-    print("{}\n", failed);
-    return ()
+    print("{}\n", failed)
 }
