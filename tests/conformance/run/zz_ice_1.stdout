@@ -1,0 +1,2 @@
+cc: 2 -O2 -g
+ld: 1 -static -x

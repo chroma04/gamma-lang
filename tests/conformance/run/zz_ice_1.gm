@@ -1,0 +1,12 @@
+Tool :: struct {
+    name: string,
+    flags: []const string,
+    extra: []const string = [_]string("-g"),
+}
+TOOLS :: [_]Tool(
+    (name: "cc", flags: [_]string("-O2", "-Wall")),
+    (name: "ld", flags: [_]string("-static")[..], extra: [_]string("-s", "-x", "-y")[1..]),
+)
+main :: fn() needs Out {
+    for t in TOOLS { print("{}: {} {} {}\n", t.name, t.flags.len, t.flags[0], t.extra[0]) }
+}

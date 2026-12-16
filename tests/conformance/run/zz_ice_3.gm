@@ -1,0 +1,4 @@
+// The same shape through named constants, as `main` already allows.
+XY :: [_]string("x", "y")
+LOCAL :: XY[1..]
+main :: fn() needs Out { print("{}\n", LOCAL[0]) }

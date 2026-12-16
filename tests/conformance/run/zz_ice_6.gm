@@ -1,0 +1,4 @@
+main :: fn() needs Out {
+    local :: [_]string("x", "y")[1..];
+    print("{}\n", local[0])
+}
