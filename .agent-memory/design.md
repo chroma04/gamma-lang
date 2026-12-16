@@ -62,6 +62,11 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   from a non-optional argument (§16.2). A generic type applied to arguments in value
   position is reported as a type ("found the type `Buf(10)`"); the construction hint is
   only for all-named arguments that do not form a type.
+- **Temporaries in constant initializers are static (§15.1, §17.4):** a temporary array a
+  constant/`#global`/default/compile-time-local initializer holds (outside fn-literal bodies,
+  which reset `FnCx.const_init`) is `ExprKind.StaticTemp`, a static eval cell, so
+  `TOOLS :: [_]Tool((flags: [_]string("-O2")))` works. Every such temp is static, even in a
+  nested block of the initializer: it runs once, so nothing can dangle.
 - **Effects & handlers:** `needs A + B`, `needs not` for pure foreign functions; ops always
   qualified except bare `yield`; `fn` ops may declare constant default results (§12.1);
   `defer` may perform only `fn` ops (a helper `needs Env` could `exit`, §8.8).

@@ -316,27 +316,22 @@ Machine :: struct {
     qemu: []const string,
 }
 
-ARM_GCC_FLAGS :: [_]string("-mthumb", "-march=armv7e-m", "-mfloat-abi=soft")
-// The program writes through semihosting, whose output goes to standard output only when it
-// has a character device of its own.
-ARM_QEMU :: [_]string("qemu-system-arm", "-M", "mps2-an386", "-nographic", "-monitor", "none", "-serial", "none", "-chardev", "stdio,id=out", "-semihosting-config", "enable=on,chardev=out")
-RISCV_GCC_FLAGS :: [_]string("-march=rv32imac", "-mabi=ilp32")
-RISCV_QEMU :: [_]string("qemu-system-riscv32", "-M", "virt", "-bios", "none", "-nographic", "-monitor", "none", "-serial", "stdio")
-
 MACHINES :: [_]Machine(
     (
         triple: "thumbv7em-none-eabi",
         script: "arm.ld",
         gcc: "arm-none-eabi-gcc",
-        gcc_flags: ARM_GCC_FLAGS[..],
-        qemu: ARM_QEMU[..],
+        gcc_flags: [_]string("-mthumb", "-march=armv7e-m", "-mfloat-abi=soft"),
+        // The program writes through semihosting, whose output goes to standard output
+        // only when it has a character device of its own.
+        qemu: [_]string("qemu-system-arm", "-M", "mps2-an386", "-nographic", "-monitor", "none", "-serial", "none", "-chardev", "stdio,id=out", "-semihosting-config", "enable=on,chardev=out"),
     ),
     (
         triple: "riscv32-unknown-none-elf",
         script: "riscv32.ld",
         gcc: "riscv64-unknown-elf-gcc",
-        gcc_flags: RISCV_GCC_FLAGS[..],
-        qemu: RISCV_QEMU[..],
+        gcc_flags: [_]string("-march=rv32imac", "-mabi=ilp32"),
+        qemu: [_]string("qemu-system-riscv32", "-M", "virt", "-bios", "none", "-nographic", "-monitor", "none", "-serial", "stdio"),
     ),
 )
 

@@ -234,8 +234,8 @@ pub FnCx :: struct {
     /// Statements that evaluate the call arguments of an iterator argument, to be placed
     /// before the call (§13.5).
     iter_pre: List(tir.Stmt),
-    /// Set while checking a constant's initializer, which is not in a block: there a
-    /// temporary array lives as long as the evaluation.
+    /// Set while checking a constant's initializer, outside the function literals in it:
+    /// it is not in a block, and a temporary array there lives in static memory.
     const_init: bool,
     /// The function literals made for iterator arguments, by place.
     iterator_args: List(source.Span),

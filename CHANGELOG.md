@@ -16,6 +16,12 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- **Constants may keep slices of the arrays they write.** A temporary array in a constant's
+  initializer (or a `#global` initializer, a default value, or a local evaluated at compile
+  time) lives in static memory, so `TOOLS :: [_]Tool((name: "cc", flags: [_]string("-O2")))`
+  compiles; before, each array had to be a constant of its own. A function literal in an
+  initializer keeps its own temporaries, and returning a slice of one is now reported there
+  (§15.1, §17.4).
 - **Computed compile-time arguments.** In a generic body, an argument of a compile-time value
   parameter or a generic type may be computed from the body's type and value parameters:
   `Inner(N + 1)` in a field type, `sum(N - 1)`, `Scaled(k * 3)` or `Inner(@size_of(T))` in a

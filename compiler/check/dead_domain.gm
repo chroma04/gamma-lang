@@ -327,7 +327,7 @@ dv_scan_expr :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) {
         .Block(b) => for x in b.stmts {
             if x is .Defer(_) { out.defers = true }
         }
-        .AddrOf(p) => .AddrOfTemp(p) => if l? := root_local(s, p) {
+        .AddrOf(p) => .AddrOfTemp(p) => .StaticTemp(p) => if l? := root_local(s, p) {
             out.tracked[l] = false;
             out.addressed[l] = true;
             out.kills = true
@@ -370,7 +370,7 @@ dv_scan_expr :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) {
 dv_scan_arg :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) {
     x := dv_bare(e);
     match x.kind {
-        .AddrOf(p) => .AddrOfTemp(p) => {
+        .AddrOf(p) => .AddrOfTemp(p) => .StaticTemp(p) => {
             if l? := root_local(s, p) { out.tracked[l] = false }
             tir.for_each_child(p, fn(c: ^Expr) { dv_scan_expr(s, c, out) })
         }
@@ -401,7 +401,7 @@ dv_upvar_assigns :: fn(s: ^Sema, j: usize, e: ^Expr, out: []List(u32)) needs All
         }
     };
     match e.kind {
-        .AddrOf(p) => .AddrOfTemp(p) => mark(p),
+        .AddrOf(p) => .AddrOfTemp(p) => .StaticTemp(p) => mark(p),
         .Block(b) => stmts(b),
         .Loop(x) => stmts(x.body),
         _ => {}

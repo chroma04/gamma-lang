@@ -180,6 +180,10 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
             kids.push(x);
             "addr-of-temp"
         }
+        .StaticTemp(x) => {
+            kids.push(x);
+            "static-temp"
+        }
         .FnRef(f) => str.format("fn-ref {}", fn_label(s, f)),
         .Closure(f) => str.format("closure {}", fn_label(s, f)),
         .HandlerRef(h) => {

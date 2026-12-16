@@ -78,7 +78,12 @@ fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident
         if p.name is not "_" { cx.declare(p.name, .Var(id), p.span) }
         param_ids.push(id)
     }
+    // A literal's body is a function body even in a constant's initializer: its temporary
+    // arrays end with its blocks.
+    in_const := cx.const_init;
+    cx.const_init = false;
     body := cx.declare_temps(0, cx.literal_body(&lit.body, ret, infer_ret));
+    cx.const_init = in_const;
     if open { _ = cx.open_fns.pop() }
     final_ret := cx.ret;
     cx.reject_returned_closure(lit, final_ret);

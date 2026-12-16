@@ -240,7 +240,7 @@ tir_kind :: fn(e: ^const Expr) -> string => match e.kind {
     .Local(_) => .Upvar(_) => .Global(_) => .Deref(_) => .Field(_) => .Index(_) => "place",
     .Slice(_) => "slice",
     .SliceLen(_) => .SlicePtr(_) => "slice-part",
-    .AddrOf(_) => .AddrOfTemp(_) => "addr-of",
+    .AddrOf(_) => .AddrOfTemp(_) => .StaticTemp(_) => "addr-of",
     .FnRef(_) => .Closure(_) => .HandlerRef(_) => "fn-value",
     .Unary(_) => .Binary(_) => .Logic(_) => .Eq(_) => .In(_) => "operator",
     .Coerce(_) => "coerce",
