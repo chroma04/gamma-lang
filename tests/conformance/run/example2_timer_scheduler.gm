@@ -17,9 +17,8 @@ Heap :: struct(T: type, N: usize) {
     less: ^fn(a, b: T) -> bool,
 }
 
-heap :: fn(T: type, const N: usize, less: ^fn(a, b: T) -> bool) -> Heap(T, N) {
-    return Heap(T, N)(items: [N]?T(..null), less: less)
-}
+heap :: fn(T: type, const N: usize, less: ^fn(a, b: T) -> bool) -> Heap(T, N) =>
+    Heap(T, N)(items: [N]?T(..null), less: less)
 
 swap_at :: fn(T: type, const N: usize, h: ^Heap(T, N), i, j: usize) {
     t := h.items[i];
@@ -56,7 +55,7 @@ heap_pop :: fn(T: type, const N: usize, h: ^Heap(T, N)) -> ?T {
         swap_at(h, i, m);
         i = m
     }
-    return top
+    top
 }
 
 earlier :: fn(a, b: Sleeper) -> bool => a.wake < b.wake or (a.wake is b.wake and a.seq < b.seq)
@@ -110,7 +109,7 @@ handler Task for ^Kernel needs Out {
         self.live -= 1;
         if self.live is 0 { break }
         s := heap_pop(&self.sleepers) or break;
-        self.clock = if s.wake > self.clock { s.wake } else { self.clock };
+        self.clock = if s.wake > self.clock => s.wake else self.clock;
         resume(s.k)
     }
 }

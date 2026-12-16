@@ -60,18 +60,18 @@ find_used :: fn(ids: ^const IdAllocator, id: string) -> ?usize {
     for i, u in enumerate(ids.used.items) {
         if u.id is id { return i }
     }
-    return null
+    null
 }
 
 unique :: fn(ids: ^IdAllocator, base: string) -> string needs Alloc {
     candidate := base;
     while find_used(ids, candidate) is not null {
         i := find_used(ids, base) or 0;
-        ids.used.items[i].count += 1;
-        candidate = str.format("{}-{}", base, ids.used.items[i].count)
+        ids.used[i].count += 1;
+        candidate = str.format("{}-{}", base, ids.used[i].count)
     }
     ids.used.push(UsedId(id: candidate, count: 0));
-    return candidate
+    candidate
 }
 
 /// Renders the parsed document to the HTML of an `<article class="prose">` body.
@@ -85,7 +85,7 @@ render_tree :: fn(t: ^Tree, doc: usize, cx: Context) -> Rendered needs Alloc + F
         link_targets: list(string),
     );
     r.render_children(doc);
-    return Rendered(
+    Rendered(
         html: r.out.items,
         headings: r.headings,
         first_paragraph: r.first_paragraph,
@@ -148,29 +148,29 @@ write_href :: fn(r: ^Renderer, s: string) needs Alloc {
 
 /// Starts a new line unless the output is at the start of one.
 ensure_newline :: fn(r: ^Renderer) needs Alloc {
-    if r.out.items.len > 0 and r.out.items[r.out.items.len - 1] is not '\n' { r.out.push('\n') }
+    if r.out.len > 0 and r.out[r.out.len - 1] is not '\n' { r.out.push('\n') }
 }
 
 // ----- blocks -----
 
 render_children :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
-    child := r.t.nodes.items[id].first;
+    child := r.t.nodes[id].first;
     while c? := child {
         r.render_block(c);
-        child = r.t.nodes.items[c].next
+        child = r.t.nodes[c].next
     }
 }
 
 /// Whether the paragraph `id` is shown without `<p>` tags: it is in an item of a tight list.
 in_tight_item :: fn(r: ^const Renderer, id: usize) -> bool {
-    parent := r.t.nodes.items[id].parent or return false;
-    if r.t.nodes.items[parent].kind is not .Item { return false }
-    list := r.t.nodes.items[parent].parent or return false;
-    return r.t.nodes.items[list].tight
+    parent := r.t.nodes[id].parent or return false;
+    if r.t.nodes[parent].kind is not .Item { return false }
+    list := r.t.nodes[parent].parent or return false;
+    r.t.nodes[list].tight
 }
 
 render_block :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
-    match r.t.nodes.items[id].kind {
+    match r.t.nodes[id].kind {
         .Paragraph => {
             if r.in_tight_item(id) {
                 r.render_inlines(id)
@@ -189,12 +189,12 @@ render_block :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
         }
         .Heading => r.render_heading(id),
         .CodeBlock => {
-            n := &r.t.nodes.items[id];
-            info := if n.fenced { str.trim(n.info) } else { "" };
+            n := &r.t.nodes[id];
+            info := if n.fenced => str.trim(n.info) else "";
             r.write(code_block(info, n.literal, r.cx.out))
         }
         .HtmlBlock => {
-            r.write(r.t.nodes.items[id].literal);
+            r.write(r.t.nodes[id].literal);
             r.write("\n")
         }
         .ThematicBreak => {
@@ -209,7 +209,7 @@ render_block :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
         }
         .List => {
             r.ensure_newline();
-            n := &r.t.nodes.items[id];
+            n := &r.t.nodes[id];
             if n.ordered {
                 if n.start is 1 {
                     r.write("<ol>\n")
@@ -221,7 +221,7 @@ render_block :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
             }
             ordered := n.ordered;
             r.render_children(id);
-            r.write(if ordered { "</ol>\n" } else { "</ul>\n" })
+            r.write(if ordered => "</ol>\n" else "</ul>\n")
         }
         .Item => {
             r.write("<li>");
@@ -234,7 +234,7 @@ render_block :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
 }
 
 render_heading :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
-    level := r.t.nodes.items[id].level;
+    level := r.t.nodes[id].level;
     buf := list(u8);
     r.plain_text(id, &buf);
     text: string = buf.items;
@@ -247,9 +247,9 @@ render_heading :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
 }
 
 render_table :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
-    aligns := r.t.nodes.items[id].aligns.items;
+    aligns := r.t.nodes[id].aligns.items;
     r.write("<div class=\"table\"><table>");
-    row := r.t.nodes.items[id].first;
+    row := r.t.nodes[id].first;
     head := true;
     while rw? := row {
         if head {
@@ -257,10 +257,10 @@ render_table :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
         } else {
             r.write("<tr>")
         }
-        cell := r.t.nodes.items[rw].first;
+        cell := r.t.nodes[rw].first;
         col: usize = 0;
         while c? := cell {
-            r.write(if head { "<th" } else { "<td" });
+            r.write(if head => "<th" else "<td");
             if col < aligns.len {
                 match aligns[col] {
                     .Left => r.write(" style=\"text-align: left\""),
@@ -271,9 +271,9 @@ render_table :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
             }
             r.write(">");
             r.render_inlines(c);
-            r.write(if head { "</th>" } else { "</td>" });
+            r.write(if head => "</th>" else "</td>");
             col += 1;
-            cell = r.t.nodes.items[c].next
+            cell = r.t.nodes[c].next
         }
         if head {
             r.write("</tr></thead><tbody>\n");
@@ -281,7 +281,7 @@ render_table :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
         } else {
             r.write("</tr>\n")
         }
-        row = r.t.nodes.items[rw].next
+        row = r.t.nodes[rw].next
     }
     if head { r.write("<thead></thead><tbody>\n") }
     r.write("</tbody></table>\n</div>\n")
@@ -290,35 +290,35 @@ render_table :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
 // ----- inlines -----
 
 render_inlines :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
-    child := r.t.nodes.items[id].first;
+    child := r.t.nodes[id].first;
     while c? := child {
         r.render_inline(c);
-        child = r.t.nodes.items[c].next
+        child = r.t.nodes[c].next
     }
 }
 
 render_inline :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
-    match r.t.nodes.items[id].kind {
-        .Text => r.write_escaped(r.t.nodes.items[id].literal),
+    match r.t.nodes[id].kind {
+        .Text => r.write_escaped(r.t.nodes[id].literal),
         .Code => {
             r.write("<code>");
-            r.write_escaped(r.t.nodes.items[id].literal);
+            r.write_escaped(r.t.nodes[id].literal);
             r.write("</code>")
         }
         .SoftBreak => r.write("\n"),
         .HardBreak => r.write("<br />\n"),
-        .HtmlInline => r.write(r.t.nodes.items[id].literal),
+        .HtmlInline => r.write(r.t.nodes[id].literal),
         .Emph => r.wrap("em", id),
         .Strong => r.wrap("strong", id),
         .Strike => r.wrap("del", id),
         .Link => {
-            rw := links.rewrite_link(r.t.nodes.items[id].dest, r.cx.src, r.cx.out, r.cx.root);
+            rw := links.rewrite_link(r.t.nodes[id].dest, r.cx.src, r.cx.out, r.cx.root);
             if target? := rw.target { r.link_targets.push(target) }
             r.write("<a href=\"");
-            if r.t.nodes.items[id].email { r.write("mailto:") }
+            if r.t.nodes[id].email { r.write("mailto:") }
             r.write_href(rw.dest);
             r.write("\"");
-            title := r.t.nodes.items[id].title;
+            title := r.t.nodes[id].title;
             if title.len > 0 {
                 r.write(" title=\"");
                 r.write_attr(title);
@@ -329,7 +329,7 @@ render_inline :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
             r.write("</a>")
         }
         .Image => {
-            rw := links.rewrite_link(r.t.nodes.items[id].dest, r.cx.src, r.cx.out, r.cx.root);
+            rw := links.rewrite_link(r.t.nodes[id].dest, r.cx.src, r.cx.out, r.cx.root);
             if target? := rw.target { r.link_targets.push(target) }
             r.write("<img src=\"");
             r.write_href(rw.dest);
@@ -338,7 +338,7 @@ render_inline :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
             r.plain_text(id, &alt);
             r.write_attr(alt.items);
             r.write("\"");
-            title := r.t.nodes.items[id].title;
+            title := r.t.nodes[id].title;
             if title.len > 0 {
                 r.write(" title=\"");
                 r.write_attr(title);
@@ -365,15 +365,15 @@ wrap :: fn(r: ^Renderer, tag: string, id: usize) needs Alloc + Fs {
 /// Appends the text of the inline content below `id` with markup removed (soft breaks
 /// become spaces).
 plain_text :: fn(r: ^const Renderer, id: usize, out: ^List(u8)) needs Alloc {
-    child := r.t.nodes.items[id].first;
+    child := r.t.nodes[id].first;
     while c? := child {
-        match r.t.nodes.items[c].kind {
-            .Text => .Code => out.extend(r.t.nodes.items[c].literal),
+        match r.t.nodes[c].kind {
+            .Text => .Code => out.extend(r.t.nodes[c].literal),
             .SoftBreak => .HardBreak => out.push(' '),
             .HtmlInline => {}
             _ => r.plain_text(c, out),
         }
-        child = r.t.nodes.items[c].next
+        child = r.t.nodes[c].next
     }
 }
 
@@ -382,19 +382,19 @@ plain_text :: fn(r: ^const Renderer, id: usize, out: ^List(u8)) needs Alloc {
 has_prose :: fn(r: ^const Renderer, id: usize) -> bool => r.has_prose_in(id, 0)
 
 has_prose_in :: fn(r: ^const Renderer, id: usize, depth: u32) -> bool {
-    child := r.t.nodes.items[id].first;
+    child := r.t.nodes[id].first;
     while c? := child {
-        match r.t.nodes.items[c].kind {
+        match r.t.nodes[c].kind {
             .Text => .Code => {
-                if depth is 0 and has_alphanumeric(r.t.nodes.items[c].literal) { return true }
+                if depth is 0 and has_alphanumeric(r.t.nodes[c].literal) { return true }
             }
             .Link => if r.has_prose_in(c, depth + 1) { return true }
             .Emph => .Strong => .Strike => .Image => if r.has_prose_in(c, depth) { return true }
             _ => {}
         }
-        child = r.t.nodes.items[c].next
+        child = r.t.nodes[c].next
     }
-    return false
+    false
 }
 
 /// Whether the text has a letter or digit.
@@ -411,12 +411,12 @@ has_alphanumeric :: fn(s: string) -> bool {
             i += utf8_len(c)
         }
     }
-    return false
+    false
 }
 
 utf8_len :: fn(first: u8) -> usize {
     if first >= 0xF0 { return 4 }
     if first >= 0xE0 { return 3 }
     if first >= 0xC0 { return 2 }
-    return 1
+    1
 }

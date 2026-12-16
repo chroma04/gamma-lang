@@ -51,13 +51,13 @@ pub parse :: fn(src: string) -> Error!Value needs Alloc {
         value.free_value(&v);
         return !fail(&p, .Trailing)
     }
-    return v
+    v
 }
 
 parse_value :: fn(p: ^Parser) -> Error!Value needs Alloc {
     skip_ws(p);
     c := peek(p) or return !fail(p, .Eof);
-    return match c {
+    match c {
         '{' => object(p),
         '[' => array(p),
         '"' => Value.Str(try string_value(p)),
@@ -73,13 +73,12 @@ literal :: fn(p: ^Parser, word: string, v: Value) -> Error!Value {
     end := p.pos + word.len;
     if end > p.src.len or p.src[p.pos..end] is not word { return !fail(p, .BadLiteral) }
     p.pos = end;
-    return v
+    v
 }
 
 enter :: fn(p: ^Parser) -> Error!() {
     if p.depth >= MAX_DEPTH { return !fail(p, .TooDeep) }
-    p.depth += 1;
-    return ()
+    p.depth += 1
 }
 
 array :: fn(p: ^Parser) -> Error!Value needs Alloc {
@@ -108,7 +107,7 @@ array :: fn(p: ^Parser) -> Error!Value needs Alloc {
             return !fail(p, .Unexpected(c))
         }
     }
-    return Value.Arr(items)
+    Value.Arr(items)
 }
 
 object :: fn(p: ^Parser) -> Error!Value needs Alloc {
@@ -150,7 +149,7 @@ object :: fn(p: ^Parser) -> Error!Value needs Alloc {
             return !fail(p, .Unexpected(d))
         }
     }
-    return Value.Obj(members)
+    Value.Obj(members)
 }
 
 digit_run :: fn(p: ^Parser) -> usize {
@@ -160,7 +159,7 @@ digit_run :: fn(p: ^Parser) -> usize {
         n += 1;
         p.pos += 1
     }
-    return n
+    n
 }
 
 number :: fn(p: ^Parser) -> Error!Value {
@@ -200,7 +199,7 @@ number :: fn(p: ^Parser) -> Error!Value {
         n: i64 = 0;
         for d in p.src[if neg { start + 1 } else { start }..int_end] {
             n = n *? 10 or return !fail(p, .BadNumber);
-            n = (if neg { n -? i64(d - '0') } else { n +? i64(d - '0') }) or return !fail(p, .BadNumber)
+            n = (if neg => n -? i64(d - '0') else n +? i64(d - '0')) or return !fail(p, .BadNumber)
         }
         return Value.Int(n)
     }
@@ -219,7 +218,7 @@ number :: fn(p: ^Parser) -> Error!Value {
         mant = mant * 10;
         scale -= 1
     }
-    return Value.Num(if neg { -mant } else { mant })
+    Value.Num(if neg => -mant else mant)
 }
 
 hex4 :: fn(p: ^Parser) -> Error!u32 {
@@ -236,11 +235,11 @@ hex4 :: fn(p: ^Parser) -> Error!u32 {
         cp = cp * 16 + d
     }
     p.pos += 4;
-    return cp
+    cp
 }
 
 utf8 :: fn(cp: u32, out: []u8, write: bool) -> usize {
-    n: usize = if cp < 0x80 { 1 } else if cp < 0x800 { 2 } else { 3 };
+    n: usize = if cp < 0x80 => 1 else if cp < 0x800 => 2 else 3;
     if write {
         match n {
             1 => { out[0] = cp.to(u8) }
@@ -255,7 +254,7 @@ utf8 :: fn(cp: u32, out: []u8, write: bool) -> usize {
             }
         }
     }
-    return n
+    n
 }
 
 /// Scans a string body. With `write` false only the decoded length is computed.
@@ -271,7 +270,7 @@ scan_string :: fn(p: ^Parser, out: []u8, write: bool) -> Error!usize {
             p.pos += 1;
             if e is 'u' {
                 cp := try hex4(p);
-                n += utf8(cp, if write { out[n..] } else { out }, write);
+                n += utf8(cp, if write => out[n..] else out, write);
                 continue
             }
             r: u8 = match e {
@@ -295,7 +294,7 @@ scan_string :: fn(p: ^Parser, out: []u8, write: bool) -> Error!usize {
             n += 1
         }
     }
-    return n
+    n
 }
 
 /// A freshly allocated, decoded copy of the string at the cursor.
@@ -306,5 +305,5 @@ string_value :: fn(p: ^Parser) -> Error!string needs Alloc {
     buf := make(u8, n);
     errdefer free(buf);
     _ = try scan_string(p, buf, true);
-    return buf
+    buf
 }

@@ -8,13 +8,13 @@
 /// True if `t` is a math vector.
 is_compound_number :: fn(cx: ^FnCx, t0: Ty) -> bool needs Load {
     t := cx.infer.resolve(cx.s, t0);
-    return cx.s.tys.is_math_vector(t)
+    cx.s.tys.is_math_vector(t)
 }
 
 /// The element type of `t` if it is a math vector.
 compound_number_elem :: fn(cx: ^FnCx, t: Ty) -> ?Ty needs Load {
     if p? := cx.s.tys.math_vector_parts(t) { return p.elem }
-    return null
+    null
 }
 
 /// An operand's type for a diagnostic: `T`, or what kind of untyped number it is.
@@ -24,7 +24,7 @@ describe_operand :: fn(cx: ^FnCx, t: Ty) -> string needs Load {
         .Float => return "an untyped float",
         null => {}
     }
-    return str.format("`{}`", cx.show(cx.infer.resolve(cx.s, t)))
+    str.format("`{}`", cx.show(cx.infer.resolve(cx.s, t)))
 }
 
 /// `lhs op rhs` where an operand is a math vector (§7.4.7). Both
@@ -38,9 +38,9 @@ compound_number_binary :: fn(cx: ^FnCx, op: ast.BinOp, lhs0: ^Expr, r0: ^Expr, s
     rt := cx.infer.resolve(cx.s, r.ty);
     if tys.is_error(lt) or tys.is_error(rt) { return error_expr(cx.s, span) }
     left_is_agg := cx.is_compound_number(lt);
-    agg := if left_is_agg { lt } else { rt };
+    agg := if left_is_agg => lt else rt;
     elem := cx.compound_number_elem(agg) or return error_expr(cx.s, span);
-    other := if left_is_agg { rt } else { lt };
+    other := if left_is_agg => rt else lt;
     both := cx.is_compound_number(other);
     what := "math vectors";
     match op {
@@ -93,12 +93,12 @@ compound_number_binary :: fn(cx: ^FnCx, op: ast.BinOp, lhs0: ^Expr, r0: ^Expr, s
     rv := cx.bind_temp(r, &stmts);
     elems := list(Expr);
     for i in 0..n {
-        a := if left_is_agg { cx.math_elem(l, elem, i) } else { l };
-        b := if not left_is_agg or both { cx.math_elem(rv, elem, i) } else { rv };
+        a := if left_is_agg => cx.math_elem(l, elem, i) else l;
+        b := if not left_is_agg or both => cx.math_elem(rv, elem, i) else rv;
         e: ^Expr = error_expr(cx.s, span);
         if shift {
             cx.obligations.push(.Numeric(NumericObligation(ty: elem, span: span, op: opn, int_only: true, signed_only: false)));
-            top: tir.BinOp = if .Shl(f) := op { .Shl(f) } else { .Shr };
+            top: tir.BinOp = if .Shl(f) := op => .Shl(f) else .Shr;
             e = tir.mk(elem, .Binary(top, a, b), span)
         } else {
             e = cx.arith_op(op, a, b, span)
@@ -107,7 +107,7 @@ compound_number_binary :: fn(cx: ^FnCx, op: ast.BinOp, lhs0: ^Expr, r0: ^Expr, s
         elems.push(e^)
     }
     arr := tir.mk(agg, .Array(elems.items), span);
-    return block_typed(agg, stmts.items, arr, span)
+    block_typed(agg, stmts.items, arr, span)
 }
 
 /// A unary operator on a math vector `v` (§7.4.7).
@@ -140,13 +140,13 @@ compound_number_unary :: fn(cx: ^FnCx, op: ast.UnOp, v: ^Expr, span: source.Span
         elems.push(tir.mk(p.elem, .Unary(top, cx.math_elem(x, p.elem, i)), span)^)
     }
     arr := tir.mk(vt, .Array(elems.items), span);
-    return block_typed(vt, stmts.items, arr, span)
+    block_typed(vt, stmts.items, arr, span)
 }
 
 /// Element `i` of the math vector `v` (a local or a constant).
 math_elem :: fn(cx: ^FnCx, v: ^Expr, elem: Ty, i: u64) -> ^Expr needs Alloc {
     index := tir.mk(cx.s.tys.usize_ty(), .Int(bigint.from_u64(i)), v.span);
-    return tir.mk(elem, .Index(v, index, false), v.span)
+    tir.mk(elem, .Index(v, index, false), v.span)
 }
 
 /// A builtin method of the math vector `recv` (§21.3).
@@ -174,7 +174,7 @@ math_vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []cons
                 acc: ?^Expr = null;
                 for i in 0..len {
                     p := cx.arith_op(mul, cx.math_elem(x, elem, i), cx.math_elem(y, elem, i), span);
-                    acc = if a? := acc { cx.arith_op(add, a, p, span) } else { p }
+                    acc = if a? := acc => cx.arith_op(add, a, p, span) else p
                 }
                 tail = acc or return error_expr(cx.s, span)
             } else if n is "cross" {
@@ -188,7 +188,7 @@ math_vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []cons
                 }
                 tail = tir.mk(vt, .Array(elems.items), span)
             } else {
-                op: tir.Builtin = if n is "min" { .Min } else { .Max };
+                op: tir.Builtin = if n is "min" => .Min else .Max;
                 elems := list(Expr);
                 for i in 0..len { elems.push(builtin(op, elem, [2]^Expr(cx.math_elem(x, elem, i), cx.math_elem(y, elem, i))[..], span)^) }
                 tail = tir.mk(vt, .Array(elems.items), span)
@@ -216,7 +216,7 @@ math_vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []cons
             for i in 0..len {
                 e := cx.math_elem(x, elem, i);
                 p := cx.arith_op(mul, e, e, span);
-                acc = if a? := acc { cx.arith_op(add, a, p, span) } else { p }
+                acc = if a? := acc => cx.arith_op(add, a, p, span) else p
             }
             total := acc or return error_expr(cx.s, span);
             tail := builtin(.Sqrt, elem, [1]^Expr(total)[..], span);
@@ -230,7 +230,7 @@ math_vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []cons
         ""
     };
     cx.error(span, str.format("math vectors have no method `.{}`; they have `dot`, `cross`, `norm`, `min`, `max` and `abs` (§21.3){}", n, hint));
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 /// `T(x)` where `T` or `x`'s type is a math vector (§5.6.3), or `null` if neither is: to
@@ -259,7 +259,7 @@ math_vector_conversion :: fn(cx: ^FnCx, target: Ty, x: ^Expr, span: source.Span)
         arr := tir.mk(target, .Array(elems.items), span);
         return block_typed(target, stmts.items, arr, span)
     }
-    why: string = if both and n is m { str.format("; `{}` does not convert to `{}` losslessly", cx.show(a), cx.show(b)) } else { "" };
+    why: string = if both and n is m => str.format("; `{}` does not convert to `{}` losslessly", cx.show(a), cx.show(b)) else "";
     cx.error(span, str.format("cannot convert `{}` to `{}`{}", cx.show(st), cx.show(target), why));
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }

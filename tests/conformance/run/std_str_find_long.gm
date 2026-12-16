@@ -9,7 +9,7 @@ naive :: fn(s, needle: string) -> ?usize {
     for i in 0..=s.len - needle.len {
         if s[i..i + needle.len] is needle { return i }
     }
-    return null
+    null
 }
 
 main :: fn() needs Out + Alloc {

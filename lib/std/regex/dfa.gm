@@ -18,23 +18,23 @@
 // a search that keeps emptying it hands over to the Pike VM.
 
 // A transition not yet computed, and one on a byte the DFA cannot handle.
-UNKNOWN :: u32(0xffffffff)
-GIVE_UP :: u32(0xfffffffe)
+UNKNOWN: u32 : 0xffffffff
+GIVE_UP: u32 : 0xfffffffe
 // Set in a transition to a matching or dead state: the search loop must look.
-TAGGED :: u32(0x80000000)
+TAGGED: u32 : 0x80000000
 // The state without threads: no match can follow.
-DEAD :: u32(0)
+DEAD: u32 : 0
 // The forward search's answer when it hands over to the Pike VM.
 GAVE_UP :: NONE - 1
 
 // State flags: a match ends here; a thread still starts at each byte.
-MATCHES :: u8(1)
-RESTARTS :: u8(2)
+MATCHES: u8 : 1
+RESTARTS: u8 : 2
 
 // The DFA's transition-table budget, in entries, and its bounds on states.
-DFA_TABLE :: usize(16384)
-DFA_MIN_STATES :: usize(32)
-DFA_MAX_STATES :: usize(4096)
+DFA_TABLE: usize : 16384
+DFA_MIN_STATES: usize : 32
+DFA_MAX_STATES: usize : 4096
 
 Dfa :: struct {
     // True: a match cuts off the threads after it (forward); false: all are kept.
@@ -74,9 +74,8 @@ Dfa :: struct {
     resets: usize,
 }
 
-no_dfa :: fn() -> Dfa {
-    return Dfa(cut: false, trans: empty_slice(u32), flags: empty_slice(u8), first: empty_slice(u32), count: empty_slice(u32), pool: empty_slice(u32), pool_len: 0, nstates: 0, table: empty_slice(u32), start: UNKNOWN, skip_state: UNKNOWN, skip: [256]u8(..0), skip_count: 0, skip_bytes: [3]u8(..0), skip_pays: false, exits: 0, skipped: 0, dense: empty_slice(u32), sparse: empty_slice(u32), len: 0, stack: empty_slice(u32), resets: 0)
-}
+no_dfa :: fn() -> Dfa =>
+    Dfa(cut: false, trans: empty_slice(u32), flags: empty_slice(u8), first: empty_slice(u32), count: empty_slice(u32), pool: empty_slice(u32), pool_len: 0, nstates: 0, table: empty_slice(u32), start: UNKNOWN, skip_state: UNKNOWN, skip: [256]u8(..0), skip_count: 0, skip_bytes: [3]u8(..0), skip_pays: false, exits: 0, skipped: 0, dense: empty_slice(u32), sparse: empty_slice(u32), len: 0, stack: empty_slice(u32), resets: 0)
 
 new_dfa :: fn(cut: bool, n, stride: usize) -> Dfa needs Alloc {
     cap := (DFA_TABLE / stride).max(DFA_MIN_STATES).min(DFA_MAX_STATES);
@@ -85,7 +84,7 @@ new_dfa :: fn(cut: bool, n, stride: usize) -> Dfa needs Alloc {
     d := Dfa(cut: cut, trans: make(u32, cap * stride), flags: make(u8, cap), first: make(u32, cap), count: make(u32, cap), pool: make(u32, (cap * 8).max(4 * n)), pool_len: 0, nstates: 0, table: make(u32, slots), start: UNKNOWN, skip_state: UNKNOWN, skip: [256]u8(..0), skip_count: 0, skip_bytes: [3]u8(..0), skip_pays: false, exits: 0, skipped: 0, dense: make(u32, n), sparse: make(u32, n), len: 0, stack: make(u32, 2 * n + 2), resets: 0);
     d.sparse.fill(0);
     dfa_reset(&d, stride);
-    return d
+    d
 }
 
 free_dfa :: fn(d: ^Dfa) needs Alloc {
@@ -104,17 +103,15 @@ has_assertion :: fn(prog: []const Inst) -> bool {
     for i in prog {
         if i is .Assert(_) { return true }
     }
-    return false
+    false
 }
 
 // Whether the instruction consumes a character.
-consumes :: fn(i: Inst) -> bool {
-    return match i {
-        .Char(_) => true,
-        .Class(_) => true,
-        .Any(_) => true,
-        _ => false,
-    }
+consumes :: fn(i: Inst) -> bool => match i {
+    .Char(_) => true,
+    .Class(_) => true,
+    .Any(_) => true,
+    _ => false,
 }
 
 // Splits the bytes into classes that every instruction treats alike, and sets up the DFAs.
@@ -217,14 +214,14 @@ dfa_add :: fn(d: ^Dfa, prog: []const Inst, pc0: u32) -> bool {
             _ => {}
         }
     }
-    return false
+    false
 }
 
 // Reduces the set being built to its consuming instructions, and returns the state's flags:
 // a match becomes a flag.
 dfa_compact :: fn(d: ^Dfa, prog: []const Inst, restarts: bool) -> u8 {
     k: usize = 0;
-    flags: u8 = if restarts { RESTARTS } else { 0 };
+    flags: u8 = if restarts => RESTARTS else 0;
     for i in 0..d.len {
         pc := d.dense[i];
         inst := prog[pc];
@@ -236,7 +233,7 @@ dfa_compact :: fn(d: ^Dfa, prog: []const Inst, restarts: bool) -> u8 {
         }
     }
     d.len = k;
-    return flags
+    flags
 }
 
 // The state with the threads of the compacted set and `flags`, created if it is new;
@@ -248,7 +245,7 @@ dfa_state :: fn(d: ^Dfa, stride: usize, flags: u8) -> u32 {
     for i in 0..k { h = (h ~ d.dense[i]) *% 16777619 }
     mask := d.table.len - 1;
     slot := usize(h) & mask;
-    tag := if flags & MATCHES is not 0 { TAGGED } else { 0 };
+    tag := if flags & MATCHES is not 0 => TAGGED else 0;
     while d.table[slot] is not 0 {
         s := d.table[slot] - 1;
         if d.flags[s] is flags and usize(d.count[s]) is k {
@@ -267,7 +264,7 @@ dfa_state :: fn(d: ^Dfa, stride: usize, flags: u8) -> u32 {
     d.trans[s * stride..(s + 1) * stride].fill(UNKNOWN);
     d.table[slot] = (s + 1).to(u32);
     d.nstates += 1;
-    return (s * stride).to(u32) | tag
+    (s * stride).to(u32) | tag
 }
 
 // The state for the set being built and `restarts`, emptying the cache first if it is full.
@@ -279,7 +276,7 @@ dfa_intern :: fn(d: ^Dfa, prog: []const Inst, stride: usize, restarts: bool) -> 
         t = dfa_state(d, stride, flags)
     }
     d.len = 0;
-    return t
+    t
 }
 
 // The start state, tagged.
@@ -289,7 +286,7 @@ dfa_start :: fn(d: ^Dfa, prog: []const Inst, stride: usize) -> u32 {
     cut := dfa_add(d, prog, 0);
     t := dfa_intern(d, prog, stride, d.cut and not cut);
     d.start = t;
-    return t
+    t
 }
 
 // Computes and caches the transition from the state at offset `cur` on byte `b`.
@@ -318,7 +315,7 @@ dfa_next :: fn(re: ^const Regex, d: ^Dfa, prog: []const Inst, cur: u32, b: u8) -
     t := dfa_intern(d, prog, stride, restarts);
     // After emptying the cache, `cur` is gone.
     if d.resets is resets { d.trans[usize(cur) + cls] = t }
-    return t
+    t
 }
 
 // Whether the search, `done` bytes in, has emptied the cache too often for the DFA to pay:
@@ -328,7 +325,7 @@ thrashing :: fn(d: ^Dfa, seen: ^usize, bad: ^usize, last: ^usize, done: usize) -
     seen^ = d.resets;
     if done - last^ < 10 * d.flags.len { bad^ += 1 }
     last^ = done;
-    return bad^ > 3
+    bad^ > 3
 }
 
 // Finds the first byte in `s` equal to `a` or `b`, 32 bytes at a time.
@@ -346,7 +343,7 @@ find_any2 :: fn(s: string, a, b: u8) -> ?usize {
         if s[i] is a or s[i] is b { return i }
         i += 1
     }
-    return null
+    null
 }
 
 // Finds the first byte in `s` equal to `a`, `b`, or `c`, 32 bytes at a time.
@@ -365,7 +362,7 @@ find_any3 :: fn(s: string, a, b, c: u8) -> ?usize {
         if s[i] is a or s[i] is b or s[i] is c { return i }
         i += 1
     }
-    return null
+    null
 }
 
 // Fills the skip table for the start state at offset `st` (untagged and not matching),
@@ -386,12 +383,12 @@ dfa_skip_table :: fn(re: ^const Regex, d: ^Dfa, prog: []const Inst, st: u32) -> 
             exits += 1
         }
     }
-    d.skip_count = if exits <= 3 { exits.wrap(u8) } else { 4 };
+    d.skip_count = if exits <= 3 => exits.wrap(u8) else 4;
     d.skip_state = st;
     d.skip_pays = true;
     d.exits = 0;
     d.skipped = 0;
-    return true
+    true
 }
 
 // Counts a run of `n` skipped bytes, and returns whether skipping still pays: judged
@@ -403,7 +400,7 @@ dfa_skipped :: fn(d: ^Dfa, n: usize) -> bool {
     d.skip_pays = d.skipped >= 16 * d.exits;
     d.exits = 0;
     d.skipped = 0;
-    return d.skip_pays
+    d.skip_pays
 }
 
 // Where the leftmost match at or after byte `from` ends; NONE if there is none, or
@@ -423,8 +420,8 @@ dfa_end :: fn(re: ^Regex, s: string, from: usize) -> usize {
         t = dfa_start(d, prog, stride);
         cur = t & ~TAGGED
     }
-    skip_from := if t is cur and d.skip_state is cur and d.skip_pays { cur } else { UNKNOWN };
-    end := if t is not cur { from } else { NONE };
+    skip_from := if t is cur and d.skip_state is cur and d.skip_pays => cur else UNKNOWN;
+    end := if t is not cur => from else NONE;
     trans := d.trans;
     classes := &re.classes;
     skip := &d.skip;
@@ -476,7 +473,7 @@ dfa_end :: fn(re: ^Regex, s: string, from: usize) -> usize {
             if cur is skip_from { break }
         }
     }
-    return end
+    end
 }
 
 // Where the match that ends at `end` starts, found by the reverse DFA going back no
@@ -490,7 +487,7 @@ dfa_begin :: fn(re: ^Regex, s: string, from, end: usize) -> usize {
     last: usize = 0;
     t := dfa_start(d, prog, stride);
     cur := t & ~TAGGED;
-    start := if t is not cur { end } else { NONE };
+    start := if t is not cur => end else NONE;
     trans := d.trans;
     at := end;
     while at > from {
@@ -514,7 +511,7 @@ dfa_begin :: fn(re: ^Regex, s: string, from, end: usize) -> usize {
         if cur is DEAD { return start }
         start = at
     }
-    return start
+    start
 }
 
 // Searches `s` from byte `from`, and returns true if there is a match, whose capture slots
@@ -536,7 +533,7 @@ run :: fn(re: ^Regex, s: string, from: usize, not_empty_at: usize, groups: bool)
             }
         }
     }
-    return pike(re, s, from, not_empty_at)
+    pike(re, s, from, not_empty_at)
 }
 
 // Runs the Pike VM on `s` from byte `from`, as `run` does, filling every capture slot.
@@ -561,7 +558,7 @@ pike :: fn(re: ^Regex, s: string, from: usize, not_empty_at: usize) -> bool {
         }
         if clist.len is 0 { break }
         clear(nlist);
-        ch := if at < s.len { char_at(s, at) } else { (r: u32(0), len: usize(0)) };
+        ch := if at < s.len => char_at(s, at) else (r: u32(0), len: usize(0));
         for i in 0..clist.len {
             pc := clist.dense[i];
             base := usize(pc) * ncap;
@@ -585,13 +582,13 @@ pike :: fn(re: ^Regex, s: string, from: usize, not_empty_at: usize) -> bool {
         if at >= s.len { break }
         at += ch.len
     }
-    return matched
+    matched
 }
 
 /// The leftmost match in `haystack` at or after byte `from`, or null.
 pub find :: fn(re: ^Regex, haystack: string, from: usize = 0) -> ?Match {
     if not run(re, haystack, from, NONE, false) { return null }
-    return Match(start: re.slots[0], end: re.slots[1])
+    Match(start: re.slots[0], end: re.slots[1])
 }
 
 /// Whether `haystack` contains a match.
@@ -604,13 +601,13 @@ pub is_match :: fn(re: ^Regex, haystack: string) -> bool => find(re, haystack) i
 pub captures :: fn(re: ^Regex, haystack: string, groups: []?Match, from: usize = 0) -> bool {
     if not run(re, haystack, from, NONE, true) { return false }
     for k in 0..groups.len { groups[k] = group(re, k) }
-    return true
+    true
 }
 
 // Group `k` of the last match.
 group :: fn(re: ^const Regex, k: usize) -> ?Match {
     if k > re.ngroups or re.slots[2 * k] is NONE or re.slots[2 * k + 1] is NONE { return null }
-    return Match(start: re.slots[2 * k], end: re.slots[2 * k + 1])
+    Match(start: re.slots[2 * k], end: re.slots[2 * k + 1])
 }
 
 // The successive non-overlapping matches, each with its slots in `re.slots` while `each`
@@ -664,7 +661,7 @@ pub replace_all :: fn(re: ^Regex, haystack: string, template: string, out: ^List
         out.extend(haystack[last..m.start]);
         if has_ref { expand(re, haystack, template, out) } else { out.extend(template) }
         last = m.end;
-        return true
+        true
     });
     out.extend(haystack[last..])
 }
@@ -708,7 +705,6 @@ expand :: fn(re: ^const Regex, haystack, template: string, out: ^List(u8)) needs
         k := parse_index(name) or group_index(re, name) or continue;
         if m? := group(re, k) { out.extend(haystack[m.start..m.end]) }
     }
-    return
 }
 
 parse_index :: fn(s: string) -> ?usize {
@@ -718,5 +714,5 @@ parse_index :: fn(s: string) -> ?usize {
         if c not in '0'..='9' { return null }
         n = n *? 10 +? usize(c - '0') or return null
     }
-    return n
+    n
 }

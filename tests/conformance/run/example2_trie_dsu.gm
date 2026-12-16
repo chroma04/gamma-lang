@@ -12,9 +12,7 @@ Trie :: struct {
     words: u32 = 0,
 }
 
-new_node :: fn() -> ^Node needs Alloc {
-    return new(Node(kids: [26]Slot(..Slot())))
-}
+new_node :: fn() -> ^Node needs Alloc => new(Node(kids: [26]Slot(..Slot())))
 
 trie :: fn() -> Trie needs Alloc => Trie(root: new_node())
 
@@ -40,14 +38,14 @@ insert :: fn(t: ^Trie, w: string) needs Alloc {
 find :: fn(t: ^const Trie, prefix: string) -> ?^const Node {
     cur: ^const Node = t.root;
     for c in bytes(prefix) {
-        cur = cur.kids[usize(c - 'a')].p or return null
+        cur = cur.kids[c - 'a'].p or return null
     }
-    return cur
+    cur
 }
 
 count_prefix :: fn(t: ^const Trie, prefix: string) -> u32 {
     n := find(t, prefix) or return 0;
-    return n.count
+    n.count
 }
 
 walk :: fn(n: ^const Node, path: []u8, depth: usize) needs Yield(string) {
@@ -79,33 +77,33 @@ Dsu :: struct(N: usize) {
 dsu :: fn(const N: usize) -> Dsu(N) {
     d := Dsu(N)(parent: ---, size: [N]u32(..1));
     for i in 0..N { d.parent[i] = i.to(u32) }
-    return d
+    d
 }
 
 root_of :: fn(const N: usize, d: ^Dsu(N), x: u32) -> u32 {
     r := x;
-    while d.parent[usize(r)] is not r { r = d.parent[usize(r)] }
+    while d.parent[r] is not r { r = d.parent[r] }
     cur := x;
-    while d.parent[usize(cur)] is not r {
-        nxt := d.parent[usize(cur)];
-        d.parent[usize(cur)] = r;
+    while d.parent[cur] is not r {
+        nxt := d.parent[cur];
+        d.parent[cur] = r;
         cur = nxt
     }
-    return r
+    r
 }
 
 union_of :: fn(const N: usize, d: ^Dsu(N), a, b: u32) -> bool {
     ra := root_of(d, a);
     rb := root_of(d, b);
     if ra is rb { return false }
-    if d.size[usize(ra)] < d.size[usize(rb)] {
-        d.parent[usize(ra)] = rb;
-        d.size[usize(rb)] += d.size[usize(ra)]
+    if d.size[ra] < d.size[rb] {
+        d.parent[ra] = rb;
+        d.size[rb] += d.size[ra]
     } else {
-        d.parent[usize(rb)] = ra;
-        d.size[usize(ra)] += d.size[usize(rb)]
+        d.parent[rb] = ra;
+        d.size[ra] += d.size[rb]
     }
-    return true
+    true
 }
 
 main :: fn() needs Out + Alloc {
@@ -131,5 +129,5 @@ main :: fn() needs Out + Alloc {
     print("\n");
     groups: u32 = 0;
     for i in 0..6 { if root_of(&d, i.wrap(u32)) is i.wrap(u32) { groups += 1 } }
-    print("groups {}, size of 0's group {}\n", groups, d.size[usize(root_of(&d, 0))])
+    print("groups {}, size of 0's group {}\n", groups, d.size[root_of(&d, 0)])
 }

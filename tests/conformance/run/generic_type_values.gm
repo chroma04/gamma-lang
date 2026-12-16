@@ -15,7 +15,7 @@ Keyed :: struct(K: type, key: ?^fn(x: K) -> u64 = null) {
 
 hash_of :: fn(K: type, const key: ?^fn(x: K) -> u64, x: Keyed(K, key)) -> u64 {
     f := key or return 0;
-    return f(x.k)
+    f(x.k)
 }
 
 ident :: fn(x: u32) -> u64 => u64(x) * 10

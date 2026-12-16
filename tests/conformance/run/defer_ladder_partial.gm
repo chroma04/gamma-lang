@@ -5,7 +5,7 @@ E :: enum { Bad(i32) }
 
 check :: fn(x: i32) -> E!i32 {
     if x < 0 { return !.Bad(x) }
-    return x
+    x
 }
 
 steps :: fn(x: i32) -> E!i32 needs Out {
@@ -16,7 +16,7 @@ steps :: fn(x: i32) -> E!i32 needs Out {
     b := try check(x - 5);
     defer print("  three\n");
     if b is 0 { return 100 }
-    return a + b
+    a + b
 }
 
 Stop :: effect { stop: esc() -> never }

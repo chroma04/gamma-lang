@@ -22,10 +22,10 @@ wait_status :: fn(mask: u32, tries: u32) -> DriverError!() needs Mmio + Clock {
     for _ in 0..tries {
         s := Mmio.read(REG_STATUS);
         if s & STATUS_ERROR is not 0 { return !.Framing }
-        if s & mask is mask { return () }
+        if s & mask is mask { return }
         Clock.sleep(time.ms(1))
     }
-    return !.Timeout
+    !.Timeout
 }
 
 send :: fn(msg: string) -> DriverError!u32 needs Mmio + Clock {
@@ -35,7 +35,7 @@ send :: fn(msg: string) -> DriverError!u32 needs Mmio + Clock {
         Mmio.write(REG_DATA, u32(b));
         sent += 1
     }
-    return sent
+    sent
 }
 
 recv_into :: fn(buf: []u8) -> DriverError!usize needs Mmio + Clock {
@@ -45,7 +45,7 @@ recv_into :: fn(buf: []u8) -> DriverError!usize needs Mmio + Clock {
         buf[n] = (Mmio.read(REG_DATA) & 0xFF).wrap(u8);
         n += 1
     }
-    return n
+    n
 }
 
 // A memory-backed device: registers live in an array and every access is volatile.
@@ -77,8 +77,8 @@ handler Mmio for ^Fake {
         if reg is REG_STATUS {
             i := f.polls;
             f.polls += 1;
-            s := if i < f.status_script.len { f.status_script[i] } else { f.status_script[f.status_script.len - 1] };
-            if f.rx_pos < f.rx.len { s | STATUS_RX_AVAIL } else { s }
+            s := if i < f.status_script.len => f.status_script[i] else f.status_script[f.status_script.len - 1];
+            if f.rx_pos < f.rx.len => s | STATUS_RX_AVAIL else s
         } else if reg is REG_DATA {
             c := f.rx[f.rx_pos];
             f.rx_pos += 1;

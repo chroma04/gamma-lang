@@ -41,7 +41,7 @@ as_rational :: fn(v: ^const Untyped) -> ?Rat needs Alloc => match v^ {
 /// Applies unary minus.
 pub negate :: fn(v: ^const Untyped) -> UntypedOr needs Alloc => match v^ {
     .Int(i) => UntypedOr.Ok(.Int(i.neg())),
-    .Float(r) => UntypedOr.Ok(if r.is_zero() { Untyped.NegZero } else { Untyped.Float(r.neg()) }),
+    .Float(r) => UntypedOr.Ok(if r.is_zero() => Untyped.NegZero else Untyped.Float(r.neg())),
     .NegZero => UntypedOr.Ok(.Float(ratio.zero())),
     .Bool(_) => UntypedOr.Err("cannot negate a boolean constant"),
 }
@@ -55,7 +55,7 @@ pub UntypedOr :: enum {
 /// An integer for a diagnostic: in full unless it is very large, then only its size.
 pub show_int :: fn(v: Int) -> string needs Alloc {
     if v.bits() <= 512 { return v.to_decimal() }
-    return str.format("<{}-bit integer>", v.bits())
+    str.format("<{}-bit integer>", v.bits())
 }
 
 /// Applies a binary operator to two untyped constants.
@@ -70,7 +70,7 @@ pub binary :: fn(op: ast.BinOp, a, b: ^const Untyped) -> UntypedOr needs Alloc {
     if bits > MAX_CONST_BITS {
         return .Err(str.format("the result of this constant expression is too large (more than {} bits)", MAX_CONST_BITS))
     }
-    return r
+    r
 }
 
 rational_bits :: fn(q: Rat) -> u64 => q.num.bits().max(q.den.bits())
@@ -90,7 +90,7 @@ binary_exact :: fn(op: ast.BinOp, a, b: ^const Untyped) -> UntypedOr needs Alloc
             x := as_rational(a) or return .Err("expected a numeric constant");
             y := as_rational(b) or return .Err("expected a numeric constant");
             c := x.cmp(y);
-            return .Ok(.Bool(match op {
+            .Ok(.Bool(match op {
                 .Lt => c < 0,
                 .Le => c <= 0,
                 .Gt => c > 0,
@@ -122,12 +122,12 @@ binary_exact :: fn(op: ast.BinOp, a, b: ^const Untyped) -> UntypedOr needs Alloc
                     x.div(y)
                 }
             };
-            return .Ok(float_result(op, a, b, r))
+            .Ok(float_result(op, a, b, r))
         }
         .Rem => .BitAnd => .BitOr => .BitXor => .Shl(_) => .Shr => {
             .Int(x) := a^ else return .Err(str.format("`{}` requires integer constants", ast.binop_text(op)));
             .Int(y) := b^ else return .Err(str.format("`{}` requires integer constants", ast.binop_text(op)));
-            return .Ok(.Int(match op {
+            .Ok(.Int(match op {
                 .Rem => {
                     if y.is_zero() { return .Err(DIV_ZERO) }
                     x.rem(y)
@@ -139,11 +139,11 @@ binary_exact :: fn(op: ast.BinOp, a, b: ^const Untyped) -> UntypedOr needs Alloc
                     if y.is_negative() { return .Err("negative shift amount in constant expression") }
                     n := y.to_u64() or return .Err("shift amount too large");
                     if n > 1 << 20 { return .Err("shift amount too large") }
-                    if op is .Shr { x.shr(n) } else { x.shl(n) }
+                    if op is .Shr => x.shr(n) else x.shl(n)
                 }
             }))
         }
-        _ => return .Err(str.format("`{}` is not allowed in an untyped constant expression", ast.binop_text(op))),
+        _ => .Err(str.format("`{}` is not allowed in an untyped constant expression", ast.binop_text(op))),
     }
 }
 
@@ -156,7 +156,7 @@ float_result :: fn(op: ast.BinOp, a, b: ^const Untyped, r: Rat) -> Untyped needs
         .Sub(_) => a^ is .NegZero and b^ is not .NegZero and is_zero(b),
         _ => is_neg(a) is not is_neg(b),
     };
-    return if negative { Untyped.NegZero } else { Untyped.Float(r) }
+    if negative => Untyped.NegZero else Untyped.Float(r)
 }
 
 is_neg :: fn(v: ^const Untyped) -> bool => match v^ {
@@ -168,7 +168,7 @@ is_neg :: fn(v: ^const Untyped) -> bool => match v^ {
 
 is_zero :: fn(v: ^const Untyped) -> bool needs Alloc {
     r := as_rational(v) or return false;
-    return r.is_zero()
+    r.is_zero()
 }
 
 /// An untyped constant as `gamma decls` shows it: `int 5`, `float 1/3`, `float -0`,
@@ -182,7 +182,7 @@ dump_untyped :: fn(v: ^const Untyped) -> string needs Alloc => match v^ {
 
 show_rational :: fn(q: Rat) -> string needs Alloc {
     if q.is_integer() { return show_int(q.num) }
-    return str.format("{}/{}", show_int(q.num), show_int(q.den))
+    str.format("{}/{}", show_int(q.num), show_int(q.den))
 }
 
 /// The exact value of a literal's natural number.
@@ -193,14 +193,14 @@ pub try_untyped :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?UntypedRe
     match e.kind {
         .Int(lit) => {
             if lit.suffix is not null { return null }
-            return .Ok(.Int(lit.value))
+            .Ok(.Int(lit.value))
         }
         .Float(lit) => {
             if lit.suffix is not null { return null }
             v := lit.value;
-            return .Ok(.Float(v))
+            .Ok(.Float(v))
         }
-        .Paren(inner) => return s.try_untyped(module, inner),
+        .Paren(inner) => s.try_untyped(module, inner),
         .Ident(id) => {
             if c? := s.local_const(id.name) {
                 .Untyped(v) := c.kind else return null;
@@ -208,7 +208,7 @@ pub try_untyped :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?UntypedRe
             }
             d := s.lookup_module_name(module, id.name) or return null;
             .Untyped(v) := s.resolve_decl(d) else return null;
-            return .Ok(v)
+            .Ok(v)
         }
         // `m.X`, an untyped constant of another module.
         .Field(base, name) => {
@@ -217,16 +217,16 @@ pub try_untyped :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?UntypedRe
             if not s.decl_visible(d, module) { return null }
             s.note_use_from(d, module);
             .Untyped(v) := s.resolve_decl(d) else return null;
-            return .Ok(v)
+            .Ok(v)
         }
         .Unary(.Neg, operand) => {
             r := s.try_untyped(module, operand) or return null;
             .Ok(v) := r else return .Failed;
             match negate(&v) {
-                .Ok(x) => return .Ok(x),
+                .Ok(x) => .Ok(x),
                 .Err(m) => {
                     if not s.quiet_untyped { s.error(e.span, m) }
-                    return .Failed
+                    .Failed
                 }
             }
         }
@@ -242,13 +242,13 @@ pub try_untyped :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?UntypedRe
             .Ok(x) := a else return .Failed;
             .Ok(y) := b else return .Failed;
             match binary(op, &x, &y) {
-                .Ok(v) => return .Ok(v),
+                .Ok(v) => .Ok(v),
                 .Err(m) => {
                     if not s.quiet_untyped { s.error(e.span, m) }
-                    return .Failed
+                    .Failed
                 }
             }
         }
-        _ => return null,
+        _ => null,
     }
 }

@@ -120,7 +120,7 @@ find_pair :: fn(l: ^const List(FnPair), from: u32) -> ?u32 {
     for p in l {
         if p.from is from { return p.to }
     }
-    return null
+    null
 }
 
 /// The constant of type `t` whose canonical bytes (`Sema.value_key`) are `bytes`: the
@@ -131,9 +131,9 @@ key_expr :: fn(s: ^Sema, t: Ty, bytes: []const u8, span: source.Span) -> ?^Expr 
     match tys.kind(t) {
         .Int(_) => .Usize => .Isize => {
             i := s.key_int(.Bytes(t, bytes)) or return null;
-            return tir.mk(t, .Int(i), span)
+            tir.mk(t, .Int(i), span)
         }
-        .Bool => return tir.mk(t, .Bool(bytes.len > 0 and bytes[0] is 1), span),
+        .Bool => tir.mk(t, .Bool(bytes.len > 0 and bytes[0] is 1), span),
         .Float(bits) => {
             raw: u64 = 0;
             for i, c in enumerate(bytes[..bytes.len.min(8)]) { raw |= u64(c) << u64(i * 8) }
@@ -142,7 +142,7 @@ key_expr :: fn(s: ^Sema, t: Ty, bytes: []const u8, span: source.Span) -> ?^Expr 
                 64 => raw.bits(f64),
                 _ => return null,
             };
-            return tir.mk(t, .Float(x), span)
+            tir.mk(t, .Float(x), span)
         }
         .Array(n, elem, _) => {
             size := s.layout(elem).size.to(usize);
@@ -152,9 +152,9 @@ key_expr :: fn(s: ^Sema, t: Ty, bytes: []const u8, span: source.Span) -> ?^Expr 
                 x := key_expr(s, elem, bytes[i * size..(i + 1) * size], span) or return null;
                 elems.push(x^)
             }
-            return tir.mk(t, .Array(elems.items), span)
+            tir.mk(t, .Array(elems.items), span)
         }
-        .Tuple(fields, _) => return key_aggregate(s, t, fields, bytes, span),
+        .Tuple(fields, _) => key_aggregate(s, t, fields, bytes, span),
         .Adt(_) => {
             if vs? := s.union_variants(t) {
                 i := sema.key_variant(bytes);
@@ -165,9 +165,9 @@ key_expr :: fn(s: ^Sema, t: Ty, bytes: []const u8, span: source.Span) -> ?^Expr 
             def := s.struct_fields(t) or return null;
             fields := list(Ty);
             for f in def { fields.push(f.ty) }
-            return key_aggregate(s, t, fields.items, bytes, span)
+            key_aggregate(s, t, fields.items, bytes, span)
         }
-        _ => return null,
+        _ => null,
     }
 }
 
@@ -190,7 +190,7 @@ bits_expr :: fn(s: ^Sema, t: Ty, raw: u128, span: source.Span) -> ?^Expr needs L
             elems.push(tir.mk(f.ty, .Int(s.bits_field_int(f.ty, x, w)), span)^)
         }
     }
-    return tir.mk(t, .Aggregate(elems.items), span)
+    tir.mk(t, .Aggregate(elems.items), span)
 }
 
 /// `key_expr` for a tuple or struct `t` with fields of types `fields`.
@@ -204,7 +204,7 @@ key_aggregate :: fn(s: ^Sema, t: Ty, fields: []const Ty, bytes: []const u8, span
         x := key_expr(s, f, bytes[start..end], span) or return null;
         elems.push(x^)
     }
-    return tir.mk(t, .Aggregate(elems.items), span)
+    tir.mk(t, .Aggregate(elems.items), span)
 }
 
 /// The `usize` expression that computes the length type `t`: a compile-time value
@@ -212,8 +212,8 @@ key_aggregate :: fn(s: ^Sema, t: Ty, fields: []const Ty, bytes: []const u8, span
 len_value_expr :: fn(s: ^Sema, t: Ty, span: source.Span) -> ?^Expr needs Load {
     u := s.tys.usize_ty();
     match s.tys.kind(t) {
-        .Param(p) => return tir.mk(u, .ValueParam(p), span),
-        .Value(.Bytes(kt, bytes)) => return key_expr(s, kt, bytes, span),
+        .Param(p) => tir.mk(u, .ValueParam(p), span),
+        .Value(.Bytes(kt, bytes)) => key_expr(s, kt, bytes, span),
         .LenExpr(op, a, b) => {
             lhs := len_value_expr(s, a, span) or return null;
             rhs := len_value_expr(s, b, span) or return null;
@@ -229,9 +229,9 @@ len_value_expr :: fn(s: ^Sema, t: Ty, span: source.Span) -> ?^Expr needs Load {
                 .Or => .BitOr,
                 .Xor => .BitXor,
             };
-            return tir.mk(u, .Binary(bop, lhs, rhs), span)
+            tir.mk(u, .Binary(bop, lhs, rhs), span)
         }
-        _ => return null,
+        _ => null,
     }
 }
 
@@ -290,7 +290,7 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
                 e.kind = .SizeOf(ot, align)
             } else {
                 l := s.layout(ot);
-                e.kind = .Int(bigint.from_u64(if align { l.align } else { l.size }))
+                e.kind = .Int(bigint.from_u64(if align => l.align else l.size))
             }
         }
         .OffsetOf(of, field) => {
@@ -303,16 +303,16 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
         }
         .IntLimit(of, max) => {
             ot := s.subst(of, mc.map);
-            e.kind = if v? := int_limit(s, ot, max) { .Int(v) } else { .IntLimit(ot, max) }
+            e.kind = if v? := int_limit(s, ot, max) => .Int(v) else .IntLimit(ot, max)
         }
         .TypeName(of) => {
             ot := s.subst(of, mc.map);
-            e.kind = if s.tys.has_param(ot) { .TypeName(ot) } else { .Str(s.show(ot)) }
+            e.kind = if s.tys.has_param(ot) => .TypeName(ot) else .Str(s.show(ot))
         }
         .TypeIs(a, b, negated) => {
             sa := s.subst(a, mc.map);
             sb := s.subst(b, mc.map);
-            e.kind = if s.tys.has_param(sa) or s.tys.has_param(sb) { .TypeIs(sa, sb, negated) } else { .Bool((sa is sb) is not negated) }
+            e.kind = if s.tys.has_param(sa) or s.tys.has_param(sb) => .TypeIs(sa, sb, negated) else .Bool((sa is sb) is not negated)
         }
         _ => {}
     }
@@ -340,7 +340,7 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
                         if s.handler_decls[o].effect_.eff is s.handler_decls[d].effect_.eff { kept.push(d) }
                     }
                 }
-                w.handlers[i] = .Decl(if old.len is 0 { all } else { kept.items }, value)
+                w.handlers[i] = .Decl(if old.len is 0 => all else kept.items, value)
             }
         }
     }
@@ -433,7 +433,7 @@ mono_pat :: fn(s: ^Sema, mc: ^MonoCx, p: ^tir.Pat) needs Load {
 /// becomes that of its copy.
 mono_ty :: fn(s: ^Sema, mc: ^MonoCx, t: Ty) -> Ty needs Load {
     if .Handler(h) := s.tys.kind(t) { return s.tys.intern(.Handler(mono_handler(s, mc, h))) }
-    return s.subst(t, mc.map)
+    s.subst(t, mc.map)
 }
 
 subst_eref :: fn(s: ^Sema, e: ^const EffectRef, map: []const sema.Subst) -> EffectRef needs Load {
@@ -444,7 +444,7 @@ subst_eref :: fn(s: ^Sema, e: ^const EffectRef, map: []const sema.Subst) -> Effe
             v => v,
         })
     }
-    return EffectRef(eff: e.eff, args: args.items)
+    EffectRef(eff: e.eff, args: args.items)
 }
 
 /// The function that a reference from the generic body to `id` means in this instance:
@@ -501,7 +501,7 @@ mono_fn :: fn(s: ^Sema, mc: ^MonoCx, id: u32) -> u32 needs Load {
     nd.body = body;
     nd.parent = parent;
     nd.nested = true;
-    return new_id
+    new_id
 }
 
 /// The copy for this instance of handler literal `h` of the generic body.
@@ -514,7 +514,7 @@ mono_handler :: fn(s: ^Sema, mc: ^MonoCx, h: u32) -> u32 needs Load {
     clauses := list(u32);
     for c in lit.clauses { clauses.push(mono_fn(s, mc, c)) }
     s.handlers[new_h].clauses = clauses.items;
-    return new_h
+    new_h
 }
 
 /// Reports the `#inline` functions that can call themselves (§11.10).

@@ -19,7 +19,7 @@ sum_to :: fn(n: i32) -> i32 {
 
 grade :: fn(score: i32) -> string {
     if score >= 90 => return "A";
-    if score >= 80 { "B" } else if score >= 70 { "C" } else { "D" }
+    if score >= 80 => "B" else if score >= 70 => "C" else "D"
 }
 
 main :: fn() needs Out {

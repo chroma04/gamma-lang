@@ -13,6 +13,5 @@ main :: fn() needs Out + Alloc {
     print("union ok: {}\n", small.contains(10));
     big.insert(100);
     small.union_with(&big);
-    print("unreachable\n");
-    return ()
+    print("unreachable\n")
 }

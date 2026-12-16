@@ -20,7 +20,7 @@ show :: fn(pattern, text: string) needs Alloc + Out {
     }
     print("{:q} in {:q}:", pattern, text);
     for g in groups[0..n] {
-        if m? := g { print(" {:q}@{}", m.text(text), m.start) } else { print(" -") }
+        if m? := g => print(" {:q}@{}", m.text(text), m.start) else print(" -")
     }
     print("\n")
 }
@@ -75,7 +75,7 @@ agree :: fn(pattern, text: string) needs Alloc + Out {
     }
     spans(&slow, text, &b, &rb);
     same := a.items is b.items and ra.items is rb.items;
-    print("  {:q}: {} matches, {}\n", pattern, a.len / 2, if same { "same" } else { "DIFFERENT" })
+    print("  {:q}: {} matches, {}\n", pattern, a.len / 2, if same => "same" else "DIFFERENT")
 }
 
 // `n` bytes from `alphabet`, chosen by a fixed pseudo-random sequence.
@@ -165,7 +165,7 @@ main :: fn() needs Alloc + Out {
 
     print("errors\n");
     for pattern in [_]string("a(b", "a)b", "*a", "a**", "[a", "[z-a]", "a{3,2}", "a{1001}", "\\", "\\q", "(?P<a-b>x)", "(?P<n>a)(?P<n>b)", "(?=a)", "(?<!a)b", "\\x{110000}", "[[:nope:]]", "(?z)a") {
-        if !e := regex.compile(pattern) { print("  {:q}: {}\n", pattern, e) } else { print("  {:q}: compiled\n", pattern) }
+        if !e := regex.compile(pattern) => print("  {:q}: {}\n", pattern, e) else print("  {:q}: compiled\n", pattern)
     }
     if !e := regex.compile("((a{100}){100}){100}") { print("  {}\n", e) }
 

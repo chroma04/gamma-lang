@@ -43,7 +43,14 @@ doing is shipped. Left, each with the reason it waits:
   threads/fibers (module docs say so).
 
 ## Open bugs
-- *(none known)*
+- **A block statement at the end of a body gives `()`, not its value** (§8.1 says a block
+  has its sequence's value): `fn() -> E!i32 { { defer f(); a := try g(); a + 1 } }` reports
+  "value unused" and "can reach the end". Parsed as `StmtKind.Block`, checked as a statement.
+  Either check a trailing block statement as the tail expression or say so in §8.1;
+  `needless-return` skips such blocks until then (`tests/conformance/run/local_exits_defers.gm`).
+- **`pkg/archive_subdirectories_add_and_bad_archives` fails in the cloud container**, also on
+  untouched `main` (`fetch` accepts the `../../../etc/passwd` symlink archive); likely the
+  host's `tar`/root. Passes in CI.
 
 ## Allowed backend differences
 - `print("{}", bytes)` on `[]u8` writes raw bytes (§21.6.1).

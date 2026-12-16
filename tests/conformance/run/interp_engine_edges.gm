@@ -14,7 +14,7 @@ deep :: fn(n: i32) needs Stop + Out {
 
 parse :: fn(x: i32) -> E!i32 {
     if x < 0 { return !.Bad(x) }
-    return x + 1
+    x + 1
 }
 
 in_clause :: fn(x: i32) -> E!i32 needs Out {
@@ -25,7 +25,7 @@ in_clause :: fn(x: i32) -> E!i32 needs Out {
         deep(1);
         0
     };
-    return r
+    r
 }
 
 big :: fn(k: usize) -> u64 needs Out {
@@ -33,7 +33,7 @@ big :: fn(k: usize) -> u64 needs Out {
     for i in 0..buf.len { buf[i] = i.wrap(u64) * 3 }
     s: u64 = 0;
     for i in 0..buf.len { if i % k is 0 { s += buf[i] } }
-    return s
+    s
 }
 
 counter :: fn() -> i32 {
@@ -42,7 +42,7 @@ counter :: fn() -> i32 {
     for i in 0..5 { bump(i) }
     p := &total;
     p^ += 100;
-    return total
+    total
 }
 
 convert :: fn() needs Out {
@@ -58,7 +58,7 @@ convert :: fn() needs Out {
 
 fib :: fn(n: u32) -> u64 {
     if n < 2 { return n }
-    return fib(n - 1) + fib(n - 2)
+    fib(n - 1) + fib(n - 2)
 }
 
 main :: fn() needs Out {

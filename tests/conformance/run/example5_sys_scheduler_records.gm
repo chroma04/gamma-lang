@@ -19,7 +19,7 @@ mix :: fn(a: Rec, b: Rec, salt: i64) -> Rec {
     r := a;
     for i in 0..10 { r.cells[i] = a.cells[i] + b.cells[9 - i] + scratch[i * 3] }
     r.round += 1;
-    return r
+    r
 }
 
 task :: fn(slot: ^Slot) -> never needs Sched {
@@ -59,7 +59,7 @@ dequeue :: fn(rt: ^Runtime) -> cont(()) {
     rt.head = (rt.head + 1) % 8;
     rt.count -= 1;
     rt.switches += 1;
-    return k
+    k
 }
 
 handler Sched for ^Runtime {
@@ -92,7 +92,7 @@ handler Sched for ^Runtime {
 checksum :: fn(r: Rec) -> i64 {
     s: i64 = i64(r.owner) * 1000 + i64(r.round);
     for c in r.cells { s = s * 7 + c }
-    return s % 1_000_000_007
+    s % 1_000_000_007
 }
 
 main :: fn() needs Out {

@@ -41,7 +41,7 @@ parent :: fn(j: ^Job) needs fiber.Sched {
     fiber.spawn(worker, &child, stack[..]);
     fiber.Sched.yield_now();
     rec(j.log, 101);
-    for i in 0..3 { fiber.Sched.yield_now() }
+    for _ in 0..3 { fiber.Sched.yield_now() }
     rec(j.log, 102)
 }
 

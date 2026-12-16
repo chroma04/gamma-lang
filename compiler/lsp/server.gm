@@ -36,20 +36,18 @@ pub Server :: struct {
     next_request: u64,
 }
 
-server :: fn() -> Server needs Alloc + Fs {
-    return Server(
-        enc: .Utf16,
-        docs: hash_map.hash_map(string, Doc),
-        analyses: hash_map.hash_map(string, ^Analysis),
-        stale: hash_map.hash_map(string, bool),
-        published: hash_map.hash_map(string, List(string)),
-        ws: workspace(),
-        shutdown: false,
-        initialized: false,
-        can_watch: false,
-        next_request: 0,
-    )
-}
+server :: fn() -> Server needs Alloc + Fs => Server(
+    enc: .Utf16,
+    docs: hash_map.hash_map(string, Doc),
+    analyses: hash_map.hash_map(string, ^Analysis),
+    stale: hash_map.hash_map(string, bool),
+    published: hash_map.hash_map(string, List(string)),
+    ws: workspace(),
+    shutdown: false,
+    initialized: false,
+    can_watch: false,
+    next_request: 0,
+)
 
 pub Flow :: enum {
     Continue,
@@ -94,7 +92,7 @@ code_actions :: fn(params: Value) -> Value needs Alloc {
             actions.push(o.value())
         }
     }
-    return array(actions.items)
+    array(actions.items)
 }
 
 // --- the loop ---
@@ -122,25 +120,23 @@ run :: fn(srv: ^Server, inbox: ^Inbox) -> u8 needs Fx + Sys {
             .Continue => {}
         }
     }
-    return if srv.shutdown { 0 } else { 1 }
+    if srv.shutdown => 0 else 1
 }
 
 /// Handles one message; returns the exit code if it was `exit`.
-handle_incoming :: fn(srv: ^Server, msg: Incoming) -> Flow needs Fx {
-    match msg {
-        .Bad(e) => {
-            respond_error(NULL, PARSE_ERROR, e);
+handle_incoming :: fn(srv: ^Server, msg: Incoming) -> Flow needs Fx => match msg {
+    .Bad(e) => {
+        respond_error(NULL, PARSE_ERROR, e);
+        .Continue
+    }
+    .Body(bytes) => {
+        doc := json.parse(bytes) or e => {
+            respond_error(NULL, PARSE_ERROR, parse_error_text(bytes, e));
             return .Continue
-        }
-        .Body(bytes) => {
-            doc := json.parse(bytes) or e => {
-                respond_error(NULL, PARSE_ERROR, parse_error_text(bytes, e));
-                return .Continue
-            };
-            flow := srv.handle(doc.root);
-            doc.deinit();
-            return flow
-        }
+        };
+        flow := srv.handle(doc.root);
+        doc.deinit();
+        flow
     }
 }
 
@@ -162,7 +158,7 @@ handle :: fn(srv: ^Server, msg: Value) -> Flow needs Fx {
         srv.request(i, method, params);
         return .Continue
     }
-    return srv.notification(method, params)
+    srv.notification(method, params)
 }
 
 // --- sending ---
@@ -175,7 +171,7 @@ send :: fn(msg: Value) needs Alloc + Fs + Out {
 envelope :: fn() -> Obj needs Alloc {
     o := obj();
     o.put("jsonrpc", text("2.0"));
-    return o
+    o
 }
 
 respond :: fn(id: Value, result: Value) needs Alloc + Fs + Out {
@@ -213,7 +209,7 @@ publish_empty :: fn(uri: string) needs Alloc + Fs + Out {
 
 notification :: fn(srv: ^Server, method: string, params: Value) -> Flow needs Fx {
     match method {
-        "exit" => return .Exit(if srv.shutdown { 0 } else { 1 }),
+        "exit" => return .Exit(if srv.shutdown => 0 else 1),
         "textDocument/didOpen" => srv.did_open(params),
         "textDocument/didChange" => srv.did_change(params),
         "textDocument/didSave" => {
@@ -226,7 +222,7 @@ notification :: fn(srv: ^Server, method: string, params: Value) -> Flow needs Fx
         "textDocument/didClose" => srv.did_close(params),
         _ => {}
     }
-    return .Continue
+    .Continue
 }
 
 /// `textDocument/didOpen`: the document is now held by the client.
@@ -330,7 +326,7 @@ test "syntax errors are worded like those of the compiler" {
 
 is_gm_file :: fn(p: string) -> bool needs Alloc {
     name := load.file_name(p) or return false;
-    return name.len > 3 and name.ends_with(".gm")
+    name.len > 3 and name.ends_with(".gm")
 }
 
 /// Marks the analyses that read the file at `path` as out of date.
@@ -382,14 +378,14 @@ open_dirs :: fn(srv: ^const Server) -> List(string) needs Alloc {
     for kv in srv.docs.entries() { dirs.push(dir_of(kv.key)) }
     dirs.items.sort_by(fn(x, y: ^const string) -> bool => load.path_less(x^, y^));
     dirs.truncate(dirs.items.dedup());
-    return dirs
+    dirs
 }
 
 needs_analysis :: fn(srv: ^const Server) -> bool needs Alloc {
     for d in srv.open_dirs() {
         if not srv.analyses.contains(d) or srv.stale.contains(d) { return true }
     }
-    return false
+    false
 }
 
 /// Re-analyzes the directories that need it and publishes their diagnostics.
@@ -400,13 +396,13 @@ refresh :: fn(srv: ^Server) needs Fx {
 overlays :: fn(srv: ^const Server) -> List(load.Overlay) needs Alloc {
     out := list(load.Overlay);
     for kv in srv.docs.entries() { out.push(load.Overlay(path: kv.key, text: kv.value.text)) }
-    return out
+    out
 }
 
 uri_map :: fn(srv: ^const Server) -> UriMap needs Alloc {
     m := UriMap(uris: hash_map.hash_map(string, string));
     for kv in srv.docs.entries() { m.uris.put(kv.key, kv.value.uri) }
-    return m
+    m
 }
 
 /// Makes the analysis of `dir` current.
@@ -539,20 +535,20 @@ initialize :: fn(srv: ^Server, params: Value) -> Value needs Alloc {
     result := obj();
     result.put("capabilities", caps.value());
     result.put("serverInfo", info.value());
-    return result.value()
+    result.value()
 }
 
 /// The document a request is about.
 target :: fn(params: Value) -> ReqError!string needs Alloc + Fs {
     uri := as_str(path2(params, "textDocument", "uri")) or return !fail(INVALID_PARAMS, "missing textDocument.uri");
     raw := uri_to_path(uri) or return !fail(INVALID_PARAMS, str.format("unsupported URI {}", uri));
-    return load.canonical_path(raw)
+    load.canonical_path(raw)
 }
 
 component :: fn(v: Value) -> u32 {
     n := as_u64(v) or return 0;
     if n > 0xFFFF_FFFF { return 0xFFFF_FFFF }
-    return n.to(u32)
+    n.to(u32)
 }
 
 language_request :: fn(srv: ^Server, method: string, params: Value) -> ReqError!Value needs Fx {
@@ -569,30 +565,30 @@ language_request :: fn(srv: ^Server, method: string, params: Value) -> ReqError!
     pos := field(params, "position");
     off := offset_at(&cx, file, component(field(pos, "line")), component(field(pos, "character")));
     match method {
-        "textDocument/hover" => return hover(&cx, file, off),
-        "textDocument/definition" => return definition(&cx, file, off),
+        "textDocument/hover" => hover(&cx, file, off),
+        "textDocument/definition" => definition(&cx, file, off),
         "textDocument/references" => "textDocument/prepareRename" => "textDocument/rename" => {
             rq := Request(a: a, ws: &srv.ws, dir: dir, overlays: ovs.items, enc: srv.enc, uris: &uris);
             match method {
                 "textDocument/references" => {
                     include := as_bool(path2(params, "context", "includeDeclaration")) or true;
-                    return references_all(&rq, file, off, include)
+                    references_all(&rq, file, off, include)
                 }
                 "textDocument/prepareRename" => {
                     r := prepare_rename(&rq, file, off) or e => { return !fail(REQUEST_FAILED, e) };
-                    return r
+                    r
                 }
                 _ => {
                     new := as_str(field(params, "newName")) or return !fail(INVALID_PARAMS, "missing newName");
                     r := rename(&rq, file, off, new) or e => { return !fail(REQUEST_FAILED, e) };
-                    return r
+                    r
                 }
             }
         }
-        "textDocument/documentSymbol" => return document_symbols(&cx, file),
-        "textDocument/signatureHelp" => return signature_help(&cx, file, off),
-        "textDocument/completion" => return srv.completion(path, off),
-        _ => return NULL,
+        "textDocument/documentSymbol" => document_symbols(&cx, file),
+        "textDocument/signatureHelp" => signature_help(&cx, file, off),
+        "textDocument/completion" => srv.completion(path, off),
+        _ => NULL,
     }
 }
 
@@ -609,7 +605,7 @@ formatting :: fn(srv: ^Server, path: string) -> ReqError!Value needs Alloc {
     // Text that does not parse cannot be formatted: no edits.
     new := fmt.format_source(d.text) or return NULL;
     if new is d.text { return array(empty_slice(Value)) }
-    return full_edit(d.text, new, srv.enc)
+    full_edit(d.text, new, srv.enc)
 }
 
 completion :: fn(srv: ^Server, path: string, off_in: u32) -> Value needs Fx {
@@ -651,7 +647,7 @@ completion :: fn(srv: ^Server, path: string, off_in: u32) -> Value needs Fx {
     o := obj();
     o.put("isIncomplete", bool_value(false));
     o.put("items", array(items.items));
-    return o.value()
+    o.value()
 }
 
 ast :: import "../ast"

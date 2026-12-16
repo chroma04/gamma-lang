@@ -20,7 +20,7 @@ pub Snapshot :: struct(S: type) {
 pub fold :: fn(S: type, E: type, init: S, evs: []const Stamped(E), step: fn(s: S, e: E) -> S) -> S {
     s := init;
     for ev in evs { s = step(s, ev.event) }
-    return s
+    s
 }
 
 /// Like `fold`, but only for events after `snap`.
@@ -29,7 +29,7 @@ pub resume_from :: fn(S: type, E: type, snap: Snapshot(S), evs: []const Stamped(
     for ev in evs {
         if ev.seq > snap.seq { s = step(s, ev.event) }
     }
-    return s
+    s
 }
 
 /// The log plus the state it projects to, kept up to date as events are emitted.
@@ -41,9 +41,8 @@ pub Store :: struct(S: type, E: type) {
     next_seq: u64 = 1,
 }
 
-pub store :: fn(S: type, E: type, init: S, step: ^fn(s: S, e: E) -> S) -> Store(S, E) needs Alloc {
-    return Store(S, E)(state: init, init: init, step: step, log: list(Stamped(E)))
-}
+pub store :: fn(S: type, E: type, init: S, step: ^fn(s: S, e: E) -> S) -> Store(S, E) needs Alloc =>
+    Store(S, E)(state: init, init: init, step: step, log: list(Stamped(E)))
 
 pub deinit :: fn(S: type, E: type, st: ^Store(S, E)) { st.log.deinit() }
 
@@ -57,11 +56,10 @@ handler(S: type, E: type) Events(E) for ^Store(S, E) {
 
 pub events :: fn(S: type, E: type, st: ^const Store(S, E)) -> []const Stamped(E) => st.log.items
 
-pub len :: fn(S: type, E: type, st: ^const Store(S, E)) -> usize => st.log.items.len
+pub len :: fn(S: type, E: type, st: ^const Store(S, E)) -> usize => st.log.len
 
-pub snapshot :: fn(S: type, E: type, st: ^const Store(S, E)) -> Snapshot(S) {
-    return Snapshot(S)(seq: st.next_seq - 1, state: st.state)
-}
+pub snapshot :: fn(S: type, E: type, st: ^const Store(S, E)) -> Snapshot(S) =>
+    Snapshot(S)(seq: st.next_seq - 1, state: st.state)
 
 /// Drops all events after the first `n` and recomputes the state from the rest.
 pub rollback :: fn(S: type, E: type, st: ^Store(S, E), n: usize) {

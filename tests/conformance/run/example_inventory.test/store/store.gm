@@ -36,7 +36,7 @@ pub summary :: fn(j: ^const Journal) -> struct { added: u32, removed: u32, rejec
             .Rejected(_) => { rejected += 1 }
         }
     }
-    return (added: added, removed: removed, rejected: rejected)
+    (added: added, removed: removed, rejected: rejected)
 }
 
 pub Failure :: enum { Stock(model.StockError) }
@@ -50,10 +50,10 @@ pub store :: fn() -> Store needs Alloc => Store(items: list(model.Item))
 pub deinit :: fn(s: ^Store) { s.items.deinit() }
 
 find_index :: fn(s: ^const Store, sku: u32) -> ?usize {
-    for i in 0..s.items.items.len {
-        if s.items.items[i].sku is sku { return i }
+    for i in 0..s.items.len {
+        if s.items[i].sku is sku { return i }
     }
-    return null
+    null
 }
 
 pub register :: fn(s: ^Store, it: model.Item) -> Failure!() needs Alloc + Audit {
@@ -61,8 +61,7 @@ pub register :: fn(s: ^Store, it: model.Item) -> Failure!() needs Alloc + Audit 
         Audit.record(.Rejected(it.sku));
         return !.Stock(.Duplicate(it.sku))
     }
-    s.items.push(it);
-    return ()
+    s.items.push(it)
 }
 
 pub receive :: fn(s: ^Store, sku: u32, n: u32) -> Failure!() needs Audit {
@@ -71,9 +70,8 @@ pub receive :: fn(s: ^Store, sku: u32, n: u32) -> Failure!() needs Audit {
         Audit.record(.Rejected(sku));
         return !.Stock(.Unknown(sku))
     }
-    model.add_stock(&s.items.items[i?], n);
-    Audit.record(.Added(n));
-    return ()
+    model.add_stock(&s.items[i?], n);
+    Audit.record(.Added(n))
 }
 
 pub ship :: fn(s: ^Store, sku: u32, n: u32) -> Failure!() needs Audit {
@@ -82,15 +80,14 @@ pub ship :: fn(s: ^Store, sku: u32, n: u32) -> Failure!() needs Audit {
         Audit.record(.Rejected(sku));
         return !.Stock(.Unknown(sku))
     }
-    r := model.remove_stock(&s.items.items[idx?], n);
+    r := model.remove_stock(&s.items[idx?], n);
     if r is !_ { Audit.record(.Rejected(sku)) }
     try r;
-    Audit.record(.Removed(n));
-    return ()
+    Audit.record(.Removed(n))
 }
 
 pub total_value :: fn(s: ^const Store) -> u64 {
     total: u64 = 0;
-    for i in 0..s.items.items.len { total += model.value(&s.items.items[i]) }
-    return total
+    for i in 0..s.items.len { total += model.value(&s.items[i]) }
+    total
 }

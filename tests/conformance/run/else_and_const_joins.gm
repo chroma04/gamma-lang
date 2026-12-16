@@ -5,16 +5,14 @@ str :: import "std/str"
 
 Missing :: enum { Missing }
 
-lookup :: fn(buf: []u8, found: bool) -> ?[]u8 => if found { buf } else { null }
+lookup :: fn(buf: []u8, found: bool) -> ?[]u8 => if found => buf else null
 
 read :: fn(buf: []u8, ok: bool) -> Missing![]u8 {
     if not ok { return !.Missing }
-    return buf
+    buf
 }
 
-label :: fn(n: i32) -> string needs Alloc {
-    return str.format("#{}", n)
-}
+label :: fn(n: i32) -> string needs Alloc => str.format("#{}", n)
 
 main :: fn() needs Alloc + Out {
     buf := [_]u8('a', 'b');
@@ -34,7 +32,7 @@ main :: fn() needs Alloc + Out {
     q := p or &v;
     print("{}\n", q^);
     // Arrays of one element type, of different lengths.
-    one := if v > 3 { [_]i32(1) } else { [_]i32(1, 2) };
+    one := if v > 3 => [_]i32(1) else [_]i32(1, 2);
     many := match v {
         5 => [_]i32(5, 5, 5),
         _ => [_]i32(),

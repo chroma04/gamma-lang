@@ -77,10 +77,10 @@ VmLoop :: struct {
 }
 
 /// The `VmLoop.defers` of a loop without deferred statements.
-NO_DEFERS :: u32(0xFFFF_FFFF)
+NO_DEFERS: u32 : 0xFFFF_FFFF
 
 /// The `VmLoop.cx` of a loop without `with`s.
-NO_CX :: u32(0xFFFF_FFFF)
+NO_CX: u32 : 0xFFFF_FFFF
 
 Ins :: enum {
     Const(r: u32, v: u64),
@@ -277,7 +277,7 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
     // keeps only them and the index of the instruction in variables of its own; the rest
     // of what is running is in its record `cur`: this one for the body, and one in
     // scratch memory for each call made in the loop.
-    base := CallRec(prev: null, code: body, regs: a.fr.store.ptr.cast([^]u64), dst: ret, fr: a.fr, cx: a.cx, base_cx: a.cx, pc: 0, f: 0, ret_reg: NO_REG, buf: [8]u8(..0), mark: Mark(cur: 0, top: 0), dbase: if body.sub { a.fr.defers.len } else { 0 });
+    base := CallRec(prev: null, code: body, regs: a.fr.store.ptr.cast([^]u64), dst: ret, fr: a.fr, cx: a.cx, base_cx: a.cx, pc: 0, f: 0, ret_reg: NO_REG, buf: [8]u8(..0), mark: Mark(cur: 0, top: 0), dbase: if body.sub => a.fr.defers.len else 0);
     cur := &base;
     regs := cur.regs;
     bc := body.bc.ptr;
@@ -329,20 +329,20 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
                 .Or => { regs[i.a] = regs[i.b] | regs[i.c] }
                 .Xor => { regs[i.a] = regs[i.b] ~ regs[i.c] }
                 .AddK => { regs[i.a] +%= u64(i.b) | (u64(i.c) <<% 32) }
-                .Not => { regs[i.a] = if regs[i.b] is 0 { 1 } else { 0 } }
+                .Not => { regs[i.a] = if regs[i.b] is 0 => 1 else 0 }
                 .CvtIF => { regs[i.a] = int_to_f64(i.w is not 0, u32(i.f), regs[i.b]) }
                 .Mask => { regs[i.a] = regs[i.b] & mask64(u32(i.w)) }
                 .Sext => { regs[i.a] = sext(regs[i.b], u32(i.f)).bits(u64) & mask64(u32(i.w)) }
-                .LtU => { regs[i.a] = if regs[i.b] < regs[i.c] { 1 } else { 0 } }
-                .LeU => { regs[i.a] = if regs[i.b] <= regs[i.c] { 1 } else { 0 } }
-                .LtI => { regs[i.a] = if regs[i.b].bits(i64) < regs[i.c].bits(i64) { 1 } else { 0 } }
-                .LeI => { regs[i.a] = if regs[i.b].bits(i64) <= regs[i.c].bits(i64) { 1 } else { 0 } }
-                .LtS => { regs[i.a] = if sext(regs[i.b], u32(i.w)) < sext(regs[i.c], u32(i.w)) { 1 } else { 0 } }
-                .LeS => { regs[i.a] = if sext(regs[i.b], u32(i.w)) <= sext(regs[i.c], u32(i.w)) { 1 } else { 0 } }
-                .LtF => { regs[i.a] = if regs[i.b].bits(f64) < regs[i.c].bits(f64) { 1 } else { 0 } }
-                .LeF => { regs[i.a] = if regs[i.b].bits(f64) <= regs[i.c].bits(f64) { 1 } else { 0 } }
-                .Eq => { regs[i.a] = if regs[i.b] is regs[i.c] { 1 } else { 0 } }
-                .Ne => { regs[i.a] = if regs[i.b] is regs[i.c] { 0 } else { 1 } }
+                .LtU => { regs[i.a] = if regs[i.b] < regs[i.c] => 1 else 0 }
+                .LeU => { regs[i.a] = if regs[i.b] <= regs[i.c] => 1 else 0 }
+                .LtI => { regs[i.a] = if regs[i.b].bits(i64) < regs[i.c].bits(i64) => 1 else 0 }
+                .LeI => { regs[i.a] = if regs[i.b].bits(i64) <= regs[i.c].bits(i64) => 1 else 0 }
+                .LtS => { regs[i.a] = if sext(regs[i.b], u32(i.w)) < sext(regs[i.c], u32(i.w)) => 1 else 0 }
+                .LeS => { regs[i.a] = if sext(regs[i.b], u32(i.w)) <= sext(regs[i.c], u32(i.w)) => 1 else 0 }
+                .LtF => { regs[i.a] = if regs[i.b].bits(f64) < regs[i.c].bits(f64) => 1 else 0 }
+                .LeF => { regs[i.a] = if regs[i.b].bits(f64) <= regs[i.c].bits(f64) => 1 else 0 }
+                .Eq => { regs[i.a] = if regs[i.b] is regs[i.c] => 1 else 0 }
+                .Ne => { regs[i.a] = if regs[i.b] is regs[i.c] => 0 else 1 }
                 .JLtU => if not (regs[i.a] < regs[i.b]) {
                     ip = bc_at(bc, usize(i.c));
                     continue
@@ -625,5 +625,5 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
     // The body returns, its result in `ret` (a sub-code just ends).
     if body.sub { return }
     if a.fr.defers.len is 0 and base.cx is a.cx { return }
-    return m.vm_return(Act(fr: a.fr, cx: base.cx), a.cx, ret)
+    m.vm_return(Act(fr: a.fr, cx: base.cx), a.cx, ret)
 }

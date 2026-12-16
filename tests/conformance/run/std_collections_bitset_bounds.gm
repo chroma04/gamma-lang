@@ -8,6 +8,5 @@ main :: fn() needs Out + Alloc {
     s.insert(64);
     print("inserted 64: {}\n", s.contains(64));
     s.insert(65);
-    print("unreachable\n");
-    return ()
+    print("unreachable\n")
 }

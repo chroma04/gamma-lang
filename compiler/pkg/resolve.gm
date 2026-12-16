@@ -70,7 +70,7 @@ ArchiveInfo :: struct {
 read_manifest :: fn(dir: string) -> string!load.Manifest needs Alloc + Fs {
     path := join(dir, "gamma.toml");
     text := try read_text(path);
-    return load.parse_manifest(text) or e => { return !str.format("{}:{}: {}", path, e.line, e.msg) }
+    load.parse_manifest(text) or e => { return !str.format("{}:{}: {}", path, e.line, e.msg) }
 }
 
 /// Values by package source, in the order their keys were first put (a resolution
@@ -86,7 +86,7 @@ get :: fn(V: type, m: ^const KeyMap(V), key: Key) -> ?V {
     for e in m.entries {
         if key_equal(e.key, key) { return e.value }
     }
-    return null
+    null
 }
 
 /// The place of the value for `key`, if there is one.
@@ -94,7 +94,7 @@ slot :: fn(V: type, m: ^KeyMap(V), key: Key) -> ?^V {
     for i in 0..m.entries.len {
         if key_equal(m.entries[i].key, key) { return &m.entries[i].value }
     }
-    return null
+    null
 }
 
 /// Sets the value for `key`, keeping its place if it had one.
@@ -161,34 +161,32 @@ pub Resolver :: struct {
     stack: List(StackItem),
 }
 
-resolver :: fn(root: string, opts: Options, refresh: Refresh, old: ?Lock) -> Resolver needs Alloc + Env {
-    return Resolver(
-        root: root,
-        opts: opts,
-        refresh: refresh,
-        store: store_for_package(root),
-        old: old,
-        constraints: key_map(List(Req)),
-        fetched: list(string),
-        refs: list(UrlRefs),
-        archives: list(ArchiveInfo),
-        url_deps: list(string),
-        chosen: key_map(Choice),
-        used_archives: list(Key),
-        checkouts: key_map(string),
-        checksums: key_map(string),
-        pkg_names: key_map(string),
-        pkg_deps: key_map(List(Key)),
-        dirty: false,
-        res: load.Resolution(packages: list(load.ResolvedPackage)),
-        stack: list(StackItem),
-    )
-}
+resolver :: fn(root: string, opts: Options, refresh: Refresh, old: ?Lock) -> Resolver needs Alloc + Env => Resolver(
+    root: root,
+    opts: opts,
+    refresh: refresh,
+    store: store_for_package(root),
+    old: old,
+    constraints: key_map(List(Req)),
+    fetched: list(string),
+    refs: list(UrlRefs),
+    archives: list(ArchiveInfo),
+    url_deps: list(string),
+    chosen: key_map(Choice),
+    used_archives: list(Key),
+    checkouts: key_map(string),
+    checksums: key_map(string),
+    pkg_names: key_map(string),
+    pkg_deps: key_map(List(Key)),
+    dirty: false,
+    res: load.Resolution(packages: list(load.ResolvedPackage)),
+    stack: list(StackItem),
+)
 
 /// The locked entry for `key`, if there is a lock that has one.
 locked_entry :: fn(r: ^const Resolver, key: Key) -> ?LockedPackage {
     old := r.old or return null;
-    return find_locked(&old, key.url, key.subdir)
+    find_locked(&old, key.url, key.subdir)
 }
 
 /// Resolves the graph of the root package. Returns the resolution and the lock it implies,
@@ -212,7 +210,7 @@ run_resolver :: fn(r: ^Resolver) -> string!? struct { res: load.Resolution, lock
     if r.chosen.entries.len is 0 and r.used_archives.len is 0 { return null }
     try r.check_refresh_names();
     lock := try r.build_lock();
-    return (res: r.res, lock: lock)
+    (res: r.res, lock: lock)
 }
 
 check_refresh_names :: fn(r: ^Resolver) -> string!() needs Alloc {
@@ -235,7 +233,6 @@ check_refresh_names :: fn(r: ^Resolver) -> string!() needs Alloc {
         }
         if not known { return !str.format("`{}` is not a git dependency of this package", n) }
     }
-    return
 }
 
 entry_name :: fn(r: ^const Resolver, key: Key) -> string needs Alloc {
@@ -245,7 +242,7 @@ entry_name :: fn(r: ^const Resolver, key: Key) -> string needs Alloc {
         for q in reqs { deps.push(q.dep) }
     }
     deps.items.sort();
-    return deps.items.first() or "package"
+    deps.items.first() or "package"
 }
 
 add_req :: fn(r: ^Resolver, key: Key, req: Req) needs Alloc {
@@ -277,7 +274,7 @@ subdir_of :: fn(co: string, sub: ?string) -> ?string needs Alloc + Fs {
     s := sub or return co;
     p := canonicalize(join(co, s)) or return null;
     if not load.starts_with(p, co) { return null }
-    return p
+    p
 }
 
 record_dep :: fn(r: ^Resolver, owner: ?Owner, key: Key) needs Alloc {
@@ -375,8 +372,7 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
         }
     }
     _ = r.stack.pop();
-    r.res.packages.push(load.ResolvedPackage(dir: dir, deps: deps));
-    return
+    r.res.packages.push(load.ResolvedPackage(dir: dir, deps: deps))
 }
 
 /// The names of the packages `key` depends on, sorted and without repeats.
@@ -391,13 +387,13 @@ dependency_names :: fn(r: ^const Resolver, key: Key) -> []const string needs All
         if i > 0 and names[i - 1] is n { continue }
         out.push(n)
     }
-    return out.items
+    out.items
 }
 
 /// Orders keys the way a map keyed by (URL, subdirectory) would.
 key_less :: fn(a, b: ^const Key) -> bool {
     if a.url is not b.url { return a.url < b.url }
-    return option_less(a.subdir, b.subdir)
+    option_less(a.subdir, b.subdir)
 }
 
 build_lock :: fn(r: ^Resolver) -> string!Lock needs Alloc + Fs + Proc {
@@ -411,7 +407,7 @@ build_lock :: fn(r: ^Resolver) -> string!Lock needs Alloc + Fs + Proc {
         if s? := r.checksums.get(key) {
             checksum = s
         } else if l? := r.locked_entry(key) {
-            checksum = if l.rev is choice.rev { l.checksum } else { try tree_checksum(r.checkouts.get(key)?) }
+            checksum = if l.rev is choice.rev => l.checksum else try tree_checksum(r.checkouts.get(key)?)
         } else {
             checksum = try tree_checksum(r.checkouts.get(key)?)
         }
@@ -445,5 +441,5 @@ build_lock :: fn(r: ^Resolver) -> string!Lock needs Alloc + Fs + Proc {
             dependencies: r.dependency_names(key),
         ))
     }
-    return Lock(packages: packages)
+    Lock(packages: packages)
 }

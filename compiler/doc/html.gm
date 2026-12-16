@@ -29,7 +29,7 @@ html_page :: fn(title, body: string) -> string needs Alloc {
     out.extend("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>");
     escape_into(title, &out);
     out.write("</title>\n<style>\n{}</style>\n</head>\n<body>\n{}</body>\n</html>\n", STYLE, body);
-    return out.items
+    out.items
 }
 
 /// The page of one module. `index` is the relative link to the index page, if there is one.
@@ -69,7 +69,7 @@ html_module :: fn(m: ^const Module, index: ?string) -> string needs Alloc {
         }
     }
     title := str.format("Module {}", m.name);
-    return html_page(title, body.items)
+    html_page(title, body.items)
 }
 
 /// A unique anchor for each declaration.
@@ -79,7 +79,7 @@ declaration_ids :: fn(m: ^const Module) -> []string needs Alloc {
         base := list(u8);
         for c in d.name {
             if c & 0xC0 is 0x80 { continue }
-            base.push(if c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c is '_' { c } else { '-' })
+            base.push(if c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c is '_' => c else '-')
         }
         id: string = base.items;
         n: u32 = 2;
@@ -89,7 +89,7 @@ declaration_ids :: fn(m: ^const Module) -> []string needs Alloc {
         }
         seen.push(id)
     }
-    return seen.items
+    seen.items
 }
 
 html_declaration :: fn(out: ^List(u8), d: ^const Decl, id: string) needs Alloc {
@@ -128,5 +128,5 @@ html_index :: fn(title: string, modules: []const Module) -> string needs Alloc {
         body.extend("</td></tr>\n")
     }
     body.extend("</tbody>\n</table>\n");
-    return html_page(title, body.items)
+    html_page(title, body.items)
 }

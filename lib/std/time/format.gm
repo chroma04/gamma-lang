@@ -22,13 +22,13 @@ put_uint :: fn(buf: []u8, pos: usize, v: u64, min: usize) -> usize {
         buf[pos + i] = '0' + (x % 10).to(u8);
         x /= 10
     }
-    return pos + n
+    pos + n
 }
 
 put_byte :: fn(buf: []u8, pos: usize, c: u8) -> usize {
     if pos >= buf.len { trap("time: buffer too small for the formatted text") }
     buf[pos] = c;
-    return pos + 1
+    pos + 1
 }
 
 // Writes `YYYY-MM-DD` and returns the position after it.
@@ -39,7 +39,7 @@ put_date :: fn(buf: []u8, pos: usize, d: Date) -> usize {
     p = put_byte(buf, p, '-');
     p = put_uint(buf, p, u64(d.month), 2);
     p = put_byte(buf, p, '-');
-    return put_uint(buf, p, u64(d.day), 2)
+    put_uint(buf, p, u64(d.day), 2)
 }
 
 // Writes `.` and `digits` fraction digits of `frac` (a value below 10^digits), or the
@@ -56,7 +56,7 @@ put_fraction :: fn(buf: []u8, pos: usize, frac: u64, digits: usize, trim: bool) 
         }
     }
     p := put_byte(buf, pos, '.');
-    return put_uint(buf, p, f, n)
+    put_uint(buf, p, f, n)
 }
 
 /// The size of a buffer that always holds the output of `format_rfc3339`:
@@ -86,7 +86,7 @@ pub format_rfc3339 :: fn(t: DateTime, buf: []u8) -> string {
         p = put_fraction(buf, p, ns, 9, false)
     }
     p = put_byte(buf, p, 'Z');
-    return buf[0..p]
+    buf[0..p]
 }
 
 /// Formats `d` as `YYYY-MM-DD` into `buf` (10 bytes suffice) and returns the bytes
@@ -103,7 +103,7 @@ put_iso_week :: fn(buf: []u8, pos: usize, d: Date) -> usize {
     p = put_byte(buf, p, 'W');
     p = put_uint(buf, p, u64(w.week), 2);
     p = put_byte(buf, p, '-');
-    return put_uint(buf, p, floor_mod(days_from_civil(d) + 3, 7).to(u64) + 1, 1)
+    put_uint(buf, p, floor_mod(days_from_civil(d) + 3, 7).to(u64) + 1, 1)
 }
 
 /// The size of a buffer that always holds the output of `format_iso_week`: `YYYY-Www-D`.
@@ -127,5 +127,5 @@ pub format_ordinal :: fn(d: Date, buf: []u8) -> string {
     p := put_uint(buf, 0, d.year.to(u64), 4);
     p = put_byte(buf, p, '-');
     p = put_uint(buf, p, u64(day_of_year(d)), 3);
-    return buf[0..p]
+    buf[0..p]
 }

@@ -1,7 +1,5 @@
 // 200000 plain calls: the baseline for perform.gm.
-bump :: fn(n: i64) -> i64 {
-    return n + 1
-}
+bump :: fn(n: i64) -> i64 => n + 1
 
 main :: fn() needs Out {
     s: i64 = 0;

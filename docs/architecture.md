@@ -117,7 +117,7 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/fmt/` | the source formatter behind `gamma fmt` |
 | `compiler/doc/` | the API documentation generator behind `gamma doc` |
 | `compiler/manual/` | `gamma primer` and `gamma spec`: the primer, and the specification's sections by number and its contents (`manual.gm`); the search, by words with synonyms and ranking or by exact phrase (`search.gm`) |
-| `compiler/lint/` | the lint rules (`lint.gm`, `syntax.gm`, `naming.gm`, `if_rules.gm`, `checked.gm`), their levels, and the `gamma lint` command line (`command.gm`) with its `--fix` rounds |
+| `compiler/lint/` | the lint rules (`lint.gm`, `syntax.gm`, `naming.gm`, `if_rules.gm`, `style.gm`, `checked.gm`), their levels, and the `gamma lint` command line (`command.gm`) with its `--fix` rounds |
 | `compiler/fix/` | choosing and applying the fixes that diagnostics carry (`gamma fix`) |
 | `compiler/repl/` | the REPL behind `gamma repl` |
 | `compiler/ide/` | the editor index: references, hover text, scopes and outlines of one module |
@@ -1505,6 +1505,10 @@ fails.
 The lint rules are split by what they need. Rules that walk the syntax tree are in
 `compiler/lint/syntax.gm`; they walk the tokens and trees the loader made when it read the
 program (it keeps them when `Loader.parsed` is set), not a second parse of the files.
+The rules preferring the short forms (`needless-return`, `prefer-arrow`, `prefer-or-and`,
+`prefer-typed-constant`) are in `style.gm`; `prefer-arrow` and `prefer-or-and` report only an
+`if` whose value is used, which the walk tells from a statement by `Walk.stmt_at`, the start
+of the expression statement being walked.
 Rules that read the checked program are in `checked.gm` (unused
 locals and declarations, variables that never change, comparisons with a known result; and,
 from `check.possible_dead_values`, the `stale-element-pointer`, `missing-invalidates` and

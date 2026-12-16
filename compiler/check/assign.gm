@@ -44,8 +44,8 @@ assign_tuple :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value:
         return .Expr(unit(cx.s, span))
     }
     ts := list(Ty);
-    for i, t in enumerate(targets.items) { ts.push(if x? := t { x.ty } else { elems[i] }) }
-    return .AssignTuple(targets.items, cx.coerce(v, tys.tuple(ts.items)))
+    for i, t in enumerate(targets.items) { ts.push(if x? := t => x.ty else elems[i]) }
+    .AssignTuple(targets.items, cx.coerce(v, tys.tuple(ts.items)))
 }
 
 assign :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value: ^const ast.Expr, span: source.Span) -> tir.Stmt needs Load {
@@ -73,7 +73,7 @@ assign :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value: ^cons
         }
         return cx.assign_place(cx.index_value(b, index, place_ast.span), place_ast, op, value, span)
     }
-    return cx.assign_place(cx.expr(place_ast, null), place_ast, op, value, span)
+    cx.assign_place(cx.expr(place_ast, null), place_ast, op, value, span)
 }
 
 /// `place op value` with the place already checked.
@@ -82,7 +82,7 @@ assign_place :: fn(cx: ^FnCx, place: ^Expr, place_ast: ^const ast.Expr, op: ast.
     match op {
         .Assign => {
             v := cx.expr(value, place.ty);
-            return .Assign(place, cx.coerce(v, place.ty))
+            .Assign(place, cx.coerce(v, place.ty))
         }
         .Compound(bop) => {
             // `p op= e` is `p = p op e` with `p` evaluated once (§4.7).
@@ -99,7 +99,7 @@ assign_place :: fn(cx: ^FnCx, place: ^Expr, place_ast: ^const ast.Expr, op: ast.
             stmts := list(tir.Stmt);
             stmts.push(.Let(tmp, addr));
             stmts.push(.Assign(deref(), rhs));
-            return .Expr(block_of(cx.s, stmts.items, span))
+            .Expr(block_of(cx.s, stmts.items, span))
         }
     }
 }
@@ -112,7 +112,7 @@ copy_expr :: fn(e: ^Expr) -> ^Expr needs Alloc {
         .Deref(p) => { c.kind = .Deref(copy_expr(p)) }
         _ => {}
     }
-    return c
+    c
 }
 
 /// `place op value` for `place op= value`: the right operand of an arithmetic or bitwise
@@ -129,7 +129,7 @@ compound_op :: fn(cx: ^FnCx, op: ast.BinOp, place: ^Expr, value: ^const ast.Expr
     if pt is not rt and cx.numeric(rt) and lossless(cx.s, rt, pt) {
         r = tir.mk(pt, .Builtin(.Convert, one_expr(r)), r.span)
     }
-    return cx.arith_op(op, place, r, span)
+    cx.arith_op(op, place, r, span)
 }
 
 numeric :: fn(cx: ^FnCx, t: Ty) -> bool => cx.s.tys.is_integer(t) or cx.s.tys.kind(t) is .Float(_)
@@ -138,7 +138,7 @@ numeric :: fn(cx: ^FnCx, t: Ty) -> bool => cx.s.tys.is_integer(t) or cx.s.tys.ki
 one_expr :: fn(e: ^Expr) -> []Expr needs Alloc {
     l := list(Expr);
     l.push(e^);
-    return l.items
+    l.items
 }
 
 /// For an assignment to a plain name: whether it names mutable storage (reports it if not).
@@ -155,7 +155,7 @@ assignable_name :: fn(cx: ^FnCx, place: ^const ast.Expr) -> bool needs Load {
     } else {
         d := cx.s.lookup_module_name(cx.module, id.name);
         // A `#global` is mutable storage (§19.3); a declaration with errors was reported.
-        immutable = if x? := d { cx.s.resolve_decl(x) not in (.Error, .Global(_)) } else { true }
+        immutable = if x? := d => cx.s.resolve_decl(x) not in (.Error, .Global(_)) else true
     }
     if immutable {
         msg := match origin {
@@ -165,7 +165,7 @@ assignable_name :: fn(cx: ^FnCx, place: ^const ast.Expr) -> bool needs Load {
         };
         cx.error(place.span, msg)
     }
-    return not immutable
+    not immutable
 }
 
 /// Reports an error unless `place` is a mutable place (§7.2).
@@ -186,30 +186,28 @@ place_mutability :: fn(cx: ^FnCx, e: ^Expr) -> ?bool {
     tys := &cx.s.tys;
     if tys.is_error(e.ty) { return true }
     match e.kind {
-        .Local(l) => return cx.locals[l].mutable,
-        .Upvar(levels, l) => return cx.local_at(cx.depth() - levels, l).mutable,
-        .Global(_) => return true,
-        .Const(_) => return false,
+        .Local(l) => cx.locals[l].mutable,
+        .Upvar(levels, l) => cx.local_at(cx.depth() - levels, l).mutable,
+        .Global(_) => true,
+        .Const(_) => false,
         .Deref(p) => {
             if .Ptr(c, _) := tys.kind(p.ty) { return not c }
-            return false
+            false
         }
-        .Field(base, _) => return cx.place_mutability(base),
+        .Field(base, _) => cx.place_mutability(base),
         .Index(base, _, _) => match tys.kind(base.ty) {
-            .Slice(c, _) => .ManyPtr(c, _) => return not c,
-            .Array(_) => .ParamArray(_) => return cx.place_mutability(base),
-            _ => return null,
+            .Slice(c, _) => .ManyPtr(c, _) => not c,
+            .Array(_) => .ParamArray(_) => cx.place_mutability(base),
+            _ => null,
         }
-        _ => return null,
+        _ => null,
     }
 }
 
 /// A place whose re-evaluation has no side effects and is cheap.
-is_simple_place :: fn(e: ^Expr) -> bool {
-    match e.kind {
-        .Local(_) => .Upvar(_) => .Global(_) => return true,
-        .Field(base, _) => return is_simple_place(base),
-        .Deref(p) => return p.kind is .Local(_),
-        _ => return false,
-    }
+is_simple_place :: fn(e: ^Expr) -> bool => match e.kind {
+    .Local(_) => .Upvar(_) => .Global(_) => true,
+    .Field(base, _) => is_simple_place(base),
+    .Deref(p) => p.kind is .Local(_),
+    _ => false,
 }

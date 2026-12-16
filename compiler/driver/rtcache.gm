@@ -30,7 +30,7 @@ cache_key :: fn(parts: []const string) -> string needs Alloc {
     buf := list(u8);
     defer buf.deinit();
     for p in parts { buf.write("{}:{}", p.len, p) }
-    return pkg.sha256_hex(buf.items)[0..16]
+    pkg.sha256_hex(buf.items)[0..16]
 }
 
 /// The first line of the output of `<compiler> --version` (all of its standard output), or
@@ -41,7 +41,7 @@ compiler_version :: fn(tc: ^const Toolchain) -> ?string needs Alloc + Proc {
     argv.push("--version");
     r := pkg.run(argv.items);
     if not r.ok { return null }
-    return r.out
+    r.out
 }
 
 /// The object of the C file `source` compiled with `tc` and `flags`, kept in the cache under
@@ -77,14 +77,14 @@ runtime_object :: fn(tc: ^const Toolchain, flags: []const string, source: string
         return null
     }
     keep_or_rename(tmp, obj) or return null;
-    return obj
+    obj
 }
 
 /// A file name in `dir` no other process or thread uses.
 private_name :: fn(dir, stem, ext: string) -> string needs Alloc + Rand {
     r: [8]u8 = ---;
     Rand.fill(r[..]);
-    return load.join(dir, str.format("{}.tmp-{}.{}", stem, pkg.hex(r[..]), ext))
+    load.join(dir, str.format("{}.tmp-{}.{}", stem, pkg.hex(r[..]), ext))
 }
 
 /// Puts the private file `from` in the cache as `to`, a name that stands for its contents,
@@ -97,7 +97,7 @@ keep_or_rename :: fn(from, to: string) -> ?() needs Fs {
         _ = Fs.remove(from);
         return
     }
-    return rename_or_remove(from, to)
+    rename_or_remove(from, to)
 }
 
 /// Renames `from` to `to` (replacing it), removing `from` if that fails. When the rename
@@ -129,7 +129,7 @@ adopt_object :: fn(source, dir, stem: string) -> bool needs Alloc + Env + Fs + R
         _ = Fs.remove(tmp);
         return false
     };
-    return keep_or_rename(tmp, load.join(dir, str.format("{}.o", stem))) is not null
+    keep_or_rename(tmp, load.join(dir, str.format("{}.o", stem))) is not null
 }
 
 /// Sets the modification time of the cached file `p` to now, so the cache cleaner keeps it.
@@ -167,7 +167,7 @@ prune :: fn(dir: string) needs Alloc + Clock + Fs {
     // Oldest first, by time and then name.
     progs.sort_by(fn(a, b: ^const CachedProgram) -> bool {
         if a.modified is not b.modified { return a.modified < b.modified }
-        return a.path < b.path
+        a.path < b.path
     });
     recent := now - 600 * NS_PER_SECOND;
     for i in 0..(progs.len - KEPT_PROGRAMS) {
@@ -213,7 +213,7 @@ unit_objects :: fn(tc: ^const Toolchain, flags: []const string, sources: []const
         // With `line_paths` the text compiled names its place in the cache: never made ahead.
         if not line_paths and adopt_object(src, dir, str.format("unit-{}", key)) { continue }
         c_file := str.format("{}.c", stem);
-        text: string = if line_paths { cgen.resolve_lines(src, c_file) } else { src };
+        text: string = if line_paths => cgen.resolve_lines(src, c_file) else src;
         // The compiler reads a private copy: a concurrent build of the same unit may be
         // replacing the cache's `.c` file, which Windows refuses while it is open.
         tmp_c := private_name(dir, str.format("unit-{}", key), "c");
@@ -239,7 +239,7 @@ unit_objects :: fn(tc: ^const Toolchain, flags: []const string, sources: []const
         }
         prune_units(dir)
     }
-    return .Objects(objects.items)
+    .Objects(objects.items)
 }
 
 /// What `unit_objects` found.
@@ -286,7 +286,7 @@ units_to_prune :: fn(objs: []CachedProgram, now: i64) -> []const string needs Al
         if objs[i].modified >= recent { break }
         out.push(objs[i].path)
     }
-    return out.items
+    out.items
 }
 
 test "unit objects used in the last day are kept" {
@@ -338,13 +338,13 @@ test "a file named after its contents that is there already is kept" {
 /// not, though clang accepts most of gcc's options).
 is_gcc :: fn(version: ?string) -> bool {
     v := version or return false;
-    return str.contains(v, "Free Software Foundation") and not str.contains(v, "clang")
+    str.contains(v, "Free Software Foundation") and not str.contains(v, "clang")
 }
 
 /// Whether the compiler whose `compiler_version` is `version` is Clang (Apple's included).
 is_clang :: fn(version: ?string) -> bool {
     v := version or return false;
-    return str.contains(v, "clang version")
+    str.contains(v, "clang version")
 }
 
 test "gcc and Clang are told apart by their versions" {

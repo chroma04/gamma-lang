@@ -35,7 +35,7 @@ collect :: fn(limit: i64, take: usize, out: []i64) -> usize needs Out {
         defer print("  generator unwound\n");
         fib_gen(limit)
     }
-    return n
+    n
 }
 
 // ---- A pipeline: source -> filter -> sink ---------------------------------------
@@ -70,7 +70,7 @@ pipeline :: fn(limit: i64) -> struct { count: u32, sum: i64 } {
     }) on stack[..] {
         filter_stage(limit)
     }
-    return (count: count, sum: sum)
+    (count: count, sum: sum)
 }
 
 // ---- Round-robin scheduler ------------------------------------------------------
@@ -90,14 +90,14 @@ Sched :: struct {
 }
 
 pop_front :: fn(s: ^Sched) -> cont(()) {
-    if s.ready.items.len is 0 { trap("deadlock: no task is ready") }
-    k := s.ready.items[0];
-    for i in 1..s.ready.items.len {
-        s.ready.items[i - 1] = s.ready.items[i]
+    if s.ready.len is 0 { trap("deadlock: no task is ready") }
+    k := s.ready[0];
+    for i in 1..s.ready.len {
+        s.ready[i - 1] = s.ready[i]
     }
     _ = s.ready.pop();
     s.switches += 1;
-    return k
+    k
 }
 
 handler Task for ^Sched needs Alloc + Out {
@@ -143,7 +143,7 @@ run_scheduler :: fn() needs Out + Alloc {
         print("  main spawned 3 workers\n");
         Task.exit()
     }
-    print("  all done: {} stacks, {} switches, ready queue {}\n", s.used, s.switches, s.ready.items.len);
+    print("  all done: {} stacks, {} switches, ready queue {}\n", s.used, s.switches, s.ready.len);
     s.ready.deinit()
 }
 

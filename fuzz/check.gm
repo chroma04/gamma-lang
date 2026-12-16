@@ -33,7 +33,7 @@ body :: fn(input: string) needs Alloc + Env + Fs + Proc + Rand + Clock {
     }
     out := list(u8);
     diags.sort();
-    for d in diags.list.items {
+    for d in diags.list {
         diag.render(&sm, &d, .Human, &out);
         out.clear();
         diag.render(&sm, &d, .Json, &out);

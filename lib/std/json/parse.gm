@@ -27,7 +27,7 @@ pub parse :: fn(text: string, max_depth: usize = 512) -> ParseError!Document nee
         a.deinit();
         return !e
     };
-    return Document(root: root, arena: a)
+    Document(root: root, arena: a)
 }
 
 parse_document :: fn(p: ^Parser) -> ParseError!Value needs Alloc {
@@ -35,13 +35,13 @@ parse_document :: fn(p: ^Parser) -> ParseError!Value needs Alloc {
     v := try parse_value(p, 0);
     skip_ws(p);
     if p.pos < p.text.len { return !.TrailingData(p.pos) }
-    return v
+    v
 }
 
 parse_value :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
     if p.pos >= p.text.len { return !.UnexpectedEnd(p.text.len) }
     c := p.text[p.pos];
-    return match c {
+    match c {
         'n' => {
             try literal(p, "null");
             Value.Null
@@ -58,7 +58,7 @@ parse_value :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
         '[' => try parse_array(p, depth),
         '{' => try parse_object(p, depth),
         '-' => '0'..='9' => Value.Number(try parse_number(p)),
-        _ => return !.UnexpectedByte(p.pos),
+        _ => !.UnexpectedByte(p.pos),
     }
 }
 
@@ -67,8 +67,7 @@ literal :: fn(p: ^Parser, word: string) -> ParseError!() {
         if p.pos + i >= p.text.len { return !.UnexpectedEnd(p.text.len) }
         if p.text[p.pos + i] is not word[i] { return !.UnexpectedByte(p.pos + i) }
     }
-    p.pos += word.len;
-    return
+    p.pos += word.len
 }
 
 parse_number :: fn(p: ^Parser) -> ParseError!Number needs Alloc {
@@ -99,7 +98,7 @@ parse_number :: fn(p: ^Parser) -> ParseError!Number needs Alloc {
         while i < t.len and ascii.is_digit(t[i]) { i += 1 }
     }
     p.pos = i;
-    return Number(text: dupe(t[start..i]))
+    Number(text: dupe(t[start..i]))
 }
 
 // The four hexadecimal digits at `at`, as a number.
@@ -110,7 +109,7 @@ hex4 :: fn(p: ^Parser, at: usize) -> ParseError!u32 {
         d := ascii.hex_value(p.text[at + k]) or return !.InvalidEscape(at + k);
         v = v * 16 + d.to(u32)
     }
-    return v
+    v
 }
 
 // Sixteen bytes, compared at once. A string literal holds every byte verbatim but
@@ -211,7 +210,7 @@ parse_string :: fn(p: ^Parser) -> ParseError!string needs Alloc {
     buf := make(u8, r.len);
     _ = try read_string(p, buf);
     p.pos = r.end + 1;
-    return buf
+    buf
 }
 
 parse_array :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
@@ -239,7 +238,7 @@ parse_array :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
             return !.UnexpectedByte(p.pos)
         }
     }
-    return Value.Array(items.into_slice())
+    Value.Array(items.into_slice())
 }
 
 parse_object :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
@@ -275,5 +274,5 @@ parse_object :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
             return !.UnexpectedByte(p.pos)
         }
     }
-    return Value.Object(members.into_slice())
+    Value.Object(members.into_slice())
 }

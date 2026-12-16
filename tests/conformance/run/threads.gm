@@ -10,7 +10,7 @@ Shared :: struct {
 }
 
 work :: fn(s: ^Shared) needs Sys {
-    for i in 0..1000 {
+    for _ in 0..1000 {
         _ = @atomic_add(&s.atomic_total, 1, .Relaxed);
         s.m.lock();
         s.locked_total += 2;

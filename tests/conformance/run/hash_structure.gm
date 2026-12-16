@@ -22,12 +22,12 @@ spread :: fn(hashes: []const u64, bits: u6) -> usize needs Alloc {
     count: usize = 0;
     for x in hashes {
         i := (x & ((u64(1) << bits) - 1)).wrap(usize);
-        if not seen.items[i] {
-            seen.items[i] = true;
+        if not seen[i] {
+            seen[i] = true;
             count += 1
         }
     }
-    return count
+    count
 }
 
 main :: fn() needs Alloc + Out {

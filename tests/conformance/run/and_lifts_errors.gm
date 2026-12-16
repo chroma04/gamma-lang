@@ -3,8 +3,8 @@
 Small :: enum { A }
 Big :: enum { ..Small, B }
 
-one :: fn(n: i32) -> Small!i32 => if n > 0 { n } else { !.A }
-two :: fn(n: i32) -> Big!i32 => if n > 1 { n * 10 } else { !.B }
+one :: fn(n: i32) -> Small!i32 => if n > 0 => n else !.A
+two :: fn(n: i32) -> Big!i32 => if n > 1 => n * 10 else !.B
 
 main :: fn() needs Out {
     // The left side's error lifts into the right side's.

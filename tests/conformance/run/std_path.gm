@@ -2,7 +2,7 @@
 path :: import "std/path"
 
 show :: fn(label: string, got: string, want: string) needs Out {
-    mark := if got is want { "ok  " } else { "FAIL" };
+    mark := if got is want => "ok  " else "FAIL";
     print("{} {} -> [{}]", mark, label, got);
     if got is not want { print(" wanted [{}]", want) }
     print("\n")
@@ -17,8 +17,8 @@ components_of :: fn(p: string, buf: []u8) -> string needs Alloc {
         first = false;
         list.extend(c)
     }
-    buf[0..list.items.len].copy_from(list.items);
-    return buf[0..list.items.len]
+    buf[0..list.len].copy_from(list.items);
+    buf[0..list.len]
 }
 
 main :: fn() needs Out + Alloc {
@@ -123,8 +123,6 @@ join_ok :: fn(out: ^List(u8), parts: []const string) needs Out + Alloc {
     path.join(out, parts)
 }
 
-try_join_alloc :: fn(parts: []const string) -> []u8 needs Alloc {
-    return path.join_alloc(parts)
-}
+try_join_alloc :: fn(parts: []const string) -> []u8 needs Alloc => path.join_alloc(parts)
 
 try_components :: fn(p: string, buf: []u8) -> string needs Alloc => components_of(p, buf)

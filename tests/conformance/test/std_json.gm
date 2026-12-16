@@ -9,14 +9,14 @@ fixed_buffer :: import "std/fixed_buffer"
 parses :: fn(text: string) -> bool needs Alloc {
     doc := json.parse(text) or return false;
     doc.deinit();
-    return true
+    true
 }
 
 // The error `text` produces, if any.
 fails :: fn(text: string) -> ?json.ParseError needs Alloc {
     doc := json.parse(text) or e => return e;
     doc.deinit();
-    return null
+    null
 }
 
 Case :: struct {
@@ -393,7 +393,7 @@ test "the tree" {
         }
         _ => expect(false, "an object"),
     }
-    last := obj.get("a") or return ();
+    last := obj.get("a") or return;
     match last {
         .Number(n) => expect(n.text is "7"),
         _ => expect(false, "the last duplicate"),
@@ -401,8 +401,8 @@ test "the tree" {
     expect(obj.get("zzz") is null);
     first := json.at(doc.root, 0);
     expect(first is null);
-    b := obj.get("b") or return ();
-    c := b.get("c") or return ();
+    b := obj.get("b") or return;
+    c := b.get("c") or return;
     match c {
         .Number(n) => {
             expect(n.text is "-2.5e1");
@@ -420,12 +420,12 @@ test "arrays and strings" {
     expect(doc.root.at(1) is .Bool(true));
     expect(doc.root.at(2) is .Null);
     expect(doc.root.at(7) is null);
-    s := doc.root.at(3) or return ();
+    s := doc.root.at(3) or return;
     match s {
         .String(t) => expect(t is "x\ny"),
         _ => expect(false, "a string"),
     }
-    s2 := doc.root.at(4) or return ();
+    s2 := doc.root.at(4) or return;
     match s2 {
         .String(t) => {
             expect(t is "\u{e9}\u{1f600}\"");
@@ -433,7 +433,7 @@ test "arrays and strings" {
         }
         _ => expect(false, "a string"),
     }
-    s3 := doc.root.at(5) or return ();
+    s3 := doc.root.at(5) or return;
     match s3 {
         .String(t) => expect(t.len is 0),
         _ => expect(false, "a string"),
@@ -502,7 +502,7 @@ test "float conversion and exactness" {
 dump :: fn(v: json.Value, indent: usize) -> []u8 needs Alloc {
     out := list(u8);
     json.write(&out, v, indent) or return empty_slice(u8);
-    return out.into_slice()
+    out.into_slice()
 }
 
 test "writing a tree" {
@@ -622,7 +622,7 @@ test "writer errors" {
     bad := [_]u8(0x61, 0xff);
     expect(w.write_string(bad[..]) is !.InvalidUtf8);
     // A failed call writes nothing before the failure is known.
-    expect_eq(out.items.len, 0)
+    expect_eq(out.len, 0)
 }
 
 test "indented writer output" {
@@ -671,12 +671,12 @@ test "running out of memory ends a parse cleanly" {
 
 next :: fn(seed: ^u64) -> u32 {
     seed^ = seed^ *% 6364136223846793005 +% 1442695040888963407;
-    return (seed^ >> 33).wrap(u32)
+    (seed^ >> 33).wrap(u32)
 }
 
 // Writes a pseudo-random value of at most `depth` more levels.
 generate :: fn(w: ^json.Writer, seed: ^u64, depth: u32) -> json.WriteError!() needs Alloc {
-    kinds: u32 = if depth is 0 { 6 } else { 8 };
+    kinds: u32 = if depth is 0 => 6 else 8;
     match next(seed) % kinds {
         0 => try w.write_null(),
         1 => try w.write_bool(next(seed) % 2 is 0),
@@ -702,13 +702,12 @@ generate :: fn(w: ^json.Writer, seed: ^u64, depth: u32) -> json.WriteError!() ne
             try w.begin_object();
             n := next(seed) % 4;
             for i in 0..n {
-                try w.key(if i % 2 is 0 { "k" } else { "key\n" });
+                try w.key(if i % 2 is 0 => "k" else "key\n");
                 try generate(w, seed, depth - 1)
             }
             try w.end_object()
         }
     }
-    return ()
 }
 
 test "random documents survive writing and parsing" {

@@ -3,7 +3,7 @@
 sum :: fn(xs: []const i32) -> i32 {
     s: i32 = 0;
     for x in xs { s += x }
-    return s
+    s
 }
 
 count :: fn(xs: []const u8) -> usize => xs.len

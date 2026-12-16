@@ -22,15 +22,13 @@ pub Allow :: struct {
     pub rules: List(string),
 }
 
-file_facts :: fn() -> FileFacts needs Alloc {
-    return FileFacts(
-        diags: list(diag.Diagnostic),
-        sites: hash_map.hash_map(source.Span, Site),
-        whens: list(source.Span),
-        allows: list(Allow),
-        errors: list(diag.Diagnostic),
-    )
-}
+file_facts :: fn() -> FileFacts needs Alloc => FileFacts(
+    diags: list(diag.Diagnostic),
+    sites: hash_map.hash_map(source.Span, Site),
+    whens: list(source.Span),
+    allows: list(Allow),
+    errors: list(diag.Diagnostic),
+)
 
 /// A label in scope (of an enclosing loop or `with`) and whether it is used.
 LabelUse :: struct {
@@ -46,6 +44,9 @@ pub Walk :: struct {
     labels: List(LabelUse),
     /// The tokens of the file being walked.
     tokens: []const syntax.Token,
+    /// Where the expression statement being walked starts, which `gives_value` tells
+    /// apart from an expression whose value is used.
+    stmt_at: u32 = u32.max,
 }
 
 walk :: fn(sm: ^const source.SourceMap) -> Walk needs Alloc => Walk(sm: sm, facts: file_facts(), labels: list(LabelUse), tokens: empty_slice(syntax.Token))
@@ -108,6 +109,7 @@ item :: fn(w: ^Walk, it: ^const ast.Item) needs Alloc {
             foreign_ := b.init.kind is .Foreign(_);
             if b.names.len > 0 and not foreign_ { w.top_level_name(b.names[0], &b) }
             if t? := b.ty { w.expr(t) }
+            w.typed_constant(&b);
             w.expr(b.init)
         }
         .When(wh) => {
@@ -140,7 +142,7 @@ binding_stmt :: fn(w: ^Walk, b: ^const ast.Binding) needs Alloc {
             w.top_level_name(name, b)
         } else {
             // A local `::` binding may be a constant or a type alias.
-            case: Case = if b.kind is .Const { .Any } else { .Snake };
+            case: Case = if b.kind is .Const => .Any else .Snake;
             w.check_name(name, case, "local")
         }
         // The text from the name to the end of `:=` or `::`, when there is no type.
@@ -164,6 +166,7 @@ binding_stmt :: fn(w: ^Walk, b: ^const ast.Binding) needs Alloc {
         }
     }
     if t? := b.ty { w.expr(t) }
+    w.typed_constant(b);
     w.paren_at("the initializer", b.init, false);
     w.expr(b.init)
 }
@@ -174,9 +177,9 @@ binding_op :: fn(w: ^const Walk, between: source.Span) -> ?source.Span {
     off: usize = 0;
     while off < t.len and ascii.is_space(t[off]) { off += 1 }
     if off >= t.len { return null }
-    len: u32 = if t[off..].starts_with(":=") or t[off..].starts_with("::") { 2 } else { 1 };
+    len: u32 = if t[off..].starts_with(":=") or t[off..].starts_with("::") => 2 else 1;
     lo := between.lo + off.to(u32);
-    return source.Span(file: between.file, lo: lo, hi: lo + len)
+    source.Span(file: between.file, lo: lo, hi: lo + len)
 }
 
 pattern :: fn(w: ^Walk, p: ^const ast.Pattern, ctx: PatSite) needs Alloc {
@@ -197,7 +200,7 @@ pattern :: fn(w: ^Walk, p: ^const ast.Pattern, ctx: PatSite) needs Alloc {
             structish := pp.path.kind is .Ident(_);
             args := pp.args or empty_slice(ast.PatArg);
             for i in 0..args.len {
-                ctx2: PatSite = if args[i].name is null and structish { .Shorthand } else { .Nested };
+                ctx2: PatSite = if args[i].name is null and structish => .Shorthand else .Nested;
                 w.pattern(&args[i].pat, ctx2)
             }
         }
@@ -233,6 +236,7 @@ capture :: fn(w: ^Walk, name: ast.Ident, removable: bool) needs Alloc {
 
 block :: fn(w: ^Walk, b: ^const ast.Block) needs Alloc {
     for i in 0..b.stmts.len {
+        if .Expr(x) := b.stmts[i].kind { w.stmt_at = x.span.lo }
         w.stmt(&b.stmts[i]);
         w.unused_local_decl(&b.stmts[i], b.span.hi)
     }
@@ -271,7 +275,7 @@ unused_local_decl :: fn(w: ^Walk, s: ^const ast.Stmt, end: u32) needs Alloc {
 declared_kind :: fn(e: ^const ast.Expr) -> ?string {
     inner := e;
     if .Attributed(_, i) := inner.kind { inner = i }
-    return match inner.kind {
+    match inner.kind {
         .Struct(_) => .Union(_) => "type",
         .Fn(_) => if e.kind is .Fn(_) { "function" } else { null }
         .PtrType(_, _) => .SliceType(_, _) => .ManyPtrType(_, _) => .ErrorUnionType(_, _) => .FnType(_) => .ContType(_) => "type alias",
@@ -293,7 +297,7 @@ mentions :: fn(w: ^const Walk, name: string, lo, hi: u32) -> bool {
         if t.span.lo >= hi { break }
         if .Ident(s) := t.kind and s is name { return true }
     }
-    return false
+    false
 }
 
 stmt :: fn(w: ^Walk, s: ^const ast.Stmt) needs Alloc {
@@ -499,6 +503,7 @@ fn_lit :: fn(w: ^Walk, f: ^const ast.FnLit) needs Alloc {
     // Labels are not visible inside function literals (§A.7 rule 11).
     labels := w.labels;
     w.labels = list(LabelUse);
+    w.style_fn(f);
     match f.body {
         .Block(b) => w.block(&b),
         .Expr(e) => w.expr(e),
@@ -508,38 +513,34 @@ fn_lit :: fn(w: ^Walk, f: ^const ast.FnLit) needs Alloc {
 
 /// Whether `e` is a literal (or a negated one), whose binding `x :: 1` would be an untyped
 /// constant rather than a variable of an inferred type (§4.1).
-is_literal :: fn(e: ^const ast.Expr) -> bool {
-    match e.kind {
-        .Int(_) => .Float(_) => .Str(_) => .Bool(_) => return true,
-        .Unary(op, operand) => return op in (.Neg, .BitNot) and is_literal(operand),
-        .Paren(operand) => return is_literal(operand),
-        .Binary(_, lhs, rhs) => return is_literal(lhs) and is_literal(rhs),
-        _ => return false,
-    }
+is_literal :: fn(e: ^const ast.Expr) -> bool => match e.kind {
+    .Int(_) => .Float(_) => .Str(_) => .Bool(_) => true,
+    .Unary(op, operand) => op in (.Neg, .BitNot) and is_literal(operand),
+    .Paren(operand) => is_literal(operand),
+    .Binary(_, lhs, rhs) => is_literal(lhs) and is_literal(rhs),
+    _ => false,
 }
 
 /// Whether `e` is a call or tuple whose arguments are all literals: as the initializer of
 /// a `::` binding it would be evaluated at compile time (§17.2), which a foreign function
 /// cannot be.
-is_constant_call :: fn(e: ^const ast.Expr) -> bool {
-    match e.kind {
-        .Call(_, args, _) => {
-            for a in args {
-                match a.kind {
-                    .Positional(x) => .Named(_, x) => if not is_literal(&x) { return false }
-                    .Spread(_) => return false,
-                }
+is_constant_call :: fn(e: ^const ast.Expr) -> bool => match e.kind {
+    .Call(_, args, _) => {
+        for a in args {
+            match a.kind {
+                .Positional(x) => .Named(_, x) => if not is_literal(&x) { return false }
+                .Spread(_) => return false,
             }
-            return true
         }
-        .Tuple(elems) => {
-            for el in elems {
-                if not is_literal(&el.value) { return false }
-            }
-            return true
-        }
-        _ => return false,
+        true
     }
+    .Tuple(elems) => {
+        for el in elems {
+            if not is_literal(&el.value) { return false }
+        }
+        true
+    }
+    _ => false,
 }
 
 /// `text` (the source of `e`), parenthesized if it is an `and`/`or` chain or an `else`,
@@ -558,7 +559,7 @@ paren_unless_simple :: fn(e: ^const ast.Expr, t: string, comparisons: bool) -> s
         .Else(_) => { wrap = true }
         _ => {}
     }
-    return if wrap { str.format("({})", t) } else { t }
+    if wrap => str.format("({})", t) else t
 }
 
 /// `t` with its lines after the first moved left from indentation `from` to `to`.
@@ -577,7 +578,7 @@ dedent :: fn(t: string, from: usize, to: usize) -> string needs Alloc {
         while blanks < line.len and line[blanks] in (' ', '\t') { blanks += 1 }
         out.extend(line[blanks.min(shift)..])
     }
-    return out.items
+    out.items
 }
 
 /// The names written as identifiers in `spans` of the token list `tokens`.

@@ -31,7 +31,7 @@ classify :: fn(raw: string) -> Value {
     if raw is "false" or raw is "no" { return Value.Bool(false) }
     if n! := str.parse_int(i64, raw) { return Value.Int(n) }
     if raw.len >= 2 and raw[0] is '"' and raw[raw.len - 1] is '"' { return Value.Text(raw[1..raw.len - 1]) }
-    return Value.Text(raw)
+    Value.Text(raw)
 }
 
 /// Parses `text`. Problems that do not stop parsing are reported with `warn`.
@@ -61,10 +61,10 @@ pub parse :: fn(text: string) -> Doc needs Alloc + Warn {
             Warn.warn(line_no, "empty key");
             continue
         }
-        cur := &doc.sections.items[doc.sections.items.len - 1];
+        cur := &doc.sections[doc.sections.len - 1];
         cur.entries.push(Entry(key: key, value: classify(str.trim(kv.after)), line: line_no))
     }
-    return doc
+    doc
 }
 
 pub free_doc :: fn(d: ^Doc) needs Alloc {
@@ -77,16 +77,16 @@ pub section :: fn(d: ^const Doc, name: string) -> ?^const Section {
     for s in each_ptr(d.sections.items) {
         if s.name is name { return s }
     }
-    return null
+    null
 }
 
 /// The last value given for `key` in `s`.
 pub lookup :: fn(s: ^const Section, key: string) -> ?Value {
     found: ?Value = null;
-    for e in s.entries.items {
+    for e in s.entries {
         if e.key is key { found = e.value }
     }
-    return found
+    found
 }
 
 pub line_of :: fn(e: Entry) -> usize => e.line

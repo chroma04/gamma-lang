@@ -80,10 +80,10 @@ pub Match :: struct {
 pub text :: fn(m: Match, haystack: string) -> string => haystack[m.start..m.end]
 
 /// The largest compiled program, in instructions.
-MAX_PROGRAM :: usize(50000)
+MAX_PROGRAM: usize : 50000
 
 /// The largest count in `{n,m}`.
-MAX_REPEAT :: u32(1000)
+MAX_REPEAT: u32 : 1000
 
 // No position: an unset capture slot.
 NONE :: @max_value(usize)
@@ -187,19 +187,17 @@ clear :: fn(q: ^Queue) { q.len = 0 }
 
 contains :: fn(q: ^const Queue, pc: u32) -> bool {
     i := usize(q.sparse[pc]);
-    return i < q.len and q.dense[i] is pc
+    i < q.len and q.dense[i] is pc
 }
 
 // Whether assertion `a` holds at byte `at` of `s`.
-holds :: fn(a: Assertion, s: string, at: usize) -> bool {
-    return match a {
-        .TextStart => at is 0,
-        .TextEnd => at is s.len,
-        .LineStart => at is 0 or s[at - 1] is '\n',
-        .LineEnd => at is s.len or s[at] is '\n',
-        .WordBoundary => word_before(s, at) is not word_after(s, at),
-        .NotWordBoundary => word_before(s, at) is word_after(s, at),
-    }
+holds :: fn(a: Assertion, s: string, at: usize) -> bool => match a {
+    .TextStart => at is 0,
+    .TextEnd => at is s.len,
+    .LineStart => at is 0 or s[at - 1] is '\n',
+    .LineEnd => at is s.len or s[at] is '\n',
+    .WordBoundary => word_before(s, at) is not word_after(s, at),
+    .NotWordBoundary => word_before(s, at) is word_after(s, at),
 }
 
 word_before :: fn(s: string, at: usize) -> bool => at > 0 and is_word(u32(s[at - 1]))
@@ -255,31 +253,29 @@ add_thread :: fn(re: ^Regex, q: ^Queue, pc0: u32, s: string, at: usize) {
 }
 
 // Whether the instruction at `pc` consumes the character `r`.
-step_matches :: fn(re: ^const Regex, i: Inst, r: u32) -> bool {
-    return match i {
-        .Char(c) => c is r,
-        .Any(dotall) => dotall or r is not '\n',
-        .Class(first, count) => {
-            rs := re.ranges[first..first + count];
-            // Binary search over the sorted, disjoint ranges.
-            lo: usize = 0;
-            hi := rs.len;
-            found := false;
-            while lo < hi {
-                mid := (lo + hi) / 2;
-                if r < rs[mid].lo {
-                    hi = mid
-                } else if r > rs[mid].hi {
-                    lo = mid + 1
-                } else {
-                    found = true;
-                    break
-                }
+step_matches :: fn(re: ^const Regex, i: Inst, r: u32) -> bool => match i {
+    .Char(c) => c is r,
+    .Any(dotall) => dotall or r is not '\n',
+    .Class(first, count) => {
+        rs := re.ranges[first..first + count];
+        // Binary search over the sorted, disjoint ranges.
+        lo: usize = 0;
+        hi := rs.len;
+        found := false;
+        while lo < hi {
+            mid := (lo + hi) / 2;
+            if r < rs[mid].lo {
+                hi = mid
+            } else if r > rs[mid].hi {
+                lo = mid + 1
+            } else {
+                found = true;
+                break
             }
-            found
         }
-        _ => false,
+        found
     }
+    _ => false,
 }
 
 // The character at byte `at` of `s` and its length; an ill-formed byte is U+FFFD.
@@ -287,5 +283,5 @@ char_at :: fn(s: string, at: usize) -> struct { r: u32, len: usize } {
     c := s[at];
     if c < 0x80 { return (r: u32(c), len: 1) }
     if d? := unicode.decode_rune(s[at..]) { return (r: d.rune, len: d.len) }
-    return (r: 0xfffd, len: 1)
+    (r: 0xfffd, len: 1)
 }

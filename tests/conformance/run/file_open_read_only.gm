@@ -2,7 +2,7 @@
 // still creates the file. The test works in a fresh directory under `target/`.
 fs :: import "std/fs"
 
-hex :: fn(b: u8) -> u8 => if b < 10 { '0' + b } else { 'a' + b - 10 }
+hex :: fn(b: u8) -> u8 => if b < 10 => '0' + b else 'a' + b - 10
 
 main :: fn() -> IoError!() needs Out + Fs + Rand {
     r: [6]u8 = ---;
@@ -33,8 +33,7 @@ main :: fn() -> IoError!() needs Out + Fs + Rand {
     Fs.close(g);
 
     try Fs.remove(path);
-    try Fs.remove_dir(dir);
-    return ()
+    try Fs.remove_dir(dir)
 }
 
 /// `a/b` in `buf`.
@@ -42,5 +41,5 @@ join :: fn(buf: []u8, a: string, b: string) -> string {
     buf[0..a.len].copy_from(a);
     buf[a.len] = '/';
     buf[a.len + 1..a.len + 1 + b.len].copy_from(b);
-    return buf[0..a.len + 1 + b.len]
+    buf[0..a.len + 1 + b.len]
 }

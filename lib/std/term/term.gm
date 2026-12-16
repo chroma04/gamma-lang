@@ -79,7 +79,7 @@ palette :: fn(c: Color) -> ?u8 => match c {
 color :: fn(b: ^str.Builder, c: Color, base: u8) {
     if n? := palette(c) {
         // 30–37 and 90–97 for the foreground, 40–47 and 100–107 for the background.
-        code: u32 = if n < 8 { u32(base) + u32(n) } else { u32(base) + 60 + u32(n) - 8 };
+        code: u32 = if n < 8 => u32(base) + u32(n) else u32(base) + 60 + u32(n) - 8;
         b.write(";{}", code);
         return
     }
@@ -106,14 +106,13 @@ pub sgr :: fn(style: Style, buf: []u8) -> string {
     if bg? := style.bg { color(&b, bg, 40) }
     if b.len() is 3 { return "" }
     b.push("m");
-    return b.str()
+    b.str()
 }
 
 /// Appends the SGR sequence of `style` (as `sgr` gives it) to `out`.
 pub write_sgr :: fn(out: ^List(u8), style: Style) needs Alloc {
     buf: [SGR_MAX]u8 = ---;
-    out.extend(sgr(style, buf[..]));
-    return
+    out.extend(sgr(style, buf[..]))
 }
 
 /// Whether to color output that goes to a terminal (`terminal`) or elsewhere, by the common
@@ -131,7 +130,7 @@ pub color_enabled :: fn(terminal: bool) -> bool needs Env {
     }
     if not terminal { return false }
     if t? := Env.var("TERM") { return t is not "dumb" }
-    return true                                 // Windows consoles set no TERM
+    true                                        // Windows consoles set no TERM
 }
 
 /// Prints styled text, or plain text when disabled.
@@ -149,7 +148,7 @@ pub error_painter :: fn() -> Painter needs Env + Err => Painter(enabled: color_e
 // Writes formatted text to `sink` between the sequence of `style` and `RESET`.
 styled :: fn(A: type, p: Painter, style: Style, sink: fn(bytes: []const u8), const template: string, args: ..A) {
     buf: [SGR_MAX]u8 = ---;
-    seq := if p.enabled { sgr(style, buf[..]) } else { "" };
+    seq := if p.enabled => sgr(style, buf[..]) else "";
     if seq.len > 0 { sink(seq) }
     @write(sink, template, ..args);
     if seq.len > 0 { sink(RESET) }

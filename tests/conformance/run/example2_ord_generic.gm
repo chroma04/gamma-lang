@@ -14,12 +14,12 @@ insertion_sort :: fn(T: type, xs: []T) where Ord(T) {
 max_of :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
     best := xs.first() or return null;
     for x in xs { if x >= best { best = x } }
-    return best
+    best
 }
 
 contains :: fn(T: type, xs: []const T, v: T) -> bool where Eq(T) {
     for x in xs { if x is v { return true } }
-    return false
+    false
 }
 
 Color :: enum { Red, Green, Blue }

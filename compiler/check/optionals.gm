@@ -14,34 +14,33 @@ unwrap :: fn(cx: ^FnCx, inner: ^const ast.Expr, span: source.Span) -> ^Expr need
             _ => false,
         };
         if wrong {
-            right := if sigil is '!' { "?" } else { "!" };
-            d := diag.error(span, str.format("`x{}` unwraps {}; this is `{}`, which `x{}` unwraps (§10.3)", if sigil is '!' { "!" } else { "?" }, if sigil is '!' { "a result" } else { "an optional" }, cx.show(t), right));
+            right := if sigil is '!' => "?" else "!";
+            d := diag.error(span, str.format("`x{}` unwraps {}; this is `{}`, which `x{}` unwraps (§10.3)", if sigil is '!' => "!" else "?", if sigil is '!' => "a result" else "an optional", cx.show(t), right));
             d.add_fix(str.format("write `{}`", right), source.Span(file: span.file, lo: span.hi - 1, hi: span.hi), right);
             cx.s.emit(d)
         }
     }
     match cx.s.tys.kind(t) {
-        .Result(_, ok) => return tir.mk(ok, .Unwrap(v, true), span),
-        .Optional(x) => return tir.mk(x, .Unwrap(v, false), span),
-        .Error => return error_expr(cx.s, span),
+        .Result(_, ok) => tir.mk(ok, .Unwrap(v, true), span),
+        .Optional(x) => tir.mk(x, .Unwrap(v, false), span),
+        .Error => error_expr(cx.s, span),
         _ => {
             // The value is what was meant: checking goes on with it. An unwrap of an
             // unwrap that was already reported is the same mistake, reported once (which
             // also keeps a long chain of them linear).
             if inner.kind is .Unwrap(_) { return v }
-            sigil := if span.hi > span.lo { cx.s.l.sm.file(span.file).text[span.hi - 1..span.hi] } else { "!" };
+            sigil := if span.hi > span.lo => cx.s.l.sm.file(span.file).text[span.hi - 1..span.hi] else "!";
             d := diag.error(span, str.format("`{}` unwraps an optional or a result, but this is `{}`", sigil, cx.show(t)));
             d.add_fix(str.format("remove `{}`", sigil), source.Span(file: span.file, lo: inner.span.hi, hi: span.hi), "");
             cx.s.emit(d);
-            return v
+            v
         }
     }
 }
 
 /// `x else d` and `x else e => d` (§10.4).
-else_expr :: fn(cx: ^FnCx, lhs: ^const ast.Expr, capture: ?ast.Ident, rhs: ^const ast.Expr, expect: ?Ty, span: source.Span) -> ^Expr needs Load {
-    return cx.else_checked(cx.expr(lhs, null), lhs, capture, rhs, expect, span)
-}
+else_expr :: fn(cx: ^FnCx, lhs: ^const ast.Expr, capture: ?ast.Ident, rhs: ^const ast.Expr, expect: ?Ty, span: source.Span) -> ^Expr needs Load =>
+    cx.else_checked(cx.expr(lhs, null), lhs, capture, rhs, expect, span)
 
 /// The fallback `x or d` given the checked left side `l` of `lhs`.
 else_checked :: fn(cx: ^FnCx, l0: ^Expr, lhs: ^const ast.Expr, capture: ?ast.Ident, rhs: ^const ast.Expr, expect: ?Ty, span: source.Span) -> ^Expr needs Load {
@@ -121,7 +120,7 @@ else_checked :: fn(cx: ^FnCx, l0: ^Expr, lhs: ^const ast.Expr, capture: ?ast.Ide
     } else {
         r = cx.coerce(r, present)
     }
-    return tir.mk(ty, .Else(tir.ElseExpr(lhs: l, capture: cap, rhs: r)), span)
+    tir.mk(ty, .Else(tir.ElseExpr(lhs: l, capture: cap, rhs: r)), span)
 }
 
 /// `x and y` and `x and v => d` on optionals and results (§10.4), given the checked left
@@ -155,7 +154,7 @@ and_expr :: fn(cx: ^FnCx, l: ^Expr, capture: ?ast.Ident, rhs: ^const ast.Expr, s
         cx.error(rhs.span, str.format("`and` on an optional or a result chains another of its kind or a plain value, not a `bool`; this is `{}`", cx.show(rt)));
         return error_expr(cx.s, span)
     }
-    inner := if id? := cap { tir.mk_pat(present, .Bind(id), span) } else { tir.mk_pat(present, .Wild, span) };
+    inner := if id? := cap => tir.mk_pat(present, .Bind(id), span) else tir.mk_pat(present, .Wild, span);
     arms := list(tir.Arm);
     if e? := err {
         ty := tys.result(e, rt);
@@ -193,18 +192,18 @@ and_expr :: fn(cx: ^FnCx, l: ^Expr, capture: ?ast.Ident, rhs: ^const ast.Expr, s
         return error_expr(cx.s, span)
     }
     plain := tys.is_unit(rt) or tys.kind(rt) is .Never;
-    ty := if plain { tys.unit() } else if tys.kind(rt) is .Optional(_) { rt } else { tys.optional(rt) };
-    value := if plain { r } else { cx.coerce(r, ty) };
-    absent := if plain { unit(cx.s, span) } else { tir.mk(ty, .Null, span) };
+    ty := if plain => tys.unit() else if tys.kind(rt) is .Optional(_) => rt else tys.optional(rt);
+    value := if plain => r else cx.coerce(r, ty);
+    absent := if plain => unit(cx.s, span) else tir.mk(ty, .Null, span);
     arms.push(tir.Arm(pat: tir.mk_pat(lt, .Some(inner), span), guard: null, body: value));
     arms.push(tir.Arm(pat: tir.mk_pat(lt, .Null, span), guard: null, body: absent));
-    return tir.mk(ty, .Match(l, arms.items), span)
+    tir.mk(ty, .Match(l, arms.items), span)
 }
 
 /// Whether a result failing with `e` converts to one failing with `f` (§10.6).
 lifts_into :: fn(cx: ^FnCx, e, f: Ty) -> bool needs Load {
     tys := &cx.s.tys;
-    return cx.coercion_steps(tys.result(e, tys.unit()), tys.result(f, tys.unit())) is not null
+    cx.coercion_steps(tys.result(e, tys.unit()), tys.result(f, tys.unit())) is not null
 }
 
 /// When the fallback's type `rt` does not coerce to the present type `present` of the
@@ -215,7 +214,7 @@ else_join :: fn(cx: ^FnCx, lt, present, rt: Ty) -> ?Ty needs Load {
     if tys.has_infer(rt) or tys.has_infer(present) or tys.is_error(rt) or cx.coercion_steps(rt, present) is not null { return null }
     if not adds_const(cx.s, present, rt) { return null }
     if .Result(e, _) := tys.kind(lt) { return tys.result(e, rt) }
-    return tys.optional(rt)
+    tys.optional(rt)
 }
 
 /// Checks the fallback of an `else` whose left side has an error: its own errors are
@@ -286,7 +285,7 @@ try_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, span: source.Span) -> ^Expr 
     } else {
         cx.error(span, str.format("`try` needs the function to return an optional or a result, not `{}`", cx.show(ret)))
     }
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 /// How an error of type `e` lifts into the union `f` (§10.6): as the variant whose payload
@@ -315,7 +314,7 @@ lift_variant :: fn(cx: ^FnCx, e: Ty, f: Ty) -> LiftResult needs Alloc {
     }
     if count is 1 { return .Ok(found or 0) }
     if count is 0 { return .Err(str.format("`{}` has no variant carrying `{}`, so the error cannot be lifted (§10.6)", cx.show(f), cx.show(e))) }
-    return .Err(str.format("`{}` has several variants carrying `{}`; handle the error explicitly", cx.show(f), cx.show(e)))
+    .Err(str.format("`{}` has several variants carrying `{}`; handle the error explicitly", cx.show(f), cx.show(e)))
 }
 
 /// `!e`: an error value of the expected result type.
@@ -342,5 +341,5 @@ make_err_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, expect: ?Ty, span: sour
     hint := "";
     if expect is null or expect is tys.bool_ty() { hint = " (`!e` makes an error; logical negation is `not e`)" }
     cx.error(span, str.format("cannot infer the result type of `!e` here{}", hint));
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }

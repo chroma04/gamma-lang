@@ -30,7 +30,7 @@ first_over :: fn(n: i32, limit: i32) -> i32 needs Out {
     for v in add3(n) {
         if v > limit { return v }
     }
-    return -1
+    -1
 }
 
 // An adapter that stops early, and one that performs another effect in its loop body.
@@ -66,7 +66,7 @@ countdown :: fn(n: i32) needs Yield(i32) {
 
 chain :: fn(depth: i32) -> Tree {
     leaf :: fn(v: i32) -> Tree => Tree(val: v, kids: empty_slice(Tree));
-    return leaf(depth)
+    leaf(depth)
 }
 
 main :: fn() needs Out {

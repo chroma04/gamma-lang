@@ -4,13 +4,13 @@ req_of :: fn(who: string, spec: load.GitSpec) -> Req => Req(requirer: who, dep: 
 
 vr :: fn(text: string) -> load.GitSpec needs Alloc {
     r := load.parse_version_req(text) or return load.GitSpec.Default;
-    return load.GitSpec.Version(r)
+    load.GitSpec.Version(r)
 }
 
 rep :: fn(s: string, n: usize) -> string needs Alloc {
     out := list(u8);
     str.repeat(&out, s, n);
-    return out.items
+    out.items
 }
 
 test_refs :: fn() -> Refs needs Alloc {
@@ -21,17 +21,17 @@ test_refs :: fn() -> Refs needs Alloc {
     }
     refs.branches.push(RefName(name: "main", rev: rep("b", 40)));
     refs.head = rep("b", 40);
-    return refs
+    refs
 }
 
 picked :: fn(reqs: []const Req) -> string!Choice needs Alloc + Proc {
     refs := test_refs();
-    return pick("u", reqs, &refs, "/nonexistent")
+    pick("u", reqs, &refs, "/nonexistent")
 }
 
 version_of_pick :: fn(reqs: []const Req) -> string needs Alloc + Proc {
     c := picked(reqs) or e => { return e };
-    return c.version or "none"
+    c.version or "none"
 }
 
 test "tag names are versions" {

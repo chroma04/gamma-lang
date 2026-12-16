@@ -9,7 +9,7 @@ c_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
     p := c.inner.vt.alloc(c.inner.data, size, align) or return null;
     c.cur += size;
     if c.cur > c.peak { c.peak = c.cur }
-    return p
+    p
 }
 c_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool => false
 c_free :: fn(data: rawptr, p: [^]u8, size, align: usize) {
@@ -30,5 +30,4 @@ main :: fn() needs Out + Alloc {
         }
         print("live={} small={}\n", m.len(), c.peak < 4096)
     }
-    return ()
 }

@@ -44,7 +44,7 @@ divrem_mag :: fn(u: ^List(u64), b: []const u64, q: ^List(u64)) needs Alloc {
     up :: fn(x: []const u64, i: usize) -> u64 {
         if s is 0 { return x[i] }
         if i is 0 { return x[0] <<% s }
-        return (x[i] <<% s) | (x[i - 1] >> (64 - s))
+        (x[i] <<% s) | (x[i - 1] >> (64 - s))
     };
     base := u128(1) << 64;
     mask := base - 1;
@@ -87,17 +87,16 @@ divrem_mag :: fn(u: ^List(u64), b: []const u64, q: ^List(u64)) needs Alloc {
         qs[j] = qhat.wrap(u64)
     }
     // What is left below the divisor's length is the remainder.
-    u.truncate(n);
-    return
+    u.truncate(n)
 }
 
 // The limbs of `b`, copied from `a`'s allocator if they share memory with `z` (or `r`).
 divisor :: fn(z: ^const Int, b: Int, other: ?^const Int) -> struct { limbs: []const u64, copy: List(u64) } needs Alloc {
-    shared := b.limbs.ptr is z.limbs.ptr or (if r? := other { b.limbs.ptr is r.limbs.ptr } else { false });
+    shared := b.limbs.ptr is z.limbs.ptr or (if r? := other => b.limbs.ptr is r.limbs.ptr else false);
     if not shared { return (limbs: b.limbs.items, copy: empty(z.limbs.allocator())) }
     c := empty(z.limbs.allocator());
     c.extend(b.limbs.items);
-    return (limbs: c.items, copy: c)
+    (limbs: c.items, copy: c)
 }
 
 /// Makes `z` the quotient `z / b`, truncated toward zero, and `r` the remainder, which
@@ -113,8 +112,7 @@ pub div_rem :: fn(z: ^Int, b: Int, r: ^Int) needs Alloc {
     replace(r, z.limbs, negative);
     z.limbs = q;
     z.negative = negative is not b.negative;
-    norm(z);
-    return
+    norm(z)
 }
 
 // Exact single-limb quotient `floor(u / b)` when `u.len == b.len >= 2` and `u >= b`.
@@ -127,9 +125,9 @@ div_same_len :: fn(u, b: []const u64) -> u64 {
     up :: fn(x: []const u64, i: usize) -> u64 {
         if s is 0 { return x[i] }
         if i is 0 { return x[0] <<% s }
-        return (x[i] <<% s) | (x[i - 1] >> (64 - s))
+        (x[i] <<% s) | (x[i - 1] >> (64 - s))
     };
-    uh_hi: u64 = if s is 0 { 0 } else { u[n - 1] >> (64 - s) };
+    uh_hi: u64 = if s is 0 => 0 else u[n - 1] >> (64 - s);
     base := u128(1) << 64;
     vtop := u128(up(b, n - 1));
     vnext := u128(up(b, n - 2));
@@ -154,7 +152,7 @@ div_same_len :: fn(u, b: []const u64) -> u64 {
         rem = lhs - rhs;
         if rem >= qhat { return qhat.wrap(u64) }
     }
-    return qhat.wrap(u64)
+    qhat.wrap(u64)
 }
 
 /// Makes `z` the quotient `z / b`, truncated toward zero. Dividing by zero traps.
@@ -168,7 +166,7 @@ pub div :: fn(z: ^Int, b: Int) needs Alloc {
     }
     if b.limbs.len is 1 {
         _ = div_limb(z, b.limbs[0]);
-        z.negative = if z.limbs.len is 0 { false } else { neg_res };
+        z.negative = if z.limbs.len is 0 => false else neg_res;
         return
     }
     if z.limbs.len is b.limbs.len and b.limbs.ptr is not z.limbs.ptr {
@@ -178,7 +176,7 @@ pub div :: fn(z: ^Int, b: Int) needs Alloc {
             z.negative = false;
             return
         }
-        q := if c is 0 { u64(1) } else { div_same_len(z.limbs.items, b.limbs.items) };
+        q := if c is 0 => u64(1) else div_same_len(z.limbs.items, b.limbs.items);
         z.limbs.clear();
         if q > 0 {
             z.limbs.push(q);
@@ -192,8 +190,7 @@ pub div :: fn(z: ^Int, b: Int) needs Alloc {
     defer d.copy.deinit();
     q := empty(z.limbs.allocator());
     divrem_mag(&z.limbs, d.limbs, &q);
-    replace(z, q, neg_res);
-    return
+    replace(z, q, neg_res)
 }
 
 /// Makes `z` the remainder of `z / b`, which has the sign of `z`. Dividing by zero traps.
@@ -204,8 +201,7 @@ pub rem :: fn(z: ^Int, b: Int) needs Alloc {
     q := empty(z.limbs.allocator());
     defer q.deinit();
     divrem_mag(&z.limbs, d.limbs, &q);
-    norm(z);
-    return
+    norm(z)
 }
 
 // |z| /= d, returning the remainder.
@@ -220,7 +216,7 @@ div_limb :: fn(z: ^Int, d: u64) -> u64 {
         rem = cur % u128(d)
     }
     norm(z);
-    return rem.wrap(u64)
+    rem.wrap(u64)
 }
 
 /// Makes `z` the power `z^e` modulo `m`, from 0 to `m` - 1. `e` must not be negative and
@@ -244,7 +240,6 @@ pub pow_mod :: fn(z: ^Int, e: Int, m: Int) needs Alloc {
             rem(z, m)
         }
     }
-    return
 }
 
 /// Makes `z` the greatest common divisor of `z` and `b`, which is not negative (and 0
@@ -261,7 +256,6 @@ pub gcd :: fn(z: ^Int, b: Int) needs Alloc {
         z.limbs = other.limbs;
         other.limbs = t
     }
-    return
 }
 
 /// Makes `z` the integer square root of `z`: the largest integer whose square is at most
@@ -286,7 +280,7 @@ pub sqrt :: fn(z: ^Int) needs Alloc {
         x.limbs = y.limbs;
         y.limbs = t
     }
-    return set(z, x)
+    set(z, x)
 }
 
 new_in :: fn(a: Allocator) -> Int => Int(negative: false, limbs: empty(a))

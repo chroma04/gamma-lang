@@ -8,6 +8,5 @@ main :: fn() needs Out + Alloc {
         s += p.a + p.b;
         destroy(p)
     }
-    print("{}\n", s);
-    return ()
+    print("{}\n", s)
 }

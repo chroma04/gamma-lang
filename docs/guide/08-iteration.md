@@ -120,7 +120,6 @@ Overflow :: enum { TooMany }
 limited :: fn(xs: []const u32, cap: usize) -> Overflow!() needs Yield(u32) {
     if xs.len > cap { return !.TooMany }
     for x in xs { yield(x) }
-    return
 }
 
 total_of :: fn(xs: []const u32) -> Overflow!u32 {
@@ -129,7 +128,7 @@ total_of :: fn(xs: []const u32) -> Overflow!u32 {
         if x is 0 { break () }           // stop early; the loop's value is a success
         sum += x
     };
-    return sum
+    sum
 }
 ```
 
@@ -208,7 +207,7 @@ dot :: fn(a, b: []const i32) -> i32 {
         y := cb.next() or break;        // stop when the shorter one runs out
         total += x * y
     }
-    return total
+    total
 }
 ```
 

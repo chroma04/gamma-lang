@@ -30,7 +30,7 @@ main :: fn() needs Out + Alloc {
         report("ship 50 apples", store.ship(&s, 2, 50))
     }
     print("--- stock ---\n");
-    for it in s.items.items {
+    for it in s.items {
         print("{} {} ({}): {} units, worth {} cents\n", it.sku, it.name, model.label(it.category), it.quantity(), it.value())
     }
     print("total value: {} cents\n", s.total_value());

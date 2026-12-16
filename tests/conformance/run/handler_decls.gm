@@ -23,7 +23,7 @@ handler Fail for Bail needs Out {
 step :: fn(n: i32) -> i32 needs Log + Fail {
     Log.log("step");
     if n > 2 { Fail.fail("too big") }
-    return n * 10
+    n * 10
 }
 
 main :: fn() needs Out {

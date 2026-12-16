@@ -10,7 +10,7 @@ Parked :: struct { k: ?cont(()) }
 Parked.take :: fn(p: ^Parked) -> cont(()) {
     k := p.k?;
     p.k = null;
-    return k
+    k
 }
 
 main :: fn() needs Out {

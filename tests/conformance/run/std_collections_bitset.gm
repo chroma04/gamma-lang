@@ -121,6 +121,5 @@ main :: fn() needs Out + Alloc {
     for k in 0..128 { f.insert(k) }
     print("full: count {}\n", f.count());
     f.remove(64);
-    print("full minus one: count {} contains(63) {} contains(65) {}\n", f.count(), f.contains(63), f.contains(65));
-    return ()
+    print("full minus one: count {} contains(63) {} contains(65) {}\n", f.count(), f.contains(63), f.contains(65))
 }

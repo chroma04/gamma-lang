@@ -3,7 +3,7 @@
 // --- Decompression -------------------------------------------------------------------
 
 // Huffman codes whose length is at most this are decoded with one table lookup.
-FAST_BITS :: u32(10)
+FAST_BITS: u32 : 10
 
 // A canonical Huffman code (RFC 1951, section 3.2.2): the number of codes of each length, the
 // symbols in code order, and a table indexed by the next FAST_BITS input bits whose
@@ -59,7 +59,7 @@ build :: fn(h: ^Huffman, lengths: []const u8) -> ?CodeProblem {
         code <<= 1
     }
     if left > 0 { return .Incomplete }
-    return null
+    null
 }
 
 // The low `n` bits of `code` in reverse order: Huffman codes are packed starting from
@@ -71,7 +71,7 @@ reverse_bits :: fn(code: u32, n: u32) -> u32 {
         r = (r << 1) | (c & 1);
         c >>= 1
     }
-    return r
+    r
 }
 
 // The bit reader and the output of one DEFLATE stream.
@@ -105,7 +105,7 @@ take_bits :: fn(z: ^Inflater, n: u32) -> Error!u32 {
     v := (z.bits & ((u64(1) << n) - 1)).wrap(u32);
     z.bits >>= n;
     z.nbits -= n;
-    return v
+    v
 }
 
 // Gives back the whole bytes still in the bit buffer and drops the bits of a partial one,
@@ -146,7 +146,7 @@ decode :: fn(z: ^Inflater, h: ^const Huffman) -> Error!u16 {
         first <<= 1;
         code <<= 1
     }
-    return !.Malformed(offset(z))
+    !.Malformed(offset(z))
 }
 
 // Base lengths and extra bits of the length symbols 257..285, and the same for the
@@ -242,7 +242,6 @@ dynamic_codes :: fn(z: ^Inflater, lit: ^Huffman, dist: ^Huffman) -> Error!() {
     if p? := build(dist, lengths[nlen..nlen + ndist]) {
         if p is .Oversubscribed or ndist is not usize(dist.count[0] + dist.count[1]) { return !.Malformed(at) }
     }
-    return
 }
 
 // Decompresses one DEFLATE stream starting at `data[pos]`; returns where it ended.
@@ -277,15 +276,14 @@ inflate_at :: fn(data: []const u8, pos: usize, out: ^List(u8), limit: usize) -> 
         }
     }
     align(&z);
-    return z.pos
+    z.pos
 }
 
 /// Decompresses the raw DEFLATE stream at the start of `data`, appending the output to
 /// `out`. Returns the number of bytes of `data` the stream took: anything after it is not
 /// read.
-pub inflate :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!usize needs Alloc {
-    return inflate_at(data, 0, out, limit)
-}
+pub inflate :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!usize needs Alloc =>
+    inflate_at(data, 0, out, limit)
 
 /// Decompresses the zlib stream `data`, appending the output to `out`. Bytes after the
 /// stream are an error (`Malformed`).
@@ -302,7 +300,6 @@ pub zlib_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LI
     want := (u32(data[end]) << 24) | (u32(data[end + 1]) << 16) | (u32(data[end + 2]) << 8) | u32(data[end + 3]);
     if adler32.checksum(out[start..]) is not want { return !.Checksum }
     if end + 4 is not data.len { return !.Malformed(end + 4) }
-    return
 }
 
 // Skips a zero-terminated field of a gzip header; the offset after it.
@@ -312,7 +309,7 @@ skip_string :: fn(data: []const u8, pos: usize) -> Error!usize {
         if data[i] is 0 { return i + 1 }
         i += 1
     }
-    return !.Truncated
+    !.Truncated
 }
 
 /// Decompresses the gzip data `data`, which may hold several members one after another,

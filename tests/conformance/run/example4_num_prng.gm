@@ -16,7 +16,7 @@ pcg_next :: fn(p: ^Pcg32) -> u32 {
     p.state = old *% 6364136223846793005 +% p.inc;
     xorshifted := (((old >> 18) ~ old) >> 27).wrap(u32);
     rot := (old >> 59).wrap(u32);
-    return @rotr(xorshifted, rot)
+    @rotr(xorshifted, rot)
 }
 
 pcg_new :: fn(initstate, initseq: u64) -> Pcg32 {
@@ -24,7 +24,7 @@ pcg_new :: fn(initstate, initseq: u64) -> Pcg32 {
     _ = pcg_next(&p);
     p.state +%= initstate;
     _ = pcg_next(&p);
-    return p
+    p
 }
 
 handler Rng for ^Pcg32 {
@@ -42,7 +42,7 @@ xs_next64 :: fn(g: ^XorShift) -> u64 {
     x = x ~ (x <<% 25);
     x = x ~ (x >> 27);
     g.s = x;
-    return x *% 2685821657736338717
+    x *% 2685821657736338717
 }
 
 handler Rng for ^XorShift {
@@ -53,7 +53,7 @@ handler Rng for ^XorShift {
 next_u64 :: fn() -> u64 needs Rng {
     hi := u64(Rng.next_u32());
     lo := u64(Rng.next_u32());
-    return (hi << 32) | lo
+    (hi << 32) | lo
 }
 
 // Unbiased bounded integer (rejection of the short final bucket).
@@ -68,7 +68,7 @@ below :: fn(n: u32) -> u32 needs Rng {
 
 unit :: fn() -> f64 needs Rng {
     bits := next_u64() >> 11;
-    return bits.to(f64) * (1.0 / 9007199254740992.0)
+    bits.to(f64) * (1.0 / 9007199254740992.0)
 }
 
 monte_carlo_pi :: fn(samples: u32) -> f64 needs Rng {
@@ -78,7 +78,7 @@ monte_carlo_pi :: fn(samples: u32) -> f64 needs Rng {
         y := unit();
         if x * x + y * y < 1.0 { inside += 1 }
     }
-    return 4.0 * inside.to(f64) / samples.to(f64)
+    4.0 * inside.to(f64) / samples.to(f64)
 }
 
 roll_two_dice :: fn(counts: ^[13]u32, rolls: u32) needs Rng {
@@ -109,7 +109,7 @@ life_step :: fn(g: ^const Grid) -> Grid {
             if n is 3 or (alive and n is 2) { out[y][x] = 1 }
         }
     }
-    return out
+    out
 }
 
 population :: fn(g: ^const Grid) -> u32 {
@@ -117,7 +117,7 @@ population :: fn(g: ^const Grid) -> u32 {
     for row in g^ {
         for c in row { n += u32(c) }
     }
-    return n
+    n
 }
 
 main :: fn() needs Out {
@@ -178,7 +178,7 @@ main :: fn() needs Out {
         }
     }
     print("soup population:");
-    for gen in 0..12 {
+    for _ in 0..12 {
         print(" {}", population(&soup));
         soup = life_step(&soup)
     }
@@ -188,7 +188,7 @@ main :: fn() needs Out {
     row: u64 = 1 << 32;
     for _ in 0..8 {
         line: [64]u8 = ---;
-        for i in 0..64 { line[i] = if (row >> u32(63 - i)) & 1 is 1 { '#' } else { '.' } }
+        for i in 0..64 { line[i] = if (row >> u32(63 - i)) & 1 is 1 => '#' else '.' }
         print("{}\n", line[16..48]);
         row = (row <<% 1) ~ (row >> 1)
     }

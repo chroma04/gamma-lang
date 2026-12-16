@@ -20,7 +20,7 @@ main :: fn() needs Out {
     print("{}\n", @atomic_cas(&head, null, &x, .SeqCst, .SeqCst) is null);
     x.next = head;
     r := @atomic_cas(&head, null, &y, .SeqCst, .SeqCst);
-    print("{}\n", if r is not null { 1 } else { 0 });
+    print("{}\n", if r is not null => 1 else 0);
     if h? := @atomic_load(&head, .Acquire) { print("{}\n", h.v) }
     w: u64 = 0xFFFF_FFFF_FFFF_FFFF;
     print("{} {}\n", @atomic_add(&w, 2, .Relaxed), w);

@@ -45,7 +45,7 @@ show :: fn(label: string, v: ?ini.Value) needs Out {
 
 int_or :: fn(v: ?ini.Value, fallback: i64) -> i64 {
     if .Int(n) := v { return n }
-    return fallback
+    fallback
 }
 
 main :: fn() needs Out + Alloc {
@@ -53,9 +53,9 @@ main :: fn() needs Out + Alloc {
     doc := with &counts { ini.parse(CONFIG) };
     defer ini.free_doc(&doc);
     print("{} warnings, last on line {}\n", counts.warnings, counts.last_line);
-    for s in doc.sections.items {
-        print("[{}] {} entries\n", s.name, s.entries.items.len);
-        for e in s.entries.items {
+    for s in doc.sections {
+        print("[{}] {} entries\n", s.name, s.entries.len);
+        for e in s.entries {
             print("  {} = {} (line {})\n", e.key, e.value, ini.line_of(e))
         }
     }
@@ -69,6 +69,5 @@ main :: fn() needs Out + Alloc {
     print("{}\n", ini.section(&doc, "nope") is null);
     port := int_or(ini.lookup(srv, "port"), 80);
     workers := int_or(ini.lookup(srv, "workers"), 1);
-    print("{} workers on port {}\n", workers, port);
-    return ()
+    print("{} workers on port {}\n", workers, port)
 }

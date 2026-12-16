@@ -50,7 +50,7 @@ Lane :: struct {
 /// The lane `GAMMA_TEST_LANE` names, or null if it names none.
 lane :: fn(t: ^kit.T, host_arch: string) -> ?Lane needs Alloc + Env + Fs {
     name := Env.var("GAMMA_TEST_LANE") or return null;
-    return match name {
+    match name {
         "safe" => Lane(name: name, args: empty_slice(string), env: empty_slice(string), arch: host_arch, endian: "little", os: "unix", ptr_bits: 64, lacks: empty_slice(string)),
         "s390x" => Lane(
             name: name,
@@ -110,15 +110,14 @@ ASAN_OPTIONS :: "detect_leaks=1:allocator_may_return_null=1"
 wasi_tmp :: fn(t: ^kit.T) -> string needs Alloc + Fs {
     dir := kit.join(t.cfg.tmp, "lanes-wasi-tmp");
     _ = fs.make_dir_all(dir);
-    return path.relative_to(dir, t.cfg.root) or dir
+    path.relative_to(dir, t.cfg.root) or dir
 }
 
 lane_finds_tests :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     name := Env.var("GAMMA_TEST_LANE") or "";
     _ = lane(t, t.cfg.arch) or return !t.fail("unknown GAMMA_TEST_LANE `{}` (safe, s390x, aarch64, wasi, ubsan or asan)", name);
     n := str.parse_int(usize, t.param) or 0;
-    try t.check(n > 300, "only {} run tests found", n);
-    return
+    try t.check(n > 300, "only {} run tests found", n)
 }
 
 /// Builds and runs the test `t.param` (a name in `tests/conformance/run`) with `gamma run`
@@ -173,5 +172,4 @@ run_in_lane :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         return !t.fail("exit status {}, expected {}:\n{}", out.status, exp.exit, out.err)
     }
     if d? := try t.golden_diff("the output", str.format("{}.stdout", base), out.out) { return !t.fail("{}", d) }
-    return
 }

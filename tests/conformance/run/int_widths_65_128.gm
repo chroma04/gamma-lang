@@ -1,6 +1,6 @@
 // Integers of 65 to 128 bits (§5.1): literals, arithmetic and its flavors, shifts, comparisons,
 // conversions, formatting, and such integers inside aggregates, optionals and patterns.
-BIG :: u128(18446744073709551616 * 12345678901)
+BIG: u128 : 18446744073709551616 * 12345678901
 NEG :: i127(-(1 << 100))
 
 Wide :: struct { id: u8, a: u100, b: i127 }
@@ -75,7 +75,7 @@ bitwise :: fn() needs Out {
 
 comparisons :: fn() needs Out {
     a: i100 = -(1 << 90);
-    b: i100 = (1 << 90);
+    b: i100 = 1 << 90;
     c: u100 = 1 << 90;
     d: u100 = (1 << 90) + 1;
     print("{} {} {} {}\n", a < b, a > b, a <= a, b >= b);

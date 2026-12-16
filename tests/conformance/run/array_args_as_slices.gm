@@ -3,7 +3,7 @@
 total :: fn(xs: []const i64) -> i64 {
     s: i64 = 0;
     for x in xs { s += x }
-    return s
+    s
 }
 count :: fn(T: type, xs: []const T) -> usize => xs.len
 fill :: fn(xs: []i64) { for p in each_ptr(xs) { p^ = 9 } }

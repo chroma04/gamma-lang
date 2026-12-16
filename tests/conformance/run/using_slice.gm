@@ -19,7 +19,7 @@ Counted :: struct {
 total :: fn(xs: []const u32) -> u32 {
     t: u32 = 0;
     for x in xs { t += x }
-    return t
+    t
 }
 
 bump :: fn(s: ^Stack) {

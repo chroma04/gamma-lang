@@ -22,7 +22,7 @@ extract_digit :: fn(s: ^Spigot, nth: i64) -> i64 needs Alloc {
     s.t1.mul_i64(nth);
     s.t1.add(s.acc);
     s.t1.div(s.den);
-    return s.t1.to_i64()?
+    s.t1.to_i64()?
 }
 
 eliminate_digit :: fn(s: ^Spigot, d: i64) needs Alloc {

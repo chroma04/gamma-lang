@@ -17,12 +17,12 @@ SAO_PAULO :: "545a69663200000000000000000000000000000000000000000000000000000000
 load :: fn(text: string) -> zone.Zone needs Alloc {
     raw: [2048]u8 = ---;
     bytes := hex.decode(text, raw[..]) or trap("bad hex");
-    return zone.parse(bytes) or trap("fixture does not parse")
+    zone.parse(bytes) or trap("fixture does not parse")
 }
 
 fmt_offset :: fn(o: zone.Offset, buf: []u8) -> string {
     t := zone.LocalTime(time: time.from_unix(0), offset: o);
-    return zone.format_rfc3339_local(t, buf)
+    zone.format_rfc3339_local(t, buf)
 }
 
 // The offset at each instant, as `+HH:MM` taken from the end of a formatted time.

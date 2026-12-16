@@ -38,7 +38,7 @@ flips :: fn(p: V) -> u32 {
         v = v.swizzle(reverse);
         count += 1
     }
-    return count
+    count
 }
 
 /// The swizzles that advance a permutation: `shifts[k]` rotates the first 2, 3, …, k + 1
@@ -54,7 +54,7 @@ shifts :: fn() -> [MAX_N]V {
         m[k] = first;
         out[k] = V(m)
     }
-    return out
+    out
 }
 
 /// Runs blocks of permutations until there are none left.

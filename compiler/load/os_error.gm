@@ -87,5 +87,5 @@ pub describe_read_error :: fn(e: IoError) -> string needs Alloc => os_error_text
 with_code :: fn(e: IoError, code: i32, text: string) -> string needs Alloc {
     if code is 0 { return io.describe(e) }
     if text.len is 0 { return str.format("Unknown error {} (os error {})", code, code) }
-    return str.format("{} (os error {})", text, code)
+    str.format("{} (os error {})", text, code)
 }

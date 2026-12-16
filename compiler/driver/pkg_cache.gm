@@ -9,7 +9,7 @@ package_link :: fn(extras: ^const pkg.Extras, tc: ^const Toolchain, exe: string,
     link := no_link();
     link.libs = extras.libs.items;
     link.lib_dirs = extras.lib_dirs.items;
-    version: ?string = if extras.sources.len > 0 { compiler_version(tc) } else { null };
+    version: ?string = if extras.sources.len > 0 => compiler_version(tc) else null;
     for i, src in enumerate(extras.sources.items) {
         flags := object_flags(debug, debug_info, target, &src);
         if obj? := package_object(tc, flags.items, &src, version) {
@@ -24,7 +24,7 @@ package_link :: fn(extras: ^const pkg.Extras, tc: ^const Toolchain, exe: string,
         link.objects.push(obj);
         link.temporary.push(obj)
     }
-    return link
+    link
 }
 
 /// The object of the package C file `src` compiled with `tc` and `flags`, from the cache
@@ -82,7 +82,7 @@ package_object :: fn(tc: ^const Toolchain, flags: []const string, src: ^const pk
         return null
     };
     rename_or_remove(tmp_m, deps) or return null;
-    return obj
+    obj
 }
 
 /// The listing of the files named by the make rule `rule` (a compiler's `-MD` output): a
@@ -94,7 +94,7 @@ deps_listing :: fn(rule: string) -> ?[]u8 needs Alloc + Fs {
         text := fs.read_all(p) or return null;
         out.write("{} {}\n", pkg.sha256_hex(text)[0..16], p)
     }
-    return out.items
+    out.items
 }
 
 /// Whether every file of the listing `path` still has the text it had.
@@ -106,7 +106,7 @@ deps_current :: fn(path: string) -> bool needs Alloc + Fs {
         text := fs.read_all(split.after) or return false;
         if pkg.sha256_hex(text)[0..16] is not split.before { return false }
     }
-    return true
+    true
 }
 
 /// The prerequisites of the make rule `rule`, as `-MD` writes it: the words after the first
@@ -118,12 +118,12 @@ make_prerequisites :: fn(rule: string) -> List(string) needs Alloc {
     in_target := true;
     i: usize = 0;
     while i <= rule.len {
-        c: u8 = if i < rule.len { rule[i] } else { ' ' };
+        c: u8 = if i < rule.len => rule[i] else ' ';
         i += 1;
         if c is '\\' and i < rule.len {
             n := rule[i];
             if n is '\n' or (n is '\r' and i + 1 < rule.len and rule[i + 1] is '\n') {
-                i += if n is '\r' { 2 } else { 1 };
+                i += if n is '\r' => 2 else 1;
                 c = ' '
             } else if n in (' ', '#', '\\') {
                 word.push(n);
@@ -149,7 +149,7 @@ make_prerequisites :: fn(rule: string) -> List(string) needs Alloc {
         }
         word.push(c)
     }
-    return words
+    words
 }
 
 test "make prerequisites" {

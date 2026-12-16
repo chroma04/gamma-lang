@@ -20,7 +20,7 @@ greater :: fn(a, b: ^const i32) -> bool => a^ > b^
 
 next_random :: fn(state: ^u64) -> u64 {
     state^ = state^ *% 6364136223846793005 +% 1442695040888963407;
-    return state^ >> 33
+    state^ >> 33
 }
 
 main :: fn() needs Out + Alloc {
@@ -116,7 +116,7 @@ main :: fn() needs Out + Alloc {
     }
     values.items.sort();
     bad: u32 = 0;
-    for v in values.items {
+    for v in values {
         if big.pop() is not v { bad += 1 }
     }
     print("random: {} out of order, {} left\n", bad, big.len());
@@ -129,6 +129,5 @@ main :: fn() needs Out + Alloc {
         mix.push(((i * 37) % 101).wrap(i32));
         if i % 3 is 2 { sum += i64(mix.pop() or 0) }
     }
-    print("interleaved: len {} sum {}\n", mix.len(), sum);
-    return ()
+    print("interleaved: len {} sum {}\n", mix.len(), sum)
 }

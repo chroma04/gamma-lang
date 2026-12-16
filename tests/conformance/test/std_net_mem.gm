@@ -12,7 +12,7 @@ connected :: fn() -> IoError!Pair needs Net {
     port := try l.local_port();
     c := try Net.connect("127.0.0.1", port);
     s := try l.accept();
-    return Pair(client: c, server: s, port: port)
+    Pair(client: c, server: s, port: port)
 }
 
 test "send_all and recv_exact" {

@@ -6,7 +6,7 @@ Header :: struct { tag: u16, len: u16, id: u32 }
 bump :: fn(a: ^u32, b: ^f32) -> u32 {
     a^ = 0x3F80_0000;
     b^ = 2.0;
-    return a^
+    a^
 }
 
 main :: fn() needs Out {

@@ -22,14 +22,14 @@ vector_decls :: fn(g: ^const Gen) -> string needs Alloc {
     s.write("sp_floats :: fn(s: #soa []const SP) -> {} {{\n    t: {} = 0;\n    for p in s {{ t = t + p.b }}\n    return t\n}}\n", fb, fb);
     s.extend("apply2 :: fn(x: i64, f: fn(i64) -> i64) -> i64 => f(f(x))\n");
     s.extend("Tk :: effect {\n    tk: fn(x: i64) -> i64,\n    tq: esc(x: i64) -> never,\n}\n");
-    return s.items
+    s.items
 }
 
 /// The lane indexes of an `n`-lane vector in reverse order, comma separated.
 reversed_lanes :: fn(n: usize) -> string needs Alloc {
     parts := list(string);
     for i in 0..n { parts.push(format("{}", n - 1 - i)) }
-    return join(parts.items, ", ")
+    join(parts.items, ", ")
 }
 
 /// A `VI` expression.
@@ -42,11 +42,11 @@ vi_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
         return format("VI({})", join(lanes.items, ", "))
     }
     d1 := d - 1;
-    return match g.rng.below(6) {
+    match g.rng.below(6) {
         0 => {
             a := g.vi_expr(d1);
             b := g.vi_expr(d1);
-            op := if g.rng.chance(g.trap_bias) { g.rng.pick(VI_TRAP_OPS) } else { g.rng.pick(VI_OPS) };
+            op := if g.rng.chance(g.trap_bias) => g.rng.pick(VI_TRAP_OPS) else g.rng.pick(VI_OPS);
             format("({} {} {})", a, op, b)
         }
         1 => {
@@ -56,7 +56,7 @@ vi_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
         2 => {
             a := g.vi_expr(d1);
             b := g.vi_expr(d1);
-            f := if g.rng.chance(50) { "min" } else { "max" };
+            f := if g.rng.chance(50) => "min" else "max";
             format("{}.{}({})", a, f, b)
         }
         3 => {
@@ -99,7 +99,7 @@ vf_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
         return format("VF({})", join(lanes.items, ", "))
     }
     d1 := d - 1;
-    return match g.rng.below(4) {
+    match g.rng.below(4) {
         0 => {
             x := g.vf_expr(d1);
             y := g.vf_expr(d1);
@@ -110,7 +110,7 @@ vf_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
         2 => {
             x := g.vf_expr(d1);
             y := g.vf_expr(d1);
-            f := if g.rng.chance(50) { "min" } else { "max" };
+            f := if g.rng.chance(50) => "min" else "max";
             format("{}.{}({})", x, f, y)
         }
         _ => format("{}.sqrt()", g.vf_expr(d1)),
@@ -129,11 +129,11 @@ mv_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
     d1 := d - 1;
     a := g.mv_expr(d1);
     b := g.mv_expr(d1);
-    return match g.rng.below(4) {
+    match g.rng.below(4) {
         0 => format("({} + {})", a, b),
-        1 => if g.vi_t.signed { format("({} - {})", a, b) } else { format("({} + {})", a, b) },
+        1 => if g.vi_t.signed => format("({} - {})", a, b) else format("({} + {})", a, b),
         2 => format("{}.min({})", a, b),
-        _ => if g.vi_t.signed { format("{}.abs()", a) } else { format("{}.max({})", a, b) },
+        _ => if g.vi_t.signed => format("{}.abs()", a) else format("{}.max({})", a, b),
     }
 }
 
@@ -141,7 +141,7 @@ mv_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
 vector_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
     vt := g.vi_t;
     vd := d.min(2);
-    return match g.rng.below(8) {
+    match g.rng.below(8) {
         0 => {
             v := g.vi_expr(vd);
             g.conv(vt, t, format("{}[{}]", v, g.rng.below(g.vi_n)))
@@ -181,8 +181,8 @@ vector_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
                 1 => format("({}.checked({}) or {})", x, tn, g.lit(t)),
                 _ => {
                     f := g.rng.pick(ROUNDINGS);
-                    lo := if t.signed { "-100.0" } else { "0.0" };
-                    if g.rng.chance(g.trap_bias) { format("{}.{}({})", x, f, tn) } else { format("{}.min(100.0).max({}).{}({})", x, lo, f, tn) }
+                    lo := if t.signed => "-100.0" else "0.0";
+                    if g.rng.chance(g.trap_bias) => format("{}.{}({})", x, f, tn) else format("{}.min(100.0).max({}).{}({})", x, lo, f, tn)
                 }
             }
         }
@@ -193,13 +193,13 @@ vector_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
         6 => {
             // Lanes of a float vector converted to integer lanes.
             v := g.vf_expr(vd);
-            f := if g.rng.chance(g.trap_bias) { g.rng.pick(ROUNDINGS) } else { "sat" };
+            f := if g.rng.chance(g.trap_bias) => g.rng.pick(ROUNDINGS) else "sat";
             g.conv(It(bits: 32, signed: true), t, format("{}.{}(i32)[{}]", v, f, g.rng.below(4)))
         }
         _ => {
             v := g.vi_expr(vd);
             w := g.vi_expr(vd);
-            f := if vt.signed and g.rng.chance(g.trap_bias) { format("{}.abs()", v) } else { format("{}.max({})", v, w) };
+            f := if vt.signed and g.rng.chance(g.trap_bias) => format("{}.abs()", v) else format("{}.max({})", v, w);
             g.conv(vt, t, format("{}[{}]", f, g.rng.below(g.vi_n)))
         }
     }
@@ -210,18 +210,18 @@ ROUNDINGS :: [4]string("trunc", "round", "floor", "ceil")
 /// A reduction of the float vector `v` to a scalar.
 vf_reduce :: fn(g: ^Gen, v: string) -> string needs Alloc {
     f := g.rng.pick([_]string("reduce_sum", "reduce_min", "reduce_max")[..]);
-    return format("{}.{}()", v, f)
+    format("{}.{}()", v, f)
 }
 
 /// A float expression of `bits` bits from the area.
 vector_flt :: fn(g: ^Gen, bits: u32, d: u32) -> string needs Alloc {
     x := g.flt_expr(bits, d);
-    return match g.rng.below(6) {
+    match g.rng.below(6) {
         0 => format("{}.sqrt()", x),
         1 => format("{}.abs()", x),
         2 => {
             y := g.flt_expr(bits, d);
-            f := if g.rng.chance(50) { "min" } else { "max" };
+            f := if g.rng.chance(50) => "min" else "max";
             format("{}.{}({})", x, f, y)
         }
         3 where bits is g.vf_bits => {
@@ -230,38 +230,36 @@ vector_flt :: fn(g: ^Gen, bits: u32, d: u32) -> string needs Alloc {
         }
         4 where bits is g.vf_bits => format("{}[{}]", g.vf_expr(d.min(2)), g.rng.below(4)),
         _ => {
-            other: u32 = if bits is 32 { 64 } else { 32 };
+            other: u32 = if bits is 32 => 64 else 32;
             y := g.flt_expr(other, d);
-            if bits is 64 { format("f64({}.sqrt())", y) } else { format("{}.sqrt().to(f32)", y) }
+            if bits is 64 => format("f64({}.sqrt())", y) else format("{}.sqrt().to(f32)", y)
         }
     }
 }
 
 /// A `bool` expression from the area.
-vector_bool :: fn(g: ^Gen, d: u32) -> string needs Alloc {
-    return match g.rng.below(4) {
-        0 => {
-            a := g.vi_expr(d.min(2));
-            b := g.vi_expr(d.min(2));
-            f := if g.rng.chance(50) { "any" } else { "all" };
-            format("{}.{}({}).{}()", a, g.rng.pick(LANE_CMP), b, f)
-        }
-        1 => {
-            x := g.flt_expr(g.rng.pick(SHIFT_BITS), d);
-            f := g.rng.pick([_]string("is_nan", "is_inf", "is_finite", "sign_bit")[..]);
-            format("{}.{}()", x, f)
-        }
-        2 => {
-            a := g.vi_expr(d.min(2));
-            b := g.vi_expr(d.min(2));
-            op := if g.rng.chance(50) { "is" } else { "is not" };
-            format("({} {} {})", a, op, b)
-        }
-        _ => {
-            a := g.mv_expr(d.min(2));
-            b := g.mv_expr(d.min(2));
-            format("({} is {})", a, b)
-        }
+vector_bool :: fn(g: ^Gen, d: u32) -> string needs Alloc => match g.rng.below(4) {
+    0 => {
+        a := g.vi_expr(d.min(2));
+        b := g.vi_expr(d.min(2));
+        f := if g.rng.chance(50) => "any" else "all";
+        format("{}.{}({}).{}()", a, g.rng.pick(LANE_CMP), b, f)
+    }
+    1 => {
+        x := g.flt_expr(g.rng.pick(SHIFT_BITS), d);
+        f := g.rng.pick([_]string("is_nan", "is_inf", "is_finite", "sign_bit")[..]);
+        format("{}.{}()", x, f)
+    }
+    2 => {
+        a := g.vi_expr(d.min(2));
+        b := g.vi_expr(d.min(2));
+        op := if g.rng.chance(50) => "is" else "is not";
+        format("({} {} {})", a, op, b)
+    }
+    _ => {
+        a := g.mv_expr(d.min(2));
+        b := g.mv_expr(d.min(2));
+        format("({} is {})", a, b)
     }
 }
 

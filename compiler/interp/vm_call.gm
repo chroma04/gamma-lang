@@ -30,7 +30,7 @@ vm_ret :: fn(m: ^Machine, r: ^CallRec, word: bool, v: u64) -> Flow!^CallRec need
     }
     m.vm_pop(r);
     p.pc += 1;
-    return p
+    p
 }
 
 /// Where the flow `flow`, raised in the body of `start`, continues: at a loop of that
@@ -127,7 +127,7 @@ vm_push :: fn(m: ^Machine, cur: ^CallRec, pc: usize, site: u32) -> ?^CallRec nee
             }
         }
     }
-    return m.vm_push_rec(cur, pc)
+    m.vm_push_rec(cur, pc)
 }
 
 /// Works out the site `s` of the direct call or perform at `pc` of `code`.
@@ -196,7 +196,7 @@ vm_perform_site :: fn(m: ^Machine, code: ^const Code, pc: usize, s: ^CallSite, c
     if f is not NO_REG {
         if s.callee is not null and s.f is f { return }
         info := m.fn_info(f);
-        if callee? := info.vm and m.site_fill(s, f, info, callee, if s.self_ is null { 0 } else { 1 }, x.args, x.dst, x.node) { return }
+        if callee? := info.vm and m.site_fill(s, f, info, callee, if s.self_ is null => 0 else 1, x.args, x.dst, x.node) { return }
     }
     s.callee = null;
     s.state = 2
@@ -251,7 +251,7 @@ vm_value_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^CallSite) -> bool
     s.callee = null;
     s.f = f;
     s.gen = 1;
-    return false
+    false
 }
 
 /// Fills in the site `s` for a call of `f` (`info`, compiled to `callee`) with arguments
@@ -303,7 +303,7 @@ site_fill :: fn(m: ^Machine, s: ^CallSite, f: u32, info: ^FnInfo, callee: ^Code,
     s.callee = callee;
     s.frame_size = us(info.frame_size);
     s.cost = info.cost;
-    return true
+    true
 }
 
 /// `vm_push` for the common call that `s` describes, its body running in context `cx`:
@@ -350,13 +350,13 @@ vm_push_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^const CallSite, cx
     n.buf = [8]u8(..0);
     n.mark = Mark(cur: sc.cur, top: sc.top);
     n.cost = cost;
-    n.dst = if s.out_kind is 0 { n.buf[0..s.out_size] } else if s.out_kind is 1 { fat(regs, usize(s.out_at))[0..s.out_size] } else { cur.dst };
+    n.dst = if s.out_kind is 0 => n.buf[0..s.out_size] else if s.out_kind is 1 => fat(regs, usize(s.out_at))[0..s.out_size] else cur.dst;
     sc.top = top +% head +% s.frame_size;
     vm_consts(callee, frame);
     if e? := s.env and callee.env_reg is not NO_REG { frame[callee.env_reg] = u64(e.addr()) }
     m.depth +%= 1;
     cur.pc = pc;
-    return n
+    n
 }
 
 /// `vm_push` for the call at `pc` of the body of `cur`, whatever it calls (`null` if it
@@ -364,7 +364,7 @@ vm_push_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^const CallSite, cx
 vm_push_rec :: fn(m: ^Machine, cur: ^CallRec, pc: usize) -> ?^CallRec needs Alloc {
     cx := cur.cx;
     match cur.code.ins.ptr[pc] {
-        .Call(x) => return m.vm_push_fn(cur, pc, x.f, null, cx, null, false, null, x.args, x.dst, x.node),
+        .Call(x) => m.vm_push_fn(cur, pc, x.f, null, cx, null, false, null, x.args, x.dst, x.node),
         // An operation that is not `ctl`: the clause of a handler literal runs in the
         // frame and context where the literal was written, that of a handler declaration
         // gets the handler's value first, in the context outside its `with`.
@@ -384,7 +384,7 @@ vm_push_rec :: fn(m: ^Machine, cur: ^CallRec, pc: usize) -> ?^CallRec needs Allo
                 }
                 .Native(_) => {}
             }
-            return null
+            null
         }
         // A function pointer, or a function value whose type lists no effect to handle at
         // the call.
@@ -396,9 +396,9 @@ vm_push_rec :: fn(m: ^Machine, cur: ^CallRec, pc: usize) -> ?^CallRec needs Allo
                 return m.vm_push_fn(cur, pc, f, m.frame_of(m.word(cv, 1)), m.word(cv, 2).to(u32), null, false, null, x.args, x.dst, x.node)
             }
             f := m.fn_from_addr(m.ptr_of(cv)) or return null;
-            return m.vm_push_fn(cur, pc, f, null, cx, null, false, null, x.args, x.dst, x.node)
+            m.vm_push_fn(cur, pc, f, null, cx, null, false, null, x.args, x.dst, x.node)
         }
-        _ => return null,
+        _ => null,
     }
 }
 
@@ -409,7 +409,7 @@ vm_push_rec :: fn(m: ^Machine, cur: ^CallRec, pc: usize) -> ?^CallRec needs Allo
 vm_push_fn :: fn(m: ^Machine, cur: ^CallRec, pc: usize, f: u32, env: ?^Frame, callee_cx: u32, installing: ?struct { frame: ^Frame, label: u32 }, is_clause_lit: bool, self_: ?[]u8, args: []Arg, to: Dest, n: ^Node) -> ?^CallRec needs Alloc {
     info := m.fn_info(f);
     callee := info.vm or return null;
-    first: usize = if self_ is null { 0 } else { 1 };
+    first: usize = if self_ is null => 0 else 1;
     if args.len + first is not info.params.len or info.cost > sema.MAX_FRAME or m.depth >= MAX_DEPTH { return null }
     cost := m.vm_enter_fast(info.cost) or return null;
     regs := cur.regs;
@@ -442,7 +442,7 @@ vm_push_fn :: fn(m: ^Machine, cur: ^CallRec, pc: usize, f: u32, env: ?^Frame, ca
             r.ret_reg = rr;
             r.dst = r.buf[0..size]
         }
-        .None => { r.dst = if size <= 8 { r.buf[0..size] } else { m.tmp(n.size) } }
+        .None => { r.dst = if size <= 8 => r.buf[0..size] else m.tmp(n.size) }
         .Slot(at) => { r.dst = fat(regs, usize(at))[0..size] }
         .Ret => { r.dst = cur.dst }
     }
@@ -469,7 +469,7 @@ vm_push_fn :: fn(m: ^Machine, cur: ^CallRec, pc: usize, f: u32, env: ?^Frame, ca
     vm_consts(callee, r.regs);
     m.depth += 1;
     cur.pc = pc;
-    return r
+    r
 }
 
 /// Ends the memory of the locals of a body without a frame (`Code.hidden`), whose
@@ -494,7 +494,7 @@ vm_hidden_addr :: fn(m: ^Machine, code: ^const Code, regs: [^]u64, l: u32, span:
     addr := try m.alloc_mem(span, info.sizes[i], info.aligns[i], .Stack, true);
     _ = m.mem.init(addr, fat(regs, us(info.offsets[i]))[0..us(info.sizes[i])]);
     regs[h] = addr;
-    return addr
+    addr
 }
 
 /// Ends the call of `r`: releases its record and storage.
@@ -523,7 +523,7 @@ vm_enter_fast :: fn(m: ^Machine, cost: u64) -> ?u64 {
     }
     if not on_fiber { return 0 }
     m.fiber_stack -= cost;
-    return cost
+    cost
 }
 
 /// For a loop's back edge run in the loop: counts the iteration toward the running thread's
@@ -535,5 +535,5 @@ vm_tick_fast :: fn(m: ^Machine) -> bool {
     if th.list.len is 1 { return true }
     if th.since_yield >= SLICE - 1 { return false }
     th.since_yield += 1;
-    return true
+    true
 }

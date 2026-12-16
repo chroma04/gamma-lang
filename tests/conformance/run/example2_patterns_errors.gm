@@ -30,18 +30,18 @@ parse :: fn(s: string) -> ParseErr!i64 {
         if c not in '0'..='9' { return !.NotNum(s) }
         n = n * 10 + i64(c - '0')
     }
-    return n
+    n
 }
 
 read_num :: fn(s: string, fail: bool) -> ParseErr!i64 {
     if fail { return !.Io(.Bad(7)) }
-    return try parse(s)
+    try parse(s)
 }
 
 sum_all :: fn(xs: []const string) -> ParseErr!i64 {
     t: i64 = 0;
     for x in xs { t += try read_num(x, false) }
-    return t
+    t
 }
 
 show :: fn(r: ParseErr!i64) needs Out {
@@ -57,7 +57,7 @@ show :: fn(r: ParseErr!i64) needs Out {
 opts :: fn(a: ?i32, b: ?i32) -> i32 {
     x := a or 0;
     y := b or { return -1 };
-    return x + y
+    x + y
 }
 
 Cfg :: struct { w: u32 = 80, h: u32 = 24, name: string = "term", bold: bool = false }

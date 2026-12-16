@@ -23,10 +23,10 @@ pub Adler32 :: struct {
     b: u32,
 }
 
-MOD :: u32(65521)
+MOD: u32 : 65521
 
 // The most bytes that can be summed before `b` could overflow a u32 (from zlib).
-NMAX :: usize(5552)
+NMAX: usize : 5552
 
 /// A state for the empty input.
 pub init :: fn() -> Adler32 => Adler32(a: 1, b: 0)
@@ -37,7 +37,7 @@ pub update :: fn(s: ^Adler32, data: []const u8) {
     b := s.b;
     i: usize = 0;
     while i < data.len {
-        end := if data.len - i > NMAX { i + NMAX } else { data.len };
+        end := if data.len - i > NMAX => i + NMAX else data.len;
         for x in data[i..end] {
             a += u32(x);
             b += a
@@ -58,5 +58,5 @@ pub final :: fn(s: ^const Adler32) -> u32 => (s.b << 16) | s.a
 pub checksum :: fn(data: []const u8) -> u32 {
     s := init();
     s.update(data);
-    return s.final()
+    s.final()
 }

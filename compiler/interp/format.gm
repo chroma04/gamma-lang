@@ -5,57 +5,55 @@ fmtlib :: import "std/fmt"
 /// Appends the display form of the value `b` of type `t` to `out`. `top` is true for the
 /// argument itself, where a string is written raw instead of quoted. The error is the
 /// message of a trap.
-format_value :: fn(m: ^Machine, out: ^List(u8), t: Ty, b: []u8, top: bool) -> string!() needs Alloc {
-    match m.kind(t) {
-        .Int(_, _) => .Usize => .Isize => fmt_int(m, out, t, b),
-        .Float(bits) => fmt_float(out, fmt_float_bits(m, bits, b), bits),
-        .Bool => out.extend(if b[0] is not 0 { "true" } else { "false" }),
-        .Ptr(_, _) => .ManyPtr(_, _) => .Rawptr => .FnPtr(_) => out.write("{:#x}", m.ptr_of(b)),
-        .Slice(_, elem) => {
-            sp := m.slice_parts(b);
-            esz := m.size(elem);
-            total := sp.len *? esz or return !"slice too large";
-            data: []u8 = empty_slice(u8);
-            if total > 0 { data = m.mem.read(sp.ptr, total, 1) or e => return !mem_message(e) }
-            if m.kind(elem) is .Int(false, 8) {
-                if top { out.extend(data) } else { fmt_quote(out, data) }
-            } else {
-                try fmt_seq(m, out, elem, us(esz), data, us(sp.len))
-            }
+format_value :: fn(m: ^Machine, out: ^List(u8), t: Ty, b: []u8, top: bool) -> string!() needs Alloc => match m.kind(t) {
+    .Int(_, _) => .Usize => .Isize => fmt_int(m, out, t, b),
+    .Float(bits) => fmt_float(out, fmt_float_bits(m, bits, b), bits),
+    .Bool => out.extend(if b[0] is not 0 => "true" else "false"),
+    .Ptr(_, _) => .ManyPtr(_, _) => .Rawptr => .FnPtr(_) => out.write("{:#x}", m.ptr_of(b)),
+    .Slice(_, elem) => {
+        sp := m.slice_parts(b);
+        esz := m.size(elem);
+        total := sp.len *? esz or return !"slice too large";
+        data: []u8 = empty_slice(u8);
+        if total > 0 { data = m.mem.read(sp.ptr, total, 1) or e => return !mem_message(e) }
+        if m.kind(elem) is .Int(false, 8) {
+            if top => out.extend(data) else fmt_quote(out, data)
+        } else {
+            try fmt_seq(m, out, elem, us(esz), data, us(sp.len))
         }
-        .Array(len, elem, _) => try fmt_seq(m, out, elem, us(m.size(elem)), b, us(len)),
-        .Tuple(elems, names) => {
-            out.push('(');
-            for i, et in enumerate(elems) {
-                if i > 0 { out.extend(", ") }
-                if names.len > 0 {
-                    out.extend(names[i]);
-                    out.extend(": ")
-                }
-                try format_value(m, out, et, m.field_bytes(t, b, i.to(u32)), false)
-            }
-            if elems.len is 1 and names.len is 0 { out.push(',') }
-            out.push(')')
-        }
-        .Optional(inner) => {
-            if m.opt_present(t, b) {
-                try format_value(m, out, inner, m.opt_payload(t, b), false)
-            } else {
-                out.extend("null")
-            }
-        }
-        .Result(err, ok) => {
-            payload := m.res_payload(t, b);
-            if m.res_is_err(t, b) {
-                out.push('!');
-                try format_value(m, out, err, payload, false)
-            } else {
-                try format_value(m, out, ok, payload, false)
-            }
-        }
-        .Adt(_, _) => try fmt_adt(m, out, t, b),
-        _ => out.write("<{}>", m.s.show(t)),
     }
+    .Array(len, elem, _) => try fmt_seq(m, out, elem, us(m.size(elem)), b, us(len)),
+    .Tuple(elems, names) => {
+        out.push('(');
+        for i, et in enumerate(elems) {
+            if i > 0 { out.extend(", ") }
+            if names.len > 0 {
+                out.extend(names[i]);
+                out.extend(": ")
+            }
+            try format_value(m, out, et, m.field_bytes(t, b, i.to(u32)), false)
+        }
+        if elems.len is 1 and names.len is 0 { out.push(',') }
+        out.push(')')
+    }
+    .Optional(inner) => {
+        if m.opt_present(t, b) {
+            try format_value(m, out, inner, m.opt_payload(t, b), false)
+        } else {
+            out.extend("null")
+        }
+    }
+    .Result(err, ok) => {
+        payload := m.res_payload(t, b);
+        if m.res_is_err(t, b) {
+            out.push('!');
+            try format_value(m, out, err, payload, false)
+        } else {
+            try format_value(m, out, ok, payload, false)
+        }
+    }
+    .Adt(_, _) => try fmt_adt(m, out, t, b),
+    _ => out.write("<{}>", m.s.show(t)),
 }
 
 /// Appends a struct as `Name(field: v, ...)` or a union as `.Variant(payload)`.
@@ -145,7 +143,7 @@ fmt_quote :: fn(out: ^List(u8), bytes: []const u8) needs Alloc {
         } else if c >= 0x20 and c <= 0x7e {
             out.push(c)
         } else {
-            n: usize = if c >= 0xc2 and c <= 0xdf { 2 } else if c >= 0xe0 and c <= 0xef { 3 } else if c >= 0xf0 and c <= 0xf4 { 4 } else { 0 };
+            n: usize = if c >= 0xc2 and c <= 0xdf => 2 else if c >= 0xe0 and c <= 0xef => 3 else if c >= 0xf0 and c <= 0xf4 => 4 else 0;
             if n > 0 and i - 1 + n <= bytes.len and fmt_valid_utf8(bytes[i - 1..i - 1 + n]) {
                 out.extend(bytes[i - 1..i - 1 + n]);
                 i += n - 1
@@ -172,7 +170,7 @@ fmt_valid_utf8 :: fn(s: []const u8) -> bool {
         if c is 0xf0 { return s[1] >= 0x90 }
         if c is 0xf4 { return s[1] < 0x90 }
     }
-    return true
+    true
 }
 
 /// Appends the decimal form of the integer `b` of type `t`.
@@ -204,10 +202,10 @@ fmt_float_bits :: fn(m: ^const Machine, bits: u16, b: []const u8) -> f64 {
     man := h & 0x3ff;
     if e is 0x1f {
         // An infinity, or a NaN as the hardware widens it: sign and payload kept, quiet.
-        return (((u64(h) & 0x8000) << 48) | 0x7ff0_0000_0000_0000 | (if man is 0 { u64(0) } else { 0x0008_0000_0000_0000 | (u64(man) << 42) })).bits(f64)
+        return (((u64(h) & 0x8000) << 48) | 0x7ff0_0000_0000_0000 | (if man is 0 => u64(0) else 0x0008_0000_0000_0000 | (u64(man) << 42))).bits(f64)
     }
-    mag: f64 = if e is 0 { f64(man) * fmt_pow2(-24) } else { f64(1024 + man) * fmt_pow2(e - 25) };
-    return if neg { (mag.bits(u64) | 0x8000_0000_0000_0000).bits(f64) } else { mag }
+    mag: f64 = if e is 0 => f64(man) * fmt_pow2(-24) else f64(1024 + man) * fmt_pow2(e - 25);
+    if neg => (mag.bits(u64) | 0x8000_0000_0000_0000).bits(f64) else mag
 }
 
 /// Splits the text of a float in scientific form (`d`, `d.ddd`, then `e` and an optionally
@@ -231,7 +229,7 @@ fmt_split_exp :: fn(text: string, dig: []u8) -> struct { n: usize, exp: i32 } {
         e = e * 10 + i32(text[i] - '0');
         i += 1
     }
-    return (n: n, exp: if neg { 0 - e } else { e })
+    (n: n, exp: if neg => 0 - e else e)
 }
 
 /// The shortest decimal digits that read back as `x` (finite, positive) in a float of
@@ -239,10 +237,10 @@ fmt_split_exp :: fn(text: string, dig: []u8) -> struct { n: usize, exp: i32 } {
 /// decimal exponent of the first.
 fmt_shortest :: fn(x: f64, bits: u16, dig: []u8) -> struct { n: usize, exp: i32 } needs Alloc {
     if bits is 16 { return fmt_shortest16(x, dig) }
-    text := if bits is 32 { str.format("{:e}", x.to(f32)) } else { str.format("{:e}", x) };
+    text := if bits is 32 => str.format("{:e}", x.to(f32)) else str.format("{:e}", x);
     r := fmt_split_exp(text, dig);
     free(text);
-    return r
+    r
 }
 
 /// `fmt_shortest` for binary16: the fewest digits whose correctly rounded decimal lies in
@@ -252,12 +250,12 @@ fmt_shortest16 :: fn(x: f64, dig: []u8) -> struct { n: usize, exp: i32 } needs A
     // x = c * 2^q exactly, in binary16's terms.
     be := ((h >> 52) & 0x7ff).wrap(i32) - 1023; // the exponent of x
     low := be < -14;
-    q: i32 = if low { -24 } else { be - 10 };
+    q: i32 = if low => -24 else be - 10;
     c := x / fmt_pow2(q);
     cu := c.trunc(u32);
     ulp := fmt_pow2(q);
     hi := x + ulp / 2.0;
-    lo := if cu is 1024 and q > -24 { x - ulp / 4.0 } else { x - ulp / 2.0 };
+    lo := if cu is 1024 and q > -24 => x - ulp / 4.0 else x - ulp / 2.0;
     incl := cu & 1 is 0;
     buf := [32]u8(..0);
     for digits in 1..=17 {
@@ -274,7 +272,7 @@ fmt_shortest16 :: fn(x: f64, dig: []u8) -> struct { n: usize, exp: i32 } needs A
             s := str.format("{}e{}", cand, e10);
             v := str.parse_float(f64, s) or e => x;
             free(s);
-            ok := if incl { v >= lo and v <= hi } else { v > lo and v < hi };
+            ok := if incl => v >= lo and v <= hi else v > lo and v < hi;
             if ok {
                 nb := fmtlib.dec(cand, buf[..]);
                 for k in 0..nb.len { dig[k] = nb[k] }
@@ -282,7 +280,7 @@ fmt_shortest16 :: fn(x: f64, dig: []u8) -> struct { n: usize, exp: i32 } needs A
             }
         }
     }
-    return (n: 0, exp: 0)
+    (n: 0, exp: 0)
 }
 
 /// Appends the float `x` of `bits` width as `@write` shows it (§21.6.1): the shortest
@@ -293,11 +291,11 @@ fmt_float :: fn(out: ^List(u8), x: f64, bits: u16) needs Alloc {
         return
     }
     if x.is_inf() {
-        out.extend(if x < 0.0 { "-inf" } else { "inf" });
+        out.extend(if x < 0.0 => "-inf" else "inf");
         return
     }
     if x is 0.0 {
-        out.extend(if x.sign_bit() { "-0" } else { "0" });
+        out.extend(if x.sign_bit() => "-0" else "0");
         return
     }
     if x < 0.0 { out.push('-') }
@@ -364,7 +362,7 @@ format_spec :: fn(m: ^Machine, out: ^List(u8), t: Ty, b: []u8, spec: ^const tir.
             v := m.get_int(t, b);
             info := m.int_info(t) or return;
             neg = info.signed and v.bits(i128) < 0;
-            mag := if neg { 0 -% v } else { v };
+            mag := if neg => 0 -% v else v;
             buf := [fmtlib.INT_BUF]u8(..0);
             s := match spec.kind {
                 .Hex => fmtlib.radix_with(mag, 16, false, false, buf[..]),
@@ -469,7 +467,7 @@ fmt_pad :: fn(out: ^List(u8), head: []const u8, body: []const u8, width: u32, fi
     len: usize = 0;
     for c in head { if c & 0xc0 is not 0x80 { len += 1 } }
     for c in body { if c & 0xc0 is not 0x80 { len += 1 } }
-    gap := if usize(width) > len { usize(width) - len } else { 0 };
+    gap := if usize(width) > len => usize(width) - len else 0;
     if zero {
         out.extend(head);
         for _ in 0..gap { out.push('0') }

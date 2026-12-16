@@ -130,9 +130,7 @@ pub Waiters :: struct {
 }
 
 /// An empty queue of waiting tasks, using the current allocator.
-pub waiters :: fn() -> Waiters needs Alloc {
-    return Waiters(tasks: queue.deque(cont(())), ready: null)
-}
+pub waiters :: fn() -> Waiters needs Alloc => Waiters(tasks: queue.deque(cont(())), ready: null)
 
 /// Frees the queue. No task may be waiting in it.
 pub Waiters.deinit :: fn(w: ^Waiters) {
@@ -150,7 +148,7 @@ pub Waiters.wake :: fn(w: ^Waiters) -> bool {
     ready := w.ready or trap("a waiting task without a scheduler");
     // The queue grows from its own allocator, which traps if memory runs out.
     with trapping(ready.allocator()) { ready.push_back(k) }
-    return true
+    true
 }
 
 // Adds suspended task `k` at the back; `ready` is its scheduler's queue of ready tasks.
@@ -169,7 +167,7 @@ Sleeper :: struct {
 
 sleeper_before :: fn(a, b: ^const Sleeper) -> bool {
     if a.deadline.ns is b.deadline.ns { return a.seq < b.seq }
-    return a.deadline.ns < b.deadline.ns
+    a.deadline.ns < b.deadline.ns
 }
 
 // A sleeper that is woken, and what it is told.
@@ -202,16 +200,14 @@ pub Scheduler :: struct(E: effects) {
 
 /// A scheduler with no tasks, using the current allocator for its queues. Its tasks may
 /// perform the effects `E` (none if left out).
-pub scheduler :: fn(E: effects) -> Scheduler(E) needs Alloc {
-    return Scheduler(E)(
-        ready: queue.deque(cont(())),
-        sleepers: hp.heap_by(sleeper_before),
-        credit: 0,
-        seq: 0,
-        woken: null,
-        joiner: null,
-        live: 0)
-}
+pub scheduler :: fn(E: effects) -> Scheduler(E) needs Alloc => Scheduler(E)(
+    ready: queue.deque(cont(())),
+    sleepers: hp.heap_by(sleeper_before),
+    credit: 0,
+    seq: 0,
+    woken: null,
+    joiner: null,
+    live: 0)
 
 /// Frees the scheduler's queues. All tasks must have ended.
 #invalidates(s)
@@ -224,7 +220,7 @@ pub deinit :: fn(E: effects, s: ^Scheduler(E)) {
 wake_sleeper :: fn(E: effects, s: ^Scheduler(E), idle: bool) -> Pick {
     sl := s.sleepers.pop() or trap("deadlock: no task is ready to run");
     s.woken = (sl.deadline.ns, sl.seq);
-    return .Wake(WakeUp(k: sl.k, idle: idle))
+    .Wake(WakeUp(k: sl.k, idle: idle))
 }
 
 // What the scheduler runs when the current task gives way: the next ready task; but the
@@ -241,7 +237,7 @@ next :: fn(E: effects, s: ^Scheduler(E)) -> Pick {
         return wake_sleeper(s, false)
     }
     if s.credit > 0 { s.credit -= 1 }
-    return .Task(s.ready.pop_front() or trap("deadlock: no task is ready to run"))
+    .Task(s.ready.pop_front() or trap("deadlock: no task is ready to run"))
 }
 
 // Adds a sleeping task. A sleeper that was just woken and sleeps again for the same deadline

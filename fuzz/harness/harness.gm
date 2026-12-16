@@ -20,7 +20,7 @@ libc :: foreign "c" {
 /// The stack `exec_compiler` runs an input on: as large as the one `gamma` runs on
 /// (`COMPILER_STACK` in the compiler's main.gm), which the compiler's recursion limits
 /// assume. Zeroed pages cost memory only as they are used.
-COMPILER_STACK :: usize(1 << 30)
+COMPILER_STACK: usize : 1 << 30
 
 #global compiler_stack: ?[^]u8 = null
 
@@ -74,7 +74,7 @@ pub has_any :: fn(s, set: string) -> bool {
             if b is m { return true }
         }
     }
-    return false
+    false
 }
 
 /// Runs `body` on the `size` bytes at `data`, in a fresh arena.
@@ -88,7 +88,7 @@ pub exec :: fn(
         defer a.deinit();
         with a.allocator() { body(data[0..size]) }
     }
-    return 0
+    0
 }
 
 /// `exec` on a stack of `COMPILER_STACK` bytes, for targets that run the compiler's passes.
@@ -111,5 +111,5 @@ pub exec_compiler :: fn(
             }
         }
     }
-    return 0
+    0
 }

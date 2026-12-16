@@ -3,14 +3,13 @@ Matrix :: struct(T: type, R, C: usize) {
     d: [R][C]T,
 }
 
-zero :: fn(T: type, const R, C: usize) -> Matrix(T, R, C) where Num(T) {
-    return Matrix(T, R, C)(d: [R][C]T(..[C]T(..0)))
-}
+zero :: fn(T: type, const R, C: usize) -> Matrix(T, R, C) where Num(T) =>
+    Matrix(T, R, C)(d: [R][C]T(..[C]T(..0)))
 
 eye :: fn(T: type, const N: usize) -> Matrix(T, N, N) where Num(T) {
     m := zero(T, N, N);
     for i in 0..N { m.d[i][i] = 1 }
-    return m
+    m
 }
 
 mul :: fn(T: type, const R, K, C: usize, a: ^const Matrix(T, R, K), b: ^const Matrix(T, K, C)) -> Matrix(T, R, C) where Num(T) {
@@ -22,7 +21,7 @@ mul :: fn(T: type, const R, K, C: usize, a: ^const Matrix(T, R, K), b: ^const Ma
             out.d[i][j] = acc
         }
     }
-    return out
+    out
 }
 
 // Square matrix power by repeated squaring.
@@ -36,13 +35,13 @@ power :: fn(T: type, const N: usize, m: Matrix(T, N, N), e: u32) -> Matrix(T, N,
         if k is 0 { break }
         base = mul(&base, &base)      // no squaring after the last bit: it could overflow
     }
-    return result
+    result
 }
 
 trace :: fn(T: type, const N: usize, m: ^const Matrix(T, N, N)) -> T where Num(T) {
     t: T = 0;
     for i in 0..N { t += m.d[i][i] }
-    return t
+    t
 }
 
 transpose :: fn(T: type, const R, C: usize, m: ^const Matrix(T, R, C)) -> Matrix(T, C, R) where Num(T) {
@@ -50,7 +49,7 @@ transpose :: fn(T: type, const R, C: usize, m: ^const Matrix(T, R, C)) -> Matrix
     for i in 0..R {
         for j in 0..C { out.d[j][i] = m.d[i][j] }
     }
-    return out
+    out
 }
 
 // Checked product for integer matrices: null if any intermediate overflows T.
@@ -66,7 +65,7 @@ mul_checked :: fn(T: type, const R, K, C: usize, a: ^const Matrix(T, R, K), b: ^
             out.d[i][j] = acc
         }
     }
-    return out
+    out
 }
 
 main :: fn() needs Out {

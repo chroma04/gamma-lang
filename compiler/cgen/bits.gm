@@ -3,8 +3,8 @@
 /// The bits of `v`, a value of `#bits` field type `t`, as an `unsigned __int128`.
 bits_raw :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
     match fg.g.ty.repr(t) {
-        .Bool => return str.format("(unsigned __int128)({} != 0)", v),
-        .Int(_, _, storage) => return str.format("(unsigned __int128)({})({})", int_cty(false, storage), v),
+        .Bool => str.format("(unsigned __int128)({} != 0)", v),
+        .Int(_, _, storage) => str.format("(unsigned __int128)({})({})", int_cty(false, storage), v),
         _ => {
             // An enum's tag, or a nested `#bits` struct's integer.
             under := fg.g.ty.int_ty(false, 8);
@@ -18,7 +18,7 @@ bits_raw :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
             a := fg.addr_of(t, v);
             uc := fg.g.ty.cty(under);
             us := int_cty(false, fg.g.ty.size(under));
-            return str.format("(unsigned __int128)({})GM_LD({}, {})", us, uc, a)
+            str.format("(unsigned __int128)({})GM_LD({}, {})", us, uc, a)
         }
     }
 }
@@ -27,13 +27,13 @@ bits_raw :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
 bits_value :: fn(fg: ^FnGen, t: Ty, raw: string) -> string needs sema.Load {
     w := fg.g.ty.bit_width(t);
     match fg.g.ty.repr(t) {
-        .Bool => return fg.tmp(t, str.format("(uint8_t)({} != 0)", raw)),
+        .Bool => fg.tmp(t, str.format("(uint8_t)({} != 0)", raw)),
         .Int(signed, _, _) => {
             c := fg.g.ty.cty(t);
             if signed and w < 128 {
                 return fg.tmp(t, str.format("({})((__int128)({} << {}) >> {})", c, raw, 128 - w, 128 - w))
             }
-            return fg.tmp(t, str.format("({}){}", c, raw))
+            fg.tmp(t, str.format("({}){}", c, raw))
         }
         _ => {
             under := fg.g.ty.int_ty(false, 8);
@@ -58,9 +58,9 @@ bits_value :: fn(fg: ^FnGen, t: Ty, raw: string) -> string needs sema.Load {
                 v = str.format("({}){}", uc, raw)
             }
             b := fg.blob(t);
-            off: u64 = if is_union { fg.g.ty.offsets(t)[0] } else { 0 };
+            off: u64 = if is_union => fg.g.ty.offsets(t)[0] else 0;
             fg.linef("GM_ST({}, (uint8_t *)&{} + {}, {});", uc, b, off, v);
-            return b
+            b
         }
     }
 }
@@ -73,7 +73,7 @@ bits_get :: fn(fg: ^FnGen, t: Ty, v: string, index: u32) -> string needs sema.Lo
     uc := fg.g.ty.cty(bl.int_ty);
     raw := str.format("((((unsigned __int128)GM_LD({}, {})) >> {}) & {})", uc, a, f.off, mask(f.width));
     raw2 := fg.tmp(fg.g.ty.int_ty(false, 128), raw);
-    return fg.bits_value(f.ty, raw2)
+    fg.bits_value(f.ty, raw2)
 }
 
 /// The value `whole` of `#bits` struct type `t` with field `index` set to `v` (of type
@@ -87,7 +87,7 @@ bits_set :: fn(fg: ^FnGen, t: Ty, whole: string, index: u32, vt: Ty, v: string) 
     m := mask(f.width);
     b := fg.blob(t);
     fg.linef("GM_ST({}, (uint8_t *)&{}, ({})(((unsigned __int128)GM_LD({}, {}) & ~({} << {})) | ((({}) & {}) << {})));", uc, b, uc, uc, a, m, f.off, raw, m, f.off);
-    return b
+    b
 }
 
 /// The value of `#bits` struct type `t` of the fields `vals` (of types `tys`).
@@ -102,5 +102,5 @@ bits_pack :: fn(fg: ^FnGen, t: Ty, tys: []const Ty, vals: []const string) -> str
     b := fg.blob(t);
     uc := fg.g.ty.cty(bl.int_ty);
     fg.linef("GM_ST({}, (uint8_t *)&{}, ({}){});", uc, b, uc, acc);
-    return b
+    b
 }

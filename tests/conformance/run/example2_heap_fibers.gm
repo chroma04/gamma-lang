@@ -14,10 +14,10 @@ Sched :: struct {
 }
 
 pop_front :: fn(s: ^Sched) -> cont(()) {
-    k := s.ready.items[0];
-    for i in 1..s.ready.items.len { s.ready.items[i - 1] = s.ready.items[i] }
+    k := s.ready[0];
+    for i in 1..s.ready.len { s.ready[i - 1] = s.ready[i] }
     _ = s.ready.pop();
-    return k
+    k
 }
 
 handler Task for ^Sched needs Alloc + Out {
@@ -69,7 +69,7 @@ main :: fn() needs Out + Alloc {
         for p in each_ptr(jobs[..]) { Task.spawn(fib_task, p) }
         Task.exit()
     }
-    for m in s.stacks.items { free(m) }
+    for m in s.stacks { free(m) }
     total: u64 = 0;
     for j in jobs { total += j.result }
     print("total {}\n", total)

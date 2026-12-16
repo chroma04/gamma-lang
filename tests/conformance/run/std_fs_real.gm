@@ -1,14 +1,14 @@
 // std/fs directory helpers and the new `Fs` operations on the real file system, in a fresh
 // directory under the system temporary directory (which the test removes again).
 fs :: import "std/fs"
-hex :: fn(b: u8) -> u8 => if b < 10 { '0' + b } else { 'a' + b - 10 }
+hex :: fn(b: u8) -> u8 => if b < 10 => '0' + b else 'a' + b - 10
 
 // `root/rel` in `buf`.
 at :: fn(buf: []u8, root, rel: string) -> string {
     buf[0..root.len].copy_from(root);
     buf[root.len] = '/';
     buf[root.len + 1..root.len + 1 + rel.len].copy_from(rel);
-    return buf[0..root.len + 1 + rel.len]
+    buf[0..root.len + 1 + rel.len]
 }
 
 put :: fn(root, rel, text: string) -> IoError!() needs Fs {
@@ -22,7 +22,7 @@ count :: fn(path: string) -> IoError!u32 needs Fs {
         _ = try r;
         n += 1
     }
-    return n
+    n
 }
 
 scenario :: fn(root: string) -> IoError!() needs Out + Fs + Rand + Alloc {
@@ -183,5 +183,5 @@ main :: fn() -> IoError!() needs Out + Fs + Rand + Alloc + Env {
     result := scenario(dir);
     cleanup(dir);
     print("cleaned up: {}\n", Fs.stat(dir) is !.NotFound);
-    return result
+    result
 }

@@ -9,14 +9,14 @@ Options :: struct {
 total :: fn(xs: []const i64) -> i64 {
     s: i64 = 0;
     for x in xs { s += x }
-    return s
+    s
 }
 
 first :: fn(xs: []const i64) -> i64 => xs[0]
 
 pick :: fn(c: bool) -> i64 {
-    xs: []const i64 = if c { [_]i64(1, 2) } else { [_]i64(3, 4, 5) };
-    return total(xs)
+    xs: []const i64 = if c => [_]i64(1, 2) else [_]i64(3, 4, 5);
+    total(xs)
 }
 
 main :: fn() needs Out {

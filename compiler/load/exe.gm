@@ -17,7 +17,7 @@ pub executable :: fn() -> string needs Alloc + Env + Fs {
         cand := join(dir, arg);
         if is_file(cand) { return cand }
     }
-    return arg
+    arg
 }
 
 when @target.os is .Windows {
@@ -37,7 +37,7 @@ when @target.os is .Linux {
         buf: [4096]u8 = ---;
         n := sys.readlink(c"/proc/self/exe", buf[..].ptr, buf.len);
         if n <= 0 or n.to(usize) >= buf.len { return null }
-        return clone(buf[0..n.to(usize)])
+        clone(buf[0..n.to(usize)])
     }
 } else when @target.os is .MacOS {
     sys :: foreign "c" {
@@ -57,7 +57,7 @@ when @target.os is .Linux {
         if sys.realpath(cstring(buf[..].ptr), real[..].ptr) is null { return clone(buf[0..n]) }
         m: usize = 0;
         while m < real.len and real[m] is not 0 { m += 1 }
-        return clone(real[0..m])
+        clone(real[0..m])
     }
 } else when @target.os is .Windows {
     kernel32 :: foreign "kernel32" {
@@ -95,7 +95,7 @@ when @target.os is .Linux {
                 out.push((0x80 | (c & 0x3f)).wrap(u8))
             }
         }
-        return string(out.items)
+        string(out.items)
     }
 } else {
     system_executable :: fn() -> ?string needs Alloc => null
@@ -105,7 +105,7 @@ when @target.os is .Linux {
 clone :: fn(bytes: []const u8) -> string needs Alloc {
     out := list(u8);
     out.extend(bytes);
-    return string(out.items)
+    string(out.items)
 }
 
 /// Whether `prog` is a file in a `PATH` directory (on Windows, with `.exe` appended too).
@@ -119,7 +119,7 @@ pub find_on_path :: fn(prog: string) -> ?string needs Alloc + Env + Fs {
             if is_file(exe) { return exe }
         }
     }
-    return null
+    null
 }
 
 pub program_on_path :: fn(prog: string) -> bool needs Alloc + Env + Fs => find_on_path(prog) is not null
@@ -133,7 +133,7 @@ pub default_cc :: fn() -> ?string needs Alloc + Env + Fs {
             if program_on_path(prog) { return prog }
         }
     }
-    return null
+    null
 }
 
 /// `cc`, the compiler a driver prefers for optimized builds, if it may be used for them
@@ -143,7 +143,7 @@ pub optimizing_cc :: fn(cc: string) -> ?string needs Alloc + Env + Fs {
     when @target.os is .Windows {
         return null
     } else {
-        return if program_on_path(cc) { cc } else { null }
+        return if program_on_path(cc) => cc else null
     }
 }
 

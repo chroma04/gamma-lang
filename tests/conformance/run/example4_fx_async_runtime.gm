@@ -52,15 +52,13 @@ pop_ready :: fn(rt: ^Runtime) -> ?cont(()) {
     rt.ready[rt.qh] = null;
     rt.qh = (rt.qh + 1) % 16;
     rt.qn -= 1;
-    return k
+    k
 }
 
 // `k is null` is rejected for a continuation, so presence is tested with `match`.
-occupied :: fn(k: ?cont(())) -> bool {
-    return match k {
-        null => false,
-        _ => true,
-    }
+occupied :: fn(k: ?cont(())) -> bool => match k {
+    null => false,
+    _ => true,
 }
 
 // Everything is stuck: report the parked tasks.
@@ -167,7 +165,7 @@ send :: fn(c: ^Chan, x: i32) -> bool needs Async {
     c.buf[(c.head + c.len) % CAP] = x;
     c.len += 1;
     Async.wake(c.id);
-    return true
+    true
 }
 
 recv :: fn(c: ^Chan) -> ?i32 needs Async {
@@ -179,7 +177,7 @@ recv :: fn(c: ^Chan) -> ?i32 needs Async {
     c.head = (c.head + 1) % CAP;
     c.len -= 1;
     Async.wake(c.id);
-    return x
+    x
 }
 
 close :: fn(c: ^Chan) needs Async {

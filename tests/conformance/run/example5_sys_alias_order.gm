@@ -5,20 +5,20 @@ Wide :: struct { x: i128, y: i128 }
 sum :: fn(b: Big) -> i64 {
     s: i64 = 0;
     for v in b.a { s += v }
-    return s + i64(b.tag)
+    s + i64(b.tag)
 }
 
 mk :: fn(k: i64) -> Big {
     b := Big(a: [6]i64(..k), tag: 1);
     b.a[5] = k * 10;
-    return b
+    b
 }
 
 // Mutates the original through the pointer while holding a by-value copy.
 poke :: fn(copy: Big, p: ^Big) -> i64 {
     p.a[0] = 999;
     p.tag = 77;
-    return copy.a[0] * 1000 + i64(copy.tag) * 10 + p.a[0] - 990
+    copy.a[0] * 1000 + i64(copy.tag) * 10 + p.a[0] - 990
 }
 
 // Modifies its own by-value copy; the caller's variable must be untouched.
@@ -26,12 +26,12 @@ scribble :: fn(b0: Big) -> Big {
     b := b0;
     b.a[1] = -1;
     b.tag = 200;
-    return b
+    b
 }
 
 mutate :: fn(p: ^Big) -> i64 {
     p.a[2] += 5;
-    return p.a[2]
+    p.a[2]
 }
 
 three :: fn(x: Big, n: i64, y: Big) -> i64 => sum(x) * 1000 + n * 100 + sum(y)
@@ -43,7 +43,7 @@ wide3 :: fn(a: Wide, b: i128, c: Wide) -> i128 => a.x + a.y * 2 + b * 3 + c.x * 
 bump_w :: fn(w: ^Wide) -> i128 {
     w.x += 1000;
     w.y -= 1;
-    return 7
+    7
 }
 
 swap_fields :: fn(a: Big, p: ^Big) -> Big {
@@ -51,7 +51,7 @@ swap_fields :: fn(a: Big, p: ^Big) -> Big {
     r.a[0] = p.a[0];
     p.a[0] = 123;
     r.a[1] = a.a[0];
-    return r
+    r
 }
 
 main :: fn() needs Out {

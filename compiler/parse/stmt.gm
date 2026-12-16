@@ -34,14 +34,14 @@ parse_block :: fn(p: ^Parser) -> Abort!ast.Block needs Alloc {
     try p.enter();
     stmts := p.parse_block_body();
     p.leave();
-    return ast.Block(id: p.next_id(), stmts: stmts, span: p.span_from(start))
+    ast.Block(id: p.next_id(), stmts: stmts, span: p.span_from(start))
 }
 
 /// The statements after `{`, through the closing `}`.
 parse_block_body :: fn(p: ^Parser) -> []ast.Stmt needs Alloc {
     elems := p.parse_seq_until(.RBrace);
     if not p.eat(.RBrace) { _ = p.expected("`}` to close the block") }
-    return elems
+    elems
 }
 
 // ----- statements -----
@@ -49,7 +49,7 @@ parse_block_body :: fn(p: ^Parser) -> []ast.Stmt needs Alloc {
 /// True if a binding (`x :: e`, `x := e`, `x: T …`) starts here.
 binding_ahead :: fn(p: ^const Parser) -> bool {
     if not p.nth_is_name(0) { return false }
-    return p.nth(1) in (.Punct(.ColonColon), .Punct(.ColonEq), .Punct(.Colon))
+    p.nth(1) in (.Punct(.ColonColon), .Punct(.ColonEq), .Punct(.Colon))
 }
 
 /// `names (:: | :=) e`, `names : T = e`.
@@ -78,7 +78,7 @@ parse_binding :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
     }
     init := box(try p.parse_rhs(names.len));
     if kind is .Const and ty is null { init = generic_type_function(init) }
-    return ast.Binding(id: p.next_id(), names: names.items, ty: ty, kind: kind, init: init, span: p.span_from(start))
+    ast.Binding(id: p.next_id(), names: names.items, ty: ty, kind: kind, init: init, span: p.span_from(start))
 }
 
 /// The right side of a binding or assignment with `targets` names or places. With
@@ -90,7 +90,7 @@ parse_rhs :: fn(p: ^Parser, targets: usize) -> Abort!ast.Expr needs Alloc {
     elems.push(ast.TupleElem(name: null, value: first));
     while p.eat(.Comma) { elems.push(ast.TupleElem(name: null, value: try p.parse_expr())) }
     last := elems[elems.len - 1].value.span;
-    return p.mk_expr(.Tuple(elems.items), first.span.to(last))
+    p.mk_expr(.Tuple(elems.items), first.span.to(last))
 }
 
 // ----- when -----
@@ -108,7 +108,7 @@ parse_when_stmt :: fn(p: ^Parser) -> Abort!ast.WhenStmt needs Alloc {
             else_ = ast.WhenElse.Block(try p.parse_block())
         }
     }
-    return ast.WhenStmt(cond: cond, then: then, else_: else_, span: p.span_from(start))
+    ast.WhenStmt(cond: cond, then: then, else_: else_, span: p.span_from(start))
 }
 
 // ----- conditions, if, while -----
@@ -129,7 +129,7 @@ parse_cond :: fn(p: ^Parser) -> Abort!ast.Cond needs Alloc {
             if e.kind is .Binary(.Or, _, _) { p.report(e.span, "cannot mix `and` and `or` without parentheses") }
         }
     }
-    return ast.Cond(parts: parts.items, span: p.span_from(start))
+    ast.Cond(parts: parts.items, span: p.span_from(start))
 }
 
 parse_cond_parts :: fn(p: ^Parser, parts: ^List(ast.CondPart)) -> Abort!() needs Alloc {
@@ -139,7 +139,6 @@ parse_cond_parts :: fn(p: ^Parser, parts: ^List(ast.CondPart)) -> Abort!() needs
         parts.push(try p.parse_cond_part());
         if not p.eat_kw(.And) { break }
     }
-    return
 }
 
 parse_cond_part :: fn(p: ^Parser) -> Abort!ast.CondPart needs Alloc {
@@ -148,14 +147,14 @@ parse_cond_part :: fn(p: ^Parser) -> Abort!ast.CondPart needs Alloc {
         bind = p.speculate(fn() -> Abort!ast.Pattern needs Alloc {
             pat := try p.parse_pattern();
             if p.at(.ColonEq) { return pat }
-            return !Abort()
+            !Abort()
         })
     }
     if pat? := bind {
         _ = p.bump();
         return ast.CondPart.Bind(pat: pat, value: box(try p.parse_expr()))
     }
-    return ast.CondPart.Expr(box(try p.parse_expr()))
+    ast.CondPart.Expr(box(try p.parse_expr()))
 }
 
 /// After the condition of an `if` or `while`, `=` is written for a comparison (§7.6):
@@ -165,7 +164,7 @@ reject_assign_after_cond :: fn(p: ^Parser) -> Abort!() needs Alloc {
     at := p.span();
     d := diag.error(at, "expected `{` after the condition, found `=`; to compare values, use `is` (§7.6)");
     d.add_fix("write `is`", at, "is");
-    return !p.fail_diag(d)
+    !p.fail_diag(d)
 }
 
 /// A loop or `with` body with `label` in scope: a block, or `=>` and a body (§8.3).
@@ -174,14 +173,14 @@ parse_labeled_block :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.Block need
     defer if label is not null { _ = p.labels.pop() };
     if p.eat(.FatArrow) { return p.block_of(try p.parse_body()) }
     if not p.at(.LBrace) { return !p.expected("`{` or `=>` to begin the body") }
-    return p.parse_block()
+    p.parse_block()
 }
 
 // ----- for, with, match -----
 
 /// `[label:] for p, q in e { … }`; the label has been consumed.
 parse_for :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.Expr needs Alloc {
-    start := if l? := label { l.span.lo } else { p.lo() };
+    start := if l? := label => l.span.lo else p.lo();
     _ = p.bump();
     pats := list(ast.Pattern);
     pats.push(try p.parse_pattern());
@@ -190,12 +189,12 @@ parse_for :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.Expr needs Alloc {
     iter := box(try p.parse_head_expr());
     body := try p.parse_labeled_block(label);
     whole := p.span_from(start);
-    return p.mk_expr(.For(new(ast.ForExpr(label: label, pats: pats.items, iter: iter, body: body, span: whole))), whole)
+    p.mk_expr(.For(new(ast.ForExpr(label: label, pats: pats.items, iter: iter, body: body, span: whole))), whole)
 }
 
 /// `[label:] with e, f [on s] { … }`; the label has been consumed.
 parse_with :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.Expr needs Alloc {
-    start := if l? := label { l.span.lo } else { p.lo() };
+    start := if l? := label => l.span.lo else p.lo();
     _ = p.bump();
     handlers := list(ast.Expr);
     installs := list(?[]ast.Expr);
@@ -211,7 +210,7 @@ parse_with :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.Expr needs Alloc {
     }
     body := try p.parse_labeled_block(label);
     whole := p.span_from(start);
-    return p.mk_expr(.With(new(ast.WithExpr(label: label, handlers: handlers.items, installs: installs.items, on: on, body: body, span: whole))), whole)
+    p.mk_expr(.With(new(ast.WithExpr(label: label, handlers: handlers.items, installs: installs.items, on: on, body: body, span: whole))), whole)
 }
 
 /// The effects a `with` item names before its handler, `Out + Err: h` (§12.7), if the item
@@ -243,7 +242,7 @@ parse_installs_opt :: fn(p: ^Parser) -> Abort!?[]ast.Expr needs Alloc {
         if not p.eat(.Plus) { break }
     }
     _ = try p.expect(.Colon, "after the effects of a `with` handler");
-    return terms.items
+    terms.items
 }
 
 /// `match e { arm … }`.
@@ -256,7 +255,7 @@ parse_match :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     arms := p.parse_arms();
     p.leave();
     whole := p.span_from(start);
-    return p.mk_expr(.Match(new(ast.MatchExpr(scrutinee: scrutinee, arms: arms, span: whole))), whole)
+    p.mk_expr(.Match(new(ast.MatchExpr(scrutinee: scrutinee, arms: arms, span: whole))), whole)
 }
 
 /// The arms after `{`, through the closing `}`.
@@ -265,10 +264,9 @@ parse_arms :: fn(p: ^Parser) -> []ast.Arm needs Alloc {
     p.members("match", fn() -> Abort!() needs Alloc {
         a := try p.parse_arm();
         arms.push(a.arm);
-        p.end_member(.Comma, a.block_like, "the match arm");
-        return
+        p.end_member(.Comma, a.block_like, "the match arm")
     });
-    return arms.items
+    arms.items
 }
 
 // ----- sequences and elements -----
@@ -310,7 +308,7 @@ parse_seq_until :: fn(p: ^Parser, close: syntax.Punct) -> []ast.Stmt needs Alloc
         }
         if p.pos is before { _ = p.bump() }
     }
-    return stmts.items
+    stmts.items
 }
 
 /// Reports a missing `;` after an element of a sequence closed by `close`.
@@ -341,7 +339,7 @@ parse_seq_expr :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
         stmts.push(try p.parse_elem())
     }
     whole := p.span_from(start);
-    return p.mk_expr(.Block(ast.Block(id: p.next_id(), stmts: stmts.items, span: whole)), whole)
+    p.mk_expr(.Block(ast.Block(id: p.next_id(), stmts: stmts.items, span: whole)), whole)
 }
 
 /// A body after `=>` (of a function literal, a branch or a capture), or the operand of
@@ -349,7 +347,7 @@ parse_seq_expr :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 /// brackets (§7.3).
 parse_body :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     s := try p.parse_elem();
-    return p.stmt_expr(s)
+    p.stmt_expr(s)
 }
 
 /// The expression of an element: the expression itself, or a block holding the element
@@ -359,7 +357,7 @@ stmt_expr :: fn(p: ^Parser, s: ast.Stmt) -> ast.Expr needs Alloc {
     if .Block(b) := s.kind { return p.mk_expr(.Block(b), s.span) }
     stmts := list(ast.Stmt);
     stmts.push(s);
-    return p.mk_expr(.Block(ast.Block(id: p.next_id(), stmts: stmts.items, span: s.span)), s.span)
+    p.mk_expr(.Block(ast.Block(id: p.next_id(), stmts: stmts.items, span: s.span)), s.span)
 }
 
 /// A block holding the expression `e`, or `e`'s own block.
@@ -367,7 +365,7 @@ block_of :: fn(p: ^Parser, e: ast.Expr) -> ast.Block needs Alloc {
     if .Block(b) := e.kind { return b }
     stmts := list(ast.Stmt);
     stmts.push(ast.Stmt(id: p.next_id(), kind: .Expr(box(e)), span: e.span));
-    return ast.Block(id: p.next_id(), stmts: stmts.items, span: e.span)
+    ast.Block(id: p.next_id(), stmts: stmts.items, span: e.span)
 }
 
 /// One element of a sequence, an expression of level 11 (§A.4): a binding, an
@@ -378,7 +376,7 @@ parse_elem :: fn(p: ^Parser) -> Abort!ast.Stmt needs Alloc {
     try p.enter();
     defer p.leave();
     k := try p.parse_elem_kind();
-    return ast.Stmt(id: p.next_id(), kind: k, span: p.span_from(start))
+    ast.Stmt(id: p.next_id(), kind: k, span: p.span_from(start))
 }
 
 parse_elem_kind :: fn(p: ^Parser) -> Abort!ast.StmtKind needs Alloc {
@@ -430,7 +428,7 @@ parse_elem_kind :: fn(p: ^Parser) -> Abort!ast.StmtKind needs Alloc {
     if p.at(.ColonEq) or p.at(.ColonColon) {
         return !p.fail(lhs.span, "the left side of a binding is a name or a pattern")
     }
-    return .Expr(box(lhs))
+    .Expr(box(lhs))
 }
 
 /// Whether the attributes here are followed by a binding.
@@ -449,7 +447,7 @@ attributed_binding_ahead :: fn(p: ^Parser) -> bool {
             }
         }
     }
-    return p.binding_ahead()
+    p.binding_ahead()
 }
 
 /// `pattern := e`, `pattern :: e`, `pattern: T = e`, `pattern: T : e` or `pattern := e
@@ -460,7 +458,7 @@ parse_pattern_binding :: fn(p: ^Parser) -> Abort!?ast.StmtKind needs Alloc {
     pat := p.speculate(fn() -> Abort!ast.Pattern needs Alloc {
         pat := try p.parse_pattern();
         if p.at(.ColonEq) or p.at(.ColonColon) or p.at(.Colon) { return pat }
-        return !Abort()
+        !Abort()
     }) or return null;
     start := pat.span.lo;
     ty: ?^ast.Expr = null;
@@ -488,12 +486,12 @@ parse_pattern_binding :: fn(p: ^Parser) -> Abort!?ast.StmtKind needs Alloc {
     }
     // `(a, b) := e`: destructuring into names.
     if names? := plain_names(&pat) {
-        kind: ast.BindingKind = if is_const { .Const } else { .Var };
+        kind: ast.BindingKind = if is_const => .Const else .Var;
         b := ast.Binding(id: p.next_id(), names: names, ty: ty, kind: kind, init: box(value), span: p.span_from(start));
         return ast.StmtKind.Binding(attrs: empty_slice(ast.Attribute), binding: b)
     }
     p.report(pat.span, "a binding with a pattern that can fail needs `else` to leave the sequence: `.V(x) := e else return …` (§4.5)");
-    return ast.StmtKind.Expr(box(value))
+    ast.StmtKind.Expr(box(value))
 }
 
 /// `(a, b) :: e` as a top-level declaration, read as a binding of several names so that
@@ -502,7 +500,7 @@ parse_top_destructuring :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
     at := p.span();
     k := try p.parse_pattern_binding();
     if .Binding(_, b)? := k { return b }
-    return !p.fail(at, "expected a declaration, found a pattern that is not a list of names")
+    !p.fail(at, "expected a declaration, found a pattern that is not a list of names")
 }
 
 /// The names of a list pattern of names and `_` only, as destructuring binds them.
@@ -517,7 +515,7 @@ plain_names :: fn(pat: ^const ast.Pattern) -> ?[]ast.Ident needs Alloc {
             _ => return null,
         }
     }
-    return names.items
+    names.items
 }
 
 /// Whether a `:=` or `::` follows outside brackets before the element ends, as after the
@@ -543,7 +541,7 @@ pattern_binds_ahead :: fn(p: ^const Parser) -> bool {
         }
         i += 1
     }
-    return false
+    false
 }
 
 // ----- match arms -----
@@ -571,13 +569,13 @@ parse_arm :: fn(p: ^Parser) -> Abort!ParsedArm needs Alloc {
         alt := p.speculate(fn() -> Abort!ast.Pattern needs Alloc {
             pat := try p.parse_pattern();
             if p.at(.FatArrow) or p.at_word("where") { return pat }
-            return !Abort()
+            !Abort()
         }) or break;
         pats.push(alt)
     }
     block_like := p.starts_block_like();
     body := try p.parse_seq_expr();
-    return ParsedArm(arm: ast.Arm(pats: pats.items, guard: guard, body: box(body), span: p.span_from(start)), block_like: block_like)
+    ParsedArm(arm: ast.Arm(pats: pats.items, guard: guard, body: box(body), span: p.span_from(start)), block_like: block_like)
 }
 
 // ----- conditions, if, while -----
@@ -601,7 +599,7 @@ parse_cond_seq :: fn(p: ^Parser) -> Abort!ParsedCond needs Alloc {
     }
     cond := try p.parse_cond();
     _ = try p.expect(.RParen, "to close the condition sequence");
-    return ParsedCond(prefix: stmts.items, cond: cond)
+    ParsedCond(prefix: stmts.items, cond: cond)
 }
 
 /// If a parenthesized condition sequence starts here, the token index of its last `;`.
@@ -627,7 +625,7 @@ cond_seq_last_semi_from :: fn(p: ^const Parser, start: usize) -> ?usize {
         }
         i += 1
     }
-    return null
+    null
 }
 
 /// `e`, or a block of the elements `prefix` followed by `e`.
@@ -637,7 +635,7 @@ wrap_prefix :: fn(p: ^Parser, prefix: []ast.Stmt, e: ast.Expr) -> ast.Expr needs
     stmts.extend(prefix);
     stmts.push(ast.Stmt(id: p.next_id(), kind: .Expr(box(e)), span: e.span));
     whole := source.Span(file: p.file, lo: prefix[0].span.lo, hi: e.span.hi);
-    return p.mk_expr(.Block(ast.Block(id: p.next_id(), stmts: stmts.items, span: whole)), whole)
+    p.mk_expr(.Block(ast.Block(id: p.next_id(), stmts: stmts.items, span: whole)), whole)
 }
 
 /// The branch after a condition: a block, or `=>` and a body.
@@ -645,7 +643,7 @@ parse_branch :: fn(p: ^Parser) -> Abort!ast.Block needs Alloc {
     if p.at(.LBrace) { return p.parse_block() }
     if p.eat(.FatArrow) { return p.block_of(try p.parse_body()) }
     try p.reject_assign_after_cond();
-    return !p.expected("`{` or `=>` after the condition")
+    !p.expected("`{` or `=>` after the condition")
 }
 
 /// `if cond => e`, `if cond { … }`, then `else if` branches and an `else` branch, a
@@ -686,13 +684,13 @@ parse_if :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     }
     whole := p.span_from(start);
     e := p.mk_expr(.If(new(ast.IfExpr(branches: branches.items, else_: else_, span: whole))), whole);
-    return p.wrap_prefix(c.prefix, e)
+    p.wrap_prefix(c.prefix, e)
 }
 
 /// `while cond { … }` after an optional label. With a condition sequence, `while (s; c)
 /// body` is `while true { s; if c body else break }`: `s` runs before each test.
 parse_while :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.StmtKind needs Alloc {
-    start := if l? := label { l.span.lo } else { p.lo() };
+    start := if l? := label => l.span.lo else p.lo();
     _ = p.bump();
     c := try p.parse_cond_seq();
     try p.reject_assign_after_cond();
@@ -707,5 +705,5 @@ parse_while :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.StmtKind needs All
     always := p.mk_expr(.Bool(true), c.cond.span.shrink_to_lo());
     parts := list(ast.CondPart);
     parts.push(ast.CondPart.Expr(box(always)));
-    return .While(ast.WhileStmt(label: label, cond: ast.Cond(parts: parts.items, span: always.span), body: loop_body))
+    .While(ast.WhileStmt(label: label, cond: ast.Cond(parts: parts.items, span: always.span), body: loop_body))
 }

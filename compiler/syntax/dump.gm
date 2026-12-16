@@ -10,7 +10,7 @@ pub dump_tokens :: fn(f: ^const source.SourceFile, tokens: []const Token, out: ^
             .Underscore => out.extend("underscore\n"),
             .Keyword(k) => out.write("keyword {}\n", keyword_text(k)),
             .Int(l) => {
-                out.extend(if l.is_char { "char " } else { "int " });
+                out.extend(if l.is_char => "char " else "int ");
                 l.value.write_decimal(out);
                 if s? := l.suffix {
                     out.push(' ');

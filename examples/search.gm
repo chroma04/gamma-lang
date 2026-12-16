@@ -86,7 +86,7 @@ search :: fn(re: ^regex.Regex, text: string, opts: Options, p: term.Painter) -> 
         }
         print("{}\n", found)
     }
-    return found
+    found
 }
 
 usage :: fn() needs Err => eprint("usage: search [-i] [-n] [-c] [-o] [--color=auto|always|never] PATTERN [FILE...]\n")
@@ -126,15 +126,15 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
     }
     // The painter decides whether there is color: `term.painter()` turns it off for
     // pipes, files and NO_COLOR.
-    p := if color is "auto" { term.painter() } else { term.Painter(enabled: color is "always") };
+    p := if color is "auto" => term.painter() else term.Painter(enabled: color is "always");
     pattern := args[0];
-    full := if fold { str.format("(?i){}", pattern) } else { str.format("{}", pattern) };
+    full := if fold => str.format("(?i){}", pattern) else str.format("{}", pattern);
     defer free(full);
     re := regex.compile(full) or e => {
         match e {
             .Syntax(at, what) => {
                 // Offsets in `full` are 4 past those in `pattern` after "(?i)".
-                col := if fold { at - at.min(4) } else { at };
+                col := if fold => at - at.min(4) else at;
                 eprint("search: bad pattern: {} at offset {}\n  {}\n  ", what, col, pattern);
                 for _ in 0..col { eprint(" ") }
                 eprint("^\n")
@@ -166,7 +166,7 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
         found += search(&re, text, o, p)
     }
     if failed { return 2 }
-    return if found > 0 { 0 } else { 1 }
+    if found > 0 => 0 else 1
 }
 
 test "highlighting" {

@@ -40,8 +40,8 @@ eval :: fn(e: ^const Expr) -> i64 => match e^ {
 
 depth :: fn(t: ^const Tree) -> u32 {
     d: u32 = 0;
-    for c in t.children.items { d = d.max(depth(&c)) }
-    return d + 1
+    for c in t.children { d = d.max(depth(&c)) }
+    d + 1
 }
 
 count :: fn(j: Json) -> u32 => match j {
@@ -70,7 +70,7 @@ main :: fn() needs Out + Alloc {
     defer free_tree(&root);
     for i in 0..3 {
         child := Tree(name: "c", children: list(Tree));
-        for j in 0..i {
+        for _ in 0..i {
             child.children.push(Tree(name: "g", children: list(Tree)))
         }
         root.children.push(child)
@@ -92,6 +92,5 @@ main :: fn() needs Out + Alloc {
     s := Expr.Bin(&sum);
     prod := BinNode(op: '*', l: &s, r: &three);
     p := Expr.Bin(&prod);
-    print("{}\n", eval(&p));
-    return ()
+    print("{}\n", eval(&p))
 }

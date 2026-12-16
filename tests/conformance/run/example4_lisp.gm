@@ -40,7 +40,7 @@ Interp :: struct {
 
 cons :: fn(a, d: Val) -> LispError!Val needs Alloc {
     cell := new(Cell(car: a, cdr: d));
-    return Val.Pair(cell)
+    Val.Pair(cell)
 }
 
 // Yields the elements of a proper list; an improper tail is an error result.
@@ -48,7 +48,7 @@ elems :: fn(list: Val) -> LispError!() needs Yield(Val) {
     cur := list;
     while true {
         match cur {
-            .Nil => return (),
+            .Nil => return,
             .Pair(c) => {
                 yield(c.car);
                 cur = c.cdr
@@ -61,7 +61,7 @@ elems :: fn(list: Val) -> LispError!() needs Yield(Val) {
 list_len :: fn(list: Val) -> LispError!usize {
     n: usize = 0;
     try for _ in elems(list) { n += 1 };
-    return n
+    n
 }
 
 // ---------------------------------------------------------------- reader
@@ -123,12 +123,12 @@ read :: fn(r: ^Reader) -> LispError!Val needs Alloc {
     word := r.src[start..r.pos];
     if word is "#t" { return Val.Bool(true) }
     if word is "#f" { return Val.Bool(false) }
-    digits := if word.len > 1 and word[0] is '-' { word[1..] } else { word };
+    digits := if word.len > 1 and word[0] is '-' => word[1..] else word;
     if digits.len > 0 and digits[0] in '0'..='9' {
         n := str.parse_int(i64, word) or return !.Syntax("bad number");
         return Val.Int(n)
     }
-    return Val.Sym(word)
+    Val.Sym(word)
 }
 
 // ---------------------------------------------------------------- printer
@@ -137,7 +137,7 @@ show :: fn(v: Val, b: ^str.Builder) {
     match v {
         .Nil => b.push("()"),
         .Int(n) => b.write("{}", n),
-        .Bool(t) => b.push(if t { "#t" } else { "#f" }),
+        .Bool(t) => b.push(if t => "#t" else "#f"),
         .Sym(s) => b.push(s),
         .Prim(_) => b.push("#<primitive>"),
         .Lambda(_) => b.push("#<lambda>"),
@@ -177,13 +177,12 @@ lookup :: fn(env: ^Frame, name: string) -> ?Val {
         }
         f = fr.parent
     }
-    return null
+    null
 }
 
 define :: fn(env: ^Frame, name: string, v: Val) -> LispError!() needs Alloc {
     bind := new(Binding(name: name, val: v, next: env.vars));
-    env.vars = bind;
-    return ()
+    env.vars = bind
 }
 
 assign :: fn(env: ^Frame, name: string, v: Val) -> bool {
@@ -199,7 +198,7 @@ assign :: fn(env: ^Frame, name: string, v: Val) -> bool {
         }
         f = fr.parent
     }
-    return false
+    false
 }
 
 prim_named :: fn(name: string) -> ?Prim => match name {
@@ -221,11 +220,9 @@ prim_named :: fn(name: string) -> ?Prim => match name {
 
 // ---------------------------------------------------------------- evaluator
 
-as_int :: fn(v: Val) -> LispError!i64 {
-    match v {
-        .Int(n) => return n,
-        _ => return !.Type("expected a number"),
-    }
+as_int :: fn(v: Val) -> LispError!i64 => match v {
+    .Int(n) => n,
+    _ => !.Type("expected a number"),
 }
 
 as_pair :: fn(v: Val) -> ?^Cell => match v {
@@ -244,12 +241,12 @@ apply_prim :: fn(p: Prim, args: Val) -> LispError!Val needs Alloc {
     n := try list_len(args);
     match p {
         .Add => .Mul => {
-            acc: i64 = if p is .Add { 0 } else { 1 };
+            acc: i64 = if p is .Add => 0 else 1;
             try for a in elems(args) {
                 x := try as_int(a);
-                acc = if p is .Add { acc +? x or return !.Overflow } else { acc *? x or return !.Overflow }
+                acc = if p is .Add => acc +? x or return !.Overflow else acc *? x or return !.Overflow
             };
-            return Val.Int(acc)
+            Val.Int(acc)
         }
         .Sub => .Div => {
             if n is 0 { return !.Arity }
@@ -268,7 +265,7 @@ apply_prim :: fn(p: Prim, args: Val) -> LispError!Val needs Alloc {
                     acc = acc / x
                 }
             };
-            return Val.Int(acc)
+            Val.Int(acc)
         }
         .Lt => .NumEq => {
             if n is not 2 { return !.Arity }
@@ -280,7 +277,7 @@ apply_prim :: fn(p: Prim, args: Val) -> LispError!Val needs Alloc {
                 if idx is 0 { a = x } else { b = x }
                 idx += 1
             };
-            return Val.Bool(if p is .Lt { a < b } else { a is b })
+            Val.Bool(if p is .Lt => a < b else a is b)
         }
         .Car => .Cdr => .IsNull => .IsPair => .Not => {
             if n is not 1 { return !.Arity }
@@ -288,14 +285,14 @@ apply_prim :: fn(p: Prim, args: Val) -> LispError!Val needs Alloc {
                 .Pair(c) => c.car,
                 _ => Val.Nil,
             };
-            return match p {
+            match p {
                 .Car => match arg {
                     .Pair(c) => c.car,
-                    _ => return !.Type("car of a non-pair"),
+                    _ => !.Type("car of a non-pair"),
                 }
                 .Cdr => match arg {
                     .Pair(c) => c.cdr,
-                    _ => return !.Type("cdr of a non-pair"),
+                    _ => !.Type("cdr of a non-pair"),
                 }
                 .IsNull => Val.Bool(arg is .Nil),
                 .IsPair => Val.Bool(arg is .Pair(_)),
@@ -306,9 +303,9 @@ apply_prim :: fn(p: Prim, args: Val) -> LispError!Val needs Alloc {
             if n is not 2 { return !.Arity }
             c := as_pair(args) or return !.Arity;
             c2 := as_pair(c.cdr) or return !.Arity;
-            return try cons(c.car, c2.car)
+            try cons(c.car, c2.car)
         }
-        .List => return args,
+        .List => args,
     }
 }
 
@@ -321,7 +318,7 @@ eval_args :: fn(it: ^Interp, args: Val, env: ^Frame) -> LispError!Val needs Allo
         if t? := tail { t.cdr = Val.Pair(cell) } else { head = Val.Pair(cell) }
         tail = cell
     };
-    return head
+    head
 }
 
 // Binds parameters to arguments in a fresh frame whose parent is the closure's frame.

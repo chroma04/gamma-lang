@@ -24,7 +24,7 @@ read_name :: fn(s: string, p: ^usize) -> usize!string {
     while i < s.len and ascii.is_alpha(s[i]) { i += 1 }
     if i - start < 3 { return !start }
     p^ = i;
-    return s[start..i]
+    s[start..i]
 }
 
 // Decimal digits at `s[p^..]`, at least one and at most `max_digits` of them, with a
@@ -40,7 +40,7 @@ read_num :: fn(s: string, p: ^usize, max_digits: usize, max: u32) -> usize!u32 {
     if i is start { return !start }
     if v > max { return !start }
     p^ = i;
-    return v
+    v
 }
 
 // `[+-]hh[:mm[:ss]]` with the hour at most `max_hours`, as signed seconds.
@@ -62,7 +62,7 @@ read_hms :: fn(s: string, p: ^usize, max_hours: u32) -> usize!i32 {
         }
     }
     total := (h * 3600 + m * 60 + sec).to(i32);
-    return sign * total
+    sign * total
 }
 
 // One `Jn`, `n` or `Mm.w.d` with an optional `/time`.
@@ -96,7 +96,7 @@ read_spec :: fn(s: string, p: ^usize) -> usize!Spec {
         p^ += 1;
         sp.at = try read_hms(s, p, 167)
     }
-    return sp
+    sp
 }
 
 // Parses a whole POSIX TZ string. The abbreviations in the result point into `s`.
@@ -123,7 +123,7 @@ parse_rule :: fn(s: string) -> usize!Rule {
     p += 1;
     r.end = try read_spec(s, &p);
     if p < s.len { return !p }
-    return r
+    r
 }
 
 // The day (since 1970-01-01) that `sp` names in `year`.
@@ -140,7 +140,7 @@ spec_day :: fn(sp: Spec, year: i32) -> i64 {
     d := first + fmod(i64(sp.wday) - first_wday, 7) + (i64(sp.week) - 1) * 7;
     len := i64(time.days_in_month(year, sp.month));
     while d >= first + len { d -= 7 }
-    return d
+    d
 }
 
 // The offset the rule gives at Unix time `t`.
@@ -148,11 +148,11 @@ rule_offset :: fn(r: ^const Rule, t: i64) -> Offset {
     if not r.has_dst { return Offset(seconds: r.std_off, is_dst: false, abbreviation: r.std_abbr) }
     // Keep the year inside an `i32`.
     limit: i64 = 60_000_000_000_000_000;
-    tc := if t > limit { limit } else if t < -limit { -limit } else { t };
+    tc := if t > limit => limit else if t < -limit => -limit else t;
     year := time.civil_from_days(fdiv(tc + i64(r.std_off), 86400)).year;
     start := spec_day(r.start, year) * 86400 + i64(r.start.at) - i64(r.std_off);
     end := spec_day(r.end, year) * 86400 + i64(r.end.at) - i64(r.dst_off);
-    in_dst := if start < end { t >= start and t < end } else { t >= start or t < end };
+    in_dst := if start < end => t >= start and t < end else t >= start or t < end;
     if in_dst { return Offset(seconds: r.dst_off, is_dst: true, abbreviation: r.dst_abbr) }
-    return Offset(seconds: r.std_off, is_dst: false, abbreviation: r.std_abbr)
+    Offset(seconds: r.std_off, is_dst: false, abbreviation: r.std_abbr)
 }

@@ -12,7 +12,7 @@ push :: fn(T: type, const N: usize, r: ^Ring(T, N), x: T) -> bool {
     if r.count is N { return false }
     r.items[(r.head + r.count) % N] = x;
     r.count += 1;
-    return true
+    true
 }
 
 pop :: fn(T: type, const N: usize, r: ^Ring(T, N)) -> ?T {
@@ -20,7 +20,7 @@ pop :: fn(T: type, const N: usize, r: ^Ring(T, N)) -> ?T {
     v := r.items[r.head];
     r.head = (r.head + 1) % N;
     r.count -= 1;
-    return v
+    v
 }
 
 Pair :: struct(A, B: type) { a: A, b: B }

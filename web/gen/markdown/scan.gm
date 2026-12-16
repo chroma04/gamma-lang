@@ -20,7 +20,7 @@ is_ws :: fn(c: u8) -> bool => c in (' ', '\t', '\n', '\r', 0x0B, 0x0C)
 /// Whether the code point is Unicode whitespace (separator spaces and the ASCII ones).
 is_unicode_ws :: fn(cp: u32) -> bool {
     if cp < 0x80 { return is_ws(cp.wrap(u8)) }
-    return cp in (0xA0, 0x1680, 0x202F, 0x205F, 0x3000) or cp in 0x2000..=0x200A
+    cp in (0xA0, 0x1680, 0x202F, 0x205F, 0x3000) or cp in 0x2000..=0x200A
 }
 
 /// Whether the code point is punctuation or a symbol, which is what the emphasis rules
@@ -33,20 +33,20 @@ is_unicode_punct :: fn(cp: u32) -> bool {
     if cp in 0x20A0..=0x20CF or cp in 0x2100..=0x214F { return true }
     if cp in 0x2190..=0x2BFF { return true }
     if cp in 0x3001..=0x3003 or cp in 0x3008..=0x3020 { return true }
-    return cp in 0xFE30..=0xFE6F or cp in 0xFF01..=0xFF0F
+    cp in 0xFE30..=0xFE6F or cp in 0xFF01..=0xFF0F
 }
 
 /// The character that starts at byte `i` of `s`.
 char_at :: fn(s: string, i: usize) -> u32 {
     r := text.decode_rune(s[i..]) or return u32(s[i]);
-    return r.rune
+    r.rune
 }
 
 /// The character that ends just before byte `i` of `s`.
 char_before :: fn(s: string, i: usize) -> u32 {
     start := i - 1;
     while start > 0 and (s[start] & 0xC0) is 0x80 { start -= 1 }
-    return char_at(s, start)
+    char_at(s, start)
 }
 
 /// The named character references that are recognized; others are left as written.
@@ -131,7 +131,7 @@ match_entity :: fn(s: string, i: usize) -> ?Entity needs Alloc {
         }
         count := j - digits_start;
         if count is 0 or (hex and count > 6) or (not hex and count > 7) or s.get(j) is not ';' { return null }
-        cp := if value is 0 or value > 0x10FFFF or value in 0xD800..=0xDFFF { 0xFFFD } else { value };
+        cp := if value is 0 or value > 0x10FFFF or value in 0xD800..=0xDFFF => 0xFFFD else value;
         buf := list(u8);
         text.append_rune(&buf, cp);
         return Entity(text: buf.items, len: j + 1 - i)
@@ -151,13 +151,13 @@ match_entity :: fn(s: string, i: usize) -> ?Entity needs Alloc {
             return Entity(text: buf.items, len: j + 1 - i)
         }
     }
-    return null
+    null
 }
 
 hex_value :: fn(c: u8) -> u32 {
     if c in '0'..='9' { return u32(c - '0') }
     if c in 'a'..='f' { return u32(c - 'a') + 10 }
-    return u32(c - 'A') + 10
+    u32(c - 'A') + 10
 }
 
 /// `s` with backslash escapes and character references replaced by what they mean.
@@ -182,7 +182,7 @@ unescape_string :: fn(s: string) -> string needs Alloc {
             i += 1
         }
     }
-    return out.items
+    out.items
 }
 
 // ----- raw HTML -----
@@ -194,13 +194,13 @@ tag_name_end :: fn(s: string, i: usize) -> usize {
         j += 1;
         while j < s.len and (is_ascii_alnum(s[j]) or s[j] is '-') { j += 1 }
     }
-    return j
+    j
 }
 
 skip_ws :: fn(s: string, i: usize) -> usize {
     j := i;
     while j < s.len and is_ws(s[j]) { j += 1 }
-    return j
+    j
 }
 
 /// The length of the raw HTML (an open or closing tag, a comment, a processing
@@ -256,7 +256,7 @@ html_tag_len :: fn(s: string, i: usize) -> usize {
             v := skip_ws(rest, eq + 1);
             q := rest.get(v) or return 0;
             if q in ('"', '\'') {
-                close := find_from(rest, if q is '"' { "\"" } else { "'" }, v + 1) or return 0;
+                close := find_from(rest, if q is '"' => "\"" else "'", v + 1) or return 0;
                 j = close + 1
             } else {
                 k = v;
@@ -272,7 +272,7 @@ html_tag_len :: fn(s: string, i: usize) -> usize {
 find_from :: fn(s, needle: string, from: usize) -> ?usize {
     if from > s.len { return null }
     i := str.find(s[from..], needle) or return null;
-    return from + i
+    from + i
 }
 
 str :: import "std/str"
@@ -288,61 +288,57 @@ BLOCK_TAGS :: [62]string(
 )
 
 /// Whether the line `rest` (which starts with `<`) opens an HTML block of the given kind (1 to 7).
-html_block_start :: fn(rest: string, kind: u8) -> bool {
-    match kind {
-        1 => {
-            for name in ("script", "pre", "style", "textarea") {
-                if rest.len > name.len and starts_with_ignore_case(rest[1..], name) {
-                    after := rest.get(1 + name.len);
-                    if after is null or after in (' ', '\t', '>') { return true }
-                }
+html_block_start :: fn(rest: string, kind: u8) -> bool => match kind {
+    1 => {
+        for name in ("script", "pre", "style", "textarea") {
+            if rest.len > name.len and starts_with_ignore_case(rest[1..], name) {
+                after := rest.get(1 + name.len);
+                if after is null or after in (' ', '\t', '>') { return true }
             }
-            return false
         }
-        2 => return rest.starts_with("<!--"),
-        3 => return rest.starts_with("<?"),
-        4 => return rest.starts_with("<!") and rest.len > 2 and is_ascii_alpha(rest[2]),
-        5 => return rest.starts_with("<![CDATA["),
-        6 => {
-            start: usize = 1;
-            if rest.get(1) is '/' { start = 2 }
-            end := tag_name_end(rest, start);
-            name := rest[start..end];
-            if name.len is 0 { return false }
-            found := false;
-            for tag in BLOCK_TAGS {
-                if str.eq_ignore_case(tag, name) { found = true }
-            }
-            if not found { return false }
-            after := rest.get(end);
-            return after is null or after in (' ', '\t', '>') or rest[end..].starts_with("/>")
+        false
+    }
+    2 => rest.starts_with("<!--"),
+    3 => rest.starts_with("<?"),
+    4 => rest.starts_with("<!") and rest.len > 2 and is_ascii_alpha(rest[2]),
+    5 => rest.starts_with("<![CDATA["),
+    6 => {
+        start: usize = 1;
+        if rest.get(1) is '/' { start = 2 }
+        end := tag_name_end(rest, start);
+        name := rest[start..end];
+        if name.len is 0 { return false }
+        found := false;
+        for tag in BLOCK_TAGS {
+            if str.eq_ignore_case(tag, name) { found = true }
         }
-        _ => {
-            n := html_tag_len(rest, 0);
-            if n is 0 { return false }
-            if rest.starts_with("<!") or rest.starts_with("<?") { return false }
-            return str.trim(rest[n..]).len is 0
-        }
+        if not found { return false }
+        after := rest.get(end);
+        after is null or after in (' ', '\t', '>') or rest[end..].starts_with("/>")
+    }
+    _ => {
+        n := html_tag_len(rest, 0);
+        if n is 0 { return false }
+        if rest.starts_with("<!") or rest.starts_with("<?") { return false }
+        str.trim(rest[n..]).len is 0
     }
 }
 
 starts_with_ignore_case :: fn(s, prefix: string) -> bool {
     if s.len < prefix.len { return false }
-    return str.eq_ignore_case(s[0..prefix.len], prefix)
+    str.eq_ignore_case(s[0..prefix.len], prefix)
 }
 
 /// Whether the line contains the end condition of an HTML block of the given kind (1 to 5).
-html_block_end :: fn(line: string, kind: u8) -> bool {
-    match kind {
-        1 => {
-            for tag in ("</script>", "</pre>", "</style>", "</textarea>") {
-                if str.find_ignore_case(line, tag) is not null { return true }
-            }
-            return false
+html_block_end :: fn(line: string, kind: u8) -> bool => match kind {
+    1 => {
+        for tag in ("</script>", "</pre>", "</style>", "</textarea>") {
+            if str.find_ignore_case(line, tag) is not null { return true }
         }
-        2 => return str.contains(line, "-->"),
-        3 => return str.contains(line, "?>"),
-        4 => return str.contains(line, ">"),
-        _ => return str.contains(line, "]]>"),
+        false
     }
+    2 => str.contains(line, "-->"),
+    3 => str.contains(line, "?>"),
+    4 => str.contains(line, ">"),
+    _ => str.contains(line, "]]>"),
 }

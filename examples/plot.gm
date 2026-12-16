@@ -28,7 +28,7 @@ str :: import "std/str"
 COLORS :: [_]image.Color(image.rgb(200, 40, 40), image.rgb(30, 90, 200), image.rgb(30, 150, 60), image.rgb(220, 140, 0), image.rgb(130, 50, 170))
 COLOR_NAMES :: [_]string("red", "blue", "green", "orange", "purple")
 GRID :: image.rgba(0, 0, 0, 40)
-MARGIN :: i64(20)
+MARGIN: i64 : 20
 
 /// The columns of the CSV text: names and values, column by column.
 Table :: struct {
@@ -70,7 +70,7 @@ read_table :: fn(text: string) -> ReadError!Table needs Alloc {
         line += 1
     }
     if t.columns.len < 2 or t.columns[0].len < 2 { return !.TooLittle }
-    return t
+    t
 }
 
 /// An axis: its range and the step of its grid lines.
@@ -83,11 +83,11 @@ Axis :: struct {
 /// An axis covering `lo`..`hi` with about five grid steps of 1, 2 or 5 times a power of
 /// ten, its ends on grid lines.
 axis :: fn(lo, hi: f64) -> Axis {
-    span := if hi > lo { hi - lo } else { 1.0 };
+    span := if hi > lo => hi - lo else 1.0;
     raw := span / 5.0;
     p := math.pow(10.0, math.floor(math.log10(raw)));
-    step := if raw / p < 1.5 { p } else if raw / p < 3.5 { 2.0 * p } else if raw / p < 7.5 { 5.0 * p } else { 10.0 * p };
-    return Axis(lo: math.floor(lo / step) * step, hi: math.ceil(hi / step) * step, step: step)
+    step := if raw / p < 1.5 => p else if raw / p < 3.5 => 2.0 * p else if raw / p < 7.5 => 5.0 * p else 10.0 * p;
+    Axis(lo: math.floor(lo / step) * step, hi: math.ceil(hi / step) * step, step: step)
 }
 
 /// Draws the chart of the table into a new image.
@@ -121,7 +121,7 @@ draw :: fn(t: ^const Table, width, height: usize) -> image.Error!image.Image nee
         for i in 1..ys.len { img.line(px(xs[i - 1]), py(ys[i - 1]), px(xs[i]), py(ys[i]), color) }
         for i in 0..ys.len { img.fill_circle(px(xs[i]), py(ys[i]), 2, color) }
     }
-    return img
+    img
 }
 
 /// The legend: each series' color, and the grid of each axis.
@@ -203,7 +203,7 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
             return 1
         }
     }
-    return 0
+    0
 }
 
 test "axes end on round values" {

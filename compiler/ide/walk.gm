@@ -74,7 +74,7 @@ effect_lit :: fn(s: ^const sema.Sema, d: usize) -> ?^ast.EffectLit {
     decl := &s.l.decls[d];
     .Binding(b) := decl.item.kind else return null;
     .Effect(lit) := b.init.kind else return null;
-    return lit
+    lit
 }
 
 /// The key of a declaration reference in the tables of a walk.
@@ -117,7 +117,7 @@ walker :: fn(s: ^sema.Sema, facts: ^const Facts, idx: ^IdeIndex, module: usize) 
             }
         }
     }
-    return w
+    w
 }
 
 // --- scopes ---
@@ -141,7 +141,7 @@ lookup_local :: fn(w: ^Walker, name: string) -> ?Span {
             if names[j].name is name { return names[j].span }
         }
     }
-    return null
+    null
 }
 
 /// Registers `h` for the declared name at `span`, unless it has text already.
@@ -174,13 +174,11 @@ add_ref :: fn(w: ^Walker, from, to: Span) needs Alloc {
 }
 
 /// The span of the name that declaration `d` declares.
-decl_name_span :: fn(w: ^Walker, d: DeclRef) -> Span {
-    match d {
-        .Decl(x) => return w.s.l.decls[x].name.span,
-        .Op(x, i) => {
-            if lit? := effect_lit(w.s, x) { return lit.ops[i].name.span }
-            return source.DUMMY
-        }
+decl_name_span :: fn(w: ^Walker, d: DeclRef) -> Span => match d {
+    .Decl(x) => w.s.l.decls[x].name.span,
+    .Op(x, i) => {
+        if lit? := effect_lit(w.s, x) { return lit.ops[i].name.span }
+        source.DUMMY
     }
 }
 
@@ -230,7 +228,7 @@ note_receiver :: fn(w: ^Walker, span: Span, d: DeclRef) needs Alloc {
 lookup_decl :: fn(w: ^Walker, name: string) -> ?DeclRef needs Alloc {
     if d? := w.s.lookup_module_name(w.module, name) { return DeclRef.Decl(d) }
     if name is "yield" { return w.yield_ref }
-    return null
+    null
 }
 
 /// Resolves the name `id`, used as a value or a type.
@@ -245,31 +243,31 @@ name_use :: fn(w: ^Walker, id: ast.Ident) needs Alloc {
 /// What `e`, written before a `.`, denotes.
 classify :: fn(w: ^Walker, e: ^const ast.Expr) -> Base needs Alloc {
     match e.kind {
-        .Paren(inner) => return w.classify(inner),
+        .Paren(inner) => w.classify(inner),
         .Ident(id) => {
             if w.lookup_local(id.name) is not null { return Base.Value }
             if d? := w.lookup_decl(id.name) { return w.base_of(d) }
-            return Base.Value
+            Base.Value
         }
         .Field(base, name) => {
             if .Module(m) := w.classify(base) {
                 if d? := w.s.l.lookup(m, name.name) { return w.base_of(DeclRef.Decl(d)) }
             }
-            return Base.Value
+            Base.Value
         }
         // `List(i32).new()`: a generic type applied to arguments.
         .Call(callee, _, _) => {
             if .Type(d) := w.classify(callee) { return Base.Type(d) }
-            return Base.Value
+            Base.Value
         }
-        _ => return Base.Value,
+        _ => Base.Value,
     }
 }
 
 base_of :: fn(w: ^Walker, d: DeclRef) -> Base needs Alloc {
     .Decl(x) := d else return Base.Value;
     v := decl_done(w.s, x) or return Base.Value;
-    return match v {
+    match v {
         .Module(m) => Base.Module(m),
         .Type(_) => .GenericType(_) => Base.Type(x),
         .Effect(_) => Base.Effect(x),
@@ -660,25 +658,23 @@ pattern :: fn(w: ^Walker, p: ^const ast.Pattern, ty: ?Ty, from: u32) needs Alloc
 }
 
 /// The type that the pattern path `path` names, when it names one.
-path_type :: fn(w: ^Walker, path: ^const ast.Expr) -> ?Ty needs Alloc {
-    match path.kind {
-        .Ident(id) => {
-            if w.lookup_local(id.name) is not null { return null }
-            d := w.lookup_decl(id.name) or return null;
-            .Decl(x) := d else return null;
-            v := decl_done(w.s, x) or return null;
-            if .Type(t) := v { return t }
-            return null
-        }
-        .Field(base, _) => {
-            if .Type(d) := w.classify(base) {
-                v := decl_done(w.s, d) or return null;
-                if .Type(t) := v { return t }
-            }
-            return null
-        }
-        _ => return null,
+path_type :: fn(w: ^Walker, path: ^const ast.Expr) -> ?Ty needs Alloc => match path.kind {
+    .Ident(id) => {
+        if w.lookup_local(id.name) is not null { return null }
+        d := w.lookup_decl(id.name) or return null;
+        .Decl(x) := d else return null;
+        v := decl_done(w.s, x) or return null;
+        if .Type(t) := v { return t }
+        null
     }
+    .Field(base, _) => {
+        if .Type(d) := w.classify(base) {
+            v := decl_done(w.s, d) or return null;
+            if .Type(t) := v { return t }
+        }
+        null
+    }
+    _ => null,
 }
 
 variant_payload :: fn(w: ^Walker, ty: Ty, name: string) -> ?Ty {
@@ -695,5 +691,5 @@ variant_payload :: fn(w: ^Walker, ty: Ty, name: string) -> ?Ty {
     for v in variants {
         if v.name is name { return v.payload }
     }
-    return null
+    null
 }

@@ -66,7 +66,7 @@ is_prime :: fn(n: i64) -> bool {
         if n % d is 0 { return false }
         d += 1
     }
-    return true
+    true
 }
 
 primes :: fn() needs Yield(i64) + Out {
@@ -249,7 +249,7 @@ lockstep_demo :: fn() needs Out {
                 return 3
             }
         }
-        return 0
+        0
     });
     print("  {} pairs\n", n);
 
@@ -264,7 +264,7 @@ lockstep_demo :: fn() needs Out {
                 return 3
             }
         }
-        return 0
+        0
     });
 
     print("-- merge of the multiples of 3 and of 5 below 40, without duplicates\n");
@@ -285,7 +285,7 @@ lockstep_demo :: fn() needs Out {
             print(" {}", b);
             return 2
         }
-        return 0
+        0
     });
     print("\n")
 }

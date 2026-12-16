@@ -6,7 +6,7 @@ if_expr :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) needs Alloc {
         for part in br.cond.parts {
             if .Expr(x) := part {
                 if .Bool(v) := x.kind {
-                    msg := if v { "this condition is always true" } else { "this condition is always false: the branch never runs" };
+                    msg := if v => "this condition is always true" else "this condition is always false: the branch never runs";
                     d := lint_diag(x.span, "constant-condition", msg);
                     d.add_note("for a condition known at compile time, `when` leaves the other branch unchecked");
                     w.push(d)
@@ -24,7 +24,7 @@ if_expr :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) needs Alloc {
             }
         }
     }
-    w.needless_bool(e, i);
+    if not w.needless_bool(e, i) and not w.prefer_or_and(e, i) { w.arrow_if(e, i) }
     w.empty_branches(i);
     w.collapsible_else(i);
     w.identical_branches(i)
@@ -40,48 +40,49 @@ shape :: fn(b: ^const ast.Block) -> ?Shape {
     if b.stmts.len is not 1 { return null }
     .Expr(x) := b.stmts[0].kind else return null;
     match x.kind {
-        .Bool(v) => return Shape.Value(v),
+        .Bool(v) => Shape.Value(v),
         .Return(r) => {
             v := r or return null;
             .Bool(b2) := v.kind else return null;
-            return Shape.Return(b2)
+            Shape.Return(b2)
         }
-        _ => return null,
+        _ => null,
     }
 }
 
-/// `if c { true } else { false }` is `c`.
-needless_bool :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) needs Alloc {
-    if i.branches.len is not 1 { return }
-    els := i.else_ or return;
-    .Block(els_block) := els else return;
+/// `if c { true } else { false }` is `c`. Reports whether it found one.
+needless_bool :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) -> bool needs Alloc {
+    if i.branches.len is not 1 { return false }
+    els := i.else_ or return false;
+    .Block(els_block) := els else return false;
     br := &i.branches[0];
-    if br.cond.parts.len is not 1 { return }
-    .Expr(c) := br.cond.parts[0] else return;
+    if br.cond.parts.len is not 1 { return false }
+    .Expr(c) := br.cond.parts[0] else return false;
     prefix := "";
     negate := false;
-    a := shape(&br.block) or return;
-    b := shape(&els_block) or return;
+    a := shape(&br.block) or return false;
+    b := shape(&els_block) or return false;
     match a {
         .Value(x) => {
-            .Value(y) := b else return;
-            if x is y { return }
+            .Value(y) := b else return false;
+            if x is y { return false }
             negate = not x
         }
         .Return(x) => {
-            .Return(y) := b else return;
-            if x is y { return }
+            .Return(y) := b else return false;
+            if x is y { return false }
             prefix = "return ";
             negate = not x
         }
     }
-    if w.has_comment(br.block.span) or w.has_comment(els_block.span) { return }
+    if w.has_comment(br.block.span) or w.has_comment(els_block.span) { return false }
     t := w.text(c.span);
-    value := if negate { w.negation(c) } else { t };
-    msg := if negate { "this `if` gives the negation of its condition" } else { "this `if` gives the value of its condition" };
+    value := if negate => w.negation(c) else t;
+    msg := if negate => "this `if` gives the negation of its condition" else "this `if` gives the value of its condition";
     d := lint_diag(e.span, "needless-bool", msg);
     d.add_fix(str.format("replace the `if` with `{}{}`", prefix, value), e.span, str.format("{}{}", prefix, value));
-    w.push(d)
+    w.push(d);
+    true
 }
 
 /// `not c`, written with `is not` or `not in` when `c` is an `is` or `in` test.
@@ -96,7 +97,7 @@ negation :: fn(w: ^const Walk, c: ^const ast.Expr) -> string needs Alloc {
         };
         if f? := flipped { return str.format("{} {} {}", w.text(lhs.span), ast.binop_text(f), w.text(rhs.span)) }
     }
-    return str.format("not {}", paren_unless_simple(c, w.text(c.span), true))
+    str.format("not {}", paren_unless_simple(c, w.text(c.span), true))
 }
 
 empty_branches :: fn(w: ^Walk, i: ^const ast.IfExpr) needs Alloc {
@@ -143,7 +144,7 @@ blank :: fn(t: string) -> bool {
     for c in t {
         if not ascii.is_space(c) and c is not '{' and c is not '}' { return false }
     }
-    return true
+    true
 }
 
 identical_branches :: fn(w: ^Walk, i: ^const ast.IfExpr) needs Alloc {
@@ -167,7 +168,7 @@ normalize_space :: fn(s: string) -> string needs Alloc {
         if out.len > 0 { out.push(' ') }
         out.extend(word)
     }
-    return out.items
+    out.items
 }
 
 /// Reports parentheses around the whole of `e` where none are needed. `head`: `e`
@@ -198,5 +199,5 @@ indent_of :: fn(w: ^const Walk, span: source.Span) -> usize {
     while start > 0 and src[start - 1] is not '\n' { start -= 1 }
     n: usize = 0;
     while start + n < src.len and src[start + n] in (' ', '\t') { n += 1 }
-    return n
+    n
 }

@@ -7,7 +7,7 @@ Lcg :: struct { state: u64 }
 
 next :: fn(g: ^Lcg) -> u32 {
     g.state = (g.state * 1103515245 + 12345) % 2147483648;
-    return (g.state / 256).sat(u32)
+    (g.state / 256).sat(u32)
 }
 
 Item :: struct { key: u32, seq: u32 }
@@ -31,7 +31,7 @@ check_select :: fn(n: usize, modulus: u32, seed: u64) -> bool needs Alloc {
             if xs[i] < xs[k] { return false }
         }
     }
-    return true
+    true
 }
 
 main :: fn() needs Out + Alloc {

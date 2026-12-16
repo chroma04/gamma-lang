@@ -21,7 +21,7 @@ track_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
     t.peak = t.peak.max(t.live);
     t.allocs += 1;
     t.biggest = t.biggest.max(size);
-    return p
+    p
 }
 
 track_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool => false
@@ -68,7 +68,7 @@ bump_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
         return null
     }
     b.used = start + size;
-    return b.buf[start..].ptr
+    b.buf[start..].ptr
 }
 
 bump_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool => false
@@ -87,7 +87,7 @@ Matrix :: struct { rows, cols: usize, cells: []i64 }
 
 make_matrix :: fn(rows, cols: usize) -> Matrix needs Alloc {
     cells := make_fill(T: i64, rows * cols, 0);
-    return Matrix(rows: rows, cols: cols, cells: cells)
+    Matrix(rows: rows, cols: cols, cells: cells)
 }
 
 free_matrix :: fn(m: Matrix) needs Alloc { free(m.cells) }
@@ -101,7 +101,7 @@ two_matrices :: fn(n: usize) -> i64 needs Alloc {
     total: i64 = 0;
     for x in a.cells { total += x }
     for x in b.cells { total += x }
-    return total
+    total
 }
 
 main :: fn() needs Out + Alloc {

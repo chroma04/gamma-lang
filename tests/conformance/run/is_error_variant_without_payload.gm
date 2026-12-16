@@ -12,7 +12,7 @@ parse :: fn(s: string) -> ParseError!u32 {
         if c not in '0'..='9' { return !.BadDigit(i) }
         n = n * 10 + u32(c - '0')
     }
-    return n
+    n
 }
 
 main :: fn() needs Out {

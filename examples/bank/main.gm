@@ -34,9 +34,7 @@ ParseError :: enum {
     BadAmount(string),
 }
 
-amount_of :: fn(s: string) -> ParseError!i64 {
-    return str.parse_int(i64, s) or !.BadAmount(s)
-}
+amount_of :: fn(s: string) -> ParseError!i64 => str.parse_int(i64, s) or !.BadAmount(s)
 
 // Splits a line into words with `str.fields`; no allocation is needed for at most four.
 parse :: fn(line: string) -> ParseError!Command {
@@ -50,17 +48,17 @@ parse :: fn(line: string) -> ParseError!Command {
     match w[0] {
         "deposit" => {
             if n is not 3 { return !.WrongArguments(w[0]) }
-            return Command.Deposit(account: w[1], amount: try amount_of(w[2]))
+            Command.Deposit(account: w[1], amount: try amount_of(w[2]))
         }
         "withdraw" => {
             if n is not 3 { return !.WrongArguments(w[0]) }
-            return Command.Withdraw(account: w[1], amount: try amount_of(w[2]))
+            Command.Withdraw(account: w[1], amount: try amount_of(w[2]))
         }
         "transfer" => {
             if n is not 4 { return !.WrongArguments(w[0]) }
-            return Command.Transfer(from: w[1], to: w[2], amount: try amount_of(w[3]))
+            Command.Transfer(from: w[1], to: w[2], amount: try amount_of(w[3]))
         }
-        _ => return !.UnknownCommand(w[0]),
+        _ => !.UnknownCommand(w[0]),
     }
 }
 
@@ -70,7 +68,6 @@ apply :: fn(l: ^ledger.Ledger, c: Command) -> ledger.LedgerError!() needs Alloc 
         .Withdraw(w) => try ledger.withdraw(l, w.account, w.amount),
         .Transfer(t) => try ledger.transfer(l, t.from, t.to, t.amount),
     }
-    return
 }
 
 describe :: fn(e: ledger.LedgerError) needs Out {
@@ -124,8 +121,7 @@ main :: fn() -> IoError!() needs In + Out + Alloc {
     all.items.sort_by(fn(a, b: ^const ledger.Account) -> bool => a.name < b.name);
     print("\nbalances in cents ({} accounts):\n", ledger.count(&l));
     for a in all { print("  {:<8}{:>8}\n", a.name, a.balance) }
-    print("{} transactions failed\n", failed);
-    return
+    print("{} transactions failed\n", failed)
 }
 
 test "parse recognises the three commands" {

@@ -23,7 +23,7 @@ compute :: fn(job: ^Job) needs Log + Alloc {
         if v % 7 is 0 { Log.log(v) }
     }
     t: u64 = 0;
-    for v in l.items { t += u64(v) }
+    for v in l { t += u64(v) }
     job.result = t
 }
 

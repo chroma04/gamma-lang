@@ -51,7 +51,6 @@ store :: fn(m: ^matches.Matches, o: ^const spec.Opt, text: string) -> Error!() n
         }
         .Flag => .Count => {}
     }
-    return ()
 }
 
 is_valued :: fn(o: ^const spec.Opt) -> bool => match o.kind {
@@ -60,27 +59,25 @@ is_valued :: fn(o: ^const spec.Opt) -> bool => match o.kind {
 }
 
 /// Applies one option occurrence; returns the index of the next unread argument.
-take :: fn(m: ^matches.Matches, o: ^const spec.Opt, attached: ?string, args: []const string, next: usize) -> Error!usize needs Alloc {
-    match o.kind {
-        .Flag => {
-            if attached is not null { return !.NoValueAllowed(o.name) }
-            m.set(o.name, .Flag(true));
+take :: fn(m: ^matches.Matches, o: ^const spec.Opt, attached: ?string, args: []const string, next: usize) -> Error!usize needs Alloc => match o.kind {
+    .Flag => {
+        if attached is not null { return !.NoValueAllowed(o.name) }
+        m.set(o.name, .Flag(true));
+        next
+    }
+    .Count => {
+        if attached is not null { return !.NoValueAllowed(o.name) }
+        m.set(o.name, .Count(m.count(o.name) + 1));
+        next
+    }
+    _ => {
+        if v? := attached {
+            try store(m, o, v);
             return next
         }
-        .Count => {
-            if attached is not null { return !.NoValueAllowed(o.name) }
-            m.set(o.name, .Count(m.count(o.name) + 1));
-            return next
-        }
-        _ => {
-            if v? := attached {
-                try store(m, o, v);
-                return next
-            }
-            if next >= args.len { return !.MissingValue(o.name) }
-            try store(m, o, args[next]);
-            return next + 1
-        }
+        if next >= args.len { return !.MissingValue(o.name) }
+        try store(m, o, args[next]);
+        next + 1
     }
 }
 
@@ -109,7 +106,6 @@ finish :: fn(sp: ^const spec.Spec, m: ^matches.Matches) -> Error!() needs Alloc 
     if not open_ended and n > ps.len {
         return !.Extra(m.positional(ps.len) or "?")
     }
-    return ()
 }
 
 /// Parses `args` (without the program name) against `sp`.
@@ -155,7 +151,7 @@ pub parse :: fn(sp: ^const spec.Spec, args: []const string) -> Error!matches.Mat
         }
     }
     try finish(sp, &m);
-    return m
+    m
 }
 
 /// Parses the process arguments, as the `Env` effect supplies them.

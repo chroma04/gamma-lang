@@ -40,7 +40,7 @@ take :: fn(want: usize, limit: i64) -> i64 needs Out {
     }) on stack[..] {
         fib(limit)
     }
-    return sum
+    sum
 }
 
 Parked :: struct { k: ?cont(()), value: i64 }
@@ -83,7 +83,7 @@ guarded :: fn() -> i32 needs Out {
         }
     }
     print("  total {} code {}\n", total, code);
-    return code
+    code
 }
 
 main :: fn() needs Out {

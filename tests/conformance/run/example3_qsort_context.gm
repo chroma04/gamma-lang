@@ -28,8 +28,8 @@ by_key :: fn(a, b, ctx: rawptr) -> c.c_int needs Sys {
     sc := ctx.cast(^const SortCtx);
     x := sc.keys[a.cast(^const u32)^.to(usize)];
     y := sc.keys[b.cast(^const u32)^.to(usize)];
-    r: c.c_int = if x < y { -1 } else if x > y { 1 } else { 0 };
-    return if sc.desc { -r } else { r }
+    r: c.c_int = if x < y => -1 else if x > y => 1 else 0;
+    if sc.desc => -r else r
 }
 
 // The comparator with the context first, as BSD and macOS pass it.

@@ -20,13 +20,13 @@ deposit :: fn(a: Acct, slot: usize, amount: i64) -> Acct {
     r.balance[slot] += amount;
     r.history[(r.ops % 6).to(usize)] = amount.to(i32);
     r.ops += 1;
-    return r
+    r
 }
 
 total :: fn(a: Acct) -> i64 {
     t: i64 = 0;
     for b in a.balance { t += b }
-    return t
+    t
 }
 
 Job :: struct { sh: ^Shared, who: u32, rounds: u32 }
@@ -59,7 +59,7 @@ ring_push :: fn(r: ^Ring, m: Msg) -> bool needs Sys {
     if r.count is 8 { return false }
     r.buf[(r.head + r.count) % 8] = m;
     r.count += 1;
-    return true
+    true
 }
 
 ring_pop :: fn(r: ^Ring) -> ?Msg needs Sys {
@@ -69,19 +69,19 @@ ring_pop :: fn(r: ^Ring) -> ?Msg needs Sys {
     m := r.buf[r.head];
     r.head = (r.head + 1) % 8;
     r.count -= 1;
-    return m
+    m
 }
 
 make_msg :: fn(seq: u32) -> Msg {
     m := Msg(seq: seq, payload: [10]u32(..seq), stamp: u64(seq) * 1_000_003);
     for i in 0..10 { m.payload[i] += i.to(u32) }
-    return m
+    m
 }
 
 fold :: fn(acc: u64, m: Msg) -> u64 {
     s: u64 = 0;
     for p in m.payload { s += u64(p) }
-    return acc *% 31 +% s +% m.stamp +% u64(m.seq)
+    acc *% 31 +% s +% m.stamp +% u64(m.seq)
 }
 
 PC :: struct { ring: Ring, produced: u32, result: u64, got: u32 }

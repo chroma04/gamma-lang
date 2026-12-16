@@ -7,7 +7,7 @@ first_n :: fn(T: type, xs: []const T, n: usize, out: []T) -> usize {
         out[k] = x;
         k += 1
     }
-    return k
+    k
 }
 
 last_index_where :: fn(T: type, xs: []const T, pred: fn(T) -> bool) -> ?usize {
@@ -17,7 +17,7 @@ last_index_where :: fn(T: type, xs: []const T, pred: fn(T) -> bool) -> ?usize {
         if pred(xs[i]) { found = i }
         i += 1
     }
-    return found
+    found
 }
 
 Acc :: struct(T: type) {

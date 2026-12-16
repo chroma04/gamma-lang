@@ -8,7 +8,7 @@ cx :: import "std/complex"
 NZ :: (0x8000_0000_0000_0000u64).bits(f64)
 inf :: math.inf
 nan :: math.nan
-huge :: f64(1.7976931348623157e308)
+huge: f64 : 1.7976931348623157e308
 
 c :: fn(re, im: f64) -> cx.Complex(f64) => cx.Complex(f64)(re: re, im: im)
 

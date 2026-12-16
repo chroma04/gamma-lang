@@ -142,9 +142,9 @@ Statements are separated by `;` as in C, but a statement that ends with a block'
 ```gamma
 main :: fn() -> u8 needs Out + Env {
     args := Env.args();                      // like argv: args[0] is the program
-    name := if args.len > 1 { args[1] } else { "world" };
+    name := if args.len > 1 => args[1] else "world";
     print("hello, {} ({} arguments)\n", name, args.len - 1);
-    return 0
+    0
 }
 ```
 
@@ -343,7 +343,7 @@ find :: fn(xs: []const i32, target: i32) -> ?usize {
     for i, x in enumerate(xs) {
         if x is target { return i }
     }
-    return null
+    null
 }
 
 main :: fn() needs Out {
@@ -418,15 +418,14 @@ make_pair :: fn(n: usize) -> Pair needs Alloc {
     a := make(u8, n);
     errdefer free(a);               // only if we fail after this point
     b := make(u8, n);
-    return Pair(a: a, b: b)
+    Pair(a: a, b: b)
 }
 
 main :: fn() needs Alloc + Out {
     p := make_pair(16);
     defer free(p.a);
     defer free(p.b);
-    print("{} {}\n", p.a.len, p.b.len);
-    return
+    print("{} {}\n", p.a.len, p.b.len)
 }
 ```
 
@@ -465,7 +464,7 @@ sum_list :: fn(head: ?^const Node) -> i32 {
         total += n.value;
         cur = n.next
     }
-    return total
+    total
 }
 
 swap :: fn(a, b: ^i32) {
@@ -522,7 +521,7 @@ long sum(const int *p, size_t n) {
 sum :: fn(xs: []const i32) -> i64 {
     total: i64 = 0;
     for x in xs { total += x }          // += widens a smaller right-hand side
-    return total
+    total
 }
 
 main :: fn() needs Out {
@@ -553,7 +552,7 @@ In a Fast build an out-of-bounds index is undefined behavior again, as in C, bec
 checksum :: fn(p: [^]const u8, n: usize) -> u32 {
     total: u32 = 0;
     for b in p[0..n] { total = total +% u32(b) }     // checked from here on
-    return total
+    total
 }
 
 main :: fn() needs Out {
@@ -732,7 +731,7 @@ parse_port :: fn(s: string) -> ParseError!u16 {
         if c not in '0'..='9' { return !.BadDigit(i) }
         n = n *? 10 +? u16(c - '0') or return !.TooBig
     }
-    return n
+    n
 }
 
 main :: fn() needs Out {
@@ -770,19 +769,18 @@ digits :: fn(s: string) -> ParseError!usize {
     for i, c in enumerate(s) {
         if c not in '0'..='9' { return !.BadDigit(i) }
     }
-    return s.len
+    s.len
 }
 
 count_digits :: fn(text: ?string) -> ConfigError!usize {
     s := text or return !.Missing;
-    return try digits(s)               // a ParseError becomes ConfigError.Parse
+    try digits(s)                      // a ParseError becomes ConfigError.Parse
 }
 
 main :: fn() -> ConfigError!() needs Out {
     print("{}\n", try count_digits("8080"));
     print("{}\n", count_digits(null));
-    print("{}\n", count_digits("80x"));
-    return
+    print("{}\n", count_digits("80x"))
 }
 ```
 
@@ -825,8 +823,7 @@ demo :: fn() needs Alloc + Out {
     defer names.deinit();
     names.push("ada");
     names.push("grace");
-    print("{} {} {} {}\n", p.x, buf.len, names.len, names.items);
-    return
+    print("{} {} {} {}\n", p.x, buf.len, names.len, names.items)
 }
 
 main :: fn() needs Alloc + Out {
@@ -917,7 +914,7 @@ connect :: fn(host: string) -> bool needs Log {
         return false
     }
     Log.log(.Debug, "connected");
-    return true
+    true
 }
 
 main :: fn() needs Out {
@@ -962,14 +959,14 @@ Abort :: effect {
 
 digit :: fn(c: u8) -> u32 needs Abort {
     if c not in '0'..='9' { Abort.abort(1) }
-    return u32(c - '0')
+    u32(c - '0')
 }
 
 total :: fn(s: string) -> u32 needs Abort + Out {
     defer print("cleanup\n");
     sum := 0u32;
     for c in bytes(s) { sum += digit(c) }
-    return sum
+    sum
 }
 
 main :: fn() needs Out {
@@ -1058,13 +1055,13 @@ crc_table :: fn(poly: u32) -> [256]u32 {
         c := n;
         k: u32 = 0;
         while k < 8 {
-            c = if c & 1 is 1 { (c >> 1) ~ poly } else { c >> 1 };
+            c = if c & 1 is 1 => (c >> 1) ~ poly else c >> 1;
             k += 1
         }
         table[n] = c;
         n += 1
     }
-    return table
+    table
 }
 
 CRC_TABLE :: crc_table(0xEDB88320)        // computed by the compiler
@@ -1074,7 +1071,7 @@ crc32 :: fn(data: string) -> u32 {
     for b in bytes(data) {
         crc = (crc >> 8) ~ CRC_TABLE[(crc ~ u32(b)) & 0xFF]
     }
-    return crc ~ 0xFFFFFFFF
+    crc ~ 0xFFFFFFFF
 }
 
 when @target.ptr_bits is 64 {
@@ -1155,7 +1152,7 @@ compare_i32 :: fn(a, b: rawptr) -> c.c_int {
     y := b.cast(^const i32)^;
     if x < y { return -1 }
     if x > y { return 1 }
-    return 0
+    0
 }
 
 main :: fn() needs Out + Sys {
@@ -1186,7 +1183,7 @@ The pieces you know from C appear in a more explicit form. A `c"..."` literal is
 checksum :: fn(data: [^]const u8, len: usize) -> u32 {
     sum: u32 = 0;
     for b in data[0..len] { sum = sum +% u32(b) }
-    return sum
+    sum
 }
 
 main :: fn() needs Out {
@@ -1280,7 +1277,7 @@ parse_port :: fn(s: string) -> ParseError!u16 {
         if c not in '0'..='9' { return !.BadDigit(i) }
         n = n *? 10 +? u16(c - '0') or return !.TooBig
     }
-    return n
+    n
 }
 
 test "parse accepts digits" {

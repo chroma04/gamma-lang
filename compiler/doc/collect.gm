@@ -80,7 +80,7 @@ missing :: fn(m: ^const Module) -> []string needs Alloc {
             out.push(str.format("{}: warning: public {} `{}` has no doc comment", d.location, NAMES[d.kind].noun, d.name))
         }
     }
-    return out.items
+    out.items
 }
 
 /// Why a module could not be read: the text to print.
@@ -114,7 +114,7 @@ load_module :: fn(files: []const string, name, path: string) -> Failure!Module n
         };
         try r.read_file(f, src)
     }
-    return r.module_of(name, path)
+    r.module_of(name, path)
 }
 
 /// Reads the file `path`, whose text is `src`, as the next file of the module.
@@ -128,12 +128,11 @@ read_file :: fn(r: ^Reader, path, src: string) -> Failure!() needs Alloc {
     lexed := syntax.lex(id, src, &r.diags);
     tree := parse.parse_file(id, &lexed, &r.next_id, &r.diags);
     if r.diags.has_errors() { return !Failure(message: render_diagnostics(&r.sm, &r.diags)) }
-    first := if tree.items.len > 0 { usize(tree.items[0].span.lo) } else { src.len };
+    first := if tree.items.len > 0 => usize(tree.items[0].span.lo) else src.len;
     doc := module_doc(src[0..first]);
     if doc.len > 0 { r.docs.push(doc) }
     cx := Cx(src: src, path: path, sm: &r.sm, file: id);
-    cx.collect_items(tree.items, null, &r.decls);
-    return
+    cx.collect_items(tree.items, null, &r.decls)
 }
 
 /// The module of the files read.
@@ -150,7 +149,7 @@ module_of :: fn(r: ^Reader, name, path: string) -> Module needs Alloc {
         }
         kept.push(d)
     }
-    return Module(name: name, path: path, doc: join(r.docs.items, "\n\n"), decls: kept.items, location: r.location)
+    Module(name: name, path: path, doc: join(r.docs.items, "\n\n"), decls: kept.items, location: r.location)
 }
 
 /// All diagnostics, sorted by position, in the human-oriented format.
@@ -158,7 +157,7 @@ render_diagnostics :: fn(sm: ^const source.SourceMap, diags: ^diag.Diagnostics) 
     diags.sort();
     out := list(u8);
     for d in diags.list { diag.render(sm, &d, .Human, &out) }
-    return out.items
+    out.items
 }
 
 /// The length of the longest prefix of `text` that is valid UTF-8.
@@ -176,7 +175,7 @@ valid_up_to :: fn(text: string) -> usize {
         if n is 0 or i + n > text.len or not text[i..i + n].utf8_valid() { return i }
         i += n
     }
-    return i
+    i
 }
 
 /// The `//!` lines of `head` (the text before the first item), as Markdown.
@@ -191,7 +190,7 @@ module_doc :: fn(head: string) -> string needs Alloc {
     end := all.len;
     while start < end and all[start] is '\n' { start += 1 }
     while end > start and all[end - 1] is '\n' { end -= 1 }
-    return all[start..end]
+    all[start..end]
 }
 
 /// Names of the builtin types, for telling `c_int :: i32` (a type alias) from a constant.
@@ -212,7 +211,7 @@ text :: fn(cx: ^const Cx, s: source.Span) -> string => cx.src[s.lo..s.hi]
 
 location :: fn(cx: ^const Cx, lo: u32) -> string needs Alloc {
     lc := cx.sm.file(cx.file).line_col(lo);
-    return str.format("{}:{}", cx.path, lc.line)
+    str.format("{}:{}", cx.path, lc.line)
 }
 
 collect_items :: fn(cx: ^const Cx, items: []const ast.Item, cond: ?string, out: ^List(Decl)) needs Alloc {
@@ -220,10 +219,10 @@ collect_items :: fn(cx: ^const Cx, items: []const ast.Item, cond: ?string, out: 
         match item.kind {
             .When(w) => {
                 c0 := str.format("when {}", squash(cx.text(w.cond.span)));
-                c: string = if outer? := cond { str.format("{}; {}", outer, c0) } else { c0 };
+                c: string = if outer? := cond => str.format("{}; {}", outer, c0) else c0;
                 cx.collect_items(w.then, c, out);
                 if e? := w.else_ {
-                    c1: string = if outer? := cond { str.format("{}; otherwise", outer) } else { "otherwise" };
+                    c1: string = if outer? := cond => str.format("{}; otherwise", outer) else "otherwise";
                     cx.collect_items(e, c1, out)
                 }
             }
@@ -247,7 +246,7 @@ handler_decl :: fn(cx: ^const Cx, item: ^const ast.Item, h: ^const ast.HandlerDe
     head := trim_end(cx.src[lo..open]);
     name := squash(cx.src[lo..h.for_ty.span.hi]);
     sig := cx.with_attrs(item, cond, head);
-    target: ?string = if item.vis is .Public { null } else { cx.base_name(h.for_ty) };
+    target: ?string = if item.vis is .Public => null else cx.base_name(h.for_ty);
     out.push(Decl(
         kind: .Handler,
         name: name,
@@ -303,10 +302,10 @@ binding :: fn(cx: ^const Cx, item: ^const ast.Item, b: ^const ast.Binding, cond:
             if .Attributed(attrs, _) := b.init.kind {
                 for a in attrs { untagged = untagged or a.name.name is "c_union" }
             }
-            label = if untagged { "Fields" } else { "Variants" };
+            label = if untagged => "Fields" else "Variants";
             body := list(string);
             cx.variants(u.members, &body, &members);
-            kind = if untagged { .Union } else { .Enum };
+            kind = if untagged => .Union else .Enum;
             sig = cx.braced(name_lo, u.span.lo, body.items, false)
         }
         .Effect(e) => {
@@ -388,7 +387,7 @@ constructed_type :: fn(cx: ^const Cx, init: ^const ast.Expr) -> ?string {
     if .Call(c) := e.kind {
         if e is not init or init_text_is_primitive(cx, c.callee) { return cx.src[init.span.lo..c.callee.span.hi] }
     }
-    return null
+    null
 }
 
 init_text_is_primitive :: fn(cx: ^const Cx, init: ^const ast.Expr) -> bool => cx.text(init.span) in PRIMITIVES
@@ -398,7 +397,7 @@ init_text_is_primitive :: fn(cx: ^const Cx, init: ^const ast.Expr) -> bool => cx
 braced :: fn(cx: ^const Cx, name_lo: usize, lit_lo: u32, body: []const string, hidden: bool) -> string needs Alloc {
     open := find_open_brace(cx.src, usize(lit_lo));
     head := trim_end(cx.src[name_lo..open]);
-    return join_braced(head, body, ",", hidden)
+    join_braced(head, body, ",", hidden)
 }
 
 fields :: fn(cx: ^const Cx, ms: []const ast.StructMember, body: ^List(string), docs: ^List(Member), hidden: ^bool) needs Alloc {
@@ -470,7 +469,7 @@ with_attrs :: fn(cx: ^const Cx, item: ^const ast.Item, cond: ?string, sig: strin
     if c? := cond { out.write("// {}\n", c) }
     for a in item.attrs { out.write("{}\n", cx.text(a.span)) }
     out.extend(sig);
-    return out.items
+    out.items
 }
 
 /// `head {`, the lines of `body` indented, each entry followed by `sep`, and `}`. `hidden`
@@ -486,17 +485,17 @@ join_braced :: fn(head: string, body: []const string, sep: string, hidden: bool)
         lines := lines_of(b);
         for i, line in enumerate(lines) {
             // Continuation lines keep their indentation relative to the declaration.
-            l := if i is 0 { trim_start(line) } else { line };
+            l := if i is 0 => trim_start(line) else line;
             if trim(l).len is 0 {
                 out.push('\n')
             } else {
-                out.write("    {}{}\n", trim_end(l), if i + 1 is lines.len { sep } else { "" })
+                out.write("    {}{}\n", trim_end(l), if i + 1 is lines.len => sep else "")
             }
         }
     }
     if hidden { out.extend("    // private fields omitted\n") }
     out.push('}');
-    return out.items
+    out.items
 }
 
 strip_attrs :: fn(e: ^const ast.Expr) -> ^const ast.Expr => match e.kind {
@@ -528,5 +527,5 @@ find_open_brace :: fn(src: string, from: usize) -> usize {
         }
         i += 1
     }
-    return from
+    from
 }

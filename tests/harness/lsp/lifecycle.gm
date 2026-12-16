@@ -18,8 +18,7 @@ lifecycle_and_capabilities :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_string(t, "the server name", dig(init, "serverInfo.name"), "gamma");
     version := try t.run_ok(t.gamma([_]string("version")));
     try expect_string(t, "the server version", dig(init, "serverInfo.version"), str.trim(version.out)[6..]);
-    try l.shutdown();
-    return
+    try l.shutdown()
 }
 
 utf8_is_negotiated_when_offered :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -27,8 +26,7 @@ utf8_is_negotiated_when_offered :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     defer l.stop();
     r := try l.result("initialize", "{\"capabilities\":{\"general\":{\"positionEncodings\":[\"utf-8\",\"utf-16\"]}}}");
     try expect_string(t, "positionEncoding", dig(r, "capabilities.positionEncoding"), "utf-8");
-    try l.shutdown();
-    return
+    try l.shutdown()
 }
 
 exit_without_shutdown_is_a_failure :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -37,8 +35,7 @@ exit_without_shutdown_is_a_failure :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run
     _ = try l.initialize();
     try l.notify("exit", "null");
     status := try l.finish();
-    try t.check(status is .Exited(1), "the server ended with {}, not exit code 1", status);
-    return
+    try t.check(status is .Exited(1), "the server ended with {}, not exit code 1", status)
 }
 
 end_of_input_ends_the_server :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -47,8 +44,7 @@ end_of_input_ends_the_server :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     _ = try l.initialize();
     l.close_input();
     status := try l.finish();
-    try t.check(status is .Exited(_), "the server ended with {}, not with an exit code", status);
-    return
+    try t.check(status is .Exited(_), "the server ended with {}, not with an exit code", status)
 }
 
 /// A trap in the server fails the request that caused it and is shown to the user; the
@@ -76,8 +72,7 @@ an_internal_error_restarts_the_server :: fn(t: ^kit.T) -> kit.Fail!() needs kit.
     // The new server knows the latest text: `answer` is on line 3 of version 2.
     d := try l.result("textDocument/definition", at(path, 3, 9));
     try expect_int(t, "the line of the definition", dig(d, "range.start.line"), 0);
-    try l.shutdown();
-    return
+    try l.shutdown()
 }
 
 unknown_requests_are_answered_and_unknown_notifications_ignored :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -88,8 +83,7 @@ unknown_requests_are_answered_and_unknown_notifications_ignored :: fn(t: ^kit.T)
     r := try l.request("textDocument/somethingNew", "{}");
     try expect_int(t, "the error code", dig(r, "error.code"), -32601);
     // Still alive.
-    try l.shutdown();
-    return
+    try l.shutdown()
 }
 
 invalid_json_gets_a_parse_error :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -99,8 +93,7 @@ invalid_json_gets_a_parse_error :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try l.send_raw("{not json");
     m := try l.next_message();
     try expect_int(t, "the error code", dig(m, "error.code"), -32700);
-    try l.shutdown();
-    return
+    try l.shutdown()
 }
 
 requests_before_initialize_are_refused :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -111,8 +104,7 @@ requests_before_initialize_are_refused :: fn(t: ^kit.T) -> kit.Fail!() needs kit
     // Notifications are dropped; the server still initializes normally.
     try l.notify("textDocument/didOpen", "{}");
     _ = try l.initialize();
-    try l.shutdown();
-    return
+    try l.shutdown()
 }
 
 a_huge_content_length_does_not_crash_the_server :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -122,8 +114,7 @@ a_huge_content_length_does_not_crash_the_server :: fn(t: ^kit.T) -> kit.Fail!() 
     l.close_input();
     // It stops cleanly (an exit code, not an abort by a signal).
     status := try l.finish();
-    try t.check(status is .Exited(_), "the server ended with {}, not with an exit code", status);
-    return
+    try t.check(status is .Exited(_), "the server ended with {}, not with an exit code", status)
 }
 
 malformed_headers_are_reported_and_the_server_goes_on :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -138,6 +129,5 @@ malformed_headers_are_reported_and_the_server_goes_on :: fn(t: ^kit.T) -> kit.Fa
         m := try l.next_message();
         try expect_int(t, h, dig(m, "error.code"), -32700)
     }
-    try l.shutdown();
-    return
+    try l.shutdown()
 }

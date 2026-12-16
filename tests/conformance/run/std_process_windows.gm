@@ -8,8 +8,8 @@ main :: fn() needs Out + Proc + Alloc {
         return
     };
     print("status {}\n", o.status);
-    print("out {} bytes: {}\n", o.out.items.len, string(o.out.items[0..5]));
-    print("err {} bytes\n", o.err.items.len);
+    print("out {} bytes: {}\n", o.out.len, string(o.out[0..5]));
+    print("err {} bytes\n", o.err.len);
     o.deinit();
 
     s := process.status([_]string("cmd", "/c", "exit", "3")) or e => {

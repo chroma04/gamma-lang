@@ -27,11 +27,11 @@ add_into :: fn(r: []u64, a: []const u64) -> u64 {
     carry: u128 = 0;
     for i in 0..r.len {
         if i >= a.len and carry is 0 { break }
-        s := u128(r[i]) + carry + (if i < a.len { u128(a[i]) } else { 0 });
+        s := u128(r[i]) + carry + (if i < a.len => u128(a[i]) else 0);
         r[i] = s.wrap(u64);
         carry = s >> 64
     }
-    return carry.wrap(u64)
+    carry.wrap(u64)
 }
 
 // r[..] -= a, where the result is not negative.
@@ -39,7 +39,7 @@ sub_into :: fn(r: []u64, a: []const u64) {
     borrow: u128 = 0;
     for i in 0..r.len {
         if i >= a.len and borrow is 0 { break }
-        d := u128(r[i]) -% (if i < a.len { u128(a[i]) } else { 0 }) -% borrow;
+        d := u128(r[i]) -% (if i < a.len => u128(a[i]) else 0) -% borrow;
         r[i] = d.wrap(u64);
         borrow = d >> 127
     }
@@ -49,7 +49,7 @@ sub_into :: fn(r: []u64, a: []const u64) {
 trimmed :: fn(a: []const u64) -> []const u64 {
     n := a.len;
     while n > 0 and a[n - 1] is 0 { n -= 1 }
-    return a[0..n]
+    a[0..n]
 }
 
 // r[0..a.len + b.len] = a * b, where r starts zeroed, `scratch` has `4 * (a.len +
@@ -131,7 +131,7 @@ mag_mul :: fn(alloc: Allocator, a, b: []const u64) -> List(u64) needs Alloc {
     scratch.reserve(4 * n + 64);
     for _ in 0..4 * n + 64 { scratch.push(0) }
     mul_into(r.items, a, b, scratch.items);
-    return r
+    r
 }
 
 /// Makes `z` the product `z * b`.
@@ -148,8 +148,7 @@ pub mul :: fn(z: ^Int, b: Int) needs Alloc {
         return
     }
     r := mag_mul(z.limbs.allocator(), z.limbs.items, b.limbs.items);
-    replace(z, r, z.negative is not b.negative);
-    return
+    replace(z, r, z.negative is not b.negative)
 }
 
 // |z| *= m.
@@ -162,15 +161,13 @@ mul_limb :: fn(z: ^Int, m: u64) needs Alloc {
         carry = t >> 64
     }
     if carry > 0 { z.limbs.push(carry.wrap(u64)) }
-    norm(z);
-    return
+    norm(z)
 }
 
 /// Makes `z` the product `z * x`.
 pub mul_i64 :: fn(z: ^Int, x: i64) needs Alloc {
     mul_limb(z, x.unsigned_abs());
     if x < 0 { neg(z) }
-    return
 }
 
 /// Makes `z` the power `z^n` (1 when `n` is 0).
@@ -185,5 +182,4 @@ pub pow :: fn(z: ^Int, n: u32) needs Alloc {
         mul(z, z^);
         if (n >> bit) & 1 is 1 { mul(z, base) }
     }
-    return
 }

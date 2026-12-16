@@ -42,7 +42,7 @@ show_decode :: fn(label: string, src: string, o: base64.Options) needs Out {
     };
     ascii := true;
     for b in data { if b >= 128 { ascii = false } }
-    if ascii { print("ok [{}]\n", data) } else { print("ok {} bytes, first {}, last {}\n", data.len, data[0], data[data.len - 1]) }
+    if ascii => print("ok [{}]\n", data) else print("ok {} bytes, first {}, last {}\n", data.len, data[0], data[data.len - 1])
 }
 
 main :: fn() needs Out + Alloc {
@@ -139,6 +139,5 @@ main :: fn() needs Out + Alloc {
     full := base64.encode(all[..], enc[..], std_pad);
     print("{}\n", full);
     print("max len {} {} {} {}\n", base64.decoded_len_max(0), base64.decoded_len_max(1),
-                                    base64.decoded_len_max(4), base64.decoded_len_max(344));
-    return ()
+                                    base64.decoded_len_max(4), base64.decoded_len_max(344))
 }

@@ -46,7 +46,7 @@ add_files :: fn(w: ^json.Writer, mount, dir: string) needs Alloc + Env + Err + F
         found.push(dupe(e.path))
     }
     found.items.sort();
-    for path in found.items {
+    for path in found {
         text := fs.read_all(path) or fail("cannot read a file");
         defer free(text);
         json.key(w, str.format("{}{}", mount, path[dir.len..])) or fail("cannot write JSON");

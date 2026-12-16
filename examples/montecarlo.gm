@@ -29,7 +29,7 @@ str :: import "std/str"
 sample :: fn() -> f64 needs Rand {
     x := random.float();
     y := random.float();
-    return if x * x + y * y < 1.0 { 4.0 } else { 0.0 }
+    if x * x + y * y < 1.0 => 4.0 else 0.0
 }
 
 /// Adds `n` samples to `s`.
@@ -41,7 +41,7 @@ throw :: fn(s: ^stats.Summary, n: u64) needs Rand {
 report :: fn(s: stats.Summary, level: f64) needs Out {
     mean := s.mean() or return;
     ci := s.confidence_interval(level) or return;
-    inside := if ci.lo <= math.pi and math.pi <= ci.hi { "yes" } else { "no" };
+    inside := if ci.lo <= math.pi and math.pi <= ci.hi => "yes" else "no";
     print("{:>9}  {:.5}  [{:.5}, {:.5}]  ±{:.5}  {}\n", s.count, mean, ci.lo, ci.hi, (ci.hi - ci.lo) / 2.0, inside)
 }
 
@@ -105,7 +105,7 @@ main :: fn() -> u8 needs Rand + Out + Err + Env {
     } else {
         run(points, level)
     }
-    return 0
+    0
 }
 
 test "a seeded run repeats itself" {

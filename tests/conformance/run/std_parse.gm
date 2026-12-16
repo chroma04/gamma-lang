@@ -40,7 +40,7 @@ filled :: fn(buf: []u8, lead: string, c: u8, n: usize, tail: string) -> string {
     b.push(lead);
     for _ in 0..n { b.push_byte(c) }
     b.push(tail);
-    return b.str()
+    b.str()
 }
 
 // Prints x with `print`, parses it back, and reports whether the bits are the same.
@@ -49,7 +49,7 @@ round_trip64 :: fn(x: f64) -> bool {
     b := str.builder(buf[..]);
     b.write("{}", x);
     y := str.parse_float(f64, b.str()) or return false;
-    return y.bits(u64) is x.bits(u64)
+    y.bits(u64) is x.bits(u64)
 }
 
 round_trip32 :: fn(x: f32) -> bool {
@@ -57,7 +57,7 @@ round_trip32 :: fn(x: f32) -> bool {
     b := str.builder(buf[..]);
     b.write("{}", x);
     y := str.parse_float(f32, b.str()) or return false;
-    return y.bits(u32) is x.bits(u32)
+    y.bits(u32) is x.bits(u32)
 }
 
 main :: fn() needs Out {

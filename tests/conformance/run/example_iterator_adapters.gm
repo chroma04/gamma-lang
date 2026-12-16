@@ -12,7 +12,7 @@ collect :: fn(src: fn() needs Yield(u32), out: []u32) -> usize {
         out[n] = x;
         n += 1
     }
-    return n
+    n
 }
 
 filter_iter :: fn(src: fn() needs Yield(u32), pred: fn(u32) -> bool) needs Yield(u32) {
@@ -34,7 +34,7 @@ take :: fn(src: fn() needs Yield(u32), n: usize) needs Yield(u32) {
 fold_iter :: fn(src: fn() needs Yield(u32), init: u64, f: fn(u64, u32) -> u64) -> u64 {
     acc := init;
     for x in src() { acc = f(acc, x) }
-    return acc
+    acc
 }
 
 main :: fn() needs Out {

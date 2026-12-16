@@ -7,7 +7,7 @@ Recorder :: struct {
 rec_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
     r := data.cast(^Recorder);
     r.alloc_align = align;
-    return r.inner.vt.alloc(r.inner.data, size, align)
+    r.inner.vt.alloc(r.inner.data, size, align)
 }
 
 rec_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool => false

@@ -1,0 +1,262 @@
+// The rules that prefer the short forms of the language where they say the same: a
+// function's last value without `return`, `=>` bodies, `or` and `and` on optionals and
+// results, and an annotation instead of a conversion that only chooses a constant's type.
+
+/// The longest line a `=>` body is joined onto; a longer one breaks after the `=>`.
+ARROW_WIDTH: usize : 100
+
+/// Whether a function with the result type `ret` gives `()` or `E!()`, so that it may end
+/// with a statement.
+gives_unit :: fn(ret: ?^ast.Expr) -> bool {
+    r := ret or return true;
+    ok := r;
+    if .ErrorUnionType(_, o) := r.kind { ok = o }
+    .Tuple(elems) := ok.kind else return false;
+    elems.len is 0
+}
+
+/// The style rules for the function literal `f`: `needless-return` and, on its body,
+/// `prefer-arrow`.
+style_fn :: fn(w: ^Walk, f: ^const ast.FnLit) needs Alloc {
+    unit := gives_unit(f.sig.ret);
+    match f.body {
+        .Block(b) => if unit or not w.arrow_body(&b) { w.tail_block(&b, unit, not unit) }
+        .Expr(e) => w.tail_expr(e, null, unit, not unit),
+    }
+}
+
+// --- needless-return ---
+
+/// Reports the `return` that ends `b`, a function's body or a branch that ends one.
+/// `unit`: the function may end with a statement; `valued`: a branch here may end with a
+/// value other than `()`.
+tail_block :: fn(w: ^Walk, b: ^const ast.Block, unit, valued: bool) needs Alloc {
+    if b.stmts.len is 0 { return }
+    // A block statement gives `()`, so a `return` that ends one is left alone.
+    if .Expr(x) := b.stmts[b.stmts.len - 1].kind { w.tail_expr(x, b, unit, valued) }
+}
+
+/// Reports the `return`s that end `x`, the last element of `b` (`null`: `x` is a match
+/// arm's or a capture's body).
+tail_expr :: fn(w: ^Walk, x: ^const ast.Expr, b: ?^const ast.Block, unit, valued: bool) needs Alloc {
+    match x.kind {
+        .Return(v) => if valued or v is null { w.needless_return(x, v, b, unit) }
+        .If(i) => {
+            // Without an `else` an `if` gives `()`, which only a function that may end with
+            // a statement may end with, and its branches must give `()` too.
+            if i.else_ is null and not unit { return }
+            branch_valued := valued and i.else_ is not null;
+            for br in i.branches { w.tail_block(&br.block, unit, branch_valued) }
+            if els? := i.else_ {
+                match els {
+                    .Block(eb) => w.tail_block(&eb, unit, valued),
+                    .Capture(_, body) => w.tail_expr(body, null, unit, valued),
+                }
+            }
+        }
+        .Match(m) => {
+            for arm in m.arms { w.tail_expr(arm.body, null, unit, valued) }
+        }
+        .Block(inner) => w.tail_block(&inner, unit, valued),
+        _ => {}
+    }
+}
+
+/// `return v` at the end of a function is `v`, and `return` at the end of one that gives
+/// `()` says nothing.
+needless_return :: fn(w: ^Walk, x: ^const ast.Expr, value: ?^ast.Expr, b: ?^const ast.Block, unit: bool) needs Alloc {
+    if v? := value {
+        // `return ()` is `needless-unit-return`'s.
+        if .Tuple(elems) := v.kind and elems.len is 0 { return }
+        if w.has_comment(source.Span(file: x.span.file, lo: x.span.lo, hi: v.span.lo)) { return }
+        d := lint_diag(x.span, "needless-return", "this `return` is not needed: the function ends with this value");
+        d.add_fix("remove `return`", x.span, w.text(v.span));
+        w.push(d);
+        return
+    }
+    if not unit { return }
+    // A bare `return` goes with the `;` before it; alone in its block it is left alone, and
+    // after a `defer` it keeps the `defer` from being the last statement.
+    blk := b or return;
+    if blk.stmts.len < 2 { return }
+    prev := &blk.stmts[blk.stmts.len - 2];
+    if prev.kind is .Defer(_, _) { return }
+    span := source.Span(file: x.span.file, lo: prev.span.hi, hi: x.span.hi);
+    if w.has_comment(span) { return }
+    d := lint_diag(x.span, "needless-return", "this `return` is not needed: the function ends here");
+    d.add_fix("remove `return`", span, "");
+    w.push(d)
+}
+
+// --- prefer-arrow ---
+
+/// Whether `e` reads well as a `=>` body: not a loop, a block or a jump.
+arrow_operand :: fn(e: ^const ast.Expr) -> bool => match e.kind {
+    .Block(_) => .For(_) => .With(_) => .Return(_) => .Break(_) => .Continue(_) => .Struct(_) => .Union(_) => .Effect(_) => false,
+    _ => true,
+}
+
+/// The column, in bytes, where `span` starts.
+col_of :: fn(w: ^const Walk, span: source.Span) -> usize {
+    src := w.sm.file(span.file).text;
+    start := usize(span.lo);
+    while start > 0 and src[start - 1] is not '\n' { start -= 1 }
+    usize(span.lo) - start
+}
+
+/// `{ e }` and `{ return e }`, the body of a function that gives a value, are `=> e`.
+/// Reports whether it found one.
+arrow_body :: fn(w: ^Walk, b: ^const ast.Block) -> bool needs Alloc {
+    if b.stmts.len is not 1 { return false }
+    .Expr(x) := b.stmts[0].kind else return false;
+    e := x;
+    if .Return(v) := x.kind { e = v or return false }
+    if not arrow_operand(e) { return false }
+    file := b.span.file;
+    if not w.text(b.span).starts_with("{") { return false }
+    before := source.Span(file: file, lo: b.span.lo, hi: e.span.lo);
+    after := source.Span(file: file, lo: e.span.hi, hi: b.span.hi);
+    if w.has_comment(before) or w.has_comment(after) { return false }
+    // Re-indenting must not touch the content of a multi-line raw string or block comment.
+    t := w.text(e.span);
+    if ('\n' in t and '`' in t) or str.contains(t, "/*") { return false }
+    body := dedent(t, w.indent_of(e.span), w.indent_of(b.span));
+    fix := str.format("=> {}", body);
+    if '\n' not in body and w.col_of(b.span) + 3 + body.len > ARROW_WIDTH {
+        pad := list(u8);
+        for _ in 0..w.indent_of(b.span) + 4 { pad.push(' ') }
+        fix = str.format("=>\n{}{}", pad.items, body)
+    }
+    d := lint_diag(b.span, "prefer-arrow", "a body of one expression is written with `=>`");
+    d.add_fix("write `=>` and the expression", b.span, fix);
+    w.push(d);
+    true
+}
+
+/// Whether `e` is simple enough for a one-line `if c => a else b`: no block, loop, jump,
+/// nested `if` or capture.
+simple_branch :: fn(e: ^const ast.Expr) -> bool => match e.kind {
+    .If(_) => .Match(_) => .Fn(_) => .Handler(_) => false,
+    .Else(x) => x.capture is null and arrow_operand(e),
+    _ => arrow_operand(e),
+}
+
+/// The one expression of `b`, if it is written as a block `{ e }` holding a simple one.
+single_branch :: fn(w: ^const Walk, b: ^const ast.Block) -> ?^const ast.Expr {
+    if b.stmts.len is not 1 or not w.text(b.span).starts_with("{") { return null }
+    .Expr(x) := b.stmts[0].kind else return null;
+    if simple_branch(x) => x else null
+}
+
+/// Whether the `if` or `match` `e` gives a value: it is not a statement, and nothing
+/// after it continues the expression it ends.
+gives_value :: fn(w: ^const Walk, e: ^const ast.Expr) -> bool {
+    if e.span.lo is w.stmt_at { return false }
+    src := w.sm.file(e.span.file).text;
+    k := usize(e.span.hi);
+    while k < src.len and ascii.is_space(src[k]) { k += 1 }
+    if k >= src.len or src[k] in (';', ',', ')', ']', '}') { return true }
+    // The next top-level declaration: the expression is a `=>` body.
+    src[k - 1] is '\n' and (ascii.is_alpha(src[k]) or src[k] in ('_', '#', '/'))
+}
+
+/// A one-line `if c { a } else { b }` that gives a value is `if c => a else b`.
+arrow_if :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) needs Alloc {
+    els := i.else_ or return;
+    .Block(eb) := els else return;
+    t := w.text(e.span);
+    if '\n' in t or str.contains(t, "//") or str.contains(t, "/*") or not w.gives_value(e) { return }
+    out := list(u8);
+    for br in i.branches {
+        x := w.single_branch(&br.block) or return;
+        c := w.text(br.cond.span);
+        if '{' in c { return }
+        if out.len > 0 { out.extend(" else ") }
+        out.write("if {} => {}", c, w.text(x.span))
+    }
+    last := w.single_branch(&eb) or return;
+    out.write(" else {}", w.text(last.span));
+    d := lint_diag(e.span, "prefer-arrow", "an `if` that gives a value of one expression per branch is written with `=>`");
+    d.add_fix("write the branches with `=>`", e.span, out.items);
+    w.push(d)
+}
+
+// --- prefer-or-and ---
+
+/// `text`, the source of `e`, parenthesized if it is an `and` or `or`, which would mix with
+/// the one around it (§7.8).
+chain_operand :: fn(e: ^const ast.Expr, t: string) -> string needs Alloc {
+    wrap := match e.kind {
+        .Binary(op, _, _) => op in (.And, .Or),
+        .Else(_) => .If(_) => true,
+        _ => false,
+    };
+    if wrap => str.format("({})", t) else t
+}
+
+/// `if v? := x { v } else { d }` is `x or d`, `if v! := x { v } else e => d` is
+/// `x or e => d`, and `if v? := x { f(v) } else { null }` is `x and v => f(v)`. Reports
+/// whether it found one.
+prefer_or_and :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) -> bool needs Alloc {
+    if i.branches.len is not 1 { return false }
+    br := &i.branches[0];
+    if br.cond.parts.len is not 1 { return false }
+    .Bind(pat, value) := br.cond.parts[0] else return false;
+    optional := pat.kind is .Present(_);
+    inner := match pat.kind {
+        .Present(p) => .Success(p) => p,
+        _ => return false,
+    };
+    .Bind(id) := inner.kind else return false;
+    els := i.else_ or return false;
+    t := w.text(e.span);
+    if '\n' in t or str.contains(t, "//") or str.contains(t, "/*") or not w.gives_value(e) { return false }
+    then := w.single_branch(&br.block) or return false;
+    x := chain_operand(value, w.text(value.span));
+    then_is_id := false;
+    if .Ident(n) := then.kind { then_is_id = n.name is id.name }
+    fix := "";
+    match els {
+        .Block(eb) => {
+            other := w.single_branch(&eb) or return false;
+            if then_is_id {
+                fix = str.format("{} or {}", x, chain_operand(other, w.text(other.span)))
+            } else if optional and other.kind is .Null {
+                fix = str.format("{} and {} => {}", x, id.name, chain_operand(then, w.text(then.span)))
+            } else {
+                return false
+            }
+        }
+        .Capture(name, body) => {
+            if not then_is_id or not simple_branch(body) { return false }
+            fix = str.format("{} or {} => {}", x, name.name, chain_operand(body, w.text(body.span)))
+        }
+    }
+    d := lint_diag(e.span, "prefer-or-and", "this `if` is a fallback or a chain: write it with `or` or `and`");
+    d.add_fix(str.format("write `{}`", fix), e.span, fix);
+    w.push(d);
+    true
+}
+
+// --- prefer-typed-constant ---
+
+/// `X :: u32(5)` is `X: u32 : 5`: an annotation, not a conversion, chooses a constant's
+/// type (§6.3).
+typed_constant :: fn(w: ^Walk, b: ^const ast.Binding) needs Alloc {
+    if b.kind is not .Const or b.ty is not null or b.names.len is not 1 { return }
+    .Call(callee, args, _) := b.init.kind else return;
+    .Ident(ty) := callee.kind else return;
+    if not is_scalar_type(ty.name) or args.len is not 1 { return }
+    .Positional(arg) := args[0].kind else return;
+    if not is_literal(&arg) { return }
+    name := b.names[0];
+    span := source.Span(file: name.span.file, lo: name.span.hi, hi: b.init.span.hi);
+    if w.has_comment(span) { return }
+    fix := str.format(": {} : {}", ty.name, w.text(arg.span));
+    d := lint_diag(b.init.span, "prefer-typed-constant", str.format("a constant's type is written as an annotation: `{}{}`", name.name, fix));
+    d.add_fix("write the type as an annotation", span, fix);
+    w.push(d)
+}
+
+/// Whether `name` is a numeric type.
+is_scalar_type :: fn(name: string) -> bool => name in ("u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize", "f16", "f32", "f64")

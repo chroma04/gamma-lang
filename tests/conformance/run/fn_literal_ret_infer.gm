@@ -43,7 +43,7 @@ main :: fn() needs Out {
 
     // An expected type still decides.
     f: ^fn(x: i32) -> i64 = fn(x: i32) {
-        return x
+        x
     };
     print("{}\n", f(5))
 }

@@ -4,7 +4,7 @@ Shape :: enum { Circle(f64), Square(f64), Dot }
 
 next :: fn(shapes: []const Shape, i: ^usize) -> Shape {
     i^ += 1;
-    return shapes[i^ - 1]
+    shapes[i^ - 1]
 }
 
 main :: fn() needs Out {

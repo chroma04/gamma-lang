@@ -2,13 +2,13 @@
 max :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
     best := try xs.get(0);
     for x in xs { if x > best { best = x } }
-    return best
+    best
 }
 
 sum :: fn(T: type, xs: []const T) -> T where Num(T) {
     total: T = 0;
     for x in xs { total += x }
-    return total
+    total
 }
 
 main :: fn() needs Out {

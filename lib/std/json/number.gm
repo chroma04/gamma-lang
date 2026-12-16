@@ -51,7 +51,7 @@ split :: fn(s: string) -> Parts {
         }
         if eneg { exp = -exp }
     }
-    return Parts(
+    Parts(
         neg: neg, int_start: int_start, int_end: int_end,
         frac_start: frac_start, frac_end: frac_end, exp: exp)
 }
@@ -69,7 +69,7 @@ Normal :: struct {
 digit_at :: fn(s: string, p: Parts, i: usize) -> u8 {
     n := p.int_end - p.int_start;
     if i < n { return s[p.int_start + i] }
-    return s[p.frac_start + (i - n)]
+    s[p.frac_start + (i - n)]
 }
 
 normalize :: fn(s: string, p: Parts) -> Normal {
@@ -80,7 +80,7 @@ normalize :: fn(s: string, p: Parts) -> Normal {
     hi := total;
     while digit_at(s, p, hi - 1) is '0' { hi -= 1 }
     int_len := (p.int_end - p.int_start).to(i64);
-    return Normal(first: lo, count: hi - lo, exp: int_len - 1 - lo.to(i64) + p.exp)
+    Normal(first: lo, count: hi - lo, exp: int_len - 1 - lo.to(i64) + p.exp)
 }
 
 /// The number as an `i64`, if it denotes an integer in range: `12`, `-0`, `1e3` and
@@ -107,7 +107,7 @@ pub to_i64 :: fn(n: Number) -> ?i64 {
         return -(v.to(i64))
     }
     if v > 9223372036854775807 { return null }
-    return v.to(i64)
+    v.to(i64)
 }
 
 /// The number as an `f64`, correctly rounded, and whether nothing was lost: `exact` is
@@ -124,7 +124,7 @@ pub to_f64 :: fn(n: Number) -> struct { value: f64, exact: bool } {
     // The shortest digits of |x| in scientific form, `d.ddde<exp>`.
     buf: [64]u8 = ---;
     b := str.builder(buf[..]);
-    b.write("{:e}", if x < 0.0 { -x } else { x });
+    b.write("{:e}", if x < 0.0 => -x else x);
     s := b.str();
     k: usize = 0;
     digits: usize = 0;
@@ -141,5 +141,5 @@ pub to_f64 :: fn(n: Number) -> struct { value: f64, exact: bool } {
         j += 1
     }
     ex := str.parse_int(i64, s[k + 1..]) or return (value: x, exact: false);
-    return (value: x, exact: ex is nm.exp)
+    (value: x, exact: ex is nm.exp)
 }

@@ -9,7 +9,7 @@ count_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
     c := data.cast(^Counter);
     c.live += size;
     c.allocs += 1;
-    return c.inner.vt.alloc(c.inner.data, size, align)
+    c.inner.vt.alloc(c.inner.data, size, align)
 }
 
 count_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool => false

@@ -20,7 +20,7 @@ cmp_i32 :: fn(a, b: rawptr) -> c.c_int {
     y := b.cast(^const i32)^;
     if x < y { return -1 }
     if x > y { return 1 }
-    return 0
+    0
 }
 
 Spin :: struct {

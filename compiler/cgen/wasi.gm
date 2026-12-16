@@ -30,13 +30,13 @@ pub wasi_link_flags :: fn() -> []const string needs Alloc {
     flags := list(string);
     flags.push("-Wl,--stack-first");
     flags.push(str.format("-Wl,-z,stack-size={}", WASI_STACK_SIZE));
-    return flags.items
+    flags.items
 }
 
 /// The `wasm-opt` command: `WASM_OPT` (a path) if set, else `wasm-opt` from `PATH`.
 wasm_opt :: fn() -> string needs Alloc + Env {
     v := Env.var("WASM_OPT") or return "wasm-opt";
-    return if str.trim(v).len is 0 { "wasm-opt" } else { v }
+    if str.trim(v).len is 0 => "wasm-opt" else v
 }
 
 /// The output of `wasm-opt --version` (empty if it cannot be run), which belongs in the cache
@@ -44,7 +44,7 @@ wasm_opt :: fn() -> string needs Alloc + Env {
 pub wasm_opt_version :: fn() -> string needs Alloc + Env + Proc {
     argv := [2]string(wasm_opt(), "--version");
     out := process.output(argv[..]) or return "";
-    return string(out.out.items)
+    string(out.out.items)
 }
 
 /// Applies the Asyncify transformation to the module at `path` in place when it needs it
@@ -72,7 +72,7 @@ pub asyncify :: fn(path: string, opt: string, debug_info: bool) -> string!() nee
     // and its Asyncify save state. `wasm-opt` has no `-Og`: Debug builds optimize at `-O1`.
     if opt is not "-O0" {
         argv.push("--one-caller-inline-max-function-size=20");
-        argv.push(if opt is "-Og" { "-O1" } else { opt })
+        argv.push(if opt is "-Og" => "-O1" else opt)
     }
     if debug_info { argv.push("-g") }
     argv.push("-o");
@@ -83,7 +83,6 @@ pub asyncify :: fn(path: string, opt: string, debug_info: bool) -> string!() nee
     if not process.success(out.status) {
         return !str.format("`{} --asyncify` failed:\n{}", tool, string(out.err.items))
     }
-    return
 }
 
 /// The module names of the imports of WebAssembly module `wasm`.
@@ -125,7 +124,7 @@ import_modules :: fn(wasm: []const u8) -> string!List(string) needs Alloc {
             }
         }
     }
-    return modules
+    modules
 }
 
 WasmReader :: struct {
@@ -137,12 +136,12 @@ wasm_bytes :: fn(r: ^WasmReader, n: usize) -> string![]const u8 {
     if n > r.b.len - r.at { return !"truncated" }
     s := r.b[r.at..r.at + n];
     r.at += n;
-    return s
+    s
 }
 
 wasm_byte :: fn(r: ^WasmReader) -> string!u8 {
     s := try r.wasm_bytes(1);
-    return s[0]
+    s[0]
 }
 
 wasm_uleb :: fn(r: ^WasmReader) -> string!u64 {
@@ -154,19 +153,18 @@ wasm_uleb :: fn(r: ^WasmReader) -> string!u64 {
         if b & 0x80 is 0 { return v }
         shift += 7
     }
-    return !"integer too long"
+    !"integer too long"
 }
 
 wasm_name :: fn(r: ^WasmReader) -> string!string {
     n := (try r.wasm_uleb()).to(usize);
-    return string(try r.wasm_bytes(n))
+    string(try r.wasm_bytes(n))
 }
 
 wasm_limits :: fn(r: ^WasmReader) -> string!() {
     flags := try r.wasm_byte();
     _ = try r.wasm_uleb();
     if flags & 1 is not 0 { _ = try r.wasm_uleb() }
-    return
 }
 
 /// The error of reading imports, or "" when it succeeded.
@@ -174,7 +172,7 @@ modules_error :: fn(r: string!List(string)) -> string {
     _ = r or e => {
         return e
     };
-    return ""
+    ""
 }
 
 test "the imports of a module are read" {

@@ -3,7 +3,7 @@ count_to :: fn(n: u32) needs Yield(u32) { for i in 1..=n { yield(i) } }
 sum :: fn(T: type, src: fn() needs Yield(T)) -> T where Num(T) {
     t: T = 0;
     for x in src() { t += x }
-    return t
+    t
 }
 main :: fn() needs Out {
     k: u32 = 5;

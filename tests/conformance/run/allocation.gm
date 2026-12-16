@@ -26,16 +26,15 @@ main :: fn() needs Out + Alloc {
     for i in 0..10 {
         l.push(i * i)
     }
-    print("len {}\n", l.items.len);
+    print("len {}\n", l.len);
     total: i64 = 0;
     for x in each(l.items) { total += x }
     print("sum {}\n", total);
-    print("pop {} len {}\n", l.pop()?, l.items.len);
+    print("pop {} len {}\n", l.pop()?, l.len);
     l.clear();
-    print("cleared {}\n", l.items.len);
+    print("cleared {}\n", l.len);
     match l.pop() {
         null => print("empty pop\n"),
         x? => print("got {}\n", x),
     }
-    return ()
 }

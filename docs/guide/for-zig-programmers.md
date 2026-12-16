@@ -39,7 +39,7 @@ parse_u8 :: fn(s: string) -> ParseError!u8 {
         if c not in '0'..='9' { return !.BadDigit(i) }
         n = n *? 10 +? (c - '0') or return !.TooBig
     }
-    return n
+    n
 }
 
 main :: fn() needs Out {
@@ -127,7 +127,7 @@ join_words :: fn(words: []const string) -> []u8 needs Alloc {
         out.extend(w);
         out.push(' ')
     }
-    return out.into_slice()             // toOwnedSlice
+    out.into_slice()                    // toOwnedSlice
 }
 
 main :: fn() needs Alloc + Out {
@@ -142,7 +142,6 @@ main :: fn() needs Alloc + Out {
         b := join_words([_]string("in", "an", "arena"));
         print("{}\n", string(b))
     }
-    return
 }
 ```
 
@@ -171,7 +170,7 @@ LoadError :: enum { Parse(ParseError), Io(IoError), Missing }
 
 read :: fn(name: string) -> IoError!string {
     if name is "secret" { return !.Denied }
-    return "12x"
+    "12x"
 }
 
 parse :: fn(s: string) -> ParseError!u32 {
@@ -181,12 +180,12 @@ parse :: fn(s: string) -> ParseError!u32 {
         if c not in '0'..='9' { return !.BadDigit(i) }
         n = n * 10 + u32(c - '0')
     }
-    return n
+    n
 }
 
 load :: fn(name: string) -> LoadError!u32 {
     text := try read(name);         // IoError lifts into .Io
-    return try parse(text)          // ParseError lifts into .Parse
+    try parse(text)                 // ParseError lifts into .Parse
 }
 
 main :: fn() needs Out {
@@ -228,7 +227,7 @@ largest :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
     for x in xs {
         if x > best { best = x }
     }
-    return best
+    best
 }
 
 Pair :: struct(A, B: type) {
@@ -266,7 +265,7 @@ Log :: effect {
 
 work :: fn(n: u32) -> u32 needs Log {
     Log.log("working");
-    return n * 2
+    n * 2
 }
 
 main :: fn() needs Out {

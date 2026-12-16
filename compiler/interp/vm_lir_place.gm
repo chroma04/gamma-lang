@@ -149,7 +149,7 @@ lc_place :: fn(c: ^Lc, pl: lir.Place, span: source.Span, scratch: ^List(u32), re
             }
         }
     }
-    return (where: where, align: align)
+    (where: where, align: align)
 }
 
 /// The register holding index `i` as a word: a 128-bit index (in bounds, or wrapping
@@ -160,8 +160,8 @@ lc_index_reg :: fn(c: ^Lc, i: lir.Value, scratch: ^List(u32)) -> u32 needs Alloc
     r := c.lc_alloc();
     scratch.push(r);
     // The low 8 bytes: first in little-endian order.
-    c.lc_emit(.SlotW(r, arg_at(a) + (if c.m.little { 0 } else { 8 }), 8));
-    return r
+    c.lc_emit(.SlotW(r, arg_at(a) + (if c.m.little => 0 else 8), 8));
+    r
 }
 
 /// `w` moved on by `off` bytes.
@@ -195,7 +195,7 @@ lc_base :: fn(c: ^Lc, w: LcPlace, span: source.Span, scratch: ^List(u32)) -> u32
         }
         _ => {}
     }
-    return b
+    b
 }
 
 /// Reads the word of `size` bytes aligned to `align` at place `w` into register `r`.
@@ -235,7 +235,7 @@ lc_load :: fn(c: ^Lc, r: u32, pl: lir.Place, t: Ty, span: source.Span) needs All
 lc_load_at :: fn(c: ^Lc, r: u32, pl: lir.Place, off: u64, size: u64, t: Ty, span: source.Span) needs Alloc {
     scratch := list(u32);
     w := c.lc_place(pl, span, &scratch, false);
-    align: u64 = if off is 0 { w.align.min(size) } else { 1 };
+    align: u64 = if off is 0 => w.align.min(size) else 1;
     c.lc_read(r, add_off(w.where, off), size.to(u32), align.max(1).to(u32), t, span);
     for x in scratch { c.lc_give(x) }
 }
@@ -278,7 +278,7 @@ lc_step :: fn(c: ^Lc, pl: lir.Place, t: Ty) -> ?struct { p: u32, i: u32, esz: u6
     if is_packed(m, t) { return null }
     size := m.size(t);
     if size is 0 or size > 8 { return null }
-    return (p: c.reg[pt], i: c.lc_val(si), esz: esz, size: size.to(u32), align: m.align(t).max(1).to(u32))
+    (p: c.reg[pt], i: c.lc_val(si), esz: esz, size: size.to(u32), align: m.align(t).max(1).to(u32))
 }
 
 /// Copies the `size` bytes at place `pl` to the slot at `at`.
@@ -360,5 +360,5 @@ word_bits :: fn(m: ^Machine, t: Ty, bits: u64) -> u64 needs Alloc => bits & mask
 /// zero.
 uninit_word :: fn(m: ^Machine, t: Ty) -> u64 needs Alloc {
     if m.mode is not .Debug { return 0 }
-    return 0xAAAA_AAAA_AAAA_AAAA & mask64((8 * m.size(t)).min(64).wrap(u32))
+    0xAAAA_AAAA_AAAA_AAAA & mask64((8 * m.size(t)).min(64).wrap(u32))
 }

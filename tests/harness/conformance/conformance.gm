@@ -105,7 +105,7 @@ collect :: fn(dir: string, out: ^List(string)) needs Alloc + Fs {
         e := r or return;
         p := kit.join(dir, e.name);
         if e.kind is .Dir {
-            if path.extension(e.name) is "test" { out.push(p) } else { collect(p, out) }
+            if path.extension(e.name) is "test" => out.push(p) else collect(p, out)
         } else if path.extension(e.name) is "gm" {
             out.push(p)
         }
@@ -124,8 +124,8 @@ gm_files :: fn(dir: string, out: ^List(string)) needs Alloc + Fs {
 /// `p` with its extension (if any) replaced by `ext` (without the dot).
 with_ext :: fn(p, ext: string) -> string needs Alloc {
     e := path.extension(p);
-    stem := if e.len > 0 { p[0..p.len - e.len - 1] } else { p };
-    return str.format("{}.{}", stem, ext)
+    stem := if e.len > 0 => p[0..p.len - e.len - 1] else p;
+    str.format("{}.{}", stem, ext)
 }
 
 pub Stage :: enum { Lex, Parse, Check, Run, Test, Lint }
@@ -182,7 +182,7 @@ pub parse_expectations :: fn(t: ^kit.T, files: []const string) -> kit.Fail!Expec
         src := try t.read(f);
         try parse_file(t, f, src, &e)
     }
-    return e
+    e
 }
 
 parse_file :: fn(t: ^kit.T, file, src: string, e: ^Expectations) -> kit.Fail!() needs Alloc {
@@ -200,7 +200,7 @@ parse_file :: fn(t: ^kit.T, file, src: string, e: ^Expectations) -> kit.Fail!() 
                 continue
             }
             unlocated := ann.len > 0 and ann[0] is '?';
-            rest := str.trim(if unlocated { ann[1..] } else { ann });
+            rest := str.trim(if unlocated => ann[1..] else ann);
             (sev, msg) := (rest, "");
             if sp? := str.split_once(rest, " ") { (sev, msg) = (sp.before, sp.after) }
             severity := match sev {
@@ -209,10 +209,9 @@ parse_file :: fn(t: ^kit.T, file, src: string, e: ^Expectations) -> kit.Fail!() 
                 "NOTE" => "note",
                 _ => return !t.fail("{}:{}: unknown annotation `{}`", file, line_no, sev),
             };
-            e.diags.push(Expected(file: file, line: if unlocated { 0 } else { line_no }, severity: severity, message: str.trim(msg)))
+            e.diags.push(Expected(file: file, line: if unlocated => 0 else line_no, severity: severity, message: str.trim(msg)))
         }
     }
-    return
 }
 
 parse_directive :: fn(t: ^kit.T, file: string, line: u32, d: string, e: ^Expectations) -> kit.Fail!() needs Alloc {
@@ -281,7 +280,6 @@ parse_directive :: fn(t: ^kit.T, file: string, line: u32, d: string, e: ^Expecta
     } else {
         return !t.fail("{}:{}: unknown directive `{}`", file, line, d)
     }
-    return
 }
 
 /// A diagnostic in the compiler's `--diag-format=short` output.
@@ -336,7 +334,7 @@ parse_reported :: fn(stderr: string, files: []const string) -> List(Reported) ne
             out.push(Reported(file: at.file, line: line_no, severity: sev, message: message))
         }
     }
-    return out
+    out
 }
 
 forward_slashes :: fn(s: string) -> string needs Alloc => str.replace_alloc(s, "\\", "/")
@@ -369,7 +367,7 @@ normalize_stderr :: fn(t: ^const kit.T, stderr: string) -> string needs Alloc {
         out.extend(forward_slashes(rest[0..end]));
         out.extend(rest[end..])
     }
-    return out.items
+    out.items
 }
 
 /// The lines of `s`, each with its line break.
@@ -387,7 +385,6 @@ lines_with_breaks :: fn(s: string) needs Yield(string) {
 /// Gives the command the file `input` as standard input, if it exists.
 set_stdin :: fn(t: ^kit.T, c: ^kit.Command, input: string) -> kit.Fail!() needs Alloc + Fs {
     if bytes? := try t.read_if_exists(input) { c.stdin(bytes) }
-    return
 }
 
 /// A directory for the temporary files of WebAssembly modules, relative to the repository's
@@ -395,13 +392,13 @@ set_stdin :: fn(t: ^kit.T, c: ^kit.Command, input: string) -> kit.Fail!() needs 
 wasi_tmp_dir :: fn(t: ^const kit.T) -> string needs Alloc + Fs {
     dir := kit.join(t.cfg.tmp, "wasi-tmp");
     _ = fs.make_dir_all(dir);
-    return forward_slashes(path.relative_to(dir, t.cfg.root) or dir)
+    forward_slashes(path.relative_to(dir, t.cfg.root) or dir)
 }
 
 /// Runs a `run` or `test` test (`command`) through the C back end in build mode `mode`
 /// and compares it with the expectations.
 run_c :: fn(t: ^kit.T, command, target, golden: string, exp: ^const Expectations, mode: ?string, stderr_golden: ?string) -> kit.Fail!() needs kit.Run {
-    lane := if mode is "safe" { "[C back end, Safe build]" } else { "[C back end]" };
+    lane := if mode is "safe" => "[C back end, Safe build]" else "[C back end]";
     c := t.gamma([_]string(command, "--backend=c", "--diag-format=short"));
     if Env.var("GAMMA_TEST_DEBUG_INFO") is "1" { c.arg("-g") }
     if m? := mode { c.arg(str.format("--mode={}", m)) }
@@ -422,14 +419,13 @@ run_c :: fn(t: ^kit.T, command, target, golden: string, exp: ^const Expectations
         if d? := try t.golden_diff(str.format("{} standard error", lane), g, normalize_stderr(t, out.err)) { problems.write("{}", d) }
     }
     if problems.len > 0 { return !t.fail("{}", problems.items) }
-    return
 }
 
 /// Skips the test if its target directives do not match `cfg`.
 check_target_filters :: fn(t: ^kit.T, exp: ^const Expectations) -> kit.Fail!() needs Alloc {
     cfg := t.cfg;
     if e? := exp.endian {
-        if e is not (if cfg.target.little_endian { "little" } else { "big" }) { return !t.skip("for {}-endian targets", e) }
+        if e is not (if cfg.target.little_endian => "little" else "big") { return !t.skip("for {}-endian targets", e) }
     }
     if os? := exp.os {
         if os is not cfg.os_kind { return !t.skip("for {} only", os) }
@@ -440,7 +436,6 @@ check_target_filters :: fn(t: ^kit.T, exp: ^const Expectations) -> kit.Fail!() n
     if arch? := exp.arch {
         if arch is not cfg.arch { return !t.skip("for {} only", arch) }
     }
-    return
 }
 
 /// Builds the primary compiler command for `exp` on `target`.
@@ -462,18 +457,18 @@ build_stage_command :: fn(t: ^kit.T, command, target: string, exp: ^const Expect
         c.arg("--backend=interp")
     }
     c.arg(target);
-    return c
+    c
 }
 
 /// Compares reported diagnostics in `err_text` against `exp.diags`, appending any mismatches
 /// to `problems`.
 verify_diagnostics :: fn(err_text: string, files: []const string, exp: ^const Expectations, problems: ^List(u8)) needs Alloc {
-    reported := if exp.stderr { list(Reported) } else { parse_reported(err_text, files) };
+    reported := if exp.stderr => list(Reported) else parse_reported(err_text, files);
     missing := list(u8);
     for d in exp.diags {
         found: ?usize = null;
         for i, r in enumerate(reported.items) {
-            here := if d.line is 0 { r.file is null } else { r.file is d.file and r.line is d.line };
+            here := if d.line is 0 => r.file is null else r.file is d.file and r.line is d.line;
             if here and r.severity is d.severity and str.contains(r.message, d.message) {
                 found = i;
                 break
@@ -488,7 +483,7 @@ verify_diagnostics :: fn(err_text: string, files: []const string, exp: ^const Ex
     unexpected := list(u8);
     for r in reported {
         if r.severity is "note" { continue }
-        unexpected.write("  {}{}{}: {}: {}\n", r.file or "", if r.file is null { "" } else { ":" }, r.line, r.severity, r.message)
+        unexpected.write("  {}{}{}: {}: {}\n", r.file or "", if r.file is null => "" else ":", r.line, r.severity, r.message)
     }
     if unexpected.len > 0 { problems.write("unexpected diagnostics:\n{}", unexpected.items) }
 }
@@ -520,7 +515,7 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     for d in exp.diags {
         if d.severity is "error" { expects_errors = true }
     }
-    want_code := if is_run_or_test(exp.stage) and not expects_errors { exp.exit } else if expects_errors { 1 } else { 0 };
+    want_code := if is_run_or_test(exp.stage) and not expects_errors => exp.exit else if expects_errors => 1 else 0;
     if out.code() is not want_code {
         problems.write("exit status {} (expected {})\nstderr:\n{}\n", out.status, want_code, out.err)
     }
@@ -552,7 +547,6 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if compiled and not exp.safe_skip and (exp.mode is null or exp.mode is "checked") and cfg.safe_lane {
         try run_c(t, command, target, stdout_golden, &exp, "safe", null)
     }
-    return
 }
 
 /// Runs a `mode: safe` test, which only a Safe build through the C back end runs.
@@ -561,5 +555,5 @@ run_safe_only :: fn(t: ^kit.T, target: string, exp: ^const Expectations) -> kit.
         return !t.fail("{}: `mode: safe` applies only to `run` and `test` tests without diagnostics", t.param)
     }
     if not t.cfg.safe { return !t.skip("needs Safe builds") }
-    return run_c(t, stage_command(exp.stage), target, with_ext(t.param, "stdout"), exp, "safe", null)
+    run_c(t, stage_command(exp.stage), target, with_ext(t.param, "stdout"), exp, "safe", null)
 }

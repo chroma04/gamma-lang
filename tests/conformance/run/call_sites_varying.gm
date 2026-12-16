@@ -17,9 +17,9 @@ adder :: fn(p: Pair) -> u64 {
     nested :: fn(x: u64) -> u64 {
         inner :: fn() -> u64 {
             q := p;
-            return q.a + q.b
+            q.a + q.b
         };
-        return x + inner()
+        x + inner()
     };
     s: u64 = 0;
     for i in 0..4 {
@@ -27,7 +27,7 @@ adder :: fn(p: Pair) -> u64 {
         s += apply(times, u64(i));
         s += apply(nested, u64(i))
     }
-    return s
+    s
 }
 
 // The perform in `step` reaches a handler literal, then a declaration, then a literal

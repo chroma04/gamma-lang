@@ -8,20 +8,20 @@ Stop :: effect { stop: esc() -> never }
 work :: fn(n: i32) -> E!i32 needs Stop {
     if n > 2 { Stop.stop() }
     if n < 0 { return !.Bad }
-    return n * 10
+    n * 10
 }
 
 run :: fn(n: i32) -> E!i32 {
     r := with (handler Stop { stop() => break 7 }) {
         work(n)
     };
-    return r
+    r
 }
 
 lookup :: fn(n: i32) -> ?i32 needs Stop {
     if n > 2 { Stop.stop() }
     if n < 0 { return null }
-    return n
+    n
 }
 
 guarded :: fn(n: i32) -> ?i32 {
@@ -29,7 +29,7 @@ guarded :: fn(n: i32) -> ?i32 {
         if n is 0 { break l 100 }
         lookup(n)
     };
-    return v
+    v
 }
 
 main :: fn() needs Out {

@@ -9,11 +9,11 @@ OtherError :: enum { Nope }
 
 parse :: fn(s: string) -> ParseError!u32 {
     if s.len is 0 { return !.Empty }
-    return 7
+    7
 }
 other :: fn(ok: bool) -> OtherError!u32 {
     if ok { return 1 }
-    return !.Nope
+    !.Nope
 }
 
 test "mixed error types" {
@@ -38,7 +38,7 @@ test "the first error still returns" {
 
 check_positive :: fn(n: i32) -> u32 needs Test {
     expect(n > 0, "not positive");
-    return ok(other(true))
+    ok(other(true))
 }
 
 test "a helper fails the test" {

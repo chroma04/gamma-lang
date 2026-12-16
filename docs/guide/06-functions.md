@@ -9,14 +9,14 @@ You have already seen plenty of functions. This chapter collects the rules: how 
 A function is a value written as a **function literal** and almost always given a name with `::`:
 
 ```gamma
-add    :: fn(a, b: i32) -> i32 { return a + b }
+add    :: fn(a, b: i32) -> i32 => a + b
 square :: fn(x: f32) -> f32 => x * x
 greet  :: fn(name: string) needs Out => print("hi {}\n", name)
 ```
 
 - `a, b: i32` declares two parameters of one type.
-- There are two body forms: a block `{ ... }` that uses `return`, or `=> expr` for a single expression whose value is returned.
-- `-> R` gives the return type. **If you omit it, a named top-level function returns `()`**; its return type is never inferred from the body. (A function literal or nested function written where no type is expected does take its return type from its body, and a literal passed to a parameter of function type takes it from that type.) With a block body, the end of the block must be unreachable (every path returns) unless the return type is `()`, in which case falling off the end returns `()`.
+- There are two body forms: a block `{ ... }`, whose last element is the function's value, or `=> expr` for a single expression. Write `=>` when the body is one expression, and keep `return` for leaving early: a `return` at the end of a body says nothing that the last element does not (`gamma lint` reports it).
+- `-> R` gives the return type. **If you omit it, a named top-level function returns `()`**; its return type is never inferred from the body. (A function literal or nested function written where no type is expected does take its return type from its body, and a literal passed to a parameter of function type takes it from that type.) With a block body, the last element gives the value, so it must have the return type (or end in `return`, `trap` or another expression of type `never`), unless the return type is `()`, in which case falling off the end returns `()`.
 - `needs …` lists the effects the function may perform ([chapter 7](07-effects.md)); omitting it means none.
 
 > **Common mistake: forgetting `-> R`.** The compiler takes the missing arrow at its word:
@@ -34,14 +34,14 @@ divmod :: fn(n, d: u32) -> struct { q: u32, r: u32 } => (n / d, n % d)
 
 split_demo :: fn() -> u32 {
     (q, r) := divmod(17, 5);
-    return q * 10 + r
+    q * 10 + r
 }
 ```
 
 Functions can be recursive and mutually recursive, and declaration order does not matter at the top level:
 
 ```gamma
-fact :: fn(n: u64) -> u64 => if n <= 1 { 1 } else { n * fact(n - 1) }
+fact :: fn(n: u64) -> u64 => if n <= 1 => 1 else n * fact(n - 1)
 ```
 
 A function whose return type is `never` must not return: every path ends in a `never` expression such as `trap(...)`, an exit, or an infinite loop.
@@ -63,9 +63,7 @@ reset :: fn(n: ^u32) { n^ = 0 }
 A parameter may have a default, which must be a constant expression; it is computed once at compile time, and a default that fails to evaluate is a compile error. Parameters with defaults must come after those without:
 
 ```gamma
-clamp_add :: fn(a, b: i32, lo: i32 = 0, hi: i32 = 100) -> i32 {
-    return (a + b).clamp(lo, hi)
-}
+clamp_add :: fn(a, b: i32, lo: i32 = 0, hi: i32 = 100) -> i32 => (a + b).clamp(lo, hi)
 ```
 
 At a call, **named** arguments (`name: value`) bind by name, wherever they are written, and **positional** arguments bind, in order, the parameters that no named argument names. Every parameter must end up bound exactly once or have a default:
@@ -211,7 +209,7 @@ apply_twice :: fn(f: fn(i32) -> i32, x: i32) -> i32 => f(f(x))
 
 closure_demo :: fn() -> i32 {
     offset := 10;
-    return apply_twice(fn(v) => v + offset, 1)     // 21; `offset` captured
+    apply_twice(fn(v) => v + offset, 1)            // 21; `offset` captured
 }
 ```
 
@@ -270,7 +268,7 @@ sum_squares :: fn(xs: []const i32) -> i32 {
     sq :: fn(v: i32) -> i32 => v * v;     // nested; captures nothing
     total := 0;
     for x in xs { total += sq(x) }
-    return total
+    total
 }
 ```
 

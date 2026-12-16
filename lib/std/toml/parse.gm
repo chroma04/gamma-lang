@@ -60,18 +60,17 @@ fail :: fn(at: usize, what: string) -> Error => .Invalid(at: at, what: what)
 
 new_table :: fn(p: ^Parser, kind: Kind) -> Error!^Table needs Alloc {
     p.ids += 1;
-    return new(Table(id: p.ids, kind: kind, entries: list(Slot)))
+    new(Table(id: p.ids, kind: kind, entries: list(Slot)))
 }
 
 find :: fn(p: ^Parser, t: ^Table, key: string) -> ?^Slot {
     i := p.index.get((t.id, key)) or return null;
-    return &t.entries[i]
+    &t.entries[i]
 }
 
 add :: fn(p: ^Parser, t: ^Table, key: Key, node: Node) -> Error!() needs Alloc {
     p.index.put((t.id, key.name), t.entries.len.to(u32));
-    t.entries.push(Slot(key: key.name, at: key.at, node: node));
-    return
+    t.entries.push(Slot(key: key.name, at: key.at, node: node))
 }
 
 // Marks `t` and every table inside it complete.
@@ -98,7 +97,7 @@ pub parse :: fn(text: string, max_depth: usize = 512) -> Error!Document needs Al
         a.deinit();
         return !e
     };
-    return Document(root: root, arena: a)
+    Document(root: root, arena: a)
 }
 
 parse_document :: fn(p: ^Parser) -> Error!Value needs Alloc {
@@ -114,29 +113,27 @@ parse_document :: fn(p: ^Parser) -> Error!Value needs Alloc {
         }
         try end_of_line(p)
     }
-    return try freeze(.Table(root))
+    try freeze(.Table(root))
 }
 
 // Turns the tree under construction into values.
-freeze :: fn(n: Node) -> Error!Value needs Alloc {
-    match n {
-        .Leaf(v) => return v,
-        .Table(t) => {
-            entries := list(Entry);
-            entries.reserve(t.entries.len);
-            for s in t.entries { entries.push(Entry(key: s.key, value: try freeze(s.node), at: s.at)) }
-            return .Table(entries.items)
-        }
-        .Array(a) => {
-            items := list(Value);
-            items.reserve(a.items.len);
-            for x in a.items { items.push(try freeze(x)) }
-            return .Array(items.items)
-        }
+freeze :: fn(n: Node) -> Error!Value needs Alloc => match n {
+    .Leaf(v) => v,
+    .Table(t) => {
+        entries := list(Entry);
+        entries.reserve(t.entries.len);
+        for s in t.entries { entries.push(Entry(key: s.key, value: try freeze(s.node), at: s.at)) }
+        .Table(entries.items)
+    }
+    .Array(a) => {
+        items := list(Value);
+        items.reserve(a.items.len);
+        for x in a.items { items.push(try freeze(x)) }
+        .Array(items.items)
     }
 }
 
-peek :: fn(p: ^const Parser) -> u8 => if p.pos < p.text.len { p.text[p.pos] } else { 0 }
+peek :: fn(p: ^const Parser) -> u8 => if p.pos < p.text.len => p.text[p.pos] else 0
 
 skip_space :: fn(p: ^Parser) {
     while p.pos < p.text.len and (p.text[p.pos] is ' ' or p.text[p.pos] is '\t') { p.pos += 1 }
@@ -159,8 +156,7 @@ skip_comment :: fn(p: ^Parser) -> Error!() {
             i += 1
         }
     }
-    p.pos = i;
-    return
+    p.pos = i
 }
 
 // Consumes a line break: true if there was one.
@@ -174,7 +170,7 @@ newline :: fn(p: ^Parser) -> bool {
         p.pos += 2;
         return true
     }
-    return false
+    false
 }
 
 // Skips blank lines, comments and the indentation before the next line's content.
@@ -184,7 +180,6 @@ skip_blank :: fn(p: ^Parser) -> Error!() {
         try skip_comment(p);
         if not newline(p) { break }
     }
-    return
 }
 
 // After a key/value pair or a header: blanks, a comment, then the end of the line.
@@ -192,7 +187,7 @@ end_of_line :: fn(p: ^Parser) -> Error!() {
     skip_space(p);
     try skip_comment(p);
     if p.pos >= p.text.len or newline(p) { return }
-    return !fail(p.pos, "expected the end of the line")
+    !fail(p.pos, "expected the end of the line")
 }
 
 is_bare :: fn(c: u8) -> bool => (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c is '_' or c is '-'
@@ -221,7 +216,7 @@ key_path :: fn(p: ^Parser) -> Error!List(Key) needs Alloc {
         p.pos += 1;
         skip_space(p)
     }
-    return parts
+    parts
 }
 
 // `key = value`, added to `t`.
@@ -251,14 +246,13 @@ key_value :: fn(p: ^Parser, t: ^Table, depth: usize) -> Error!() needs Alloc {
     }
     last := keys[keys.len - 1];
     if find(p, target, last.name) is not null { return !fail(last.at, "duplicate key") }
-    try add(p, target, last, node);
-    return
+    try add(p, target, last, node)
 }
 
 // `[a.b]` or `[[a.b]]`: the table that the following keys go into.
 header :: fn(p: ^Parser, root: ^Table) -> Error!^Table needs Alloc {
     many := p.pos + 1 < p.text.len and p.text[p.pos + 1] is '[';
-    p.pos += if many { 2 } else { 1 };
+    p.pos += if many => 2 else 1;
     skip_space(p);
     path := try key_path(p);
     if peek(p) is not ']' { return !fail(p.pos, "expected `]` after a table name") }
@@ -321,7 +315,7 @@ header :: fn(p: ^Parser, root: ^Table) -> Error!^Table needs Alloc {
     }
     sub := try new_table(p, .Header);
     try add(p, t, last, .Table(sub));
-    return sub
+    sub
 }
 
 value :: fn(p: ^Parser, depth: usize) -> Error!Node needs Alloc {
@@ -330,11 +324,11 @@ value :: fn(p: ^Parser, depth: usize) -> Error!Node needs Alloc {
     rest := t[p.pos..];
     c := peek(p);
     if c is '"' {
-        s := if rest.starts_with("\"\"\"") { try multiline_basic(p) } else { try basic_string(p) };
+        s := if rest.starts_with("\"\"\"") => try multiline_basic(p) else try basic_string(p);
         return .Leaf(.String(s))
     }
     if c is '\'' {
-        s := if rest.starts_with("'''") { try multiline_literal(p) } else { try literal_string(p) };
+        s := if rest.starts_with("'''") => try multiline_literal(p) else try literal_string(p);
         return .Leaf(.String(s))
     }
     if c is '[' { return try array(p, depth) }
@@ -352,7 +346,7 @@ value :: fn(p: ^Parser, depth: usize) -> Error!Node needs Alloc {
     }
     if ascii.is_digit(c) or c is '+' or c is '-' or c is 'i' or c is 'n' { return .Leaf(try number(p)) }
     if p.pos >= t.len or c is '\n' or c is '\r' or c is '#' { return !fail(p.pos, "expected a value") }
-    return !fail(p.pos, "not a valid value")
+    !fail(p.pos, "not a valid value")
 }
 
 array :: fn(p: ^Parser, depth: usize) -> Error!Node needs Alloc {
@@ -371,7 +365,7 @@ array :: fn(p: ^Parser, depth: usize) -> Error!Node needs Alloc {
         }
     }
     p.pos += 1;
-    return .Array(a)
+    .Array(a)
 }
 
 inline_table :: fn(p: ^Parser, depth: usize) -> Error!Node needs Alloc {
@@ -392,5 +386,5 @@ inline_table :: fn(p: ^Parser, depth: usize) -> Error!Node needs Alloc {
         }
     }
     seal(t);
-    return .Table(t)
+    .Table(t)
 }

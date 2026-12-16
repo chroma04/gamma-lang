@@ -38,7 +38,7 @@ neighbors :: fn(c: Cell, out: ^[4]Cell) -> usize {
         out[n] = Cell(x: c.x, y: c.y + 1);
         n += 1
     }
-    return n
+    n
 }
 
 find :: fn(ch: u8) -> Cell {
@@ -50,7 +50,7 @@ find :: fn(ch: u8) -> Cell {
     trap("not found")
 }
 
-NONE :: u32(0xffff_ffff)
+NONE: u32 : 0xffff_ffff
 
 main :: fn() needs Out + Alloc {
     start := find('S');
@@ -117,13 +117,12 @@ main :: fn() needs Out + Alloc {
             nx := nb[i];
             // The cell at (11, 1) has also collapsed.
             collapsed := nx.x is 11 and nx.y is 1;
-            step: u32 = if MAZE[nx.y][nx.x] is '#' or collapsed { 2 } else { 0 };
+            step: u32 = if MAZE[nx.y][nx.x] is '#' or collapsed => 2 else 0;
             if d + step < cost[nx.y * W + nx.x] {
                 cost[nx.y * W + nx.x] = d + step;
-                if step is 0 { work.push_front(nx) } else { work.push_back(nx) }
+                if step is 0 => work.push_front(nx) else work.push_back(nx)
             }
         }
     }
-    print("fewest walls to break: {}\n", cost[goal.y * W + goal.x] / 2);
-    return ()
+    print("fewest walls to break: {}\n", cost[goal.y * W + goal.x] / 2)
 }

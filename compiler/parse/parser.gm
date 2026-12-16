@@ -30,12 +30,12 @@ pub Abort :: struct {}
 
 /// The deepest nesting of expressions, types and patterns before the parser gives up,
 /// which protects the native stack.
-MAX_DEPTH :: u32(256)
+MAX_DEPTH: u32 : 256
 
 /// The most postfix operations (calls, subscripts, field accesses, `?`, `^`, `!`) applied
 /// one after another to one operand. The parser reads them in a loop, but every later
 /// pass recurses over the chain.
-MAX_POSTFIX_CHAIN :: u32(100_000)
+MAX_POSTFIX_CHAIN: u32 : 100_000
 
 /// Context-dependent restrictions on what the expression parser accepts.
 Restr :: struct {
@@ -115,8 +115,8 @@ pub parse_file :: fn(file: source.FileId, lexed: ^const syntax.LexOutput, ids: ^
         kw_names: list(syntax.Keyword),
     );
     items := p.parse_file_items();
-    end := if t? := toks.last() { t.span.hi } else { 0 };
-    return ast.File(items: items, span: source.Span(file: file, lo: 0, hi: end))
+    end := if t? := toks.last() => t.span.hi else 0;
+    ast.File(items: items, span: source.Span(file: file, lo: 0, hi: end))
 }
 
 // ---------------------------------------------------------------------------------
@@ -141,7 +141,7 @@ bump :: fn(p: ^Parser) -> syntax.Token {
         p.pos += 1;
         p.last_hi = t.span.hi
     }
-    return t
+    t
 }
 
 /// The span from `start` to the end of the last consumed token.
@@ -154,7 +154,7 @@ nth_is :: fn(p: ^const Parser, n: usize, x: syntax.Punct) -> bool => p.nth(n) is
 eat :: fn(p: ^Parser, x: syntax.Punct) -> bool {
     if not p.at(x) { return false }
     _ = p.bump();
-    return true
+    true
 }
 
 at_kw :: fn(p: ^const Parser, k: syntax.Keyword) -> bool => p.kind() is .Keyword(k)
@@ -164,7 +164,7 @@ nth_is_kw :: fn(p: ^const Parser, n: usize, k: syntax.Keyword) -> bool => p.nth(
 eat_kw :: fn(p: ^Parser, k: syntax.Keyword) -> bool {
     if not p.at_kw(k) { return false }
     _ = p.bump();
-    return true
+    true
 }
 
 at_eof :: fn(p: ^const Parser) -> bool => p.kind() is .Eof
@@ -195,7 +195,7 @@ keyword_as_name :: fn(p: ^Parser, k: syntax.Keyword) -> ast.Ident needs Alloc {
     d := diag.error(at, str.format("`{}` is a keyword and cannot be used as a name", text));
     d.add_note(str.format("rename it, for example to `{}_`", text));
     p.diags.push(d);
-    return ast.Ident(name: text, span: at)
+    ast.Ident(name: text, span: at)
 }
 
 /// True if the current token is a keyword already reported as a misused name.
@@ -208,7 +208,7 @@ at_reported_kw_name :: fn(p: ^const Parser) -> bool => match p.kind() {
 bump_reported_kw_name :: fn(p: ^Parser) -> ast.Ident {
     t := p.bump();
     .Keyword(k) := t.kind else return ast.Ident(name: "", span: t.span);
-    return ast.Ident(name: syntax.keyword_text(k), span: t.span)
+    ast.Ident(name: syntax.keyword_text(k), span: t.span)
 }
 
 /// Consumes an identifier or `_`.
@@ -217,14 +217,14 @@ parse_name :: fn(p: ^Parser, what: string) -> Abort!ast.Ident needs Alloc {
     match p.kind() {
         .Ident(s) => {
             _ = p.bump();
-            return ast.Ident(name: s, span: at)
+            ast.Ident(name: s, span: at)
         }
         .Underscore => {
             _ = p.bump();
-            return ast.Ident(name: "_", span: at)
+            ast.Ident(name: "_", span: at)
         }
-        .Keyword(k) => return p.keyword_as_name(k),
-        _ => return !p.expected(what),
+        .Keyword(k) => p.keyword_as_name(k),
+        _ => !p.expected(what),
     }
 }
 
@@ -232,7 +232,7 @@ parse_name :: fn(p: ^Parser, what: string) -> Abort!ast.Ident needs Alloc {
 /// is reported and taken as the name.
 parse_decl_ident :: fn(p: ^Parser, what: string) -> Abort!ast.Ident needs Alloc {
     if .Keyword(k) := p.kind() { return p.keyword_as_name(k) }
-    return p.parse_ident(what)
+    p.parse_ident(what)
 }
 
 /// Consumes an identifier (not `_`).
@@ -240,7 +240,7 @@ parse_ident :: fn(p: ^Parser, what: string) -> Abort!ast.Ident needs Alloc {
     at := p.span();
     .Ident(s) := p.kind() else return !p.expected(what);
     _ = p.bump();
-    return ast.Ident(name: s, span: at)
+    ast.Ident(name: s, span: at)
 }
 
 // ---------------------------------------------------------------------------------
@@ -271,25 +271,24 @@ fail_diag :: fn(p: ^Parser, d: diag.Diagnostic) -> Abort needs Alloc {
     } else {
         p.err_count += 1
     }
-    return Abort()
+    Abort()
 }
 
 /// "expected `what`, found `token`" at the current token.
-expected :: fn(p: ^Parser, what: string) -> Abort needs Alloc {
-    return p.fail(p.span(), str.format("expected {}, found {}", what, syntax.describe(p.kind())))
-}
+expected :: fn(p: ^Parser, what: string) -> Abort needs Alloc =>
+    p.fail(p.span(), str.format("expected {}, found {}", what, syntax.describe(p.kind())))
 
 /// Consumes the punctuation `x`, or fails with "expected `x` {ctx}".
 expect :: fn(p: ^Parser, x: syntax.Punct, ctx: string) -> Abort!source.Span needs Alloc {
     if p.at(x) { return p.bump().span }
     if ctx.len is 0 { return !p.expected(str.format("`{}`", syntax.punct_text(x))) }
-    return !p.expected(str.format("`{}` {}", syntax.punct_text(x), ctx))
+    !p.expected(str.format("`{}` {}", syntax.punct_text(x), ctx))
 }
 
 expect_kw :: fn(p: ^Parser, k: syntax.Keyword, ctx: string) -> Abort!source.Span needs Alloc {
     if p.at_kw(k) { return p.bump().span }
     if ctx.len is 0 { return !p.expected(str.format("`{}`", syntax.keyword_text(k))) }
-    return !p.expected(str.format("`{}` {}", syntax.keyword_text(k), ctx))
+    !p.expected(str.format("`{}` {}", syntax.keyword_text(k), ctx))
 }
 
 // ---------------------------------------------------------------------------------
@@ -300,34 +299,32 @@ expect_kw :: fn(p: ^Parser, k: syntax.Keyword, ctx: string) -> Abort!source.Span
 parse_type_in :: fn(p: ^Parser, r: Restr) -> Abort!ast.Expr needs Alloc {
     old := p.set_restr(r);
     defer p.restr = old;
-    return p.parse_type()
+    p.parse_type()
 }
 
 /// Parses an expression under the restrictions `r`.
 parse_expr_in :: fn(p: ^Parser, r: Restr) -> Abort!ast.Expr needs Alloc {
     old := p.set_restr(r);
     defer p.restr = old;
-    return p.parse_expr()
+    p.parse_expr()
 }
 
 /// Sets the restrictions to `r` and returns the ones in force before.
 set_restr :: fn(p: ^Parser, r: Restr) -> Restr {
     old := p.restr;
     p.restr = r;
-    return old
+    old
 }
 
-snapshot :: fn(p: ^const Parser) -> Snapshot {
-    return Snapshot(
-        pos: p.pos,
-        last_hi: p.last_hi,
-        last_err_pos: p.last_err_pos,
-        err_count: p.err_count,
-        depth: p.depth,
-        labels: p.labels.len,
-        restr: p.restr,
-    )
-}
+snapshot :: fn(p: ^const Parser) -> Snapshot => Snapshot(
+    pos: p.pos,
+    last_hi: p.last_hi,
+    last_err_pos: p.last_err_pos,
+    err_count: p.err_count,
+    depth: p.depth,
+    labels: p.labels.len,
+    restr: p.restr,
+)
 
 restore :: fn(p: ^Parser, s: Snapshot) {
     p.pos = s.pos;
@@ -362,7 +359,7 @@ binds_ahead :: fn(p: ^const Parser) -> bool {
         if depth is 0 and p.toks[i].kind in (.Punct(.Semi), .Punct(.Comma), .Punct(.FatArrow)) { return false }
         i += 1
     }
-    return false
+    false
 }
 
 /// Runs `f` with diagnostics suppressed. If it succeeds without raising any error,
@@ -379,7 +376,7 @@ speculate :: fn(T: type, p: ^Parser, f: fn() -> Abort!T needs Alloc) -> ?T needs
     }
     p.spec_waste += (p.pos -| snap.pos) + 1;
     p.restore(snap);
-    return null
+    null
 }
 
 /// Goes one nesting level deeper, failing if the input nests too deeply. The caller
@@ -388,8 +385,7 @@ enter :: fn(p: ^Parser) -> Abort!() needs Alloc {
     if p.depth >= MAX_DEPTH {
         return !p.fail(p.span(), str.format("this is nested more than {} levels deep, the limit of this implementation (§23.5)", MAX_DEPTH))
     }
-    p.depth += 1;
-    return
+    p.depth += 1
 }
 
 leave :: fn(p: ^Parser) {
@@ -403,7 +399,7 @@ leave :: fn(p: ^Parser) {
 next_id :: fn(p: ^Parser) -> ast.NodeId {
     id := p.ids^;
     p.ids^ += 1;
-    return id
+    id
 }
 
 mk_expr :: fn(p: ^Parser, k: ast.ExprKind, at: source.Span) -> ast.Expr => ast.Expr(id: p.next_id(), kind: k, span: at)
@@ -434,7 +430,7 @@ parse_file_items :: fn(p: ^Parser) -> []ast.Item needs Alloc {
         }
         if p.pos is before { _ = p.bump() }
     }
-    return items.items
+    items.items
 }
 
 // ----- separators and recovery -----
@@ -462,12 +458,12 @@ end_member :: fn(p: ^Parser, sep: syntax.Punct, block_like: bool, what: string) 
 /// `-`, `&`, `~`, `?` and `^` (`?u8(x)`, a type), and `..` and `..=` (a range).
 continues_only :: fn(k: syntax.TokenKind) -> bool {
     if can_begin_expr(k) or k in (.Punct(.DotDot), .Punct(.DotDotEq)) { return false }
-    return k in (.Keyword(.And), .Keyword(.Or)) or binary_follows(k) or assign_op(k) is not null
+    k in (.Keyword(.And), .Keyword(.Or)) or binary_follows(k) or assign_op(k) is not null
 }
 
 /// Reports an operator after an element that ended at its `}` (A.7 rule 8).
 stray_operator :: fn(p: ^Parser) -> Abort needs Alloc {
-    return p.fail(
+    p.fail(
         p.span(),
         "an element that begins with `if`, `match`, a loop or a block ends at its `}` and takes no operators after it; to use its value, parenthesize it: `(if c { a } else { b }) + 1` (§2.8)",
     )
@@ -539,7 +535,7 @@ in_first_column :: fn(p: ^const Parser) -> bool {
     lo := p.lo();
     if lo is 0 { return true }
     // A line feed, or a carriage return and line feed, directly before the token.
-    return has_offset(p.joined_lines, lo - 1) or (lo >= 2 and has_offset(p.joined_lines, lo - 2))
+    has_offset(p.joined_lines, lo - 1) or (lo >= 2 and has_offset(p.joined_lines, lo - 2))
 }
 
 /// Whether the sorted offsets `xs` include `x`.
@@ -548,5 +544,5 @@ has_offset :: fn(xs: []const u32, x: u32) -> bool => xs.binary_search(x).found
 /// Whether a line terminator lies in the bytes `lo..hi`.
 line_break_in :: fn(p: ^const Parser, lo, hi: u32) -> bool {
     i := p.joined_lines.binary_search(lo).at;
-    return if o? := p.joined_lines.get(i) { o < hi } else { false }
+    if o? := p.joined_lines.get(i) => o < hi else false
 }

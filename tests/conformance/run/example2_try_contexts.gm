@@ -5,19 +5,19 @@ Chk :: effect { check: esc(n: i32) -> E!i32 }
 validate :: fn(n: i32) -> E!i32 {
     if n < 0 { return !.Neg(n) }
     if n > 100 { return !.Big }
-    return n
+    n
 }
 
 map_all :: fn(xs: []const i32, f: fn(i32) -> E!i32) -> E!i32 {
     total: i32 = 0;
     for x in xs { total += try f(x) }
-    return total
+    total
 }
 
 opt_chain :: fn(a, b: ?i32) -> ?i32 {
     x := try a;
     y := try b;
-    return x + y
+    x + y
 }
 
 in_clause :: fn(n: i32) -> E!i32 {
@@ -39,7 +39,7 @@ main :: fn() needs Out {
     print("{}\n", map_all(ys[..], validate));
     print("{}\n", map_all(xs[..], fn(x) => validate(x * 50)));
     k := 7;
-    print("{}\n", map_all(xs[..], fn(x) -> E!i32 { v := try validate(x + k); return v * 2 }));
+    print("{}\n", map_all(xs[..], fn(x) -> E!i32 { v := try validate(x + k); v * 2 }));
     print("{} {} {}\n", opt_chain(1, 2), opt_chain(null, 2), opt_chain(1, null));
     print("{} {}\n", in_clause(5), in_clause(-5))
 }

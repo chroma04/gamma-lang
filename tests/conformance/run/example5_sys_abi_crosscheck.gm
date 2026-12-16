@@ -29,7 +29,7 @@ fill :: fn(out: ^S3, k: i64) -> ^S3 {
     out.x = k;
     out.y = k * 2;
     out.z = k * 3;
-    return out
+    out
 }
 
 #export("abi_u128")

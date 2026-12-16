@@ -42,7 +42,7 @@ test "put, get, replace and remove" {
     if p? := m.get_ptr(1) { p^ = "uno" }
     expect(m.get(1) is "uno");
     expect(m.get_ptr(77) is null);
-    r := m.remove_entry(1) or return ();
+    r := m.remove_entry(1) or return;
     expect(r.key is 1 and r.value is "uno");
     expect(m.remove_entry(1) is null)
 }
@@ -52,8 +52,8 @@ test "first, last and iteration are in key order" {
     defer m.deinit();
     for i in 0..50 { m.put(((i * 17) % 50).to(i32) - 25, i.to(i32)) }
     expect_eq(m.len(), 50);
-    f := m.first() or return ();
-    l := m.last() or return ();
+    f := m.first() or return;
+    l := m.last() or return;
     expect(f.key is -25 and l.key is 24);
     prev: i32 = -1000;
     n: usize = 0;
@@ -67,10 +67,10 @@ test "first, last and iteration are in key order" {
     defer ks.deinit();
     vs := collect(fn() => m.values());
     defer vs.deinit();
-    expect_eq(ks.items.len, 50);
-    expect_eq(vs.items.len, 50);
-    expect(ks.items[0] is -25 and ks.items[49] is 24);
-    for i in 0..50 { expect(m.get(ks.items[i]) is vs.items[i]) }
+    expect_eq(ks.len, 50);
+    expect_eq(vs.len, 50);
+    expect(ks[0] is -25 and ks[49] is 24);
+    for i in 0..50 { expect(m.get(ks[i]) is vs[i]) }
 }
 
 test "ranges" {
@@ -80,33 +80,33 @@ test "ranges" {
     // Half open: the low end in, the high end out.
     got := collect(fn() => m.range(100, 150));
     defer got.deinit();
-    expect_eq(got.items.len, 5);
-    expect(got.items[0].key is 100 and got.items[4].key is 140);
+    expect_eq(got.len, 5);
+    expect(got[0].key is 100 and got[4].key is 140);
     // Bounds between keys.
     mid := collect(fn() => m.range(101, 149));
     defer mid.deinit();
-    expect_eq(mid.items.len, 4);
-    expect(mid.items[0].key is 110 and mid.items[3].key is 140);
+    expect_eq(mid.len, 4);
+    expect(mid[0].key is 110 and mid[3].key is 140);
     // Open ends.
     from := collect(fn() => m.range(1950, null));
     defer from.deinit();
-    expect_eq(from.items.len, 5);
+    expect_eq(from.len, 5);
     upto := collect(fn() => m.range(null, 30));
     defer upto.deinit();
-    expect_eq(upto.items.len, 3);
+    expect_eq(upto.len, 3);
     all := collect(fn() => m.range(null, null));
     defer all.deinit();
-    expect_eq(all.items.len, 200);
+    expect_eq(all.len, 200);
     // Empty ranges.
     none := collect(fn() => m.range(55, 56));
     defer none.deinit();
-    expect_eq(none.items.len, 0);
+    expect_eq(none.len, 0);
     backwards := collect(fn() => m.range(500, 100));
     defer backwards.deinit();
-    expect_eq(backwards.items.len, 0);
+    expect_eq(backwards.len, 0);
     beyond := collect(fn() => m.range(5000, null));
     defer beyond.deinit();
-    expect_eq(beyond.items.len, 0)
+    expect_eq(beyond.len, 0)
 }
 
 test "ascending and descending insertion, removal in several orders" {
@@ -147,8 +147,8 @@ test "a custom order" {
     m := om.ordered_map_by(K: u32, u32, fn(a, b: ^const u32) -> bool => a^ > b^);
     defer m.deinit();
     for i in 0..100 { m.put(i, i) }
-    f := m.first() or return ();
-    l := m.last() or return ();
+    f := m.first() or return;
+    l := m.last() or return;
     expect(f.key is 99 and l.key is 0);
     prev: u32 = 1000;
     for e in m.entries() {
@@ -157,8 +157,8 @@ test "a custom order" {
     }
     got := collect(fn() => m.range(50, 47));
     defer got.deinit();
-    expect_eq(got.items.len, 3);
-    expect(got.items[0].key is 50 and got.items[2].key is 48)
+    expect_eq(got.len, 3);
+    expect(got[0].key is 50 and got[2].key is 48)
 }
 
 Word :: struct {
@@ -180,8 +180,8 @@ test "keys that compare by a field, and equal keys under the order" {
     ks := collect(fn() => m.keys());
     defer ks.deinit();
     // The stored key of "ccc" stays "ccc", though "zzz" replaced its value.
-    expect(ks.items[2] is "ccc");
-    r := m.remove_entry("???") or return ();
+    expect(ks[2] is "ccc");
+    r := m.remove_entry("???") or return;
     expect(r.key is "ccc" and r.value is 30)
 }
 
@@ -203,7 +203,7 @@ Rng :: struct { state: u64 }
 
 next :: fn(r: ^Rng) -> u32 {
     r.state = r.state *% 6364136223846793005 +% 1442695040888963407;
-    return (r.state >> 33).wrap(u32)
+    (r.state >> 33).wrap(u32)
 }
 
 test "random operations agree with a hash map and a sort" {
@@ -237,8 +237,8 @@ test "random operations agree with a hash map and a sort" {
                 want.items.sort();
                 got := collect(fn() => m.range(lo, hi));
                 defer got.deinit();
-                expect_eq(got.items.len, want.items.len);
-                for i in 0..want.items.len { expect(got.items[i].key is want.items[i]) }
+                expect_eq(got.len, want.len);
+                for i in 0..want.len { expect(got[i].key is want[i]) }
             }
             expect_eq(m.len(), model.len());
             if step % 500 is 0 {
@@ -246,17 +246,17 @@ test "random operations agree with a hash map and a sort" {
                 defer keys.deinit();
                 keys.collect(fn() => model.keys());
                 keys.items.sort();
-                expect_eq(keys.items.len, m.len());
+                expect_eq(keys.len, m.len());
                 i: usize = 0;
                 for e in m.entries() {
-                    expect(e.key is keys.items[i]);
+                    expect(e.key is keys[i]);
                     expect(model.get(e.key) is e.value);
                     i += 1
                 }
-                if keys.items.len > 0 {
-                    f := m.first() or return ();
-                    l := m.last() or return ();
-                    expect(f.key is keys.items[0] and l.key is keys.items[keys.items.len - 1])
+                if keys.len > 0 {
+                    f := m.first() or return;
+                    l := m.last() or return;
+                    expect(f.key is keys[0] and l.key is keys[keys.len - 1])
                 }
             }
         }

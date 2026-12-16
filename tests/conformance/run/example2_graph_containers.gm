@@ -41,14 +41,14 @@ bfs :: fn(g: ^Graph, start: Pt, goal: Pt) -> ?u32 needs Alloc {
         d := dist.get(cur)?;
         if cur is goal { return d }
         nbrs := g.adj.get_ptr(cur) or continue;
-        for n in nbrs.items {
+        for n in nbrs {
             if dist.contains(n) { continue }
             dist.put(n, d + 1);
             ring[(head + count) % 64] = n;
             count += 1
         }
     }
-    return null
+    null
 }
 
 main :: fn() needs Out + Alloc {
@@ -80,7 +80,7 @@ main :: fn() needs Out + Alloc {
     }
     for w in [_]string("a", "b", "a", "c", "a") {
         l := (names.entry(w, list(u32))).value;
-        l.push(l.items.len.to(u32))
+        l.push(l.len.to(u32))
     }
     a := names.get("a")?;
     print("{} {}\n", a.items, names.len())

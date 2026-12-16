@@ -7,28 +7,26 @@ swap_all :: fn() -> [4]u32 {
     r: [4]u32 = ---;
     xs := [_]u32(0x01020304, 0xAABBCCDD, 1, 0xFFFFFFFF);
     for i in 0..4 { r[i] = @rotr(@bswap(xs[i]), 8) }
-    return r
+    r
 }
 SW :: swap_all()
 
 f_bits :: fn() -> u32 {
     x: f32 = 1.0;
     y := x / 3.0;
-    return y.bits(u32)
+    y.bits(u32)
 }
 FB :: f_bits()
 
 wide :: fn() -> u128 {
     a: u128 = 0xFFFF_FFFF_FFFF_FFFF;
-    return (a << 40) | 0xAB
+    (a << 40) | 0xAB
 }
 W :: wide()
 
 sz :: fn(T: type) -> usize => @size_of(T) * 2
 
-check :: fn(T: type, x: T) -> usize {
-    return @size_of(T)
-}
+check :: fn(T: type, x: T) -> usize => @size_of(T)
 
 names :: fn() -> [3]string => [3]string("a", "bb", "ccc")
 NAMES :: names()
@@ -36,7 +34,7 @@ TOTAL :: total_len()
 total_len :: fn() -> usize {
     t: usize = 0;
     for n in NAMES { t += n.len }
-    return t
+    t
 }
 
 Op :: enum { Add, Sub, Neg(i32) }

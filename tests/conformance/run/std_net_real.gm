@@ -74,5 +74,5 @@ fmt_port :: fn(port: u16, out: []u8) -> string {
         if v is 0 { break }
     }
     for i in 0..count { out[i] = digits[count - 1 - i] }
-    return out[0..count]
+    out[0..count]
 }

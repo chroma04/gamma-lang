@@ -36,5 +36,5 @@ pub manor :: fn() -> w.World needs Alloc {
     w.place(&g, anvil, garden);
     w.place(&g, gold, vault);
     g.here = cellar;
-    return g
+    g
 }

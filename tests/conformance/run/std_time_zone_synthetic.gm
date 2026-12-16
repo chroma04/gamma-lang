@@ -14,19 +14,17 @@ EXTENDED :: "545a696633000000000000000000000000000000000000000000000000000000000
 NO_TRANSITIONS :: "545a69663200000000000000000000000000000000000000000000000000000000000000000000010000000100000000000000545a69663200000000000000000000000000000000000000000000000000000000000000000000010000000400002a3000002b3033000a3c2b30333e2d330a"
 BIG_BANG :: "545a69663400000000000000000000000000000000000000000000000000000000000000000000010000000100000000000000545a69663400000000000000000000000000000000000000000000000000000000000002000000030000000cf80000000000000000000000386d4380010200000000000000000e10000400001c2001084141410042424200434343000a5853542d315844542c4d31302e312e302c4d342e312e302f330a"
 
-decode :: fn(text: string, raw: []u8) -> []u8 {
-    return hex.decode(text, raw) or trap("bad hex")
-}
+decode :: fn(text: string, raw: []u8) -> []u8 => hex.decode(text, raw) or trap("bad hex")
 
 load :: fn(text: string) -> zone.Zone needs Alloc {
     raw: [512]u8 = ---;
-    return zone.parse(decode(text, raw[..])) or trap("fixture does not parse")
+    zone.parse(decode(text, raw[..])) or trap("fixture does not parse")
 }
 
 // Unix seconds of an RFC 3339 time in UTC.
 at :: fn(text: string) -> i64 {
     t := time.parse_rfc3339(text) or trap("bad time");
-    return zone.secs_from_datetime(t)
+    zone.secs_from_datetime(t)
 }
 
 show :: fn(label: string, z: ^const zone.Zone, text: string) needs Out {

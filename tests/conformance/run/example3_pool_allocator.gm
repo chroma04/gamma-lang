@@ -12,9 +12,8 @@ Pool :: struct {
     failures: u32,
 }
 
-pool_over :: fn(mem: []u8, block: usize) -> Pool {
-    return Pool(base: mem.ptr, block: block, capacity: mem.len / block, next_fresh: 0, free_head: null, live: 0, failures: 0)
-}
+pool_over :: fn(mem: []u8, block: usize) -> Pool =>
+    Pool(base: mem.ptr, block: block, capacity: mem.len / block, next_fresh: 0, free_head: null, live: 0, failures: 0)
 
 pool_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
     p := data.cast(^Pool);
@@ -34,12 +33,12 @@ pool_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
     blk := p.base[p.next_fresh * p.block..p.capacity * p.block].ptr;
     p.next_fresh += 1;
     p.live += 1;
-    return blk
+    blk
 }
 
 pool_resize :: fn(data: rawptr, ptr: [^]u8, old, new, align: usize) -> bool {
     p := data.cast(^Pool);
-    return new <= p.block
+    new <= p.block
 }
 
 pool_free :: fn(data: rawptr, ptr: [^]u8, size, align: usize) {
@@ -64,7 +63,7 @@ build :: fn(n: i32) -> ?^Node needs Alloc {
         node := new(Node(value: i, next: head));
         head = node
     }
-    return head
+    head
 }
 
 free_list :: fn(h: ?^Node) needs Alloc {
@@ -82,7 +81,7 @@ sum_list :: fn(h: ?^Node) -> i32 {
         t += n.value;
         cur = n.next
     }
-    return t
+    t
 }
 
 Storage :: #align(16) struct { bytes: [128]u8 }

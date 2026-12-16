@@ -62,9 +62,8 @@ pub World :: struct {
 
 pub MAX_WEIGHT :: 10
 
-pub world :: fn() -> World needs Alloc {
-    return World(rooms: reg.registry(Room), things: reg.registry(Item), carried: list(u16))
-}
+pub world :: fn() -> World needs Alloc =>
+    World(rooms: reg.registry(Room), things: reg.registry(Item), carried: list(u16))
 
 pub deinit :: fn(w: ^World) {
     for i in 0..w.rooms.len() {
@@ -76,9 +75,8 @@ pub deinit :: fn(w: ^World) {
     w.carried.deinit()
 }
 
-pub add_room :: fn(w: ^World, name, desc: string) -> u16 needs Alloc {
-    return w.rooms.add(name, Room(name: name, desc: desc, items: list(u16)))
-}
+pub add_room :: fn(w: ^World, name, desc: string) -> u16 needs Alloc =>
+    w.rooms.add(name, Room(name: name, desc: desc, items: list(u16)))
 
 pub add_item :: fn(w: ^World, item: Item) -> u16 needs Alloc => w.things.add(item.name, item)
 
@@ -94,7 +92,7 @@ pub lock :: fn(w: ^World, a: u16, d: Dir) {
 }
 
 pub place :: fn(w: ^World, item, room: u16) needs Alloc {
-    return w.rooms.get(room)?.items.push(item)
+    w.rooms.get(room)?.items.push(item)
 }
 
 pub current :: fn(w: ^World) -> ^Room => w.rooms.get(w.here)?
@@ -102,16 +100,16 @@ pub current :: fn(w: ^World) -> ^Room => w.rooms.get(w.here)?
 pub item :: fn(w: ^const World, id: u16) -> ^const Item => w.things.view(id)?
 
 pub holds :: fn(w: ^const World, id: u16) -> bool {
-    for c in w.carried.items {
+    for c in w.carried {
         if c is id { return true }
     }
-    return false
+    false
 }
 
 pub load :: fn(w: ^const World) -> u32 {
     total: u32 = 0;
-    for c in w.carried.items { total += u32(w.item(c).weight) }
-    return total
+    for c in w.carried { total += u32(w.item(c).weight) }
+    total
 }
 
 /// Moves an item from the current room into the inventory.
@@ -123,7 +121,6 @@ pub pick_up :: fn(w: ^World, id: u16) needs Alloc {
             return w.carried.push(id)
         }
     }
-    return ()
 }
 
 /// Moves an item from the inventory into the current room.
@@ -134,5 +131,4 @@ pub drop :: fn(w: ^World, id: u16) needs Alloc {
             return w.current().items.push(id)
         }
     }
-    return ()
 }

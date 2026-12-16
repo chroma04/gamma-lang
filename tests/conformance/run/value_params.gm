@@ -4,13 +4,13 @@ rotate :: fn(const N: usize, T: type, a: [N]T, by: usize) -> [N]T {
     for i in 0..N {
         out[(i + by) % N] = a[i]
     }
-    return out
+    out
 }
 
 sum :: fn(const N: usize, a: [N]i64) -> i64 {
     t: i64 = 0;
     for x in a { t += x }
-    return t
+    t
 }
 
 // A compile-time parameter can be passed on, explicitly or by inference.
@@ -27,7 +27,7 @@ apply :: fn(const f: ^fn(x: i32) -> i32, x: i32) -> i32 => f(f(x))
 inc :: fn(x: i32) -> i32 => x + 1
 dbl :: fn(x: i32) -> i32 => x * 2
 
-pick :: fn(const flag: bool) -> i32 => if flag { 1 } else { 2 }
+pick :: fn(const flag: bool) -> i32 => if flag => 1 else 2
 
 label :: fn(const s: string, n: i32) needs Out => print("{} {} {}\n", s, s.len, n)
 

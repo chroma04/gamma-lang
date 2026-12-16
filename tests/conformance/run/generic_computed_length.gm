@@ -12,7 +12,7 @@ transpose :: fn(T: type, const R, C: usize, m: ^Matrix(T, R, C)) -> Matrix(T, C,
             out.d[c * R + r] = at(m, r, c)
         }
     }
-    return out
+    out
 }
 
 concat :: fn(const A, B: usize, x: [A]u8, y: [B]u8) -> [A + B]u8 {
@@ -23,7 +23,7 @@ concat :: fn(const A, B: usize, x: [A]u8, y: [B]u8) -> [A + B]u8 {
     for i in 0..B {
         out[A + i] = y[i]
     }
-    return out
+    out
 }
 
 sum :: fn(const N: usize, xs: [N]u8) -> usize {
@@ -31,13 +31,13 @@ sum :: fn(const N: usize, xs: [N]u8) -> usize {
     for x in xs {
         s += x
     }
-    return s
+    s
 }
 
 // `sum` infers `N` from a computed length.
 swapped :: fn(const A, B: usize, x: [A]u8, y: [B]u8) -> usize {
     t: [A + B]u8 = concat(x, y);
-    return sum(t)
+    sum(t)
 }
 
 halves :: fn(const N: usize, xs: [N]i32) -> [N / 2 + N % 2]i32 {
@@ -45,7 +45,7 @@ halves :: fn(const N: usize, xs: [N]i32) -> [N / 2 + N % 2]i32 {
     for i in 0..out.len {
         out[i] = xs[2 * i]
     }
-    return out
+    out
 }
 
 bits :: fn(const K: usize) -> [1 << K]bool => [1 << K]bool(..false)

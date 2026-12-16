@@ -31,11 +31,11 @@ pub tir_dump :: fn(s: ^Sema) -> string needs Alloc {
         if x.file is not y.file { return x.file < y.file }
         if x.lo is not y.lo { return x.lo < y.lo }
         if x.hi is not y.hi { return x.hi < y.hi }
-        return a^ < b^
+        a^ < b^
     });
     d := Dump(s: s, out: list(u8), fn_id: 0);
     for f in order { d.write_fn(f) }
-    return d.out.items
+    d.out.items
 }
 
 /// How the dump names function `f`: `name@path:line:col`, and an instance of a generic
@@ -48,14 +48,14 @@ fn_label :: fn(s: ^Sema, f: u32) -> string needs Alloc {
         return str.format("{}[{}]", fn_label(s, inst.template), str.join(args.items, ", "))
     }
     if sig.span is source.DUMMY { return sig.name }
-    return str.format("{}@{}", sig.name, place(s, sig.span))
+    str.format("{}@{}", sig.name, place(s, sig.span))
 }
 
 /// `path:line:col` of the start of `span`.
 place :: fn(s: ^Sema, span: source.Span) -> string needs Alloc {
     file := s.l.sm.file(span.file);
     lc := file.line_col(span.lo);
-    return str.format("{}:{}:{}", file.path, lc.line, lc.col)
+    str.format("{}:{}:{}", file.path, lc.line, lc.col)
 }
 
 Dump :: struct {
@@ -87,7 +87,7 @@ write_fn :: fn(d: ^Dump, f: u32) needs Alloc {
     d.write_line(0, head);
     for i, l in enumerate(def.locals) {
         param := def.params.index_of(i.to(u32)) is not null;
-        d.write_line(1, str.format("{} {} {}: {}{}", if param { "param" } else { "local" }, i, l.name, s.show(l.ty), if l.mutable { " mut" } else { "" }))
+        d.write_line(1, str.format("{} {} {}: {}{}", if param => "param" else "local", i, l.name, s.show(l.ty), if l.mutable => " mut" else ""))
     }
     d.write_line(1, str.format("ret {}", s.show(sig.ret)));
     if sig.effects.effects.len > 0 {
@@ -105,7 +105,7 @@ write_fn :: fn(d: ^Dump, f: u32) needs Alloc {
 local_text :: fn(d: ^Dump, l: u32) -> string needs Alloc {
     locals := d.s.defs[d.fn_id].locals;
     if usize(l) < locals.len { return str.format("{} {}", l, locals[l].name) }
-    return str.format("{} ?", l)
+    str.format("{} ?", l)
 }
 
 target_text :: fn(t: tir.Target) -> string needs Alloc => match t {
@@ -136,11 +136,11 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
         .Null => "null",
         .Uninit => "uninit",
         .ValueParam(p) => str.format("value-param {}", d.s.tys.param_name(p)),
-        .SizeOf(of, align) => str.format("{} {}", if align { "align-of" } else { "size-of" }, s.show(of)),
+        .SizeOf(of, align) => str.format("{} {}", if align => "align-of" else "size-of", s.show(of)),
         .OffsetOf(of, field) => str.format("offset-of {} #{}", s.show(of), field),
-        .IntLimit(of, max) => str.format("{} {}", if max { "max-value" } else { "min-value" }, s.show(of)),
+        .IntLimit(of, max) => str.format("{} {}", if max => "max-value" else "min-value", s.show(of)),
         .TypeName(of) => str.format("type-name {}", s.show(of)),
-        .TypeIs(a, b, negated) => str.format("type-is{} {} {}", if negated { "-not" } else { "" }, s.show(a), s.show(b)),
+        .TypeIs(a, b, negated) => str.format("type-is{} {} {}", if negated => "-not" else "", s.show(a), s.show(b)),
         .Const(name, span) => str.format("const {}@{}", name, place(s, span)),
         .Local(l) => str.format("local {}", d.local_text(l)),
         .Global(name, _) => str.format("global {}", name),
@@ -156,13 +156,13 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
         .Index(base, index, checked) => {
             kids.push(base);
             kids.push(index);
-            if checked { "index" } else { "index unchecked" }
+            if checked => "index" else "index unchecked"
         }
         .Slice(sl) => {
             kids.push(sl.base);
             if x? := sl.lo { kids.push(x) }
             if x? := sl.hi { kids.push(x) }
-            str.format("slice{}{}{}", if sl.lo is not null { " lo" } else { "" }, if sl.hi is not null { " hi" } else { "" }, if sl.inclusive { " inclusive" } else { "" })
+            str.format("slice{}{}{}", if sl.lo is not null => " lo" else "", if sl.hi is not null => " hi" else "", if sl.inclusive => " inclusive" else "")
         }
         .SliceLen(x) => {
             kids.push(x);
@@ -212,7 +212,7 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
         .Logic(is_and, a, b) => {
             kids.push(a);
             kids.push(b);
-            if is_and { "and" } else { "or" }
+            if is_and => "and" else "or"
         }
         .Coerce(kind, x) => {
             kids.push(x);
@@ -257,25 +257,25 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
         .Else(x) => {
             kids.push(x.lhs);
             kids.push(x.rhs);
-            if c? := x.capture { str.format("else capture {}", d.local_text(c)) } else { "else" }
+            if c? := x.capture => str.format("else capture {}", d.local_text(c)) else "else"
         }
         .Try(x) => {
             kids.push(x.expr);
-            if v? := x.lift { str.format("try {} lift {}", x.levels, v) } else { str.format("try {}", x.levels) }
+            if v? := x.lift => str.format("try {} lift {}", x.levels, v) else str.format("try {}", x.levels)
         }
         .Unwrap(x, is_result) => {
             kids.push(x);
-            if is_result { "unwrap-result" } else { "unwrap-optional" }
+            if is_result => "unwrap-result" else "unwrap-optional"
         }
         .Eq(a, b, negated) => {
             kids.push(a);
             kids.push(b);
-            if negated { "is-not" } else { "is" }
+            if negated => "is-not" else "is"
         }
         .In(a, b, negated) => {
             kids.push(a);
             kids.push(b);
-            if negated { "not-in" } else { "in" }
+            if negated => "not-in" else "in"
         }
         .Match(scrutinee, arms) => {
             d.write_line(depth, str.format("match : {}", ty));
@@ -322,7 +322,7 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
             if .Fn(x) := w.sink { kids.push(x) }
             if t? := w.table { kids.push(t) }
             for i in 0..w.args.len { kids.push(&w.args[i]) }
-            if w.table is null { d.write_text(w^) } else { str.format("write {} table", d.sink_text(w.sink)) }
+            if w.table is null => d.write_text(w^) else str.format("write {} table", d.sink_text(w.sink))
         }
         .Template(t) => {
             h := list(u8);
@@ -424,14 +424,14 @@ write_text :: fn(d: ^Dump, w: tir.WriteExpr) -> string needs Alloc {
             spec_text(spec, &h)
         }
     }
-    return h.items
+    h.items
 }
 
 escaped :: fn(prefix: string, bytes: []const u8) -> string needs Alloc {
     out := list(u8);
     out.extend(prefix);
     syntax.escape_bytes(bytes, &out);
-    return out.items
+    out.items
 }
 
 binop_text :: fn(op: tir.BinOp) -> string needs Alloc => match op {
@@ -488,7 +488,7 @@ write_block :: fn(d: ^Dump, depth: usize, b: ^tir.Block) needs Alloc {
             }
             .LetTuple(ls, x) => {
                 names := list(string);
-                for l in ls { names.push(if id? := l { d.local_text(id) } else { "_" }) }
+                for l in ls { names.push(if id? := l => d.local_text(id) else "_") }
                 d.write_line(depth, str.format("let-tuple {}", str.join(names.items, ", ")));
                 d.write_expr(depth + 1, x)
             }
@@ -513,7 +513,7 @@ write_block :: fn(d: ^Dump, depth: usize, b: ^tir.Block) needs Alloc {
                 d.write_expr(depth + 1, x)
             }
             .Defer(is_err, x) => {
-                d.write_line(depth, if is_err { "errdefer" } else { "defer" });
+                d.write_line(depth, if is_err => "errdefer" else "defer");
                 d.write_expr(depth + 1, x)
             }
         }
@@ -560,7 +560,7 @@ write_pat :: fn(d: ^Dump, depth: usize, p: ^const tir.Pat) needs Alloc {
             d.write_expr(depth + 1, x);
             return
         }
-        .Range(lo, hi, inclusive) => str.format("pat-range {} {}{}", sema.show_int(lo), sema.show_int(hi), if inclusive { " inclusive" } else { "" }),
+        .Range(lo, hi, inclusive) => str.format("pat-range {} {}{}", sema.show_int(lo), sema.show_int(hi), if inclusive => " inclusive" else ""),
         .Null => "pat-null",
         .Some(q) => .Ok(q) => .Err(q) => {
             name := match p.kind {

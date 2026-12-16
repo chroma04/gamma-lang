@@ -11,9 +11,8 @@ pub Kind :: enum {
 }
 
 /// The integer kind for type `T`: any `i64` that converts to `T` is accepted.
-pub int_kind :: fn(T: type) -> Kind where Int(T) {
-    return .Int(fn(v: i64) -> bool => v.checked(T) is not null)
-}
+pub int_kind :: fn(T: type) -> Kind where Int(T) =>
+    .Int(fn(v: i64) -> bool => v.checked(T) is not null)
 
 pub Opt :: struct {
     pub name: string,
@@ -39,9 +38,8 @@ pub Spec :: struct {
     pos: List(Positional),
 }
 
-pub spec :: fn(program, about: string) -> Spec needs Alloc {
-    return Spec(program: program, about: about, opts: list(Opt), pos: list(Positional))
-}
+pub spec :: fn(program, about: string) -> Spec needs Alloc =>
+    Spec(program: program, about: about, opts: list(Opt), pos: list(Positional))
 
 pub deinit :: fn(s: ^Spec) {
     s.opts.deinit();
@@ -57,15 +55,15 @@ pub options :: fn(s: ^const Spec) -> []const Opt => s.opts.items
 pub positionals :: fn(s: ^const Spec) -> []const Positional => s.pos.items
 
 pub find_long :: fn(s: ^const Spec, name: string) -> ?^const Opt {
-    for i in 0..s.opts.items.len {
-        if s.opts.items[i].name is name { return &s.opts.items[i] }
+    for i in 0..s.opts.len {
+        if s.opts[i].name is name { return &s.opts[i] }
     }
-    return null
+    null
 }
 
 pub find_short :: fn(s: ^const Spec, c: u8) -> ?^const Opt {
-    for i in 0..s.opts.items.len {
-        if s.opts.items[i].short is c { return &s.opts.items[i] }
+    for i in 0..s.opts.len {
+        if s.opts[i].short is c { return &s.opts[i] }
     }
-    return null
+    null
 }

@@ -47,21 +47,21 @@ value_of :: fn(p: ^const Parsed, name: string) -> ?string {
     for v in p.values {
         if v.name is name { return v.value }
     }
-    return null
+    null
 }
 
 has_flag :: fn(p: ^const Parsed, name: string) -> bool {
     for f in p.flags {
         if f is name { return true }
     }
-    return false
+    false
 }
 
 contains :: fn(names: []const string, name: string) -> bool {
     for n in names {
         if n is name { return true }
     }
-    return false
+    false
 }
 
 parse_args :: fn(args: []const string, value_opts, flag_opts: []const string) -> string!Parsed needs Alloc {
@@ -103,12 +103,12 @@ parse_args :: fn(args: []const string, value_opts, flag_opts: []const string) ->
             p.pos.push(a)
         }
     }
-    return p
+    p
 }
 
 root_of :: fn(dir: string) -> string!string needs Alloc + Fs {
     if Fs.stat(dir) is !_ { return !str.format("{} does not exist", dir) }
-    return find_root(dir) or !str.format("no gamma.toml found in {} or any parent directory (`gamma init` creates one)", dir)
+    find_root(dir) or !str.format("no gamma.toml found in {} or any parent directory (`gamma init` creates one)", dir)
 }
 
 /// How a package command failed: a bad command line (with the usage) or a plain error.
@@ -133,19 +133,17 @@ pub run_command :: fn(tool: string, command: string, args: []const string) -> u8
     match result {
         !.Usage(e) => {
             eprint("{}: {}\n\n{}\n", tool, e, USAGE);
-            return 2
+            2
         }
         !.Error(e) => {
             eprint("{}: {}\n", tool, e);
-            return 1
+            1
         }
-        _ => return 0,
+        _ => 0,
     }
 }
 
-usage_failure :: fn(r: string!Parsed) -> Failure!Parsed {
-    return r or e => !Failure.Usage(e)
-}
+usage_failure :: fn(r: string!Parsed) -> Failure!Parsed => r or e => !Failure.Usage(e)
 
 fail :: fn(e: string) -> Failure => Failure.Error(e)
 
@@ -159,16 +157,14 @@ fetch :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err 
     dir := given.items.first() or ".";
     root := root_of(dir) or e => { return !fail(e) };
     opts := Options(offline: has_flag(&p, "offline"), locked: has_flag(&p, "locked"));
-    _ = sync(root, opts, Refresh.None, true) or e => { return !fail(e) };
-    return
+    _ = sync(root, opts, Refresh.None, true) or e => { return !fail(e) }
 }
 
 update :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     p := try usage_failure(parse_args(args, [1]string("dir")[..], [0]string()[..]));
     root := root_of(value_of(&p, "dir") or ".") or e => { return !fail(e) };
-    refresh := if p.pos.len is 0 { Refresh.All } else { Refresh.Names(p.pos.items) };
-    _ = sync(root, Options(), refresh, true) or e => { return !fail(e) };
-    return
+    refresh := if p.pos.len is 0 => Refresh.All else Refresh.Names(p.pos.items);
+    _ = sync(root, Options(), refresh, true) or e => { return !fail(e) }
 }
 
 /// `target` written relative to the directory `from` (both canonical).
@@ -181,7 +177,7 @@ relative_path :: fn(from, target: string) -> string needs Alloc {
     for _ in common..f.len { parts.push("..") }
     for x in t[common..] { parts.push(x) }
     if parts.len is 0 { return "." }
-    return str.join(parts.items, "/")
+    str.join(parts.items, "/")
 }
 
 add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
@@ -250,8 +246,7 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
         write_atomic(manifest_path, old_text) or e2 => { return !fail(e2) };
         return !fail(e)
     };
-    eprint("      Adding {} to dependencies\n", name);
-    return
+    eprint("      Adding {} to dependencies\n", name)
 }
 
 /// The newest release tag of the repository, if it has version tags.
@@ -266,7 +261,7 @@ newest_version :: fn(url: string) -> Failure!?load.Version needs Alloc + Proc {
         }
         best = v
     }
-    return best
+    best
 }
 
 remove :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
@@ -282,8 +277,7 @@ remove :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err
         write_atomic(manifest_path, old_text) or e2 => { return !fail(e2) };
         return !fail(e)
     };
-    eprint("    Removing {} from dependencies\n", name);
-    return
+    eprint("    Removing {} from dependencies\n", name)
 }
 
 /// `gamma cache dir` and `gamma cache clean`.
@@ -297,8 +291,7 @@ cache_command :: fn(args: []const string) -> Failure!() needs Alloc + Clock + En
         "dir" => {
             _ = try usage_failure(parse_args(rest, [0]string()[..], [0]string()[..]));
             d := dir or return !fail(disabled);
-            print("{}\n", d);
-            return
+            print("{}\n", d)
         }
         "clean" => {
             p := try usage_failure(parse_args(rest, [1]string("older-than")[..], [2]string("all", "dry-run")[..]));
@@ -322,9 +315,8 @@ cache_command :: fn(args: []const string) -> Failure!() needs Alloc + Clock + En
             report := clean(d, policy);
             print("{} in {}\n", summary(&report, policy.dry_run), d);
             if report.failures.len > 0 { return !fail(str.join(report.failures.items, "\n")) }
-            return
         }
-        _ => return !Failure.Usage(str.format("unknown `cache` subcommand `{}`: use `dir` or `clean`", sub)),
+        _ => !Failure.Usage(str.format("unknown `cache` subcommand `{}`: use `dir` or `clean`", sub)),
     }
 }
 
@@ -409,6 +401,5 @@ new_package :: fn(args: []const string, create: bool) -> Failure!() needs Alloc 
         print("        Note: `{}` is not a valid package name; use `--name` to choose another\n", d)
     }
     if report.git_initialized { print("     Initialized a git repository\n") }
-    print("\nNext steps:\n    gamma run {}\n    gamma test {}\n", dir, dir);
-    return
+    print("\nNext steps:\n    gamma run {}\n    gamma test {}\n", dir, dir)
 }

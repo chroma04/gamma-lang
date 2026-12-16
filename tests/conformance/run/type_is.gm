@@ -12,7 +12,7 @@ same :: fn(A: type, B: type) -> bool => A is B
 describe :: fn(T: type) -> string {
     if T is f64 { return "f64" }
     if T is ^T { return "impossible" }
-    return "other"
+    "other"
 }
 main :: fn() needs Out {
     x: u8 = 1;

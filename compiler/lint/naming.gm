@@ -87,7 +87,7 @@ accepts :: fn(case: Case, s: string) -> bool {
         if is_upper(c) { snake = false }
         if is_lower(c) { has_lower = true }
     }
-    return match case {
+    match case {
         .Upper => upper_camel(s),
         .Snake => snake,
         .Any => snake or not has_lower or upper_camel(s),
@@ -103,7 +103,7 @@ convert :: fn(case: Case, s: string) -> string needs Alloc {
         .Upper => {
             for word in str.split(s, "_") {
                 if word.len is 0 { continue }
-                out.push(if is_lower(word[0]) { word[0] - 32 } else { word[0] });
+                out.push(if is_lower(word[0]) => word[0] - 32 else word[0]);
                 out.extend(word[1..])
             }
         }
@@ -121,5 +121,5 @@ convert :: fn(case: Case, s: string) -> string needs Alloc {
             }
         }
     }
-    return out.items
+    out.items
 }

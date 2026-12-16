@@ -60,7 +60,7 @@ allocator_ty :: fn(s: ^sema.Sema) -> ?types.Ty needs Alloc {
     if .Done(v) := s.state(d) {
         if .Type(t) := v { return t }
     }
-    return null
+    null
 }
 
 copy_block :: fn(sc: ^CopyScan, b: ^const tir.Block) needs Alloc {
@@ -176,13 +176,11 @@ captured :: fn(e: ^Expr, out: ^hash_map.HashMap(u32, bool)) needs Alloc {
 }
 
 /// Whether evaluating `e` reads a place (rather than computing a new value).
-is_place :: fn(e: ^Expr) -> bool {
-    match e.kind {
-        .Local(_) => .Upvar(_, _) => .Deref(_) => .Global(_, _) => return true,
-        .Field(base, _) => return is_place(base) or base.kind is .Call(_, _),
-        .Index(_, _, _) => return true,
-        _ => return false,
-    }
+is_place :: fn(e: ^Expr) -> bool => match e.kind {
+    .Local(_) => .Upvar(_, _) => .Deref(_) => .Global(_, _) => true,
+    .Field(base, _) => is_place(base) or base.kind is .Call(_, _),
+    .Index(_, _, _) => true,
+    _ => false,
 }
 
 /// A place rooted at a local, and whether it is the whole local.
@@ -193,22 +191,20 @@ Rooted :: struct {
 
 /// The local a place is part of, through fields and elements of arrays (not through a
 /// pointer or a slice, whose target is elsewhere), and whether it is the whole local.
-rooted_local :: fn(s: ^const sema.Sema, p: ^Expr) -> ?Rooted {
-    match p.kind {
-        .Local(l) => return Rooted(local: l, whole: true),
-        .Field(base, _) => {
+rooted_local :: fn(s: ^const sema.Sema, p: ^Expr) -> ?Rooted => match p.kind {
+    .Local(l) => Rooted(local: l, whole: true),
+    .Field(base, _) => {
+        r := rooted_local(s, base) or return null;
+        Rooted(local: r.local, whole: false)
+    }
+    .Index(base, _, _) => {
+        if s.tys.kind(base.ty) is .Array(_, _, _) {
             r := rooted_local(s, base) or return null;
             return Rooted(local: r.local, whole: false)
         }
-        .Index(base, _, _) => {
-            if s.tys.kind(base.ty) is .Array(_, _, _) {
-                r := rooted_local(s, base) or return null;
-                return Rooted(local: r.local, whole: false)
-            }
-            return null
-        }
-        _ => return null,
+        null
     }
+    _ => null,
 }
 
 /// Whether a value of type `t` holds, by value, a struct with a mutable slice and the
@@ -237,16 +233,16 @@ holds_buffer :: fn(s: ^sema.Sema, allocator: types.Ty, t: types.Ty, seen: ^List(
             for f in sd.fields {
                 if holds_buffer(s, allocator, f.ty, seen) { return true }
             }
-            return false
+            false
         }
         .Tuple(elems, _) => {
             for x in elems {
                 if holds_buffer(s, allocator, x, seen) { return true }
             }
-            return false
+            false
         }
-        .Array(_, elem, _) => return holds_buffer(s, allocator, elem, seen),
-        _ => return false,
+        .Array(_, elem, _) => holds_buffer(s, allocator, elem, seen),
+        _ => false,
     }
 }
 

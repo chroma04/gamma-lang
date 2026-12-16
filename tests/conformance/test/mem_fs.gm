@@ -23,14 +23,14 @@ slurp :: fn(path: string, buf: []u8) -> IoError!usize needs Fs {
         if n is 0 { break }
         total += n
     }
-    return total
+    total
 }
 
 // True if the file at `path` holds exactly `text`.
 holds :: fn(path: string, text: string) -> IoError!bool needs Fs {
     buf: [256]u8 = ---;
     n := try slurp(path, buf[..]);
-    return buf[0..n] is text
+    buf[0..n] is text
 }
 
 // The number of entries of a directory, and whether `name` is one of them.
@@ -47,7 +47,7 @@ list_dir :: fn(path: string, name: string) -> IoError!Listing needs Fs {
         out.count += 1;
         if buf[0..n] is name { out.found = true }
     }
-    return out
+    out
 }
 
 test "a written file reads back" {
@@ -464,14 +464,14 @@ format_name :: fn(buf: []u8, i: usize) -> string {
     buf[7] = '0' + (i / 100 % 10).to(u8);
     buf[8] = '0' + (i / 10 % 10).to(u8);
     buf[9] = '0' + (i % 10).to(u8);
-    return buf[0..10]
+    buf[0..10]
 }
 
 test "large writes and reads" {
     f := ok(Fs.open("big", WRITE));
     chunk: [100]u8 = ---;
     chunk[..].fill('z');
-    for i in 0..50 {
+    for _ in 0..50 {
         _ = ok(f.write(chunk[..]))
     }
     f.close();
@@ -494,5 +494,5 @@ test "other effects still work next to the file system" {
     l := list(u8);
     defer l.deinit();
     l.push(7);
-    expect(l.items.len is 1)
+    expect(l.len is 1)
 }

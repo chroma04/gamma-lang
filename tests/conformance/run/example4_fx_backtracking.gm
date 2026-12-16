@@ -45,7 +45,7 @@ advance :: fn(s: ^Search) -> bool {
             return true
         }
     }
-    return false
+    false
 }
 
 // Runs `body` once per path; `found` is called for every path on which `body` completes.
@@ -66,7 +66,7 @@ search_all :: fn(body: fn() needs Choose, found: fn() -> bool) -> u32 {
         }
         if not advance(&s) { break }
     }
-    return solutions
+    solutions
 }
 
 // ---- N queens -------------------------------------------------------------------
@@ -85,7 +85,7 @@ draw :: fn(cols: []const usize) needs Out {
     for row in 0..cols.len {
         print("   ");
         for c in 0..cols.len {
-            if cols[row] is c { print("Q ") } else { print(". ") }
+            if cols[row] is c => print("Q ") else print(". ")
         }
         print("\n")
     }
@@ -98,14 +98,14 @@ queens_demo :: fn() needs Out {
         print("  solution:");
         for i in 0..6 { print(" {}", cols[i]) }
         print("\n");
-        return true
+        true
     });
     print("  {} solutions\n", n6);
 
     print("-- the first 8-queens solution\n");
     first := search_all(fn() { queens(8, cols[..]) }, fn() -> bool {
         draw(cols[0..8]);
-        return false
+        false
     });
     print("  stopped after {}\n", first);
 
@@ -137,7 +137,7 @@ conflicts :: fn(grid: []const u8, i: usize, v: u8) -> bool {
             if grid[j] is v and j is not i { return true }
         }
     }
-    return false
+    false
 }
 
 sudoku :: fn(grid: []u8) needs Choose {
@@ -162,7 +162,7 @@ sudoku_demo :: fn() needs Out {
             for c in 0..4 { print("{}", grid[r * 4 + c]) }
         }
         print("\n");
-        return true
+        true
     });
     print("  {} solution(s)\n", count)
 }
@@ -200,7 +200,7 @@ misc_demo :: fn() needs Out {
             if taken[i] { print(" {}", items[i]) }
         }
         print("\n");
-        return true
+        true
     });
     print("  {} subsets\n", n);
 
@@ -209,9 +209,7 @@ misc_demo :: fn() needs Out {
     names := [_]string("red", "green", "blue");
     two := search_all(fn() { colour_map(2, assigned[..]) }, fn() -> bool => true);
     print("  with 2 colours: {} colourings\n", two);
-    three := search_all(fn() { colour_map(3, assigned[..]) }, fn() -> bool {
-        return true
-    });
+    three := search_all(fn() { colour_map(3, assigned[..]) }, fn() -> bool => true);
     print("  with 3 colours: {} colourings\n", three);
     seen: u32 = 0;
     _ = search_all(fn() { colour_map(3, assigned[..]) }, fn() -> bool {
@@ -221,7 +219,7 @@ misc_demo :: fn() needs Out {
                 print("  {} is {}\n", ?Region(r)?, names[assigned[r]])
             }
         }
-        return seen < 1
+        seen < 1
     })
 }
 

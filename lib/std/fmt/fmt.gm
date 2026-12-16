@@ -32,12 +32,12 @@ pub max_int_len :: fn(T: type) -> usize => @size_of(T) * 8 + 3
 /// The size of a buffer that always holds `grouped` output for an integer of type `T`.
 pub max_grouped_len :: fn(T: type) -> usize {
     digits := @size_of(T) * 8 * 302 / 1000 + 1;      // decimal digits of the largest magnitude
-    return 1 + digits + (digits - 1) / 3
+    1 + digits + (digits - 1) / 3
 }
 
 digit_char :: fn(d: u8, upper: bool) -> u8 {
     if d < 10 { return '0' + d }
-    return (if upper { 'A' } else { 'a' }) + (d - 10)
+    (if upper => 'A' else 'a') + (d - 10)
 }
 
 // The value of `r`, which is between 0 and 35, as a `u8`. (Constrained generic integers
@@ -51,7 +51,7 @@ small :: fn(T: type, r: T) -> u8 where Int(T) {
     if v >= 4 { v -= 4; d += 4 }
     if v >= 2 { v -= 2; d += 2 }
     if v >= 1 { d += 1 }
-    return d
+    d
 }
 
 // Writes the digits of |x| in `base` at the end of `out`, most significant first, with
@@ -79,7 +79,7 @@ digits_at_end :: fn(T: type, x: T, base: u32, upper: bool, group: bool, sep: u8,
         v = v / b;
         if v is 0 { break }
     }
-    return n
+    n
 }
 
 // Moves the `n` bytes at the end of `buf` to just after its first `at` bytes, which
@@ -87,7 +87,7 @@ digits_at_end :: fn(T: type, x: T, base: u32, upper: bool, group: bool, sep: u8,
 to_front :: fn(buf: []u8, at, n: usize) -> string {
     if at + n > buf.len { trap("fmt: buffer too small for the formatted integer") }
     buf[at..at + n].copy_from(buf[buf.len - n..buf.len]);
-    return buf[0..at + n]
+    buf[0..at + n]
 }
 
 check_base :: fn(base: u32) {
@@ -117,9 +117,9 @@ pub radix_with :: fn(T: type, x: T, base: u32, upper: bool, prefix: bool, buf: [
     }
     if prefix {
         buf[out] = '0';
-        buf[out + 1] = if base is 16 { 'x' } else if base is 8 { 'o' } else { 'b' }
+        buf[out + 1] = if base is 16 => 'x' else if base is 8 => 'o' else 'b'
     }
-    return s
+    s
 }
 
 /// Formats `x` in decimal (`-42`).
@@ -159,7 +159,7 @@ pub grouped :: fn(T: type, x: T, sep: u8, buf: []u8) -> string where Int(T) {
         buf[0] = '-';
         return s
     }
-    return to_front(buf, 0, n)
+    to_front(buf, 0, n)
 }
 
 // ---------------------------------------------------------------------------------
@@ -177,7 +177,7 @@ pub pad_left :: fn(s: string, width: usize, fill: u8, buf: []u8) -> string {
     pad := width - s.len;
     buf[pad..width].copy_from(s);
     buf[0..pad].fill(fill);
-    return buf[0..width]
+    buf[0..width]
 }
 
 /// Left-aligns `s` in a field of `width` bytes, filling on the right with `fill`. See
@@ -187,7 +187,7 @@ pub pad_right :: fn(s: string, width: usize, fill: u8, buf: []u8) -> string {
     if width > buf.len { trap("fmt: buffer too small for the padded string") }
     buf[0..s.len].copy_from(s);
     buf[s.len..width].fill(fill);
-    return buf[0..width]
+    buf[0..width]
 }
 
 /// Centers `s` in a field of `width` bytes. When the padding is odd the extra byte goes
@@ -200,7 +200,7 @@ pub center :: fn(s: string, width: usize, fill: u8, buf: []u8) -> string {
     buf[left..left + s.len].copy_from(s);
     buf[0..left].fill(fill);
     buf[left + s.len..width].fill(fill);
-    return buf[0..width]
+    buf[0..width]
 }
 
 /// Zero-pads a formatted number to `width` bytes, keeping the sign and any `0x`, `0o` or
@@ -219,7 +219,7 @@ pub zero_pad :: fn(s: string, width: usize, buf: []u8) -> string {
         hex = s[head + 1] is 'x';
         head += 2
     }
-    c: u8 = if head < s.len { s[head] } else { ' ' };
+    c: u8 = if head < s.len => s[head] else ' ';
     digit := c in '0'..='9' or (hex and (c in 'a'..='f' or c in 'A'..='F'));
     if not digit {
         return pad_left(s, width, ' ', buf)
@@ -231,5 +231,5 @@ pub zero_pad :: fn(s: string, width: usize, buf: []u8) -> string {
     buf[head + pad..width].copy_from(s[head..]);
     buf[head..head + pad].fill('0');
     if head > 0 { buf[0..head].copy_from(lead[0..head]) }
-    return buf[0..width]
+    buf[0..width]
 }

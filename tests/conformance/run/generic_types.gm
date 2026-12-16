@@ -13,19 +13,19 @@ Stack :: struct(T: type) {
 
 swap :: fn(T: type, p: Pair(T)) -> Pair(T) => Pair(T)(a: p.b, b: p.a)
 
-larger :: fn(T: type, p: ^const Pair(T)) -> T where Ord(T) => if p.a > p.b { p.a } else { p.b }
+larger :: fn(T: type, p: ^const Pair(T)) -> T where Ord(T) => if p.a > p.b => p.a else p.b
 
 push :: fn(T: type, s: ^Stack(T), x: T) -> bool {
     if s.len is s.items.len { return false }
     s.items[s.len] = x;
     s.len += 1;
-    return true
+    true
 }
 
 pop :: fn(T: type, s: ^Stack(T)) -> ?T {
     if s.len is 0 { return null }
     s.len -= 1;
-    return s.items[s.len]
+    s.items[s.len]
 }
 
 sum :: fn(T: type, t: ^const Tree(T)) -> T where Num(T) => match t^ {

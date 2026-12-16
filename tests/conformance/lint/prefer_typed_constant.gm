@@ -1,0 +1,16 @@
+// A conversion written only to choose a constant's type is an annotation (§6.3).
+//! stage: lint
+
+LIMIT :: u32(256) //~ WARNING [prefer-typed-constant]
+SCALE :: f64(1 << 20) //~ WARNING [prefer-typed-constant]
+
+// A typed constant, a conversion of a value that is not a literal, and a variable are
+// left alone.
+MAX: usize : 4096
+WIDE :: u64(LIMIT)
+
+main :: fn() needs Out {
+    step :: i8(-3); //~ WARNING [prefer-typed-constant]
+    n := u16(7);
+    print("{} {} {} {} {} {}\n", LIMIT, SCALE, MAX, WIDE, step, n)
+}

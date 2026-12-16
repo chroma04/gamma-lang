@@ -56,10 +56,10 @@ collatz :: fn(start: u64) -> u32 needs Yield(u64) {
     steps: u32 = 0;
     while n is not 1 {
         yield(n);
-        n = if n % 2 is 0 { n / 2 } else { 3 * n + 1 };
+        n = if n % 2 is 0 => n / 2 else 3 * n + 1;
         steps += 1
     }
-    return steps
+    steps
 }
 
 dot :: fn(a, b: []const i32) -> i32 {
@@ -70,7 +70,7 @@ dot :: fn(a, b: []const i32) -> i32 {
         y := cb.next() or break;
         total += x * y
     }
-    return total
+    total
 }
 
 main :: fn() needs Out {

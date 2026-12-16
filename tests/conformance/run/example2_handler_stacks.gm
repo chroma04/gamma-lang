@@ -23,7 +23,7 @@ apply :: fn(f: ^fn(x: u32) -> u32 needs Log, x: u32) -> u32 needs Log => f(f(x))
 
 noisy_double :: fn(x: u32) -> u32 needs Log {
     Log.log("double");
-    return x * 2
+    x * 2
 }
 
 quiet :: fn(x: u32) -> u32 => x + 1
@@ -31,7 +31,7 @@ quiet :: fn(x: u32) -> u32 => x + 1
 risky :: fn(n: u32) -> u32 needs Fail + Out {
     defer print("[risky defer]\n");         // a deferred statement performs only `fn` operations (§8.8)
     if n > 3 { Fail.fail(n) }
-    return n
+    n
 }
 
 try_all :: fn(limit: u32) -> u32 needs Out + Log {
@@ -44,7 +44,7 @@ try_all :: fn(limit: u32) -> u32 needs Out + Log {
         total += r;
         n += 1
     }
-    return total
+    total
 }
 
 early :: fn() -> u32 needs Out {
@@ -54,7 +54,7 @@ early :: fn() -> u32 needs Out {
             if i is 2 { Log.log("stop") }
         }
     }
-    return 0
+    0
 }
 
 main :: fn() needs Out {

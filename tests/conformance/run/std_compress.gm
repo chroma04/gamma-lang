@@ -23,18 +23,18 @@ sample :: fn(n: usize, noisy: bool) -> List(u8) needs Alloc {
     out := list(u8);
     words := [_]string("alpha ", "beta ", "gamma ", "delta\n", "epsilon ", "zeta ");
     x: u32 = 2463534242;
-    while out.items.len < n {
+    while out.len < n {
         x ~= x <<% 13;
         x ~= x >> 17;
         x ~= x <<% 5;
         if noisy {
             out.push(x.wrap(u8))
         } else {
-            out.extend(words[usize(x % 6)])
+            out.extend(words[x % 6])
         }
     }
     out.truncate(n);
-    return out
+    out
 }
 
 roundtrip :: fn(name: string, data: []const u8) needs Alloc + Out {
@@ -52,8 +52,8 @@ roundtrip :: fn(name: string, data: []const u8) needs Alloc + Out {
         zback := list(u8);
         defer zback.deinit();
         compress.zlib_decompress(z.items, &zback)!;
-        good := back.items is data and used is packed.items.len and zback.items is data;
-        print(" {}{}", packed.items.len, if good { "" } else { "!" })
+        good := back.items is data and used is packed.len and zback.items is data;
+        print(" {}{}", packed.len, if good => "" else "!")
     }
     print("\n")
 }
@@ -63,8 +63,8 @@ main :: fn() needs Alloc + Out {
     long := sample(20000, true);
     defer long.deinit();
     a := adler32.init();
-    a.update(long.items[0..7000]);
-    a.update(long.items[7000..]);
+    a.update(long[0..7000]);
+    a.update(long[7000..]);
     print("adler32 in pieces {}\n", a.final() is adler32.checksum(long.items));
 
     out := list(u8);
@@ -76,7 +76,7 @@ main :: fn() needs Alloc + Out {
     defer trailing.deinit();
     trailing.extend(RAW_ABC[..]);
     trailing.extend("rest");
-    print("raw: used {} of {}", compress.inflate(trailing.items, &out)!, trailing.items.len);
+    print("raw: used {} of {}", compress.inflate(trailing.items, &out)!, trailing.len);
     print(" {:q}\n", out.items);
     out.clear();
     _ = compress.inflate(RAW_PANGRAMS[..], &out)!;
@@ -101,27 +101,27 @@ main :: fn() needs Alloc + Out {
     two := list(u8);
     defer two.deinit();
     compress.gzip_compress("first ", &two);
-    compress.gzip_compress(text.items[0..100], &two, 9);
+    compress.gzip_compress(text[0..100], &two, 9);
     two.extend([_]u8(0, 0, 0));
     out.clear();
     compress.gzip_decompress(two.items, &out)!;
-    print("two members: {} {}\n", out.items.len, out.items[0..12]);
+    print("two members: {} {}\n", out.len, out[0..12]);
 
     print("errors\n");
     gz := list(u8);
     defer gz.deinit();
-    compress.gzip_compress(text.items[0..2000], &gz);
+    compress.gzip_compress(text[0..2000], &gz);
     print("  empty {}\n", compress.gzip_decompress("", &out));
     print("  not gzip {}\n", compress.gzip_decompress("PK\x03\x04 not gzip", &out));
-    print("  truncated {}\n", compress.gzip_decompress(gz.items[0..gz.items.len / 2], &out));
-    print("  no trailer {}\n", compress.gzip_decompress(gz.items[0..gz.items.len - 3], &out));
+    print("  truncated {}\n", compress.gzip_decompress(gz[0..gz.len / 2], &out));
+    print("  no trailer {}\n", compress.gzip_decompress(gz[0..gz.len - 3], &out));
     bad := list(u8);
     defer bad.deinit();
     bad.extend(gz.items);
-    bad.items[bad.items.len - 6] ~= 1;
+    bad[bad.len - 6] ~= 1;
     print("  crc {}\n", compress.gzip_decompress(bad.items, &out));
-    bad.items[bad.items.len - 6] ~= 1;
-    bad.items[bad.items.len - 1] ~= 1;
+    bad[bad.len - 6] ~= 1;
+    bad[bad.len - 1] ~= 1;
     print("  size {}\n", compress.gzip_decompress(bad.items, &out));
     junk := list(u8);
     defer junk.deinit();
@@ -141,6 +141,6 @@ main :: fn() needs Alloc + Out {
     zbad := list(u8);
     defer zbad.deinit();
     zbad.extend(ZLIB_HELLO[..]);
-    zbad.items[zbad.items.len - 1] ~= 0x10;
+    zbad[zbad.len - 1] ~= 0x10;
     print("  adler {}\n", compress.zlib_decompress(zbad.items, &out))
 }

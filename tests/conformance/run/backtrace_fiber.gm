@@ -6,7 +6,7 @@ Gen :: effect { emit: ctl(n: i32) }
 
 check :: fn(n: i32) -> i32 {
     if n > 2 { trap("too big") }
-    return n
+    n
 }
 
 produce :: fn() needs Ask + Gen {

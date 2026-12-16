@@ -12,6 +12,5 @@ main :: fn() needs Out + Alloc {
     print("count={}\n", a.count());
     b.insert(50);
     a.union_with(&b);
-    print("not reached\n");
-    return ()
+    print("not reached\n")
 }

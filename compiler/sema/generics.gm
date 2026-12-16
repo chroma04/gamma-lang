@@ -44,7 +44,7 @@ pub param_has :: fn(s: ^const Sema, p: u32, c: Constraint) -> bool {
     for k in s.params[p].constraints {
         if implies(k, c) { return true }
     }
-    return false
+    false
 }
 
 /// Ends a signature or generic type declaration: once the outermost one has declared its
@@ -59,15 +59,14 @@ end_constraint_defer :: fn(s: ^Sema) needs Alloc {
     }
 }
 
-unsatisfied :: fn(s: ^const Sema, t: Ty, c: Constraint, p: u32, template: u32) -> string needs Alloc {
-    return str.format("`{}` does not satisfy `{}({})` required by `{}`", s.show(t), constraint_name(c), s.tys.param_name(p), s.adts[template].name)
-}
+unsatisfied :: fn(s: ^const Sema, t: Ty, c: Constraint, p: u32, template: u32) -> string needs Alloc =>
+    str.format("`{}` does not satisfy `{}({})` required by `{}`", s.show(t), constraint_name(c), s.tys.param_name(p), s.adts[template].name)
 
 /// True if the (concrete or parameter) type `t` satisfies `c` (§16.3).
 pub satisfies :: fn(s: ^const Sema, t: Ty, c: Constraint) -> bool needs Alloc {
     if .Param(p) := s.tys.kind(t) { return s.param_has(p, c) }
     is_float := s.tys.kind(t) is .Float(_);
-    return match c {
+    match c {
         .Eq => s.has_eq(t),
         .Ord => s.has_ord(t),
         .Num => s.tys.is_integer(t) or is_float,
@@ -99,53 +98,51 @@ all_ord :: fn(s: ^const Sema, elems: []const Ty) -> bool {
     for e in elems {
         if not s.has_ord(e) { return false }
     }
-    return true
+    true
 }
 
 /// The types `is` is defined for (§7.6).
 pub has_eq :: fn(s: ^const Sema, t: Ty) -> bool needs Alloc {
     seen := list(Ty);
-    return s.has_eq_in(t, &seen)
+    s.has_eq_in(t, &seen)
 }
 
 /// `has_eq` with the types being examined: a type that reaches itself again is assumed to
 /// have equality (the other parts decide), so self-recursive types terminate.
-has_eq_in :: fn(s: ^const Sema, t: Ty, seen: ^List(Ty)) -> bool needs Alloc {
-    match s.tys.kind(t) {
-        .Fn(_) => .Handler(_) => .Cont(_) => .Type => return false,
-        .Param(p) => return s.param_has(p, .Eq),
-        .Tuple(elems, _) => {
-            for e in elems {
-                if not s.has_eq_in(e, seen) { return false }
-            }
-            return true
+has_eq_in :: fn(s: ^const Sema, t: Ty, seen: ^List(Ty)) -> bool needs Alloc => match s.tys.kind(t) {
+    .Fn(_) => .Handler(_) => .Cont(_) => .Type => false,
+    .Param(p) => s.param_has(p, .Eq),
+    .Tuple(elems, _) => {
+        for e in elems {
+            if not s.has_eq_in(e, seen) { return false }
         }
-        .Array(_, elem, _) => .ParamArray(_, elem) => .Slice(_, elem) => .Optional(elem) => return s.has_eq_in(elem, seen),
-        .Result(err, ok) => return s.has_eq_in(err, seen) and s.has_eq_in(ok, seen),
-        .Adt(id, _) => {
-            if t in seen { return true }
-            seen.push(t);
-            r := true;
-            match s.adts[id].kind {
-                .Struct(def) => for f in def.fields {
-                    if not s.has_eq_in(f.ty, seen) {
-                        r = false;
-                        break
-                    }
-                }
-                .Union(_, variants) => for v in variants {
-                    if p? := v.payload and not s.has_eq_in(p, seen) {
-                        r = false;
-                        break
-                    }
-                }
-                .CUnion(_) => { r = false }
-            }
-            _ = seen.pop();
-            return r
-        }
-        _ => return true,
+        true
     }
+    .Array(_, elem, _) => .ParamArray(_, elem) => .Slice(_, elem) => .Optional(elem) => s.has_eq_in(elem, seen),
+    .Result(err, ok) => s.has_eq_in(err, seen) and s.has_eq_in(ok, seen),
+    .Adt(id, _) => {
+        if t in seen { return true }
+        seen.push(t);
+        r := true;
+        match s.adts[id].kind {
+            .Struct(def) => for f in def.fields {
+                if not s.has_eq_in(f.ty, seen) {
+                    r = false;
+                    break
+                }
+            }
+            .Union(_, variants) => for v in variants {
+                if p? := v.payload and not s.has_eq_in(p, seen) {
+                    r = false;
+                    break
+                }
+            }
+            .CUnion(_) => { r = false }
+        }
+        _ = seen.pop();
+        r
+    }
+    _ => true,
 }
 
 pub(package) is_plain :: fn(s: ^const Sema, t: Ty) -> bool => match s.tys.kind(t) {
@@ -167,7 +164,7 @@ all_plain :: fn(s: ^const Sema, elems: []const Ty) -> bool {
         if elems[..i].index_of(e) is not null { continue }
         if not s.is_plain(e) { return false }
     }
-    return true
+    true
 }
 
 plain_fields :: fn(s: ^const Sema, def: StructDef) -> bool {
@@ -180,50 +177,48 @@ plain_fields :: fn(s: ^const Sema, def: StructDef) -> bool {
             if not ok { return false }
         }
     }
-    return true
+    true
 }
 
 /// The underlying integer type of a `#bits` struct, if `ty` is one.
 pub(package) bits_struct_ty :: fn(s: ^const Sema, ty: Ty) -> ?Ty {
     .Adt(id, _) := s.tys.kind(ty) else return null;
     .Struct(def) := s.adts[id].kind else return null;
-    return def.bits
+    def.bits
 }
 
 pub not_first_class :: fn(s: ^const Sema, t: Ty, part: Ty) -> string needs Alloc {
     if t is part { return str.format("`{}` is not a first-class type, so it cannot be a type argument (§16.1)", s.show(t)) }
-    return str.format("`{}` contains the second-class type `{}`, so it cannot be a type argument (§16.1)", s.show(t), s.show(part))
+    str.format("`{}` contains the second-class type `{}`, so it cannot be a type argument (§16.1)", s.show(t), s.show(part))
 }
 
 /// The second-class part of `t` (a `fn(…)` type, a handler, `type`), if it has one: such
 /// a type is not a valid type argument (§16.1).
 pub second_class_part :: fn(s: ^const Sema, t: Ty) -> ?Ty {
     if s.tys.kind(t) is .Fn(_) { return t }
-    return s.inner_second_class_part(t)
+    s.inner_second_class_part(t)
 }
 
-inner_second_class_part :: fn(s: ^const Sema, t: Ty) -> ?Ty {
-    match s.tys.kind(t) {
-        .Handler(_) => .Type => return t,
-        .Ptr(_, x) => .ManyPtr(_, x) => .Slice(_, x) => .Optional(x) => .Cont(x) => return s.inner_second_class_part(x),
-        .Array(_, x, _) => .ParamArray(_, x) => return s.inner_second_class_part(x),
-        .Result(err, ok) => return s.inner_second_class_part(err) or s.inner_second_class_part(ok),
-        .Tuple(elems, _) => {
-            for x in elems {
+inner_second_class_part :: fn(s: ^const Sema, t: Ty) -> ?Ty => match s.tys.kind(t) {
+    .Handler(_) => .Type => t,
+    .Ptr(_, x) => .ManyPtr(_, x) => .Slice(_, x) => .Optional(x) => .Cont(x) => s.inner_second_class_part(x),
+    .Array(_, x, _) => .ParamArray(_, x) => s.inner_second_class_part(x),
+    .Result(err, ok) => s.inner_second_class_part(err) or s.inner_second_class_part(ok),
+    .Tuple(elems, _) => {
+        for x in elems {
+            if p? := s.inner_second_class_part(x) { return p }
+        }
+        null
+    }
+    .Adt(_, args) => {
+        for a in args {
+            if .Type(x) := a {
                 if p? := s.inner_second_class_part(x) { return p }
             }
-            return null
         }
-        .Adt(_, args) => {
-            for a in args {
-                if .Type(x) := a {
-                    if p? := s.inner_second_class_part(x) { return p }
-                }
-            }
-            return null
-        }
-        _ => return null,
+        null
     }
+    _ => null,
 }
 
 /// Brings the compile-time parameters among `params` into scope for a generic body, and
@@ -238,7 +233,7 @@ pub scope_type_params :: fn(s: ^Sema, params: []const ParamInfo) -> ScopeMark ne
             s.type_params.push(Scoped(name: p.name, ty: s.tys.param(pid)))
         }
     }
-    return before
+    before
 }
 
 /// Brings the parameters of the generic struct, enum or union `adt` into scope, as its
@@ -253,7 +248,7 @@ pub scope_adt_params :: fn(s: ^Sema, adt: u32) -> ScopeMark needs Alloc {
             s.type_params.push(Scoped(name: name, ty: s.tys.param(pid)))
         }
     }
-    return before
+    before
 }
 
 /// The type and compile-time value parameters in scope.
@@ -265,7 +260,7 @@ pub scoped_params :: fn(s: ^const Sema) -> []const u32 needs Alloc {
     for v in s.value_scope {
         if v.param not in out { out.push(v.param) }
     }
-    return out.items
+    out.items
 }
 
 pub unscope_type_params :: fn(s: ^Sema, before: ScopeMark) {
@@ -303,7 +298,7 @@ pub add_shared_fn :: fn(s: ^Sema, sig: FnSig, kind: tir.FnKind) -> u32 needs All
 pub template_marker :: fn(s: ^Sema) -> Ty needs Alloc => s.tys.intern(.Value(.Str("{template}")))
 
 /// How deeply generic instantiations may nest (§16.7).
-MAX_MONO_DEPTH :: u32(256)
+MAX_MONO_DEPTH: u32 : 256
 
 /// An instance whose generic body's calls are still to be followed: the instances they
 /// call are instantiated in turn.
@@ -343,7 +338,7 @@ pub instantiate :: fn(s: ^Sema, f: u32, args: []const Ty, span: source.Span) -> 
         instance: FnInstance(template: f, args: kept.items),
     );
     s.report_soa_errors(span);
-    kind: tir.FnKind = if s.defs[f].kind is .Clause { .Clause } else { .Named };
+    kind: tir.FnKind = if s.defs[f].kind is .Clause => .Clause else .Named;
     id := s.add_fn(inst, bodiless_def(kind));
     s.fn_instances.put((f, kept.items), id);
     for a in args {
@@ -355,7 +350,7 @@ pub instantiate :: fn(s: ^Sema, f: u32, args: []const Ty, span: source.Span) -> 
         return id
     }
     s.mono_queue.push(MonoRequest(generic: f, instance: id, args: kept.items, span: span, depth: depth));
-    return id
+    id
 }
 
 /// The type bound to parameter `p` in `binds`, if any.
@@ -363,7 +358,7 @@ pub bound_to :: fn(binds: []const Subst, p: u32) -> ?Ty {
     for b in binds {
         if b.param is p { return b.ty }
     }
-    return null
+    null
 }
 
 /// Binds type parameters by matching a parameter type `pat` against an argument type
@@ -430,9 +425,8 @@ match_fn_params :: fn(s: ^Sema, f: ^const types.FnTy, g: ^const types.FnTy, bind
 }
 
 /// A `#soa []const T` view matches a `#soa []T` argument.
-soa_const_view :: fn(tys: ^const types.Types, pat: u32, actual: u32) -> bool {
-    return tys.adt_name(tys.template(pat)) is "#soa []const " and tys.adt_name(tys.template(actual)) is "#soa []"
-}
+soa_const_view :: fn(tys: ^const types.Types, pat: u32, actual: u32) -> bool =>
+    tys.adt_name(tys.template(pat)) is "#soa []const " and tys.adt_name(tys.template(actual)) is "#soa []"
 
 /// Binds the parameters of effect set `pat` from `actual` (§16.6): the arguments of an
 /// effect that occurs once in each, then a single term `..E` from the effects of
@@ -490,7 +484,7 @@ pub key_int :: fn(s: ^const Sema, k: types.ConstKey) -> ?bigint.Int needs Alloc 
         v = v.shl(8).add(bigint.from_u64(u64(b[i])))
     }
     if s.tys.is_signed_integer(t) and b.len > 0 and b[b.len - 1] >= 128 { v = v.sub(bigint.one().shl(u64(b.len * 8))) }
-    return v
+    v
 }
 
 /// The key of integer `i` of integer type `ty`: its bytes, little-endian two's
@@ -504,7 +498,7 @@ pub int_key :: fn(s: ^Sema, ty: Ty, i: bigint.Int) -> types.ConstKey needs Load 
         bytes.push(low.wrap(u8));
         x = x.shr(8)
     }
-    return .Bytes(ty, bytes.items)
+    .Bytes(ty, bytes.items)
 }
 
 /// The key of the compile-time value `v` of type `ty` used as a generic argument (§16.4),
@@ -523,7 +517,7 @@ pub value_key :: fn(s: ^Sema, v: tir.Value, ty: Ty, span: source.Span) -> ?types
         }
         .Bool(b) => {
             bytes := list(u8);
-            bytes.push(if b { 1 } else { 0 });
+            bytes.push(if b => 1 else 0);
             return .Bytes(ty, bytes.items)
         }
         .Fn(f) => return .Fn(f, s.fns[f].name),
@@ -560,7 +554,7 @@ pub value_key :: fn(s: ^Sema, v: tir.Value, ty: Ty, span: source.Span) -> ?types
         return null
     }
     s.unsupported(span, "compile-time arguments of this type");
-    return null
+    null
 }
 
 /// The part of `ty` that keeps it from being the type of a compile-time value parameter
@@ -570,17 +564,17 @@ pub value_key :: fn(s: ^Sema, v: tir.Value, ty: Ty, span: source.Span) -> ?types
 comptime_type_problem :: fn(s: ^const Sema, ty: Ty, top: bool) -> ?Ty {
     tys := &s.tys;
     match tys.kind(ty) {
-        .Int(_) => .Usize => .Isize => .Float(_) => .Bool => .Param(_) => .Error => return null,
-        .FnPtr(_) => return if top { null } else { ty },
-        .Optional(x) => return if top and tys.kind(x) is .FnPtr(_) { null } else { ty },
-        .Slice(is_const, elem) => return if top and is_const and tys.kind(elem) is .Int(false, 8) { null } else { ty },
-        .Array(_, elem, kind) => return if kind in (.Plain, .Enum(_)) { s.comptime_type_problem(elem, false) } else { ty },
-        .ParamArray(_, elem) => return s.comptime_type_problem(elem, false),
+        .Int(_) => .Usize => .Isize => .Float(_) => .Bool => .Param(_) => .Error => null,
+        .FnPtr(_) => if top => null else ty,
+        .Optional(x) => if top and tys.kind(x) is .FnPtr(_) => null else ty,
+        .Slice(is_const, elem) => if top and is_const and tys.kind(elem) is .Int(false, 8) => null else ty,
+        .Array(_, elem, kind) => if kind in (.Plain, .Enum(_)) => s.comptime_type_problem(elem, false) else ty,
+        .ParamArray(_, elem) => s.comptime_type_problem(elem, false),
         .Tuple(elems, _) => {
             for e in elems {
                 if bad? := s.comptime_type_problem(e, false) { return bad }
             }
-            return null
+            null
         }
         .Adt(id, _) => {
             // A type whose declaration is still being resolved is checked where it is used.
@@ -589,30 +583,30 @@ comptime_type_problem :: fn(s: ^const Sema, ty: Ty, top: bool) -> ?Ty {
                 .Struct(def) => {
                     // A `#bits` struct is keyed by its underlying integer, which takes
                     // every field's value only when it is plain (§5.19).
-                    if def.bits is not null { return if s.is_plain(ty) { null } else { ty } }
+                    if def.bits is not null { return if s.is_plain(ty) => null else ty }
                     for f in def.fields {
                         if bad? := s.comptime_type_problem(f.ty, false) { return bad }
                     }
-                    return null
+                    null
                 }
                 .Union(_, variants) => {
                     for v in variants {
                         if v.payload is not null { return ty }
                     }
-                    return null
+                    null
                 }
-                .CUnion(_) => return ty,
+                .CUnion(_) => ty,
             }
         }
-        _ => return ty,
+        _ => ty,
     }
 }
 
 /// Why `ty`, whose part `bad` is not allowed (`comptime_type_problem`), cannot be the type
 /// of a compile-time value parameter.
 comptime_type_message :: fn(s: ^Sema, ty: Ty, bad: Ty) -> string needs Alloc {
-    what: string = if bad is ty { "" } else { str.format(", which contains `{}`", s.show(bad)) };
-    return str.format("a compile-time parameter cannot have the type `{}`{}: it must be an integer, float, `bool` or simple enum type, an array, tuple or struct of those, a plain `#bits` struct, `string`, or a function pointer `^fn(…)` or `?^fn(…)` (§16.5)", s.show(ty), what)
+    what: string = if bad is ty => "" else str.format(", which contains `{}`", s.show(bad));
+    str.format("a compile-time parameter cannot have the type `{}`{}: it must be an integer, float, `bool` or simple enum type, an array, tuple or struct of those, a plain `#bits` struct, `string`, or a function pointer `^fn(…)` or `?^fn(…)` (§16.5)", s.show(ty), what)
 }
 
 /// Writes plain value `v` of type `ty` to `out` (its size) in the target's layout, but
@@ -624,11 +618,11 @@ canonical_bytes :: fn(s: ^Sema, v: tir.Value, ty: Ty, out: []u8) -> bool needs L
     match v {
         .Int(bits) => {
             for i in 0..out.len { out[i] = (bits >> u128(i * 8)).wrap(u8) }
-            return tys.is_integer(ty)
+            tys.is_integer(ty)
         }
         .Bool(b) => {
-            if out.len > 0 { out[0] = if b { 1 } else { 0 } }
-            return true
+            if out.len > 0 { out[0] = if b => 1 else 0 }
+            true
         }
         .Float(x) => {
             raw: u64 = 0;
@@ -646,7 +640,7 @@ canonical_bytes :: fn(s: ^Sema, v: tir.Value, ty: Ty, out: []u8) -> bool needs L
                 _ => return false,
             }
             for i in 0..out.len { out[i] = (raw >> u64(i * 8)).wrap(u8) }
-            return true
+            true
         }
         .Variant(index, payload) => {
             // A simple enum by the index of its variant.
@@ -655,7 +649,7 @@ canonical_bytes :: fn(s: ^Sema, v: tir.Value, ty: Ty, out: []u8) -> bool needs L
             .Union(_, variants) := s.adts[id].kind else return false;
             if usize(index) >= variants.len { return false }
             for i in 0..out.len.min(4) { out[i] = (usize(index) >> (i * 8)).wrap(u8) }
-            return true
+            true
         }
         .Agg(a) => match tys.kind(ty) {
             .Array(_, elem, _) => {
@@ -663,31 +657,31 @@ canonical_bytes :: fn(s: ^Sema, v: tir.Value, ty: Ty, out: []u8) -> bool needs L
                 for i, x in enumerate(a.elems) {
                     if (i + 1) * size > out.len or not s.canonical_bytes(x, elem, out[i * size..(i + 1) * size]) { return false }
                 }
-                return true
+                true
             }
             .Tuple(elems, _) => {
                 offs := s.layout(ty).offsets;
                 for i, e in enumerate(elems) {
                     if i >= a.elems.len or not s.canonical_field(a.elems[i], e, offs[i], out) { return false }
                 }
-                return true
+                true
             }
             .Adt(id, _) => {
                 .Struct(def) := s.adts[id].kind else return false;
                 if def.bits is not null {
                     raw := s.pack_bits(v, ty) or return false;
-                    for i in 0..out.len { out[i] = if i < 16 { (raw >> u128(i * 8)).wrap(u8) } else { 0 } }
+                    for i in 0..out.len { out[i] = if i < 16 => (raw >> u128(i * 8)).wrap(u8) else 0 }
                     return true
                 }
                 offs := s.layout(ty).offsets;
                 for i, f in enumerate(def.fields) {
                     if i >= a.elems.len or not s.canonical_field(a.elems[i], f.ty, offs[i], out) { return false }
                 }
-                return true
+                true
             }
-            _ => return false,
+            _ => false,
         }
-        _ => return false,
+        _ => false,
     }
 }
 
@@ -701,7 +695,7 @@ key_text :: fn(s: ^Sema, ty: Ty, b: []const u8, out: ^List(u8)) -> bool needs Lo
             i := s.key_int(.Bytes(ty, b)) or return false;
             out.extend(show_int(i))
         }
-        .Bool => out.extend(if b.len > 0 and b[0] is 1 { "true" } else { "false" }),
+        .Bool => out.extend(if b.len > 0 and b[0] is 1 => "true" else "false"),
         .Float(bits) => {
             raw: u64 = 0;
             for i, c in enumerate(b[..b.len.min(8)]) { raw |= u64(c) << u64(i * 8) }
@@ -753,7 +747,7 @@ key_text :: fn(s: ^Sema, ty: Ty, b: []const u8, out: ^List(u8)) -> bool needs Lo
         }
         _ => return false,
     }
-    return true
+    true
 }
 
 /// The width in bits of a field of type `ty` of a plain `#bits` struct (§5.10.5): one
@@ -761,14 +755,14 @@ key_text :: fn(s: ^Sema, ty: Ty, b: []const u8, out: ^List(u8)) -> bool needs Lo
 pub bits_width :: fn(s: ^const Sema, ty: Ty) -> ?u32 {
     t := s.bits_struct_ty(ty) or ty;
     match s.tys.kind(t) {
-        .Bool => return 1,
-        .Int(_, w) => return u32(w),
-        _ => return null,
+        .Bool => 1,
+        .Int(_, w) => u32(w),
+        _ => null,
     }
 }
 
 /// The low `w` bits set.
-pub bits_mask :: fn(w: u32) -> u128 => if w >= 128 { ~u128(0) } else { (u128(1) << u128(w)) - 1 }
+pub bits_mask :: fn(w: u32) -> u128 => if w >= 128 => ~u128(0) else (u128(1) << u128(w)) - 1
 
 /// The underlying integer of the value `v` of the plain `#bits` struct `ty`: its fields
 /// packed from the least significant bit, padding as zeros (§5.10.5).
@@ -783,7 +777,7 @@ pack_bits :: fn(s: ^Sema, v: tir.Value, ty: Ty) -> ?u128 needs Load {
         x: u128 = 0;
         if f.name is not "_" {
             match a.elems[i] {
-                .Bool(b) => { x = if b { 1 } else { 0 } }
+                .Bool(b) => { x = if b => 1 else 0 }
                 .Int(n) => { x = n }
                 .Agg(_) => { x = s.pack_bits(a.elems[i], f.ty) or return null }
                 _ => return null,
@@ -792,14 +786,14 @@ pack_bits :: fn(s: ^Sema, v: tir.Value, ty: Ty) -> ?u128 needs Load {
         raw |= (x & bits_mask(w)) << u128(at);
         at += w
     }
-    return raw
+    raw
 }
 
 /// The integer that the little-endian key bytes `b` hold (up to 16 of them).
 pub key_raw :: fn(b: []const u8) -> u128 {
     raw: u128 = 0;
     for i, c in enumerate(b[..b.len.min(16)]) { raw |= u128(c) << u128(i * 8) }
-    return raw
+    raw
 }
 
 /// The value of the field of type `ty` and width `w` held by the low bits of `raw`, as
@@ -808,7 +802,7 @@ pub bits_field_int :: fn(s: ^const Sema, ty: Ty, raw: u128, w: u32) -> bigint.In
     x := raw & bits_mask(w);
     v := bigint.from_u128(x);
     if s.tys.is_signed_integer(ty) and w > 0 and (x >> u128(w - 1)) & 1 is 1 { v = v.sub(bigint.one().shl(u64(w))) }
-    return v
+    v
 }
 
 /// `key_text` for the plain `#bits` struct `ty` whose underlying integer is `raw`:
@@ -830,20 +824,20 @@ bits_text :: fn(s: ^Sema, ty: Ty, raw: u128, out: ^List(u8)) -> bool needs Load 
         if s.bits_struct_ty(f.ty) is not null {
             if not s.bits_text(f.ty, x, out) { return false }
         } else if s.tys.kind(f.ty) is .Bool {
-            out.extend(if x is 1 { "true" } else { "false" })
+            out.extend(if x is 1 => "true" else "false")
         } else {
             out.extend(show_int(s.bits_field_int(f.ty, x, w)))
         }
     }
     out.push(')');
-    return true
+    true
 }
 
 /// The variant index that the key bytes `b` of a simple enum hold (`canonical_bytes`).
 pub key_variant :: fn(b: []const u8) -> usize {
     i: usize = 0;
     for k in 0..b.len.min(4) { i |= usize(b[k]) << usize(k * 8) }
-    return i
+    i
 }
 
 /// `key_text` for a field of type `ty` at byte `offset` of `b`.
@@ -851,7 +845,7 @@ key_field_text :: fn(s: ^Sema, ty: Ty, offset: u64, b: []const u8, out: ^List(u8
     start := offset.to(usize);
     end := start + s.layout(ty).size.to(usize);
     if end > b.len { return false }
-    return s.key_text(ty, b[start..end], out)
+    s.key_text(ty, b[start..end], out)
 }
 
 /// `canonical_bytes` for a field at byte `offset` of `out`.
@@ -859,7 +853,7 @@ canonical_field :: fn(s: ^Sema, v: tir.Value, ty: Ty, offset: u64, out: []u8) ->
     start := offset.to(usize);
     end := start + s.layout(ty).size.to(usize);
     if end > out.len { return false }
-    return s.canonical_bytes(v, ty, out[start..end])
+    s.canonical_bytes(v, ty, out[start..end])
 }
 
 /// The value `k` elements after place `p`.
@@ -869,11 +863,11 @@ value_at :: fn(p: tir.Place, k: u64) -> ?tir.Value {
     v := p.cell.v;
     for i, x in enumerate(p.path) {
         .Agg(a) := v else return null;
-        j := if i + 1 is p.path.len { x + k } else { x };
+        j := if i + 1 is p.path.len => x + k else x;
         if j >= u64(a.elems.len) { return null }
         v = a.elems[j.to(usize)]
     }
-    return v
+    v
 }
 
 /// Whether a value of type `t` can hold a pointer, a many-pointer, a slice or a `rawptr`,

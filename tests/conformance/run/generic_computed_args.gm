@@ -12,7 +12,7 @@ shrink :: fn(const n: usize) -> Inner(n - 1) => (xs: [n - 1]u8(..7))
 grow :: fn(const n: usize) -> usize {
     a: Inner(n + 1) = (xs: [n + 1]u8(..0));
     b: Inner(n + 1) = a;
-    return b.xs.len
+    b.xs.len
 }
 
 // Arguments of other types, and those computed from types, are evaluated per instance.
@@ -25,7 +25,7 @@ measure :: fn(const s: string) -> i32 => neg(s.len.to(i32) * 2)
 wrapping :: fn(const n: usize) -> usize => Inner(n +% 1)(xs: ---).xs.len
 sized :: fn(T: type) -> usize {
     r: Raw(T) = (bytes: (xs: ---));
-    return r.bytes.xs.len
+    r.bytes.xs.len
 }
 
 main :: fn() needs Out {

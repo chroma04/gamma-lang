@@ -10,7 +10,7 @@ show :: fn(text: string) needs Alloc + Out {
             out := list(u8);
             defer out.deinit();
             url.write(&out, u);
-            print("{:q}: scheme {} user {} host {} port {} path {:q} query {} fragment {}{}\n", text, u.scheme, u.user, u.host, u.port, u.path, u.query, u.fragment, if out.items is text { "" } else { " REWRITTEN" })
+            print("{:q}: scheme {} user {} host {} port {} path {:q} query {} fragment {}{}\n", text, u.scheme, u.user, u.host, u.port, u.path, u.query, u.fragment, if out.items is text => "" else " REWRITTEN")
         }
     }
 }

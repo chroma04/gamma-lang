@@ -11,7 +11,7 @@ count :: fn(A: type, args: ..A) -> usize => @size_of(A)
 next :: fn(n: ^i32) -> [3]i32 needs Out {
     print("evaluated once\n");
     n^ += 1;
-    return [_]i32(n^, n^ * 10, n^ * 100)
+    [_]i32(n^, n^ * 10, n^ * 100)
 }
 
 main :: fn() needs Out {

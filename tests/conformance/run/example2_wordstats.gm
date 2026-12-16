@@ -32,12 +32,11 @@ words_of :: fn(line: string) needs Yield(string) + Alloc {
         w := make(u8, i - start);
         for k in 0..w.len {
             c := line[start + k];
-            w[k] = if c in 'A'..='Z' { c + 32 } else { c }
+            w[k] = if c in 'A'..='Z' => c + 32 else c
         }
         word: string = w;
         yield(word)
     }
-    return ()
 }
 
 // Yields the entries that are at least `min_len` letters long; returns the last one it saw.
@@ -49,13 +48,13 @@ long_entries :: fn(es: []const Entry, min_len: usize) -> ?Entry needs Yield(Entr
             last = e
         }
     }
-    return last
+    last
 }
 
 bar :: fn(n: u32, out: []u8) -> string {
     k := usize(n);
     for i in 0..k { out[i] = '#' }
-    return out[0..k]
+    out[0..k]
 }
 
 main :: fn() needs Out + Alloc {
@@ -88,7 +87,7 @@ main :: fn() needs Out + Alloc {
     entries.items.sort_by_key(fn(e) => (0 - i64(e.count), e.word));
 
     print("top 6:\n");
-    for i, e in enumerate(entries.items[0..6]) {
+    for i, e in enumerate(entries[0..6]) {
         num: [fmt.INT_BUF]u8 = ---;
         pad1: [8]u8 = ---;
         pad2: [16]u8 = ---;
@@ -98,14 +97,14 @@ main :: fn() needs Out + Alloc {
 
     // Histogram of word lengths, weighted by occurrences.
     hist := [12]u32(..0);
-    for e in entries.items {
+    for e in entries {
         slot := e.word.len.min(hist.len - 1);
         hist[slot] += e.count
     }
     line: [32]u8 = ---;
     for n in 1..hist.len {
         if hist[n] is 0 { continue }
-        print("{}{} {}\n", n, if n is hist.len - 1 { "+" } else { " " }, bar(hist[n], line[..]))
+        print("{}{} {}\n", n, if n is hist.len - 1 => "+" else " ", bar(hist[n], line[..]))
     }
 
     // Loops with values: the first long word seen once, if any.
@@ -123,10 +122,9 @@ main :: fn() needs Out + Alloc {
     print("last long: {}\n", last_long);
 
     // Longest word, ties broken alphabetically.
-    best := entries.items[0];
-    for e in entries.items {
+    best := entries[0];
+    for e in entries {
         if e.word.len > best.word.len or (e.word.len is best.word.len and e.word < best.word) { best = e }
     }
-    print("longest: {}\n", best.word);
-    return ()
+    print("longest: {}\n", best.word)
 }

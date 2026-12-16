@@ -6,7 +6,7 @@ touch :: fn(p: ^u32) { _ = p }
 dec_or_same :: fn(x: u32) -> u32 {
     v := x;
     touch(&v);
-    return v -? 1 or v
+    v -? 1 or v
 }
 
 dec_through :: fn(p: ^const u32) -> u32 => p^ -? 1 or p^

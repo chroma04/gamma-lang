@@ -9,7 +9,7 @@ Counter :: struct {
 }
 
 bump :: fn(c: ^Counter) needs Sys {
-    for i in 0..2000 {
+    for _ in 0..2000 {
         c.m.lock();
         c.n += 1;
         c.m.unlock()

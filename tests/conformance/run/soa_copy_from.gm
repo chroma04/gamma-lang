@@ -25,6 +25,5 @@ main :: fn() needs Alloc + Out {
     ones := #soa [2]P(..P(a: 1, b: 1));
     t.copy_from(&ones);
     print("{}\n", t);
-    s.copy_from(t);
-    return ()
+    s.copy_from(t)
 }

@@ -105,7 +105,7 @@ is_arith :: fn(e: ^const ast.Expr) -> bool => match e.kind {
 parse_expr :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     try p.enter();
     defer p.leave();
-    return p.parse_logic()
+    p.parse_logic()
 }
 
 /// Parses an expression with `{` reserved for the body of the construct whose head this
@@ -113,20 +113,17 @@ parse_expr :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 parse_head_expr :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     old := p.set_restr(Restr(no_brace: true));
     defer p.restr = old;
-    return p.parse_expr()
+    p.parse_expr()
 }
 
-binary :: fn(p: ^Parser, op: ast.BinOp, lhs, rhs: ast.Expr) -> ast.Expr needs Alloc {
-    return p.mk_expr(.Binary(op: op, lhs: box(lhs), rhs: box(rhs)), lhs.span.to(rhs.span))
-}
+binary :: fn(p: ^Parser, op: ast.BinOp, lhs, rhs: ast.Expr) -> ast.Expr needs Alloc =>
+    p.mk_expr(.Binary(op: op, lhs: box(lhs), rhs: box(rhs)), lhs.span.to(rhs.span))
 
 /// The edits that put `lo..hi` in parentheses.
-parens :: fn(file: source.FileId, lo, hi: u32) -> [2]diag.Edit {
-    return [2]diag.Edit(
-        diag.Edit(span: source.Span(file: file, lo: lo, hi: lo), text: "("),
-        diag.Edit(span: source.Span(file: file, lo: hi, hi: hi), text: ")"),
-    )
-}
+parens :: fn(file: source.FileId, lo, hi: u32) -> [2]diag.Edit => [2]diag.Edit(
+    diag.Edit(span: source.Span(file: file, lo: lo, hi: lo), text: "("),
+    diag.Edit(span: source.Span(file: file, lo: hi, hi: hi), text: ")"),
+)
 
 // ----- level 9: not -----
 
@@ -137,7 +134,7 @@ parse_not :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     try p.enter();
     defer p.leave();
     operand := try p.parse_not();
-    return p.mk_expr(.Unary(op: .Not, operand: box(operand)), p.span_from(start))
+    p.mk_expr(.Unary(op: .Not, operand: box(operand)), p.span_from(start))
 }
 
 // ----- level 8: comparison -----
@@ -179,7 +176,7 @@ parse_cmp :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
         if count is 1 { d.add_fix("write `a < b and b < c`", at, text) }
     }
     p.report_diag(d);
-    return e
+    e
 }
 
 /// The text of an operator token.
@@ -194,7 +191,7 @@ op_text :: fn(k: syntax.TokenKind) -> string => match k {
 parse_range :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     first := try p.parse_prefix();
     if not binary_follows(p.kind()) { return first }
-    return p.range_from(first)
+    p.range_from(first)
 }
 
 range_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
@@ -209,7 +206,7 @@ range_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
     // In `a[lo..]` the missing upper bound is an empty error node, which the subscript
     // parser recognizes.
     open := p.restr.in_index and p.at(.RBracket);
-    rhs := if open { p.error_expr(p.span().shrink_to_lo()) } else { try p.parse_bit() };
+    rhs := if open => p.error_expr(p.span().shrink_to_lo()) else try p.parse_bit();
     e := p.binary(op, lhs, rhs);
     if p.at(.DotDot) or p.at(.DotDotEq) {
         p.report(p.span(), "range operators cannot be chained");
@@ -218,7 +215,7 @@ range_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
             _ = try p.parse_bit()
         }
     }
-    return e
+    e
 }
 
 // ----- level 6: bitwise -----
@@ -226,7 +223,7 @@ range_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
 parse_bit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     first := try p.parse_prefix();
     if not binary_follows(p.kind()) { return first }
-    return p.bit_from(first)
+    p.bit_from(first)
 }
 
 bit_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
@@ -240,14 +237,14 @@ bit_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
         }
         t := p.bump();
         // C's `&&` and `||`: two adjacent tokens here.
-        if op in (.BitAnd, .BitOr) and p.at(if op is .BitAnd { .Amp } else { .Pipe }) and p.lo() is t.span.hi {
+        if op in (.BitAnd, .BitOr) and p.at(if op is .BitAnd => .Amp else .Pipe) and p.lo() is t.span.hi {
             at := t.span.to(p.span());
-            c := if op is .BitAnd { "&&" } else { "||" };
-            word := if op is .BitAnd { "and" } else { "or" };
+            c := if op is .BitAnd => "&&" else "||";
+            word := if op is .BitAnd => "and" else "or";
             // `a&&b` needs spaces around the word.
-            before := if lhs.span.hi is at.lo { " " } else { "" };
+            before := if lhs.span.hi is at.lo => " " else "";
             _ = p.bump();
-            after := if p.lo() is at.hi { " " } else { "" };
+            after := if p.lo() is at.hi => " " else "";
             d := diag.error(at, str.format("`{}` is not an operator; use `{}`", c, word));
             d.add_fix(str.format("replace `{}` with `{}`", c, word), at, str.format("{}{}{}", before, word, after));
             return !p.fail_diag(d)
@@ -255,7 +252,7 @@ bit_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
         rhs := try p.parse_shift();
         lhs = p.binary(op, lhs, rhs)
     }
-    return lhs
+    lhs
 }
 
 // ----- level 5: shifts -----
@@ -263,7 +260,7 @@ bit_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
 parse_shift :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     first := try p.parse_prefix();
     if not binary_follows(p.kind()) { return first }
-    return p.shift_from(first)
+    p.shift_from(first)
 }
 
 shift_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
@@ -284,7 +281,7 @@ shift_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
             _ = try p.parse_add()
         }
     }
-    return e
+    e
 }
 
 // ----- levels 4 and 3: additive and multiplicative -----
@@ -292,7 +289,7 @@ shift_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
 parse_add :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     first := try p.parse_prefix();
     if not binary_follows(p.kind()) { return first }
-    return p.add_from(first)
+    p.add_from(first)
 }
 
 add_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
@@ -302,12 +299,12 @@ add_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
         rhs := try p.parse_mul();
         lhs = p.binary(op, lhs, rhs)
     }
-    return lhs
+    lhs
 }
 
 parse_mul :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     first := try p.parse_prefix();
-    return p.mul_from(first)
+    p.mul_from(first)
 }
 
 mul_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
@@ -317,7 +314,7 @@ mul_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
         rhs := try p.parse_prefix();
         lhs = p.binary(op, lhs, rhs)
     }
-    return lhs
+    lhs
 }
 
 // ----- level 2: prefix operators -----
@@ -338,7 +335,7 @@ parse_prefix :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     try p.enter();
     defer p.leave();
     operand := try p.parse_prefix();
-    return p.mk_expr(.Unary(op: op, operand: box(operand)), p.span_from(start))
+    p.mk_expr(.Unary(op: op, operand: box(operand)), p.span_from(start))
 }
 
 // ----- level 1: postfix operators -----
@@ -359,13 +356,13 @@ parse_postfix :: fn(p: ^Parser, allow_bang: bool) -> Abort!ast.Expr needs Alloc 
     if kw? := type_lit and p.kind() in (.Punct(.LParen), .Punct(.Dot), .Punct(.LBracket), .Punct(.Question), .Punct(.Caret), .Punct(.Bang)) {
         p.report_type_lit_postfix(kw, base.span)
     }
-    return p.parse_postfix_ops(base, allow_bang)
+    p.parse_postfix_ops(base, allow_bang)
 }
 
 /// A `struct`, `enum` or `union` literal in an expression ends at its `}`, like a block
 /// (A.7 rule 8): `(struct { … })(…)`, not `struct { … }(…)`.
 report_type_lit_postfix :: fn(p: ^Parser, kw: string, at: source.Span) needs Alloc {
-    article := if kw is "enum" { "an" } else { "a" };
+    article := if kw is "enum" => "an" else "a";
     d := diag.error(p.span(), str.format("{} `{}` literal takes no postfix operators; parenthesize it: `({} {{ … }})`", article, kw, kw));
     d.add_fix_edits("parenthesize the type", parens(p.file, at.lo, at.hi)[..]);
     p.report_diag(d)
@@ -405,7 +402,7 @@ parse_postfix_ops :: fn(p: ^Parser, base: ast.Expr, allow_bang: bool) -> Abort!a
             _ => break,
         }
     }
-    return e
+    e
 }
 
 /// `e.name` or `e.0`.
@@ -416,11 +413,11 @@ parse_dot_suffix :: fn(p: ^Parser, base: ast.Expr) -> Abort!ast.Expr needs Alloc
     match p.kind() {
         .Ident(n) => {
             _ = p.bump();
-            return p.mk_expr(.Field(base: box(base), name: ast.Ident(name: n, span: at)), p.span_from(start))
+            p.mk_expr(.Field(base: box(base), name: ast.Ident(name: n, span: at)), p.span_from(start))
         }
         .Keyword(k) => {
             name := p.keyword_as_name(k);
-            return p.mk_expr(.Field(base: box(base), name: name), p.span_from(start))
+            p.mk_expr(.Field(base: box(base), name: name), p.span_from(start))
         }
         .Int(l) => {
             _ = p.bump();
@@ -430,9 +427,9 @@ parse_dot_suffix :: fn(p: ^Parser, base: ast.Expr) -> Abort!ast.Expr needs Alloc
             } else {
                 p.report(at, "invalid tuple index")
             }
-            return p.mk_expr(.TupleField(base: box(base), index: index, index_span: at), p.span_from(start))
+            p.mk_expr(.TupleField(base: box(base), index: index, index_span: at), p.span_from(start))
         }
-        _ => return !p.expected("a field name or tuple index after `.`"),
+        _ => !p.expected("a field name or tuple index after `.`"),
     }
 }
 
@@ -442,7 +439,7 @@ parse_bang :: fn(p: ^Parser, lhs: ast.Expr) -> Abort!ast.Expr needs Alloc {
     if can_begin_type(p.nth(1)) and not p.declaration_at(1) {
         rhs := p.speculate(fn() -> Abort!ast.Expr needs Alloc {
             _ = p.bump();
-            return p.parse_type()
+            p.parse_type()
         });
         if r? := rhs {
             p.check_optional_error(&lhs, &r);
@@ -450,7 +447,7 @@ parse_bang :: fn(p: ^Parser, lhs: ast.Expr) -> Abort!ast.Expr needs Alloc {
         }
     }
     _ = p.bump();
-    return p.mk_expr(.Unwrap(box(lhs)), p.span_from(start))
+    p.mk_expr(.Unwrap(box(lhs)), p.span_from(start))
 }
 
 /// Whether a declaration begins at the token `n` ahead, so that a
@@ -460,7 +457,7 @@ declaration_at :: fn(p: ^const Parser, n: usize) -> bool {
     .Ident(name) := p.nth(n) else return false;
     next := p.nth(n + 1);
     if next in (.Punct(.ColonColon), .Punct(.ColonEq), .Punct(.Colon)) { return true }
-    return (name in ("test", "bench") and next is .Str(_)) or (name is "handler" and next is .Ident(_))
+    (name in ("test", "bench") and next is .Str(_)) or (name is "handler" and next is .Ident(_))
 }
 
 /// `a[i]`, `a[lo..hi]`, `a[lo..=hi]`, `a[lo..]`, `a[..hi]`, `a[..]`.
@@ -471,11 +468,11 @@ parse_subscript :: fn(p: ^Parser, base: ast.Expr) -> Abort!ast.Expr needs Alloc 
     _ = try p.expect(.RBracket, "to close the subscript");
     whole := p.span_from(start);
     match s {
-        .Index(index) => return p.mk_expr(.Index(base: box(base), index: box(index)), whole),
+        .Index(index) => p.mk_expr(.Index(base: box(base), index: box(index)), whole),
         .Slice(x) => {
             sl := x;
             sl.base = box(base);
-            return p.mk_expr(.Slice(sl), whole)
+            p.mk_expr(.Slice(sl), whole)
         }
     }
 }
@@ -504,11 +501,11 @@ parse_subscript_inner :: fn(p: ^Parser) -> Abort!Subscript needs Alloc {
             inclusive := op is .RangeIncl;
             open := rhs.kind is .Error and rhs.span.is_empty();
             if open and inclusive { p.report(first.span, "an inclusive range needs an upper bound") }
-            hi: ?^ast.Expr = if open { null } else { rhs };
+            hi: ?^ast.Expr = if open => null else rhs;
             return Subscript.Slice(ast.SliceExpr(base: placeholder, lo: lhs, hi: hi, inclusive: inclusive))
         }
     }
-    return Subscript.Index(first)
+    Subscript.Index(first)
 }
 
 // ----- calls -----
@@ -532,7 +529,7 @@ parse_call_args :: fn(p: ^Parser) -> Abort!CallArgs needs Alloc {
         trailing = true
     }
     _ = try p.expect(.RParen, "to close the argument list");
-    return CallArgs(args: args.items, trailing_comma: trailing)
+    CallArgs(args: args.items, trailing_comma: trailing)
 }
 
 parse_arg :: fn(p: ^Parser) -> Abort!ast.Arg needs Alloc {
@@ -550,7 +547,7 @@ parse_arg :: fn(p: ^Parser) -> Abort!ast.Arg needs Alloc {
         return ast.Arg(kind: .Named(name: name, value: e), span: p.span_from(start))
     }
     e := try p.parse_seq_expr();
-    return ast.Arg(kind: .Positional(e), span: p.span_from(start))
+    ast.Arg(kind: .Positional(e), span: p.span_from(start))
 }
 
 // ----- primaries -----
@@ -558,7 +555,6 @@ parse_arg :: fn(p: ^Parser) -> Abort!ast.Arg needs Alloc {
 /// Fails if a construct that contains a `{` appears in a head (A.7 rule 4).
 deny_in_head :: fn(p: ^Parser, what: string) -> Abort!() needs Alloc {
     if p.restr.no_brace { return !p.fail(p.span(), str.format("{} must be parenthesized in this position", what)) }
-    return
 }
 
 parse_primary :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
@@ -586,31 +582,31 @@ parse_primary :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     match k {
         .Int(l) => {
             _ = p.bump();
-            return p.mk_expr(.Int(l), at)
+            p.mk_expr(.Int(l), at)
         }
         .Float(l) => {
             _ = p.bump();
-            return p.mk_expr(.Float(l), at)
+            p.mk_expr(.Float(l), at)
         }
         .Str(l) => {
             _ = p.bump();
-            return p.mk_expr(.Str(l), at)
+            p.mk_expr(.Str(l), at)
         }
         .Keyword(.True) => .Keyword(.False) => {
             _ = p.bump();
-            return p.mk_expr(.Bool(k is .Keyword(.True)), at)
+            p.mk_expr(.Bool(k is .Keyword(.True)), at)
         }
         .Keyword(.Null) => {
             _ = p.bump();
-            return p.mk_expr(.Null, at)
+            p.mk_expr(.Null, at)
         }
         .Underscore => {
             _ = p.bump();
-            return p.mk_expr(.Underscore, at)
+            p.mk_expr(.Underscore, at)
         }
         .Punct(.Uninit) => {
             _ = p.bump();
-            return p.mk_expr(.Uninit, at)
+            p.mk_expr(.Uninit, at)
         }
         .Ident(name) => {
             if name is "cont" and p.nth_is(1, .LParen) { return p.parse_cont_type() }
@@ -618,51 +614,51 @@ parse_primary :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
             if name is "handler" and p.nth(1) is .Ident(_) { return p.parse_handler_lit() }
             if name is "foreign" and p.nth(1) is .Str(_) { return p.parse_foreign() }
             _ = p.bump();
-            return p.mk_expr(.Ident(ast.Ident(name: name, span: at)), at)
+            p.mk_expr(.Ident(ast.Ident(name: name, span: at)), at)
         }
-        .Punct(.LParen) => return p.parse_paren(.Expr),
+        .Punct(.LParen) => p.parse_paren(.Expr),
         .Punct(.Dot) => {
             _ = p.bump();
             name := try p.parse_ident("a variant name after `.`");
-            return p.mk_expr(.DotIdent(name), p.span_from(at.lo))
+            p.mk_expr(.DotIdent(name), p.span_from(at.lo))
         }
-        .Punct(.Question) => .Punct(.Caret) => .Punct(.LBracket) => return p.parse_type_prefix(.Expr),
-        .Keyword(.Fn) => return p.parse_fn_expr(),
-        .Keyword(.Struct) => return p.parse_struct_lit(),
-        .Keyword(.Union) => return p.parse_untagged_union(),
-        .Keyword(.Enum) => return p.parse_enum_lit(),
+        .Punct(.Question) => .Punct(.Caret) => .Punct(.LBracket) => p.parse_type_prefix(.Expr),
+        .Keyword(.Fn) => p.parse_fn_expr(),
+        .Keyword(.Struct) => p.parse_struct_lit(),
+        .Keyword(.Union) => p.parse_untagged_union(),
+        .Keyword(.Enum) => p.parse_enum_lit(),
         .Keyword(.While) => {
             try p.deny_in_head("a `while` loop");
-            return p.while_expr(null)
+            p.while_expr(null)
         }
-        .Punct(.LBrace) => return p.parse_block_expr(),
-        .Keyword(.Effect) => return p.parse_effect_lit(),
-        .Keyword(.Import) => return p.parse_import(),
+        .Punct(.LBrace) => p.parse_block_expr(),
+        .Keyword(.Effect) => p.parse_effect_lit(),
+        .Keyword(.Import) => p.parse_import(),
         .Keyword(.If) => {
             try p.deny_in_head("an `if` expression");
-            return p.parse_if()
+            p.parse_if()
         }
         .Keyword(.Match) => {
             try p.deny_in_head("a `match` expression");
-            return p.parse_match()
+            p.parse_match()
         }
         .Keyword(.With) => {
             try p.deny_in_head("a `with` expression");
-            return p.parse_with(null)
+            p.parse_with(null)
         }
         .Keyword(.For) => {
             try p.deny_in_head("a `for` expression");
-            return p.parse_for(null)
+            p.parse_for(null)
         }
-        .Keyword(.Return) => return p.parse_return(),
-        .Keyword(.Break) => return p.parse_break(),
-        .Keyword(.Continue) => return p.parse_continue(),
-        .Keyword(.Resume) => return p.parse_resume(),
-        .Intrinsic(_) => return p.parse_intrinsic(),
-        .Attribute(_) => return p.parse_attributed(.Expr),
-        .Keyword(.Not) => return !p.fail(at, "`not` cannot be an operand here; parenthesize it: `(not x)`"),
-        .Keyword(.Try) => return !p.fail(at, "`try` cannot be an operand here; parenthesize it"),
-        _ => return !p.expected("an expression"),
+        .Keyword(.Return) => p.parse_return(),
+        .Keyword(.Break) => p.parse_break(),
+        .Keyword(.Continue) => p.parse_continue(),
+        .Keyword(.Resume) => p.parse_resume(),
+        .Intrinsic(_) => p.parse_intrinsic(),
+        .Attribute(_) => p.parse_attributed(.Expr),
+        .Keyword(.Not) => !p.fail(at, "`not` cannot be an operand here; parenthesize it: `(not x)`"),
+        .Keyword(.Try) => !p.fail(at, "`try` cannot be an operand here; parenthesize it"),
+        _ => !p.expected("an expression"),
     }
 }
 
@@ -681,7 +677,7 @@ parse_paren :: fn(p: ^Parser, mode: Mode) -> Abort!ast.Expr needs Alloc {
         if p.at(.DotDot) {
             _ = p.bump();
             if mode is not .Expr { p.report(source.Span(file: p.file, lo: elem_start, hi: p.span().hi), "a tuple type cannot contain a spread") }
-            value := try (if mode is .Expr { p.parse_expr() } else { p.parse_type() });
+            value := try (if mode is .Expr => p.parse_expr() else p.parse_type());
             elems.push(ast.TupleElem(name: null, value: value, spread: true));
             comma = p.eat(.Comma);
             if not comma { break }
@@ -699,7 +695,7 @@ parse_paren :: fn(p: ^Parser, mode: Mode) -> Abort!ast.Expr needs Alloc {
         } else if named is not (name is not null) {
             p.report(source.Span(file: p.file, lo: elem_start, hi: p.span().hi), "tuple elements must be either all named or all unnamed")
         }
-        value := try (if mode is not .Expr { p.parse_type() } else { p.parse_seq_expr() });
+        value := try (if mode is not .Expr => p.parse_type() else p.parse_seq_expr());
         elems.push(ast.TupleElem(name: name, value: value));
         comma = p.eat(.Comma);
         if not comma { break }
@@ -709,7 +705,7 @@ parse_paren :: fn(p: ^Parser, mode: Mode) -> Abort!ast.Expr needs Alloc {
     if elems.len is 1 and not comma and elems[0].name is null and not elems[0].spread {
         return p.mk_expr(.Paren(box(elems[0].value)), whole)
     }
-    return p.mk_expr(.Tuple(elems.items), whole)
+    p.mk_expr(.Tuple(elems.items), whole)
 }
 
 parse_import :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
@@ -717,7 +713,7 @@ parse_import :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     _ = p.bump();
     .Str(l) := p.kind() else return !p.expected("a string literal naming the module after `import`");
     _ = p.bump();
-    return p.mk_expr(.Import(l), p.span_from(start))
+    p.mk_expr(.Import(l), p.span_from(start))
 }
 
 /// `@name` or `@name(args)`.
@@ -729,7 +725,7 @@ parse_intrinsic :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     if sym is "target" and not p.at(.LParen) { return p.mk_expr(.Ident(ast.Ident(name: "target", span: t.span)), t.span) }
     args: ?[]ast.Arg = null;
     if p.at(.LParen) { args = (try p.parse_call_args()).args }
-    return p.mk_expr(.Intrinsic(ast.IntrinsicExpr(name: name, args: args)), p.span_from(t.span.lo))
+    p.mk_expr(.Intrinsic(ast.IntrinsicExpr(name: name, args: args)), p.span_from(t.span.lo))
 }
 
 // ----- jumps -----
@@ -739,14 +735,14 @@ parse_return :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     _ = p.bump();
     value: ?^ast.Expr = null;
     if can_begin_expr(p.kind()) { value = box(try p.parse_operand()) }
-    return p.mk_expr(.Return(value), p.span_from(start))
+    p.mk_expr(.Return(value), p.span_from(start))
 }
 
 /// Consumes an identifier naming an enclosing label, if the current token is one.
 eat_label :: fn(p: ^Parser) -> ?ast.Ident {
     .Ident(sym) := p.kind() else return null;
     if sym not in p.labels { return null }
-    return ast.Ident(name: sym, span: p.bump().span)
+    ast.Ident(name: sym, span: p.bump().span)
 }
 
 parse_break :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
@@ -764,7 +760,7 @@ parse_break :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     }
     value: ?^ast.Expr = null;
     if can_begin_expr(p.kind()) { value = box(try p.parse_operand()) }
-    return p.mk_expr(.Break(ast.BreakExpr(label: label, value: value)), p.span_from(start))
+    p.mk_expr(.Break(ast.BreakExpr(label: label, value: value)), p.span_from(start))
 }
 
 /// True for a token that cannot continue an expression that is a name: `break L v` names
@@ -783,7 +779,7 @@ parse_continue :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
             return !p.fail(p.span(), str.format("`{}` is not a label of an enclosing `while`, `for` or `with`", sym))
         }
     }
-    return p.mk_expr(.Continue(label), p.span_from(start))
+    p.mk_expr(.Continue(label), p.span_from(start))
 }
 
 /// A block used as an expression (match arm bodies, handler clause bodies,
@@ -791,7 +787,7 @@ parse_continue :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 parse_block_expr :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     try p.deny_in_head("a block");
     block := try p.parse_block();
-    return p.mk_expr(.Block(block), block.span)
+    p.mk_expr(.Block(block), block.span)
 }
 
 // ----- or, and -----
@@ -810,7 +806,7 @@ parse_logic :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
         } else if not p.at_kw(.And) or p.restr.no_and {
             break
         }
-        word := if op is .Or { "or" } else { "and" };
+        word := if op is .Or => "or" else "and";
         if chain is null {
             chain = op
         } else if chain is not op {
@@ -849,7 +845,7 @@ parse_logic :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
         lhs = p.binary(op, lhs, rhs);
         p.report_ambiguous_try(try_x, lhs.span.hi)
     }
-    return lhs
+    lhs
 }
 
 /// `try x or y` (or `and`) before `y` is parsed: where it is and the offsets its fixes
@@ -885,7 +881,7 @@ case_block_ahead :: fn(p: ^Parser) -> bool needs Alloc {
     }
     p.diags.unsuppress();
     p.restore(snap);
-    return found
+    found
 }
 
 /// `x or { arms }` / `x and { arms }`: `x or e => match e { arms }`, with the capture
@@ -897,10 +893,10 @@ parse_case_block :: fn(p: ^Parser, lhs: ast.Expr, op: ast.BinOp) -> Abort!ast.Ex
     arms := p.parse_arms();
     p.leave();
     whole := p.span_from(start);
-    name := ast.Ident(name: if op is .Or { "or" } else { "and" }, span: whole.shrink_to_lo());
+    name := ast.Ident(name: if op is .Or => "or" else "and", span: whole.shrink_to_lo());
     scrutinee := box(p.mk_expr(.Ident(name), name.span));
     m := p.mk_expr(.Match(new(ast.MatchExpr(scrutinee: scrutinee, arms: arms, span: whole))), whole);
-    return p.mk_expr(.Else(ast.ElseExpr(lhs: box(lhs), capture: name, rhs: box(m), chain: op is .And)), lhs.span.to(whole))
+    p.mk_expr(.Else(ast.ElseExpr(lhs: box(lhs), capture: name, rhs: box(m), chain: op is .And)), lhs.span.to(whole))
 }
 
 // ----- jumps -----
@@ -919,7 +915,7 @@ parse_resume :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
         _ = p.eat(.Comma)
     }
     _ = try p.expect(.RParen, "to close `resume(`");
-    return p.mk_expr(.Resume(ast.ResumeExpr(cont: box(k), value: value)), p.span_from(start))
+    p.mk_expr(.Resume(ast.ResumeExpr(cont: box(k), value: value)), p.span_from(start))
 }
 
 /// The operand of `return` or `break`: a body (§8.1).
@@ -927,12 +923,12 @@ parse_operand :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc => p.parse_body()
 
 /// A `while` loop used as an operand: a block holding it, of type `()`.
 while_expr :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.Expr needs Alloc {
-    start := if l? := label { l.span.lo } else { p.lo() };
+    start := if l? := label => l.span.lo else p.lo();
     k := try p.parse_while(label);
     whole := p.span_from(start);
     stmts := list(ast.Stmt);
     stmts.push(ast.Stmt(id: p.next_id(), kind: k, span: whole));
-    return p.mk_expr(.Block(ast.Block(id: p.next_id(), stmts: stmts.items, span: whole)), whole)
+    p.mk_expr(.Block(ast.Block(id: p.next_id(), stmts: stmts.items, span: whole)), whole)
 }
 
 /// `fn(T: type) -> type => struct { … }`, a type function whose body is a `struct`,
@@ -948,27 +944,25 @@ generic_type_function :: fn(init: ^ast.Expr) -> ^ast.Expr needs Alloc {
     if .Attributed(attrs, inner) := body.kind and t? := with_type_params(inner, f.sig.params, f.where_) {
         return box(ast.Expr(id: body.id, kind: .Attributed(attrs, t), span: body.span))
     }
-    return init
+    init
 }
 
 /// The `struct` or `union` literal `e`, which has no parameters, with the parameters and
 /// `where` clause of a type function.
-with_type_params :: fn(e: ^const ast.Expr, params: []ast.Param, where_: []ast.Constraint) -> ?^ast.Expr needs Alloc {
-    match e.kind {
-        .Struct(st) => {
-            if st.params is not null or st.where_.len > 0 { return null }
-            lit := new(st^);
-            lit.params = params;
-            lit.where_ = where_;
-            return box(ast.Expr(id: e.id, kind: .Struct(lit), span: e.span))
-        }
-        .Union(u) => {
-            if u.params is not null or u.where_.len > 0 { return null }
-            lit := new(u^);
-            lit.params = params;
-            lit.where_ = where_;
-            return box(ast.Expr(id: e.id, kind: .Union(lit), span: e.span))
-        }
-        _ => return null,
+with_type_params :: fn(e: ^const ast.Expr, params: []ast.Param, where_: []ast.Constraint) -> ?^ast.Expr needs Alloc => match e.kind {
+    .Struct(st) => {
+        if st.params is not null or st.where_.len > 0 { return null }
+        lit := new(st^);
+        lit.params = params;
+        lit.where_ = where_;
+        box(ast.Expr(id: e.id, kind: .Struct(lit), span: e.span))
     }
+    .Union(u) => {
+        if u.params is not null or u.where_.len > 0 { return null }
+        lit := new(u^);
+        lit.params = params;
+        lit.where_ = where_;
+        box(ast.Expr(id: e.id, kind: .Union(lit), span: e.span))
+    }
+    _ => null,
 }

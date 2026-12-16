@@ -70,7 +70,7 @@ pub find :: fn(h: Headers, name: string) -> ?string {
     for f in h.items {
         if str.eq_ignore_case(f.name, name) { return f.value }
     }
-    return null
+    null
 }
 
 /// Why a request or a reply failed.
@@ -115,7 +115,7 @@ fill :: fn(c: ^Conn) -> Error!usize needs Net + Alloc {
     chunk: [4096]u8 = ---;
     n := c.s.recv(chunk[..]) or e => return !.Io(e);
     c.buf.extend(chunk[0..n]);
-    return n
+    n
 }
 
 // Waits until at least `n` unused bytes are buffered; false if the peer closed first.
@@ -123,7 +123,7 @@ want :: fn(c: ^Conn, n: usize) -> Error!bool needs Net + Alloc {
     while c.buf.len - c.pos < n {
         if try fill(c) is 0 { return false }
     }
-    return true
+    true
 }
 
 // The parsed start line and header fields, which point into `raw`.
@@ -195,7 +195,7 @@ read_head :: fn(s: net.Socket, limit: usize, pending: []const u8 = empty_slice(u
         while value.len > 0 and (value[value.len - 1] is ' ' or value[value.len - 1] is '\t') { value = value[0..value.len - 1] }
         h.fields.push(Header(name: name, value: value))
     }
-    return h
+    h
 }
 
 // How the body of a message is delimited.
@@ -225,7 +225,7 @@ framing :: fn(h: Headers, otherwise: Framing, limit: usize) -> Error!Framing {
         if n > limit { return !.TooLarge }
         return .Length(n)
     }
-    return otherwise
+    otherwise
 }
 
 // Reads a line of a chunked body (without its line break).
@@ -274,7 +274,6 @@ read_body :: fn(c: ^Conn, how: Framing, limit: usize, body: ^List(u8)) -> Error!
             while (try chunk_line(c)).len > 0 {}
         }
     }
-    return
 }
 
 // The body of the message whose head is `h`, read from `s`.
@@ -282,6 +281,5 @@ body_of :: fn(s: net.Socket, h: ^Head, how: Framing, limit: usize, body: ^List(u
     c := Conn(s: s, buf: list(u8), pos: 0);
     defer c.buf.deinit();
     c.buf.extend(h.raw[h.leftover..]);
-    try read_body(&c, how, limit, body);
-    return
+    try read_body(&c, how, limit, body)
 }

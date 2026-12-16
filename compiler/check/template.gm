@@ -39,7 +39,7 @@ parse_template :: fn(t: []const u8) -> Parsed needs Alloc {
     i: usize = 0;
     while i < t.len {
         c := t[i];
-        next: ?u8 = if i + 1 < t.len { t[i + 1] } else { null };
+        next: ?u8 = if i + 1 < t.len => t[i + 1] else null;
         if (c is '{' and next is '{') or (c is '}' and next is '}') {
             cur.push(c);
             i += 2
@@ -107,7 +107,7 @@ parse_template :: fn(t: []const u8) -> Parsed needs Alloc {
     if plain > 0 and indices.len > 0 {
         return .Bad(TemplateError(message: "a template numbers all its placeholders or none: `{}` and `{0}` cannot be mixed", stray: null))
     }
-    return .Ok(Template(pieces: pieces.items, specs: specs.items, indices: indices.items))
+    .Ok(Template(pieces: pieces.items, specs: specs.items, indices: indices.items))
 }
 
 align_of :: fn(c: u8) -> ?tir.FmtAlign => match c {
@@ -135,7 +135,7 @@ number_at :: fn(s: []const u8, start: usize) -> Number {
     }
     if i is start { return Number(value: null, end: start, bad: false) }
     if n > 65536 { return Number(value: null, end: i, bad: true) }
-    return Number(value: n.to(u32), end: i, bad: false)
+    Number(value: n.to(u32), end: i, bad: false)
 }
 
 /// Parses a format spec, the text between `{:` and `}`:
@@ -206,7 +206,7 @@ parse_spec :: fn(s: []const u8) -> SpecResult needs Alloc {
     if spec.precision is not null and spec.kind is not .Display and spec.kind is not .Exp {
         return .Bad("a precision goes with floats, not with an integer base or `q`")
     }
-    return .Ok(spec)
+    .Ok(spec)
 }
 
 /// Why a placeholder's spec does not suit an argument of type `t` (§21.6.1): a base or `d`
@@ -241,7 +241,7 @@ check_spec :: fn(s: ^Sema, spec: ^const tir.FmtSpec, t: Ty) -> ?string needs All
     }
     w := want or return null;
     if tys.is_error(t) { return null }
-    return str.format("this placeholder needs {}, not `{}`", w, s.show(t))
+    str.format("this placeholder needs {}, not `{}`", w, s.show(t))
 }
 
 /// The offset in the source text `lit` of a `"…"` string literal of the byte `at` of its
@@ -254,7 +254,7 @@ source_offset_of :: fn(lit: []const u8, at: usize) -> ?usize {
     i: usize = 1;
     n: usize = 0;
     while i < b.len - 1 {
-        if n is at { return if b[i] is not '\\' { i } else { null } }
+        if n is at { return if b[i] is not '\\' => i else null }
         if b[i] is '\\' {
             if b.get(i + 1) not in ('n', 't', 'r', '0', '\\', '"', '\'') { return null }
             i += 2
@@ -263,7 +263,7 @@ source_offset_of :: fn(lit: []const u8, at: usize) -> ?usize {
         }
         n += 1
     }
-    return null
+    null
 }
 
 /// The value of the constant string `e` of `module`, without evaluating anything: a
@@ -271,8 +271,8 @@ source_offset_of :: fn(lit: []const u8, at: usize) -> ?usize {
 const_template :: fn(cx: ^FnCx, e: ^const ast.Expr, module: usize, depth: u32) -> ?[]const u8 needs Load {
     if depth > 8 { return null }
     match e.kind {
-        .Paren(inner) => return cx.const_template(inner, module, depth),
-        .Str(lit) => return if lit.kind is .C { null } else { lit.bytes },
+        .Paren(inner) => cx.const_template(inner, module, depth),
+        .Str(lit) => if lit.kind is .C => null else lit.bytes,
         .Ident(id) => {
             if depth is 0 and cx.lookup_local(id.name) is not null { return null }
             d := cx.s.lookup_module_name(module, id.name) or return null;
@@ -281,9 +281,9 @@ const_template :: fn(cx: ^FnCx, e: ^const ast.Expr, module: usize, depth: u32) -
             item := &cx.s.l.decls[d];
             .Binding(b) := item.item.kind else return null;
             if b.names.len is not 1 { return null }
-            return cx.const_template(b.init, item.module, depth + 1)
+            cx.const_template(b.init, item.module, depth + 1)
         }
-        _ => return null,
+        _ => null,
     }
 }
 
@@ -325,7 +325,7 @@ build_write :: fn(cx: ^FnCx, sink: tir.WriteSink, template: ^const ast.Expr, res
     stmts := list(tir.Stmt);
     for st in ta.stmts { stmts.push(st) }
     stmts.push(.Expr(write));
-    return block_of(cx.s, stmts.items, span)
+    block_of(cx.s, stmts.items, span)
 }
 
 /// The pieces of a template, the values for its placeholders, and statements that must
@@ -357,10 +357,10 @@ numbered_error :: fn(t: Template, m: usize) -> ?string needs Alloc {
         }
         if not used { return str.format("value {} is not written by any placeholder of the template", k) }
     }
-    return null
+    null
 }
 
-placeholders_text :: fn(n: usize) -> string needs Alloc => if n is 1 { "1 placeholder" } else { str.format("{} placeholders", n) }
+placeholders_text :: fn(n: usize) -> string needs Alloc => if n is 1 => "1 placeholder" else str.format("{} placeholders", n)
 
 /// The pieces of the template `bytes` (§21.6.1) and the argument values for its
 /// placeholders, with statements that must run first. `null` after reporting.
@@ -392,11 +392,11 @@ template_args :: fn(cx: ^FnCx, bytes: []const u8, template_span: source.Span, re
         written := cx.infer.resolve(cx.s, v0.ty);
         v := cx.elements_tuple(v0, a.span) or return null;
         t := cx.infer.resolve(cx.s, v.ty);
-        if .Tuple(elems, _) := tys.kind(t) and (if numbered { numbered_error(parsed, elems.len) is null } else { elems.len is n }) {
+        if .Tuple(elems, _) := tys.kind(t) and (if numbered => numbered_error(parsed, elems.len) is null else elems.len is n) {
             tmp := cx.temp(t, a.span);
             stmts.push(.Let(tmp, v));
             for i in 0..n {
-                at := if numbered { parsed.indices[i] } else { i };
+                at := if numbered => parsed.indices[i] else i;
                 base := tir.mk(t, .Local(tmp), a.span);
                 values.push(tir.mk(elems[at], .Field(base, at.to(u32)), a.span)^)
             }
@@ -436,7 +436,7 @@ template_args :: fn(cx: ^FnCx, bytes: []const u8, template_span: source.Span, re
             }
             for ix in parsed.indices { values.push(reads[ix]) }
         } else if vals.len is not n {
-            given := if vals.len is 1 { "1 value is" } else { str.format("{} values are", vals.len) };
+            given := if vals.len is 1 => "1 value is" else str.format("{} values are", vals.len);
             cx.error(span, str.format("the template has {}, but {} given", placeholders_text(n), given));
             return null
         }
@@ -458,7 +458,7 @@ template_args :: fn(cx: ^FnCx, bytes: []const u8, template_span: source.Span, re
         if tys.has_param(t) { continue }
         if msg? := check_spec(cx.s, spec, t) { cx.error(v.span, msg) }
     }
-    return TemplateArgs(pieces: parsed.pieces, specs: parsed.specs, values: values.items, stmts: stmts.items)
+    TemplateArgs(pieces: parsed.pieces, specs: parsed.specs, values: values.items, stmts: stmts.items)
 }
 
 /// A write whose template `t` is a compile-time `string` parameter: split in each
@@ -485,9 +485,9 @@ write_deferred :: fn(cx: ^FnCx, sink: tir.WriteSink, t: ^Expr, rest: []const ast
         ty := tys.intern(.Tuple(ts.items, empty_slice(string)));
         args = tir.mk(ty, .Aggregate(elems.items), span)
     }
-    ty := if a? := args { cx.infer.resolve(cx.s, a.ty) } else { tys.unit() };
+    ty := if a? := args => cx.infer.resolve(cx.s, a.ty) else tys.unit();
     tmp := cx.temp(ty, span);
-    return tir.mk(tys.unit(), .WriteDeferred(new(tir.WriteDeferredExpr(sink: sink, template: t, args: args, tmp: tmp))), span)
+    tir.mk(tys.unit(), .WriteDeferred(new(tir.WriteDeferredExpr(sink: sink, template: t, args: args, tmp: tmp))), span)
 }
 
 /// Reports a named function written as a template's value: it has no value to write but its
@@ -513,7 +513,7 @@ fn_name_at :: fn(cx: ^FnCx, span: source.Span) -> ?string needs Load {
     for c in text {
         if not (c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c in ('_', '.')) { return null }
     }
-    return text
+    text
 }
 
 /// Splits the template of the `WriteDeferred` `e`, now a string, and its arguments
@@ -527,7 +527,7 @@ resolve_write :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
     e.kind = .Aggregate(empty_slice(Expr));
     if .Local(l) := w.template.kind and sites? := mc.sites {
         for x in mc.erased {
-            if x.table is l { sites.push((param: x.param, args: if a? := w.args { a.ty } else { null })) }
+            if x.table is l { sites.push((param: x.param, args: w.args and a => a.ty)) }
         }
         write_table(s, e, w);
         return
@@ -543,7 +543,7 @@ resolve_write :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
             return
         }
     };
-    es := check_template(s, span, parsed, if a? := w.args { a.ty } else { null }) or return;
+    es := check_template(s, span, parsed, w.args and a => a.ty) or return;
     n := parsed.specs.len;
     numbered := parsed.indices.len > 0;
     a := w.args or {
@@ -554,7 +554,7 @@ resolve_write :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
     stmts.push(.Let(w.tmp, a));
     fields := list(Expr);
     for i in 0..n {
-        at := if numbered { parsed.indices[i] } else { i };
+        at := if numbered => parsed.indices[i] else i;
         base := tir.mk(a.ty, .Local(w.tmp), e.span);
         fields.push(tir.mk(es[at], .Field(base, at.to(u32)), e.span)^)
     }
@@ -586,19 +586,19 @@ check_template :: fn(s: ^Sema, span: source.Span, parsed: Template, args: ?Ty) -
             return null
         }
     } else if es.len is not n {
-        given := if es.len is 1 { "1 value is" } else { str.format("{} values are", es.len) };
+        given := if es.len is 1 => "1 value is" else str.format("{} values are", es.len);
         s.error(span, str.format("the template has {}, but {} given (in an instantiation used here)", placeholders_text(n), given));
         return null
     }
     ok := true;
     for k in 0..n {
-        at := if parsed.indices.len > 0 { parsed.indices[k] } else { k };
+        at := if parsed.indices.len > 0 => parsed.indices[k] else k;
         if msg? := check_spec(s, &parsed.specs[k], es[at]) {
             s.error(span, str.format("{} (in an instantiation used here)", msg));
             ok = false
         }
     }
-    return if ok { es } else { null }
+    if ok => es else null
 }
 
 /// The write `e` of `w`, whose template is the run-time table `w.template`: its values

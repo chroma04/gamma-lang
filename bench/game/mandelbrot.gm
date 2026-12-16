@@ -54,7 +54,7 @@ pixel_byte :: fn(cr: F8, ci: f64, prev: u8) -> u8 {
             zi2 = zi * zi
         }
     }
-    return (zr2 + zi2).lanes_le(four).select(BITS, U8x8(..0)).reduce_sum()
+    (zr2 + zi2).lanes_le(four).select(BITS, U8x8(..0)).reduce_sum()
 }
 
 render :: fn(w: ^Work) needs Sys {

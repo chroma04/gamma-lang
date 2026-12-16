@@ -78,7 +78,7 @@ keyword_from :: fn(s: string) -> ?Keyword {
         },
         _ => {}
     }
-    return null
+    null
 }
 
 pub keyword_text :: fn(k: Keyword) -> string => match k {

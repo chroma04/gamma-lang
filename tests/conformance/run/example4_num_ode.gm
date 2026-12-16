@@ -6,12 +6,11 @@ fmt :: import "std/fmt"
 axpy :: fn(const N: usize, a: f64, x, y: [N]f64) -> [N]f64 {
     r: [N]f64 = ---;
     for i in 0..N { r[i] = y[i] + a * x[i] }
-    return r
+    r
 }
 
-euler_step :: fn(const N: usize, f: fn([N]f64, f64) -> [N]f64, y: [N]f64, t, h: f64) -> [N]f64 {
-    return axpy(N: N, h, f(y, t), y)
-}
+euler_step :: fn(const N: usize, f: fn([N]f64, f64) -> [N]f64, y: [N]f64, t, h: f64) -> [N]f64 =>
+    axpy(N: N, h, f(y, t), y)
 
 rk4_step :: fn(const N: usize, f: fn([N]f64, f64) -> [N]f64, y: [N]f64, t, h: f64) -> [N]f64 {
     k1 := f(y, t);
@@ -20,7 +19,7 @@ rk4_step :: fn(const N: usize, f: fn([N]f64, f64) -> [N]f64, y: [N]f64, t, h: f6
     k4 := f(axpy(N: N, h, k3, y), t + h);
     r: [N]f64 = ---;
     for i in 0..N { r[i] = y[i] + (h / 6.0) * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]) }
-    return r
+    r
 }
 
 Method :: enum { Euler, Rk4 }
@@ -36,7 +35,7 @@ integrate :: fn(const N: usize, m: Method, f: fn([N]f64, f64) -> [N]f64, y0: [N]
         };
         t = (i + 1).to(f64) * h
     }
-    return y
+    y
 }
 
 // y' = -y has the solution e^-t.
@@ -53,12 +52,12 @@ pendulum_energy :: fn(y: [2]f64) -> f64 => 0.5 * y[1] * y[1] + G_OVER_L * (1.0 -
 kepler :: fn(s: [4]f64, t: f64) -> [4]f64 {
     r2 := s[0] * s[0] + s[1] * s[1];
     r3 := r2 * math.sqrt(r2);
-    return [4]f64(s[2], s[3], -s[0] / r3, -s[1] / r3)
+    [4]f64(s[2], s[3], -s[0] / r3, -s[1] / r3)
 }
 
 kepler_energy :: fn(s: [4]f64) -> f64 {
     r := math.sqrt(s[0] * s[0] + s[1] * s[1]);
-    return 0.5 * (s[2] * s[2] + s[3] * s[3]) - 1.0 / r
+    0.5 * (s[2] * s[2] + s[3] * s[3]) - 1.0 / r
 }
 
 fx :: fn(x: f64, d: u32, buf: []u8) -> string => fmt.fixed(x, d, buf)

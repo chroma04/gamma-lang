@@ -29,7 +29,7 @@ first_runtime_param :: fn(sig: ^const sema.FnSig, has_receiver: bool) -> ?usize 
     for i, p in enumerate(sig.params) {
         if p.generic is null { return i }
     }
-    return null
+    null
 }
 
 generic_call :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
@@ -70,7 +70,7 @@ generic_call :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast.Arg, s
             return block_typed(call.ty, stmts.items, call, span)
         }
     }
-    return cx.generic_call_packed(f, receiver, recv_index, written, span)
+    cx.generic_call_packed(f, receiver, recv_index, written, span)
 }
 
 /// A generic call whose rest arguments are packed and whose spreads are expanded.
@@ -129,7 +129,7 @@ generic_call_packed :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, recv_index: ?usiz
     for k in 0..sources.len {
         src := &sources[k];
         src.rank = if g? := sig.params[src.param].generic {
-            if cx.s.param_kind(g) is .Value(_) { 3 } else { 0 }
+            if cx.s.param_kind(g) is .Value(_) => 3 else 0
         } else if src.e.kind is .Fn(_) {
             2
         } else {
@@ -193,9 +193,9 @@ generic_call_packed :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, recv_index: ?usiz
             iter_pre.push(IterPre(param: i, stmts: cx.iter_pre.items));
             cx.iter_pre = list(tir.Stmt)
         }
-        arg := if l? := lit { l } else { e^ };
+        arg := lit or e^;
         cx.temp_ref_arg = is_const_ref_arg(cx.s, &arg, p.ty);
-        v := cx.expr(&arg, if not unbound or partial { expect } else { null });
+        v := cx.expr(&arg, if not unbound or partial => expect else null);
         cx.temp_ref_arg = false;
         if unbound and not partial { cx.no_inference_from_fn(&arg, v) }
         if lit is null and cx.iterator_call_as_value(&arg, v, p.ty) { return error_expr(cx.s, span) }
@@ -251,7 +251,7 @@ generic_call_packed :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, recv_index: ?usiz
     pre := cx.order_generic_args(out, slot.items, written.items, &iter_pre, source_order.items);
     inst := cx.s.instantiate(f, targs, span);
     call := tir.mk(cx.s.subst(sig.ret, map.items), .Call(.Fn(inst), out.items), span);
-    return cx.finish_call(pre, call, false)
+    cx.finish_call(pre, call, false)
 }
 
 /// Reports a named function (or a tuple of rest arguments holding one) as the argument a
@@ -280,7 +280,7 @@ no_inference_from_fn :: fn(cx: ^FnCx, arg: ^const ast.Expr, v: ^const Expr) need
 /// Reports too many positional arguments to a generic function taking `ntargets` besides
 /// its receiver (if `has_receiver`).
 too_many_generic_args :: fn(cx: ^FnCx, sig: ^const sema.FnSig, has_receiver: bool, named: []const string, positional: []const ast.Expr, ntargets: usize, span: source.Span) needs Load {
-    what := if has_receiver { " besides the receiver" } else { "" };
+    what := if has_receiver => " besides the receiver" else "";
     msg := str.format("too many arguments: the function takes {}{}", ntargets, what);
     // `max(i32, xs)`: a type written where it would be inferred.
     first := &positional[0];
@@ -390,7 +390,7 @@ generic_type_args :: fn(cx: ^FnCx, sig: ^const sema.FnSig, binds: []const Subst,
         cx.report_cannot_infer(sig, pid, values, span);
         return null
     }
-    return targs.items
+    targs.items
 }
 
 /// Reports that type parameter `pid` of `sig` cannot be inferred, with a hint from the
@@ -456,7 +456,7 @@ check_generic_constraints :: fn(cx: ^FnCx, sig: ^const sema.FnSig, targs: []cons
             }
         }
     }
-    return true
+    true
 }
 
 /// The run-time arguments of a call of generic function `sig`, in parameter order,
@@ -479,7 +479,7 @@ coerce_generic_args :: fn(cx: ^FnCx, sig: ^const sema.FnSig, values: []const ?^E
             out.push(error_expr(cx.s, span)^)
         }
     }
-    return (out: out, slot: slot)
+    (out: out, slot: slot)
 }
 
 /// The statements that evaluate the arguments `out` (at `slot` per parameter) of a call
@@ -517,7 +517,7 @@ order_generic_args :: fn(cx: ^FnCx, out: ^List(Expr), slot: []const usize, writt
             out[slot[i]] = cx.bind_temp(v, &pre)^
         }
     }
-    return pre.items
+    pre.items
 }
 
 /// The statements that evaluate the call arguments of the iterator argument for a
@@ -533,7 +533,7 @@ source_position :: fn(order: []const usize, i: usize) -> usize {
     for k, p in enumerate(order) {
         if p is i { return k + 1 }
     }
-    return 0
+    0
 }
 
 /// Evaluates the argument of a compile-time value parameter of type `ty` (§16.5).
@@ -544,7 +544,7 @@ comptime_arg :: fn(cx: ^FnCx, ty: Ty, e: ^const ast.Expr) -> ?Ty needs Load {
             return null
         }
     }
-    return cx.s.comptime_value(cx.module, ty, e)
+    cx.s.comptime_value(cx.module, ty, e)
 }
 
 /// Converts an inferred value argument `v` (an array length) to the parameter's type `ty`.
@@ -578,7 +578,7 @@ normalize_value :: fn(cx: ^FnCx, v: Ty, ty: Ty, name: string, span: source.Span)
         cx.error(span, str.format("`{}` = {} does not fit in `{}`", name, sema.show_int(i), cx.show(ty)));
         return null
     }
-    return tys.intern(.Value(cx.s.int_key(ty, i)))
+    tys.intern(.Value(cx.s.int_key(ty, i)))
 }
 
 /// Binds `p` to `t` in `binds`, replacing an earlier binding.
@@ -599,7 +599,7 @@ same_int_value :: fn(s: ^Sema, a: Ty, b: Ty) -> bool needs Alloc {
     .Value(y) := s.tys.kind(b) else return false;
     i := s.key_int(x) or return false;
     j := s.key_int(y) or return false;
-    return i.eq(j)
+    i.eq(j)
 }
 
 /// Whether the compile-time parameter `i` of `sig` is inferable (§16.2): another
@@ -628,7 +628,7 @@ inferable_param :: fn(s: ^Sema, sig: ^const sema.FnSig, i: usize) -> bool {
         });
         if all > computed { return true }
     }
-    return false
+    false
 }
 
 /// Whether parameter `pid` occurs in the arguments of effect `e` (`Sched(E)`), so that
@@ -642,7 +642,7 @@ effect_args_name :: fn(s: ^Sema, e: ^const EffectRef, pid: u32) -> bool {
             if s.tys.kind(x) is .Param(pid) { found = true }
         })
     }
-    return found
+    found
 }
 
 /// Whether a call of generic function `sig` gives only compile-time arguments and leaves
@@ -654,7 +654,7 @@ is_instantiation :: fn(cx: ^FnCx, sig: ^const sema.FnSig, args: []const ast.Arg,
         for a in args {
             if .Named(n, _) := a.kind and n.name is p.name { return true }
         }
-        return false
+        false
     };
     needs_runtime := false;
     for p in sig.params {
@@ -681,7 +681,7 @@ is_instantiation :: fn(cx: ^FnCx, sig: ^const sema.FnSig, args: []const ast.Arg,
         is_value := cx.s.param_kind(g) is .Value(_);
         if not is_value and not cx.denotes_type(&e) { return false }
     }
-    return true
+    true
 }
 
 /// A generic function named as a value where a function pointer type is expected: the
@@ -712,7 +712,7 @@ generic_fn_from_expected :: fn(cx: ^FnCx, f: u32, expect: ?Ty, span: source.Span
             }
         }
     }
-    return cx.fn_ref(cx.s.instantiate(f, targs.items, span), span)
+    cx.fn_ref(cx.s.instantiate(f, targs.items, span), span)
 }
 
 /// True if `e` cannot denote a type: a literal or a local variable.
@@ -723,17 +723,15 @@ clearly_value :: fn(cx: ^FnCx, e: ^const ast.Expr) -> bool => match e.kind {
 }
 
 /// Whether expression `e` denotes a type rather than a value.
-denotes_type :: fn(cx: ^FnCx, e: ^const ast.Expr) -> bool needs Load {
-    match e.kind {
-        .Paren(inner) => return cx.denotes_type(inner),
-        .Ident(id) => {
-            if cx.lookup_local(id.name) is not null { return false }
-            return cx.s.type_param(id.name) is not null or cx.type_of_name(e) is not null
-        }
-        .Call(_) => .Field(_) => return cx.type_of_name(e) is not null,
-        .Intrinsic(i) => return i.name.name is "type_of",
-        _ => return cx.s.looks_like_type(cx.module, e),
+denotes_type :: fn(cx: ^FnCx, e: ^const ast.Expr) -> bool needs Load => match e.kind {
+    .Paren(inner) => cx.denotes_type(inner),
+    .Ident(id) => {
+        if cx.lookup_local(id.name) is not null { return false }
+        cx.s.type_param(id.name) is not null or cx.type_of_name(e) is not null
     }
+    .Call(_) => .Field(_) => cx.type_of_name(e) is not null,
+    .Intrinsic(i) => i.name.name is "type_of",
+    _ => cx.s.looks_like_type(cx.module, e),
 }
 
 /// The source text of `span`.
@@ -755,14 +753,14 @@ location_function :: fn(cx: ^const FnCx) -> string {
         last = cx.s.fns[f].name;
         if not last.starts_with("<") { return last }
     }
-    return last
+    last
 }
 
 /// The value of the default `d` of parameter `p`, of type `ty`, for a call at `span`
 /// that omits the argument; `@caller_location()` is the call's location (§20.3).
 param_default :: fn(cx: ^FnCx, p: ^const sema.ParamInfo, module: usize, d: ^const ast.Expr, ty: Ty, span: source.Span) -> ^Expr needs Load {
     if not sema.is_site(p) { return cx.default_value(module, d, ty) }
-    return cx.source_location(span)
+    cx.source_location(span)
 }
 
 /// A `SourceLocation` value (§21.7) for `span` in the function being checked.
@@ -780,5 +778,5 @@ source_location :: fn(cx: ^FnCx, span: source.Span) -> ^Expr needs Load {
     fields.push(tir.mk(tys.int(false, 32), .Int(bigint.from_u64(u64(lc.line))), span)^);
     fields.push(tir.mk(tys.int(false, 32), .Int(bigint.from_u64(u64(lc.col))), span)^);
     fields.push(tir.mk(tys.string_ty(), .Str(function), span)^);
-    return tir.mk(ty, .Aggregate(fields.items), span)
+    tir.mk(ty, .Aggregate(fields.items), span)
 }

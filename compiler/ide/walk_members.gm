@@ -86,9 +86,9 @@ member_def :: fn(w: ^Walker, d: usize, name: string) -> ?Span needs Alloc {
     }
     f := found or return null;
     text := str.trim(src(w.s, f.whole));
-    code := if f.is_variant { str.format("{}.{}", owner, text) } else { text };
+    code := if f.is_variant => str.format("{}.{}", owner, text) else text;
     w.def_once(f.name_span, Hover(code: code, doc: null));
-    return f.name_span
+    f.name_span
 }
 
 /// The field `name` of the struct type `ty` (through pointers).
@@ -109,7 +109,7 @@ field_use :: fn(w: ^Walker, ty: Ty, name: ast.Ident) -> bool needs Alloc {
             }
         }
     }
-    return false
+    false
 }
 
 /// The variant `name` of one of the union types of the expressions at `span`.
@@ -118,7 +118,7 @@ variant_at :: fn(w: ^Walker, span: Span, name: ast.Ident) -> ?usize needs Alloc 
     for t in tys {
         if d? := w.variant_use(t, name) { return d }
     }
-    return null
+    null
 }
 
 /// The variant `name` of the union type `ty`, seen through optionals and results.
@@ -138,7 +138,7 @@ variant_use :: fn(w: ^Walker, ty: Ty, name: ast.Ident) -> ?usize needs Alloc {
             return d
         }
     }
-    return null
+    null
 }
 
 /// The name `field` in the tuple payload of variant `variant` of union `d`.
@@ -153,5 +153,5 @@ payload_field :: fn(w: ^Walker, d: usize, variant: string, field: ast.Ident) nee
 
 type_of :: fn(w: ^Walker, span: Span) -> ?Ty {
     if t? := w.facts.types.get(span) { return t.ty }
-    return null
+    null
 }

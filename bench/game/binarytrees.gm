@@ -25,7 +25,7 @@ make_tree :: fn(depth: u32) -> ^Node needs Alloc {
         n.left = new(Node(left: null, right: null));
         n.right = new(Node(left: null, right: null))
     }
-    return n
+    n
 }
 
 /// The number of nodes.
@@ -33,7 +33,7 @@ check :: fn(t: ^const Node) -> u64 {
     if l? := t.left {
         if r? := t.right { return 1 + check(l) + check(r) }
     }
-    return 1
+    1
 }
 
 /// The trees of one depth: how many, and the sum of their checks.
@@ -113,7 +113,7 @@ main :: fn() needs Out + Env + Alloc + Sys {
         base := iters / chunks;
         rem := iters % chunks;
         for c in 0..chunks {
-            tasks.push(Task(depth_idx: idx, count: base + (if c < rem { u64(1) } else { u64(0) })))
+            tasks.push(Task(depth_idx: idx, count: base + (if c < rem => u64(1) else u64(0))))
         }
     }
     w := Work(depths: depths.items, tasks: tasks.items);

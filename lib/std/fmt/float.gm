@@ -43,7 +43,7 @@ put_u64 :: fn(v: u64, d: []u8, at: usize) -> usize {
         d[at + j] = c;
         i += 1
     }
-    return n
+    n
 }
 
 // Expands the binary value m * 2^e (m of 53 bits at most, e between -1074 and 971) into
@@ -109,7 +109,7 @@ expand :: fn(m0: u64, e0: i32, d: []u8) -> Expansion {
     q := (k / 32).to(usize);
     s := k % 32;
     limbs := [37]u32(..0);
-    frac := if k >= 64 { m } else { m & ((1 << k) - 1) };
+    frac := if k >= 64 => m else m & ((1 << k) - 1);
     limbs[0] = (frac & 0xffff_ffff).wrap(u32);
     limbs[1] = (frac >> 32).wrap(u32);
     lowest: usize = 0;
@@ -142,7 +142,7 @@ expand :: fn(m0: u64, e0: i32, d: []u8) -> Expansion {
         // The lowest set bit of the fraction moves up one place per digit.
         lowest = (n - point) / 32
     }
-    return Expansion(n: n, point: point)
+    Expansion(n: n, point: point)
 }
 
 // The integer fields of the f64 `x`: mantissa, binary exponent (of its lowest bit).
@@ -151,7 +151,7 @@ decompose :: fn(x: f64) -> Parts {
     be := (bits >> 52) & 0x7ff;
     frac := bits & 0xf_ffff_ffff_ffff;
     if be is 0 { return Parts(m: frac, e: -1074) }
-    return Parts(m: frac | (1 << 52), e: be.wrap(i32) - 1075)
+    Parts(m: frac | (1 << 52), e: be.wrap(i32) - 1075)
 }
 
 // Rounds the `n` digits in `d` to their first `keep` digits, half to even, exactly as the
@@ -190,22 +190,22 @@ round_digits :: fn(d: []u8, n: usize, keep: usize) -> bool {
             return false
         }
     }
-    return true
+    true
 }
 
 // Digit `i` of the rounded expansion, or zero past its end.
 digit_at :: fn(d: []const u8, n: usize, i: usize) -> u8 {
     if i < n { return d[i] }
-    return 0
+    0
 }
 
 // "nan", "inf" or "-inf" for a non-finite x, else null.
 special :: fn(x: f64, buf: []u8) -> ?string {
-    text := if x.is_nan() { "nan" } else if x.is_inf() { if x.sign_bit() { "-inf" } else { "inf" } } else { "" };
+    text := if x.is_nan() { "nan" } else if x.is_inf() { if x.sign_bit() => "-inf" else "inf" } else { "" };
     if text.len is 0 { return null }
     if text.len > buf.len { trap("fmt: buffer too small for the formatted float") }
     buf[0..text.len].copy_from(text);
-    return buf[0..text.len]
+    buf[0..text.len]
 }
 
 /// The size of a buffer that always holds `fixed(x, decimals, ...)` for any finite or
@@ -238,7 +238,7 @@ pub fixed :: fn(x: f64, decimals: u32, buf: []u8) -> string {
     places := usize(decimals);
     carry := round_digits(d[..], n, point + places);
     neg := x.sign_bit();
-    int_digits := if carry { point + 1 } else if point is 0 { 1 } else { point };
+    int_digits := if carry => point + 1 else if point is 0 => 1 else point;
     total := int_digits;
     if neg { total += 1 }
     if places > 0 { total += places + 1 }
@@ -268,7 +268,7 @@ pub fixed :: fn(x: f64, decimals: u32, buf: []u8) -> string {
             out += 1
         }
     }
-    return buf[0..out]
+    buf[0..out]
 }
 
 // The significant digits of |x| rounded to `sig` of them, as found in `d[first..]`
@@ -292,13 +292,13 @@ sci_digits :: fn(x: f64, sig: usize, d: []u8) -> SciDigits {
     r.exp = ex.point.to(i32) - 1 - r.first.to(i32);
     r.carry = round_digits(d[r.first..ex.n], r.avail, sig);
     if r.carry { r.exp += 1 }
-    return r
+    r
 }
 
 // Significant digit `i` (0 is the leading one) of a rounded `SciDigits`.
 sci_digit :: fn(sd: SciDigits, d: []const u8, i: usize) -> u8 {
-    if sd.carry { return if i is 0 { 1 } else { 0 } }
-    return digit_at(d[sd.first..], sd.avail, i)
+    if sd.carry { return if i is 0 => 1 else 0 }
+    digit_at(d[sd.first..], sd.avail, i)
 }
 
 /// Formats `x` in scientific notation with `digits` digits after the point, like C's
@@ -311,13 +311,13 @@ pub sci :: fn(x: f64, digits: u32, buf: []u8) -> string {
     d := [DIGITS]u8(..0);
     places := usize(digits);
     sd := sci_digits(x, places + 1, d[..]);
-    return write_sci(x.sign_bit(), sd, d[..], places, buf)
+    write_sci(x.sign_bit(), sd, d[..], places, buf)
 }
 
 // Formats a rounded `SciDigits` value in scientific notation with `places` fractional digits.
 write_sci :: fn(neg: bool, sd: SciDigits, d: []const u8, places: usize, buf: []u8) -> string {
-    ae := (if sd.exp < 0 { 0 - sd.exp } else { sd.exp }).to(u32);
-    exp_digits: usize = if ae >= 100 { 3 } else { 2 };
+    ae := (if sd.exp < 0 => 0 - sd.exp else sd.exp).to(u32);
+    exp_digits: usize = if ae >= 100 => 3 else 2;
     total := 1 + 2 + exp_digits;
     if neg { total += 1 }
     if places > 0 { total += places + 1 }
@@ -338,7 +338,7 @@ write_sci :: fn(neg: bool, sd: SciDigits, d: []const u8, places: usize, buf: []u
         }
     }
     buf[out] = 'e';
-    buf[out + 1] = if sd.exp < 0 { '-' } else { '+' };
+    buf[out + 1] = if sd.exp < 0 => '-' else '+';
     out += 2;
     k := exp_digits;
     v := ae;
@@ -348,14 +348,14 @@ write_sci :: fn(neg: bool, sd: SciDigits, d: []const u8, places: usize, buf: []u
         v /= 10
     }
     out += exp_digits;
-    return buf[0..out]
+    buf[0..out]
 }
 
 // Formats a rounded `SciDigits` value (`-4 <= sd.exp < p`) in fixed-point notation with
 // `p` total significant digits, without re-expanding the float.
 write_fixed_sci :: fn(neg: bool, sd: SciDigits, d: []const u8, p: usize, buf: []u8) -> string {
     places := (p.to(i64) - 1 - sd.exp.to(i64)).to(usize);
-    int_digits: usize = if sd.exp >= 0 { sd.exp.to(usize) + 1 } else { 1 };
+    int_digits: usize = if sd.exp >= 0 => sd.exp.to(usize) + 1 else 1;
     total := int_digits;
     if neg { total += 1 }
     if places > 0 { total += places + 1 }
@@ -392,7 +392,7 @@ write_fixed_sci :: fn(neg: bool, sd: SciDigits, d: []const u8, p: usize, buf: []
             out += 1
         }
     }
-    return buf[0..out]
+    buf[0..out]
 }
 
 // Removes trailing zeros (and then a trailing point) from the fractional part of the
@@ -406,7 +406,7 @@ trim_fraction :: fn(s: []const u8, end: usize) -> usize {
     e := end;
     while s[e - 1] is '0' { e -= 1 }
     if s[e - 1] is '.' { e -= 1 }
-    return e
+    e
 }
 
 /// Formats `x` with `precision` significant digits, like C's `printf("%.*g")`: it uses
@@ -416,7 +416,7 @@ trim_fraction :: fn(s: []const u8, end: usize) -> usize {
 /// bytes always suffice.
 pub general :: fn(x: f64, precision: u32, buf: []u8) -> string {
     if sp? := special(x, buf) { return sp }
-    p := if precision is 0 { 1 } else { usize(precision) };
+    p := if precision is 0 => 1 else usize(precision);
     d := [DIGITS]u8(..0);
     sd := sci_digits(x, p, d[..]);
     neg := x.sign_bit();
@@ -431,5 +431,5 @@ pub general :: fn(x: f64, precision: u32, buf: []u8) -> string {
     }
     me := trim_fraction(r, pe);
     buf[me..me + r.len - pe].copy_from(r[pe..]);
-    return buf[0..me + r.len - pe]
+    buf[0..me + r.len - pe]
 }

@@ -13,7 +13,7 @@ libc :: foreign "c" {
 cpath :: fn(buf: []u8, path: string) -> cstring {
     buf[0..path.len].copy_from(path);
     buf[path.len] = 0;
-    return buf.ptr.cast(cstring)
+    buf.ptr.cast(cstring)
 }
 
 // `root/rel` in `buf`.
@@ -21,7 +21,7 @@ at :: fn(buf: []u8, root, rel: string) -> string {
     buf[0..root.len].copy_from(root);
     buf[root.len] = '/';
     buf[root.len + 1..root.len + 1 + rel.len].copy_from(rel);
-    return buf[0..root.len + 1 + rel.len]
+    buf[0..root.len + 1 + rel.len]
 }
 
 // Whether `name` is `prefix` and 16 lowercase hex digits.
@@ -34,13 +34,12 @@ well_formed :: fn(name, prefix: string) -> bool {
         ch := name[i];
         if not ((ch >= '0' and ch <= '9') or (ch >= 'a' and ch <= 'f')) { return false }
     }
-    return true
+    true
 }
 
 touch :: fn(path: string) -> IoError!() needs Fs {
     f := try Fs.open(path, fs.OpenOptions(read: false, write: true, create: true));
-    Fs.close(f);
-    return ()
+    Fs.close(f)
 }
 
 count :: fn(dir: string) -> IoError!u32 needs Fs {
@@ -49,7 +48,7 @@ count :: fn(dir: string) -> IoError!u32 needs Fs {
         _ = try r;
         n += 1
     }
-    return n
+    n
 }
 
 main :: fn() -> IoError!() needs Out + Fs + Rand + Alloc + Env + Sys {
@@ -128,6 +127,5 @@ main :: fn() -> IoError!() needs Out + Fs + Rand + Alloc + Env + Sys {
     print("empty dir gone: {}\n", Fs.lstat(d) is !.NotFound);
 
     try fs.remove_all(outside);
-    print("outside gone: {}\n", Fs.lstat(outside) is !.NotFound);
-    return ()
+    print("outside gone: {}\n", Fs.lstat(outside) is !.NotFound)
 }

@@ -62,7 +62,7 @@ parse :: fn(toks: []const Spanned, end_pos: usize) -> CalcError!Stmt needs Alloc
     if t? := p.peek() {
         return !CalcError(kind: .UnexpectedToken, pos: t.pos)
     }
-    return Stmt(target: target, target_pos: target_pos, value: value)
+    Stmt(target: target, target_pos: target_pos, value: value)
 }
 
 /// Precedence climbing: parse a prefix expression, then keep absorbing operators whose
@@ -75,17 +75,17 @@ parse_binary :: fn(p: ^Parser, min_prec: u32) -> CalcError!^Expr needs Alloc {
         if q < min_prec { break }
         p.i += 1;
         // Left-associative operators demand a strictly tighter right side.
-        rhs := try p.parse_binary(if op is .Pow { q } else { q + 1 });
+        rhs := try p.parse_binary(if op is .Pow => q else q + 1);
         lhs = new(Expr.Bin(op: op, lhs: lhs, rhs: rhs, pos: t.pos))
     }
-    return lhs
+    lhs
 }
 
 /// Unary minus binds looser than `^` (so `-2^2` is -4) but tighter than `*`.
 parse_prefix :: fn(p: ^Parser) -> CalcError!^Expr needs Alloc {
     t := p.peek() or return !CalcError(kind: .UnexpectedEnd, pos: p.end_pos);
     p.i += 1;
-    return match t.tok {
+    match t.tok {
         .Num(v) => new(Expr.Num(v)),
         .Minus => {
             operand := try p.parse_binary(prec(.Pow));
@@ -115,6 +115,6 @@ parse_prefix :: fn(p: ^Parser) -> CalcError!^Expr needs Alloc {
             }
             new(Expr.Var(name: name, pos: t.pos))
         }
-        _ => return !CalcError(kind: .UnexpectedToken, pos: t.pos),
+        _ => !CalcError(kind: .UnexpectedToken, pos: t.pos),
     }
 }

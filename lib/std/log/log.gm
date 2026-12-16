@@ -54,13 +54,11 @@ pub warn :: fn(A: type, const template: string, args: ..A) needs Log => log(.War
 pub error :: fn(A: type, const template: string, args: ..A) needs Log => log(.Error, template, ..args)
 
 // The upper-case name of a level, as written in a line.
-name :: fn(level: Level) -> string {
-    return match level {
-        .Debug => "DEBUG",
-        .Info => "INFO",
-        .Warn => "WARN",
-        .Error => "ERROR",
-    }
+name :: fn(level: Level) -> string => match level {
+    .Debug => "DEBUG",
+    .Info => "INFO",
+    .Warn => "WARN",
+    .Error => "ERROR",
 }
 
 /// A handler that prints records of level `min` and above to standard error, one per line:

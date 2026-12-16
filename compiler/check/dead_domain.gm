@@ -75,7 +75,7 @@ dv_inexact :: fn(a: []const DvAnchor) -> []const DvAnchor needs Alloc {
     for x in a {
         if not dv_is_exact(x) { out.push(x) }
     }
-    return out.items
+    out.items
 }
 
 /// The object a value with anchors `a` points exactly at, if there is one.
@@ -87,7 +87,7 @@ dv_exact_root :: fn(a: []const DvAnchor) -> ?DvAnchor {
             found = dv_unexact(x)
         }
     }
-    return found
+    found
 }
 
 /// `a`, a fresh value, with the marker that it points exactly at itself.
@@ -95,7 +95,7 @@ dv_whole :: fn(a: DvAnchor) -> []const DvAnchor needs Alloc {
     out := list(DvAnchor);
     out.push(a);
     out.push(dv_exact(a));
-    return out.items
+    out.items
 }
 
 /// A place whose memory may be owned: a root and the field path from it.
@@ -115,13 +115,13 @@ DvLoc :: struct {
 /// The local whose storage `a` is, if it is a `dv_local` anchor.
 dv_local_of :: fn(a: DvAnchor) -> ?u32 {
     if a.exact or a.kind is not .Local { return null }
-    return a.id.to(u32)
+    a.id.to(u32)
 }
 
 /// The parameter whose value `a` is, if it is a `dv_param` anchor.
 dv_param_of :: fn(a: DvAnchor) -> ?u32 {
     if a.exact or a.kind is not .Param { return null }
-    return a.id.to(u32)
+    a.id.to(u32)
 }
 
 /// Interns the owned-memory anchor for `(root, path)`.
@@ -130,7 +130,7 @@ dv_owned_at :: fn(w: ^DvWalk, root: DvAnchor, path: []const u32) -> DvAnchor nee
         if k.root is root and k.path is path { return dv_owned_id(i) }
     }
     w.owned.push(DvOwnedKey(root: root, path: path));
-    return dv_owned_id(w.owned.len - 1)
+    dv_owned_id(w.owned.len - 1)
 }
 
 /// Every interned owned-memory anchor at or below `(root, path)`.
@@ -139,7 +139,7 @@ dv_owned_under :: fn(w: ^DvWalk, root: DvAnchor, path: []const u32) -> []const D
     for i, k in enumerate(w.owned.items) {
         if k.root is root and k.path.starts_with(path) { out.push(dv_owned_id(i)) }
     }
-    return out.items
+    out.items
 }
 
 /// The anchors that `free(x)` kills when `x` has anchors `a`: everything in `a` except
@@ -151,19 +151,19 @@ dv_freed :: fn(w: ^DvWalk, a: []const DvAnchor) -> []const DvAnchor needs Alloc 
         if dv_is_owned(x) and w.owned[x.id].path.len is 0 { continue }
         out.push(x)
     }
-    return out.items
+    out.items
 }
 
 /// Every interned owned-memory anchor at or below `loc`, if `loc` has an exact root.
 dv_owned_below :: fn(w: ^DvWalk, loc: DvLoc) -> []const DvAnchor needs Alloc {
     r := loc.root or return empty_slice(DvAnchor);
-    return w.dv_owned_under(r, loc.path)
+    w.dv_owned_under(r, loc.path)
 }
 
 dv_one :: fn(a: DvAnchor) -> []const DvAnchor needs Alloc {
     out := list(DvAnchor);
     out.push(a);
-    return out.items
+    out.items
 }
 
 /// Why a value died: freed by the call at `span`, or (`freed` false) the end of the scope of
@@ -267,12 +267,10 @@ DvWalk :: struct {
     findings: List(DvFinding),
 }
 
-dv_ptrish :: fn(s: ^Sema, t: Ty) -> bool {
-    match s.tys.kind(t) {
-        .Ptr(_) => .ManyPtr(_) => .Slice(_) => .Rawptr => return true,
-        .Optional(inner) => return dv_ptrish(s, inner),
-        _ => return false,
-    }
+dv_ptrish :: fn(s: ^Sema, t: Ty) -> bool => match s.tys.kind(t) {
+    .Ptr(_) => .ManyPtr(_) => .Slice(_) => .Rawptr => true,
+    .Optional(inner) => dv_ptrish(s, inner),
+    _ => false,
 }
 
 /// For each local of function `f`: whether the analysis follows it.
@@ -307,7 +305,7 @@ dv_scan :: fn(s: ^Sema, f: usize, upvar_writes: []const u32) -> DvScan needs All
     for l in upvar_writes {
         if usize(l) < out.tracked.len { out.tracked[l] = false }
     }
-    return out
+    out
 }
 
 /// For each function, the locals of it that nested functions assign or take the address of.
@@ -319,7 +317,7 @@ dv_upvar_writes :: fn(s: ^Sema) -> []List(u32) needs Alloc {
         b := s.defs[j].body or continue;
         dv_upvar_assigns(s, j, b, out.items)
     }
-    return out.items
+    out.items
 }
 
 dv_scan_expr :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) {
@@ -417,7 +415,7 @@ dv_upvar_root :: fn(s: ^Sema, e: ^Expr) -> ?struct { levels: u32, local: u32 } {
         .Index(base, _, _) => if s.tys.kind(base.ty) is .Array(_) { return dv_upvar_root(s, base) }
         _ => {}
     }
-    return null
+    null
 }
 
 /// The function `levels` frames out from function `j`.
@@ -426,7 +424,7 @@ dv_ancestor :: fn(s: ^Sema, j: usize, levels: u32) -> ?u32 {
     for _ in 0..levels {
         k = s.defs[k].parent or return null
     }
-    return k
+    k
 }
 
 // ---------------------------------------------------------------------------------
@@ -440,7 +438,7 @@ dv_inter :: fn(a, b: []const DvAnchor) -> []const DvAnchor needs Alloc {
     for x in a {
         if x in b { out.push(x) }
     }
-    return out.items
+    out.items
 }
 
 /// Whether every anchor of `a` is in `b`.
@@ -448,7 +446,7 @@ dv_subset :: fn(a, b: []const DvAnchor) -> bool {
     for x in a {
         if x not in b { return false }
     }
-    return true
+    true
 }
 
 dv_union :: fn(a, b: []const DvAnchor) -> []const DvAnchor needs Alloc {
@@ -459,7 +457,7 @@ dv_union :: fn(a, b: []const DvAnchor) -> []const DvAnchor needs Alloc {
     for x in b {
         if x not in a { out.push(x) }
     }
-    return out.items
+    out.items
 }
 
 dv_same_set :: fn(a, b: []const DvAnchor) -> bool {
@@ -467,7 +465,7 @@ dv_same_set :: fn(a, b: []const DvAnchor) -> bool {
     for x in a {
         if x not in b { return false }
     }
-    return true
+    true
 }
 
 /// The anchors a value has on every path: those of all its leaves.
@@ -475,7 +473,7 @@ dv_must :: fn(leaves: []const DvLeaf) -> []const DvAnchor needs Alloc {
     if leaves.len is 0 { return empty_slice(DvAnchor) }
     acc := leaves[0].anchors;
     for x in leaves[1..] { acc = dv_inter(acc, x.anchors) }
-    return acc
+    acc
 }
 
 dv_join :: fn(a, b: DvState) -> DvState needs Alloc {
@@ -492,7 +490,7 @@ dv_join :: fn(a, b: DvState) -> DvState needs Alloc {
             dead := fa.dead or fb.dead;
             if anchors.len is fa.anchors.len and dead is fa.dead { continue }
             if out is null { out = dupe(a.facts) }
-            out?[i] = DvFact(anchors: anchors, dead: dead, why: if fa.dead { fa.why } else { fb.why });
+            out?[i] = DvFact(anchors: anchors, dead: dead, why: if fa.dead => fa.why else fb.why);
             continue
         }
         if fa.anchors.len is 0 and not fa.dead { continue }
@@ -503,7 +501,7 @@ dv_join :: fn(a, b: DvState) -> DvState needs Alloc {
         out?[i] = DvFact(anchors: anchors, dead: dead, why: fa.why)
     }
     facts := out or return a;
-    return DvState(live: true, facts: facts, may: a.may)
+    DvState(live: true, facts: facts, may: a.may)
 }
 
 dv_same :: fn(w: ^DvWalk, a, b: DvState) -> bool {
@@ -514,7 +512,7 @@ dv_same :: fn(w: ^DvWalk, a, b: DvState) -> bool {
         if a.facts[i].dead is not b.facts[i].dead { return false }
         if not dv_same_set(a.facts[i].anchors, b.facts[i].anchors) { return false }
     }
-    return true
+    true
 }
 
 /// `st` with local `l` holding a live value with anchors `anchors`.
@@ -522,7 +520,7 @@ dv_assign :: fn(w: ^DvWalk, st: DvState, l: u32, anchors: []const DvAnchor) -> D
     if not st.live or not w.tracked[l] { return st }
     facts := dupe(st.facts);
     facts[l] = DvFact(anchors: anchors, dead: false, why: facts[l].why);
-    return DvState(live: true, facts: facts, may: st.may)
+    DvState(live: true, facts: facts, may: st.may)
 }
 
 /// `st` with the anchors `anchors` no longer known of any local: what they stood for may
@@ -546,7 +544,7 @@ dv_forget :: fn(w: ^DvWalk, st: DvState, anchors: []const DvAnchor) -> DvState n
         facts?[i] = DvFact(anchors: kept.items, dead: false, why: f.why)
     }
     out := facts or return st;
-    return DvState(live: true, facts: out, may: st.may)
+    DvState(live: true, facts: out, may: st.may)
 }
 
 /// `st` after the storage or values `anchors` stop existing, for the reason `why`.
@@ -574,5 +572,5 @@ dv_kill :: fn(w: ^DvWalk, st: DvState, anchors: []const DvAnchor, why: DvKill) -
         facts = fs
     }
     fs := facts or return st;
-    return DvState(live: true, facts: fs, may: st.may)
+    DvState(live: true, facts: fs, may: st.may)
 }

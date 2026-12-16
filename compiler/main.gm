@@ -100,7 +100,7 @@ usage :: fn() -> string needs Alloc {
     out.extend(USAGE_HEAD);
     driver.options_help(&out);
     out.extend(USAGE_ENVIRONMENT);
-    return out.items
+    out.items
 }
 
 USAGE_ENVIRONMENT :: `
@@ -125,7 +125,7 @@ environment:
 
 /// The compiler's stack. Its passes recurse over the syntax tree, so a long operator chain
 /// or deeply nested code needs more than a thread's default; the memory is only reserved.
-COMPILER_STACK :: usize(1 << 30)
+COMPILER_STACK: usize : 1 << 30
 
 libc :: foreign "c" {
     calloc :: fn(n, size: usize) -> ?[^]u8 needs not
@@ -223,12 +223,12 @@ run_standalone_command :: fn(args: []const string) -> bool needs Alloc + Clock +
             }
         }
     }
-    return false
+    false
 }
 
 /// The command that `name` names, or a usage error.
 command_named :: fn(name: string) -> driver.Command needs Alloc + Env + Err {
-    return match name {
+    match name {
         "lex" => .Lex,
         "parse" => .Parse,
         "modules" => .Modules,
@@ -279,7 +279,7 @@ read_options :: fn(args: []const string, opts: ^driver.Options, lint_opts: ^lint
         if a.starts_with("-") { usage_error(str.format("unknown option `{}`", a)) }
         files.push(a)
     }
-    return true
+    true
 }
 
 /// Sets what the option `hit` stands for.
@@ -358,12 +358,12 @@ process_files :: fn(files: []const string, opts: driver.Options, lint_opts: ^con
 parse_jobs :: fn(text: string) -> usize needs Alloc + Env + Err + Sys {
     if str.contains(text, "_") { usage_error(str.format("`--jobs` needs a number, not `{}`", text)) }
     n := str.parse_int(usize, text) or usage_error(str.format("`--jobs` needs a number, not `{}`", text));
-    return if n is 0 { usize(thread.cpu_count()) } else { n }
+    if n is 0 => usize(thread.cpu_count()) else n
 }
 
 /// The time limit of a test: `--timeout=seconds`, a positive number.
 parse_timeout :: fn(text: string) -> f64 needs Alloc + Env + Err {
-    seconds := if str.contains(text, "_") { 0.0 } else { str.parse_float(f64, text) or 0.0 };
+    seconds := if str.contains(text, "_") => 0.0 else str.parse_float(f64, text) or 0.0;
     if seconds > 0.0 and seconds < 1e9 { return seconds }
     usage_error(str.format("`--timeout` needs a positive number of seconds, not `{}`", text))
 }
@@ -390,7 +390,7 @@ help_topic :: fn(args: []const string) -> ?string {
     for a in args[2..] {
         if a in ("--help", "-h") { return command }
     }
-    return null
+    null
 }
 
 usage_error :: fn(message: string) -> never needs Alloc + Env + Err {
@@ -423,7 +423,7 @@ process_file :: fn(path: string, in_opts: driver.Options, lint_opts: ^const lint
         sm := source.source_map();
         id := sm.add(path, text);
         diags := diag.diagnostics();
-        lexed := if opts.recover { syntax.lex_recovering(id, text, &diags) } else { syntax.lex(id, text, &diags) };
+        lexed := if opts.recover => syntax.lex_recovering(id, text, &diags) else syntax.lex(id, text, &diags);
         out := list(u8);
         if opts.command is .Lex {
             syntax.dump_tokens(sm.file(id), lexed.tokens.items, &out)
@@ -434,7 +434,7 @@ process_file :: fn(path: string, in_opts: driver.Options, lint_opts: ^const lint
         }
         Out.write(out.items);
         render(&sm, &diags, opts.format);
-        return if diags.has_errors() { 1 } else { 0 }
+        return if diags.has_errors() => 1 else 0
     }
 }
 
@@ -457,8 +457,7 @@ apply_build_settings :: fn(input: string, opts: ^driver.Options) -> string!() ne
         if d? := settings.debug_info { opts.debug_info = d }
     }
     opts.manifest_cflags = settings.cflags or empty_slice(string);
-    opts.manifest_ldflags = settings.ldflags or empty_slice(string);
-    return
+    opts.manifest_ldflags = settings.ldflags or empty_slice(string)
 }
 
 /// Fetches the dependencies of the package that holds `input` and tells the loader where
@@ -466,7 +465,7 @@ apply_build_settings :: fn(input: string, opts: ^driver.Options) -> string!() ne
 prepare_packages :: fn(input: string, opts: driver.Options, l: ^load.Loader) -> ?pkg.Extras needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     p := pkg.prepare_build(input, pkg.Options(offline: opts.offline, locked: opts.locked), opts.profile) or return null;
     l.resolution = p.resolution;
-    return p.extras
+    p.extras
 }
 
 /// Prints the diagnostics to standard error, in order, and empties the list.
@@ -478,7 +477,7 @@ lint_or_fix :: fn(path: string, opts: driver.Options, lint_opts: ^const lint.Opt
     packages := pkg.Options(offline: opts.offline, locked: opts.locked);
     setup := fix.Setup(std: std, core: load.core_root(std), mode: driver.mode_name(opts.mode), recover: opts.recover, format: opts.format, packages: packages, profile: opts.profile, target: opts.target);
     if opts.command is .Fix { return fix.command(path, setup) }
-    return lint.command(path, lint_opts, setup)
+    lint.command(path, lint_opts, setup)
 }
 
 /// The commands that load a program: loads the program rooted at `root`, runs the
@@ -530,7 +529,7 @@ load_program :: fn(input: string, in_opts: driver.Options) -> u8 needs Alloc + C
         if opts.command is .Modules {
             if graph? := l.load_modules(root) { Out.write(graph) }
             render(&sm, &diags, opts.format);
-            return if diags.has_errors() { 1 } else { 0 }
+            return if diags.has_errors() => 1 else 0
         }
         status: u8 = 0;
         if l.load_core(load.core_root(std), driver.mode_name(opts.mode)) {
@@ -560,7 +559,7 @@ load_program :: fn(input: string, in_opts: driver.Options) -> u8 needs Alloc + C
                         .Build => {
                             if not driver.build(&s, m, root, opts) { status = 1 }
                         }
-                        .Run => { status = if opts.interp { driver.run_interp(&s, m, root, opts) } else { driver.run(&s, m, root, opts) } }
+                        .Run => { status = if opts.interp => driver.run_interp(&s, m, root, opts) else driver.run(&s, m, root, opts) }
                         _ => {}
                     }
                 }

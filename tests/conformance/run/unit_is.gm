@@ -2,7 +2,6 @@
 E :: enum { Bad }
 f :: fn(ok: bool) -> E!() {
     if not ok { return !.Bad }
-    return ()
 }
 Log :: effect { note: fn(m: string) }
 S :: struct { n: u32 = 0 }

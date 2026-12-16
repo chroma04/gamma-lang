@@ -19,7 +19,7 @@ Wide :: enum(T: type) { ..Gen(T), Other }
 read :: fn(ok: u8) -> ReadError!string {
     if ok is 0 { return !.NotFound("cfg") }
     if ok is 1 { return !.Denied }
-    return "42"
+    "42"
 }
 
 parse :: fn(s: string) -> ParseError!u32 {
@@ -29,7 +29,7 @@ parse :: fn(s: string) -> ParseError!u32 {
         if c not in '0'..='9' { return !.BadDigit(i) }
         n = n * 10 + u32(c - '0')
     }
-    return n
+    n
 }
 
 load :: fn(ok: u8, extra: string) -> LoadError!u32 {
@@ -37,7 +37,7 @@ load :: fn(ok: u8, extra: string) -> LoadError!u32 {
     n := try parse(text);
     m := try parse(extra);
     if m is 7 { return !ParseError.Empty }
-    return n + m
+    n + m
 }
 
 direct :: fn(ok: u8) -> LoadError!string => read(ok)
@@ -45,16 +45,14 @@ direct :: fn(ok: u8) -> LoadError!string => read(ok)
 inner :: fn(n: u8) -> Inner!u8 {
     if n is 0 { return !.Y(3) }
     if n is 1 { return !.X }
-    return n
+    n
 }
 
 outer :: fn(n: u8) -> Outer!u8 => try inner(n) + 1
 
 outermost :: fn(n: u8) -> Outermost!u8 => try inner(n)
 
-pick :: fn(x: Gen(u16)) -> Wide(u16)!u8 {
-    return !x
-}
+pick :: fn(x: Gen(u16)) -> Wide(u16)!u8 => !x
 
 AT_COMPILE_TIME :: outer(0)
 

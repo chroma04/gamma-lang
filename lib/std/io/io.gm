@@ -41,9 +41,8 @@ pub Reader :: struct {
 }
 
 /// A reader with an empty 4096-byte buffer of its own.
-pub reader :: fn() -> Reader {
-    return Reader(store: [4096]u8(..0), buf: empty_slice(u8), start: 0, end: 0, eof: false, skipping: false)
-}
+pub reader :: fn() -> Reader =>
+    Reader(store: [4096]u8(..0), buf: empty_slice(u8), start: 0, end: 0, eof: false, skipping: false)
 
 /// A reader that reads through `buf`, which sets the longest line it can return (see
 /// `next_line`). Use it for input with long lines. `buf` must not be empty and must stay
@@ -52,7 +51,7 @@ pub reader_with :: fn(buf: []u8) -> Reader {
     assert(buf.len > 0, "io.reader_with: empty buffer");
     r := reader();
     r.buf = buf;
-    return r
+    r
 }
 
 /// The next line, without its `\n` (or `\r\n`), or `null` at the end of the input. The
@@ -64,7 +63,7 @@ pub reader_with :: fn(buf: []u8) -> Reader {
 /// only wants to report the problem can simply continue. Use `reader_with` to read
 /// longer lines.
 pub next_line :: fn(r: ^Reader) -> IoError!?string needs In {
-    buf := if r.buf.len > 0 { r.buf } else { r.store[..] };
+    buf := if r.buf.len > 0 => r.buf else r.store[..];
     while true {
         if r.skipping {
             // Drop the rest of a line that was too long.
@@ -113,7 +112,7 @@ pub next_line :: fn(r: ^Reader) -> IoError!?string needs In {
 
 trim_cr :: fn(line: []u8) -> string {
     if line.len > 0 and line[line.len - 1] is '\r' { return line[0..line.len - 1] }
-    return line
+    line
 }
 
 /// Reads all of `In` into `out`, appending. A failure to grow the list is `.NoSpace`.
@@ -155,7 +154,7 @@ pub read_all :: fn() -> IoError![]u8 needs In + Alloc {
     exact := make(u8, len);
     exact.copy_from(data[0..len]);
     free(data);
-    return exact
+    exact
 }
 
 /// A handler for `In` that reads the file `f`.
@@ -224,7 +223,6 @@ flush_buffer :: fn(o: ^FileOut) needs Fs {
 pub flush :: fn(o: ^FileOut) -> IoError!() needs Fs {
     flush_buffer(o);
     if e? := o.err { return !e }
-    return
 }
 
 write_file_out :: fn(o: ^FileOut, bytes: []const u8) needs Fs {
@@ -299,21 +297,19 @@ handler Err for ^ListOut needs Alloc {
 }
 
 /// A short, lower-case description of `e`, for messages such as `error: {}`.
-pub describe :: fn(e: IoError) -> string {
-    return match e {
-        .NotFound => "file or directory not found",
-        .PermissionDenied => "permission denied",
-        .AlreadyExists => "already exists",
-        .WouldBlock => "operation would block",
-        .Interrupted => "interrupted",
-        .BrokenPipe => "broken pipe",
-        .ConnectionReset => "connection reset by peer",
-        .InvalidInput => "invalid input",
-        .UnexpectedEof => "unexpected end of input",
-        .NoSpace => "no space left",
-        .ConnectionRefused => "connection refused",
-        .TimedOut => "timed out",
-        .Unsupported => "not supported on this system",
-        .Other(_) => "operating-system error",
-    }
+pub describe :: fn(e: IoError) -> string => match e {
+    .NotFound => "file or directory not found",
+    .PermissionDenied => "permission denied",
+    .AlreadyExists => "already exists",
+    .WouldBlock => "operation would block",
+    .Interrupted => "interrupted",
+    .BrokenPipe => "broken pipe",
+    .ConnectionReset => "connection reset by peer",
+    .InvalidInput => "invalid input",
+    .UnexpectedEof => "unexpected end of input",
+    .NoSpace => "no space left",
+    .ConnectionRefused => "connection refused",
+    .TimedOut => "timed out",
+    .Unsupported => "not supported on this system",
+    .Other(_) => "operating-system error",
 }

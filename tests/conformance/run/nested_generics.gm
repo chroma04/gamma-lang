@@ -6,7 +6,7 @@ main :: fn() needs Out {
     biggest :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
         if xs.len is 0 { return null }
         rest := biggest(xs[1..]) or return xs[0];
-        return if xs[0] > rest { xs[0] } else { rest }
+        if xs[0] > rest => xs[0] else rest
     };
     fill :: fn(T: type, const N: usize, x: T) -> [N]T => [N]T(..x);
 

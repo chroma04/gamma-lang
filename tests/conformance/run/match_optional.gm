@@ -22,7 +22,7 @@ parse :: fn(s: string) -> ParseError!u16 {
         n = n *? 10 or return !.Empty;
         n = n +? u16(c - '0') or return !.Empty
     }
-    return n
+    n
 }
 
 describe :: fn(s: string) -> u16 => parse(s) or e => match e {

@@ -24,14 +24,13 @@ read_digits :: fn(s: string, at, n: usize) -> ParseError!u32 {
         if c < '0' or c > '9' { return !.Syntax(at + i) }
         v = v * 10 + u32(c - '0')
     }
-    return v
+    v
 }
 
 // Requires the byte `c` at `s[at]`.
 want :: fn(s: string, at: usize, c: u8) -> ParseError!() {
     if at >= s.len { return !.Syntax(s.len) }
     if s[at] is not c { return !.Syntax(at) }
-    return
 }
 
 // The numbers of a date, before any range check.
@@ -44,7 +43,7 @@ date_fields :: fn(s: string, at: usize) -> ParseError!Fields {
     month := try read_digits(s, at + 5, 2);
     try want(s, at + 7, '-');
     day := try read_digits(s, at + 8, 2);
-    return Fields(year: year, month: month, day: day)
+    Fields(year: year, month: month, day: day)
 }
 
 // The `Date` for fields read at `s[at..]`, or the range error.
@@ -52,7 +51,7 @@ checked_date :: fn(f: Fields, at: usize) -> ParseError!Date {
     if f.month < 1 or f.month > 12 { return !.Range(at + 5) }
     d := Date(year: f.year.to(i32), month: f.month.to(u8), day: f.day.to(u8));
     if f.day < 1 or f.day > u32(days_in_month(d.year, d.month)) { return !.Range(at + 8) }
-    return d
+    d
 }
 
 /// Parses `YYYY-MM-DD` (four-digit year, years 0000 to 9999).
@@ -63,7 +62,7 @@ checked_date :: fn(f: Fields, at: usize) -> ParseError!Date {
 pub parse_date :: fn(s: string) -> ParseError!Date {
     f := try date_fields(s, 0);
     if s.len > 10 { return !.Syntax(10) }
-    return try checked_date(f, 0)
+    try checked_date(f, 0)
 }
 
 /// Parses an ISO 8601 week date in the extended form `YYYY-Www-D`: a four-digit
@@ -84,7 +83,7 @@ pub parse_iso_week :: fn(s: string) -> ParseError!Date {
     y := year.to(i32);
     if week < 1 or week > u32(iso_weeks_in_year(y)) { return !.Range(6) }
     if day < 1 or day > 7 { return !.Range(9) }
-    return civil_from_days(iso_year_start(y) + i64(week - 1) * 7 + i64(day - 1))
+    civil_from_days(iso_year_start(y) + i64(week - 1) * 7 + i64(day - 1))
 }
 
 /// Parses an ordinal date in the form `YYYY-DDD`: a four-digit year and the day of the
@@ -97,7 +96,7 @@ pub parse_ordinal :: fn(s: string) -> ParseError!Date {
     try want(s, 4, '-');
     day := try read_digits(s, 5, 3);
     if s.len > 8 { return !.Syntax(8) }
-    return from_ordinal(year.to(i32), day.to(u16)) or !.Range(5)
+    from_ordinal(year.to(i32), day.to(u16)) or !.Range(5)
 }
 
 /// Parses an RFC 3339 timestamp and gives it in UTC.
@@ -146,7 +145,7 @@ pub parse_rfc3339 :: fn(s: string) -> ParseError!DateTime {
         off_hour = try read_digits(s, pos + 1, 2);
         try want(s, pos + 3, ':');
         off_min = try read_digits(s, pos + 4, 2);
-        sign: i64 = if s[pos] is '-' { -1 } else { 1 };
+        sign: i64 = if s[pos] is '-' => -1 else 1;
         off_minutes = sign * (i64(off_hour) * 60 + i64(off_min));
         pos += 6
     } else {
@@ -166,5 +165,5 @@ pub parse_rfc3339 :: fn(s: string) -> ParseError!DateTime {
     shifted := add_days(date, floor_div(secs, 86400));
     // A moment that the offset moves out of the years 0 to 9999 cannot be represented.
     if shifted.year < 0 or shifted.year > 9999 { return !.Range(0) }
-    return DateTime(date: shifted, hour: (floor_mod(secs, 86400) / 3600).to(u8), minute: (floor_mod(secs, 3600) / 60).to(u8), second: floor_mod(secs, 60).to(u8), nanosecond: nanos)
+    DateTime(date: shifted, hour: (floor_mod(secs, 86400) / 3600).to(u8), minute: (floor_mod(secs, 3600) / 60).to(u8), second: floor_mod(secs, 60).to(u8), nanosecond: nanos)
 }

@@ -11,14 +11,14 @@ parse_port :: fn(s: string) -> ParseError!u16 {
         n = n * 10 + u32(c - '0');
         if n > 65535 { return !.TooLarge }
     }
-    return n.to(u16)
+    n.to(u16)
 }
 
 ConfigError :: enum { Parse(ParseError), Missing }
 
 port_of :: fn(value: ?string) -> ConfigError!u16 {
     s := value or return !.Missing;
-    return try parse_port(s)              // a ParseError becomes ConfigError.Parse
+    try parse_port(s)                     // a ParseError becomes ConfigError.Parse
 }
 
 main :: fn() needs Out {

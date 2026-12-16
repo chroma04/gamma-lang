@@ -105,8 +105,7 @@ main :: fn() needs Out + Alloc {
     cli.help(&out, "tool <command> [options]", table[0..1]);
     cli.commands_help(&out, commands[..]);
     print("{}", out.items);
-    print("find: {} {} {}\n", cli.find_command(commands[..], "ls"), cli.find_command(commands[..], "add"), cli.find_command(commands[..], "rm"));
-    return ()
+    print("find: {} {} {}\n", cli.find_command(commands[..], "ls"), cli.find_command(commands[..], "add"), cli.find_command(commands[..], "rm"))
 }
 
 none_opts :: fn() -> []const cli.Opt => empty_slice(cli.Opt)

@@ -9,7 +9,7 @@ sha256 :: hash.sha256
 // The input of length `n` used for the boundary cases: byte i is (7 i + 3) mod 256.
 pattern :: fn(buf: []u8, n: usize) -> []u8 {
     for i in 0..n { buf[i] = ((i * 7 + 3) % 256).to(u8) }
-    return buf[0..n]
+    buf[0..n]
 }
 
 show :: fn(d: sha256.Digest) needs Out {
@@ -55,7 +55,7 @@ main :: fn() needs Out {
         k := crc32.init();
         i: usize = 0;
         while i < 1000 {
-            j := if i + step > 1000 { 1000 } else { i + step };
+            j := if i + step > 1000 => 1000 else i + step;
             s.update(raw[i..j]);
             k.update(raw[i..j]);
             i = j
@@ -78,6 +78,6 @@ main :: fn() needs Out {
     chunk: [1000]u8 = ---;
     chunk[..].fill('a');
     m := sha256.init();
-    for i in 0..1000 { m.update(chunk[..]) }
+    for _ in 0..1000 { m.update(chunk[..]) }
     show(m.final())
 }

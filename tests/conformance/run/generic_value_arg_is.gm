@@ -7,7 +7,7 @@ Arr :: struct(A: [2]f32) { v: i32 }
 
 nan :: fn() -> f64 {
     z: f64 = 0.0;
-    return z / z
+    z / z
 }
 neg_nan :: fn() -> f64 => -nan()
 

@@ -77,7 +77,7 @@ escaping :: fn(s: ^Sema, def: ^const tir.FnDef, e: ^Expr, found: ^List(Escape)) 
         found.push(Escape(span: e.span, message: str.format("this returns {} a temporary array, which dies when the function returns (§15.1)", what)));
         return
     }
-    kind := if def.params.index_of(local) is not null { "parameter" } else { "local" };
+    kind := if def.params.index_of(local) is not null => "parameter" else "local";
     found.push(Escape(span: e.span, message: str.format("this returns {} the {} `{}`, which dies when the function returns (§15.1)", what, kind, name)))
 }
 
@@ -89,7 +89,7 @@ root_local :: fn(s: ^Sema, e: ^Expr) -> ?u32 {
         .Index(base, _, _) => if s.tys.kind(base.ty) is .Array(_) { return root_local(s, base) }
         _ => {}
     }
-    return null
+    null
 }
 
 /// Calls `f` with each expression in `e` that takes an address inside a field of a
@@ -104,13 +104,11 @@ unaligned :: fn(s: ^Sema, e: ^Expr, f: fn(x: ^Expr, t: Ty)) {
 }
 
 /// Whether the place `e` lies inside a field of a `#packed` struct value.
-packed_place :: fn(s: ^Sema, e: ^Expr) -> bool {
-    match e.kind {
-        .Field(base, _) => {
-            if .Adt(id, _) := s.tys.kind(base.ty) and .Struct(def) := s.adts[id].kind and def.packed { return true }
-            return packed_place(s, base)
-        }
-        .Index(base, _, _) => return s.tys.kind(base.ty) is .Array(_) and packed_place(s, base),
-        _ => return false,
+packed_place :: fn(s: ^Sema, e: ^Expr) -> bool => match e.kind {
+    .Field(base, _) => {
+        if .Adt(id, _) := s.tys.kind(base.ty) and .Struct(def) := s.adts[id].kind and def.packed { return true }
+        packed_place(s, base)
     }
+    .Index(base, _, _) => s.tys.kind(base.ty) is .Array(_) and packed_place(s, base),
+    _ => false,
 }

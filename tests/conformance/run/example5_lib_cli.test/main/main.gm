@@ -25,14 +25,14 @@ build_spec :: fn() -> argp.Spec needs Alloc {
     s.add(argp.Opt(name: "ignore-case", short: 'i', kind: .Flag, help: "Fold upper case"));
     s.add(argp.Opt(name: "verbose", short: 'v', kind: .Count, help: "Report more (repeatable)"));
     s.add_positional(argp.Positional(name: "text", help: "Text to scan", many: true));
-    return s
+    s
 }
 
 fold :: fn(w: string, owned: ^List([]u8)) -> string needs Alloc {
     buf := make(u8, w.len);
     errdefer free(buf);
     owned.push(buf);
-    return str.to_lower(w, buf)
+    str.to_lower(w, buf)
 }
 
 emit :: fn(fmt: Format, rows: []const Entry, sep: string) needs Out {
@@ -64,7 +64,7 @@ tally :: fn(m: ^const argp.Matches) needs Alloc + Out {
 
     owned := list([]u8);
     defer {
-        for b in owned.items { free(b) }
+        for b in owned { free(b) }
         owned.deinit()
     }
     counts := hm.hash_map(string, u32);
@@ -76,7 +76,7 @@ tally :: fn(m: ^const argp.Matches) needs Alloc + Out {
                 dropped += 1;
                 continue
             }
-            key := if fold_case { fold(w, &owned) } else { w };
+            key := if fold_case => fold(w, &owned) else w;
             slot := (counts.entry(key, 0)).value;
             slot^ += 1
         }
@@ -85,9 +85,9 @@ tally :: fn(m: ^const argp.Matches) needs Alloc + Out {
     defer rows.deinit();
     for e in counts.entries() { rows.push(Entry(word: e.key, n: e.value)) }
     rows.items.sort_by_key(fn(r) => (~r.n, r.word));
-    shown := rows.items[0..rows.items.len.min(usize(top))];
+    shown := rows[0..rows.len.min(usize(top))];
     emit(fmt, shown, sep);
-    if verbose >= 1 { print("{} distinct, {} shown\n", rows.items.len, shown.len) }
+    if verbose >= 1 { print("{} distinct, {} shown\n", rows.len, shown.len) }
     if verbose >= 2 { print("{} dropped by --min-len\n", dropped) }
 }
 

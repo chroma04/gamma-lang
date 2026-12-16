@@ -78,6 +78,27 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   recovers, §15.2) rather than making every allocation return `E!T`. Postfix `?`/`!` always
   traps (`try` propagates and lifts into wider enum errors).
 
+## House code style (beyond `gamma fmt`; lint-enforced where noted)
+Applies to all Gamma in the repo (compiler, lib, examples, bench, tools, tests, doc blocks).
+- **Last element is the value:** `return` only for early exits (`needless-return`), also in
+  `E!T` functions (tail `!.Bad`) and for bare `return` in `()`/`E!()` functions.
+- **`=>` introduces a value, `{}` a block of effects** (`prefer-arrow`): `=> e` for
+  one-expression bodies of value functions (`=> match …`, `=> if …`; break after `=>` past
+  100 cols) and one-line value `if`s (`x := if c => a else b`). Keep braces for statement
+  guards (`if c { return x }`, `{ continue }`), effect bodies and `()` functions (about
+  10.7K guards; converting them was judged churn, not a gain).
+- **Optionals/results** (`prefer-or-and`): `x or d`, `x or return …`/`or continue`,
+  `x or e => …`, `x and v => f(v)`; `if v? := x` only when the branch does real work.
+- **Constants** (`prefer-typed-constant`): `X: T : 5`, not `X :: T(5)` (§6.3); a suffix
+  (`10u32`) is fine for a plain literal (§4.1).
+- **Not linted, use when it reads better:** condition sequences `if (n := f(); n > 0)` /
+  `while (c := s.peek(); c is ' ')` for a temp only the condition and branches use;
+  `x or (log(); return)` for a short fallback sequence.
+- **Exempt (pinned positions):** conformance `check`/`parse`/`lex`/`lint` diagnostics, LIR
+  goldens (`tests/lir/consts.gm`, `control.gm`), backtrace/trap stderr goldens, editor
+  highlight fixtures; lint tests `#allow` a rule where its long form is the subject.
+- Re-apply after big edits: `gamma lint --fix` on each linted root (see `docs/contributing.md`).
+
 ## Standard library policy (§22)
 - Closed nine-domain scope (all nine have tested reference examples in `examples/`). Admit
   new modules or APIs only with concrete recurring evidence.

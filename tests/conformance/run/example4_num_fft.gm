@@ -35,7 +35,7 @@ fft :: fn(const N: usize, x: ^[N]Complex, inverse: bool) {
         j = j ~ bit;
         if i < j { x.swap(i, j) }
     }
-    sign := if inverse { 1.0 } else { -1.0 };
+    sign := if inverse => 1.0 else -1.0;
     len: usize = 2;
     while len <= N {
         step := sign * math.tau / len.to(f64);

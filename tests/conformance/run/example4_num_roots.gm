@@ -44,7 +44,7 @@ bisect :: fn(f: fn(f64) -> f64, lo0, hi0, tol: f64) -> ?f64 {
             hi = mid
         }
     }
-    return lo + (hi - lo) / 2.0
+    lo + (hi - lo) / 2.0
 }
 
 // Recursive adaptive Simpson: the closure is passed down through the recursion.
@@ -60,7 +60,7 @@ simpson_rec :: fn(f: fn(f64) -> f64, a, b, fa, fm, fb, whole, tol: f64, depth: u
     if depth is 0 or delta.abs() <= 15.0 * tol {
         return left + right + delta / 15.0
     }
-    return simpson_rec(f, a, m, fa, flm, fm, left, tol / 2.0, depth - 1) + simpson_rec(f, m, b, fm, frm, fb, right, tol / 2.0, depth - 1)
+    simpson_rec(f, a, m, fa, flm, fm, left, tol / 2.0, depth - 1) + simpson_rec(f, m, b, fm, frm, fb, right, tol / 2.0, depth - 1)
 }
 
 adaptive_simpson :: fn(f: fn(f64) -> f64, a, b, tol: f64) -> f64 {
@@ -69,7 +69,7 @@ adaptive_simpson :: fn(f: fn(f64) -> f64, a, b, tol: f64) -> f64 {
     m := (a + b) / 2.0;
     fm := f(m);
     whole := (b - a) / 6.0 * (fa + 4.0 * fm + fb);
-    return simpson_rec(f, a, b, fa, fm, fb, whole, tol, 40)
+    simpson_rec(f, a, b, fa, fm, fb, whole, tol, 40)
 }
 
 // 5-point Gauss-Legendre on [a, b]
@@ -80,7 +80,7 @@ gauss5 :: fn(f: fn(f64) -> f64, a, b: f64) -> f64 {
     mid := (a + b) / 2.0;
     total := 0.0;
     for i in 0..5 { total += ws[i] * f(mid + half * xs[i]) }
-    return total * half
+    total * half
 }
 
 fx :: fn(x: f64, d: u32, buf: []u8) -> string => fmt.fixed(x, d, buf)
@@ -105,7 +105,7 @@ main :: fn() needs Out {
     root := with printer, nan_on_failure {
         newton(fn(x) -> f64 {
             evals += 1;
-            return x * x - 2.0
+            x * x - 2.0
         }, fn(x) => 2.0 * x, 1.0, 1e-14)
     };
     print("sqrt(2) = {} after {} trace steps, {} function evaluations\n", fx(root, 15, b2[..]), trace_count, evals);
@@ -126,7 +126,7 @@ main :: fn() needs Out {
     calls: u32 = 0;
     dottie := bisect(fn(x) -> f64 {
         calls += 1;
-        return math.cos(x) - x
+        math.cos(x) - x
     }, 0.0, 1.0, 1e-13) or math.nan;
     print("dottie number {} using {} calls\n", fx(dottie, 12, b1[..]), calls);
     print("no bracket: {}\n", bisect(fn(x) => x * x + 1.0, -1.0, 1.0, 1e-9) is null);
@@ -135,7 +135,7 @@ main :: fn() needs Out {
     n_eval: u32 = 0;
     counted_sin :: fn(x: f64) -> f64 {
         n_eval += 1;
-        return math.sin(x)
+        math.sin(x)
     };
     s1 := adaptive_simpson(counted_sin, 0.0, math.pi, 1e-10);
     print("adaptive simpson of sin on [0, pi] = {} with {} evaluations\n", fx(s1, 10, b1[..]), n_eval);

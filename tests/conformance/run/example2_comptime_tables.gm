@@ -6,7 +6,7 @@ is_prime :: fn(n: u32) -> bool {
         if n % d is 0 { return false }
         d += 1
     }
-    return true
+    true
 }
 
 primes_below :: fn(limit: u32) needs Yield(u32) {
@@ -16,7 +16,7 @@ primes_below :: fn(limit: u32) needs Yield(u32) {
 count_primes :: fn(limit: u32) -> usize {
     c: usize = 0;
     for _ in primes_below(limit) { c += 1 }
-    return c
+    c
 }
 
 NP :: count_primes(100)
@@ -28,12 +28,12 @@ primes_table :: fn() -> [NP]u32 {
         t[i] = p;
         i += 1
     }
-    return t
+    t
 }
 
 PRIMES :: primes_table()
 
-fact :: fn(n: u64) -> u64 => if n <= 1 { 1 } else { n * fact(n - 1) }
+fact :: fn(n: u64) -> u64 => if n <= 1 => 1 else n * fact(n - 1)
 F20 :: fact(20)
 
 Shape :: enum { Circle(f32), Rect(w: f32, h: f32) }

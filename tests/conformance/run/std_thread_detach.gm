@@ -21,7 +21,7 @@ forever :: fn(j: ^Job) needs Sys {
 main :: fn() -> IoError!() needs Out + Sys {
     j := Job(wg: thread.wait_group(), sum: 0);
     j.wg.add(8);
-    for i in 0..8 {
+    for _ in 0..8 {
         t := try thread.spawn(work, &j);
         thread.detach(t)
     }
@@ -30,7 +30,7 @@ main :: fn() -> IoError!() needs Out + Sys {
 
     // Detach right after spawning, as often as a table slot gets reused.
     k := Job(wg: thread.wait_group(), sum: 0);
-    for round in 0..50 {
+    for _ in 0..50 {
         k.wg.add(1);
         thread.detach(try thread.spawn(work, &k));
         k.wg.wait()

@@ -80,7 +80,7 @@ pack_rest_args :: fn(params: []const sema.ParamInfo, slot: []const bool, args: [
         pos = n
     }
     out.insert(pos.min(out.len), packed);
-    return .Args(out.items)
+    .Args(out.items)
 }
 
 /// A syntax node made by the checker.
@@ -135,10 +135,10 @@ spread_parts :: fn(cx: ^FnCx, e: ^const ast.Expr, stmts: ^List(tir.Stmt)) -> ?[]
     parts := list(SpreadPart);
     for k, t in enumerate(elems) {
         proj := tir.mk(t, .Field(base, k.to(u32)), e.span);
-        name: ?string = if names.len > 0 { names[k] } else { null };
+        name: ?string = if names.len > 0 => names[k] else null;
         parts.push(SpreadPart(name: name, value: proj))
     }
-    return parts.items
+    parts.items
 }
 
 /// The length and element type of an array that a spread may expand (§11.4): `[N]T` or
@@ -148,12 +148,12 @@ spread_array :: fn(cx: ^FnCx, vt: Ty, span: source.Span) -> ?struct { len: u64, 
     match cx.s.tys.kind(vt) {
         .Array(_, _, .Enum(_)) => {
             cx.error(span, str.format("`{}` cannot be spread: its elements are named by its variants, not positions (§5.6.1)", cx.show(vt)));
-            return null
+            null
         }
-        .Array(len, elem, _) => return (len: len, elem: elem),
+        .Array(len, elem, _) => (len: len, elem: elem),
         _ => {
             cx.error(span, str.format("`{}` cannot be spread: its length depends on a compile-time parameter (§11.4)", cx.show(vt)));
-            return null
+            null
         }
     }
 }
@@ -161,7 +161,7 @@ spread_array :: fn(cx: ^FnCx, vt: Ty, span: source.Span) -> ?struct { len: u64, 
 /// Element `i` of the array `base` (a constant index, so never checked).
 array_element :: fn(s: ^Sema, base: ^Expr, elem: Ty, i: u64, span: source.Span) -> ^Expr needs Alloc {
     index := tir.mk(s.tys.usize_ty(), .Int(bigint.from_u64(i)), span);
-    return tir.mk(elem, .Index(base, index, false), span)
+    tir.mk(elem, .Index(base, index, false), span)
 }
 
 /// For a spread that passes a tuple whole (as rest arguments or a template's values): an
@@ -171,7 +171,7 @@ elements_tuple :: fn(cx: ^FnCx, v: ^Expr, span: source.Span) -> ?^Expr needs Loa
     tys := &cx.s.tys;
     vt := cx.infer.resolve(cx.s, v.ty);
     match tys.kind(vt) {
-        .Error => return null,
+        .Error => null,
         .Array(_) => .ParamArray(_) => {
             a := cx.spread_array(vt, span) or return null;
             stmts := list(tir.Stmt);
@@ -185,10 +185,10 @@ elements_tuple :: fn(cx: ^FnCx, v: ^Expr, span: source.Span) -> ?^Expr needs Loa
             ty := tys.intern(.Tuple(ts.items, empty_slice(string)));
             agg := tir.mk(ty, .Aggregate(elems.items), span);
             if stmts.len is 0 { return agg }
-            return block_typed(ty, stmts.items, agg, span)
+            block_typed(ty, stmts.items, agg, span)
         }
         // Anything else is passed on as it is, for the caller to check.
-        _ => return v,
+        _ => v,
     }
 }
 
@@ -250,7 +250,7 @@ spread_generic_args :: fn(cx: ^FnCx, args: []const ast.Arg, stmts: ^List(tir.Stm
         }
         parts := list(?string);
         match tys.kind(vt) {
-            .Tuple(es, ns) => for i in 0..es.len { parts.push(if ns.len > 0 { ns[i] } else { null }) }
+            .Tuple(es, ns) => for i in 0..es.len { parts.push(if ns.len > 0 => ns[i] else null) }
             .Error => return null,
             .Array(_) => .ParamArray(_) => {
                 arr := cx.spread_array(vt, e.span) or return null;
@@ -281,5 +281,5 @@ spread_generic_args :: fn(cx: ^FnCx, args: []const ast.Arg, stmts: ^List(tir.Stm
             }
         }
     }
-    return written.items
+    written.items
 }

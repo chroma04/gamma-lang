@@ -14,7 +14,7 @@ enum_decls :: fn(g: ^const Gen) -> string needs Alloc {
     s.extend("vp_mix :: fn(const K: u8, T: type, x: T) -> T where Int(T) => (x ~ K.wrap(T)) +% K.wrap(T)\n");
     s.extend("vp_fold :: fn(const N: usize, T: type, x: T) -> T where Int(T) {\n    a := [N]T(..x);\n    total: T = 0;\n    for v in a => total +%= v;\n    return total\n}\n");
     s.extend("vp_is :: fn(const D: Dk, d: Dk) -> bool => d is D\n");
-    return s.items
+    s.items
 }
 
 /// The name of a variant of `Dk`.
@@ -29,14 +29,14 @@ dk_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
     if (d is 0 or r < 3) and vars.len > 0 { return g.pick_name(vars) }
     if d is 0 { return format("Dk.{}", g.variant()) }
     d1 := d - 1;
-    return match r {
+    match r {
         3 => {
-            if c? := g.call(.Dk, d1) { c } else { format("Dk.{}", g.variant()) }
+            g.call(.Dk, d1) or format("Dk.{}", g.variant())
         }
         4 => {
             // Sometimes a tag of `Dk`, more often not.
             t := g.any_int();
-            e := if g.rng.chance(50) { g.conv(g.dk_t, t, format("{}({})", g.dk_t.it_name(), g.dk_expr(d1))) } else { g.int_expr(t, d1) };
+            e := if g.rng.chance(50) => g.conv(g.dk_t, t, format("{}({})", g.dk_t.it_name(), g.dk_expr(d1))) else g.int_expr(t, d1);
             v := g.variant();
             format("(?Dk({}) or .{})", e, v)
         }
@@ -58,7 +58,7 @@ dk_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
 /// An integer expression of type `t` from the area.
 enum_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
     tn := t.it_name();
-    return match g.rng.below(7) {
+    match g.rng.below(7) {
         0 => {
             e := g.dk_expr(d);
             g.conv(g.dk_t, t, format("{}({})", g.dk_t.it_name(), e))
@@ -80,7 +80,7 @@ enum_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
         3 => {
             x := g.int_expr(t, d);
             k := g.rng.below(256);
-            if g.rng.chance(30) { format("vp_mix(K: {}, {})", k, x) } else { format("vp_mix({}, {})", k, x) }
+            if g.rng.chance(30) => format("vp_mix(K: {}, {})", k, x) else format("vp_mix({}, {})", k, x)
         }
         4 => {
             x := g.int_expr(t, d);
@@ -95,7 +95,7 @@ enum_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
             a := g.int_expr(t, d);
             b := g.int_expr(t, d);
             c := g.int_expr(t, d);
-            v := if g.rng.chance(50) { "K1" } else { "K2" };
+            v := if g.rng.chance(50) => "K1" else "K2";
             format("(match {} {{ .K0 => .K3 => {}, .{} => {}, _ => {} }})", s, a, v, b, c)
         }
     }
@@ -104,7 +104,7 @@ enum_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
 /// A `bool` expression from the area.
 enum_bool :: fn(g: ^Gen, d: u32) -> string needs Alloc {
     a := g.dk_expr(d);
-    return match g.rng.below(3) {
+    match g.rng.below(3) {
         0 => format("({} is .{})", a, g.variant()),
         1 => {
             b := g.dk_expr(d);

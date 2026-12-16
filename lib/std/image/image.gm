@@ -92,7 +92,7 @@ pub new :: fn(width, height: usize, fill: Color = TRANSPARENT) -> Error!Image ne
     if n > @max_value(usize) / @size_of(Color) { return !.TooLarge }
     px := make(Color, n);
     px.fill(fill);
-    return Image(width: width, height: height, pixels: px, alloc: Alloc.current())
+    Image(width: width, height: height, pixels: px, alloc: Alloc.current())
 }
 
 /// Releases the image's pixels.
@@ -108,13 +108,13 @@ pub deinit :: fn(img: ^Image) {
 pub clone :: fn(img: ^const Image) -> Error!Image needs Alloc {
     out := try new(img.width, img.height);
     out.pixels.copy_from(img.pixels);
-    return out
+    out
 }
 
 /// The pixel at (`x`, `y`), which must be inside the image.
 pub get :: fn(img: ^const Image, x, y: usize) -> Color {
     assert(x < img.width and y < img.height, "image: pixel outside the image");
-    return img.pixels[y * img.width + x]
+    img.pixels[y * img.width + x]
 }
 
 /// Sets the pixel at (`x`, `y`), which must be inside the image, to `c` exactly (no
@@ -135,7 +135,7 @@ blend :: fn(under, over: Color) -> Color {
     da := u32(under.a) * (255 - sa) / 255;
     oa := sa + da;
     if oa is 0 { return TRANSPARENT }
-    return Color(r: mix(over.r, under.r, sa, da), g: mix(over.g, under.g, sa, da), b: mix(over.b, under.b, sa, da), a: oa.wrap(u8))
+    Color(r: mix(over.r, under.r, sa, da), g: mix(over.g, under.g, sa, da), b: mix(over.b, under.b, sa, da), a: oa.wrap(u8))
 }
 
 // One channel of `blend`: `s` with weight `sa` and `d` with weight `da`, rounded.
@@ -154,9 +154,9 @@ pub plot :: fn(img: ^Image, x, y: i64, c: Color) {
 // Draws the pixels x0..=x1 of row y.
 span :: fn(img: ^Image, x0, x1, y: i64, c: Color) {
     if y < 0 or y >= i64(img.height.sat(i64)) { return }
-    lo := if x0 < 0 { 0 } else { x0 };
+    lo := if x0 < 0 => 0 else x0;
     w := i64(img.width.sat(i64));
-    hi := if x1 >= w { w - 1 } else { x1 };
+    hi := if x1 >= w => w - 1 else x1;
     if lo > hi { return }
     row := y.to(usize) * img.width;
     for x in lo.to(usize)..=hi.to(usize) {
@@ -167,10 +167,10 @@ span :: fn(img: ^Image, x0, x1, y: i64, c: Color) {
 /// Draws a straight line from (`x0`, `y0`) to (`x1`, `y1`), both ends included, one pixel
 /// wide (Bresenham's algorithm).
 pub line :: fn(img: ^Image, x0, y0, x1, y1: i64, c: Color) {
-    dx := if x1 > x0 { x1 - x0 } else { x0 - x1 };
-    dy := if y1 > y0 { y0 - y1 } else { y1 - y0 };
-    sx: i64 = if x0 < x1 { 1 } else { -1 };
-    sy: i64 = if y0 < y1 { 1 } else { -1 };
+    dx := if x1 > x0 => x1 - x0 else x0 - x1;
+    dy := if y1 > y0 => y0 - y1 else y1 - y0;
+    sx: i64 = if x0 < x1 => 1 else -1;
+    sy: i64 = if y0 < y1 => 1 else -1;
     err := dx + dy;
     x := x0;
     y := y0;
@@ -204,8 +204,8 @@ pub rect :: fn(img: ^Image, x, y, w, h: i64, c: Color) {
 /// Fills the rectangle with top left corner (`x`, `y`), `w` pixels wide and `h` high.
 pub fill_rect :: fn(img: ^Image, x, y, w, h: i64, c: Color) {
     if w <= 0 or h <= 0 { return }
-    top := if y < 0 { 0 } else { y };
-    bottom := if y + h > i64(img.height.sat(i64)) { i64(img.height.sat(i64)) } else { y + h };
+    top := if y < 0 => 0 else y;
+    bottom := if y + h > i64(img.height.sat(i64)) => i64(img.height.sat(i64)) else y + h;
     for yy in top..bottom { span(img, x, x + w - 1, yy, c) }
 }
 
@@ -262,9 +262,8 @@ pub fill_circle :: fn(img: ^Image, cx, cy, r: i64, c: Color) {
 }
 
 /// The luma of `c` (ITU-R BT.601 weights, as most tools use), rounded.
-pub luma :: fn(c: Color) -> u8 {
-    return ((299 * u32(c.r) + 587 * u32(c.g) + 114 * u32(c.b) + 500) / 1000).to(u8)
-}
+pub luma :: fn(c: Color) -> u8 =>
+    ((299 * u32(c.r) + 587 * u32(c.g) + 114 * u32(c.b) + 500) / 1000).to(u8)
 
 /// Turns every pixel gray: its red, green and blue all become its `luma`; alpha is kept.
 pub grayscale :: fn(img: ^Image) {
@@ -322,7 +321,7 @@ pub scale :: fn(img: ^const Image, width, height: usize) -> Error!Image needs Al
             out.pixels[(oy * ow + ox).to(usize)] = c
         }
     }
-    return out
+    out
 }
 
 /// A file format `write` can produce.
@@ -336,13 +335,13 @@ pub format_of :: fn(path: string) -> ?Format {
     if str.eq_ignore_case(ext, ".png") { return .Png }
     if str.eq_ignore_case(ext, ".ppm") { return .Ppm }
     if str.eq_ignore_case(ext, ".pgm") { return .Pgm }
-    return null
+    null
 }
 
 /// Appends the image as a file in format `f` to `out`, with the defaults of
 /// `write_png`, `write_ppm` and `write_pgm`.
 pub write :: fn(img: ^const Image, out: ^List(u8), f: Format) needs Alloc {
-    return match f {
+    match f {
         .Png => write_png(img, out),
         .Ppm => write_ppm(img, out),
         .Pgm => write_pgm(img, out),
@@ -353,5 +352,5 @@ pub write :: fn(img: ^const Image, out: ^List(u8), f: Format) needs Alloc {
 pub read :: fn(data: []const u8) -> Error!Image needs Alloc {
     if data.starts_with(PNG_SIGNATURE[..]) { return read_png(data) }
     if data.len >= 2 and data[0] is 'P' and data[1] in '1'..='6' { return read_netpbm(data) }
-    return !.UnknownFormat
+    !.UnknownFormat
 }

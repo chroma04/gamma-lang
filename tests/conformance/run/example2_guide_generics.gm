@@ -6,29 +6,27 @@ Stack :: struct(T: type, N: usize) {
     len: usize = 0,
 }
 
-stack :: fn(T: type, const N: usize) -> Stack(T, N) where Plain(T) {
-    return Stack(T, N)(items: ---)
-}
+stack :: fn(T: type, const N: usize) -> Stack(T, N) where Plain(T) => Stack(T, N)(items: ---)
 
 push :: fn(T: type, const N: usize, s: ^Stack(T, N), x: T) -> bool {
     if s.len is N { return false }
     s.items[s.len] = x;
     s.len += 1;
-    return true
+    true
 }
 
 pop :: fn(T: type, const N: usize, s: ^Stack(T, N)) -> ?T {
     if s.len is 0 { return null }
     s.len -= 1;
-    return s.items[s.len]
+    s.items[s.len]
 }
 
-lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' { c + 32 } else { c }
+lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' => c + 32 else c
 
 fold_hash :: fn(key: ^const string, seed: u64) -> u64 {
     h := seed;
     for b in bytes(key^) { h = (h ~ u64(lower(b))) *% 1099511628211 }
-    return h
+    h
 }
 
 fold_eq :: fn(a, b: ^const string) -> bool {
@@ -36,7 +34,7 @@ fold_eq :: fn(a, b: ^const string) -> bool {
     for i in 0..a^.len {
         if lower(a^[i]) is not lower(b^[i]) { return false }
     }
-    return true
+    true
 }
 
 Ring :: struct(T: type) {
@@ -54,7 +52,7 @@ dot :: fn(T: type, ring: Ring(T), xs, ys: []const T) -> T {
     for i in 0..xs.len {
         acc = ring.add(acc, ring.mul(xs[i], ys[i]))
     }
-    return acc
+    acc
 }
 
 use_dot :: fn(xs, ys: []const i32) -> i32 => dot(SAT_RING, xs, ys)
@@ -72,6 +70,5 @@ main :: fn() needs Out + Alloc {
     print("{} {}\n", names.len(), names.get("aDa"));
     a := [_]i32(2000000000, 5);
     b := [_]i32(2, 3);
-    print("{}\n", use_dot(a[..], b[..]));
-    return ()
+    print("{}\n", use_dot(a[..], b[..]))
 }

@@ -6,14 +6,14 @@ main :: fn() needs Out {
     lt: u32 = 0;
     for a in xs {
         for b in xs {
-            lt = lt *% 3 +% (if a < b { 1 } else { 0 }) +% (if a <= b { 2 } else { 0 });
-            lt = lt *% 5 +% (if a > b { 1 } else { 0 }) +% (if a >= b { 4 } else { 0 })
+            lt = lt *% 3 +% (if a < b => 1 else 0) +% (if a <= b => 2 else 0);
+            lt = lt *% 5 +% (if a > b => 1 else 0) +% (if a >= b => 4 else 0)
         }
     }
     slt: u32 = 0;
     for a in ys {
         for b in ys {
-            slt = slt *% 7 +% (if a < b { 1 } else { 0 }) +% (if a >= b { 2 } else { 0 });
+            slt = slt *% 7 +% (if a < b => 1 else 0) +% (if a >= b => 2 else 0);
             if b is not 0 and not (b is -1 and a < -(i128(1) << 126)) {
                 print("{} {} ", a / b, a % b)
             }

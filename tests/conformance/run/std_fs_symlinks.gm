@@ -13,7 +13,7 @@ libc :: foreign "c" {
 cpath :: fn(buf: []u8, path: string) -> cstring {
     buf[0..path.len].copy_from(path);
     buf[path.len] = 0;
-    return buf.ptr.cast(cstring)
+    buf.ptr.cast(cstring)
 }
 
 // `root/rel` in `buf`.
@@ -21,10 +21,10 @@ at :: fn(buf: []u8, root, rel: string) -> string {
     buf[0..root.len].copy_from(root);
     buf[root.len] = '/';
     buf[root.len + 1..root.len + 1 + rel.len].copy_from(rel);
-    return buf[0..root.len + 1 + rel.len]
+    buf[0..root.len + 1 + rel.len]
 }
 
-hex :: fn(b: u8) -> u8 => if b < 10 { '0' + b } else { 'a' + b - 10 }
+hex :: fn(b: u8) -> u8 => if b < 10 => '0' + b else 'a' + b - 10
 
 scenario :: fn(root: string) -> IoError!() needs Out + Fs + Sys {
     p: [600]u8 = ---;
@@ -76,5 +76,5 @@ main :: fn() -> IoError!() needs Out + Fs + Rand + Alloc + Env + Sys {
     result := scenario(root);
     cleanup(root);
     print("cleaned up: {}\n", Fs.stat(root) is !.NotFound);
-    return result
+    result
 }

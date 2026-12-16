@@ -6,26 +6,26 @@ mkrec :: fn(id: u32) -> Rec {
     r := Rec(id: id, vals: [5]i64(..i64(id)), name: [12]u8(..65));
     r.vals[4] = i64(id) * 100;
     r.name[0] = (66 + id % 20).to(u8);
-    return r
+    r
 }
 
 total :: fn(r: Rec) -> i64 {
     t: i64 = 0;
     for v in r.vals { t += v }
-    return t + i64(r.id) + i64(r.name[0])
+    t + i64(r.id) + i64(r.name[0])
 }
 
 inc :: fn(r: Rec) -> Rec {
     s := r;
     s.id += 1;
     s.vals[0] += 10;
-    return s
+    s
 }
 
 dbl :: fn(r: Rec) -> Rec {
     s := r;
     for i in 0..5 { s.vals[i] *= 2 }
-    return s
+    s
 }
 
 // A pointer to a plain function whose address is taken (needs a C-ABI wrapper in the C back end).
@@ -38,32 +38,32 @@ compose :: fn(f: ^fn(r: Rec) -> Rec, g: ^fn(r: Rec) -> Rec, r: Rec) -> Rec => g(
 // second-class closure parameter
 repeat :: fn(n: u32, f: fn(r: Rec) -> Rec, r: Rec) -> Rec {
     acc := r;
-    for i in 0..n { acc = f(acc) }
-    return acc
+    for _ in 0..n { acc = f(acc) }
+    acc
 }
 
 maybe :: fn(k: u32) -> ?Rec {
     if k % 2 is 0 { return null }
-    return mkrec(k)
+    mkrec(k)
 }
 
 checked :: fn(k: u32) -> Err!Rec {
     if k > 5 { return !.Worse }
     if k is 0 { return !.Bad }
-    return mkrec(k * 3)
+    mkrec(k * 3)
 }
 
 both :: fn(a, b: u32) -> Err!(Rec, Rec) {
     x := try checked(a);
     y := try checked(b);
-    return (x, y)
+    (x, y)
 }
 
 Holder :: struct { r: Rec, cb: ?^fn(r: Rec) -> Rec }
 
 run_holder :: fn(h: Holder) -> i64 {
     cb := h.cb or return total(h.r);
-    return total(cb(h.r))
+    total(cb(h.r))
 }
 
 log_total :: fn(r: Rec) -> i64 needs Out {
@@ -71,7 +71,7 @@ log_total :: fn(r: Rec) -> i64 needs Out {
     x := r;
     defer print("defer total {}\n", total(x));
     x.vals[0] = 1000;
-    return total(x)
+    total(x)
 }
 
 main :: fn() needs Out {
@@ -95,7 +95,7 @@ main :: fn() needs Out {
         y := inc(x);
         y.vals[1] += offset;
         offset += 1;
-        return y
+        y
     }, r);
     print("closure {} {} {}\n", out.id, out.vals[1], offset);
     // optionals of big structs
@@ -117,7 +117,7 @@ main :: fn() needs Out {
             x! => print("ok {} {}\n", k, total(x)),
         }
     }
-    z := checked(9) or e => mkrec(1);
+    z := checked(9) or mkrec(1);
     print("z {}\n", z.id);
     pr := both(1, 2);
     if p! := pr {

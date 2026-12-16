@@ -22,7 +22,7 @@ bump_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
     if start + size > b.mem.len { return null }
     b.last = start;
     b.top = start + size;
-    return (b.mem.ptr + start)
+    (b.mem.ptr + start)
 }
 
 bump_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool {
@@ -33,7 +33,7 @@ bump_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool {
         b.resized += 1;
         return true
     }
-    return false
+    false
 }
 
 bump_free :: fn(data: rawptr, p: [^]u8, size, align: usize) {
@@ -50,7 +50,7 @@ main :: fn() needs Out + Alloc {
     al := Allocator(data: &b, vt: &VT);
     l := with al { list(u64) };
     for i in 0..40 { l.push(u64(i)) }
-    print("len {} resized {} allocs {}\n", l.items.len, b.resized, b.log_n);
+    print("len {} resized {} allocs {}\n", l.len, b.resized, b.log_n);
     for i in 0..b.log_n.to(usize) { print("alloc {} align {}\n", b.sizes[i], b.aligns[i]) }
     l.deinit();
     print("freed {}\n", b.freed);

@@ -4,25 +4,25 @@
 fact_checked :: fn(n: u32) -> ?u32 {
     acc: u32 = 1;
     for i in 2..=n { acc = acc *? i or return null }
-    return acc
+    acc
 }
 
 fact_wrapping :: fn(n: u32) -> u32 {
     acc: u32 = 1;
     for i in 2..=n { acc *%= i }
-    return acc
+    acc
 }
 
 fact_saturating :: fn(n: u32) -> u32 {
     acc: u32 = 1;
     for i in 2..=n { acc *|= i }
-    return acc
+    acc
 }
 
 fact_plain :: fn(n: u32) -> u32 {
     acc: u32 = 1;
     for i in 2..=n { acc *= i }
-    return acc
+    acc
 }
 
 main :: fn() needs Out {

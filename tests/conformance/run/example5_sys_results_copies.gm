@@ -12,19 +12,17 @@ mk :: fn(k: i64) -> Big => Big(a: [6]i64(..k))
 sum :: fn(b: Big) -> i64 {
     s: i64 = 0;
     for v in b.a { s += v }
-    return s
+    s
 }
 
-box_sum :: fn(s: Shape) -> i64 {
-    return match s {
-        .Box(x) => sum(x),
-        _ => 0,
-    }
+box_sum :: fn(s: Shape) -> i64 => match s {
+    .Box(x) => sum(x),
+    _ => 0,
 }
 
 fallible :: fn(k: i64) -> ErrB!Big {
     if k < 0 { return !ErrB(code: k.to(i32), ctx: [8]i64(..k)) }
-    return mk(k)
+    mk(k)
 }
 
 chain :: fn(a, b: i64) -> ErrB!Big {
@@ -33,28 +31,28 @@ chain :: fn(a, b: i64) -> ErrB!Big {
     y := try fallible(b);
     r := x;
     for i in 0..6 { r.a[i] += y.a[i] }
-    return r
+    r
 }
 
 nested :: fn(k: i64) -> ??Big {
     if k is 0 { return null }
     if k is 1 { return ?Big(null) }
-    return mk(k)
+    mk(k)
 }
 
 opt_pair :: fn(k: i64) -> ?(Big, Big) {
     if k < 0 { return null }
-    return (mk(k), mk(k + 1))
+    (mk(k), mk(k + 1))
 }
 
 wide_opt :: fn(k: u128) -> ?u128 {
     if k is 0 { return null }
-    return k * k
+    k * k
 }
 
 wide_res :: fn(k: u128) -> Big!u128 {
     if k > 100 { return !mk(i64(k.to(u32))) }
-    return k << 100
+    k << 100
 }
 
 main :: fn() needs Out {
@@ -101,7 +99,7 @@ main :: fn() needs Out {
     for k in 0..4 {
         n := nested(k);
         if inner? := n {
-            if b? := inner { print("some some {}\n", sum(b)) } else { print("some none\n") }
+            if b? := inner => print("some some {}\n", sum(b)) else print("some none\n")
         } else {
             print("none\n")
         }

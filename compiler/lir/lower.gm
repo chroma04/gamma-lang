@@ -16,7 +16,7 @@ pub context :: fn(s: ^Sema) -> Ctx needs Alloc {
     for g in 0..s.defs.len {
         if p? := s.defs[g].parent { cx.nested[p].push(g.to(u32)) }
     }
-    return cx
+    cx
 }
 
 /// The LIR of function `f`, whose body is checked and monomorphic (not the body of a
@@ -39,7 +39,7 @@ pub lower :: fn(cx: ^Ctx, f: u32) -> Func needs Alloc {
     }
     func := Func(fn_id: f, locals: lw.locals.items, temps: lw.temps.items, ret: ret, body: lw.cur.items, labels: lw.labels, loops: lw.loops.items, escapes: lw.escapes);
     if lw.bounds > 0 { _ = elide_checks(s, &func) }
-    return func
+    func
 }
 
 /// The state of lowering one function.
@@ -70,19 +70,19 @@ emit :: fn(lw: ^Lw, op: Op, span: source.Span) needs Alloc {
 
 temp :: fn(lw: ^Lw, t: Ty) -> u32 needs Alloc {
     lw.temps.push(t);
-    return (lw.temps.len - 1).to(u32)
+    (lw.temps.len - 1).to(u32)
 }
 
 label :: fn(lw: ^Lw) -> u32 {
     lw.labels += 1;
-    return lw.labels - 1
+    lw.labels - 1
 }
 
 /// A local of type `t` that lowering adds.
 synthetic :: fn(lw: ^Lw, t: Ty) -> u32 needs Alloc {
     lay := lw.s.layout(t);
     lw.locals.push(Local(ty: t, size: lay.size, align: lay.align, synthetic: true));
-    return (lw.locals.len - 1).to(u32)
+    (lw.locals.len - 1).to(u32)
 }
 
 /// The instructions `body` emits, as a list of their own.
@@ -92,7 +92,7 @@ region :: fn(lw: ^Lw, body: fn()) -> []Inst needs Alloc {
     body();
     out := lw.cur.items;
     lw.cur = saved;
-    return out
+    out
 }
 
 local_place :: fn(l: u32) -> Place => Place(base: .Local(l))
@@ -102,7 +102,7 @@ project :: fn(p: Place, x: Proj) -> Place needs Alloc {
     proj := list(Proj);
     proj.extend(p.proj);
     proj.push(x);
-    return Place(base: p.base, proj: proj.items)
+    Place(base: p.base, proj: proj.items)
 }
 
 /// The value of `v` in a temporary.
@@ -110,13 +110,13 @@ in_temp :: fn(lw: ^Lw, v: Value, t: Ty, span: source.Span) -> u32 needs Alloc {
     if .Temp(x) := v { return x }
     d := lw.temp(t);
     lw.emit(.Move(d, v), span);
-    return d
+    d
 }
 
 load :: fn(lw: ^Lw, p: Place, t: Ty, span: source.Span) -> Value needs Alloc {
     d := lw.temp(t);
     lw.emit(.Load(d, p), span);
-    return .Temp(d)
+    .Temp(d)
 }
 
 /// The value of a zero-size type.
@@ -144,7 +144,7 @@ escape :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
     }
     d := lw.temp(e.ty);
     lw.emit(.Tir(d, e), e.span);
-    return .Temp(d)
+    .Temp(d)
 }
 
 /// The float constant `x` of the type of `e` (rounded to it as an `f64` first).
@@ -160,7 +160,7 @@ float_value :: fn(lw: ^Lw, e: ^Expr, x: f64) -> Value needs Alloc => match lw.s.
 const_word :: fn(lw: ^Lw, span: source.Span, t: Ty) -> ?Value needs Alloc {
     id := lw.s.const_id(span, t) or return null;
     cell := lw.s.consts[id.wrap(usize)].cell or return null;
-    return match cell.v {
+    match cell.v {
         .Int(x) => {
             // As for a literal, a negative value is sign-extended to 64 bits.
             signed := match lw.s.tys.kind(t) {
@@ -174,7 +174,7 @@ const_word :: fn(lw: ^Lw, span: source.Span, t: Ty) -> ?Value needs Alloc {
             if signed and w < 64 and (bits >> (w - 1)) & 1 is 1 { bits |= ~u64(0) <<% w }
             lw.word(t, bits)
         }
-        .Bool(b) => lw.word(t, if b { 1 } else { 0 }),
+        .Bool(b) => lw.word(t, if b => 1 else 0),
         .Float(x) => match lw.s.tys.kind(t) {
             .Float(32) => .Word(t, u64(x.to(f32).bits(u32))),
             .Float(64) => .Word(t, x.bits(u64)),
@@ -192,7 +192,7 @@ word :: fn(lw: ^Lw, t: Ty, bits: u64) -> ?Value needs Alloc {
         .Optional(inner) => if not lw.s.is_nullable_pointer(inner) { return null }
         _ => return null,
     }
-    return .Word(t, bits)
+    .Word(t, bits)
 }
 
 // ---------------------------------------------------------------------------------
@@ -211,35 +211,35 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
             if not s.tys.is_integer(e.ty) { return lw.escape(e) }
             if s.layout(e.ty).size > 8 { return .Big(e.ty, bigint.bits128(i)) }
             v := int_bits(i) or return lw.escape(e);
-            return lw.word(e.ty, v) or lw.escape(e)
+            lw.word(e.ty, v) or lw.escape(e)
         }
         .Str(bytes) => .CStr(bytes) => {
             d := lw.temp(e.ty);
             lw.emit(.Str(d, bytes, e.kind is .CStr(_)), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
-        .Uninit => return .Uninit(e.ty),
+        .Uninit => .Uninit(e.ty),
         .ArrayFill(x) => {
             v := lw.expr(x);
             d := lw.temp(e.ty);
             lw.emit(.Fill(d, v), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
-        .Slice(sl) => return lw.slice(e, sl),
-        .Else(x) => return lw.else_expr(e, x),
+        .Slice(sl) => lw.slice(e, sl),
+        .Else(x) => lw.else_expr(e, x),
         .Unwrap(x, is_result) => {
             p := lw.operand_place(x) or return lw.escape(e);
             present := lw.temp(s.tys.bool_ty());
             lw.emit(.IsPresent(present, p, is_result), e.span);
             lw.emit(.Check(.Unwrap(.Temp(present), p, is_result)), e.span);
             if s.layout(e.ty).size is 0 { return zero(e.ty) }
-            return lw.load(project(p, .Payload(lw.payload_off(x.ty), e.ty)), e.ty, e.span)
+            lw.load(project(p, .Payload(lw.payload_off(x.ty), e.ty)), e.ty, e.span)
         }
-        .Try(x) => return lw.try_expr(e, x),
+        .Try(x) => lw.try_expr(e, x),
         .Template(t) => {
             d := lw.temp(e.ty);
             lw.emit(.Template(d, t), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
         .AddrOfTemp(x) => .StaticTemp(x) => {
             v := lw.expr(x);
@@ -248,27 +248,27 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
             lw.emit(.Store(local_place(l), v), x.span);
             d := lw.temp(e.ty);
             lw.emit(.AddrOf(d, local_place(l)), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
         .In(elem, container, negated) => {
             a := lw.expr(elem);
             b := lw.expr(container);
             d := lw.temp(e.ty);
             lw.emit(.In(d, negated, a, b), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
         .Resume(k, v) => {
             a := lw.expr(k);
             b := lw.expr(v);
             lw.emit(.Resume(a, b), e.span);
-            return zero(e.ty)
+            zero(e.ty)
         }
         .Cancel(k) => {
             a := lw.expr(k);
             lw.emit(.Cancel(a), e.span);
-            return zero(e.ty)
+            zero(e.ty)
         }
-        .With(w) => return lw.with_expr(e, w),
+        .With(w) => lw.with_expr(e, w),
         .Write(w) => {
             sink: Sink = match w.sink {
                 .Perform(eff, op) => .Perform(eff, op),
@@ -278,15 +278,15 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
             if t? := w.table { table = lw.expr(t) }
             args := lw.exprs(w.args);
             lw.emit(.Write(sink, w.pieces, w.specs, args, table), e.span);
-            return zero(e.ty)
+            zero(e.ty)
         }
-        .Float(x) => return lw.float_value(e, x),
-        .Bool(b) => return .Word(e.ty, if b { 1 } else { 0 }),
+        .Float(x) => lw.float_value(e, x),
+        .Bool(b) => .Word(e.ty, if b => 1 else 0),
         .Null => {
             if w? := lw.word(e.ty, 0) { return w }
             d := lw.temp(e.ty);
             lw.emit(.Wrap(d, .None, null), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
         .Local(_) => .Upvar(_) => .Global(_) => .Const(_) => .Deref(_) => .Field(_) => .Index(_) => {
             // A scalar constant is its value, which the C compiler can fold, rather than
@@ -300,66 +300,66 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
             }
             p := lw.place(e) or return lw.escape(e);
             if s.layout(e.ty).size is 0 { return zero(e.ty) }
-            return lw.load(p, e.ty, e.span)
+            lw.load(p, e.ty, e.span)
         }
         .SliceLen(x) => {
             p := lw.operand_place(x) or return lw.escape(e);
-            return lw.load(project(p, .Field(1, lw.ptr_size())), e.ty, e.span)
+            lw.load(project(p, .Field(1, lw.ptr_size())), e.ty, e.span)
         }
         .SlicePtr(x) => {
             p := lw.operand_place(x) or return lw.escape(e);
-            return lw.load(project(p, .Field(0, 0)), e.ty, e.span)
+            lw.load(project(p, .Field(0, 0)), e.ty, e.span)
         }
         .AddrOf(x) => {
             p := lw.place(x) or return lw.escape(e);
             lw.mark_addressed(&p);
             d := lw.temp(e.ty);
             lw.emit(.AddrOf(d, p), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
         .FnRef(f) => {
             d := lw.temp(e.ty);
             lw.emit(.FnRef(d, f, s.tys.kind(e.ty) is .Fn(_)), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
         .Closure(f) => {
             d := lw.temp(e.ty);
             lw.emit(.Closure(d, f), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
         .HandlerRef(h) => {
             d := lw.temp(e.ty);
             lw.emit(.HandlerRef(d, h), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
         .Unary(op, x) => {
             a := lw.expr(x);
             d := lw.temp(e.ty);
             lw.emit(.Un(d, op, a), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
         .Binary(op, l, r) => {
             a := lw.expr(l);
             b := lw.expr(r);
             d := lw.temp(e.ty);
             lw.emit(.Bin(d, op, a, b), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
         .Eq(l, r, negated) => {
             a := lw.expr(l);
             b := lw.expr(r);
             d := lw.temp(e.ty);
             lw.emit(.Eq(d, negated, a, b), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
-        .Logic(is_and, l, r) => return lw.logic(e, is_and, l, r),
+        .Logic(is_and, l, r) => lw.logic(e, is_and, l, r),
         .Coerce(kind, x) => {
             if kind is .Unresolved { return lw.escape(e) }
             v := lw.expr(x);
             if kind is .FromNever { return zero(e.ty) }
             d := lw.temp(e.ty);
             lw.emit(.Coerce(d, kind, v), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
         .Builtin(op, args) => {
             match op {
@@ -380,7 +380,7 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
             }
             d := lw.temp(e.ty);
             lw.emit(.Builtin(d, op, vals), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
         .Call(callee, args) => {
             c: Callee = match callee {
@@ -396,30 +396,30 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
             }
             d := lw.temp(e.ty);
             lw.emit(.Call(d, c, vals), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
         .Aggregate(xs) => .Array(xs) => {
             vals := lw.exprs(xs);
             d := lw.temp(e.ty);
             lw.emit(.Aggregate(d, vals), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
         .Variant(v) => {
             payload: ?Value = null;
             if p? := v.payload { payload = lw.expr(p) }
             d := lw.temp(e.ty);
             lw.emit(.Variant(d, v.variant, payload), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
         .MakeErr(x) => {
             v := lw.expr(x);
             d := lw.temp(e.ty);
             lw.emit(.Wrap(d, .Err, v), e.span);
-            return .Temp(d)
+            .Temp(d)
         }
-        .Block(b) => return lw.block(b, e.ty),
-        .If(x) => return lw.if_expr(e, x),
-        .Loop(x) => return lw.loop_expr(e, x),
+        .Block(b) => lw.block(b, e.ty),
+        .If(x) => lw.if_expr(e, x),
+        .Loop(x) => lw.loop_expr(e, x),
         .Break(x) => {
             labels := lw.local_target(x.target) or {
                 v: ?Value = null;
@@ -436,7 +436,7 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
                 if r? := lw.result_of(tl) { lw.emit(.Store(local_place(r), val), e.span) }
             }
             lw.emit(.Br(labels.brk), e.span);
-            return zero(e.ty)
+            zero(e.ty)
         }
         .Continue(t) => {
             labels := lw.local_target(t) or {
@@ -444,25 +444,25 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
                 return zero(e.ty)
             };
             lw.emit(.Br(labels.cont), e.span);
-            return zero(e.ty)
+            zero(e.ty)
         }
         .Return(levels, x) => {
             v := lw.expr(x);
             if levels is not 0 {
-                val: ?Value = if s.layout(x.ty).size > 0 and not lw.diverges(x) { v } else { null };
+                val: ?Value = if s.layout(x.ty).size > 0 and not lw.diverges(x) => v else null;
                 lw.emit(.Exit(.Return(levels), val), e.span);
                 return zero(e.ty)
             }
             lw.emit(.Return(v), e.span);
-            return zero(e.ty)
+            zero(e.ty)
         }
         .Trap(x) => {
             v := lw.expr(x);
             lw.emit(.Trap(v), e.span);
-            return zero(e.ty)
+            zero(e.ty)
         }
-        .Match(scrutinee, arms) => return lw.match_expr(e, scrutinee, arms),
-        _ => return lw.escape(e),
+        .Match(scrutinee, arms) => lw.match_expr(e, scrutinee, arms),
+        _ => lw.escape(e),
     }
 }
 
@@ -470,7 +470,7 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
 exprs :: fn(lw: ^Lw, xs: []Expr) -> []Value needs Alloc {
     out := list(Value);
     for i in 0..xs.len { out.push(lw.expr(&xs[i])) }
-    return out.items
+    out.items
 }
 
 /// `@assert(cond)` or `@assert(cond, msg)`: in Debug builds, the message is computed and
@@ -532,7 +532,7 @@ get :: fn(lw: ^Lw, e: ^Expr, op: tir.Builtin, args: []Expr) -> Value needs Alloc
     ok := lw.temp(s.tys.bool_ty());
     lw.emit(.Bin(ok, .Lt, i, len), e.span);
     found := lw.region(fn() {
-        at: Place = if p? := ptr { Place(base: .Deref(p), proj: one(.Step(i, esz))) } else { project(seq, .Elem(i, esz)) };
+        at: Place = if p? := ptr => Place(base: .Deref(p), proj: one(.Step(i, esz))) else project(seq, .Elem(i, esz));
         v: Value = .Zero(elem);
         if op is .GetPtr {
             d := lw.temp(inner);
@@ -555,7 +555,7 @@ get :: fn(lw: ^Lw, e: ^Expr, op: tir.Builtin, args: []Expr) -> Value needs Alloc
         lw.emit(.Store(local_place(res), .Temp(w)), e.span)
     });
     lw.emit(.If(.Temp(ok), found, missing), e.span);
-    return lw.load(local_place(res), e.ty, e.span)
+    lw.load(local_place(res), e.ty, e.span)
 }
 
 ptr_size :: fn(lw: ^Lw) -> u64 needs Alloc => lw.s.layout(lw.s.tys.usize_ty()).size
@@ -568,13 +568,13 @@ logic :: fn(lw: ^Lw, e: ^Expr, is_and: bool, l, r: ^Expr) -> Value needs Alloc {
         b := lw.expr(r);
         lw.emit(.Store(local_place(res), b), r.span)
     });
-    decided := lw.region(fn() { lw.emit(.Store(local_place(res), .Word(e.ty, if is_and { 0 } else { 1 })), e.span) });
+    decided := lw.region(fn() { lw.emit(.Store(local_place(res), .Word(e.ty, if is_and => 0 else 1)), e.span) });
     if is_and {
         lw.emit(.If(a, rest, decided), e.span)
     } else {
         lw.emit(.If(a, decided, rest), e.span)
     }
-    return lw.load(local_place(res), e.ty, e.span)
+    lw.load(local_place(res), e.ty, e.span)
 }
 
 // ---------------------------------------------------------------------------------
@@ -586,23 +586,23 @@ logic :: fn(lw: ^Lw, e: ^Expr, is_and: bool, l, r: ^Expr) -> Value needs Alloc {
 place :: fn(lw: ^Lw, e: ^Expr) -> ?Place needs Alloc {
     s := lw.s;
     match e.kind {
-        .Local(l) => return local_place(l),
-        .Upvar(levels, l) => return Place(base: .Upvar(levels, l)),
-        .Global(_, decl) => return Place(base: .Global(decl)),
-        .Const(name, span) => return Place(base: .Const(name, span, e.ty)),
+        .Local(l) => local_place(l),
+        .Upvar(levels, l) => Place(base: .Upvar(levels, l)),
+        .Global(_, decl) => Place(base: .Global(decl)),
+        .Const(name, span) => Place(base: .Const(name, span, e.ty)),
         .Deref(x) => {
             p := lw.expr(x);
-            return Place(base: .Deref(lw.in_temp(p, x.ty, x.span)))
+            Place(base: .Deref(lw.in_temp(p, x.ty, x.span)))
         }
         .Field(base, index) => {
             if lw.is_bits(base.ty) { return null }
             p := lw.operand_place(base) or return null;
             offs := s.layout(base.ty).offsets;
-            off: u64 = if usize(index) < offs.len { offs[index] } else { 0 };
-            return project(p, .Field(index, off))
+            off: u64 = if usize(index) < offs.len => offs[index] else 0;
+            project(p, .Field(index, off))
         }
-        .Index(base, index, checked) => return lw.index_place(e, base, index, checked),
-        _ => return null,
+        .Index(base, index, checked) => lw.index_place(e, base, index, checked),
+        _ => null,
     }
 }
 
@@ -613,7 +613,7 @@ operand_place :: fn(lw: ^Lw, e: ^Expr) -> ?Place needs Alloc {
     v := lw.expr(e);
     l := lw.synthetic(e.ty);
     lw.emit(.Store(local_place(l), v), e.span);
-    return local_place(l)
+    local_place(l)
 }
 
 /// Whether `e` denotes a place (§7.2) rather than a value.
@@ -627,14 +627,14 @@ is_place_expr :: fn(s: ^Sema, e: ^const Expr) -> bool => match e.kind {
 /// Whether `e` is a field of a `#bits` struct (a place without a byte address).
 bits_field :: fn(lw: ^Lw, e: ^const Expr) -> bool {
     .Field(base, _) := e.kind else return false;
-    return lw.is_bits(base.ty)
+    lw.is_bits(base.ty)
 }
 
 /// Whether `t` is a `#bits` struct, whose fields are not at byte offsets.
 is_bits :: fn(lw: ^Lw, t: Ty) -> bool {
     .Adt(id, _) := lw.s.tys.kind(t) else return false;
     .Struct(def) := lw.s.adts[id].kind else return false;
-    return def.bits is not null
+    def.bits is not null
 }
 
 /// The element `base[index]` of an array, slice, many-pointer or pointer to an array.
@@ -647,7 +647,7 @@ index_place :: fn(lw: ^Lw, e: ^Expr, base, index: ^Expr, checked: bool) -> ?Plac
             p := lw.operand_place(base) or return null;
             i := lw.expr(index);
             if checked { lw.check_bounds(i, .Word(usize_ty, len), e.span) }
-            return project(p, .Elem(i, esz))
+            project(p, .Elem(i, esz))
         }
         .Slice(is_const, elem) => {
             p := lw.operand_place(base) or return null;
@@ -656,21 +656,21 @@ index_place :: fn(lw: ^Lw, e: ^Expr, base, index: ^Expr, checked: bool) -> ?Plac
             i := lw.expr(index);
             if checked { lw.check_bounds(i, len, e.span) }
             .Temp(t) := ptr else return null;
-            return Place(base: .Deref(t), proj: one(.Step(i, esz)))
+            Place(base: .Deref(t), proj: one(.Step(i, esz)))
         }
         .ManyPtr(_, _) => {
             ptr := lw.expr(base);
             i := lw.expr(index);
-            return Place(base: .Deref(lw.in_temp(ptr, base.ty, base.span)), proj: one(.Step(i, esz)))
+            Place(base: .Deref(lw.in_temp(ptr, base.ty, base.span)), proj: one(.Step(i, esz)))
         }
         .Ptr(_, pointee) => {
             .Array(len, _, _) := s.tys.kind(pointee) else return null;
             ptr := lw.expr(base);
             i := lw.expr(index);
             if checked { lw.check_bounds(i, .Word(usize_ty, len), e.span) }
-            return Place(base: .Deref(lw.in_temp(ptr, base.ty, base.span)), proj: one(.Elem(i, esz)))
+            Place(base: .Deref(lw.in_temp(ptr, base.ty, base.span)), proj: one(.Elem(i, esz)))
         }
-        _ => return null,
+        _ => null,
     }
 }
 
@@ -682,7 +682,7 @@ check_bounds :: fn(lw: ^Lw, index, len: Value, span: source.Span) needs Alloc {
 one :: fn(x: Proj) -> []Proj needs Alloc {
     l := list(Proj);
     l.push(x);
-    return l.items
+    l.items
 }
 
 /// Marks the local at the root of `p` as addressed, if `p` is in a local of this

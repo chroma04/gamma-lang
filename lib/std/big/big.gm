@@ -88,14 +88,14 @@ pub from_i128 :: fn(x: i128) -> Int needs Alloc {
     z := new();
     set_magnitude(&z, x.unsigned_abs());
     z.negative = x < 0;
-    return z
+    z
 }
 
 /// `x` as an `Int`.
 pub from_u128 :: fn(x: u128) -> Int needs Alloc {
     z := new();
     set_magnitude(&z, x);
-    return z
+    z
 }
 
 set_magnitude :: fn(z: ^Int, m: u128) needs Alloc {
@@ -105,15 +105,14 @@ set_magnitude :: fn(z: ^Int, m: u128) needs Alloc {
         z.limbs.push(v.wrap(u64));
         v >>= 64
     }
-    z.negative = false;
-    return
+    z.negative = false
 }
 
 /// A copy of `a`, with memory from the same allocator.
 pub clone :: fn(a: Int) -> Int needs Alloc {
     l := empty(a.limbs.allocator());
     l.extend(a.limbs.items);
-    return Int(negative: a.negative, limbs: l)
+    Int(negative: a.negative, limbs: l)
 }
 
 /// Releases the memory of `z`, which is zero afterwards.
@@ -129,16 +128,14 @@ pub set :: fn(z: ^Int, b: Int) needs Alloc {
     z.limbs.reserve(b.limbs.len.max(z.limbs.len) - z.limbs.len);
     z.limbs.clear();
     z.limbs.extend(b.limbs.items);
-    z.negative = b.negative;
-    return
+    z.negative = b.negative
 }
 
 /// Makes `z` equal to `x`.
 pub set_i64 :: fn(z: ^Int, x: i64) needs Alloc {
     z.limbs.reserve(2);
     set_magnitude(z, u128(x.unsigned_abs()));
-    z.negative = x < 0;
-    return
+    z.negative = x < 0
 }
 
 // ---------------------------------------------------------------------------------
@@ -148,7 +145,7 @@ pub set_i64 :: fn(z: ^Int, x: i64) needs Alloc {
 /// -1, 0 or 1 as `a` is negative, zero or positive.
 pub sign :: fn(a: Int) -> i32 {
     if a.limbs.len is 0 { return 0 }
-    return if a.negative { -1 } else { 1 }
+    if a.negative => -1 else 1
 }
 
 /// Whether `a` is zero.
@@ -158,30 +155,30 @@ pub is_zero :: fn(a: Int) -> bool => a.limbs.len is 0
 pub is_even :: fn(a: Int) -> bool => a.limbs.len is 0 or a.limbs[0] & 1 is 0
 
 mag_cmp :: fn(a, b: []const u64) -> i32 {
-    if a.len is not b.len { return if a.len < b.len { -1 } else { 1 } }
+    if a.len is not b.len { return if a.len < b.len => -1 else 1 }
     i := a.len;
     while i > 0 {
         i -= 1;
-        if a[i] is not b[i] { return if a[i] < b[i] { -1 } else { 1 } }
+        if a[i] is not b[i] { return if a[i] < b[i] => -1 else 1 }
     }
-    return 0
+    0
 }
 
 /// -1, 0 or 1 as `a` is less than, equal to or greater than `b`.
 pub compare :: fn(a, b: Int) -> i32 {
-    if a.negative is not b.negative { return if a.negative { -1 } else { 1 } }
+    if a.negative is not b.negative { return if a.negative => -1 else 1 }
     c := mag_cmp(a.limbs.items, b.limbs.items);
-    return if a.negative { -c } else { c }
+    if a.negative => -c else c
 }
 
 /// -1, 0 or 1 as `a` is less than, equal to or greater than `x`.
 pub compare_i64 :: fn(a: Int, x: i64) -> i32 {
     m := x.unsigned_abs();
     limbs := [1]u64(m);
-    n: usize = if m > 0 { 1 } else { 0 };
-    if a.negative is not (x < 0) { return if a.negative { -1 } else { 1 } }
+    n: usize = if m > 0 => 1 else 0;
+    if a.negative is not (x < 0) { return if a.negative => -1 else 1 }
     c := mag_cmp(a.limbs.items, limbs[0..n]);
-    return if a.negative { -c } else { c }
+    if a.negative => -c else c
 }
 
 /// Whether `a` and `b` are equal.
@@ -191,29 +188,27 @@ pub equal :: fn(a, b: Int) -> bool => compare(a, b) is 0
 pub bit_len :: fn(a: Int) -> usize {
     n := a.limbs.len;
     if n is 0 { return 0 }
-    return n * 64 - usize(@clz(a.limbs[n - 1]))
+    n * 64 - usize(@clz(a.limbs[n - 1]))
 }
 
 // The magnitude, if it fits in 128 bits.
-low128 :: fn(a: Int) -> ?u128 {
-    return match a.limbs.len {
-        0 => 0,
-        1 => u128(a.limbs[0]),
-        2 => (u128(a.limbs[1]) << 64) | u128(a.limbs[0]),
-        _ => null,
-    }
+low128 :: fn(a: Int) -> ?u128 => match a.limbs.len {
+    0 => 0,
+    1 => u128(a.limbs[0]),
+    2 => (u128(a.limbs[1]) << 64) | u128(a.limbs[0]),
+    _ => null,
 }
 
 /// `a` as an `i64`, or `null` if it does not fit.
 pub to_i64 :: fn(a: Int) -> ?i64 {
     v := to_i128(a) or return null;
-    return v.checked(i64)
+    v.checked(i64)
 }
 
 /// `a` as a `u64`, or `null` if it is negative or does not fit.
 pub to_u64 :: fn(a: Int) -> ?u64 {
     v := to_u128(a) or return null;
-    return v.checked(u64)
+    v.checked(u64)
 }
 
 /// `a` as an `i128`, or `null` if it does not fit.
@@ -223,13 +218,13 @@ pub to_i128 :: fn(a: Int) -> ?i128 {
         if m > u128(1) << 127 { return null }
         return (0 -% m).bits(i128)
     }
-    return m.checked(i128)
+    m.checked(i128)
 }
 
 /// `a` as a `u128`, or `null` if it is negative or does not fit.
 pub to_u128 :: fn(a: Int) -> ?u128 {
     if a.negative { return null }
-    return low128(a)
+    low128(a)
 }
 
 /// The low 128 bits of `a` in two's complement, as `.wrap(u128)` gives those of a built-in
@@ -239,7 +234,7 @@ pub wrap_u128 :: fn(a: Int) -> u128 {
     v: u128 = 0;
     if l.len > 0 { v = u128(l[0]) }
     if l.len > 1 { v |= u128(l[1]) << 64 }
-    return if a.negative { 0 -% v } else { v }
+    if a.negative => 0 -% v else v
 }
 
 /// The `f64` nearest to `a` (ties to even); infinite beyond the range of `f64`.
@@ -257,7 +252,7 @@ pub to_f64 :: fn(a: Int) -> f64 {
         limb := shift / 64;
         off := (shift % 64).wrap(u32);
         l := a.limbs.items;
-        word :: fn(i: usize) -> u128 => if i < l.len { u128(l[i]) } else { 0 };
+        word :: fn(i: usize) -> u128 => if i < l.len => u128(l[i]) else 0;
         wide := (word(limb + 1) << 64) | word(limb);
         top = (wide >> off).wrap(u64);
         sticky := (wide & ((u128(1) << off) - 1)) is not 0;
@@ -266,9 +261,9 @@ pub to_f64 :: fn(a: Int) -> f64 {
         }
         if sticky { top |= 1 }
     }
-    if shift > 2000 { return if a.negative { -math.inf } else { math.inf } }
+    if shift > 2000 { return if a.negative => -math.inf else math.inf }
     x := math.ldexp(top.to(f64), shift.wrap(i32));
-    return if a.negative { -x } else { x }
+    if a.negative => -x else x
 }
 
 // ---------------------------------------------------------------------------------
@@ -296,7 +291,6 @@ mag_add :: fn(z: ^Int, b: []const u64) needs Alloc {
         i += 1
     }
     if carry > 0 { z.limbs.push(carry.wrap(u64)) }
-    return
 }
 
 // |z| -= b, where |z| >= b.
@@ -328,7 +322,6 @@ mag_rsub :: fn(z: ^Int, b: []const u64) needs Alloc {
         l[i] = d.wrap(u64);
         borrow = d >> 127
     }
-    return
 }
 
 // z += (negative ? -1 : 1) * b.
@@ -350,8 +343,7 @@ add_signed :: fn(z: ^Int, negative: bool, b: []const u64) needs Alloc {
         mag_rsub(z, b);
         z.negative = negative
     }
-    norm(z);
-    return
+    norm(z)
 }
 
 /// Makes `z` the sum `z + b`.
@@ -364,16 +356,16 @@ pub sub :: fn(z: ^Int, b: Int) needs Alloc => add_signed(z, not b.negative, b.li
 pub add_i64 :: fn(z: ^Int, x: i64) needs Alloc {
     m := x.unsigned_abs();
     limbs := [1]u64(m);
-    n: usize = if m > 0 { 1 } else { 0 };
-    return add_signed(z, x < 0, limbs[0..n])
+    n: usize = if m > 0 => 1 else 0;
+    add_signed(z, x < 0, limbs[0..n])
 }
 
 /// Makes `z` the difference `z - x`.
 pub sub_i64 :: fn(z: ^Int, x: i64) needs Alloc {
     m := x.unsigned_abs();
     limbs := [1]u64(m);
-    n: usize = if m > 0 { 1 } else { 0 };
-    return add_signed(z, x >= 0, limbs[0..n])
+    n: usize = if m > 0 => 1 else 0;
+    add_signed(z, x >= 0, limbs[0..n])
 }
 
 /// Makes `z` its negation `-z`.
@@ -407,8 +399,7 @@ pub shl :: fn(z: ^Int, n: usize) needs Alloc {
         l[i + whole] = x <<% bits
     }
     for k in 0..whole { l[k] = 0 }
-    norm(z);
-    return
+    norm(z)
 }
 
 /// Makes `z` the quotient `z / 2^n`, rounded toward negative infinity (as `>>` on a
@@ -444,7 +435,6 @@ pub shr :: fn(z: ^Int, n: usize) needs Alloc {
         mag_add(z, one[..]);
         z.negative = negative
     }
-    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -488,7 +478,7 @@ bitwise :: fn(z: ^Int, op: BitOp, b: Int) needs Alloc {
             x = t.wrap(u64);
             zc = t >> 64
         }
-        y: u64 = if i < bl.len { bl[i] } else { 0 };
+        y: u64 = if i < bl.len => bl[i] else 0;
         if bn {
             t := u128(~y) + bc;
             y = t.wrap(u64);
@@ -507,8 +497,7 @@ bitwise :: fn(z: ^Int, op: BitOp, b: Int) needs Alloc {
         l[i] = r
     }
     z.negative = negative;
-    norm(z);
-    return
+    norm(z)
 }
 
 /// Makes `z` the bitwise and `z & b`. Like every bitwise operation of this module, it
@@ -526,6 +515,5 @@ pub bit_xor :: fn(z: ^Int, b: Int) needs Alloc => bitwise(z, .Xor, b)
 /// Makes `z` its bitwise complement `~z`, which is `-z - 1`.
 pub bit_not :: fn(z: ^Int) needs Alloc {
     neg(z);
-    add_i64(z, -1);
-    return
+    add_i64(z, -1)
 }

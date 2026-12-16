@@ -120,7 +120,7 @@ pub position :: fn(text: string, offset: usize) -> Position {
             start = i + 1
         }
     }
-    return Position(line: line, column: end - start + 1)
+    Position(line: line, column: end - start + 1)
 }
 
 // ---------------------------------------------------------------------------------
@@ -129,26 +129,22 @@ pub position :: fn(text: string, offset: usize) -> Position {
 
 /// The value of member `key` of an object, or `null` if `v` is not an object or has no such
 /// member. With duplicate keys, the last one.
-pub get :: fn(v: Value, key: string) -> ?Value {
-    match v {
-        .Object(members) => {
-            i := members.len;
-            while i > 0 {
-                i -= 1;
-                if members[i].key is key { return members[i].value }
-            }
-            return null
+pub get :: fn(v: Value, key: string) -> ?Value => match v {
+    .Object(members) => {
+        i := members.len;
+        while i > 0 {
+            i -= 1;
+            if members[i].key is key { return members[i].value }
         }
-        _ => return null,
+        null
     }
+    _ => null,
 }
 
 /// The element `i` of an array, or `null` if `v` is not an array or `i` is out of range.
-pub at :: fn(v: Value, i: usize) -> ?Value {
-    match v {
-        .Array(items) => return items.get(i),
-        _ => return null,
-    }
+pub at :: fn(v: Value, i: usize) -> ?Value => match v {
+    .Array(items) => items.get(i),
+    _ => null,
 }
 
 /// Releases the document's memory. The root and everything reached from it are invalid

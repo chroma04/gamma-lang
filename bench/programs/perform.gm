@@ -16,7 +16,7 @@ work :: fn(n: i64) -> i64 needs Counter {
     for i in 0..n {
         s = Counter.bump(i)
     }
-    return s
+    s
 }
 
 main :: fn() needs Out {

@@ -6,14 +6,14 @@ count_to :: fn(n: u32) needs Yield(u32) { for i in 1..=n { yield(i) } }
 total :: fn(T: type, src: fn() needs Yield(u32)) -> u32 {
     t: u32 = 0;
     for x in src() { t += x }
-    return t
+    t
 }
 Log :: effect { note: fn(n: u32) }
 tally :: fn(T: type, xs: []const T) -> u32 {
     count: u32 = 0;
     h :: handler Log { note(n) => { count += n } };
-    with h { for x in xs { Log.note(1) } }
-    return count
+    with h { for _ in xs { Log.note(1) } }
+    count
 }
 main :: fn() needs Out {
     xs := [3]u32(1, 2, 3);

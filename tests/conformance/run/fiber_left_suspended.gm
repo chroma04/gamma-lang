@@ -9,7 +9,7 @@ main :: fn() needs Out {
     with (handler Gen {
         emit(x, k) => {
             // Copying `k` leaves the check to run time (§14.2).
-            kept := k;
+            _ = k;
             print("emit {}\n", x);
             break
         }

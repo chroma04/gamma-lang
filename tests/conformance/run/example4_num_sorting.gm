@@ -106,12 +106,12 @@ is_sorted :: fn(T: type, xs: []const T) -> bool where Ord(T) {
     for i in 1..xs.len {
         if xs[i] < xs[i - 1] { return false }
     }
-    return true
+    true
 }
 
 next_rand :: fn(state: ^u64) -> u64 {
     state^ = state^ *% 6364136223846793005 +% 1442695040888963407;
-    return state^ >> 33
+    state^ >> 33
 }
 
 fill_random :: fn(xs: []i32, seed: u64) {
@@ -123,10 +123,10 @@ fill_random :: fn(xs: []i32, seed: u64) {
 
 checksum :: fn(xs: []const i32) -> i64 {
     acc: i64 = 0;
-    for i, x in enumerate(xs) {
+    for _, x in enumerate(xs) {
         acc = (acc *% 31 +% i64(x)) % 1_000_000_007
     }
-    return acc
+    acc
 }
 
 N :: 4000

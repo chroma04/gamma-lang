@@ -12,13 +12,12 @@ time :: import "std/time"
 echo :: fn(req: http.Request, res: ^http.Response) needs Alloc {
     if req.path is "/missing" {
         res.status = 404;
-        return ()
+        return
     }
     if req.path is "/fail" { Alloc.exhausted(1 << 20, 1) } // as if out of memory
     if req.path is "/json" { res.add_header("Content-Type", "application/json") }
     res.add_header("X-Method", req.method);
-    res.body.write("{} {} query={} host={} body={:q}", req.method, req.path, req.query, req.headers.find("host"), string(req.body));
-    return ()
+    res.body.write("{} {} query={} host={} body={:q}", req.method, req.path, req.query, req.headers.find("host"), string(req.body))
 }
 
 // Sends a request through a fresh connection and serves it; the client's socket.
@@ -33,7 +32,7 @@ roundtrip :: fn(method, target: string, headers: []const http.Header, body: stri
     try http.send_request(c, method, u, headers, body);
     s := l.accept() or e => return !.Io(e);
     _ = http.handle_connection(s, echo);
-    return http.read_reply(c, method)
+    http.read_reply(c, method)
 }
 
 // Sends raw bytes as a request and returns the raw answer.
@@ -52,7 +51,6 @@ raw :: fn(request: string, out: ^List(u8)) -> http.Error!() needs Alloc + Net + 
         if n is 0 { break }
         out.extend(buf[0..n])
     }
-    return ()
 }
 
 // Plays a server that answers with `reply`, and reads it with the client.
@@ -65,7 +63,7 @@ canned :: fn(reply, method: string) -> http.Error!http.Reply needs Alloc + Net {
     s := l.accept() or e => return !.Io(e);
     net.send_all(s, reply) or e => return !.Io(e);
     Net.close(s);
-    return http.read_reply(c, method)
+    http.read_reply(c, method)
 }
 
 test "a request and its reply" {

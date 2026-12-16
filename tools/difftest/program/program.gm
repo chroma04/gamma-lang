@@ -33,7 +33,7 @@ pub program :: fn(seed: u64) -> string needs Alloc {
     er := rng.new(seed ~ 0x656E_756D_7300_0003);
     feat.enums = er.chance(45);
     dk_t := pick_int(&er);
-    dk_base := er.below(21).to(i64) - if dk_t.signed { er.below(9).to(i64) } else { 0 };
+    dk_base := er.below(21).to(i64) - if dk_t.signed => er.below(9).to(i64) else 0;
     // And so has the `control` area, which also shapes its declarations with it.
     cr := rng.new(seed ~ 0x636F_6E74_726F_0004);
     feat.control = cr.chance(45);
@@ -94,13 +94,13 @@ pub program :: fn(seed: u64) -> string needs Alloc {
     out.extend("\n");
     // Constructors of results: the variant follows the first argument.
     for i in 0..10 {
-        t := if i < 8 { INTS[i] } else { WIDE[i - 8] };
+        t := if i < 8 => INTS[i] else WIDE[i - 8];
         bad := g.conv(U8, er_bad, "k");
         n := t.it_name();
         out.write("mk_{} :: fn(k: u8, v: {}) -> Er!{} {{\n    if k % 4 is 0 {{ return !.Worse }}\n    if k % 4 is 1 {{ return !.Bad({}) }}\n    return v;\n}}\n", n, n, n, bad)
     }
     for i in 0..10 {
-        t := if i < 8 { INTS[i] } else { WIDE[i - 8] };
+        t := if i < 8 => INTS[i] else WIDE[i - 8];
         n := t.it_name();
         out.write("sum_{} :: fn(xs: []const {}) -> {} {{\n    total: {} = 0;\n    for x in xs {{ total +%= x }}\n    return total;\n}}\n", n, n, n, n)
     }
@@ -116,5 +116,5 @@ pub program :: fn(seed: u64) -> string needs Alloc {
     }
     out.extend(g.fiber_decls());
     out.extend(g.main_fn());
-    return out.items
+    out.items
 }

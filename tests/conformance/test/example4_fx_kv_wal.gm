@@ -20,7 +20,7 @@ key_of :: fn(s: string) -> KvError!Key {
     if s.len > KEY_MAX { return !.KeyTooLong }
     k := Key(bytes: [KEY_MAX]u8(..0), len: s.len);
     for i in 0..s.len { k.bytes[i] = s[i] }
-    return k
+    k
 }
 
 Entry :: struct {
@@ -50,13 +50,13 @@ mem_put :: fn(s: ^MemKv, key: string, val: i64) -> KvError!() needs Alloc {
 
 mem_get :: fn(s: ^MemKv, key: string) -> ?i64 {
     k := key_of(key) or return null;
-    return s.m.get(k)
+    s.m.get(k)
 }
 
 mem_del :: fn(s: ^MemKv, key: string) -> KvError!bool {
     k := try key_of(key);
     if s.m.remove(k) is null { return false }
-    return true
+    true
 }
 
 handler Kv for ^MemKv needs Alloc {
@@ -78,9 +78,9 @@ sorted_entries :: fn(s: ^MemKv) -> KvError!List(Entry) needs Alloc {
         for i in 0..n {
             if a.key.bytes[i] is not b.key.bytes[i] { return a.key.bytes[i] < b.key.bytes[i] }
         }
-        return a.key.len < b.key.len
+        a.key.len < b.key.len
     });
-    return l
+    l
 }
 
 // "a=1 b=2" for the whole store, in key order.
@@ -88,11 +88,11 @@ describe :: fn(s: ^MemKv, out: []u8) -> string needs Alloc {
     b := str.builder(out);
     l := sorted_entries(s) or return "?";
     defer l.deinit();
-    for e in l.items {
+    for e in l {
         if b.len() > 0 { b.push(" ") }
         b.write("{}={}", e.key.bytes[0..e.key.len], e.val)
     }
-    return b.str()
+    b.str()
 }
 
 // ---- The file-backed handler ----------------------------------------------------
@@ -100,7 +100,7 @@ describe :: fn(s: ^MemKv, out: []u8) -> string needs Alloc {
 checksum :: fn(s: string) -> u32 {
     h: u32 = 2166136261;
     for c in bytes(s) { h = (h ~ u32(c)) *% 16777619 }
-    return h
+    h
 }
 
 // Appends "<body> #<checksum>\n" to `path`.
@@ -194,13 +194,13 @@ replay :: fn(mem: ^MemKv, data: string, rep: ^Report) -> KvError!() needs Alloc 
 // The contents of a file, which the caller frees.
 read_whole :: fn(path: string) -> KvError![]u8 needs Fs + Alloc {
     data := fs.read_all(path) or e => return !.Io(e);
-    return data
+    data
 }
 
 // Like read_whole, but a missing file is `null`.
 slurp :: fn(path: string) -> KvError!?[]u8 needs Fs + Alloc {
     if not fs.exists(path) { return null }
-    return try read_whole(path)
+    try read_whole(path)
 }
 
 // Opens the database: snapshot first, then the log; a damaged log tail is cut off.
@@ -220,7 +220,7 @@ recover :: fn(rep: ^Report) -> KvError!DiskKv needs Fs + Alloc {
     }
     rep.applied += snap_rep.applied;
     db.records = rep.applied - snap_rep.applied;
-    return db
+    db
 }
 
 CrashPoint :: enum { Never, AfterTmp, AfterRename }
@@ -230,7 +230,7 @@ compact :: fn(db: ^DiskKv, crash: CrashPoint) -> KvError!bool needs Fs + Alloc {
     l := try sorted_entries(&db.mem);
     defer l.deinit();
     try fs.write_all(SNAP_TMP, "");
-    for e in l.items {
+    for e in l {
         buf: [96]u8 = ---;
         b := str.builder(buf[..]);
         b.write("SET {} {}", e.key.bytes[0..e.key.len], e.val);
@@ -241,7 +241,7 @@ compact :: fn(db: ^DiskKv, crash: CrashPoint) -> KvError!bool needs Fs + Alloc {
     if crash is .AfterRename { return false }
     try fs.write_all(WAL, "");
     db.records = 0;
-    return true
+    true
 }
 
 // ---- A workload that works with any Kv handler -----------------------------------
@@ -257,7 +257,7 @@ workload :: fn() -> KvError!u32 needs Kv {
     sum: u32 = 0;
     if v? := Kv.get("apple") { sum += v.to(u32) }
     if v? := Kv.get("fig") { sum += v.to(u32) }
-    return sum + Kv.size().to(u32)
+    sum + Kv.size().to(u32)
 }
 
 fresh :: fn() -> DiskKv needs Alloc => DiskKv(mem: mem_new())

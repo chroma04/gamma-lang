@@ -32,7 +32,7 @@ main :: fn() needs Out {
     print("{}\n", v);
     // A capture's body stops at `;` (§7.3): the element after it is the next one.
     total := 0;
-    total += parse("x") or e => -1; total += 10;
+    total += parse("x") or -1; total += 10;
     print("{}\n", total);
     // `or` on a `?bool` is a fallback giving a `bool` (§7.8).
     maybe: ?bool = null;

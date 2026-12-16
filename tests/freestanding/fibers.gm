@@ -10,7 +10,7 @@ Ask :: effect {
 quiz :: fn() -> u32 needs Ask {
     a := Ask.ask(1);
     b := Ask.ask(2);
-    return a + b
+    a + b
 }
 
 STACK_SIZE :: 16384
@@ -31,5 +31,5 @@ run_fibers :: fn() -> i32 needs Sys {
         quiz()
     };
     hw.put(total.to(i32));
-    return total.to(i32) * 2
+    total.to(i32) * 2
 }

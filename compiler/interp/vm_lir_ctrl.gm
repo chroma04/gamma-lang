@@ -8,9 +8,9 @@
 lc_tir_loop :: fn(c: ^const Lc, l: u32, at_cont: bool) -> ?lir.LoopLabels {
     for x in c.f.loops {
         if x.brk is x.cont { continue }
-        if (if at_cont { x.cont } else { x.brk }) is l { return x }
+        if (if at_cont => x.cont else x.brk) is l { return x }
     }
-    return null
+    null
 }
 
 /// Block `l`: its `defer`s run when it is left. The block a TIR loop's `break` leaves is
@@ -142,7 +142,7 @@ lc_br_needs :: fn(c: ^const Lc, l: u32) -> bool {
         if s.label is l { return false }
         if s.defers is not NO_REG or s.cx is not NO_REG { return true }
     }
-    return true
+    true
 }
 
 /// `Br(l)`: runs the `defer`s of the blocks it leaves and uninstalls the handlers of the
@@ -168,7 +168,7 @@ lc_br :: fn(c: ^Lc, l: u32, span: source.Span) needs Alloc {
     }
     for x in c.f.loops {
         if x.brk is l or x.cont is l {
-            kind: lir.Exit = if x.brk is l { .Break(.Label(0, x.label)) } else { .Continue(.Label(0, x.label)) };
+            kind: lir.Exit = if x.brk is l => .Break(.Label(0, x.label)) else .Continue(.Label(0, x.label));
             c.lc_emit(.Exit(new(ExitIns(kind: kind, v: null, ty: c.m.s.tys.unit(), span: span))));
             return
         }
@@ -228,7 +228,7 @@ lc_slice_access :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, idx, len: lir.V
     c.pos += 1;
     match nx.op {
         .Load(d, _) => {
-            after: ?^const lir.Inst = if i + 2 < insts.len { &insts[i + 2] } else { null };
+            after: ?^const lir.Inst = if i + 2 < insts.len => &insts[i + 2] else null;
             r := c.lc_target(d, after);
             c.lc_emit(.SliceLd(r.reg, rp, rl, ri, esz, size.to(u32), align, n));
             c.lc_die(q);
@@ -244,7 +244,7 @@ lc_slice_access :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, idx, len: lir.V
         }
         _ => {}
     }
-    return 2
+    2
 }
 
 /// Where the value written to temporary `d` goes: straight into a local's register when
@@ -263,7 +263,7 @@ lc_target :: fn(c: ^Lc, d: u32, next: ?^const lir.Inst) -> struct { reg: u32, sk
             }
         }
     }
-    return (reg: c.lc_def(d), skip: false)
+    (reg: c.lc_def(d), skip: false)
 }
 
 /// Whether temporary `d` is read only by the next instruction, a branch on it (one that
@@ -272,9 +272,9 @@ lc_fuses :: fn(c: ^const Lc, d: u32, next: ?^const lir.Inst) -> bool {
     if c.an.uses[d] is not 1 { return false }
     nx := next or return false;
     match nx.op {
-        .BrIf(.Temp(t), _, l) => return t is d and not c.lc_br_needs(l),
-        .If(.Temp(t), _, _) => return t is d,
-        _ => return false,
+        .BrIf(.Temp(t), _, l) => t is d and not c.lc_br_needs(l),
+        .If(.Temp(t), _, _) => t is d,
+        _ => false,
     }
 }
 
@@ -282,7 +282,7 @@ lc_fuses :: fn(c: ^const Lc, d: u32, next: ?^const lir.Inst) -> bool {
 /// floats, where neither may hold).
 negate_cmp :: fn(op: tir.BinOp, how: WordCmp) -> ?tir.BinOp {
     if how in (.F32, .F64) { return null }
-    return match op {
+    match op {
         .Lt => .Ge,
         .Le => .Gt,
         .Gt => .Le,
@@ -318,7 +318,7 @@ lc_branch_eq :: fn(c: ^Lc, nx: ^const lir.Inst, how: WordCmp, negated: bool, a, 
     match nx.op {
         .BrIf(_, bneg, l) => {
             // Leave when the value is false (`bneg`): when equal is `negated`.
-            jneg := if bneg { negated } else { not negated };
+            jneg := if bneg => negated else not negated;
             c.pending.push((ins: c.lc_jump(.JEq(how, jneg, a, b, 0)), label: l))
         }
         .If(_, then, else_) => c.lc_if_body(c.lc_jump(.JEq(how, negated, a, b, 0)), then, else_),

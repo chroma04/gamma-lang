@@ -3,7 +3,7 @@
 // is not known.
 first_past_end :: fn(xs: []const i32) -> usize {
     s := xs[1..];
-    return s.len
+    s.len
 }
 
 main :: fn() needs Out {

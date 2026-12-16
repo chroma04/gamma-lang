@@ -27,7 +27,7 @@ first_even :: fn(xs: []const i32) -> ?i32 {
     for x in xs {
         if x % 2 is 0 { return x }       // an i32 becomes a present ?i32
     }
-    return null
+    null
 }
 ```
 
@@ -80,9 +80,7 @@ In a binding condition the pattern says what is tested: `v? := x` matches a pres
 ```gamma
 Server :: struct { port: ?u16 }
 
-port_of :: fn(servers: []const Server, i: usize) -> u16 {
-    return (servers.get(i) and s => s.port) or 8080
-}
+port_of :: fn(servers: []const Server, i: usize) -> u16 => (servers.get(i) and s => s.port) or 8080
 
 main :: fn() needs Out {
     servers := [2]Server(Server(port: 80), Server(port: null));
@@ -118,7 +116,7 @@ Several operations produce an optional so that "did it work" is a value rather t
 ```gamma
 scaled :: fn(xs: []const u16, i: usize, k: u16) -> u16 {
     x := xs.get(i) or return 0;
-    return x *? k or 65535         // saturate to the maximum on overflow
+    x *? k or 65535                // saturate to the maximum on overflow
 }
 ```
 
@@ -140,7 +138,7 @@ parse_u16 :: fn(s: string) -> ParseError!u16 {
         if c not in '0'..='9' { return !.BadDigit(i) }    // `i` says where
         n = n *? 10 +? u16(c - '0') or return !.TooBig
     }
-    return n                                              // wraps as a success
+    n                                                     // wraps as a success
 }
 ```
 
@@ -291,14 +289,14 @@ Parser :: struct {
 fail :: fn(p: ^Parser, message: string) -> Abort needs Out {
     print("error at {}: {}\n", p.pos, message);
     p.errors += 1;
-    return Abort()
+    Abort()
 }
 
 digit :: fn(p: ^Parser) -> Abort!u32 needs Out {
     c := p.text.get(p.pos) or return !p.fail("expected a digit, found the end");
     if c not in '0'..='9' { return !p.fail("expected a digit") }
     p.pos += 1;
-    return u32(c - '0')
+    u32(c - '0')
 }
 
 sum :: fn(p: ^Parser) -> Abort!u32 needs Out {
@@ -307,7 +305,7 @@ sum :: fn(p: ^Parser) -> Abort!u32 needs Out {
         p.pos += 1;
         total += try p.digit()
     }
-    return total
+    total
 }
 ```
 

@@ -27,41 +27,39 @@ size_of :: fn(lay: ^Layouts, t: Ty) -> u64 needs Alloc => lay.s.layout(t).size
 align_of :: fn(lay: ^Layouts, t: Ty) -> u64 needs Alloc => lay.s.layout(t).align
 
 /// Whether a value of `t` may hold a pointer (only Fil-C builds need to know).
-may_hold_pointers :: fn(lay: ^Layouts, t: Ty) -> bool needs Alloc {
-    match lay.s.tys.kind(t) {
-        .Int(_) => .Usize => .Isize => .Float(_) => .Bool => .Never => return false,
-        .Array(_, elem, _) => return lay.may_hold_pointers(elem),
-        .Tuple(elems, _) => {
-            for e in elems {
-                if lay.may_hold_pointers(e) { return true }
-            }
-            return false
+may_hold_pointers :: fn(lay: ^Layouts, t: Ty) -> bool needs Alloc => match lay.s.tys.kind(t) {
+    .Int(_) => .Usize => .Isize => .Float(_) => .Bool => .Never => false,
+    .Array(_, elem, _) => lay.may_hold_pointers(elem),
+    .Tuple(elems, _) => {
+        for e in elems {
+            if lay.may_hold_pointers(e) { return true }
         }
-        .Optional(inner) => return lay.may_hold_pointers(inner),
-        .Result(err, ok) => return lay.may_hold_pointers(err) or lay.may_hold_pointers(ok),
-        .Adt(id, _) => match lay.s.adts[id].kind {
-            .Struct(def) => {
-                if def.bits is not null { return false }
-                for f in def.fields {
-                    if lay.may_hold_pointers(f.ty) { return true }
-                }
-                return false
-            }
-            .CUnion(fields) => {
-                for f in fields {
-                    if lay.may_hold_pointers(f.ty) { return true }
-                }
-                return false
-            }
-            .Union(_, variants) => {
-                for v in variants {
-                    if pt? := v.payload and lay.may_hold_pointers(pt) { return true }
-                }
-                return false
-            }
-        }
-        _ => return true,
+        false
     }
+    .Optional(inner) => lay.may_hold_pointers(inner),
+    .Result(err, ok) => lay.may_hold_pointers(err) or lay.may_hold_pointers(ok),
+    .Adt(id, _) => match lay.s.adts[id].kind {
+        .Struct(def) => {
+            if def.bits is not null { return false }
+            for f in def.fields {
+                if lay.may_hold_pointers(f.ty) { return true }
+            }
+            false
+        }
+        .CUnion(fields) => {
+            for f in fields {
+                if lay.may_hold_pointers(f.ty) { return true }
+            }
+            false
+        }
+        .Union(_, variants) => {
+            for v in variants {
+                if pt? := v.payload and lay.may_hold_pointers(pt) { return true }
+            }
+            false
+        }
+    }
+    _ => true,
 }
 
 /// For a value of `t` whose pointers are always at the same places (no union, optional or
@@ -73,33 +71,33 @@ pointer_words :: fn(lay: ^Layouts, t: Ty) -> ?[]bool needs Alloc {
     words := list(bool);
     for _ in 0..n { words.push(false) }
     if not lay.mark_pointer_words(t, 0, words.items) { return null }
-    return words.items
+    words.items
 }
 
 mark_pointer_words :: fn(lay: ^Layouts, t: Ty, off: u64, words: []bool) -> bool needs Alloc {
     p := lay.target.ptr_bytes;
     match lay.s.tys.kind(t) {
-        .Rawptr => .Ptr(_) => .ManyPtr(_) => .FnPtr(_) => .Slice(_) => return pointer_at(words, off, p),
+        .Rawptr => .Ptr(_) => .ManyPtr(_) => .FnPtr(_) => .Slice(_) => pointer_at(words, off, p),
         .Optional(inner) => {
             if nullable_pointer(lay.s, inner) { return pointer_at(words, off, p) }
-            return not lay.may_hold_pointers(t)
+            not lay.may_hold_pointers(t)
         }
         // A closure's code, environment and context; a handler value's frame and context.
-        .Fn(_) => return pointer_at(words, off, p) and pointer_at(words, off + p, p) and pointer_at(words, off + 2 * p, p),
-        .Handler(_) => return pointer_at(words, off, p) and pointer_at(words, off + p, p),
+        .Fn(_) => pointer_at(words, off, p) and pointer_at(words, off + p, p) and pointer_at(words, off + 2 * p, p),
+        .Handler(_) => pointer_at(words, off, p) and pointer_at(words, off + p, p),
         .Array(len, elem, _) => {
             size := lay.layout_of(elem).size;
             for i in 0..u64(len) {
                 if not lay.mark_pointer_words(elem, off + i * size, words) { return false }
             }
-            return true
+            true
         }
         .Tuple(elems, _) => {
             offs := lay.layout_of(t).offsets;
             for i, e in enumerate(elems) {
                 if not lay.mark_pointer_words(e, off + offs[i], words) { return false }
             }
-            return true
+            true
         }
         .Adt(id, _) => {
             if .Struct(def) := lay.s.adts[id].kind and def.bits is null {
@@ -109,9 +107,9 @@ mark_pointer_words :: fn(lay: ^Layouts, t: Ty, off: u64, words: []bool) -> bool 
                 }
                 return true
             }
-            return not lay.may_hold_pointers(t)
+            not lay.may_hold_pointers(t)
         }
-        _ => return not lay.may_hold_pointers(t),
+        _ => not lay.may_hold_pointers(t),
     }
 }
 
@@ -119,5 +117,5 @@ mark_pointer_words :: fn(lay: ^Layouts, t: Ty, off: u64, words: []bool) -> bool 
 pointer_at :: fn(words: []bool, off: u64, p: u64) -> bool {
     if off % p is not 0 { return false }
     words[(off / p).to(usize)] = true;
-    return true
+    true
 }

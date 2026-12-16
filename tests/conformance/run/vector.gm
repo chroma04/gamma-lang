@@ -18,7 +18,7 @@ count_byte :: fn(s: []const u8, c: u8) -> usize {
         if s[i] is c { n += 1 }
         i += 1
     }
-    return n
+    n
 }
 
 main :: fn() needs Out {

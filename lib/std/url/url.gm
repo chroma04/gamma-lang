@@ -96,7 +96,6 @@ check :: fn(text: string, from, to: usize, also: string) -> ParseError!() {
         }
         i += 1
     }
-    return
 }
 
 // The offset of the first byte of `text[from..]` that is in `stops`, or `text.len`.
@@ -104,7 +103,7 @@ find_any :: fn(text: string, from: usize, stops: string) -> usize {
     for i in from..text.len {
         if text[i] in stops { return i }
     }
-    return text.len
+    text.len
 }
 
 // Parses the authority `text[from..to]` into `u`.
@@ -148,7 +147,6 @@ authority :: fn(u: ^Url, text: string, from, to: usize) -> ParseError!() {
         }
         u.port = port.to(u16)
     }
-    return
 }
 
 /// Parses a URL or a relative reference.
@@ -185,7 +183,7 @@ pub parse :: fn(text: string) -> ParseError!Url {
         try check(text, pos + 1, text.len, "#");
         u.fragment = text[pos + 1..]
     }
-    return u
+    u
 }
 
 /// Decodes the percent-encoding of `s` into `buf`, which must hold `s.len` bytes (a trap
@@ -205,12 +203,12 @@ pub decode :: fn(s: string, buf: []u8, form: bool = false) -> DecodeError![]u8 {
             buf[n] = hi << 4 | lo;
             i += 3
         } else {
-            buf[n] = if form and c is '+' { ' ' } else { c };
+            buf[n] = if form and c is '+' => ' ' else c;
             i += 1
         }
         n += 1
     }
-    return buf[0..n]
+    buf[0..n]
 }
 
 /// Which bytes `encode` leaves as they are.
@@ -240,7 +238,6 @@ pub encode :: fn(out: ^List(u8), s: string, how: Encoding = .Component) needs Al
             out.push(digits[c & 15])
         }
     }
-    return
 }
 
 /// The `key=value` pairs of a query (`a=1&b=&c`), still encoded: decode each part with
@@ -252,7 +249,7 @@ pub query_pairs :: fn(query: string) needs Yield(struct { key: string, value: st
         if end > start {
             part := query[start..end];
             eq := find_any(part, 0, "=");
-            yield((key: part[0..eq], value: if eq < part.len { part[eq + 1..] } else { "" }))
+            yield((key: part[0..eq], value: if eq < part.len => part[eq + 1..] else ""))
         }
         start = end + 1
     }
@@ -286,7 +283,6 @@ pub write :: fn(out: ^List(u8), u: Url) needs Alloc {
         out.push('#');
         out.extend(f)
     }
-    return
 }
 
 // Appends `path` to `out` with its `.` and `..` segments removed (RFC 3986 5.2.4).
@@ -326,7 +322,6 @@ remove_dots :: fn(out: ^List(u8), path: string) needs Alloc {
             i = end
         }
     }
-    return
 }
 
 /// Appends to `out` the URL that the reference `ref` denotes relative to `base` (RFC 3986
@@ -356,7 +351,7 @@ pub resolve :: fn(out: ^List(u8), base, ref: Url) needs Alloc {
             t.port = base.port;
             if ref.path.len is 0 {
                 merged.extend(base.path);
-                t.query = if ref.query is not null { ref.query } else { base.query }
+                t.query = if ref.query is not null => ref.query else base.query
             } else {
                 if ref.path.starts_with("/") {
                     remove_dots(&merged, ref.path)
@@ -382,6 +377,5 @@ pub resolve :: fn(out: ^List(u8), base, ref: Url) needs Alloc {
     }
     t.fragment = ref.fragment;
     t.path = merged.items;
-    write(out, t);
-    return
+    write(out, t)
 }

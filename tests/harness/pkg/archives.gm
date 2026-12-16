@@ -31,14 +31,14 @@ tar_entry :: fn(out: ^List(u8), name, data: string, link: ?string) needs Alloc {
     block.fill(0);
     for i, c in enumerate(name) { block[i] = c }
     is_link := link is not null;
-    put_octal(block, 100, 8, if is_link { 511 } else { 420 });
+    put_octal(block, 100, 8, if is_link => 511 else 420);
     put_octal(block, 108, 8, 0);
     put_octal(block, 116, 8, 0);
-    size: usize = if is_link { 0 } else { data.len };
+    size: usize = if is_link => 0 else data.len;
     put_octal(block, 124, 12, u64(size));
     put_octal(block, 136, 12, 0);
     for i in 148..156 { block[i] = ' ' }
-    block[156] = if is_link { '2' } else { '0' };
+    block[156] = if is_link => '2' else '0';
     if target_path? := link {
         for i, c in enumerate(target_path) { block[157 + i] = c }
     }
@@ -69,9 +69,9 @@ gzip_stored :: fn(data: []const u8) -> []u8 needs Alloc {
     out.extend([_]u8(0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff));
     rest := data;
     while true {
-        n := if rest.len > 65535 { 65535 } else { rest.len };
+        n := if rest.len > 65535 => 65535 else rest.len;
         last := n is rest.len;
-        out.push(if last { 1 } else { 0 });
+        out.push(if last => 1 else 0);
         push_le(&out, n.wrap(u32), 2);
         push_le(&out, (~n).wrap(u32) & 0xffff, 2);
         out.extend(rest[0..n]);
@@ -80,7 +80,7 @@ gzip_stored :: fn(data: []const u8) -> []u8 needs Alloc {
     }
     push_le(&out, crc32.checksum(data), 4);
     push_le(&out, data.len.wrap(u32), 4);
-    return out.items
+    out.items
 }
 
 /// Writes the gzip-compressed tar file `rel` of the world with `files` and symbolic `links`
@@ -91,8 +91,7 @@ make_tgz :: fn(w: ^const World, rel: string, files, links: []const Item) -> kit.
     for l in links { tar_entry(&tar, l.name, "", l.text) }
     for _ in 0..1024 { tar.push(0) }
     p := w.at(rel);
-    try w.t.write(p, string(gzip_stored(tar.items)));
-    return
+    try w.t.write(p, string(gzip_stored(tar.items)))
 }
 
 /// The SHA-256 of the file `rel` of the world, in lower-case hexadecimal.
@@ -101,21 +100,19 @@ sha256_of :: fn(w: ^const World, rel: string) -> kit.Fail!string needs Alloc + F
     bytes := fs.read_all(p) or e => return !w.t.fail("cannot read {}: {}", p, e);
     digest := sha256.sum(bytes);
     buf := make(u8, 64);
-    return hex.encode(digest[..], buf, false)
+    hex.encode(digest[..], buf, false)
 }
 
 /// The archive `file` with a package `util` whose library returns `n`.
-util_archive :: fn(w: ^const World, file: string, n: i32) -> kit.Fail!() needs kit.Run {
-    return make_tgz(
-        w,
-        file,
-        [_]Item(
-            Item(name: "util-1.0.0/gamma.toml", text: lib_manifest("util")),
-            Item(name: "util-1.0.0/lib.gm", text: lib_source(n)),
-        ),
-        empty_slice(Item),
-    )
-}
+util_archive :: fn(w: ^const World, file: string, n: i32) -> kit.Fail!() needs kit.Run => make_tgz(
+    w,
+    file,
+    [_]Item(
+        Item(name: "util-1.0.0/gamma.toml", text: lib_manifest("util")),
+        Item(name: "util-1.0.0/lib.gm", text: lib_source(n)),
+    ),
+    empty_slice(Item),
+)
 
 SKIP_CURL :: "curl is not installed"
 
@@ -204,8 +201,7 @@ archive_dependencies_are_downloaded_locked_and_verified :: fn(t: ^kit.T) -> kit.
     w.rm("app/gamma.lock");
     try force_remove(t, w.cache_dir());
     try w.sum_app(str.format("util = {{ url = \"{}\", sha256 = \"{}\" }}\n", url, hash2), [_]string("util"));
-    try w.fails_with("app", [_]string("run", "."), "gamma.toml says");
-    return
+    try w.fails_with("app", [_]string("run", "."), "gamma.toml says")
 }
 
 Bad :: struct {
@@ -287,5 +283,4 @@ archive_subdirectories_add_and_bad_archives :: fn(t: ^kit.T) -> kit.Fail!() need
         try t.expect_contains(what, out.err, "gamma.toml:4: ");
         try t.expect_contains(what, out.err, c.msg)
     }
-    return
 }

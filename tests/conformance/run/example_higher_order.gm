@@ -12,29 +12,29 @@ Person :: struct {
 fold :: fn(T, A: type, xs: []const T, init: A, f: fn(A, T) -> A) -> A {
     acc := init;
     for x in xs { acc = f(acc, x) }
-    return acc
+    acc
 }
 
 count_if :: fn(T: type, xs: []const T, pred: fn(T) -> bool) -> usize {
     n: usize = 0;
     for x in xs { if pred(x) { n += 1 } }
-    return n
+    n
 }
 
 map_into :: fn(T, U: type, xs: []const T, out: []U, f: fn(T) -> U) -> usize {
     n := xs.len.min(out.len);
     for i in 0..n { out[i] = f(xs[i]) }
-    return n
+    n
 }
 
 any :: fn(T: type, xs: []const T, pred: fn(T) -> bool) -> bool {
     for x in xs { if pred(x) { return true } }
-    return false
+    false
 }
 
 find :: fn(T: type, xs: []const T, pred: fn(T) -> bool) -> ?T {
     for x in xs { if pred(x) { return x } }
-    return null
+    null
 }
 
 // ---- iterators --------------------------------------------------------------------------
@@ -75,7 +75,7 @@ maxi :: fn(a, b: i64) -> i64 => a.max(b)
 make_counter_fn :: fn(step: i32) -> ^fn(x: i32) -> i32 {
     // Function pointers capture nothing, so the step must be a constant: use two literals.
     if step is 1 { return fn(x: i32) -> i32 => x + 1 }
-    return fn(x: i32) -> i32 => x + 10
+    fn(x: i32) -> i32 => x + 10
 }
 
 main :: fn() needs Out {
@@ -92,7 +92,7 @@ main :: fn() needs Out {
     print("senior: {}\n", n_senior);
 
     dept := "eng";
-    total_eng := fold(people[..], 0u32, fn(acc, p) => if p.dept is dept { acc + p.age } else { acc });
+    total_eng := fold(people[..], 0u32, fn(acc, p) => if p.dept is dept => acc + p.age else acc);
     print("eng age total: {}\n", total_eng);
 
     names_len := fold(people[..], 0usize, fn(acc, p) => acc + p.name.len);
@@ -159,7 +159,7 @@ main :: fn() needs Out {
     _ = fold(nums[..], 0i64, fn(acc, x) {
         seen += 1;
         total += i64(x) * i64(seen);
-        return acc + 1
+        acc + 1
     });
     print("weighted total {} over {} items\n", total, seen)
 }

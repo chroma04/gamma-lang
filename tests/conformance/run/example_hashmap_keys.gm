@@ -38,8 +38,7 @@ step :: fn(l: ^Life) needs Alloc {
         }
     }
     l.alive.deinit();
-    l.alive = next;
-    return ()
+    l.alive = next
 }
 
 bounds :: fn(l: ^const Life) -> struct { min_x: i32, max_x: i32, min_y: i32, max_y: i32 } {
@@ -53,7 +52,7 @@ bounds :: fn(l: ^const Life) -> struct { min_x: i32, max_x: i32, min_y: i32, max
         min_y = min_y.min(e.key.y);
         max_y = max_y.max(e.key.y)
     }
-    return (min_x: min_x, max_x: max_x, min_y: min_y, max_y: max_y)
+    (min_x: min_x, max_x: max_x, min_y: min_y, max_y: max_y)
 }
 
 draw :: fn(l: ^const Life) needs Out {

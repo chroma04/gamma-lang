@@ -32,12 +32,12 @@ format_into :: fn(out: []u8) -> usize {
     n := msg.len;
     if n > out.len { n = out.len }
     out[0..n].copy_from(msg[0..n]);
-    return n
+    n
 }
 
 stack_demo :: fn() -> usize {
     scratch: [64]u8 = ---;
-    return format_into(scratch[..])
+    format_into(scratch[..])
 }
 ```
 
@@ -102,7 +102,7 @@ Because `Alloc` is an effect, the caller decides where memory comes from. `Alloc
 
 ```gamma
 make_in :: fn(a: Allocator, n: usize) -> []u8 needs Alloc {
-    return with a { make(u8, n) }       // allocated from `a`, whatever the context is
+    with a { make(u8, n) }              // allocated from `a`, whatever the context is
 }
 ```
 
@@ -117,7 +117,6 @@ scratch_demo :: fn(arena: Allocator) needs Alloc {
         tmp.fill(0);
         names.push("ada")           // still grows on the heap
     }
-    return
 }
 ```
 
@@ -181,7 +180,6 @@ list_demo :: fn() needs Alloc + Out {
     if last? := names.pop() {            // pop returns ?T
         print("popped {}\n", last)
     }
-    return
 }
 
 map_demo :: fn() needs Alloc + Out {
@@ -290,14 +288,14 @@ add :: fn(T: type, p: ^Pool(T), v: T) -> Handle needs Alloc {
         return Handle(index: i, gen: p.slots[i].gen)
     }
     p.slots.push(Slot(T)(gen: 0, value: v));
-    return Handle(index: (p.slots.len - 1).to(u32), gen: 0)
+    Handle(index: (p.slots.len - 1).to(u32), gen: 0)
 }
 
 /// The value of `h`, or null once it was removed (even if its slot was reused).
 get :: fn(T: type, p: ^const Pool(T), h: Handle) -> ?T {
     s := p.slots.get(usize(h.index)) or return null;
     if s.gen is not h.gen { return null }
-    return s.value
+    s.value
 }
 
 remove :: fn(T: type, p: ^Pool(T), h: Handle) needs Alloc {

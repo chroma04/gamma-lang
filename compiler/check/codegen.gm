@@ -15,7 +15,7 @@ pub entry_point :: fn(s: ^Sema, main: u32) -> u32 needs Load {
         for e in sig.effects.effects {
             if s.is_ambient(e.eff) and s.tys.effect_name(e.eff) is name { return true }
         }
-        return false
+        false
     };
     providers := list(string);
     if performs("Alloc") { providers.push("default_alloc") }
@@ -44,7 +44,7 @@ pub entry_point :: fn(s: ^Sema, main: u32) -> u32 needs Load {
     call := tir.mk(sig.ret, .Call(.Fn(main), empty_slice(Expr)), span);
     w := tir.mk(sig.ret, .With(tir.WithExpr(label: 0, handlers: handlers.items, on: null, body: call)), span);
     s.defs[entry].body = w;
-    return entry
+    entry
 }
 
 /// Makes sure every function reachable from `roots` has a body: pending bodies (the core
@@ -66,7 +66,7 @@ pub prepare_codegen :: fn(s: ^Sema, roots: []const u32) -> bool needs Load {
     }
     // The functions they refer to, and everything those reach in turn.
     drain_codegen_work(s, &seen, &work);
-    return not s.l.diags.has_errors()
+    not s.l.diags.has_errors()
 }
 
 /// Checks every function on `work` and pushes any functions, handlers or constants its body

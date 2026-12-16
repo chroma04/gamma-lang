@@ -44,7 +44,7 @@ pub load_core :: fn(l: ^Loader, dir: string, mode: string) -> bool needs Alloc +
             l.add_named(prelude, e, d)
         }
     }
-    return true
+    true
 }
 
 load_prelude_module :: fn(l: ^Loader, dir: string) -> ?usize needs Alloc + Fs {
@@ -60,7 +60,7 @@ load_prelude_module :: fn(l: ^Loader, dir: string) -> ?usize needs Alloc + Fs {
     }
     m := l.add_module("core", files.items);
     l.modules[m].is_prelude = true;
-    return m
+    m
 }
 
 read_core_file :: fn(l: ^Loader, dir: string, file: string) -> ?ast.File needs Alloc + Fs {
@@ -69,12 +69,12 @@ read_core_file :: fn(l: ^Loader, dir: string, file: string) -> ?ast.File needs A
         l.diags.report(source.DUMMY, str.format("cannot read {}: {}", path, describe_read_error(e)));
         return null
     };
-    return l.parse_text(str.format("{}{}.gm", CORE_PREFIX, file), text)
+    l.parse_text(str.format("{}{}.gm", CORE_PREFIX, file), text)
 }
 
 load_core_module :: fn(l: ^Loader, dir: string, file: string, name: string) -> ?usize needs Alloc + Fs {
     parsed := l.read_core_file(dir, file) or return null;
-    return l.add_core_module(name, parsed)
+    l.add_core_module(name, parsed)
 }
 
 add_core_module :: fn(l: ^Loader, name: string, file: ast.File) -> usize needs Alloc {
@@ -82,7 +82,7 @@ add_core_module :: fn(l: ^Loader, name: string, file: ast.File) -> usize needs A
     files.push(file);
     m := l.add_module(name, files.items);
     l.modules[m].is_prelude = true;
-    return m
+    m
 }
 
 /// The predeclared module `target` (§3.7): the target's operating system, architecture,
@@ -92,7 +92,7 @@ load_target_module :: fn(l: ^Loader, prelude: usize, mode: string) needs Alloc {
         "pub Os :: enum {{ Linux, MacOS, Windows, FreeBSD, Wasi, Freestanding }}\npub Arch :: enum {{ X86_64, Aarch64, Arm, Riscv32, Riscv64, S390x, Wasm32, Other }}\npub Endian :: enum {{ Little, Big }}\npub Mode :: enum {{ Debug, Checked, Safe, Fast }}\npub os :: Os.{}\npub arch :: Arch.{}\npub endian :: Endian.{}\npub ptr_bits :: {}\npub mode :: Mode.{}\n",
         l.target.os,
         l.target.arch,
-        if l.target.little_endian { "Little" } else { "Big" },
+        if l.target.little_endian => "Little" else "Big",
         l.target.ptr_bits(),
         mode,
     );

@@ -15,7 +15,7 @@ Shape :: enum { Dot, Circle(f64) }
 
 next :: fn(t: ^Tok, v: u64) -> u64 {
     t^ = .Num(v + 1);
-    return v
+    v
 }
 
 main :: fn() needs Out {

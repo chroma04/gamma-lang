@@ -50,11 +50,11 @@ clause_break :: fn() -> i64 {
         };
         total += v
     }
-    return total
+    total
 }
 
 clause_break_pair :: fn(n: i64) -> Pair {
-    return with (handler Stop { stop(code) => break Pair(a: code, b: -code) }) {
+    with (handler Stop { stop(code) => break Pair(a: code, b: -code) }) {
         if n > 0 { Stop.stop(n) }
         Pair(a: 0, b: 0)
     }
@@ -87,7 +87,7 @@ returns :: fn(n: i64) -> i64 needs Out {
         }
         print("fell through with {}\n", Name.name())
     }
-    return 0
+    0
 }
 
 labeled :: fn(xs: []const i64) -> i64 {
@@ -98,14 +98,14 @@ labeled :: fn(xs: []const i64) -> i64 {
         }
         -1
     };
-    return r
+    r
 }
 
 several :: fn() needs Out {
     acc := Acc(total: 7);
     with &acc {
         // A handler literal's clauses run in the handlers of the place where it is written.
-        with (handler Name { name() => if Count.bump(1) > 8 { "many" } else { "few" } }), &acc {
+        with (handler Name { name() => if Count.bump(1) > 8 => "many" else "few" }), &acc {
             print("{} {}\n", Name.name(), Name.name())
         }
     }

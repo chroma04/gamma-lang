@@ -10,7 +10,7 @@ evens :: fn(xs: []const i32) needs Yield(i32) {
 sum_of :: fn(T: type, it: fn() needs Yield(T)) -> T where Num(T) {
     s: T = 0;
     for x in it() { s += x }
-    return s
+    s
 }
 
 numbers :: fn(n: i32, calls: ^u32) needs Yield(i32) {
@@ -22,7 +22,7 @@ main :: fn() needs Out + Alloc {
     line := "alpha beta  gamma";
     words := collect(str.fields(line));
     defer words.deinit();
-    print("{} {}\n", words.items.len, words.items);
+    print("{} {}\n", words.len, words.items);
     print("{}\n", count(str.fields(line)));
     print("{} {}\n", nth(str.fields(line), 1), nth(str.fields(line), 3));
     data := [6]i32(1, 2, 3, 4, 5, 6);

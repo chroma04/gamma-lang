@@ -9,7 +9,7 @@ pub sys_set :: fn(s: ^Sema) -> EffectSet needs Load {
     sys := s.sys_effect() or return types.empty_effects();
     one := list(EffectRef);
     one.push(EffectRef(eff: sys, args: empty_slice(types.GenericArg)));
-    return types.effect_set(one.items)
+    types.effect_set(one.items)
 }
 
 /// The core library's `Sys` effect.
@@ -17,7 +17,7 @@ pub sys_effect :: fn(s: ^Sema) -> ?u32 needs Load {
     prelude := s.l.prelude or return null;
     d := s.l.lookup(prelude, "Sys") or return null;
     .Effect(e) := s.resolve_decl(d) else return null;
-    return e
+    e
 }
 
 /// True if every effect in `set` is `Sys`.
@@ -26,7 +26,7 @@ pub within_sys :: fn(s: ^Sema, set: ^const EffectSet) -> bool needs Load {
     for e in set.effects {
         if sys is not e.eff { return false }
     }
-    return true
+    true
 }
 
 /// `#global name: T = e` (§19.3).
@@ -44,7 +44,7 @@ declare_global :: fn(s: ^Sema, module: usize, name: ast.Ident, b: ^const ast.Bin
         return .Global(ty)
     }
     _ = s.const_type(module, b.init, ty) or return .Error;
-    return .Global(ty)
+    .Global(ty)
 }
 
 /// `name :: foreign "lib" { … }` (§19.2): a module-like block of foreign functions and
@@ -142,7 +142,7 @@ declare_foreign :: fn(s: ^Sema, module: usize, name: ast.Ident, block: ^const as
             s.globals.push(GlobalInfo(decl: d, name: own_name.name, ty: t, module: module, init: null, thread_local: thread_local, link_name: sym, align: null))
         }
     }
-    return .Module(m)
+    .Module(m)
 }
 
 /// `name`, valid UTF-8, with quotes, backslashes and control characters escaped (`\n`, `\r`,
@@ -170,7 +170,7 @@ escape_debug :: fn(name: string) -> string needs Alloc {
         }
         rest = rest[r.len..]
     }
-    return out.items
+    out.items
 }
 
 /// The library and symbol of foreign function `f`.
@@ -178,13 +178,13 @@ foreign_info :: fn(s: ^const Sema, f: u32) -> ForeignFn {
     for x in s.foreign_fns {
         if x.fn_id is f { return x }
     }
-    return ForeignFn(fn_id: f, lib: "c", link_name: s.fns[f].name)
+    ForeignFn(fn_id: f, lib: "c", link_name: s.fns[f].name)
 }
 
 /// Reports that gamma cannot check `what` yet; the declaration has no value.
 unsupported_value :: fn(s: ^Sema, span: source.Span, what: string) -> DeclValue needs Alloc {
     s.unsupported(span, what);
-    return .Error
+    .Error
 }
 
 declare_foreign_fn :: fn(s: ^Sema, module: usize, name: ast.Ident, sig: ^const ast.FnSig) -> ?u32 needs Load {
@@ -214,7 +214,7 @@ declare_foreign_fn :: fn(s: ^Sema, module: usize, name: ast.Ident, sig: ^const a
         tir.FnDef(kind: .Foreign, params: params.items, locals: locals.items, body: null),
     );
     if sig.variadic { s.variadic_fns.push(f) }
-    return f
+    f
 }
 
 /// The convention named by `#callconv(.X)` (§19.2), as whether it is `.Win64`; `.SysV` is
@@ -229,17 +229,17 @@ callconv_attr :: fn(s: ^Sema, a: ^const ast.Attribute) -> ?bool needs Alloc {
     .DotIdent(id) := args[0].kind else return null;
     x86_64 := s.l.target.arch is "X86_64";
     match id.name {
-        "C" => return false,
+        "C" => false,
         "SysV" => "Win64" => {
             if not x86_64 {
                 s.error(a.span, str.format("`.{}` is not supported on this target (x86-64 only)", id.name));
                 return null
             }
-            return id.name is "Win64"
+            id.name is "Win64"
         }
         other => {
             s.error(a.span, str.format("unknown calling convention `.{}`; the conventions are `.C`, `.SysV` and `.Win64`", other));
-            return null
+            null
         }
     }
 }
@@ -281,7 +281,7 @@ callconv_fn_ptr :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute, inn
         s.error(span, "a function pointer type with a calling convention other than C must have effects at most `{Sys}` (§19.2)");
         return s.tys.error()
     }
-    return s.tys.intern(.FnPtr(types.FnTy(params: sig.params, ret: sig.ret, effects: sig.effects, win64: true)))
+    s.tys.intern(.FnPtr(types.FnTy(params: sig.params, ret: sig.ret, effects: sig.effects, win64: true)))
 }
 
 /// `#export("sym")` on the function `f` (§19.4): its signature must be C-compatible and its
@@ -359,23 +359,23 @@ pub source_location_ty :: fn(s: ^Sema) -> ?Ty needs Load {
     prelude := s.l.prelude or return null;
     d := s.l.lookup(prelude, "SourceLocation") or return null;
     .Type(t) := s.resolve_decl(d) else return null;
-    return t
+    t
 }
 
 /// Whether `t` is C-compatible (§19.1). `in_struct` allows arrays (as struct fields).
 is_c_compatible :: fn(s: ^Sema, t: Ty, in_struct: bool) -> bool needs Load {
     match s.tys.kind(t) {
-        .Int(_, bits) => return bits in (8, 16, 32, 64, 128),
-        .Usize => .Isize => .Float(_) => .Bool => .Rawptr => .Ptr(_) => .ManyPtr(_) => .Error => return true,
-        .Optional(inner) => return s.is_nullable_pointer(inner) and s.is_c_compatible(inner, false),
+        .Int(_, bits) => bits in (8, 16, 32, 64, 128),
+        .Usize => .Isize => .Float(_) => .Bool => .Rawptr => .Ptr(_) => .ManyPtr(_) => .Error => true,
+        .Optional(inner) => s.is_nullable_pointer(inner) and s.is_c_compatible(inner, false),
         .FnPtr(sig) => {
             if not s.within_sys(&sig.effects) { return false }
             for p in sig.params {
                 if not s.is_c_compatible(p, false) { return false }
             }
-            return s.tys.is_unit(sig.ret) or s.is_c_compatible(sig.ret, false)
+            s.tys.is_unit(sig.ret) or s.is_c_compatible(sig.ret, false)
         }
-        .Array(_, elem, kind) => return in_struct and kind is not .Simd and s.is_c_compatible(elem, true),
+        .Array(_, elem, kind) => in_struct and kind is not .Simd and s.is_c_compatible(elem, true),
         .Adt(id, _) => {
             // A `#soa` slice, like a slice, is not (§5.6.4).
             if info? := s.soa.get(id) {
@@ -388,17 +388,17 @@ is_c_compatible :: fn(s: ^Sema, t: Ty, in_struct: bool) -> bool needs Load {
                     for f in fs {
                         if not s.is_c_compatible(f.ty, true) { return false }
                     }
-                    return true
+                    true
                 }
                 .CUnion(fields) => {
                     for f in fields {
                         if not s.is_c_compatible(f.ty, true) { return false }
                     }
-                    return true
+                    true
                 }
-                _ => return false,
+                _ => false,
             }
         }
-        _ => return false,
+        _ => false,
     }
 }

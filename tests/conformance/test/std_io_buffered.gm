@@ -7,9 +7,7 @@ fs :: import "std/fs"
 WRITE :: fs.OpenOptions(read: false, write: true, create: true, truncate: true)
 
 // The size of the file at `path` as the file system sees it now.
-size_of_file :: fn(path: string) -> IoError!u64 needs Fs {
-    return (try Fs.stat(path)).size
-}
+size_of_file :: fn(path: string) -> IoError!u64 needs Fs => (try Fs.stat(path)).size
 
 slurp :: fn(path: string, buf: []u8) -> IoError!usize needs Fs {
     f := try Fs.open(path, fs.OpenOptions());
@@ -20,7 +18,7 @@ slurp :: fn(path: string, buf: []u8) -> IoError!usize needs Fs {
         if n is 0 { break }
         total += n
     }
-    return total
+    total
 }
 
 test "output waits for flush" {

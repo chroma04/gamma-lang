@@ -29,6 +29,6 @@ test "a fixed buffer allocates nothing from the parent" {
     with fb.allocator() {
         l := list(u16);
         for i in 0..20 { l.push(i) }
-        expect(l.items[19] is 19)
+        expect(l[19] is 19)
     }
 }

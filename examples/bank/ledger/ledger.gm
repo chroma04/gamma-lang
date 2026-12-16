@@ -38,13 +38,13 @@ find :: fn(l: ^const Ledger, name: string) -> ?usize {
     for i, a in enumerate(l.accounts.items) {
         if a.name is name { return i }
     }
-    return null
+    null
 }
 
 /// The balance of `name`, if the account exists.
 pub balance :: fn(l: ^const Ledger, name: string) -> ?i64 {
     i := find(l, name) or return null;
-    return l.accounts[i].balance
+    l.accounts[i].balance
 }
 
 /// How many accounts are open.
@@ -64,8 +64,7 @@ pub deposit :: fn(l: ^Ledger, name: string, amount: i64) -> LedgerError!() needs
     }
     copy := with l.alloc { dupe(name) };
     errdefer with l.alloc { free(copy) }; // released if the push fails
-    l.accounts.push(Account(name: copy, balance: amount));
-    return
+    l.accounts.push(Account(name: copy, balance: amount))
 }
 
 /// Takes `amount` cents out of `name`.
@@ -76,8 +75,7 @@ pub withdraw :: fn(l: ^Ledger, name: string, amount: i64) -> LedgerError!() {
     if acct.balance < amount {
         return !.InsufficientFunds(account: name, balance: acct.balance, needed: amount)
     }
-    acct.balance -= amount;
-    return
+    acct.balance -= amount
 }
 
 /// Moves `amount` cents between two existing accounts, all or nothing.

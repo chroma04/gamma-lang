@@ -4,7 +4,7 @@ Clamped :: struct(lo, hi: f32) { n: f32 }
 
 clamp :: fn(const lo, hi: f32, n: f32) -> ?Clamped(lo, hi) {
     if n < lo or n > hi { return null }
-    return Clamped(lo, hi)(n: n)
+    Clamped(lo, hi)(n: n)
 }
 
 width :: fn(const lo, hi: f32, c: Clamped(lo, hi)) -> f32 => hi - lo

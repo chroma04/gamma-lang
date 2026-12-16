@@ -2,23 +2,23 @@
 M :: struct { v: [3]i32 }
 o :: fn(t: string, v: i32) -> i32 needs Out {
     print("{} ", t);
-    return v
+    v
 }
 getm :: fn(m: ^M) -> ^M needs Out {
     print("base ");
-    return m
+    m
 }
 gets :: fn(s: []i32) -> []i32 needs Out {
     print("slice ");
-    return s
+    s
 }
 getp :: fn(p: [^]i32) -> [^]i32 needs Out {
     print("ptr ");
-    return p
+    p
 }
 geta :: fn(p: ^[3]i32) -> ^[3]i32 needs Out {
     print("array ");
-    return p
+    p
 }
 main :: fn() needs Out {
     m := M(v: [3]i32(0, 0, 0));

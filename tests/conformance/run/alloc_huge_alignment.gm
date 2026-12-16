@@ -4,7 +4,7 @@
 // here an alignment no address space can honour (§12.3).
 main :: fn() needs Out + Alloc {
     h := heap_allocator();
-    for i in 0..3 {
+    for _ in 0..3 {
         a := h.vt.alloc(h.data, 8, 1 << 63);
         print("{}\n", a is null)
     }

@@ -11,7 +11,7 @@ harness :: import "./harness"
 
 deep :: fn(n: usize) -> usize {
     if n is 0 { return 0 }
-    return deep(n - 1) + 1
+    deep(n - 1) + 1
 }
 
 starts_with :: fn(input, prefix: string) -> bool => input.len >= prefix.len and input[0..prefix.len] is prefix

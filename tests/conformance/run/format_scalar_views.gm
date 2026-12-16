@@ -33,7 +33,7 @@ main :: fn() needs Out + Alloc {
     l := list(u8);
     defer l.deinit();
     l.write("{}", "ab");
-    for _ in 0..6 { l.write("{}{}", l.items, l.items.len) }
-    print("{}\n", l.items.len);
-    print("{}\n", l.items[0..40])
+    for _ in 0..6 { l.write("{}{}", l.items, l.len) }
+    print("{}\n", l.len);
+    print("{}\n", l[0..40])
 }

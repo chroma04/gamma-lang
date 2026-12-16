@@ -46,12 +46,12 @@ pub hash_map_with :: fn(K, V: type,
 
 key_hash :: fn(K: type, const hash: ?^fn(key: ^const K, seed: u64) -> u64, k: ^const K, seed: u64) -> u64 {
     if f? := hash { return f(k, seed) }
-    return @hash(k^, seed)
+    @hash(k^, seed)
 }
 
 key_eq :: fn(K: type, const eq: ?^fn(a, b: ^const K) -> bool, a, b: ^const K) -> bool {
     if f? := eq { return f(a, b) }
-    return a^ is b^
+    a^ is b^
 }
 
 /// The index of the slot holding `k`.
@@ -121,7 +121,6 @@ grow_raw :: fn(m: ^RawMap, size, align, state: usize, hash_slot: ^fn(slot: [^]co
     if old.len > 0 {
         m.alloc.vt.free(m.alloc.data, old.ptr, size * old.len, align)
     }
-    return
 }
 
 /// Sets the value of `k`, adding it if absent.

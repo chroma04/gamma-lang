@@ -45,6 +45,10 @@ name; first arg is `Env.args().get(1)` (`?string`). Modules are `.gm` files or d
 - **Semicolons & blocks:** `;` sequences expressions; last expr without `;` is the block/fn value.
   Elements starting with `if`/`match`/`while`/`for`/`with`/`{` need no trailing `;`. `=> expr` is
   a single-expression body (`if c => a else b`, `while c => e`, `for x in xs => e`, `with h => e`).
+- **Short forms (lint-enforced):** a body's last element is its value, so `return` is for early
+  exits only; `=> e` for a one-expression function body or a one-line `if` giving a value;
+  `x or d` / `x and v => f(v)` rather than `if v? := x { … } else { … }`; `X: u32 : 5` rather
+  than `X :: u32(5)`. `gamma lint --fix` rewrites the long forms.
 - **Params immutable:** pass `^T` (`&x` at call) to mutate. Binding conditions (`if v? := x`,
   `if v! := x`, `if !e := x`, `if .Tag(v) := x`) cannot be parenthesized.
 - **Nothing implicit:** no destructors (`defer`/`errdefer`), no hidden allocation, no exceptions,
@@ -140,7 +144,7 @@ parse_u8 :: fn(s: string) -> Err!u8 {
         if c not in '0'..='9' { return !.Bad(i) }
         n = n *? 10 +? (c - '0') or return !.Bad(i)
     }
-    return n
+    n
 }
 
 evens :: fn(limit: u32) needs Yield(u32) {
@@ -154,7 +158,7 @@ largest :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
     for x in xs {
         if x > best { best = x }
     }
-    return best
+    best
 }
 
 main :: fn() needs Alloc + Out {

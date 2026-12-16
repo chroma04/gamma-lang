@@ -18,8 +18,8 @@ show_encode :: fn(s: string) needs Out + Alloc {
     out := list(u16);
     defer out.deinit();
     text.append_utf16(&out, s);
-    assert(out.items.len is n, "append_utf16 length");
-    for i in 0..n { assert(out.items[i] is got[i], "append_utf16 content") }
+    assert(out.len is n, "append_utf16 length");
+    for i in 0..n { assert(out[i] is got[i], "append_utf16 content") }
 }
 
 show_decode :: fn(units: []const u16) needs Out + Alloc {
@@ -31,7 +31,7 @@ show_decode :: fn(units: []const u16) needs Out + Alloc {
         text.append_rune(&out, r)
     }
     print(" | utf8");
-    for b in out.items { print(" {:x}", b) }
+    for b in out { print(" {:x}", b) }
     print("\n")
 }
 
@@ -46,10 +46,10 @@ round_trip :: fn(s: string) needs Out + Alloc {
     want := list(u8);
     defer want.deinit();
     for r in runes(s) { text.append_rune(&want, r) }
-    same := out.items.len is want.items.len;
+    same := out.len is want.len;
     if same {
-        for i in 0..out.items.len {
-            if out.items[i] is not want.items[i] { same = false }
+        for i in 0..out.len {
+            if out[i] is not want[i] { same = false }
         }
     }
     print("round trip {}\n", same)

@@ -19,7 +19,7 @@ P :: #bits(u16) struct { lo: u4, mid: u8, hi: u4 }
 
 result :: fn(fine: bool) -> u8!string {
     if fine { return "fine" }
-    return !3
+    !3
 }
 
 h :: fn(T: type, x: T) -> u64 where Eq(T) => @hash(@black_box(x), 7)

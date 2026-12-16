@@ -2,7 +2,7 @@
 // The test works in a fresh directory under `target/`.
 fs :: import "std/fs"
 
-hex :: fn(b: u8) -> u8 => if b < 10 { '0' + b } else { 'a' + b - 10 }
+hex :: fn(b: u8) -> u8 => if b < 10 => '0' + b else 'a' + b - 10
 
 main :: fn() -> IoError!() needs Out + Fs + Rand {
     // A unique directory name: target/gamma-fs-<random hex>.
@@ -72,5 +72,5 @@ join :: fn(buf: []u8, a: string, b: string) -> string {
     buf[0..a.len].copy_from(a);
     buf[a.len] = '/';
     buf[a.len + 1..a.len + 1 + b.len].copy_from(b);
-    return buf[0..a.len + 1 + b.len]
+    buf[0..a.len + 1 + b.len]
 }

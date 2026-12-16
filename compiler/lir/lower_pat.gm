@@ -25,7 +25,7 @@ match_expr :: fn(lw: ^Lw, e: ^Expr, scrutinee: ^Expr, arms: []tir.Arm) -> Value 
         lw.emit(.NoArm, e.span)
     });
     lw.emit(.Block(end, body), e.span);
-    return lw.read_result(res, e.ty, e.span)
+    lw.read_result(res, e.ty, e.span)
 }
 
 /// Tests the value at `p` against `pat`, leaving block `fail` if it does not match, and
@@ -61,7 +61,7 @@ pattern :: fn(lw: ^Lw, pat: ^tir.Pat, p: Place, fail: u32) needs Alloc {
             lw.emit(.Bin(ge, .Ge, v, a), pat.span);
             lw.emit(.BrIf(.Temp(ge), true, fail), pat.span);
             le := lw.temp(bool_ty);
-            lw.emit(.Bin(le, if inclusive { .Le } else { .Lt }, v, b), pat.span);
+            lw.emit(.Bin(le, if inclusive => .Le else .Lt, v, b), pat.span);
             lw.emit(.BrIf(.Temp(le), true, fail), pat.span)
         }
         .Null => {
@@ -102,7 +102,7 @@ pattern :: fn(lw: ^Lw, pat: ^tir.Pat, p: Place, fail: u32) needs Alloc {
             }
             offs := s.layout(pat.ty).offsets;
             for x in fs {
-                off: u64 = if usize(x.index) < offs.len { offs[x.index] } else { 0 };
+                off: u64 = if usize(x.index) < offs.len => offs[x.index] else 0;
                 lw.pattern(x.pat, project(p, .Field(x.index, off)), fail)
             }
         }
@@ -133,7 +133,7 @@ payload_off :: fn(lw: ^Lw, t: Ty) -> u64 needs Alloc {
     // An optional's value comes first, then its flag (none for a nullable pointer).
     if lw.s.tys.kind(t) is .Optional(_) { return 0 }
     offs := lw.s.layout(t).offsets;
-    return if offs.len > 1 { offs[1] } else { 0 }
+    if offs.len > 1 => offs[1] else 0
 }
 
 /// The integer `i` as a constant of type `t`, if it is a word.
@@ -141,7 +141,7 @@ int_value :: fn(lw: ^Lw, t: Ty, i: bigint.Int) -> ?Value needs Alloc {
     if not lw.s.tys.is_integer(t) { return null }
     if lw.s.layout(t).size > 8 { return .Big(t, bigint.bits128(i)) }
     v := int_bits(i) or return null;
-    return lw.word(t, v)
+    lw.word(t, v)
 }
 
 /// A pattern this lowering does not test itself: a `match` of the one arm, evaluated

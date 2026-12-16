@@ -5,7 +5,7 @@ p :: fn(s: string) -> u8!i64 {
         if c < '0' or c > '9' { return !1 }
         v = v * 10 + i64(c - '0')
     }
-    return v
+    v
 }
 maybe :: fn(s: string) -> ?i64 => p(s) or null
 cached :: fn(s: string, last: ?i64) -> ?i64 => p(s) or last
