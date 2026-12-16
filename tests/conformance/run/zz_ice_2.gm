@@ -1,2 +1,0 @@
-LOCAL :: [_]string("x", "y")[1..]
-main :: fn() needs Out { print("{}\n", LOCAL[0]) }

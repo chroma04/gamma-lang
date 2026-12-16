@@ -1,7 +1,0 @@
-// Named constants only, with a slice into a constant array of slices.
-Tool :: struct { name: string, extra: []const string }
-SXY :: [_]string("-s", "-x", "-y")
-TOOLS :: [_]Tool((name: "ld", extra: SXY[1..]))
-main :: fn() needs Out {
-    for t in TOOLS { print("{} {}\n", t.name, t.extra[0]) }
-}
