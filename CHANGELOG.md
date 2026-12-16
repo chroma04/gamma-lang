@@ -207,6 +207,9 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- **A block at the end of a body gives its value**, as §8.1 says: `fn(x: i32) -> i32 { { y
+  := x + 1; y * 2 } }` was rejected (the value unused, the end of the body reachable), so a
+  value kept inside a block with its own `defer`s had to be written `return v`.
 - **`gamma fmt` keeps `!` tight against a string after a block**: `!"too big"` beginning
   the element after a `while … { … }` was written `! "too big"`.
 - **`gamma lint` no longer calls `usize(e)` of an enum `e` a needless index conversion**:

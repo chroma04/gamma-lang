@@ -36,7 +36,7 @@ twice :: fn(x: i32) -> E!i32 needs Out {
     {
         defer print("inner block\n");
         a := try check(x);
-        return a + 1
+        a + 1
     }
 }
 

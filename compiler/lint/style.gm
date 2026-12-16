@@ -32,8 +32,11 @@ style_fn :: fn(w: ^Walk, f: ^const ast.FnLit) needs Alloc {
 /// value other than `()`.
 tail_block :: fn(w: ^Walk, b: ^const ast.Block, unit, valued: bool) needs Alloc {
     if b.stmts.len is 0 { return }
-    // A block statement gives `()`, so a `return` that ends one is left alone.
-    if .Expr(x) := b.stmts[b.stmts.len - 1].kind { w.tail_expr(x, b, unit, valued) }
+    match b.stmts[b.stmts.len - 1].kind {
+        .Expr(x) => w.tail_expr(x, b, unit, valued),
+        .Block(inner) => w.tail_block(&inner, unit, valued),
+        _ => {}
+    }
 }
 
 /// Reports the `return`s that end `x`, the last element of `b` (`null`: `x` is a match

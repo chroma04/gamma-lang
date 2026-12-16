@@ -613,8 +613,9 @@ block_body :: fn(cx: ^FnCx, b: ^const ast.Block) -> ^Expr needs Load {
     tys := &cx.s.tys;
     if tys.is_unit(ret) or b.stmts.len is 0 { return cx.finish_block_body(cx.block(b, false), b) }
     last := &b.stmts[b.stmts.len - 1];
-    // A last element that is a statement, not a value, falls off the end.
-    if last.kind is not .Expr(_) { return cx.finish_block_body(cx.block(b, false), b) }
+    // A last element that is a statement, not a value, falls off the end; a block is a
+    // value (§8.1).
+    if last.kind is not .Expr(_) and last.kind is not .Block(_) { return cx.finish_block_body(cx.block(b, false), b) }
     block := cx.block_expected(b, true, ret);
     bt := cx.infer.resolve(cx.s, block.ty);
     if tys.kind(bt) is .Never or tys.is_error(bt) { return block }
@@ -733,8 +734,13 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
             break
         }
         if i + 1 is n and value {
-            if .Expr(e) := s.kind {
-                ex := cx.expr(e, expected);
+            // The last element gives the block's value, a block statement too (§8.1).
+            tail_ex: ?^Expr = match s.kind {
+                .Expr(e) => cx.expr(e, expected),
+                .Block(inner) => cx.block_expected(&inner, true, expected),
+                _ => null,
+            };
+            if ex? := tail_ex {
                 diverges = cx.s.tys.kind(ex.ty) is .Never;
                 tail = ex;
                 break

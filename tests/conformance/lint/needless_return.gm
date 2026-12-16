@@ -38,17 +38,21 @@ result :: fn(n: u32) -> Fail!() needs Out {
     return //~ WARNING [needless-return]
 }
 
-// Early returns, a `return` alone in its block, one after a `defer`, and one that ends a
-// block statement are needed or left alone.
-fine :: fn(n: u32) -> u32 needs Out {
+inner :: fn(n: u32) -> u32 needs Out {
+    {
+        defer print("block\n");
+        return n //~ WARNING [needless-return]
+    }
+}
+
+// Early returns, a `return` alone in its block and one after a `defer` are needed or left
+// alone.
+fine :: fn(n: u32) -> u32 {
     if n is 0 { return 1 }
     for i in 0..n {
         if i is 3 { return i }
     }
-    {
-        defer print("block\n");
-        return n
-    }
+    n
 }
 
 deferred :: fn(n: u32) needs Out {
@@ -60,7 +64,7 @@ deferred :: fn(n: u32) needs Out {
 }
 
 main :: fn() needs Out {
-    unit(last(1) + branches(2) + (arms(3) or 0) + fine(0));
+    unit(last(1) + branches(2) + (arms(3) or 0) + fine(0) + inner(4));
     _ = result(1);
     deferred(2)
 }
