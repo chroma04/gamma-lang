@@ -133,7 +133,7 @@ escape :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
     // The locals whose address it takes live in memory.
     tir.visit(e, fn(n: ^Expr) {
         match n.kind {
-            .AddrOf(x) => .AddrOfTemp(x) => lw.mark_root(x),
+            .AddrOf(x) => .AddrOfTemp(x) => .StaticTemp(x) => lw.mark_root(x),
             .Slice(sl) => if lw.s.tys.kind(sl.base.ty) is .Array(_, _, _) { lw.mark_root(sl.base) }
             _ => {}
         }
@@ -241,7 +241,7 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
             lw.emit(.Template(d, t), e.span);
             return .Temp(d)
         }
-        .AddrOfTemp(x) => {
+        .AddrOfTemp(x) => .StaticTemp(x) => {
             v := lw.expr(x);
             l := lw.synthetic(x.ty);
             lw.locals[l].addressed = true;

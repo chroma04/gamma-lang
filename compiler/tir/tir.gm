@@ -68,6 +68,9 @@ pub ExprKind :: enum {
     // Values.
     AddrOf(^Expr),
     AddrOfTemp(^Expr),
+    /// The address of a temporary array that a constant's initializer holds, which lives
+    /// in static memory like a constant of its own (§15.1).
+    StaticTemp(^Expr),
     /// A named function as a value, by its index.
     FnRef(u32),
     /// A function literal that uses locals of the enclosing function: a second-class
@@ -623,7 +626,7 @@ pub untyped_float :: fn(r: ratio.Rat) -> ExprKind needs Alloc => .UntypedFloat(n
 /// conditions.
 pub for_each_child :: fn(e: ^Expr, f: fn(c: ^Expr)) {
     match e.kind {
-        .Deref(a) => .AddrOf(a) => .AddrOfTemp(a) => .MakeErr(a) => .ArrayFill(a) => .Trap(a) => .SliceLen(a) => .SlicePtr(a) => f(a),
+        .Deref(a) => .AddrOf(a) => .AddrOfTemp(a) => .StaticTemp(a) => .MakeErr(a) => .ArrayFill(a) => .Trap(a) => .SliceLen(a) => .SlicePtr(a) => f(a),
         .Slice(sl) => {
             f(sl.base);
             if x? := sl.lo { f(x) }

@@ -1,0 +1,29 @@
+// A constant may point into the middle of another: a slice of a constant array that starts
+// past its first element, whatever the elements hold (§17.4).
+Rec :: struct {
+    a: i64,
+    name: string,
+    b: i64,
+}
+
+BYTES :: [_]u8(4, 5, 6)
+NUMS :: [_]i64(1, 2, 3)
+WORDS :: [_]string("x", "y", "z")
+ONE: i64 : 1
+TWO: i64 : 2
+PTRS :: [_](^const i64)(&ONE, &TWO)
+RECS :: [_]Rec((a: 1, name: "p", b: 2), (a: 3, name: "q", b: 4))
+
+BYTE_TAIL :: BYTES[1..]
+NUM_TAIL :: NUMS[2..]
+NUM_END :: NUMS[3..]
+WORD_TAIL :: WORDS[1..]
+PTR_TAIL :: PTRS[1..]
+REC_TAIL :: RECS[1..]
+
+main :: fn() needs Out {
+    print("{} {} {}\n", BYTE_TAIL[0], NUM_TAIL[0], NUM_END.len);
+    print("{} {}\n", WORD_TAIL[0], WORD_TAIL[1]);
+    print("{}\n", PTR_TAIL[0]^);
+    print("{} {} {}\n", REC_TAIL[0].a, REC_TAIL[0].name, REC_TAIL[0].b)
+}

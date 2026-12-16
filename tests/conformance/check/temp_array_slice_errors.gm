@@ -24,7 +24,8 @@ mutable :: fn() {
     ys: []i64 = [_]i64(3, 1);        //~ ERROR found `[2]i64`
     _ = ys
 }
-WHOLE :: [_]i64(1, 2)
-KEPT :: [_]i64(1, 2)[..]   //~ ERROR does not outlive compile-time evaluation
-SLICED :: WHOLE[..]
-main :: fn() { _ = SLICED }
+// A constant's own temporaries are static (§17.4), but a function literal in its
+// initializer has a body of its own, whose temporaries end with it.
+count :: fn(f: ^fn() -> []const i64) -> usize => f().len
+COUNTED :: count(fn() -> []const i64 => [_]i64(1, 2)[..])   //~ ERROR returns a slice of a temporary array
+main :: fn() { _ = COUNTED }

@@ -13,6 +13,7 @@ pub clone_expr :: fn(e: ^const Expr) -> ^Expr needs Alloc {
         .SlicePtr(a) => .SlicePtr(clone_expr(a)),
         .AddrOf(a) => .AddrOf(clone_expr(a)),
         .AddrOfTemp(a) => .AddrOfTemp(clone_expr(a)),
+        .StaticTemp(a) => .StaticTemp(clone_expr(a)),
         .Unary(op, a) => .Unary(op, clone_expr(a)),
         .Binary(op, a, b) => .Binary(op, clone_expr(a), clone_expr(b)),
         .Logic(and_, a, b) => .Logic(and_, clone_expr(a), clone_expr(b)),

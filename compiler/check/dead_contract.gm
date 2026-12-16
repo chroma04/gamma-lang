@@ -105,7 +105,7 @@ dv_points_into :: fn(w: ^DvWalk, t: Ty) -> bool {
 dv_arg :: fn(w: ^DvWalk, x: ^Expr, st: ^DvState) -> DvLoc needs Alloc {
     b := dv_bare(x);
     match b.kind {
-        .AddrOf(p) => .AddrOfTemp(p) => {
+        .AddrOf(p) => .AddrOfTemp(p) => .StaticTemp(p) => {
             loc := w.dv_locate(p, st);
             if .Local(l) := p.kind { return DvLoc(anchors: dv_whole(dv_local(l)), root: loc.root, path: loc.path) }
             return loc

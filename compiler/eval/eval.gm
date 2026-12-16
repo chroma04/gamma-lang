@@ -211,6 +211,10 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
             v := try m.eval(x);
             return .Ptr(Place(cell: new(Cell(v: copy(v), is_static: false)), path: empty_slice(u64)))
         }
+        .StaticTemp(x) => {
+            v := try m.eval(x);
+            return .Ptr(Place(cell: new(Cell(v: copy(v), is_static: true)), path: empty_slice(u64)))
+        }
         .FnRef(f) => return .Fn(f),
         .Closure(f) => return .Closure(f, m.frame),
         .HandlerRef(h) => return .Handler(h, m.frame),

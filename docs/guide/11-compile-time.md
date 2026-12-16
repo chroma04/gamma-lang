@@ -107,9 +107,17 @@ BIG_TABLE :: crc_table(0x04C11DB7)
 A compile-time value that becomes part of the program (a top-level constant, a `#global` initializer, a local constant that was evaluated at compile time) lives in static memory, so it is restricted:
 
 - It may contain pointers only of read-only kinds (`^const T`, `[^]const T`, `[]const T`, `cstring`) and function pointers. Mutable pointers, `rawptr`, continuations and allocators are errors.
-- Every pointer must point into static data: a string literal or another top-level constant. A pointer into memory that existed only during the evaluation is a compile error.
+- Every pointer must point into static data: a string literal, another top-level constant, or a temporary array written in the constant's own initializer. A pointer into memory that existed only during the evaluation, in the frame of a function it called or in a buffer it allocated, is a compile error.
 
-So a table built at compile time is returned **by value** (`[256]u32`) rather than as a pointer to a buffer the function allocated. Other constants can then refer to it through `const` slices.
+So a table built at compile time is returned **by value** (`[256]u32`) rather than as a pointer to a buffer the function allocated. Other constants can then refer to it through `const` slices. Arrays written in the initializer itself are static, so a table of slices needs no separate constant for each one:
+
+```gamma
+Tool :: struct { name: string, flags: []const string }
+TOOLS :: [_]Tool(
+    (name: "cc", flags: [_]string("-O2", "-Wall")),
+    (name: "ld", flags: [_]string("-static")),
+)
+```
 
 Values of type `type`, effect types, modules and untyped constants exist only at compile time. You can bind them with `::`, pass them to compile-time parameters, compare types with `is` (`T is f64`, also inside a generic function, where each instantiation decides it), and use them in `when`, but you cannot put them in a run-time variable.
 

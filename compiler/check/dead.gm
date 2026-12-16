@@ -394,7 +394,7 @@ dv_expr :: fn(w: ^DvWalk, e: ^Expr, st0: DvState, out: ?^List(DvLeaf)) -> DvStat
             dv_leaf(out, e, a)
         }
         .Upvar(_) => .Global(_) => dv_leaf(out, e, w.dv_fresh(e)),
-        .AddrOf(p) => .AddrOfTemp(p) => {
+        .AddrOf(p) => .AddrOfTemp(p) => .StaticTemp(p) => {
             a := match p.kind {
                 .Local(l) => dv_whole(dv_local(l)),
                 .Deref(x) => w.dv_value(x, &st),

@@ -94,15 +94,62 @@ write_byte_list :: fn(out: ^List(u8), bs: []const u8) needs Alloc {
     }
 }
 
-/// A C static-initializer pointer expression for `r`.
-reloc_const_expr :: fn(r: Reloc) -> string needs Alloc {
+/// How the C object of an evaluated cell is laid out, for addressing a byte in it.
+CellLayout :: struct {
+    /// Emitted by `emit_mut_const`: a byte array.
+    mutable: bool,
+    len: u64,
+    /// Its pointers, sorted by offset.
+    relocs: []const Reloc,
+}
+
+/// A field of the struct that `emit_static_const` writes for bytes mixed with pointers:
+/// a pointer, or a run of bytes, at `start`.
+CField :: struct {
+    start: u64,
+    len: u64,
+    reloc: ?Reloc,
+}
+
+/// The fields of the struct for `len` bytes with pointers at `relocs` (sorted by offset).
+c_fields :: fn(len: u64, relocs: []const Reloc, ptr_bytes: u64) -> List(CField) needs Alloc {
+    out := list(CField);
+    pos: u64 = 0;
+    for r in relocs {
+        if r.offset > pos { out.push(CField(start: pos, len: r.offset - pos, reloc: null)) }
+        out.push(CField(start: r.offset, len: ptr_bytes, reloc: r));
+        pos = r.offset + ptr_bytes
+    }
+    if pos < len { out.push(CField(start: pos, len: len - pos, reloc: null)) }
+    return out
+}
+
+/// A C static-initializer pointer expression for `r`. A pointer into a cell is the address
+/// of an element or field of its C object (`&c[2]`, `&c[0].f3[8]`), not `(const uint8_t *)c
+/// + n`: GCC 16 crashes (in forwprop, from -O1 up) folding a load through such a pointer
+/// read from a constant's initializer.
+reloc_const_expr :: fn(r: Reloc, layouts: ^const hash_map.HashMap(string, CellLayout), ptr_bytes: u64) -> string needs Alloc {
     if r.addend is 0 { return str.format("(const void *)({})", r.target) }
+    n := r.addend;
+    if lay? := layouts.get(r.target) and n <= lay.len {
+        if lay.mutable or lay.relocs.len is 0 { return str.format("(const void *)&{}[{}]", r.target, n) }
+        if lay.len is u64(lay.relocs.len) * ptr_bytes {
+            if n % ptr_bytes is 0 { return str.format("(const void *)&{}[{}]", r.target, n / ptr_bytes) }
+        } else if n is lay.len {
+            return str.format("(const void *)&{}[1]", r.target)
+        } else {
+            for k, f in enumerate(c_fields(lay.len, lay.relocs, ptr_bytes)) {
+                if f.reloc is not null and n is f.start { return str.format("(const void *)&{}[0].f{}", r.target, k) }
+                if f.reloc is null and n >= f.start and n < f.start + f.len { return str.format("(const void *)&{}[0].f{}[{}]", r.target, k, n - f.start) }
+            }
+        }
+    }
     return str.format("(const void *)((const uint8_t *)({}) + {})", r.target, r.addend)
 }
 
 /// Emits an immutable `static const` declaration for `name`, adding a struct typedef to
 /// `types` when bytes and pointers are mixed.
-emit_static_const :: fn(types: ^List(u8), decls: ^List(u8), name: string, al: u64, bytes: []const u8, relocs: []const Reloc, ptr_bytes: u64) needs Alloc {
+emit_static_const :: fn(types: ^List(u8), decls: ^List(u8), name: string, al: u64, bytes: []const u8, relocs: []const Reloc, layouts: ^const hash_map.HashMap(string, CellLayout), ptr_bytes: u64) needs Alloc {
     if relocs.len is 0 {
         decls.write("static const uint8_t {}[{}] __attribute__((aligned({}))) = {{", name, bytes.len.max(1), al);
         write_byte_list(decls, bytes);
@@ -113,46 +160,27 @@ emit_static_const :: fn(types: ^List(u8), decls: ^List(u8), name: string, al: u6
         decls.write("static const void *const {}[{}] __attribute__((aligned({}))) = {{", name, relocs.len, al);
         for k, r in enumerate(relocs) {
             if k > 0 { decls.extend(", ") }
-            decls.extend(reloc_const_expr(r))
+            decls.extend(reloc_const_expr(r, layouts, ptr_bytes))
         }
         decls.extend("};\n");
         return
     }
     fields := list(u8);
     vals := list(u8);
-    pos: u64 = 0;
-    fidx: usize = 0;
-    for r in relocs {
-        if r.offset > pos {
-            gap := r.offset - pos;
-            if fidx > 0 {
-                fields.push(' ');
-                vals.extend(", ")
-            }
-            fields.write("uint8_t f{}[{}];", fidx, gap);
+    for k, f in enumerate(c_fields(u64(bytes.len), relocs, ptr_bytes)) {
+        if k > 0 {
+            fields.push(' ');
+            vals.extend(", ")
+        }
+        if r? := f.reloc {
+            fields.write("const void *f{};", k);
+            vals.extend(reloc_const_expr(r, layouts, ptr_bytes))
+        } else {
+            fields.write("uint8_t f{}[{}];", k, f.len);
             vals.push('{');
-            write_byte_list(&vals, bytes[pos.to(usize)..r.offset.to(usize)]);
-            vals.push('}');
-            fidx += 1
+            write_byte_list(&vals, bytes[f.start.to(usize)..(f.start + f.len).to(usize)]);
+            vals.push('}')
         }
-        if fidx > 0 {
-            fields.push(' ');
-            vals.extend(", ")
-        }
-        fields.write("const void *f{};", fidx);
-        vals.extend(reloc_const_expr(r));
-        fidx += 1;
-        pos = r.offset + ptr_bytes
-    }
-    if pos < u64(bytes.len) {
-        if fidx > 0 {
-            fields.push(' ');
-            vals.extend(", ")
-        }
-        fields.write("uint8_t f{}[{}];", fidx, u64(bytes.len) - pos);
-        vals.push('{');
-        write_byte_list(&vals, bytes[pos.to(usize)..bytes.len]);
-        vals.push('}')
     }
     types.write("typedef struct {{ {} }} {}_t;\n", fields.items, name);
     decls.write("static const {}_t {}[1] __attribute__((aligned({}))) = {{{{{}}}}};\n", name, name, al, vals.items)
@@ -277,15 +305,16 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
             order_cell(k, evaluated.items, &name_to_idx, eligible.items, state.items, &order)
         }
     }
+    layouts := hash_map.hash_map(string, CellLayout);
+    defer layouts.deinit();
     for k in 0..evaluated.len {
-        if not eligible[k] {
-            ec := &evaluated[k];
-            g.emit_mut_const(&decls, &init, ec.name, ec.align, ec.bytes.items, ec.relocs.items)
-        }
+        ec := &evaluated[k];
+        layouts.put(ec.name, CellLayout(mutable: not eligible[k], len: u64(ec.bytes.len), relocs: ec.relocs.items));
+        if not eligible[k] { g.emit_mut_const(&decls, &init, ec.name, ec.align, ec.bytes.items, ec.relocs.items) }
     }
     for k in order {
         ec := &evaluated[k];
-        emit_static_const(&types, &decls, ec.name, ec.align, ec.bytes.items, ec.relocs.items, ptr_bytes)
+        emit_static_const(&types, &decls, ec.name, ec.align, ec.bytes.items, ec.relocs.items, &layouts, ptr_bytes)
     }
     decls.extend(global_decls.items);
     // Large constant arguments of calls (see `constarg.gm`).
@@ -296,7 +325,7 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
             relocs.push(Reloc(offset: r.offset, target: g.static_bytes(r.data), addend: 0, const_ok: true))
         }
         if relocs_static_ok(u64(sc.bytes.len), relocs.items, ptr_bytes) {
-            emit_static_const(&types, &decls, sc.name, al, sc.bytes.items, relocs.items, ptr_bytes)
+            emit_static_const(&types, &decls, sc.name, al, sc.bytes.items, relocs.items, &layouts, ptr_bytes)
         } else {
             g.emit_mut_const(&decls, &init, sc.name, al, sc.bytes.items, relocs.items)
         }

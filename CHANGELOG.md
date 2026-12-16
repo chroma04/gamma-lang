@@ -16,6 +16,12 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- **Constants may keep slices of the arrays they write.** A temporary array in a constant's
+  initializer (or a `#global` initializer, a default value, or a local evaluated at compile
+  time) lives in static memory, so `TOOLS :: [_]Tool((name: "cc", flags: [_]string("-O2")))`
+  compiles; before, each array had to be a constant of its own. A function literal in an
+  initializer keeps its own temporaries, and returning a slice of one is now reported there
+  (§15.1, §17.4).
 - **Computed compile-time arguments.** In a generic body, an argument of a compile-time value
   parameter or a generic type may be computed from the body's type and value parameters:
   `Inner(N + 1)` in a field type, `sum(N - 1)`, `Scaled(k * 3)` or `Inner(@size_of(T))` in a
@@ -64,6 +70,11 @@ Versions and what each kind of change means are described in
 
 ### Performance & code generation
 
+- **GCC 16 no longer crashes on a constant that points into the middle of another** (a slice
+  `XS[1..]` of a constant array, read in a function): such a pointer is written in the C
+  static initializer as the address of an element or field (`&xs[1]`, `&xs[0].f2`) instead
+  of `(const uint8_t *)xs + n`, which GCC 16 fails on with an internal compiler error from
+  `-O1` up.
 - **`HashMap` slots keep their state byte after the key**, in padding the key leaves before
   the value or in the slot's tail padding, so no slot is larger than before and many are
   smaller: `HashMap(u64, u32)` 24 to 16 bytes, `HashMap(string, u32)` 32 to 24.

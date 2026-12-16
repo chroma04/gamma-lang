@@ -36,6 +36,12 @@ Current operational traps only. Delete entries once fixed or obsolete.
 - **Never `pkill -f` with a pattern in your own shell command** (kills your own shell, exit 144).
 
 ## Cross-platform & C compiler traps
+- **GCC 16 forwprop ICE:** a load through a pointer `(const uint8_t *)c + n` read from a
+  `static const` initializer segfaults cc1 at -O1+ (MinGW CI's gcc 16.2; Linux too).
+  `reloc_const_expr` (`cgen/consts.gm`) writes `&c[k]` / `&c[0].fN[k]` instead; a
+  `(uintptr_t)` form avoids the ICE but GCC then drops the referenced object (link error).
+  Reproduce with only `cc1` from the `cpp-16-x86-64-linux-gnu` deb: preprocess with gcc 13
+  (`-U__GNUC__ -D__GNUC__=16` if headers branch on it), run `cc1 -quiet x.i -O2 -std=gnu11`.
 - **Always test `CC=clang` before pushing `cgen/` changes.** Clang rejects `(T){0}` on empty
   structs (use `(T){}`) and strict escapes in `_Static_assert`.
 - **C compiler bugs/UB worked around:** gcc 15.2/15.3/16.2 `-O1` RTL if-conversion turns

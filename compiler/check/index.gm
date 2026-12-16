@@ -115,11 +115,12 @@ array_as_slice :: fn(cx: ^FnCx, v: ^Expr, target0: Ty) -> ^Expr needs Load {
     return held(cx.s, held_by.hold, cx.slice_of(held_by.local, span, null, null, false, span))
 }
 
-/// A temporary array `v` in a constant's initializer, which lives as long as the
-/// evaluation; a constant that keeps a pointer to it is rejected by the evaluator.
+/// A temporary array `v` in a constant's initializer, which is in no block: it lives in
+/// static memory, like a constant of its own, so the constant may keep a slice of it
+/// (§15.1).
 const_temp :: fn(cx: ^FnCx, v: ^Expr) -> ^Expr needs Load {
     if cx.place_mutability(v) is not null or cx.s.tys.kind(cx.infer.resolve(cx.s, v.ty)) not in (.Array(_), .ParamArray(_)) { return v }
-    p := tir.mk(cx.s.tys.ptr(true, v.ty), .AddrOfTemp(v), v.span);
+    p := tir.mk(cx.s.tys.ptr(true, v.ty), .StaticTemp(v), v.span);
     return tir.mk(v.ty, .Deref(p), v.span)
 }
 

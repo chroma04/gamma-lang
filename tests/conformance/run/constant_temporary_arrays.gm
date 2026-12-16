@@ -1,0 +1,38 @@
+// A temporary array that a constant's initializer holds lives in static memory, like a
+// constant of its own, so the constant may keep a slice of it (§15.1, §17.4). So may a
+// `#global` initializer, a default value and an immutable local evaluated at compile time
+// (§17.2).
+Tool :: struct {
+    name: string,
+    flags: []const string,
+    extra: []const string = [_]string("-g"),
+}
+
+TOOLS :: [_]Tool(
+    (name: "cc", flags: [_]string("-O2", "-Wall")),
+    (name: "ld", flags: [_]string("-static")[..], extra: [_]string("-s", "-x", "-y")[1..]),
+)
+PRIMES: []const i64 : [_]i64(2, 3, 5, 7, 11)
+FIRST_TWO :: [_]i64(1, 2, 3)[..2]
+// A temporary in a block of the initializer, or in a branch, is held all the same.
+CHOSEN :: if PRIMES.len > 3 { [_]i64(10, 20)[..] } else { [_]i64(30)[..] }
+INNER :: {
+    xs := [_]u8(4, 5, 6)[..];
+    xs[1..]
+}
+
+#global ORDER: []const u8 = [_]u8(3, 1, 2)
+
+total :: fn(xs: []const i64 = [_]i64(1, 2, 3)) -> i64 {
+    t: i64 = 0;
+    for x in xs { t += x }
+    return t
+}
+
+main :: fn() needs Out + Sys {
+    for t in TOOLS { print("{}: {} {} {}\n", t.name, t.flags.len, t.flags[0], t.extra[0]) }
+    print("{} {} {} {}\n", PRIMES[4], FIRST_TWO.len, CHOSEN[1], INNER[0]);
+    print("{} {}\n", ORDER[0], total());
+    local :: [_]string("x", "y")[1..];
+    print("{}\n", local[0])
+}
