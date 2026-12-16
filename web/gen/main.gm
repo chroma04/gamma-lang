@@ -5,7 +5,8 @@
 //! the playground's example list and finally checks all internal links.
 //!
 //! Usage: `gamma run web/gen --out <dir> [--root <repo dir>]` (the root defaults to the
-//! current directory). The exit status is 0 if the link check is clean.
+//! current directory). The exit status is 0 if the link check is clean and no table row
+//! has an unescaped `|` inside code.
 
 arena :: import "std/arena"
 check :: import "./check"
@@ -61,12 +62,23 @@ run :: fn() -> Failure!bool needs Alloc + Env + Err + Fs + Out {
         }
     }
     out_dir := out or return !Failure(message: "missing --out <dir>");
-    count := try build(root, out_dir);
-    print("wrote {} pages to {}\n", count, out_dir);
+    built := try build(root, out_dir);
+    print("wrote {} pages to {}\n", built.pages, out_dir);
+    for p in built.code_pipes { eprint("{}\n", p) }
+    if built.code_pipes.len > 0 {
+        eprint("{} table rows with `|` inside code: write it as `\\|` to keep it in the cell\n", built.code_pipes.len)
+    }
     problems := check.check_site(out_dir);
     for p in problems { eprint("{}\n", p) }
     if problems.len > 0 { eprint("{} broken links\n", problems.len) }
-    problems.len is 0
+    problems.len is 0 and built.code_pipes.len is 0
+}
+
+/// What building the site produced: the number of pages written, and a `file:line`
+/// message for every table row whose code holds an unescaped `|`.
+Built :: struct {
+    pages: usize,
+    code_pipes: List(string),
 }
 
 /// A failure with the path it concerns and what went wrong.
@@ -112,8 +124,8 @@ page_title :: fn(src: string, rendered: markdown.Rendered) -> string {
     stem
 }
 
-/// Builds the whole site into `out` and returns the number of HTML pages written.
-build :: fn(root, out: string) -> Failure!usize needs Alloc + Fs {
+/// Builds the whole site into `out`.
+build :: fn(root, out: string) -> Failure!Built needs Alloc + Fs {
     layout := try read_file(check.join(root, "web/layout.html"));
 
     // Static assets.
@@ -133,10 +145,14 @@ build :: fn(root, out: string) -> Failure!usize needs Alloc + Fs {
 
     // Markdown pages.
     docs := list(pages.Doc);
+    code_pipes := list(string);
     for src in markdown_sources(root) {
         target := links.page_for(src) or return !Failure(message: "unmapped source");
         text := try read_file(check.join(root, src));
         rendered := markdown.render(text, markdown.Context(src: src, out: target.out, root: root));
+        for line in rendered.code_pipe_lines {
+            code_pipes.push(str.format("{}:{}: a `|` inside code splits the table cell", src, line))
+        }
         docs.push(pages.Doc(src: src, target: target, rendered: rendered, title: page_title(src, rendered)))
     }
     site := pages.site(docs.items);
@@ -161,5 +177,5 @@ build :: fn(root, out: string) -> Failure!usize needs Alloc + Fs {
         try write_file(out, rel, pages.apply_layout(layout, fragment.meta, root_prefix, body));
         count += 1
     }
-    count
+    Built(pages: count, code_pipes: code_pipes)
 }

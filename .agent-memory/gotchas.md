@@ -15,6 +15,8 @@ Current operational traps only. Delete entries once fixed or obsolete.
   GAMMA_TEST_HARNESS=target/bootstrap/harness tools/test.sh PREFIX`.
 - **Downstream `gammac` consumers:** removing/changing a `pub` in `compiler/` can break
   `tests/harness`, `fuzz/*.gm`, `web/gen`, `web/play`—check them (`gamma test web/gen`).
+- **Markdown tables:** a `|` inside code in a table row must be written `\|` (cells split
+  before code spans, on GitHub too); `target/web/sitegen --out DIR` fails with `file:line`.
 - **Std linting:** `gamma lint lib/std` fails (no `.gm` at root); lint per module directory
   (`gamma lint lib/std/arena`).
 - **Skipped/uncovered suites:**

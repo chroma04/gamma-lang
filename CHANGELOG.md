@@ -8,6 +8,10 @@ Versions and what each kind of change means are described in
 
 ### Documentation
 
+- **Operators with `|` show correctly in tables.** The saturating operators and bitwise or
+  in the operator tables of the specification and the guide for Zig programmers broke their
+  rows on the website and on GitHub; they are now written `\|`, and the website's build
+  fails on a `|` inside code in a table row.
 - **The design rationale moved out of the specification** into design documents in
   [`docs/design/`](docs/design/README.md), organized by topic (syntax, values and memory,
   numbers and vectors, failure and absence, functions and effects, generics and traits),

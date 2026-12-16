@@ -1128,10 +1128,10 @@ Precedence, tightest first. Operators on one level associate left-to-right unles
 | --- | --- | --- |
 | 1 | `e?` `e!` `e^` `e(args)` `e[i]` `e[i..j]` `e.name` `e.0` | postfix; `e?` and `e!` unwrap (§10.3) |
 | 2 | `-e` `~e` `&e` `!e` `try e` | prefix; `!e` makes an error value (§10.2) |
-| 3 | `*` `/` `%` and `*% *| *?` | |
-| 4 | `+` `-` and `+% +| +? -% -| -?` | |
-| 5 | `<<` `>>` and `<<% <<| <<?` | non-associative; see §7.4.3 |
-| 6 | `&` `|` `~` | bitwise; see §7.4.4 |
+| 3 | `*` `/` `%` and `*% *\| *?` | |
+| 4 | `+` `-` and `+% +\| +? -% -\| -?` | |
+| 5 | `<<` `>>` and `<<% <<\| <<?` | non-associative; see §7.4.3 |
+| 6 | `&` `\|` `~` | bitwise; see §7.4.4 |
 | 7 | `..` `..=` | non-associative |
 | 8 | `is` `is not` `in` `not in` `<` `<=` `>` `>=` | non-associative |
 | 9 | `not` | prefix |
@@ -1169,7 +1169,7 @@ For `+ - * <<` on integers:
 | --- | --- | --- |
 | `a + b` | `T` | **checked** (§18): traps; in Fast builds, unspecified value |
 | `a +% b` | `T` | wraps modulo 2ᴺ |
-| `a +| b` | `T` | saturates to `T`'s minimum or maximum |
+| `a +\| b` | `T` | saturates to `T`'s minimum or maximum |
 | `a +? b` | `?T` | `null` |
 
 **Chaining `?` flavors.** An operand of `+? -? *?`, or the left operand of `<<?`, may itself be `?T`, so `a *? b +? c` needs no parentheses or `or` between steps. Both operands are evaluated, left to right; if either is `null` the result is `null`, otherwise the operator applies to the values. The other flavors and the unflavored operators never take optional operands: `a *? b + c` is a compile error.

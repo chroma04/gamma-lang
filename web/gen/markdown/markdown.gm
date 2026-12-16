@@ -15,7 +15,9 @@ text :: import "std/text"
 pub render :: fn(markdown: string, cx: Context) -> Rendered needs Alloc + Fs {
     parsed := parse_blocks(markdown);
     parse_inlines(&parsed.tree, parsed.refs.items);
-    render_tree(&parsed.tree, parsed.doc, cx)
+    rendered := render_tree(&parsed.tree, parsed.doc, cx);
+    rendered.code_pipe_lines = parsed.code_pipe_lines;
+    rendered
 }
 
 /// The GitHub-compatible base slug of heading text: lowercase, punctuation removed except
@@ -213,6 +215,19 @@ test "tables and links" {
         expect_eq(r.first_paragraph, "First para with code.");
         expect_eq(r.link_targets.len, 1);
         expect_eq(r.link_targets[0], "docs/guide/b.md")
+    })
+}
+
+test "pipes in table code" {
+    with_arena(fn() {
+        r := render_str("| op | x |\n|---|---|\n| `a \\| b` | 1 |\n| `a | b` | 2 |\n| `|` | 3 |\n| a \\| `b` | 4 |\n\n`x | y`\n");
+        expect(str.contains(r.html, "<td><code>a | b</code></td>"));
+        expect_eq(r.code_pipe_lines.len, 2);
+        expect_eq(r.code_pipe_lines[0], 4);
+        expect_eq(r.code_pipe_lines[1], 5);
+        h := render_str("text\n| `a|b` | c |\n| --- | --- |\n");
+        expect_eq(h.code_pipe_lines.len, 1);
+        expect_eq(h.code_pipe_lines[0], 2)
     })
 }
 

@@ -94,7 +94,7 @@ The shape is the same: an error union `E!T`, `return !e` for `return error.E`, e
 | `std.mem.Allocator` parameter | `needs Alloc` | the caller installs the allocator with `with` |
 | `anytype` writer | `needs Out`, or a `fn(bytes: []const u8)` parameter | |
 | `@intCast`, `@truncate` | `T(x)` (lossless only), `x.to(T)` (checked, like `@intCast`), `x.wrap(T)` (like `@truncate`), `x.checked(T)` | |
-| `+%`, `+|` | `+%`, `+|` | and `+?`, which gives `null` on overflow |
+| `+%`, `+\|` | `+%`, `+\|` | and `+?`, which gives `null` on overflow |
 | `unreachable` | `@unreachable()` or `trap()` | |
 | `test "name" { … }` | `test "name" { … }` | run with `gamma test` |
 | `build.zig` | `gamma.toml` | a manifest, not a program |

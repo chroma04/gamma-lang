@@ -31,7 +31,9 @@ python3 -m http.server -d _site 8000     # then open http://localhost:8000
 ```
 
 The generator fails if any internal link or `#anchor` is broken: when a document links to
-a heading, keep the link in step with the heading. `gamma test web/gen` runs its unit
+a heading, keep the link in step with the heading. It also fails on a table row with a `|`
+inside code, such as `` `a | b` ``: table cells are split at pipes before code is read (on
+GitHub too), so write it `` `a \| b` ``, which shows as `a | b`. `gamma test web/gen` runs its unit
 tests.
 
 ## How the playground works

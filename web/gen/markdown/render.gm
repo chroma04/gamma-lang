@@ -21,6 +21,8 @@ pub Rendered :: struct {
     pub first_paragraph: string,
     /// Repo-relative targets of the links that name files in the repo, in order of appearance.
     pub link_targets: List(string),
+    /// The lines of table rows where a `|` inside a code span splits the cell.
+    pub code_pipe_lines: List(usize),
 }
 
 /// Everything the renderer needs to know about the page being rendered.
@@ -90,6 +92,7 @@ render_tree :: fn(t: ^Tree, doc: usize, cx: Context) -> Rendered needs Alloc + F
         headings: r.headings,
         first_paragraph: r.first_paragraph,
         link_targets: r.link_targets,
+        code_pipe_lines: list(usize),
     )
 }
 

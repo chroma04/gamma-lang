@@ -17,6 +17,8 @@ pub Parsed :: struct {
     tree: Tree,
     doc: usize,
     refs: List(RefDef),
+    /// The lines of table rows where a `|` inside a code span splits the cell.
+    code_pipe_lines: List(usize),
 }
 
 CODE_INDENT :: 4
@@ -39,6 +41,7 @@ Parser :: struct {
     partially_consumed_tab: bool = false,
     all_closed: bool = true,
     refs: List(RefDef),
+    code_pipe_lines: List(usize),
 }
 
 /// What a list marker says about its list.
@@ -55,7 +58,7 @@ ListData :: struct {
 parse_blocks :: fn(src: string) -> Parsed needs Alloc {
     t := tree();
     doc := t.new_node(.Document);
-    p := Parser(t: t, doc: doc, tip: doc, oldtip: doc, last_matched: doc, line: "", refs: list(RefDef));
+    p := Parser(t: t, doc: doc, tip: doc, oldtip: doc, last_matched: doc, line: "", refs: list(RefDef), code_pipe_lines: list(usize));
     rest := src;
     while rest.len > 0 {
         end := 0;
@@ -68,7 +71,7 @@ parse_blocks :: fn(src: string) -> Parsed needs Alloc {
     }
     while p.tip is not p.doc { p.finalize(p.tip) }
     p.finalize(p.doc);
-    Parsed(tree: p.t, doc: doc, refs: p.refs)
+    Parsed(tree: p.t, doc: doc, refs: p.refs, code_pipe_lines: p.code_pipe_lines)
 }
 
 is_space_or_tab :: fn(c: ?u8) -> bool => c in (' ', '\t')
@@ -310,6 +313,56 @@ split_row :: fn(line: string) -> List(string) needs Alloc {
     cells
 }
 
+/// Whether an unescaped `|` of a table row lies inside a code span. Cells are split before
+/// code spans are parsed (as in GitHub's tables), so such a pipe splits the cell; it has to
+/// be written `\|`, which the cell keeps as `|`.
+pipe_in_code :: fn(line: string) -> bool {
+    i: usize = 0;
+    while i < line.len {
+        c := line[i];
+        if c is '\\' {
+            i += 2
+        } else if c is '`' {
+            open := backtick_run_end(line, i);
+            n := open - i;
+            if close? := closing_run(line, open, n) {
+                for k in open..close {
+                    if line[k] is '|' and line[k - 1] is not '\\' { return true }
+                }
+                i = close + n
+            } else {
+                i = open
+            }
+        } else {
+            i += 1
+        }
+    }
+    false
+}
+
+/// The index after the run of backticks that starts at `i`.
+backtick_run_end :: fn(s: string, i: usize) -> usize {
+    j := i;
+    while j < s.len and s[j] is '`' { j += 1 }
+    j
+}
+
+/// The start of the first run of exactly `n` backticks at or after `from`, which closes a
+/// code span opened by a run of `n`.
+closing_run :: fn(s: string, from, n: usize) -> ?usize {
+    i := from;
+    while i < s.len {
+        if s[i] is '`' {
+            end := backtick_run_end(s, i);
+            if end - i is n { return i }
+            i = end
+        } else {
+            i += 1
+        }
+    }
+    null
+}
+
 /// The alignments of a delimiter row such as `| :-- | --: |`, or null if the line is not one.
 delimiter_row :: fn(line: string) -> ?List(Align) needs Alloc {
     if not str.contains(line, "|") { return null }
@@ -342,11 +395,15 @@ start_table :: fn(p: ^Parser, para: usize, aligns: List(Align)) -> ?usize needs 
     }
     header = str.trim(header);
     if not str.contains(header, "|") { return null }
+    // The header row is the line before the delimiter row. A pipe in its code would also
+    // change its number of cells, so it is reported before that is compared.
+    header_line := p.line_number - 1;
+    if pipe_in_code(header) { p.code_pipe_lines.push(header_line) }
     cells := split_row(header);
     if cells.len is not aligns.len { return null }
     parent := p.t.nodes[para].parent?;
     table := p.t.new_node(.Table);
-    p.t.nodes[table].start_line = p.t.nodes[para].start_line;
+    p.t.nodes[table].start_line = header_line;
     p.t.nodes[table].aligns = aligns;
     head := p.t.new_node(.TableHead);
     p.t.nodes[head].open = false;
@@ -372,8 +429,13 @@ start_table :: fn(p: ^Parser, para: usize, aligns: List(Align)) -> ?usize needs 
 finalize_table :: fn(p: ^Parser, id: usize) needs Alloc {
     columns := p.t.nodes[id].aligns.len;
     content := p.t.nodes[id].content.items;
+    // One line of content per source line, starting with the (empty) rest of the delimiter
+    // row, which is the line after the header row.
+    row_line := p.t.nodes[id].start_line;
     for line in str.lines(content) {
+        row_line += 1;
         if str.trim(line).len is 0 { continue }
+        if pipe_in_code(line) { p.code_pipe_lines.push(row_line) }
         cells := split_row(line);
         row := p.t.new_node(.TableRow);
         p.t.nodes[row].open = false;

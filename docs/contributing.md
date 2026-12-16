@@ -701,8 +701,8 @@ programs also go through a second parser: the "Editor grammars" job parses 300 o
 library reference and these documents into pages, and a playground that runs the
 interpreter, compiled to WebAssembly, in the browser. Both are built with `gamma`
 (`web/gen`, `web/play`; see below). The *Website* workflow builds `gamma` from the seed, then the site, on
-every pull request (failing on a broken internal link, or on a playground example that
-does not run) and publishes it from `main`. [`web/README.md`](../web/README.md) explains
+every pull request (failing on a broken internal link, on a `|` inside code in a table row,
+or on a playground example that does not run) and publishes it from `main`. [`web/README.md`](../web/README.md) explains
 how to build and preview it locally.
 
 The interpreter in `compiler/` must keep building for `wasm32-wasi`, since the playground
