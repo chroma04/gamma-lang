@@ -1,0 +1,111 @@
+test "lru keeps the most recent" {
+    c := lru.new(u32, u32, 3);
+    defer c.deinit();
+    for i in 0..10u32 {
+        ev := c.put(i, i * 10);
+        if i >= 3 { expect_eq(ev?.key, i - 3) } else { expect(ev is null) }
+    }
+    expect_eq(c.len(), 3);
+    expect_eq(c.peek(7), 70);
+    expect_eq(c.get(7), 70);                              // 7 becomes the most recent
+    ev := c.put(10, 100);
+    expect_eq(ev?.key, 8);
+    replaced := c.put(7, 71);
+    expect_eq(replaced?.value, 70);
+    order := list(u32);
+    defer order.deinit();
+    for e in c.entries() { order.push(e.key) }
+    expect_eq(order.items, [_]u32(7, 10, 9)[..]);
+    expect_eq(c.remove(10), 100);
+    expect(c.remove(10) is null);
+    expect(not c.contains(10));
+    _ = c.put(11, 1);
+    _ = c.put(12, 2);
+    expect_eq(c.len(), 3);
+    c.clear();
+    expect_eq(c.len(), 0);
+    expect(c.get(7) is null)
+}
+
+test "slot map" {
+    m := slot_map.new(i32);
+    defer m.deinit();
+    hs := list(slot_map.Handle);
+    defer hs.deinit();
+    for i in 0..5 { hs.push(m.insert(i)) }
+    expect_eq(m.remove(hs[1]), 1);
+    expect_eq(m.remove(hs[3]), 3);
+    expect(m.remove(hs[3]) is null);
+    expect(m.update(hs[0], fn(v: ^i32) { v^ += 100 }));
+    expect_eq(m.get(hs[0]), 100);
+    expect(m.set(hs[4], -4));
+    n := m.insert(9);
+    expect_eq(n.index, 3);                                // the last slot freed
+    expect_eq(n.generation, 1);
+    total: i32 = 0;
+    for it in m.items() { total += it.value }
+    expect_eq(total, 100 + 2 - 4 + 9);
+    expect(not m.set(hs[1], 0))
+}
+
+test "trie" {
+    t := trie.new(usize);
+    defer t.deinit();
+    for i, w in enumerate([_]string("b", "abc", "ab", "a", "abd", "")) { t.put(w, i) }
+    expect_eq(t.len(), 6);
+    all := list(u8);
+    defer all.deinit();
+    for e in t.with_prefix("") { all.write("[{}]", e.key) }
+    expect_eq(all.items, "[][a][ab][abc][abd][b]");
+    expect(t.has_prefix("ab"));
+    expect(not t.has_prefix("c"));
+    expect_eq(t.longest_prefix("abx")?.key, "ab");
+    expect_eq(t.longest_prefix("zzz")?.key, "");
+    expect_eq(t.remove("ab"), 2);
+    expect_eq(t.longest_prefix("abx")?.key, "a");
+    expect_eq(t.len(), 5)
+}
+
+test "interner" {
+    t := interner.new();
+    defer t.deinit();
+    ids := list(interner.Id);
+    defer ids.deinit();
+    buf: [16]u8 = ---;
+    for i in 0..2000 {
+        n := i % 700;
+        s := buf[0..n.min(15)];
+        s.fill(('a' + (n % 26).to(u8)));
+        ids.push(t.intern(s))
+    }
+    expect(t.len() <= 700);
+    expect_eq(t.intern(t.text(ids[5])), ids[5]);
+    expect_eq(t.text(t.lookup("aaaaaaaaaaaaaaa")?), "aaaaaaaaaaaaaaa")
+}
+
+test "union find" {
+    s := union_find.new(10);
+    defer s.deinit();
+    for i in 0..9 {
+        if i % 3 is not 2 { _ = s.join(i, i + 1) }
+    }
+    expect_eq(s.count(), 4);                              // {0,1,2} {3,4,5} {6,7,8} {9}
+    expect(s.same(3, 5));
+    expect(not s.same(2, 3));
+    expect_eq(s.size_of(7), 3);
+    expect_eq(s.len(), 10)
+}
+
+test "bloom filter rate" {
+    f := bloom.new(u64, 1000, 0.01);
+    defer f.deinit();
+    for i in 0..1000u64 { f.add(i) }
+    for i in 0..1000u64 { expect(f.may_contain(i)) }
+    false_pos := 0;
+    for i in 1000..11000u64 {
+        if f.may_contain(i) { false_pos += 1 }
+    }
+    expect(false_pos < 300);                              // about 100 expected
+    f.clear();
+    expect(not f.may_contain(5))
+}
