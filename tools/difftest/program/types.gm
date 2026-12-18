@@ -139,6 +139,9 @@ Features :: struct {
     /// A `#bits` struct, slices of structs, labeled loops, an iterator with `defer`s and
     /// `defer`/`errdefer` ordering (`control.gm`).
     control: bool = false,
+    /// Indexing and slicing next to the comparisons that remove bounds checks
+    /// (`../edges`).
+    edges: bool = false,
     /// `#simd`, `#vec` and `#soa` values, float methods, closures made in loops and
     /// labeled `with`s (`vectors.gm`).
     vectors: bool = false,
@@ -180,6 +183,8 @@ Gen :: struct {
     fib_it: It,
     /// The call of the pointer-code function, for `main`.
     mem_call: string = "",
+    /// The call of the function of the `edges` area, for `main`.
+    ed_call: string = "",
     /// The tag type of `Dk` and the tag of its first variant.
     dk_t: It = U8,
     dk_base: i64 = 0,

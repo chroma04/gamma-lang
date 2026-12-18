@@ -139,7 +139,7 @@ what it checks, what it needs and when it skips itself.
 | `examples`, `doc_examples` | the programs in `examples/`; the code blocks of the primer, the guides and the doc comments of `lib/` (below) |
 | `cli`, `testing_cli`, `repl`, `lsp` | the command line (with `gamma primer`, `gamma spec`, and a check that every `§N.M` citation in `compiler/`, `lib/` and the documentation names a section of the specification), `gamma test` and `gamma bench`, `gamma repl`, the language server |
 | `fmt`, `lint`, `fix`, `doc` | the formatter, `gamma lint`, `gamma fix` and the documentation generator (the checked-in `docs/std/` must be current) |
-| `lir` | the lowered form of function bodies: golden dumps of `tests/lir/*.gm` (`BLESS=1` rewrites them), and every conformance program and example lowers with no fault the verifier finds |
+| `lir` | the lowered form of function bodies: golden dumps of `tests/lir/*.gm` (`BLESS=1` rewrites them), every conformance program and example lowers with no fault the verifier finds, `--notes` and `GAMMA_KEEP_CHECKS` work, and the bounds checks left in the examples and benchmarks, overall and in loops, are no more than `tests/lir/floors.txt` records (`floors`; after a change that removes more, or a change to an example, `BLESS=1` records the new counts) |
 | `pkg`, `build_profiles` | the package manager (needs `git`), build settings in `gamma.toml` |
 | `native_build`, `debug_info`, `runtime` | how native builds link the runtime, debug information, the C runtime (`runtime/rt_test.c`) |
 | `cross`, `freestanding`, `wasi`, `lanes` | the C toolchain variables and cross compilation, freestanding targets, WebAssembly for WASI, the lanes of other platforms (below) |
@@ -589,7 +589,7 @@ and `for`, local variables and assignment, functions and bounded recursion, stru
 arrays, unions and `match`, optionals and results with `try`, and `print`. Checked
 operations may trap; the back ends must then trap in the same way.
 
-Eight optional areas are switched on per program by the seed (so some programs stay small and
+Nine optional areas are switched on per program by the seed (so some programs stay small and
 focused), and the generator keeps them well typed and terminating:
 
 - **Generics**: generic functions with inferred or written type arguments instantiated at
@@ -647,6 +647,13 @@ focused), and the generator keeps them well typed and terminating:
   and a local and are called twice; and labeled `with` expressions left by `break` to the
   label from a loop in the body, by an `esc` clause of their own handler, and by an `esc`
   clause of a nested `with`'s handler. It has a random source of its own too.
+- **Edges of bounds checks**: probes that compare an index with a length and then change
+  what the comparison was about, the index (directly, through a pointer, in a callee or in
+  a loop), the slice, or the meaning of the test (`<=`, the failing branch, `or`, a signed
+  comparison, another slice's length), with indices from `main` near the lengths
+  (`tools/difftest/edges`). They test the removal of checks that comparisons prove
+  (`compiler/lir/checks.gm`). `main` calls them last, since they often trap; the area has
+  a random source of its own.
 
 **The dead-value oracle.** For every seed, the whole memory function, statements that use
 ended memory included, is also written to `oracle.gm` and checked with `gamma check`,
@@ -661,10 +668,14 @@ what is wrong with each; decide from the spec whether the model, the checker or 
 wrong. `--oracle-only` checks only the oracle programs (10,000 seeds take about half a minute on four cores);
 `--print-oracle SEED` prints one.
 
-Each program runs with the interpreter (`gamma run --backend=interp`) and with the C back
-end (`gamma run --backend=c`) compiled by every C compiler listed in `--cc` (default: gcc and
-clang; compilers that are not installed are skipped). Standard output, standard error
-(with the program's path replaced by `FILE`) and the exit status must be equal.
+Each program runs with the interpreter (`gamma run --backend=interp`) twice, and with the
+C back end (`gamma run --backend=c`) compiled by every C compiler listed in `--cc` (default:
+gcc and clang; compilers that are not installed are skipped). Standard output, standard
+error (with the program's path replaced by `FILE`) and the exit status must be equal. The
+reference, `interp`, runs with `GAMMA_KEEP_CHECKS=1`, which keeps every bounds and slicing
+check; `interp-elided` and the C runs have the checks that comparisons prove removed. Both
+back ends run the same lowered code, so a check removed wrongly makes them agree with each
+other: only the reference shows it.
 
 ```sh
 bootstrap/build.sh                        # the gamma executable it tests
@@ -677,8 +688,8 @@ target/difftest --reduce /tmp/p.gm          # shrink a program that disagrees
 ```
 
 Programs on which the back ends disagree are kept in the work directory (`--work`, by
-default `difftest/` in the system temporary directory) and reported with all three
-outputs; `--reduce` deletes lines while the same back ends keep disagreeing and writes
+default `difftest/` in the system temporary directory) and reported with every
+configuration's output; `--reduce` deletes lines while the same back ends keep disagreeing and writes
 `<file>.min.gm`. A program that the compiler rejects is reported too, since the
 generator should never produce one. `--mode=checked` tests Checked builds, `--gamma`
 (or `$GAMMA`, else `bootstrap/gamma` next to the `difftest` executable, else
@@ -689,7 +700,7 @@ differential testing is not part of the main test job, but CI runs it in its own
 ("Differential tests (gcc, clang)", Ubuntu only): it builds `gamma` from the seed and
 `difftest` with it, runs the fixed seeds 0..100 (reproducible anywhere), and then 200 seeds starting
 at a point that moves with the run number, so successive runs cover new programs. Both need
-gcc and clang. A failure prints the seed and the three outputs; `difftest --print SEED`
+gcc and clang. A failure prints the seed and every configuration's output; `difftest --print SEED`
 shows the program and `--reduce` shrinks it. The job takes a few minutes. The generated
 programs also go through a second parser: the "Editor grammars" job parses 300 of them
 (a different range on each run) with the tree-sitter grammar, which must accept every one

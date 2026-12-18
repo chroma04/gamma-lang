@@ -58,6 +58,12 @@ pub Options :: struct {
     pub offline: bool = false,
     pub locked: bool = false,
     pub profile: ?string = null,
+    /// `check`, `build`, `run`: note the bounds and slicing checks of the package that stay
+    /// in loops (`--notes`).
+    pub notes: bool = false,
+    /// `run`, `test`, `bench` with `--backend=interp`: the seed of the choices the
+    /// interpreter makes (`--seed=n`).
+    pub seed: ?u64 = null,
     /// Whether `--mode` was given, which wins over the manifest's `mode`.
     pub mode_given: bool = false,
     /// `build`, `run`: the `cflags` and `ldflags` of the root package's `gamma.toml`.

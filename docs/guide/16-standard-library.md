@@ -720,6 +720,8 @@ counter 4000
 
 A thread starts with no handlers installed; `thread.defaults(body)` installs the usual ones for a thread that prints or allocates. `t.detach()` lets a thread run on its own: its resources are released when it ends. When `main` returns the process exits, and a detached thread still running is stopped where it is, without running its `defer`s, so wait for the ones whose work you need.
 
+The interpreter runs threads in turns, always switching at the same points, so a program that works only under one schedule can pass every run there. `gamma run --backend=interp --seed=N` (also for `test` and `bench`) lets the number `N` choose instead: how long each turn is and which thread runs next, a futex wake-up that comes early (the `std/thread` primitives wait again, as they must on any system), and reads and writes of files, sockets, pipes and standard input that move fewer bytes than asked, as a system may. A correct program prints the same for every seed; one that does not is racing, or assumes a read returns everything at once. The same seed gives the same run again, so a failure can be reproduced; try a range of seeds in a loop.
+
 `std/fiber` is a cooperative scheduler for [fibers](12-fibers.md): tasks that take turns on one thread by calling `fiber.Sched.yield_now()`. It is the scheduler sketched in chapter 12, ready to use. Tasks pass values through `std/fiber/channel`, a bounded channel like `thread.Channel` but without locks: a task that sends to a full channel or receives from an empty one is parked, and runs again once another task changes the channel.
 
 ```gamma

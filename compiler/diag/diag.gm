@@ -73,6 +73,13 @@ pub warning :: fn(span: source.Span, message: string) -> Diagnostic needs Alloc 
     d
 }
 
+/// A new note at `span`, which may be `source.DUMMY` for a note about no one place.
+pub note :: fn(span: source.Span, message: string) -> Diagnostic needs Alloc {
+    d := error(span, message);
+    d.severity = .Note;
+    d
+}
+
 /// A new warning of lint rule `code` at `span`.
 pub lint :: fn(span: source.Span, code: string, message: string) -> Diagnostic needs Alloc {
     d := warning(span, message);

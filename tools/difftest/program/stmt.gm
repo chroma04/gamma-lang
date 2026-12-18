@@ -443,6 +443,8 @@ main_fn :: fn(g: ^Gen) -> string needs Alloc {
         call_text := w.wrap(format("{}({})", f.name, join(args.items, ", ")));
         text.write("    print(\"{}: {{}}\\n\", {});\n", f.name, call_text)
     }
+    // Last, since its probes often trap.
+    if g.feat.edges { text.write("    {};\n", g.ed_call) }
     text.extend("}\n");
     text.items
 }

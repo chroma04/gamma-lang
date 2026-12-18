@@ -1,0 +1,80 @@
+// What `--notes` reports: the bounds and slicing checks that stay in loops after
+// `elide_checks`, which Debug and Checked builds perform on every iteration.
+
+/// The checks of the functions written in a set of files.
+pub CheckNotes :: struct {
+    /// How many bounds and slicing checks lowering made, over every function (an instance
+    /// of a generic function counts as a function of its own).
+    pub checks: u32 = 0,
+    /// How many of them comparisons proved unneeded.
+    pub removed: u32 = 0,
+    /// The checks that stay inside a loop, each place once, in source order.
+    pub in_loops: List(LoopCheck),
+}
+
+pub LoopCheck :: struct {
+    pub span: source.Span,
+    /// A slicing's bounds rather than an index.
+    pub slicing: bool,
+}
+
+/// The checks of the lowerable functions (`lowerable_fns`) whose source is a file for which
+/// `in_scope` holds.
+#allow("needless-pub")
+pub check_notes :: fn(s: ^Sema, in_scope: fn(file: source.FileId) -> bool) -> CheckNotes needs Alloc {
+    notes := CheckNotes(in_loops: list(LoopCheck));
+    cx := context(s);
+    for f in lowerable_fns(s) {
+        span := s.fns[f].span;
+        if inst? := s.fns[f].instance { span = s.fns[inst.template].span }
+        if not in_scope(span.file) { continue }
+        func := cx.lower(f);
+        if func.checks is 0 { continue }
+        left: u32 = 0;
+        walk_checks(func.body, false, &left, &notes.in_loops);
+        notes.checks += func.checks;
+        notes.removed += func.checks - left
+    }
+    notes.in_loops.items.sort_by(fn(a, b: ^const LoopCheck) -> bool {
+        if a.span.file is not b.span.file { return a.span.file < b.span.file }
+        if a.span.lo is not b.span.lo { return a.span.lo < b.span.lo }
+        a.span.hi < b.span.hi
+    });
+    // The instances of a generic function repeat its places.
+    kept: usize = 0;
+    for i in 0..notes.in_loops.len {
+        if kept > 0 and notes.in_loops[kept - 1].span is notes.in_loops[i].span { continue }
+        notes.in_loops[kept] = notes.in_loops[i];
+        kept += 1
+    }
+    notes.in_loops.truncate(kept);
+    notes
+}
+
+/// Counts the bounds and slicing checks of `insts` in `left`, and adds those inside a loop
+/// (`looped`, or a `Loop` within `insts`) to `out`.
+walk_checks :: fn(insts: []const Inst, looped: bool, left: ^u32, out: ^List(LoopCheck)) needs Alloc {
+    for inst in insts {
+        match inst.op {
+            .Check(c) => {
+                slicing := c is .Range(_);
+                if c is .Unwrap(_) { continue }
+                left^ += 1;
+                if looped { out.push(LoopCheck(span: inst.span, slicing: slicing)) }
+            }
+            .Block(_, body) => walk_checks(body, looped, left, out),
+            .Loop(_, body) => walk_checks(body, true, left, out),
+            .If(_, then, else_) => {
+                walk_checks(then, looped, left, out);
+                walk_checks(else_, looped, left, out)
+            }
+            .Defer(_, body) => walk_checks(body, looped, left, out),
+            .DebugOnly(body) => walk_checks(body, looped, left, out),
+            .With(_, _, install, _, body) => {
+                walk_checks(install, looped, left, out);
+                walk_checks(body, looped, left, out)
+            }
+            _ => {}
+        }
+    }
+}

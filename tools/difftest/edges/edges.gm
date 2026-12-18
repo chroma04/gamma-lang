@@ -1,0 +1,88 @@
+//! The area `edges`: indexing and slicing next to the comparisons that the compiler uses to
+//! remove bounds checks (spec D.7). Each probe compares an index with a length and then
+//! changes something the comparison was about: the index (directly, through a pointer or
+//! in a callee), the slice, or the meaning of the test (`<=`, the other branch, `or`, a
+//! signed comparison, another slice). The indices come from `main` and lie near the lengths,
+//! so a check that was removed wrongly shows as a run that reads where the reference traps.
+
+rng :: import "../rng"
+str :: import "std/str"
+
+/// What the area adds to a program: declarations, and the call of its function for `main`.
+pub Edges :: struct {
+    pub decls: string,
+    pub call: string,
+}
+
+/// The probes of `seed`, from a random source of its own.
+pub generate :: fn(seed: u64) -> Edges needs Alloc {
+    r := rng.new(seed ~ 0x6564_6765_7300_0006);
+    n := 1 + r.below(7);
+    m := 1 + r.below(7);
+    s := list(u8);
+    s.extend("ed_bump :: fn(p: ^usize, d: usize) { p^ += d }\n");
+    s.extend("ed_run :: fn(k0, k1, k2: usize, d: usize, c: bool) needs Out {\n");
+    s.write("    a := [{}]i32(", n);
+    for i in 0..n {
+        if i > 0 { s.extend(", ") }
+        s.write("{}", r.below(200).to(i64) - 100)
+    }
+    s.extend(");\n");
+    s.write("    b := [{}]i32(", m);
+    for i in 0..m {
+        if i > 0 { s.extend(", ") }
+        s.write("{}", r.below(200).to(i64) - 100)
+    }
+    s.extend(");\n");
+    s.extend("    acc: i64 = 0;\n");
+    count := 3 + r.below(6);
+    for p in 0..count { probe(&r, &s, p) }
+    s.extend("    print(\"ed {}\\n\", acc)\n}\n");
+    // Indices up to two past the longer array, so that each comparison sometimes fails.
+    top := n.max(m) + 3;
+    call := str.format("ed_run({}, {}, {}, {}, {})", r.below(top), r.below(top), r.below(top), r.below(2), r.chance(50));
+    Edges(decls: s.items, call: call)
+}
+
+/// Writes probe `p`, a block that adds what it reads to `acc` and prints it.
+probe :: fn(r: ^rng.Rng, s: ^List(u8), p: usize) needs Alloc {
+    // The slice the probe indexes, the other one, and the index it starts from.
+    x := r.pick([_]string("a", "b")[..]);
+    k := r.pick([_]string("k0", "k1", "k2")[..]);
+    // `i` and `u` with digits name integer types.
+    s.write("    {{\n        s{}: []const i32 = {}[..];\n        x{}: usize = {};\n", p, x, p, k);
+    sv := str.format("s{}", p);
+    iv := str.format("x{}", p);
+    match r.below(15) {
+        // The index changes after the comparison.
+        0 => s.write("        if {} < {}.len {{ {} += d; acc +%= i64({}[{}]) }}\n", iv, sv, iv, sv, iv),
+        // `<=` is one too many.
+        1 => s.write("        if {} <= {}.len and c {{ acc +%= i64({}[{}]) }}\n", iv, sv, sv, iv),
+        // The other slice's length.
+        2 => s.write("        if {} < {}[..].len {{ acc +%= i64({}[{}]) }}\n", iv, if x is "a" => "b" else "a", sv, iv),
+        // The slice shrinks after the comparison.
+        3 => s.write("        if {} < {}.len {{ {} = {}[1..]; acc +%= i64({}[{}]) }}\n", iv, sv, sv, sv, sv, iv),
+        // Through a pointer to the index.
+        4 => s.write("        q{} := &{};\n        if {} < {}.len {{ q{}^ += d; acc +%= i64({}[{}]) }}\n", p, iv, iv, sv, p, sv, iv),
+        // In a callee.
+        5 => s.write("        if {} < {}.len {{ ed_bump(&{}, d); acc +%= i64({}[{}]) }}\n", iv, sv, iv, sv, iv),
+        // The branch where the comparison fails.
+        6 => s.write("        if {} < {}.len {{ acc +%= 1 }} else if c {{ acc +%= i64({}[{}]) }}\n", iv, sv, sv, iv),
+        // `or` does not make the comparison hold.
+        7 => s.write("        if {} < {}.len or c {{ acc +%= i64({}[{}]) }}\n", iv, sv, sv, iv),
+        // A signed comparison lets a negative index through.
+        8 => s.write("        j{}: i64 = {}.wrap(i64) - 2;\n        if j{} < {}.len.to(i64) {{ acc +%= i64({}[j{}.wrap(usize)]) }}\n", p, iv, p, sv, sv, p),
+        // Slicing: only one of the bounds is compared, or the bound moves.
+        9 => s.write("        if {} <= {}.len {{ {} += d; acc +%= {}[{}..].len.to(i64) }}\n", iv, sv, iv, sv, iv),
+        10 => s.write("        if {} <= {}.len {{ acc +%= {}[{}..{}].len.to(i64) }}\n", iv, sv, sv, iv, if r.chance(50) => "k1" else "k2"),
+        // A loop whose index steps twice in some iterations.
+        11 => s.write("        while {} < {}.len {{\n            if c {{ {} += d }}\n            acc +%= i64({}[{}]);\n            {} += 1\n        }}\n", iv, sv, iv, sv, iv, iv),
+        // Compared once, read in a loop that moves the index.
+        12 => s.write("        if {} < {}.len {{\n            for _ in 0..2 {{\n                acc +%= i64({}[{}]);\n                {} += d\n            }}\n        }}\n", iv, sv, sv, iv, iv),
+        // A bound that may be past the length.
+        13 => s.write("        e{}: usize = {}.len + d;\n        if {} < e{} and e{} <= {}.len + 1 {{ acc +%= i64({}[{}]) }}\n", p, sv, iv, p, p, sv, sv, iv),
+        // Correct removals, which must still agree.
+        _ => s.write("        if {} < {}.len {{ acc +%= i64({}[{}]) }}\n        for v{} in 0..{}.len {{ acc +%= i64({}[v{}]) }}\n", iv, sv, sv, iv, p, sv, sv, p),
+    }
+    s.write("        print(\"ed{} {{}}\\n\", acc)\n    }}\n", p)
+}

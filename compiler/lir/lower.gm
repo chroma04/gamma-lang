@@ -21,7 +21,7 @@ pub context :: fn(s: ^Sema) -> Ctx needs Alloc {
 
 /// The LIR of function `f`, whose body is checked and monomorphic (not the body of a
 /// generic function, which only its instances have in lowerable form), with the checks
-/// it proves removed (`elide_checks`).
+/// it proves removed (`elide_checks`) unless `Sema.keep_checks` asks for all of them.
 #allow("needless-pub")
 pub lower :: fn(cx: ^Ctx, f: u32) -> Func needs Alloc {
     s := cx.s;
@@ -37,8 +37,8 @@ pub lower :: fn(cx: ^Ctx, f: u32) -> Func needs Alloc {
         v := lw.expr(b);
         if not lw.diverges(b) { lw.emit(.Return(v), b.span) }
     }
-    func := Func(fn_id: f, locals: lw.locals.items, temps: lw.temps.items, ret: ret, body: lw.cur.items, labels: lw.labels, loops: lw.loops.items, escapes: lw.escapes);
-    if lw.bounds > 0 { _ = elide_checks(s, &func) }
+    func := Func(fn_id: f, locals: lw.locals.items, temps: lw.temps.items, ret: ret, body: lw.cur.items, labels: lw.labels, loops: lw.loops.items, escapes: lw.escapes, checks: lw.bounds);
+    if lw.bounds > 0 and not s.keep_checks { _ = elide_checks(s, &func) }
     func
 }
 

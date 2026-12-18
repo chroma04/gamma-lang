@@ -93,7 +93,7 @@ run :: fn(c: ^const Compiled, mode: driver.Mode, replayed: bool) -> bool needs A
     };
     flt := interp.filter(SENTINEL, replayed);
     args := [1]string("repl");
-    match interp.run_entry(p, c.entry, imode, args[..], &flt) {
+    match interp.run_entry(p, c.entry, imode, args[..], &flt, null) {
         .Exit(code) => code is 0,
         .Trap(t) => {
             Err.write(trap_report(c, t));

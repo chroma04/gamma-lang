@@ -117,6 +117,9 @@ environment:
   GAMMA_C_UNITS  the number of C units of a Debug build (default: by size and processors)
   GAMMA_UNIT_OBJECTS
                  a directory of objects compiled ahead for the C units of a build
+  GAMMA_KEEP_CHECKS
+                 if set, keep every bounds and slicing check that comparisons prove
+                 unneeded (for testing the compiler)
   GAMMA_RUNNER   the program that runs the executables of another target (e.g. qemu-s390x)
   WASI_SDK_PATH  the WASI SDK (for wasm32-wasi; its clang is the default C compiler there)
   WASM_OPT       the wasm-opt program (default: wasm-opt) for programs that use fibers
@@ -166,6 +169,7 @@ compiler_main :: fn() needs Alloc + Clock + Env + Err + Fs + In + Out + Proc + R
         lint.list_rules();
         return
     }
+    if opts.seed is not null and not opts.interp { usage_error("`--seed` chooses for the interpreter: it needs `--backend=interp`") }
     check_input_files(opts.command, files.items);
     process_files(files.items, opts, &lint_opts)
 }
@@ -321,6 +325,11 @@ apply_option :: fn(opts: ^driver.Options, hit: driver.Hit) needs Alloc + Env + E
         .Offline => { opts.offline = true }
         .Locked => { opts.locked = true }
         .Profile => { opts.profile = value }
+        .Notes => { opts.notes = true }
+        .Seed => {
+            if str.contains(value, "_") { usage_error(str.format("`--seed` needs a number, not `{}`", value)) }
+            opts.seed = str.parse_int(u64, value) or usage_error(str.format("`--seed` needs a number, not `{}`", value))
+        }
         // Options of `repl` alone, and of `lint`, which `lint.parse_arg` reads.
         .Quiet => .Lint => {}
     }
@@ -534,6 +543,7 @@ load_program :: fn(input: string, in_opts: driver.Options) -> u8 needs Alloc + C
         status: u8 = 0;
         if l.load_core(load.core_root(std), driver.mode_name(opts.mode)) {
             s := sema.sema(&l);
+            s.keep_checks = Env.var("GAMMA_KEEP_CHECKS") is not null;
             check.install(&s);
             s.resolve_ambient();
             if m? := l.load_root(root) {
@@ -549,6 +559,7 @@ load_program :: fn(input: string, in_opts: driver.Options) -> u8 needs Alloc + C
                     tests := opts.command in (.Test, .Bench) or (opts.command in (.Check, .Tir, .Lir) and l.lookup(m, "main") is null);
                     check.check_program(&s, m, tests);
                     errors := diags.has_errors();
+                    if opts.notes and not errors and opts.command in (.Check, .Build, .Run) { driver.report_notes(&s, root, &diags) }
                     // The diagnostics of checking come first, then what the back end says.
                     render(&sm, &diags, opts.format);
                     if errors { return 1 }

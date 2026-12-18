@@ -167,9 +167,29 @@ Versions and what each kind of change means are described in
 - **`gamma check` checks a library.** A root module without `main` is checked as a library,
   with its tests, as `gamma tir` and `gamma test` check it, instead of failing because it has
   no `main`; `gamma fix` does the same. `build` and `run` still require `main`.
+- **`--notes` shows the bounds checks that stay in loops.** `gamma check --notes` (also
+  `build` and `run`) notes each bounds or slicing check of the package that stays inside a
+  loop after comparisons removed the ones they prove, which Debug and Checked builds perform
+  on every iteration, and says how many of the package's checks were removed.
+- **`--seed=N` varies what the interpreter would do the same way every time.** With
+  `--backend=interp`, the seed chooses how long each thread's turn is and which thread runs
+  next, wakes futex waiters early now and then, and cuts reads and writes of files, sockets,
+  pipes and standard input short, as systems may. Correct programs print the same for every
+  seed; a program that races or assumes whole reads shows it, and a seed reproduces its run.
 
 ### Testing
 
+- **Removing bounds checks has a reference.** `GAMMA_KEEP_CHECKS=1` keeps every bounds and
+  slicing check that comparisons prove unneeded. The differential tester runs each program
+  in the interpreter that way as its reference, besides the usual interpreter and C runs:
+  both back ends run the same lowered code, so a check removed wrongly made them agree, and
+  only the reference shows it (a compiler that took `<=` for `<` was caught within 200
+  seeds). A new generator area, `edges`, compares indices with lengths and then changes the
+  index, the slice or the meaning of the comparison.
+- **Floors on removed checks.** The `lir/floors` test counts, by `gamma check --notes`, the
+  checks left in every example and benchmark, overall and in loops, and fails if a change
+  leaves more than `tests/lir/floors.txt` records. The `lowers` tests now lower the
+  `examples/calc` module as a whole; its `main.gm` alone did not check, so it was skipped.
 - **The guide's code is checked.** The `doc_examples` suite checks the code blocks of every
   chapter of `docs/guide/`: programs run through both back ends, blocks without `main`
   type-check as libraries, and error examples must fail on their `// error:` lines. This

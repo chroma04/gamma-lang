@@ -17,6 +17,8 @@ A conforming implementation provides three build modes, and may provide a fourth
 
 The one rule behind every check (§18.1): **it traps in Debug, Checked and Safe builds and is removed in Fast builds.** There is no syntax to disable a check locally; the way to remove checks is to choose Fast for the whole build. Implementations also remove checks they can prove cannot fail, in every mode; the design expects loops such as `for i in 0..xs.len { xs[i] }` and `for x in xs` to compile to check-free code in Checked builds (Appendix D.7 of the specification).
 
+To see which checks stay where they cost the most, pass `--notes` to `gamma check`, `build` or `run`: it notes each bounds or slicing check of your package (not the standard library's) that stays inside a loop, and how many of the package's checks comparisons removed. A note means nothing before the access shows it in bounds: an index compared with another slice's length, one changed after its comparison, or `while i + 1 < xs.len { xs[i + 1] }`, where the comparison is not about the index itself. Rewriting the loop so that a comparison of the index with the length comes first (`for i in 1..xs.len { xs[i] }`) removes the check.
+
 Your program can see the mode with `@target.mode` ([chapter 11](11-compile-time.md)). How you select a mode on the command line is up to the implementation; the reference tool takes `--mode=debug|checked|safe|fast` on `run`, `build` and `test` (the default is `debug`).
 
 ## Checked operations

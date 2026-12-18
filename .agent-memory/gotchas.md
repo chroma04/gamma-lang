@@ -97,6 +97,12 @@ Current operational traps only. Delete entries once fixed or obsolete.
 - **Difftest:** `gamma build tools/difftest -o target/difftest && GAMMA_STD=$PWD/lib/std
   GAMMA_RUNTIME=$PWD/runtime target/difftest --gamma target/bootstrap/gamma --start 0
   --count 300 --cc gcc,clang`.
+  Its `interp` configuration runs with `GAMMA_KEEP_CHECKS=1` (no check removal) as the
+  reference; a disagreement with `interp-elided` means `lir/checks.gm` removed a needed check
+  (a `.Le` made strict in `checks.gm` is caught within ~200 seeds).
+- **Seeded interpreter:** `gamma run|test --backend=interp --seed=N` varies thread turns and
+  cuts I/O short. `thread_blocking_fs`, `std_fs_real` and `std_process` read or write once on
+  purpose and differ under a seed; the `cli/seed_*` tests list programs that must not.
 - **UBSan lane:** `GAMMA_TEST_LANE=ubsan tools/test.sh lanes/`.
 - **ASan lane:** `GAMMA_TEST_LANE=asan CC=gcc|clang tools/test.sh lanes/` (release.yml only;
   Clang needs `libclang-rt-18-dev` locally). Fiber switches are annotated in `rt_fibers.c`

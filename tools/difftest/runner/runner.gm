@@ -1,4 +1,9 @@
 //! Runs a program with the interpreter and with the C back end, and compares what they do.
+//!
+//! The reference is the interpreter with every bounds and slicing check kept
+//! (`GAMMA_KEEP_CHECKS`): the other configurations run the lowered code with the checks
+//! that comparisons prove removed, and both back ends share that removal, so only the
+//! reference can show that it removed a check that fails.
 
 path :: import "std/path"
 process :: import "std/process"
@@ -52,8 +57,9 @@ run_with_timeout :: fn(argv: []const string, env: []const string, timeout_s: u64
     Outcome(stdout: string(o.out.items), stderr: string(o.err.items), code: code)
 }
 
-/// Runs `file` with the interpreter (`cc` is null) or the C back end compiled by `cc`.
-run_one :: fn(cfg: ^const Config, file: string, cc: ?string) -> Outcome needs Alloc + Clock + Proc + Sys {
+/// Runs `file` with the interpreter (`cc` is null) or the C back end compiled by `cc`;
+/// `keep_checks` keeps the checks that lowering would remove.
+run_one :: fn(cfg: ^const Config, file: string, cc: ?string, keep_checks: bool) -> Outcome needs Alloc + Clock + Proc + Sys {
     argv := list(string);
     argv.push(cfg.gamma);
     argv.push("run");
@@ -63,6 +69,7 @@ run_one :: fn(cfg: ^const Config, file: string, cc: ?string) -> Outcome needs Al
     argv.push(file);
     env := list(string);
     if c? := cc { env.push(str.format("CC={}", c)) }
+    if keep_checks { env.push("GAMMA_KEEP_CHECKS=1") }
     cache := path.join_alloc([_]string(cfg.work, "cache"));
     env.push(str.format("GAMMA_CACHE_DIR={}", cache));
     o := run_with_timeout(argv.items, env.items, cfg.timeout_s);
@@ -93,11 +100,13 @@ pub error_lines :: fn(o: ^const Outcome, file: string) -> List(u32) needs Alloc 
     lines
 }
 
-/// The outcomes of every configuration: the interpreter first, then each C compiler.
+/// The outcomes of every configuration: the interpreter with every check kept first (the
+/// reference), then the interpreter as it usually runs, then each C compiler.
 pub run_all :: fn(cfg: ^const Config, file: string) -> List(Result) needs Alloc + Clock + Proc + Sys {
     v := list(Result);
-    v.push(Result(name: "interp", outcome: run_one(cfg, file, null)));
-    for cc in cfg.ccs { v.push(Result(name: cc, outcome: run_one(cfg, file, cc))) }
+    v.push(Result(name: "interp", outcome: run_one(cfg, file, null, true)));
+    v.push(Result(name: "interp-elided", outcome: run_one(cfg, file, null, false)));
+    for cc in cfg.ccs { v.push(Result(name: cc, outcome: run_one(cfg, file, cc, false))) }
     v
 }
 
