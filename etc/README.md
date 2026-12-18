@@ -43,6 +43,7 @@ Each module's reference is in its doc comments: `gamma doc --brief sqlite` in a 
 | `etc/pcre` | Perl-compatible regular expressions: find, groups, named groups, replace, split | libpcre2-8 |
 | `etc/posix` | Terminal size, raw mode, echo, signals, process ids, `uname` | libc |
 | `etc/lineedit` | Interactive line editor with history and tab completion | libc |
+| `etc/sdl` | Windows showing a framebuffer, keyboard and mouse input, sound output | libSDL2 |
 | `etc/ffi` | Helpers for writing C bindings: owned C strings, views over C strings | — |
 
 ### Pure Gamma
@@ -66,10 +67,18 @@ Each module's reference is in its doc comments: `gamma doc --brief sqlite` in a 
 Install the development packages for the C libraries you use. On Debian or Ubuntu:
 
 ```sh
-sudo apt install libsqlite3-dev libssl-dev libyaml-dev libpcre2-dev liblzma-dev libbz2-dev
+sudo apt install libsqlite3-dev libssl-dev libyaml-dev libpcre2-dev liblzma-dev libbz2-dev libsdl2-dev
 ```
 
-On macOS with Homebrew: `brew install sqlite openssl@3 libyaml pcre2 xz bzip2`.
+On macOS with Homebrew: `brew install sqlite openssl@3 libyaml pcre2 xz bzip2 sdl2`.
+
+## Examples
+
+[`examples/gloomreach`](examples/gloomreach) is a first-person shooter in the
+early-nineties style, built on `etc/sdl`: rooms of many heights, doors, open sky,
+creatures that hunt you, three levels, and every texture, sprite and sound made by code.
+
+![Gloomreach](examples/gloomreach/screenshot.png)
 
 ## Developing
 

@@ -1,0 +1,478 @@
+//! Windows, input and sound through the system's SDL 2 (`libSDL2`), shaped for programs that
+//! draw their own pixels: games, emulators, visualizations.
+//!
+//! A `Window` shows a framebuffer of `0xAARRGGBB` pixels, scaled up to the window without
+//! smoothing. `poll` hands out input events one at a time, `held` reports the keys down now,
+//! and an `Audio` device plays mono `f32` samples queued by the program.
+//!
+//! ```gamma
+//! sdl :: import "etc/sdl"
+//!
+//! main :: fn() -> sdl.Error!() needs Alloc + Sys {
+//!     try sdl.init(sdl.Parts(video: true));
+//!     defer sdl.quit();
+//!     win := try sdl.open_window("plasma", 320, 200, scale: 3);
+//!     defer win.close();
+//!     pixels := make(u32, 320 * 200);
+//!     defer free(pixels);
+//!     t: u32 = 0;
+//!     running := true;
+//!     while running {
+//!         while e? := sdl.poll() {
+//!             match e {
+//!                 .Quit => running = false,
+//!                 .KeyDown(k) => if k.code is sdl.KEY_ESCAPE { running = false },
+//!                 _ => {},
+//!             }
+//!         }
+//!         for i in 0..pixels.len { pixels[i] = 0xff000000 | ((i.wrap(u32) *% 7 +% t) & 0xffffff) }
+//!         t +%= 1;
+//!         win.present(pixels)
+//!     }
+//!     return
+//! }
+//! ```
+//!
+//! Set the environment variable `SDL_VIDEODRIVER=dummy` (and `SDL_AUDIODRIVER=dummy`) to
+//! run without a display or sound card, as tests do. Everything here needs `Sys`.
+
+c :: import "std/c"
+ffi :: import "../ffi"
+
+lib :: foreign "SDL2" {
+    SDL_Init :: fn(flags: u32) -> c.c_int
+    SDL_Quit :: fn()
+    SDL_GetError :: fn() -> cstring
+    SDL_SetHint :: fn(name: cstring, value: cstring) -> c.c_int
+    SDL_setenv :: fn(name: cstring, value: cstring, overwrite: c.c_int) -> c.c_int
+    SDL_CreateWindow :: fn(title: cstring, x: c.c_int, y: c.c_int, w: c.c_int, h: c.c_int, flags: u32) -> ?rawptr
+    SDL_DestroyWindow :: fn(w: rawptr)
+    SDL_SetWindowTitle :: fn(w: rawptr, title: cstring)
+    SDL_SetWindowFullscreen :: fn(w: rawptr, flags: u32) -> c.c_int
+    SDL_CreateRenderer :: fn(w: rawptr, index: c.c_int, flags: u32) -> ?rawptr
+    SDL_DestroyRenderer :: fn(r: rawptr)
+    SDL_RenderSetLogicalSize :: fn(r: rawptr, w: c.c_int, h: c.c_int) -> c.c_int
+    SDL_CreateTexture :: fn(r: rawptr, format: u32, access: c.c_int, w: c.c_int, h: c.c_int) -> ?rawptr
+    SDL_DestroyTexture :: fn(t: rawptr)
+    SDL_UpdateTexture :: fn(t: rawptr, rect: ?rawptr, pixels: [^]const u32, pitch: c.c_int) -> c.c_int
+    SDL_RenderClear :: fn(r: rawptr) -> c.c_int
+    SDL_RenderCopy :: fn(r: rawptr, t: rawptr, src: ?rawptr, dst: ?rawptr) -> c.c_int
+    SDL_RenderPresent :: fn(r: rawptr)
+    SDL_PollEvent :: fn(e: ^RawEvent) -> c.c_int
+    SDL_GetKeyboardState :: fn(n: ?^c.c_int) -> [^]const u8
+    SDL_GetMouseState :: fn(x: ?^c.c_int, y: ?^c.c_int) -> u32
+    SDL_SetRelativeMouseMode :: fn(on: c.c_int) -> c.c_int
+    SDL_ShowCursor :: fn(toggle: c.c_int) -> c.c_int
+    SDL_GetScancodeName :: fn(code: c.c_int) -> cstring
+    SDL_GetTicks64 :: fn() -> u64
+    SDL_GetPerformanceCounter :: fn() -> u64
+    SDL_GetPerformanceFrequency :: fn() -> u64
+    SDL_Delay :: fn(ms: u32)
+    SDL_OpenAudioDevice :: fn(device: ?cstring, capture: c.c_int, want: ^const AudioSpec, have: ^AudioSpec, changes: c.c_int) -> u32
+    SDL_CloseAudioDevice :: fn(dev: u32)
+    SDL_PauseAudioDevice :: fn(dev: u32, pause: c.c_int)
+    SDL_QueueAudio :: fn(dev: u32, data: [^]const f32, bytes: u32) -> c.c_int
+    SDL_GetQueuedAudioSize :: fn(dev: u32) -> u32
+    SDL_ClearQueuedAudio :: fn(dev: u32)
+}
+
+INIT_AUDIO: u32 : 0x10
+INIT_VIDEO: u32 : 0x20
+WINDOWPOS_CENTERED: c.c_int : 0x2fff0000
+WINDOW_FULLSCREEN_DESKTOP: u32 : 0x1001
+WINDOW_RESIZABLE: u32 : 0x20
+PIXELFORMAT_ARGB8888: u32 : 0x16362004
+TEXTUREACCESS_STREAMING: c.c_int : 1
+AUDIO_F32SYS: u16 : 0x8120
+
+/// SDL's own description of what went wrong.
+pub Error :: struct {
+    msg: [160]u8,
+    msg_len: usize,
+}
+
+/// The error's message.
+pub message :: fn(e: ^const Error) -> string => e.msg[0..e.msg_len]
+
+last_error :: fn() -> Error needs Sys {
+    e := Error(msg: [160]u8(..0), msg_len: 0);
+    text := lib.SDL_GetError();
+    n := text.cstr_len().min(159);
+    for i in 0..n { e.msg[i] = text[i] }
+    e.msg_len = n;
+    e
+}
+
+/// Which parts of SDL to start.
+pub Parts :: struct {
+    pub video: bool = false,
+    pub audio: bool = false,
+}
+
+/// Starts SDL. Call it once, before anything else here, and `quit` at the end.
+pub init :: fn(parts: Parts) -> Error!() needs Sys {
+    flags: u32 = 0;
+    if parts.video { flags |= INIT_VIDEO }
+    if parts.audio { flags |= INIT_AUDIO }
+    if lib.SDL_Init(flags) is not 0 { return !last_error() }
+}
+
+/// Shuts SDL down.
+pub quit :: fn() needs Sys => lib.SDL_Quit()
+
+/// Sets an environment variable SDL reads, such as `SDL_VIDEODRIVER`, before `init`.
+pub set_env :: fn(name: string, value: string) needs Alloc + Sys {
+    n := ffi.cstr(name);
+    defer n.deinit();
+    v := ffi.cstr(value);
+    defer v.deinit();
+    _ = lib.SDL_setenv(n.ptr(), v.ptr(), 1)
+}
+
+/// A window showing a framebuffer of `width` by `height` pixels. Close it with `close`.
+pub Window :: struct {
+    handle: rawptr,
+    renderer: rawptr,
+    texture: rawptr,
+    /// The framebuffer's size in pixels.
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Opens a window for a `width` by `height` framebuffer, `scale` times as large on screen.
+/// The window can be resized; the picture keeps its proportions, with black bars. With
+/// `vsync`, `present` waits for the display's next refresh.
+pub open_window :: fn(title: string, width: u32, height: u32, scale: u32 = 1, vsync: bool = true) -> Error!Window needs Alloc + Sys {
+    _ = lib.SDL_SetHint(c"SDL_RENDER_SCALE_QUALITY", c"0");
+    t := ffi.cstr(title);
+    defer t.deinit();
+    w := lib.SDL_CreateWindow(t.ptr(), WINDOWPOS_CENTERED, WINDOWPOS_CENTERED,
+        (width * scale).to(c.c_int), (height * scale).to(c.c_int), WINDOW_RESIZABLE) or return !last_error();
+    r := lib.SDL_CreateRenderer(w, -1, if vsync => 0x4 else 0) or {
+        e := last_error();
+        lib.SDL_DestroyWindow(w);
+        return !e
+    };
+    _ = lib.SDL_RenderSetLogicalSize(r, width.to(c.c_int), height.to(c.c_int));
+    tex := lib.SDL_CreateTexture(r, PIXELFORMAT_ARGB8888, TEXTUREACCESS_STREAMING,
+        width.to(c.c_int), height.to(c.c_int)) or {
+        e := last_error();
+        lib.SDL_DestroyRenderer(r);
+        lib.SDL_DestroyWindow(w);
+        return !e
+    };
+    Window(handle: w, renderer: r, texture: tex, width: width, height: height)
+}
+
+/// Shows `pixels` (`width * height` of them, rows top to bottom, `0xAARRGGBB`) in the window.
+pub present :: fn(win: ^Window, pixels: []const u32) needs Sys {
+    if pixels.len < usize(win.width) * usize(win.height) { trap("sdl.present: framebuffer too small") }
+    _ = lib.SDL_UpdateTexture(win.texture, null, pixels.ptr, (win.width * 4).to(c.c_int));
+    _ = lib.SDL_RenderClear(win.renderer);
+    _ = lib.SDL_RenderCopy(win.renderer, win.texture, null, null);
+    lib.SDL_RenderPresent(win.renderer)
+}
+
+/// Changes the window's title.
+pub set_title :: fn(win: ^Window, title: string) needs Alloc + Sys {
+    t := ffi.cstr(title);
+    defer t.deinit();
+    lib.SDL_SetWindowTitle(win.handle, t.ptr())
+}
+
+/// Switches between a window and the whole screen.
+pub set_fullscreen :: fn(win: ^Window, on: bool) needs Sys {
+    _ = lib.SDL_SetWindowFullscreen(win.handle, if on => WINDOW_FULLSCREEN_DESKTOP else 0)
+}
+
+/// Closes the window.
+pub close :: fn(win: ^Window) needs Sys {
+    lib.SDL_DestroyTexture(win.texture);
+    lib.SDL_DestroyRenderer(win.renderer);
+    lib.SDL_DestroyWindow(win.handle)
+}
+
+/// A key, by its position on a US keyboard (`code`, one of the `KEY_` constants), with the
+/// modifier keys held when it was pressed.
+pub Key :: struct {
+    pub code: u32,
+    /// True for the presses a held key repeats.
+    pub repeat: bool,
+    pub shift: bool,
+    pub ctrl: bool,
+    pub alt: bool,
+}
+
+/// Where the mouse moved to (`x, y`, in window pixels) and by how much (`dx, dy`).
+pub Motion :: struct {
+    pub x: i32,
+    pub y: i32,
+    pub dx: i32,
+    pub dy: i32,
+}
+
+/// How far the wheel turned: `y` is positive away from the user.
+pub Scroll :: struct {
+    pub x: i32,
+    pub y: i32,
+}
+
+/// A mouse button: 1 left, 2 middle, 3 right.
+pub Button :: u8
+
+/// An input event.
+pub Event :: enum {
+    /// The window was closed (or the program was asked to stop).
+    Quit,
+    KeyDown(Key),
+    KeyUp(Key),
+    /// The mouse moved.
+    MouseMove(Motion),
+    MouseDown(Button),
+    MouseUp(Button),
+    /// The wheel turned.
+    Wheel(Scroll),
+    /// The window gained (`true`) or lost keyboard focus.
+    Focus(bool),
+}
+
+KeyboardEvent :: struct {
+    kind: u32,
+    timestamp: u32,
+    window: u32,
+    state: u8,
+    repeat: u8,
+    pad: [2]u8,
+    scancode: i32,
+    sym: i32,
+    modifiers: u16,
+}
+
+MotionEvent :: struct {
+    kind: u32,
+    timestamp: u32,
+    window: u32,
+    which: u32,
+    state: u32,
+    x: i32,
+    y: i32,
+    xrel: i32,
+    yrel: i32,
+}
+
+ButtonEvent :: struct {
+    kind: u32,
+    timestamp: u32,
+    window: u32,
+    which: u32,
+    button: u8,
+    state: u8,
+    clicks: u8,
+    pad: u8,
+    x: i32,
+    y: i32,
+}
+
+WheelEvent :: struct {
+    kind: u32,
+    timestamp: u32,
+    window: u32,
+    which: u32,
+    x: i32,
+    y: i32,
+}
+
+WindowEvent :: struct {
+    kind: u32,
+    timestamp: u32,
+    window: u32,
+    event: u8,
+}
+
+RawEvent :: union {
+    kind: u32,
+    key: KeyboardEvent,
+    motion: MotionEvent,
+    button: ButtonEvent,
+    wheel: WheelEvent,
+    win: WindowEvent,
+    bytes: [7]u64,
+}
+
+key_of :: fn(k: KeyboardEvent) -> Key {
+    m := k.modifiers;
+    Key(code: k.scancode.wrap(u32), repeat: k.repeat is not 0, shift: m & 0x3 is not 0,
+        ctrl: m & 0xc0 is not 0, alt: m & 0x300 is not 0)
+}
+
+/// The next input event, or `null` when none is waiting. Call it until `null` once a frame.
+pub poll :: fn() -> ?Event needs Sys {
+    raw := RawEvent(bytes: [7]u64(..0));
+    while lib.SDL_PollEvent(&raw) is not 0 {
+        match raw.kind {
+            0x100 => return .Quit,
+            0x200 => {
+                ev := raw.win.event;
+                if ev is 12 { return .Focus(true) }
+                if ev is 13 { return .Focus(false) }
+            },
+            0x300 => return .KeyDown(key_of(raw.key)),
+            0x301 => return .KeyUp(key_of(raw.key)),
+            0x400 => {
+                m := raw.motion;
+                return .MouseMove(Motion(x: m.x, y: m.y, dx: m.xrel, dy: m.yrel))
+            },
+            0x401 => return .MouseDown(raw.button.button),
+            0x402 => return .MouseUp(raw.button.button),
+            0x403 => return .Wheel(Scroll(x: raw.wheel.x, y: raw.wheel.y)),
+            _ => {},
+        }
+    }
+    null
+}
+
+/// Whether the key `code` (a `KEY_` constant) is held down now, as of the last `poll`.
+pub held :: fn(code: u32) -> bool needs Sys {
+    n: c.c_int = 0;
+    state := lib.SDL_GetKeyboardState(&n);
+    code < n.wrap(u32) and state[code] is not 0
+}
+
+/// Whether the mouse button is held down now.
+pub mouse_held :: fn(button: Button) -> bool needs Sys {
+    bits := lib.SDL_GetMouseState(null, null);
+    button > 0 and button <= 32 and bits & (u32(1) << (button - 1)) is not 0
+}
+
+/// Captures the mouse: it is hidden and reports only relative motion, for mouse look.
+pub capture_mouse :: fn(on: bool) needs Sys {
+    _ = lib.SDL_SetRelativeMouseMode(if on => 1 else 0)
+}
+
+/// The name of a key, such as `Left Ctrl`.
+pub key_name :: fn(code: u32) -> string needs Sys => ffi.view(lib.SDL_GetScancodeName(code.wrap(c.c_int)))
+
+/// Milliseconds since `init`.
+pub ticks :: fn() -> u64 needs Sys => lib.SDL_GetTicks64()
+
+/// A high-resolution clock, in seconds from an arbitrary start.
+pub seconds :: fn() -> f64 needs Sys =>
+    lib.SDL_GetPerformanceCounter().to(f64) / lib.SDL_GetPerformanceFrequency().to(f64)
+
+/// Waits `ms` milliseconds.
+pub sleep :: fn(ms: u32) needs Sys => lib.SDL_Delay(ms)
+
+AudioSpec :: struct {
+    freq: c.c_int,
+    format: u16,
+    channels: u8,
+    silence: u8,
+    samples: u16,
+    padding: u16,
+    size: u32,
+    callback: ?rawptr,
+    userdata: ?rawptr,
+}
+
+/// A sound output playing mono `f32` samples (from -1 to 1) that the program queues.
+pub Audio :: struct {
+    device: u32,
+    /// Samples per second.
+    pub rate: u32,
+}
+
+/// Opens the default sound output at about `rate` samples per second (the device may pick
+/// another rate: read `rate`). It starts playing at once; queue samples to hear them.
+pub open_audio :: fn(rate: u32 = 44100) -> Error!Audio needs Sys {
+    want := AudioSpec(freq: rate.to(c.c_int), format: AUDIO_F32SYS, channels: 1, silence: 0,
+        samples: 512, padding: 0, size: 0, callback: null, userdata: null);
+    have := want;
+    dev := lib.SDL_OpenAudioDevice(null, 0, &want, &have, 0x1);   // allow a different rate
+    if dev is 0 { return !last_error() }
+    lib.SDL_PauseAudioDevice(dev, 0);
+    Audio(device: dev, rate: have.freq.to(u32))
+}
+
+/// Adds samples to the end of what is waiting to be played.
+pub queue :: fn(a: ^Audio, samples: []const f32) needs Sys {
+    if samples.len > 0 { _ = lib.SDL_QueueAudio(a.device, samples.ptr, (samples.len * 4).to(u32)) }
+}
+
+/// How many queued samples are still waiting to be played.
+pub queued :: fn(a: ^Audio) -> usize needs Sys => usize(lib.SDL_GetQueuedAudioSize(a.device) / 4)
+
+/// Drops every queued sample.
+pub clear :: fn(a: ^Audio) needs Sys => lib.SDL_ClearQueuedAudio(a.device)
+
+/// Pauses (`true`) or resumes playback.
+pub pause :: fn(a: ^Audio, paused: bool) needs Sys => lib.SDL_PauseAudioDevice(a.device, if paused => 1 else 0)
+
+/// Closes the sound output.
+pub close_audio :: fn(a: ^Audio) needs Sys => lib.SDL_CloseAudioDevice(a.device)
+
+// Key codes: SDL scancodes, named for the key at that place on a US keyboard.
+pub KEY_A: u32 : 4
+pub KEY_B: u32 : 5
+pub KEY_C: u32 : 6
+pub KEY_D: u32 : 7
+pub KEY_E: u32 : 8
+pub KEY_F: u32 : 9
+pub KEY_G: u32 : 10
+pub KEY_H: u32 : 11
+pub KEY_I: u32 : 12
+pub KEY_J: u32 : 13
+pub KEY_K: u32 : 14
+pub KEY_L: u32 : 15
+pub KEY_M: u32 : 16
+pub KEY_N: u32 : 17
+pub KEY_O: u32 : 18
+pub KEY_P: u32 : 19
+pub KEY_Q: u32 : 20
+pub KEY_R: u32 : 21
+pub KEY_S: u32 : 22
+pub KEY_T: u32 : 23
+pub KEY_U: u32 : 24
+pub KEY_V: u32 : 25
+pub KEY_W: u32 : 26
+pub KEY_X: u32 : 27
+pub KEY_Y: u32 : 28
+pub KEY_Z: u32 : 29
+pub KEY_1: u32 : 30
+pub KEY_2: u32 : 31
+pub KEY_3: u32 : 32
+pub KEY_4: u32 : 33
+pub KEY_5: u32 : 34
+pub KEY_6: u32 : 35
+pub KEY_7: u32 : 36
+pub KEY_8: u32 : 37
+pub KEY_9: u32 : 38
+pub KEY_0: u32 : 39
+pub KEY_RETURN: u32 : 40
+pub KEY_ESCAPE: u32 : 41
+pub KEY_BACKSPACE: u32 : 42
+pub KEY_TAB: u32 : 43
+pub KEY_SPACE: u32 : 44
+pub KEY_MINUS: u32 : 45
+pub KEY_EQUALS: u32 : 46
+pub KEY_F1: u32 : 58
+pub KEY_F2: u32 : 59
+pub KEY_F3: u32 : 60
+pub KEY_F4: u32 : 61
+pub KEY_F5: u32 : 62
+pub KEY_F6: u32 : 63
+pub KEY_F7: u32 : 64
+pub KEY_F8: u32 : 65
+pub KEY_F9: u32 : 66
+pub KEY_F10: u32 : 67
+pub KEY_F11: u32 : 68
+pub KEY_F12: u32 : 69
+pub KEY_RIGHT: u32 : 79
+pub KEY_LEFT: u32 : 80
+pub KEY_DOWN: u32 : 81
+pub KEY_UP: u32 : 82
+pub KEY_LCTRL: u32 : 224
+pub KEY_LSHIFT: u32 : 225
+pub KEY_LALT: u32 : 226
+pub KEY_RCTRL: u32 : 228
+pub KEY_RSHIFT: u32 : 229
+pub KEY_RALT: u32 : 230

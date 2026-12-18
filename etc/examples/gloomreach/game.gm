@@ -1,0 +1,688 @@
+// The rules of the game: the player, the creatures, their shots, the items, and one step of
+// time for all of them.
+
+math :: import "std/math"
+
+PI: f64 : 3.141592653589793
+
+PLAYER_RADIUS: f64 : 0.25
+PLAYER_HEIGHT: f64 : 0.85
+EYE: f64 : 0.6
+STEP: f64 : 0.36
+
+// Creature states.
+IDLE: u8 : 0
+CHASE: u8 : 1
+WINDUP: u8 : 2
+PAIN: u8 : 3
+DEAD: u8 : 4
+GONE: u8 : 5
+
+/// How each kind of creature behaves.
+Breed :: struct {
+    hp: i32,
+    speed: f64,
+    radius: f64,
+    height: f64,
+    /// Damage of a blow, and how close it must be.
+    melee: i32,
+    reach: f64,
+    /// Damage of a bolt, and how many it throws at once (0 for none).
+    bolt: i32,
+    bolts: i32,
+    windup: f64,
+    cooldown: f64,
+    /// The chance that a wound makes it flinch.
+    flinch: f64,
+    sprite: usize,
+}
+
+breed :: fn(kind: u8) -> Breed => match kind {
+    0 => Breed(hp: 30, speed: 1.7, radius: 0.3, height: 0.8, melee: 10, reach: 0.95, bolt: 0, bolts: 0,
+        windup: 0.35, cooldown: 0.9, flinch: 0.7, sprite: SPR_HUSK),
+    1 => Breed(hp: 25, speed: 1.3, radius: 0.3, height: 0.8, melee: 0, reach: 0.0, bolt: 10, bolts: 1,
+        windup: 0.45, cooldown: 1.6, flinch: 0.6, sprite: SPR_GUNNER),
+    2 => Breed(hp: 140, speed: 1.1, radius: 0.4, height: 1.0, melee: 25, reach: 1.1, bolt: 16, bolts: 2,
+        windup: 0.6, cooldown: 2.2, flinch: 0.2, sprite: SPR_BRUTE),
+    _ => Breed(hp: 15, speed: 0.0, radius: 0.3, height: 0.6, melee: 0, reach: 0.0, bolt: 0, bolts: 0,
+        windup: 0.0, cooldown: 0.0, flinch: 0.0, sprite: SPR_BARREL),
+}
+
+Mob :: struct {
+    kind: u8,
+    x: f64,
+    y: f64,
+    z: f64,
+    hp: i32,
+    state: u8,
+    timer: f64,
+    cooldown: f64,
+    /// Seconds spent walking, for the stride.
+    stride: f64,
+    /// The heading it walks on when it cannot go straight at the player.
+    detour: f64,
+    detour_time: f64,
+    /// Seconds left of the white flash of a wound.
+    hurt: f64,
+}
+
+Item :: struct {
+    kind: u8,
+    x: f64,
+    y: f64,
+    z: f64,
+    taken: bool,
+}
+
+/// A creature's bolt in flight.
+Shot :: struct {
+    x: f64,
+    y: f64,
+    z: f64,
+    dx: f64,
+    dy: f64,
+    damage: i32,
+    alive: bool,
+}
+
+/// A short-lived flash: a hit, or an explosion.
+Puff :: struct {
+    x: f64,
+    y: f64,
+    z: f64,
+    age: f64,
+    size: f64,
+}
+
+// Sounds the game asks for; the program plays them.
+SND_PISTOL: u8 : 0
+SND_SCATTER: u8 : 1
+SND_CLICK: u8 : 2
+SND_OUCH: u8 : 3
+SND_ALERT: u8 : 4
+SND_FLINCH: u8 : 5
+SND_DIE: u8 : 6
+SND_BOLT: u8 : 7
+SND_BOOM: u8 : 8
+SND_PICKUP: u8 : 9
+SND_DOOR: u8 : 10
+SND_SWITCH: u8 : 11
+SND_CLAW: u8 : 12
+SND_COUNT: usize : 13
+
+Sound :: struct {
+    id: u8,
+    volume: f64,
+}
+
+/// What the player asks for during one step.
+Input :: struct {
+    /// -1 to 1: back to forward, left to right, and turning (right is positive).
+    forward: f64 = 0.0,
+    strafe: f64 = 0.0,
+    turn: f64 = 0.0,
+    /// Radians to turn at once (from the mouse).
+    look: f64 = 0.0,
+    run: bool = false,
+    fire: bool = false,
+    /// Pressed this step (not held).
+    use: bool = false,
+    /// 1 or 2 to pick a weapon, 0 to keep the current one.
+    weapon: u8 = 0,
+}
+
+Player :: struct {
+    x: f64,
+    y: f64,
+    angle: f64,
+    z: f64,
+    /// The eye's height above `z`, eased after steps.
+    view_z: f64,
+    health: i32,
+    armor: i32,
+    cells: i32,
+    shells: i32,
+    has_scatter: bool,
+    weapon: u8,
+    cooldown: f64,
+    /// Seconds left of the muzzle flash, the red of a wound, the gold of a pickup.
+    flash: f64,
+    hurt: f64,
+    glow: f64,
+    bob: f64,
+    acid_timer: f64,
+}
+
+// The state of play.
+PLAYING: u8 : 0
+DIED: u8 : 1
+CLEARED: u8 : 2
+
+Game :: struct {
+    level: Level,
+    player: Player,
+    mobs: List(Mob),
+    items: List(Item),
+    shots: List(Shot),
+    puffs: List(Puff),
+    sounds: List(Sound),
+    rng: Rng,
+    state: u8,
+    time: f64,
+    kills: u32,
+    total_kills: u32,
+    found: u32,
+    total_items: u32,
+    message: [48]u8,
+    message_len: usize,
+    message_time: f64,
+}
+
+new_game :: fn(lv: Level, carry: ?Player) -> Game needs Alloc {
+    g := Game(level: lv, player: Player(x: lv.start_x, y: lv.start_y, angle: lv.start_angle, z: 0.0, view_z: EYE,
+        health: 100, armor: 0, cells: 50, shells: 0, has_scatter: false, weapon: 1, cooldown: 0.0, flash: 0.0,
+        hurt: 0.0, glow: 0.0, bob: 0.0, acid_timer: 0.0),
+        mobs: list(Mob), items: list(Item), shots: list(Shot), puffs: list(Puff), sounds: list(Sound),
+        rng: Rng(s: 0x5eed1234abcd), state: PLAYING, time: 0.0, kills: 0, total_kills: 0, found: 0,
+        total_items: 0, message: [48]u8(..0), message_len: 0, message_time: 0.0);
+    if p? := carry {
+        // Keep what the player carried out of the last level.
+        g.player.health = p.health;
+        g.player.armor = p.armor;
+        g.player.cells = p.cells;
+        g.player.shells = p.shells;
+        g.player.has_scatter = p.has_scatter;
+        g.player.weapon = p.weapon
+    }
+    g.player.z = g.level.cell_at(g.player.x, g.player.y).floor;
+    for t in g.level.things {
+        z := g.level.cell_at(t.x, t.y).floor;
+        if t.kind < T_MEDKIT {
+            b := breed(t.kind);
+            g.mobs.push(Mob(kind: t.kind, x: t.x, y: t.y, z: z, hp: b.hp, state: IDLE, timer: g.rng.unit() * 0.25,
+                cooldown: 1.0, stride: 0.0, detour: 0.0, detour_time: 0.0, hurt: 0.0));
+            if t.kind is not T_BARREL { g.total_kills += 1 }
+        } else {
+            g.items.push(Item(kind: t.kind, x: t.x, y: t.y, z: z, taken: false));
+            if t.kind < T_LAMP { g.total_items += 1 }
+        }
+    }
+    g
+}
+
+free_game :: fn(g: ^Game) needs Alloc {
+    g.level.free_level();
+    g.mobs.deinit();
+    g.items.deinit();
+    g.shots.deinit();
+    g.puffs.deinit();
+    g.sounds.deinit()
+}
+
+say :: fn(g: ^Game, text: string) {
+    n := text.len.min(48);
+    for i in 0..n { g.message[i] = text[i] }
+    g.message_len = n;
+    g.message_time = 2.5
+}
+
+message_text :: fn(g: ^const Game) -> string => g.message[0..g.message_len]
+
+play :: fn(g: ^Game, id: u8, x: f64, y: f64) needs Alloc {
+    dx := x - g.player.x;
+    dy := y - g.player.y;
+    v := 1.0 / (1.0 + (dx * dx + dy * dy) * 0.02);
+    g.sounds.push(Sound(id: id, volume: v))
+}
+
+/// Advances the game by `dt` seconds.
+update :: fn(g: ^Game, input: Input, dt: f64) needs Alloc {
+    g.time += dt;
+    g.message_time = (g.message_time - dt).max(0.0);
+    if g.state is PLAYING {
+        g.move_player(input, dt);
+        g.act(input, dt)
+    }
+    g.update_mobs(dt);
+    g.update_shots(dt);
+    g.update_puffs(dt);
+    occupied :: fn(cell: u32) -> bool {
+        w := g.level.w;
+        inside :: fn(x: f64, y: f64, r: f64) -> bool {
+            for cy in (y - r).floor(i64)..=(y + r).floor(i64) {
+                for cx in (x - r).floor(i64)..=(x + r).floor(i64) {
+                    if cx >= 0 and cy >= 0 and cx.to(u64) + cy.to(u64) * u64(w) is u64(cell) { return true }
+                }
+            }
+            false
+        };
+        if inside(g.player.x, g.player.y, PLAYER_RADIUS) { return true }
+        for m in g.mobs {
+            if m.state < DEAD and inside(m.x, m.y, breed(m.kind).radius) { return true }
+        }
+        false
+    };
+    g.level.update_doors(dt, occupied);
+    p := &g.player;
+    p.flash = (p.flash - dt).max(0.0);
+    p.hurt = (p.hurt - dt).max(0.0);
+    p.glow = (p.glow - dt).max(0.0);
+    if g.state is PLAYING and p.health <= 0 {
+        g.state = DIED;
+        g.say("You died. Press Enter.")
+    }
+}
+
+move_player :: fn(g: ^Game, input: Input, dt: f64) needs Alloc {
+    p := &g.player;
+    p.angle += input.turn * 2.6 * dt + input.look;
+    p.angle = math.fmod(p.angle + 2.0 * PI, 2.0 * PI);
+    speed := if input.run => 5.0 else 3.2;
+    cx := math.cos(p.angle);
+    sy := math.sin(p.angle);
+    mx := (cx * input.forward - sy * input.strafe) * speed * dt;
+    my := (sy * input.forward + cx * input.strafe) * speed * dt;
+    // Slide along walls: try each axis on its own.
+    a := g.level.fit(p.x + mx, p.y, PLAYER_RADIUS, p.z, PLAYER_HEIGHT, STEP);
+    if a.ok { p.x += mx }
+    b := g.level.fit(p.x, p.y + my, PLAYER_RADIUS, p.z, PLAYER_HEIGHT, STEP);
+    if b.ok { p.y += my }
+    ground := g.level.floor_under(p.x, p.y, PLAYER_RADIUS);
+    old := p.z;
+    // Step up at once; drop down at a falling speed.
+    p.z = if ground >= p.z => ground else (p.z - 4.0 * dt).max(ground);
+    p.view_z = (p.view_z + (old - p.z)).max(EYE - 0.3).min(EYE + 0.3);
+    p.view_z += (EYE - p.view_z) * (8.0 * dt).min(1.0);
+    moving := (mx * mx + my * my).sqrt();
+    p.bob += moving * 2.6;
+    // Acid hurts while standing in it.
+    c := g.level.cell_at(p.x, p.y);
+    if c.acid is not 0 and p.z <= c.floor + 0.01 {
+        p.acid_timer -= dt;
+        if p.acid_timer <= 0.0 {
+            p.acid_timer = 0.6;
+            g.hurt_player(5)
+        }
+    } else {
+        p.acid_timer = 0.0
+    }
+    // Pick up what lies here.
+    for i in 0..g.items.len {
+        it := &g.items[i];
+        if not it.taken and it.kind < T_LAMP and (it.x - p.x).abs() < 0.5 and (it.y - p.y).abs() < 0.5 {
+            if g.take(it.kind) {
+                it.taken = true;
+                g.found += 1;
+                g.player.glow = 0.3;
+                g.play(SND_PICKUP, it.x, it.y)
+            }
+        }
+    }
+}
+
+take :: fn(g: ^Game, kind: u8) -> bool {
+    p := &g.player;
+    match kind {
+        10 => {
+            if p.health >= 100 { return false }
+            p.health = (p.health + 25).min(100);
+            g.say("Picked up a medkit.")
+        },
+        11 => {
+            if p.cells >= 200 { return false }
+            p.cells = (p.cells + 20).min(200);
+            g.say("Picked up energy cells.")
+        },
+        12 => {
+            if p.shells >= 50 { return false }
+            p.shells = (p.shells + 8).min(50);
+            g.say("Picked up shells.")
+        },
+        13 => {
+            if p.armor >= 150 { return false }
+            p.armor = (p.armor + 50).min(150);
+            g.say("Picked up armor.")
+        },
+        14 => {
+            p.has_scatter = true;
+            p.shells = (p.shells + 8).min(50);
+            p.weapon = 2;
+            g.say("You got the scattergun!")
+        },
+        _ => return false,
+    }
+    true
+}
+
+hurt_player :: fn(g: ^Game, damage: i32) needs Alloc {
+    p := &g.player;
+    if p.health <= 0 { return }
+    saved := (damage / 3).min(p.armor);
+    p.armor -= saved;
+    p.health -= damage - saved;
+    p.hurt = 0.4;
+    g.play(SND_OUCH, p.x, p.y)
+}
+
+act :: fn(g: ^Game, input: Input, dt: f64) needs Alloc {
+    p := &g.player;
+    if input.weapon is 1 { p.weapon = 1 }
+    if input.weapon is 2 and p.has_scatter { p.weapon = 2 }
+    p.cooldown = (p.cooldown - dt).max(0.0);
+    if input.use { g.use() }
+    if input.fire and g.player.cooldown <= 0.0 { g.fire() }
+}
+
+/// Presses on what is in front of the player: a door opens, the switch ends the level.
+use :: fn(g: ^Game) needs Alloc {
+    p := &g.player;
+    dx := math.cos(p.angle);
+    dy := math.sin(p.angle);
+    // Look at most 1.4 units ahead, through open space, for a door or the switch.
+    steps := 14;
+    for i in 1..=steps {
+        t := i.to(f64) * 0.1;
+        cx := (p.x + dx * t).floor(i64);
+        cy := (p.y + dy * t).floor(i64);
+        c := g.level.cell(cx, cy);
+        if c.door is not 0 {
+            if g.level.toggle_door(usize(c.door - 1)) { g.play(SND_DOOR, cx.to(f64) + 0.5, cy.to(f64) + 0.5) }
+            return
+        }
+        if c.exit is not 0 {
+            idx := cy.to(usize) * usize(g.level.w) + cx.to(usize);
+            g.level.cells[idx].wall = TEX_SWITCH_ON;
+            g.play(SND_SWITCH, p.x, p.y);
+            g.state = CLEARED;
+            return
+        }
+        if c.closed() { return }
+    }
+}
+
+fire :: fn(g: ^Game) needs Alloc {
+    p := &g.player;
+    if p.weapon is 2 {
+        if p.shells <= 0 {
+            p.weapon = 1;
+            return
+        }
+        p.shells -= 1;
+        p.cooldown = 0.85;
+        p.flash = 0.12;
+        g.play(SND_SCATTER, p.x, p.y);
+        for _ in 0..7 {
+            spread := (g.rng.unit() - 0.5) * 0.18;
+            g.hitscan(p.angle + spread, 6 + g.rng.below(5).to(i32))
+        }
+    } else {
+        if p.cells <= 0 {
+            p.cooldown = 0.4;
+            g.play(SND_CLICK, p.x, p.y);
+            return
+        }
+        p.cells -= 1;
+        p.cooldown = 0.32;
+        p.flash = 0.08;
+        g.play(SND_PISTOL, p.x, p.y);
+        g.hitscan(p.angle + (g.rng.unit() - 0.5) * 0.03, 10 + g.rng.below(6).to(i32))
+    }
+    // The noise wakes creatures nearby, through walls.
+    for i in 0..g.mobs.len {
+        m := &g.mobs[i];
+        if m.state is IDLE and m.kind is not T_BARREL {
+            dx := m.x - p.x;
+            dy := m.y - p.y;
+            if dx * dx + dy * dy < 64.0 { g.wake(i) }
+        }
+    }
+}
+
+/// Fires a bullet along `angle`: it hits the nearest creature it passes close to, or the wall.
+hitscan :: fn(g: ^Game, angle: f64, damage: i32) needs Alloc {
+    p := &g.player;
+    dx := math.cos(angle);
+    dy := math.sin(angle);
+    wall := g.level.ray(p.x, p.y, dx, dy, 40.0).dist;
+    best: ?usize = null;
+    best_t := wall;
+    for i, m in enumerate(g.mobs.items) {
+        if m.state >= DEAD { continue }
+        rx := m.x - p.x;
+        ry := m.y - p.y;
+        t := rx * dx + ry * dy;
+        if t <= 0.0 or t >= best_t { continue }
+        off := (rx * dy - ry * dx).abs();
+        if off < breed(m.kind).radius {
+            best = i;
+            best_t = t
+        }
+    }
+    hz := p.z + p.view_z - 0.1;
+    if i? := best {
+        m := g.mobs[i];
+        g.puffs.push(Puff(x: p.x + dx * (best_t - 0.2), y: p.y + dy * (best_t - 0.2), z: m.z + 0.45, age: 0.0, size: 0.25));
+        g.damage_mob(i, damage)
+    } else {
+        g.puffs.push(Puff(x: p.x + dx * (wall - 0.05), y: p.y + dy * (wall - 0.05), z: hz - 0.1, age: 0.0, size: 0.2))
+    }
+}
+
+damage_mob :: fn(g: ^Game, i: usize, damage: i32) needs Alloc {
+    m := &g.mobs[i];
+    if m.state >= DEAD { return }
+    m.hp -= damage;
+    m.hurt = 0.12;
+    b := breed(m.kind);
+    if m.hp <= 0 {
+        m.state = DEAD;
+        if m.kind is T_BARREL {
+            m.state = GONE;
+            g.explode(m.x, m.y, m.z + 0.3)
+        } else {
+            g.kills += 1;
+            g.play(SND_DIE, m.x, m.y)
+        }
+        return
+    }
+    if m.state is IDLE { g.wake(i) }
+    if g.rng.unit() < b.flinch {
+        g.mobs[i].state = PAIN;
+        g.mobs[i].timer = 0.25;
+        g.play(SND_FLINCH, g.mobs[i].x, g.mobs[i].y)
+    }
+}
+
+/// A barrel bursts: everything within 2.5 units (with a clear line) takes damage.
+explode :: fn(g: ^Game, x: f64, y: f64, z: f64) needs Alloc {
+    g.puffs.push(Puff(x: x, y: y, z: z, age: 0.0, size: 1.2));
+    g.play(SND_BOOM, x, y);
+    radius := 2.5;
+    dpx := g.player.x - x;
+    dpy := g.player.y - y;
+    dp := (dpx * dpx + dpy * dpy).sqrt();
+    if dp < radius and g.level.sight(x, y, g.player.x, g.player.y) {
+        g.hurt_player((60.0 * (1.0 - dp / radius)).round(i32))
+    }
+    for i in 0..g.mobs.len {
+        m := g.mobs[i];
+        if m.state >= DEAD { continue }
+        dx := m.x - x;
+        dy := m.y - y;
+        d := (dx * dx + dy * dy).sqrt();
+        if d < radius and g.level.sight(x, y, m.x, m.y) { g.damage_mob(i, (80.0 * (1.0 - d / radius)).round(i32)) }
+    }
+}
+
+wake :: fn(g: ^Game, i: usize) needs Alloc {
+    m := &g.mobs[i];
+    m.state = CHASE;
+    m.cooldown = 0.5 + g.rng.unit();
+    g.play(SND_ALERT, m.x, m.y)
+}
+
+update_mobs :: fn(g: ^Game, dt: f64) needs Alloc {
+    for i in 0..g.mobs.len {
+        m := g.mobs[i];
+        if m.kind is T_BARREL or m.state >= DEAD { continue }
+        g.mobs[i].hurt = (m.hurt - dt).max(0.0);
+        b := breed(m.kind);
+        p := g.player;
+        dx := p.x - m.x;
+        dy := p.y - m.y;
+        dist := (dx * dx + dy * dy).sqrt();
+        match m.state {
+            0 => {
+                g.mobs[i].timer -= dt;
+                if g.mobs[i].timer <= 0.0 {
+                    g.mobs[i].timer = 0.25;
+                    if dist < 18.0 and g.state is PLAYING and g.level.sight(m.x, m.y, p.x, p.y) { g.wake(i) }
+                }
+            },
+            1 => g.chase(i, b, dx, dy, dist, dt),
+            2 => {
+                g.mobs[i].timer -= dt;
+                if g.mobs[i].timer <= 0.0 {
+                    g.strike(i, b, dx, dy, dist);
+                    g.mobs[i].state = CHASE;
+                    g.mobs[i].cooldown = b.cooldown * (0.7 + 0.6 * g.rng.unit())
+                }
+            },
+            3 => {
+                g.mobs[i].timer -= dt;
+                if g.mobs[i].timer <= 0.0 { g.mobs[i].state = CHASE }
+            },
+            _ => {},
+        }
+    }
+}
+
+chase :: fn(g: ^Game, i: usize, b: Breed, dx: f64, dy: f64, dist: f64, dt: f64) needs Alloc {
+    m := &g.mobs[i];
+    m.cooldown -= dt;
+    p := g.player;
+    if g.state is not PLAYING {
+        return
+    }
+    seen := g.level.sight(m.x, m.y, p.x, p.y);
+    if m.cooldown <= 0.0 and seen {
+        close := b.melee > 0 and dist < b.reach + PLAYER_RADIUS;
+        far := b.bolts > 0 and dist < 14.0 and dist >= 1.5 and g.rng.unit() < 0.5;
+        if close or far {
+            m.state = WINDUP;
+            m.timer = b.windup;
+            return
+        }
+        m.cooldown = 0.3
+    }
+    // Head for the player, or along a detour while blocked. Gunners keep their distance.
+    heading := math.atan2(dy, dx);
+    if b.melee is 0 and dist < 3.0 and seen { heading += PI * 0.6 }
+    if m.detour_time > 0.0 {
+        m.detour_time -= dt;
+        heading = m.detour
+    }
+    if dist < b.reach * 0.8 + PLAYER_RADIUS { return }
+    step := b.speed * dt;
+    mx := math.cos(heading) * step;
+    my := math.sin(heading) * step;
+    moved := false;
+    fx := g.level.fit(m.x + mx, m.y, b.radius, m.z, b.height, STEP);
+    if fx.ok and not g.crowded(i, m.x + mx, m.y) {
+        m.x += mx;
+        moved = true
+    }
+    fy := g.level.fit(m.x, m.y + my, b.radius, m.z, b.height, STEP);
+    if fy.ok and not g.crowded(i, m.x, m.y + my) {
+        m.y += my;
+        moved = true
+    }
+    if moved {
+        m.stride += dt;
+        m.z = g.level.floor_under(m.x, m.y, b.radius)
+    } else if m.detour_time <= 0.0 {
+        m.detour = heading + (g.rng.unit() - 0.5) * PI * 1.5;
+        m.detour_time = 0.4 + g.rng.unit() * 0.6
+    }
+    // Opening a door in the way.
+    c := g.level.cell_at(m.x + math.cos(heading) * (b.radius + 0.3), m.y + math.sin(heading) * (b.radius + 0.3));
+    if c.door is not 0 and g.level.doors[c.door - 1].open < 0.5 {
+        _ = g.level.toggle_door(usize(c.door - 1))
+    }
+}
+
+/// Whether another creature stands where creature `i` would go.
+crowded :: fn(g: ^const Game, i: usize, x: f64, y: f64) -> bool {
+    r := breed(g.mobs[i].kind).radius;
+    for j, o in enumerate(g.mobs.items) {
+        if j is i or o.state >= DEAD { continue }
+        gap := r + breed(o.kind).radius;
+        dx := o.x - x;
+        dy := o.y - y;
+        now_dx := o.x - g.mobs[i].x;
+        now_dy := o.y - g.mobs[i].y;
+        // Already overlapping creatures may move apart.
+        if dx * dx + dy * dy < gap * gap and dx * dx + dy * dy < now_dx * now_dx + now_dy * now_dy { return true }
+    }
+    false
+}
+
+strike :: fn(g: ^Game, i: usize, b: Breed, dx: f64, dy: f64, dist: f64) needs Alloc {
+    m := g.mobs[i];
+    if b.melee > 0 and dist < b.reach + PLAYER_RADIUS + 0.2 {
+        g.play(SND_CLAW, m.x, m.y);
+        g.hurt_player(b.melee - 3 + g.rng.below(7).to(i32));
+        return
+    }
+    if b.bolts is 0 { return }
+    g.play(SND_BOLT, m.x, m.y);
+    base := math.atan2(dy, dx);
+    for k in 0..b.bolts {
+        a := base + (f64(k) - f64(b.bolts - 1) * 0.5) * 0.12 + (g.rng.unit() - 0.5) * 0.06;
+        g.shots.push(Shot(x: m.x + math.cos(a) * 0.4, y: m.y + math.sin(a) * 0.4, z: m.z + b.height * 0.6,
+            dx: math.cos(a) * 7.0, dy: math.sin(a) * 7.0, damage: b.bolt, alive: true))
+    }
+}
+
+update_shots :: fn(g: ^Game, dt: f64) needs Alloc {
+    for i in 0..g.shots.len {
+        s := &g.shots[i];
+        if not s.alive { continue }
+        s.x += s.dx * dt;
+        s.y += s.dy * dt;
+        c := g.level.cell_at(s.x, s.y);
+        if c.closed() or s.z < c.floor or s.z > c.ceil {
+            s.alive = false;
+            g.puffs.push(Puff(x: s.x - s.dx * dt, y: s.y - s.dy * dt, z: s.z - 0.15, age: 0.0, size: 0.35));
+            continue
+        }
+        p := g.player;
+        if (s.x - p.x).abs() < PLAYER_RADIUS + 0.1 and (s.y - p.y).abs() < PLAYER_RADIUS + 0.1 and g.state is PLAYING {
+            s.alive = false;
+            dmg := s.damage;
+            g.puffs.push(Puff(x: s.x, y: s.y, z: s.z - 0.15, age: 0.0, size: 0.35));
+            g.hurt_player(dmg)
+        }
+    }
+    // Drop spent shots.
+    n := 0;
+    for i in 0..g.shots.len {
+        if g.shots[i].alive {
+            g.shots[n] = g.shots[i];
+            n += 1
+        }
+    }
+    g.shots.truncate(n)
+}
+
+update_puffs :: fn(g: ^Game, dt: f64) {
+    n := 0;
+    for i in 0..g.puffs.len {
+        g.puffs[i].age += dt;
+        if g.puffs[i].age < 0.3 {
+            g.puffs[n] = g.puffs[i];
+            n += 1
+        }
+    }
+    g.puffs.truncate(n)
+}

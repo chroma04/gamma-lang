@@ -1,0 +1,313 @@
+// Gloomreach: a first-person shooter in the old style, drawn a column of pixels at a time.
+//
+//   gloomreach                      play
+//   gloomreach --level N            start on level N (1 to 3)
+//   gloomreach --shot FILE [--level N] [--time SECONDS] [--turn DEGREES] [--at X,Y]
+//                                   play SECONDS of a level without a window, then save
+//                                   the frame as a PPM image
+//   gloomreach --bench FRAMES       time the renderer without a window
+
+sdl :: import "etc/sdl"
+cli :: import "std/cli"
+str :: import "std/str"
+fs :: import "std/fs"
+
+// What the screen shows.
+TITLE: u8 : 0
+PLAY: u8 : 1
+PAUSED: u8 : 2
+DEAD_SCREEN: u8 : 3
+TALLY: u8 : 4
+WON: u8 : 5
+
+Options :: struct {
+    level: usize = 0,
+    shot: string = "",
+    time: f64 = 0.0,
+    turn: f64 = 0.0,
+    bench: u32 = 0,
+    quit_after: f64 = 0.0,
+    x: f64 = -1.0,
+    y: f64 = -1.0,
+}
+
+OPTS :: [_]cli.Opt(
+    cli.Opt(long: "level", value: "N", help: "start on level N (1 to 3)"),
+    cli.Opt(long: "shot", value: "FILE", help: "save a frame as a PPM image, without a window"),
+    cli.Opt(long: "time", value: "SECONDS", help: "with --shot: play this long first"),
+    cli.Opt(long: "turn", value: "DEGREES", help: "with --shot: turn this far first"),
+    cli.Opt(long: "bench", value: "FRAMES", help: "time the renderer without a window"),
+    cli.Opt(long: "at", value: "X,Y", help: "with --shot: stand at this point of the map"),
+    cli.Opt(long: "quit-after", value: "SECONDS", help: "skip the title and stop after this long (for testing)"),
+    cli.Opt(short: 'h', long: "help", help: "show this help"),
+)
+
+main :: fn() -> u8 needs Alloc + Sys + Out + Err + Fs + Env {
+    o := Options();
+    for a in cli.parse(Env.args()[1..], OPTS[..]) {
+        match a {
+            .Opt(i, v) => match i {
+                0 => o.level = (str.parse_int(usize, v) or 1).max(1).min(LEVELS.len) - 1,
+                1 => o.shot = v,
+                2 => o.time = str.parse_float(f64, v) or 0.0,
+                3 => o.turn = str.parse_float(f64, v) or 0.0,
+                4 => o.bench = str.parse_int(u32, v) or 100,
+                5 => if p? := str.split_once(v, ",") {
+                    o.x = str.parse_float(f64, p.before) or -1.0;
+                    o.y = str.parse_float(f64, p.after) or -1.0
+                },
+                6 => o.quit_after = str.parse_float(f64, v) or 1.0,
+                _ => {
+                    help := list(u8);
+                    defer help.deinit();
+                    cli.help(&help, "gloomreach [options]", OPTS[..]);
+                    print("{}", help.items);
+                    return 0
+                },
+            },
+            _ => {
+                eprint("gloomreach: unknown argument (try --help)\n");
+                return 2
+            },
+        }
+    }
+    if o.shot.len > 0 { return screenshot(o) }
+    if o.bench > 0 { return time_renderer(o) }
+    run(o)
+}
+
+load :: fn(index: usize, carry: ?Player) -> Game needs Alloc {
+    lv := parse_level(LEVELS[index]) or trap("a built-in level does not parse");
+    new_game(lv, carry)
+}
+
+/// Plays without a window: `time` seconds of standing still (creatures move), then saves.
+screenshot :: fn(o: Options) -> u8 needs Alloc + Fs + Err {
+    a := make_assets();
+    defer free_assets(&a);
+    f := new_frame();
+    defer free_frame(&f);
+    g := load(o.level, null);
+    defer g.free_game();
+    g.player.angle += o.turn * PI / 180.0;
+    if o.x >= 0.0 {
+        g.player.x = o.x;
+        g.player.y = o.y;
+        g.player.z = g.level.cell_at(o.x, o.y).floor
+    }
+    steps := (o.time * 60.0).round(u32);
+    for _ in 0..steps => g.update(Input(), 1.0 / 60.0);
+    g.render(&a, &f);
+    out := list(u8);
+    defer out.deinit();
+    out.write("P6\n{} {}\n255\n", W, H);
+    for c in f.px {
+        out.push((c >> 16).wrap(u8));
+        out.push((c >> 8).wrap(u8));
+        out.push(c.wrap(u8))
+    }
+    if !e := fs.write_all(o.shot, out.items) {
+        eprint("gloomreach: cannot write {}: {}\n", o.shot, e);
+        return 1
+    }
+    0
+}
+
+time_renderer :: fn(o: Options) -> u8 needs Alloc + Sys + Out {
+    a := make_assets();
+    defer free_assets(&a);
+    f := new_frame();
+    defer free_frame(&f);
+    g := load(o.level, null);
+    defer g.free_game();
+    start := sdl.seconds();
+    for i in 0..o.bench {
+        g.player.angle = i.to(f64) * 0.02;
+        g.render(&a, &f)
+    }
+    took := sdl.seconds() - start;
+    print("{} frames in {} s: {} frames a second\n", o.bench, took, o.bench.to(f64) / took);
+    0
+}
+
+run :: fn(o: Options) -> u8 needs Alloc + Sys + Err {
+    if !e := sdl.init(sdl.Parts(video: true, audio: true)) {
+        eprint("gloomreach: {}\n", e.message());
+        return 1
+    }
+    defer sdl.quit();
+    win := sdl.open_window("Gloomreach", W, H, scale: 3) or {
+        eprint("gloomreach: no window\n");
+        return 1
+    };
+    defer win.close();
+    // Sound is optional: without a device, the game is silent.
+    audio: ?sdl.Audio = sdl.open_audio(44100) or null;
+    mixer := new_mixer(if a? := audio => a.rate else 44100);
+    defer mixer.free_mixer();
+    assets := make_assets();
+    defer free_assets(&assets);
+    frame := new_frame();
+    defer free_frame(&frame);
+    level := o.level;
+    g := load(level, null);
+    defer g.free_game();
+    screen := if o.quit_after > 0.0 => PLAY else TITLE;
+    automap := false;
+    fullscreen := false;
+    last := sdl.seconds();
+    began := last;
+    frames: u32 = 0;
+    while o.quit_after <= 0.0 or last - began < o.quit_after {
+        frames += 1;
+        input := Input();
+        enter := false;
+        quit := false;
+        while e? := sdl.poll() {
+            match e {
+                .Quit => quit = true,
+                .KeyDown(k) => {
+                    if k.repeat { continue }
+                    match k.code {
+                        41 => {   // Escape
+                            if screen is PLAY {
+                                screen = PAUSED;
+                                sdl.capture_mouse(false)
+                            } else if screen is PAUSED {
+                                screen = PLAY;
+                                sdl.capture_mouse(true)
+                            } else if screen is TITLE { quit = true }
+                        },
+                        40 => enter = true,
+                        44 => if screen is not PLAY { enter = true },
+                        8 => input.use = true,
+                        20 => if screen is PAUSED { quit = true },
+                        30 => input.weapon = 1,
+                        31 => input.weapon = 2,
+                        43 => automap = not automap,
+                        68 => {
+                            fullscreen = not fullscreen;
+                            win.set_fullscreen(fullscreen)
+                        },
+                        _ => {},
+                    }
+                },
+                .MouseMove(m) => if screen is PLAY { input.look += m.dx.to(f64) * 0.003 },
+                .MouseDown(b) => if screen is not PLAY and screen is not PAUSED and b is 1 { enter = true },
+                .Focus(on) => if not on and screen is PLAY {
+                    screen = PAUSED;
+                    sdl.capture_mouse(false)
+                },
+                _ => {},
+            }
+        }
+        if quit { break }
+        either :: fn(a: u32, b: u32) -> bool needs Sys => sdl.held(a) or sdl.held(b);
+        if screen is PLAY {
+            if either(sdl.KEY_W, sdl.KEY_UP) { input.forward += 1.0 }
+            if either(sdl.KEY_S, sdl.KEY_DOWN) { input.forward -= 1.0 }
+            if sdl.held(sdl.KEY_D) { input.strafe += 1.0 }
+            if sdl.held(sdl.KEY_A) { input.strafe -= 1.0 }
+            if sdl.held(sdl.KEY_RIGHT) { input.turn += 1.0 }
+            if sdl.held(sdl.KEY_LEFT) { input.turn -= 1.0 }
+            input.run = either(sdl.KEY_LSHIFT, sdl.KEY_RSHIFT);
+            input.fire = either(sdl.KEY_LCTRL, sdl.KEY_SPACE) or sdl.mouse_held(1)
+        }
+        now := sdl.seconds();
+        dt := (now - last).max(0.0).min(0.05);
+        last = now;
+        match screen {
+            0 => if enter {
+                screen = PLAY;
+                sdl.capture_mouse(true)
+            },
+            1 => {
+                g.update(input, dt);
+                if g.state is DIED { screen = DEAD_SCREEN }
+                if g.state is CLEARED {
+                    screen = TALLY;
+                    sdl.capture_mouse(false)
+                }
+            },
+            3 => {
+                g.update(Input(), dt);
+                if enter {
+                    g.free_game();
+                    g = load(level, null);
+                    screen = PLAY
+                }
+            },
+            4 => if enter {
+                if level + 1 < LEVELS.len {
+                    carry := g.player;
+                    g.free_game();
+                    level += 1;
+                    g = load(level, carry);
+                    screen = PLAY;
+                    sdl.capture_mouse(true)
+                } else {
+                    screen = WON
+                }
+            },
+            5 => if enter {
+                g.free_game();
+                level = 0;
+                g = load(level, null);
+                screen = TITLE
+            },
+            _ => {},
+        }
+        g.render(&assets, &frame);
+        if automap and (screen is PLAY or screen is PAUSED) { draw_automap(&g, &frame) }
+        overlay(&g, &frame, screen, level);
+        win.present(frame.px);
+        for s in g.sounds => mixer.start(s);
+        g.sounds.truncate(0);
+        if a? := audio {
+            dev := a;
+            want := usize(dev.rate / 16);
+            have := dev.queued();
+            if have < want { dev.queue(mixer.mix_next(want - have)) }
+        }
+    }
+    if a? := audio {
+        dev := a;
+        dev.close_audio()
+    }
+    if o.quit_after > 0.0 { eprint("{} frames\n", frames) }
+    0
+}
+
+overlay :: fn(g: ^const Game, f: ^Frame, screen: u8, level: usize) needs Alloc {
+    white: u32 : 0xffffffff;
+    grey: u32 : 0xffa0a6b0;
+    gold: u32 : 0xffffd050;
+    red: u32 : 0xffff5040;
+    match screen {
+        0 => draw_card(f, [_]string("GLOOMREACH", "A DESCENT IN THREE PARTS", "", "WASD MOVE  MOUSE LOOK  CLICK FIRE",
+            "E OPEN  1 2 WEAPONS  TAB MAP", "", "PRESS ENTER")[..],
+            [_]u32(gold, grey, grey, white, white, grey, gold)[..], [_]u32(4, 1, 1, 1, 1, 1, 2)[..]),
+        2 => draw_card(f, [_]string("PAUSED", "ESC TO GO ON, Q TO QUIT")[..], [_]u32(gold, white)[..], [_]u32(3, 1)[..]),
+        3 => draw_card(f, [_]string("YOU DIED", "PRESS ENTER TO TRY AGAIN")[..], [_]u32(red, white)[..], [_]u32(4, 1)[..]),
+        4 => {
+            buf: [3][40]u8 = ---;
+            kills := fmt(buf[0][..], "KILLS  {} / {}", g.kills, g.total_kills);
+            items := fmt(buf[1][..], "ITEMS  {} / {}", g.found, g.total_items);
+            secs := g.time.floor(u32);
+            time := fmt(buf[2][..], "TIME   {}:{:02}", secs / 60, secs % 60);
+            draw_card(f, [_]string(g.level.name, "CLEARED", "", kills, items, time, "", "PRESS ENTER")[..],
+                [_]u32(gold, gold, grey, white, white, white, grey, grey)[..], [_]u32(2, 2, 1, 2, 2, 2, 1, 1)[..])
+        },
+        5 => draw_card(f, [_]string("THE GLOOM LIFTS", "YOU HAVE WON", "", "PRESS ENTER")[..], [_]u32(gold, white, grey, grey)[..],
+            [_]u32(3, 2, 1, 1)[..]),
+        _ => {
+            _ = level;
+        },
+    }
+}
+
+fmt :: fn(A: type, buf: []u8, const template: string, args: ..A) -> string {
+    b := str.builder(buf);
+    b.write(template, ..args);
+    b.str()
+}

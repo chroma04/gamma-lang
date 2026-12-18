@@ -18,13 +18,23 @@ jobs:
       - name: Install C libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y libsqlite3-dev libssl-dev libyaml-dev libpcre2-dev liblzma-dev libbz2-dev
+          sudo apt-get install -y libsqlite3-dev libssl-dev libyaml-dev libpcre2-dev liblzma-dev libbz2-dev libsdl2-dev
       - name: Build gamma from the seed
         run: |
           git clone --depth 1 https://github.com/chroma04/gamma-lang "$RUNNER_TEMP/gamma-lang"
           (cd "$RUNNER_TEMP/gamma-lang" && bootstrap/build.sh)
           echo "$RUNNER_TEMP/gamma-lang/target/bootstrap" >> "$GITHUB_PATH"
       - name: Format
-        run: gamma fmt --check $(tools/modules.sh)
+        run: gamma fmt --check $(tools/modules.sh) examples
       - name: Test
         run: tools/test.sh
+      - name: Example game
+        working-directory: examples/gloomreach
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          gamma test .
+          gamma build . -o "$RUNNER_TEMP/gloomreach" --mode=fast
+          "$RUNNER_TEMP/gloomreach" --quit-after 1
+          "$RUNNER_TEMP/gloomreach" --shot "$RUNNER_TEMP/frame.ppm" --level 3
