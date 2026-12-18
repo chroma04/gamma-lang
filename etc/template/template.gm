@@ -1,0 +1,299 @@
+//! Logic-less templates in the Mustache style, rendered from `std/json` values.
+//!
+//! ```gamma test
+//! template :: import "etc/template"
+//! json :: import "std/json"
+//!
+//! test "a page" {
+//!     data := json.parse(`{"title": "Pets & co", "pets": [{"name": "Rex"}, {"name": "Tom"}], "empty": []}`)!;
+//!     defer data.deinit();
+//!     t := template.compile("<h1>{{title}}</h1>{{#pets}}<li>{{name}}</li>{{/pets}}{{^empty}}none{{/empty}}")!;
+//!     defer t.deinit();
+//!     out := list(u8);
+//!     defer out.deinit();
+//!     t.render(data.root, &out);
+//!     expect_eq(out.items, "<h1>Pets &amp; co</h1><li>Rex</li><li>Tom</li>none")
+//! }
+//! ```
+//!
+//! | Tag | Meaning |
+//! | --- | --- |
+//! | `{{name}}` | the value of `name`, HTML-escaped |
+//! | `{{{name}}}`, `{{& name}}` | the value, unescaped |
+//! | `{{a.b.c}}` | a path through objects |
+//! | `{{.}}` | the current value |
+//! | `{{#name}}…{{/name}}` | a section: repeated for each element of an array, shown once for any other value that is not false, null or empty |
+//! | `{{^name}}…{{/name}}` | an inverted section: shown when the value is false, null, missing or empty |
+//! | `{{! comment }}` | nothing |
+//! | `{{> name}}` | the partial `name`, from the `Partials` given to `render_with` |
+//!
+//! A name is looked up in the current value, then in the enclosing sections' values, out to
+//! the root. Numbers are written as they appear in the JSON text. A tag alone on its line
+//! (a section, inverted section, comment or partial) does not leave a blank line behind.
+
+json :: import "std/json"
+
+TagKind :: enum {
+    Text,
+    Var,
+    Raw,
+    Section,
+    Inverted,
+    Partial,
+}
+
+Token :: struct {
+    kind: TagKind,
+    text: string,          // the text, or the tag's name
+    end: usize,            // for sections: the index of the token after the closing tag
+}
+
+/// A compiled template. It borrows the template text. Release it with `deinit`.
+pub Template :: struct {
+    tokens: List(Token),
+}
+
+/// Why a template is malformed, at a byte offset.
+pub Error :: struct {
+    pub offset: usize,
+    pub reason: Reason,
+}
+
+/// What was wrong.
+pub Reason :: enum {
+    UnclosedTag,
+    UnclosedSection,
+    UnexpectedClose,
+    MismatchedClose,
+    EmptyName,
+}
+
+/// Releases the template.
+#invalidates(t)
+pub deinit :: fn(t: ^Template) needs Alloc => t.tokens.deinit()
+
+trim :: fn(s: string) -> string {
+    a: usize = 0;
+    b := s.len;
+    while a < b and (s[a] is ' ' or s[a] is '\t') { a += 1 }
+    while b > a and (s[b - 1] is ' ' or s[b - 1] is '\t') { b -= 1 }
+    s[a..b]
+}
+
+find_from :: fn(s: string, from: usize, lit: string) -> ?usize {
+    i := from;
+    while i + lit.len <= s.len {
+        if s[i..i + lit.len] is lit { return i }
+        i += 1
+    }
+    null
+}
+
+// Whether the tag at [start, end) stands alone on its line: only spaces before it on the
+// line, and only spaces then a line end (or the end of the text) after it. If so, the range
+// to cut: from the line's start to past its end.
+standalone :: fn(s: string, start: usize, end: usize) -> ?(usize, usize) {
+    a := start;
+    while a > 0 and (s[a - 1] is ' ' or s[a - 1] is '\t') { a -= 1 }
+    if a > 0 and s[a - 1] is not '\n' { return null }
+    b := end;
+    while b < s.len and (s[b] is ' ' or s[b] is '\t') { b += 1 }
+    if b < s.len and s[b] is '\r' { b += 1 }
+    if b < s.len and s[b] is not '\n' { return null }
+    if b < s.len { b += 1 }
+    (a, b)
+}
+
+/// Compiles `text`.
+pub compile :: fn(text: string) -> Error!Template needs Alloc {
+    t := Template(tokens: list(Token));
+    open := list(usize);                                // indices of open section tokens
+    defer open.deinit();
+    pos: usize = 0;
+    while pos < text.len {
+        start := find_from(text, pos, "{{") or {
+            t.tokens.push(Token(kind: .Text, text: text[pos..], end: 0));
+            break
+        };
+        triple := text[start..].starts_with("{{{");
+        close_lit := if triple => "}}}" else "}}";
+        inner_start := start + (if triple => 3 else 2);
+        close := find_from(text, inner_start, close_lit) or {
+            t.deinit();
+            return !Error(offset: start, reason: .UnclosedTag)
+        };
+        end := close + close_lit.len;
+        inner := trim(text[inner_start..close]);
+        sigil: u8 = if triple => '{' else if inner.len > 0 => inner[0] else ' ';
+        is_block := sigil is '#' or sigil is '^' or sigil is '/' or sigil is '!' or sigil is '>';
+        text_end := start;
+        next := end;
+        if is_block {
+            if cut? := standalone(text, start, end) {
+                text_end = cut.0;
+                next = cut.1
+            }
+        }
+        if text_end > pos { t.tokens.push(Token(kind: .Text, text: text[pos..text_end], end: 0)) }
+        pos = next;
+        name := if triple => inner else if sigil is '#' or sigil is '^' or sigil is '/' or sigil is '!' or sigil is '>' or sigil is '&' => trim(inner[1..]) else inner;
+        if sigil is '!' { continue }
+        if name.len is 0 {
+            t.deinit();
+            return !Error(offset: start, reason: .EmptyName)
+        }
+        match sigil {
+            '#' => {
+                open.push(t.tokens.len);
+                t.tokens.push(Token(kind: .Section, text: name, end: 0))
+            }
+            '^' => {
+                open.push(t.tokens.len);
+                t.tokens.push(Token(kind: .Inverted, text: name, end: 0))
+            }
+            '/' => {
+                o := open.pop() or {
+                    t.deinit();
+                    return !Error(offset: start, reason: .UnexpectedClose)
+                };
+                if t.tokens[o].text is not name {
+                    t.deinit();
+                    return !Error(offset: start, reason: .MismatchedClose)
+                }
+                t.tokens[o].end = t.tokens.len
+            }
+            '>' => t.tokens.push(Token(kind: .Partial, text: name, end: 0)),
+            '{' => t.tokens.push(Token(kind: .Raw, text: name, end: 0)),
+            '&' => t.tokens.push(Token(kind: .Raw, text: name, end: 0)),
+            _ => t.tokens.push(Token(kind: .Var, text: name, end: 0)),
+        }
+    }
+    if open.len > 0 {
+        t.deinit();
+        return !Error(offset: 0, reason: .UnclosedSection)
+    }
+    t
+}
+
+/// Named templates that `{{> name}}` includes.
+pub Partials :: struct {
+    pub names: []const string,
+    pub templates: []const ^const Template,
+}
+
+no_partials :: Partials(names: empty_slice(string), templates: empty_slice(^const Template))
+
+/// Renders the template with `data` as the root value, appending to `out`.
+pub render :: fn(t: ^const Template, data: json.Value, out: ^List(u8)) needs Alloc => t.render_with(data, no_partials, out)
+
+/// Renders like `render`, with partials.
+pub render_with :: fn(t: ^const Template, data: json.Value, partials: Partials, out: ^List(u8)) needs Alloc {
+    stack := list(json.Value);
+    defer stack.deinit();
+    stack.push(data);
+    render_range(t, 0, t.tokens.len, &stack, partials, out, 0)
+}
+
+render_range :: fn(t: ^const Template, from: usize, to: usize, stack: ^List(json.Value), partials: Partials, out: ^List(u8), depth: usize) needs Alloc {
+    i := from;
+    while i < to {
+        tok := t.tokens[i];
+        match tok.kind {
+            .Text => out.extend(tok.text),
+            .Var => write_value(lookup(stack, tok.text), out, true),
+            .Raw => write_value(lookup(stack, tok.text), out, false),
+            .Partial => {
+                if depth < 64 {
+                    for k, nm in enumerate(partials.names) {
+                        if nm is tok.text {
+                            p := partials.templates[k];
+                            render_range(p, 0, p.tokens.len, stack, partials, out, depth + 1)
+                        }
+                    }
+                }
+            }
+            .Section => {
+                v := lookup(stack, tok.text);
+                match v {
+                    .Array(items) => {
+                        for item in items {
+                            stack.push(item);
+                            render_range(t, i + 1, tok.end, stack, partials, out, depth);
+                            _ = stack.pop()
+                        }
+                    }
+                    _ => {
+                        if truthy(v) {
+                            stack.push(v);
+                            render_range(t, i + 1, tok.end, stack, partials, out, depth);
+                            _ = stack.pop()
+                        }
+                    }
+                }
+                i = tok.end;
+                continue
+            }
+            .Inverted => {
+                if not truthy(lookup(stack, tok.text)) { render_range(t, i + 1, tok.end, stack, partials, out, depth) }
+                i = tok.end;
+                continue
+            }
+        }
+        i += 1
+    }
+}
+
+truthy :: fn(v: json.Value) -> bool => match v {
+    .Null => false,
+    .Bool(b) => b,
+    .Array(items) => items.len > 0,
+    .String(s) => s.len > 0,
+    _ => true,
+}
+
+// Resolves a dotted name: the first segment in the innermost value that has it.
+lookup :: fn(stack: ^const List(json.Value), name: string) -> json.Value {
+    if name is "." { return stack.last() or .Null }
+    dot := name.index_of('.') or name.len;
+    head := name[0..dot];
+    i := stack.len;
+    while i > 0 {
+        i -= 1;
+        if v? := json.get(stack[i], head) {
+            cur := v;
+            rest := if dot < name.len => name[dot + 1..] else "";
+            while rest.len > 0 {
+                d := rest.index_of('.') or rest.len;
+                cur = json.get(cur, rest[0..d]) or return .Null;
+                rest = if d < rest.len => rest[d + 1..] else ""
+            }
+            return cur
+        }
+    }
+    .Null
+}
+
+/// Appends `s` with `&`, `<`, `>`, `"` and `'` escaped for HTML.
+pub escape_html :: fn(s: string, out: ^List(u8)) needs Alloc {
+    for c in s {
+        match c {
+            '&' => out.extend("&amp;"),
+            '<' => out.extend("&lt;"),
+            '>' => out.extend("&gt;"),
+            '"' => out.extend("&quot;"),
+            '\'' => out.extend("&#39;"),
+            _ => out.push(c),
+        }
+    }
+}
+
+write_value :: fn(v: json.Value, out: ^List(u8), escaped: bool) needs Alloc {
+    match v {
+        .Null => {}
+        .Bool(b) => out.extend(if b => "true" else "false"),
+        .Number(n) => out.extend(n.text),
+        .String(s) => if escaped { escape_html(s, out) } else { out.extend(s) },
+        .Array(_) => {}
+        .Object(_) => {}
+    }
+}

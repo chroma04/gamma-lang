@@ -1,0 +1,495 @@
+//! XML 1.0: a parser into a tree of elements and text, and a writer.
+//!
+//! ```gamma test
+//! xml :: import "etc/xml"
+//!
+//! test "a feed" {
+//!     doc := xml.parse(`<feed><entry id="1"><title>A &amp; B</title></entry><entry id="2"/></feed>`)!;
+//!     defer doc.deinit();
+//!     root := doc.root;
+//!     expect_eq(root.name, "feed");
+//!     first := root.child("entry")?;
+//!     expect_eq(first.attr("id")?, "1");
+//!     expect_eq(first.child("title")?.text(), "A & B");
+//!     n := 0;
+//!     for _ in root.children_named("entry") { n += 1 }
+//!     expect_eq(n, 2)
+//! }
+//! ```
+//!
+//! The parser checks that the document is well formed: one root element, matching tags,
+//! quoted attributes without duplicates, and known entity and character references (the
+//! five predefined entities and `&#…;`). It skips the XML declaration, comments,
+//! processing instructions and the document type declaration, and does not read external
+//! entities (so it is safe on untrusted input). CDATA sections become text. Whitespace
+//! between elements is kept as text nodes unless `Options(keep_whitespace: false)`
+//! drops the ones that are only whitespace. Names keep their namespace prefixes
+//! (`atom:link`); namespaces are not resolved. Everything lives in the document's memory.
+
+arena :: import "std/arena"
+text_m :: import "std/text"
+
+/// An attribute.
+pub Attr :: struct {
+    pub name: string,
+    pub value: string,
+}
+
+/// An element: its name, attributes and children in document order.
+pub Element :: struct {
+    pub name: string,
+    pub attrs: []const Attr,
+    pub children: []const Node,
+}
+
+/// A node of the tree.
+pub Node :: enum {
+    Element(Element),
+    Text(string),
+}
+
+/// A parsed document.
+pub Document :: struct {
+    pub root: Element,
+    store: arena.Arena,
+}
+
+/// Releases the document.
+#invalidates(d)
+pub deinit :: fn(d: ^Document) needs Alloc => d.store.deinit()
+
+/// Parse options.
+pub Options :: struct {
+    /// Keep text nodes that are only whitespace.
+    pub keep_whitespace: bool = true,
+    /// The deepest element nesting accepted.
+    pub max_depth: usize = 256,
+}
+
+/// Why parsing failed, at a byte offset.
+pub Error :: struct {
+    pub offset: usize,
+    pub reason: Reason,
+}
+
+/// What was wrong.
+pub Reason :: enum {
+    UnexpectedEnd,
+    Expected(u8),
+    BadName,
+    MismatchedTag,
+    DuplicateAttribute,
+    BadReference,
+    NoRoot,
+    TrailingContent,
+    TooDeep,
+    LessThanInAttribute,
+}
+
+/// The value of attribute `name`, or `null`.
+pub attr :: fn(e: Element, name: string) -> ?string {
+    for a in e.attrs {
+        if a.name is name { return a.value }
+    }
+    null
+}
+
+/// The first child element named `name`, or `null`.
+pub child :: fn(e: Element, name: string) -> ?Element {
+    for n in e.children {
+        if .Element(c) := n {
+            if c.name is name { return c }
+        }
+    }
+    null
+}
+
+/// The child elements named `name`, in order.
+pub children_named :: fn(e: Element, name: string) needs Yield(Element) {
+    for n in e.children {
+        if .Element(c) := n {
+            if c.name is name { yield(c) }
+        }
+    }
+}
+
+/// The child elements, in order.
+pub elements :: fn(e: Element) needs Yield(Element) {
+    for n in e.children {
+        if .Element(c) := n { yield(c) }
+    }
+}
+
+/// The text directly inside `e` when it is a single text node (the common `<a>text</a>`);
+/// otherwise `""`. Use `text_content` for mixed content.
+pub text :: fn(e: Element) -> string {
+    if e.children.len is 1 {
+        if .Text(t) := e.children[0] { return t }
+    }
+    ""
+}
+
+/// Appends all the text inside `e`, at any depth, in order.
+pub text_content :: fn(e: Element, out: ^List(u8)) needs Alloc {
+    for n in e.children {
+        match n {
+            .Text(t) => out.extend(t),
+            .Element(c) => text_content(c, out),
+        }
+    }
+}
+
+/// The first element at the end of a path of child names from `e` (`"a/b/c"`), or `null`.
+pub find :: fn(e: Element, path: string) -> ?Element {
+    cur := e;
+    rest := path;
+    while rest.len > 0 {
+        slash := rest.index_of('/') or rest.len;
+        cur = cur.child(rest[0..slash]) or return null;
+        rest = if slash < rest.len => rest[slash + 1..] else ""
+    }
+    cur
+}
+
+// ---------------------------------------------------------------------------------
+// Parsing
+// ---------------------------------------------------------------------------------
+
+Parser :: struct {
+    s: string,
+    pos: usize,
+    opts: Options,
+}
+
+fail :: fn(p: ^const Parser, r: Reason) -> Error => Error(offset: p.pos, reason: r)
+
+is_name_start :: fn(c: u8) -> bool => c in 'a'..='z' or c in 'A'..='Z' or c is '_' or c is ':' or c >= 0x80
+
+is_name_char :: fn(c: u8) -> bool => is_name_start(c) or c in '0'..='9' or c is '-' or c is '.'
+
+is_space :: fn(c: u8) -> bool => c is ' ' or c is '\t' or c is '\n' or c is '\r'
+
+skip_space :: fn(p: ^Parser) {
+    while p.pos < p.s.len and is_space(p.s[p.pos]) { p.pos += 1 }
+}
+
+starts :: fn(p: ^const Parser, lit: string) -> bool => p.s[p.pos..].starts_with(lit)
+
+// Skips past the next `lit`.
+skip_past :: fn(p: ^Parser, lit: string) -> Error!() {
+    i := find_from(p.s, p.pos, lit) or {
+        p.pos = p.s.len;
+        return !p.fail(.UnexpectedEnd)
+    };
+    p.pos = i + lit.len
+}
+
+find_from :: fn(s: string, from: usize, lit: string) -> ?usize {
+    if lit.len is 0 or s.len < lit.len { return null }
+    i := from;
+    while i + lit.len <= s.len {
+        if s[i..i + lit.len] is lit { return i }
+        i += 1
+    }
+    null
+}
+
+name :: fn(p: ^Parser) -> Error!string {
+    start := p.pos;
+    if p.pos >= p.s.len or not is_name_start(p.s[p.pos]) { return !p.fail(.BadName) }
+    while p.pos < p.s.len and is_name_char(p.s[p.pos]) { p.pos += 1 }
+    p.s[start..p.pos]
+}
+
+expect_byte :: fn(p: ^Parser, c: u8) -> Error!() {
+    if p.pos >= p.s.len { return !p.fail(.UnexpectedEnd) }
+    if p.s[p.pos] is not c { return !p.fail(.Expected(c)) }
+    p.pos += 1
+}
+
+// Skips comments, processing instructions and whitespace (and a doctype before the root).
+misc :: fn(p: ^Parser, allow_doctype: bool) -> Error!() {
+    while true {
+        skip_space(p);
+        if p.starts("<!--") {
+            try p.skip_past("-->")
+        } else if p.starts("<?") {
+            try p.skip_past("?>")
+        } else if allow_doctype and p.starts("<!DOCTYPE") {
+            // Skip to the matching `>`, past an internal subset in brackets.
+            depth := 0;
+            while p.pos < p.s.len {
+                ch := p.s[p.pos];
+                p.pos += 1;
+                if ch is '[' { depth += 1 }
+                if ch is ']' { depth -= 1 }
+                if ch is '>' and depth is 0 { break }
+            }
+        } else {
+            return
+        }
+    }
+}
+
+// Decodes text with references into `out`.
+decode :: fn(p: ^Parser, raw: string, base: usize, out: ^List(u8)) -> Error!() needs Alloc {
+    i: usize = 0;
+    while i < raw.len {
+        ch := raw[i];
+        if ch is not '&' {
+            out.push(ch);
+            i += 1;
+            continue
+        }
+        semi := raw[i..].index_of(';') or return !Error(offset: base + i, reason: .BadReference);
+        ent := raw[i + 1..i + semi];
+        if ent is "lt" {
+            out.push('<')
+        } else if ent is "gt" {
+            out.push('>')
+        } else if ent is "amp" {
+            out.push('&')
+        } else if ent is "quot" {
+            out.push('"')
+        } else if ent is "apos" {
+            out.push('\'')
+        } else if ent.len > 1 and ent[0] is '#' {
+            cp: u32 = 0;
+            hex := ent[1] is 'x';
+            digits := if hex => ent[2..] else ent[1..];
+            if digits.len is 0 { return !Error(offset: base + i, reason: .BadReference) }
+            for d in digits {
+                v: u32 = if d in '0'..='9' => u32(d - '0')
+                    else if hex and d in 'a'..='f' => u32(d - 'a') + 10
+                    else if hex and d in 'A'..='F' => u32(d - 'A') + 10
+                    else return !Error(offset: base + i, reason: .BadReference);
+                cp = cp *? (if hex => 16 else 10) +? v or return !Error(offset: base + i, reason: .BadReference)
+            }
+            if cp is 0 or cp > 0x10ffff or cp in 0xd800..=0xdfff { return !Error(offset: base + i, reason: .BadReference) }
+            text_m.append_rune(out, cp)
+        } else {
+            return !Error(offset: base + i, reason: .BadReference)
+        }
+        i += semi + 1
+    }
+}
+
+// A string from the bytes `raw`: as it is if it has no references, else decoded into new
+// memory.
+text_of :: fn(p: ^Parser, raw: string, base: usize) -> Error!string needs Alloc {
+    if raw.index_of('&') is null { return raw }
+    out := list(u8);
+    try p.decode(raw, base, &out);
+    out.items
+}
+
+attribute_value :: fn(p: ^Parser) -> Error!string needs Alloc {
+    if p.pos >= p.s.len { return !p.fail(.UnexpectedEnd) }
+    q := p.s[p.pos];
+    if q is not '"' and q is not '\'' { return !p.fail(.Expected('"')) }
+    p.pos += 1;
+    start := p.pos;
+    while p.pos < p.s.len and p.s[p.pos] is not q {
+        if p.s[p.pos] is '<' { return !p.fail(.LessThanInAttribute) }
+        p.pos += 1
+    }
+    if p.pos >= p.s.len { return !p.fail(.UnexpectedEnd) }
+    raw := p.s[start..p.pos];
+    p.pos += 1;
+    p.text_of(raw, start)
+}
+
+element :: fn(p: ^Parser, depth: usize) -> Error!Element needs Alloc {
+    if depth > p.opts.max_depth { return !p.fail(.TooDeep) }
+    try p.expect_byte('<');
+    nm := try p.name();
+    attrs := list(Attr);
+    while true {
+        had_space := p.pos < p.s.len and is_space(p.s[p.pos]);
+        skip_space(p);
+        if p.pos >= p.s.len { return !p.fail(.UnexpectedEnd) }
+        ch := p.s[p.pos];
+        if ch is '/' {
+            p.pos += 1;
+            try p.expect_byte('>');
+            return Element(name: nm, attrs: attrs.items, children: empty_slice(Node))
+        }
+        if ch is '>' {
+            p.pos += 1;
+            break
+        }
+        if not had_space { return !p.fail(.Expected(' ')) }
+        an := try p.name();
+        for a in attrs {
+            if a.name is an { return !p.fail(.DuplicateAttribute) }
+        }
+        skip_space(p);
+        try p.expect_byte('=');
+        skip_space(p);
+        v := try p.attribute_value();
+        attrs.push(Attr(name: an, value: v))
+    }
+    kids := list(Node);
+    while true {
+        if p.pos >= p.s.len { return !p.fail(.UnexpectedEnd) }
+        if p.starts("</") {
+            p.pos += 2;
+            close := try p.name();
+            if close is not nm { return !p.fail(.MismatchedTag) }
+            skip_space(p);
+            try p.expect_byte('>');
+            return Element(name: nm, attrs: attrs.items, children: kids.items)
+        }
+        if p.starts("<!--") {
+            try p.skip_past("-->")
+        } else if p.starts("<?") {
+            try p.skip_past("?>")
+        } else if p.starts("<![CDATA[") {
+            start := p.pos + 9;
+            end := find_from(p.s, start, "]]>") or {
+                p.pos = p.s.len;
+                return !p.fail(.UnexpectedEnd)
+            };
+            p.pos = end + 3;
+            kids.push(.Text(p.s[start..end]))
+        } else if p.s[p.pos] is '<' {
+            kids.push(.Element(try p.element(depth + 1)))
+        } else {
+            start := p.pos;
+            while p.pos < p.s.len and p.s[p.pos] is not '<' { p.pos += 1 }
+            raw := p.s[start..p.pos];
+            blank := true;
+            for c in raw {
+                if not is_space(c) { blank = false }
+            }
+            if not blank or p.opts.keep_whitespace { kids.push(.Text(try p.text_of(raw, start))) }
+        }
+    }
+}
+
+/// Parses an XML document.
+pub parse :: fn(text: string, opts: Options = Options()) -> Error!Document needs Alloc {
+    a := arena.new();
+    p := Parser(s: text, pos: 0, opts: opts);
+    res: Error!Element = Element(name: "", attrs: empty_slice(Attr), children: empty_slice(Node));
+    with a.allocator() { res = document(&p) }
+    root := res or e => {
+        a.deinit();
+        return !e
+    };
+    Document(root: root, store: a)
+}
+
+document :: fn(p: ^Parser) -> Error!Element needs Alloc {
+    if p.starts("\u{feff}") { p.pos += 3 }
+    try p.misc(true);
+    if p.pos >= p.s.len or p.s[p.pos] is not '<' { return !p.fail(.NoRoot) }
+    root := try p.element(0);
+    try p.misc(false);
+    if p.pos < p.s.len { return !p.fail(.TrailingContent) }
+    root
+}
+
+// ---------------------------------------------------------------------------------
+// Writing
+// ---------------------------------------------------------------------------------
+
+/// Appends `s` with `&`, `<`, `>`, `"` and `'` escaped, for text or attribute values.
+pub escape :: fn(s: string, out: ^List(u8)) needs Alloc {
+    for c in s {
+        match c {
+            '&' => out.extend("&amp;"),
+            '<' => out.extend("&lt;"),
+            '>' => out.extend("&gt;"),
+            '"' => out.extend("&quot;"),
+            '\'' => out.extend("&apos;"),
+            _ => out.push(c),
+        }
+    }
+}
+
+/// Builds XML text in a list: open elements, add attributes and text, close them.
+pub Writer :: struct {
+    out: ^List(u8),
+    open: List(string),
+    in_tag: bool,
+    indent: usize,
+    had_child: List(bool),
+}
+
+/// A writer appending to `out`; with `indent` above 0, elements are put on lines of their
+/// own, nested by that many spaces (text content is then not preserved exactly).
+pub writer :: fn(out: ^List(u8), indent: usize = 0) -> Writer needs Alloc =>
+    Writer(out: out, open: list(string), in_tag: false, indent: indent, had_child: list(bool))
+
+/// Releases the writer (not the text it wrote).
+#invalidates(w)
+pub finish :: fn(w: ^Writer) needs Alloc {
+    w.open.deinit();
+    w.had_child.deinit()
+}
+
+close_tag :: fn(w: ^Writer) needs Alloc {
+    if w.in_tag {
+        w.out.push('>');
+        w.in_tag = false
+    }
+}
+
+newline :: fn(w: ^Writer) needs Alloc {
+    if w.indent is 0 { return }
+    if w.out.len > 0 { w.out.push('\n') }
+    for _ in 0..w.indent * w.open.len { w.out.push(' ') }
+}
+
+/// Writes the XML declaration `<?xml version="1.0" encoding="UTF-8"?>`.
+pub declaration :: fn(w: ^Writer) needs Alloc => w.out.extend("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
+
+/// Opens element `name`.
+pub start :: fn(w: ^Writer, name: string) needs Alloc {
+    w.close_tag();
+    if w.had_child.len > 0 { w.had_child[w.had_child.len - 1] = true }
+    w.newline();
+    w.out.push('<');
+    w.out.extend(name);
+    w.open.push(name);
+    w.had_child.push(false);
+    w.in_tag = true
+}
+
+/// Adds an attribute to the element just opened (before any content).
+pub attribute :: fn(w: ^Writer, name: string, value: string) needs Alloc {
+    w.out.push(' ');
+    w.out.extend(name);
+    w.out.extend("=\"");
+    escape(value, w.out);
+    w.out.push('"')
+}
+
+/// Writes text content, escaped.
+pub text_node :: fn(w: ^Writer, s: string) needs Alloc {
+    w.close_tag();
+    escape(s, w.out)
+}
+
+/// Closes the innermost open element (as `<x/>` if it has no content).
+pub end :: fn(w: ^Writer) needs Alloc {
+    name := w.open.pop() or return;
+    had := w.had_child.pop() or false;
+    if w.in_tag {
+        w.out.extend("/>");
+        w.in_tag = false;
+        return
+    }
+    if had { w.newline() }
+    w.out.extend("</");
+    w.out.extend(name);
+    w.out.push('>')
+}
+
+/// Writes an element with only text: `<name>text</name>`.
+pub leaf :: fn(w: ^Writer, name: string, s: string) needs Alloc {
+    w.start(name);
+    w.text_node(s);
+    w.end()
+}
