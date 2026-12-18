@@ -1,0 +1,114 @@
+//! HTTPS: `std/http`'s client and server over `etc/tls`.
+//!
+//! ```gamma
+//! https :: import "etc/https"
+//!
+//! fetch :: fn() -> https.Error!() needs Alloc + Net + Sys + Out {
+//!     reply := try https.get("https://example.com/");
+//!     defer reply.deinit();
+//!     print("{} {}, {} bytes\n", reply.status, reply.reason, reply.body.len);
+//!     return
+//! }
+//!
+//! main :: fn() {}                                 // `fetch` is checked, not run
+//! ```
+//!
+//! `http://` URLs work too, without TLS. A request made without a configuration loads the
+//! system's certificate authorities for that request; pass a `tls.Config` of your own (with
+//! `Options`) to reuse one, to trust a private authority, or to present a client
+//! certificate. Replies are `std/http` replies: release them with `deinit`.
+//!
+//! To serve HTTPS, run `std/http`'s server inside `with &t { … }`, where `t` is
+//! `tls.over(&server_config)`; `serve` here does exactly that.
+
+http :: import "std/http"
+url :: import "std/url"
+str :: import "std/str"
+net :: import "std/net"
+tls :: import "../tls"
+
+/// Why a request failed: HTTP, or TLS underneath it.
+pub Error :: enum {
+    Http(http.Error),
+    Tls(tls.Error),
+}
+
+/// Request options.
+pub Options :: struct {
+    /// The TLS configuration to use; `null` loads the system's trusted certificates.
+    pub tls: ?^const tls.Config = null,
+    /// Size limits for the reply.
+    pub limits: http.Limits = http.Limits(),
+}
+
+/// Sends a `GET` request for the absolute `https` (or `http`) URL `target`.
+pub get :: fn(target: string, opts: Options = Options()) -> Error!http.Reply needs Alloc + Net + Sys =>
+    request("GET", target, empty_slice(http.Header), empty_slice(u8), opts)
+
+/// Sends a `POST` request with `body` and its `Content-Type`.
+pub post :: fn(target: string, content_type: string, body: []const u8, opts: Options = Options()) -> Error!http.Reply needs Alloc + Net + Sys {
+    headers := [_]http.Header(http.Header(name: "Content-Type", value: content_type));
+    request("POST", target, headers[..], body, opts)
+}
+
+/// Sends a request with the method, header fields and body given; see `std/http`'s
+/// `request` for the fields the library adds.
+pub request :: fn(method: string, target: string, headers: []const http.Header, body: []const u8, opts: Options = Options()) -> Error!http.Reply needs Alloc + Net + Sys {
+    u := url.parse(target) or e => return !.Http(.Url(e));
+    scheme := u.scheme or return !.Http(.UnsupportedUrl);
+    if str.eq_ignore_case(scheme, "http") {
+        return http.request(method, target, headers, body, opts.limits) or e => !.Http(e)
+    }
+    if not str.eq_ignore_case(scheme, "https") { return !.Http(.UnsupportedUrl) }
+    host := u.host or return !.Http(.UnsupportedUrl);
+    if host.len is 0 { return !.Http(.UnsupportedUrl) }
+    port := u.port or 443;
+    if cfg? := opts.tls { return exchange(cfg, host, port, method, u, headers, body, opts.limits) }
+    own := tls.client() or e => return !.Tls(e);
+    defer own.deinit();
+    exchange(&own, host, port, method, u, headers, body, opts.limits)
+}
+
+exchange :: fn(cfg: ^const tls.Config, host: string, port: u16, method: string, u: url.Url, headers: []const http.Header, body: []const u8, limits: http.Limits) -> Error!http.Reply needs Alloc + Net + Sys {
+    t := tls.over(cfg);
+    defer t.close_all();
+    result := with &t => talk(host, port, method, u, headers, body, limits);
+    if !e := result {
+        // An `IoError` that hides a TLS failure is reported as that failure.
+        if e is .Io(.Other(-1)) or e is .Io(.ConnectionReset) {
+            if te? := t.last_error { return !.Tls(te) }
+        }
+        return !.Http(e)
+    }
+    result!
+}
+
+talk :: fn(host: string, port: u16, method: string, u: url.Url, headers: []const http.Header, body: []const u8, limits: http.Limits) -> http.Error!http.Reply needs Alloc + Net {
+    s := Net.connect(host, port) or e => return !.Io(e);
+    defer Net.close(s);
+    try http.send_request(s, method, u, headers, body);
+    http.read_reply(s, method, limits)
+}
+
+/// Serves HTTPS on `l` with `handle`, one connection at a time, like `std/http`'s `serve`.
+/// A connection whose handshake fails is dropped, and serving goes on.
+pub serve :: fn(l: net.Listener, cfg: ^const tls.Config, handle: http.Handler, limits: http.Limits = http.Limits()) -> IoError!() needs Alloc + Net + Sys + Clock {
+    while true { _ = serve_one(l, cfg, handle, limits) }
+}
+
+/// Accepts one connection on `l`, finishes the TLS handshake and answers one request on it.
+pub serve_one :: fn(l: net.Listener, cfg: ^const tls.Config, handle: http.Handler, limits: http.Limits = http.Limits()) -> Error!() needs Alloc + Net + Sys + Clock {
+    t := tls.over(cfg);
+    defer t.close_all();
+    result := with &t => answer(l, handle, limits);
+    if !e := result {
+        if te? := t.last_error { return !.Tls(te) }
+        return !.Http(e)
+    }
+}
+
+answer :: fn(l: net.Listener, handle: http.Handler, limits: http.Limits) -> http.Error!() needs Alloc + Net + Clock {
+    s := Net.accept(l) or e => return !.Io(e);
+    defer Net.close(s);
+    http.handle_connection(s, handle, limits)
+}
