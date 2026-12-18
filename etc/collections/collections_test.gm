@@ -3,7 +3,7 @@ test "lru keeps the most recent" {
     defer c.deinit();
     for i in 0..10u32 {
         ev := c.put(i, i * 10);
-        if i >= 3 { expect_eq(ev?.key, i - 3) } else { expect(ev is null) }
+        if i >= 3 => expect_eq(ev?.key, i - 3) else expect(ev is null)
     }
     expect_eq(c.len(), 3);
     expect_eq(c.peek(7), 70);

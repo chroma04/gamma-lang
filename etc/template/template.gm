@@ -292,7 +292,7 @@ write_value :: fn(v: json.Value, out: ^List(u8), escaped: bool) needs Alloc {
         .Null => {}
         .Bool(b) => out.extend(if b => "true" else "false"),
         .Number(n) => out.extend(n.text),
-        .String(s) => if escaped { escape_html(s, out) } else { out.extend(s) },
+        .String(s) => if escaped => escape_html(s, out) else out.extend(s),
         .Array(_) => {}
         .Object(_) => {}
     }

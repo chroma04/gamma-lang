@@ -49,7 +49,7 @@ pub encode :: fn(data: []const u8, out: ^List(u8)) needs Alloc {
     i := digits.len;
     while i > 0 {
         i -= 1;
-        out.push(ALPHABET[usize(digits[i])])
+        out.push(ALPHABET[digits[i]])
     }
 }
 

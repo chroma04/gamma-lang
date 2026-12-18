@@ -232,7 +232,7 @@ misc :: fn(p: ^Parser, allow_doctype: bool) -> Error!() {
 }
 
 // Decodes text with references into `out`.
-decode :: fn(p: ^Parser, raw: string, base: usize, out: ^List(u8)) -> Error!() needs Alloc {
+decode :: fn(_p: ^Parser, raw: string, base: usize, out: ^List(u8)) -> Error!() needs Alloc {
     i: usize = 0;
     while i < raw.len {
         ch := raw[i];

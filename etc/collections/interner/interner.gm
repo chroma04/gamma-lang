@@ -80,4 +80,4 @@ pub lookup :: fn(t: ^const Interner, s: string) -> ?Id {
 }
 
 /// The string of `id` (valid until `deinit`).
-pub text :: fn(t: ^const Interner, id: Id) -> string => t.strings[usize(id.index)]
+pub text :: fn(t: ^const Interner, id: Id) -> string => t.strings[id.index]
