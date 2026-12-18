@@ -1,0 +1,93 @@
+//! Base32 as in RFC 4648: the standard alphabet (`A`–`Z`, `2`–`7`) and the extended hex
+//! one (`0`–`9`, `A`–`V`), with or without `=` padding. TOTP secrets and many IDs use it.
+//!
+//! ```gamma test
+//! base32 :: import "etc/encoding/base32"
+//!
+//! test "round trip" {
+//!     out := list(u8);
+//!     defer out.deinit();
+//!     base32.encode("foobar", &out);
+//!     expect_eq(out.items, "MZXW6YTBOI======");
+//!     back := list(u8);
+//!     defer back.deinit();
+//!     base32.decode(out.items, &back)!;
+//!     expect_eq(back.items, "foobar")
+//! }
+//! ```
+//!
+//! Decoding accepts lowercase letters and missing padding.
+
+/// The two alphabets.
+pub Alphabet :: enum {
+    Standard,
+    Hex,
+}
+
+STD :: "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+HEX :: "0123456789ABCDEFGHIJKLMNOPQRSTUV"
+
+/// Why decoding failed, at a byte offset of the input.
+pub Error :: enum {
+    BadCharacter(usize),
+    BadLength,
+}
+
+/// Appends the encoding of `data`.
+pub encode :: fn(data: []const u8, out: ^List(u8), alphabet: Alphabet = .Standard, pad: bool = true) needs Alloc {
+    chars := if alphabet is .Standard => STD else HEX;
+    buf: u64 = 0;
+    bits: u32 = 0;
+    count: usize = 0;
+    for b in data {
+        buf = (buf << 8) | u64(b);
+        bits += 8;
+        while bits >= 5 {
+            bits -= 5;
+            out.push(chars[((buf >> bits) & 31).to(usize)]);
+            count += 1
+        }
+    }
+    if bits > 0 {
+        out.push(chars[((buf << (5 - bits)) & 31).to(usize)]);
+        count += 1
+    }
+    if pad {
+        while count % 8 is not 0 {
+            out.push('=');
+            count += 1
+        }
+    }
+}
+
+value :: fn(c: u8, alphabet: Alphabet) -> ?u64 {
+    u := if c in 'a'..='z' => c - 32 else c;
+    if alphabet is .Standard {
+        if u in 'A'..='Z' { return u64(u - 'A') }
+        if u in '2'..='7' { return u64(u - '2') + 26 }
+        return null
+    }
+    if u in '0'..='9' { return u64(u - '0') }
+    if u in 'A'..='V' { return u64(u - 'A') + 10 }
+    null
+}
+
+/// Appends the bytes that `text` encodes.
+pub decode :: fn(text: string, out: ^List(u8), alphabet: Alphabet = .Standard) -> Error!() needs Alloc {
+    end := text.len;
+    while end > 0 and text[end - 1] is '=' { end -= 1 }
+    // A valid length leaves 0, 2, 4, 5 or 7 characters in the last group.
+    rem := end % 8;
+    if rem is 1 or rem is 3 or rem is 6 { return !.BadLength }
+    buf: u64 = 0;
+    bits: u32 = 0;
+    for i in 0..end {
+        v := value(text[i], alphabet) or return !.BadCharacter(i);
+        buf = ((buf << 5) | v) & 0xffff_ffff_ff;
+        bits += 5;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((buf >> bits) & 0xff).to(u8))
+        }
+    }
+}

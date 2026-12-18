@@ -1,0 +1,23 @@
+//! Encodings beyond `std/encoding` (which has base64 and hex). Each is its own module; this
+//! one gathers them.
+//!
+//! | Module | What |
+//! | --- | --- |
+//! | `etc/encoding/base32` | RFC 4648 base32, standard and extended hex alphabets |
+//! | `etc/encoding/base58` | Bitcoin's base58 |
+//! | `etc/encoding/varint` | LEB128 and zigzag variable-length integers |
+//!
+//! ```gamma test
+//! encoding :: import "etc/encoding"
+//!
+//! test "gathered" {
+//!     out := list(u8);
+//!     defer out.deinit();
+//!     encoding.base58.encode([_]u8(0, 0, 1)[..], &out);
+//!     expect_eq(out.items, "112")
+//! }
+//! ```
+
+pub base32 :: import "./base32"
+pub base58 :: import "./base58"
+pub varint :: import "./varint"

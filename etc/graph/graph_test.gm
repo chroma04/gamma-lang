@@ -1,0 +1,98 @@
+test "traversals" {
+    g := new(6, .Undirected);
+    defer g.deinit();
+    g.add_edge(0, 1);
+    g.add_edge(0, 2);
+    g.add_edge(1, 3);
+    g.add_edge(2, 4);
+    b := collect(g.bfs(0));
+    defer b.deinit();
+    expect_eq(b.items, [_]u32(0, 1, 2, 3, 4)[..]);
+    d := collect(g.dfs(0));
+    defer d.deinit();
+    expect_eq(d.items, [_]u32(0, 1, 3, 2, 4)[..]);
+    expect_eq(g.node_count(), 6);
+    expect_eq(g.edge_count(), 4);
+    expect_eq(g.add_node(), 6)
+}
+
+test "shortest paths" {
+    g := new(5, .Directed);
+    defer g.deinit();
+    g.add_edge(0, 1, 10.0);
+    g.add_edge(0, 2, 3.0);
+    g.add_edge(2, 1, 4.0);
+    g.add_edge(1, 3, 2.0);
+    g.add_edge(2, 3, 8.0);
+    p := g.dijkstra(0);
+    defer p.deinit_paths();
+    expect_eq(p.dist[1], 7.0);
+    expect_eq(p.dist[3], 9.0);
+    expect(not p.reachable(4));
+    none := p.path_to(4);
+    defer none.deinit();
+    expect_eq(none.len, 0);
+    h := g.hops(0);
+    defer h.deinit_paths();
+    expect_eq(h.dist[3], 2.0);
+    hp3 := h.path_to(3);
+    defer hp3.deinit();
+    expect_eq(hp3.len, 3)
+}
+
+test "topological order" {
+    g := new(4, .Directed);
+    defer g.deinit();
+    g.add_edge(3, 1);
+    g.add_edge(1, 0);
+    g.add_edge(3, 2);
+    g.add_edge(2, 0);
+    order := g.topological_order()?;
+    defer order.deinit();
+    expect_eq(order[0], 3);
+    expect_eq(order[3], 0);
+    g.add_edge(0, 3);
+    expect(g.topological_order() is null)
+}
+
+test "components" {
+    g := new(6, .Undirected);
+    defer g.deinit();
+    g.add_edge(0, 1);
+    g.add_edge(2, 3);
+    g.add_edge(3, 4);
+    c := g.components();
+    defer c.deinit_components();
+    expect_eq(c.count, 3);
+    expect_eq(c.of[0], c.of[1]);
+    expect_eq(c.of[2], c.of[4]);
+    expect(c.of[0] is not c.of[5])
+}
+
+test "strongly connected components" {
+    g := new(8, .Directed);
+    defer g.deinit();
+    for e in [_](u32, u32)((0, 1), (1, 2), (2, 0), (2, 3), (3, 4), (4, 5), (5, 3), (6, 5), (6, 7), (7, 6)) { g.add_edge(e.0, e.1) }
+    c := g.strongly_connected();
+    defer c.deinit_components();
+    expect_eq(c.count, 3);
+    expect(c.of[0] is c.of[1] and c.of[1] is c.of[2]);
+    expect(c.of[3] is c.of[4] and c.of[4] is c.of[5]);
+    expect(c.of[6] is c.of[7]);
+    // Reverse topological: the sink component {3, 4, 5} comes first.
+    expect_eq(c.of[3], 0)
+}
+
+test "minimum spanning tree" {
+    g := new(4, .Undirected);
+    defer g.deinit();
+    g.add_edge(0, 1, 1.0);
+    g.add_edge(1, 2, 2.0);
+    g.add_edge(0, 2, 3.0);
+    g.add_edge(2, 3, 4.0);
+    g.add_edge(1, 3, 5.0);
+    t := g.minimum_spanning_tree();
+    defer t.edges.deinit();
+    expect_eq(t.edges.len, 3);
+    expect_eq(t.total, 7.0)
+}

@@ -1,0 +1,425 @@
+//! Graphs with nodes `0..n` and weighted edges, and the classic algorithms over them:
+//! breadth- and depth-first order, shortest paths (Dijkstra, and BFS for hop counts),
+//! topological order, connected and strongly connected components, and minimum spanning
+//! trees.
+//!
+//! ```gamma test
+//! graph :: import "etc/graph"
+//!
+//! test "routes" {
+//!     g := graph.new(4, .Directed);
+//!     defer g.deinit();
+//!     g.add_edge(0, 1, 4.0);
+//!     g.add_edge(0, 2, 1.0);
+//!     g.add_edge(2, 1, 2.0);
+//!     g.add_edge(1, 3, 1.0);
+//!     sp := g.dijkstra(0);
+//!     defer sp.deinit_paths();
+//!     expect_eq(sp.dist[3], 4.0);                // 0 -> 2 -> 1 -> 3
+//!     path := sp.path_to(3);
+//!     defer path.deinit();
+//!     expect_eq(path.items, [_]u32(0, 2, 1, 3)[..])
+//! }
+//! ```
+//!
+//! Nodes are `u32` indices; keep your own table from them to your data (`etc/collections/
+//! interner` turns names into indices). Weights are `f64` and must not be negative for
+//! `dijkstra`.
+
+hp :: import "std/collections/heap"
+math :: import "std/math"
+
+/// Whether edges have a direction.
+pub Kind :: enum {
+    Directed,
+    Undirected,
+}
+
+/// An edge to `to` with a weight.
+pub Edge :: struct {
+    pub to: u32,
+    pub weight: f64,
+}
+
+/// A graph. Release it with `deinit`.
+pub Graph :: struct {
+    pub kind: Kind,
+    adj: List(List(Edge)),
+    edges_added: usize,
+}
+
+/// A graph of `n` nodes and no edges.
+pub new :: fn(n: usize, kind: Kind) -> Graph needs Alloc {
+    g := Graph(kind: kind, adj: list(List(Edge)), edges_added: 0);
+    for _ in 0..n { g.adj.push(list(Edge)) }
+    g
+}
+
+/// Releases the graph.
+#invalidates(g)
+pub deinit :: fn(g: ^Graph) needs Alloc {
+    for i in 0..g.adj.len { g.adj[i].deinit() }
+    g.adj.deinit()
+}
+
+/// The number of nodes.
+pub node_count :: fn(g: ^const Graph) -> usize => g.adj.len
+
+/// The number of edges added.
+pub edge_count :: fn(g: ^const Graph) -> usize => g.edges_added
+
+/// Adds a node and returns its index.
+pub add_node :: fn(g: ^Graph) -> u32 needs Alloc {
+    g.adj.push(list(Edge));
+    (g.adj.len - 1).to(u32)
+}
+
+/// Adds an edge from `a` to `b` (both ways for an undirected graph).
+pub add_edge :: fn(g: ^Graph, a: u32, b: u32, weight: f64 = 1.0) needs Alloc {
+    g.adj[a].push(Edge(to: b, weight: weight));
+    if g.kind is .Undirected and a is not b { g.adj[b].push(Edge(to: a, weight: weight)) }
+    g.edges_added += 1
+}
+
+/// The edges leaving `n`.
+pub edges :: fn(g: ^const Graph, n: u32) -> []const Edge => g.adj[n].items
+
+// ---------------------------------------------------------------------------------
+// Traversal
+// ---------------------------------------------------------------------------------
+
+/// The nodes reachable from `start` in breadth-first order.
+pub bfs :: fn(g: ^const Graph, start: u32) needs Alloc + Yield(u32) {
+    seen := make(u8, g.adj.len);
+    defer free(seen);
+    seen.fill(0);
+    queue := list(u32);
+    defer queue.deinit();
+    queue.push(start);
+    seen[start] = 1;
+    head: usize = 0;
+    while head < queue.len {
+        n := queue[head];
+        head += 1;
+        yield(n);
+        for e in g.adj[n] {
+            if seen[e.to] is 0 {
+                seen[e.to] = 1;
+                queue.push(e.to)
+            }
+        }
+    }
+}
+
+/// The nodes reachable from `start` in depth-first preorder (edges in the order added).
+pub dfs :: fn(g: ^const Graph, start: u32) needs Alloc + Yield(u32) {
+    seen := make(u8, g.adj.len);
+    defer free(seen);
+    seen.fill(0);
+    stack := list(u32);
+    defer stack.deinit();
+    stack.push(start);
+    while n? := stack.pop() {
+        if seen[n] is not 0 { continue }
+        seen[n] = 1;
+        yield(n);
+        es := g.adj[n].items;
+        i := es.len;
+        while i > 0 {
+            i -= 1;
+            if seen[es[i].to] is 0 { stack.push(es[i].to) }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------
+// Shortest paths
+// ---------------------------------------------------------------------------------
+
+/// No predecessor.
+pub NONE: u32 : 0xffff_ffff
+
+/// Shortest paths from one source: the distance to each node (infinite if unreachable)
+/// and its predecessor on a shortest path.
+pub Paths :: struct {
+    pub source: u32,
+    pub dist: []f64,
+    pub prev: []u32,
+}
+
+/// Releases the paths.
+#invalidates(p)
+pub deinit_paths :: fn(p: ^Paths) needs Alloc {
+    free(p.dist);
+    free(p.prev)
+}
+
+/// Whether `n` can be reached.
+pub reachable :: fn(p: ^const Paths, n: u32) -> bool => p.dist[n] < math.inf
+
+/// The nodes of a shortest path from the source to `n`, both included; empty if `n` cannot
+/// be reached.
+pub path_to :: fn(p: ^const Paths, n: u32) -> List(u32) needs Alloc {
+    out := list(u32);
+    if not p.reachable(n) { return out }
+    cur := n;
+    while true {
+        out.push(cur);
+        if cur is p.source { break }
+        cur = p.prev[cur]
+    }
+    out.reverse();
+    out
+}
+
+Item :: struct {
+    dist: f64,
+    node: u32,
+}
+
+closer :: fn(a, b: ^const Item) -> bool => a.dist < b.dist
+
+new_paths :: fn(n: usize, source: u32) -> Paths needs Alloc {
+    p := Paths(source: source, dist: make(f64, n), prev: make(u32, n));
+    p.dist.fill(math.inf);
+    p.prev.fill(NONE);
+    p.dist[source] = 0.0;
+    p
+}
+
+/// Shortest paths from `source` by Dijkstra's algorithm (weights must be at least 0).
+pub dijkstra :: fn(g: ^const Graph, source: u32) -> Paths needs Alloc {
+    p := new_paths(g.adj.len, source);
+    q := hp.heap_by(T: Item, closer);
+    defer q.deinit();
+    q.push(Item(dist: 0.0, node: source));
+    while it? := q.pop() {
+        if it.dist > p.dist[it.node] { continue }        // a stale entry
+        for e in g.adj[it.node] {
+            d := it.dist + e.weight;
+            if d < p.dist[e.to] {
+                p.dist[e.to] = d;
+                p.prev[e.to] = it.node;
+                q.push(Item(dist: d, node: e.to))
+            }
+        }
+    }
+    p
+}
+
+/// Fewest-edge paths from `source` (weights ignored), by breadth-first search.
+pub hops :: fn(g: ^const Graph, source: u32) -> Paths needs Alloc {
+    p := new_paths(g.adj.len, source);
+    queue := list(u32);
+    defer queue.deinit();
+    queue.push(source);
+    head: usize = 0;
+    while head < queue.len {
+        n := queue[head];
+        head += 1;
+        for e in g.adj[n] {
+            if p.dist[e.to] is math.inf {
+                p.dist[e.to] = p.dist[n] + 1.0;
+                p.prev[e.to] = n;
+                queue.push(e.to)
+            }
+        }
+    }
+    p
+}
+
+// ---------------------------------------------------------------------------------
+// Orders and components
+// ---------------------------------------------------------------------------------
+
+/// The nodes of a directed graph in an order where every edge goes forward (Kahn's
+/// algorithm), or `null` if the graph has a cycle.
+pub topological_order :: fn(g: ^const Graph) -> ?List(u32) needs Alloc {
+    n := g.adj.len;
+    indeg := make(u32, n);
+    defer free(indeg);
+    indeg.fill(0);
+    for a in 0..n {
+        for e in g.adj[a] { indeg[e.to] += 1 }
+    }
+    order := list(u32);
+    for a in 0..n {
+        if indeg[a] is 0 { order.push(a.to(u32)) }
+    }
+    head: usize = 0;
+    while head < order.len {
+        a := order[head];
+        head += 1;
+        for e in g.adj[a] {
+            indeg[e.to] -= 1;
+            if indeg[e.to] is 0 { order.push(e.to) }
+        }
+    }
+    if order.len < n {
+        order.deinit();
+        return null
+    }
+    order
+}
+
+/// The connected components of an undirected graph (or the weakly connected components of
+/// a directed one): the component number of each node, numbered from 0, and the count.
+pub Components :: struct {
+    pub of: []u32,
+    pub count: usize,
+}
+
+/// Releases the components.
+#invalidates(c)
+pub deinit_components :: fn(c: ^Components) needs Alloc => free(c.of)
+
+/// See `Components`.
+pub components :: fn(g: ^const Graph) -> Components needs Alloc {
+    n := g.adj.len;
+    // Union over every edge, ignoring direction.
+    parent := make(u32, n);
+    defer free(parent);
+    for i in 0..n { parent[i] = i.to(u32) }
+    for a in 0..n {
+        for e in g.adj[a] {
+            ra := root(parent, a.to(u32));
+            rb := root(parent, e.to);
+            if ra is not rb { parent[ra] = rb }
+        }
+    }
+    of := make(u32, n);
+    of.fill(NONE);
+    label := make(u32, n);
+    defer free(label);
+    label.fill(NONE);
+    count: u32 = 0;
+    for i in 0..n {
+        r := root(parent, i.to(u32));
+        if label[r] is NONE {
+            label[r] = count;
+            count += 1
+        }
+        of[i] = label[r]
+    }
+    Components(of: of, count: usize(count))
+}
+
+root :: fn(parent: []u32, x: u32) -> u32 {
+    i := x;
+    while parent[i] is not i {
+        parent[i] = parent[parent[i]];
+        i = parent[i]
+    }
+    i
+}
+
+/// The strongly connected components of a directed graph (Tarjan's algorithm, without
+/// recursion): nodes in one component reach each other. Components are numbered in reverse
+/// topological order of the condensed graph.
+pub strongly_connected :: fn(g: ^const Graph) -> Components needs Alloc {
+    n := g.adj.len;
+    index := make(u32, n);
+    defer free(index);
+    index.fill(NONE);
+    low := make(u32, n);
+    defer free(low);
+    on_stack := make(u8, n);
+    defer free(on_stack);
+    on_stack.fill(0);
+    of := make(u32, n);
+    of.fill(NONE);
+    stack := list(u32);
+    defer stack.deinit();
+    // The explicit call stack: a node and the next edge to look at.
+    frames := list((u32, usize));
+    defer frames.deinit();
+    next_index: u32 = 0;
+    count: u32 = 0;
+    for s in 0..n {
+        if index[s] is not NONE { continue }
+        frames.push((s.to(u32), 0));
+        index[s] = next_index;
+        low[s] = next_index;
+        next_index += 1;
+        stack.push(s.to(u32));
+        on_stack[s] = 1;
+        while frames.len > 0 {
+            top := frames.len - 1;
+            v := frames[top].0;
+            i := frames[top].1;
+            if i < g.adj[v].len {
+                frames[top].1 = i + 1;
+                w := g.adj[v][i].to;
+                if index[w] is NONE {
+                    index[w] = next_index;
+                    low[w] = next_index;
+                    next_index += 1;
+                    stack.push(w);
+                    on_stack[w] = 1;
+                    frames.push((w, 0))
+                } else if on_stack[w] is not 0 {
+                    low[v] = low[v].min(index[w])
+                }
+            } else {
+                _ = frames.pop();
+                if frames.len > 0 {
+                    parent := frames[frames.len - 1].0;
+                    low[parent] = low[parent].min(low[v])
+                }
+                if low[v] is index[v] {
+                    while true {
+                        w := stack.pop()?;
+                        on_stack[w] = 0;
+                        of[w] = count;
+                        if w is v { break }
+                    }
+                    count += 1
+                }
+            }
+        }
+    }
+    Components(of: of, count: usize(count))
+}
+
+/// An edge of a spanning tree.
+pub TreeEdge :: struct {
+    pub a: u32,
+    pub b: u32,
+    pub weight: f64,
+}
+
+WeightedEdge :: struct {
+    w: f64,
+    a: u32,
+    b: u32,
+}
+
+lighter :: fn(x, y: ^const WeightedEdge) -> bool => x.w < y.w
+
+/// A minimum spanning forest of an undirected graph (Kruskal's algorithm): its edges, and
+/// their total weight.
+pub minimum_spanning_tree :: fn(g: ^const Graph) -> struct { edges: List(TreeEdge), total: f64 } needs Alloc {
+    n := g.adj.len;
+    all := list(WeightedEdge);
+    defer all.deinit();
+    for a in 0..n {
+        for e in g.adj[a] {
+            if a.to(u32) <= e.to { all.push(WeightedEdge(w: e.weight, a: a.to(u32), b: e.to)) }
+        }
+    }
+    all.items.sort_by(lighter);
+    parent := make(u32, n);
+    defer free(parent);
+    for i in 0..n { parent[i] = i.to(u32) }
+    out := list(TreeEdge);
+    total := 0.0;
+    for e in all {
+        ra := root(parent, e.a);
+        rb := root(parent, e.b);
+        if ra is rb { continue }
+        parent[ra] = rb;
+        out.push(TreeEdge(a: e.a, b: e.b, weight: e.w));
+        total += e.w
+    }
+    (edges: out, total: total)
+}
