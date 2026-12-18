@@ -1,0 +1,159 @@
+//! A least-recently-used cache: a map with a capacity that evicts the entry used longest
+//! ago when it is full. Lookups, inserts and evictions take constant time.
+//!
+//! ```gamma test
+//! lru :: import "etc/collections/lru"
+//!
+//! test "eviction" {
+//!     c := lru.new(string, i32, 2);
+//!     defer c.deinit();
+//!     _ = c.put("a", 1);
+//!     _ = c.put("b", 2);
+//!     expect_eq(c.get("a"), 1);                  // "a" is now the most recent
+//!     evicted := c.put("c", 3);                  // so "b" goes
+//!     expect_eq(evicted?.key, "b");
+//!     expect(c.get("b") is null);
+//!     expect_eq(c.len(), 2)
+//! }
+//! ```
+//!
+//! Keys are hashed with `@hash` and compared with `is`. The cache keeps keys and values as
+//! given: a key or value that points to memory must stay valid while it is in the cache
+//! (`put` returns what it evicts, so you can release it).
+
+hm :: import "std/collections/hash_map"
+
+NONE: u32 : 0xffff_ffff
+
+Node :: struct(K, V: type) {
+    key: K,
+    value: V,
+    prev: u32,
+    next: u32,
+}
+
+/// A key and its value.
+pub Pair :: struct(K, V: type) {
+    pub key: K,
+    pub value: V,
+}
+
+/// A cache from `K` to `V` holding at most `capacity` entries.
+pub Lru :: struct(K, V: type) {
+    nodes: List(Node(K, V)),
+    free_list: List(u32),
+    index: hm.HashMap(K, u32),
+    head: u32,                // most recently used
+    tail: u32,                // least recently used
+    capacity: usize,
+}
+
+/// An empty cache for at most `capacity` entries (at least 1), using the current allocator.
+pub new :: fn(K, V: type, capacity: usize) -> Lru(K, V) needs Alloc where Eq(K) =>
+    Lru(K, V)(nodes: list(Node(K, V)), free_list: list(u32), index: hm.hash_map(K, u32), head: NONE, tail: NONE, capacity: capacity.max(1))
+
+/// Releases the cache's memory.
+#invalidates(c)
+pub deinit :: fn(K, V: type, c: ^Lru(K, V)) needs Alloc {
+    c.nodes.deinit();
+    c.free_list.deinit();
+    c.index.deinit()
+}
+
+/// The number of entries.
+pub len :: fn(K, V: type, c: ^const Lru(K, V)) -> usize => c.index.len()
+
+unlink :: fn(K, V: type, c: ^Lru(K, V), i: u32) {
+    n := c.nodes[i];
+    if n.prev is NONE { c.head = n.next } else { c.nodes[n.prev].next = n.next }
+    if n.next is NONE { c.tail = n.prev } else { c.nodes[n.next].prev = n.prev }
+}
+
+push_front :: fn(K, V: type, c: ^Lru(K, V), i: u32) {
+    c.nodes[i].prev = NONE;
+    c.nodes[i].next = c.head;
+    if c.head is not NONE { c.nodes[c.head].prev = i }
+    c.head = i;
+    if c.tail is NONE { c.tail = i }
+}
+
+/// The value of `key`, marking it as the most recently used; `null` if absent.
+pub get :: fn(K, V: type, c: ^Lru(K, V), key: K) -> ?V {
+    i := c.index.get(key) or return null;
+    if c.head is not i {
+        c.unlink(i);
+        c.push_front(i)
+    }
+    c.nodes[i].value
+}
+
+/// The value of `key` without marking it as used.
+pub peek :: fn(K, V: type, c: ^const Lru(K, V), key: K) -> ?V {
+    i := c.index.get(key) or return null;
+    c.nodes[i].value
+}
+
+/// Whether `key` is cached (without marking it as used).
+pub contains :: fn(K, V: type, c: ^const Lru(K, V), key: K) -> bool => c.index.contains(key)
+
+/// Stores `value` under `key` as the most recently used entry. Returns the entry pushed out
+/// to make room, or the old entry of `key` if it was replaced, or `null`.
+pub put :: fn(K, V: type, c: ^Lru(K, V), key: K, value: V) -> ?Pair(K, V) needs Alloc {
+    if i? := c.index.get(key) {
+        old := c.nodes[i];
+        c.nodes[i].key = key;
+        c.nodes[i].value = value;
+        if c.head is not i {
+            c.unlink(i);
+            c.push_front(i)
+        }
+        return Pair(K, V)(key: old.key, value: old.value)
+    }
+    evicted: ?Pair(K, V) = null;
+    if c.index.len() >= c.capacity {
+        t := c.tail;
+        old := c.nodes[t];
+        c.unlink(t);
+        _ = c.index.remove(old.key);
+        c.free_list.push(t);
+        evicted = Pair(K, V)(key: old.key, value: old.value)
+    }
+    slot: u32 = 0;
+    if f? := c.free_list.pop() {
+        slot = f;
+        c.nodes[slot] = Node(K, V)(key: key, value: value, prev: NONE, next: NONE)
+    } else {
+        slot = c.nodes.len.to(u32);
+        c.nodes.push(Node(K, V)(key: key, value: value, prev: NONE, next: NONE))
+    }
+    c.push_front(slot);
+    c.index.put(key, slot);
+    evicted
+}
+
+/// Removes `key`, returning its value.
+pub remove :: fn(K, V: type, c: ^Lru(K, V), key: K) -> ?V needs Alloc {
+    i := c.index.remove(key) or return null;
+    c.unlink(i);
+    c.free_list.push(i);
+    c.nodes[i].value
+}
+
+/// The entries from most to least recently used.
+pub entries :: fn(K, V: type, c: ^const Lru(K, V)) needs Yield(Pair(K, V)) {
+    i := c.head;
+    while i is not NONE {
+        n := c.nodes[i];
+        yield(Pair(K, V)(key: n.key, value: n.value));
+        i = n.next
+    }
+}
+
+/// Removes every entry.
+pub clear :: fn(K, V: type, c: ^Lru(K, V)) {
+    c.nodes.clear();
+    c.free_list.clear();
+    c.index.clear();
+    c.head = NONE;
+    c.tail = NONE
+}

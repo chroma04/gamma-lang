@@ -1,0 +1,49 @@
+test "values" {
+    text := `
+# comment
+A=plain value   # trailing comment
+B='single $A \n'
+C="double ${A}\tand $A!"
+export D = spaced
+E=
+F="line one
+line two"
+G=after
+A=override
+H=$MISSING-x
+`;
+    v := parse(text)!;
+    defer v.deinit();
+    expect_eq(v.get("A")?, "override");
+    expect_eq(v.get("B")?, "single $A \\n");
+    expect_eq(v.get("C")?, "double plain value\tand plain value!");
+    expect_eq(v.get("D")?, "spaced");
+    expect_eq(v.get("E")?, "");
+    expect_eq(v.get("F")?, "line one\nline two");
+    expect_eq(v.get("G")?, "after");
+    expect_eq(v.get("H")?, "-x");
+    expect(v.get("Z") is null);
+    expect_eq(v.items.len, 9)
+}
+
+test "lookup outside the file" {
+    v := parse_with("X=${HOME}/x\n", fn(name: string) -> ?string => if name is "HOME" => "/home/me" else null)!;
+    defer v.deinit();
+    expect_eq(v.get("X")?, "/home/me/x")
+}
+
+test "errors carry the line" {
+    expect(parse("A=1\nnot a pair\n") is !Error(line: 2, reason: .MissingEquals));
+    expect(parse("1A=2\n") is !Error(line: 1, reason: .BadName));
+    expect(parse("A=\"open\nB=2\n") is !Error(line: 1, reason: .UnclosedQuote));
+    expect(parse("A=\"x\ny\"\nB\n") is !Error(line: 3, reason: .MissingEquals))
+}
+
+test "the Env handler falls back on the environment" {
+    v := parse("ONLY_HERE=1\n")!;
+    defer v.deinit();
+    with &v {
+        expect_eq(Env.var("ONLY_HERE")?, "1");
+        expect(Env.var("SURELY_NOT_SET_ANYWHERE_42") is null)
+    }
+}

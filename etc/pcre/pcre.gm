@@ -1,0 +1,284 @@
+//! Perl-compatible regular expressions, through the system's PCRE2 (`libpcre2-8`):
+//! backreferences, lookaround, named groups, possessive quantifiers and the rest of the
+//! Perl syntax that `std/regex` leaves out, with JIT compilation where available.
+//!
+//! ```gamma test
+//! pcre :: import "etc/pcre"
+//!
+//! test "words that repeat" {
+//!     re := pcre.compile(`\b(?<word>\w+)\s+\k<word>\b`)!;
+//!     defer re.deinit();
+//!     m := re.find("it was the the best")?;
+//!     expect_eq(m.text(), "the the");
+//!     expect_eq(m.named(&re, "word")?, "the")
+//! }
+//! ```
+//!
+//! Patterns and subjects are bytes; with `Options(utf: true)` (the default) they are
+//! UTF-8 and `.` and character classes work on characters. A match records up to
+//! `MAX_GROUPS` capture groups.
+
+c :: import "std/c"
+ffi :: import "../ffi"
+
+lib :: foreign "pcre2-8" {
+    pcre2_compile_8 :: fn(pattern: [^]const u8, len: usize, options: u32, errcode: ^c.c_int, erroffset: ^usize, ctx: ?rawptr) -> ?rawptr
+    pcre2_code_free_8 :: fn(code: rawptr)
+    pcre2_jit_compile_8 :: fn(code: rawptr, options: u32) -> c.c_int
+    pcre2_match_data_create_from_pattern_8 :: fn(code: rawptr, ctx: ?rawptr) -> ?rawptr
+    pcre2_match_data_free_8 :: fn(md: rawptr)
+    pcre2_match_8 :: fn(code: rawptr, subject: [^]const u8, len: usize, start: usize, options: u32, md: rawptr, ctx: ?rawptr) -> c.c_int
+    pcre2_get_ovector_pointer_8 :: fn(md: rawptr) -> [^]usize
+    pcre2_get_error_message_8 :: fn(code: c.c_int, buf: [^]u8, len: usize) -> c.c_int
+    pcre2_substring_number_from_name_8 :: fn(code: rawptr, name: cstring) -> c.c_int
+    pcre2_pattern_info_8 :: fn(code: rawptr, what: u32, out: rawptr) -> c.c_int
+}
+
+/// The most capture groups (after group 0, the whole match) a `Match` records.
+pub MAX_GROUPS :: 31
+
+UNSET: usize : @max_value(usize)
+
+/// Compile options.
+pub Options :: struct {
+    /// Letters match either case (`(?i)`).
+    pub caseless: bool = false,
+    /// `^` and `$` match at line breaks too (`(?m)`).
+    pub multiline: bool = false,
+    /// `.` matches a line break too (`(?s)`).
+    pub dotall: bool = false,
+    /// Whitespace and `#` comments in the pattern are ignored (`(?x)`).
+    pub extended: bool = false,
+    /// The pattern and subjects are UTF-8.
+    pub utf: bool = true,
+    /// `\w`, `\d` and POSIX classes use Unicode properties (with `utf`).
+    pub ucp: bool = false,
+    /// Compile to machine code for faster matching, where PCRE2 supports it.
+    pub jit: bool = true,
+}
+
+/// A pattern that failed to compile: PCRE2's message and the byte offset of the problem.
+pub Error :: struct {
+    pub code: i32,
+    pub offset: usize,
+    msg: [120]u8,
+    msg_len: usize,
+}
+
+/// The error's message.
+pub message :: fn(e: ^const Error) -> string => e.msg[0..e.msg_len]
+
+/// A compiled pattern. Release it with `deinit`.
+pub Regex :: struct {
+    code: rawptr,
+    md: rawptr,
+    /// The number of capture groups in the pattern.
+    pub groups: usize,
+}
+
+/// Compiles `pattern`.
+pub compile :: fn(pattern: string, opts: Options = Options()) -> Error!Regex needs Sys {
+    flags: u32 = 0;
+    if opts.caseless { flags |= 0x8 }
+    if opts.multiline { flags |= 0x400 }
+    if opts.dotall { flags |= 0x20 }
+    if opts.extended { flags |= 0x80 }
+    if opts.utf { flags |= 0x80000 }
+    if opts.ucp { flags |= 0x20000 }
+    code: c.c_int = 0;
+    off: usize = 0;
+    p := if pattern.len is 0 => c"".cast([^]const u8) else pattern.ptr;
+    h := lib.pcre2_compile_8(p, pattern.len, flags, &code, &off, null) or {
+        e := Error(code: code, offset: off, msg: [120]u8(..0), msg_len: 0);
+        n := lib.pcre2_get_error_message_8(code, e.msg[..].ptr, e.msg.len);
+        e.msg_len = if n > 0 => usize(n.to(u32)) else 0;
+        return !e
+    };
+    if opts.jit { _ = lib.pcre2_jit_compile_8(h, 1) }   // PCRE2_JIT_COMPLETE; fine if unsupported
+    md := lib.pcre2_match_data_create_from_pattern_8(h, null) or {
+        lib.pcre2_code_free_8(h);
+        return !Error(code: -48, offset: 0, msg: [120]u8(..0), msg_len: 0)
+    };
+    count: u32 = 0;
+    _ = lib.pcre2_pattern_info_8(h, 4, &count);          // PCRE2_INFO_CAPTURECOUNT
+    Regex(code: h, md: md, groups: usize(count))
+}
+
+/// Releases the pattern.
+#invalidates(re)
+pub deinit :: fn(re: ^Regex) needs Sys {
+    lib.pcre2_match_data_free_8(re.md);
+    lib.pcre2_code_free_8(re.code)
+}
+
+/// A byte range of the subject.
+pub Span :: struct {
+    pub start: usize,
+    pub end: usize,
+}
+
+/// A match: the spans of the whole match (group 0) and of the capture groups.
+pub Match :: struct {
+    /// The subject that was searched.
+    pub subject: string,
+    spans: [32]?Span,
+    count: usize,
+}
+
+/// The whole match's span.
+pub span :: fn(m: ^const Match) -> Span => m.spans[0]?
+
+/// The text of the whole match.
+pub text :: fn(m: ^const Match) -> string {
+    s := m.spans[0]?;
+    m.subject[s.start..s.end]
+}
+
+/// The text of capture group `i` (0 is the whole match), or `null` if the group did not take
+/// part in the match or does not exist.
+pub group :: fn(m: ^const Match, i: usize) -> ?string {
+    if i >= m.count { return null }
+    s := m.spans[i] or return null;
+    m.subject[s.start..s.end]
+}
+
+/// The span of capture group `i`, or `null`.
+pub group_span :: fn(m: ^const Match, i: usize) -> ?Span => if i < m.count => m.spans[i] else null
+
+/// The text of the named group `name` of `re` (the pattern that made the match), or `null`.
+pub named :: fn(m: ^const Match, re: ^const Regex, name: string) -> ?string needs Sys + Alloc {
+    i := re.group_index(name) or return null;
+    m.group(i)
+}
+
+/// The number of the named group `name`, or `null` if there is none.
+pub group_index :: fn(re: ^const Regex, name: string) -> ?usize needs Sys + Alloc {
+    z := ffi.cstr(name);
+    defer z.deinit();
+    n := lib.pcre2_substring_number_from_name_8(re.code, z.ptr());
+    if n < 0 => null else usize(n.to(u32))
+}
+
+/// The first match in `subject` at or after byte `start`, or `null`.
+pub find_at :: fn(re: ^const Regex, subject: string, start: usize) -> ?Match needs Sys {
+    if start > subject.len { return null }
+    p := if subject.len is 0 => c"".cast([^]const u8) else subject.ptr;
+    rc := lib.pcre2_match_8(re.code, p, subject.len, start, 0, re.md, null);
+    if rc < 0 { return null }                           // no match (or a matching error)
+    ov := lib.pcre2_get_ovector_pointer_8(re.md);
+    m := Match(subject: subject, spans: [32]?Span(..null), count: (re.groups + 1).min(32));
+    for i in 0..m.count {
+        a := ov[2 * i];
+        b := ov[2 * i + 1];
+        if a is not UNSET and i < usize(rc.to(u32)) { m.spans[i] = Span(start: a, end: b) }
+    }
+    m
+}
+
+/// The first match in `subject`, or `null`.
+pub find :: fn(re: ^const Regex, subject: string) -> ?Match needs Sys => re.find_at(subject, 0)
+
+/// Whether `re` matches anywhere in `subject`.
+pub is_match :: fn(re: ^const Regex, subject: string) -> bool needs Sys => re.find(subject) is not null
+
+/// Whether `re` matches all of `subject`.
+pub full_match :: fn(re: ^const Regex, subject: string) -> bool needs Sys {
+    m := re.find(subject) or return false;
+    s := m.span();
+    s.start is 0 and s.end is subject.len
+}
+
+// Where to look after a match: past it, or past one character if it was empty.
+after :: fn(subject: string, s: Span) -> usize {
+    if s.end > s.start { return s.end }
+    p := s.end + 1;
+    while p < subject.len and subject[p] & 0xc0 is 0x80 { p += 1 }
+    p
+}
+
+/// Every match in `subject`, left to right, not overlapping.
+pub find_all :: fn(re: ^const Regex, subject: string) needs Sys + Yield(Match) {
+    pos: usize = 0;
+    while pos <= subject.len {
+        m := re.find_at(subject, pos) or return;
+        yield(m);
+        pos = after(subject, m.span())
+    }
+}
+
+/// The number of matches in `subject`.
+pub count :: fn(re: ^const Regex, subject: string) -> usize needs Sys {
+    n: usize = 0;
+    for _ in re.find_all(subject) { n += 1 }
+    n
+}
+
+/// Appends `subject` to `out` with every match replaced by `template`, in which `$0` to `$9`,
+/// `${n}` and `${name}` stand for groups and `$$` for `$`. With `all` false, only the first
+/// match is replaced.
+pub replace :: fn(re: ^const Regex, subject: string, template: string, out: ^List(u8), all: bool = true) needs Sys + Alloc {
+    last: usize = 0;
+    for m in re.find_all(subject) {
+        s := m.span();
+        out.extend(subject[last..s.start]);
+        expand(re, &m, template, out);
+        last = s.end;
+        if not all { break }
+    }
+    out.extend(subject[last..])
+}
+
+expand :: fn(re: ^const Regex, m: ^const Match, template: string, out: ^List(u8)) needs Sys + Alloc {
+    i: usize = 0;
+    while i < template.len {
+        ch := template[i];
+        if ch is not '$' or i + 1 >= template.len {
+            out.push(ch);
+            i += 1;
+            continue
+        }
+        nx := template[i + 1];
+        if nx is '$' {
+            out.push('$');
+            i += 2
+        } else if nx in '0'..='9' {
+            out.extend(m.group(usize(nx - '0')) or "");
+            i += 2
+        } else if nx is '{' {
+            close := template[i + 2..].index_of('}') or {
+                out.push('$');
+                i += 1;
+                continue
+            };
+            name := template[i + 2..i + 2 + close];
+            idx := parse_index(name) or re.group_index(name);
+            if g? := idx { out.extend(m.group(g) or "") }
+            i += 3 + close
+        } else {
+            out.push('$');
+            i += 1
+        }
+    }
+}
+
+parse_index :: fn(s: string) -> ?usize {
+    if s.len is 0 { return null }
+    n: usize = 0;
+    for ch in s {
+        if ch not in '0'..='9' { return null }
+        n = n *? 10 +? usize(ch - '0') or return null
+    }
+    n
+}
+
+/// The pieces of `subject` between matches of `re`.
+pub split :: fn(re: ^const Regex, subject: string) needs Sys + Yield(string) {
+    last: usize = 0;
+    for m in re.find_all(subject) {
+        s := m.span();
+        if s.end is s.start and s.start is 0 { continue }   // no empty piece at the start
+        yield(subject[last..s.start]);
+        last = s.end
+    }
+    yield(subject[last..])
+}

@@ -1,0 +1,75 @@
+//! A Bloom filter: a compact set that answers "definitely not present" or "probably
+//! present", with a false-positive rate chosen up front.
+//!
+//! ```gamma test
+//! bloom :: import "etc/collections/bloom"
+//!
+//! test "membership" {
+//!     f := bloom.new(string, 1000, 0.01);       // 1000 items at a 1% false-positive rate
+//!     defer f.deinit();
+//!     f.add("apple");
+//!     expect(f.may_contain("apple"));            // never a false negative
+//!     expect_eq(f.added, 1)
+//! }
+//! ```
+//!
+//! Items are hashed with `@hash`, so any type with structural equality works. The filter
+//! uses double hashing over two seeds; its size and number of hashes come from the
+//! expected item count and the rate.
+
+math :: import "std/math"
+
+/// A Bloom filter over `T`.
+pub Bloom :: struct(T: type) {
+    bits: []u64,
+    nbits: u64,
+    hashes: u32,
+    /// The number of `add` calls.
+    pub added: usize,
+}
+
+/// A filter sized for `expected` items with false-positive rate `rate` (0 < rate < 1).
+pub new :: fn(T: type, expected: usize, rate: f64) -> Bloom(T) needs Alloc where Eq(T) {
+    n := expected.max(1).to(f64);
+    p := rate.max(1e-12).min(0.5);
+    ln2 := 0.6931471805599453;
+    m := (-(n * math.log(p)) / (ln2 * ln2)).max(64.0);
+    k := (m / n * ln2).max(1.0).min(30.0);
+    words := (m / 64.0).ceil(u64) + 1;
+    bits := make(u64, words.to(usize));
+    bits.fill(0);
+    Bloom(T)(bits: bits, nbits: words * 64, hashes: k.round(u32), added: 0)
+}
+
+/// Releases the filter.
+#invalidates(f)
+pub deinit :: fn(T: type, f: ^Bloom(T)) needs Alloc => free(f.bits)
+
+/// Adds `x`.
+pub add :: fn(T: type, f: ^Bloom(T), x: T) where Eq(T) {
+    h1 := @hash(x, 0x9e3779b97f4a7c15);
+    h2 := @hash(x, 0xc2b2ae3d27d4eb4f) | 1;
+    for i in 0..f.hashes {
+        b := (h1 +% u64(i) *% h2) % f.nbits;
+        f.bits[(b / 64).to(usize)] |= 1u64 << (b % 64).to(u32)
+    }
+    f.added += 1
+}
+
+/// Whether `x` may have been added: `false` is certain, `true` is wrong at about the rate
+/// the filter was made for (while no more items than expected were added).
+pub may_contain :: fn(T: type, f: ^const Bloom(T), x: T) -> bool where Eq(T) {
+    h1 := @hash(x, 0x9e3779b97f4a7c15);
+    h2 := @hash(x, 0xc2b2ae3d27d4eb4f) | 1;
+    for i in 0..f.hashes {
+        b := (h1 +% u64(i) *% h2) % f.nbits;
+        if f.bits[(b / 64).to(usize)] & (1u64 << (b % 64).to(u32)) is 0 { return false }
+    }
+    true
+}
+
+/// Empties the filter.
+pub clear :: fn(T: type, f: ^Bloom(T)) {
+    f.bits.fill(0);
+    f.added = 0
+}

@@ -1,0 +1,155 @@
+// A self-signed certificate for `localhost` and 127.0.0.1 (P-256, valid until 2126).
+TEST_CERT :: `
+-----BEGIN CERTIFICATE-----
+MIIBmzCCAUGgAwIBAgIUJrUpjBdmcqr8D81OAdmQZV4P+0gwCgYIKoZIzj0EAwIw
+FDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI2MTIxODIxNTM1MloYDzIxMjYxMTI0
+MjE1MzUyWjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjOPQIBBggqhkjO
+PQMBBwNCAASUCcwZXdCGczihXlDM8IV8ksvlEKaklu07Y2ECXj6cRN16FsR7krD+
+6gtAoE8R6mK8Ix0lDsgA/kW2CovTiI1Io28wbTAdBgNVHQ4EFgQUu4KGb8TO7Kes
+FNjO4FGPPO+1jkEwHwYDVR0jBBgwFoAUu4KGb8TO7KesFNjO4FGPPO+1jkEwDwYD
+VR0TAQH/BAUwAwEB/zAaBgNVHREEEzARgglsb2NhbGhvc3SHBH8AAAEwCgYIKoZI
+zj0EAwIDSAAwRQIhAP/3qfRfFBDU5Q76utrY4NXMhHc0TLt4cICz9mlD0400AiA+
+YAtAYrnAH4tTLdr6I3ckgwmh363oiwmP222DJ2gckQ==
+-----END CERTIFICATE-----
+`
+
+TEST_KEY :: `
+-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgaSS0M6hoqMsmkeg1
+HAPBHuGo8TGobou6wUyfit/pBv6hRANCAASUCcwZXdCGczihXlDM8IV8ksvlEKak
+lu07Y2ECXj6cRN16FsR7krD+6gtAoE8R6mK8Ix0lDsgA/kW2CovTiI1I
+-----END PRIVATE KEY-----
+`
+
+// Runs both handshakes over the test network, which never blocks: each side goes on
+// until it needs the other's bytes.
+pair :: fn(client_cfg: ^const Config, server_cfg: ^const Config, host: string) -> Error!(Conn, Conn) needs Net + Sys + Alloc {
+    l := Net.listen("localhost", 0) or e => return !.Io(e);
+    defer Net.close_listener(l);
+    port := Net.local_port(l)!;
+    cs := Net.connect("localhost", port) or e => return !.Io(e);
+    ss := Net.accept(l) or e => return !.Io(e);
+    cl := try client_cfg.client_over(cs, host);
+    sv := try server_cfg.server_over(ss);
+    for _ in 0..20 {
+        cr := cl.handshake();
+        sr := sv.handshake();
+        if !e := cr {
+            if e is not .Io(.WouldBlock) {
+                cl.close();
+                sv.close();
+                return !e
+            }
+        }
+        if !e := sr {
+            if e is not .Io(.WouldBlock) {
+                cl.close();
+                sv.close();
+                return !e
+            }
+        }
+        if cr is not !_ and sr is not !_ { return (cl, sv) }
+    }
+    trap("handshake did not finish")
+}
+
+test "handshake and data both ways" {
+    srv := server(TEST_CERT, TEST_KEY)!;
+    defer srv.deinit();
+    cli := client_empty()!;
+    defer cli.deinit();
+    cli.trust_pem(TEST_CERT)!;
+    conns := pair(&cli, &srv, "localhost")!;
+    cl := conns.0;
+    sv := conns.1;
+    expect_eq(cl.version(), "TLSv1.3");
+    expect(cl.cipher().len > 0);
+    expect_eq(sv.server_name(), "localhost");
+    cl.write_all("ping")!;
+    buf: [16]u8 = ---;
+    n := sv.read(buf[..])!;
+    expect_eq(buf[0..n], "ping");
+    big := list(u8);
+    defer big.deinit();
+    for i in 0..100000 { big.push((i % 251).to(u8)) }
+    sv.write_all(big.items)!;
+    sv.close();                                          // sends close_notify
+    got := list(u8);
+    defer got.deinit();
+    cl.read_to_end(&got)!;
+    expect_eq(got.items, big.items);
+    cl.close()
+}
+
+test "an untrusted certificate is refused" {
+    srv := server(TEST_CERT, TEST_KEY)!;
+    defer srv.deinit();
+    cli := client_empty()!;
+    defer cli.deinit();
+    match pair(&cli, &srv, "localhost") {
+        !.Verify(code) => {
+            buf: [128]u8 = ---;
+            expect_eq(code, 18);                         // X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT
+            expect(describe(.Verify(code), buf[..]).starts_with("certificate verification failed"))
+        }
+        _ => trap("expected a verification failure"),
+    }
+}
+
+test "the name must match" {
+    srv := server(TEST_CERT, TEST_KEY)!;
+    defer srv.deinit();
+    cli := client_empty()!;
+    defer cli.deinit();
+    cli.trust_pem(TEST_CERT)!;
+    expect(pair(&cli, &srv, "example.com") is !.Verify(62));   // X509_V_ERR_HOSTNAME_MISMATCH
+    conns := pair(&cli, &srv, "127.0.0.1")!;                 // the address is in the certificate
+    c0 := conns.0;
+    c1 := conns.1;
+    c0.close();
+    c1.close()
+}
+
+test "skipping verification" {
+    srv := server(TEST_CERT, TEST_KEY)!;
+    defer srv.deinit();
+    cli := client_empty()!;
+    defer cli.deinit();
+    cli.insecure_skip_verify();
+    conns := pair(&cli, &srv, "anything")!;
+    c0 := conns.0;
+    c1 := conns.1;
+    c0.close();
+    c1.close()
+}
+
+test "alpn" {
+    srv := server(TEST_CERT, TEST_KEY)!;
+    defer srv.deinit();
+    srv.set_alpn([_]string("http/1.1")[..])!;
+    cli := client_empty()!;
+    defer cli.deinit();
+    cli.insecure_skip_verify();
+    cli.set_alpn([_]string("h2", "http/1.1")[..])!;
+    conns := pair(&cli, &srv, "localhost")!;
+    c0 := conns.0;
+    c1 := conns.1;
+    expect_eq(c0.alpn(), "http/1.1");
+    c0.close();
+    c1.close()
+}
+
+test "bad pem" {
+    expect(server("nope", TEST_KEY) is !.BadPem);
+    expect(server(TEST_CERT, "nope") is !.BadPem);
+    cli := client_empty()!;
+    defer cli.deinit();
+    expect(cli.trust_pem("") is !.BadPem);
+    buf: [256]u8 = ---;
+    expect(describe(.BadPem, buf[..]) is "invalid PEM data")
+}
+
+test "the system's trust store loads" {
+    cfg := client()!;
+    cfg.deinit()
+}

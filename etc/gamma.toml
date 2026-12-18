@@ -1,0 +1,8 @@
+[package]
+name = "etc"
+version = "0.1.0"
+
+[build]
+# Portable wrappers over libc only; every other library is reached through `foreign`
+# blocks in the module that needs it, so a program links only what it imports.
+c-sources = ["native/etc_posix.c"]

@@ -1,0 +1,48 @@
+test "large and repetitive" {
+    data := list(u8);
+    defer data.deinit();
+    for i in 0..200000 { data.push((i * 7 % 13).to(u8) + 'a') }
+    packed := list(u8);
+    defer packed.deinit();
+    compress(data.items, &packed, 9)!;
+    expect(packed.len < data.len / 20);
+    expect_eq(packed[0..3], "BZh");
+    plain := list(u8);
+    defer plain.deinit();
+    decompress(packed.items, &plain)!;
+    expect_eq(plain.items, data.items);
+    small := list(u8);
+    defer small.deinit();
+    expect(decompress(packed.items, &small, 1000) is !.TooLarge)
+}
+
+test "empty input" {
+    packed := list(u8);
+    defer packed.deinit();
+    compress("", &packed)!;
+    plain := list(u8);
+    defer plain.deinit();
+    decompress(packed.items, &plain)!;
+    expect_eq(plain.len, 0)
+}
+
+test "bad input" {
+    out := list(u8);
+    defer out.deinit();
+    expect(decompress("definitely not bzip2", &out) is !.Corrupt);
+    packed := list(u8);
+    defer packed.deinit();
+    compress("some text to cut short", &packed)!;
+    expect(decompress(packed[0..packed.len - 8], &out) is !_)
+}
+
+test "concatenated streams" {
+    packed := list(u8);
+    defer packed.deinit();
+    compress("one ", &packed)!;
+    compress("two", &packed)!;
+    plain := list(u8);
+    defer plain.deinit();
+    decompress(packed.items, &plain)!;
+    expect_eq(plain.items, "one two")
+}

@@ -1,0 +1,119 @@
+//! xz (LZMA2) compression, through the system's `liblzma`: the format of `.xz` files.
+//!
+//! ```gamma test
+//! xz :: import "etc/xz"
+//!
+//! test "round trip" {
+//!     packed := list(u8);
+//!     defer packed.deinit();
+//!     xz.compress("hello hello hello hello", &packed)!;
+//!     plain := list(u8);
+//!     defer plain.deinit();
+//!     xz.decompress(packed.items, &plain)!;
+//!     expect_eq(plain.items, "hello hello hello hello")
+//! }
+//! ```
+
+c :: import "std/c"
+
+lib :: foreign "lzma" {
+    lzma_easy_encoder :: fn(s: ^Stream, preset: u32, check: c.c_int) -> c.c_int
+    lzma_stream_decoder :: fn(s: ^Stream, memlimit: u64, flags: u32) -> c.c_int
+    lzma_code :: fn(s: ^Stream, action: c.c_int) -> c.c_int
+    lzma_end :: fn(s: ^Stream)
+    lzma_version_string :: fn() -> cstring needs not
+}
+
+// lzma_stream, as liblzma 5 lays it out.
+Stream :: struct {
+    next_in: ?[^]const u8,
+    avail_in: usize,
+    total_in: u64,
+    next_out: ?[^]u8,
+    avail_out: usize,
+    total_out: u64,
+    allocator: ?rawptr,
+    internal: ?rawptr,
+    reserved_ptr: [4]?rawptr,
+    seek_pos: u64,
+    reserved_int2: u64,
+    reserved_int3: usize,
+    reserved_int4: usize,
+    reserved_enum1: c.c_int,
+    reserved_enum2: c.c_int,
+}
+
+zero_stream :: fn() -> Stream => Stream(
+    next_in: null, avail_in: 0, total_in: 0, next_out: null, avail_out: 0, total_out: 0,
+    allocator: null, internal: null, reserved_ptr: [4]?rawptr(..null), seek_pos: 0, reserved_int2: 0,
+    reserved_int3: 0, reserved_int4: 0, reserved_enum1: 0, reserved_enum2: 0)
+
+/// Why compressing or decompressing failed.
+pub Error :: enum {
+    /// The input is not xz data, or is damaged.
+    Corrupt,
+    /// The input ended in the middle of the stream.
+    Truncated,
+    /// The output would pass the limit given.
+    TooLarge,
+    /// liblzma ran out of memory (or the decoder needs more than its limit).
+    OutOfMemory,
+    /// Another liblzma error, by its code.
+    Other(i32),
+}
+
+LZMA_OK: c.c_int : 0
+LZMA_STREAM_END: c.c_int : 1
+LZMA_CHECK_CRC64: c.c_int : 4
+LZMA_FINISH: c.c_int : 3
+
+to_error :: fn(rc: c.c_int) -> Error => match rc {
+    5 => 6 => .OutOfMemory,                             // LZMA_MEM_ERROR, LZMA_MEMLIMIT_ERROR
+    7 => 9 => .Corrupt,                                 // LZMA_FORMAT_ERROR, LZMA_DATA_ERROR
+    10 => .Truncated,                                   // LZMA_BUF_ERROR
+    _ => .Other(rc),
+}
+
+/// The version of liblzma in use.
+pub version :: fn() -> string {
+    v := lib.lzma_version_string();
+    v[0..v.cstr_len()]
+}
+
+// Runs the coder over all of `input`, appending to `out`.
+pump :: fn(s: ^Stream, input: []const u8, out: ^List(u8), limit: usize) -> Error!() needs Alloc + Sys {
+    s.next_in = if input.len is 0 => null else input.ptr;
+    s.avail_in = input.len;
+    chunk: [65536]u8 = ---;
+    while true {
+        s.next_out = chunk[..].ptr;
+        s.avail_out = chunk.len;
+        rc := lib.lzma_code(s, LZMA_FINISH);
+        produced := chunk.len - s.avail_out;
+        if out.len + produced > limit { return !.TooLarge }
+        out.extend(chunk[0..produced]);
+        if rc is LZMA_STREAM_END { return }
+        if rc is not LZMA_OK { return !to_error(rc) }
+        if produced is 0 and s.avail_in is 0 { return !.Truncated }
+    }
+}
+
+/// Compresses `data` into an xz stream appended to `out`. `level` is 0 (fastest) to 9
+/// (smallest); 6 is xz's default.
+pub compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) -> Error!() needs Alloc + Sys {
+    s := zero_stream();
+    rc := lib.lzma_easy_encoder(&s, u32(level.min(9)), LZMA_CHECK_CRC64);
+    if rc is not LZMA_OK { return !to_error(rc) }
+    defer lib.lzma_end(&s);
+    pump(&s, data, out, @max_value(usize))
+}
+
+/// Decompresses the xz stream (or concatenated streams) `data`, appending the result to
+/// `out`; fails with `TooLarge` rather than let `out` grow past `limit` bytes.
+pub decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = @max_value(usize)) -> Error!() needs Alloc + Sys {
+    s := zero_stream();
+    rc := lib.lzma_stream_decoder(&s, @max_value(u64), 0x08);   // LZMA_CONCATENATED
+    if rc is not LZMA_OK { return !to_error(rc) }
+    defer lib.lzma_end(&s);
+    pump(&s, data, out, limit)
+}

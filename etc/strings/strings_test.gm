@@ -1,0 +1,108 @@
+conv :: fn(f: fn(s: string, out: ^List(u8)) needs Alloc, s: string, want: string) needs Alloc + Test {
+    out := list(u8);
+    defer out.deinit();
+    f(s, &out);
+    expect_eq(out.items, want)
+}
+
+test "words" {
+    ws := collect(words("parseHTTPResponse_v2 for-the  win2Go"));
+    defer ws.deinit();
+    expect_eq(ws.items, [_]string("parse", "HTTP", "Response", "v2", "for", "the", "win2", "Go")[..])
+}
+
+test "naming styles" {
+    conv(snake_case, "HelloWorld", "hello_world");
+    conv(screaming_snake_case, "max-retry count", "MAX_RETRY_COUNT");
+    conv(kebab_case, "XMLHttpRequest", "xml-http-request");
+    conv(camel_case, "user_id", "userId");
+    conv(pascal_case, "user id", "UserId");
+    conv(title_case, "the_quick-brown fox", "The Quick Brown Fox");
+    conv(snake_case, "", "")
+}
+
+test "widths, padding, truncation" {
+    expect_eq(width("abc"), 3);
+    expect_eq(width("日本"), 4);
+    expect_eq(width("e\u{301}"), 1);
+    out := list(u8);
+    defer out.deinit();
+    pad("ab", 6, .Right, &out);
+    pad("日", 4, .Center, &out);
+    pad("x", 2, .Left, &out);
+    expect_eq(out.items, "    ab 日 x ");
+    out.clear();
+    truncate("hello world", 8, &out);
+    expect_eq(out.items, "hello w…");
+    out.clear();
+    truncate("日本語です", 5, &out);
+    expect_eq(out.items, "日本…");
+    out.clear();
+    truncate("short", 8, &out);
+    expect_eq(out.items, "short")
+}
+
+test "wrap, indent, dedent" {
+    out := list(u8);
+    defer out.deinit();
+    wrap("the quick brown fox jumps over the lazy dog", 15, &out);
+    expect_eq(out.items, "the quick brown\nfox jumps over\nthe lazy dog\n");
+    out.clear();
+    wrap("a b\n\nsupercalifragilistic c", 6, &out, "> ");
+    expect_eq(out.items, "> a b\n> \n> supercalifragilistic\n> c\n");
+    out.clear();
+    indent("a\n\nb\n", "  ", &out);
+    expect_eq(out.items, "  a\n\n  b\n");
+    out.clear();
+    dedent("    if x {\n        y\n    }\n", &out);
+    expect_eq(out.items, "if x {\n    y\n}\n")
+}
+
+test "distance and fuzzy" {
+    expect_eq(levenshtein("", "abc"), 3);
+    expect_eq(levenshtein("flaw", "lawn"), 2);
+    expect_eq(levenshtein("same", "same"), 0);
+    expect_eq(similarity("abc", "abc"), 1.0);
+    expect_eq(closest("stauts", [_]string("status", "stash", "commit")[..])?, "status");
+    expect(closest("zzzz", [_]string("status")[..]) is null);
+    expect(fuzzy_score("xyz", "abc") is null);
+    a := fuzzy_score("gc", "git commit")?;
+    b := fuzzy_score("gc", "pragmatic")?;
+    expect(a > b)
+}
+
+test "numbers" {
+    out := list(u8);
+    defer out.deinit();
+    thousands(1234567, &out);
+    out.push(' ');
+    thousands(-999, &out);
+    out.push(' ');
+    thousands(i64.min, &out, "_");
+    expect_eq(out.items, "1,234,567 -999 -9_223_372_036_854_775_808");
+    out.clear();
+    bytes(0, &out);
+    out.push('|');
+    bytes(1536, &out);
+    out.push('|');
+    bytes(10 * 1024 * 1024, &out);
+    out.push('|');
+    bytes(1500, &out, true);
+    expect_eq(out.items, "0 B|1.5 KiB|10 MiB|1.5 kB");
+    out.clear();
+    duration(850, &out);
+    out.push('|');
+    duration(12_500_000, &out);
+    out.push('|');
+    duration(245_000_000_000, &out);
+    out.push('|');
+    duration(7_380_000_000_000, &out);
+    expect_eq(out.items, "850ns|12.5ms|4m 05s|2h 03m");
+    out.clear();
+    for n in [_]u64(1, 2, 3, 4, 11, 12, 13, 21, 102, 111) {
+        ordinal(n, &out);
+        out.push(' ')
+    }
+    expect_eq(out.items, "1st 2nd 3rd 4th 11th 12th 13th 21st 102nd 111th ");
+    expect_eq(plural(1, "file", "files"), "file")
+}
