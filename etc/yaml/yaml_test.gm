@@ -1,0 +1,98 @@
+test "scalars of the core schema" {
+    doc := parse(`
+a: ~
+b: null
+c: ""
+d: 'true'
+e: TRUE
+f: -42
+g: 0x1F
+h: 0o17
+i: 3.5e2
+j: -.inf
+k: !!str 12
+l: 9223372036854775808
+m: -9223372036854775808
+`)!;
+    defer doc.deinit();
+    r := doc.root();
+    expect(r.get("a")?.is_null());
+    expect(r.get("b")?.is_null());
+    expect(not r.get("c")?.is_null());                  // quoted: a string
+    expect_eq(r.get("d")?.as_bool(), null);
+    expect_eq(r.get("d")?.text()?, "true");
+    expect_eq(r.get("e")?.as_bool()?, true);
+    expect_eq(r.get("f")?.as_int()?, -42);
+    expect_eq(r.get("g")?.as_int()?, 31);
+    expect_eq(r.get("h")?.as_int()?, 15);
+    expect_eq(r.get("i")?.as_float()?, 350.0);
+    expect(r.get("j")?.as_float()? < 0.0);
+    expect_eq(r.get("k")?.as_int(), null);
+    expect_eq(r.get("l")?.as_int(), null);
+    expect_eq(r.get("m")?.as_int()?, i64.min);
+    expect_eq(r.len(), 13)
+}
+
+test "block styles, nesting and order" {
+    doc := parse(`
+servers:
+  - name: alpha
+    tags: [web, "db"]
+  - name: beta
+    note: |
+      line one
+      line two
+    folded: >
+      a
+      b
+`)!;
+    defer doc.deinit();
+    servers := doc.root().get("servers")?;
+    expect_eq(servers.len(), 2);
+    expect_eq(servers.at(0)?.get("tags")?.at(1)?.text()?, "db");
+    beta := servers.at(1)?;
+    expect_eq(beta.get("note")?.text()?, "line one\nline two\n");
+    expect_eq(beta.get("folded")?.text()?, "a b\n");
+    match beta.get("note")? {
+        .Scalar(s) => expect_eq(s.style, Style.Literal),
+        _ => trap("a scalar"),
+    }
+    keys := list(u8);
+    defer keys.deinit();
+    for p in beta.pairs() { keys.extend(p.key.text()?) }
+    expect_eq(keys.items, "namenotefolded");
+    expect(servers.at(2) is null)
+}
+
+test "anchors and aliases" {
+    doc := parse("base: &b {x: 1}\nother: *b\nlist: [&n 5, *n]\n")!;
+    defer doc.deinit();
+    r := doc.root();
+    expect_eq(r.get("other")?.get("x")?.as_int()?, 1);
+    expect_eq(r.get("list")?.at(1)?.as_int()?, 5)
+}
+
+test "several documents" {
+    doc := parse("--- 1\n--- two\n...\n")!;
+    defer doc.deinit();
+    expect_eq(doc.roots.len, 2);
+    expect_eq(doc.roots[1].text()?, "two");
+    empty := parse("")!;
+    defer empty.deinit();
+    expect(empty.root().is_null())
+}
+
+test "errors" {
+    if !e := parse("a: [1, 2\nb: 3\n") {
+        expect(e.problem.len > 0);
+        expect(e.line >= 2)
+    } else {
+        trap("expected an error")
+    }
+    expect(parse("x: *nowhere\n") is !_);
+    deep := list(u8);
+    defer deep.deinit();
+    for _ in 0..20 { deep.push('[') }
+    expect(parse(deep.items, 10) is !_);
+    expect(version().len > 0)
+}

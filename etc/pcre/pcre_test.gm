@@ -1,0 +1,75 @@
+test "groups and spans" {
+    re := compile(`(\d+)-(\d+)?-(x)`)!;
+    defer re.deinit();
+    expect_eq(re.groups, 3);
+    m := re.find("ab 12--x cd")?;
+    expect_eq(m.text(), "12--x");
+    expect_eq(m.span(), Span(start: 3, end: 8));
+    expect_eq(m.group(1)?, "12");
+    expect(m.group(2) is null);
+    expect_eq(m.group(3)?, "x");
+    expect(m.group(4) is null);
+    expect(re.find("nothing") is null)
+}
+
+test "options" {
+    ci := compile("hello", Options(caseless: true))!;
+    defer ci.deinit();
+    expect(ci.is_match("Say HELLO"));
+    ml := compile("^b$", Options(multiline: true))!;
+    defer ml.deinit();
+    expect(ml.is_match("a\nb\nc"));
+    plain := compile("^b$")!;
+    defer plain.deinit();
+    expect(not plain.is_match("a\nb\nc"));
+    full := compile(`\d+`)!;
+    defer full.deinit();
+    expect(full.full_match("123"));
+    expect(not full.full_match("123a"))
+}
+
+test "lookaround and unicode" {
+    re := compile(`(?<=\$)\d+(?!\d*%)`)!;
+    defer re.deinit();
+    expect_eq(re.find("cost $45 or 30%")?.text(), "45");
+    u := compile(`\p{Greek}+`)!;
+    defer u.deinit();
+    expect_eq(u.find("abc αβγ def")?.text(), "αβγ")
+}
+
+test "find_all, count, split" {
+    re := compile(`\s*,\s*`)!;
+    defer re.deinit();
+    parts := collect(re.split("a , b,c ,d"));
+    defer parts.deinit();
+    expect_eq(parts.items, [_]string("a", "b", "c", "d")[..]);
+    words := compile(`\w+`)!;
+    defer words.deinit();
+    expect_eq(words.count("one two  three"), 3);
+    empty := compile(`x*`)!;
+    defer empty.deinit();
+    expect_eq(empty.count("aé"), 3)                     // before a, before é, at the end
+}
+
+test "replace" {
+    re := compile(`(?<user>\w+)@(\w+)\.com`)!;
+    defer re.deinit();
+    out := list(u8);
+    defer out.deinit();
+    re.replace("mail ann@ex.com and bo@why.com", "$2:${user} ($$)", &out);
+    expect_eq(out.items, "mail ex:ann ($) and why:bo ($)");
+    out.clear();
+    re.replace("ann@ex.com bo@why.com", "${1}!", &out, false);
+    expect_eq(out.items, "ann! bo@why.com");
+    expect_eq(re.group_index("user")?, 1);
+    expect(re.group_index("nope") is null)
+}
+
+test "compile errors" {
+    if !e := compile("a(b") {
+        expect(e.message().len > 0);
+        expect_eq(e.offset, 3)
+    } else {
+        trap("expected an error")
+    }
+}
