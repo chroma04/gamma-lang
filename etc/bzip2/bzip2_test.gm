@@ -6,7 +6,7 @@ test "large and repetitive" {
     defer packed.deinit();
     compress(data.items, &packed, 9)!;
     expect(packed.len < data.len / 20);
-    expect_eq(packed.items[0..3], "BZh");
+    expect_eq(packed[0..3], "BZh");
     plain := list(u8);
     defer plain.deinit();
     decompress(packed.items, &plain)!;
@@ -33,7 +33,7 @@ test "bad input" {
     packed := list(u8);
     defer packed.deinit();
     compress("some text to cut short", &packed)!;
-    expect(decompress(packed.items[0..packed.len - 8], &out) is !_)
+    expect(decompress(packed[0..packed.len - 8], &out) is !_)
 }
 
 test "concatenated streams" {

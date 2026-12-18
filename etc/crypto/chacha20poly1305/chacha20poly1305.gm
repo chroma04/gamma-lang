@@ -1,0 +1,324 @@
+//! ChaCha20-Poly1305 authenticated encryption (RFC 8439), and its parts: the ChaCha20
+//! stream cipher and the Poly1305 one-time authenticator.
+//!
+//! ```gamma test
+//! aead :: import "etc/crypto/chacha20poly1305"
+//!
+//! test "seal and open" {
+//!     key := [32]u8(..7);
+//!     nonce := [12]u8(..1);                      // never reuse a nonce with the same key
+//!     sealed := list(u8);
+//!     defer sealed.deinit();
+//!     aead.seal(&key, &nonce, "header", "secret message", &sealed);
+//!     expect_eq(sealed.len, 14 + aead.TAG_LEN);
+//!     plain := list(u8);
+//!     defer plain.deinit();
+//!     aead.open(&key, &nonce, "header", sealed.items, &plain)!;
+//!     expect_eq(plain.items, "secret message");
+//!     sealed[0] ~= 1;                            // any change is detected
+//!     expect(aead.open(&key, &nonce, "header", sealed.items, &plain) is !.Forged)
+//! }
+//! ```
+//!
+//! The key is 32 bytes and must be secret and random; the nonce is 12 bytes and must never
+//! repeat under one key (a counter works, or 12 random bytes for a modest number of
+//! messages).
+
+hmac :: import "../hmac"
+
+/// The key length in bytes.
+pub KEY_LEN :: 32
+/// The nonce length in bytes.
+pub NONCE_LEN :: 12
+/// The tag length in bytes.
+pub TAG_LEN :: 16
+
+/// A 32-byte key.
+pub Key :: [32]u8
+/// A 12-byte nonce.
+pub Nonce :: [12]u8
+
+/// Why `open` refused.
+pub Error :: enum {
+    /// The input is shorter than a tag.
+    Truncated,
+    /// The tag does not match: the ciphertext, the associated data, the key or the nonce is
+    /// not what was sealed.
+    Forged,
+}
+
+le32 :: fn(b: []const u8, i: usize) -> u32 =>
+    u32(b[i]) | (u32(b[i + 1]) << 8) | (u32(b[i + 2]) << 16) | (u32(b[i + 3]) << 24)
+
+quarter :: fn(x: ^[16]u32, a: usize, b: usize, c: usize, d: usize) {
+    x[a] +%= x[b];
+    x[d] = @rotl(x[d] ~ x[a], 16);
+    x[c] +%= x[d];
+    x[b] = @rotl(x[b] ~ x[c], 12);
+    x[a] +%= x[b];
+    x[d] = @rotl(x[d] ~ x[a], 8);
+    x[c] +%= x[d];
+    x[b] = @rotl(x[b] ~ x[c], 7)
+}
+
+/// The ChaCha20 block for `key`, block `counter` and `nonce`: 64 bytes of key stream.
+pub block :: fn(key: ^const Key, counter: u32, nonce: ^const Nonce) -> [64]u8 {
+    st: [16]u32 = ---;
+    st[0] = 0x61707865;
+    st[1] = 0x3320646e;
+    st[2] = 0x79622d32;
+    st[3] = 0x6b206574;
+    for i in 0..8 { st[4 + i] = le32(key[..], 4 * i) }
+    st[12] = counter;
+    for i in 0..3 { st[13 + i] = le32(nonce[..], 4 * i) }
+    x := st;
+    for _ in 0..10 {
+        quarter(&x, 0, 4, 8, 12);
+        quarter(&x, 1, 5, 9, 13);
+        quarter(&x, 2, 6, 10, 14);
+        quarter(&x, 3, 7, 11, 15);
+        quarter(&x, 0, 5, 10, 15);
+        quarter(&x, 1, 6, 11, 12);
+        quarter(&x, 2, 7, 8, 13);
+        quarter(&x, 3, 4, 9, 14)
+    }
+    out: [64]u8 = ---;
+    for i in 0..16 {
+        v := x[i] +% st[i];
+        for j in 0..4 { out[4 * i + j] = (v >> (8 * j.wrap(u32))).wrap(u8) }
+    }
+    out
+}
+
+/// XORs `data` in place with the ChaCha20 key stream starting at block `counter`: encrypts
+/// and decrypts alike.
+pub xor_stream :: fn(key: ^const Key, counter: u32, nonce: ^const Nonce, data: []u8) {
+    ctr := counter;
+    i: usize = 0;
+    while i < data.len {
+        ks := block(key, ctr, nonce);
+        n := (data.len - i).min(64);
+        for j in 0..n { data[i + j] ~= ks[j] }
+        i += n;
+        ctr +%= 1
+    }
+}
+
+// ---------------------------------------------------------------------------------
+// Poly1305, with five 26-bit limbs
+// ---------------------------------------------------------------------------------
+
+/// The running state of a Poly1305 authenticator.
+pub Poly1305 :: struct {
+    r: [5]u32,
+    h: [5]u32,
+    pad: [4]u32,
+    buf: [16]u8,
+    filled: usize,
+}
+
+/// Starts Poly1305 with a one-time 32-byte key.
+pub poly_init :: fn(key: []const u8) -> Poly1305 {
+    p := Poly1305(r: [5]u32(..0), h: [5]u32(..0), pad: [4]u32(..0), buf: [16]u8(..0), filled: 0);
+    p.r[0] = le32(key, 0) & 0x3ffffff;
+    p.r[1] = (le32(key, 3) >> 2) & 0x3ffff03;
+    p.r[2] = (le32(key, 6) >> 4) & 0x3ffc0ff;
+    p.r[3] = (le32(key, 9) >> 6) & 0x3f03fff;
+    p.r[4] = (le32(key, 12) >> 8) & 0x00fffff;
+    for i in 0..4 { p.pad[i] = le32(key, 16 + 4 * i) }
+    p
+}
+
+poly_block :: fn(p: ^Poly1305, m: []const u8, hibit: u32) {
+    r0 := u64(p.r[0]);
+    r1 := u64(p.r[1]);
+    r2 := u64(p.r[2]);
+    r3 := u64(p.r[3]);
+    r4 := u64(p.r[4]);
+    s1 := r1 * 5;
+    s2 := r2 * 5;
+    s3 := r3 * 5;
+    s4 := r4 * 5;
+    h0 := u64(p.h[0]) + u64(le32(m, 0) & 0x3ffffff);
+    h1 := u64(p.h[1]) + u64((le32(m, 3) >> 2) & 0x3ffffff);
+    h2 := u64(p.h[2]) + u64((le32(m, 6) >> 4) & 0x3ffffff);
+    h3 := u64(p.h[3]) + u64((le32(m, 9) >> 6) & 0x3ffffff);
+    h4 := u64(p.h[4]) + u64((le32(m, 12) >> 8) | hibit);
+    d0 := h0 * r0 + h1 * s4 + h2 * s3 + h3 * s2 + h4 * s1;
+    d1 := h0 * r1 + h1 * r0 + h2 * s4 + h3 * s3 + h4 * s2;
+    d2 := h0 * r2 + h1 * r1 + h2 * r0 + h3 * s4 + h4 * s3;
+    d3 := h0 * r3 + h1 * r2 + h2 * r1 + h3 * r0 + h4 * s4;
+    d4 := h0 * r4 + h1 * r3 + h2 * r2 + h3 * r1 + h4 * r0;
+    c := d0 >> 26;
+    p.h[0] = (d0 & 0x3ffffff).wrap(u32);
+    d1 += c;
+    c = d1 >> 26;
+    p.h[1] = (d1 & 0x3ffffff).wrap(u32);
+    d2 += c;
+    c = d2 >> 26;
+    p.h[2] = (d2 & 0x3ffffff).wrap(u32);
+    d3 += c;
+    c = d3 >> 26;
+    p.h[3] = (d3 & 0x3ffffff).wrap(u32);
+    d4 += c;
+    c = d4 >> 26;
+    p.h[4] = (d4 & 0x3ffffff).wrap(u32);
+    h0b := u64(p.h[0]) + c * 5;
+    p.h[0] = (h0b & 0x3ffffff).wrap(u32);
+    p.h[1] += (h0b >> 26).wrap(u32)
+}
+
+/// Adds `data` to the message.
+pub poly_update :: fn(p: ^Poly1305, data: []const u8) {
+    i: usize = 0;
+    if p.filled > 0 {
+        take := (16 - p.filled).min(data.len);
+        p.buf[p.filled..p.filled + take].copy_from(data[0..take]);
+        p.filled += take;
+        i = take;
+        if p.filled < 16 { return }
+        b := p.buf;
+        poly_block(p, b[..], 1 << 24);
+        p.filled = 0
+    }
+    while data.len - i >= 16 {
+        poly_block(p, data[i..i + 16], 1 << 24);
+        i += 16
+    }
+    if i < data.len {
+        p.buf[0..data.len - i].copy_from(data[i..]);
+        p.filled = data.len - i
+    }
+}
+
+/// The 16-byte tag of the message.
+pub poly_final :: fn(p: ^const Poly1305) -> [16]u8 {
+    t := p^;
+    if t.filled > 0 {
+        t.buf[t.filled] = 1;
+        for i in t.filled + 1..16 { t.buf[i] = 0 }
+        b := t.buf;
+        poly_block(&t, b[..], 0)
+    }
+    // Fully carry h.
+    h0 := t.h[0];
+    h1 := t.h[1];
+    h2 := t.h[2];
+    h3 := t.h[3];
+    h4 := t.h[4];
+    c := h1 >> 26;
+    h1 &= 0x3ffffff;
+    h2 += c;
+    c = h2 >> 26;
+    h2 &= 0x3ffffff;
+    h3 += c;
+    c = h3 >> 26;
+    h3 &= 0x3ffffff;
+    h4 += c;
+    c = h4 >> 26;
+    h4 &= 0x3ffffff;
+    h0 += c * 5;
+    c = h0 >> 26;
+    h0 &= 0x3ffffff;
+    h1 += c;
+    // g = h + -p
+    g0 := h0 + 5;
+    c = g0 >> 26;
+    g0 &= 0x3ffffff;
+    g1 := h1 + c;
+    c = g1 >> 26;
+    g1 &= 0x3ffffff;
+    g2 := h2 + c;
+    c = g2 >> 26;
+    g2 &= 0x3ffffff;
+    g3 := h3 + c;
+    c = g3 >> 26;
+    g3 &= 0x3ffffff;
+    g4 := h4 +% c -% (1 << 26);
+    // Select h if h < p, else g.
+    mask := (g4 >> 31) -% 1;
+    g0 &= mask;
+    g1 &= mask;
+    g2 &= mask;
+    g3 &= mask;
+    g4 &= mask;
+    nm := ~mask;
+    h0 = (h0 & nm) | g0;
+    h1 = (h1 & nm) | g1;
+    h2 = (h2 & nm) | g2;
+    h3 = (h3 & nm) | g3;
+    h4 = (h4 & nm) | g4;
+    // h = h % 2^128, then + pad.
+    w0 := h0 | (h1 <<% 26);
+    w1 := (h1 >> 6) | (h2 <<% 20);
+    w2 := (h2 >> 12) | (h3 <<% 14);
+    w3 := (h3 >> 18) | (h4 <<% 8);
+    f := u64(w0) + u64(t.pad[0]);
+    w0 = f.wrap(u32);
+    f = u64(w1) + u64(t.pad[1]) + (f >> 32);
+    w1 = f.wrap(u32);
+    f = u64(w2) + u64(t.pad[2]) + (f >> 32);
+    w2 = f.wrap(u32);
+    f = u64(w3) + u64(t.pad[3]) + (f >> 32);
+    w3 = f.wrap(u32);
+    out: [16]u8 = ---;
+    ws := [4]u32(w0, w1, w2, w3);
+    for i in 0..4 {
+        for j in 0..4 { out[4 * i + j] = (ws[i] >> (8 * j.wrap(u32))).wrap(u8) }
+    }
+    out
+}
+
+/// The Poly1305 tag of `msg` with the one-time 32-byte `key`.
+pub poly1305 :: fn(key: []const u8, msg: []const u8) -> [16]u8 {
+    p := poly_init(key);
+    p.poly_update(msg);
+    p.poly_final()
+}
+
+// ---------------------------------------------------------------------------------
+// The AEAD
+// ---------------------------------------------------------------------------------
+
+zeros :: [16]u8(..0)
+
+tag :: fn(key: ^const Key, nonce: ^const Nonce, aad: []const u8, ct: []const u8) -> [16]u8 {
+    otk := block(key, 0, nonce);
+    p := poly_init(otk[0..32]);
+    p.poly_update(aad);
+    p.poly_update(zeros[0..(16 - aad.len % 16) % 16]);
+    p.poly_update(ct);
+    p.poly_update(zeros[0..(16 - ct.len % 16) % 16]);
+    lens: [16]u8 = ---;
+    a := u64(aad.len.wrap(u64));
+    cl := u64(ct.len.wrap(u64));
+    for i in 0..8 {
+        lens[i] = (a >> (8 * i.wrap(u32))).wrap(u8);
+        lens[8 + i] = (cl >> (8 * i.wrap(u32))).wrap(u8)
+    }
+    p.poly_update(lens[..]);
+    p.poly_final()
+}
+
+/// Encrypts `plaintext` and authenticates it with the associated data `aad` (sent in the
+/// clear, but bound to the message), appending the ciphertext and then the 16-byte tag to
+/// `out`.
+pub seal :: fn(key: ^const Key, nonce: ^const Nonce, aad: []const u8, plaintext: []const u8, out: ^List(u8)) needs Alloc {
+    start := out.len;
+    out.extend(plaintext);
+    xor_stream(key, 1, nonce, out[start..]);
+    t := tag(key, nonce, aad, out[start..]);
+    out.extend(t[..])
+}
+
+/// Checks and decrypts what `seal` made (ciphertext then tag), appending the plaintext to
+/// `out`; nothing is appended if the check fails.
+pub open :: fn(key: ^const Key, nonce: ^const Nonce, aad: []const u8, sealed: []const u8, out: ^List(u8)) -> Error!() needs Alloc {
+    if sealed.len < TAG_LEN { return !.Truncated }
+    ct := sealed[0..sealed.len - TAG_LEN];
+    want := tag(key, nonce, aad, ct);
+    if not hmac.equal(want[..], sealed[sealed.len - TAG_LEN..]) { return !.Forged }
+    start := out.len;
+    out.extend(ct);
+    xor_stream(key, 1, nonce, out[start..])
+}

@@ -133,7 +133,7 @@ pub count :: fn(c: ^const Completions) -> usize => c.ends.len
 /// Candidate `i`.
 pub get :: fn(c: ^const Completions, i: usize) -> string {
     start := if i is 0 => 0 else c.ends[i - 1];
-    c.text.items[start..c.ends[i]]
+    c.text[start..c.ends[i]]
 }
 
 clear_cands :: fn(c: ^Completions) {
@@ -238,9 +238,9 @@ pub decode :: fn(bytes: []const u8) -> ?(Key, usize) {
         'F' => .End,
         '~' => {
             if params is "3" => .Delete
-            else if params is "1" or params is "7" => .Home
-            else if params is "4" or params is "8" => .End
-            else .Ignore
+                else if params is "1" or params is "7" => .Home
+                else if params is "4" or params is "8" => .End
+                else .Ignore
         }
         _ => .Ignore,
     };
