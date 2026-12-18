@@ -1,0 +1,559 @@
+//! A line editor for interactive prompts, in the style of readline and linenoise: cursor
+//! movement, Emacs-style editing keys, history and tab completion.
+//!
+//! ```gamma
+//! lineedit :: import "etc/lineedit"
+//!
+//! main :: fn() -> IoError!() needs Alloc + Sys + Out {
+//!     ed := lineedit.new();
+//!     defer ed.deinit();
+//!     while true {
+//!         match try ed.read_line("> ") {
+//!             .Line(text) => {
+//!                 print("you said {}\n", text);
+//!                 ed.add_history(text)
+//!             }
+//!             .Interrupt => {}                            // Ctrl-C: a fresh prompt
+//!             .Eof => return,                             // Ctrl-D
+//!         }
+//!     }
+//! }
+//! ```
+//!
+//! On a terminal the editor puts it in raw mode while it reads, and restores it before
+//! returning. When standard input is not a terminal (a pipe, a file) it reads a plain line
+//! instead, without echo or editing.
+//!
+//! | Keys | Action |
+//! | --- | --- |
+//! | ←, →, Ctrl-B, Ctrl-F | move by a character |
+//! | Alt-B, Alt-F, Ctrl-←, Ctrl-→ | move by a word |
+//! | Home, End, Ctrl-A, Ctrl-E | to the start, to the end |
+//! | Backspace, Delete, Ctrl-D | delete a character (Ctrl-D on an empty line is end of input) |
+//! | Ctrl-W, Alt-Backspace | delete the word before the cursor |
+//! | Ctrl-K, Ctrl-U | delete to the end, to the start |
+//! | Ctrl-T | swap the two characters before the cursor |
+//! | ↑, ↓, Ctrl-P, Ctrl-N | previous, next history entry |
+//! | Tab | complete (see `read_line_with`) |
+//! | Ctrl-L | clear the screen |
+//! | Ctrl-C | interrupt: `.Interrupt` |
+//!
+//! Characters are UTF-8 and each takes one column (wide characters are not measured).
+
+posix :: import "../posix"
+
+/// What `read_line` read.
+pub Input :: enum {
+    /// A line, without its end; valid until the next call on the editor.
+    Line(string),
+    /// Ctrl-C was pressed.
+    Interrupt,
+    /// The input ended (Ctrl-D on an empty line, or the end of a pipe).
+    Eof,
+}
+
+/// An editor: the line being edited and the history. Release it with `deinit`.
+pub Editor :: struct {
+    /// The line being edited.
+    buf: List(u8),
+    /// The cursor's byte offset in `buf`.
+    pos: usize,
+    entries: List([]u8),
+    /// The most entries kept; older ones are dropped.
+    pub history_max: usize = 1000,
+    /// Which history entry is shown while browsing: `history.len` is the line being typed.
+    browse: usize,
+    /// The line being typed, saved while browsing history.
+    saved: List(u8),
+    /// Candidates of the current completion.
+    cands: Completions,
+    cand_index: ?usize,
+    cand_orig: List(u8),
+    cand_orig_pos: usize,
+}
+
+/// A new editor with an empty history.
+pub new :: fn() -> Editor needs Alloc => Editor(
+    buf: list(u8), pos: 0, entries: list([]u8), browse: 0, saved: list(u8),
+    cands: Completions(text: list(u8), ends: list(usize)), cand_index: null, cand_orig: list(u8), cand_orig_pos: 0)
+
+/// Releases the editor and its history.
+#invalidates(ed)
+pub deinit :: fn(ed: ^Editor) needs Alloc {
+    for h in ed.entries { free(h) }
+    ed.entries.deinit();
+    ed.buf.deinit();
+    ed.saved.deinit();
+    ed.cands.text.deinit();
+    ed.cands.ends.deinit();
+    ed.cand_orig.deinit()
+}
+
+/// Adds `line` to the history (unless it is empty or repeats the latest entry).
+pub add_history :: fn(ed: ^Editor, line: string) needs Alloc {
+    if line.len is 0 { return }
+    if last? := ed.entries.last() {
+        if last[..] is line { return }
+    }
+    copy := make(u8, line.len);
+    copy.copy_from(line);
+    ed.entries.push(copy);
+    while ed.entries.len > ed.history_max.max(1) { free(ed.entries.remove(0)) }
+}
+
+/// The history, oldest first.
+pub history :: fn(ed: ^const Editor) -> []const []u8 => ed.entries.items
+
+/// Removes every history entry.
+pub clear_history :: fn(ed: ^Editor) needs Alloc {
+    for h in ed.entries { free(h) }
+    ed.entries.clear()
+}
+
+// ---------------------------------------------------------------------------------
+// Completion
+// ---------------------------------------------------------------------------------
+
+/// Candidates for completing a line: the callback of `read_line_with` adds whole
+/// replacement lines with `add`.
+pub Completions :: struct {
+    text: List(u8),
+    ends: List(usize),
+}
+
+/// Adds a candidate: the whole line as it would read after completing.
+pub add :: fn(c: ^Completions, line: string) needs Alloc {
+    c.text.extend(line);
+    c.ends.push(c.text.len)
+}
+
+/// The number of candidates.
+pub count :: fn(c: ^const Completions) -> usize => c.ends.len
+
+/// Candidate `i`.
+pub get :: fn(c: ^const Completions, i: usize) -> string {
+    start := if i is 0 => 0 else c.ends[i - 1];
+    c.text.items[start..c.ends[i]]
+}
+
+clear_cands :: fn(c: ^Completions) {
+    c.text.clear();
+    c.ends.clear()
+}
+
+// ---------------------------------------------------------------------------------
+// Keys and editing (no I/O: `feed` is what `read_line` drives)
+// ---------------------------------------------------------------------------------
+
+/// A key, decoded from the bytes a terminal sends.
+pub Key :: enum {
+    Char(u8),              // a byte of text (UTF-8 sequences arrive byte by byte)
+    Enter,
+    Backspace,
+    Delete,
+    Left,
+    Right,
+    WordLeft,
+    WordRight,
+    Home,
+    End,
+    Up,
+    Down,
+    Tab,
+    KillEnd,
+    KillStart,
+    KillWord,
+    Transpose,
+    ClearScreen,
+    Interrupt,
+    EofOrDelete,
+    Ignore,
+}
+
+/// What a key did.
+pub Outcome :: enum {
+    /// Redraw the line.
+    Redraw,
+    /// The line is finished.
+    Done,
+    /// Ctrl-C.
+    Interrupt,
+    /// End of input.
+    Eof,
+    /// Clear the screen and redraw.
+    Clear,
+    /// Ring the bell (nothing to complete, nothing to delete...).
+    Bell,
+}
+
+/// Decodes one key from the start of `bytes`: the key and how many bytes it used, or `null`
+/// if `bytes` holds only the start of an escape sequence.
+pub decode :: fn(bytes: []const u8) -> ?(Key, usize) {
+    if bytes.len is 0 { return null }
+    b := bytes[0];
+    if b is not 27 {
+        k: Key = match b {
+            1 => .Home,
+            2 => .Left,
+            3 => .Interrupt,
+            4 => .EofOrDelete,
+            5 => .End,
+            6 => .Right,
+            8 => .Backspace,
+            9 => .Tab,
+            10 => .Enter,
+            11 => .KillEnd,
+            12 => .ClearScreen,
+            13 => .Enter,
+            14 => .Down,
+            16 => .Up,
+            20 => .Transpose,
+            21 => .KillStart,
+            23 => .KillWord,
+            127 => .Backspace,
+            _ => if b < 32 => .Ignore else .Char(b),
+        };
+        return (k, 1)
+    }
+    if bytes.len < 2 { return null }
+    b1 := bytes[1];
+    if b1 is 'b' { return (.WordLeft, 2) }
+    if b1 is 'f' { return (.WordRight, 2) }
+    if b1 is 127 or b1 is 8 { return (.KillWord, 2) }
+    if b1 is not '[' and b1 is not 'O' { return (.Ignore, 2) }
+    if bytes.len < 3 { return null }
+    // CSI: parameters (digits and `;`), then a final byte in 0x40..0x7e.
+    i: usize = 2;
+    while i < bytes.len and (bytes[i] in '0'..='9' or bytes[i] is ';') { i += 1 }
+    if i >= bytes.len { return null }
+    params := bytes[2..i];
+    fin := bytes[i];
+    ctrl := params.ends_with(";5");
+    k: Key = match fin {
+        'A' => .Up,
+        'B' => .Down,
+        'C' => if ctrl => .WordRight else .Right,
+        'D' => if ctrl => .WordLeft else .Left,
+        'H' => .Home,
+        'F' => .End,
+        '~' => {
+            if params is "3" => .Delete
+            else if params is "1" or params is "7" => .Home
+            else if params is "4" or params is "8" => .End
+            else .Ignore
+        }
+        _ => .Ignore,
+    };
+    (k, i + 1)
+}
+
+is_cont :: fn(b: u8) -> bool => b & 0xc0 is 0x80
+
+// The offset of the character before `pos`.
+prev_char :: fn(s: []const u8, pos: usize) -> usize {
+    if pos is 0 { return 0 }
+    p := pos - 1;
+    while p > 0 and is_cont(s[p]) { p -= 1 }
+    p
+}
+
+// The offset after the character at `pos`.
+next_char :: fn(s: []const u8, pos: usize) -> usize {
+    if pos >= s.len { return s.len }
+    p := pos + 1;
+    while p < s.len and is_cont(s[p]) { p += 1 }
+    p
+}
+
+is_word :: fn(b: u8) -> bool => b in 'a'..='z' or b in 'A'..='Z' or b in '0'..='9' or b is '_' or b >= 0x80
+
+word_left :: fn(s: []const u8, pos: usize) -> usize {
+    p := pos;
+    while p > 0 and not is_word(s[p - 1]) { p -= 1 }
+    while p > 0 and is_word(s[p - 1]) { p -= 1 }
+    p
+}
+
+word_right :: fn(s: []const u8, pos: usize) -> usize {
+    p := pos;
+    while p < s.len and not is_word(s[p]) { p += 1 }
+    while p < s.len and is_word(s[p]) { p += 1 }
+    p
+}
+
+/// The line as it is being edited.
+pub line :: fn(ed: ^const Editor) -> string => ed.buf.items
+
+/// The cursor's byte offset in `line`.
+pub cursor :: fn(ed: ^const Editor) -> usize => ed.pos
+
+/// Starts editing a new, empty line.
+pub reset :: fn(ed: ^Editor) {
+    ed.buf.clear();
+    ed.pos = 0;
+    ed.browse = ed.entries.len;
+    ed.cand_index = null
+}
+
+delete_range :: fn(ed: ^Editor, from: usize, to: usize) needs Alloc {
+    if to <= from { return }
+    n := to - from;
+    for i in from..ed.buf.len - n { ed.buf[i] = ed.buf[i + n] }
+    ed.buf.truncate(ed.buf.len - n);
+    if ed.pos > to {
+        ed.pos -= n
+    } else if ed.pos > from {
+        ed.pos = from
+    }
+}
+
+replace_line :: fn(ed: ^Editor, text: []const u8) needs Alloc {
+    ed.buf.clear();
+    ed.buf.extend(text);
+    ed.pos = ed.buf.len
+}
+
+show_history :: fn(ed: ^Editor, to: usize) needs Alloc {
+    if ed.browse is ed.entries.len {
+        ed.saved.clear();
+        ed.saved.extend(ed.buf.items)
+    }
+    ed.browse = to;
+    if to is ed.entries.len {
+        tmp := list(u8);
+        defer tmp.deinit();
+        tmp.extend(ed.saved.items);
+        ed.replace_line(tmp.items)
+    } else {
+        entry := ed.entries[to];
+        ed.replace_line(entry)
+    }
+}
+
+/// Applies a key to the line. `complete` fills the candidates for Tab; pressing Tab again
+/// cycles through them, and any other key keeps the one shown.
+pub feed :: fn(ed: ^Editor, key: Key, complete: fn(line: string, out: ^Completions) needs Alloc) -> Outcome needs Alloc {
+    if key is not .Tab { ed.cand_index = null }
+    match key {
+        .Char(b) => {
+            _ = ed.buf.insert(ed.pos, b);
+            ed.pos += 1;
+            .Redraw
+        }
+        .Enter => .Done,
+        .Interrupt => .Interrupt,
+        .EofOrDelete => {
+            if ed.buf.len is 0 { return .Eof }
+            if ed.pos >= ed.buf.len { return .Bell }
+            ed.delete_range(ed.pos, next_char(ed.buf.items, ed.pos));
+            .Redraw
+        }
+        .Backspace => {
+            if ed.pos is 0 { return .Bell }
+            ed.delete_range(prev_char(ed.buf.items, ed.pos), ed.pos);
+            .Redraw
+        }
+        .Delete => {
+            if ed.pos >= ed.buf.len { return .Bell }
+            ed.delete_range(ed.pos, next_char(ed.buf.items, ed.pos));
+            .Redraw
+        }
+        .Left => {
+            ed.pos = prev_char(ed.buf.items, ed.pos);
+            .Redraw
+        }
+        .Right => {
+            ed.pos = next_char(ed.buf.items, ed.pos);
+            .Redraw
+        }
+        .WordLeft => {
+            ed.pos = word_left(ed.buf.items, ed.pos);
+            .Redraw
+        }
+        .WordRight => {
+            ed.pos = word_right(ed.buf.items, ed.pos);
+            .Redraw
+        }
+        .Home => {
+            ed.pos = 0;
+            .Redraw
+        }
+        .End => {
+            ed.pos = ed.buf.len;
+            .Redraw
+        }
+        .KillEnd => {
+            ed.buf.truncate(ed.pos);
+            .Redraw
+        }
+        .KillStart => {
+            ed.delete_range(0, ed.pos);
+            .Redraw
+        }
+        .KillWord => {
+            ed.delete_range(word_left(ed.buf.items, ed.pos), ed.pos);
+            .Redraw
+        }
+        .Transpose => {
+            // Swap the bytes before the cursor (at the end of the line, the last two).
+            if ed.buf.len < 2 or ed.pos is 0 { return .Bell }
+            p := if ed.pos >= ed.buf.len => ed.buf.len - 1 else ed.pos;
+            t := ed.buf[p - 1];
+            ed.buf[p - 1] = ed.buf[p];
+            ed.buf[p] = t;
+            ed.pos = (p + 1).min(ed.buf.len);
+            .Redraw
+        }
+        .Up => {
+            if ed.browse is 0 { return .Bell }
+            ed.show_history(ed.browse - 1);
+            .Redraw
+        }
+        .Down => {
+            if ed.browse >= ed.entries.len { return .Bell }
+            ed.show_history(ed.browse + 1);
+            .Redraw
+        }
+        .Tab => ed.tab(complete),
+        .ClearScreen => .Clear,
+        .Ignore => .Redraw,
+    }
+}
+
+tab :: fn(ed: ^Editor, complete: fn(line: string, out: ^Completions) needs Alloc) -> Outcome needs Alloc {
+    if i? := ed.cand_index {
+        // Cycle: the candidates, then the original line.
+        next := i + 1;
+        if next < ed.cands.count() {
+            ed.cand_index = next;
+            ed.replace_line(ed.cands.get(next))
+        } else {
+            ed.cand_index = null;
+            orig := list(u8);
+            defer orig.deinit();
+            orig.extend(ed.cand_orig.items);
+            ed.replace_line(orig.items);
+            ed.pos = ed.cand_orig_pos
+        }
+        return .Redraw
+    }
+    clear_cands(&ed.cands);
+    complete(ed.buf.items, &ed.cands);
+    if ed.cands.count() is 0 { return .Bell }
+    ed.cand_orig.clear();
+    ed.cand_orig.extend(ed.buf.items);
+    ed.cand_orig_pos = ed.pos;
+    ed.replace_line(ed.cands.get(0));
+    if ed.cands.count() > 1 { ed.cand_index = 0 }
+    .Redraw
+}
+
+// ---------------------------------------------------------------------------------
+// Terminal I/O
+// ---------------------------------------------------------------------------------
+
+no_completion :: fn(text: string, out: ^Completions) needs Alloc {}
+
+/// Reads a line with `prompt` (see the module documentation for the keys).
+pub read_line :: fn(ed: ^Editor, prompt: string) -> IoError!Input needs Alloc + Sys => ed.read_line_with(prompt, no_completion)
+
+/// Reads a line with `prompt`, calling `complete` when Tab is pressed: it gets the line and
+/// adds the whole lines it could become to its `Completions`.
+pub read_line_with :: fn(ed: ^Editor, prompt: string, complete: fn(line: string, out: ^Completions) needs Alloc) -> IoError!Input needs Alloc + Sys {
+    ed.reset();
+    if not posix.isatty(posix.STDIN) { return ed.read_plain(prompt) }
+    saved := try posix.raw_mode(posix.STDIN);
+    defer posix.restore(&saved);
+    try ed.refresh(prompt);
+    pending: [32]u8 = ---;
+    have: usize = 0;
+    while true {
+        n := try posix.read(posix.STDIN, pending[have..]);
+        if n is 0 {
+            try posix.write_all(posix.STDOUT, "\r\n");
+            return if ed.buf.len is 0 => .Eof else .Line(ed.buf.items)
+        }
+        have += n;
+        while have > 0 {
+            got := decode(pending[0..have]) or {
+                if have < pending.len { break }
+                (Key.Ignore, have)                       // an overlong sequence: drop it
+            };
+            for i in got.1..have { pending[i - got.1] = pending[i] }
+            have -= got.1;
+            match ed.feed(got.0, complete) {
+                .Redraw => try ed.refresh(prompt),
+                .Bell => try posix.write_all(posix.STDOUT, "\x07"),
+                .Clear => {
+                    try posix.write_all(posix.STDOUT, "\x1b[H\x1b[2J");
+                    try ed.refresh(prompt)
+                }
+                .Done => {
+                    ed.pos = ed.buf.len;
+                    try ed.refresh(prompt);
+                    try posix.write_all(posix.STDOUT, "\r\n");
+                    return .Line(ed.buf.items)
+                }
+                .Interrupt => {
+                    try posix.write_all(posix.STDOUT, "^C\r\n");
+                    return .Interrupt
+                }
+                .Eof => {
+                    try posix.write_all(posix.STDOUT, "\r\n");
+                    return .Eof
+                }
+            }
+        }
+    }
+}
+
+// A plain line from a pipe or file.
+read_plain :: fn(ed: ^Editor, prompt: string) -> IoError!Input needs Alloc + Sys {
+    if prompt.len > 0 and posix.isatty(posix.STDOUT) { try posix.write_all(posix.STDOUT, prompt) }
+    b: [1]u8 = ---;
+    while true {
+        n := try posix.read(posix.STDIN, b[..]);
+        if n is 0 { return if ed.buf.len is 0 => .Eof else .Line(ed.buf.items) }
+        if b[0] is '\n' {
+            if ed.buf.last() is '\r' { ed.buf.truncate(ed.buf.len - 1) }
+            return .Line(ed.buf.items)
+        }
+        ed.buf.push(b[0])
+    }
+}
+
+columns :: fn(s: []const u8) -> usize {
+    n: usize = 0;
+    for b in s {
+        if not is_cont(b) { n += 1 }
+    }
+    n
+}
+
+// The view of the line that fits the terminal: the byte range shown, so that the cursor is
+// visible, given `width` columns after the prompt.
+window :: fn(s: []const u8, pos: usize, width: usize) -> (usize, usize) {
+    w := width.max(1);
+    start: usize = 0;
+    while columns(s[start..pos]) >= w { start = next_char(s, start) }
+    end := start;
+    while end < s.len and columns(s[start..next_char(s, end)]) <= w - 1 { end = next_char(s, end) }
+    if end < pos { end = pos }
+    (start, end)
+}
+
+refresh :: fn(ed: ^Editor, prompt: string) -> IoError!() needs Alloc + Sys {
+    cols := usize((posix.term_size(posix.STDOUT) or posix.Size(rows: 24, cols: 80)).cols);
+    pcols := columns(prompt);
+    room := if cols > pcols + 1 => cols - pcols else 1;
+    view := window(ed.buf.items, ed.pos, room);
+    out := list(u8);
+    defer out.deinit();
+    out.push('\r');
+    out.extend(prompt);
+    out.extend(ed.buf[view.0..view.1]);
+    out.extend("\x1b[0K\r");
+    col := pcols + columns(ed.buf[view.0..ed.pos]);
+    if col > 0 { out.write("\x1b[{}C", col) }
+    posix.write_all(posix.STDOUT, out.items)
+}
