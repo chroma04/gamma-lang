@@ -377,7 +377,7 @@ Options of `gamma test`:
 - `-j n` (or `--jobs=n`) runs `n` tests at a time, `0` meaning one per processor; the report stays in order.
 - `--timeout=seconds` fails a test (or benchmark) that runs longer than that, with `timed out after N s`; there is no limit unless you give one. Tests are killed, along with the processes they started.
 - `--coverage` counts the lines of the package that the tests run and prints a table; `--coverage=out.lcov` also writes an LCOV file.
-- `--backend=interp` runs the tests in the interpreter, without a C compiler (see below).
+- `--backend=interp` runs the tests in the interpreter, without a C compiler (see below); `--seed=N` then lets `N` choose the schedule of threads and cut reads and writes short ([threads](16-standard-library.md#threads-and-fibers)).
 
 `gamma bench` takes the same file or directory and runs the top-level `bench` declarations the same way, reporting the time per run; it compiles through C in Fast mode unless you pass `--mode`.
 

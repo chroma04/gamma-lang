@@ -255,6 +255,9 @@ pub Machine :: struct {
     threads: Threads,
     /// What the program writes to its standard output and error goes through it, if set.
     filter: ?^Filter,
+    /// With `--seed`: the state of the random choices of `threads.gm` and `sys.gm`
+    /// (`chance`), which otherwise are not made.
+    choices: ?u64 = null,
 }
 
 /// The host's standard output or error, where an interpreted program's output goes.
@@ -454,10 +457,16 @@ pub Outcome :: enum {
 /// through `filter` if given: installs the
 /// default handlers of the ambient effects (`Out` to standard output, `Err` to standard
 /// error, `Env` with `args`) and returns the exit status (0, `main`'s `u8` result, or 1
-/// if it returns an error, which is first written to standard error as `error: …`).
-pub run_entry :: fn(p: ^Prog, entry: u32, mode: Mode, args: []const string, filter: ?^Filter) -> Outcome needs Host {
+/// if it returns an error, which is first written to standard error as `error: …`). With
+/// `seed`, the seed decides the choices the run would otherwise make the same way every time
+/// (`threads.gm`, `sys.gm`).
+pub run_entry :: fn(p: ^Prog, entry: u32, mode: Mode, args: []const string, filter: ?^Filter, seed: ?u64) -> Outcome needs Host {
     with heap_allocator() {
         m := machine(p, mode, args);
+        if sd? := seed {
+            m.choices = sd ~ 0x9E37_79B9_7F4A_7C15;
+            m.threads.slice = m.next_slice()
+        }
         m.filter = filter;
         mp := &m;
         run :: fn() -> Outcome needs Run {

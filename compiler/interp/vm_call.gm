@@ -518,7 +518,7 @@ vm_enter_fast :: fn(m: ^Machine, cost: u64) -> ?u64 {
     if on_fiber and cost > m.fiber_stack { return null }
     th := &m.threads;
     if th.list.len > 1 {
-        if th.since_yield >= SLICE - 1 { return null }
+        if th.since_yield + 1 >= th.slice { return null }
         th.since_yield += 1
     }
     if not on_fiber { return 0 }
@@ -533,7 +533,7 @@ vm_enter_fast :: fn(m: ^Machine, cost: u64) -> ?u64 {
 vm_tick_fast :: fn(m: ^Machine) -> bool {
     th := &m.threads;
     if th.list.len is 1 { return true }
-    if th.since_yield >= SLICE - 1 { return false }
+    if th.since_yield + 1 >= th.slice { return false }
     th.since_yield += 1;
     true
 }

@@ -10,6 +10,7 @@ For full rules, look up any `§N.M` citation: `gamma spec 10.2`, `gamma spec --s
 gamma check PATH [--diag-format=short|json]     type-check fast after every edit
 gamma run FILE [ARGS] [--backend=interp|c]      run (interp needs no cc; no C FFI)
 gamma test PATH [--filter=TEXT] [--all] [-j 0]  run `test` decls (leak-checked)
+gamma test PATH --backend=interp --seed=N      vary thread schedules, cut reads short
 gamma build FILE [-o EXE] [--mode=debug|checked|safe|fast]
 gamma fmt [--check] PATH... | gamma lint PATH | gamma fix PATH
 gamma doc [--brief] std/MODULE                  std API (tested examples)

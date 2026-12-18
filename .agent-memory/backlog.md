@@ -10,8 +10,8 @@ Delete items when finished (`git log` records history). Keep items concrete and 
   spec edits.
 - **Difftest:** add a generator area (`tools/difftest/program/`, own `rng.new(seed ~ K)` so
   other seeds keep their programs) for each new construct; covered: generics, strings,
-  effects, fibers, memory, enums, control, vectors. Extend the `memory` oracle whenever
-  §15.6/§15.7 dead-value rules grow.
+  effects, fibers, memory, enums, control, vectors, edges (check removal). Extend the
+  `memory` oracle whenever §15.6/§15.7 dead-value rules grow.
 - **Guide examples:** a block that builds on an earlier one is `gamma continued`; keep
   `gamma fragment` (33 left) for statement snippets, sketches and other-target code.
 
@@ -41,6 +41,11 @@ doing is shipped. Left, each with the reason it waits:
 - **`std/http` keep-alive and a threaded server:** one request per connection with
   `Connection: close` is compliant; concurrency is `handle_connection` on the caller's own
   threads/fibers (module docs say so).
+- **Lock ordering check** (lockdep-like, after Rattle's `Mutex<T, Leveled>`): Debug/Safe
+  runtime records, per thread, the locks held and the order lock classes were taken in, and
+  traps on a cycle. Waits for a real deadlock in Gamma code that `--backend=interp --seed=N`
+  cannot already reproduce; the interpreter's single host thread makes it cheap to add there
+  first (`interp/threads.gm` already sees every futex wait).
 
 ## Open bugs
 - **`pkg/archive_subdirectories_add_and_bad_archives` fails in the cloud container**, also on

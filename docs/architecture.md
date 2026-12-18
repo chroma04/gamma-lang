@@ -108,10 +108,10 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/check/` | checking function bodies and lowering them to TIR: expressions, calls, methods, patterns, `match`, exhaustiveness, literal inference, effects, handlers, iterators, generics, escape and dangling-pointer checks, continuations, `@stack_size`, format templates, vectors; the `gamma tir` dump |
 | `compiler/tir/` | the typed intermediate representation, compile-time values, deep copies for generic instances |
 | `compiler/eval/` | compile-time evaluation (spec §17) over TIR |
-| `compiler/lir/` | LIR, function bodies lowered from TIR for the back ends (the interpreter compiles from it in `interp/vm_lir*.gm`): its instructions (`lir.gm`), the lowering (`lower.gm`, `lower_ctrl.gm`, `lower_pat.gm`), the removal of proven bounds and slicing checks (`checks.gm`), the verifier (`verify.gm`) and the `gamma lir` dump (`dump.gm`) |
+| `compiler/lir/` | LIR, function bodies lowered from TIR for the back ends (the interpreter compiles from it in `interp/vm_lir*.gm`): its instructions (`lir.gm`), the lowering (`lower.gm`, `lower_ctrl.gm`, `lower_pat.gm`), the removal of proven bounds and slicing checks (`checks.gm`), the verifier (`verify.gm`), the `gamma lir` dump (`dump.gm`) and the census of checks that `--notes` reports (`notes.gm`) |
 | `compiler/interp/` | the interpreter |
 | `compiler/cgen/` | the C back end |
-| `compiler/driver/` | the C toolchain and target selection, native builds (`native.gm`, `link.gm`), the cache of runtimes, packages and programs (`rtcache.gm`, `pkg_cache.gm`, `run_cache.gm`), the interpreter entry, the options and the table of command-line options (`flags.gm`), from which the usage text is generated |
+| `compiler/driver/` | the C toolchain and target selection, native builds (`native.gm`, `link.gm`), the cache of runtimes, packages and programs (`rtcache.gm`, `pkg_cache.gm`, `run_cache.gm`), the interpreter entry, the options and the table of command-line options (`flags.gm`), from which the usage text is generated, and the `--notes` report (`notes.gm`) |
 | `compiler/pkg/` | the package manager: git and archive dependencies, resolution (`resolve.gm`, `select.gm`, `checkout.gm`), `gamma.lock`, build settings, the cache, `gamma new` |
 | `compiler/testing/` | `gamma test` and `gamma bench`: running, reporting, coverage |
 | `compiler/fmt/` | the source formatter behind `gamma fmt` |
@@ -519,7 +519,12 @@ example lowers to well-formed LIR with nothing left to TIR.
   new ones after it. Facts come from `BrIf` and `If` (and from an `if` one of whose
   branches always leaves) and last to the end of their list. Locals whose address is taken
   or that nested functions reach are not followed. Functions without a bounds or range
-  check skip the pass.
+  check skip the pass. With `GAMMA_KEEP_CHECKS` set (`Sema.keep_checks`) the pass does not
+  run, which gives difftest a reference: the interpreter with every check kept must agree
+  with the interpreter and the C back end running the elided LIR. `Func.checks` counts the
+  checks lowering made; `check_notes` (`notes.gm`) sums those and the ones removed over a
+  package and lists the checks left inside loops, which `--notes` reports as notes and the
+  `lir` suite holds to floors (`tests/lir/floors.txt`).
 - **Verification** (`verify.gm`). The verifier checks the rules above (temporaries
   written once and read where their write is visible, branches to enclosing blocks only and
   never out of a `defer`'s body, a `Defer` directly in a block) and the types of loads and
@@ -649,7 +654,10 @@ every checked operation checked.
   under a scheduler that is a handler of a `ctl` effect: a fiber of the program, or a thread,
   hands control to another (its driver, the fiber it resumes, the next thread). Threads take
   turns, every 2000 calls and loop iterations and whenever one blocks; a blocking file read
-  runs on a host thread meanwhile. The program runs on a large host stack, which `calloc`
+  runs on a host thread meanwhile. With `--seed=N` (`Machine.choices`, a SplitMix64 state)
+  the seed chooses each turn's length, which thread runs next and whether a futex wait
+  returns early, and `sys.gm` cuts reads and writes short (`cut`), as spec §21.7 allows: the
+  same seed makes the same choices, so a failure it finds reproduces. The program runs on a large host stack, which `calloc`
   provides so that it costs only what is used.
 - **Foreign code**: a program that calls foreign functions, reads foreign variables or uses
   `@asm` runs only through the C back end (`gamma run` switches to it by itself), and

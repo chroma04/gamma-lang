@@ -1,0 +1,21 @@
+// The checks `gamma check --notes` reports: those that stay in a loop.
+main :: fn() needs Out {
+    xs := [6]u32(1, 2, 3, 4, 5, 6);
+    total: u32 = 0;
+    for i in 0..xs.len { total += xs[i] }
+    j: usize = 0;
+    while j + 1 < xs.len { total += xs[j + 1]; j += 1 }
+    print("{}\n", total);
+    k: usize = 0;
+    while k < xs.len {
+        k += 1;
+        total += sum(xs[0..k])
+    }
+    print("{}\n", total)
+}
+
+sum :: fn(xs: []const u32) -> u32 {
+    s: u32 = 0;
+    for x in xs { s += x }
+    s
+}

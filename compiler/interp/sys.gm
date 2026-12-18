@@ -196,9 +196,19 @@ sys_run :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
     m.sys_ret(dst, n)
 }
 
+/// How many of `n` bytes a read or write moves: all of them, or with `--seed`, half the
+/// time fewer (at least one, and often at most 16, since a buffer is usually larger than
+/// what there is to read), as a system may move fewer than asked (§21.7).
+cut :: fn(m: ^Machine, n: usize) -> usize {
+    if n < 2 or (m.chance(2) or 1) is not 0 { return n }
+    most := if (m.chance(2) or 0) is 0 => u64(n - 1).min(16) else u64(n - 1);
+    1 + (m.chance(most) or 0).wrap(usize)
+}
+
 /// `Read`: standard input into the slice `vals[0]`.
 sys_read :: fn(m: ^Machine, span: source.Span, vals: []const []u8) -> Flow!i64 needs Run {
-    buf := try m.sys_dest(span, vals[0]);
+    whole := try m.sys_dest(span, vals[0]);
+    buf := whole[..m.cut(whole.len)];
     if m.threads.list.len > 1 { return sys_count((try m.on_host_thread(span, .Stdin(buf))).count) }
     r: IoError!usize = !.Unsupported;
     thread.defaults(fn() needs In { r = In.read(buf) });
@@ -234,13 +244,15 @@ sys_fs :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals:
             0
         }
         .FsRead => {
-            buf := try m.sys_dest(span, vals[1]);
+            whole := try m.sys_dest(span, vals[1]);
+            buf := whole[..m.cut(whole.len)];
             f := m.sys.files.get(h) or return SYS_BADF;
             if m.threads.list.len > 1 { return sys_count((try m.on_host_thread(span, .Read(f, buf))).count) }
             sys_count(Fs.read(f, buf))
         }
         .FsWrite => {
-            data := try m.sys_src(span, vals[1]);
+            whole := try m.sys_src(span, vals[1]);
+            data := whole[..m.cut(whole.len)];
             f := m.sys.files.get(h) or return SYS_BADF;
             sys_count(Fs.write(f, data))
         }
@@ -385,7 +397,8 @@ sys_net :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
             handle
         }
         .NetSend => {
-            data := try m.sys_src(span, vals[1]);
+            whole := try m.sys_src(span, vals[1]);
+            data := whole[..m.cut(whole.len)];
             s := m.sys.streams.get(h) or return SYS_BADF;
             r: IoError!usize = !.Unsupported;
             if m.threads.list.len > 1 {
@@ -396,7 +409,8 @@ sys_net :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
             sys_net_count(r)
         }
         .NetRecv => {
-            buf := try m.sys_dest(span, vals[1]);
+            whole := try m.sys_dest(span, vals[1]);
+            buf := whole[..m.cut(whole.len)];
             s := m.sys.streams.get(h) or return SYS_BADF;
             r: IoError!usize = !.Unsupported;
             if m.threads.list.len > 1 {
@@ -507,7 +521,8 @@ sys_proc :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, val
     h := sys_int(m, args[0].ty, vals[0]);
     match op {
         .ProcWriteIn => {
-            data := try m.sys_src(span, vals[1]);
+            whole := try m.sys_src(span, vals[1]);
+            data := whole[..m.cut(whole.len)];
             c := m.sys.procs.get(h) or return SYS_BADF;
             if m.threads.list.len > 1 { return (try m.on_host_thread(span, .ProcWrite(c, data))).code }
             sys_count(Proc.write(c, data))
@@ -518,7 +533,8 @@ sys_proc :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, val
             0
         }
         .ProcReadOut => {
-            buf := try m.sys_dest(span, vals[1]);
+            whole := try m.sys_dest(span, vals[1]);
+            buf := whole[..m.cut(whole.len)];
             c := m.sys.procs.get(h) or return SYS_BADF;
             if m.threads.list.len > 1 { return (try m.on_host_thread(span, .ProcRead(c, buf))).code }
             proc_read(c, buf)

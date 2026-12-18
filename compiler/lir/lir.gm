@@ -53,6 +53,9 @@ pub Func :: struct {
     pub loops: []LoopLabels,
     /// How many `Tir` instructions the body has.
     pub escapes: u32,
+    /// How many bounds and slicing checks lowering made, before removing those that
+    /// comparisons prove (`elide_checks`).
+    pub checks: u32 = 0,
 }
 
 pub LoopLabels :: struct {

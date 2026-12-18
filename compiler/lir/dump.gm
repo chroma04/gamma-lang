@@ -269,6 +269,21 @@ tir_kind :: fn(e: ^const Expr) -> string => match e.kind {
 /// generic ones among them (a generic function is lowered only in its instances). What
 /// `verify` finds wrong with a function follows it, each fault on a line starting `!`.
 pub program_dump :: fn(s: ^Sema) -> string needs Alloc {
+    order := lowerable_fns(s);
+    cx := context(s);
+    out := list(u8);
+    for f in order {
+        func := cx.lower(f);
+        out.extend(dump(s, &func, fn_label(s, f)));
+        for e in verify(s, &func) { out.write("! {}\n", e) }
+    }
+    out.items
+}
+
+/// The functions of the program written outside the core library whose bodies can be
+/// lowered (not those of generic functions, which only their instances have), in source
+/// order.
+lowerable_fns :: fn(s: ^Sema) -> List(u32) needs Alloc {
     order := list(u32);
     for i in 0..s.fns.len {
         f := i.to(u32);
@@ -290,14 +305,7 @@ pub program_dump :: fn(s: ^Sema) -> string needs Alloc {
         if x.hi is not y.hi { return x.hi < y.hi }
         a^ < b^
     });
-    cx := context(s);
-    out := list(u8);
-    for f in order {
-        func := cx.lower(f);
-        out.extend(dump(s, &func, fn_label(s, f)));
-        for e in verify(s, &func) { out.write("! {}\n", e) }
-    }
-    out.items
+    order
 }
 
 /// Whether `f` is a generic function, or nested in one, and not an instance: its body

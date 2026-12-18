@@ -16,6 +16,9 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
 - **Two backends must agree:** C (default for `run`/`build`/`test`/`bench`) and interpreter
   (`--backend=interp`, `repl`). Any observable difference (outside `backlog.md` allowed list)
   is a bug.
+- **Schedule/I-O fuzzing lives in the interpreter only (`--seed`):** it owns the scheduler
+  (coroutines on one host thread), so a seed reproduces exactly; the C backend's OS threads
+  cannot. Unseeded runs keep `SLICE` turns, so default output never changes.
 - **One big-integer implementation:** `compiler/bigint` is a value-API wrapper over `std/big`
   (each result `copy`'d into the current allocator: a `std/big` number grows through the
   allocator it was made with, which may be a shorter-lived arena). Keep `Int` opaque there

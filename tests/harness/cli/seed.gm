@@ -1,0 +1,114 @@
+// `--seed` with `--backend=interp`: the seed chooses the schedule of threads, cuts reads and
+// writes short and wakes futex waiters early; correct programs give the same output under
+// any seed.
+
+add_seed_tests :: fn(out: ^List(kit.Test)) needs Alloc {
+    out.push(kit.Test(name: "seed_needs_the_interpreter", run: seed_needs_the_interpreter));
+    out.push(kit.Test(name: "seed_finds_lost_updates", run: seed_finds_lost_updates));
+    out.push(kit.Test(name: "seed_cuts_reads_short", run: seed_cuts_reads_short));
+    out.push(kit.Test(name: "seed_keeps_correct_programs_correct", run: seed_keeps_correct_programs_correct))
+}
+
+seed_needs_the_interpreter :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    dir := try t.scratch("cli-seed");
+    file := kit.join(dir, "hello.gm");
+    try t.write(file, "main :: fn() needs Out { print(\"hi\\n\") }\n");
+    out := try t.run(t.gamma([_]string("run", "--seed=1", file)));
+    try t.check(out.code() is 2, "exit status {}", out.status);
+    try t.expect_contains("stderr", out.err, "needs `--backend=interp`");
+    out2 := try t.run(t.gamma([_]string("run", "--backend=interp", "--seed=x", file)));
+    try t.check(out2.code() is 2, "exit status {}", out2.status);
+    try t.expect_contains("stderr", out2.err, "`--seed` needs a number")
+}
+
+/// Two threads add to a counter with a load, a call and a store: one schedule never
+/// interleaves them, some seeds do and lose updates, and a seed gives the same run again.
+RACE :: `thread :: import "std/thread"
+
+Shared :: struct { count: u64 }
+
+work :: fn(s: ^Shared) needs Sys {
+    for _ in 0..500 {
+        v := @atomic_load(&s.count, .Relaxed);
+        @atomic_store(&s.count, step(v), .Relaxed)
+    }
+}
+
+#noinline
+step :: fn(v: u64) -> u64 => v + 1
+
+main :: fn() needs Out + Sys {
+    s := Shared(count: 0);
+    a := thread.spawn(work, &s) or return;
+    b := thread.spawn(work, &s) or return;
+    thread.join(a);
+    thread.join(b);
+    print("{}\n", s.count)
+}
+`
+
+seed_finds_lost_updates :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    dir := try t.scratch("cli-seed-race");
+    file := kit.join(dir, "race.gm");
+    try t.write(file, RACE);
+    plain := try t.run_ok(t.gamma([_]string("run", "--backend=interp", file)));
+    try t.expect_text("without a seed", "1000\n", plain.out);
+    lost: ?string = null;
+    for sd in 1..=20 {
+        arg := str.format("--seed={}", sd);
+        out := try t.run_ok(t.gamma([_]string("run", "--backend=interp", arg, file)));
+        if out.out is "1000\n" { continue }
+        again := try t.run_ok(t.gamma([_]string("run", "--backend=interp", arg, file)));
+        try t.expect_text(str.format("{} again", arg), out.out, again.out);
+        lost = arg;
+        break
+    }
+    try t.check(lost is not null, "no seed of 1..20 lost an update")
+}
+
+/// A read of standard input into a buffer as large as the input.
+READ :: `main :: fn() needs In + Out {
+    buf: [64]u8 = ---;
+    n := In.read(buf[..]) or 0;
+    print("{}\n", n)
+}
+`
+
+seed_cuts_reads_short :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    dir := try t.scratch("cli-seed-read");
+    file := kit.join(dir, "read.gm");
+    try t.write(file, READ);
+    input := make_fill(64, u8('x'));
+    short := false;
+    for sd in 1..=20 {
+        c := t.gamma([_]string("run", "--backend=interp", str.format("--seed={}", sd), file));
+        c.stdin(input);
+        out := try t.run_ok(c);
+        n := str.parse_int(usize, str.trim(out.out)) or return !t.fail("printed {}", kit.quote(out.out));
+        try t.check(n >= 1 and n <= 64, "read {} bytes", n);
+        if n < 64 { short = true }
+    }
+    try t.check(short, "no seed of 1..20 cut the read short")
+}
+
+/// Thread and I/O programs of the conformance tests that give their output under any
+/// schedule and any short reads and writes: with seeds 1 to 3 they still do.
+CORRECT :: [_]string(
+    "std_thread", "std_thread_channel", "std_thread_detach", "example5_sys_threads_mutex", "threads", "example_thread_pool",
+    "thread_locals", "std_io_fs",
+)
+
+seed_keeps_correct_programs_correct :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    for name in CORRECT {
+        base := t.repo(str.format("tests/conformance/run/{}", name));
+        expected := try t.read(str.format("{}.stdout", base));
+        stdin := try t.read_if_exists(str.format("{}.stdin", base));
+        for sd in 1..=3 {
+            arg := str.format("--seed={}", sd);
+            c := t.gamma_in(t.cfg.root, [_]string("run", "--backend=interp", arg, str.format("tests/conformance/run/{}.gm", name)));
+            if s? := stdin { c.stdin(s) }
+            out := try t.run(c);
+            try t.expect_text(str.format("{} {}", name, arg), expected, out.out)
+        }
+    }
+}

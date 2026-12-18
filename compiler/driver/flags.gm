@@ -31,6 +31,8 @@ pub OptionId :: enum {
     Offline,
     Locked,
     Profile,
+    Notes,
+    Seed,
     Lint,
 }
 
@@ -230,6 +232,22 @@ OPTIONS :: [_]OptionSpec(
         nonempty: true,
         commands: "check build run test bench lint fix",
         help: "use the [profile.<name>] table of gamma.toml",
+    ),
+    OptionSpec(
+        id: .Notes,
+        names: "--notes",
+        commands: "check build run",
+        help: "note each bounds or slicing check of the package that stays in a\nloop (Debug and Checked builds perform it on every iteration), and\nhow many checks comparisons removed",
+    ),
+    OptionSpec(
+        id: .Seed,
+        names: "--seed",
+        form: .Attached,
+        arg: "n",
+        needs: "a number",
+        nonempty: true,
+        commands: "run test bench",
+        help: "with --backend=interp: let <n> choose when threads switch and which\nruns next, cut reads and writes short and wake futex waiters early,\nto find code that depends on one schedule or on whole reads",
     ),
     OptionSpec(id: .Lint, names: "--fix", commands: "lint", help: "apply the fixes of the warnings that have one"),
     OptionSpec(id: .Lint, names: "--rules", commands: "lint", help: "list the rules and their default levels"),

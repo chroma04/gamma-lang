@@ -42,7 +42,8 @@ pub run_interp_entry :: fn(s: ^sema.Sema, entry: u32, input: string, opts: Optio
     interpret(&p, entry, opts, args[..])
 }
 
-/// Runs `entry` of `p` in the interpreter in `opts.mode`, with the program arguments `args`.
+/// Runs `entry` of `p` in the interpreter in `opts.mode`, with the program arguments `args`
+/// and the choices of `opts.seed`.
 interpret :: fn(p: ^sema.Prog, entry: u32, opts: Options, args: []const string) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     mode: interp.Mode = match opts.mode {
         .Debug => .Debug,
@@ -50,7 +51,7 @@ interpret :: fn(p: ^sema.Prog, entry: u32, opts: Options, args: []const string) 
         .Safe => .Safe,
         .Fast => .Fast,
     };
-    match interp.run_entry(p, entry, mode, args, null) {
+    match interp.run_entry(p, entry, mode, args, null, opts.seed) {
         .Exit(code) => code,
         .Trap(t) => {
             eprint("trap: {}", interp.trap_report(p, t));

@@ -7,6 +7,7 @@
 //! and calls from multiplying into long runs. Checked operations may trap; the point of the
 //! test is that every back end traps in the same way.
 
+edges :: import "../edges"
 memory :: import "../memory"
 rng :: import "../rng"
 str :: import "std/str"
@@ -46,6 +47,9 @@ pub program :: fn(seed: u64) -> string needs Alloc {
     vi_t := vr.pick(INTS[..]);
     vi_n := vr.pick([_]usize(2, 4, 8)[..]);
     vf_bits := vr.pick(SHIFT_BITS[..]);
+    // And so has the `edges` area.
+    xr := rng.new(seed ~ 0x6564_6765_7300_0007);
+    feat.edges = xr.chance(40);
     ev0 := pick_int(&r);
     ev1 := pick_int(&r);
     ev2 := pick_int(&r);
@@ -90,6 +94,11 @@ pub program :: fn(seed: u64) -> string needs Alloc {
         out.extend(m.decls);
         g.mem_call = m.call;
         mem = m
+    }
+    if feat.edges {
+        e := edges.generate(seed);
+        out.extend(e.decls);
+        g.ed_call = e.call
     }
     out.extend("\n");
     // Constructors of results: the variant follows the first argument.

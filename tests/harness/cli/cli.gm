@@ -1,4 +1,5 @@
-//! Tests of the `gamma` command line itself: help for every command, and arguments.
+//! Tests of the `gamma` command line itself: help for every command, arguments, and the
+//! interpreter's `--seed`.
 
 kit :: import "../kit"
 str :: import "std/str"
@@ -9,6 +10,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "version_is_the_compiler_package_version", run: version_is_the_package_version));
     out.push(kit.Test(name: "decls_prints_types_in_declaration_syntax", run: decls_in_declaration_syntax));
     add_manual_tests(out);
+    add_seed_tests(out);
     when @target.os is not .Windows {
         out.push(kit.Test(name: "arguments_that_are_not_utf8_are_usage_errors", run: arguments_not_utf8));
         out.push(kit.Test(name: "program_arguments_pass_through_as_bytes", run: arguments_as_bytes))

@@ -1,9 +1,10 @@
 //! Differential tester for the Gamma compiler.
 //!
 //! Generates random, well-typed, terminating programs from seeds and runs each with the
-//! interpreter (`gamma run --backend=interp`) and with the C back end compiled by gcc and by clang
-//! (`gamma run --backend=c` with `CC` set). The three runs must agree on standard output,
-//! standard error and exit status. See `docs/contributing.md`.
+//! interpreter (`gamma run --backend=interp`), once with every bounds and slicing check kept
+//! (`GAMMA_KEEP_CHECKS=1`, the reference) and once as usual, and with the C back end compiled
+//! by gcc and by clang (`gamma run --backend=c` with `CC` set). The runs must agree on
+//! standard output, standard error and exit status. See `docs/contributing.md`.
 
 arena :: import "std/arena"
 fs :: import "std/fs"
@@ -188,7 +189,7 @@ run :: fn() -> u8 needs Effects {
     for w in workers { thread.join(w) }
     configs := list(u8);
     for cc in ccs { configs.write(", {}", cc) }
-    print("difftest: {} programs ({} trapped, {} rejected by the compiler), {} disagreements, {} dead-value oracle failures; configurations: interp{}\n", shared.done, shared.trapped, shared.invalid, shared.mismatches, shared.oracle_failures, string(configs.items));
+    print("difftest: {} programs ({} trapped, {} rejected by the compiler), {} disagreements, {} dead-value oracle failures; configurations: interp (every check kept), interp-elided{}\n", shared.done, shared.trapped, shared.invalid, shared.mismatches, shared.oracle_failures, string(configs.items));
     if shared.mismatches > 0 or shared.invalid > 0 or shared.oracle_failures > 0 => 1 else 0
 }
 

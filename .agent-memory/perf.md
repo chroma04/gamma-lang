@@ -3,6 +3,9 @@
 Always measure before and after. Never time while another build or test runs in parallel.
 
 ## Measurement protocol
+- **Check removal floors:** `tests/lir/floors.txt` holds checks left and checks left in loops
+  per example/bench program (`gamma check --notes`); `lir/floors` fails on a rise, and
+  `BLESS=1 tools/test.sh lir/` rewrites it after an improvement.
 - **Compiler speed:** wall time is ±5–30% noisy on shared VMs; compare `callgrind` `Ir`
   (`docs/contributing.md` "Profiling the compiler"). Do NOT set `CFLAGS` or wrap `CC` when
   measuring Debug builds (wrapping `CC` disables gcc detection and `GCC_DEBUG_PASSES`,
@@ -74,6 +77,11 @@ Always measure before and after. Never time while another build or test runs in 
   - Direct LLVM IR back end (`llvm` branch, unmerged reference): ~1.02× geomean over Clang C
     with LLVM 20, 1-5% on spot checks with LLVM 18; miscompiles 16 conformance tests in
     Checked/Fast (C struct returns, `!invariant.load` on mutable handler fields).
+  - PGO of the `gamma` binary (Clang 18 `-fprofile-instr-generate`/`-use`, ThinLTO, Fast;
+    trained on check/emit-c/fmt/lint of `compiler` plus interp benchmarks; needs
+    `libclang-rt-18-dev`): 15 alternating runs gave medians 1.007 (`check compiler`), 1.012
+    (`check tests/harness`), 1.011 (interp spectralnorm), i.e. noise; `Ir` −2%, but
+    conditional mispredicts +18%. Not adopted.
 
 ## Benchmarks Game baseline (2-core Xeon 2.30 GHz Haswell, `-march=ivybridge`, best of 3)
 Compilers: Gamma (Clang 18.1 `-O3`), C (GCC 13.3 `-O3`), C++ (G++ 13.3 `-O3`), Rust (`rustc`

@@ -4,7 +4,9 @@
 // A thread is a coroutine (`fiber.gm`) and the threads take turns on the host's one thread:
 // the running one gives way every so many calls and loop iterations and when it blocks
 // (joining, waiting on a futex). Only one runs at a time either way, so atomics are
-// plain memory accesses. A trap in any thread stops the whole program with it, as in a
+// plain memory accesses. With `--seed`, the seed decides how long each turn is, which
+// thread runs next, and whether a futex waiter wakes at once (spuriously, as futexes may),
+// so that runs with different seeds try different schedules. A trap in any thread stops the whole program with it, as in a
 // compiled program; the main thread reports it when it next runs.
 
 fs :: import "std/fs"
@@ -41,6 +43,8 @@ pub Threads :: struct {
     list: List(ThreadRec),
     cur: u32,
     since_yield: u32,
+    /// How many calls or loop iterations the running thread has before it gives way.
+    slice: u32 = SLICE,
     /// Incremented by each `@futex_wake`: every waiter wakes and checks its word again.
     futex_seq: u64,
     /// The first trap of any thread other than the main one.
@@ -61,9 +65,27 @@ tick :: fn(m: ^Machine, span: source.Span) -> Flow!() needs Run {
     th := &m.threads;
     if th.list.len is 1 { return }
     th.since_yield += 1;
-    if th.since_yield < SLICE { return }
-    th.since_yield = 0;
+    if th.since_yield < th.slice { return }
     try m.switch_thread(span)
+}
+
+/// With `--seed`, the next random number below `n` (`n > 0`), from SplitMix64; null
+/// without one.
+chance :: fn(m: ^Machine, n: u64) -> ?u64 {
+    st := m.choices or return null;
+    st +%= 0x9E37_79B9_7F4A_7C15;
+    m.choices = st;
+    z := (st ~ (st >> 30)) *% 0xBF58_476D_1CE4_E5B9;
+    z = (z ~ (z >> 27)) *% 0x94D0_49BB_1331_11EB;
+    (z ~ (z >> 31)) % n
+}
+
+/// How long a thread's next turn is: `SLICE` calls or loop iterations, or with `--seed` a
+/// random number up to twice that, half the time below 16 so that threads interleave
+/// finely.
+next_slice :: fn(m: ^Machine) -> u32 {
+    short := m.chance(2) or return SLICE;
+    1 + (m.chance(if short is 0 => 16 else 2 * u64(SLICE)) or 0).wrap(u32)
 }
 
 /// Whether thread `t` can run now.
@@ -84,17 +106,22 @@ switch_thread :: fn(m: ^Machine, span: source.Span) -> Flow!() needs Run {
     th.list[me].coro = m.fib.cur;
     n := th.list.len;
     while true {
+        // The thread after this one first, or with `--seed` any of them.
+        first := 1 + (m.chance(u64(n)) or 0).wrap(usize);
         now: ?u64 = null;
         // Look at the clock only when some thread waits with a deadline.
         for t in th.list {
             if .Futex(_, d) := t.state and d is not null { now = Clock.now().ns }
             if t.state is .Sleep(_) { now = Clock.now().ns }
         }
-        for k in 1..n + 1 {
-            i := (usize(me) + k) % n;
+        for k in 0..n {
+            i := (usize(me) + first + k) % n;
             t := &th.list[i];
             if not m.runnable(t, now) { continue }
             t.state = .Ready;
+            // A new turn, for this thread or the next one.
+            th.since_yield = 0;
+            th.slice = m.next_slice();
             if i is usize(me) { return m.check_fatal() }
             th.cur = i.to(u32);
             _ = m.handoff(t.coro, .None);
@@ -187,7 +214,10 @@ thread_op :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, vals: [][]u8, res
             word: [4]u8 = [4]u8(0, 0, 0, 0);
             try m.load_at(span, addr, 4, word[..]);
             expected := m.get_uint(vals[1]) & 0xFFFF_FFFF;
-            if m.get_uint(word[..]) is expected {
+            if m.get_uint(word[..]) is expected and (m.chance(4) or 1) is 0 {
+                // With `--seed`, now and then a spurious wake-up: the thread only gives way.
+                try m.switch_thread(span)
+            } else if m.get_uint(word[..]) is expected {
                 timeout := m.get_int(m.s.tys.int(true, 64), vals[2]).bits(i128);
                 deadline: ?u64 = null;
                 if timeout >= 0 { deadline = Clock.now().ns +| timeout.wrap(u64) }

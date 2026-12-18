@@ -495,6 +495,10 @@ pub Sema :: struct {
     /// The number of coverage counters the program is instrumented with (`gamma test
     /// --coverage`).
     pub cover_counters: u32 = 0,
+    /// Keep every bounds and slicing check in the lowered bodies instead of removing those
+    /// that comparisons prove (`GAMMA_KEEP_CHECKS`): the reference against which the
+    /// removal is tested.
+    pub keep_checks: bool = false,
     /// Checks the constant expression `e` against `expected` and evaluates it, as the
     /// constant `name` declared at `span`: its id once evaluated, or `null` after
     /// reporting why not (installed by the body checker).

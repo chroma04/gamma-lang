@@ -1,0 +1,161 @@
+fn main@notes.gm:2:1 escapes 0
+  local 0 xs: [6]u32 addressed
+  local 1 total: u32
+  local 2 <tmp>: usize
+  local 3 <tmp>: usize
+  local 4 i: usize
+  local 5 j: usize
+  local 6 k: usize
+  temp 0: [6]u32
+  temp 1: usize
+  temp 2: usize
+  temp 3: bool
+  temp 4: usize
+  temp 5: u32
+  temp 6: usize
+  temp 7: u32
+  temp 8: u32
+  temp 9: usize
+  temp 10: usize
+  temp 11: usize
+  temp 12: usize
+  temp 13: bool
+  temp 14: u32
+  temp 15: usize
+  temp 16: usize
+  temp 17: u32
+  temp 18: u32
+  temp 19: usize
+  temp 20: usize
+  temp 21: u32
+  temp 22: usize
+  temp 23: bool
+  temp 24: usize
+  temp 25: usize
+  temp 26: u32
+  temp 27: [^]u32
+  temp 28: usize
+  temp 29: []u32
+  temp 30: []const u32
+  temp 31: u32
+  temp 32: u32
+  temp 33: u32
+  ret ()
+  %0 = aggregate (1:u32, 2:u32, 3:u32, 4:u32, 5:u32, 6:u32)
+  store l0, %0
+  store l1, 0:u32
+  store l3, 0:usize
+  store l2, 6:usize
+  block @0
+    loop @1
+      %1 = load l3
+      %2 = load l2
+      %3 = Lt %1, %2
+      br-unless %3 @0
+      block @2
+        block @3
+          block @4
+            %4 = load l3
+            store l4, %4
+            %5 = load l1
+            %6 = load l4
+            %7 = load l0[%6 *4]
+            %8 = Add(Checked) %5, %7
+            store l1, %8
+            br @3
+          no-arm
+      %9 = load l3
+      %10 = Add(Wrap) %9, 1:usize
+      store l3, %10
+  store l5, 0:usize
+  block @5
+    loop @6
+      %11 = load l5
+      %12 = Add(Checked) %11, 1:usize
+      %13 = Lt %12, 6:usize
+      br-unless %13 @5
+      block @7
+        %14 = load l1
+        %15 = load l5
+        %16 = Add(Checked) %15, 1:usize
+        check bounds %16 < 6:usize
+        %17 = load l0[%16 *4]
+        %18 = Add(Checked) %14, %17
+        store l1, %18
+        %19 = load l5
+        %20 = Add(Checked) %19, 1:usize
+        store l5, %20
+  %21 = load l1
+  write perform Out.0 2 pieces (%21)
+  store l6, 0:usize
+  block @8
+    loop @9
+      %22 = load l6
+      %23 = Lt %22, 6:usize
+      br-unless %23 @8
+      block @10
+        %24 = load l6
+        %25 = Add(Checked) %24, 1:usize
+        store l6, %25
+        %26 = load l1
+        %27 = addr l0
+        %28 = load l6
+        check range 0:usize..%28 len 6:usize
+        %29 = slice %27 0:usize..%28 *4
+        %30 = coerce PtrToPtr %29
+        %31 = call fn sum (%30)
+        %32 = Add(Checked) %26, %31
+        store l1, %32
+  %33 = load l1
+  write perform Out.0 2 pieces (%33)
+  return zero:()
+fn sum@notes.gm:17:1 escapes 0
+  local 0 xs: []const u32 param
+  local 1 s: u32
+  local 2 <tmp>: []const u32
+  local 3 <tmp>: usize
+  local 4 x: u32
+  temp 0: []const u32
+  temp 1: usize
+  temp 2: usize
+  temp 3: bool
+  temp 4: [^]const u32
+  temp 5: usize
+  temp 6: usize
+  temp 7: u32
+  temp 8: u32
+  temp 9: u32
+  temp 10: u32
+  temp 11: usize
+  temp 12: usize
+  temp 13: u32
+  ret u32
+  store l1, 0:u32
+  %0 = load l0
+  store l2, %0
+  store l3, 0:usize
+  block @0
+    loop @1
+      %1 = load l3
+      %2 = load l2.1@8
+      %3 = Lt %1, %2
+      br-unless %3 @0
+      block @2
+        %4 = load l2.0@0
+        %5 = load l2.1@8
+        %6 = load l3
+        block @3
+          block @4
+            %7 = load *%4+[%6 *4]
+            store l4, %7
+            %8 = load l1
+            %9 = load l4
+            %10 = Add(Checked) %8, %9
+            store l1, %10
+            br @3
+          no-arm
+      %11 = load l3
+      %12 = Add(Wrap) %11, 1:usize
+      store l3, %12
+  %13 = load l1
+  return %13

@@ -8,6 +8,12 @@
 //!   nothing may be left to TIR (a `tir` instruction), which the interpreter cannot run.
 //!   A program the checker rejects (a test of a compile error) is skipped. Each program is a
 //!   test, named `lowers/<path>`.
+//! - `floors`: the bounds and slicing checks that removing those that comparisons prove
+//!   leaves in `examples/` and `bench/game/`, by `gamma check --notes`, may not exceed the
+//!   counts of `tests/lir/floors.txt`: a change that removes fewer checks fails, one that
+//!   removes more says so (`BLESS=1` rewrites the file with the new counts).
+//! - `notes`, `keep_checks`: `--notes` on `tests/lir/notes.gm`, and `GAMMA_KEEP_CHECKS` on
+//!   `tests/lir/checks.gm`.
 
 fs :: import "std/fs"
 kit :: import "../kit"
@@ -32,16 +38,19 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
         rel := path.relative_to(p, cfg.root) or p;
         out.push(kit.Test(name: str.format("lowers/{}", rel), run: lowers_one, param: rel))
     }
+    out.push(kit.Test(name: "floors", run: floors));
+    out.push(kit.Test(name: "notes", run: notes));
+    out.push(kit.Test(name: "keep_checks", run: keep_checks))
 }
 
-/// The programs below `dir`: its `.gm` files, and the `main.gm` of each directory in it.
+/// The programs below `dir`: its `.gm` files, and each directory in it with a `main.gm` (a
+/// module of several files, or a package).
 programs_in :: fn(dir: string, out: ^List(string)) needs Alloc + Fs {
     for r in fs.entries(dir) {
         e := r or return;
         p := kit.join(dir, e.name);
         if e.kind is .Dir {
-            m := kit.join(p, "main.gm");
-            if fs.exists(m) { out.push(m) }
+            if fs.exists(kit.join(p, "main.gm")) { out.push(p) }
         } else if path.extension(e.name) is "gm" {
             out.push(p)
         }
@@ -72,4 +81,111 @@ lowers_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if x.starts_with("tir ") or str.contains(x, "= tir ") { faults.push(str.format("not lowered: {}", x)) }
     }
     try t.check(faults.len is 0, "the verifier found:\n{}", str.join(faults.items, "\n"))
+}
+
+FLOORS :: "tests/lir/floors.txt"
+
+/// What `--notes` says of a program: how many bounds and slicing checks stay, and how many
+/// of them in loops.
+Left :: struct {
+    all: u64,
+    in_loops: u64,
+}
+
+/// The counts of the summary note of `gamma check --notes --diag-format=short`.
+left_of :: fn(t: ^kit.T, output: string) -> kit.Fail!Left needs Alloc {
+    for l in kit.split_lines(output) {
+        rest := str.strip_prefix(l, "note: comparisons removed ") or continue;
+        words := collect(str.fields(rest));
+        defer words.deinit();
+        // `R of the N bounds and slicing checks of the package; checks left in loops: L`
+        removed := str.parse_int(u64, words[0]) or break;
+        all := str.parse_int(u64, words[3]) or break;
+        in_loops := str.parse_int(u64, words[words.len - 1]) or break;
+        return Left(all: all - removed, in_loops: in_loops)
+    }
+    !t.fail("no summary note in:\n{}", output)
+}
+
+floors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    programs := list(string);
+    programs_in(t.repo("examples"), &programs);
+    programs_in(t.repo("bench/game"), &programs);
+    programs.items.sort();
+    now := list(u8);
+    for p in programs {
+        rel := path.relative_to(p, t.cfg.root) or p;
+        out := try t.run(t.gamma_in(t.cfg.root, [_]string("check", "--notes", "--diag-format=short", rel)));
+        try t.check(out.success(), "gamma check --notes {} failed:\n{}", rel, out.err);
+        left := try left_of(t, out.err);
+        now.write("{} {} {}\n", rel, left.all, left.in_loops)
+    }
+    file := t.repo(FLOORS);
+    if t.cfg.bless {
+        try t.bless(file, now.items);
+        return
+    }
+    floor := try t.read(file);
+    worse := list(string);
+    better := list(string);
+    for line in kit.split_lines(now.items) {
+        f := collect(str.fields(line));
+        defer f.deinit();
+        was := find_line(floor, f[0]) or {
+            worse.push(str.format("{}: not in {}", f[0], FLOORS));
+            continue
+        };
+        g := collect(str.fields(was));
+        defer g.deinit();
+        for i in 1..3 {
+            a := str.parse_int(u64, f[i]) or 0;
+            b := str.parse_int(u64, g[i]) or 0;
+            what := if i is 1 => "checks left" else "checks left in loops";
+            if a > b { worse.push(str.format("{}: {} {}, more than {}", f[0], a, what, b)) }
+            if a < b { better.push(str.format("{}: {} {}, fewer than {}", f[0], a, what, b)) }
+        }
+    }
+    if better.len > 0 { t.log("fewer checks than {} records (`BLESS=1` records them):\n{}", FLOORS, str.join(better.items, "\n")) }
+    try t.check(worse.len is 0, "removing checks got worse, or a program is new (`BLESS=1` records the counts if that is meant):\n{}", str.join(worse.items, "\n"))
+}
+
+/// The line of `text` that starts with the word `word`.
+find_line :: fn(text, word: string) -> ?string needs Alloc {
+    for l in kit.split_lines(text) {
+        words := collect(str.fields(l));
+        defer words.deinit();
+        if words.len > 0 and words[0] is word { return l }
+    }
+    null
+}
+
+/// `--notes` on `tests/lir/notes.gm` notes the index and the slicing that stay checked in
+/// loops, and counts the checks.
+notes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    dir := t.repo(GOLDEN_DIR);
+    out := try t.run(t.gamma_in(dir, [_]string("check", "--notes", "--diag-format=short", "notes.gm")));
+    try t.check(out.success(), "{}", out.err);
+    try t.expect_text("the notes", "notes.gm:7:37: note: this index is checked against the length on every iteration of the loop: no comparison before it shows it in bounds\nnotes.gm:12:22: note: the bounds of this slicing are checked on every iteration of the loop: no comparison before it shows them in range\nnote: comparisons removed 1 of the 3 bounds and slicing checks of the package; checks left in loops: 2\n", out.err)
+}
+
+/// `GAMMA_KEEP_CHECKS` keeps the checks that comparisons prove unneeded.
+keep_checks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    dir := t.repo(GOLDEN_DIR);
+    usual := try t.run_ok(t.gamma_in(dir, [_]string("lir", "checks.gm")));
+    c := t.gamma_in(dir, [_]string("lir", "checks.gm"));
+    c.set("GAMMA_KEEP_CHECKS", "1");
+    kept := try t.run_ok(c);
+    a := count_checks(usual.out);
+    b := count_checks(kept.out);
+    try t.check(b > a, "{} checks kept, {} without GAMMA_KEEP_CHECKS", b, a)
+}
+
+/// The bounds and slicing checks of a `gamma lir` dump.
+count_checks :: fn(dump: string) -> usize needs Alloc {
+    n: usize = 0;
+    for l in kit.split_lines(dump) {
+        x := str.trim_start(l);
+        if x.starts_with("check bounds") or x.starts_with("check range") { n += 1 }
+    }
+    n
 }
