@@ -65,7 +65,6 @@ pub Error :: enum {
 LZMA_OK: c.c_int : 0
 LZMA_STREAM_END: c.c_int : 1
 LZMA_CHECK_CRC64: c.c_int : 4
-LZMA_RUN: c.c_int : 0
 LZMA_FINISH: c.c_int : 3
 
 to_error :: fn(rc: c.c_int) -> Error => match rc {

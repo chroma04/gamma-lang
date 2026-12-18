@@ -92,12 +92,10 @@ Event :: struct {
 
 STREAM_END: c.c_int : 2
 DOCUMENT_START: c.c_int : 3
-DOCUMENT_END: c.c_int : 4
 ALIAS: c.c_int : 5
 SCALAR: c.c_int : 6
 SEQUENCE_START: c.c_int : 7
 SEQUENCE_END: c.c_int : 8
-MAPPING_START: c.c_int : 9
 MAPPING_END: c.c_int : 10
 
 /// The version of libyaml in use.
