@@ -1,0 +1,385 @@
+//! Semantic versions (semver.org 2.0.0) and version requirements in Cargo's syntax.
+//!
+//! ```gamma test
+//! semver :: import "etc/semver"
+//!
+//! test "versions" {
+//!     v := semver.parse("1.4.2-rc.1+build.5")!;
+//!     expect_eq(v.minor, 4);
+//!     expect_eq(v.pre, "rc.1");
+//!     expect(semver.compare(v, semver.parse("1.4.2")!) < 0);    // a prerelease sorts first
+//!     req := semver.parse_req("^1.2, !=1.3.0")!;
+//!     expect(req.matches(semver.parse("1.9.0")!));
+//!     expect(not req.matches(semver.parse("1.3.0")!));
+//!     expect(not req.matches(semver.parse("2.0.0")!))
+//! }
+//! ```
+//!
+//! Requirements are comma-separated comparators, all of which must hold: `=1.2.3`,
+//! `>1.2`, `>=1.2`, `<2`, `<=1.2.3`, `!=1.2.3`, `~1.2` (patch updates), `^1.2` (updates
+//! that keep the leftmost nonzero part), wildcards `1.2.*`, `1.x` and `*`, and a bare
+//! version, which means `^`. A prerelease version only matches a requirement that names a
+//! prerelease of the same major, minor and patch. Parsed values borrow the text they came
+//! from.
+
+/// A version.
+pub Version :: struct {
+    pub major: u64,
+    pub minor: u64,
+    pub patch: u64,
+    /// The prerelease identifiers after `-`, dot-separated; `""` for a release.
+    pub pre: string = "",
+    /// The build metadata after `+`; ignored when comparing.
+    pub build: string = "",
+}
+
+/// Why text is not a version or requirement, with the byte offset of the problem.
+pub Error :: enum {
+    Empty,
+    BadNumber(usize),
+    LeadingZero(usize),
+    BadIdentifier(usize),
+    Unexpected(usize),
+    TooManyComparators,
+}
+
+is_digit :: fn(c: u8) -> bool => c in '0'..='9'
+
+is_ident :: fn(c: u8) -> bool => is_digit(c) or c in 'a'..='z' or c in 'A'..='Z' or c is '-'
+
+// A number at s[i..]: its value and the offset after it.
+number :: fn(s: string, i: usize) -> Error!(u64, usize) {
+    j := i;
+    v: u64 = 0;
+    while j < s.len and is_digit(s[j]) {
+        v = v *? 10 +? u64(s[j] - '0') or return !.BadNumber(i);
+        j += 1
+    }
+    if j is i { return !.BadNumber(i) }
+    if s[i] is '0' and j - i > 1 { return !.LeadingZero(i) }
+    (v, j)
+}
+
+// Dot-separated identifiers at s[i..]: the offset after them.
+identifiers :: fn(s: string, i: usize, numeric_rules: bool) -> Error!usize {
+    j := i;
+    while true {
+        start := j;
+        while j < s.len and is_ident(s[j]) { j += 1 }
+        if j is start { return !.BadIdentifier(start) }
+        if numeric_rules {
+            all_digits := true;
+            for c in s[start..j] {
+                if not is_digit(c) { all_digits = false }
+            }
+            if all_digits and s[start] is '0' and j - start > 1 { return !.LeadingZero(start) }
+        }
+        if j < s.len and s[j] is '.' {
+            j += 1
+        } else {
+            return j
+        }
+    }
+}
+
+/// Parses a version: `MAJOR.MINOR.PATCH[-PRERELEASE][+BUILD]`. A leading `v` is accepted.
+pub parse :: fn(text: string) -> Error!Version {
+    s := text;
+    off: usize = 0;
+    if s.len > 0 and (s[0] is 'v' or s[0] is 'V') { off = 1 }
+    if s.len is off { return !.Empty }
+    a := try number(s, off);
+    if a.1 >= s.len or s[a.1] is not '.' { return !.Unexpected(a.1) }
+    b := try number(s, a.1 + 1);
+    if b.1 >= s.len or s[b.1] is not '.' { return !.Unexpected(b.1) }
+    c := try number(s, b.1 + 1);
+    v := Version(major: a.0, minor: b.0, patch: c.0);
+    i := c.1;
+    if i < s.len and s[i] is '-' {
+        end := try identifiers(s, i + 1, true);
+        v.pre = s[i + 1..end];
+        i = end
+    }
+    if i < s.len and s[i] is '+' {
+        end := try identifiers(s, i + 1, false);
+        v.build = s[i + 1..end];
+        i = end
+    }
+    if i is not s.len { return !.Unexpected(i) }
+    v
+}
+
+cmp_u64 :: fn(a: u64, b: u64) -> i32 => if a < b => -1 else if a > b => 1 else 0
+
+numeric :: fn(s: string) -> ?u64 {
+    if s.len is 0 { return null }
+    v: u64 = 0;
+    for c in s {
+        if not is_digit(c) { return null }
+        v = v *? 10 +? u64(c - '0') or return null
+    }
+    v
+}
+
+// Compares prerelease strings by the rules of semver 11.4; "" (a release) is greatest.
+cmp_pre :: fn(a: string, b: string) -> i32 {
+    if a is b { return 0 }
+    if a.len is 0 { return 1 }
+    if b.len is 0 { return -1 }
+    i: usize = 0;
+    j: usize = 0;
+    while i < a.len and j < b.len {
+        ie := i;
+        while ie < a.len and a[ie] is not '.' { ie += 1 }
+        je := j;
+        while je < b.len and b[je] is not '.' { je += 1 }
+        x := a[i..ie];
+        y := b[j..je];
+        nx := numeric(x);
+        ny := numeric(y);
+        r: i32 = 0;
+        if xn? := nx {
+            r = if yn? := ny => cmp_u64(xn, yn) else -1
+        } else {
+            r = if ny is not null => 1 else (if x < y => -1 else if y < x => 1 else 0)
+        }
+        if r is not 0 { return r }
+        i = ie + 1;
+        j = je + 1
+    }
+    if i >= a.len and j >= b.len { return 0 }
+    if i >= a.len => -1 else 1
+}
+
+/// Orders two versions: negative if `a` comes first, 0 if equal (build metadata is
+/// ignored), positive if `b` comes first.
+pub compare :: fn(a: Version, b: Version) -> i32 {
+    r := cmp_u64(a.major, b.major);
+    if r is not 0 { return r }
+    r = cmp_u64(a.minor, b.minor);
+    if r is not 0 { return r }
+    r = cmp_u64(a.patch, b.patch);
+    if r is not 0 { return r }
+    cmp_pre(a.pre, b.pre)
+}
+
+/// Whether `a` comes before `b`.
+pub less :: fn(a: Version, b: Version) -> bool => compare(a, b) < 0
+
+/// Writes the version in its canonical form.
+pub write :: fn(v: Version, out: ^List(u8)) needs Alloc {
+    out.write("{}.{}.{}", v.major, v.minor, v.patch);
+    if v.pre.len > 0 { out.write("-{}", v.pre) }
+    if v.build.len > 0 { out.write("+{}", v.build) }
+}
+
+// ---------------------------------------------------------------------------------
+// Requirements
+// ---------------------------------------------------------------------------------
+
+Op :: enum {
+    Eq,
+    Ne,
+    Gt,
+    Ge,
+    Lt,
+    Le,
+    Tilde,
+    Caret,
+    Wild,
+}
+
+// One comparator: an operator and a partial version (missing parts are null).
+Comparator :: struct {
+    op: Op,
+    major: ?u64,
+    minor: ?u64,
+    patch: ?u64,
+    pre: string,
+}
+
+/// The most comparators a requirement holds.
+pub MAX_COMPARATORS :: 8
+
+/// A version requirement: a list of comparators that must all hold.
+pub Req :: struct {
+    items: [8]Comparator,
+    count: usize,
+}
+
+skip_space :: fn(s: string, i: usize) -> usize {
+    j := i;
+    while j < s.len and s[j] is ' ' { j += 1 }
+    j
+}
+
+/// Parses a requirement such as `>=1.2, <1.5` (see the module documentation).
+pub parse_req :: fn(text: string) -> Error!Req {
+    r := Req(items: [8]Comparator(..Comparator(op: .Wild, major: null, minor: null, patch: null, pre: "")), count: 0);
+    i := skip_space(text, 0);
+    if i is text.len { return !.Empty }
+    while true {
+        if r.count is 8 { return !.TooManyComparators }
+        c := try comparator(text, &i);
+        r.items[r.count] = c;
+        r.count += 1;
+        i = skip_space(text, i);
+        if i is text.len { return r }
+        if text[i] is not ',' { return !.Unexpected(i) }
+        i = skip_space(text, i + 1)
+    }
+}
+
+is_wild :: fn(c: u8) -> bool => c is '*' or c is 'x' or c is 'X'
+
+// A version part that may be a wildcard: null for one.
+part :: fn(s: string, i: ^usize) -> Error!?u64 {
+    if i^ < s.len and is_wild(s[i^]) {
+        i^ += 1;
+        return null
+    }
+    n := try number(s, i^);
+    i^ = n.1;
+    n.0
+}
+
+comparator :: fn(s: string, at: ^usize) -> Error!Comparator {
+    i := at^;
+    op := Op.Caret;
+    explicit := true;
+    if s[i..].starts_with(">=") {
+        op = .Ge;
+        i += 2
+    } else if s[i..].starts_with("<=") {
+        op = .Le;
+        i += 2
+    } else if s[i..].starts_with("!=") {
+        op = .Ne;
+        i += 2
+    } else if s[i] is '>' {
+        op = .Gt;
+        i += 1
+    } else if s[i] is '<' {
+        op = .Lt;
+        i += 1
+    } else if s[i] is '=' {
+        op = .Eq;
+        i += 1
+    } else if s[i] is '~' {
+        op = .Tilde;
+        i += 1
+    } else if s[i] is '^' {
+        op = .Caret;
+        i += 1
+    } else {
+        explicit = false
+    }
+    i = skip_space(s, i);
+    wild_at := i;
+    if i < s.len and (s[i] is 'v' or s[i] is 'V') { i += 1 }
+    if i >= s.len { return !.Empty }
+    c := Comparator(op: op, major: null, minor: null, patch: null, pre: "");
+    c.major = try part(s, &i);
+    if c.major is not null and i < s.len and s[i] is '.' {
+        i += 1;
+        c.minor = try part(s, &i);
+        if c.minor is not null and i < s.len and s[i] is '.' {
+            i += 1;
+            c.patch = try part(s, &i);
+            if c.patch is not null and i < s.len and s[i] is '-' {
+                end := try identifiers(s, i + 1, true);
+                c.pre = s[i + 1..end];
+                i = end
+            }
+        }
+    }
+    if i < s.len and s[i] is '+' { i = try identifiers(s, i + 1, false) }   // build: ignored
+    // A wildcard without an operator (`1.x`, `*`) matches its prefix.
+    for k in wild_at..i {
+        if is_wild(s[k]) and not explicit { c.op = .Wild }
+    }
+    at^ = i;
+    c
+}
+
+full :: fn(c: Comparator) -> Version => Version(major: c.major or 0, minor: c.minor or 0, patch: c.patch or 0, pre: c.pre)
+
+holds :: fn(c: Comparator, v: Version) -> bool {
+    lo := full(c);
+    d := compare(v, lo);
+    match c.op {
+        .Eq => {
+            if c.patch is not null { return d is 0 }
+            prefix_matches(c, v)
+        }
+        .Ne => {
+            if c.patch is not null { return d is not 0 }
+            not prefix_matches(c, v)
+        }
+        .Gt => {
+            if c.patch is not null { return d > 0 }
+            // >1.2 means >=1.3.0; >1 means >=2.0.0.
+            if mi? := c.minor { return compare(v, Version(major: lo.major, minor: mi + 1, patch: 0)) >= 0 }
+            v.major > lo.major
+        }
+        .Ge => d >= 0,
+        .Lt => d < 0,
+        .Le => {
+            if c.patch is not null { return d <= 0 }
+            if mi? := c.minor { return compare(v, Version(major: lo.major, minor: mi + 1, patch: 0, pre: "0")) < 0 }
+            compare(v, Version(major: lo.major + 1, minor: 0, patch: 0, pre: "0")) < 0
+        }
+        .Wild => prefix_matches(c, v),
+        .Tilde => {
+            if d < 0 { return false }
+            if c.minor is not null => v.major is lo.major and v.minor is lo.minor else v.major is lo.major
+        }
+        .Caret => {
+            if d < 0 { return false }
+            if lo.major > 0 or c.minor is null { return v.major is lo.major }
+            if lo.minor > 0 or c.patch is null { return v.major is 0 and v.minor is lo.minor }
+            v.major is 0 and v.minor is 0 and v.patch is lo.patch
+        }
+    }
+}
+
+prefix_matches :: fn(c: Comparator, v: Version) -> bool {
+    if m? := c.major {
+        if v.major is not m { return false }
+    }
+    if m? := c.minor {
+        if v.minor is not m { return false }
+    }
+    if m? := c.patch {
+        if v.patch is not m { return false }
+    }
+    true
+}
+
+/// Whether `v` satisfies every comparator of `r`.
+pub matches :: fn(r: ^const Req, v: Version) -> bool {
+    for i in 0..r.count {
+        if not holds(r.items[i], v) { return false }
+    }
+    if v.pre.len is 0 { return true }
+    // A prerelease needs a comparator that names a prerelease of the same version.
+    for i in 0..r.count {
+        c := r.items[i];
+        if c.pre.len > 0 and c.major is v.major and c.minor is v.minor and c.patch is v.patch { return true }
+    }
+    false
+}
+
+/// The highest of `versions` that satisfies `r`, or `null`.
+pub best :: fn(r: ^const Req, versions: []const Version) -> ?Version {
+    found: ?Version = null;
+    for v in versions {
+        if not r.matches(v) { continue }
+        if f? := found {
+            if compare(v, f) > 0 { found = v }
+        } else {
+            found = v
+        }
+    }
+    found
+}
