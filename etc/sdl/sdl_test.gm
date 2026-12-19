@@ -1,0 +1,49 @@
+headless :: fn() needs Alloc + Sys {
+    set_env("SDL_VIDEODRIVER", "dummy");
+    set_env("SDL_AUDIODRIVER", "dummy")
+}
+
+test "a window shows a framebuffer" {
+    thread.defaults(fn() {
+        headless();
+        init(Parts(video: true))!;
+        defer quit();
+        win := open_window("test", 64, 40, scale: 2)!;
+        defer win.close();
+        expect_eq(win.width, 64);
+        pixels := make(u32, 64 * 40);
+        defer free(pixels);
+        pixels.fill(0xff336699);
+        win.present(pixels);
+        win.set_title("renamed");
+        while e? := poll() { _ = e }
+        expect(not held(KEY_SPACE));
+        expect_eq(key_name(KEY_SPACE), "Space")
+    })
+}
+
+test "audio takes queued samples" {
+    thread.defaults(fn() {
+        headless();
+        init(Parts(audio: true))!;
+        defer quit();
+        a := open_audio(22050)!;
+        defer a.close_audio();
+        expect(a.rate > 0);
+        buf := [256]f32(..0.25);
+        a.queue(buf[..]);
+        a.clear();
+        expect_eq(a.queued(), 0)
+    })
+}
+
+test "errors carry SDL's message" {
+    thread.defaults(fn() {
+        set_env("SDL_VIDEODRIVER", "no-such-driver");
+        r := init(Parts(video: true));
+        defer quit();
+        if !e := r => expect(e.message().len > 0) else expect(false)
+    })
+}
+
+thread :: import "std/thread"

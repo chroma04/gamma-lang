@@ -1,0 +1,6 @@
+[package]
+name = "gloomreach"
+version = "0.1.0"
+
+[dependencies]
+etc = { path = "../.." }

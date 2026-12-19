@@ -1,0 +1,477 @@
+// Drawing a frame: the 3D view column by column, then sprites, the weapon, the status bar
+// and the screens between levels.
+
+math :: import "std/math"
+
+W: u32 : 320
+H: u32 : 200
+VIEW_H: u32 : 168
+/// Half the width of the camera plane one unit ahead: a field of view of about 67 degrees.
+PLANE: f64 : 0.66
+FAR: f64 : 40.0
+
+Assets :: struct {
+    tex: List(Image),
+    sky: Image,
+    sprites: List(Image),
+    weapons: List(Image),
+}
+
+make_assets :: fn() -> Assets needs Alloc =>
+    Assets(tex: make_textures(), sky: make_sky(), sprites: make_sprites(), weapons: make_weapons())
+
+free_assets :: fn(a: ^Assets) needs Alloc {
+    for i in 0..a.tex.len => free_image(&a.tex[i]);
+    for i in 0..a.sprites.len => free_image(&a.sprites[i]);
+    for i in 0..a.weapons.len => free_image(&a.weapons[i]);
+    free_image(&a.sky);
+    a.tex.deinit();
+    a.sprites.deinit();
+    a.weapons.deinit()
+}
+
+/// The picture being drawn, and how far away each pixel of the view is.
+Frame :: struct {
+    px: []u32,
+    depth: []f64,
+}
+
+new_frame :: fn() -> Frame needs Alloc =>
+    Frame(px: make(u32, usize(W * H)), depth: make(f64, usize(W * VIEW_H)))
+
+free_frame :: fn(f: ^Frame) needs Alloc {
+    free(f.px);
+    free(f.depth)
+}
+
+/// What the camera sees from, for one frame.
+View :: struct {
+    x: f64,
+    y: f64,
+    eye: f64,
+    dir_x: f64,
+    dir_y: f64,
+    plane_x: f64,
+    plane_y: f64,
+    horizon: f64,
+    proj: f64,
+    angle: f64,
+    time: f64,
+}
+
+frac :: fn(v: f64) -> f64 => v - math.floor(v)
+
+/// Darkness grows with distance; `light` is the cell's own brightness.
+fog :: fn(light: f64, dist: f64) -> f64 => (light * (1.15 - dist * 0.07)).max(0.06).min(1.0)
+
+texel_at :: fn(img: ^const Image, u: f64, v: f64) -> u32 {
+    tx := (u * 64.0).floor(i64) & 63;
+    ty := (v * 64.0).floor(i64) & 63;
+    img.px[ty.to(usize) * 64 + tx.to(usize)]
+}
+
+/// Draws the whole frame for the game's current state.
+render :: fn(g: ^const Game, a: ^const Assets, f: ^Frame) {
+    p := g.player;
+    bob := math.sin(p.bob) * 0.025;
+    v := View(x: p.x, y: p.y, eye: p.z + p.view_z + bob, dir_x: math.cos(p.angle), dir_y: math.sin(p.angle),
+        plane_x: -math.sin(p.angle) * PLANE, plane_y: math.cos(p.angle) * PLANE, horizon: f64(VIEW_H) * 0.5,
+        proj: f64(W) * 0.5 / PLANE, angle: p.angle, time: g.time);
+    for x in 0..W => draw_column(g, a, f, &v, x);
+    draw_sprites(g, a, f, &v);
+    draw_weapon(g, a, f);
+    tint(g, f);
+    draw_status(g, f);
+    if g.message_time > 0.0 { draw_text(f, 4, 4, g.message_text(), 0xffffffff, 1) }
+}
+
+draw_column :: fn(g: ^const Game, a: ^const Assets, f: ^Frame, v: ^const View, x: u32) {
+    lv := &g.level;
+    cam := 2.0 * (x.to(f64) + 0.5) / f64(W) - 1.0;
+    rdx := v.dir_x + v.plane_x * cam;
+    rdy := v.dir_y + v.plane_y * cam;
+    mx := v.x.floor(i64);
+    my := v.y.floor(i64);
+    ddx := if rdx is 0.0 => 1.0e30 else (1.0 / rdx).abs();
+    ddy := if rdy is 0.0 => 1.0e30 else (1.0 / rdy).abs();
+    sx: i64 = if rdx < 0.0 => -1 else 1;
+    sy: i64 = if rdy < 0.0 => -1 else 1;
+    side_x := if rdx < 0.0 => (v.x - mx.to(f64)) * ddx else (mx.to(f64) + 1.0 - v.x) * ddx;
+    side_y := if rdy < 0.0 => (v.y - my.to(f64)) * ddy else (my.to(f64) + 1.0 - v.y) * ddy;
+    top: i64 = 0;
+    bottom: i64 = i64(VIEW_H) - 1;
+    cur := lv.cell(mx, my);
+    // The sky's column, by the ray's compass direction.
+    ray_angle := math.atan2(rdy, rdx);
+    sky_x := (frac(ray_angle / (2.0 * PI)) * f64(SKY_W)).floor(u32) % SKY_W;
+    while top <= bottom {
+        d := 0.0;
+        vertical := false;
+        if side_x < side_y {
+            d = side_x;
+            side_x += ddx;
+            mx += sx;
+            vertical = true
+        } else {
+            d = side_y;
+            side_y += ddy;
+            my += sy
+        }
+        d = d.max(0.0005);
+        // The floor and ceiling of the cell the ray is leaving, out to distance d.
+        y_ceil := v.horizon - (cur.ceil - v.eye) * v.proj / d;
+        y_floor := v.horizon + (v.eye - cur.floor) * v.proj / d;
+        if cur.ceil > v.eye {
+            end := row(y_ceil).min(bottom + 1);
+            for y in top..end => flat(f, a, v, cur, x, y, rdx, rdy, true, sky_x);
+            top = top.max(end)
+        }
+        if cur.floor < v.eye {
+            start := row(y_floor).max(top);
+            for y in start..=bottom => flat(f, a, v, cur, x, y, rdx, rdy, false, sky_x);
+            bottom = bottom.min(start - 1)
+        }
+        if top > bottom or d > FAR { break }
+        next := lv.cell(mx, my);
+        u := if vertical => frac(v.y + rdy * d) else frac(v.x + rdx * d);
+        flip := if vertical => rdx < 0.0 else rdy > 0.0;
+        tu := if flip => 1.0 - u else u;
+        shade_k := fog(if next.solid is 0 => next.light else cur.light, d) * (if vertical => 1.0 else 0.82);
+        if next.closed() {
+            // A wall (or a shut door) fills the rest of the gap.
+            side(f, a, v, next, x, row(y_ceil).max(top), row(y_floor).min(bottom + 1), d, tu, shade_k);
+            break
+        }
+        if next.ceil < cur.ceil and not (next.sky is not 0 and cur.sky is not 0) {
+            y_next := v.horizon - (next.ceil - v.eye) * v.proj / d;
+            end := row(y_next).min(bottom + 1);
+            side(f, a, v, next, x, row(y_ceil).max(top), end, d, tu, shade_k);
+            top = top.max(end)
+        }
+        if next.floor > cur.floor {
+            y_next := v.horizon + (v.eye - next.floor) * v.proj / d;
+            start := row(y_next).max(top);
+            side(f, a, v, next, x, start, row(y_floor).min(bottom + 1), d, tu, shade_k);
+            bottom = bottom.min(start - 1)
+        }
+        cur = next
+    }
+}
+
+/// The first pixel row at or below the screen height `y`.
+row :: fn(y: f64) -> i64 => y.max(-100000.0).min(100000.0).ceil(i64)
+
+/// A strip of the side of cell `c`. A door's panel hangs from its ceiling, which rises as it
+/// opens; above the panel is a metal lintel.
+side :: fn(f: ^Frame, a: ^const Assets, v: ^const View, c: ^const Cell, x: u32, y0: i64, y1: i64, d: f64, u: f64, k: f64) {
+    if c.door is 0 {
+        wall(f, &a.tex[c.wall], v, x, y0, y1, d, u, k, 0.0, 1.0);
+        return
+    }
+    split := row(v.horizon - (c.ceil + DOOR_HEIGHT - v.eye) * v.proj / d).max(y0).min(y1);
+    wall(f, &a.tex[TEX_METAL], v, x, y0, split, d, u, k, 0.0, 1.0);
+    wall(f, &a.tex[c.wall], v, x, split, y1, d, u, k, c.ceil, DOOR_HEIGHT)
+}
+
+/// A wall strip from row `y0` up to (not including) `y1`, at distance `d`; `u` is the
+/// position across the texture. The texture repeats every `span` units of height from `z0`.
+wall :: fn(f: ^Frame, tex: ^const Image, v: ^const View, x: u32, y0: i64, y1: i64, d: f64, u: f64, k: f64, z0: f64, span: f64) {
+    if y0 >= y1 { return }
+    tx := ((u * 64.0).floor(i64) & 63).to(u32);
+    for y in y0..y1 {
+        // The world height seen at this row sets the texture row, so textures stay put.
+        z := (v.eye - (y.to(f64) + 0.5 - v.horizon) * d / v.proj - z0) / span;
+        ty := (63 - ((z * 64.0).floor(i64) & 63)).to(u32);
+        c := shade(tex.px[ty * 64 + tx], k);
+        i := usize(y.to(u32) * W + x);
+        f.px[i] = c;
+        f.depth[i] = d
+    }
+}
+
+/// One pixel of a floor (or, with `up`, a ceiling or the sky).
+flat :: fn(f: ^Frame, a: ^const Assets, v: ^const View, c: ^const Cell, x: u32, y: i64, rdx: f64, rdy: f64, up: bool, sky_x: u32) {
+    i := usize(y.to(u32) * W + x);
+    dy := y.to(f64) + 0.5 - v.horizon;
+    if up and c.sky is not 0 {
+        sy := (y.to(f64) / v.horizon * f64(SKY_H - 1) * 0.9).max(0.0).min(f64(SKY_H - 1)).floor(u32);
+        f.px[i] = a.sky.px[sy * SKY_W + sky_x];
+        f.depth[i] = 1.0e9;
+        return
+    }
+    h := if up => c.ceil - v.eye else v.eye - c.floor;
+    dist := if up => h * v.proj / -dy else h * v.proj / dy;
+    if dist <= 0.0 {
+        f.px[i] = 0xff000000;
+        f.depth[i] = 1.0e9;
+        return
+    }
+    wx := v.x + rdx * dist;
+    wy := v.y + rdy * dist;
+    tex := if up => c.top else c.flat;
+    // Acid flows.
+    shift := if c.acid is not 0 and not up => v.time * 0.15 else 0.0;
+    glow := if c.acid is not 0 => 1.0 else fog(c.light, dist);
+    f.px[i] = shade(texel_at(&a.tex[tex], frac(wx + shift), frac(wy + shift * 0.5)), glow);
+    f.depth[i] = dist
+}
+
+/// A sprite to draw: an image standing at `x, y` with its feet at `z`, `size` units tall.
+Billboard :: struct {
+    x: f64,
+    y: f64,
+    z: f64,
+    size: f64,
+    image: usize,
+    light: f64,
+    /// 1 for a white flash, 2 for something that shines in the dark.
+    look: u8,
+    depth: f64,
+}
+
+draw_sprites :: fn(g: ^const Game, a: ^const Assets, f: ^Frame, v: ^const View) {
+    // At most a fixed number of billboards, gathered into a buffer on the stack.
+    buf: [256]Billboard = ---;
+    n: usize = 0;
+    add :: fn(b: Billboard) {
+        if n < 256 {
+            buf[n] = b;
+            n += 1
+        }
+    };
+    for m in g.mobs {
+        if m.state is GONE { continue }
+        b := breed(m.kind);
+        pose: usize = if m.kind is T_BARREL => 0 else if m.state is DEAD => 3 else if m.state is WINDUP => 2
+            else if (m.stride * 4.0).floor(i64) % 2 is 0 => 0 else 1;
+        size := if m.kind is T_BRUTE => 1.25 else if m.kind is T_BARREL => 0.9 else 1.0;
+        add(Billboard(x: m.x, y: m.y, z: m.z, size: size, image: b.sprite + pose, light: g.level.cell_at(m.x, m.y).light,
+            look: if m.hurt > 0.0 => 1 else 0, depth: 0.0))
+    }
+    for it in g.items {
+        if it.taken { continue }
+        img := match it.kind {
+            10 => SPR_MEDKIT,
+            11 => SPR_CELLS,
+            12 => SPR_SHELLS,
+            13 => SPR_ARMOR,
+            14 => SPR_SCATTERGUN,
+            20 => SPR_LAMP,
+            _ => SPR_PILLAR,
+        };
+        size := if it.kind is T_LAMP => 1.3 else if it.kind is T_PILLAR => 1.5 else 0.7;
+        add(Billboard(x: it.x, y: it.y, z: it.z, size: size, image: img, light: g.level.cell_at(it.x, it.y).light,
+            look: if it.kind is T_LAMP => 2 else 0, depth: 0.0))
+    }
+    for s in g.shots {
+        add(Billboard(x: s.x, y: s.y, z: s.z - 0.15, size: 0.3, image: SPR_BOLT, light: 1.0, look: 2, depth: 0.0))
+    }
+    for p in g.puffs {
+        add(Billboard(x: p.x, y: p.y, z: p.z - p.size * 0.5, size: p.size * (1.0 + p.age * 3.0), image: SPR_SPARK,
+            light: 1.0, look: 2, depth: 0.0))
+    }
+    inv := 1.0 / (v.plane_x * v.dir_y - v.dir_x * v.plane_y);
+    for i in 0..n {
+        b := &buf[i];
+        rx := b.x - v.x;
+        ry := b.y - v.y;
+        across := inv * (v.dir_y * rx - v.dir_x * ry);
+        b.depth = inv * (-v.plane_y * rx + v.plane_x * ry);
+        if b.depth < 0.15 { continue }
+        draw_billboard(f, &a.sprites[b.image], v, b, f64(W) * 0.5 * (1.0 + across / b.depth))
+    }
+}
+
+draw_billboard :: fn(f: ^Frame, img: ^const Image, v: ^const View, b: ^const Billboard, cx: f64) {
+    scale := v.proj / b.depth;
+    size_px := b.size * scale;
+    if size_px < 1.0 { return }
+    top := v.horizon - (b.z + b.size - v.eye) * scale;
+    left := cx - size_px * 0.5;
+    x0 := left.ceil(i64).max(0);
+    x1 := (left + size_px).ceil(i64).min(i64(W));
+    y0 := top.ceil(i64).max(0);
+    y1 := (top + size_px).ceil(i64).min(i64(VIEW_H));
+    k := if b.look is 2 => 1.0 else fog(b.light, b.depth);
+    for x in x0..x1 {
+        tx := ((x.to(f64) + 0.5 - left) / size_px * f64(SPR_SIZE)).floor(u32).min(SPR_SIZE - 1);
+        for y in y0..y1 {
+            i := usize(y.to(u32) * W + x.to(u32));
+            if f.depth[i] <= b.depth { continue }
+            ty := ((y.to(f64) + 0.5 - top) / size_px * f64(SPR_SIZE)).floor(u32).min(SPR_SIZE - 1);
+            c := img.px[ty * SPR_SIZE + tx];
+            if c >> 24 is 0 { continue }
+            f.px[i] = if b.look is 1 => mix(c, 0xffffffff, 0.6) else shade(c, k);
+            f.depth[i] = b.depth
+        }
+    }
+}
+
+draw_weapon :: fn(g: ^const Game, a: ^const Assets, f: ^Frame) {
+    p := g.player;
+    if p.health <= 0 { return }
+    which := usize(p.weapon - 1) * 2 + (if p.flash > 0.0 => 1 else 0);
+    img := &a.weapons[which];
+    scale: u32 = 2;
+    sway := (math.sin(p.bob * 0.5) * 6.0).round(i64);
+    lift := (math.cos(p.bob) * 3.0).abs().round(i64) + (if p.cooldown > 0.0 and p.flash <= 0.0 => 4 else 0);
+    x0 := i64(W / 2) - i64(WEAPON_W * scale / 2) + sway;
+    y0 := i64(VIEW_H) - i64(WEAPON_H * scale) + 6 + lift;
+    light := fog(g.level.cell_at(p.x, p.y).light, 1.0).max(0.5);
+    for y in 0..WEAPON_H * scale {
+        sy := y0 + i64(y);
+        if sy < 0 or sy >= i64(VIEW_H) { continue }
+        for x in 0..WEAPON_W * scale {
+            sx := x0 + i64(x);
+            if sx < 0 or sx >= i64(W) { continue }
+            c := img.at(x / scale, y / scale);
+            if c >> 24 is 0 { continue }
+            f.px[sy.to(u32) * W + sx.to(u32)] = if p.flash > 0.0 => c else shade(c, light)
+        }
+    }
+}
+
+/// Red after a wound, gold after a pickup.
+tint :: fn(g: ^const Game, f: ^Frame) {
+    p := g.player;
+    t := if p.health <= 0 => 0.45 else if p.hurt > 0.0 => p.hurt * 1.2 else 0.0;
+    gold := p.glow;
+    if t <= 0.0 and gold <= 0.0 { return }
+    for i in 0..usize(W * VIEW_H) {
+        c := f.px[i];
+        if t > 0.0 { c = mix(c, 0xffc01010, t.min(0.6)) }
+        if gold > 0.0 { c = mix(c, 0xffe0c040, gold) }
+        f.px[i] = c
+    }
+}
+
+draw_status :: fn(g: ^const Game, f: ^Frame) {
+    p := g.player;
+    // A riveted metal bar.
+    for y in VIEW_H..H {
+        for x in 0..W {
+            edge := y is VIEW_H or y is VIEW_H + 1;
+            c := if edge => 0xff8a8f99 else if (x + y * 3) % 7 is 0 => 0xff3a3d44 else 0xff2c2f36;
+            f.px[y * W + x] = c
+        }
+    }
+    buf: [32]u8 = ---;
+    row_y := VIEW_H + 9;
+    label :: fn(x: u32, name: string, value: i32, color: u32) {
+        draw_text(f, x, row_y - 2, name, 0xff9aa0aa, 1);
+        draw_text(f, x, row_y + 6, number(buf[..], value), color, 2)
+    };
+    health_color: u32 = if p.health > 50 => 0xffe8e8e8 else if p.health > 25 => 0xffffc040 else 0xffff4040;
+    label(8, "HEALTH", p.health.max(0), health_color);
+    label(72, "ARMOR", p.armor, 0xff70d070);
+    ammo := if p.weapon is 2 => p.shells else p.cells;
+    label(130, if p.weapon is 2 => "SHELLS" else "CELLS", ammo, 0xff60d0ff);
+    label(194, "KILLS", g.kills.to(i32), 0xffe8e8e8);
+    draw_text(f, 250, row_y - 2, if p.weapon is 2 => "SCATTER" else "PULSE", 0xff9aa0aa, 1);
+    draw_text(f, 250, row_y + 8, "1", if p.weapon is 1 => 0xffffe060 else 0xff606670, 2);
+    draw_text(f, 262, row_y + 8, "2", if not p.has_scatter => 0xff40444c else if p.weapon is 2 => 0xffffe060 else 0xff606670, 2);
+    // A small crosshair.
+    cx := W / 2;
+    cy := VIEW_H / 2;
+    for d in 2..5 {
+        f.px[cy * W + cx + d] = 0xffd0d0d0;
+        f.px[cy * W + cx - d] = 0xffd0d0d0;
+        f.px[(cy + d) * W + cx] = 0xffd0d0d0;
+        f.px[(cy - d) * W + cx] = 0xffd0d0d0
+    }
+}
+
+/// The decimal digits of `n` (at least 0), written into `buf`.
+number :: fn(buf: []u8, n: i32) -> string {
+    v := n.max(0).to(u32);
+    i := buf.len;
+    while true {
+        i -= 1;
+        buf[i] = '0' + (v % 10).to(u8);
+        v /= 10;
+        if v is 0 { break }
+    }
+    buf[i..]
+}
+
+/// Draws `text` with the 3 by 5 font, each dot `scale` pixels square, with a shadow.
+draw_text :: fn(f: ^Frame, x: u32, y: u32, text: string, color: u32, scale: u32) {
+    pen := x;
+    for ch in text {
+        bits := glyph(ch);
+        for r in 0..5 {
+            for c in 0..3 {
+                if bits & (u16(1) << ((4 - r) * 3 + (2 - c)).to(u16)) is 0 { continue }
+                for dy in 0..scale {
+                    for dx in 0..scale {
+                        px := pen + u32(c) * scale + dx;
+                        py := y + u32(r) * scale + dy;
+                        plot(f, px + 1, py + 1, 0xff000000);
+                        plot(f, px, py, color)
+                    }
+                }
+            }
+        }
+        pen += 4 * scale
+    }
+}
+
+plot :: fn(f: ^Frame, x: u32, y: u32, c: u32) {
+    if x < W and y < H { f.px[y * W + x] = c }
+}
+
+text_width :: fn(text: string, scale: u32) -> u32 => (text.len.to(u32) * 4 * scale).max(1) - scale
+
+/// Darkens the frame and writes lines of text in the middle: for titles and pauses.
+draw_card :: fn(f: ^Frame, lines: []const string, colors: []const u32, scales: []const u32) {
+    for i in 0..f.px.len => f.px[i] = shade(f.px[i], 0.3);
+    total: u32 = 0;
+    for s in scales => total += 5 * s + 6;
+    y := (H - total.min(H)) / 2;
+    for i, line in enumerate(lines) {
+        w := text_width(line, scales[i]);
+        draw_text(f, (W - w.min(W)) / 2, y, line, colors[i], scales[i]);
+        y += 5 * scales[i] + 6
+    }
+}
+
+/// A map seen from above, drawn over the view.
+draw_automap :: fn(g: ^const Game, f: ^Frame) {
+    lv := &g.level;
+    cell_px: u32 = 4;
+    p := g.player;
+    ox := i64(W / 2) - (p.x * f64(cell_px)).round(i64);
+    oy := i64(VIEW_H / 2) - (p.y * f64(cell_px)).round(i64);
+    for i in 0..usize(W * VIEW_H) => f.px[i] = shade(f.px[i], 0.25);
+    for cy in 0..lv.h {
+        for cx in 0..lv.w {
+            c := lv.cell(i64(cx), i64(cy));
+            color: u32 = if c.solid is not 0 {
+                // Only walls next to open ground.
+                open := false;
+                for d in [_](i64, i64)((1, 0), (-1, 0), (0, 1), (0, -1)) {
+                    if lv.cell(i64(cx) + d.0, i64(cy) + d.1).solid is 0 { open = true }
+                }
+                if not open { continue }
+                if c.exit is not 0 => 0xff40ff40 else 0xffb0b0b0
+            } else if c.door is not 0 => 0xffe0c040
+                else if c.acid is not 0 => 0xff207020
+                else continue;
+            for dy in 0..cell_px {
+                for dx in 0..cell_px {
+                    sx := ox + i64(cx * cell_px + dx);
+                    sy := oy + i64(cy * cell_px + dy);
+                    if sx >= 0 and sy >= 0 and sx < i64(W) and sy < i64(VIEW_H) { f.px[sy.to(u32) * W + sx.to(u32)] = color }
+                }
+            }
+        }
+    }
+    // The player, and which way they face.
+    px := i64(W / 2);
+    py := i64(VIEW_H / 2);
+    for t in 0..7 {
+        sx := px + (math.cos(p.angle) * t.to(f64)).round(i64);
+        sy := py + (math.sin(p.angle) * t.to(f64)).round(i64);
+        f.px[sy.to(u32) * W + sx.to(u32)] = 0xffff5050
+    }
+}

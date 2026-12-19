@@ -1,0 +1,683 @@
+// Every picture in the game is drawn here, by code, when the game starts: wall and floor
+// textures, the sky, creatures, items, weapons and the font.
+
+math :: import "std/math"
+
+/// An image of `0xAARRGGBB` pixels; alpha 0 is transparent.
+Image :: struct {
+    w: u32,
+    h: u32,
+    px: []u32,
+}
+
+new_image :: fn(w: u32, h: u32) -> Image needs Alloc {
+    px := make(u32, usize(w) * usize(h));
+    px.fill(0);
+    Image(w: w, h: h, px: px)
+}
+
+free_image :: fn(img: ^Image) needs Alloc => free(img.px)
+
+put :: fn(img: ^Image, x: i32, y: i32, c: u32) {
+    if x < 0 or y < 0 or x >= img.w.to(i32) or y >= img.h.to(i32) { return }
+    img.px[y.to(u32) * img.w + x.to(u32)] = c
+}
+
+at :: fn(img: ^const Image, x: u32, y: u32) -> u32 => img.px[y * img.w + x]
+
+fill_rect :: fn(img: ^Image, x0: i32, y0: i32, w: i32, h: i32, c: u32) {
+    for y in y0..y0 + h {
+        for x in x0..x0 + w => img.put(x, y, c)
+    }
+}
+
+/// An ellipse centred on `cx, cy` with radii `rx, ry`, coloured by `paint` (given the
+/// position relative to the centre, from -1 to 1 on each axis).
+fill_ellipse :: fn(img: ^Image, cx: f64, cy: f64, rx: f64, ry: f64, paint: fn(u: f64, v: f64) -> u32) {
+    y0 := (cy - ry).floor(i32);
+    y1 := (cy + ry).ceil(i32);
+    x0 := (cx - rx).floor(i32);
+    x1 := (cx + rx).ceil(i32);
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            u := (f64(x) + 0.5 - cx) / rx;
+            v := (f64(y) + 0.5 - cy) / ry;
+            if u * u + v * v <= 1.0 { img.put(x, y, paint(u, v)) }
+        }
+    }
+}
+
+/// A deterministic pseudo-random generator (xorshift64*).
+Rng :: struct {
+    s: u64,
+}
+
+next :: fn(r: ^Rng) -> u64 {
+    r.s ~= r.s >> 12;
+    r.s ~= r.s <<% 25;
+    r.s ~= r.s >> 27;
+    r.s *% 0x2545f4914f6cdd1d
+}
+
+/// A float in [0, 1).
+unit :: fn(r: ^Rng) -> f64 => (r.next() >> 11).to(f64) / 9007199254740992.0
+
+/// An integer in [0, n).
+below :: fn(r: ^Rng, n: u32) -> u32 => (r.next() % u64(n)).to(u32)
+
+rgb :: fn(r: f64, g: f64, b: f64) -> u32 {
+    ri := u32(clamp_byte(r));
+    gi := u32(clamp_byte(g));
+    bi := u32(clamp_byte(b));
+    0xff000000 | ri << 16 | gi << 8 | bi
+}
+
+clamp_byte :: fn(v: f64) -> u8 => v.max(0.0).min(255.0).round(u8)
+
+/// The colour `c` with its red, green and blue scaled by `f` (from 0 to 2).
+shade :: fn(c: u32, f: f64) -> u32 {
+    k := (f.max(0.0).min(2.0) * 256.0).floor(u32);
+    r := ((((c >> 16) & 0xff) * k) >> 8).min(255);
+    g := ((((c >> 8) & 0xff) * k) >> 8).min(255);
+    b := (((c & 0xff) * k) >> 8).min(255);
+    (c & 0xff000000) | r << 16 | g << 8 | b
+}
+
+/// Mixes `a` towards `b` by `t` (0 gives `a`).
+mix :: fn(a: u32, b: u32, t: f64) -> u32 {
+    s := 1.0 - t;
+    ch :: fn(x: u32, y: u32, sh: u32, s0: f64, t0: f64) -> f64 => f64((x >> sh) & 0xff) * s0 + f64((y >> sh) & 0xff) * t0;
+    rgb(ch(a, b, 16, s, t), ch(a, b, 8, s, t), ch(a, b, 0, s, t))
+}
+
+// Tileable value noise: a lattice of `period` by `period` random values, smoothly blended.
+Noise :: struct {
+    period: u32,
+    v: []f64,
+}
+
+new_noise :: fn(rng: ^Rng, period: u32) -> Noise needs Alloc {
+    v := make(f64, usize(period * period));
+    for i in 0..v.len { v[i] = rng.unit() }
+    Noise(period: period, v: v)
+}
+
+free_noise :: fn(n: ^Noise) needs Alloc => free(n.v)
+
+/// The noise at `x, y`, where 1 is the whole lattice (so it repeats every 1 on each axis).
+sample :: fn(n: ^const Noise, x: f64, y: f64) -> f64 {
+    p := f64(n.period);
+    fx := x * p;
+    fy := y * p;
+    ix := fx.floor(i64);
+    iy := fy.floor(i64);
+    tx := smooth(fx - ix.to(f64));
+    ty := smooth(fy - iy.to(f64));
+    m := i64(n.period);
+    x0 := u32(math.mod_floor(ix, m).to(u32));
+    y0 := u32(math.mod_floor(iy, m).to(u32));
+    x1 := (x0 + 1) % n.period;
+    y1 := (y0 + 1) % n.period;
+    a := n.v[y0 * n.period + x0];
+    b := n.v[y0 * n.period + x1];
+    c := n.v[y1 * n.period + x0];
+    d := n.v[y1 * n.period + x1];
+    (a + (b - a) * tx) * (1.0 - ty) + (c + (d - c) * tx) * ty
+}
+
+smooth :: fn(t: f64) -> f64 => t * t * (3.0 - 2.0 * t)
+
+/// Fractal noise in [0, 1): four octaves, from a lattice of 4 up to 32.
+Fbm :: struct {
+    octaves: [4]Noise,
+}
+
+new_fbm :: fn(rng: ^Rng) -> Fbm needs Alloc =>
+    Fbm(octaves: [_]Noise(new_noise(rng, 4), new_noise(rng, 8), new_noise(rng, 16), new_noise(rng, 32)))
+
+free_fbm :: fn(f: ^Fbm) needs Alloc {
+    for i in 0..4 => free_noise(&f.octaves[i])
+}
+
+fbm :: fn(f: ^const Fbm, x: f64, y: f64) -> f64 {
+    total := 0.0;
+    amp := 0.5;
+    for i in 0..4 {
+        total += f.octaves[i].sample(x, y) * amp;
+        amp *= 0.5
+    }
+    total / 0.9375
+}
+
+// Texture numbers.
+TEX_BRICK: u8 : 0
+TEX_STONE: u8 : 1
+TEX_METAL: u8 : 2
+TEX_TECH: u8 : 3
+TEX_DOOR: u8 : 4
+TEX_SWITCH: u8 : 5
+TEX_TILE: u8 : 6
+TEX_DIRT: u8 : 7
+TEX_CEIL: u8 : 8
+TEX_ACID: u8 : 9
+TEX_GRATE: u8 : 10
+TEX_SWITCH_ON: u8 : 11
+TEX_WOOD: u8 : 12
+TEX_COUNT: usize : 13
+
+TEX_SIZE: u32 : 64
+
+/// Every wall and floor texture, by texture number.
+make_textures :: fn() -> List(Image) needs Alloc {
+    rng := Rng(s: 0x9e3779b97f4a7c15);
+    f := new_fbm(&rng);
+    defer free_fbm(&f);
+    out := list(Image);
+    for t in 0..TEX_COUNT {
+        img := new_image(TEX_SIZE, TEX_SIZE);
+        for y in 0..TEX_SIZE {
+            for x in 0..TEX_SIZE {
+                img.px[y * TEX_SIZE + x] = texel(t.to(u8), x, y, &f, &rng)
+            }
+        }
+        out.push(img)
+    }
+    out
+}
+
+texel :: fn(t: u8, x: u32, y: u32, f: ^const Fbm, rng: ^Rng) -> u32 {
+    u := f64(x) / 64.0;
+    v := f64(y) / 64.0;
+    n := f.fbm(u, v);
+    grain := rng.unit();
+    match t {
+        0 => {
+            // Bricks 32 wide and 16 high, every other row offset by half a brick.
+            row := y / 16;
+            bx := (x + (if row % 2 is 0 => 0 else 16)) % 32;
+            by := y % 16;
+            if bx is 0 or by is 0 => rgb(70.0 + 30.0 * n, 66.0 + 30.0 * n, 60.0 + 25.0 * n)
+                else {
+                tone := f.fbm(u + f64(row) * 0.37, v * 0.5) * 0.6 + 0.4;
+                edge := if bx is 1 or by is 1 => 1.25 else if bx is 31 or by is 15 => 0.7 else 1.0;
+                k := (tone * 0.75 + grain * 0.25) * edge;
+                rgb(150.0 * k, 72.0 * k, 52.0 * k)
+            }
+        },
+        1 => {
+            // Big grey blocks, every other row offset, each its own shade.
+            row := y / 32;
+            bx := (x + (if row % 2 is 0 => 0 else 16)) % 32;
+            by := y % 32;
+            block := (x + (if row % 2 is 0 => 0 else 16)) / 32;
+            tone := 0.75 + 0.35 * f.octaves[0].sample(f64(block) * 0.37 + f64(row) * 0.21, 0.5);
+            k := tone * (0.7 + 0.3 * n) * (0.92 + 0.08 * grain);
+            if bx is 0 or by is 0 => rgb(46.0, 44.0, 40.0)
+                else if bx is 1 or by is 1 => rgb(150.0 * k, 146.0 * k, 134.0 * k)
+                else if bx is 31 or by is 31 => rgb(70.0 * k, 68.0 * k, 62.0 * k)
+                else rgb(118.0 * k, 114.0 * k, 104.0 * k)
+        },
+        2 => {
+            // Blue-grey panels with bevelled edges and rivets.
+            px := x % 32;
+            py := y % 32;
+            k := 0.75 + 0.2 * n + 0.05 * grain;
+            base := rgb(92.0 * k, 104.0 * k, 120.0 * k);
+            if px is 0 or py is 0 => shade(base, 1.35)
+                else if px is 31 or py is 31 => shade(base, 0.45)
+                else if (px is 4 or px is 27) and (py is 4 or py is 27) => rgb(200.0, 200.0, 190.0)
+                else base
+        },
+        3 => {
+            // Dark machinery with glowing strips.
+            k := 0.6 + 0.3 * n + 0.1 * grain;
+            if (y >= 28 and y < 36) and x % 16 > 1 {
+                glow := 0.8 + 0.2 * grain;
+                rgb(40.0 * glow, 220.0 * glow, 210.0 * glow)
+            } else if x % 16 is 0 => rgb(20.0, 22.0, 26.0)
+                else rgb(46.0 * k, 52.0 * k, 58.0 * k)
+        },
+        4 => {
+            // A heavy door: steel with a hazard stripe along the bottom.
+            k := 0.7 + 0.2 * n + 0.1 * grain;
+            if y >= 54 {
+                stripe := ((x + y) / 6) % 2 is 0;
+                if stripe => rgb(220.0 * k, 180.0 * k, 30.0 * k) else rgb(30.0 * k, 30.0 * k, 30.0 * k)
+            } else if x is 31 or x is 32 => rgb(30.0, 30.0, 34.0)
+                else if y % 18 is 0 => rgb(70.0 * k, 72.0 * k, 80.0 * k)
+                else rgb(118.0 * k, 120.0 * k, 128.0 * k)
+        },
+        5 => switch_texel(x, y, n, grain, rgb(220.0, 40.0, 30.0)),
+        11 => switch_texel(x, y, n, grain, rgb(40.0, 230.0, 60.0)),
+        6 => {
+            // Worn floor tiles.
+            k := 0.6 + 0.3 * n + 0.1 * grain;
+            if x % 32 is 0 or y % 32 is 0 => rgb(40.0, 40.0, 40.0)
+                else if ((x / 32) + (y / 32)) % 2 is 0 => rgb(120.0 * k, 116.0 * k, 104.0 * k)
+                else rgb(96.0 * k, 92.0 * k, 84.0 * k)
+        },
+        7 => {
+            k := 0.5 + 0.4 * n + 0.1 * grain;
+            pebble := if grain > 0.97 => 1.4 else 1.0;
+            rgb(110.0 * k * pebble, 84.0 * k * pebble, 56.0 * k * pebble)
+        },
+        8 => {
+            // Ceiling panels, one light in four.
+            px := x % 32;
+            py := y % 32;
+            k := 0.7 + 0.2 * n + 0.1 * grain;
+            if x >= 10 and x < 22 and y >= 10 and y < 22 => rgb(250.0, 240.0, 200.0)
+                else if px is 0 or py is 0 => rgb(34.0, 34.0, 36.0)
+                else rgb(84.0 * k, 84.0 * k, 88.0 * k)
+        },
+        9 => {
+            // Glowing acid; the renderer slides it along.
+            k := 0.5 + 0.5 * n;
+            bubble := if grain > 0.985 => 1.5 else 1.0;
+            rgb(60.0 * k * bubble, 230.0 * k * bubble, 50.0 * k * bubble)
+        },
+        10 => {
+            // A metal grate over darkness.
+            if x % 8 < 2 or y % 8 < 2 {
+                k := 0.7 + 0.3 * n;
+                rgb(90.0 * k, 90.0 * k, 96.0 * k)
+            } else rgb(12.0, 12.0, 14.0)
+        },
+        12 => {
+            // Planks.
+            plank := x / 16;
+            k := 0.55 + 0.25 * f.fbm(u * 0.25 + f64(plank) * 0.3, v * 4.0) + 0.2 * grain;
+            if x % 16 is 0 => rgb(40.0, 26.0, 16.0) else rgb(140.0 * k, 96.0 * k, 58.0 * k)
+        },
+        _ => rgb(255.0, 0.0, 255.0),
+    }
+}
+
+switch_texel :: fn(x: u32, y: u32, n: f64, grain: f64, lamp: u32) -> u32 {
+    k := 0.7 + 0.2 * n + 0.1 * grain;
+    if x >= 20 and x < 44 and y >= 18 and y < 46 {
+        if x >= 26 and x < 38 and y >= 24 and y < 40 => lamp
+            else rgb(40.0, 40.0, 44.0)
+    } else rgb(92.0 * k, 104.0 * k, 120.0 * k)
+}
+
+SKY_W: u32 : 1024
+SKY_H: u32 : 128
+
+/// A dusk sky with stars and a ridge of mountains, wrapping around once.
+make_sky :: fn() -> Image needs Alloc {
+    rng := Rng(s: 0x1234567);
+    f := new_fbm(&rng);
+    defer free_fbm(&f);
+    img := new_image(SKY_W, SKY_H);
+    for x in 0..SKY_W {
+        u := f64(x) / f64(SKY_W);
+        ridge := 78.0 + 30.0 * f.fbm(u, 0.1) + 8.0 * f.fbm(u * 4.0, 0.7);
+        for y in 0..SKY_H {
+            t := f64(y) / f64(SKY_H);
+            c := if f64(y) > ridge {
+                k := 0.12 + 0.1 * f.fbm(u * 8.0, t * 2.0);
+                rgb(70.0 * k, 50.0 * k, 60.0 * k)
+            } else {
+                base := mix(rgb(14.0, 12.0, 40.0), rgb(190.0, 80.0, 60.0), t * t * 1.4);
+                cloud := f.fbm(u * 3.0, t * 1.5);
+                lit := if cloud > 0.6 => mix(base, rgb(120.0, 60.0, 80.0), (cloud - 0.6) * 1.5) else base;
+                if t < 0.5 and rng.unit() > 0.996 => rgb(255.0, 250.0, 230.0) else lit
+            };
+            img.px[y * SKY_W + x] = c
+        }
+    }
+    img
+}
+
+// Sprite numbers.
+SPR_HUSK: usize : 0          // 4 poses each: walk, walk, attack, dead
+SPR_GUNNER: usize : 4
+SPR_BRUTE: usize : 8
+SPR_MEDKIT: usize : 12
+SPR_CELLS: usize : 13
+SPR_SHELLS: usize : 14
+SPR_ARMOR: usize : 15
+SPR_SCATTERGUN: usize : 16
+SPR_LAMP: usize : 17
+SPR_PILLAR: usize : 18
+SPR_BOLT: usize : 19
+SPR_BARREL: usize : 20
+SPR_SPARK: usize : 21
+SPR_COUNT: usize : 22
+
+SPR_SIZE: u32 : 64
+
+/// Every sprite, by sprite number. Creatures face the viewer.
+make_sprites :: fn() -> List(Image) needs Alloc {
+    out := list(Image);
+    for kind in 0..3 {
+        for pose in 0..4 => out.push(creature(kind.to(u32), pose.to(u32)))
+    }
+    out.push(medkit());
+    out.push(cells());
+    out.push(shells());
+    out.push(armor());
+    out.push(scattergun_item());
+    out.push(lamp());
+    out.push(pillar());
+    out.push(bolt());
+    out.push(barrel());
+    out.push(spark());
+    out
+}
+
+/// An ellipse of `base`, lit from the upper left.
+fill_ball :: fn(img: ^Image, cx: f64, cy: f64, rx: f64, ry: f64, base: u32) {
+    img.fill_ellipse(cx, cy, rx, ry, fn(u: f64, v: f64) -> u32 => shade(base, 1.15 - 0.45 * (u + v + 1.0) * 0.5))
+}
+
+// The three creatures share a body plan: legs, a torso, arms and a head, sized and coloured
+// per kind. Pose 0 and 1 swing the legs, 2 raises the arms to attack, 3 lies dead.
+creature :: fn(kind: u32, pose: u32) -> Image needs Alloc {
+    img := new_image(SPR_SIZE, SPR_SIZE);
+    skin := match kind {
+        0 => rgb(150.0, 160.0, 120.0),
+        1 => rgb(60.0, 80.0, 130.0),
+        _ => rgb(150.0, 50.0, 40.0),
+    };
+    dark := shade(skin, 0.55);
+    eye := match kind {
+        0 => rgb(255.0, 230.0, 60.0),
+        1 => rgb(80.0, 240.0, 255.0),
+        _ => rgb(255.0, 120.0, 20.0),
+    };
+    wide := if kind is 2 => 1.35 else 1.0;
+    if pose is 3 {
+        // A heap on the floor.
+        img.fill_ellipse(32.0, 56.0, 22.0 * wide, 7.0, fn(u: f64, v: f64) -> u32 => shade(skin, 0.8 - 0.3 * v));
+        img.fill_ellipse(26.0, 57.0, 6.0, 3.0, fn(u: f64, v: f64) -> u32 => rgb(110.0, 10.0, 10.0));
+        img.fill_ellipse(42.0, 55.0, 4.0, 2.0, fn(u: f64, v: f64) -> u32 => rgb(90.0, 8.0, 8.0));
+        return img
+    }
+    // One leg lifts while the other plants, turn about.
+    lift_l := if pose is 0 => 3 else 0;
+    lift_r := if pose is 1 => 3 else 0;
+    rx := 11.0 * wide;
+    lw := (5.0 * wide).round(i32);
+    gap := (2.0 * wide).round(i32);
+    img.fill_rect(32 - gap - lw, 40, lw, 23 - lift_l, dark);
+    img.fill_rect(32 + gap, 40, lw, 23 - lift_r, dark);
+    img.fill_rect(32 - gap - lw - 1, 61 - lift_l, lw + 2, 3, shade(dark, 0.6));
+    img.fill_rect(32 + gap - 1, 61 - lift_r, lw + 2, 3, shade(dark, 0.6));
+    // Torso.
+    img.fill_ball(32.0, 31.0, rx, 13.0, skin);
+    if kind is 0 {
+        for i in 0..3 => img.fill_rect(27, 26 + i * 4, 10, 1, shade(skin, 0.6))
+    }
+    if kind is 1 {
+        img.fill_ball(32.0 - rx + 2.0, 21.0, 5.0, 4.0, rgb(90.0, 100.0, 120.0));
+        img.fill_ball(32.0 + rx - 2.0, 21.0, 5.0, 4.0, rgb(90.0, 100.0, 120.0));
+        img.fill_rect(29, 28, 6, 10, rgb(40.0, 50.0, 80.0))
+    }
+    if kind is 2 {
+        img.fill_ball(32.0, 35.0, rx * 0.55, 7.0, shade(skin, 1.3))
+    }
+    // Arms hang from the shoulders, or reach forward to attack.
+    aw := (4.0 * wide).round(i32);
+    ax := (rx * 0.9).round(i32);
+    if pose is 2 {
+        img.fill_rect(32 - ax - aw / 2, 14, aw, 12, skin);
+        img.fill_rect(32 + ax - aw / 2, 14, aw, 12, skin);
+        flash := match kind {
+            1 => rgb(120.0, 250.0, 255.0),
+            2 => rgb(255.0, 160.0, 40.0),
+            _ => rgb(255.0, 255.0, 255.0),
+        };
+        if kind is 0 {
+            // Claws.
+            for i in 0..3 {
+                img.fill_rect(32 - ax - 2 + i * 2, 10, 1, 4, flash);
+                img.fill_rect(32 + ax - 2 + i * 2, 10, 1, 4, flash)
+            }
+        } else {
+            img.fill_ellipse(f64(32 - ax), 13.0, 4.5, 4.5, fn(u: f64, v: f64) -> u32 => flash);
+            img.fill_ellipse(f64(32 + ax), 13.0, 4.5, 4.5, fn(u: f64, v: f64) -> u32 => flash)
+        }
+    } else {
+        img.fill_rect(32 - ax - aw / 2, 22, aw, 18, dark);
+        img.fill_rect(32 + ax - aw / 2, 22, aw, 18, dark)
+    }
+    if kind is 1 and pose is not 2 {
+        // The gunner's arm cannon.
+        img.fill_rect(32 + ax - aw / 2 - 1, 36, aw + 2, 7, rgb(50.0, 50.0, 56.0));
+        img.fill_rect(32 + ax - 1, 42, 2, 2, rgb(80.0, 240.0, 255.0))
+    }
+    // Head.
+    hy := 31.0 - 13.0 - (if kind is 2 => 3.0 else 5.0);
+    img.fill_ball(32.0, hy, 6.5 * wide.min(1.15), 6.5, skin);
+    if kind is 2 {
+        img.fill_rect(23, hy.round(i32) - 10, 3, 7, rgb(230.0, 220.0, 200.0));
+        img.fill_rect(38, hy.round(i32) - 10, 3, 7, rgb(230.0, 220.0, 200.0))
+    }
+    if kind is 1 {
+        img.fill_rect(27, hy.round(i32) - 2, 10, 3, eye)
+    } else {
+        img.fill_rect(28, hy.round(i32) - 1, 3, 2, eye);
+        img.fill_rect(33, hy.round(i32) - 1, 3, 2, eye)
+    }
+    img
+}
+
+medkit :: fn() -> Image needs Alloc {
+    img := new_image(SPR_SIZE, SPR_SIZE);
+    img.fill_rect(18, 44, 28, 20, rgb(220.0, 220.0, 215.0));
+    img.fill_rect(18, 44, 28, 2, rgb(250.0, 250.0, 250.0));
+    img.fill_rect(29, 47, 6, 14, rgb(210.0, 30.0, 30.0));
+    img.fill_rect(25, 51, 14, 6, rgb(210.0, 30.0, 30.0));
+    img
+}
+
+cells :: fn() -> Image needs Alloc {
+    img := new_image(SPR_SIZE, SPR_SIZE);
+    img.fill_rect(22, 48, 20, 16, rgb(70.0, 70.0, 80.0));
+    img.fill_rect(25, 51, 14, 10, rgb(60.0, 200.0, 255.0));
+    img.fill_rect(25, 51, 14, 2, rgb(200.0, 250.0, 255.0));
+    img
+}
+
+shells :: fn() -> Image needs Alloc {
+    img := new_image(SPR_SIZE, SPR_SIZE);
+    for i in 0..4 {
+        x := 21 + i * 6;
+        img.fill_rect(x, 50, 4, 14, rgb(190.0, 30.0, 30.0));
+        img.fill_rect(x, 60, 4, 4, rgb(210.0, 170.0, 60.0))
+    }
+    img
+}
+
+armor :: fn() -> Image needs Alloc {
+    img := new_image(SPR_SIZE, SPR_SIZE);
+    green := rgb(50.0, 160.0, 70.0);
+    img.fill_ball(32.0, 52.0, 14.0, 12.0, green);
+    img.fill_rect(27, 40, 10, 6, rgb(0.0, 0.0, 0.0) & 0);   // the neck hole stays clear
+    img.fill_rect(24, 48, 16, 3, rgb(30.0, 90.0, 40.0));
+    img
+}
+
+scattergun_item :: fn() -> Image needs Alloc {
+    img := new_image(SPR_SIZE, SPR_SIZE);
+    img.fill_rect(8, 54, 40, 3, rgb(60.0, 60.0, 66.0));
+    img.fill_rect(8, 57, 40, 3, rgb(44.0, 44.0, 50.0));
+    img.fill_rect(42, 54, 16, 8, rgb(110.0, 70.0, 40.0));
+    img
+}
+
+lamp :: fn() -> Image needs Alloc {
+    img := new_image(SPR_SIZE, SPR_SIZE);
+    img.fill_rect(30, 12, 4, 52, rgb(60.0, 60.0, 64.0));
+    img.fill_rect(24, 60, 16, 4, rgb(50.0, 50.0, 54.0));
+    img.fill_ellipse(32.0, 9.0, 7.0, 7.0, fn(u: f64, v: f64) -> u32 => mix(rgb(255.0, 255.0, 220.0), rgb(255.0, 190.0, 80.0), (u * u + v * v)));
+    img
+}
+
+pillar :: fn() -> Image needs Alloc {
+    img := new_image(SPR_SIZE, SPR_SIZE);
+    for x in 20..44 {
+        t := f64(x - 20) / 24.0;
+        k := 0.45 + 0.6 * (1.0 - (t - 0.35).abs() * 1.6).max(0.0);
+        for y in 0..64 {
+            ring := if y % 16 < 2 => 0.7 else 1.0;
+            img.put(x, y, rgb(140.0 * k * ring, 134.0 * k * ring, 120.0 * k * ring))
+        }
+    }
+    img
+}
+
+bolt :: fn() -> Image needs Alloc {
+    img := new_image(SPR_SIZE, SPR_SIZE);
+    img.fill_ellipse(32.0, 32.0, 12.0, 12.0, fn(u: f64, v: f64) -> u32 => mix(rgb(255.0, 255.0, 200.0), rgb(255.0, 90.0, 10.0), (u * u + v * v).sqrt()));
+    img
+}
+
+barrel :: fn() -> Image needs Alloc {
+    img := new_image(SPR_SIZE, SPR_SIZE);
+    for x in 20..44 {
+        t := f64(x - 20) / 24.0;
+        k := 0.4 + 0.7 * (1.0 - (t - 0.4).abs() * 1.7).max(0.0);
+        for y in 30..64 {
+            band := if y is 34 or y is 58 => 0.6 else 1.0;
+            img.put(x, y, rgb(70.0 * k * band, 110.0 * k * band, 60.0 * k * band))
+        }
+    }
+    img.fill_ellipse(32.0, 31.0, 12.0, 3.0, fn(u: f64, v: f64) -> u32 => rgb(80.0, 230.0, 60.0));
+    img
+}
+
+spark :: fn() -> Image needs Alloc {
+    img := new_image(SPR_SIZE, SPR_SIZE);
+    img.fill_ellipse(32.0, 32.0, 9.0, 9.0, fn(u: f64, v: f64) -> u32 => mix(rgb(255.0, 255.0, 255.0), rgb(255.0, 200.0, 60.0), (u * u + v * v).sqrt()));
+    img
+}
+
+// The weapons as the player holds them, 96 by 64, with a muzzle flash in the second image.
+WEAPON_W: u32 : 96
+WEAPON_H: u32 : 64
+
+make_weapons :: fn() -> List(Image) needs Alloc {
+    out := list(Image);
+    for w in 0..2 {
+        for firing in 0..2 => out.push(weapon(w, firing is 1))
+    }
+    out
+}
+
+weapon :: fn(which: i32, firing: bool) -> Image needs Alloc {
+    img := new_image(WEAPON_W, WEAPON_H);
+    skin := rgb(196.0, 146.0, 112.0);
+    sleeve := rgb(52.0, 66.0, 48.0);
+    metal := rgb(70.0, 76.0, 88.0);
+    if which is 0 {
+        // The pulse pistol, held in the right hand.
+        if firing {
+            img.fill_ellipse(48.0, 12.0, 13.0, 11.0, fn(u: f64, v: f64) -> u32 => mix(rgb(230.0, 255.0, 255.0), rgb(40.0, 190.0, 255.0), (u * u + v * v).sqrt()))
+        }
+        for y in 20..46 {
+            half := 6 + (y - 20) / 6;
+            for x in 48 - half..48 + half {
+                t := f64(x - (48 - half)) / f64(2 * half);
+                k := if t < 0.2 => 1.35 else if t > 0.8 => 0.6 else 1.0 - (t - 0.5) * 0.4;
+                img.put(x, y, shade(metal, k))
+            }
+        }
+        img.fill_rect(44, 17, 8, 4, rgb(40.0, 44.0, 52.0));
+        img.fill_rect(45, 18, 6, 2, if firing => rgb(220.0, 255.0, 255.0) else rgb(60.0, 210.0, 255.0));
+        for y in [_]i32(26, 31, 36) {
+            img.fill_rect(42, y, 2, 2, rgb(60.0, 210.0, 255.0));
+            img.fill_rect(53, y, 2, 2, rgb(60.0, 210.0, 255.0))
+        }
+        img.fill_ball(49.0, 50.0, 13.0, 10.0, skin);
+        for i in 0..3 => img.fill_rect(40, 46 + i * 4, 14, 1, shade(skin, 0.7));
+        img.fill_rect(38, 56, 24, 8, sleeve)
+    } else {
+        // The scattergun: two barrels over a wooden grip, held in both hands.
+        if firing {
+            img.fill_ellipse(48.0, 12.0, 24.0, 14.0, fn(u: f64, v: f64) -> u32 => mix(rgb(255.0, 255.0, 215.0), rgb(255.0, 140.0, 20.0), (u * u + v * v).sqrt()))
+        }
+        for b in [_]i32(38, 50) {
+            for y in 14..44 {
+                for x in b..b + 10 {
+                    t := f64(x - b) / 10.0;
+                    k := if t < 0.25 => 1.4 else if t > 0.75 => 0.55 else 1.0;
+                    img.put(x, y, shade(metal, k))
+                }
+            }
+            img.fill_ellipse(f64(b) + 5.0, 14.0, 4.0, 2.0, fn(u: f64, v: f64) -> u32 => rgb(14.0, 14.0, 16.0))
+        }
+        for y in 36..50 {
+            for x in 34..64 {
+                grain := if (x + y / 3) % 5 is 0 => 0.8 else 1.0;
+                img.put(x, y, shade(rgb(124.0, 80.0, 46.0), grain * (if y < 39 => 1.25 else 1.0)))
+            }
+        }
+        img.fill_ball(36.0, 46.0, 10.0, 8.0, skin);
+        img.fill_ball(60.0, 54.0, 12.0, 9.0, skin);
+        img.fill_rect(22, 52, 18, 12, sleeve);
+        img.fill_rect(54, 58, 22, 6, sleeve)
+    }
+    img
+}
+
+/// The 3 by 5 glyph of `ch`: 15 bits, rows from the top, the left column in the high bit.
+glyph :: fn(ch: u8) -> u16 {
+    c := if ch >= 'a' and ch <= 'z' => ch - 32 else ch;
+    match c {
+        '0' => 0x7b6f,
+        '1' => 0x2c97,
+        '2' => 0x73e7,
+        '3' => 0x73cf,
+        '4' => 0x5bc9,
+        '5' => 0x79cf,
+        '6' => 0x79ef,
+        '7' => 0x7292,
+        '8' => 0x7bef,
+        '9' => 0x7bcf,
+        'A' => 0x2bed,
+        'B' => 0x6bae,
+        'C' => 0x3923,
+        'D' => 0x6b6e,
+        'E' => 0x79a7,
+        'F' => 0x79a4,
+        'G' => 0x396b,
+        'H' => 0x5bed,
+        'I' => 0x7497,
+        'J' => 0x126a,
+        'K' => 0x5bad,
+        'L' => 0x4927,
+        'M' => 0x5fed,
+        'N' => 0x6b6d,
+        'O' => 0x2b6a,
+        'P' => 0x6ba4,
+        'Q' => 0x2b73,
+        'R' => 0x6bad,
+        'S' => 0x388e,
+        'T' => 0x7492,
+        'U' => 0x5b6f,
+        'V' => 0x5b6a,
+        'W' => 0x5bfd,
+        'X' => 0x5aad,
+        'Y' => 0x5a92,
+        'Z' => 0x72a7,
+        '!' => 0x2482,
+        '.' => 0x0002,
+        ',' => 0x0014,
+        ':' => 0x0410,
+        '-' => 0x01c0,
+        '/' => 0x12a4,
+        '%' => 0x52a5,
+        '?' => 0x6282,
+        '\'' => 0x2400,
+        '+' => 0x05d0,
+        '(' => 0x1491,
+        ')' => 0x4494,
+        '>' => 0x4454,
+        '<' => 0x1511,
+        '=' => 0x0e38,
+        _ => 0,
+    }
+}
