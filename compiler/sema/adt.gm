@@ -361,6 +361,8 @@ union_kind :: fn(s: ^Sema, module: usize, id: u32, u: ^const ast.UnionLit, attrs
     variants := list(VariantDef);
     spans := list(source.Span);
     next := bigint.zero();
+    // Reported once for the enum, at its first explicit tag value.
+    untyped_tag_reported := false;
     members := list(ast.UnionMember);
     s.taken_union_members(module, u.members, &members);
     spreads := list(Ty);
@@ -414,7 +416,10 @@ union_kind :: fn(s: ^Sema, module: usize, id: u32, u: ^const ast.UnionLit, attrs
         }
         tag := next;
         if val? := v.value {
-            if explicit_tag is null { s.error(val.span, "explicit tag values need an explicit tag type: `enum u8 { … }`") }
+            if explicit_tag is null and not untyped_tag_reported {
+                s.error(val.span, "explicit tag values need an explicit tag type: `enum u8 { … }`");
+                untyped_tag_reported = true
+            }
             match s.try_untyped(module, val) {
                 .Ok(c) => {
                     if .Int(i) := c {

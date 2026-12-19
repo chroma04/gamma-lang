@@ -3,7 +3,7 @@
 Delete items when finished (`git log` records history). Keep items concrete and actionable.
 
 ## Standing maintenance
-- Keep `CHANGELOG.md` (`## Unreleased` above `0.6.0`) and `docs/primer.md` in sync with
+- Keep `CHANGELOG.md` (start `## Unreleased` above `0.7.0`) and `docs/primer.md` in sync with
   language/stdlib changes.
 - Regenerate `docs/std` after stdlib API changes: `gamma doc lib/std --all -o docs/std`.
 - Diagnostics follow `gamma-spec.md` ch. 23; run `cli/section_citations_name_sections` after
@@ -25,7 +25,7 @@ Delete items when finished (`git log` records history). Keep items concrete and 
   libgcc-less `__divti3` too; runtime defines it weak for any clang 32-bit target); 64-bit
   atomics on Cortex-M need `__atomic_*_8` from the firmware's toolchain; fibers have no Arm/rv32
   context switch (`cgen/gen.gm` refuses them).
-- **Desktop-only / release items (user-owned):** verify `v0.6.0` tag; real Zed extension
+- **Desktop-only / release items (user-owned):** tag `v0.7.0`; real Zed extension
   smoke test; package registry, hosted website, Homebrew, macOS signing, extension
   marketplaces, FreeBSD testing.
 
@@ -47,10 +47,13 @@ doing is shipped. Left, each with the reason it waits:
   cannot already reproduce; the interpreter's single host thread makes it cheap to add there
   first (`interp/threads.gm` already sees every futex wait).
 
+- **Recursion on compile-time value parameters:** `f(N - 1)` in `f`'s body is instantiated
+  for every `N` and `when` may not test `N` (§16.7), so a recursive `const` function never
+  bottoms out (error at the argument that overflows). Waits for a real use; the fix would be
+  a `when` on compile-time value parameters evaluated per instance.
+
 ## Open bugs
-- **`pkg/archive_subdirectories_add_and_bad_archives` fails in the cloud container**, also on
-  untouched `main` (`fetch` accepts the `../../../etc/passwd` symlink archive); likely the
-  host's `tar`/root. Passes in CI.
+(none known)
 
 ## Allowed backend differences
 - `print("{}", bytes)` on `[]u8` writes raw bytes (§21.6.1).

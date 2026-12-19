@@ -56,7 +56,7 @@ testing :: import "./testing"
 thread :: import "std/thread"
 fiber :: import "std/fiber"
 
-VERSION :: "0.6.0"
+VERSION :: "0.7.0"
 
 USAGE_HEAD :: `
 usage: gamma <command> [options] <file>
