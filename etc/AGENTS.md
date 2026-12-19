@@ -3,7 +3,7 @@
 `gamma-etc` is one Gamma package, `etc`, holding general-purpose libraries that are not part
 of Gamma's standard library. Each library is a module directory imported as `etc/<name>`.
 Before writing Gamma, read the language primer: `gamma primer` (or `docs/primer.md` in
-gamma-lang). Gamma uses its 0.6.0 syntax.
+gamma-lang). Gamma uses its 0.7.0 syntax.
 
 ## Commands
 - **Test everything:** `tools/test.sh` (module tests plus doc examples).
