@@ -1,0 +1,49 @@
+name: ASan diagnosis (temporary)
+on:
+  push:
+    branches: [claude/asan-diag]
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ASAN: -fsanitize=address -fno-omit-frame-pointer
+      GAMMA_STD: ${{ github.workspace }}/lib/std
+      GAMMA_RUNTIME: ${{ github.workspace }}/runtime
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        run: |
+          uname -a; cc --version | head -1; gcc --version | head -1; clang --version | head -1
+          ls -l "$(command -v cc)" "$(command -v clang)"; nproc; cat /proc/sys/vm/mmap_rnd_bits || true
+          which gdb perf || true
+      - name: Build gamma from the seed
+        run: bootstrap/build.sh
+      - name: Build the sanitized compiler
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: |
+          CFLAGS="$ASAN -fno-sanitize-address-use-after-scope" LDFLAGS="$ASAN" target/bootstrap/gamma build compiler -o target/asan-gamma
+          ldd target/asan-gamma | grep -i asan || true
+      - name: Time a small interpreted loop
+        env:
+          ASAN_OPTIONS: detect_leaks=0:allocator_may_return_null=1
+        run: |
+          printf 'main :: fn() needs Out { s: u64 = 0; for i in 0..3000000 { s +%%= u64(i) * 3 }; print("{}\\n", s) }\n' > /tmp/small.gm
+          time target/bootstrap/gamma run --backend=interp /tmp/small.gm
+          time target/asan-gamma run --backend=interp /tmp/small.gm
+          time target/asan-gamma check tests/conformance/run/std_big.gm
+      - name: Time and sample std_big
+        env:
+          ASAN_OPTIONS: detect_leaks=0:allocator_may_return_null=1
+        run: |
+          sudo sysctl -w kernel.yama.ptrace_scope=0 || true
+          ( time timeout 1500 target/asan-gamma run --backend=interp tests/conformance/run/std_big.gm > /tmp/out.txt ) 2> /tmp/time.txt &
+          sleep 20
+          for i in 1 2 3 4 5 6 7 8; do
+            p=$(pgrep -n -f 'asan-gamma run' || true)
+            [ -n "$p" ] && sudo gdb -p "$p" -batch -ex 'thread apply all bt 12' 2>/dev/null | grep '^#' | head -24
+            echo "-- sample $i"; sleep 15
+          done
+          wait
+          cat /tmp/time.txt; md5sum /tmp/out.txt; tail -3 /tmp/out.txt
