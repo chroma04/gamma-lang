@@ -162,8 +162,12 @@ jobs:
           GAMMA_RUNTIME: ${{ github.workspace }}/runtime
           # Memory errors only: the compiler does not free all it allocates before it exits.
           ASAN_OPTIONS: detect_leaks=0
+        # Without scope checks: a Gamma function keeps its locals in one frame for the whole
+        # call, and GCC marks that frame live again at every jump target, which in the
+        # interpreter's loop is every instruction (std_big ran 6x slower and timed out).
+        # A frame outliving its call is still caught, as a use after return.
         run: |
-          CFLAGS="$ASAN" LDFLAGS="$ASAN" target/bootstrap/gamma build compiler -o target/asan-gamma
+          CFLAGS="$ASAN -fno-sanitize-address-use-after-scope" LDFLAGS="$ASAN" target/bootstrap/gamma build compiler -o target/asan-gamma
           target/asan-gamma build compiler -o target/asan-built-gamma
           target/asan-built-gamma version
       - name: Conformance tests with the sanitized compiler
