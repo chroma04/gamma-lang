@@ -28,8 +28,10 @@ Current operational traps only. Delete entries once fixed or obsolete.
     they keep passing after a semantic change makes their content wrong (old allocation
     model, named tuples, `try make`). After such a change, `gamma check` copies of them and
     grep the non-"unknown name" errors.
-  - `pkg/archive_subdirectories_add_and_bad_archives` is a known container-environment
-    failure on `main` (symlink-escape archive unpacks cleanly in some containers; CI passes).
+  - `pkg/archive_subdirectories_add_and_bad_archives` fails in the cloud container only:
+    its `tar` is wrapped to unpack a link that leaves the directory as a plain file holding
+    the target, so `gamma fetch` never sees the link (run `tar -xzf` by hand to confirm).
+    Not a Gamma bug; CI passes.
 - **Seed refresh order:** commit `compiler/` + `lib/` + `runtime/` first, run
   `tools/refresh-seed.sh`, then `bootstrap/build.sh` BEFORE `bootstrap/verify.sh` (using an
   old `gamma0` reports every unit as differing). Adding a new intrinsic/feature used by

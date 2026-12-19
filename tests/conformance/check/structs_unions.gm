@@ -17,6 +17,11 @@ Shape :: enum {
 Dir :: enum { N, E, S, W }
 Errno :: enum i32 { Ok = 0, Perm = 1, NoEnt = 2 }
 Bad :: enum { A = 1 }              //~ ERROR explicit tag type
+Bad2 :: enum {
+    A = 1,                          //~ ERROR explicit tag type
+    B = 2,
+    C = 3,
+}
 Node :: struct { value: i32, next: ?^Node }
 Loop :: struct { inner: Loop }      //~ ERROR infinitely large
 

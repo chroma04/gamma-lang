@@ -5,7 +5,8 @@ obsolete entries, and never create new files, numbered logs, or session diaries 
 holds history).
 
 ## Current state
-- **Version:** `0.6.0` prepared on `main` (verify `v0.6.0` tag per `docs/versioning.md`).
+- **Version:** `0.7.0` prepared (`v0.6.0` is tagged; tag `v0.7.0` per `docs/versioning.md`
+  once the release PR merges and the Release workflow's dry run passes).
   Version strings live in: `compiler/gamma.toml`, `compiler/main.gm`, `compiler/lsp/lsp.gm`,
   `editors/` (emacs, zed toml+lock, vscode json+lock+README, tree-sitter json+lock and
   `src/parser.c` `minor_version`), `docs/editors.md`.
@@ -26,7 +27,7 @@ holds history).
 
 ## Immediate priorities
 See `backlog.md` for full list:
-1. Verify `v0.6.0` release tag / open PRs before starting unrelated work.
+1. Verify the `v0.7.0` release tag / open PRs before starting unrelated work.
 2. Tooling & platform items in `backlog.md` (the testing backlog is cleared; keep difftest
    areas and guide checks current per its standing maintenance).
 3. Evidence-gated items (`backlog.md`, each with why it waits) only when real Gamma code

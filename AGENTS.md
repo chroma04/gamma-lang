@@ -11,7 +11,7 @@ the 7-file memory folder).
 a compact reference written specifically for coding agents covering Gamma's non-negotiable
 traps, types, memory, effects, stdlib map, and CLI. Look up full rules on demand:
 `gamma spec 7.6`, `gamma spec --search WORDS`, `gamma doc --brief std/X`, or `docs/guide/`.
-Gamma uses its 0.6.0 syntax: never assume another language's rules or an earlier Gamma's.
+Gamma uses its 0.7.0 syntax: never assume another language's rules or an earlier Gamma's.
 
 ## Commands
 - **Build:** `bootstrap/build.sh` -> `target/bootstrap/gamma` (~1 min from the seed).

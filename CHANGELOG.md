@@ -4,19 +4,34 @@ All notable changes to the Gamma language, its standard library and the `gamma` 
 Versions and what each kind of change means are described in
 [`docs/versioning.md`](docs/versioning.md).
 
-## Unreleased
+## 0.7.0 - 2026-12-19
 
-### Documentation
+This release widens what is known at compile time and makes conversions uniform. Constants
+may keep slices of the arrays they write; compile-time value parameters take simple enums
+and plain `#bits` structs, and arguments computed from a generic body's parameters
+(`Inner(N + 1)`); field defaults may name a generic struct's parameters. A parenthesized
+type converts or constructs, `?E(x)` and `T(e)` replace `E.from_tag` and `.tag()`, and
+`while`, `for` and `with` take `=>` bodies. Four lint rules prefer the short forms, which
+all of Gamma's own code now uses. `gamma` builds firmware for 32-bit Cortex-M and RISC-V
+machines, `gamma check` checks libraries, `--notes` shows the bounds checks left in loops,
+and `--seed=N` makes the interpreter vary thread schedules and short reads reproducibly.
+Generated code is faster (smaller `HashMap` slots, vector masks as bits, `static const`
+data), the interpreter is 1.6–3× faster with threads and fibers, and every release is now
+tested under AddressSanitizer.
 
-- **Operators with `|` show correctly in tables.** The saturating operators and bitwise or
-  in the operator tables of the specification and the guide for Zig programmers broke their
-  rows on the website and on GitHub; they are now written `\|`, and the website's build
-  fails on a `|` inside code in a table row.
-- **The design rationale moved out of the specification** into design documents in
-  [`docs/design/`](docs/design/README.md), organized by topic (syntax, values and memory,
-  numbers and vectors, failure and absence, functions and effects, generics and traits),
-  with the rejected alternatives under the topic they belong to. Appendix C of the
-  specification now lists them, and the website renders them.
+### Breaking
+
+- **`?E(x)` replaces `E.from_tag(x)`.** An integer of any type becomes a simple enum through
+  the conversion to the optional enum, `null` for a value that is not a tag. `gamma fix`
+  rewrites `E.from_tag(x)`.
+- **`T(e)` replaces `e.tag()`.** Every enum, payloads or not, converts to its tag type or a
+  wider integer type, giving its tag. `gamma fix` rewrites `e.tag()`.
+- **`struct`, `enum` and `union` literals in expressions take no postfix operators**, like
+  blocks: write `(struct { … })(…)` and `[2](struct { … })(…)`; the error carries the fix.
+- **The `std/http` server sends `Date`** on every reply, as RFC 9110 requires of a server
+  with a clock, so `handle_connection` and `serve` now need `Clock` (a test's fake clock
+  dates replies deterministically). `http.write_date` formats a time the same way, for
+  fields such as `Last-Modified`; a handler may not add `Date` itself.
 
 ### Language
 
@@ -30,38 +45,30 @@ Versions and what each kind of change means are described in
   parameter or a generic type may be computed from the body's type and value parameters:
   `Inner(N + 1)` in a field type, `sum(N - 1)`, `Scaled(k * 3)` or `Inner(@size_of(T))` in a
   body. Each instantiation evaluates it, and a failure is a compile error there (§16.5).
+- **Simple enums as compile-time values** (§16.5): `const m: Mode`, `Coded(.B)`. The spec
+  now lists the types a compile-time value may have, and a parameter of any other type (a
+  pointer, a slice, `?u8`, a struct with a `string` field) is an error at its declaration
+  instead of "not supported yet" at each use.
 - **Plain `#bits` structs are compile-time values**: `Tagged :: struct(m: Mode)` and
   `fn(const m: Mode)` take one, keyed by its underlying integer (§16.5).
 - **Field defaults may name a generic struct's parameters**: `buf: [N]u8 = [N]u8(..0)`,
   `cap: usize = N`. Such a default is checked once and evaluated at compile time for each
   instance, including instances that a generic body constructs (§5.10, §17.2); before, it
   was a spurious "unknown name" error or reported as not supported.
-- **`?E(x)` replaces `E.from_tag(x)`.** An integer of any type becomes a simple enum through
-  the conversion to the optional enum, `null` for a value that is not a tag. `gamma fix`
-  rewrites `E.from_tag(x)`.
-- **`T(e)` replaces `e.tag()`.** Every enum, payloads or not, converts to its tag type or a
-  wider integer type, giving its tag. `gamma fix` rewrites `e.tag()`.
-- **`=>` bodies for `while`, `for` and `with`**, as for `if`: `while i < n => i *= 2`,
-  `for x in xs => total += x`, `with h => run()`. In a head, `=>` after `or name` begins the
-  body (`while a or b => step()`) rather than a capture.
 - **Conversions take any type and give it as the expected type.** A parenthesized type
   converts or constructs (`(^fn() -> i32)(f)`, `(struct { a: i32 })(a: 1)`,
   `(enum { A, B }).A`), and `Dir(.N)` needs no other context.
+- **`=>` bodies for `while`, `for` and `with`**, as for `if`: `while i < n => i *= 2`,
+  `for x in xs => total += x`, `with h => run()`. In a head, `=>` after `or name` begins the
+  body (`while a or b => step()`) rather than a capture.
 - **Byte slices print as numbers with an integer format kind.** The new kind `d` writes
   integers in decimal, and `d`, `x`, `X`, `o` and `b` on an array or slice of integers apply
   to each element: `{:d}` of a `[]u8` writes `[222, 173, 65, 66]` where `{}` writes the
   bytes themselves, and `{:02x}` writes `[de, ad, 41, 42]`. The spec now states which bytes
   a quoted string escapes (`\xHH` for every byte outside valid UTF-8).
-- **`struct`, `enum` and `union` literals in expressions take no postfix operators**, like
-  blocks: write `(struct { … })(…)` and `[2](struct { … })(…)`; the error carries the fix.
 - **Generic types:** `T :: Pair(i32)` declares a local alias, and a generic type used
   without its arguments (`Opt.None`, `Pair(a: 1, b: 2)`) or applied where a value is expected
   (`x := Opt(f32)`) is reported as such.
-
-- **Simple enums as compile-time values** (§16.5): `const m: Mode`, `Coded(.B)`. The spec
-  now lists the types a compile-time value may have, and a parameter of any other type (a
-  pointer, a slice, `?u8`, a struct with a `string` field) is an error at its declaration
-  instead of "not supported yet" at each use.
 - **A generic type applied to value arguments is reported as a type**, as one applied to
   types is: `x := Buf(10)` says "expected a value, found the type `Buf(10)`" instead of
   suggesting a construction, and `Buf(1, 2)` reports what is wrong with the type's
@@ -72,65 +79,8 @@ Versions and what each kind of change means are described in
   `Clamped(0.1, 1.0)`, where an error used to say "expected `At(Pt(…))`, found `At(Pt(…))`"
   and an `f32` argument showed all the digits of its `f64` value.
 
-### Performance & code generation
-
-- **GCC 16 no longer crashes on a constant that points into the middle of another** (a slice
-  `XS[1..]` of a constant array, read in a function): such a pointer is written in the C
-  static initializer as the address of an element or field (`&xs[1]`, `&xs[0].f2`) instead
-  of `(const uint8_t *)xs + n`, which GCC 16 fails on with an internal compiler error from
-  `-O1` up.
-- **`HashMap` slots keep their state byte after the key**, in padding the key leaves before
-  the value or in the slot's tail padding, so no slot is larger than before and many are
-  smaller: `HashMap(u64, u32)` 24 to 16 bytes, `HashMap(string, u32)` 32 to 24.
-  k-nucleotide runs about 5% faster.
-- **Fast mode (`--mode=fast`)** now compiles generated C at `-O3 -fomit-frame-pointer` and
-  all native modes pass `-fno-math-errno`.
-- **Immutable `static const` data & devirtualization.** Compile-time constants and constant
-  call arguments are emitted as `static const` initializers in topological order, and plain
-  indirect calls skip unnecessary pointer-tag untagging, enabling C compilers to constant-fold
-  and devirtualize vtables (such as `AllocVtable`).
-- **Handler declaration specialization.** Direct calls inside single-handler `with` bodies
-  (including `handler E for T` declarations such as `with &arena`) now specialize in
-  non-Debug builds and elide `gm_unw` checks when no clause can exit.
-- **Direct wrapping arithmetic & vector lowering.** Unchecked integer arithmetic in Fast mode
-  emits direct unsigned wrapping ops; `#simd` `.reduce_sum()` (≤ 16 lanes) and `f32`/`f64`
-  `.sqrt()` unroll directly on vector registers; 16-lane SSSE3 `.swizzle()` uses a
-  2-instruction saturating add + `pshufb`.
-- **Vector masks of 16 lanes or more read as bits on x86.** `first()`, `any()`, `all()` and
-  `count()` gather the mask with one byte movemask per 16 lanes (`pmovmskb`) instead of
-  reading its bytes as words, and a mask fresh from a comparison folds to the comparison and
-  the movemask. Byte search (`index_of` on bytes, `str.find`) is about 3× faster in Fast
-  builds, and `revcomp` from the Benchmarks Game about a fifth faster.
-- **Interpreted calls stay in the machine's loop on fibers and with threads.** Once a
-  program had started a thread or was running on a fiber, every call in the interpreter went
-  the general way, through a native call per Gamma call; such calls now take the fiber's
-  stack budget and count toward the thread's turn in the loop as well. Threaded programs run
-  1.6–3× faster with `--backend=interp` (`binarytrees` 3.1×, `fannkuchredux` 2.1×,
-  `spectralnorm` 1.7×, `mandelbrot` 1.6×).
-- **Float vector arithmetic in the interpreter** works on whole `#simd` vectors of `f32` and
-  `f64` instead of a lane at a time through the general operator: `nbody` 2.7× faster with
-  `--backend=interp`.
-- **Integer to `f64` conversions in the interpreter** (`f64(x)`, `x.to(f64)` on integers of
-  8 to 64 bits) are one instruction of the machine's loop instead of a call of the general
-  conversion: a float loop counting with an integer runs 3.9× faster with `--backend=interp`.
-- **Loading sources finds line starts with the vectorized byte search** and checks for
-  non-ASCII bytes 32 at a time: `gamma check compiler` runs 2% fewer instructions.
-
 ### Standard library
 
-- **`std/arena` implements `handler Alloc for ^Arena`**, allowing `with &arena { … }`
-  directly in addition to `with arena.allocator() { … }`.
-- **`HashMap.entry`** probes once on miss instead of hashing twice.
-- **`std/big`** adds an in-place same-length division fast path (`div_same_len`) and avoids
-  allocating/freeing quotient limbs on 1-limb and equal-length divisions.
-- **`std/regex`** adds a 32-byte SIMD literal-byte skip prefilter in `dfa_end` and fast-paths
-  literal replacement templates without `$`.
-- **`std/ascii` gains `hex_value(c: u8) -> ?u8`**, returning the value of a hexadecimal
-  digit (0–15) or `null`.
-- **The `std/http` server sends `Date`** on every reply, as RFC 9110 requires of a server
-  with a clock, so `handle_connection` and `serve` now need `Clock` (a test's fake clock
-  dates replies deterministically). `http.write_date` formats a time the same way, for
-  fields such as `Last-Modified`; a handler may not add `Date` itself.
 - **`std/big` gains `bit_and`, `bit_or`, `bit_xor` and `bit_not`**, acting on two's
   complement forms of unbounded width as the built-in operators do on signed integers
   (negative numbers included), like `shr`, and `wrap_u128`, the low 128 bits as `.wrap`
@@ -139,14 +89,15 @@ Versions and what each kind of change means are described in
   of more than 40 limbs at a power of the base and `parse` multiplies the high half by one.
   A 477,000-digit number now prints 3.5× faster (445 ms instead of 1,574 ms) and parses
   4× faster (46 ms instead of 190 ms).
-
-### Documentation & benchmarks
-
-- **Polished `README.md` and Benchmarks Game comparison** against top C (`gcc`), C++ (`g++`),
-  and Rust (`rustc`) entries (`bench/game/README.md`).
-- **`docs/design/string-type.md`** records why `string` stays an alias of `[]const u8`
-  rather than a nominal type, with measurements.
-- **Tightened `docs/primer.md`** (`gamma primer`) into a compact reference for coding agents.
+- **`std/ascii` gains `hex_value(c: u8) -> ?u8`**, returning the value of a hexadecimal
+  digit (0–15) or `null`.
+- **`std/arena` implements `handler Alloc for ^Arena`**, so `with &arena { … }` works as well
+  as `with arena.allocator() { … }`.
+- **`HashMap.entry`** hashes the key once on a miss, where it hashed it twice.
+- **`std/big` divides faster:** an in-place path for divisors as long as the dividend, and no
+  allocation of quotient limbs for one-limb and equal-length divisions.
+- **`std/regex`** skips ahead 32 bytes at a time to a required literal byte, and replaces with
+  a template without `$` by copying it.
 
 ### Tooling
 
@@ -176,6 +127,64 @@ Versions and what each kind of change means are described in
   next, wakes futex waiters early now and then, and cuts reads and writes of files, sockets,
   pipes and standard input short, as systems may. Correct programs print the same for every
   seed; a program that races or assumes whole reads shows it, and a seed reproduces its run.
+
+### Speed
+
+- **`HashMap` slots keep their state byte after the key**, in padding the key leaves before
+  the value or in the slot's tail padding, so no slot is larger than before and many are
+  smaller: `HashMap(u64, u32)` 24 to 16 bytes, `HashMap(string, u32)` 32 to 24.
+  k-nucleotide runs about 5% faster.
+- **Vector masks of 16 lanes or more read as bits on x86.** `first()`, `any()`, `all()` and
+  `count()` gather the mask with one byte movemask per 16 lanes (`pmovmskb`) instead of
+  reading its bytes as words, and a mask fresh from a comparison folds to the comparison and
+  the movemask. Byte search (`index_of` on bytes, `str.find`) is about 3× faster in Fast
+  builds, and `revcomp` from the Benchmarks Game about a fifth faster.
+- **Fast mode (`--mode=fast`)** now compiles generated C at `-O3 -fomit-frame-pointer` and
+  all native modes pass `-fno-math-errno`.
+- **Constants are `static const` data.** Compile-time constants and constant call arguments
+  are written as `static const` initializers, in dependency order, so the C compiler can fold
+  them, and an indirect call through a constant table of functions (such as an allocator's
+  vtable) can become a direct call.
+- **Calls in a `with` of one handler go straight to it.** Outside Debug builds, an effect
+  operation performed directly in the body of a `with` that installs a single handler
+  (including `handler E for T` declarations, as in `with &arena`) calls that handler's clause,
+  and skips the check for an exit when no clause can exit.
+- **Wrapping arithmetic and vector operations compile directly.** Unchecked integer
+  arithmetic in Fast mode is a plain wrapping operation in C; `#simd` `.reduce_sum()` (up to
+  16 lanes) and `f32`/`f64` `.sqrt()` stay in vector registers; a 16-lane `.swizzle()` with
+  SSSE3 is two instructions (a saturating add and `pshufb`).
+- **Interpreted calls stay in the machine's loop on fibers and with threads.** Once a
+  program had started a thread or was running on a fiber, every call in the interpreter went
+  the general way, through a native call per Gamma call; such calls now take the fiber's
+  stack budget and count toward the thread's turn in the loop as well. Threaded programs run
+  1.6–3× faster with `--backend=interp` (`binarytrees` 3.1×, `fannkuchredux` 2.1×,
+  `spectralnorm` 1.7×, `mandelbrot` 1.6×).
+- **Float vector arithmetic in the interpreter** works on whole `#simd` vectors of `f32` and
+  `f64` instead of a lane at a time through the general operator: `nbody` 2.7× faster with
+  `--backend=interp`.
+- **Integer to `f64` conversions in the interpreter** (`f64(x)`, `x.to(f64)` on integers of
+  8 to 64 bits) are one instruction of the machine's loop instead of a call of the general
+  conversion: a float loop counting with an integer runs 3.9× faster with `--backend=interp`.
+- **Loading sources finds line starts with the vectorized byte search** and checks for
+  non-ASCII bytes 32 at a time: `gamma check compiler` runs 2% fewer instructions.
+
+### Documentation
+
+- **The design rationale moved out of the specification** into design documents in
+  [`docs/design/`](docs/design/README.md), organized by topic (syntax, values and memory,
+  numbers and vectors, failure and absence, functions and effects, generics and traits),
+  with the rejected alternatives under the topic they belong to. Appendix C of the
+  specification now lists them, and the website renders them.
+- **Operators with `|` show correctly in tables.** The saturating operators and bitwise or
+  in the operator tables of the specification and the guide for Zig programmers broke their
+  rows on the website and on GitHub; they are now written `\|`, and the website's build
+  fails on a `|` inside code in a table row.
+- **`docs/design/string-type.md`** records, with measurements, why `string` stays an alias of
+  `[]const u8` rather than a type of its own.
+- **The primer** (`docs/primer.md`, `gamma primer`) is tightened into a compact reference for
+  coding agents.
+- **The README and the Benchmarks Game comparison** (`bench/game/README.md`) are revised,
+  measured against the fastest C (`gcc`), C++ (`g++`) and Rust (`rustc`) programs.
 
 ### Testing
 
@@ -243,6 +252,8 @@ Versions and what each kind of change means are described in
   bound once both were past Karatsuba's threshold and one was at least about three times
   longer (a 1,000-limb number times a 200-limb one): the scratch space was sized for
   similar lengths. The longer factor is now cut into pieces as long as the other.
+- **An enum with explicit tag values and no tag type** is reported once, at its first
+  value, instead of once per variant.
 - **A chain of `!` or `?` on a value that is neither an optional nor a result** reported one
   error per link, and rendering them took time quadratic in the chain's length (9.6 s for
   50,000 links); the mistake is now reported once. The message names the sigil written
@@ -251,6 +262,11 @@ Versions and what each kind of change means are described in
   fields `_`, so two values with equal fields could differ by `is`, `U(b)` and the bitwise
   operators; it now drops them. `~` left the padding of a nested `#bits` field complemented;
   it now keeps it zero as it does the struct's own.
+- **GCC 16 no longer crashes on a constant that points into the middle of another** (a slice
+  `XS[1..]` of a constant array, read in a function): such a pointer is written in the C
+  static initializer as the address of an element or field (`&xs[1]`, `&xs[0].f2`) instead
+  of `(const uint8_t *)xs + n`, which GCC 16 fails on with an internal compiler error from
+  `-O1` up.
 - **Float-to-integer conversions in freestanding programs** (`.trunc`, `.floor`, `.ceil`,
   `.round` to an integer type) called the C library's `trunc` and its relatives on targets
   without instructions for them (and in Debug builds everywhere), which a freestanding object
@@ -261,9 +277,6 @@ Versions and what each kind of change means are described in
   compile-time recursion crashed a sanitized compiler instead of reporting a stack
   overflow. They now read the frame address, which also speeds up interpreted calls
   (recursive `fib` in `gamma run --backend=interp`: 2.8× faster).
-
-- **`?E(x)` of an `if` or `match`.** With an integer computed by branches, each branch got
-  "expected `E`"; only an operand that names a variant (`.V`) now takes `E` from context.
 - **Compile-time value parameters of float, struct, tuple and array types.** A generic
   body that used one, as `clamp :: fn(const lo, hi: f32, n: f32) -> ?Clamped(lo, hi)`
   does, stopped both back ends with "an expression left over from generic checking".
@@ -272,20 +285,13 @@ Versions and what each kind of change means are described in
 - **Generic `@offset_of(S(T), field)`.** `@offset_of` on a generic struct type now defers
   evaluation until monomorphization instead of computing field offsets against uninstantiated
   type parameters.
-- **`#simd` fields in structs.** C mirror struct generation (`compiler/cgen/types.gm`) now
-  preserves vector alignment for `#simd` array fields instead of emitting unaligned plain C
-  arrays.
-- **Bounds-check elimination across `with` blocks.** `compiler/lir/checks.gm` now invalidates
-  known bounds and lengths for locals mutated inside ordinary `with` blocks, preventing
-  unsound elision of bounds checks after handler-scoped mutation.
-- **Transitive `#global` initializer codegen.** Functions referenced by `#global`
-  initializers now enqueue their transitive callees and generic instances.
-- **Interpreter and evaluator cleanups.** `vm_builtin` releases scratch/heap allocations via
-  `defer` on traps; compile-time float `min`/`max` preserves signed-zero semantics;
-  `make_aligned` reports the effective alignment on overflow; `std/http` avoids addition
-  overflow in chunked transfer size checks; `gamma fmt --check -` honors `--check` on stdin;
-  `gamma test` cleans up temporary directories on build/run failure; `gamma doc` lists `f16`
-  among primitives.
+- **`#simd` fields in structs** keep the alignment of their vector type in C builds; they were
+  laid out as plain arrays, so loads of them could be misaligned.
+- **Bounds checks after a `with` block.** A local changed inside a `with` block's body could
+  keep a bounds check removed that the change made necessary; what comparisons proved about
+  it is now forgotten across the block.
+- **`#global` initializers that call functions** compile the functions those call in turn
+  (and the generic instances they use); C builds failed on the missing definitions.
 - **A clause that cancels its continuation** (`k.cancel()`) no longer reads its handler's
   node from the cancelled fiber's finished frames afterwards, where the operation was
   performed through a function value: the clause keeps its own copy.
@@ -300,6 +306,12 @@ Versions and what each kind of change means are described in
   them; Clang otherwise compiled the call to `ret_s3` by its own signature and lost the
   returned pointer. §18.4 now lists calls through a function pointer re-typed beyond what
   `cast` allows as undefined behavior.
+- **Smaller fixes:** a trap in an interpreted built-in no longer leaks its scratch memory;
+  compile-time float `min` and `max` keep the sign of zero; `make_aligned` reports the
+  alignment it used when the size overflows; `std/http` cannot overflow adding chunk sizes;
+  `gamma fmt --check -` checks standard input instead of formatting it; `gamma test` removes
+  its temporary directories when a build or run fails; `gamma doc` lists `f16` among the
+  primitive types.
 
 ## 0.6.0 - 2026-12-12
 
