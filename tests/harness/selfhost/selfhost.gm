@@ -107,6 +107,13 @@ fixed_point :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(built.success(), "{} failed to compile itself:\n{}", t.cfg.compiler, built.err);
     // Stage 2 generates the same C for the compiler as stage 1.
     c1 := try self_c(t, t.cfg.compiler, kit.join(dir, "stage1"));
+    // The interpreter's loop is optimized by every C compiler: Clang 19 and later compile a
+    // function marked `GM_LONG_FN` without optimization, and the loop runs 20 times slower.
+    for line in str.lines(c1) {
+        if line.starts_with("static ") and str.contains(line, " gm_f_vm_run_") and str.contains(line, "GM_LONG_FN") {
+            return !t.fail("the interpreter's loop `vm_run` is marked GM_LONG_FN: shorten it or raise LONG_FN_NAMES (compiler/cgen/func.gm)")
+        }
+    }
     c2 := try self_c(t, stage2, kit.join(dir, "stage2"));
     if d? := first_difference(c1, c2) {
         return !t.fail("the C that stage 2 generates differs from stage 1's at line {}:\nstage 1: {}\nstage 2: {}", d.line, d.expected, d.actual)
