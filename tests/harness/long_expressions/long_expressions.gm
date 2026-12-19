@@ -270,7 +270,7 @@ native_long_function_is_marked_for_clang :: fn(t: ^kit.T) -> kit.Fail!() needs k
     // chain of checked operations, so a function this long is marked `GM_LONG_FN`, which
     // compiles it without optimization there (see `runtime/gm_rt.h`).
     if not t.cfg.c { return !t.skip("no C compiler") }
-    src := main_with("", cat([_]string("    x := a", repeat(".abs()", 3_000), ";\n")));
+    src := main_with("", cat([_]string("    x := a", repeat(".abs()", 6_000), ";\n")));
     path := try write_program(t, "long_fn", src);
     exe := kit.join(path_lib.dir_name(path), "long_fn");
     c := t.gamma([_]string("build", path, "-o", exe));

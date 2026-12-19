@@ -22,8 +22,9 @@ Always measure before and after. Never time while another build or test runs in 
     `-fno-strict-aliasing`, `-fwrapv`, `-ffp-contract=off`.
   - ThinLTO (`-flto=thin -fuse-ld=lld`) on multi-unit Clang Checked/Fast builds.
   - Shared template bodies for `@write` (compiler C size −13%); statement-run C blocks &
-    outlining (`GM_LONG_FN` `optnone,noinline` above 2,000 names prevents Clang ≥19 cubic
-    compile times).
+    outlining (`GM_LONG_FN` `optnone,noinline` above 4,000 names prevents Clang ≥19 cubic
+    compile times; clang-19 `-O2` on an `.abs()` chain: 2,000 names 0.27 s, 3,000 0.6 s,
+    4,000 1.2 s, 6,000 2.4 s, so 4,000 costs ~1 s worst case).
   - Copy elision on blob structs (GCC 13 defeats SRA on `memcpy`-read byte-array structs, so
     avoid extra copy temporaries); in-place result construction.
   - Core `index_of` on 1-byte types uses 32-byte `#simd` scanning.

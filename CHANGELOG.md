@@ -252,6 +252,11 @@ tested under AddressSanitizer.
   bound once both were past Karatsuba's threshold and one was at least about three times
   longer (a 1,000-limb number times a 200-limb one): the scratch space was sized for
   similar lengths. The longer factor is now cut into pieces as long as the other.
+- **The interpreter's loop is optimized by Clang 19 and later** (and Apple clang 17 and
+  later, which builds the macOS release) again. It had grown past the size at which the C
+  back end has those compilers build a function without optimization, so
+  `--backend=interp` and `gamma repl` ran 10 to 20 times slower with them. The size is now
+  4,000 temporaries, where Clang 19 still optimizes the worst case in about a second.
 - **An enum with explicit tag values and no tag type** is reported once, at its first
   value, instead of once per variant.
 - **A chain of `!` or `?` on a value that is neither an optional nor a result** reported one

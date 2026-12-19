@@ -26,7 +26,9 @@ HUGE_FN_NAMES: u32 : 20000
 
 /// The number of temporaries and labels above which a function is marked `GM_LONG_FN`,
 /// which recent versions of Clang compile without optimization (see `runtime/gm_rt.h`).
-LONG_FN_NAMES: u32 : 2000
+/// Below it Clang 19 optimizes even the worst case, a chain of checked operations, in about
+/// a second; the interpreter's loop (`vm_run`, about 2,500) must stay below it.
+LONG_FN_NAMES: u32 : 4000
 
 /// The number of temporaries and labels up to which an optimized build declares a
 /// function without an `#inline` hint `inline`.
