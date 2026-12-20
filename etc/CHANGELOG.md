@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `tools/check-conventions.sh`, run by `tools/test.sh` and CI, checks that every module
+  has its `//!` header, its tests, and its entries in `README.md` and this file, that
+  native code includes only portable headers, and that every example has tests (CI now
+  runs the tests of every example). `ffi` gets the tests it lacked.
 - `sdl`: windows that show a framebuffer, keyboard and mouse input, and sound output,
   over SDL 2.
 - `examples/gloomreach`: a first-person shooter built on `sdl`.

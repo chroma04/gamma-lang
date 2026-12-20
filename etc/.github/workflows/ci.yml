@@ -26,15 +26,24 @@ jobs:
           echo "$RUNNER_TEMP/gamma-lang/target/bootstrap" >> "$GITHUB_PATH"
       - name: Format
         run: gamma fmt --check $(tools/modules.sh) examples
+      - name: Conventions
+        run: tools/check-conventions.sh
       - name: Test
         run: tools/test.sh
+      - name: Examples
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          for ex in examples/*/; do
+            (cd "$ex" && gamma test .)
+          done
       - name: Example game
         working-directory: examples/gloomreach
         env:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: |
-          gamma test .
           gamma build . -o "$RUNNER_TEMP/gloomreach" --mode=fast
           "$RUNNER_TEMP/gloomreach" --quit-after 1
           "$RUNNER_TEMP/gloomreach" --shot "$RUNNER_TEMP/frame.ppm" --level 3
