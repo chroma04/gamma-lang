@@ -1,0 +1,78 @@
+//! Disjoint sets (union-find) over the integers `0..n`, with union by size and path
+//! halving: near-constant time per operation.
+//!
+//! ```gamma test
+//! uf :: import "etc/collections/union_find"
+//!
+//! test "components" {
+//!     s := uf.new(5);
+//!     defer s.deinit();
+//!     expect(s.join(0, 1));
+//!     expect(s.join(3, 4));
+//!     expect(not s.join(1, 0));                // already together
+//!     expect(s.same(0, 1));
+//!     expect(not s.same(1, 3));
+//!     expect_eq(s.count(), 3);                   // {0, 1}, {2}, {3, 4}
+//!     expect_eq(s.size_of(4), 2)
+//! }
+//! ```
+
+/// A partition of `0..n` into disjoint sets.
+pub UnionFind :: struct {
+    parent: []u32,
+    size: []u32,
+    sets: usize,
+}
+
+/// `n` singleton sets, `{0}`, `{1}`, ... `{n - 1}` (n below 2^32).
+pub new :: fn(n: usize) -> UnionFind needs Alloc {
+    p := make(u32, n);
+    s := make(u32, n);
+    for i in 0..n {
+        p[i] = i.to(u32);
+        s[i] = 1
+    }
+    UnionFind(parent: p, size: s, sets: n)
+}
+
+/// Releases the sets.
+#invalidates(u)
+pub deinit :: fn(u: ^UnionFind) needs Alloc {
+    free(u.parent);
+    free(u.size)
+}
+
+/// The number of elements.
+pub len :: fn(u: ^const UnionFind) -> usize => u.parent.len
+
+/// The representative of the set holding `x`.
+pub find :: fn(u: ^UnionFind, x: usize) -> usize {
+    i := x.to(u32);
+    while u.parent[i] is not i {
+        u.parent[i] = u.parent[u.parent[i]];
+        i = u.parent[i]
+    }
+    usize(i)
+}
+
+/// Joins (unions) the sets of `a` and `b`; false if they were already one set.
+pub join :: fn(u: ^UnionFind, a: usize, b: usize) -> bool {
+    ra := u.find(a);
+    rb := u.find(b);
+    if ra is rb { return false }
+    big := if u.size[ra] >= u.size[rb] => ra else rb;
+    small := if big is ra => rb else ra;
+    u.parent[small] = big.to(u32);
+    u.size[big] += u.size[small];
+    u.sets -= 1;
+    true
+}
+
+/// Whether `a` and `b` are in the same set.
+pub same :: fn(u: ^UnionFind, a: usize, b: usize) -> bool => u.find(a) is u.find(b)
+
+/// The number of elements in the set holding `x`.
+pub size_of :: fn(u: ^UnionFind, x: usize) -> usize => usize(u.size[u.find(x)])
+
+/// The number of sets.
+pub count :: fn(u: ^const UnionFind) -> usize => u.sets

@@ -1,0 +1,130 @@
+//! bzip2 compression, through the system's `libbz2`: the format of `.bz2` files.
+//!
+//! ```gamma test
+//! bzip2 :: import "etc/bzip2"
+//!
+//! test "round trip" {
+//!     packed := list(u8);
+//!     defer packed.deinit();
+//!     bzip2.compress("hello hello hello hello", &packed)!;
+//!     plain := list(u8);
+//!     defer plain.deinit();
+//!     bzip2.decompress(packed.items, &plain)!;
+//!     expect_eq(plain.items, "hello hello hello hello")
+//! }
+//! ```
+
+c :: import "std/c"
+
+lib :: foreign "bz2" {
+    BZ2_bzCompressInit :: fn(s: ^Stream, block_size_100k: c.c_int, verbosity: c.c_int, work_factor: c.c_int) -> c.c_int
+    BZ2_bzCompress :: fn(s: ^Stream, action: c.c_int) -> c.c_int
+    BZ2_bzCompressEnd :: fn(s: ^Stream) -> c.c_int
+    BZ2_bzDecompressInit :: fn(s: ^Stream, verbosity: c.c_int, small: c.c_int) -> c.c_int
+    BZ2_bzDecompress :: fn(s: ^Stream) -> c.c_int
+    BZ2_bzDecompressEnd :: fn(s: ^Stream) -> c.c_int
+}
+
+// bz_stream.
+Stream :: struct {
+    next_in: ?[^]const u8,
+    avail_in: c.c_uint,
+    total_in_lo32: c.c_uint,
+    total_in_hi32: c.c_uint,
+    next_out: ?[^]u8,
+    avail_out: c.c_uint,
+    total_out_lo32: c.c_uint,
+    total_out_hi32: c.c_uint,
+    state: ?rawptr,
+    bzalloc: ?rawptr,
+    bzfree: ?rawptr,
+    opaque: ?rawptr,
+}
+
+zero_stream :: fn() -> Stream => Stream(
+    next_in: null, avail_in: 0, total_in_lo32: 0, total_in_hi32: 0, next_out: null, avail_out: 0,
+    total_out_lo32: 0, total_out_hi32: 0, state: null, bzalloc: null, bzfree: null, opaque: null)
+
+/// Why compressing or decompressing failed.
+pub Error :: enum {
+    /// The input is not bzip2 data, or is damaged.
+    Corrupt,
+    /// The input ended in the middle of the stream.
+    Truncated,
+    /// The output would pass the limit given.
+    TooLarge,
+    /// The input is larger than 4 GiB, which one call does not take.
+    InputTooLarge,
+    /// libbz2 ran out of memory.
+    OutOfMemory,
+    /// Another libbz2 error, by its code.
+    Other(i32),
+}
+
+BZ_OK: c.c_int : 0
+BZ_FINISH: c.c_int : 2
+BZ_FINISH_OK: c.c_int : 3
+BZ_STREAM_END: c.c_int : 4
+
+to_error :: fn(rc: c.c_int) -> Error => match rc {
+    -3 => .OutOfMemory,
+    -4 => -5 => .Corrupt,                               // BZ_DATA_ERROR, BZ_DATA_ERROR_MAGIC
+    -7 => .Truncated,                                   // BZ_UNEXPECTED_EOF
+    _ => .Other(rc),
+}
+
+/// Compresses `data` into a bzip2 stream appended to `out`. `level` (1 to 9) sets the
+/// block size, 100 to 900 KB; 9 is bzip2's default.
+pub compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 9) -> Error!() needs Alloc + Sys {
+    n := data.len.checked(c.c_uint) or return !.InputTooLarge;
+    s := zero_stream();
+    rc := lib.BZ2_bzCompressInit(&s, c.c_int(level.max(1).min(9)), 0, 0);
+    if rc is not BZ_OK { return !to_error(rc) }
+    defer _ = lib.BZ2_bzCompressEnd(&s);
+    s.next_in = if data.len is 0 => null else data.ptr;
+    s.avail_in = n;
+    chunk: [65536]u8 = ---;
+    while true {
+        s.next_out = chunk[..].ptr;
+        s.avail_out = chunk.len.to(c.c_uint);
+        r := lib.BZ2_bzCompress(&s, BZ_FINISH);
+        out.extend(chunk[0..chunk.len - usize(s.avail_out)]);
+        if r is BZ_STREAM_END { return }
+        if r is not BZ_FINISH_OK { return !to_error(r) }
+    }
+}
+
+/// Decompresses the bzip2 stream (or concatenated streams) `data`, appending the result to
+/// `out`; fails with `TooLarge` rather than let `out` grow past `limit` bytes.
+pub decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = @max_value(usize)) -> Error!() needs Alloc + Sys {
+    rest := data;
+    first := true;
+    while first or rest.len > 0 {
+        first = false;
+        used := try decompress_one(rest, out, limit);
+        rest = rest[used..]
+    }
+}
+
+// Decompresses one stream from the start of `data`; returns the bytes it used.
+decompress_one :: fn(data: []const u8, out: ^List(u8), limit: usize) -> Error!usize needs Alloc + Sys {
+    n := data.len.checked(c.c_uint) or return !.InputTooLarge;
+    s := zero_stream();
+    rc := lib.BZ2_bzDecompressInit(&s, 0, 0);
+    if rc is not BZ_OK { return !to_error(rc) }
+    defer _ = lib.BZ2_bzDecompressEnd(&s);
+    s.next_in = if data.len is 0 => null else data.ptr;
+    s.avail_in = n;
+    chunk: [65536]u8 = ---;
+    while true {
+        s.next_out = chunk[..].ptr;
+        s.avail_out = chunk.len.to(c.c_uint);
+        r := lib.BZ2_bzDecompress(&s);
+        produced := chunk.len - usize(s.avail_out);
+        if out.len + produced > limit { return !.TooLarge }
+        out.extend(chunk[0..produced]);
+        if r is BZ_STREAM_END { return data.len - usize(s.avail_in) }
+        if r is not BZ_OK { return !to_error(r) }
+        if produced is 0 and s.avail_in is 0 { return !.Truncated }
+    }
+}

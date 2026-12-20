@@ -1,0 +1,124 @@
+// Every sound is synthesized when the game starts, then mixed a few milliseconds at a time.
+
+math :: import "std/math"
+
+Voice :: struct {
+    sound: u8,
+    pos: usize,
+    volume: f64,
+}
+
+Mixer :: struct {
+    rate: u32,
+    sounds: List([]f32),
+    voices: List(Voice),
+    buf: List(f32),
+}
+
+new_mixer :: fn(rate: u32) -> Mixer needs Alloc {
+    m := Mixer(rate: rate, sounds: list([]f32), voices: list(Voice), buf: list(f32));
+    rng := Rng(s: 0xabcdef12345);
+    for id in 0..SND_COUNT => m.sounds.push(synth(id.to(u8), f64(rate), &rng));
+    m
+}
+
+free_mixer :: fn(m: ^Mixer) needs Alloc {
+    for s in m.sounds => free(s);
+    m.sounds.deinit();
+    m.voices.deinit();
+    m.buf.deinit()
+}
+
+start :: fn(m: ^Mixer, s: Sound) needs Alloc {
+    // A sound already playing from its start is not doubled.
+    for v in m.voices {
+        if v.sound is s.id and v.pos < usize(m.rate / 50) { return }
+    }
+    if m.voices.len >= 24 { _ = m.voices.remove(0) }
+    m.voices.push(Voice(sound: s.id, pos: 0, volume: s.volume.min(1.0)))
+}
+
+/// The next `n` samples of everything playing.
+mix_next :: fn(m: ^Mixer, n: usize) -> []const f32 needs Alloc {
+    m.buf.truncate(0);
+    for _ in 0..n => m.buf.push(0.0);
+    for i in 0..m.voices.len {
+        v := &m.voices[i];
+        s := m.sounds[v.sound];
+        k := 0;
+        while k < n and v.pos < s.len {
+            m.buf[k] += s[v.pos] * v.volume.to(f32);
+            k += 1;
+            v.pos += 1
+        }
+    }
+    // Drop finished voices.
+    kept := 0;
+    for i in 0..m.voices.len {
+        if m.voices[i].pos < m.sounds[m.voices[i].sound].len {
+            m.voices[kept] = m.voices[i];
+            kept += 1
+        }
+    }
+    m.voices.truncate(kept);
+    for i in 0..n {
+        x := m.buf[i];
+        // A soft limit instead of clipping.
+        m.buf[i] = x / (1.0 + x.abs() * 0.6)
+    }
+    m.buf.items
+}
+
+synth :: fn(id: u8, rate: f64, rng: ^Rng) -> []f32 needs Alloc {
+    len := match id {
+        0 => 0.14,
+        1 => 0.5,
+        2 => 0.04,
+        3 => 0.25,
+        4 => 0.55,
+        5 => 0.16,
+        6 => 0.7,
+        7 => 0.35,
+        8 => 1.0,
+        9 => 0.2,
+        10 => 0.8,
+        11 => 0.25,
+        _ => 0.15,
+    };
+    n := (len * rate).floor(usize);
+    out := make(f32, n);
+    phase := 0.0;
+    low := 0.0;
+    for i in 0..n {
+        t := i.to(f64) / rate;
+        u := t / len;
+        noise := rng.unit() * 2.0 - 1.0;
+        low += (noise - low) * 0.08;
+        tone :: fn(freq: f64) -> f64 {
+            phase += freq / rate;
+            phase -= math.floor(phase);
+            phase
+        };
+        saw :: fn(freq: f64) -> f64 => tone(freq) * 2.0 - 1.0;
+        sine :: fn(freq: f64) -> f64 => math.sin(tone(freq) * 2.0 * PI);
+        square :: fn(freq: f64) -> f64 => if tone(freq) < 0.5 => 1.0 else -1.0;
+        decay := (1.0 - u).max(0.0);
+        x := match id {
+            0 => (square(900.0 - 600.0 * u) * 0.5 + noise * 0.4) * decay * decay,
+            1 => (low * 2.5 + sine(70.0) * 0.6 + noise * 0.3 * decay) * decay * decay,
+            2 => noise * decay * 0.5,
+            3 => (saw(180.0 - 70.0 * u + 10.0 * math.sin(t * 60.0)) * 0.6 + low) * decay,
+            4 => (saw(75.0 + 15.0 * math.sin(t * 25.0)) * 0.6 + low * 1.5) * decay * (u * 8.0).min(1.0),
+            5 => saw(320.0 - 140.0 * u) * 0.6 * decay,
+            6 => (saw(220.0 * (1.0 - u * 0.8)) * 0.5 + low * 1.5) * decay,
+            7 => (sine(700.0 - 500.0 * u) * 0.5 + low * 0.8) * decay,
+            8 => (low * 3.0 + sine(45.0 - 20.0 * u) * 0.5) * decay * decay,
+            9 => sine(if u < 0.45 => 660.0 else 990.0) * 0.5 * decay,
+            10 => (low * 2.0 + sine(55.0) * 0.3) * (u * 10.0).min(1.0) * decay,
+            11 => (if u < 0.2 => noise * 0.6 else sine(880.0) * 0.4) * decay,
+            _ => (noise - low) * 0.9 * decay,
+        };
+        out[i] = (x * 0.5).to(f32)
+    }
+    out
+}

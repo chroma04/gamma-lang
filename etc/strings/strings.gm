@@ -1,0 +1,417 @@
+//! Text utilities beyond `std/str`: case conversion between naming styles, word wrapping,
+//! padding by display width, edit distance and fuzzy matching, and human-readable
+//! numbers, sizes and durations.
+//!
+//! ```gamma test
+//! strings :: import "etc/strings"
+//!
+//! test "a tour" {
+//!     out := list(u8);
+//!     defer out.deinit();
+//!     strings.snake_case("parseHTTPResponse", &out);
+//!     expect_eq(out.items, "parse_http_response");
+//!     out.clear();
+//!     strings.bytes(1536, &out);
+//!     expect_eq(out.items, "1.5 KiB");
+//!     expect_eq(strings.levenshtein("kitten", "sitting"), 3);
+//!     expect(strings.fuzzy_score("gco", "git checkout") is not null)
+//! }
+//! ```
+//!
+//! Functions that produce text append it to a `List(u8)`. Display widths count East Asian
+//! wide and fullwidth characters (and most emoji) as two columns, combining marks and
+//! zero-width characters as none, and everything else as one.
+
+str :: import "std/str"
+utf8 :: import "std/text"
+
+// ---------------------------------------------------------------------------------
+// Words and naming styles
+// ---------------------------------------------------------------------------------
+
+is_lower :: fn(c: u8) -> bool => c in 'a'..='z'
+is_upper :: fn(c: u8) -> bool => c in 'A'..='Z'
+is_digit :: fn(c: u8) -> bool => c in '0'..='9'
+is_alnum :: fn(c: u8) -> bool => is_lower(c) or is_upper(c) or is_digit(c) or c >= 0x80
+
+/// The words of an identifier or phrase: split at anything that is not a letter or digit,
+/// at a lower-to-upper change (`fooBar`), and before the last capital of a run of capitals
+/// followed by a lowercase letter (`HTTPServer` is `HTTP`, `Server`).
+pub words :: fn(s: string) needs Yield(string) {
+    i: usize = 0;
+    while i < s.len {
+        while i < s.len and not is_alnum(s[i]) { i += 1 }
+        if i >= s.len { return }
+        start := i;
+        i += 1;
+        while i < s.len and is_alnum(s[i]) {
+            prev := s[i - 1];
+            ch := s[i];
+            if is_lower(prev) and is_upper(ch) { break }
+            if is_upper(prev) and is_upper(ch) and i + 1 < s.len and is_lower(s[i + 1]) { break }
+            if is_digit(prev) is not is_digit(ch) and not (is_digit(ch) and (is_upper(prev) or is_lower(prev))) {
+                // "v2" stays one word; "2d" splits only before a capital.
+                if is_upper(ch) { break }
+            }
+            i += 1
+        }
+        yield(s[start..i])
+    }
+}
+
+lower_into :: fn(w: string, out: ^List(u8)) needs Alloc {
+    for ch in w { out.push(if is_upper(ch) => ch + 32 else ch) }
+}
+
+upper_into :: fn(w: string, out: ^List(u8)) needs Alloc {
+    for ch in w { out.push(if is_lower(ch) => ch - 32 else ch) }
+}
+
+capital_into :: fn(w: string, out: ^List(u8)) needs Alloc {
+    for i, ch in enumerate(w) {
+        if i is 0 {
+            out.push(if is_lower(ch) => ch - 32 else ch)
+        } else {
+            out.push(if is_upper(ch) => ch + 32 else ch)
+        }
+    }
+}
+
+joined :: fn(s: string, sep: string, out: ^List(u8), style: u8) needs Alloc {
+    first := true;
+    for w in words(s) {
+        if not first { out.extend(sep) }
+        match style {
+            0 => lower_into(w, out),
+            1 => upper_into(w, out),
+            2 => capital_into(w, out),
+            _ => if first => lower_into(w, out) else capital_into(w, out),
+        }
+        first = false
+    }
+}
+
+/// `snake_case`.
+pub snake_case :: fn(s: string, out: ^List(u8)) needs Alloc => joined(s, "_", out, 0)
+
+/// `SCREAMING_SNAKE_CASE`.
+pub screaming_snake_case :: fn(s: string, out: ^List(u8)) needs Alloc => joined(s, "_", out, 1)
+
+/// `kebab-case`.
+pub kebab_case :: fn(s: string, out: ^List(u8)) needs Alloc => joined(s, "-", out, 0)
+
+/// `camelCase`.
+pub camel_case :: fn(s: string, out: ^List(u8)) needs Alloc => joined(s, "", out, 3)
+
+/// `PascalCase`.
+pub pascal_case :: fn(s: string, out: ^List(u8)) needs Alloc => joined(s, "", out, 2)
+
+/// `Title Case`.
+pub title_case :: fn(s: string, out: ^List(u8)) needs Alloc => joined(s, " ", out, 2)
+
+// ---------------------------------------------------------------------------------
+// Display width
+// ---------------------------------------------------------------------------------
+
+/// The number of terminal columns code point `cp` takes: 0, 1 or 2.
+pub rune_width :: fn(cp: u32) -> usize {
+    if cp is 0 { return 0 }
+    if cp < 0x300 { return 1 }
+    // Combining marks and zero-width characters.
+    if cp in 0x300..=0x36f or cp in 0x483..=0x489 or cp in 0x591..=0x5bd or cp in 0x610..=0x61a or cp in 0x64b..=0x65f { return 0 }
+    if cp in 0x200b..=0x200f or cp in 0x2028..=0x202e or cp in 0x2060..=0x2064 or cp is 0xfeff { return 0 }
+    if cp in 0xfe00..=0xfe0f or cp in 0x1ab0..=0x1aff or cp in 0x1dc0..=0x1dff or cp in 0x20d0..=0x20ff or cp in 0xfe20..=0xfe2f { return 0 }
+    if cp in 0xe0100..=0xe01ef { return 0 }
+    // Wide: Hangul Jamo, CJK, Hangul syllables, fullwidth forms, emoji.
+    if cp in 0x1100..=0x115f or cp in 0x2e80..=0x303e or cp in 0x3041..=0x33ff or cp in 0x3400..=0x4dbf { return 2 }
+    if cp in 0x4e00..=0x9fff or cp in 0xa000..=0xa4cf or cp in 0xac00..=0xd7a3 or cp in 0xf900..=0xfaff { return 2 }
+    if cp in 0xfe30..=0xfe4f or cp in 0xff00..=0xff60 or cp in 0xffe0..=0xffe6 { return 2 }
+    if cp in 0x1f300..=0x1f64f or cp in 0x1f900..=0x1f9ff or cp in 0x1f680..=0x1f6ff or cp in 0x1fa70..=0x1faff { return 2 }
+    if cp in 0x20000..=0x2fffd or cp in 0x30000..=0x3fffd { return 2 }
+    1
+}
+
+/// The number of terminal columns `s` takes. Invalid UTF-8 counts one column per byte.
+pub width :: fn(s: string) -> usize {
+    n: usize = 0;
+    i: usize = 0;
+    while i < s.len {
+        if d? := utf8.decode_rune(s[i..]) {
+            n += rune_width(d.rune);
+            i += d.len
+        } else {
+            n += 1;
+            i += 1
+        }
+    }
+    n
+}
+
+/// Which side `pad` fills.
+pub Align :: enum {
+    Left,
+    Right,
+    Center,
+}
+
+/// Appends `s` padded with spaces to `cols` display columns (nothing is cut if it is wider).
+pub pad :: fn(s: string, cols: usize, align: Align, out: ^List(u8)) needs Alloc {
+    w := width(s);
+    extra := if cols > w => cols - w else 0;
+    left := match align {
+        .Left => 0,
+        .Right => extra,
+        .Center => extra / 2,
+    };
+    for _ in 0..left { out.push(' ') }
+    out.extend(s);
+    for _ in 0..extra - left { out.push(' ') }
+}
+
+/// Appends `s`, cut to at most `cols` display columns; if cut, it ends with `…`.
+pub truncate :: fn(s: string, cols: usize, out: ^List(u8)) needs Alloc {
+    if width(s) <= cols {
+        out.extend(s);
+        return
+    }
+    if cols is 0 { return }
+    used: usize = 0;
+    i: usize = 0;
+    while i < s.len {
+        d := utf8.decode_rune(s[i..]) or (rune: 0xfffd, len: 1);
+        w := rune_width(d.rune);
+        if used + w > cols - 1 { break }
+        out.extend(s[i..i + d.len]);
+        used += w;
+        i += d.len
+    }
+    out.extend("…")
+}
+
+// ---------------------------------------------------------------------------------
+// Wrapping and indentation
+// ---------------------------------------------------------------------------------
+
+/// Appends `text` wrapped to lines of at most `cols` display columns, breaking at spaces
+/// (a word longer than a line gets a line of its own). Existing line breaks are kept;
+/// runs of spaces between words become one. Every line, the last included, ends with `\n`.
+pub wrap :: fn(text: string, cols: usize, out: ^List(u8), indent: string = "") needs Alloc {
+    for para in str.lines(text) {
+        col: usize = 0;
+        out.extend(indent);
+        col = width(indent);
+        start_col := col;
+        for word in str.fields(para) {
+            w := width(word);
+            if col > start_col and col + 1 + w > cols {
+                out.push('\n');
+                out.extend(indent);
+                col = start_col
+            }
+            if col > start_col {
+                out.push(' ');
+                col += 1
+            }
+            out.extend(word);
+            col += w
+        }
+        out.push('\n')
+    }
+}
+
+/// Appends `text` with `prefix` before every line that is not empty.
+pub indent :: fn(text: string, prefix: string, out: ^List(u8)) needs Alloc {
+    at_start := true;
+    for ch in text {
+        if at_start and ch is not '\n' { out.extend(prefix) }
+        out.push(ch);
+        at_start = ch is '\n'
+    }
+}
+
+/// Appends `text` with the whitespace common to the start of all its non-blank lines removed.
+pub dedent :: fn(text: string, out: ^List(u8)) needs Alloc {
+    common: ?string = null;
+    for ln in str.lines(text) {
+        if str.trim(ln).len is 0 { continue }
+        k: usize = 0;
+        while k < ln.len and (ln[k] is ' ' or ln[k] is '\t') { k += 1 }
+        lead := ln[0..k];
+        if c? := common {
+            m: usize = 0;
+            while m < c.len and m < lead.len and c[m] is lead[m] { m += 1 }
+            common = c[0..m]
+        } else {
+            common = lead
+        }
+    }
+    cut := (common or "").len;
+    first := true;
+    for ln in str.lines(text) {
+        if not first { out.push('\n') }
+        first = false;
+        out.extend(if ln.len >= cut => ln[cut..] else str.trim_start(ln))
+    }
+    if text.ends_with("\n") { out.push('\n') }
+}
+
+// ---------------------------------------------------------------------------------
+// Distance and fuzzy matching
+// ---------------------------------------------------------------------------------
+
+/// The Levenshtein distance between `a` and `b`: the fewest insertions, deletions and
+/// substitutions of bytes that turn one into the other.
+pub levenshtein :: fn(a: string, b: string) -> usize needs Alloc {
+    s := if a.len < b.len => b else a;
+    t := if a.len < b.len => a else b;           // the shorter one sizes the row
+    if t.len is 0 { return s.len }
+    row := make(usize, t.len + 1);
+    defer free(row);
+    for j in 0..t.len + 1 { row[j] = j }
+    for i in 1..s.len + 1 {
+        diag := row[0];
+        row[0] = i;
+        for j in 1..t.len + 1 {
+            up := row[j];
+            cost: usize = if s[i - 1] is t[j - 1] => 0 else 1;
+            row[j] = (up + 1).min(row[j - 1] + 1).min(diag + cost);
+            diag = up
+        }
+    }
+    row[t.len]
+}
+
+/// How alike `a` and `b` are, from 0.0 (nothing alike) to 1.0 (equal), from their
+/// Levenshtein distance.
+pub similarity :: fn(a: string, b: string) -> f64 needs Alloc {
+    longest := a.len.max(b.len);
+    if longest is 0 { return 1.0 }
+    1.0 - levenshtein(a, b).to(f64) / longest.to(f64)
+}
+
+lower :: fn(c: u8) -> u8 => if is_upper(c) => c + 32 else c
+
+/// Whether the letters of `pattern` appear in `candidate` in order (ignoring ASCII case),
+/// and if so a score: higher for matches at the start, after separators and at capitals,
+/// and for consecutive runs. `null` if it does not match. For "did you mean" lists and
+/// fuzzy finders.
+pub fuzzy_score :: fn(pattern: string, candidate: string) -> ?i64 {
+    score: i64 = 0;
+    j: usize = 0;
+    last: ?usize = null;
+    for i in 0..pattern.len {
+        p := lower(pattern[i]);
+        found := false;
+        while j < candidate.len {
+            ch := candidate[j];
+            if lower(ch) is p {
+                bonus: i64 = 1;
+                if j is 0 {
+                    bonus += 8
+                } else {
+                    prev := candidate[j - 1];
+                    if not is_alnum(prev) { bonus += 6 }
+                    if is_upper(ch) and is_lower(prev) { bonus += 6 }
+                }
+                if l? := last {
+                    if l + 1 is j { bonus += 5 } else { score -= (j - l - 1).min(10).to(i64) }
+                }
+                score += bonus;
+                last = j;
+                j += 1;
+                found = true;
+                break
+            }
+            j += 1
+        }
+        if not found { return null }
+    }
+    score - (candidate.len - pattern.len.min(candidate.len)).min(20).to(i64) / 4
+}
+
+/// The candidate closest to `word` by Levenshtein distance, if within `max_distance`.
+pub closest :: fn(word: string, candidates: []const string, max_distance: usize = 2) -> ?string needs Alloc {
+    best: ?string = null;
+    best_d := max_distance + 1;
+    for c in candidates {
+        d := levenshtein(word, c);
+        if d < best_d {
+            best_d = d;
+            best = c
+        }
+    }
+    best
+}
+
+// ---------------------------------------------------------------------------------
+// Human-readable numbers
+// ---------------------------------------------------------------------------------
+
+/// Appends `n` with `sep` between groups of three digits: `1,234,567`.
+pub thousands :: fn(n: i64, out: ^List(u8), sep: string = ",") needs Alloc {
+    if n < 0 { out.push('-') }
+    mag: u64 = if n < 0 => (-(n +% 1)).to(u64) + 1 else n.to(u64);
+    digits: [20]u8 = ---;
+    k: usize = 0;
+    v := mag;
+    while true {
+        digits[k] = (v % 10).to(u8) + '0';
+        k += 1;
+        v /= 10;
+        if v is 0 { break }
+    }
+    while k > 0 {
+        k -= 1;
+        out.push(digits[k]);
+        if k > 0 and k % 3 is 0 { out.extend(sep) }
+    }
+}
+
+/// Appends a byte count in binary units: `512 B`, `1.5 KiB`, `3.2 GiB` (one decimal below
+/// 10, none above). With `si`, decimal units: `1.5 kB`.
+pub bytes :: fn(n: u64, out: ^List(u8), si: bool = false) needs Alloc {
+    base: f64 = if si => 1000.0 else 1024.0;
+    units := if si => [_]string("B", "kB", "MB", "GB", "TB", "PB", "EB") else [_]string("B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB");
+    if n.to(f64) < base {
+        out.write("{} B", n);
+        return
+    }
+    v := n.to(f64);
+    u: usize = 0;
+    while v >= base and u < 6 {
+        v /= base;
+        u += 1
+    }
+    if v < 10.0 {
+        out.write("{:.1} {}", v, units[u])
+    } else {
+        out.write("{:.0} {}", v, units[u])
+    }
+}
+
+/// Appends a duration given in nanoseconds: `850ns`, `12.5ms`, `3.2s`, `4m 05s`, `2h 03m`,
+/// `3d 04h`.
+pub duration :: fn(ns: u64, out: ^List(u8)) needs Alloc {
+    if ns < 1000 { return out.write("{}ns", ns) }
+    if ns < 1_000_000 { return out.write("{:.1}µs", ns.to(f64) / 1000.0) }
+    if ns < 1_000_000_000 { return out.write("{:.1}ms", ns.to(f64) / 1_000_000.0) }
+    s := ns / 1_000_000_000;
+    if s < 60 { return out.write("{:.1}s", ns.to(f64) / 1_000_000_000.0) }
+    if s < 3600 { return out.write("{}m {:02}s", s / 60, s % 60) }
+    if s < 86400 { return out.write("{}h {:02}m", s / 3600, s % 3600 / 60) }
+    out.write("{}d {:02}h", s / 86400, s % 86400 / 3600)
+}
+
+/// Appends `n` with its English ordinal suffix: `1st`, `2nd`, `11th`, `23rd`.
+pub ordinal :: fn(n: u64, out: ^List(u8)) needs Alloc {
+    suffix := if n % 100 in 11..=13 => "th" else match n % 10 {
+        1 => "st",
+        2 => "nd",
+        3 => "rd",
+        _ => "th",
+    };
+    out.write("{}{}", n, suffix)
+}
+
+/// `one` if `n` is 1, else `many`.
+pub plural :: fn(n: i64, one: string, many: string) -> string => if n is 1 => one else many

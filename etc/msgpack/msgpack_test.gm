@@ -1,0 +1,65 @@
+enc :: fn(f: fn(out: ^List(u8)) needs Alloc, want: []const u8) needs Alloc + Test {
+    out := list(u8);
+    defer out.deinit();
+    f(&out);
+    expect_eq(out.items, want)
+}
+
+test "smallest encodings" {
+    enc(fn(o: ^List(u8)) => int(o, 5), [_]u8(0x05)[..]);
+    enc(fn(o: ^List(u8)) => int(o, -1), [_]u8(0xff)[..]);
+    enc(fn(o: ^List(u8)) => int(o, -33), [_]u8(0xd0, 0xdf)[..]);
+    enc(fn(o: ^List(u8)) => int(o, 256), [_]u8(0xcd, 0x01, 0x00)[..]);
+    enc(fn(o: ^List(u8)) => int(o, -40000), [_]u8(0xd2, 0xff, 0xff, 0x63, 0xc0)[..]);
+    enc(fn(o: ^List(u8)) => uint(o, @max_value(u64)), [_]u8(0xcf, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff)[..]);
+    enc(fn(o: ^List(u8)) => float(o, 1.5), [_]u8(0xcb, 0x3f, 0xf8, 0, 0, 0, 0, 0, 0)[..]);
+    enc(fn(o: ^List(u8)) => str(o, "hi"), [_]u8(0xa2, 'h', 'i')[..]);
+    enc(fn(o: ^List(u8)) => bin(o, [_]u8(1, 2)[..]), [_]u8(0xc4, 2, 1, 2)[..]);
+    enc(fn(o: ^List(u8)) => array_header(o, 20), [_]u8(0xdc, 0, 20)[..]);
+    enc(fn(o: ^List(u8)) => ext(o, -1, [_]u8(1, 2, 3, 4)[..]), [_]u8(0xd6, 0xff, 1, 2, 3, 4)[..])
+}
+
+test "parse and re-encode" {
+    out := list(u8);
+    defer out.deinit();
+    map_header(&out, 4);
+    str(&out, "n");
+    int(&out, i64.min);
+    str(&out, "big");
+    uint(&out, @max_value(u64));
+    str(&out, "xs");
+    array_header(&out, 3);
+    nil(&out);
+    boolean(&out, true);
+    float32(&out, 0.5);
+    str(&out, "long");
+    long := [300]u8(..'z');
+    str(&out, long[..]);
+    doc := parse(out.items)!;
+    defer doc.deinit();
+    r := doc.root;
+    expect_eq(r.get("n")?.as_i64()?, i64.min);
+    expect_eq(r.get("big")?, Value.UInt(@max_value(u64)));
+    expect(r.get("big")?.as_i64() is null);
+    expect_eq(r.get("xs")?.at(0)?, Value.Nil);
+    expect_eq(r.get("xs")?.at(1)?.as_bool()?, true);
+    expect_eq(r.get("xs")?.at(2)?.as_f64()?, 0.5);
+    expect_eq(r.get("long")?.as_str()?.len, 300);
+    again := list(u8);
+    defer again.deinit();
+    value(&again, r);
+    doc2 := parse(again.items)!;
+    defer doc2.deinit();
+    expect_eq(doc2.root.get("n")?.as_i64()?, i64.min);
+    expect_eq(again.len, out.len + 4)                    // the float32 comes back as a float64
+}
+
+test "malformed input" {
+    expect(parse([_]u8(0xc1)[..]) is !.Reserved(0));
+    expect(parse([_]u8(0xa5, 'a')[..]) is !.Truncated(1));
+    expect(parse([_]u8(0x01, 0x02)[..]) is !.TrailingData(1));
+    expect(parse([_]u8(0xdd, 0xff, 0xff, 0xff, 0xff)[..]) is !.Truncated(5));
+    deep := [_]u8(0x91, 0x91, 0x91, 0x91, 0xc0);
+    expect(parse(deep[..], 2) is !_);
+    expect(parse(empty_slice(u8)) is !.Truncated(0))
+}

@@ -1,0 +1,262 @@
+thread :: import "std/thread"
+
+level :: fn(text: string) -> Level needs Alloc + Test {
+    if lv! := parse_level(text) { return lv }
+    expect(false);
+    trap("level")
+}
+
+/// A game on a small test map: P is the player, facing east.
+small :: fn(map: string) -> Game needs Alloc + Test => new_game(level(map), null)
+
+ROOM :: `
+name Test
+map
+##########
+#........#
+#.P....h.#
+#........#
+##########
+`
+
+test "the built-in levels parse, and the switch is reachable from the start" {
+    for text in LEVELS[..] {
+        lv := level(text);
+        defer lv.free_level();
+        expect(lv.things.len > 10);
+        expect(reachable_exit(&lv))
+    }
+}
+
+/// Whether a walker that climbs steps up to STEP high and opens doors can reach a cell next
+/// to the switch.
+reachable_exit :: fn(lv: ^const Level) -> bool needs Alloc {
+    w := lv.w.to(i64);
+    seen := list(bool);
+    defer seen.deinit();
+    for _ in 0..lv.cells.len => seen.push(false);
+    todo := list(i64);
+    defer todo.deinit();
+    start := lv.start_y.floor(i64) * w + lv.start_x.floor(i64);
+    todo.push(start);
+    seen[start.to(usize)] = true;
+    while v? := todo.pop() {
+        x := v % w;
+        y := v / w;
+        here := lv.cell(x, y);
+        for d in [_](i64, i64)((1, 0), (-1, 0), (0, 1), (0, -1)) {
+            nx := x + d.0;
+            ny := y + d.1;
+            n := lv.cell(nx, ny);
+            if n.exit is not 0 { return true }
+            if n.solid is not 0 { continue }
+            top := if n.door is not 0 => n.floor + DOOR_HEIGHT else n.ceil;
+            if n.floor > here.floor + STEP or top - n.floor < PLAYER_HEIGHT { continue }
+            i := (ny * w + nx).to(usize);
+            if not seen[i] {
+                seen[i] = true;
+                todo.push(ny * w + nx)
+            }
+        }
+    }
+    false
+}
+
+test "bad levels are refused" {
+    expect(parse_level("name x\n") is !.NoMap);
+    expect(parse_level("map\n###\n#.\n###\n") is !.Ragged(1));
+    expect(parse_level("map\n###\n#?#\n###\n") is !_);
+    expect(parse_level("map\n###\n#.#\n###\n") is !.NoStart);
+    expect(parse_level("map\n#.#\n#P#\n###\n") is !_)
+}
+
+test "walls stop the player" {
+    g := small(ROOM);
+    defer g.free_game();
+    for _ in 0..120 => g.update(Input(forward: 1.0, strafe: 1.0), 1.0 / 60.0);
+    expect(g.player.x < 9.0 - PLAYER_RADIUS + 0.001);
+    expect(g.player.y < 4.0 - PLAYER_RADIUS + 0.001);
+    expect(g.player.x > 8.0)
+}
+
+test "steps are climbed, ledges are not" {
+    g := small("map\n#######\n#P12.4#\n#######\n");
+    defer g.free_game();
+    for _ in 0..120 => g.update(Input(forward: 1.0), 1.0 / 60.0);
+    // Up the stairs to 0.3, onto the floor at 0, but not up the 0.6 ledge.
+    expect(g.player.x > 4.0 and g.player.x < 5.0);
+    expect_eq(g.player.z, 0.0)
+}
+
+test "doors open when used, and close again" {
+    h := small("map\n######\n#P.D.#\n######\n");
+    defer h.free_game();
+    expect(h.level.cell_at(3.5, 1.5).closed());
+    for _ in 0..30 => h.update(Input(forward: 1.0), 1.0 / 60.0);
+    expect(h.player.x < 3.0 - PLAYER_RADIUS + 0.001);
+    h.update(Input(use: true), 1.0 / 60.0);
+    for _ in 0..60 => h.update(Input(), 1.0 / 60.0);
+    expect(not h.level.cell_at(3.5, 1.5).closed());
+    for _ in 0..120 => h.update(Input(forward: 1.0), 1.0 / 60.0);
+    expect(h.player.x > 4.0);
+    // Left alone, it shuts.
+    for _ in 0..600 => h.update(Input(), 1.0 / 60.0);
+    expect(h.level.cell_at(3.5, 1.5).closed())
+}
+
+test "shooting kills a creature" {
+    g := small(ROOM);
+    defer g.free_game();
+    expect_eq(g.total_kills, 1);
+    for _ in 0..600 {
+        g.update(Input(fire: true), 1.0 / 60.0);
+        if g.kills is 1 { break }
+    }
+    expect_eq(g.kills, 1);
+    expect(g.player.cells < 50);
+    expect(g.sounds.len > 0)
+}
+
+test "a creature that sees the player comes and hurts them" {
+    g := small(ROOM);
+    defer g.free_game();
+    g.mobs[0].state = CHASE;
+    for _ in 0..600 => g.update(Input(), 1.0 / 60.0);
+    expect(g.player.health < 100)
+}
+
+test "medkits heal only the hurt" {
+    g := small("map\n######\n#P+..#\n######\n");
+    defer g.free_game();
+    for _ in 0..30 => g.update(Input(forward: 1.0), 1.0 / 60.0);
+    expect(not g.items[0].taken);
+    g.player.health = 50;
+    for _ in 0..30 => g.update(Input(forward: -1.0), 1.0 / 60.0);
+    for _ in 0..30 => g.update(Input(forward: 1.0), 1.0 / 60.0);
+    expect(g.items[0].taken);
+    expect_eq(g.player.health, 75)
+}
+
+test "a barrel bursts and takes creatures with it" {
+    g := small("map\n##########\n#P.....xh#\n##########\n");
+    defer g.free_game();
+    for _ in 0..240 {
+        g.update(Input(fire: true), 1.0 / 60.0);
+        if g.mobs[0].state is GONE { break }
+    }
+    expect_eq(g.mobs[0].state, GONE);
+    expect(g.mobs[1].hp < breed(T_HUSK).hp)
+}
+
+test "the switch ends the level" {
+    g := small("map\n#####\n#P..E\n#####\n");
+    defer g.free_game();
+    for _ in 0..60 => g.update(Input(forward: 1.0), 1.0 / 60.0);
+    g.update(Input(use: true), 1.0 / 60.0);
+    expect_eq(g.state, CLEARED)
+}
+
+test "acid burns" {
+    g := small("map\n#####\n#P~~#\n#####\n");
+    defer g.free_game();
+    for _ in 0..180 => g.update(Input(forward: 1.0), 1.0 / 60.0);
+    expect(g.player.health < 100)
+}
+
+test "a dead player stays dead" {
+    g := small(ROOM);
+    defer g.free_game();
+    g.hurt_player(500);
+    g.update(Input(forward: 1.0), 1.0 / 60.0);
+    expect_eq(g.state, DIED);
+    x := g.player.x;
+    g.update(Input(forward: 1.0), 1.0 / 60.0);
+    expect_eq(g.player.x, x)
+}
+
+test "every level draws from every way round" {
+    a := make_assets();
+    defer free_assets(&a);
+    f := new_frame();
+    defer free_frame(&f);
+    for text in LEVELS[..] {
+        g := new_game(level(text), null);
+        defer g.free_game();
+        for turn in 0..16 {
+            g.player.angle = turn.to(f64) * PI / 8.0;
+            g.update(Input(), 0.1);
+            g.render(&a, &f);
+            // Something besides one colour.
+            expect(f.px[0] is not f.px[f.px.len / 2] or f.px[W] is not f.px[f.px.len / 3])
+        }
+    }
+}
+
+test "the screens draw text" {
+    a := make_assets();
+    defer free_assets(&a);
+    f := new_frame();
+    defer free_frame(&f);
+    g := small(ROOM);
+    defer g.free_game();
+    g.render(&a, &f);
+    for screen in 0..6 => overlay(&g, &f, screen.to(u8), 0);
+    draw_automap(&g, &f);
+    expect_eq(text_width("AB", 1), 7)
+}
+
+test "the mixer plays sounds" {
+    m := new_mixer(8000);
+    defer m.free_mixer();
+    m.start(Sound(id: SND_PISTOL, volume: 1.0));
+    out := m.mix_next(400);
+    loud := false;
+    for x in out {
+        expect(x >= -1.0 and x <= 1.0);
+        if x.abs() > 0.05 { loud = true }
+    }
+    expect(loud);
+    _ = m.mix_next(8000);
+    expect_eq(m.voices.len, 0)
+}
+
+test "levels keep the player's gear" {
+    g := small(ROOM);
+    defer g.free_game();
+    g.player.shells = 9;
+    g.player.has_scatter = true;
+    h := new_game(level(ROOM), g.player);
+    defer h.free_game();
+    expect_eq(h.player.shells, 9);
+    expect(h.player.has_scatter)
+}
+
+test "a few minutes of every level, standing still" {
+    thread.defaults(fn() {
+        for text in LEVELS[..] {
+            g := new_game(level(text), null);
+            defer g.free_game();
+            for i in 0..(60 * 120) {
+                fire := i % 30 is 0;
+                g.update(Input(fire: fire, turn: 0.3), 1.0 / 60.0);
+                g.sounds.truncate(0)
+            }
+        }
+    })
+}
+
+test "every texture and sprite is drawn" {
+    a := make_assets();
+    defer free_assets(&a);
+    expect_eq(a.tex.len, TEX_COUNT);
+    expect_eq(a.sprites.len, SPR_COUNT);
+    for img in a.sprites {
+        opaque := 0;
+        for c in img.px {
+            if c >> 24 is not 0 { opaque += 1 }
+        }
+        expect(opaque > 20)
+    }
+    expect_eq(glyph('a'), glyph('A'));
+    expect_eq(glyph('~'), 0)
+}

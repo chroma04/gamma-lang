@@ -1,0 +1,49 @@
+//! Helpers for calling C: NUL-terminated copies of strings, and views of C strings.
+//!
+//! ```gamma test
+//! ffi :: import "etc/ffi"
+//!
+//! test "round trip" {
+//!     z := ffi.cstr("hello");                    // a NUL-terminated copy
+//!     defer z.deinit();
+//!     expect_eq(ffi.view(z.ptr()), "hello")
+//! }
+//! ```
+
+/// A NUL-terminated copy of a string, for passing to C. Release it with `deinit`.
+pub CStr :: struct {
+    bytes: List(u8),
+}
+
+/// A NUL-terminated copy of `s`. `s` must not contain a NUL byte; one that does is cut
+/// at it, as C would read it.
+pub cstr :: fn(s: string) -> CStr needs Alloc {
+    l := list(u8);
+    l.extend(s);
+    l.push(0);
+    CStr(bytes: l)
+}
+
+/// The copy as a C string.
+pub ptr :: fn(z: ^const CStr) -> cstring => z.bytes.ptr
+
+/// The copy without its terminator.
+pub text :: fn(z: ^const CStr) -> string => z.bytes[0..z.bytes.len - 1]
+
+/// Releases the copy.
+#invalidates(z)
+pub deinit :: fn(z: ^CStr) => z.bytes.deinit()
+
+/// The text of a C string, without copying it: it lives as long as C keeps it.
+pub view :: fn(s: cstring) -> string => s[0..s.cstr_len()]
+
+/// The text of a C string that may be null; null gives `null`.
+pub view_or_null :: fn(s: ?cstring) -> ?string => s and p => p[0..p.cstr_len()]
+
+/// A C string copied into memory of your own. Release it with `free`.
+pub copy :: fn(s: cstring) -> []u8 needs Alloc {
+    n := s.cstr_len();
+    out := make(u8, n);
+    for i in 0..n { out[i] = s[i] }
+    out
+}

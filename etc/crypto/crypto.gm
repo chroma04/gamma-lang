@@ -1,0 +1,36 @@
+//! Cryptography in pure Gamma: hashes, MACs, key derivation and authenticated encryption.
+//! Each algorithm is its own module; this one gathers them.
+//!
+//! | Module | What |
+//! | --- | --- |
+//! | `etc/crypto/md5`, `sha1` | legacy hashes for formats that need them |
+//! | `etc/crypto/sha512` | SHA-512 and SHA-384 (SHA-256 is `std/hash/sha256`) |
+//! | `etc/crypto/blake2b` | BLAKE2b, keyed or not, 1 to 64 byte digests |
+//! | `etc/crypto/hmac` | HMAC over any hash, constant-time comparison |
+//! | `etc/crypto/kdf` | PBKDF2 and HKDF |
+//! | `etc/crypto/chacha20poly1305` | ChaCha20-Poly1305 AEAD, ChaCha20, Poly1305 |
+//!
+//! ```gamma test
+//! crypto :: import "etc/crypto"
+//!
+//! test "together" {
+//!     key: [32]u8 = ---;
+//!     crypto.kdf.pbkdf2(crypto.hmac.SHA256, "hunter2", "salt", 1000, key[..]);
+//!     nonce := [12]u8(..0);
+//!     sealed := list(u8);
+//!     defer sealed.deinit();
+//!     crypto.chacha20poly1305.seal(&key, &nonce, "", "hello", &sealed);
+//!     expect_eq(sealed.len, 21)
+//! }
+//! ```
+//!
+//! The code is written to run in constant time where secrets are involved (no branches or
+//! table lookups on secret data), but it has not been audited. For TLS, use `etc/tls`.
+
+pub md5 :: import "./md5"
+pub sha1 :: import "./sha1"
+pub sha512 :: import "./sha512"
+pub blake2b :: import "./blake2b"
+pub hmac :: import "./hmac"
+pub kdf :: import "./kdf"
+pub chacha20poly1305 :: import "./chacha20poly1305"

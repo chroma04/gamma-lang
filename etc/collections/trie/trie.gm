@@ -1,0 +1,160 @@
+//! A trie (prefix tree) from byte strings to values: exact lookups, every key under a
+//! prefix in sorted order, and the longest key that prefixes a text.
+//!
+//! ```gamma test
+//! trie :: import "etc/collections/trie"
+//!
+//! test "prefixes" {
+//!     t := trie.new(u32);
+//!     defer t.deinit();
+//!     t.put("car", 1);
+//!     t.put("cart", 2);
+//!     t.put("dog", 3);
+//!     expect_eq(t.get("cart"), 2);
+//!     expect(t.get("ca") is null);
+//!     keys := list(u8);
+//!     defer keys.deinit();
+//!     for e in t.with_prefix("car") { keys.write("{} ", e.key) }
+//!     expect_eq(keys.items, "car cart ");
+//!     expect_eq(t.longest_prefix("cartwheel")?.key, "cart")
+//! }
+//! ```
+//!
+//! Keys are copied into the trie. Children are kept sorted, so iteration is in byte order.
+
+Node :: struct(V: type) {
+    // Child indices, sorted by their byte.
+    edges: List(Edge),
+    value: ?V,
+}
+
+Edge :: struct {
+    byte: u8,
+    child: u32,
+}
+
+/// A trie mapping strings to `V`.
+pub Trie :: struct(V: type) {
+    nodes: List(Node(V)),
+    count: usize,
+    key_buf: List(u8),
+}
+
+/// An entry yielded by the iterators; `key` is valid until the iteration moves on.
+pub Entry :: struct(V: type) {
+    pub key: string,
+    pub value: V,
+}
+
+/// An empty trie.
+pub new :: fn(V: type) -> Trie(V) needs Alloc {
+    nodes := list(Node(V));
+    nodes.push(Node(V)(edges: list(Edge), value: null));
+    Trie(V)(nodes: nodes, count: 0, key_buf: list(u8))
+}
+
+/// Releases the trie.
+#invalidates(t)
+pub deinit :: fn(V: type, t: ^Trie(V)) needs Alloc {
+    for i in 0..t.nodes.len { t.nodes[i].edges.deinit() }
+    t.nodes.deinit();
+    t.key_buf.deinit()
+}
+
+/// The number of keys.
+pub len :: fn(V: type, t: ^const Trie(V)) -> usize => t.count
+
+// The position of `b` among the node's edges: found, and where it is or would go.
+search :: fn(edges: []const Edge, b: u8) -> (bool, usize) {
+    lo: usize = 0;
+    hi := edges.len;
+    while lo < hi {
+        mid := (lo + hi) / 2;
+        if edges[mid].byte < b { lo = mid + 1 } else { hi = mid }
+    }
+    (lo < edges.len and edges[lo].byte is b, lo)
+}
+
+child :: fn(V: type, t: ^const Trie(V), node: u32, b: u8) -> ?u32 {
+    es := t.nodes[node].edges.items;
+    r := search(es, b);
+    if r.0 => es[r.1].child else null
+}
+
+find_node :: fn(V: type, t: ^const Trie(V), key: string) -> ?u32 {
+    n: u32 = 0;
+    for b in key { n = t.child(n, b) or return null }
+    n
+}
+
+/// Stores `value` under `key`, replacing any value it had.
+pub put :: fn(V: type, t: ^Trie(V), key: string, value: V) needs Alloc {
+    n: u32 = 0;
+    for b in key {
+        r := search(t.nodes[n].edges.items, b);
+        if r.0 {
+            n = t.nodes[n].edges[r.1].child
+        } else {
+            fresh := t.nodes.len.to(u32);
+            t.nodes.push(Node(V)(edges: list(Edge), value: null));
+            _ = t.nodes[n].edges.insert(r.1, Edge(byte: b, child: fresh));
+            n = fresh
+        }
+    }
+    if t.nodes[n].value is null { t.count += 1 }
+    t.nodes[n].value = value
+}
+
+/// The value of `key`, or `null`.
+pub get :: fn(V: type, t: ^const Trie(V), key: string) -> ?V {
+    n := t.find_node(key) or return null;
+    t.nodes[n].value
+}
+
+/// Whether `key` is present.
+pub contains :: fn(V: type, t: ^const Trie(V), key: string) -> bool => t.get(key) is not null
+
+/// Removes `key`, returning its value. (Its nodes stay allocated until `deinit`.)
+pub remove :: fn(V: type, t: ^Trie(V), key: string) -> ?V {
+    n := t.find_node(key) or return null;
+    old := t.nodes[n].value;
+    if old is not null { t.count -= 1 }
+    t.nodes[n].value = null;
+    old
+}
+
+/// Whether some key starts with `prefix`.
+pub has_prefix :: fn(V: type, t: ^const Trie(V), prefix: string) -> bool {
+    n := t.find_node(prefix) or return false;
+    t.nodes[n].value is not null or t.nodes[n].edges.len > 0
+}
+
+/// The longest key that is a prefix of `text`, with its value, or `null`.
+pub longest_prefix :: fn(V: type, t: ^const Trie(V), text: string) -> ?Entry(V) {
+    n: u32 = 0;
+    best: ?Entry(V) = null;
+    if v? := t.nodes[0].value { best = Entry(V)(key: text[0..0], value: v) }
+    for i, b in enumerate(text) {
+        n = t.child(n, b) or break;
+        if v? := t.nodes[n].value { best = Entry(V)(key: text[0..i + 1], value: v) }
+    }
+    best
+}
+
+walk :: fn(V: type, t: ^Trie(V), n: u32) needs Alloc + Yield(Entry(V)) {
+    if v? := t.nodes[n].value { yield(Entry(V)(key: t.key_buf.items, value: v)) }
+    for i in 0..t.nodes[n].edges.len {
+        e := t.nodes[n].edges[i];
+        t.key_buf.push(e.byte);
+        t.walk(e.child);
+        t.key_buf.truncate(t.key_buf.len - 1)
+    }
+}
+
+/// Every key starting with `prefix` (all of them for `""`), in byte order.
+pub with_prefix :: fn(V: type, t: ^Trie(V), prefix: string) needs Alloc + Yield(Entry(V)) {
+    n := t.find_node(prefix) or return;
+    t.key_buf.clear();
+    t.key_buf.extend(prefix);
+    t.walk(n)
+}

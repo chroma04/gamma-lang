@@ -1,0 +1,421 @@
+//! MessagePack: a compact binary format with JSON's data model plus binary strings and
+//! extension types. A writer that appends values to a list, and a parser into a tree.
+//!
+//! ```gamma test
+//! msgpack :: import "etc/msgpack"
+//!
+//! test "round trip" {
+//!     out := list(u8);
+//!     defer out.deinit();
+//!     msgpack.map_header(&out, 2);
+//!     msgpack.str(&out, "id");
+//!     msgpack.int(&out, 42);
+//!     msgpack.str(&out, "tags");
+//!     msgpack.array_header(&out, 1);
+//!     msgpack.str(&out, "new");
+//!     doc := msgpack.parse(out.items)!;
+//!     defer doc.deinit();
+//!     expect_eq(doc.root.get("id")?.as_i64()?, 42);
+//!     expect_eq(doc.root.get("tags")?.at(0)?.as_str()?, "new")
+//! }
+//! ```
+//!
+//! The writer picks the smallest encoding for each value. Parsed strings and binaries
+//! borrow the input; the tree's arrays live in the document's memory.
+
+arena :: import "std/arena"
+
+// ---------------------------------------------------------------------------------
+// Writing
+// ---------------------------------------------------------------------------------
+
+be :: fn(out: ^List(u8), v: u64, n: u32) needs Alloc {
+    i := n;
+    while i > 0 {
+        i -= 1;
+        out.push((v >> (8 * i)).wrap(u8))
+    }
+}
+
+/// Appends `nil`.
+pub nil :: fn(out: ^List(u8)) needs Alloc => out.push(0xc0)
+
+/// Appends a boolean.
+pub boolean :: fn(out: ^List(u8), b: bool) needs Alloc => out.push(if b => 0xc3 else 0xc2)
+
+/// Appends an unsigned integer.
+pub uint :: fn(out: ^List(u8), v: u64) needs Alloc {
+    if v < 128 {
+        out.push(v.to(u8))
+    } else if v <= 0xff {
+        out.push(0xcc);
+        be(out, v, 1)
+    } else if v <= 0xffff {
+        out.push(0xcd);
+        be(out, v, 2)
+    } else if v <= 0xffff_ffff {
+        out.push(0xce);
+        be(out, v, 4)
+    } else {
+        out.push(0xcf);
+        be(out, v, 8)
+    }
+}
+
+/// Appends a signed integer.
+pub int :: fn(out: ^List(u8), v: i64) needs Alloc {
+    if v >= 0 { return uint(out, v.to(u64)) }
+    u := v.bits(u64);
+    if v >= -32 {
+        out.push(u.wrap(u8))
+    } else if v >= -128 {
+        out.push(0xd0);
+        be(out, u, 1)
+    } else if v >= -32768 {
+        out.push(0xd1);
+        be(out, u, 2)
+    } else if v >= -2147483648 {
+        out.push(0xd2);
+        be(out, u, 4)
+    } else {
+        out.push(0xd3);
+        be(out, u, 8)
+    }
+}
+
+/// Appends a 64-bit float.
+pub float :: fn(out: ^List(u8), v: f64) needs Alloc {
+    out.push(0xcb);
+    be(out, v.bits(u64), 8)
+}
+
+/// Appends a 32-bit float.
+pub float32 :: fn(out: ^List(u8), v: f32) needs Alloc {
+    out.push(0xca);
+    be(out, u64(v.bits(u32)), 4)
+}
+
+/// Appends a string (UTF-8 by convention).
+pub str :: fn(out: ^List(u8), s: string) needs Alloc {
+    n := u64(s.len.wrap(u64));
+    if n < 32 {
+        out.push(0xa0 | n.to(u8))
+    } else if n <= 0xff {
+        out.push(0xd9);
+        be(out, n, 1)
+    } else if n <= 0xffff {
+        out.push(0xda);
+        be(out, n, 2)
+    } else {
+        out.push(0xdb);
+        be(out, n, 4)
+    }
+    out.extend(s)
+}
+
+/// Appends binary data.
+pub bin :: fn(out: ^List(u8), b: []const u8) needs Alloc {
+    n := u64(b.len.wrap(u64));
+    if n <= 0xff {
+        out.push(0xc4);
+        be(out, n, 1)
+    } else if n <= 0xffff {
+        out.push(0xc5);
+        be(out, n, 2)
+    } else {
+        out.push(0xc6);
+        be(out, n, 4)
+    }
+    out.extend(b)
+}
+
+/// Starts an array of `n` elements; append them next.
+pub array_header :: fn(out: ^List(u8), n: u32) needs Alloc {
+    if n < 16 {
+        out.push(0x90 | n.to(u8))
+    } else if n <= 0xffff {
+        out.push(0xdc);
+        be(out, u64(n), 2)
+    } else {
+        out.push(0xdd);
+        be(out, u64(n), 4)
+    }
+}
+
+/// Starts a map of `n` pairs; append each key and then its value.
+pub map_header :: fn(out: ^List(u8), n: u32) needs Alloc {
+    if n < 16 {
+        out.push(0x80 | n.to(u8))
+    } else if n <= 0xffff {
+        out.push(0xde);
+        be(out, u64(n), 2)
+    } else {
+        out.push(0xdf);
+        be(out, u64(n), 4)
+    }
+}
+
+/// Appends an extension value of application type `kind`.
+pub ext :: fn(out: ^List(u8), kind: i8, data: []const u8) needs Alloc {
+    n := data.len;
+    if n is 1 {
+        out.push(0xd4)
+    } else if n is 2 {
+        out.push(0xd5)
+    } else if n is 4 {
+        out.push(0xd6)
+    } else if n is 8 {
+        out.push(0xd7)
+    } else if n is 16 {
+        out.push(0xd8)
+    } else if n <= 0xff {
+        out.push(0xc7);
+        be(out, u64(n.wrap(u64)), 1)
+    } else if n <= 0xffff {
+        out.push(0xc8);
+        be(out, u64(n.wrap(u64)), 2)
+    } else {
+        out.push(0xc9);
+        be(out, u64(n.wrap(u64)), 4)
+    }
+    out.push(kind.bits(u8));
+    out.extend(data)
+}
+
+/// Appends a parsed value again (re-encoding it in the smallest form).
+pub value :: fn(out: ^List(u8), v: Value) needs Alloc {
+    match v {
+        .Nil => nil(out),
+        .Bool(b) => boolean(out, b),
+        .Int(i) => int(out, i),
+        .UInt(u) => uint(out, u),
+        .Float(f) => float(out, f),
+        .Str(s) => str(out, s),
+        .Bin(b) => bin(out, b),
+        .Array(items) => {
+            array_header(out, items.len.to(u32));
+            for it in items { value(out, it) }
+        }
+        .Map(pairs) => {
+            map_header(out, pairs.len.to(u32));
+            for p in pairs {
+                value(out, p.key);
+                value(out, p.value)
+            }
+        }
+        .Ext(e) => ext(out, e.kind, e.data),
+    }
+}
+
+// ---------------------------------------------------------------------------------
+// Reading
+// ---------------------------------------------------------------------------------
+
+/// A key and its value in a map.
+pub Pair :: struct {
+    pub key: Value,
+    pub value: Value,
+}
+
+/// An extension value.
+pub Ext :: struct {
+    pub kind: i8,
+    pub data: []const u8,
+}
+
+/// A MessagePack value. Integers that fit `i64` are `Int`; larger unsigned ones `UInt`.
+pub Value :: enum {
+    Nil,
+    Bool(bool),
+    Int(i64),
+    UInt(u64),
+    Float(f64),
+    Str(string),
+    Bin([]const u8),
+    Array([]Value),
+    Map([]Pair),
+    Ext(Ext),
+}
+
+/// A parsed value and the memory behind it.
+pub Document :: struct {
+    pub root: Value,
+    store: arena.Arena,
+}
+
+/// Releases the document.
+#invalidates(d)
+pub deinit :: fn(d: ^Document) needs Alloc => d.store.deinit()
+
+/// Why parsing failed, at a byte offset.
+pub Error :: enum {
+    Truncated(usize),
+    /// The byte 0xc1, which MessagePack never uses.
+    Reserved(usize),
+    TooDeep(usize),
+    TrailingData(usize),
+}
+
+/// The value of `key` (a string key) in a map, or `null`.
+pub get :: fn(v: Value, key: string) -> ?Value {
+    pairs := match v {
+        .Map(m) => m,
+        _ => return null,
+    };
+    for p in pairs {
+        if .Str(k) := p.key {
+            if k is key { return p.value }
+        }
+    }
+    null
+}
+
+/// Element `i` of an array, or `null`.
+pub at :: fn(v: Value, i: usize) -> ?Value => match v {
+    .Array(items) => if i < items.len => items[i] else null,
+    _ => null,
+}
+
+/// The value as an `i64`, if it is an integer that fits.
+pub as_i64 :: fn(v: Value) -> ?i64 => match v {
+    .Int(i) => i,
+    .UInt(u) => u.checked(i64),
+    _ => null,
+}
+
+/// The value as an `f64`, if it is a number.
+pub as_f64 :: fn(v: Value) -> ?f64 => match v {
+    .Float(f) => f,
+    .Int(i) => i.to(f64),
+    .UInt(u) => u.to(f64),
+    _ => null,
+}
+
+/// The value as a string, if it is one.
+pub as_str :: fn(v: Value) -> ?string => match v {
+    .Str(s) => s,
+    _ => null,
+}
+
+/// The value as a boolean, if it is one.
+pub as_bool :: fn(v: Value) -> ?bool => match v {
+    .Bool(b) => b,
+    _ => null,
+}
+
+Reader :: struct {
+    b: []const u8,
+    pos: usize,
+    max_depth: usize,
+}
+
+take :: fn(r: ^Reader, n: usize) -> Error![]const u8 {
+    if r.b.len - r.pos < n { return !.Truncated(r.pos) }
+    s := r.b[r.pos..r.pos + n];
+    r.pos += n;
+    s
+}
+
+uint_n :: fn(r: ^Reader, n: usize) -> Error!u64 {
+    s := try r.take(n);
+    v: u64 = 0;
+    for x in s { v = (v << 8) | u64(x) }
+    v
+}
+
+sint_n :: fn(r: ^Reader, n: usize) -> Error!i64 {
+    u := try r.uint_n(n);
+    shift := 64 - 8 * n.to(u32);
+    (u << shift).bits(i64) >> shift
+}
+
+/// Parses one MessagePack value that fills `bytes`. `max_depth` limits nesting.
+pub parse :: fn(bytes: []const u8, max_depth: usize = 512) -> Error!Document needs Alloc {
+    a := arena.new();
+    r := Reader(b: bytes, pos: 0, max_depth: max_depth);
+    res: Error!Value = .Nil;
+    with a.allocator() { res = read_all(&r) }
+    root := res or e => {
+        a.deinit();
+        return !e
+    };
+    Document(root: root, store: a)
+}
+
+read_all :: fn(r: ^Reader) -> Error!Value needs Alloc {
+    v := try r.read(0);
+    if r.pos is not r.b.len { return !.TrailingData(r.pos) }
+    v
+}
+
+read_array :: fn(r: ^Reader, n: u64, depth: usize) -> Error!Value needs Alloc {
+    if n > (r.b.len - r.pos).wrap(u64) { return !.Truncated(r.pos) }   // each element needs a byte
+    items := list(Value);
+    for _ in 0..n { items.push(try r.read(depth + 1)) }
+    .Array(items.items)
+}
+
+read_map :: fn(r: ^Reader, n: u64, depth: usize) -> Error!Value needs Alloc {
+    if n > (r.b.len - r.pos).wrap(u64) { return !.Truncated(r.pos) }
+    pairs := list(Pair);
+    for _ in 0..n {
+        k := try r.read(depth + 1);
+        v := try r.read(depth + 1);
+        pairs.push(Pair(key: k, value: v))
+    }
+    .Map(pairs.items)
+}
+
+read_ext :: fn(r: ^Reader, n: usize) -> Error!Value {
+    k := try r.take(1);
+    data := try r.take(n);
+    .Ext(Ext(kind: k[0].bits(i8), data: data))
+}
+
+read :: fn(r: ^Reader, depth: usize) -> Error!Value needs Alloc {
+    if depth > r.max_depth { return !.TooDeep(r.pos) }
+    at := r.pos;
+    t := (try r.take(1))[0];
+    if t < 0x80 { return .Int(i64(t)) }
+    if t >= 0xe0 { return .Int(i64(t.bits(i8))) }
+    if t & 0xf0 is 0x80 { return r.read_map(u64(t & 0x0f), depth) }
+    if t & 0xf0 is 0x90 { return r.read_array(u64(t & 0x0f), depth) }
+    if t & 0xe0 is 0xa0 { return .Str(try r.take(usize(t & 0x1f))) }
+    match t {
+        0xc0 => .Nil,
+        0xc2 => .Bool(false),
+        0xc3 => .Bool(true),
+        0xc4 => .Bin(try r.take((try r.uint_n(1)).to(usize))),
+        0xc5 => .Bin(try r.take((try r.uint_n(2)).to(usize))),
+        0xc6 => .Bin(try r.take((try r.uint_n(4)).to(usize))),
+        0xc7 => r.read_ext((try r.uint_n(1)).to(usize)),
+        0xc8 => r.read_ext((try r.uint_n(2)).to(usize)),
+        0xc9 => r.read_ext((try r.uint_n(4)).to(usize)),
+        0xca => .Float(f64((try r.uint_n(4)).to(u32).bits(f32))),
+        0xcb => .Float((try r.uint_n(8)).bits(f64)),
+        0xcc => .Int((try r.uint_n(1)).to(i64)),
+        0xcd => .Int((try r.uint_n(2)).to(i64)),
+        0xce => .Int((try r.uint_n(4)).to(i64)),
+        0xcf => {
+            u := try r.uint_n(8);
+            if i? := u.checked(i64) => .Int(i) else .UInt(u)
+        }
+        0xd0 => .Int(try r.sint_n(1)),
+        0xd1 => .Int(try r.sint_n(2)),
+        0xd2 => .Int(try r.sint_n(4)),
+        0xd3 => .Int(try r.sint_n(8)),
+        0xd4 => r.read_ext(1),
+        0xd5 => r.read_ext(2),
+        0xd6 => r.read_ext(4),
+        0xd7 => r.read_ext(8),
+        0xd8 => r.read_ext(16),
+        0xd9 => .Str(try r.take((try r.uint_n(1)).to(usize))),
+        0xda => .Str(try r.take((try r.uint_n(2)).to(usize))),
+        0xdb => .Str(try r.take((try r.uint_n(4)).to(usize))),
+        0xdc => r.read_array(try r.uint_n(2), depth),
+        0xdd => r.read_array(try r.uint_n(4), depth),
+        0xde => r.read_map(try r.uint_n(2), depth),
+        0xdf => r.read_map(try r.uint_n(4), depth),
+        _ => !.Reserved(at),
+    }
+}

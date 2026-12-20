@@ -1,0 +1,275 @@
+//! POSIX odds and ends: terminals (raw mode, size, echo), signals, process ids, `uname`,
+//! and reads and writes on raw file descriptors.
+//!
+//! ```gamma
+//! posix :: import "etc/posix"
+//!
+//! main :: fn() -> IoError!() needs Sys + Out {
+//!     if posix.isatty(posix.STDOUT) {
+//!         size := posix.term_size(posix.STDOUT) or posix.Size(rows: 24, cols: 80);
+//!         print("{} x {}\n", size.cols, size.rows)
+//!     }
+//!     try posix.watch(.Int);                      // count Ctrl-C instead of dying
+//!     // ... later, in a loop:
+//!     if posix.take(.Int) > 0 { print("interrupted\n") }
+//!     return
+//! }
+//! ```
+//!
+//! Not for Windows. Everything here needs `Sys`.
+
+c :: import "std/c"
+ffi :: import "../ffi"
+
+shim :: foreign "c" {
+    etc_term_state_size :: fn() -> usize needs not
+    etc_term_raw :: fn(fd: c.c_int, saved: [^]u8) -> c.c_int
+    etc_term_restore :: fn(fd: c.c_int, saved: [^]const u8) -> c.c_int
+    etc_term_echo :: fn(fd: c.c_int, on: c.c_int) -> c.c_int
+    etc_term_size :: fn(fd: c.c_int, rows: ^u16, cols: ^u16) -> c.c_int
+    etc_isatty :: fn(fd: c.c_int) -> c.c_int
+    etc_signal_set :: fn(sig: c.c_int, how: c.c_int) -> c.c_int
+    etc_signal_take :: fn(sig: c.c_int) -> c.c_int
+    etc_raise :: fn(sig: c.c_int) -> c.c_int
+    etc_uname :: fn(sys: [^]u8, node: [^]u8, rel: [^]u8, ver: [^]u8, mach: [^]u8, n: usize) -> c.c_int
+    etc_errno :: fn() -> c.c_int
+}
+
+libc :: foreign "c" {
+    getpid :: fn() -> c.c_int
+    getppid :: fn() -> c.c_int
+    getuid :: fn() -> c.c_uint
+    geteuid :: fn() -> c.c_uint
+    getgid :: fn() -> c.c_uint
+    read :: fn(fd: c.c_int, buf: [^]u8, n: usize) -> isize
+    write :: fn(fd: c.c_int, buf: [^]const u8, n: usize) -> isize
+    strerror :: fn(code: c.c_int) -> cstring
+    usleep :: fn(us: c.c_uint) -> c.c_int
+}
+
+/// A file descriptor.
+pub Fd :: i32
+
+/// Standard input.
+pub STDIN: Fd : 0
+/// Standard output.
+pub STDOUT: Fd : 1
+/// Standard error.
+pub STDERR: Fd : 2
+
+/// An `errno` value as an `IoError`.
+pub io_error :: fn(code: i32) -> IoError => match code {
+    2 => .NotFound,
+    1 => 13 => .PermissionDenied,
+    17 => .AlreadyExists,
+    4 => .Interrupted,
+    32 => .BrokenPipe,
+    22 => .InvalidInput,
+    28 => .NoSpace,
+    _ => if code is EAGAIN => .WouldBlock else .Other(code),
+}
+
+EAGAIN: i32 : if @target.os is .Linux => 11 else 35
+
+/// The text the C library gives for an `errno` value.
+pub strerror :: fn(code: i32) -> string needs Sys => ffi.view(libc.strerror(code))
+
+// ---------------------------------------------------------------------------------
+// Terminals
+// ---------------------------------------------------------------------------------
+
+/// Whether `fd` is a terminal.
+pub isatty :: fn(fd: Fd) -> bool needs Sys => shim.etc_isatty(fd) is 1
+
+/// A terminal's size in character cells.
+pub Size :: struct {
+    pub rows: u16,
+    pub cols: u16,
+}
+
+/// The size of the terminal on `fd`, or `null` if it is not a terminal.
+pub term_size :: fn(fd: Fd) -> ?Size needs Sys {
+    r: u16 = 0;
+    k: u16 = 0;
+    if shim.etc_term_size(fd, &r, &k) is not 0 or k is 0 { return null }
+    Size(rows: r, cols: k)
+}
+
+/// The settings a terminal had before `raw_mode`, to put back with `restore`.
+pub Saved :: struct {
+    fd: Fd,
+    state: [256]u8,
+}
+
+/// Puts the terminal on `fd` into raw mode: input arrives a byte at a time, unechoed, with no
+/// line editing and no signals from Ctrl-C or Ctrl-Z; output is sent as it is (write `\r\n`
+/// for a new line). Restore the old settings with `restore`.
+pub raw_mode :: fn(fd: Fd) -> IoError!Saved needs Sys {
+    if shim.etc_term_state_size() > 256 { return !.Unsupported }
+    s := Saved(fd: fd, state: [256]u8(..0));
+    rc := shim.etc_term_raw(fd, s.state[..].ptr);
+    if rc is not 0 { return !io_error(rc) }
+    s
+}
+
+/// Puts back the settings saved by `raw_mode`.
+pub restore :: fn(s: ^const Saved) needs Sys {
+    _ = shim.etc_term_restore(s.fd, s.state[..].ptr)
+}
+
+/// Turns the echo of typed characters on or off, as for a password prompt.
+pub set_echo :: fn(fd: Fd, on: bool) -> IoError!() needs Sys {
+    rc := shim.etc_term_echo(fd, if on => 1 else 0);
+    if rc is not 0 { return !io_error(rc) }
+}
+
+/// Reads up to `buf.len` bytes from `fd`, as they arrive (no buffering); 0 at the end.
+pub read :: fn(fd: Fd, buf: []u8) -> IoError!usize needs Sys {
+    while true {
+        n := libc.read(fd, buf.ptr, buf.len);
+        if n >= 0 { return n.to(usize) }
+        code := shim.etc_errno();
+        if code is not 4 { return !io_error(code) }       // EINTR: try again
+    }
+}
+
+/// Writes all of `bytes` to `fd`.
+pub write_all :: fn(fd: Fd, bytes: []const u8) -> IoError!() needs Sys {
+    rest := bytes;
+    while rest.len > 0 {
+        n := libc.write(fd, rest.ptr, rest.len);
+        if n < 0 {
+            code := shim.etc_errno();
+            if code is not 4 { return !io_error(code) }
+        } else {
+            rest = rest[n.to(usize)..]
+        }
+    }
+}
+
+/// Sleeps for `ms` milliseconds.
+pub sleep_ms :: fn(ms: u32) needs Sys {
+    left := ms;
+    while left > 0 {
+        step := left.min(1000);
+        _ = libc.usleep(step * 1000);
+        left -= step
+    }
+}
+
+// ---------------------------------------------------------------------------------
+// Signals
+// ---------------------------------------------------------------------------------
+
+/// The signals a program usually handles.
+pub Signal :: enum {
+    /// The terminal hung up (`SIGHUP`).
+    Hup,
+    /// Ctrl-C (`SIGINT`).
+    Int,
+    /// Ctrl-\ (`SIGQUIT`).
+    Quit,
+    /// A request to terminate (`SIGTERM`).
+    Term,
+    /// User-defined signal 1 (`SIGUSR1`).
+    Usr1,
+    /// User-defined signal 2 (`SIGUSR2`).
+    Usr2,
+    /// A write to a pipe nobody reads (`SIGPIPE`).
+    Pipe,
+    /// A timer (`SIGALRM`).
+    Alrm,
+    /// A child process stopped or ended (`SIGCHLD`).
+    Chld,
+    /// The terminal changed size (`SIGWINCH`).
+    Winch,
+}
+
+/// The signal's number on this system.
+pub number :: fn(s: Signal) -> i32 {
+    linux := @target.os is .Linux;
+    match s {
+        .Hup => 1,
+        .Int => 2,
+        .Quit => 3,
+        .Term => 15,
+        .Usr1 => if linux => 10 else 30,
+        .Usr2 => if linux => 12 else 31,
+        .Pipe => 13,
+        .Alrm => 14,
+        .Chld => if linux => 17 else 20,
+        .Winch => 28,
+    }
+}
+
+set :: fn(s: Signal, how: i32) -> IoError!() needs Sys {
+    rc := shim.etc_signal_set(s.number(), how);
+    if rc is not 0 { return !io_error(rc) }
+}
+
+/// Catches `s` instead of taking its default action; `take` tells how often it arrived.
+pub watch :: fn(s: Signal) -> IoError!() needs Sys => set(s, 0)
+
+/// Ignores `s`.
+pub ignore :: fn(s: Signal) -> IoError!() needs Sys => set(s, 2)
+
+/// Gives `s` its default action again.
+pub default :: fn(s: Signal) -> IoError!() needs Sys => set(s, 1)
+
+/// How many times the watched signal `s` arrived since the last `take` (and resets the count).
+pub take :: fn(s: Signal) -> u32 needs Sys => shim.etc_signal_take(s.number()).to(u32)
+
+/// Sends `s` to this process.
+pub raise :: fn(s: Signal) -> IoError!() needs Sys {
+    rc := shim.etc_raise(s.number());
+    if rc is not 0 { return !io_error(rc) }
+}
+
+// ---------------------------------------------------------------------------------
+// The process and the system
+// ---------------------------------------------------------------------------------
+
+/// This process's id.
+pub pid :: fn() -> i32 needs Sys => libc.getpid()
+
+/// The parent process's id.
+pub ppid :: fn() -> i32 needs Sys => libc.getppid()
+
+/// The real user id.
+pub uid :: fn() -> u32 needs Sys => libc.getuid()
+
+/// The effective user id.
+pub euid :: fn() -> u32 needs Sys => libc.geteuid()
+
+/// The real group id.
+pub gid :: fn() -> u32 needs Sys => libc.getgid()
+
+/// What `uname` reports, each field in a fixed buffer.
+pub Uname :: struct {
+    bufs: [5][256]u8,
+}
+
+field :: fn(u: ^const Uname, i: usize) -> string => ffi.view(u.bufs[i][..].ptr)
+
+/// The operating system's name, such as `Linux` or `Darwin`.
+pub sysname :: fn(u: ^const Uname) -> string => u.field(0)
+
+/// The machine's network name.
+pub nodename :: fn(u: ^const Uname) -> string => u.field(1)
+
+/// The kernel's release.
+pub release :: fn(u: ^const Uname) -> string => u.field(2)
+
+/// The kernel's version string.
+pub kernel_version :: fn(u: ^const Uname) -> string => u.field(3)
+
+/// The hardware, such as `x86_64` or `arm64`.
+pub machine :: fn(u: ^const Uname) -> string => u.field(4)
+
+/// The system's identification.
+pub uname :: fn() -> IoError!Uname needs Sys {
+    u := Uname(bufs: [5][256]u8(..[256]u8(..0)));
+    rc := shim.etc_uname(u.bufs[0][..].ptr, u.bufs[1][..].ptr, u.bufs[2][..].ptr, u.bufs[3][..].ptr, u.bufs[4][..].ptr, 256);
+    if rc is not 0 { return !io_error(rc) }
+    u
+}

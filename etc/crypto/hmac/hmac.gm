@@ -1,0 +1,103 @@
+//! HMAC (RFC 2104) over any of the hashes here or in the standard library, and
+//! constant-time comparison for checking tags.
+//!
+//! ```gamma test
+//! hmac :: import "etc/crypto/hmac"
+//!
+//! test "hmac-sha256" {
+//!     tag := hmac.sha256("key", "The quick brown fox jumps over the lazy dog");
+//!     expect_eq(tag[0..4], [_]u8(0xf7, 0xbc, 0x83, 0xf4)[..]);
+//!     expect(hmac.equal(tag[..], hmac.sha256("key", "The quick brown fox jumps over the lazy dog")[..]))
+//! }
+//! ```
+//!
+//! For another hash, describe it with a `Hash` value and use `mac` (or `init`, `update`,
+//! `final` for data in pieces); `SHA1`, `SHA256`, `SHA512` and `MD5` are ready-made.
+
+sha256m :: import "std/hash/sha256"
+sha1m :: import "../sha1"
+sha512m :: import "../sha512"
+md5m :: import "../md5"
+
+/// A hash function: its state type `S`, digest length `N` and block length `B`, and its
+/// three operations: start a state, add data, finish with the digest.
+pub Hash :: struct(S: type, N: usize, B: usize) {
+    pub start: ^fn() -> S,
+    pub add: ^fn(s: ^S, data: []const u8),
+    pub finish: ^fn(s: ^const S) -> [N]u8,
+}
+
+/// SHA-256 from `std/hash/sha256`.
+pub SHA256 :: Hash(sha256m.Sha256, 32, 64)(start: sha256m.init, add: sha256m.update, finish: sha256m.final)
+/// SHA-1.
+pub SHA1 :: Hash(sha1m.Sha1, 20, 64)(start: sha1m.init, add: sha1m.update, finish: sha1m.final)
+/// SHA-512.
+pub SHA512 :: Hash(sha512m.Sha512, 64, 128)(start: sha512m.init, add: sha512m.update, finish: sha512m.final)
+/// MD5 (for protocols that still require HMAC-MD5).
+pub MD5 :: Hash(md5m.Md5, 16, 64)(start: md5m.init, add: md5m.update, finish: md5m.final)
+
+/// The running state of an HMAC.
+pub Hmac :: struct(S: type, N: usize, B: usize) {
+    h: Hash(S, N, B),
+    inner: S,
+    outer_key: [B]u8,
+}
+
+/// Starts an HMAC with `key` over the hash `h`.
+pub init :: fn(S: type, const N: usize, const B: usize, h: Hash(S, N, B), key: []const u8) -> Hmac(S, N, B) {
+    k := [B]u8(..0);
+    if key.len > B {
+        hs := h.start();
+        h.add(&hs, key);
+        d := h.finish(&hs);
+        k[0..N].copy_from(d[..])
+    } else {
+        k[0..key.len].copy_from(key)
+    }
+    ipad := [B]u8(..0);
+    opad := [B]u8(..0);
+    for i in 0..B {
+        ipad[i] = k[i] ~ 0x36;
+        opad[i] = k[i] ~ 0x5c
+    }
+    inner := h.start();
+    h.add(&inner, ipad[..]);
+    Hmac(S, N, B)(h: h, inner: inner, outer_key: opad)
+}
+
+/// Adds `data` to the message.
+pub update :: fn(S: type, const N: usize, const B: usize, m: ^Hmac(S, N, B), data: []const u8) => m.h.add(&m.inner, data)
+
+/// The tag of everything given to `update`; the state is unchanged.
+pub final :: fn(S: type, const N: usize, const B: usize, m: ^const Hmac(S, N, B)) -> [N]u8 {
+    d := m.h.finish(&m.inner);
+    outer := m.h.start();
+    m.h.add(&outer, m.outer_key[..]);
+    m.h.add(&outer, d[..]);
+    m.h.finish(&outer)
+}
+
+/// The HMAC of `msg` with `key` over the hash `h`.
+pub mac :: fn(S: type, const N: usize, const B: usize, h: Hash(S, N, B), key: []const u8, msg: []const u8) -> [N]u8 {
+    m := init(h, key);
+    m.update(msg);
+    m.final()
+}
+
+/// HMAC-SHA256.
+pub sha256 :: fn(key: []const u8, msg: []const u8) -> [32]u8 => mac(SHA256, key, msg)
+
+/// HMAC-SHA1.
+pub sha1 :: fn(key: []const u8, msg: []const u8) -> [20]u8 => mac(SHA1, key, msg)
+
+/// HMAC-SHA512.
+pub sha512 :: fn(key: []const u8, msg: []const u8) -> [64]u8 => mac(SHA512, key, msg)
+
+/// Whether `a` and `b` hold the same bytes, taking the same time wherever they differ (the
+/// lengths are not secret): for comparing a tag you computed with one you were given.
+pub equal :: fn(a: []const u8, b: []const u8) -> bool {
+    if a.len is not b.len { return false }
+    d: u8 = 0;
+    for i in 0..a.len { d |= a[i] ~ b[i] }
+    d is 0
+}

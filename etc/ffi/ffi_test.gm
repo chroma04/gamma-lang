@@ -1,0 +1,36 @@
+test "a copy is NUL-terminated and gives its text back" {
+    z := cstr("hello");
+    defer z.deinit();
+    expect_eq(z.text(), "hello");
+    expect_eq(z.bytes.len, 6);
+    expect_eq(z.bytes[5], 0);
+    expect_eq(view(z.ptr()), "hello")
+}
+
+test "an empty string" {
+    z := cstr("");
+    defer z.deinit();
+    expect_eq(z.text(), "");
+    expect_eq(view(z.ptr()), "")
+}
+
+test "a NUL in the string ends the C string there" {
+    z := cstr("ab\x00cd");
+    defer z.deinit();
+    expect_eq(view(z.ptr()), "ab")
+}
+
+test "a null C string has no view" {
+    z := cstr("x");
+    defer z.deinit();
+    expect_eq(view_or_null(z.ptr()), "x");
+    expect(view_or_null(null) is null)
+}
+
+test "copy owns its bytes" {
+    z := cstr("bytes");
+    c := copy(z.ptr());
+    defer free(c);
+    z.deinit();
+    expect_eq(c, "bytes")
+}

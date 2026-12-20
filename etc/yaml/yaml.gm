@@ -1,0 +1,459 @@
+//! YAML, parsed by the system's `libyaml` into a tree, with the scalars of the YAML 1.2
+//! core schema (null, booleans, integers, floats) recognized on request.
+//!
+//! ```gamma test
+//! yaml :: import "etc/yaml"
+//!
+//! test "a config" {
+//!     doc := yaml.parse("name: demo\nports: [80, 443]\ndebug: true\n")!;
+//!     defer doc.deinit();
+//!     root := doc.root();
+//!     expect_eq(root.get("name")?.text()?, "demo");
+//!     expect_eq(root.get("ports")?.at(1)?.as_int()?, 443);
+//!     expect_eq(root.get("debug")?.as_bool()?, true);
+//!     expect(root.get("missing") is null)
+//! }
+//! ```
+//!
+//! Every scalar keeps its text; `as_int`, `as_float`, `as_bool` and `is_null` interpret a plain
+//! (unquoted) scalar by the core schema, and a quoted one is always a string. Aliases
+//! (`*name`) are replaced by the node their anchor names. Merge keys (`<<`) are left as
+//! ordinary keys. The tree and its text live in the document's memory, released by `deinit`.
+
+c :: import "std/c"
+arena :: import "std/arena"
+str :: import "std/str"
+math :: import "std/math"
+
+lib :: foreign "yaml" {
+    yaml_parser_initialize :: fn(p: ^Parser) -> c.c_int
+    yaml_parser_delete :: fn(p: ^Parser)
+    yaml_parser_set_input_string :: fn(p: ^Parser, input: [^]const u8, size: usize)
+    yaml_parser_parse :: fn(p: ^Parser, e: ^Event) -> c.c_int
+    yaml_event_delete :: fn(e: ^Event)
+    yaml_get_version_string :: fn() -> cstring needs not
+}
+
+blank_event :: fn() -> Event => Event(
+    kind: 0,
+    data: EventData(scalar: ScalarData(anchor: null, tag: null, value: null, length: 0, plain_implicit: 0, quoted_implicit: 0, style: 0)),
+    start: Mark(index: 0, line: 0, column: 0), end: Mark(index: 0, line: 0, column: 0))
+
+Mark :: struct {
+    index: usize,
+    line: usize,
+    column: usize,
+}
+
+// The start of yaml_parser_t (libyaml 0.2), then room for the rest of it (480 bytes on 64-bit
+// systems).
+Parser :: struct {
+    error: c.c_int,
+    problem: ?cstring,
+    problem_offset: usize,
+    problem_value: c.c_int,
+    problem_mark: Mark,
+    context: ?cstring,
+    context_mark: Mark,
+    rest: [117]u64,
+}
+
+ScalarData :: struct {
+    anchor: ?[^]const u8,
+    tag: ?[^]const u8,
+    value: ?[^]const u8,
+    length: usize,
+    plain_implicit: c.c_int,
+    quoted_implicit: c.c_int,
+    style: c.c_int,
+}
+
+CollectionData :: struct {
+    anchor: ?[^]const u8,
+    tag: ?[^]const u8,
+    implicit: c.c_int,
+    style: c.c_int,
+}
+
+EventData :: union {
+    scalar: ScalarData,
+    collection: CollectionData,
+}
+
+// yaml_event_t.
+Event :: struct {
+    kind: c.c_int,
+    data: EventData,
+    start: Mark,
+    end: Mark,
+}
+
+@static_assert(@size_of(Event) is 104 or @target.ptr_bits is 32, "yaml_event_t is 104 bytes")
+
+STREAM_END: c.c_int : 2
+DOCUMENT_START: c.c_int : 3
+ALIAS: c.c_int : 5
+SCALAR: c.c_int : 6
+SEQUENCE_START: c.c_int : 7
+SEQUENCE_END: c.c_int : 8
+MAPPING_END: c.c_int : 10
+
+/// The version of libyaml in use.
+pub version :: fn() -> string {
+    v := lib.yaml_get_version_string();
+    v[0..v.cstr_len()]
+}
+
+// ---------------------------------------------------------------------------------
+// The tree
+// ---------------------------------------------------------------------------------
+
+/// How a scalar was written.
+pub Style :: enum {
+    Plain,
+    SingleQuoted,
+    DoubleQuoted,
+    /// `|`
+    Literal,
+    /// `>`
+    Folded,
+}
+
+/// A scalar: its text (after escapes and folding) and how it was written.
+pub Scalar :: struct {
+    pub text: string,
+    pub style: Style,
+    /// The explicit tag, such as `tag:yaml.org,2002:str` for `!!str`; `""` if none.
+    pub tag: string,
+}
+
+/// A key and its value in a mapping.
+pub Pair :: struct {
+    pub key: Node,
+    pub value: Node,
+}
+
+/// A node of the tree.
+pub Node :: enum {
+    Scalar(Scalar),
+    Seq([]Node),
+    Map([]Pair),
+}
+
+/// A parsed stream: one or more documents, and the memory behind them.
+pub Document :: struct {
+    /// The root node of each document in the stream.
+    pub roots: []Node,
+    store: arena.Arena,
+}
+
+/// The root of the first document (an empty plain scalar, which is null, for an empty
+/// stream).
+pub root :: fn(d: ^const Document) -> Node =>
+    d.roots.first() or Node.Scalar(Scalar(text: "", style: .Plain, tag: ""))
+
+/// Releases the document's memory.
+#invalidates(d)
+pub deinit :: fn(d: ^Document) needs Alloc {
+    d.store.deinit();
+    d.roots = empty_slice(Node)
+}
+
+/// Where and why parsing failed.
+pub Error :: struct {
+    /// What went wrong, as libyaml says it.
+    pub problem: string,
+    /// What was being parsed, such as `while parsing a block mapping`; `""` if libyaml gave
+    /// nothing.
+    pub context: string,
+    /// The line of the problem, counting from 1.
+    pub line: usize,
+    /// The column of the problem, counting from 1.
+    pub column: usize,
+}
+
+/// The value of `key` in a mapping (comparing the text of scalar keys), or `null`.
+pub get :: fn(n: Node, key: string) -> ?Node {
+    pairs := match n {
+        .Map(m) => m,
+        _ => return null,
+    };
+    for p in pairs {
+        if .Scalar(k) := p.key {
+            if k.text is key { return p.value }
+        }
+    }
+    null
+}
+
+/// Element `i` of a sequence, or `null`.
+pub at :: fn(n: Node, i: usize) -> ?Node => match n {
+    .Seq(items) => if i < items.len => items[i] else null,
+    _ => null,
+}
+
+/// The number of elements of a sequence or pairs of a mapping; 0 for a scalar.
+pub len :: fn(n: Node) -> usize => match n {
+    .Seq(items) => items.len,
+    .Map(pairs) => pairs.len,
+    .Scalar(_) => 0,
+}
+
+/// The elements of a sequence (empty for anything else).
+pub items :: fn(n: Node) -> []const Node => match n {
+    .Seq(items) => items,
+    _ => empty_slice(Node),
+}
+
+/// The pairs of a mapping (empty for anything else).
+pub pairs :: fn(n: Node) -> []const Pair => match n {
+    .Map(pairs) => pairs,
+    _ => empty_slice(Pair),
+}
+
+/// The text of a scalar, or `null` for a collection.
+pub text :: fn(n: Node) -> ?string => match n {
+    .Scalar(s) => s.text,
+    _ => null,
+}
+
+plain :: fn(n: Node) -> ?string => match n {
+    .Scalar(s) => if s.style is .Plain and (s.tag.len is 0 or (s.tag.starts_with("tag:yaml.org,2002:") and not s.tag.ends_with(":str"))) => s.text else null,
+    _ => null,
+}
+
+/// Whether the node is null: a plain `null`, `Null`, `NULL`, `~` or empty scalar.
+pub is_null :: fn(n: Node) -> bool {
+    t := plain(n) or return false;
+    t is "" or t is "~" or t is "null" or t is "Null" or t is "NULL"
+}
+
+/// A plain `true`/`True`/`TRUE` or `false`/`False`/`FALSE`, or `null` if not one.
+pub as_bool :: fn(n: Node) -> ?bool {
+    t := plain(n) or return null;
+    if t is "true" or t is "True" or t is "TRUE" { return true }
+    if t is "false" or t is "False" or t is "FALSE" { return false }
+    null
+}
+
+/// A plain integer (decimal, `0x` hexadecimal or `0o` octal, with an optional sign), or
+/// `null` if not one or out of range.
+pub as_int :: fn(n: Node) -> ?i64 {
+    t := plain(n) or return null;
+    if t.len is 0 { return null }
+    neg := t[0] is '-';
+    body := if t[0] is '-' or t[0] is '+' => t[1..] else t;
+    base: u64 = 10;
+    digits := body;
+    if body.starts_with("0x") {
+        base = 16;
+        digits = body[2..]
+    } else if body.starts_with("0o") {
+        base = 8;
+        digits = body[2..]
+    }
+    if digits.len is 0 { return null }
+    v: u64 = 0;
+    for ch in digits {
+        d: u64 = if ch in '0'..='9' => u64(ch - '0')
+            else if ch in 'a'..='f' => u64(ch - 'a') + 10
+            else if ch in 'A'..='F' => u64(ch - 'A') + 10
+            else return null;
+        if d >= base { return null }
+        v = v *? base +? d or return null
+    }
+    if neg {
+        if v > 0x8000_0000_0000_0000 { return null }
+        if v is 0x8000_0000_0000_0000 { return i64.min }
+        return -(v.to(i64))
+    }
+    v.checked(i64)
+}
+
+/// A plain float (or integer), including `.inf`, `-.inf` and `.nan`, or `null` if not one.
+pub as_float :: fn(n: Node) -> ?f64 {
+    t := plain(n) or return null;
+    if t is ".inf" or t is ".Inf" or t is ".INF" or t is "+.inf" { return math.inf }
+    if t is "-.inf" or t is "-.Inf" or t is "-.INF" { return -math.inf }
+    if t is ".nan" or t is ".NaN" or t is ".NAN" { return math.nan }
+    if i? := as_int(n) { return i.to(f64) }
+    str.parse_float(f64, t) or null
+}
+
+// ---------------------------------------------------------------------------------
+// Parsing
+// ---------------------------------------------------------------------------------
+
+Anchor :: struct {
+    name: string,
+    node: Node,
+}
+
+Builder :: struct {
+    p: ^Parser,
+    anchors: List(Anchor),
+    depth: usize,
+    max_depth: usize,
+}
+
+Fail :: enum {
+    Yaml,
+    UnknownAlias(Mark),
+    TooDeep(Mark),
+}
+
+/// Parses `text`, a YAML stream of one or more documents. `max_depth` limits nesting.
+pub parse :: fn(text: string, max_depth: usize = 512) -> Error!Document needs Alloc + Sys {
+    p := Parser(
+        error: 0, problem: null, problem_offset: 0, problem_value: 0, problem_mark: Mark(index: 0, line: 0, column: 0),
+        context: null, context_mark: Mark(index: 0, line: 0, column: 0), rest: [117]u64(..0));
+    if lib.yaml_parser_initialize(&p) is not 1 {
+        return !Error(problem: "out of memory", context: "", line: 0, column: 0)
+    }
+    defer lib.yaml_parser_delete(&p);
+    lib.yaml_parser_set_input_string(&p, text.ptr, text.len);
+    a := arena.new();
+    res: Fail!List(Node) = list(Node);
+    with a.allocator() {
+        b := Builder(p: &p, anchors: list(Anchor), depth: 0, max_depth: max_depth);
+        res = b.stream()
+    }
+    roots := res or f => {
+        e := describe(&p, f);
+        a.deinit();
+        return !e
+    };
+    Document(roots: roots.items, store: a)
+}
+
+// The error for a failure, its text copied out of the parser (whose messages are static).
+describe :: fn(p: ^const Parser, f: Fail) -> Error {
+    m := match f {
+        .Yaml => p.problem_mark,
+        .UnknownAlias(at) => at,
+        .TooDeep(at) => at,
+    };
+    problem: string = match f {
+        .Yaml => if s? := p.problem => s[0..s.cstr_len()] else "invalid YAML",
+        .UnknownAlias(_) => "an alias names an unknown anchor",
+        .TooDeep(_) => "nested too deeply",
+    };
+    ctx := if f is .Yaml => (if s? := p.context => s[0..s.cstr_len()] else "") else "";
+    Error(problem: problem, context: ctx, line: m.line + 1, column: m.column + 1)
+}
+
+next :: fn(b: ^Builder, e: ^Event) -> Fail!() needs Sys {
+    if lib.yaml_parser_parse(b.p, e) is not 1 { return !.Yaml }
+}
+
+copy :: fn(p: ?[^]const u8, n: usize) -> string needs Alloc {
+    src := p or return "";
+    out := make(u8, n);
+    for i in 0..n { out[i] = src[i] }
+    out
+}
+
+copy_z :: fn(p: ?[^]const u8) -> string needs Alloc {
+    src := p or return "";
+    copy(src, src.cstr_len())
+}
+
+stream :: fn(b: ^Builder) -> Fail!List(Node) needs Alloc + Sys {
+    roots := list(Node);
+    e := blank_event();
+    while true {
+        try b.next(&e);
+        k := e.kind;
+        lib.yaml_event_delete(&e);
+        if k is STREAM_END { return roots }
+        if k is DOCUMENT_START {
+            b.anchors.clear();                          // anchors do not cross documents
+            try b.next(&e);
+            roots.push(try b.node(&e));
+            try b.next(&e);                             // DOCUMENT_END
+            lib.yaml_event_delete(&e)
+        }
+    }
+}
+
+// Builds the node that starts with event `e`, which this deletes.
+node :: fn(b: ^Builder, e: ^Event) -> Fail!Node needs Alloc + Sys {
+    k := e.kind;
+    if k is SCALAR {
+        s := e.data.scalar;
+        style: Style = match s.style {
+            2 => .SingleQuoted,
+            3 => .DoubleQuoted,
+            4 => .Literal,
+            5 => .Folded,
+            _ => .Plain,
+        };
+        n := Node.Scalar(Scalar(text: copy(s.value, s.length), style: style, tag: copy_z(s.tag)));
+        b.remember(s.anchor, n);
+        lib.yaml_event_delete(e);
+        return n
+    }
+    if k is ALIAS {
+        found := b.lookup(e.data.scalar.anchor);     // before the event frees the name
+        at := e.start;
+        lib.yaml_event_delete(e);
+        return found or !.UnknownAlias(at)
+    }
+    if b.depth >= b.max_depth {
+        at := e.start;
+        lib.yaml_event_delete(e);
+        return !.TooDeep(at)
+    }
+    anchor := copy_z(e.data.collection.anchor);
+    lib.yaml_event_delete(e);
+    b.depth += 1;
+    defer b.depth -= 1;
+    child := blank_event();
+    if k is SEQUENCE_START {
+        items := list(Node);
+        while true {
+            try b.next(&child);
+            if child.kind is SEQUENCE_END {
+                lib.yaml_event_delete(&child);
+                break
+            }
+            items.push(try b.node(&child))
+        }
+        n := Node.Seq(items.items);
+        if anchor.len > 0 { b.anchors.push(Anchor(name: anchor, node: n)) }
+        return n
+    }
+    // MAPPING_START
+    pairs := list(Pair);
+    while true {
+        try b.next(&child);
+        if child.kind is MAPPING_END {
+            lib.yaml_event_delete(&child);
+            break
+        }
+        key := try b.node(&child);
+        try b.next(&child);
+        value := try b.node(&child);
+        pairs.push(Pair(key: key, value: value))
+    }
+    n := Node.Map(pairs.items);
+    if anchor.len > 0 { b.anchors.push(Anchor(name: anchor, node: n)) }
+    n
+}
+
+remember :: fn(b: ^Builder, anchor: ?[^]const u8, n: Node) needs Alloc {
+    if anchor is null { return }
+    b.anchors.push(Anchor(name: copy_z(anchor), node: n))
+}
+
+lookup :: fn(b: ^Builder, anchor: ?[^]const u8) -> ?Node {
+    a := anchor or return null;
+    name := a[0..a.cstr_len()];
+    // The latest definition of a name wins.
+    i := b.anchors.len;
+    while i > 0 {
+        i -= 1;
+        if b.anchors[i].name is name { return b.anchors[i].node }
+    }
+    null
+}
