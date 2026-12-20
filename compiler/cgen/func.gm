@@ -303,6 +303,15 @@ probe_free :: fn(g: ^Gen, def: ^const Func) -> bool needs Alloc {
 /// probes, are of this kind.
 SHALLOW_DEPTH: u32 : 3
 
+/// The largest frame, with its temporaries, of a function that `GM_STACK_CHECK_SHALLOW`
+/// does not probe: the runtime's `GM_SHALLOW_FRAME` (a test of the harness compares them).
+#allow("needless-pub")
+pub SHALLOW_FRAME: u64 : 256
+
+// The unprobed frames below the last probe, at most one per level of `SHALLOW_DEPTH` and
+// the function itself, fit in the space kept below a fiber stack's limit.
+@static_assert(u64(SHALLOW_DEPTH + 1) * SHALLOW_FRAME <= sema.STACK_RESERVE, "unprobed frames must fit in the stack reserve")
+
 /// The mark in `Gen.depth_memo` of a function whose calls have no known depth.
 DEPTH_UNKNOWN: u8 : 255
 

@@ -35,6 +35,7 @@ examples :: import "./examples"
 fix :: import "./fix"
 fmt :: import "./fmt"
 freestanding :: import "./freestanding"
+invariants :: import "./invariants"
 lanes :: import "./lanes"
 lint :: import "./lint"
 lir :: import "./lir"
@@ -61,7 +62,7 @@ Suite :: struct {
 /// What adding tests may use.
 Setup :: Alloc + Env + Err + Fs + Proc
 
-suites :: fn() -> [25]Suite => [_]Suite(
+suites :: fn() -> [26]Suite => [_]Suite(
     Suite(name: "cli", add: cli.tests),
     Suite(name: "conformance", add: conformance.tests),
     Suite(name: "examples", add: examples.tests),
@@ -85,6 +86,7 @@ suites :: fn() -> [25]Suite => [_]Suite(
     Suite(name: "cross", add: cross.tests),
     Suite(name: "lanes", add: lanes.tests),
     Suite(name: "wasi", add: wasi.tests),
+    Suite(name: "invariants", add: invariants.tests),
     Suite(name: "selfhost", add: selfhost.tests),
     Suite(name: "harness", add: selftest.tests),
 )
@@ -284,6 +286,7 @@ config :: fn() -> string!kit.Config needs Alloc + Env + Err + Fs + Proc {
         cfg.timeout_s = str.parse_int(u64, t) or return !str.format("GAMMA_TEST_TIMEOUT is not a number: `{}`", t)
     }
     cfg.bless = Env.var("BLESS") is "1";
+    cfg.github = Env.var("GITHUB_ACTIONS") is "true";
     cfg.c = try c_backend_available();
     cfg.safe = try safe_available(cfg.c);
     cfg.safe_lane = cfg.safe and Env.var("GAMMA_TEST_SAFE") is "1";
@@ -399,6 +402,8 @@ run_job :: fn(s: ^Shared, j: ^Job) needs Alloc + Clock + Err + Fs + Out + Proc +
             .Skip => if s.verbose { text.write("skip {}: {}", j.full, t.report.items) }
             .Pass => if s.verbose { text.write("ok   {} ({} ms)\n", j.full, j.ms) }
         }
+        // On GitHub Actions a warning is an annotation of the run.
+        for line in str.lines(t.warnings.items) { text.write("{}{}: {}\n", if s.cfg.github => "::warning::" else "warning: ", j.full, line) }
         if text.len > 0 {
             s.print.lock();
             Out.write(text.items);

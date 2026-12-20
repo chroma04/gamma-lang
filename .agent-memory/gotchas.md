@@ -39,6 +39,14 @@ Current operational traps only. Delete entries once fixed or obsolete.
   second.
 - **Never `pkill -f` with a pattern in your own shell command** (kills your own shell, exit 144).
 
+- **Runtime `gm_` names:** `sema/runtime_names.gm` must list every `gm_` identifier of
+  `runtime/*.{c,h}` (`invariants` suite): reserved ones in `RUNTIME_NAMES`, the ones the
+  compiler binds as foreign members (`gm_stack_position`, `gm_proc_fork`, ...) in
+  `RUNTIME_FOREIGN`. Moving a bound name into `RUNTIME_NAMES` makes stage 2 reject the
+  compiler's own `foreign` block; if a rebuild breaks that way, build with an older `gamma`.
+- **Shared constants:** stack sizes live once in `sema/frame.gm` / `cgen/` and once in the
+  runtime's `#define`s; `invariants/runtime_constants_match_the_compiler` compares them.
+
 ## Cross-platform & C compiler traps
 - **GCC 16 forwprop ICE:** a load through a pointer `(const uint8_t *)c + n` read from a
   `static const` initializer segfaults cc1 at -O1+ (MinGW CI's gcc 16.2; Linux too).

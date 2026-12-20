@@ -56,7 +56,9 @@ change to the specification names the section it touches. When a release is cut,
 
 1. Move the `Unreleased` entries of `CHANGELOG.md` under a heading for the new version
    and date (`## 0.2.0 - 2027-01-31`), and set `version` in
-   `compiler/gamma.toml` to match. That section becomes the release notes.
+   `compiler/gamma.toml` to match, and in the other files that state it (the test
+   `invariants/every_version_is_the_compiler_version` names them and fails until they
+   agree). That section becomes the release notes.
 2. Run the Release workflow by hand on that commit (Actions → Release → Run workflow).
    It builds and smoke-tests the archives for every platform without publishing them.
 3. Merge, then tag the merge commit `vX.Y.Z` and push the tag. The workflow checks that

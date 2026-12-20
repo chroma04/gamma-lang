@@ -4,6 +4,27 @@ All notable changes to the Gamma language, its standard library and the `gamma` 
 Versions and what each kind of change means are described in
 [`docs/versioning.md`](docs/versioning.md).
 
+## Unreleased
+
+### Testing
+
+- **Facts that one file states about another are checked.** A new `invariants` suite fails
+  when the compiler's list of the runtime's reserved names, the stack sizes it shares with
+  the runtime, the version in the language server, editor packages and install
+  instructions, or the keywords of the editor grammars stop matching. The self-host test
+  fails if any function of the compiler (not only the interpreter's loop) would be compiled
+  without optimization by Clang 19 and later, or if the compiler's C stops splitting into
+  a unit per source file. Layout facts that speed depends on (the interpreter's 16-byte
+  instructions, `HashMap` slots) are `@static_assert`s, and the harness warns about every
+  program that takes more than half its time limit. `docs/contributing.md` lists every such
+  invariant with its check.
+
+### Fixed
+
+- Six names of the runtime were missing from the names that foreign members and exports
+  may not use (§23.5), so a program could declare one and clash with the runtime when
+  linked.
+
 ## 0.7.0 - 2026-12-19
 
 This release widens what is known at compile time and makes conversions uniform. Constants

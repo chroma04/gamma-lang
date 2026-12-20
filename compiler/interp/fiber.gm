@@ -230,11 +230,6 @@ end_thread :: fn(m: ^Machine, id: u32) needs Run {
     m.switch_thread(source.DUMMY) or {}
 }
 
-/// The size of a fiber's stack that `@min_stack` gives (§14.1).
-MIN_STACK: u64 : 16384
-/// The part of a fiber stack kept for reporting its overflow.
-STACK_RESERVE: u64 : 8192
-
 /// Runs `body` as the root coroutine, under the scheduler; returns what it returns.
 run_coroutines :: fn(m: ^Machine, body: fn() -> Outcome needs Run) -> Outcome needs Host {
     m.fib.coros.push(CoroRec(k: null, started: true, finished: false, arg: m.cast(rawptr), host_stack: empty_slice(u8), saved: null, owner: WithKey(frame: 0, label: 0), epoch: 0, state: .Running, start: null, stack: 0, thread: 0));
@@ -351,7 +346,7 @@ put_cont :: fn(m: ^const Machine, dst: []u8, fiber: u32, epoch: u64) {
 /// A new fiber of the `with` `owner`, starting with `start` on `stack` (its bytes).
 new_fiber :: fn(m: ^Machine, owner: WithKey, start: Start, state: FState, stack: []const u8) -> u32 needs Alloc {
     size := m.slice_parts(stack).len;
-    budget := if size > STACK_RESERVE => size - STACK_RESERVE else 0;
+    budget := if size > sema.STACK_RESERVE => size - sema.STACK_RESERVE else 0;
     // The host stack of a fiber: room for the interpreter's own frames, which are larger
     // than the program's.
     id := m.add_coro(start, (us(size.min(8 << 20)) * 32).max(4 << 20) * sema.frame_scale(), m.threads.cur);
@@ -384,7 +379,7 @@ add_coro :: fn(m: ^Machine, start: Start, want: usize, thread: u32) -> u32 needs
 
 check_stack :: fn(m: ^Machine, span: source.Span, stack: []const u8) -> Flow!() needs Alloc {
     len := m.slice_parts(stack).len;
-    if not m.fast() and len < MIN_STACK { return !m.trap(span, str.format("a fiber stack needs at least {} bytes (`@min_stack`), but this one has {}", MIN_STACK, len)) }
+    if not m.fast() and len < sema.MIN_STACK { return !m.trap(span, str.format("a fiber stack needs at least {} bytes (`@min_stack`), but this one has {}", sema.MIN_STACK, len)) }
 }
 
 /// The driver loop of a `with … on` whose body runs on fiber `first`.

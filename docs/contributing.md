@@ -41,6 +41,32 @@ and [`editors.md`](editors.md)) and, on pull requests, benchmarks. Building and 
 the compiler needs no Rust toolchain; the Zed editor extension (`editors/zed`) is Rust, because
 Zed requires it, and CI builds it with the Rust toolchain.
 
+## Invariants
+
+Some facts hold only because two places agree, or because code stays below a size, and
+nothing would fail on its own if they stopped holding: the program would get slower, a
+list would go stale, a release would break. Each such fact has a check, so that it fails in
+CI the day it stops holding. When you write a new one (a number the runtime and the compiler
+both use, a list that must name everything of a kind, a limit some code must stay under),
+add its check and a row here.
+
+| Invariant | Checked by |
+| --- | --- |
+| No function of the compiler is marked `GM_LONG_FN` or `GM_HUGE_FN` (`cgen/func.gm`), which Clang 19 and later compile without optimization: the interpreter's loop `vm_run` ran 10 to 20 times slower when it grew past the limit | `selfhost/the_compiler_compiles_itself_to_a_fixed_point` |
+| The compiler's C splits into one unit per source file (`cgen.split_by_file`, which otherwise falls back to one unit without a word) | `selfhost/the_compiler_splits_into_units_by_file` |
+| The runtime's `gm_` names are listed in `sema/runtime_names.gm`, so that a program cannot define a symbol that clashes with one | `invariants/reserved_runtime_names_are_the_runtimes` |
+| `GM_MIN_STACK`, `GM_STACK_RESERVE`, `GM_SHALLOW_FRAME` and `GM_MAIN_STACK_SIZE` of the runtime equal the compiler's `MIN_STACK`, `STACK_RESERVE` (`sema/frame.gm`), `SHALLOW_FRAME` and `WASI_STACK_SIZE` (`cgen/`) | `invariants/runtime_constants_match_the_compiler` |
+| The frames that skip their stack probe fit in a fiber stack's reserve | `@static_assert` in `cgen/func.gm` |
+| Every file that states the compiler's version (the language server, the editor packages and their lock files, the install instructions) states `compiler/gamma.toml`'s | `invariants/every_version_is_the_compiler_version`; the tag and `CHANGELOG.md` at release (`release.yml`) |
+| Every reserved keyword is in each editor grammar and highlighting query | `invariants/editor_grammars_know_every_keyword` |
+| The interpreter's `Bc` is 16 bytes; a `HashMap` slot keeps its state in padding | `@static_assert` in `interp/bc.gm`, `lib/core/map.gm` |
+| No test runs close to its time limit (a slower runner or a sanitizer would kill it) | a warning from the harness for every program that takes more than half its limit, an annotation on GitHub Actions |
+| `docs/architecture.md` names every module of `compiler/`; every target of `fuzz/` type-checks | `selfhost/architecture_names_every_module`, `selfhost/fuzz_targets_type_check` |
+| `docs/std/` is what `gamma doc` generates; every `§N.M` citation names a section | `doc/std_reference_is_current`, `cli/section_citations_name_sections` |
+| The code of the guides, the primer and the doc comments compiles and runs | the `doc_examples` suite |
+| The bounds checks left in the examples and benchmarks do not grow | `lir/floors` |
+| The bootstrap seed is the C its compiler generates for the sources it names; the tree-sitter parser is generated from its grammar | `bootstrap/verify.sh`, `git diff --exit-code` after `tree-sitter generate` (CI) |
+
 ## Formatting Gamma code
 
 `gamma fmt <file or directory>...` rewrites `.gm` files in the canonical style;
@@ -144,7 +170,8 @@ what it checks, what it needs and when it skips itself.
 | `native_build`, `debug_info`, `runtime` | how native builds link the runtime, debug information, the C runtime (`runtime/rt_test.c`) |
 | `cross`, `freestanding`, `wasi`, `lanes` | the C toolchain variables and cross compilation, freestanding targets, WebAssembly for WASI, the lanes of other platforms (below) |
 | `long_expressions`, `long_functions` | very long expressions, functions with thousands of statements |
-| `selfhost` | the compiler reaches a fixed point compiling itself, its unit tests pass, its sources are formatted, the split C units build, and a packaged release runs from its installed layout (see [`self-hosting.md`](self-hosting.md)) |
+| `selfhost` | the compiler reaches a fixed point compiling itself with every function optimizable, its unit tests pass, its sources are formatted, the split C units build, and a packaged release runs from its installed layout (see [`self-hosting.md`](self-hosting.md)) |
+| `invariants` | facts that one file states about another: the runtime's names and constants as the compiler knows them, the version in every file, the keywords in every editor grammar (see Invariants) |
 | `harness` | the harness itself |
 
 ### Environment
@@ -156,7 +183,7 @@ what it checks, what it needs and when it skips itself.
 | `GAMMA_TEST_C` | `0` skips the lanes that need a C compiler; `1` makes a missing C compiler a failure (CI sets it) |
 | `GAMMA_TEST_SAFE` | `1` adds the Safe lane (Fil-C) to the conformance tests; `0` turns the Safe tests off |
 | `GAMMA_TEST_LANE` | `safe`, `s390x`, `aarch64`, `wasi`, `ubsan` or `asan`: the lane of the `lanes` suite (below) |
-| `GAMMA_TEST_TIMEOUT` | seconds a program may run (default 600); the program and everything it started are killed |
+| `GAMMA_TEST_TIMEOUT` | seconds a program may run (default 600); the program and everything it started are killed, and one that takes more than half of it is reported with a warning |
 | `GAMMA_TEST_TMPDIR` | where tests keep their files (default `target/test-tmp`) |
 | `GAMMA_TEST_FILTER` | the same as `--filter` |
 | `GAMMA_TEST_DEBUG_INFO` | `1` builds every compiled test program with `-g` |
@@ -496,7 +523,8 @@ A release is a tag `vX.Y.Z` on `main` whose version matches `version` in
    `tools/install.ps1`.
 
 To cut a release, follow [`versioning.md`](versioning.md): in short, update
-`CHANGELOG.md`, bump `version` in `compiler/gamma.toml`, merge that, then
+`CHANGELOG.md`, bump `version` in `compiler/gamma.toml` and in the files that
+`invariants/every_version_is_the_compiler_version` names (it fails until they agree), merge that, then
 `git tag vX.Y.Z && git push origin vX.Y.Z`. Running the workflow by hand
 (workflow dispatch) builds and checks the archives without publishing anything, which is a
 good test after changing the workflow or the packaging script.

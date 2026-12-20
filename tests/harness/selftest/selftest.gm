@@ -7,7 +7,8 @@ str :: import "std/str"
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     when @target.os is not .Windows {
         out.push(kit.Test(name: "input_and_output_are_streamed", run: input_and_output));
-        out.push(kit.Test(name: "the_time_limit_kills_what_the_program_started", run: time_limit))
+        out.push(kit.Test(name: "the_time_limit_kills_what_the_program_started", run: time_limit));
+        out.push(kit.Test(name: "a_program_near_the_time_limit_is_reported", run: near_time_limit))
     }
     out.push(kit.Test(name: "diff_shows_the_changed_lines", run: diff_lines))
 }
@@ -30,6 +31,21 @@ input_and_output :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     e.unset("HOME");
     got := try t.run_ok(e);
     try t.expect_text("the environment", "2|path|unset\n", got.out)
+}
+
+near_time_limit :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    // A program that passes in more than half its limit gets a warning; one well within
+    // it does not.
+    slow := kit.command("sh");
+    slow.args([_]string("-c", "sleep 0.7"));
+    slow.timeout_s = 1;
+    _ = try t.run_ok(slow);
+    try t.expect_contains("the warnings", t.warnings.items, "more than half its limit of 1 s");
+    t.warnings.clear();
+    quick := kit.command("sh");
+    quick.args([_]string("-c", "true"));
+    _ = try t.run_ok(quick);
+    try t.check(t.warnings.len is 0, "a quick program was reported: {}", t.warnings.items)
 }
 
 time_limit :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {

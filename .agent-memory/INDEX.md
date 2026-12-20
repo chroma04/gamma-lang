@@ -7,9 +7,10 @@ holds history).
 ## Current state
 - **Version:** `0.7.0` prepared (`v0.6.0` is tagged; tag `v0.7.0` per `docs/versioning.md`
   once the release PR merges and the Release workflow's dry run passes).
-  Version strings live in: `compiler/gamma.toml`, `compiler/main.gm`, `compiler/lsp/lsp.gm`,
-  `editors/` (emacs, zed toml+lock, vscode json+lock+README, tree-sitter json+lock and
-  `src/parser.c` `minor_version`), `docs/editors.md`.
+  Version strings: `compiler/gamma.toml` plus the list in
+  `tests/harness/invariants/invariants.gm` `versions` (fails on any stale one; bump
+  `zed_extension_api` never, it only shares the number) and tree-sitter's generated
+  `src/parser.c` `minor_version`.
 - **Compiler:** self-hosted in `compiler/` (Gamma), bootstrapped from `bootstrap/seed/`
   (C units; refresh via `tools/refresh-seed.sh` after cgen or core-intrinsic changes).
   Two backends share LIR (`compiler/lir/`): C (`compiler/cgen/`, default) and register-VM
