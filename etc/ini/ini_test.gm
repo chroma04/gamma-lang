@@ -1,0 +1,64 @@
+test "sections, comments, quotes" {
+    text := `
+; top comment
+global = 1
+
+[core]
+  editor = vim   # inline comment
+  path = a=b;c
+  empty
+  quoted = "  spaced \"out\"\tend  "
+  single = 'raw \n'
+[core]
+  editor = emacs
+[Other Section]
+x: 2
+`;
+    doc := parse(text)!;
+    defer doc.deinit();
+    expect_eq(doc.get("", "global")?, "1");
+    expect_eq(doc.get("core", "editor")?, "emacs");
+    eds := collect(doc.get_all("core", "editor"));
+    defer eds.deinit();
+    expect_eq(eds.items, [_]string("vim", "emacs")[..]);
+    expect_eq(doc.get("core", "path")?, "a=b;c");
+    expect_eq(doc.get("core", "empty")?, "");
+    expect_eq(doc.get("core", "quoted")?, "  spaced \"out\"\tend  ");
+    expect_eq(doc.get("core", "single")?, "raw \\n");
+    expect_eq(doc.get("Other Section", "x")?, "2");
+    expect_eq(doc.sections.items, [_]string("", "core", "Other Section")[..]);
+    expect(doc.get("core", "EDITOR") is null);
+    expect(doc.has_section("core"))
+}
+
+test "ignoring case, numbers and booleans" {
+    doc := parse("[A]\nOn = YES\nn = -12\nbad = 1x\n", true)!;
+    defer doc.deinit();
+    expect_eq(doc.get_bool("a", "on")?, true);
+    expect_eq(doc.get_int("a", "N")?, -12);
+    expect(doc.get_int("a", "bad") is null);
+    expect(doc.get_bool("a", "n") is null);
+    ks := collect(doc.keys("a"));
+    defer ks.deinit();
+    expect_eq(ks.len, 3)
+}
+
+test "errors" {
+    expect(parse("[open\n") is !Error(line: 1, reason: .UnclosedSection));
+    expect(parse("ok = 1\n = 2\n") is !Error(line: 2, reason: .EmptyKey));
+    expect(parse("a = \"never closed\n") is !Error(line: 1, reason: .UnclosedQuote))
+}
+
+test "writing round-trips" {
+    entries := [_]Entry(
+        Entry(section: "", key: "top", value: "1"),
+        Entry(section: "s", key: "a", value: "plain words"),
+        Entry(section: "s", key: "b", value: " needs \"quotes\"; yes\n"),
+        Entry(section: "t", key: "c", value: ""));
+    out := list(u8);
+    defer out.deinit();
+    write(entries[..], &out);
+    doc := parse(out.items)!;
+    defer doc.deinit();
+    for e in entries { expect_eq(doc.get(e.section, e.key)?, e.value) }
+}

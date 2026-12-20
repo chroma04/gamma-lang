@@ -1,0 +1,28 @@
+//! Containers beyond `std/collections`. Each is its own module; this one gathers them.
+//!
+//! | Module | What |
+//! | --- | --- |
+//! | `etc/collections/lru` | a least-recently-used cache |
+//! | `etc/collections/slot_map` | values behind generational handles |
+//! | `etc/collections/trie` | a prefix tree from strings to values |
+//! | `etc/collections/interner` | strings to small integer ids and back |
+//! | `etc/collections/union_find` | disjoint sets |
+//! | `etc/collections/bloom` | a Bloom filter |
+//!
+//! ```gamma test
+//! collections :: import "etc/collections"
+//!
+//! test "gathered" {
+//!     c := collections.lru.new(u32, u32, 8);
+//!     defer c.deinit();
+//!     _ = c.put(1, 2);
+//!     expect_eq(c.get(1), 2)
+//! }
+//! ```
+
+pub lru :: import "./lru"
+pub slot_map :: import "./slot_map"
+pub trie :: import "./trie"
+pub interner :: import "./interner"
+pub union_find :: import "./union_find"
+pub bloom :: import "./bloom"

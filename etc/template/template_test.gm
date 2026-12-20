@@ -1,0 +1,60 @@
+render_json :: fn(tpl: string, data: string) -> List(u8) needs Alloc {
+    d := json.parse(data)!;
+    defer d.deinit();
+    t := compile(tpl)!;
+    defer t.deinit();
+    out := list(u8);
+    t.render(d.root, &out);
+    out
+}
+
+check :: fn(tpl: string, data: string, want: string) needs Alloc + Test {
+    got := render_json(tpl, data);
+    defer got.deinit();
+    expect_eq(got.items, want)
+}
+
+test "variables" {
+    check("Hi {{name}}!", `{"name": "<Ann>"}`, "Hi &lt;Ann&gt;!");
+    check("{{{name}}} {{& name}}", `{"name": "<b>"}`, "<b> <b>");
+    check("{{a.b.c}} {{missing}}|{{n}} {{t}} {{z}}", `{"a": {"b": {"c": "deep"}}, "n": 1.50, "t": true, "z": null}`, "deep |1.50 true ");
+    check("{{! a comment }}x", `{}`, "x")
+}
+
+test "sections" {
+    check("{{#xs}}[{{.}}]{{/xs}}", `{"xs": [1, 2, 3]}`, "[1][2][3]");
+    check("{{#user}}{{name}} ({{role}}){{/user}}", `{"role": "outer", "user": {"name": "Bo"}}`, "Bo (outer)");
+    check("{{#f}}no{{/f}}{{^f}}yes{{/f}}", `{"f": false}`, "yes");
+    check("{{#e}}no{{/e}}{{^e}}empty{{/e}}", `{"e": []}`, "empty");
+    check("{{^missing}}absent{{/missing}}", `{}`, "absent");
+    check("{{#a}}{{#b}}{{x}}{{/b}}{{/a}}", `{"x": 1, "a": {"b": [{"x": 2}, {}]}}`, "21")
+}
+
+test "standalone tags leave no blank lines" {
+    tpl := "<ul>\n  {{#items}}\n  <li>{{.}}</li>\n  {{/items}}\n</ul>\n";
+    check(tpl, `{"items": ["a", "b"]}`, "<ul>\n  <li>a</li>\n  <li>b</li>\n</ul>\n");
+    check("a\n{{! note }}\nb", `{}`, "a\nb")
+}
+
+test "partials" {
+    item := compile("<li>{{name}}</li>")!;
+    defer item.deinit();
+    page := compile("{{#people}}{{> item}}{{/people}}")!;
+    defer page.deinit();
+    d := json.parse(`{"people": [{"name": "A"}, {"name": "B"}]}`)!;
+    defer d.deinit();
+    names := [_]string("item");
+    ts := [_]^const Template(&item);
+    out := list(u8);
+    defer out.deinit();
+    page.render_with(d.root, Partials(names: names[..], templates: ts[..]), &out);
+    expect_eq(out.items, "<li>A</li><li>B</li>")
+}
+
+test "errors" {
+    expect(compile("{{name") is !Error(offset: 0, reason: .UnclosedTag));
+    expect(compile("{{#a}}x") is !Error(offset: 0, reason: .UnclosedSection));
+    expect(compile("x{{/a}}") is !Error(offset: 1, reason: .UnexpectedClose));
+    expect(compile("{{#a}}{{/b}}") is !Error(offset: 6, reason: .MismatchedClose));
+    expect(compile("{{ }}") is !Error(offset: 0, reason: .EmptyName))
+}

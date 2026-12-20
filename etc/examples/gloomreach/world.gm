@@ -1,0 +1,381 @@
+// The world: a grid of cells, each a column of open space between a floor and a ceiling (or
+// solid rock), read from a level's text.
+
+str :: import "std/str"
+
+/// One square of the map, one unit on a side.
+Cell :: struct {
+    /// 1 for a wall; walls are drawn with `wall`.
+    solid: u8,
+    floor: f64,
+    ceil: f64,
+    /// The texture of this cell's sides: a wall's faces, or the step up to its floor and the
+    /// step down to its ceiling seen from a neighbour.
+    wall: u8,
+    flat: u8,
+    top: u8,
+    /// How bright the cell is, from 0 to 1.
+    light: f64,
+    /// 1 where the sky shows instead of a ceiling.
+    sky: u8,
+    /// 1 for acid, which hurts.
+    acid: u8,
+    /// 1 for the switch that ends the level.
+    exit: u8,
+    /// 1 + the door's index in `Level.doors`, or 0.
+    door: u16,
+}
+
+/// A door: a cell whose ceiling rises to let things through, then falls again.
+Door :: struct {
+    cell: u32,
+    /// How far open, from 0 (shut) to 1.
+    open: f64,
+    /// 1 while opening, -1 while closing, 0 at rest.
+    moving: i8,
+    /// Seconds left before an open door closes.
+    wait: f64,
+}
+
+DOOR_HEIGHT: f64 : 1.2
+DOOR_SPEED: f64 : 1.6
+DOOR_WAIT: f64 : 4.0
+
+// The things a level places.
+T_HUSK: u8 : 0
+T_GUNNER: u8 : 1
+T_BRUTE: u8 : 2
+T_BARREL: u8 : 3
+T_MEDKIT: u8 : 10
+T_CELLS: u8 : 11
+T_SHELLS: u8 : 12
+T_ARMOR: u8 : 13
+T_SCATTERGUN: u8 : 14
+T_LAMP: u8 : 20
+T_PILLAR: u8 : 21
+
+Thing :: struct {
+    kind: u8,
+    x: f64,
+    y: f64,
+}
+
+Level :: struct {
+    name: []u8,
+    w: u32,
+    h: u32,
+    cells: []Cell,
+    doors: List(Door),
+    things: List(Thing),
+    start_x: f64,
+    start_y: f64,
+    /// Radians; 0 faces east (+x), pi/2 south (+y).
+    start_angle: f64,
+}
+
+free_level :: fn(lv: ^Level) needs Alloc {
+    free(lv.name);
+    free(lv.cells);
+    lv.doors.deinit();
+    lv.things.deinit()
+}
+
+LevelError :: enum {
+    NoMap,
+    Ragged(usize),
+    /// A character that is neither terrain nor a thing.
+    Unknown(Spot),
+    NoStart,
+    /// Open ground at the edge of the map.
+    Open(Spot),
+}
+
+Spot :: struct {
+    line: usize,
+    col: usize,
+    ch: u8,
+}
+
+ROCK :: Cell(solid: 1, floor: 0.0, ceil: 0.0, wall: TEX_STONE, flat: TEX_TILE, top: TEX_CEIL, light: 0.0, sky: 0, acid: 0, exit: 0, door: 0)
+
+/// The cell a terrain character stands for, or null if `ch` is not terrain.
+terrain :: fn(ch: u8) -> ?Cell {
+    room :: Cell(solid: 0, floor: 0.0, ceil: 1.5, wall: TEX_METAL, flat: TEX_TILE, top: TEX_CEIL, light: 0.85, sky: 0, acid: 0, exit: 0, door: 0);
+    wall :: fn(tex: u8) -> Cell => Cell(..ROCK, wall: tex);
+    match ch {
+        '#' => wall(TEX_BRICK),
+        '%' => wall(TEX_STONE),
+        '=' => wall(TEX_METAL),
+        'T' => wall(TEX_TECH),
+        'W' => wall(TEX_WOOD),
+        'E' => Cell(..ROCK, wall: TEX_SWITCH, exit: 1),
+        '.' => room,
+        ',' => Cell(..room, flat: TEX_GRATE, light: 0.4),
+        ':' => Cell(..room, ceil: 2.6, flat: TEX_DIRT, wall: TEX_STONE, light: 1.0, sky: 1),
+        ';' => Cell(..room, floor: 0.1, ceil: 2.6, flat: TEX_DIRT, wall: TEX_STONE, light: 1.0, sky: 1),
+        '_' => Cell(..room, ceil: 1.0, flat: TEX_GRATE, light: 0.6),
+        '^' => Cell(..room, ceil: 3.0, light: 0.95, wall: TEX_BRICK),
+        '1' => '2' => '3' => '4' => '5' => {
+            n := f64(ch - '0');
+            Cell(..room, floor: n * 0.15, ceil: 1.5 + n * 0.15, wall: TEX_WOOD)
+        },
+        '~' => Cell(..room, floor: -0.25, flat: TEX_ACID, wall: TEX_STONE, light: 1.0, acid: 1),
+        'D' => Cell(..room, ceil: 0.0, wall: TEX_DOOR, light: 0.7),
+        _ => null,
+    }
+}
+
+/// The thing a character places, or null.
+thing_kind :: fn(ch: u8) -> ?u8 => match ch {
+    'h' => T_HUSK,
+    'g' => T_GUNNER,
+    'b' => T_BRUTE,
+    'x' => T_BARREL,
+    '+' => T_MEDKIT,
+    'a' => T_CELLS,
+    's' => T_SHELLS,
+    'r' => T_ARMOR,
+    'S' => T_SCATTERGUN,
+    'L' => T_LAMP,
+    'o' => T_PILLAR,
+    _ => null,
+}
+
+/// Reads a level: a `name` line, an optional `facing DEGREES` line (0 is east, 90 south),
+/// then `map` and the rows of the map. A thing stands on the terrain to its left (or above
+/// it); `P` is where the player starts.
+parse_level :: fn(text: string) -> LevelError!Level needs Alloc {
+    rows := list(string);
+    defer rows.deinit();
+    name: string = "Untitled";
+    facing := 0.0;
+    in_map := false;
+    for line in str.lines(text) {
+        if in_map {
+            row := str.trim_end(line);
+            if row.len > 0 { rows.push(row) }
+        } else {
+            t := str.trim(line);
+            if t is "map" {
+                in_map = true
+            } else if rest? := str.strip_prefix(t, "name ") {
+                name = str.trim(rest)
+            } else if deg? := str.strip_prefix(t, "facing ") {
+                facing = f64(str.parse_int(i32, str.trim(deg)) or 0) * 3.141592653589793 / 180.0
+            }
+        }
+    }
+    if rows.len is 0 { return !.NoMap }
+    w := rows[0].len;
+    for i, r in enumerate(rows.items) {
+        if r.len is not w { return !.Ragged(i) }
+    }
+    h := rows.len;
+    cells := make(Cell, w * h);
+    cells.fill(ROCK);
+    lv := Level(name: copy_bytes(name), w: w.to(u32), h: h.to(u32), cells: cells, doors: list(Door),
+        things: list(Thing), start_x: -1.0, start_y: -1.0, start_angle: facing);
+    for y in 0..h {
+        for x in 0..w {
+            ch := rows[y][x];
+            if c? := terrain(ch) {
+                cells[y * w + x] = c
+            } else {
+                base := neighbour_terrain(rows.items, x, y);
+                cells[y * w + x] = base;
+                fx := f64(x.to(u32)) + 0.5;
+                fy := f64(y.to(u32)) + 0.5;
+                if ch is 'P' {
+                    lv.start_x = fx;
+                    lv.start_y = fy
+                } else if k? := thing_kind(ch) {
+                    lv.things.push(Thing(kind: k, x: fx, y: fy))
+                } else {
+                    lv.free_level();
+                    return !.Unknown(Spot(line: y, col: x, ch: ch))
+                }
+            }
+            if cells[y * w + x].solid is 0 and (x is 0 or y is 0 or x is w - 1 or y is h - 1) {
+                lv.free_level();
+                return !.Open(Spot(line: y, col: x, ch: ch))
+            }
+        }
+    }
+    // Acid and steps take the ceiling (or sky) of the ground around them.
+    for _ in 0..16 {
+        for i in 0..cells.len {
+            ch := rows[i / w][i % w];
+            if ch is not '~' and (ch < '1' or ch > '5') { continue }
+            for d in [_](isize, isize)((1, 0), (-1, 0), (0, 1), (0, -1)) {
+                nx := (i % w).to(isize) + d.0;
+                ny := (i / w).to(isize) + d.1;
+                if nx < 0 or ny < 0 or nx >= w.to(isize) or ny >= h.to(isize) { continue }
+                n := cells[ny.to(usize) * w + nx.to(usize)];
+                if n.solid is not 0 or rows[ny.to(usize)][nx.to(usize)] is 'D' { continue }
+                if n.ceil > cells[i].ceil { cells[i].ceil = n.ceil }
+                if n.sky is not 0 {
+                    cells[i].sky = 1;
+                    cells[i].light = cells[i].light.max(n.light)
+                }
+            }
+        }
+    }
+    for i in 0..cells.len {
+        if rows[i / w][i % w] is 'D' {
+            cells[i].door = (lv.doors.len + 1).to(u16);
+            lv.doors.push(Door(cell: i.to(u32), open: 0.0, moving: 0, wait: 0.0))
+        }
+    }
+    if lv.start_x < 0.0 {
+        lv.free_level();
+        return !.NoStart
+    }
+    lv
+}
+
+copy_bytes :: fn(s: string) -> []u8 needs Alloc {
+    out := make(u8, s.len);
+    out.copy_from(s);
+    out
+}
+
+neighbour_terrain :: fn(rows: []const string, x: usize, y: usize) -> Cell {
+    if x > 0 {
+        if c? := terrain(rows[y][x - 1]) { if c.solid is 0 and c.door is 0 and rows[y][x - 1] is not 'D' { return c } }
+    }
+    if y > 0 {
+        if c? := terrain(rows[y - 1][x]) { if c.solid is 0 and rows[y - 1][x] is not 'D' { return c } }
+    }
+    if x + 1 < rows[y].len {
+        if c? := terrain(rows[y][x + 1]) { if c.solid is 0 and rows[y][x + 1] is not 'D' { return c } }
+    }
+    terrain('.')?
+}
+
+/// The cell at `x, y`; outside the map, solid rock.
+cell :: fn(lv: ^const Level, x: i64, y: i64) -> ^const Cell {
+    if x < 0 or y < 0 or x >= i64(lv.w) or y >= i64(lv.h) { return &ROCK }
+    &lv.cells[y.to(usize) * usize(lv.w) + x.to(usize)]
+}
+
+/// The cell holding the point `x, y`.
+cell_at :: fn(lv: ^const Level, x: f64, y: f64) -> ^const Cell => lv.cell(x.floor(i64), y.floor(i64))
+
+/// Whether nothing can pass through the cell: a wall, or a door not yet open enough.
+closed :: fn(c: ^const Cell) -> bool => c.solid is not 0 or c.ceil - c.floor < 0.05
+
+/// Whether a body `height` tall standing at `z` cannot enter the cell, taking steps up to
+/// `step` high.
+blocks :: fn(c: ^const Cell, z: f64, height: f64, step: f64) -> bool =>
+    c.closed() or c.floor > z + step or c.ceil - c.floor.max(z) < height
+
+/// Whether a round body (radius `r`) at `x, y` overlaps any cell that blocks it, and the
+/// highest floor under it.
+Fit :: struct {
+    ok: bool,
+    floor: f64,
+}
+
+fit :: fn(lv: ^const Level, x: f64, y: f64, r: f64, z: f64, height: f64, step: f64) -> Fit {
+    top := -100.0;
+    for cy in (y - r).floor(i64)..=(y + r).floor(i64) {
+        for cx in (x - r).floor(i64)..=(x + r).floor(i64) {
+            c := lv.cell(cx, cy);
+            if c.blocks(z, height, step) { return Fit(ok: false, floor: top) }
+            top = top.max(c.floor)
+        }
+    }
+    Fit(ok: true, floor: top)
+}
+
+/// The highest floor under a round body (radius `r`) at `x, y`.
+floor_under :: fn(lv: ^const Level, x: f64, y: f64, r: f64) -> f64 {
+    top := -100.0;
+    for cy in (y - r).floor(i64)..=(y + r).floor(i64) {
+        for cx in (x - r).floor(i64)..=(x + r).floor(i64) {
+            c := lv.cell(cx, cy);
+            if c.solid is 0 { top = top.max(c.floor) }
+        }
+    }
+    top
+}
+
+/// The distance along the ray from `x, y` in direction `dx, dy` (a unit vector) to the first
+/// cell that stops it, up to `max`.
+Hit :: struct {
+    dist: f64,
+    cx: i64,
+    cy: i64,
+}
+
+ray :: fn(lv: ^const Level, x: f64, y: f64, dx: f64, dy: f64, max: f64) -> Hit {
+    mx := x.floor(i64);
+    my := y.floor(i64);
+    ddx := if dx is 0.0 => 1.0e30 else (1.0 / dx).abs();
+    ddy := if dy is 0.0 => 1.0e30 else (1.0 / dy).abs();
+    sx: i64 = if dx < 0.0 => -1 else 1;
+    sy: i64 = if dy < 0.0 => -1 else 1;
+    side_x := if dx < 0.0 => (x - mx.to(f64)) * ddx else (mx.to(f64) + 1.0 - x) * ddx;
+    side_y := if dy < 0.0 => (y - my.to(f64)) * ddy else (my.to(f64) + 1.0 - y) * ddy;
+    d := 0.0;
+    while d < max {
+        if side_x < side_y {
+            d = side_x;
+            side_x += ddx;
+            mx += sx
+        } else {
+            d = side_y;
+            side_y += ddy;
+            my += sy
+        }
+        if lv.cell(mx, my).closed() { return Hit(dist: d, cx: mx, cy: my) }
+    }
+    Hit(dist: max, cx: mx, cy: my)
+}
+
+/// Whether the straight line between two points crosses no wall or shut door.
+sight :: fn(lv: ^const Level, x0: f64, y0: f64, x1: f64, y1: f64) -> bool {
+    dx := x1 - x0;
+    dy := y1 - y0;
+    len := (dx * dx + dy * dy).sqrt();
+    if len < 0.001 { return true }
+    lv.ray(x0, y0, dx / len, dy / len, len).dist >= len
+}
+
+/// Moves the doors along; `occupied` tells whether something stands in a door's cell.
+update_doors :: fn(lv: ^Level, dt: f64, occupied: fn(cell: u32) -> bool) {
+    for i in 0..lv.doors.len {
+        d := &lv.doors[i];
+        if d.moving is 1 {
+            d.open = (d.open + DOOR_SPEED * dt).min(1.0);
+            if d.open >= 1.0 {
+                d.moving = 0;
+                d.wait = DOOR_WAIT
+            }
+        } else if d.moving is -1 {
+            if occupied(d.cell) {
+                d.moving = 1
+            } else {
+                d.open = (d.open - DOOR_SPEED * dt).max(0.0);
+                if d.open <= 0.0 { d.moving = 0 }
+            }
+        } else if d.open > 0.0 {
+            d.wait -= dt;
+            if d.wait <= 0.0 and not occupied(d.cell) { d.moving = -1 }
+        }
+        c := &lv.cells[d.cell];
+        c.ceil = c.floor + DOOR_HEIGHT * d.open
+    }
+}
+
+/// Starts the door in the cell opening (or, if it is open, closing). Returns whether it moved.
+toggle_door :: fn(lv: ^Level, index: usize) -> bool {
+    d := &lv.doors[index];
+    if d.moving is 1 { return false }
+    if d.open > 0.0 and d.moving is 0 {
+        d.moving = -1;
+        return true
+    }
+    d.moving = 1;
+    true
+}

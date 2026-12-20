@@ -1,0 +1,210 @@
+//! `.env` files: `KEY=value` lines that configure a program, and a handler of the `Env`
+//! effect that lets the program read them as if they were environment variables.
+//!
+//! ```gamma test
+//! dotenv :: import "etc/dotenv"
+//!
+//! test "overlay" {
+//!     vars := dotenv.parse("# settings\nexport PORT=8080\nNAME=\"my app\"\nGREETING=hello ${NAME}\n")!;
+//!     defer vars.deinit();
+//!     expect_eq(vars.get("GREETING")?, "hello my app");
+//!     with &vars {                               // Env.var now sees the file first
+//!         expect_eq(Env.var("PORT")?, "8080")
+//!     }
+//! }
+//! ```
+//!
+//! The format: blank lines and lines starting with `#` are skipped; an optional `export `
+//! prefix is ignored; an unquoted value is trimmed and ends at ` #`; a value in single
+//! quotes is taken as it is; a value in double quotes may span lines and has the escapes
+//! `\n`, `\t`, `\r`, `\"`, `\\` and `\$`. In unquoted and double-quoted values, `${NAME}` and
+//! `$NAME` are replaced by an earlier variable of the file, or by the environment's (which
+//! needs `Env`), or by nothing. Later lines override earlier ones.
+
+str :: import "std/str"
+
+/// One variable.
+pub Var :: struct {
+    pub name: string,
+    pub value: string,
+}
+
+/// The variables of a file. Release them with `deinit`.
+pub Vars :: struct {
+    /// In file order; a name set twice appears twice, and the later one wins.
+    pub items: List(Var),
+    owned: List([]u8),
+}
+
+/// Why parsing failed: the line (counting from 1) and what was wrong.
+pub Error :: struct {
+    pub line: usize,
+    pub reason: Reason,
+}
+
+/// What was wrong.
+pub Reason :: enum {
+    /// A line without `=`.
+    MissingEquals,
+    /// A name that is not letters, digits, `_` and `.` (not starting with a digit).
+    BadName,
+    /// A quote that is never closed.
+    UnclosedQuote,
+}
+
+/// Releases the variables.
+#invalidates(v)
+pub deinit :: fn(v: ^Vars) needs Alloc {
+    for o in v.owned { free(o) }
+    v.owned.deinit();
+    v.items.deinit()
+}
+
+/// The value of `name` in the file (the last one), or `null`.
+pub get :: fn(v: ^const Vars, name: string) -> ?string {
+    i := v.items.len;
+    while i > 0 {
+        i -= 1;
+        if v.items[i].name is name { return v.items[i].value }
+    }
+    null
+}
+
+/// The file's variables in front of the environment: `Env.var` looks in the file first.
+handler Env for ^Vars needs Env {
+    args(self) => Env.args(),
+    var(self, name) => self.get(name) or Env.var(name),
+    exit(self, code) => Env.exit(code),
+}
+
+name_ok :: fn(n: string) -> bool {
+    if n.len is 0 or n[0] in '0'..='9' { return false }
+    for ch in n {
+        if not (ch in 'a'..='z' or ch in 'A'..='Z' or ch in '0'..='9' or ch is '_' or ch is '.') { return false }
+    }
+    true
+}
+
+is_name_char :: fn(ch: u8) -> bool => ch in 'a'..='z' or ch in 'A'..='Z' or ch in '0'..='9' or ch is '_'
+
+// Appends `ch`, or the expansion starting at s[i] if it is a `$` reference; returns the
+// offset after what was used.
+expand_at :: fn(v: ^const Vars, s: string, i: usize, out: ^List(u8), lookup: fn(name: string) -> ?string) -> usize needs Alloc {
+    if s[i] is not '$' or i + 1 >= s.len {
+        out.push(s[i]);
+        return i + 1
+    }
+    if s[i + 1] is '{' {
+        close := s[i + 2..].index_of('}') or {
+            out.push('$');
+            return i + 1
+        };
+        name := s[i + 2..i + 2 + close];
+        out.extend(v.get(name) or lookup(name) or "");
+        return i + 3 + close
+    }
+    j := i + 1;
+    while j < s.len and is_name_char(s[j]) { j += 1 }
+    if j is i + 1 {
+        out.push('$');
+        return i + 1
+    }
+    out.extend(v.get(s[i + 1..j]) or lookup(s[i + 1..j]) or "");
+    j
+}
+
+no_env :: fn(name: string) -> ?string => null
+
+/// Parses `.env` text; `${NAME}` falls back on nothing outside the file.
+pub parse :: fn(text: string) -> Error!Vars needs Alloc => parse_with(text, no_env)
+
+/// Parses `.env` text; `${NAME}` falls back on the environment.
+pub parse_env :: fn(text: string) -> Error!Vars needs Alloc + Env => parse_with(text, fn(name: string) -> ?string => Env.var(name))
+
+/// Parses `.env` text; `${NAME}` falls back on `lookup`.
+pub parse_with :: fn(text: string, lookup: fn(name: string) -> ?string) -> Error!Vars needs Alloc {
+    v := Vars(items: list(Var), owned: list([]u8));
+    pos: usize = 0;
+    line: usize = 1;
+    while pos < text.len {
+        nl := text[pos..].index_of('\n') or text.len - pos;
+        raw := text[pos..pos + nl];
+        line_start := pos;
+        start_line := line;
+        pos += nl + 1;
+        line += 1;
+        ln := str.trim(raw);
+        if ln.len is 0 or ln[0] is '#' { continue }
+        if ln.starts_with("export ") { ln = str.trim(ln[7..]) }
+        eq := ln.index_of('=') or {
+            v.deinit();
+            return !Error(line: start_line, reason: .MissingEquals)
+        };
+        name := str.trim(ln[0..eq]);
+        if not name_ok(name) {
+            v.deinit();
+            return !Error(line: start_line, reason: .BadName)
+        }
+        rest := str.trim_start(ln[eq + 1..]);
+        out := list(u8);
+        if rest.len > 0 and rest[0] is '\'' {
+            close := rest[1..].index_of('\'') or {
+                out.deinit();
+                v.deinit();
+                return !Error(line: start_line, reason: .UnclosedQuote)
+            };
+            out.extend(rest[1..1 + close])
+        } else if rest.len > 0 and rest[0] is '"' {
+            // The value may continue on later lines: scan the text from after the quote.
+            eq_raw := raw.index_of('=')?;
+            i := line_start + eq_raw + 1 + raw[eq_raw + 1..].index_of('"')? + 1;
+            closed := false;
+            while i < text.len {
+                ch := text[i];
+                if ch is '"' {
+                    closed = true;
+                    i += 1;
+                    break
+                }
+                if ch is '\n' { line += 1 }
+                if ch is '\\' and i + 1 < text.len {
+                    e := text[i + 1];
+                    out.push(match e {
+                        'n' => '\n',
+                        't' => '\t',
+                        'r' => '\r',
+                        other => other,
+                    });
+                    i += 2
+                } else {
+                    i = v.expand_at(text, i, &out, lookup)
+                }
+            }
+            if not closed {
+                out.deinit();
+                v.deinit();
+                return !Error(line: start_line, reason: .UnclosedQuote)
+            }
+            // Skip the rest of the closing line.
+            after := text[i..].index_of('\n') or text.len - i;
+            pos = i + after + 1
+        } else {
+            body := rest;
+            for k in 0..rest.len {
+                if rest[k] is '#' and k > 0 and (rest[k - 1] is ' ' or rest[k - 1] is '\t') {
+                    body = rest[0..k];
+                    break
+                }
+            }
+            body = str.trim(body);
+            k: usize = 0;
+            while k < body.len { k = v.expand_at(body, k, &out, lookup) }
+        }
+        kept := make(u8, out.len);
+        kept.copy_from(out.items);
+        out.deinit();
+        v.owned.push(kept);
+        v.items.push(Var(name: name, value: kept))
+    }
+    v
+}

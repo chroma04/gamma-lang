@@ -1,0 +1,91 @@
+//! Variable-length integers: unsigned and signed LEB128 (as in WebAssembly, DWARF and
+//! Protocol Buffers' varints) and zigzag encoding for signed values.
+//!
+//! ```gamma test
+//! varint :: import "etc/encoding/varint"
+//!
+//! test "round trip" {
+//!     out := list(u8);
+//!     defer out.deinit();
+//!     varint.put_u64(&out, 300);                 // 0xac 0x02
+//!     varint.put_i64(&out, -2);                  // 0x7e
+//!     expect_eq(out.items, [_]u8(0xac, 0x02, 0x7e)[..]);
+//!     a := varint.get_u64(out.items)!;
+//!     expect_eq(a.value, 300);
+//!     b := varint.get_i64(out.items[a.len..])!;
+//!     expect_eq(b.value, -2)
+//! }
+//! ```
+
+/// Why decoding failed.
+pub Error :: enum {
+    /// The input ended inside a number.
+    Truncated,
+    /// The number does not fit in 64 bits.
+    Overflow,
+}
+
+/// A decoded value and the number of bytes it took.
+pub Decoded :: struct(T: type) {
+    pub value: T,
+    pub len: usize,
+}
+
+/// Appends `v` as unsigned LEB128.
+pub put_u64 :: fn(out: ^List(u8), v: u64) needs Alloc {
+    x := v;
+    while x >= 0x80 {
+        out.push((x & 0x7f).to(u8) | 0x80);
+        x >>= 7
+    }
+    out.push(x.to(u8))
+}
+
+/// Appends `v` as signed LEB128.
+pub put_i64 :: fn(out: ^List(u8), v: i64) needs Alloc {
+    x := v;
+    while true {
+        b := (x & 0x7f).to(u8);
+        x >>= 7;
+        done := (x is 0 and b & 0x40 is 0) or (x is -1 and b & 0x40 is not 0);
+        out.push(if done => b else b | 0x80);
+        if done { return }
+    }
+}
+
+/// Reads unsigned LEB128 from the start of `b`.
+pub get_u64 :: fn(b: []const u8) -> Error!Decoded(u64) {
+    v: u64 = 0;
+    shift: u32 = 0;
+    for i, byte in enumerate(b) {
+        part := u64(byte & 0x7f);
+        if shift is 63 and part > 1 { return !.Overflow }
+        if shift > 63 { return !.Overflow }
+        v |= part << shift;
+        if byte & 0x80 is 0 { return Decoded(u64)(value: v, len: i + 1) }
+        shift += 7
+    }
+    !.Truncated
+}
+
+/// Reads signed LEB128 from the start of `b`.
+pub get_i64 :: fn(b: []const u8) -> Error!Decoded(i64) {
+    v: i64 = 0;
+    shift: u32 = 0;
+    for i, byte in enumerate(b) {
+        if shift > 63 { return !.Overflow }
+        v |= i64(byte & 0x7f) <<% shift;
+        shift += 7;
+        if byte & 0x80 is 0 {
+            if shift < 64 and byte & 0x40 is not 0 { v |= -1i64 <<% shift }
+            return Decoded(i64)(value: v, len: i + 1)
+        }
+    }
+    !.Truncated
+}
+
+/// The zigzag encoding of `v`: 0, -1, 1, -2, ... become 0, 1, 2, 3, ...
+pub zigzag :: fn(v: i64) -> u64 => ((v <<% 1) ~ (v >> 63)).bits(u64)
+
+/// The value whose zigzag encoding is `u`.
+pub unzigzag :: fn(u: u64) -> i64 => ((u >> 1) ~ (0 -% (u & 1))).bits(i64)

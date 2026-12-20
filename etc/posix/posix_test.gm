@@ -1,0 +1,37 @@
+test "process ids" {
+    expect(pid() > 0);
+    expect(ppid() >= 0);
+    expect_eq(uid(), uid())
+}
+
+test "uname" {
+    u := uname()!;
+    expect(u.sysname().len > 0);
+    expect(u.machine().len > 0);
+    when @target.os is .Linux { expect_eq(u.sysname(), "Linux") }
+}
+
+test "signals are counted" {
+    watch(.Usr1)!;
+    expect_eq(take(.Usr1), 0);
+    raise(.Usr1)!;
+    raise(.Usr1)!;
+    expect_eq(take(.Usr1), 2);
+    expect_eq(take(.Usr1), 0);
+    ignore(.Usr2)!;
+    raise(.Usr2)!;                                       // ignored: nothing happens
+    default(.Usr1)!
+}
+
+test "not a terminal" {
+    expect(not isatty(-1));
+    expect(term_size(-1) is null);
+    expect(raw_mode(-1) is !_)
+}
+
+test "raw reads and writes over a pipe-less descriptor" {
+    buf := [4]u8(..0);
+    expect(read(-1, buf[..]) is !.Other(9));
+    expect_eq(io_error(2), IoError.NotFound);
+    expect(strerror(2).len > 0)
+}

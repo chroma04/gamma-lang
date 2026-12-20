@@ -15,6 +15,10 @@ holds history).
   (C units; refresh via `tools/refresh-seed.sh` after cgen or core-intrinsic changes).
   Two backends share LIR (`compiler/lir/`): C (`compiler/cgen/`, default) and register-VM
   interpreter (`compiler/interp/`, `--backend=interp`, `gamma repl`).
+- **etc/:** the `etc` package (ex-`gamma-etc` repo, merged with history; that repo now
+  points here). Released with Gamma (same version, in the `versions`
+  invariant); users take it via `git` + `subdir = "etc"`. Own rules: `etc/AGENTS.md`;
+  CI job `etc` installs its C libs.
 - **Syntax:** 0.6.0 single syntax (`;`/`,` separators, whitespace newlines, `enum` +
   untagged `union`, `or`/`and`, `const N: usize`, `p?`/`p!` patterns).
 - **Performance:** Benchmarks Game Fast mode (`-march=ivybridge`) at **0.90× C / 0.90× C++

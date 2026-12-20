@@ -278,18 +278,20 @@ check_link :: fn(rel, target: string) -> string!() needs Alloc {
     }
 }
 
-/// Checks that every symbolic link stays inside the tree when it is resolved the way the
-/// system resolves it: a link whose target goes through another link (`d/up -> ..`,
-/// `esc -> d/up/..`) is followed, so a chain of links that each look harmless cannot climb
-/// out of the tree.
-check_link_chains :: fn(entries: []const TreeEntry) -> string!() needs Alloc {
+/// Checks that every symbolic link stays inside the hashed parts of the tree when it is
+/// resolved the way the system resolves it: a link whose target goes through another link
+/// (`d/up -> ..`, `esc -> d/up/..`) is followed, so a chain of links that each look harmless
+/// cannot climb out of the tree. `scopes` are the hashed directories as path components
+/// (one empty list for the whole tree); a link may not lead into, or pass through, a part
+/// of the tree that is not hashed.
+check_link_chains :: fn(entries: []const TreeEntry, scopes: []const List(string)) -> string!() needs Alloc {
     for e in entries {
         target := e.link or continue;
         dir := list(string);
         for c in str.split(e.rel, "/") { dir.push(c) }
         _ = dir.pop();
         hops: u32 = 0;
-        if not resolve_within(&dir, target, entries, &hops) {
+        if not resolve_within(&dir, target, entries, scopes, &hops) or not inside_scope(dir.items, scopes) {
             return !str.format(
                 "the package contains the symbolic link `{}` -> `{}`, which points outside the package through other links; links must stay inside the package directory",
                 e.rel,
@@ -297,6 +299,32 @@ check_link_chains :: fn(entries: []const TreeEntry) -> string!() needs Alloc {
             )
         }
     }
+}
+
+/// Whether `prefix` is the first `prefix.len` components of `path`.
+has_prefix :: fn(path, prefix: []const string) -> bool {
+    if prefix.len > path.len { return false }
+    for i, c in enumerate(prefix) {
+        if path[i] is not c { return false }
+    }
+    true
+}
+
+/// Whether the path `at` is inside one of the hashed directories `scopes`.
+inside_scope :: fn(at: []const string, scopes: []const List(string)) -> bool {
+    for s in scopes {
+        if has_prefix(at, s.items) { return true }
+    }
+    false
+}
+
+/// Whether the path `at` is inside one of the hashed directories, or is a directory above
+/// one (a real directory, since the hashed directories are named by canonical paths).
+on_scope_path :: fn(at: []const string, scopes: []const List(string)) -> bool {
+    for s in scopes {
+        if has_prefix(at, s.items) or has_prefix(s.items, at) { return true }
+    }
+    false
 }
 
 /// The target of the link at the path `at`, if there is one.
@@ -310,19 +338,21 @@ link_at :: fn(entries: []const TreeEntry, at: []const string) -> ?string needs A
 
 /// Resolves `target` relative to the directory `at` (path components inside the tree),
 /// following the links among `entries`, and leaves the result in `at`. False if the path
-/// leaves the tree, is absolute, or takes more than 40 link hops.
-resolve_within :: fn(at: ^List(string), target: string, entries: []const TreeEntry, hops: ^u32) -> bool needs Alloc {
+/// leaves the tree or the hashed directories `scopes` (other than to a directory above one),
+/// is absolute, or takes more than 40 link hops.
+resolve_within :: fn(at: ^List(string), target: string, entries: []const TreeEntry, scopes: []const List(string), hops: ^u32) -> bool needs Alloc {
     if target.starts_with("/") { return false }
     for c in path_names(target) {
         if c is ".." {
             if at.pop() is null { return false }
         } else {
             at.push(c);
+            if not on_scope_path(at.items, scopes) { return false }
             if next? := link_at(entries, at.items) {
                 hops^ += 1;
                 if hops^ > 40 { return false }
                 _ = at.pop();
-                if not resolve_within(at, next, entries, hops) { return false }
+                if not resolve_within(at, next, entries, scopes, hops) { return false }
             }
         }
     }
@@ -337,9 +367,22 @@ resolve_within :: fn(at: ^List(string), target: string, entries: []const TreeEnt
 /// `sha256:<hex>`. A link that points outside the tree is an error.
 #allow("needless-pub")
 pub tree_checksum :: fn(root: string) -> string!string needs Alloc + Fs + Proc {
+    whole := [1]string("");
+    scoped_checksum(root, whole[..])
+}
+
+/// The content hash of the directories `dirs` of the tree at `root` (paths relative to it,
+/// `""` for the whole tree; none inside another), hashed like `tree_checksum` with paths
+/// relative to `root`, so a package in a subdirectory is hashed without the rest of its
+/// repository. A link that points outside these directories is an error.
+scoped_checksum :: fn(root: string, dirs: []const string) -> string!string needs Alloc + Fs + Proc {
     entries := list(TreeEntry);
-    try collect_entries(root, "", &entries);
-    try check_link_chains(entries.items);
+    scopes := list(List(string));
+    for d in dirs {
+        scopes.push(path_names(d));
+        try collect_entries(if d.len is 0 => root else join(root, d), d, &entries)
+    }
+    try check_link_chains(entries.items, scopes.items);
     entries.items.sort_by(fn(a, b: ^const TreeEntry) -> bool => a.rel < b.rel);
     h := sha256.init();
     zero := [1]u8(0);

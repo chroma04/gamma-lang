@@ -1,0 +1,120 @@
+//! A slot map: stores values and hands out handles to them. A handle stays valid until its
+//! value is removed, and a stale handle is detected (each slot has a generation), never
+//! confused with a newer value in the same slot. Insert, lookup and removal take constant
+//! time. Good for entities in games, nodes of graphs, and objects referred to by id.
+//!
+//! ```gamma test
+//! slot_map :: import "etc/collections/slot_map"
+//!
+//! test "handles" {
+//!     m := slot_map.new(string);
+//!     defer m.deinit();
+//!     a := m.insert("alpha");
+//!     b := m.insert("beta");
+//!     expect_eq(m.get(a)?, "alpha");
+//!     expect_eq(m.remove(a)?, "alpha");
+//!     c := m.insert("gamma");                    // reuses a's slot...
+//!     expect(m.get(a) is null);                  // ...but a stays dead
+//!     expect_eq(m.get(c)?, "gamma");
+//!     expect_eq(m.len(), 2);
+//!     _ = b
+//! }
+//! ```
+
+/// A handle to a value in a slot map.
+pub Handle :: struct {
+    pub index: u32,
+    pub generation: u32,
+}
+
+NONE: u32 : 0xffff_ffff
+
+Slot :: struct(T: type) {
+    value: ?T,
+    generation: u32,
+    next_free: u32,
+}
+
+/// Values of type `T` reached by handles.
+pub SlotMap :: struct(T: type) {
+    slots: List(Slot(T)),
+    free_head: u32,
+    count: usize,
+}
+
+/// An empty slot map.
+pub new :: fn(T: type) -> SlotMap(T) needs Alloc => SlotMap(T)(slots: list(Slot(T)), free_head: NONE, count: 0)
+
+/// Releases the map (not what the values point to).
+#invalidates(m)
+pub deinit :: fn(T: type, m: ^SlotMap(T)) needs Alloc => m.slots.deinit()
+
+/// The number of values.
+pub len :: fn(T: type, m: ^const SlotMap(T)) -> usize => m.count
+
+/// Stores `value` and returns its handle.
+pub insert :: fn(T: type, m: ^SlotMap(T), value: T) -> Handle needs Alloc {
+    m.count += 1;
+    if m.free_head is not NONE {
+        i := m.free_head;
+        m.free_head = m.slots[i].next_free;
+        m.slots[i].value = value;
+        m.slots[i].next_free = NONE;
+        return Handle(index: i, generation: m.slots[i].generation)
+    }
+    i := m.slots.len.to(u32);
+    m.slots.push(Slot(T)(value: value, generation: 0, next_free: NONE));
+    Handle(index: i, generation: 0)
+}
+
+live :: fn(T: type, m: ^const SlotMap(T), h: Handle) -> bool =>
+    usize(h.index) < m.slots.len and m.slots[h.index].generation is h.generation and m.slots[h.index].value is not null
+
+/// The value of `h`, or `null` if it was removed.
+pub get :: fn(T: type, m: ^const SlotMap(T), h: Handle) -> ?T => if m.live(h) => m.slots[h.index].value else null
+
+/// Replaces the value of `h`; false if `h` was removed.
+pub set :: fn(T: type, m: ^SlotMap(T), h: Handle, value: T) -> bool {
+    if not m.live(h) { return false }
+    m.slots[h.index].value = value;
+    true
+}
+
+/// Calls `f` with a pointer to (a copy of) the value of `h` and stores the result back;
+/// false if `h` was removed.
+pub update :: fn(T: type, m: ^SlotMap(T), h: Handle, f: fn(v: ^T)) -> bool {
+    if not m.live(h) { return false }
+    v := m.slots[h.index].value?;
+    f(&v);
+    m.slots[h.index].value = v;
+    true
+}
+
+/// Whether `h` refers to a value.
+pub contains :: fn(T: type, m: ^const SlotMap(T), h: Handle) -> bool => m.live(h)
+
+/// Removes the value of `h` and returns it; `null` if it was already removed.
+pub remove :: fn(T: type, m: ^SlotMap(T), h: Handle) -> ?T {
+    if not m.live(h) { return null }
+    v := m.slots[h.index].value;
+    m.slots[h.index].value = null;
+    m.slots[h.index].generation +%= 1;
+    m.slots[h.index].next_free = m.free_head;
+    m.free_head = h.index;
+    m.count -= 1;
+    v
+}
+
+/// A handle and its value.
+pub Item :: struct(T: type) {
+    pub handle: Handle,
+    pub value: T,
+}
+
+/// Every value with its handle, in slot order.
+pub items :: fn(T: type, m: ^const SlotMap(T)) needs Yield(Item(T)) {
+    for i in 0..m.slots.len {
+        s := m.slots[i];
+        if v? := s.value { yield(Item(T)(handle: Handle(index: i.to(u32), generation: s.generation), value: v)) }
+    }
+}

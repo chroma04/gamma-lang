@@ -1,0 +1,134 @@
+test "version" {
+    expect(version().starts_with("3."))
+}
+
+test "errors carry the code and message" {
+    db := open(":memory:")!;
+    defer db.close();
+    if !e := db.exec("SELECT * FROM nowhere") {
+        expect_eq(e.primary(), 1);
+        expect(e.message().starts_with("no such table"))
+    } else {
+        trap("expected an error")
+    }
+    db.exec("CREATE TABLE t (k INTEGER PRIMARY KEY, v TEXT NOT NULL UNIQUE)")!;
+    db.exec("INSERT INTO t (v) VALUES (?)", [_]Value(.Text("a")))!;
+    if !e := db.exec("INSERT INTO t (v) VALUES (?)", [_]Value(.Text("a"))) {
+        expect_eq(e.primary(), CONSTRAINT);
+        expect_eq(e.code, 2067)                           // SQLITE_CONSTRAINT_UNIQUE
+    } else {
+        trap("expected a constraint error")
+    }
+    expect(db.exec("INSERT INTO t (v) VALUES (?, ?)", [_]Value(.Text("a"))) is !_)
+}
+
+test "several statements, comments and whitespace" {
+    db := open(":memory:")!;
+    defer db.close();
+    db.exec("CREATE TABLE a (x); -- one\n INSERT INTO a VALUES (1); INSERT INTO a VALUES (2);\n  ")!;
+    expect_eq(db.query_int("SELECT sum(x) FROM a")!, 3);
+    expect_eq(db.query_int("SELECT x FROM a WHERE x > 5")!, null);
+    expect_eq(db.changes(), 1);
+    expect_eq(db.total_changes(), 2)
+}
+
+test "values round trip" {
+    db := open(":memory:")!;
+    defer db.close();
+    db.exec("CREATE TABLE v (a, b, c, d, e)")!;
+    blob := [_]u8(0, 1, 2, 255);
+    db.exec("INSERT INTO v VALUES (?, ?, ?, ?, ?)", [_]Value(.Null, .Int(-7), .Float(2.5), .Text("héllo"), .Blob(blob[..])))!;
+    expect_eq(db.last_insert_rowid(), 1);
+    s := db.prepare("SELECT * FROM v")!;
+    defer s.finalize();
+    expect(s.step()!);
+    expect_eq(s.column_count(), 5);
+    expect_eq(s.column_name(3), "d");
+    expect(s.is_null(0));
+    expect_eq(s.column_type(1), Type.Int);
+    expect_eq(s.int(1), -7);
+    expect_eq(s.float(2), 2.5);
+    expect_eq(s.text(3), "héllo");
+    expect_eq(s.blob(4), blob[..]);
+    match s.value(4) {
+        .Blob(b) => expect_eq(b, blob[..]),
+        _ => trap("not a blob"),
+    }
+    expect_eq(s.text(0), "");
+    expect(not s.step()!)
+}
+
+test "named parameters and reuse" {
+    db := open(":memory:")!;
+    defer db.close();
+    db.exec("CREATE TABLE p (n INTEGER)")!;
+    ins := db.prepare("INSERT INTO p VALUES (:n)")!;
+    defer ins.finalize();
+    i := ins.param_index(":n")?;
+    expect_eq(i, 1);
+    expect_eq(ins.param_index(":missing"), null);
+    for n in 0..10 {
+        ins.bind_int(i, i64(n))!;
+        ins.run()!
+    }
+    expect_eq(db.query_int("SELECT count(*) FROM p")!, 10);
+    expect_eq(db.query_int("SELECT sum(n) FROM p WHERE n >= ?", [_]Value(.Int(5)))!, 35)
+}
+
+test "rows" {
+    db := open(":memory:")!;
+    defer db.close();
+    db.exec("CREATE TABLE r (a, b); INSERT INTO r VALUES (1, 'x'), (2, 'y')")!;
+    s := db.prepare("SELECT a, b FROM r ORDER BY a")!;
+    defer s.finalize();
+    err: ?Error = null;
+    out := list(u8);
+    defer out.deinit();
+    for row in s.rows(&err) {
+        match row[1] {
+            .Text(t) => out.write("{}={};", s.int(0), t),
+            _ => trap("text expected"),
+        }
+    }
+    expect(err is null);
+    expect_eq(out.items, "1=x;2=y;");
+    t := list(u8);
+    defer t.deinit();
+    expect(db.query_text("SELECT b FROM r WHERE a = 2", &t)!);
+    expect_eq(t.items, "y")
+}
+
+Oops :: enum { Abort }
+
+test "transactions" {
+    db := open(":memory:")!;
+    defer db.close();
+    db.exec("CREATE TABLE t (x)")!;
+    ok_tx := db.transaction(fn() -> Oops!() {
+        db.exec("INSERT INTO t VALUES (1)") or return !.Abort
+    });
+    expect(ok_tx is not !_);
+    bad := db.transaction(fn() -> Oops!() {
+        db.exec("INSERT INTO t VALUES (2)") or return !.Abort;
+        return !.Abort
+    });
+    match bad {
+        !.Body(.Abort) => {},
+        _ => trap("expected the body's error"),
+    }
+    expect(db.autocommit());
+    expect_eq(db.query_int("SELECT count(*) FROM t")!, 1)
+}
+
+test "files and modes" {
+    path := "/tmp/etc_sqlite_test.db";
+    _ = open(path, .ReadOnly) is !_;
+    db := open(path)!;
+    db.exec("DROP TABLE IF EXISTS f; CREATE TABLE f (x); INSERT INTO f VALUES (42)")!;
+    db.close();
+    ro := open(path, .ReadOnly)!;
+    defer ro.close();
+    expect_eq(ro.query_int("SELECT x FROM f")!, 42);
+    expect(ro.exec("INSERT INTO f VALUES (1)") is !_);
+    expect(open("/nonexistent/dir/x.db") is !_)
+}

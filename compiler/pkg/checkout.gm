@@ -87,14 +87,16 @@ choose :: fn(r: ^Resolver, key: Key) -> string!Choice needs Alloc + Err + Fs + P
 
 short_rev :: fn(rev: string) -> string => rev[0..if rev.len < 12 => rev.len else 12]
 
-/// The checkout of the chosen revision, made if it is missing (and then verified against the
-/// lockfile's checksum). Returns its canonical path.
+/// The checkout of the chosen revision, made if it is missing. Returns its canonical path.
+/// `verify` checks it against the lockfile once the walk knows which of its directories
+/// the program uses.
 ensure_checkout :: fn(r: ^Resolver, key: Key, choice: Choice) -> string!string needs Alloc + Err + Fs + Proc + Rand {
     if p? := r.checkouts.get(key) { return p }
     dest := checkout_dir(&r.store, key.url, choice.rev);
     first := r.constraints.get(key)?[0];
     dep := first.dep;
     url := first.url;
+    made := false;
     if not is_dir(dest) {
         db_dir := db(&r.store, key.url);
         has := is_file(join(db_dir, "HEAD")) and (rev_parse(db_dir, choice.rev) or "") is choice.rev;
@@ -120,62 +122,17 @@ ensure_checkout :: fn(r: ^Resolver, key: Key, choice: Choice) -> string!string n
             }
         }
         try checkout(db_dir, choice.rev, dest);
-        sum := tree_checksum(dest) or e => {
-            _ = remove_tree(dest);
-            return !e
-        };
-        if l? := r.locked_entry(key) {
-            if l.rev is choice.rev and l.checksum is not sum {
-                _ = remove_tree(dest);
-                return !str.format("checksum mismatch for package {} (expected {}, found {})", l.name, l.checksum, sum)
-            }
-        }
-        r.checksums.put(key, sum);
-        make_read_only(dest)
-    } else if r.checksums.get(key) is null {
-        if l? := r.locked_entry(key) {
-            if l.rev is choice.rev {
-                // A checkout from an earlier run: it must still be what the lock vouches for.
-                sum := try tree_checksum(dest);
-                if l.checksum is not sum {
-                    return !str.format(
-                        "checksum mismatch for package {} (expected {}, found {}); gamma.lock was edited or the cached checkout {} was modified (`gamma cache clean --all` removes it)",
-                        l.name,
-                        l.checksum,
-                        sum,
-                        dest,
-                    )
-                }
-                r.checksums.put(key, sum)
-            }
-        }
+        make_read_only(dest);
+        made = true
     }
-    mark_used(dest);
-    canon := canonicalize(dest) or return !str.format("cannot read {}: No such file or directory (os error 2)", dest);
+    canon := try canonical_dir(dest);
+    if made { r.fresh.push(canon) }
     r.checkouts.put(key, canon);
     canon
 }
 
 sha_mismatch :: fn(dep, url, found, expected, origin: string) -> string needs Alloc =>
     str.format("the archive of dependency `{}` ({}) has the SHA-256 {}, but {} says {}", dep, url, found, origin, expected)
-
-/// Hashes an unpacked archive again: it must still be what the lock vouches for.
-summarize_archive :: fn(dep, url, hash, dir: string, locked: ?string) -> string!ArchiveInfo needs Alloc + Fs + Proc {
-    checksum := try tree_checksum(dir);
-    if l? := locked {
-        if l is not checksum {
-            return !str.format(
-                "checksum mismatch for package {} (expected {}, found {}); gamma.lock was edited or the cached archive {} was modified (`gamma cache clean --all` removes it)",
-                dep,
-                l,
-                checksum,
-                dir,
-            )
-        }
-    }
-    canon := canonicalize(dir) or return !str.format("cannot read {}: No such file or directory (os error 2)", dir);
-    ArchiveInfo(url: url, sha256: hash, dir: canon, checksum: checksum)
-}
 
 archive_info :: fn(r: ^const Resolver, url: string) -> ?ArchiveInfo {
     for a in r.archives {
@@ -215,13 +172,11 @@ ensure_archive :: fn(r: ^Resolver, dep: string, u: load.UrlSource) -> string!Arc
         origin = "gamma.lock"
     }
     // The lock vouches for the tree only if it vouches for this archive.
-    locked_sum: ?string = null;
+    vouched := false;
     if l? := locked {
-        if h? := expected_hash {
-            if l.archive is str.format("sha256:{}", h) { locked_sum = l.checksum }
-        }
+        if h? := expected_hash { vouched = l.archive is str.format("sha256:{}", h) }
     }
-    if r.opts.locked and locked_sum is null {
+    if r.opts.locked and not vouched {
         if r.old is null { return !LOCK_MISSING }
         return !str.format(
             "gamma.lock does not satisfy dependency `{}` ({}), and --locked was given; run `gamma fetch` and commit gamma.lock",
@@ -232,8 +187,7 @@ ensure_archive :: fn(r: ^Resolver, dep: string, u: load.UrlSource) -> string!Arc
     if h? := expected_hash {
         dest := archive_dir(&r.store, u.url, h);
         if is_dir(dest) {
-            mark_used(dest);
-            info := try summarize_archive(dep, u.url, h, dest, locked_sum);
+            info := ArchiveInfo(url: u.url, sha256: h, dir: try canonical_dir(dest));
             r.archives.push(info);
             return info
         }
@@ -248,27 +202,17 @@ ensure_archive :: fn(r: ^Resolver, dep: string, u: load.UrlSource) -> string!Arc
         if h is not dl.sha256 { return !sha_mismatch(dep, u.url, dl.sha256, h, origin) }
     }
     dest := archive_dir(&r.store, u.url, dl.sha256);
+    made := false;
     if not is_dir(dest) {
         unpack(dl.path, dest) or e => { return !str.format("dependency `{}` ({}): {}", dep, u.url, e) };
-        sum := tree_checksum(dest) or e => {
-            _ = remove_tree(dest);
-            return !str.format("dependency `{}` ({}): {}", dep, u.url, e)
-        };
-        if l? := locked_sum {
-            if l is not sum {
-                _ = remove_tree(dest);
-                return !str.format("checksum mismatch for package {} (expected {}, found {})", dep, l, sum)
-            }
-        }
         make_read_only(dest);
-        mark_used(dest);
-        dir := canonicalize(dest) or return !str.format("cannot read {}: No such file or directory (os error 2)", dest);
-        info := ArchiveInfo(url: u.url, sha256: dl.sha256, dir: dir, checksum: sum);
-        r.archives.push(info);
-        return info
+        made = true
     }
-    mark_used(dest);
-    info := try summarize_archive(dep, u.url, dl.sha256, dest, locked_sum);
+    info := ArchiveInfo(url: u.url, sha256: dl.sha256, dir: try canonical_dir(dest));
+    if made { r.fresh.push(info.dir) }
     r.archives.push(info);
     info
 }
+
+canonical_dir :: fn(dir: string) -> string!string needs Alloc + Fs =>
+    canonicalize(dir) or return !str.format("cannot read {}: No such file or directory (os error 2)", dir)

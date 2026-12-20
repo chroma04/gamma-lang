@@ -1,0 +1,240 @@
+//! INI files: `[sections]` of `key = value` lines, as Git, systemd, PHP, Python's
+//! `configparser` and many tools write them.
+//!
+//! ```gamma test
+//! ini :: import "etc/ini"
+//!
+//! test "a config" {
+//!     doc := ini.parse("name = demo\n\n[server]\nport = 8080 ; the default\nhost=\"0.0.0.0\"\n")!;
+//!     defer doc.deinit();
+//!     expect_eq(doc.get("", "name")?, "demo");
+//!     expect_eq(doc.get("server", "port")?, "8080");
+//!     expect_eq(doc.get_int("server", "port")?, 8080);
+//!     expect_eq(doc.get("server", "host")?, "0.0.0.0");
+//!     expect(doc.get("server", "nope") is null)
+//! }
+//! ```
+//!
+//! The dialect: lines are trimmed; `;` and `#` start a comment at the start of a line, or
+//! after whitespace in a value; keys before the first section belong to the section `""`;
+//! `:` works like `=`; a value in double quotes keeps its spaces and the escapes `\\`,
+//! `\"`, `\n` and `\t`, and one in single quotes is taken as it is; a key without `=` has
+//! the value `""`. Section and key names are compared as written, unless `parse` is told to
+//! ignore case. A repeated key keeps every value: `get` gives the last, `get_all` all.
+
+str :: import "std/str"
+
+/// One `key = value`.
+pub Entry :: struct {
+    pub section: string,
+    pub key: string,
+    pub value: string,
+}
+
+/// A parsed file. Release it with `deinit`; strings borrow the parsed text, except values
+/// that had escapes.
+pub Document :: struct {
+    /// The entries in file order.
+    pub entries: List(Entry),
+    /// The sections in file order (`""` first if keys came before any section).
+    pub sections: List(string),
+    owned: List([]u8),
+    ignore_case: bool,
+}
+
+/// Why parsing failed: the line (counting from 1) and what was wrong.
+pub Error :: struct {
+    pub line: usize,
+    pub reason: Reason,
+}
+
+/// What was wrong with a line.
+pub Reason :: enum {
+    UnclosedSection,
+    EmptyKey,
+    UnclosedQuote,
+}
+
+/// Releases the document.
+#invalidates(d)
+pub deinit :: fn(d: ^Document) needs Alloc {
+    for o in d.owned { free(o) }
+    d.owned.deinit();
+    d.entries.deinit();
+    d.sections.deinit()
+}
+
+same :: fn(d: ^const Document, a: string, b: string) -> bool => if d.ignore_case => str.eq_ignore_case(a, b) else a is b
+
+/// The last value of `key` in `section`, or `null`.
+pub get :: fn(d: ^const Document, section: string, key: string) -> ?string {
+    i := d.entries.len;
+    while i > 0 {
+        i -= 1;
+        e := d.entries[i];
+        if d.same(e.section, section) and d.same(e.key, key) { return e.value }
+    }
+    null
+}
+
+/// Every value of `key` in `section`, in order.
+pub get_all :: fn(d: ^const Document, section: string, key: string) needs Yield(string) {
+    for e in d.entries {
+        if d.same(e.section, section) and d.same(e.key, key) { yield(e.value) }
+    }
+}
+
+/// The last value of `key` in `section` as an integer, or `null` if absent or not one.
+pub get_int :: fn(d: ^const Document, section: string, key: string) -> ?i64 {
+    v := d.get(section, key) or return null;
+    str.parse_int(i64, v) or null
+}
+
+/// The last value of `key` in `section` as a boolean (`true`/`false`, `yes`/`no`,
+/// `on`/`off`, `1`/`0`, any case), or `null` if absent or not one.
+pub get_bool :: fn(d: ^const Document, section: string, key: string) -> ?bool {
+    v := d.get(section, key) or return null;
+    for t in [_]string("true", "yes", "on", "1") {
+        if str.eq_ignore_case(v, t) { return true }
+    }
+    for f in [_]string("false", "no", "off", "0") {
+        if str.eq_ignore_case(v, f) { return false }
+    }
+    null
+}
+
+/// The keys of `section`, in order (repeated keys repeat).
+pub keys :: fn(d: ^const Document, section: string) needs Yield(string) {
+    for e in d.entries {
+        if d.same(e.section, section) { yield(e.key) }
+    }
+}
+
+/// Whether the file has `section`.
+pub has_section :: fn(d: ^const Document, section: string) -> bool {
+    for s in d.sections {
+        if d.same(s, section) { return true }
+    }
+    false
+}
+
+// The value part of a line: unquoted and with a trailing comment removed.
+value :: fn(d: ^Document, raw: string, line: usize) -> Error!string needs Alloc {
+    v := str.trim(raw);
+    if v.len > 0 and v[0] is '\'' {
+        end := v[1..].index_of('\'') or return !Error(line: line, reason: .UnclosedQuote);
+        return v[1..1 + end]
+    }
+    if v.len > 0 and v[0] is '"' {
+        out := list(u8);
+        i: usize = 1;
+        while i < v.len {
+            ch := v[i];
+            if ch is '"' {
+                kept := make(u8, out.len);
+                kept.copy_from(out.items);
+                out.deinit();
+                d.owned.push(kept);
+                return kept
+            }
+            if ch is '\\' and i + 1 < v.len {
+                i += 1;
+                out.push(match v[i] {
+                    'n' => '\n',
+                    't' => '\t',
+                    'r' => '\r',
+                    '0' => 0,
+                    other => other,
+                })
+            } else {
+                out.push(ch)
+            }
+            i += 1
+        }
+        out.deinit();
+        return !Error(line: line, reason: .UnclosedQuote)
+    }
+    // An inline comment needs whitespace before it, so `a=b;c` keeps `;c`.
+    for i in 1..v.len {
+        if (v[i] is ';' or v[i] is '#') and (v[i - 1] is ' ' or v[i - 1] is '\t') { return str.trim(v[0..i]) }
+    }
+    v
+}
+
+/// Parses INI text. With `ignore_case`, section and key names are compared without regard
+/// to case (as Windows and Python do).
+pub parse :: fn(text: string, ignore_case: bool = false) -> Error!Document needs Alloc {
+    d := Document(entries: list(Entry), sections: list(string), owned: list([]u8), ignore_case: ignore_case);
+    section: string = "";
+    n: usize = 0;
+    for raw in str.lines(text) {
+        n += 1;
+        ln := str.trim(raw);
+        if ln.len is 0 or ln[0] is ';' or ln[0] is '#' { continue }
+        if ln[0] is '[' {
+            close := ln.index_of(']') or {
+                d.deinit();
+                return !Error(line: n, reason: .UnclosedSection)
+            };
+            section = str.trim(ln[1..close]);
+            if not d.has_section(section) { d.sections.push(section) }
+            continue
+        }
+        sep := ln.len;
+        for i, ch in enumerate(ln) {
+            if ch is '=' or ch is ':' {
+                sep = i;
+                break
+            }
+        }
+        key := str.trim(ln[0..sep]);
+        if key.len is 0 {
+            d.deinit();
+            return !Error(line: n, reason: .EmptyKey)
+        }
+        val := if sep < ln.len => (d.value(ln[sep + 1..], n) or e => {
+            d.deinit();
+            return !e
+        }) else "";
+        if d.entries.len is 0 and section.len is 0 and not d.has_section("") { d.sections.push("") }
+        d.entries.push(Entry(section: section, key: key, value: val))
+    }
+    d
+}
+
+/// Writes entries as INI text: the section headers as needed, then `key = value` lines,
+/// quoting values that need it.
+pub write :: fn(entries: []const Entry, out: ^List(u8)) needs Alloc {
+    current: ?string = null;
+    for e in entries {
+        if current is null or current? is not e.section {
+            if e.section.len > 0 or current is not null {
+                if out.len > 0 { out.push('\n') }
+                out.write("[{}]\n", e.section)
+            }
+            current = e.section
+        }
+        out.write("{} = ", e.key);
+        plain := e.value.len > 0 and str.trim(e.value) is e.value;
+        for ch in e.value {
+            if ch is ';' or ch is '#' or ch is '"' or ch is '\'' or ch is '\\' or ch < 32 { plain = false }
+        }
+        if plain or e.value.len is 0 {
+            out.extend(e.value)
+        } else {
+            out.push('"');
+            for ch in e.value {
+                match ch {
+                    '"' => out.extend("\\\""),
+                    '\\' => out.extend("\\\\"),
+                    '\n' => out.extend("\\n"),
+                    '\t' => out.extend("\\t"),
+                    '\r' => out.extend("\\r"),
+                    _ => out.push(ch),
+                }
+            }
+            out.push('"')
+        }
+        out.push('\n')
+    }
+}

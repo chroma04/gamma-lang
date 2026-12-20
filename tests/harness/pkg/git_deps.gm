@@ -380,6 +380,77 @@ a_package_in_a_subdirectory :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try w.fails_with("app", [_]string("check", "."), "no directory `zero`")
 }
 
+/// The files of a repository with the package `one` in a subdirectory, which uses the
+/// package `two` beside it; `other` and `README` belong to neither.
+mono_items :: fn(two, other: i32) -> [7]Item needs Alloc => [_]Item(
+    Item(name: "gamma.toml", text: "[package]\nname = \"whole\"\n"),
+    Item(name: "README", text: str.format("a monorepo, edition {}\n", other)),
+    Item(name: "one/gamma.toml", text: "[package]\nname = \"one\"\n[dependencies]\ntwo = { path = \"../two\" }\n"),
+    Item(name: "one/lib.gm", text: "two :: import \"two\"\npub value :: fn() -> i32 => two.value() + 1\n"),
+    Item(name: "two/gamma.toml", text: "[package]\nname = \"two\"\n"),
+    Item(name: "two/lib.gm", text: lib_source(two)),
+    Item(name: "other/lib.gm", text: lib_source(other)),
+)
+
+/// The checksum that `gamma fetch` locks for the package `one` of the repository `repo`.
+subdir_checksum :: fn(t: ^kit.T, w: ^const World, repo: string) -> kit.Fail!string needs kit.Run {
+    w.rm("app/gamma.lock");
+    try w.sum_app(str.format("one = {{ git = \"{}\", subdir = \"one\" }}\n", w.url_of(repo)), [_]string("one"));
+    _ = try w.ok("app", [_]string("fetch"));
+    field(t, w.get("app/gamma.lock"), "one", "checksum")
+}
+
+a_subdirectory_package_is_hashed_without_the_rest_of_its_repository :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    if not kit.runs("git") { return !t.skip(SKIP_GIT) }
+    w := try world(t, "subdir_sum");
+    try w.new_repo("mono", mono_items(20, 1), null);
+    sum := try subdir_checksum(t, &w, "mono");
+    try w.prints("app", [_]string("run", "."), "21\n");
+
+    // Files that neither the package nor its path dependencies hold do not count.
+    try w.new_repo("other", mono_items(20, 2), null);
+    try t.expect_text("the checksum", sum, try subdir_checksum(t, &w, "other"));
+    // A path dependency in the repository does.
+    try w.new_repo("changed", mono_items(30, 1), null);
+    try t.check(try subdir_checksum(t, &w, "changed") is not sum, "a changed path dependency kept the checksum");
+
+    // A lock that holds the checksum of the whole checkout, as gamma once wrote for a
+    // package in a subdirectory, is accepted and brought up to date.
+    w.rm("app/gamma.lock");
+    try w.sum_app(str.format("whole = {{ git = \"{}\" }}\n", w.url_of("mono")), empty_slice(string));
+    _ = try w.ok("app", [_]string("fetch"));
+    whole := try field(t, w.get("app/gamma.lock"), "whole", "checksum");
+    try t.check(whole is not sum, "the whole checkout has the checksum of the package");
+    _ = try subdir_checksum(t, &w, "mono");
+    old := str.replace_alloc(w.get("app/gamma.lock"), sum, whole);
+    try w.put("app/gamma.lock", old);
+    try w.fails_with("app", [_]string("check", "--locked", "."), "gamma.lock needs to be updated");
+    try w.prints("app", [_]string("run", "."), "21\n");
+    try expect_field(t, w.get("app/gamma.lock"), "one", "checksum", sum);
+    // Any other checksum is still refused.
+    try w.put("app/gamma.lock", str.replace_alloc(old, whole, str.format("sha256:{}", zeros())));
+    try w.fails_with("app", [_]string("check", "."), "checksum mismatch for package one")
+}
+
+a_subdirectory_package_cannot_link_to_the_rest_of_its_repository :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    if not kit.runs("git") { return !t.skip(SKIP_GIT) }
+    w := try world(t, "subdir_links");
+    try w.new_repo("mono", mono_items(20, 1), null);
+    // A link into a path dependency is fine; one into the rest of the repository is not,
+    // since nothing would vouch for what it points to.
+    try w.symlink("../two/lib.gm", "mono/one/two.txt");
+    try w.commit("mono", "links", null);
+    _ = try subdir_checksum(t, &w, "mono");
+    try w.symlink("../other/lib.gm", "mono/one/peek.txt");
+    try w.commit("mono", "peek", null);
+    w.rm("app/gamma.lock");
+    try force_remove(t, w.at("cache/git/checkouts"));
+    out := try w.bad("app", [_]string("fetch"));
+    try t.expect_contains("stderr", out.err, "peek.txt");
+    try t.expect_contains("stderr", out.err, "points outside the package");
+    try t.check(w.checkouts().len is 0, "a checkout was left behind")
+}
+
 a_changed_checkout_fails_its_checksum :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not kit.runs("git") { return !t.skip(SKIP_GIT) }
     w := try world(t, "checksum");

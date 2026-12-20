@@ -23,6 +23,10 @@ Gamma uses its 0.7.0 syntax: never assume another language's rules or an earlier
 - **Pre-push checks:** `gamma fmt --check compiler lib examples tests/harness bench/game`,
   `gamma test compiler`, `gamma lint` clean on touched modules, and `CC=clang` tests if
   `compiler/cgen/` changed.
+- **etc libraries:** `etc/` is the `etc` package (libraries beyond `std`, several over C
+  libraries), released with Gamma; it has its own rules in `etc/AGENTS.md`. From `etc/`,
+  `GAMMA=../target/bootstrap/gamma tools/test.sh` tests it (the `etc` CI job installs its
+  C libraries); run it when touching `etc/` or a language/stdlib change it may feel.
 - **Seed refresh:** after codegen or core-intrinsic changes, commit `compiler/`/`lib/`/`runtime/`,
   run `tools/refresh-seed.sh`, then `bootstrap/build.sh && bootstrap/verify.sh`.
 - **Full reference:** `docs/contributing.md` (suites, lanes, profiling, releases) and

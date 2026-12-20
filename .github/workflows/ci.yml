@@ -48,6 +48,48 @@ jobs:
           GAMMA_C_UNITS: "3"
         run: GAMMA_TEST_COMPILER="$PWD/target/bootstrap/gamma" tools/test.sh conformance/ examples/
 
+  etc:
+    # The etc package (etc/): its modules' tests and doc examples, its layout conventions,
+    # its formatting, and the tests of its example programs, with the C libraries its
+    # modules bind installed.
+    name: etc libraries
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install C libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libsqlite3-dev libssl-dev libyaml-dev libpcre2-dev liblzma-dev libbz2-dev libsdl2-dev
+      - name: Build gamma from the seed
+        run: |
+          bootstrap/build.sh
+          echo "$PWD/target/bootstrap" >> "$GITHUB_PATH"
+      - name: Format
+        working-directory: etc
+        run: gamma fmt --check $(tools/modules.sh) examples
+      - name: Test
+        working-directory: etc
+        run: tools/test.sh
+      - name: Examples
+        working-directory: etc
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          for ex in examples/*/; do
+            (cd "$ex" && gamma test .)
+          done
+      - name: Example game
+        working-directory: etc/examples/gloomreach
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          gamma build . -o "$RUNNER_TEMP/gloomreach" --mode=fast
+          "$RUNNER_TEMP/gloomreach" --quit-after 1
+          "$RUNNER_TEMP/gloomreach" --shot "$RUNNER_TEMP/frame.ppm" --level 3
+
   bootstrap:
     # gamma built from the checked-in C seed with nothing but a C compiler, on each kind of
     # host the seed serves; the compiler it makes must be a fixed point. On x86-64 Linux,

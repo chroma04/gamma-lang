@@ -1,0 +1,83 @@
+//! A string interner: gives each distinct string a small integer id, keeps one copy of it,
+//! and turns ids back into strings. Ids compare and hash as integers, which makes symbol
+//! tables, compilers and graph nodes cheap.
+//!
+//! ```gamma test
+//! interner :: import "etc/collections/interner"
+//!
+//! test "ids" {
+//!     t := interner.new();
+//!     defer t.deinit();
+//!     a := t.intern("alpha");
+//!     b := t.intern("beta");
+//!     expect_eq(t.intern("alpha"), a);           // the same string, the same id
+//!     expect(a is not b);
+//!     expect_eq(t.text(b), "beta");
+//!     expect(t.lookup("gamma") is null)
+//! }
+//! ```
+
+hm :: import "std/collections/hash_map"
+
+/// An id of an interned string.
+pub Id :: struct {
+    pub index: u32,
+}
+
+/// Interned strings and their ids.
+pub Interner :: struct {
+    strings: List(string),
+    ids: hm.HashMap(string, u32),
+    // Chunks the strings live in: a chunk never moves, so map keys stay valid.
+    chunks: List([]u8),
+    used: usize,
+}
+
+CHUNK :: 4096
+
+/// An empty interner.
+pub new :: fn() -> Interner needs Alloc =>
+    Interner(strings: list(string), ids: hm.hash_map(string, u32), chunks: list([]u8), used: 0)
+
+/// Releases every string.
+#invalidates(t)
+pub deinit :: fn(t: ^Interner) needs Alloc {
+    for c in t.chunks { free(c) }
+    t.chunks.deinit();
+    t.strings.deinit();
+    t.ids.deinit()
+}
+
+/// The number of distinct strings.
+pub len :: fn(t: ^const Interner) -> usize => t.strings.len
+
+store :: fn(t: ^Interner, s: string) -> string needs Alloc {
+    if t.chunks.len is 0 or t.used + s.len > t.chunks.last()?.len {
+        t.chunks.push(make(u8, s.len.max(CHUNK)));
+        t.used = 0
+    }
+    c := t.chunks.last()?;
+    c[t.used..t.used + s.len].copy_from(s);
+    kept := c[t.used..t.used + s.len];
+    t.used += s.len;
+    kept
+}
+
+/// The id of `s`, adding it if it is new.
+pub intern :: fn(t: ^Interner, s: string) -> Id needs Alloc {
+    if i? := t.ids.get(s) { return Id(index: i) }
+    kept := t.store(s);
+    i := t.strings.len.to(u32);
+    t.strings.push(kept);
+    t.ids.put(kept, i);
+    Id(index: i)
+}
+
+/// The id of `s` if it was interned.
+pub lookup :: fn(t: ^const Interner, s: string) -> ?Id {
+    i := t.ids.get(s) or return null;
+    Id(index: i)
+}
+
+/// The string of `id` (valid until `deinit`).
+pub text :: fn(t: ^const Interner, id: Id) -> string => t.strings[id.index]

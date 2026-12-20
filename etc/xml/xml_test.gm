@@ -1,0 +1,82 @@
+test "prolog, doctype, comments, cdata, references" {
+    src := `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE note [ <!ELEMENT note (#PCDATA)> ]>
+<!-- a comment -->
+<note lang='en' x = "1">
+  <to>Tove &#x263A; &#65;</to>
+  <!-- inside -->
+  <body><![CDATA[<raw> & stuff]]></body>
+  <?pi ignored?>
+  <empty/>
+</note>
+`;
+    doc := parse(src, Options(keep_whitespace: false))!;
+    defer doc.deinit();
+    r := doc.root;
+    expect_eq(r.name, "note");
+    expect_eq(r.attr("lang")?, "en");
+    expect_eq(r.attr("x")?, "1");
+    expect_eq(r.child("to")?.text(), "Tove ☺ A");
+    expect_eq(r.child("body")?.text(), "<raw> & stuff");
+    expect_eq(r.child("empty")?.children.len, 0);
+    n := 0;
+    for _ in r.elements() { n += 1 }
+    expect_eq(n, 3);
+    expect_eq(r.children.len, 3)
+}
+
+test "mixed content and paths" {
+    doc := parse("<p>Hello <b>bold <i>it</i></b> world</p>")!;
+    defer doc.deinit();
+    out := list(u8);
+    defer out.deinit();
+    doc.root.text_content(&out);
+    expect_eq(out.items, "Hello bold it world");
+    expect_eq(doc.root.find("b/i")?.text(), "it");
+    expect(doc.root.find("b/x") is null);
+    expect_eq(doc.root.text(), "")
+}
+
+test "errors" {
+    expect(parse("") is !Error(offset: 0, reason: .NoRoot));
+    expect(parse("<a><b></a>") is !Error(offset: 9, reason: .MismatchedTag));
+    expect(parse("<a x='1' x='2'/>") is !Error(offset: 10, reason: .DuplicateAttribute));
+    expect(parse("<a>&nope;</a>") is !Error(offset: 3, reason: .BadReference));
+    expect(parse("<a/><b/>") is !Error(offset: 4, reason: .TrailingContent));
+    expect(parse("<a x=1/>") is !_);
+    expect(parse("<a") is !_);
+    expect(parse("<a x='<'/>") is !_);
+    expect(parse("<a>&#0;</a>") is !_);
+    expect(parse("<a><b><c/></b></a>", Options(max_depth: 1)) is !_)
+}
+
+test "writer round trip" {
+    out := list(u8);
+    defer out.deinit();
+    w := writer(&out);
+    w.start("list");
+    w.attribute("title", "Tom & \"Jerry\"");
+    w.leaf("item", "a < b");
+    w.start("empty");
+    w.end();
+    w.end();
+    w.finish();
+    expect_eq(out.items, "<list title=\"Tom &amp; &quot;Jerry&quot;\"><item>a &lt; b</item><empty/></list>");
+    doc := parse(out.items)!;
+    defer doc.deinit();
+    expect_eq(doc.root.attr("title")?, "Tom & \"Jerry\"");
+    expect_eq(doc.root.child("item")?.text(), "a < b")
+}
+
+test "indented writer" {
+    out := list(u8);
+    defer out.deinit();
+    w := writer(&out, 2);
+    w.start("a");
+    w.start("b");
+    w.leaf("c", "x");
+    w.end();
+    w.end();
+    w.finish();
+    expect_eq(out.items, "<a>\n  <b>\n    <c>x</c>\n  </b>\n</a>")
+}

@@ -1,0 +1,425 @@
+//! SQLite databases, through the system's `libsqlite3`.
+//!
+//! ```gamma test
+//! sqlite :: import "etc/sqlite"
+//!
+//! test "a table" {
+//!     db := sqlite.open(":memory:")!;
+//!     defer db.close();
+//!     db.exec("CREATE TABLE pets (name TEXT, legs INTEGER)")!;
+//!     ins := db.prepare("INSERT INTO pets VALUES (?, ?)")!;
+//!     defer ins.finalize();
+//!     for name, legs in zip([_]string("cat", "bird")[..], [_]i64(4, 2)[..]) {
+//!         ins.run([_]sqlite.Value(.Text(name), .Int(legs)))!
+//!     }
+//!     q := db.prepare("SELECT name FROM pets WHERE legs > ?")!;
+//!     defer q.finalize();
+//!     q.bind_int(1, 3)!;
+//!     expect(q.step()!);                           // a row
+//!     expect_eq(q.text(0), "cat");
+//!     expect(not q.step()!)                        // done
+//! }
+//! ```
+//!
+//! Every call reaches C, so every function needs `Sys`. Text and blobs read from a row
+//! (`text`, `blob`, the `Value`s of `row`) belong to the statement: they stay valid until
+//! the next `step`, `reset` or `finalize`. Copy what you keep.
+
+c :: import "std/c"
+ffi :: import "../ffi"
+
+lib :: foreign "sqlite3" {
+    sqlite3_libversion :: fn() -> cstring needs not
+    sqlite3_open_v2 :: fn(filename: cstring, db: ^?rawptr, flags: c.c_int, vfs: ?cstring) -> c.c_int
+    sqlite3_close_v2 :: fn(db: rawptr) -> c.c_int
+    sqlite3_errmsg :: fn(db: rawptr) -> cstring
+    sqlite3_errstr :: fn(code: c.c_int) -> cstring needs not
+    sqlite3_extended_result_codes :: fn(db: rawptr, on: c.c_int) -> c.c_int
+    sqlite3_busy_timeout :: fn(db: rawptr, ms: c.c_int) -> c.c_int
+    sqlite3_prepare_v2 :: fn(db: rawptr, sql: [^]const u8, n: c.c_int, stmt: ^?rawptr, tail: ^?[^]const u8) -> c.c_int
+    sqlite3_step :: fn(stmt: rawptr) -> c.c_int
+    sqlite3_reset :: fn(stmt: rawptr) -> c.c_int
+    sqlite3_clear_bindings :: fn(stmt: rawptr) -> c.c_int
+    sqlite3_finalize :: fn(stmt: rawptr) -> c.c_int
+    sqlite3_db_handle :: fn(stmt: rawptr) -> rawptr
+    sqlite3_bind_null :: fn(stmt: rawptr, i: c.c_int) -> c.c_int
+    sqlite3_bind_int64 :: fn(stmt: rawptr, i: c.c_int, v: i64) -> c.c_int
+    sqlite3_bind_double :: fn(stmt: rawptr, i: c.c_int, v: f64) -> c.c_int
+    sqlite3_bind_text64 :: fn(stmt: rawptr, i: c.c_int, p: [^]const u8, n: u64, destructor: rawptr, encoding: u8) -> c.c_int
+    sqlite3_bind_blob64 :: fn(stmt: rawptr, i: c.c_int, p: ?rawptr, n: u64, destructor: rawptr) -> c.c_int
+    sqlite3_bind_parameter_count :: fn(stmt: rawptr) -> c.c_int
+    sqlite3_bind_parameter_index :: fn(stmt: rawptr, name: cstring) -> c.c_int
+    sqlite3_column_count :: fn(stmt: rawptr) -> c.c_int
+    sqlite3_column_name :: fn(stmt: rawptr, i: c.c_int) -> ?cstring
+    sqlite3_column_type :: fn(stmt: rawptr, i: c.c_int) -> c.c_int
+    sqlite3_column_int64 :: fn(stmt: rawptr, i: c.c_int) -> i64
+    sqlite3_column_double :: fn(stmt: rawptr, i: c.c_int) -> f64
+    sqlite3_column_text :: fn(stmt: rawptr, i: c.c_int) -> ?[^]const u8
+    sqlite3_column_blob :: fn(stmt: rawptr, i: c.c_int) -> ?[^]const u8
+    sqlite3_column_bytes :: fn(stmt: rawptr, i: c.c_int) -> c.c_int
+    sqlite3_changes64 :: fn(db: rawptr) -> i64
+    sqlite3_total_changes64 :: fn(db: rawptr) -> i64
+    sqlite3_last_insert_rowid :: fn(db: rawptr) -> i64
+    sqlite3_get_autocommit :: fn(db: rawptr) -> c.c_int
+    sqlite3_sql :: fn(stmt: rawptr) -> ?cstring
+}
+
+SQLITE_OK: c.c_int : 0
+SQLITE_ROW: c.c_int : 100
+SQLITE_DONE: c.c_int : 101
+SQLITE_MISUSE: c.c_int : 21
+SQLITE_RANGE: c.c_int : 25
+SQLITE_UTF8: u8 : 1
+
+/// How to open a database file.
+pub Mode :: enum {
+    /// Read and write, creating the file if it does not exist (the default).
+    ReadWriteCreate,
+    /// Read and write an existing file.
+    ReadWrite,
+    /// Only read an existing file.
+    ReadOnly,
+}
+
+/// A failure, with SQLite's result code (extended codes are on) and its message.
+pub Error :: struct {
+    /// The result code, such as 19 (`SQLITE_CONSTRAINT`) or 2067 (`SQLITE_CONSTRAINT_UNIQUE`).
+    pub code: i32,
+    /// The message SQLite gave, copied into a fixed buffer (cut at 199 bytes).
+    msg: [200]u8,
+    msg_len: usize,
+}
+
+/// The error's message.
+pub message :: fn(e: ^const Error) -> string => e.msg[0..e.msg_len]
+
+/// The primary result code: the low byte of `code` (19 for every kind of constraint failure).
+pub primary :: fn(e: ^const Error) -> i32 => e.code & 0xff
+
+/// The primary result code of a constraint violation (`UNIQUE`, `NOT NULL`, `CHECK`, ...).
+pub CONSTRAINT: i32 : 19
+/// The primary result code of a database that is locked by another connection.
+pub BUSY: i32 : 5
+
+make_error :: fn(code: c.c_int, text: cstring) -> Error {
+    e := Error(code: code, msg: [200]u8(..0), msg_len: 0);
+    n := text.cstr_len().min(199);
+    for i in 0..n { e.msg[i] = text[i] }
+    e.msg_len = n;
+    e
+}
+
+db_error :: fn(db: rawptr, code: c.c_int) -> Error needs Sys => make_error(code, lib.sqlite3_errmsg(db))
+
+/// The version of the SQLite library in use, such as `3.45.1`.
+pub version :: fn() -> string => ffi.view(lib.sqlite3_libversion())
+
+/// An open database connection. Close it with `close`.
+pub Db :: struct {
+    handle: rawptr,
+}
+
+/// A prepared statement. Release it with `finalize`.
+pub Stmt :: struct {
+    handle: rawptr,
+}
+
+/// Opens (or creates) the database at `path`; `":memory:"` is a private database in memory,
+/// and `""` a private one on disk that is deleted when closed.
+pub open :: fn(path: string, mode: Mode = .ReadWriteCreate) -> Error!Db needs Alloc + Sys {
+    flags: c.c_int = match mode {
+        .ReadWriteCreate => 0x2 | 0x4,
+        .ReadWrite => 0x2,
+        .ReadOnly => 0x1,
+    };
+    z := ffi.cstr(path);
+    defer z.deinit();
+    h: ?rawptr = null;
+    rc := lib.sqlite3_open_v2(z.ptr(), &h, flags | 0x10000, null);   // SQLITE_OPEN_NOMUTEX
+    if rc is not SQLITE_OK {
+        if p? := h {
+            e := db_error(p, rc);
+            _ = lib.sqlite3_close_v2(p);
+            return !e
+        }
+        return !make_error(rc, lib.sqlite3_errstr(rc))
+    }
+    db := h or return !make_error(7, c"out of memory");
+    _ = lib.sqlite3_extended_result_codes(db, 1);
+    Db(handle: db)
+}
+
+/// Closes the connection. Statements still open keep it alive until they are finalized.
+#invalidates(db)
+pub close :: fn(db: ^Db) needs Sys {
+    _ = lib.sqlite3_close_v2(db.handle)
+}
+
+/// Waits up to `ms` milliseconds for a lock held by another connection before failing with
+/// `BUSY`.
+pub busy_timeout :: fn(db: ^const Db, ms: i32) needs Sys {
+    _ = lib.sqlite3_busy_timeout(db.handle, ms)
+}
+
+/// Compiles the first SQL statement in `sql`.
+pub prepare :: fn(db: ^const Db, sql: string) -> Error!Stmt needs Sys {
+    n := sql.len.checked(c.c_int) or return !make_error(18, c"SQL text too long");
+    h: ?rawptr = null;
+    tail: ?[^]const u8 = null;
+    rc := lib.sqlite3_prepare_v2(db.handle, sql.ptr, n, &h, &tail);
+    if rc is not SQLITE_OK { return !db_error(db.handle, rc) }
+    s := h or return !make_error(SQLITE_MISUSE, c"no SQL statement in the text");
+    Stmt(handle: s)
+}
+
+/// Runs every statement in `sql` (separated by `;`), discarding any rows. With `params`,
+/// `sql` must be one statement, and its parameters are bound to them in order.
+pub exec :: fn(db: ^const Db, sql: string, params: []const Value = empty_slice(Value)) -> Error!() needs Sys {
+    rest := sql;
+    while rest.len > 0 {
+        n := rest.len.checked(c.c_int) or return !make_error(18, c"SQL text too long");
+        h: ?rawptr = null;
+        tail: ?[^]const u8 = null;
+        rc := lib.sqlite3_prepare_v2(db.handle, rest.ptr, n, &h, &tail);
+        if rc is not SQLITE_OK { return !db_error(db.handle, rc) }
+        used := if t? := tail => t.addr() - rest.ptr.addr() else rest.len;
+        rest = rest[used..];
+        s := Stmt(handle: h or continue);                // only whitespace or a comment
+        defer s.finalize();
+        try s.bind_all(params);
+        while try s.step() {}
+    }
+}
+
+/// The number of rows the last `INSERT`, `UPDATE` or `DELETE` changed.
+pub changes :: fn(db: ^const Db) -> i64 needs Sys => lib.sqlite3_changes64(db.handle)
+
+/// The number of rows changed since the connection opened.
+pub total_changes :: fn(db: ^const Db) -> i64 needs Sys => lib.sqlite3_total_changes64(db.handle)
+
+/// The rowid of the last row inserted successfully.
+pub last_insert_rowid :: fn(db: ^const Db) -> i64 needs Sys => lib.sqlite3_last_insert_rowid(db.handle)
+
+/// Whether no transaction is open.
+pub autocommit :: fn(db: ^const Db) -> bool needs Sys => lib.sqlite3_get_autocommit(db.handle) is not 0
+
+/// Runs `body` in a transaction: commits if it succeeds, rolls back if it returns an error.
+pub transaction :: fn(E: type, db: ^const Db, body: fn() -> E!()) -> TxError(E)!() needs Sys {
+    db.exec("BEGIN") or e => return !.Db(e);
+    if !e := body() {
+        _ = db.exec("ROLLBACK");
+        return !.Body(e)
+    }
+    if !e := db.exec("COMMIT") {
+        _ = db.exec("ROLLBACK");
+        return !.Db(e)
+    }
+}
+
+/// Why a `transaction` failed: SQLite, or the body.
+pub TxError :: enum(E: type) {
+    Db(Error),
+    Body(E),
+}
+
+// ---------------------------------------------------------------------------------
+// Statements
+// ---------------------------------------------------------------------------------
+
+/// A value of a column or a parameter.
+pub Value :: enum {
+    Null,
+    Int(i64),
+    Float(f64),
+    Text(string),
+    Blob([]const u8),
+}
+
+/// The type of a column's value in the current row.
+pub Type :: enum {
+    Int,
+    Float,
+    Text,
+    Blob,
+    Null,
+}
+
+check :: fn(s: ^const Stmt, rc: c.c_int) -> Error!() needs Sys {
+    if rc is not SQLITE_OK { return !db_error(lib.sqlite3_db_handle(s.handle), rc) }
+}
+
+idx :: fn(i: usize) -> c.c_int => i.checked(c.c_int) or c.c_int.max
+
+// SQLITE_TRANSIENT: SQLite copies the bytes before the call returns.
+transient :: fn() -> rawptr => @max_value(usize).to_ptr(rawptr)?
+
+/// Binds `NULL` to parameter `i` (counting from 1).
+pub bind_null :: fn(s: ^const Stmt, i: usize) -> Error!() needs Sys => s.check(lib.sqlite3_bind_null(s.handle, idx(i)))
+
+/// Binds an integer to parameter `i` (counting from 1).
+pub bind_int :: fn(s: ^const Stmt, i: usize, v: i64) -> Error!() needs Sys => s.check(lib.sqlite3_bind_int64(s.handle, idx(i), v))
+
+/// Binds a float to parameter `i` (counting from 1).
+pub bind_float :: fn(s: ^const Stmt, i: usize, v: f64) -> Error!() needs Sys => s.check(lib.sqlite3_bind_double(s.handle, idx(i), v))
+
+/// Binds text to parameter `i` (counting from 1). SQLite copies it.
+pub bind_text :: fn(s: ^const Stmt, i: usize, v: string) -> Error!() needs Sys =>
+    s.check(lib.sqlite3_bind_text64(s.handle, idx(i), v.ptr, u64(v.len), transient(), SQLITE_UTF8))
+
+/// Binds a blob to parameter `i` (counting from 1). SQLite copies it.
+pub bind_blob :: fn(s: ^const Stmt, i: usize, v: []const u8) -> Error!() needs Sys {
+    p: ?rawptr = if v.len is 0 => null else v.ptr;
+    s.check(lib.sqlite3_bind_blob64(s.handle, idx(i), p, u64(v.len), transient()))
+}
+
+/// Binds a value to parameter `i` (counting from 1).
+pub bind :: fn(s: ^const Stmt, i: usize, v: Value) -> Error!() needs Sys => match v {
+    .Null => s.bind_null(i),
+    .Int(n) => s.bind_int(i, n),
+    .Float(f) => s.bind_float(i, f),
+    .Text(t) => s.bind_text(i, t),
+    .Blob(b) => s.bind_blob(i, b),
+}
+
+/// Binds `values` to parameters 1, 2, ... in order. Fewer values than parameters is an error,
+/// unless there are none at all.
+pub bind_all :: fn(s: ^const Stmt, values: []const Value) -> Error!() needs Sys {
+    if values.len is 0 { return }
+    count := usize(lib.sqlite3_bind_parameter_count(s.handle).to(u32));
+    if values.len is not count {
+        return !make_error(SQLITE_RANGE, c"the number of values differs from the number of parameters")
+    }
+    for i, v in enumerate(values) { try s.bind(i + 1, v) }
+}
+
+/// The index of the parameter named `name` (with its `:`, `@` or `$`), or `null`.
+pub param_index :: fn(s: ^const Stmt, name: string) -> ?usize needs Alloc + Sys {
+    z := ffi.cstr(name);
+    defer z.deinit();
+    i := lib.sqlite3_bind_parameter_index(s.handle, z.ptr());
+    if i is 0 => null else usize(i.to(u32))
+}
+
+/// Runs the statement up to its next row: `true` if there is one to read, `false` once it
+/// has finished.
+pub step :: fn(s: ^const Stmt) -> Error!bool needs Sys {
+    rc := lib.sqlite3_step(s.handle);
+    if rc is SQLITE_ROW { return true }
+    if rc is SQLITE_DONE { return false }
+    // The error is also reported by reset; read the message before that.
+    !db_error(lib.sqlite3_db_handle(s.handle), rc)
+}
+
+/// Resets the statement (keeping its bindings), binds `params`, runs it to the end, and resets
+/// it again: for statements that return no rows.
+pub run :: fn(s: ^const Stmt, params: []const Value = empty_slice(Value)) -> Error!() needs Sys {
+    _ = lib.sqlite3_reset(s.handle);
+    try s.bind_all(params);
+    while try s.step() {}
+    _ = lib.sqlite3_reset(s.handle)
+}
+
+/// Makes the statement ready to run again, keeping its bindings.
+pub reset :: fn(s: ^const Stmt) needs Sys {
+    _ = lib.sqlite3_reset(s.handle)
+}
+
+/// Sets every parameter back to `NULL`.
+pub clear_bindings :: fn(s: ^const Stmt) needs Sys {
+    _ = lib.sqlite3_clear_bindings(s.handle)
+}
+
+/// Releases the statement.
+#invalidates(s)
+pub finalize :: fn(s: ^Stmt) needs Sys {
+    _ = lib.sqlite3_finalize(s.handle)
+}
+
+/// The SQL text the statement was compiled from.
+pub sql :: fn(s: ^const Stmt) -> string needs Sys => ffi.view_or_null(lib.sqlite3_sql(s.handle)) or ""
+
+/// The number of columns of the statement's rows.
+pub column_count :: fn(s: ^const Stmt) -> usize needs Sys => usize(lib.sqlite3_column_count(s.handle).to(u32))
+
+/// The name of column `i` (counting from 0).
+pub column_name :: fn(s: ^const Stmt, i: usize) -> string needs Sys =>
+    ffi.view_or_null(lib.sqlite3_column_name(s.handle, idx(i))) or ""
+
+/// The type of column `i` (counting from 0) in the current row.
+pub column_type :: fn(s: ^const Stmt, i: usize) -> Type needs Sys => match lib.sqlite3_column_type(s.handle, idx(i)) {
+    1 => .Int,
+    2 => .Float,
+    3 => .Text,
+    4 => .Blob,
+    _ => .Null,
+}
+
+/// Column `i` (counting from 0) of the current row as an integer (SQLite converts other types).
+pub int :: fn(s: ^const Stmt, i: usize) -> i64 needs Sys => lib.sqlite3_column_int64(s.handle, idx(i))
+
+/// Column `i` (counting from 0) of the current row as a float.
+pub float :: fn(s: ^const Stmt, i: usize) -> f64 needs Sys => lib.sqlite3_column_double(s.handle, idx(i))
+
+/// Column `i` (counting from 0) of the current row as text; `NULL` is `""`.
+pub text :: fn(s: ^const Stmt, i: usize) -> string needs Sys {
+    p := lib.sqlite3_column_text(s.handle, idx(i)) or return "";
+    n := lib.sqlite3_column_bytes(s.handle, idx(i));
+    p[0..n.to(u32)]
+}
+
+/// Column `i` (counting from 0) of the current row as bytes; `NULL` is empty.
+pub blob :: fn(s: ^const Stmt, i: usize) -> []const u8 needs Sys {
+    p := lib.sqlite3_column_blob(s.handle, idx(i)) or return empty_slice(u8);
+    n := lib.sqlite3_column_bytes(s.handle, idx(i));
+    p[0..n.to(u32)]
+}
+
+/// Whether column `i` (counting from 0) of the current row is `NULL`.
+pub is_null :: fn(s: ^const Stmt, i: usize) -> bool needs Sys => lib.sqlite3_column_type(s.handle, idx(i)) is 5
+
+/// Column `i` (counting from 0) of the current row as a `Value` of its own type.
+pub value :: fn(s: ^const Stmt, i: usize) -> Value needs Sys => match s.column_type(i) {
+    .Int => .Int(s.int(i)),
+    .Float => .Float(s.float(i)),
+    .Text => .Text(s.text(i)),
+    .Blob => .Blob(s.blob(i)),
+    .Null => .Null,
+}
+
+/// The rows of a statement, each as its `Values`; stops at the end or at the first error,
+/// which is stored in `err` (pass `null`-initialized storage).
+pub rows :: fn(s: ^const Stmt, err: ^?Error) needs Sys + Alloc + Yield([]const Value) {
+    vals := list(Value);
+    defer vals.deinit();
+    while true {
+        more := s.step() or e => {
+            err^ = e;
+            return
+        };
+        if not more { return }
+        vals.truncate(0);
+        for i in 0..s.column_count() { vals.push(s.value(i)) }
+        yield(vals.items)
+    }
+}
+
+/// Runs a query that returns at most one row and gives column 0 of it as an integer, or
+/// `null` if there was no row.
+pub query_int :: fn(db: ^const Db, sql: string, params: []const Value = empty_slice(Value)) -> Error!?i64 needs Sys {
+    s := try db.prepare(sql);
+    defer s.finalize();
+    try s.bind_all(params);
+    if not try s.step() { return null }
+    s.int(0)
+}
+
+/// Like `query_int`, for text: appends column 0 of the row to `out` and returns whether there
+/// was a row.
+pub query_text :: fn(db: ^const Db, sql: string, out: ^List(u8), params: []const Value = empty_slice(Value)) -> Error!bool needs Sys + Alloc {
+    s := try db.prepare(sql);
+    defer s.finalize();
+    try s.bind_all(params);
+    if not try s.step() { return false }
+    out.extend(s.text(0));
+    true
+}
