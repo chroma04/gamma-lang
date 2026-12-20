@@ -10,6 +10,9 @@ gamma-lang). Gamma uses its 0.7.0 syntax.
 - **Test some modules:** `tools/test.sh sqlite tls`.
 - **Format:** `gamma fmt <dirs>`; CI runs `gamma fmt --check $(tools/modules.sh)`.
 - **Lint:** `gamma lint <module>` (reports for the whole package).
+- **Conventions:** `tools/check-conventions.sh` checks the layout rules below (headers,
+  tests, README and CHANGELOG entries, portable native code, examples); `tools/test.sh`
+  and CI run it.
 
 ## Conventions
 - One directory per library, `<name>/<name>.gm`, tests in `<name>/<name>_test.gm`.
