@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The libraries moved into the Gamma repository, as its `etc/` directory, and are released
+  with Gamma: depend on them with
+  `etc = { git = "https://github.com/chroma04/gamma-lang", subdir = "etc" }`. The package's
+  version is now Gamma's.
+
 - `tools/check-conventions.sh`, run by `tools/test.sh` and CI, checks that every module
   has its `//!` header, its tests, and its entries in `README.md` and this file, that
   native code includes only portable headers, and that every example has tests (CI now

@@ -1,14 +1,17 @@
-# gamma-etc: contributor rules
+# etc: contributor rules
 
-`gamma-etc` is one Gamma package, `etc`, holding general-purpose libraries that are not part
+`etc/` is one Gamma package, `etc`, holding general-purpose libraries that are not part
 of Gamma's standard library. Each library is a module directory imported as `etc/<name>`.
-Before writing Gamma, read the language primer: `gamma primer` (or `docs/primer.md` in
-gamma-lang). Gamma uses its 0.7.0 syntax.
+It lives in the Gamma repository and is released with it (`etc/gamma.toml` has Gamma's
+version). Before writing Gamma, read the language primer: `gamma primer` (or
+`docs/primer.md`). Gamma uses its 0.7.0 syntax. These rules add to the repository's
+`AGENTS.md`; paths and commands below are relative to `etc/`.
 
 ## Commands
 - **Test everything:** `tools/test.sh` (module tests plus doc examples).
 - **Test some modules:** `tools/test.sh sqlite tls`.
-- **Format:** `gamma fmt <dirs>`; CI runs `gamma fmt --check $(tools/modules.sh)`.
+- **Format:** `gamma fmt <dirs>`; CI (the `etc` job of `.github/workflows/ci.yml`) runs
+  `gamma fmt --check $(tools/modules.sh) examples`.
 - **Lint:** `gamma lint <module>` (reports for the whole package).
 - **Conventions:** `tools/check-conventions.sh` checks the layout rules below (headers,
   tests, README and CHANGELOG entries, portable native code, examples); `tools/test.sh`

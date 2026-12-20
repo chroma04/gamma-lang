@@ -116,6 +116,7 @@ runtime_constants :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 /// Every file that states the version of the compiler states the version of
 /// `compiler/gamma.toml` (the one `tools/version.sh` prints and a release is tagged with).
+/// The `etc` package is released with the compiler, so it has the same version.
 /// Each place is given with the text around it, so that a dependency that happens to have
 /// the same version (`zed_extension_api`) is not mistaken for it.
 versions :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -141,6 +142,7 @@ versions :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         (file: "editors/vscode/README.md", text: "gamma-lang-{}.vsix"),
         (file: "editors/vscode/README.md", text: "gamma-lang.gamma-lang-{}"),
         (file: "docs/editors.md", text: "gamma-lang-{}.vsix"),
+        (file: "etc/gamma.toml", text: "name = \"etc\"\nversion = \"{}\"\n"),
     );
     wrong := list(u8);
     for p in places {

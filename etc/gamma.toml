@@ -1,6 +1,6 @@
 [package]
 name = "etc"
-version = "0.1.0"
+version = "0.7.0"
 
 [build]
 # Portable wrappers over libc only; every other library is reached through `foreign`

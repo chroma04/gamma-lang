@@ -1,13 +1,14 @@
-# gamma-etc
+# etc
 
-Batteries for [Gamma](https://github.com/chroma04/gamma-lang) programs that the standard
+Batteries for [Gamma](../README.md) programs that the standard
 library leaves out: databases, TLS and HTTPS, compression, regular expressions, data formats,
 cryptography, terminal handling, and general-purpose data structures and algorithms. Some
 libraries are pure Gamma; others are thin, safe layers over well-known C libraries.
 
 Every library is a module of one package, `etc`, so a program imports only what it uses
 (`import "etc/sqlite"`), and a C library is linked only when a module that needs it is
-imported.
+imported. The package lives in the `etc/` directory of the Gamma repository and is released
+with Gamma: its version is Gamma's.
 
 ## Using it
 
@@ -15,8 +16,12 @@ Add the package to your `gamma.toml`:
 
 ```toml
 [dependencies]
-etc = { git = "https://github.com/chroma04/gamma-etc" }
+etc = { git = "https://github.com/chroma04/gamma-lang", subdir = "etc", version = "0.7" }
 ```
+
+`version` picks the newest Gamma release that matches (here 0.7.x); leave it out to follow
+the development branch. Only the `etc/` directory is checksummed into your `gamma.lock`, so
+the size of the rest of the repository does not slow down your builds.
 
 and import the modules you need:
 
@@ -25,7 +30,7 @@ import "etc/sqlite"
 import "etc/https"
 ```
 
-Each module's reference is in its doc comments: `gamma doc --brief sqlite` in a checkout of this repository (or read the
+Each module's reference is in its doc comments: `gamma doc --brief sqlite` in the `etc/` directory of a checkout (or read the
 `//!` header at the top of the module's `.gm` file).
 
 ## Libraries
@@ -82,8 +87,10 @@ creatures that hunt you, three levels, and every texture, sprite and sound made 
 
 ## Developing
 
-`tools/test.sh [MODULE...]` runs each module's tests and checks every example in the doc
-comments. See [AGENTS.md](AGENTS.md) for conventions.
+`tools/test.sh [MODULE...]` (from `etc/`) runs each module's tests and checks every example
+in the doc comments. CI runs it, the examples' tests and the conventions check on every
+change to the repository, so a change to the compiler or the standard library that breaks a
+library here is caught in the same pull request. See [AGENTS.md](AGENTS.md) for conventions.
 
 ## License
 

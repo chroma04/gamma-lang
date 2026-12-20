@@ -37,7 +37,7 @@ gamma test compiler             # the compiler's own unit tests
 Run them before sending a change. CI also has jobs for the Safe, big-endian, AArch64 and WASI
 lanes (see Tests), 32-bit freestanding machines (the `freestanding` suite, with clang, lld,
 `gcc-arm-none-eabi`, `gcc-riscv64-unknown-elf`, `qemu-system-arm` and `qemu-system-misc`), differential testing and fuzzing (below), the editor grammars (see below
-and [`editors.md`](editors.md)) and, on pull requests, benchmarks. Building and testing
+and [`editors.md`](editors.md)), the `etc` libraries (below) and, on pull requests, benchmarks. Building and testing
 the compiler needs no Rust toolchain; the Zed editor extension (`editors/zed`) is Rust, because
 Zed requires it, and CI builds it with the Rust toolchain.
 
@@ -57,7 +57,7 @@ add its check and a row here.
 | The runtime's `gm_` names are listed in `sema/runtime_names.gm`, so that a program cannot define a symbol that clashes with one | `invariants/reserved_runtime_names_are_the_runtimes` |
 | `GM_MIN_STACK`, `GM_STACK_RESERVE`, `GM_SHALLOW_FRAME` and `GM_MAIN_STACK_SIZE` of the runtime equal the compiler's `MIN_STACK`, `STACK_RESERVE` (`sema/frame.gm`), `SHALLOW_FRAME` and `WASI_STACK_SIZE` (`cgen/`) | `invariants/runtime_constants_match_the_compiler` |
 | The frames that skip their stack probe fit in a fiber stack's reserve | `@static_assert` in `cgen/func.gm` |
-| Every file that states the compiler's version (the language server, the editor packages and their lock files, the install instructions) states `compiler/gamma.toml`'s | `invariants/every_version_is_the_compiler_version`; the tag and `CHANGELOG.md` at release (`release.yml`) |
+| Every file that states the compiler's version (the language server, the editor packages and their lock files, the install instructions, the `etc` package) states `compiler/gamma.toml`'s | `invariants/every_version_is_the_compiler_version`; the tag and `CHANGELOG.md` at release (`release.yml`) |
 | Every reserved keyword is in each editor grammar and highlighting query | `invariants/editor_grammars_know_every_keyword` |
 | The interpreter's `Bc` is 16 bytes; a `HashMap` slot keeps its state in padding | `@static_assert` in `interp/bc.gm`, `lib/core/map.gm` |
 | No test runs close to its time limit (a slower runner or a sanitizer would kill it) | a warning from the harness for every program that takes more than half its limit, an annotation on GitHub Actions |
@@ -536,6 +536,20 @@ the script against archives built locally. To try it: `bootstrap/build.sh`, then
 `tools/package-release.sh linux-x86_64 target/bootstrap/gamma dist` and
 `GAMMA_DOWNLOAD=file://$PWD/dist GAMMA_INSTALL=/tmp/prefix sh tools/install.sh`.
 `tools/install.ps1` does the same on Windows.
+
+## The etc libraries
+
+`etc/` is the package `etc`: libraries that are not part of the standard library, several
+of them over C libraries (SQLite, OpenSSL, libyaml, PCRE2, liblzma, libbz2, SDL 2). Programs
+depend on it as `etc = { git = "https://github.com/chroma04/gamma-lang", subdir = "etc" }`,
+and it is released with Gamma, so `etc/gamma.toml` has the compiler's version. It has its
+own rules in `etc/AGENTS.md` and its own test script: from `etc/`,
+`GAMMA=../target/bootstrap/gamma tools/test.sh [MODULE...]` runs the modules' tests, their
+doc examples and `tools/check-conventions.sh`. The `etc` CI job installs the C libraries and
+runs that, `gamma fmt --check`, and the tests of the programs in `etc/examples/`, so run it
+before changing anything the libraries use. A library that needs only libc and is general
+enough may belong in `lib/std` instead (see the scope of the standard library in the
+specification).
 
 ## The editor grammars
 
