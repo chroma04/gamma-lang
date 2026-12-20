@@ -275,14 +275,22 @@ revision, so choosing again is free.
 
 Design points for contributors:
 
-- The lockfile fixes the commit; the checksum is a second line of defense and is checked only
-  when a checkout is created. Hashing every use would read the whole tree on every build.
+- The lockfile fixes the commit; the checksum is a second line of defense, taken on every
+  run (`resolve.gm` `verify`, after the walk). It covers only the directories the program
+  uses: a package's own directory and those of its path dependencies in the same checkout
+  (`scopes`), so a package in a `subdir` of a large repository costs a read of itself, not
+  of the repository. With no `subdir` the scope is the whole tree and the checksum is the
+  one older locks hold; for a `subdir`, an old whole-tree checksum is accepted once and
+  replaced. Verifying after the walk means manifests of an unverified checkout are read
+  first; nothing is built from one that then fails, and a checkout made by the run that
+  fails is deleted.
 - A request for the default branch yields to any other requirement on the same repository.
 - Symbolic links are part of the checksum, with a record that no regular file can produce
   (its length field is `u64::MAX`); trees without links hash as before, so old lockfiles stay
-  valid. A link that is absolute or climbs out of the tree is an error when the checksum is
-  computed, i.e. before the checkout is used (a bad checkout is deleted).
-- Checkouts and unpacked archives are made read-only after verification; everything that
+  valid. A link that is absolute, climbs out of the tree, or leads into or through a
+  directory outside the checksummed scope is an error when the checksum is computed, i.e.
+  before the program is loaded (a bad checkout made by the run is deleted).
+- Checkouts and unpacked archives are made read-only as soon as they are made; everything that
   deletes one restores permissions first. Last use is the mtime of a `<dir>.used` file beside
   the checkout, since the checkout cannot hold a stamp.
 - Archives are keyed by the SHA-256 of the file, so a URL whose content changes gets a new

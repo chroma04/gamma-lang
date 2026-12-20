@@ -62,8 +62,6 @@ ArchiveInfo :: struct {
     sha256: string,
     /// The canonical directory it is unpacked in.
     dir: string,
-    /// The checksum of the unpacked tree.
-    checksum: string,
 }
 
 /// Reads and parses the manifest in `dir`, with errors that name the file and line.
@@ -149,11 +147,17 @@ pub Resolver :: struct {
     archives: List(ArchiveInfo),
     /// The names of the dependencies that are archives.
     url_deps: List(string),
+    /// The checkouts and unpacked archives made by this run (deleted if they fail
+    /// verification).
+    fresh: List(string),
     // State of one walk.
     chosen: KeyMap(Choice),
     used_archives: List(Key),
     checkouts: KeyMap(string),
     checksums: KeyMap(string),
+    /// The directories of each git or archive package's checkout that the program uses:
+    /// the package's own and those of its path dependencies there (canonical paths).
+    scopes: KeyMap(List(string)),
     pkg_names: KeyMap(string),
     pkg_deps: KeyMap(List(Key)),
     dirty: bool,
@@ -172,10 +176,12 @@ resolver :: fn(root: string, opts: Options, refresh: Refresh, old: ?Lock) -> Res
     refs: list(UrlRefs),
     archives: list(ArchiveInfo),
     url_deps: list(string),
+    fresh: list(string),
     chosen: key_map(Choice),
     used_archives: list(Key),
     checkouts: key_map(string),
     checksums: key_map(string),
+    scopes: key_map(List(string)),
     pkg_names: key_map(string),
     pkg_deps: key_map(List(Key)),
     dirty: false,
@@ -198,6 +204,7 @@ run_resolver :: fn(r: ^Resolver) -> string!? struct { res: load.Resolution, lock
         r.chosen.entries.clear();
         r.used_archives.clear();
         r.checkouts.entries.clear();
+        r.scopes.entries.clear();
         r.pkg_names.entries.clear();
         r.pkg_deps.entries.clear();
         r.res = load.Resolution(packages: list(load.ResolvedPackage));
@@ -208,6 +215,7 @@ run_resolver :: fn(r: ^Resolver) -> string!? struct { res: load.Resolution, lock
         if not r.dirty { break }
     }
     if r.chosen.entries.len is 0 and r.used_archives.len is 0 { return null }
+    try r.verify();
     try r.check_refresh_names();
     lock := try r.build_lock();
     (res: r.res, lock: lock)
@@ -277,6 +285,17 @@ subdir_of :: fn(co: string, sub: ?string) -> ?string needs Alloc + Fs {
     p
 }
 
+/// Records that the program uses the directory `dir` of the checkout of `key`.
+add_scope :: fn(r: ^Resolver, key: Key, dir: string) needs Alloc {
+    if dirs? := r.scopes.slot(key) {
+        if dir not in dirs { dirs.push(dir) }
+        return
+    }
+    dirs := list(string);
+    dirs.push(dir);
+    r.scopes.put(key, dirs)
+}
+
 record_dep :: fn(r: ^Resolver, owner: ?Owner, key: Key) needs Alloc {
     o := owner or return;
     if keys? := r.pkg_deps.slot(o.key) {
@@ -319,6 +338,7 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
                         if not load.starts_with(c, o.root) {
                             return !str.format("dependency `{}` of `{}`: the path `{}` leaves the repository", dep.name, display, p)
                         }
+                        r.add_scope(o.key, c)
                     } else {
                         return !str.format("dependency `{}` of `{}`: the path `{}` does not exist in the repository", dep.name, display, p)
                     }
@@ -342,6 +362,7 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
                     return !str.format("dependency `{}`: {} has no gamma.toml in its package directory", dep.name, g.url)
                 }
                 r.record_dep(owner, key);
+                r.add_scope(key, pkg_dir);
                 deps.push(load.Dep(name: dep.name, dir: pkg_dir));
                 m := try read_manifest(pkg_dir);
                 if n? := m.name { r.pkg_names.put(key, n) }
@@ -358,6 +379,7 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
                     return !str.format("dependency `{}`: {} has no gamma.toml in its package directory", dep.name, u.url)
                 }
                 r.record_dep(owner, key);
+                r.add_scope(key, pkg_dir);
                 deps.push(load.Dep(name: dep.name, dir: pkg_dir));
                 m := try read_manifest(pkg_dir);
                 r.pkg_names.put(key, m.name or dep.name);
@@ -403,14 +425,7 @@ build_lock :: fn(r: ^Resolver) -> string!Lock needs Alloc + Fs + Proc {
     keys.items.sort_by(key_less);
     for key in keys {
         choice := r.chosen.get(key)?;
-        checksum := "";
-        if s? := r.checksums.get(key) {
-            checksum = s
-        } else if l? := r.locked_entry(key) {
-            checksum = if l.rev is choice.rev => l.checksum else try tree_checksum(r.checkouts.get(key)?)
-        } else {
-            checksum = try tree_checksum(r.checkouts.get(key)?)
-        }
+        checksum := r.checksums.get(key)?;
         packages.push(LockedPackage(
             name: r.entry_name(key),
             url: key.url,
@@ -437,9 +452,92 @@ build_lock :: fn(r: ^Resolver) -> string!Lock needs Alloc + Fs + Proc {
             reference: "",
             rev: "",
             archive: str.format("sha256:{}", info.sha256),
-            checksum: info.checksum,
+            checksum: r.checksums.get(key)?,
             dependencies: r.dependency_names(key),
         ))
     }
     Lock(packages: packages)
+}
+
+/// The directories of `scope` relative to `root`, without those inside another one; `""`
+/// stands for `root` itself.
+relative_scope :: fn(root: string, scope: []const string) -> []const string needs Alloc {
+    rels := list(string);
+    for d in scope {
+        rel := str.strip_prefix(d, root) or continue;
+        rels.push(str.strip_prefix(rel, "/") or rel)
+    }
+    if rels.len is 0 { rels.push("") }
+    rels.items.sort();
+    out := list(string);
+    for rel in rels {
+        covered := false;
+        for kept in out {
+            if kept.len is 0 or rel is kept or rel.starts_with(str.format("{}/", kept)) { covered = true }
+        }
+        if not covered { out.push(rel) }
+    }
+    out.items
+}
+
+/// Hashes the directories of every git and archive package that the program uses, and
+/// checks them against the lock when it vouches for that revision or archive. A checkout
+/// or archive made by this run that fails is deleted; one that passes is marked as used.
+///
+/// A lock written before checksums covered only these directories holds the checksum of
+/// the whole checkout; one that still matches is accepted, and the lock is rewritten (so
+/// `--locked` asks for it to be updated).
+verify :: fn(r: ^Resolver) -> string!() needs Alloc + Fs + Proc {
+    for c in r.chosen.entries {
+        root := r.checkouts.get(c.key)?;
+        expected: ?string = null;
+        if l? := r.locked_entry(c.key) {
+            if l.rev is c.value.rev { expected = l.checksum }
+        }
+        try r.verify_one(c.key, root, expected, "checkout")
+    }
+    for key in r.used_archives {
+        url := str.strip_prefix(key.url, "url+") or key.url;
+        info := r.archive_info(url)?;
+        expected: ?string = null;
+        if l? := r.locked_entry(key) {
+            if l.archive is str.format("sha256:{}", info.sha256) { expected = l.checksum }
+        }
+        try r.verify_one(key, info.dir, expected, "archive")
+    }
+}
+
+verify_one :: fn(r: ^Resolver, key: Key, root: string, expected: ?string, what: string) -> string!() needs Alloc + Fs + Proc {
+    if r.checksums.get(key) is not null { return }
+    used := empty_slice(string);
+    if s? := r.scopes.get(key) { used = s.items }
+    dirs := relative_scope(root, used);
+    fresh := root in r.fresh;
+    sum := scoped_checksum(root, dirs) or e => {
+        if fresh { _ = remove_tree(root) }
+        return !e
+    };
+    if want? := expected {
+        if want is not sum {
+            whole := dirs.len is 1 and dirs[0].len is 0;
+            legacy := not whole and (tree_checksum(root) or "") is want;
+            if not legacy {
+                name := r.entry_name(key);
+                if fresh {
+                    _ = remove_tree(root);
+                    return !str.format("checksum mismatch for package {} (expected {}, found {})", name, want, sum)
+                }
+                return !str.format(
+                    "checksum mismatch for package {} (expected {}, found {}); gamma.lock was edited or the cached {} {} was modified (`gamma cache clean --all` removes it)",
+                    name,
+                    want,
+                    sum,
+                    what,
+                    root,
+                )
+            }
+        }
+    }
+    mark_used(root);
+    r.checksums.put(key, sum)
 }

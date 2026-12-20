@@ -26,6 +26,16 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "dependency_cycles_are_errors", run: dependency_cycles_are_errors));
     out.push(kit.Test(name: "a_git_package_cannot_reach_outside_its_checkout", run: a_git_package_cannot_reach_outside_its_checkout));
     out.push(kit.Test(name: "a_package_in_a_subdirectory", run: a_package_in_a_subdirectory));
+    out.push(kit.Test(
+        name: "a_subdirectory_package_is_hashed_without_the_rest_of_its_repository",
+        run: a_subdirectory_package_is_hashed_without_the_rest_of_its_repository,
+    ));
+    when @target.os is not .Windows {
+        out.push(kit.Test(
+            name: "a_subdirectory_package_cannot_link_to_the_rest_of_its_repository",
+            run: a_subdirectory_package_cannot_link_to_the_rest_of_its_repository,
+        ))
+    }
     out.push(kit.Test(name: "a_changed_checkout_fails_its_checksum", run: a_changed_checkout_fails_its_checksum));
     out.push(kit.Test(name: "remove_drops_the_dependency_and_its_lock_entry", run: remove_drops_the_dependency_and_its_lock_entry));
     out.push(kit.Test(

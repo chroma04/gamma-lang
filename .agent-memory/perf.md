@@ -67,6 +67,10 @@ Always measure before and after. Never time while another build or test runs in 
     first allocations of small lists, ~105 Ir each, mostly checked-mode overhead), lexer ~8%.
   - Cold self-build: 443 units, ~150 s of clang CPU (biggest unit 2.2 s), 44 s wall on 4
     cores; the fixed 50 KB runtime header costs ~22 ms/unit, so splitting is not the cost.
+  - Package checksums cover only the dirs a program uses (`pkg/resolve.gm` `verify`):
+    `gamma check` of an app using a 400 KB `subdir` package of a 174 MB repo 0.96 -> 0.02 s
+    (the old whole-checkout rehash ran on every command). Initial fetch still mirrors the
+    whole repo (all refs, full history).
 - **Measured and dropped (do not re-try without new evidence):**
   - Keeping `vm_run` un-outlined (`LONG_BODY` 1,000,000): interp spectralnorm 1000 5.43 ->
     5.31 s (-2%), fannkuch 9 and binarytrees 15 within noise.

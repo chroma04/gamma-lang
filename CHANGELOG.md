@@ -19,6 +19,17 @@ Versions and what each kind of change means are described in
   program that takes more than half its time limit. `docs/contributing.md` lists every such
   invariant with its check.
 
+### Changed
+
+- **A package in a subdirectory of a repository is hashed without the rest of the
+  repository.** The checksum in `gamma.lock` of a git or archive package with `subdir`
+  covers its own directory and those of its path dependencies in the same repository, so a
+  library that lives inside a large repository no longer costs a read of the whole
+  checkout on every build (`gamma check` of a program using a 400 KB library inside a
+  174 MB repository went from 0.96 s to 0.02 s). A symbolic link in such a package must
+  point inside those directories. A lock written by an earlier `gamma` is still accepted
+  and is rewritten with the new checksum, so `--locked` asks for it to be updated once.
+
 ### Fixed
 
 - Six names of the runtime were missing from the names that foreign members and exports
