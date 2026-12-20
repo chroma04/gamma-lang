@@ -43,6 +43,10 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- The Zed extension failed to load its highlighting ("Invalid node type `enum_type`"):
+  it built the tree-sitter grammar at a commit older than its queries. It now builds the
+  current grammar, and `editors/zed/check-queries.sh` (run in CI) fails when the grammar
+  at the pinned commit is not the repository's.
 - Six names of the runtime were missing from the names that foreign members and exports
   may not use (§23.5), so a program could declare one and clash with the runtime when
   linked.

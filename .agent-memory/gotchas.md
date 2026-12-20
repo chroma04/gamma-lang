@@ -131,5 +131,6 @@ Current operational traps only. Delete entries once fixed or obsolete.
 - **Cross lanes:** `GAMMA_TEST_LANE=aarch64` or `s390x` (needs `gcc-<arch>-linux-gnu qemu-user`).
 - **Tree-sitter (`editors/tree-sitter-gamma`):** `npm ci && npx tree-sitter generate` (~50 s).
   Prefer static `prec` over `prec.dynamic` + `conflicts` to prevent GLR state blowup. Emacs
-  tests need ABI 14: `npx tree-sitter generate --abi 14`.
+  tests need ABI 14: `npx tree-sitter generate --abi 14`. After regenerating, bump `rev` in
+  `editors/zed/extension.toml` to the pushed grammar commit (`check-queries.sh` enforces it).
 - **Compare interp vs C output:** use `printf '%s\n'`, never `echo` (dash `echo` expands `\n`).

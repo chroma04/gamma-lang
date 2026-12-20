@@ -19,7 +19,7 @@ A [Zed](https://zed.dev) extension for Gamma. It adds the `Gamma` language for `
 2. In Zed, open the command palette and run `zed: install dev extension`.
 3. Select the `editors/zed` directory of this repository.
 
-Zed fetches the grammar from `extension.toml` (`[grammars.gamma]`): this repository at a fixed commit, in the subdirectory `editors/tree-sitter-gamma`. The commit (`rev`) must exist on the remote, so a change to the grammar only reaches the extension after it has been pushed and `rev` has been bumped to a commit that contains it. Changes to the queries in `languages/gamma/` and to the Rust code are picked up from the local directory (`zed: rebuild extension` after editing).
+Zed fetches the grammar from `extension.toml` (`[grammars.gamma]`): this repository at a fixed commit, in the subdirectory `editors/tree-sitter-gamma`. The commit (`rev`) must exist on the remote, so a change to the grammar only reaches the extension after it has been pushed and `rev` has been bumped to a commit that contains it. Changes to the queries in `languages/gamma/` and to the Rust code are picked up from the local directory (`zed: rebuild extension` after editing). Because the queries come from the working tree and the grammar from `rev`, the two must agree: `check-queries.sh` fails unless the parser (`editors/tree-sitter-gamma/src`) at `rev` is the working tree's. To change the grammar, commit and push it first, then set `rev` to that commit's full hash in a later commit of the same branch (this repository merges pull requests with merge commits, so the commit stays reachable).
 
 ## Working on the extension
 
