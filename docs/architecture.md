@@ -590,7 +590,8 @@ every checked operation checked.
     body when its block is left, the `with`'s body on a fiber. Its registers are those
     free where it is written, which no temporary live where it runs can hold.
   - *Size.* The loop's C must stay below the size at which the C back end has Clang
-    compile a function without optimization (`GM_LONG_FN`): its arms are a few
+    compile a function without optimization (`GM_LONG_FN`; the self-host test fails if any
+    function of the compiler is marked): its arms are a few
     operations each, and the loop keeps only the registers, the code and a pointer to the
     next instruction in variables of its own (an index is computed only for the general
     path and calls), so that the C compiler holds them

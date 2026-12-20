@@ -105,6 +105,7 @@ run_unless_missing :: fn(t: ^T, c: Command, missing_ok: bool) -> Fail!?Output ne
     );
     limit := c.timeout_s or t.cfg.timeout_s;
     input: ?[]const u8 = if .Bytes(b) := c.input => b else null;
+    start := Clock.now();
     o := process.output_within(c.argv.items, Duration(ns: limit * 1_000_000_000), opts, input) or e => {
         if missing_ok { return null }
         return !t.fail("cannot run `{}`: {}", c.show(), e)
@@ -112,6 +113,10 @@ run_unless_missing :: fn(t: ^T, c: Command, missing_ok: bool) -> Fail!?Output ne
     if o.timed_out {
         return !t.fail("`{}` did not finish within {} s (GAMMA_TEST_TIMEOUT); output so far:\n{}\n{}", c.show(), limit, string(o.out.items), string(o.err.items))
     }
+    ms := Clock.now().since(start).to_ms();
+    // A program that passed but took more than half its limit: a slower runner, or a
+    // sanitizer, would kill it.
+    if ms > limit * 500 { t.warnings.write("`{}` took {}.{} s, more than half its limit of {} s (GAMMA_TEST_TIMEOUT)\n", c.show(), ms / 1000, ms % 1000 / 100, limit) }
     Output(status: o.status, out: string(o.out.items), err: string(o.err.items))
 }
 

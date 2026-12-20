@@ -180,6 +180,8 @@ Bc :: struct {
     c: u32,
 }
 
+@static_assert(@size_of(Bc) is 16, "a `Bc` is 16 bytes, four to a cache line")
+
 /// A body running in the machine's loop: the one the loop was entered for, or the callee
 /// of a call made in the loop (`vm_push`), whose record lies in scratch memory just below
 /// its storage and is released with it.

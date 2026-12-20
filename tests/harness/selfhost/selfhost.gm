@@ -19,6 +19,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     when @target.os is not .Windows {
         out.push(kit.Test(name: "the_compiler_compiles_itself_to_a_fixed_point", run: fixed_point));
         out.push(kit.Test(name: "split_emitted_c_builds_the_program", run: split_emitted_c));
+        out.push(kit.Test(name: "the_compiler_splits_into_units_by_file", run: compiler_splits));
         out.push(kit.Test(name: "packaged_compiler_runs_from_its_installed_layout", run: packaged_compiler))
     }
 }
@@ -107,17 +108,30 @@ fixed_point :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(built.success(), "{} failed to compile itself:\n{}", t.cfg.compiler, built.err);
     // Stage 2 generates the same C for the compiler as stage 1.
     c1 := try self_c(t, t.cfg.compiler, kit.join(dir, "stage1"));
-    // The interpreter's loop is optimized by every C compiler: Clang 19 and later compile a
-    // function marked `GM_LONG_FN` without optimization, and the loop runs 20 times slower.
-    for line in str.lines(c1) {
-        if line.starts_with("static ") and str.contains(line, " gm_f_vm_run_") and str.contains(line, "GM_LONG_FN") {
-            return !t.fail("the interpreter's loop `vm_run` is marked GM_LONG_FN: shorten it or raise LONG_FN_NAMES (compiler/cgen/func.gm)")
-        }
-    }
+    // Every function of the compiler is optimized by every C compiler.
+    long := kit.size_marked_functions(c1);
+    try t.check(long.len is 0, "functions of the compiler are marked GM_LONG_FN or GM_HUGE_FN, which Clang 19 and later compile without optimization (the interpreter's loop then runs 20 times slower): split them, or raise LONG_FN_NAMES in compiler/cgen/func.gm if Clang still compiles them quickly:{}", long);
     c2 := try self_c(t, stage2, kit.join(dir, "stage2"));
     if d? := first_difference(c1, c2) {
         return !t.fail("the C that stage 2 generates differs from stage 1's at line {}:\nstage 1: {}\nstage 2: {}", d.line, d.expected, d.actual)
     }
+}
+
+/// The compiler's own C splits into units by source file, as the bootstrap seed holds it
+/// and as builds compile it in parallel and cache it. A split that fails falls back to one
+/// translation unit without a word (`cgen.split_by_file`), which would make every build of
+/// the compiler, and the bootstrap, compile it all on one processor.
+compiler_splits :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    dir := try t.scratch("selfhost-split-compiler");
+    c := t.gamma([_]string("build", "--emit-c", "-o", kit.join(dir, "gammac"), "compiler"));
+    c.set("GAMMA_C_UNITS", "2");
+    _ = try t.run_ok(c);
+    units: usize = 0;
+    for r in fs.entries(dir) {
+        e := r or break;
+        if e.name.ends_with(".c") and not e.name.ends_with(".rt.c") { units += 1 }
+    }
+    try t.check(fs.exists(kit.join(dir, "gammac.rt.c")) and units >= 20, "the compiler's C was written as {} units, not split by file (see `split_by_file` in compiler/cgen/units.gm)", units)
 }
 
 /// With `GAMMA_C_UNITS`, `gamma build --emit-c` writes a program as the runtime and the units

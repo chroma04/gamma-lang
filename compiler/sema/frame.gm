@@ -6,6 +6,15 @@
 /// call of a function with a larger frame is a stack overflow.
 pub MAX_FRAME: u64 : 1 << 30
 
+/// The smallest fiber stack, in bytes: the value of `@min_stack` (§14.1). The runtime's
+/// `GM_MIN_STACK` is the same (a test compares them).
+pub MIN_STACK: u64 : 16384
+
+/// The bytes at the end of every fiber stack that Gamma frames may not use: they are kept
+/// for reporting the overflow. The runtime's `GM_STACK_RESERVE` is the same (a test
+/// compares them).
+pub STACK_RESERVE: u64 : 8192
+
 rt :: foreign "c" {
     gm_stack_position :: fn() -> usize needs not
     gm_frame_scale :: fn() -> u32 needs not

@@ -45,6 +45,11 @@ Gamma uses its 0.7.0 syntax: never assume another language's rules or an earlier
   `.agent-memory/pain-points.md` and tell the user. If minor with a clear design in the
   spirit of Gamma, fix the language/library rather than working around it; prefer generalizing
   an existing rule over adding an exception.
+- **No unchecked invariants.** A fact that correctness or speed depends on but that nothing
+  would fail on (a number two files share, a list that must name everything of a kind, a
+  size some code must stay under) gets a check: a test, usually in
+  `tests/harness/invariants/`, or a `@static_assert`, plus a row in `docs/contributing.md`
+  "Invariants".
 - **Measure before optimizing**, and record measured wins and dropped dead ends in
   `.agent-memory/perf.md`.
 - **Autonomy.** Make technical decisions yourself; record settled non-obvious choices in

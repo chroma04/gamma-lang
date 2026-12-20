@@ -21,8 +21,10 @@ loader :: import "../load"
 str :: import "std/str"
 
 /// The size of the module's own stack: as large as the stack the runtime gives the entry
-/// function's thread on other systems, so deep recursion behaves alike everywhere.
-WASI_STACK_SIZE :: 64 << 20
+/// function's thread on other systems (`GM_MAIN_STACK_SIZE`, which a test of the harness
+/// compares with it), so deep recursion behaves alike everywhere.
+#allow("needless-pub")
+pub WASI_STACK_SIZE :: 64 << 20
 
 /// The linker options of every WASI module: the stack comes first in memory, so that running
 /// off its end is an out-of-bounds access rather than a write over the data.

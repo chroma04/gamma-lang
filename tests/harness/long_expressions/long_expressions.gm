@@ -278,5 +278,6 @@ native_long_function_is_marked_for_clang :: fn(t: ^kit.T) -> kit.Fail!() needs k
     c.set("GAMMA_C_UNITS", "1");
     _ = try t.run_ok(c);
     gen := try t.read(str.format("{}.c", exe));
-    t.check(str.contains(gen, "static GM_LONG_FN "), "the function of the chain is not marked")
+    marked := kit.size_marked_functions(gen);
+    t.check(str.contains(marked, " gm_f_main_"), "the function of the chain is not marked (marked:{})", marked)
 }

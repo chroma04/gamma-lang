@@ -55,7 +55,7 @@ intrinsic :: fn(cx: ^FnCx, i: ast.IntrinsicExpr, span: source.Span) -> ^Expr nee
             error_expr(cx.s, span)
         }
         "fiber" => cx.fiber_intrinsic(args, span),
-        "min_stack" => tir.mk(cx.s.tys.usize_ty(), .Int(bigint.from_u64(MIN_STACK)), span),
+        "min_stack" => tir.mk(cx.s.tys.usize_ty(), .Int(bigint.from_u64(sema.MIN_STACK)), span),
         "stack_size" => cx.stack_size_intrinsic(args, span),
         "offset_of" => cx.offset_of_intrinsic(n, args, span),
         "asm" => cx.asm_intrinsic(args, span),

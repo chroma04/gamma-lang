@@ -51,6 +51,9 @@ pub Config :: struct {
     pub timeout_s: u64 = 600,
     /// Golden files are rewritten from the output instead of compared (`BLESS=1`).
     pub bless: bool = false,
+    /// The harness runs on GitHub Actions (`GITHUB_ACTIONS=true`), whose log turns lines
+    /// starting `::warning::` into annotations of the run.
+    pub github: bool = false,
     /// Whether the C back end can be tested: a C compiler runs and `GAMMA_TEST_C` is not 0.
     pub c: bool = false,
     /// Safe builds can be tested: Fil-C is found and `GAMMA_TEST_SAFE` is not 0.
@@ -112,12 +115,15 @@ pub T :: struct {
     pub param: string,
     /// What the test reported: the messages of failed checks, and `log` lines.
     pub report: List(u8),
+    /// Lines shown whether or not the test passes: programs that came close to their time
+    /// limit.
+    pub warnings: List(u8),
     pub failed: bool = false,
     pub skipped: bool = false,
 }
 
 /// A test about to run.
-pub new_test :: fn(cfg: ^const Config, name, param: string) -> T needs Alloc => T(cfg: cfg, name: name, param: param, report: list(u8))
+pub new_test :: fn(cfg: ^const Config, name, param: string) -> T needs Alloc => T(cfg: cfg, name: name, param: param, report: list(u8), warnings: list(u8))
 
 /// Records a failure with a message formatted like `print`'s and returns `Fail`, so that a
 /// test fails with `return !t.fail("…", …)`.
@@ -319,6 +325,30 @@ pub json_lines :: fn(t: ^T, text: string) -> Fail![]json.Value needs Alloc {
         if str.trim(line).len is 0 { continue }
         doc := json.parse(line) or e => return !t.fail("not JSON ({}): {}", e, line);
         out.push(doc.root)
+    }
+    out.items
+}
+
+/// The C functions of generated C `c` that the back end marks as too long to optimize
+/// (`GM_LONG_FN`, `GM_HUGE_FN` in `runtime/gm_rt.h`), as a list of names.
+pub size_marked_functions :: fn(c: string) -> string needs Alloc {
+    out := list(u8);
+    for line in str.lines(c) {
+        header := line.starts_with("static ") or line.starts_with("GM_NOINLINE static ");
+        if not header or line.starts_with("static const ") { continue }
+        if not str.contains(line, "GM_LONG_FN ") and not str.contains(line, "GM_HUGE_FN ") { continue }
+        // The name is the `gm_` identifier before the parameters.
+        name := line;
+        for end, ch in enumerate(line) {
+            if ch is not '(' { continue }
+            start := end;
+            while start > 0 and line[start - 1] is not ' ' and line[start - 1] is not '*' { start -= 1 }
+            if line[start..end].starts_with("gm_") {
+                name = line[start..end];
+                break
+            }
+        }
+        out.write(" {}", name)
     }
     out.items
 }

@@ -736,8 +736,10 @@ GM_API bool gm_errdefer_runs(gm_frame *fr);
  * even after the fiber is reused.
  */
 
+/* The smallest fiber stack (`@min_stack`), and the bytes at its bottom kept for reporting an
+   overflow: the compiler's MIN_STACK and STACK_RESERVE (compiler/sema/frame.gm), which a test
+   compares with these. */
 #define GM_MIN_STACK 16384
-/* Bytes at the bottom of a fiber stack kept for reporting an overflow. */
 #define GM_STACK_RESERVE 8192
 
 typedef struct gm_fiber gm_fiber;

@@ -38,7 +38,9 @@ non-obvious mechanics needed to modify the compiler safely.
 - Translates LIR -> `Ins` (`vm_lir{,_inst,_ctrl,_place}.gm`) -> 16-byte `Bc` (`bc.gm`) ->
   register VM dispatch (`vm.gm`, `vm_call.gm`, `vm_slow.gm`, `memory.gm`, `frames.gm`,
   `fiber.gm`). Keep `vm_run` below `LONG_FN_NAMES` (4,000; it is ~2,500): Clang ≥19 builds a
-  `GM_LONG_FN` at `-O0` and the loop runs ~20x slower (the selfhost fixed-point test checks).
+  `GM_LONG_FN` at `-O0` and the loop runs ~20x slower (the selfhost fixed-point test fails
+  on ANY compiler function marked `GM_LONG_FN`/`GM_HUGE_FN`). `vm_run` is over
+  `outline.gm` `LONG_BODY`, so one run is outlined and all its locals live in the frame.
 
 ## C back end (`compiler/cgen/`)
 - `names.gm`: content-stable C symbols (`gm_f_<name>_<hash>`).

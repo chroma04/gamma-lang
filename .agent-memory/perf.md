@@ -68,6 +68,8 @@ Always measure before and after. Never time while another build or test runs in 
   - Cold self-build: 443 units, ~150 s of clang CPU (biggest unit 2.2 s), 44 s wall on 4
     cores; the fixed 50 KB runtime header costs ~22 ms/unit, so splitting is not the cost.
 - **Measured and dropped (do not re-try without new evidence):**
+  - Keeping `vm_run` un-outlined (`LONG_BODY` 1,000,000): interp spectralnorm 1000 5.43 ->
+    5.31 s (-2%), fannkuch 9 and binarytrees 15 within noise.
   - Frame `memset` in interp; constants-as-immediates in VM; nested helper outlining;
     `#simd` deflate in `std/compress`; `rsqrt` via `vsqrtps + vdivps + Newton` in `n-body`
     (slower than direct `vsqrtpd + vdivpd` without hardware `_mm_rsqrt_ps`).
