@@ -59,6 +59,7 @@ add its check and a row here.
 | The frames that skip their stack probe fit in a fiber stack's reserve | `@static_assert` in `cgen/func.gm` |
 | Every file that states the compiler's version (the language server, the editor packages and their lock files, the install instructions, the `etc` package) states `compiler/gamma.toml`'s | `invariants/every_version_is_the_compiler_version`; the tag and `CHANGELOG.md` at release (`release.yml`) |
 | Every reserved keyword is in each editor grammar and highlighting query | `invariants/editor_grammars_know_every_keyword` |
+| The Zed extension's pinned grammar commit (`rev` in `editors/zed/extension.toml`) has the working tree's tree-sitter parser, which its queries are checked against | `editors/zed/check-queries.sh` (CI) |
 | The interpreter's `Bc` is 16 bytes; a `HashMap` slot keeps its state in padding | `@static_assert` in `interp/bc.gm`, `lib/core/map.gm` |
 | No test runs close to its time limit (a slower runner or a sanitizer would kill it) | a warning from the harness for every program that takes more than half its limit, an annotation on GitHub Actions |
 | `docs/architecture.md` names every module of `compiler/`; every target of `fuzz/` type-checks | `selfhost/architecture_names_every_module`, `selfhost/fuzz_targets_type_check` |
