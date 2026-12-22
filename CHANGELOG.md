@@ -57,6 +57,8 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- A vector with every lane `-0.0` made from one value (`V(..x)`) had lanes of `0.0` in
+  compiled programs. The interpreter was right.
 - The Zed extension failed to load its highlighting ("Invalid node type `enum_type`"):
   it built the tree-sitter grammar at a commit older than its queries. It now builds the
   current grammar, and `editors/zed/check-queries.sh` (run in CI) fails when the grammar

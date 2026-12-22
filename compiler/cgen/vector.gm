@@ -84,7 +84,8 @@ vec_store :: fn(fg: ^FnGen, t: Ty, x: string) -> string needs sema.Load {
 vec_fill :: fn(fg: ^FnGen, t: Ty, x: string) -> string needs sema.Load {
     p := vec_parts(fg, t);
     vt := vec_ty(fg, p.n, p.lane, null);
-    fg.vec_store(t, str.format("(({}){{0}} + ({})({}))", vt, fg.g.ty.cty(p.lane), x))
+    // `x - 0` is `x` for every float; `0 + x` would turn -0.0 into 0.0.
+    fg.vec_store(t, str.format("(({})({}) - ({}){{0}})", fg.g.ty.cty(p.lane), x, vt))
 }
 
 /// A value of type `res_t` (a vector or a scalar accumulator is built by the caller)
