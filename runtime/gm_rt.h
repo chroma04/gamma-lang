@@ -398,13 +398,14 @@ enum {
     GM_CAP_STACK    = 1u << 4,
     GM_CAP_STATIC   = 1u << 5,
     GM_CAP_TLS      = 1u << 6,
-    GM_CAP_FOREIGN  = 1u << 7,  /* memory of C, of unknown extent: the one capability they share */
+    GM_CAP_FOREIGN  = 1u << 7,  /* memory of C: a block it has allocated, or all the rest */
     GM_CAP_FREED    = 1u << 8,
     GM_CAP_SHARED   = 1u << 9,  /* a STACK or TLS capability that another thread has used */
     GM_CAP_EXPOSED  = 1u << 10, /* C has been given its address (gm_safe_expose) */
     GM_CAP_IN_C     = 1u << 11, /* a running foreign call may be moving the pointers it holds */
     GM_CAP_LENT     = 1u << 12, /* in use as a fiber's stack (freestanding) */
-    GM_CAP_ROOM     = 1u << 13  /* a HEAP block with zeroed room for its shadow after it */
+    GM_CAP_ROOM     = 1u << 13, /* a HEAP block with zeroed room for its shadow after it */
+    GM_CAP_PART     = 1u << 14  /* a piece of a HEAP block, or of a PART, with a lifetime of its own */
 };
 
 typedef struct gm_cap {
@@ -415,10 +416,15 @@ typedef struct gm_cap {
     size_t w_size;      /* writable byte length (0 if READONLY, FREED, or FUNC) */
     uint64_t *aux;      /* lazily allocated shadow array of capability handles */
     uint64_t extra;     /* HEAP: the block malloc returned; FUNC: signature hash; STACK, TLS:
-                           the thread it belongs to (&gm_safe_me) */
-    uintptr_t uses;     /* FUNC: its entry point for Gamma code (`lo` is the one for C);
-                           otherwise the number of calls of the system and of C that are
-                           using the memory */
+                           the thread it belongs to (&gm_safe_me); PART: the index of what
+                           it is a piece of, then that of the next piece in the list */
+    union {
+        uintptr_t entry;        /* FUNC: its entry point for Gamma code (`lo` is the one for C) */
+        struct {
+            uint32_t uses;      /* the calls of the system and of C that are using the memory */
+            uint32_t parts;     /* HEAP, PART: the index of the first of its pieces */
+        };
+    };
 } gm_cap;
 
 typedef struct gm_safe_frame_cap {
@@ -466,6 +472,8 @@ typedef struct gm_safe_ffi_frame {
 #if !defined(GM_FREESTANDING) && !defined(GM_WASI)
 #define GM_SAFE_THREADS 1
 #endif
+
+typedef struct { uint32_t first, n; } gm_safe_idxs;   /* a list of free capabilities, and its length */
 
 typedef struct {
     uint64_t *handle;
@@ -583,6 +591,9 @@ GM_API void gm_safe_leave(int state);
 GM_API void gm_safe_check_str_slice(gm_sptr s, size_t count, const char *file, uint32_t line, uint32_t col);
 GM_API gm_sptr gm_safe_heap_alloc(size_t size, size_t align);
 GM_API void gm_safe_heap_free(gm_sptr p, size_t size, size_t align, const char *file, uint32_t line, uint32_t col);
+GM_API gm_sptr gm_safe_heap_part(gm_sptr p, size_t size, const char *file, uint32_t line, uint32_t col);
+GM_API void gm_safe_heap_part_end(gm_sptr p, const char *file, uint32_t line, uint32_t col);
+GM_API void gm_safe_heap_parts_end(gm_sptr whole, const char *file, uint32_t line, uint32_t col);
 GM_API gm_sptr gm_safe_heap_remap(gm_sptr p, size_t old_sz, size_t new_sz, size_t align);
 
 static inline gm_sptr gm_safe_ptr_add(gm_sptr p, uintptr_t n) { return (gm_sptr){p.ptr + n, p.cap}; }
@@ -594,18 +605,13 @@ static inline gm_sptr gm_safe_int_to_ptr(uintptr_t n) { return (gm_sptr){n, 0}; 
 #ifdef GM_SAFE_THREADS
 /* What the runtime knows of a thread that runs Gamma code. */
 typedef struct gm_safe_thread gm_safe_thread;
-typedef struct { uint32_t idx; void *payload; uint64_t *aux; size_t bytes; } gm_safe_retired;
 typedef struct gm_safe_batch gm_safe_batch;
-#define GM_SAFE_BATCH 64
-#define GM_SAFE_IDX_CACHE 128
 struct gm_safe_thread {
     uint64_t epoch;                 /* the last epoch it has seen; 0 while it uses no memory */
     gm_safe_thread *next, *prev;    /* the registered threads (guarded by gm_rt_lock) */
     bool registered;
-    uint32_t nfree;
-    uint32_t free[GM_SAFE_IDX_CACHE];       /* indices to reuse */
-    size_t nretired, retired_bytes;
-    gm_safe_retired retired[GM_SAFE_BATCH]; /* freed, not in a batch yet */
+    gm_safe_idxs free, spare;               /* capabilities to reuse */
+    gm_safe_batch *open;                    /* what it has freed since the last batch */
     gm_safe_batch *batches, *batches_end;   /* waiting for other threads, oldest first */
     size_t nbatches, batch_bytes;
 };
@@ -616,11 +622,14 @@ GM_API void gm_safe_quiesce(void);
 #define GM_SAFE_POLL() do { if (__builtin_expect(GM_SAFE_LOAD(&gm_safe_waiting, __ATOMIC_RELAXED) != 0, 0)) gm_safe_quiesce(); } while (0)
 GM_API void gm_safe_share(gm_cap *c, gm_sptr p, size_t len, bool write, const char *file, uint32_t line, uint32_t col);
 /* Another thread's local: that thread must wait for this one before its frame goes. */
+/* Whether the local (or thread-local) `c` is of another thread and not known to be shared. */
+#define GM_SAFE_UNSHARED(c, gf) (((gf) & (GM_CAP_STACK | GM_CAP_TLS)) != 0 && ((gf) & GM_CAP_SHARED) == 0 && (c)->extra != (uint64_t)(uintptr_t)&gm_safe_me)
 #define GM_SAFE_SHARE(c, gf, p, len, write, file, line, col) \
     do { if (__builtin_expect(((gf) & GM_CAP_SHARED) == 0 && (c)->extra != (uint64_t)(uintptr_t)&gm_safe_me, 0)) gm_safe_share(c, p, len, write, file, line, col); } while (0)
 #else
 #define GM_SAFE_POLL() ((void)0)
 #define GM_SAFE_SHARE(c, gf, p, len, write, file, line, col) ((void)0)
+#define GM_SAFE_UNSHARED(c, gf) false
 #endif
 
 #ifdef GM_FREESTANDING
@@ -631,6 +640,10 @@ GM_API bool gm_safe_unlent(gm_cap *c, uintptr_t a, size_t len);
 #define GM_SAFE_UNLENT(c, gf, p, len) false
 #endif
 
+/* The value of `x`, read from memory once: the compiler may reuse it or read it earlier, but
+ * cannot read it again after it was checked. */
+#define GM_SAFE_ONCE(x) ({ __typeof__(x) once_ = (x); __asm__("" : "+r"(once_)); once_; })
+
 /* n elements of `size` bytes; the largest size, which no allocation has, if that overflows. */
 static inline size_t gm_safe_bytes(uint64_t n, size_t size) {
     size_t r;
@@ -639,12 +652,14 @@ static inline size_t gm_safe_bytes(uint64_t n, size_t size) {
 
 /* Memory of C has no shadow: what a pointer there may access is found from its address. */
 static inline bool gm_safe_is_foreign(gm_sptr p) { return p.cap == GM_SAFE_FOREIGN_CAP; }
+/* Whether `c` is of memory of C: that one, or that of a block C has allocated. */
+static inline bool gm_safe_is_c(const gm_cap *c) { return (c->gen_flags & GM_CAP_FOREIGN) != 0; }
 /* While a foreign call that may be moving the pointers of `c` runs (we are in a callback). */
-#define GM_SAFE_IN_C(c) __builtin_expect((GM_SAFE_LOAD(&(c)->gen_flags, __ATOMIC_RELAXED) & GM_CAP_IN_C) != 0, 0)
+#define GM_SAFE_IN_C(c) __builtin_expect(((c)->gen_flags & GM_CAP_IN_C) != 0, 0)
 
 /* The shadow of `c`, made if it has none; NULL for memory of C. */
 static inline uint64_t *gm_safe_ensure_aux(gm_cap *c) {
-    uint64_t *a = GM_SAFE_LOAD(&c->aux, __ATOMIC_ACQUIRE);
+    uint64_t *a = GM_SAFE_ONCE(c->aux);
     return __builtin_expect(a != NULL, 1) ? a : gm_safe_alloc_aux(c);
 }
 
@@ -657,13 +672,13 @@ GM_SAFE_ACCESS gm_cap *gm_safe_check_r(gm_sptr p, size_t len, const char *file, 
     if (__builtin_expect(h == 0, 0)) gm_safe_trap_null(p.ptr, file, line, col);
     uint32_t idx = (uint32_t)(h & GM_CAP_IDX_MASK);
     gm_cap *c = GM_CAP_AT(idx);
-    uint64_t gf = GM_SAFE_LOAD(&c->gen_flags, __ATOMIC_ACQUIRE);
+    uint64_t gf = c->gen_flags;
     if (__builtin_expect(((gf ^ (h & GM_CAP_GEN_MASK)) & (GM_CAP_GEN_MASK | GM_CAP_STACK | GM_CAP_TLS)) != 0, 0)) {
         if (((gf ^ h) & GM_CAP_GEN_MASK) != 0) gm_safe_trap_uaf(p, len, false, file, line, col);
         GM_SAFE_SHARE(c, gf, p, len, false, file, line, col);
     }
     uintptr_t off = p.ptr - c->lo;
-    size_t sz = GM_SAFE_LOAD(&c->r_size, __ATOMIC_RELAXED);
+    size_t sz = c->r_size;
     if (__builtin_expect(off > sz || len > sz - off || (len == 0 && (gf & (GM_CAP_FREED | GM_CAP_FUNC)) != 0), 0) && !GM_SAFE_UNLENT(c, gf, p, len))
         gm_safe_trap_oob(p, c, len, false, file, line, col);
     return c;
@@ -674,13 +689,13 @@ GM_SAFE_ACCESS gm_cap *gm_safe_check_w(gm_sptr p, size_t len, const char *file, 
     if (__builtin_expect(h == 0, 0)) gm_safe_trap_null(p.ptr, file, line, col);
     uint32_t idx = (uint32_t)(h & GM_CAP_IDX_MASK);
     gm_cap *c = GM_CAP_AT(idx);
-    uint64_t gf = GM_SAFE_LOAD(&c->gen_flags, __ATOMIC_ACQUIRE);
+    uint64_t gf = c->gen_flags;
     if (__builtin_expect(((gf ^ (h & GM_CAP_GEN_MASK)) & (GM_CAP_GEN_MASK | GM_CAP_STACK | GM_CAP_TLS)) != 0, 0)) {
         if (((gf ^ h) & GM_CAP_GEN_MASK) != 0) gm_safe_trap_uaf(p, len, true, file, line, col);
         GM_SAFE_SHARE(c, gf, p, len, true, file, line, col);
     }
     uintptr_t off = p.ptr - c->lo;
-    size_t sz = GM_SAFE_LOAD(&c->w_size, __ATOMIC_RELAXED);
+    size_t sz = c->w_size;
     if (__builtin_expect(off > sz || len > sz - off || (len == 0 && (gf & (GM_CAP_FREED | GM_CAP_FUNC | GM_CAP_READONLY)) != 0), 0) && !GM_SAFE_UNLENT(c, gf, p, len))
         gm_safe_trap_oob(p, c, len, true, file, line, col);
     return c;
@@ -690,7 +705,7 @@ GM_SAFE_ACCESS gm_cap *gm_safe_check_w(gm_sptr p, size_t len, const char *file, 
  * that are no pointers. */
 static inline void gm_safe_check_out(gm_sptr p, size_t len, const char *file, uint32_t line, uint32_t col) {
     gm_cap *c = gm_safe_check_w(p, len, file, line, col);
-    uint64_t *aux = GM_SAFE_LOAD(&c->aux, __ATOMIC_ACQUIRE);
+    uint64_t *aux = GM_SAFE_ONCE(c->aux);
     if (aux != NULL) gm_safe_clear_aux(aux, (size_t)(p.ptr - c->lo), len);
 }
 
@@ -699,7 +714,7 @@ static inline void *gm_safe_check_fn(gm_sptr p, uint64_t expected_sig, const cha
     if (__builtin_expect(h == 0, 0)) gm_safe_trap_fn(p, "null or forged function pointer", file, line, col);
     uint32_t idx = (uint32_t)(h & GM_CAP_IDX_MASK);
     gm_cap *c = GM_CAP_AT(idx);
-    uint64_t gf = GM_SAFE_LOAD(&c->gen_flags, __ATOMIC_ACQUIRE);
+    uint64_t gf = c->gen_flags;
     if (__builtin_expect(((gf ^ h) & GM_CAP_GEN_MASK) != 0 || (gf & GM_CAP_FUNC) == 0, 0))
         gm_safe_trap_fn(p, "pointer is not a function capability", file, line, col);
     uintptr_t addr = p.ptr & ~GM_PTR_TAG_BIT;
@@ -707,7 +722,7 @@ static inline void *gm_safe_check_fn(gm_sptr p, uint64_t expected_sig, const cha
         gm_safe_trap_fn(p, "address does not match function entry point", file, line, col);
     if (__builtin_expect(expected_sig != 0 && c->extra != 0 && c->extra != expected_sig, 0))
         gm_safe_trap_fn(p, "function signature mismatch", file, line, col);
-    return (void *)c->uses;
+    return (void *)c->entry;
 }
 
 GM_SAFE_ACCESS gm_sptr gm_safe_load_ptr(gm_sptr src, const char *file, uint32_t line, uint32_t col) {
@@ -715,17 +730,17 @@ GM_SAFE_ACCESS gm_sptr gm_safe_load_ptr(gm_sptr src, const char *file, uint32_t 
     uintptr_t v;
     size_t off = (size_t)(src.ptr - c->lo);
     if ((src.ptr & (sizeof(uintptr_t) - 1)) == 0) {
-        v = GM_SAFE_LOAD((const uintptr_t *)src.ptr, __ATOMIC_RELAXED);
+        v = GM_SAFE_ONCE(*(uintptr_t *)src.ptr);
     } else {
         memcpy(&v, (const void *)src.ptr, sizeof v);
     }
     uint64_t cap = 0;
     if (__builtin_expect((off & (sizeof(uintptr_t) - 1)) == 0, 1)) {
         if (GM_SAFE_IN_C(c)) gm_safe_ffi_sync(c, off, sizeof(uintptr_t));
-        uint64_t *aux = GM_SAFE_LOAD(&c->aux, __ATOMIC_ACQUIRE);
-        if (__builtin_expect(aux != NULL, 1)) cap = GM_SAFE_LOAD(&aux[off / sizeof(uintptr_t)], __ATOMIC_RELAXED);
+        uint64_t *aux = GM_SAFE_ONCE(c->aux);
+        if (__builtin_expect(aux != NULL, 1)) cap = GM_SAFE_ONCE(aux[off / sizeof(uintptr_t)]);
     }
-    if (__builtin_expect(gm_safe_is_foreign(src), 0)) return gm_safe_from_c((void *)v, NULL, 0);
+    if (__builtin_expect(gm_safe_is_c(c), 0)) return gm_safe_from_c((void *)v, NULL, 0);
     return (gm_sptr){v, cap};
 }
 
@@ -743,11 +758,11 @@ static inline void gm_safe_store_ptr(gm_sptr dst, gm_sptr v, const char *file, u
             if (__builtin_expect(aux != NULL, 1)) GM_SAFE_STORE(&aux[off / sizeof(uintptr_t)], v.cap, __ATOMIC_RELAXED);
             else gm_safe_expose(v.cap);
         } else {
-            uint64_t *aux = GM_SAFE_LOAD(&c->aux, __ATOMIC_ACQUIRE);
+            uint64_t *aux = GM_SAFE_ONCE(c->aux);
             if (aux != NULL) GM_SAFE_STORE(&aux[off / sizeof(uintptr_t)], 0ULL, __ATOMIC_RELAXED);
         }
     } else {
-        uint64_t *aux = GM_SAFE_LOAD(&c->aux, __ATOMIC_ACQUIRE);
+        uint64_t *aux = GM_SAFE_ONCE(c->aux);
         if (aux != NULL) gm_safe_clear_aux(aux, off, sizeof(uintptr_t));
     }
     if (GM_SAFE_IN_C(c)) gm_safe_ffi_stored(c, off, sizeof(uintptr_t));
@@ -763,7 +778,7 @@ GM_SAFE_ACCESS void gm_safe_store_bytes(gm_sptr dst, const void *src, size_t len
     if (len == 0) return;
     gm_cap *c = gm_safe_check_w(dst, len, file, line, col);
     memcpy((void *)dst.ptr, src, len);
-    uint64_t *aux = GM_SAFE_LOAD(&c->aux, __ATOMIC_ACQUIRE);
+    uint64_t *aux = GM_SAFE_ONCE(c->aux);
     if (__builtin_expect(aux != NULL, 0)) gm_safe_clear_aux(aux, (size_t)(dst.ptr - c->lo), len);
     if (GM_SAFE_IN_C(c)) gm_safe_ffi_stored(c, (size_t)(dst.ptr - c->lo), len);
 }
@@ -772,9 +787,156 @@ static inline void gm_safe_memset(gm_sptr dst, int val, size_t len, const char *
     if (len == 0) return;
     gm_cap *c = gm_safe_check_w(dst, len, file, line, col);
     memset((void *)dst.ptr, val, len);
-    uint64_t *aux = GM_SAFE_LOAD(&c->aux, __ATOMIC_ACQUIRE);
+    uint64_t *aux = GM_SAFE_ONCE(c->aux);
     if (__builtin_expect(aux != NULL, 0)) gm_safe_clear_aux(aux, (size_t)(dst.ptr - c->lo), len);
     if (GM_SAFE_IN_C(c)) gm_safe_ffi_stored(c, (size_t)(dst.ptr - c->lo), len);
+}
+
+/* ---- views ----
+ * What the accesses of a stretch of code to one object need of its record, read once. The
+ * compiler uses views only where nothing between two accesses can free an object or let its
+ * memory be used again (cgen/safe_views.gm), so what a view says stays true: another thread may
+ * free the object meanwhile, but its memory waits for this thread. An access through a view
+ * compares the handle and the bounds; if either does not fit, or the object is one of the
+ * unusual kinds, which have no view, the whole check decides. */
+typedef struct {
+    uint64_t cap;
+    uintptr_t lo;
+    size_t r, w;        /* the bytes that can be read and written */
+    gm_cap *c;
+    uintptr_t at;       /* the start of a variable in the object, */
+    size_t r_at, w_at;  /* and the bytes that can be read and written from there on */
+} gm_safe_view;
+#define gm_safe_null ((gm_sptr){0, 0})
+
+/* The rare way out of an access, which must not cost the usual way its registers. */
+#if defined(__clang__) && (defined(__x86_64__) || defined(__aarch64__)) && !defined(_WIN32)
+#define GM_SAFE_COLD __attribute__((noinline, cold, preserve_most))
+#else
+#define GM_SAFE_COLD __attribute__((noinline, cold))
+#endif
+
+GM_API GM_SAFE_COLD void gm_safe_slow_r(gm_sptr p, size_t len, const char *file, uint32_t line, uint32_t col);
+GM_API GM_SAFE_COLD void gm_safe_slow_store(gm_sptr p, const void *src, size_t len, const char *file, uint32_t line, uint32_t col);
+GM_API GM_SAFE_COLD gm_sptr gm_safe_slow_load_ptr(gm_sptr p, const char *file, uint32_t line, uint32_t col);
+GM_API GM_SAFE_COLD void gm_safe_slow_store_ptr(gm_sptr p, gm_sptr v, const char *file, uint32_t line, uint32_t col);
+
+/* A local ended: the views say nothing about it any more. */
+#define GM_SAFE_FORGET(v) ((v) = (gm_safe_view){0})
+
+#define GM_CAP_NO_VIEW (GM_CAP_FOREIGN | GM_CAP_IN_C | GM_CAP_LENT)
+
+GM_SAFE_ACCESS void gm_safe_open(gm_safe_view *v, uint64_t h) {
+    if (h == v->cap) return;
+    gm_cap *c = GM_CAP_AT((uint32_t)(h & GM_CAP_IDX_MASK));
+    uint64_t gf = c->gen_flags;
+    bool ok = true;
+    if (__builtin_expect(((gf ^ (h & GM_CAP_GEN_MASK)) & (GM_CAP_GEN_MASK | GM_CAP_STACK | GM_CAP_TLS | GM_CAP_NO_VIEW)) != 0, 0)) {
+        ok = ((gf ^ h) & GM_CAP_GEN_MASK) == 0 && (gf & GM_CAP_NO_VIEW) == 0 && !GM_SAFE_UNSHARED(c, gf);
+    }
+    v->cap = h;
+    v->lo = c->lo;
+    v->r = ok ? c->r_size : 0;
+    v->w = ok ? c->w_size : 0;
+    v->c = c;
+    v->at = 0;
+    v->r_at = v->w_at = 0;
+}
+
+/* Whether the `len` (not 0) bytes at `p` can be read (or written) as the view says; it is
+ * opened for them. If `size` is not 0 they are part of the variable of `size` bytes at `base`:
+ * then the check is of the whole variable, and the next access to a part of it, whichever,
+ * asks the same again, which the C compiler sees. */
+GM_SAFE_ACCESS bool gm_safe_in_view(gm_safe_view *v, gm_sptr base, size_t size, gm_sptr p, size_t len, bool write) {
+    gm_safe_open(v, p.cap);
+    if (size != 0) {
+        if (base.ptr != v->at) {
+            size_t off = (size_t)(base.ptr - v->lo);
+            v->at = base.ptr;
+            v->r_at = off <= v->r ? v->r - off : 0;
+            v->w_at = off <= v->w ? v->w - off : 0;
+        }
+        if (__builtin_expect(size <= (write ? v->w_at : v->r_at), 1)) return true;
+    }
+    size_t all = write ? v->w : v->r;
+    return __builtin_expect(len <= all && p.ptr - v->lo <= all - len, 1);
+}
+#define GM_SAFE_WORD_AT(v, p) ((((p).ptr | ((p).ptr - (v)->lo)) & (sizeof(uintptr_t) - 1)) == 0)
+
+GM_SAFE_ACCESS void gm_safe_view_load_bytes(gm_safe_view *v, gm_sptr base, size_t whole, gm_sptr p, void *dst, size_t len, const char *file, uint32_t line, uint32_t col) {
+    if (len == 0) return;
+    if (!gm_safe_in_view(v, base, whole, p, len, false)) gm_safe_slow_r(p, len, file, line, col);
+    memcpy(dst, (const void *)p.ptr, len);
+}
+
+GM_SAFE_ACCESS void gm_safe_view_store_bytes(gm_safe_view *v, gm_sptr base, size_t whole, gm_sptr p, const void *src, size_t len, const char *file, uint32_t line, uint32_t col) {
+    if (len == 0) return;
+    if (!gm_safe_in_view(v, base, whole, p, len, true)) {
+        gm_safe_slow_store(p, src, len, file, line, col);
+        return;
+    }
+    memcpy((void *)p.ptr, src, len);
+    uint64_t *aux = GM_SAFE_ONCE(v->c->aux);
+    if (__builtin_expect(aux != NULL, 0)) {
+        size_t off = (size_t)(p.ptr - v->lo);
+        if (len == sizeof(uintptr_t) && off % sizeof(uintptr_t) == 0) GM_SAFE_STORE(&aux[off / sizeof(uintptr_t)], 0ULL, __ATOMIC_RELAXED);
+        else gm_safe_clear_aux(aux, off, len);
+    }
+}
+
+GM_SAFE_ACCESS gm_sptr gm_safe_view_load_ptr(gm_safe_view *v, gm_sptr base, size_t whole, gm_sptr p, const char *file, uint32_t line, uint32_t col) {
+    if (!gm_safe_in_view(v, base, whole, p, sizeof(uintptr_t), false) || !GM_SAFE_WORD_AT(v, p)) return gm_safe_slow_load_ptr(p, file, line, col);
+    uintptr_t a = GM_SAFE_ONCE(*(uintptr_t *)p.ptr);
+    uint64_t *aux = GM_SAFE_ONCE(v->c->aux);
+    return (gm_sptr){a, aux != NULL ? GM_SAFE_ONCE(aux[(p.ptr - v->lo) / sizeof(uintptr_t)]) : 0};
+}
+
+GM_SAFE_ACCESS void gm_safe_view_store_ptr(gm_safe_view *v, gm_sptr base, size_t whole, gm_sptr p, gm_sptr x, const char *file, uint32_t line, uint32_t col) {
+    uint64_t *aux = NULL;
+    if (gm_safe_in_view(v, base, whole, p, sizeof(uintptr_t), true) && GM_SAFE_WORD_AT(v, p)) aux = GM_SAFE_ONCE(v->c->aux);
+    if (__builtin_expect(aux == NULL, 0)) {
+        gm_safe_slow_store_ptr(p, x, file, line, col);
+        return;
+    }
+    GM_SAFE_STORE((uintptr_t *)p.ptr, x.ptr, __ATOMIC_RELAXED);
+    GM_SAFE_STORE(&aux[(p.ptr - v->lo) / sizeof(uintptr_t)], x.cap, __ATOMIC_RELAXED);
+}
+
+/* Small values that hold pointers, most of them slices. */
+GM_SAFE_ACCESS void gm_safe_view_load_sb(gm_safe_view *v, gm_sptr base, size_t whole, gm_sptr p, uint8_t *b, uint64_t *caps, size_t size, size_t nwords,
+                                         const char *file, uint32_t line, uint32_t col) {
+    if (size <= 4 * sizeof(uintptr_t) && size == nwords * sizeof(uintptr_t)) {
+        if (gm_safe_in_view(v, base, whole, p, size, false) && GM_SAFE_WORD_AT(v, p)) {
+            uint64_t *aux = GM_SAFE_ONCE(v->c->aux);
+            size_t w = (p.ptr - v->lo) / sizeof(uintptr_t);
+            for (size_t k = 0; k < nwords; k++) {
+                uintptr_t a = GM_SAFE_ONCE(((uintptr_t *)p.ptr)[k]);
+                memcpy(b + k * sizeof a, &a, sizeof a);
+                caps[k] = aux != NULL ? GM_SAFE_ONCE(aux[w + k]) : 0;
+            }
+            return;
+        }
+    }
+    gm_safe_load_sb(p, b, caps, size, nwords, file, line, col);
+}
+
+GM_SAFE_ACCESS void gm_safe_view_store_sb(gm_safe_view *v, gm_sptr base, size_t whole, gm_sptr p, const uint8_t *b, const uint64_t *caps, size_t size, size_t nwords,
+                                          const char *file, uint32_t line, uint32_t col) {
+    if (size <= 4 * sizeof(uintptr_t) && size == nwords * sizeof(uintptr_t)) {
+        uint64_t *aux = NULL;
+        if (gm_safe_in_view(v, base, whole, p, size, true) && GM_SAFE_WORD_AT(v, p)) aux = GM_SAFE_ONCE(v->c->aux);
+        if (__builtin_expect(aux != NULL, 1)) {
+            size_t w = (p.ptr - v->lo) / sizeof(uintptr_t);
+            for (size_t k = 0; k < nwords; k++) {
+                uintptr_t a;
+                memcpy(&a, b + k * sizeof a, sizeof a);
+                GM_SAFE_STORE((uintptr_t *)p.ptr + k, a, __ATOMIC_RELAXED);
+                GM_SAFE_STORE(&aux[w + k], caps[k], __ATOMIC_RELAXED);
+            }
+            return;
+        }
+    }
+    gm_safe_store_sb(p, b, caps, size, nwords, file, line, col);
 }
 
 /* Clears shadow capabilities overlapping [off, off + len) in an in-flight gm_sb value. */

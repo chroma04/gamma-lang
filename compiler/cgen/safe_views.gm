@@ -1,0 +1,165 @@
+// Views: how the accesses of a stretch of code share the check of their object in Safe builds
+// (`--mode=safe`, §18.7).
+//
+// An access reads the record of its object: is it live, where are its bounds. In a stretch of
+// code that frees nothing and lets nobody reuse freed memory (it calls nothing, waits for
+// nothing and passes no `GM_SAFE_POLL`), what the record said once stays good enough: another
+// thread may free the object, but its memory is kept while this thread may be using it. The
+// accesses of such a stretch keep what they read in a C local, a view (`gm_safe_view` in the
+// runtime's header), and read the record again only when the pointer's handle is another one.
+//
+// Which accesses share a view is a guess: those whose pointers come from the same place in the
+// source. A wrong guess costs time and nothing else, since a view names its object.
+
+/// The most views of one stretch; further places share them.
+MAX_VIEWS: usize : 12
+
+/// The views of the stretch being generated.
+pub SafeViews :: struct {
+    id: u32,
+    /// The place in the source each view is for.
+    keys: List(string),
+}
+
+/// What an access tells of the object it goes to: a name, which accesses that may share a view
+/// give alike (empty: it uses none); and, if it is to a part of a variable of `size` bytes, a
+/// pointer to that variable, whose accesses can share the check of the bounds as well.
+pub ViewKey :: struct {
+    name: string,
+    base: string = "gm_safe_null",
+    size: u64 = 0,
+}
+
+whole :: fn(name: string) -> ViewKey => ViewKey(name: name)
+
+/// The key for accesses through the pointer `p` of type `t` to the object `name`.
+safe_pointee :: fn(fg: ^FnGen, name, p: string, t: Ty) -> ViewKey needs Alloc {
+    .Ptr(_, pointee) = fg.g.ty.kind(t) else return whole(name);
+    ViewKey(name: name, base: p, size: fg.g.ty.size(pointee))
+}
+
+/// Whether instruction `i` and those it holds neither free an object nor let freed memory be
+/// used again.
+safe_quiet :: fn(i: ^const lir.Inst) -> bool needs Alloc =>
+    match i.op {
+    .Call(_, _, _) => .Write(_) => .With(_) => .Resume(_) => .Cancel(_) => .Exit(_) => .Install(_) => .Defer(_, _) => .Tir(_) => false,
+    .Loop(_, b) => not safe_loop_polls(b) and safe_quiet_list(b),
+    .Block(_, b) => .DebugOnly(b) => safe_quiet_list(b),
+    .If(_, a, b) => safe_quiet_list(a) and safe_quiet_list(b),
+    .Builtin(_, op, _) => not safe_builtin_waits(op),
+    _ => true,
+}
+
+safe_quiet_list :: fn(insts: []const lir.Inst) -> bool needs Alloc {
+    for k in 0..insts.len {
+        if not safe_quiet(&insts[k]) { return false }
+    }
+    true
+}
+
+/// Whether a builtin frees memory, calls something or waits (for another thread, too).
+safe_builtin_waits :: fn(op: tir.Builtin) -> bool => match op {
+    .Sys(_) => .Asm(_) => .AtomicLoad => .AtomicStore => .AtomicSwap => .AtomicCas => .AtomicRmw(_) => .VolatileLoad => .VolatileStore => .HeapAlloc => .HeapFree => .HeapPartEnd => .HeapPartsEnd => .Fiber => true,
+    _ => false,
+}
+
+/// The end of the stretch that starts at instruction `a` of `insts`; `a` if none does.
+lc_views_end :: fn(c: ^LirC, insts: []const lir.Inst, a: usize, b: usize) -> usize needs Alloc {
+    fg := c.fg;
+    if not fg.g.opts.safe or fg.views is not null or fg.split_runs { return a }
+    e := a;
+    while e < b and safe_quiet(&insts[e]) { e += 1 }
+    e
+}
+
+/// Starts a stretch that may use views; `views_end` ends it, given the result.
+views_begin :: fn(fg: ^FnGen) -> List(u8) needs Alloc {
+    outer := fg.out;
+    fg.out = list(u8);
+    fg.views = new(SafeViews(id: fg.fresh(), keys: list(string)));
+    outer
+}
+
+views_end :: fn(fg: ^FnGen, outer: List(u8)) needs Alloc {
+    inner := fg.out;
+    views := fg.views?;
+    fg.views = null;
+    fg.out = outer;
+    if views.keys.len > 0 {
+        decls := list(u8);
+        for k in 0..views.keys.len { decls.write("{}gm_vw{}_{} = {{0}}", if k is 0 => "" else ", ", views.id, k) }
+        fg.temp_bytes += u64(views.keys.len) * 40;
+        fg.linef("gm_safe_view {};", decls.items)
+    }
+    fg.out.extend(inner.items)
+}
+
+/// The address of the view for the object that the place `key` of the source points to; null
+/// outside of a stretch with views.
+safe_view :: fn(fg: ^FnGen, key: string) -> ?string needs Alloc {
+    views := fg.views or return null;
+    if key.len is 0 { return null }
+    at := views.keys.items.index_of(key) or {
+        if views.keys.len < MAX_VIEWS { views.keys.push(key) }
+        views.keys.len - 1
+    };
+    str.format("&gm_vw{}_{}", views.id, at)
+}
+
+/// The start of the C call that makes access `op` (`load_ptr`, `store_bytes`, …) to the object
+/// `key`: through its view if there is one.
+safe_call :: fn(fg: ^FnGen, op: string, key: ViewKey) -> string needs Alloc {
+    v := fg.safe_view(key.name) or return str.format("gm_safe_{}(", op);
+    str.format("gm_safe_view_{}({}, {}, {}, ", op, v, key.base, key.size)
+}
+
+/// Forgets what the views hold: a local ended, so a pointer to it is dead from here on.
+safe_views_forget :: fn(fg: ^FnGen) needs Alloc {
+    views := fg.views or return;
+    for k in 0..views.keys.len { fg.linef("GM_SAFE_FORGET(gm_vw{}_{});", views.id, k) }
+}
+
+/// Where the value of temporary `t` comes from, which `lc_safe_place` turns into the name of
+/// the object it points to.
+lc_origin :: fn(c: ^const LirC, t: u32) -> string needs Alloc => if c.origins[t].len > 0 => c.origins[t] else str.format("t{}", t)
+
+/// The name of the object that the pointer in temporary `t` points to.
+lc_target_key :: fn(c: ^const LirC, t: u32) -> string needs Alloc {
+    o := c.lc_origin(t);
+    if o.starts_with("@") => o[1..] else str.format("{}^", o)
+}
+
+/// The name of place `p`: its base, and the way from there without the indexes.
+lc_place_key :: fn(c: ^const LirC, p: ^const lir.Place) -> string needs Alloc {
+    k := list(u8);
+    match p.base {
+        .Local(l) => k.write("l{}", l),
+        .Upvar(levels, l) => k.write("u{}.{}", levels, l),
+        .Global(decl) => k.write("g{}", decl),
+        .Const(name, _, _) => k.write("c{}", name),
+        .Deref(t) => k.write("{}", c.lc_target_key(t)),
+    }
+    for x in p.proj {
+        match x {
+            .Field(_, off) => .Payload(off, _) => if off is not 0 { k.write(".{}", off) }
+            .Elem(_, _) => .Step(_, _) => k.write("[]"),
+            .Deref => k.write("^"),
+        }
+    }
+    k.items
+}
+
+/// Remembers where the value that instruction `i` computes comes from, if that is a pointer
+/// taken or passed on from another.
+lc_set_origin :: fn(c: ^LirC, i: ^const lir.Inst) needs sema.Load {
+    match i.op {
+        .Move(d, .Temp(t)) => .Coerce(d, _, .Temp(t)) => .Bin(d, _, .Temp(t), _) => .MakeSlice(d, .Temp(t), _, _, _, _) => { c.origins[d] = c.lc_origin(t) }
+        .Builtin(dst, _, args) => {
+            d := dst or return;
+            if args.len is 0 { return }
+            .Temp(t) = args[0] else return;
+            if c.fg.g.ty.repr(c.f.temps[d]) is .Ptr { c.origins[d] = c.lc_origin(t) }
+        }
+        _ => {}
+    }
+}

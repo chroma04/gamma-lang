@@ -36,9 +36,17 @@ Versions and what each kind of change means are described in
   runtime check every access of Gamma code themselves, so any GCC or Clang makes a Safe
   build, for every target (also with `--target=<triple>`, freestanding and WASI), and
   ordinary C libraries link into it. Memory errors report their place in the Gamma source.
-  What changes for programs that used Safe builds: C code is no longer checked, and memory
-  that C owns has no bounds or lifetime; a fiber runs on memory of the runtime's rather than
-  on the buffer it is given.
+  What changes for programs that used Safe builds: C code is no longer checked (but C
+  libraries built with AddressSanitizer link into a Safe build, and it checks them), and a
+  fiber runs on memory of the runtime's rather than on the buffer it is given.
+- **Blocks that C allocates have bounds and a lifetime in Safe builds** on Linux with glibc:
+  a pointer that a C library returns traps past the end of its block and after the library
+  has freed it. Other memory of C's, and all of it on other systems, has neither.
+- **Safe builds are faster.** Repeated accesses to one object look up its bounds once
+  (`spectral-norm` takes 1.8 times a Checked build instead of 2.7), and arenas give each
+  allocation bounds within their own blocks instead of a block each (`binary-trees`: about 17
+  times instead of 60). A pointer to an unnamed temporary made in a loop traps after the
+  iteration, no longer only after the function.
 - **A pattern that can fail is matched with `=`, not `:=`** (breaking): `if v? = x`,
   `while .Some(t) = next()`, `v? = x else return` and `.Circle(r) = s else return null`
   (§4.5, §8.2). The names were never variables and never took a type annotation, as `:=`

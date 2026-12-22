@@ -93,7 +93,11 @@ Current operational traps only. Delete entries once fixed or obsolete.
   must be no poll, system or foreign call (reclamation, top of `rt_safe.c`); a system call
   that may wait goes between `gm_safe_sys_begin/end`. A pointer from C one past the end of an
   object is ambiguous (Clang packs `.rodata` strings back to back): prefer the object it is
-  inside. Locals named `<...>` in the LIR are temporaries and must not end with their block.
+  inside. Locals named `<...>` in the LIR are temporaries: they end with the innermost loop iteration,
+  never with their block. Views (`cgen/safe_views.gm`) must be forgotten wherever memory may be
+  reclaimed: a new op that calls, waits or polls goes in `safe_builtin_waits`/`safe_quiet`.
+  Runtime code calls libc's allocator as `GM_LIBC(malloc)`, never `malloc` (the C heap map
+  would record it).
   In `TyKind.Ptr/ManyPtr/Slice`, the bool field is `is_const` (not `mut`). `@asm` rejects
   pointer operands. Test with `etc` too: `GAMMA_TEST_FLAGS=--mode=safe etc/tools/test.sh`.
 - **Windows:** cannot rename over an open executable/object (content-keyed caches use

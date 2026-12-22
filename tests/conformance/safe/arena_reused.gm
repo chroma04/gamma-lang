@@ -1,0 +1,44 @@
+//! mode: safe
+//! exit: 134
+// An arena hands the same memory out again after `free` of its last allocation and after
+// `reset`: the new allocations are other objects, and pointers into the old ones trap (§18.7).
+arena :: import "std/arena"
+
+Node :: struct { next: ?^Node, value: i64 }
+
+chain :: fn(n: i64) -> ^Node needs Alloc {
+    head := new(Node(next: null, value: 0));
+    for i in 1..n { head = new(Node(next: head, value: i)) }
+    head
+}
+
+sum :: fn(n: ^const Node) -> i64 {
+    s: i64 = 0;
+    at: ?^const Node = n;
+    while p? = at {
+        s += p.value;
+        at = p.next
+    }
+    s
+}
+
+main :: fn() needs Out + Alloc {
+    ar := arena.new();
+    defer ar.deinit();
+    with &ar {
+        for round in 1..=3 {
+            print("{}\n", sum(chain(round * 100)));
+            ar.reset()
+        }
+        for _ in 0..1000 {
+            scratch := make(u8, 100);
+            scratch.fill(1);
+            free(scratch)
+        }
+        old := chain(1);
+        ar.reset();
+        fresh := chain(1);
+        print("{}\n", fresh.value);
+        print("stale {}\n", old.value)
+    }
+}

@@ -177,7 +177,9 @@ coerced_args :: fn(cx: ^FnCx, tys: []const Ty, args: []const ast.Arg) -> ?[]Expr
 }
 
 /// The heap primitives behind the core library's allocator (`@alloc_tag`, `@alloc_check`,
-/// `@heap_alloc`, `@heap_free`, `@heap_remap`).
+/// `@heap_alloc`, `@heap_free`, `@heap_remap`), and those for the pieces of a block, which are
+/// objects of their own in Safe builds (§18.7): `@heap_part(p, size)` makes the `size` bytes
+/// at `p` one, `@heap_part_end(p)` ends it, and `@heap_parts_end(block)` ends all in a block.
 heap_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys;
     usize_ty := tys.usize_ty();
@@ -205,6 +207,17 @@ heap_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sourc
             params = l.items;
             op = .HeapRemap;
             ty = tys.optional(bytes)
+        }
+        "heap_part" => {
+            params = tys2(bytes, usize_ty);
+            op = .HeapPart;
+            ty = bytes
+        }
+        "heap_part_end" => "heap_parts_end" => {
+            l := list(Ty);
+            l.push(bytes);
+            params = l.items;
+            op = if name is "heap_part_end" => .HeapPartEnd else .HeapPartsEnd
         }
         _ => { params = tys3(bytes, usize_ty, usize_ty) }
     }

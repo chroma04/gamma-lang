@@ -527,6 +527,9 @@ pub Builtin :: enum {
     HeapAlloc,
     HeapFree,
     HeapRemap,
+    HeapPart,
+    HeapPartEnd,
+    HeapPartsEnd,
     AllocTag,
     AllocCheck,
     /// `@copy_elems(dst, src)` in the core library: copies the elements of the slice `src`

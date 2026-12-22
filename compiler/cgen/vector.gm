@@ -559,11 +559,11 @@ vec_load_store :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys:
         }
         if not is_load {
             pv := fg.addr_of(vt, vals[0]);
-            fg.linef("gm_safe_store_bytes({}, {}, {}, {});", sp, pv, size, loc);
+            fg.linef("{}{}, {}, {}, {});", fg.safe_call("store_bytes", whole(str.format("v{}", vals[k]))), sp, pv, size, loc);
             return fg.unit()
         }
         res := fg.tmp_uninit(vt);
-        fg.linef("gm_safe_load_bytes({}, &{}, {}, {});", sp, res, size, loc);
+        fg.linef("{}{}, &{}, {}, {});", fg.safe_call("load_bytes", whole(str.format("v{}", vals[k]))), sp, res, size, loc);
         return res
     }
     ps := fg.addr_of(tys[k], vals[k]);

@@ -30,16 +30,24 @@
 
 #ifdef GM_SAFE
 
+/* What the runtime allocates for itself comes from libc directly: with glibc, `malloc` is
+ * C's (rt_safe_heap.c). */
+#if defined(__GLIBC__) && !defined(GM_FREESTANDING) && !defined(GM_ASAN) && UINTPTR_MAX > UINT32_MAX
+#define GM_SAFE_C_HEAP 1
+void *__libc_malloc(size_t);
+void *__libc_calloc(size_t, size_t);
+void *__libc_realloc(void *, size_t);
+void __libc_free(void *);
+#define GM_LIBC(f) __libc_##f
+#else
+#define GM_LIBC(f) f
+#endif
+
 #ifdef GM_FREESTANDING
 GM_API gm_cap gm_safe_table[GM_SAFE_CAPS];
-static uint32_t gm_safe_free_buf[GM_SAFE_CAPS];
-static size_t gm_safe_free_len;
 #else
 GM_API gm_cap *gm_safe_chunks[GM_CAP_MAX_CHUNKS];
 static uint32_t gm_safe_nchunks;
-/* Recycled slot indices (guarded by gm_rt_lock). */
-static uint32_t *gm_safe_free_buf;
-static size_t gm_safe_free_len, gm_safe_free_cap;
 #endif
 /* The next index never used (guarded by gm_rt_lock); 0 is never one, 1 is C's memory. */
 static uint32_t gm_safe_next_idx;
@@ -177,12 +185,12 @@ static void gm_safe_aux_free(uint64_t *aux) { if (aux != NULL) aux[-1] &= ~(uint
 static uint64_t *gm_safe_aux_new(size_t words) {
     /* Small blocks come faster from malloc than from calloc, which skips glibc's
      * per-thread cache. */
-    uint64_t *a = words <= 64 ? (uint64_t *)malloc(words * sizeof(uint64_t)) : (uint64_t *)calloc(words, sizeof(uint64_t));
+    uint64_t *a = words <= 64 ? (uint64_t *)GM_LIBC(malloc)(words * sizeof(uint64_t)) : (uint64_t *)GM_LIBC(calloc)(words, sizeof(uint64_t));
     if (a == NULL) gm_trap("out of memory allocating capability shadow", NULL, 0, 0);
     if (words <= 64) memset(a, 0, words * sizeof(uint64_t));
     return a;
 }
-static void gm_safe_aux_free(uint64_t *aux) { free(aux); }
+static void gm_safe_aux_free(uint64_t *aux) { GM_LIBC(free)(aux); }
 #endif
 
 #ifndef GM_FREESTANDING
@@ -203,6 +211,17 @@ GM_API uint64_t *gm_safe_alloc_aux(gm_cap *c) {
         return __atomic_compare_exchange_n(&c->aux, &exp, room, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE) ? room : exp;
     }
 #endif
+#ifndef GM_FREESTANDING
+    if ((c->gen_flags & GM_CAP_PART) != 0) {
+        /* The shadow of a piece is a piece of the shadow. */
+        gm_cap *whole = gm_safe_slot((uint32_t)(c->extra >> 32));
+        uint64_t *all = GM_SAFE_LOAD(&whole->aux, __ATOMIC_ACQUIRE);
+        if (all == NULL) all = gm_safe_alloc_aux(whole);
+        uint64_t *part = all + (c->lo - whole->lo) / sizeof(uintptr_t);
+        GM_SAFE_STORE(&c->aux, part, __ATOMIC_RELEASE);
+        return part;
+    }
+#endif
     uint64_t *na = gm_safe_aux_new(words != 0 ? words : 1);
     if (__atomic_compare_exchange_n(&c->aux, &exp, na, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return na;
     gm_safe_aux_free(na);
@@ -211,20 +230,18 @@ GM_API uint64_t *gm_safe_alloc_aux(gm_cap *c) {
 
 /* ---- the capability table ------------------------------------------------------------- */
 
-/* Under gm_rt_lock. */
-static void gm_safe_free_push_locked(uint32_t idx) {
-    gm_cap *c = gm_safe_slot(idx);
-    if (c->gen_flags >> GM_CAP_IDX_BITS >= GM_CAP_MAX_GEN) return; /* retired: its handles never come back */
-#ifndef GM_FREESTANDING
-    if (gm_safe_free_len == gm_safe_free_cap) {
-        size_t ncap = gm_safe_free_cap ? gm_safe_free_cap * 2 : 256;
-        uint32_t *nb = (uint32_t *)realloc(gm_safe_free_buf, ncap * sizeof(uint32_t));
-        if (nb == NULL) return; /* leak slot index rather than failing during free */
-        gm_safe_free_buf = nb;
-        gm_safe_free_cap = ncap;
-    }
-#endif
-    gm_safe_free_buf[gm_safe_free_len++] = idx;
+/* The free records are in lists (gm_safe_idxs) through `extra`, by index. */
+static inline void gm_safe_push_idx(gm_safe_idxs *l, uint32_t idx) {
+    gm_safe_slot(idx)->extra = l->first;
+    l->first = idx;
+    l->n++;
+}
+
+static inline uint32_t gm_safe_pop_idx(gm_safe_idxs *l) {
+    uint32_t idx = l->first;
+    l->first = (uint32_t)gm_safe_slot(idx)->extra;
+    l->n--;
+    return idx;
 }
 
 /* Under gm_rt_lock: an index never used, or 0 if the table is full or memory runs out. */
@@ -238,7 +255,7 @@ static uint32_t gm_safe_fresh_idx_locked(void) {
     uint32_t chunk = gm_safe_next_idx >> GM_CAP_CHUNK_BITS;
     if (chunk >= GM_CAP_MAX_CHUNKS) return 0;
     if (chunk >= gm_safe_nchunks) {
-        gm_cap *ch = (gm_cap *)calloc(GM_CAP_CHUNK_SIZE, sizeof(gm_cap));
+        gm_cap *ch = (gm_cap *)GM_LIBC(calloc)(GM_CAP_CHUNK_SIZE, sizeof(gm_cap));
         if (ch == NULL) return 0;
         GM_SAFE_STORE(&gm_safe_chunks[chunk], ch, __ATOMIC_RELEASE);
         gm_safe_nchunks = chunk + 1;
@@ -263,39 +280,78 @@ static _Noreturn void gm_safe_table_full(void) {
 }
 
 #ifdef GM_SAFE_THREADS
-/* Each thread keeps some indices for itself, so that most capabilities take no lock. */
-static uint32_t gm_safe_alloc_idx(void) {
-    gm_safe_thread *me = &gm_safe_me;
-    if (__builtin_expect(me->nfree == 0, 0)) {
-        gm_rt_acquire();
-        while (me->nfree < GM_SAFE_IDX_CACHE / 2) {
-            uint32_t idx = gm_safe_free_len > 0 ? gm_safe_free_buf[--gm_safe_free_len] : gm_safe_fresh_idx_locked();
-            if (idx == 0) break;
-            me->free[me->nfree++] = idx;
-        }
-        gm_rt_release();
-        if (me->nfree == 0) gm_safe_table_full();
-    }
-    return me->free[--me->nfree];
+/* Each thread keeps two lists for itself, so that most capabilities take no lock. The others
+ * are here (under gm_rt_lock), a list of lists: the first record of each has the first index
+ * of the next list in `lo` and its own length in `orig_size`. */
+static uint32_t gm_safe_free_lists;
+#define GM_SAFE_IDX_LIST 512            /* the length of a full list */
+#define GM_SAFE_IDX_FRESH 64            /* how many unused indices a thread takes at a time */
+
+/* Under gm_rt_lock. */
+static void gm_safe_give_idxs(gm_safe_idxs *l) {
+    if (l->n == 0) return;
+    gm_cap *c = gm_safe_slot(l->first);
+    c->lo = gm_safe_free_lists;
+    c->orig_size = l->n;
+    gm_safe_free_lists = l->first;
+    *l = (gm_safe_idxs){0, 0};
 }
 
-static void gm_safe_free_idx(uint32_t idx) {
-    gm_safe_thread *me = &gm_safe_me;
-    if (gm_safe_slot(idx)->gen_flags >> GM_CAP_IDX_BITS >= GM_CAP_MAX_GEN) return;
-    if (__builtin_expect(me->nfree == GM_SAFE_IDX_CACHE, 0)) {
-        gm_rt_acquire();
-        while (me->nfree > GM_SAFE_IDX_CACHE / 2) gm_safe_free_push_locked(me->free[--me->nfree]);
-        gm_rt_release();
+static __attribute__((noinline)) void gm_safe_more_idxs(gm_safe_thread *me) {
+    if (me->spare.n != 0) {
+        me->free = me->spare;
+        me->spare = (gm_safe_idxs){0, 0};
+        return;
     }
-    me->free[me->nfree++] = idx;
+    gm_rt_acquire();
+    if (gm_safe_free_lists != 0) {
+        gm_cap *c = gm_safe_slot(gm_safe_free_lists);
+        me->free = (gm_safe_idxs){gm_safe_free_lists, (uint32_t)c->orig_size};
+        gm_safe_free_lists = (uint32_t)c->lo;
+    } else {
+        for (int i = 0; i < GM_SAFE_IDX_FRESH; i++) {
+            uint32_t idx = gm_safe_fresh_idx_locked();
+            if (idx == 0) break;
+            gm_safe_push_idx(&me->free, idx);
+        }
+    }
+    gm_rt_release();
+    if (me->free.n == 0) gm_safe_table_full();
+}
+
+static inline uint32_t gm_safe_alloc_idx(void) {
+    gm_safe_thread *me = &gm_safe_me;
+    if (__builtin_expect(me->free.n == 0, 0)) gm_safe_more_idxs(me);
+    return gm_safe_pop_idx(&me->free);
+}
+
+static inline void gm_safe_free_idx(uint32_t idx) {
+    gm_safe_thread *me = &gm_safe_me;
+    /* At the last generation the record is retired: its handles never come back. */
+    if (gm_safe_slot(idx)->gen_flags >> GM_CAP_IDX_BITS >= GM_CAP_MAX_GEN) return;
+    if (__builtin_expect(me->free.n == GM_SAFE_IDX_LIST, 0)) {
+        if (me->spare.n != 0) {
+            gm_rt_acquire();
+            gm_safe_give_idxs(&me->spare);
+            gm_rt_release();
+        }
+        me->spare = me->free;
+        me->free = (gm_safe_idxs){0, 0};
+    }
+    gm_safe_push_idx(&me->free, idx);
 }
 #else
+static gm_safe_idxs gm_safe_free;
 static uint32_t gm_safe_alloc_idx(void) {
-    uint32_t idx = gm_safe_free_len > 0 ? gm_safe_free_buf[--gm_safe_free_len] : gm_safe_fresh_idx_locked();
+    if (gm_safe_free.n != 0) return gm_safe_pop_idx(&gm_safe_free);
+    uint32_t idx = gm_safe_fresh_idx_locked();
     if (idx == 0) gm_safe_table_full();
     return idx;
 }
-static void gm_safe_free_idx(uint32_t idx) { gm_safe_free_push_locked(idx); }
+static void gm_safe_free_idx(uint32_t idx) {
+    if (gm_safe_slot(idx)->gen_flags >> GM_CAP_IDX_BITS >= GM_CAP_MAX_GEN) return;
+    gm_safe_push_idx(&gm_safe_free, idx);
+}
 #endif
 
 GM_API uint64_t gm_safe_cap_new(uintptr_t lo, size_t size, uint32_t flags, uint64_t extra) {
@@ -308,9 +364,13 @@ GM_API uint64_t gm_safe_cap_new(uintptr_t lo, size_t size, uint32_t flags, uint6
     c->w_size = (flags & (GM_CAP_FUNC | GM_CAP_READONLY)) ? 0 : size;
     c->aux = NULL;
     c->extra = extra;
-    c->uses = 0;
+    c->entry = 0;
+    c->uses = c->parts = 0;
     uint64_t gf = (gen << GM_CAP_IDX_BITS) | ((uint64_t)(flags | GM_CAP_LIVE) & GM_CAP_IDX_MASK);
     GM_SAFE_STORE(&c->gen_flags, gf, __ATOMIC_RELEASE);
+    /* A thread that finds the handle in memory, even in a race, finds the record as it is
+     * here: it can only get to the record through the handle. */
+    __atomic_thread_fence(__ATOMIC_RELEASE);
     return (gen << GM_CAP_IDX_BITS) | (uint64_t)idx;
 }
 
@@ -351,14 +411,9 @@ static uint32_t *gm_safe_xfind(uintptr_t lo) {
     return at;
 }
 
-/* Remembers the live object `h` as one whose address C has, to give a pointer that comes back
- * from C its capability. */
-GM_API void gm_safe_expose(uint64_t h) {
-    gm_cap *c = gm_safe_live(h);
-    if (c == NULL || (GM_SAFE_LOAD(&c->gen_flags, __ATOMIC_RELAXED) & (GM_CAP_EXPOSED | GM_CAP_FOREIGN)) != 0) return;
-    uintptr_t lo = c->lo;
-    size_t size = (c->gen_flags & GM_CAP_FUNC) != 0 ? 1 : c->orig_size;
-    gm_rt_acquire();
+/* Under gm_rt_lock: the object `h` has the `size` bytes at `lo`; false without room for it,
+ * and then it is taken for memory of C if C returns it. */
+static bool gm_safe_expose_locked(uintptr_t lo, size_t size, uint64_t h) {
     uint32_t *at = gm_safe_xfind(lo);
     uint32_t i = *at;
     if (i == 0) {
@@ -369,17 +424,15 @@ GM_API void gm_safe_expose(uint64_t h) {
 #ifndef GM_FREESTANDING
             if (gm_safe_xs_len >= gm_safe_xs_cap) {
                 uint32_t ncap = gm_safe_xs_cap != 0 ? gm_safe_xs_cap * 2 : 64;
-                gm_safe_xnode *nx = (gm_safe_xnode *)realloc(gm_safe_xs, ncap * sizeof *nx);
+                gm_safe_xnode *nx = (gm_safe_xnode *)GM_LIBC(realloc)(gm_safe_xs, ncap * sizeof *nx);
                 if (nx != NULL) {
                     gm_safe_xs = nx;
                     gm_safe_xs_cap = ncap;
                 }
             }
 #endif
-            /* Without room, the object is taken for memory of C if C returns it. */
             if (gm_safe_xs_len >= gm_safe_xs_cap) {
-                gm_rt_release();
-                return;
+                return false;
             }
             i = gm_safe_xs_len++;
         }
@@ -398,8 +451,18 @@ GM_API void gm_safe_expose(uint64_t h) {
     }
     gm_safe_xs[i].size = size;
     gm_safe_xs[i].h = h;
+    return true;
+}
+
+/* Remembers the live object `h` as one whose address C has, to give a pointer that comes back
+ * from C its capability. */
+GM_API void gm_safe_expose(uint64_t h) {
+    gm_cap *c = gm_safe_live(h);
+    if (c == NULL || (GM_SAFE_LOAD(&c->gen_flags, __ATOMIC_RELAXED) & (GM_CAP_EXPOSED | GM_CAP_FOREIGN)) != 0) return;
+    gm_rt_acquire();
+    bool ok = gm_safe_expose_locked(c->lo, (c->gen_flags & GM_CAP_FUNC) != 0 ? 1 : c->orig_size, h);
     gm_rt_release();
-    GM_SAFE_OR(&c->gen_flags, (uint64_t)GM_CAP_EXPOSED, __ATOMIC_ACQ_REL);
+    if (ok) GM_SAFE_OR(&c->gen_flags, (uint64_t)GM_CAP_EXPOSED, __ATOMIC_ACQ_REL);
 }
 
 /* The object `h`, at `lo`, is no more. */
@@ -449,7 +512,7 @@ static uint64_t gm_safe_exposed_at(uintptr_t a) {
 /* Frees what a freed capability no longer needs. */
 static void gm_safe_release(uint32_t idx, void *payload, uint64_t *aux) {
 #ifndef GM_FREESTANDING
-    free(payload);
+    GM_LIBC(free)(payload);
 #else
     (void)payload;
 #endif
@@ -465,6 +528,8 @@ static uint64_t gm_safe_epoch = 1;
 static gm_safe_thread *gm_safe_threads;     /* guarded by gm_rt_lock */
 static int gm_safe_threaded;                /* a second thread has run Gamma code */
 
+typedef struct { uint32_t idx; void *payload; uint64_t *aux; } gm_safe_retired;
+#define GM_SAFE_BATCH 512
 struct gm_safe_batch { gm_safe_batch *next; uint64_t epoch; size_t n, bytes; gm_safe_retired items[GM_SAFE_BATCH]; };
 
 /* Freed memory without a thread to wait for it: what a system or foreign call still used
@@ -532,7 +597,7 @@ static void gm_safe_batch_free(gm_safe_batch *b) {
         else gm_safe_release(r.idx, r.payload, r.aux);
     }
     if (kept == 0) {
-        free(b);
+        GM_LIBC(free)(b);
         return;
     }
     b->n = kept;
@@ -578,26 +643,12 @@ static void gm_safe_reclaim(gm_safe_thread *me) {
     gm_safe_adopt_orphans(oldest);
 }
 
-/* Makes a batch of what this thread has freed since the last one. */
+/* What this thread has freed since the last batch waits for the others from now on. */
 static void gm_safe_seal(gm_safe_thread *me) {
-    if (me->nretired == 0) return;
-    gm_safe_batch *b = (gm_safe_batch *)malloc(sizeof *b);
-    if (b == NULL) {
-        gm_safe_synchronize();
-        size_t n = me->nretired;
-        me->nretired = me->retired_bytes = 0;
-        for (size_t i = 0; i < n; i++) {
-            gm_safe_retired r = me->retired[i];
-            /* (Memory in use by a call is lost, for want of memory to remember it.) */
-            if (GM_SAFE_LOAD(&gm_safe_slot(r.idx)->uses, __ATOMIC_ACQUIRE) == 0) gm_safe_release(r.idx, r.payload, r.aux);
-        }
-        return;
-    }
-    memcpy(b->items, me->retired, me->nretired * sizeof(gm_safe_retired));
-    b->n = me->nretired;
-    b->bytes = me->retired_bytes;
+    gm_safe_batch *b = me->open;
+    if (b == NULL) return;
+    me->open = NULL;
     b->next = NULL;
-    me->nretired = me->retired_bytes = 0;
     b->epoch = __atomic_add_fetch(&gm_safe_epoch, 1, __ATOMIC_SEQ_CST);
     GM_SAFE_STORE(&gm_safe_waiting, 1, __ATOMIC_RELAXED);
     if (me->batches_end != NULL) me->batches_end->next = b;
@@ -612,6 +663,23 @@ static void gm_safe_seal(gm_safe_thread *me) {
     }
 }
 
+/* As gm_safe_retire, in a thread of C that runs no Gamma code and has freed memory which some
+ * has seen: the threads that do see to it. */
+static __attribute__((noinline)) void gm_safe_orphan(uint32_t idx, void *payload, uint64_t *aux, size_t bytes) {
+    gm_safe_batch *b = (gm_safe_batch *)GM_LIBC(malloc)(offsetof(gm_safe_batch, items) + sizeof(gm_safe_retired));
+    if (b == NULL) return;
+    b->items[0] = (gm_safe_retired){idx, payload, aux};
+    b->n = 1;
+    b->bytes = bytes;
+    uint64_t epoch = b->epoch = __atomic_add_fetch(&gm_safe_epoch, 1, __ATOMIC_SEQ_CST);
+    GM_SAFE_STORE(&gm_safe_waiting, 1, __ATOMIC_RELAXED);
+    gm_rt_acquire();
+    b->next = gm_safe_orphans;
+    gm_safe_orphans = b;
+    gm_rt_release();
+    if (epoch % 64 == 0) gm_safe_adopt_orphans(gm_safe_oldest(NULL));
+}
+
 /* The freed capability `idx` and its memory, to be reused once nothing uses them. */
 static void gm_safe_retire(uint32_t idx, void *payload, uint64_t *aux, size_t bytes) {
     gm_safe_thread *me = &gm_safe_me;
@@ -619,9 +687,25 @@ static void gm_safe_retire(uint32_t idx, void *payload, uint64_t *aux, size_t by
         gm_safe_release(idx, payload, aux);
         return;
     }
-    me->retired[me->nretired++] = (gm_safe_retired){idx, payload, aux, bytes};
-    me->retired_bytes += bytes;
-    if (me->nretired == GM_SAFE_BATCH || me->retired_bytes > ((size_t)1 << 20)) gm_safe_seal(me);
+    if (!me->registered) {
+        gm_safe_orphan(idx, payload, aux, bytes);
+        return;
+    }
+    gm_safe_batch *b = me->open;
+    if (b == NULL) {
+        b = (gm_safe_batch *)GM_LIBC(malloc)(sizeof *b);
+        if (b == NULL) {
+            gm_safe_synchronize();
+            /* (Memory in use by a call is lost, for want of memory to remember it.) */
+            if (GM_SAFE_LOAD(&gm_safe_slot(idx)->uses, __ATOMIC_ACQUIRE) == 0) gm_safe_release(idx, payload, aux);
+            return;
+        }
+        b->n = b->bytes = 0;
+        me->open = b;
+    }
+    b->items[b->n++] = (gm_safe_retired){idx, payload, aux};
+    b->bytes += bytes;
+    if (b->n == GM_SAFE_BATCH || b->bytes > ((size_t)1 << 20)) gm_safe_seal(me);
 }
 
 static void gm_safe_register(gm_safe_thread *me) {
@@ -648,7 +732,8 @@ static void gm_safe_unregister(gm_safe_thread *me) {
     }
     me->batches = me->batches_end = NULL;
     me->nbatches = me->batch_bytes = 0;
-    while (me->nfree > 0) gm_safe_free_push_locked(me->free[--me->nfree]);
+    gm_safe_give_idxs(&me->free);
+    gm_safe_give_idxs(&me->spare);
     if (me->prev != NULL) me->prev->next = me->next;
     else gm_safe_threads = me->next;
     if (me->next != NULL) me->next->prev = me->prev;
@@ -675,7 +760,8 @@ static void gm_safe_c_thread_end(void *arg) {
     (void)arg;
     gm_safe_tls_end();
     gm_rt_acquire();
-    while (gm_safe_me.nfree > 0) gm_safe_free_push_locked(gm_safe_me.free[--gm_safe_me.nfree]);
+    gm_safe_give_idxs(&gm_safe_me.free);
+    gm_safe_give_idxs(&gm_safe_me.spare);
     gm_rt_release();
 }
 
@@ -742,18 +828,24 @@ static gm_cap *gm_safe_countable(uint64_t h) {
     if (h == 0) return NULL;
     gm_cap *c = gm_safe_slot((uint32_t)(h & GM_CAP_IDX_MASK));
     uint64_t gf = GM_SAFE_LOAD(&c->gen_flags, __ATOMIC_ACQUIRE);
-    return ((gf ^ h) & GM_CAP_GEN_MASK) == 0 && (gf & (GM_CAP_STATIC | GM_CAP_FOREIGN | GM_CAP_FUNC)) == 0 ? c : NULL;
+    return ((gf ^ h) & GM_CAP_GEN_MASK) == 0 && (gf & (GM_CAP_STATIC | GM_CAP_FUNC)) == 0 && h != GM_SAFE_FOREIGN_CAP ? c : NULL;
+}
+
+/* What `c` is a piece of, or NULL. */
+static gm_cap *gm_safe_whole(gm_cap *c) {
+    return (GM_SAFE_LOAD(&c->gen_flags, __ATOMIC_RELAXED) & GM_CAP_PART) != 0 ? gm_safe_slot((uint32_t)(c->extra >> 32)) : NULL;
 }
 
 /* Keeps the memory of `h` while a call uses it. */
 static void gm_safe_pin(uint64_t h) {
-    gm_cap *c = gm_safe_countable(h);
-    if (c != NULL) __atomic_fetch_add(&c->uses, 1, __ATOMIC_SEQ_CST);
+    for (gm_cap *c = gm_safe_countable(h); c != NULL; c = gm_safe_whole(c)) __atomic_fetch_add(&c->uses, 1, __ATOMIC_SEQ_CST);
 }
 
 static void gm_safe_unpin(uint64_t h) {
-    gm_cap *c = gm_safe_countable(h);
-    if (c != NULL) __atomic_fetch_sub(&c->uses, 1, __ATOMIC_SEQ_CST);
+    for (gm_cap *c = gm_safe_countable(h), *up; c != NULL; c = up) {
+        up = gm_safe_whole(c);
+        __atomic_fetch_sub(&c->uses, 1, __ATOMIC_SEQ_CST);
+    }
 }
 
 GM_API void gm_safe_sys_begin(const gm_sptr *args, size_t nargs) {
@@ -879,7 +971,7 @@ GM_API uint64_t gm_safe_reg_tls(void *addr, size_t size) {
 #ifndef GM_FREESTANDING
     if (gm_safe_tls_caps_len == gm_safe_tls_caps_cap) {
         size_t ncap = gm_safe_tls_caps_cap ? gm_safe_tls_caps_cap * 2 : 16;
-        uint64_t *nb = (uint64_t *)realloc(gm_safe_tls_caps, ncap * sizeof(uint64_t));
+        uint64_t *nb = (uint64_t *)GM_LIBC(realloc)(gm_safe_tls_caps, ncap * sizeof(uint64_t));
         if (nb == NULL) gm_trap("out of memory", NULL, 0, 0);
         gm_safe_tls_caps = nb;
         gm_safe_tls_caps_cap = ncap;
@@ -897,7 +989,7 @@ static void gm_safe_thread_begin(void) {
 
 static void gm_safe_tls_end(void) {
     for (size_t i = 0; i < gm_safe_tls_caps_len; i++) gm_safe_cap_revoke(gm_safe_tls_caps[i]);
-    free(gm_safe_tls_caps);
+    GM_LIBC(free)(gm_safe_tls_caps);
     gm_safe_tls_caps = NULL;
     gm_safe_tls_caps_len = gm_safe_tls_caps_cap = 0;
 }
@@ -945,7 +1037,7 @@ GM_API void gm_safe_init_statics(const gm_safe_static_desc *descs, size_t n) {
         *descs[i].handle = h;
         if (descs[i].entry != NULL) {
             gm_cap *c = gm_safe_slot((uint32_t)(h & GM_CAP_IDX_MASK));
-            c->uses = (uintptr_t)descs[i].entry;
+            c->entry = (uintptr_t)descs[i].entry;
         }
     }
 }
@@ -962,6 +1054,14 @@ GM_API void gm_safe_init_aux_table(const gm_safe_aux_desc *descs, size_t n) {
     }
 }
 
+/* The whole accesses, for what a view does not hold. */
+GM_API GM_SAFE_COLD void gm_safe_slow_r(gm_sptr p, size_t len, const char *file, uint32_t line, uint32_t col) { (void)gm_safe_check_r(p, len, file, line, col); }
+GM_API GM_SAFE_COLD void gm_safe_slow_store(gm_sptr p, const void *src, size_t len, const char *file, uint32_t line, uint32_t col) {
+    gm_safe_store_bytes(p, src, len, file, line, col);
+}
+GM_API GM_SAFE_COLD gm_sptr gm_safe_slow_load_ptr(gm_sptr p, const char *file, uint32_t line, uint32_t col) { return gm_safe_load_ptr(p, file, line, col); }
+GM_API GM_SAFE_COLD void gm_safe_slow_store_ptr(gm_sptr p, gm_sptr v, const char *file, uint32_t line, uint32_t col) { gm_safe_store_ptr(p, v, file, line, col); }
+
 /* ---- checked memory transfer & strings ------------------------------------------------ */
 
 /* The capabilities of the `n` words at `p`, read from memory of C, to dst[0..n]. */
@@ -977,7 +1077,7 @@ GM_API void gm_safe_load_sb(gm_sptr src, uint8_t *dst_b, uint64_t *dst_c, size_t
     if (GM_SAFE_IN_C(c)) gm_safe_ffi_sync(c, off, size);
     memcpy(dst_b, (const void *)src.ptr, size);
     uint64_t *aux = GM_SAFE_LOAD(&c->aux, __ATOMIC_ACQUIRE);
-    if (gm_safe_is_foreign(src)) {
+    if (gm_safe_is_c(c)) {
         size_t n = size / sizeof(uintptr_t) < nwords ? size / sizeof(uintptr_t) : nwords;
         gm_safe_foreign_caps((uintptr_t)dst_b, dst_c, n);
         for (size_t k = n; k < nwords; k++) dst_c[k] = 0;
@@ -1074,7 +1174,7 @@ GM_API void gm_safe_memmove(gm_sptr dst, gm_sptr src, size_t len, bool pointers,
     size_t soff = (size_t)(src.ptr - sc->lo);
     if (GM_SAFE_IN_C(sc)) gm_safe_ffi_sync(sc, soff, len);
     memmove((void *)dst.ptr, (const void *)src.ptr, len);
-    if (pointers && gm_safe_is_foreign(src) && !gm_safe_is_foreign(dst) && (doff & (sizeof(uintptr_t) - 1)) == 0) {
+    if (pointers && gm_safe_is_c(sc) && !gm_safe_is_c(dc) && (doff & (sizeof(uintptr_t) - 1)) == 0) {
         gm_safe_foreign_caps(dst.ptr, gm_safe_ensure_aux(dc) + doff / sizeof(uintptr_t), len / sizeof(uintptr_t));
     } else {
         gm_safe_move_caps(dc, doff, sc, soff, len);
@@ -1105,7 +1205,7 @@ GM_API gm_sptr gm_safe_atomic_load_ptr(gm_sptr p, int ord, const char *file, uin
     uint64_t cap = (aux != NULL && (off & (sizeof(uintptr_t) - 1)) == 0)
                  ? GM_SAFE_LOAD(&aux[off / sizeof(uintptr_t)], __ATOMIC_SEQ_CST) : 0;
     gm_safe_ptr_unlock(p.ptr);
-    if (gm_safe_is_foreign(p)) return gm_safe_from_c((void *)v, NULL, 0);
+    if (gm_safe_is_c(c)) return gm_safe_from_c((void *)v, NULL, 0);
     return (gm_sptr){v, cap};
 }
 
@@ -1115,7 +1215,7 @@ GM_API void gm_safe_atomic_store_ptr(gm_sptr p, gm_sptr v, int ord, const char *
     size_t off = (size_t)(p.ptr - c->lo);
     uint64_t *aux = (v.cap != 0 && (off & (sizeof(uintptr_t) - 1)) == 0)
                   ? gm_safe_ensure_aux(c) : GM_SAFE_LOAD(&c->aux, __ATOMIC_ACQUIRE);
-    if (gm_safe_is_foreign(p)) gm_safe_expose(v.cap);
+    if (gm_safe_is_c(c)) gm_safe_expose(v.cap);
     if (GM_SAFE_IN_C(c)) gm_safe_ffi_sync(c, off, sizeof(uintptr_t));
     gm_safe_ptr_lock(p.ptr);
     GM_SAFE_STORE((uintptr_t *)p.ptr, v.ptr, __ATOMIC_SEQ_CST);
@@ -1136,7 +1236,7 @@ GM_API gm_sptr gm_safe_atomic_swap_ptr(gm_sptr p, gm_sptr v, int ord, const char
     size_t off = (size_t)(p.ptr - c->lo);
     uint64_t *aux = (v.cap != 0 && (off & (sizeof(uintptr_t) - 1)) == 0)
                   ? gm_safe_ensure_aux(c) : GM_SAFE_LOAD(&c->aux, __ATOMIC_ACQUIRE);
-    if (gm_safe_is_foreign(p)) gm_safe_expose(v.cap);
+    if (gm_safe_is_c(c)) gm_safe_expose(v.cap);
     if (GM_SAFE_IN_C(c)) gm_safe_ffi_sync(c, off, sizeof(uintptr_t));
     gm_safe_ptr_lock(p.ptr);
     uintptr_t old_v = GM_SAFE_LOAD((const uintptr_t *)p.ptr, __ATOMIC_SEQ_CST);
@@ -1152,7 +1252,7 @@ GM_API gm_sptr gm_safe_atomic_swap_ptr(gm_sptr p, gm_sptr v, int ord, const char
     }
     gm_safe_ptr_unlock(p.ptr);
     if (GM_SAFE_IN_C(c)) gm_safe_ffi_stored(c, off, sizeof(uintptr_t));
-    if (gm_safe_is_foreign(p)) return gm_safe_from_c((void *)old_v, NULL, 0);
+    if (gm_safe_is_c(c)) return gm_safe_from_c((void *)old_v, NULL, 0);
     return (gm_sptr){old_v, old_c};
 }
 
@@ -1164,7 +1264,7 @@ GM_API bool gm_safe_atomic_cas_ptr(gm_sptr p, gm_sptr *exp, gm_sptr des, int ok_
     size_t off = (size_t)(p.ptr - c->lo);
     uint64_t *aux = (des.cap != 0 && (off & (sizeof(uintptr_t) - 1)) == 0)
                   ? gm_safe_ensure_aux(c) : GM_SAFE_LOAD(&c->aux, __ATOMIC_ACQUIRE);
-    if (gm_safe_is_foreign(p)) gm_safe_expose(des.cap);
+    if (gm_safe_is_c(c)) gm_safe_expose(des.cap);
     if (GM_SAFE_IN_C(c)) gm_safe_ffi_sync(c, off, sizeof(uintptr_t));
     gm_safe_ptr_lock(p.ptr);
     uintptr_t cur_v = GM_SAFE_LOAD((const uintptr_t *)p.ptr, __ATOMIC_SEQ_CST);
@@ -1185,9 +1285,12 @@ GM_API bool gm_safe_atomic_cas_ptr(gm_sptr p, gm_sptr *exp, gm_sptr des, int ok_
     }
     gm_safe_ptr_unlock(p.ptr);
     if (GM_SAFE_IN_C(c)) gm_safe_ffi_stored(c, off, sizeof(uintptr_t));
-    if (!eq && gm_safe_is_foreign(p)) *exp = gm_safe_from_c((void *)cur_v, NULL, 0);
+    if (!eq && gm_safe_is_c(c)) *exp = gm_safe_from_c((void *)cur_v, NULL, 0);
     return eq;
 }
+
+/* The capability of the block that C has allocated and `a` is in (rt_safe_heap.c), or 0. */
+static uint64_t gm_safe_c_block(uintptr_t a);
 
 /* ---- foreign C boundary marshalling --------------------------------------------------- */
 
@@ -1210,7 +1313,7 @@ GM_API void *gm_safe_to_c_fn(gm_sptr p, const char *file, uint32_t line, uint32_
 /* 2 if address `a` is in the live object `h`, 1 if it is just past its end, else 0. */
 static int gm_safe_cap_contains(uint64_t h, uintptr_t a) {
     gm_cap *c = gm_safe_live(h);
-    if (c == NULL || (c->gen_flags & (GM_CAP_FUNC | GM_CAP_FOREIGN)) != 0 || a < c->lo) return 0;
+    if (c == NULL || (c->gen_flags & GM_CAP_FUNC) != 0 || h == GM_SAFE_FOREIGN_CAP || a < c->lo) return 0;
     size_t d = (size_t)(a - c->lo);
     return d < c->r_size ? 2 : d == c->r_size ? 1 : 0;
 }
@@ -1241,7 +1344,11 @@ GM_API gm_sptr gm_safe_from_c(void *raw, const gm_sptr *args, size_t nargs) {
             if (a == c->lo) return (gm_sptr){a, h};
             h = 0;
         }
-        if (end != 0 && gm_safe_cap_contains(h, a) != 2) h = end;
+        if (gm_safe_cap_contains(h, a) != 2) {
+            uint64_t b = gm_safe_c_block(a);
+            if (b != 0) h = b;
+            else if (end != 0) h = end;
+        }
     }
     return (gm_sptr){a, h != 0 ? h : GM_SAFE_FOREIGN_CAP};
 }
@@ -1289,7 +1396,7 @@ static void *gm_safe_ffi_words(gm_safe_ffi_frame *f, size_t words) {
 #ifdef GM_FREESTANDING
     return gm_safe_aux_new(words);
 #else
-    void *p = words <= SIZE_MAX / sizeof(uint64_t) ? malloc(words * sizeof(uint64_t)) : NULL;
+    void *p = words <= SIZE_MAX / sizeof(uint64_t) ? GM_LIBC(malloc)(words * sizeof(uint64_t)) : NULL;
     if (p == NULL) gm_trap("out of memory for a foreign call", NULL, 0, 0);
     return p;
 #endif
@@ -1491,7 +1598,7 @@ GM_API void gm_safe_refresh_out_ptr(gm_sptr out_p, const gm_sptr *args, size_t n
         return;
     }
     gm_sptr sp = gm_safe_from_c((void *)raw, args, nargs);
-    if (gm_safe_is_foreign(out_p)) return;
+    if (gm_safe_is_c(c)) return;
     if (sp.cap != 0) {
         uint64_t *aux = gm_safe_ensure_aux(c);
         GM_SAFE_STORE(&aux[off / sizeof(uintptr_t)], sp.cap, __ATOMIC_RELAXED);
@@ -1530,16 +1637,97 @@ GM_API gm_sptr gm_safe_heap_alloc(size_t size, size_t align) {
         /* malloc's own alignment will do. */
         bool room = size >= sizeof(uintptr_t) && size <= GM_SAFE_ROOM_MAX && align >= sizeof(uintptr_t);
         size_t at = gm_safe_room_offset(size), words = room ? gm_safe_aux_words(size) : 0;
-        uint8_t *block = (uint8_t *)malloc(room ? at + words * sizeof(uint64_t) : size > 0 ? size : 1);
+        uint8_t *block = (uint8_t *)GM_LIBC(malloc)(room ? at + words * sizeof(uint64_t) : size > 0 ? size : 1);
         if (block == NULL) return (gm_sptr){0, 0};
         if (room) memset(block + at, 0, words * sizeof(uint64_t));
         return (gm_sptr){(uintptr_t)block, gm_safe_cap_new((uintptr_t)block, size, GM_CAP_HEAP | (room ? GM_CAP_ROOM : 0), (uint64_t)(uintptr_t)block)};
     }
-    uint8_t *raw = (uint8_t *)malloc((size > 0 ? size : 1) + align + sizeof(void *));
+    uint8_t *raw = (uint8_t *)GM_LIBC(malloc)((size > 0 ? size : 1) + align + sizeof(void *));
     if (raw == NULL) return (gm_sptr){0, 0};
     uintptr_t a = ((uintptr_t)raw + sizeof(void *) + (align - 1)) & ~(uintptr_t)(align - 1);
     uint64_t h = gm_safe_cap_new(a, size, GM_CAP_HEAP, (uint64_t)(uintptr_t)raw);
     return (gm_sptr){a, h};
+}
+
+/* ---- pieces of a block ----
+ * An allocator that cuts one block into many objects gives each a capability of its own, with
+ * its own bounds and lifetime. The pieces of a block are in a list, and end with it at the
+ * latest. A piece's memory may be handed out again as soon as the piece ends, without waiting
+ * for other threads: it stays part of the block, so an access that is late by a race cannot
+ * leave the memory of the allocator. */
+#define GM_SAFE_NO_PARTS 0xffffffffu    /* the block has ended: it gets no more pieces */
+#define GM_SAFE_PART_NEXT(c) ((uint32_t)(c)->extra)
+
+static void gm_safe_end_parts(gm_cap *whole, uint32_t then);
+
+/* Ends the piece `idx` (and its pieces); false if it had ended. */
+static bool gm_safe_end_part(gm_cap *c, uint32_t idx) {
+    uint64_t gf = GM_SAFE_LOAD(&c->gen_flags, __ATOMIC_ACQUIRE);
+    while ((gf & GM_CAP_FREED) == 0 && !GM_SAFE_CAS(&c->gen_flags, &gf, (gf & ~(uint64_t)GM_CAP_LIVE) | (uint64_t)GM_CAP_FREED)) {}
+    if ((gf & GM_CAP_FREED) != 0) return false;
+    GM_SAFE_STORE(&c->r_size, 0, __ATOMIC_RELEASE);
+    GM_SAFE_STORE(&c->w_size, 0, __ATOMIC_RELEASE);
+    if ((gf & GM_CAP_EXPOSED) != 0) gm_safe_unexpose((gf & GM_CAP_GEN_MASK) | idx, c->lo);
+    gm_safe_end_parts(c, GM_SAFE_NO_PARTS);
+    return true;
+}
+
+/* Ends the pieces of `whole`, whose list is `then` from here on. */
+static void gm_safe_end_parts(gm_cap *whole, uint32_t then) {
+    uint32_t i = __atomic_exchange_n(&whole->parts, then, __ATOMIC_ACQ_REL);
+    while (i != 0 && i != GM_SAFE_NO_PARTS) {
+        gm_cap *c = gm_safe_slot(i);
+        uint32_t next = GM_SAFE_PART_NEXT(c);
+        (void)gm_safe_end_part(c, i);
+        gm_safe_retire(i, NULL, NULL, 0);
+        i = next;
+    }
+}
+
+/* The `size` bytes at `p`, inside a heap block, as an object of their own. (In a block of
+ * another kind, such as a buffer that is a local, they stay part of the block.) */
+GM_API gm_sptr gm_safe_heap_part(gm_sptr p, size_t size, const char *file, uint32_t line, uint32_t col) {
+    uint32_t in = (uint32_t)(p.cap & GM_CAP_IDX_MASK);
+    gm_cap *whole = gm_safe_slot(in);
+    uint64_t gf = GM_SAFE_LOAD(&whole->gen_flags, __ATOMIC_ACQUIRE);
+    if (((gf ^ p.cap) & GM_CAP_GEN_MASK) != 0 || (gf & (GM_CAP_HEAP | GM_CAP_PART)) == 0) return p;
+    size_t off = (size_t)(p.ptr - whole->lo), all = whole->w_size;
+    if (off > all || size > all - off || off % sizeof(uintptr_t) != 0) return p;
+    uint64_t h = gm_safe_cap_new(p.ptr, size, GM_CAP_PART, 0);
+    uint32_t idx = (uint32_t)(h & GM_CAP_IDX_MASK), first = GM_SAFE_LOAD(&whole->parts, __ATOMIC_RELAXED);
+    gm_cap *c = gm_safe_slot(idx);
+    uint64_t *aux = GM_SAFE_LOAD(&whole->aux, __ATOMIC_ACQUIRE);
+    if (aux != NULL) c->aux = aux + off / sizeof(uintptr_t);
+    do {
+        if (first == GM_SAFE_NO_PARTS) gm_trap("safe memory error: allocation from a freed block", file, line, col);
+        c->extra = ((uint64_t)in << 32) | first;
+    } while (!__atomic_compare_exchange_n(&whole->parts, &first, idx, 1, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED));
+    return (gm_sptr){p.ptr, h};
+}
+
+/* Ends the piece at `p`, if it is one. */
+GM_API void gm_safe_heap_part_end(gm_sptr p, const char *file, uint32_t line, uint32_t col) {
+    uint32_t idx = (uint32_t)(p.cap & GM_CAP_IDX_MASK);
+    gm_cap *c = gm_safe_slot(idx);
+    uint64_t gf = GM_SAFE_LOAD(&c->gen_flags, __ATOMIC_ACQUIRE);
+    bool ended = ((gf ^ p.cap) & GM_CAP_GEN_MASK) != 0 || (gf & GM_CAP_FREED) != 0;
+    if (!ended && (gf & GM_CAP_PART) == 0) return;
+    if (ended || !gm_safe_end_part(c, idx)) {
+        char msg[160];
+        snprintf(msg, sizeof msg, "safe memory error: double free of heap block 0x%llx", (unsigned long long)p.ptr);
+        gm_trap(msg, file, line, col);
+    }
+    /* The newest piece leaves the list at once; the others when the list ends. */
+    uint32_t next = GM_SAFE_PART_NEXT(c), at = idx;
+    if (__atomic_compare_exchange_n(&gm_safe_slot((uint32_t)(c->extra >> 32))->parts, &at, next, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) {
+        gm_safe_retire(idx, NULL, NULL, 0);
+    }
+}
+
+/* Ends all pieces of the block at `whole`. */
+GM_API void gm_safe_heap_parts_end(gm_sptr whole, const char *file, uint32_t line, uint32_t col) {
+    gm_cap *c = gm_safe_check_w(whole, 1, file, line, col);
+    if ((c->gen_flags & (GM_CAP_HEAP | GM_CAP_PART)) != 0) gm_safe_end_parts(c, 0);
 }
 
 GM_API void gm_safe_heap_free(gm_sptr p, size_t size, size_t align, const char *file, uint32_t line, uint32_t col) {
@@ -1580,6 +1768,8 @@ GM_API void gm_safe_heap_free(gm_sptr p, size_t size, size_t align, const char *
     }
     GM_SAFE_STORE(&c->r_size, 0, __ATOMIC_RELEASE);
     GM_SAFE_STORE(&c->w_size, 0, __ATOMIC_RELEASE);
+    if (GM_SAFE_LOAD(&c->parts, __ATOMIC_RELAXED) != 0) gm_safe_end_parts(c, GM_SAFE_NO_PARTS);
+    else GM_SAFE_STORE(&c->parts, GM_SAFE_NO_PARTS, __ATOMIC_RELAXED);
     void *raw = (void *)(uintptr_t)c->extra;
     c->extra = 0;
     uint64_t *aux = __atomic_exchange_n(&c->aux, NULL, __ATOMIC_ACQ_REL);
@@ -1606,6 +1796,12 @@ GM_API gm_sptr gm_safe_heap_remap(gm_sptr p, size_t old_sz, size_t new_sz, size_
     (void)p; (void)old_sz; (void)new_sz; (void)align;
     return (gm_sptr){0, 0};
 }
+GM_API gm_sptr gm_safe_heap_part(gm_sptr p, size_t size, const char *file, uint32_t line, uint32_t col) {
+    (void)size; (void)file; (void)line; (void)col;
+    return p;
+}
+GM_API void gm_safe_heap_part_end(gm_sptr p, const char *file, uint32_t line, uint32_t col) { (void)p; (void)file; (void)line; (void)col; }
+GM_API void gm_safe_heap_parts_end(gm_sptr whole, const char *file, uint32_t line, uint32_t col) { (void)whole; (void)file; (void)line; (void)col; }
 #endif /* GM_FREESTANDING */
 
 #endif /* GM_SAFE */

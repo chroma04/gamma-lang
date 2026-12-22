@@ -39,16 +39,13 @@ SafeScan :: struct {
 
 safe_scopes :: fn(fg: ^const FnGen, func: ^const lir.Func) -> SafeScopes needs sema.Load {
     out := SafeScopes(begins: hash_map.hash_map(usize, List(u32)), ends: hash_map.hash_map(usize, List(u32)));
-    n := fg.def.locals.len;
+    n := func.locals.len;
     wanted := make_fill(n, false);
     any := false;
     up := safe_upvar_addressed(fg.g);
     for i in 0..n {
-        // A nested function that has the local's address may run at any time. A local that
-        // the compiler made for a temporary (`<...>`) is not declared in the block where it
-        // is used: it lives as long as the function's frame.
-        named := source.is_ident_start(fg.def.locals[i].name.get(0) or '<');
-        if named and fg.safe_addr[i] and up.get((fg.fid, i.to(u32))) is null and fg.g.ty.size(fg.def.locals[i].ty) > 0 {
+        // A nested function that has the local's address may run at any time.
+        if fg.safe_addr[i] and up.get((fg.fid, i.to(u32))) is null and fg.g.ty.size(func.locals[i].ty) > 0 {
             wanted[i] = true;
             any = true
         }
@@ -67,6 +64,15 @@ safe_scopes :: fn(fg: ^const FnGen, func: ^const lir.Func) -> SafeScopes needs s
     for l in 0..n {
         if not wanted[l] { continue }
         home := s.home[l] or continue;
+        // An unnamed temporary lives to the end of the expression, or for an array the block,
+        // that made it (§15.1), which LIR does not show: it ends with the iteration of the
+        // loop it is in, or with the function.
+        if l >= fg.def.locals.len or fg.def.locals[l].name.starts_with("<") {
+            while home is not 0 {
+                if .Loop(_, _) = s.lists[home].owner?.op { break }
+                home = s.lists[home].parent?
+            }
+        }
         if home is 0 { continue }
         at := s.lists[home];
         if at.repeats {
@@ -175,6 +181,7 @@ lc_safe_end :: fn(c: ^LirC, i: ^const lir.Inst) needs Alloc {
     for l in ls {
         if c.fg.in_frame[l] => c.fg.linef("gm_safe_local_end(&F.fc_l{});", l) else c.fg.linef("gm_safe_local_end(&gm_fc_{});", l)
     }
+    c.fg.safe_views_forget()
 }
 
 /// Whether the loop with `body` is one that another thread may wait for: one that calls
@@ -186,10 +193,7 @@ safe_loop_polls :: fn(body: []const lir.Inst) -> bool needs Alloc {
     visit_insts(body, fn(i: ^const lir.Inst) {
         match i.op {
             .Loop(_, _) => .Call(_, _, _) => .Write(_) => .With(_) => .Resume(_) => .Cancel(_) => .Exit(_) => .Tir(_) => { found = true }
-            .Builtin(_, op, _) => match op {
-                .Sys(_) => .Asm(_) => .AtomicLoad => .AtomicStore => .AtomicSwap => .AtomicCas => .AtomicRmw(_) => .VolatileLoad => .VolatileStore => .HeapAlloc => .HeapFree => .Fiber => { found = true }
-                _ => {}
-            }
+            .Builtin(_, op, _) => if safe_builtin_waits(op) { found = true }
             _ => {}
         }
     });

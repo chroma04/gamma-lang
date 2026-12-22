@@ -325,6 +325,13 @@ jobs:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: tools/test.sh
+      - name: Test Safe builds with C libraries built with AddressSanitizer
+        working-directory: etc
+        env:
+          GAMMA: ${{ github.workspace }}/target/bootstrap/gamma
+        run: |
+          sudo apt-get install -y -q tcl
+          tools/test-asan.sh
 
   ubsan:
     # The undefined behavior sanitizer over the generated C and the runtime: every run

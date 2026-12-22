@@ -28,9 +28,9 @@
 //!   features that exist on some targets only.
 //! - `//! endian: little` (or `big`) runs the test only when compiling for a target of that
 //!   byte order, for tests whose output shows the layout of values in memory.
-//! - `//! os: unix` (or `windows`, `wasi`) runs the test only when compiling for that kind of
-//!   operating system: `unix` is everything but Windows and WASI. It is for tests of what the
-//!   other kinds lack (POSIX-only C functions, the System V calling convention, child
+//! - `//! os: unix` (or `linux`, `windows`, `wasi`) runs the test only when compiling for that
+//!   kind of operating system: `unix` is everything but Windows and WASI. It is for tests of
+//!   what the other kinds lack (POSIX-only C functions, the System V calling convention, child
 //!   processes); keep such tests few.
 //! - `//! ptr_bits: 64` (or `32`) runs the test only when compiling for a target with
 //!   pointers of that size, for tests whose output shows the size of pointers and `usize`.
@@ -238,7 +238,7 @@ parse_directive :: fn(t: ^kit.T, file: string, line: u32, d: string, e: ^Expecta
         e.filter = str.trim(v)
     } else if v? = str.strip_prefix(d, "os:") {
         os := str.trim(v);
-        if os not in ("unix", "windows", "wasi") { return !t.fail("{}:{}: unknown os `{}`", file, line, os) }
+        if os not in ("unix", "linux", "windows", "wasi") { return !t.fail("{}:{}: unknown os `{}`", file, line, os) }
         e.os = os
     } else if v? = str.strip_prefix(d, "endian:") {
         e.endian = str.trim(v)
@@ -429,7 +429,7 @@ check_target_filters :: fn(t: ^kit.T, exp: ^const Expectations) -> kit.Fail!() n
         if e is not (if cfg.target.little_endian => "little" else "big") { return !t.skip("for {}-endian targets", e) }
     }
     if os? = exp.os {
-        if os is not cfg.os_kind { return !t.skip("for {} only", os) }
+        if os is not cfg.os_kind and not (os is "linux" and cfg.target.os is "Linux") { return !t.skip("for {} only", os) }
     }
     if bits? = exp.ptr_bits {
         if u64(bits) is not cfg.target.ptr_bytes * 8 { return !t.skip("for {}-bit targets", bits) }

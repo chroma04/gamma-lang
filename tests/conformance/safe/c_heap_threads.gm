@@ -1,0 +1,41 @@
+//! mode: safe
+//! needs: threads
+//! os: unix
+// Threads that take, resize and give back memory of C at the same time, with pointers into
+// it in Gamma code (§18.7).
+thread :: import "std/thread"
+
+libc :: foreign "c" {
+    strdup :: fn(s: [^]const u8) -> ?[^]u8
+    realloc :: fn(p: ?[^]u8, n: usize) -> ?[^]u8
+    strchr :: fn(s: [^]const u8, byte: i32) -> ?[^]u8
+    free :: fn(p: ?[^]u8)
+}
+
+Job :: struct { rounds: usize, sum: u64 = 0 }
+
+work :: fn(j: ^Job) needs Sys {
+    kept := [16]?[^]u8(..null);
+    for i in 0..j.rounds {
+        at := i % kept.len;
+        if old? = kept[at] {
+            j.sum += libc.strchr(old, 'c')?[1];
+            libc.free(old)
+        }
+        p := libc.strdup("abcdefgh".ptr)?;
+        n := 9 + i * 37 % 5000;
+        p = libc.realloc(p, n)?;
+        p[n - 1] = 0;
+        kept[at] = p
+    }
+    for k in kept { libc.free(k) }
+}
+
+main :: fn() needs Out + Alloc + Sys {
+    jobs := make_fill(4, Job(rounds: 5000));
+    defer free(jobs);
+    threads := [4]?thread.Thread(..null);
+    for i in 0..4 { threads[i] = thread.spawn(work, &jobs[i]) or { return } }
+    for t in threads { t?.join() }
+    for j in jobs { print("{}\n", j.sum is 4984 * 'd') }
+}

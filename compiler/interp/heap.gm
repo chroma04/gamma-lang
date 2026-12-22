@@ -47,6 +47,8 @@ memory_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, args: []^N
     }
     // The interpreter's blocks do not move: the caller allocates and copies.
     .HeapRemap => dst.fill(0),
+    .HeapPart => dst.copy_from(v[0]),
+    .HeapPartEnd => .HeapPartsEnd => {}
     .AllocTag => .AllocCheck => {
         if m.mode is not .Debug { return }
         p := m.ptr_of(v[0]);

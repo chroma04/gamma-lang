@@ -1,0 +1,24 @@
+//! mode: safe
+//! exit: 134
+// An unnamed temporary lives to the end of its expression, whichever branch made it, and in a
+// loop no longer than the iteration: a pointer kept to one traps (§18.7).
+S :: struct { x: i64, y: i64 }
+
+make_s :: fn(n: i64) -> S => S(x: n, y: n * 2)
+y_of :: fn(s: ^const S) -> ^const i64 => &s.y
+same :: fn(s: ^const S) -> ^const S => s
+
+main :: fn() needs Out {
+    t: i64 = 0;
+    for i in 0..3 {
+        t += (if i % 2 is 0 => make_s(i).y_of() else make_s(i + 10).y_of())^;
+        xs := if i is 0 => [_]i64(1)[..] else [_]i64(2, 3)[..];
+        t += xs[xs.len - 1]
+    }
+    print("{}\n", t);
+    last: ?^const S = null;
+    for i in 0..3 {
+        if p? = last { print("stale {}\n", p.x) }
+        last = make_s(i).same()
+    }
+}

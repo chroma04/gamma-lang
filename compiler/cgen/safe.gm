@@ -29,7 +29,7 @@ pub SafeAuxDesc :: struct {
 /// capability-checked memory address (`Mem`).
 pub SafePlace :: enum {
     Val(b: string, c: ?string, c_len: u64, off: string),
-    Mem(string),
+    Mem(ptr: string, key: ViewKey),
 }
 
 /// True if values of `t` travel in flight as a shadow-bearing blob `gm_sb<S>_<A>`.
@@ -555,7 +555,7 @@ lc_safe_place :: fn(c: ^LirC, p: ^const lir.Place, span: source.Span) -> Unsup!S
     loc := fg.g.src_loc(span);
     sp: SafePlace = match p.base {
         .Local(l) => if fg.safe_addr[l] {
-            .Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", fg.local_lv(l), fg.safe_local_cap(l)))
+            .Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", fg.local_lv(l), fg.safe_local_cap(l)), whole(str.format("l{}", l)))
         } else {
             fg.safe_val_place(fg.local_lv(l), c.lc_local_ty(l), "0")
         }
@@ -565,30 +565,30 @@ lc_safe_place :: fn(c: ^LirC, p: ^const lir.Place, span: source.Span) -> Unsup!S
             lv := fg.frame_field(levels, str.format("l{}", l));
             if usize(l) < oaddr.len and oaddr[l] {
                 cap := fg.frame_field(levels, str.format("fc_l{}.cap", l));
-                .Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", lv, cap))
+                .Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", lv, cap), whole(str.format("u{}.{}", levels, l)))
             } else {
                 lt := fg.g.prog.func(owner).locals[l].ty;
                 fg.safe_val_place(lv, lt, "0")
             }
         }
-        .Global(decl) => .Mem(try fg.g.safe_global_sptr(decl, span)),
-        .Const(_, cspan, t) => .Mem(try fg.g.safe_const_sptr(cspan, t, span)),
-        .Deref(t) => .Mem(c.temps[t]),
+        .Global(decl) => .Mem(try fg.g.safe_global_sptr(decl, span), whole(str.format("g{}", decl))),
+        .Const(name, cspan, t) => .Mem(try fg.g.safe_const_sptr(cspan, t, span), whole(str.format("c{}", name))),
+        .Deref(t) => .Mem(c.temps[t], fg.safe_pointee(c.lc_target_key(t), c.temps[t], c.f.temps[t])),
     };
     rawptr_ty := fg.g.prog.s.tys.intern(.Rawptr);
-    for x in p.proj {
+    for n, x in enumerate(p.proj) {
         match x {
             .Field(_, off) => .Payload(off, _) => if off is not 0 {
                 sp = match sp {
                     .Val(b, cap, clen, cur) => .Val(b: b, c: cap, c_len: clen, off: if cur is "0" => str.format("{}", off) else str.format("({} + {})", cur, off)),
-                    .Mem(sptr) => .Mem(str.format("gm_safe_ptr_add({}, {})", sptr, off)),
+                    .Mem(sptr, key) => .Mem(str.format("gm_safe_ptr_add({}, {})", sptr, off), key),
                 }
             }
             .Elem(i, size) => .Step(i, size) => {
                 delta := str.format("((uintptr_t){} * {})", c.lc_val(i), size);
                 sp = match sp {
                     .Val(b, cap, clen, cur) => .Val(b: b, c: cap, c_len: clen, off: if cur is "0" => delta else str.format("({} + {})", cur, delta)),
-                    .Mem(sptr) => .Mem(str.format("gm_safe_ptr_add({}, {})", sptr, delta)),
+                    .Mem(sptr, key) => .Mem(str.format("gm_safe_ptr_add({}, {})", sptr, delta), whole(key.name)),
                 }
             }
             .Deref => {
@@ -597,9 +597,10 @@ lc_safe_place :: fn(c: ^LirC, p: ^const lir.Place, span: source.Span) -> Unsup!S
                         ce := cap or "NULL";
                         fg.tmp(rawptr_ty, str.format("gm_safe_val_load_ptr({}, {}, {}, {})", b, ce, clen, off))
                     }
-                    .Mem(sptr) => fg.tmp(rawptr_ty, str.format("gm_safe_load_ptr({}, {})", sptr, loc)),
+                    .Mem(sptr, key) => fg.tmp(rawptr_ty, str.format("{}{}, {})", fg.safe_call("load_ptr", key), sptr, loc)),
                 };
-                sp = .Mem(loaded)
+                before := lir.Place(base: p.base, proj: p.proj[0..n]);
+                sp = .Mem(loaded, fg.safe_pointee(str.format("{}^", c.lc_place_key(&before)), loaded, try c.lc_place_type(&before, span)))
             }
         }
     }
@@ -611,21 +612,21 @@ safe_load :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, span: source.Span) -> string n
     sz := fg.g.ty.size(t);
     loc := fg.g.src_loc(span);
     if sz is 0 {
-        if .Mem(sptr) = sp { fg.linef("(void)gm_safe_check_r({}, 0, {});", sptr, loc) }
+        if .Mem(sptr, _) = sp { fg.linef("(void)gm_safe_check_r({}, 0, {});", sptr, loc) }
         return fg.zero(t)
     }
     match sp {
-        .Mem(sptr) => {
+        .Mem(sptr, key) => {
             if fg.g.ty.repr(t) is .Ptr {
-                return fg.tmp(t, str.format("gm_safe_load_ptr({}, {})", sptr, loc))
+                return fg.tmp(t, str.format("{}{}, {})", fg.safe_call("load_ptr", key), sptr, loc))
             }
             if fg.g.ty.safe_sb(t) {
                 r := fg.tmp_uninit(t);
-                fg.linef("gm_safe_load_sb({}, {}.b, {}.c, {}, {}, {});", sptr, r, r, sz, fg.g.ty.safe_sb_words(t), loc);
+                fg.linef("{}{}, {}.b, {}.c, {}, {}, {});", fg.safe_call("load_sb", key), sptr, r, r, sz, fg.g.ty.safe_sb_words(t), loc);
                 return r
             }
             r := fg.tmp_uninit(t);
-            fg.linef("gm_safe_load_bytes({}, &{}, {}, {});", sptr, r, sz, loc);
+            fg.linef("{}{}, &{}, {}, {});", fg.safe_call("load_bytes", key), sptr, r, sz, loc);
             if ii? = fg.int_info(t) and not ii_exact(ii) {
                 nv := normalize(ii, r);
                 fg.linef("{} = {};", r, nv)
@@ -654,20 +655,20 @@ safe_store :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, val: string, span: source.Spa
     sz := fg.g.ty.size(t);
     loc := fg.g.src_loc(span);
     if sz is 0 {
-        if .Mem(sptr) = sp { fg.linef("(void)gm_safe_check_w({}, 0, {});", sptr, loc) }
+        if .Mem(sptr, _) = sp { fg.linef("(void)gm_safe_check_w({}, 0, {});", sptr, loc) }
         return
     }
     match sp {
-        .Mem(sptr) => {
+        .Mem(sptr, key) => {
             if fg.g.ty.repr(t) is .Ptr {
-                fg.linef("gm_safe_store_ptr({}, {}, {});", sptr, val, loc);
+                fg.linef("{}{}, {}, {});", fg.safe_call("store_ptr", key), sptr, val, loc);
                 return
             }
             v := if is_temp(val) => val else fg.tmp(t, val);
             if fg.g.ty.safe_sb(t) {
-                fg.linef("gm_safe_store_sb({}, {}.b, {}.c, {}, {}, {});", sptr, v, v, sz, fg.g.ty.safe_sb_words(t), loc)
+                fg.linef("{}{}, {}.b, {}.c, {}, {}, {});", fg.safe_call("store_sb", key), sptr, v, v, sz, fg.g.ty.safe_sb_words(t), loc)
             } else {
-                fg.linef("gm_safe_store_bytes({}, &{}, {}, {});", sptr, v, sz, loc)
+                fg.linef("{}{}, &{}, {}, {});", fg.safe_call("store_bytes", key), sptr, v, sz, loc)
             }
         }
         .Val(b, cap, clen, off) => {
@@ -695,7 +696,7 @@ safe_uninit_store :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, span: source.Span) nee
     if sz is 0 { return }
     fill := if fg.g.opts.debug => "0xAA" else "0";
     match sp {
-        .Mem(sptr) => fg.linef("gm_safe_memset({}, {}, {}, {});", sptr, fill, sz, fg.g.src_loc(span)),
+        .Mem(sptr, _) => fg.linef("gm_safe_memset({}, {}, {}, {});", sptr, fill, sz, fg.g.src_loc(span)),
         .Val(b, cap, clen, off) => {
             addr := if off is "0" => b else str.format("({} + {})", b, off);
             fg.linef("memset({}, {}, {});", addr, fill, sz);
@@ -737,7 +738,7 @@ safe_place_sview :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, off: u64, span: source.
         total := if cur is "0" => str.format("{}", off) else if off is 0 => cur else str.format("({} + {})", cur, off);
         str.format("gm_sview_at((gm_sview){{{}, {}, {}}}, {})", b, ce, clen, total)
     }
-    .Mem(sptr) => {
+    .Mem(sptr, _) => {
         p := if off is 0 => sptr else str.format("gm_safe_ptr_add({}, {})", sptr, off);
         str.format("gm_safe_mem_view({}, {}, {})", p, fg.g.ty.size(t), fg.g.src_loc(span))
     }
@@ -774,7 +775,7 @@ safe_opt_present :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, span: source.Span) -> s
     u8_ty := fg.g.ty.int_ty(false, 8);
     sp_flag: SafePlace = match sp {
         .Val(b, cap, clen, cur) => .Val(b: b, c: cap, c_len: clen, off: if cur is "0" => str.format("{}", off) else str.format("({} + {})", cur, off)),
-        .Mem(sptr) => .Mem(if off is 0 => sptr else str.format("gm_safe_ptr_add({}, {})", sptr, off)),
+        .Mem(sptr, key) => .Mem(if off is 0 => sptr else str.format("gm_safe_ptr_add({}, {})", sptr, off), key),
     };
     fl := fg.safe_load(sp_flag, u8_ty, span);
     str.format("({} != 0)", fl)
@@ -786,7 +787,7 @@ safe_res_is_err :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, span: source.Span) -> st
     u8_ty := fg.g.ty.int_ty(false, 8);
     sp_flag: SafePlace = match sp {
         .Val(b, cap, clen, cur) => .Val(b: b, c: cap, c_len: clen, off: if cur is "0" => str.format("{}", off) else str.format("({} + {})", cur, off)),
-        .Mem(sptr) => .Mem(if off is 0 => sptr else str.format("gm_safe_ptr_add({}, {})", sptr, off)),
+        .Mem(sptr, key) => .Mem(if off is 0 => sptr else str.format("gm_safe_ptr_add({}, {})", sptr, off), key),
     };
     fl := fg.safe_load(sp_flag, u8_ty, span);
     str.format("({} != 0)", fl)

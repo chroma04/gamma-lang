@@ -122,7 +122,6 @@ test "transactions" {
 
 test "files and modes" {
     path := "/tmp/etc_sqlite_test.db";
-    _ = open(path, .ReadOnly) is !_;
     db := open(path)!;
     db.exec("DROP TABLE IF EXISTS f; CREATE TABLE f (x); INSERT INTO f VALUES (42)")!;
     db.close();

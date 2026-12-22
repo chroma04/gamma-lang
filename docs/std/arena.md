@@ -34,6 +34,9 @@ once with `deinit`. Each new chunk is twice the size of the previous one (at lea
 4096 bytes, and large enough for the request). `free` and `resize` work only for the
 most recent allocation (other blocks stay until `deinit`; shrinking is always allowed).
 
+In Safe builds every allocation is an object of its own, cut out of its chunk, so that
+using it after `free`, `reset` or `deinit`, or past its end, traps (§18.7).
+
 ## Handlers
 
 ### `handler Alloc for ^Arena`

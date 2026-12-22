@@ -315,11 +315,14 @@ GAMMA_TEST_LANE=aarch64 tools/test.sh lanes/
 
 CI also runs the tests of the `etc` libraries as Safe builds, which covers C libraries that
 keep pointers and call back: `GAMMA_TEST_FLAGS=--mode=safe tools/test.sh` in `etc/`.
+`etc/tools/test-asan.sh` tests SQLite and libyaml once more, built with AddressSanitizer, which
+checks the C code (it needs gcc, `tclsh` and the package sources of Debian or Ubuntu).
 
 `GAMMA_TEST_SAFE=1 tools/test.sh conformance/` also adds the Safe lane to the conformance
 suite itself: every `run` and `test` test in the default or Checked mode also runs as a Safe
 build and must match. Mark a test that differs by design (for example one that depends on a
-Debug-only trap or on the size of a stack) with `//! safe: skip <reason>`. Write tests so that
+Debug-only trap or on the size of a stack) with `//! safe: skip <reason>`. A test of what only
+one system does names it with `//! os: linux`. Write tests so that
 they print the same on both byte orders: use `@target.endian` in a `when` where a program
 inspects its own memory, or mark the test `//! endian:`. The generated C and the runtime must
 have no undefined behavior in any build mode; a test that does on purpose what C calls
