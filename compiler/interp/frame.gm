@@ -4,12 +4,12 @@
 /// allocation of their own.
 mark_addressed :: fn(m: ^Machine, e: ^Expr, addressed: []bool) {
     match e.kind {
-        .AddrOf(x) => if l? := m.s.root_local(x) { addressed[us(l)] = true }
+        .AddrOf(x) => if l? = m.s.root_local(x) { addressed[us(l)] = true }
         .Slice(sl) => if m.kind(sl.base.ty) is .Array(_, _, _) {
-            if l? := m.s.root_local(sl.base) { addressed[us(l)] = true }
+            if l? = m.s.root_local(sl.base) { addressed[us(l)] = true }
         }
         .Builtin(op, args) => if op in (.GetPtr, .VecStore) and args.len > 0 and m.kind(args[0].ty) is .Array(_, _, _) {
-            if l? := m.s.root_local(&args[0]) { addressed[us(l)] = true }
+            if l? = m.s.root_local(&args[0]) { addressed[us(l)] = true }
         }
         _ => {}
     }
@@ -24,7 +24,7 @@ nested_head :: fn(m: ^Machine, f: u32) -> u32 needs Alloc {
         i := m.next_nested.len;
         m.next_nested.push(0);
         while m.first_nested.len < n { m.first_nested.push(0) }
-        if p? := m.s.def_of(i.to(u32)).parent {
+        if p? = m.s.def_of(i.to(u32)).parent {
             m.next_nested[i] = m.first_nested[us(p)];
             m.first_nested[us(p)] = i.to(u32) + 1
         }
@@ -39,7 +39,7 @@ mark_captured_addressed :: fn(m: ^Machine, g: u32, depth: u32, addressed: []bool
     c := m.nested_head(g);
     while c is not 0 {
         id := c - 1;
-        if b? := m.s.def_of(id).body { mark_upvar_addressed(m, b, depth + 1, addressed) }
+        if b? = m.s.def_of(id).body { mark_upvar_addressed(m, b, depth + 1, addressed) }
         mark_captured_addressed(m, id, depth + 1, addressed);
         c = m.next_nested[us(id)]
     }
@@ -54,7 +54,7 @@ mark_upvar_addressed :: fn(m: ^Machine, e: ^Expr, depth: u32, addressed: []bool)
         .Builtin(op, args) => if op in (.GetPtr, .VecStore) and args.len > 0 and m.kind(args[0].ty) is .Array(_, _, _) { &args[0] } else { null }
         _ => null,
     };
-    if x? := target and u? := root_upvar(m, x) and u.levels is depth { addressed[us(u.local)] = true }
+    if x? = target and u? = root_upvar(m, x) and u.levels is depth { addressed[us(u.local)] = true }
     tir.for_each_child(e, fn(x: ^Expr) { mark_upvar_addressed(m, x, depth, addressed) })
 }
 

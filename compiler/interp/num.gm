@@ -125,7 +125,7 @@ num_round :: fn(x: f64, width: u16) -> f64 {
 
 /// The width in bits of float type `t`, or of a float stored in `n` bytes.
 float_width :: fn(m: ^const Machine, t: Ty, n: usize) -> u16 {
-    if .Float(w) := m.kind(t) { return w }
+    if .Float(w) = m.kind(t) { return w }
     if n is 2 => 16 else if n is 4 => 32 else 64
 }
 

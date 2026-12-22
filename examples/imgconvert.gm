@@ -68,7 +68,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
             .Opt(o) => if o.index is 0 {
                 plan.gray = true;
                 true
-            } else if n! := str.parse_int(usize, o.value) {
+            } else if n! = str.parse_int(usize, o.value) {
                 if o.index is 1 { plan.width = n } else if o.index is 2 { plan.height = n } else { plan.percent = n }
                 n > 0
             } else {
@@ -120,7 +120,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
     };
     file := list(u8);
     defer file.deinit();
-    written := if f? := format => img.write(&file, f) else img.write_ppm(&file, plain: true);
+    written := if f? = format => img.write(&file, f) else img.write_ppm(&file, plain: true);
     written;
     if format is null {
         Out.write(file.items);

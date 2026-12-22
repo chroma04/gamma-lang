@@ -126,7 +126,7 @@ in_scope :: fn(sc: ^Scope, path: string) -> bool needs Alloc + Fs {
     if not load.starts_with(p, sc.dir) or (load.starts_with(p, sc.std_root) and not sc.linting_std) { return false }
     dir := load.parent(p) or "";
     owner := "";
-    if known? := sc.owners.get(dir) {
+    if known? = sc.owners.get(dir) {
         owner = known
     } else {
         owner = find_root(dir) or "";
@@ -171,7 +171,7 @@ run :: fn(s: ^sema.Sema, parsed: []const load.Parsed, program: bool, sc: ^Scope,
     }
     facts := &w.facts;
     for f in findings {
-        if d? := finding_diag(sm, &f, &facts.sites, &when_names) { found.push(d) }
+        if d? = finding_diag(sm, &f, &facts.sites, &when_names) { found.push(d) }
     }
     out := Outcome(warnings: 0, errors: facts.errors.len);
     for d in facts.errors { diags.push(d) }
@@ -222,10 +222,10 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
                 str.format("the variable `{}` is never used", name)
             };
             d := lint_diag(span, "unused-variable", msg);
-            if site? := sites.get(span) {
+            if site? = sites.get(span) {
                 match site {
                     .Single(_, typed, op, _, _, _) => if not typed and not assigned {
-                        if o? := op {
+                        if o? = op {
                             d.add_fix("discard the value with `_ =`", source.Span(file: span.file, lo: span.lo, hi: o.hi), "_ =");
                             return d
                         }
@@ -234,7 +234,7 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
                         d.add_fix(str.format("write `{}`", to), at, to);
                         return d
                     }
-                    .Pattern(fix) => if p? := fix {
+                    .Pattern(fix) => if p? = fix {
                         what := if p.to.len is 0 => "remove the capture" else "discard the value";
                         d.add_fix(what, p.at, p.to);
                         return d
@@ -255,7 +255,7 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
                 return lint_diag(span, "prefer-immutable", str.format("the variable `{}` is never assigned: declare it with `::`, converting the value with `T(e)` if it needs the type", name))
             }
             d := lint_diag(span, "prefer-immutable", str.format("the variable `{}` is never assigned: declare it with `::`", name));
-            if o? := op {
+            if o? = op {
                 if not keep_mutable { d.add_fix("make the binding immutable", o, "::") }
             }
             d
@@ -264,7 +264,7 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
             if when_names.contains(name) { return null }
             if what is "import" {
                 d := lint_diag(span, "unused-import", str.format("the import `{}` is never used", name));
-                if lines? := whole_lines(sm, item) { d.add_fix("remove the import", lines, "") }
+                if lines? = whole_lines(sm, item) { d.add_fix("remove the import", lines, "") }
                 return d
             }
             d := lint_diag(span, "unused-declaration", str.format("the {} `{}` is never used", what, name));

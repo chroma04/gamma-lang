@@ -57,8 +57,8 @@ mutated_copies :: fn(s: ^sema.Sema, f: usize, out: ^List(Finding)) needs Alloc {
 allocator_ty :: fn(s: ^sema.Sema) -> ?types.Ty needs Alloc {
     p := s.l.prelude or return null;
     d := s.l.lookup(p, "Allocator") or return null;
-    if .Done(v) := s.state(d) {
-        if .Type(t) := v { return t }
+    if .Done(v) = s.state(d) {
+        if .Type(t) = v { return t }
     }
     null
 }
@@ -66,7 +66,7 @@ allocator_ty :: fn(s: ^sema.Sema) -> ?types.Ty needs Alloc {
 copy_block :: fn(sc: ^CopyScan, b: ^const tir.Block) needs Alloc {
     for st in b.stmts {
         match st {
-            .Let(local, init) => if x? := init {
+            .Let(local, init) => if x? = init {
                 seen := list(types.Ty);
                 if is_place(x) and holds_buffer(sc.s, sc.allocator, x.ty, &seen) { sc.candidates.put(local, x.span) }
                 sc.copy_expr(x)
@@ -78,7 +78,7 @@ copy_block :: fn(sc: ^CopyScan, b: ^const tir.Block) needs Alloc {
             }
             .AssignTuple(places, value) => {
                 for p in places {
-                    if x? := p { sc.assign_target(x) }
+                    if x? = p { sc.assign_target(x) }
                 }
                 sc.copy_expr(value)
             }
@@ -87,12 +87,12 @@ copy_block :: fn(sc: ^CopyScan, b: ^const tir.Block) needs Alloc {
             .Defer(_, x) => sc.copy_expr(x),
         }
     }
-    if t? := b.tail { sc.copy_expr(t) }
+    if t? = b.tail { sc.copy_expr(t) }
 }
 
 /// An assigned place: the whole local is replaced, a part of it changed.
 assign_target :: fn(sc: ^CopyScan, place: ^Expr) needs Alloc {
-    if r? := rooted_local(sc.s, place) {
+    if r? = rooted_local(sc.s, place) {
         if r.whole {
             sc.whole.put(r.local, true)
         } else {
@@ -121,9 +121,9 @@ copy_expr :: fn(sc: ^CopyScan, e: ^Expr) needs Alloc {
         }
         // `&x` made a `^const` pointer: read only.
         .Coerce(_, inner) => {
-            if .Ptr(c, _) := tys.kind(e.ty) {
+            if .Ptr(c, _) = tys.kind(e.ty) {
                 if c {
-                    if .AddrOf(p) := inner.kind {
+                    if .AddrOf(p) = inner.kind {
                         if rooted_local(sc.s, p) is not null {
                             sc.place_reads(p);
                             return
@@ -135,8 +135,8 @@ copy_expr :: fn(sc: ^CopyScan, e: ^Expr) needs Alloc {
         // `&x` or `&x.f` as a pointer that may change it: a method of the copy that
         // takes `^T`, such as `push`.
         .AddrOf(p) => {
-            if r? := rooted_local(sc.s, p) {
-                if .Ptr(c, _) := tys.kind(e.ty) {
+            if r? = rooted_local(sc.s, p) {
+                if .Ptr(c, _) = tys.kind(e.ty) {
                     if not c { sc.change(r.local, e.span) }
                 }
                 return sc.place_reads(p)
@@ -148,7 +148,7 @@ copy_expr :: fn(sc: ^CopyScan, e: ^Expr) needs Alloc {
         }
         // Function literals capture the locals they use: leave those alone.
         .Closure(f) => .FnRef(f) => {
-            if b? := sc.s.defs[f].body { captured(b, &sc.whole) }
+            if b? = sc.s.defs[f].body { captured(b, &sc.whole) }
         }
         _ => {}
     }
@@ -169,7 +169,7 @@ place_reads :: fn(sc: ^CopyScan, p: ^Expr) needs Alloc {
 
 /// The locals of the enclosing function that the body of a function literal uses.
 captured :: fn(e: ^Expr, out: ^hash_map.HashMap(u32, bool)) needs Alloc {
-    if .Upvar(levels, local) := e.kind {
+    if .Upvar(levels, local) = e.kind {
         if levels is 1 { out.put(local, true) }
     }
     tir.for_each_child(e, fn(c: ^Expr) { captured(c, out) })
@@ -224,7 +224,7 @@ holds_buffer :: fn(s: ^sema.Sema, allocator: types.Ty, t: types.Ty, seen: ^List(
             has_slice := false;
             has_alloc := false;
             for f in sd.fields {
-                if .Slice(c, _) := tys.kind(f.ty) {
+                if .Slice(c, _) = tys.kind(f.ty) {
                     if not c { has_slice = true }
                 }
                 if f.ty is allocator { has_alloc = true }

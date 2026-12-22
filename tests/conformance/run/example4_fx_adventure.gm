@@ -233,7 +233,7 @@ execute :: fn(w: ^World, line: string, scratch: []u8) -> CmdError!() needs Say +
     if text.len is 0 { return }
     verb := text;
     noun := "";
-    if parts? := str.split_once(text, " ") {
+    if parts? = str.split_once(text, " ") {
         verb = parts.before;
         noun = str.trim(parts.after)
     }
@@ -288,7 +288,7 @@ play :: fn(r: ^io.Reader) -> IoError!Outcome needs Say + In {
     Say.say("Welcome to the little cabin. Type commands; `quit` leaves.");
     look(&w);
     outcome := session: with (handler Quit { leave(why) => { break why } }) {
-        while line? := try r.next_line() {
+        while line? = try r.next_line() {
             text := str.trim(line);
             if text is "undo" {
                 if s.depth is 0 {

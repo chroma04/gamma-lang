@@ -5,7 +5,7 @@ test "version" {
 test "errors carry the code and message" {
     db := open(":memory:")!;
     defer db.close();
-    if !e := db.exec("SELECT * FROM nowhere") {
+    if !e = db.exec("SELECT * FROM nowhere") {
         expect_eq(e.primary(), 1);
         expect(e.message().starts_with("no such table"))
     } else {
@@ -13,7 +13,7 @@ test "errors carry the code and message" {
     }
     db.exec("CREATE TABLE t (k INTEGER PRIMARY KEY, v TEXT NOT NULL UNIQUE)")!;
     db.exec("INSERT INTO t (v) VALUES (?)", [_]Value(.Text("a")))!;
-    if !e := db.exec("INSERT INTO t (v) VALUES (?)", [_]Value(.Text("a"))) {
+    if !e = db.exec("INSERT INTO t (v) VALUES (?)", [_]Value(.Text("a"))) {
         expect_eq(e.primary(), CONSTRAINT);
         expect_eq(e.code, 2067)                           // SQLITE_CONSTRAINT_UNIQUE
     } else {

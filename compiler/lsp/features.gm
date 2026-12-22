@@ -36,7 +36,7 @@ markdown :: fn(code: string, doc_text: ?string) -> string needs Alloc {
     fence := code_fence(code);
     out := list(u8);
     out.write("{}gamma\n{}\n{}", fence, code, fence);
-    if d? := doc_text {
+    if d? = doc_text {
         out.extend("\n\n");
         out.extend(d)
     }
@@ -64,10 +64,10 @@ references :: fn(cx: ^const Ctx, file: source.FileId, off: u32, include_declarat
     spans := cx.a.index.uses_of(def);
     out := list(Value);
     if include_declaration and def.hi > def.lo {
-        if l? := location(cx, def) { out.push(l) }
+        if l? = location(cx, def) { out.push(l) }
     }
     for s in spans {
-        if l? := location(cx, s) { out.push(l) }
+        if l? = location(cx, s) { out.push(l) }
     }
     array(out.items)
 }
@@ -131,13 +131,13 @@ item_json :: fn(i: ^const ide.Item, sort: ?string) -> Value needs Alloc {
     o.put("label", text(dupe(i.label)));
     o.put("kind", int(completion_kind(i.kind)));
     if i.detail.len > 0 { o.put("detail", text(dupe(i.detail))) }
-    if d? := i.doc {
+    if d? = i.doc {
         m := obj();
         m.put("kind", text("markdown"));
         m.put("value", text(dupe(d)));
         o.put("documentation", m.value())
     }
-    if s? := sort { o.put("sortText", text(str.format("{}{}", s, i.label))) }
+    if s? = sort { o.put("sortText", text(str.format("{}{}", s, i.label))) }
     o.value()
 }
 
@@ -282,11 +282,11 @@ call_context :: fn(t: string, off_in: usize) -> ?CallContext needs Alloc {
     if end is 0 or not source.is_ident_cont(b[end - 1]) { return null }
     // `name: value`: the words before a colon at the start of the argument.
     start := open + 1;
-    if c? := last_comma { start = c + 1 }
+    if c? = last_comma { start = c + 1 }
     seg := "";
     if start <= off and is_char_boundary(t, start) and is_char_boundary(t, off) { seg = str.trim_start(t[start..off]) }
     named: ?string = null;
-    if sp? := str.split_once(seg, ":") {
+    if sp? = str.split_once(seg, ":") {
         n := str.trim(sp.before);
         ok := n.len > 0;
         for ch in n {
@@ -359,10 +359,10 @@ signature_help :: fn(cx: ^const Ctx, file: source.FileId, off: u32) -> Value nee
         params = kept;
         if params.len > 0 { _ = params.remove(0) }
     }
-    if n? := cc.named {
+    if n? = cc.named {
         for i in 0..params.len {
             first := params[i];
-            if k? := first.index_of(':') { first = first[0..k] }
+            if k? = first.index_of(':') { first = first[0..k] }
             if str.trim(first) is n {
                 active = i;
                 break
@@ -379,7 +379,7 @@ signature_help :: fn(cx: ^const Ctx, file: source.FileId, off: u32) -> Value nee
     sig := obj();
     sig.put("label", text(label));
     sig.put("parameters", array(ps.items));
-    if d? := h.hover.doc {
+    if d? = h.hover.doc {
         m := obj();
         m.put("kind", text("markdown"));
         m.put("value", text(dupe(d)));

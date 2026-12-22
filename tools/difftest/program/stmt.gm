@@ -102,7 +102,7 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             v := g.vars[g.rng.pick(arrs.items)];
             t := U8;
             n: usize = 0;
-            if .Arr(et, len) := v.ty {
+            if .Arr(et, len) = v.ty {
                 t = et;
                 n = len
             }
@@ -117,7 +117,7 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             t := g.any_int();
             o := g.opt_expr(t, 2);
             b := g.fresh("b");
-            out.write("{}if {}? := {} {{\n", ind, b, o);
+            out.write("{}if {}? = {} {{\n", ind, b, o);
             g.push_var(b, .Int(t), false);
             n := 1 + g.rng.below(2);
             g.block(out, level + 1, n);
@@ -379,7 +379,7 @@ function :: fn(g: ^Gen, index: usize) -> string needs Alloc {
     }
     n := 2 + g.rng.below(6);
     for _ in 0..n { g.stmt(&text, 1) }
-    if .Int(t) := ret {
+    if .Int(t) = ret {
         if recursive {
             acc := list(string);
             reps := 1 + g.rng.below(2);

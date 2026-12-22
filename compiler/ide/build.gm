@@ -21,7 +21,7 @@ pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize, parsed: []const l
     for kv in facts.types.entries() {
         text := s.show(kv.value.ty);
         id: u32 = 0;
-        if known? := texts.get(text) {
+        if known? = texts.get(text) {
             id = known
         } else {
             id = texts.len().to(u32);
@@ -41,7 +41,7 @@ pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize, parsed: []const l
         path := s.l.sm.file(pf.file).path;
         in_module := path is root;
         if not in_module and path.ends_with(".gm") {
-            if p? := load.parent(path) { in_module = p is root }
+            if p? = load.parent(path) { in_module = p is root }
         }
         if not in_module { continue }
         out := list(DocSymbol);
@@ -60,7 +60,7 @@ pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize, parsed: []const l
             }
         }
         members: []const Item = empty_slice(Item);
-        if known? := by_type.get(ty) {
+        if known? = by_type.get(ty) {
             members = known
         } else {
             members = value_members(s, ty).items;
@@ -71,7 +71,7 @@ pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize, parsed: []const l
     for i in 0..ix.scopes.len {
         sc := &ix.scopes[i];
         if sc.item.detail.len is 0 {
-            if f? := facts.locals.get(sc.def) { sc.item.detail = s.show(f.ty) }
+            if f? = facts.locals.get(sc.def) { sc.item.detail = s.show(f.ty) }
         }
     }
     ix.finish();

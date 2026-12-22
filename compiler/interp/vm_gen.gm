@@ -147,7 +147,7 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
             _ => try m.coerce_bytes(span, kind, from, g.ty, v[0], d),
         }
         .Aggregate(offs) => {
-            if u? := m.bits_struct_ty(g.ty) {
+            if u? = m.bits_struct_ty(g.ty) {
                 acc: u128 = 0;
                 for i in 0..v.len {
                     bf := m.bits_field(g.ty, i.to(u32));
@@ -207,9 +207,9 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
             if inclusive { hi = hi +| 1 }
             len: ?u64 = if has_len => gen_index(m, v[2]) else null;
             bad := lo > hi;
-            if l? := len and hi > l { bad = true }
+            if l? = len and hi > l { bad = true }
             if bad {
-                text := if l? := len => str.format("{}", l) else "?";
+                text := if l? = len => str.format("{}", l) else "?";
                 return !m.trap(span, str.format("slice bounds {}..{} invalid for length {}", lo, hi, text))
             }
         }
@@ -264,7 +264,7 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
         }
     }
     m.release(mk);
-    if .Reg(r) := g.dst { regs[r] = m.rd_word(d) }
+    if .Reg(r) = g.dst { regs[r] = m.rd_word(d) }
 }
 
 /// A formatted write (`GenOp.Write`) of the values `v`.
@@ -286,7 +286,7 @@ gen_write :: fn(m: ^Machine, cx: u32, span: source.Span, sink: GenSink, pieces: 
     for i in 0..ps.len {
         if ps[i].len > 0 { try m.gen_emit(cx, span, sink, sv, ps[i]) }
         j := i;
-        if ix? := index {
+        if ix? = index {
             if i >= ss.len { continue }
             j = usize(ix[i])
         } else if i >= vals.len {
@@ -340,7 +340,7 @@ vm_exit :: fn(m: ^Machine, a: Act, regs: [^]u64, x: ^const ExitIns) -> Flow!() n
     match x.kind {
         .Break(target) => {
             t := try m.resolve_target(a, target, x.span);
-            if v? := x.v {
+            if v? = x.v {
                 d := t.frame.label_dst(t.label) or return !m.trap(x.span, "internal error: break to a label that is not running");
                 b := gen_bytes(regs, v);
                 k := b.len.min(d.len);
@@ -359,12 +359,12 @@ vm_exit :: fn(m: ^Machine, a: Act, regs: [^]u64, x: ^const ExitIns) -> Flow!() n
         }
         .Return(levels) => {
             target := frame_up(a.fr, levels) or return !m.trap(x.span, "internal error: return from a missing frame");
-            if v? := x.v {
+            if v? = x.v {
                 b := gen_bytes(regs, v);
                 k := b.len.min(target.ret.len);
                 target.ret[0..k].copy_from(b[0..k])
             }
-            is_err := if o? := target.info.err_flag => target.ret[us(o)] is not 0 else false;
+            is_err := if o? = target.info.err_flag => target.ret[us(o)] is not 0 else false;
             !.Return(target.id, is_err)
         }
     }
@@ -393,7 +393,7 @@ vm_with_on :: fn(m: ^Machine, a: Act, regs: [^]u64, x: ^const WithOnIns) -> Flow
     }
     r or f => {
         // A `break` to the `with` ends it.
-        if .Break(frame, label) := f and frame is fr.id and label is x.label { return }
+        if .Break(frame, label) = f and frame is fr.id and label is x.label { return }
         return !f
     }
 }

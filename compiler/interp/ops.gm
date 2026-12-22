@@ -54,7 +54,7 @@ binop :: fn(m: ^Machine, span: source.Span, op: tir.BinOp, lt, rt, res_ty: Ty, x
             esz := us(m.size(elem));
             // A vector shifts every lane by one scalar amount (§5.6.2).
             scalar_r := m.kind(rt) is not .Array(_, _, _);
-            if not scalar_r and .Float(w) := m.kind(elem) and w is not 16 and float_lanes(m, op, w, us(n), x, y, dst) { return }
+            if not scalar_r and .Float(w) = m.kind(elem) and w is not 16 and float_lanes(m, op, w, us(n), x, y, dst) { return }
             ety := if scalar_r => rt else elem;
             is_mask := m.kind(elem) is .Bool;
             for i in 0..us(n) {
@@ -130,11 +130,11 @@ float_lanes :: fn(m: ^const Machine, op: tir.BinOp, w: u16, n: usize, x, y: []co
 unop :: fn(m: ^Machine, span: source.Span, op: tir.UnOp, t: Ty, b: []const u8, dst: []u8) -> Flow!() needs Alloc => match op {
     .Not => { dst[0] = if b[0] is 0 => 1 else 0 }
     .Neg => {
-        if .Float(_) := m.kind(t) {
+        if .Float(_) = m.kind(t) {
             m.put_float(t, -m.get_float(t, b), dst);
             return
         }
-        if .Array(n, elem, _) := m.kind(t) {
+        if .Array(n, elem, _) = m.kind(t) {
             esz := us(m.size(elem));
             for i in 0..us(n) { try m.unop(span, op, elem, b[i * esz..(i + 1) * esz], dst[i * esz..(i + 1) * esz]) }
             return
@@ -157,7 +157,7 @@ unop :: fn(m: ^Machine, span: source.Span, op: tir.UnOp, t: Ty, b: []const u8, d
         }
     }
     .BitNot => {
-        if .Array(n, elem, _) := m.kind(t) {
+        if .Array(n, elem, _) = m.kind(t) {
             esz := us(m.size(elem));
             is_mask := m.kind(elem) is .Bool;
             for i in 0..us(n) {
@@ -183,7 +183,7 @@ unop :: fn(m: ^Machine, span: source.Span, op: tir.UnOp, t: Ty, b: []const u8, d
 
 /// `x op y` for a comparison operator on values of type `t`.
 cmp_op :: fn(m: ^Machine, span: source.Span, op: tir.BinOp, t: Ty, x, y: []u8) -> Flow!bool needs Run {
-    if info? := m.int_info(t) {
+    if info? = m.int_info(t) {
         a := rd_int(m, info, x);
         c := rd_int(m, info, y);
         if info.signed {
@@ -270,14 +270,14 @@ less :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool needs
         sa.n < sb.n
     }
     .Adt(_, _) => {
-        if u? := m.union_def(t) {
+        if u? = m.union_def(t) {
             info := m.int_info(u.tag) or return false;
             n := us(m.size(u.tag));
             a := m.get_int(u.tag, x[0..n]);
             c := m.get_int(u.tag, y[0..n]);
             return if info.signed => a.bits(i128) < c.bits(i128) else a < c
         }
-        if u? := m.bits_struct_ty(t) { return m.less(span, u, x, y) }
+        if u? = m.bits_struct_ty(t) { return m.less(span, u, x, y) }
         !m.trap(span, str.format("{} cannot be ordered", m.s.show(t)))
     }
     _ => !m.trap(span, str.format("{} cannot be ordered", m.s.show(t))),
@@ -341,8 +341,8 @@ equal :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool need
             m.equal(span, if ea => err else ok, m.res_payload(t, x), m.res_payload(t, y))
         }
         .Adt(_, _) => {
-            if u? := m.bits_struct_ty(t) { return m.equal(span, u, x, y) }
-            if u? := m.union_def(t) {
+            if u? = m.bits_struct_ty(t) { return m.equal(span, u, x, y) }
+            if u? = m.union_def(t) {
                 va := m.variant_index(t, x) or return !m.invalid_tag(span, t, x);
                 vb := m.variant_index(t, y) or return !m.invalid_tag(span, t, y);
                 if va is not vb { return false }

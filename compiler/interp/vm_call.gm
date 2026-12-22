@@ -8,14 +8,14 @@
 #noinline
 vm_ret :: fn(m: ^Machine, r: ^CallRec, word: bool, v: u64) -> Flow!^CallRec needs Run {
     p := r.prev or return r;
-    if fr? := r.fr {
+    if fr? = r.fr {
         if word { m.wr_word(r.dst, v) }
         res: Flow!() = ();
         if fr.defers.len is not 0 or r.cx is not r.base_cx { res = m.vm_return(Act(fr: fr, cx: r.cx), r.base_cx, r.dst) }
         m.end_frame(fr);
         m.vm_pop(r);
         res or g => {
-            if .Trap(t) := g and m.mode is .Debug { t.trace.push(TraceCall(fn_id: r.f, span: p.code.ins[p.pc].call_span())) }
+            if .Trap(t) = g and m.mode is .Debug { t.trace.push(TraceCall(fn_id: r.f, span: p.code.ins[p.pc].call_span())) }
             return m.vm_raise(p, g)
         };
         if r.ret_reg is not NO_REG { p.regs[r.ret_reg] = m.rd_word(r.dst) }
@@ -44,7 +44,7 @@ vm_raise :: fn(m: ^Machine, start: ^CallRec, flow: Flow) -> Flow!^CallRec needs 
     r := start;
     f := flow;
     while true {
-        if fr? := r.fr {
+        if fr? = r.fr {
             act := Act(fr: fr, cx: r.cx);
             res := m.vm_flow(&act, r.base_cx, r.dbase, r.code, r.regs, f);
             r.cx = act.cx;
@@ -60,12 +60,12 @@ vm_raise :: fn(m: ^Machine, start: ^CallRec, flow: Flow) -> Flow!^CallRec needs 
         if r.code.hidden.len is not 0 { m.vm_drop_locals(r.code, r.regs) }
         p := r.prev or return !f;
         returned := false;
-        if fr? := r.fr {
-            if .Return(frame, _) := f and frame is fr.id { returned = true }
+        if fr? = r.fr {
+            if .Return(frame, _) = f and frame is fr.id { returned = true }
             m.end_frame(fr)
         }
         if not returned {
-            if .Trap(t) := f and m.mode is .Debug { t.trace.push(TraceCall(fn_id: r.f, span: p.code.ins[p.pc].call_span())) }
+            if .Trap(t) = f and m.mode is .Debug { t.trace.push(TraceCall(fn_id: r.f, span: p.code.ins[p.pc].call_span())) }
         }
         m.vm_pop(r);
         if returned {
@@ -114,16 +114,16 @@ vm_push :: fn(m: ^Machine, cur: ^CallRec, pc: usize, site: u32) -> ?^CallRec nee
         s := &cur.code.sites.ptr[site];
         if s.state is 0 { m.vm_site(cur.code, pc, s) }
         if s.state is 1 {
-            if n? := m.vm_push_site(cur, pc, s, cur.cx) { return n }
+            if n? = m.vm_push_site(cur, pc, s, cur.cx) { return n }
         } else if s.state is 4 {
             if m.vm_value_site(cur, pc, s) {
-                if n? := m.vm_push_site(cur, pc, s, s.callee_cx) { return n }
+                if n? = m.vm_push_site(cur, pc, s, s.callee_cx) { return n }
             }
         } else if s.state is 3 {
             cx := cur.cx;
             if s.cx is not cx or s.gen is not m.ctxs.ptr[us(cx)].gen { m.vm_perform_site(cur.code, pc, s, cx) }
             if s.callee is not null {
-                if n? := m.vm_push_site(cur, pc, s, s.callee_cx) { return n }
+                if n? = m.vm_push_site(cur, pc, s, s.callee_cx) { return n }
             }
         }
     }
@@ -148,7 +148,7 @@ vm_site :: fn(m: ^Machine, code: ^const Code, pc: usize, s: ^CallSite) needs All
         }
         // A function value whose type lists no effect to handle at the call: worked out
         // for each function it calls.
-        .CallValue(x) => if .Fn(sig) := m.kind(x.callee.ty) and sig.effects.effects.len is 0 {
+        .CallValue(x) => if .Fn(sig) = m.kind(x.callee.ty) and sig.effects.effects.len is 0 {
             s.state = 4;
             s.callee = null
         } else if m.kind(x.callee.ty) is not .Fn(_) {
@@ -196,7 +196,7 @@ vm_perform_site :: fn(m: ^Machine, code: ^const Code, pc: usize, s: ^CallSite, c
     if f is not NO_REG {
         if s.callee is not null and s.f is f { return }
         info := m.fn_info(f);
-        if callee? := info.vm and m.site_fill(s, f, info, callee, if s.self_ is null => 0 else 1, x.args, x.dst, x.node) { return }
+        if callee? = info.vm and m.site_fill(s, f, info, callee, if s.self_ is null => 0 else 1, x.args, x.dst, x.node) { return }
     }
     s.callee = null;
     s.state = 2
@@ -211,7 +211,7 @@ vm_value_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^CallSite) -> bool
     f: u32 = 0;
     env: ?^Frame = null;
     cx := cur.cx;
-    if .Fn(_) := m.kind(x.callee.ty) {
+    if .Fn(_) = m.kind(x.callee.ty) {
         f = m.fn_from_addr(m.word(cv, 0)) or return false;
         env = m.frame_of(m.word(cv, 1));
         cx = m.word(cv, 2).to(u32)
@@ -221,7 +221,7 @@ vm_value_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^CallSite) -> bool
     // A second function called from here is kept in `alt`: the two are swapped when the
     // other one is called.
     if s.f is not f and (s.callee is not null or s.gen is 1) {
-        if a? := s.alt {
+        if a? = s.alt {
             t := a^;
             a^ = s^;
             a.alt = null;
@@ -244,7 +244,7 @@ vm_value_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^CallSite) -> bool
         if s.gen is 1 { return false }
     }
     info := m.fn_info(f);
-    if callee? := info.vm and m.site_fill(s, f, info, callee, 0, x.args, x.dst, x.node) {
+    if callee? = info.vm and m.site_fill(s, f, info, callee, 0, x.args, x.dst, x.node) {
         s.gen = 0;
         return true
     }
@@ -324,7 +324,7 @@ vm_push_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^const CallSite, cx
     n := b.cast(^CallRec);
     frame := (&b[head]).cast([^]u64);
     fat(frame, 0)[0..s.frame_size].fill(0);
-    if v? := s.self_ { fat(frame, usize(s.self_off))[0..v.len].copy_from(v) }
+    if v? = s.self_ { fat(frame, usize(s.self_off))[0..v.len].copy_from(v) }
     regs := cur.regs;
     k: usize = 0;
     while k < s.moves.len {
@@ -353,7 +353,7 @@ vm_push_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^const CallSite, cx
     n.dst = if s.out_kind is 0 => n.buf[0..s.out_size] else if s.out_kind is 1 => fat(regs, usize(s.out_at))[0..s.out_size] else cur.dst;
     sc.top = top +% head +% s.frame_size;
     vm_consts(callee, frame);
-    if e? := s.env and callee.env_reg is not NO_REG { frame[callee.env_reg] = u64(e.addr()) }
+    if e? = s.env and callee.env_reg is not NO_REG { frame[callee.env_reg] = u64(e.addr()) }
     m.depth +%= 1;
     cur.pc = pc;
     n
@@ -374,7 +374,7 @@ vm_push_rec :: fn(m: ^Machine, cur: ^CallRec, pc: usize) -> ?^CallRec needs Allo
             if k is 0 or m.p.is_ctl(p.effect_.eff, p.op) { return null }
             node := &m.ctxs[us(k)];
             installing: ?struct { frame: ^Frame, label: u32 } = null;
-            if fr? := node.with_fr { installing = (frame: fr, label: node.with_label) }
+            if fr? = node.with_fr { installing = (frame: fr, label: node.with_label) }
             match node.installed {
                 .Lit(h, env, lcx) => return m.vm_push_fn(cur, pc, m.p.handler_lit(h).clauses[us(p.op)], env, lcx, installing, true, null, x.args, x.dst, x.node),
                 .Decl(decls, value, outer) => for d in decls {
@@ -390,7 +390,7 @@ vm_push_rec :: fn(m: ^Machine, cur: ^CallRec, pc: usize) -> ?^CallRec needs Allo
         // the call.
         .CallValue(x) => {
             cv := fat(cur.regs, usize(x.at))[0..us(x.callee.size)];
-            if .Fn(sig) := m.kind(x.callee.ty) {
+            if .Fn(sig) = m.kind(x.callee.ty) {
                 if sig.effects.effects.len is not 0 { return null }
                 f := m.fn_from_addr(m.word(cv, 0)) or return null;
                 return m.vm_push_fn(cur, pc, f, m.frame_of(m.word(cv, 1)), m.word(cv, 2).to(u32), null, false, null, x.args, x.dst, x.node)
@@ -419,7 +419,7 @@ vm_push_fn :: fn(m: ^Machine, cur: ^CallRec, pc: usize, f: u32, env: ?^Frame, ca
     b := m.tmp(u64(head) + info.frame_size);
     r := b.ptr.cast(^CallRec);
     store := b[head..b.len];
-    if v? := self_ {
+    if v? = self_ {
         off := us(info.offsets[us(info.params[0])]);
         store[off..off + v.len].copy_from(v)
     }
@@ -434,7 +434,7 @@ vm_push_fn :: fn(m: ^Machine, cur: ^CallRec, pc: usize, f: u32, env: ?^Frame, ca
     r.f = f;
     r.mark = mk;
     r.cost = cost;
-    if e? := env and callee.env_reg is not NO_REG { r.regs[callee.env_reg] = u64(e.addr()) }
+    if e? = env and callee.env_reg is not NO_REG { r.regs[callee.env_reg] = u64(e.addr()) }
     r.ret_reg = NO_REG;
     size := us(n.size);
     match to {

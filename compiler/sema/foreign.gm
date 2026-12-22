@@ -39,7 +39,7 @@ declare_global :: fn(s: ^Sema, module: usize, name: ast.Ident, b: ^const ast.Bin
     if s.tys.is_error(ty) { return .Error }
     if s.const_check(module, b.init, ty) is not null { return .Global(ty) }
     // Any other initializer is checked and evaluated now, as an expression.
-    if hook? := s.eval_hook and not s.tys.has_param(ty) {
+    if hook? = s.eval_hook and not s.tys.has_param(ty) {
         _ = hook(s, module, b.init, ty, "<global>", b.init.span) or return .Error;
         return .Global(ty)
     }
@@ -71,7 +71,7 @@ declare_foreign :: fn(s: ^Sema, module: usize, name: ast.Ident, block: ^const as
             match a.name.name {
                 "link_name" => {
                     ok := false;
-                    if args? := a.args and args.len is 1 and .Str(lit) := args[0].kind {
+                    if args? = a.args and args.len is 1 and .Str(lit) = args[0].kind {
                         ok = true;
                         sym := lit.bytes;
                         good := sym.len > 0;
@@ -91,7 +91,7 @@ declare_foreign :: fn(s: ^Sema, module: usize, name: ast.Ident, block: ^const as
                     if member.kind is .Fn(_) {
                         if callconv is not null { s.error(a.span, "a function has one calling convention") }
                         callconv = null;
-                        if w? := s.callconv_attr(&a) { callconv = (win64: w, span: a.span) }
+                        if w? = s.callconv_attr(&a) { callconv = (win64: w, span: a.span) }
                     } else {
                         s.error(a.span, "attribute `#callconv` does not apply to a foreign member")
                     }
@@ -119,8 +119,8 @@ declare_foreign :: fn(s: ^Sema, module: usize, name: ast.Ident, block: ^const as
         value: DeclValue = .Error;
         match member.kind {
             .Fn(n, sig) => {
-                if f? := s.declare_foreign_fn(module, n, &sig) {
-                    if c? := callconv { s.apply_callconv(f, c.win64, c.span) }
+                if f? = s.declare_foreign_fn(module, n, &sig) {
+                    if c? = callconv { s.apply_callconv(f, c.win64, c.span) }
                     s.foreign_fns.push(ForeignFn(fn_id: f, lib: lib, link_name: sym));
                     value = .Fn(f)
                 }
@@ -138,7 +138,7 @@ declare_foreign :: fn(s: ^Sema, module: usize, name: ast.Ident, block: ^const as
         item := ast.Item(id: 0xFFFF_FFFF, span: member.span, doc: null, attrs: empty_slice(ast.Attribute), vis: .Public, kind: .Intrinsic(new(ast.Expr(id: 0xFFFF_FFFF, kind: .Underscore, span: member.span))));
         d := s.l.add_member(m, own_name, item);
         s.set_state(d, .Done(value));
-        if .Global(t) := value {
+        if .Global(t) = value {
             s.globals.push(GlobalInfo(decl: d, name: own_name.name, ty: t, module: module, init: null, thread_local: thread_local, link_name: sym, align: null))
         }
     }
@@ -339,13 +339,13 @@ trap_hook_fn :: fn(s: ^Sema, f: u32, span: source.Span) needs Load {
     params_ok := sig.params.len is 2 and sig.params[0].ty is s.tys.string_ty() and sig.generics.len is 0;
     if params_ok {
         params_ok = false;
-        if l? := loc { params_ok = sig.params[1].ty is l }
+        if l? = loc { params_ok = sig.params[1].ty is l }
     }
     if not params_ok or s.tys.kind(sig.ret) is not .Never or not s.within_sys(&sig.effects) {
         s.error(span, "a `#trap_hook` function must have the type `fn(msg: string, loc: SourceLocation) -> never needs Sys` (§3.7.1)");
         return
     }
-    if h? := s.trap_hook {
+    if h? = s.trap_hook {
         if h is not f {
             s.error(span, "a program has at most one `#trap_hook` function (§3.7.1)");
             return
@@ -378,7 +378,7 @@ is_c_compatible :: fn(s: ^Sema, t: Ty, in_struct: bool) -> bool needs Load {
         .Array(_, elem, kind) => in_struct and kind is not .Simd and s.is_c_compatible(elem, true),
         .Adt(id, _) => {
             // A `#soa` slice, like a slice, is not (§5.6.4).
-            if info? := s.soa.get(id) {
+            if info? = s.soa.get(id) {
                 if info.len is null { return false }
             }
             match s.adts[id].kind {

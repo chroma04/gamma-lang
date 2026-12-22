@@ -68,8 +68,8 @@ similar holes:
   (`needs Alloc + Out`), so a signature never ends in a brace pair next to its body (§11.1).
 - **The binding forms differ in one character.** `x :: e` is `x: T : e` with `T` inferred, as
   `x := e` is `x: T = e`: `:` for immutable, `=` for mutable.
-- **A pattern binding with `else` uses a plain `=`**, the one place where `=` introduces
-  names: `v? = x else return`. With `:=` it looked like a declaration of variables, though
+- **A pattern that can fail is matched with a plain `=`**, the one use of `=` that
+  introduces names: `v? = x else return` and `if v? = x`. With `:=` it looked like a declaration of variables, though
   a pattern's names are immutable, and like something that takes a type after the `:`,
   though it does not. By the rule above it would be `v? : x else return`, which reads
   badly. A pattern that can fail is never a place, so no assignment is written the same way

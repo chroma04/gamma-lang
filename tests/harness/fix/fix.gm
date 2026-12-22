@@ -130,14 +130,14 @@ member :: fn(v: json.Value, key: string) -> ?json.Value => json.get(v, key)
 /// Whether the member `key` of `v` is the string `want`.
 string_is :: fn(v: json.Value, key, want: string) -> bool {
     m := json.get(v, key) or return false;
-    if .String(s) := m { return s is want }
+    if .String(s) = m { return s is want }
     false
 }
 
 /// Whether the member `key` of `v` is the integer `want`.
 int_is :: fn(v: json.Value, key: string, want: usize) -> bool {
     m := json.get(v, key) or return false;
-    if .Number(n) := m {
+    if .Number(n) = m {
         got := json.to_i64(n) or return false;
         return got is want.to(i64)
     }
@@ -166,7 +166,7 @@ json_diagnostics_have_locations_and_fixes :: fn(t: ^kit.T) -> kit.Fail!() needs 
     try t.check(int_is(e, "line", 2) and int_is(e, "column", 12), "line and column:\n{}", out.err);
     try t.check(int_is(e, "offset", 26) and int_is(e, "end_offset", 28), "offsets:\n{}", out.err);
     notes := member(e, "notes") or return !t.fail("no notes:\n{}", out.err);
-    if .Array(items) := notes {
+    if .Array(items) = notes {
         try t.check(items.len is 0, "notes should be empty:\n{}", out.err)
     } else {
         return !t.fail("notes is not an array:\n{}", out.err)
@@ -185,7 +185,7 @@ json_diagnostics_have_locations_and_fixes :: fn(t: ^kit.T) -> kit.Fail!() needs 
     c := try first_json(t, cites.err);
     spec := member(c, "spec") or return !t.fail("no spec:\n{}", cites.err);
     first := json.at(spec, 0) or return !t.fail("no cited section:\n{}", cites.err);
-    cited := if .String(id) := first => id else "";
+    cited := if .String(id) = first => id else "";
     try t.check(cited is "7.6", "cited section:\n{}", cites.err);
     none := member(e, "spec") or return !t.fail("no spec:\n{}", out.err);
     try t.check(json.at(none, 0) is null, "nothing cited expected:\n{}", out.err)
@@ -298,6 +298,12 @@ fix_pattern_bindings_with_else :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         "let_else",
         "f :: fn(o: ?i32) -> i32 {\n    n? := o else return 0;\n    m? :: o else { return n };\n    n + m\n}\n\nmain :: fn() { _ = f(1) }\n",
         "f :: fn(o: ?i32) -> i32 {\n    n? = o else return 0;\n    m? = o else { return n };\n    n + m\n}\n\nmain :: fn() { _ = f(1) }\n",
+    );
+    try fixes_to(
+        t,
+        "binding_conditions",
+        "f :: fn(o: ?i32) -> i32 {\n    if o is not null and n? := o { return n }\n    while n? := o { return n }\n    0\n}\n\nmain :: fn() { _ = f(1) }\n",
+        "f :: fn(o: ?i32) -> i32 {\n    if o is not null and n? = o { return n }\n    while n? = o { return n }\n    0\n}\n\nmain :: fn() { _ = f(1) }\n",
     )
 }
 

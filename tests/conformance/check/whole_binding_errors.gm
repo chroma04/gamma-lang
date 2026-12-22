@@ -1,11 +1,6 @@
 //! stage: check
-// A bare name binds a value as it is (§9.3): it always matches, so a condition made of
-// it always succeeds, and an arm after it can never be chosen.
-
-g :: fn(r: ?i32) -> bool {
-    if x := r { return x is null } //~ ERROR this condition always succeeds
-    return false
-}
+// A bare name binds a value as it is (§9.3): it always matches, so an arm after it can
+// never be chosen.
 
 h :: fn(r: (?i32, bool)) -> i32 => match r {
     (x, _) => x or 0,
@@ -13,6 +8,5 @@ h :: fn(r: (?i32, bool)) -> i32 => match r {
 }
 
 main :: fn() {
-    _ = g(null);
     _ = h((null, true))
 }

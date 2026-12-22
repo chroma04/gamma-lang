@@ -44,7 +44,7 @@ handler Coro for ^Sched needs Host {
             // The run is over: every coroutine still suspended ends here, and the root
             // resumes to finish it.
             for i in 1..f.coros.len {
-                if x? := f.coros[i].k {
+                if x? = f.coros[i].k {
                     f.coros[i].k = null;
                     x.cancel()
                 }
@@ -90,7 +90,7 @@ when @target.arch is .Wasm32 {
 root_host_stack :: fn() -> ?[]u8 {
     n := if u64(@max_value(usize)) > ROOT_STACK => ROOT_STACK.to(usize) else MIN_ROOT_STACK.to(usize);
     while u64(n) >= MIN_ROOT_STACK {
-        if s? := host_stack(n) { return s }
+        if s? = host_stack(n) { return s }
         n /= 2
     }
     null
@@ -271,7 +271,7 @@ coro_main :: fn(m: ^Machine, id: u32) needs Run {
     m.fiber_stack = rec.stack;
     first := m.fib.mail;
     m.fib.mail = .None;
-    if start? := rec.start and start is .Thread(_) { first = .Resume(empty_slice(u8)) }
+    if start? = rec.start and start is .Thread(_) { first = .Resume(empty_slice(u8)) }
     flow: ?Flow = null;
     match first {
         .Resume(v) => {
@@ -354,7 +354,7 @@ new_fiber :: fn(m: ^Machine, owner: WithKey, start: Start, state: FState, stack:
     rec.owner = owner;
     rec.state = state;
     rec.stack = budget;
-    if w? := m.with_rec(owner) { w.owned.push(id) }
+    if w? = m.with_rec(owner) { w.owned.push(id) }
     id
 }
 
@@ -399,7 +399,7 @@ drive :: fn(m: ^Machine, span: source.Span, key: WithKey, first: u32) -> Flow!()
                 args.deinit();
                 m.release(mk);
                 r or f => {
-                    if .Resume(fiber) := f {
+                    if .Resume(fiber) = f {
                         v := m.fib.resume_value;
                         m.fib.resume_value = empty_slice(u8);
                         msg = try m.switch_to(span, key, fiber, .Resume(v));
@@ -412,7 +412,7 @@ drive :: fn(m: ^Machine, span: source.Span, key: WithKey, first: u32) -> Flow!()
             }
             .Done(x) => {
                 m.fib.coros[x.fiber].state = .Done;
-                if f? := x.flow { return m.complete(span, key, f, true) }
+                if f? = x.flow { return m.complete(span, key, f, true) }
                 if x.fiber is not first { return m.complete(span, key, m.trap(span, "a fiber's function returned"), true) }
                 return m.complete_ok(span, key)
             }
@@ -539,7 +539,7 @@ consume :: fn(m: ^Machine, span: source.Span, fr: ^Frame, k: []const u8) -> Flow
     .Suspended(w) = rec.state else return !m.trap(span, "this continuation was already consumed (§14.2)");
     if rec.epoch is not epoch { return !m.trap(span, "this continuation was already consumed (§14.2)") }
     if not same_key(w, clause_with) { return !m.trap(span, "a continuation can be consumed only by a clause of the `with` that produced it (§14.2)") }
-    if wr? := m.with_rec(w) {
+    if wr? = m.with_rec(w) {
         for i in 0..wr.suspended.len {
             if wr.suspended[i] is id.to(u32) {
                 _ = wr.suspended.remove(i);

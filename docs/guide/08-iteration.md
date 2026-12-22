@@ -203,7 +203,7 @@ dot :: fn(a, b: []const i32) -> i32 {
     total := 0;
     ca := a.cursor();
     cb := b.cursor();
-    while x? := ca.next() {
+    while x? = ca.next() {
         y := cb.next() or break;        // stop when the shorter one runs out
         total += x * y
     }

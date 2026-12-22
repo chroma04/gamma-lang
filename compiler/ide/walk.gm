@@ -97,16 +97,16 @@ walker :: fn(s: ^sema.Sema, facts: ^const Facts, idx: ^IdeIndex, module: usize) 
         yield_ref: null,
     );
     for i in 0..s.l.decls.len {
-        if .Done(v) := s.state(i) {
-            if .Fn(f) := v {
+        if .Done(v) = s.state(i) {
+            if .Fn(f) = v {
                 if not w.fn_decls.contains(f) { w.fn_decls.put(f, i) }
             }
         }
     }
-    if p? := s.l.prelude {
-        if yd? := s.l.lookup(p, "Yield") {
+    if p? = s.l.prelude {
+        if yd? = s.l.lookup(p, "Yield") {
             if s.l.decls[yd].item.vis is .Public {
-                if lit? := effect_lit(s, yd) {
+                if lit? = effect_lit(s, yd) {
                     for i in 0..lit.ops.len {
                         if lit.ops[i].name.name is "yield" {
                             w.yield_ref = DeclRef.Op(yd, i.to(u32));
@@ -157,7 +157,7 @@ declare :: fn(w: ^Walker, id: ast.Ident, kind: Kind, from: u32) needs Alloc {
     last.names.push(ScopeName(name: id.name, span: id.span));
     code := id.name;
     detail := "";
-    if f? := w.facts.locals.get(id.span) {
+    if f? = w.facts.locals.get(id.span) {
         shown := w.s.show(f.ty);
         code = str.format("{}: {}", f.name, shown);
         detail = shown
@@ -177,7 +177,7 @@ add_ref :: fn(w: ^Walker, from, to: Span) needs Alloc {
 decl_name_span :: fn(w: ^Walker, d: DeclRef) -> Span => match d {
     .Decl(x) => w.s.l.decls[x].name.span,
     .Op(x, i) => {
-        if lit? := effect_lit(w.s, x) { return lit.ops[i].name.span }
+        if lit? = effect_lit(w.s, x) { return lit.ops[i].name.span }
         source.DUMMY
     }
 }
@@ -209,7 +209,7 @@ use_decl :: fn(w: ^Walker, from: Span, d: DeclRef) needs Alloc {
 /// Remembers the members that `.` offers after the name at `span`, which denotes `d`.
 note_receiver :: fn(w: ^Walker, span: Span, d: DeclRef) needs Alloc {
     key := ref_key(d);
-    if r? := w.receivers.get(key) {
+    if r? = w.receivers.get(key) {
         w.idx.receivers.put(span, r);
         return
     }
@@ -226,16 +226,16 @@ note_receiver :: fn(w: ^Walker, span: Span, d: DeclRef) needs Alloc {
 }
 
 lookup_decl :: fn(w: ^Walker, name: string) -> ?DeclRef needs Alloc {
-    if d? := w.s.lookup_module_name(w.module, name) { return DeclRef.Decl(d) }
+    if d? = w.s.lookup_module_name(w.module, name) { return DeclRef.Decl(d) }
     if name is "yield" { return w.yield_ref }
     null
 }
 
 /// Resolves the name `id`, used as a value or a type.
 name_use :: fn(w: ^Walker, id: ast.Ident) needs Alloc {
-    if def? := w.lookup_local(id.name) {
+    if def? = w.lookup_local(id.name) {
         w.add_ref(id.span, def)
-    } else if d? := w.lookup_decl(id.name) {
+    } else if d? = w.lookup_decl(id.name) {
         w.use_decl(id.span, d)
     }
 }
@@ -246,18 +246,18 @@ classify :: fn(w: ^Walker, e: ^const ast.Expr) -> Base needs Alloc {
         .Paren(inner) => w.classify(inner),
         .Ident(id) => {
             if w.lookup_local(id.name) is not null { return Base.Value }
-            if d? := w.lookup_decl(id.name) { return w.base_of(d) }
+            if d? = w.lookup_decl(id.name) { return w.base_of(d) }
             Base.Value
         }
         .Field(base, name) => {
-            if .Module(m) := w.classify(base) {
-                if d? := w.s.l.lookup(m, name.name) { return w.base_of(DeclRef.Decl(d)) }
+            if .Module(m) = w.classify(base) {
+                if d? = w.s.l.lookup(m, name.name) { return w.base_of(DeclRef.Decl(d)) }
             }
             Base.Value
         }
         // `List(i32).new()`: a generic type applied to arguments.
         .Call(callee, _, _) => {
-            if .Type(d) := w.classify(callee) { return Base.Type(d) }
+            if .Type(d) = w.classify(callee) { return Base.Type(d) }
             Base.Value
         }
         _ => Base.Value,
@@ -290,7 +290,7 @@ expr :: fn(w: ^Walker, e: ^const ast.Expr) needs Alloc {
         .Else(x) => {
             w.expr(x.lhs);
             w.push_scope(x.rhs.span.hi);
-            if c? := x.capture { w.declare(c, .Variable, c.span.hi) }
+            if c? = x.capture { w.declare(c, .Variable, c.span.hi) }
             w.expr(x.rhs);
             w.pop_scope()
         }
@@ -315,12 +315,12 @@ expr :: fn(w: ^Walker, e: ^const ast.Expr) needs Alloc {
         .Match(m) => w.match_expr(m),
         .With(x) => {
             for set in x.installs {
-                if effects? := set {
+                if effects? = set {
                     for i in 0..effects.len { w.expr(&effects[i]) }
                 }
             }
             for i in 0..x.handlers.len { w.expr(&x.handlers[i]) }
-            if on? := x.on { w.expr(on) }
+            if on? = x.on { w.expr(on) }
             w.push_label(x.label);
             w.block(&x.body);
             w.pop_label(x.label)
@@ -329,7 +329,7 @@ expr :: fn(w: ^Walker, e: ^const ast.Expr) needs Alloc {
         .Block(b) => w.block(&b),
         .Break(x) => {
             w.label_use(x.label);
-            if v? := x.value { w.expr(v) }
+            if v? = x.value { w.expr(v) }
         }
     }
 }
@@ -347,7 +347,7 @@ field :: fn(w: ^Walker, e: ^const ast.Expr, base: ^const ast.Expr, name: ast.Ide
     match w.classify(base) {
         .Module(m) => {
             w.expr(base);
-            if d? := w.s.l.lookup(m, name.name) {
+            if d? = w.s.l.lookup(m, name.name) {
                 w.use_decl(name.span, DeclRef.Decl(d));
                 // `a.b` may itself be a module: `.` after it offers its members.
                 w.note_receiver(e.span, DeclRef.Decl(d))
@@ -355,7 +355,7 @@ field :: fn(w: ^Walker, e: ^const ast.Expr, base: ^const ast.Expr, name: ast.Ide
         }
         .Type(d) => {
             w.expr(base);
-            if to? := w.member_def(d, name.name) { w.add_ref(name.span, to) }
+            if to? = w.member_def(d, name.name) { w.add_ref(name.span, to) }
         }
         .Effect(d) => {
             w.expr(base);
@@ -363,7 +363,7 @@ field :: fn(w: ^Walker, e: ^const ast.Expr, base: ^const ast.Expr, name: ast.Ide
         }
         .Value => {
             w.expr(base);
-            if t? := w.type_of(base.span) { _ = w.field_use(t, name) }
+            if t? = w.type_of(base.span) { _ = w.field_use(t, name) }
         }
     }
 }
@@ -395,31 +395,31 @@ call :: fn(w: ^Walker, e: ^const ast.Expr, callee: ^const ast.Expr, args: []cons
             if cls is .Value {
                 w.expr(base);
                 is_field := false;
-                if t? := w.type_of(base.span) { is_field = w.field_use(t, name) }
+                if t? = w.type_of(base.span) { is_field = w.field_use(t, name) }
                 if not is_field {
-                    if f? := target { w.fn_use(name.span, f) }
+                    if f? = target { w.fn_use(name.span, f) }
                 }
             } else {
-                if .Type(d) := cls { variant = VariantCall(decl: d, name: name.name) }
+                if .Type(d) = cls { variant = VariantCall(decl: d, name: name.name) }
                 w.expr(callee)
             }
         }
         .DotIdent(id) => {
-            if d? := w.variant_at(e.span, id) { variant = VariantCall(decl: d, name: id.name) }
+            if d? = w.variant_at(e.span, id) { variant = VariantCall(decl: d, name: id.name) }
         }
         _ => w.expr(callee),
     }
     // Named arguments name parameters, or fields in a construction.
     struct_decl: ?usize = null;
     if target is null and variant is null {
-        if t? := w.type_of(e.span) { struct_decl = adt_decl_of(w.s, t) }
+        if t? = w.type_of(e.span) { struct_decl = adt_decl_of(w.s, t) }
     }
     for i in 0..args.len {
         a := &args[i];
-        if .Named(n, _) := a.kind {
-            if v? := variant {
+        if .Named(n, _) = a.kind {
+            if v? = variant {
                 w.payload_field(v.decl, v.name, n)
-            } else if f? := target {
+            } else if f? = target {
                 for p in w.s.fns[f].params {
                     if p.name is n.name {
                         w.add_ref(n.span, p.span);
@@ -427,8 +427,8 @@ call :: fn(w: ^Walker, e: ^const ast.Expr, callee: ^const ast.Expr, args: []cons
                         break
                     }
                 }
-            } else if d? := struct_decl {
-                if to? := w.member_def(d, n.name) { w.add_ref(n.span, to) }
+            } else if d? = struct_decl {
+                if to? = w.member_def(d, n.name) { w.add_ref(n.span, to) }
             }
         }
         w.arg(a)
@@ -439,7 +439,7 @@ call :: fn(w: ^Walker, e: ^const ast.Expr, callee: ^const ast.Expr, args: []cons
 fn_use :: fn(w: ^Walker, from: Span, f: u32) needs Alloc {
     to := w.s.fns[f].span;
     // The function's name is its declaration's name, when it is a top-level one.
-    if d? := w.fn_decls.get(f) {
+    if d? = w.fn_decls.get(f) {
         w.use_decl(from, DeclRef.Decl(d))
     } else {
         w.add_ref(from, to)
@@ -485,7 +485,7 @@ stmt :: fn(w: ^Walker, s: ^const ast.Stmt) needs Alloc {
 when_stmt :: fn(w: ^Walker, x: ^const ast.WhenStmt) needs Alloc {
     w.expr(x.cond);
     w.block(&x.then);
-    if el? := x.else_ {
+    if el? = x.else_ {
         match el {
             .Block(b) => w.block(&b),
             .When(x2) => w.when_stmt(x2),
@@ -494,8 +494,8 @@ when_stmt :: fn(w: ^Walker, x: ^const ast.WhenStmt) needs Alloc {
 }
 
 local_binding :: fn(w: ^Walker, b: ^const ast.Binding) needs Alloc {
-    if t? := b.ty { w.expr(t) }
-    if .Fn(lit) := b.init.kind {
+    if t? = b.ty { w.expr(t) }
+    if .Fn(lit) = b.init.kind {
         if b.names.len is 1 {
             name := b.names[0];
             // A nested function can call itself.
@@ -532,7 +532,7 @@ if_expr :: fn(w: ^Walker, x: ^const ast.IfExpr) needs Alloc {
         w.block(&br.block);
         w.pop_scope()
     }
-    if el? := x.else_ {
+    if el? = x.else_ {
         match el {
             .Block(b) => w.block(&b),
             .Capture(name, body) => {
@@ -552,7 +552,7 @@ match_expr :: fn(w: ^Walker, m: ^const ast.MatchExpr) needs Alloc {
         arm := &m.arms[i];
         w.push_scope(arm.span.hi);
         for j in 0..arm.pats.len { w.pattern(&arm.pats[j], ty, arm.pats[j].span.hi) }
-        if g? := arm.guard { w.expr(g) }
+        if g? = arm.guard { w.expr(g) }
         w.expr(arm.body);
         w.pop_scope()
     }
@@ -570,7 +570,7 @@ for_expr :: fn(w: ^Walker, f: ^const ast.ForExpr) needs Alloc {
 
 /// Puts `label`, if there is one, in scope.
 push_label :: fn(w: ^Walker, label: ?ast.Ident) needs Alloc {
-    if l? := label {
+    if l? = label {
         w.labels.push(Label(name: l.name, span: l.span));
         w.def_once(l.span, Hover(code: str.format("label {}", l.name), doc: null))
     }
@@ -609,43 +609,43 @@ pattern :: fn(w: ^Walker, p: ^const ast.Pattern, ty: ?Ty, from: u32) needs Alloc
         }
         .Err(inner) => {
             err: ?Ty = null;
-            if t? := ty {
-                if .Result(e, _) := w.s.tys.kind(t) { err = e }
+            if t? = ty {
+                if .Result(e, _) = w.s.tys.kind(t) { err = e }
             }
             w.pattern(inner, err, from)
         }
         .Present(inner) => {
             inner_ty: ?Ty = null;
-            if t? := ty {
-                if .Optional(x) := w.s.tys.kind(t) { inner_ty = x }
+            if t? = ty {
+                if .Optional(x) = w.s.tys.kind(t) { inner_ty = x }
             }
             w.pattern(inner, inner_ty, from)
         }
         .Success(inner) => {
             ok_ty: ?Ty = null;
-            if t? := ty {
-                if .Result(_, x) := w.s.tys.kind(t) { ok_ty = x }
+            if t? = ty {
+                if .Result(_, x) = w.s.tys.kind(t) { ok_ty = x }
             }
             w.pattern(inner, ok_ty, from)
         }
         .Path(pp) => {
             // The type being matched: from the path (`T.V`, `S(…)`) or the context (`.V`).
             owner := ty;
-            if .DotIdent(id) := pp.path.kind {
-                if t? := ty { _ = w.variant_use(t, id) }
+            if .DotIdent(id) = pp.path.kind {
+                if t? = ty { _ = w.variant_use(t, id) }
             } else {
                 w.expr(pp.path);
-                if pt? := w.path_type(pp.path) { owner = pt }
+                if pt? = w.path_type(pp.path) { owner = pt }
             }
-            if args? := pp.args {
+            if args? = pp.args {
                 for i in 0..args.len {
                     a := &args[i];
                     sub: ?Ty = null;
-                    if n? := a.name {
-                        if t? := owner { _ = w.field_use(t, n) }
+                    if n? = a.name {
+                        if t? = owner { _ = w.field_use(t, n) }
                     }
-                    if .DotIdent(v) := pp.path.kind {
-                        if t? := ty { sub = w.variant_payload(t, v.name) }
+                    if .DotIdent(v) = pp.path.kind {
+                        if t? = ty { sub = w.variant_payload(t, v.name) }
                     }
                     w.pattern(&a.pat, sub, from)
                 }
@@ -664,13 +664,13 @@ path_type :: fn(w: ^Walker, path: ^const ast.Expr) -> ?Ty needs Alloc => match p
         d := w.lookup_decl(id.name) or return null;
         .Decl(x) = d else return null;
         v := decl_done(w.s, x) or return null;
-        if .Type(t) := v { return t }
+        if .Type(t) = v { return t }
         null
     }
     .Field(base, _) => {
-        if .Type(d) := w.classify(base) {
+        if .Type(d) = w.classify(base) {
             v := decl_done(w.s, d) or return null;
-            if .Type(t) := v { return t }
+            if .Type(t) = v { return t }
         }
         null
     }

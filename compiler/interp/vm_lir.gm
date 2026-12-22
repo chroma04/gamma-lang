@@ -319,14 +319,14 @@ lir_walk :: fn(m: ^Machine, info: ^const FnInfo, func: ^const lir.Func, an: ^Lir
         for k in lir_op_consts(m, func, &inst.op) {
             if k not in an.consts { an.consts.push(k) }
         }
-        if d? := lir.dst_of(&inst.op) {
+        if d? = lir.dst_of(&inst.op) {
             if usize(d) < an.def.len {
                 an.def[d] = p;
                 an.last[d] = p
             }
         }
         match inst.op {
-            .Store(pl, _) => if .Local(l) := pl.base {
+            .Store(pl, _) => if .Local(l) = pl.base {
                 if usize(l) < an.stores.len { an.stores[l].push(p) }
             }
             .Block(_, body) => {
@@ -365,7 +365,7 @@ lir_walk :: fn(m: ^Machine, info: ^const FnInfo, func: ^const lir.Func, an: ^Lir
                 an.withs = true;
                 withs.push(list(u32));
                 // The stack is read when the body starts, after the installs.
-                if .Temp(t) := on or .Zero(m.s.tys.unit()) { withs[withs.len - 1].push(t) }
+                if .Temp(t) = on or .Zero(m.s.tys.unit()) { withs[withs.len - 1].push(t) }
                 lir_walk(m, info, func, an, loops, withs, install);
                 lir_walk(m, info, func, an, loops, withs, body);
                 end := an.count;
@@ -449,8 +449,8 @@ lir_scratch_need :: fn(m: ^Machine, func: ^const lir.Func, op: ^const lir.Op) ->
         n += 8
     }
     match op^ {
-        .Check(.Unwrap(_, p, _)) => if t? := lir.place_type(m.s, func, &p) { n += (m.size(t) + 7) / 8 * 8 }
-        .TagIs(_, p, _) => if t? := lir.place_type(m.s, func, &p) {
+        .Check(.Unwrap(_, p, _)) => if t? = lir.place_type(m.s, func, &p) { n += (m.size(t) + 7) / 8 * 8 }
+        .TagIs(_, p, _) => if t? = lir.place_type(m.s, func, &p) {
             if lir_tag(m, t) is null { n += (m.size(t) + 7) / 8 * 8 }
         }
         _ => {}
@@ -468,20 +468,20 @@ lir_op_consts :: fn(m: ^Machine, func: ^const lir.Func, op: ^const lir.Op) -> []
         .Wrap(d, _, _) => {
             out.push(1);
             out.push(0);
-            if k? := lir_wrap_word_flag(m, func.temps[d]) { out.push(k) }
+            if k? = lir_wrap_word_flag(m, func.temps[d]) { out.push(k) }
         }
         .Coerce(d, kind, _) => if kind in (.WrapOptional, .WrapOk, .ArrayPtrToSlice) {
             out.push(1);
             out.push(0);
-            if k? := lir_wrap_word_flag(m, func.temps[d]) { out.push(k) }
-            if .Slice(_, _) := m.kind(func.temps[d]) {
-                if .Ptr(_, pt) := m.kind(lir_coerce_src(func, op)) {
-                    if .Array(n, _, _) := m.kind(pt) { out.push(n) }
+            if k? = lir_wrap_word_flag(m, func.temps[d]) { out.push(k) }
+            if .Slice(_, _) = m.kind(func.temps[d]) {
+                if .Ptr(_, pt) = m.kind(lir_coerce_src(func, op)) {
+                    if .Array(n, _, _) = m.kind(pt) { out.push(n) }
                 }
             }
         }
-        .TagIs(_, p, v) => if t? := lir.place_type(m.s, func, &p) {
-            if tg? := lir_tag(m, t) {
+        .TagIs(_, p, v) => if t? = lir.place_type(m.s, func, &p) {
+            if tg? = lir_tag(m, t) {
                 if usize(v) < tg.values.len { out.push(tg.values[v]) }
             }
         }
@@ -533,13 +533,13 @@ lir_list_positions :: fn(insts: []const lir.Inst) -> u32 {
 /// Calls `f` on each temporary instruction `op` reads (not in its nested lists).
 lir_operands :: fn(op: ^const lir.Op, f: fn(t: u32)) {
     lir.for_each_value(op, fn(v: lir.Value) {
-        if .Temp(t) := v { f(t) }
+        if .Temp(t) = v { f(t) }
     });
     match op^ {
         .Load(_, p) => .AddrOf(_, p) => .Store(p, _) => .IsPresent(_, p, _) => .TagIs(_, p, _) => {
-            if .Deref(t) := p.base { f(t) }
+            if .Deref(t) = p.base { f(t) }
         }
-        .Check(.Unwrap(_, p, _)) => if .Deref(t) := p.base { f(t) }
+        .Check(.Unwrap(_, p, _)) => if .Deref(t) = p.base { f(t) }
         _ => {}
     }
 }
@@ -561,9 +561,9 @@ lir_bin :: fn(m: ^Machine, t: Ty, rt: Ty, op: tir.BinOp) -> ?LirBin needs Alloc 
         how := word_cmp(m, t) or return null;
         return .Cmp(how)
     }
-    if w? := int_w(m, t) {
+    if w? = int_w(m, t) {
         if int_w(m, rt) is null { return null }
-        if k? := arith_kind(op) { return .Arith(k.op, k.wrap, w) }
+        if k? = arith_kind(op) { return .Arith(k.op, k.wrap, w) }
         return .Int(w)
     }
     match m.kind(t) {

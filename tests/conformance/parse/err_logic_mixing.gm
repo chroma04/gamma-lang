@@ -9,7 +9,7 @@ f :: fn() {
     e := x or y or z;
     if p and q or r { } //~ ERROR cannot mix `and` and `or`
     if p or q and r { } //~ ERROR cannot mix `and` and `or`
-    if v := p and q or r { } //~ ERROR cannot mix `and` and `or`
+    if v? = p and q or r { } //~ ERROR cannot mix `and` and `or`
     if p and (q or r) { }
     if p or q { }
     while a and b or c { } //~ ERROR cannot mix `and` and `or`

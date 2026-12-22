@@ -16,7 +16,7 @@ fn_from_addr :: fn(m: ^const Machine, addr: u64) -> ?u32 {
 fn_info :: fn(m: ^Machine, f: u32) -> ^FnInfo needs Alloc {
     i := us(f);
     if i < m.infos.len {
-        if x? := m.infos[i] { return x }
+        if x? = m.infos[i] { return x }
     }
     m.make_fn_info(f)
 }
@@ -26,7 +26,7 @@ fn_info :: fn(m: ^Machine, f: u32) -> ^FnInfo needs Alloc {
 make_fn_info :: fn(m: ^Machine, f: u32) -> ^FnInfo needs Alloc {
     i := us(f);
     while m.infos.len <= i { m.infos.push(null) }
-    if x? := m.infos[i] { return x }
+    if x? = m.infos[i] { return x }
     def := m.func(f);
     made := m.make_info(f, def.locals, def.body);
     made.cost = m.s.frame_cost(def.locals, def.body);
@@ -59,7 +59,7 @@ make_info :: fn(m: ^Machine, f: u32, locals: []const tir.LocalDecl, body: ?^Expr
     aligns := list(u64);
     addressed := list(bool);
     for _ in locals { addressed.push(false) }
-    if b? := body { mark_addressed(m, b, addressed.items) }
+    if b? = body { mark_addressed(m, b, addressed.items) }
     mark_captured_addressed(m, f, 0, addressed.items);
     top: u64 = 0;
     for i, l in enumerate(locals) {
@@ -130,7 +130,7 @@ grow_mem_buf :: fn(m: ^Machine, fr: ^Frame, n: usize) needs Alloc {
 /// it has none yet.
 frame_handle :: fn(m: ^Machine, fr: ^Frame) -> u32 needs Alloc {
     if fr.handle is not 0 { return fr.handle }
-    if h? := m.free_frames.pop() {
+    if h? = m.free_frames.pop() {
         m.frames[us(h)] = fr;
         fr.handle = h + 1
     } else {
@@ -210,7 +210,7 @@ local_alloc :: fn(m: ^Machine, span: source.Span, fr: ^Frame, l: u32) -> Flow!u6
 push_ctx :: fn(m: ^Machine, parent: u32, effect_: types.EffectRef, installed: Installed, with_frame: u64, with_label: u32, with_fr: ?^Frame) -> u32 needs Alloc {
     m.ctx_gen +%= 1;
     node := CtxNode(parent: parent, effect_: effect_, installed: installed, with_frame: with_frame, with_label: with_label, with_fr: with_fr, gen: m.ctx_gen);
-    if h? := m.free_ctxs.pop() {
+    if h? = m.free_ctxs.pop() {
         m.ctxs[us(h)] = node;
         return h
     }
@@ -272,7 +272,7 @@ label_dst_in :: fn(fr: ^Frame, code: ^const Code, label: u32) -> ?[]u8 {
         }
     }
     for s in code.subs {
-        if d? := label_dst_in(fr, s, label) { return d }
+        if d? = label_dst_in(fr, s, label) { return d }
     }
     null
 }

@@ -2,7 +2,7 @@
 text :: import "std/text"
 
 show_decode :: fn(s: string) needs Out {
-    if d? := text.decode_rune(s) {
+    if d? = text.decode_rune(s) {
         print("{} len {}\n", d.rune, d.len)
     } else {
         print("none\n")
@@ -11,7 +11,7 @@ show_decode :: fn(s: string) needs Out {
 
 show_encode :: fn(cp: u32) needs Out {
     buf: [4]u8 = ---;
-    if e? := text.encode_rune(cp, buf[..]) {
+    if e? = text.encode_rune(cp, buf[..]) {
         print("{} ->", cp);
         for b in e { print(" {}", b) }
         print("\n")

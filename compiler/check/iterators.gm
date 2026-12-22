@@ -14,7 +14,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     call := cx.expr(f.iter, null);
     // A call with spread or reordered arguments binds some of them first.
     bound := empty_slice(tir.Stmt);
-    if .Block(b) := call.kind and t? := b.tail and t.kind is .Call(_) {
+    if .Block(b) = call.kind and t? = b.tail and t.kind is .Call(_) {
         bound = b.stmts;
         call = t
     }
@@ -36,7 +36,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     }
     if yields.len is 0 {
         // A call returning an array or slice is iterated like any such value.
-        if e? := cx.for_each_value(f, call) { return e }
+        if e? = cx.for_each_value(f, call) { return e }
         cx.error(f.iter.span, "this call is not an iterator: its effects include no `Yield(T)`");
         return error_expr(cx.s, span)
     }
@@ -46,7 +46,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     }
     eref := yields[0];
     elem := tys.error();
-    if eref.args.len > 0 and .Type(t) := eref.args[0] { elem = t }
+    if eref.args.len > 0 and .Type(t) = eref.args[0] { elem = t }
     // The loop handles the iterator's `Yield(T)`.
     i := start;
     while i < cx.performed.len {
@@ -56,7 +56,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
             i += 1
         }
     }
-    if e? := cx.enumerate_loop(f, call, bound, elem) { return e }
+    if e? = cx.enumerate_loop(f, call, bound, elem) { return e }
     result_ty := call.ty;
     // The arguments are bound first, so that they are evaluated outside the loop's handler.
     pre := list(tir.Stmt);
@@ -64,7 +64,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     cx.hoist_args(call, &pre);
     cx.push_scope();
     label_name: ?string = null;
-    if l? := f.label {
+    if l? = f.label {
         cx.declare(l.name, .Label, l.span);
         label_name = l.name
     }
@@ -146,7 +146,7 @@ enumerate_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr, call: ^Expr, bound: []tir
 /// The source of a `for` that is a call of no function: iterated if it is an array or
 /// slice.
 not_an_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr, call: ^Expr) -> ^Expr needs Load {
-    if e? := cx.for_each_value(f, call) { return e }
+    if e? = cx.for_each_value(f, call) { return e }
     if not cx.s.tys.is_error(call.ty) { cx.error(f.iter.span, "`for` iterates over a range, an array or slice, or a call to an iterator") }
     error_expr(cx.s, f.span)
 }
@@ -173,7 +173,7 @@ hoist_args :: fn(cx: ^FnCx, call: ^Expr, pre: ^List(tir.Stmt)) needs Load {
 /// initialized with `v` by a statement added to `pre`.
 lift_temps :: fn(cx: ^FnCx, e: ^Expr, pre: ^List(tir.Stmt)) needs Load {
     if e.kind in (.Call(_), .Closure(_)) { return }
-    if .AddrOfTemp(inner) := e.kind {
+    if .AddrOfTemp(inner) = e.kind {
         cx.lift_temps(inner, pre);
         t := cx.temp(inner.ty, inner.span);
         v := new(inner^);
@@ -190,13 +190,13 @@ lift_temps :: fn(cx: ^FnCx, e: ^Expr, pre: ^List(tir.Stmt)) needs Load {
 /// errors it would cause, and returns true. `v` is the checked argument.
 iterator_call_as_value :: fn(cx: ^FnCx, e0: ^const ast.Expr, v: ^Expr, param: Ty) -> bool needs Load {
     e := e0;
-    while .Paren(x) := e.kind { e = x }
+    while .Paren(x) = e.kind { e = x }
     tys := &cx.s.tys;
     if e.kind is not .Call(_) or not tys.is_unit(cx.infer.resolve(cx.s, v.ty)) or tys.is_unit(cx.infer.resolve(cx.s, param)) { return false }
     if e.span not in cx.iterator_calls { return false }
     text := cx.s.l.sm.file(e.span.file).text[e.span.lo..e.span.hi];
-    if i? := str.find(text, "(") { text = text[..i] }
-    if i? := str.rfind(text, ".") { text = text[i + 1..] }
+    if i? = str.find(text, "(") { text = text[..i] }
+    if i? = str.rfind(text, ".") { text = text[i + 1..] }
     c := str.trim(text);
     p := cx.show(cx.infer.resolve(cx.s, param));
     cx.error(e.span, str.format("`{}(…)` is an iterator, not a value: it cannot be passed for a parameter of type `{}`; run it with `for x in {}(…)`, or gather its values with `collect({}(…))` (§13.5)", c, p, c, c));
@@ -223,7 +223,7 @@ iterator_arg :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ?ast.Expr needs Loa
     }
     if not yields { return null }
     inner := e;
-    while .Paren(x) := inner.kind { inner = x }
+    while .Paren(x) = inner.kind { inner = x }
     if inner.kind is not .Call(_) { return null }
     // The callee's arguments and receiver are evaluated here, once; the literal only makes
     // the call (§13.5).
@@ -241,7 +241,7 @@ iterator_arg :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ?ast.Expr needs Loa
 place_iter_pre :: fn(cx: ^FnCx, bound: ^List(?^Expr), written: ^List(usize), i: usize, stmts: ^List(tir.Stmt)) needs Load {
     if cx.iter_pre.len > 0 {
         for j in written {
-            if v? := bound[j] { bound[j] = cx.bind_temp(v, stmts) }
+            if v? = bound[j] { bound[j] = cx.bind_temp(v, stmts) }
         }
         stmts.extend(cx.iter_pre.items);
         cx.iter_pre = list(tir.Stmt)
@@ -255,7 +255,7 @@ place_iter_pre :: fn(cx: ^FnCx, bound: ^List(?^Expr), written: ^List(usize), i: 
 hoist_iterator_call :: fn(cx: ^FnCx, call: ^const ast.Expr) -> ast.Expr needs Load {
     .Call(callee, args, trailing_comma) = call.kind else return call^;
     new_callee := callee^;
-    if .Field(base, name) := callee.kind {
+    if .Field(base, name) = callee.kind {
         if not cx.denotes_type(base) {
             b := cx.hoist_iter_value(base, true);
             new_callee = ast.Expr(id: callee.id, kind: .Field(base: new(b), name: name), span: callee.span)

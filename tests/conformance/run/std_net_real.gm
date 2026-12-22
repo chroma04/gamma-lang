@@ -22,7 +22,7 @@ main :: fn() -> IoError!() needs Out + Net {
     m := try server.peer(buf[..]);
     print("server sees a client: {}\n", buf[0..m].starts_with("127.0.0.1:"));
     small: [4]u8 = ---;
-    if !e := server.peer(small[..]) { print("peer into a small buffer: {}\n", e) }
+    if !e = server.peer(small[..]) { print("peer into a small buffer: {}\n", e) }
 
     // send_all and recv_exact across several calls.
     try net.send_all(client, "hello, ");
@@ -42,14 +42,14 @@ main :: fn() -> IoError!() needs Out + Net {
     // recv_exact when the peer closes early.
     Net.close(server);
     big: [8]u8 = ---;
-    if !e := net.recv_exact(client, big[..]) { print("recv_exact: {}\n", e) }
+    if !e = net.recv_exact(client, big[..]) { print("recv_exact: {}\n", e) }
     Net.close(client);
 
     // Timeouts: nothing arrives, so recv gives up.
     c2 := try Net.connect("127.0.0.1", port);
     s2 := try l.accept();
     try s2.set_timeouts(time.ms(50), time.ms(50));
-    if !e := s2.recv(buf[..]) { print("recv with a timeout: {} ({})\n", e, io.describe(e)) }
+    if !e = s2.recv(buf[..]) { print("recv with a timeout: {} ({})\n", e, io.describe(e)) }
     // Data that arrives in time is received; the timeout can be removed again.
     try net.send_all(c2, "late");
     print("received: {}\n", try s2.recv(buf[..]));
@@ -59,7 +59,7 @@ main :: fn() -> IoError!() needs Out + Net {
     Net.close(s2);
     Net.close_listener(l);
 
-    if !e := client.shutdown(.Both) { print("shutdown of a closed socket: {}\n", u8(e) > 0) }
+    if !e = client.shutdown(.Both) { print("shutdown of a closed socket: {}\n", u8(e) > 0) }
 }
 
 // The decimal digits of `port` in `out`.

@@ -219,7 +219,7 @@ parse_expr :: fn(p: ^Parser, min_bp: u8) -> Failure!^Node needs Alloc {
         if bp.l < min_bp { break }
         _ = bump(p);
         rhs := try parse_expr(p, bp.r);
-        if op? := bp.op {
+        if op? = bp.op {
             result = try mk(op_tok.pos, .Bin(op: op, lhs: result, rhs: rhs))
         } else {
             name := match result.kind {
@@ -323,7 +323,7 @@ eval :: fn(it: ^Interp, sc: ^Scope, n: ^Node) -> Failure!i64 needs Alloc => matc
         for i in 0..sc.n {
             if sc.names[i] is name { slot = i }
         }
-        if s? := slot {
+        if s? = slot {
             sc.vals[s] = v
         } else if not sc.in_call or it.globals.contains(name) {
             it.globals.put(name, v)
@@ -440,7 +440,7 @@ run_source :: fn(it: ^Interp, src: string) needs Out + Alloc {
                 show_failure(src, pos, msg);
                 return
             }
-            v! => if x? := v { print("= {}\n", x) }
+            v! => if x? = v { print("= {}\n", x) }
         }
     }
 }

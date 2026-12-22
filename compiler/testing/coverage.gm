@@ -57,7 +57,7 @@ instrument :: fn(s: ^sema.Sema, scope: ^const Scope) -> CoverMap needs Alloc + F
         if body.kind is not .Block(_) {
             // An expression body: `fn(x) => x + 1`.
             span := body.span;
-            if id? := cx.point(span) {
+            if id? = cx.point(span) {
                 old := tir.mk(body.ty, body.kind, span);
                 stmts := list(tir.Stmt);
                 stmts.push(cover_stmt(s, id, span));
@@ -110,7 +110,7 @@ point :: fn(cx: ^Instrument, span: source.Span) -> ?u32 needs Alloc + Fs {
     if not inside { return null }
     line := cx.s.l.sm.file(span.file).line_col(span.lo).line;
     key := (span.file, line);
-    if id? := cx.ids.get(key) { return id }
+    if id? = cx.ids.get(key) { return id }
     id := cx.map.points.len.to(u32);
     cx.map.points.push((file: span.file, line: line));
     cx.ids.put(key, id);
@@ -130,13 +130,13 @@ visit :: fn(cx: ^Instrument, e: ^tir.Expr) needs Alloc + Fs {
 block :: fn(cx: ^Instrument, b: ^tir.Block) needs Alloc + Fs {
     stmts := list(tir.Stmt);
     for st in b.stmts {
-        if span? := stmt_span(st) {
-            if id? := cx.point(span) { stmts.push(cover_stmt(cx.s, id, span)) }
+        if span? = stmt_span(st) {
+            if id? = cx.point(span) { stmts.push(cover_stmt(cx.s, id, span)) }
         }
         stmts.push(st)
     }
-    if t? := b.tail {
-        if id? := cx.point(t.span) { stmts.push(cover_stmt(cx.s, id, t.span)) }
+    if t? = b.tail {
+        if id? = cx.point(t.span) { stmts.push(cover_stmt(cx.s, id, t.span)) }
     }
     b.stmts = stmts.items
 }

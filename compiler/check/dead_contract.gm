@@ -26,7 +26,7 @@ dv_contract :: fn(s: ^Sema, c: u32) -> DvContract {
     arg: usize = 0;
     for i, p in enumerate(sig.params) {
         if p.generic is not null { continue }
-        if ti? := sig.tied and usize(ti) is i {
+        if ti? = sig.tied and usize(ti) is i {
             out.tied = arg;
             out.tied_path = sig.tied_path
         }
@@ -83,7 +83,7 @@ dv_is_allocator :: fn(s: ^Sema, t: Ty) -> bool {
 /// Whether function `c` is one of the core library's allocation functions (§21.2).
 dv_allocates :: fn(s: ^Sema, c: u32) -> bool {
     t := c;
-    if inst? := s.fns[c].instance { t = inst.template }
+    if inst? = s.fns[c].instance { t = inst.template }
     sig := &s.fns[t];
     if not s.l.modules[sig.module].is_prelude { return false }
     sig.name in ("new", "make", "make_fill", "make_aligned", "dupe")
@@ -105,7 +105,7 @@ dv_arg :: fn(w: ^DvWalk, x: ^Expr, st: ^DvState) -> DvLoc needs Alloc {
     match b.kind {
         .AddrOf(p) => .AddrOfTemp(p) => .StaticTemp(p) => {
             loc := w.dv_locate(p, st);
-            if .Local(l) := p.kind { return DvLoc(anchors: dv_whole(dv_local(l)), root: loc.root, path: loc.path) }
+            if .Local(l) = p.kind { return DvLoc(anchors: dv_whole(dv_local(l)), root: loc.root, path: loc.path) }
             return loc
         }
         .Local(_) => .Field(_) => .Index(_) => if not dv_ptrish(w.s, b.ty) { return w.dv_locate(b, st) }
@@ -136,10 +136,10 @@ dv_call :: fn(w: ^DvWalk, e: ^Expr, c: u32, args: []Expr, st0: DvState, out: ?^L
     forget: []const DvAnchor = empty_slice(DvAnchor);
     first_inval: ?usize = null;
     for i in 0..args.len {
-        is_tied := if t? := k.tied => t is i else false;
+        is_tied := if t? = k.tied => t is i else false;
         inval := i < 64 and k.invalidates & (u64(1) << i) is not 0;
         if not is_tied and not inval {
-            if .Ptr(is_const, _) := w.s.tys.kind(args[i].ty) and not is_const {
+            if .Ptr(is_const, _) = w.s.tys.kind(args[i].ty) and not is_const {
                 // The callee may replace what the argument's target owns.
                 forget = dv_union(forget, w.dv_owned_below(w.dv_arg(&args[i], &st)))
             } else {
@@ -154,7 +154,7 @@ dv_call :: fn(w: ^DvWalk, e: ^Expr, c: u32, args: []Expr, st0: DvState, out: ?^L
             // plain data, a pointer to an array of numbers). A struct passed by value is a
             // copy, so the result points only into what it owns.
             owned: []const DvAnchor = empty_slice(DvAnchor);
-            if r? := loc.root {
+            if r? = loc.root {
                 path := list(u32);
                 path.extend(loc.path);
                 path.extend(k.tied_path);
@@ -165,13 +165,13 @@ dv_call :: fn(w: ^DvWalk, e: ^Expr, c: u32, args: []Expr, st0: DvState, out: ?^L
         if inval {
             // The places below the argument that the callee was seen to change, or that
             // its contract names.
-            places := if sum? := inferred => sum.inval else dv_declared_inval(k.sig);
+            places := if sum? = inferred => sum.inval else dv_declared_inval(k.sig);
             whole := inferred is null;
             for x in places {
                 if x.arg is i and x.path.len > 0 { whole = false }
             }
             if not whole {
-                if r? := loc.root {
+                if r? = loc.root {
                     for x in places {
                         if x.arg is not i { continue }
                         path := list(u32);
@@ -183,7 +183,7 @@ dv_call :: fn(w: ^DvWalk, e: ^Expr, c: u32, args: []Expr, st0: DvState, out: ?^L
                 }
             } else {
                 killed = dv_union(killed, w.dv_owned_below(loc));
-                if r? := loc.root { w.dv_note_place(r, loc.path) }
+                if r? = loc.root { w.dv_note_place(r, loc.path) }
             }
             if first_inval is null { first_inval = i }
         }
@@ -203,7 +203,7 @@ dv_call :: fn(w: ^DvWalk, e: ^Expr, c: u32, args: []Expr, st0: DvState, out: ?^L
 /// Whether function `c` is `free`, `free_aligned` or `destroy` of the core library.
 dv_frees :: fn(s: ^Sema, c: u32) -> bool {
     t := c;
-    if inst? := s.fns[c].instance { t = inst.template }
+    if inst? = s.fns[c].instance { t = inst.template }
     sig := &s.fns[t];
     if not s.l.modules[sig.module].is_prelude { return false }
     sig.name in ("free", "free_aligned", "destroy")

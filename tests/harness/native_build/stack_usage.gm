@@ -62,7 +62,7 @@ quoted_after :: fn(line, key: string) -> ?string {
 read_call_graph :: fn(text: string) -> CallGraph needs Alloc {
     g := CallGraph(frames: hash_map.hash_map(string, u64), calls: hash_map.hash_map(string, List(string)));
     for line in str.lines(text) {
-        if source? := quoted_after(line, "sourcename: \"") {
+        if source? = quoted_after(line, "sourcename: \"") {
             target := quoted_after(line, "targetname: \"") or continue;
             from := graph_name(source);
             l := g.calls.get(from) or list(string);
@@ -84,11 +84,11 @@ read_call_graph :: fn(text: string) -> CallGraph needs Alloc {
 /// The bytes of the deepest chain of frames from `f`; calls to functions not in the graph
 /// (the run time, the C library) count nothing, and a call back into the chain ends it.
 deepest :: fn(g: ^CallGraph, f: string, path: ^List(string), memo: ^hash_map.HashMap(string, u64)) -> u64 needs Alloc {
-    if m? := memo.get(f) { return m }
+    if m? = memo.get(f) { return m }
     if f in path { return 0 }
     path.push(f);
     below: u64 = 0;
-    if callees? := g.calls.get(f) {
+    if callees? = g.calls.get(f) {
         for c in callees { below = below.max(deepest(g, c, path, memo)) }
     }
     _ = path.pop();

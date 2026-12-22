@@ -183,7 +183,7 @@ sys_run :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
             } else {
                 t = m.host_terminal(fd is 2)
             }
-            n = if s? := t => i64(s.columns) << 32 | i64(s.rows) else -1
+            n = if s? = t => i64(s.columns) << 32 | i64(s.rows) else -1
         }
         .FsOpen => .FsClose => .FsRead => .FsWrite => .FsSeek => .FsStat => .FsRemove => .FsRename => .FsMakeDir => .FsRemoveDir => .FsOpenDir => .FsNextEntry => .FsCloseDir => .FsLstat => .FsTruncate => .FsSync => .FsCwd => .FsCanonical => .FsReadLink => .FsSymlink => .FsSetMode => .FsSetModified => { n = try m.sys_fs(span, op, args, vals) }
         .NetConnect => .NetListen => .NetLocalPort => .NetAccept => .NetSend => .NetRecv => .NetClose => .NetShutdown => .NetSetTimeouts => .NetPeer => { n = try m.sys_net(span, op, args, vals) }
@@ -421,11 +421,11 @@ sys_net :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
             sys_net_count(r)
         }
         .NetClose => {
-            if s? := m.sys.streams.remove(h) {
+            if s? = m.sys.streams.remove(h) {
                 thread.defaults(fn() needs Net { Net.close(s) });
                 return 0
             }
-            if l? := m.sys.listeners.remove(h) {
+            if l? = m.sys.listeners.remove(h) {
                 thread.defaults(fn() needs Net { Net.close_listener(l) });
                 return 0
             }
@@ -467,7 +467,7 @@ sys_net :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
 socket_on_host_thread :: fn(m: ^Machine, span: source.Span, op: HostOp) -> Flow!(IoError!net.Socket) needs Run {
     r := try m.on_host_thread(span, op);
     result: IoError!net.Socket = !.Unsupported;
-    if s? := r.socket { result = s }
+    if s? = r.socket { result = s }
     _ = r.count or e => {
         result = !e;
         return result

@@ -30,7 +30,7 @@ bind_unchecked :: fn(cx: ^FnCx, p: ^const ast.Pattern, ctx: PatCtx, binds: ^List
             binds.push(PatBind(name: name.name, local: id, span: name.span))
         }
         .Err(inner) => .Present(inner) => .Success(inner) => cx.bind_unchecked(inner, ctx, binds),
-        .Path(pp) => if args? := pp.args {
+        .Path(pp) => if args? = pp.args {
             for i in 0..args.len { cx.bind_unchecked(&args[i].pat, ctx, binds) }
         }
         .Tuple(args) => for i in 0..args.len { cx.bind_unchecked(&args[i].pat, ctx, binds) }
@@ -55,10 +55,10 @@ pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds: ^Li
         return tir.mk_pat(ty, .Wild, p.span)
     }
     // A bare name binds any value as it is (§9.3).
-    if .Bind(name) := p.kind {
+    if .Bind(name) = p.kind {
         return cx.bind_pattern(name, ty, ctx, binds, p.span)
     }
-    if r? := cx.shape_pattern(p, ty, ctx, binds) { return r }
+    if r? = cx.shape_pattern(p, ty, ctx, binds) { return r }
     // Patterns that test a value are matched against the present or successful value of
     // an optional or a result (§9.3).
     if ctx is not .Irrefutable {
@@ -107,7 +107,7 @@ shape_pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty: Ty, ctx: PatCtx, binds
 /// The binding of `name` to a value of type `ty`, by the pattern at `span`.
 bind_pattern :: fn(cx: ^FnCx, name: ast.Ident, ty: Ty, ctx: PatCtx, binds: ^List(PatBind), span: source.Span) -> ^Pat needs Load {
     if ctx is .IsTest {
-        cx.error(span, "a pattern on the right of `is` cannot bind names; use `if pattern := value`");
+        cx.error(span, "a pattern on the right of `is` cannot bind names; use `if pattern = value`");
         return tir.mk_pat(ty, .Wild, span)
     }
     if cx.names_constant(name.name) {
@@ -175,7 +175,7 @@ pattern_here :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds
             r := cx.path_pattern(pp.path, pp.args, ty, ctx, binds, span);
             // After an error, still bind the names so that uses of them don't cascade.
             if r.kind is .Wild and cx.s.l.diags.error_count() > errors and binds.len is nbinds {
-                if args? := pp.args {
+                if args? = pp.args {
                     for i in 0..args.len { cx.bind_unchecked(&args[i].pat, ctx, binds) }
                 }
             }
@@ -186,7 +186,7 @@ pattern_here :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds
 
 /// Whether `name` refers to a visible constant value (§9.2 "bare names always bind").
 names_constant :: fn(cx: ^FnCx, name: string) -> bool needs Load {
-    if b? := cx.lookup_local(name) { return b is .Untyped(_) }
+    if b? = cx.lookup_local(name) { return b is .Untyped(_) }
     d := cx.s.lookup_module_name(cx.module, name) or return false;
     match cx.s.resolve_decl(d) {
         .Untyped(_) => true,
@@ -249,9 +249,9 @@ pattern_int :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ?bigint.Int needs Lo
         }
         _ => {
             r := cx.try_untyped(e);
-            if x? := r and .Ok(u) := x and .Int(i) := u {
+            if x? = r and .Ok(u) = x and .Int(i) = u {
                 v = i
-            } else if .Field(base, _) := e.kind and cx.module_of(base) is not null {
+            } else if .Field(base, _) = e.kind and cx.module_of(base) is not null {
                 // A typed constant of another module, as a range bound.
                 c := cx.const_pattern_value(e, ty) or return null;
                 .Int(i) = c.kind else return null;
@@ -284,7 +284,7 @@ const_pattern_value :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ?^Expr needs
     v := cx.expr(e, ty);
     if tys.is_error(v.ty) { return null }
     // An untyped constant is already a literal.
-    if .Int(i) := v.kind and tys.is_integer(ty) {
+    if .Int(i) = v.kind and tys.is_integer(ty) {
         if not cx.s.int_fits(i, ty) {
             cx.error(e.span, str.format("{} does not fit in `{}`", sema.show_int(i), cx.show(ty)));
             return null
@@ -320,7 +320,7 @@ sub_patterns :: fn(cx: ^FnCx, args: []const ast.PatArg, elems: []const Ty, names
     for i in 0..args.len {
         a := &args[i];
         idx: usize = 0;
-        if n? := a.name {
+        if n? = a.name {
             all_positional = false;
             found := names.index_of(n.name) or {
                 cx.error(n.span, str.format("no element named `{}`", n.name));
@@ -360,7 +360,7 @@ struct_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, t0: ?Ty, args0: ?[]ast.Pa
         cx.error(path.span, str.format("`{}` is not a struct type", cx.show(t)));
         return wild
     };
-    if h? := cx.hidden_field(t) {
+    if h? = cx.hidden_field(t) {
         cx.error(span, str.format("`{}` cannot be matched with a struct pattern outside its {}: its field `{}` is private (§3.3)", cx.show(t), h.owner, h.name));
         return wild
     }
@@ -380,7 +380,7 @@ struct_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, t0: ?Ty, args0: ?[]ast.Pa
                 _ => null,
             }
         }
-        if n? := shorthand {
+        if n? = shorthand {
             args.push(ast.PatArg(name: n, pat: a.pat, span: a.span))
         } else {
             args.push(a)
@@ -402,7 +402,7 @@ path_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, args: ?[]ast.PatArg, ty: Ty
     match path.kind {
         .DotIdent(n) => cx.variant_pattern(ty, n, args, ty, ctx, binds, span),
         .Field(base, name) => {
-            if t? := cx.type_of_name(base) {
+            if t? = cx.type_of_name(base) {
                 if t is not ty {
                     cx.error(span, str.format("this pattern is for `{}`, but the value is `{}`", cx.show(t), cx.show(ty)));
                     return wild
@@ -416,14 +416,14 @@ path_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, args: ?[]ast.PatArg, ty: Ty
             }
             // `m.S(f: p, …)`: a struct type of another module.
             if args is not null {
-                if t? := cx.type_of_name(path) and cx.s.struct_fields(t) is not null {
+                if t? = cx.type_of_name(path) and cx.s.struct_fields(t) is not null {
                     return cx.struct_pattern(path, t, args, ty, ctx, binds, span)
                 }
             }
             d := diag.error(path.span, "expected an enum type or a module before `.` in a pattern");
             // `.A => x` and `.B => y` on the next line, without a `,`, read as one arm with
             // the patterns `.A` and `x.B`.
-            if .Ident(id) := base.kind and cx.lookup_local(id.name) is not null {
+            if .Ident(id) = base.kind and cx.lookup_local(id.name) is not null {
                 d.add_note(str.format("`{}` is a value: is a `,` missing after the previous arm's body? A line break does not end an arm (§2.8)", id.name))
             }
             cx.s.emit(d);
@@ -493,7 +493,7 @@ payload_pattern :: fn(cx: ^FnCx, payload_ty: ?Ty, vname: ast.Ident, args0: ?[]as
     one := args.len is 1 and args[0].name is null;
     // `.Rect(_)` ignores the whole payload.
     if one and args[0].pat.kind is .Wildcard { return tir.mk_pat(pt, .Wild, span) }
-    if .Tuple(elems, names) := cx.s.tys.kind(pt) {
+    if .Tuple(elems, names) = cx.s.tys.kind(pt) {
         // One sub-pattern for a payload that is not a 1-tuple matches the whole tuple:
         // `.Rect(r)` gives `r.w` and `r.h` (§9.2).
         if one and elems.len is not 1 { return cx.pattern(&args[0].pat, pt, ctx, binds) }

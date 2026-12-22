@@ -311,7 +311,7 @@ location :: fn(sm: ^const source.SourceMap, span: source.Span, out: ^List(u8)) n
 render_json :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, out: ^List(u8)) needs Alloc {
     located := d.span is not source.DUMMY;
     out.push('{');
-    if c? := d.code {
+    if c? = d.code {
         out.extend("\"code\":");
         json_string(c, out);
         out.push(',')
@@ -381,7 +381,7 @@ citations :: fn(d: ^const Diagnostic) -> List(string) needs Alloc {
 
 add_citations :: fn(text: string, ids: ^List(string)) needs Alloc {
     rest := text;
-    while at? := str.find(rest, "§") {
+    while at? = str.find(rest, "§") {
         rest = rest[at + "§".len..];
         id := citation(rest);
         if id.len > 0 and id not in ids { ids.push(id) }

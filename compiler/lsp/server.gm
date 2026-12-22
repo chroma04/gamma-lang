@@ -67,10 +67,10 @@ fail :: fn(code: i64, msg: string) -> ReqError => ReqError(code: code, msg: msg)
 /// preferred.
 code_actions :: fn(params: Value) -> Value needs Alloc {
     only := as_array(path2(params, "context", "only"));
-    if kinds? := only {
+    if kinds? = only {
         any := false;
         for k in kinds {
-            if s? := as_str(k) {
+            if s? = as_str(k) {
                 if "quickfix".starts_with(s) { any = true }
             }
         }
@@ -147,14 +147,14 @@ handle :: fn(srv: ^Server, msg: Value) -> Flow needs Fx {
     id := json.get(msg, "id");
     if not srv.initialized and method is not "initialize" {
         // Before `initialize`, requests fail and notifications (except `exit`) are dropped.
-        if i? := id {
+        if i? = id {
             respond_error(i, SERVER_NOT_INITIALIZED, "the server is not initialized")
         } else if method is "exit" {
             return srv.notification(method, params)
         }
         return .Continue
     }
-    if i? := id {
+    if i? = id {
         srv.request(i, method, params);
         return .Continue
     }
@@ -213,8 +213,8 @@ notification :: fn(srv: ^Server, method: string, params: Value) -> Flow needs Fx
         "textDocument/didOpen" => srv.did_open(params),
         "textDocument/didChange" => srv.did_change(params),
         "textDocument/didSave" => {
-            if uri? := as_str(path2(params, "textDocument", "uri")) {
-                if raw? := uri_to_path(uri) { srv.invalidate(load.canonical_path(raw)) }
+            if uri? = as_str(path2(params, "textDocument", "uri")) {
+                if raw? = uri_to_path(uri) { srv.invalidate(load.canonical_path(raw)) }
             }
         }
         "initialized" => srv.register_watchers(),
@@ -247,9 +247,9 @@ did_change :: fn(srv: ^Server, params: Value) needs Alloc + Fs {
     d := srv.docs.get_ptr(path) or return;
     d.version = as_i64(field(td, "version")) or d.version;
     // The last change holds the whole text.
-    if changes? := as_array(field(params, "contentChanges")) {
+    if changes? = as_array(field(params, "contentChanges")) {
         if changes.len > 0 {
-            if body? := as_str(field(changes[changes.len - 1], "text")) { d.text = dupe(body) }
+            if body? = as_str(field(changes[changes.len - 1], "text")) { d.text = dupe(body) }
         }
     }
     srv.invalidate(path)
@@ -297,11 +297,11 @@ did_close :: fn(srv: ^Server, params: Value) needs Fx {
     for kv in srv.docs.entries() {
         if dir_of(kv.key) is dir { return }
     }
-    if a? := srv.analyses.get(dir) { release(a) }
+    if a? = srv.analyses.get(dir) { release(a) }
     _ = srv.analyses.remove(dir);
     _ = srv.stale.remove(dir);
     // Other files of the directory keep no diagnostics once nothing is open.
-    if old? := srv.published.get(dir) {
+    if old? = srv.published.get(dir) {
         _ = srv.published.remove(dir);
         others := old;
         others.items.sort_by(fn(x, y: ^const string) -> bool => load.path_less(x^, y^));
@@ -412,7 +412,7 @@ ensure :: fn(srv: ^Server, dir: string) needs Fx {
     primary: ?string = null;
     for kv in srv.docs.entries() {
         if dir_of(kv.key) is dir {
-            if p? := primary {
+            if p? = primary {
                 if load.path_less(kv.key, p) { primary = kv.key }
             } else {
                 primary = kv.key
@@ -423,7 +423,7 @@ ensure :: fn(srv: ^Server, dir: string) needs Fx {
     a := check_module(dir, ovs.items, p);
     _ = srv.stale.remove(dir);
     srv.publish(dir, a);
-    if old? := srv.analyses.get(dir) { release(old) }
+    if old? = srv.analyses.get(dir) { release(old) }
     srv.analyses.put(dir, a)
 }
 
@@ -435,7 +435,7 @@ publish :: fn(srv: ^Server, dir: string, a: ^Analysis) needs Fx {
     for kv in srv.docs.entries() {
         if dir_of(kv.key) is dir and kv.key not in targets { targets.push(kv.key) }
     }
-    if old? := srv.published.get(dir) {
+    if old? = srv.published.get(dir) {
         for p in old {
             if p not in targets { targets.push(p) }
         }
@@ -451,7 +451,7 @@ publish :: fn(srv: ^Server, dir: string, a: ^Analysis) needs Fx {
         params := obj();
         params.put("uri", text(uri_of(&uris, path)));
         params.put("diagnostics", array(items));
-        if d? := srv.docs.get(path) { params.put("version", int(d.version)) }
+        if d? = srv.docs.get(path) { params.put("version", int(d.version)) }
         notify("textDocument/publishDiagnostics", params.value())
     }
     paths := list(string);
@@ -493,9 +493,9 @@ request :: fn(srv: ^Server, id: Value, method: string, params: Value) needs Fx {
 
 initialize :: fn(srv: ^Server, params: Value) -> Value needs Alloc {
     encs := as_array(field(path2(params, "capabilities", "general"), "positionEncodings"));
-    if list_of? := encs {
+    if list_of? = encs {
         for e in list_of {
-            if s? := as_str(e) {
+            if s? = as_str(e) {
                 if s is "utf-8" { srv.enc = .Utf8 }
             }
         }
@@ -616,9 +616,9 @@ completion :: fn(srv: ^Server, path: string, off_in: u32) -> Value needs Fx {
     t := a.source_text(file);
     off := usize(off_in);
     items := list(Value);
-    if mc? := member_context(t, off) {
+    if mc? = member_context(t, off) {
         cx := Ctx(a: a, enc: srv.enc, uris: &uris);
-        if found? := members(&cx, file, mc.start.wrap(u32), mc.dot.wrap(u32)) {
+        if found? = members(&cx, file, mc.start.wrap(u32), mc.dot.wrap(u32)) {
             items = found
         } else {
             // The text up to the dot did not check as a receiver: check it again without
@@ -634,9 +634,9 @@ completion :: fn(srv: ^Server, path: string, off_in: u32) -> Value needs Fx {
             }
             if not replaced { ovs.push(load.Overlay(path: path, text: patched)) }
             b := check_module(dir, ovs.items, path);
-            if f? := b.file_id(path) {
+            if f? = b.file_id(path) {
                 bcx := Ctx(a: b, enc: srv.enc, uris: &uris);
-                if found? := members(&bcx, f, mc.start.wrap(u32), mc.dot.wrap(u32)) { items = found }
+                if found? = members(&bcx, f, mc.start.wrap(u32), mc.dot.wrap(u32)) { items = found }
             }
             release(b)
         }

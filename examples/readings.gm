@@ -32,7 +32,7 @@ Index :: om.OrderedMap(i64, f64)
 
 /// A moment given as an RFC 3339 time or a date, as Unix nanoseconds.
 moment :: fn(s: string) -> ?i64 {
-    if t! := time.parse_rfc3339(s) { return time.to_unix(t) }
+    if t! = time.parse_rfc3339(s) { return time.to_unix(t) }
     d := time.parse_date(s) or return null;
     time.to_unix(time.DateTime(date: d, hour: 0, minute: 0, second: 0, nanosecond: 0))
 }
@@ -44,7 +44,7 @@ load :: fn(text: string, index: ^Index) -> usize!() needs Alloc {
     defer r.deinit();
     _ = r.header() or return !1;
     row: usize = 1;
-    while fields? := r.next() or return !(row + 1) {
+    while fields? = r.next() or return !(row + 1) {
         row += 1;
         if fields.len is not 2 { return !row }
         at := moment(fields[0]) or return !row;
@@ -65,7 +65,7 @@ report :: fn(index: ^const Index, lo, hi: ?i64) -> usize needs Out {
         print("{}  {:>5.1}\n", show_time(e.key, buf[..]), e.value);
         s.add(e.value)
     }
-    if mean? := s.mean() {
+    if mean? = s.mean() {
         print("{} readings, mean {:.2}, min {:.1}, max {:.1}\n", s.count, mean, s.min, s.max)
     } else {
         print("no readings\n")
@@ -98,8 +98,8 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
         return 2
     };
     buf: [time.RFC3339_LEN]u8 = ---;
-    if first? := index.first() { print("first reading {}\n", show_time(first.key, buf[..])) }
-    if last? := index.last() { print("last reading  {}\n", show_time(last.key, buf[..])) }
+    if first? = index.first() { print("first reading {}\n", show_time(first.key, buf[..])) }
+    if last? = index.last() { print("last reading  {}\n", show_time(last.key, buf[..])) }
     _ = report(&index, bounds[0], bounds[1]);
     0
 }

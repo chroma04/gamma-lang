@@ -58,7 +58,7 @@ check_list :: fn(v: ^Verifier, insts: []const Inst, block_body: bool) needs Allo
     made := list(u32);
     for i in 0..insts.len {
         v.check_inst(&insts[i], block_body);
-        if t? := dst_of(&insts[i].op) {
+        if t? = dst_of(&insts[i].op) {
             if usize(t) < v.visible.len {
                 v.visible[t] = true;
                 made.push(t)
@@ -69,7 +69,7 @@ check_list :: fn(v: ^Verifier, insts: []const Inst, block_body: bool) needs Allo
 }
 
 check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
-    if t? := dst_of(&i.op) {
+    if t? = dst_of(&i.op) {
         if usize(t) >= v.written.len {
             v.fault(str.format("%{} is not a temporary", t))
         } else if v.written[t] {
@@ -92,10 +92,10 @@ check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
         .Un(_, _, a) => .Coerce(_, _, a) => v.check_value(a),
         .Builtin(_, _, args) => .Aggregate(_, args) => for x in args { v.check_value(x) }
         .Call(_, c, args) => {
-            if .Value(x) := c { v.check_value(x) }
+            if .Value(x) = c { v.check_value(x) }
             for x in args { v.check_value(x) }
         }
-        .Variant(_, _, x) => .Wrap(_, _, x) => if y? := x { v.check_value(y) }
+        .Variant(_, _, x) => .Wrap(_, _, x) => if y? = x { v.check_value(y) }
         .Store(p, x) => {
             v.check_place(p);
             v.check_value(x);
@@ -105,7 +105,7 @@ check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
             .Bounds(a, b) => {
                 v.check_value(a);
                 v.check_value(b);
-                if s? := v.s {
+                if s? = v.s {
                     if v.typed(a) and not s.tys.is_integer(value_type(v.f, a)) { v.fault(str.format("a bounds check of an index of type {}", s.show(value_type(v.f, a)))) }
                     if v.typed(b) and s.tys.kind(value_type(v.f, b)) is not .Usize { v.fault(str.format("a bounds check against a length of type {}", s.show(value_type(v.f, b)))) }
                 }
@@ -113,7 +113,7 @@ check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
             .Range(lo, hi, len, _) => {
                 v.check_value(lo);
                 v.check_value(hi);
-                if x? := len { v.check_value(x) }
+                if x? = len { v.check_value(x) }
             }
             .Unwrap(present, p, _) => {
                 v.check_value(present);
@@ -128,9 +128,9 @@ check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
             v.check_value(hi)
         }
         .Write(sink, _, _, args, table) => {
-            if .Value(x) := sink { v.check_value(x) }
+            if .Value(x) = sink { v.check_value(x) }
             for x in args { v.check_value(x) }
-            if x? := table { v.check_value(x) }
+            if x? = table { v.check_value(x) }
         }
         .Block(l, body) => {
             v.check_define(l);
@@ -155,7 +155,7 @@ check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
             v.check_value(c);
             v.check_target(l)
         }
-        .Return(x) => if y? := x { v.check_value(y) }
+        .Return(x) => if y? = x { v.check_value(y) }
         .Defer(_, body) => {
             if not block_body { v.fault("a defer is not directly in a block") }
             v.open.push(NO_LABEL);
@@ -163,7 +163,7 @@ check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
             _ = v.open.pop()
         }
         .Trap(x) => v.check_value(x),
-        .Assert(x) => if y? := x { v.check_value(y) }
+        .Assert(x) => if y? = x { v.check_value(y) }
         .In(_, _, a, b) => .BitsSet(_, a, _, b) => {
             v.check_value(a);
             v.check_value(b)
@@ -171,7 +171,7 @@ check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
         .BitsGet(_, a, _) => v.check_value(a),
         .DebugOnly(body) => v.check_list(body, false),
         .With(l, _, install, on, body) => {
-            if x? := on { v.check_value(x) }
+            if x? = on { v.check_value(x) }
             v.check_define(l);
             v.open.push(l);
             v.installing += 1;
@@ -187,7 +187,7 @@ check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
                 .Value(_, x) => .Decl(_, x) => v.check_value(x),
             }
         }
-        .Exit(_, x) => if y? := x { v.check_value(y) }
+        .Exit(_, x) => if y? = x { v.check_value(y) }
         .Resume(k, x) => {
             v.check_value(k);
             v.check_value(x)

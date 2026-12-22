@@ -214,7 +214,7 @@ pub client_empty :: fn() -> Error!Config needs Sys {
 /// certificate first, then intermediates) and the private key `key_pem`.
 pub server :: fn(cert_pem: string, key_pem: string) -> Error!Config needs Sys + Alloc {
     cfg := try new_ctx(true);
-    if !e := cfg.use_identity(cert_pem, key_pem) {
+    if !e = cfg.use_identity(cert_pem, key_pem) {
         cfg.deinit();
         return !e
     }
@@ -225,7 +225,7 @@ pub server :: fn(cert_pem: string, key_pem: string) -> Error!Config needs Sys + 
 #invalidates(cfg)
 pub deinit :: fn(cfg: ^Config) needs Sys + Alloc {
     ssl.SSL_CTX_free(cfg.ctx);
-    if a? := cfg.alpn { free_alpn(a) }
+    if a? = cfg.alpn { free_alpn(a) }
 }
 
 free_alpn :: fn(a: ^AlpnList) needs Alloc {
@@ -253,7 +253,7 @@ pub trust_pem :: fn(cfg: ^const Config, pem: string) -> Error!() needs Sys {
     b := try mem_bio(pem);
     defer _ = crypto.BIO_free(b);
     count := 0;
-    while x? := crypto.PEM_read_bio_X509(b, null, null, null) {
+    while x? = crypto.PEM_read_bio_X509(b, null, null, null) {
         rc := crypto.X509_STORE_add_cert(store, x);
         crypto.X509_free(x);
         if rc is not 1 { return !last_ssl_error() }
@@ -278,7 +278,7 @@ pub use_identity :: fn(cfg: ^const Config, cert_pem: string, key_pem: string) ->
     rc := ssl.SSL_CTX_use_certificate(cfg.ctx, leaf);
     crypto.X509_free(leaf);
     if rc is not 1 { return !last_ssl_error() }
-    while x? := crypto.PEM_read_bio_X509(cb, null, null, null) {
+    while x? = crypto.PEM_read_bio_X509(cb, null, null, null) {
         // The context takes ownership of extra chain certificates.
         if ssl.SSL_CTX_ctrl(cfg.ctx, SSL_CTRL_EXTRA_CHAIN_CERT, 0, x) is not 1 {
             crypto.X509_free(x);
@@ -311,7 +311,7 @@ pub set_alpn :: fn(cfg: ^Config, protocols: []const string) -> Error!() needs Sy
         kept.copy_from(wire.items);
         list_ptr := new(AlpnList(wire: kept));
         ssl.SSL_CTX_set_alpn_select_cb(cfg.ctx, select_alpn, list_ptr);
-        if a? := cfg.alpn { free_alpn(a) }
+        if a? = cfg.alpn { free_alpn(a) }
         cfg.alpn = list_ptr;
         return
     }
@@ -398,7 +398,7 @@ pub connect :: fn(cfg: ^const Config, host: string, port: u16) -> Error!Conn nee
         Net.close(s);
         return !e
     };
-    if !e := conn.handshake() {
+    if !e = conn.handshake() {
         conn.close();
         return !e
     }
@@ -412,7 +412,7 @@ pub accept :: fn(cfg: ^const Config, l: net.Listener) -> Error!Conn needs Net + 
         Net.close(s);
         return !e
     };
-    if !e := conn.handshake() {
+    if !e = conn.handshake() {
         conn.close();
         return !e
     }
@@ -548,7 +548,7 @@ pub alpn :: fn(conn: ^const Conn) -> string needs Sys {
     p: ?[^]const u8 = null;
     n: c.c_uint = 0;
     ssl.SSL_get0_alpn_selected(conn.ssl, &p, &n);
-    if q? := p => q[0..n] else ""
+    if q? = p => q[0..n] else ""
 }
 
 /// The server name the client asked for (SNI), on a server connection; `""` if none.

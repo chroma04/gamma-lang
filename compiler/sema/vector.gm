@@ -62,7 +62,7 @@ pub vector_type :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute, inn
         return tys.error()
     }
     arr: ?ast.ArrayTypeExpr = null;
-    if .ArrayType(a) := inner.kind and a.len is not null { arr = a }
+    if .ArrayType(a) = inner.kind and a.len is not null { arr = a }
     a := arr or {
         s.error(span, str.format("`#{}` makes {} of an array type with a constant length: `{}`", attr, what, example));
         return tys.error()
@@ -86,13 +86,13 @@ pub vector_type :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute, inn
         .Failed => return tys.error(),
     }
     if math {
-        if msg? := s.math_vector_shape_error(n, elem) {
+        if msg? = s.math_vector_shape_error(n, elem) {
             s.error(span, msg);
             return tys.error()
         }
         return tys.math_vec(n, elem)
     }
-    if msg? := s.vector_shape_error(n, elem) {
+    if msg? = s.vector_shape_error(n, elem) {
         s.error(span, msg);
         return tys.error()
     }

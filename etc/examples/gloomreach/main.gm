@@ -52,7 +52,7 @@ main :: fn() -> u8 needs Alloc + Sys + Out + Err + Fs + Env {
                 2 => o.time = str.parse_float(f64, v) or 0.0,
                 3 => o.turn = str.parse_float(f64, v) or 0.0,
                 4 => o.bench = str.parse_int(u32, v) or 100,
-                5 => if p? := str.split_once(v, ",") {
+                5 => if p? = str.split_once(v, ",") {
                     o.x = str.parse_float(f64, p.before) or -1.0;
                     o.y = str.parse_float(f64, p.after) or -1.0
                 },
@@ -106,7 +106,7 @@ screenshot :: fn(o: Options) -> u8 needs Alloc + Fs + Err {
         out.push((c >> 8).wrap(u8));
         out.push(c.wrap(u8))
     }
-    if !e := fs.write_all(o.shot, out.items) {
+    if !e = fs.write_all(o.shot, out.items) {
         eprint("gloomreach: cannot write {}: {}\n", o.shot, e);
         return 1
     }
@@ -131,7 +131,7 @@ time_renderer :: fn(o: Options) -> u8 needs Alloc + Sys + Out {
 }
 
 run :: fn(o: Options) -> u8 needs Alloc + Sys + Err {
-    if !e := sdl.init(sdl.Parts(video: true, audio: true)) {
+    if !e = sdl.init(sdl.Parts(video: true, audio: true)) {
         eprint("gloomreach: {}\n", e.message());
         return 1
     }
@@ -143,7 +143,7 @@ run :: fn(o: Options) -> u8 needs Alloc + Sys + Err {
     defer win.close();
     // Sound is optional: without a device, the game is silent.
     audio: ?sdl.Audio = sdl.open_audio(44100) or null;
-    mixer := new_mixer(if a? := audio => a.rate else 44100);
+    mixer := new_mixer(if a? = audio => a.rate else 44100);
     defer mixer.free_mixer();
     assets := make_assets();
     defer free_assets(&assets);
@@ -163,7 +163,7 @@ run :: fn(o: Options) -> u8 needs Alloc + Sys + Err {
         input := Input();
         enter := false;
         quit := false;
-        while e? := sdl.poll() {
+        while e? = sdl.poll() {
             match e {
                 .Quit => quit = true,
                 .KeyDown(k) => {
@@ -263,14 +263,14 @@ run :: fn(o: Options) -> u8 needs Alloc + Sys + Err {
         win.present(frame.px);
         for s in g.sounds => mixer.start(s);
         g.sounds.truncate(0);
-        if a? := audio {
+        if a? = audio {
             dev := a;
             want := usize(dev.rate / 16);
             have := dev.queued();
             if have < want { dev.queue(mixer.mix_next(want - have)) }
         }
     }
-    if a? := audio {
+    if a? = audio {
         dev := a;
         dev.close_audio()
     }

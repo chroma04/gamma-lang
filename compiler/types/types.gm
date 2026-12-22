@@ -161,7 +161,7 @@ pub types :: fn() -> Types needs Alloc {
 pub kind :: fn(t: ^const Types, ty: Ty) -> TyKind => t.kinds[ty.id]
 
 pub intern :: fn(t: ^Types, k: TyKind) -> Ty needs Alloc {
-    if id? := t.by_kind.get(k) { return Ty(id: id) }
+    if id? = t.by_kind.get(k) { return Ty(id: id) }
     flags: u8 = match k {
         .Param(_) => HAS_PARAM,
         .Infer(_) => HAS_INFER,
@@ -257,7 +257,7 @@ pub for_each_component :: fn(k: ^const TyKind, f: fn(t: Ty)) {
 
 arg_types :: fn(args: []const GenericArg, f: fn(t: Ty)) {
     for a in args {
-        if .Type(t) := a { f(t) }
+        if .Type(t) = a { f(t) }
     }
 }
 
@@ -342,7 +342,7 @@ pub param :: fn(t: ^Types, id: u32) -> Ty needs Alloc => t.intern(.Param(id))
 /// (the error type where the operation traps), else a `LenExpr`.
 pub len_expr :: fn(t: ^Types, op: LenOp, lhs, rhs: Ty) -> Ty needs Alloc {
     if t.kind(lhs) is .Error or t.kind(rhs) is .Error { return t.error() }
-    if .Value(a) := t.kind(lhs) and .Value(b) := t.kind(rhs) {
+    if .Value(a) = t.kind(lhs) and .Value(b) = t.kind(rhs) {
         x := key_u64(a) or return t.error();
         y := key_u64(b) or return t.error();
         n := apply(op, x, y) or return t.error();

@@ -177,7 +177,7 @@ list_demo :: fn() needs Alloc + Out {
     for name in names {                 // a list is used as its items
         print("{}\n", name)
     }
-    if last? := names.pop() {            // pop returns ?T
+    if last? = names.pop() {            // pop returns ?T
         print("popped {}\n", last)
     }
 }
@@ -187,7 +187,7 @@ map_demo :: fn() needs Alloc + Out {
     defer ages.deinit();
     ages.put("ada", 36);
     ages.put("grace", 45);
-    if age? := ages.get("ada") {         // get returns ?V
+    if age? = ages.get("ada") {         // get returns ?V
         print("ada is {}\n", age)
     }
     _ = ages.remove("grace");           // remove returns the old value, if any
@@ -208,7 +208,7 @@ for w in words {
     c := (counts.entry(w, 0)).value;
     c^ += 1
 }
-if p? := counts.get_ptr("ada") { p^ = 0 }
+if p? = counts.get_ptr("ada") { p^ = 0 }
 ```
 
 That map stores the slices it is given. When the words live in a buffer that is reused (a line reader's, for instance), the map must own copies of its keys, or the keys change under it. The entry also says whether the key was found (`found`) and points at the stored key (`key`), so a copy is made only for a new word, and `remove_entry(k)` hands the stored key back for freeing:
@@ -283,7 +283,7 @@ deinit :: fn(T: type, p: ^Pool(T)) {
 }
 
 add :: fn(T: type, p: ^Pool(T), v: T) -> Handle needs Alloc {
-    if i? := p.free.pop() {
+    if i? = p.free.pop() {
         p.slots[i].value = v;
         return Handle(index: i, gen: p.slots[i].gen)
     }

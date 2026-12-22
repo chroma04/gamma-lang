@@ -7,7 +7,7 @@ ast :: import "../ast"
 /// value of type `to` in `dst`.
 coerce_bytes :: fn(m: ^Machine, span: source.Span, kind: tir.Coercion, from, to: Ty, b: []u8, dst: []u8) -> Flow!() needs Alloc => match kind {
     .IntWiden => {
-        if info? := m.int_info(to) {
+        if info? = m.int_info(to) {
             m.put_uint(dst, num_ext(info.signed, info.bits, m.get_int(from, b)))
         } else {
             m.put_uint(dst, m.get_int(from, b))
@@ -49,7 +49,7 @@ coerce_bytes :: fn(m: ^Machine, span: source.Span, kind: tir.Coercion, from, to:
         src_in := m.opt_inner(from);
         dst_in := m.opt_inner(to);
         payload := m.opt_payload(from, b);
-        if .Ptr(_, pointee) := m.kind(src_in) and m.kind(dst_in) is .Slice(_, _) and m.kind(pointee) is .Array(_, _, _) {
+        if .Ptr(_, pointee) = m.kind(src_in) and m.kind(dst_in) is .Slice(_, _) and m.kind(pointee) is .Array(_, _, _) {
             sl := m.tmp(m.size(dst_in));
             m.array_ptr_to_slice(src_in, payload, sl);
             m.make_some(to, dst, sl)
@@ -64,7 +64,7 @@ coerce_bytes :: fn(m: ^Machine, span: source.Span, kind: tir.Coercion, from, to:
 /// The slice of the whole array that the pointer `b` of type `ptr_ty` points to.
 array_ptr_to_slice :: fn(m: ^Machine, ptr_ty: Ty, b: []const u8, dst: []u8) needs Alloc {
     len: u64 = 0;
-    if .Ptr(_, pointee) := m.kind(ptr_ty) and .Array(n, _, _) := m.kind(pointee) { len = n }
+    if .Ptr(_, pointee) = m.kind(ptr_ty) and .Array(n, _, _) = m.kind(pointee) { len = n }
     m.put_slice(dst, m.ptr_of(b), len)
 }
 
@@ -90,10 +90,10 @@ convert :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, src_ty, dst_ty: T
         }
         .Bool => { sv.mag = if b[0] is 0 => 0 else 1 }
         .Adt(_, _) => {
-            if u? := m.union_def(src_ty) {
+            if u? = m.union_def(src_ty) {
                 info := m.int_info(u.tag)?;
                 sv = num_val(info.signed, m.get_int(u.tag, b[0..us(m.size(u.tag))]))
-            } else if u? := m.bits_struct_ty(src_ty) {
+            } else if u? = m.bits_struct_ty(src_ty) {
                 info := m.int_info(u)?;
                 sv = NumVal(neg: false, mag: m.get_uint(b[0..us(m.size(u))]) & num_mask(info.bits))
             } else {
@@ -102,7 +102,7 @@ convert :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, src_ty, dst_ty: T
         }
         _ => return !m.trap(span, str.format("cannot convert from {}", m.s.show(src_ty))),
     }
-    if tinfo? := m.int_info(target) {
+    if tinfo? = m.int_info(target) {
         signed := tinfo.signed;
         bits := tinfo.bits;
         if not is_float {
@@ -148,7 +148,7 @@ convert :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, src_ty, dst_ty: T
             return
         }
         if finite {
-            if n? := num_float_int(fv, op) {
+            if n? = num_float_int(fv, op) {
                 if num_fits(n, signed, bits) {
                     m.put_uint(dst, num_ext(signed, bits, num_bits(n)));
                     return
@@ -161,12 +161,12 @@ convert :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, src_ty, dst_ty: T
         }
         return !m.trap(span, "float to integer conversion out of range")
     }
-    if .Float(w) := m.kind(target) {
+    if .Float(w) = m.kind(target) {
         x := if is_float => num_round(fv, w) else num_int_to_float(sv, w);
         m.put_float(target, x, dst);
         return
     }
-    if u? := m.bits_struct_ty(target) {
+    if u? = m.bits_struct_ty(target) {
         if not is_float {
             info := m.int_info(u)?;
             m.put_uint(dst, num_ext(false, info.bits, num_bits(sv)));
@@ -265,7 +265,7 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
             dst.fill(0)
         }
         .Min => .Max => .Clamp => {
-            if .Float(_) := m.kind(t0) {
+            if .Float(_) = m.kind(t0) {
                 x := m.get_float(t0, v[0]);
                 y := m.get_float(t0, v[1]);
                 r := match op {
@@ -295,7 +295,7 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
             dst.copy_from(v[pick])
         }
         .Abs => {
-            if .Float(_) := m.kind(t0) {
+            if .Float(_) = m.kind(t0) {
                 m.put_float(t0, (m.get_float(t0, v[0]).bits(u64) & 0x7FFF_FFFF_FFFF_FFFF).bits(f64), dst);
                 return
             }
@@ -323,7 +323,7 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
             } else {
                 d = y -% x
             }
-            if r? := m.int_info(res_ty) { d = num_ext(r.signed, r.bits, d) }
+            if r? = m.int_info(res_ty) { d = num_ext(r.signed, r.bits, d) }
             m.put_uint(dst, d)
         }
         .Pow(fl) => m.pow(span, fl, t0, res_ty, t1, v[0], v[1], dst),
@@ -486,14 +486,14 @@ hash_val :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8, h: ^u64) -> Flow!
         try m.hash_val(span, if is_err => err else ok, m.res_payload(t, b), h)
     }
     .Adt(_, _) => {
-        if u? := m.bits_struct_ty(t) {
+        if u? = m.bits_struct_ty(t) {
             try m.hash_val(span, u, b, h);
             return
         }
-        if u? := m.union_def(t) {
+        if u? = m.union_def(t) {
             vi := m.variant_index(t, b) or return !m.invalid_tag(span, t, b);
             hash_u64(h, u64(vi));
-            if pt? := u.variants[us(vi)].payload {
+            if pt? = u.variants[us(vi)].payload {
                 off := us(m.payload_offset(t));
                 try m.hash_val(span, pt, b[off..off + us(m.size(pt))], h)
             }

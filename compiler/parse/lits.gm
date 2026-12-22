@@ -67,7 +67,7 @@ parse_struct_member :: fn(p: ^Parser) -> Abort!ast.StructMember needs Alloc {
     start := p.lo();
     attrs := try p.parse_attrs();
     if p.at_kw(.When) {
-        if a? := attrs.first() { p.report(a.span, "attributes cannot be applied to a `when` block") }
+        if a? = attrs.first() { p.report(a.span, "attributes cannot be applied to a `when` block") }
         return p.parse_struct_when()
     }
     vis := try p.parse_visibility();

@@ -70,7 +70,7 @@ fit_small :: fn(m: ^Machine, exact: i128, flavor: ast.Flavor, t: Ty, sym: string
 unary :: fn(m: ^Machine, op: tir.UnOp, x: ^Expr, e: ^Expr) -> Flow!Value needs Load {
     v := try m.eval(x);
     // A vector: the operator on each lane.
-    if .Agg(a) := v {
+    if .Agg(a) = v {
         lane := m.s.tys.vector_parts(e.ty)?.elem;
         out := list(Value);
         for el in a.elems { out.push(try m.unary_value(op, el, lane, e.span)) }
@@ -101,12 +101,12 @@ unary_value :: fn(m: ^Machine, op: tir.UnOp, v: Value, xt: Ty, span: source.Span
 
 binary :: fn(m: ^Machine, op: tir.BinOp, a, b: Value, lt, rt: Ty, span: source.Span) -> Flow!Value needs Load {
     // Vectors: the operator on each pair of lanes, or each lane and a shift amount.
-    if lp? := m.s.tys.vector_parts(lt) {
+    if lp? = m.s.tys.vector_parts(lt) {
         .Agg(xa) = a else return !m.unsupported(span, "this operator at compile time");
         out := list(Value);
         for i, x in enumerate(xa.elems) {
             y := b;
-            if .Agg(ya) := b { y = ya.elems[i] }
+            if .Agg(ya) = b { y = ya.elems[i] }
             rlane := if m.s.tys.vector_parts(rt) is not null => lp.elem else rt;
             out.push(try m.scalar_binary(op, x, y, lp.elem, rlane, span))
         }
@@ -204,7 +204,7 @@ int_op :: fn(m: ^Machine, op: tir.BinOp, x, y: u128, lt, rt: Ty, span: source.Sp
             amount := m.int_value(y, rt);
             if amount < 0 or amount >= i128(info.bits) { return !m.trap(span, str.format("shift amount {} too large for {}", amount, m.s.show(lt))) }
             n := amount.wrap(u32);
-            if .Shl(flavor) := op {
+            if .Shl(flavor) = op {
                 if info.bits <= 63 { return m.fit_small(m.int_value(x, lt) << n, flavor, lt, sym, span) }
                 return m.fit(m.big_of(x, lt).shl(u64(n)), flavor, lt, sym, span)
             }
@@ -305,7 +305,7 @@ convert_value :: fn(m: ^Machine, v: Value, from: Ty, to: Ty) -> Flow!Value needs
         .Int(bits) => .Int(m.wrap(m.int_value(bits, from).bits(u128), to)),
         .Ptr(pl) => {
             .Ptr(_, pointee) = m.s.tys.kind(from) else return v;
-            if .Slice(_) := m.s.tys.kind(to) and .Array(n, _, _) := m.s.tys.kind(pointee) { return .Slice(Place(cell: pl.cell, path: append(pl.path, 0)), n) }
+            if .Slice(_) = m.s.tys.kind(to) and .Array(n, _, _) = m.s.tys.kind(pointee) { return .Slice(Place(cell: pl.cell, path: append(pl.path, 0)), n) }
             v
         }
         _ => v,

@@ -22,7 +22,7 @@ pub build :: fn(s: ^sema.Sema, root: usize, path: string, opts: Options) -> bool
     // A program for a freestanding target builds to an object file of its exports.
     if opts.target.os is "Freestanding" { return build_object(s, path, opts) }
     // An output name without an extension gets `.exe` on Windows and `.wasm` for WASI.
-    exe: string = if o? := opts.out {
+    exe: string = if o? = opts.out {
         if has_extension(o) => o else native_exe_name(&opts, o)
     } else {
         native_exe_name(&opts, default_exe(path))
@@ -210,7 +210,7 @@ compile_built :: fn(b: ^const Built, exe: string, opts: Options) -> bool needs A
     generated := &b.generated;
     c_file := str.format("{}.c", exe);
     if opts.emit_c {
-        if split? := emitted_units(b, opts.debug_info) { return write_units(b, split, exe) }
+        if split? = emitted_units(b, opts.debug_info) { return write_units(b, split, exe) }
         // The runtime and the program as one translation unit.
         code := str.format("{}\n{}\n{}", b.rt_h, b.rt_c, generated.code);
         text: string = if opts.debug_info => cgen.resolve_lines(code, cgen.absolute(c_file)) else code;
@@ -300,7 +300,7 @@ f16c_flag :: fn(target: load.Target) -> ?string => if target.filc and target.arc
 rt_flags :: fn(opts: ^const Options) -> List(string) needs Alloc {
     flags := base_cflags(opts.target);
     flags.push("-O2");
-    if f? := f16c_flag(opts.target) { flags.push(f) }
+    if f? = f16c_flag(opts.target) { flags.push(f) }
     if opts.debug_info { flags.push("-g") }
     flags
 }
@@ -337,7 +337,7 @@ compile_c :: fn(b: ^const Built, tc: ^const Toolchain, link: ^const Link, exe: s
     opt := opt_level(&opts);
     debug := opts.mode is .Debug;
     forced: ?usize = null;
-    if v? := Env.var("GAMMA_C_UNITS") { forced = str.parse_int(usize, v) or null }
+    if v? = Env.var("GAMMA_C_UNITS") { forced = str.parse_int(usize, v) or null }
     cpus := usize(thread.cpu_count());
     // Safe builds are optimized, and keep every function in reach of inlining. Other
     // optimized builds are one unit too unless the program is very large.
@@ -363,7 +363,7 @@ compile_c :: fn(b: ^const Built, tc: ^const Toolchain, link: ^const Link, exe: s
     // is one: only those whose text changed since a build that made them are compiled.
     cached: ?[]const string = null;
     if runtime is not null and n > 1 {
-        if split? := cgen.split_by_file(&generated.parts) {
+        if split? = cgen.split_by_file(&generated.parts) {
             sources = unit_sources(b, &split);
             uflags := build_flags(&opts, version);
             uflags.push("-Werror=implicit-function-declaration");
@@ -380,7 +380,7 @@ compile_c :: fn(b: ^const Built, tc: ^const Toolchain, link: ^const Link, exe: s
     } else if runtime is not null {
         prelude := str.format("{}{}\n", PROGRAM_PRELUDE, b.rt_h);
         split_units: ?[]string = if n > 1 => cgen.split(&generated.parts, n) else null;
-        if units? := split_units {
+        if units? = split_units {
             for u in units { sources.push(str.format("{}{}", prelude, u)) }
         } else {
             if n > 1 and forced is not null {
@@ -434,8 +434,8 @@ compile_c :: fn(b: ^const Built, tc: ^const Toolchain, link: ^const Link, exe: s
     tail.push("-o");
     tail.push(exe);
     tail.extend(inputs.items);
-    if objs? := cached { tail.extend(objs) }
-    if r? := runtime { tail.push(r) }
+    if objs? = cached { tail.extend(objs) }
+    if r? = runtime { tail.push(r) }
     tail.extend(link.objects.items);
     tail.extend(tc.ldflags);
     tail.extend(library_args(link, generated.libs, opts.target).items);
@@ -475,7 +475,7 @@ lto_link_flags :: fn() -> List(string) needs Alloc + Env {
     flags := list(string);
     flags.push(LTO_FLAG);
     flags.push("-fuse-ld=lld");
-    if dir? := pkg.cache_dir() {
+    if dir? = pkg.cache_dir() {
         flags.push(str.format("-Wl,--thinlto-cache-dir={}", load.join(dir, "thinlto")));
         flags.push("-Wl,--thinlto-cache-policy=cache_size_bytes=1g:prune_after=168h")
     }
@@ -490,7 +490,7 @@ build_flags :: fn(opts: ^const Options, version: ?string) -> List(string) needs 
     if opts.mode is .Fast and not opts.debug_info { flags.push("-fomit-frame-pointer") }
     flags.extend(debug_flags(opts, version));
     if opts.debug_info { flags.push("-g") }
-    if f? := f16c_flag(opts.target) { flags.push(f) }
+    if f? = f16c_flag(opts.target) { flags.push(f) }
     flags
 }
 
@@ -536,7 +536,7 @@ compile_object :: fn(b: ^const Built, tc: ^const Toolchain, obj: string, opts: O
 /// there that gamma did not generate (the user's own `hello.c` beside `hello.gm`) is never
 /// overwritten.
 write_generated_c :: fn(path: string, code: string) -> bool needs Alloc + Err + Fs {
-    if f! := Fs.open(path, fs.OpenOptions(read: true)) {
+    if f! = Fs.open(path, fs.OpenOptions(read: true)) {
         buf: [4096]u8 = ---;
         n := Fs.read(f, buf[..]) or 0;
         Fs.close(f);

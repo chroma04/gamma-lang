@@ -32,7 +32,7 @@ check_tests :: fn(s: ^Sema, root: usize) needs Load {
             for n in names {
                 if n.bench is t.bench and n.name is text { prev = n.span }
             }
-            if p? := prev {
+            if p? = prev {
                 d := diag.error(t.name_span, str.format("the {} \"{}\" is declared twice", if t.bench => "benchmark" else "test", text));
                 d.add_label(p, "first declared here");
                 s.emit(d);

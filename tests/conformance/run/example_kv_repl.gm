@@ -25,7 +25,7 @@ split :: fn(line: string) -> Words {
         at_end := i is line.len;
         is_space := at_end or line[i] is ' ' or line[i] is '\t';
         if is_space {
-            if s? := start {
+            if s? = start {
                 if w.count < w.parts.len {
                     w.parts[w.count] = line[s..i];
                     w.count += 1
@@ -105,10 +105,10 @@ execute :: fn(db: ^Db, w: Words) -> CmdError!() needs Out + Alloc {
     } else if cmd is "MAX" {
         best: ?struct { key: string, value: i64 } = null;
         for e in db.data.entries() {
-            replace := if b? := best => e.value > b.value or (e.value is b.value and e.key < b.key) else true;
+            replace := if b? = best => e.value > b.value or (e.value is b.value and e.key < b.key) else true;
             if replace { best = (key: e.key, value: e.value) }
         }
-        if b? := best => print("{}={}\n", b.key, b.value) else print("empty\n")
+        if b? = best => print("{}={}\n", b.key, b.value) else print("empty\n")
     } else {
         return !.Unknown(cmd)
     }
@@ -122,12 +122,12 @@ main :: fn() -> IoError!() needs Out + In + Alloc + Env {
     r := io.reader();
     failures: u32 = 0;
     line_no: u32 = 0;
-    while line? := try r.next_line() {
+    while line? = try r.next_line() {
         line_no += 1;
         w := split(line);
         if w.count is 0 { continue }
         if w.parts[0] is "QUIT" { break }
-        if ok! := execute(&db, w) {
+        if ok! = execute(&db, w) {
             _ = ok
         } else e => {
             failures += 1;

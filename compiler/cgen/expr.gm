@@ -35,7 +35,7 @@ is_temp :: fn(v: string) -> bool {
 /// temporary or a view of one (see `load`), else of a copy.
 addr_of :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
     if is_temp(v) { return str.format("((uint8_t *)&{})", v) }
-    if a? := view_addr(v) { return a }
+    if a? = view_addr(v) { return a }
     n := fg.tmp(t, v);
     str.format("((uint8_t *)&{})", n)
 }
@@ -90,13 +90,13 @@ view_addr :: fn(v: string) -> ?string {
 pub load :: fn(fg: ^FnGen, t: Ty, a: string) -> string needs sema.Load {
     c := fg.g.ty.cty(t);
     if fg.g.ty.by_ref(t) {
-        if p? := temp_piece(a) {
+        if p? = temp_piece(a) {
             if p.off % fg.g.ty.align(t) is 0 { return str.format("(*({} *)(((uint8_t *)&{}) + {}))", c, p.name, p.off) }
         }
     }
     ld := str.format("GM_LD({}, {})", c, a);
     // Padding bits of a narrow integer in memory are unspecified; ignore them.
-    if ii? := fg.int_info(t) {
+    if ii? = fg.int_info(t) {
         v := normalize(ii, ld);
         return fg.tmp(t, v)
     }
@@ -125,7 +125,7 @@ blob_over :: fn(fg: ^FnGen, t: Ty, parts: []const BlobPart) -> string needs sema
 /// The C variable a blob of type `t` is built in: `FnGen.blob_dest` (taken) if set, else a
 /// new temporary.
 blob_var :: fn(fg: ^FnGen, t: Ty) -> string needs Alloc {
-    if d? := fg.blob_dest {
+    if d? = fg.blob_dest {
         fg.blob_dest = null;
         return d
     }
@@ -244,13 +244,13 @@ make_variant :: fn(fg: ^FnGen, t: Ty, v: usize, payload: ?string) -> string need
     parts := list(BlobPart);
     parts.push(BlobPart(off: offs[0], len: fg.g.ty.size(tag)));
     if payload is not null {
-        if pt? := variant.payload { parts.push(BlobPart(off: offs[1], len: fg.g.ty.size(pt))) }
+        if pt? = variant.payload { parts.push(BlobPart(off: offs[1], len: fg.g.ty.size(pt))) }
     }
     b := fg.blob_over(t, parts.items);
     tag_val := fg.int_lit(tag, variant.tag);
     fg.store(tag, str.format("((uint8_t *)&{} + {})", b, offs[0]), tag_val);
-    if p? := payload {
-        if pt? := variant.payload { fg.store(pt, str.format("((uint8_t *)&{} + {})", b, offs[1]), p) }
+    if p? = payload {
+        if pt? = variant.payload { fg.store(pt, str.format("((uint8_t *)&{} + {})", b, offs[1]), p) }
     }
     b
 }
@@ -270,7 +270,7 @@ spread_value :: fn(fg: ^FnGen, e: Ty, f: Ty, v: string) -> string needs sema.Loa
         fg.linef("case {}: {{", fg.int_lit(tag, var.tag));
         fg.indent += 1;
         payload: ?string = null;
-        if pt? := var.payload { payload = fg.load(pt, str.format("({} + {})", a, offs[1])) }
+        if pt? = var.payload { payload = fg.load(pt, str.format("({} + {})", a, offs[1])) }
         b := fg.make_variant(f, usize(fg.g.ty.s.spread_variant(e, f, i)), payload);
         fg.linef("{} = {};", res, b);
         fg.line("break;");
@@ -345,7 +345,7 @@ write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const
         }
         .Fn(_) => {}
     }
-    if .Fn(cv) := sink and not fg.g.ty.by_ref(str_ty) {
+    if .Fn(cv) = sink and not fg.g.ty.by_ref(str_ty) {
         // A write to a function: the closure and its handler context once, then a call of
         // a shared helper per piece.
         .Fn(sig) = fg.g.ty.kind(cv.ty) else @unreachable();
@@ -365,7 +365,7 @@ write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const
             }
             if i < tys.len {
                 spec := "NULL";
-                if sp? := specs.get(i) {
+                if sp? = specs.get(i) {
                     if not tir.is_default_spec(&sp) { spec = str.format("&{}", spec_literal(sp)) }
                 }
                 a := vals[i];
@@ -380,7 +380,7 @@ write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const
         }
         return fg.unit()
     }
-    if core? := stub {
+    if core? = stub {
         ps := fg.piece_stub(core, 's', str_ty);
         pf := fg.piece_stub(core, 'f', str_ty);
         at := fg.g.src_loc(span);
@@ -392,10 +392,10 @@ write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const
             if i < tys.len {
                 d := fg.g.ty.desc(tys[i]);
                 custom: ?tir.FmtSpec = null;
-                if sp? := specs.get(i) {
+                if sp? = specs.get(i) {
                     if not tir.is_default_spec(&sp) { custom = sp }
                 }
-                if sp? := custom {
+                if sp? = custom {
                     b := str.format("b{}", fg.fresh());
                     c := spec_literal(sp);
                     fg.linef("gm_buf {} = {{0}};", b);
@@ -424,10 +424,10 @@ write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const
             b := str.format("b{}", fg.fresh());
             fg.linef("gm_buf {} = {{0}};", b);
             custom: ?tir.FmtSpec = null;
-            if sp? := specs.get(i) {
+            if sp? = specs.get(i) {
                 if not tir.is_default_spec(&sp) { custom = sp }
             }
-            if sp? := custom {
+            if sp? = custom {
                 c := spec_literal(sp);
                 fg.linef("gm_format_spec(&{}, {}, {}, &{});", b, d, vals[i], c)
             } else {
@@ -466,12 +466,12 @@ write_table_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, tv: strin
     plain := str.format("(!{} && vs{}[j{}])", sp, k, k);
     p := fg.ptr_bytes();
     stub: ?string = null;
-    if .Perform(effect_, op) := sink {
+    if .Perform(effect_, op) = sink {
         id := fg.g.effect_id(&effect_);
         stub_tys := [1]Ty(str_ty);
         stub = fg.out_stub(&effect_, id, op, stub_tys[..], fg.g.ty.unit_ty())
     }
-    if .Fn(cv) := sink and not fg.g.ty.by_ref(str_ty) {
+    if .Fn(cv) = sink and not fg.g.ty.by_ref(str_ty) {
         .Fn(sig) = fg.g.ty.kind(cv.ty) else @unreachable();
         c := fg.tmp(cv.ty, cv.v);
         ccx := str.format("ccx{}", fg.fresh());
@@ -497,7 +497,7 @@ write_table_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, tv: strin
     }
     fg.linef("for (uint32_t k{} = 0;; k{}++) {{", k, k);
     fg.indent += 1;
-    if core? := stub {
+    if core? = stub {
         ps := fg.piece_stub(core, 's', str_ty);
         pf := fg.piece_stub(core, 'f', str_ty);
         at := fg.g.src_loc(span);
@@ -570,7 +570,7 @@ emit_to :: fn(fg: ^FnGen, sink: WriteTo, slice: string, span: source.Span) -> Un
 
 is_with_label :: fn(fg: ^FnGen, levels: u32, label: u32) -> bool needs sema.Load {
     (_, f) := fg.frame_up(levels);
-    if b? := fg.g.prog.func(f).body { return find_with(b, label) }
+    if b? = fg.g.prog.func(f).body { return find_with(b, label) }
     false
 }
 
@@ -693,7 +693,7 @@ coerce_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, kind: tir.Coercion, xt:
 /// True if `e` performs `effect` or calls a function that does.
 uses_effect :: fn(prog: ^Prog, e: ^Expr, effect_: ^const EffectRef) -> bool needs Alloc {
     found := false;
-    if .Call(callee, _) := e.kind {
+    if .Call(callee, _) = e.kind {
         match callee {
             .Perform(x, _) => { found = x is effect_^ }
             .Fn(f) => {
@@ -709,7 +709,7 @@ uses_effect :: fn(prog: ^Prog, e: ^Expr, effect_: ^const EffectRef) -> bool need
 
 /// True if `e` contains the `with` labeled `label`.
 find_with :: fn(e: ^Expr, label: u32) -> bool {
-    if .With(w) := e.kind {
+    if .With(w) = e.kind {
         if w.label is label { return true }
     }
     tir.any_child(e, fn(c: ^Expr) -> bool => find_with(c, label))
@@ -759,7 +759,7 @@ spec_literal :: fn(s: tir.FmtSpec) -> string needs Alloc {
         .Dec => 7,
     };
     precision: i64 = -1;
-    if p? := s.precision { precision = i64(p) }
+    if p? = s.precision { precision = i64(p) }
     str.format("(gm_spec){{{}, {}, {}, {}, {}, {}, {}u, {}}}", s.fill, align, if s.plus => 1 else 0, if s.alt => 1 else 0, if s.zero => 1 else 0, kind, s.width, precision)
 }
 

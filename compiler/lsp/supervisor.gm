@@ -78,7 +78,7 @@ read_worker :: fn(w: ^WorkerOut) needs Sys {
             match chunk.from {
                 .Stdout => {
                     pending.extend(data);
-                    while body? := take_frame(&pending) { post(w.q, .Worker(gen: w.gen, body: body)) }
+                    while body? = take_frame(&pending) { post(w.q, .Worker(gen: w.gen, body: body)) }
                 }
                 .Stderr => {
                     Err.write(data);
@@ -94,7 +94,7 @@ read_worker :: fn(w: ^WorkerOut) needs Sys {
             }
         }
         status: ?process.ExitStatus = null;
-        if st! := w.child.wait() { status = st }
+        if st! = w.child.wait() { status = st }
         post(w.q, .WorkerEnded(gen: w.gen, status: status, err: tail.items))
     }
 }
@@ -188,7 +188,7 @@ pub supervise :: fn() -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + 
             .Client(m) => sup.from_client(m),
             .ClientEnded => {
                 sup.exiting = true;
-                if c? := sup.child { if sup.alive { c.close_in() } }
+                if c? = sup.child { if sup.alive { c.close_in() } }
                 if not sup.alive { return 1 }
             }
             .Worker(gen, body) => {
@@ -275,8 +275,8 @@ Seen :: struct {
 
 /// Frees the copies.
 deinit :: fn(s: ^Seen) needs Alloc {
-    if m? := s.method { free(m) }
-    if u? := s.uri { free(u) }
+    if m? = s.method { free(m) }
+    if u? = s.uri { free(u) }
 }
 
 /// Reads what the supervisor needs from a client message; the strings are copies (`id`
@@ -285,11 +285,11 @@ seen :: fn(body: []const u8) -> Seen needs Alloc {
     doc := json.parse(body) or return Seen();
     defer doc.deinit();
     r := Seen();
-    if m? := as_str(field(doc.root, "method")) { r.method = dupe(m) }
-    if id? := json.get(doc.root, "id") { r.id = dupe(to_text(id)) }
+    if m? = as_str(field(doc.root, "method")) { r.method = dupe(m) }
+    if id? = json.get(doc.root, "id") { r.id = dupe(to_text(id)) }
     params := field(doc.root, "params");
-    if u? := as_str(path2(params, "textDocument", "uri")) { r.uri = dupe(u) }
-    if changes? := as_array(field(params, "contentChanges")) {
+    if u? = as_str(path2(params, "textDocument", "uri")) { r.uri = dupe(u) }
+    if changes? = as_array(field(params, "contentChanges")) {
         r.whole_change = true;
         for c in changes {
             if json.get(c, "range") is not null { r.whole_change = false }
@@ -306,8 +306,8 @@ is_open :: fn(body: []const u8) -> bool needs Alloc => method_is(body, "textDocu
 method_is :: fn(body: []const u8, method: string) -> bool needs Alloc {
     s := seen(body);
     defer s.deinit();
-    if id? := s.id { free(id) }
-    if m? := s.method => m is method else false
+    if id? = s.id { free(id) }
+    if m? = s.method => m is method else false
 }
 
 /// A message from the client: kept if it carries state, passed to the child (started first
@@ -325,7 +325,7 @@ from_client :: fn(sup: ^Supervisor, m: Incoming) needs Alloc + Fs + Out + Proc +
     method := s.method or "";
     if method is "exit" { sup.exiting = true }
     // A request (a response to a request of the server's has an id too, but no method).
-    if id? := s.id {
+    if id? = s.id {
         if s.method is not null => sup.unanswered.push(Unanswered(id: id)) else free(id)
     }
     kept := sup.keep(method, body, s);
@@ -335,7 +335,7 @@ from_client :: fn(sup: ^Supervisor, m: Incoming) needs Alloc + Fs + Out + Proc +
         // The kept state includes this message.
         if not sup.restart() {
             if s.method is not null {
-                if id? := s.id { respond_raw_error(id, "the Gamma language server cannot be started") }
+                if id? = s.id { respond_raw_error(id, "the Gamma language server cannot be started") }
             }
             return
         }
@@ -361,11 +361,11 @@ keep :: fn(sup: ^Supervisor, method: string, body: []u8, s: Seen) -> bool needs 
                 i: usize = 0;
                 while i < sup.kept.len {
                     k := sup.kept[i];
-                    same := if ku? := k.uri => ku is uri else false;
+                    same := if ku? = k.uri => ku is uri else false;
                     // The `didOpen` stays for its language and version.
                     if same and (method is "textDocument/didClose" or not is_open(k.body)) {
                         free(k.body);
-                        if ku? := k.uri { free(ku) }
+                        if ku? = k.uri { free(ku) }
                         _ = sup.kept.remove(i)
                     } else {
                         i += 1
@@ -385,7 +385,7 @@ keep :: fn(sup: ^Supervisor, method: string, body: []u8, s: Seen) -> bool needs 
 from_worker :: fn(sup: ^Supervisor, body: []const u8) needs Alloc + Out {
     s := seen(body);
     defer s.deinit();
-    if id? := s.id {
+    if id? = s.id {
         defer free(id);
         if s.method is null {
             if sup.drop_initialize {
@@ -409,7 +409,7 @@ crashed :: fn(sup: ^Supervisor, status: ?process.ExitStatus, err: string) needs 
     sup.crashes += 1;
     what := last_report(err);
     how: string = "ended";
-    if st? := status {
+    if st? = status {
         how = match st {
             .Exited(c) => str.format("exited with status {}", c),
             .Signaled(n) => str.format("was ended by signal {}", n),

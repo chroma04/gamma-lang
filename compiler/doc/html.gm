@@ -38,7 +38,7 @@ html_module :: fn(m: ^const Module, index: ?string) -> string needs Alloc {
     body.extend("<h1>Module <code>");
     escape_into(m.name, &body);
     body.extend("</code></h1>\n");
-    if link? := index {
+    if link? = index {
         body.extend("<p><a href=\"");
         escape_into(link, &body);
         body.extend("\">All modules</a></p>\n")
@@ -98,7 +98,7 @@ html_declaration :: fn(out: ^List(u8), d: ^const Decl, id: string) needs Alloc {
     out.extend("</code></h3>\n<pre><code>");
     escape_into(d.sig, out);
     out.extend("</code></pre>\n");
-    if doc? := d.doc { render_into(doc, out) }
+    if doc? = d.doc { render_into(doc, out) }
     if d.members.len > 0 {
         out.write("<p>{}:</p>\n<dl class=\"members\">\n", d.member_label);
         for mem in d.members {

@@ -146,11 +146,11 @@ thread_entry_arg :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
     v := cx.expr(e, null);
     vt := cx.infer.resolve(cx.s, v.ty);
     ok := false;
-    if .FnPtr(sig) := tys.kind(vt) {
+    if .FnPtr(sig) = tys.kind(vt) {
         ok = sig.params.len is 1 and tys.kind(sig.params[0]) in (.Rawptr, .Ptr(_)) and tys.is_unit(sig.ret) and not sig.win64;
         sys := cx.s.sys_effect();
         for x in sig.effects.effects {
-            if s? := sys {
+            if s? = sys {
                 if x.eff is not s { ok = false }
             } else {
                 ok = false
@@ -217,9 +217,9 @@ heap_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sourc
 /// callers make sure of it).
 copy_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys;
-    if args.len is 2 and .Positional(d) := args[0].kind and .Positional(s) := args[1].kind {
+    if args.len is 2 and .Positional(d) = args[0].kind and .Positional(s) = args[1].kind {
         dv := cx.expr(&d, null);
-        if .Slice(false, elem) := tys.kind(cx.infer.resolve(cx.s, dv.ty)) {
+        if .Slice(false, elem) = tys.kind(cx.infer.resolve(cx.s, dv.ty)) {
             st := tys.slice(true, elem);
             sv := cx.coerce(cx.expr(&s, st), st);
             vals := list(Expr);

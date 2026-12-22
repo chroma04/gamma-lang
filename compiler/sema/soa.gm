@@ -43,8 +43,8 @@ pub SoaTy :: enum {
 }
 
 same_len :: fn(a, b: ?u64) -> bool {
-    if x? := a {
-        if y? := b { return x is y }
+    if x? = a {
+        if y? = b { return x is y }
         return false
     }
     b is null
@@ -71,7 +71,7 @@ pub soa_info :: fn(s: ^const Sema, t: Ty) -> ?SoaInfo {
     .Adt(id, args) = s.tys.kind(t) else return null;
     for tm in s.soa_templates {
         if tm.id is id {
-            if args.len > 0 and .Type(elem) := args[0] { return SoaInfo(elem: elem, len: tm.len, is_const: tm.is_const) }
+            if args.len > 0 and .Type(elem) = args[0] { return SoaInfo(elem: elem, len: tm.len, is_const: tm.is_const) }
             return null
         }
     }
@@ -116,7 +116,7 @@ soa_type_of :: fn(s: ^Sema, elem: Ty, len: ?u64, is_const0: bool) -> SoaTy needs
     name := str.format("#soa {}{}", soa_shape(len, is_const), s.show(elem));
     columns := list(FieldDef);
     for f in fields {
-        ct: Ty = if n? := len => tys.array(n, f.ty) else tys.many_ptr(is_const, f.ty);
+        ct: Ty = if n? = len => tys.array(n, f.ty) else tys.many_ptr(is_const, f.ty);
         columns.push(FieldDef(name: f.name, ty: ct, vis: .Public, align: null))
     }
     if len is null { columns.push(FieldDef(name: "len", ty: tys.usize_ty(), vis: .Public, align: null)) }
@@ -197,7 +197,7 @@ pub report_soa_errors :: fn(s: ^Sema, span: source.Span) needs Load {
 /// `#soa [N]S` or `#soa []S` written as a type: `inner` is the array or slice type.
 pub soa_type_expr :: fn(s: ^Sema, module: usize, inner: ^const ast.Expr, span: source.Span) -> Ty needs Load {
     match inner.kind {
-        .ArrayType(a) => if len? := a.len {
+        .ArrayType(a) => if len? = a.len {
             elem := s.resolve_type(module, a.elem);
             n: u64 = 0;
             match s.array_len(module, len) {
@@ -222,7 +222,7 @@ pub soa_type_expr :: fn(s: ^Sema, module: usize, inner: ^const ast.Expr, span: s
 
 /// How a `#soa` type's name shows its shape: `[4]`, `[]` or `[]const `.
 soa_shape :: fn(len: ?u64, is_const: bool) -> string needs Alloc {
-    if n? := len { return str.format("[{}]", n) }
+    if n? = len { return str.format("[{}]", n) }
     if is_const => "[]const " else "[]"
 }
 
@@ -261,7 +261,7 @@ pub soa_column :: fn(s: ^Sema, v: ^const Expr, info: SoaInfo, k: usize, span: so
 
 /// The length of `v`.
 pub soa_len_of :: fn(s: ^Sema, v: ^const Expr, info: SoaInfo, span: source.Span) -> ^Expr needs Alloc {
-    if n? := info.len { return s.usize_lit(n, span) }
+    if n? = info.len { return s.usize_lit(n, span) }
     fields := s.struct_fields(v.ty) or empty_slice(FieldDef);
     k := if fields.len is 0 => 0 else fields.len - 1;
     tir.mk(s.tys.usize_ty(), .Field(tir.clone_expr(v), k.to(u32)), span)
@@ -309,9 +309,9 @@ pub soa_slice_columns :: fn(s: ^Sema, v: ^const Expr, info: SoaInfo, is_const: b
 soa_slice_column :: fn(s: ^Sema, v: ^const Expr, info: SoaInfo, k: usize, is_const: bool, lo: ?^const Expr, hi: ?^const Expr, inclusive: bool, ft: Ty, span: source.Span) -> ^Expr needs Alloc {
     col := s.soa_column(v, info, k, span);
     l: ?^Expr = null;
-    if x? := lo { l = tir.clone_expr(x) }
+    if x? = lo { l = tir.clone_expr(x) }
     h: ?^Expr = null;
-    if x? := hi { h = tir.clone_expr(x) }
+    if x? = hi { h = tir.clone_expr(x) }
     tir.mk(s.tys.slice(is_const, ft), .Slice(tir.SliceExpr(base: col, lo: l, hi: h, inclusive: inclusive)), span)
 }
 

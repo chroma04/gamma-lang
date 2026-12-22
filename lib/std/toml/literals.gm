@@ -101,7 +101,7 @@ multiline_basic :: fn(p: ^Parser) -> Error!string needs Alloc {
         if p.pos >= p.text.len { return !fail(start, "unterminated string") }
         c := p.text[p.pos];
         if c is '"' {
-            if extra? := try closing(p, '"') {
+            if extra? = try closing(p, '"') {
                 for _ in 0..extra { out.push('"') }
                 p.pos += 3 + extra;
                 break
@@ -142,7 +142,7 @@ multiline_literal :: fn(p: ^Parser) -> Error!string needs Alloc {
         if p.pos >= p.text.len { return !fail(start, "unterminated string") }
         c := p.text[p.pos];
         if c is '\'' {
-            if extra? := try closing(p, '\'') {
+            if extra? = try closing(p, '\'') {
                 for _ in 0..extra { out.push('\'') }
                 p.pos += 3 + extra;
                 break

@@ -84,7 +84,7 @@ main :: fn() needs Out + Sys {
     print("div {} {}\n", d.quot, d.rem);
     print("labs {}\n", libc.long_abs(-123456789012));
 
-    if p? := libc.strchr(c"find the x here", 'x') {
+    if p? = libc.strchr(c"find the x here", 'x') {
         print("found, rest len {}\n", libc.strlen(p))
     }
     if libc.strchr(c"nothing", 'z') is null { print("no z\n") }

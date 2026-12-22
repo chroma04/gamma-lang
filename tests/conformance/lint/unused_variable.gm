@@ -27,7 +27,7 @@ main :: fn() needs Out {
     for i in 0..3 { //~ WARNING [unused-variable]
         print("loop\n")
     }
-    if v! := risky(1) {
+    if v! = risky(1) {
         print("{}\n", v)
     } else e => { //~ WARNING [unused-variable]
         print("failed\n")

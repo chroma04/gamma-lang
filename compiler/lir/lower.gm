@@ -14,7 +14,7 @@ pub context :: fn(s: ^Sema) -> Ctx needs Alloc {
     cx := Ctx(s: s, nested: list(List(u32)));
     for _ in 0..s.defs.len { cx.nested.push(list(u32)) }
     for g in 0..s.defs.len {
-        if p? := s.defs[g].parent { cx.nested[p].push(g.to(u32)) }
+        if p? = s.defs[g].parent { cx.nested[p].push(g.to(u32)) }
     }
     cx
 }
@@ -33,7 +33,7 @@ pub lower :: fn(cx: ^Ctx, f: u32) -> Func needs Alloc {
     }
     mark_captured(cx, f, 1, f, lw.locals.items);
     ret := s.fns[f].ret;
-    if b? := def.body {
+    if b? = def.body {
         v := lw.expr(b);
         if not lw.diverges(b) { lw.emit(.Return(v), b.span) }
     }
@@ -107,7 +107,7 @@ project :: fn(p: Place, x: Proj) -> Place needs Alloc {
 
 /// The value of `v` in a temporary.
 in_temp :: fn(lw: ^Lw, v: Value, t: Ty, span: source.Span) -> u32 needs Alloc {
-    if .Temp(x) := v { return x }
+    if .Temp(x) = v { return x }
     d := lw.temp(t);
     lw.emit(.Move(d, v), span);
     d
@@ -275,7 +275,7 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
                 .Fn(f) => .Value(lw.expr(f)),
             };
             table: ?Value = null;
-            if t? := w.table { table = lw.expr(t) }
+            if t? = w.table { table = lw.expr(t) }
             args := lw.exprs(w.args);
             lw.emit(.Write(sink, w.pieces, w.specs, args, table), e.span);
             zero(e.ty)
@@ -283,7 +283,7 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
         .Float(x) => lw.float_value(e, x),
         .Bool(b) => .Word(e.ty, if b => 1 else 0),
         .Null => {
-            if w? := lw.word(e.ty, 0) { return w }
+            if w? = lw.word(e.ty, 0) { return w }
             d := lw.temp(e.ty);
             lw.emit(.Wrap(d, .None, null), e.span);
             .Temp(d)
@@ -291,8 +291,8 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
         .Local(_) => .Upvar(_) => .Global(_) => .Const(_) => .Deref(_) => .Field(_) => .Index(_) => {
             // A scalar constant is its value, which the C compiler can fold, rather than
             // a load from its storage.
-            if .Const(_, span) := e.kind and w? := lw.const_word(span, e.ty) { return w }
-            if .Field(base, index) := e.kind and lw.is_bits(base.ty) {
+            if .Const(_, span) = e.kind and w? = lw.const_word(span, e.ty) { return w }
+            if .Field(base, index) = e.kind and lw.is_bits(base.ty) {
                 whole := lw.expr(base);
                 d := lw.temp(e.ty);
                 lw.emit(.BitsGet(d, whole, index), e.span);
@@ -406,7 +406,7 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
         }
         .Variant(v) => {
             payload: ?Value = null;
-            if p? := v.payload { payload = lw.expr(p) }
+            if p? = v.payload { payload = lw.expr(p) }
             d := lw.temp(e.ty);
             lw.emit(.Variant(d, v.variant, payload), e.span);
             .Temp(d)
@@ -423,7 +423,7 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
         .Break(x) => {
             labels := lw.local_target(x.target) or {
                 v: ?Value = null;
-                if y? := x.value {
+                if y? = x.value {
                     val := lw.expr(y);
                     if s.layout(y.ty).size > 0 and not lw.diverges(y) { v = val }
                 }
@@ -431,9 +431,9 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
                 return zero(e.ty)
             };
             tl := labels.label;
-            if v? := x.value {
+            if v? = x.value {
                 val := lw.expr(v);
-                if r? := lw.result_of(tl) { lw.emit(.Store(local_place(r), val), e.span) }
+                if r? = lw.result_of(tl) { lw.emit(.Store(local_place(r), val), e.span) }
             }
             lw.emit(.Br(labels.brk), e.span);
             zero(e.ty)
@@ -496,7 +496,7 @@ get :: fn(lw: ^Lw, e: ^Expr, op: tir.Builtin, args: []Expr) -> Value needs Alloc
     .Optional(inner) = s.tys.kind(e.ty) else return lw.escape(e);
     elem := inner;
     if op is .GetPtr {
-        if .Ptr(_, pointee) := s.tys.kind(inner) { elem = pointee }
+        if .Ptr(_, pointee) = s.tys.kind(inner) { elem = pointee }
     }
     esz := s.layout(elem).size;
     base := &args[0];
@@ -532,7 +532,7 @@ get :: fn(lw: ^Lw, e: ^Expr, op: tir.Builtin, args: []Expr) -> Value needs Alloc
     ok := lw.temp(s.tys.bool_ty());
     lw.emit(.Bin(ok, .Lt, i, len), e.span);
     found := lw.region(fn() {
-        at: Place = if p? := ptr => Place(base: .Deref(p), proj: one(.Step(i, esz))) else project(seq, .Elem(i, esz));
+        at: Place = if p? = ptr => Place(base: .Deref(p), proj: one(.Step(i, esz))) else project(seq, .Elem(i, esz));
         v: Value = .Zero(elem);
         if op is .GetPtr {
             d := lw.temp(inner);
@@ -546,7 +546,7 @@ get :: fn(lw: ^Lw, e: ^Expr, op: tir.Builtin, args: []Expr) -> Value needs Alloc
         lw.emit(.Store(local_place(res), .Temp(w)), e.span)
     });
     missing := lw.region(fn() {
-        if w? := lw.word(e.ty, 0) {
+        if w? = lw.word(e.ty, 0) {
             lw.emit(.Store(local_place(res), w), e.span);
             return
         }
@@ -706,9 +706,9 @@ mark_root :: fn(lw: ^Lw, e: ^Expr) {
 /// from them.
 mark_captured :: fn(cx: ^Ctx, f: u32, depth: u32, outer: u32, locals: []Local) {
     for g in cx.nested[outer] {
-        if b? := cx.s.defs[g].body {
+        if b? = cx.s.defs[g].body {
             tir.visit(b, fn(n: ^Expr) {
-                if .Upvar(levels, l) := n.kind {
+                if .Upvar(levels, l) = n.kind {
                     if levels is depth and usize(l) < locals.len { locals[l].captured = true }
                 }
             })

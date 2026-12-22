@@ -77,7 +77,7 @@ main :: fn() needs Out + Alloc {
     // In-place access.
     p := d.get_ptr(0) or trap("expected an element");
     p^ = 100;
-    if q? := d.get_ptr(d.len() - 1) { q^ += 1000 }
+    if q? = d.get_ptr(d.len() - 1) { q^ += 1000 }
     show("edited", fn() needs Yield(u32) { d.items() });
     print("get_ptr past the end is null: {}\n", d.get_ptr(d.len()) is null);
 
@@ -103,7 +103,7 @@ main :: fn() needs Out + Alloc {
     for i in 10..13 { b.push_front(i) }
     ca := a.cursor();
     cb := b.cursor();
-    while x? := ca.next() {
+    while x? = ca.next() {
         y := cb.next() or 0;
         print("pair {} {}\n", x, y)
     }
@@ -114,7 +114,7 @@ main :: fn() needs Out + Alloc {
     defer ps.deinit();
     ps.push_back(Point(x: 1, y: 2));
     ps.push_front(Point(x: -1, y: -2));
-    if pp? := ps.get_ptr(1) { pp.y = 20 }
+    if pp? = ps.get_ptr(1) { pp.y = 20 }
     for pt in ps.items() { print("point {} {}\n", pt.x, pt.y) }
 
     // A long run of random operations agrees with a plain list.

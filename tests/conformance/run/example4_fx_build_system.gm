@@ -193,7 +193,7 @@ build :: fn(b: ^Build, graph: []const Task, root: string) -> BuildError!() needs
                 b.outputs.put(t.name, Files.fingerprint(t.name));
                 continue
             }
-            if hit? := b.cache.get(t.name) {
+            if hit? = b.cache.get(t.name) {
                 if hit.input is input {
                     say(1, "cached", t.name);
                     b.outputs.put(t.name, hit.output);
@@ -201,7 +201,7 @@ build :: fn(b: ^Build, graph: []const Task, root: string) -> BuildError!() needs
                     continue
                 }
             }
-            if out? := Exec.run(t.cmd, input) {
+            if out? = Exec.run(t.cmd, input) {
                 b.cache.put(t.name, CacheEntry(input: input, output: out));
                 b.outputs.put(t.name, out);
                 b.stats.built += 1;
@@ -212,7 +212,7 @@ build :: fn(b: ^Build, graph: []const Task, root: string) -> BuildError!() needs
             }
         }
     }
-    if f? := failure { return !f }
+    if f? = failure { return !f }
     if cycle_from.len > 0 {
         say(1, "cycle through", cycle_to);
         return !.Cyclic(cycle_from)

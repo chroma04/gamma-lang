@@ -51,15 +51,16 @@ const_pat :: fn(x: i32) -> i32 => match x {
     LIMIT => 1,                             //~ ERROR is a constant
 }
 
+Pt :: struct { x: i32 }
+
 tests :: fn(s: Shape, x: ?i32) -> bool {
     a := s is .Circle;
     b := s is .Rect(_);
     c := x is null;
     d := s is .Circle(r);                   //~ ERROR cannot bind names
-    if v? := x and v > 3 { return true }
-    if .Circle(r) := s { return r > 1.0 }
-    if y := 5 { }                          //~ ERROR always succeeds
-    if _ := x { }                          //~ ERROR `_` matches a missing value too
+    if v? = x and v > 3 { return true }
+    if .Circle(r) = s { return r > 1.0 }
+    if Pt(x: y) = Pt(x: 5) { }             //~ ERROR always succeeds
     return a and b and c
 }
 

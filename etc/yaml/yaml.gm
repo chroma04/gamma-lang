@@ -179,7 +179,7 @@ pub get :: fn(n: Node, key: string) -> ?Node {
         _ => return null,
     };
     for p in pairs {
-        if .Scalar(k) := p.key {
+        if .Scalar(k) = p.key {
             if k.text is key { return p.value }
         }
     }
@@ -276,7 +276,7 @@ pub as_float :: fn(n: Node) -> ?f64 {
     if t is ".inf" or t is ".Inf" or t is ".INF" or t is "+.inf" { return math.inf }
     if t is "-.inf" or t is "-.Inf" or t is "-.INF" { return -math.inf }
     if t is ".nan" or t is ".NaN" or t is ".NAN" { return math.nan }
-    if i? := as_int(n) { return i.to(f64) }
+    if i? = as_int(n) { return i.to(f64) }
     str.parse_float(f64, t) or null
 }
 
@@ -334,11 +334,11 @@ describe :: fn(p: ^const Parser, f: Fail) -> Error {
         .TooDeep(at) => at,
     };
     problem: string = match f {
-        .Yaml => if s? := p.problem => s[0..s.cstr_len()] else "invalid YAML",
+        .Yaml => if s? = p.problem => s[0..s.cstr_len()] else "invalid YAML",
         .UnknownAlias(_) => "an alias names an unknown anchor",
         .TooDeep(_) => "nested too deeply",
     };
-    ctx := if f is .Yaml => (if s? := p.context => s[0..s.cstr_len()] else "") else "";
+    ctx := if f is .Yaml => (if s? = p.context => s[0..s.cstr_len()] else "") else "";
     Error(problem: problem, context: ctx, line: m.line + 1, column: m.column + 1)
 }
 

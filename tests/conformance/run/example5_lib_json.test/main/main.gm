@@ -8,7 +8,7 @@ describe :: fn(label: string, r: json.Error!Doc) needs Out + Alloc {
         !.Syntax(e) => print("{}: syntax error at {}: {}\n", label, e.pos, e.kind),
         _ => print("{}: ok\n", label),
     }
-    if v! := r {
+    if v! = r {
         owned := v;
         json.free_value(&owned)
     }
@@ -38,7 +38,7 @@ main :: fn() needs Out + Alloc {
     print("--- lookups ---\n");
     paths := [_]string("name", "tags[1]", "ver.minor", "tags[9]", "pi", "esc", "nothing.here", "ver.major");
     for p in paths {
-        if hit? := doc.lookup(p) {
+        if hit? = doc.lookup(p) {
             b := json.buffer();
             defer b.deinit();
             with &b { json.compact(hit) }

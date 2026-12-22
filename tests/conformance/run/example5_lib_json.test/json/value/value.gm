@@ -37,7 +37,7 @@ pub lookup :: fn(v: ^const Value, path: string) -> ?^const Value {
     cur := v;
     for seg in str.split(path, ".") {
         rest := seg;
-        if br? := str.find(rest, "[") {
+        if br? = str.find(rest, "[") {
             name := rest[0..br];
             if name.len > 0 { cur = get(cur, name) or return null }
             rest = rest[br..];

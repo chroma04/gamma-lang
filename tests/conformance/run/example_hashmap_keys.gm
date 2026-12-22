@@ -101,7 +101,7 @@ main :: fn() needs Out + Alloc {
             if j is line.len or line[j] is ' ' {
                 w := line[start..j];
                 start = j + 1;
-                if p? := index.get(w) {
+                if p? = index.get(w) {
                     l := p;
                     l.push(i.to(u32));
                     index.put(w, l)
@@ -115,7 +115,7 @@ main :: fn() needs Out + Alloc {
     }
     keys := [_]string("a", "b", "c", "d", "e", "z");
     for k in keys {
-        if l? := index.get(k) {
+        if l? = index.get(k) {
             print("{}: {}\n", k, l.items)
         } else {
             print("{}: absent\n", k)

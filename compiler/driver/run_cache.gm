@@ -165,7 +165,7 @@ pub run :: fn(s: ^sema.Sema, root: usize, input: string, opts: Options) -> u8 ne
         // Pruned between the check above and the start: built again, run once more.
         if cached and not load.is_file(exe) and build_private() {
             if runner.len is 0 { spawn.program = exe } else { argv[runner.len] = exe }
-            if again! := process.status(argv.items, spawn) { return exit_code(again) }
+            if again! = process.status(argv.items, spawn) { return exit_code(again) }
         }
         eprint("gamma: cannot run {}: {}\n", exe, load.os_error_text(e));
         return 1
@@ -244,7 +244,7 @@ library_stamps :: fn(libs: []const string, ldflags: []const string) -> string ne
         for d in dirs {
             for ext in ("a", "so", "dylib") {
                 path := load.join(d, str.format("lib{}.{}", lib, ext));
-                if info! := Fs.stat(path) {
+                if info! = Fs.stat(path) {
                     stamps.push(str.format("{}:{}:{}", path, info.size, info.modified))
                 }
             }

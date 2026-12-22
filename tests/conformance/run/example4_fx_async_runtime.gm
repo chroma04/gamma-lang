@@ -87,7 +87,7 @@ handler Async for ^Runtime needs Out {
     wake(self, chan) => {
         for i in 0..MAX_TASKS + 1 {
             if self.parked_on[i] is chan {
-                if pk? := self.parked[i] {
+                if pk? = self.parked[i] {
                     self.parked[i] = null;
                     self.parked_on[i] = 0;
                     enqueue(self, pk)
@@ -100,15 +100,15 @@ handler Async for ^Runtime needs Out {
         while occupied(self.parked[slot]) { slot += 1 }
         self.parked[slot] = k;
         self.parked_on[slot] = chan;
-        if r? := pop_ready(self) { resume(r) }
+        if r? = pop_ready(self) { resume(r) }
         // nothing runnable: deadlock
         report_deadlock(self);
-        if j? := self.joiner {
+        if j? = self.joiner {
             self.joiner = null;
             j.cancel()
         }
         for i in 0..MAX_TASKS + 1 {
-            if pk? := self.parked[i] {
+            if pk? = self.parked[i] {
                 self.parked[i] = null;
                 pk.cancel()
             }
@@ -119,20 +119,20 @@ handler Async for ^Runtime needs Out {
         k.cancel();
         self.live -= 1;
         if self.live is 0 {
-            if j? := self.joiner {
+            if j? = self.joiner {
                 self.joiner = null;
                 resume(j)
             }
         }
-        if r? := pop_ready(self) { resume(r) }
+        if r? = pop_ready(self) { resume(r) }
         // nobody is runnable and this task is gone: only parked tasks remain
         report_deadlock(self);
-        if j? := self.joiner {
+        if j? = self.joiner {
             self.joiner = null;
             j.cancel()
         }
         for i in 0..MAX_TASKS + 1 {
-            if pk? := self.parked[i] {
+            if pk? = self.parked[i] {
                 self.parked[i] = null;
                 pk.cancel()
             }
@@ -142,12 +142,12 @@ handler Async for ^Runtime needs Out {
     join(self, k) => {
         if self.live is 0 { resume(k) }
         self.joiner = k;
-        if r? := pop_ready(self) { resume(r) }
+        if r? = pop_ready(self) { resume(r) }
         self.joiner = null;
         report_deadlock(self);
         k.cancel();
         for i in 0..MAX_TASKS + 1 {
-            if pk? := self.parked[i] {
+            if pk? = self.parked[i] {
                 self.parked[i] = null;
                 pk.cancel()
             }
@@ -197,7 +197,7 @@ producer :: fn(a: ^TaskArg) -> never needs Async + Out {
 
 doubler :: fn(a: ^TaskArg) -> never needs Async + Out {
     defer print("  [{}] done\n", a.name);
-    while x? := recv(a.a) {
+    while x? = recv(a.a) {
         _ = send(a.b, x * 2)
     }
     close(a.b);
@@ -207,7 +207,7 @@ doubler :: fn(a: ^TaskArg) -> never needs Async + Out {
 summer :: fn(a: ^TaskArg) -> never needs Async + Out {
     total: i32 = 0;
     defer print("  [{}] done, total {}\n", a.name, total);
-    while x? := recv(a.a) {
+    while x? = recv(a.a) {
         total += x;
         print("  [{}] got {}\n", a.name, x)
     }

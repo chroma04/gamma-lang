@@ -77,7 +77,7 @@ palette :: fn(c: Color) -> ?u8 => match c {
 
 // Writes the parameters of a color: `base` is 30 for the foreground, 40 for the background.
 color :: fn(b: ^str.Builder, c: Color, base: u8) {
-    if n? := palette(c) {
+    if n? = palette(c) {
         // 30–37 and 90–97 for the foreground, 40–47 and 100–107 for the background.
         code: u32 = if n < 8 => u32(base) + u32(n) else u32(base) + 60 + u32(n) - 8;
         b.write(";{}", code);
@@ -102,8 +102,8 @@ pub sgr :: fn(style: Style, buf: []u8) -> string {
     if style.underline { b.push(";4") }
     if style.inverse { b.push(";7") }
     if style.strike { b.push(";9") }
-    if fg? := style.fg { color(&b, fg, 30) }
-    if bg? := style.bg { color(&b, bg, 40) }
+    if fg? = style.fg { color(&b, fg, 30) }
+    if bg? = style.bg { color(&b, bg, 40) }
     if b.len() is 3 { return "" }
     b.push("m");
     b.str()
@@ -121,15 +121,15 @@ pub write_sgr :: fn(out: ^List(u8), style: Style) needs Alloc {
 /// string (no-color.org), not if the output is not a terminal, and not if `TERM` is `dumb`.
 pub color_enabled :: fn(terminal: bool) -> bool needs Env {
     for name in ("FORCE_COLOR", "CLICOLOR_FORCE") {
-        if v? := Env.var(name) {
+        if v? = Env.var(name) {
             if v.len > 0 and v is not "0" { return true }
         }
     }
-    if v? := Env.var("NO_COLOR") {
+    if v? = Env.var("NO_COLOR") {
         if v.len > 0 { return false }
     }
     if not terminal { return false }
-    if t? := Env.var("TERM") { return t is not "dumb" }
+    if t? = Env.var("TERM") { return t is not "dumb" }
     true                                        // Windows consoles set no TERM
 }
 

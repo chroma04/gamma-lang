@@ -120,7 +120,7 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
         close := false;
         match_body := false;
         txt: string = "";
-        prev_kind := if p? := prev => toks[p].kind else TokenKind.Eof;
+        prev_kind := if p? = prev => toks[p].kind else TokenKind.Eof;
         // An element that ends at a `}` takes no operators after it (§2.8), so an operator
         // that can be a prefix is one there: `for … { … }` then `-x` or `?u8(x)`.
         operand_before := ends and not is_punct(prev_kind, .RBrace);
@@ -129,7 +129,7 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
         }
         // A `:` inside brackets that close here belongs to them.
         if t.kind in (.Punct(.RParen), .Punct(.RBracket)) {
-            if c? := colon_at and c >= stack.len { colon_at = null }
+            if c? = colon_at and c >= stack.len { colon_at = null }
         }
         match t.kind {
             .Eof => break,
@@ -171,7 +171,7 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                     tb = true;
                     popped := stack.pop();
                     ends = true;
-                    if o? := popped {
+                    if o? = popped {
                         ends = not o.attr;
                         if p is .RBracket and o.prefix and starts_type_after_bracket(kind_at(toks, i + 1)) {
                             ta = true;

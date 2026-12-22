@@ -27,7 +27,7 @@ parse_list :: fn(text: string) -> List(Entry) needs Alloc {
         first := str.split_once(line, "|") or continue;
         rest := first.after;
         title := rest;
-        if more? := str.split_once(rest, "|") { title = more.before }
+        if more? = str.split_once(rest, "|") { title = more.before }
         entries.push(Entry(path: str.trim(first.before), title: str.trim(title)))
     }
     entries
@@ -98,7 +98,7 @@ pub build :: fn(root: string) -> BuildError!string needs Alloc + Fs {
     for entry in parse_list(text) {
         source := fs.read_all(join(root, entry.path)) or return !.Missing(entry.path);
         file := entry.path;
-        if slash? := str.rfind(file, "/") { file = file[slash + 1..] }
+        if slash? = str.rfind(file, "/") { file = file[slash + 1..] }
         examples.push(Example(title: entry.title, file: file, source: source))
     }
     to_js(examples.items)

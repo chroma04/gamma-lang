@@ -11,7 +11,7 @@ call_missing :: fn(m: ^Machine, span: source.Span, f: u32) -> Flow!() needs Allo
 /// Calls the function value `cv` of type `cty` (a second-class function or a function
 /// pointer) from context `cx`.
 call_value :: fn(m: ^Machine, cx: u32, span: source.Span, cv: []const u8, cty: Ty, args: []const []u8, dst: []u8) -> Flow!() needs Run {
-    if .Fn(sig) := m.kind(cty) {
+    if .Fn(sig) = m.kind(cty) {
         f := m.fn_from_addr(m.word(cv, 0)) or return !m.trap(span, "internal error: a function value without code");
         env := m.frame_of(m.word(cv, 1));
         ctx := m.word(cv, 2).to(u32);
@@ -64,7 +64,7 @@ enter :: fn(m: ^Machine, span: source.Span, f: u32, info: ^FnInfo, store: []u8, 
     fr.is_clause_lit = is_clause_lit;
     // Parameters whose address is taken move to memory of their own.
     // (Without a frame, the body gives them memory itself: `Code.hidden`.)
-    frameless := if c? := info.vm => c.frameless else false;
+    frameless := if c? = info.vm => c.frameless else false;
     if info.addressed_params and not frameless {
         for p in info.params {
             if info.addressed[us(p)] {
@@ -84,8 +84,8 @@ enter :: fn(m: ^Machine, span: source.Span, f: u32, info: ^FnInfo, store: []u8, 
     id := fr.id;
     m.end_frame(fr);
     r or fl => {
-        if .Return(frame, _) := fl and frame is id { return }
-        if .Trap(t) := fl and m.mode is .Debug { t.trace.push(TraceCall(fn_id: f, span: span)) }
+        if .Return(frame, _) = fl and frame is id { return }
+        if .Trap(t) = fl and m.mode is .Debug { t.trace.push(TraceCall(fn_id: f, span: span)) }
         return !fl
     }
 }
@@ -107,7 +107,7 @@ perform :: fn(m: ^Machine, cx: u32, span: source.Span, effect_: ^const types.Eff
 call_clause :: fn(m: ^Machine, span: source.Span, n: u32, op: u32, args: []const []u8, dst: []u8) -> Flow!() needs Run {
     node := m.ctxs[us(n)];
     installing: ?struct { frame: ^Frame, label: u32 } = null;
-    if fr? := node.with_fr { installing = (frame: fr, label: node.with_label) }
+    if fr? = node.with_fr { installing = (frame: fr, label: node.with_label) }
     match node.installed {
         .Lit(h, env, cx) => {
             clause := m.p.handler_lit(h).clauses[us(op)];
@@ -158,7 +158,7 @@ perform_native :: fn(m: ^Machine, span: source.Span, kind: NativeKind, op: u32, 
         }
         .Env => match op {
             0 => {
-                if t? := m.env_args {
+                if t? = m.env_args {
                     dst.copy_from(t);
                     return
                 }

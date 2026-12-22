@@ -94,7 +94,7 @@ parse_string :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
 parse_newline :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
     p.pos += 1;
     hard := false;
-    if last? := p.t.nodes[block].last {
+    if last? = p.t.nodes[block].last {
         if p.t.nodes[last].kind is .Text {
             lit := p.t.nodes[last].literal;
             if lit.len > 0 and lit[lit.len - 1] is ' ' {
@@ -120,7 +120,7 @@ parse_backslash :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
         p.t.append_child(block, id);
         p.pos += 1;
         while p.pos < p.subject.len and p.subject[p.pos] is ' ' { p.pos += 1 }
-    } else if n? := next {
+    } else if n? = next {
         if is_escapable(n) {
             p.append_text(block, p.subject[p.pos..p.pos + 1]);
             p.pos += 1
@@ -217,7 +217,7 @@ handle_delim :: fn(p: ^Inliner, cc: u8, block: usize) -> bool needs Alloc {
             can_close: scan.can_close,
         ));
         id := p.delims.len - 1;
-        if prev? := p.delimiters { p.delims[prev].next = id }
+        if prev? = p.delimiters { p.delims[prev].next = id }
         p.delimiters = id
     }
     true
@@ -226,8 +226,8 @@ handle_delim :: fn(p: ^Inliner, cc: u8, block: usize) -> bool needs Alloc {
 remove_delimiter :: fn(p: ^Inliner, d: usize) {
     prev := p.delims[d].previous;
     next := p.delims[d].next;
-    if pr? := prev { p.delims[pr].next = next }
-    if nx? := next {
+    if pr? = prev { p.delims[pr].next = next }
+    if nx? = next {
         p.delims[nx].previous = prev
     } else {
         p.delimiters = prev
@@ -256,11 +256,11 @@ process_emphasis :: fn(p: ^Inliner, stack_bottom: ?usize) needs Alloc {
     openers_bottom := [18]?usize(..stack_bottom);
     // The first closer above the bottom of the stack.
     closer := p.delimiters;
-    while c? := closer {
+    while c? = closer {
         if p.delims[c].previous is stack_bottom { break }
         closer = p.delims[c].previous
     }
-    while cl? := closer {
+    while cl? = closer {
         if not p.delims[cl].can_close {
             closer = p.delims[cl].next;
             continue
@@ -270,7 +270,7 @@ process_emphasis :: fn(p: ^Inliner, stack_bottom: ?usize) needs Alloc {
         // Look back for the first matching opener.
         opener := p.delims[cl].previous;
         found: ?usize = null;
-        while o? := opener {
+        while o? = opener {
             if o is stack_bottom or o is openers_bottom[slot] { break }
             odd_match := (p.delims[cl].can_open or p.delims[o].can_close) and p.delims[cl].origdelims % 3 is not 0 and (p.delims[o].origdelims + p.delims[cl].origdelims) % 3 is 0;
             if p.delims[o].cc is cc and p.delims[o].can_open and not odd_match {
@@ -280,7 +280,7 @@ process_emphasis :: fn(p: ^Inliner, stack_bottom: ?usize) needs Alloc {
             opener = p.delims[o].previous
         }
         old_closer := cl;
-        if op? := found {
+        if op? = found {
             // Use two delimiters (strong) if both runs have two, else one.
             use: usize = 1;
             if cc is '~' {
@@ -304,7 +304,7 @@ process_emphasis :: fn(p: ^Inliner, stack_bottom: ?usize) needs Alloc {
                 kind: Kind = if cc is '~' => Kind.Strike else if use is 1 => Kind.Emph else Kind.Strong;
                 emph := p.t.new_node(kind);
                 tmp := p.t.nodes[opener_node].next;
-                while tm? := tmp {
+                while tm? = tmp {
                     if tm is closer_node { break }
                     next := p.t.nodes[tm].next;
                     p.t.append_child(emph, tm);
@@ -331,7 +331,7 @@ process_emphasis :: fn(p: ^Inliner, stack_bottom: ?usize) needs Alloc {
         }
     }
     // Drop all delimiters above the bottom of the stack.
-    while d? := p.delimiters {
+    while d? = p.delimiters {
         if d is stack_bottom { break }
         p.remove_delimiter(d)
     }
@@ -340,7 +340,7 @@ process_emphasis :: fn(p: ^Inliner, stack_bottom: ?usize) needs Alloc {
 // ----- links and images -----
 
 add_bracket :: fn(p: ^Inliner, node: usize, index: usize, image: bool) needs Alloc {
-    if top? := p.bracket_top { p.brackets[top].bracket_after = true }
+    if top? = p.bracket_top { p.brackets[top].bracket_after = true }
     p.brackets.push(Bracket(
         node: node,
         previous: p.bracket_top,
@@ -553,8 +553,8 @@ parse_close_bracket :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
             label = p.subject[p.brackets[top].index..start]
         }
         if n is 0 { p.pos = saved }
-        if l? := label {
-            if r? := find_ref(p.refs, l) {
+        if l? = label {
+            if r? = find_ref(p.refs, l) {
                 dest = r.dest;
                 title = r.title;
                 matched = true
@@ -568,7 +568,7 @@ parse_close_bracket :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
         p.t.nodes[node].dest = dest or "";
         p.t.nodes[node].title = title or "";
         tmp := p.t.nodes[opener_node].next;
-        while tm? := tmp {
+        while tm? = tmp {
             next := p.t.nodes[tm].next;
             p.t.append_child(node, tm);
             tmp = next
@@ -580,7 +580,7 @@ parse_close_bracket :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
         if not is_image {
             // Links do not nest: earlier link openers can no longer match.
             b := p.bracket_top;
-            while bb? := b {
+            while bb? = b {
                 if not p.brackets[bb].image { p.brackets[bb].active = false }
                 b = p.brackets[bb].previous
             }

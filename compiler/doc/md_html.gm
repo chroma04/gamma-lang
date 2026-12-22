@@ -155,7 +155,7 @@ demote_headings :: fn(text: string, by: usize) -> string needs Alloc {
         t := trim_start(line);
         if t.starts_with("```") { in_fence = not in_fence }
         if i > 0 { out.push('\n') }
-        if h? := heading(t) {
+        if h? = heading(t) {
             if not in_fence and not is_indented(line) {
                 for _ in 0..(h.level + by).min(6) { out.push('#') }
                 out.write(" {}", h.title);
@@ -191,7 +191,7 @@ render_into :: fn(text: string, out: ^List(u8)) needs Alloc {
             }
             i += 1;
             code_block(code.items, out)
-        } else if h? := heading(t) {
+        } else if h? = heading(t) {
             level := (h.level + DEMOTE).min(6);
             out.write("<h{}>", level);
             inline_into(h.title, out);
@@ -388,7 +388,7 @@ inline_into :: fn(s: string, out: ^List(u8)) needs Alloc {
         start := pos + off;
         n := backtick_run(s[start..]);
         after := start + n;
-        if len? := closing_run(s[after..], n) {
+        if len? = closing_run(s[after..], n) {
             emphasis_into(s[plain_from..start], out);
             out.extend("<code>");
             escape_into(code_span(s[after..after + len]), out);
@@ -440,7 +440,7 @@ emphasis_into :: fn(s: string, out: ^List(u8)) needs Alloc {
     while i < s.len {
         c := s[i];
         if c is '[' {
-            if l? := link(s, i) {
+            if l? = link(s, i) {
                 if safe_url(l.url) {
                     out.extend("<a href=\"");
                     escape_into(l.url, out);
@@ -458,9 +458,9 @@ emphasis_into :: fn(s: string, out: ^List(u8)) needs Alloc {
             n: usize = 0;
             while n < 3 and i + n < s.len and s[i + n] is '*' { n += 1 }
             opens := false;
-            if d? := s.get(i + n) { opens = ws_at(s, i + n) is 0 and d is not '*' }
+            if d? = s.get(i + n) { opens = ws_at(s, i + n) is 0 and d is not '*' }
             close: ?usize = if opens => find_close(s, i + n, n) else null;
-            if j? := close {
+            if j? = close {
                 out.extend(match n {
                     1 => "<em>",
                     2 => "<strong>",

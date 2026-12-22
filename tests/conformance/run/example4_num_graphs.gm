@@ -185,7 +185,7 @@ dijkstra :: fn(g: ^const Csr, src: u32) -> [N_NODES]u32 {
     pq := Heap((u32, u32), 64)(items: [64](u32, u32)(..(0, 0)));
     dist[src] = 0;
     _ = pq.heap_push((0, src));
-    while top? := pq.heap_pop() {
+    while top? = pq.heap_pop() {
         (d, u) := top;
         if d > dist[u] { continue }
         for k in g.start[u]..g.start[usize(u) + 1] {
@@ -224,7 +224,7 @@ topo :: fn(const N: usize, edges: []const (u32, u32), out: []u32) -> usize {
         if indeg[i] is 0 { _ = ready.heap_push(i.to(u32)) }
     }
     n: usize = 0;
-    while u? := ready.heap_pop() {
+    while u? = ready.heap_pop() {
         out[n] = u;
         n += 1;
         for e in edges {
@@ -270,7 +270,7 @@ astar :: fn(canvas: ^[ROWS][COLS]u8, start, goal: usize) -> ?u32 needs Out {
     g[start] = 0;
     _ = open.heap_push((0, start.to(u32)));
     expanded: u32 = 0;
-    while top? := open.heap_pop() {
+    while top? = open.heap_pop() {
         (_, node32) := top;
         node := usize(node32);
         expanded += 1;
@@ -351,7 +351,7 @@ main :: fn() needs Out {
             if MAP[r][c] is 'G' { goal = r * COLS + c }
         }
     }
-    if len? := astar(&canvas, start, goal) {
+    if len? = astar(&canvas, start, goal) {
         print("path length {}\n", len)
     } else {
         print("no path\n")

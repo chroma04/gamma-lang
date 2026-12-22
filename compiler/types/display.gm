@@ -117,7 +117,7 @@ components :: fn(p: ^Printer, ty: Ty) needs Alloc {
             // The stand-in `#soa []T` of a generic body (§5.6.4); a real `#soa` struct has
             // its element in its name.
             if args.len is 1 and name.starts_with("#soa ") {
-                if .Type(t) := args[0] and p.t.template(id) is id { p.ty(t) }
+                if .Type(t) = args[0] and p.t.template(id) is id { p.ty(t) }
                 return
             }
             p.args(args)
@@ -188,7 +188,7 @@ effects :: fn(p: ^Printer, set: ^const EffectSet) needs Alloc {
 
 effect_ref :: fn(p: ^Printer, e: ^const EffectRef) needs Alloc {
     if e.eff is SPLICE and e.args.len > 0 {
-        if .Type(t) := e.args[0] {
+        if .Type(t) = e.args[0] {
             p.ty(t);
             return
         }
@@ -244,7 +244,7 @@ key :: fn(p: ^Printer, k: ^const ConstKey) needs Alloc {
                         out.extend("(…)")
                     }
                 }
-                _ => if text? := p.t.key_texts.get(k^) {
+                _ => if text? = p.t.key_texts.get(k^) {
                     out.extend(text)
                 } else {
                     p.ty(t);

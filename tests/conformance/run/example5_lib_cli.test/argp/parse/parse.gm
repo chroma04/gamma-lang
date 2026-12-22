@@ -71,7 +71,7 @@ take :: fn(m: ^matches.Matches, o: ^const spec.Opt, attached: ?string, args: []c
         next
     }
     _ => {
-        if v? := attached {
+        if v? = attached {
             try store(m, o, v);
             return next
         }
@@ -87,7 +87,7 @@ finish :: fn(sp: ^const spec.Spec, m: ^matches.Matches) -> Error!() needs Alloc 
     for i in 0..opts.len {
         o := &opts[i];
         if m.value(o.name) is not null { continue }
-        if d? := o.default {
+        if d? = o.default {
             try store(m, o, d);
             continue
         }
@@ -129,7 +129,7 @@ pub parse :: fn(sp: ^const spec.Spec, args: []const string) -> Error!matches.Mat
         if a[1] is '-' {
             name := a[2..];
             attached: ?string = null;
-            if kv? := str.split_once(name, "=") {
+            if kv? = str.split_once(name, "=") {
                 name = kv.before;
                 attached = kv.after
             }

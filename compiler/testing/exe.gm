@@ -65,7 +65,7 @@ run_exe :: fn(cmd: []const string, selector: Selector, j: usize, timeout: ?f64, 
         .Native => argv.push(str.format("{}", j)),
         .Interp => { argv[2] = str.format("--run-test={}", j) }
     }
-    if dir? := cover_dir { argv.push(cover_file(dir, j)) }
+    if dir? = cover_dir { argv.push(cover_file(dir, j)) }
     exe := cmd[cmd.len - 1];
     if selector is .Interp { exe = cmd[0] }
     started := Clock.now().ns;
@@ -81,7 +81,7 @@ run_exe :: fn(cmd: []const string, selector: Selector, j: usize, timeout: ?f64, 
 collect :: fn(child: process.Child, exe: string, started: u64, timeout: ?f64) -> Finished needs Alloc + Clock + Proc + Sys {
     w := Watch(lock: thread.mutex(), wake: thread.condvar(), child: child, deadline: 0, done: false, fired: false);
     watching: ?thread.Thread = null;
-    if limit? := timeout {
+    if limit? = timeout {
         w.deadline = started + limit_ns(limit);
         watching = thread.spawn(watch, &w) or null
     }
@@ -97,7 +97,7 @@ collect :: fn(child: process.Child, exe: string, started: u64, timeout: ?f64) ->
     }
     // From here on nothing is killed, unless the watching thread already did.
     expired := false;
-    if t? := watching {
+    if t? = watching {
         thread.lock(&w.lock);
         expired = w.fired;
         w.done = true;

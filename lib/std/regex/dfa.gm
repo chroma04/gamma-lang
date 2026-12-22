@@ -336,7 +336,7 @@ find_any2 :: fn(s: string, a, b: u8) -> ?usize {
     i: usize = 0;
     while i + 32 <= s.len {
         chunk := V.load(s[i..]);
-        if k? := (chunk.lanes_eq(va) | chunk.lanes_eq(vb)).first() { return i + k }
+        if k? = (chunk.lanes_eq(va) | chunk.lanes_eq(vb)).first() { return i + k }
         i += 32
     }
     while i < s.len {
@@ -355,7 +355,7 @@ find_any3 :: fn(s: string, a, b, c: u8) -> ?usize {
     i: usize = 0;
     while i + 32 <= s.len {
         chunk := V.load(s[i..]);
-        if k? := (chunk.lanes_eq(va) | chunk.lanes_eq(vb) | chunk.lanes_eq(vc)).first() { return i + k }
+        if k? = (chunk.lanes_eq(va) | chunk.lanes_eq(vb) | chunk.lanes_eq(vc)).first() { return i + k }
         i += 32
     }
     while i < s.len {
@@ -434,11 +434,11 @@ dfa_end :: fn(re: ^Regex, s: string, from: usize) -> usize {
         if cur is skip_from {
             run := at;
             if scount is 1 {
-                if off? := s[at..].index_of(sb0) { at += off } else { at = s.len }
+                if off? = s[at..].index_of(sb0) { at += off } else { at = s.len }
             } else if scount is 2 {
-                if off? := find_any2(s[at..], sb0, sb1) { at += off } else { at = s.len }
+                if off? = find_any2(s[at..], sb0, sb1) { at += off } else { at = s.len }
             } else if scount is 3 {
-                if off? := find_any3(s[at..], sb0, sb1, sb2) { at += off } else { at = s.len }
+                if off? = find_any3(s[at..], sb0, sb1, sb2) { at += off } else { at = s.len }
             } else {
                 while at < s.len and skip[s[at]] is 1 { at += 1 }
             }
@@ -547,7 +547,7 @@ pike :: fn(re: ^Regex, s: string, from: usize, not_empty_at: usize) -> bool {
     while true {
         if not matched {
             if clist.len is 0 {
-                if b? := re.first {
+                if b? = re.first {
                     // Nothing can match before the next occurrence of the first byte.
                     while at < s.len and s[at] is not b { at += 1 }
                     if at >= s.len { break }
@@ -703,7 +703,7 @@ expand :: fn(re: ^const Regex, haystack, template: string, out: ^List(u8)) needs
             continue
         }
         k := parse_index(name) or group_index(re, name) or continue;
-        if m? := group(re, k) { out.extend(haystack[m.start..m.end]) }
+        if m? = group(re, k) { out.extend(haystack[m.start..m.end]) }
     }
 }
 

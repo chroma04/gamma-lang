@@ -86,7 +86,7 @@ inline :: fn(s: string) needs Emit {
             emit_escaped(s[i + 1..i + 2]);
             consumed = 2
         } else if c is '`' {
-            if close? := find_from(s, "`", i + 1) {
+            if close? = find_from(s, "`", i + 1) {
                 emit_escaped(s[run..i]);
                 Emit.emit("<code>");
                 emit_escaped(s[i + 1..close]);
@@ -97,7 +97,7 @@ inline :: fn(s: string) needs Emit {
             opens := c is '*' or i is 0 or not is_alnum(s[i - 1]);
             width: usize = if i + 1 < s.len and s[i + 1] is c => 2 else 1;
             if opens {
-                if close? := find_close(s, i, c, width) {
+                if close? = find_close(s, i, c, width) {
                     emit_escaped(s[run..i]);
                     tag := if width is 2 => "strong" else "em";
                     Emit.emit("<");
@@ -111,8 +111,8 @@ inline :: fn(s: string) needs Emit {
                 }
             }
         } else if c is '[' {
-            if mid? := find_from(s, "](", i + 1) {
-                if end? := find_from(s, ")", mid + 2) {
+            if mid? = find_from(s, "](", i + 1) {
+                if end? = find_from(s, ")", mid + 2) {
                     emit_escaped(s[run..i]);
                     Emit.emit("<a href=\"");
                     emit_escaped(s[mid + 2..end]);

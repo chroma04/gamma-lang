@@ -26,7 +26,7 @@ body :: fn(input: string) needs Alloc + Env + Fs + Proc + Rand + Clock {
         s := sema.sema(&l);
         check.install(&s);
         s.resolve_ambient();
-        if m? := l.load_root(PATH) {
+        if m? = l.load_root(PATH) {
             s.resolve_declarations();
             check.check_program(&s, m, false)
         }

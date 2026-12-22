@@ -105,7 +105,7 @@ consumer :: fn(pc: ^PC) needs Sys {
     got: u32 = 0;
     expect: u32 = 0;
     while got < COUNT {
-        if m? := ring_pop(&pc.ring) {
+        if m? = ring_pop(&pc.ring) {
             if m.seq is not expect { acc = 0xdead }
             expect += 1;
             acc = fold(acc, m);

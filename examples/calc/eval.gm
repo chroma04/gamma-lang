@@ -79,7 +79,7 @@ run_line :: fn(line: string, vars: ^Vars) -> CalcError!f64 needs Alloc {
     defer a.deinit();
     outcome := try with a.allocator() { evaluate(line, vars) };
     store(vars, "ans", outcome.value);
-    if name? := outcome.target {
+    if name? = outcome.target {
         store(vars, name, outcome.value)
     }
     outcome.value

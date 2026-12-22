@@ -22,7 +22,7 @@ main :: fn() needs Out + Sys {
     }
     o: ?Node = Node(v: 3);
     h := Holder(p: null);
-    if x? := o { h.p = &x } //~ ERROR this address of `x` is stored where it outlives `x`
+    if x? = o { h.p = &x } //~ ERROR this address of `x` is stored where it outlives `x`
     match o {
         null => {}
         y? => { keep = &y } //~ ERROR this address of `y` is stored

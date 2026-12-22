@@ -32,7 +32,7 @@ pub decl_dump :: fn(s: ^Sema) -> string needs Alloc {
 dump_value :: fn(s: ^Sema, id: usize, v: DeclValue, out: ^List(u8)) needs Alloc {
     match v {
         .Type(t) => {
-            if .Adt(a, args) := s.tys.kind(t) and args.len is 0 and s.adts[a].decl is id {
+            if .Adt(a, args) = s.tys.kind(t) and args.len is 0 and s.adts[a].decl is id {
                 s.dump_adt(a, out)
             } else {
                 out.write("type {}\n", s.show(t))
@@ -84,8 +84,8 @@ dump_adt :: fn(s: ^Sema, a: u32, out: ^List(u8)) needs Alloc {
         .Struct(def) => {
             out.extend("struct");
             if def.packed { out.extend(" #packed") }
-            if n? := def.align { out.write(" #align({})", n) }
-            if t? := def.bits { out.write(" #bits({})", s.show(t)) }
+            if n? = def.align { out.write(" #align({})", n) }
+            if t? = def.bits { out.write(" #bits({})", s.show(t)) }
         }
         .Union(tag, _) => out.write("enum {}", s.show(tag)),
         .CUnion(_) => out.extend("union"),
@@ -99,7 +99,7 @@ dump_adt :: fn(s: ^Sema, a: u32, out: ^List(u8)) needs Alloc {
         .Union(_, variants) => for v in variants {
             out.write("    {}", v.name);
             // A tuple payload's elements are written directly, as in the declaration.
-            if p? := v.payload {
+            if p? = v.payload {
                 shown := s.show(p);
                 out.extend(if shown.len > 0 and shown[0] is '(' => shown else str.format("({})", shown))
             }
@@ -111,7 +111,7 @@ dump_adt :: fn(s: ^Sema, a: u32, out: ^List(u8)) needs Alloc {
 dump_fields :: fn(s: ^Sema, fields: []const FieldDef, defaults: []const bool, out: ^List(u8)) needs Alloc {
     for i, f in enumerate(fields) {
         out.write("    {}{}: {}", visibility_prefix(f.vis), f.name, s.show(f.ty));
-        if n? := f.align { out.write(" #align({})", n) }
+        if n? = f.align { out.write(" #align({})", n) }
         if i < defaults.len and defaults[i] { out.extend(" = …") }
         out.push('\n')
     }

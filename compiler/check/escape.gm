@@ -36,7 +36,7 @@ check_escapes :: fn(s: ^Sema) needs Alloc {
 
 /// Calls `f` on the value of each `return` of the function itself in `e`.
 returns :: fn(e: ^Expr, f: fn(v: ^Expr)) {
-    if .Return(levels, value) := e.kind and levels is 0 { f(value) }
+    if .Return(levels, value) = e.kind and levels is 0 { f(value) }
     tir.for_each_child(e, fn(c: ^Expr) { returns(c, f) })
 }
 
@@ -44,10 +44,10 @@ returns :: fn(e: ^Expr, f: fn(v: ^Expr)) {
 returned :: fn(e: ^Expr, f: fn(x: ^Expr)) {
     match e.kind {
         .Coerce(_, x) => returned(x, f),
-        .Block(b) => if t? := b.tail { returned(t, f) }
+        .Block(b) => if t? = b.tail { returned(t, f) }
         .If(x) => {
             returned(x.then, f);
-            if el? := x.else_ { returned(el, f) }
+            if el? = x.else_ { returned(el, f) }
         }
         .Match(_, arms) => for a in arms { returned(a.body, f) }
         _ => f(e),
@@ -97,7 +97,7 @@ root_local :: fn(s: ^Sema, e: ^Expr) -> ?u32 {
 unaligned :: fn(s: ^Sema, e: ^Expr, f: fn(x: ^Expr, t: Ty)) {
     match e.kind {
         .AddrOf(p) => if packed_place(s, p) { f(e, p.ty) }
-        .Slice(sl) => if packed_place(s, sl.base) and .Array(_, elem, _) := s.tys.kind(sl.base.ty) { f(e, elem) }
+        .Slice(sl) => if packed_place(s, sl.base) and .Array(_, elem, _) = s.tys.kind(sl.base.ty) { f(e, elem) }
         _ => {}
     }
     tir.for_each_child(e, fn(c: ^Expr) { unaligned(s, c, f) })
@@ -106,7 +106,7 @@ unaligned :: fn(s: ^Sema, e: ^Expr, f: fn(x: ^Expr, t: Ty)) {
 /// Whether the place `e` lies inside a field of a `#packed` struct value.
 packed_place :: fn(s: ^Sema, e: ^Expr) -> bool => match e.kind {
     .Field(base, _) => {
-        if .Adt(id, _) := s.tys.kind(base.ty) and .Struct(def) := s.adts[id].kind and def.packed { return true }
+        if .Adt(id, _) = s.tys.kind(base.ty) and .Struct(def) = s.adts[id].kind and def.packed { return true }
         packed_place(s, base)
     }
     .Index(base, _, _) => s.tys.kind(base.ty) is .Array(_) and packed_place(s, base),

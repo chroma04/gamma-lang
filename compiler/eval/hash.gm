@@ -116,7 +116,7 @@ hash_value :: fn(m: ^Machine, v: Value, t: Ty, h: ^u64, span: source.Span) -> Fl
         .Slice(_, et) => {
             .Slice(sl) = v else return !m.unsupported(span, "`@hash` of this value");
             hash_word(h, sl.len);
-            if bytes? := m.u8_elems(et, sl.len, fn(k) => m.load(offset(sl.start, k))) {
+            if bytes? = m.u8_elems(et, sl.len, fn(k) => m.load(offset(sl.start, k))) {
                 hash_byte_words(h, bytes);
                 return
             }
@@ -124,7 +124,7 @@ hash_value :: fn(m: ^Machine, v: Value, t: Ty, h: ^u64, span: source.Span) -> Fl
         }
         .Array(_, et, _) => {
             .Agg(a) = v else return !m.unsupported(span, "`@hash` of this value");
-            if bytes? := m.u8_elems(et, u64(a.elems.len), fn(k) => a.elems[k.wrap(usize)]) {
+            if bytes? = m.u8_elems(et, u64(a.elems.len), fn(k) => a.elems[k.wrap(usize)]) {
                 hash_byte_words(h, bytes);
                 return
             }
@@ -137,7 +137,7 @@ hash_value :: fn(m: ^Machine, v: Value, t: Ty, h: ^u64, span: source.Span) -> Fl
         .Adt(id, _) => match m.s.adts[id].kind {
             .Struct(def) => {
                 // A `#bits` struct is hashed as the integer that holds it.
-                if bt? := def.bits {
+                if bt? = def.bits {
                     raw := m.bits_of(v, t) or return !m.unsupported(span, "`@hash` of this value");
                     return m.hash_value(.Int(raw), bt, h, span)
                 }
@@ -147,7 +147,7 @@ hash_value :: fn(m: ^Machine, v: Value, t: Ty, h: ^u64, span: source.Span) -> Fl
             .Union(_, variants) => {
                 .Variant(index, payload) = v else return !m.unsupported(span, "`@hash` of this value");
                 hash_word(h, u64(index));
-                if pt? := variants[index].payload {
+                if pt? = variants[index].payload {
                     p := payload or return !m.unsupported(span, "`@hash` of this value");
                     return m.hash_value(p^, pt, h, span)
                 }

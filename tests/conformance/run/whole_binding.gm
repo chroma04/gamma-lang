@@ -5,12 +5,12 @@ Ev :: enum {
 }
 
 describe :: fn(e: Ev) -> i32 => match e {
-    .Break(label, value) => if v? := value { v } else if label is null { -1 } else { 0 }
+    .Break(label, value) => if v? = value { v } else if label is null { -1 } else { 0 }
     .Stop => 1,
 }
 
 first :: fn(r: (u8!i32, bool)) -> i32 => match r {
-    (x, true) => if v! := x { v } else { -2 }
+    (x, true) => if v! = x { v } else { -2 }
     (_, false) => 7,
 }
 

@@ -207,11 +207,11 @@ slurp :: fn(path: string) -> KvError!?[]u8 needs Fs + Alloc {
 recover :: fn(rep: ^Report) -> KvError!DiskKv needs Fs + Alloc {
     db := DiskKv(mem: mem_new());
     snap_rep := Report();
-    if data? := try slurp(SNAP) {
+    if data? = try slurp(SNAP) {
         defer free(data);
         try replay(&db.mem, data, &snap_rep)
     }
-    if data? := try slurp(WAL) {
+    if data? = try slurp(WAL) {
         defer free(data);
         try replay(&db.mem, data, rep);
         if rep.torn or rep.bad {
@@ -255,8 +255,8 @@ workload :: fn() -> KvError!u32 needs Kv {
     try Kv.put("kiwi", -2);
     _ = try Kv.del("nothing");
     sum: u32 = 0;
-    if v? := Kv.get("apple") { sum += v.to(u32) }
-    if v? := Kv.get("fig") { sum += v.to(u32) }
+    if v? = Kv.get("apple") { sum += v.to(u32) }
+    if v? = Kv.get("fig") { sum += v.to(u32) }
     sum + Kv.size().to(u32)
 }
 

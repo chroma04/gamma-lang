@@ -115,7 +115,7 @@ main :: fn() needs Out {
 
     r := Ring(u16, 4)(items: [4]u16(..0), head: 0, count: 0);
     for i in 1..8 {
-        if old? := r.push(u16(i * 10)) {
+        if old? = r.push(u16(i * 10)) {
             print("evicted {}\n", old)
         }
     }

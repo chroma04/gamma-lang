@@ -91,7 +91,7 @@ main :: fn() needs Out {
     print("slice {} {}\n", recs[0].a[0], sl[1].a[0]);
     // optional big
     o: ?Pair = mk(8);
-    if v? := o {
+    if v? = o {
         o = null;
         print("opt {}\n", v.a[0])
     }

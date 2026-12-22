@@ -214,7 +214,7 @@ builds :: fn(c: ^Cleaner, dir: string, prefixes: []const string) needs Alloc + F
 with_extension :: fn(p: string, ext: string) -> string needs Alloc {
     dot := str.rfind(p, ".");
     slash := str.rfind(p, "/");
-    if d? := dot {
+    if d? = dot {
         if slash is null or d > slash? { return str.format("{}.{}", p[0..d], ext) }
     }
     str.format("{}.{}", p, ext)

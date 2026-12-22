@@ -134,7 +134,7 @@ main :: fn() needs Alloc + Out {
 
     print("parse errors\n");
     for text in [_]string("", "-", "12a", "1__0", "_1", "1_", " 1", "+-1") {
-        if !err := big.parse(text) { print("  {:q}: {}\n", text, err) }
+        if !err = big.parse(text) { print("  {:q}: {}\n", text, err) }
     }
 
     long_division()

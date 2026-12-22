@@ -59,7 +59,7 @@ parse :: fn(toks: []const Spanned, end_pos: usize) -> CalcError!Stmt needs Alloc
         p.i = 2
     }
     value := try p.parse_binary(1);
-    if t? := p.peek() {
+    if t? = p.peek() {
         return !CalcError(kind: .UnexpectedToken, pos: t.pos)
     }
     Stmt(target: target, target_pos: target_pos, value: value)
@@ -69,7 +69,7 @@ parse :: fn(toks: []const Spanned, end_pos: usize) -> CalcError!Stmt needs Alloc
 /// precedence is at least `min_prec`.
 parse_binary :: fn(p: ^Parser, min_prec: u32) -> CalcError!^Expr needs Alloc {
     lhs := try p.parse_prefix();
-    while t? := p.peek() {
+    while t? = p.peek() {
         op := binop_of(t.tok) or break;
         q := prec(op);
         if q < min_prec { break }
@@ -101,7 +101,7 @@ parse_prefix :: fn(p: ^Parser) -> CalcError!^Expr needs Alloc {
             inner
         }
         .Ident(name) => {
-            if next? := p.peek() {
+            if next? = p.peek() {
                 if next.tok is .LParen {
                     p.i += 1;
                     arg := try p.parse_binary(1);

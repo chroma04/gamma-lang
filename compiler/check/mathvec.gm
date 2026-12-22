@@ -13,7 +13,7 @@ is_compound_number :: fn(cx: ^FnCx, t0: Ty) -> bool needs Load {
 
 /// The element type of `t` if it is a math vector.
 compound_number_elem :: fn(cx: ^FnCx, t: Ty) -> ?Ty needs Load {
-    if p? := cx.s.tys.math_vector_parts(t) { return p.elem }
+    if p? = cx.s.tys.math_vector_parts(t) { return p.elem }
     null
 }
 
@@ -98,7 +98,7 @@ compound_number_binary :: fn(cx: ^FnCx, op: ast.BinOp, lhs0: ^Expr, r0: ^Expr, s
         e: ^Expr = error_expr(cx.s, span);
         if shift {
             cx.obligations.push(.Numeric(NumericObligation(ty: elem, span: span, op: opn, int_only: true, signed_only: false)));
-            top: tir.BinOp = if .Shl(f) := op => .Shl(f) else .Shr;
+            top: tir.BinOp = if .Shl(f) = op => .Shl(f) else .Shr;
             e = tir.mk(elem, .Binary(top, a, b), span)
         } else {
             e = cx.arith_op(op, a, b, span)
@@ -174,7 +174,7 @@ math_vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []cons
                 acc: ?^Expr = null;
                 for i in 0..len {
                     p := cx.arith_op(mul, cx.math_elem(x, elem, i), cx.math_elem(y, elem, i), span);
-                    acc = if a? := acc => cx.arith_op(add, a, p, span) else p
+                    acc = if a? = acc => cx.arith_op(add, a, p, span) else p
                 }
                 tail = acc or return error_expr(cx.s, span)
             } else if n is "cross" {
@@ -216,7 +216,7 @@ math_vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []cons
             for i in 0..len {
                 e := cx.math_elem(x, elem, i);
                 p := cx.arith_op(mul, e, e, span);
-                acc = if a? := acc => cx.arith_op(add, a, p, span) else p
+                acc = if a? = acc => cx.arith_op(add, a, p, span) else p
             }
             total := acc or return error_expr(cx.s, span);
             tail := builtin(.Sqrt, elem, [1]^Expr(total)[..], span);

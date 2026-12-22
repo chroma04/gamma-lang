@@ -26,7 +26,7 @@ assign_tuple :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value:
     if all_known {
         ts := list(Ty);
         for t in targets {
-            if x? := t { ts.push(x.ty) }
+            if x? = t { ts.push(x.ty) }
         }
         expect = tys.tuple(ts.items)
     }
@@ -44,7 +44,7 @@ assign_tuple :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value:
         return .Expr(unit(cx.s, span))
     }
     ts := list(Ty);
-    for i, t in enumerate(targets.items) { ts.push(if x? := t => x.ty else elems[i]) }
+    for i, t in enumerate(targets.items) { ts.push(if x? = t => x.ty else elems[i]) }
     .AssignTuple(targets.items, cx.coerce(v, tys.tuple(ts.items)))
 }
 
@@ -63,9 +63,9 @@ assign :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value: ^cons
         return .Expr(unit(cx.s, span))
     }
     // `a[i] = s` on a `#soa`: each field of `s` goes to its column (§5.6.4).
-    if .Index(base, index) := place_ast.kind {
+    if .Index(base, index) = place_ast.kind {
         b := cx.soa_deref(cx.expr(base, null));
-        if info? := cx.soa_of(b) {
+        if info? = cx.soa_of(b) {
             if op is not .Assign {
                 cx.error(span, "an element of a `#soa` is assigned whole with `=`; assign to its fields with `a[i].f`")
             }
@@ -146,8 +146,8 @@ assignable_name :: fn(cx: ^FnCx, place: ^const ast.Expr) -> bool needs Load {
     .Ident(id) = place.kind else return true;
     immutable := true;
     origin := tir.LocalOrigin.Binding;
-    if found? := cx.lookup_local_at(id.name) {
-        if .Var(l) := found.binding {
+    if found? = cx.lookup_local_at(id.name) {
+        if .Var(l) = found.binding {
             local := cx.local_at(found.depth, l);
             immutable = not local.mutable;
             origin = local.origin
@@ -155,7 +155,7 @@ assignable_name :: fn(cx: ^FnCx, place: ^const ast.Expr) -> bool needs Load {
     } else {
         d := cx.s.lookup_module_name(cx.module, id.name);
         // A `#global` is mutable storage (§19.3); a declaration with errors was reported.
-        immutable = if x? := d => cx.s.resolve_decl(x) not in (.Error, .Global(_)) else true
+        immutable = if x? = d => cx.s.resolve_decl(x) not in (.Error, .Global(_)) else true
     }
     if immutable {
         msg := match origin {
@@ -191,7 +191,7 @@ place_mutability :: fn(cx: ^FnCx, e: ^Expr) -> ?bool {
         .Global(_) => true,
         .Const(_) => false,
         .Deref(p) => {
-            if .Ptr(c, _) := tys.kind(p.ty) { return not c }
+            if .Ptr(c, _) = tys.kind(p.ty) { return not c }
             false
         }
         .Field(base, _) => cx.place_mutability(base),

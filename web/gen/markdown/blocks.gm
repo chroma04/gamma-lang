@@ -81,7 +81,7 @@ is_space_or_tab :: fn(c: ?u8) -> bool => c in (' ', '\t')
 find_next_nonspace :: fn(p: ^Parser) {
     i := p.offset;
     cols := p.column;
-    while c? := p.line.get(i) {
+    while c? = p.line.get(i) {
         if c is ' ' {
             i += 1;
             cols += 1
@@ -209,19 +209,19 @@ finalize :: fn(p: ^Parser, id: usize) needs Alloc {
         .Table => p.finalize_table(id),
         _ => {}
     }
-    if a? := above { p.tip = a }
+    if a? = above { p.tip = a }
 }
 
 finalize_list :: fn(p: ^Parser, id: usize) {
     item := p.t.nodes[id].first;
-    while it? := item {
+    while it? = item {
         next := p.t.nodes[it].next;
         if p.ends_with_blank_line(it) and next is not null {
             p.t.nodes[id].tight = false;
             break
         }
         sub := p.t.nodes[it].first;
-        while s? := sub {
+        while s? = sub {
             sub_next := p.t.nodes[s].next;
             if p.ends_with_blank_line(s) and (next is not null or sub_next is not null) {
                 p.t.nodes[id].tight = false;
@@ -325,7 +325,7 @@ pipe_in_code :: fn(line: string) -> bool {
         } else if c is '`' {
             open := backtick_run_end(line, i);
             n := open - i;
-            if close? := closing_run(line, open, n) {
+            if close? = closing_run(line, open, n) {
                 for k in open..close {
                     if line[k] is '|' and line[k - 1] is not '\\' { return true }
                 }
@@ -389,7 +389,7 @@ start_table :: fn(p: ^Parser, para: usize, aligns: List(Align)) -> ?usize needs 
     body := content[0..content.len - 1];
     before := "";
     header := body;
-    if nl? := str.rfind(body, "\n") {
+    if nl? = str.rfind(body, "\n") {
         before = body[0..nl + 1];
         header = body[nl + 1..]
     }
@@ -676,9 +676,9 @@ try_block_starts :: fn(p: ^Parser, container: usize) -> u8 needs Alloc {
     }
     // Pipe table: the delimiter row under a paragraph whose last line is the header row.
     if not p.indented and cont_kind is .Paragraph {
-        if aligns? := delimiter_row(rest) {
+        if aligns? = delimiter_row(rest) {
             p.close_unmatched_blocks();
-            if table? := p.start_table(container, aligns) {
+            if table? = p.start_table(container, aligns) {
                 p.tip = table;
                 p.advance_offset(p.line.len - p.offset, false);
                 return 2
@@ -717,7 +717,7 @@ try_block_starts :: fn(p: ^Parser, container: usize) -> u8 needs Alloc {
     }
     // List item.
     if not p.indented or cont_kind is .List {
-        if data? := p.parse_list_marker(cont_kind is .Paragraph) {
+        if data? = p.parse_list_marker(cont_kind is .Paragraph) {
             p.close_unmatched_blocks();
             tip := p.tip;
             matches := false;
@@ -786,7 +786,7 @@ incorporate_line :: fn(p: ^Parser, ln: string) needs Alloc {
     p.line_number += 1;
     p.line = ln;
     // Continue the open blocks as far as this line allows.
-    while last? := p.t.nodes[container].last {
+    while last? = p.t.nodes[container].last {
         if not p.t.nodes[last].open { break }
         container = last;
         p.find_next_nonspace();
@@ -825,12 +825,12 @@ incorporate_line :: fn(p: ^Parser, ln: string) needs Alloc {
     } else {
         p.close_unmatched_blocks();
         if p.blank {
-            if lc? := p.t.nodes[container].last { p.t.nodes[lc].last_line_blank = true }
+            if lc? = p.t.nodes[container].last { p.t.nodes[lc].last_line_blank = true }
         }
         kind := p.t.nodes[container].kind;
         last_line_blank := p.blank and not (kind is .BlockQuote or (kind is .CodeBlock and p.t.nodes[container].fenced) or (kind is .Item and p.t.nodes[container].first is null and p.t.nodes[container].start_line is p.line_number));
         walker: ?usize = container;
-        while c? := walker {
+        while c? = walker {
             p.t.nodes[c].last_line_blank = last_line_blank;
             walker = p.t.nodes[c].parent
         }

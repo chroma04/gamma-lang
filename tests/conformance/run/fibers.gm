@@ -211,7 +211,7 @@ echo :: fn() needs Out {
         }
     }) on stack[..] {
         each :: fn(f: fn(s: string) needs Lines) needs Lines {
-            while line? := Lines.read_line() { f(line) }
+            while line? = Lines.read_line() { f(line) }
         };
         n := 0;
         each(fn(s: string) needs Lines {

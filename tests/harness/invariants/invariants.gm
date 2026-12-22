@@ -84,14 +84,14 @@ c_define :: fn(text, name: string) -> ?u64 needs Alloc {
         rest := str.strip_prefix(line, prefix) or continue;
         expr := str.replace_alloc(str.replace_alloc(str.replace_alloc(str.replace_alloc(rest, "(size_t)", ""), "(", ""), ")", ""), " ", "");
         v: u64 = 0;
-        if shift? := str.split_once(expr, "<<") {
+        if shift? = str.split_once(expr, "<<") {
             base := str.parse_int(u64, shift.before) or return null;
             by := str.parse_int(u64, shift.after) or return null;
             v = base << by
         } else {
             v = str.parse_int(u64, expr) or return null
         }
-        if seen? := value and seen is not v { return null }
+        if seen? = value and seen is not v { return null }
         value = v
     }
     value

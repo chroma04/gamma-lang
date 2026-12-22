@@ -46,7 +46,7 @@ pack_rest_args :: fn(params: []const sema.ParamInfo, slot: []const bool, args: [
         }
     }
     packed := ast.Arg(kind: .Positional(synthetic(.Underscore, span)), span: span);
-    if rest.len is 1 and .Spread(e) := args[rest[0]].kind {
+    if rest.len is 1 and .Spread(e) = args[rest[0]].kind {
         inner := new(e);
         packed = ast.Arg(kind: .Positional(synthetic(.Elements(inner), e.span)), span: args[rest[0]].span)
     } else {
@@ -116,7 +116,7 @@ spread_parts :: fn(cx: ^FnCx, e: ^const ast.Expr, stmts: ^List(tir.Stmt)) -> ?[]
         }
         _ => {
             fs := cx.s.struct_fields(vt);
-            if f? := fs and cx.hidden_field(vt) is null {
+            if f? = fs and cx.hidden_field(vt) is null {
                 ts := list(Ty);
                 ns := list(string);
                 for x in f {
@@ -240,8 +240,8 @@ spread_generic_args :: fn(cx: ^FnCx, args: []const ast.Arg, stmts: ^List(tir.Stm
         stmts.push(.Let(local, v));
         cx.declare(name, .Var(local), e.span);
         base := synthetic(.Ident(ast.Ident(name: name, span: e.span)), e.span);
-        if nm? := named {
-            if n? := nm.name {
+        if nm? = named {
+            if n? = nm.name {
                 written.push(ast.Arg(kind: .Named(n, base), span: a.span))
             } else {
                 written.push(ast.Arg(kind: .Positional(base), span: a.span))
@@ -264,7 +264,7 @@ spread_generic_args :: fn(cx: ^FnCx, args: []const ast.Arg, stmts: ^List(tir.Stm
             }
             _ => {
                 fs := cx.s.struct_fields(vt);
-                if f? := fs and cx.hidden_field(vt) is null {
+                if f? = fs and cx.hidden_field(vt) is null {
                     for x in f { parts.push(x.name) }
                 } else {
                     cx.error(e.span, str.format("a spread needs a tuple, an array or a struct with visible fields, not `{}`", cx.show(vt)));
@@ -273,7 +273,7 @@ spread_generic_args :: fn(cx: ^FnCx, args: []const ast.Arg, stmts: ^List(tir.Stm
             }
         }
         for i, p in enumerate(parts.items) {
-            if n? := p {
+            if n? = p {
                 id := ast.Ident(name: n, span: e.span);
                 written.push(ast.Arg(kind: .Named(id, synthetic(.Field(new(base), id), e.span)), span: e.span))
             } else {

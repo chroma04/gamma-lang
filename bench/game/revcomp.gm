@@ -142,7 +142,7 @@ uniform :: fn(body: []const u8, width: usize) -> ?usize {
         if body[r * (width + 1) + width] is not '\n' { return null }
     }
     rest := body[lines * (width + 1)..];
-    if k? := rest.index_of('\n') and k + 1 is not rest.len { return null }
+    if k? = rest.index_of('\n') and k + 1 is not rest.len { return null }
     lines * width + (if rest.len > 0 and rest[rest.len - 1] is '\n' => rest.len - 1 else rest.len)
 }
 
@@ -163,7 +163,7 @@ squeeze :: fn(body: []u8) -> []u8 {
 /// feeds), which is overwritten.
 reverse_complement :: fn(header: []const u8, body: []u8, parts: []Part, swaps: []Swap, threads: []thread.Thread) needs Out + Alloc + Sys {
     k := threads.len;
-    if n? := uniform(body, LINE) {
+    if n? = uniform(body, LINE) {
         // Lines of LINE bases: the output's line feeds are where the input's are, so the
         // bases are reversed where they lie. The middle one of an odd count is
         // complemented by a swap with itself, which takes a thread of its own.
@@ -216,7 +216,7 @@ main :: fn() needs Out + In + Alloc + Sys {
     while true {
         next: ?usize = null;
         while not done {
-            if t? := str.find(data[scanned.min(data.len)..], ">") {
+            if t? = str.find(data[scanned.min(data.len)..], ">") {
                 next = scanned + t;
                 break
             }

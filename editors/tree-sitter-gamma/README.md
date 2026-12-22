@@ -44,7 +44,7 @@ Line breaks are white space (spec Appendix A.7), so the grammar needs no help fr
 - `;` ends an element of a block or a parenthesized sequence, and `,` an item of a list. The last element or item may omit it.
 - A block-like form (`if`, `match`, `while`, `for`, `with`, `when`, `defer {…}` and a plain block) needs no `;` or `,` after it, and takes no operator after it: `if c { a } -b` is two elements.
 - Top-level declarations take no separator.
-- An operand of `and` and `or` is never itself an `and` or `or` without parentheses, so a chain such as `a or b or c` nests to the left, and in a condition `a and x := f()` the `and` joins the parts of a `condition_chain`.
+- An operand of `and` and `or` is never itself an `and` or `or` without parentheses, so a chain such as `a or b or c` nests to the left, and in a condition `a and x? = f()` the `and` joins the parts of a `condition_chain`.
 
 ## Differences from the compiler
 

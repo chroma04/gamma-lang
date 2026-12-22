@@ -208,7 +208,7 @@ Framing :: enum {
 
 // The framing that the header fields give, or `otherwise` when they give none.
 framing :: fn(h: Headers, otherwise: Framing, limit: usize) -> Error!Framing {
-    if te? := h.find("Transfer-Encoding") {
+    if te? = h.find("Transfer-Encoding") {
         if str.eq_ignore_case(str.trim(te), "chunked") { return .Chunked }
         return !.Unsupported("a transfer coding other than chunked")
     }
@@ -216,12 +216,12 @@ framing :: fn(h: Headers, otherwise: Framing, limit: usize) -> Error!Framing {
     for f in h.items {
         if not str.eq_ignore_case(f.name, "Content-Length") { continue }
         n := str.parse_int(usize, f.value) or return !.BadMessage("a malformed Content-Length");
-        if l? := len {
+        if l? = len {
             if l is not n { return !.BadMessage("conflicting Content-Length fields") }
         }
         len = n
     }
-    if n? := len {
+    if n? = len {
         if n > limit { return !.TooLarge }
         return .Length(n)
     }

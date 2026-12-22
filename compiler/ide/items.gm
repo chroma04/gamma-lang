@@ -29,8 +29,8 @@ sig :: fn(w: ^Walker, sg: ^const ast.FnSig) needs Alloc {
 }
 
 sig_rest :: fn(w: ^Walker, sg: ^const ast.FnSig) needs Alloc {
-    if r? := sg.ret { w.expr(r) }
-    if effects? := sg.effects {
+    if r? = sg.ret { w.expr(r) }
+    if effects? = sg.effects {
         for i in 0..effects.len { w.expr(&effects[i]) }
     }
 }
@@ -39,20 +39,20 @@ sig_rest :: fn(w: ^Walker, sg: ^const ast.FnSig) needs Alloc {
 params :: fn(w: ^Walker, ps: []const ast.Param, declare: bool) needs Alloc {
     for i in 0..ps.len {
         p := &ps[i];
-        if t? := p.ty { w.expr(t) }
-        if d? := p.default { w.expr(d) }
+        if t? = p.ty { w.expr(t) }
+        if d? = p.default { w.expr(d) }
         if not declare {
             // The names in a function type or an operation are only documentation.
             ty := "";
-            if t? := p.ty { ty = src(w.s, t.span) }
+            if t? = p.ty { ty = src(w.s, t.span) }
             for n in p.names {
                 w.def_once(n.span, Hover(code: str.format("{}: {}", n.name, ty), doc: null))
             }
             continue
         }
         is_type := false;
-        if t? := p.ty {
-            if .Ident(id) := t.kind { is_type = id.name is "type" }
+        if t? = p.ty {
+            if .Ident(id) = t.kind { is_type = id.name is "type" }
         }
         kind := if is_type => Kind.TypeParam else if p.comptime => Kind.Const else Kind.Parameter;
         for n in p.names { w.declare(n, kind, n.span.hi) }
@@ -64,7 +64,7 @@ params :: fn(w: ^Walker, ps: []const ast.Param, declare: bool) needs Alloc {
 handler_literal :: fn(w: ^Walker, h: ^const ast.HandlerLit) needs Alloc {
     w.expr(h.effect_);
     effect_: ?usize = null;
-    if .Effect(d) := w.classify(h.effect_) { effect_ = d }
+    if .Effect(d) = w.classify(h.effect_) { effect_ = d }
     w.clauses(h.clauses, effect_)
 }
 
@@ -72,7 +72,7 @@ handler_literal :: fn(w: ^Walker, h: ^const ast.HandlerLit) needs Alloc {
 clauses :: fn(w: ^Walker, cs: []const ast.Clause, effect_: ?usize) needs Alloc {
     for i in 0..cs.len {
         c := &cs[i];
-        if d? := effect_ { w.operation_use(d, c.name) }
+        if d? = effect_ { w.operation_use(d, c.name) }
         w.push_scope(c.span.hi);
         for p in c.params { w.declare(p, .Parameter, p.span.hi) }
         w.expr(c.body);
@@ -93,27 +93,27 @@ type_lit :: fn(w: ^Walker, e: ^const ast.Expr, out: ^List(DocSymbol)) needs Allo
     match e.kind {
         .Struct(lit) => {
             w.push_scope(lit.span.hi);
-            if ps? := lit.params { w.params(ps, true) }
+            if ps? = lit.params { w.params(ps, true) }
             for i in 0..lit.where_.len { w.expr(lit.where_[i].ty) }
             w.struct_members(lit.members, out);
             w.pop_scope()
         }
         .Union(lit) => {
             w.push_scope(lit.span.hi);
-            if ps? := lit.params { w.params(ps, true) }
-            if t? := lit.tag_type { w.expr(t) }
+            if ps? = lit.params { w.params(ps, true) }
+            if t? = lit.tag_type { w.expr(t) }
             w.union_members(lit.members, out);
             w.pop_scope()
         }
         .Effect(lit) => {
             w.push_scope(lit.span.hi);
-            if ps? := lit.params { w.params(ps, true) }
+            if ps? = lit.params { w.params(ps, true) }
             for i in 0..lit.ops.len {
                 op := &lit.ops[i];
                 w.push_scope(op.span.hi);
                 w.params(op.params, false);
-                if r? := op.ret { w.expr(r) }
-                if d? := op.default { w.expr(d) }
+                if r? = op.ret { w.expr(r) }
+                if d? = op.default { w.expr(d) }
                 w.pop_scope();
                 detail := str.trim(src(w.s, op.span));
                 out.push(DocSymbol(
@@ -137,7 +137,7 @@ struct_members :: fn(w: ^Walker, members: []const ast.StructMember, out: ^List(D
         match members[i] {
             .Field(f) => {
                 w.expr(f.ty);
-                if d? := f.default { w.expr(d) }
+                if d? = f.default { w.expr(d) }
                 text := str.trim(src(w.s, f.span));
                 ty := src(w.s, f.ty.span);
                 for n in f.names {
@@ -155,7 +155,7 @@ struct_members :: fn(w: ^Walker, members: []const ast.StructMember, out: ^List(D
             .When(x) => {
                 w.expr(x.cond);
                 w.struct_members(x.then, out);
-                if e? := x.else_ { w.struct_members(e, out) }
+                if e? = x.else_ { w.struct_members(e, out) }
             }
         }
     }
@@ -165,12 +165,12 @@ union_members :: fn(w: ^Walker, members: []const ast.UnionMember, out: ^List(Doc
     for i in 0..members.len {
         match members[i] {
             .Variant(v) => {
-                if p? := v.payload { w.expr(p) }
-                if x? := v.value { w.expr(x) }
+                if p? = v.payload { w.expr(p) }
+                if x? = v.value { w.expr(x) }
                 text := str.trim(src(w.s, v.span));
                 w.def_once(v.name.span, Hover(code: text, doc: null));
                 detail := "";
-                if p? := v.payload { detail = str.format(": {}", src(w.s, p.span)) }
+                if p? = v.payload { detail = str.format(": {}", src(w.s, p.span)) }
                 out.push(DocSymbol(
                     name: v.name.name,
                     kind: .Variant,
@@ -184,7 +184,7 @@ union_members :: fn(w: ^Walker, members: []const ast.UnionMember, out: ^List(Doc
             .When(x) => {
                 w.expr(x.cond);
                 w.union_members(x.then, out);
-                if e? := x.else_ { w.union_members(e, out) }
+                if e? = x.else_ { w.union_members(e, out) }
             }
         }
     }
@@ -198,25 +198,25 @@ item :: fn(w: ^Walker, it: ^const ast.Item, out: ^List(DocSymbol)) needs Alloc {
         .When(x) => {
             w.expr(x.cond);
             for i in 0..x.then.len { w.item(&x.then[i], out) }
-            if e? := x.else_ {
+            if e? = x.else_ {
                 for i in 0..e.len { w.item(&e[i], out) }
             }
         }
         .Handler(h) => {
             w.push_scope(h.span.hi);
-            if ps? := h.params { w.params(ps, true) }
+            if ps? = h.params { w.params(ps, true) }
             w.expr(h.effect_);
             w.expr(h.for_ty);
-            if effects? := h.effects {
+            if effects? = h.effects {
                 for i in 0..effects.len { w.expr(&effects[i]) }
             }
             effect_: ?usize = null;
-            if .Effect(d) := w.classify(h.effect_) { effect_ = d }
+            if .Effect(d) = w.classify(h.effect_) { effect_ = d }
             w.clauses(h.clauses, effect_);
             w.pop_scope();
             text := src(w.s, it.span);
             head := text;
-            if i? := text.index_of('{') { head = text[0..i] }
+            if i? = text.index_of('{') { head = text[0..i] }
             out.push(DocSymbol(
                 name: str.trim(head),
                 kind: .Handler,
@@ -243,19 +243,19 @@ item :: fn(w: ^Walker, it: ^const ast.Item, out: ^List(DocSymbol)) needs Alloc {
 }
 
 top_binding :: fn(w: ^Walker, it: ^const ast.Item, b: ^const ast.Binding, out: ^List(DocSymbol)) needs Alloc {
-    if t? := b.ty { w.expr(t) }
+    if t? = b.ty { w.expr(t) }
     if b.names.len is not 1 {
         w.expr(b.init);
         return
     }
     name := b.names[0];
     decl: ?usize = null;
-    if d? := w.s.l.lookup(w.module, name.name) {
+    if d? = w.s.l.lookup(w.module, name.name) {
         if w.s.l.decls[d].name.span is name.span { decl = d }
     }
     kind := Kind.Const;
     detail := "";
-    if d? := decl {
+    if d? = decl {
         w.ensure_hover(DeclRef.Decl(d));
         itm := decl_item(w.s, d);
         kind = itm.kind;
@@ -263,7 +263,7 @@ top_binding :: fn(w: ^Walker, it: ^const ast.Item, b: ^const ast.Binding, out: ^
     }
     children := list(DocSymbol);
     init := b.init;
-    while .Attributed(_, inner) := init.kind { init = inner }
+    while .Attributed(_, inner) = init.kind { init = inner }
     match init.kind {
         .Fn(lit) => {
             if decl is null { kind = .Function }
@@ -279,8 +279,8 @@ top_binding :: fn(w: ^Walker, it: ^const ast.Item, b: ^const ast.Binding, out: ^
             }
             w.type_lit(init, &children);
             detail = "";
-            if d? := decl {
-                if .Effect(lit) := init.kind {
+            if d? = decl {
+                if .Effect(lit) = init.kind {
                     // The operations are declarations of the module too.
                     for i in 0..lit.ops.len { w.ensure_hover(DeclRef.Op(d, i.to(u32))) }
                 }
@@ -288,11 +288,11 @@ top_binding :: fn(w: ^Walker, it: ^const ast.Item, b: ^const ast.Binding, out: ^
         }
         .Import(_) => {
             w.expr(b.init);
-            if d? := decl {
-                if v? := decl_done(w.s, d) {
-                    if .Module(m) := v {
+            if d? = decl {
+                if v? = decl_done(w.s, d) {
+                    if .Module(m) = v {
                         kind = .Module;
-                        if first? := w.first_file_of(m) {
+                        if first? = w.first_file_of(m) {
                             w.add_ref(init.span, Span(file: first, lo: 0, hi: 0))
                         }
                     }
@@ -304,7 +304,7 @@ top_binding :: fn(w: ^Walker, it: ^const ast.Item, b: ^const ast.Binding, out: ^
             w.expr(b.init);
             for i in 0..f.members.len {
                 m := &f.members[i];
-                if .Fn(n, sg) := m.kind {
+                if .Fn(n, sg) = m.kind {
                     children.push(DocSymbol(
                         name: n.name,
                         kind: .Function,

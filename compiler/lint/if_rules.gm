@@ -4,8 +4,8 @@ if_expr :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) needs Alloc {
     for br in i.branches {
         w.cond(&br.cond, true);
         for part in br.cond.parts {
-            if .Expr(x) := part {
-                if .Bool(v) := x.kind {
+            if .Expr(x) = part {
+                if .Bool(v) = x.kind {
                     msg := if v => "this condition is always true" else "this condition is always false: the branch never runs";
                     d := lint_diag(x.span, "constant-condition", msg);
                     d.add_note("for a condition known at compile time, `when` leaves the other branch unchecked");
@@ -15,7 +15,7 @@ if_expr :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) needs Alloc {
         }
         w.block(&br.block)
     }
-    if els? := i.else_ {
+    if els? = i.else_ {
         match els {
             .Block(b) => w.block(&b),
             .Capture(name, body) => {
@@ -87,7 +87,7 @@ needless_bool :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) -> bool 
 
 /// `not c`, written with `is not` or `not in` when `c` is an `is` or `in` test.
 negation :: fn(w: ^const Walk, c: ^const ast.Expr) -> string needs Alloc {
-    if .Binary(op, lhs, rhs) := c.kind {
+    if .Binary(op, lhs, rhs) = c.kind {
         flipped: ?ast.BinOp = match op {
             .Is => .IsNot,
             .IsNot => .Is,
@@ -95,7 +95,7 @@ negation :: fn(w: ^const Walk, c: ^const ast.Expr) -> string needs Alloc {
             .NotIn => .In,
             _ => null,
         };
-        if f? := flipped { return str.format("{} {} {}", w.text(lhs.span), ast.binop_text(f), w.text(rhs.span)) }
+        if f? = flipped { return str.format("{} {} {}", w.text(lhs.span), ast.binop_text(f), w.text(rhs.span)) }
     }
     str.format("not {}", paren_unless_simple(c, w.text(c.span), true))
 }
@@ -107,8 +107,8 @@ empty_branches :: fn(w: ^Walk, i: ^const ast.IfExpr) needs Alloc {
             w.push(lint_diag(then.span, "empty-branch", "this `if` has an empty body and no `else`"))
         }
     }
-    if els? := i.else_ {
-        if .Block(b) := els {
+    if els? = i.else_ {
+        if .Block(b) = els {
             if b.stmts.len is 0 and not w.has_comment(b.span) {
                 prev := i.branches[i.branches.len - 1].block.span;
                 span := source.Span(file: b.span.file, lo: prev.hi, hi: b.span.hi);

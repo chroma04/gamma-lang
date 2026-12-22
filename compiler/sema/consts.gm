@@ -11,13 +11,13 @@
 /// The type of the constant expression `e`, checked against `expected` if given, or
 /// `null` after reporting an error.
 const_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) -> ?Ty needs Load {
-    if t? := expected {
+    if t? = expected {
         if s.tys.is_error(t) { return null }
     }
-    if t? := s.const_check(module, e, expected) { return t }
+    if t? = s.const_check(module, e, expected) { return t }
     // Any other initializer of a declared type is checked as an expression, with the
     // function bodies.
-    if t? := expected {
+    if t? = expected {
         s.pending_consts.push(PendingConst(module: module, init: e, ty: t));
         return t
     }
@@ -35,7 +35,7 @@ check_default :: fn(s: ^Sema, module: usize, adt: u32, d: ^const ast.Expr, ty: T
         return
     }
     // A default is evaluated once, where it is declared (§17.2).
-    if hook? := s.eval_hook and not s.tys.has_param(ty) {
+    if hook? = s.eval_hook and not s.tys.has_param(ty) {
         _ = hook(s, module, d, ty, "<default>", d.span);
         return
     }
@@ -59,7 +59,7 @@ const_check :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) ->
         .DotIdent(id) => {
             t := expected or return null;
             target_ := t;
-            if .Optional(inner) := s.tys.kind(t) { target_ = inner }
+            if .Optional(inner) = s.tys.kind(t) { target_ = inner }
             u := s.union_variants(target_) or return null;
             for v in u.variants {
                 if v.name is id.name { return if v.payload is null => t else null }
@@ -67,14 +67,14 @@ const_check :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) ->
             return null
         }
         .Int(lit) => {
-            if suffix? := lit.suffix {
+            if suffix? = lit.suffix {
                 t := s.suffix_type(suffix);
                 if not s.int_fits(lit.value, t) { return null }
                 return s.expect_type(t, expected)
             }
         }
         .Float(lit) => {
-            if suffix? := lit.suffix {
+            if suffix? = lit.suffix {
                 t := s.tys.intern(.Float(match suffix {
                     .F16 => 16,
                     .F32 => 32,
@@ -140,7 +140,7 @@ const_array :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) ->
     .Array(len, elem, kind) = s.tys.kind(t) else return null;
     if kind is not .Plain { return null }
     if args.len is 1 {
-        if .Named(n, x) := args[0].kind {
+        if .Named(n, x) = args[0].kind {
             if n.name is not "fill" or s.const_check(module, &x, elem) is null { return null }
             return s.expect_type(t, expected)
         }
@@ -166,8 +166,8 @@ construction_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, n: usize) -
     .ArrayType(a) => {
         elem := s.construction_type(module, a.elem, n) or return null;
         len := u64(n);
-        if l? := a.len {
-            if .Ident(_) := l.kind and s.length_is_type(module, l) { return null }
+        if l? = a.len {
+            if .Ident(_) = l.kind and s.length_is_type(module, l) { return null }
             errors := s.l.diags.list.len;
             match s.array_len(module, l) {
                 .Known(k) => { len = k }
@@ -221,7 +221,7 @@ field_visible :: fn(s: ^const Sema, module: usize, id: u32, f: ^const FieldDef) 
 /// `t` (or of the type an optional `t` holds).
 untyped_fits :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, t: Ty) -> bool needs Load {
     inner := t;
-    if .Optional(x) := s.tys.kind(t) { inner = x }
+    if .Optional(x) = s.tys.kind(t) { inner = x }
     r := s.untyped_if_plain(module, e) or return false;
     .Ok(v) = r else return false;
     match v {

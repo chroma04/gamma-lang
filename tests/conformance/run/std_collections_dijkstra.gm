@@ -39,7 +39,7 @@ shortest :: fn(adj: []List(Edge), src: u32, dist: []u32) needs Alloc {
     defer pq.deinit();
     dist[src] = 0;
     pq.push((0, src));
-    while top? := pq.pop() {
+    while top? = pq.pop() {
         d := top.0;
         u := top.1;
         if d > dist[u] { continue }
@@ -111,7 +111,7 @@ main :: fn() needs Out + Alloc {
     defer pq.deinit();
     best[0] = 0;
     pq.push(State(cost: 0, node: 0, via: INF));
-    while s? := pq.pop() {
+    while s? = pq.pop() {
         if s.cost > best[s.node] { continue }
         prev[s.node] = s.via;
         for e in g[s.node] {

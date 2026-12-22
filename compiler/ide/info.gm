@@ -51,7 +51,7 @@ lines_of :: fn(text: string) -> List(string) needs Alloc {
 
 /// The value of an already resolved declaration.
 decl_done :: fn(s: ^sema.Sema, d: usize) -> ?sema.DeclValue needs Alloc {
-    if .Done(v) := s.state(d) { return v }
+    if .Done(v) = s.state(d) { return v }
     null
 }
 
@@ -66,9 +66,9 @@ fn_signature :: fn(s: ^sema.Sema, f: u32, skip_receiver: bool) -> string needs A
             continue
         }
         value_param := false;
-        if g? := p.generic { value_param = s.param_kind(g) is .Value(_) }
+        if g? = p.generic { value_param = s.param_kind(g) is .Value(_) }
         text := if value_param => str.format("{} :: {}", p.name, s.show(p.ty)) else str.format("{}: {}", p.name, s.show(p.ty));
-        if d? := p.default { text = str.format("{} = {}", text, src(s, d.span)) }
+        if d? = p.default { text = str.format("{} = {}", text, src(s, d.span)) }
         params.push(text)
     }
     out := list(u8);
@@ -114,13 +114,13 @@ fn_contracts :: fn(s: ^sema.Sema, f: u32) -> string needs Alloc {
 op_info :: fn(s: ^sema.Sema, ed: usize, index: u32) -> struct { kind: Kind, hover: Hover } needs Alloc {
     decl := &s.l.decls[ed];
     name := "";
-    if .Binding(b) := decl.item.kind {
-        if .Effect(lit) := b.init.kind { name = lit.ops[index].name.name }
+    if .Binding(b) = decl.item.kind {
+        if .Effect(lit) = b.init.kind { name = lit.ops[index].name.name }
     }
     doc := decl.item.doc;
     code := name;
-    if v? := decl_done(s, ed) {
-        if .Effect(e) := v {
+    if v? = decl_done(s, ed) {
+        if .Effect(e) = v {
             info := &s.effects[e];
             if usize(index) < info.ops.len {
                 op := &info.ops[index];
@@ -146,12 +146,12 @@ decl_info :: fn(s: ^sema.Sema, d: usize) -> struct { kind: Kind, hover: Hover } 
     doc := decl.item.doc;
     item := &decl.item;
     init_kind: ?ast.ExprKind = null;
-    if .Binding(b) := item.kind { init_kind = b.init.kind }
+    if .Binding(b) = item.kind { init_kind = b.init.kind }
     kind := Kind.Const;
     code := name;
     value := decl_done(s, d);
     handled := true;
-    if v? := value {
+    if v? = value {
         match v {
             .Fn(f) => {
                 kind = .Function;
@@ -185,7 +185,7 @@ decl_info :: fn(s: ^sema.Sema, d: usize) -> struct { kind: Kind, hover: Hover } 
     }
     if not handled {
         kind = Kind.TypeAlias;
-        if k? := init_kind {
+        if k? = init_kind {
             kind = match k {
                 .Struct(_) => Kind.Struct,
                 .Union(_) => Kind.Union,
@@ -208,7 +208,7 @@ decl_item :: fn(s: ^sema.Sema, d: usize) -> Item needs Alloc {
     decl := &s.l.decls[d];
     info := decl_info(s, d);
     detail := "";
-    if v? := decl_done(s, d) {
+    if v? = decl_done(s, d) {
         match v {
             .Fn(f) => { detail = fn_signature(s, f, false) }
             .Const(ty) => .Global(ty) => { detail = s.show(ty) }
@@ -225,8 +225,8 @@ op_item :: fn(s: ^sema.Sema, ed: usize, index: u32) -> Item needs Alloc {
     info := op_info(s, ed, index);
     detail := lines_of(info.hover.code).items.first() or "";
     name := "";
-    if .Binding(b) := s.l.decls[ed].item.kind {
-        if .Effect(lit) := b.init.kind { name = lit.ops[index].name.name }
+    if .Binding(b) = s.l.decls[ed].item.kind {
+        if .Effect(lit) = b.init.kind { name = lit.ops[index].name.name }
     }
     Item(label: name, kind: info.kind, detail: detail, doc: info.hover.doc)
 }
@@ -246,7 +246,7 @@ module_members :: fn(s: ^sema.Sema, m: usize, from: usize) -> List(Item) needs A
 /// The names of the universe scope: the prelude's public declarations and the builtins.
 universe_items :: fn(s: ^sema.Sema) -> List(Item) needs Alloc {
     items := list(Item);
-    if p? := s.l.prelude {
+    if p? = s.l.prelude {
         ds := list(usize);
         for n in s.l.modules[p].scope {
             decl := &s.l.decls[n.decl];
@@ -258,7 +258,7 @@ universe_items :: fn(s: ^sema.Sema) -> List(Item) needs Alloc {
             items.push(decl_item(s, d));
             // `yield` is the one operation in the universe scope; its declaration follows
             // its effect's.
-            if y? := yield_decl {
+            if y? = yield_decl {
                 if y is d { items.push(op_item(s, y, 0)) }
             }
         }
@@ -308,9 +308,9 @@ value_members :: fn(s: ^sema.Sema, ty: Ty) -> List(Item) needs Alloc {
                 }
                 p := first or continue;
                 recv := p.ty;
-                if .Ptr(_, pointee) := s.tys.kind(recv) { recv = pointee }
+                if .Ptr(_, pointee) = s.tys.kind(recv) { recv = pointee }
                 fits := false;
-                if .Adt(x, _) := s.tys.kind(recv) { fits = s.tys.template(x) is template }
+                if .Adt(x, _) = s.tys.kind(recv) { fits = s.tys.template(x) is template }
                 if fits {
                     decl := &s.l.decls[d];
                     items.push(Item(label: decl.name.name, kind: .Method, detail: fn_signature(s, f, true), doc: decl.item.doc))
@@ -346,7 +346,7 @@ variant_members :: fn(s: ^sema.Sema, ty: Ty) -> List(Item) needs Alloc {
     info := &s.adts[id];
     .Union(_, variants) = info.kind else return items;
     for v in variants {
-        detail := if p? := v.payload => str.format(": {}", s.show(p)) else "";
+        detail := if p? = v.payload => str.format(": {}", s.show(p)) else "";
         items.push(Item(label: v.name, kind: .Variant, detail: detail, doc: null))
     }
     items
@@ -371,7 +371,7 @@ operation_members :: fn(s: ^sema.Sema, d: usize) -> List(Item) needs Alloc {
 /// instantiates.
 adt_decl_of :: fn(s: ^const sema.Sema, ty_in: Ty) -> ?usize {
     ty := ty_in;
-    while .Ptr(_, pointee) := s.tys.kind(ty) { ty = pointee }
+    while .Ptr(_, pointee) = s.tys.kind(ty) { ty = pointee }
     .Adt(id, _) = s.tys.kind(ty) else return null;
     s.adts[s.tys.template(id)].decl
 }

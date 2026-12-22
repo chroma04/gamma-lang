@@ -97,7 +97,7 @@ doc_comments :: fn(source: string) -> string!string needs Alloc {
         n += 1;
         trimmed := str.trim_start(line);
         rest := str.strip_prefix(trimmed, "///") or str.strip_prefix(trimmed, "//!");
-        if r? := rest {
+        if r? = rest {
             text := str.strip_prefix(r, " ") or r;
             fence := str.trim(text).starts_with("```");
             if fence and not in_fence and str.trim(str.trim(text)[3..]).len is 0 {
@@ -163,7 +163,7 @@ fences :: fn(text: string) -> string!List(Fence) needs Alloc {
         n += 1;
         trimmed := str.trim_start(line);
         if not is_open {
-            if opening? := str.strip_prefix(trimmed, "```") {
+            if opening? = str.strip_prefix(trimmed, "```") {
                 is_open = true;
                 start = n;
                 info = str.trim(opening);
@@ -216,7 +216,7 @@ blocks :: fn(doc, text: string) -> string!List(Block) needs Alloc {
         }
         if lang is not "gamma" { continue }
         kind := Kind.Run;
-        if w? := kind_word {
+        if w? = kind_word {
             match w {
                 "test" => { kind = .Test }
                 "error" => { kind = .Error }
@@ -325,7 +325,7 @@ check_lane :: fn(t: ^kit.T, dir: string, block: ^const Block, lane: string, args
         problems.write("{} exit status {}\nstdout:\n{}stderr:\n{}\n", lane, out.status, out.out, out.err);
         return
     }
-    if expected? := block.expected {
+    if expected? = block.expected {
         if expected is not out.out {
             problems.write("{} output differs.\nexpected:\n{}actual:\n{}\n", lane, expected, out.out)
         }

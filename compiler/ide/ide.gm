@@ -144,7 +144,7 @@ narrowest_around :: fn(file: FileId, off: u32) -> Narrowest => Narrowest(file: f
 /// Whether `s` is the narrowest candidate so far; if so, it is now `best`.
 offer :: fn(n: ^Narrowest, s: Span) -> bool {
     if not fn_contains(s, n.file, n.off) { return false }
-    if b? := n.best {
+    if b? = n.best {
         if width(s) >= width(b) { return false }
     }
     n.best = s;
@@ -168,8 +168,8 @@ pub hover_at :: fn(ix: ^const IdeIndex, file: FileId, off: u32) -> ?HoverResult 
     for r in ix.refs {
         if use.offer(r.from) { narrowest = r }
     }
-    if r? := narrowest {
-        if h? := ix.defs.get(r.to) { by_use = (range: r.from, hover: h) }
+    if r? = narrowest {
+        if h? = ix.defs.get(r.to) { by_use = (range: r.from, hover: h) }
     }
     by_def: ?struct { range: Span, hover: Hover } = null;
     def := narrowest_around(file, off);
@@ -177,8 +177,8 @@ pub hover_at :: fn(ix: ^const IdeIndex, file: FileId, off: u32) -> ?HoverResult 
         if def.offer(kv.key) { by_def = (range: kv.key, hover: kv.value) }
     }
     named: ?struct { range: Span, hover: Hover } = null;
-    if a? := by_use {
-        if b? := by_def {
+    if a? = by_use {
+        if b? = by_def {
             named = if width(b.range) < width(a.range) => b else a
         } else {
             named = a
@@ -191,15 +191,15 @@ pub hover_at :: fn(ix: ^const IdeIndex, file: FileId, off: u32) -> ?HoverResult 
     for kv in ix.types.entries() {
         if kv.value.hover and kv.key.hi > kv.key.lo and ty.offer(kv.key) { typed = (span: kv.key, info: kv.value) }
     }
-    if n? := named {
-        if t? := typed {
+    if n? = named {
+        if t? = typed {
             if width(t.span) < width(n.range) {
                 return HoverResult(range: t.span, hover: Hover(code: ix.type_texts[t.info.text], doc: null))
             }
         }
         return HoverResult(range: n.range, hover: n.hover)
     }
-    if t? := typed {
+    if t? = typed {
         return HoverResult(range: t.span, hover: Hover(code: ix.type_texts[t.info.text], doc: null))
     }
     null
@@ -213,7 +213,7 @@ pub definition_at :: fn(ix: ^const IdeIndex, file: FileId, off: u32) -> ?Span {
     for r in ix.refs {
         if use.offer(r.from) { best = r }
     }
-    if b? := best { return b.to }
+    if b? = best { return b.to }
     ix.declared_at(file, off)
 }
 

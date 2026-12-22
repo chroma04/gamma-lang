@@ -144,5 +144,5 @@ test "stdin is read through the In effect" {
 }
 
 test "a missing file is an error" {
-    if !_ := digest_file("/nope") {} else { expect(false) }
+    if !_ = digest_file("/nope") {} else { expect(false) }
 }

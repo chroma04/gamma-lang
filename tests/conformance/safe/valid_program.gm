@@ -13,7 +13,7 @@ main :: fn() needs Out + Alloc {
         head: ?^Node = null;
         for i in 0..1000 { head = new(Node(value: i, next: head)) }
         cur := head;
-        while n? := cur {
+        while n? = cur {
             total += n.value;
             cur = n.next
         }

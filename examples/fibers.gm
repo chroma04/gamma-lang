@@ -46,7 +46,7 @@ square :: fn(s: ^Stage) needs Task + Out + Clock {
     input := s.input?;
     out := s.output?;
     defer out.close();
-    while x? := input.recv() {
+    while x? = input.recv() {
         Clock.sleep(s.delay);
         print("{}: {} -> {}\n", s.name, x, x * x);
         _ = out.send(x * x)
@@ -55,7 +55,7 @@ square :: fn(s: ^Stage) needs Task + Out + Clock {
 
 sum :: fn(s: ^Stage) needs Task + Out + Clock {
     input := s.input?;
-    while x? := input.recv() {
+    while x? = input.recv() {
         Clock.sleep(s.delay);
         s.total += x;
         print("{}: +{} = {}\n", s.name, x, s.total)

@@ -80,7 +80,7 @@ DIV_ZERO :: "division by zero in constant expression"
 binary_exact :: fn(op: ast.BinOp, a, b: ^const Untyped) -> UntypedOr needs Alloc {
     match op {
         .Lt => .Le => .Gt => .Ge => .Is => .IsNot => {
-            if .Bool(x) := a^ and .Bool(y) := b^ {
+            if .Bool(x) = a^ and .Bool(y) = b^ {
                 return match op {
                     .Is => UntypedOr.Ok(.Bool(x is y)),
                     .IsNot => UntypedOr.Ok(.Bool(x is not y)),
@@ -100,7 +100,7 @@ binary_exact :: fn(op: ast.BinOp, a, b: ^const Untyped) -> UntypedOr needs Alloc
             }))
         }
         .Add(_) => .Sub(_) => .Mul(_) => .Div => {
-            if .Int(x) := a^ and .Int(y) := b^ {
+            if .Int(x) = a^ and .Int(y) = b^ {
                 return .Ok(.Int(match op {
                     .Add(_) => x.add(y),
                     .Sub(_) => x.sub(y),
@@ -202,7 +202,7 @@ pub try_untyped :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?UntypedRe
         }
         .Paren(inner) => s.try_untyped(module, inner),
         .Ident(id) => {
-            if c? := s.local_const(id.name) {
+            if c? = s.local_const(id.name) {
                 .Untyped(v) = c.kind else return null;
                 return .Ok(v)
             }

@@ -12,7 +12,7 @@ pub dump_tokens :: fn(f: ^const source.SourceFile, tokens: []const Token, out: ^
             .Int(l) => {
                 out.extend(if l.is_char => "char " else "int ");
                 l.value.write_decimal(out);
-                if s? := l.suffix {
+                if s? = l.suffix {
                     out.push(' ');
                     write_int_suffix(s, out)
                 }
@@ -21,7 +21,7 @@ pub dump_tokens :: fn(f: ^const source.SourceFile, tokens: []const Token, out: ^
             .Float(l) => {
                 out.extend("float ");
                 l.value.write(out);
-                if s? := l.suffix { out.write(" {}", float_suffix_name(s)) }
+                if s? = l.suffix { out.write(" {}", float_suffix_name(s)) }
                 out.push('\n')
             }
             .Str(s) => {

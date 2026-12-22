@@ -76,8 +76,8 @@ Elider :: struct {
 
 same :: fn(a, b: Sym) -> bool => match a {
     .None => false,
-    .Const(x) => if .Const(y) := b { x is y } else { false }
-    .Part(l, g, o, t) => if .Part(l2, g2, o2, t2) := b => l is l2 and g is g2 and o is o2 and t is t2 else false
+    .Const(x) => if .Const(y) = b { x is y } else { false }
+    .Part(l, g, o, t) => if .Part(l2, g2, o2, t2) = b => l is l2 and g is g2 and o is o2 and t is t2 else false
 }
 
 /// Whether local `l` is followed: its value changes only by `Store`s in this body.
@@ -154,7 +154,7 @@ learn :: fn(e: ^Elider, cond: Value, truth: bool) needs Alloc {
 /// Whether `a <= b` (`a < b` if `strict`) holds without facts: both are constants, they
 /// are the same, or `a` is 0 (the values compared are unsigned).
 plain :: fn(a, b: Sym, strict: bool) -> bool {
-    if .Const(x) := a and .Const(y) := b { return if strict => x < y else x <= y }
+    if .Const(x) = a and .Const(y) = b { return if strict => x < y else x <= y }
     if not strict and a is .Const(0) and b is not .None { return true }
     not strict and same(a, b)
 }
@@ -216,7 +216,7 @@ walk :: fn(e: ^Elider, insts: []Inst) -> []Inst needs Alloc {
 nested :: fn(e: ^Elider, insts: []Inst, cond: ?Value, truth: bool) -> []Inst needs Alloc {
     mark := e.facts.len;
     log := e.log.len;
-    if c? := cond { e.learn(c, truth) }
+    if c? = cond { e.learn(c, truth) }
     out := e.walk(insts);
     e.facts.truncate(mark);
     e.forget_since(log);
@@ -242,7 +242,7 @@ note_stores :: fn(e: ^Elider, insts: []const Inst) -> bool needs Alloc {
     any := false;
     for i in insts {
         match i.op {
-            .Store(p, _) => if .Local(l) := p.base { e.stored(l, .None, false) }
+            .Store(p, _) => if .Local(l) = p.base { e.stored(l, .None, false) }
             .Tir(_) => { any = true }
             .Block(_, body) => .Loop(_, body) => .Defer(_, body) => .DebugOnly(body) => if e.note_stores(body) { any = true }
             .If(_, a, b) => {
@@ -272,8 +272,8 @@ leaves :: fn(insts: []const Inst) -> bool {
 step :: fn(e: ^Elider, inst: ^Inst) -> bool needs Alloc {
     match inst.op {
         .Check(c) => {
-            if .Bounds(i, n) := c and e.proven(i, n) { return false }
-            if .Range(lo, hi, len, inclusive) := c and e.range_proven(lo, hi, len, inclusive) { return false }
+            if .Bounds(i, n) = c and e.proven(i, n) { return false }
+            if .Range(lo, hi, len, inclusive) = c and e.range_proven(lo, hi, len, inclusive) { return false }
         }
         .Move(d, v) => { e.val[d] = e.sym_of(v) }
         .Load(d, p) => { e.val[d] = e.load_sym(&p, e.f.temps[d]) }
@@ -281,10 +281,10 @@ step :: fn(e: ^Elider, inst: ^Inst) -> bool needs Alloc {
             x := e.sym_of(a);
             y := e.sym_of(b);
             if x is not .None and y is not .None {
-                if c? := comparison(op, x, y) { e.cmps.push(TempCmp(temp: d, cmp: c)) }
+                if c? = comparison(op, x, y) { e.cmps.push(TempCmp(temp: d, cmp: c)) }
             }
         }
-        .Store(p, v) => if .Local(l) := p.base { e.stored(l, e.sym_of(v), p.proj.len is 0) }
+        .Store(p, v) => if .Local(l) = p.base { e.stored(l, e.sym_of(v), p.proj.len is 0) }
         .BrIf(c, negated, _) => e.learn(c, negated),
         .If(c, then, else_) => {
             a := e.nested(then, c, true);

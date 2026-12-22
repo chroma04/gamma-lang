@@ -111,7 +111,7 @@ main :: fn() needs Out + Alloc {
     singles := for e in long_entries(entries.items, 5) {
         if e.count is 1 { break e }
     };
-    if s? := singles {
+    if s? = singles {
         print("first long word seen once: {} (len {})\n", s.word, s.word.len)
     } else {
         print("no long word is unique\n")

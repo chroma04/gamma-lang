@@ -133,7 +133,7 @@ current_char :: fn(lx: ^const Lexer) -> source.Char => source.decode(lx.src, lx.
 // ----- whitespace and comments -----
 
 skip_trivia :: fn(lx: ^Lexer) needs Alloc {
-    while b? := lx.peek() {
+    while b? = lx.peek() {
         match b {
             ' ' => '\t' => { lx.pos += 1 }
             '\n' => {
@@ -175,7 +175,7 @@ line_comment :: fn(lx: ^Lexer) needs Alloc {
     lo := lx.pos;
     is_doc := lx.peek_at(2) is '/' and lx.peek_at(3) is not '/';
     i := lo + 2;
-    while b? := lx.byte(i) {
+    while b? = lx.byte(i) {
         if b is '\n' { break }
         if b is '\r' {
             if lx.byte(i + 1) is '\n' { break }
@@ -247,7 +247,7 @@ second_word_end :: fn(lx: ^const Lexer, from: usize, word: string) -> ?usize {
     }
     end := i + word.len;
     if not lx.src[i..].starts_with(word) { return null }
-    if c? := lx.byte(end) {
+    if c? = lx.byte(end) {
         if source.is_ident_cont(c) { return null }
     }
     end
@@ -281,7 +281,7 @@ lex_token :: fn(lx: ^Lexer, b: u8) needs Alloc {
         // C's `==` and `!=`: report them, and read them as `is` and `is not`.
         '=' => '!' where lx.peek_at(1) is '=' => lx.c_equality(b),
         _ => {
-            if p? := lx.scan_punct() {
+            if p? = lx.scan_punct() {
                 lx.emit(.Punct(p), lo, lx.pos)
             } else {
                 lx.unexpected_char()
@@ -302,7 +302,7 @@ c_equality :: fn(lx: ^Lexer, b: u8) needs Alloc {
     // The word needs a space on each side (`a==b` becomes `a is b`).
     before := if lo > 0 and not is_ascii_space(lx.src[lo - 1]) => " " else "";
     after := "";
-    if c? := lx.peek() {
+    if c? = lx.peek() {
         if not is_ascii_space(c) { after = " " }
     }
     d := diag.error(lx.span(lo, lx.pos), str.format("`{}` is not an operator; compare with `{}` (§7.6)", written, op));
@@ -318,7 +318,7 @@ is_ascii_space :: fn(c: u8) -> bool => c in (' ', '\t', '\n', 0x0C, '\r')
 /// Consumes an identifier at the lexer's position and returns its text.
 scan_ident :: fn(lx: ^Lexer) -> string {
     start := lx.pos;
-    while c? := lx.peek() {
+    while c? = lx.peek() {
         if not source.is_ident_cont(c) { break }
         lx.pos += 1
     }
@@ -346,17 +346,17 @@ lex_word :: fn(lx: ^Lexer) needs Alloc {
     two_word: ?Punct = null;
     end: usize = 0;
     if kw is .Is {
-        if e? := lx.second_word_end(lx.pos, "not") {
+        if e? = lx.second_word_end(lx.pos, "not") {
             two_word = .IsNot;
             end = e
         }
     } else if kw is .Not {
-        if e? := lx.second_word_end(lx.pos, "in") {
+        if e? = lx.second_word_end(lx.pos, "in") {
             two_word = .NotIn;
             end = e
         }
     }
-    if p? := two_word {
+    if p? = two_word {
         lx.pos = end;
         lx.emit(.Punct(p), lo, end)
     } else {
@@ -526,7 +526,7 @@ flavors :: fn(c: u8) -> Flavors => match c {
 /// Appends a token, updating the bracket stack.
 emit :: fn(lx: ^Lexer, kind: TokenKind, lo, hi: usize) needs Alloc {
     here := lx.span(lo, hi);
-    if c? := closing(kind) {
+    if c? = closing(kind) {
         if lx.open_counts[closed_kind(c)] is 0 {
             lx.error(lo, hi, str.format("unmatched closing `{}`", punct_text(c)));
             return
@@ -568,7 +568,7 @@ declaration_starts_at :: fn(lx: ^const Lexer, lo: usize, kind: TokenKind) -> boo
 /// Closes every open bracket before the declaration at `lo`, reporting each as unclosed.
 close_all_brackets :: fn(lx: ^Lexer, lo: usize) needs Alloc {
     here := lx.span(lo, lo);
-    while b? := lx.brackets.pop() {
+    while b? = lx.brackets.pop() {
         lx.open_counts[b.kind] -= 1;
         open := punct_text(opener(b.kind));
         d := diag.error(b.span, str.format("unclosed `{}`", open));

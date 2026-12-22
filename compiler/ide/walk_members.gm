@@ -15,7 +15,7 @@ find_field :: fn(members: []const ast.StructMember, name: string, found: ^?Found
             }
             .When(wh) => {
                 find_field(wh.then, name, found);
-                if e? := wh.else_ { find_field(e, name, found) }
+                if e? = wh.else_ { find_field(e, name, found) }
             }
         }
     }
@@ -32,7 +32,7 @@ find_variant :: fn(members: []const ast.UnionMember, name: string, found: ^?Foun
             .Spread(_) => {}
             .When(wh) => {
                 find_variant(wh.then, name, found);
-                if e? := wh.else_ { find_variant(e, name, found) }
+                if e? = wh.else_ { find_variant(e, name, found) }
             }
         }
     }
@@ -43,10 +43,10 @@ find_payload_field :: fn(members: []const ast.UnionMember, variant, field: strin
         match m {
             .Variant(v) => {
                 if v.name.name is variant {
-                    if p? := v.payload {
-                        if .Tuple(elems) := p.kind {
+                    if p? = v.payload {
+                        if .Tuple(elems) = p.kind {
                             for el in elems {
-                                if n? := el.name {
+                                if n? = el.name {
                                     if n.name is field {
                                         if found^ is null { found^ = n.span }
                                         break
@@ -60,7 +60,7 @@ find_payload_field :: fn(members: []const ast.UnionMember, variant, field: strin
             .Spread(_) => {}
             .When(wh) => {
                 find_payload_field(wh.then, variant, field, found);
-                if e? := wh.else_ { find_payload_field(e, variant, field, found) }
+                if e? = wh.else_ { find_payload_field(e, variant, field, found) }
             }
         }
     }
@@ -94,17 +94,17 @@ member_def :: fn(w: ^Walker, d: usize, name: string) -> ?Span needs Alloc {
 /// The field `name` of the struct type `ty` (through pointers).
 field_use :: fn(w: ^Walker, ty: Ty, name: ast.Ident) -> bool needs Alloc {
     d := adt_decl_of(w.s, ty) or return false;
-    if to? := w.member_def(d, name.name) {
+    if to? = w.member_def(d, name.name) {
         w.add_ref(name.span, to);
         return true
     }
     // A field reached through an embedded first field (`using`, §5.10.3).
     t := ty;
-    while .Ptr(_, pointee) := w.s.tys.kind(t) { t = pointee }
-    if .Adt(id, _) := w.s.tys.kind(t) {
+    while .Ptr(_, pointee) = w.s.tys.kind(t) { t = pointee }
+    if .Adt(id, _) = w.s.tys.kind(t) {
         info := &w.s.adts[id];
         if info.has_using {
-            if .Struct(def) := info.kind {
+            if .Struct(def) = info.kind {
                 if def.fields.len > 0 { return w.field_use(def.fields[0].ty, name) }
             }
         }
@@ -116,7 +116,7 @@ field_use :: fn(w: ^Walker, ty: Ty, name: ast.Ident) -> bool needs Alloc {
 variant_at :: fn(w: ^Walker, span: Span, name: ast.Ident) -> ?usize needs Alloc {
     tys := w.facts.all_types.get(span) or return null;
     for t in tys {
-        if d? := w.variant_use(t, name) { return d }
+        if d? = w.variant_use(t, name) { return d }
     }
     null
 }
@@ -132,8 +132,8 @@ variant_use :: fn(w: ^Walker, ty: Ty, name: ast.Ident) -> ?usize needs Alloc {
             _ => break,
         }
     }
-    if d? := adt_decl_of(w.s, t) {
-        if to? := w.member_def(d, name.name) {
+    if d? = adt_decl_of(w.s, t) {
+        if to? = w.member_def(d, name.name) {
             w.add_ref(name.span, to);
             return d
         }
@@ -148,10 +148,10 @@ payload_field :: fn(w: ^Walker, d: usize, variant: string, field: ast.Ident) nee
     .Union(lit) = b.init.kind else return;
     found: ?Span = null;
     find_payload_field(lit.members, variant, field.name, &found);
-    if to? := found { w.add_ref(field.span, to) }
+    if to? = found { w.add_ref(field.span, to) }
 }
 
 type_of :: fn(w: ^Walker, span: Span) -> ?Ty {
-    if t? := w.facts.types.get(span) { return t.ty }
+    if t? = w.facts.types.get(span) { return t.ty }
     null
 }

@@ -46,7 +46,7 @@ check_source :: fn(src: string, mode: driver.Mode, lo: u32, input: string) -> Co
             s := new(sema.sema(l));
             check.install(s);
             s.resolve_ambient();
-            if m? := l.load_root(root) {
+            if m? = l.load_root(root) {
                 s.resolve_declarations();
                 check.check_program(s, m, false);
                 if not diags.has_errors() { c.prog = prepare(s, m, &c) }

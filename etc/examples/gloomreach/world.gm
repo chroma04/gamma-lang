@@ -158,9 +158,9 @@ parse_level :: fn(text: string) -> LevelError!Level needs Alloc {
             t := str.trim(line);
             if t is "map" {
                 in_map = true
-            } else if rest? := str.strip_prefix(t, "name ") {
+            } else if rest? = str.strip_prefix(t, "name ") {
                 name = str.trim(rest)
-            } else if deg? := str.strip_prefix(t, "facing ") {
+            } else if deg? = str.strip_prefix(t, "facing ") {
                 facing = f64(str.parse_int(i32, str.trim(deg)) or 0) * 3.141592653589793 / 180.0
             }
         }
@@ -178,7 +178,7 @@ parse_level :: fn(text: string) -> LevelError!Level needs Alloc {
     for y in 0..h {
         for x in 0..w {
             ch := rows[y][x];
-            if c? := terrain(ch) {
+            if c? = terrain(ch) {
                 cells[y * w + x] = c
             } else {
                 base := neighbour_terrain(rows.items, x, y);
@@ -188,7 +188,7 @@ parse_level :: fn(text: string) -> LevelError!Level needs Alloc {
                 if ch is 'P' {
                     lv.start_x = fx;
                     lv.start_y = fy
-                } else if k? := thing_kind(ch) {
+                } else if k? = thing_kind(ch) {
                     lv.things.push(Thing(kind: k, x: fx, y: fy))
                 } else {
                     lv.free_level();
@@ -241,13 +241,13 @@ copy_bytes :: fn(s: string) -> []u8 needs Alloc {
 
 neighbour_terrain :: fn(rows: []const string, x: usize, y: usize) -> Cell {
     if x > 0 {
-        if c? := terrain(rows[y][x - 1]) { if c.solid is 0 and c.door is 0 and rows[y][x - 1] is not 'D' { return c } }
+        if c? = terrain(rows[y][x - 1]) { if c.solid is 0 and c.door is 0 and rows[y][x - 1] is not 'D' { return c } }
     }
     if y > 0 {
-        if c? := terrain(rows[y - 1][x]) { if c.solid is 0 and rows[y - 1][x] is not 'D' { return c } }
+        if c? = terrain(rows[y - 1][x]) { if c.solid is 0 and rows[y - 1][x] is not 'D' { return c } }
     }
     if x + 1 < rows[y].len {
-        if c? := terrain(rows[y][x + 1]) { if c.solid is 0 and rows[y][x + 1] is not 'D' { return c } }
+        if c? = terrain(rows[y][x + 1]) { if c.solid is 0 and rows[y][x + 1] is not 'D' { return c } }
     }
     terrain('.')?
 }

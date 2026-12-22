@@ -99,7 +99,7 @@ pub write_highlighted :: fn(out: ^List(u8), src: string) needs Alloc {
         if not usable { break }
         gap(out, src[pos..lo]);
         text := src[lo..hi];
-        if c? := class(src, tokens, i) {
+        if c? = class(src, tokens, i) {
             out.extend("<span class=\"");
             out.extend(c);
             out.extend("\">");

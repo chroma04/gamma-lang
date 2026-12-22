@@ -92,7 +92,7 @@ divrem_mag :: fn(u: ^List(u64), b: []const u64, q: ^List(u64)) needs Alloc {
 
 // The limbs of `b`, copied from `a`'s allocator if they share memory with `z` (or `r`).
 divisor :: fn(z: ^const Int, b: Int, other: ?^const Int) -> struct { limbs: []const u64, copy: List(u64) } needs Alloc {
-    shared := b.limbs.ptr is z.limbs.ptr or (if r? := other => b.limbs.ptr is r.limbs.ptr else false);
+    shared := b.limbs.ptr is z.limbs.ptr or (if r? = other => b.limbs.ptr is r.limbs.ptr else false);
     if not shared { return (limbs: b.limbs.items, copy: empty(z.limbs.allocator())) }
     c := empty(z.limbs.allocator());
     c.extend(b.limbs.items);

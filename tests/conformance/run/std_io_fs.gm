@@ -82,7 +82,7 @@ main :: fn() -> IoError!() needs Out + In + Fs + Rand + Alloc {
     print("rewritten: {}\n", small);
     free(small);
     print("exists: {} {}\n", fs.exists(copy_path), fs.exists("target/definitely/not/here"));
-    if !e := fs.read_all("target/definitely/not/here") { print("missing: {}\n", e) }
+    if !e = fs.read_all("target/definitely/not/here") { print("missing: {}\n", e) }
 
     try Fs.remove(path);
     try Fs.remove(copy_path);

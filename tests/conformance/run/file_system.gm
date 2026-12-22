@@ -46,10 +46,10 @@ main :: fn() -> IoError!() needs Out + Fs + Rand {
     Fs.close(h);
 
     // Errors.
-    if !e := Fs.open("target/no/such/file", fs.OpenOptions()) { print("missing: {}\n", e) }
-    if !e := Fs.make_dir(dir) { print("again: {}\n", e) }
-    if !e := Fs.open(path, fs.OpenOptions(write: true, exclusive: true)) { print("exclusive: {}\n", e) }
-    if !e := Fs.remove_dir(dir) { print("not empty: {}\n", u8(e) > 0) }
+    if !e = Fs.open("target/no/such/file", fs.OpenOptions()) { print("missing: {}\n", e) }
+    if !e = Fs.make_dir(dir) { print("again: {}\n", e) }
+    if !e = Fs.open(path, fs.OpenOptions(write: true, exclusive: true)) { print("exclusive: {}\n", e) }
+    if !e = Fs.remove_dir(dir) { print("not empty: {}\n", u8(e) > 0) }
 
     // List, rename and remove.
     other_buf: [64]u8 = ---;
@@ -64,7 +64,7 @@ main :: fn() -> IoError!() needs Out + Fs + Rand {
     Fs.close_dir(d);
     try Fs.remove(other);
     try Fs.remove_dir(dir);
-    if !e := Fs.stat(dir) { print("gone: {}\n", e) }
+    if !e = Fs.stat(dir) { print("gone: {}\n", e) }
 }
 
 /// `a/b` in `buf`.

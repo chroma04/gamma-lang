@@ -13,7 +13,7 @@ builtin_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys:
             r := fg.tmp_uninit(t);
             sz := fg.g.ty.size(at);
             fg.linef("memset(&{}, 0, sizeof {}); memcpy(&{}, {}, sizeof {} < {} ? sizeof {} : {});", r, r, r, a, r, sz, r, sz);
-            if ii? := fg.int_info(t) {
+            if ii? = fg.int_info(t) {
                 if not ii_exact(ii) {
                     nv := normalize(ii, r);
                     fg.linef("{} = {};", r, nv)
@@ -236,7 +236,7 @@ bit_count :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, at: Ty, v
     };
     r := fg.tmp(t, str.format("({}){}", c, call));
     if op in (.Bswap, .Bitreverse) {
-        if ri? := fg.int_info(t) {
+        if ri? = fg.int_info(t) {
             n := normalize(ri, r);
             return fg.tmp(t, n)
         }
@@ -311,7 +311,7 @@ atomic :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys: []const
                 .Xor => "__atomic_fetch_xor",
                 .Max => .Min => null,
             };
-            if fname? := f {
+            if fname? = f {
                 return fg.tmp(t, str.format("{}({}, {}, {})", fname, p, vals[1], ords[0]))
             }
             cmp := if rmw is .Max => ">" else "<";
@@ -375,7 +375,7 @@ narrow_fits :: fn(sbits: u32, si: bool, d: IntInfo, v: string) -> string needs A
 convert :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, src: Ty, v: string) -> Unsup!string needs sema.Load {
     target := t;
     if op is .Checked {
-        if .Optional(x) := fg.g.ty.kind(t) { target = x }
+        if .Optional(x) = fg.g.ty.kind(t) { target = x }
     }
     loc := fg.g.src_loc(span);
     // The source as a number: integers (and bools, enum tags) or a float.
@@ -437,7 +437,7 @@ convert :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, src: Ty, v:
                     // within the target's.
                     .Narrow => {
                         if fg.g.opts.checks and not int_range_within(fg.int_info(src), si, ii) {
-                            sbits: u32 = if s? := fg.int_info(src) => s.bits else 64;
+                            sbits: u32 = if s? = fg.int_info(src) => s.bits else 64;
                             fg.linef("if (!{}) gm_trap(\"integer conversion out of range\", {});", narrow_fits(sbits, si, ii, src_val), loc)
                         }
                         return fg.tmp(t, wrapped)
@@ -492,7 +492,7 @@ convert :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, src: Ty, v:
     }
     // An integer to a `#bits` struct: its bits, wrapped to the underlying type.
     if src_int {
-        if bl? := fg.g.ty.bits_layout(target) {
+        if bl? = fg.g.ty.bits_layout(target) {
             ui := fg.int_info(bl.int_ty)?;
             w := normalize(ui, str.format("({}){}", ii_cty(ui), src_val));
             b := fg.tmp_uninit(target);

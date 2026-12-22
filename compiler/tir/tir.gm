@@ -279,7 +279,7 @@ pub Stmt :: enum {
 
 pub CondPart :: enum {
     Bool(^Expr),
-    /// `pattern := value` (§8.2).
+    /// `pattern = value` (§8.2).
     Match(pat: ^Pat, value: ^Expr),
 }
 
@@ -593,7 +593,7 @@ pub LocalDecl :: struct {
 }
 
 /// What declares a local: a binding statement, a parameter (of a function or a clause), or
-/// a pattern (`if x := e`, a `match` arm, a `for` variable, `else e =>`).
+/// a pattern (`if x? = e`, a `match` arm, a `for` variable, `else e =>`).
 pub LocalOrigin :: enum { Binding, Param, Pattern }
 
 pub FnKind :: enum { Named, Literal, Clause, Foreign }
@@ -628,8 +628,8 @@ pub for_each_child :: fn(e: ^Expr, f: fn(c: ^Expr)) {
         .Deref(a) => .AddrOf(a) => .AddrOfTemp(a) => .StaticTemp(a) => .MakeErr(a) => .ArrayFill(a) => .Trap(a) => .SliceLen(a) => .SlicePtr(a) => f(a),
         .Slice(sl) => {
             f(sl.base);
-            if x? := sl.lo { f(x) }
-            if x? := sl.hi { f(x) }
+            if x? = sl.lo { f(x) }
+            if x? = sl.hi { f(x) }
         }
         .Unary(_, a) => f(a),
         .Coerce(_, a) => f(a),
@@ -662,7 +662,7 @@ pub for_each_child :: fn(e: ^Expr, f: fn(c: ^Expr)) {
             f(s);
             for a in arms {
                 pat_children(a.pat, f);
-                if g? := a.guard { f(g) }
+                if g? = a.guard { f(g) }
                 f(a.body)
             }
         }
@@ -673,38 +673,38 @@ pub for_each_child :: fn(e: ^Expr, f: fn(c: ^Expr)) {
                     .Decl(_, x) => f(x),
                 }
             }
-            if x? := w.on { f(x) }
+            if x? = w.on { f(x) }
             f(w.body)
         }
         .Builtin(_, args) => for i in 0..args.len { f(&args[i]) }
         .SoaDeferred(x) => for i in 0..x.args.len { f(&x.args[i]) }
         .Call(callee, args) => {
-            if .Indirect(c) := callee { f(c) }
+            if .Indirect(c) = callee { f(c) }
             for i in 0..args.len { f(&args[i]) }
         }
         .Aggregate(xs) => .Array(xs) => for i in 0..xs.len { f(&xs[i]) }
-        .Variant(v) => if p? := v.payload { f(p) }
+        .Variant(v) => if p? = v.payload { f(p) }
         .Block(b) => block_children(b, f),
         .If(x) => {
             conds_children(x.cond, f);
             f(x.then);
-            if e2? := x.else_ { f(e2) }
+            if e2? = x.else_ { f(e2) }
         }
         .Loop(x) => {
             conds_children(x.cond, f);
             block_children(x.body, f);
-            if st? := x.step { f(st) }
+            if st? = x.step { f(st) }
         }
-        .Break(x) => if v? := x.value { f(v) }
+        .Break(x) => if v? = x.value { f(v) }
         .Write(w) => {
-            if .Fn(x) := w.sink { f(x) }
-            if t? := w.table { f(t) }
+            if .Fn(x) = w.sink { f(x) }
+            if t? = w.table { f(t) }
             for i in 0..w.args.len { f(&w.args[i]) }
         }
         .WriteDeferred(w) => {
-            if .Fn(x) := w.sink { f(x) }
+            if .Fn(x) = w.sink { f(x) }
             f(w.template);
-            if a? := w.args { f(a) }
+            if a? = w.args { f(a) }
         }
         _ => {}
     }
@@ -732,14 +732,14 @@ block_children :: fn(b: ^Block, f: fn(c: ^Expr)) {
             }
             .AssignTuple(ps, v) => {
                 for p in ps {
-                    if x? := p { f(x) }
+                    if x? = p { f(x) }
                 }
                 f(v)
             }
             .Expr(x) => .Defer(_, x) => f(x),
         }
     }
-    if t? := b.tail { f(t) }
+    if t? = b.tail { f(t) }
 }
 
 conds_children :: fn(cond: []CondPart, f: fn(c: ^Expr)) {
@@ -756,7 +756,7 @@ conds_children :: fn(cond: []CondPart, f: fn(c: ^Expr)) {
 
 /// Calls `f` on the constant expressions inside pattern `p`.
 pat_children :: fn(p: ^Pat, f: fn(c: ^Expr)) {
-    if .Const(e) := p.kind { f(e) }
+    if .Const(e) = p.kind { f(e) }
     for_each_subpat(p, fn(q: ^Pat) { pat_children(q, f) })
 }
 
@@ -766,7 +766,7 @@ pat_children :: fn(p: ^Pat, f: fn(c: ^Expr)) {
 pub for_each_subpat :: fn(p: ^Pat, f: fn(q: ^Pat)) {
     match p.kind {
         .Some(q) => .Ok(q) => .Err(q) => f(q),
-        .Variant(_, q) => if x? := q { f(x) }
+        .Variant(_, q) => if x? = q { f(x) }
         .Fields(fs) => for x in fs { f(x.pat) }
         .Or(ps) => for q in ps { f(q) }
         _ => {}

@@ -221,7 +221,7 @@ spread_value :: fn(m: ^Machine, e: Ty, f: Ty, b: []const u8, dst: []u8) needs Al
     i := m.variant_index(e, b) or return;
     u := m.union_def(e) or return;
     payload: []const u8 = empty_slice(u8);
-    if pt? := u.variants[us(i)].payload {
+    if pt? = u.variants[us(i)].payload {
         off := us(m.payload_offset(e));
         payload = b[off..off + us(m.size(pt))]
     }
@@ -294,8 +294,8 @@ bits_from_raw :: fn(m: ^Machine, t: Ty, raw: u128, dst: []u8) needs Alloc {
     w := m.bit_width(t);
     v := raw;
     under := t;
-    if u? := m.union_def(t) { under = u.tag } else if u? := m.bits_struct_ty(t) { under = u }
-    if info? := m.int_info(under) and info.signed and w < 128 and (v >> u128(w - 1)) & 1 is 1 { v |= ~((u128(1) << u128(w)) - 1) }
+    if u? = m.union_def(t) { under = u.tag } else if u? = m.bits_struct_ty(t) { under = u }
+    if info? = m.int_info(under) and info.signed and w < 128 and (v >> u128(w - 1)) & 1 is 1 { v |= ~((u128(1) << u128(w)) - 1) }
     m.put_uint(dst, v)
 }
 
@@ -309,7 +309,7 @@ field_bytes :: fn(m: ^Machine, t: Ty, b: []u8, i: u32) -> []u8 needs Alloc {
 /// Field `i` of the value `b` of type `t`, written to `dst`: a `#bits` field is
 /// extracted from its integer.
 read_field :: fn(m: ^Machine, t: Ty, b: []u8, i: u32, dst: []u8) needs Alloc {
-    if u? := m.bits_struct_ty(t) {
+    if u? = m.bits_struct_ty(t) {
         bf := m.bits_field(t, i);
         whole := m.get_uint(b[0..us(m.size(u))]) >> u128(bf.off);
         w := m.bit_width(bf.ty);

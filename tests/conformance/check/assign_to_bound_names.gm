@@ -10,7 +10,7 @@ f :: fn(n: i32) -> i32 {
 
 main :: fn() {
     o: ?i32 = 3;
-    if x? := o {
+    if x? = o {
         x += 1 //~ ERROR cannot assign to `x`: a name bound by a pattern is immutable
     }
     match U.A(1) {
@@ -22,7 +22,7 @@ main :: fn() {
     }
     k :: 3;
     k = 4; //~ ERROR cannot assign to `k`: it is immutable (declare it with `:=`)
-    if y? := o {
+    if y? = o {
         v := y;
         v += 1;
         _ = v

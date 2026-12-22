@@ -25,7 +25,7 @@ pub new_session :: fn(opts: ^Options) needs Alloc + Env + Err + Fs + Proc {
 
 /// The toolchain `opts` ask for and, in `opts.target`, the machine it builds for.
 chosen_toolchain :: fn(opts: ^Options) -> string!Toolchain needs Alloc + Env + Fs + Proc {
-    if triple? := opts.target_triple {
+    if triple? = opts.target_triple {
         if opts.mode is .Safe {
             return !"`--target` cannot be combined with `--mode=safe`, which builds for the host with Fil-C"
         }

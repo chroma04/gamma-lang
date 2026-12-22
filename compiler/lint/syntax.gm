@@ -86,14 +86,14 @@ item :: fn(w: ^Walk, it: ^const ast.Item) needs Alloc {
         if a.name.name is not "allow" { continue }
         args := a.args or continue;
         for e in args {
-            if .Str(s) := e.kind { allowed.push(s.bytes) }
+            if .Str(s) = e.kind { allowed.push(s.bytes) }
         }
     }
     for a in it.attrs {
         if a.name.name is not "allow" { continue }
         args := a.args or continue;
         for e in args {
-            if .Str(s) := e.kind {
+            if .Str(s) = e.kind {
                 name := s.bytes;
                 if name is not "all" and rule(name) is null {
                     d := diag.error(e.span, str.format("unknown lint rule `{}`", name));
@@ -108,7 +108,7 @@ item :: fn(w: ^Walk, it: ^const ast.Item) needs Alloc {
         .Binding(b) => {
             foreign_ := b.init.kind is .Foreign(_);
             if b.names.len > 0 and not foreign_ { w.top_level_name(b.names[0], &b) }
-            if t? := b.ty { w.expr(t) }
+            if t? = b.ty { w.expr(t) }
             w.typed_constant(&b);
             w.expr(b.init)
         }
@@ -116,7 +116,7 @@ item :: fn(w: ^Walk, it: ^const ast.Item) needs Alloc {
             w.facts.whens.push(wh.span);
             w.expr(wh.cond);
             for i in 0..wh.then.len { w.item(&wh.then[i]) }
-            if els? := wh.else_ {
+            if els? = wh.else_ {
                 for i in 0..els.len { w.item(&els[i]) }
             }
         }
@@ -134,7 +134,7 @@ binding_stmt :: fn(w: ^Walk, b: ^const ast.Binding) needs Alloc {
     if b.names.len is 1 {
         name := b.names[0];
         inner := b.init;
-        if .Attributed(_, i) := inner.kind { inner = i }
+        if .Attributed(_, i) = inner.kind { inner = i }
         if b.init.kind is .Fn(_) {
             w.check_name(name, .Snake, "function")
         } else if inner.kind in (.Struct(_), .Union(_)) {
@@ -147,7 +147,7 @@ binding_stmt :: fn(w: ^Walk, b: ^const ast.Binding) needs Alloc {
         }
         // The text from the name to the end of `:=` or `::`, when there is no type.
         from := name.span.hi;
-        if t? := b.ty { from = t.span.hi }
+        if t? = b.ty { from = t.span.hi }
         op := w.binding_op(source.Span(file: name.span.file, lo: from, hi: b.init.span.lo));
         init_text := w.text(b.init.span);
         site := Site.Single(
@@ -165,7 +165,7 @@ binding_stmt :: fn(w: ^Walk, b: ^const ast.Binding) needs Alloc {
             w.facts.sites.put(n.span, Site.Replace(at: n.span, to: "_"))
         }
     }
-    if t? := b.ty { w.expr(t) }
+    if t? = b.ty { w.expr(t) }
     w.typed_constant(b);
     w.paren_at("the initializer", b.init, false);
     w.expr(b.init)
@@ -236,13 +236,13 @@ capture :: fn(w: ^Walk, name: ast.Ident, removable: bool) needs Alloc {
 
 block :: fn(w: ^Walk, b: ^const ast.Block) needs Alloc {
     for i in 0..b.stmts.len {
-        if .Expr(x) := b.stmts[i].kind { w.stmt_at = x.span.lo }
+        if .Expr(x) = b.stmts[i].kind { w.stmt_at = x.span.lo }
         w.stmt(&b.stmts[i]);
         w.unused_local_decl(&b.stmts[i], b.span.hi)
     }
     if b.stmts.len > 0 {
         last := &b.stmts[b.stmts.len - 1];
-        if .Defer(is_err, _) := last.kind {
+        if .Defer(is_err, _) = last.kind {
             msg := if is_err {
                 "this `errdefer` never runs: it is the last statement of its block, so nothing after it can leave the block with an error"
             } else {
@@ -274,7 +274,7 @@ unused_local_decl :: fn(w: ^Walk, s: ^const ast.Stmt, end: u32) needs Alloc {
 /// rather than a value: "type", "type alias" or "function".
 declared_kind :: fn(e: ^const ast.Expr) -> ?string {
     inner := e;
-    if .Attributed(_, i) := inner.kind { inner = i }
+    if .Attributed(_, i) = inner.kind { inner = i }
     match inner.kind {
         .Struct(_) => .Union(_) => "type",
         .Fn(_) => if e.kind is .Fn(_) { "function" } else { null }
@@ -295,7 +295,7 @@ mentions :: fn(w: ^const Walk, name: string, lo, hi: u32) -> bool {
     }
     for t in w.tokens[a..] {
         if t.span.lo >= hi { break }
-        if .Ident(s) := t.kind and s is name { return true }
+        if .Ident(s) = t.kind and s is name { return true }
     }
     false
 }
@@ -314,7 +314,7 @@ stmt :: fn(w: ^Walk, s: ^const ast.Stmt) needs Alloc {
         .While(wl) => {
             w.cond(&wl.cond, true);
             for part in wl.cond.parts {
-                if .Expr(e) := part {
+                if .Expr(e) = part {
                     if e.kind is .Bool(false) {
                         w.push(lint_diag(e.span, "constant-condition", "this loop never runs: its condition is `false`"))
                     }
@@ -337,7 +337,7 @@ when_stmt :: fn(w: ^Walk, wh: ^const ast.WhenStmt) needs Alloc {
     w.facts.whens.push(wh.span);
     w.expr(wh.cond);
     w.block(&wh.then);
-    if els? := wh.else_ {
+    if els? = wh.else_ {
         match els {
             .Block(b) => w.block(&b),
             .When(inner) => w.when_stmt(inner),
@@ -411,7 +411,7 @@ expr :: fn(w: ^Walk, e: ^const ast.Expr) needs Alloc {
                     .Paren(x) = inner.kind else break;
                     inner = x
                 }
-                if .Unary(op2, x) := inner.kind {
+                if .Unary(op2, x) = inner.kind {
                     if op2 is .Not {
                         t := w.text(x.span);
                         d := lint_diag(e.span, "double-negation", "`not not x` is `x`");
@@ -423,7 +423,7 @@ expr :: fn(w: ^Walk, e: ^const ast.Expr) needs Alloc {
             w.expr(operand)
         }
         .Else(x) => {
-            if c? := x.capture { w.capture(c, true) }
+            if c? = x.capture { w.capture(c, true) }
             w.expr(x.lhs);
             w.expr(x.rhs)
         }
@@ -439,13 +439,13 @@ expr :: fn(w: ^Walk, e: ^const ast.Expr) needs Alloc {
             w.expr(m.scrutinee);
             for arm in m.arms {
                 for i in 0..arm.pats.len { w.pattern(&arm.pats[i], .Nested) }
-                if g? := arm.guard { w.expr(g) }
+                if g? = arm.guard { w.expr(g) }
                 w.expr(arm.body)
             }
         }
         .With(wi) => {
             for i in 0..wi.handlers.len { w.expr(&wi.handlers[i]) }
-            if on? := wi.on { w.expr(on) }
+            if on? = wi.on { w.expr(on) }
             w.push_label(wi.label);
             w.block(&wi.body);
             w.pop_label(wi.label)
@@ -460,8 +460,8 @@ expr :: fn(w: ^Walk, e: ^const ast.Expr) needs Alloc {
         }
         .Block(b) => w.block(&b),
         .Return(v) => {
-            if x? := v {
-                if .Tuple(elems) := x.kind and elems.len is 0 {
+            if x? = v {
+                if .Tuple(elems) = x.kind and elems.len is 0 {
                     d := lint_diag(e.span, "needless-unit-return", "`return ()` is `return`");
                     d.add_fix("write `return`", e.span, "return");
                     w.push(d)
@@ -472,7 +472,7 @@ expr :: fn(w: ^Walk, e: ^const ast.Expr) needs Alloc {
         }
         .Break(b) => {
             w.use_label(b.label);
-            if v? := b.value { w.expr(v) }
+            if v? = b.value { w.expr(v) }
         }
         .Continue(label) => w.use_label(label),
     }
@@ -483,8 +483,8 @@ sig :: fn(w: ^Walk, sg: ^const ast.FnSig, literal: bool) needs Alloc {
         if literal {
             // Type and compile-time value parameters are named like types and constants.
             ty_param := p.comptime;
-            if t? := p.ty {
-                if .Ident(i) := t.kind {
+            if t? = p.ty {
+                if .Ident(i) = t.kind {
                     if i.name in ("type", "effects") { ty_param = true }
                 }
             }
@@ -492,10 +492,10 @@ sig :: fn(w: ^Walk, sg: ^const ast.FnSig, literal: bool) needs Alloc {
                 for n in p.names { w.check_name(n, .Snake, "parameter") }
             }
         }
-        if t? := p.ty { w.expr(t) }
-        if d? := p.default { w.expr(d) }
+        if t? = p.ty { w.expr(t) }
+        if d? = p.default { w.expr(d) }
     }
-    if r? := sg.ret { w.expr(r) }
+    if r? = sg.ret { w.expr(r) }
 }
 
 fn_lit :: fn(w: ^Walk, f: ^const ast.FnLit) needs Alloc {
@@ -585,7 +585,7 @@ dedent :: fn(t: string, from: usize, to: usize) -> string needs Alloc {
 names_in :: fn(tokens: []const syntax.Token, spans: []const source.Span, out: ^hash_map.HashMap(string, bool)) needs Alloc {
     if spans.len is 0 { return }
     for t in tokens {
-        if .Ident(s) := t.kind {
+        if .Ident(s) = t.kind {
             for w in spans {
                 if w.file is t.span.file and w.lo <= t.span.lo and t.span.hi <= w.hi {
                     if not out.contains(s) { out.put(s, true) }

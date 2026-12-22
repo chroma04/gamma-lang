@@ -131,9 +131,9 @@ pub output_within :: fn(argv: []const string, limit: Duration, opts: SpawnOption
     w := try watch(c, limit);
     feed := Feed(child: c, bytes: empty_slice(u8));
     feeder: ?thread.Thread = null;
-    if bytes? := input {
+    if bytes? = input {
         feed.bytes = bytes;
-        if f! := thread.spawn(feed_input, &feed) { feeder = f } else { _ = c.kill() }
+        if f! = thread.spawn(feed_input, &feed) { feeder = f } else { _ = c.kill() }
     }
     out := list(u8);
     err := list(u8);
@@ -144,10 +144,10 @@ pub output_within :: fn(argv: []const string, limit: Duration, opts: SpawnOption
     };
     // The other threads are done with the child before `wait` releases its handle, which a
     // later child may get.
-    if f? := feeder { thread.join(f) }
+    if f? = feeder { thread.join(f) }
     fired := w.disarm();
     status := c.wait();
-    if f? := failed {
+    if f? = failed {
         out.deinit();
         err.deinit();
         return !f

@@ -115,7 +115,7 @@ pub parse_file :: fn(file: source.FileId, lexed: ^const syntax.LexOutput, ids: ^
         kw_names: list(syntax.Keyword),
     );
     items := p.parse_file_items();
-    end := if t? := toks.last() => t.span.hi else 0;
+    end := if t? = toks.last() => t.span.hi else 0;
     ast.File(items: items, span: source.Span(file: file, lo: 0, hi: end))
 }
 
@@ -231,7 +231,7 @@ parse_name :: fn(p: ^Parser, what: string) -> Abort!ast.Ident needs Alloc {
 /// Consumes an identifier (not `_`) in a position that declares a name: a keyword there
 /// is reported and taken as the name.
 parse_decl_ident :: fn(p: ^Parser, what: string) -> Abort!ast.Ident needs Alloc {
-    if .Keyword(k) := p.kind() { return p.keyword_as_name(k) }
+    if .Keyword(k) = p.kind() { return p.keyword_as_name(k) }
     p.parse_ident(what)
 }
 
@@ -336,32 +336,6 @@ restore :: fn(p: ^Parser, s: Snapshot) {
     p.restr = s.restr
 }
 
-/// Whether a `:=` follows in this element outside brackets, as it does after the pattern
-/// of a binding (a pattern holds no brace): where none does, a pattern need not be tried.
-binds_ahead :: fn(p: ^const Parser) -> bool {
-    depth: usize = 0;
-    i := p.pos;
-    while i < p.toks.len {
-        match p.toks[i].kind {
-            .Punct(x) => match x {
-                .LParen => .LBracket => { depth += 1 }
-                .RParen => .RBracket => {
-                    if depth is 0 { return false }
-                    depth -= 1
-                }
-                .LBrace => .RBrace => if depth is 0 { return false }
-                .ColonEq => if depth is 0 { return true }
-                _ => {}
-            }
-            .Eof => return false,
-            _ => {}
-        }
-        if depth is 0 and p.toks[i].kind in (.Punct(.Semi), .Punct(.Comma), .Punct(.FatArrow)) { return false }
-        i += 1
-    }
-    false
-}
-
 /// Runs `f` with diagnostics suppressed. If it succeeds without raising any error,
 /// returns its value; otherwise rolls back and returns `null`.
 speculate :: fn(T: type, p: ^Parser, f: fn() -> Abort!T needs Alloc) -> ?T needs Alloc {
@@ -371,7 +345,7 @@ speculate :: fn(T: type, p: ^Parser, f: fn() -> Abort!T needs Alloc) -> ?T needs
     before := p.err_count;
     r := f();
     p.diags.unsuppress();
-    if v! := r {
+    if v! = r {
         if p.err_count is before { return v }
     }
     p.spec_waste += (p.pos -| snap.pos) + 1;
@@ -423,7 +397,7 @@ parse_file_items :: fn(p: ^Parser) -> []ast.Item needs Alloc {
             _ = p.bump();
             continue
         }
-        if item! := p.parse_item() {
+        if item! = p.parse_item() {
             items.push(item);
         } else {
             p.recover_to_declaration()
@@ -485,15 +459,15 @@ recover_from :: fn(p: ^Parser, start: usize, comma: bool) {
     // belongs to an enclosing construct, and recovery stops before it.
     open := [3]usize(..0);
     for t in p.toks[start.min(p.pos)..p.pos] {
-        if k? := opener_kind(t.kind) { open[k] += 1 }
-        if k? := closer_kind(t.kind) { open[k] -|= 1 }
+        if k? = opener_kind(t.kind) { open[k] += 1 }
+        if k? = closer_kind(t.kind) { open[k] -|= 1 }
     }
     while true {
         kind := p.kind();
         if kind is .Eof { return }
-        if k? := opener_kind(kind) {
+        if k? = opener_kind(kind) {
             open[k] += 1
-        } else if k? := closer_kind(kind) {
+        } else if k? = closer_kind(kind) {
             if open[k] is 0 { return }
             open[k] -= 1
         } else if open[0] + open[1] + open[2] is 0 and (kind is .Punct(.Semi) or (comma and kind is .Punct(.Comma))) {
@@ -544,5 +518,5 @@ has_offset :: fn(xs: []const u32, x: u32) -> bool => xs.binary_search(x).found
 /// Whether a line terminator lies in the bytes `lo..hi`.
 line_break_in :: fn(p: ^const Parser, lo, hi: u32) -> bool {
     i := p.joined_lines.binary_search(lo).at;
-    if o? := p.joined_lines.get(i) => o < hi else false
+    if o? = p.joined_lines.get(i) => o < hi else false
 }

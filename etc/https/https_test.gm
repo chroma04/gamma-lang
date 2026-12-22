@@ -96,7 +96,7 @@ test "an untrusted server is a TLS error" {
         defer cli.deinit();
         target := str.format("https://localhost:{}/", port);
         defer free(target);
-        if !e := get(target, Options(tls: &cli)) { outcome = e }
+        if !e = get(target, Options(tls: &cli)) { outcome = e }
         thread.join(th)
     });
     expect(outcome is .Tls(.Verify(18)))

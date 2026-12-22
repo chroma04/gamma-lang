@@ -16,7 +16,7 @@ test "a window shows a framebuffer" {
         pixels.fill(0xff336699);
         win.present(pixels);
         win.set_title("renamed");
-        while e? := poll() { _ = e }
+        while e? = poll() { _ = e }
         expect(not held(KEY_SPACE));
         expect_eq(key_name(KEY_SPACE), "Space")
     })
@@ -42,7 +42,7 @@ test "errors carry SDL's message" {
         set_env("SDL_VIDEODRIVER", "no-such-driver");
         r := init(Parts(video: true));
         defer quit();
-        if !e := r => expect(e.message().len > 0) else expect(false)
+        if !e = r => expect(e.message().len > 0) else expect(false)
     })
 }
 

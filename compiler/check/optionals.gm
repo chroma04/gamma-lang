@@ -67,7 +67,7 @@ else_checked :: fn(cx: ^FnCx, l0: ^Expr, lhs: ^const ast.Expr, capture: ?ast.Ide
                 cx.else_after_error(capture, rhs);
                 // The value is what was meant, unless it does not fit where it goes either:
                 // that is one mistake, reported once.
-                if t? := expect and cx.infer.resolve(cx.s, t).id is not lt.id { return error_expr(cx.s, span) }
+                if t? = expect and cx.infer.resolve(cx.s, t).id is not lt.id { return error_expr(cx.s, span) }
                 return l
             }
             cx.else_after_error(capture, rhs);
@@ -76,8 +76,8 @@ else_checked :: fn(cx: ^FnCx, l0: ^Expr, lhs: ^const ast.Expr, capture: ?ast.Ide
     }
     cx.push_scope();
     cap: ?u32 = null;
-    if c? := capture {
-        if e? := err {
+    if c? = capture {
+        if e? = err {
             id := cx.new_local(c.name, e, false, c.span);
             cx.locals[id].origin = .Pattern;
             cx.declare(c.name, .Var(id), c.span);
@@ -88,11 +88,11 @@ else_checked :: fn(cx: ^FnCx, l0: ^Expr, lhs: ^const ast.Expr, capture: ?ast.Ide
     }
     // An error value on the right gets its error type from the context (§10.4).
     rhs_expect: ?Ty = present;
-    if .Unary(op, _) := rhs.kind and op is .MakeErr {
+    if .Unary(op, _) = rhs.kind and op is .MakeErr {
         rhs_expect = null;
-        if t? := expect and tys.kind(t) is .Result(_) {
+        if t? = expect and tys.kind(t) is .Result(_) {
             rhs_expect = t
-        } else if .Result(e, _) := tys.kind(cx.ret) {
+        } else if .Result(e, _) = tys.kind(cx.ret) {
             rhs_expect = tys.result(e, present)
         }
     } else if rhs.kind is .Null and err is not null {
@@ -104,7 +104,7 @@ else_checked :: fn(cx: ^FnCx, l0: ^Expr, lhs: ^const ast.Expr, capture: ?ast.Ide
     rt := cx.infer.resolve(cx.s, r.ty);
     // A fallback that is itself a result or optional of the present type keeps it so.
     rewraps := err is not null and rt is tys.optional(present);
-    if .Result(_, ok) := tys.kind(rt) and ok is present { rewraps = true }
+    if .Result(_, ok) = tys.kind(rt) and ok is present { rewraps = true }
     ty := present;
     if tys.kind(rt) is .Never {
         ty = present
@@ -112,7 +112,7 @@ else_checked :: fn(cx: ^FnCx, l0: ^Expr, lhs: ^const ast.Expr, capture: ?ast.Ide
         ty = lt
     } else if rewraps {
         ty = rt
-    } else if lifted? := cx.else_join(lt, present, rt) {
+    } else if lifted? = cx.else_join(lt, present, rt) {
         // The fallback's type is the join (§7.12), reached by the left side only by
         // gaining `const`: `str.format(…) else "none"` is a `string`.
         l = cx.coerce(l, lifted);
@@ -140,7 +140,7 @@ and_expr :: fn(cx: ^FnCx, l: ^Expr, capture: ?ast.Ident, rhs: ^const ast.Expr, s
     }
     cx.push_scope();
     cap: ?u32 = null;
-    if c? := capture {
+    if c? = capture {
         id := cx.new_local(c.name, present, false, c.span);
         cx.locals[id].origin = .Pattern;
         cx.declare(c.name, .Var(id), c.span);
@@ -154,9 +154,9 @@ and_expr :: fn(cx: ^FnCx, l: ^Expr, capture: ?ast.Ident, rhs: ^const ast.Expr, s
         cx.error(rhs.span, str.format("`and` on an optional or a result chains another of its kind or a plain value, not a `bool`; this is `{}`", cx.show(rt)));
         return error_expr(cx.s, span)
     }
-    inner := if id? := cap => tir.mk_pat(present, .Bind(id), span) else tir.mk_pat(present, .Wild, span);
+    inner := if id? = cap => tir.mk_pat(present, .Bind(id), span) else tir.mk_pat(present, .Wild, span);
     arms := list(tir.Arm);
-    if e? := err {
+    if e? = err {
         ty := tys.result(e, rt);
         value := r;
         match tys.kind(rt) {
@@ -213,7 +213,7 @@ else_join :: fn(cx: ^FnCx, lt, present, rt: Ty) -> ?Ty needs Load {
     tys := &cx.s.tys;
     if tys.has_infer(rt) or tys.has_infer(present) or tys.is_error(rt) or cx.coercion_steps(rt, present) is not null { return null }
     if not adds_const(cx.s, present, rt) { return null }
-    if .Result(e, _) := tys.kind(lt) { return tys.result(e, rt) }
+    if .Result(e, _) = tys.kind(lt) { return tys.result(e, rt) }
     tys.optional(rt)
 }
 
@@ -221,7 +221,7 @@ else_join :: fn(cx: ^FnCx, lt, present, rt: Ty) -> ?Ty needs Load {
 /// reported, and a `break` in it still counts for its loop.
 else_after_error :: fn(cx: ^FnCx, capture: ?ast.Ident, rhs: ^const ast.Expr) needs Load {
     cx.push_scope();
-    if c? := capture {
+    if c? = capture {
         id := cx.new_local(c.name, cx.s.tys.error(), false, c.span);
         cx.declare(c.name, .Var(id), c.span)
     }
@@ -248,7 +248,7 @@ try_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, span: source.Span) -> ^Expr 
         .Optional(t) => if tys.kind(ret) is .Optional(_) {
             return tir.mk(t, .Try(tir.TryExpr(expr: v, lift: null, levels: levels)), span)
         }
-        .Result(err, ok) => if .Result(f, _) := tys.kind(ret) {
+        .Result(err, ok) => if .Result(f, _) = tys.kind(ret) {
             lift: ?u32 = null;
             if err is not f {
                 match cx.lift_variant(err, f) {
@@ -303,7 +303,7 @@ lift_variant :: fn(cx: ^FnCx, e: Ty, f: Ty) -> LiftResult needs Alloc {
     found: ?u32 = null;
     count := 0;
     for i, v in enumerate(uv.variants) {
-        if p? := v.payload and p is e {
+        if p? = v.payload and p is e {
             if count is 0 { found = i.to(u32) }
             count += 1
         }
@@ -320,9 +320,9 @@ lift_variant :: fn(cx: ^FnCx, e: Ty, f: Ty) -> LiftResult needs Alloc {
 /// `!e`: an error value of the expected result type.
 make_err_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, expect: ?Ty, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys;
-    if x? := expect {
+    if x? = expect {
         t := cx.infer.shallow(tys, x);
-        if .Result(err, _) := tys.kind(t) {
+        if .Result(err, _) = tys.kind(t) {
             v := cx.expr(operand, err);
             vt := cx.infer.resolve(cx.s, v.ty);
             // `!e` with `e` of a type that lifts into the error union (§10.6).

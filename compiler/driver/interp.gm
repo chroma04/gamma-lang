@@ -66,13 +66,13 @@ pub needs_native :: fn(p: ^sema.Prog, entry: u32) -> bool needs Alloc {
     seen := hash_map.hash_map(u32, bool);
     sc := NativeScan(p: p, work: list(u32), found: false);
     sc.work.push(entry);
-    while f? := sc.work.pop() {
+    while f? = sc.work.pop() {
         if sc.found { return true }
         if seen.get(f) is not null { continue }
         seen.put(f, true);
         def := p.func(f);
         if def.kind is .Foreign(_) { return true }
-        if b? := def.body { scan_native(&sc, b) }
+        if b? = def.body { scan_native(&sc, b) }
     }
     sc.found
 }
@@ -89,10 +89,10 @@ scan_native :: fn(sc: ^NativeScan, e: ^tir.Expr) needs Alloc {
     match e.kind {
         .Call(.Fn(f), _) => .FnRef(f) => .Closure(f) => sc.work.push(f),
         .Builtin(.Asm(_), _) => { sc.found = true }
-        .Global(_, decl) => if i? := p.global_index(decl) and p.s.globals[i].link_name is not null { sc.found = true }
+        .Global(_, decl) => if i? = p.global_index(decl) and p.s.globals[i].link_name is not null { sc.found = true }
         .HandlerRef(h) => for c in p.handler_lit(h).clauses { sc.work.push(c) }
         .With(w) => for hv in w.handlers {
-            if .Decl(decls, _) := hv {
+            if .Decl(decls, _) = hv {
                 for d in decls {
                     for c in p.handler_decl(d).clauses { sc.work.push(c) }
                 }

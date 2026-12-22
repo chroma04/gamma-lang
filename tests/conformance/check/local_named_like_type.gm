@@ -22,7 +22,7 @@ main :: fn() {
     cont := 1; //~ ERROR `cont` is a reserved type name
     f64 :: i32; //~ ERROR `f64` names a type
     for bool in 0..3 {} //~ ERROR `bool` names a type
-    if rune? := maybe() {} //~ ERROR `rune` names a type
+    if rune? = maybe() {} //~ ERROR `rune` names a type
     // Other top-level and predeclared names may still be hidden.
     LIMIT := 5;
     print := 1;

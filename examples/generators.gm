@@ -72,7 +72,7 @@ Node :: struct {
 
 insert :: fn(root: ^?^Node, key: i32) needs Alloc {
     link := root;
-    while n? := link^ {
+    while n? = link^ {
         link = if key < n.key => &n.left else &n.right
     }
     link^ = new(Node(key: key))
@@ -124,8 +124,8 @@ merge_walks :: fn(a, b: ^?^Node) needs Out {
         y := gb.next();
         print("merged:");
         while true {
-            if xv? := x {
-                if yv? := y {
+            if xv? = x {
+                if yv? = y {
                     if xv <= yv {
                         print(" {}", xv);
                         x = ga.next()
@@ -137,7 +137,7 @@ merge_walks :: fn(a, b: ^?^Node) needs Out {
                     print(" {}", xv);
                     x = ga.next()
                 }
-            } else if yv? := y {
+            } else if yv? = y {
                 print(" {}", yv);
                 y = gb.next()
             } else {

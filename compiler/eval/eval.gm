@@ -250,7 +250,7 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
         }
         .Variant(v) => {
             p: ?^Value = null;
-            if x? := v.payload { p = new(copy(try m.eval(x))) }
+            if x? = v.payload { p = new(copy(try m.eval(x))) }
             .Variant(v.variant, p)
         }
         .MakeErr(x) => .Err(new(copy(try m.eval(x)))),
@@ -276,7 +276,7 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
                 }
                 .Null => m.eval(x.rhs),
                 .Err(p) => {
-                    if c? := x.capture { m.frame.cells[c].v = copy(p^) }
+                    if c? = x.capture { m.frame.cells[c].v = copy(p^) }
                     m.eval(x.rhs)
                 }
                 _ => !m.unsupported(e.span, "this `else`"),
@@ -289,7 +289,7 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
                 .Null => !Flow.Return(m.frame_up(x.levels), .Null),
                 .Err(p) => {
                     err: Value = p^;
-                    if i? := x.lift { err = .Variant(i, new(err)) }
+                    if i? = x.lift { err = .Variant(i, new(err)) }
                     !Flow.Return(m.frame_up(x.levels), .Err(new(err)))
                 }
                 _ => !m.unsupported(e.span, "this `try`"),
@@ -333,7 +333,7 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
             v := try m.eval(scrutinee);
             for a in arms {
                 if not try m.matches(a.pat, v) { continue }
-                if g? := a.guard {
+                if g? = a.guard {
                     .Bool(ok) = (try m.eval(g)) else return !m.unsupported(g.span, "this guard");
                     if not ok { continue }
                 }
@@ -344,13 +344,13 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
         .Block(b) => m.block(b),
         .If(x) => {
             if try m.conds(x.cond) { return m.eval(x.then) }
-            if el? := x.else_ { return m.eval(el) }
+            if el? = x.else_ { return m.eval(el) }
             unit_value()
         }
         .Loop(x) => m.loop_(x, e),
         .Break(x) => {
             v: ?Value = null;
-            if val? := x.value { v = try m.eval(val) }
+            if val? = x.value { v = try m.eval(val) }
             match x.target {
                 .Label(levels, label) => !Flow.Break(m.frame_up(levels), label, v),
                 .InstallingWith => !m.break_with(v, e.span),
@@ -631,11 +631,11 @@ slice :: fn(m: ^Machine, sl: tir.SliceExpr, span: source.Span) -> Flow!Value nee
     }
     lo: i128 = 0;
     hi: i128 = i128(len);
-    if x? := sl.lo {
+    if x? = sl.lo {
         .Int(b) = (try m.eval(x)) else return !m.unsupported(span, "this bound");
         lo = m.int_value(b, x.ty)
     }
-    if x? := sl.hi {
+    if x? = sl.hi {
         .Int(b) = (try m.eval(x)) else return !m.unsupported(span, "this bound");
         hi = m.int_value(b, x.ty);
         if sl.inclusive { hi += 1 }
@@ -655,13 +655,13 @@ block :: fn(m: ^Machine, b: ^tir.Block) -> Flow!Value needs Load {
     defers := list(^Expr);
     for st in b.stmts {
         r := m.stmt(st, &defers);
-        if !f := r {
+        if !f = r {
             try m.run_defers(&defers);
             return !f
         }
     }
     v: Value = unit_value();
-    if t? := b.tail {
+    if t? = b.tail {
         match m.eval(t) {
             !f => {
                 try m.run_defers(&defers);
@@ -675,14 +675,14 @@ block :: fn(m: ^Machine, b: ^tir.Block) -> Flow!Value needs Load {
 }
 
 run_defers :: fn(m: ^Machine, defers: ^List(^Expr)) -> Flow!() needs Load {
-    while d? := defers.pop() { _ = try m.eval(d) }
+    while d? = defers.pop() { _ = try m.eval(d) }
 }
 
 stmt :: fn(m: ^Machine, st: tir.Stmt, defers: ^List(^Expr)) -> Flow!() needs Load {
     match st {
         .Let(local, init) => {
             v: Value = .Null;
-            if x? := init {
+            if x? = init {
                 v = copy(try m.eval(x))
             } else {
                 v = try m.zero(m.local_ty(local), source.DUMMY)
@@ -693,7 +693,7 @@ stmt :: fn(m: ^Machine, st: tir.Stmt, defers: ^List(^Expr)) -> Flow!() needs Loa
             v := try m.eval(init);
             .Agg(a) = v else return !m.unsupported(init.span, "this destructuring");
             for i, l in enumerate(locals) {
-                if id? := l { m.frame.cells[id].v = copy(a.elems[i]) }
+                if id? = l { m.frame.cells[id].v = copy(a.elems[i]) }
             }
         }
         .Assign(p, value) => {
@@ -704,12 +704,12 @@ stmt :: fn(m: ^Machine, st: tir.Stmt, defers: ^List(^Expr)) -> Flow!() needs Loa
         .AssignTuple(places, value) => {
             pls := list(?Place);
             for p in places {
-                if x? := p => pls.push(try m.place(x)) else pls.push(null)
+                if x? = p => pls.push(try m.place(x)) else pls.push(null)
             }
             v := try m.eval(value);
             .Agg(a) = v else return !m.unsupported(value.span, "this assignment");
             for i, p in enumerate(pls.items) {
-                if pl? := p { try m.store(pl, copy(a.elems[i]), value.span) }
+                if pl? = p { try m.store(pl, copy(a.elems[i]), value.span) }
             }
         }
         .Expr(x) => { _ = try m.eval(x) }
@@ -754,7 +754,7 @@ loop_ :: fn(m: ^Machine, x: tir.LoopExpr, e: ^Expr) -> Flow!Value needs Load {
             !f => return !f,
             _ => {}
         }
-        if st? := x.step { _ = try m.eval(st) }
+        if st? = x.step { _ = try m.eval(st) }
     }
     unit_value()
 }
@@ -794,7 +794,7 @@ matches :: fn(m: ^Machine, p: ^tir.Pat, v: Value) -> Flow!bool needs Load => mat
     .Variant(variant, sub) => {
         .Variant(index, payload) = v else return false;
         if index is not variant { return false }
-        if q? := sub {
+        if q? = sub {
             y := payload or return false;
             return m.matches(q, y^)
         }
@@ -862,7 +862,7 @@ call :: fn(m: ^Machine, f: u32, args: []Value, env: ?^EvalFrame, span: source.Sp
     if parent is null and def.parent is not null {
         p := def.parent?;
         fr: ?^EvalFrame = m.frame;
-        while x? := fr {
+        while x? = fr {
             if x.fn_id is p { break }
             fr = x.parent
         }
@@ -907,7 +907,7 @@ perform :: fn(m: ^Machine, eref: types.EffectRef, op: u32, args: []Value, span: 
         m.top = h.base;
         m.clause_withs.push(h.with_id);
         all := args;
-        if v? := h.receiver {
+        if v? = h.receiver {
             with_receiver := list(Value);
             with_receiver.push(copy(v));
             with_receiver.extend(args);

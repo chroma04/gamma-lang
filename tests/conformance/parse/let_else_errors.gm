@@ -5,9 +5,8 @@ f :: fn(v: V, t: (i32, i32)) -> i32 {
     .A(m) := v; //~ ERROR a binding with a pattern that can fail needs `else` to leave the sequence:
     .A(k) = v else e => 1; //~ ERROR the `else` of a pattern binding cannot capture an error; match the error with
     .A(j) = v; //~ ERROR a binding with a pattern that can fail needs `else` to leave the sequence:
-    .A(i) := v else return 1; //~ ERROR a pattern binding with `else` is written with `=`
+    .A(i) = v else return 1; //~ ERROR a pattern binding with `else` is written with `=`
     (c, d) := t else return 1; //~ ERROR a list of names always matches, so its binding takes no `else`
-    if .A(h) = v { } //~ ERROR to bind a pattern's names, `:=`
     (a, _) := t;
     (b, 1) := t; //~ ERROR a binding with a pattern that can fail needs `else` to leave the sequence:
     return 0

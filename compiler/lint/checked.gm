@@ -111,8 +111,8 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
     fn_decl := list(?usize);
     for _ in 0..s.fns.len { fn_decl.push(null) }
     for i in 0..s.l.decls.len {
-        if .Done(v) := s.state(i) {
-            if .Fn(f) := v {
+        if .Done(v) = s.state(i) {
+            if .Fn(f) = v {
                 if fn_decl[f] is null { fn_decl[f] = i }
             }
         }
@@ -128,7 +128,7 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
         me := fn_decl[outer];
         for callee in calls {
             g := sema.generic_of(s, callee);
-            if d? := fn_decl[g] {
+            if d? = fn_decl[g] {
                 if me is not d { c.fn_uses[d] = true }
             }
         }
@@ -138,7 +138,7 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
         calls := list(u32);
         c.visit(sema.NO_FN, init, &calls);
         for callee in calls {
-            if d? := fn_decl[sema.generic_of(s, callee)] { c.fn_uses[d] = true }
+            if d? = fn_decl[sema.generic_of(s, callee)] { c.fn_uses[d] = true }
         }
     }
     for f in s.export_fns { c.as_value[f] = true }
@@ -166,7 +166,7 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
             if not declared { missing.push(name) }
         }
         if missing.len > 0 { c.out.push(Finding.MissingInvalidates(d.name.name, d.name.span, d.item.span, str.join(missing.items, ", "))) }
-        if t? := sum.tied and not sum.tied_many and sig.tied is null {
+        if t? = sum.tied and not sum.tied_many and sig.tied is null {
             c.out.push(Finding.MissingTied(d.name.name, d.name.span, d.item.span, check.dv_param_name(sig, t)))
         }
     }
@@ -189,12 +189,12 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
             if not param and not c.bound.contains((f, lid)) { continue }
             writes: usize = 0;
             mutated := false;
-            if u? := c.uses.get_ptr((f, lid)) {
+            if u? = c.uses.get_ptr((f, lid)) {
                 writes = u.writes.len;
                 mutated = u.mutated
             }
             uses: usize = 0;
-            if n? := s.local_use_counts.get(l.span) { uses = usize(n) }
+            if n? = s.local_use_counts.get(l.span) { uses = usize(n) }
             if uses is writes {
                 c.out.push(Finding.UnusedLocal(l.name, l.span, param, writes > 0))
             } else if l.mutable and not param and not mutated and writes is 0 {
@@ -206,7 +206,7 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
     for i in 0..s.l.decls.len {
         d := &s.l.decls[i];
         name := d.name.name;
-        if what? := c.needless_pub(i, scoped) {
+        if what? = c.needless_pub(i, scoped) {
             c.out.push(Finding.NeedlessPub(d.name.name, d.name.span, d.item.vis, what))
         }
         if d.item.vis is .Public or name is "main" or name.starts_with("_") or s.l.modules[d.module].is_prelude or not file_ok(d.name.span) or s.is_decl_used(i) or c.fn_uses[i] { continue }
@@ -227,7 +227,7 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
             .Effect(_) => { what = "effect" }
             .Attributed(_, inner) where inner.kind is .Struct(_) or inner.kind is .Union(_) => { what = "type" }
             _ => {
-                if .Done(v) := state {
+                if .Done(v) = state {
                     match v {
                         .Type(_) => .GenericType(_) => { what = "type alias" }
                         .EffectSet(_) => .EffectInst(_) => { what = "effect" }
@@ -311,7 +311,7 @@ is_array :: fn(s: ^const sema.Sema, t: types.Ty) -> bool => match s.tys.kind(t) 
 }
 
 mutate :: fn(c: ^Checked, f: u32, place: ^const Expr) needs Alloc {
-    if k? := c.root(f, place) { c.use_of(k).mutated = true }
+    if k? = c.root(f, place) { c.use_of(k).mutated = true }
 }
 
 /// The record of how local `k` is changed.
@@ -325,13 +325,13 @@ use_of :: fn(c: ^Checked, k: LocalKey) -> ^Use needs Alloc {
 visit :: fn(c: ^Checked, f: u32, e: ^Expr, calls: ^List(u32)) needs Alloc {
     tys := &c.s.tys;
     match e.kind {
-        .AddrOf(p) => if .Ptr(is_const, _) := tys.kind(e.ty) {
+        .AddrOf(p) => if .Ptr(is_const, _) = tys.kind(e.ty) {
             if not is_const { c.mutate(f, p) }
         }
-        .Slice(sl) => if .Slice(is_const, _) := tys.kind(e.ty) {
+        .Slice(sl) => if .Slice(is_const, _) = tys.kind(e.ty) {
             if not is_const { c.mutate(f, sl.base) }
         }
-        .Call(callee, _) => if .Fn(g) := callee { calls.push(g) }
+        .Call(callee, _) => if .Fn(g) = callee { calls.push(g) }
         .FnRef(g) => .Closure(g) => {
             calls.push(g);
             c.as_value[sema.generic_of(c.s, g)] = true
@@ -342,15 +342,15 @@ visit :: fn(c: ^Checked, f: u32, e: ^Expr, calls: ^List(u32)) needs Alloc {
         }
         .If(x) => {
             for cp in x.cond {
-                if .Match(pat, _) := cp { c.binds(f, pat) }
+                if .Match(pat, _) = cp { c.binds(f, pat) }
             }
         }
         .Loop(x) => {
             for cp in x.cond {
-                if .Match(pat, _) := cp { c.binds(f, pat) }
+                if .Match(pat, _) = cp { c.binds(f, pat) }
             }
         }
-        .Else(x) => if l? := x.capture { c.bound.put((f, l), true) }
+        .Else(x) => if l? = x.capture { c.bound.put((f, l), true) }
         .Eq(lhs, rhs, negated) => {
             lb := bool_lit(lhs);
             rb := bool_lit(rhs);
@@ -371,13 +371,13 @@ visit :: fn(c: ^Checked, f: u32, e: ^Expr, calls: ^List(u32)) needs Alloc {
         }
         _ => {}
     }
-    if .Loop(x) := e.kind { c.block_stmts(f, x.body.stmts) }
+    if .Loop(x) = e.kind { c.block_stmts(f, x.body.stmts) }
     // The clauses of handler literals are functions of their own, visited by `run`.
     tir.for_each_child(e, fn(child: ^Expr) { c.visit(f, child, calls) })
 }
 
 bool_lit :: fn(x: ^const Expr) -> ?bool {
-    if .Bool(b) := x.kind { return b }
+    if .Bool(b) = x.kind { return b }
     null
 }
 
@@ -396,7 +396,7 @@ block_stmts :: fn(c: ^Checked, f: u32, stmts: []const tir.Stmt) needs Alloc {
             .Let(local, _) => c.bound.put((f, local), true),
             .LetTuple(locals, _) => {
                 for l in locals {
-                    if id? := l { c.bound.put((f, id), true) }
+                    if id? = l { c.bound.put((f, id), true) }
                 }
             }
             .Assign(place, value) => {
@@ -407,7 +407,7 @@ block_stmts :: fn(c: ^Checked, f: u32, stmts: []const tir.Stmt) needs Alloc {
             }
             .AssignTuple(places, _) => {
                 for p in places {
-                    if x? := p { c.assigned(f, x) }
+                    if x? = p { c.assigned(f, x) }
                 }
             }
             _ => {}
@@ -418,7 +418,7 @@ block_stmts :: fn(c: ^Checked, f: u32, stmts: []const tir.Stmt) needs Alloc {
 assigned :: fn(c: ^Checked, f: u32, place: ^const Expr) needs Alloc {
     c.mutate(f, place);
     if place.kind is .Local(_) or place.kind is .Upvar(_, _) {
-        if k? := c.root(f, place) {
+        if k? = c.root(f, place) {
             u := c.use_of(k);
             seen := false;
             for w in u.writes {
@@ -444,30 +444,30 @@ same_value :: fn(c: ^const Checked, a: ^const Expr, b: ^const Expr) -> bool {
 
 path_eq :: fn(a: ^const Expr, b: ^const Expr) -> bool => match a.kind {
     .Local(x) => {
-        if .Local(y) := b.kind { return x is y }
+        if .Local(y) = b.kind { return x is y }
         false
     }
     .Upvar(l1, x) => {
-        if .Upvar(l2, y) := b.kind { return l1 is l2 and x is y }
+        if .Upvar(l2, y) = b.kind { return l1 is l2 and x is y }
         false
     }
     .Global(_, x) => {
-        if .Global(_, y) := b.kind { return x is y }
+        if .Global(_, y) = b.kind { return x is y }
         false
     }
     .Field(b1, x1) => {
-        if .Field(b2, x2) := b.kind { return x1 is x2 and path_eq(b1, b2) }
+        if .Field(b2, x2) = b.kind { return x1 is x2 and path_eq(b1, b2) }
         false
     }
     .Deref(x) => {
-        if .Deref(y) := b.kind { return path_eq(x, y) }
+        if .Deref(y) = b.kind { return path_eq(x, y) }
         false
     }
     .Index(b1, x1, _) => {
-        if .Index(b2, x2, _) := b.kind {
+        if .Index(b2, x2, _) = b.kind {
             if not path_eq(b1, b2) { return false }
-            if .Int(x) := x1.kind {
-                if .Int(y) := x2.kind { return bigint.eq(x, y) }
+            if .Int(x) = x1.kind {
+                if .Int(y) = x2.kind { return bigint.eq(x, y) }
             }
             return path_eq(x1, x2)
         }

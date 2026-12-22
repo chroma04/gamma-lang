@@ -15,13 +15,13 @@
 /// (not in the functions written in it, not in a type, not passed on to another generic
 /// function in another way, and not in a static assertion).
 template_params :: fn(s: ^Sema, f: u32) -> []const u32 needs Load {
-    if r? := s.template_params.get(f) { return r }
+    if r? = s.template_params.get(f) { return r }
     // None while they are worked out: a function that forwards to itself through others
     // keeps an instance per template.
     s.template_params.put(f, empty_slice(u32));
     out := list(u32);
     def := s.defs[f];
-    if def.kind is .Named and b? := def.body {
+    if def.kind is .Named and b? = def.body {
         for g in s.fns[f].generics {
             if only_templates(s, f, b, g) { out.push(g) }
         }
@@ -42,7 +42,7 @@ only_templates :: fn(s: ^Sema, f: u32, body: ^Expr, g: u32) -> bool needs Load {
 
 /// Whether `e` uses value parameter `g`.
 mentions_value :: fn(e: ^Expr, g: u32) -> bool {
-    if .ValueParam(p) := e.kind and p is g { return true }
+    if .ValueParam(p) = e.kind and p is g { return true }
     tir.any_child(e, fn(c: ^Expr) => mentions_value(c, g))
 }
 
@@ -63,14 +63,14 @@ scan_uses :: fn(u: ^TemplateUses, e: ^Expr, top: bool) needs Load {
     if u.other { return }
     s := u.s;
     match e.kind {
-        .WriteDeferred(w) => if .ValueParam(p) := w.template.kind and p is u.g {
+        .WriteDeferred(w) => if .ValueParam(p) = w.template.kind and p is u.g {
             if not top {
                 u.other = true;
                 return
             }
             u.writes += 1;
-            if .Fn(x) := w.sink { scan_uses(u, x, top) }
-            if a? := w.args { scan_uses(u, a, top) }
+            if .Fn(x) = w.sink { scan_uses(u, x, top) }
+            if a? = w.args { scan_uses(u, a, top) }
             return
         }
         .ValueParam(p) => if p is u.g and not top { u.other = true }
@@ -80,7 +80,7 @@ scan_uses :: fn(u: ^TemplateUses, e: ^Expr, top: bool) needs Load {
         .Call(.Fn(c), _) => .FnRef(c) => .Closure(c) => {
             // A call of `f` itself, or of an instance given `g` (unless it forwards `g`).
             if c is u.f { u.other = true }
-            if inst? := s.fns[c].instance {
+            if inst? = s.fns[c].instance {
                 if top and e.kind is .Call(_) and forwards(s, u.f, inst, u.sub) {
                     u.writes += 1
                 } else {
@@ -93,7 +93,7 @@ scan_uses :: fn(u: ^TemplateUses, e: ^Expr, top: bool) needs Load {
             d := s.defs[c];
             if d.nested and c not in u.seen {
                 u.seen.push(c);
-                if nb? := d.body { scan_uses(u, nb, false) }
+                if nb? = d.body { scan_uses(u, nb, false) }
             }
         }
         _ => {}
@@ -154,7 +154,7 @@ forward_call :: fn(s: ^Sema, mc: ^MonoCx, c: u32, args: []Expr) -> ?tir.ExprKind
         req := sema.MonoRequest(generic: t, instance: c, args: erased.items, span: mc.span, depth: s.mono_depth + 1);
         make_shared(s, req, tps, erased.items)
     };
-    if sites? := mc.sites {
+    if sites? = mc.sites {
         for k, h in enumerate(tps) {
             for site in shared.sites {
                 if site.param is h { sites.push((param: hidden[k].param, args: site.args)) }
@@ -225,7 +225,7 @@ share_instance :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32) -> bool 
         x.ty = s.subst(l.ty, map.items);
         locals.push(x)
     }
-    span := if b? := def.body => b.span else req.span;
+    span := if b? = def.body => b.span else req.span;
     args := list(Expr);
     for p in def.params { args.push(tir.mk(locals[p].ty, .Local(p), span)^) }
     if tables.len is not 2 * texts.len { return true }
@@ -292,7 +292,7 @@ make_shared :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32, erased: []c
     }
     mc.erased = hidden.items;
     body: ?^Expr = null;
-    if b? := def.body {
+    if b? = def.body {
         copy := tir.clone_expr(b);
         mono_expr(s, &mc, copy);
         body = copy

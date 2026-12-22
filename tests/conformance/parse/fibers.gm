@@ -29,7 +29,7 @@ handler Async for ^Scheduler needs Sys {
     exit(self, k) => {
         k.cancel();
         self.live -= 1;
-        if self.live is 0 { if j? := self.joiner { self.joiner = null; resume(j) } }
+        if self.live is 0 { if j? = self.joiner { self.joiner = null; resume(j) } }
         r := self.next();
         resume(r)
     }

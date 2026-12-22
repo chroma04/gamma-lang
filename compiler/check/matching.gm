@@ -31,8 +31,8 @@ match_expr :: fn(cx: ^FnCx, m: ^const ast.MatchExpr, value: bool, expect: ?Ty) -
         pat := cx.arm_pattern(arm.pats, sty);
         if cx.s.l.diags.error_count() > before { bad_pattern = true }
         guard: ?^Expr = null;
-        if g? := arm.guard { guard = cx.expect_bool(cx.expr(g, tys.bool_ty())) }
-        body := if .Block(b) := arm.body.kind {
+        if g? = arm.guard { guard = cx.expect_bool(cx.expr(g, tys.bool_ty())) }
+        body := if .Block(b) = arm.body.kind {
             cx.block_expected(&b, value, expect)
         } else if value {
             cx.expr(arm.body, expect)
@@ -52,7 +52,7 @@ match_expr :: fn(cx: ^FnCx, m: ^const ast.MatchExpr, value: bool, expect: ?Ty) -
     }
     ty: Ty = tys.unit();
     if value {
-        if t? := expect {
+        if t? = expect {
             ty = t
         } else {
             branches := list(Ty);
@@ -86,9 +86,9 @@ check_arms :: fn(cx: ^FnCx, ty: Ty, arms: []const tir.Arm) -> MatchReport needs 
 }
 
 report_match :: fn(cx: ^FnCx, report: MatchReport, span: source.Span, arms: []const source.Span) needs Alloc {
-    if missing? := report.missing {
+    if missing? = report.missing {
         d := diag.error(span, str.format("this `match` is not exhaustive: `{}` is not covered", missing));
-        if at? := report.present_only {
+        if at? = report.present_only {
             d.add_label(at, "this matches only a present value");
             d.add_note("`x?` matches only a present value (§9.3); add an arm for `null`, or bind the optional as it is with a bare name (`.V(x)`)")
         }
@@ -174,7 +174,7 @@ remap_binds :: fn(p: ^Pat, map: []const LocalMap) {
     }
 }
 
-/// `pattern := value` in a condition (§8.2): refutable; binds names for the rest.
+/// `pattern = value` in a condition (§8.2): refutable; binds names for the rest.
 binding_cond :: fn(cx: ^FnCx, pat: ^const ast.Pattern, value: ^const ast.Expr) -> tir.CondPart needs Load {
     v := cx.expr(value, null);
     vty := cx.infer.resolve(cx.s, v.ty);
@@ -182,19 +182,7 @@ binding_cond :: fn(cx: ^FnCx, pat: ^const ast.Pattern, value: ^const ast.Expr) -
     errors := cx.s.l.diags.error_count();
     p := cx.pattern(pat, vty, .Refutable, &binds);
     if not cx.s.tys.is_error(vty) and cx.s.l.diags.error_count() is errors and irrefutable(cx.s, p) {
-        optional := cx.s.tys.kind(vty) in (.Optional(_), .Result(_));
-        if optional and pat.kind is .Bind(_) {
-            // A bare name binds the optional or result itself (§8.2).
-            sigil := if cx.s.tys.kind(vty) is .Optional(_) => "?" else "!";
-            d := diag.error(pat.span, str.format("this condition always succeeds: a bare name matches the whole value; `x{}` matches a {} value", sigil, if sigil is "?" => "present" else "successful"));
-            d.add_fix(str.format("write `{}`", sigil), source.Span(file: pat.span.file, lo: pat.span.hi, hi: pat.span.hi), sigil);
-            cx.s.emit(d)
-        } else if optional and pat.kind is .Wildcard {
-            // `_` matches the whole optional or result, absent or not (§9.3).
-            cx.error(pat.span, "this condition always succeeds: `_` matches a missing value too; bind a name (`v := …`) or test `… is not null`")
-        } else {
-            cx.error(pat.span, "this condition always succeeds; use a plain binding instead")
-        }
+        cx.error(pat.span, "this condition always succeeds; use a plain binding instead")
     }
     cx.declare_binds(&binds);
     .Match(p, v)
@@ -205,7 +193,7 @@ binding_cond :: fn(cx: ^FnCx, pat: ^const ast.Pattern, value: ^const ast.Expr) -
 is_pattern_operand :: fn(cx: ^FnCx, rhs: ^const ast.Expr, lhs_ty: Ty) -> ?ast.Pattern needs Load {
     pat := expr_to_pattern(rhs) or return null;
     // `T.V(…)` is a variant pattern only if `T` names a type; `x.method(…)` is a value.
-    if .Path(pp) := pat.kind and .Field(base, _) := pp.path.kind and cx.type_of_name(base) is null { return null }
+    if .Path(pp) = pat.kind and .Field(base, _) = pp.path.kind and cx.type_of_name(base) is null { return null }
     // `x is null` tests for absence, which needs no equality on the payload (§7.6).
     if cx.s.tys.kind(cx.infer.resolve(cx.s, lhs_ty)) is .Optional(_) and pat.kind is .Null { return pat }
     if contains_wildcard(&pat) or cx.omits_payload(&pat, lhs_ty) or cx.binds_unknown_name(&pat) { return pat }
@@ -237,9 +225,9 @@ binds_unknown_name :: fn(cx: ^FnCx, p: ^const ast.Pattern) -> bool needs Load =>
 omits_payload :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty) -> bool needs Load {
     tys := &cx.s.tys;
     ty := cx.infer.resolve(cx.s, ty0);
-    if .Err(inner) := p.kind {
+    if .Err(inner) = p.kind {
         t := ty;
-        while .Optional(i) := tys.kind(t) { t = i }
+        while .Optional(i) = tys.kind(t) { t = i }
         .Result(err, _) = tys.kind(t) else return false;
         return cx.omits_payload(inner, err)
     }
@@ -358,7 +346,7 @@ expr_to_pattern :: fn(e: ^const ast.Expr) -> ?ast.Pattern needs Alloc {
 
 /// Like `expr_to_pattern`, but a bare name inside a pattern is a binding.
 nested_pattern :: fn(e: ^const ast.Expr) -> ?ast.Pattern needs Alloc {
-    if .Ident(n) := e.kind { return ast.Pattern(id: e.id, kind: .Bind(n), span: e.span) }
+    if .Ident(n) = e.kind { return ast.Pattern(id: e.id, kind: .Bind(n), span: e.span) }
     expr_to_pattern(e)
 }
 

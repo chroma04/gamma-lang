@@ -146,7 +146,7 @@ main :: fn() needs Out + In + Alloc + Sys {
     start := str.find(data, ">THREE") or return;
     eol := str.find(data[start..], "\n") or return;
     body := data[start + eol + 1..];
-    if end? := str.find(body, ">") { body = body[..end] }
+    if end? = str.find(body, ">") { body = body[..end] }
 
     // Strip newlines and encode bases to 0..3 in place.
     n: usize = 0;

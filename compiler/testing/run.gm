@@ -64,7 +64,7 @@ pub run :: fn(s: ^sema.Sema, input: string, opts: driver.Options) -> u8 needs Al
         if selected(c, opts.filter) { chosen.push(i) }
     }
     // A process started by `run_interp_tests` runs one of them.
-    if j? := opts.run_test {
+    if j? = opts.run_test {
         if j >= chosen.len {
             eprint("gamma: `--run-test={}`: there are only {} tests\n", j, chosen.len);
             return 2
@@ -113,7 +113,7 @@ run_native :: fn(s: ^sema.Sema, opts: driver.Options, cases: []const sema.TestCa
         return !1
     };
     defer _ = fs.remove_all(dir);
-    if c? := cover {
+    if c? = cover {
         // Every body the executable needs is produced first, so that all are instrumented.
         roots := list(u32);
         roots.extend(entries.items);
@@ -127,7 +127,7 @@ run_native :: fn(s: ^sema.Sema, opts: driver.Options, cases: []const sema.TestCa
     // Each test writes its counters to a file of its own.
     cover_dir: ?string = if cover is not null => dir else null;
     run_all(cmd, .Native, null, null, cases, chosen, jobs, opts.timeout, cover_dir, report);
-    if c? := cover {
+    if c? = cover {
         for j in 0..chosen.len {
             text := fs.read_all(cover_file(dir, j)) or continue;
             add_counts(&c.counts, string(text))
@@ -217,10 +217,10 @@ Fallback :: struct {
 /// `forked` if one was started for it, else with `cmd`, which `selector` tells which test to
 /// run.
 launch :: fn(cmd: []const string, selector: Selector, fallback: ?^const Fallback, forked: ?Forked, j: usize, timeout: ?f64, cover_dir: ?string) -> Finished needs Alloc + Clock + Proc + Sys {
-    if fb? := fallback {
-        if k? := fb.at[j] { return run_exe(fb.cmd, .Native, k, timeout, cover_dir) }
+    if fb? = fallback {
+        if k? = fb.at[j] { return run_exe(fb.cmd, .Native, k, timeout, cover_dir) }
     }
-    if f? := forked {
+    if f? = forked {
         if f.handle > 0 { return collect(process.Child(handle: f.handle), "a copy of gamma", f.started, timeout) }
     }
     run_exe(cmd, selector, j, timeout, cover_dir)
@@ -302,7 +302,7 @@ run_all :: fn(cmd: []const string, selector: Selector, fallback: ?^const Fallbac
     if threads.len is 0 {
         for j in 0..n {
             forked: ?Forked = null;
-            if x? := ip {
+            if x? = ip {
                 if not natively(fallback, j) { forked = fork_test(x, j) }
             }
             report.record(cases[chosen[j]], launch(cmd, selector, fallback, forked, j, timeout, cover_dir))
@@ -312,8 +312,8 @@ run_all :: fn(cmd: []const string, selector: Selector, fallback: ?^const Fallbac
     for j in 0..n {
         thread.lock(&pool.lock);
         while pool.results[j] is null {
-            if k? := pool.fork_ask {
-                if x? := ip {
+            if k? = pool.fork_ask {
+                if x? = ip {
                     // The copy is made without the lock, which it would otherwise inherit.
                     pool.fork_ask = null;
                     thread.unlock(&pool.lock);

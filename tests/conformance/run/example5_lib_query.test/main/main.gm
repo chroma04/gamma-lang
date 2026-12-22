@@ -133,7 +133,7 @@ main :: fn() needs Out + Alloc {
     ix := db.table.index(K: u32, &staff, emp_id);
     defer ix.release();
     for id in [_]u32(7, 3, 42) {
-        if i? := ix.find(id) {
+        if i? = ix.find(id) {
             print("id {} is row {}: {}\n", id, i, staff.row(i)?.name)
         } else {
             print("id {} not found\n", id)

@@ -52,12 +52,12 @@ pub Prog :: struct {
 
 pub prog :: fn(s: ^Sema) -> Prog needs Load {
     a := Ambient();
-    if prelude? := s.l.prelude {
+    if prelude? = s.l.prelude {
         names := [4]string("Out", "Err", "Env", "Sys");
         ids: [4]?u32 = [4]?u32(null, null, null, null);
         for i, name in enumerate(names) {
             d := s.l.lookup(prelude, name) or continue;
-            if .Effect(e) := s.resolve_decl(d) { ids[i] = e }
+            if .Effect(e) = s.resolve_decl(d) { ids[i] = e }
         }
         a = Ambient(out: ids[0], err: ids[1], env: ids[2], sys: ids[3])
     }
@@ -68,7 +68,7 @@ pub prog :: fn(s: ^Sema) -> Prog needs Load {
 pub func :: fn(p: ^Prog, f: u32) -> ^const Func needs Alloc {
     i := usize(f);
     while p.funcs.len <= i { p.funcs.push(null) }
-    if x? := p.funcs[i] { return x }
+    if x? = p.funcs[i] { return x }
     s := p.s;
     sig := &s.fns[i];
     def := s.def_of(f);
@@ -83,7 +83,7 @@ pub func :: fn(p: ^Prog, f: u32) -> ^const Func needs Alloc {
     };
     // An instance of a generic function has its template's hints.
     hint_fn := f;
-    if inst? := sig.instance { hint_fn = inst.template }
+    if inst? = sig.instance { hint_fn = inst.template }
     hints := Hints();
     for x in s.fn_hints {
         if x.fn_id is hint_fn {
@@ -141,17 +141,17 @@ pub backtrace_name :: fn(p: ^Prog, f: u32) -> ?string needs Alloc {
     if def.name is "<entry>" { return null }
     name := def.name;
     parent: ?string = null;
-    if x? := def.parent { parent = p.backtrace_name(x) }
+    if x? = def.parent { parent = p.backtrace_name(x) }
     lit := name.len > 0 and name[0] is '<';
     match def.kind {
         .Clause => {
-            if pn? := parent {
+            if pn? = parent {
                 if lit { return str.format("{} in {}", name, pn) }
                 return str.format("`{}` clause in {}", name, pn)
             }
             return str.format("`{}` clause", name)
         }
-        .Literal => if pn? := parent and lit { return str.format("{} in {}", name, pn) }
+        .Literal => if pn? = parent and lit { return str.format("{} in {}", name, pn) }
         _ => {}
     }
     name

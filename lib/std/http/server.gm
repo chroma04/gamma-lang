@@ -167,7 +167,7 @@ pub handle_connection :: fn(s: net.Socket, handle: Handler, limits: Limits = Lim
         _ = send_error(s, if e is .TooLarge => 413 else if e is .Unsupported(_) => 501 else 400);
         return !e
     };
-    if expect? := headers.find("Expect") {
+    if expect? = headers.find("Expect") {
         if str.eq_ignore_case(expect, "100-continue") and how is not .None {
             net.send_all(s, "HTTP/1.1 100 Continue\r\n\r\n") or e => return !.Io(e)
         }

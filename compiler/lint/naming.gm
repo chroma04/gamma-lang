@@ -16,7 +16,7 @@ top_level_name :: fn(w: ^Walk, name: ast.Ident, b: ^const ast.Binding) needs All
     }
     // The members of a `#c_union` mirror a C union's (§5.11.1).
     c_union := false;
-    if .Attributed(attrs, _) := b.init.kind {
+    if .Attributed(attrs, _) = b.init.kind {
         for a in attrs {
             if a.name.name is "c_union" { c_union = true }
         }
@@ -61,7 +61,7 @@ variants :: fn(w: ^Walk, members: []const ast.UnionMember) needs Alloc {
 check_name :: fn(w: ^Walk, name: ast.Ident, case: Case, what: string) needs Alloc {
     s := name.name;
     // `T.f`: the type's name is checked where the type is declared.
-    if dot? := s.index_of('.') { s = s[dot + 1..] }
+    if dot? = s.index_of('.') { s = s[dot + 1..] }
     while s.len > 0 and s[0] is '_' { s = s[1..] }
     if s.len is 0 or case.accepts(s) { return }
     want := match case {

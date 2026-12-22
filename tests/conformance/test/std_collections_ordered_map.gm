@@ -39,7 +39,7 @@ test "put, get, replace and remove" {
     expect(m.remove(9) is null);
     expect_eq(m.len(), 2);
     expect(not m.contains(9));
-    if p? := m.get_ptr(1) { p^ = "uno" }
+    if p? = m.get_ptr(1) { p^ = "uno" }
     expect(m.get(1) is "uno");
     expect(m.get_ptr(77) is null);
     r := m.remove_entry(1) or return;

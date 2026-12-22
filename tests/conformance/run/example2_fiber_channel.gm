@@ -100,7 +100,7 @@ consumer :: fn(a: ^Args) -> never needs Sched + Out {
     defer print("  consumer {} done\n", a.id);
     sum: u32 = 0;
     n: u32 = 0;
-    while v? := recv(a.c) {
+    while v? = recv(a.c) {
         n += 1;
         sum += v;
         print("  consumer {} got {}\n", a.id, v);

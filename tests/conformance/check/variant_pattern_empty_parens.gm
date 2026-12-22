@@ -8,7 +8,7 @@ f :: fn(e: E) {
         .B => {}
         .C(_) => {}
     }
-    if .A() := e {} //~ ERROR single payload
+    if .A() = e {} //~ ERROR single payload
 }
 
 main :: fn() {}

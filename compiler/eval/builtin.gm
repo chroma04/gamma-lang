@@ -38,11 +38,11 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
         }
         .Trunc => .Round => .Floor => .Ceil => match x {
             .Int(bits) => {
-                if .Float(_) := tys.kind(e.ty) { return .Float(try m.round_float(m.big_float(m.big_of(bits, at)), e.ty)) }
+                if .Float(_) = tys.kind(e.ty) { return .Float(try m.round_float(m.big_float(m.big_of(bits, at)), e.ty)) }
                 .Int(m.wrap(bits, e.ty))
             }
             .Float(f) => {
-                if .Float(_) := tys.kind(e.ty) { return .Float(try m.round_float(f, e.ty)) }
+                if .Float(_) = tys.kind(e.ty) { return .Float(try m.round_float(f, e.ty)) }
                 i := m.float_to_int(f, e.ty, op) or return !m.trap(span, "float to integer conversion out of range");
                 .Int(m.wrap(bigint.bits128(i), e.ty))
             }
@@ -83,7 +83,7 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
                 .Int(bits) => { v = m.big_of(bits, at) }
                 .Float(f) => {
                     if f is not f { return .Int(0) }
-                    if q? := float_exact(f) {
+                    if q? = float_exact(f) {
                         v = q.num.div_floor(q.den);
                         if q.is_negative() and not q.is_integer() { v = v.add(bigint.one()) }
                     } else {
@@ -203,11 +203,11 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             if i < 0 or i >= i128(n) { return .Null }
             k := i.wrap(u64);
             if op is .GetPtr {
-                if pl? := start { return .Some(new(Value.Ptr(offset(pl, k)))) }
+                if pl? = start { return .Some(new(Value.Ptr(offset(pl, k)))) }
                 pl := try m.place(&args[0]);
                 return .Some(new(Value.Ptr(Place(cell: pl.cell, path: append(pl.path, k)))))
             }
-            v := if pl? := start { m.load(offset(pl, k)) } else {
+            v := if pl? = start { m.load(offset(pl, k)) } else {
                 .Agg(a) = x else return !m.unsupported(span, "this builtin");
                 a.elems[k.wrap(usize)]
             };
@@ -229,7 +229,7 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
         // in the compiler's memory and the element's position, which keeps differences
         // and alignment of pointers into one object right.
         .Addr => {
-            pv := if .Some(inner) := x => inner^ else x;
+            pv := if .Some(inner) = x => inner^ else x;
             .Ptr(pl) = pv else return .Int(0);
             elem: u64 = 1;
             match tys.kind(at) {

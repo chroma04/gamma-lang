@@ -13,7 +13,7 @@
 //!
 //! dot :: fn(a, b: ^gen.Generator(u32)) -> u32 needs gen.Pull(u32) {
 //!     total: u32 = 0;
-//!     while x? := a.next() {               // null once the iterator has returned
+//!     while x? = a.next() {               // null once the iterator has returned
 //!         y := b.next() or break;
 //!         total += x * y
 //!     }
@@ -86,7 +86,7 @@
 //!     d := gen.driver(u32, Out);
 //!     defer d.close();
 //!     with &d on stack {
-//!         while x? := g.next() {
+//!         while x? = g.next() {
 //!             if x > min { return x }     // cancels the generators still suspended
 //!         }
 //!         gen.Pull.finish()
@@ -178,7 +178,7 @@ pub driver :: fn(T: type, E: effects) -> Driver(T, E) => Driver(T, E)(consumer: 
 /// Marks the generators of the scope whose producers have not returned as closed: using one
 /// later traps. Call it after the `with` that installed `d` (`pull` does).
 pub close :: fn(T: type, E: effects, d: ^Driver(T, E)) {
-    while g? := d.head {
+    while g? = d.head {
         unlink(d, g);
         g.state = .Closed;
         g.owner = null
@@ -203,18 +203,18 @@ link :: fn(T: type, E: effects, d: ^Driver(T, E), g: ^Generator(T, E)) {
     g.owner = d;
     g.prev = null;
     g.succ = d.head;
-    if h? := d.head { h.prev = g }
+    if h? = d.head { h.prev = g }
     d.head = g
 }
 
 // Takes `g` out of the scope's list.
 unlink :: fn(T: type, E: effects, d: ^Driver(T, E), g: ^Generator(T, E)) {
-    if p? := g.prev {
+    if p? = g.prev {
         p.succ = g.succ
     } else {
         d.head = g.succ
     }
-    if s? := g.succ { s.prev = g.prev }
+    if s? = g.succ { s.prev = g.prev }
     g.prev = null;
     g.succ = null
 }
@@ -231,7 +231,7 @@ handler(T: type, E: effects) Pull(T, E) for ^Driver(T, E) needs E {
             .Closed => trap("a generator is used after the pull scope that started it has ended"),
             _ => {}
         }
-        if o? := g.owner {
+        if o? = g.owner {
             if not (o is self) { trap("a generator is used in a different pull scope than the one that started it") }
         }
         match g.state {
@@ -264,7 +264,7 @@ handler(T: type, E: effects) Pull(T, E) for ^Driver(T, E) needs E {
         resume(c, null)
     }
     finish(self, k) => {
-        while g? := self.head {
+        while g? = self.head {
             unlink(self, g);
             suspended := g.state;
             g.state = .Closed;

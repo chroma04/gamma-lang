@@ -64,7 +64,7 @@ handler Alloc for ^Arena needs Alloc {
 #invalidates(a)
 pub deinit :: fn(a: ^Arena) {
     when @target.mode is .Safe {
-        while c? := a.chunk {
+        while c? = a.chunk {
             b := c.cast(^Block);
             prev := b.prev;
             a.parent.vt.free(a.parent.data, b.data, b.size, b.align);
@@ -72,7 +72,7 @@ pub deinit :: fn(a: ^Arena) {
             a.chunk = prev
         }
     } else {
-        while c? := a.chunk {
+        while c? = a.chunk {
             h := c.cast(^Chunk);
             prev := h.prev;
             a.parent.vt.free(a.parent.data, c, h.size, 16);
@@ -96,7 +96,7 @@ pub reset :: fn(a: ^Arena) {
     } else {
         c := a.chunk or return;
         h := c.cast(^Chunk);
-        while p? := h.prev {
+        while p? = h.prev {
             older := p.cast(^Chunk);
             h.prev = older.prev;
             a.parent.vt.free(a.parent.data, p, older.size, 16)
@@ -118,7 +118,7 @@ arena_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
 /// An allocation from the current chunk, or from a new one.
 #inline
 chunk_alloc :: fn(a: ^Arena, size, align: usize) -> ?[^]u8 {
-    if c? := a.chunk {
+    if c? = a.chunk {
         // The fast path, in wrapping arithmetic: an address and an offset within a chunk
         // do not overflow, and the comparisons reject what would not fit. Chunks are
         // 16-byte aligned, so alignments up to 16 need only round `a.used`.

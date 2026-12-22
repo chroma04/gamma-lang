@@ -9,7 +9,7 @@
 /// The LIR of function `f`, from the lowering context kept on the generator.
 lir_of :: fn(g: ^Gen, f: u32) -> lir.Func needs sema.Load {
     // The frame's layout and the body ask for the same function in turn.
-    if last? := g.lir_last and last.f is f { return last.func }
+    if last? = g.lir_last and last.f is f { return last.func }
     if g.lir_cx is null { g.lir_cx = new(lir.context(g.prog.s)) }
     cx := g.lir_cx or @unreachable();
     func := cx.lower(f);
@@ -23,7 +23,7 @@ has_nested :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
     if g.lir_parents.len is 0 {
         for _ in 0..g.prog.s.defs.len { g.lir_parents.push(false) }
         for d in g.prog.s.defs {
-            if p? := d.parent and usize(p) < g.lir_parents.len { g.lir_parents[p] = true }
+            if p? = d.parent and usize(p) < g.lir_parents.len { g.lir_parents[p] = true }
         }
     }
     usize(f) < g.lir_parents.len and g.lir_parents[f]
@@ -38,7 +38,7 @@ lir_check :: fn(g: ^Gen, def: ^const Func, func: ^const lir.Func) -> Unsup!() ne
 
 lir_list_unsupported :: fn(g: ^Gen, func: ^const lir.Func, insts: []const lir.Inst) -> ?string needs sema.Load {
     for i in insts {
-        if why? := lir_inst_unsupported(g, func, &i) { return why }
+        if why? = lir_inst_unsupported(g, func, &i) { return why }
     }
     null
 }
@@ -48,7 +48,7 @@ lir_inst_unsupported :: fn(g: ^Gen, func: ^const lir.Func, i: ^const lir.Inst) -
     lir.for_each_value(&i.op, fn(v: lir.Value) {
         if bad is null { bad = lir_value_unsupported(g, v) }
     });
-    if why? := bad { return why }
+    if why? = bad { return why }
     match i.op {
         .Move(_) => .Load(_) => .AddrOf(_) => .Store(_) => .Str(_) => .Return(_) => .Br(_) => .BrIf(_) => .NoArm => .Unreachable => .Trap(_) => .Assert(_) => null,
         .Un(_) => .Eq(_) => null,
@@ -96,7 +96,7 @@ fold_const_args :: fn(fg: ^FnGen, func: ^const lir.Func) -> []?string needs sema
     defs := make_fill(T: ?^const lir.Inst, func.temps.len, null);
     calls := list(^const lir.Inst);
     visit_insts(func.body, fn(i: ^const lir.Inst) {
-        if d? := lir.dst_of(&i.op) { defs[d] = i }
+        if d? = lir.dst_of(&i.op) { defs[d] = i }
         if i.op is .Call(_, .Fn(_), _) { calls.push(i) }
     });
     uses := temp_uses(func);
@@ -122,10 +122,10 @@ temp_uses :: fn(func: ^const lir.Func) -> []u32 needs Alloc {
     uses := make_fill(func.temps.len, u32(0));
     visit_insts(func.body, fn(i: ^const lir.Inst) {
         lir.for_each_value(&i.op, fn(v: lir.Value) {
-            if .Temp(t) := v { uses[t] += 1 }
+            if .Temp(t) = v { uses[t] += 1 }
         });
         lir.for_each_place(&i.op, fn(p: ^const lir.Place) {
-            if .Deref(t) := p.base { uses[t] += 1 }
+            if .Deref(t) = p.base { uses[t] += 1 }
         })
     });
     uses
@@ -138,10 +138,10 @@ reads_outer_temp :: fn(body: []const lir.Inst) -> bool needs Alloc {
     outer := false;
     visit_insts(body, fn(i: ^const lir.Inst) {
         lir.for_each_value(&i.op, fn(v: lir.Value) {
-            if .Temp(t) := v and written.get(t) is null { outer = true }
+            if .Temp(t) = v and written.get(t) is null { outer = true }
         });
         lir.for_each_place(&i.op, fn(p: ^const lir.Place) {
-            if .Deref(t) := p.base and written.get(t) is null { outer = true }
+            if .Deref(t) = p.base and written.get(t) is null { outer = true }
         })
     });
     outer
@@ -149,7 +149,7 @@ reads_outer_temp :: fn(body: []const lir.Inst) -> bool needs Alloc {
 
 collect_dsts :: fn(body: []const lir.Inst, out: ^hash_map.HashMap(u32, bool)) needs Alloc {
     visit_insts(body, fn(i: ^const lir.Inst) {
-        if d? := lir.dst_of(&i.op) { out.put(d, true) }
+        if d? = lir.dst_of(&i.op) { out.put(d, true) }
     })
 }
 
@@ -377,7 +377,7 @@ lc_flush :: fn(c: ^LirC) needs sema.Load => c.lc_flush_except(null)
 /// Computes every temporary not computed yet but `keep`, which stays as it is.
 lc_flush_except :: fn(c: ^LirC, keep: ?u32) needs sema.Load {
     ks := list(u32);
-    if k? := keep { ks.push(k) }
+    if k? = keep { ks.push(k) }
     c.lc_flush_keeping(ks.items)
 }
 
@@ -395,9 +395,9 @@ lc_flush_keeping :: fn(c: ^LirC, keep: []const u32) needs sema.Load {
 /// The value `v` as an argument of a call or write that reads it before anything is written:
 /// a large value not loaded yet is read in place, through an lvalue at its address.
 lc_arg :: fn(c: ^LirC, v: lir.Value) -> string needs sema.Load {
-    if .Temp(t) := v {
-        if x? := c.lazy[t] {
-            if .Load(a, ty) := x { return str.format("(*({} *){})", c.fg.g.ty.cty(ty), a) }
+    if .Temp(t) = v {
+        if x? = c.lazy[t] {
+            if .Load(a, ty) = x { return str.format("(*({} *){})", c.fg.g.ty.cty(ty), a) }
         }
     }
     c.lc_val(v)
@@ -414,9 +414,9 @@ reads_only :: fn(op: ^const lir.Op) -> bool => match op^ {
 
 /// The address the value `v` is at: in place if it is a load not computed yet.
 lc_addr_of :: fn(c: ^LirC, v: lir.Value) -> string needs sema.Load {
-    if .Temp(t) := v {
-        if x? := c.lazy[t] {
-            if .Load(a, _) := x { return a }
+    if .Temp(t) = v {
+        if x? = c.lazy[t] {
+            if .Load(a, _) = x { return a }
         }
     }
     c.fg.addr_of(lir.value_type(c.f, v), c.lc_val(v))
@@ -487,8 +487,8 @@ lc_builtin :: fn(c: ^LirC, span: source.Span, t: Ty, op: tir.Builtin, args: []co
     tys := list(Ty);
     lanes := list(u64);
     for k, a in enumerate(args) {
-        if .Shuffle(nv) := op and k >= usize(nv) {
-            lanes.push(if .Word(_, bits) := a => bits else 0);
+        if .Shuffle(nv) = op and k >= usize(nv) {
+            lanes.push(if .Word(_, bits) = a => bits else 0);
             continue
         }
         vals.push(c.lc_val(a));
@@ -558,7 +558,7 @@ lc_builtin :: fn(c: ^LirC, span: source.Span, t: Ty, op: tir.Builtin, args: []co
 }
 
 /// The local at the base of place `p` (which is in a local).
-local_of :: fn(p: ^const lir.Place) -> u32 => if .Local(l) := p.base => l else 0
+local_of :: fn(p: ^const lir.Place) -> u32 => if .Local(l) = p.base => l else 0
 
 /// The address (`uint8_t *`) of place `p`.
 lc_addr :: fn(c: ^LirC, p: ^const lir.Place, span: source.Span) -> Unsup!string needs sema.Load {
@@ -588,7 +588,7 @@ lc_inst :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             .Store(_, .Temp(t)) => .Return(.Temp(t)) => keep.push(t),
             // Large arguments are read in place (`lc_arg`).
             .Call(_, _, args) => .Write(_, _, _, args, _) => for a in args {
-                if .Temp(t) := a and c.uses[t] is 1 { keep.push(t) }
+                if .Temp(t) = a and c.uses[t] is 1 { keep.push(t) }
             }
             _ => {}
         }
@@ -599,7 +599,7 @@ lc_inst :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
     for k in keep {
         if c.uses[k] <= 1 and c.lazy[k] is not null {
             c.lazy[k] = null;
-            if at? := c.pending.items.index_of(k) { _ = c.pending.remove(at) }
+            if at? = c.pending.items.index_of(k) { _ = c.pending.remove(at) }
         }
     }
     try r
@@ -608,8 +608,8 @@ lc_inst :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
 lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
     fg := c.fg;
     span := i.span;
-    if d? := lir.dst_of(&i.op) {
-        if lv? := c.folded[d] {
+    if d? = lir.dst_of(&i.op) {
+        if lv? = c.folded[d] {
             c.temps[d] = lv;
             return
         }
@@ -619,7 +619,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
         .Load(d, p) => {
             t := c.f.temps[d];
             lv := c.lc_whole_local(&p);
-            if x? := lv and c.lc_local_ty(local_of(&p)) is t and not fg.g.ty.by_ref(t) {
+            if x? = lv and c.lc_local_ty(local_of(&p)) is t and not fg.g.ty.by_ref(t) {
                 c.lc_set(d, x)
             } else {
                 a := try c.lc_addr(&p, span);
@@ -637,7 +637,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             fg.linef("memset({}, 0xAA, {});", a, fg.g.ty.size(t))
         }
         .Store(p, v) => {
-            if .Temp(t) := v and c.lazy[t] is not null and c.lc_lazy_variant(v) is null {
+            if .Temp(t) = v and c.lazy[t] is not null and c.lc_lazy_variant(v) is null {
                 // A large value copied from one place to another.
                 from := c.lc_addr_of(v);
                 a := try c.lc_addr(&p, span);
@@ -645,7 +645,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                 return
             }
             x := c.lc_val(v);
-            if lv? := c.lc_whole_local(&p) {
+            if lv? = c.lc_whole_local(&p) {
                 fg.linef("{} = {};", lv, x)
             } else {
                 a := try c.lc_addr(&p, span);
@@ -678,7 +678,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                 c.lc_set(d, str.format("(uint8_t){}", cmp))
             } else if op in (.Lt, .Le, .Gt, .Ge) {
                 c.lc_set(d, str.format("({} {} {})", x, tir.binop_symbol(op), y))
-            } else if .Float(_) := fg.g.ty.repr(lt) {
+            } else if .Float(_) = fg.g.ty.repr(lt) {
                 c.lc_set(d, str.format("({} {} {})", x, tir.binop_symbol(op), y))
             } else {
                 c.temps[d] = try fg.int_binary(span, t, op, lt, x, y)
@@ -698,13 +698,13 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                 var = c.lc_lazy_variant(a);
                 other = b
             }
-            if v? := var {
+            if v? = var {
                 .Union(tag, variants) = fg.adt_def(t).kind else @unreachable();
                 at := c.lc_addr_of(other);
                 offs := fg.g.ty.offsets(t);
                 tv := fg.load(tag, str.format("({} + {})", at, offs[0]));
                 cond: string = str.format("({} == {})", tv, fg.int_lit(tag, variants[v.variant].tag));
-                if p? := v.payload {
+                if p? = v.payload {
                     // The payload is compared only when the tags agree.
                     pt := variants[v.variant].payload or @unreachable();
                     r := fg.tmp(fg.g.ty.bool_ty(), str.format("(uint8_t){}", cond));
@@ -725,7 +725,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
         .Call(d, callee, args) => {
             // The callee is computed before the arguments (§7.1).
             cv: ?string = null;
-            if .Value(v) := callee { cv = c.lc_val(v) }
+            if .Value(v) = callee { cv = c.lc_val(v) }
             vals := list(string);
             tys := list(Ty);
             for a in args {
@@ -733,16 +733,16 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                 tys.push(lir.value_type(c.f, a))
             }
             rt := fg.g.ty.unit_ty();
-            if x? := d { rt = c.f.temps[x] }
+            if x? = d { rt = c.f.temps[x] }
             fg.call_site(span);
             r := match callee {
                 .Fn(f) => {
                     if d is null { rt = fg.g.prog.func(f).ret }
-                    if sc? := c.spec_call and sc.call is i {
+                    if sc? = c.spec_call and sc.call is i {
                         c.spec_call = null;
                         fg.spec_next = sc.spec
-                    } else if wh? := c.with_handler and not fg.outlined {
-                        if s? := fg.specialization(wh.id, wh.is_decl, f, wh.outer) { fg.spec_next = s }
+                    } else if wh? = c.with_handler and not fg.outlined {
+                        if s? = fg.specialization(wh.id, wh.is_decl, f, wh.outer) { fg.spec_next = s }
                     }
                     fg.call_dest = fg.dest_call_lir;
                     x := try fg.call_fn(rt, f, vals.items);
@@ -771,7 +771,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                     try fg.perform(span, &eff, op, vals.items, tys.items, rt)
                 }
             };
-            if x? := d { c.temps[x] = r }
+            if x? = d { c.temps[x] = r }
         }
         .Coerce(d, kind, v) => {
             x := c.lc_val(v);
@@ -783,9 +783,9 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
         }
         .Builtin(d, op, args) => {
             t := fg.g.ty.unit_ty();
-            if x? := d { t = c.f.temps[x] }
+            if x? = d { t = c.f.temps[x] }
             r := try c.lc_builtin(span, t, op, args);
-            if x? := d { c.temps[x] = r }
+            if x? = d { c.temps[x] = r }
         }
         .Aggregate(d, items) => {
             t := c.f.temps[d];
@@ -802,7 +802,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             } else {
                 offs: []const u64 = empty_slice(u64);
                 esz: u64 = 0;
-                if .Array(_, elem, _) := fg.g.ty.kind(t) { esz = fg.g.ty.size(elem) } else { offs = fg.g.ty.offsets(t) }
+                if .Array(_, elem, _) = fg.g.ty.kind(t) { esz = fg.g.ty.size(elem) } else { offs = fg.g.ty.offsets(t) }
                 parts := list(BlobPart);
                 vals := list(string);
                 for k, x in enumerate(items) {
@@ -845,7 +845,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
         }
         .Variant(d, variant, payload) => {
             p: ?string = null;
-            if x? := payload { p = c.lc_val(x) }
+            if x? = payload { p = c.lc_val(x) }
             if c.build_dest is not null {
                 t := c.f.temps[d];
                 c.temps[d] = c.lc_build(fn() -> string needs sema.Load => fg.make_variant(t, usize(variant), p));
@@ -857,7 +857,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
         .Wrap(d, kind, v) => {
             t := c.f.temps[d];
             x: ?string = null;
-            if y? := v { x = c.lc_val(y) }
+            if y? = v { x = c.lc_val(y) }
             c.temps[d] = c.lc_build(fn() -> string needs sema.Load => match kind {
                 .None => fg.make_none(t),
                 .Some => fg.make_some(t, x?),
@@ -897,7 +897,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                 tys.push(t);
                 vals.push(fg.addr_of(t, c.lc_arg(a)))
             }
-            if x? := table {
+            if x? = table {
                 _ = try fg.write_table_values(span, to, c.lc_val(x), tys.items, vals.items)
             } else {
                 _ = try fg.write_values(span, to, pieces, specs, tys.items, vals.items)
@@ -937,7 +937,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                     bi := fg.bound(lir.value_type(c.f, x), c.lc_val(x));
                     fg.index_check(true, bi, c.lc_val(n), loc)
                 }
-                .Range(lo, hi, len, inclusive) => if n? := len {
+                .Range(lo, hi, len, inclusive) => if n? = len {
                     // As `slice_expr`: an inclusive bound of `UINTPTR_MAX` stays past every length.
                     l := fg.tmp(fg.g.ty.usize_ty(), fg.bound(lir.value_type(c.f, lo), c.lc_val(lo)));
                     h := fg.tmp(fg.g.ty.usize_ty(), fg.bound(lir.value_type(c.f, hi), c.lc_val(hi)));
@@ -1014,12 +1014,12 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             fg.line("{");
             fg.indent += 1;
             hid := single_handler(install);
-            allow_spec := if h? := hid => not h.is_decl or not fg.g.opts.debug else false;
+            allow_spec := if h? = hid => not h.is_decl or not fg.g.opts.debug else false;
             nested: ?u32 = null;
-            if h? := hid and allow_spec and lit_install(install) {
+            if h? = hid and allow_spec and lit_install(install) {
                 nested = fg.nested_spec_of(h.id, h.is_decl, false);
                 if nested is null and not fg.outlined and not fg.g.opts.debug {
-                    if wh? := c.with_handler {
+                    if wh? = c.with_handler {
                         prog := fg.g.prog;
                         heff := spec_effect(prog, h.id, h.is_decl);
                         clauses := spec_clauses(prog, h.id, h.is_decl);
@@ -1031,7 +1031,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                             outer_eff := spec_effect(prog, wh.id, wh.is_decl);
                             used := false;
                             for cl in clauses {
-                                if b? := prog.func(cl).body and uses_effect(prog, b, &outer_eff) { used = true }
+                                if b? = prog.func(cl).body and uses_effect(prog, b, &outer_eff) { used = true }
                             }
                             if used {
                                 outer_s := fg.g.spec(SpecKey(hid: wh.id, is_decl: wh.is_decl, eff: fg.g.effect_id(&outer_eff), outer: wh.outer));
@@ -1051,12 +1051,12 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             saved_wh := c.with_handler;
             c.spec_call = null;
             c.with_handler = null;
-            if h? := hid and allow_spec {
+            if h? = hid and allow_spec {
                 if not fg.g.opts.debug {
                     c.with_handler = ActiveHandler(id: h.id, is_decl: h.is_decl, outer: nested)
-                } else if call? := spec_candidate(body) {
+                } else if call? = spec_candidate(body) {
                     .Call(_, .Fn(f), _) = call.op else @unreachable();
-                    if s? := fg.specialization(h.id, h.is_decl, f, nested) { c.spec_call = LirSpec(call: call, spec: s) }
+                    if s? = fg.specialization(h.id, h.is_decl, f, nested) { c.spec_call = LirSpec(call: call, spec: s) }
                 }
             }
             end := str.format("we{}", fg.fresh());
@@ -1094,9 +1094,9 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                 fg.end_scope(popped, true)
             }
             fg.label(c.labels[l]);
-            if x? := result { fg.linef("F.w{} = {};", tl, fg.local_lv(x)) }
+            if x? = result { fg.linef("F.w{} = {};", tl, fg.local_lv(x)) }
             fg.label(end);
-            if x? := result { fg.linef("{} = F.w{};", fg.local_lv(x), tl) }
+            if x? = result { fg.linef("{} = F.w{};", fg.local_lv(x), tl) }
         }
         .Install(h) => {
             w := &c.installing[c.installing.len - 1];
@@ -1105,7 +1105,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                 .Lit(hid) => {
                     eref := fg.g.prog.handler_lit(hid).effect_;
                     n := str.format("wn{}", fg.fresh());
-                    table := if ns? := w.nested => fg.g.spec_handler_table(hid, ns) else fg.g.handler_table(hid);
+                    table := if ns? = w.nested => fg.g.spec_handler_table(hid, ns) else fg.g.handler_table(hid);
                     fg.linef("gm_node {} = {{.eff = {}, .kind = GM_LIT, .clauses = {}, .env = (void *)&F.h, .hctx = {}, .with_frame = &F.h, .with_label = {}, .result = {}, .fw = {}, .next = {}}};", n, fg.g.effect_id(&eref), table, w.outer, w.label, slot, w.fw, w.cur);
                     w.cur = str.format("(&{})", n)
                 }
@@ -1120,7 +1120,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                     hv := fg.tmp(lir.value_type(c.f, v), c.lc_val(v));
                     outer := w.cur;
                     for d in decls {
-                        table := if ns? := w.nested and decls.len is 1 => try fg.g.spec_decl_table(d, ns) else try fg.g.decl_table(d);
+                        table := if ns? = w.nested and decls.len is 1 => try fg.g.spec_decl_table(d, ns) else try fg.g.decl_table(d);
                         eref := fg.g.prog.handler_decl(d).effect_;
                         n := str.format("wn{}", fg.fresh());
                         fg.linef("gm_node {} = {{.eff = {}, .kind = GM_DECL, .clauses = {}, .env = (void *)&{}, .hctx = {}, .with_frame = &F.h, .with_label = {}, .result = {}, .fw = {}, .next = {}}};", n, fg.g.effect_id(&eref), table, hv, outer, w.label, slot, w.fw, w.cur);
@@ -1178,7 +1178,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             if not fg.no_defers() or fg.outlined {
                 // Through the ladder, which runs the deferred statements (the errdefers if
                 // the result is an error) and then returns `F.ret`.
-                if x? := v {
+                if x? = v {
                     if fg.g.ty.by_ref(fg.def.ret) {
                         fg.linef("memmove(&F.ret, {}, {});", c.lc_addr_of(x), fg.g.ty.size(fg.def.ret))
                     } else {
@@ -1190,14 +1190,14 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                 fg.start_exit(.Return, "(&F.h)", "0", is_err);
                 return
             }
-            if x? := v and fg.g.ty.by_ref(fg.def.ret) {
+            if x? = v and fg.g.ty.by_ref(fg.def.ret) {
                 // A large result is written to the caller's destination itself.
                 from := c.lc_addr_of(x);
                 fg.linef("memmove(gm_out, {}, {});", from, fg.g.ty.size(fg.def.ret));
                 fg.jump("gm_fdone", null);
                 return
             }
-            if x? := v { fg.linef("F.ret = {};", c.lc_val(x)) }
+            if x? = v { fg.linef("F.ret = {};", c.lc_val(x)) }
             fg.jump("gm_fret", null)
         }
         .Trap(m) => {
@@ -1207,7 +1207,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
         .Assert(m) => {
             loc := fg.g.src_loc(span);
             prefix := "assertion failed";
-            if x? := m {
+            if x? = m {
                 a := fg.addr_of(lir.value_type(c.f, x), c.lc_val(x));
                 fg.linef("{{ gm_buf mb = {{0}}; size_t ml = {}; const uint8_t *mp = {}; if (ml == {} && memcmp(mp, \"{}\", {}) == 0) gm_buf_push(&mb, mp, ml); else {{ gm_buf_push(&mb, \"{}: \", {}); gm_buf_push(&mb, mp, ml); }} gm_trap_bytes(mb.data, mb.len, {}); }}", fg.slice_len(a), slice_ptr(a), prefix.len, prefix, prefix.len, prefix, prefix.len + 2, loc)
             } else {

@@ -43,7 +43,7 @@ repo_dir_name :: fn(url: string) -> string needs Alloc {
 /// The store for the package at `root`: under the cache directory, or, when the cache is
 /// disabled, in `<root>/.gamma/deps`.
 store_for_package :: fn(root: string) -> Store needs Alloc + Env {
-    if d? := cache_dir() { return Store(base: join(d, "git")) }
+    if d? = cache_dir() { return Store(base: join(d, "git")) }
     Store(base: join(join(root, ".gamma"), "deps"))
 }
 
@@ -83,7 +83,7 @@ git :: fn(git_dir: ?string, args: []const string, env: []const string) -> string
     // user's git configuration says.
     argv.push("-c");
     argv.push("protocol.ext.allow=never");
-    if d? := git_dir {
+    if d? = git_dir {
         argv.push("--git-dir");
         argv.push(d)
     }
@@ -119,7 +119,7 @@ pub Refs :: struct {
 /// Brings the mirror `db` of `url` up to date, creating it if needed.
 fetch_mirror :: fn(db: string, url: string) -> string!() needs Alloc + Fs + Proc {
     if not is_file(join(db, "HEAD")) {
-        if p? := parent(db) { try make_dirs(p) }
+        if p? = parent(db) { try make_dirs(p) }
         init_args := [4]string("init", "-q", "--bare", db);
         _ = try git(null, init_args[..], empty_slice(string))
     }
@@ -139,9 +139,9 @@ list_refs :: fn(db: string) -> string!Refs needs Alloc + Proc {
         obj := parts[1];
         target := obj;
         if parts.len > 2 and parts[2].len > 0 { target = parts[2] }
-        if t? := str.strip_prefix(name, "refs/tags/") {
+        if t? = str.strip_prefix(name, "refs/tags/") {
             refs.tags.push(RefName(name: t, rev: target))
-        } else if b? := str.strip_prefix(name, "refs/heads/") {
+        } else if b? = str.strip_prefix(name, "refs/heads/") {
             refs.branches.push(RefName(name: b, rev: target))
         } else if name is "refs/gamma/head" {
             refs.head = target
@@ -169,7 +169,7 @@ remote_tags :: fn(url: string) -> string!List(string) needs Alloc + Proc {
         parts := list(string);
         for p in str.split(line, "\t") { parts.push(p) }
         if parts.len > 1 {
-            if t? := str.strip_prefix(parts[1], "refs/tags/") { tags.push(t) }
+            if t? = str.strip_prefix(parts[1], "refs/tags/") { tags.push(t) }
         }
     }
     tags
@@ -348,7 +348,7 @@ resolve_within :: fn(at: ^List(string), target: string, entries: []const TreeEnt
         } else {
             at.push(c);
             if not on_scope_path(at.items, scopes) { return false }
-            if next? := link_at(entries, at.items) {
+            if next? = link_at(entries, at.items) {
                 hops^ += 1;
                 if hops^ > 40 { return false }
                 _ = at.pop();
@@ -390,7 +390,7 @@ scoped_checksum :: fn(root: string, dirs: []const string) -> string!string needs
     for e in entries {
         h.update(e.rel);
         h.update(zero[..]);
-        if target? := e.link {
+        if target? = e.link {
             h.update(ff[..]);
             h.update(le_bytes(target.len)[..]);
             h.update(target)
@@ -454,8 +454,8 @@ mark_used :: fn(dir: string) needs Alloc + Proc {
 /// The time (Unix nanoseconds) the checkout `dir` was last used: its stamp's, else its own
 /// modification time.
 last_used :: fn(dir: string) -> ?i64 needs Alloc + Fs {
-    if info! := Fs.stat(stamp_of(dir)) { return info.modified }
-    if info! := Fs.stat(dir) { return info.modified }
+    if info! = Fs.stat(stamp_of(dir)) { return info.modified }
+    if info! = Fs.stat(dir) { return info.modified }
     null
 }
 

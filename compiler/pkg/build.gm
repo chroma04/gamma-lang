@@ -32,7 +32,7 @@ pub is_empty :: fn(e: ^const Extras) -> bool => e.sources.len is 0 and e.libs.le
 /// `[build]`. `null` if `input` is not in a package. A profile needs a package.
 pub root_settings :: fn(input: string, profile: ?string) -> string!?load.BuildSettings needs Alloc + Fs {
     root := find_root(input) or {
-        if p? := profile {
+        if p? = profile {
             return !str.format("`--profile={}` needs a package, but no gamma.toml was found for {}", p, input)
         }
         return null
@@ -98,14 +98,14 @@ visit :: fn(c: ^Collector, dir: string, manifest: ^const load.Manifest, name: st
     for dep in manifest.deps {
         target := "";
         resolved: ?string = null;
-        if res? := c.resolution {
-            if deps? := load.deps_of(&res, dir) {
+        if res? = c.resolution {
+            if deps? = load.deps_of(&res, dir) {
                 for d in deps {
                     if d.name is dep.name { resolved = d.dir }
                 }
             }
         }
-        if t? := resolved {
+        if t? = resolved {
             target = t
         } else {
             match dep.source {

@@ -125,7 +125,7 @@ The table lists the Rust construct you would reach for and what Gamma uses. The 
 | `x.unwrap()` | `x?` (optional), `x!` (result) | traps; checked operation |
 | `x.map(\|v\| v.f)` | `x and v => v.f` | `null` if `x` is; a chain stays one level deep |
 | `x.unwrap_or(d)` / `unwrap_or_else` | `x or d` | `d` is evaluated lazily; `or e => d` sees the error |
-| `if let Some(v) = x { }` | `if v? := x { }` | binding condition |
+| `if let Some(v) = x { }` | `if v? = x { }` | binding condition |
 | `let Some(v) = x else { return None };` | `v := x or return null` | the fallback has type `never` |
 | `match x { ... }` | `match x { ... }` | patterns are similar; `_`, ranges, guards |
 | `enum E { A, B(u32) }` | `E :: enum { A, B(u32) }` | |
@@ -285,7 +285,7 @@ The default build mode of the `gamma` tool is Debug. See [chapter 2](02-basics.m
 
 | Task | `Option` / `Result` in Rust | Gamma |
 | --- | --- | --- |
-| test and bind | `if let Some(v) = x { }` | `if v? := x { }` |
+| test and bind | `if let Some(v) = x { }` | `if v? = x { }` |
 | bind, or leave | `let Some(v) = x else { return None };` | `v := x or return null` |
 | fallback value | `x.unwrap_or(d)` | `x or d` |
 | fallback from the error | `r.unwrap_or_else(\|e\| f(e))` | `r or e => f(e)` |
@@ -313,7 +313,7 @@ sum_of_first_evens :: fn(a, b: []const i32) -> ?i32 {
 main :: fn() needs Out {
     odds :: [_]i32(1, 3, 5);
     evens :: [_]i32(2, 4);
-    if total? := sum_of_first_evens(evens[..], [_]i32(7, 6)[..]) {
+    if total? = sum_of_first_evens(evens[..], [_]i32(7, 6)[..]) {
         print("total {}\n", total)
     }
     n := first_even(odds[..]) or -1;
@@ -410,7 +410,7 @@ Points where it differs from Rust:
 
 - **Tuple payloads are flattened in patterns.** The payload `(w: f32, h: f32)` is matched as `.Rect(w, h)`, not `.Rect((w, h))`.
 - **A guard makes an arm not count for exhaustiveness**, so a guarded arm is followed by an unguarded one, as above.
-- **`is` tests a variant without binding**: `if s is .Empty { ... }`. To bind, use `if .Circle(r) := s { ... }`, or `.Circle(r) = s else return null` to leave the function otherwise.
+- **`is` tests a variant without binding**: `if s is .Empty { ... }`. To bind, use `if .Circle(r) = s { ... }`, or `.Circle(r) = s else return null` to leave the function otherwise.
 - **A bare name in a pattern always binds**, even if a constant of that name exists. To avoid the mistake of expecting a comparison, the compiler rejects a bare name that is a visible constant; use a guard instead.
 - **Integers become enums only through `?E(x)`**, a conversion to the optional enum. There is no `as` from an integer to an enum, and no `transmute`. In the other direction `u8(d)` gives the tag, payloads or not.
 - **`@variants(E)` is a constant array of the variants** of an enum, and an array indexed by an enum, `[E]T`, is built by naming every variant. This replaces the `strum`-style crates and the `match`-to-array dance.
@@ -920,7 +920,7 @@ Things you might look for, and where they went:
 | `iter.collect::<Vec<_>>()` | `collect(words(s))`, or `l.collect(...)` into an existing list |
 | `iter.count()`, `iter.nth(n)` | `count(words(s))`, `nth(words(s), n)` |
 | `map`, `filter`, `take`, `fold` | write the loop; or an adapter function that loops over one iterator and yields |
-| `peekable`, `chain`, two iterators advanced alternately | cursors (`xs.cursor()` with `while x? := c.next()`), or a pull-style generator on a fiber |
+| `peekable`, `chain`, two iterators advanced alternately | cursors (`xs.cursor()` with `while x? = c.next()`), or a pull-style generator on a fiber |
 | `impl IntoIterator for MyType` | an iterator function that takes the value: `for x in items(my_value)` |
 
 Because there are no adapter types, the usual pipeline is a short loop:

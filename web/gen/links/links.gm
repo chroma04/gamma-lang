@@ -124,7 +124,7 @@ pub rewrite_link :: fn(dest, src, cur_out, root: string) -> Rewritten needs Allo
     if is_external(dest) { return Rewritten(dest: dest, target: null) }
     path := dest;
     frag := "";
-    if i? := dest.index_of('#') {
+    if i? = dest.index_of('#') {
         path = dest[0..i];
         frag = dest[i..]
     }
@@ -132,7 +132,7 @@ pub rewrite_link :: fn(dest, src, cur_out, root: string) -> Rewritten needs Allo
     if resolved is "README.md" {
         return Rewritten(dest: str.format("{}index.html{}", root_prefix(cur_out), frag), target: resolved)
     }
-    if t? := page_for(resolved) {
+    if t? = page_for(resolved) {
         return Rewritten(dest: str.format("{}{}", relative(cur_out, t.out), frag), target: resolved)
     }
     kind := if path.ends_with("/") or resolved.len is 0 or is_dir(root, resolved) => "tree" else "blob";

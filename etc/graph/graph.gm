@@ -119,7 +119,7 @@ pub dfs :: fn(g: ^const Graph, start: u32) needs Alloc + Yield(u32) {
     stack := list(u32);
     defer stack.deinit();
     stack.push(start);
-    while n? := stack.pop() {
+    while n? = stack.pop() {
         if seen[n] is not 0 { continue }
         seen[n] = 1;
         yield(n);
@@ -193,7 +193,7 @@ pub dijkstra :: fn(g: ^const Graph, source: u32) -> Paths needs Alloc {
     q := hp.heap_by(T: Item, closer);
     defer q.deinit();
     q.push(Item(dist: 0.0, node: source));
-    while it? := q.pop() {
+    while it? = q.pop() {
         if it.dist > p.dist[it.node] { continue }        // a stale entry
         for e in g.adj[it.node] {
             d := it.dist + e.weight;

@@ -39,7 +39,7 @@ The value of a block is the value of its last statement if that is an expression
 
 ### Binding conditions
 
-The most important form of `if` replaces C's "test for NULL, then use" pattern. A condition may be `pattern := expression`; it succeeds if the value matches the pattern, and the names it binds are in scope in the `then` block:
+The most important form of `if` replaces C's "test for NULL, then use" pattern. A condition may be `pattern = expression`; it succeeds if the value matches the pattern, and the names it binds are in scope in the `then` block:
 
 ```gamma
 lookup :: fn(id: u32) -> ?string {
@@ -48,7 +48,7 @@ lookup :: fn(id: u32) -> ?string {
 }
 
 greet :: fn(id: u32) needs Out {
-    if name? := lookup(id) {
+    if name? = lookup(id) {
         print("found {}\n", name)        // name: string, definitely present
     } else {
         print("nobody with that id\n")   // name is not in scope here
@@ -66,7 +66,7 @@ Shape :: enum {
 }
 
 radius_of :: fn(s: Shape) -> f32 {
-    if .Circle(r) := s { return r }
+    if .Circle(r) = s { return r }
     0
 }
 ```
@@ -75,7 +75,7 @@ Several conditions can be joined with `and`. They are evaluated left to right, s
 
 ```gamma continued
 long_name :: fn(id: u32) -> bool {
-    if name? := lookup(id) and name.len > 3 {
+    if name? = lookup(id) and name.len > 3 {
         return true
     }
     return false
@@ -95,7 +95,7 @@ digit_value :: fn(c: u8) -> ParseError!u8 {
 }
 
 show :: fn(c: u8) needs Out {
-    if d! := digit_value(c) {
+    if d! = digit_value(c) {
         print("digit {}\n", d)
     } else e => {
         print("not a digit: {}\n", e)       // prints .BadDigit
@@ -114,7 +114,7 @@ circle_area :: fn(s: Shape) -> ?f64 {
 }
 ```
 
-It means `if .Circle(r) := s { rest of the block } else { return null }`. It is written with `=` rather than `:=` because it declares no variables: like every name a pattern binds, `r` is immutable. An assignment never looks like this, since its left side is a place (`x`, `a.b`, `(x, y)`) and not a pattern that can fail.
+It means `if .Circle(r) = s { rest of the block } else { return null }`. Both forms are written with `=` rather than `:=` because they declare no variables: like every name a pattern binds, `r` is immutable. An assignment never looks like this, since its left side is a place (`x`, `a.b`, `(x, y)`) and not a pattern that can fail.
 
 > **Common mistake.** There is no way to write the C typo `if (x = 0)`. Assignment is a statement and equality is `is`, so `if x = 0 { ... }` is simply a syntax error. Likewise, `if (n)` on an integer is an error; write `if n is not 0`.
 
@@ -141,9 +141,9 @@ collatz_steps :: fn(start: u64) -> u32 {
 ```gamma
 sum_all :: fn(first: ?u32, rest: []const u32) -> u32 {
     total: u32 = 0;
-    if f? := first { total += f }
+    if f? = first { total += f }
     cur := rest.cursor();
-    while x? := cur.next() { total += x }
+    while x? = cur.next() { total += x }
     total
 }
 ```

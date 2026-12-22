@@ -124,13 +124,13 @@ handle :: fn(room: ^Room, id: u32, line: string) -> bool needs Net + Alloc + Sys
     me := find(room, id) or return false;
     text := list(u8);
     defer text.deinit();
-    if name? := str.strip_prefix(line, "/nick ") {
+    if name? = str.strip_prefix(line, "/nick ") {
         new_name := str.trim(name);
         taken := false;
         for m in room.members {
             if str.eq_ignore_case(name_of(&m), new_name) { taken = true }
         }
-        if problem? := bad_name(new_name) {
+        if problem? = bad_name(new_name) {
             text.write("* {}\n", problem)
         } else if taken {
             text.write("* {} is taken\n", new_name)
@@ -170,7 +170,7 @@ lines_of :: fn(s: net.Socket) -> Lines => Lines(socket: s, buf: [1024]u8(..0))
 /// longer than the buffer comes in pieces.
 next_line :: fn(r: ^Lines) -> IoError!?string needs Net {
     while true {
-        if i? := r.buf[r.start..r.end].index_of('\n') {
+        if i? = r.buf[r.start..r.end].index_of('\n') {
             line := r.buf[r.start..r.start + i];
             r.start += i + 1;
             return str.strip_suffix(line, "\r") or line

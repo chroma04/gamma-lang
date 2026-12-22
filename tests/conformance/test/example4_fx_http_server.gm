@@ -64,7 +64,7 @@ handler Sched for ^Runtime needs Net + Out {
         k.cancel();
         self.live -= 1;
         if self.live is 0 {
-            if j? := self.joiner {
+            if j? = self.joiner {
                 self.joiner = null;
                 resume(j)
             }
@@ -112,7 +112,7 @@ read_message :: fn(s: net.Socket, buf: []u8) -> IoError!string needs Net + Sched
 
 content_length :: fn(head: string) -> usize {
     for line in str.lines(head) {
-        if kv? := str.split_once(line, ":") {
+        if kv? = str.split_once(line, ":") {
             if str.eq_ignore_case(kv.before, "content-length") {
                 return str.parse_int(usize, str.trim(kv.after)) or 0
             }
@@ -152,7 +152,7 @@ parse_request :: fn(raw: string) -> ?Request {
     }
     if n is not 3 { return null }
     req := Request(method: method, path: target, query: "", body: parts.after);
-    if q? := str.split_once(target, "?") {
+    if q? = str.split_once(target, "?") {
         req.path = q.before;
         req.query = q.after
     }
@@ -163,7 +163,7 @@ query_int :: fn(query: string, key: string) -> ?i64 {
     for pair in str.split(query, "&") {
         kv := str.split_once(pair, "=") or continue;
         if kv.before is key {
-            if v! := str.parse_int(i64, kv.after) { return v }
+            if v! = str.parse_int(i64, kv.after) { return v }
             return null
         }
     }
@@ -201,8 +201,8 @@ route :: fn(ctx: ^Ctx, req: Request, s: net.Socket) -> IoError!() needs Net + Sc
     if req.path is "/sum" {
         a := query_int(req.query, "a");
         c := query_int(req.query, "b");
-        if x? := a {
-            if y? := c {
+        if x? = a {
+            if y? = c {
                 b.write("{}", x + y);
                 return respond(s, 200, b.str())
             }
@@ -236,7 +236,7 @@ server :: fn(ctx: ^Ctx) -> never needs Sched + Net + Out {
         buf: [512]u8 = ---;
         raw := read_message(conn, buf[..]) or "";
         ctx.served += 1;
-        if req? := parse_request(raw) {
+        if req? = parse_request(raw) {
             print("server: {} {}\n", req.method, req.path);
             _ = route(ctx, req, conn)
         } else {

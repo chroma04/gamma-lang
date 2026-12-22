@@ -13,7 +13,7 @@ hex :: fn(b: []const u8) needs Out {
 
 // Prints `b` as hexadecimal pairs, or `null`.
 hex_opt :: fn(b: ?[]const u8) needs Out {
-    if v? := b => hex(v) else print("null")
+    if v? = b => hex(v) else print("null")
 }
 
 // Writes `x` in both orders, shows the bytes, and reads each back.

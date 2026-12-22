@@ -20,7 +20,7 @@ tokenize :: fn(src: string) -> LexError!() needs Yield(Token) {
 
 lockstep :: fn(a, b: []const i32) {
     (ca, cb) := (a.cursor(), b.cursor());
-    while x? := ca.next() {
+    while x? = ca.next() {
         y := cb.next() or break;
         combine(x, y)
     }

@@ -202,5 +202,5 @@ main :: fn() needs Alloc + Out {
     deep.extend("a = ");
     for _ in 0..600 { deep.push('[') }
     check(deep.items);
-    if !e2 := toml.parse("a = [[1]]", max_depth: 2) { print("  {}\n", e2) }
+    if !e2 = toml.parse("a = [[1]]", max_depth: 2) { print("  {}\n", e2) }
 }

@@ -13,7 +13,7 @@
  *
  * An operand of a binary, prefix or postfix operator, of `and` and `or` on their right,
  * and a binding condition's pattern is a `_logic_operand`: never an unparenthesized `and`
- * or `or`. So `a or b or c` nests to the left, and the `and` in `a and x := f()` joins a
+ * or `or`. So `a or b or c` nests to the left, and the `and` in `a and x? = f()` joins a
  * `condition_chain` rather than becoming part of the pattern.
  */
 
@@ -279,9 +279,9 @@ module.exports = grammar({
     // Conditions
     // ------------------------------------------------------------------
 
-    _condition: $ => choice($._expression, $.let_condition, $.condition_chain, $.condition_sequence),
+    _condition: $ => choice($._operand, $._block_like_expression, $.let_condition, $.condition_chain, $.condition_sequence),
 
-    // `a and p := e and b`: conditions joined by `and`, at least one of which binds.
+    // `a and p = e and b`: conditions joined by `and`, at least one of which binds.
     condition_chain: $ => prec.dynamic(1, choice(
       prec.left(PREC.LOGIC, seq(
         field('left', choice($._operand, $.let_condition, $.condition_chain)),
@@ -299,11 +299,11 @@ module.exports = grammar({
     // head holds no unparenthesized `{` (rule 4), so the value is not block-like.
     let_condition: $ => prec.left(PREC.LET, seq(
       field('pattern', $._logic_operand),
-      ':=',
+      '=',
       field('value', $._operand),
     )),
 
-    // `(s := f(); s? := g(s))`: elements run before the condition (§8.2).
+    // `(s := f(); s? = g(s))`: elements run before the condition (§8.2).
     condition_sequence: $ => seq(
       '(',
       repeat1(seq($._element, ';')),

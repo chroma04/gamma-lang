@@ -23,7 +23,7 @@ check_continuations :: fn(s: ^Sema) needs Alloc {
         // A nested function that captures `k` may consume it at any time.
         captured := false;
         for f in s.defs {
-            if f.parent is i.to(u32) and fb? := f.body and mentions_upvar(fb, k) { captured = true }
+            if f.parent is i.to(u32) and fb? = f.body and mentions_upvar(fb, k) { captured = true }
         }
         if captured or not only_consumed(body, k) { continue }
         cx := ContCheck(tys: &s.tys, k: k, loops: list(LoopState), errors: list(ContError));
@@ -69,7 +69,7 @@ only_consumed :: fn(e: ^Expr, k: u32) -> bool {
     match e.kind {
         .Local(l) => return l is not k,
         .Block(b) => for st in b.stmts {
-            if .Defer(_, body) := st and mentions_local(body, k) { return false }
+            if .Defer(_, body) = st and mentions_local(body, k) { return false }
         }
         .Resume(c, v) => if is_k(c, k) { return only_consumed(v, k) }
         .Cancel(c) => if is_k(c, k) { return true }
@@ -86,7 +86,7 @@ mentions_local :: fn(e: ^Expr, k: u32) -> bool {
 }
 
 mentions_upvar :: fn(e: ^Expr, k: u32) -> bool {
-    if .Upvar(_, l) := e.kind and l is k { return true }
+    if .Upvar(_, l) = e.kind and l is k { return true }
     tir.any_child(e, fn(c: ^Expr) -> bool => mentions_upvar(c, k))
 }
 
@@ -132,7 +132,7 @@ k_expr :: fn(cx: ^ContCheck, e: ^Expr, st: u8) -> u8 needs Alloc {
         }
         .Break(b) => {
             sv := st;
-            if v? := b.value { sv = cx.k_expr(v, st) }
+            if v? = b.value { sv = cx.k_expr(v, st) }
             cx.k_jump(b.target, sv, true, e.span);
             out = 0
         }
@@ -150,7 +150,7 @@ k_expr :: fn(cx: ^ContCheck, e: ^Expr, st: u8) -> u8 needs Alloc {
             r := cx.k_cond(x.cond, st);
             t := cx.k_expr(x.then, r.pass);
             f := r.fail;
-            if el? := x.else_ { f = cx.k_expr(el, r.fail) }
+            if el? = x.else_ { f = cx.k_expr(el, r.fail) }
             out = t | f
         }
         .Match(scrutinee, arms) => {
@@ -159,7 +159,7 @@ k_expr :: fn(cx: ^ContCheck, e: ^Expr, st: u8) -> u8 needs Alloc {
             for a in arms {
                 entry := guard_fail | ss;
                 g := entry;
-                if gx? := a.guard { g = cx.k_expr(gx, entry) }
+                if gx? = a.guard { g = cx.k_expr(gx, entry) }
                 guard_fail |= g;
                 out |= cx.k_expr(a.body, g)
             }
@@ -182,7 +182,7 @@ k_expr :: fn(cx: ^ContCheck, e: ^Expr, st: u8) -> u8 needs Alloc {
                 };
                 sw = cx.k_expr(x, sw)
             }
-            if o? := w.on { sw = cx.k_expr(o, sw) }
+            if o? = w.on { sw = cx.k_expr(o, sw) }
             cx.loops.push(LoopState(label: w.label, cont: 0, brk: 0));
             b := cx.k_expr(w.body, sw);
             top := cx.loops.pop() or return 0;
@@ -206,7 +206,7 @@ k_children :: fn(cx: ^ContCheck, e: ^Expr, st: u8) -> u8 needs Alloc {
 }
 
 k_jump :: fn(cx: ^ContCheck, target: tir.Target, st: u8, is_break: bool, span: source.Span) needs Alloc {
-    if .Label(levels, label) := target and levels is 0 {
+    if .Label(levels, label) = target and levels is 0 {
         i := cx.loops.len;
         while i > 0 {
             i -= 1;
@@ -253,7 +253,7 @@ k_loop :: fn(cx: ^ContCheck, label: u32, cond: []tir.CondPart, body: ^tir.Block,
         b := cx.k_block(body, r.pass);
         top := cx.loops.pop() or return 0;
         back := b | top.cont;
-        if x? := step { back = cx.k_expr(x, back) }
+        if x? = step { back = cx.k_expr(x, back) }
         next := entry | back;
         if next is entry { return r.fail | top.brk }
         // Report only what the final iteration of the fixed point finds.
@@ -275,7 +275,7 @@ k_block :: fn(cx: ^ContCheck, b: ^tir.Block, st: u8) -> u8 needs Alloc {
             }
             .AssignTuple(places, value) => {
                 for p in places {
-                    if px? := p { sb = cx.k_expr(px, sb) }
+                    if px? = p { sb = cx.k_expr(px, sb) }
                 }
                 sb = cx.k_expr(value, sb)
             }
@@ -284,6 +284,6 @@ k_block :: fn(cx: ^ContCheck, b: ^tir.Block, st: u8) -> u8 needs Alloc {
             .Defer(_) => {}
         }
     }
-    if t? := b.tail { sb = cx.k_expr(t, sb) }
+    if t? = b.tail { sb = cx.k_expr(t, sb) }
     sb
 }

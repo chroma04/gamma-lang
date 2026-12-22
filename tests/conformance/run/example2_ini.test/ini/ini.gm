@@ -29,7 +29,7 @@ pub Doc :: struct {
 classify :: fn(raw: string) -> Value {
     if raw is "true" or raw is "yes" { return Value.Bool(true) }
     if raw is "false" or raw is "no" { return Value.Bool(false) }
-    if n! := str.parse_int(i64, raw) { return Value.Int(n) }
+    if n! = str.parse_int(i64, raw) { return Value.Int(n) }
     if raw.len >= 2 and raw[0] is '"' and raw[raw.len - 1] is '"' { return Value.Text(raw[1..raw.len - 1]) }
     Value.Text(raw)
 }

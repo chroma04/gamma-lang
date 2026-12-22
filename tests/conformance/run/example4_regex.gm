@@ -100,7 +100,7 @@ escape_class :: fn(ch: u8, c: ^Class) -> bool {
 parse_class :: fn(p: ^Parser) -> RegexError!u32 needs Alloc {
     cls := Class(bits: [4]u64(..0));
     negate := false;
-    if c? := peek(p) {
+    if c? = peek(p) {
         if c is '^' {
             negate = true;
             p.pos += 1
@@ -180,7 +180,7 @@ parse_rep :: fn(p: ^Parser) -> RegexError!u32 needs Alloc {
         _ => Node.Opt(atom),
     };
     id := try add_node(p, node);
-    if again? := peek(p) {
+    if again? = peek(p) {
         if again in ('*', '+', '?') { return !fail(p, "nothing to repeat") }
     }
     id
@@ -188,17 +188,17 @@ parse_rep :: fn(p: ^Parser) -> RegexError!u32 needs Alloc {
 
 parse_cat :: fn(p: ^Parser) -> RegexError!u32 needs Alloc {
     acc: ?u32 = null;
-    while c? := peek(p) {
+    while c? = peek(p) {
         if c in ('|', ')') { break }
         item := try parse_rep(p);
-        acc = if prev? := acc => try add_node(p, .Cat(a: prev, b: item)) else item
+        acc = if prev? = acc => try add_node(p, .Cat(a: prev, b: item)) else item
     }
     acc or try add_node(p, .Empty)
 }
 
 parse_alt :: fn(p: ^Parser) -> RegexError!u32 needs Alloc {
     left := try parse_cat(p);
-    if c? := peek(p) {
+    if c? = peek(p) {
         if c is '|' {
             p.pos += 1;
             right := try parse_alt(p);
@@ -373,9 +373,9 @@ longest_at :: fn(vm: ^Vm, start: usize) -> ?usize {
             ch: ?u8 = vm.text.get(pos);
             match vm.prog[pc] {
                 .Match => { best = pos }
-                .Char(c) => if x? := ch { if x is c { add_thread(vm, &nlist, pc + 1, pos + 1) } }
+                .Char(c) => if x? = ch { if x is c { add_thread(vm, &nlist, pc + 1, pos + 1) } }
                 .Any => if ch is not null { add_thread(vm, &nlist, pc + 1, pos + 1) }
-                .Set(s) => if x? := ch { if class_has(&s, x) { add_thread(vm, &nlist, pc + 1, pos + 1) } }
+                .Set(s) => if x? = ch { if class_has(&s, x) { add_thread(vm, &nlist, pc + 1, pos + 1) } }
                 _ => {}
             }
         }
@@ -391,7 +391,7 @@ nfa_find_from :: fn(re: ^const Regex, text: string, from: usize, steps: ^u64) ->
     vm := Vm(prog: re.prog.items, text: text);
     defer steps^ += vm.steps;
     for s in from..=text.len {
-        if e? := longest_at(&vm, s) { return Found(start: s, end: e) }
+        if e? = longest_at(&vm, s) { return Found(start: s, end: e) }
     }
     null
 }
@@ -433,12 +433,12 @@ report :: fn(pattern, text: string) needs Out + Alloc {
     a := bt_find(&re, text, &bsteps);
     b := nfa_find_from(&re, text, 0, &nsteps);
     print("/{}/ on \"{}\": ", pattern, text);
-    if m? := b {
+    if m? = b {
         print("nfa [{}, {})", m.start, m.end)
     } else {
         print("nfa no match")
     }
-    if m? := a {
+    if m? = a {
         print(", backtrack [{}, {})", m.start, m.end)
     } else {
         print(", backtrack no match")

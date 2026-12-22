@@ -38,7 +38,7 @@ main :: fn() needs Out {
     q: ?Port = Port(number: 7);
     print("{} {}\n", p and v => v.number.max(noisy(1)), q and v => v.number.max(noisy(2)));
     // A binding condition runs a statement only on a present value.
-    if v? := p => v.show();
-    if v? := q => v.show();
+    if v? = p => v.show();
+    if v? = q => v.show();
     print("{}\n", cfg.find("web") and s => s.name.len)
 }

@@ -245,7 +245,7 @@ c_function :: fn(gen: string, name: string) -> ?string needs Alloc {
     at: usize = 0;
     for line in str.lines(gen) {
         if start is null and str.contains(line, head) and line.ends_with(") {") and not line.starts_with(" ") { start = at }
-        if s? := start and line is "}" { return gen[s..at + line.len] }
+        if s? = start and line is "}" { return gen[s..at + line.len] }
         at += line.len + 1
     }
     null
@@ -497,7 +497,7 @@ output_is_flushed_before_waiting :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
             if g.seen is 0 and str.contains(out.items, "\n") { @atomic_store(&g.seen, 1, .Release) }
         }
         status := end_child(&g, guard);
-        if e? := read_failed { return !t.fail("{}: cannot read: {}", backend, e) }
+        if e? = read_failed { return !t.fail("{}: cannot read: {}", backend, e) }
         if g.timed_out { return !t.fail("{}: the program did not end", backend) }
         st := status or e => return !t.fail("{}: cannot wait for the program: {}", backend, e);
         try t.check(st is .Exited(0), "{}: the program ended with {}\n{}", backend, st, try t.read(errfile));

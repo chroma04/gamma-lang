@@ -180,7 +180,7 @@ compiler_main :: fn() needs Alloc + Clock + Env + Err + Fs + In + Out + Proc + R
 run_standalone_command :: fn(args: []const string) -> bool needs Alloc + Clock + Env + Err + Fs + In + Out + Proc + Rand + Sys {
     command := args.get(1) or "";
     if command is "fmt" { Env.exit(fmt.command(args[2..])) }
-    if topic? := help_topic(args) {
+    if topic? = help_topic(args) {
         if pkg.is_package_command(topic) or topic is "packages" {
             print("{}\n{}", usage(), pkg.USAGE);
             return true
@@ -315,7 +315,7 @@ apply_option :: fn(opts: ^driver.Options, hit: driver.Hit) needs Alloc + Env + E
         .Time => { opts.time = true }
         .Coverage => {
             opts.coverage = true;
-            if file? := hit.value { opts.coverage_file = file }
+            if file? = hit.value { opts.coverage_file = file }
         }
         .Backend => {
             if value is "interp" and opts.command not in (.Run, .Test, .Bench) { usage_error("`--backend=interp` is supported by `run`, `test` and `bench` only: the other commands use the C back end") }
@@ -453,7 +453,7 @@ process_file :: fn(path: string, in_opts: driver.Options, lint_opts: ^const lint
 apply_build_settings :: fn(input: string, opts: ^driver.Options) -> string!() needs Alloc + Fs {
     settings := (try pkg.root_settings(input, opts.profile)) or return;
     if not opts.mode_given {
-        if m? := settings.mode {
+        if m? = settings.mode {
             opts.mode = match m {
                 .Debug => driver.Mode.Debug,
                 .Checked => driver.Mode.Checked,
@@ -463,7 +463,7 @@ apply_build_settings :: fn(input: string, opts: ^driver.Options) -> string!() ne
         }
     }
     if not opts.debug_info_given {
-        if d? := settings.debug_info { opts.debug_info = d }
+        if d? = settings.debug_info { opts.debug_info = d }
     }
     opts.manifest_cflags = settings.cflags or empty_slice(string);
     opts.manifest_ldflags = settings.ldflags or empty_slice(string)
@@ -507,7 +507,7 @@ load_program :: fn(input: string, in_opts: driver.Options) -> u8 needs Alloc + C
             if opts.command is .Test and driver.refuse_freestanding(&opts, "test") { return 1 }
             if opts.command is .Bench and driver.refuse_freestanding(&opts, "bench") { return 1 }
             if opts.command is .Build {
-                if e? := opts.toolchain_error {
+                if e? = opts.toolchain_error {
                     eprint("gamma: {}\n", e);
                     return 1
                 }
@@ -525,7 +525,7 @@ load_program :: fn(input: string, in_opts: driver.Options) -> u8 needs Alloc + C
         }
         // `--package=name`: the dependency's root module stands in for the input, and its
         // own dependencies resolve through this package's graph.
-        if name? := opts.package {
+        if name? = opts.package {
             package_root := pkg.find_root(input) or {
                 eprint("gamma: `--package` needs the input to be in a package (a directory with a `gamma.toml`)\n");
                 return 2
@@ -536,7 +536,7 @@ load_program :: fn(input: string, in_opts: driver.Options) -> u8 needs Alloc + C
             }
         }
         if opts.command is .Modules {
-            if graph? := l.load_modules(root) { Out.write(graph) }
+            if graph? = l.load_modules(root) { Out.write(graph) }
             render(&sm, &diags, opts.format);
             return if diags.has_errors() => 1 else 0
         }
@@ -546,7 +546,7 @@ load_program :: fn(input: string, in_opts: driver.Options) -> u8 needs Alloc + C
             s.keep_checks = Env.var("GAMMA_KEEP_CHECKS") is not null;
             check.install(&s);
             s.resolve_ambient();
-            if m? := l.load_root(root) {
+            if m? = l.load_root(root) {
                 // Their tests are found even if nothing imports them.
                 if opts.all { load.load_package_modules(&l, m) }
                 s.resolve_declarations();

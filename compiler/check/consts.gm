@@ -49,7 +49,7 @@ computed_arg :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, ex: ^Expr, ty: T
     written: string = text.items;
     key := (module, written, ty, params);
     id: u32 = 0;
-    if known? := s.computed_ids.get(key) {
+    if known? = s.computed_ids.get(key) {
         id = known
     } else {
         id = s.tys.new_computed(written);
@@ -65,7 +65,7 @@ computed_arg :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, ex: ^Expr, ty: T
 /// `args` of its parameters, evaluated once for them: the error type after reporting
 /// why it fails.
 eval_computed :: fn(s: ^Sema, id: u32, ty: Ty, args: []const Ty) -> Ty needs Alloc + Fs {
-    if known? := s.computed_values.get((id, args)) { return known }
+    if known? = s.computed_values.get((id, args)) { return known }
     rec := s.computed[id];
     map := list(sema.Subst);
     for i, p in enumerate(rec.params) {
@@ -81,7 +81,7 @@ eval_computed :: fn(s: ^Sema, id: u32, ty: Ty, args: []const Ty) -> Ty needs All
             .Ok(value) => {
                 if escapes(value) {
                     s.error(rec.ex.span, str.format("compile-time evaluation failed: {}", ESCAPE_MSG))
-                } else if key? := s.value_key(value, ty, rec.ex.span) {
+                } else if key? = s.value_key(value, ty, rec.ex.span) {
                     result = s.tys.intern(.Value(key))
                 }
             }
@@ -190,7 +190,7 @@ const_hook :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty, nam
         return null
     }
     if name not in ("<default>", "<length>", "<argument>", "<global>") {
-        if bad? := s.non_constant_part(ex.ty) {
+        if bad? = s.non_constant_part(ex.ty) {
             s.error(e.span, str.format("a constant cannot hold `{}`, which contains `{}` (§17.4)", s.show(ex.ty), s.show(bad)));
             return null
         }
@@ -206,7 +206,7 @@ check_const_expr :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?T
     cx := fn_cx(s, module, s.tys.unit(), types.empty_effects());
     cx.const_init = true;
     ex := cx.expr(e, expected);
-    if t? := expected { ex = cx.coerce(ex, t) }
+    if t? = expected { ex = cx.coerce(ex, t) }
     if cx.performed.len > 0 { cx.error(cx.performed[0].span, "a constant's initializer may not perform effects") }
     cx.finish(ex);
     if s.l.diags.error_count() is not errors { return null }
@@ -225,7 +225,7 @@ finish_const :: fn(s: ^Sema, id: u32) -> bool needs Load {
     ex := c.init or return false;
     s.consts[id].state = .Evaluating;
     state: tir.ConstState = .Failed;
-    if v? := evaluate(s, ex, c.fuel) {
+    if v? = evaluate(s, ex, c.fuel) {
         s.consts[id].cell = new(Cell(v: v, is_static: true));
         state = .Done
     }
@@ -248,7 +248,7 @@ escapes :: fn(v: Value) -> bool => match v {
         found
     }
     .Some(p) => .Ok(p) => .Err(p) => escapes(p^),
-    .Variant(_, payload) => if p? := payload { escapes(p^) } else { false }
+    .Variant(_, payload) => if p? = payload { escapes(p^) } else { false }
     _ => false,
 }
 
@@ -277,7 +277,7 @@ report_trap :: fn(s: ^Sema, e: ^const Expr, t: ^eval.EvalTrap) needs Alloc {
     shown: usize = 12;
     for c in t.trace[0..t.trace.len.min(shown)] {
         if c.span is source.DUMMY or c.span is e.span { continue }
-        what: string = if name? := backtrace_name(s, c.fn_id) => str.format("`{}`", name) else "a core library function";
+        what: string = if name? = backtrace_name(s, c.fn_id) => str.format("`{}`", name) else "a core library function";
         d.add_label(c.span, str.format("{} was called here", what))
     }
     if t.trace.len > shown { d.add_note(str.format("{} more calls are not shown", t.trace.len - shown)) }
@@ -290,10 +290,10 @@ backtrace_name :: fn(s: ^const Sema, f: u32) -> ?string needs Alloc {
     if s.l.modules[sig.module].is_prelude or sig.name is "<entry>" { return null }
     def := s.def_of(f);
     parent: ?string = null;
-    if p? := def.parent { parent = backtrace_name(s, p) }
+    if p? = def.parent { parent = backtrace_name(s, p) }
     clause := def.kind is .Clause;
     special := sig.name.len > 0 and sig.name[0] is '<';
-    if p? := parent {
+    if p? = parent {
         if clause and special { return str.format("{} in {}", sig.name, p) }
         if clause { return str.format("`{}` clause in {}", sig.name, p) }
         if def.kind is .Literal and special { return str.format("{} in {}", sig.name, p) }
@@ -328,7 +328,7 @@ pub const_value :: fn(s: ^Sema, span: source.Span, ty: Ty) -> ?^Cell needs Load 
 /// type `ty`: each default is checked and evaluated once per type (§17.2); a failure is
 /// reported once, at the default.
 default_const :: fn(s: ^Sema, module: usize, d: ^const ast.Expr, ty: Ty) -> bool needs Load {
-    if id? := s.const_id(d.span, ty) {
+    if id? = s.const_id(d.span, ty) {
         c := s.consts[id];
         if c.state is .Unchecked { return const_value(s, d.span, ty) is not null }
         if c.state is .Evaluating {
@@ -346,7 +346,7 @@ pub check_consts :: fn(s: ^Sema) needs Load {
     for i in 0..s.pending_consts.len {
         c := s.pending_consts[i];
         if s.l.modules[c.module].is_prelude { continue }
-        if adt? := c.adt {
+        if adt? = c.adt {
             _ = generic_default(s, adt, c.module, c.init, c.ty);
             continue
         }
@@ -363,14 +363,14 @@ pub check_consts :: fn(s: ^Sema) needs Load {
 /// errors. A default that names no parameter, of a type that mentions none, is evaluated
 /// once, as any default is (§17.2).
 generic_default :: fn(s: ^Sema, adt: u32, module: usize, d: ^const ast.Expr, ty: Ty) -> ?^Expr needs Load {
-    if known? := s.generic_defaults.get(d.span) { return known }
+    if known? = s.generic_defaults.get(d.span) { return known }
     // A default that depends on itself is reported by the constant it is evaluated as.
     s.generic_defaults.put(d.span, null);
     scope := s.scope_adt_params(adt);
     ex := check_const_expr(s, module, d, ty);
     s.unscope_type_params(scope);
     result: ?^Expr = ex;
-    if e? := ex {
+    if e? = ex {
         if result is not null and not names_params(s, e) and not s.tys.has_param(ty) and not default_const(s, module, d, ty) { result = null }
     }
     s.generic_defaults.put(d.span, result);
@@ -382,8 +382,8 @@ generic_default :: fn(s: ^Sema, adt: u32, module: usize, d: ^const ast.Expr, ty:
 /// then copied for each instance, as one nested in a generic body is.
 names_params :: fn(s: ^Sema, e: ^Expr) -> bool {
     if depends_on_params(s, e) { return true }
-    if .Call(.Fn(f), args) := e.kind and args.len is 0 and s.fns[f].name is "<constant>" {
-        if b? := s.def_of(f).body and depends_on_params(s, b) {
+    if .Call(.Fn(f), args) = e.kind and args.len is 0 and s.fns[f].name is "<constant>" {
+        if b? = s.def_of(f).body and depends_on_params(s, b) {
             s.defs[f].nested = true;
             return true
         }
@@ -478,14 +478,14 @@ eval_typed :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, ty: Ty) -> ?Value 
 /// parameters of the generic body it is in is returned, to be checked for each instance.
 static_assert :: fn(s: ^Sema, module: usize, args: []const ast.Arg, span: source.Span) -> ?^Expr needs Load {
     cond: ?ast.Expr = null;
-    if args.len > 0 and .Positional(c) := args[0].kind { cond = c }
+    if args.len > 0 and .Positional(c) = args[0].kind { cond = c }
     c := cond or {
         s.error(span, "`@static_assert(cond, \"message\")` takes a condition and a message");
         return null
     };
     ex := check_const_expr(s, module, &c, s.tys.bool_ty()) or return null;
     msg: ?[]u8 = null;
-    if args.len > 1 and .Positional(m) := args[1].kind { msg = const_string(s, module, &m) }
+    if args.len > 1 and .Positional(m) = args[1].kind { msg = const_string(s, module, &m) }
     if depends_on_params(s, ex) {
         id := s.deferred_asserts.len.to(u32);
         s.deferred_asserts.push(msg);
@@ -502,7 +502,7 @@ check_static_assert :: fn(s: ^Sema, ex: ^Expr, msg: ?[]u8, span: source.Span, in
     if v is .Bool(false) {
         text: string = msg or "(no message)";
         d := diag.error(span, str.format("static assertion failed: {}", text));
-        if at? := instance { d.add_label(at, "in the instance used here") }
+        if at? = instance { d.add_label(at, "in the instance used here") }
         s.emit(d)
     }
 }
@@ -522,8 +522,8 @@ body_when_cond :: fn(s: ^Sema, module: usize, cond: ^const ast.Expr) -> ?bool ne
 /// `@compile_error(msg)` (§20.3): reports `msg`.
 compile_error :: fn(s: ^Sema, module: usize, args: []const ast.Arg, span: source.Span) needs Load {
     msg: ?[]u8 = null;
-    if args.len > 0 and .Positional(m) := args[0].kind { msg = const_string(s, module, &m) }
-    if t? := msg {
+    if args.len > 0 and .Positional(m) = args[0].kind { msg = const_string(s, module, &m) }
+    if t? = msg {
         s.error(span, t)
     } else {
         s.error(span, "`@compile_error` takes a constant string message")
@@ -542,8 +542,8 @@ depends_on_params :: fn(s: ^Sema, e: ^Expr) -> bool {
     found := false;
     tir.visit(e, fn(x: ^Expr) {
         if s.tys.has_param(x.ty) or x.kind in (.ValueParam(_), .TypeName(_), .TypeIs(_), .IntLimit(_)) { found = true }
-        if .SizeOf(of, _) := x.kind and s.tys.has_param(of) { found = true }
-        if .OffsetOf(of, _) := x.kind and s.tys.has_param(of) { found = true }
+        if .SizeOf(of, _) = x.kind and s.tys.has_param(of) { found = true }
+        if .OffsetOf(of, _) = x.kind and s.tys.has_param(of) { found = true }
     });
     found
 }

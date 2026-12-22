@@ -676,7 +676,7 @@ STEP_BUDGET: u64 : 50_000_000
 /// The checked form of function `f`: an instance of a generic function has the body
 /// produced for its arguments, once it is.
 pub def_of :: fn(s: ^const Sema, f: u32) -> tir.FnDef {
-    if d? := s.inst_defs.get(f) { return d }
+    if d? = s.inst_defs.get(f) { return d }
     s.defs[f]
 }
 
@@ -686,7 +686,7 @@ pub NO_FN: u32 : 0xFFFF_FFFF
 
 /// The generic function that `f` instantiates, or `f`.
 pub generic_of :: fn(s: ^const Sema, f: u32) -> u32 {
-    if inst? := s.fns[f].instance { return inst.template }
+    if inst? = s.fns[f].instance { return inst.template }
     f
 }
 
@@ -756,11 +756,11 @@ pub CORE_EFFECTS :: [12]string("Out", "Err", "Env", "Alloc", "Sys", "In", "Clock
 /// their ids come first.
 pub resolve_ambient :: fn(s: ^Sema) needs Load {
     prelude := s.l.prelude or return;
-    if d? := s.l.lookup(prelude, "Yield") {
-        if .Effect(e) := s.resolve_decl(d) { s.yield_effect = e }
+    if d? = s.l.lookup(prelude, "Yield") {
+        if .Effect(e) = s.resolve_decl(d) { s.yield_effect = e }
     }
     for name in CORE_EFFECTS {
-        if d? := s.l.lookup(prelude, name) { _ = s.resolve_decl(d) }
+        if d? = s.l.lookup(prelude, name) { _ = s.resolve_decl(d) }
     }
 }
 
@@ -794,8 +794,8 @@ prelude_instance_arg :: fn(s: ^Sema, t: Ty, name: string) -> ?Ty needs Load {
 
 /// If `t` is `Range(T)` or `RangeIncl(T)`: whether it is inclusive, and `T`.
 pub range_of :: fn(s: ^Sema, t: Ty) -> ?struct { inclusive: bool, elem: Ty } needs Load {
-    if e? := s.prelude_instance_arg(t, "Range") { return (inclusive: false, elem: e) }
-    if e? := s.prelude_instance_arg(t, "RangeIncl") { return (inclusive: true, elem: e) }
+    if e? = s.prelude_instance_arg(t, "Range") { return (inclusive: false, elem: e) }
+    if e? = s.prelude_instance_arg(t, "RangeIncl") { return (inclusive: true, elem: e) }
     null
 }
 
@@ -838,7 +838,7 @@ pub state :: fn(s: ^Sema, id: usize) -> DeclState needs Alloc {
     while s.states.len <= id { s.states.push(.Unresolved) }
     // A module binding of the core library is resolved when it is declared.
     if s.states[id] is .Unresolved and s.l.decls[id].item.kind is .Intrinsic(_) {
-        if .Module(m) := s.l.decls[id].state { s.states[id] = .Done(.Module(m)) }
+        if .Module(m) = s.l.decls[id].state { s.states[id] = .Done(.Module(m)) }
     }
     s.states[id]
 }
@@ -859,7 +859,7 @@ pub resolve_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
             if s.is_structural_alias(id) and id not in s.alias_reentry {
                 s.alias_reentry.push(id);
                 v := s.compute_decl(id);
-                if i? := s.alias_reentry.items.index_of(id) { _ = s.alias_reentry.remove(i) }
+                if i? = s.alias_reentry.items.index_of(id) { _ = s.alias_reentry.remove(i) }
                 return v
             }
             s.report_cycle(id);
@@ -891,7 +891,7 @@ pub resolve_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
     _ = s.resolving.pop();
     // A cycle report may already have marked this declaration as failed.
     if s.states[id] is .InProgress { s.states[id] = .Done(v) }
-    if .Done(r) := s.states[id] { return r }
+    if .Done(r) = s.states[id] { return r }
     .Error
 }
 
@@ -952,9 +952,9 @@ parse_decl_attrs :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute) ->
             // `#fuel(n)` raises the step budget of this declaration's evaluations (§17.3).
             "fuel" => {
                 ok := false;
-                if args? := attr.args and args.len is 1 {
-                    if r? := s.try_untyped(module, &args[0]) and .Ok(.Int(i)) := r and i.is_positive() {
-                        if n? := i.to_u64() {
+                if args? = attr.args and args.len is 1 {
+                    if r? = s.try_untyped(module, &args[0]) and .Ok(.Int(i)) = r and i.is_positive() {
+                        if n? = i.to_u64() {
                             out.fuel = n;
                             ok = true
                         }
@@ -964,7 +964,7 @@ parse_decl_attrs :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute) ->
             }
             "export" => {
                 ok := false;
-                if args? := attr.args and args.len is 1 and .Str(lit) := args[0].kind {
+                if args? = attr.args and args.len is 1 and .Str(lit) = args[0].kind {
                     if not lit.bytes.utf8_valid() { s.unsupported(args[0].span, "symbol names with special characters") }
                     out.export = (sym: lit.bytes, span: attr.span);
                     ok = true
@@ -972,13 +972,13 @@ parse_decl_attrs :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute) ->
                 if not ok { s.error(attr.span, "`#export` takes the symbol name: `#export(\"sym\")`") }
             }
             "trap_hook" => {
-                if args? := attr.args and args.len > 0 { s.error(attr.span, "`#trap_hook` takes no arguments") }
+                if args? = attr.args and args.len > 0 { s.error(attr.span, "`#trap_hook` takes no arguments") }
                 out.trap_hook = attr.span
             }
             "callconv" => {
                 if out.callconv is not null { s.error(attr.span, "a function has one calling convention") }
                 out.callconv = null;
-                if w? := s.callconv_attr(&attr) { out.callconv = (win64: w, span: attr.span) }
+                if w? = s.callconv_attr(&attr) { out.callconv = (win64: w, span: attr.span) }
             }
             // Inlining hints (§11.10) do not change the meaning of a program.
             "inline" => "noinline" => "cold" => "fast_math" => {
@@ -999,7 +999,7 @@ parse_decl_attrs :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute) ->
             // Uses of the declaration warn.
             "deprecated" => {
                 ok := true;
-                if args? := attr.args {
+                if args? = attr.args {
                     ok = args.len is 1 and args[0].kind is .Str(_)
                 }
                 if not ok { s.error(attr.span, "`#deprecated` takes an optional message: `#deprecated(\"use g\")`") }
@@ -1013,16 +1013,16 @@ parse_decl_attrs :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute) ->
 }
 
 apply_decl_attrs :: fn(s: ^Sema, da: ^DeclAttrs, v: DeclValue) needs Load {
-    if c? := da.callconv {
+    if c? = da.callconv {
         match v {
             .Fn(f) => s.apply_callconv(f, c.win64, c.span),
             .Error => {}
             _ => s.error(c.span, "`#callconv` applies only to a function, a foreign function or a `^fn` type"),
         }
     }
-    if h? := da.hints {
-        if .Fn(f) := v and da.inline { s.inline_fns.push(InlineFn(fn_id: f, span: h.span)) }
-        if .Fn(f) := v {
+    if h? = da.hints {
+        if .Fn(f) = v and da.inline { s.inline_fns.push(InlineFn(fn_id: f, span: h.span)) }
+        if .Fn(f) = v {
             da.hint_set.fn_id = f;
             s.fn_hints.push(da.hint_set)
         }
@@ -1030,14 +1030,14 @@ apply_decl_attrs :: fn(s: ^Sema, da: ^DeclAttrs, v: DeclValue) needs Load {
             s.error(h.span, str.format("`#{}` applies only to a function (§20.2)", h.name.name))
         }
     }
-    if span? := da.trap_hook {
+    if span? = da.trap_hook {
         match v {
             .Fn(f) => s.trap_hook_fn(f, span),
             .Error => {}
             _ => s.error(span, "`#trap_hook` applies only to a function"),
         }
     }
-    if e? := da.export {
+    if e? = da.export {
         match v {
             .Fn(f) => s.export_fn(f, e.sym, e.span),
             .Error => {}
@@ -1062,7 +1062,7 @@ compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
     da := s.parse_decl_attrs(module, item.attrs);
     if da.thread_local and not da.global { s.error(name.span, "`#thread_local` applies only to a `#global`") }
     global_align: ?u64 = null;
-    if a? := da.align_attr {
+    if a? = da.align_attr {
         if da.global {
             global_align = s.attr_power_of_two(module, &a)
         } else {
@@ -1074,7 +1074,7 @@ compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
     s.fuel = da.fuel or STEP_BUDGET;
     if da.global {
         v = s.declare_global(module, name, &b);
-        if .Global(ty) := v {
+        if .Global(ty) = v {
             s.globals.push(GlobalInfo(decl: id, name: name.name, ty: ty, module: module, init: b.init, thread_local: da.thread_local, link_name: null, align: global_align))
         }
     } else {
@@ -1107,7 +1107,7 @@ apply_contract :: fn(s: ^Sema, f: u32, attr: ^const ast.Attribute) needs Alloc {
         // `p` or a field path `p.f.g` (the fields of what `p` points to, or of `p`).
         names := list(ast.Ident);
         cur: ^const ast.Expr = &a;
-        while .Field(base, name) := cur.kind {
+        while .Field(base, name) = cur.kind {
             names.insert(0, name);
             cur = base
         }
@@ -1126,7 +1126,7 @@ apply_contract :: fn(s: ^Sema, f: u32, attr: ^const ast.Attribute) needs Alloc {
         // Follow the field path from what the parameter points to (or from the struct).
         path := list(u32);
         at := sig.params[i].ty;
-        if .Ptr(_, inner) := s.tys.kind(at) and names.len > 0 { at = inner }
+        if .Ptr(_, inner) = s.tys.kind(at) and names.len > 0 { at = inner }
         bad := false;
         for n in names {
             fields := s.struct_fields(at) or {
@@ -1240,7 +1240,7 @@ compute_binding :: fn(s: ^Sema, id: usize, module: usize, name: ast.Ident, b: ^c
     }
     // An untyped constant expression?
     if b.ty is null {
-        if r? := s.try_untyped(module, init) {
+        if r? = s.try_untyped(module, init) {
             return match r {
                 .Ok(v) => DeclValue.Untyped(v),
                 .Failed => DeclValue.Error,
@@ -1254,7 +1254,7 @@ compute_binding :: fn(s: ^Sema, id: usize, module: usize, name: ast.Ident, b: ^c
 declare_const_or_type :: fn(s: ^Sema, module: usize, name: ast.Ident, annot: ?^ast.Expr, init: ^const ast.Expr) -> DeclValue needs Load {
     if annot is null {
         // A name for another declaration (§3.5): `mk :: shapes.make`, `Map :: HashMap`.
-        if found? := s.aliased_decl(module, init) {
+        if found? = s.aliased_decl(module, init) {
             d := found.decl or return .Error;
             v := s.resolve_decl(d);
             match v {
@@ -1263,9 +1263,9 @@ declare_const_or_type :: fn(s: ^Sema, module: usize, name: ast.Ident, annot: ?^a
             }
         }
         // `Ev :: Events(Msg)`: an instantiation of a generic effect.
-        if .Call(callee, _, _) := init.kind {
-            if found? := s.aliased_decl(module, callee) {
-                if d? := found.decl {
+        if .Call(callee, _, _) = init.kind {
+            if found? = s.aliased_decl(module, callee) {
+                if d? = found.decl {
                     if s.resolve_decl(d) is .Effect(_) {
                         r := s.resolve_effect_ref(module, init) or return .Error;
                         return .EffectInst(r)
@@ -1279,11 +1279,11 @@ declare_const_or_type :: fn(s: ^Sema, module: usize, name: ast.Ident, annot: ?^a
         }
     }
     expected: ?Ty = null;
-    if a? := annot { expected = s.resolve_type(module, a) }
-    if t? := expected and s.tys.is_error(t) { return .Error }
+    if a? = annot { expected = s.resolve_type(module, a) }
+    if t? = expected and s.tys.is_error(t) { return .Error }
     // What gamma can type without checking it as an expression is evaluated when its
     // value is needed; anything else is checked and evaluated now (§17.2).
-    if hook? := s.eval_hook and s.const_check(module, init, expected) is null {
+    if hook? = s.eval_hook and s.const_check(module, init, expected) is null {
         id := hook(s, module, init, expected, name.name, name.span) or return .Error;
         return .Const(s.consts[id].ty)
     }
@@ -1292,7 +1292,7 @@ declare_const_or_type :: fn(s: ^Sema, module: usize, name: ast.Ident, annot: ?^a
         _ = s.add_const(tir.ConstDef(name: name.name, span: name.span, ty: ty, module: module, ast: init, expected: expected, fuel: s.fuel))
     }
     if s.tys.is_error(ty) { return .Error }
-    if bad? := s.non_constant_part(ty) {
+    if bad? = s.non_constant_part(ty) {
         s.error(init.span, str.format("a constant cannot hold `{}`, which contains `{}` (§17.4)", s.show(ty), s.show(bad)));
         return .Error
     }
@@ -1351,10 +1351,10 @@ pub walk :: fn(s: ^const Sema, t: Ty, f: fn(t: Ty)) {
 /// `module`. A struct may not have both a field and a method candidate named alike (§7.10).
 declare_method_candidate :: fn(s: ^Sema, module: usize, name: ast.Ident, first: Ty) needs Alloc {
     t := first;
-    if .Ptr(_, p) := s.tys.kind(first) { t = p }
+    if .Ptr(_, p) = s.tys.kind(first) { t = p }
     .Adt(adt, _) = s.tys.kind(t) else return;
     if s.adts[adt].module is not module { return }
-    if .Struct(def) := s.adts[adt].kind {
+    if .Struct(def) = s.adts[adt].kind {
         for f in def.fields {
             if f.name is name.name {
                 s.error(name.span, str.format("`{}` has a field `{}`, so a method of that name could never be called (§7.10)", s.show(t), name.name));
@@ -1420,7 +1420,7 @@ check_pub_signatures :: fn(s: ^Sema) needs Alloc {
             .EffectInst(r) => effect_arg_tys([1]EffectRef(r)[..], vis, &tys),
             .EffectSet(set) => effect_arg_tys(set.effects, vis, &tys),
             .Type(t) => {
-                if .Adt(id, _) := s.tys.kind(t) and s.adts[id].decl is i {
+                if .Adt(id, _) = s.tys.kind(t) and s.adts[id].decl is i {
                     s.adt_field_tys(id, vis, &tys)
                 } else {
                     tys.push(Mention(ty: t, need: vis))
@@ -1433,7 +1433,7 @@ check_pub_signatures :: fn(s: ^Sema) needs Alloc {
             _ => {}
         }
         for m in tys {
-            if h? := s.hidden_part(m.ty, m.need) {
+            if h? = s.hidden_part(m.ty, m.need) {
                 what := if vis is .Package => "pub(package)" else "pub";
                 kind := if h.vis is .Package => "`pub(package)`" else "private";
                 s.error(d.name.span, str.format("the `{}` declaration `{}` mentions the {} type `{}` (§3.3)", what, d.name.name, kind, s.show(h.ty)));
@@ -1452,7 +1452,7 @@ Mention :: struct {
 effect_arg_tys :: fn(refs: []const EffectRef, need: ast.Visibility, tys: ^List(Mention)) needs Alloc {
     for r in refs {
         for a in r.args {
-            if .Type(t) := a { tys.push(Mention(ty: t, need: need)) }
+            if .Type(t) = a { tys.push(Mention(ty: t, need: need)) }
         }
     }
 }
@@ -1464,7 +1464,7 @@ adt_field_tys :: fn(s: ^const Sema, id: u32, vis: ast.Visibility, tys: ^List(Men
         .Struct(def) => push_field_tys(def.fields, vis, tys),
         .CUnion(fields) => push_field_tys(fields, vis, tys),
         .Union(_, variants) => for v in variants {
-            if p? := v.payload { tys.push(Mention(ty: p, need: vis)) }
+            if p? = v.payload { tys.push(Mention(ty: p, need: vis)) }
         }
     }
 }
@@ -1483,8 +1483,8 @@ hidden_part :: fn(s: ^const Sema, t: Ty, need: ast.Visibility) -> ?struct { ty: 
     found: ?struct { ty: Ty, vis: ast.Visibility } = null;
     s.walk(t, fn(x: Ty) {
         if found is null {
-            if .Adt(id, _) := s.tys.kind(x) {
-                if d? := s.adts[s.tys.template(id)].decl {
+            if .Adt(id, _) = s.tys.kind(x) {
+                if d? = s.adts[s.tys.template(id)].decl {
                     vis := s.l.decls[d].item.vis;
                     if vis < need { found = (ty: x, vis: vis) }
                 }

@@ -84,7 +84,7 @@ find :: fn(rq: ^Request, t: ^const Target) -> Found needs Alloc + Clock + Env + 
 
 /// The text of a file: from the open documents, an analysis, or the disk.
 text_of :: fn(rq: ^const Request, found: ^const Found, path: string) -> ?string needs Alloc + Fs {
-    if t? := found_text(found, path) { return t }
+    if t? = found_text(found, path) { return t }
     for o in rq.overlays {
         if o.path is path { return o.text }
     }
@@ -115,7 +115,7 @@ references_all :: fn(rq: ^Request, file: source.FileId, off: u32, include_declar
     for u in found.uses { locs.push(u) }
     out := list(Value);
     for i in 0..locs.len {
-        if l? := location_in(rq, &found, &locs[i]) { out.push(l) }
+        if l? = location_in(rq, &found, &locs[i]) { out.push(l) }
     }
     array(out.items)
 }
@@ -147,19 +147,19 @@ narrow :: fn(t: string, lo, hi: u32, name: string) -> ?struct { lo: u32, hi: u32
 /// name there.
 prepare_rename :: fn(rq: ^Request, file: source.FileId, off: u32) -> string!Value needs Alloc + Env + Fs {
     t := try declaration_at(rq, file, off);
-    if msg? := check_editable(rq, &t) { return !msg }
+    if msg? = check_editable(rq, &t) { return !msg }
     t_text := rq.a.source_text(file);
     best: ?source.Span = null;
     for r in rq.a.index.refs {
         if r.from.file is file and r.from.lo <= off and off <= r.from.hi and r.to is t.span {
-            if b? := best {
+            if b? = best {
                 if r.from.hi - r.from.lo >= b.hi - b.lo { continue }
             }
             best = r.from
         }
     }
     if t.span.file is file and t.span.lo <= off and off <= t.span.hi {
-        if b? := best {
+        if b? = best {
             if t.span.hi - t.span.lo < b.hi - b.lo { best = t.span }
         } else {
             best = t.span
@@ -204,16 +204,16 @@ FileEdits :: struct {
 
 /// The edits that rename the declaration at `off` and all its uses to `new_name`.
 rename :: fn(rq: ^Request, file: source.FileId, off: u32, new_name: string) -> string!Value needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
-    if msg? := check_new_name(new_name) { return !msg }
+    if msg? = check_new_name(new_name) { return !msg }
     t := try declaration_at(rq, file, off);
-    if msg? := check_editable(rq, &t) { return !msg }
+    if msg? = check_editable(rq, &t) { return !msg }
     if t.name is new_name {
         o := obj();
         o.put("changes", obj().value());
         return o.value()
     }
     found := find(rq, &t);
-    if msg? := check_clashes(rq, &t, &found, new_name) { return !msg }
+    if msg? = check_clashes(rq, &t, &found, new_name) { return !msg }
     by_file := list(FileEdits);
     texts := list(TextEntry);
     locs := list(Loc);
@@ -276,7 +276,7 @@ check_clashes :: fn(rq: ^Request, t: ^const Target, found: ^const Found, new_nam
         if m.dir is home { module = m }
     }
     m := module or rq.ws.facts(home, rq.overlays);
-    if names? := m.siblings.get(loc_key(t.loc)) {
+    if names? = m.siblings.get(loc_key(t.loc)) {
         if new_name in names {
             return str.format("cannot rename `{}` to `{}`: `{}` is already declared in the same scope", old, new_name, new_name)
         }
@@ -298,7 +298,7 @@ check_clashes :: fn(rq: ^Request, t: ^const Target, found: ^const Found, new_nam
             for l in fm.locals {
                 if l.label is new_name and l.def.path is u.path and not loc_equal(&l.def, &t.loc) and l.from <= u.lo and u.lo <= l.to {
                     line: usize = 0;
-                    if body? := text_in(fm, u.path) { line = line_of(body, u.lo) }
+                    if body? = text_in(fm, u.path) { line = line_of(body, u.lo) }
                     return str.format("cannot rename `{}` to `{}`: `{}` is a local name where `{}` is used ({}:{})", old, new_name, new_name, old, u.path, line)
                 }
             }

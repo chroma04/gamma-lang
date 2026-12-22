@@ -157,7 +157,7 @@ repr :: fn(ty: ^CTypes, t: Ty) -> Repr needs Alloc => match ty.kind(t) {
 cty :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
     i := usize(t.id);
     if i < ty.cty_cache.len {
-        if c? := ty.cty_cache[i] { return c }
+        if c? = ty.cty_cache[i] { return c }
     }
     c := ty.make_cty(t);
     while ty.cty_cache.len <= i { ty.cty_cache.push(null) }
@@ -175,7 +175,7 @@ make_cty :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc => match ty.repr(t) {
     .Closure => "gm_closure",
     .Handler => "gm_hval",
     .Blob => {
-        if n? := ty.typed(t) { return n }
+        if n? = ty.typed(t) { return n }
         s := ty.size(t);
         a := ty.align(t).max(1);
         kind := ty.blob_kind(t, s, a);
@@ -193,7 +193,7 @@ make_cty :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc => match ty.repr(t) {
 /// padding members. Packed and `#bits` structs, `#c_union`s, zero-size types and 32-bit
 /// targets use blobs.
 typed :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
-    if m? := ty.typed_cache.get(t.id) { return m }
+    if m? = ty.typed_cache.get(t.id) { return m }
     m := ty.make_typed(t);
     ty.typed_cache.put(t.id, m);
     m
@@ -238,7 +238,7 @@ make_typed :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
             offs := ty.offsets(t);
             items.push(Member(cty: "uint8_t", size: 1, align: 1, explicit: null, off: offs[0]));
             pair := [2]Ty(err, ok);
-            if p? := ty.payload_union(pair[..]) { items.push(Member(cty: p.cty, size: p.size, align: p.align, explicit: null, off: offs[1])) }
+            if p? = ty.payload_union(pair[..]) { items.push(Member(cty: p.cty, size: p.size, align: p.align, explicit: null, off: offs[1])) }
         }
         .Adt(id, _) => match ty.s.adts[id].kind {
             .Struct(def) => {
@@ -251,10 +251,10 @@ make_typed :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
                 items.push(Member(cty: ty.cty(tag), size: ty.size(tag), align: ty.align(tag), explicit: null, off: offs[0]));
                 payloads := list(Ty);
                 for v in variants {
-                    if pt? := v.payload { payloads.push(pt) }
+                    if pt? = v.payload { payloads.push(pt) }
                 }
                 if offs.len > 1 {
-                    if p? := ty.payload_union(payloads.items) { items.push(Member(cty: p.cty, size: p.size, align: p.align, explicit: null, off: offs[1])) }
+                    if p? = ty.payload_union(payloads.items) { items.push(Member(cty: p.cty, size: p.size, align: p.align, explicit: null, off: offs[1])) }
                 }
             }
             .CUnion(_) => return null,
@@ -268,8 +268,8 @@ make_typed :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
     for i, m in enumerate(items.items) {
         if m.size is 0 { continue }
         if m.off > cursor { members.push(str.format("uint8_t p{}[{}];", i, m.off - cursor)) }
-        natural = natural.max(if x? := m.explicit => x.max(m.align) else m.align);
-        alignas: string = if x? := m.explicit => str.format("_Alignas({}) ", x) else "";
+        natural = natural.max(if x? = m.explicit => x.max(m.align) else m.align);
+        alignas: string = if x? = m.explicit => str.format("_Alignas({}) ", x) else "";
         members.push(str.format("{}{} f{};", alignas, m.cty, i));
         named.push(NamedOffset(name: str.format("f{}", i), off: m.off));
         // A union member's size is rounded up to its alignment.
@@ -310,7 +310,7 @@ define_typed :: fn(ty: ^CTypes, t: Ty, members: string, named: []const NamedOffs
     al := ty.align(t);
     attr: string = if al > natural => str.format(" __attribute__((aligned({})))", al) else "";
     shape := str.format("{}{}", attr, members);
-    if n? := ty.typed_by_shape.get(shape) { return n }
+    if n? = ty.typed_by_shape.get(shape) { return n }
     name := content_name("gm_t", shape);
     ty.typed_defs.write("typedef struct{} {{ {} }} {};\n", attr, members, name);
     ty.typed_defs.write("_Static_assert(sizeof({}) == {} && _Alignof({}) == {}", name, size, name, al);
@@ -334,7 +334,7 @@ vector_typedef :: fn(ty: ^CTypes, lane: string, tag: string, n: u64, bytes: u64)
 /// The mirror of `t`: a C type with its fields, for a C-compatible struct, `#c_union` or
 /// `#bits` struct (the latter is its integer). `null` for other types.
 mirror :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
-    if m? := ty.mirrors.get(t.id) { return m }
+    if m? = ty.mirrors.get(t.id) { return m }
     m := ty.make_mirror(t);
     ty.mirrors.put(t.id, m);
     m
@@ -348,7 +348,7 @@ make_mirror :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
     explicit: ?u64 = null;
     match ty.s.adts[id].kind {
         .Struct(def) => {
-            if u? := def.bits { return ty.cty(u) }
+            if u? = def.bits { return ty.cty(u) }
             fields = def.fields;
             packed = def.packed;
             explicit = def.align
@@ -373,7 +373,7 @@ make_mirror :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
     members := list(string);
     for i, f in enumerate(fields) {
         fc := ty.field_cty(f.ty) or return null;
-        al: string = if a? := f.align => str.format("_Alignas({}) ", a) else "";
+        al: string = if a? = f.align => str.format("_Alignas({}) ", a) else "";
         members.push(str.format("{}{} {}{};", al, fc.cty, names[i], fc.dims))
     }
     if ty.debug_names {
@@ -383,11 +383,11 @@ make_mirror :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
     }
     attrs := list(string);
     if packed { attrs.push("packed") }
-    if a? := explicit { attrs.push(str.format("aligned({})", a)) }
+    if a? = explicit { attrs.push(str.format("aligned({})", a)) }
     attr_text: string = if attrs.len is 0 => "" else str.format(" __attribute__(({}))", str.join(attrs.items, ", "));
     // Named after its text: types with the same mirror share it.
     content := str.format("{}{} {}", keyword, attr_text, str.join(members.items, " "));
-    if n? := ty.mirror_names.get(content) { return n }
+    if n? = ty.mirror_names.get(content) { return n }
     name := content_name("gm_cs", content);
     ty.mirror_names.put(content, name);
     ty.mirror_defs.write("typedef {} {}{} {{ {} }} {};\n", keyword, attr_text, name, str.join(members.items, " "), name);
@@ -439,7 +439,7 @@ param_cty :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc => if ty.by_ref(t) => 
 
 /// The C type of `t` in the plain C calling convention: its mirror if it has one.
 plain_cty :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
-    if m? := ty.mirror(t) { return m }
+    if m? = ty.mirror(t) { return m }
     ty.cty(t)
 }
 
@@ -477,7 +477,7 @@ blob_typedefs :: fn(ty: ^const CTypes) -> string needs Alloc {
 
 /// The C expression `&gm_tyN` for the descriptor of `t`.
 desc :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
-    if i? := ty.desc_ids.get(t.id) { return str.format("&{}", i) }
+    if i? = ty.desc_ids.get(t.id) { return str.format("&{}", i) }
     i := ty.desc_namer.keyed("gm_ty", ty.show(t));
     ty.desc_ids.put(t.id, i);
     ty.desc_fwd.write("static const gm_type {};\n", i);
@@ -575,7 +575,7 @@ desc :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
                     offs := ty.offsets(t);
                     parts := list(string);
                     for v in variants {
-                        p: string = if pt? := v.payload => ty.desc(pt) else "NULL";
+                        p: string = if pt? = v.payload => ty.desc(pt) else "NULL";
                         parts.push(str.format("{{{}, {}, {}}}", c_string(v.name), bigint.to_decimal(v.tag), p))
                     }
                     ty.desc_parts.write("static const gm_variant {}_v[] = {{{}}};\n", i, str.join(parts.items, ", "));
@@ -677,7 +677,7 @@ blob_before :: fn(x, y: ^const BlobDef) -> bool {
     rx := kind_rank(x.kind);
     ry := kind_rank(y.kind);
     if rx is not ry { return rx < ry }
-    if .Lanes(a) := x.kind and .Lanes(b) := y.kind {
+    if .Lanes(a) = x.kind and .Lanes(b) = y.kind {
         for i in 0..a.len.min(b.len) {
             if a[i] is not b[i] { return b[i] }
         }
@@ -698,7 +698,7 @@ blob_kind :: fn(ty: ^CTypes, t: Ty, s: u64, a: u64) -> BlobKind needs Alloc {
     pb := ty.lay.target.ptr_bytes;
     if not ty.lay.target.filc or a < pb or s < pb or s % pb is not 0 { return .Bytes }
     if not ty.lay.may_hold_pointers(t) { return .Words }
-    if lanes? := ty.lay.pointer_words(t) { return .Lanes(lanes) }
+    if lanes? = ty.lay.pointer_words(t) { return .Lanes(lanes) }
     .Pointers
 }
 
