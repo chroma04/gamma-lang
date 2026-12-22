@@ -43,10 +43,21 @@ doing is shipped. Left, each with the reason it waits:
   `Connection: close` is compliant; concurrency is `handle_connection` on the caller's own
   threads/fibers (module docs say so).
 - **Lock ordering check** (lockdep-like, after Rattle's `Mutex<T, Leveled>`): Debug/Safe
-  runtime records, per thread, the locks held and the order lock classes were taken in, and
-  traps on a cycle. Waits for a real deadlock in Gamma code that `--backend=interp --seed=N`
-  cannot already reproduce; the interpreter's single host thread makes it cheap to add there
-  first (`interp/threads.gm` already sees every futex wait).
+  record, per thread, the locks held and the order locks were taken in, and trap on a cycle.
+  Waits for an inversion in Gamma code written for its own sake (none here nests two
+  mutexes). Three purpose-written programs (Dec 2026: a 3-lock cycle, the same plus a
+  sleeping thread, a 64-account ledger) show what `--backend=interp --seed=N` leaves: the
+  ledger deadlocks under 8 of seeds 1..200, and while any thread sleeps or is in a host call
+  `switch_thread` always has a deadline, so a real deadlock is a silent hang. A prototype
+  over `std/thread` caught all three at once, also in their single-threaded tests.
+  If built:
+  - Hook `lock`/`try_lock`/`unlock`, not `@futex_wait`: an uncontended lock never gets there.
+    `try_lock` and `unlock` need no `Sys`, so the hook is an intrinsic, not a `#global`.
+    `try_lock` marks the lock held but adds no edge to it (it cannot block).
+  - Key by mutex address: by class, ordering many locks of one kind by id looks like a cycle.
+    Addresses must be forgotten when the memory is freed or goes out of scope (`Mutex` has
+    no `deinit`); without that the prototype reported a false inversion on a reused block.
+    The interpreter sees every free, so start there.
 
 - **Recursion on compile-time value parameters:** `f(N - 1)` in `f`'s body is instantiated
   for every `N` and `when` may not test `N` (§16.7), so a recursive `const` function never
