@@ -32,7 +32,7 @@ builtin_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys:
         .Addr => fg.tmp(t, str.format("(uintptr_t){}", v0)),
         .ToPtr => fg.tmp(t, str.format("GM_INT_TO_PTR({})", v0)),
         .PtrAdd => .PtrSub => .PtrDiff => {
-            .ManyPtr(_, elem) := fg.g.ty.kind(at) else @unreachable();
+            .ManyPtr(_, elem) = fg.g.ty.kind(at) else @unreachable();
             stride := fg.g.ty.size(elem);
             p := v0;
             x := vals[1];
@@ -176,8 +176,8 @@ alloc_tag_values :: fn(fg: ^FnGen, span: source.Span, op: tir.Builtin, tys: []co
 
 /// The unit variant of a union with tag `v0`, or null.
 from_tag :: fn(fg: ^FnGen, span: source.Span, t: Ty, at: Ty, v0: string) -> Unsup!string needs sema.Load {
-    .Optional(u) := fg.g.ty.kind(t) else return !unsupported(span, "from_tag");
-    .Union(_, variants) := fg.g.ty.adt_of(u).kind else return !unsupported(span, "from_tag");
+    .Optional(u) = fg.g.ty.kind(t) else return !unsupported(span, "from_tag");
+    .Union(_, variants) = fg.g.ty.adt_of(u).kind else return !unsupported(span, "from_tag");
     res0 := fg.make_none(t);
     res := fg.tmp(t, res0);
     ii := fg.int_info(at) or return !unsupported(span, "from_tag");
@@ -272,7 +272,7 @@ pow :: fn(fg: ^FnGen, span: source.Span, t: Ty, fl: ast.Flavor, at: Ty, vals: []
 atomic :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys: []const Ty, vals: []const string) -> Unsup!string needs sema.Load {
     v0 := vals[0];
     at := tys[0];
-    .Ptr(_, elem) := fg.g.ty.kind(at) else return !unsupported(span, "this atomic");
+    .Ptr(_, elem) = fg.g.ty.kind(at) else return !unsupported(span, "this atomic");
     c := fg.g.ty.cty(elem);
     p := str.format("(({} *){})", c, v0);
     ords := list(string);

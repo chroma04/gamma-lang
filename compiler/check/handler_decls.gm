@@ -10,7 +10,7 @@ declare_handlers :: fn(s: ^Sema) needs Load {
     // Declaring a handler may load modules, which adds items: index the list each time.
     for i in 0..s.l.other_items.len {
         o := s.l.other_items[i];
-        .Handler(h) := o.item.kind else continue;
+        .Handler(h) = o.item.kind else continue;
         declare_handler(s, o.module, h)
     }
 }
@@ -156,7 +156,7 @@ clause_may_break :: fn(s: ^const Sema, c: ^const ast.Clause) -> bool {
 is_word_byte :: fn(b: u8) -> bool => b is '_' or b in 'a'..='z' or b in 'A'..='Z' or b in '0'..='9'
 
 ident_is :: fn(e: ^const ast.Expr, name: string) -> bool {
-    .Ident(i) := e.kind else return false;
+    .Ident(i) = e.kind else return false;
     i.name is name
 }
 

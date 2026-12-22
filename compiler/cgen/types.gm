@@ -126,7 +126,7 @@ usize_ty :: fn(ty: ^CTypes) -> Ty needs Alloc => ty.s.tys.usize_ty()
 
 /// The definition of the struct or union `t`.
 adt_of :: fn(ty: ^const CTypes, t: Ty) -> ^const sema.AdtInfo {
-    .Adt(id, _) := ty.s.tys.kind(t) else @unreachable();
+    .Adt(id, _) = ty.s.tys.kind(t) else @unreachable();
     &ty.s.adts[id]
 }
 
@@ -341,7 +341,7 @@ mirror :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
 }
 
 make_mirror :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
-    .Adt(id, _) := ty.kind(t) else return null;
+    .Adt(id, _) = ty.kind(t) else return null;
     keyword := "struct";
     fields: []const sema.FieldDef = empty_slice(sema.FieldDef);
     packed := false;

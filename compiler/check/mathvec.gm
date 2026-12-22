@@ -240,11 +240,11 @@ math_vector_conversion :: fn(cx: ^FnCx, target: Ty, x: ^Expr, span: source.Span)
     tys := &cx.s.tys;
     st := cx.infer.resolve(cx.s, x.ty);
     if not tys.is_math_vector(target) and not tys.is_math_vector(st) { return null }
-    .Array(n, a, _) := tys.kind(st) else {
+    .Array(n, a, _) = tys.kind(st) else {
         cx.error(span, str.format("cannot convert `{}` to `{}`", cx.show(st), cx.show(target)));
         return error_expr(cx.s, span)
     };
-    .Array(m, b, _) := tys.kind(target) else {
+    .Array(m, b, _) = tys.kind(target) else {
         cx.error(span, str.format("cannot convert `{}` to `{}`", cx.show(st), cx.show(target)));
         return error_expr(cx.s, span)
     };

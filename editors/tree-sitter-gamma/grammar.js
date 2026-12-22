@@ -185,6 +185,7 @@ module.exports = grammar({
     ),
 
     // name :: value      name : T : value      name : T = value      pattern := value
+    // pattern = value else fallback
     const_declaration: $ => prec.dynamic(1, seq(
       field('name', $._operand),
       '::',
@@ -201,8 +202,16 @@ module.exports = grammar({
       field('name', $._operand),
       ':=',
       field('value', $._expression),
-      optional(seq('else', field('fallback', $._expression))),
     )),
+    // The pattern tests its value, so it is no declaration of a variable. In the body of
+    // an `if` after `=>`, an `else` after `x = e` is the `if`'s.
+    pattern_binding: $ => prec.dynamic(-1, prec.right(seq(
+      field('pattern', $._operand),
+      '=',
+      field('value', $._expression),
+      'else',
+      field('fallback', $._expression),
+    ))),
 
     // ------------------------------------------------------------------
     // Sequences
@@ -225,6 +234,7 @@ module.exports = grammar({
     _element: $ => choice(
       seq($._attributes, $._declaration),
       $._declaration,
+      $.pattern_binding,
       $.defer_statement,
       $._expression,
     ),

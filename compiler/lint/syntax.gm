@@ -259,7 +259,7 @@ block :: fn(w: ^Walk, b: ^const ast.Block) needs Alloc {
 /// makes every later identifier of that name refer to the declaration, so the tokens
 /// decide; a field or argument of that name counts as a use.
 unused_local_decl :: fn(w: ^Walk, s: ^const ast.Stmt, end: u32) needs Alloc {
-    .Binding(_, b) := s.kind else return;
+    .Binding(_, b) = s.kind else return;
     if b.kind is not .Const or b.ty is not null or b.names.len is not 1 { return }
     name := b.names[0];
     if name.name.starts_with("_") { return }
@@ -408,7 +408,7 @@ expr :: fn(w: ^Walk, e: ^const ast.Expr) needs Alloc {
             if op is .Not {
                 inner := operand;
                 while true {
-                    .Paren(x) := inner.kind else break;
+                    .Paren(x) = inner.kind else break;
                     inner = x
                 }
                 if .Unary(op2, x) := inner.kind {

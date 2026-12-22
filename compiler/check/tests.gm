@@ -26,7 +26,7 @@ check_tests :: fn(s: ^Sema, root: usize) needs Load {
         for i in 0..s.l.other_items.len {
             o := s.l.other_items[i];
             if o.module is not module { continue }
-            .Test(t) := o.item.kind else continue;
+            .Test(t) = o.item.kind else continue;
             text := string(t.name.bytes);
             prev: ?source.Span = null;
             for n in names {
@@ -105,7 +105,7 @@ bench_entry :: fn(s: ^Sema, f: u32, span: source.Span) -> ?u32 needs Load {
 runner_call :: fn(s: ^Sema, f: u32, span: source.Span, runner: string) -> ?^Expr needs Load {
     prelude := s.l.prelude or return null;
     d := s.l.lookup(prelude, runner) or return null;
-    .Fn(g) := s.resolve_decl(d) else return null;
+    .Fn(g) = s.resolve_decl(d) else return null;
     fn_ty := s.tys.intern(.FnPtr(types.FnTy(params: empty_slice(Ty), ret: s.tys.unit(), effects: ambient_effects(s, true), win64: false)));
     args := list(Expr);
     args.push(tir.mk(fn_ty, .FnRef(f), span)^);

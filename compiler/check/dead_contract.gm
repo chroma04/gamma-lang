@@ -76,7 +76,7 @@ pub dv_param_name :: fn(sig: ^const sema.FnSig, arg: usize) -> string {
 
 /// Whether `t` is the core `Allocator`.
 dv_is_allocator :: fn(s: ^Sema, t: Ty) -> bool {
-    .Adt(id, _) := s.tys.kind(t) else return false;
+    .Adt(id, _) = s.tys.kind(t) else return false;
     s.tys.adt_name(id) is "Allocator" and s.l.modules[s.adts[id].module].is_prelude
 }
 

@@ -96,7 +96,7 @@ render :: fn(sx: ^const Sx, indent: isize, out: ^List(u8)) needs Alloc {
         flat(sx, out);
         return
     }
-    .List(items, brk) := sx^ else return;
+    .List(items, brk) = sx^ else return;
     // The head and the children after it that fit stay on the first line; once a child
     // does not fit, the rest go on their own lines.
     out.push('(');

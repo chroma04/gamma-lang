@@ -47,7 +47,7 @@ arith_flavor :: fn(op: tir.BinOp) -> ?ast.Flavor => match op {
 }
 
 int_info :: fn(fg: ^FnGen, t: Ty) -> ?IntInfo needs Alloc {
-    .Int(signed, bits, storage) := fg.g.ty.repr(t) else return null;
+    .Int(signed, bits, storage) = fg.g.ty.repr(t) else return null;
     IntInfo(signed: signed, bits: bits, storage: storage)
 }
 

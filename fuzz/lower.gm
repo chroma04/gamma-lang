@@ -33,7 +33,7 @@ body :: fn(input: string) needs Alloc + Env + Fs + Proc + Rand + Clock {
     check.check_program(&s, root, false);
     if diags.has_errors() { return }
     d := s.l.lookup(root, "main") or return;
-    .Fn(main) := s.resolve_decl(d) else return;
+    .Fn(main) = s.resolve_decl(d) else return;
     entry := check.entry_point(&s, main);
     roots := [1]u32(entry);
     if not check.prepare_codegen(&s, roots[..]) { return }

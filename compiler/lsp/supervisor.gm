@@ -215,7 +215,7 @@ pub supervise :: fn() -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + 
 /// The exit code of a child that ended with `status`.
 exit_code :: fn(status: ?process.ExitStatus) -> u8 {
     st := status or return 1;
-    .Exited(c) := st else return 1;
+    .Exited(c) = st else return 1;
     c.to(u8)
 }
 

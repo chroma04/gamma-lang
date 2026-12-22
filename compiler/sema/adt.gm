@@ -263,7 +263,7 @@ struct_kind :: fn(s: ^Sema, module: usize, id: u32, st: ^const ast.StructLit, at
 
 check_bits_struct :: fn(s: ^Sema, span: source.Span, underlying: Ty, fields: []const FieldDef) needs Alloc {
     msg := str.format("`#bits` needs an unsigned integer type, not `{}`", s.show(underlying));
-    .Int(signed, width) := s.tys.kind(underlying) else {
+    .Int(signed, width) = s.tys.kind(underlying) else {
         s.error(span, msg);
         return
     };
@@ -328,8 +328,8 @@ pub BitsLayout :: struct {
 
 /// The layout of `t` if it is a `#bits` struct.
 pub bits_layout :: fn(s: ^Sema, t: Ty) -> ?BitsLayout needs Alloc {
-    .Adt(id, _) := s.tys.kind(t) else return null;
-    .Struct(sd) := s.adts[id].kind else return null;
+    .Adt(id, _) = s.tys.kind(t) else return null;
+    .Struct(sd) = s.adts[id].kind else return null;
     u := sd.bits or return null;
     off: u32 = 0;
     out := list(BitField);
@@ -401,7 +401,7 @@ union_kind :: fn(s: ^Sema, module: usize, id: u32, u: ^const ast.UnionLit, attrs
             }
             continue
         }
-        .Variant(v) := m else continue;
+        .Variant(v) = m else continue;
         for x in variants {
             if x.name is v.name.name {
                 s.error(v.name.span, str.format("duplicate variant `{}`", v.name.name));
@@ -540,28 +540,28 @@ is_infinitely_sized :: fn(s: ^const Sema, ty: Ty, stack: ^List(u32)) -> bool nee
 
 /// The fields of a struct type, if `ty` is one.
 pub struct_fields :: fn(s: ^const Sema, ty: Ty) -> ?[]FieldDef {
-    .Adt(id, _) := s.tys.kind(ty) else return null;
-    .Struct(def) := s.adts[id].kind else return null;
+    .Adt(id, _) = s.tys.kind(ty) else return null;
+    .Struct(def) = s.adts[id].kind else return null;
     def.fields
 }
 
 /// The fields of a `#c_union` type, if `ty` is one.
 pub c_union_fields :: fn(s: ^const Sema, ty: Ty) -> ?[]FieldDef {
-    .Adt(id, _) := s.tys.kind(ty) else return null;
-    .CUnion(fields) := s.adts[id].kind else return null;
+    .Adt(id, _) = s.tys.kind(ty) else return null;
+    .CUnion(fields) = s.adts[id].kind else return null;
     fields
 }
 
 /// The variants and tag type of a tagged union type, if `ty` is one.
 pub union_variants :: fn(s: ^const Sema, ty: Ty) -> ?struct { variants: []VariantDef, tag: Ty } {
-    .Adt(id, _) := s.tys.kind(ty) else return null;
-    .Union(tag, variants) := s.adts[id].kind else return null;
+    .Adt(id, _) = s.tys.kind(ty) else return null;
+    .Union(tag, variants) = s.adts[id].kind else return null;
     (variants: variants, tag: tag)
 }
 
 /// Whether the union `f` includes the variants of the union `e` by spread (§5.11).
 pub spreads :: fn(s: ^const Sema, f: Ty, e: Ty) -> bool {
-    .Adt(id, _) := s.tys.kind(f) else return false;
+    .Adt(id, _) = s.tys.kind(f) else return false;
     e in s.adts[id].spreads
 }
 

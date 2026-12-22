@@ -308,7 +308,7 @@ rename_in :: fn(text: string, defs: []const Def, uses: []const Var) -> string ne
     edits := list(Edit);
     for d in defs { edits.push(Edit(lo: usize(d.lo), hi: usize(d.hi), text: d.name)) }
     for i, t in enumerate(tokens) {
-        .Ident(name) := t.kind else continue;
+        .Ident(name) = t.kind else continue;
         new := lookup_var(uses, name) or continue;
         lo := usize(t.span.lo);
         hi := usize(t.span.hi);

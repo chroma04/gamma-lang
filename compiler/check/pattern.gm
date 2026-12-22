@@ -81,7 +81,7 @@ shape_pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty: Ty, ctx: PatCtx, binds
     tys := &cx.s.tys;
     match p.kind {
         .Present(inner) => {
-            .Optional(t) := tys.kind(ty) else {
+            .Optional(t) = tys.kind(ty) else {
                 d := diag.error(p.span, str.format("`p?` matches a present optional, but this is `{}`", cx.show(ty)));
                 if tys.kind(ty) is .Result(_) { d.add_fix("write `!`", source.Span(file: p.span.file, lo: p.span.hi - 1, hi: p.span.hi), "!") }
                 cx.s.emit(d);
@@ -91,7 +91,7 @@ shape_pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty: Ty, ctx: PatCtx, binds
             tir.mk_pat(ty, .Some(cx.pattern(inner, t, ctx, binds)), p.span)
         }
         .Success(inner) => {
-            .Result(_, ok) := tys.kind(ty) else {
+            .Result(_, ok) = tys.kind(ty) else {
                 d := diag.error(p.span, str.format("`p!` matches a successful result, but this is `{}`", cx.show(ty)));
                 if tys.kind(ty) is .Optional(_) { d.add_fix("write `?`", source.Span(file: p.span.file, lo: p.span.hi - 1, hi: p.span.hi), "?") }
                 cx.s.emit(d);
@@ -154,7 +154,7 @@ pattern_here :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds
             tir.mk_pat(ty, .Range(l, h, inclusive), span)
         }
         .Err(inner) => {
-            .Result(err, _) := tys.kind(ty) else {
+            .Result(err, _) = tys.kind(ty) else {
                 cx.error(span, str.format("`!p` matches the error of a result, but this is `{}`", cx.show(ty)));
                 return wild
             };
@@ -162,7 +162,7 @@ pattern_here :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds
             tir.mk_pat(ty, .Err(ip), span)
         }
         .Tuple(args) => {
-            .Tuple(elems, names) := tys.kind(ty) else {
+            .Tuple(elems, names) = tys.kind(ty) else {
                 cx.error(span, str.format("a tuple pattern needs a tuple, but this is `{}`", cx.show(ty)));
                 return wild
             };
@@ -241,7 +241,7 @@ pattern_int :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ?bigint.Int needs Lo
             v = l.value
         }
         .Unary(.Neg, operand) => {
-            .Int(l) := operand.kind else {
+            .Int(l) = operand.kind else {
                 cx.error(operand.span, "expected an integer literal");
                 return null
             };
@@ -254,7 +254,7 @@ pattern_int :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ?bigint.Int needs Lo
             } else if .Field(base, _) := e.kind and cx.module_of(base) is not null {
                 // A typed constant of another module, as a range bound.
                 c := cx.const_pattern_value(e, ty) or return null;
-                .Int(i) := c.kind else return null;
+                .Int(i) = c.kind else return null;
                 v = i
             } else {
                 cx.error(e.span, "expected an integer literal or constant here");
@@ -513,7 +513,7 @@ declare_binds :: fn(cx: ^FnCx, binds: ^const List(PatBind)) needs Load {
 
 /// Whether `t` is an untagged `union` type.
 is_c_union :: fn(cx: ^const FnCx, t: Ty) -> bool {
-    .Adt(id, _) := cx.s.tys.kind(t) else return false;
+    .Adt(id, _) = cx.s.tys.kind(t) else return false;
     cx.s.adts[id].kind is .CUnion(_)
 }
 

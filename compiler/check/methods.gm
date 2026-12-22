@@ -496,7 +496,7 @@ core_fn :: fn(cx: ^FnCx, module: string, name: string) -> ?u32 needs Load {
     for m in cx.s.l.core_modules {
         if cx.s.l.modules[m].name is not mname { continue }
         d := cx.s.l.lookup(m, name) or return null;
-        .Fn(f) := cx.s.resolve_decl(d) else return null;
+        .Fn(f) = cx.s.resolve_decl(d) else return null;
         return f
     }
     null
@@ -564,7 +564,7 @@ module_method :: fn(cx: ^FnCx, recv: ^Expr, name: ast.Ident, internal: bool, arg
     rty := cx.infer.resolve(cx.s, recv.ty);
     s := rty;
     if .Ptr(_, p) := tys.kind(rty) { s = p }
-    .Adt(id, _) := tys.kind(s) else return null;
+    .Adt(id, _) = tys.kind(s) else return null;
     module := cx.s.adts[id].module;
     // A function in the type's namespace that takes it first, or else one of its module.
     found := cx.s.l.lookup(module, name.name);
@@ -572,7 +572,7 @@ module_method :: fn(cx: ^FnCx, recv: ^Expr, name: ast.Ident, internal: bool, arg
         if .Fn(mf) := cx.s.resolve_decl(m) and first_takes(tys, &cx.s.fns[mf], s) { found = m }
     }
     d := found or return cx.op_method(recv, rty, s, module, name, args, span);
-    .Fn(f) := cx.s.resolve_decl(d) else return cx.op_method(recv, rty, s, module, name, args, span);
+    .Fn(f) = cx.s.resolve_decl(d) else return cx.op_method(recv, rty, s, module, name, args, span);
     if not internal and not cx.s.decl_visible(d, cx.module) {
         _ = cx.s.module_member(module, name, cx.module);
         return error_expr(cx.s, span)
@@ -663,8 +663,8 @@ takes_receiver :: fn(tys: ^const types.Types, param: Ty, s: Ty) -> bool {
 /// methods) as instances of one generic type.
 fits_receiver :: fn(tys: ^const types.Types, p: Ty, a: Ty) -> bool {
     if p is a { return true }
-    .Adt(x, _) := tys.kind(p) else return false;
-    .Adt(y, _) := tys.kind(a) else return false;
+    .Adt(x, _) = tys.kind(p) else return false;
+    .Adt(y, _) = tys.kind(a) else return false;
     tys.template(x) is tys.template(y)
 }
 
@@ -673,7 +673,7 @@ fits_receiver :: fn(tys: ^const types.Types, p: Ty, a: Ty) -> bool {
 op_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, s: Ty, module: usize, name: ast.Ident, args: []const ast.Arg, span: source.Span) -> ?^Expr needs Load {
     tys := &cx.s.tys;
     for n in cx.s.l.modules[module].scope {
-        .Effect(eff) := cx.s.resolve_decl(n.decl) else continue;
+        .Effect(eff) = cx.s.resolve_decl(n.decl) else continue;
         info := cx.s.effects[eff];
         if info.module is not module or info.params.len > 0 { continue }
         if not cx.s.decl_visible(n.decl, cx.module) { continue }
@@ -764,6 +764,6 @@ perform_named :: fn(cx: ^FnCx, named: EffectNamed, name: ast.Ident, args: []cons
 
 /// Whether `t` is a type parameter granted constraint `c`.
 param_with :: fn(cx: ^FnCx, t: Ty, c: sema.Constraint) -> bool {
-    .Param(p) := cx.s.tys.kind(t) else return false;
+    .Param(p) = cx.s.tys.kind(t) else return false;
     cx.s.param_has(p, c)
 }

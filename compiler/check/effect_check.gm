@@ -70,7 +70,7 @@ needs_fix :: fn(cx: ^FnCx, e: ^const EffectRef) -> ?struct { span: source.Span, 
     at := cx.needs_at or return null;
     name := cx.s.tys.effect_name(e.eff);
     d := cx.s.lookup_module_name(cx.module, name) or return null;
-    .Effect(eff) := cx.s.resolve_decl(d) else return null;
+    .Effect(eff) = cx.s.resolve_decl(d) else return null;
     bare := cx.s.bare_effect_ref(eff);
     if types.cmp_ref(&bare, e) is not 0 { return null }
     // `main` performs only ambient effects; the others must be handled inside it.

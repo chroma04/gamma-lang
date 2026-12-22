@@ -499,7 +499,7 @@ lir_coerce_src :: fn(func: ^const lir.Func, op: ^const lir.Op) -> Ty => match op
 /// For a present optional of type `t` that is a word with a flag (not a nullable pointer):
 /// the word of the flag set alone, which `or` with the value's word makes it.
 lir_wrap_word_flag :: fn(m: ^Machine, t: Ty) -> ?u64 needs Alloc {
-    .Optional(inner) := m.kind(t) else return null;
+    .Optional(inner) = m.kind(t) else return null;
     if m.s.is_nullable_pointer(inner) or m.size(t) > 8 or not m.little { return null }
     u64(1) << (8 * m.offsets(t)[1])
 }

@@ -221,7 +221,7 @@ fin_pat :: fn(cx: ^FnCx, p: ^Pat) needs Load {
 
 /// Rounds a literal value to its float type.
 fin_float :: fn(cx: ^FnCx, e: ^Expr, r: ratio.Rat, from_int: bool) needs Alloc {
-    .Float(bits) := cx.s.tys.kind(e.ty) else {
+    .Float(bits) = cx.s.tys.kind(e.ty) else {
         e.kind = .Float(0.0);
         return
     };

@@ -995,7 +995,7 @@ addr_name :: fn(g: ^Gen, f: u32) -> string needs Alloc {
 /// clash with the declarations of the runtime's C headers.
 foreign_decl :: fn(g: ^Gen, f: u32) -> Unsup!() needs Alloc {
     def := g.prog.func(f);
-    .Foreign(lib, link_name, variadic) := def.kind else @unreachable();
+    .Foreign(lib, link_name, variadic) = def.kind else @unreachable();
     if lib not in ("c", "m") and lib not in g.libs { g.libs.push(lib) }
     params := list(string);
     for p in def.params { params.push(try g.c_abi_type(def.locals[p].ty, def.span)) }

@@ -249,8 +249,8 @@ closed_const :: fn(s: ^Sema, e: ^Expr) -> bool needs Alloc {
     defer held.deinit();
     tir.visit(e, fn(x: ^Expr) {
         if not is_held_temp(x) { return }
-        .Block(b) := x.kind else return;
-        .Assign(lhs, _) := b.stmts[0] else return;
+        .Block(b) = x.kind else return;
+        .Assign(lhs, _) = b.stmts[0] else return;
         if .Local(id) := lhs.kind { held.push(id) }
     });
     ok := true;

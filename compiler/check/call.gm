@@ -6,7 +6,7 @@ call :: fn(cx: ^FnCx, callee: ^const ast.Expr, args: []const ast.Arg, expect: ?T
     if .Ident(id) := callee.kind and cx.lookup_local(id.name) is null and args.len is 1 and .Positional(a) := args[0].kind {
         if t? := cx.s.type_param(id.name) {
             if r? := cx.try_untyped(&a) {
-                .Ok(v) := r else return error_expr(cx.s, span);
+                .Ok(v) = r else return error_expr(cx.s, span);
                 if v is .Bool(_) {
                     cx.error(a.span, str.format("a boolean constant cannot be converted to `{}`", id.name));
                     return error_expr(cx.s, span)
@@ -493,7 +493,7 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
                     cx.error(span, str.format("`{}(field: value)` names exactly one field of the union", cx.show(t)));
                     return error_expr(cx.s, span)
                 }
-                .Named(n, x) := args[0].kind else return error_expr(cx.s, span);
+                .Named(n, x) = args[0].kind else return error_expr(cx.s, span);
                 found: ?sema.FieldDef = null;
                 for f in fields {
                     if found is null and f.name is n.name { found = f }
@@ -524,7 +524,7 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
         cx.error(span, str.format("construction of `{}` is not supported yet; a conversion takes one argument", cx.show(t)));
         return error_expr(cx.s, span)
     }
-    .Positional(x) := args[0].kind else return error_expr(cx.s, span);
+    .Positional(x) = args[0].kind else return error_expr(cx.s, span);
     // `Mode(u)`: the integer is of the underlying type, so a literal takes it.
     if u? := cx.s.bits_struct_ty(t) {
         v := cx.expr(&x, u);
@@ -604,7 +604,7 @@ construct_optional :: fn(cx: ^FnCx, t: Ty, inner: Ty, args: []const ast.Arg, spa
         cx.error(span, str.format("`{}(…)` takes exactly one value", cx.show(t)));
         return error_expr(cx.s, span)
     }
-    .Positional(x) := args[0].kind else return error_expr(cx.s, span);
+    .Positional(x) = args[0].kind else return error_expr(cx.s, span);
     if x.kind is .Null { return tir.mk(t, .Null, span) }
     if r? := cx.enum_from_tag(t, inner, &x, span) { return r }
     v := cx.coerce(cx.expr(&x, inner), inner);
@@ -686,7 +686,7 @@ names_variant :: fn(e: ^const ast.Expr) -> bool => match e.kind {
 /// Whether the last statement of `b`, its value, names a variant (`names_variant`).
 block_names_variant :: fn(b: ^const ast.Block) -> bool {
     last := b.stmts.last() or return false;
-    .Expr(e) := last.kind else return false;
+    .Expr(e) = last.kind else return false;
     names_variant(e)
 }
 
@@ -695,7 +695,7 @@ trap :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr needs L
     msg := if args.len is 0 {
         tir.mk(cx.s.tys.string_ty(), .Str("trap"), span)
     } else if args.len is 1 and args[0].kind is .Positional(_) {
-        .Positional(m) := args[0].kind else return error_expr(cx.s, span);
+        .Positional(m) = args[0].kind else return error_expr(cx.s, span);
         cx.coerce(cx.expr(&m, cx.s.tys.string_ty()), cx.s.tys.string_ty())
     } else {
         cx.error(span, "`trap` takes one optional message argument");
@@ -716,11 +716,11 @@ assert_ :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr need
         cx.error(span, "`assert` takes a condition and an optional message");
         return error_expr(cx.s, span)
     }
-    .Positional(c) := args[0].kind else return error_expr(cx.s, span);
+    .Positional(c) = args[0].kind else return error_expr(cx.s, span);
     cond := cx.expr(&c, cx.s.tys.bool_ty());
     cond = cx.expect_bool(cond);
     m := if args.len is 2 {
-        .Positional(x) := args[1].kind else return error_expr(cx.s, span);
+        .Positional(x) = args[1].kind else return error_expr(cx.s, span);
         cx.coerce(cx.expr(&x, cx.s.tys.string_ty()), cx.s.tys.string_ty())
     } else {
         tir.mk(cx.s.tys.string_ty(), .Str("assertion failed"), span)
@@ -738,8 +738,8 @@ expect_eq :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr ne
         cx.error(span, "`expect_eq` takes the actual value and the expected one");
         return error_expr(cx.s, span)
     }
-    .Positional(a) := args[0].kind else return error_expr(cx.s, span);
-    .Positional(b) := args[1].kind else return error_expr(cx.s, span);
+    .Positional(a) = args[0].kind else return error_expr(cx.s, span);
+    .Positional(b) = args[1].kind else return error_expr(cx.s, span);
     eref := cx.s.prelude_effect("Test") or return error_expr(cx.s, span);
     tys := &cx.s.tys;
     l0 := cx.expr(&a, null);
@@ -797,7 +797,7 @@ print :: fn(cx: ^FnCx, to_out: bool, args: []const ast.Arg, span: source.Span) -
             return error_expr(cx.s, span)
         }
     }
-    .Positional(template) := args[0].kind else return error_expr(cx.s, span);
+    .Positional(template) = args[0].kind else return error_expr(cx.s, span);
     effect_name := if to_out => "Out" else "Err";
     eref := cx.s.prelude_effect(effect_name) or return error_expr(cx.s, span);
     one := list(EffectRef);
@@ -810,7 +810,7 @@ print :: fn(cx: ^FnCx, to_out: bool, args: []const ast.Arg, span: source.Span) -
 /// An argument in the variadic position of a foreign call (§19.2): a C-compatible scalar
 /// at least as wide as C `int` (integers) or `f64` (floats).
 variadic_arg :: fn(cx: ^FnCx, a: ^const ast.Arg) -> ^Expr needs Load {
-    .Positional(e) := a.kind else {
+    .Positional(e) = a.kind else {
         cx.error(a.span, "variadic arguments are written positionally");
         return error_expr(cx.s, a.span)
     };

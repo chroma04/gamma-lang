@@ -157,13 +157,17 @@ parse_cond_part :: fn(p: ^Parser) -> Abort!ast.CondPart needs Alloc {
     ast.CondPart.Expr(box(try p.parse_expr()))
 }
 
-/// After the condition of an `if` or `while`, `=` is written for a comparison (§7.6):
-/// `if x = 1 {`.
+/// After the condition of an `if` or `while`, `=` is written for a comparison (§7.6), `if
+/// x = 1 {`, or, after what may be a pattern, for the `:=` of a binding condition (§8.2),
+/// `if v? = x {`.
 reject_assign_after_cond :: fn(p: ^Parser) -> Abort!() needs Alloc {
     if not p.at(.Assign) { return }
     at := p.span();
-    d := diag.error(at, "expected `{` after the condition, found `=`; to compare values, use `is` (§7.6)");
+    binds := p.toks[p.pos - 1].kind in (.Punct(.Question), .Punct(.Bang), .Punct(.RParen));
+    msg := if binds => "expected `{` after the condition, found `=`; to compare values, use `is` (§7.6), and to bind a pattern's names, `:=` (§8.2)" else "expected `{` after the condition, found `=`; to compare values, use `is` (§7.6)";
+    d := diag.error(at, msg);
     d.add_fix("write `is`", at, "is");
+    if binds { d.add_fix("write `:=`", at, ":=") }
     !p.fail_diag(d)
 }
 
@@ -450,17 +454,24 @@ attributed_binding_ahead :: fn(p: ^Parser) -> bool {
     p.binding_ahead()
 }
 
-/// `pattern := e`, `pattern :: e`, `pattern: T = e`, `pattern: T : e` or `pattern := e
+/// `pattern := e`, `pattern :: e`, `pattern: T = e`, `pattern: T : e` or `pattern = e
 /// else d` with a pattern that is not a plain name (§4.5), or `null` (consuming nothing)
 /// if none starts here.
 parse_pattern_binding :: fn(p: ^Parser) -> Abort!?ast.StmtKind needs Alloc {
     if not p.pattern_binds_ahead() { return null }
     pat := p.speculate(fn() -> Abort!ast.Pattern needs Alloc {
         pat := try p.parse_pattern();
-        if p.at(.ColonEq) or p.at(.ColonColon) or p.at(.Colon) { return pat }
+        if p.kind() in (.Punct(.ColonEq), .Punct(.ColonColon), .Punct(.Colon), .Punct(.Assign)) { return pat }
         !Abort()
     }) or return null;
     start := pat.span.lo;
+    if p.eat(.Assign) {
+        value := try p.parse_expr();
+        if p.at_kw(.Else) { return try p.parse_let_else(pat, value) }
+        p.report(pat.span, NEEDS_ELSE);
+        return ast.StmtKind.Expr(box(value))
+    }
+    op := p.span();
     ty: ?^ast.Expr = null;
     is_const := false;
     if p.eat(.Colon) {
@@ -475,14 +486,15 @@ parse_pattern_binding :: fn(p: ^Parser) -> Abort!?ast.StmtKind needs Alloc {
         is_const = p.bump().kind is .Punct(.ColonColon)
     }
     value := try p.parse_expr();
-    if ty is null and p.eat_kw(.Else) {
-        if p.nth_is_name(0) and p.nth_is(1, .FatArrow) {
-            p.report(p.span(), "the `else` of a pattern binding cannot capture an error; match the error with `!e` in a `match`");
-            _ = p.bump();
-            _ = p.bump()
+    if ty is null and p.at_kw(.Else) {
+        if plain_names(&pat) is not null {
+            p.report(p.span(), "a list of names always matches, so its binding takes no `else` (§4.5)");
+            return try p.parse_let_else(pat, value)
         }
-        fallback := try p.parse_body();
-        return ast.StmtKind.LetElse(pat: pat, value: box(value), fallback: box(fallback))
+        d := diag.error(op, "a pattern binding with `else` is written with `=`: `.V(x) = e else return …` (§4.5)");
+        d.add_fix("write `=`", op, "=");
+        p.report_diag(d);
+        return try p.parse_let_else(pat, value)
     }
     // `(a, b) := e`: destructuring into names.
     if names? := plain_names(&pat) {
@@ -490,8 +502,22 @@ parse_pattern_binding :: fn(p: ^Parser) -> Abort!?ast.StmtKind needs Alloc {
         b := ast.Binding(id: p.next_id(), names: names, ty: ty, kind: kind, init: box(value), span: p.span_from(start));
         return ast.StmtKind.Binding(attrs: empty_slice(ast.Attribute), binding: b)
     }
-    p.report(pat.span, "a binding with a pattern that can fail needs `else` to leave the sequence: `.V(x) := e else return …` (§4.5)");
+    p.report(pat.span, NEEDS_ELSE);
     ast.StmtKind.Expr(box(value))
+}
+
+NEEDS_ELSE :: "a binding with a pattern that can fail needs `else` to leave the sequence: `.V(x) = e else return …` (§4.5)"
+
+/// The `else d` of a pattern binding `pat = value else d` (§4.5).
+parse_let_else :: fn(p: ^Parser, pat: ast.Pattern, value: ast.Expr) -> Abort!ast.StmtKind needs Alloc {
+    _ = p.bump();
+    if p.nth_is_name(0) and p.nth_is(1, .FatArrow) {
+        p.report(p.span(), "the `else` of a pattern binding cannot capture an error; match the error with `!e` in a `match`");
+        _ = p.bump();
+        _ = p.bump()
+    }
+    fallback := try p.parse_body();
+    .LetElse(pat: pat, value: box(value), fallback: box(fallback))
 }
 
 /// `(a, b) :: e` as a top-level declaration, read as a binding of several names so that
@@ -505,7 +531,7 @@ parse_top_destructuring :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
 
 /// The names of a list pattern of names and `_` only, as destructuring binds them.
 plain_names :: fn(pat: ^const ast.Pattern) -> ?[]ast.Ident needs Alloc {
-    .Tuple(args) := pat.kind else return null;
+    .Tuple(args) = pat.kind else return null;
     names := list(ast.Ident);
     for a in args {
         if a.name is not null { return null }
@@ -518,10 +544,14 @@ plain_names :: fn(pat: ^const ast.Pattern) -> ?[]ast.Ident needs Alloc {
     names.items
 }
 
-/// Whether a `:=` or `::` follows outside brackets before the element ends, as after the
-/// pattern of a binding.
+/// Whether a `:=`, `::` or `:` follows outside brackets before the element ends, as after
+/// the pattern of a binding, or an `=` after something only a pattern holds. Names, `_`,
+/// field paths and lists of them before `=` are places to assign to (A.7 rule 1), which
+/// matters where an `else` follows an assignment: `if c => m.n = 1 else m.n = 2`.
 pattern_binds_ahead :: fn(p: ^const Parser) -> bool {
     depth: usize = 0;
+    tests := false;
+    after_name := false;
     i := p.pos;
     while i < p.toks.len {
         match p.toks[i].kind {
@@ -533,12 +563,23 @@ pattern_binds_ahead :: fn(p: ^const Parser) -> bool {
                 }
                 .LBrace => .RBrace => return false,
                 .ColonEq => .ColonColon => .Colon => if depth is 0 { return true }
-                .Semi => .Comma => .FatArrow => .Assign => if depth is 0 { return false }
+                .Assign => if depth is 0 { return tests }
+                .Semi => .Comma => .FatArrow => if depth is 0 { return false }
                 _ => {}
             }
             .Eof => return false,
             _ => {}
         }
+        // `.V`, `V(…)`, `p?`, `p!`, `!p`, a literal or a range.
+        match p.toks[i].kind {
+            .Punct(.LParen) => { tests = tests or after_name }
+            .Punct(.Dot) => { tests = tests or i is p.pos or p.toks[i - 1].kind in (.Punct(.LParen), .Punct(.Comma), .Punct(.Colon)) }
+            .Punct(.Question) => .Punct(.Bang) => .Punct(.Minus) => .Punct(.DotDot) => .Punct(.DotDotEq) => { tests = true }
+            .Str(_) => .Float(_) => .Keyword(.Null) => .Keyword(.True) => .Keyword(.False) => { tests = true }
+            .Int(_) => { tests = tests or i is p.pos or p.toks[i - 1].kind is not .Punct(.Dot) }
+            _ => {}
+        }
+        after_name = p.toks[i].kind is .Ident(_);
         i += 1
     }
     false

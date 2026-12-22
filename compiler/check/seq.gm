@@ -199,7 +199,7 @@ for_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
         cx.error(f.iter.span, "`for` iterates over a range, an array, slice or tuple, or a call to an iterator");
         return error_expr(cx.s, span)
     }
-    .Binary(op, lhs, rhs) := f.iter.kind else return error_expr(cx.s, span);
+    .Binary(op, lhs, rhs) = f.iter.kind else return error_expr(cx.s, span);
     lo := cx.expr(lhs, null);
     hi := cx.expr(rhs, null);
     elem := cx.unify_operands(lo.ty, hi.ty, f.iter.span, "range bounds");
@@ -419,10 +419,10 @@ for_each_value :: fn(cx: ^FnCx, f: ^const ast.ForExpr, src0: ^Expr) -> ?^Expr ne
 /// Records `T.V` as an inline `in` member whose element `et` is of the union `T` already,
 /// where `.V` would do (§7.7), for `gamma lint`.
 note_qualified_member :: fn(cx: ^FnCx, m: ^const ast.Expr, et: Ty) needs Load {
-    .Field(base, name) := m.kind else return;
+    .Field(base, name) = m.kind else return;
     if cx.module_of(base) is not null { return }
     t := cx.type_of_name(base) or return;
-    .Adt(adt, _) := cx.s.tys.kind(t) else return;
+    .Adt(adt, _) = cx.s.tys.kind(t) else return;
     if t is not et or cx.type_member(adt, name.name) is not null { return }
     found := (m.span, source.Span(file: m.span.file, lo: base.span.lo, hi: name.span.lo));
     if found not in cx.s.needless_qualified { cx.s.needless_qualified.push(found) }

@@ -18,7 +18,7 @@ pub Value :: enum {
 
 /// The member `key` of an object, or null for other kinds of value.
 pub get :: fn(v: ^const Value, key: string) -> ?^const Value {
-    .Obj(members) := v^ else return null;
+    .Obj(members) = v^ else return null;
     for i in 0..members.len {
         if members[i].key is key { return &members[i].val }
     }
@@ -27,7 +27,7 @@ pub get :: fn(v: ^const Value, key: string) -> ?^const Value {
 
 /// The element `i` of an array.
 pub at :: fn(v: ^const Value, i: usize) -> ?^const Value {
-    .Arr(xs) := v^ else return null;
+    .Arr(xs) = v^ else return null;
     if i >= xs.len { return null }
     &xs[i]
 }

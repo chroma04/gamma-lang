@@ -28,7 +28,7 @@ pub entry_point :: fn(s: ^Sema, main: u32) -> u32 needs Load {
     prelude := s.l.prelude or return main;
     for name in providers {
         d := s.l.lookup(prelude, name) or continue;
-        .Fn(f) := s.resolve_decl(d) else continue;
+        .Fn(f) = s.resolve_decl(d) else continue;
         ty := s.fns[f].ret;
         decls := handlers_of_type(s, ty);
         for x in decls { handled.push(s.handler_decls[x].effect_.eff) }

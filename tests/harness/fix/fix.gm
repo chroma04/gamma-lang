@@ -13,6 +13,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "fix_passes_a_missing_clause_on_to_the_outer_handler", run: fix_forwarding_clause));
     out.push(kit.Test(name: "json_fixes_of_try_in_a_test_and_a_stray_brace", run: json_fixes_of_try_in_a_test_and_a_stray_brace));
     out.push(kit.Test(name: "fix_c_style_equality_operators", run: fix_c_style_equality_operators));
+    out.push(kit.Test(name: "fix_pattern_bindings_with_else", run: fix_pattern_bindings_with_else));
     out.push(kit.Test(name: "fix_enum_tag_conversions", run: fix_enum_tag_conversions));
     out.push(kit.Test(name: "fix_parenthesizes_type_literals", run: fix_parenthesizes_type_literals));
     out.push(kit.Test(name: "chained_comparisons_with_side_effects_or_under_not_are_left_alone", run: chained_comparisons_are_left_alone));
@@ -288,6 +289,15 @@ fix_c_style_equality_operators :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         "equality",
         "main :: fn() {\n    a := 1;\n    if a==1 or a != 2 {\n    }\n}\n",
         "main :: fn() {\n    a := 1;\n    if a is 1 or a is not 2 {\n    }\n}\n",
+    )
+}
+
+fix_pattern_bindings_with_else :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    try fixes_to(
+        t,
+        "let_else",
+        "f :: fn(o: ?i32) -> i32 {\n    n? := o else return 0;\n    m? :: o else { return n };\n    n + m\n}\n\nmain :: fn() { _ = f(1) }\n",
+        "f :: fn(o: ?i32) -> i32 {\n    n? = o else return 0;\n    m? = o else { return n };\n    n + m\n}\n\nmain :: fn() { _ = f(1) }\n",
     )
 }
 

@@ -18,6 +18,6 @@ main :: fn() needs Out {
     print("{} {} {} {}\n", area(.Cat(a: 0, b: 3)), area(.Cat(a: 2, b: 3)), area(.Pair(4, 1)), area(.Pair(4, 5)));
     n := Node.Cat(a: 1, b: 1);
     if .Cat(c) := n { print("{}\n", c) }
-    .Cat(whole) := n else return;
+    .Cat(whole) = n else return;
     print("{}\n", whole.b)
 }

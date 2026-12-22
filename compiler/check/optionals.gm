@@ -180,7 +180,7 @@ and_expr :: fn(cx: ^FnCx, l: ^Expr, capture: ?ast.Ident, rhs: ^const ast.Expr, s
             _ => { value = cx.coerce(r, ty) }
         }
         eid := cx.new_local("<error>", e, false, span);
-        .Result(_, ty_ok) := tys.kind(ty) else return error_expr(cx.s, span);
+        .Result(_, ty_ok) = tys.kind(ty) else return error_expr(cx.s, span);
         failure := tir.mk(tys.result(e, ty_ok), .MakeErr(tir.mk(e, .Local(eid), span)), span);
         if failure.ty is not ty { failure = cx.coerce(failure, ty) }
         arms.push(tir.Arm(pat: tir.mk_pat(lt, .Ok(inner), span), guard: null, body: value));

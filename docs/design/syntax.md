@@ -59,7 +59,7 @@ similar holes:
   for it (`B(..a)`, `[N]T(..x)`); only a scalar type converts.
 - **`or` and `and` are the conditionals of values**, `if` and `match` the conditionals of
   code: a fallback `x or d`, a chain `x and y`, a capture `x or e => …`, a case block
-  `x or { … }` (§10.4). `else` belongs to `if`, and to a pattern binding `P := e else d`,
+  `x or { … }` (§10.4). `else` belongs to `if`, and to a pattern binding `P = e else d`,
   which leaves when the pattern does not match (§4.5).
 - **`..` means "span or splice"**: ranges and slicing, spreading arguments, and rest
   parameters.
@@ -68,6 +68,12 @@ similar holes:
   (`needs Alloc + Out`), so a signature never ends in a brace pair next to its body (§11.1).
 - **The binding forms differ in one character.** `x :: e` is `x: T : e` with `T` inferred, as
   `x := e` is `x: T = e`: `:` for immutable, `=` for mutable.
+- **A pattern binding with `else` uses a plain `=`**, the one place where `=` introduces
+  names: `v? = x else return`. With `:=` it looked like a declaration of variables, though
+  a pattern's names are immutable, and like something that takes a type after the `:`,
+  though it does not. By the rule above it would be `v? : x else return`, which reads
+  badly. A pattern that can fail is never a place, so no assignment is written the same way
+  (§4.5).
 
 ## Rejected alternatives
 

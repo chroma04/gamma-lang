@@ -440,13 +440,13 @@ temp :: fn(cx: ^FnCx, ty: Ty, span: source.Span) -> u32 needs Alloc => cx.new_lo
 try_untyped :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?sema.UntypedResult needs Load => match e.kind {
     .Ident(id) => {
         b := cx.lookup_local(id.name) or return cx.s.try_untyped(cx.module, e);
-        .Untyped(v) := b else return null;
+        .Untyped(v) = b else return null;
         .Ok(v)
     }
     .Paren(inner) => cx.try_untyped(inner),
     .Unary(.Neg, operand) => {
         r := cx.try_untyped(operand) or return null;
-        .Ok(v) := r else return .Failed;
+        .Ok(v) = r else return .Failed;
         match sema.negate(&v) {
             .Ok(x) => .Ok(x),
             .Err(m) => {
@@ -459,8 +459,8 @@ try_untyped :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?sema.UntypedResult needs Lo
         if not untyped_op(op) { return null }
         a := cx.try_untyped(lhs) or return null;
         b := cx.try_untyped(rhs) or return null;
-        .Ok(x) := a else return .Failed;
-        .Ok(y) := b else return .Failed;
+        .Ok(x) = a else return .Failed;
+        .Ok(y) = b else return .Failed;
         match sema.binary(op, &x, &y) {
             .Ok(v) => .Ok(v),
             .Err(m) => {
@@ -663,7 +663,7 @@ missing_return :: fn(cx: ^FnCx, b: ^const ast.Block, ret: Ty) needs Load {
             k := cx.obligations.len;
             while k > 0 {
                 k -= 1;
-                .UnitStatement(ty, span) := cx.obligations[k] else continue;
+                .UnitStatement(ty, span) = cx.obligations[k] else continue;
                 if span is not e.span { continue }
                 t := cx.infer.resolve(cx.s, ty);
                 if cx.s.tys.is_unit(t) or cx.s.tys.kind(t) is .Never { continue }
@@ -695,7 +695,7 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
             cx.s.emit(d);
             break
         }
-        // `P := v else d`: `if P := v { rest of the block } else { d }` (§4.5).
+        // `P = v else d`: `if P := v { rest of the block } else { d }` (§4.5).
         if .LetElse(pat, v, fallback) := s.kind {
             rest_span := if i + 1 < n => b.stmts[i + 1].span.to(source.Span(file: b.span.file, lo: b.span.hi, hi: b.span.hi)) else source.Span(file: s.span.file, lo: s.span.hi, hi: s.span.hi);
             rest := ast.Block(id: b.id, stmts: b.stmts[i + 1..], span: rest_span);
@@ -841,7 +841,7 @@ cleanup_alloc_with :: fn(cx: ^FnCx, x: ^Expr) -> ^Expr needs Load {
     s := cx.s;
     prelude := s.l.prelude or return x;
     d := s.l.lookup(prelude, "cleanup_alloc") or return x;
-    .Fn(f) := s.resolve_decl(d) else return x;
+    .Fn(f) = s.resolve_decl(d) else return x;
     ty := s.fns[f].ret;
     value := tir.mk(ty, .Call(.Fn(f), empty_slice(Expr)), x.span);
     handlers := list(tir.HandlerValue);
@@ -897,7 +897,7 @@ while_loop :: fn(cx: ^FnCx, label: ?ast.Ident, cond: ^const ast.Cond, body: ^con
     }
     breaks := cx.forget_label_breaks(id);
     ty := if infinite and not breaks => cx.s.tys.never_ty() else cx.s.tys.unit();
-    .Block(blk) := b.kind else return b;
+    .Block(blk) = b.kind else return b;
     tir.mk(ty, .Loop(tir.LoopExpr(label: id, cond: c, body: blk, step: null)), span)
 }
 

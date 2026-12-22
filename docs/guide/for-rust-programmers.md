@@ -410,7 +410,7 @@ Points where it differs from Rust:
 
 - **Tuple payloads are flattened in patterns.** The payload `(w: f32, h: f32)` is matched as `.Rect(w, h)`, not `.Rect((w, h))`.
 - **A guard makes an arm not count for exhaustiveness**, so a guarded arm is followed by an unguarded one, as above.
-- **`is` tests a variant without binding**: `if s is .Empty { ... }`. To bind, use `if .Circle(r) := s { ... }`, or `.Circle(r) := s else return null` to leave the function otherwise.
+- **`is` tests a variant without binding**: `if s is .Empty { ... }`. To bind, use `if .Circle(r) := s { ... }`, or `.Circle(r) = s else return null` to leave the function otherwise.
 - **A bare name in a pattern always binds**, even if a constant of that name exists. To avoid the mistake of expecting a comparison, the compiler rejects a bare name that is a visible constant; use a guard instead.
 - **Integers become enums only through `?E(x)`**, a conversion to the optional enum. There is no `as` from an integer to an enum, and no `transmute`. In the other direction `u8(d)` gives the tag, payloads or not.
 - **`@variants(E)` is a constant array of the variants** of an enum, and an array indexed by an enum, `[E]T`, is built by naming every variant. This replaces the `strum`-style crates and the `match`-to-array dance.

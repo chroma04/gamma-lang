@@ -260,7 +260,7 @@ pointer_arith :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, 
     rt := cx.infer.resolve(cx.s, r.ty);
     sub := op is .Sub(_);
     if .ManyPtr(_, elem) := tys.kind(rt) {
-        .ManyPtr(_, le) := tys.kind(lt) else return error_expr(cx.s, span);
+        .ManyPtr(_, le) = tys.kind(lt) else return error_expr(cx.s, span);
         if not sub or elem is not le {
             cx.error(span, str.format("cannot {} `{}` and `{}`", if sub => "subtract" else "add", cx.show(lt), cx.show(rt)));
             return error_expr(cx.s, span)

@@ -352,7 +352,7 @@ equal :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool need
                 return m.equal(span, pt, x[off..off + n], y[off..off + n])
             }
             a := m.adt_of(t) or return !m.trap(span, str.format("unknown type {}", m.s.show(t)));
-            .Struct(def) := a.kind else return !m.trap(span, str.format("{} cannot be compared with `is`", m.s.show(t)));
+            .Struct(def) = a.kind else return !m.trap(span, str.format("{} cannot be compared with `is`", m.s.show(t)));
             for i in 0..def.fields.len {
                 fl := m.field_layout(t, i.to(u32));
                 off := us(fl.off);

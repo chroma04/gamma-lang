@@ -205,7 +205,7 @@ stack_expr :: fn(a: ^StackAnalysis, e: ^Expr) -> StackFail!u64 needs Load {
                 match h {
                     .Literal(x) => {
                         m = m.max(try stack_expr(a, x));
-                        .Handler(id) := a.s.tys.kind(x.ty) else return !StackFail.Quiet;
+                        .Handler(id) = a.s.tys.kind(x.ty) else return !StackFail.Quiet;
                         lit := a.s.handlers[id];
                         installed.push(StackHandler(effect_: lit.effect_, clauses: lit.clauses))
                     }

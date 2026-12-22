@@ -349,8 +349,8 @@ padding_is_kept_only_when_it_aligns :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Ru
 }
 
 pattern_bindings_starting_with_a_dot_are_statements :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    try expect_format(t, "f :: fn(u: U) -> i32 {\n    x := 1;\n    .A(n) := u else return 0;\n    y := a\n        .b();\n    n\n}\n", "f :: fn(u: U) -> i32 {\n    x := 1;\n    .A(n) := u else return 0;\n    y := a\n        .b();\n    n\n}\n");
-    try expect_format(t, "f :: fn(u: U) -> i32 {\n    // note\n        .A(n) := u else return 0;\n    n\n}\n", "f :: fn(u: U) -> i32 {\n    // note\n    .A(n) := u else return 0;\n    n\n}\n")
+    try expect_format(t, "f :: fn(u: U) -> i32 {\n    x := 1;\n    .A(n) = u else return 0;\n    y := a\n        .b();\n    n\n}\n", "f :: fn(u: U) -> i32 {\n    x := 1;\n    .A(n) = u else return 0;\n    y := a\n        .b();\n    n\n}\n");
+    try expect_format(t, "f :: fn(u: U) -> i32 {\n    // note\n        .A(n) = u else return 0;\n    n\n}\n", "f :: fn(u: U) -> i32 {\n    // note\n    .A(n) = u else return 0;\n    n\n}\n")
 }
 
 a_variant_starting_a_block_is_not_a_continuation :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {

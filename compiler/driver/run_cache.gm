@@ -110,7 +110,7 @@ pub run :: fn(s: ^sema.Sema, root: usize, input: string, opts: Options) -> u8 ne
         eprint("gamma: the program has no `main` function\n");
         return 1
     };
-    .Fn(main) := s.resolve_decl(d) else return 1;
+    .Fn(main) = s.resolve_decl(d) else return 1;
     entries := [1]u32(check.entry_point(s, main));
     b := generate_program(s, entries[..], entries[..], false, opts) or return 1;
     // The executable comes from the cache when the same program was built before.

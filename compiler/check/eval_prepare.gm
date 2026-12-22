@@ -32,13 +32,13 @@ prepare :: fn(s: ^Sema, e: ^Expr) -> bool needs Load {
         });
         if not ok { return false }
         if p? := param {
-            .ValueParam(id) := p.kind else return false;
+            .ValueParam(id) = p.kind else return false;
             // Generic bodies are checked once, so their parameters have no value yet.
             s.error(p.span, str.format("`{}` is a compile-time parameter, whose value is not known here (§16.5)", s.tys.param_name(id)));
             return false
         }
         for c in consts {
-            .Const(_, span) := c.kind else continue;
+            .Const(_, span) = c.kind else continue;
             id := s.const_id(span, c.ty) or continue;
             state := s.consts[id].state;
             if state is .Unchecked and const_value(s, span, c.ty) is null { return false }

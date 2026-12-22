@@ -52,8 +52,8 @@ index_value :: fn(cx: ^FnCx, b0: ^Expr, index_ast: ^const ast.Expr, span: source
 /// `gamma lint`: an index may have any unsigned type (§7.9).
 index_operand :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
     v := cx.expr(e, null);
-    .Call(callee, args, _) := e.kind else return v;
-    .Ident(id) := callee.kind else return v;
+    .Call(callee, args, _) = e.kind else return v;
+    .Ident(id) = callee.kind else return v;
     if id.name is not "usize" or args.len is not 1 or args[0].kind is not .Positional(_) or cx.lookup_local(id.name) is not null { return v }
     inner := match v.kind {
         .Builtin(.Convert, xs) => &xs[0],
@@ -65,7 +65,7 @@ index_operand :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
     if .Builtin(.Tag, _) := inner.kind { return v }
     t := cx.infer.resolve(cx.s, inner.ty);
     if not (cx.s.tys.kind(t) is .Usize or (cx.s.tys.kind(t) is .Int(false, _))) { return v }
-    .Positional(a) := args[0].kind else return v;
+    .Positional(a) = args[0].kind else return v;
     found := (e.span, a.span);
     if found not in cx.s.needless_conversions { cx.s.needless_conversions.push(found) }
     v
@@ -106,7 +106,7 @@ array_as_slice :: fn(cx: ^FnCx, v: ^Expr, target0: Ty) -> ^Expr needs Load {
     tys := &cx.s.tys;
     target := cx.infer.resolve(cx.s, target0);
     vt := cx.infer.resolve(cx.s, v.ty);
-    .Slice(c, _) := tys.kind(target) else return v;
+    .Slice(c, _) = tys.kind(target) else return v;
     if not c or not tys.is_positional_array(vt) { return v }
     span := v.span;
     if cx.place_mutability(v) is not null { return cx.slice_of(v, span, null, null, false, span) }
@@ -145,7 +145,7 @@ held :: fn(_s: ^Sema, hold: tir.Stmt, sl: ^Expr) -> ^Expr needs Alloc {
 
 /// Whether `e` is a slice of a temporary array held by `held`.
 is_held_temp :: fn(e: ^const Expr) -> bool {
-    .Block(b) := e.kind else return false;
+    .Block(b) = e.kind else return false;
     if b.stmts.len is not 1 or b.stmts[0] is not .Assign(_) { return false }
     t := b.tail or return false;
     t.kind is .Slice(_)
@@ -214,7 +214,7 @@ const_bound :: fn(cx: ^FnCx, e: ^const Expr) -> ?u128 needs Load => match e.kind
     .Const(name, span) => {
         if name is "<default>" or not cx.s.tys.is_integer(e.ty) { return null }
         cell := const_value(cx.s, span, e.ty) or return null;
-        .Int(bits) := cell.v else return null;
+        .Int(bits) = cell.v else return null;
         if .Int(true, w) := cx.s.tys.kind(e.ty) and w > 0 and (bits >> (w - 1)) & 1 is 1 { return null }
         bits
     }
@@ -236,7 +236,7 @@ const_bound :: fn(cx: ^FnCx, e: ^const Expr) -> ?u128 needs Load => match e.kind
 /// `b[i]`, checked: an error if `b` has a fixed length that the constant `i` is not less
 /// than.
 check_const_index :: fn(cx: ^FnCx, b: ^const Expr, i: ^const Expr) needs Load {
-    .Array(n, _, kind) := cx.s.tys.kind(b.ty) else return;
+    .Array(n, _, kind) = cx.s.tys.kind(b.ty) else return;
     if kind is .Enum(_) { return }
     k := cx.const_bound(i) or return;
     if k >= u128(n) { cx.error(i.span, str.format("index {} is out of bounds: `{}` has {} elements (§7.9)", k, cx.show(b.ty), n)) }

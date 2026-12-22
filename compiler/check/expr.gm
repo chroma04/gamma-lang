@@ -110,7 +110,7 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
         }
         .OptionalType(inner) where prefix_on_call(inner) => {
             call := sema.construction_call(inner) or return cx.unsupported(span, "postfix operators after a construction");
-            .Call(_, args, _) := call.kind else return error_expr(cx.s, span);
+            .Call(_, args, _) = call.kind else return error_expr(cx.s, span);
             t := cx.construction_elem_type(inner) or return error_expr(cx.s, span);
             cx.construct_optional(cx.s.tys.optional(t), t, args, span)
         }
@@ -308,7 +308,7 @@ name :: fn(cx: ^FnCx, name: string, expect: ?Ty, span: source.Span) -> ^Expr nee
 
 /// The type of compile-time value parameter `pid`.
 value_param_ty :: fn(cx: ^FnCx, pid: u32) -> Ty needs Alloc {
-    .Value(t) := cx.s.param_kind(pid) else return cx.s.tys.error();
+    .Value(t) = cx.s.param_kind(pid) else return cx.s.tys.error();
     t
 }
 
@@ -630,12 +630,12 @@ if_expr :: fn(cx: ^FnCx, i: ^const ast.IfExpr, value_: bool, expect: ?Ty) -> ^Ex
                 cx.pop_scope();
                 return error_expr(cx.s, i.span)
             }
-            .Bind(pat, x) := br.cond.parts[0] else return error_expr(cx.s, i.span);
-            .Match(p, v) := cx.binding_cond(&pat, x) else return error_expr(cx.s, i.span);
+            .Bind(pat, x) = br.cond.parts[0] else return error_expr(cx.s, i.span);
+            .Match(p, v) = cx.binding_cond(&pat, x) else return error_expr(cx.s, i.span);
             then := cx.block_expected(&br.block, value, expect);
             cx.pop_scope();
             vt := cx.infer.resolve(cx.s, v.ty);
-            .Result(err, _) := tys.kind(vt) else {
+            .Result(err, _) = tys.kind(vt) else {
                 if not tys.is_error(vt) { cx.error(x.span, str.format("`else e =>` captures the error of a result, but this is `{}`", cx.show(vt))) }
                 return error_expr(cx.s, i.span)
             };
@@ -750,7 +750,7 @@ array_elem_join :: fn(cx: ^FnCx, types: []const Ty) -> ?Ty needs Load {
     elem: ?Ty = null;
     for t0 in types {
         t := cx.infer.resolve(cx.s, t0);
-        .Array(_, e, _) := tys.kind(t) else return null;
+        .Array(_, e, _) = tys.kind(t) else return null;
         if tys.has_infer(t) or not tys.is_positional_array(t) { return null }
         if p? := elem and p is not e { return null }
         elem = e

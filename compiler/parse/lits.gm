@@ -221,7 +221,7 @@ parse_foreign :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     try p.deny_in_head("a foreign block");
     start := p.lo();
     _ = p.bump();
-    .Str(lib) := p.kind() else return !p.expected("the library name as a string literal after `foreign`");
+    .Str(lib) = p.kind() else return !p.expected("the library name as a string literal after `foreign`");
     _ = p.bump();
     _ = try p.expect(.LBrace, "to begin the foreign block");
     ms := list(ast.ForeignMember);

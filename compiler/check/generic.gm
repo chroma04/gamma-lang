@@ -115,7 +115,7 @@ generic_call_packed :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, recv_index: ?usiz
     sources := list(ArgSource);
     for k, e in enumerate(positional.items) { sources.push(ArgSource(param: targets[k], e: e, rank: 0)) }
     for a in args {
-        .Named(nm, e) := a.kind else continue;
+        .Named(nm, e) = a.kind else continue;
         i := param_index(sig.params, nm.name) or {
             cx.error(nm.span, str.format("the function has no parameter named `{}`", nm.name));
             continue
@@ -324,7 +324,7 @@ bind_literal_fallbacks :: fn(cx: ^FnCx, sig: ^const sema.FnSig, binds: ^List(Sub
 bind_unit_defaults :: fn(cx: ^FnCx, sig: ^const sema.FnSig, values: []const ?^Expr, binds: ^List(Subst)) needs Alloc {
     tys := &cx.s.tys;
     for i, p in enumerate(sig.params) {
-        .Param(pid) := tys.kind(p.ty) else continue;
+        .Param(pid) = tys.kind(p.ty) else continue;
         if values[i] is not null { continue }
         d := p.default or continue;
         if .Tuple(elems) := d.kind and elems.len is 0 and sema.bound_to(binds.items, pid) is null { binds.push(Subst(param: pid, ty: tys.unit())) }
@@ -571,7 +571,7 @@ normalize_value :: fn(cx: ^FnCx, v: Ty, ty: Ty, name: string, span: source.Span)
         cx.error(span, str.format("`{}` is a compile-time value parameter, but a type was given", name));
         return null
     }
-    .Bytes(t, _) := k else return v;
+    .Bytes(t, _) = k else return v;
     if t is ty or not tys.is_integer(t) or not tys.is_integer(ty) { return v }
     i := cx.s.key_int(k) or return null;
     if not cx.s.int_fits(i, ty) {
@@ -595,8 +595,8 @@ set_bind :: fn(binds: ^List(Subst), p: u32, t: Ty) needs Alloc {
 /// Whether `a` and `b` are the same integer value, possibly of different types: a
 /// compile-time argument `N: 3` and an array length 3 bind `N` alike.
 same_int_value :: fn(s: ^Sema, a: Ty, b: Ty) -> bool needs Alloc {
-    .Value(x) := s.tys.kind(a) else return false;
-    .Value(y) := s.tys.kind(b) else return false;
+    .Value(x) = s.tys.kind(a) else return false;
+    .Value(y) = s.tys.kind(b) else return false;
     i := s.key_int(x) or return false;
     j := s.key_int(y) or return false;
     i.eq(j)
@@ -637,7 +637,7 @@ effect_args_name :: fn(s: ^Sema, e: ^const EffectRef, pid: u32) -> bool {
     if e.eff is types.SPLICE { return false }
     found := false;
     for a in e.args {
-        .Type(t) := a else continue;
+        .Type(t) = a else continue;
         s.walk(t, fn(x: Ty) {
             if s.tys.kind(x) is .Param(pid) { found = true }
         })
@@ -688,7 +688,7 @@ is_instantiation :: fn(cx: ^FnCx, sig: ^const sema.FnSig, args: []const ast.Arg,
 /// type arguments are taken from that type (§16.7). `null` if they cannot be.
 generic_fn_from_expected :: fn(cx: ^FnCx, f: u32, expect: ?Ty, span: source.Span) -> ?^Expr needs Load {
     e := expect or return null;
-    .FnPtr(want) := cx.s.tys.kind(cx.infer.resolve(cx.s, e)) else return null;
+    .FnPtr(want) = cx.s.tys.kind(cx.infer.resolve(cx.s, e)) else return null;
     sig := cx.s.fns[f];
     runtime := list(Ty);
     for p in sig.params {

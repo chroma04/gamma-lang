@@ -596,7 +596,7 @@ vm_perform :: fn(m: ^Machine, cx: u32, caller: ^const Code, args: []Arg, dst: De
 /// the arguments `args` in registers and slots; its result goes to `dst` (`ret` is the
 /// body's own result).
 vm_builtin :: fn(m: ^Machine, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, ret: []u8) -> Flow!() needs Run {
-    .Builtin(op, xs) := n.op else return !m.trap(n.span, "internal error: not a builtin");
+    .Builtin(op, xs) = n.op else return !m.trap(n.span, "internal error: not a builtin");
     mk := m.mark();
     defer m.release(mk);
     fixed := [MAX_BUILTIN_ARGS][]u8(..empty_slice(u8));

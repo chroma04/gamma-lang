@@ -33,6 +33,9 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
 - **Explicit conversions & equality:** `is`/`is not`, `and`/`or`/`not`; no `==`/`!=`/`&&`/`||`/`!`.
   No implicit numeric casts, no `as`; lossless `T(x)` vs explicit `.to`/`.wrap`/`.checked`/`.sat`.
   `usize` != `u64` (32-bit target portability).
+- **Let-else is `P = e else d`** (user's call): `:=` looked mutable and annotatable, `P : e`
+  reads badly. Names, `_`, field paths and lists of them before `=` are always places
+  (`pattern_binds_ahead`), so `if c => a.b = 1 else …` stays an assignment. Conditions keep `:=`.
 - **Type changes are conversions, never builtins:** enum to tag is `T(e)` (any enum, payloads
   dropped; `.tag()` removed), integer to simple enum is `?E(x)` (any int type; `from_tag`
   removed; both have `gamma fix` rewrites). Conversion target is the operand's expected type

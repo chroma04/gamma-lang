@@ -207,9 +207,9 @@ lc_slice_access :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, idx, len: lir.V
         .Store(x, _) => x,
         _ => return null,
     };
-    .Deref(t) := pl.base else return null;
+    .Deref(t) = pl.base else return null;
     if pl.proj.len is not 1 { return null }
-    .Step(si, esz) := pl.proj[0] else return null;
+    .Step(si, esz) = pl.proj[0] else return null;
     if si is not idx { return null }
     m := c.m;
     elem := lir.pointee(m.s, c.f.temps[t]) or return null;

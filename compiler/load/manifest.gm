@@ -407,7 +407,7 @@ BUILD_KEYS :: [8]string("mode", "debug-info", "cflags", "ldflags", "c-sources", 
 
 /// The strings of the array value `v`, or `null` if it is not an array of strings.
 string_array :: fn(v: toml.Value) -> ?[]const string needs Alloc {
-    .Array(items) := v else return null;
+    .Array(items) = v else return null;
     out := list(string);
     for it in items {
         s := toml.as_string(it) or return null;
@@ -440,7 +440,7 @@ parse_build :: fn(text: string, t: []const toml.Entry, what: string) -> Manifest
                 }
             }
             "debug-info" => {
-                .Bool(v) := e.value else return !mfail(line, str.format("`debug-info` in {} must be true or false", what));
+                .Bool(v) = e.value else return !mfail(line, str.format("`debug-info` in {} must be true or false", what));
                 b.debug_info = v
             }
             "cflags" => { b.cflags = try build_list(text, e, what) }
@@ -625,7 +625,7 @@ test "path dependencies" {
         expect_eq(m.name, "app");
         expect_eq(m.version, "0.1.0");
         expect_eq(m.deps.len, 1);
-        .Path(p) := m.deps[0].source else return;
+        .Path(p) = m.deps[0].source else return;
         expect_eq(p, "../json");
         expect_eq(m.deps[0].line, 6)
     }
@@ -635,21 +635,21 @@ test "git dependencies" {
     a := arena.new();
     defer a.deinit();
     with a.allocator() {
-        .Version(req) := dep_spec("h = { git = \"https://x/h\", version = \"1.2\" }") else return;
+        .Version(req) = dep_spec("h = { git = \"https://x/h\", version = \"1.2\" }") else return;
         expect_eq(req_string(&req), "^1.2");
-        .Tag(t) := dep_spec("h = { git = \"u\", tag = \"v1\" }") else return;
+        .Tag(t) = dep_spec("h = { git = \"u\", tag = \"v1\" }") else return;
         expect_eq(t, "v1");
-        .Branch(b) := dep_spec("h = { git = \"u\", branch = \"main\" }") else return;
+        .Branch(b) = dep_spec("h = { git = \"u\", branch = \"main\" }") else return;
         expect_eq(b, "main");
-        .Rev(r) := dep_spec("h = { git = \"u\", rev = \"ABC123\" }") else return;
+        .Rev(r) = dep_spec("h = { git = \"u\", rev = \"ABC123\" }") else return;
         expect_eq(r, "abc123");
         expect(dep_spec("h = { git = \"u\" }") is .Default);
-        .Git(g) := dep_source("h = { git = \"u\", subdir = \"a/b\" }") else return;
+        .Git(g) = dep_source("h = { git = \"u\", subdir = \"a/b\" }") else return;
         expect_eq(g.subdir, "a/b");
         // The table form.
         m := parse_manifest("[dependencies.h]\ngit = \"u\"\ntag = \"t\"\n") or return;
-        .Git(tg) := m.deps[0].source else return;
-        .Tag(tt) := tg.spec else return;
+        .Git(tg) = m.deps[0].source else return;
+        .Tag(tt) = tg.spec else return;
         expect_eq(tt, "t")
     }
 }
@@ -714,11 +714,11 @@ test "url dependencies" {
     defer a.deinit();
     with a.allocator() {
         hash := "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB";
-        .Url(u) := dep_source(str.format("u = {{ url = \"https://h/u-1.tar.gz\", sha256 = \"{}\", subdir = \"p\" }}", hash)) else return;
+        .Url(u) = dep_source(str.format("u = {{ url = \"https://h/u-1.tar.gz\", sha256 = \"{}\", subdir = \"p\" }}", hash)) else return;
         expect_eq(u.url, "https://h/u-1.tar.gz");
         expect_eq(u.sha256, "abababababababababababababababababababababababababababababababab");
         expect_eq(u.subdir, "p");
-        .Url(bare) := dep_source("u = { url = \"x\" }") else return;
+        .Url(bare) = dep_source("u = { url = \"x\" }") else return;
         expect(bare.sha256 is null and bare.subdir is null);
         expect(str.contains(fails("[dependencies]\nu = { url = \"x\", sha256 = \"12\" }\n").msg, "64 hexadecimal"));
         expect(str.contains(fails("[dependencies]\nu = { url = \"x\", path = \"p\" }\n").msg, "both"));

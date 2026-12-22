@@ -277,10 +277,10 @@ pub parse_lock :: fn(text: string) -> string!Lock needs Alloc {
     lock := Lock(packages: list(LockedPackage));
     ver := load.find(doc, "version");
     if ver is null { return !"missing `version`" }
-    .Integer(v) := ver?.value else return !"missing `version`";
+    .Integer(v) = ver?.value else return !"missing `version`";
     if v is not 1 { return !str.format("unsupported lockfile version {}", v) }
     pkgs := load.find(doc, "package") or return lock;
-    .Array(items) := pkgs.value else return !"`package` must be an array of tables";
+    .Array(items) = pkgs.value else return !"`package` must be an array of tables";
     for it in items {
         t := toml.as_table(it) or return !"`package` must be an array of tables";
         source := try package_string(t, "source");
@@ -302,7 +302,7 @@ pub parse_lock :: fn(text: string) -> string!Lock needs Alloc {
         }
         deps := list(string);
         if d? := load.find(t, "dependencies") {
-            .Array(ds) := d.value else return !"`dependencies` must be an array";
+            .Array(ds) = d.value else return !"`dependencies` must be an array";
             for x in ds {
                 s := toml.as_string(x) or return !"`dependencies` holds strings";
                 deps.push(s)

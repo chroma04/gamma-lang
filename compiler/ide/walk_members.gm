@@ -70,7 +70,7 @@ find_payload_field :: fn(members: []const ast.UnionMember, variant, field: strin
 member_def :: fn(w: ^Walker, d: usize, name: string) -> ?Span needs Alloc {
     decl := &w.s.l.decls[d];
     owner := decl.name.name;
-    .Binding(b) := decl.item.kind else return null;
+    .Binding(b) = decl.item.kind else return null;
     found: ?Found = null;
     match b.init.kind {
         .Struct(lit) => find_field(lit.members, name, &found),
@@ -144,8 +144,8 @@ variant_use :: fn(w: ^Walker, ty: Ty, name: ast.Ident) -> ?usize needs Alloc {
 /// The name `field` in the tuple payload of variant `variant` of union `d`.
 payload_field :: fn(w: ^Walker, d: usize, variant: string, field: ast.Ident) needs Alloc {
     decl := &w.s.l.decls[d];
-    .Binding(b) := decl.item.kind else return;
-    .Union(lit) := b.init.kind else return;
+    .Binding(b) = decl.item.kind else return;
+    .Union(lit) = b.init.kind else return;
     found: ?Span = null;
     find_payload_field(lit.members, variant, field.name, &found);
     if to? := found { w.add_ref(field.span, to) }

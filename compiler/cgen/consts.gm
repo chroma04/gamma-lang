@@ -354,24 +354,24 @@ value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, out: []u8, off: u64, relocs: ^Li
         .Bool(b) => { out[off.to(usize)] = if b => 1 else 0 }
         .Null => {}
         .Some(x) => {
-            .Optional(inner) := g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time optional");
+            .Optional(inner) = g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time optional");
             try g.value_bytes(x^, inner, out, off, relocs);
             if not nullable_pointer(g.prog.s, inner) { out[(off + g.ty.offsets(t)[1]).to(usize)] = 1 }
         }
         .Ok(x) => {
-            .Result(_, ok) := g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time result");
+            .Result(_, ok) = g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time result");
             offs := g.ty.offsets(t);
             try g.value_bytes(x^, ok, out, off + offs[1], relocs)
         }
         .Err(x) => {
-            .Result(err, _) := g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time result");
+            .Result(err, _) = g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time result");
             offs := g.ty.offsets(t);
             out[(off + offs[0]).to(usize)] = 1;
             try g.value_bytes(x^, err, out, off + offs[1], relocs)
         }
         .Variant(index, payload) => {
-            .Adt(id, _) := g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time union value");
-            .Union(tag_ty, variants) := g.prog.adt(id).kind else return !unsupported(source.DUMMY, "this compile-time union value");
+            .Adt(id, _) = g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time union value");
+            .Union(tag_ty, variants) = g.prog.adt(id).kind else return !unsupported(source.DUMMY, "this compile-time union value");
             vd := variants[(index).to(usize)];
             offs := g.ty.offsets(t);
             tag := bigint.to_i128(vd.tag) or 0;
@@ -420,7 +420,7 @@ value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, out: []u8, off: u64, relocs: ^Li
             relocs.push(r)
         }
         .Slice(start, len) => {
-            .Slice(_, elem) := g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time slice");
+            .Slice(_, elem) = g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time slice");
             p := g.ty.lay.target.ptr_bytes;
             if len > 0 or start.path.len > 0 {
                 r := try g.place_reloc(start, elem, off);
@@ -472,7 +472,7 @@ place_reloc :: fn(g: ^Gen, pl: tir.Place, pointee: Ty, off: u64) -> Unsup!Reloc 
                 cur = elems[(i).to(usize)]
             }
             .Adt(id, _) => {
-                .Struct(sd) := g.prog.adt(id).kind else return !unsupported(source.DUMMY, "a compile-time pointer into this value");
+                .Struct(sd) = g.prog.adt(id).kind else return !unsupported(source.DUMMY, "a compile-time pointer into this value");
                 addend += g.ty.offsets(cur)[(i).to(usize)];
                 cur = sd.fields[(i).to(usize)].ty
             }
@@ -506,8 +506,8 @@ bits_of :: fn(g: ^Gen, v: tir.Value, t: Ty) -> Unsup!u128 needs Alloc {
             if w >= 128 => bits else bits & ((u128(1) << u128(w)) - 1)
         }
         .Variant(index, _) => {
-            .Adt(id, _) := g.ty.kind(t) else return !unsupported(source.DUMMY, "this `#bits` field value");
-            .Union(tag_ty, variants) := g.prog.adt(id).kind else return !unsupported(source.DUMMY, "this `#bits` field value");
+            .Adt(id, _) = g.ty.kind(t) else return !unsupported(source.DUMMY, "this `#bits` field value");
+            .Union(tag_ty, variants) = g.prog.adt(id).kind else return !unsupported(source.DUMMY, "this `#bits` field value");
             tag := bigint.to_i128(variants[index].tag) or 0;
             g.bits_of(.Int(u128(tag.to(u128))), tag_ty)
         }

@@ -150,8 +150,8 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
     for i in 0..s.l.decls.len {
         d := &s.l.decls[i];
         if d.item.vis is not .Public or not file_ok(d.name.span) { continue }
-        .Done(v) := s.state(i) else continue;
-        .Fn(f) := v else continue;
+        .Done(v) = s.state(i) else continue;
+        .Fn(f) = v else continue;
         if usize(f) >= may.sums.len or s.fns[f].instance is not null { continue }
         sum := &may.sums[f];
         sig := &s.fns[f];
@@ -210,7 +210,7 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
             c.out.push(Finding.NeedlessPub(d.name.name, d.name.span, d.item.vis, what))
         }
         if d.item.vis is .Public or name is "main" or name.starts_with("_") or s.l.modules[d.module].is_prelude or not file_ok(d.name.span) or s.is_decl_used(i) or c.fn_uses[i] { continue }
-        .Binding(b) := d.item.kind else continue;
+        .Binding(b) = d.item.kind else continue;
         skip := false;
         for a in d.item.attrs {
             if a.name.name in ("export", "trap_hook") { skip = true }
@@ -278,9 +278,9 @@ needless_pub :: fn(c: ^const Checked, d: usize, scoped: []const bool) -> ?string
     for a in decl.item.attrs {
         if a.name.name in ("export", "trap_hook") { return null }
     }
-    .Binding(b) := decl.item.kind else return null;
+    .Binding(b) = decl.item.kind else return null;
     state := s.state(d);
-    .Done(v) := state else return null;
+    .Done(v) = state else return null;
     if b.init.kind is .Fn(_) {
         if v is .Fn(_) { return "function" }
     }

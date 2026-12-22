@@ -346,7 +346,7 @@ lc_dest :: fn(c: ^LirC, a: ^const lir.Inst, b: ^const lir.Inst) -> ?string needs
         }
         .Store(p, x) => {
             if x is not .Temp(d) { return null }
-            .Local(l) := p.base else return null;
+            .Local(l) = p.base else return null;
             if p.proj.len is not 0 or fg.is_borrowed(l) or c.f.locals[l].ty is not t { return null }
             loc := &c.f.locals[l];
             if loc.addressed or loc.captured { return null }

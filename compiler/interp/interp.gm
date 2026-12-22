@@ -529,7 +529,7 @@ exit_status :: fn(m: ^Machine, t: Ty, b: []u8) -> u8 needs Alloc + Err {
         if m.int_info(ty) is null { return 0 }
         m.get_uint(v).to(u8)
     };
-    .Result(err, ok) := m.kind(t) else return int_status(t, b);
+    .Result(err, ok) = m.kind(t) else return int_status(t, b);
     payload := m.res_payload(t, b);
     if not m.res_is_err(t, b) { return int_status(ok, payload) }
     out := list(u8);

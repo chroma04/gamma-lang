@@ -8,7 +8,7 @@ mask_ty :: fn(tys: ^types.Types, len: u64) -> Ty needs Alloc => tys.simd(len, ty
 /// vector (§5.6.3).
 vector_construction :: fn(cx: ^FnCx, attrs: []const ast.Attribute, inner: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
     call := sema.construction_call(inner) or return error_expr(cx.s, span);
-    .Call(_, args, _) := call.kind else return error_expr(cx.s, span);
+    .Call(_, args, _) = call.kind else return error_expr(cx.s, span);
     for a in attrs {
         if a.name.name is "soa" {
             st := cx.s.soa_type_expr(cx.module, without_call(inner), span);
@@ -195,7 +195,7 @@ vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []const ast
         "select" => {
             if not cx.arity(args, 2, n, span) { return error_expr(cx.s, span) }
             if not tys.is_bool(lane) { return cx.lane_needs(n, vt, "a mask (`bool` lanes)", span) }
-            .Positional(xe) := args[0].kind else return error_expr(cx.s, span);
+            .Positional(xe) = args[0].kind else return error_expr(cx.s, span);
             x := cx.expr(&xe, null);
             xt := cx.infer.resolve(cx.s, x.ty);
             if tys.is_error(xt) { return error_expr(cx.s, span) }
@@ -324,7 +324,7 @@ vector_shuffle :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, args: []const ast.Arg, span
     idx := list(Expr);
     for k, a in enumerate(args) {
         if k is 0 and second is not null { continue }
-        .Positional(e) := a.kind else {
+        .Positional(e) = a.kind else {
             cx.error(a.span, "`.shuffle` takes lane indices, written positionally");
             return error_expr(cx.s, span)
         };
@@ -354,7 +354,7 @@ shuffle_index :: fn(cx: ^FnCx, v: ^Expr, vt: Ty, len: u64, two: bool) -> ?u64 ne
     int_ok := false;
     if v.kind is .Int(_) { int_ok = not (cx.infer.unify(tys, v.ty, usize_t) is !_) }
     if int_ok {
-        .Int(i) := v.kind else return null;
+        .Int(i) = v.kind else return null;
         k = i.to_u64()
     } else if tys.is_error(v.ty) {
         return null
@@ -399,11 +399,11 @@ vector_conversion :: fn(cx: ^FnCx, target: Ty, x: ^Expr, span: source.Span) -> ?
     tys := &cx.s.tys;
     st := cx.infer.resolve(cx.s, x.ty);
     if not tys.is_vector(target) and not tys.is_vector(st) { return null }
-    .Array(n, a, _) := tys.kind(st) else {
+    .Array(n, a, _) = tys.kind(st) else {
         cx.error(span, str.format("cannot convert `{}` to `{}`", cx.show(st), cx.show(target)));
         return error_expr(cx.s, span)
     };
-    .Array(m, b, _) := tys.kind(target) else {
+    .Array(m, b, _) = tys.kind(target) else {
         cx.error(span, str.format("cannot convert `{}` to `{}`", cx.show(st), cx.show(target)));
         return error_expr(cx.s, span)
     };

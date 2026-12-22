@@ -166,8 +166,8 @@ vm_site :: fn(m: ^Machine, code: ^const Code, pc: usize, s: ^CallSite) needs All
 vm_perform_site :: fn(m: ^Machine, code: ^const Code, pc: usize, s: ^CallSite, cx: u32) needs Alloc {
     s.cx = cx;
     s.gen = m.ctxs[us(cx)].gen;
-    .Perform(x) := code.ins.ptr[pc] else return;
-    .Perform(p) := x.node.op else return;
+    .Perform(x) = code.ins.ptr[pc] else return;
+    .Perform(p) = x.node.op else return;
     k := m.find_ctx(cx, &p.effect_);
     f := NO_REG;
     if k is not 0 and not m.p.is_ctl(p.effect_.eff, p.op) {
@@ -206,7 +206,7 @@ vm_perform_site :: fn(m: ^Machine, code: ^const Code, pc: usize, s: ^CallSite, c
 /// calls now: whether it is the common call. The function is most often the same as
 /// before, with another captured frame.
 vm_value_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^CallSite) -> bool needs Alloc {
-    .CallValue(x) := cur.code.ins.ptr[pc] else return false;
+    .CallValue(x) = cur.code.ins.ptr[pc] else return false;
     cv := fat(cur.regs, usize(x.at))[0..us(x.callee.size)];
     f: u32 = 0;
     env: ?^Frame = null;
@@ -369,7 +369,7 @@ vm_push_rec :: fn(m: ^Machine, cur: ^CallRec, pc: usize) -> ?^CallRec needs Allo
         // frame and context where the literal was written, that of a handler declaration
         // gets the handler's value first, in the context outside its `with`.
         .Perform(x) => {
-            .Perform(p) := x.node.op else return null;
+            .Perform(p) = x.node.op else return null;
             k := m.find_ctx(cx, &p.effect_);
             if k is 0 or m.p.is_ctl(p.effect_.eff, p.op) { return null }
             node := &m.ctxs[us(k)];

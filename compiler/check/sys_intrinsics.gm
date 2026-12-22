@@ -127,7 +127,7 @@ sys_intrinsic :: fn(cx: ^FnCx, name: string, sig: SysSig, args: []const ast.Arg,
     }
     vals := list(Expr);
     for i in 0..args.len {
-        .Positional(e) := args[i].kind else return error_expr(cx.s, span);
+        .Positional(e) = args[i].kind else return error_expr(cx.s, span);
         if sig.op is .ThreadSpawn and i is 0 {
             vals.push(cx.thread_entry_arg(&e)^);
             continue
@@ -169,7 +169,7 @@ coerced_args :: fn(cx: ^FnCx, tys: []const Ty, args: []const ast.Arg) -> ?[]Expr
     vals := list(Expr);
     for i in 0..tys.len {
         if i >= args.len { return null }
-        .Positional(e) := args[i].kind else return null;
+        .Positional(e) = args[i].kind else return null;
         v := cx.expr(&e, tys[i]);
         vals.push(cx.coerce(v, tys[i])^)
     }

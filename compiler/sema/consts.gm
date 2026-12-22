@@ -135,9 +135,9 @@ pub(package) suffix_type :: fn(s: ^Sema, suffix: syntax.IntSuffix) -> Ty needs A
 /// prefix applies to the construction `T(args)` (§A.7 rule 12).
 const_array :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) -> ?Ty needs Load {
     call := construction_call(e) or return null;
-    .Call(_, args, _) := call.kind else return null;
+    .Call(_, args, _) = call.kind else return null;
     t := s.construction_type(module, e, args.len) or return null;
-    .Array(len, elem, kind) := s.tys.kind(t) else return null;
+    .Array(len, elem, kind) = s.tys.kind(t) else return null;
     if kind is not .Plain { return null }
     if args.len is 1 {
         if .Named(n, x) := args[0].kind {
@@ -147,7 +147,7 @@ const_array :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) ->
     }
     if u64(args.len) is not len { return null }
     for arg in args {
-        .Positional(x) := arg.kind else return null;
+        .Positional(x) = arg.kind else return null;
         if s.const_check(module, &x, elem) is null { return null }
     }
     s.expect_type(t, expected)
@@ -186,15 +186,15 @@ const_construction :: fn(s: ^Sema, module: usize, callee: ^const ast.Expr, args:
     errors := s.l.diags.list.len;
     t := s.resolve_type(module, callee);
     if s.l.diags.list.len is not errors or s.tys.is_error(t) { return null }
-    .Adt(id, gargs) := s.tys.kind(t) else return null;
+    .Adt(id, gargs) = s.tys.kind(t) else return null;
     if gargs.len > 0 { return null }
-    .Struct(def) := s.adts[id].kind else return null;
+    .Struct(def) = s.adts[id].kind else return null;
     if s.adts[id].has_using { return null }
     // Every field by name, once; the others have defaults.
     given := list(bool);
     for _ in def.fields { given.push(false) }
     for arg in args {
-        .Named(n, x) := arg.kind else return null;
+        .Named(n, x) = arg.kind else return null;
         found: ?usize = null;
         for i, f in enumerate(def.fields) {
             if f.name is n.name {
@@ -223,12 +223,12 @@ untyped_fits :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, t: Ty) -> bool n
     inner := t;
     if .Optional(x) := s.tys.kind(t) { inner = x }
     r := s.untyped_if_plain(module, e) or return false;
-    .Ok(v) := r else return false;
+    .Ok(v) = r else return false;
     match v {
         .Int(i) => {
             if s.tys.is_integer(inner) { return s.int_fits(i, inner) }
             // An integer must convert exactly (§6.1); the checker reports one that does not.
-            .Float(bits) := s.tys.kind(inner) else return false;
+            .Float(bits) = s.tys.kind(inner) else return false;
             q := ratio.from_int(i);
             s.float_finite(q, inner) and ratio.from_f64(q.to_float(bits)).eq(q)
         }
@@ -252,7 +252,7 @@ untyped_if_plain :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?UntypedR
 
 /// Whether the exact value `q` converts to a finite value of float type `t`.
 float_finite :: fn(s: ^const Sema, q: Rat, t: Ty) -> bool needs Alloc {
-    .Float(bits) := s.tys.kind(t) else return false;
+    .Float(bits) = s.tys.kind(t) else return false;
     if bits is 64 {
         x := q.to_f64();
         return x - x is 0.0

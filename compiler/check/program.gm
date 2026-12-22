@@ -258,7 +258,7 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
                 if v? := len_value_expr(s, b.ty, e.span) { e.kind = v.kind }
                 return
             }
-            .Value(k) := s.tys.kind(b.ty) else break;
+            .Value(k) = s.tys.kind(b.ty) else break;
             match k {
                 .Bytes(kt, bytes) => {
                     if v? := key_expr(s, kt, bytes, e.span) {
@@ -396,7 +396,7 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
     // A default of a field of a generic struct, for this instance (§5.10).
     if .Builtin(.InstanceDefault(id), args) := e.kind and not names_params(s, &args[0]) {
         rec := s.deferred_defaults[id];
-        .Adt(inst, _) := s.tys.kind(s.subst(rec.struct_ty, mc.map)) else return;
+        .Adt(inst, _) = s.tys.kind(s.subst(rec.struct_ty, mc.map)) else return;
         e^ = default_for_instance(s, rec.d, rec.module, inst, &args[0])^;
         return
     }

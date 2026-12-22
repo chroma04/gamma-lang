@@ -56,20 +56,20 @@ root :: fn(t: ^InferTable, v: u32) -> u32 {
 
 /// Records that the conversion at `span` gave `ty`, a variable, its type.
 note_fixed_by :: fn(t: ^InferTable, tys: ^const types.Types, ty: Ty, span: source.Span) {
-    .Infer(v) := tys.kind(ty) else return;
+    .Infer(v) = tys.kind(ty) else return;
     r := usize(t.root(v));
     if t.vars[r].fixed_by is null { t.vars[r].fixed_by = span }
 }
 
 /// The conversion that gave `ty`, a variable, its type (see `note_fixed_by`).
 fixed_by :: fn(t: ^InferTable, tys: ^const types.Types, ty: Ty) -> ?source.Span {
-    .Infer(v) := tys.kind(ty) else return null;
+    .Infer(v) = tys.kind(ty) else return null;
     t.vars[t.root(v)].fixed_by
 }
 
 /// Replaces resolved variables at the top level of `ty` (not inside it).
 shallow :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty) -> Ty needs Alloc {
-    .Infer(v) := tys.kind(ty) else return ty;
+    .Infer(v) = tys.kind(ty) else return ty;
     r := t.root(v);
     t.vars[r].resolved or tys.intern(.Infer(r))
 }
@@ -133,7 +133,7 @@ resolve_sig :: fn(t: ^InferTable, s: ^Sema, sig: types.FnTy) -> types.FnTy needs
 
 /// The kind of an unresolved variable type, if `ty` is one.
 var_kind :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty) -> ?VarKind needs Alloc {
-    .Infer(v) := tys.kind(t.shallow(tys, ty)) else return null;
+    .Infer(v) = tys.kind(t.shallow(tys, ty)) else return null;
     t.vars[t.root(v)].kind
 }
 
@@ -167,7 +167,7 @@ require_unsigned :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty, fallback: Fall
 /// Raises the fallback of an unresolved variable. If the variable was already given a
 /// different type early, returns that type and where it was settled.
 set_fallback :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty, fallback: Fallback) -> ?struct { ty: Ty, at: source.Span } needs Alloc {
-    .Infer(v) := tys.kind(ty) else {
+    .Infer(v) = tys.kind(ty) else {
         if .Infer(w) := tys.kind(t.shallow(tys, ty)) {
             r := usize(t.root(w));
             t.vars[r].fallback = fallback_max(t.vars[r].fallback, fallback)

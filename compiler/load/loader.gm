@@ -210,7 +210,7 @@ imports_of :: fn(l: ^const Loader, m: usize) -> []usize needs Alloc {
 
 /// Whether `item` is a binding initialized by `import`.
 is_import :: fn(item: ^const ast.Item) -> bool {
-    .Binding(b) := item.kind else return false;
+    .Binding(b) = item.kind else return false;
     b.init.kind is .Import(_)
 }
 
@@ -487,7 +487,7 @@ collect_whens :: fn(l: ^Loader, id: usize) needs Alloc {
     while i < queue.len {
         item := queue[i];
         i += 1;
-        .When(w) := item.kind else continue;
+        .When(w) = item.kind else continue;
         branch: []const ast.Item = empty_slice(ast.Item);
         match l.when_cond(id, w.cond) {
             true => { branch = w.then }
@@ -505,7 +505,7 @@ collect_whens :: fn(l: ^Loader, id: usize) needs Alloc {
 }
 
 collect_item :: fn(l: ^Loader, module: usize, item: ast.Item) needs Alloc {
-    .Binding(b) := item.kind else {
+    .Binding(b) = item.kind else {
         l.other_items.push(OtherItem(module: module, item: item));
         return
     };
@@ -558,9 +558,9 @@ same_import :: fn(l: ^const Loader, prev: usize, item: ^const ast.Item) -> bool 
 /// The path of an import binding without attributes or a type.
 import_path :: fn(item: ^const ast.Item) -> ?string {
     if item.attrs.len > 0 { return null }
-    .Binding(b) := item.kind else return null;
+    .Binding(b) = item.kind else return null;
     if b.ty is not null { return null }
-    .Import(path) := b.init.kind else return null;
+    .Import(path) = b.init.kind else return null;
     path.bytes
 }
 
@@ -585,7 +585,7 @@ pub is_reserved_type_name :: fn(name: string) -> bool {
 pub resolve_import :: fn(l: ^Loader, id: usize) needs Alloc + Fs {
     if l.decls[id].state is not .Unresolved { return }
     d := l.decls[id];
-    .Binding(b) := d.item.kind else return;
+    .Binding(b) = d.item.kind else return;
     // Loading the module adds declarations, which may move `l.decls`: the state is
     // computed before the place it goes to is (§4.7).
     state := l.import_decl(d.module, &d, &b);
@@ -606,7 +606,7 @@ import_decl :: fn(l: ^Loader, module: usize, d: ^const Decl, b: ^const ast.Bindi
         l.diags.report(b.init.span, "an import binding cannot have a type");
         return .Error
     }
-    .Import(path) := b.init.kind else return .Error;
+    .Import(path) = b.init.kind else return .Error;
     m := l.import_module(module, path.bytes, b.init.span) or return .Error;
     .Module(m)
 }
@@ -792,8 +792,8 @@ dump :: fn(l: ^const Loader) -> string needs Alloc {
 
 /// The path of an import binding (with or without attributes or a type).
 import_path_any :: fn(item: ^const ast.Item) -> string {
-    .Binding(b) := item.kind else return "";
-    .Import(path) := b.init.kind else return "";
+    .Binding(b) = item.kind else return "";
+    .Import(path) = b.init.kind else return "";
     path.bytes
 }
 

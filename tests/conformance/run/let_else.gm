@@ -1,17 +1,17 @@
 // Pattern bindings with else (§4.5): the names are bound for the rest of the block, and
-// the fallback leaves it. Lines starting with .V(...) := are bindings (§2.8).
+// the fallback leaves it. Lines starting with .V(...) = are bindings (§2.8).
 Val :: enum { Num(i64), Pair(a: i64, b: i64), Nil }
 Err :: enum { NotNum, NotPair }
 
 num :: fn(v: Val) -> Err!i64 {
-    .Num(n) := v else return !.NotNum;
-    .Num(m) := v else return !.NotNum;
+    .Num(n) = v else return !.NotNum;
+    .Num(m) = v else return !.NotNum;
     n + m
 }
 
 sum_pair :: fn(v: Val) -> Err!i64 needs Out {
     defer print("checked\n");
-    Val.Pair(a, b) := v else {
+    Val.Pair(a, b) = v else {
         print("not a pair\n");
         return !.NotPair
     };
@@ -20,7 +20,7 @@ sum_pair :: fn(v: Val) -> Err!i64 needs Out {
 
 first_small :: fn(xs: []const i64) -> i64 {
     for x in xs {
-        0..=9 := x else continue;
+        0..=9 = x else continue;
         return x
     }
     -1
@@ -40,7 +40,22 @@ lengths :: fn(items: []const string) -> u32 {
     total
 }
 
+P :: struct { n: i32 }
+
+// Names, field paths and lists of them before `=` are assigned to, also where an `else`
+// follows; a list with a pattern that can fail binds.
+places :: fn(o: ?i32, c: bool) -> i32 {
+    a := 1;
+    b := 2;
+    s := P(n: 0);
+    if c => s.n = 30 else s.n = 40;
+    if c => (a, b) = (b, a) else (a, s.n) = (s.n, a);
+    (x?, 1..=9) = (o, b) else return -s.n;
+    a * 100 + s.n + x
+}
+
 main :: fn() needs Out {
+    print("{} {} {}\n", places(5, true), places(5, false), places(null, true));
     print("{} {}\n", num(.Num(4)), num(.Nil));
     print("{}\n", sum_pair(.Pair(a: 2, b: 3)));
     print("{}\n", sum_pair(.Num(1)));

@@ -119,7 +119,7 @@ value_bytes :: fn(m: ^Machine, span: source.Span, v: tir.Value, t: Ty, out: []u8
             m.put_ptr(out[o..], try m.place_addr(span, pl, pointee))
         }
         .Slice(start, len) => {
-            .Slice(_, elem) := m.kind(t) else return !m.unsupported(span, "this compile-time slice");
+            .Slice(_, elem) = m.kind(t) else return !m.unsupported(span, "this compile-time slice");
             p := us(m.ptr_bytes);
             addr: u64 = 0;
             if len > 0 or start.path.len > 0 { addr = try m.place_addr(span, start, elem) }
@@ -156,7 +156,7 @@ place_addr :: fn(m: ^Machine, span: source.Span, pl: tir.Place, pointee: Ty) -> 
                 cur = elems[us(i)]
             }
             .Adt(id, _) => {
-                .Struct(sd) := m.s.adts[us(id)].kind else return !m.unsupported(span, "a compile-time pointer into this value");
+                .Struct(sd) = m.s.adts[us(id)].kind else return !m.unsupported(span, "a compile-time pointer into this value");
                 addend += m.offsets(cur)[us(i)];
                 cur = sd.fields[us(i)].ty
             }

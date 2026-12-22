@@ -100,7 +100,7 @@ report_match :: fn(cx: ^FnCx, report: MatchReport, span: source.Span, arms: []co
 /// Checks a `match` whose exhaustiveness was deferred until its scrutinee's literal types
 /// were final.
 check_deferred_match :: fn(cx: ^FnCx, e: ^Expr) needs Alloc {
-    .Match(scrutinee, arms) := e.kind else return;
+    .Match(scrutinee, arms) = e.kind else return;
     found: ?usize = null;
     for i, d in enumerate(cx.deferred_matches.items) {
         if d.span is e.span {
@@ -240,11 +240,11 @@ omits_payload :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty) -> bool needs Loa
     if .Err(inner) := p.kind {
         t := ty;
         while .Optional(i) := tys.kind(t) { t = i }
-        .Result(err, _) := tys.kind(t) else return false;
+        .Result(err, _) = tys.kind(t) else return false;
         return cx.omits_payload(inner, err)
     }
     t := cx.strip_wrappers(ty);
-    .Path(pp) := p.kind else return false;
+    .Path(pp) = p.kind else return false;
     if pp.args is not null { return false }
     name := match pp.path.kind {
         .DotIdent(n) => n.name,

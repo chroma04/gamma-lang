@@ -146,7 +146,7 @@ array_length :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, arg: bool) -> se
     id := s.add_const(tir.ConstDef(name: "<length>", span: e.span, ty: ex.ty, module: module, ast: e, expected: s.tys.usize_ty(), fuel: s.fuel, init: ex, state: .Evaluating));
     if not finish_const(s, id) { return .Failed }
     cell := s.consts[id].cell or return .Failed;
-    .Int(n) := cell.v else return .Failed;
+    .Int(n) = cell.v else return .Failed;
     .Known(n.to(u64))
 }
 
@@ -515,7 +515,7 @@ body_when_cond :: fn(s: ^Sema, module: usize, cond: ^const ast.Expr) -> ?bool ne
         s.error(cond.span, "a `when` condition may not depend on a generic parameter (§16.7)");
         return null
     }
-    .Bool(b) := evaluate(s, ex, s.fuel) else return null;
+    .Bool(b) = evaluate(s, ex, s.fuel) else return null;
     b
 }
 

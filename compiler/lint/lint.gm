@@ -247,7 +247,7 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
         .NeverAssigned(name, span) => {
             if when_names.contains(name) { return null }
             site := sites.get(span) or return null;
-            .Single(mutable, typed, op, keep_mutable, fn_lit, uninit) := site else return null;
+            .Single(mutable, typed, op, keep_mutable, fn_lit, uninit) = site else return null;
             if not mutable or fn_lit or uninit { return null }
             if typed {
                 // `x: T = e` has no immutable form with the type written; `x :: e` or

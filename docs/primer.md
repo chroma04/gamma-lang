@@ -50,6 +50,8 @@ name; first arg is `Env.args().get(1)` (`?string`). Modules are `.gm` files or d
   exits only; `=> e` for a one-expression function body or a one-line `if` giving a value;
   `x or d` / `x and v => f(v)` rather than `if v? := x { … } else { … }`; `X: u32 : 5` rather
   than `X :: u32(5)`. `gamma lint --fix` rewrites the long forms.
+- **Bind or leave:** `.Tag(v) = x else return d;`, `v? = x else continue;` (`=`, not `:=`; refutable
+  pattern; the names are immutable; `else` must leave). `v := x or return d` when `x` is `?T`/`E!T`.
 - **Params immutable:** pass `^T` (`&x` at call) to mutate. Binding conditions (`if v? := x`,
   `if v! := x`, `if !e := x`, `if .Tag(v) := x`) cannot be parenthesized.
 - **Nothing implicit:** no destructors (`defer`/`errdefer`), no hidden allocation, no exceptions,

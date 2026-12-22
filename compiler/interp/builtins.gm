@@ -214,7 +214,7 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
         }
         .Addr => .ToPtr => .BlackBox => dst.copy_from(v[0]),
         .PtrAdd => .PtrSub => .PtrDiff => {
-            .ManyPtr(_, elem) := m.kind(t0) else return !m.trap(span, "internal error: pointer arithmetic on a value that is not a many-pointer");
+            .ManyPtr(_, elem) = m.kind(t0) else return !m.trap(span, "internal error: pointer arithmetic on a value that is not a many-pointer");
             stride := i128(m.size(elem));
             p := i128(m.ptr_of(v[0]));
             pbits := m.ptr_bytes * 8;
@@ -341,7 +341,7 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
             }
         }
         .Fma => {
-            .Float(w) := m.kind(t0) else return !m.trap(span, "fma on a non-float");
+            .Float(w) = m.kind(t0) else return !m.trap(span, "fma on a non-float");
             x := m.get_float(t0, v[0]);
             y := m.get_float(t0, v[1]);
             z := m.get_float(t0, v[2]);
@@ -500,7 +500,7 @@ hash_val :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8, h: ^u64) -> Flow!
             return
         }
         a := m.adt_of(t) or return !m.trap(span, str.format("unknown type {}", m.s.show(t)));
-        .Struct(def) := a.kind else return !m.trap(span, str.format("{} cannot be hashed", m.s.show(t)));
+        .Struct(def) = a.kind else return !m.trap(span, str.format("{} cannot be hashed", m.s.show(t)));
         for i in 0..def.fields.len {
             fl := m.field_layout(t, i.to(u32));
             off := us(fl.off);

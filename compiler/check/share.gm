@@ -183,7 +183,7 @@ share_instance :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32) -> bool 
     texts := list(struct { param: u32, text: []const u8 });
     for i, g in enumerate(generics) {
         if g in tps {
-            .Value(.Str(text)) := s.tys.kind(req.args[i]) else return false;
+            .Value(.Str(text)) = s.tys.kind(req.args[i]) else return false;
             texts.push((param: g, text: text));
             erased.push(sema.template_marker(s))
         } else {

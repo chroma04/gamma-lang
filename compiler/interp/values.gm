@@ -131,7 +131,7 @@ put_word :: fn(m: ^const Machine, b: []u8, i: usize, v: u64) {
 // Optionals, results and unions --------------------------------------------------------
 
 opt_inner :: fn(m: ^const Machine, t: Ty) -> Ty {
-    .Optional(inner) := m.kind(t) else return t;
+    .Optional(inner) = m.kind(t) else return t;
     inner
 }
 
@@ -167,7 +167,7 @@ make_some :: fn(m: ^Machine, t: Ty, dst: []u8, payload: []const u8) needs Alloc 
 }
 
 res_types :: fn(m: ^const Machine, t: Ty) -> struct { err: Ty, ok: Ty } {
-    .Result(err, ok) := m.kind(t) else return (err: t, ok: t);
+    .Result(err, ok) = m.kind(t) else return (err: t, ok: t);
     (err: err, ok: ok)
 }
 
@@ -192,26 +192,26 @@ make_res :: fn(m: ^Machine, t: Ty, dst: []u8, is_err: bool, payload: []const u8)
 
 /// The tag type and variants of the union `t`.
 union_def :: fn(m: ^const Machine, t: Ty) -> ?struct { tag: Ty, variants: []sema.VariantDef } {
-    .Adt(id, _) := m.kind(t) else return null;
-    .Union(tag, variants) := m.s.adts[us(id)].kind else return null;
+    .Adt(id, _) = m.kind(t) else return null;
+    .Union(tag, variants) = m.s.adts[us(id)].kind else return null;
     (tag: tag, variants: variants)
 }
 
 adt_of :: fn(m: ^const Machine, t: Ty) -> ?^const sema.AdtInfo {
-    .Adt(id, _) := m.kind(t) else return null;
+    .Adt(id, _) = m.kind(t) else return null;
     &m.s.adts[us(id)]
 }
 
 /// The underlying integer type of the `#bits` struct `t`.
 bits_struct_ty :: fn(m: ^const Machine, t: Ty) -> ?Ty {
     a := m.adt_of(t) or return null;
-    .Struct(def) := a.kind else return null;
+    .Struct(def) = a.kind else return null;
     def.bits
 }
 
 is_packed :: fn(m: ^const Machine, t: Ty) -> bool {
     a := m.adt_of(t) or return false;
-    .Struct(def) := a.kind else return false;
+    .Struct(def) = a.kind else return false;
     def.packed
 }
 

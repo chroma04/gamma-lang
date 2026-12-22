@@ -768,7 +768,7 @@ pub resolve_ambient :: fn(s: ^Sema) needs Load {
 prelude_template :: fn(s: ^Sema, name: string) -> ?u32 needs Load {
     prelude := s.l.prelude or return null;
     d := s.l.lookup(prelude, name) or return null;
-    .GenericType(template) := s.resolve_decl(d) else return null;
+    .GenericType(template) = s.resolve_decl(d) else return null;
     template
 }
 
@@ -776,7 +776,7 @@ prelude_template :: fn(s: ^Sema, name: string) -> ?u32 needs Load {
 pub prelude_effect :: fn(s: ^Sema, name: string) -> ?types.EffectRef needs Load {
     prelude := s.l.prelude or return null;
     d := s.l.lookup(prelude, name) or return null;
-    .Effect(eff) := s.resolve_decl(d) else return null;
+    .Effect(eff) = s.resolve_decl(d) else return null;
     types.EffectRef(eff: eff, args: empty_slice(types.GenericArg))
 }
 
@@ -785,10 +785,10 @@ pub range_template :: fn(s: ^Sema, inclusive: bool) -> ?u32 needs Load => s.prel
 
 /// The type argument of `t` if `t` is an instance of the prelude's generic type `name`.
 prelude_instance_arg :: fn(s: ^Sema, t: Ty, name: string) -> ?Ty needs Load {
-    .Adt(id, args) := s.tys.kind(t) else return null;
+    .Adt(id, args) = s.tys.kind(t) else return null;
     template := s.prelude_template(name) or return null;
     if s.tys.template(id) is not template or args.len is 0 { return null }
-    .Type(e) := args[0] else return null;
+    .Type(e) = args[0] else return null;
     e
 }
 
@@ -901,7 +901,7 @@ pub resolve_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
 is_structural_alias :: fn(s: ^const Sema, id: usize) -> bool {
     d := &s.l.decls[id];
     if d.item.attrs.len > 0 { return false }
-    .Binding(b) := d.item.kind else return false;
+    .Binding(b) = d.item.kind else return false;
     if b.ty is not null { return false }
     match b.init.kind {
         .OptionalType(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ArrayType(_) => .ErrorUnionType(_) => .FnType(_) => true,
@@ -1058,7 +1058,7 @@ compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
     item := decl.item;
     module := decl.module;
     name := decl.name;
-    .Binding(b) := item.kind else return .Error;
+    .Binding(b) = item.kind else return .Error;
     da := s.parse_decl_attrs(module, item.attrs);
     if da.thread_local and not da.global { s.error(name.span, "`#thread_local` applies only to a `#global`") }
     global_align: ?u64 = null;
@@ -1111,7 +1111,7 @@ apply_contract :: fn(s: ^Sema, f: u32, attr: ^const ast.Attribute) needs Alloc {
             names.insert(0, name);
             cur = base
         }
-        .Ident(id) := cur.kind else {
+        .Ident(id) = cur.kind else {
             s.error(a.span, usage);
             continue
         };
@@ -1352,7 +1352,7 @@ pub walk :: fn(s: ^const Sema, t: Ty, f: fn(t: Ty)) {
 declare_method_candidate :: fn(s: ^Sema, module: usize, name: ast.Ident, first: Ty) needs Alloc {
     t := first;
     if .Ptr(_, p) := s.tys.kind(first) { t = p }
-    .Adt(adt, _) := s.tys.kind(t) else return;
+    .Adt(adt, _) = s.tys.kind(t) else return;
     if s.adts[adt].module is not module { return }
     if .Struct(def) := s.adts[adt].kind {
         for f in def.fields {
@@ -1397,7 +1397,7 @@ check_pub_signatures :: fn(s: ^Sema) needs Alloc {
         vis := d.item.vis;
         if vis is .Private or d.item.kind is not .Binding(_) { continue }
         if i >= s.states.len { continue }
-        .Done(v) := s.states[i] else continue;
+        .Done(v) = s.states[i] else continue;
         // Each mentioned type with the visibility it needs.
         tys := list(Mention);
         match v {

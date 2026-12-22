@@ -215,8 +215,8 @@ args :: fn(p: ^Printer, args: []const GenericArg) needs Alloc {
 }
 
 is_empty_set :: fn(p: ^const Printer, a: GenericArg) -> bool {
-    .Type(t) := a else return false;
-    .Effects(set) := p.t.kind(t) else return false;
+    .Type(t) = a else return false;
+    .Effects(set) = p.t.kind(t) else return false;
     set.effects.len is 0
 }
 

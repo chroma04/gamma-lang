@@ -206,7 +206,7 @@ lc_frame_reg :: fn(c: ^Lc, l: u32, pl: ^const lir.Place) -> ?u32 needs Alloc {
                 ty = lir.field_type(c.m.s, t, index)
             }
             .Elem(.Word(_, bits), size) => {
-                .Array(_, elem, _) := c.m.kind(t) else return null;
+                .Array(_, elem, _) = c.m.kind(t) else return null;
                 off += bits *% size;
                 ty = elem
             }
@@ -357,7 +357,7 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
             rb := c.lc_val(b);
             // A comparison read only by the branch after it is that branch.
             if kind is .Cmp(_) and c.lc_fuses(d, next) {
-                .Cmp(how) := kind else @unreachable();
+                .Cmp(how) = kind else @unreachable();
                 nx := next or @unreachable();
                 c.lc_die(p);
                 if nx.op is .If(_) {
@@ -868,7 +868,7 @@ lc_wrap :: fn(c: ^Lc, d: u32, kind: lir.Wrap, v: lir.Value, next: ?^const lir.In
     if kind is .None { return false }
     if m.size(t) <= 8 {
         if kind is .Some {
-            .Optional(inner) := m.kind(t) else return false;
+            .Optional(inner) = m.kind(t) else return false;
             if not c.lc_in_reg(v) and vn > 0 { return false }
             if m.s.is_nullable_pointer(inner) {
                 rv := c.lc_val(v);
@@ -926,7 +926,7 @@ lc_wrap :: fn(c: ^Lc, d: u32, kind: lir.Wrap, v: lir.Value, next: ?^const lir.In
 /// Whether the bytes of argument `a` overlap the `size` bytes at `at`.
 let_overlap :: fn(a: ?Arg, at: u32, size: u32) -> bool {
     x := a or return false;
-    .Slot(o, n) := x else return false;
+    .Slot(o, n) = x else return false;
     o < at + size and at < o + n
 }
 

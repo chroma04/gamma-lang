@@ -66,14 +66,14 @@ as_bool :: fn(v: Value) -> ?bool => match v {
 
 /// An integer value that fits an `i64` (and was written without a fraction).
 as_i64 :: fn(v: Value) -> ?i64 {
-    .Number(n) := v else return null;
+    .Number(n) = v else return null;
     if n.text.index_of('.') is not null or n.text.index_of('e') is not null or n.text.index_of('E') is not null { return null }
     json.to_i64(n)
 }
 
 /// A non-negative integer value that fits a `u64`.
 as_u64 :: fn(v: Value) -> ?u64 {
-    .Number(n) := v else return null;
+    .Number(n) = v else return null;
     if n.text.len is 0 { return null }
     x: u64 = 0;
     for c in n.text {

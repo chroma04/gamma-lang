@@ -218,7 +218,7 @@ check_target :: fn(v: ^Verifier, l: u32) needs Alloc {
 }
 
 check_value :: fn(v: ^Verifier, x: Value) needs Alloc {
-    .Temp(t) := x else return;
+    .Temp(t) = x else return;
     v.check_read(t)
 }
 
@@ -246,7 +246,7 @@ check_place :: fn(v: ^Verifier, p: Place) needs Alloc {
 
 /// Whether the type of `x` can be read: it is not a temporary that does not exist.
 typed :: fn(v: ^Verifier, x: Value) -> bool {
-    .Temp(t) := x else return true;
+    .Temp(t) = x else return true;
     usize(t) < v.f.temps.len
 }
 

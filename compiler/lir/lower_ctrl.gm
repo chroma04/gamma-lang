@@ -58,7 +58,7 @@ stmt :: fn(lw: ^Lw, st: ^tir.Stmt) needs Alloc {
         .LetTuple(locals, init) => {
             p := lw.operand_place(init) or return;
             offs := lw.s.layout(init.ty).offsets;
-            .Tuple(elems, _) := lw.s.tys.kind(init.ty) else return;
+            .Tuple(elems, _) = lw.s.tys.kind(init.ty) else return;
             for i, x in enumerate(locals) {
                 l := x or continue;
                 if lw.s.layout(elems[i]).size is 0 { continue }
@@ -75,7 +75,7 @@ stmt :: fn(lw: ^Lw, st: ^tir.Stmt) needs Alloc {
                 root := place;
                 while lw.bits_field(root) {
                     chain.push(root);
-                    .Field(base, _) := root.kind else break;
+                    .Field(base, _) = root.kind else break;
                     root = base
                 }
                 bp := lw.place(root) or {
@@ -90,7 +90,7 @@ stmt :: fn(lw: ^Lw, st: ^tir.Stmt) needs Alloc {
                 k := chain.len;
                 while k > 1 {
                     k -= 1;
-                    .Field(_, index) := chain[k].kind else break;
+                    .Field(_, index) = chain[k].kind else break;
                     d := lw.temp(chain[k].ty);
                     lw.emit(.BitsGet(d, wholes[wholes.len - 1], index), place.span);
                     wholes.push(.Temp(d))
@@ -98,7 +98,7 @@ stmt :: fn(lw: ^Lw, st: ^tir.Stmt) needs Alloc {
                 // Then each set back into its struct, up to the root.
                 nv := v;
                 for j in 0..chain.len {
-                    .Field(base, index) := chain[j].kind else break;
+                    .Field(base, index) = chain[j].kind else break;
                     d := lw.temp(base.ty);
                     lw.emit(.BitsSet(d, wholes[chain.len - 1 - j], index, nv), place.span);
                     nv = .Temp(d)
@@ -137,7 +137,7 @@ stmt :: fn(lw: ^Lw, st: ^tir.Stmt) needs Alloc {
             l := lw.synthetic(value.ty);
             lw.emit(.Store(local_place(l), v), value.span);
             offs := lw.s.layout(value.ty).offsets;
-            .Tuple(elems, _) := lw.s.tys.kind(value.ty) else return;
+            .Tuple(elems, _) = lw.s.tys.kind(value.ty) else return;
             for i, x in enumerate(ps.items) {
                 q := x or continue;
                 if lw.s.layout(elems[i]).size is 0 { continue }
@@ -252,7 +252,7 @@ conds :: fn(lw: ^Lw, cond: []tir.CondPart, fail: u32) needs Alloc {
 
 /// The labels of the loop or `with` that `t` targets, if it is one of this function.
 local_target :: fn(lw: ^Lw, t: tir.Target) -> ?LoopLabels {
-    .Label(0, tl) := t else return null;
+    .Label(0, tl) = t else return null;
     lw.loop_labels(tl)
 }
 
@@ -339,7 +339,7 @@ else_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.ElseExpr) -> Value needs Alloc {
     });
     otherwise := lw.region(fn() {
         if c? := x.capture {
-            .Result(err, _) := s.tys.kind(x.lhs.ty) else return;
+            .Result(err, _) = s.tys.kind(x.lhs.ty) else return;
             if s.layout(err).size > 0 {
                 v := lw.load(project(p, .Payload(off, err)), err, e.span);
                 lw.emit(.Store(local_place(c), v), e.span)
@@ -380,11 +380,11 @@ try_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.TryExpr) -> Value needs Alloc {
             leave(.Temp(d));
             return
         }
-        .Result(err, _) := s.tys.kind(x.expr.ty) else return;
+        .Result(err, _) = s.tys.kind(x.expr.ty) else return;
         v: Value = .Zero(err);
         if s.layout(err).size > 0 { v = lw.load(project(p, .Payload(off, err)), err, e.span) }
         if variant? := x.lift {
-            .Result(ferr, _) := s.tys.kind(ret) else return;
+            .Result(ferr, _) = s.tys.kind(ret) else return;
             lifted := lw.temp(ferr);
             lw.emit(.Variant(lifted, variant, v), e.span);
             v = .Temp(lifted)
@@ -438,7 +438,7 @@ with_expr :: fn(lw: ^Lw, e: ^Expr, w: tir.WithExpr) -> Value needs Alloc {
 slice :: fn(lw: ^Lw, e: ^Expr, sl: tir.SliceExpr) -> Value needs Alloc {
     s := lw.s;
     usize_ty := s.tys.usize_ty();
-    .Slice(_, elem) := s.tys.kind(e.ty) else return lw.escape(e);
+    .Slice(_, elem) = s.tys.kind(e.ty) else return lw.escape(e);
     esz := s.layout(elem).size;
     ptr: Value = .Zero(usize_ty);
     len: ?Value = null;
@@ -462,7 +462,7 @@ slice :: fn(lw: ^Lw, e: ^Expr, sl: tir.SliceExpr) -> Value needs Alloc {
             ptr = lw.expr(sl.base)
         }
         .Ptr(_, pointee) => {
-            .Array(n, _, _) := s.tys.kind(pointee) else return lw.escape(e);
+            .Array(n, _, _) = s.tys.kind(pointee) else return lw.escape(e);
             ptr = lw.expr(sl.base);
             len = .Word(usize_ty, n)
         }

@@ -63,7 +63,7 @@ check_source :: fn(src: string, mode: driver.Mode, lo: u32, input: string) -> Co
 /// if that reports errors.
 prepare :: fn(s: ^sema.Sema, m: usize, c: ^Compiled) -> ?^sema.Prog needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     d := s.l.lookup(m, "main") or return null;
-    .Fn(main) := s.resolve_decl(d) else return null;
+    .Fn(main) = s.resolve_decl(d) else return null;
     entry := check.entry_point(s, main);
     roots := [1]u32(entry);
     if not check.prepare_codegen(s, roots[..]) { return null }

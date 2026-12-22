@@ -207,7 +207,7 @@ at_reported_kw_name :: fn(p: ^const Parser) -> bool => match p.kind() {
 /// Consumes the current token, a keyword already reported by `keyword_as_name`, as a name.
 bump_reported_kw_name :: fn(p: ^Parser) -> ast.Ident {
     t := p.bump();
-    .Keyword(k) := t.kind else return ast.Ident(name: "", span: t.span);
+    .Keyword(k) = t.kind else return ast.Ident(name: "", span: t.span);
     ast.Ident(name: syntax.keyword_text(k), span: t.span)
 }
 
@@ -238,7 +238,7 @@ parse_decl_ident :: fn(p: ^Parser, what: string) -> Abort!ast.Ident needs Alloc 
 /// Consumes an identifier (not `_`).
 parse_ident :: fn(p: ^Parser, what: string) -> Abort!ast.Ident needs Alloc {
     at := p.span();
-    .Ident(s) := p.kind() else return !p.expected(what);
+    .Ident(s) = p.kind() else return !p.expected(what);
     _ = p.bump();
     ast.Ident(name: s, span: at)
 }

@@ -72,8 +72,8 @@ pub Walker :: struct {
 /// The effect literal that declaration `d` binds.
 effect_lit :: fn(s: ^const sema.Sema, d: usize) -> ?^ast.EffectLit {
     decl := &s.l.decls[d];
-    .Binding(b) := decl.item.kind else return null;
-    .Effect(lit) := b.init.kind else return null;
+    .Binding(b) = decl.item.kind else return null;
+    .Effect(lit) = b.init.kind else return null;
     lit
 }
 
@@ -213,7 +213,7 @@ note_receiver :: fn(w: ^Walker, span: Span, d: DeclRef) needs Alloc {
         w.idx.receivers.put(span, r);
         return
     }
-    .Decl(x) := d else return;
+    .Decl(x) = d else return;
     v := decl_done(w.s, x) or return;
     items: List(Item) = match v {
         .Module(m) => module_members(w.s, m, w.s.l.decls[x].module),
@@ -265,7 +265,7 @@ classify :: fn(w: ^Walker, e: ^const ast.Expr) -> Base needs Alloc {
 }
 
 base_of :: fn(w: ^Walker, d: DeclRef) -> Base needs Alloc {
-    .Decl(x) := d else return Base.Value;
+    .Decl(x) = d else return Base.Value;
     v := decl_done(w.s, x) or return Base.Value;
     match v {
         .Module(m) => Base.Module(m),
@@ -662,7 +662,7 @@ path_type :: fn(w: ^Walker, path: ^const ast.Expr) -> ?Ty needs Alloc => match p
     .Ident(id) => {
         if w.lookup_local(id.name) is not null { return null }
         d := w.lookup_decl(id.name) or return null;
-        .Decl(x) := d else return null;
+        .Decl(x) = d else return null;
         v := decl_done(w.s, x) or return null;
         if .Type(t) := v { return t }
         null
@@ -686,8 +686,8 @@ variant_payload :: fn(w: ^Walker, ty: Ty, name: string) -> ?Ty {
             _ => break,
         }
     }
-    .Adt(id, _) := w.s.tys.kind(t) else return null;
-    .Union(_, variants) := w.s.adts[id].kind else return null;
+    .Adt(id, _) = w.s.tys.kind(t) else return null;
+    .Union(_, variants) = w.s.adts[id].kind else return null;
     for v in variants {
         if v.name is name { return v.payload }
     }

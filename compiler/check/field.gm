@@ -29,15 +29,15 @@ module_path :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?usize needs Load {
         m := cx.module_path(base) or return null;
         return cx.s.public_module_member(m, name.name, cx.module)
     }
-    .Ident(id) := e.kind else return null;
+    .Ident(id) = e.kind else return null;
     d := cx.s.lookup_module_name(cx.module, id.name) or return null;
-    .Module(m) := cx.s.resolve_decl(d) else return null;
+    .Module(m) = cx.s.resolve_decl(d) else return null;
     m
 }
 
 /// Whether `e` is a parenthesized type: `(^fn() -> i32)`, `(struct { … })`, `(Dir)`.
 paren_type :: fn(cx: ^FnCx, e: ^const ast.Expr) -> bool needs Load {
-    .Paren(inner) := e.kind else return false;
+    .Paren(inner) = e.kind else return false;
     cx.local_is_type(inner) or cx.s.looks_like_type(cx.module, inner)
 }
 
@@ -58,7 +58,7 @@ type_of_name :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
     if .Field(base, name) := e.kind {
         if m? := cx.module_of(base) {
             d := cx.s.module_member(m, name, cx.module) or return null;
-            .Type(t) := cx.s.resolve_decl(d) else return null;
+            .Type(t) = cx.s.resolve_decl(d) else return null;
             return t
         }
     }
@@ -82,14 +82,14 @@ type_of_name :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
         if cx.s.tys.is_error(t) { return null }
         return t
     }
-    .Ident(id) := e.kind else return null;
+    .Ident(id) = e.kind else return null;
     // A local alias: `Cols :: #soa []T` then `Cols.make(n)`.
     if b? := cx.lookup_local(id.name) {
         if .Type(t) := b { return t }
         return null
     }
     if d? := cx.s.lookup_module_name(cx.module, id.name) {
-        .Type(t) := cx.s.resolve_decl(d) else return null;
+        .Type(t) = cx.s.resolve_decl(d) else return null;
         return t
     }
     // A type parameter: `T.max` is reported with the intrinsic (§5.2).
@@ -158,12 +158,12 @@ field_of :: fn(cx: ^FnCx, b0: ^Expr, name: ast.Ident, span: source.Span) -> ^Exp
 /// structs' own `using` fields.
 embeds :: fn(cx: ^FnCx, src, target: Ty) -> bool {
     tys := &cx.s.tys;
-    .Ptr(sc, outer) := tys.kind(src) else return false;
-    .Ptr(tc, inner) := tys.kind(target) else return false;
+    .Ptr(sc, outer) = tys.kind(src) else return false;
+    .Ptr(tc, inner) = tys.kind(target) else return false;
     if sc and not tc { return false }
     cur := outer;
     for _ in 0..64 {
-        .Adt(id, _) := tys.kind(cur) else return false;
+        .Adt(id, _) = tys.kind(cur) else return false;
         if not cx.s.adts[id].has_using { return false }
         fields := cx.s.struct_fields(cur) or return false;
         if fields.len is 0 { return false }
@@ -179,7 +179,7 @@ embeds :: fn(cx: ^FnCx, src, target: Ty) -> bool {
 /// `member` is the field of the slice that is read, if any: the struct must not have one of
 /// that name itself.
 note_embedded_read :: fn(cx: ^FnCx, b: ^const Expr, member: ?string) needs Load {
-    .Field(inner, 0) := b.kind else return;
+    .Field(inner, 0) = b.kind else return;
     if b.span.file is not inner.span.file or b.span.hi <= inner.span.hi or b.span.lo > inner.span.lo { return }
     s := cx.using_slice(inner) or return;
     if s.ty is not b.ty { return }
@@ -216,7 +216,7 @@ using_slice :: fn(cx: ^FnCx, b: ^Expr) -> ?^Expr needs Load {
         cur = tir.mk(p, .Deref(b), b.span)
     }
     for _ in 0..64 {
-        .Adt(id, _) := tys.kind(t) else return null;
+        .Adt(id, _) = tys.kind(t) else return null;
         if not cx.s.adts[id].has_using { return null }
         fields := cx.s.struct_fields(t) or return null;
         if fields.len is 0 { return null }
@@ -236,7 +236,7 @@ struct_field :: fn(cx: ^FnCx, b: ^Expr, name: string, span: source.Span, depth: 
         if not cx.field_visible_here(f.vis, bt) { cx.error(span, hidden_field_message(cx, name, bt, f.vis)) }
         return tir.mk(f.ty, .Field(b, i.to(u32)), span)
     }
-    .Adt(id, _) := cx.s.tys.kind(bt) else return null;
+    .Adt(id, _) = cx.s.tys.kind(bt) else return null;
     if not cx.s.adts[id].has_using { return null }
     // A `using` chain that contains itself is an error already; do not follow it forever.
     if depth >= 64 or fields.len is 0 { return null }
@@ -247,7 +247,7 @@ struct_field :: fn(cx: ^FnCx, b: ^Expr, name: string, span: source.Span, depth: 
 /// Whether a field of visibility `vis` of type `t` can be named here (§3.3).
 field_visible_here :: fn(cx: ^const FnCx, vis: ast.Visibility, t: Ty) -> bool {
     if vis is .Public { return true }
-    .Adt(id, _) := cx.s.tys.kind(t) else return true;
+    .Adt(id, _) = cx.s.tys.kind(t) else return true;
     cx.s.visible(vis, cx.s.adts[id].module, cx.module)
 }
 

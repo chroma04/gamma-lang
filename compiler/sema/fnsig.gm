@@ -40,7 +40,7 @@ namespace_owner :: fn(s: ^Sema, module: usize, name: ast.Ident, owner: string) -
     id: u32 = 0;
     match s.resolve_decl(d) {
         .Type(t) => {
-            .Adt(a, _) := s.tys.kind(t) else {
+            .Adt(a, _) = s.tys.kind(t) else {
                 s.error(name.span, str.format("`{}` is not a struct, enum or union, so it has no namespace for `{}` (§7.10)", owner, member));
                 return null
             };
@@ -75,7 +75,7 @@ namespace_owner :: fn(s: ^Sema, module: usize, name: ast.Ident, owner: string) -
 /// Whether a parameter defaults to `@caller_location()`: it is bound only by name (§11.3).
 pub is_site :: fn(p: ^const ParamInfo) -> bool {
     d := p.default or return false;
-    .Intrinsic(i) := d.kind else return false;
+    .Intrinsic(i) = d.kind else return false;
     i.name.name is "caller_location"
 }
 
@@ -265,7 +265,7 @@ provably_distinct :: fn(s: ^const Sema, a, b: Ty) -> bool {
 
 /// Whether a parameter's annotation is `effects`: an effect-set parameter (§16.6).
 pub(package) is_effects_kind :: fn(t: ^const ast.Expr) -> bool {
-    .Ident(i) := t.kind else return false;
+    .Ident(i) = t.kind else return false;
     i.name is "effects"
 }
 
@@ -347,7 +347,7 @@ named_effect_set :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?EffectSe
         }
         _ => return null,
     }
-    .EffectSet(set) := s.resolve_decl(d) else return null;
+    .EffectSet(set) = s.resolve_decl(d) else return null;
     set
 }
 
@@ -376,7 +376,7 @@ pub(package) resolve_effect_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Exp
                 continue
             }
             a := &args[i];
-            .Positional(t) := a.kind else {
+            .Positional(t) = a.kind else {
                 s.error(a.span, "expected a type argument");
                 return null
             };
@@ -443,9 +443,9 @@ pub(package) bare_effect_ref :: fn(s: ^Sema, eff: u32) -> EffectRef needs Alloc 
 
 /// The effect-set parameter that `e` names, as a `Param` type.
 effect_param_named :: fn(s: ^const Sema, e: ^const ast.Expr) -> ?Ty {
-    .Ident(id) := e.kind else return null;
+    .Ident(id) = e.kind else return null;
     t := s.type_param(id.name) or return null;
-    .Param(p) := s.tys.kind(t) else return null;
+    .Param(p) = s.tys.kind(t) else return null;
     if s.params[p].kind is not .Effects { return null }
     t
 }

@@ -463,7 +463,7 @@ rebuild :: fn(ty: Ty, c: Ctor, arity: usize, w: []DPat) -> []DPat needs Alloc {
 
 /// A witness as Gamma pattern syntax.
 show_witness :: fn(s: ^Sema, d: ^const DPat) -> string needs Alloc {
-    .Ctor(ty, c, subs) := d^ else return "_";
+    .Ctor(ty, c, subs) = d^ else return "_";
     match c {
         .Bool(b) => if b => "true" else "false",
         .Null => "null",

@@ -348,9 +348,9 @@ EnumInfo :: struct {
 }
 
 enum_info :: fn(ty: ^CTypes, t: Ty) -> ?EnumInfo needs Alloc {
-    .Adt(_, _) := ty.kind(t) else return null;
+    .Adt(_, _) = ty.kind(t) else return null;
     def := ty.adt_of(t);
-    .Union(tag, _) := def.kind else return null;
+    .Union(tag, _) = def.kind else return null;
     size := ty.size(tag);
     // Enumerators are `int`s: an 8-byte tag stays an integer.
     if size > 4 { return null }
@@ -366,7 +366,7 @@ enum_info :: fn(ty: ^CTypes, t: Ty) -> ?EnumInfo needs Alloc {
 /// an enum of its own.
 define_enum :: fn(ty: ^CTypes, t: Ty, view: string) -> string needs Alloc {
     def := ty.adt_of(t);
-    .Union(tag, variants) := def.kind else @unreachable();
+    .Union(tag, variants) = def.kind else @unreachable();
     info := ty.enum_info(t) or return ty.cty(tag);
     name := view;
     if not view.starts_with("enum ") {

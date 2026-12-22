@@ -67,7 +67,7 @@ deny_pub :: fn(p: ^Parser, is_pub: bool, at: source.Span, what: string) needs Al
 parse_test :: fn(p: ^Parser, bench: bool) -> Abort!ast.ItemKind needs Alloc {
     _ = p.bump();
     name_span := p.span();
-    .Str(name) := p.kind() else return !p.expected("the name of the test as a string literal");
+    .Str(name) = p.kind() else return !p.expected("the name of the test as a string literal");
     _ = p.bump();
     // A test body is a function body: no label outside it is in scope.
     saved := p.labels;

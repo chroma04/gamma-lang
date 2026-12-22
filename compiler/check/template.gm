@@ -276,10 +276,10 @@ const_template :: fn(cx: ^FnCx, e: ^const ast.Expr, module: usize, depth: u32) -
         .Ident(id) => {
             if depth is 0 and cx.lookup_local(id.name) is not null { return null }
             d := cx.s.lookup_module_name(module, id.name) or return null;
-            .Const(ty) := cx.s.resolve_decl(d) else return null;
+            .Const(ty) = cx.s.resolve_decl(d) else return null;
             if ty is not cx.s.tys.string_ty() { return null }
             item := &cx.s.l.decls[d];
-            .Binding(b) := item.item.kind else return null;
+            .Binding(b) = item.item.kind else return null;
             if b.names.len is not 1 { return null }
             cx.const_template(b.init, item.module, depth + 1)
         }
@@ -416,7 +416,7 @@ template_args :: fn(cx: ^FnCx, bytes: []const u8, template_span: source.Span, re
     } else {
         vals := list(ast.Expr);
         for a in rest {
-            .Positional(e) := a.kind else {
+            .Positional(e) = a.kind else {
                 cx.error(a.span, "a spread passes a template's values only on its own");
                 return null
             };
@@ -473,7 +473,7 @@ write_deferred :: fn(cx: ^FnCx, sink: tir.WriteSink, t: ^Expr, rest: []const ast
     } else if rest.len > 0 {
         elems := list(Expr);
         for a in rest {
-            .Positional(e) := a.kind else {
+            .Positional(e) = a.kind else {
                 cx.error(a.span, "a spread passes a template's values only on its own");
                 return error_expr(cx.s, span)
             };
@@ -493,7 +493,7 @@ write_deferred :: fn(cx: ^FnCx, sink: tir.WriteSink, t: ^Expr, rest: []const ast
 /// Reports a named function written as a template's value: it has no value to write but its
 /// address, which is almost never what was meant (§21.6.1).
 fn_written :: fn(cx: ^FnCx, v: ^const Expr) needs Load {
-    .FnRef(_) := v.kind else return;
+    .FnRef(_) = v.kind else return;
     name := fn_name_at(cx, v.span) or {
         d := diag.error(v.span, "a function literal is not a value to format (§21.6.1)");
         d.add_note("to write its address, give it a function pointer type first: `p: ^fn(…) = fn(…) …`");
@@ -522,7 +522,7 @@ fn_name_at :: fn(cx: ^FnCx, span: source.Span) -> ?string needs Load {
 /// template is a hidden parameter: the write looks it up when it runs, and each template
 /// is checked against it by `share_instance`.
 resolve_write :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
-    .WriteDeferred(w) := e.kind else return;
+    .WriteDeferred(w) = e.kind else return;
     span := mc.span;
     e.kind = .Aggregate(empty_slice(Expr));
     if .Local(l) := w.template.kind and sites? := mc.sites {
@@ -532,7 +532,7 @@ resolve_write :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
         write_table(s, e, w);
         return
     }
-    .Str(text) := w.template.kind else {
+    .Str(text) = w.template.kind else {
         s.error(span, "internal error: a template parameter without a string value");
         return
     };
@@ -609,7 +609,7 @@ write_table :: fn(s: ^Sema, e: ^Expr, w: ^tir.WriteDeferredExpr) needs Load {
         return
     };
     // Values that are not a tuple are an error of every template.
-    .Tuple(es, _) := s.tys.kind(a.ty) else return;
+    .Tuple(es, _) = s.tys.kind(a.ty) else return;
     stmts := list(tir.Stmt);
     stmts.push(.Let(w.tmp, a));
     fields := list(Expr);

@@ -138,7 +138,7 @@ pub StmtKind :: enum {
     Defer(is_err: bool, body: ^Stmt),
     When(^WhenStmt),
     While(WhileStmt),
-    /// `pattern := value else fallback` with a refutable pattern (§4.5).
+    /// `pattern = value else fallback` with a refutable pattern (§4.5).
     LetElse(pat: Pattern, value: ^Expr, fallback: ^Expr),
     /// A nested block used as a statement.
     Block(Block),

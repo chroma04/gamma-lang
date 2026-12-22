@@ -43,7 +43,7 @@ perform_op :: fn(cx: ^FnCx, eff: u32, op: u32, args: []const ast.Arg, span: sour
     probe := list(Expr);
     positional: usize = 0;
     for a in args {
-        .Positional(e) := a.kind else continue;
+        .Positional(e) = a.kind else continue;
         i := positional;
         positional += 1;
         expect: ?Ty = null;

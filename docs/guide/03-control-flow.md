@@ -109,12 +109,12 @@ When a mismatch should leave the function (or loop) early, a pattern binding wit
 
 ```gamma continued
 circle_area :: fn(s: Shape) -> ?f64 {
-    .Circle(r) := s else return null;
+    .Circle(r) = s else return null;
     return 3.14159 * r * r
 }
 ```
 
-It means `if .Circle(r) := s { rest of the block } else { return null }`.
+It means `if .Circle(r) := s { rest of the block } else { return null }`. It is written with `=` rather than `:=` because it declares no variables: like every name a pattern binds, `r` is immutable. An assignment never looks like this, since its left side is a place (`x`, `a.b`, `(x, y)`) and not a pattern that can fail.
 
 > **Common mistake.** There is no way to write the C typo `if (x = 0)`. Assignment is a statement and equality is `is`, so `if x = 0 { ... }` is simply a syntax error. Likewise, `if (n)` on an integer is an error; write `if n is not 0`.
 

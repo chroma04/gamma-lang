@@ -91,7 +91,7 @@ mentions_upvar :: fn(e: ^Expr, k: u32) -> bool {
 }
 
 is_k :: fn(e: ^Expr, k: u32) -> bool {
-    .Local(l) := e.kind else return false;
+    .Local(l) = e.kind else return false;
     l is k
 }
 

@@ -11,7 +11,7 @@ pub run_interp :: fn(s: ^sema.Sema, root: usize, input: string, opts: Options) -
         eprint("gamma: the program has no `main` function\n");
         return 1
     };
-    .Fn(main) := s.resolve_decl(d) else return 1;
+    .Fn(main) = s.resolve_decl(d) else return 1;
     entry := check.entry_point(s, main);
     roots := [1]u32(entry);
     if not check.prepare_codegen(s, roots[..]) { return 1 }

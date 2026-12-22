@@ -143,7 +143,7 @@ one_expr :: fn(e: ^Expr) -> []Expr needs Alloc {
 
 /// For an assignment to a plain name: whether it names mutable storage (reports it if not).
 assignable_name :: fn(cx: ^FnCx, place: ^const ast.Expr) -> bool needs Load {
-    .Ident(id) := place.kind else return true;
+    .Ident(id) = place.kind else return true;
     immutable := true;
     origin := tir.LocalOrigin.Binding;
     if found? := cx.lookup_local_at(id.name) {

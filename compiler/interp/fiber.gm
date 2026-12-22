@@ -536,7 +536,7 @@ consume :: fn(m: ^Machine, span: source.Span, fr: ^Frame, k: []const u8) -> Flow
     if id is 0 or id >= u64(m.fib.coros.len) { return !m.trap(span, "this continuation is no longer valid: its `with` has completed (§14.2)") }
     rec := &m.fib.coros[us(id)];
     if rec.finished and rec.state is .Done { return !m.trap(span, "this continuation is no longer valid: its `with` has completed (§14.2)") }
-    .Suspended(w) := rec.state else return !m.trap(span, "this continuation was already consumed (§14.2)");
+    .Suspended(w) = rec.state else return !m.trap(span, "this continuation was already consumed (§14.2)");
     if rec.epoch is not epoch { return !m.trap(span, "this continuation was already consumed (§14.2)") }
     if not same_key(w, clause_with) { return !m.trap(span, "a continuation can be consumed only by a clause of the `with` that produced it (§14.2)") }
     if wr? := m.with_rec(w) {

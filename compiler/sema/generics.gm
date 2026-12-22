@@ -182,8 +182,8 @@ plain_fields :: fn(s: ^const Sema, def: StructDef) -> bool {
 
 /// The underlying integer type of a `#bits` struct, if `ty` is one.
 pub(package) bits_struct_ty :: fn(s: ^const Sema, ty: Ty) -> ?Ty {
-    .Adt(id, _) := s.tys.kind(ty) else return null;
-    .Struct(def) := s.adts[id].kind else return null;
+    .Adt(id, _) = s.tys.kind(ty) else return null;
+    .Struct(def) = s.adts[id].kind else return null;
     def.bits
 }
 
@@ -459,8 +459,8 @@ match_effects :: fn(s: ^Sema, pat: ^const EffectSet, actual: ^const EffectSet, b
     if splices is not 1 { return }
     sp := splice or return;
     if sp.args.len is 0 { return }
-    .Type(t) := sp.args[0] else return;
-    .Param(e) := s.tys.kind(t) else return;
+    .Type(t) = sp.args[0] else return;
+    .Param(e) = s.tys.kind(t) else return;
     if bound_to(binds.items, e) is not null { return }
     rest := list(EffectRef);
     for a in actual.effects {
@@ -475,7 +475,7 @@ match_effects :: fn(s: ^Sema, pat: ^const EffectSet, actual: ^const EffectSet, b
 
 /// The value of an integer key, as its type gives it (two's complement for a signed one).
 pub key_int :: fn(s: ^const Sema, k: types.ConstKey) -> ?bigint.Int needs Alloc {
-    .Bytes(t, b) := k else return null;
+    .Bytes(t, b) = k else return null;
     if not s.tys.is_integer(t) { return null }
     v := bigint.zero();
     i := b.len;
@@ -525,7 +525,7 @@ pub value_key :: fn(s: ^Sema, v: tir.Value, ty: Ty, span: source.Span) -> ?types
         .Slice(sl) => if ty is tys.string_ty() {
             bytes := list(u8);
             for k in 0..sl.len {
-                .Int(b) := value_at(sl.start, k) else {
+                .Int(b) = value_at(sl.start, k) else {
                     s.error(span, "this compile-time string points outside its data (§17.4)");
                     return null
                 };
@@ -645,8 +645,8 @@ canonical_bytes :: fn(s: ^Sema, v: tir.Value, ty: Ty, out: []u8) -> bool needs L
         .Variant(index, payload) => {
             // A simple enum by the index of its variant.
             if payload is not null { return false }
-            .Adt(id, _) := tys.kind(ty) else return false;
-            .Union(_, variants) := s.adts[id].kind else return false;
+            .Adt(id, _) = tys.kind(ty) else return false;
+            .Union(_, variants) = s.adts[id].kind else return false;
             if usize(index) >= variants.len { return false }
             for i in 0..out.len.min(4) { out[i] = (usize(index) >> (i * 8)).wrap(u8) }
             true
@@ -667,7 +667,7 @@ canonical_bytes :: fn(s: ^Sema, v: tir.Value, ty: Ty, out: []u8) -> bool needs L
                 true
             }
             .Adt(id, _) => {
-                .Struct(def) := s.adts[id].kind else return false;
+                .Struct(def) = s.adts[id].kind else return false;
                 if def.bits is not null {
                     raw := s.pack_bits(v, ty) or return false;
                     for i in 0..out.len { out[i] = if i < 16 => (raw >> u128(i * 8)).wrap(u8) else 0 }
@@ -768,7 +768,7 @@ pub bits_mask :: fn(w: u32) -> u128 => if w >= 128 => ~u128(0) else (u128(1) << 
 /// packed from the least significant bit, padding as zeros (§5.10.5).
 pack_bits :: fn(s: ^Sema, v: tir.Value, ty: Ty) -> ?u128 needs Load {
     fields := s.struct_fields(ty) or return null;
-    .Agg(a) := v else return null;
+    .Agg(a) = v else return null;
     raw: u128 = 0;
     at: u32 = 0;
     for i, f in enumerate(fields) {
@@ -862,7 +862,7 @@ value_at :: fn(p: tir.Place, k: u64) -> ?tir.Value {
     if p.path.len is 0 and k is not 0 { return null }
     v := p.cell.v;
     for i, x in enumerate(p.path) {
-        .Agg(a) := v else return null;
+        .Agg(a) = v else return null;
         j := if i + 1 is p.path.len => x + k else x;
         if j >= u64(a.elems.len) { return null }
         v = a.elems[j.to(usize)]

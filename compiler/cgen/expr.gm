@@ -206,7 +206,7 @@ opt_present :: fn(fg: ^FnGen, t: Ty, addr: string) -> string needs sema.Load {
 
 make_some :: fn(fg: ^FnGen, t: Ty, payload: string) -> string needs sema.Load {
     if fg.g.ty.repr(t) is .Ptr { return payload }
-    .Optional(inner) := fg.g.ty.kind(t) else @unreachable();
+    .Optional(inner) = fg.g.ty.kind(t) else @unreachable();
     off := fg.g.ty.offsets(t)[1];
     parts := [2]BlobPart(BlobPart(off: 0, len: fg.g.ty.size(inner)), BlobPart(off: off, len: 1));
     b := fg.blob_over(t, parts[..]);
@@ -238,7 +238,7 @@ make_res :: fn(fg: ^FnGen, t: Ty, is_err: bool, payload_ty: Ty, payload: string)
 /// A union value of variant `v` with an optional payload.
 make_variant :: fn(fg: ^FnGen, t: Ty, v: usize, payload: ?string) -> string needs sema.Load {
     def := fg.adt_def(t);
-    .Union(tag, variants) := def.kind else @unreachable();
+    .Union(tag, variants) = def.kind else @unreachable();
     variant := variants[v];
     offs := fg.g.ty.offsets(t);
     parts := list(BlobPart);
@@ -260,7 +260,7 @@ adt_def :: fn(fg: ^FnGen, t: Ty) -> ^const sema.AdtInfo => fg.g.ty.adt_of(t)
 /// The value `v` of the union `e` as the union `f`, which includes `e`'s variants by spread:
 /// the variant of the same name, with the same payload (§10.6).
 spread_value :: fn(fg: ^FnGen, e: Ty, f: Ty, v: string) -> string needs sema.Load {
-    .Union(tag, variants) := fg.adt_def(e).kind else @unreachable();
+    .Union(tag, variants) = fg.adt_def(e).kind else @unreachable();
     a := fg.addr_of(e, v);
     offs := fg.g.ty.offsets(e);
     res := fg.tmp_uninit(f);
@@ -348,7 +348,7 @@ write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const
     if .Fn(cv) := sink and not fg.g.ty.by_ref(str_ty) {
         // A write to a function: the closure and its handler context once, then a call of
         // a shared helper per piece.
-        .Fn(sig) := fg.g.ty.kind(cv.ty) else @unreachable();
+        .Fn(sig) = fg.g.ty.kind(cv.ty) else @unreachable();
         c := fg.tmp(cv.ty, cv.v);
         ccx := str.format("ccx{}", fg.fresh());
         fg.linef("gm_node *{} = {}.cx;", ccx, c);
@@ -472,7 +472,7 @@ write_table_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, tv: strin
         stub = fg.out_stub(&effect_, id, op, stub_tys[..], fg.g.ty.unit_ty())
     }
     if .Fn(cv) := sink and not fg.g.ty.by_ref(str_ty) {
-        .Fn(sig) := fg.g.ty.kind(cv.ty) else @unreachable();
+        .Fn(sig) = fg.g.ty.kind(cv.ty) else @unreachable();
         c := fg.tmp(cv.ty, cv.v);
         ccx := str.format("ccx{}", fg.fresh());
         fg.linef("gm_node *{} = {}.cx;", ccx, c);
@@ -620,8 +620,8 @@ coerce_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, kind: tir.Coercion, xt:
         .WrapOk => fg.make_res(t, false, xt, v),
         .LiftErr(variant) => {
             a := fg.addr_of(xt, v);
-            .Result(e1, ok) := fg.g.ty.kind(xt) else return !unsupported(span, "this error lifting");
-            .Result(e2, _) := fg.g.ty.kind(t) else return !unsupported(span, "this error lifting");
+            .Result(e1, ok) = fg.g.ty.kind(xt) else return !unsupported(span, "this error lifting");
+            .Result(e2, _) = fg.g.ty.kind(t) else return !unsupported(span, "this error lifting");
             res := fg.tmp_uninit(t);
             bad := fg.res_is_err(xt, a);
             off := fg.g.ty.offsets(xt)[1];
@@ -644,8 +644,8 @@ coerce_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, kind: tir.Coercion, xt:
         .Spread => fg.spread_value(xt, t, v),
         .SpreadErr => {
             a := fg.addr_of(xt, v);
-            .Result(e1, ok) := fg.g.ty.kind(xt) else return !unsupported(span, "this error lifting");
-            .Result(e2, _) := fg.g.ty.kind(t) else return !unsupported(span, "this error lifting");
+            .Result(e1, ok) = fg.g.ty.kind(xt) else return !unsupported(span, "this error lifting");
+            .Result(e2, _) = fg.g.ty.kind(t) else return !unsupported(span, "this error lifting");
             res := fg.tmp_uninit(t);
             bad := fg.res_is_err(xt, a);
             off := fg.g.ty.offsets(xt)[1];
@@ -673,8 +673,8 @@ coerce_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, kind: tir.Coercion, xt:
             fg.load(t, a)
         }
         .ArrayPtrToSlice => {
-            .Ptr(_, pointee) := fg.g.ty.kind(xt) else return !unsupported(span, "this array-to-slice coercion");
-            .Array(len, _, _) := fg.g.ty.kind(pointee) else return !unsupported(span, "this array-to-slice coercion");
+            .Ptr(_, pointee) = fg.g.ty.kind(xt) else return !unsupported(span, "this array-to-slice coercion");
+            .Array(len, _, _) = fg.g.ty.kind(pointee) else return !unsupported(span, "this array-to-slice coercion");
             fg.make_slice(t, v, str.format("{}", len))
         }
         .FnToPtr => {

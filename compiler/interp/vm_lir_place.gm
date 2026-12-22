@@ -270,9 +270,9 @@ lc_store :: fn(c: ^Lc, pl: lir.Place, v: lir.Value, span: source.Span) needs All
 /// element whose index is not checked or was proven): the registers of the pointer and
 /// the index, for one `StepLd` or `StepSt`.
 lc_step :: fn(c: ^Lc, pl: lir.Place, t: Ty) -> ?struct { p: u32, i: u32, esz: u64, size: u32, align: u32 } needs Alloc {
-    .Deref(pt) := pl.base else return null;
+    .Deref(pt) = pl.base else return null;
     if pl.proj.len is not 1 { return null }
-    .Step(si, esz) := pl.proj[0] else return null;
+    .Step(si, esz) = pl.proj[0] else return null;
     if not c.lc_in_reg(si) { return null }
     m := c.m;
     if is_packed(m, t) { return null }

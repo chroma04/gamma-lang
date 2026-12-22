@@ -85,7 +85,7 @@ compile :: fn(s: ^sema.Sema, root: usize, exe: string, opts: Options) -> bool ne
         eprint("gamma: the program has no `main` function\n");
         return false
     };
-    .Fn(main) := s.resolve_decl(d) else return false;
+    .Fn(main) = s.resolve_decl(d) else return false;
     entries := [1]u32(check.entry_point(s, main));
     compile_entries(s, entries[..], false, exe, opts)
 }

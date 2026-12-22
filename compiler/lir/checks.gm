@@ -107,11 +107,11 @@ sym_of :: fn(e: ^Elider, v: Value) -> Sym => match v {
 
 /// What loading `p` as a value of type `ty` gives.
 load_sym :: fn(e: ^Elider, p: ^const Place, ty: Ty) -> Sym {
-    .Local(l) := p.base else return .None;
+    .Local(l) = p.base else return .None;
     if not e.followed(l) { return .None }
     off: u64 = 0;
     for x in p.proj {
-        .Field(_, o) := x else return .None;
+        .Field(_, o) = x else return .None;
         off += o
     }
     match e.copy[l] {
@@ -144,7 +144,7 @@ cmp_of :: fn(e: ^Elider, t: u32) -> ?Cmp {
 
 /// Learns that the comparison in temporary `cond` is `truth`.
 learn :: fn(e: ^Elider, cond: Value, truth: bool) needs Alloc {
-    .Temp(t) := cond else return;
+    .Temp(t) = cond else return;
     c := e.cmp_of(t) or return;
     // Not (a < b) is b <= a; not (a <= b) is b < a.
     fact := if truth => Fact(a: c.a, b: c.b, strict: c.strict) else Fact(a: c.b, b: c.a, strict: not c.strict);

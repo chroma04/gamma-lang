@@ -141,7 +141,7 @@ numeric_intrinsic :: fn(cx: ^FnCx, n: string, args: []const ast.Arg, span: sourc
     }
     vals := list(Expr);
     for a in args {
-        .Positional(e) := a.kind else return error_expr(cx.s, span);
+        .Positional(e) = a.kind else return error_expr(cx.s, span);
         // The amount of a rotation is a `u32`; the other operands share a type.
         expect: ?Ty = if vals.len is 0 => null else if rotate => tys.int(false, 32) else vals[0].ty;
         v := cx.expr(&e, expect);
@@ -435,7 +435,7 @@ variant_name_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span
         cx.error(span, "`@variant_name` takes one enum value: `@variant_name(x)`");
         return error_expr(cx.s, span)
     }
-    .Positional(xe) := args[0].kind else return error_expr(cx.s, span);
+    .Positional(xe) = args[0].kind else return error_expr(cx.s, span);
     x := cx.expr(&xe, null);
     t := cx.infer.resolve(cx.s, x.ty);
     if tys.is_error(t) { return error_expr(cx.s, span) }
@@ -496,8 +496,8 @@ write_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^E
         cx.error(span, "`@write` takes a sink, a template string and the values for its placeholders");
         return error_expr(cx.s, span)
     }
-    .Positional(sink_e) := args[0].kind else return error_expr(cx.s, span);
-    .Positional(template) := args[1].kind else return error_expr(cx.s, span);
+    .Positional(sink_e) = args[0].kind else return error_expr(cx.s, span);
+    .Positional(template) = args[1].kind else return error_expr(cx.s, span);
     bytes := tys.string_ty();
     sink_ty := tys.intern(.Fn(types.FnTy(params: tys1(bytes), ret: tys.unit(), effects: types.empty_effects(), win64: false)));
     sink := cx.expr(&sink_e, sink_ty);

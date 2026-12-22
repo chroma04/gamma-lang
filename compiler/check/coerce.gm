@@ -294,7 +294,7 @@ pointer_coercion :: fn(s: ^Sema, src, target: Ty) -> bool {
 /// Whether a pointer to `t` may become a pointer to its first element: `t` is not an
 /// array indexed by an enum (§5.6.1).
 src_array_ok :: fn(tys: ^types.Types, t: Ty) -> bool {
-    .Array(_, _, kind) := tys.kind(t) else return true;
+    .Array(_, _, kind) = tys.kind(t) else return true;
     kind is not .Enum(_)
 }
 
@@ -312,7 +312,7 @@ same_shape :: fn(a, b: ^const types.FnTy) -> bool {
 /// same layout, so that the value is reused as it is.
 anonymous_fits :: fn(cx: ^FnCx, src, target: Ty) -> bool needs Load {
     tys := &cx.s.tys;
-    .Tuple(elems, names) := tys.kind(src) else return false;
+    .Tuple(elems, names) = tys.kind(src) else return false;
     if names.len is 0 or tys.kind(target) is not .Adt(_) { return false }
     fields := cx.s.struct_fields(target) or return false;
     if fields.len is not elems.len or cx.hidden_field(target) is not null { return false }

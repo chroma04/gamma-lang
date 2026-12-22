@@ -493,7 +493,7 @@ assert_ :: fn(lw: ^Lw, e: ^Expr, args: []Expr) needs Alloc {
 get :: fn(lw: ^Lw, e: ^Expr, op: tir.Builtin, args: []Expr) -> Value needs Alloc {
     s := lw.s;
     usize_ty := s.tys.usize_ty();
-    .Optional(inner) := s.tys.kind(e.ty) else return lw.escape(e);
+    .Optional(inner) = s.tys.kind(e.ty) else return lw.escape(e);
     elem := inner;
     if op is .GetPtr {
         if .Ptr(_, pointee) := s.tys.kind(inner) { elem = pointee }
@@ -626,14 +626,14 @@ is_place_expr :: fn(s: ^Sema, e: ^const Expr) -> bool => match e.kind {
 
 /// Whether `e` is a field of a `#bits` struct (a place without a byte address).
 bits_field :: fn(lw: ^Lw, e: ^const Expr) -> bool {
-    .Field(base, _) := e.kind else return false;
+    .Field(base, _) = e.kind else return false;
     lw.is_bits(base.ty)
 }
 
 /// Whether `t` is a `#bits` struct, whose fields are not at byte offsets.
 is_bits :: fn(lw: ^Lw, t: Ty) -> bool {
-    .Adt(id, _) := lw.s.tys.kind(t) else return false;
-    .Struct(def) := lw.s.adts[id].kind else return false;
+    .Adt(id, _) = lw.s.tys.kind(t) else return false;
+    .Struct(def) = lw.s.adts[id].kind else return false;
     def.bits is not null
 }
 
@@ -655,7 +655,7 @@ index_place :: fn(lw: ^Lw, e: ^Expr, base, index: ^Expr, checked: bool) -> ?Plac
             len := lw.load(project(p, .Field(1, lw.ptr_size())), usize_ty, e.span);
             i := lw.expr(index);
             if checked { lw.check_bounds(i, len, e.span) }
-            .Temp(t) := ptr else return null;
+            .Temp(t) = ptr else return null;
             Place(base: .Deref(t), proj: one(.Step(i, esz)))
         }
         .ManyPtr(_, _) => {
@@ -664,7 +664,7 @@ index_place :: fn(lw: ^Lw, e: ^Expr, base, index: ^Expr, checked: bool) -> ?Plac
             Place(base: .Deref(lw.in_temp(ptr, base.ty, base.span)), proj: one(.Step(i, esz)))
         }
         .Ptr(_, pointee) => {
-            .Array(len, _, _) := s.tys.kind(pointee) else return null;
+            .Array(len, _, _) = s.tys.kind(pointee) else return null;
             ptr := lw.expr(base);
             i := lw.expr(index);
             if checked { lw.check_bounds(i, .Word(usize_ty, len), e.span) }
@@ -688,7 +688,7 @@ one :: fn(x: Proj) -> []Proj needs Alloc {
 /// Marks the local at the root of `p` as addressed, if `p` is in a local of this
 /// function and not reached through a pointer.
 mark_addressed :: fn(lw: ^Lw, p: ^const Place) {
-    .Local(l) := p.base else return;
+    .Local(l) = p.base else return;
     for x in p.proj {
         if x is .Deref { return }
     }

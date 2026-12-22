@@ -167,7 +167,7 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string) -> Unsup!string 
 /// Calls a second-class function value: its context plus the caller's handlers for
 /// the effects in its type (§11.6).
 call_closure :: fn(fg: ^FnGen, cv: string, cty: Ty, vals: []const string, tys: []const Ty, ret: Ty) -> Unsup!string needs sema.Load {
-    .Fn(sig) := fg.g.ty.kind(cty) else @unreachable();
+    .Fn(sig) = fg.g.ty.kind(cty) else @unreachable();
     c := fg.tmp(cty, cv);
     ccx := str.format("ccx{}", fg.fresh());
     fg.linef("gm_node *{} = {}.cx;", ccx, c);
@@ -419,7 +419,7 @@ calls_native_set :: fn(fg: ^FnGen, res: ?string, v: string) needs sema.Load {
 /// `terminal()` of the runtime's `Out` or `Err` handler, for standard stream `fd`: a
 /// `?TermSize` (of type `ret`) from `gm_term_size`.
 native_terminal :: fn(fg: ^FnGen, fd: u32, ret: Ty) -> string needs sema.Load {
-    .Optional(inner) := fg.g.ty.kind(ret) else @unreachable();
+    .Optional(inner) = fg.g.ty.kind(ret) else @unreachable();
     k := fg.fresh();
     fg.linef("int64_t ts{} = gm_term_size({});", k, fd);
     b := fg.blob(ret);

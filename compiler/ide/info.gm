@@ -297,7 +297,7 @@ value_members :: fn(s: ^sema.Sema, ty: Ty) -> List(Item) needs Alloc {
             ds.items.sort();
             for d in ds {
                 v := decl_done(s, d) or continue;
-                .Fn(f) := v else continue;
+                .Fn(f) = v else continue;
                 sig := &s.fns[f];
                 first: ?sema.ParamInfo = null;
                 for p in sig.params {
@@ -326,7 +326,7 @@ value_members :: fn(s: ^sema.Sema, ty: Ty) -> List(Item) needs Alloc {
 
 /// Fields of the struct `ty`, including those it embeds with `using` (§5.10.3).
 field_items :: fn(s: ^sema.Sema, ty: Ty, items: ^List(Item), depth: u32) needs Alloc {
-    .Adt(id, _) := s.tys.kind(ty) else return;
+    .Adt(id, _) = s.tys.kind(ty) else return;
     info := &s.adts[id];
     fields: []const sema.FieldDef = match info.kind {
         .Struct(def) => def.fields,
@@ -342,9 +342,9 @@ field_items :: fn(s: ^sema.Sema, ty: Ty, items: ^List(Item), depth: u32) needs A
 /// The variants of the union `ty`, as the members of the type's name.
 variant_members :: fn(s: ^sema.Sema, ty: Ty) -> List(Item) needs Alloc {
     items := list(Item);
-    .Adt(id, _) := s.tys.kind(ty) else return items;
+    .Adt(id, _) = s.tys.kind(ty) else return items;
     info := &s.adts[id];
-    .Union(_, variants) := info.kind else return items;
+    .Union(_, variants) = info.kind else return items;
     for v in variants {
         detail := if p? := v.payload => str.format(": {}", s.show(p)) else "";
         items.push(Item(label: v.name, kind: .Variant, detail: detail, doc: null))
@@ -356,7 +356,7 @@ variant_members :: fn(s: ^sema.Sema, ty: Ty) -> List(Item) needs Alloc {
 operation_members :: fn(s: ^sema.Sema, d: usize) -> List(Item) needs Alloc {
     items := list(Item);
     v := decl_done(s, d) or return items;
-    .Effect(e) := v else return items;
+    .Effect(e) = v else return items;
     info := &s.effects[e];
     for op in info.ops {
         ps := list(string);
@@ -372,7 +372,7 @@ operation_members :: fn(s: ^sema.Sema, d: usize) -> List(Item) needs Alloc {
 adt_decl_of :: fn(s: ^const sema.Sema, ty_in: Ty) -> ?usize {
     ty := ty_in;
     while .Ptr(_, pointee) := s.tys.kind(ty) { ty = pointee }
-    .Adt(id, _) := s.tys.kind(ty) else return null;
+    .Adt(id, _) = s.tys.kind(ty) else return null;
     s.adts[s.tys.template(id)].decl
 }
 

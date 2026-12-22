@@ -5,7 +5,7 @@
 top_level_name :: fn(w: ^Walk, name: ast.Ident, b: ^const ast.Binding) needs Alloc {
     inner := b.init;
     while true {
-        .Attributed(_, i) := inner.kind else break;
+        .Attributed(_, i) = inner.kind else break;
         inner = i
     }
     match inner.kind {

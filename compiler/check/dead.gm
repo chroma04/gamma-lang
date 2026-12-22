@@ -270,7 +270,7 @@ dv_forget_assigned :: fn(w: ^DvWalk, st0: DvState, e: ^Expr) -> DvState needs Al
 /// Leaves the scopes inside the enclosing loop or `with` labelled `label` for a `break`
 /// (with the values `leaves`) or a `continue`, and records the state there.
 dv_jump :: fn(w: ^DvWalk, target: tir.Target, st: DvState, is_break: bool, leaves: []const DvLeaf) needs Alloc {
-    .Label(levels, label) := target else return;
+    .Label(levels, label) = target else return;
     if levels is not 0 { return }
     i := w.loops.len;
     while i > 0 {

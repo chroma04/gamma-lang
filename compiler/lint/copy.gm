@@ -219,7 +219,7 @@ holds_buffer :: fn(s: ^sema.Sema, allocator: types.Ty, t: types.Ty, seen: ^List(
     match tys.kind(t) {
         .Adt(id, _) => {
             if usize(id) >= s.adts.len { return false }
-            .Struct(sd) := s.adts[id].kind else return false;
+            .Struct(sd) = s.adts[id].kind else return false;
             if sd.bits is not null { return false }
             has_slice := false;
             has_alloc := false;
