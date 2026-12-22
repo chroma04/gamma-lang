@@ -13,7 +13,7 @@ match_expr :: fn(lw: ^Lw, e: ^Expr, scrutinee: ^Expr, arms: []tir.Arm) -> Value 
             fail := lw.label();
             insts := lw.region(fn() {
                 lw.pattern(arm.pat, p, fail);
-                if g? := arm.guard {
+                if g? = arm.guard {
                     v := lw.expr(g);
                     lw.emit(.BrIf(v, true, fail), g.span)
                 }
@@ -85,7 +85,7 @@ pattern :: fn(lw: ^Lw, pat: ^tir.Pat, p: Place, fail: u32) needs Alloc {
             d := lw.temp(bool_ty);
             lw.emit(.TagIs(d, p, v), pat.span);
             lw.emit(.BrIf(.Temp(d), true, fail), pat.span);
-            if q? := payload { lw.pattern(q, project(p, .Payload(lw.payload_off(pat.ty), q.ty)), fail) }
+            if q? = payload { lw.pattern(q, project(p, .Payload(lw.payload_off(pat.ty), q.ty)), fail) }
         }
         .Fields(fs) => {
             if lw.is_bits(pat.ty) {

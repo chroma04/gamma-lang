@@ -47,7 +47,7 @@ int_w :: fn(m: ^Machine, t: Ty) -> ?IntW needs Alloc {
 
 /// How words of type `t` compare, if they do.
 word_cmp :: fn(m: ^Machine, t: Ty) -> ?WordCmp needs Alloc {
-    if w? := int_w(m, t) { return if w.signed => .Signed(w.bits) else .Unsigned }
+    if w? = int_w(m, t) { return if w.signed => .Signed(w.bits) else .Unsigned }
     match m.kind(t) {
         .Float(w) => if w is 32 => .F32 else if w is 64 => .F64 else null,
         .Bool => .Bool,

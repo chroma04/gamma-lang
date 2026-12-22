@@ -76,7 +76,7 @@ first_solution :: fn(b: Board, n: u32) -> ?Board {
         nb.used |= bit;
         nb.diag1 |= d1;
         nb.diag2 |= d2;
-        if sol? := first_solution(nb, n) { return sol }
+        if sol? = first_solution(nb, n) { return sol }
     }
     null
 }
@@ -120,7 +120,7 @@ main :: fn() needs Out {
         print("queens {} -> {}\n", n, place(b0, n))
     }
     b0 := Board(cols: [10]i8(..-1), row: 0, diag1: 0, diag2: 0, used: 0);
-    if sol? := first_solution(b0, 8) {
+    if sol? = first_solution(b0, 8) {
         print("first {} {} {} {} {} {} {} {}\n", sol.cols[0], sol.cols[1], sol.cols[2], sol.cols[3], sol.cols[4], sol.cols[5], sol.cols[6], sol.cols[7])
     }
     z := Arr(v: [32]i32(..0), n: 5);

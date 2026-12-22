@@ -87,7 +87,7 @@ handler Task for ^Kernel needs Out {
             s.k.cancel();
             self.live -= 1;
             // keep draining: cancel everything still asleep
-            while rest? := heap_pop(&self.sleepers) {
+            while rest? = heap_pop(&self.sleepers) {
                 self.cancelled += 1;
                 rest.k.cancel();
                 self.live -= 1

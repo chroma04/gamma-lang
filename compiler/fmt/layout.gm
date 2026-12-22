@@ -84,7 +84,7 @@ would_merge :: fn(a, b: string, cache: ^MergeCache) -> bool needs Alloc {
     y := b[0];
     glue :: "()[]{},;\"'`";
     if glue.index_of(x) is not null or glue.index_of(y) is not null { return false }
-    if known? := cache.get((a, b)) { return known }
+    if known? = cache.get((a, b)) { return known }
     merges := lexes_apart(a, b);
     cache.put((a, b), merges);
     merges
@@ -194,10 +194,10 @@ keeps_padding :: fn(src: string, prev: Info, cur: Info) -> bool {
     own_indent := indent_of(own);
     here := column(src, cur.lo);
     col := if here > own_indent => here - own_indent else 0;
-    if line? := above {
+    if line? = above {
         if aligned_with(line, col, op, cur.text) { return true }
     }
-    if line? := below {
+    if line? = below {
         if aligned_with(line, col, op, cur.text) { return true }
     }
     false
@@ -239,7 +239,7 @@ Visual :: struct {
 /// The first token among `items[from..]`.
 next_tok :: fn(items: []const Item, from: usize) -> ?usize {
     for k in from..items.len {
-        if .Tok(j) := items[k] { return j }
+        if .Tok(j) = items[k] { return j }
     }
     null
 }
@@ -297,7 +297,7 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
         }
         close_tok := false;
         close_brace := false;
-        if .Tok(k) := item {
+        if .Tok(k) = item {
             close_tok = infos[k].close;
             close_brace = close_tok and infos[k].text is "}"
         }
@@ -317,7 +317,7 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
                 f := stack.pop();
                 after_chain = false;
                 v: usize = 0;
-                if fr? := f {
+                if fr? = f {
                     after_chain = fr.chain and close_brace;
                     v = fr.base
                 }
@@ -328,7 +328,7 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
                 plain_ctx := stack.len is 0 or stack[stack.len - 1].plain;
                 starts_cont := false;
                 is_else := false;
-                if h? := head {
+                if h? = head {
                     starts_cont = infos[h].text in ("and", "or", "else") or
                         ((continues_with_name(src, infos[h]) or starts_with_operator(infos[h])) and not item_ended);
                     is_else = infos[h].text is "else"
@@ -341,8 +341,8 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
                 if stack.len > 0 {
                     f := stack[stack.len - 1];
                     if f.paren {
-                        if v? := f.visual {
-                            if h? := head {
+                        if v? = f.visual {
+                            if h? = head {
                                 if column(src, infos[h].lo) is v.orig { aligned = v.col }
                             }
                         }
@@ -357,7 +357,7 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
             line_open = true;
             prev = .None
         } else if close_tok {
-            if f? := stack.pop() {
+            if f? = stack.pop() {
                 after_chain = f.chain and close_brace;
                 if stack.len < min_len {
                     cur_base = f.base;
@@ -387,7 +387,7 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
             }
             .Block(text) => {
                 prev_ta := false;
-                if .Tok(p) := prev { prev_ta = infos[p].ta }
+                if .Tok(p) = prev { prev_ta = infos[p].ta }
                 if not first and not prev_ta { out.push(' ') }
                 // The output has LF line ends, also inside the comment.
                 str.replace(&out, text, "\r\n", "\n");
@@ -421,7 +421,7 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
                     .Other => { space = not info.tb }
                 }
                 if space { push_spaces(&out, pad) }
-                if .Tok(p) := prev {
+                if .Tok(p) = prev {
                     if stack.len > 0 {
                         f := &stack[stack.len - 1];
                         if f.paren and f.visual is null and infos[p].open and not info.close {
@@ -434,7 +434,7 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
                     brace := info.text is "{";
                     chain := false;
                     if brace {
-                        if h? := line_head { chain = infos[h].text in ("if", "when", "else") }
+                        if h? = line_head { chain = infos[h].text in ("if", "when", "else") }
                     }
                     stack.push(Frame(
                         base: cur_base,

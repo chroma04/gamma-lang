@@ -96,7 +96,7 @@ free_node :: fn(K, V: type, alloc: Allocator, x: ^Node(K, V)) {
 free_tree :: fn(K, V: type, alloc: Allocator, x: ^Node(K, V)) {
     if not x.leaf {
         for i in 0..x.count + 1 {
-            if c? := x.kids[i] { free_tree(alloc, c) }
+            if c? = x.kids[i] { free_tree(alloc, c) }
         }
     }
     free_node(alloc, x)
@@ -111,7 +111,7 @@ pub is_empty :: fn(K, V: type, m: ^const OrderedMap(K, V)) -> bool => m.count is
 // The node and index holding `k`.
 locate :: fn(K, V: type, m: ^const OrderedMap(K, V), k: ^const K) -> ?struct { node: ^Node(K, V), at: usize } {
     cur := m.root;
-    while x? := cur {
+    while x? = cur {
         i := lower_bound(m.less, x, k);
         if matches(m.less, x, i, k) { return (node: x, at: i) }
         if x.leaf { return null }
@@ -173,7 +173,7 @@ split_child :: fn(K, V: type, alloc: Allocator, x: ^Node(K, V), i: usize) needs 
 /// is kept (the new one is equal under the ordering).
 #invalidates(m)
 pub put :: fn(K, V: type, m: ^OrderedMap(K, V), k: K, v: V) needs Alloc {
-    if r? := locate(m, &k) {
+    if r? = locate(m, &k) {
         r.node.vals[r.at] = v;
         return
     }
@@ -414,18 +414,18 @@ pub last :: fn(K, V: type, m: ^const OrderedMap(K, V)) -> ?struct { key: K, valu
 walk :: fn(K, V: type, x: ^const Node(K, V)) needs Yield(struct { key: K, value: V }) {
     for i in 0..x.count {
         if not x.leaf {
-            if c? := x.kids[i] { walk(c) }
+            if c? = x.kids[i] { walk(c) }
         }
         yield((key: x.keys[i], value: x.vals[i]))
     }
     if not x.leaf {
-        if c? := x.kids[x.count] { walk(c) }
+        if c? = x.kids[x.count] { walk(c) }
     }
 }
 
 /// The entries in key order. The map must not change during the iteration.
 pub entries :: fn(K, V: type, m: ^const OrderedMap(K, V)) needs Yield(struct { key: K, value: V }) {
-    if root? := m.root { walk(root) }
+    if root? = m.root { walk(root) }
 }
 
 /// The keys in order.
@@ -442,20 +442,20 @@ pub values :: fn(K, V: type, m: ^const OrderedMap(K, V)) needs Yield(V) {
 // bound); returns false once a key at or past `hi` was seen, which ends the iteration.
 walk_range :: fn(K, V: type, less: ^fn(a, b: ^const K) -> bool, x: ^const Node(K, V), lo, hi: ?K) -> bool needs Yield(struct { key: K, value: V }) {
     i: usize = 0;
-    if l? := lo { i = lower_bound(less, x, &l) }
+    if l? = lo { i = lower_bound(less, x, &l) }
     for j in i..x.count {
         if not x.leaf {
-            if c? := x.kids[j] {
+            if c? = x.kids[j] {
                 if not walk_range(less, c, lo, hi) { return false }
             }
         }
-        if h? := hi {
+        if h? = hi {
             if not less(&x.keys[j], &h) { return false }
         }
         yield((key: x.keys[j], value: x.vals[j]))
     }
     if not x.leaf {
-        if c? := x.kids[x.count] { return walk_range(less, c, lo, hi) }
+        if c? = x.kids[x.count] { return walk_range(less, c, lo, hi) }
     }
     true
 }
@@ -471,7 +471,7 @@ pub range :: fn(K, V: type, m: ^const OrderedMap(K, V), lo, hi: ?K) needs Yield(
 /// Removes every entry and frees the nodes.
 #invalidates(m)
 pub clear :: fn(K, V: type, m: ^OrderedMap(K, V)) {
-    if root? := m.root { free_tree(m.alloc, root) }
+    if root? = m.root { free_tree(m.alloc, root) }
     m.root = null;
     m.count = 0
 }

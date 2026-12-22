@@ -31,9 +31,9 @@ gen :: fn(c: ^Compiler, n: u32) -> Error!() needs Alloc {
         .Any(dotall) => { _ = try emit(c, .Any(dotall)) }
         .Assert(a) => { _ = try emit(c, .Assert(a)) }
         .Group(capture, child) => {
-            if k? := capture and not c.reverse { _ = try emit(c, .Save(2 * k)) }
+            if k? = capture and not c.reverse { _ = try emit(c, .Save(2 * k)) }
             try gen(c, child);
-            if k? := capture and not c.reverse { _ = try emit(c, .Save(2 * k + 1)) }
+            if k? = capture and not c.reverse { _ = try emit(c, .Save(2 * k + 1)) }
         }
         .Concat(first, count) => {
             for i in first..first + count {
@@ -57,7 +57,7 @@ gen :: fn(c: ^Compiler, n: u32) -> Error!() needs Alloc {
             for j in ends { c.prog[j] = .Jmp(here(c)) }
         }
         .Repeat(child, min, max, greedy) => {
-            if hi? := max {
+            if hi? = max {
                 for _ in 0..min { try gen(c, child) }
                 // Each optional copy skips straight to the end when not taken.
                 splits := list(u32);
@@ -132,7 +132,7 @@ pub compile :: fn(pattern: string) -> Error!Regex needs Alloc {
     source := dupe(pattern);
     errdefer free(source);
     first: ?u8 = null;
-    if .Char(ch) := prog[1] and ch < 0x80 { first = ch.wrap(u8) }
+    if .Char(ch) = prog[1] and ch < 0x80 { first = ch.wrap(u8) }
     re := Regex(prog: prog, ranges: p.ranges, source: source, names: p.names, ngroups: usize(p.ngroups), a: a, b: b, stack: stack, work: work, slots: slots, first: first, alloc: Alloc.current(), use_dfa: false, rprog: list(Inst), classes: [256]u8(..0), stride: 0, high_gives_up: false, nullable: false, fwd: no_dfa(), rev: no_dfa());
     if not has_assertion(prog.items) {
         rc := Compiler(nodes: p.nodes.items, kids: p.kids.items, prog: &re.rprog, reverse: true);

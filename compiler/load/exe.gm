@@ -6,7 +6,7 @@
 /// (through `PATH`, through a link); if it cannot say, this is the first argument, looked
 /// up in `PATH` when it names no directory.
 pub executable :: fn() -> string needs Alloc + Env + Fs {
-    if p? := system_executable() { return p }
+    if p? = system_executable() { return p }
     arg := Env.args()[0];
     if arg.len is 0 { return arg }
     for c in arg {

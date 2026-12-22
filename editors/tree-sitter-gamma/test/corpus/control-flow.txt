@@ -81,12 +81,12 @@ If with binding conditions
 ================================================================================
 
 f :: fn() {
-    if v := get() { use(v) }
-    if v := get() and v > 3 { use(v) }
-    if a and v := get() and b { use(v) }
-    if v := get() and v > 3 and .Some(x) := w { use(x) }
-    if .Some(x) := get() { use(x) }
-    if x := f() or g() { }
+    if v? = get() { use(v) }
+    if v? = get() and v > 3 { use(v) }
+    if a and v? = get() and b { use(v) }
+    if v? = get() and v > 3 and .Some(x) = w { use(x) }
+    if .Some(x) = get() { use(x) }
+    if x? = f() or g() { }
 }
 
 --------------------------------------------------------------------------------
@@ -99,7 +99,8 @@ f :: fn() {
       (block
         (if_expression
           (let_condition
-            (identifier)
+            (optional_unwrap_expression
+              (identifier))
             (call_expression
               (identifier)
               (arguments)))
@@ -111,7 +112,8 @@ f :: fn() {
         (if_expression
           (condition_chain
             (let_condition
-              (identifier)
+              (optional_unwrap_expression
+                (identifier))
               (call_expression
                 (identifier)
                 (arguments)))
@@ -128,7 +130,8 @@ f :: fn() {
             (condition_chain
               (identifier)
               (let_condition
-                (identifier)
+                (optional_unwrap_expression
+                  (identifier))
                 (call_expression
                   (identifier)
                   (arguments))))
@@ -142,7 +145,8 @@ f :: fn() {
           (condition_chain
             (condition_chain
               (let_condition
-                (identifier)
+                (optional_unwrap_expression
+                  (identifier))
                 (call_expression
                   (identifier)
                   (arguments)))
@@ -178,7 +182,8 @@ f :: fn() {
                 (identifier)))))
         (if_expression
           (let_condition
-            (identifier)
+            (optional_unwrap_expression
+              (identifier))
             (or_expression
               (call_expression
                 (identifier)
@@ -233,7 +238,7 @@ While loops
 
 f :: fn() {
     while i < n { i += 1 }
-    while v := next() { use(v) }
+    while v? = next() { use(v) }
     outer: while true {
         break outer
     }
@@ -257,7 +262,8 @@ f :: fn() {
               (integer_literal))))
         (while_expression
           (let_condition
-            (identifier)
+            (optional_unwrap_expression
+              (identifier))
             (call_expression
               (identifier)
               (arguments)))

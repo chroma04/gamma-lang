@@ -28,7 +28,7 @@ pub entry_point :: fn(s: ^Sema, main: u32) -> u32 needs Load {
     prelude := s.l.prelude or return main;
     for name in providers {
         d := s.l.lookup(prelude, name) or continue;
-        .Fn(f) := s.resolve_decl(d) else continue;
+        .Fn(f) = s.resolve_decl(d) else continue;
         ty := s.fns[f].ret;
         decls := handlers_of_type(s, ty);
         for x in decls { handled.push(s.handler_decls[x].effect_.eff) }
@@ -59,7 +59,7 @@ pub prepare_codegen :: fn(s: ^Sema, roots: []const u32) -> bool needs Load {
     for i in 0..s.globals.len {
         gl := s.globals[i];
         init := gl.init or continue;
-        if v? := eval_typed(s, gl.module, init, gl.ty) {
+        if v? = eval_typed(s, gl.module, init, gl.ty) {
             value_fns(v, &work);
             s.globals[i].value = new(Cell(v: v, is_static: true))
         }
@@ -73,24 +73,24 @@ pub prepare_codegen :: fn(s: ^Sema, roots: []const u32) -> bool needs Load {
 /// reaches.
 drain_codegen_work :: fn(s: ^Sema, seen: ^hash_map.HashMap(u32, bool), work: ^List(u32)) needs Load {
     span := source.DUMMY;
-    while f? := work.pop() {
+    while f? = work.pop() {
         if seen.get(f) is not null { continue }
         seen.put(f, true);
         codegen_body(s, f, span);
         def := s.def_of(f);
-        if p? := def.parent { work.push(p) }
+        if p? = def.parent { work.push(p) }
         b := def.body or continue;
         tir.visit(b, fn(n: ^Expr) {
             match n.kind {
                 .Call(.Fn(g), _) => .FnRef(g) => .Closure(g) => work.push(g),
                 .HandlerRef(h) => work.extend(s.handlers[h].clauses),
                 .With(w) => for h in w.handlers {
-                    if .Decl(decls, _) := h {
+                    if .Decl(decls, _) = h {
                         for d in decls { work.extend(s.handler_decls[d].clauses) }
                     }
                 }
                 // Constants are evaluated when something needs their value.
-                .Const(_, cspan) => if cell? := const_value(s, cspan, n.ty) { value_fns(cell.v, work) }
+                .Const(_, cspan) => if cell? = const_value(s, cspan, n.ty) { value_fns(cell.v, work) }
                 _ => {}
             }
         })
@@ -103,7 +103,7 @@ value_fns :: fn(v: tir.Value, out: ^List(u32)) needs Alloc {
         .Fn(f) => out.push(f),
         .Agg(a) => for x in a.elems { value_fns(x, out) }
         .Some(x) => .Ok(x) => .Err(x) => value_fns(x^, out),
-        .Variant(_, p) => if x? := p { value_fns(x^, out) }
+        .Variant(_, p) => if x? = p { value_fns(x^, out) }
         _ => {}
     }
 }

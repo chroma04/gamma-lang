@@ -52,7 +52,7 @@ simulate :: fn(jobs: []const Job, out: ^List(Run)) needs Alloc {
     now: u64 = 0;
     while not pending.is_empty() or not ready.is_empty() {
         // Everything that has arrived by now is ready.
-        while next? := pending.peek() and next.arrives <= now {
+        while next? = pending.peek() and next.arrives <= now {
             _ = pending.pop();
             ready.push(jobs[next.index])
         }
@@ -71,7 +71,7 @@ parse_jobs :: fn(text: string, out: ^List(Job)) -> usize!() needs Alloc {
     number: usize = 0;
     for line in str.lines(text) {
         number += 1;
-        content := if i? := line.index_of('#') => line[0..i] else line;
+        content := if i? = line.index_of('#') => line[0..i] else line;
         fields: [4]string = [_]string("", "", "", "");
         n: usize = 0;
         for f in str.fields(content) {

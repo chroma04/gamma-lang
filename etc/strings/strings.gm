@@ -136,7 +136,7 @@ pub width :: fn(s: string) -> usize {
     n: usize = 0;
     i: usize = 0;
     while i < s.len {
-        if d? := utf8.decode_rune(s[i..]) {
+        if d? = utf8.decode_rune(s[i..]) {
             n += rune_width(d.rune);
             i += d.len
         } else {
@@ -237,7 +237,7 @@ pub dedent :: fn(text: string, out: ^List(u8)) needs Alloc {
         k: usize = 0;
         while k < ln.len and (ln[k] is ' ' or ln[k] is '\t') { k += 1 }
         lead := ln[0..k];
-        if c? := common {
+        if c? = common {
             m: usize = 0;
             while m < c.len and m < lead.len and c[m] is lead[m] { m += 1 }
             common = c[0..m]
@@ -313,7 +313,7 @@ pub fuzzy_score :: fn(pattern: string, candidate: string) -> ?i64 {
                     if not is_alnum(prev) { bonus += 6 }
                     if is_upper(ch) and is_lower(prev) { bonus += 6 }
                 }
-                if l? := last {
+                if l? = last {
                     if l + 1 is j { bonus += 5 } else { score -= (j - l - 1).min(10).to(i64) }
                 }
                 score += bonus;

@@ -118,7 +118,7 @@ pub next_member :: fn(b: ^const BitSet, from: usize) -> ?usize {
 /// The members in increasing order. The set must not change during the iteration.
 pub items :: fn(b: ^const BitSet) needs Yield(usize) {
     from: usize = 0;
-    while i? := next_member(b, from) {
+    while i? = next_member(b, from) {
         yield(i);
         from = i + 1
     }

@@ -165,7 +165,7 @@ try_render :: fn(src: string, g: ^const Globals) needs Out + Alloc {
         break } }) {
         render(nodes)
     }
-    if f? := failure {
+    if f? = failure {
         print("render error: {}\n", f)
     }
     print("---\n{}\n---\n", sink.out.items)

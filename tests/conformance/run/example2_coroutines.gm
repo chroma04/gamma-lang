@@ -61,7 +61,7 @@ two_step :: fn() needs Out {
         fib(1000)
     }
     // the body of the `with` was abandoned at its first `next`; it must be finished before leaving
-    if k? := parked.k {
+    if k? = parked.k {
         print("  parked at {} after {} step(s)\n", parked.value, steps);
         parked.k = null;
         _ = k

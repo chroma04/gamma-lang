@@ -82,7 +82,7 @@ last_words :: fn(text: string) -> []string needs Alloc {
     for line in str.lines(text) {
         last: ?string = null;
         for w in str.fields(line) { last = w }
-        if w? := last { l.push(w) }
+        if w? = last { l.push(w) }
     }
     l.items
 }

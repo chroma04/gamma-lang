@@ -15,7 +15,7 @@ body :: fn(input: string) needs Alloc {
     lock := pkg.parse_lock(input) or return;
     for p in lock.packages {
         if harness.has_any(p.rev, "/\\.") { trap(str.format("accepted revision {}", p.rev)) }
-        if a? := p.archive {
+        if a? = p.archive {
             if harness.has_any(a, "/\\") or str.contains(a, "..") { trap(str.format("accepted archive {}", a)) }
         }
     }

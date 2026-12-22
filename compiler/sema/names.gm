@@ -22,7 +22,7 @@ SLICE_FNS :: [28]string(
 /// Looks up a name at module level: the module's own declarations, then the prelude's
 /// public declarations (all of them, for the other core modules).
 pub lookup_module_name :: fn(s: ^Sema, module: usize, name: string) -> ?usize needs Alloc {
-    if d? := s.l.lookup(module, name) {
+    if d? = s.l.lookup(module, name) {
         s.note_decl_use(d);
         return d
     }
@@ -76,7 +76,7 @@ universe_hint :: fn(s: ^Sema, name: string) -> ?string needs Alloc {
     prelude := s.l.prelude or return null;
     d := s.l.lookup(prelude, name) or return null;
     if not s.universe_hidden(d) or s.l.decls[d].state is .Module(_) { return null }
-    if m? := std_home(name) {
+    if m? = std_home(name) {
         return str.format("`{}` is declared by `{}`: import it and write `{}.{}`", name, m, module_alias(m), name)
     }
     str.format("`{}` is a method of `Instant` or `Duration`: write `x.{}(…)`", name, name)
@@ -102,7 +102,7 @@ std_home :: fn(name: string) -> ?string {
 
 /// The hint for a bare or module-qualified use of the operation `name` of `effect_`.
 op_hint :: fn(effect_: string, name: string, qualifier: ?string) -> string needs Alloc {
-    q: string = if m? := qualifier => str.format("{}.", m) else "";
+    q: string = if m? = qualifier => str.format("{}.", m) else "";
     str.format("`{}` is an operation of `{}`; call it as `{}{}.{}(…)` (§12.1)", name, effect_, q, effect_, name)
 }
 
@@ -120,12 +120,12 @@ import_fix :: fn(s: ^Sema, module: usize, name: string, span: source.Span) -> ?L
     for n in m.scope {
         decl := &s.l.decls[n.decl];
         if decl.item.span.file is not span.file { continue }
-        .Binding(b) := decl.item.kind else continue;
+        .Binding(b) = decl.item.kind else continue;
         if b.ty is not null or b.names.len is not 1 { continue }
-        .Import(p) := b.init.kind else continue;
+        .Import(p) = b.init.kind else continue;
         if p.bytes is path { existing = decl.name.name }
         hi := b.init.span.hi;
-        if e? := last_import_end {
+        if e? = last_import_end {
             if hi > e { last_import_end = hi }
         } else {
             last_import_end = hi
@@ -133,20 +133,20 @@ import_fix :: fn(s: ^Sema, module: usize, name: string, span: source.Span) -> ?L
     }
     text := s.l.sm.file(span.file).text;
     name_text := "";
-    if a? := existing {
+    if a? = existing {
         name_text = a
     } else {
         if s.l.lookup(module, alias) is not null { return null }
         line := str.format("{} :: import \"{}\"\n", alias, path);
         at: usize = 0;
-        if hi? := last_import_end {
+        if hi? = last_import_end {
             // The start of the line after the last import.
             nl := text[hi..].index_of('\n') or return null;
             at = usize(hi) + nl + 1
         } else {
             // After the comments that open the file (its documentation).
             while text[at..].starts_with("//") {
-                if nl? := text[at..].index_of('\n') { at += nl + 1 } else { at = text.len }
+                if nl? = text[at..].index_of('\n') { at += nl + 1 } else { at = text.len }
             }
             line = if at is 0 => str.format("{}\n", line) else str.format("\n{}", line)
         }
@@ -159,13 +159,13 @@ import_fix :: fn(s: ^Sema, module: usize, name: string, span: source.Span) -> ?L
 
 /// The module that `e` names (`m` or `m.sub`) in `module`.
 pub module_named :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?usize needs Load {
-    if .Field(base, name) := e.kind {
+    if .Field(base, name) = e.kind {
         m := s.module_named(module, base) or return null;
         return s.public_module_member(m, name.name, module)
     }
-    .Ident(id) := e.kind else return null;
+    .Ident(id) = e.kind else return null;
     d := s.lookup_module_name(module, id.name) or return null;
-    .Module(m) := s.resolve_decl(d) else return null;
+    .Module(m) = s.resolve_decl(d) else return null;
     m
 }
 
@@ -197,7 +197,7 @@ pub(package) public_module_member :: fn(s: ^Sema, m: usize, name: string, from: 
     d := s.l.lookup(m, name) or return null;
     if not s.decl_visible(d, from) { return null }
     s.note_use_from(d, from);
-    .Module(r) := s.resolve_decl(d) else return null;
+    .Module(r) = s.resolve_decl(d) else return null;
     r
 }
 
@@ -205,7 +205,7 @@ pub(package) public_module_member :: fn(s: ^Sema, m: usize, name: string, from: 
 /// one or one that `from` cannot see.
 pub module_member :: fn(s: ^Sema, m: usize, name: ast.Ident, from: usize) -> ?usize needs Alloc {
     module_name := s.l.modules[m].name;
-    if d? := s.l.lookup(m, name.name) {
+    if d? = s.l.lookup(m, name.name) {
         if s.decl_visible(d, from) {
             s.note_decl_use(d);
             s.note_use_from(d, from);
@@ -219,7 +219,7 @@ pub module_member :: fn(s: ^Sema, m: usize, name: ast.Ident, from: usize) -> ?us
         }
         return null
     }
-    if effect_? := s.public_op_effect(m, name.name) {
+    if effect_? = s.public_op_effect(m, name.name) {
         s.error(name.span, op_hint(effect_, name.name, module_name));
         return null
     }
@@ -235,7 +235,7 @@ pub module_member :: fn(s: ^Sema, m: usize, name: ast.Ident, from: usize) -> ?us
 /// For an unknown name that is an operation of an effect declared in `module` or in the
 /// core library: the effect's name, to write in front of it (`Log.log`, `Clock.now`).
 op_effect :: fn(s: ^const Sema, module: usize, name: string) -> ?string {
-    if e? := s.effect_with_op(module, name, false) { return e }
+    if e? = s.effect_with_op(module, name, false) { return e }
     prelude := s.l.prelude or return null;
     s.effect_with_op(prelude, name, true)
 }
@@ -245,8 +245,8 @@ effect_with_op :: fn(s: ^const Sema, m: usize, name: string, public_only: bool) 
     for n in s.l.modules[m].scope {
         d := &s.l.decls[n.decl];
         if public_only and d.item.vis is not .Public { continue }
-        .Binding(b) := d.item.kind else continue;
-        .Effect(lit) := b.init.kind else continue;
+        .Binding(b) = d.item.kind else continue;
+        .Effect(lit) = b.init.kind else continue;
         for op in lit.ops {
             if op.name.name is name { return d.name.name }
         }
@@ -256,16 +256,16 @@ effect_with_op :: fn(s: ^const Sema, m: usize, name: string, public_only: bool) 
 
 /// Reports a name used as a value that nothing declares.
 pub unknown_name :: fn(s: ^Sema, module: usize, name: string, span: source.Span) needs Alloc {
-    if effect_? := s.op_effect(module, name) {
+    if effect_? = s.op_effect(module, name) {
         d := diag.error(span, op_hint(effect_, name, null));
         d.add_fix(str.format("write `{}.{}`", effect_, name), source.Span(file: span.file, lo: span.lo, hi: span.lo), str.format("{}.", effect_));
         s.emit(d);
         return
     }
     d := diag.error(span, str.format("unknown name `{}`", name));
-    if hint? := s.universe_hint(name) {
+    if hint? = s.universe_hint(name) {
         d.add_note(hint);
-        if edits? := s.import_fix(module, name, span) {
+        if edits? = s.import_fix(module, name, span) {
             d.add_fix_edits(str.format("write `{}`", edits[edits.len - 1].text), edits.items)
         }
     }
@@ -277,8 +277,8 @@ public_op_effect :: fn(s: ^const Sema, m: usize, name: string) -> ?string {
     for n in s.l.modules[m].scope {
         d := &s.l.decls[n.decl];
         if d.item.vis is .Private { continue }
-        .Binding(b) := d.item.kind else continue;
-        .Effect(lit) := b.init.kind else continue;
+        .Binding(b) = d.item.kind else continue;
+        .Effect(lit) = b.init.kind else continue;
         for op in lit.ops {
             if op.name.name is name { return d.name.name }
         }
@@ -293,9 +293,9 @@ pub check_deprecated :: fn(s: ^Sema, d: usize, span: source.Span) needs Alloc {
     for attr in decl.item.attrs {
         if attr.name.name is not "deprecated" { continue }
         msg := "";
-        if args? := attr.args {
+        if args? = attr.args {
             if args.len is 1 {
-                if .Str(lit) := args[0].kind { msg = str.format(": {}", lit.bytes) }
+                if .Str(lit) = args[0].kind { msg = str.format(": {}", lit.bytes) }
             }
         }
         w := diag.warning(span, str.format("`{}` is deprecated{}", decl.name.name, msg));

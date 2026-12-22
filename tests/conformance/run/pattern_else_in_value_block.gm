@@ -4,7 +4,7 @@ Shape :: enum { Circle(i32), Square(i32), Empty }
 
 area :: fn(s: Shape, wanted: bool) -> i32 {
     x: i64 = if wanted {
-        .Circle(r) := s else return -1;
+        .Circle(r) = s else return -1;
         r * 3
     } else {
         0

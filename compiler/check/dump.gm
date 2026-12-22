@@ -42,7 +42,7 @@ pub tir_dump :: fn(s: ^Sema) -> string needs Alloc {
 /// function by the generic one and its type arguments: `max@main.gm:1:1[i32]`.
 fn_label :: fn(s: ^Sema, f: u32) -> string needs Alloc {
     sig := &s.fns[f];
-    if inst? := sig.instance {
+    if inst? = sig.instance {
         args := list(string);
         for a in inst.args { args.push(s.show(a)) }
         return str.format("{}[{}]", fn_label(s, inst.template), str.join(args.items, ", "))
@@ -83,7 +83,7 @@ write_fn :: fn(d: ^Dump, f: u32) needs Alloc {
         .Foreign => "foreign",
     };
     head := str.format("fn {} {}", fn_label(s, f), kind);
-    if p? := def.parent { head = str.format("{} in {}", head, fn_label(s, p)) }
+    if p? = def.parent { head = str.format("{} in {}", head, fn_label(s, p)) }
     d.write_line(0, head);
     for i, l in enumerate(def.locals) {
         param := def.params.index_of(i.to(u32)) is not null;
@@ -95,7 +95,7 @@ write_fn :: fn(d: ^Dump, f: u32) needs Alloc {
         for i in 0..sig.effects.effects.len { names.push(s.tys.show_ref(&sig.effects.effects[i])) }
         d.write_line(1, str.format("needs {}", str.join(names.items, " + ")))
     }
-    if b? := def.body {
+    if b? = def.body {
         d.write_expr(1, b)
     } else {
         d.write_line(1, "no body")
@@ -160,8 +160,8 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
         }
         .Slice(sl) => {
             kids.push(sl.base);
-            if x? := sl.lo { kids.push(x) }
-            if x? := sl.hi { kids.push(x) }
+            if x? = sl.lo { kids.push(x) }
+            if x? = sl.hi { kids.push(x) }
             str.format("slice{}{}{}", if sl.lo is not null => " lo" else "", if sl.hi is not null => " hi" else "", if sl.inclusive => " inclusive" else "")
         }
         .SliceLen(x) => {
@@ -247,7 +247,7 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
             "array-fill"
         }
         .Variant(v) => {
-            if p? := v.payload { kids.push(p) }
+            if p? = v.payload { kids.push(p) }
             str.format("variant {}", v.variant)
         }
         .MakeErr(x) => {
@@ -257,11 +257,11 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
         .Else(x) => {
             kids.push(x.lhs);
             kids.push(x.rhs);
-            if c? := x.capture => str.format("else capture {}", d.local_text(c)) else "else"
+            if c? = x.capture => str.format("else capture {}", d.local_text(c)) else "else"
         }
         .Try(x) => {
             kids.push(x.expr);
-            if v? := x.lift => str.format("try {} lift {}", x.levels, v) else str.format("try {}", x.levels)
+            if v? = x.lift => str.format("try {} lift {}", x.levels, v) else str.format("try {}", x.levels)
         }
         .Unwrap(x, is_result) => {
             kids.push(x);
@@ -297,7 +297,7 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
             return
         }
         .Break(x) => {
-            if v? := x.value { kids.push(v) }
+            if v? = x.value { kids.push(v) }
             str.format("break {}", target_text(x.target))
         }
         .Continue(t) => str.format("continue {}", target_text(t)),
@@ -319,8 +319,8 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
             "cancel"
         }
         .Write(w) => {
-            if .Fn(x) := w.sink { kids.push(x) }
-            if t? := w.table { kids.push(t) }
+            if .Fn(x) = w.sink { kids.push(x) }
+            if t? = w.table { kids.push(t) }
             for i in 0..w.args.len { kids.push(&w.args[i]) }
             if w.table is null => d.write_text(w^) else str.format("write {} table", d.sink_text(w.sink))
         }
@@ -344,9 +344,9 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
             h.items
         }
         .WriteDeferred(w) => {
-            if .Fn(x) := w.sink { kids.push(x) }
+            if .Fn(x) = w.sink { kids.push(x) }
             kids.push(w.template);
-            if a? := w.args { kids.push(a) }
+            if a? = w.args { kids.push(a) }
             str.format("write-deferred {} {}", d.sink_text(w.sink), d.local_text(w.tmp))
         }
     };
@@ -375,7 +375,7 @@ write_with :: fn(d: ^Dump, depth: usize, w: tir.WithExpr, ty: string) needs Allo
             }
         }
     }
-    if x? := w.on {
+    if x? = w.on {
         d.write_line(depth + 1, "on");
         d.write_expr(depth + 2, x)
     }
@@ -389,7 +389,7 @@ write_if :: fn(d: ^Dump, depth: usize, x: tir.IfExpr, ty: string) needs Alloc {
     d.write_conds(depth + 1, x.cond);
     d.write_line(depth + 1, "then");
     d.write_expr(depth + 2, x.then);
-    if el? := x.else_ {
+    if el? = x.else_ {
         d.write_line(depth + 1, "else");
         d.write_expr(depth + 2, el)
     }
@@ -401,7 +401,7 @@ write_loop :: fn(d: ^Dump, depth: usize, x: tir.LoopExpr, ty: string) needs Allo
     d.write_conds(depth + 1, x.cond);
     d.write_line(depth + 1, "body");
     d.write_block(depth + 2, x.body);
-    if st? := x.step {
+    if st? = x.step {
         d.write_line(depth + 1, "step");
         d.write_expr(depth + 2, st)
     }
@@ -470,7 +470,7 @@ spec_text :: fn(spec: ^const tir.FmtSpec, out: ^List(u8)) needs Alloc {
         .Dec => "Dec",
     };
     out.write("FmtSpec {{ fill: {}, align: {}, plus: {}, alt: {}, zero: {}, width: {}, precision: ", spec.fill, align, spec.plus, spec.alt, spec.zero, spec.width);
-    if p? := spec.precision {
+    if p? = spec.precision {
         out.write("Some({})", p)
     } else {
         out.extend("None")
@@ -488,7 +488,7 @@ write_block :: fn(d: ^Dump, depth: usize, b: ^tir.Block) needs Alloc {
             }
             .LetTuple(ls, x) => {
                 names := list(string);
-                for l in ls { names.push(if id? := l => d.local_text(id) else "_") }
+                for l in ls { names.push(if id? = l => d.local_text(id) else "_") }
                 d.write_line(depth, str.format("let-tuple {}", str.join(names.items, ", ")));
                 d.write_expr(depth + 1, x)
             }
@@ -500,7 +500,7 @@ write_block :: fn(d: ^Dump, depth: usize, b: ^tir.Block) needs Alloc {
             .AssignTuple(ps, v) => {
                 d.write_line(depth, "assign-tuple");
                 for p in ps {
-                    if x? := p {
+                    if x? = p {
                         d.write_expr(depth + 1, x)
                     } else {
                         d.write_line(depth + 1, "_")
@@ -518,7 +518,7 @@ write_block :: fn(d: ^Dump, depth: usize, b: ^tir.Block) needs Alloc {
             }
         }
     }
-    if t? := b.tail {
+    if t? = b.tail {
         d.write_line(depth, "tail");
         d.write_expr(depth + 1, t)
     }
@@ -543,7 +543,7 @@ write_conds :: fn(d: ^Dump, depth: usize, cond: []const tir.CondPart) needs Allo
 write_arm :: fn(d: ^Dump, depth: usize, a: ^const tir.Arm) needs Alloc {
     d.write_line(depth, "arm");
     d.write_pat(depth + 1, a.pat);
-    if g? := a.guard {
+    if g? = a.guard {
         d.write_line(depth + 1, "guard");
         d.write_expr(depth + 2, g)
     }

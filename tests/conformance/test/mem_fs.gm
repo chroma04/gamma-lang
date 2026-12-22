@@ -383,7 +383,7 @@ test "a name longer than the buffer" {
     small: [4]u8 = ---;
     expect(d.next_entry(small[..]) is !.InvalidInput);
     big: [32]u8 = ---;
-    if e? := ok(d.next_entry(big[..])) {
+    if e? = ok(d.next_entry(big[..])) {
         expect(e.len is 18);
         expect(e.kind is .File)
     } else {

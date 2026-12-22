@@ -247,7 +247,7 @@ run :: fn() -> string!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Ran
 /// True if `name` starts with one of the prefixes, or there are none, and contains the
 /// filter, if there is one.
 selected :: fn(name: string, prefixes: []const string, filter: ?string) -> bool {
-    if f? := filter {
+    if f? = filter {
         if not str.contains(name, f) { return false }
     }
     if prefixes.len is 0 { return true }
@@ -275,14 +275,14 @@ config :: fn() -> string!kit.Config needs Alloc + Env + Err + Fs + Proc {
     fs.make_dir_all(tmp) or e => return !str.format("cannot make {}: {}", tmp, e);
     vars := list(kit.Var);
     for name in kit.VARS {
-        if v? := Env.var(name) { vars.push(kit.Var(name: name, value: v)) }
+        if v? = Env.var(name) { vars.push(kit.Var(name: name, value: v)) }
     }
     tg := target_of(driver.from_env());
     cfg := kit.Config(
         root: root, compiler: compiler, tmp: tmp, cache: kit.join(tmp, "gamma-cache"), vars: vars.items,
         target: tg, arch: arch_name(tg.arch), os_kind: os_kind(tg.os),
     );
-    if t? := Env.var("GAMMA_TEST_TIMEOUT") {
+    if t? = Env.var("GAMMA_TEST_TIMEOUT") {
         cfg.timeout_s = str.parse_int(u64, t) or return !str.format("GAMMA_TEST_TIMEOUT is not a number: `{}`", t)
     }
     cfg.bless = Env.var("BLESS") is "1";
@@ -346,11 +346,11 @@ c_backend_available :: fn() -> string!bool needs Alloc + Env + Fs + Proc {
     setting := Env.var("GAMMA_TEST_C") or "";
     if setting is "0" { return false }
     found := false;
-    if tc! := driver.from_env() {
+    if tc! = driver.from_env() {
         argv := list(string);
         argv.extend(tc.cc);
         argv.push("--version");
-        if out! := process.output(argv.items, process.SpawnOptions(stdin: .Null)) {
+        if out! = process.output(argv.items, process.SpawnOptions(stdin: .Null)) {
             found = process.success(out.status)
         }
     }
@@ -423,7 +423,7 @@ read_times :: fn(file: string, jobs: []Job) needs Alloc + Fs {
         known.put(sp.after, str.parse_int(u64, sp.before) or 0)
     }
     for i in 0..jobs.len {
-        if ms? := known.get(jobs[i].full) { jobs[i].before_ms = ms }
+        if ms? = known.get(jobs[i].full) { jobs[i].before_ms = ms }
     }
 }
 
@@ -435,7 +435,7 @@ write_times :: fn(file: string, jobs: []const Job) needs Alloc + Fs + Rand {
         out.write("{} {}\n", j.ms, j.full);
         ran.put(j.full, true)
     }
-    if old! := fs.read_all(file) {
+    if old! = fs.read_all(file) {
         for line in str.lines(old) {
             sp := str.split_once(line, " ") or continue;
             if not ran.contains(sp.after) { out.write("{}\n", line) }

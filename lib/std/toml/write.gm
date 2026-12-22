@@ -63,7 +63,7 @@ write_table :: fn(out: ^List(u8), entries: []Entry, path: ?^const Path) needs Al
 }
 
 write_path :: fn(out: ^List(u8), path: ^const Path) needs Alloc {
-    if parent? := path.parent {
+    if parent? = path.parent {
         write_path(out, parent);
         out.push('.')
     }
@@ -84,7 +84,7 @@ write_string :: fn(out: ^List(u8), s: string) needs Alloc {
     while i < s.len {
         c := s[i];
         if c >= 0x80 {
-            if d? := unicode.decode_rune(s[i..]) {
+            if d? = unicode.decode_rune(s[i..]) {
                 out.extend(s[i..i + d.len]);
                 i += d.len
             } else {
@@ -153,11 +153,11 @@ write_value :: fn(out: ^List(u8), v: Value) needs Alloc {
 }
 
 write_datetime :: fn(out: ^List(u8), d: Datetime) needs Alloc {
-    if date? := d.date {
+    if date? = d.date {
         out.write("{:04}-{:02}-{:02}", date.year, date.month, date.day);
         if d.clock is not null { out.push('T') }
     }
-    if c? := d.clock {
+    if c? = d.clock {
         out.write("{:02}:{:02}:{:02}", c.hour, c.minute, c.second);
         if c.nanosecond > 0 {
             frac := c.nanosecond;
@@ -174,7 +174,7 @@ write_datetime :: fn(out: ^List(u8), d: Datetime) needs Alloc {
             }
             out.extend(buf[0..width])
         }
-        if off? := d.offset {
+        if off? = d.offset {
             if off is 0 {
                 out.push('Z')
             } else {

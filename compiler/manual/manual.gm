@@ -61,7 +61,7 @@ sections :: fn(text: string) -> List(Section) needs Alloc {
         if line.starts_with("```") {
             in_code = not in_code
         } else if not in_code {
-            if s? := heading(line, pos) {
+            if s? = heading(line, pos) {
                 // The heading closes the open sections of its level and deeper ones.
                 for i in 0..out.len {
                     o := &out[i];
@@ -92,7 +92,7 @@ heading :: fn(line: string, start: usize) -> ?Section {
     if level < 2 or level > 4 or level >= line.len or line[level] is not ' ' { return null }
     rest := str.trim(line[level + 1..]);
     if level is 2 {
-        if after? := str.strip_prefix(rest, "Appendix ") { rest = after }
+        if after? = str.strip_prefix(rest, "Appendix ") { rest = after }
     }
     words := str.split_once(rest, " ") or return null;
     id := str.strip_suffix(words.before, ".") or words.before;
@@ -129,9 +129,9 @@ is_section_id :: fn(s: string) -> bool {
 /// `Appendix ` or a final dot, and with the appendix letter in capitals.
 normalize_id :: fn(text: string) -> string needs Alloc {
     s := str.trim(text);
-    if after? := str.strip_prefix(s, "§") { s = str.trim_start(after) }
-    if after? := str.strip_prefix(s, "Appendix ") or str.strip_prefix(s, "appendix ") { s = str.trim_start(after) }
-    if after? := str.strip_suffix(s, ".") { s = after }
+    if after? = str.strip_prefix(s, "§") { s = str.trim_start(after) }
+    if after? = str.strip_prefix(s, "Appendix ") or str.strip_prefix(s, "appendix ") { s = str.trim_start(after) }
+    if after? = str.strip_suffix(s, ".") { s = after }
     if s.len > 0 and s[0] in 'a'..='z' {
         out := list(u8);
         out.extend(s);
@@ -155,7 +155,7 @@ section_text :: fn(text: string, s: Section) -> string {
     body := text[s.start..s.end];
     while true {
         trimmed := str.trim_end(body);
-        if cut? := str.strip_suffix(trimmed, "---") {
+        if cut? = str.strip_suffix(trimmed, "---") {
             body = cut
         } else {
             return trimmed
@@ -271,7 +271,7 @@ pub spec_command :: fn(args: []const string) -> u8 needs Alloc + Env + Err + Fs 
                 i += 1;
                 if i >= args.len { return usage_error("`--search` needs a text") }
                 phrase = args[i]
-            } else if p? := str.strip_prefix(arg, "--search=") {
+            } else if p? = str.strip_prefix(arg, "--search=") {
                 phrase = p
             } else if arg.starts_with("--") {
                 return usage_error(str.format("unknown option `{}`", arg))
@@ -287,7 +287,7 @@ pub spec_command :: fn(args: []const string) -> u8 needs Alloc + Env + Err + Fs 
         text := read_doc("gamma-spec.md", "gamma-spec.md") or return 2;
         secs := sections(text);
         out := list(u8);
-        if p? := phrase {
+        if p? = phrase {
             if str.trim(p).len is 0 { return usage_error("`--search` needs a text") }
             if search(&out, text, secs.items, p) is 0 {
                 eprint("gamma: nothing in the specification matches `{}`\n", p);

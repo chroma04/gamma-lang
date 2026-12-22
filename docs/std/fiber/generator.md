@@ -17,7 +17,7 @@ count_to :: fn(limit: ^u32) needs Yield(u32) {
 
 dot :: fn(a, b: ^gen.Generator(u32)) -> u32 needs gen.Pull(u32) {
     total: u32 = 0;
-    while x? := a.next() {               // null once the iterator has returned
+    while x? = a.next() {               // null once the iterator has returned
         y := b.next() or break;
         total += x * y
     }
@@ -90,7 +90,7 @@ first_over :: fn(g: ^gen.Generator(u32, Out), min: u32, stack: []u8) -> ?u32 nee
     d := gen.driver(u32, Out);
     defer d.close();
     with &d on stack {
-        while x? := g.next() {
+        while x? = g.next() {
             if x > min { return x }     // cancels the generators still suspended
         }
         gen.Pull.finish()

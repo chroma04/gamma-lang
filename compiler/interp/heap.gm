@@ -69,7 +69,7 @@ memory_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, args: []^N
     }
     .AtomicLoad => .AtomicStore => .AtomicSwap => .AtomicCas => .AtomicRmw(_) => .VolatileLoad => .VolatileStore => {
         addr := m.ptr_of(v[0]);
-        .Ptr(_, ty) := m.kind(args[0].ty) else return !m.trap(span, "internal error: an atomic access through a value that is not a pointer");
+        .Ptr(_, ty) = m.kind(args[0].ty) else return !m.trap(span, "internal error: an atomic access through a value that is not a pointer");
         al := m.align(ty);
         old := m.tmp(m.size(ty));
         try m.load_at(span, addr, al, old);
@@ -111,7 +111,7 @@ memory_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, args: []^N
     }
     .Fence => {}
     .CopyElems => {
-        .Slice(_, elem) := m.kind(args[0].ty) else return !m.trap(span, "internal error: a copy between non-slices");
+        .Slice(_, elem) = m.kind(args[0].ty) else return !m.trap(span, "internal error: a copy between non-slices");
         d := m.slice_parts(v[0]);
         s := m.slice_parts(v[1]);
         n := d.len * m.size(elem);
@@ -135,7 +135,7 @@ memory_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, args: []^N
     .VecLoad => .VecStore => {
         vt := if op is .VecLoad => res_ty else args[0].ty;
         sp := m.slice_parts(if op is .VecLoad => v[0] else v[1]);
-        .Array(n, lane, _) := m.kind(vt) else return !m.trap(span, "internal error: a vector access of a non-vector");
+        .Array(n, lane, _) = m.kind(vt) else return !m.trap(span, "internal error: a vector access of a non-vector");
         if sp.len < n and not m.fast() {
             what := if op is .VecLoad => "load" else "store";
             return !m.trap(span, str.format("vector {} of {} lanes with a slice of {} elements", what, n, sp.len))

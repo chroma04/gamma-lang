@@ -15,7 +15,7 @@ main :: fn() needs Out {
 
     ledger := audit.Ledger();
     with &ledger {
-        while j? := jobs.pop() {
+        while j? = jobs.pop() {
             audit.Audit.charge(j.id, j.cost);
             if j.cost > 9 { audit.Audit.flag("expensive") }
         }

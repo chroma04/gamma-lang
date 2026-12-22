@@ -167,7 +167,7 @@ stack_demo :: fn() needs Out {
     st := stack(i32, 4);
     _ = st.push(10);               // method syntax: push(&st, 10)
     _ = st.push(20);
-    while v? := st.pop() {
+    while v? = st.pop() {
         print("{}\n", v)           // 20, then 10
     }
 }

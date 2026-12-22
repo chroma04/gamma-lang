@@ -28,9 +28,9 @@ test "an offset far from 1970 is applied by days" {
     u := ok(time.parse_rfc3339("9999-12-31T22:30:00-01:00"));
     expect(time.format_rfc3339(u, buf[..]) is "9999-12-31T23:30:00Z", "late");
     past := false;
-    if v! := time.parse_rfc3339("9999-12-31T23:30:00-01:00") { _ = v } else { past = true }
+    if v! = time.parse_rfc3339("9999-12-31T23:30:00-01:00") { _ = v } else { past = true }
     expect(past, "past year 9999");
     before := false;
-    if v! := time.parse_rfc3339("0000-01-01T00:00:00+01:00") { _ = v } else { before = true }
+    if v! = time.parse_rfc3339("0000-01-01T00:00:00+01:00") { _ = v } else { before = true }
     expect(before, "before year 0")
 }

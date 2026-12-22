@@ -274,14 +274,14 @@ pub is_subdir :: fn(s: string) -> bool needs Alloc {
 pub parse_manifest :: fn(text: string) -> ManifestError!Manifest needs Alloc {
     doc := parse_toml(text) or e => { return !mfail(e.line, e.message) };
     m := Manifest(deps: list(Dependency), profiles: list(Profile), lint: list(LintSetting));
-    if pkg? := find(doc, "package") {
+    if pkg? = find(doc, "package") {
         t := toml.as_table(pkg.value) or return !mfail(line_of(text, pkg), "`package` must be a table");
-        if item? := find(t, "name") {
+        if item? = find(t, "name") {
             n := toml.as_string(item.value) or return !mfail(line_of(text, item), "the package name must be a string");
-            if problem? := name_problem(n, "package") { return !mfail(line_of(text, item), problem) }
+            if problem? = name_problem(n, "package") { return !mfail(line_of(text, item), problem) }
             m.name = n
         }
-        if item? := find(t, "version") {
+        if item? = find(t, "version") {
             v := toml.as_string(item.value) or return !mfail(line_of(text, item), "the package version must be a string");
             _ = parse_version(v) or e => {
                 return !mfail(line_of(text, item), str.format("invalid package version `{}`: {}", v, e))
@@ -289,20 +289,20 @@ pub parse_manifest :: fn(text: string) -> ManifestError!Manifest needs Alloc {
             m.version = v
         }
     }
-    if deps? := find(doc, "dependencies") {
+    if deps? = find(doc, "dependencies") {
         t := toml.as_table(deps.value) or return !mfail(line_of(text, deps), "`dependencies` must be a table");
         for e in t {
             line := line_of(text, e);
-            if problem? := name_problem(e.key, "dependency") { return !mfail(line, problem) }
+            if problem? = name_problem(e.key, "dependency") { return !mfail(line, problem) }
             source := try parse_dependency(text, e.key, e.value, line);
             m.deps.push(Dependency(name: e.key, line: line, source: source))
         }
     }
-    if b? := find(doc, "build") {
+    if b? = find(doc, "build") {
         t := toml.as_table(b.value) or return !mfail(line_of(text, b), "`build` must be a table");
         m.build = try parse_build(text, t, "[build]")
     }
-    if l? := find(doc, "lint") {
+    if l? = find(doc, "lint") {
         t := toml.as_table(l.value) or return !mfail(line_of(text, l), "`lint` must be a table of rule names and levels");
         for e in t {
             if e.key is not "all" and lint_rule(e.key) is null {
@@ -315,7 +315,7 @@ pub parse_manifest :: fn(text: string) -> ManifestError!Manifest needs Alloc {
             m.lint.push(LintSetting(rule: e.key, level: level, line: line_of(text, e)))
         }
     }
-    if ps? := find(doc, "profile") {
+    if ps? = find(doc, "profile") {
         t := toml.as_table(ps.value) or return !mfail(line_of(text, ps), "`profile` must be a table of `[profile.<name>]` tables");
         for e in t {
             ok := e.key.len > 0;
@@ -374,7 +374,7 @@ pub LINT_RULES :: [32]LintRule(
     rule_def("needless-unit-return", "`return ()`, which `return` alone means"),
     rule_def("needless-return", "`return v` at the end of a function, which ends with `v` without it"),
     rule_def("prefer-arrow", "a function body or `if` branches of one expression in braces, which `=>` writes"),
-    rule_def("prefer-or-and", "`if v? := x { v } else { d }` and the like, which are `x or d` and `x and v => …`"),
+    rule_def("prefer-or-and", "`if v? = x { v } else { d }` and the like, which are `x or d` and `x and v => …`"),
     rule_def("prefer-typed-constant", "`X :: u32(5)`, whose type an annotation chooses: `X: u32 : 5`"),
     rule_def("unnecessary-parens", "parentheses around a whole condition, initializer, assigned or returned value"),
     rule_def("naming", "names not written in the usual case: types and variants in UpperCamelCase, the rest in snake_case"),
@@ -407,7 +407,7 @@ BUILD_KEYS :: [8]string("mode", "debug-info", "cflags", "ldflags", "c-sources", 
 
 /// The strings of the array value `v`, or `null` if it is not an array of strings.
 string_array :: fn(v: toml.Value) -> ?[]const string needs Alloc {
-    .Array(items) := v else return null;
+    .Array(items) = v else return null;
     out := list(string);
     for it in items {
         s := toml.as_string(it) or return null;
@@ -440,7 +440,7 @@ parse_build :: fn(text: string, t: []const toml.Entry, what: string) -> Manifest
                 }
             }
             "debug-info" => {
-                .Bool(v) := e.value else return !mfail(line, str.format("`debug-info` in {} must be true or false", what));
+                .Bool(v) = e.value else return !mfail(line, str.format("`debug-info` in {} must be true or false", what));
                 b.debug_info = v
             }
             "cflags" => { b.cflags = try build_list(text, e, what) }
@@ -504,17 +504,17 @@ parse_dependency :: fn(text: string, name: string, item: toml.Value, line: usize
     if sources.len > 1 {
         return !mfail(line, str.format("dependency `{}` has both `{}` and `{}`; use one of them", name, sources[0], sources[1]))
     }
-    if url0? := try dep_string(text, t, "url", name) {
+    if url0? = try dep_string(text, t, "url", name) {
         for k in ("version", "tag", "branch", "rev") {
             if find(t, k) is not null { return !mfail(line, str.format("`{}` of dependency `{}` needs `git`", k, name)) }
         }
         if trim_ascii(url0).len is 0 { return !mfail(line, str.format("the `url` of dependency `{}` is empty", name)) }
         url := trim_ascii(url0);
-        if p? := url_problem(url) {
+        if p? = url_problem(url) {
             return !mfail(line, str.format("invalid `url` of dependency `{}`: {}", name, p))
         }
         sha: ?string = null;
-        if h0? := try dep_string(text, t, "sha256", name) {
+        if h0? = try dep_string(text, t, "sha256", name) {
             h1 := trim_ascii(h0);
             h1 = str.strip_prefix(h1, "sha256:") or h1;
             h := lower_ascii(h1);
@@ -537,7 +537,7 @@ parse_dependency :: fn(text: string, name: string, item: toml.Value, line: usize
     if path is null and git_url is null {
         return !mfail(line, str.format("dependency `{}` needs a `path = \"…\"`, a `git = \"…\"` or a `url = \"…\"`", name))
     }
-    if p? := path {
+    if p? = path {
         for k in ("tag", "branch", "rev", "subdir") {
             if find(t, k) is not null { return !mfail(line, str.format("`{}` of dependency `{}` needs `git`", k, name)) }
         }
@@ -548,7 +548,7 @@ parse_dependency :: fn(text: string, name: string, item: toml.Value, line: usize
     }
     url := git_url?;
     if normalize_url(url).len is 0 { return !mfail(line, str.format("the `git` URL of dependency `{}` is empty", name)) }
-    if p? := url_problem(trim_ascii(url)) {
+    if p? = url_problem(trim_ascii(url)) {
         return !mfail(line, str.format("invalid `git` URL of dependency `{}`: {}", name, p))
     }
     present := list(string);
@@ -564,16 +564,16 @@ parse_dependency :: fn(text: string, name: string, item: toml.Value, line: usize
         ))
     }
     spec := GitSpec.Default;
-    if v? := try dep_string(text, t, "version", name) {
+    if v? = try dep_string(text, t, "version", name) {
         req := parse_version_req(trim_ascii(v)) or e => {
             return !mfail(line_of(text, find(t, "version")?), str.format("invalid version requirement `{}`: {}", v, e))
         };
         spec = .Version(req)
-    } else if v? := try dep_string(text, t, "tag", name) {
+    } else if v? = try dep_string(text, t, "tag", name) {
         spec = .Tag(v)
-    } else if v? := try dep_string(text, t, "branch", name) {
+    } else if v? = try dep_string(text, t, "branch", name) {
         spec = .Branch(v)
-    } else if v? := try dep_string(text, t, "rev", name) {
+    } else if v? = try dep_string(text, t, "rev", name) {
         ok := v.len > 0;
         for c in v {
             if not is_hex_digit(c) { ok = false }
@@ -587,7 +587,7 @@ parse_dependency :: fn(text: string, name: string, item: toml.Value, line: usize
 }
 
 check_subdir :: fn(name: string, subdir: ?string, line: usize) -> ManifestError!() needs Alloc {
-    if s? := subdir {
+    if s? = subdir {
         if not is_subdir(s) {
             return !mfail(line, str.format("`subdir` of dependency `{}` must be a relative path inside the repository", name))
         }
@@ -625,7 +625,7 @@ test "path dependencies" {
         expect_eq(m.name, "app");
         expect_eq(m.version, "0.1.0");
         expect_eq(m.deps.len, 1);
-        .Path(p) := m.deps[0].source else return;
+        .Path(p) = m.deps[0].source else return;
         expect_eq(p, "../json");
         expect_eq(m.deps[0].line, 6)
     }
@@ -635,21 +635,21 @@ test "git dependencies" {
     a := arena.new();
     defer a.deinit();
     with a.allocator() {
-        .Version(req) := dep_spec("h = { git = \"https://x/h\", version = \"1.2\" }") else return;
+        .Version(req) = dep_spec("h = { git = \"https://x/h\", version = \"1.2\" }") else return;
         expect_eq(req_string(&req), "^1.2");
-        .Tag(t) := dep_spec("h = { git = \"u\", tag = \"v1\" }") else return;
+        .Tag(t) = dep_spec("h = { git = \"u\", tag = \"v1\" }") else return;
         expect_eq(t, "v1");
-        .Branch(b) := dep_spec("h = { git = \"u\", branch = \"main\" }") else return;
+        .Branch(b) = dep_spec("h = { git = \"u\", branch = \"main\" }") else return;
         expect_eq(b, "main");
-        .Rev(r) := dep_spec("h = { git = \"u\", rev = \"ABC123\" }") else return;
+        .Rev(r) = dep_spec("h = { git = \"u\", rev = \"ABC123\" }") else return;
         expect_eq(r, "abc123");
         expect(dep_spec("h = { git = \"u\" }") is .Default);
-        .Git(g) := dep_source("h = { git = \"u\", subdir = \"a/b\" }") else return;
+        .Git(g) = dep_source("h = { git = \"u\", subdir = \"a/b\" }") else return;
         expect_eq(g.subdir, "a/b");
         // The table form.
         m := parse_manifest("[dependencies.h]\ngit = \"u\"\ntag = \"t\"\n") or return;
-        .Git(tg) := m.deps[0].source else return;
-        .Tag(tt) := tg.spec else return;
+        .Git(tg) = m.deps[0].source else return;
+        .Tag(tt) = tg.spec else return;
         expect_eq(tt, "t")
     }
 }
@@ -714,11 +714,11 @@ test "url dependencies" {
     defer a.deinit();
     with a.allocator() {
         hash := "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB";
-        .Url(u) := dep_source(str.format("u = {{ url = \"https://h/u-1.tar.gz\", sha256 = \"{}\", subdir = \"p\" }}", hash)) else return;
+        .Url(u) = dep_source(str.format("u = {{ url = \"https://h/u-1.tar.gz\", sha256 = \"{}\", subdir = \"p\" }}", hash)) else return;
         expect_eq(u.url, "https://h/u-1.tar.gz");
         expect_eq(u.sha256, "abababababababababababababababababababababababababababababababab");
         expect_eq(u.subdir, "p");
-        .Url(bare) := dep_source("u = { url = \"x\" }") else return;
+        .Url(bare) = dep_source("u = { url = \"x\" }") else return;
         expect(bare.sha256 is null and bare.subdir is null);
         expect(str.contains(fails("[dependencies]\nu = { url = \"x\", sha256 = \"12\" }\n").msg, "64 hexadecimal"));
         expect(str.contains(fails("[dependencies]\nu = { url = \"x\", path = \"p\" }\n").msg, "both"));

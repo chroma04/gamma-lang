@@ -103,7 +103,7 @@ dv_note_returned :: fn(w: ^DvWalk, leaves: []const DvLeaf) needs Alloc {
             root := if dv_is_owned(a) => w.owned[a.id].root else if dv_is_exact(a) => dv_unexact(a) else a;
             p := dv_param_of(root) or continue;
             arg := w.dv_arg_of(p) or continue;
-            if t? := w.summary.tied and t is not arg { w.summary.tied_many = true }
+            if t? = w.summary.tied and t is not arg { w.summary.tied_many = true }
             if w.summary.tied is null { w.summary.tied = arg }
         }
     }
@@ -124,7 +124,7 @@ dv_same_summary :: fn(a, b: ^const DvSummary) -> bool {
 /// The functions each function calls directly (templates for instances), and whether it
 /// calls `free`, `free_aligned` or `destroy`.
 dv_callees :: fn(s: ^Sema, e: ^Expr, out: ^List(u32), frees: ^bool) needs Alloc {
-    if .Call(callee, _) := e.kind and .Fn(c) := callee {
+    if .Call(callee, _) = e.kind and .Fn(c) = callee {
         if dv_frees(s, c) { frees^ = true }
         t := dv_template(s, c);
         if t not in out^ { out.push(t) }
@@ -208,7 +208,7 @@ pub possible_dead_values :: fn(s: ^Sema) -> DvLintResult needs Alloc {
             queued[i] = true
         }
     }
-    while w? := work.pop() {
+    while w? = work.pop() {
         i := usize(w);
         queued[i] = false;
         if not kills(i) and not dv_may_tie(s, i) { continue }

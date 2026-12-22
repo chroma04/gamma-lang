@@ -54,7 +54,7 @@ main :: fn() needs Alloc + Out {
     r := csv.reader("id,name\n1,a\n2,b\n");
     defer r.deinit();
     h := r.header()!;
-    while row? := r.next()! { print("  {}={} {}={}\n", h[0], row[0], h[1], row[1]) }
+    while row? = r.next()! { print("  {}={} {}={}\n", h[0], row[0], h[1], row[1]) }
     e := csv.reader("");
     defer e.deinit();
     print("  empty: {}\n", e.header()!);

@@ -263,7 +263,7 @@ pub get :: fn(v: Value, key: string) -> ?Value {
         _ => return null,
     };
     for p in pairs {
-        if .Str(k) := p.key {
+        if .Str(k) = p.key {
             if k is key { return p.value }
         }
     }
@@ -398,7 +398,7 @@ read :: fn(r: ^Reader, depth: usize) -> Error!Value needs Alloc {
         0xce => .Int((try r.uint_n(4)).to(i64)),
         0xcf => {
             u := try r.uint_n(8);
-            if i? := u.checked(i64) => .Int(i) else .UInt(u)
+            if i? = u.checked(i64) => .Int(i) else .UInt(u)
         }
         0xd0 => .Int(try r.sint_n(1)),
         0xd1 => .Int(try r.sint_n(2)),

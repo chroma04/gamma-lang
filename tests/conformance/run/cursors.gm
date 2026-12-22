@@ -4,7 +4,7 @@ main :: fn() needs Out + Alloc {
     b := "xyz";
     ca := a.cursor();
     cb := b.cursor();
-    while x? := ca.next() {
+    while x? = ca.next() {
         y := cb.next() or break;
         print("{}{} ", x, y)
     }
@@ -14,5 +14,5 @@ main :: fn() needs Out + Alloc {
     _ = l.push("p");
     _ = l.push("q");
     c := l.items.cursor();
-    while s? := c.next() { print("{}\n", s) }
+    while s? = c.next() { print("{}\n", s) }
 }

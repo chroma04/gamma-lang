@@ -6,7 +6,7 @@
           (expr
             (if
               (branch
-                (cond (bind (bind user) (call (ident find) (ident id))))
+                (cond (bind (present (bind user)) (call (ident find) (ident id))))
                 (block))))
           (expr
             (if
@@ -16,7 +16,8 @@
           (expr
             (if
               (branch
-                (cond (binary < (ident x) (int 3)) (bind (bind y) (call (ident foo)))
+                (cond (binary < (ident x) (int 3))
+                  (bind (present (bind y)) (call (ident foo)))
                   (call (ident bar) (ident y)))
                 (block))))
           (expr
@@ -44,19 +45,21 @@
           (expr
             (if
               (branch
-                (cond (bind (tuple (bind a) (bind b)) (call (ident pair))))
+                (cond (bind (tuple (present (bind a)) (bind b)) (call (ident pair))))
                 (block))))
           (expr
             (if
               (branch
-                (cond (bind (path (field (ident m) MAX)) (ident n)))
+                (cond (bind (range (int 0) (field (ident m) MAX) inclusive) (ident n)))
                 (block))))
           (expr
             (if
               (branch
-                (cond (bind (bind v) (paren (binary or (ident t) (int 0)))) (ident w))
+                (cond (bind (present (bind v)) (paren (binary or (ident t) (int 0))))
+                  (ident w))
                 (block))))
-          (while (cond (bind (bind line) (call (field (ident reader) next)))) (block))
+          (while (cond (bind (present (bind line)) (call (field (ident reader) next))))
+            (block))
           (while (cond (ident x) (unary not (ident y))) (block))
           (expr
             (if

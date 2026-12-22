@@ -6,12 +6,12 @@ parse :: fn(n: u32) -> Bad!u32 {
     n * 2
 }
 show :: fn(n: u32) -> string needs Out {
-    if v! := parse(n) {
+    if v! = parse(n) {
         print("ok {}\n", v)
     } else e => {
         print("error {}\n", e)
     }
-    if n > 50 { "big" } else if v! := parse(n) { if v > 10 => "mid" else "small" } else e => match e { .Empty => "empty", .TooBig(_) => "?" }
+    if n > 50 { "big" } else if v! = parse(n) { if v > 10 => "mid" else "small" } else e => match e { .Empty => "empty", .TooBig(_) => "?" }
 }
 main :: fn() needs Out {
     ns := [3]u32(0, 7, 30);
@@ -19,6 +19,6 @@ main :: fn() needs Out {
     print("{}\n", show(500));
     x := parse(9) or 0;
     print("{}\n", x);
-    y := if v! := parse(0) { v } else e => return;
+    y := if v! = parse(0) { v } else e => return;
     print("{}\n", y)
 }

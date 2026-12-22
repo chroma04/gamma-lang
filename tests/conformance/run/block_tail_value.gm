@@ -24,5 +24,5 @@ pick :: fn(c: bool) -> string => if c {
 
 main :: fn() needs Out {
     print("{} {} {}\n", half(8) or 0, nested(1), pick(true));
-    if !e := half(3) { print("{}\n", e) }
+    if !e = half(3) { print("{}\n", e) }
 }

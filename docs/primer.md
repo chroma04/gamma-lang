@@ -48,10 +48,12 @@ name; first arg is `Env.args().get(1)` (`?string`). Modules are `.gm` files or d
   a single-expression body (`if c => a else b`, `while c => e`, `for x in xs => e`, `with h => e`).
 - **Short forms (lint-enforced):** a body's last element is its value, so `return` is for early
   exits only; `=> e` for a one-expression function body or a one-line `if` giving a value;
-  `x or d` / `x and v => f(v)` rather than `if v? := x { … } else { … }`; `X: u32 : 5` rather
+  `x or d` / `x and v => f(v)` rather than `if v? = x { … } else { … }`; `X: u32 : 5` rather
   than `X :: u32(5)`. `gamma lint --fix` rewrites the long forms.
-- **Params immutable:** pass `^T` (`&x` at call) to mutate. Binding conditions (`if v? := x`,
-  `if v! := x`, `if !e := x`, `if .Tag(v) := x`) cannot be parenthesized.
+- **Bind or leave:** `.Tag(v) = x else return d;`, `v? = x else continue;` (`=`, not `:=`, as in `if v? = x`;
+  refutable pattern; the names are immutable; `else` must leave). `v := x or return d` when `x` is `?T`/`E!T`.
+- **Params immutable:** pass `^T` (`&x` at call) to mutate. Binding conditions (`if v? = x`,
+  `if v! = x`, `if !e = x`, `if .Tag(v) = x`) cannot be parenthesized.
 - **Nothing implicit:** no destructors (`defer`/`errdefer`), no hidden allocation, no exceptions,
   no traits/interfaces (pass a `fn` param or vtable struct of `^fn`).
 
@@ -66,9 +68,9 @@ Slices/Ptrs []T []const T (a[i..j] a[i..] a[..]); ^T ^const T (non-null: &x p^ p
 Composites  (A, B) (t.0); struct { a: i32, b: u8 = 0 }; enum { A, B(u32) } (.B(1)); union { ... }
 Functions   fn(x: i32) -> i32 (non-escaping closure) | ^fn(x: i32) -> i32 (fn ptr)
 Ranges      0..n  0..=n;  x in 'a'..='z'  |  match is exhaustive; p1 => p2 => body; x where c =>
-Optionals   ?T (null or T):  x or d | x and v => d | if v? := x {} | x? (TRAPS if null!)
+Optionals   ?T (null or T):  x or d | x and v => d | if v? = x {} | x? (TRAPS if null!)
 Results     E!T: return !.Err | try x (propagates & lifts into wider enum) | x or e => d |
-                 if v! := x {} | if !e := x {} | x! (TRAPS if err!)
+                 if v! = x {} | if !e = x {} | x! (TRAPS if err!)
 ```
 
 `trap("msg")` aborts. For structured non-local exit, use an `esc` effect op (§12.2).
@@ -164,7 +166,7 @@ largest :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
 
 main :: fn() needs Alloc + Out {
     n := parse_u8("42") or 0;
-    if !e := parse_u8("9x") { print("err={}\n", e) }
+    if !e = parse_u8("9x") { print("err={}\n", e) }
     xs := collect(evens(6));
     defer xs.deinit();
     seen := 0;

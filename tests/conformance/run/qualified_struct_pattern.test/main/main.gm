@@ -12,5 +12,5 @@ main :: fn() needs Out {
     for p in [4]geo.P(geo.P(x: 0, y: 0), geo.P(x: 0, y: 3), geo.P(x: 2, y: 0), geo.P(x: 1, y: 1)) {
         print("{}\n", describe(p))
     }
-    if geo.P(x: 7, y: v) := geo.P(x: 7, y: 8) { print("y = {}\n", v) }
+    if geo.P(x: 7, y: v) = geo.P(x: 7, y: 8) { print("y = {}\n", v) }
 }

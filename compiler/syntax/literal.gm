@@ -40,7 +40,7 @@ lex_number :: fn(lx: ^Lexer) needs Alloc {
     prefix_fix: ?string = null;
     radix: u32 = 10;
     if lx.src[lo] is '0' {
-        if c? := lx.peek_at(1) {
+        if c? = lx.peek_at(1) {
             if c in ('x', 'o', 'b', 'X', 'O', 'B') {
                 lower := c | 0x20;
                 if c < 'a' {
@@ -115,9 +115,9 @@ lex_number :: fn(lx: ^Lexer) needs Alloc {
         }
     }
 
-    if message? := err {
+    if message? = err {
         d := diag.error(lx.span(lo, lx.pos), message);
-        if p? := prefix_fix { d.add_fix(str.format("write `{}`", p), lx.span(lo, lo + 2), p) }
+        if p? = prefix_fix { d.add_fix(str.format("write `{}`", p), lx.span(lo, lo + 2), p) }
         lx.diags.push(d)
     }
     if is_float {
@@ -132,7 +132,7 @@ lex_number :: fn(lx: ^Lexer) needs Alloc {
 /// In a hexadecimal literal, `.` starts a fraction only before a decimal digit or before
 /// hex digits and a `p` exponent; otherwise it is member access (`0xFF.abs()`).
 fraction_follows :: fn(lx: ^const Lexer, radix: u32, i: usize) -> bool {
-    first_is_digit := if c? := lx.byte(i) => ascii.is_digit(c) else false;
+    first_is_digit := if c? = lx.byte(i) => ascii.is_digit(c) else false;
     if radix is 10 { return first_is_digit }
     j := i;
     while j < lx.src.len and (ascii.is_hex_digit(lx.src[j]) or lx.src[j] is '_') { j += 1 }
@@ -154,7 +154,7 @@ lex_field_index :: fn(lx: ^Lexer, lo: usize) needs Alloc {
 /// such rather than as a bad suffix.
 scan_digits :: fn(lx: ^Lexer, radix: u32, err: ^?string) -> Digits needs Alloc {
     start := lx.pos;
-    while c? := lx.peek() {
+    while c? = lx.peek() {
         ok := if radix is 16 => ascii.is_hex_digit(c) else ascii.is_digit(c);
         if not (ok or c is '_') { break }
         lx.pos += 1
@@ -294,7 +294,7 @@ lex_char :: fn(lx: ^Lexer) needs Alloc {
 /// found one.
 skip_to_closing_quote :: fn(lx: ^Lexer) -> bool {
     i := lx.pos;
-    while b? := lx.byte(i) {
+    while b? = lx.byte(i) {
         if b is '\'' {
             lx.pos = i + 1;
             return true
@@ -327,7 +327,7 @@ lex_escape :: fn(lx: ^Lexer) -> ?Escape needs Alloc {
         '\\' => '"' => '\'' => b,
         _ => null,
     };
-    if c? := simple {
+    if c? = simple {
         lx.pos += 1;
         return .Char(u32(c))
     }

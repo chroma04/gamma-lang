@@ -12,7 +12,7 @@ package_link :: fn(extras: ^const pkg.Extras, tc: ^const Toolchain, exe: string,
     version: ?string = if extras.sources.len > 0 => compiler_version(tc) else null;
     for i, src in enumerate(extras.sources.items) {
         flags := object_flags(debug, debug_info, target, &src);
-        if obj? := package_object(tc, flags.items, &src, version) {
+        if obj? = package_object(tc, flags.items, &src, version) {
             link.objects.push(obj);
             continue
         }
@@ -43,7 +43,7 @@ package_object :: fn(tc: ^const Toolchain, flags: []const string, src: ^const pk
     stem := str.format("obj-{}", key);
     obj := load.join(dir, str.format("{}.o", stem));
     deps := load.join(dir, str.format("{}.deps", stem));
-    if info! := Fs.stat(obj) {
+    if info! = Fs.stat(obj) {
         if deps_current(deps) {
             // Mark it as used now and then, so the cache cleaner keeps it.
             if info.modified < Clock.wall() - 86400 * NS_PER_SECOND {

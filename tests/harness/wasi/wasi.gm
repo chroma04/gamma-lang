@@ -108,12 +108,12 @@ main :: fn() -> u8 needs Out + Err + In + Env + Fs + Net + Proc + Clock + Rand +
     Rand.fill(r[..]);
 
     // What WASI does not offer.
-    if !e := Net.connect("127.0.0.1", 80) { print("connect: {}\n", e) }
-    if !e := Net.listen("127.0.0.1", 0) { print("listen: {}\n", e) }
+    if !e = Net.connect("127.0.0.1", 80) { print("connect: {}\n", e) }
+    if !e = Net.listen("127.0.0.1", 0) { print("listen: {}\n", e) }
     argv := [_]string("echo", "hi");
-    if !e := process.status(argv[..]) { print("process: {}\n", e) }
+    if !e = process.status(argv[..]) { print("process: {}\n", e) }
     n: u32 = 0;
-    if !e := thread.spawn(work, &n) { print("thread: {}\n", e) }
+    if !e = thread.spawn(work, &n) { print("thread: {}\n", e) }
     Err.write("to standard error\n");
     return 7
 }

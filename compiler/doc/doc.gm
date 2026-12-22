@@ -97,7 +97,7 @@ parse_args :: fn(args: []const string) -> Failure!Args needs Alloc {
                 opts.format = try parse_format(v)
             }
             _ => {
-                if v? := str.strip_prefix(a, "--format=") {
+                if v? = str.strip_prefix(a, "--format=") {
                     opts.format = try parse_format(v)
                 } else if a.starts_with("-") {
                     return !fail(str.format("unknown option `{}`", a))
@@ -146,7 +146,7 @@ run_with :: fn(args: ^const Args) -> Failure!() needs Alloc + Err + Fs + Out {
     }
     if args.brief {
         text := brief_modules(modules);
-        if out? := args.out {
+        if out? = args.out {
             if load.is_dir(out) { return !fail(str.format("gamma: `--brief` writes one file, and {} is a directory", out)) }
             return write_file(out, text)
         }
@@ -154,7 +154,7 @@ run_with :: fn(args: ^const Args) -> Failure!() needs Alloc + Err + Fs + Out {
         return
     }
     ext := extension(args.format);
-    if out? := args.out {
+    if out? = args.out {
         if not args.all and has_extension(out, ext) and not load.is_dir(out) {
             return write_file(out, render_module(&modules[0], args.format, null))
         }
@@ -223,7 +223,7 @@ library_path :: fn(path: string) -> string needs Alloc + Env + Fs {
     if Fs.stat(path) is not !_ { return path }
     std := load.std_root();
     if path is "std" { return std }
-    if rest? := str.strip_prefix(path, "std/") { return load.join(std, rest) }
+    if rest? = str.strip_prefix(path, "std/") { return load.join(std, rest) }
     if path is "core" { return load.core_root(std) }
     path
 }
@@ -235,7 +235,7 @@ root_name :: fn(path: string) -> Failure!string needs Alloc + Fs {
     canon := load.normalize(load.join(load.working_dir(), path));
     dir: ?string = if load.is_dir(canon) => canon else load.parent(canon);
     parts := list(string);
-    if d? := dir {
+    if d? = dir {
         split := load.split(d);
         if split.root.len > 0 { parts.push(split.root) }
         parts.extend(split.names.items)

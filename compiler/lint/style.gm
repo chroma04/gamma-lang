@@ -10,8 +10,8 @@ ARROW_WIDTH: usize : 100
 gives_unit :: fn(ret: ?^ast.Expr) -> bool {
     r := ret or return true;
     ok := r;
-    if .ErrorUnionType(_, o) := r.kind { ok = o }
-    .Tuple(elems) := ok.kind else return false;
+    if .ErrorUnionType(_, o) = r.kind { ok = o }
+    .Tuple(elems) = ok.kind else return false;
     elems.len is 0
 }
 
@@ -50,7 +50,7 @@ tail_expr :: fn(w: ^Walk, x: ^const ast.Expr, b: ?^const ast.Block, unit, valued
             if i.else_ is null and not unit { return }
             branch_valued := valued and i.else_ is not null;
             for br in i.branches { w.tail_block(&br.block, unit, branch_valued) }
-            if els? := i.else_ {
+            if els? = i.else_ {
                 match els {
                     .Block(eb) => w.tail_block(&eb, unit, valued),
                     .Capture(_, body) => w.tail_expr(body, null, unit, valued),
@@ -68,9 +68,9 @@ tail_expr :: fn(w: ^Walk, x: ^const ast.Expr, b: ?^const ast.Block, unit, valued
 /// `return v` at the end of a function is `v`, and `return` at the end of one that gives
 /// `()` says nothing.
 needless_return :: fn(w: ^Walk, x: ^const ast.Expr, value: ?^ast.Expr, b: ?^const ast.Block, unit: bool) needs Alloc {
-    if v? := value {
+    if v? = value {
         // `return ()` is `needless-unit-return`'s.
-        if .Tuple(elems) := v.kind and elems.len is 0 { return }
+        if .Tuple(elems) = v.kind and elems.len is 0 { return }
         if w.has_comment(source.Span(file: x.span.file, lo: x.span.lo, hi: v.span.lo)) { return }
         d := lint_diag(x.span, "needless-return", "this `return` is not needed: the function ends with this value");
         d.add_fix("remove `return`", x.span, w.text(v.span));
@@ -111,9 +111,9 @@ col_of :: fn(w: ^const Walk, span: source.Span) -> usize {
 /// Reports whether it found one.
 arrow_body :: fn(w: ^Walk, b: ^const ast.Block) -> bool needs Alloc {
     if b.stmts.len is not 1 { return false }
-    .Expr(x) := b.stmts[0].kind else return false;
+    .Expr(x) = b.stmts[0].kind else return false;
     e := x;
-    if .Return(v) := x.kind { e = v or return false }
+    if .Return(v) = x.kind { e = v or return false }
     if not arrow_operand(e) { return false }
     file := b.span.file;
     if not w.text(b.span).starts_with("{") { return false }
@@ -147,7 +147,7 @@ simple_branch :: fn(e: ^const ast.Expr) -> bool => match e.kind {
 /// The one expression of `b`, if it is written as a block `{ e }` holding a simple one.
 single_branch :: fn(w: ^const Walk, b: ^const ast.Block) -> ?^const ast.Expr {
     if b.stmts.len is not 1 or not w.text(b.span).starts_with("{") { return null }
-    .Expr(x) := b.stmts[0].kind else return null;
+    .Expr(x) = b.stmts[0].kind else return null;
     if simple_branch(x) => x else null
 }
 
@@ -166,7 +166,7 @@ gives_value :: fn(w: ^const Walk, e: ^const ast.Expr) -> bool {
 /// A one-line `if c { a } else { b }` that gives a value is `if c => a else b`.
 arrow_if :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) needs Alloc {
     els := i.else_ or return;
-    .Block(eb) := els else return;
+    .Block(eb) = els else return;
     t := w.text(e.span);
     if '\n' in t or str.contains(t, "//") or str.contains(t, "/*") or not w.gives_value(e) { return }
     out := list(u8);
@@ -197,27 +197,27 @@ chain_operand :: fn(e: ^const ast.Expr, t: string) -> string needs Alloc {
     if wrap => str.format("({})", t) else t
 }
 
-/// `if v? := x { v } else { d }` is `x or d`, `if v! := x { v } else e => d` is
-/// `x or e => d`, and `if v? := x { f(v) } else { null }` is `x and v => f(v)`. Reports
+/// `if v? = x { v } else { d }` is `x or d`, `if v! = x { v } else e => d` is
+/// `x or e => d`, and `if v? = x { f(v) } else { null }` is `x and v => f(v)`. Reports
 /// whether it found one.
 prefer_or_and :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) -> bool needs Alloc {
     if i.branches.len is not 1 { return false }
     br := &i.branches[0];
     if br.cond.parts.len is not 1 { return false }
-    .Bind(pat, value) := br.cond.parts[0] else return false;
+    .Bind(pat, value) = br.cond.parts[0] else return false;
     optional := pat.kind is .Present(_);
     inner := match pat.kind {
         .Present(p) => .Success(p) => p,
         _ => return false,
     };
-    .Bind(id) := inner.kind else return false;
+    .Bind(id) = inner.kind else return false;
     els := i.else_ or return false;
     t := w.text(e.span);
     if '\n' in t or str.contains(t, "//") or str.contains(t, "/*") or not w.gives_value(e) { return false }
     then := w.single_branch(&br.block) or return false;
     x := chain_operand(value, w.text(value.span));
     then_is_id := false;
-    if .Ident(n) := then.kind { then_is_id = n.name is id.name }
+    if .Ident(n) = then.kind { then_is_id = n.name is id.name }
     fix := "";
     match els {
         .Block(eb) => {
@@ -247,10 +247,10 @@ prefer_or_and :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) -> bool 
 /// type (§6.3).
 typed_constant :: fn(w: ^Walk, b: ^const ast.Binding) needs Alloc {
     if b.kind is not .Const or b.ty is not null or b.names.len is not 1 { return }
-    .Call(callee, args, _) := b.init.kind else return;
-    .Ident(ty) := callee.kind else return;
+    .Call(callee, args, _) = b.init.kind else return;
+    .Ident(ty) = callee.kind else return;
     if not is_scalar_type(ty.name) or args.len is not 1 { return }
-    .Positional(arg) := args[0].kind else return;
+    .Positional(arg) = args[0].kind else return;
     if not is_literal(&arg) { return }
     name := b.names[0];
     span := source.Span(file: name.span.file, lo: name.span.hi, hi: b.init.span.hi);

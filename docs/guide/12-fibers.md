@@ -169,7 +169,7 @@ handler Sched for ^Scheduler {
         k.cancel();                    // this task is over: unwind it
         self.live -= 1;
         if self.live is 0 {
-            if j? := self.joiner {
+            if j? = self.joiner {
                 self.joiner = null;
                 resume(j)
             }

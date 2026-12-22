@@ -167,7 +167,7 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
         .Int(i) => .Int(bigint.bits128(i)),
         .Float(x) => .Float(x),
         .UntypedFloat(r) => {
-            .Float(bits) := tys.kind(e.ty) else return !m.unsupported(e.span, "float literals of this type");
+            .Float(bits) = tys.kind(e.ty) else return !m.unsupported(e.span, "float literals of this type");
             .Float(r.to_float(bits))
         }
         .Bool(b) => .Bool(b),
@@ -189,7 +189,7 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
         .Field(base, index) => {
             if is_place(base) { return m.load(try m.place(e)) }
             v := try m.eval(base);
-            .Agg(a) := v else return !m.unsupported(e.span, "this field access");
+            .Agg(a) = v else return !m.unsupported(e.span, "this field access");
             a.elems[index]
         }
         .Index(_, _, _) => m.load(try m.place(e)),
@@ -226,7 +226,7 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
         }
         .Logic(is_and, l, r) => {
             a := try m.eval(l);
-            .Bool(x) := a else return !m.unsupported(e.span, "this condition");
+            .Bool(x) = a else return !m.unsupported(e.span, "this condition");
             if x is not is_and { return .Bool(x) }
             m.eval(r)
         }
@@ -239,7 +239,7 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
             .Agg(new(tir.Agg(elems: elems.items)))
         }
         .ArrayFill(x) => {
-            .Array(len, _, _) := tys.kind(e.ty) else return !m.unsupported(e.span, "this array");
+            .Array(len, _, _) = tys.kind(e.ty) else return !m.unsupported(e.span, "this array");
             v := try m.eval(x);
             elems := list(Value);
             for _ in 0..len {
@@ -250,7 +250,7 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
         }
         .Variant(v) => {
             p: ?^Value = null;
-            if x? := v.payload { p = new(copy(try m.eval(x))) }
+            if x? = v.payload { p = new(copy(try m.eval(x))) }
             .Variant(v.variant, p)
         }
         .MakeErr(x) => .Err(new(copy(try m.eval(x)))),
@@ -260,7 +260,7 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
                 .Some(p) => .Ok(p) => p^,
                 .Null => !m.trap(e.span, "unwrap of null"),
                 .Err(p) => {
-                    .Result(et, _) := tys.kind(x.ty) else return !m.unsupported(e.span, "this unwrap");
+                    .Result(et, _) = tys.kind(x.ty) else return !m.unsupported(e.span, "this unwrap");
                     text := m.display(p^, et) or return !m.unsupported(e.span, "unwrapping this error value");
                     !m.trap(e.span, str.format("unwrap of error value {}", text))
                 }
@@ -276,7 +276,7 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
                 }
                 .Null => m.eval(x.rhs),
                 .Err(p) => {
-                    if c? := x.capture { m.frame.cells[c].v = copy(p^) }
+                    if c? = x.capture { m.frame.cells[c].v = copy(p^) }
                     m.eval(x.rhs)
                 }
                 _ => !m.unsupported(e.span, "this `else`"),
@@ -289,7 +289,7 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
                 .Null => !Flow.Return(m.frame_up(x.levels), .Null),
                 .Err(p) => {
                     err: Value = p^;
-                    if i? := x.lift { err = .Variant(i, new(err)) }
+                    if i? = x.lift { err = .Variant(i, new(err)) }
                     !Flow.Return(m.frame_up(x.levels), .Err(new(err)))
                 }
                 _ => !m.unsupported(e.span, "this `try`"),
@@ -316,7 +316,7 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
                     }
                 }
                 .Slice(sl) => {
-                    .Slice(_, et) := tys.kind(container.ty) else return !m.unsupported(e.span, "this `in`");
+                    .Slice(_, et) = tys.kind(container.ty) else return !m.unsupported(e.span, "this `in`");
                     for i in 0..sl.len {
                         el := m.load(offset(sl.start, i));
                         if try m.equal(v, el, et, e.span) {
@@ -333,8 +333,8 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
             v := try m.eval(scrutinee);
             for a in arms {
                 if not try m.matches(a.pat, v) { continue }
-                if g? := a.guard {
-                    .Bool(ok) := (try m.eval(g)) else return !m.unsupported(g.span, "this guard");
+                if g? = a.guard {
+                    .Bool(ok) = (try m.eval(g)) else return !m.unsupported(g.span, "this guard");
                     if not ok { continue }
                 }
                 return m.eval(a.body)
@@ -344,13 +344,13 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
         .Block(b) => m.block(b),
         .If(x) => {
             if try m.conds(x.cond) { return m.eval(x.then) }
-            if el? := x.else_ { return m.eval(el) }
+            if el? = x.else_ { return m.eval(el) }
             unit_value()
         }
         .Loop(x) => m.loop_(x, e),
         .Break(x) => {
             v: ?Value = null;
-            if val? := x.value { v = try m.eval(val) }
+            if val? = x.value { v = try m.eval(val) }
             match x.target {
                 .Label(levels, label) => !Flow.Break(m.frame_up(levels), label, v),
                 .InstallingWith => !m.break_with(v, e.span),
@@ -429,10 +429,10 @@ one_index :: fn(i: u64) -> []const u64 needs Alloc {
 
 /// The bytes of a `string` value, if it is one.
 string_of :: fn(m: ^Machine, v: Value) -> ?[]u8 needs Alloc {
-    .Slice(sl) := v else return null;
+    .Slice(sl) = v else return null;
     out := list(u8);
     for i in 0..sl.len {
-        .Int(b) := m.load(offset(sl.start, i)) else return null;
+        .Int(b) = m.load(offset(sl.start, i)) else return null;
         out.push(b.wrap(u8))
     }
     out.items
@@ -525,13 +525,13 @@ place :: fn(m: ^Machine, e: ^Expr) -> Flow!Place needs Load {
                     Place(cell: pl.cell, path: append(pl.path, i))
                 }
                 .Slice(_) => {
-                    .Slice(sl) := (try m.eval(base)) else return !m.unsupported(e.span, "this slice");
+                    .Slice(sl) = (try m.eval(base)) else return !m.unsupported(e.span, "this slice");
                     i := try m.index_value(index, sl.len, e.span);
                     offset(sl.start, i)
                 }
                 .ManyPtr(_) => {
-                    .Ptr(pl) := (try m.eval(base)) else return !m.unsupported(e.span, "this pointer");
-                    .Int(i) := (try m.eval(index)) else return !m.unsupported(e.span, "this index");
+                    .Ptr(pl) = (try m.eval(base)) else return !m.unsupported(e.span, "this pointer");
+                    .Int(i) = (try m.eval(index)) else return !m.unsupported(e.span, "this index");
                     offset(pl, i.wrap(u64))
                 }
                 _ => !m.unsupported(e.span, "indexing this type at compile time"),
@@ -547,7 +547,7 @@ place :: fn(m: ^Machine, e: ^Expr) -> Flow!Place needs Load {
 /// The index `index` checked against length `len` (§7.9).
 index_value :: fn(m: ^Machine, index: ^Expr, len: u64, span: source.Span) -> Flow!u64 needs Load {
     v := try m.eval(index);
-    .Int(bits) := v else return !m.unsupported(span, "this index");
+    .Int(bits) = v else return !m.unsupported(span, "this index");
     i := m.int_value(bits, index.ty);
     if i < 0 or i >= i128(len) { return !m.trap(span, str.format("index {} out of bounds for length {}", i, len)) }
     u64(i.wrap(u64))
@@ -573,7 +573,7 @@ offset :: fn(pl: Place, k: u64) -> Place needs Alloc {
 load :: fn(m: ^Machine, pl: Place) -> Value {
     v := pl.cell.v;
     for i in pl.path {
-        .Agg(a) := v else return .Null;
+        .Agg(a) = v else return .Null;
         if i >= u64(a.elems.len) { return .Null }
         v = a.elems[i.wrap(usize)]
     }
@@ -588,7 +588,7 @@ store :: fn(m: ^Machine, pl: Place, v: Value, span: source.Span) -> Flow!() need
     }
     cur := pl.cell.v;
     for k, i in enumerate(pl.path) {
-        .Agg(a) := cur else return !m.unsupported(span, "this store");
+        .Agg(a) = cur else return !m.unsupported(span, "this store");
         if i >= u64(a.elems.len) { return !m.unsupported(span, "a store outside an object") }
         if k + 1 is pl.path.len {
             a.elems[i.wrap(usize)] = v;
@@ -612,18 +612,18 @@ slice :: fn(m: ^Machine, sl: tir.SliceExpr, span: source.Span) -> Flow!Value nee
             len = n
         }
         .Ptr(_, pointee) => {
-            .Array(n, _, _) := tys.kind(pointee) else return !m.unsupported(span, "slicing this pointer");
-            .Ptr(pl) := (try m.eval(sl.base)) else return !m.unsupported(span, "slicing this pointer");
+            .Array(n, _, _) = tys.kind(pointee) else return !m.unsupported(span, "slicing this pointer");
+            .Ptr(pl) = (try m.eval(sl.base)) else return !m.unsupported(span, "slicing this pointer");
             start = Place(cell: pl.cell, path: append(pl.path, 0));
             len = n
         }
         .Slice(_) => {
-            .Slice(s) := (try m.eval(sl.base)) else return !m.unsupported(span, "this slice");
+            .Slice(s) = (try m.eval(sl.base)) else return !m.unsupported(span, "this slice");
             start = s.start;
             len = s.len
         }
         .ManyPtr(_) => {
-            .Ptr(pl) := (try m.eval(sl.base)) else return !m.unsupported(span, "slicing this pointer");
+            .Ptr(pl) = (try m.eval(sl.base)) else return !m.unsupported(span, "slicing this pointer");
             start = pl;
             unbounded = true
         }
@@ -631,12 +631,12 @@ slice :: fn(m: ^Machine, sl: tir.SliceExpr, span: source.Span) -> Flow!Value nee
     }
     lo: i128 = 0;
     hi: i128 = i128(len);
-    if x? := sl.lo {
-        .Int(b) := (try m.eval(x)) else return !m.unsupported(span, "this bound");
+    if x? = sl.lo {
+        .Int(b) = (try m.eval(x)) else return !m.unsupported(span, "this bound");
         lo = m.int_value(b, x.ty)
     }
-    if x? := sl.hi {
-        .Int(b) := (try m.eval(x)) else return !m.unsupported(span, "this bound");
+    if x? = sl.hi {
+        .Int(b) = (try m.eval(x)) else return !m.unsupported(span, "this bound");
         hi = m.int_value(b, x.ty);
         if sl.inclusive { hi += 1 }
     }
@@ -655,13 +655,13 @@ block :: fn(m: ^Machine, b: ^tir.Block) -> Flow!Value needs Load {
     defers := list(^Expr);
     for st in b.stmts {
         r := m.stmt(st, &defers);
-        if !f := r {
+        if !f = r {
             try m.run_defers(&defers);
             return !f
         }
     }
     v: Value = unit_value();
-    if t? := b.tail {
+    if t? = b.tail {
         match m.eval(t) {
             !f => {
                 try m.run_defers(&defers);
@@ -675,14 +675,14 @@ block :: fn(m: ^Machine, b: ^tir.Block) -> Flow!Value needs Load {
 }
 
 run_defers :: fn(m: ^Machine, defers: ^List(^Expr)) -> Flow!() needs Load {
-    while d? := defers.pop() { _ = try m.eval(d) }
+    while d? = defers.pop() { _ = try m.eval(d) }
 }
 
 stmt :: fn(m: ^Machine, st: tir.Stmt, defers: ^List(^Expr)) -> Flow!() needs Load {
     match st {
         .Let(local, init) => {
             v: Value = .Null;
-            if x? := init {
+            if x? = init {
                 v = copy(try m.eval(x))
             } else {
                 v = try m.zero(m.local_ty(local), source.DUMMY)
@@ -691,9 +691,9 @@ stmt :: fn(m: ^Machine, st: tir.Stmt, defers: ^List(^Expr)) -> Flow!() needs Loa
         }
         .LetTuple(locals, init) => {
             v := try m.eval(init);
-            .Agg(a) := v else return !m.unsupported(init.span, "this destructuring");
+            .Agg(a) = v else return !m.unsupported(init.span, "this destructuring");
             for i, l in enumerate(locals) {
-                if id? := l { m.frame.cells[id].v = copy(a.elems[i]) }
+                if id? = l { m.frame.cells[id].v = copy(a.elems[i]) }
             }
         }
         .Assign(p, value) => {
@@ -704,12 +704,12 @@ stmt :: fn(m: ^Machine, st: tir.Stmt, defers: ^List(^Expr)) -> Flow!() needs Loa
         .AssignTuple(places, value) => {
             pls := list(?Place);
             for p in places {
-                if x? := p => pls.push(try m.place(x)) else pls.push(null)
+                if x? = p => pls.push(try m.place(x)) else pls.push(null)
             }
             v := try m.eval(value);
-            .Agg(a) := v else return !m.unsupported(value.span, "this assignment");
+            .Agg(a) = v else return !m.unsupported(value.span, "this assignment");
             for i, p in enumerate(pls.items) {
-                if pl? := p { try m.store(pl, copy(a.elems[i]), value.span) }
+                if pl? = p { try m.store(pl, copy(a.elems[i]), value.span) }
             }
         }
         .Expr(x) => { _ = try m.eval(x) }
@@ -732,7 +732,7 @@ conds :: fn(m: ^Machine, parts: []tir.CondPart) -> Flow!bool needs Load {
     for c in parts {
         match c {
             .Bool(x) => {
-                .Bool(b) := (try m.eval(x)) else return !m.unsupported(x.span, "this condition");
+                .Bool(b) = (try m.eval(x)) else return !m.unsupported(x.span, "this condition");
                 if not b { return false }
             }
             .Match(pat, x) => if not try m.matches(pat, try m.eval(x)) { return false }
@@ -754,7 +754,7 @@ loop_ :: fn(m: ^Machine, x: tir.LoopExpr, e: ^Expr) -> Flow!Value needs Load {
             !f => return !f,
             _ => {}
         }
-        if st? := x.step { _ = try m.eval(st) }
+        if st? = x.step { _ = try m.eval(st) }
     }
     unit_value()
 }
@@ -772,7 +772,7 @@ matches :: fn(m: ^Machine, p: ^tir.Pat, v: Value) -> Flow!bool needs Load => mat
     }
     .Const(c) => m.equal(v, try m.eval(c), p.ty, p.span),
     .Range(lo, hi, inclusive) => {
-        .Int(bits) := v else return false;
+        .Int(bits) = v else return false;
         x := m.int_value(bits, p.ty);
         l := bigint_i128(lo) or return false;
         h := bigint_i128(hi) or return false;
@@ -780,28 +780,28 @@ matches :: fn(m: ^Machine, p: ^tir.Pat, v: Value) -> Flow!bool needs Load => mat
     }
     .Null => v is .Null,
     .Some(q) => {
-        .Some(x) := v else return false;
+        .Some(x) = v else return false;
         m.matches(q, x^)
     }
     .Ok(q) => {
-        .Ok(x) := v else return false;
+        .Ok(x) = v else return false;
         m.matches(q, x^)
     }
     .Err(q) => {
-        .Err(x) := v else return false;
+        .Err(x) = v else return false;
         m.matches(q, x^)
     }
     .Variant(variant, sub) => {
-        .Variant(index, payload) := v else return false;
+        .Variant(index, payload) = v else return false;
         if index is not variant { return false }
-        if q? := sub {
+        if q? = sub {
             y := payload or return false;
             return m.matches(q, y^)
         }
         true
     }
     .Fields(fs) => {
-        .Agg(a) := v else return false;
+        .Agg(a) = v else return false;
         for f in fs {
             if not try m.matches(f.pat, a.elems[f.index]) { return false }
         }
@@ -862,7 +862,7 @@ call :: fn(m: ^Machine, f: u32, args: []Value, env: ?^EvalFrame, span: source.Sp
     if parent is null and def.parent is not null {
         p := def.parent?;
         fr: ?^EvalFrame = m.frame;
-        while x? := fr {
+        while x? = fr {
             if x.fn_id is p { break }
             fr = x.parent
         }
@@ -907,7 +907,7 @@ perform :: fn(m: ^Machine, eref: types.EffectRef, op: u32, args: []Value, span: 
         m.top = h.base;
         m.clause_withs.push(h.with_id);
         all := args;
-        if v? := h.receiver {
+        if v? = h.receiver {
             with_receiver := list(Value);
             with_receiver.push(copy(v));
             with_receiver.extend(args);
@@ -937,7 +937,7 @@ with_ :: fn(m: ^Machine, w: tir.WithExpr, e: ^Expr) -> Flow!Value needs Load {
     for h in w.handlers {
         match h {
             .Literal(x) => {
-                .Handler(index, frame) := (try m.eval(x)) else return !m.unsupported(x.span, "this handler");
+                .Handler(index, frame) = (try m.eval(x)) else return !m.unsupported(x.span, "this handler");
                 lit := m.s.handlers[index];
                 vals.push(Installed(effect_: lit.effect_, clauses: lit.clauses, frame: frame, receiver: null, with_id: id, below: 0, base: m.top))
             }

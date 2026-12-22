@@ -35,7 +35,7 @@ lc_place :: fn(c: ^Lc, pl: lir.Place, span: source.Span, scratch: ^List(u32), re
         .Local(l) => {
             ty = c.f.locals[l].ty;
             if pl.proj.len is 0 and regs {
-                if r? := c.lc_local_reg(l) { return (where: .Reg(r), align: 8) }
+                if r? = c.lc_local_reg(l) { return (where: .Reg(r), align: 8) }
             }
             if c.info.addressed[l] {
                 // A local with memory of its own: reached through its address.
@@ -46,12 +46,12 @@ lc_place :: fn(c: ^Lc, pl: lir.Place, span: source.Span, scratch: ^List(u32), re
         }
         .Upvar(levels, l) => {
             where = .Upvar(levels, l, 0);
-            if outer? := lir.ancestor(m.s, c.f.fn_id, levels) {
+            if outer? = lir.ancestor(m.s, c.f.fn_id, levels) {
                 locals := m.s.defs[outer].locals;
                 if usize(l) < locals.len { ty = locals[l].ty }
                 // A local with memory of its own in its frame: reached through its address.
                 if us(outer) < m.infos.len {
-                    if oi? := m.infos[us(outer)] {
+                    if oi? = m.infos[us(outer)] {
                         if usize(l) < oi.addressed.len and oi.addressed[l] { where = .Mem(c.lc_base(where, span, scratch), 0) }
                     }
                 }
@@ -80,7 +80,7 @@ lc_place :: fn(c: ^Lc, pl: lir.Place, span: source.Span, scratch: ^List(u32), re
     for x in pl.proj {
         match x {
             .Field(index, off) => {
-                if t? := ty {
+                if t? = ty {
                     if m.is_packed(t) { packed = true }
                     ty = lir.field_type(m.s, t, index)
                 }
@@ -91,12 +91,12 @@ lc_place :: fn(c: ^Lc, pl: lir.Place, span: source.Span, scratch: ^List(u32), re
                 where = add_off(where, off)
             }
             .Elem(i, size) => .Step(i, size) => {
-                if t? := ty {
+                if t? = ty {
                     if x is .Elem(_) {
-                        if .Array(_, elem, _) := m.kind(t) { ty = elem } else { ty = null }
+                        if .Array(_, elem, _) = m.kind(t) { ty = elem } else { ty = null }
                     }
                 }
-                if .Word(_, bits) := i {
+                if .Word(_, bits) = i {
                     where = add_off(where, bits *% size)
                 } else {
                     ri := c.lc_index_reg(i, scratch);
@@ -132,19 +132,19 @@ lc_place :: fn(c: ^Lc, pl: lir.Place, span: source.Span, scratch: ^List(u32), re
                 pb := m.ptr_bytes;
                 c.lc_read(b, where, pb.to(u32), pb.to(u32), m.s.tys.usize_ty(), span);
                 where = .Mem(b, 0);
-                if t? := ty { ty = lir.pointee(m.s, t) }
+                if t? = ty { ty = lir.pointee(m.s, t) }
                 packed = false
             }
         }
     }
     align: u64 = 1;
     if not packed {
-        if t? := ty { align = m.align(t).max(1) }
+        if t? = ty { align = m.align(t).max(1) }
     }
     // A word at a multiple of 8 in the frame's storage is a register (`vc_place_reg`).
     if regs {
-        if .At(at) := where and at % 8 is 0 and m.word_locals {
-            if t? := ty {
+        if .At(at) = where and at % 8 is 0 and m.word_locals {
+            if t? = ty {
                 if m.size(t) is 8 { return (where: .Reg(at / 8), align: align) }
             }
         }
@@ -221,7 +221,7 @@ lc_read :: fn(c: ^Lc, r: u32, w: LcPlace, size: u32, align: u32, t: Ty, span: so
 }
 
 lc_load :: fn(c: ^Lc, r: u32, pl: lir.Place, t: Ty, span: source.Span) needs Alloc {
-    if s? := c.lc_step(pl, t) {
+    if s? = c.lc_step(pl, t) {
         c.lc_emit(.StepLd(r, s.p, s.i, s.esz, s.size, s.align, c.lc_node(t, span)));
         return
     }
@@ -244,7 +244,7 @@ lc_store :: fn(c: ^Lc, pl: lir.Place, v: lir.Value, span: source.Span) needs All
     t := lir.value_type(c.f, v);
     size := c.m.size(t).to(u32);
     if size is 0 { return }
-    if s? := c.lc_step(pl, t) {
+    if s? = c.lc_step(pl, t) {
         c.lc_emit(.StepSt(s.p, s.i, s.esz, s.size, s.align, c.lc_val(v), c.lc_node(t, span)));
         return
     }
@@ -270,9 +270,9 @@ lc_store :: fn(c: ^Lc, pl: lir.Place, v: lir.Value, span: source.Span) needs All
 /// element whose index is not checked or was proven): the registers of the pointer and
 /// the index, for one `StepLd` or `StepSt`.
 lc_step :: fn(c: ^Lc, pl: lir.Place, t: Ty) -> ?struct { p: u32, i: u32, esz: u64, size: u32, align: u32 } needs Alloc {
-    .Deref(pt) := pl.base else return null;
+    .Deref(pt) = pl.base else return null;
     if pl.proj.len is not 1 { return null }
-    .Step(si, esz) := pl.proj[0] else return null;
+    .Step(si, esz) = pl.proj[0] else return null;
     if not c.lc_in_reg(si) { return null }
     m := c.m;
     if is_packed(m, t) { return null }

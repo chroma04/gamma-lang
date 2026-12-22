@@ -47,9 +47,9 @@ attr_values :: fn(html, name: string) -> List(string) needs Alloc {
     needle := str.format(" {}=\"", name);
     values := list(string);
     rest := html;
-    while i? := str.find(rest, needle) {
+    while i? = str.find(rest, needle) {
         rest = rest[i + needle.len..];
-        if end? := rest.index_of('"') {
+        if end? = rest.index_of('"') {
             values.push(rest[0..end]);
             rest = rest[end..]
         }
@@ -100,11 +100,11 @@ pub check_site :: fn(out: string) -> List(string) needs Alloc + Fs {
             if str.contains(href[0..head_end], ":") { continue }
             path: string = href;
             frag: ?string = null;
-            if sp? := str.split_once(href, "#") {
+            if sp? = str.split_once(href, "#") {
                 path = sp.before;
                 frag = sp.after
             }
-            if q? := path.index_of('?') { path = path[0..q] }
+            if q? = path.index_of('?') { path = path[0..q] }
             target := page;
             if path.len > 0 {
                 joined := join(dir_of(page), path);

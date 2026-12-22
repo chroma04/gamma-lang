@@ -18,7 +18,7 @@ soa_of :: fn(cx: ^FnCx, e: ^Expr) -> ?sema.SoaInfo needs Load {
 /// `p^` if `b` is a pointer to a `#soa` array, else `b`.
 soa_deref :: fn(cx: ^FnCx, b: ^Expr) -> ^Expr needs Load {
     t := cx.infer.resolve(cx.s, b.ty);
-    if .Ptr(_, pointee) := cx.s.tys.kind(t) {
+    if .Ptr(_, pointee) = cx.s.tys.kind(t) {
         if cx.s.soa_info(pointee) is not null { return tir.mk(pointee, .Deref(b), b.span) }
     }
     b
@@ -37,7 +37,7 @@ soa_args :: fn(items: []const ^Expr) -> []Expr needs Alloc {
 soa_operand :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, stmts: ^List(tir.Stmt)) -> ^Expr needs Load {
     if sema.soa_repeatable(b) { return b }
     if info.len is not null {
-        if m? := cx.place_mutability(b) {
+        if m? = cx.place_mutability(b) {
             t := b.ty;
             span := b.span;
             pty := cx.s.tys.ptr(not m, t);
@@ -158,7 +158,7 @@ soa_store :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, index_ast: ^const ast.E
     writable := not info.is_const;
     if info.len is not null {
         writable = false;
-        if m? := cx.place_mutability(b) { writable = m }
+        if m? = cx.place_mutability(b) { writable = m }
     }
     if not writable {
         what := if info.len is not null => "an immutable `#soa` array" else "a `#soa []const` slice";
@@ -208,8 +208,8 @@ soa_slice :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, lo: ?^Expr, hi: ?^Expr,
         t := cx.s.soa_type(info.elem, null, is_const, span);
         args := list(Expr);
         args.push(v^);
-        if x? := lo2 { args.push(x^) }
-        if x? := hi2 { args.push(x^) }
+        if x? = lo2 { args.push(x^) }
+        if x? = hi2 { args.push(x^) }
         op := tir.SoaOp.Slice(lo: lo2 is not null, hi: hi2 is not null, inclusive: inclusive);
         return sema.soa_block(stmts.items, tir.mk(t, .SoaDeferred(op: op, args: args.items), span), span)
     }
@@ -224,13 +224,13 @@ soa_coerce :: fn(cx: ^FnCx, e: ^Expr, src: Ty, target: Ty) -> ?^Expr needs Load 
     to := cx.s.soa_info(target) or return null;
     if to.len is not null { return null }
     span := e.span;
-    if .Ptr(is_const, pointee) := tys.kind(src) {
-        if from? := cx.s.soa_info(pointee) {
+    if .Ptr(is_const, pointee) = tys.kind(src) {
+        if from? = cx.s.soa_info(pointee) {
             if from.len is not null and from.elem is to.elem and (to.is_const or not is_const) {
                 arr := tir.mk(pointee, .Deref(e), span);
                 s := cx.soa_slice(arr, from, null, null, false, span);
                 if to.is_const {
-                    if c? := cx.soa_coerce(s, s.ty, target) { return c }
+                    if c? = cx.soa_coerce(s, s.ty, target) { return c }
                 }
                 return s
             }
@@ -262,14 +262,14 @@ soa_construct :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg,
     stmts := list(tir.Stmt);
     columns := list(Expr);
     fill := false;
-    if s? := cx.spread_fill(args, info.elem) {
+    if s? = cx.spread_fill(args, info.elem) {
         fill = true;
         x := cx.bind_temp(s, &stmts);
         for k, f in enumerate(fields) {
             part := tir.mk(f.ty, .Field(tir.clone_expr(x), k.to(u32)), span);
             columns.push(tir.mk(tys.array(n, f.ty), .ArrayFill(part), span)^)
         }
-    } else if args.len is 1 and .Named(a) := args[0].kind {
+    } else if args.len is 1 and .Named(a) = args[0].kind {
         if a.name.name is "fill" {
             fill = true;
             cx.fill_spelling(a.name, &a.value);
@@ -338,7 +338,7 @@ soa_eq :: fn(cx: ^FnCx, l: ^Expr, r: ^Expr, info: sema.SoaInfo, negated: bool, s
         a := cx.s.soa_column(lv, info, k, span);
         b := cx.s.soa_column(rv, info, k, span);
         eq := tir.mk(tys.bool_ty(), .Eq(a, b, false), span);
-        if x? := all {
+        if x? = all {
             all = tir.mk(tys.bool_ty(), .Logic(true, x, eq), span)
         } else {
             all = eq
@@ -434,7 +434,7 @@ soa_copy_from :: fn(cx: ^FnCx, recv: ^Expr, info: sema.SoaInfo, args: []const as
     if info.len is not null {
         mutability = cx.place_mutability(recv);
         writable = false;
-        if m? := mutability { writable = m }
+        if m? = mutability { writable = m }
     }
     if not writable {
         what := "a `#soa []const` slice";

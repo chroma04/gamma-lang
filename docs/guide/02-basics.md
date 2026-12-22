@@ -334,7 +334,7 @@ Tightest first (the full table is §7.3 and Appendix B of the specification):
 | 8 | `is` `is not` `in` `not in` `<` `<=` `>` `>=` (never chain) |
 | 9 | `not` |
 | 10 | `and`, `or` (one kind per chain) |
-| 11 | bindings and assignment: `x := e`, `x = e`, `x += e`, `p := e else d` |
+| 11 | bindings and assignment: `x := e`, `x = e`, `x += e`, `P = e else d` |
 | 12 | `a; b` (sequence) |
 
 One lexical note: `---` is always a single token, so `a---b` is an error (write `a - -b`).

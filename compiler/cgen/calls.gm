@@ -28,7 +28,7 @@ fn_ptr_type :: fn(fg: ^FnGen, ret: Ty, params: []const Ty) -> string needs sema.
 
 /// The value `v` of type `t` as the plain C convention passes it (its mirror).
 plain_value :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
-    if m? := fg.g.ty.mirror(t) { return str.format("GM_CONV({}, {})", m, v) }
+    if m? = fg.g.ty.mirror(t) { return str.format("GM_CONV({}, {})", m, v) }
     v
 }
 
@@ -74,7 +74,7 @@ call_result :: fn(fg: ^FnGen, ret: Ty, call: string) -> string needs sema.Load {
 /// The variable a call writes its large result to (`CTypes.by_ref`): the call's
 /// destination if it has one (`FnGen.call_dest`), else a new temporary.
 result_var :: fn(fg: ^FnGen, ret: Ty) -> string needs sema.Load {
-    if d? := fg.call_dest {
+    if d? = fg.call_dest {
         fg.call_dest = null;
         return d
     }
@@ -96,7 +96,7 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string) -> Unsup!string 
     def := fg.g.prog.func(f);
     // A function with a parent captures it (a literal called directly).
     env := "NULL";
-    if p? := def.parent {
+    if p? = def.parent {
         for l in 0..64 {
             (up, fid) := fg.frame_up(l);
             if fid is p {
@@ -107,13 +107,13 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string) -> Unsup!string 
     }
     name := "";
     chosen_spec: ?u32 = null;
-    if sn? := fg.spec_next {
+    if sn? = fg.spec_next {
         fg.spec_next = null;
         chosen_spec = sn;
         name = fg.g.queue_spec(f, sn)
     }
     if name.len is 0 {
-        if s? := fg.passed_spec(f) {
+        if s? = fg.passed_spec(f) {
             chosen_spec = s;
             name = fg.g.queue_spec(f, s)
         } else {
@@ -167,7 +167,7 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string) -> Unsup!string 
 /// Calls a second-class function value: its context plus the caller's handlers for
 /// the effects in its type (§11.6).
 call_closure :: fn(fg: ^FnGen, cv: string, cty: Ty, vals: []const string, tys: []const Ty, ret: Ty) -> Unsup!string needs sema.Load {
-    .Fn(sig) := fg.g.ty.kind(cty) else @unreachable();
+    .Fn(sig) = fg.g.ty.kind(cty) else @unreachable();
     c := fg.tmp(cty, cv);
     ccx := str.format("ccx{}", fg.fresh());
     fg.linef("gm_node *{} = {}.cx;", ccx, c);
@@ -195,7 +195,7 @@ fn_ptr_type_plain :: fn(g: ^Gen, t: Ty) -> bool needs sema.Load => match g.ty.ki
 }
 
 calls_emit_plain :: fn(fg: ^FnGen, res: ?string, ret: Ty, plain_call: string) needs sema.Load {
-    if r? := res {
+    if r? = res {
         if not fg.g.ty.is_unit(ret) {
             fg.linef("{} = {};", r, plain_call);
             return
@@ -221,7 +221,7 @@ call_indirect :: fn(fg: ^FnGen, code: string, env: string, cx: string, vals: []c
         fp := fg.fn_ptr_type(ret, tys);
         args := fg.gamma_args(vals, tys);
         out := "";
-        if r? := res {
+        if r? = res {
             if fg.g.ty.by_ref(ret) { out = str.format("(void *)&{}, ", r) }
         }
         plain_call := fg.gamma_value(ret, str.format("(({})GM_PTR_UNTAG({}))({})", plain_ty, p, pargs_str));
@@ -244,7 +244,7 @@ call_indirect :: fn(fg: ^FnGen, code: string, env: string, cx: string, vals: []c
         plain_call := fg.gamma_value(ret, str.format("(({}){})({})", plain_ty, p, pargs_str));
         fg.calls_emit_plain(res, ret, plain_call)
     }
-    if r? := res {
+    if r? = res {
         if not fg.g.ty.is_unit(ret) { return r }
     }
     fg.zero(ret)
@@ -257,8 +257,8 @@ call_indirect :: fn(fg: ^FnGen, code: string, env: string, cx: string, vals: []c
 /// Performs operation `op` of `effect` with argument values `vals`.
 perform :: fn(fg: ^FnGen, span: source.Span, effect_: ^const EffectRef, op: u32, vals: []const string, tys: []const Ty, ret: Ty) -> Unsup!string needs sema.Load {
     id := fg.g.effect_id(effect_);
-    if r? := fg.direct_perform(id, effect_, op, vals, tys, ret) { return r }
-    if r? := fg.stub_perform(span, effect_, id, op, vals, tys, ret) { return r }
+    if r? = fg.direct_perform(id, effect_, op, vals, tys, ret) { return r }
+    if r? = fg.stub_perform(span, effect_, id, op, vals, tys, ret) { return r }
     n := str.format("pn{}", fg.fresh());
     cx := fg.cx;
     loc := fg.g.src_loc(span);
@@ -271,7 +271,7 @@ perform :: fn(fg: ^FnGen, span: source.Span, effect_: ^const EffectRef, op: u32,
     fp := fg.fn_ptr_type(ret, tys);
     args := fg.gamma_args(vals, tys);
     out := "";
-    if r? := res {
+    if r? = res {
         if fg.g.ty.by_ref(ret) { out = str.format("(void *)&{}, ", r) }
     }
     clause_call := str.format("(({}){}->clauses[{}])({}{}->env, {}->hctx, {}{})", fp, n, op, out, n, n, n, args);
@@ -296,7 +296,7 @@ perform :: fn(fg: ^FnGen, span: source.Span, effect_: ^const EffectRef, op: u32,
         fg.line("}")
     }
     fg.check_unwind();
-    if r? := res { return r }
+    if r? = res { return r }
     fg.zero(ret)
 }
 
@@ -323,7 +323,7 @@ out_stub :: fn(fg: ^FnGen, effect_: ^const EffectRef, id: u32, op: u32, tys: []c
     p := fg.ptr_bytes();
     name := fg.g.prog.s.tys.effect_name(effect_.eff);
     key := str.format("{}|{}|{}|{}", id, op, writer, pt);
-    if f? := fg.g.stubs.get(key) { return f }
+    if f? = fg.g.stubs.get(key) { return f }
     f := fg.g.names.keyed("gm_pf", key);
     fg.g.stubs.put(key, f);
     sig := str.format("static void {}(gm_node *cx, {} a, const char *file, uint32_t line, uint32_t col)", f, pt);
@@ -337,7 +337,7 @@ out_stub :: fn(fg: ^FnGen, effect_: ^const EffectRef, id: u32, op: u32, tys: []c
 /// handler context. It returns whether the call started an unwind.
 fn_sink_stub :: fn(fg: ^FnGen, str_ty: Ty) -> string needs sema.Load {
     key := "fnsink";
-    if f? := fg.g.stubs.get(key) { return f }
+    if f? = fg.g.stubs.get(key) { return f }
     f := fg.g.names.keyed("gm_pf", key);
     fg.g.stubs.put(key, f);
     unit_ty := fg.g.ty.unit_ty();
@@ -357,7 +357,7 @@ fn_sink_stub :: fn(fg: ^FnGen, str_ty: Ty) -> string needs sema.Load {
 /// started an unwind.
 fn_format_stub :: fn(fg: ^FnGen, sink: string) -> string needs sema.Load {
     key := "fnformat";
-    if f? := fg.g.stubs.get(key) { return f }
+    if f? = fg.g.stubs.get(key) { return f }
     f := fg.g.names.keyed("gm_pf", key);
     fg.g.stubs.put(key, f);
     head := str.format("static bool {}(void *code, void *env, gm_node *cx, const gm_type *t, const void *v, const gm_spec *s)", f);
@@ -372,7 +372,7 @@ fn_format_stub :: fn(fg: ^FnGen, sink: string) -> string needs sema.Load {
 piece_stub :: fn(fg: ^FnGen, core: string, kind: u8, str_ty: Ty) -> string needs sema.Load {
     kind_text := if kind is 's' => "s" else "f";
     key := str.format("piece|{}|{}", core, kind_text);
-    if f? := fg.g.stubs.get(key) { return f }
+    if f? = fg.g.stubs.get(key) { return f }
     f := fg.g.names.keyed("gm_pf", key);
     fg.g.stubs.put(key, f);
     pt := fg.g.ty.param_cty(str_ty);
@@ -413,13 +413,13 @@ stub_perform :: fn(fg: ^FnGen, span: source.Span, effect_: ^const EffectRef, id:
 }
 
 calls_native_set :: fn(fg: ^FnGen, res: ?string, v: string) needs sema.Load {
-    if r? := res { fg.linef("{} = {};", r, v) }
+    if r? = res { fg.linef("{} = {};", r, v) }
 }
 
 /// `terminal()` of the runtime's `Out` or `Err` handler, for standard stream `fd`: a
 /// `?TermSize` (of type `ret`) from `gm_term_size`.
 native_terminal :: fn(fg: ^FnGen, fd: u32, ret: Ty) -> string needs sema.Load {
-    .Optional(inner) := fg.g.ty.kind(ret) else @unreachable();
+    .Optional(inner) = fg.g.ty.kind(ret) else @unreachable();
     k := fg.fresh();
     fg.linef("int64_t ts{} = gm_term_size({});", k, fd);
     b := fg.blob(ret);

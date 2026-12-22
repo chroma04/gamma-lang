@@ -69,7 +69,7 @@ options :: fn(command: usize) -> []const cli.Opt => match command {
 print_help :: fn(command: ?usize) needs Out + Alloc {
     out := list(u8);
     defer out.deinit();
-    if c? := command {
+    if c? = command {
         out.write("{}\n\n", COMMANDS[c].help);
         cli.help(&out, USAGES[c], options(c))
     } else {
@@ -99,7 +99,7 @@ load :: fn(text: string) -> csv.Error!Table needs Alloc {
     defer r.deinit();
     header := try r.header();
     t := Table(header: header, rows: list([]const string));
-    while fields? := try r.next() {
+    while fields? = try r.next() {
         t.rows.push(try copy_fields(fields))
     }
     // The header's fields last only until `r.deinit()`.

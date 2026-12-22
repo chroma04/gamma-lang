@@ -114,7 +114,7 @@ authority :: fn(u: ^Url, text: string, from, to: usize) -> ParseError!() {
     for i in from..to {
         if text[i] is '@' { at = i }
     }
-    if a? := at {
+    if a? = at {
         try check(text, from, a, "");
         u.user = text[from..a];
         start = a + 1
@@ -258,13 +258,13 @@ pub query_pairs :: fn(query: string) needs Yield(struct { key: string, value: st
 /// Appends the text of `u` to `out`, as RFC 3986 section 5.3 recomposes it. An IPv6 host
 /// gets its brackets back.
 pub write :: fn(out: ^List(u8), u: Url) needs Alloc {
-    if s? := u.scheme {
+    if s? = u.scheme {
         out.extend(s);
         out.push(':')
     }
-    if h? := u.host {
+    if h? = u.host {
         out.extend("//");
-        if user? := u.user {
+        if user? = u.user {
             out.extend(user);
             out.push('@')
         }
@@ -272,14 +272,14 @@ pub write :: fn(out: ^List(u8), u: Url) needs Alloc {
         if ipv6 { out.push('[') }
         out.extend(h);
         if ipv6 { out.push(']') }
-        if p? := u.port { out.write(":{}", p) }
+        if p? = u.port { out.write(":{}", p) }
     }
     out.extend(u.path);
-    if q? := u.query {
+    if q? = u.query {
         out.push('?');
         out.extend(q)
     }
-    if f? := u.fragment {
+    if f? = u.fragment {
         out.push('#');
         out.extend(f)
     }

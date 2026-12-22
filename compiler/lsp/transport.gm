@@ -148,14 +148,14 @@ read_message :: fn(inp: ^Input) -> ReadError!?[]u8 needs Alloc + In {
                 // A stray blank line between messages.
                 continue
             }
-            if m? := problem { return !.Invalid(m) }
+            if m? = problem { return !.Invalid(m) }
             if length is null { return !.Invalid("missing Content-Length header") }
             break
         }
         seen_header = true;
-        if split? := str.split_once(text, ":") {
+        if split? = str.split_once(text, ":") {
             if str.eq_ignore_case(str.trim(split.before), "content-length") {
-                if n? := parse_length(str.trim(split.after)) {
+                if n? = parse_length(str.trim(split.after)) {
                     length = n
                 } else if problem is null {
                     problem = "bad Content-Length header"

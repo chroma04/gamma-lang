@@ -25,7 +25,7 @@ lc_block :: fn(c: ^Lc, l: u32, body: []const lir.Inst) needs Alloc {
     // handler context, which a flow to it goes back to.
     li: ?usize = null;
     held := list(u32);
-    if lp? := c.lc_tir_loop(l, false) {
+    if lp? = c.lc_tir_loop(l, false) {
         x := VmLoop(label: lp.label, brk: 0, cont: 0, defers: NO_DEFERS, dblocks: 0, cx: NO_CX, withs: 0, is_with: false);
         if c.an.defers {
             h := c.lc_alloc();
@@ -39,7 +39,7 @@ lc_block :: fn(c: ^Lc, l: u32, body: []const lir.Inst) needs Alloc {
             c.lc_emit(.CxSave(cx));
             x.cx = cx
         }
-        if r? := lp.result { c.lc_result_dst(&x, r) }
+        if r? = lp.result { c.lc_result_dst(&x, r) }
         li = c.loops.len;
         c.loops.push(x)
     }
@@ -57,8 +57,8 @@ lc_block :: fn(c: ^Lc, l: u32, body: []const lir.Inst) needs Alloc {
         c.lc_emit(.Unwind(h));
         c.lc_give(h)
     }
-    if k? := li { c.loops[k].brk = here }
-    if lp? := c.lc_tir_loop(l, true) {
+    if k? = li { c.loops[k].brk = here }
+    if lp? = c.lc_tir_loop(l, true) {
         for k in 0..c.loops.len {
             if c.loops[k].label is lp.label and not c.loops[k].is_with { c.loops[k].cont = here }
         }
@@ -108,14 +108,14 @@ lc_with :: fn(c: ^Lc, l: u32, tl: u32, install: []const lir.Inst, stack: ?Arg, b
     }
     for lp in c.f.loops {
         if lp.label is tl and lp.brk is l {
-            if r? := lp.result { c.lc_result_dst(&x, r) }
+            if r? = lp.result { c.lc_result_dst(&x, r) }
         }
     }
     li := c.loops.len;
     c.loops.push(x);
     c.open.push(LcScope(label: l, cx: cx, with_label: tl));
     c.lc_list(install);
-    if st? := stack {
+    if st? = stack {
         sub := c.lc_sub(body);
         c.lc_emit(.WithOn(new(WithOnIns(stack: st, code: sub, label: tl, span: span))))
     } else {
@@ -207,16 +207,16 @@ lc_slice_access :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, idx, len: lir.V
         .Store(x, _) => x,
         _ => return null,
     };
-    .Deref(t) := pl.base else return null;
+    .Deref(t) = pl.base else return null;
     if pl.proj.len is not 1 { return null }
-    .Step(si, esz) := pl.proj[0] else return null;
+    .Step(si, esz) = pl.proj[0] else return null;
     if si is not idx { return null }
     m := c.m;
     elem := lir.pointee(m.s, c.f.temps[t]) or return null;
     if is_packed(m, elem) { return null }
     size := m.size(elem);
     if size is 0 or size > 8 { return null }
-    if .Store(_, v) := nx.op and not c.lc_in_reg(v) { return null }
+    if .Store(_, v) = nx.op and not c.lc_in_reg(v) { return null }
     align := m.align(elem).max(1).to(u32);
     // A trap is the check's.
     n := c.lc_node(elem, insts[i].span);
@@ -252,10 +252,10 @@ lc_slice_access :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, idx, len: lir.V
 /// register of its own.
 lc_target :: fn(c: ^Lc, d: u32, next: ?^const lir.Inst) -> struct { reg: u32, skip: bool } needs Alloc {
     if c.an.uses[d] is 1 {
-        if nx? := next {
-            if .Store(pl, .Temp(t)) := nx.op and t is d and pl.proj.len is 0 {
-                if .Local(l) := pl.base {
-                    if lr? := c.lc_local_reg(l) {
+        if nx? = next {
+            if .Store(pl, .Temp(t)) = nx.op and t is d and pl.proj.len is 0 {
+                if .Local(l) = pl.base {
+                    if lr? = c.lc_local_reg(l) {
                         c.reg[d] = lr;
                         return (reg: lr, skip: true)
                     }
@@ -298,7 +298,7 @@ lc_branch_cmp :: fn(c: ^Lc, nx: ^const lir.Inst, op: tir.BinOp, how: WordCmp, a,
         .BrIf(_, negated, l) => {
             if negated {
                 c.pending.push((ins: c.lc_jump(.JCmp(op, how, a, b, 0)), label: l))
-            } else if inv? := negate_cmp(op, how) {
+            } else if inv? = negate_cmp(op, how) {
                 c.pending.push((ins: c.lc_jump(.JCmp(inv, how, a, b, 0)), label: l))
             } else {
                 r := c.lc_alloc();

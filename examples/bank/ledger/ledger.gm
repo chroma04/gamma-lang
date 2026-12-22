@@ -58,7 +58,7 @@ pub each :: fn(l: ^const Ledger) needs Yield(Account) {
 /// Adds `amount` cents to `name`, opening the account if it is new.
 pub deposit :: fn(l: ^Ledger, name: string, amount: i64) -> LedgerError!() needs Alloc {
     if amount <= 0 { return !.InvalidAmount }
-    if i? := find(l, name) {
+    if i? = find(l, name) {
         l.accounts[i].balance += amount;
         return
     }

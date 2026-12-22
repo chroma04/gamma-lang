@@ -37,7 +37,7 @@ linked :: fn() needs Out {
     a := Node(value: 1, next: &b);
     total: i32 = 0;
     p: ?^Node = &a;
-    while n? := p {
+    while n? = p {
         total += n.value;
         p = n.next
     }

@@ -28,7 +28,7 @@ add_node :: fn(p: ^Parser, n: Node) -> Error!u32 needs Alloc {
 // Consumes the next character.
 next_rune :: fn(p: ^Parser) -> ?u32 {
     if p.pos >= p.pat.len { return null }
-    if d? := unicode.decode_rune(p.pat[p.pos..]) {
+    if d? = unicode.decode_rune(p.pat[p.pos..]) {
         p.pos += d.len;
         return d.rune
     }
@@ -240,7 +240,7 @@ parse_repeat :: fn(p: ^Parser, atom: u32) -> Error!u32 needs Alloc {
                 max = if p.pat[p.pos] is '}' => null else try read_count(p)
             }
             p.pos += 1;
-            if hi? := max {
+            if hi? = max {
                 if hi < min { return !fail(start, "repetition range out of order") }
             }
         } else {

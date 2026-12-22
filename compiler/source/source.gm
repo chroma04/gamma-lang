@@ -70,7 +70,7 @@ pub add :: fn(sm: ^SourceMap, path_as_given, text: string) -> FileId needs Alloc
     // The lines are found with the vectorized `index_of`, a line or two of 32 bytes at a
     // time (a byte at a time took a sixth of loading a file).
     at: usize = 0;
-    while i? := text[at..].index_of('\n') {
+    while i? = text[at..].index_of('\n') {
         at += i + 1;
         starts.push(at.to(u32))
     }

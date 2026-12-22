@@ -39,7 +39,7 @@ tar_entry :: fn(out: ^List(u8), name, data: string, link: ?string) needs Alloc {
     put_octal(block, 136, 12, 0);
     for i in 148..156 { block[i] = ' ' }
     block[156] = if is_link => '2' else '0';
-    if target_path? := link {
+    if target_path? = link {
         for i, c in enumerate(target_path) { block[157 + i] = c }
     }
     magic :: "ustar";

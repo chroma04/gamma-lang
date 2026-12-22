@@ -15,7 +15,7 @@ build :: fn(n: u32) -> ?^Node needs Alloc {
 sum :: fn(p: ?^Node) -> u32 {
     acc: u32 = 0;
     cur := p;
-    while n? := cur {
+    while n? = cur {
         acc += n.val;
         cur = n.next
     }

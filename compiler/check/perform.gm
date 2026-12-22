@@ -43,11 +43,11 @@ perform_op :: fn(cx: ^FnCx, eff: u32, op: u32, args: []const ast.Arg, span: sour
     probe := list(Expr);
     positional: usize = 0;
     for a in args {
-        .Positional(e) := a.kind else continue;
+        .Positional(e) = a.kind else continue;
         i := positional;
         positional += 1;
         expect: ?Ty = null;
-        if one? := only {
+        if one? = only {
             if i < o.params.len { expect = cx.s.subst(o.params[i].ty, effect_map(info.params, one.args)) }
         }
         v := cx.expr(&e, expect);
@@ -70,10 +70,10 @@ perform_op :: fn(cx: ^FnCx, eff: u32, op: u32, args: []const ast.Arg, span: sour
         // An instantiation that is not available, where exactly one is: the arguments
         // are coerced to that one (`yield(buf)` with `buf: []u8` in a function performing
         // `Yield(string)`).
-        if one? := only {
+        if one? = only {
             if types.cmp_ref(&one, &eref) is not 0 { eref = one }
         }
-    } else if one? := only {
+    } else if one? = only {
         eref = one
     } else {
         what := if avail.len is 0 => "no instantiation is available here" else "several are available";
@@ -129,7 +129,7 @@ perform_bound :: fn(cx: ^FnCx, eref: types.EffectRef, op: u32, ret: Ty, bound: B
 effect_map :: fn(params: []const u32, args: []const types.GenericArg) -> []sema.Subst needs Alloc {
     out := list(sema.Subst);
     for i, p in enumerate(params) {
-        if i < args.len and .Type(t) := args[i] { out.push(sema.Subst(param: p, ty: t)) }
+        if i < args.len and .Type(t) = args[i] { out.push(sema.Subst(param: p, ty: t)) }
     }
     out.items
 }

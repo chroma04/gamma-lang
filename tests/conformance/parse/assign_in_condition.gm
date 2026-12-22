@@ -1,5 +1,12 @@
 //! stage: parse
-// `=` where a block should begin is most likely a comparison (§7.6).
+// `=` where a block should begin is most likely a comparison (§7.6), or a binding condition
+// whose pattern lacks its `?` or `!` (§8.2).
 main :: fn() {
-    if x = 1 { }                      //~ ERROR to compare values, use `is`
+    if x = 1 { };           //~ ERROR to compare values, use `is`
+    if v = f() { };         //~ ERROR to bind a present value, `v? = e`
+    if a.b = 1 { };         //~ ERROR to compare values, use `is`
+    if v := f() { };        //~ ERROR a binding condition needs a pattern that can fail
+    if (a, _) := f() { };   //~ ERROR a binding condition needs a pattern that can fail
+    if c and v? := f() { }  //~ ERROR a binding condition is written with `=`
+    while .A(n) := f() { }  //~ ERROR a binding condition is written with `=`
 }

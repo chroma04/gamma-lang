@@ -13,7 +13,7 @@ encode_check :: fn(src: string, o: base64.Options) needs Out {
     print("[{}] ", text);
     if text.len is not base64.encoded_len(src.len, o) { print("LENGTH MISMATCH ") }
     raw: [64]u8 = ---;
-    if back! := base64.decode(text, raw[..], o) {
+    if back! = base64.decode(text, raw[..], o) {
         if back is not src { print("ROUNDTRIP MISMATCH ") }
     } else {
         print("DECODE FAILED ")
@@ -59,7 +59,7 @@ main :: fn() needs Out + Alloc {
     print("{}\n", base64.encode(raw[0..2], buf[..], url_raw));
     print("{}\n", base64.encode(raw[0..1], buf[..], url_raw));
     out: [16]u8 = ---;
-    if d! := base64.decode("-_-_Pj_-", out[..], url_pad) { print("{} bytes, same as the original: {}\n", d.len, d is raw[..]) }
+    if d! = base64.decode("-_-_Pj_-", out[..], url_pad) { print("{} bytes, same as the original: {}\n", d.len, d is raw[..]) }
 
     print("-- decoding accepts\n");
     show_decode("padded", "Zm9vYg==", std_pad);
@@ -109,7 +109,7 @@ main :: fn() needs Out + Alloc {
     base64.decode_append(&list, "Zm9vYg==", std_pad) or e => print("unexpected {}\n", e);
     base64.decode_append(&list, "Zm9vYmFy", std_pad) or e => print("unexpected {}\n", e);
     print("[{}]\n", list.items);
-    if !e := base64.decode_append(&list, "Zm9v!", std_pad) {
+    if !e = base64.decode_append(&list, "Zm9v!", std_pad) {
         match e {
             .Decode(d) => print("decode error {}\n", d),
         }

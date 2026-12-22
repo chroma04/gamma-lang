@@ -111,7 +111,7 @@ main :: fn() needs Out {
     print("c+d saturates to {} (raw {})\n", show(F: 16, add_sat(F: 16, c, d), 4, b1[..]), add_sat(F: 16, c, d).raw);
     print("c+d wraps to {}\n", show(F: 16, add_wrap(F: 16, c, d), 4, b1[..]));
     print("c+d checked is null: {}\n", add_checked(F: 16, c, d) is null);
-    if s? := add_checked(F: 16, c, from_f64(16, -20.5)) {
+    if s? = add_checked(F: 16, c, from_f64(16, -20.5)) {
         print("c-20.5 checked = {}\n", show(F: 16, s, 4, b1[..]))
     }
     print("c*d checked is null: {}\n", mul_checked(F: 16, c, d) is null);

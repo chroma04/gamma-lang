@@ -495,33 +495,53 @@
               "type": "SYMBOL",
               "name": "_expression"
             }
-          },
-          {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SEQ",
-                "members": [
-                  {
-                    "type": "STRING",
-                    "value": "else"
-                  },
-                  {
-                    "type": "FIELD",
-                    "name": "fallback",
-                    "content": {
-                      "type": "SYMBOL",
-                      "name": "_expression"
-                    }
-                  }
-                ]
-              },
-              {
-                "type": "BLANK"
-              }
-            ]
           }
         ]
+      }
+    },
+    "pattern_binding": {
+      "type": "PREC_DYNAMIC",
+      "value": -1,
+      "content": {
+        "type": "PREC_RIGHT",
+        "value": 0,
+        "content": {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "pattern",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_operand"
+              }
+            },
+            {
+              "type": "STRING",
+              "value": "="
+            },
+            {
+              "type": "FIELD",
+              "name": "value",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_expression"
+              }
+            },
+            {
+              "type": "STRING",
+              "value": "else"
+            },
+            {
+              "type": "FIELD",
+              "name": "fallback",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_expression"
+              }
+            }
+          ]
+        }
       }
     },
     "block": {
@@ -644,6 +664,10 @@
         {
           "type": "SYMBOL",
           "name": "_declaration"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "pattern_binding"
         },
         {
           "type": "SYMBOL",
@@ -927,7 +951,11 @@
       "members": [
         {
           "type": "SYMBOL",
-          "name": "_expression"
+          "name": "_operand"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_block_like_expression"
         },
         {
           "type": "SYMBOL",
@@ -1048,7 +1076,7 @@
           },
           {
             "type": "STRING",
-            "value": ":="
+            "value": "="
           },
           {
             "type": "FIELD",

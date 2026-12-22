@@ -72,19 +72,19 @@ main :: fn() -> u8 needs Rand + Out + Err + Env {
     for a in cli.parse(Env.args()[1..], opts[..]) {
         good := match a {
             .Opt(o) => match o.index {
-                0 => if n! := str.parse_int(u64, o.value) {
+                0 => if n! = str.parse_int(u64, o.value) {
                     seed = n;
                     true
                 } else {
                     false
                 }
-                1 => if p! := str.parse_float(f64, o.value) and p > 0.0 and p < 1.0 {
+                1 => if p! = str.parse_float(f64, o.value) and p > 0.0 and p < 1.0 {
                     level = p;
                     true
                 } else {
                     false
                 }
-                _ => if n! := str.parse_int(u64, o.value) and n >= 1000 {
+                _ => if n! = str.parse_int(u64, o.value) and n >= 1000 {
                     points = n;
                     true
                 } else {
@@ -98,7 +98,7 @@ main :: fn() -> u8 needs Rand + Out + Err + Env {
             return 2
         }
     }
-    if s? := seed {
+    if s? = seed {
         // A seeded generator handles `Rand` inside the block: the same points every time.
         rng := random.seeded(s);
         with &rng { run(points, level) }

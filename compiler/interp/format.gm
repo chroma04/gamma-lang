@@ -88,11 +88,11 @@ fmt_adt :: fn(m: ^Machine, out: ^List(u8), t: Ty, b: []u8) -> string!() needs Al
             v := m.variant_index(t, b) or return !m.invalid_tag_text(t, tag, b);
             out.push('.');
             out.extend(variants[us(v)].name);
-            if pt? := variants[us(v)].payload {
+            if pt? = variants[us(v)].payload {
                 off := us(m.payload_offset(t));
                 pb := b[off..off + us(m.size(pt))];
                 out.push('(');
-                if .Tuple(elems, names) := m.kind(pt) {
+                if .Tuple(elems, names) = m.kind(pt) {
                     for i, et in enumerate(elems) {
                         if i > 0 { out.extend(", ") }
                         if names.len > 0 {
@@ -429,7 +429,7 @@ fmt_spec_seq :: fn(m: ^Machine, out: ^List(u8), elem: Ty, data: []u8, n: usize, 
 /// spec: fixed with a precision, exponent form, or the display form.
 fmt_float_spec :: fn(body: ^List(u8), a: f64, bits: u16, spec: ^const tir.FmtSpec) needs Alloc {
     if spec.kind is .Exp {
-        if p? := spec.precision {
+        if p? = spec.precision {
             buf := make_fill(fmtlib.sci_buf_len(p), u8(0));
             text := fmtlib.sci(a, p, buf);
             e := 0;
@@ -452,7 +452,7 @@ fmt_float_spec :: fn(body: ^List(u8), a: f64, bits: u16, spec: ^const tir.FmtSpe
         }
         return
     }
-    if p? := spec.precision {
+    if p? = spec.precision {
         buf := make_fill(fmtlib.fixed_buf_len(p), u8(0));
         body.extend(fmtlib.fixed(a, p, buf));
         free(buf);

@@ -30,8 +30,8 @@ Error :: enum {
 // Writes one field as the JSON value it looks like.
 write_field :: fn(w: ^json.Writer, field: string) -> json.WriteError!() needs Alloc {
     if field.len is 0 { return w.write_null() }
-    if n! := str.parse_int(i64, field) { return w.write_int(n) }
-    if x! := str.parse_float(f64, field) {
+    if n! = str.parse_int(i64, field) { return w.write_int(n) }
+    if x! = str.parse_float(f64, field) {
         if not x.is_nan() and not x.is_inf() { return w.write_float(x) }
     }
     w.write_string(field)
@@ -45,7 +45,7 @@ convert :: fn(text: string, out: ^List(u8), indent: usize) -> Error!() needs All
     w := json.writer(out, indent);
     try w.begin_array();
     line: usize = 2;
-    while row? := try r.next() {
+    while row? = try r.next() {
         if row.len is not names.len { return !.Ragged(line) }
         try w.begin_object();
         for i, name in enumerate(names) {

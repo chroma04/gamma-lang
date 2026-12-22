@@ -161,7 +161,7 @@ pub types :: fn() -> Types needs Alloc {
 pub kind :: fn(t: ^const Types, ty: Ty) -> TyKind => t.kinds[ty.id]
 
 pub intern :: fn(t: ^Types, k: TyKind) -> Ty needs Alloc {
-    if id? := t.by_kind.get(k) { return Ty(id: id) }
+    if id? = t.by_kind.get(k) { return Ty(id: id) }
     flags: u8 = match k {
         .Param(_) => HAS_PARAM,
         .Infer(_) => HAS_INFER,
@@ -257,7 +257,7 @@ pub for_each_component :: fn(k: ^const TyKind, f: fn(t: Ty)) {
 
 arg_types :: fn(args: []const GenericArg, f: fn(t: Ty)) {
     for a in args {
-        if .Type(t) := a { f(t) }
+        if .Type(t) = a { f(t) }
     }
 }
 
@@ -342,7 +342,7 @@ pub param :: fn(t: ^Types, id: u32) -> Ty needs Alloc => t.intern(.Param(id))
 /// (the error type where the operation traps), else a `LenExpr`.
 pub len_expr :: fn(t: ^Types, op: LenOp, lhs, rhs: Ty) -> Ty needs Alloc {
     if t.kind(lhs) is .Error or t.kind(rhs) is .Error { return t.error() }
-    if .Value(a) := t.kind(lhs) and .Value(b) := t.kind(rhs) {
+    if .Value(a) = t.kind(lhs) and .Value(b) = t.kind(rhs) {
         x := key_u64(a) or return t.error();
         y := key_u64(b) or return t.error();
         n := apply(op, x, y) or return t.error();
@@ -391,7 +391,7 @@ len_op_symbol :: fn(op: LenOp) -> string => match op {
 
 pub is_error :: fn(t: ^const Types, ty: Ty) -> bool => t.kind(ty) is .Error
 pub is_unit :: fn(t: ^const Types, ty: Ty) -> bool {
-    .Tuple(elems, _) := t.kind(ty) else return false;
+    .Tuple(elems, _) = t.kind(ty) else return false;
     elems.len is 0
 }
 pub is_integer :: fn(t: ^const Types, ty: Ty) -> bool => match t.kind(ty) {
@@ -436,11 +436,11 @@ pub cmp_ref :: fn(a, b: ^const EffectRef) -> i32 {
 
 cmp_arg :: fn(a, b: ^const GenericArg) -> i32 => match a^ {
     .Type(x) => {
-        .Type(y) := b^ else return -1;
+        .Type(y) = b^ else return -1;
         cmp_u32(x.id, y.id)
     }
     .Value(x) => {
-        .Value(y) := b^ else return 1;
+        .Value(y) = b^ else return 1;
         cmp_key(&x, &y)
     }
 }
@@ -451,17 +451,17 @@ pub cmp_key :: fn(a, b: ^const ConstKey) -> i32 {
     if ia is not ib { return cmp_u32(ia, ib) }
     match a^ {
         .Bytes(t, x) => {
-            .Bytes(u, y) := b^ else return 0;
+            .Bytes(u, y) = b^ else return 0;
             if t.id is not u.id { return cmp_u32(t.id, u.id) }
             cmp_bytes(x, y)
         }
         .Fn(i, _) => {
-            .Fn(j, _) := b^ else return 0;
+            .Fn(j, _) = b^ else return 0;
             cmp_u32(i, j)
         }
         .Null => 0,
         .Str(x) => {
-            .Str(y) := b^ else return 0;
+            .Str(y) = b^ else return 0;
             cmp_bytes(x, y)
         }
     }
@@ -497,7 +497,7 @@ pub splice :: fn(p: Ty) -> EffectRef needs Alloc {
 
 /// The value of an integer key, if it fits in `u64` (and is not negative).
 pub key_u64 :: fn(k: ConstKey) -> ?u64 {
-    .Bytes(_, b) := k else return null;
+    .Bytes(_, b) = k else return null;
     // The type is an integer type; its bytes are little-endian.
     v: u64 = 0;
     for i, c in enumerate(b) {

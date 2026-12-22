@@ -43,15 +43,15 @@ is_sha256 :: fn(s: string) -> bool {
 /// Checks the fields that name files in the package store or are passed to `git`: a damaged
 /// or hostile lockfile must not reach outside the store.
 check_package :: fn(p: ^const LockedPackage) -> string!() needs Alloc {
-    if problem? := load.name_problem(p.name, "package") { return !problem }
+    if problem? = load.name_problem(p.name, "package") { return !problem }
     url := str.strip_prefix(p.url, "url+") or p.url;
-    if problem? := load.url_problem(url) { return !str.format("package `{}`: {}", p.name, problem) }
-    if s? := p.subdir {
+    if problem? = load.url_problem(url) { return !str.format("package `{}`: {}", p.name, problem) }
+    if s? = p.subdir {
         if not load.is_subdir(s) {
             return !str.format("package `{}`: `subdir` must be a relative path inside the repository", p.name)
         }
     }
-    if a? := p.archive {
+    if a? = p.archive {
         if not is_sha256(a) {
             return !str.format("package `{}`: `archive` must be `sha256:` and 64 hexadecimal digits", p.name)
         }
@@ -74,11 +74,11 @@ is_archive :: fn(p: ^const LockedPackage) -> bool => p.archive is not null
 
 /// How the package is shown in progress messages: `v1.2.3` or a short revision.
 display_version :: fn(p: ^const LockedPackage) -> string needs Alloc {
-    if a? := p.archive {
+    if a? = p.archive {
         hash := str.strip_prefix(a, "sha256:") or a;
         return str.format("archive {}", hash[0..if hash.len < 12 => hash.len else 12])
     }
-    if v? := p.version { return str.format("v{}", v) }
+    if v? = p.version { return str.format("v{}", v) }
     str.format("{} @ {}", p.reference, p.rev[0..if p.rev.len < 12 => p.rev.len else 12])
 }
 
@@ -216,11 +216,11 @@ pub render_lock :: fn(l: ^const Lock) -> string needs Alloc {
         out.write("\n[[package]]\nname = {}\n", toml_string(p.name));
         source := if is_archive(&p) => p.url else str.format("git+{}", p.url);
         out.write("source = {}\n", toml_string(source));
-        if s? := p.subdir { out.write("subdir = {}\n", toml_string(s)) }
-        if a? := p.archive {
+        if s? = p.subdir { out.write("subdir = {}\n", toml_string(s)) }
+        if a? = p.archive {
             out.write("archive = {}\n", toml_string(a))
         } else {
-            if v? := p.version { out.write("version = {}\n", toml_string(v)) }
+            if v? = p.version { out.write("version = {}\n", toml_string(v)) }
             out.write("reference = {}\n", toml_string(p.reference));
             out.write("rev = {}\n", toml_string(p.rev))
         }
@@ -277,17 +277,17 @@ pub parse_lock :: fn(text: string) -> string!Lock needs Alloc {
     lock := Lock(packages: list(LockedPackage));
     ver := load.find(doc, "version");
     if ver is null { return !"missing `version`" }
-    .Integer(v) := ver?.value else return !"missing `version`";
+    .Integer(v) = ver?.value else return !"missing `version`";
     if v is not 1 { return !str.format("unsupported lockfile version {}", v) }
     pkgs := load.find(doc, "package") or return lock;
-    .Array(items) := pkgs.value else return !"`package` must be an array of tables";
+    .Array(items) = pkgs.value else return !"`package` must be an array of tables";
     for it in items {
         t := toml.as_table(it) or return !"`package` must be an array of tables";
         source := try package_string(t, "source");
         archive: ?string = null;
-        if a? := load.find(t, "archive") { archive = toml.as_string(a.value) }
+        if a? = load.find(t, "archive") { archive = toml.as_string(a.value) }
         url := "";
-        if u? := str.strip_prefix(source, "git+") {
+        if u? = str.strip_prefix(source, "git+") {
             url = u
         } else if source.starts_with("url+") and archive is not null {
             url = source
@@ -301,17 +301,17 @@ pub parse_lock :: fn(text: string) -> string!Lock needs Alloc {
             rev = try package_string(t, "rev")
         }
         deps := list(string);
-        if d? := load.find(t, "dependencies") {
-            .Array(ds) := d.value else return !"`dependencies` must be an array";
+        if d? = load.find(t, "dependencies") {
+            .Array(ds) = d.value else return !"`dependencies` must be an array";
             for x in ds {
                 s := toml.as_string(x) or return !"`dependencies` holds strings";
                 deps.push(s)
             }
         }
         subdir: ?string = null;
-        if s? := load.find(t, "subdir") { subdir = toml.as_string(s.value) }
+        if s? = load.find(t, "subdir") { subdir = toml.as_string(s.value) }
         version: ?string = null;
-        if s? := load.find(t, "version") { version = toml.as_string(s.value) }
+        if s? = load.find(t, "version") { version = toml.as_string(s.value) }
         name := try package_string(t, "name");
         checksum := try package_string(t, "checksum");
         package := LockedPackage(

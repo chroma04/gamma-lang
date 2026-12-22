@@ -73,7 +73,7 @@ render :: fn(v: View) -> image.Error!image.Image needs Alloc {
         y := v.cy + (py.to(f64) - v.height.to(f64) / 2.0) * scale;
         for px in 0..v.width {
             x := v.cx + (px.to(f64) - v.width.to(f64) / 2.0) * scale;
-            if mu? := escape(x, y, v.iterations) { img.set(px, py, shade(mu)) }
+            if mu? = escape(x, y, v.iterations) { img.set(px, py, shade(mu)) }
         }
     }
     img

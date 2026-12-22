@@ -152,18 +152,18 @@ d_storage :: fn(w: ^DWalk, p: ^Expr) -> ?Storage => match p.kind {
 /// inside another value.
 d_held :: fn(s: ^Sema, e: ^Expr, inside: bool, out: ^List(Held)) needs Alloc {
     match e.kind {
-        .AddrOf(p) => if l? := d_root(s, p) { out.push(Held(span: e.span, local: l, inside: inside)) }
+        .AddrOf(p) => if l? = d_root(s, p) { out.push(Held(span: e.span, local: l, inside: inside)) }
         .Slice(sl) => if s.tys.kind(sl.base.ty) is .Array(_) {
-            if l? := d_root(s, sl.base) { out.push(Held(span: e.span, local: l, inside: inside)) }
+            if l? = d_root(s, sl.base) { out.push(Held(span: e.span, local: l, inside: inside)) }
         }
         .Coerce(_, x) => d_held(s, x, inside, out),
         .MakeErr(x) => d_held(s, x, true, out),
         .Aggregate(xs) => .Array(xs) => for i in 0..xs.len { d_held(s, &xs[i], true, out) }
-        .Variant(v) => if x? := v.payload { d_held(s, x, true, out) }
-        .Block(b) => if t? := b.tail { d_held(s, t, inside, out) }
+        .Variant(v) => if x? = v.payload { d_held(s, x, true, out) }
+        .Block(b) => if t? = b.tail { d_held(s, t, inside, out) }
         .If(x) => {
             d_held(s, x.then, inside, out);
-            if el? := x.else_ { d_held(s, el, inside, out) }
+            if el? = x.else_ { d_held(s, el, inside, out) }
         }
         _ => {}
     }
@@ -192,7 +192,7 @@ d_check_store :: fn(w: ^DWalk, value: ^Expr, target: i64, why: string, certain: 
 
 d_call :: fn(w: ^DWalk, c: u32, args: []Expr) needs Alloc {
     template := c;
-    if inst? := w.s.fns[c].instance { template = inst.template }
+    if inst? = w.s.fns[c].instance { template = inst.template }
     params := list(Ty);
     for p in w.s.fns[template].params {
         if p.generic is null { params.push(p.ty) }
@@ -201,14 +201,14 @@ d_call :: fn(w: ^DWalk, c: u32, args: []Expr) needs Alloc {
     target: ?i64 = null;
     for i in 0..args.len {
         a := &args[i];
-        if .Ptr(c2, _) := w.s.tys.kind(a.ty) and not c2 {
+        if .Ptr(c2, _) = w.s.tys.kind(a.ty) and not c2 {
             t: ?i64 = OUTER;
-            if .AddrOf(p) := a.kind {
+            if .AddrOf(p) = a.kind {
                 t = null;
-                if st? := w.d_storage(p) { t = st.depth }
+                if st? = w.d_storage(p) { t = st.depth }
             }
-            if x? := t {
-                if cur? := target {
+            if x? = t {
+                if cur? = target {
                     if x < cur { target = x }
                 } else {
                     target = x
@@ -228,7 +228,7 @@ d_expr :: fn(w: ^DWalk, e: ^Expr, tail: bool) needs Alloc {
         .Block(b) => {
             w.cur += 1;
             w.d_stmts(b.stmts);
-            if t? := b.tail { w.d_expr(t, tail) }
+            if t? = b.tail { w.d_expr(t, tail) }
             w.cur -= 1;
             return
         }
@@ -242,7 +242,7 @@ d_expr :: fn(w: ^DWalk, e: ^Expr, tail: bool) needs Alloc {
             for a in arms {
                 w.cur += 1;
                 w.d_declare_pat(a.pat);
-                if g? := a.guard { w.d_expr(g, false) }
+                if g? = a.guard { w.d_expr(g, false) }
                 w.d_expr(a.body, tail);
                 w.cur -= 1
             }
@@ -253,21 +253,21 @@ d_expr :: fn(w: ^DWalk, e: ^Expr, tail: bool) needs Alloc {
             w.d_cond(x.cond);
             w.d_expr(x.then, tail);
             w.cur -= 1;
-            if el? := x.else_ { w.d_expr(el, tail) }
+            if el? = x.else_ { w.d_expr(el, tail) }
             return
         }
         .Loop(x) => {
             w.cur += 1;
             w.d_cond(x.cond);
             w.d_block(x.body);
-            if st? := x.step { w.d_expr(st, false) }
+            if st? = x.step { w.d_expr(st, false) }
             w.cur -= 1;
             return
         }
         .Else(x) => {
             w.d_expr(x.lhs, false);
             w.cur += 1;
-            if l? := x.capture { w.d_declare(l) }
+            if l? = x.capture { w.d_declare(l) }
             w.d_expr(x.rhs, tail);
             w.cur -= 1;
             return
@@ -282,7 +282,7 @@ d_expr :: fn(w: ^DWalk, e: ^Expr, tail: bool) needs Alloc {
 d_block :: fn(w: ^DWalk, b: ^tir.Block) needs Alloc {
     w.cur += 1;
     w.d_stmts(b.stmts);
-    if t? := b.tail { w.d_expr(t, false) }
+    if t? = b.tail { w.d_expr(t, false) }
     w.cur -= 1
 }
 
@@ -303,8 +303,8 @@ d_cond :: fn(w: ^DWalk, cond: []tir.CondPart) needs Alloc {
 /// (`p.cur = &x`, the work, `p.cur = saved`).
 d_stmts :: fn(w: ^DWalk, stmts: []tir.Stmt) needs Alloc {
     for i, st in enumerate(stmts) {
-        if .Assign(place, value) := st {
-            if t? := w.d_storage(place) and not t.certain and assigned_later(place, stmts[i + 1..]) {
+        if .Assign(place, value) = st {
+            if t? = w.d_storage(place) and not t.certain and assigned_later(place, stmts[i + 1..]) {
                 w.d_expr(place, false);
                 w.d_expr(value, false);
                 continue
@@ -317,7 +317,7 @@ d_stmts :: fn(w: ^DWalk, stmts: []tir.Stmt) needs Alloc {
 /// Whether one of `stmts` assigns the place `p`.
 assigned_later :: fn(p: ^Expr, stmts: []tir.Stmt) -> bool {
     for st in stmts {
-        if .Assign(place, _) := st and same_place(p, place) { return true }
+        if .Assign(place, _) = st and same_place(p, place) { return true }
     }
     false
 }
@@ -326,11 +326,11 @@ assigned_later :: fn(p: ^Expr, stmts: []tir.Stmt) -> bool {
 /// pointers.
 same_place :: fn(a, b: ^Expr) -> bool {
     match a.kind {
-        .Local(x) => if .Local(y) := b.kind { return x is y }
-        .Upvar(xl, x) => if .Upvar(yl, y) := b.kind { return xl is yl and x is y }
-        .Global(_, x) => if .Global(_, y) := b.kind { return x is y }
-        .Deref(x) => if .Deref(y) := b.kind { return same_place(x, y) }
-        .Field(x, i) => if .Field(y, j) := b.kind { return i is j and same_place(x, y) }
+        .Local(x) => if .Local(y) = b.kind { return x is y }
+        .Upvar(xl, x) => if .Upvar(yl, y) = b.kind { return xl is yl and x is y }
+        .Global(_, x) => if .Global(_, y) = b.kind { return x is y }
+        .Deref(x) => if .Deref(y) = b.kind { return same_place(x, y) }
+        .Field(x, i) => if .Field(y, j) = b.kind { return i is j and same_place(x, y) }
         _ => {}
     }
     false
@@ -346,17 +346,17 @@ d_stmt :: fn(w: ^DWalk, st: tir.Stmt) needs Alloc {
         .LetTuple(ls, x) => {
             w.d_expr(x, false);
             for l in ls {
-                if id? := l { w.d_declare(id) }
+                if id? = l { w.d_declare(id) }
             }
         }
         .Assign(place, value) => {
             w.d_expr(place, false);
             w.d_expr(value, false);
-            if t? := w.d_storage(place) { w.d_check_store(value, t.depth, "stored", t.certain) }
+            if t? = w.d_storage(place) { w.d_check_store(value, t.depth, "stored", t.certain) }
         }
         .AssignTuple(places, value) => {
             for p in places {
-                if x? := p { w.d_expr(x, false) }
+                if x? = p { w.d_expr(x, false) }
             }
             w.d_expr(value, false)
         }

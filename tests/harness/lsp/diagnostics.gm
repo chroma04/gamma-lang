@@ -114,7 +114,7 @@ syntax_errors_are_reported :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 syntax_errors_in_conditions_are_not_checked_again :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch("lsp-syntax_errors_in_conditions");
-    text := "main :: fn() {\n    if x := ) {\n        return\n    }\n}\n";
+    text := "main :: fn() {\n    if x? = ) {\n        return\n    }\n}\n";
     path := try put(t, dir, "main.gm", text);
     l := try start(t);
     defer l.stop();

@@ -245,7 +245,7 @@ next :: fn(E: effects, s: ^Scheduler(E)) -> Pick {
 sleep_in :: fn(E: effects, s: ^Scheduler(E), deadline: Instant, k: cont(bool)) {
     seq := s.seq;
     fresh := true;
-    if w? := s.woken {
+    if w? = s.woken {
         if w.0 is deadline.ns {
             seq = w.1;
             fresh = false
@@ -279,7 +279,7 @@ handler(E: effects) Sched(E) for ^Scheduler(E) needs E {
         k.cancel();
         self.live -= 1;
         if self.live is 0 {
-            if j? := self.joiner {
+            if j? = self.joiner {
                 self.joiner = null;
                 resume(j)
             }

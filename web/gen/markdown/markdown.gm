@@ -141,7 +141,7 @@ pub truncate :: fn(s: string, max: usize) -> string needs Alloc {
     }
     if count <= max { return joined }
     cut := joined[0..cut_at];
-    if sp? := str.rfind(cut, " ") { cut = cut[0..sp] }
+    if sp? = str.rfind(cut, " ") { cut = cut[0..sp] }
     end := cut.len;
     while end > 0 and is_ascii_punct(cut[end - 1]) { end -= 1 }
     str.format("{}…", cut[0..end])

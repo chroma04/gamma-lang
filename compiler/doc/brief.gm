@@ -23,7 +23,7 @@ brief_module :: fn(m: ^const Module) -> string needs Alloc {
                 out.extend(sig[0..end]);
                 sig = sig[end..]
             }
-            if doc? := d.doc {
+            if doc? = d.doc {
                 line := first_sentence(doc);
                 if line.len > 0 { out.write("/// {}\n", line) }
             }

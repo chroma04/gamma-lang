@@ -112,7 +112,7 @@ fixed_point :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     long := kit.size_marked_functions(c1);
     try t.check(long.len is 0, "functions of the compiler are marked GM_LONG_FN or GM_HUGE_FN, which Clang 19 and later compile without optimization (the interpreter's loop then runs 20 times slower): split them, or raise LONG_FN_NAMES in compiler/cgen/func.gm if Clang still compiles them quickly:{}", long);
     c2 := try self_c(t, stage2, kit.join(dir, "stage2"));
-    if d? := first_difference(c1, c2) {
+    if d? = first_difference(c1, c2) {
         return !t.fail("the C that stage 2 generates differs from stage 1's at line {}:\nstage 1: {}\nstage 2: {}", d.line, d.expected, d.actual)
     }
 }

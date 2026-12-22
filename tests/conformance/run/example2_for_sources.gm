@@ -30,7 +30,7 @@ main :: fn() needs Out + Alloc {
     defer l.deinit();
     for i in 0..5 { l.push(i.to(u32) * 3) }
     cur := l.items.cursor();
-    while x? := cur.next() { print("{} ", x) }
+    while x? = cur.next() { print("{} ", x) }
     print("\n");
     m := hm.hash_map(u32, string);
     defer m.deinit();

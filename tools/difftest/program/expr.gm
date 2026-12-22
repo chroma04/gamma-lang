@@ -159,7 +159,7 @@ assignable_vars :: fn(g: ^const Gen) -> List(usize) needs Alloc {
 arr_vars :: fn(g: ^const Gen, t: It) -> List(usize) needs Alloc {
     out := list(usize);
     for i in 0..g.vars.len {
-        if .Arr(et, _) := g.vars[i].ty {
+        if .Arr(et, _) = g.vars[i].ty {
             if et is t { out.push(i) }
         }
     }
@@ -263,7 +263,7 @@ int_leaf :: fn(g: ^Gen, t: It) -> string needs Alloc {
         }
         if c.len is 0 { return g.lit(t) }
         cand := c[g.rng.below(c.len)];
-        if s? := cand.src { return g.conv(s, t, cand.text) }
+        if s? = cand.src { return g.conv(s, t, cand.text) }
         return cand.text
     }
     g.lit(t)
@@ -273,7 +273,7 @@ int_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
     if d is 0 or g.rng.chance(12) { return g.int_leaf(t) }
     d1 := d - 1;
     if g.feat.feat_any() and g.rng.chance(10) {
-        if e? := g.extra_int(t, d1) { return e }
+        if e? = g.extra_int(t, d1) { return e }
     }
     tn := t.it_name();
     match g.rng.below(100) {
@@ -373,7 +373,7 @@ int_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
             if arrs.len is 0 { return g.int_leaf(t) }
             v := g.vars[g.rng.pick(arrs.items)];
             n: usize = 0;
-            if .Arr(_, len) := v.ty { n = len }
+            if .Arr(_, len) = v.ty { n = len }
             match g.rng.below(3) {
                 0 => format("{}.min()?", v.name),
                 1 => format("{}.max()?", v.name),
@@ -519,7 +519,7 @@ pt_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
     if (d is 0 or r < 3) and vars.len > 0 { return g.pick_name(vars) }
     d1 := d -| 1;
     if r is 3 {
-        if c? := g.call(.Pt, d1) { return c }
+        if c? = g.call(.Pt, d1) { return c }
     }
     if r is 4 and vars.len > 0 {
         v := g.pick_name(vars);
@@ -540,7 +540,7 @@ arr_expr :: fn(g: ^Gen, t: It, n: usize, d: u32) -> string needs Alloc {
     if (d is 0 or r < 3) and vars.len > 0 { return g.pick_name(vars) }
     d1 := d -| 1;
     if r is 3 {
-        if c? := g.call(ty, d1) { return c }
+        if c? = g.call(ty, d1) { return c }
     } else if r is 6 {
         e := g.int_expr(t, d1);
         return format("[{}]{}(..{})", n, t.it_name(), e)
@@ -557,7 +557,7 @@ opt_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
     if (d is 0 or r < 2) and vars.len > 0 { return g.pick_name(vars) }
     d1 := d -| 1;
     if r is 2 {
-        if c? := g.call(ty, d1) { return c }
+        if c? = g.call(ty, d1) { return c }
     } else if r is 3 or r is 4 {
         a := g.int_expr(t, d1);
         b := g.int_expr(t, d1);
@@ -590,7 +590,7 @@ res_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
     r := g.rng.below(10);
     if (d is 0 or r < 3) and vars.len > 0 { return g.pick_name(vars) }
     d1 := d -| 1;
-    if c? := g.call(ty, d1) { return c }
+    if c? = g.call(ty, d1) { return c }
     // No function returns it: build one with the helper of that type.
     e := g.int_expr(t, d1);
     k := g.int_expr(U8, d1);
@@ -677,7 +677,7 @@ tup_expr :: fn(g: ^Gen, a: It, b: It, d: u32) -> string needs Alloc {
     if (d is 0 or r < 3) and vars.len > 0 { return g.pick_name(vars) }
     d1 := d -| 1;
     if r is 3 {
-        if c? := g.call(ty, d1) { return c }
+        if c? = g.call(ty, d1) { return c }
     }
     x := g.int_expr(a, d1);
     y := g.int_expr(b, d1);
@@ -690,7 +690,7 @@ sh_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
     if (d is 0 or r < 3) and vars.len > 0 { return g.pick_name(vars) }
     d1 := d -| 1;
     if r is 3 {
-        if c? := g.call(.Sh, d1) { return c }
+        if c? = g.call(.Sh, d1) { return c }
     }
     match g.rng.below(3) {
         0 => format("Sh.Circle({})", g.int_expr(g.sh_circle, d1)),

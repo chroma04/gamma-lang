@@ -65,7 +65,7 @@ store :: fn(t: ^Interner, s: string) -> string needs Alloc {
 
 /// The id of `s`, adding it if it is new.
 pub intern :: fn(t: ^Interner, s: string) -> Id needs Alloc {
-    if i? := t.ids.get(s) { return Id(index: i) }
+    if i? = t.ids.get(s) { return Id(index: i) }
     kept := t.store(s);
     i := t.strings.len.to(u32);
     t.strings.push(kept);

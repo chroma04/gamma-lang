@@ -122,7 +122,7 @@ run :: fn(p: ^Prepared, text: string) -> u8 needs Alloc + Clock + Env + Err + Fs
     p.l.overlays.push(load.Overlay(path: PROGRAM, text: text));
     status: u8 = 0;
     if p.ok {
-        if m? := p.l.load_root(PROGRAM) {
+        if m? = p.l.load_root(PROGRAM) {
             p.s.resolve_declarations();
             check.check_program(p.s, m, false);
             errors := p.diags.has_errors();

@@ -137,7 +137,7 @@ main :: fn() needs Alloc + Out {
     x := make(f64, n);
     defer free(x);
     iters := cg(&m, b, x, 1e-10, 200);
-    if k? := iters {
+    if k? = iters {
         print("cg converged in {} iterations\n", k)
     } else {
         print("cg did not converge\n")

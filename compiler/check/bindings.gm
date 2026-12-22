@@ -4,22 +4,22 @@ binding :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
     if b.names.len is not 1 { return cx.destructure(b) }
     name := b.names[0];
     if b.kind is .Const and b.ty is null {
-        if .Fn(lit) := b.init.kind { return cx.nested_fn_binding(name, lit, b.span) }
+        if .Fn(lit) = b.init.kind { return cx.nested_fn_binding(name, lit, b.span) }
         if nominal_lit(b.init) {
             return cx.local_adt_binding(name, b)
         }
-        if t? := cx.local_type_init(b.init) {
+        if t? = cx.local_type_init(b.init) {
             cx.declare(name.name, .Type(t), name.span);
             cx.s.push_type_alias(name.name, t);
             return .Expr(unit(cx.s, b.span))
         }
     }
     annot: ?Ty = null;
-    if t? := b.ty { annot = cx.resolve_ty(t) }
+    if t? = b.ty { annot = cx.resolve_ty(t) }
     // An immutable binding of an untyped constant expression is an untyped constant (§6.2).
     if b.kind is .Const and annot is null {
-        if r? := cx.try_untyped(b.init) {
-            if .Ok(v) := r { cx.declare(name.name, .Untyped(v), name.span) }
+        if r? = cx.try_untyped(b.init) {
+            if .Ok(v) = r { cx.declare(name.name, .Untyped(v), name.span) }
             return .Expr(unit(cx.s, b.span))
         }
     }
@@ -27,23 +27,23 @@ binding :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
     errors_before := cx.s.l.diags.list.len;
     init := if b.init.kind is .Uninit {
         if not mutable { cx.error(b.init.span, "an immutable binding cannot be `---`: it could never be given a value (§4.4)") }
-        if t? := annot {
+        if t? = annot {
             if not cx.is_plain_data(t) { cx.error(b.init.span, uninit_message(cx.s, t)) }
             tir.mk(t, .Uninit, b.init.span)
         } else {
             if mutable { cx.error(b.init.span, "`---` needs a type annotation") }
             error_expr(cx.s, b.init.span)
         }
-    } else if lit? := handler_lit(b.init) and b.kind is .Const and annot is null and not cx.in_defer {
+    } else if lit? = handler_lit(b.init) and b.kind is .Const and annot is null and not cx.in_defer {
         cx.pending_handler_literal(lit, b.init.span)
     } else {
         ex := cx.expr(b.init, annot);
-        if t? := annot => cx.coerce(ex, t) else ex
+        if t? = annot => cx.coerce(ex, t) else ex
     };
     // An immutable local whose initializer is a constant expression is evaluated at
     // compile time when that succeeds within the step budget (§17.2).
     if b.kind is .Const and errors_before is cx.s.l.diags.list.len and b.init.kind is not .Uninit and closed_const(cx.s, init) and not cx.unsettled(init) {
-        if id? := local_const(cx.s, cx.module, b.init, annot, name.name, name.span) {
+        if id? = local_const(cx.s, cx.module, b.init, annot, name.name, name.span) {
             cx.declare(name.name, .Const(ty: cx.s.consts[id].ty, name: name.name, span: name.span), name.span);
             return .Expr(unit(cx.s, b.span))
         }
@@ -65,18 +65,18 @@ binding :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
 destructure :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
     tys := &cx.s.tys;
     annot: ?Ty = null;
-    if t? := b.ty { annot = cx.resolve_ty(t) }
+    if t? = b.ty { annot = cx.resolve_ty(t) }
     init: ^Expr = error_expr(cx.s, b.init.span);
     if b.init.kind is .Uninit {
         if b.kind is not .Var { cx.error(b.init.span, "an immutable binding cannot be `---`: it could never be given a value (§4.4)") }
-        if t? := annot and cx.is_plain_data(t) {
+        if t? = annot and cx.is_plain_data(t) {
             init = tir.mk(t, .Uninit, b.init.span)
         } else if b.kind is .Var {
             cx.error(b.init.span, "`---` needs a plain-data tuple type annotation")
         }
     } else {
         ex := cx.expr(b.init, annot);
-        init = if t? := annot => cx.coerce(ex, t) else ex
+        init = if t? = annot => cx.coerce(ex, t) else ex
     }
     t := cx.infer.resolve(cx.s, init.ty);
     elems := list(Ty);
@@ -172,13 +172,13 @@ local_type_init :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
             null
         }
         .Ident(id) => {
-            if b? := cx.lookup_local(id.name) {
-                if .Type(t) := b { return t }
+            if b? = cx.lookup_local(id.name) {
+                if .Type(t) = b { return t }
                 return null
             }
-            if t? := cx.s.type_param(id.name) { return t }
-            if d? := cx.s.lookup_module_name(cx.module, id.name) {
-                if .Type(t) := cx.s.resolve_decl(d) { return t }
+            if t? = cx.s.type_param(id.name) { return t }
+            if d? = cx.s.lookup_module_name(cx.module, id.name) {
+                if .Type(t) = cx.s.resolve_decl(d) { return t }
                 return null
             }
             cx.s.builtin_type(id.name)
@@ -187,7 +187,7 @@ local_type_init :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
             m := cx.s.module_named(cx.module, base) or return null;
             d := cx.s.l.lookup(m, name.name) or return null;
             if not cx.s.decl_visible(d, cx.module) { return null }
-            if .Type(t) := cx.s.resolve_decl(d) { return t }
+            if .Type(t) = cx.s.resolve_decl(d) { return t }
             null
         }
         _ => null,
@@ -228,11 +228,11 @@ unsettled :: fn(cx: ^FnCx, e: ^Expr) -> bool needs Load {
     tir.visit(e, fn(x: ^Expr) {
         f: ?u32 = null;
         match x.kind {
-            .Call(callee, _) => if .Fn(g) := callee { f = g }
+            .Call(callee, _) => if .Fn(g) = callee { f = g }
             .FnRef(g) => { f = g }
             _ => {}
         }
-        if g? := f {
+        if g? = f {
             sig := &cx.s.fns[g];
             if cx.s.tys.has_infer(sig.ret) { found = true }
         }
@@ -249,13 +249,13 @@ closed_const :: fn(s: ^Sema, e: ^Expr) -> bool needs Alloc {
     defer held.deinit();
     tir.visit(e, fn(x: ^Expr) {
         if not is_held_temp(x) { return }
-        .Block(b) := x.kind else return;
-        .Assign(lhs, _) := b.stmts[0] else return;
-        if .Local(id) := lhs.kind { held.push(id) }
+        .Block(b) = x.kind else return;
+        .Assign(lhs, _) = b.stmts[0] else return;
+        if .Local(id) = lhs.kind { held.push(id) }
     });
     ok := true;
     tir.visit(e, fn(x: ^Expr) {
-        if .Local(id) := x.kind and id in held { return }
+        if .Local(id) = x.kind and id in held { return }
         if s.tys.has_param(x.ty) or x.kind in (.Local(_), .Upvar(_), .ValueParam(_), .SizeOf(_), .OffsetOf(_), .IntLimit(_), .TypeName(_), .TypeIs(_), .Closure(_), .HandlerRef(_)) { ok = false }
         if not generic { return }
         // A call in a generic body may depend on the parameters through the callee: an

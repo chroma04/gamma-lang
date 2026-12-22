@@ -236,10 +236,10 @@ dynamic_codes :: fn(z: ^Inflater, lit: ^Huffman, dist: ^Huffman) -> Error!() {
     if lengths[256] is 0 { return !.Malformed(at) }
     // An incomplete code is allowed only when it has at most one code, of one bit (as
     // zlib allows).
-    if p? := build(lit, lengths[0..nlen]) {
+    if p? = build(lit, lengths[0..nlen]) {
         if p is .Oversubscribed or nlen is not usize(lit.count[0] + lit.count[1]) { return !.Malformed(at) }
     }
-    if p? := build(dist, lengths[nlen..nlen + ndist]) {
+    if p? = build(dist, lengths[nlen..nlen + ndist]) {
         if p is .Oversubscribed or ndist is not usize(dist.count[0] + dist.count[1]) { return !.Malformed(at) }
     }
 }

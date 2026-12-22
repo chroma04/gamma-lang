@@ -41,7 +41,7 @@ SLOW :: Cfg(m: .Slow, k: [2]f64(-0.0, 1.5), t: (-3, true))
 main :: fn() needs Out {
     a := clamp(0.0, 1.0, 0.5);
     print("{} {}\n", a, clamp(0.0, 1.0, 1.5));
-    if c? := a { print("{}\n", width(c)) }
+    if c? = a { print("{}\n", width(c)) }
     // Equal arguments, however written, give one type.
     b: ?Clamped(0.0, 0.5 + 0.5) = a;
     print("{} {}\n", b is a, AT_COMPILE);

@@ -21,7 +21,7 @@ pool_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
         p.failures += 1;
         return null
     }
-    if blk? := p.free_head {
+    if blk? = p.free_head {
         p.free_head = blk.cast(^?[^]u8)^;
         p.live += 1;
         return blk
@@ -68,7 +68,7 @@ build :: fn(n: i32) -> ?^Node needs Alloc {
 
 free_list :: fn(h: ?^Node) needs Alloc {
     cur := h;
-    while n? := cur {
+    while n? = cur {
         cur = n.next;
         destroy(n)
     }
@@ -77,7 +77,7 @@ free_list :: fn(h: ?^Node) needs Alloc {
 sum_list :: fn(h: ?^Node) -> i32 {
     t: i32 = 0;
     cur := h;
-    while n? := cur {
+    while n? = cur {
         t += n.value;
         cur = n.next
     }

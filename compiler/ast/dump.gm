@@ -96,7 +96,7 @@ render :: fn(sx: ^const Sx, indent: isize, out: ^List(u8)) needs Alloc {
         flat(sx, out);
         return
     }
-    .List(items, brk) := sx^ else return;
+    .List(items, brk) = sx^ else return;
     // The head and the children after it that fit stay on the first line; once a child
     // does not fit, the rest go on their own lines.
     out.push('(');
@@ -176,7 +176,7 @@ assign_op_name :: fn(op: AssignOp) -> string needs Alloc => match op {
 dump_attr :: fn(a: ^const Attribute) -> Sx needs Alloc {
     v := list(Sx);
     v.push(ident_sx(a.name));
-    if args? := a.args {
+    if args? = a.args {
         xs := list(Sx);
         for e in args { xs.push(dump_expr(&e)) }
         v.push(node("args", xs))
@@ -199,8 +199,8 @@ visibility :: fn(vis: Visibility) -> ?string => match vis {
 
 dump_item :: fn(item: ^const Item) -> Sx needs Alloc {
     v := list(Sx);
-    if vis? := visibility(item.vis) { v.push(.Atom(vis)) }
-    if doc? := item.doc { v.push(node1("doc", atom_of_bytes(doc))) }
+    if vis? = visibility(item.vis) { v.push(.Atom(vis)) }
+    if doc? = item.doc { v.push(node1("doc", atom_of_bytes(doc))) }
     push_attrs(&v, item.attrs);
     v.push(match item.kind {
         .Binding(b) => dump_binding(&b),
@@ -222,16 +222,16 @@ dump_when_items :: fn(w: ^const WhenItems) -> Sx needs Alloc {
     v := list(Sx);
     v.push(dump_expr(w.cond));
     v.push(dump_items("then", w.then));
-    if e? := w.else_ { v.push(dump_items("else", e)) }
+    if e? = w.else_ { v.push(dump_items("else", e)) }
     bnode("when-items", v)
 }
 
 dump_handler_decl :: fn(h: ^const HandlerDecl) -> Sx needs Alloc {
     v := list(Sx);
-    if p? := h.params { v.push(dump_params(p)) }
+    if p? = h.params { v.push(dump_params(p)) }
     v.push(dump_expr(h.effect_));
     v.push(node1("for", dump_expr(h.for_ty)));
-    if e? := h.effects { v.push(dump_effects(e)) }
+    if e? = h.effects { v.push(dump_effects(e)) }
     for c in h.clauses { v.push(dump_clause(&c)) }
     bnode("handler-decl", v)
 }
@@ -264,7 +264,7 @@ dump_binding :: fn(b: ^const Binding) -> Sx needs Alloc {
         for n in b.names { ns.push(ident_sx(n)) }
         v.push(node("names", ns))
     }
-    if t? := b.ty { v.push(node1("ty", dump_expr(t))) }
+    if t? = b.ty { v.push(node1("ty", dump_expr(t))) }
     v.push(dump_expr(b.init));
     node("binding", v)
 }
@@ -297,7 +297,7 @@ dump_stmt :: fn(s: ^const Stmt) -> Sx needs Alloc => match s.kind {
     .When(w) => dump_when_stmt(w),
     .While(w) => {
         v := list(Sx);
-        if l? := w.label { v.push(node1("label", ident_sx(l))) }
+        if l? = w.label { v.push(node1("label", ident_sx(l))) }
         v.push(dump_cond(&w.cond));
         v.push(dump_block(&w.body));
         node("while", v)
@@ -342,7 +342,7 @@ dump_expr :: fn(e: ^const Expr) -> Sx needs Alloc {
     match e.kind {
         .Int(l) => {
             v.push(.Atom(l.value.to_decimal()));
-            if s? := l.suffix {
+            if s? = l.suffix {
                 v.push(.Atom(match s {
                     .U(n) => str.format("u{}", n),
                     .I(n) => str.format("i{}", n),
@@ -356,7 +356,7 @@ dump_expr :: fn(e: ^const Expr) -> Sx needs Alloc {
             text := list(u8);
             l.value.write(&text);
             v.push(.Atom(text.items));
-            if s? := l.suffix { v.push(.Atom(float_suffix(s))) }
+            if s? = l.suffix { v.push(.Atom(float_suffix(s))) }
             node("float", v)
         }
         .Str(s) => str_lit(s),
@@ -381,7 +381,7 @@ dump_expr :: fn(e: ^const Expr) -> Sx needs Alloc {
         }
         .Else(x) => {
             v.push(dump_expr(x.lhs));
-            if c? := x.capture { v.push(node1("capture", ident_sx(c))) }
+            if c? = x.capture { v.push(node1("capture", ident_sx(c))) }
             v.push(dump_expr(x.rhs));
             node("else", v)
         }
@@ -397,8 +397,8 @@ dump_expr :: fn(e: ^const Expr) -> Sx needs Alloc {
         .Index(base, index) => node2("index", dump_expr(base), dump_expr(index)),
         .Slice(x) => {
             v.push(dump_expr(x.base));
-            if lo? := x.lo { v.push(node1("lo", dump_expr(lo))) }
-            if hi? := x.hi { v.push(node1("hi", dump_expr(hi))) }
+            if lo? = x.lo { v.push(node1("lo", dump_expr(lo))) }
+            if hi? = x.hi { v.push(node1("hi", dump_expr(hi))) }
             if x.inclusive { v.push(.Atom("inclusive")) }
             node("slice", v)
         }
@@ -410,7 +410,7 @@ dump_expr :: fn(e: ^const Expr) -> Sx needs Alloc {
         .ManyPtrType(is_const, inner) => const_type("many-ptr-type", is_const, inner),
         .ArrayType(a) => {
             length: Sx = .Atom("_");
-            if l? := a.len { length = dump_expr(l) }
+            if l? = a.len { length = dump_expr(l) }
             node2("array-type", length, dump_expr(a.elem))
         }
         .ErrorUnionType(err, ok) => node2("error-union-type", dump_expr(err), dump_expr(ok)),
@@ -443,10 +443,10 @@ dump_expr :: fn(e: ^const Expr) -> Sx needs Alloc {
             bnode("match", v)
         }
         .With(w) => {
-            if l? := w.label { v.push(node1("label", ident_sx(l))) }
+            if l? = w.label { v.push(node1("label", ident_sx(l))) }
             hs := list(Sx);
             for i, h in enumerate(w.handlers) {
-                if i < w.installs.len and set? := w.installs[i] {
+                if i < w.installs.len and set? = w.installs[i] {
                     es := list(Sx);
                     for x in set { es.push(dump_expr(&x)) }
                     hs.push(node("installs", es))
@@ -454,12 +454,12 @@ dump_expr :: fn(e: ^const Expr) -> Sx needs Alloc {
                 hs.push(dump_expr(&h))
             }
             v.push(node("handlers", hs));
-            if x? := w.on { v.push(node1("on", dump_expr(x))) }
+            if x? = w.on { v.push(node1("on", dump_expr(x))) }
             v.push(dump_block(&w.body));
             node("with", v)
         }
         .For(f) => {
-            if l? := f.label { v.push(node1("label", ident_sx(l))) }
+            if l? = f.label { v.push(node1("label", ident_sx(l))) }
             ps := list(Sx);
             for p in f.pats { ps.push(dump_pattern(&p)) }
             v.push(node("pats", ps));
@@ -471,20 +471,20 @@ dump_expr :: fn(e: ^const Expr) -> Sx needs Alloc {
         .Return(null) => node("return", v),
         .Return(x?) => node1("return", dump_expr(x)),
         .Break(b) => {
-            if l? := b.label { v.push(node1("label", ident_sx(l))) }
-            if x? := b.value { v.push(dump_expr(x)) }
+            if l? = b.label { v.push(node1("label", ident_sx(l))) }
+            if x? = b.value { v.push(dump_expr(x)) }
             node("break", v)
         }
         .Continue(null) => node("continue", v),
         .Continue(l?) => node1("continue", node1("label", ident_sx(l))),
         .Resume(r) => {
             v.push(dump_expr(r.cont));
-            if x? := r.value { v.push(dump_expr(x)) }
+            if x? = r.value { v.push(dump_expr(x)) }
             node("resume", v)
         }
         .Intrinsic(i) => {
             v.push(ident_sx(i.name));
-            if xs? := i.args {
+            if xs? = i.args {
                 items := list(Sx);
                 for a in xs { items.push(dump_arg(&a)) }
                 v.push(node("args", items))
@@ -503,7 +503,7 @@ const_type :: fn(head: string, is_const: bool, inner: ^const Expr) -> Sx needs A
 }
 
 dump_tuple_elem :: fn(t: ^const TupleElem) -> Sx needs Alloc {
-    if n? := t.name { return node2("named", ident_sx(n), dump_expr(&t.value)) }
+    if n? = t.name { return node2("named", ident_sx(n), dump_expr(&t.value)) }
     if t.spread { return node1("spread", dump_expr(&t.value)) }
     dump_expr(&t.value)
 }
@@ -535,7 +535,7 @@ dump_arm :: fn(a: ^const Arm) -> Sx needs Alloc {
     for p in a.pats { pats.push(dump_pattern(&p)) }
     v := list(Sx);
     v.push(node("pats", pats));
-    if g? := a.guard { v.push(node1("guard", dump_expr(g))) }
+    if g? = a.guard { v.push(node1("guard", dump_expr(g))) }
     v.push(dump_expr(a.body));
     node("arm", v)
 }
@@ -549,8 +549,8 @@ dump_param :: fn(p: ^const Param) -> Sx needs Alloc {
     v.push(node("names", ns));
     if p.comptime { v.push(.Atom("comptime")) }
     if p.rest { v.push(.Atom("rest")) }
-    if t? := p.ty { v.push(node1("ty", dump_expr(t))) }
-    if d? := p.default { v.push(node1("default", dump_expr(d))) }
+    if t? = p.ty { v.push(node1("ty", dump_expr(t))) }
+    if d? = p.default { v.push(node1("default", dump_expr(d))) }
     node("param", v)
 }
 
@@ -564,8 +564,8 @@ dump_fn_sig :: fn(head: string, sig: ^const FnSig, tail: List(Sx)) -> Sx needs A
     v := list(Sx);
     v.push(dump_params(sig.params));
     if sig.variadic { v.push(.Atom("variadic")) }
-    if r? := sig.ret { v.push(node1("ret", dump_expr(r))) }
-    if e? := sig.effects { v.push(dump_effects(e)) }
+    if r? = sig.ret { v.push(node1("ret", dump_expr(r))) }
+    if e? = sig.effects { v.push(dump_effects(e)) }
     v.extend(tail.items);
     node(head, v)
 }
@@ -579,7 +579,7 @@ dump_constraints :: fn(cs: []const Constraint) -> ?Sx needs Alloc {
 
 dump_fn_lit :: fn(f: ^const FnLit) -> Sx needs Alloc {
     tail := list(Sx);
-    if w? := dump_constraints(f.where_) { tail.push(w) }
+    if w? = dump_constraints(f.where_) { tail.push(w) }
     tail.push(match f.body {
         .Block(b) => dump_block(&b),
         .Expr(e) => node1("=>", dump_expr(e)),
@@ -589,8 +589,8 @@ dump_fn_lit :: fn(f: ^const FnLit) -> Sx needs Alloc {
 
 dump_struct_lit :: fn(s: ^const StructLit) -> Sx needs Alloc {
     v := list(Sx);
-    if p? := s.params { v.push(dump_params(p)) }
-    if w? := dump_constraints(s.where_) { v.push(w) }
+    if p? = s.params { v.push(dump_params(p)) }
+    if w? = dump_constraints(s.where_) { v.push(w) }
     for m in s.members { v.push(dump_struct_member(&m)) }
     bnode("struct", v)
 }
@@ -600,13 +600,13 @@ dump_struct_member :: fn(m: ^const StructMember) -> Sx needs Alloc {
     match m^ {
         .Field(f) => {
             push_attrs(&v, f.attrs);
-            if vis? := visibility(f.vis) { v.push(.Atom(vis)) }
+            if vis? = visibility(f.vis) { v.push(.Atom(vis)) }
             if f.is_using { v.push(.Atom("using")) }
             ns := list(Sx);
             for n in f.names { ns.push(ident_sx(n)) }
             v.push(node("names", ns));
             v.push(dump_expr(f.ty));
-            if d? := f.default { v.push(node1("default", dump_expr(d))) }
+            if d? = f.default { v.push(node1("default", dump_expr(d))) }
             node("field", v)
         }
         .When(w) => {
@@ -614,7 +614,7 @@ dump_struct_member :: fn(m: ^const StructMember) -> Sx needs Alloc {
             th := list(Sx);
             for x in w.then { th.push(dump_struct_member(&x)) }
             v.push(bnode("then", th));
-            if members? := w.else_ {
+            if members? = w.else_ {
                 el := list(Sx);
                 for x in members { el.push(dump_struct_member(&x)) }
                 v.push(bnode("else", el))
@@ -626,9 +626,9 @@ dump_struct_member :: fn(m: ^const StructMember) -> Sx needs Alloc {
 
 dump_union_lit :: fn(u: ^const UnionLit) -> Sx needs Alloc {
     v := list(Sx);
-    if t? := u.tag_type { v.push(node1("tag", dump_expr(t))) }
-    if p? := u.params { v.push(dump_params(p)) }
-    if w? := dump_constraints(u.where_) { v.push(w) }
+    if t? = u.tag_type { v.push(node1("tag", dump_expr(t))) }
+    if p? = u.params { v.push(dump_params(p)) }
+    if w? = dump_constraints(u.where_) { v.push(w) }
     for m in u.members { v.push(dump_union_member(&m)) }
     bnode("union", v)
 }
@@ -638,8 +638,8 @@ dump_union_member :: fn(m: ^const UnionMember) -> Sx needs Alloc {
     match m^ {
         .Variant(var) => {
             v.push(ident_sx(var.name));
-            if p? := var.payload { v.push(node1("payload", dump_expr(p))) }
-            if x? := var.value { v.push(node1("value", dump_expr(x))) }
+            if p? = var.payload { v.push(node1("payload", dump_expr(p))) }
+            if x? = var.value { v.push(node1("value", dump_expr(x))) }
             node("variant", v)
         }
         .Spread(sp) => node1("spread", dump_expr(sp.ty)),
@@ -648,7 +648,7 @@ dump_union_member :: fn(m: ^const UnionMember) -> Sx needs Alloc {
             th := list(Sx);
             for x in w.then { th.push(dump_union_member(&x)) }
             v.push(bnode("then", th));
-            if members? := w.else_ {
+            if members? = w.else_ {
                 el := list(Sx);
                 for x in members { el.push(dump_union_member(&x)) }
                 v.push(bnode("else", el))
@@ -660,7 +660,7 @@ dump_union_member :: fn(m: ^const UnionMember) -> Sx needs Alloc {
 
 dump_effect_lit :: fn(e: ^const EffectLit) -> Sx needs Alloc {
     v := list(Sx);
-    if p? := e.params { v.push(dump_params(p)) }
+    if p? = e.params { v.push(dump_params(p)) }
     for op in e.ops {
         kind := match op.kind {
             .Fn => "fn",
@@ -671,8 +671,8 @@ dump_effect_lit :: fn(e: ^const EffectLit) -> Sx needs Alloc {
         ov.push(ident_sx(op.name));
         ov.push(.Atom(kind));
         ov.push(dump_params(op.params));
-        if r? := op.ret { ov.push(node1("ret", dump_expr(r))) }
-        if d? := op.default { ov.push(node1("default", dump_expr(d))) }
+        if r? = op.ret { ov.push(node1("ret", dump_expr(r))) }
+        if d? = op.default { ov.push(node1("default", dump_expr(d))) }
         v.push(node("op", ov))
     }
     bnode("effect", v)
@@ -715,7 +715,7 @@ dump_pattern :: fn(p: ^const Pattern) -> Sx needs Alloc {
         .Success(inner) => node1("success", dump_pattern(inner)),
         .Path(pp) => {
             v.push(dump_expr(pp.path));
-            if xs? := pp.args {
+            if xs? = pp.args {
                 items := list(Sx);
                 for a in xs { items.push(dump_pat_arg(&a)) }
                 v.push(node("args", items))
@@ -730,6 +730,6 @@ dump_pattern :: fn(p: ^const Pattern) -> Sx needs Alloc {
 }
 
 dump_pat_arg :: fn(a: ^const PatArg) -> Sx needs Alloc {
-    if n? := a.name { return node2("named", ident_sx(n), dump_pattern(&a.pat)) }
+    if n? = a.name { return node2("named", ident_sx(n), dump_pattern(&a.pat)) }
     dump_pattern(&a.pat)
 }

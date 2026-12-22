@@ -283,7 +283,7 @@ str :: import "std/str"
 main :: fn() needs Out + Alloc {
     s := "  key = value  ";
     print("[{}]\n", str.trim(s));
-    if kv? := str.split_once(str.trim(s), "=") {
+    if kv? = str.split_once(str.trim(s), "=") {
         print("[{}] [{}]\n", str.trim(kv.before), str.trim(kv.after))
     }
     print("{} {} {}\n", str.find("hello", "ll"), str.contains("hello", "z"), str.count("banana", "an"));
@@ -349,7 +349,7 @@ main :: fn() needs Out {
     n: usize = 0;
     for g in text.graphemes(s) { n += 1 }
     print("{} bytes, {} scalar values, {} characters as a reader sees them\n", s.len, count(runes(s)), n);
-    if r? := text.decode_rune("€5") { print("U+{:X} takes {} bytes\n", r.rune, r.len) }
+    if r? = text.decode_rune("€5") { print("U+{:X} takes {} bytes\n", r.rune, r.len) }
     buf: [4]u8 = ---;
     print("{}\n", text.encode_rune(0x1F600, buf[..]))
 }
@@ -380,7 +380,7 @@ main :: fn() -> regex.Error!() needs Alloc + Out {
     re.replace_all(text, "${user} (at ${host})", &out);
     print("{}\n", out.items);
 
-    if !e := regex.compile("[0-9") { print("{}\n", e) }
+    if !e = regex.compile("[0-9") { print("{}\n", e) }
 }
 ```
 
@@ -425,7 +425,7 @@ main :: fn() -> IoError!() needs Out + Fs + Rand + Alloc {
         print("entry {} ({})\n", e.name, path.extension(e.name))
     }
 
-    if !e := fs.read_all("/tmp/gamma-tour-16/missing") { print("error: {}\n", e) }
+    if !e = fs.read_all("/tmp/gamma-tour-16/missing") { print("error: {}\n", e) }
 
     try Fs.remove(file);
     try Fs.remove_dir(dir)
@@ -465,7 +465,7 @@ io :: import "std/io"
 
 shout_lines :: fn() -> IoError!() needs In + Out {
     r := io.reader();
-    while line? := try r.next_line() {
+    while line? = try r.next_line() {
         print("{}!\n", line)
     }
 }
@@ -688,7 +688,7 @@ main :: fn() -> IoError!() needs Out + Sys + Alloc {
     j.results.close();
 
     total: u64 = 0;
-    while v? := j.results.recv() { total += v }
+    while v? = j.results.recv() { total += v }
     print("total {}\n", total);
 
     // A mutex-protected counter, with joined threads.
@@ -734,7 +734,7 @@ produce :: fn(c: ^chan.Channel(u32)) needs fiber.Sched(Out) {
 }
 
 consume :: fn(c: ^chan.Channel(u32)) needs fiber.Sched(Out) + Out {
-    while x? := c.recv() { print("{} ", x) }
+    while x? = c.recv() { print("{} ", x) }
     print("\n")
 }
 ```
@@ -771,7 +771,7 @@ main :: fn() needs Out + Alloc {
     h.push(Job(name: "compile", cost: 30));
     h.push(Job(name: "lint", cost: 5));
     h.push(Job(name: "test", cost: 20));
-    while j? := h.pop() { print("{} ", j.name) }
+    while j? = h.pop() { print("{} ", j.name) }
     print("\n");
 
     // A set of small integers, one bit each.
@@ -903,20 +903,20 @@ main :: fn() -> json.WriteError!() needs Out + Alloc {
     };
     defer doc.deinit();
 
-    if name? := doc.root.get("name") {
+    if name? = doc.root.get("name") {
         match name {
             .String(s) => print("name = {}\n", s),
             _ => print("name is not a string\n"),
         }
     }
-    if v? := doc.root.get("n") {
+    if v? = doc.root.get("n") {
         match v {
             .Number(n) => print("n = {}\n", n.to_i64()),             // null unless it is an integer
             _ => {}
         }
     }
     tags := doc.root.get("tags") or return;
-    if t? := tags.at(1) {
+    if t? = tags.at(1) {
         match t {
             .Number(n) => {
                 f := n.to_f64();
@@ -928,7 +928,7 @@ main :: fn() -> json.WriteError!() needs Out + Alloc {
 
     // Errors say where.
     bad := "[1, 2,]";
-    if !e := json.parse(bad) {
+    if !e = json.parse(bad) {
         p := json.position(bad, 6);
         print("{} at line {} column {}\n", e, p.line, p.column)
     }
@@ -986,7 +986,7 @@ keep = 7
 
 main :: fn() needs Alloc + Out {
     doc := toml.parse(CONFIG) or e => {
-        if .Invalid(at, what) := e {
+        if .Invalid(at, what) = e {
             p := toml.position(CONFIG, at);
             print("line {}, column {}: {}\n", p.line, p.column, what)
         }
@@ -1011,7 +1011,7 @@ main :: fn() needs Alloc + Out {
     print("{}", out.items);
 
     bad := "port = 80\nport = 81\n";
-    if !e := toml.parse(bad) { print("{}\n", e) }
+    if !e = toml.parse(bad) { print("{}\n", e) }
 }
 ```
 
@@ -1044,7 +1044,7 @@ main :: fn() -> csv.Error!() needs Alloc + Out {
     col := header.index_of("score")?;
     scores := list(f64);
     defer scores.deinit();
-    while row? := try r.next() { scores.push(str.parse_float(f64, row[col])!) }
+    while row? = try r.next() { scores.push(str.parse_float(f64, row[col])!) }
     s := stats.summarize(scores.items);
     scores.sort();
     print("n={} mean={:.1} sd={:.1} median={}\n", s.count, s.mean()?, s.stddev()?, stats.median(scores.items)?);
@@ -1092,7 +1092,7 @@ main :: fn() -> big.ParseError!() needs Alloc + Out {
     q.div_rem(y, &r);                   // q = x / y, r = x % y
     print("quotient {}, remainder has {} bits\n", q.to_i64(), r.bit_len());
     print("x > y: {}, x as f64: {}\n", x.compare(y) > 0, x.to_f64());
-    if !e := big.parse("12x4") { print("{}\n", e) }
+    if !e = big.parse("12x4") { print("{}\n", e) }
 }
 ```
 
@@ -1163,7 +1163,7 @@ main :: fn() -> compress.Error!() needs Alloc + Out {
     print("{}\n", back.items is text);
 
     packed[10] ~= 0xff;                       // damage the first block's header
-    if !e := compress.gzip_decompress(packed.items, &back) { print("{}\n", e) }
+    if !e = compress.gzip_decompress(packed.items, &back) { print("{}\n", e) }
 }
 ```
 

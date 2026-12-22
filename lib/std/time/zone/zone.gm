@@ -201,7 +201,7 @@ release :: fn(T: type, a: Allocator, s: []T) {
 /// afterwards. Does nothing for the zones of `utc` and `fixed`.
 #invalidates(z)
 pub deinit :: fn(z: ^Zone) {
-    if a? := z.alloc {
+    if a? = z.alloc {
         release(a, z.times);
         release(a, z.idx);
         release(a, z.types);

@@ -85,7 +85,7 @@ pick :: fn(url: string, all: []const Req, refs: ^const Refs, db_dir: string) -> 
     }
     versions := list(load.VersionReq);
     for r in reqs {
-        if .Version(v) := r.spec { versions.push(v) }
+        if .Version(v) = r.spec { versions.push(v) }
     }
     conflict := str.format("conflicting requirements for {}: {}", url, describe(reqs));
     if pins.len > 1 { return !conflict }
@@ -133,7 +133,7 @@ pick :: fn(url: string, all: []const Req, refs: ^const Refs, db_dir: string) -> 
             }
             if not ok { continue }
             // The last of equal versions wins, as `max_by` does.
-            if b? := best_v {
+            if b? = best_v {
                 if load.cmp_version(v, b) < 0 { continue }
             }
             best_v = v;

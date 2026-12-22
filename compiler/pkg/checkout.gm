@@ -23,7 +23,7 @@ is_refreshed :: fn(r: ^const Resolver, key: Key) -> bool needs Alloc => match r.
             for q in reqs {
                 if q.dep is n { return true }
             }
-            if l? := r.locked_entry(key) {
+            if l? = r.locked_entry(key) {
                 if l.name is n { return true }
             }
         }
@@ -41,11 +41,11 @@ refs_of :: fn(r: ^const Resolver, url: string) -> ?Refs {
 }
 
 choose :: fn(r: ^Resolver, key: Key) -> string!Choice needs Alloc + Err + Fs + Proc {
-    if c? := r.chosen.get(key) { return c }
+    if c? = r.chosen.get(key) { return c }
     reqs := r.constraints.get(key)?.items;
     locked := r.locked_entry(key);
     reuse := false;
-    if l? := locked {
+    if l? = locked {
         if not r.is_refreshed(key) {
             reuse = true;
             for q in effective(reqs) {
@@ -91,7 +91,7 @@ short_rev :: fn(rev: string) -> string => rev[0..if rev.len < 12 => rev.len else
 /// `verify` checks it against the lockfile once the walk knows which of its directories
 /// the program uses.
 ensure_checkout :: fn(r: ^Resolver, key: Key, choice: Choice) -> string!string needs Alloc + Err + Fs + Proc + Rand {
-    if p? := r.checkouts.get(key) { return p }
+    if p? = r.checkouts.get(key) { return p }
     dest := checkout_dir(&r.store, key.url, choice.rev);
     first := r.constraints.get(key)?[0];
     dep := first.dep;
@@ -144,37 +144,37 @@ archive_info :: fn(r: ^const Resolver, url: string) -> ?ArchiveInfo {
 /// The unpacked archive of the dependency `dep` (downloaded if it is not in the store yet),
 /// verified against the manifest's `sha256` and the lockfile.
 ensure_archive :: fn(r: ^Resolver, dep: string, u: load.UrlSource) -> string!ArchiveInfo needs Alloc + Err + Fs + Proc + Rand {
-    if info? := r.archive_info(u.url) {
-        if h? := u.sha256 {
+    if info? = r.archive_info(u.url) {
+        if h? = u.sha256 {
             if h is not info.sha256 { return !sha_mismatch(dep, u.url, info.sha256, h, "gamma.toml") }
         }
         return info
     }
     lock_key := str.format("url+{}", u.url);
     locked: ?LockedPackage = null;
-    if old? := r.old {
+    if old? = r.old {
         for p in old.packages {
             if p.url is lock_key { locked = p }
         }
     }
     locked_hash: ?string = null;
-    if l? := locked {
-        if a? := l.archive { locked_hash = str.strip_prefix(a, "sha256:") or a }
+    if l? = locked {
+        if a? = l.archive { locked_hash = str.strip_prefix(a, "sha256:") or a }
     }
     // What the archive must hash to, and where that comes from.
     expected_hash: ?string = null;
     origin := "";
-    if h? := u.sha256 {
+    if h? = u.sha256 {
         expected_hash = h;
         origin = "gamma.toml"
-    } else if h? := locked_hash {
+    } else if h? = locked_hash {
         expected_hash = h;
         origin = "gamma.lock"
     }
     // The lock vouches for the tree only if it vouches for this archive.
     vouched := false;
-    if l? := locked {
-        if h? := expected_hash { vouched = l.archive is str.format("sha256:{}", h) }
+    if l? = locked {
+        if h? = expected_hash { vouched = l.archive is str.format("sha256:{}", h) }
     }
     if r.opts.locked and not vouched {
         if r.old is null { return !LOCK_MISSING }
@@ -184,7 +184,7 @@ ensure_archive :: fn(r: ^Resolver, dep: string, u: load.UrlSource) -> string!Arc
             u.url,
         )
     }
-    if h? := expected_hash {
+    if h? = expected_hash {
         dest := archive_dir(&r.store, u.url, h);
         if is_dir(dest) {
             info := ArchiveInfo(url: u.url, sha256: h, dir: try canonical_dir(dest));
@@ -198,7 +198,7 @@ ensure_archive :: fn(r: ^Resolver, dep: string, u: load.UrlSource) -> string!Arc
     eprint("    Fetching {} ({})\n", dep, u.url);
     dl := try download(u.url, downloads(&r.store));
     defer discard(dl);
-    if h? := expected_hash {
+    if h? = expected_hash {
         if h is not dl.sha256 { return !sha_mismatch(dep, u.url, dl.sha256, h, origin) }
     }
     dest := archive_dir(&r.store, u.url, dl.sha256);

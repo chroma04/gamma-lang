@@ -43,17 +43,17 @@ main :: fn() needs Out + Sys {
     print("{}\n", dst);
     t: c.c_long = 86400 * 365;
     tm := Tm(sec: 0, min: 0, hour: 0, mday: 0, mon: 0, year: 0, wday: 0, yday: 0, isdst: 0, gmtoff: 0, zone: null);
-    if p? := libc.gmtime_r(&t, &tm) {
+    if p? = libc.gmtime_r(&t, &tm) {
         print("{}-{}-{} wday {} yday {}\n", 1900 + p.year, p.mon + 1, p.mday, p.wday, p.yday)
     }
     hay := c"hello world";
-    if hit? := libc.strchr(hay, 119) {
+    if hit? = libc.strchr(hay, 119) {
         print("found at offset {}\n", hit.addr() - hay.addr())
     }
     print("{} {}\n", libm.hypot(3.0, 4.0), libm.fmodf(7.5, 2.0));
     sorted := [_]u32(2, 4, 8, 16, 32);
     key: u32 = 16;
-    if p? := libc.bsearch(&key, &sorted, sorted.len, @size_of(u32), cmp_u32) {
+    if p? = libc.bsearch(&key, &sorted, sorted.len, @size_of(u32), cmp_u32) {
         print("bsearch hit {}\n", p.cast(^u32)^)
     }
     key = 5;

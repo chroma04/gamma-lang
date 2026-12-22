@@ -105,7 +105,7 @@ tag :: fn(raw: [^]u8, a: Allocator, site: SourceLocation) {
     // The test allocator remembers where each block came from, to report leaks.
     if a.vt.cast(rawptr) is (&TRACKING).cast(rawptr) {
         t := a.data.cast(^TestTracker);
-        if b? := t.blocks.get_ptr(raw.addr()) { b.site = site }
+        if b? = t.blocks.get_ptr(raw.addr()) { b.site = site }
     }
 }
 

@@ -29,7 +29,7 @@ pad :: fn(out: ^List(u8), n: usize) needs Alloc {
 /// Gives the message if gamma.toml is wrong.
 config :: fn(o: ^const Options, path: string) -> string!Config needs Alloc + Fs {
     c := default_config();
-    if root? := find_root(path) {
+    if root? = find_root(path) {
         file := load.join(root, "gamma.toml");
         text := fs.read_all(file) or _ => {
             return !str.format("cannot read {}", file)
@@ -43,7 +43,7 @@ config :: fn(o: ^const Options, path: string) -> string!Config needs Alloc + Fs 
         }
     }
     for st in o.levels {
-        if message? := set(&c, st.name, st.level) { return !message }
+        if message? = set(&c, st.name, st.level) { return !message }
     }
     if o.deny_warnings { deny_warnings(&c) }
     c
@@ -138,7 +138,7 @@ lint_round :: fn(path: string, o: ^const Options, setup: fix.Setup, resolution: 
         s := sema.sema(&l);
         check.install(&s);
         s.resolve_ambient();
-        if m? := l.load_root(path) {
+        if m? = l.load_root(path) {
             packaged := find_root(path) is not null;
             if packaged { l.load_package_modules(m) }
             s.resolve_declarations();
@@ -193,7 +193,7 @@ lint_round :: fn(path: string, o: ^const Options, setup: fix.Setup, resolution: 
             if st.fixes > 0 {
                 eprint("gamma: applied {} fix{} in {} file{}\n", st.fixes, fix.plural_es(st.fixes), st.files.len, fix.plural_s(st.files.len))
             }
-            if out? := outcome {
+            if out? = outcome {
                 if out.warnings + out.errors > 0 {
                     parts := list(string);
                     if out.errors > 0 { parts.push(str.format("{} error{}", out.errors, fix.plural_s(out.errors))) }
@@ -202,7 +202,7 @@ lint_round :: fn(path: string, o: ^const Options, setup: fix.Setup, resolution: 
                 }
             }
         }
-        if out? := outcome {
+        if out? = outcome {
             if out.errors is 0 { return .Done(0) }
         }
         return .Done(1)

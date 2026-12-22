@@ -26,7 +26,7 @@ show_fields :: fn(s: string) needs Out {
 }
 
 show_once :: fn(s, sep: string) needs Out {
-    if r? := str.split_once(s, sep) {
+    if r? = str.split_once(s, sep) {
         print("split_once({}, {}): <{}> <{}>\n", s, sep, r.before, r.after)
     } else {
         print("split_once({}, {}): none\n", s, sep)

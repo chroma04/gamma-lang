@@ -6,7 +6,7 @@ str :: import "std/str"
 markdown_module :: fn(m: ^const Module, index: ?string) -> string needs Alloc {
     out := list(u8);
     out.write("# Module `{}`\n\n", m.name);
-    if link? := index { out.write("[All modules]({})\n\n", link) }
+    if link? = index { out.write("[All modules]({})\n\n", link) }
     if m.doc.len > 0 {
         out.extend(demote_headings(m.doc, DEMOTE));
         out.extend("\n\n")
@@ -29,7 +29,7 @@ markdown_declaration :: fn(out: ^List(u8), d: ^const Decl) needs Alloc {
     out.write("### `{}`\n\n", d.name);
     ticks := fence(d.sig);
     out.write("{}gamma\n{}\n{}\n\n", ticks, d.sig, ticks);
-    if doc? := d.doc {
+    if doc? = d.doc {
         out.extend(demote_headings(doc, DEMOTE));
         out.extend("\n\n")
     }
@@ -74,9 +74,9 @@ summary :: fn(m: ^const Module) -> string needs Alloc => first_sentence(m.doc)
 /// The first sentence of the first paragraph of `doc`, on one line.
 first_sentence :: fn(doc: string) -> string needs Alloc {
     para := doc;
-    if i? := str.find(doc, "\n\n") { para = doc[0..i] }
+    if i? = str.find(doc, "\n\n") { para = doc[0..i] }
     line := squash(para);
-    if i? := str.find(line, ". ") { return line[0..i + 1] }
+    if i? = str.find(line, ". ") { return line[0..i + 1] }
     line
 }
 

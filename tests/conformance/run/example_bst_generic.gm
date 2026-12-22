@@ -32,7 +32,7 @@ insert :: fn(K, V: type, t: ^Tree(K, V), key: K, value: V) -> bool needs Alloc w
 
 find :: fn(K, V: type, t: ^const Tree(K, V), key: K) -> ?V where Ord(K) {
     cur := t.root;
-    while n? := cur {
+    while n? = cur {
         if key is n.key { return n.value }
         cur = if key < n.key => n.left else n.right
     }
@@ -57,7 +57,7 @@ entries :: fn(K, V: type, t: ^const Tree(K, V)) needs Yield((K, V)) {
 
 min_node :: fn(K, V: type, start: ^Node(K, V)) -> ^Node(K, V) {
     cur := start;
-    while l? := cur.left { cur = l }
+    while l? = cur.left { cur = l }
     cur
 }
 
@@ -80,7 +80,7 @@ remove :: fn(K, V: type, t: ^Tree(K, V), key: K) -> bool needs Alloc where Ord(K
                 n.value = succ.value;
                 // remove the successor from the right subtree
                 sub: ^?^Node(K, V) = &n.right;
-                while s? := sub^ {
+                while s? = sub^ {
                     if s.left is null { break }
                     sub = &s.left
                 }

@@ -102,7 +102,7 @@ main :: fn() needs Out {
     m := map_into(people[..], ages[..], fn(p) => p.age);
     print("ages: {} (n={})\n", ages, m);
 
-    if p? := find(people[..], fn(p) => p.name.len > 5) {
+    if p? = find(people[..], fn(p) => p.name.len > 5) {
         print("first long name: {}\n", p.name)
     }
     print("anyone over 60: {}\n", any(people[..], fn(p) => p.age > 60));

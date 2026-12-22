@@ -18,6 +18,6 @@ e13 :: x or _ => 0
 e14 :: n *? 10 or return !.TooBig
 
 f :: fn() {
-    if f := open(path) { read(f) } else e => { report(e) }
-    if f := open(path) { read(f) } else e => report(e)
+    if f? = open(path) { read(f) } else e => { report(e) }
+    if f? = open(path) { read(f) } else e => report(e)
 }

@@ -89,7 +89,7 @@ pub parse :: fn(line: string) -> ParseError!Command {
         d := w.parse_dir(words[1]) or return !.BadDirection(words[1]);
         return Command.Go(d)
     }
-    if d? := w.parse_dir(verb) { return Command.Go(d) }
+    if d? = w.parse_dir(verb) { return Command.Go(d) }
     if verb in ("take", "get", "drop", "examine", "x", "route") {
         if n < 2 { return !.MissingObject(verb) }
         what := words[1];
@@ -147,7 +147,7 @@ pub route :: fn(g: ^w.World, to: u16) -> ?List(w.Dir) needs Alloc {
     defer queue.deinit();
     seen.insert(usize(g.here));
     queue.push_back(g.here);
-    while cur? := queue.pop_front() {
+    while cur? = queue.pop_front() {
         if cur is to {
             path := list(w.Dir);
             errdefer path.deinit();

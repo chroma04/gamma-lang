@@ -97,7 +97,7 @@ slot :: fn(V: type, m: ^KeyMap(V), key: Key) -> ?^V {
 
 /// Sets the value for `key`, keeping its place if it had one.
 put :: fn(V: type, m: ^KeyMap(V), key: Key, value: V) needs Alloc {
-    if p? := m.slot(key) {
+    if p? = m.slot(key) {
         p^ = value;
         return
     }
@@ -244,9 +244,9 @@ check_refresh_names :: fn(r: ^Resolver) -> string!() needs Alloc {
 }
 
 entry_name :: fn(r: ^const Resolver, key: Key) -> string needs Alloc {
-    if n? := r.pkg_names.get(key) { return n }
+    if n? = r.pkg_names.get(key) { return n }
     deps := list(string);
-    if reqs? := r.constraints.get(key) {
+    if reqs? = r.constraints.get(key) {
         for q in reqs { deps.push(q.dep) }
     }
     deps.items.sort();
@@ -287,7 +287,7 @@ subdir_of :: fn(co: string, sub: ?string) -> ?string needs Alloc + Fs {
 
 /// Records that the program uses the directory `dir` of the checkout of `key`.
 add_scope :: fn(r: ^Resolver, key: Key, dir: string) needs Alloc {
-    if dirs? := r.scopes.slot(key) {
+    if dirs? = r.scopes.slot(key) {
         if dir not in dirs { dirs.push(dir) }
         return
     }
@@ -298,7 +298,7 @@ add_scope :: fn(r: ^Resolver, key: Key, dir: string) needs Alloc {
 
 record_dep :: fn(r: ^Resolver, owner: ?Owner, key: Key) needs Alloc {
     o := owner or return;
-    if keys? := r.pkg_deps.slot(o.key) {
+    if keys? = r.pkg_deps.slot(o.key) {
         keys.push(key);
         return
     }
@@ -333,8 +333,8 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
             .Path(p) => {
                 joined := load.normalize(join(dir, p));
                 canon := canonicalize(joined);
-                if o? := owner {
-                    if c? := canon {
+                if o? = owner {
+                    if c? = canon {
                         if not load.starts_with(c, o.root) {
                             return !str.format("dependency `{}` of `{}`: the path `{}` leaves the repository", dep.name, display, p)
                         }
@@ -365,7 +365,7 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
                 r.add_scope(key, pkg_dir);
                 deps.push(load.Dep(name: dep.name, dir: pkg_dir));
                 m := try read_manifest(pkg_dir);
-                if n? := m.name { r.pkg_names.put(key, n) }
+                if n? = m.name { r.pkg_names.put(key, n) }
                 try r.walk(pkg_dir, &m, dep.name, Owner(key: key, root: co))
             }
             .Url(u) => {
@@ -400,7 +400,7 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
 /// The names of the packages `key` depends on, sorted and without repeats.
 dependency_names :: fn(r: ^const Resolver, key: Key) -> []const string needs Alloc {
     names := list(string);
-    if keys? := r.pkg_deps.get(key) {
+    if keys? = r.pkg_deps.get(key) {
         for k in keys { names.push(r.entry_name(k)) }
     }
     names.items.sort();
@@ -491,7 +491,7 @@ verify :: fn(r: ^Resolver) -> string!() needs Alloc + Fs + Proc {
     for c in r.chosen.entries {
         root := r.checkouts.get(c.key)?;
         expected: ?string = null;
-        if l? := r.locked_entry(c.key) {
+        if l? = r.locked_entry(c.key) {
             if l.rev is c.value.rev { expected = l.checksum }
         }
         try r.verify_one(c.key, root, expected, "checkout")
@@ -500,7 +500,7 @@ verify :: fn(r: ^Resolver) -> string!() needs Alloc + Fs + Proc {
         url := str.strip_prefix(key.url, "url+") or key.url;
         info := r.archive_info(url)?;
         expected: ?string = null;
-        if l? := r.locked_entry(key) {
+        if l? = r.locked_entry(key) {
             if l.archive is str.format("sha256:{}", info.sha256) { expected = l.checksum }
         }
         try r.verify_one(key, info.dir, expected, "archive")
@@ -510,14 +510,14 @@ verify :: fn(r: ^Resolver) -> string!() needs Alloc + Fs + Proc {
 verify_one :: fn(r: ^Resolver, key: Key, root: string, expected: ?string, what: string) -> string!() needs Alloc + Fs + Proc {
     if r.checksums.get(key) is not null { return }
     used := empty_slice(string);
-    if s? := r.scopes.get(key) { used = s.items }
+    if s? = r.scopes.get(key) { used = s.items }
     dirs := relative_scope(root, used);
     fresh := root in r.fresh;
     sum := scoped_checksum(root, dirs) or e => {
         if fresh { _ = remove_tree(root) }
         return !e
     };
-    if want? := expected {
+    if want? = expected {
         if want is not sum {
             whole := dirs.len is 1 and dirs[0].len is 0;
             legacy := not whole and (tree_checksum(root) or "") is want;

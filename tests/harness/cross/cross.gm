@@ -106,7 +106,7 @@ cc_with_arguments :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     for cc in [_]string(str.format("{} -DGAMMA_UNUSED=1", quote(tc.cc)), str.format("'{}' -O1 {}", tc.cc[0], quote(tc.cc[1..]))) {
         out := try gamma(t, [_]string("build", "-o", exe, s.src), [_]string(var("CC", cc), var("CFLAGS", cflags), var("LDFLAGS", ldflags)));
         try t.check(out.success(), "CC={}:\n{}", cc, out.err);
-        if run? := try run_exe(t, exe) {
+        if run? = try run_exe(t, exe) {
             try t.expect_contains("the output", run.out, order)
         } else {
             t.log("built with CC={} but cannot run the result", cc)
@@ -189,7 +189,7 @@ cross_build_runs :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         q.arg(exe);
         ran = try t.try_run(q)
     }
-    if r? := ran {
+    if r? = ran {
         try t.expect_text("the output", "aarch64\nlittle\n64 24 16\n", r.out)
     } else {
         t.log("built for AArch64 but cannot run it here")

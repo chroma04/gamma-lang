@@ -113,11 +113,11 @@ show_inst :: fn(d: ^Dumper, depth: usize, i: ^const Inst) needs Alloc {
         .Call(t, c, args) => str.format("{}call {} ({})", show_dst(t), d.show_callee(c), d.show_values(args)),
         .Aggregate(t, items) => str.format("%{} = aggregate ({})", t, d.show_values(items)),
         .Variant(t, v, payload) => {
-            p: string = if x? := payload => str.format(" {}", d.show_value(x)) else "";
+            p: string = if x? = payload => str.format(" {}", d.show_value(x)) else "";
             str.format("%{} = variant {}{}", t, v, p)
         }
         .Wrap(t, kind, v) => {
-            p: string = if x? := v => str.format(" {}", d.show_value(x)) else "";
+            p: string = if x? = v => str.format(" {}", d.show_value(x)) else "";
             str.format("%{} = wrap {}{}", t, variant_text(kind), p)
         }
         .FnRef(t, f, second) => str.format("%{} = fn-ref {}{}", t, d.s.fns[f].name, if second => " second" else ""),
@@ -129,7 +129,7 @@ show_inst :: fn(d: ^Dumper, depth: usize, i: ^const Inst) needs Alloc {
         .Check(c) => match c {
             .Bounds(index, len) => str.format("check bounds {} < {}", d.show_value(index), d.show_value(len)),
             .Range(lo, hi, len, inclusive) => {
-                n: string = if x? := len => str.format(" len {}", d.show_value(x)) else "";
+                n: string = if x? = len => str.format(" len {}", d.show_value(x)) else "";
                 str.format("check range {}..{}{}{}", d.show_value(lo), if inclusive => "=" else "", d.show_value(hi), n)
             }
             .Unwrap(present, p, result) => str.format("check {} {} {}", if result => "ok" else "some", d.show_value(present), d.show_place(p)),
@@ -142,7 +142,7 @@ show_inst :: fn(d: ^Dumper, depth: usize, i: ^const Inst) needs Alloc {
                 .Perform(eff, op) => str.format("perform {}.{}", d.s.tys.show_ref(&eff), op),
                 .Value(v) => d.show_value(v),
             };
-            how: string = if t? := table => str.format("table {}", d.show_value(t)) else str.format("{} pieces", pieces.len);
+            how: string = if t? = table => str.format("table {}", d.show_value(t)) else str.format("{} pieces", pieces.len);
             str.format("write {} {} ({})", to, how, d.show_values(args))
         }
         .Block(l, body) => {
@@ -166,7 +166,7 @@ show_inst :: fn(d: ^Dumper, depth: usize, i: ^const Inst) needs Alloc {
         }
         .Br(l) => str.format("br @{}", l),
         .BrIf(c, negated, l) => str.format("br-{} {} @{}", if negated => "unless" else "if", d.show_value(c), l),
-        .Return(v) => if x? := v { str.format("return {}", d.show_value(x)) } else { "return" }
+        .Return(v) => if x? = v { str.format("return {}", d.show_value(x)) } else { "return" }
         .Defer(is_err, body) => {
             d.line(depth, if is_err => "errdefer" else "defer");
             d.show_insts(depth + 1, body);
@@ -180,14 +180,14 @@ show_inst :: fn(d: ^Dumper, depth: usize, i: ^const Inst) needs Alloc {
         .In(t, negated, a, b) => str.format("%{} = {} {}, {}", t, if negated => "not-in" else "in", d.show_value(a), d.show_value(b)),
         .BitsGet(t, a, index) => str.format("%{} = bits-get {}.{}", t, d.show_value(a), index),
         .BitsSet(t, a, index, b) => str.format("%{} = bits-set {}.{} {}", t, d.show_value(a), index, d.show_value(b)),
-        .Assert(v) => if x? := v { str.format("assert-fail {}", d.show_value(x)) } else { "assert-fail" }
+        .Assert(v) => if x? = v { str.format("assert-fail {}", d.show_value(x)) } else { "assert-fail" }
         .DebugOnly(body) => {
             d.line(depth, "debug-only");
             d.show_insts(depth + 1, body);
             return
         }
         .With(l, tl, install, on, body) => {
-            fiber: string = if x? := on => str.format(" on {}", d.show_value(x)) else "";
+            fiber: string = if x? = on => str.format(" on {}", d.show_value(x)) else "";
             d.line(depth, str.format("with @{} label {}{}", l, tl, fiber));
             d.show_insts(depth + 2, install);
             d.line(depth + 1, "do");
@@ -200,7 +200,7 @@ show_inst :: fn(d: ^Dumper, depth: usize, i: ^const Inst) needs Alloc {
             .Decl(decls, v) => str.format("install decls {} {}", decls.len, d.show_value(v)),
         }
         .Exit(kind, v) => {
-            p: string = if x? := v => str.format(" {}", d.show_value(x)) else "";
+            p: string = if x? = v => str.format(" {}", d.show_value(x)) else "";
             k: string = match kind {
                 .Break(t) => str.format("break {}", target_text(t)),
                 .Continue(t) => str.format("continue {}", target_text(t)),
@@ -290,7 +290,7 @@ lowerable_fns :: fn(s: ^Sema) -> List(u32) needs Alloc {
         sig := &s.fns[i];
         if sig.name is "<entry>" { continue }
         span := sig.span;
-        if inst? := sig.instance { span = s.fns[inst.template].span }
+        if inst? = sig.instance { span = s.fns[inst.template].span }
         if span is source.DUMMY { continue }
         if s.l.sm.file(span.file).path.starts_with("<core>") { continue }
         if generic_context(s, f) { continue }
@@ -314,7 +314,7 @@ generic_context :: fn(s: ^Sema, f: u32) -> bool {
     // A function literal of a generic body that captures nothing has no parent, but its
     // body is generic if it uses a compile-time value parameter: each instance has a copy.
     if usize(f) < s.defs.len and s.fns[f].instance is null {
-        if b? := s.defs[f].body {
+        if b? = s.defs[f].body {
             found := false;
             tir.visit(b, fn(n: ^tir.Expr) {
                 if n.kind is .ValueParam(_) { found = true }
@@ -323,7 +323,7 @@ generic_context :: fn(s: ^Sema, f: u32) -> bool {
         }
     }
     at: ?u32 = f;
-    while g? := at {
+    while g? = at {
         sig := &s.fns[g];
         if sig.instance is not null { return false }
         if sig.generics.len > 0 { return true }
@@ -336,7 +336,7 @@ generic_context :: fn(s: ^Sema, f: u32) -> bool {
 /// by its generic function and type arguments, as `gamma tir` names them.
 fn_label :: fn(s: ^Sema, f: u32) -> string needs Alloc {
     sig := &s.fns[f];
-    if inst? := sig.instance {
+    if inst? = sig.instance {
         args := list(string);
         for a in inst.args { args.push(s.show(a)) }
         return str.format("{}[{}]", fn_label(s, inst.template), str.join(args.items, ", "))

@@ -290,7 +290,7 @@ dv_scan :: fn(s: ^Sema, f: usize, upvar_writes: []const u32) -> DvScan needs All
     def := &s.defs[f];
     out := DvScan(tracked: make_fill(def.locals.len, false), addressed: make_fill(def.locals.len, false), kills: false);
     for i, l in enumerate(def.locals) { out.tracked[i] = dv_ptrish(s, l.ty) }
-    if body? := def.body { dv_scan_expr(s, body, &out) }
+    if body? = def.body { dv_scan_expr(s, body, &out) }
     // A contract's kill reaches only memory owned somewhere, which a parameter's value on
     // entry is not: it matters only to a local the body sets, or to a delivered value
     // that a deferred call may kill.
@@ -325,17 +325,17 @@ dv_scan_expr :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) {
         .Block(b) => for x in b.stmts {
             if x is .Defer(_) { out.defers = true }
         }
-        .AddrOf(p) => .AddrOfTemp(p) => .StaticTemp(p) => if l? := root_local(s, p) {
+        .AddrOf(p) => .AddrOfTemp(p) => .StaticTemp(p) => if l? = root_local(s, p) {
             out.tracked[l] = false;
             out.addressed[l] = true;
             out.kills = true
         }
-        .Slice(sl) => if s.tys.kind(sl.base.ty) in (.Array(_), .ParamArray(_)) and l? := d_root(s, sl.base) {
+        .Slice(sl) => if s.tys.kind(sl.base.ty) in (.Array(_), .ParamArray(_)) and l? = d_root(s, sl.base) {
             out.addressed[l] = true;
             out.kills = true
         }
         .Call(callee, args) => {
-            if .Fn(c) := callee and dv_frees(s, c) {
+            if .Fn(c) = callee and dv_frees(s, c) {
                 out.kills = true
             } else {
                 // An address given straight to a call (a receiver `l.push(x)`) is consumed
@@ -343,14 +343,14 @@ dv_scan_expr :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) {
                 // holds the address, and the local need not be killed for it. The result
                 // of a `#tied` call holds the address it is tied to (§15.7).
                 tied: ?usize = null;
-                if .Fn(c) := callee {
+                if .Fn(c) = callee {
                     k := dv_contract(s, c);
                     if k.invalidates is not 0 { out.contract = true }
                     tied = k.tied
                 }
-                if .Indirect(f) := callee { dv_scan_expr(s, f, out) }
+                if .Indirect(f) = callee { dv_scan_expr(s, f, out) }
                 for i in 0..args.len {
-                    if t? := tied and t is i {
+                    if t? = tied and t is i {
                         dv_scan_expr(s, &args[i], out)
                     } else {
                         dv_scan_arg(s, &args[i], out)
@@ -369,7 +369,7 @@ dv_scan_arg :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) {
     x := dv_bare(e);
     match x.kind {
         .AddrOf(p) => .AddrOfTemp(p) => .StaticTemp(p) => {
-            if l? := root_local(s, p) { out.tracked[l] = false }
+            if l? = root_local(s, p) { out.tracked[l] = false }
             tir.for_each_child(p, fn(c: ^Expr) { dv_scan_expr(s, c, out) })
         }
         .Slice(sl) => if s.tys.kind(sl.base.ty) in (.Array(_), .ParamArray(_)) and d_root(s, sl.base) is not null {
@@ -385,14 +385,14 @@ dv_scan_arg :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) {
 /// assigns or takes the address of.
 dv_upvar_assigns :: fn(s: ^Sema, j: usize, e: ^Expr, out: []List(u32)) needs Alloc {
     mark :: fn(p: ^Expr) {
-        if r? := dv_upvar_root(s, p) and a? := dv_ancestor(s, j, r.levels) { out[a].push(r.local) }
+        if r? = dv_upvar_root(s, p) and a? = dv_ancestor(s, j, r.levels) { out[a].push(r.local) }
     };
     stmts :: fn(b: ^tir.Block) {
         for st in b.stmts {
             match st {
                 .Assign(place, _) => mark(place),
                 .AssignTuple(places, _) => for p in places {
-                    if x? := p { mark(x) }
+                    if x? = p { mark(x) }
                 }
                 _ => {}
             }

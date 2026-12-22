@@ -252,7 +252,7 @@ expand :: fn(re: ^const Regex, m: ^const Match, template: string, out: ^List(u8)
             };
             name := template[i + 2..i + 2 + close];
             idx := parse_index(name) or re.group_index(name);
-            if g? := idx { out.extend(m.group(g) or "") }
+            if g? = idx { out.extend(m.group(g) or "") }
             i += 3 + close
         } else {
             out.push('$');

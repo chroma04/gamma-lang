@@ -1,7 +1,7 @@
 thread :: import "std/thread"
 
 level :: fn(text: string) -> Level needs Alloc + Test {
-    if lv! := parse_level(text) { return lv }
+    if lv! = parse_level(text) { return lv }
     expect(false);
     trap("level")
 }
@@ -40,7 +40,7 @@ reachable_exit :: fn(lv: ^const Level) -> bool needs Alloc {
     start := lv.start_y.floor(i64) * w + lv.start_x.floor(i64);
     todo.push(start);
     seen[start.to(usize)] = true;
-    while v? := todo.pop() {
+    while v? = todo.pop() {
         x := v % w;
         y := v / w;
         here := lv.cell(x, y);

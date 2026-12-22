@@ -121,7 +121,7 @@ main :: fn() needs Out {
     store := Store();
     lines := [_]string("a = 10", "b=-20", "c = 5x", "d", "e =", "a = 1", "f = 5000", "g = 7", "h = 8", "i = 9");
     for line in lines {
-        if done! := add(&store, line) {
+        if done! = add(&store, line) {
             print("ok:   {}\n", line)
         } else e => {
             print("fail: {} -> ", line);

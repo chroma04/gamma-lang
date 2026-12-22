@@ -40,7 +40,7 @@ duration_ms :: fn(line: string) -> ?u64 {
     found: ?u64 = null;
     for f in str.fields(line) {
         if f.ends_with("ms") {
-            if n! := str.parse_int(u64, f[0..f.len - 2]) { found = n }
+            if n! = str.parse_int(u64, f[0..f.len - 2]) { found = n }
         }
     }
     found
@@ -51,13 +51,13 @@ summarize :: fn(text: string, show: string) -> Summary needs Out {
     s := Summary();
     for line in str.lines(text) {
         level := nth(str.fields(line), 1) or "";
-        if i? := LEVELS[..].index_of(level) {
+        if i? = LEVELS[..].index_of(level) {
             s.counts[i] += 1
         } else {
             s.other += 1
         }
         if level is show and show.len > 0 { print("  {}\n", line) }
-        if ms? := duration_ms(line) {
+        if ms? = duration_ms(line) {
             if ms > s.slowest_ms {
                 s.slowest_ms = ms;
                 s.slowest = line

@@ -6,7 +6,7 @@ in_expr :: fn(cx: ^FnCx, checked: ^Expr, container: ^const ast.Expr, negated: bo
     tys := &cx.s.tys;
     elem := checked;
     // Ranges: `lo <= x and x < hi` with `x` evaluated once.
-    if .Binary(op, lhs, rhs) := container.kind and op in (.Range, .RangeIncl) {
+    if .Binary(op, lhs, rhs) = container.kind and op in (.Range, .RangeIncl) {
         lo := cx.expr(lhs, elem.ty);
         hi := cx.expr(rhs, elem.ty);
         ty := cx.unify_operands(elem.ty, lo.ty, span, "the operands of `in`");
@@ -16,14 +16,14 @@ in_expr :: fn(cx: ^FnCx, checked: ^Expr, container: ^const ast.Expr, negated: bo
     }
     // An inline tuple with a pattern member: `k in (.Fn(_), .Type)` (§7.7).
     // A tuple with a spread is checked as a value.
-    if .Tuple(elems) := container.kind and not ast.has_spread(elems) {
+    if .Tuple(elems) = container.kind and not ast.has_spread(elems) {
         for i in 0..elems.len {
             if cx.is_pattern_operand(&elems[i].value, elem.ty) is not null { return cx.in_patterns(elem, elems, negated, span) }
         }
     }
     inline := false;
-    if .Tuple(elems) := container.kind and not ast.has_spread(elems) { inline = true }
-    c := if inline and .Tuple(elems) := container.kind {
+    if .Tuple(elems) = container.kind and not ast.has_spread(elems) { inline = true }
+    c := if inline and .Tuple(elems) = container.kind {
         // An inline tuple: the element and the members are joined as the branches of an
         // `if` are (§7.12), so `p in ("a", "b")` with `p: []u8` compares `string`s. As with
         // `is`, a member converts to an optional or result element: `c in ('a', 'b')` with
@@ -58,10 +58,10 @@ in_expr :: fn(cx: ^FnCx, checked: ^Expr, container: ^const ast.Expr, negated: bo
     } else {
         cx.expr(container, null)
     };
-    if s? := cx.using_slice(c) { c = s } else { cx.note_embedded_read(c, null) }
+    if s? = cx.using_slice(c) { c = s } else { cx.note_embedded_read(c, null) }
     ct := cx.infer.resolve(cx.s, c.ty);
     // A range value: `r.lo <= x and x < r.hi`.
-    if r? := cx.s.range_of(ct) {
+    if r? = cx.s.range_of(ct) {
         _ = cx.unify_operands(elem.ty, r.elem, span, "the element and the range of `in`");
         t := cx.temp(ct, span);
         lets := list(tir.Stmt);
@@ -83,7 +83,7 @@ in_expr :: fn(cx: ^FnCx, checked: ^Expr, container: ^const ast.Expr, negated: bo
         }
     }
     // A tuple value's elements (an inline tuple's members are joined above).
-    if .Tuple(es, _) := tys.kind(ct) and es.len > 0 and not inline {
+    if .Tuple(es, _) = tys.kind(ct) and es.len > 0 and not inline {
         // Elements of different types are compared at their join (§7.7, §7.12):
         // `{ t := c; (T(t.0), T(t.1), …) }`.
         joined := cx.tuple_elem_join(es);
@@ -95,7 +95,7 @@ in_expr :: fn(cx: ^FnCx, checked: ^Expr, container: ^const ast.Expr, negated: bo
                 return error_expr(cx.s, span)
             }
         }
-        if j? := joined {
+        if j? = joined {
             item = j;
             t := cx.temp(ct, span);
             items := list(Expr);
@@ -191,20 +191,20 @@ range_test :: fn(cx: ^FnCx, elem: ^Expr, lets: []const tir.Stmt, lo, hi: ^Expr, 
 for_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     span := f.span;
     is_range := false;
-    if .Binary(op, _, _) := f.iter.kind { is_range = op in (.Range, .RangeIncl) }
+    if .Binary(op, _, _) = f.iter.kind { is_range = op in (.Range, .RangeIncl) }
     if not is_range {
         if f.iter.kind is .Call(_) { return cx.for_iterator(f) }
         src := cx.expr(f.iter, null);
-        if e? := cx.for_each_value(f, src) { return e }
+        if e? = cx.for_each_value(f, src) { return e }
         cx.error(f.iter.span, "`for` iterates over a range, an array, slice or tuple, or a call to an iterator");
         return error_expr(cx.s, span)
     }
-    .Binary(op, lhs, rhs) := f.iter.kind else return error_expr(cx.s, span);
+    .Binary(op, lhs, rhs) = f.iter.kind else return error_expr(cx.s, span);
     lo := cx.expr(lhs, null);
     hi := cx.expr(rhs, null);
     elem := cx.unify_operands(lo.ty, hi.ty, f.iter.span, "range bounds");
     for t in [3]Ty(elem, lo.ty, hi.ty) {
-        if c? := cx.infer.set_fallback(&cx.s.tys, t, .Usize) {
+        if c? = cx.infer.set_fallback(&cx.s.tys, t, .Usize) {
             cx.s.emit(early_fallback_error(cx.s, f.iter.span, c.ty, c.at));
             break
         }
@@ -275,7 +275,7 @@ counting_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr, elem: Ty, i: u32, ity: Ty,
 loop_with_pattern :: fn(cx: ^FnCx, f: ^const ast.ForExpr, elem: Ty, item: ^Expr, cond: []tir.CondPart, step: ^Expr) -> ^Expr needs Load {
     span := f.span;
     cx.push_scope();
-    if l? := f.label { cx.declare(l.name, .Label, l.span) }
+    if l? = f.label { cx.declare(l.name, .Label, l.span) }
     // `for a, b in …` is the tuple pattern `(a, b)` (§8.4).
     pat_ast := f.pats[0];
     if f.pats.len is not 1 {
@@ -291,7 +291,7 @@ loop_with_pattern :: fn(cx: ^FnCx, f: ^const ast.ForExpr, elem: Ty, item: ^Expr,
     }
     cx.declare_binds(&binds);
     label_name: ?string = null;
-    if l? := f.label { label_name = l.name }
+    if l? = f.label { label_name = l.name }
     id := cx.new_label(label_name, true, .Loop(cx.s.tys.unit()));
     body := cx.block(&f.body, false);
     _ = cx.labels.pop();
@@ -316,9 +316,9 @@ for_each_value :: fn(cx: ^FnCx, f: ^const ast.ForExpr, src0: ^Expr) -> ?^Expr ne
     tys := &cx.s.tys;
     span := f.span;
     src := cx.soa_deref(src0);
-    if info? := cx.soa_of(src) { return cx.soa_for(f, src, info) }
+    if info? = cx.soa_of(src) { return cx.soa_for(f, src, info) }
     // A struct embedding a slice iterates the slice (§5.10.3).
-    if s? := cx.using_slice(src) { src = s } else { cx.note_embedded_read(src, null) }
+    if s? = cx.using_slice(src) { src = s } else { cx.note_embedded_read(src, null) }
     st := cx.infer.resolve(cx.s, src.ty);
     slice: ^Expr = src;
     elem: Ty = st;
@@ -331,7 +331,7 @@ for_each_value :: fn(cx: ^FnCx, f: ^const ast.ForExpr, src0: ^Expr) -> ?^Expr ne
             // misaligned.
             m := cx.place_mutability(src);
             if packed_place(cx.s, src) { m = null }
-            if x? := m {
+            if x? = m {
                 slice = tir.mk(tys.slice(not x, e), .Slice(tir.SliceExpr(base: src, lo: null, hi: null, inclusive: false)), span)
             } else {
                 t := cx.temp(st, span);
@@ -360,7 +360,7 @@ for_each_value :: fn(cx: ^FnCx, f: ^const ast.ForExpr, src0: ^Expr) -> ?^Expr ne
             e0 := elems[0];
             // Elements of different types are iterated at their join (§7.12).
             joined := cx.tuple_elem_join(elems);
-            if j? := joined { e0 = j }
+            if j? = joined { e0 = j }
             for k in 1..elems.len {
                 if joined is null and cx.infer.unify(tys, e0, elems[k]) is !_ {
                     a := cx.infer.resolve(cx.s, e0);
@@ -419,10 +419,10 @@ for_each_value :: fn(cx: ^FnCx, f: ^const ast.ForExpr, src0: ^Expr) -> ?^Expr ne
 /// Records `T.V` as an inline `in` member whose element `et` is of the union `T` already,
 /// where `.V` would do (§7.7), for `gamma lint`.
 note_qualified_member :: fn(cx: ^FnCx, m: ^const ast.Expr, et: Ty) needs Load {
-    .Field(base, name) := m.kind else return;
+    .Field(base, name) = m.kind else return;
     if cx.module_of(base) is not null { return }
     t := cx.type_of_name(base) or return;
-    .Adt(adt, _) := cx.s.tys.kind(t) else return;
+    .Adt(adt, _) = cx.s.tys.kind(t) else return;
     if t is not et or cx.type_member(adt, name.name) is not null { return }
     found := (m.span, source.Span(file: m.span.file, lo: base.span.lo, hi: name.span.lo));
     if found not in cx.s.needless_qualified { cx.s.needless_qualified.push(found) }

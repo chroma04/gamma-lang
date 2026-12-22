@@ -10,7 +10,7 @@ main :: fn() needs Out {
     with (handler Gen {
         emit(x, k) => {
             print("emit {}\n", x);
-            if s? := saved { resume(s) }
+            if s? = saved { resume(s) }
             saved = k;
             resume(k)
         }

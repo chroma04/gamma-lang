@@ -153,7 +153,7 @@ test "count only" {
 }
 
 test "a missing file is an error that names the cause" {
-    if !e := search("/no/such/file", "x", Options()) {
+    if !e = search("/no/such/file", "x", Options()) {
         expect_eq(io.describe(e), "file or directory not found")
     } else {
         expect(false)

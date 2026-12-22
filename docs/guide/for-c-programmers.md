@@ -59,7 +59,7 @@ That reads: it takes a path; it may fail with a `LoadError`; it allocates and to
 | `switch` | `match` | exhaustive, no fallthrough, ranges and destructuring |
 | `cond ? a : b` | `if cond { a } else { b }` | `if` is an expression |
 | `for (int i = 0; i < n; i++)` | `for i in 0..n` | |
-| `while (x = next())` | `while x? := next()` | `x?` matches a present value |
+| `while (x = next())` | `while x? = next()` | `x?` matches a present value |
 | `goto cleanup;` | `defer`, `errdefer` | cleanup runs on every way out |
 | `goto` to leave nested loops | `break outer` | labels on loops |
 | `return -1` / `errno` | `return !.Error` with `E!T` | `try` propagates |
@@ -348,7 +348,7 @@ find :: fn(xs: []const i32, target: i32) -> ?usize {
 
 main :: fn() needs Out {
     data := [_]i32(4, 8, 15, 16, 23, 42);
-    if i? := find(data[..], 15) {
+    if i? = find(data[..], 15) {
         print("found at {}\n", i)          // `i` is a usize, definitely present
     } else {
         print("not found\n")
@@ -363,7 +363,7 @@ found at 2
 0
 ```
 
-`if` is an expression (so there is no `?:`), braces are mandatory, and the condition must be a `bool`. `while x? := next()` loops until the producer returns `null`. A fallback that leaves flattens the early-return style: `n := lookup(k) or return -1`.
+`if` is an expression (so there is no `?:`), braces are mandatory, and the condition must be a `bool`. `while x? = next()` loops until the producer returns `null`. A fallback that leaves flattens the early-return style: `n := lookup(k) or return -1`.
 
 ### Loops and labels
 
@@ -460,7 +460,7 @@ Node :: struct {
 sum_list :: fn(head: ?^const Node) -> i32 {
     total := 0;
     cur := head;
-    while n? := cur {                   // `n` is a ^const Node, never null
+    while n? = cur {                   // `n` is a ^const Node, never null
         total += n.value;
         cur = n.next
     }
@@ -1030,7 +1030,7 @@ main :: fn() needs Out {
 
 You write the loop you want, in the order you want, with its state in local variables; there is no `struct tokenizer`, no `void *`, and no inverted control flow. `break` out of the `for` exits the iterator and *runs its `defer` statements*, because `yield` is an `esc` operation. `for` allocates nothing, and when the iterator's body is visible (the standard ones are) it compiles to the counted loop you would have written by hand. The standard iterators are `range` (`0..n`), `each`, `enumerate`, `reversed`, `zip`, `bytes` and `runes`.
 
-For walking two sequences in lockstep, where a `for` can only drive one, arrays and slices provide cursors with `while x? := c.next()`. See [chapter 8](08-iteration.md).
+For walking two sequences in lockstep, where a `for` can only drive one, arrays and slices provide cursors with `while x? = c.next()`. See [chapter 8](08-iteration.md).
 
 ## Compile time: no preprocessor
 

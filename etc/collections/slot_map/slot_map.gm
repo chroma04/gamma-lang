@@ -115,6 +115,6 @@ pub Item :: struct(T: type) {
 pub items :: fn(T: type, m: ^const SlotMap(T)) needs Yield(Item(T)) {
     for i in 0..m.slots.len {
         s := m.slots[i];
-        if v? := s.value { yield(Item(T)(handle: Handle(index: i.to(u32), generation: s.generation), value: v)) }
+        if v? = s.value { yield(Item(T)(handle: Handle(index: i.to(u32), generation: s.generation), value: v)) }
     }
 }

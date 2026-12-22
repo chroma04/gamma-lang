@@ -139,10 +139,10 @@ run_in_lane :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     exp := try conformance.parse_expectations(t, files.items);
     if exp.diags.len > 0 { return !t.skip("expects diagnostics") }
     if exp.stage is not .Run { return !t.skip("not a run test") }
-    if d? := exp.arch { if d is not ln.arch { return !t.skip("for arch: {}", d) } }
-    if d? := exp.endian { if d is not ln.endian { return !t.skip("for endian: {}", d) } }
-    if d? := exp.os { if d is not ln.os { return !t.skip("for os: {}", d) } }
-    if d? := exp.ptr_bits { if d is not ln.ptr_bits { return !t.skip("for ptr_bits: {}", d) } }
+    if d? = exp.arch { if d is not ln.arch { return !t.skip("for arch: {}", d) } }
+    if d? = exp.endian { if d is not ln.endian { return !t.skip("for endian: {}", d) } }
+    if d? = exp.os { if d is not ln.os { return !t.skip("for os: {}", d) } }
+    if d? = exp.ptr_bits { if d is not ln.ptr_bits { return !t.skip("for ptr_bits: {}", d) } }
     needs := [_](struct { name: string, wanted: bool })((name: "f16", wanted: exp.needs_f16), (name: "threads", wanted: exp.needs_threads), (name: "sockets", wanted: exp.needs_sockets));
     for need in needs {
         if need.wanted and need.name in ln.lacks { return !t.skip("needs {}", need.name) }
@@ -166,10 +166,10 @@ run_in_lane :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     for e in ln.env { c.env.push(e) }
     c.arg(str.format("--mode={}", mode));
     c.arg(root);
-    if input? := try t.read_if_exists(str.format("{}.stdin", base)) { c.stdin(input) }
+    if input? = try t.read_if_exists(str.format("{}.stdin", base)) { c.stdin(input) }
     out := try t.run(c);
     if out.code() is not exp.exit {
         return !t.fail("exit status {}, expected {}:\n{}", out.status, exp.exit, out.err)
     }
-    if d? := try t.golden_diff("the output", str.format("{}.stdout", base), out.out) { return !t.fail("{}", d) }
+    if d? = try t.golden_diff("the output", str.format("{}.stdout", base), out.out) { return !t.fail("{}", d) }
 }

@@ -154,7 +154,7 @@ alloc :: fn(m: ^Memory, size: u64, align: u64, kind: AllocKind, mutable: bool) -
         pg := &m.pages[m.open[c] - 1];
         i := pg.count;
         pg.count += 1;
-        if ss? := pg.slots { ss[i] = slot }
+        if ss? = pg.slots { ss[i] = slot }
         return pg.base + (u64(i) << shift)
     }
     // A run of pages of its own, from a page boundary that is aligned.
@@ -235,7 +235,7 @@ fault :: fn(m: ^const Memory, addr: u64, len: u64, align: u64, write: bool) -> M
 read :: fn(m: ^const Memory, addr: u64, len: u64, align: u64) -> MemError![]u8 {
     if len is 0 and align <= 1 { return empty_slice(u8) }
     if aligned(addr, align) {
-        if p? := m.view(addr, len, false) { return p[0..us(len)] }
+        if p? = m.view(addr, len, false) { return p[0..us(len)] }
     }
     !m.fault(addr, len, align, false)
 }
@@ -245,7 +245,7 @@ read :: fn(m: ^const Memory, addr: u64, len: u64, align: u64) -> MemError![]u8 {
 write_view :: fn(m: ^const Memory, addr: u64, len: u64, align: u64) -> MemError![]u8 {
     if len is 0 and align <= 1 { return empty_slice(u8) }
     if aligned(addr, align) {
-        if p? := m.view(addr, len, true) { return p[0..us(len)] }
+        if p? = m.view(addr, len, true) { return p[0..us(len)] }
     }
     !m.fault(addr, len, align, true)
 }
@@ -361,7 +361,7 @@ alloc_mem :: fn(m: ^Machine, span: source.Span, size: u64, align: u64, kind: All
 string_literal :: fn(m: ^Machine, span: source.Span, bytes: []const u8, nul: bool) -> Flow!u64 needs Alloc {
     key := bytes.ptr.addr();
     cache := if nul => &m.cstrings else &m.strings;
-    if a? := cache.get(key) { return a }
+    if a? = cache.get(key) { return a }
     n := u64(bytes.len) + (if nul => 1 else 0);
     addr := try m.alloc_mem(span, n, 1, .Static, false);
     _ = m.mem.init(addr, bytes);

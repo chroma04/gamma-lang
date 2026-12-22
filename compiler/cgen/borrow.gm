@@ -69,25 +69,25 @@ compute_steady :: fn(g: ^Gen) -> List([]bool) needs sema.Load {
     for _ in 0..n { escaping.push(false) }
     for i in 0..n {
         d := prog.func(i.to(u32));
-        if b? := d.body { fn_refs(b, escaping.items) }
+        if b? = d.body { fn_refs(b, escaping.items) }
     }
     seen := hash_map.hash_map(usize, bool);
     for c in prog.s.consts {
-        if x? := c.init { fn_refs(x, escaping.items) }
-        if cell? := c.cell { value_fn_refs(cell.v, escaping.items, &seen) }
+        if x? = c.init { fn_refs(x, escaping.items) }
+        if cell? = c.cell { value_fn_refs(cell.v, escaping.items, &seen) }
     }
     for gl in prog.s.globals {
-        if cell? := gl.value { value_fn_refs(cell.v, escaping.items, &seen) }
+        if cell? = gl.value { value_fn_refs(cell.v, escaping.items, &seen) }
     }
     for f in prog.s.export_fns { escaping[f] = true }
-    if h? := prog.s.trap_hook { escaping[h] = true }
+    if h? = prog.s.trap_hook { escaping[h] = true }
     // Debug information shows parameters in the frame, so they are copied there.
     debug_info := g.opts.debug_info;
     written := list([]u32);
     for i in 0..n {
         w := list(u32);
         d := prog.func(i.to(u32));
-        if b? := d.body { mutated_locals(g, b, &w) }
+        if b? = d.body { mutated_locals(g, b, &w) }
         written.push(w.items)
     }
     captured := captured_locals(g);
@@ -132,7 +132,7 @@ steady_arg :: fn(g: ^Gen, caller: u32, a: ^Expr, written: []const u32, captured:
     // A by-address parameter of the caller is either its own copy or, when read in place,
     // a value that is steady itself (or the caller is pure, and so is the callee, which
     // then reads it in place regardless).
-    if l? := g.prog.s.root_local(a) { return l not in written and captured.get((caller, l)) is null }
+    if l? = g.prog.s.root_local(a) { return l not in written and captured.get((caller, l)) is null }
     g.is_const_arg(a)
 }
 
@@ -141,13 +141,13 @@ steady_arg :: fn(g: ^Gen, caller: u32, a: ^Expr, written: []const u32, captured:
 /// only pure functions.
 is_pure :: fn(g: ^Gen, f: u32) -> bool needs sema.Load {
     // Being computed (recursion): assumed impure.
-    if m? := g.pure_memo.get(f) { return m is 3 }
+    if m? = g.pure_memo.get(f) { return m is 3 }
     g.pure_memo.put(f, 1);
     def := g.prog.func(f);
     r := (def.kind is .Named or def.kind is .Literal) and def.parent is null and def.effects.effects.len is 0;
     if r {
         r = false;
-        if b? := def.body { r = g.pure_expr(b) }
+        if b? = def.body { r = g.pure_expr(b) }
     }
     g.pure_memo.put(f, if r => 3 else 2);
     r
@@ -162,7 +162,7 @@ pure_expr :: fn(g: ^Gen, e: ^Expr) -> bool needs sema.Load {
             each_cond(l.cond, fn(x: ^Expr) { ok = ok and g.pure_expr(x) });
             if not ok { return false }
             if not g.pure_block(l.body) { return false }
-            if s? := l.step { return g.pure_expr(s) }
+            if s? = l.step { return g.pure_expr(s) }
             return true
         }
         .Call(callee, _) => match callee {
@@ -188,19 +188,19 @@ pure_block :: fn(g: ^Gen, b: ^tir.Block) -> bool needs sema.Load {
             .Assign(place, value) => { ok = g.own_place(place) and g.pure_expr(place) and g.pure_expr(value) }
             .AssignTuple(places, value) => {
                 for p in places {
-                    if x? := p {
+                    if x? = p {
                         if not (g.own_place(x) and g.pure_expr(x)) { ok = false }
                     }
                 }
                 ok = ok and g.pure_expr(value)
             }
-            .Let(_, init) => { if x? := init { ok = g.pure_expr(x) } }
+            .Let(_, init) => { if x? = init { ok = g.pure_expr(x) } }
             .LetTuple(_, init) => { ok = g.pure_expr(init) }
             .Expr(x) => .Defer(_, x) => { ok = g.pure_expr(x) }
         }
         if not ok { return false }
     }
-    if t? := b.tail { return g.pure_expr(t) }
+    if t? = b.tail { return g.pure_expr(t) }
     true
 }
 
@@ -223,7 +223,7 @@ each_cond :: fn(cond: []tir.CondPart, f: fn(c: ^Expr)) {
 
 /// Calls `f` on the constant expressions inside pattern `p`.
 each_pat :: fn(p: ^tir.Pat, f: fn(c: ^Expr)) {
-    if .Const(e) := p.kind { f(e) }
+    if .Const(e) = p.kind { f(e) }
     tir.for_each_subpat(p, fn(q: ^tir.Pat) { each_pat(q, f) })
 }
 
@@ -231,7 +231,7 @@ each_pat :: fn(p: ^tir.Pat, f: fn(c: ^Expr)) {
 each_stmt :: fn(b: ^tir.Block, f: fn(c: ^Expr)) {
     for s in b.stmts {
         match s {
-            .Let(_, init) => if x? := init { f(x) }
+            .Let(_, init) => if x? = init { f(x) }
             .LetTuple(_, x) => f(x),
             .Assign(p, v) => {
                 f(p);
@@ -239,22 +239,22 @@ each_stmt :: fn(b: ^tir.Block, f: fn(c: ^Expr)) {
             }
             .AssignTuple(ps, v) => {
                 for p in ps {
-                    if x? := p { f(x) }
+                    if x? = p { f(x) }
                 }
                 f(v)
             }
             .Expr(x) => .Defer(_, x) => f(x),
         }
     }
-    if t? := b.tail { f(t) }
+    if t? = b.tail { f(t) }
 }
 
 /// Collects the locals of the function whose body is `e` that it stores into, takes the
 /// address of, or slices.
 mutated_locals :: fn(g: ^Gen, e: ^Expr, out: ^List(u32)) needs Alloc {
     match e.kind {
-        .AddrOf(p) => { if l? := g.prog.s.root_local(p) { out.push(l) } }
-        .Slice(sl) => { if l? := g.prog.s.root_local(sl.base) { out.push(l) } }
+        .AddrOf(p) => { if l? = g.prog.s.root_local(p) { out.push(l) } }
+        .Slice(sl) => { if l? = g.prog.s.root_local(sl.base) { out.push(l) } }
         .Block(b) => {
             mutated_in_block(g, b, out);
             return
@@ -262,7 +262,7 @@ mutated_locals :: fn(g: ^Gen, e: ^Expr, out: ^List(u32)) needs Alloc {
         .Loop(l) => {
             each_cond(l.cond, fn(x: ^Expr) { mutated_locals(g, x, out) });
             mutated_in_block(g, l.body, out);
-            if s? := l.step { mutated_locals(g, s, out) }
+            if s? = l.step { mutated_locals(g, s, out) }
             return
         }
         _ => {}
@@ -273,11 +273,11 @@ mutated_locals :: fn(g: ^Gen, e: ^Expr, out: ^List(u32)) needs Alloc {
 mutated_in_block :: fn(g: ^Gen, b: ^tir.Block, out: ^List(u32)) needs Alloc {
     for s in b.stmts {
         match s {
-            .Assign(place, _) => { if l? := g.prog.s.root_local(place) { out.push(l) } }
+            .Assign(place, _) => { if l? = g.prog.s.root_local(place) { out.push(l) } }
             .AssignTuple(places, _) => {
                 for p in places {
-                    if x? := p {
-                        if l? := g.prog.s.root_local(x) { out.push(l) }
+                    if x? = p {
+                        if l? = g.prog.s.root_local(x) { out.push(l) }
                     }
                 }
             }
@@ -306,7 +306,7 @@ value_fn_refs :: fn(v: tir.Value, out: []bool, seen: ^hash_map.HashMap(usize, bo
         .Ptr(pl) => cell_fn_refs(pl.cell, out, seen),
         .Slice(start, _) => cell_fn_refs(start.cell, out, seen),
         .Some(x) => .Ok(x) => .Err(x) => value_fn_refs(x^, out, seen),
-        .Variant(_, payload) => if x? := payload { value_fn_refs(x^, out, seen) }
+        .Variant(_, payload) => if x? = payload { value_fn_refs(x^, out, seen) }
         _ => {}
     }
 }
@@ -326,8 +326,8 @@ DirectCall :: struct {
 
 /// Collects the direct calls in `e` with their arguments.
 direct_calls :: fn(e: ^Expr, out: ^List(DirectCall)) needs Alloc {
-    if .Call(callee, args) := e.kind {
-        if .Fn(f) := callee { out.push(DirectCall(callee: f, args: args)) }
+    if .Call(callee, args) = e.kind {
+        if .Fn(f) = callee { out.push(DirectCall(callee: f, args: args)) }
     }
     tir.for_each_child(e, fn(x: ^Expr) { direct_calls(x, out) })
 }

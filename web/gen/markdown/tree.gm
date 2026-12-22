@@ -78,14 +78,14 @@ unlink :: fn(t: ^Tree, id: usize) {
     prev := t.nodes[id].prev;
     next := t.nodes[id].next;
     parent := t.nodes[id].parent;
-    if p? := prev {
+    if p? = prev {
         t.nodes[p].next = next
-    } else if par? := parent {
+    } else if par? = parent {
         t.nodes[par].first = next
     }
-    if n? := next {
+    if n? = next {
         t.nodes[n].prev = prev
-    } else if par? := parent {
+    } else if par? = parent {
         t.nodes[par].last = prev
     }
     t.nodes[id].parent = null;
@@ -97,7 +97,7 @@ unlink :: fn(t: ^Tree, id: usize) {
 append_child :: fn(t: ^Tree, parent, child: usize) {
     t.unlink(child);
     t.nodes[child].parent = parent;
-    if last? := t.nodes[parent].last {
+    if last? = t.nodes[parent].last {
         t.nodes[last].next = child;
         t.nodes[child].prev = last
     } else {
@@ -115,9 +115,9 @@ insert_after :: fn(t: ^Tree, id, sibling: usize) {
     t.nodes[sibling].prev = id;
     t.nodes[sibling].next = next;
     t.nodes[id].next = sibling;
-    if n? := next {
+    if n? = next {
         t.nodes[n].prev = sibling
-    } else if par? := parent {
+    } else if par? = parent {
         t.nodes[par].last = sibling
     }
 }

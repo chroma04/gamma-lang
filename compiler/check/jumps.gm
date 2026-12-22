@@ -10,7 +10,7 @@ return_expr :: fn(cx: ^FnCx, v: ?^ast.Expr, span: source.Span) -> ^Expr needs Lo
         return cx.unsupported(span, "`return` from a handler clause to a function literal")
     }
     ret := target.ret;
-    value := if x? := v {
+    value := if x? = v {
         cx.coerce(cx.expr(x, ret), ret)
     } else {
         cx.bare_return_value(ret, span)
@@ -49,11 +49,11 @@ return_target :: fn(cx: ^const FnCx) -> struct { levels: u32, ret: Ty } {
 check_fn_clause_exit :: fn(cx: ^FnCx, levels: u32, what: string, span: source.Span) needs Alloc {
     if levels is 0 { return }
     crossed := false;
-    if c? := cx.clause and c.op_kind is .Fn { crossed = true }
+    if c? = cx.clause and c.op_kind is .Fn { crossed = true }
     n := cx.outer.len;
     for i in 0..usize(levels) - 1 {
         if i + 1 > n { break }
-        if c? := cx.outer[n - i - 1].clause and c.op_kind is .Fn { crossed = true }
+        if c? = cx.outer[n - i - 1].clause and c.op_kind is .Fn { crossed = true }
     }
     if crossed { cx.error(span, str.format("a clause of a `fn` operation can only produce a value; it cannot `{}`", what)) }
 }
@@ -63,14 +63,14 @@ check_fn_clause_exit :: fn(cx: ^FnCx, levels: u32, what: string, span: source.Sp
 open_return :: fn(cx: ^FnCx, v: ?^ast.Expr, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys;
     value := unit(cx.s, span);
-    if x? := v {
-        if t? := cx.open_ty {
+    if x? = v {
+        if t? = cx.open_ty {
             value = cx.coerce(cx.expr(x, t), t)
         } else {
             value = cx.expr(x, null);
             if tys.kind(value.ty) is not .Never and not tys.is_error(value.ty) { cx.open_ty = value.ty }
         }
-    } else if t? := cx.open_ty {
+    } else if t? = cx.open_ty {
         value = cx.bare_return_value(cx.infer.resolve(cx.s, t), span)
     } else {
         cx.open_ty = tys.unit()
@@ -94,7 +94,7 @@ find_label :: fn(labels: []const LabelInfo, label: ?ast.Ident) -> ?usize {
     while i > 0 {
         i -= 1;
         x := labels[i];
-        found := if l? := label => x.name is l.name else x.is_loop;
+        found := if l? = label => x.name is l.name else x.is_loop;
         if found { return i }
     }
     null
@@ -102,7 +102,7 @@ find_label :: fn(labels: []const LabelInfo, label: ?ast.Ident) -> ?usize {
 
 /// Resolves the target of `break` or `continue` (§8.5, §12.7.1).
 find_jump :: fn(cx: ^FnCx, label: ?ast.Ident, span: source.Span, is_continue: bool) -> ?Jump needs Load {
-    if idx? := find_label(cx.labels.items, label) {
+    if idx? = find_label(cx.labels.items, label) {
         if cx.in_defer and idx < cx.defer_label_base { cx.error(span, "a deferred statement may not `break` or `continue` out of itself") }
         info := cx.labels[idx];
         if is_continue and not info.is_loop { cx.error(span, "`continue` can only target a loop") }
@@ -114,7 +114,7 @@ find_jump :: fn(cx: ^FnCx, label: ?ast.Ident, span: source.Span, is_continue: bo
     }
     // At clause level: exit the installing `with`, or (for `continue`) finish the clause.
     clause := cx.clause or {
-        if l? := label {
+        if l? = label {
             cx.error(l.span, str.format("no enclosing loop or `with` is labeled `{}`", l.name))
         } else {
             cx.error(span, "`break` and `continue` must be inside a loop")
@@ -144,13 +144,13 @@ find_jump :: fn(cx: ^FnCx, label: ?ast.Ident, span: source.Span, is_continue: bo
     k := cx.outer.len;
     while k > 0 {
         c := frame_clause or break;
-        if is_continue and fl? := c.for_label and n? := fl.name and n is l.name {
+        if is_continue and fl? = c.for_label and n? = fl.name and n is l.name {
             cx.check_fn_clause_exit(levels + 1, "continue", span);
             return .ClauseReturn(levels)
         }
         k -= 1;
         f := &cx.outer[k];
-        if idx? := find_label(f.labels.items, label) {
+        if idx? = find_label(f.labels.items, label) {
             info := f.labels[idx];
             if is_continue and not info.is_loop { cx.error(span, "`continue` can only target a loop") }
             cx.check_fn_clause_exit(levels + 1, if is_continue => "continue" else "break", span);
@@ -173,22 +173,22 @@ break_expr :: fn(cx: ^FnCx, label: ?ast.Ident, value: ?^ast.Expr, span: source.S
             match info.value {
                 .Nothing => {
                     cx.label_breaks.push(LabelBreak(depth: depth, label: info.id, ty: cx.s.tys.unit(), span: span));
-                    if x? := value { cx.error(x.span, "a `while` loop has no value, so `break` takes no operand here") }
+                    if x? = value { cx.error(x.span, "a `while` loop has no value, so `break` takes no operand here") }
                 }
                 // A `break` that exits a `for` loop, whose value is `rt` (§13.2).
                 .Loop(rt) => {
                     cx.label_breaks.push(LabelBreak(depth: depth, label: info.id, ty: cx.s.tys.unit(), span: span));
-                    if x? := value {
+                    if x? = value {
                         v = cx.coerce(cx.expr(x, rt), rt)
                     } else if not cx.s.tys.is_unit(rt) and not cx.s.tys.is_error(rt) {
                         cx.error(span, str.format("this loop's value is `{}`, so `break` needs a value", cx.show(rt)))
                     }
                 }
                 .With(_) => {
-                    expect: ?Ty = if .With(t?) := info.value => t else null;
+                    expect: ?Ty = if .With(t?) = info.value => t else null;
                     // Checked against the `with`'s value once the `with` is finished (§12.7).
                     v = cx.break_value(value, expect);
-                    ty := if x? := v => expect or x.ty else cx.s.tys.unit();
+                    ty := if x? = v => expect or x.ty else cx.s.tys.unit();
                     cx.label_breaks.push(LabelBreak(depth: depth, label: info.id, ty: ty, span: span, value: v))
                 }
             }
@@ -197,9 +197,9 @@ break_expr :: fn(cx: ^FnCx, label: ?ast.Ident, value: ?^ast.Expr, span: source.S
         .InstallingWith => {
             c := cx.clause or return error_expr(cx.s, span);
             // A `break` that exits a `for` over an iterator (§13.2).
-            if rt? := c.break_ty {
+            if rt? = c.break_ty {
                 v: ?^Expr = null;
-                if x? := value {
+                if x? = value {
                     v = cx.coerce(cx.expr(x, rt), rt)
                 } else if not cx.s.tys.is_unit(rt) and not cx.s.tys.is_error(rt) {
                     cx.error(span, str.format("this loop's value is `{}`, so `break` needs a value", cx.show(rt)))
@@ -207,9 +207,9 @@ break_expr :: fn(cx: ^FnCx, label: ?ast.Ident, value: ?^ast.Expr, span: source.S
                 return tir.mk(nv, .Break(tir.BreakExpr(target: .InstallingWith, value: v)), span)
             }
             v := cx.break_value(value, c.with_expect);
-            ty := if x? := v => c.with_expect or x.ty else cx.s.tys.unit();
-            if h? := c.handler_ { cx.handler_breaks.push(HandlerBreak(handler_: h, ty: ty, span: span, value: v)) }
-            if f? := c.decl_clause { cx.s.decl_clause_breaks.push(sema.DeclBreak(fn_id: f, ty: cx.infer.resolve(cx.s, ty), span: span)) }
+            ty := if x? = v => c.with_expect or x.ty else cx.s.tys.unit();
+            if h? = c.handler_ { cx.handler_breaks.push(HandlerBreak(handler_: h, ty: ty, span: span, value: v)) }
+            if f? = c.decl_clause { cx.s.decl_clause_breaks.push(sema.DeclBreak(fn_id: f, ty: cx.infer.resolve(cx.s, ty), span: span)) }
             tir.mk(nv, .Break(tir.BreakExpr(target: .InstallingWith, value: v)), span)
         }
         .ClauseReturn(_) => error_expr(cx.s, span),
@@ -220,7 +220,7 @@ break_expr :: fn(cx: ^FnCx, label: ?ast.Ident, value: ?^ast.Expr, span: source.S
 break_value :: fn(cx: ^FnCx, value: ?^ast.Expr, expect: ?Ty) -> ?^Expr needs Load {
     x := value or return null;
     ex := cx.expr(x, expect);
-    if t? := expect { return cx.coerce(ex, t) }
+    if t? = expect { return cx.coerce(ex, t) }
     ex
 }
 

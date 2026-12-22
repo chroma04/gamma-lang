@@ -205,7 +205,7 @@ unit_objects :: fn(tc: ^const Toolchain, flags: []const string, sources: []const
         stem := load.join(dir, str.format("unit-{}", key));
         obj := str.format("{}.o", stem);
         objects.push(obj);
-        if info! := Fs.stat(obj) {
+        if info! = Fs.stat(obj) {
             // Mark it as used now and then, so the pruning keeps it.
             if info.modified < day { touch(obj) }
             continue

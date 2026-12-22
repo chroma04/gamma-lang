@@ -67,7 +67,7 @@ build_list :: fn(n: u32) -> ?^Rec needs Alloc {
 sum_list :: fn(h: ?^Rec) -> u64 {
     t: u64 = 0;
     cur := h;
-    while n? := cur {
+    while n? = cur {
         t = t +% digest(n^);
         cur = n.link
     }
@@ -133,7 +133,7 @@ main :: fn() needs Out + Alloc {
         ordered := true;
         count: u32 = 0;
         first_ids: u32 = 0;
-        while r? := h.pop() {
+        while r? = h.pop() {
             if r.prio < prev_prio { ordered = false }
             prev_prio = r.prio;
             if count < 3 { first_ids = first_ids * 10000 + r.id }
@@ -143,7 +143,7 @@ main :: fn() needs Out + Alloc {
 
         dsum: u64 = 0;
         pops: u32 = 0;
-        while r? := d.pop_front() {
+        while r? = d.pop_front() {
             dsum = dsum +% digest(r) *% u64(pops + 1);
             pops += 1
         }

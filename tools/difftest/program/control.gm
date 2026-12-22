@@ -396,7 +396,7 @@ labeled_loops :: fn(g: ^Gen, out: ^List(u8), level: usize, iter: bool) needs All
                 }
                 if ints.len > 0 {
                     v := g.vars[g.rng.pick(ints.items)];
-                    .Int(vt) := v.ty else continue;
+                    .Int(vt) = v.ty else continue;
                     e := g.int_expr(vt, 2);
                     out.write("{}{} +%= {};\n", ind3, v.name, e)
                 }

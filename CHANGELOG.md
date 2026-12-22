@@ -32,6 +32,13 @@ Versions and what each kind of change means are described in
 
 ### Changed
 
+- **A pattern that can fail is matched with `=`, not `:=`** (breaking): `if v? = x`,
+  `while .Some(t) = next()`, `v? = x else return` and `.Circle(r) = s else return null`
+  (§4.5, §8.2). The names were never variables and never took a type annotation, as `:=`
+  suggested. Names, field paths and lists of them before `=` are still assigned to
+  (`(x, y) = (y, x)`), so a constant is tested with `if v is m.MAX`, no longer with
+  `if m.MAX := v`. `gamma fix` rewrites the old forms. In the tree-sitter grammar the form
+  with `else` is a `pattern_binding` node instead of a `short_declaration`.
 - **A package in a subdirectory of a repository is hashed without the rest of the
   repository.** The checksum in `gamma.lock` of a git or archive package with `subdir`
   covers its own directory and those of its path dependencies in the same repository, so a

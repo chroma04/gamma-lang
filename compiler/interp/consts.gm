@@ -13,7 +13,7 @@ const_addr :: fn(m: ^Machine, span: source.Span, t: Ty, at: source.Span) -> Flow
 /// use aligned to `align`, read-only unless it is a variable.
 cell_addr :: fn(m: ^Machine, span: source.Span, cell: ^tir.Cell, t: Ty, align: u64, mutable: bool) -> Flow!u64 needs Run {
     key := cell.addr();
-    if a? := m.cells.get(key) { return a.addr }
+    if a? = m.cells.get(key) { return a.addr }
     n := m.size(t);
     addr := try m.alloc_mem(span, n, align, if mutable => AllocKind.Global else AllocKind.Const, mutable);
     // Registered first: the value may point into itself.
@@ -32,16 +32,16 @@ global_addr :: fn(m: ^Machine, span: source.Span, decl: usize) -> Flow!u64 needs
     // A `#thread_local` variable has an instance per thread (§19.3).
     key := (i, if gl.thread_local => m.threads.cur else 0);
     if gl.thread_local {
-        if a? := m.thread_globals.get(key) { return a }
+        if a? = m.thread_globals.get(key) { return a }
     } else if m.globals[i] is not 0 {
         return m.globals[i]
     }
     if gl.link_name is not null { return !m.unsupported(span, str.format("the foreign variable `{}`", gl.name)) }
     al := m.align(gl.ty).max(gl.align or 1);
     addr: u64 = 0;
-    if cell? := gl.value and not gl.thread_local {
+    if cell? = gl.value and not gl.thread_local {
         addr = try m.cell_addr(span, cell, gl.ty, al, true)
-    } else if cell? := gl.value {
+    } else if cell? = gl.value {
         // Each thread's instance starts from the initial value.
         addr = try m.alloc_mem(span, m.size(gl.ty), al, .Global, true);
         b := make_fill(us(m.size(gl.ty)), u8(0));
@@ -79,7 +79,7 @@ value_bytes :: fn(m: ^Machine, span: source.Span, v: tir.Value, t: Ty, out: []u8
             vd := u.variants[us(index)];
             n := us(m.size(u.tag));
             m.put_uint(out[o..o + n], bigint.bits128(vd.tag));
-            if x? := payload {
+            if x? = payload {
                 pt := vd.payload or return;
                 try m.value_bytes(span, x^, pt, out, off + m.payload_offset(t))
             }
@@ -95,7 +95,7 @@ value_bytes :: fn(m: ^Machine, span: source.Span, v: tir.Value, t: Ty, out: []u8
             }
             .Adt(id, _) => match m.s.adts[us(id)].kind {
                 .Struct(sd) => {
-                    if u? := sd.bits {
+                    if u? = sd.bits {
                         raw := try m.const_bits(span, v, t);
                         m.put_uint(out[o..o + us(m.size(u))], raw);
                         return
@@ -119,7 +119,7 @@ value_bytes :: fn(m: ^Machine, span: source.Span, v: tir.Value, t: Ty, out: []u8
             m.put_ptr(out[o..], try m.place_addr(span, pl, pointee))
         }
         .Slice(start, len) => {
-            .Slice(_, elem) := m.kind(t) else return !m.unsupported(span, "this compile-time slice");
+            .Slice(_, elem) = m.kind(t) else return !m.unsupported(span, "this compile-time slice");
             p := us(m.ptr_bytes);
             addr: u64 = 0;
             if len > 0 or start.path.len > 0 { addr = try m.place_addr(span, start, elem) }
@@ -135,9 +135,9 @@ place_addr :: fn(m: ^Machine, span: source.Span, pl: tir.Place, pointee: Ty) -> 
     // The type of the cell's whole value: for a literal's cell, what the pointer says it
     // holds.
     root := pointee;
-    if known? := m.cells.get(pl.cell.addr()) {
+    if known? = m.cells.get(pl.cell.addr()) {
         root = known.ty
-    } else if pl.path.len is 1 and .Agg(a) := pl.cell.v {
+    } else if pl.path.len is 1 and .Agg(a) = pl.cell.v {
         root = m.s.tys.array(u64(a.elems.len), pointee)
     } else if pl.path.len > 0 {
         return !m.unsupported(span, "a compile-time pointer into this value")
@@ -156,7 +156,7 @@ place_addr :: fn(m: ^Machine, span: source.Span, pl: tir.Place, pointee: Ty) -> 
                 cur = elems[us(i)]
             }
             .Adt(id, _) => {
-                .Struct(sd) := m.s.adts[us(id)].kind else return !m.unsupported(span, "a compile-time pointer into this value");
+                .Struct(sd) = m.s.adts[us(id)].kind else return !m.unsupported(span, "a compile-time pointer into this value");
                 addend += m.offsets(cur)[us(i)];
                 cur = sd.fields[us(i)].ty
             }

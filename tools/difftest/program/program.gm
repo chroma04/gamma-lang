@@ -119,7 +119,7 @@ pub program :: fn(seed: u64) -> string needs Alloc {
         out.extend(g.function(i));
         out.extend("\n")
     }
-    if m? := mem {
+    if m? = mem {
         out.extend(m.func);
         out.extend("\n")
     }

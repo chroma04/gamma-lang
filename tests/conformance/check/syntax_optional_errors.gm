@@ -11,11 +11,10 @@ other :: fn() -> string!i32 => 5
 absent :: fn() -> bool!i32 => try opt()  //~ ERROR give the absent value an error: `try (x or !.Missing)`
 
 main :: fn() {
-    if x := opt() { _ = x }       //~ ERROR a bare name matches the whole value
     a := opt()!;                  //~ ERROR `x!` unwraps a result
     b := res()?;                  //~ ERROR `x?` unwraps an optional
-    if y! := opt() { _ = y }      //~ ERROR `p!` matches a successful result
-    if z? := res() { _ = z }      //~ ERROR `p?` matches a present optional
+    if y! = opt() { _ = y }      //~ ERROR `p!` matches a successful result
+    if z? = res() { _ = z }      //~ ERROR `p?` matches a present optional
     c := opt() and true;          //~ ERROR not a `bool`
     d := opt() and v => res();    //~ ERROR cannot chain an optional with a result
     f := res() and v => other();  //~ ERROR `bool` and `string` are error types neither of which lifts into the other

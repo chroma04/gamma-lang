@@ -104,7 +104,7 @@ run_unless_missing :: fn(t: ^T, c: Command, missing_ok: bool) -> Fail!?Output ne
         group: true,
     );
     limit := c.timeout_s or t.cfg.timeout_s;
-    input: ?[]const u8 = if .Bytes(b) := c.input => b else null;
+    input: ?[]const u8 = if .Bytes(b) = c.input => b else null;
     start := Clock.now();
     o := process.output_within(c.argv.items, Duration(ns: limit * 1_000_000_000), opts, input) or e => {
         if missing_ok { return null }

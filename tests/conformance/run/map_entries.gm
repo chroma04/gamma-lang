@@ -35,7 +35,7 @@ main :: fn() needs Out + Alloc {
     total: u32 = 0;
     for v in m.values() { total += v }
     print("total {}\n", total);
-    if r? := m.remove_entry("the") {
+    if r? = m.remove_entry("the") {
         print("removed {} {}\n", r.key, r.value);
         free(r.key)
     }

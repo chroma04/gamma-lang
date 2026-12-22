@@ -21,12 +21,12 @@ words_of :: fn(line: string) needs Yield(string) {
     for i in 0..line.len {
         if is_letter(line[i]) {
             if start is null { start = i }
-        } else if s? := start {
+        } else if s? = start {
             yield(line[s..i]);
             start = null
         }
     }
-    if s? := start { yield(line[s..]) }
+    if s? = start { yield(line[s..]) }
 }
 
 dup_lower :: fn(w: string) -> string needs Alloc {
@@ -55,12 +55,12 @@ main :: fn() -> Failure!() needs Out + In + Alloc {
     lines: u32 = 0;
     total: u32 = 0;
     r := io.reader();
-    while line? := try r.next_line() {
+    while line? = try r.next_line() {
         lines += 1;
         for w in words_of(line) {
             total += 1;
             key := dup_lower(w);
-            if old? := counts.get(key) {
+            if old? = counts.get(key) {
                 counts.put(key, old + 1);
                 release(key)
             } else {

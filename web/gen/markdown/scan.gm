@@ -118,7 +118,7 @@ match_entity :: fn(s: string, i: usize) -> ?Entity needs Alloc {
         if hex { j += 1 }
         digits_start := j;
         value: u32 = 0;
-        while c? := s.get(j) {
+        while c? = s.get(j) {
             if hex and is_hex(c) {
                 value = value * 16 + hex_value(c)
             } else if not hex and c in '0'..='9' {
@@ -137,13 +137,13 @@ match_entity :: fn(s: string, i: usize) -> ?Entity needs Alloc {
         return Entity(text: buf.items, len: j + 1 - i)
     }
     name_start := j;
-    while c? := s.get(j) {
+    while c? = s.get(j) {
         if not is_ascii_alnum(c) { break }
         j += 1
     }
     if j - name_start < 2 or j - name_start > 32 or s.get(j) is not ';' { return null }
     name := s[name_start..j];
-    if decoded? := decode_named(name) { return Entity(text: decoded, len: j + 1 - i) }
+    if decoded? = decode_named(name) { return Entity(text: decoded, len: j + 1 - i) }
     for k, latin1 in enumerate(LATIN1_NAMES) {
         if latin1 is name {
             buf := list(u8);
@@ -170,7 +170,7 @@ unescape_string :: fn(s: string) -> string needs Alloc {
             out.push(s[i + 1]);
             i += 2
         } else if c is '&' {
-            if e? := match_entity(s, i) {
+            if e? = match_entity(s, i) {
                 out.extend(e.text);
                 i += e.len
             } else {

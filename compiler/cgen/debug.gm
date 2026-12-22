@@ -47,7 +47,7 @@ pub resolve_lines :: fn(code: string, c_file: string) -> string needs Alloc {
             active = line;
             last = line
         } else {
-            if d? := active {
+            if d? = active {
                 if last is not d {
                     out.write("{}\n", d);
                     n += 1

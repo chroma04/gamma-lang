@@ -60,9 +60,9 @@ map_pointers :: fn() -> i32 needs Alloc {
     m := hm.hash_map(i32, i32);
     defer m.deinit();
     m.put(1, 10);
-    if v? := m.get_ptr(1) { v^ += 1 }
+    if v? = m.get_ptr(1) { v^ += 1 }
     m.put(2, 20);
-    if v? := m.get_ptr(2) { v^ += 1 }
+    if v? = m.get_ptr(2) { v^ += 1 }
     (m.get(1) or 0) + (m.get(2) or 0)
 }
 

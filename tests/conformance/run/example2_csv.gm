@@ -150,7 +150,7 @@ main :: fn() -> CsvError!() needs Out + Alloc {
         }
         sal := parse_num(r[2]);
         mbuf: [32]u8 = ---;
-        text := if s? := sal => money(s, mbuf[..]) else "n/a";
+        text := if s? = sal => money(s, mbuf[..]) else "n/a";
         line: [96]u8 = ---;
         b := str.builder(line[..]);
         b.write("{} | {} | {}", fmt.pad_right(r[0], 22, ' ', cell[0..32]), fmt.pad_right(r[1], 9, ' ', cell[32..64]), text);

@@ -59,7 +59,7 @@ doc_ok :: fn(t: ^kit.T, args: []const string) -> kit.Fail!kit.Output needs kit.R
 /// writes the file instead.
 check_golden :: fn(t: ^kit.T, name, actual: string) -> kit.Fail!() needs kit.Run {
     path := t.repo(str.format("tests/doc/golden/{}", name));
-    if d? := try t.golden("the generated output", path, actual) { return !t.fail("{}", d) }
+    if d? = try t.golden("the generated output", path, actual) { return !t.fail("{}", d) }
 }
 
 fixture_markdown :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -177,7 +177,7 @@ index_links_are_percent_encoded :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 urls :: fn(html: string, out: ^List(string)) needs Alloc {
     for attr in [_]string("href=\"", "src=\"") {
         rest := html;
-        while i? := str.find(rest, attr) {
+        while i? = str.find(rest, attr) {
             rest = rest[i + attr.len..];
             end := str.find(rest, "\"") or break;
             out.push(rest[0..end])
@@ -236,7 +236,7 @@ check_page :: fn(t: ^kit.T, n: usize, html: string) -> kit.Fail!() needs kit.Run
             continue
         }
         tag := part;
-        if close? := str.find(part, ">") { tag = part[0..close] }
+        if close? = str.find(part, ">") { tag = part[0..close] }
         try t.check(not str.contains(tag, " on"), "case {}: event handler in <{}> in {}", n, tag, html)
     }
     found := list(string);
@@ -375,7 +375,7 @@ std_reference_is_current :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     for rel in expected {
         want := try t.read(kit.join(generated, rel));
         have := try t.read_if_exists(kit.join(dir, rel));
-        if text? := have {
+        if text? = have {
             if text is not want { stale.write("changed: docs/std/{}\n", rel) }
         } else {
             stale.write("missing: docs/std/{}\n", rel)

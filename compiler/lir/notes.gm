@@ -26,7 +26,7 @@ pub check_notes :: fn(s: ^Sema, in_scope: fn(file: source.FileId) -> bool) -> Ch
     cx := context(s);
     for f in lowerable_fns(s) {
         span := s.fns[f].span;
-        if inst? := s.fns[f].instance { span = s.fns[inst.template].span }
+        if inst? = s.fns[f].instance { span = s.fns[inst.template].span }
         if not in_scope(span.file) { continue }
         func := cx.lower(f);
         if func.checks is 0 { continue }
