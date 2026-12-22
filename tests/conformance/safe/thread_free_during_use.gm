@@ -1,0 +1,32 @@
+//! mode: safe
+// Memory that one thread frees while another is in the middle of using it stays there until
+// the other thread is done (§18.7): what it uses next traps.
+thread :: import "std/thread"
+
+Job :: struct { from: []const u8, to: []u8, started: u32 }
+
+copy :: fn(j: ^Job) needs Sys {
+    to := j.to;
+    from := j.from;
+    @atomic_store(&j.started, 1, .Release);
+    to.copy_from(from)
+}
+
+release :: fn(xs: []u8) needs Alloc { free(xs) }
+
+main :: fn() needs Out + Alloc + Sys {
+    size: usize = 64 << 20;
+    for _ in 0..4 {
+        from := make(u8, size);
+        to := make(u8, size);
+        from.fill(1);
+        to.fill(2);
+        j := Job(from: from, to: to, started: 0);
+        t := thread.spawn(copy, &j) or { return };
+        while @atomic_load(&j.started, .Acquire) is 0 { thread.yield_now() }
+        release(from);
+        t.join();
+        release(to)
+    }
+    print("done\n")
+}

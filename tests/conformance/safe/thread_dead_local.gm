@@ -1,0 +1,32 @@
+//! mode: safe
+//! exit: 134
+// A thread that reads a local of another thread's function while the function returns either
+// reads it while it is there or traps in Safe builds (§18.7).
+thread :: import "std/thread"
+
+Shared :: struct { slot: ?^[512]u64, bad: bool }
+
+reader :: fn(s: ^Shared) needs Sys {
+    while true {
+        if p? = @atomic_load(&s.slot, .Acquire) {
+            if p^[0] is not p^[511] { s.bad = true }
+        }
+    }
+}
+
+round :: fn(s: ^Shared, n: u64) -> u64 needs Sys {
+    xs := [512]u64(..n);
+    @atomic_store(&s.slot, &xs, .Release);
+    thread.yield_now();
+    xs[7]
+}
+
+main :: fn() needs Out + Alloc + Sys {
+    s := Shared(slot: null, bad: false);
+    t := thread.spawn(reader, &s) or { return };
+    print("started\n");
+    sum: u64 = 0;
+    for i in 0..1000000 { sum += round(&s, u64(i)) }
+    print("{} {}\n", sum, s.bad);
+    t.join()
+}

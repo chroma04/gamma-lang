@@ -149,8 +149,7 @@ GM_API gm_sptr gm_args(size_t *count) {
             if (__atomic_compare_exchange_n(&gm_rt_args_cap, &expected, 1ULL, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
                 uint64_t nh = gm_safe_cap_new((uintptr_t)gm_rt_args, gm_rt_argc * sizeof(gm_rt_str),
                                               GM_CAP_STATIC | GM_CAP_READONLY, 0);
-                gm_cap *c = &gm_safe_chunks[(uint32_t)(nh & GM_CAP_IDX_MASK) >> GM_CAP_CHUNK_BITS]
-                                           [(uint32_t)(nh & GM_CAP_IDX_MASK) & GM_CAP_CHUNK_MASK];
+                gm_cap *c = GM_CAP_AT((uint32_t)(nh & GM_CAP_IDX_MASK));
                 uint64_t *aux = gm_safe_ensure_aux(c);
                 for (size_t i = 0; i < gm_rt_argc; i++) {
                     uint64_t sh = gm_safe_cap_new((uintptr_t)gm_rt_args[i].ptr, gm_rt_args[i].len + 1,
@@ -197,8 +196,7 @@ GM_API bool gm_env_var(const uint8_t *name, size_t len, gm_sptr *value, size_t *
     raw = (const uint8_t *)v;
     vl = strlen(v);
 #endif
-    uint64_t h = gm_safe_cap_new((uintptr_t)raw, vl + 1, GM_CAP_STATIC | GM_CAP_READONLY, 0);
-    *value = (gm_sptr){(uintptr_t)raw, h};
+    *value = gm_safe_static_view(raw, vl + 1);
     *value_len = vl;
     return true;
 }

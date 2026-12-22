@@ -173,6 +173,8 @@ pub Generated :: struct {
     pub freestanding: bool = false,
     /// A freestanding program with a `#trap_hook`.
     pub trap_hook: bool = false,
+    /// The capabilities that a Safe program's constants, globals and functions have.
+    pub safe_statics: usize = 0,
 }
 
 /// Translates the program to C source whose `main` runs `entry`.
@@ -338,7 +340,7 @@ generate_entries :: fn(p: ^Prog, entries: []const u32, select: bool, opts: Optio
         // function (see `split`), so the tail starts with one of its own.
         tail: str.format("{}{}{}{}", reset, consts.init, exports, main_text),
     );
-    Generated(code: out.items, parts: parts, libs: g.libs.items, freestanding: freestanding, trap_hook: freestanding and p.s.trap_hook is not null)
+    Generated(code: out.items, parts: parts, libs: g.libs.items, freestanding: freestanding, trap_hook: freestanding and p.s.trap_hook is not null, safe_statics: g.safe_statics.len)
 }
 
 // ---------------------------------------------------------------------------------
@@ -528,7 +530,7 @@ static_bytes :: fn(g: ^Gen, bytes: []const u8) -> string needs Alloc {
     if g.opts.safe {
         cap := safe_str_cap_name(n);
         g.static_defs.write("static uint64_t {};\n", cap);
-        g.safe_reg_static(cap, n, str.format("{}", bytes.len + 1), "GM_CAP_READONLY", 0, "NULL")
+        g.safe_reg_static(cap, n, str.format("{}", bytes.len + 1), "GM_CAP_READONLY")
     }
     n
 }

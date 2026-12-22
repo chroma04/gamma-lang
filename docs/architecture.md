@@ -722,6 +722,7 @@ operating system, the architecture and whether `f16` exists.
 | `gen.gm` | `Gen`: the whole program, prototypes, constants, entry points (the backend program view lives in `sema/program.gm`) |
 | `types.gm`, `layout.gm` | C representations of types (typed structs, blobs, Safe shadow-bearing blobs, mirrors), type descriptors for `@write`; target and pointer-layout queries (layouts come from `sema/layout.gm`) |
 | `safe.gm` | native GIMSO InvisiCaps code generation for Safe builds (`--mode=safe`): capability tracking, checked loads/stores, FFI boundary marshalling and C callback wrappers |
+| `safe_scopes.gm` | in Safe builds, where the addressed locals of a function begin and end to live, and which loops must poll for reclamation |
 | `func.gm`, `fngen.gm` | functions: frames, scopes, the exit ladders; the state of generating one function |
 | `lirc.gm`, `lirc_ctrl.gm`, `lirc_split.gm` | function bodies, translated from their LIR; control flow and handlers; long lists of instructions in C blocks and helpers |
 | `expr.gm`, `calls.gm` | values, coercions, `in`, `return`/`break` targets; calls, effects, equality |
@@ -1401,7 +1402,7 @@ semantics are §18.7 of the specification.
 - **In-memory layout and lazy `aux` tables.** Every object in memory keeps its
   exact target byte layout (`@size_of`, `@align_of`, and `@offset_of` are
   unchanged). Each allocation is described by a 64-byte `gm_cap` record
-  (`gen_flags`, `lo`, `orig_size`, `r_size`, `w_size`, `aux`, `extra`, `c_entry`)
+  (`gen_flags`, `lo`, `orig_size`, `r_size`, `w_size`, `aux`, `extra`, `uses`)
   stored in a two-level chunk table (lock-free reads; static slab in
   freestanding mode) and addressed by a 64-bit handle `(gen << 28) | idx` that
   retires permanently when its 36-bit generation counter saturates. When a
@@ -1412,25 +1413,48 @@ semantics are §18.7 of the specification.
 - **In-flight representation.** Unaddressed pointers travel as `gm_sptr`
   (`{ uintptr_t ptr; uint64_t cap; }`), and pointer-bearing aggregates travel as
   `gm_sb<S>_<A>` (`{ uint8_t b[S]; uint64_t c[W]; }`). Non-pointer scalars and
-  pointer-free aggregates keep their plain C representations with zero shadow
-  overhead. Only locals whose address is taken (`safe_addressed`) receive a
-  stack capability (`gm_safe_stack_push`), revoked automatically on every exit
-  path (`gm_safe_stack_pop`).
-- **Fibers and threads.** Per-fiber stack capability stacks (`gm_safe_stack_top`)
-  are saved and restored across native context switches (`gm_with_go`,
-  `gm_fiber_finish`, `gm_with_end`), so `with … on` and `@fiber` run natively on
-  every target without `ucontext` while revoking dead fiber locals on exit.
-  Multi-threaded programs enable a bounded quarantine before capability slot
-  reuse, clean up `#thread_local` capabilities on thread exit, and execute
-  pointer atomics through a striped spinlock table so `(ptr, cap)` never tears.
-- **Function pointers and C FFI.** Function capabilities carry a 64-bit
-  Safe-ABI signature hash checked on indirect calls (`gm_safe_check_fn`), grant
-  no data read/write permission, and hold a C-ABI trampoline (`c_entry`) for
-  callbacks passed to `foreign "c"` (`gm_safe_to_c_fn`). At the `foreign "c"`
-  boundary, `safe_foreign_call` validates pointers, pushes a `gm_safe_ffi_frame`
-  so callbacks recover caller capabilities and C-mutated pointer arrays (such as
-  `qsort` over `cstring`) stay synchronized (`gm_safe_ffi_begin`/`sync`/`end`),
-  and refreshes out-pointers (`gm_safe_refresh_out_ptr`).
+  pointer-free aggregates keep their plain C representations.
+- **Locals.** Only locals whose address is taken (`safe_addressed`) have a
+  capability. Its record is part of the frame, linked into the thread's or fiber's
+  stack of capabilities. `cgen/safe_scopes.gm` finds the block of the LIR that each
+  named local belongs to, and the local begins and ends there
+  (`gm_safe_local_begin`/`end`), so a pointer kept from one iteration of a loop to
+  the next traps. Compiler temporaries last as long as the frame.
+- **Reclamation.** An access is a check followed by a use, and another thread may
+  free the memory in between. So freed memory, its shadow and its table slot are
+  reused only when every thread has since passed a point where it is in no access
+  (quiescent-state-based reclamation, described at the top of `rt_safe.c`). Those
+  points are `GM_SAFE_POLL()` at the head of functions and of loops that do more
+  than compute, and system and foreign calls, for as long as they last. What such
+  a call uses is pinned (`gm_cap.uses`). A local that another thread has used
+  waits for the other threads before its frame goes away. Threads take table slots
+  and retire memory in batches of 64, so the global lock is rarely taken.
+- **Small objects.** A block of 8 to 64 bytes has room for its shadow in the same
+  `malloc` block (`gm_safe_room`), so storing a pointer in it allocates nothing.
+- **Fibers.** Each fiber has its own stack of capabilities, switched with it
+  (`gm_with_go`, `gm_fiber_finish`, `gm_with_end`). It runs on memory of the
+  runtime's, since the program can write to the buffer it gave. A continuation is a
+  number that is looked up, not a pointer. Freestanding targets have no memory to
+  give, so the fiber runs on the program's buffer, whose capability is lent out
+  (`GM_CAP_LENT`) until the fiber ends.
+- **Pointer atomics** go through a striped spinlock table, so `(ptr, cap)` never
+  tears.
+- **Function pointers.** Function capabilities carry a 64-bit hash of the Safe
+  signature, checked on indirect calls (`gm_safe_check_fn`), and grant no access to
+  data. The address in memory is that of a wrapper with the C ABI, so C can call a
+  function pointer it finds anywhere; Gamma calls the entry in `gm_cap.uses`. A
+  function pointer that comes from C is called with the C ABI through a thunk
+  (`safe_c_pointer_call`).
+- **C.** `safe_c_call` checks that pointers are live and pins their objects for the
+  call (`gm_safe_ffi_begin`/`sync`/`end`). An object whose address C may have seen
+  is entered in an ordered tree (`gm_safe_expose`), where `gm_safe_from_c` finds the
+  object that a pointer from C points into. Any other address from C gets the one
+  capability of C's memory (`GM_SAFE_FOREIGN_CAP`), which has no bounds. After the
+  call the pointers that C may have changed are compared with a copy made before it.
+- **Freestanding.** The capability table is static: the program's statics, whose
+  number the compiler writes (`GM_SAFE_STATICS`), and `GM_SAFE_LOCALS` (256) more
+  for locals. Shadows come from a static pool of `GM_SAFE_SHADOW_WORDS`. Running out
+  of either traps.
 - **Diagnostics.** Safe memory errors trap through `gm_trap` with a descriptive
   reason, the offending address/bounds, the Gamma source location
   (`file:line:col`), and exit status 134.

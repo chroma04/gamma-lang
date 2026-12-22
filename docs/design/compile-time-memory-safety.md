@@ -16,7 +16,7 @@ its own cost:
 | --- | --- | --- | --- | --- |
 | **Compile errors** | *manifest* errors: a dead pointer is read on every path that reaches the read | a flow analysis defined in the spec, local to one function body plus the signatures it calls | compile time only | all |
 | **Lint** (`gamma lint`, on request) | *latent* errors: a pointer that may be dead, an address a callee may keep | the same engine in "may" mode, plus summaries inferred across functions and heuristics | compile time only | all |
-| **Safe builds** | every invalid access | Fil-C run-time checks (§18.7, unchanged) | run time | Safe |
+| **Safe builds** | every invalid access | capability checks at run time (§18.7) | run time | Safe |
 
 The proposal has three parts:
 
@@ -106,7 +106,7 @@ The design must respect these, and they rule out most of the literature's mainst
 | **Typestate** (Strom & Yemini 1986); **Vault** (DeLine & Fähndrich, PLDI 2001); flow-sensitive type qualifiers (Foster et al., PLDI 2002) | A value's state (live/dead) changes along control flow | "Dead" is a typestate of pointer values, tracked only for locals, so no type annotations are needed. |
 | **Clang Static Analyzer** `ownership_takes`/`ownership_returns`; **GCC `-fanalyzer`** (`-Wanalyzer-use-after-free`, `-Wanalyzer-double-free`) | Path-sensitive checkers for `malloc`/`free` with attribute contracts | Proof that `free`-like contracts on a handful of library functions cover most real use-after-free bugs. |
 | **Checked C** (Elliott et al., 2018); `-fbounds-safety` (`__counted_by`) | Bounds safety via annotated pointer types | Gamma has slices and checked indexing already; bounds are not the gap. |
-| **Fil-C**, CHERI, Vale's generational references, MTE | Run-time or hardware-enforced memory safety | Gamma's Safe tier, unchanged. Static analysis complements it and does not replace it. |
+| **Fil-C**, CHERI, Vale's generational references, MTE | Run-time or hardware-enforced memory safety | The model of Gamma's Safe tier. Static analysis complements it and does not replace it. |
 | JLS ch. 16 (definite assignment) | A flow analysis written into a language spec, identical across compilers | The template for writing the proposed section 15.6 so that P5 and §23.2 hold. |
 
 ## 5. Approaches considered
@@ -420,7 +420,7 @@ Each was settled as recommended.
 3. **Spelling**: `#tied(p)` / `#invalidates(p)` as attributes (recommended), or a clause in
    the signature (`-> []T from l`, `invalidates l`)?
 4. **Safe builds stay a run-time mode** (recommended). §23.2 forbids mode-dependent
-   errors, and Fil-C already checks completely. A project that wants the "may" findings
+   errors, and Safe builds already check completely. A project that wants the "may" findings
    as errors sets those rules to `deny` in the `[lint]` table of `gamma.toml`, or runs
    `gamma lint --deny=dangling-address,stale-element-pointer` in CI.
 

@@ -176,6 +176,7 @@ sys_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, sop: tir.SysOp, tys: []co
         return fg.tmp(t, str.format("evok{} ? {} : {}", k, some, none))
     }
     cargs := list(string);
+    used := list(string);
     for i in 0..vals.len {
         v := vals[i];
         if fg.g.opts.safe {
@@ -188,10 +189,11 @@ sys_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, sop: tir.SysOp, tys: []co
                 if fg.g.ty.kind(elem) is .Slice(_, _) {
                     fg.linef("gm_safe_check_str_slice(sp{}, sn{}, {});", k, k, loc)
                 } else if not is_const {
-                    fg.linef("if (sn{} != 0) {{ gm_cap *sc{} = gm_safe_check_w(sp{}, sn{} * {}, {}); uint64_t *sa{} = __atomic_load_n(&sc{}->aux, __ATOMIC_ACQUIRE); if (sa{}) gm_safe_clear_aux(sa{}, (size_t)(sp{}.ptr - sc{}->lo), sn{} * {}); }}", k, k, k, k, esz, loc, k, k, k, k, k, k, k, esz)
+                    fg.linef("if (sn{} != 0) gm_safe_check_out(sp{}, gm_safe_bytes(sn{}, {}), {});", k, k, k, esz, loc)
                 } else {
-                    fg.linef("if (sn{} != 0) (void)gm_safe_check_r(sp{}, sn{} * {}, {});", k, k, k, esz, loc)
+                    fg.linef("if (sn{} != 0) (void)gm_safe_check_r(sp{}, gm_safe_bytes(sn{}, {}), {});", k, k, k, esz, loc)
                 }
+                used.push(str.format("sp{}", k));
                 cargs.push(str.format("(void *)sp{}.ptr, sn{}", k, k));
                 continue
             }
@@ -212,12 +214,37 @@ sys_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, sop: tir.SysOp, tys: []co
         }
     }
     call := str.format("gm_{}({})", tir.sys_name(sop), str.join(cargs.items, ", "));
+    if fg.g.opts.safe and sys_may_wait(sop) {
+        // Meanwhile the thread uses no memory but the slices.
+        k := fg.fresh();
+        n := used.len;
+        su := "NULL";
+        if n > 0 {
+            su = str.format("su{}", k);
+            fg.linef("gm_sptr {}[] = {{{}}};", su, str.join(used.items, ", "))
+        }
+        fg.linef("gm_safe_sys_begin({}, {});", su, n);
+        r := "";
+        if fg.g.ty.is_unit(t) {
+            fg.linef("{};", call);
+            r = fg.unit()
+        } else {
+            r = fg.tmp(t, call)
+        }
+        fg.linef("gm_safe_sys_end({}, {});", su, n);
+        return r
+    }
     if fg.g.ty.is_unit(t) {
         fg.linef("{};", call);
         return fg.unit()
     }
     fg.tmp(t, call)
 }
+
+/// Whether `op` may take long, waiting for the system or another thread. (The operations that
+/// it is false for are given no memory that another thread could free meanwhile, or, as
+/// `ProcLaunch`, more than one slice's.)
+sys_may_wait :: fn(op: tir.SysOp) -> bool => op not in (.ClockNow, .ClockWall, .RandFill, .CpuCount, .FutexWake, .ThreadSpawn, .ThreadDetach, .TermSize, .ProcLaunch, .EnvArgs, .EnvVar, .EnvExit)
 
 /// `@alloc_tag` or `@alloc_check` (Debug builds) on the values `vals` of types `tys`.
 alloc_tag_values :: fn(fg: ^FnGen, span: source.Span, op: tir.Builtin, tys: []const Ty, vals: []const string) -> string needs sema.Load {
@@ -376,8 +403,7 @@ atomic :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys: []const
         if is_read {
             fg.linef("(void)gm_safe_check_r({}, {}, {});", v0, sz, loc)
         } else {
-            k := fg.fresh();
-            fg.linef("gm_cap *ac{} = gm_safe_check_w({}, {}, {}); uint64_t *aa{} = __atomic_load_n(&ac{}->aux, __ATOMIC_ACQUIRE); if (aa{}) gm_safe_clear_aux(aa{}, (size_t)({}.ptr - ac{}->lo), {});", k, v0, sz, loc, k, k, k, k, v0, k, sz)
+            fg.linef("gm_safe_check_out({}, {}, {});", v0, sz, loc)
         }
         p := str.format("(({} *){}.ptr)", c, v0);
         return match op {

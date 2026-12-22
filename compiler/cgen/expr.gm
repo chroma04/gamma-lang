@@ -869,7 +869,7 @@ in_values :: fn(fg: ^FnGen, span: source.Span, et: Ty, ct: Ty, x: string, c: str
                 mv := str.format("mv{}", fg.fresh());
                 xv := str.format("xv{}", fg.fresh());
                 fg.linef("uintptr_t {} = {};", ln, sl);
-                fg.linef("gm_sview {} = gm_safe_mem_view({}, {} * {}, {});", mv, sp, ln, esz, fg.g.src_loc(span));
+                fg.linef("gm_sview {} = gm_safe_mem_view({}, gm_safe_bytes({}, {}), {});", mv, sp, ln, esz, fg.g.src_loc(span));
                 fg.linef("gm_sview {} = {};", xv, fg.safe_sview(et, x));
                 eq := fg.g.helpers.eq_fn(&fg.g.ty, st);
                 fg.linef("for (uintptr_t i = 0; i < {}; i++) if ({}(gm_sview_at({}, i * {}), {})) {{ {} = 1; break; }}", ln, eq, mv, esz, xv, r);

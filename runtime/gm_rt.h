@@ -398,8 +398,13 @@ enum {
     GM_CAP_STACK    = 1u << 4,
     GM_CAP_STATIC   = 1u << 5,
     GM_CAP_TLS      = 1u << 6,
-    GM_CAP_FOREIGN  = 1u << 7,
-    GM_CAP_FREED    = 1u << 8
+    GM_CAP_FOREIGN  = 1u << 7,  /* memory of C, of unknown extent: the one capability they share */
+    GM_CAP_FREED    = 1u << 8,
+    GM_CAP_SHARED   = 1u << 9,  /* a STACK or TLS capability that another thread has used */
+    GM_CAP_EXPOSED  = 1u << 10, /* C has been given its address (gm_safe_expose) */
+    GM_CAP_IN_C     = 1u << 11, /* a running foreign call may be moving the pointers it holds */
+    GM_CAP_LENT     = 1u << 12, /* in use as a fiber's stack (freestanding) */
+    GM_CAP_ROOM     = 1u << 13  /* a HEAP block with zeroed room for its shadow after it */
 };
 
 typedef struct gm_cap {
@@ -409,8 +414,11 @@ typedef struct gm_cap {
     size_t r_size;      /* readable byte length (0 if FREED or FUNC) */
     size_t w_size;      /* writable byte length (0 if READONLY, FREED, or FUNC) */
     uint64_t *aux;      /* lazily allocated shadow array of capability handles */
-    uint64_t extra;     /* HEAP: (uintptr_t)raw malloc ptr; FUNC: signature hash */
-    uintptr_t c_entry;  /* FUNC: optional C-ABI trampoline for foreign callbacks */
+    uint64_t extra;     /* HEAP: the block malloc returned; FUNC: signature hash; STACK, TLS:
+                           the thread it belongs to (&gm_safe_me) */
+    uintptr_t uses;     /* FUNC: its entry point for Gamma code (`lo` is the one for C);
+                           otherwise the number of calls of the system and of C that are
+                           using the memory */
 } gm_cap;
 
 typedef struct gm_safe_frame_cap {
@@ -418,14 +426,46 @@ typedef struct gm_safe_frame_cap {
     struct gm_safe_frame_cap *prev;
 } gm_safe_frame_cap;
 
+/* The pointers that an object held when a foreign call that may move them began. */
+typedef struct {
+    gm_cap *cap;
+    size_t first, count;        /* the words covered */
+    uintptr_t *raw;             /* the words, then their capabilities, as last seen */
+    uint64_t *caps;
+    uintptr_t *sorted_raw;      /* the pointers of `raw` in order (made when first needed) */
+    uint64_t *sorted_caps;
+    size_t nsorted;
+    bool nested;                /* an enclosing foreign call covers the object too */
+} gm_safe_ffi_obj;
+
+#define GM_SAFE_FFI_INLINE_OBJS 4
+#define GM_SAFE_FFI_INLINE_WORDS 16
 typedef struct gm_safe_ffi_frame {
     struct gm_safe_ffi_frame *prev;
     const gm_sptr *args;
     size_t nargs;
-    uint64_t *saved;
-    size_t nsaved;
-    uint64_t saved_inline[32];
+    gm_safe_ffi_obj *objs;
+    size_t nobjs;
+    gm_safe_ffi_obj objs_inline[GM_SAFE_FFI_INLINE_OBJS];
+    uint64_t words_inline[GM_SAFE_FFI_INLINE_WORDS];
+    size_t words_used;
 } gm_safe_ffi_frame;
+
+/* What a foreign function may do to the pointers in the memory an argument points to, by the
+ * parameter's type: move and change them within the T it points to (GM_FFI_SIZE) or in all
+ * that follows (GM_FFI_ALL), or nothing. GM_FFI_PTRS: T holds pointers, which C may use, and
+ * without GM_FFI_CONST, may make. */
+#define GM_FFI_NONE ((size_t)0)
+#define GM_FFI_PTRS ((size_t)1)
+#define GM_FFI_CONST ((size_t)2)
+#define GM_FFI_ALL (~(size_t)3)
+#define GM_FFI_SIZE(n) ((size_t)(n) << 2)
+
+/* Hosted programs may run threads, so memory is reused only once no thread can still be
+ * accessing it (see "reclaiming memory" in rt_safe.c). */
+#if !defined(GM_FREESTANDING) && !defined(GM_WASI)
+#define GM_SAFE_THREADS 1
+#endif
 
 typedef struct {
     uint64_t *handle;
@@ -433,7 +473,7 @@ typedef struct {
     size_t size;
     uint32_t flags;
     uint64_t fn_sig;
-    const void *c_entry;
+    const void *entry;          /* of a function: what Gamma code calls */
 } gm_safe_static_desc;
 
 typedef struct {
@@ -443,21 +483,39 @@ typedef struct {
 } gm_safe_aux_desc;
 
 #ifdef GM_FREESTANDING
-#define GM_CAP_CHUNK_BITS 8
-#define GM_CAP_MAX_CHUNKS 1
+/* A freestanding program's capabilities are in one static table: those of its functions,
+ * constants and globals (GM_SAFE_STATICS, from the compiler) and as many more for the
+ * addressed locals live at a time. */
+#ifndef GM_SAFE_STATICS
+#define GM_SAFE_STATICS 256
+#endif
+#ifndef GM_SAFE_LOCALS
+#define GM_SAFE_LOCALS 256
+#endif
+#define GM_SAFE_CAPS ((size_t)(GM_SAFE_STATICS) + (GM_SAFE_LOCALS) + 2)
+GM_API_VAR gm_cap gm_safe_table[GM_SAFE_CAPS];
+#define GM_CAP_AT(idx) (&gm_safe_table[idx])
 #else
 #define GM_CAP_CHUNK_BITS 14
 #define GM_CAP_MAX_CHUNKS 16384
-#endif
 #define GM_CAP_CHUNK_SIZE (1u << GM_CAP_CHUNK_BITS)
 #define GM_CAP_CHUNK_MASK (GM_CAP_CHUNK_SIZE - 1u)
+GM_API_VAR gm_cap *gm_safe_chunks[GM_CAP_MAX_CHUNKS];
+#define GM_CAP_AT(idx) (&gm_safe_chunks[(idx) >> GM_CAP_CHUNK_BITS][(idx) & GM_CAP_CHUNK_MASK])
+#endif
 #define GM_CAP_IDX_BITS 28
 #define GM_CAP_IDX_MASK ((1ULL << GM_CAP_IDX_BITS) - 1ULL)
 #define GM_CAP_GEN_MASK (~GM_CAP_IDX_MASK)
 #define GM_CAP_MAX_GEN ((1ULL << (64 - GM_CAP_IDX_BITS)) - 1ULL)
 #define GM_SPTR_NULL ((gm_sptr){0, 0})
 
-GM_API_VAR gm_cap *gm_safe_chunks[GM_CAP_MAX_CHUNKS];
+/* The capability of all memory that C owns; its index is 1. */
+#define GM_SAFE_FOREIGN_IDX 1u
+#define GM_SAFE_FOREIGN_CAP ((1ULL << GM_CAP_IDX_BITS) | GM_SAFE_FOREIGN_IDX)
+/* Addresses that no object has: null and its neighbors, and the last page. C libraries give
+ * some of them a meaning (SIG_IGN, MAP_FAILED, SQLITE_TRANSIENT), so they cross to and from C
+ * without a capability. */
+#define GM_SAFE_NO_ADDR(a) ((uintptr_t)(a) + 4096u < 8192u)
 GM_API_VAR GM_TLS gm_safe_frame_cap *gm_safe_stack_top;
 GM_API_VAR GM_TLS gm_safe_ffi_frame *gm_safe_ffi_top;
 
@@ -470,7 +528,6 @@ GM_API void gm_safe_cap_revoke(uint64_t h);
 GM_API uint64_t gm_safe_stack_push(gm_safe_frame_cap *node, void *addr, size_t size);
 GM_API void gm_safe_stack_pop(gm_safe_frame_cap *mark);
 GM_API uint64_t gm_safe_reg_tls(void *addr, size_t size);
-GM_API void gm_safe_tls_cleanup(void);
 GM_API uint64_t *gm_safe_alloc_aux(gm_cap *c);
 GM_API void gm_safe_clear_aux(uint64_t *aux, size_t off, size_t len);
 GM_API void gm_safe_init_statics(const gm_safe_static_desc *descs, size_t n);
@@ -479,7 +536,7 @@ GM_API void gm_safe_load_sb(gm_sptr src, uint8_t *dst_b, uint64_t *dst_c, size_t
                             const char *file, uint32_t line, uint32_t col);
 GM_API void gm_safe_store_sb(gm_sptr dst, const uint8_t *src_b, const uint64_t *src_c, size_t size, size_t nwords,
                              const char *file, uint32_t line, uint32_t col);
-GM_API void gm_safe_memmove(gm_sptr dst, gm_sptr src, size_t len, const char *file, uint32_t line, uint32_t col);
+GM_API void gm_safe_memmove(gm_sptr dst, gm_sptr src, size_t len, bool pointers, const char *file, uint32_t line, uint32_t col);
 GM_API uintptr_t gm_safe_cstr_len(gm_sptr p, const char *file, uint32_t line, uint32_t col);
 GM_API gm_sptr gm_safe_atomic_load_ptr(gm_sptr p, int ord, const char *file, uint32_t line, uint32_t col);
 GM_API void gm_safe_atomic_store_ptr(gm_sptr p, gm_sptr v, int ord, const char *file, uint32_t line, uint32_t col);
@@ -488,11 +545,24 @@ GM_API bool gm_safe_atomic_cas_ptr(gm_sptr p, gm_sptr *exp, gm_sptr des, int ok_
                                    const char *file, uint32_t line, uint32_t col);
 GM_API void *gm_safe_to_c(gm_sptr p, const char *file, uint32_t line, uint32_t col);
 GM_API void *gm_safe_to_c_fn(gm_sptr p, const char *file, uint32_t line, uint32_t col);
+GM_API void gm_safe_expose(uint64_t h);
 GM_API gm_sptr gm_safe_from_c(void *raw, const gm_sptr *args, size_t nargs);
-GM_API void gm_safe_ffi_begin(gm_safe_ffi_frame *f, const gm_sptr *args, size_t nargs);
-GM_API void gm_safe_ffi_sync(gm_safe_ffi_frame *f);
+GM_API void gm_safe_ffi_begin(gm_safe_ffi_frame *f, const gm_sptr *args, const size_t *effect, size_t nargs);
+GM_API void gm_safe_ffi_sync(gm_cap *c, size_t off, size_t len);
+GM_API void gm_safe_ffi_stored(gm_cap *c, size_t off, size_t len);
 GM_API void gm_safe_ffi_end(gm_safe_ffi_frame *f);
 GM_API void gm_safe_refresh_out_ptr(gm_sptr out_p, const gm_sptr *args, size_t nargs);
+GM_API gm_sptr gm_safe_static_view(const void *p, size_t size);
+GM_API uint64_t gm_safe_local_begin(gm_safe_frame_cap *node);
+GM_API void gm_safe_local_end(gm_safe_frame_cap *node);
+/* Around a system call that is given the memory at `args`, which it may use for as long as
+ * it blocks. */
+GM_API void gm_safe_write(void (*write)(const uint8_t *, size_t), gm_sptr p, size_t len, const char *file, uint32_t line, uint32_t col);
+GM_API void gm_safe_sys_begin(const gm_sptr *args, size_t nargs);
+GM_API void gm_safe_sys_end(const gm_sptr *args, size_t nargs);
+/* Around Gamma code that C calls: a callback or an exported function. */
+GM_API int gm_safe_enter(void);
+GM_API void gm_safe_leave(int state);
 GM_API void gm_safe_check_str_slice(gm_sptr s, size_t count, const char *file, uint32_t line, uint32_t col);
 GM_API gm_sptr gm_safe_heap_alloc(size_t size, size_t align);
 GM_API void gm_safe_heap_free(gm_sptr p, size_t size, size_t align, const char *file, uint32_t line, uint32_t col);
@@ -504,56 +574,126 @@ static inline gm_sptr gm_safe_ptr_untag(gm_sptr p) { return (gm_sptr){p.ptr & ~G
 static inline bool gm_safe_ptr_tagged(gm_sptr p) { return (p.ptr & GM_PTR_TAG_BIT) != 0; }
 static inline gm_sptr gm_safe_int_to_ptr(uintptr_t n) { return (gm_sptr){n, 0}; }
 
+#ifdef GM_SAFE_THREADS
+/* What the runtime knows of a thread that runs Gamma code. */
+typedef struct gm_safe_thread gm_safe_thread;
+typedef struct { uint32_t idx; void *payload; uint64_t *aux; size_t bytes; } gm_safe_retired;
+typedef struct gm_safe_batch gm_safe_batch;
+#define GM_SAFE_BATCH 64
+#define GM_SAFE_IDX_CACHE 128
+struct gm_safe_thread {
+    uint64_t epoch;                 /* the last epoch it has seen; 0 while it uses no memory */
+    gm_safe_thread *next, *prev;    /* the registered threads (guarded by gm_rt_lock) */
+    bool registered;
+    uint32_t nfree;
+    uint32_t free[GM_SAFE_IDX_CACHE];       /* indices to reuse */
+    size_t nretired, retired_bytes;
+    gm_safe_retired retired[GM_SAFE_BATCH]; /* freed, not in a batch yet */
+    gm_safe_batch *batches, *batches_end;   /* waiting for other threads, oldest first */
+    size_t nbatches, batch_bytes;
+};
+GM_API_VAR GM_TLS gm_safe_thread gm_safe_me;
+GM_API_VAR int gm_safe_waiting;     /* some freed memory waits for the threads to go on */
+GM_API void gm_safe_quiesce(void);
+/* At the head of every loop and function: the thread is in the middle of no access. */
+#define GM_SAFE_POLL() do { if (__builtin_expect(__atomic_load_n(&gm_safe_waiting, __ATOMIC_RELAXED) != 0, 0)) gm_safe_quiesce(); } while (0)
+GM_API void gm_safe_share(gm_cap *c, gm_sptr p, size_t len, bool write, const char *file, uint32_t line, uint32_t col);
+/* Another thread's local: that thread must wait for this one before its frame goes. */
+#define GM_SAFE_SHARE(c, gf, p, len, write, file, line, col) \
+    do { if (__builtin_expect(((gf) & GM_CAP_SHARED) == 0 && (c)->extra != (uint64_t)(uintptr_t)&gm_safe_me, 0)) gm_safe_share(c, p, len, write, file, line, col); } while (0)
+#else
+#define GM_SAFE_POLL() ((void)0)
+#define GM_SAFE_SHARE(c, gf, p, len, write, file, line, col) ((void)0)
+#endif
+
+#ifdef GM_FREESTANDING
+/* Whether an access to memory of which some is a fiber's stack is to the rest of it. */
+GM_API bool gm_safe_unlent(gm_cap *c, uintptr_t a, size_t len);
+#define GM_SAFE_UNLENT(c, gf, p, len) (((gf) & GM_CAP_LENT) != 0 && gm_safe_unlent(c, (p).ptr, len))
+#else
+#define GM_SAFE_UNLENT(c, gf, p, len) false
+#endif
+
+/* n elements of `size` bytes; the largest size, which no allocation has, if that overflows. */
+static inline size_t gm_safe_bytes(uint64_t n, size_t size) {
+    size_t r;
+    return __builtin_mul_overflow(n, size, &r) ? SIZE_MAX : r;
+}
+
+/* Memory of C has no shadow: what a pointer there may access is found from its address. */
+static inline bool gm_safe_is_foreign(gm_sptr p) { return p.cap == GM_SAFE_FOREIGN_CAP; }
+/* While a foreign call that may be moving the pointers of `c` runs (we are in a callback). */
+#define GM_SAFE_IN_C(c) __builtin_expect((__atomic_load_n(&(c)->gen_flags, __ATOMIC_RELAXED) & GM_CAP_IN_C) != 0, 0)
+
+/* The shadow of `c`, made if it has none; NULL for memory of C. */
 static inline uint64_t *gm_safe_ensure_aux(gm_cap *c) {
     uint64_t *a = __atomic_load_n(&c->aux, __ATOMIC_ACQUIRE);
     return __builtin_expect(a != NULL, 1) ? a : gm_safe_alloc_aux(c);
 }
 
-static inline gm_cap *gm_safe_check_r(gm_sptr p, size_t len, const char *file, uint32_t line, uint32_t col) {
+/* Every access goes through these. A compiler that is left to choose stops inlining them in
+   a function with many accesses, and then nothing about the pointer stays in registers. */
+#define GM_SAFE_ACCESS static inline __attribute__((always_inline))
+
+GM_SAFE_ACCESS gm_cap *gm_safe_check_r(gm_sptr p, size_t len, const char *file, uint32_t line, uint32_t col) {
     uint64_t h = p.cap;
     if (__builtin_expect(h == 0, 0)) gm_safe_trap_null(p.ptr, file, line, col);
     uint32_t idx = (uint32_t)(h & GM_CAP_IDX_MASK);
-    gm_cap *c = &gm_safe_chunks[idx >> GM_CAP_CHUNK_BITS][idx & GM_CAP_CHUNK_MASK];
+    gm_cap *c = GM_CAP_AT(idx);
     uint64_t gf = __atomic_load_n(&c->gen_flags, __ATOMIC_ACQUIRE);
-    if (__builtin_expect(((gf ^ h) & GM_CAP_GEN_MASK) != 0, 0)) gm_safe_trap_uaf(p, len, false, file, line, col);
+    if (__builtin_expect(((gf ^ (h & GM_CAP_GEN_MASK)) & (GM_CAP_GEN_MASK | GM_CAP_STACK | GM_CAP_TLS)) != 0, 0)) {
+        if (((gf ^ h) & GM_CAP_GEN_MASK) != 0) gm_safe_trap_uaf(p, len, false, file, line, col);
+        GM_SAFE_SHARE(c, gf, p, len, false, file, line, col);
+    }
     uintptr_t off = p.ptr - c->lo;
     size_t sz = __atomic_load_n(&c->r_size, __ATOMIC_RELAXED);
-    if (__builtin_expect(off > sz || len > sz - off || (len == 0 && (gf & (GM_CAP_FREED | GM_CAP_FUNC)) != 0), 0))
+    if (__builtin_expect(off > sz || len > sz - off || (len == 0 && (gf & (GM_CAP_FREED | GM_CAP_FUNC)) != 0), 0) && !GM_SAFE_UNLENT(c, gf, p, len))
         gm_safe_trap_oob(p, c, len, false, file, line, col);
     return c;
 }
 
-static inline gm_cap *gm_safe_check_w(gm_sptr p, size_t len, const char *file, uint32_t line, uint32_t col) {
+GM_SAFE_ACCESS gm_cap *gm_safe_check_w(gm_sptr p, size_t len, const char *file, uint32_t line, uint32_t col) {
     uint64_t h = p.cap;
     if (__builtin_expect(h == 0, 0)) gm_safe_trap_null(p.ptr, file, line, col);
     uint32_t idx = (uint32_t)(h & GM_CAP_IDX_MASK);
-    gm_cap *c = &gm_safe_chunks[idx >> GM_CAP_CHUNK_BITS][idx & GM_CAP_CHUNK_MASK];
+    gm_cap *c = GM_CAP_AT(idx);
     uint64_t gf = __atomic_load_n(&c->gen_flags, __ATOMIC_ACQUIRE);
-    if (__builtin_expect(((gf ^ h) & GM_CAP_GEN_MASK) != 0, 0)) gm_safe_trap_uaf(p, len, true, file, line, col);
+    if (__builtin_expect(((gf ^ (h & GM_CAP_GEN_MASK)) & (GM_CAP_GEN_MASK | GM_CAP_STACK | GM_CAP_TLS)) != 0, 0)) {
+        if (((gf ^ h) & GM_CAP_GEN_MASK) != 0) gm_safe_trap_uaf(p, len, true, file, line, col);
+        GM_SAFE_SHARE(c, gf, p, len, true, file, line, col);
+    }
     uintptr_t off = p.ptr - c->lo;
     size_t sz = __atomic_load_n(&c->w_size, __ATOMIC_RELAXED);
-    if (__builtin_expect(off > sz || len > sz - off || (len == 0 && (gf & (GM_CAP_FREED | GM_CAP_FUNC | GM_CAP_READONLY)) != 0), 0))
+    if (__builtin_expect(off > sz || len > sz - off || (len == 0 && (gf & (GM_CAP_FREED | GM_CAP_FUNC | GM_CAP_READONLY)) != 0), 0) && !GM_SAFE_UNLENT(c, gf, p, len))
         gm_safe_trap_oob(p, c, len, true, file, line, col);
     return c;
+}
+
+/* Checks memory that something other than a store of the program is about to fill with bytes
+ * that are no pointers. */
+static inline void gm_safe_check_out(gm_sptr p, size_t len, const char *file, uint32_t line, uint32_t col) {
+    gm_cap *c = gm_safe_check_w(p, len, file, line, col);
+    uint64_t *aux = __atomic_load_n(&c->aux, __ATOMIC_ACQUIRE);
+    if (aux != NULL) gm_safe_clear_aux(aux, (size_t)(p.ptr - c->lo), len);
 }
 
 static inline void *gm_safe_check_fn(gm_sptr p, uint64_t expected_sig, const char *file, uint32_t line, uint32_t col) {
     uint64_t h = p.cap;
     if (__builtin_expect(h == 0, 0)) gm_safe_trap_fn(p, "null or forged function pointer", file, line, col);
     uint32_t idx = (uint32_t)(h & GM_CAP_IDX_MASK);
-    gm_cap *c = &gm_safe_chunks[idx >> GM_CAP_CHUNK_BITS][idx & GM_CAP_CHUNK_MASK];
+    gm_cap *c = GM_CAP_AT(idx);
     uint64_t gf = __atomic_load_n(&c->gen_flags, __ATOMIC_ACQUIRE);
     if (__builtin_expect(((gf ^ h) & GM_CAP_GEN_MASK) != 0 || (gf & GM_CAP_FUNC) == 0, 0))
         gm_safe_trap_fn(p, "pointer is not a function capability", file, line, col);
     uintptr_t addr = p.ptr & ~GM_PTR_TAG_BIT;
-    if (__builtin_expect(addr != c->lo, 0))
+    if (__builtin_expect(addr != (c->lo & ~GM_PTR_TAG_BIT), 0))
         gm_safe_trap_fn(p, "address does not match function entry point", file, line, col);
     if (__builtin_expect(expected_sig != 0 && c->extra != 0 && c->extra != expected_sig, 0))
         gm_safe_trap_fn(p, "function signature mismatch", file, line, col);
-    return (void *)addr;
+    return (void *)c->uses;
 }
 
-static inline gm_sptr gm_safe_load_ptr(gm_sptr src, const char *file, uint32_t line, uint32_t col) {
+GM_SAFE_ACCESS gm_sptr gm_safe_load_ptr(gm_sptr src, const char *file, uint32_t line, uint32_t col) {
     gm_cap *c = gm_safe_check_r(src, sizeof(uintptr_t), file, line, col);
     uintptr_t v;
     size_t off = (size_t)(src.ptr - c->lo);
@@ -564,9 +704,11 @@ static inline gm_sptr gm_safe_load_ptr(gm_sptr src, const char *file, uint32_t l
     }
     uint64_t cap = 0;
     if (__builtin_expect((off & (sizeof(uintptr_t) - 1)) == 0, 1)) {
+        if (GM_SAFE_IN_C(c)) gm_safe_ffi_sync(c, off, sizeof(uintptr_t));
         uint64_t *aux = __atomic_load_n(&c->aux, __ATOMIC_ACQUIRE);
-        if (aux != NULL) cap = __atomic_load_n(&aux[off / sizeof(uintptr_t)], __ATOMIC_RELAXED);
+        if (__builtin_expect(aux != NULL, 1)) cap = __atomic_load_n(&aux[off / sizeof(uintptr_t)], __ATOMIC_RELAXED);
     }
+    if (__builtin_expect(gm_safe_is_foreign(src), 0)) return gm_safe_from_c((void *)v, NULL, 0);
     return (gm_sptr){v, cap};
 }
 
@@ -581,7 +723,8 @@ static inline void gm_safe_store_ptr(gm_sptr dst, gm_sptr v, const char *file, u
     if (__builtin_expect((off & (sizeof(uintptr_t) - 1)) == 0, 1)) {
         if (v.cap != 0) {
             uint64_t *aux = gm_safe_ensure_aux(c);
-            __atomic_store_n(&aux[off / sizeof(uintptr_t)], v.cap, __ATOMIC_RELAXED);
+            if (__builtin_expect(aux != NULL, 1)) __atomic_store_n(&aux[off / sizeof(uintptr_t)], v.cap, __ATOMIC_RELAXED);
+            else gm_safe_expose(v.cap);
         } else {
             uint64_t *aux = __atomic_load_n(&c->aux, __ATOMIC_ACQUIRE);
             if (aux != NULL) __atomic_store_n(&aux[off / sizeof(uintptr_t)], 0ULL, __ATOMIC_RELAXED);
@@ -590,20 +733,22 @@ static inline void gm_safe_store_ptr(gm_sptr dst, gm_sptr v, const char *file, u
         uint64_t *aux = __atomic_load_n(&c->aux, __ATOMIC_ACQUIRE);
         if (aux != NULL) gm_safe_clear_aux(aux, off, sizeof(uintptr_t));
     }
+    if (GM_SAFE_IN_C(c)) gm_safe_ffi_stored(c, off, sizeof(uintptr_t));
 }
 
-static inline void gm_safe_load_bytes(gm_sptr src, void *dst, size_t len, const char *file, uint32_t line, uint32_t col) {
+GM_SAFE_ACCESS void gm_safe_load_bytes(gm_sptr src, void *dst, size_t len, const char *file, uint32_t line, uint32_t col) {
     if (len == 0) return;
     (void)gm_safe_check_r(src, len, file, line, col);
     memcpy(dst, (const void *)src.ptr, len);
 }
 
-static inline void gm_safe_store_bytes(gm_sptr dst, const void *src, size_t len, const char *file, uint32_t line, uint32_t col) {
+GM_SAFE_ACCESS void gm_safe_store_bytes(gm_sptr dst, const void *src, size_t len, const char *file, uint32_t line, uint32_t col) {
     if (len == 0) return;
     gm_cap *c = gm_safe_check_w(dst, len, file, line, col);
     memcpy((void *)dst.ptr, src, len);
     uint64_t *aux = __atomic_load_n(&c->aux, __ATOMIC_ACQUIRE);
     if (__builtin_expect(aux != NULL, 0)) gm_safe_clear_aux(aux, (size_t)(dst.ptr - c->lo), len);
+    if (GM_SAFE_IN_C(c)) gm_safe_ffi_stored(c, (size_t)(dst.ptr - c->lo), len);
 }
 
 static inline void gm_safe_memset(gm_sptr dst, int val, size_t len, const char *file, uint32_t line, uint32_t col) {
@@ -612,6 +757,7 @@ static inline void gm_safe_memset(gm_sptr dst, int val, size_t len, const char *
     memset((void *)dst.ptr, val, len);
     uint64_t *aux = __atomic_load_n(&c->aux, __ATOMIC_ACQUIRE);
     if (__builtin_expect(aux != NULL, 0)) gm_safe_clear_aux(aux, (size_t)(dst.ptr - c->lo), len);
+    if (GM_SAFE_IN_C(c)) gm_safe_ffi_stored(c, (size_t)(dst.ptr - c->lo), len);
 }
 
 /* Clears shadow capabilities overlapping [off, off + len) in an in-flight gm_sb value. */
@@ -672,8 +818,9 @@ static inline void gm_safe_val_store_sb(uint8_t *dst_b, uint64_t *dst_c, size_t 
 static inline gm_sview gm_safe_mem_view(gm_sptr p, size_t len, const char *file, uint32_t line, uint32_t col) {
     if (len == 0) return (gm_sview){(const uint8_t *)p.ptr, NULL, 0};
     gm_cap *c = gm_safe_check_r(p, len, file, line, col);
-    uint64_t *aux = __atomic_load_n(&c->aux, __ATOMIC_ACQUIRE);
     size_t off = (size_t)(p.ptr - c->lo);
+    if (GM_SAFE_IN_C(c)) gm_safe_ffi_sync(c, off, len);
+    uint64_t *aux = __atomic_load_n(&c->aux, __ATOMIC_ACQUIRE);
     if (aux != NULL && (off & (sizeof(uintptr_t) - 1)) == 0) {
         size_t w0 = off / sizeof(uintptr_t);
         size_t tot = c->orig_size / sizeof(uintptr_t);
@@ -773,7 +920,8 @@ typedef struct {
 #define GM_VIEW_SCRATCH 48
 #ifdef GM_SAFE
 GM_API void gm_format(gm_buf *out, const gm_type *t, gm_sview v, bool top);
-GM_API size_t gm_format_view(gm_buf *b, uint8_t *scratch, const gm_type *t, gm_sview v, const void **data);
+/* Also sets *cap to the capability of *data if it is the program's own memory, else to 0. */
+GM_API size_t gm_format_view(gm_buf *b, uint8_t *scratch, const gm_type *t, gm_sview v, const void **data, uint64_t *cap);
 GM_API _Noreturn void gm_trap_unwrap(const gm_type *t, gm_sview v, const char *file, uint32_t line, uint32_t col);
 GM_API void gm_format_spec(gm_buf *out, const gm_type *t, gm_sview v, const gm_spec *s);
 #else
@@ -1051,7 +1199,13 @@ typedef struct gm_fiber gm_fiber;
 #endif
 #endif
 /* A continuation: the suspended fiber and its epoch. The layout of `cont(R)`. */
+#ifdef GM_SAFE
+/* The fiber's number, from which its record is found: a program may make up a value of a
+ * continuation, or keep one for longer than the fiber's thread runs. */
+typedef struct { uintptr_t fiber; uintptr_t epoch; } gm_cont;
+#else
 typedef struct { gm_fiber *fiber; uintptr_t epoch; } gm_cont;
+#endif
 /* Calls a `ctl` clause for a pending perform: `req` holds the node and the arguments. */
 typedef void (*gm_clause_thunk)(void *req, gm_cont k);
 
@@ -1091,6 +1245,10 @@ struct gm_fiber {
 #ifdef GM_SAFE
     gm_sptr fn;
     gm_safe_frame_cap *safe_caps;
+    uintptr_t safe_id;          /* its number, from 1 (gm_cont) */
+    uint8_t *safe_stack;        /* the memory it runs on, which the program cannot reach */
+    size_t safe_stack_len;
+    uint64_t safe_lent;         /* or (freestanding) the program's memory that it runs on */
 #else
     void *fn;
 #endif

@@ -237,6 +237,8 @@ pub LirC :: struct {
     /// storage (`constarg.gm`): the lvalue there, or `""` for a part of such an argument.
     /// Neither is built.
     folded: []?string,
+    /// In Safe builds, where the locals of blocks begin and end.
+    safe_scopes: ?SafeScopes = null,
 }
 
 /// A call of a `with`'s body that runs a clone specialized for the `with`'s handler.
@@ -288,6 +290,7 @@ lir_body :: fn(fg: ^FnGen, func: ^const lir.Func) -> Unsup!() needs sema.Load {
     for _ in 0..func.labels { labels.push(str.format("gm_lb{}", fg.fresh())) }
     folded := fold_const_args(fg, func);
     c := LirC(fg: fg, f: func, folded: folded, temps: temps, labels: labels.items, lazy: make_fill(func.temps.len, ?Lazy(null)), str_bytes: make_fill(T: ?[]const u8, func.temps.len, null), uses: temp_uses(func), run_gen: make_fill(func.temps.len, u32(0)), run_last: make_fill(func.temps.len, usize(0)), blob: make_fill(func.temps.len, u8(0)), pending: list(u32), nested_fns: has_nested(fg.g, fg.fid), open: list(OpenBlock), installing: list(Installing));
+    if fg.g.opts.safe { c.safe_scopes = safe_scopes(fg, func) }
     fg.lirc = &c;
     // The function's body is a block: its defers run when it returns.
     fg.scopes.push(fg.block_scope());
@@ -530,7 +533,7 @@ lc_builtin :: fn(c: ^LirC, span: source.Span, t: Ty, op: tir.Builtin, args: []co
                 sp := fg.safe_slice_ptr(tys[1], vals[1]);
                 n := fg.safe_slice_len(tys[0], vals[0]);
                 k := fg.fresh();
-                fg.linef("uintptr_t cn{} = {}; if (cn{} != 0) gm_safe_memmove({}, {}, cn{} * {}, {});", k, n, k, dp, sp, k, fg.g.ty.size(elem), loc);
+                fg.linef("uintptr_t cn{} = {}; if (cn{} != 0) gm_safe_memmove({}, {}, gm_safe_bytes(cn{}, {}), {}, {});", k, n, k, dp, sp, k, fg.g.ty.size(elem), fg.g.ty.lay.may_hold_pointers(elem), loc);
                 return fg.unit()
             }
             d := fg.addr_of(tys[0], vals[0]);
@@ -557,8 +560,7 @@ lc_builtin :: fn(c: ^LirC, span: source.Span, t: Ty, op: tir.Builtin, args: []co
                     }
                     psz := fg.g.ty.size(pointee);
                     pv := vals[2 + 2 * i];
-                    k := fg.fresh();
-                    fg.linef("gm_cap *ac{} = gm_safe_check_w({}, {}, {}); uint64_t *aa{} = __atomic_load_n(&ac{}->aux, __ATOMIC_ACQUIRE); if (aa{}) gm_safe_clear_aux(aa{}, (size_t)({}.ptr - ac{}->lo), {});", k, pv, psz, loc, k, k, k, k, pv, k, psz);
+                    fg.linef("gm_safe_check_out({}, {}, {});", pv, psz, loc);
                     outs.push(str.format("{}(*({} *){}.ptr)", text(1 + 2 * i), fg.g.ty.cty(pointee), pv))
                 } else {
                     outs.push(str.format("{}(*({} *){})", text(1 + 2 * i), fg.g.ty.cty(pointee), vals[2 + 2 * i]))
@@ -623,7 +625,9 @@ lc_inst :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
         }
         c.lc_flush_keeping(keep.items)
     }
+    c.lc_safe_begin(i);
     r := c.lc_op(i);
+    c.lc_safe_end(i);
     // A value read in place that nothing reads later is never loaded.
     for k in keep {
         if c.uses[k] <= 1 and c.lazy[k] is not null {
@@ -825,7 +829,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                         .Fn(_) => try fg.call_closure(cv?, vt, vals.items, tys.items, rt, span),
                         .FnPtr(sig) => {
                             effectful := not fg.g.within_sys(&sig.effects);
-                            x := fg.call_indirect(cv?, "NULL", fg.cx, vals.items, tys.items, rt, effectful, sig.win64, span);
+                            x := try fg.call_indirect(cv?, "NULL", fg.cx, vals.items, tys.items, rt, effectful, sig.win64, span);
                             // A second-class argument may leave the callee by a non-local exit.
                             if effectful or fg.g.takes_fn(tys.items) { fg.check_unwind() }
                             x
@@ -1309,6 +1313,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
         }
         .Loop(_, body) => {
             fg.line("for (;;) {");
+            if fg.g.opts.safe and safe_loop_polls(body) { fg.line("GM_SAFE_POLL();") }
             try c.lc_nested(body);
             fg.line("}")
         }

@@ -1,0 +1,15 @@
+//! mode: safe
+//! exit: 134
+// A local of a loop's body is a new one in each iteration: a pointer to the one of an
+// earlier iteration traps in Safe builds (§18.7).
+same :: fn(p: ^u64) -> ^u64 => p
+
+main :: fn() needs Out {
+    q: ?^u64 = null;
+    for i in 0..2 {
+        x: u64 = u64(i) + 1;
+        print("now {}\n", x);
+        if p? = q { print("stale {}\n", p^) }
+        q = same(&x)
+    }
+}

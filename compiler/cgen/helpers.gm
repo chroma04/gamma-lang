@@ -99,8 +99,8 @@ eq_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
                 b.write("    if (n != GM_LD(uintptr_t, {} + {})) return false;\n", bp, p);
                 if ty.safe {
                     b.extend("    if (n == 0) return true;\n");
-                    b.write("    gm_sview va = gm_safe_mem_view(gm_safe_val_load_ptr(a.p, a.c, a.c_len, 0), n * {}, NULL, 0, 0);\n", esz);
-                    b.write("    gm_sview vb = gm_safe_mem_view(gm_safe_val_load_ptr(b.p, b.c, b.c_len, 0), n * {}, NULL, 0, 0);\n", esz);
+                    b.write("    gm_sview va = gm_safe_mem_view(gm_safe_val_load_ptr(a.p, a.c, a.c_len, 0), gm_safe_bytes(n, {}), NULL, 0, 0);\n", esz);
+                    b.write("    gm_sview vb = gm_safe_mem_view(gm_safe_val_load_ptr(b.p, b.c, b.c_len, 0), gm_safe_bytes(n, {}), NULL, 0, 0);\n", esz);
                     if bytewise_eq(ty, elem) {
                         b.write("    return memcmp(va.p, vb.p, n * {}) == 0;\n", esz)
                     } else {
@@ -227,8 +227,8 @@ less_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
                         b.write("    uintptr_t na = {}, nb = {};\n    gm_sview va = a, vb = b;\n", n, n)
                     } else {
                         b.write("    uintptr_t na = GM_LD(uintptr_t, a.p + {}), nb = GM_LD(uintptr_t, b.p + {});\n", p, p);
-                        b.write("    gm_sview va = gm_safe_mem_view(gm_safe_val_load_ptr(a.p, a.c, a.c_len, 0), na * {}, NULL, 0, 0);\n", esz);
-                        b.write("    gm_sview vb = gm_safe_mem_view(gm_safe_val_load_ptr(b.p, b.c, b.c_len, 0), nb * {}, NULL, 0, 0);\n", esz)
+                        b.write("    gm_sview va = gm_safe_mem_view(gm_safe_val_load_ptr(a.p, a.c, a.c_len, 0), gm_safe_bytes(na, {}), NULL, 0, 0);\n", esz);
+                        b.write("    gm_sview vb = gm_safe_mem_view(gm_safe_val_load_ptr(b.p, b.c, b.c_len, 0), gm_safe_bytes(nb, {}), NULL, 0, 0);\n", esz)
                     }
                     if ty.repr(elem) is .Int(false, 8, 1) {
                         b.extend("    uintptr_t m = na < nb ? na : nb;\n    int c = m == 0 ? 0 : memcmp(va.p, vb.p, m);\n    return c != 0 ? c < 0 : na < nb;\n")
@@ -342,7 +342,7 @@ hash_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
             if ty.safe {
                 esz := ty.size(elem);
                 b.write("    uint64_t n = GM_LD(uintptr_t, v.p + {});\n", p);
-                b.write("    gm_sview d = gm_safe_mem_view(gm_safe_val_load_ptr(v.p, v.c, v.c_len, 0), (size_t)n * {}, NULL, 0, 0);\n", esz);
+                b.write("    gm_sview d = gm_safe_mem_view(gm_safe_val_load_ptr(v.p, v.c, v.c_len, 0), gm_safe_bytes(n, {}), NULL, 0, 0);\n", esz);
                 b.extend("    h = gm_mix64(h, n);\n");
                 b.extend(h.hash_elems(ty, elem, "d", "n"))
             } else {

@@ -509,6 +509,7 @@ compile_object :: fn(b: ^const Built, tc: ^const Toolchain, obj: string, opts: O
     c_file := str.format("{}.c", obj);
     opt := opt_level(&opts);
     prelude := str.format("#define GM_FREESTANDING 1\n{}{}", if b.generated.trap_hook => "#define GM_TRAP_HOOK 1\n" else "", safe_prelude(opts.mode is .Safe));
+    if opts.mode is .Safe { prelude = str.format("{}#define GM_SAFE_STATICS {}\n", prelude, b.generated.safe_statics) }
     code: string = str.format("{}{}\n{}\n{}", prelude, b.rt_h, b.rt_c, b.generated.code);
     if opts.debug_info { code = cgen.resolve_lines(code, cgen.absolute(c_file)) }
     if not write_generated_c(c_file, code) { return false }

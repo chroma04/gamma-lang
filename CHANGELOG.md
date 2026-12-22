@@ -32,14 +32,13 @@ Versions and what each kind of change means are described in
 
 ### Changed
 
-- **Safe builds (`--mode=safe`, §18.7) are now implemented natively without Fil-C.** The C
-  back end (`compiler/cgen/safe.gm`) and runtime (`runtime/rt_safe.c`) enforce memory
-  safety using GIMSO invisible capabilities (`gm_sptr` / `gm_sb<S>_<A>` in flight, exact
-  target byte layout with lazy per-allocation `aux` capability tables in memory). Safe
-  builds compile with standard GCC or Clang on all targets (including `--target=<triple>`,
-  split compilation, freestanding, WASI, and native fibers with per-fiber stack capability
-  scoping), report exact Gamma source locations on memory errors, and link standard C
-  libraries through automatic FFI marshalling.
+- **Safe builds (`--mode=safe`, §18.7) no longer need Fil-C.** The C back end and the
+  runtime check every access of Gamma code themselves, so any GCC or Clang makes a Safe
+  build, for every target (also with `--target=<triple>`, freestanding and WASI), and
+  ordinary C libraries link into it. Memory errors report their place in the Gamma source.
+  What changes for programs that used Safe builds: C code is no longer checked, and memory
+  that C owns has no bounds or lifetime; a fiber runs on memory of the runtime's rather than
+  on the buffer it is given.
 - **A pattern that can fail is matched with `=`, not `:=`** (breaking): `if v? = x`,
   `while .Some(t) = next()`, `v? = x else return` and `.Circle(r) = s else return null`
   (§4.5, §8.2). The names were never variables and never took a type annotation, as `:=`

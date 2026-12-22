@@ -18,13 +18,11 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 ## Prioritized backlog
 
 ### Tooling & platforms
-- **Safe mode allocator/quarantine throughput (on demand):** Compute/array/SIMD workloads
-  run at 0.95×–1.63× Checked, but multi-threaded allocation of millions of tiny
-  pointer-bearing objects (`binarytrees` with per-object arena blocks) is ~650× Checked due
-  to global `gm_rt_lock` contention in `gm_safe_alloc_idx`/`gm_safe_quarantine_push` and
-  per-node `calloc` for `c->aux`. Follow-ups: batch TLS free-list refills from the global
-  free list, shard the quarantine per thread, and add small inline `aux` slots (e.g. 2–4
-  capability words) or a per-thread slab for small allocations.
+- **Safe mode, smaller costs left (on demand):** `binarytrees` is ~70× Checked (was ~650×):
+  no single hot spot is left, about 2,300 instructions per node spread over the arena's
+  `Block` record, `malloc`/`free` and the shadows. Proving checks redundant within a block
+  (same capability, no poll between) is the next lever and would also help `spectralnorm`
+  (2.5–3.5×). Compiler temporaries still live as long as the frame (`cgen/safe_scopes.gm`).
 - **32-bit follow-ups (only on demand):** hosted 32-bit Arm/RISC-V Linux is untested (needs
   libgcc-less `__divti3` too; runtime defines it weak for any clang 32-bit target); 64-bit
   atomics on Cortex-M need `__atomic_*_8` from the firmware's toolchain; fibers have no Arm/rv32

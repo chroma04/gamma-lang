@@ -1,0 +1,67 @@
+//! mode: safe
+// Locals of blocks live as long as their scope does, whichever way it is left and entered
+// again, and the statements deferred in it run before they die (§18.7).
+same :: fn(p: ^u64) -> ^u64 => p
+bump :: fn(p: ^u64) { p^ += 1 }
+
+branches :: fn(n: u64) -> u64 needs Out {
+    total: u64 = 0;
+    outer: for i in 0..n {
+        x: u64 = i;
+        p := same(&x);
+        defer total += p^;
+        if i is 1 { continue }
+        if i is 3 {
+            y: u64 = 100;
+            q := same(&y);
+            defer { bump(q); total += q^ }
+            if n > 4 { break outer }
+        }
+        for j in 0..2 {
+            z: u64 = 0;
+            r := if j is 0 => same(&z) else p;
+            bump(r);
+            if j is 1 { continue outer }
+        }
+    }
+    total
+}
+
+uninit :: fn() -> u64 {
+    total: u64 = 0;
+    i: u64 = 0;
+    while i < 3 {
+        buf: [4]u64 = ---;
+        p := same(&buf[2]);
+        if i is 1 { p^ = 5 } else { p^ = i }
+        total += p^;
+        i += 1
+    }
+    total
+}
+
+chosen :: fn(c: bool) -> u64 {
+    x: u64 = if c => 3 else return 9;
+    p := same(&x);
+    if c { bump(p) }
+    p^
+}
+
+captured :: fn() -> u64 {
+    total: u64 = 0;
+    for i in 0..3 {
+        x: u64 = u64(i);
+        add :: fn() { bump(&x) };
+        add();
+        add();
+        total += x
+    }
+    total
+}
+
+main :: fn() needs Out {
+    print("{} {}\n", branches(3), branches(6));
+    print("{}\n", uninit());
+    print("{} {}\n", chosen(true), chosen(false));
+    print("{}\n", captured())
+}

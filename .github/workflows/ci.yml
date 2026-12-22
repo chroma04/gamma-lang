@@ -294,7 +294,7 @@ jobs:
         run: fuzz/smoke.sh 30
 
   safe:
-    # Safe builds enforce memory safety natively via GIMSO InvisiCaps with any C compiler.
+    # Safe builds check every memory access (docs/architecture.md, "Safe builds").
     name: Safe builds (gcc, clang)
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -312,6 +312,19 @@ jobs:
           export GAMMA_TEST_COMPILER="$PWD/target/bootstrap/gamma"
           CC=clang GAMMA_TEST_SAFE=1 tools/test.sh conformance/ native_build/
           CC=clang GAMMA_TEST_LANE=safe tools/test.sh lanes/
+      - name: Install the C libraries of etc
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libsqlite3-dev libssl-dev libyaml-dev libpcre2-dev liblzma-dev libbz2-dev libsdl2-dev
+      - name: Test the etc libraries as Safe builds
+        # Programs over real C libraries: callbacks, pointers that C keeps and returns.
+        working-directory: etc
+        env:
+          GAMMA: ${{ github.workspace }}/target/bootstrap/gamma
+          GAMMA_TEST_FLAGS: --mode=safe
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: tools/test.sh
 
   ubsan:
     # The undefined behavior sanitizer over the generated C and the runtime: every run

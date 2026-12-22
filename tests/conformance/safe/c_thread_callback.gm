@@ -1,0 +1,39 @@
+//! mode: safe
+//! os: unix
+// A thread that C starts may call Gamma functions, which use memory that other threads free
+// and thread-local variables (§18.7, §19).
+libc :: foreign "c" {
+    pthread_create :: fn(t: ^usize, attr: ?rawptr, run: ^fn(arg: ?rawptr) -> ?rawptr needs Sys, arg: ?rawptr) -> i32
+    pthread_join :: fn(t: usize, result: ?^?rawptr) -> i32
+}
+
+#global #thread_local calls: u64 = 0
+
+run :: fn(arg: ?rawptr) -> ?rawptr needs Sys {
+    cell := arg?.cast(^u64);
+    calls += 1;
+    for _ in 0..1000 { _ = @atomic_add(cell, 1, .Relaxed) }
+    arg
+}
+
+main :: fn() needs Out + Alloc + Sys {
+    total: u64 = 0;
+    for _ in 0..20 {
+        cell := new(T: u64, 0);
+        ts := [4]usize(..0);
+        for i in 0..4 { _ = libc.pthread_create(&ts[i], null, run, cell.cast(rawptr)) }
+        for i in 0..2000 {
+            xs := make(u64, 8);
+            xs[7] = u64(i);
+            free(xs)
+        }
+        for t in ts {
+            back: ?rawptr = null;
+            _ = libc.pthread_join(t, &back);
+            if back? is not cell.cast(rawptr) { print("another pointer\n") }
+        }
+        total += cell^;
+        destroy(cell)
+    }
+    print("{}\n", total)
+}

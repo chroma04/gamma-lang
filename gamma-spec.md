@@ -2865,22 +2865,22 @@ A Safe build performs every check of a Checked build and also checks every memor
 
 The cases of §18.4 become:
 
-1. Accessing an object outside its lifetime traps: use after `free`, use of a pointer to a dead local or to the stack of a fiber that has completed.
+1. Accessing an object outside its lifetime traps: use after `free`, use of a pointer to a dead local (one whose block has ended, or whose loop has begun another iteration, included) or to the stack of a fiber that has completed. An implementation may let the unnamed temporaries of §15.1 live until their function returns.
 2. Accessing memory as a type other than the one stored there reinterprets the bytes, as `bits` would, for data other than pointers. A pointer read from memory that does not hold that pointer (written as bytes, or partly overwritten) grants access to nothing, and accessing through it traps.
 3. Out-of-bounds indexing in Fast builds is not possible (Safe builds check it), and any access through a many-pointer outside its allocation traps. Pointer arithmetic is defined whatever the result; only the access is checked. Subtracting or comparing many-pointers into different allocations gives an unspecified value.
 4. Writing to read-only memory traps.
 5. Reading a value whose bytes are not valid for its type gives unspecified results, which may differ between reads, but cannot access memory outside what the program's pointers permit.
 6. Freeing memory twice, or freeing a pointer that is not the start of a live allocation, traps. Freeing through the wrong allocator traps or frees the allocation, depending on how the allocators obtain memory.
-7. A data race gives unspecified values to the racing reads, but a pointer read in a race is one of the pointers written to that location, with its access intact; a race cannot corrupt memory.
+7. A data race gives unspecified values to the racing reads, but a pointer read in a race either is one of the pointers written to that location or grants access to nothing; a race cannot corrupt memory. An access that races with the end of its object's lifetime traps or finds the object as it was.
 8. Fast-build cases do not arise.
-9. At the `foreign` boundary (§19.2), pointers passed to foreign code are checked for liveness and marshaled across the C ABI; errors inside uninstrumented foreign C code itself are outside Gamma's control unless that code is also built with memory-safety instrumentation.
+9. At the `foreign` boundary (§19.2), pointers passed to foreign code must be live, or the call traps, and what they point to is kept until the call returns. Memory that foreign code owns is outside the checks: a pointer that C returns, passes to a callback or stores in Gamma's memory grants access to the Gamma object it points into if the program has given C a pointer to that object, and otherwise to C's memory without bounds or lifetime. Errors inside foreign code itself are outside Gamma's control.
 10. `@asm` is limited to what the implementation can check (§19.5); assembly it cannot check traps or is rejected.
 
 Running out of stack, on a thread or a fiber, traps. Frames may be larger than in other builds, so a deep recursion that fits in a Checked build's stack can trap in a Safe build's.
 
 Safe builds protect allocations, not what a program does inside them: an allocator that hands out pieces of one large block protects only the block, so an access past the end of one piece into the next is not caught. The library's allocators (§15.2) give each allocation its own block in Safe builds so that the checks reach every object; an allocator written in Gamma can do the same by testing `@target.mode`.
 
-*Rationale:* Safe builds follow the GIMSO ("Garbage In, Memory Safety Out") invisible-capability model popularized by Fil-C, implemented natively in the C back end and runtime so Safe builds work with any standard C compiler across platforms, including native fibers. Because the checks are on accesses, not on the source program, code written for other builds needs no change, and code that is memory-safe behaves the same in all builds.
+*Rationale:* Safe builds follow the GIMSO ("Garbage In, Memory Safety Out") invisible-capability model popularized by Fil-C, with one difference: foreign code is ordinary C, compiled by any C compiler, so the guarantee ends where that code begins. Because the checks are on accesses, not on the source program, code written for other builds needs no change, and code that is memory-safe behaves the same in all builds.
 
 ---
 

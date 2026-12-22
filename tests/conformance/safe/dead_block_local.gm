@@ -1,0 +1,15 @@
+//! mode: safe
+//! exit: 134
+// A local dies with the block that declares it, though its function goes on: a pointer kept
+// to it traps in Safe builds (§18.7).
+same :: fn(p: ^u64) -> ^u64 => p
+
+main :: fn() needs Out {
+    q: ?^u64 = null;
+    if q is null {
+        x: u64 = 7;
+        q = same(&x);
+        print("alive {}\n", q?^)
+    }
+    print("dead {}\n", q?^)
+}

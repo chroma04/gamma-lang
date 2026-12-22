@@ -365,7 +365,7 @@ The object is compiled with the compiler's default code model, so pass the optio
 
 ## Where the safety net ends
 
-Everything in this chapter that crosses into C or bypasses the checks puts a contract on you: violating a foreign function's contract, or the foreign function's own undefined behavior, is undefined behavior in your program. The structure of the language keeps that confined and visible: `Sys` appears in the signature of every function that reaches outside the model, C-compatible types are an explicit subset, and the checked world sits in between.
+Everything in this chapter that crosses into C or bypasses the checks puts a contract on you: violating a foreign function's contract, or the foreign function's own undefined behavior, is undefined behavior in your program. The structure of the language keeps that confined and visible: `Sys` appears in the signature of every function that reaches outside the model, C-compatible types are an explicit subset, and the checked world sits in between. Safe builds follow the same line: they check every access that Gamma code makes, and nothing that C code does ([chapter 13](13-safety.md#safe-builds)).
 
 > **Common mistakes.**
 >

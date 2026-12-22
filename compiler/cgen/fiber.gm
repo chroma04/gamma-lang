@@ -84,7 +84,7 @@ fiber_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, sig: ^const types.FnTy,
         arg := fg.tmp(aty, arg0);
         vals := [1]string(arg);
         tys := [1]Ty(aty);
-        _ = fg.call_indirect("fb->fn", "NULL", "fb->cx", vals[..], tys[..], never_t, hidden, false, span);
+        _ = try fg.call_indirect("fb->fn", "NULL", "fb->cx", vals[..], tys[..], never_t, hidden, false, span);
         fg.out.extend("}\n")
     };
     text := detached(fg, str.format("static void {}(gm_fiber *fb)", start), "fb->cx", emit) or "";

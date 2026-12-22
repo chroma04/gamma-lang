@@ -89,11 +89,13 @@ Current operational traps only. Delete entries once fixed or obsolete.
   QEMU Arm semihosting writes to stderr unless given `-chardev stdio,id=out
   -semihosting-config enable=on,chardev=out -serial none`. i386 is refused (u64 align 4).
 - **Native Safe mode (`GM_SAFE`):** never call `gm_safe_cap_new()` while holding
-  `gm_rt_acquire()` (spinlock self-deadlock). In `TyKind.Ptr/ManyPtr/Slice`, the bool
-  field is `is_const` (not `mut`). In FFI capability matching (`gm_safe_cap_contains` /
-  `gm_safe_match_sptr_list`), always prefer strict interior (`a - lo < r_size`) over
-  one-past-the-end (`== r_size`) because Clang packs adjacent `.rodata` strings back to
-  back. `@asm` rejects pointer operands.
+  `gm_rt_acquire()` (spinlock self-deadlock). Between a check and the access it covers there
+  must be no poll, system or foreign call (reclamation, top of `rt_safe.c`); a system call
+  that may wait goes between `gm_safe_sys_begin/end`. A pointer from C one past the end of an
+  object is ambiguous (Clang packs `.rodata` strings back to back): prefer the object it is
+  inside. Locals named `<...>` in the LIR are temporaries and must not end with their block.
+  In `TyKind.Ptr/ManyPtr/Slice`, the bool field is `is_const` (not `mut`). `@asm` rejects
+  pointer operands. Test with `etc` too: `GAMMA_TEST_FLAGS=--mode=safe etc/tools/test.sh`.
 - **Windows:** cannot rename over an open executable/object (content-keyed caches use
   `keep_or_rename`). `GM_RT_PROGRAM` excludes `<windows.h>` from split units (kept Windows
   CI ~8× faster).

@@ -73,7 +73,7 @@ gen_fn :: fn(g: ^Gen, f: u32, spec: ?u32) -> Unsup!() needs sema.Load {
         if g.opts.safe and i < saddr.len and saddr[i] {
             sz := g.ty.size(l.ty);
             al := g.ty.align(l.ty).max(1);
-            frame.write("    uint8_t l{}[{}] __attribute__((aligned({}))); /* {} */\n    uint64_t cap_l{};\n", i, sz.max(1), al, l.name, i);
+            frame.write("    uint8_t l{}[{}] __attribute__((aligned({}))); /* {} */\n    gm_safe_frame_cap fc_l{};\n", i, sz.max(1), al, l.name, i);
             continue
         }
         c := g.ty.cty(l.ty);
@@ -100,7 +100,7 @@ gen_fn :: fn(g: ^Gen, f: u32, spec: ?u32) -> Unsup!() needs sema.Load {
                 lt := lf.locals[i].ty;
                 sz := g.ty.size(lt);
                 al := g.ty.align(lt).max(1);
-                frame.write("    uint8_t l{}[{}] __attribute__((aligned({})));\n    uint64_t cap_l{};\n", i, sz.max(1), al, i)
+                frame.write("    uint8_t l{}[{}] __attribute__((aligned({})));\n    gm_safe_frame_cap fc_l{};\n", i, sz.max(1), al, i)
             } else {
                 frame.write("    {} l{};\n", g.ty.cty(lf.locals[i].ty), i)
             }
@@ -228,6 +228,7 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
         if call_depth(fg.g, f) <= SHALLOW_DEPTH {
             fg.line("GM_STACK_CHECK_SHALLOW(&F, GM_TEMP_BYTES);")
         } else {
+            if fg.g.opts.safe { fg.line("GM_SAFE_POLL();") }
             fg.line("GM_STACK_CHECK(&F, GM_TEMP_BYTES);")
         }
         fg.probe_at = fg.out.len - "GM_TEMP_BYTES);\n".len
@@ -251,7 +252,7 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
             lt := lf.locals[i].ty;
             sz := fg.g.ty.size(lt);
             if fg.in_frame[i] {
-                fg.linef("gm_safe_frame_cap gm_fc_{}; F.cap_l{} = gm_safe_stack_push(&gm_fc_{}, F.l{}, {});", i, i, i, i, sz)
+                fg.linef("(void)gm_safe_stack_push(&F.fc_l{}, F.l{}, {});", i, i, sz)
             } else {
                 fg.linef("gm_safe_frame_cap gm_fc_{}; uint64_t gm_cap_l{} = gm_safe_stack_push(&gm_fc_{}, gm_l{}, {});", i, i, i, i, sz)
             }

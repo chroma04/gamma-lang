@@ -80,7 +80,10 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
 - **Memory safety without a borrow checker:** compile-time must-analysis for dead values
   (§15.6–§15.7, `#tied`/`#invalidates`, constant bounds §7.9) + may-mode lints + native
   GIMSO InvisiCaps `--mode=safe` (`cgen/safe.gm`, `runtime/rt_safe.c`) for runtime memory
-  safety across all C targets including native fibers. No ownership/borrow checker and no
+  safety across all C targets including native fibers. C code is not checked: pointers from
+  C get the bounds of the object they point into if it was given to C, else C's memory
+  unbounded. Freed memory waits for all threads (QSBR), not in a fixed-size quarantine,
+  which a slow thread could outlast. No ownership/borrow checker and no
   stdlib handle pool (use guide idioms).
 - **Errors & allocation:** OOM performs `Alloc.exhausted` (traps by default; `out_of_memory`
   recovers, §15.2) rather than making every allocation return `E!T`. Postfix `?`/`!` always

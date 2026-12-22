@@ -310,7 +310,7 @@ static inline gm_sview gm_sview_slice(gm_sview sv, uint64_t n, size_t elem_size)
     uintptr_t addr = (uintptr_t)gm_load_ptr(sv.p);
     uint64_t cap = (sv.c != NULL && sv.c_len > 0) ? sv.c[0] : 0;
     if (n == 0) return (gm_sview){(const uint8_t *)addr, NULL, 0};
-    return gm_safe_mem_view((gm_sptr){addr, cap}, (size_t)n * elem_size, NULL, 0, 0);
+    return gm_safe_mem_view((gm_sptr){addr, cap}, gm_safe_bytes(n, elem_size), NULL, 0, 0);
 }
 
 static void gm_fmt_seq(gm_buf *out, const gm_type *elem, gm_sview data, uint64_t n) {
@@ -467,8 +467,9 @@ GM_API void gm_format(gm_buf *out, const gm_type *t, gm_sview sv, bool top) {
     }
 }
 
-GM_API size_t gm_format_view(gm_buf *b, uint8_t *scratch, const gm_type *t, gm_sview sv, const void **data) {
+GM_API size_t gm_format_view(gm_buf *b, uint8_t *scratch, const gm_type *t, gm_sview sv, const void **data, uint64_t *cap) {
     const uint8_t *v = sv.p;
+    *cap = 0;
     switch (t->kind) {
     case GM_K_INT:
         *data = scratch;
@@ -481,6 +482,7 @@ GM_API size_t gm_format_view(gm_buf *b, uint8_t *scratch, const gm_type *t, gm_s
             size_t len = (size_t)gm_load_ptr(v + sizeof(void *));
             gm_sview dv = gm_sview_slice(sv, len, 1);
             *data = dv.p;
+            if (len != 0) *cap = sv.c[0];
             return len;
         }
         break;

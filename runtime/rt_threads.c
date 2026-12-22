@@ -63,11 +63,14 @@ typedef struct { pthread_t t; void (*f)(void *); void *arg; int detached, finish
 
 static void *gm_thread_main(void *p) {
     gm_thread_stack();
+#ifdef GM_SAFE
+    gm_safe_thread_begin();
+#endif
     gm_thread *t = (gm_thread *)p;
     t->f(t->arg);
     gm_fiber_pool_free();
 #ifdef GM_SAFE
-    gm_safe_tls_cleanup();
+    gm_safe_thread_end();
 #endif
     gm_rt_acquire();
     if (t->detached) {
@@ -88,11 +91,14 @@ typedef struct { int (*f)(gm_node *); gm_node *cx; int status; } gm_main_call;
 
 static void *gm_main_thread(void *p) {
     gm_thread_stack();
+#ifdef GM_SAFE
+    gm_safe_thread_begin();
+#endif
     gm_main_call *c = (gm_main_call *)p;
     c->status = c->f(c->cx);
     gm_fiber_pool_free();
 #ifdef GM_SAFE
-    gm_safe_tls_cleanup();
+    gm_safe_thread_end();
 #endif
     return NULL;
 }
@@ -107,7 +113,10 @@ GM_API int gm_run_main(int (*f)(gm_node *), gm_node *cx) {
     pthread_t t;
     int r = pthread_create(&t, &attr, gm_main_thread, &c);
     pthread_attr_destroy(&attr);
-    if (r != 0) return gm_finish_main(f(cx));
+    if (r != 0) {
+        gm_main_thread(&c);
+        return gm_finish_main(c.status);
+    }
     pthread_join(t, NULL);
     return gm_finish_main(c.status);
 }
@@ -118,7 +127,7 @@ static gm_table gm_threads;
 #ifdef GM_SAFE
 GM_API int64_t gm_thread_spawn(gm_sptr f, gm_sptr arg) {
     void *entry = gm_safe_check_fn(f, 0, NULL, 0, 0);
-    __atomic_store_n(&gm_safe_threaded, 1, __ATOMIC_RELEASE);
+    __atomic_store_n(&gm_safe_threaded, 1, __ATOMIC_SEQ_CST);
     gm_thread *t = (gm_thread *)malloc(sizeof *t);
     if (t == NULL) return gm_io_error(ENOMEM);
     t->f = (void (*)(gm_sptr))entry;
@@ -267,11 +276,14 @@ typedef struct { HANDLE t; void (*f)(void *); void *arg; int detached, finished;
 
 static unsigned __stdcall gm_thread_main(void *p) {
     gm_thread_stack();
+#ifdef GM_SAFE
+    gm_safe_thread_begin();
+#endif
     gm_thread *t = (gm_thread *)p;
     t->f(t->arg);
     gm_fiber_pool_free();
 #ifdef GM_SAFE
-    gm_safe_tls_cleanup();
+    gm_safe_thread_end();
 #endif
     gm_rt_acquire();
     if (t->detached) {
@@ -292,11 +304,14 @@ typedef struct { int (*f)(gm_node *); gm_node *cx; int status; } gm_main_call;
 
 static unsigned __stdcall gm_main_thread(void *p) {
     gm_thread_stack();
+#ifdef GM_SAFE
+    gm_safe_thread_begin();
+#endif
     gm_main_call *c = (gm_main_call *)p;
     c->status = c->f(c->cx);
     gm_fiber_pool_free();
 #ifdef GM_SAFE
-    gm_safe_tls_cleanup();
+    gm_safe_thread_end();
 #endif
     return 0;
 }
@@ -314,7 +329,10 @@ GM_API int gm_run_main(int (*f)(gm_node *), gm_node *cx) {
     gm_main_call c = {f, cx, 0};
     uintptr_t h = _beginthreadex(NULL, (unsigned)GM_MAIN_STACK_SIZE, gm_main_thread, &c,
                                  STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
-    if (h == 0) return gm_finish_main(f(cx));
+    if (h == 0) {
+        gm_main_thread(&c);
+        return gm_finish_main(c.status);
+    }
     WaitForSingleObject((HANDLE)h, INFINITE);
     CloseHandle((HANDLE)h);
     return gm_finish_main(c.status);
@@ -326,7 +344,7 @@ static gm_table gm_threads;
 #ifdef GM_SAFE
 GM_API int64_t gm_thread_spawn(gm_sptr f, gm_sptr arg) {
     void *entry = gm_safe_check_fn(f, 0, NULL, 0, 0);
-    __atomic_store_n(&gm_safe_threaded, 1, __ATOMIC_RELEASE);
+    __atomic_store_n(&gm_safe_threaded, 1, __ATOMIC_SEQ_CST);
     gm_thread *t = (gm_thread *)malloc(sizeof *t);
     if (t == NULL) return gm_io_error(ENOMEM);
     t->f = (void (*)(gm_sptr))entry;

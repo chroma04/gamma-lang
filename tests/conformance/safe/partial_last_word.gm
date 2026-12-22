@@ -1,0 +1,15 @@
+//! mode: safe
+// The bytes after the last whole word of an allocation hold no pointer, but writing them is
+// as good as writing any others (§18.7).
+main :: fn() needs Out + Alloc {
+    x: u64 = 5;
+    for size in [4]usize(9, 12, 15, 23) {
+        b := make(u8, size);
+        defer free(b);
+        b.fill(0);
+        p := b.ptr.cast(^^u64);
+        p^ = &x;
+        b[size - 1] = 7;
+        print("{} {} {}\n", size, p^^, b[size - 1])
+    }
+}

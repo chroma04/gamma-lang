@@ -249,7 +249,7 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
         // symbol to link with.
         if gl.link_name is "errno" {
             if g.opts.safe {
-                global_decls.write("static GM_TLS uint64_t gm_cap_gm_g{};\nstatic inline gm_sptr gm_ga{}(void) {{ if (!gm_cap_gm_g{}) gm_cap_gm_g{} = gm_safe_reg_tls(&errno, {}); return (gm_sptr){{(uintptr_t)&errno, gm_cap_gm_g{}}}; }}\n", t, t, t, t, size, t)
+                global_decls.write("static inline gm_sptr gm_ga{}(void) {{ return (gm_sptr){{(uintptr_t)&errno, GM_SAFE_FOREIGN_CAP}}; }}\n", t)
             } else {
                 global_decls.write("#define gm_g{} ((uint8_t *)&errno)\n", t)
             }
@@ -259,13 +259,8 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
             tls := if gl.thread_local => "GM_TLS " else "";
             global_decls.write("extern {}uint8_t gm_g{}[] __asm__(GM_SYM({}));\n", tls, t, c_string(link));
             if g.opts.safe {
-                if gl.thread_local {
-                    global_decls.write("static GM_TLS uint64_t gm_cap_gm_g{};\nstatic inline gm_sptr gm_ga{}(void) {{ if (!gm_cap_gm_g{}) gm_cap_gm_g{} = gm_safe_reg_tls(gm_g{}, {}); return (gm_sptr){{(uintptr_t)gm_g{}, gm_cap_gm_g{}}}; }}\n", t, t, t, t, t, size, t, t)
-                } else {
-                    cap := str.format("gm_cap_gm_g{}", t);
-                    global_decls.write("static uint64_t {};\n", cap);
-                    g.safe_reg_static(cap, str.format("gm_g{}", t), str.format("{}", size), "0", 0, "NULL")
-                }
+                // A variable of C, which may keep C's pointers there.
+                global_decls.write("static inline gm_sptr gm_ga{}(void) {{ return (gm_sptr){{(uintptr_t)gm_g{}, GM_SAFE_FOREIGN_CAP}}; }}\n", t, t)
             }
             continue
         }
@@ -282,7 +277,7 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
                 tls_init.write("    {} = gm_safe_reg_tls(gm_g{}, {});\n", gcap, t, size)
             } else {
                 global_decls.write("static uint64_t {};\n", gcap);
-                g.safe_reg_static(gcap, str.format("gm_g{}", t), str.format("{}", size), "0", 0, "NULL")
+                g.safe_reg_static(gcap, str.format("gm_g{}", t), str.format("{}", size), "0")
             }
         }
         g_relocs := list(Reloc);
@@ -362,7 +357,7 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
             ec := &evaluated[k];
             cap := str.format("gm_cap_{}", ec.name);
             decls.write("static uint64_t {};\n", cap);
-            g.safe_reg_static(cap, ec.name, str.format("{}", ec.bytes.len), "GM_CAP_READONLY", 0, "NULL");
+            g.safe_reg_static(cap, ec.name, str.format("{}", ec.bytes.len), "GM_CAP_READONLY");
             for r in ec.relocs { g.safe_reg_aux(cap, r.offset, r.safe_cap) }
         }
     }
@@ -486,7 +481,7 @@ value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, out: []u8, off: u64, relocs: ^Li
             // conversion at run time tags it (see `call_indirect`), so the two are the same
             // pointer.
             tagged := g.is_plain(f) and not g.fn_ptr_type_plain(t);
-            entry: string = if g.opts.safe => try g.safe_fn_entry(f) else g.addr_name(f);
+            entry: string = if g.opts.safe => try g.safe_fn_addr(f) else g.addr_name(f);
             cap: string = if g.opts.safe => try g.safe_fn_cap(f) else "";
             target: string = if tagged {
                 str.format("GM_PTR_TAG({})", entry)

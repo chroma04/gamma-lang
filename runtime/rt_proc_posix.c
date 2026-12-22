@@ -384,6 +384,9 @@ GM_API int64_t gm_proc_fork(void) {
         gm_rt_acquire();
         pid = fork();
         if (pid < 0) e = errno;
+#ifdef GM_SAFE_THREADS
+        if (pid == 0) gm_safe_after_fork();
+#endif
         gm_rt_release();
         funlockfile(stderr);
         funlockfile(stdout);

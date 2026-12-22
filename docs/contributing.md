@@ -313,6 +313,9 @@ does nothing:
 GAMMA_TEST_LANE=aarch64 tools/test.sh lanes/
 ```
 
+CI also runs the tests of the `etc` libraries as Safe builds, which covers C libraries that
+keep pointers and call back: `GAMMA_TEST_FLAGS=--mode=safe tools/test.sh` in `etc/`.
+
 `GAMMA_TEST_SAFE=1 tools/test.sh conformance/` also adds the Safe lane to the conformance
 suite itself: every `run` and `test` test in the default or Checked mode also runs as a Safe
 build and must match. Mark a test that differs by design (for example one that depends on a
