@@ -1,4 +1,4 @@
-// The JSON document model: a recursive union plus accessors and cleanup.
+// The JSON document model: a recursive enum plus accessors and cleanup.
 str :: import "std/str"
 
 pub Member :: struct {

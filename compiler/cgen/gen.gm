@@ -854,7 +854,7 @@ gen_entry :: fn(g: ^Gen, entry: u32, n: usize) -> Unsup!string needs sema.Load {
             d := g.ty.desc(err);
             s.write("    if (((uint8_t *)&r)[{}]) {{\n", offs[0]);
             s.extend("        gm_buf b = {0};\n        gm_buf_push(&b, \"error: \", 7);\n");
-            // A union's value is named with its type: `E.NotFound` (§3.7).
+            // An enum's value is named with its type: `E.NotFound` (§3.7).
             if .Adt(id, _) = g.ty.kind(err) and g.prog.adt(id).kind is .Union(_) {
                 name := g.ty.show(err);
                 s.write("        gm_buf_push(&b, {}, {});\n", c_string(name), name.len)

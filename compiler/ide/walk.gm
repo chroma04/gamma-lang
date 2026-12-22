@@ -31,7 +31,7 @@ pub Label :: struct {
 /// What a name written as the base of `.` denotes.
 pub Base :: enum {
     Module(usize),
-    /// A struct or union type, by its declaration.
+    /// A struct, enum or union type, by its declaration.
     Type(usize),
     Effect(usize),
     Value,
@@ -387,7 +387,7 @@ VariantCall :: struct {
 /// `callee(args)`.
 call :: fn(w: ^Walker, e: ^const ast.Expr, callee: ^const ast.Expr, args: []const ast.Arg) needs Alloc {
     target := w.facts.calls.get(e.span);
-    // A union variant construction: the union's declaration and the variant.
+    // An enum variant construction: the enum's declaration and the variant.
     variant: ?VariantCall = null;
     match callee.kind {
         .Field(base, name) => {

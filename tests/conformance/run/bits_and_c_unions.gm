@@ -1,4 +1,4 @@
-// `#bits` structs and `#c_union`s (§5.10.5, §5.11.1).
+// `#bits` structs and untagged unions (§5.10.5, §5.11.1).
 Kind :: enum u2 { Plain, Fancy, Odd }
 
 Mode :: #bits(u16) struct {

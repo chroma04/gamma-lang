@@ -132,7 +132,7 @@ pick :: fn(url: string, all: []const Req, refs: ^const Refs, db_dir: string) -> 
                 if not load.req_matches(&r, v) { ok = false }
             }
             if not ok { continue }
-            // The last of equal versions wins, as `max_by` does.
+            // The last of equal versions wins.
             if b? = best_v {
                 if load.cmp_version(v, b) < 0 { continue }
             }

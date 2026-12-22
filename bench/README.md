@@ -22,18 +22,17 @@ fastest C programs: see [`game/README.md`](game/README.md).
 
 ## Safe builds
 
-A Safe build compiles the generated C with Fil-C, which checks every access. To compare the
-cost with a Checked build, build both and time the executables rather than `gamma run`, whose
-time includes compiling:
+A Safe build checks every memory access with code that the C back end generates (spec §18.7).
+To compare the cost with a Checked build, build both and time the executables rather than
+`gamma run`, whose time includes compiling:
 
 ```sh
 for m in checked safe; do gamma build --mode=$m -o /tmp/b.$m bench/programs/safe_map_insert.gm; done
 time /tmp/b.checked; time /tmp/b.safe
 ```
 
-Under Fil-C a call into its runtime is much dearer than the access it guards, so the code
-generator avoids copying aggregates that hold pointers (a slice is read in place, not copied to
-a temporary first) and avoids taking the address of locals, which Fil-C moves to the heap.
+What the checks cost, and what keeps that cost down, is in
+[the design of Safe builds](../docs/design/safe-builds.md#costs).
 
 ## Timing: `gamma bench`
 

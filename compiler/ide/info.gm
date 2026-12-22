@@ -339,7 +339,7 @@ field_items :: fn(s: ^sema.Sema, ty: Ty, items: ^List(Item), depth: u32) needs A
     }
 }
 
-/// The variants of the union `ty`, as the members of the type's name.
+/// The variants of the enum `ty`, as the members of the type's name.
 variant_members :: fn(s: ^sema.Sema, ty: Ty) -> List(Item) needs Alloc {
     items := list(Item);
     .Adt(id, _) = s.tys.kind(ty) else return items;
@@ -367,7 +367,7 @@ operation_members :: fn(s: ^sema.Sema, d: usize) -> List(Item) needs Alloc {
     items
 }
 
-/// The declaration of the struct or union that type `ty` (or the type it points to)
+/// The declaration of the struct, enum or union that type `ty` (or the type it points to)
 /// instantiates.
 adt_decl_of :: fn(s: ^const sema.Sema, ty_in: Ty) -> ?usize {
     ty := ty_in;

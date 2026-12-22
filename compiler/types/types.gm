@@ -2,7 +2,7 @@
 //!
 //! Types are hash-consed: a `Ty` is a small handle into a `Types` table, and two
 //! structurally identical types (§5.18) have the same handle, so type identity is `is`.
-//! Nominal types (`struct`, `union` and `effect` literals) are identified by an id
+//! Nominal types (`struct`, `enum`, `union` and `effect` literals) are identified by an id
 //! allocated when the literal is evaluated, so two identically written literals are still
 //! distinct types.
 
@@ -83,8 +83,8 @@ pub TyKind :: enum {
     ManyPtr(is_const: bool, elem: Ty),
     Slice(is_const: bool, elem: Ty),
     Array(len: u64, elem: Ty, kind: ArrayKind),
-    /// `(T1, T2)` or `(a: T1, b: T2)`; `()` is the unit type. `names` is empty for an
-    /// unnamed tuple.
+    /// A tuple `(T1, T2)` or an anonymous struct `struct { a: T1, b: T2 }`; `()` is the
+    /// unit type. `names` is empty for a tuple.
     Tuple(elems: []const Ty, names: []const string),
     Optional(Ty),
     Result(err: Ty, ok: Ty),
@@ -92,7 +92,7 @@ pub TyKind :: enum {
     Fn(FnTy),
     /// `^fn(…) -> R needs E`.
     FnPtr(FnTy),
-    /// A struct or union, with its generic arguments.
+    /// A struct, enum or union, with its generic arguments.
     Adt(id: u32, args: []const GenericArg),
     Cont(Ty),
     /// A generic parameter, opaque inside the generic body.

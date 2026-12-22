@@ -15,7 +15,7 @@ impl zed::Extension for GammaExtension {
         worktree: &zed::Worktree,
     ) -> Result<zed::Command> {
         let path = worktree.which("gamma").ok_or_else(|| {
-            "cannot find `gamma` on your PATH; install it (https://github.com/chroma04/gamma-lang#installing) and restart Zed"
+            "cannot find `gamma` on your PATH; install it (https://github.com/chroma04/gamma-lang#install) and restart Zed"
                 .to_string()
         })?;
         Ok(zed::Command { command: path, args: vec!["lsp".to_string()], env: worktree.shell_env() })

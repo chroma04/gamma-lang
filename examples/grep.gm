@@ -8,9 +8,8 @@
 //! Exit status: 0 if some line matched, 1 if none did, 2 on a usage error or if
 //! a file could not be read (the other files are still searched).
 //!
-//! Shows: `std/cli`, `std/fs`, results with `try` and `match` on
-//! error unions, the `Out` effect redirected into a buffer by a handler, and tests
-//! that run against the test runner's in-memory file system.
+//! Shows: `std/cli`, `std/fs`, results with `try` and `match`, the `Out` effect
+//! redirected into a buffer by a handler, and tests that run against the test runner's in-memory file system.
 //!
 //! Run it from the examples/ directory:
 //!

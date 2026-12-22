@@ -12,18 +12,19 @@ Every name is introduced by one of a small family of forms (§4.1 of the [specif
 | --- | --- |
 | `x :: e` | immutable binding; the type comes from `e` |
 | `x := e` | mutable variable; the type comes from `e` |
+| `x: T : e` | immutable binding of type `T` |
 | `x: T = e` | mutable variable of type `T` |
 | `x: T = ---` | mutable variable of type `T`, deliberately uninitialized |
 | `(a, b) := e` | destructure a tuple |
 
-The pattern is regular: `::` binds immutably and `:=` mutably, with the type from the value; a `:` followed by a type annotates a mutable variable, `x: T = e`. An immutable binding of a chosen type converts its value: `LIMIT :: usize(4096)`.
+The pattern is regular: `::` binds immutably and `:=` mutably, with the type from the value. To choose the type, write it between two parts: `x: T = e` is a mutable variable of type `T`, and `x: T : e` is an immutable binding of type `T`. Both convert `e` to `T` as an assignment would.
 
 ```gamma
 demo :: fn() needs Out {
     greeting :: "hello";           // immutable, type string
     count := 0;                    // mutable; the type is inferred from use
     ratio: f32 = 0.5;              // mutable with an explicit type
-    LIMIT: usize : 4096;           // immutable, converted to an explicit type
+    LIMIT: usize : 4096;           // immutable with an explicit type
     count += 1;
     print("{} {} {} {}\n", greeting, count, ratio, LIMIT)
 }
@@ -198,7 +199,7 @@ TAU  :: 2 * PI
 mask_demo :: fn(addr: u64) -> u64 => addr & MASK    // MASK is u64 here
 ```
 
-`x: u8 = PAGE` is a compile error, because 4096 does not fit. Convert the value when you want a fixed type: `MAX :: usize(4096)`.
+`x: u8 = PAGE` is a compile error, because 4096 does not fit. Give the type when you want a fixed one: `MAX: usize : 4096`.
 
 ## Numeric types
 

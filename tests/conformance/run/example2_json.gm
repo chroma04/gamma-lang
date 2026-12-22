@@ -1,4 +1,4 @@
-// JSON-subset parser into a tagged-union tree allocated from an arena, plus a pretty-printer; errors carry positions.
+// JSON-subset parser into a tree of enums allocated from an arena, plus a pretty-printer; errors carry positions.
 arena :: import "std/arena"
 
 Json :: enum {

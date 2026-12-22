@@ -1,4 +1,4 @@
-// std/fs directory helpers and the new `Fs` operations on the real file system, in a fresh
+// std/fs directory helpers and the `Fs` operations on the real file system, in a fresh
 // directory under the system temporary directory (which the test removes again).
 fs :: import "std/fs"
 hex :: fn(b: u8) -> u8 => if b < 10 => '0' + b else 'a' + b - 10

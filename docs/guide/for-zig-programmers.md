@@ -71,7 +71,7 @@ The shape is the same: an error union `E!T`, `return !e` for `return error.E`, e
 
 | Zig | Gamma | Notes |
 | --- | --- | --- |
-| `const x = 5;` / `var x: u32 = 5;` | `x := 5` / `x: u32 = 5` | every local is mutable; constants are `X :: 5` |
+| `const x = 5;` / `var x: u32 = 5;` | `x :: 5` / `x: u32 = 5` | `::` is immutable; `:=` and `x: T = e` are mutable |
 | `undefined` | `---` | only for plain data; reading it gives an unspecified value, never undefined behavior |
 | `@import("std")` | `str :: import "std/str"` | one module per file or directory |
 | `pub fn f() void` | `pub f :: fn()` | functions are constants bound with `::` |
@@ -290,7 +290,7 @@ log: working
 
 ## Concurrency
 
-Zig removed its async functions and is redesigning concurrency around an I/O interface passed as a parameter. Gamma has OS threads (`std/thread`) and **fibers**: a `with … on` statement runs code on a stack of its own, and operations of `ctl` effects can suspend it, which is how generators, schedulers and non-blocking I/O are built as libraries. Like the allocator, the scheduler is an effect, not a parameter. See [chapter 12](12-fibers.md).
+Zig removed its old async functions and, since 0.16, does concurrency through an I/O interface (`std.Io`) passed as a parameter. Gamma has OS threads (`std/thread`) and **fibers**: a `with … on` statement runs code on a stack of its own, and operations of `ctl` effects can suspend it, which is how generators, schedulers and non-blocking I/O are built as libraries. Like the allocator, the scheduler is an effect, not a parameter. See [chapter 12](12-fibers.md).
 
 ## Talking to C
 

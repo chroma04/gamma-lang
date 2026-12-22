@@ -3,7 +3,8 @@
 **Status: accepted; phases 1 and 2 implemented, phase 3 for `stale-element-pointer`.** The questions of section 9 are settled
 as recommended there. The rule of section 6.1 and the analysis of section 6.2 are §15.6 of
 `gamma-spec.md`, and the contracts and regions of sections 6.3 and 6.4 are §15.7; the spec
-is normative where the two differ. The rest of phase 3 and phase 4 are still plans.
+is normative where the two differ. Sections 1 to 7 are the proposal as it was made; section 8
+records what was built and what still waits.
 
 ## 1. Summary
 
@@ -41,7 +42,7 @@ With no annotations in user code (the library's suffice), this turns bugs a–h 
 into compile errors, with no false positives by construction, at no run-time cost, and
 without an ownership system.
 
-## 2. What Gamma catches today
+## 2. What Gamma caught before this work
 
 Nine small programs, each with a memory error that is certain on every run:
 
@@ -57,12 +58,12 @@ Nine small programs, each with a memory error that is certain on every run:
 | h | `{ x := 5; p = &x }` then `p!^` | — | — | silent |
 | i | `return first(buf[..])` (result points into `buf`) | — | — | silent |
 
-Only the direct forms are compile errors today: `return &x`, `return buf[..]`, and an
-address of a local stored into a local of an outer scope (§15.1; compiler/check/escape.gm
-and dangling.gm). Those rules are syntactic. They look at the expression returned or
+Only the direct forms were compile errors then: `return &x`, `return buf[..]`, and an
+address of a local stored into a local of an outer scope (§15.1; `compiler/check/escape.gm`
+and `dangling.gm`). Those rules are syntactic. They look at the expression returned or
 stored, so one copy through a local (a, h) hides the address. Debug builds poison freed
 memory, but poison is only data: b, c, e and g printed freed memory and went on. With
-this proposal, a–h are compile errors in every mode. `i` is one too once `first` is
+this design, a–h are compile errors in every mode. `i` is one too once `first` is
 declared `#tied(s)`; without that, the lint of phase 3 (section 8) reports it.
 
 ## 3. Constraints: the spirit of Gamma
@@ -107,7 +108,7 @@ The design must respect these, and they rule out most of the literature's mainst
 | **Clang Static Analyzer** `ownership_takes`/`ownership_returns`; **GCC `-fanalyzer`** (`-Wanalyzer-use-after-free`, `-Wanalyzer-double-free`) | Path-sensitive checkers for `malloc`/`free` with attribute contracts | Proof that `free`-like contracts on a handful of library functions cover most real use-after-free bugs. |
 | **Checked C** (Elliott et al., 2018); `-fbounds-safety` (`__counted_by`) | Bounds safety via annotated pointer types | Gamma has slices and checked indexing already; bounds are not the gap. |
 | **Fil-C**, CHERI, Vale's generational references, MTE | Run-time or hardware-enforced memory safety | The model of Gamma's Safe tier. Static analysis complements it and does not replace it. |
-| JLS ch. 16 (definite assignment) | A flow analysis written into a language spec, identical across compilers | The template for writing the proposed section 15.6 so that P5 and §23.2 hold. |
+| JLS ch. 16 (definite assignment) | A flow analysis written into a language spec, identical across compilers | The template for writing §15.6 so that P5 and §23.2 hold. |
 
 ## 5. Approaches considered
 
@@ -141,7 +142,7 @@ statistics legitimately read them after a `free`. The rule rejects nothing that 
 meaning: every rejected program has the accepted form "use it before the kill, or not at
 all", as §23.2 rule 3 requires.
 
-### 6.2 The analysis (a sketch of the proposed section 15.6)
+### 6.2 The analysis (a sketch of §15.6)
 
 It runs on each function body after type checking, once per generic template (P5), in
 evaluation order, with loops iterated to a fixed point. It is a **must** analysis, whose
@@ -293,11 +294,11 @@ error: `t` is returned, but the deferred `free(t)` frees it first
   --> b.gm:4:12
  4 |     return t
    |            ^
-  note: deferred here (b.gm:3:5); a deferred statement runs before the caller receives the value (§8.8; the proposed section 15.6)
+  note: deferred here (b.gm:3:5); a deferred statement runs before the caller receives the value (§8.8; §15.6)
 
 error: `s` points into the items of `l`, which `l.push(2)` may have moved
   --> f.gm:7:19
-  note: `push` is declared `#invalidates(l)` (the proposed section 15.6); take the pointer again after the call, or keep the index
+  note: `push` is declared `#invalidates(l)` (§15.6); take the pointer again after the call, or keep the index
 ```
 
 ## 7. Breaking changes

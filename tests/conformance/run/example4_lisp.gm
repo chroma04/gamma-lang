@@ -1,4 +1,4 @@
-// A small Scheme: reader, arena-allocated cons cells, frame-chained environments, closures, tail calls in a loop, errors as unions.
+// A small Scheme: reader, arena-allocated cons cells, frame-chained environments, closures, tail calls in a loop, errors as enums.
 arena :: import "std/arena"
 str :: import "std/str"
 

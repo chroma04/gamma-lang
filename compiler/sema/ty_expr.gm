@@ -978,7 +978,7 @@ unknown_type :: fn(s: ^Sema, module: usize, name: string, span: source.Span) nee
 }
 
 /// An anonymous `struct { … }` (§5.10.1): the structural type of its fields, in order,
-/// which a tuple of named elements also has. It takes no parameters, conditional fields,
+/// which an anonymous struct literal `(a: x, …)` also has. It takes no parameters, conditional fields,
 /// `pub`, `using`, defaults or attributes.
 anonymous_struct :: fn(s: ^Sema, module: usize, lit: ^const ast.StructLit, span: source.Span) -> Ty needs Load {
     tys := &s.tys;
@@ -1038,7 +1038,7 @@ pub GenericAlias :: struct {
 
 /// Whether `f` is a type function (§16.4): its result type is `type` and its body is
 /// `=>` and an expression. The parser turns the ones whose body is a `struct`, `enum` or
-/// `union` literal into generic types.
+/// `enum` or `union` literal into generic types.
 is_type_function :: fn(f: ^const ast.FnLit) -> bool {
     ret := f.sig.ret or return false;
     .Ident(r) = ret.kind else return false;

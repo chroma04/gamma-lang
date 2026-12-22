@@ -116,14 +116,14 @@ Declared :: struct {
 /// Plain data (§5.19).
 is_plain_data :: fn(cx: ^FnCx, t: Ty) -> bool needs Alloc => cx.s.tys.is_error(t) or cx.s.is_plain(t)
 
-/// Whether `e` is a `struct` or `union` literal, possibly preceded by attributes.
+/// Whether `e` is a `struct`, `enum` or `union` literal, possibly preceded by attributes.
 nominal_lit :: fn(e: ^const ast.Expr) -> bool => match e.kind {
     .Struct(_) => .Union(_) => true,
     .Attributed(_, inner) => inner.kind in (.Struct(_), .Union(_)),
     _ => false,
 }
 
-/// `Name :: struct { … }` or `union { … }` inside a body: a local type (§3.5).
+/// `Name :: struct`, `enum` or `union { … }` inside a body: a local type (§3.5).
 local_adt_binding :: fn(cx: ^FnCx, name: ast.Ident, b: ^const ast.Binding) -> tir.Stmt needs Load {
     n := name.name;
     if cx.lookup_local(n) is not null {

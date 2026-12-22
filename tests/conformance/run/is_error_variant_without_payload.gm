@@ -1,5 +1,5 @@
 // `r is !.V` tests for the error variant `V` whether or not it has a payload, like
-// `u is .V` does for a union (§7.6).
+// `u is .V` does for an enum (§7.6).
 ParseError :: enum {
     BadDigit(usize),
     Empty,

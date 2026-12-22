@@ -9,8 +9,8 @@
 // |---|---|
 // | struct, `#c_union` | its fields by name |
 // | tuple | `_0`, `_1`… or the element names |
-// | tagged union | `tag` (a C enum naming the variant, `Shape_Circle`) and a member per payload, named after its variant |
-// | enum (payload-less union) | the C enum alone |
+// | enum with payloads | `tag` (a C enum naming the variant, `Shape_Circle`) and a member per payload, named after its variant |
+// | enum without payloads | the C enum alone |
 // | `?T` | `value`, `present` (a pointer optional is a pointer) |
 // | `E!T` | `is_err`, `ok`, `err` |
 // | `[]T` | `ptr` (a typed pointer), `len` |
@@ -339,8 +339,8 @@ static_assert :: fn(ty: ^CTypes, cty: string, size: u64) needs Alloc {
     ty.views.defs.write("_Static_assert(sizeof({}) == {}, \"debugger view\");\n", cty, size)
 }
 
-/// For a tagged union whose tag a C enum can name: the enumerator prefix's base (the
-/// union's name) and the tag's size and signedness.
+/// For an enum with payloads whose tag a C enum can name: the enumerator prefix's base (the
+/// enum's name) and the tag's size and signedness.
 EnumInfo :: struct {
     base: string,
     size: u64,
@@ -361,8 +361,8 @@ enum_info :: fn(ty: ^CTypes, t: Ty) -> ?EnumInfo needs Alloc {
     EnumInfo(base: base, size: size, signed: ty.is_signed_integer(tag))
 }
 
-/// Declares the C enum of a union's tag (if it has one) and returns the C type of the
-/// view's `tag` member. An enum view is named `view`; the tag of a union with payloads gets
+/// Declares the C enum of an enum's tag (if it has one) and returns the C type of the
+/// view's `tag` member. An enum view is named `view`; the tag of an enum with payloads gets
 /// an enum of its own.
 define_enum :: fn(ty: ^CTypes, t: Ty, view: string) -> string needs Alloc {
     def := ty.adt_of(t);

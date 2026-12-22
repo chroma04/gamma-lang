@@ -1,5 +1,5 @@
 //! needs: sockets
-// std/net and the new `Net` operations over real loopback sockets: send_all, recv_exact,
+// std/net and the `Net` operations over real loopback sockets: send_all, recv_exact,
 // shutdown, set_timeouts and peer.
 time :: import "std/time"
 net :: import "std/net"

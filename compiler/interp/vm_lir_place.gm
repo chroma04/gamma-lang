@@ -141,7 +141,7 @@ lc_place :: fn(c: ^Lc, pl: lir.Place, span: source.Span, scratch: ^List(u32), re
     if not packed {
         if t? = ty { align = m.align(t).max(1) }
     }
-    // A word at a multiple of 8 in the frame's storage is a register (`vc_place_reg`).
+    // A word at a multiple of 8 in the frame's storage is a register (as in `lc_frame_reg`).
     if regs {
         if .At(at) = where and at % 8 is 0 and m.word_locals {
             if t? = ty {

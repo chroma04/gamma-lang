@@ -165,7 +165,7 @@ NO_POINTER_HASH :: "a pointer has no address at compile time: `@hash` of a value
 /// The nearest `f64` to `i`.
 big_float :: fn(m: ^const Machine, i: bigint.Int) -> f64 needs Alloc => ratio.from_int(i).to_f64()
 
-/// The tag value of variant `i` of union type `t`.
+/// The tag value of variant `i` of enum type `t`.
 variant_tag :: fn(m: ^const Machine, t: Ty, i: u32) -> ?bigint.Int {
     .Adt(id, _) = m.s.tys.kind(t) else return null;
     .Union(_, variants) = m.s.adts[id].kind else return null;
@@ -316,7 +316,7 @@ field_tys :: fn(m: ^Machine, t: Ty, n: usize) -> ?[]const Ty needs Alloc {
     }
 }
 
-/// The payload type of variant `i` of union type `t`.
+/// The payload type of variant `i` of enum type `t`.
 payload_ty :: fn(m: ^const Machine, t: Ty, i: u32) -> ?Ty {
     .Adt(id, _) = m.s.tys.kind(t) else return null;
     .Union(_, variants) = m.s.adts[id].kind else return null;

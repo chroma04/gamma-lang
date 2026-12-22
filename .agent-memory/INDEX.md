@@ -5,8 +5,8 @@ obsolete entries, and never create new files, numbered logs, or session diaries 
 holds history).
 
 ## Current state
-- **Version:** `0.7.0` prepared (`v0.6.0` is tagged; tag `v0.7.0` per `docs/versioning.md`
-  once the release PR merges and the Release workflow's dry run passes).
+- **Version:** `0.7.0` is released (tag `v0.7.0`); later work goes under `## Unreleased` in
+  `CHANGELOG.md`. Releases follow `docs/versioning.md`.
   Version strings: `compiler/gamma.toml` plus the list in
   `tests/harness/invariants/invariants.gm` `versions` (fails on any stale one; bump
   `zed_extension_api` never, it only shares the number) and tree-sitter's generated
@@ -19,8 +19,8 @@ holds history).
   points here). Released with Gamma (same version, in the `versions`
   invariant); users take it via `git` + `subdir = "etc"`. Own rules: `etc/AGENTS.md`;
   CI job `etc` installs its C libs.
-- **Syntax:** 0.6.0 single syntax (`;`/`,` separators, whitespace newlines, `enum` +
-  untagged `union`, `or`/`and`, `const N: usize`, `p?`/`p!` patterns).
+- **Syntax:** 0.7.0 (`;`/`,` separators, whitespace newlines, `enum` + untagged `union`,
+  `or`/`and`, `const N: usize`, `p?`/`p!` patterns, `P = e else d`).
 - **Performance:** Benchmarks Game Fast mode (`-march=ivybridge`) at **0.90× C / 0.90× C++
   / 0.95× Rust** geomean across the 8 self-contained benchmarks (0.96× / 0.94× / 1.04×
   across all 10; see `perf.md` and `bench/game/README.md`).
@@ -32,7 +32,7 @@ holds history).
 
 ## Immediate priorities
 See `backlog.md` for full list:
-1. Verify the `v0.7.0` release tag / open PRs before starting unrelated work.
+1. Check open PRs and unmerged branches before starting unrelated work.
 2. Tooling & platform items in `backlog.md` (the testing backlog is cleared; keep difftest
    areas and guide checks current per its standing maintenance).
 3. Evidence-gated items (`backlog.md`, each with why it waits) only when real Gamma code

@@ -49,7 +49,7 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
 - **No user-defined traits/interfaces (§16.9):** generics use closed `where` predicates
   (`Eq`, `Ord`, `Int`, `Float`, `Plain`, `Num`). Dynamic polymorphism uses `fn` params,
   vtable structs of `^fn`, or effect handlers.
-- **0.6.0 syntax:** `;` sequences expressions, `,` separates lists, newlines are whitespace;
+- **Syntax:** `;` sequences expressions, `,` separates lists, newlines are whitespace;
   `enum` (tagged) + `union` (C untagged, `#c_union` removed); `or`/`and` on `?T`/`E!T`;
   `p?`/`p!` patterns; single bare-name pattern semantics; `const N: usize` compile-time value
   parameters; anonymous structs; type functions; `resume(k, v)`; `@target`.

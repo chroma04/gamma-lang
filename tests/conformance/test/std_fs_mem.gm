@@ -1,5 +1,5 @@
 //! stage: test
-// std/fs directory helpers and the new `Fs` operations, under the in-memory file system.
+// std/fs directory helpers and the `Fs` operations, under the in-memory file system.
 // The test allocator also checks that `walk` frees everything, also when left early.
 fs :: import "std/fs"
 

@@ -1,6 +1,6 @@
 //! stage: parse
 //! dump
-// 5.10, 5.11, 12.1: struct, union and effect literals.
+// 5.10, 5.11, 12.1: struct, enum, union and effect literals.
 
 S1 :: struct { x, y: f32 }
 S2 :: struct {

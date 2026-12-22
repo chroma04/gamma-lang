@@ -23,7 +23,7 @@ pub Value :: enum {
     Ok(^Value),
     /// A failed result.
     Err(^Value),
-    /// A union value: the index of its variant and its payload.
+    /// An enum value: the index of its variant and its payload.
     Variant(index: u32, payload: ?^Value),
     /// A named function, or a function literal that uses no locals, by its index.
     Fn(u32),

@@ -608,7 +608,7 @@ module_method :: fn(cx: ^FnCx, recv: ^Expr, name: ast.Ident, internal: bool, arg
     cx.finish_call(bound.pre, call, true)
 }
 
-/// The declaration `T.name` in the namespace of the struct or union `adt` (or of its
+/// The declaration `T.name` in the namespace of the struct, enum or union `adt` (or of its
 /// generic type), if there is one.
 type_member :: fn(cx: ^FnCx, adt: u32, name: string) -> ?usize needs Load {
     info := &cx.s.adts[cx.s.tys.template(adt)];

@@ -1,5 +1,5 @@
 // Values as bytes in the target's layout: integers, pointers, slices, optionals, results,
-// unions and fields.
+// enums and fields.
 
 kind :: fn(m: ^const Machine, t: Ty) -> TyKind => m.s.tys.kind(t)
 
@@ -128,7 +128,7 @@ put_word :: fn(m: ^const Machine, b: []u8, i: usize, v: u64) {
     m.put_u64(b[i * p..(i + 1) * p], v)
 }
 
-// Optionals, results and unions --------------------------------------------------------
+// Optionals, results and enums ---------------------------------------------------------
 
 opt_inner :: fn(m: ^const Machine, t: Ty) -> Ty {
     .Optional(inner) = m.kind(t) else return t;
@@ -190,7 +190,7 @@ make_res :: fn(m: ^Machine, t: Ty, dst: []u8, is_err: bool, payload: []const u8)
     dst[off..off + n].copy_from(payload[0..n])
 }
 
-/// The tag type and variants of the union `t`.
+/// The tag type and variants of the enum `t`.
 union_def :: fn(m: ^const Machine, t: Ty) -> ?struct { tag: Ty, variants: []sema.VariantDef } {
     .Adt(id, _) = m.kind(t) else return null;
     .Union(tag, variants) = m.s.adts[us(id)].kind else return null;
@@ -215,7 +215,7 @@ is_packed :: fn(m: ^const Machine, t: Ty) -> bool {
     def.packed
 }
 
-/// The value `b` of the union `e` as the union `f`, which includes `e`'s variants by
+/// The value `b` of the enum `e` as the enum `f`, which includes `e`'s variants by
 /// spread: the variant of the same name, with the same payload (§10.6).
 spread_value :: fn(m: ^Machine, e: Ty, f: Ty, b: []const u8, dst: []u8) needs Alloc {
     i := m.variant_index(e, b) or return;
@@ -228,7 +228,7 @@ spread_value :: fn(m: ^Machine, e: Ty, f: Ty, b: []const u8, dst: []u8) needs Al
     m.make_variant(f, dst, m.s.spread_variant(e, f, us(i)), payload)
 }
 
-/// The index of the variant of the union value `b` of type `t`.
+/// The index of the variant of the enum value `b` of type `t`.
 variant_index :: fn(m: ^Machine, t: Ty, b: []const u8) -> ?u32 needs Alloc {
     u := m.union_def(t) or return null;
     n := us(m.size(u.tag));
@@ -244,7 +244,7 @@ payload_offset :: fn(m: ^Machine, t: Ty) -> u64 needs Alloc {
     if offs.len > 1 => offs[1] else 0
 }
 
-/// Writes the value of variant `variant` of union `t` with `payload` to `dst`.
+/// Writes the value of variant `variant` of enum `t` with `payload` to `dst`.
 make_variant :: fn(m: ^Machine, t: Ty, dst: []u8, variant: u32, payload: []const u8) needs Alloc {
     dst.fill(0);
     u := m.union_def(t) or return;

@@ -93,8 +93,8 @@ SpreadPart :: struct {
 }
 
 /// The parts of a spread `..e` (§11.4), evaluated once into a temporary by `stmts`: an
-/// unnamed tuple's elements (without names), or a named tuple's elements or a struct's
-/// fields (with names). `null` (after reporting) if `e` cannot be spread.
+/// tuple's elements (without names), or the fields of a struct, named or anonymous (with
+/// names). `null` (after reporting) if `e` cannot be spread.
 spread_parts :: fn(cx: ^FnCx, e: ^const ast.Expr, stmts: ^List(tir.Stmt)) -> ?[]SpreadPart needs Load {
     tys := &cx.s.tys;
     v := cx.expr(e, null);
@@ -165,7 +165,7 @@ array_element :: fn(s: ^Sema, base: ^Expr, elem: Ty, i: u64, span: source.Span) 
 }
 
 /// For a spread that passes a tuple whole (as rest arguments or a template's values): an
-/// array's elements as an unnamed tuple, and any other `v` unchanged. `null` (after
+/// array's elements as a tuple, and any other `v` unchanged. `null` (after
 /// reporting) for an array that cannot be spread.
 elements_tuple :: fn(cx: ^FnCx, v: ^Expr, span: source.Span) -> ?^Expr needs Load {
     tys := &cx.s.tys;

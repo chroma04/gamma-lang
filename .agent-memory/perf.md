@@ -58,8 +58,8 @@ Always measure before and after. Never time while another build or test runs in 
     0.38 s, fannkuch 8 0.68 -> 0.33 s, spectralnorm 150 0.43 -> 0.26 s. Float `#simd` binops
     via `ops.float_lanes` (nbody 50k 0.77 -> 0.28 s; `vm_gen` dispatch is the rest).
   - Interp `IntToF`/`CvtIF` (int 8-64 bits -> `f64` without `vm_builtin`): scalar float loop
-    1.44 -> 0.36 s, montecarlo 1.70 -> 1.56 s. A baseline x86-64 JIT (unmerged branch
-    `claude/project-thread-9kfx26`, `bench/jit/README.md`) gave 1.01x on 5 Benchmarks Game
+    1.44 -> 0.36 s, montecarlo 1.70 -> 1.56 s. A baseline x86-64 JIT prototype (not merged)
+    gave 1.01x on 5 Benchmarks Game
     programs, 1.51x on scalar loops: time is in `vm_gen`/builtins/`vm_free`, not dispatch.
     Give hot builtins `Bc` fast forms first; revisit a JIT only with register allocation.
   - `source.add` line starts via SIMD `index_of` + 32-byte ASCII OR: `check compiler`

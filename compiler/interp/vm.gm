@@ -39,7 +39,7 @@ Code :: struct {
     /// writes that frame's locals (`NO_REG` if not).
     env_reg: u32,
     /// The frame's storage seen as words is the register file: the locals that are words
-    /// (`vc_local_reg`) are registers, and so are the words from `regs_off` on, after the
+    /// (`lc_local_reg`) are registers, and so are the words from `regs_off` on, after the
     /// byte slots. `size` is the storage's whole size.
     regs_off: u64,
     size: u64,
@@ -69,7 +69,7 @@ VmLoop :: struct {
     /// it), and how many `with`s enclose it.
     cx: u32,
     withs: u32,
-    /// True for a `with` (`vc_with`), whose `break`s go to where it restores the context,
+    /// True for a `with` (`lc_with`), whose `break`s go to where it restores the context,
     /// and where a `break` with a value leaves it: the slot at `at`, of `size` bytes.
     is_with: bool,
     at: u32 = 0,
@@ -230,7 +230,7 @@ Ins :: enum {
     /// Installs the handler literal `id` whose value is in the slot at `at` (written in
     /// the `with` if `at` is `NO_REG`: it captures this frame and context), or the
     /// handler declarations `decls` for the value of `size` bytes there, for the `with` of
-    /// `label` (`vc_with`).
+    /// `label` (`lc_with`).
     WithLit(id: u32, at: u32, label: u32),
     WithDecl(decls: []const u32, at: u32, size: u32, label: u32),
     /// The value of the function literal `f` (it captures this frame and context) to the

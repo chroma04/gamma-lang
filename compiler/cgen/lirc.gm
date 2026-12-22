@@ -264,7 +264,7 @@ Installing :: struct {
     cur: string,
     /// The driver state of a `with … on` (`&gwN`), or `NULL`.
     fw: string = "NULL",
-    /// The clone specialization its handler's clauses are called as (`nested_spec`).
+    /// The clone specialization its handler's clauses are called as (`nested_spec_of`).
     nested: ?u32 = null,
 }
 
@@ -273,12 +273,12 @@ Lazy :: enum {
     /// A large value loaded from the address `addr` (an expression of temporaries and
     /// locals, which stays valid until something writes).
     Load(addr: string, t: Ty),
-    /// A union variant, with its payload's value.
+    /// An enum variant, with its payload's value.
     Variant(variant: u32, payload: ?string, t: Ty),
 }
 
-/// Generates the body of the function being generated from its LIR `func` (supported, see
-/// `lir_unsupported`). The prologue and the epilogue are `gen_body`'s.
+/// Generates the body of the function being generated from its LIR `func`. The prologue and
+/// the epilogue are `gen_body`'s.
 lir_body :: fn(fg: ^FnGen, func: ^const lir.Func) -> Unsup!() needs sema.Load {
     // The locals lowering adds are C locals.
     for i in fg.def.locals.len..func.locals.len {
@@ -551,7 +551,7 @@ lc_builtin :: fn(c: ^LirC, span: source.Span, t: Ty, op: tir.Builtin, args: []co
         }
         .Sys(sop) => fg.sys_values(span, t, sop, tys.items, vals.items),
         .Asm(counts) => {
-            // As `arith_asm`: the template, constraints and clobbers are string literals.
+            // The template, constraints and clobbers are string literals.
             text :: fn(k: usize) -> string {
                 .Temp(x) = args[k] else return "\"\"";
                 c_string(c.str_bytes[x] or "")

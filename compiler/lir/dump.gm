@@ -220,7 +220,7 @@ target_text :: fn(t: tir.Target) -> string needs Alloc => match t {
     .InstallingWith => "installing-with",
 }
 
-/// A union value as text without the dots of its variants: `Add(Checked)`.
+/// An enum value as text without the dots of its variants: `Add(Checked)`.
 variant_text :: fn(A: type, x: A) -> string needs Alloc {
     full := str.format("{}", x);
     out := list(u8);

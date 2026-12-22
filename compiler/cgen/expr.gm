@@ -198,7 +198,7 @@ store :: fn(fg: ^FnGen, t: Ty, addr: string, v: string) needs sema.Load {
     fg.linef("GM_ST({}, {}, {});", c, addr, v)
 }
 
-// --- optionals, results, unions ---------------------------------------------------------------
+// --- optionals, results, enums ----------------------------------------------------------------
 
 /// A C condition: the optional at `addr` (of type `t`) is present.
 opt_present :: fn(fg: ^FnGen, t: Ty, addr: string) -> string needs sema.Load {
@@ -246,7 +246,7 @@ make_res :: fn(fg: ^FnGen, t: Ty, is_err: bool, payload_ty: Ty, payload: string)
     b
 }
 
-/// A union value of variant `v` with an optional payload.
+/// An enum value of variant `v` with an optional payload.
 make_variant :: fn(fg: ^FnGen, t: Ty, v: usize, payload: ?string) -> string needs sema.Load {
     def := fg.adt_def(t);
     .Union(tag, variants) = def.kind else @unreachable();
@@ -275,7 +275,7 @@ make_variant :: fn(fg: ^FnGen, t: Ty, v: usize, payload: ?string) -> string need
 
 adt_def :: fn(fg: ^FnGen, t: Ty) -> ^const sema.AdtInfo => fg.g.ty.adt_of(t)
 
-/// The value `v` of the union `e` as the union `f`, which includes `e`'s variants by spread:
+/// The value `v` of the enum `e` as the enum `f`, which includes `e`'s variants by spread:
 /// the variant of the same name, with the same payload (§10.6).
 spread_value :: fn(fg: ^FnGen, e: Ty, f: Ty, v: string) -> string needs sema.Load {
     .Union(tag, variants) = fg.adt_def(e).kind else @unreachable();

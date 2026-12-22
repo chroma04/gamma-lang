@@ -62,7 +62,7 @@ main :: fn() needs Out {
         o = mk(2);
         print("opt copy {} now {}\n", sum(v), sum(o?))
     }
-    // union payload binding is a copy
+    // enum payload binding is a copy
     s: Shape = .Box(mk(3));
     match s {
         .Box(b) => {

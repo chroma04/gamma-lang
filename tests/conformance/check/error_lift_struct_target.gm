@@ -1,5 +1,5 @@
 //! stage: check
-// Only a union is a lifting target (§10.6): a struct error type gets no lifting and no
+// Only an enum is a lifting target (§10.6): a struct error type gets no lifting and no
 // variant shorthand, whatever its fields.
 IoError :: enum { NotFound, Other(i32) }
 Kind :: enum { Io(IoError), Bad }

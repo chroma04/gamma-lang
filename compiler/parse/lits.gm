@@ -1,7 +1,7 @@
-// Type literals (`struct`, `union`, `effect`), handler literals and foreign blocks: the
+// Type literals (`struct`, `enum`, `union`, `effect`), handler literals and foreign blocks: the
 // constructs whose bodies are written between braces.
 
-/// `(` params `)` after `struct`, `union` or `effect`: every parameter is compile-time and
+/// `(` params `)` after `struct`, `enum`, `union` or `effect`: every parameter is compile-time and
 /// written with `:`.
 parse_decl_params :: fn(p: ^Parser) -> Abort![]ast.Param needs Alloc {
     _ = try p.expect(.LParen, "");
@@ -104,10 +104,10 @@ parse_struct_when :: fn(p: ^Parser) -> Abort!ast.StructMember needs Alloc {
     ast.StructMember.When(ast.MemberWhen(ast.StructMember)(cond: cond, then: then, else_: else_, span: p.span_from(start)))
 }
 
-// ----- union -----
+// ----- parameter lists -----
 
-/// After `union`, at `(`: whether this is a parameter list (`union(T: type)`) rather than
-/// a tag type (`union(u8)`).
+/// After `enum` or `union`, at `(`: whether this is a parameter list (`enum(T: type)`)
+/// rather than a tag type (`enum(u8)`).
 paren_is_param_list :: fn(p: ^const Parser) -> bool {
     if p.nth_is(1, .RParen) { return true }
     k: usize = 1;
@@ -260,7 +260,7 @@ parse_foreign_member :: fn(p: ^Parser) -> Abort!ast.ForeignMember needs Alloc {
 
 // ----- enum, union -----
 
-/// `enum [(params)] [tag type] [where …] { variants }` (§5.11): a tagged union.
+/// `enum [(params)] [tag type] [where …] { variants }` (§5.11): an enum, a tagged union.
 parse_enum_lit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     try p.deny_in_head("an enum literal");
     start := p.lo();

@@ -28,7 +28,7 @@ pub declare_fn :: fn(s: ^Sema, module: usize, name: ast.Ident, lit: ^const ast.F
     .Fn(id)
 }
 
-/// The struct or union `owner` that function `name` (`owner.f`) is declared in the
+/// The struct, enum or union `owner` that function `name` (`owner.f`) is declared in the
 /// namespace of, by its (template) id, after checking that `module` declares it and that
 /// it has no variant `f` (§7.10).
 namespace_owner :: fn(s: ^Sema, module: usize, name: ast.Ident, owner: string) -> ?u32 needs Load {

@@ -1,4 +1,4 @@
-// Over-aligned, packed, zero-sized, c_union and #bits values passed and returned by value, including on a fiber stack.
+// Over-aligned, packed, zero-sized, untagged union and #bits values passed and returned by value, including on a fiber stack.
 Line :: #align(64) struct { data: [6]u64, tag: u8 }
 Page :: #align(4096) struct { bytes: [64]u8 }
 Pk :: #packed struct { a: u8, b: u32, c: [5]u16, d: u8 }

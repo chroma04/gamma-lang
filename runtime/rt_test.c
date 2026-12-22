@@ -497,7 +497,7 @@ static void test_structs_unions(void) {
     struct { slice_blob name; struct { int32_t x, pad; uint8_t ok; } at; } wv = {{"bo", 2}, {2, 0, 0}};
     check_fmt(&wt, &wv, true, "Who(name: \"bo\", at: Point(x: 2, ok: false))");
 
-    /* Unions: a one-byte signed tag at offset 0, payload at offset 4. */
+    /* Enums: a one-byte signed tag at offset 0, payload at offset 4. */
     gm_field rect_f[] = {{"w", 0, &ty_i32}, {"h", 4, &ty_i32}};
     gm_type rect = {.kind = GM_K_TUPLE, .size = 8, .align = 4, .nfields = 2, .fields = rect_f, .named = true};
     gm_field pair_f[] = {{NULL, 0, &ty_i32}, {NULL, 4, &ty_i32}};
@@ -535,7 +535,7 @@ static void test_structs_unions(void) {
     uv.tag = 6;
     check_fmt(&un, &uv, true, ".?");
 
-    /* An unsigned two-byte tag, and a union inside a list. */
+    /* An unsigned two-byte tag, and an enum inside a list. */
     gm_variant ws[] = {{"A", 0, NULL}, {"B", 300, NULL}, {"C", 65535, NULL}};
     gm_type wn = {.kind = GM_K_UNION, .size = 2, .align = 2, .name = "W", .tag_offset = 0, .tag_size = 2,
                   .tag_signed = false, .nvariants = 3, .variants = ws};

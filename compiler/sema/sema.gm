@@ -24,9 +24,9 @@ pub Load :: Alloc + Fs
 
 /// What a top-level binding denotes.
 pub DeclValue :: enum {
-    /// A type (an alias, or a nominal `struct`/`union` literal).
+    /// A type (an alias, or a nominal `struct`/`enum`/`union` literal).
     Type(Ty),
-    /// A generic struct or union, by its id, applied to arguments to give a type (§16.4).
+    /// A generic struct, enum or union, by its id, applied to arguments to give a type (§16.4).
     GenericType(u32),
     /// A generic alias, by its index in `Sema.aliases`: a type function whose body is not
     /// a `struct`, `enum` or `union` literal, expanded where it is applied (§16.4).
@@ -266,7 +266,7 @@ pub FieldDef :: struct {
 pub VariantDef :: struct {
     pub name: string,
     pub payload: ?Ty,
-    /// The tag value (fits the union's tag type).
+    /// The tag value (fits the enum's tag type).
     pub tag: bigint.Int,
 }
 
@@ -285,7 +285,7 @@ pub AdtKind :: enum {
     CUnion([]FieldDef),
 }
 
-/// A struct or union type, by its id (the index in `Sema.adts`).
+/// A struct, enum or union type, by its id (the index in `Sema.adts`).
 pub AdtInfo :: struct {
     pub name: string,
     pub module: usize,
@@ -296,12 +296,12 @@ pub AdtInfo :: struct {
     pub default_exprs: []?^ast.Expr,
     /// The first field of a struct is declared `using` (§5.10.3).
     pub has_using: bool,
-    /// The type parameters of a generic struct or union, and their default arguments.
+    /// The type parameters of a generic struct, enum or union, and their default arguments.
     pub params: []u32,
     pub param_defaults: []?^ast.Expr,
-    /// Declared with an explicit tag type (`union(u8) { … }`).
+    /// Declared with an explicit tag type (`enum(u8) { … }`).
     pub explicit_tag: bool,
-    /// For a union: the unions whose variants it includes by spread (`..E`), directly or
+    /// For an enum: the enums whose variants it includes by spread (`..E`), directly or
     /// through another spread, so that their values lift into it by name (§10.6).
     pub spreads: []Ty,
     /// The literal, for errors found when instantiating a generic type.
@@ -327,7 +327,7 @@ ParamData :: struct {
     constraints: List(Constraint),
 }
 
-/// A generic struct or union instantiated for some arguments.
+/// A generic struct, enum or union instantiated for some arguments.
 Instance :: struct {
     template: u32,
     args: []Ty,
@@ -378,7 +378,7 @@ Deferred :: struct {
     span: source.Span,
 }
 
-/// A function or operation that is a method candidate of a struct or union (§7.10).
+/// A function or operation that is a method candidate of a struct, enum or union (§7.10).
 MethodCandidate :: struct {
     adt: u32,
     name: string,
@@ -431,7 +431,7 @@ pub Sema :: struct {
     /// By parameter id.
     params: List(ParamData),
     instances: List(Instance),
-    /// The instance of a generic struct or union for its arguments (`Instance.inst`).
+    /// The instance of a generic struct, enum or union for its arguments (`Instance.inst`).
     adt_instances: hash_map.HashMap((u32, []const Ty), u32),
     /// The instances of generic functions, by the function and its arguments.
     fn_instances: hash_map.HashMap((u32, []const Ty), u32),
@@ -466,7 +466,7 @@ pub Sema :: struct {
     resolving: List(usize),
     /// Structural type aliases being resolved a second time (see `resolve_decl`).
     alias_reentry: List(usize),
-    /// Structs and unions whose fields are being resolved.
+    /// Structs, enums and unions whose fields are being resolved.
     pub adts_in_progress: List(u32),
     constraint_defer: u32,
     deferred: List(Deferred),
@@ -1458,7 +1458,7 @@ effect_arg_tys :: fn(refs: []const EffectRef, need: ast.Visibility, tys: ^List(M
 }
 
 /// The types of the fields of struct `id` that are visible outside its module, each
-/// needing at most the visibility `vis` of the struct, or of the payloads of a union.
+/// needing at most the visibility `vis` of the struct, or of the payloads of an enum.
 adt_field_tys :: fn(s: ^const Sema, id: u32, vis: ast.Visibility, tys: ^List(Mention)) needs Alloc {
     match s.adts[id].kind {
         .Struct(def) => push_field_tys(def.fields, vis, tys),

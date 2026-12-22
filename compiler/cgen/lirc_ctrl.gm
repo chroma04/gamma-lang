@@ -119,7 +119,7 @@ lc_br :: fn(c: ^LirC, l: u32) needs sema.Load {
     fg.linef("goto {};", c.labels[l])
 }
 
-/// `With(l, tl, install, on, body)` with a stack `on`, as `with_on`: the body runs on a fiber
+/// `With(l, tl, install, on, body)` with a stack `on` (see `fiber.gm`): the body runs on a fiber
 /// in a C function of its own (`lc_outline_body`), and the clauses of its `ctl` operations
 /// run in the driver loop here.
 lc_with_on :: fn(c: ^LirC, span: source.Span, l: u32, tl: u32, install: []const lir.Inst, on: lir.Value, body: []const lir.Inst) -> Unsup!() needs sema.Load {
@@ -193,7 +193,7 @@ lc_with_on :: fn(c: ^LirC, span: source.Span, l: u32, tl: u32, install: []const 
 }
 
 /// Moves `body`, the body of the `with … on` `l` (TIR's `tl`), into a C function that runs on
-/// its fiber, as `outline_body` does: the enclosing frame is `F` there too. A branch out of
+/// its fiber; the enclosing frame is `F` there too. A branch out of
 /// it exits through the ladder (`lc_br`); one to its end finishes the fiber.
 lc_outline_body :: fn(c: ^LirC, l: u32, tl: u32, body: []const lir.Inst) -> Unsup!string needs sema.Load {
     fg := c.fg;

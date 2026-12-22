@@ -41,7 +41,7 @@ GenOp :: enum {
     /// The checks of a slicing (`lir.Check.Range`) and of an index (`Bounds`).
     Range(inclusive: bool, has_len: bool),
     Bounds,
-    /// Whether the union value of type `t` is of variant `variant`.
+    /// Whether the enum value of type `t` is of variant `variant`.
     TagIs(variant: u32, t: Ty),
     /// Traps with the message in the operand, with `msg`, or as not supported.
     Trap,
@@ -318,7 +318,7 @@ gen_emit :: fn(m: ^Machine, cx: u32, span: source.Span, sink: GenSink, sv: []con
     r
 }
 
-/// `@fiber(f, arg, stack)` (§14.6) in a clause running in `fr` (`fiber_builtin`).
+/// `@fiber(f, arg, stack)` (§14.6) in a clause running in `fr`.
 gen_fiber :: fn(m: ^Machine, fr: ^Frame, span: source.Span, fb: []u8, fty: Ty, ab: []u8, sb: []u8, dst: []u8) -> Flow!() needs Run {
     try m.check_stack(span, sb);
     inst := fr.installing or return !m.trap(span, "internal error: `@fiber` outside a clause");
@@ -371,7 +371,7 @@ vm_exit :: fn(m: ^Machine, a: Act, regs: [^]u64, x: ^const ExitIns) -> Flow!() n
 }
 
 /// `with … on stack` (`WithOnIns`) in frame `a.fr`, once its handlers are installed in
-/// `a.cx` (`with_on`).
+/// `a.cx`.
 vm_with_on :: fn(m: ^Machine, a: Act, regs: [^]u64, x: ^const WithOnIns) -> Flow!() needs Run {
     fr := a.fr;
     stack := gen_bytes(regs, x.stack);

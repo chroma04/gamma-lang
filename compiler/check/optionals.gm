@@ -253,7 +253,7 @@ try_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, span: source.Span) -> ^Expr 
             if err is not f {
                 match cx.lift_variant(err, f) {
                     .Ok(i) => { lift = i }
-                    // A spread union takes the error variant by variant: convert the result.
+                    // An enum that includes others by spread takes the error variant by variant: convert the result.
                     .Spread => { v = tir.mk(tys.result(f, ok), .Coerce(.SpreadErr, v), v.span) }
                     .NotUnion => {
                         cx.error(span, str.format("cannot propagate an error of type `{}` from a function whose error type is `{}`: only an enum error type lifts (§10.6); convert it with `or e => return !…`", cx.show(err), cx.show(f)))
@@ -288,7 +288,7 @@ try_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, span: source.Span) -> ^Expr 
     error_expr(cx.s, span)
 }
 
-/// How an error of type `e` lifts into the union `f` (§10.6): as the variant whose payload
+/// How an error of type `e` lifts into the enum `f` (§10.6): as the variant whose payload
 /// is `e`, or variant by variant when `f` includes the variants of `e` by spread.
 LiftResult :: enum {
     Ok(u32),

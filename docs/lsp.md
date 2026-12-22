@@ -95,63 +95,7 @@ Details are in the "Language server" section of [`docs/architecture.md`](archite
 
 ## Setting up an editor
 
-Put `gamma` on your `PATH`, or give the full path to the binary. The server
-exits with status 0 after `shutdown` and `exit`.
-
-### Neovim
-
-Neovim 0.10 or newer. Put this in `init.lua`:
-
-```lua
-vim.filetype.add({ extension = { gm = "gamma" } })
-
-vim.api.nvim_create_autocmd("FileType", {
-  pattern = "gamma",
-  callback = function(args)
-    vim.lsp.start({
-      name = "gamma",
-      cmd = { "gamma", "lsp" },
-      root_dir = vim.fs.root(args.buf, { "gamma.toml", ".git" }),
-    })
-  end,
-})
-```
-
-Then `K` shows hover, `gd` (or `vim.lsp.buf.definition()`) goes to the definition,
-and `vim.lsp.buf.format()` formats the buffer.
-
-### Helix
-
-Add this to `~/.config/helix/languages.toml`:
-
-```toml
-[language-server.gamma]
-command = "gamma"
-args = ["lsp"]
-
-[[language]]
-name = "gamma"
-scope = "source.gamma"
-file-types = ["gm"]
-roots = ["gamma.toml"]
-comment-token = "//"
-indent = { tab-width = 4, unit = "    " }
-language-servers = ["gamma"]
-```
-
-### Emacs
-
-With `eglot`:
-
-```elisp
-(define-derived-mode gamma-mode prog-mode "Gamma"
-  (setq-local comment-start "// "))
-(add-to-list 'auto-mode-alist '("\\.gm\\'" . gamma-mode))
-(add-to-list 'eglot-server-programs '(gamma-mode . ("gamma" "lsp")))
-```
-
-### Other editors
-
-Any client works that starts a command and talks LSP over its standard input and
-output: use the command `gamma lsp` for files ending in `.gm`. The VS Code
-extension is documented with the extension.
+Put `gamma` on your `PATH`, or give the full path to the binary. Any client that starts a
+command and speaks LSP over its standard input and output works: use `gamma lsp` for files
+ending in `.gm`. The server exits with status 0 after `shutdown` and `exit`. The setups for
+VS Code, Neovim, Helix, Zed and Emacs are in [`editors.md`](editors.md).

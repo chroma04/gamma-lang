@@ -82,13 +82,13 @@ clauses :: fn(w: ^Walker, cs: []const ast.Clause, effect_: ?usize) needs Alloc {
 
 // --- type literals ---
 
-/// A struct, union or effect literal written inside an expression.
+/// A struct, enum, union or effect literal written inside an expression.
 type_literal :: fn(w: ^Walker, e: ^const ast.Expr) needs Alloc {
     out := list(DocSymbol);
     w.type_lit(e, &out)
 }
 
-/// Walks a struct, union or effect literal, collecting its members for the outline.
+/// Walks a struct, enum, union or effect literal, collecting its members for the outline.
 type_lit :: fn(w: ^Walker, e: ^const ast.Expr, out: ^List(DocSymbol)) needs Alloc {
     match e.kind {
         .Struct(lit) => {

@@ -10,7 +10,7 @@
 //! skipped. The final balances are listed in alphabetical order.
 //!
 //! Shows a package with a manifest and a submodule (`import "./ledger"`), `pub`
-//! visibility, error unions with payloads, `match` on results, error lifting with `try`,
+//! visibility, errors with payloads, `match` on results, error lifting with `try`,
 //! `In` read a line at a time, and tests in both modules.
 //!
 //! Run from the examples directory:

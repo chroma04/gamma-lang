@@ -73,7 +73,7 @@ lookup_demo :: fn() -> u32 {
 }
 ```
 
-Such a local constant is not second-rate: wherever a compile-time value is needed, a local constant (an untyped one like `K :: 4`, a typed one like `Z :: usize(3)`, or one computed by a call) can be used, in array lengths, local type aliases, `@static_assert`, `when` conditions and arguments for compile-time parameters:
+Such a local constant is not second-rate: wherever a compile-time value is needed, a local constant (an untyped one like `K :: 4`, a typed one like `Z: usize : 3`, or one computed by a call) can be used, in array lengths, local type aliases, `@static_assert`, `when` conditions and arguments for compile-time parameters:
 
 ```gamma
 square :: fn(x: usize) -> usize => x * x

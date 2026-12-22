@@ -1,7 +1,7 @@
 // Aggregates whose elements are aggregates, arrays or calls are built where they end up.
 // That must not change what a program observes: every element is evaluated before an
 // assignment changes its destination, a function reads its parameters as they were, and
-// padding, packed and `#bits` members, arrays of structs of arrays and unions with large
+// padding, packed and `#bits` members, arrays of structs of arrays and enums with large
 // payloads keep their values and their layout.
 V :: struct { x: i64, y: i64 }
 Cell :: struct { id: u8, pos: V, vals: [3]i64 }
@@ -120,7 +120,7 @@ main :: fn() needs Out {
     print("{} {} {} {} {} {}\n", mx.p.a, mx.p.b, mx.f.lo, mx.f.hi, mx.c.vals, mx.tail);
     print("{}\n", mx);
 
-    // Unions with large payloads.
+    // Enums with large payloads.
     total: i64 = 0;
     for k in 0..7 {
         s := shape(k);

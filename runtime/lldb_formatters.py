@@ -3,7 +3,7 @@
 #
 #     lldb -o 'command script import gamma_lldb.py' ./hello
 #
-# Values are shown through their debugger views (src/cgen/views.rs). A view whose struct
+# Values are shown through their debugger views (compiler/cgen/views.gm). A view whose struct
 # tag is `gm_dv<N>_<kind>` is shown the Gamma way: a slice as its elements, a string as
 # text, an optional as its value or `null`, a result as its value or `!error`, and a
 # tagged union as its variant. These are the conventions of the gdb pretty printers.

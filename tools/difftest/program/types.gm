@@ -70,7 +70,7 @@ Ty :: enum {
     Opt(It),
     /// `Er!T`.
     Res(It),
-    /// The union `Sh`.
+    /// The enum `Sh`.
     Sh,
     /// A tuple of two integers.
     Tup(a: It, b: It),

@@ -55,11 +55,7 @@ pop_ready :: fn(rt: ^Runtime) -> ?cont(()) {
     k
 }
 
-// `k is null` is rejected for a continuation, so presence is tested with `match`.
-occupied :: fn(k: ?cont(())) -> bool => match k {
-    null => false,
-    _ => true,
-}
+occupied :: fn(k: ?cont(())) -> bool => k is not null
 
 // Everything is stuck: report the parked tasks.
 report_deadlock :: fn(rt: ^Runtime) needs Out {

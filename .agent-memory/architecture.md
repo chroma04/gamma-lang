@@ -64,7 +64,7 @@ non-obvious mechanics needed to modify the compiler safely.
 ## Core, runtime, tools, bootstrap
 - `lib/core/`: multi-file prelude + `list.gm`, `map.gm`, `slice.gm`. Allowed to use
   core-only intrinsics (`@heap_*`, `@alloc_tag`/`@alloc_check`, `@copy_elems`).
-- `runtime/gm_rt.{h,c}`: `gm_rt.c` amalgamates 12 `rt_*.c` files (expanded by
+- `runtime/gm_rt.{h,c}`: `gm_rt.c` amalgamates the `rt_*.c` files (expanded by
   `driver/native.gm:read_runtime_c` for single-TU / `--emit-c` builds).
 - `gamma lsp`: `lsp/supervisor.gm` supervises `gamma lsp --worker` and restarts on trap.
   `ide/` reuses `load.Loader.parsed` (no double parse).

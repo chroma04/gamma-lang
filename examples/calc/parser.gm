@@ -1,4 +1,4 @@
-//! A precedence-climbing parser from tokens to a tree of tagged unions.
+//! A precedence-climbing parser from tokens to a tree of enums.
 //!
 //! Nodes are made with `new`, so they come from whatever allocator is current: the caller
 //! installs an arena and frees the whole tree at once.

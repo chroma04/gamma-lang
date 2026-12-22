@@ -8,8 +8,8 @@
 // streams, clocks, randomness, sleeping and, for the compiler it contains, a read-only
 // file system. That file system is the libraries (`libs`, a JSON object from path to
 // text, such as {"/std/io/io.gm": "..."}), served from memory under one preopened
-// directory "/". A module that imports none of the file calls (the Rust interpreter,
-// which embeds its library) runs without one. Every other call fails with ENOSYS.
+// directory "/". A module that imports none of the file calls (one that embeds its
+// libraries) runs without one. Every other call fails with ENOSYS.
 
 "use strict";
 

@@ -388,7 +388,7 @@ bind_spread_parts :: fn(cx: ^FnCx, b: ^ArgBinder, parts: []const SpreadPart, at:
             }
             i = j
         } else {
-            // An unnamed tuple's elements are positional arguments.
+            // A tuple's elements are positional arguments.
             if b.seen_named {
                 cx.error(at, "positional arguments must come before a spread that supplies names");
                 b.spread_failed = true;

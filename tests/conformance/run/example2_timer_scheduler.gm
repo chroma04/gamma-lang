@@ -10,7 +10,7 @@ Task :: effect {
 
 Sleeper :: struct { wake: u64, seq: u32, k: cont(()) }
 
-// Min-heap of optional elements; ordering is a compile-time-free function pointer.
+// Min-heap of optional elements; the ordering is a function pointer chosen at run time.
 Heap :: struct(T: type, N: usize) {
     items: [N]?T,
     len: usize = 0,

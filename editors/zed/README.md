@@ -11,7 +11,7 @@ A [Zed](https://zed.dev) extension for Gamma. It adds the `Gamma` language for `
 
 ## Requirements
 
-`gamma` must be on the `PATH` that Zed sees for the project (Zed uses the shell environment of the worktree). Install it as described in the [README](../../README.md#installing). If the executable is missing, Zed shows the error from the language server start.
+`gamma` must be on the `PATH` that Zed sees for the project (Zed uses the shell environment of the worktree). Install it as described in the [README](../../README.md#install). If the executable is missing, Zed shows the error from the language server start.
 
 ## Installing as a dev extension
 

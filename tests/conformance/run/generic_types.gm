@@ -1,4 +1,4 @@
-// Generic structs and unions (§16.4) and methods on them (§7.10).
+// Generic structs and enums (§16.4) and methods on them (§7.10).
 Pair :: struct(T: type) { a, b: T }
 
 Tree :: enum(T: type) {

@@ -1,4 +1,4 @@
-// A vending-machine state machine modelled with ADTs and exhaustive matching, with a
+// A vending-machine state machine modelled with enums and exhaustive matching, with a
 // logging effect whose handler counts events by severity.
 Coin :: enum u8 { Nickel = 5, Dime = 10, Quarter = 25 }
 

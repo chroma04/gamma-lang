@@ -41,4 +41,4 @@ f :: fn() {
     t.0 = 1
 }
 
-divmod :: fn(n, d: u32) -> (q: u32, r: u32) => (n / d, n % d)
+divmod :: fn(n, d: u32) -> struct { q, r: u32 } => (q: n / d, r: n % d)

@@ -1,5 +1,5 @@
 //! stage: check
-// Structs (§5.10) and unions (§5.11): declaration, construction, field access.
+// Structs (§5.10) and enums (§5.11): declaration, construction, field access.
 Vec2 :: struct { x, y: f32 }
 
 Window :: struct {

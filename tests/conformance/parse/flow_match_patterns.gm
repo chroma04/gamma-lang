@@ -44,7 +44,7 @@ results :: fn(r: IoError!usize) {
     }
 }
 
-structs :: fn(p: Point, t: (i32, i32), n: (a: i32, b: i32)) {
+structs :: fn(p: Point, t: (i32, i32), n: struct { a, b: i32 }) {
     match p {
         Point(x: 0, y: 0) => origin(),
         Point(x, y: 0) => on_axis(x),

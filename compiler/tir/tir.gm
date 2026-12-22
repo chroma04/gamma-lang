@@ -312,7 +312,7 @@ pub PatKind :: enum {
     Ok(^Pat),
     /// A failed result whose error matches.
     Err(^Pat),
-    /// A union value of the given variant, and the pattern of its payload if any.
+    /// An enum value of the given variant, and the pattern of its payload if any.
     Variant(variant: u32, payload: ?^Pat),
     /// Struct fields or tuple elements by index; unlisted ones are ignored.
     Fields([]FieldPat),
@@ -381,7 +381,7 @@ pub Coercion :: enum {
     WrapOptional,
     WrapOk,
     LiftErr(u32),
-    /// A value of a union `E` as the union `F` that includes `E`'s variants by spread: the
+    /// A value of an enum `E` as the enum `F` that includes `E`'s variants by spread: the
     /// variant of the same name, with the same payload (§10.6).
     Spread,
     /// `E!T` → `F!T` where `F` includes `E` by spread.
