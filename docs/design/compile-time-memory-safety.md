@@ -16,7 +16,7 @@ its own cost:
 | --- | --- | --- | --- | --- |
 | **Compile errors** | *manifest* errors: a dead pointer is read on every path that reaches the read | a flow analysis defined in the spec, local to one function body plus the signatures it calls | compile time only | all |
 | **Lint** (`gamma lint`, on request) | *latent* errors: a pointer that may be dead, an address a callee may keep | the same engine in "may" mode, plus summaries inferred across functions and heuristics | compile time only | all |
-| **Safe builds** | every invalid access | capability checks at run time (§18.7) | run time | Safe |
+| **Safe builds** | every invalid access | [capability checks](safe-builds.md) at run time (§18.7) | run time | Safe |
 
 The proposal has three parts:
 

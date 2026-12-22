@@ -74,7 +74,7 @@ does anyway (§18.1).
 
 Safe builds follow the capability model of Fil-C, implemented in the C back end and the
 runtime, so any C compiler builds them and C libraries link unchanged. The price is that C
-code itself is not checked.
+code itself is not checked. The reasoning is in [Safe builds](safe-builds.md).
 Because the checks are on accesses, not on the source program, code written for other
 builds needs no change, and code that is memory-safe behaves the same in every build.
 

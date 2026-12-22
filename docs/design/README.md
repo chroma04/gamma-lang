@@ -62,3 +62,4 @@ A feature is admitted when it answers three questions in a sentence each:
 | [Generics and traits](generics-and-traits.md) | checked-once generics, structural derivation, the absence of traits, compile-time evaluation |
 | [`string` is an alias](string-type.md) | why `string` is `[]const u8` and not a type of its own |
 | [Compile-time memory safety](compile-time-memory-safety.md) | the plan behind dead values (§15.6) and contracts (§15.7) |
+| [Safe builds](safe-builds.md) | memory safety at run time: capabilities, reclaiming memory, the boundary to C, costs |
