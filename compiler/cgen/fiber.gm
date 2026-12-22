@@ -55,7 +55,7 @@ ctl_perform :: fn(fg: ^FnGen, n: string, op: u32, vals: []const string, tys: []c
     args.push("kb");
     head := str.format("static void {}(void *req, gm_cont k)", thunk);
     fg.g.protos.write("{};\n", head);
-    fg.g.bodies.write("{} {{ struct {} *r = (struct {} *)req; gm_node *n = r->n; {} kb; memcpy(&kb, &k, sizeof kb); (({})n->clauses[{}])(n->env, n->hctx, n, {}); }}\n", head, req, req, kc, fp, op, str.join(args.items, ", "));
+    fg.g.bodies.write("{} {{ struct {} *r = (struct {} *)req; gm_node *n = r->n; {} kb; memset(&kb, 0, sizeof kb); memcpy(&kb, &k, sizeof k); (({})n->clauses[{}])(n->env, n->hctx, n, {}); }}\n", head, req, req, kc, fp, op, str.join(args.items, ", "));
     r := str.format("pr{}", fg.fresh());
     init := list(string);
     init.push(n);

@@ -3,7 +3,8 @@
 //! (big-endian) or `aarch64` (cross-compiled for Linux and run under qemu-user), or `wasi`
 //! (WebAssembly, run under Wasmtime), `ubsan` (the host's C compiler with the undefined
 //! behavior sanitizer, which stops the program at the first report), or `asan` (the same
-//! with AddressSanitizer and its leak check). Each program must give the expected output
+//! with AddressSanitizer and its leak check, also of the Safe builds of
+//! `tests/conformance/safe`). Each program must give the expected output
 //! and exit status. CI runs this where the lane's tools are installed; without
 //! `GAMMA_TEST_LANE` the suite has no tests.
 
@@ -15,6 +16,9 @@ str :: import "std/str"
 
 DIR :: "tests/conformance/run"
 
+/// The tests of Safe builds, which the `asan` lane runs too.
+SAFE_DIR :: "tests/conformance/safe"
+
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Env + Fs {
     name := Env.var("GAMMA_TEST_LANE") or return;
     if name.len is 0 { return }
@@ -22,6 +26,12 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Env 
     for r in fs.entries(kit.join(cfg.root, DIR)) {
         e := r or break;
         if path.extension(e.name) in ("gm", "test") { found.push(dupe(e.name)) }
+    }
+    if name is "asan" {
+        for r in fs.entries(kit.join(cfg.root, SAFE_DIR)) {
+            e := r or break;
+            if path.extension(e.name) is "gm" { found.push(str.format("safe/{}", e.name)) }
+        }
     }
     found.items.sort();
     for f in found {
@@ -120,11 +130,12 @@ lane_finds_tests :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(n > 300, "only {} run tests found", n)
 }
 
-/// Builds and runs the test `t.param` (a name in `tests/conformance/run`) with `gamma run`
+/// Builds and runs the test `t.param` (a name in `tests/conformance/run`, or `safe/` and one
+/// in `tests/conformance/safe`) with `gamma run`
 /// as the lane says, if it applies to the lane.
 run_in_lane :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     ln := lane(t, t.cfg.arch) or return !t.fail("unknown GAMMA_TEST_LANE");
-    p := kit.join(DIR, t.param);
+    p := if name? = str.strip_prefix(t.param, "safe/") => kit.join(SAFE_DIR, name) else kit.join(DIR, t.param);
     is_dir := path.extension(t.param) is "test";
     files := list(string);
     if is_dir {
@@ -153,7 +164,7 @@ run_in_lane :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if mode is "fast" { return !t.skip("Fast mode") }
         if exp.safe_skip { return !t.skip("safe: skip") }
         mode = "safe"
-    } else if mode is "safe" {
+    } else if mode is "safe" and ln.name is not "asan" {
         return !t.skip("Safe mode")
     }
     if ln.name is "ubsan" and exp.ubsan_skip { return !t.skip("ubsan: skip") }

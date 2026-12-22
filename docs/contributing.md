@@ -307,7 +307,7 @@ does nothing:
 | `aarch64` | cross-compiles for AArch64 Linux, runs under qemu-user | `aarch64-linux-gnu-gcc`, `qemu-aarch64` |
 | `wasi` | builds for `wasm32-wasi`, runs under Wasmtime | clang with the WASI C library, `wasmtime` |
 | `ubsan` | builds for the host with `-fsanitize=undefined -fno-sanitize-recover=undefined`, in each test's own mode: a report stops the program | gcc or Clang (`CC`) with the sanitizer runtime |
-| `asan` | builds for the host with `-fsanitize=address -fno-omit-frame-pointer`, in each test's own mode, with leak checking (`ASAN_OPTIONS=detect_leaks=1:allocator_may_return_null=1`): a report stops the program | gcc or Clang (`CC`) with the sanitizer runtime (`libclang-rt-*-dev` on Debian and Ubuntu) |
+| `asan` | builds for the host with `-fsanitize=address -fno-omit-frame-pointer`, in each test's own mode, with leak checking and also for the Safe builds of `tests/conformance/safe` (`ASAN_OPTIONS=detect_leaks=1:allocator_may_return_null=1`): a report stops the program | gcc or Clang (`CC`) with the sanitizer runtime (`libclang-rt-*-dev` on Debian and Ubuntu) |
 
 ```sh
 GAMMA_TEST_LANE=aarch64 tools/test.sh lanes/

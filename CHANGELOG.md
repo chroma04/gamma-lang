@@ -47,6 +47,9 @@ Versions and what each kind of change means are described in
   allocation bounds within their own blocks instead of a block each (`binary-trees`: about 17
   times instead of 60). A pointer to an unnamed temporary made in a loop traps after the
   iteration, no longer only after the function.
+- **A `ctl` operation no longer reads past its continuation in Safe builds.** The clause got
+  stack bytes as the hidden part of the continuation. The `asan` test lane now also runs the
+  tests of Safe builds, and found this.
 - **A pattern that can fail is matched with `=`, not `:=`** (breaking): `if v? = x`,
   `while .Some(t) = next()`, `v? = x else return` and `.Circle(r) = s else return null`
   (§4.5, §8.2). The names were never variables and never took a type annotation, as `:=`

@@ -3,13 +3,11 @@
 // the other thread is done (§18.7): what it uses next traps.
 thread :: import "std/thread"
 
-Job :: struct { from: []const u8, to: []u8, started: u32 }
+Job :: struct { from: []const u8, to: []u8 }
 
 copy :: fn(j: ^Job) needs Sys {
     to := j.to;
-    from := j.from;
-    @atomic_store(&j.started, 1, .Release);
-    to.copy_from(from)
+    to.copy_from(j.from)
 }
 
 release :: fn(xs: []u8) needs Alloc { free(xs) }
@@ -21,9 +19,10 @@ main :: fn() needs Out + Alloc + Sys {
         to := make(u8, size);
         from.fill(1);
         to.fill(2);
-        j := Job(from: from, to: to, started: 0);
+        j := Job(from: from, to: to);
         t := thread.spawn(copy, &j) or { return };
-        while @atomic_load(&j.started, .Acquire) is 0 { thread.yield_now() }
+        // The copy is under way once a byte has arrived, at either end.
+        while @atomic_load(&to[0], .Relaxed) is 2 and @atomic_load(&to[size - 1], .Relaxed) is 2 { thread.yield_now() }
         release(from);
         t.join();
         release(to)
