@@ -65,6 +65,10 @@ Versions and what each kind of change means are described in
   174 MB repository went from 0.96 s to 0.02 s). A symbolic link in such a package must
   point inside those directories. A lock written by an earlier `gamma` is still accepted
   and is rewritten with the new checksum, so `--locked` asks for it to be updated once.
+- **The editor grammars no longer accept two forms that are not Gamma**: imaginary literals
+  (`4j`) and names in a tuple type (`(q: u32, r: u32)`; write `struct { q, r: u32 }`). The
+  tree-sitter grammar parses them as errors and has no `imaginary_literal` node any more;
+  the VS Code grammar does not highlight `4j` as a number.
 
 ### Fixed
 

@@ -4,6 +4,8 @@
 #
 # Only files that the real compiler accepts (`gamma parse`) are counted: the conformance
 # suite also holds deliberately invalid programs, which the grammar need not reject.
+# `gamma parse` accepts one form that is not Gamma, names in a tuple type (`(a: T)`), which
+# only the checker rejects; the files that expect that error are skipped too.
 # All files under lib/ must parse; the script exits with status 1 if any of them does not
 # (with STRICT=1, if any file the compiler accepts does not).
 #
@@ -69,7 +71,7 @@ accepted="$work/accepted.txt"
 : > "$accepted"
 rejected=0
 while IFS= read -r file; do
-  if "$gamma" parse "$file" > /dev/null 2>&1; then
+  if ! grep -q '//~ ERROR a tuple has no names' "$file" && "$gamma" parse "$file" > /dev/null 2>&1; then
     printf '%s\n' "$file" >> "$accepted"
   else
     rejected=$((rejected + 1))
@@ -101,7 +103,7 @@ while IFS= read -r file; do
   case "$rel" in lib/*) lib_failed=$((lib_failed + 1)) ;; esac
 done < "$failures"
 
-echo "parsed cleanly: $ok of $total files accepted by the compiler ($rejected others rejected by the compiler)"
+echo "parsed cleanly: $ok of $total files accepted by the compiler ($rejected others are invalid)"
 awk -v ok="$ok" -v total="$total" 'BEGIN { printf "success rate: %.2f%%\n", 100 * ok / total }'
 
 if [[ "$lib_failed" -gt 0 ]]; then

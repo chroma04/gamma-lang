@@ -20,7 +20,7 @@ ResOpt   :: E!?^T
 Unit     :: ()
 Pair     :: (i32, u8)
 Single   :: (i32,)
-Named    :: (w: f32, h: f32)
+Named    :: struct { w: f32, h: f32 }
 Mat      :: [4][4]f32
 PtrArr   :: ^[N]T
 FnPtr    :: ^fn(a: i32) -> i32
@@ -39,7 +39,7 @@ p1: ^u8 = &x
 p2: []const u8 = "text"
 p3: ?^Node = null
 p4: Io.Error!usize = 0
-p5: (a: u8, b: u8) = (a: 1, b: 2)
+p5: struct { a, b: u8 } = (a: 1, b: 2)
 
 f :: fn() {
     x: [3]i32 = [3]i32(1, 2, 3);

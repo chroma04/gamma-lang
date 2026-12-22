@@ -136,10 +136,10 @@ Named, generic and tuple types
 
 a :: fn(x: m.T, y: List(u8), z: HashMap(string, List(u8))) {}
 b :: fn() -> (i32, bool) {}
-c :: fn() -> (x: f64, y: f64) {}
+c :: fn() -> struct { x: f64, y: f64 } {}
 d :: fn() -> (i32,) {}
 e :: fn() -> () {}
-f :: fn(a: Yield((i: usize, x: T))) {}
+f :: fn(a: Yield((usize, T))) {}
 
 --------------------------------------------------------------------------------
 
@@ -182,13 +182,14 @@ f :: fn(a: Yield((i: usize, x: T))) {}
     (identifier)
     (function_expression
       (parameters)
-      (tuple_type
-        (named_type
-          (identifier)
-          (identifier))
-        (named_type
-          (identifier)
-          (identifier)))
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (identifier)
+            (identifier))
+          (field_declaration
+            (identifier)
+            (identifier))))
       (block)))
   (const_declaration
     (identifier)
@@ -213,12 +214,8 @@ f :: fn(a: Yield((i: usize, x: T))) {}
             (identifier)
             (arguments
               (tuple_expression
-                (named_element
-                  (identifier)
-                  (identifier))
-                (named_element
-                  (identifier)
-                  (identifier)))))))
+                (identifier)
+                (identifier))))))
       (block))))
 
 ================================================================================
