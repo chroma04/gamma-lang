@@ -10,7 +10,7 @@ prepare :: fn(s: ^Sema, e: ^Expr) -> bool needs Load {
     seen := hash_map.hash_map(u32, bool);
     work := list(^Expr);
     work.push(e);
-    while x? := work.pop() {
+    while x? = work.pop() {
         fns := list(u32);
         consts := list(^Expr);
         ok := true;
@@ -22,7 +22,7 @@ prepare :: fn(s: ^Sema, e: ^Expr) -> bool needs Load {
                 .Call(.Fn(f), _) => .FnRef(f) => .Closure(f) => fns.push(f),
                 .HandlerRef(h) => fns.extend(s.handlers[h].clauses),
                 .With(w) => for h in w.handlers {
-                    if .Decl(decls, _) := h {
+                    if .Decl(decls, _) = h {
                         for d in decls { fns.extend(s.handler_decls[d].clauses) }
                     }
                 }
@@ -31,14 +31,14 @@ prepare :: fn(s: ^Sema, e: ^Expr) -> bool needs Load {
             }
         });
         if not ok { return false }
-        if p? := param {
-            .ValueParam(id) := p.kind else return false;
+        if p? = param {
+            .ValueParam(id) = p.kind else return false;
             // Generic bodies are checked once, so their parameters have no value yet.
             s.error(p.span, str.format("`{}` is a compile-time parameter, whose value is not known here (§16.5)", s.tys.param_name(id)));
             return false
         }
         for c in consts {
-            .Const(_, span) := c.kind else continue;
+            .Const(_, span) = c.kind else continue;
             id := s.const_id(span, c.ty) or continue;
             state := s.consts[id].state;
             if state is .Unchecked and const_value(s, span, c.ty) is null { return false }
@@ -49,8 +49,8 @@ prepare :: fn(s: ^Sema, e: ^Expr) -> bool needs Load {
             seen.put(f, true);
             if not ensure_body(s, f, e.span) { return false }
             def := s.def_of(f);
-            if b? := def.body { work.push(b) }
-            if p? := def.parent and seen.get(p) is null {
+            if b? = def.body { work.push(b) }
+            if p? = def.parent and seen.get(p) is null {
                 seen.put(p, true);
                 if not ensure_body(s, p, e.span) { return false }
             }

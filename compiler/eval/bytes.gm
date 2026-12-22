@@ -31,7 +31,7 @@ offsets :: fn(m: ^Machine, t: Ty) -> ?struct { tys: []const Ty, offs: []const u6
         }
         .Tuple(elems, _) => (tys: elems, offs: s.layout(t).offsets),
         .Adt(id, _) => {
-            .Struct(def) := s.adts[id].kind else return null;
+            .Struct(def) = s.adts[id].kind else return null;
             if def.bits is not null { return null }
             tys := list(Ty);
             for f in def.fields { tys.push(f.ty) }
@@ -58,7 +58,7 @@ put_bytes :: fn(m: ^Machine, v: Value, t: Ty, out: []u8, at: u64) -> bool needs 
         true
     }
     .Float(x) => {
-        .Float(w) := m.s.tys.kind(t) else return false;
+        .Float(w) = m.s.tys.kind(t) else return false;
         raw: u64 = 0;
         n: u64 = 8;
         match w {

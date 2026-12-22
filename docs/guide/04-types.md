@@ -358,7 +358,7 @@ Dir :: enum { N, E, S, W }                       // an enum
 Errno :: enum i32 { Ok = 0, Perm = 1, NoEnt = 2 }   // explicit tag type and values
 ```
 
-Construct a variant with `.Name(payload)` when the enum type is known from context, or `Shape.Circle(1.0)` otherwise. A tuple payload's elements are written directly. Take values apart with `match`, `if pattern := e` or test them with `is`:
+Construct a variant with `.Name(payload)` when the enum type is known from context, or `Shape.Circle(1.0)` otherwise. A tuple payload's elements are written directly. Take values apart with `match`, `if pattern = e` or test them with `is`:
 
 ```gamma continued
 enums_demo :: fn(s: Shape) needs Out {
@@ -366,7 +366,7 @@ enums_demo :: fn(s: Shape) needs Out {
     box: Shape = .Rect(w: 2, h: 3);
     if s is .Circle(_) { print("a circle\n") }
     if s is .Empty { print("nothing\n") }
-    if .Rect(w, h) := box { print("{} by {}\n", w, h) }
+    if .Rect(w, h) = box { print("{} by {}\n", w, h) }
     print("{}\n", unit_circle)                     // .Circle(1)
 }
 
@@ -380,7 +380,7 @@ turn_right :: fn(d: Dir) -> Dir => match d {
 
 Rules that differ from C:
 
-- A pattern on the right of `is` may not bind names (`s is .Circle(r)` is an error); use `if .Circle(r) := s`.
+- A pattern on the right of `is` may not bind names (`s is .Circle(r)` is an error); use `if .Circle(r) = s`.
 - `d in (.N, .S)` tests an enum against several values; enums also compare with `<` by tag value.
 - Integers become enums only through the conversion `?Dir(x)`, which takes an integer of any type, gives a `?Dir` and is `null` for a value that is not a tag. There is no unchecked cast, because values from C or the network may be out of range. Going the other way is `u8(d)`: every enum, with payloads or not, converts to its tag type or a wider integer type, giving its tag.
 - `@variants(Dir)` is a constant array holding every variant of an enum in declaration order, so `for d in @variants(Dir)` visits them all and `@variants(Dir).len` counts them. `@variant_name(x)` gives the active variant's name as a `string` (`"E"` for `Dir.E`) for any enum, with or without payloads.
@@ -457,7 +457,7 @@ Node :: struct {
 sum_list :: fn(head: ?^const Node) -> i32 {
     total := 0;
     cur := head;
-    while n? := cur {                  // n: ^const Node, definitely not null
+    while n? = cur {                  // n: ^const Node, definitely not null
         total += n.value;
         cur = n.next
     }

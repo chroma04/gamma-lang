@@ -85,7 +85,7 @@ pub defaults :: fn(body: fn() needs Out + Err + Alloc + In + Clock + Rand + Fs +
         body();
         null
     };
-    if code? := exit_code { @env_exit(code) }
+    if code? = exit_code { @env_exit(code) }
 }
 
 // ---------------------------------------------------------------------------------

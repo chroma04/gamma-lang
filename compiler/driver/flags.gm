@@ -306,7 +306,7 @@ pub scan :: fn(args: []const string, at: usize, repl: bool) -> Scan needs Alloc 
             if not is_long or spec.form in (.None, .Separate) { continue }
             if a.len > name.len and a.starts_with(name) and a[name.len] is '=' {
                 value := a[name.len + 1..];
-                if message? := value_error(&spec, value) { return .Bad(message) }
+                if message? = value_error(&spec, value) { return .Bad(message) }
                 return .Found(Hit(id: spec.id, value: value, next: at + 1))
             }
         }

@@ -48,7 +48,7 @@ region_text :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics, f
         if not inside and d.severity is not .Error { continue }
         labels := list(diag.Label);
         for l in d.labels {
-            if s? := remap(l.span, file, lo, hi, input.len, inside) { labels.push(diag.Label(span: s, message: l.message)) }
+            if s? = remap(l.span, file, lo, hi, input.len, inside) { labels.push(diag.Label(span: s, message: l.message)) }
         }
         nd := diag.Diagnostic(
             severity: d.severity,

@@ -161,7 +161,7 @@ parse_cmp :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     // `not` (which would then apply to the first comparison only).
     negated := start_pos > 0 and p.toks[start_pos - 1].kind is .Keyword(.Not);
     fix: ?string = null;
-    if .Ident(mid) := rhs.kind {
+    if .Ident(mid) = rhs.kind {
         if first_rel and is_relational(p.kind()) and not negated {
             fix = str.format("and {} {}", mid.name, op_text(p.kind()))
         }
@@ -172,7 +172,7 @@ parse_cmp :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
         _ = try p.parse_range();
         count += 1
     }
-    if text? := fix {
+    if text? = fix {
         if count is 1 { d.add_fix("write `a < b and b < c`", at, text) }
     }
     p.report_diag(d);
@@ -229,7 +229,7 @@ parse_bit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 bit_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
     lhs := try p.shift_from(first);
     chain: ?ast.BinOp = null;
-    while op? := bit_op(p.kind()) {
+    while op? = bit_op(p.kind()) {
         if chain is null {
             chain = op
         } else if chain is not op {
@@ -294,7 +294,7 @@ parse_add :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 
 add_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
     lhs := try p.mul_from(first);
-    while op? := add_op(p.kind()) {
+    while op? = add_op(p.kind()) {
         _ = p.bump();
         rhs := try p.parse_mul();
         lhs = p.binary(op, lhs, rhs)
@@ -309,7 +309,7 @@ parse_mul :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 
 mul_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
     lhs := first;
-    while op? := mul_op(p.kind()) {
+    while op? = mul_op(p.kind()) {
         _ = p.bump();
         rhs := try p.parse_prefix();
         lhs = p.binary(op, lhs, rhs)
@@ -353,7 +353,7 @@ parse_postfix :: fn(p: ^Parser, allow_bang: bool) -> Abort!ast.Expr needs Alloc 
     };
     base := try p.parse_primary();
     if block_like { return base }
-    if kw? := type_lit and p.kind() in (.Punct(.LParen), .Punct(.Dot), .Punct(.LBracket), .Punct(.Question), .Punct(.Caret), .Punct(.Bang)) {
+    if kw? = type_lit and p.kind() in (.Punct(.LParen), .Punct(.Dot), .Punct(.LBracket), .Punct(.Question), .Punct(.Caret), .Punct(.Bang)) {
         p.report_type_lit_postfix(kw, base.span)
     }
     p.parse_postfix_ops(base, allow_bang)
@@ -422,7 +422,7 @@ parse_dot_suffix :: fn(p: ^Parser, base: ast.Expr) -> Abort!ast.Expr needs Alloc
         .Int(l) => {
             _ = p.bump();
             index: u32 = 0;
-            if v? := l.value.to_u64() and v <= 0xFFFF_FFFF and l.suffix is null {
+            if v? = l.value.to_u64() and v <= 0xFFFF_FFFF and l.suffix is null {
                 index = v.to(u32)
             } else {
                 p.report(at, "invalid tuple index")
@@ -441,7 +441,7 @@ parse_bang :: fn(p: ^Parser, lhs: ast.Expr) -> Abort!ast.Expr needs Alloc {
             _ = p.bump();
             p.parse_type()
         });
-        if r? := rhs {
+        if r? = rhs {
             p.check_optional_error(&lhs, &r);
             return p.mk_expr(.Bang(lhs: box(lhs), rhs: box(r)), p.span_from(start))
         }
@@ -454,7 +454,7 @@ parse_bang :: fn(p: ^Parser, lhs: ast.Expr) -> Abort!ast.Expr needs Alloc {
 /// `!` before it ends the initializer of the declaration before (A.7 rules 3 and 13):
 /// a name and `::`, `:=` or `:`, or `test`, `bench` or `handler` and what they declare.
 declaration_at :: fn(p: ^const Parser, n: usize) -> bool {
-    .Ident(name) := p.nth(n) else return false;
+    .Ident(name) = p.nth(n) else return false;
     next := p.nth(n + 1);
     if next in (.Punct(.ColonColon), .Punct(.ColonEq), .Punct(.Colon)) { return true }
     (name in ("test", "bench") and next is .Str(_)) or (name is "handler" and next is .Ident(_))
@@ -496,7 +496,7 @@ parse_subscript_inner :: fn(p: ^Parser) -> Abort!Subscript needs Alloc {
         return Subscript.Slice(ast.SliceExpr(base: placeholder, lo: null, hi: hi, inclusive: inclusive))
     }
     first := try p.parse_expr();
-    if .Binary(op, lhs, rhs) := first.kind {
+    if .Binary(op, lhs, rhs) = first.kind {
         if op in (.Range, .RangeIncl) {
             inclusive := op is .RangeIncl;
             open := rhs.kind is .Error and rhs.span.is_empty();
@@ -711,7 +711,7 @@ parse_paren :: fn(p: ^Parser, mode: Mode) -> Abort!ast.Expr needs Alloc {
 parse_import :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     start := p.lo();
     _ = p.bump();
-    .Str(l) := p.kind() else return !p.expected("a string literal naming the module after `import`");
+    .Str(l) = p.kind() else return !p.expected("a string literal naming the module after `import`");
     _ = p.bump();
     p.mk_expr(.Import(l), p.span_from(start))
 }
@@ -719,7 +719,7 @@ parse_import :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 /// `@name` or `@name(args)`.
 parse_intrinsic :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     t := p.bump();
-    .Intrinsic(sym) := t.kind else return !p.expected("an intrinsic");
+    .Intrinsic(sym) = t.kind else return !p.expected("an intrinsic");
     name := ast.Ident(name: sym, span: t.span);
     // `@target` names the module of the target's properties (§3.6).
     if sym is "target" and not p.at(.LParen) { return p.mk_expr(.Ident(ast.Ident(name: "target", span: t.span)), t.span) }
@@ -740,7 +740,7 @@ parse_return :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 
 /// Consumes an identifier naming an enclosing label, if the current token is one.
 eat_label :: fn(p: ^Parser) -> ?ast.Ident {
-    .Ident(sym) := p.kind() else return null;
+    .Ident(sym) = p.kind() else return null;
     if sym not in p.labels { return null }
     ast.Ident(name: sym, span: p.bump().span)
 }
@@ -752,7 +752,7 @@ parse_break :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     // `break L v` with `L` not in scope: an identifier followed by something that cannot
     // continue an expression.
     if label is null {
-        if .Ident(sym) := p.kind() {
+        if .Ident(sym) = p.kind() {
             if ends_expr_after_name(p.nth(1)) {
                 return !p.fail(p.span(), str.format("`{}` is not a label of an enclosing `while`, `for` or `with`", sym))
             }
@@ -775,7 +775,7 @@ parse_continue :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     _ = p.bump();
     label := p.eat_label();
     if label is null {
-        if .Ident(sym) := p.kind() {
+        if .Ident(sym) = p.kind() {
             return !p.fail(p.span(), str.format("`{}` is not a label of an enclosing `while`, `for` or `with`", sym))
         }
     }
@@ -814,7 +814,7 @@ parse_logic :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
         }
         // `try x or y`: reported once `y` is parsed, with a fix for each reading.
         try_x: ?AmbiguousTry = null;
-        if .Unary(.Try, operand) := lhs.kind {
+        if .Unary(.Try, operand) = lhs.kind {
             try_x = AmbiguousTry(at: lhs.span.to(p.span()), try_hi: lhs.span.hi, operand_lo: operand.span.lo, word: word)
         }
         _ = p.bump();
@@ -923,7 +923,7 @@ parse_operand :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc => p.parse_body()
 
 /// A `while` loop used as an operand: a block holding it, of type `()`.
 while_expr :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.Expr needs Alloc {
-    start := if l? := label => l.span.lo else p.lo();
+    start := if l? = label => l.span.lo else p.lo();
     k := try p.parse_while(label);
     whole := p.span_from(start);
     stmts := list(ast.Stmt);
@@ -935,13 +935,13 @@ while_expr :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.Expr needs Alloc {
 /// `enum` or `union` literal, declares the generic type `struct(T: type) { … }` (§16.4),
 /// which it becomes; any other initializer is returned as it is.
 generic_type_function :: fn(init: ^ast.Expr) -> ^ast.Expr needs Alloc {
-    .Fn(f) := init.kind else return init;
+    .Fn(f) = init.kind else return init;
     ret := f.sig.ret or return init;
-    .Ident(r) := ret.kind else return init;
+    .Ident(r) = ret.kind else return init;
     if r.name is not "type" or f.sig.effects is not null or f.sig.variadic { return init }
-    .Expr(body) := f.body else return init;
-    if t? := with_type_params(body, f.sig.params, f.where_) { return t }
-    if .Attributed(attrs, inner) := body.kind and t? := with_type_params(inner, f.sig.params, f.where_) {
+    .Expr(body) = f.body else return init;
+    if t? = with_type_params(body, f.sig.params, f.where_) { return t }
+    if .Attributed(attrs, inner) = body.kind and t? = with_type_params(inner, f.sig.params, f.where_) {
         return box(ast.Expr(id: body.id, kind: .Attributed(attrs, t), span: body.span))
     }
     init

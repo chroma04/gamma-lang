@@ -191,7 +191,7 @@ parse_file :: fn(t: ^kit.T, file, src: string, e: ^Expectations) -> kit.Fail!() 
     for line in str.lines(src) {
         line_no += 1;
         trimmed := str.trim_start(line);
-        if d? := str.strip_prefix(trimmed, "//!") {
+        if d? = str.strip_prefix(trimmed, "//!") {
             try parse_directive(t, file, line_no, str.trim(d), e)
         }
         first := true;
@@ -203,7 +203,7 @@ parse_file :: fn(t: ^kit.T, file, src: string, e: ^Expectations) -> kit.Fail!() 
             unlocated := ann.len > 0 and ann[0] is '?';
             rest := str.trim(if unlocated => ann[1..] else ann);
             (sev, msg) := (rest, "");
-            if sp? := str.split_once(rest, " ") { (sev, msg) = (sp.before, sp.after) }
+            if sp? = str.split_once(rest, " ") { (sev, msg) = (sp.before, sp.after) }
             severity := match sev {
                 "ERROR" => "error",
                 "WARNING" => "warning",
@@ -216,7 +216,7 @@ parse_file :: fn(t: ^kit.T, file, src: string, e: ^Expectations) -> kit.Fail!() 
 }
 
 parse_directive :: fn(t: ^kit.T, file: string, line: u32, d: string, e: ^Expectations) -> kit.Fail!() needs Alloc {
-    if v? := str.strip_prefix(d, "stage:") {
+    if v? = str.strip_prefix(d, "stage:") {
         e.stage = match str.trim(v) {
             "lex" => .Lex,
             "parse" => .Parse,
@@ -226,25 +226,25 @@ parse_directive :: fn(t: ^kit.T, file: string, line: u32, d: string, e: ^Expecta
             "lint" => .Lint,
             _ => return !t.fail("{}: unknown stage `{}`", file, str.trim(v)),
         }
-    } else if v? := str.strip_prefix(d, "lint:") {
+    } else if v? = str.strip_prefix(d, "lint:") {
         for w in str.fields(v) { e.lint_args.push(w) }
     } else if d is "dump" {
         e.dump = true
     } else if d is "stderr" {
         e.stderr = true
-    } else if v? := str.strip_prefix(d, "mode:") {
+    } else if v? = str.strip_prefix(d, "mode:") {
         e.mode = str.trim(v)
-    } else if v? := str.strip_prefix(d, "filter:") {
+    } else if v? = str.strip_prefix(d, "filter:") {
         e.filter = str.trim(v)
-    } else if v? := str.strip_prefix(d, "os:") {
+    } else if v? = str.strip_prefix(d, "os:") {
         os := str.trim(v);
         if os not in ("unix", "windows", "wasi") { return !t.fail("{}:{}: unknown os `{}`", file, line, os) }
         e.os = os
-    } else if v? := str.strip_prefix(d, "endian:") {
+    } else if v? = str.strip_prefix(d, "endian:") {
         e.endian = str.trim(v)
-    } else if v? := str.strip_prefix(d, "arch:") {
+    } else if v? = str.strip_prefix(d, "arch:") {
         e.arch = str.trim(v)
-    } else if v? := str.strip_prefix(d, "needs:") {
+    } else if v? = str.strip_prefix(d, "needs:") {
         for need in str.split(v, ",") {
             match str.trim(need) {
                 "f16" => { e.needs_f16 = true }
@@ -253,30 +253,30 @@ parse_directive :: fn(t: ^kit.T, file: string, line: u32, d: string, e: ^Expecta
                 _ => return !t.fail("{}:{}: unknown requirement `{}`", file, line, str.trim(need)),
             }
         }
-    } else if v? := str.strip_prefix(d, "ptr_bits:") {
+    } else if v? = str.strip_prefix(d, "ptr_bits:") {
         e.ptr_bits = match str.trim(v) {
             "32" => 32,
             "64" => 64,
             _ => return !t.fail("{}:{}: unknown pointer size `{}`", file, line, str.trim(v)),
         }
-    } else if v? := str.strip_prefix(d, "safe:") {
+    } else if v? = str.strip_prefix(d, "safe:") {
         if str.strip_prefix(str.trim(v), "skip ") is null {
             return !t.fail("{}:{}: expected `safe: skip <reason>`", file, line)
         }
         e.safe_skip = true
-    } else if v? := str.strip_prefix(d, "ubsan:") {
+    } else if v? = str.strip_prefix(d, "ubsan:") {
         if str.strip_prefix(str.trim(v), "skip ") is null {
             return !t.fail("{}:{}: expected `ubsan: skip <reason>`", file, line)
         }
         e.ubsan_skip = true
-    } else if v? := str.strip_prefix(d, "asan:") {
+    } else if v? = str.strip_prefix(d, "asan:") {
         if str.strip_prefix(str.trim(v), "skip ") is null {
             return !t.fail("{}:{}: expected `asan: skip <reason>`", file, line)
         }
         e.asan_skip = true
     } else if str.strip_prefix(d, "native:") is not null {
         e.native = true
-    } else if v? := str.strip_prefix(d, "exit:") {
+    } else if v? = str.strip_prefix(d, "exit:") {
         e.exit = str.parse_int(u32, str.trim(v)) or return !t.fail("{}: bad exit code", file)
     } else {
         return !t.fail("{}:{}: unknown directive `{}`", file, line, d)
@@ -301,7 +301,7 @@ parse_reported :: fn(stderr: string, files: []const string) -> List(Reported) ne
         for f in files {
             // Diagnostics name files with `/` on every system.
             prefix := str.format("{}:", forward_slashes(f));
-            if rest? := str.strip_prefix(line, prefix) {
+            if rest? = str.strip_prefix(line, prefix) {
                 located = (file: f, rest: rest);
                 break
             }
@@ -309,7 +309,7 @@ parse_reported :: fn(stderr: string, files: []const string) -> List(Reported) ne
         at := located or {
             // Diagnostics without a location still count.
             for sev in ("error", "warning") {
-                if msg? := str.strip_prefix(line, str.format("{}: ", sev)) {
+                if msg? = str.strip_prefix(line, str.format("{}: ", sev)) {
                     out.push(Reported(file: null, line: 0, severity: sev, message: msg))
                 }
             }
@@ -318,15 +318,15 @@ parse_reported :: fn(stderr: string, files: []const string) -> List(Reported) ne
         // `line:col: severity: message`; the message may contain colons.
         line_no: u32 = 0;
         tail := "";
-        if a? := str.split_once(at.rest, ":") {
+        if a? = str.split_once(at.rest, ":") {
             line_no = str.parse_int(u32, a.before) or 0;
-            if b? := str.split_once(a.after, ":") { tail = str.trim_start(b.after) }
+            if b? = str.split_once(a.after, ":") { tail = str.trim_start(b.after) }
         }
         (sev, msg) := (tail, "");
-        if sp? := str.split_once(tail, ": ") { (sev, msg) = (sp.before, sp.after) }
+        if sp? = str.split_once(tail, ": ") { (sev, msg) = (sp.before, sp.after) }
         // A lint's rule follows the severity: `warning[unused-variable]: …`.
         message: string = msg;
-        if sp? := str.split_once(sev, "[") {
+        if sp? = str.split_once(sev, "[") {
             sev = sp.before;
             rule := str.strip_suffix(sp.after, "]") or sp.after;
             message = str.format("[{}] {}", rule, msg)
@@ -352,7 +352,7 @@ normalize_stderr :: fn(t: ^const kit.T, stderr: string) -> string needs Alloc {
     for line in lines_with_breaks(text) {
         found: ?struct { at: usize, len: usize } = null;
         for d in [_]string(native, forward, back) {
-            if i? := str.find(line, d) {
+            if i? = str.find(line, d) {
                 found = (at: i, len: d.len);
                 break
             }
@@ -385,7 +385,7 @@ lines_with_breaks :: fn(s: string) needs Yield(string) {
 
 /// Gives the command the file `input` as standard input, if it exists.
 set_stdin :: fn(t: ^kit.T, c: ^kit.Command, input: string) -> kit.Fail!() needs Alloc + Fs {
-    if bytes? := try t.read_if_exists(input) { c.stdin(bytes) }
+    if bytes? = try t.read_if_exists(input) { c.stdin(bytes) }
 }
 
 /// A directory for the temporary files of WebAssembly modules, relative to the repository's
@@ -402,8 +402,8 @@ run_c :: fn(t: ^kit.T, command, target, golden: string, exp: ^const Expectations
     lane := if mode is "safe" => "[C back end, Safe build]" else "[C back end]";
     c := t.gamma([_]string(command, "--backend=c", "--diag-format=short"));
     if Env.var("GAMMA_TEST_DEBUG_INFO") is "1" { c.arg("-g") }
-    if m? := mode { c.arg(str.format("--mode={}", m)) }
-    if f? := exp.filter {
+    if m? = mode { c.arg(str.format("--mode={}", m)) }
+    if f? = exp.filter {
         if command is "test" { c.arg(str.format("--filter={}", f)) }
     }
     c.arg(target);
@@ -415,9 +415,9 @@ run_c :: fn(t: ^kit.T, command, target, golden: string, exp: ^const Expectations
     if code is not exp.exit {
         problems.write("{} exit status {} (expected {})\nstderr:\n{}\n", lane, out.status, exp.exit, out.err)
     }
-    if d? := try t.golden_diff(str.format("{} output", lane), golden, out.out) { problems.write("{}", d) }
-    if g? := stderr_golden {
-        if d? := try t.golden_diff(str.format("{} standard error", lane), g, normalize_stderr(t, out.err)) { problems.write("{}", d) }
+    if d? = try t.golden_diff(str.format("{} output", lane), golden, out.out) { problems.write("{}", d) }
+    if g? = stderr_golden {
+        if d? = try t.golden_diff(str.format("{} standard error", lane), g, normalize_stderr(t, out.err)) { problems.write("{}", d) }
     }
     if problems.len > 0 { return !t.fail("{}", problems.items) }
 }
@@ -425,16 +425,16 @@ run_c :: fn(t: ^kit.T, command, target, golden: string, exp: ^const Expectations
 /// Skips the test if its target directives do not match `cfg`.
 check_target_filters :: fn(t: ^kit.T, exp: ^const Expectations) -> kit.Fail!() needs Alloc {
     cfg := t.cfg;
-    if e? := exp.endian {
+    if e? = exp.endian {
         if e is not (if cfg.target.little_endian => "little" else "big") { return !t.skip("for {}-endian targets", e) }
     }
-    if os? := exp.os {
+    if os? = exp.os {
         if os is not cfg.os_kind { return !t.skip("for {} only", os) }
     }
-    if bits? := exp.ptr_bits {
+    if bits? = exp.ptr_bits {
         if u64(bits) is not cfg.target.ptr_bytes * 8 { return !t.skip("for {}-bit targets", bits) }
     }
-    if arch? := exp.arch {
+    if arch? = exp.arch {
         if arch is not cfg.arch { return !t.skip("for {} only", arch) }
     }
 }
@@ -445,10 +445,10 @@ build_stage_command :: fn(t: ^kit.T, command, target: string, exp: ^const Expect
     if exp.stage is .Lint { c.args(exp.lint_args.items) }
     if exp.dump { c.arg("--dump") }
     if is_run_or_test(exp.stage) {
-        if m? := exp.mode { c.arg(str.format("--mode={}", m)) }
+        if m? = exp.mode { c.arg(str.format("--mode={}", m)) }
     }
     if exp.stage is .Test {
-        if f? := exp.filter { c.arg(str.format("--filter={}", f)) }
+        if f? = exp.filter { c.arg(str.format("--filter={}", f)) }
     }
     if exp.native and is_run_or_test(exp.stage) {
         if not t.cfg.c { return !t.skip("needs the C back end") }
@@ -475,7 +475,7 @@ verify_diagnostics :: fn(err_text: string, files: []const string, exp: ^const Ex
                 break
             }
         }
-        if i? := found { _ = reported.remove(i) } else {
+        if i? = found { _ = reported.remove(i) } else {
             missing.write("  {}:{}: expected {} containing {}\n", d.file, d.line, d.severity, kit.quote(d.message))
         }
     }
@@ -525,14 +525,14 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if exp.dump and exp.stage is .Lex { golden = with_ext(p, "tokens") }
     if exp.dump and exp.stage is .Parse { golden = with_ext(p, "ast") }
     if is_run_or_test(exp.stage) and not expects_errors { golden = with_ext(p, "stdout") }
-    if g? := golden {
-        if d? := try t.golden("output", g, out.out) { problems.write("{}", d) }
+    if g? = golden {
+        if d? = try t.golden("output", g, out.out) { problems.write("{}", d) }
     }
 
     stderr_golden: ?string = null;
     if exp.stderr and is_run_or_test(exp.stage) and not expects_errors { stderr_golden = with_ext(p, "stderr") }
-    if g? := stderr_golden {
-        if d? := try t.golden("standard error", g, normalize_stderr(t, out.err)) { problems.write("{}", d) }
+    if g? = stderr_golden {
+        if d? = try t.golden("standard error", g, normalize_stderr(t, out.err)) { problems.write("{}", d) }
     }
     if problems.len > 0 { return !t.fail("{}", problems.items) }
 

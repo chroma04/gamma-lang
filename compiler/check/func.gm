@@ -376,7 +376,7 @@ check_fn_body :: fn(s: ^Sema, fn_id: u32, module: usize, lit: ^const ast.FnLit) 
     cx.infer.numeric_params = numeric.items;
     // `needs not` (foreign functions only) takes no fix.
     no_needs := false;
-    if e? := lit.sig.effects { no_needs = e.len is 0 }
+    if e? = lit.sig.effects { no_needs = e.len is 0 }
     if not no_needs {
         hi := lit.sig.span.hi;
         cx.needs_at = NeedsAt(span: source.Span(file: lit.sig.span.file, lo: hi, hi: hi), has_needs: lit.sig.effects is not null)
@@ -408,7 +408,7 @@ finish :: fn(cx: ^FnCx, body: ^Expr) needs Load {
         cx.locals[i].ty = cx.infer.resolve(cx.s, cx.locals[i].ty)
     }
     for n in cx.nested {
-        if root? := cx.fn_id { cx.s.nested_owner.put(n.fn_id, root) }
+        if root? = cx.fn_id { cx.s.nested_owner.put(n.fn_id, root) }
         cx.fin_expr(n.body);
         for i in 0..n.locals.len { n.locals[i].ty = cx.infer.resolve(cx.s, n.locals[i].ty) }
         // An inferred return type may still have been a literal's variable.
@@ -440,13 +440,13 @@ temp :: fn(cx: ^FnCx, ty: Ty, span: source.Span) -> u32 needs Alloc => cx.new_lo
 try_untyped :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?sema.UntypedResult needs Load => match e.kind {
     .Ident(id) => {
         b := cx.lookup_local(id.name) or return cx.s.try_untyped(cx.module, e);
-        .Untyped(v) := b else return null;
+        .Untyped(v) = b else return null;
         .Ok(v)
     }
     .Paren(inner) => cx.try_untyped(inner),
     .Unary(.Neg, operand) => {
         r := cx.try_untyped(operand) or return null;
-        .Ok(v) := r else return .Failed;
+        .Ok(v) = r else return .Failed;
         match sema.negate(&v) {
             .Ok(x) => .Ok(x),
             .Err(m) => {
@@ -459,8 +459,8 @@ try_untyped :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?sema.UntypedResult needs Lo
         if not untyped_op(op) { return null }
         a := cx.try_untyped(lhs) or return null;
         b := cx.try_untyped(rhs) or return null;
-        .Ok(x) := a else return .Failed;
-        .Ok(y) := b else return .Failed;
+        .Ok(x) = a else return .Failed;
+        .Ok(y) = b else return .Failed;
         match sema.binary(op, &x, &y) {
             .Ok(v) => .Ok(v),
             .Err(m) => {
@@ -524,7 +524,7 @@ push_scope :: fn(cx: ^FnCx) needs Alloc {
 pop_scope :: fn(cx: ^FnCx) {
     _ = cx.scopes.pop();
     _ = cx.scope_depths.pop();
-    if m? := cx.scope_marks.pop() { cx.s.restore_scope(m) }
+    if m? = cx.scope_marks.pop() { cx.s.restore_scope(m) }
 }
 
 /// A local name's binding and the depth of the function it belongs to.
@@ -620,7 +620,7 @@ block_body :: fn(cx: ^FnCx, b: ^const ast.Block) -> ^Expr needs Load {
     bt := cx.infer.resolve(cx.s, block.ty);
     if tys.kind(bt) is .Never or tys.is_error(bt) { return block }
     if tys.is_unit(bt) {
-        if .Result(_, ok) := tys.kind(ret) and tys.is_unit(ok) { return cx.finish_block_body(block, b) }
+        if .Result(_, ok) = tys.kind(ret) and tys.is_unit(ok) { return cx.finish_block_body(block, b) }
     }
     cx.coerce(block, ret)
 }
@@ -645,7 +645,7 @@ push_temps :: fn(cx: ^FnCx, mark: usize, stmts: ^List(tir.Stmt)) needs Alloc {
 finish_block_body :: fn(cx: ^FnCx, block: ^Expr, b: ^const ast.Block) -> ^Expr needs Load {
     ret := cx.ret;
     tys := &cx.s.tys;
-    if .Result(_, ok) := tys.kind(ret) and tys.is_unit(ok) and tys.kind(block.ty) is not .Never {
+    if .Result(_, ok) = tys.kind(ret) and tys.is_unit(ok) and tys.kind(block.ty) is not .Never {
         span := source.Span(file: b.span.file, lo: b.span.hi, hi: b.span.hi);
         success := cx.coerce(unit(cx.s, span), ret);
         stmts := list(tir.Stmt);
@@ -659,11 +659,11 @@ finish_block_body :: fn(cx: ^FnCx, block: ^Expr, b: ^const ast.Block) -> ^Expr n
 /// Reports that a block body returning `ret` can end without a value.
 missing_return :: fn(cx: ^FnCx, b: ^const ast.Block, ret: Ty) needs Load {
     if b.stmts.len > 0 {
-        if .Expr(e) := b.stmts[b.stmts.len - 1].kind and e.kind not in (.If(_), .Match(_), .For(_), .With(_), .Block(_)) {
+        if .Expr(e) = b.stmts[b.stmts.len - 1].kind and e.kind not in (.If(_), .Match(_), .For(_), .With(_), .Block(_)) {
             k := cx.obligations.len;
             while k > 0 {
                 k -= 1;
-                .UnitStatement(ty, span) := cx.obligations[k] else continue;
+                .UnitStatement(ty, span) = cx.obligations[k] else continue;
                 if span is not e.span { continue }
                 t := cx.infer.resolve(cx.s, ty);
                 if cx.s.tys.is_unit(t) or cx.s.tys.kind(t) is .Never { continue }
@@ -691,12 +691,12 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
         s := &b.stmts[i];
         if diverges {
             d := diag.error(s.span, "unreachable code");
-            if c? := cause { d.add_label(c.span, c.why) }
+            if c? = cause { d.add_label(c.span, c.why) }
             cx.s.emit(d);
             break
         }
-        // `P := v else d`: `if P := v { rest of the block } else { d }` (§4.5).
-        if .LetElse(pat, v, fallback) := s.kind {
+        // `P = v else d`: `if P = v { rest of the block } else { d }` (§4.5).
+        if .LetElse(pat, v, fallback) = s.kind {
             rest_span := if i + 1 < n => b.stmts[i + 1].span.to(source.Span(file: b.span.file, lo: b.span.hi, hi: b.span.hi)) else source.Span(file: s.span.file, lo: s.span.hi, hi: s.span.hi);
             rest := ast.Block(id: b.id, stmts: b.stmts[i + 1..], span: rest_span);
             fb_stmts := list(ast.Stmt);
@@ -711,15 +711,15 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
             ex := cx.if_expr(lowered, value, expected);
             if not value { cx.push_temps(mark, &stmts) }
             diverges = cx.s.tys.kind(ex.ty) is .Never;
-            if .If(x) := ex.kind {
-                if e? := x.else_ {
+            if .If(x) = ex.kind {
+                if e? = x.else_ {
                     // In value position the fallback may be coerced to the expected type.
-                    fallback_ty := if .Coerce(kind, inner) := e.kind and kind is .FromNever => inner.ty else e.ty;
+                    fallback_ty := if .Coerce(kind, inner) = e.kind and kind is .FromNever => inner.ty else e.ty;
                     if cx.s.tys.kind(fallback_ty) is not .Never and not cx.s.tys.is_error(e.ty) {
                         // One error, not also an unused value or a missing return after it.
                         k := 0;
                         while k < cx.obligations.len {
-                            if .UnitStatement(_, ospan) := cx.obligations[k] and ospan is fallback.span {
+                            if .UnitStatement(_, ospan) = cx.obligations[k] and ospan is fallback.span {
                                 _ = cx.obligations.remove(k)
                             } else {
                                 k += 1
@@ -740,7 +740,7 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
                 .Block(inner) => cx.block_expected(&inner, true, expected),
                 _ => null,
             };
-            if ex? := tail_ex {
+            if ex? = tail_ex {
                 diverges = cx.s.tys.kind(ex.ty) is .Never;
                 tail = ex;
                 break
@@ -755,7 +755,7 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
     }
     if cx.pending_handlers.len > 0 { cx.check_pending_handlers_of_scope() }
     cx.pop_scope();
-    ty := if t? := tail => t.ty else if diverges => cx.s.tys.never_ty() else cx.s.tys.unit();
+    ty := if t? = tail => t.ty else if diverges => cx.s.tys.never_ty() else cx.s.tys.unit();
     block_typed(ty, stmts.items, tail, b.span)
 }
 
@@ -841,7 +841,7 @@ cleanup_alloc_with :: fn(cx: ^FnCx, x: ^Expr) -> ^Expr needs Load {
     s := cx.s;
     prelude := s.l.prelude or return x;
     d := s.l.lookup(prelude, "cleanup_alloc") or return x;
-    .Fn(f) := s.resolve_decl(d) else return x;
+    .Fn(f) = s.resolve_decl(d) else return x;
     ty := s.fns[f].ret;
     value := tir.mk(ty, .Call(.Fn(f), empty_slice(Expr)), x.span);
     handlers := list(tir.HandlerValue);
@@ -879,7 +879,7 @@ stmt_expr :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
 while_loop :: fn(cx: ^FnCx, label: ?ast.Ident, cond: ^const ast.Cond, body: ^const ast.Block, span: source.Span) -> ^Expr needs Load {
     cx.push_scope();
     name: ?string = null;
-    if l? := label {
+    if l? = label {
         cx.declare(l.name, .Label, l.span);
         name = l.name
     }
@@ -897,7 +897,7 @@ while_loop :: fn(cx: ^FnCx, label: ?ast.Ident, cond: ^const ast.Cond, body: ^con
     }
     breaks := cx.forget_label_breaks(id);
     ty := if infinite and not breaks => cx.s.tys.never_ty() else cx.s.tys.unit();
-    .Block(blk) := b.kind else return b;
+    .Block(blk) = b.kind else return b;
     tir.mk(ty, .Loop(tir.LoopExpr(label: id, cond: c, body: blk, step: null)), span)
 }
 
@@ -921,7 +921,7 @@ expect_bool :: fn(cx: ^FnCx, e: ^Expr) -> ^Expr needs Load {
     if k is not .Bool and k is not .Never and k is not .Error {
         t := cx.infer.resolve(cx.s, e.ty);
         mask := false;
-        if p? := cx.s.tys.vector_parts(t) { mask = cx.s.tys.is_bool(p.elem) }
+        if p? = cx.s.tys.vector_parts(t) { mask = cx.s.tys.is_bool(p.elem) }
         hint := if mask => "; a mask is tested with `.all()` or `.any()`" else " (there are no truthy values)";
         cx.error(e.span, str.format("expected `bool`, found `{}`{}", cx.show(t), hint))
     }
@@ -1007,7 +1007,7 @@ never_cause :: fn(s: ^Sema, e: ^Expr) -> ?struct { span: source.Span, why: strin
         .Match(_) => "this `match` never completes: each of its arms leaves",
         .With(_) => "the body of this `with` never completes",
         .Block(b) => {
-            if t? := b.tail and s.tys.kind(t.ty) is .Never { return never_cause(s, t) }
+            if t? = b.tail and s.tys.kind(t.ty) is .Never { return never_cause(s, t) }
             if b.stmts.len > 0 { return stmt_never_cause(s, b.stmts[b.stmts.len - 1]) }
             return null
         }

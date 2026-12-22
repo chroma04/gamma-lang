@@ -90,7 +90,7 @@ main :: fn() needs Out + Sys {
     for k in 0..12 {
         probe := make_rec(0);
         probe.key = k.to(u32);
-        if hit? := libc.bsearch(&probe, &a, N, @size_of(Rec), cmp_key) {
+        if hit? = libc.bsearch(&probe, &a, N, @size_of(Rec), cmp_key) {
             found += 1;
             r := hit.cast(^const Rec)^;
             if r.key is not probe.key { print("wrong hit {}\n", k) }

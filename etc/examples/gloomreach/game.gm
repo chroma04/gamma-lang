@@ -185,7 +185,7 @@ new_game :: fn(lv: Level, carry: ?Player) -> Game needs Alloc {
         mobs: list(Mob), items: list(Item), shots: list(Shot), puffs: list(Puff), sounds: list(Sound),
         rng: Rng(s: 0x5eed1234abcd), state: PLAYING, time: 0.0, kills: 0, total_kills: 0, found: 0,
         total_items: 0, message: [48]u8(..0), message_len: 0, message_time: 0.0);
-    if p? := carry {
+    if p? = carry {
         // Keep what the player carried out of the last level.
         g.player.health = p.health;
         g.player.armor = p.armor;
@@ -459,7 +459,7 @@ hitscan :: fn(g: ^Game, angle: f64, damage: i32) needs Alloc {
         }
     }
     hz := p.z + p.view_z - 0.1;
-    if i? := best {
+    if i? = best {
         m := g.mobs[i];
         g.puffs.push(Puff(x: p.x + dx * (best_t - 0.2), y: p.y + dy * (best_t - 0.2), z: m.z + 0.45, age: 0.0, size: 0.25));
         g.damage_mob(i, damage)

@@ -106,7 +106,7 @@ seed_keeps_correct_programs_correct :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Ru
         for sd in 1..=3 {
             arg := str.format("--seed={}", sd);
             c := t.gamma_in(t.cfg.root, [_]string("run", "--backend=interp", arg, str.format("tests/conformance/run/{}.gm", name)));
-            if s? := stdin { c.stdin(s) }
+            if s? = stdin { c.stdin(s) }
             out := try t.run(c);
             try t.expect_text(str.format("{} {}", name, arg), expected, out.out)
         }

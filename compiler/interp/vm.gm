@@ -285,7 +285,7 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
     ip := bc;
     vm_consts(body, regs);
     if body.env_reg is not NO_REG {
-        if e? := a.fr.env { regs[body.env_reg] = u64(e.addr()) }
+        if e? = a.fr.env { regs[body.env_reg] = u64(e.addr()) }
     }
     while true {
         done := false;

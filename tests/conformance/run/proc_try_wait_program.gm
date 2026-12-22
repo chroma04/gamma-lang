@@ -7,7 +7,7 @@ time :: import "std/time"
 /// Polls `try_wait` until the child has ended.
 poll :: fn(c: process.Child) -> IoError!process.ExitStatus needs Proc + Clock {
     while true {
-        if st? := try Proc.try_wait(c) { return st }
+        if st? = try Proc.try_wait(c) { return st }
         Clock.sleep(time.ms(5))
     }
 }

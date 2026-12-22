@@ -303,7 +303,7 @@ Destructuring
 f :: fn() {
     (a, b) := pair();
     Point(x: px, y: py) := p;
-    .Num(n) := v else return;
+    .Num(n) = v else return;
     (x: a, y: b) := t
 }
 
@@ -333,7 +333,7 @@ f :: fn() {
                 (identifier)
                 (identifier))))
           (identifier))
-        (short_declaration
+        (pattern_binding
           (call_expression
             (variant_expression
               (identifier))
@@ -520,3 +520,54 @@ S :: struct {
           (visibility)
           (identifier)
           (identifier))))))
+
+================================================================================
+Pattern bindings with else
+================================================================================
+
+f :: fn() {
+    n? = find(k) or cached() else return;
+    if c => s.n = 1 else s.n = 2;
+    (a, b) = (b, a)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (identifier)
+    (function_expression
+      (parameters)
+      (block
+        (pattern_binding
+          (optional_unwrap_expression
+            (identifier))
+          (or_expression
+            (call_expression
+              (identifier)
+              (arguments
+                (identifier)))
+            (call_expression
+              (identifier)
+              (arguments)))
+          (return_expression))
+        (arrow_if_expression
+          (identifier)
+          (assignment_statement
+            (field_expression
+              (identifier)
+              (identifier))
+            (integer_literal))
+          (else_clause
+            (assignment_statement
+              (field_expression
+                (identifier)
+                (identifier))
+              (integer_literal))))
+        (assignment_statement
+          (tuple_expression
+            (identifier)
+            (identifier))
+          (tuple_expression
+            (identifier)
+            (identifier)))))))

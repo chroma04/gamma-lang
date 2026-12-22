@@ -67,7 +67,7 @@ pub next_line :: fn(r: ^Reader) -> IoError!?string needs In {
     while true {
         if r.skipping {
             // Drop the rest of a line that was too long.
-            if i? := buf[r.start..r.end].index_of('\n') {
+            if i? = buf[r.start..r.end].index_of('\n') {
                 r.start += i + 1;
                 r.skipping = false;
                 continue
@@ -80,7 +80,7 @@ pub next_line :: fn(r: ^Reader) -> IoError!?string needs In {
             }
         } else {
             // A complete line in the buffer?
-            if i? := buf[r.start..r.end].index_of('\n') {
+            if i? = buf[r.start..r.end].index_of('\n') {
                 line_end := r.start + i;
                 line := buf[r.start..line_end];
                 r.start = line_end + 1;
@@ -222,7 +222,7 @@ flush_buffer :: fn(o: ^FileOut) needs Fs {
 /// in this call or earlier; it stays in `err`.
 pub flush :: fn(o: ^FileOut) -> IoError!() needs Fs {
     flush_buffer(o);
-    if e? := o.err { return !e }
+    if e? = o.err { return !e }
 }
 
 write_file_out :: fn(o: ^FileOut, bytes: []const u8) needs Fs {

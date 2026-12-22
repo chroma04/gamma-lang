@@ -119,7 +119,7 @@ execute :: fn(code: []const Instr, cfg: Config, log_steps: ^u32) -> Outcome {
     r := with &cell, reader, counter, catcher {
         run_program(code)
     };
-    if f? := failure { return Outcome.Failed(code: f.code, msg: f.msg) }
+    if f? = failure { return Outcome.Failed(code: f.code, msg: f.msg) }
     Outcome.Ok(r)
 }
 

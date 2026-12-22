@@ -12,5 +12,5 @@ cached :: fn(s: string, last: ?i64) -> ?i64 => p(s) or last
 main :: fn() needs Out {
     print("{} {}\n", maybe("42"), maybe("4x"));
     print("{} {}\n", cached("x", 7), cached("x", null));
-    if v? := p("17") or null { print("got {}\n", v) }
+    if v? = p("17") or null { print("got {}\n", v) }
 }

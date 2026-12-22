@@ -67,7 +67,7 @@ parse_struct_member :: fn(p: ^Parser) -> Abort!ast.StructMember needs Alloc {
     start := p.lo();
     attrs := try p.parse_attrs();
     if p.at_kw(.When) {
-        if a? := attrs.first() { p.report(a.span, "attributes cannot be applied to a `when` block") }
+        if a? = attrs.first() { p.report(a.span, "attributes cannot be applied to a `when` block") }
         return p.parse_struct_when()
     }
     vis := try p.parse_visibility();
@@ -221,7 +221,7 @@ parse_foreign :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     try p.deny_in_head("a foreign block");
     start := p.lo();
     _ = p.bump();
-    .Str(lib) := p.kind() else return !p.expected("the library name as a string literal after `foreign`");
+    .Str(lib) = p.kind() else return !p.expected("the library name as a string literal after `foreign`");
     _ = p.bump();
     _ = try p.expect(.LBrace, "to begin the foreign block");
     ms := list(ast.ForeignMember);

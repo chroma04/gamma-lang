@@ -33,6 +33,10 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
 - **Explicit conversions & equality:** `is`/`is not`, `and`/`or`/`not`; no `==`/`!=`/`&&`/`||`/`!`.
   No implicit numeric casts, no `as`; lossless `T(x)` vs explicit `.to`/`.wrap`/`.checked`/`.sat`.
   `usize` != `u64` (32-bit target portability).
+- **Refutable patterns match with `=`** (user's call): `P = e else d`, `if P = e`, `while P = e`.
+  `:=` looked mutable and annotatable, `P : e` reads badly. Names, `_`, field paths and lists
+  of them before `=` are always places (`pattern_binds_ahead`), so `if c => a.b = 1 else …`
+  stays an assignment and `if x = 1` an error suggesting `is`.
 - **Type changes are conversions, never builtins:** enum to tag is `T(e)` (any enum, payloads
   dropped; `.tag()` removed), integer to simple enum is `?E(x)` (any int type; `from_tag`
   removed; both have `gamma fix` rewrites). Conversion target is the operand's expected type
@@ -92,7 +96,7 @@ Applies to all Gamma in the repo (compiler, lib, examples, bench, tools, tests, 
   guards (`if c { return x }`, `{ continue }`), effect bodies and `()` functions (about
   10.7K guards; converting them was judged churn, not a gain).
 - **Optionals/results** (`prefer-or-and`): `x or d`, `x or return …`/`or continue`,
-  `x or e => …`, `x and v => f(v)`; `if v? := x` only when the branch does real work.
+  `x or e => …`, `x and v => f(v)`; `if v? = x` only when the branch does real work.
 - **Constants** (`prefer-typed-constant`): `X: T : 5`, not `X :: T(5)` (§6.3); a suffix
   (`10u32`) is fine for a plain literal (§4.1).
 - **Not linted, use when it reads better:** condition sequences `if (n := f(); n > 0)` /

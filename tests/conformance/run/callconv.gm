@@ -69,7 +69,7 @@ main :: fn() needs Out {
     ops := Ops(add: ms_add, maybe: null);
     print("{}\n", ops.add(2, 3));
     ops.maybe = ms_add;
-    if p? := ops.maybe {
+    if p? = ops.maybe {
         print("{}\n", p(7, 8))
     }
 

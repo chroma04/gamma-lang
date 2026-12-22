@@ -148,7 +148,7 @@ new_repo :: fn(w: ^const World, name: string, items: []const Item, tag: ?string)
 commit :: fn(w: ^const World, dir, msg: string, tag: ?string) -> kit.Fail!() needs kit.Run {
     try w.git_run(dir, [_]string("add", "-A"));
     try w.git_run(dir, [_]string("commit", "-q", "-m", msg));
-    if tag_name? := tag { try w.git_run(dir, [_]string("tag", tag_name)) }
+    if tag_name? = tag { try w.git_run(dir, [_]string("tag", tag_name)) }
 }
 
 lib_manifest :: fn(name: string) -> string needs Alloc => str.format("[package]\nname = \"{}\"\nversion = \"1.0.0\"\n", name)
@@ -237,7 +237,7 @@ lock_field :: fn(lock, name, field_name: string) -> ?string needs Alloc {
         if line is "[[package]]" { in_pkg = false }
         if line is name_line { in_pkg = true }
         if in_pkg {
-            if v? := str.strip_prefix(line, prefix) {
+            if v? = str.strip_prefix(line, prefix) {
                 s := v;
                 while s.len > 0 and s[0] is '"' { s = s[1..] }
                 while s.len > 0 and s[s.len - 1] is '"' { s = s[0..s.len - 1] }

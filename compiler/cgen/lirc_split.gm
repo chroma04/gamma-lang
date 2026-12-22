@@ -22,7 +22,7 @@ lc_range :: fn(c: ^LirC, insts: []const lir.Inst, a: usize, b: usize, hoist: ?^h
         c.lc_line(insts[i].span);
         // A large result goes straight to where the next instruction puts it.
         if i + 1 < insts.len {
-            if dest? := c.lc_dest(&insts[i], &insts[i + 1]) {
+            if dest? = c.lc_dest(&insts[i], &insts[i + 1]) {
                 c.lc_flush();
                 c.dest_taken = false;
                 if insts[i].op is .Call(_) {
@@ -40,13 +40,13 @@ lc_range :: fn(c: ^LirC, insts: []const lir.Inst, a: usize, b: usize, hoist: ?^h
                     continue
                 }
                 if insts[i + 1].op is .Return(_) { c.lc_return_built(dest) }
-                if h? := hoist { c.lc_hoisted(h, &insts[i + 1]) }
+                if h? = hoist { c.lc_hoisted(h, &insts[i + 1]) }
                 i += 2;
                 continue
             }
         }
         try c.lc_inst(&insts[i]);
-        if h? := hoist { c.lc_hoisted(h, &insts[i]) }
+        if h? = hoist { c.lc_hoisted(h, &insts[i]) }
         i += 1
     }
 }
@@ -151,13 +151,13 @@ list_liveness :: fn(insts: []const lir.Inst, last: ^hash_map.HashMap(u32, usize)
     for k in 0..n {
         visit_insts(insts[k..k + 1], fn(x: ^const lir.Inst) {
             lir.for_each_value(&x.op, fn(v: lir.Value) {
-                if .Temp(t) := v { last.put(t, k) }
+                if .Temp(t) = v { last.put(t, k) }
             });
             lir.for_each_place(&x.op, fn(p: ^const lir.Place) {
-                if .Deref(t) := p.base { last.put(t, k) }
+                if .Deref(t) = p.base { last.put(t, k) }
             })
         });
-        if d? := lir.dst_of(&insts[k].op) { defined.push((t: d, at: k)) }
+        if d? = lir.dst_of(&insts[k].op) { defined.push((t: d, at: k)) }
     }
     live := make_fill(n + 1, i64(0));
     for x in defined {
@@ -181,7 +181,7 @@ lc_runs :: fn(c: ^LirC, insts: []const lir.Inst, mark: usize) -> Unsup!() needs 
     blobs := 0;
     if n >= 3 {
         for x in insts {
-            if d? := lir.dst_of(&x.op) and c.is_blob(d) {
+            if d? = lir.dst_of(&x.op) and c.is_blob(d) {
                 blobs += 1;
                 if blobs is 2 { break }
             }
@@ -200,10 +200,10 @@ lc_runs :: fn(c: ^LirC, insts: []const lir.Inst, mark: usize) -> Unsup!() needs 
     for k in 0..n {
         visit_insts(insts[k..k + 1], fn(x: ^const lir.Inst) {
             lir.for_each_value(&x.op, fn(v: lir.Value) {
-                if .Temp(t) := v and c.run_gen[t] is g { c.run_last[t] = k }
+                if .Temp(t) = v and c.run_gen[t] is g { c.run_last[t] = k }
             });
             lir.for_each_place(&x.op, fn(p: ^const lir.Place) {
-                if .Deref(t) := p.base and c.run_gen[t] is g { c.run_last[t] = k }
+                if .Deref(t) = p.base and c.run_gen[t] is g { c.run_last[t] = k }
             })
         })
     }
@@ -255,7 +255,7 @@ is_blob :: fn(c: ^LirC, t: u32) -> bool needs Alloc {
 /// Whether the top level of `insts` writes a temporary that is a blob in C.
 holds_blobs :: fn(c: ^LirC, insts: []const lir.Inst) -> bool needs Alloc {
     for x in insts {
-        if d? := lir.dst_of(&x.op) and c.is_blob(d) { return true }
+        if d? = lir.dst_of(&x.op) and c.is_blob(d) { return true }
     }
     false
 }
@@ -297,7 +297,7 @@ has_rung_target :: fn(c: ^LirC, insts: []const lir.Inst) -> bool needs Alloc {
     if not c.nested_fns { return false }
     found := false;
     visit_insts(insts, fn(i: ^const lir.Inst) {
-        if .Block(l, _) := i.op {
+        if .Block(l, _) = i.op {
             for x in c.f.loops {
                 if x.cont is l and x.brk is not l { found = true }
             }
@@ -346,7 +346,7 @@ lc_dest :: fn(c: ^LirC, a: ^const lir.Inst, b: ^const lir.Inst) -> ?string needs
         }
         .Store(p, x) => {
             if x is not .Temp(d) { return null }
-            .Local(l) := p.base else return null;
+            .Local(l) = p.base else return null;
             if p.proj.len is not 0 or fg.is_borrowed(l) or c.f.locals[l].ty is not t { return null }
             loc := &c.f.locals[l];
             if loc.addressed or loc.captured or (fg.g.opts.safe and usize(l) < fg.safe_addr.len and fg.safe_addr[l]) { return null }

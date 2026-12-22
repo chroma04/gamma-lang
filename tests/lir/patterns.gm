@@ -18,8 +18,8 @@ classify :: fn(n: i32) -> u8 => match n {
 }
 
 first :: fn(x: ?i32, y: u8!i32) -> i32 {
-    if v? := x { return v }
-    if r! := y { return r }
+    if v? = x { return v }
+    if r! = y { return r }
     -1
 }
 

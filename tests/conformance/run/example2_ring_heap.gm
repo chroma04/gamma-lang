@@ -81,7 +81,7 @@ heap_pop :: fn(T: type, const N: usize, h: ^Heap(T, N)) -> ?T {
 }
 
 drain :: fn(T: type, const N: usize, h: ^Heap(T, N)) needs Yield(T) {
-    while x? := heap_pop(h) { yield(x) }
+    while x? = heap_pop(h) { yield(x) }
 }
 
 Job :: struct { prio: u32, id: u32 }
@@ -92,7 +92,7 @@ int_greater :: fn(a, b: i32) -> bool => a > b
 main :: fn() needs Out {
     r := ring(i32, 4);
     for i in 1..=6 {
-        if ev? := ring_push(&r, i * 10) { print("evicted {}\n", ev) }
+        if ev? = ring_push(&r, i * 10) { print("evicted {}\n", ev) }
     }
     for x in ring_items(&r) { print("ring: {}\n", x) }
 

@@ -68,7 +68,7 @@ run_one :: fn(cfg: ^const Config, file: string, cc: ?string, keep_checks: bool) 
     argv.push("--diag-format=short");
     argv.push(file);
     env := list(string);
-    if c? := cc { env.push(str.format("CC={}", c)) }
+    if c? = cc { env.push(str.format("CC={}", c)) }
     if keep_checks { env.push("GAMMA_KEEP_CHECKS=1") }
     cache := path.join_alloc([_]string(cfg.work, "cache"));
     env.push(str.format("GAMMA_CACHE_DIR={}", cache));

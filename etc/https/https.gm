@@ -63,7 +63,7 @@ pub request :: fn(method: string, target: string, headers: []const http.Header, 
     host := u.host or return !.Http(.UnsupportedUrl);
     if host.len is 0 { return !.Http(.UnsupportedUrl) }
     port := u.port or 443;
-    if cfg? := opts.tls { return exchange(cfg, host, port, method, u, headers, body, opts.limits) }
+    if cfg? = opts.tls { return exchange(cfg, host, port, method, u, headers, body, opts.limits) }
     own := tls.client() or e => return !.Tls(e);
     defer own.deinit();
     exchange(&own, host, port, method, u, headers, body, opts.limits)
@@ -73,10 +73,10 @@ exchange :: fn(cfg: ^const tls.Config, host: string, port: u16, method: string, 
     t := tls.over(cfg);
     defer t.close_all();
     result := with &t => talk(host, port, method, u, headers, body, limits);
-    if !e := result {
+    if !e = result {
         // An `IoError` that hides a TLS failure is reported as that failure.
         if e is .Io(.Other(-1)) or e is .Io(.ConnectionReset) {
-            if te? := t.last_error { return !.Tls(te) }
+            if te? = t.last_error { return !.Tls(te) }
         }
         return !.Http(e)
     }
@@ -101,8 +101,8 @@ pub serve_one :: fn(l: net.Listener, cfg: ^const tls.Config, handle: http.Handle
     t := tls.over(cfg);
     defer t.close_all();
     result := with &t => answer(l, handle, limits);
-    if !e := result {
-        if te? := t.last_error { return !.Tls(te) }
+    if !e = result {
+        if te? = t.last_error { return !.Tls(te) }
         return !.Http(e)
     }
 }

@@ -13,7 +13,7 @@ keep :: fn(h: ^Holder, n: Node) {
 Walk :: struct { cur: ?^const Node = null, seen: i32 = 0 }
 
 visit :: fn(w: ^Walk) {
-    if c? := w.cur { w.seen += c.v }
+    if c? = w.cur { w.seen += c.v }
 }
 
 // An address stored for the work that follows and replaced before the block ends does

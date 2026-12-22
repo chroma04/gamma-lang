@@ -138,7 +138,7 @@ pub StmtKind :: enum {
     Defer(is_err: bool, body: ^Stmt),
     When(^WhenStmt),
     While(WhileStmt),
-    /// `pattern := value else fallback` with a refutable pattern (§4.5).
+    /// `pattern = value else fallback` with a refutable pattern (§4.5).
     LetElse(pat: Pattern, value: ^Expr, fallback: ^Expr),
     /// A nested block used as a statement.
     Block(Block),
@@ -176,7 +176,7 @@ pub Cond :: struct {
 }
 
 pub CondPart :: enum {
-    /// `pattern := e`
+    /// `pattern = e`
     Bind(pat: Pattern, value: ^Expr),
     Expr(^Expr),
 }
@@ -761,28 +761,28 @@ pub for_each_child :: fn(e: ^const Expr, f: fn(c: ^const Expr)) {
         }
         .Field(x, _) => .TupleField(x, _, _) => f(x),
         .ArrayType(a) => {
-            if l? := a.len { f(l) }
+            if l? = a.len { f(l) }
             f(a.elem)
         }
         .Slice(sl) => {
             f(sl.base);
-            if x? := sl.lo { f(x) }
-            if x? := sl.hi { f(x) }
+            if x? = sl.lo { f(x) }
+            if x? = sl.hi { f(x) }
         }
         .Call(callee, args, _) => {
             f(callee);
             for i in 0..args.len { arg_expr(&args[i], f) }
         }
         .Intrinsic(x) => {
-            if args? := x.args {
+            if args? = x.args {
                 for i in 0..args.len { arg_expr(&args[i], f) }
             }
         }
-        .Return(v) => if x? := v { f(x) }
-        .Break(b) => if v? := b.value { f(v) }
+        .Return(v) => if x? = v { f(x) }
+        .Break(b) => if v? = b.value { f(v) }
         .Resume(r) => {
             f(r.cont);
-            if v? := r.value { f(v) }
+            if v? = r.value { f(v) }
         }
         _ => {}
     }

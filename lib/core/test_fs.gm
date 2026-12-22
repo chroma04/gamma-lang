@@ -208,7 +208,7 @@ resolve_parent :: fn(m: ^MemFs, path: string) -> IoError!MemPath {
     while true {
         c := next_component(path, &pos) or break;
         if is_dot_dot(c) { return !.InvalidInput }
-        if p? := pending {
+        if p? = pending {
             if not m.nodes.items[cur].is_dir { return !.Other(ERR_NOTDIR) }
             cur = find_child(m, cur, p) or return !.NotFound
         }
@@ -229,7 +229,7 @@ mem_open :: fn(m: ^MemFs, path: string, o: OpenOptions, now: i64) -> IoError!Fil
     p := try resolve_parent(m, path);
     id: usize = 0;
     if not p.root {
-        if existing? := find_child(m, p.parent, p.name) {
+        if existing? = find_child(m, p.parent, p.name) {
             if o.exclusive { return !.AlreadyExists }
             id = existing
         } else {
@@ -451,7 +451,7 @@ mem_rename :: fn(m: ^MemFs, from, to: string, now: i64) -> IoError!() {
         }
     }
     existing := find_child(m, dest.parent, dest.name);
-    if e? := existing {
+    if e? = existing {
         if e is id { return }
         if m.nodes.items[e].is_dir {
             if not is_dir { return !.Other(ERR_ISDIR) }
@@ -464,7 +464,7 @@ mem_rename :: fn(m: ^MemFs, from, to: string, now: i64) -> IoError!() {
     a := m.alloc;
     name := with trapping(a) { list(u8) };
     if not fill_name(&name, dest.name) { return !.NoSpace }
-    if e? := existing { unlink(m, e) }
+    if e? = existing { unlink(m, e) }
     n := &m.nodes.items[id];
     n.name.deinit();
     n.name = name;

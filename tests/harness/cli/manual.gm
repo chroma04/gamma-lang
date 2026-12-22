@@ -133,7 +133,7 @@ section_citations_name_sections :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     for top in ("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "A", "B", "C", "D") {
         out := try t.run_ok(t.gamma([_]string("spec", "--toc", top)));
         for line in str.lines(out.out) {
-            if first? := nth(str.fields(line), 0) { ids.push(first) }
+            if first? = nth(str.fields(line), 0) { ids.push(first) }
         }
     }
     try t.check(ids.len > 200, "only {} sections", ids.len);
@@ -162,7 +162,7 @@ check_citations :: fn(t: ^kit.T, p: string, ids: []const string, bad: ^List(u8),
     for line in str.lines(text) {
         n += 1;
         rest := line;
-        while at? := str.find(rest, "§") {
+        while at? = str.find(rest, "§") {
             after := str.trim_start(rest[at + "§".len..]);
             id := citation(after);
             if id.len > 0 {

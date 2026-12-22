@@ -100,7 +100,7 @@ main :: fn() needs Out {
     print("closure {} {} {}\n", out.id, out.vals[1], offset);
     // optionals of big structs
     for k in 0..3 {
-        if m? := maybe(k) {
+        if m? = maybe(k) {
             print("some {} {}\n", k, total(m))
         } else {
             print("none {}\n", k)
@@ -120,7 +120,7 @@ main :: fn() needs Out {
     z := checked(9) or mkrec(1);
     print("z {}\n", z.id);
     pr := both(1, 2);
-    if p! := pr {
+    if p! = pr {
         print("both {} {}\n", p.0.id, p.1.id)
     }
     pe := both(1, 7);

@@ -21,7 +21,7 @@ produce :: fn(p: ^Pipe) needs Task + Out {
 }
 
 double :: fn(p: ^Pipe) needs Task + Out {
-    while x? := p.a.recv() {
+    while x? = p.a.recv() {
         print("doubling {}\n", x);
         _ = p.b.send(x * 2)
     }
@@ -30,14 +30,14 @@ double :: fn(p: ^Pipe) needs Task + Out {
 
 consume :: fn(p: ^Pipe) needs Task + Out {
     sum: u32 = 0;
-    while x? := p.b.recv() { sum += x }
+    while x? = p.b.recv() { sum += x }
     print("sum {}, send after close: {}, closed: {}\n", sum, p.b.send(1), p.b.is_closed())
 }
 
 // A helper generic in the scheduler's effects: its `E` comes from the caller's `Sched`.
 drain :: fn(E: effects, name: string, c: ^chan.Channel(u32)) -> u32 needs fiber.Sched(E) + Out {
     n: u32 = 0;
-    while x? := c.recv() {
+    while x? = c.recv() {
         print("{} got {}\n", name, x);
         n += 1;
         fiber.Sched.yield_now()

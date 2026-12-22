@@ -50,7 +50,7 @@ parse_ord :: fn(s: string) needs Out {
 
 from_week :: fn(y: i32, w: u8, day: i64) needs Out {
     print("{}-W{}-{}: ", y, w, day);
-    if d? := time.from_iso_week(y, w, weekday_of(day)) {
+    if d? = time.from_iso_week(y, w, weekday_of(day)) {
         show(d);
         print("\n")
     } else {
@@ -60,7 +60,7 @@ from_week :: fn(y: i32, w: u8, day: i64) needs Out {
 
 from_ord :: fn(y: i32, n: u16) needs Out {
     print("{}/{}: ", y, n);
-    if d? := time.from_ordinal(y, n) {
+    if d? = time.from_ordinal(y, n) {
         show(d);
         print("\n")
     } else {

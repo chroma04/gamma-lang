@@ -124,7 +124,7 @@ pub Setup :: struct {
 /// the input's package, or outside a package, the input's directory; never the standard
 /// library or other packages. Gives the message if the input cannot be read.
 pub own_files :: fn(path: string) -> string!string needs Alloc + Fs {
-    if root? := load.find_package_root(path) { return root }
+    if root? = load.find_package_root(path) { return root }
     abs := load.absolute_path(path);
     if not (load.is_dir(abs) or load.is_file(abs)) { return !str.format("cannot read `{}`: No such file or directory (os error 2)", path) }
     if load.is_dir(abs) { return abs }
@@ -159,7 +159,7 @@ pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + 
                 s := sema.sema(&l);
                 check.install(&s);
                 s.resolve_ambient();
-                if m? := l.load_root(path) {
+                if m? = l.load_root(path) {
                     s.resolve_declarations();
                     // A root without `main` is a library, checked with its tests.
                     check.check_program(&s, m, l.lookup(m, "main") is null)

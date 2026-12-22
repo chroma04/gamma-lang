@@ -47,12 +47,12 @@ pub hash_map_with :: fn(K, V: type,
 }
 
 key_hash :: fn(K: type, const hash: ?^fn(key: ^const K, seed: u64) -> u64, k: ^const K, seed: u64) -> u64 {
-    if f? := hash { return f(k, seed) }
+    if f? = hash { return f(k, seed) }
     @hash(k^, seed)
 }
 
 key_eq :: fn(K: type, const eq: ?^fn(a, b: ^const K) -> bool, a, b: ^const K) -> bool {
-    if f? := eq { return f(a, b) }
+    if f? = eq { return f(a, b) }
     a^ is b^
 }
 
@@ -129,7 +129,7 @@ grow_raw :: fn(m: ^RawMap, size, align, state: usize, hash_slot: ^fn(slot: [^]co
 #invalidates(m)
 pub put :: fn(K, V: type, const hash: ?^fn(key: ^const K, seed: u64) -> u64, const eq: ?^fn(a, b: ^const K) -> bool,
               m: ^HashMap(K, V, hash, eq), k: K, v: V) needs Alloc {
-    if i? := m.find(&k) {
+    if i? = m.find(&k) {
         m.slots[i].value = v;
         return
     }
@@ -177,7 +177,7 @@ pub entry :: fn(K, V: type, const hash: ?^fn(key: ^const K, seed: u64) -> u64, c
         while true {
             s := &m.slots[i];
             if s.state is EMPTY {
-                if t? := tomb {
+                if t? = tomb {
                     m.slots[t] = Slot(K, V)(state: FULL, key: k, value: default);
                     m.count += 1;
                     return Entry(K, V)(key: &m.slots[t].key, value: &m.slots[t].value, found: false)

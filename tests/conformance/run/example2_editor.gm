@@ -211,7 +211,7 @@ main :: fn() -> IoError!() needs Out + In + Alloc {
     }
     r := io.reader();
     n: u32 = 0;
-    while line? := try r.next_line() {
+    while line? = try r.next_line() {
         n += 1;
         text := str.trim(line);
         if text.len is 0 or text[0] is '#' { continue }
@@ -231,7 +231,7 @@ main :: fn() -> IoError!() needs Out + In + Alloc {
             print("  out of memory ({} of {} bytes live)\n", budget.live, budget.limit);
             continue
         }
-        if done! := outcome {
+        if done! = outcome {
             if done { break }
         } else e => match e {
             .Unknown(c) => print("  unknown command: {}\n", c),

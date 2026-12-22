@@ -9,7 +9,7 @@
 /// the directory of the executable, as in an installed release, or else, for a compiler
 /// built in a checkout (`target/bootstrap/gamma`), the checkout's `lib/std` two levels up.
 pub std_root :: fn() -> string needs Alloc + Env + Fs {
-    if dir? := Env.var("GAMMA_STD") { return dir }
+    if dir? = Env.var("GAMMA_STD") { return dir }
     found := parent(executable()) or ".";
     bin := if found.len is 0 => "." else found;
     installed := join(join(bin, ".."), "lib/gamma/std");
@@ -22,7 +22,7 @@ pub std_root :: fn() -> string needs Alloc + Env + Fs {
 /// The directory of the core library: `$GAMMA_CORE`, or else `core` next to the standard
 /// library's directory.
 pub core_root :: fn(std: string) -> string needs Alloc + Env {
-    if dir? := Env.var("GAMMA_CORE") { return dir }
+    if dir? = Env.var("GAMMA_CORE") { return dir }
     join(join(std, ".."), "core")
 }
 
@@ -30,7 +30,7 @@ pub core_root :: fn(std: string) -> string needs Alloc + Env {
 /// the standard library's directory (an installation), or else two levels above it (the
 /// repository).
 pub runtime_dir :: fn(std: string) -> string needs Alloc + Env + Fs {
-    if dir? := Env.var("GAMMA_RUNTIME") { return dir }
+    if dir? = Env.var("GAMMA_RUNTIME") { return dir }
     installed := join(join(std, ".."), "runtime");
     if is_file(join(installed, "gm_rt.c")) { return installed }
     join(join(join(std, ".."), ".."), "runtime")

@@ -420,7 +420,7 @@ index_of_byte :: fn(s: []const u8, c: u8) -> ?usize {
     i: usize = 0;
     want := Bytes32(..c);
     while i + 32 <= s.len {
-        if k? := Bytes32.load(s[i..]).lanes_eq(want).first() { return i + k }
+        if k? = Bytes32.load(s[i..]).lanes_eq(want).first() { return i + k }
         i += 32
     }
     for j in i..s.len {

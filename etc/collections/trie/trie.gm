@@ -133,16 +133,16 @@ pub has_prefix :: fn(V: type, t: ^const Trie(V), prefix: string) -> bool {
 pub longest_prefix :: fn(V: type, t: ^const Trie(V), text: string) -> ?Entry(V) {
     n: u32 = 0;
     best: ?Entry(V) = null;
-    if v? := t.nodes[0].value { best = Entry(V)(key: text[0..0], value: v) }
+    if v? = t.nodes[0].value { best = Entry(V)(key: text[0..0], value: v) }
     for i, b in enumerate(text) {
         n = t.child(n, b) or break;
-        if v? := t.nodes[n].value { best = Entry(V)(key: text[0..i + 1], value: v) }
+        if v? = t.nodes[n].value { best = Entry(V)(key: text[0..i + 1], value: v) }
     }
     best
 }
 
 walk :: fn(V: type, t: ^Trie(V), n: u32) needs Alloc + Yield(Entry(V)) {
-    if v? := t.nodes[n].value { yield(Entry(V)(key: t.key_buf.items, value: v)) }
+    if v? = t.nodes[n].value { yield(Entry(V)(key: t.key_buf.items, value: v)) }
     for i in 0..t.nodes[n].edges.len {
         e := t.nodes[n].edges[i];
         t.key_buf.push(e.byte);

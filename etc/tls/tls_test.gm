@@ -34,14 +34,14 @@ pair :: fn(client_cfg: ^const Config, server_cfg: ^const Config, host: string) -
     for _ in 0..20 {
         cr := cl.handshake();
         sr := sv.handshake();
-        if !e := cr {
+        if !e = cr {
             if e is not .Io(.WouldBlock) {
                 cl.close();
                 sv.close();
                 return !e
             }
         }
-        if !e := sr {
+        if !e = sr {
             if e is not .Io(.WouldBlock) {
                 cl.close();
                 sv.close();

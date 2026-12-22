@@ -33,6 +33,6 @@ main :: fn() -> IoError!() needs Out + Net {
     Net.close_listener(l);
 
     // Nobody listens on the port any more.
-    if !e := Net.connect("127.0.0.1", port) { print("refused: {}\n", e) }
-    if !e := Net.connect("no-such-host.invalid", 80) { print("unknown host: {}\n", u8(e) > 0) }
+    if !e = Net.connect("127.0.0.1", port) { print("refused: {}\n", e) }
+    if !e = Net.connect("no-such-host.invalid", 80) { print("unknown host: {}\n", u8(e) > 0) }
 }

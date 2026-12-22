@@ -12,8 +12,10 @@ gated :: fn(flag: bool, o: ?i32) -> ?i32 => if flag => o else null
 
 either :: fn(flag: bool, o: ?bool) -> bool => flag or (o or false)
 
-pair :: fn(t: (i32, i32)) -> i32 {
-    (a, b) := t else return 0; //~ ERROR this condition always succeeds; use a plain binding instead
+P :: struct { x: i32 }
+
+pair :: fn(t: (P, P)) -> i32 {
+    (P(x: a), P(x: b)) = t else return 0; //~ ERROR this condition always succeeds; use a plain binding instead
     a + b
 }
 
@@ -22,5 +24,5 @@ main :: fn() {
     _ = flag_or(true, null);
     _ = gated(true, 1);
     _ = either(false, null);
-    _ = pair((1, 2))
+    _ = pair((P(x: 1), P(x: 2)))
 }

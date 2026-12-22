@@ -125,7 +125,7 @@ enum_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
         0 where ints.len > 0 => {
             // The loop runs four times: what it calls counts four times.
             v := g.vars[g.rng.pick(ints.items)];
-            .Int(t) := v.ty else return;
+            .Int(t) = v.ty else return;
             e := g.fresh("e");
             g.push_var(e, .Dk, false);
             g.mult *= 4;

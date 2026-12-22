@@ -28,7 +28,7 @@ main :: fn() -> IoError!() needs Out + Sys {
     table[2] = 30;
     print("{} {}\n", table[2], msg.cstr_len());
     ptr = &nine;
-    if p? := ptr { print("{}\n", p^) }
+    if p? = ptr { print("{}\n", p^) }
     m := thread.mutex();
     print("try {} {}\n", m.try_lock(), m.try_lock());
     m.unlock()

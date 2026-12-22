@@ -158,7 +158,7 @@ clamp :: fn(n: u32) -> u32 {
 }
 
 first :: fn(x: ?u32, n: u32) -> u32 {
-    a := if v? := x { v } else { 0 };
+    a := if v? = x { v } else { 0 };
     b := if a > n { a } else { n };
     return a + b
 }
@@ -330,7 +330,7 @@ main :: fn() needs Out {
 /// Whether the member `key` of the object `v` is the string `want`.
 member_is :: fn(v: json.Value, key, want: string) -> bool {
     m := json.get(v, key) or return false;
-    if .String(s) := m { return s is want }
+    if .String(s) = m { return s is want }
     false
 }
 
@@ -342,8 +342,8 @@ json_output_names_the_rule :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(diags.len is 6, "{} diagnostics:\n{}", diags.len, out.err);
     for diag in diags {
         code_is_string := false;
-        if c? := json.get(diag, "code") {
-            if .String(_) := c { code_is_string = true }
+        if c? = json.get(diag, "code") {
+            if .String(_) = c { code_is_string = true }
         }
         try t.check(member_is(diag, "severity", "warning") and code_is_string, "not a warning with a code:\n{}", out.err)
     }

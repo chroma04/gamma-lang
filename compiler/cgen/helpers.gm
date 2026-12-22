@@ -55,7 +55,7 @@ hat :: fn(ty: ^const CTypes, v: string, off: string) -> string needs Alloc =>
 
 /// `bool f(const uint8_t *a, const uint8_t *b)` (or `gm_sview` in Safe mode): `is` on values of type `t`.
 eq_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
-    if n? := h.eq.get(t.id) { return n }
+    if n? = h.eq.get(t.id) { return n }
     params := if ty.safe => "gm_sview a, gm_sview b" else "const uint8_t *a, const uint8_t *b";
     name := h.declare_helper(ty, &h.eq, "eq", t, "bool", params);
     b := list(u8);
@@ -136,7 +136,7 @@ eq_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
             }
             .Adt(_, _) => match ty.adt_of(t).kind {
                 .Struct(sd) => {
-                    if u? := sd.bits {
+                    if u? = sd.bits {
                         f := h.eq_fn(ty, u);
                         b.write("    return {}(a, b);\n", f)
                     } else {
@@ -155,7 +155,7 @@ eq_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
                     b.write("    {} ta = GM_LD({}, {} + {}), tb = GM_LD({}, {} + {});\n", tc, tc, ap, offs[0], tc, bp, offs[0]);
                     b.extend("    if (ta != tb) return false;\n");
                     for v in variants {
-                        if pt? := v.payload {
+                        if pt? = v.payload {
                             f := h.eq_fn(ty, pt);
                             os := str.format("{}", offs[1]);
                             b.write("    if (ta == ({}){}) return {}({}, {});\n", tc, string(v.tag.to_decimal()), f, hat(ty, "a", os), hat(ty, "b", os))
@@ -181,7 +181,7 @@ bytewise_eq :: fn(ty: ^CTypes, t: Ty) -> bool needs Alloc => match ty.repr(t) {
 
 /// `bool f(const uint8_t *a, const uint8_t *b)` (or `gm_sview` in Safe mode): `a < b` for values of type `t`.
 less_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
-    if n? := h.less.get(t.id) { return n }
+    if n? = h.less.get(t.id) { return n }
     params := if ty.safe => "gm_sview a, gm_sview b" else "const uint8_t *a, const uint8_t *b";
     name := h.declare_helper(ty, &h.less, "lt", t, "bool", params);
     b := list(u8);
@@ -223,7 +223,7 @@ less_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
                 }
                 esz := ty.size(elem);
                 if ty.safe {
-                    if n? := array_len {
+                    if n? = array_len {
                         b.write("    uintptr_t na = {}, nb = {};\n    gm_sview va = a, vb = b;\n", n, n)
                     } else {
                         b.write("    uintptr_t na = GM_LD(uintptr_t, a.p + {}), nb = GM_LD(uintptr_t, b.p + {});\n", p, p);
@@ -239,7 +239,7 @@ less_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
                         b.extend("    return na < nb;\n")
                     }
                 } else {
-                    if n? := array_len {
+                    if n? = array_len {
                         b.write("    uintptr_t na = {}, nb = {};\n    const uint8_t *pa = a, *pb = b;\n", n, n)
                     } else {
                         b.write("    uintptr_t na = GM_LD(uintptr_t, a + {}), nb = GM_LD(uintptr_t, b + {});\n", p, p);
@@ -263,7 +263,7 @@ less_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
                     b.write("    return GM_LD({}, {} + {}) < GM_LD({}, {} + {});\n", tc, ap, o, tc, bp, o)
                 }
                 .Struct(sd) => {
-                    if u? := sd.bits {
+                    if u? = sd.bits {
                         f := h.less_fn(ty, u);
                         b.write("    return {}(a, b);\n", f)
                     } else {
@@ -301,14 +301,14 @@ hash_scalar :: fn(ty: ^CTypes, t: Ty, at: string) -> ?string needs Alloc => matc
 /// The statement that mixes the value of type `t` at C address/view `at` into `h`.
 hash_step :: fn(h: ^Helpers, ty: ^CTypes, t: Ty, at: string) -> string needs Alloc {
     ap := if ty.safe => str.format("({}).p", at) else at;
-    if e? := hash_scalar(ty, t, ap) { return str.format("h = {};", e) }
+    if e? = hash_scalar(ty, t, ap) { return str.format("h = {};", e) }
     str.format("h = {}({}, h);", h.hash_fn(ty, t), at)
 }
 
 /// The statements that mix the `count` (a C expression) elements of type `elem` at C
 /// address/view `data` into `h`: bytes eight at a time, others one by one.
 hash_elems :: fn(h: ^Helpers, ty: ^CTypes, elem: Ty, data: string, count: string) -> string needs Alloc {
-    if .Int(signed, bits, _) := ty.repr(elem) and not signed and bits is 8 {
+    if .Int(signed, bits, _) = ty.repr(elem) and not signed and bits is 8 {
         dp := if ty.safe => str.format("{}.p", data) else data;
         return str.format("    h = gm_mix_bytes(h, {}, {});\n", dp, count)
     }
@@ -319,13 +319,13 @@ hash_elems :: fn(h: ^Helpers, ty: ^CTypes, elem: Ty, data: string, count: string
 
 /// `uint64_t f(const uint8_t *v, uint64_t h)` (or `gm_sview v` in Safe mode): mixes the value into `h`.
 hash_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
-    if n? := h.hash.get(t.id) { return n }
+    if n? = h.hash.get(t.id) { return n }
     params := if ty.safe => "gm_sview v, uint64_t h" else "const uint8_t *v, uint64_t h";
     name := h.declare_helper(ty, &h.hash, "hash", t, "uint64_t", params);
     b := list(u8);
     p := ty.lay.target.ptr_bytes;
     vp := hptr(ty, "v");
-    if e? := hash_scalar(ty, t, vp) {
+    if e? = hash_scalar(ty, t, vp) {
         b.write("    return {};\n", e);
         h.define_helper(name, "uint64_t", params, b.items);
         return name
@@ -364,7 +364,7 @@ hash_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
         }
         .Adt(_, _) => match ty.adt_of(t).kind {
             .Struct(sd) => {
-                if u? := sd.bits {
+                if u? = sd.bits {
                     b.write("    {}\n", h.hash_step(ty, u, "v"))
                 } else {
                     offs := ty.offsets(t);
@@ -380,7 +380,7 @@ hash_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
                 for i, var in enumerate(variants) {
                     b.write("    if (tg == ({}){}) {{\n", tc, string(var.tag.to_decimal()));
                     b.write("        h = gm_mix64(h, {});\n", i);
-                    if pt? := var.payload {
+                    if pt? = var.payload {
                         b.write("        {}\n", h.hash_step(ty, pt, hat(ty, "v", str.format("{}", offs[1]))))
                     }
                     b.extend("        return h;\n    }\n")

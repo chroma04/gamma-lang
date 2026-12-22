@@ -37,7 +37,7 @@ fail :: fn(p: ^const Parser, kind: Kind) -> Error => .Syntax(SyntaxError(pos: p.
 peek :: fn(p: ^const Parser) -> ?u8 => p.src.get(p.pos)
 
 skip_ws :: fn(p: ^Parser) {
-    while c? := peek(p) {
+    while c? = peek(p) {
         if c in (' ', '\t', '\n', '\r') { p.pos += 1 } else { break }
     }
 }
@@ -154,7 +154,7 @@ object :: fn(p: ^Parser) -> Error!Value needs Alloc {
 
 digit_run :: fn(p: ^Parser) -> usize {
     n := 0;
-    while c? := peek(p) {
+    while c? = peek(p) {
         if c not in '0'..='9' { break }
         n += 1;
         p.pos += 1
@@ -177,10 +177,10 @@ number :: fn(p: ^Parser) -> Error!Value {
     }
     exp_at := p.pos;
     exp: i32 = 0;
-    if c? := peek(p) and c in ('e', 'E') {
+    if c? = peek(p) and c in ('e', 'E') {
         p.pos += 1;
         neg := false;
-        if s? := peek(p) and s in ('+', '-') {
+        if s? = peek(p) and s in ('+', '-') {
             neg = s is '-';
             p.pos += 1
         }

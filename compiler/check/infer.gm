@@ -56,20 +56,20 @@ root :: fn(t: ^InferTable, v: u32) -> u32 {
 
 /// Records that the conversion at `span` gave `ty`, a variable, its type.
 note_fixed_by :: fn(t: ^InferTable, tys: ^const types.Types, ty: Ty, span: source.Span) {
-    .Infer(v) := tys.kind(ty) else return;
+    .Infer(v) = tys.kind(ty) else return;
     r := usize(t.root(v));
     if t.vars[r].fixed_by is null { t.vars[r].fixed_by = span }
 }
 
 /// The conversion that gave `ty`, a variable, its type (see `note_fixed_by`).
 fixed_by :: fn(t: ^InferTable, tys: ^const types.Types, ty: Ty) -> ?source.Span {
-    .Infer(v) := tys.kind(ty) else return null;
+    .Infer(v) = tys.kind(ty) else return null;
     t.vars[t.root(v)].fixed_by
 }
 
 /// Replaces resolved variables at the top level of `ty` (not inside it).
 shallow :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty) -> Ty needs Alloc {
-    .Infer(v) := tys.kind(ty) else return ty;
+    .Infer(v) = tys.kind(ty) else return ty;
     r := t.root(v);
     t.vars[r].resolved or tys.intern(.Infer(r))
 }
@@ -114,7 +114,7 @@ resolve :: fn(t: ^InferTable, s: ^Sema, ty: Ty) -> Ty needs Load {
 resolve_args :: fn(t: ^InferTable, s: ^Sema, args: []const types.GenericArg) -> []const types.GenericArg needs Load {
     out := list(types.GenericArg);
     for a in args {
-        if .Type(x) := a => out.push(.Type(t.resolve(s, x))) else out.push(a)
+        if .Type(x) = a => out.push(.Type(t.resolve(s, x))) else out.push(a)
     }
     out.items
 }
@@ -133,7 +133,7 @@ resolve_sig :: fn(t: ^InferTable, s: ^Sema, sig: types.FnTy) -> types.FnTy needs
 
 /// The kind of an unresolved variable type, if `ty` is one.
 var_kind :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty) -> ?VarKind needs Alloc {
-    .Infer(v) := tys.kind(t.shallow(tys, ty)) else return null;
+    .Infer(v) = tys.kind(t.shallow(tys, ty)) else return null;
     t.vars[t.root(v)].kind
 }
 
@@ -141,7 +141,7 @@ var_kind :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty) -> ?VarKind needs Allo
 /// types. Returns false if it cannot be an integer.
 require_integer :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty) -> bool needs Alloc {
     st := t.shallow(tys, ty);
-    if .Infer(v) := tys.kind(st) {
+    if .Infer(v) = tys.kind(st) {
         r := usize(t.root(v));
         if t.vars[r].kind is not .Int { return false }
         t.vars[r].integer = true;
@@ -154,7 +154,7 @@ require_integer :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty) -> bool needs A
 /// Returns false if `ty` is a concrete type that is not an unsigned integer.
 require_unsigned :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty, fallback: Fallback) -> bool needs Alloc {
     st := t.shallow(tys, ty);
-    if .Infer(v) := tys.kind(st) {
+    if .Infer(v) = tys.kind(st) {
         r := usize(t.root(v));
         if t.vars[r].kind is not .Int { return false }
         t.vars[r].unsigned = true;
@@ -167,15 +167,15 @@ require_unsigned :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty, fallback: Fall
 /// Raises the fallback of an unresolved variable. If the variable was already given a
 /// different type early, returns that type and where it was settled.
 set_fallback :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty, fallback: Fallback) -> ?struct { ty: Ty, at: source.Span } needs Alloc {
-    .Infer(v) := tys.kind(ty) else {
-        if .Infer(w) := tys.kind(t.shallow(tys, ty)) {
+    .Infer(v) = tys.kind(ty) else {
+        if .Infer(w) = tys.kind(t.shallow(tys, ty)) {
             r := usize(t.root(w));
             t.vars[r].fallback = fallback_max(t.vars[r].fallback, fallback)
         }
         return null
     };
     r := usize(t.root(v));
-    if x? := t.vars[r].resolved and at? := t.vars[r].settled_at {
+    if x? = t.vars[r].resolved and at? = t.vars[r].settled_at {
         if fallback is .Usize and x is not tys.usize_ty() and tys.is_integer(x) { return (ty: x, at: at) }
         return null
     }
@@ -186,7 +186,7 @@ set_fallback :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty, fallback: Fallback
 }
 
 compatible :: fn(t: ^const InferTable, tys: ^types.Types, v: ^const Var, ty: Ty) -> bool {
-    if .Param(p) := tys.kind(ty) { return not v.unsigned and p in t.numeric_params }
+    if .Param(p) = tys.kind(ty) { return not v.unsigned and p in t.numeric_params }
     is_float := tys.kind(ty) is .Float(_);
     if v.kind is .Float { return is_float }
     if v.unsigned { return tys.is_integer(ty) and not tys.is_signed_integer(ty) }
@@ -201,8 +201,8 @@ unify :: fn(t: ^InferTable, tys: ^types.Types, a0, b0: Ty) -> Mismatch!() needs 
     if a is b or tys.is_error(a) or tys.is_error(b) { return }
     ka := tys.kind(a);
     kb := tys.kind(b);
-    if .Infer(x) := ka {
-        if .Infer(y) := kb {
+    if .Infer(x) = ka {
+        if .Infer(y) = kb {
             rx := t.root(x);
             ry := t.root(y);
             vx := t.vars[rx];
@@ -225,7 +225,7 @@ unify :: fn(t: ^InferTable, tys: ^types.Types, a0, b0: Ty) -> Mismatch!() needs 
         }
         return t.bind(tys, x, b)
     }
-    if .Infer(y) := kb { return t.bind(tys, y, a) }
+    if .Infer(y) = kb { return t.bind(tys, y, a) }
     if tys.has_infer(a) or tys.has_infer(b) { return t.unify_structural(tys, a, b) }
     !Mismatch()
 }
@@ -238,18 +238,18 @@ bind :: fn(t: ^InferTable, tys: ^types.Types, v: u32, ty: Ty) -> Mismatch!() nee
 
 unify_structural :: fn(t: ^InferTable, tys: ^types.Types, a, b: Ty) -> Mismatch!() needs Alloc {
     match tys.kind(a) {
-        .Ptr(c1, p1) => if .Ptr(c2, p2) := tys.kind(b) and c1 is c2 { return t.unify(tys, p1, p2) }
-        .ManyPtr(c1, e1) => if .ManyPtr(c2, e2) := tys.kind(b) and c1 is c2 { return t.unify(tys, e1, e2) }
-        .Slice(c1, e1) => if .Slice(c2, e2) := tys.kind(b) and c1 is c2 { return t.unify(tys, e1, e2) }
-        .Array(l1, e1, k1) => if .Array(l2, e2, k2) := tys.kind(b) and l1 is l2 and k1 is k2 { return t.unify(tys, e1, e2) }
-        .ParamArray(l1, e1) => if .ParamArray(l2, e2) := tys.kind(b) and l1 is l2 { return t.unify(tys, e1, e2) }
-        .Optional(x) => if .Optional(y) := tys.kind(b) { return t.unify(tys, x, y) }
-        .Cont(x) => if .Cont(y) := tys.kind(b) { return t.unify(tys, x, y) }
-        .Result(e1, o1) => if .Result(e2, o2) := tys.kind(b) {
+        .Ptr(c1, p1) => if .Ptr(c2, p2) = tys.kind(b) and c1 is c2 { return t.unify(tys, p1, p2) }
+        .ManyPtr(c1, e1) => if .ManyPtr(c2, e2) = tys.kind(b) and c1 is c2 { return t.unify(tys, e1, e2) }
+        .Slice(c1, e1) => if .Slice(c2, e2) = tys.kind(b) and c1 is c2 { return t.unify(tys, e1, e2) }
+        .Array(l1, e1, k1) => if .Array(l2, e2, k2) = tys.kind(b) and l1 is l2 and k1 is k2 { return t.unify(tys, e1, e2) }
+        .ParamArray(l1, e1) => if .ParamArray(l2, e2) = tys.kind(b) and l1 is l2 { return t.unify(tys, e1, e2) }
+        .Optional(x) => if .Optional(y) = tys.kind(b) { return t.unify(tys, x, y) }
+        .Cont(x) => if .Cont(y) = tys.kind(b) { return t.unify(tys, x, y) }
+        .Result(e1, o1) => if .Result(e2, o2) = tys.kind(b) {
             try t.unify(tys, e1, e2);
             return t.unify(tys, o1, o2)
         }
-        .Tuple(x, n1) => if .Tuple(y, n2) := tys.kind(b) and x.len is y.len and n1 is n2 {
+        .Tuple(x, n1) => if .Tuple(y, n2) = tys.kind(b) and x.len is y.len and n1 is n2 {
             for i in 0..x.len { try t.unify(tys, x[i], y[i]) }
             return
         }
@@ -272,7 +272,7 @@ settle_vars :: fn(t: ^InferTable, s: ^Sema, ty: Ty, at: source.Span) -> Ty needs
     r := t.resolve(s, ty);
     vars := list(u32);
     s.walk(r, fn(x: Ty) {
-        if .Infer(v) := s.tys.kind(x) { vars.push(v) }
+        if .Infer(v) = s.tys.kind(x) { vars.push(v) }
     });
     for v in vars {
         root_ := usize(t.root(v));

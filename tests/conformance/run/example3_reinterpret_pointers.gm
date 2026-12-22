@@ -16,7 +16,7 @@ main :: fn() needs Out + Sys {
     pp: ?^u32 = null;
     x: u32 = 77;
     @volatile_store(&pp, &x);
-    if q? := @volatile_load(&pp) { print("{}\n", q^) }
+    if q? = @volatile_load(&pp) { print("{}\n", q^) }
     pm := Perm(r: true, w: false, x: true, owner: 2);
     @volatile_store(&pm, Perm(r: false, w: true, x: false, owner: 1));
     pm2 := @volatile_load(&pm);

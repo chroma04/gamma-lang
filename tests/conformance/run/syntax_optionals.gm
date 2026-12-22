@@ -32,9 +32,9 @@ outcome :: fn(r: Err!i32) -> i32 => match r {
 main :: fn() needs Out {
     xs := [_]i32(4, 5, 6);
     // Binding conditions test with the shape patterns (§8.2).
-    if i? := find(xs[..], 5) { print("found at {}\n", i) } else { print("missing\n") }
-    if v! := parse(4) { print("parsed {}\n", v) } else e => print("error {}\n", e);
-    if v! := parse(-1) { print("parsed {}\n", v) } else e => print("error {}\n", e);
+    if i? = find(xs[..], 5) { print("found at {}\n", i) } else { print("missing\n") }
+    if v! = parse(4) { print("parsed {}\n", v) } else e => print("error {}\n", e);
+    if v! = parse(-1) { print("parsed {}\n", v) } else e => print("error {}\n", e);
     // A bare name binds the value as it is.
     whole := find(xs[..], 9);
     print("{}\n", whole is null);

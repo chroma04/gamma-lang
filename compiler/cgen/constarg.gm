@@ -96,7 +96,7 @@ lir_const_into :: fn(g: ^Gen, f: ^const lir.Func, defs: []const ?^const lir.Inst
                     if g.ty.bits_layout(ty) is not null { return false }
                     esz: u64 = 0;
                     offs: []const u64 = empty_slice(u64);
-                    if .Array(_, elem, _) := g.ty.kind(ty) { esz = g.ty.size(elem) } else { offs = g.ty.offsets(ty) }
+                    if .Array(_, elem, _) = g.ty.kind(ty) { esz = g.ty.size(elem) } else { offs = g.ty.offsets(ty) }
                     for k, x in enumerate(items) {
                         o := if offs.len > k => offs[k] else u64(k) * esz;
                         if not g.lir_const_into(f, defs, uses, x, off + o, sc, parts) { return false }

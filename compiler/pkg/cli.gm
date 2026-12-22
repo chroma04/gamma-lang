@@ -75,10 +75,10 @@ parse_args :: fn(args: []const string, value_opts, flag_opts: []const string) ->
             for rest in args[i..] { p.pos.push(rest) }
             break
         }
-        if opt? := str.strip_prefix(a, "--") {
+        if opt? = str.strip_prefix(a, "--") {
             name := opt;
             inline: ?string = null;
-            if split? := str.split_once(opt, "=") {
+            if split? = str.split_once(opt, "=") {
                 name = split.before;
                 inline = split.after
             }
@@ -152,7 +152,7 @@ fetch :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err 
     // The directory may also be given as `--dir`, as for the other commands.
     given := list(string);
     for d in p.pos { given.push(d) }
-    if d? := value_of(&p, "dir") { given.push(d) }
+    if d? = value_of(&p, "dir") { given.push(d) }
     if given.len > 1 { return !Failure.Usage("more than one directory given") }
     dir := given.items.first() or ".";
     root := root_of(dir) or e => { return !fail(e) };
@@ -185,7 +185,7 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
     p := try usage_failure(parse_args(args, keys[..], [0]string()[..]));
     if p.pos.len is not 1 { return !Failure.Usage("`add` needs exactly one dependency name") }
     name := p.pos[0];
-    if problem? := load.name_problem(name, "dependency") { return !fail(problem) }
+    if problem? = load.name_problem(name, "dependency") { return !fail(problem) }
     root := root_of(value_of(&p, "dir") or ".") or e => { return !fail(e) };
     refs := list(string);
     for k in ("tag", "branch", "rev", "version") {
@@ -200,10 +200,10 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
         return !Failure.Usage("`--sha256` needs `--url`")
     }
     dep: NewDep = .Path("");
-    if url? := value_of(&p, "url") {
+    if url? = value_of(&p, "url") {
         if refs.len > 0 { return !Failure.Usage("`--tag`, `--branch`, `--rev` and `--version` need `--git`") }
         dep = NewDep.Url(url: url, sha256: value_of(&p, "sha256"), subdir: value_of(&p, "subdir"))
-    } else if path? := value_of(&p, "path") {
+    } else if path? = value_of(&p, "path") {
         if refs.len > 0 or value_of(&p, "subdir") is not null {
             return !Failure.Usage("`--tag`, `--branch`, `--rev`, `--version` and `--subdir` need `--git`")
         }
@@ -211,8 +211,8 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
             return !fail(str.format("cannot use the path {}: No such file or directory (os error 2)", path))
         };
         dep = NewDep.Path(relative_path(root, abs))
-    } else if url? := value_of(&p, "git") {
-        if problem? := load.url_problem(url) { return !Failure.Usage(problem) }
+    } else if url? = value_of(&p, "git") {
+        if problem? = load.url_problem(url) { return !Failure.Usage(problem) }
         if refs.len > 1 { return !Failure.Usage("use only one of `--tag`, `--branch`, `--rev`, `--version`") }
         reference: ?struct { key: string, value: string } = null;
         if refs.len is 1 {
@@ -224,7 +224,7 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
                 }
             }
             reference = (key: k, value: v)
-        } else if v? := try newest_version(url) {
+        } else if v? = try newest_version(url) {
             reference = (key: "version", value: str.format("^{}", load.version_string(v)))
         }
         dep = NewDep.Git(url: url, reference: reference, subdir: value_of(&p, "subdir"))
@@ -256,7 +256,7 @@ newest_version :: fn(url: string) -> Failure!?load.Version needs Alloc + Proc {
     for t in tags {
         v := tag_version(t) or continue;
         if v.pre.len > 0 { continue }
-        if b? := best {
+        if b? = best {
             if load.cmp_version(v, b) < 0 { continue }
         }
         best = v
@@ -297,7 +297,7 @@ cache_command :: fn(args: []const string) -> Failure!() needs Alloc + Clock + En
             p := try usage_failure(parse_args(rest, [1]string("older-than")[..], [2]string("all", "dry-run")[..]));
             if p.pos.len > 0 { return !Failure.Usage("`cache clean` takes no arguments") }
             days: u64 = 30;
-            if v? := value_of(&p, "older-than") {
+            if v? = value_of(&p, "older-than") {
                 days = str.parse_int(u64, v) or {
                     return !Failure.Usage(str.format("`--older-than` needs a number of days, not `{}`", v))
                 }
@@ -331,7 +331,7 @@ new_package :: fn(args: []const string, create: bool) -> Failure!() needs Alloc 
         return !Failure.Usage("more than one directory given")
     }
     git_init := true;
-    if v? := value_of(&p, "vcs") {
+    if v? = value_of(&p, "vcs") {
         match v {
             "git" => {}
             "none" => { git_init = false }
@@ -339,8 +339,8 @@ new_package :: fn(args: []const string, create: bool) -> Failure!() needs Alloc 
         }
     }
     // A bad name is reported before anything is created.
-    if n? := value_of(&p, "name") {
-        if problem? := load.name_problem(n, "package") { return !fail(problem) }
+    if n? = value_of(&p, "name") {
+        if problem? = load.name_problem(n, "package") { return !fail(problem) }
     }
     created_here := false;
     if create {
@@ -368,7 +368,7 @@ new_package :: fn(args: []const string, create: bool) -> Failure!() needs Alloc 
     }
     derived_from: ?string = null;
     name := "";
-    if n? := value_of(&p, "name") {
+    if n? = value_of(&p, "name") {
         name = n
     } else {
         abs := canonicalize(dir) or {
@@ -376,7 +376,7 @@ new_package :: fn(args: []const string, create: bool) -> Failure!() needs Alloc 
         };
         dir_name := load.file_name(abs) or "";
         name = sanitize_name(dir_name);
-        if problem? := load.name_problem(name, "package") {
+        if problem? = load.name_problem(name, "package") {
             if created_here { _ = Fs.remove_dir(dir) }
             return !fail(str.format("the directory name `{}` gives the package name `{}`: {}; choose one with `--name`", dir_name, name, problem))
         }
@@ -397,7 +397,7 @@ new_package :: fn(args: []const string, create: bool) -> Failure!() needs Alloc 
     } else {
         print("     Created package `{}` in {}\n", name, dir)
     }
-    if d? := derived_from {
+    if d? = derived_from {
         print("        Note: `{}` is not a valid package name; use `--name` to choose another\n", d)
     }
     if report.git_initialized { print("     Initialized a git repository\n") }

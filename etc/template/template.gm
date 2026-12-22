@@ -129,7 +129,7 @@ pub compile :: fn(text: string) -> Error!Template needs Alloc {
         text_end := start;
         next := end;
         if is_block {
-            if cut? := standalone(text, start, end) {
+            if cut? = standalone(text, start, end) {
                 text_end = cut.0;
                 next = cut.1
             }
@@ -259,7 +259,7 @@ lookup :: fn(stack: ^const List(json.Value), name: string) -> json.Value {
     i := stack.len;
     while i > 0 {
         i -= 1;
-        if v? := json.get(stack[i], head) {
+        if v? = json.get(stack[i], head) {
             cur := v;
             rest := if dot < name.len => name[dot + 1..] else "";
             while rest.len > 0 {

@@ -225,7 +225,7 @@ main :: fn() needs Out + Alloc {
     ok: u32 = 0;
     for i, src in enumerate(lines[..]) {
         print("{}: {}\n", i + 1, src);
-        if v? := run_line(&store, src) {
+        if v? = run_line(&store, src) {
             print("  = {}\n", v);
             ok += 1
         }

@@ -25,7 +25,7 @@ consumer :: fn(s: ^Shared) needs Sys {
         total: u64 = 0;
         while got < 20 {
             cur := @atomic_load(&s.slot, .Acquire);
-            if p? := cur {
+            if p? = cur {
                 if @atomic_cas(&s.slot, p, null, .AcqRel, .Relaxed) is null {
                     total += p^;
                     destroy(p);

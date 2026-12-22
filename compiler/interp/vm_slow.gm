@@ -342,7 +342,7 @@ conv_word :: fn(op: tir.Builtin, from: IntW, to: IntW, v: u64) -> u64 {
 /// The trap of a slice from `lo` to `hi` of something of length `len`, out of bounds.
 #noinline
 slice_trap :: fn(m: ^Machine, n: ^Node, lo: u64, hi: u64, len: ?u64) -> Flow needs Alloc {
-    text := if l? := len => str.format("{}", l) else "?";
+    text := if l? = len => str.format("{}", l) else "?";
     m.trap(n.span, str.format("slice bounds {}..{} invalid for length {}", lo, hi, text))
 }
 
@@ -405,7 +405,7 @@ vm_cx_leave :: fn(m: ^Machine, act: ^Act, cx: u32) needs Alloc {
 vm_return :: fn(m: ^Machine, a: Act, base: u32, dst: []u8) -> Flow!() needs Run {
     fr := a.fr;
     if fr.defers.len > 0 {
-        is_err := if o? := fr.info.err_flag => dst[us(o)] is not 0 else false;
+        is_err := if o? = fr.info.err_flag => dst[us(o)] is not 0 else false;
         r := m.vm_unwind(a, 0, is_err);
         if a.cx is not base { m.pop_ctx(a.cx, base) }
         return r
@@ -456,12 +456,12 @@ vm_call :: fn(m: ^Machine, cx: u32, caller: ^const Code, f: u32, args: []Arg, ds
     m.end_frame(callee);
     m.release(mk);
     r or fl => {
-        if .Return(frame, _) := fl and frame is id {} else {
-            if .Trap(t) := fl and m.mode is .Debug { t.trace.push(TraceCall(fn_id: f, span: n.span)) }
+        if .Return(frame, _) = fl and frame is id {} else {
+            if .Trap(t) = fl and m.mode is .Debug { t.trace.push(TraceCall(fn_id: f, span: n.span)) }
             return !fl
         }
     };
-    if .Reg(rr) := dst and not direct { regs[rr] = m.rd_word(d) }
+    if .Reg(rr) = dst and not direct { regs[rr] = m.rd_word(d) }
 }
 
 /// Writes the arguments `args` of a call (in registers and slots of the frame whose
@@ -497,7 +497,7 @@ vm_put_args :: fn(m: ^Machine, info: ^FnInfo, first: usize, args: []Arg, regs: [
 /// zeroed first, so the call's arguments must have been read: the first may be in it).
 #inline
 vm_direct :: fn(m: ^const Machine, caller: ^const Code, dst: Dest, regs: [^]u64) -> bool {
-    if .Reg(r) := dst and m.word_locals and u64(r) * 8 >= caller.locals_size {
+    if .Reg(r) = dst and m.word_locals and u64(r) * 8 >= caller.locals_size {
         regs[r] = 0;
         return true
     }
@@ -518,7 +518,7 @@ vm_dest :: fn(m: ^Machine, dst: Dest, direct: bool, n: ^Node, regs: [^]u64, ret:
 /// function or a function pointer), as `call_value` makes it.
 vm_call_value :: fn(m: ^Machine, cx: u32, caller: ^const Code, at: u32, callee: ^Node, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, ret: []u8) -> Flow!() needs Run {
     cv := fat(regs, usize(at))[0..us(callee.size)];
-    if .Fn(sig) := m.kind(callee.ty) {
+    if .Fn(sig) = m.kind(callee.ty) {
         f := m.fn_from_addr(m.word(cv, 0)) or return !m.trap(n.span, "internal error: a function value without code");
         env := m.frame_of(m.word(cv, 1));
         ctx := m.word(cv, 2).to(u32);
@@ -553,7 +553,7 @@ vm_perform :: fn(m: ^Machine, cx: u32, caller: ^const Code, args: []Arg, dst: De
     if not m.p.is_ctl(x.effect_.eff, x.op) {
         node := &m.ctxs[us(k)];
         installing: ?struct { frame: ^Frame, label: u32 } = null;
-        if fr? := node.with_fr { installing = (frame: fr, label: node.with_label) }
+        if fr? = node.with_fr { installing = (frame: fr, label: node.with_label) }
         match node.installed {
             .Lit(h, env, lcx) => return m.vm_invoke(caller, m.p.handler_lit(h).clauses[us(x.op)], env, lcx, installing, true, null, args, dst, n, regs, ret),
             .Decl(decls, value, outer) => for d in decls {
@@ -589,14 +589,14 @@ vm_perform :: fn(m: ^Machine, cx: u32, caller: ^const Code, args: []Arg, dst: De
     m.argv.truncate(base);
     m.release(mk);
     try res;
-    if .Reg(r) := dst { regs[r] = m.rd_word(d) }
+    if .Reg(r) = dst { regs[r] = m.rd_word(d) }
 }
 
 /// The builtin operation of `n` (a `Builtin` that takes the values of its arguments) with
 /// the arguments `args` in registers and slots; its result goes to `dst` (`ret` is the
 /// body's own result).
 vm_builtin :: fn(m: ^Machine, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, ret: []u8) -> Flow!() needs Run {
-    .Builtin(op, xs) := n.op else return !m.trap(n.span, "internal error: not a builtin");
+    .Builtin(op, xs) = n.op else return !m.trap(n.span, "internal error: not a builtin");
     mk := m.mark();
     defer m.release(mk);
     fixed := [MAX_BUILTIN_ARGS][]u8(..empty_slice(u8));
@@ -637,7 +637,7 @@ vm_builtin :: fn(m: ^Machine, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, re
             try m.apply_builtin(n.span, op, n.ty, t0, t1, vals, d)
         }
     }
-    if .Reg(r) := dst { regs[r] = m.rd_word(d) }
+    if .Reg(r) = dst { regs[r] = m.rd_word(d) }
 }
 
 /// The arguments of a builtin operation that the machine keeps without allocating
@@ -656,7 +656,7 @@ vm_invoke :: fn(m: ^Machine, caller: ^const Code, f: u32, env: ?^Frame, cx: u32,
     if info.cost > sema.MAX_FRAME { return !m.trap(n.span, str.format("stack overflow: `{}` needs a frame of {} bytes", m.func(f).name, info.cost)) }
     mk := m.mark();
     store := m.tmp(info.frame_size);
-    if v? := self_ {
+    if v? = self_ {
         off := us(info.offsets[us(info.params[0])]);
         store[off..off + v.len].copy_from(v)
     }
@@ -668,7 +668,7 @@ vm_invoke :: fn(m: ^Machine, caller: ^const Code, f: u32, env: ?^Frame, cx: u32,
     res := m.enter(n.span, f, info, store, env, cx, installing, is_clause_lit, d);
     m.release(mk);
     try res;
-    if .Reg(r) := dst and not direct { regs[r] = m.rd_word(d) }
+    if .Reg(r) = dst and not direct { regs[r] = m.rd_word(d) }
 }
 
 /// The word at offset `rel` of local `l` of the frame `levels` capture links up from `fr`.

@@ -5,7 +5,7 @@ hp :: import "std/collections/heap"
 // Prints and removes everything in the order the heap yields it.
 drain_i32 :: fn(label: string, pop: fn() -> ?i32) needs Out {
     print("{}:", label);
-    while x? := pop() { print(" {}", x) }
+    while x? = pop() { print(" {}", x) }
     print("\n")
 }
 
@@ -64,11 +64,11 @@ main :: fn() needs Out + Alloc {
     jobs.push(Job(priority: 5, name: "test"));
     jobs.push(Job(priority: 9, name: "hotfix"));
     jobs.push(Job(priority: 1, name: "relax"));
-    if top? := jobs.peek() { print("top priority {}\n", top.priority) }
+    if top? = jobs.peek() { print("top priority {}\n", top.priority) }
     n9: u32 = 0;
     last: u32 = 100;
     ordered := true;
-    while j? := jobs.pop() {
+    while j? = jobs.pop() {
         if j.priority is 9 { n9 += 1 }
         if j.priority > last { ordered = false }
         last = j.priority
@@ -80,7 +80,7 @@ main :: fn() needs Out + Alloc {
     defer pairs.deinit();
     for p in [_]((u8, u8))((2, 1), (1, 9), (2, 0), (1, 2)) { pairs.push(p) }
     print("pairs:");
-    while p? := pairs.pop() { print(" ({}, {})", p.0, p.1) }
+    while p? = pairs.pop() { print(" ({}, {})", p.0, p.1) }
     print("\n");
     fs := hp.heap(f64);
     defer fs.deinit();

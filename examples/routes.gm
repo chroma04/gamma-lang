@@ -47,7 +47,7 @@ deinit :: fn(m: ^Map) {
 
 /// The index of place `name`, added if it is new.
 place :: fn(m: ^Map, name: string) -> u32 needs Alloc {
-    if i? := m.index.get(name) { return i }
+    if i? = m.index.get(name) { return i }
     i := m.names.len.to(u32);
     m.names.push(name);
     m.index.put(name, i);
@@ -61,7 +61,7 @@ parse_map :: fn(text: string) -> usize!Map needs Alloc {
     number: usize = 0;
     for line in str.lines(text) {
         number += 1;
-        content := if i? := line.index_of('#') => line[0..i] else line;
+        content := if i? = line.index_of('#') => line[0..i] else line;
         fields: [3]string = [_]string("", "", "");
         n: usize = 0;
         for f in str.fields(content) {
@@ -102,7 +102,7 @@ shortest :: fn(m: ^const Map, start: u32) -> Paths needs Alloc {
     queue := hp.heap(struct { dist: u64, at: u32 });
     defer queue.deinit();
     queue.push((dist: 0, at: start));
-    while next? := queue.pop() {
+    while next? = queue.pop() {
         // An entry for a place already reached by a shorter route is out of date.
         if p.dist[next.at] is not next.dist { continue }
         for r in m.roads[next.at] {

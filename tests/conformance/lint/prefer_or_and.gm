@@ -9,19 +9,19 @@ parse :: fn(n: u32) -> E!u32 => if n > 9 => !.Bad else n
 code :: fn(e: E) -> u32 => u32(e) + 2
 
 f :: fn(x: ?u32, n: u32) -> u32 {
-    a := if v? := x { v } else { 0 }; //~ WARNING [prefer-or-and]
-    b := if v! := parse(n) { v } else { 1 }; //~ WARNING [prefer-or-and]
-    c := if v! := parse(n) { v } else e => code(e); //~ WARNING [prefer-or-and]
-    d: ?u32 = if v? := x { v + 1 } else { null }; //~ WARNING [prefer-or-and]
+    a := if v? = x { v } else { 0 }; //~ WARNING [prefer-or-and]
+    b := if v! = parse(n) { v } else { 1 }; //~ WARNING [prefer-or-and]
+    c := if v! = parse(n) { v } else e => code(e); //~ WARNING [prefer-or-and]
+    d: ?u32 = if v? = x { v + 1 } else { null }; //~ WARNING [prefer-or-and]
     a + b + c + (d or 0)
 }
 
 // Branches that do more than give the value, or an `else` that is not a fallback, are
 // left alone by this rule.
 fine :: fn(x: ?u32) -> u32 needs Out {
-    if v? := x { print("{}\n", v) } else { print("none\n") }
-    a := if v? := x { v + 1 } else { 0 }; //~ WARNING [prefer-arrow]
-    b := if v? := x {
+    if v? = x { print("{}\n", v) } else { print("none\n") }
+    a := if v? = x { v + 1 } else { 0 }; //~ WARNING [prefer-arrow]
+    b := if v? = x {
         v
     } else {
         0

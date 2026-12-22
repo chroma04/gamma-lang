@@ -25,7 +25,7 @@ pub new_session :: fn(opts: ^Options) needs Alloc + Env + Err + Fs + Proc {
 
 /// The toolchain `opts` ask for and, in `opts.target`, the machine it builds for.
 chosen_toolchain :: fn(opts: ^Options) -> string!Toolchain needs Alloc + Env + Fs + Proc {
-    if triple? := opts.target_triple {
+    if triple? = opts.target_triple {
         t := with_manifest_flags(try for_target(triple), opts.manifest_cflags, opts.manifest_ldflags);
         opts.target = try target_for(&t, triple);
         return t

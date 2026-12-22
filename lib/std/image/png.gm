@@ -169,7 +169,7 @@ pixel :: fn(info: ^const PngInfo, row: []const u8, x: usize) -> Color {
         }
         _ => Color(r: to8(s0, d), g: to8(sample(row, x * n + 1, d), d), b: to8(sample(row, x * n + 2, d), d), a: to8(sample(row, x * n + 3, d), d)),
     };
-    if k? := info.key {
+    if k? = info.key {
         if info.color is 0 and s0 is k[0] { c.a = 0 }
         if info.color is 2 and s0 is k[0] and sample(row, x * n + 1, d) is k[1] and sample(row, x * n + 2, d) is k[2] { c.a = 0 }
     }

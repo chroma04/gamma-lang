@@ -29,23 +29,23 @@ pub push_positional :: fn(m: ^Matches, text: string) needs Alloc => m.rest.push(
 pub value :: fn(m: ^const Matches, name: string) -> ?Value => m.vals.get(name)
 
 pub flag :: fn(m: ^const Matches, name: string) -> bool {
-    .Flag(b) := m.vals.get(name) else return false;
+    .Flag(b) = m.vals.get(name) else return false;
     b
 }
 
 pub count :: fn(m: ^const Matches, name: string) -> u32 {
-    .Count(n) := m.vals.get(name) else return 0;
+    .Count(n) = m.vals.get(name) else return 0;
     n
 }
 
 pub text :: fn(m: ^const Matches, name: string) -> ?string {
-    .Str(s) := m.vals.get(name) else return null;
+    .Str(s) = m.vals.get(name) else return null;
     s
 }
 
 /// An integer option converted to `T`; null if absent or out of range for `T`.
 pub get :: fn(T: type, m: ^const Matches, name: string) -> ?T where Int(T) {
-    .Int(n) := m.vals.get(name) else return null;
+    .Int(n) = m.vals.get(name) else return null;
     n.checked(T)
 }
 

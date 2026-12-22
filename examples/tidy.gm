@@ -76,37 +76,37 @@ read_rules :: fn(table: []toml.Entry, base: Rules, suffix: ?^string) -> Problem!
     for e in table {
         v := e.value;
         good := match e.key {
-            "max_line" => if n? := v.as_int() and n >= 0 {
+            "max_line" => if n? = v.as_int() and n >= 0 {
                 r.max_line = n;
                 true
             } else {
                 return !Problem(at: e.at, message: "`max_line` must be an integer, 0 or more")
             }
-            "tab_width" => if n? := v.as_int() and n >= 1 and n <= 16 {
+            "tab_width" => if n? = v.as_int() and n >= 1 and n <= 16 {
                 r.tab_width = n;
                 true
             } else {
                 return !Problem(at: e.at, message: "`tab_width` must be an integer from 1 to 16")
             }
-            "trailing_space" => if b? := v.as_bool() {
+            "trailing_space" => if b? = v.as_bool() {
                 r.trailing_space = b;
                 true
             } else {
                 false
             }
-            "tabs" => if b? := v.as_bool() {
+            "tabs" => if b? = v.as_bool() {
                 r.tabs = b;
                 true
             } else {
                 false
             }
-            "final_newline" => if b? := v.as_bool() {
+            "final_newline" => if b? = v.as_bool() {
                 r.final_newline = b;
                 true
             } else {
                 false
             }
-            "suffix" => if s? := suffix and v.as_string() is not null {
+            "suffix" => if s? = suffix and v.as_string() is not null {
                 s^ = v.as_string()?;
                 true
             } else if suffix is null {
@@ -126,7 +126,7 @@ read_rules :: fn(table: []toml.Entry, base: Rules, suffix: ?^string) -> Problem!
 read_config :: fn(root: toml.Value) -> Problem!Config needs Alloc {
     table := root.as_table()?;
     c := Config(base: try read_rules(table, Rules(), null), overrides: list(Override));
-    if e? := root.entry("override") {
+    if e? = root.entry("override") {
         sections := e.value.as_array() or return !Problem(at: e.at, message: "`override` must be an array of tables (`[[override]]`)");
         for s in sections {
             fields := s.as_table() or return !Problem(at: e.at, message: "`override` must be an array of tables (`[[override]]`)");

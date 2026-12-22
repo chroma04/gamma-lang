@@ -63,7 +63,7 @@ main :: fn() needs Out + Alloc {
     dist[start.y * W + start.x] = 0;
     queue.push_back(start);
     visited: u32 = 0;
-    while cur? := queue.pop_front() {
+    while cur? = queue.pop_front() {
         visited += 1;
         d := dist[cur.y * W + cur.x];
         nb: [4]Cell = ---;
@@ -109,7 +109,7 @@ main :: fn() needs Out + Alloc {
     defer work.deinit();
     cost[start.y * W + start.x] = 0;
     work.push_back(start);
-    while cur2? := work.pop_front() {
+    while cur2? = work.pop_front() {
         d := cost[cur2.y * W + cur2.x];
         nb: [4]Cell = ---;
         n := neighbors(cur2, &nb);

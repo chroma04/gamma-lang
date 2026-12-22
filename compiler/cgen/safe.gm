@@ -93,13 +93,13 @@ safe_fn_sig_of :: fn(g: ^Gen, f: u32) -> u64 needs Alloc {
 
 /// Upvars `(owner_fn, local_id)` whose address is taken inside any nested function.
 safe_upvar_addressed :: fn(g: ^Gen) -> hash_map.HashMap((u32, u32), bool) needs Alloc {
-    if set? := g.safe_upvar_addr { return set }
+    if set? = g.safe_upvar_addr { return set }
     set := hash_map.hash_map((u32, u32), bool);
     n := g.prog.fn_count();
     for i in 0..n {
         d := g.prog.func(i.wrap(u32));
         if d.parent is null { continue }
-        if b? := d.body { collect_addressed_upvars(g.prog, i.wrap(u32), b, &set) }
+        if b? = d.body { collect_addressed_upvars(g.prog, i.wrap(u32), b, &set) }
     }
     g.safe_upvar_addr = set;
     set
@@ -122,7 +122,7 @@ mark_upvar_root :: fn(prog: ^Prog, f: u32, e: ^Expr, out: ^hash_map.HashMap((u32
             .Upvar(levels, local) => {
                 owner := f;
                 for _ in 0..levels {
-                    if p? := prog.func(owner).parent { owner = p }
+                    if p? = prog.func(owner).parent { owner = p }
                 }
                 out.put((owner, local), true);
                 return
@@ -138,7 +138,7 @@ mark_upvar_root :: fn(prog: ^Prog, f: u32, e: ^Expr, out: ^hash_map.HashMap((u32
 safe_addressed :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
     at := usize(f);
     while g.safe_addr_memo.len <= at { g.safe_addr_memo.push(null) }
-    if known? := g.safe_addr_memo[at] { return known }
+    if known? = g.safe_addr_memo[at] { return known }
     lf := g.lir_of(f);
     out := list(bool);
     up := safe_upvar_addressed(g);
@@ -151,8 +151,8 @@ safe_addressed :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
         }
     }
     visit_insts(lf.body, fn(inst: ^const lir.Inst) {
-        if .AddrOf(_, p) := inst.op {
-            if .Local(l) := p.base and usize(l) < out.len {
+        if .AddrOf(_, p) = inst.op {
+            if .Local(l) = p.base and usize(l) < out.len {
                 r := g.ty.repr(lf.locals[l].ty);
                 if r not in (.Closure, .Handler) { out[l] = true }
             }
@@ -221,7 +221,7 @@ safe_fn_entry :: fn(g: ^Gen, f: u32) -> Unsup!string needs sema.Load {
 /// Capability variable name `gm_cap_<fn>` for function `f`, declaring it and registering
 /// its `GM_CAP_FUNC` descriptor (with signature hash and optional C-ABI trampoline) once.
 safe_fn_cap :: fn(g: ^Gen, f: u32) -> Unsup!string needs sema.Load {
-    if cap? := g.safe_fn_caps.get(f) { return cap }
+    if cap? = g.safe_fn_caps.get(f) { return cap }
     g.queue(f);
     entry := try g.safe_fn_entry(f);
     cap := str.format("gm_cap_{}", entry);
@@ -232,7 +232,7 @@ safe_fn_cap :: fn(g: ^Gen, f: u32) -> Unsup!string needs sema.Load {
     if def.kind is .Foreign(_) {
         c_entry = str.format("(const void *){}", g.fn_name(f))
     } else if g.is_plain(f) {
-        if w? := g.safe_c_callback_wrapper(f) { c_entry = str.format("(const void *){}", w) }
+        if w? = g.safe_c_callback_wrapper(f) { c_entry = str.format("(const void *){}", w) }
     }
     sig := safe_fn_sig_of(g, f);
     g.safe_reg_static(cap, str.format("(const void *){}", entry), "0", "GM_CAP_FUNC", sig, c_entry);
@@ -251,7 +251,7 @@ safe_fn_sptr :: fn(g: ^Gen, f: u32, tagged: bool) -> Unsup!string needs sema.Loa
 /// Emits a Safe-ABI wrapper `gm_fw_<name>` around `foreign "c"` function `f` so its address
 /// can be stored in a Gamma `^fn(...)` and invoked uniformly via `call_indirect`.
 safe_foreign_wrapper :: fn(g: ^Gen, f: u32) -> Unsup!string needs sema.Load {
-    if w? := g.safe_fw_done.get(f) { return w }
+    if w? = g.safe_fw_done.get(f) { return w }
     def := g.prog.func(f);
     w := str.format("gm_fw_{}", g.fn_name(f));
     g.safe_fw_done.put(f, w);
@@ -284,7 +284,7 @@ safe_foreign_wrapper :: fn(g: ^Gen, f: u32) -> Unsup!string needs sema.Load {
                 }
             }
             _ => {
-                if m? := g.ty.mirror(t) {
+                if m? = g.ty.mirror(t) {
                     if g.ty.safe_sb(t) {
                         cargs.push(str.format("GM_LD({}, {}.b)", m, v))
                     } else {
@@ -325,7 +325,7 @@ safe_foreign_wrapper :: fn(g: ^Gen, f: u32) -> Unsup!string needs sema.Load {
 /// parameters and return type are C-compatible. Returns its C name, or `null` if not
 /// C-compatible (e.g., takes a Gamma slice).
 safe_c_callback_wrapper :: fn(g: ^Gen, f: u32) -> ?string needs Alloc {
-    if w? := g.safe_c_wrap_done.get(f) { return w }
+    if w? = g.safe_c_wrap_done.get(f) { return w }
     def := g.prog.func(f);
     if def.kind is .Foreign(_) or not g.is_plain(f) { return null }
     c_params := list(string);
@@ -409,7 +409,7 @@ safe_c_to_gamma_expr :: fn(g: ^Gen, t: Ty, cv: string, fa_ptr: string, fa_len: u
                 tmp := str.format("gm_sbv_{}", out.len);
                 sz := g.ty.size(t);
                 out.write("    {} {}; memset(&{}, 0, sizeof {}); memcpy({}.b, &{}, {});\n", g.ty.cty(t), tmp, tmp, tmp, tmp, cv, sz);
-                if words? := g.ty.lay.pointer_words(t) {
+                if words? = g.ty.lay.pointer_words(t) {
                     pb := g.ty.lay.target.ptr_bytes;
                     for wi, is_p in enumerate(words) {
                         if is_p {
@@ -430,7 +430,7 @@ safe_gamma_to_c_expr :: fn(g: ^Gen, t: Ty, gv: string, loc: string) -> string ne
     .Ptr => if safe_is_fn_ptr(g, t) => str.format("gm_safe_to_c_fn({}, {})", gv, loc) else str.format("gm_safe_to_c({}, {})", gv, loc),
     .Bool => str.format("(_Bool)({})", gv),
     _ => {
-        if m? := g.ty.mirror(t) {
+        if m? = g.ty.mirror(t) {
             if g.ty.safe_sb(t) { return str.format("GM_LD({}, {}.b)", m, gv) }
             return str.format("GM_CONV({}, {})", m, gv)
         }
@@ -462,7 +462,7 @@ safe_foreign_call :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string, tys: [
                 if safe_is_out_ptr(g, t) { out_ptrs.push(pv) }
                 cargs.push(str.format("gm_safe_to_c({}, {})", pv, loc))
             }
-        } else if m? := g.ty.mirror(t) {
+        } else if m? = g.ty.mirror(t) {
             if g.ty.safe_sb(t) {
                 vv := if is_temp(v) => v else fg.tmp(t, v);
                 cargs.push(str.format("GM_LD({}, {}.b)", m, vv))
@@ -586,7 +586,7 @@ safe_load :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, span: source.Span) -> string n
     sz := fg.g.ty.size(t);
     loc := fg.g.src_loc(span);
     if sz is 0 {
-        if .Mem(sptr) := sp { fg.linef("(void)gm_safe_check_r({}, 0, {});", sptr, loc) }
+        if .Mem(sptr) = sp { fg.linef("(void)gm_safe_check_r({}, 0, {});", sptr, loc) }
         return fg.zero(t)
     }
     match sp {
@@ -601,7 +601,7 @@ safe_load :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, span: source.Span) -> string n
             }
             r := fg.tmp_uninit(t);
             fg.linef("gm_safe_load_bytes({}, &{}, {}, {});", sptr, r, sz, loc);
-            if ii? := fg.int_info(t) and not ii_exact(ii) {
+            if ii? = fg.int_info(t) and not ii_exact(ii) {
                 nv := normalize(ii, r);
                 fg.linef("{} = {};", r, nv)
             }
@@ -629,7 +629,7 @@ safe_store :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, val: string, span: source.Spa
     sz := fg.g.ty.size(t);
     loc := fg.g.src_loc(span);
     if sz is 0 {
-        if .Mem(sptr) := sp { fg.linef("(void)gm_safe_check_w({}, 0, {});", sptr, loc) }
+        if .Mem(sptr) = sp { fg.linef("(void)gm_safe_check_w({}, 0, {});", sptr, loc) }
         return
     }
     match sp {
@@ -659,7 +659,7 @@ safe_store :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, val: string, span: source.Spa
             }
             addr := if off is "0" => b else str.format("({} + {})", b, off);
             fg.store(t, addr, val);
-            if ce? := cap { fg.linef("gm_safe_val_clear_caps({}, {}, {}, {});", ce, clen, off, sz) }
+            if ce? = cap { fg.linef("gm_safe_val_clear_caps({}, {}, {}, {});", ce, clen, off, sz) }
         }
     }
 }
@@ -674,7 +674,7 @@ safe_uninit_store :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, span: source.Span) nee
         .Val(b, cap, clen, off) => {
             addr := if off is "0" => b else str.format("({} + {})", b, off);
             fg.linef("memset({}, {}, {});", addr, fill, sz);
-            if ce? := cap { fg.linef("gm_safe_val_clear_caps({}, {}, {}, {});", ce, clen, off, sz) }
+            if ce? = cap { fg.linef("gm_safe_val_clear_caps({}, {}, {}, {});", ce, clen, off, sz) }
         }
     }
 }

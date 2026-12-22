@@ -12,7 +12,7 @@ check_effects :: fn(cx: ^FnCx) needs Load {
         m := cx.undeclared_message(&p.effect_, p.span, &cx.declared);
         d := diag.error(p.span, m.msg);
         name := cx.s.tys.show_ref(&p.effect_);
-        if fix? := cx.needs_fix(&p.effect_) and m.plain { d.add_fix(str.format("add `{}` to the function's effects", name), fix.span, fix.text) }
+        if fix? = cx.needs_fix(&p.effect_) and m.plain { d.add_fix(str.format("add `{}` to the function's effects", name), fix.span, fix.text) }
         cx.s.emit(d);
         reported.push(p.effect_)
     }
@@ -25,7 +25,7 @@ check_effects :: fn(cx: ^FnCx) needs Load {
 /// most likely meant as the source of a `for` loop.
 undeclared_message :: fn(cx: ^FnCx, e: ^const EffectRef, span: source.Span, declared: ^const EffectSet) -> struct { msg: string, plain: bool } needs Alloc {
     name := cx.s.tys.show_ref(e);
-    if y? := cx.s.yield_effect {
+    if y? = cx.s.yield_effect {
         if e.eff is y and span in cx.iterator_calls {
             has_yield := false;
             for d in declared.effects {
@@ -34,8 +34,8 @@ undeclared_message :: fn(cx: ^FnCx, e: ^const EffectRef, span: source.Span, decl
             if not has_yield {
                 // The call's callee: the text before its argument list, after any receiver.
                 text := cx.s.l.sm.file(span.file).text[span.lo..span.hi];
-                if i? := str.find(text, "(") { text = text[..i] }
-                if i? := str.rfind(text, ".") { text = text[i + 1..] }
+                if i? = str.find(text, "(") { text = text[..i] }
+                if i? = str.rfind(text, ".") { text = text[i + 1..] }
                 c := str.trim(text);
                 return (msg: str.format("`{}` is an iterator, not a value: call it as the source of a `for` loop (`for x in {}(…)`) or pass it to a function that runs it, such as `collect({}(…))` (§13.5)", c, c, c), plain: false)
             }
@@ -70,11 +70,11 @@ needs_fix :: fn(cx: ^FnCx, e: ^const EffectRef) -> ?struct { span: source.Span, 
     at := cx.needs_at or return null;
     name := cx.s.tys.effect_name(e.eff);
     d := cx.s.lookup_module_name(cx.module, name) or return null;
-    .Effect(eff) := cx.s.resolve_decl(d) else return null;
+    .Effect(eff) = cx.s.resolve_decl(d) else return null;
     bare := cx.s.bare_effect_ref(eff);
     if types.cmp_ref(&bare, e) is not 0 { return null }
     // `main` performs only ambient effects; the others must be handled inside it.
-    if f? := cx.fn_id {
+    if f? = cx.fn_id {
         if cx.s.fns[f].name is "main" and not cx.s.is_ambient(e.eff) { return null }
     }
     text := if at.has_needs => str.format(" + {}", name) else str.format(" needs {}", name);
@@ -83,7 +83,7 @@ needs_fix :: fn(cx: ^FnCx, e: ^const EffectRef) -> ?struct { span: source.Span, 
 
 record_effects :: fn(cx: ^FnCx, set: ^const EffectSet, span: source.Span) needs Alloc {
     for e in set.effects {
-        if y? := cx.s.yield_effect and e.eff is y { cx.iterator_calls.push(span) }
+        if y? = cx.s.yield_effect and e.eff is y { cx.iterator_calls.push(span) }
         cx.performed.push(Performed(effect_: e, span: span))
     }
 }

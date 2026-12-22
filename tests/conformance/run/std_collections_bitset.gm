@@ -47,7 +47,7 @@ main :: fn() needs Out + Alloc {
     // next_member steps through the set.
     print("next_member:");
     from: usize = 0;
-    while m? := s.next_member(from) {
+    while m? = s.next_member(from) {
         print(" {}", m);
         from = m + 1
     }

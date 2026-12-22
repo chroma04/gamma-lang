@@ -92,7 +92,7 @@ pub deinit :: fn(ed: ^Editor) needs Alloc {
 /// Adds `line` to the history (unless it is empty or repeats the latest entry).
 pub add_history :: fn(ed: ^Editor, line: string) needs Alloc {
     if line.len is 0 { return }
-    if last? := ed.entries.last() {
+    if last? = ed.entries.last() {
         if last[..] is line { return }
     }
     copy := make(u8, line.len);
@@ -421,7 +421,7 @@ pub feed :: fn(ed: ^Editor, key: Key, complete: fn(line: string, out: ^Completio
 }
 
 tab :: fn(ed: ^Editor, complete: fn(line: string, out: ^Completions) needs Alloc) -> Outcome needs Alloc {
-    if i? := ed.cand_index {
+    if i? = ed.cand_index {
         // Cycle: the candidates, then the original line.
         next := i + 1;
         if next < ed.cands.count() {

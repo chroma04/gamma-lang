@@ -103,7 +103,7 @@ read :: fn(r: ^Reader) -> LispError!Val needs Alloc {
             }
             item := try read(r);
             cell := new(Cell(car: item, cdr: .Nil));
-            if t? := tail {
+            if t? = tail {
                 t.cdr = Val.Pair(cell)
             } else {
                 head = Val.Pair(cell)
@@ -169,9 +169,9 @@ show :: fn(v: Val, b: ^str.Builder) {
 
 lookup :: fn(env: ^Frame, name: string) -> ?Val {
     f: ?^Frame = env;
-    while fr? := f {
+    while fr? = f {
         b := fr.vars;
-        while bind? := b {
+        while bind? = b {
             if bind.name is name { return bind.val }
             b = bind.next
         }
@@ -187,9 +187,9 @@ define :: fn(env: ^Frame, name: string, v: Val) -> LispError!() needs Alloc {
 
 assign :: fn(env: ^Frame, name: string, v: Val) -> bool {
     f: ?^Frame = env;
-    while fr? := f {
+    while fr? = f {
         b := fr.vars;
-        while bind? := b {
+        while bind? = b {
             if bind.name is name {
                 bind.val = v;
                 return true
@@ -315,7 +315,7 @@ eval_args :: fn(it: ^Interp, args: Val, env: ^Frame) -> LispError!Val needs Allo
     try for a in elems(args) {
         v := try eval(it, a, env);
         cell := new(Cell(car: v, cdr: .Nil));
-        if t? := tail { t.cdr = Val.Pair(cell) } else { head = Val.Pair(cell) }
+        if t? = tail { t.cdr = Val.Pair(cell) } else { head = Val.Pair(cell) }
         tail = cell
     };
     head
@@ -351,12 +351,12 @@ eval :: fn(it: ^Interp, expr0: Val, env0: ^Frame) -> LispError!Val needs Alloc {
         match expr {
             .Nil => .Int(_) => .Bool(_) => .Prim(_) => .Lambda(_) => return expr,
             .Sym(name) => {
-                if v? := lookup(env, name) { return v }
-                if p? := prim_named(name) { return Val.Prim(p) }
+                if v? = lookup(env, name) { return v }
+                if p? = prim_named(name) { return Val.Prim(p) }
                 return !.Unbound(name)
             }
             .Pair(form) => {
-                if .Sym(head) := form.car {
+                if .Sym(head) = form.car {
                     if head is "quote" {
                         q := as_pair(form.cdr) or return !.Syntax("quote needs an argument");
                         return q.car
@@ -367,7 +367,7 @@ eval :: fn(it: ^Interp, expr0: Val, env0: ^Frame) -> LispError!Val needs Alloc {
                         test := try eval(it, c1.car, env);
                         if truthy(test) {
                             expr = c2.car
-                        } else if .Pair(c3) := c2.cdr {
+                        } else if .Pair(c3) = c2.cdr {
                             expr = c3.car
                         } else {
                             return Val.Nil
@@ -397,7 +397,7 @@ eval :: fn(it: ^Interp, expr0: Val, env0: ^Frame) -> LispError!Val needs Alloc {
                     }
                     if head is "begin" {
                         cur := form.cdr;
-                        while .Pair(c) := cur {
+                        while .Pair(c) = cur {
                             if c.cdr is .Nil {
                                 expr = c.car;
                                 break
@@ -420,7 +420,7 @@ eval :: fn(it: ^Interp, expr0: Val, env0: ^Frame) -> LispError!Val needs Alloc {
                         };
                         // The body is a sequence; evaluate all but the last here.
                         body := c1.cdr;
-                        while .Pair(c) := body {
+                        while .Pair(c) = body {
                             if c.cdr is .Nil { break }
                             _ = try eval(it, c.car, frame);
                             body = c.cdr
@@ -438,7 +438,7 @@ eval :: fn(it: ^Interp, expr0: Val, env0: ^Frame) -> LispError!Val needs Alloc {
                     .Lambda(clo) => {
                         frame := try bind_params(clo, args);
                         body := clo.body;
-                        while .Pair(c) := body {
+                        while .Pair(c) = body {
                             if c.cdr is .Nil { break }
                             _ = try eval(it, c.car, frame);
                             body = c.cdr
@@ -479,7 +479,7 @@ run :: fn(it: ^Interp, global: ^Frame, src: string) needs Alloc + Out {
             form! => match eval(it, form, global) {
                 !e => {
                     print("error: {}\n", describe(e));
-                    if .Unbound(name) := e { print("  unbound name: {}\n", name) }
+                    if .Unbound(name) = e { print("  unbound name: {}\n", name) }
                     continue
                 }
                 v! => v,

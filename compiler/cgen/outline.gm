@@ -42,9 +42,9 @@ pub Run :: struct {
 long_body :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
     i := usize(f);
     while g.long_memo.len <= i { g.long_memo.push(null) }
-    if known? := g.long_memo[i] { return known }
+    if known? = g.long_memo[i] { return known }
     long := false;
-    if b? := g.prog.func(f).body { long = weight(b, LONG_BODY + 1) > LONG_BODY }
+    if b? = g.prog.func(f).body { long = weight(b, LONG_BODY + 1) > LONG_BODY }
     g.long_memo[i] = long;
     long
 }
@@ -64,7 +64,7 @@ jump :: fn(fg: ^FnGen, label: string, scope: ?usize) needs Alloc {
     if fg.runs.len > 0 {
         run := &fg.runs[fg.runs.len - 1];
         outside := true;
-        if i? := scope { outside = i < run.depth }
+        if i? = scope { outside = i < run.depth }
         if outside {
             k := run.exits.len;
             for j in 0..run.exits.len {

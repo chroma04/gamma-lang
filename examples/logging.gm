@@ -106,7 +106,7 @@ main :: fn() needs Out {
     stats := Stats();
     with printer {
         with &stats {
-            if total? := run_batch(good[..]) {
+            if total? = run_batch(good[..]) {
                 print("good batch: {} cents\n", total)
             }
         }
@@ -116,7 +116,7 @@ main :: fn() needs Out {
     min = .Debug; // now show everything, including the cleanup note
     with printer {
         with &stats {
-            if total? := run_batch(bad[..]) {
+            if total? = run_batch(bad[..]) {
                 print("bad batch: {} cents\n", total)
             } else {
                 print("bad batch aborted\n")

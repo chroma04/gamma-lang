@@ -83,7 +83,7 @@ test "several documents" {
 }
 
 test "errors" {
-    if !e := parse("a: [1, 2\nb: 3\n") {
+    if !e = parse("a: [1, 2\nb: 3\n") {
         expect(e.problem.len > 0);
         expect(e.line >= 2)
     } else {

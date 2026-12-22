@@ -91,7 +91,7 @@ parse_template :: fn(t: []const u8) -> Parsed needs Alloc {
             } else {
                 return .Bad(TemplateError(message: "use `{}` or `{:spec}` for an argument, `{0}` or `{0:spec}` for the value with that number, and `{{` for a literal brace", stray: null))
             }
-            if v? := idx {
+            if v? = idx {
                 indices.push(v)
             } else {
                 plain += 1
@@ -147,14 +147,14 @@ parse_spec :: fn(s: []const u8) -> SpecResult needs Alloc {
     if s.len >= 2 { second = align_of(s[1]) }
     first: ?tir.FmtAlign = null;
     if s.len >= 1 { first = align_of(s[0]) }
-    if a? := second {
+    if a? = second {
         if s[0] is '{' or s[0] >= 128 or s[0] < 32 or s[0] is 127 {
             return .Bad("the fill character of a format spec is a printable ASCII character other than a brace")
         }
         spec.fill = s[0];
         spec.align = a;
         i = 2
-    } else if a? := first {
+    } else if a? = first {
         spec.align = a;
         i = 1
     }
@@ -172,7 +172,7 @@ parse_spec :: fn(s: []const u8) -> SpecResult needs Alloc {
     }
     w := number_at(s, i);
     if w.bad { return .Bad("a format width or precision is at most 65536") }
-    if v? := w.value { spec.width = v }
+    if v? = w.value { spec.width = v }
     i = w.end;
     if s.get(i) is '.' {
         i += 1;
@@ -182,7 +182,7 @@ parse_spec :: fn(s: []const u8) -> SpecResult needs Alloc {
         spec.precision = pv;
         i = p.end
     }
-    if c? := s.get(i) {
+    if c? = s.get(i) {
         spec.kind = match c {
             'd' => .Dec,
             'x' => .Hex,
@@ -224,7 +224,7 @@ check_spec :: fn(s: ^Sema, spec: ^const tir.FmtSpec, t: Ty) -> ?string needs All
     float := tys.kind(t) is .Float(_);
     based := spec.kind is .Hex or spec.kind is .HexUpper or spec.kind is .Oct or spec.kind is .Bin;
     bytes := false;
-    if .Slice(_, elem) := tys.kind(t) { bytes = tys.kind(elem) is .Int(false, 8) }
+    if .Slice(_, elem) = tys.kind(t) { bytes = tys.kind(elem) is .Int(false, 8) }
     want: ?string = null;
     if spec.kind is .Quote and not bytes {
         want = "a `string` or byte slice, for `q`"
@@ -276,10 +276,10 @@ const_template :: fn(cx: ^FnCx, e: ^const ast.Expr, module: usize, depth: u32) -
         .Ident(id) => {
             if depth is 0 and cx.lookup_local(id.name) is not null { return null }
             d := cx.s.lookup_module_name(module, id.name) or return null;
-            .Const(ty) := cx.s.resolve_decl(d) else return null;
+            .Const(ty) = cx.s.resolve_decl(d) else return null;
             if ty is not cx.s.tys.string_ty() { return null }
             item := &cx.s.l.decls[d];
-            .Binding(b) := item.item.kind else return null;
+            .Binding(b) = item.item.kind else return null;
             if b.names.len is not 1 { return null }
             cx.const_template(b.init, item.module, depth + 1)
         }
@@ -298,11 +298,11 @@ build_write :: fn(cx: ^FnCx, sink: tir.WriteSink, template: ^const ast.Expr, res
     }
     bytes: []const u8 = empty_slice(u8);
     m := cx.s.l.diags.mark();
-    if .Str(lit) := template.kind {
+    if .Str(lit) = template.kind {
         bytes = lit.bytes
-    } else if b? := cx.const_template(template, cx.module, 0) {
+    } else if b? = cx.const_template(template, cx.module, 0) {
         bytes = b
-    } else if b? := const_string(cx.s, cx.module, template) {
+    } else if b? = const_string(cx.s, cx.module, template) {
         bytes = b
     } else {
         // Evaluating it may have said why it is not a compile-time string already.
@@ -371,9 +371,9 @@ template_args :: fn(cx: ^FnCx, bytes: []const u8, template_span: source.Span, re
         .Bad(err) => {
             d := diag.error(template_span, str.format("invalid template: {}", err.message));
             // A lone `}` in a string literal: found in the literal's source text.
-            if at? := err.stray {
+            if at? = err.stray {
                 text := cx.s.l.sm.file(template_span.file).text[template_span.lo..template_span.hi];
-                if off? := source_offset_of(text, at) {
+                if off? = source_offset_of(text, at) {
                     lo := template_span.lo + off.to(u32);
                     d.add_fix("write `}}` for a literal `}`", source.Span(file: template_span.file, lo: lo, hi: lo + 1), "}}")
                 }
@@ -386,13 +386,13 @@ template_args :: fn(cx: ^FnCx, bytes: []const u8, template_span: source.Span, re
     numbered := parsed.indices.len > 0;
     stmts := list(tir.Stmt);
     values := list(Expr);
-    if rest.len is 1 and .Spread(a) := rest[0].kind {
+    if rest.len is 1 and .Spread(a) = rest[0].kind {
         // `..t`: a tuple holding one value per placeholder.
         v0 := cx.expr(&a, null);
         written := cx.infer.resolve(cx.s, v0.ty);
         v := cx.elements_tuple(v0, a.span) or return null;
         t := cx.infer.resolve(cx.s, v.ty);
-        if .Tuple(elems, _) := tys.kind(t) and (if numbered => numbered_error(parsed, elems.len) is null else elems.len is n) {
+        if .Tuple(elems, _) = tys.kind(t) and (if numbered => numbered_error(parsed, elems.len) is null else elems.len is n) {
             tmp := cx.temp(t, a.span);
             stmts.push(.Let(tmp, v));
             for i in 0..n {
@@ -403,7 +403,7 @@ template_args :: fn(cx: ^FnCx, bytes: []const u8, template_span: source.Span, re
         } else if tys.is_error(t) {
             return null
         } else if numbered {
-            if .Tuple(elems, _) := tys.kind(t) {
+            if .Tuple(elems, _) = tys.kind(t) {
                 cx.error(a.span, numbered_error(parsed, elems.len) or "")
             } else {
                 cx.error(a.span, str.format("the template numbers its values, so this spread must be a tuple of them, not `{}`", cx.show(written)))
@@ -416,14 +416,14 @@ template_args :: fn(cx: ^FnCx, bytes: []const u8, template_span: source.Span, re
     } else {
         vals := list(ast.Expr);
         for a in rest {
-            .Positional(e) := a.kind else {
+            .Positional(e) = a.kind else {
                 cx.error(a.span, "a spread passes a template's values only on its own");
                 return null
             };
             vals.push(e)
         }
         if numbered {
-            if msg? := numbered_error(parsed, vals.len) {
+            if msg? = numbered_error(parsed, vals.len) {
                 cx.error(span, msg);
                 return null
             }
@@ -456,7 +456,7 @@ template_args :: fn(cx: ^FnCx, bytes: []const u8, template_span: source.Span, re
         t := cx.settle(v.ty, v.span);
         // A generic argument is checked in each instance (§16.1).
         if tys.has_param(t) { continue }
-        if msg? := check_spec(cx.s, spec, t) { cx.error(v.span, msg) }
+        if msg? = check_spec(cx.s, spec, t) { cx.error(v.span, msg) }
     }
     TemplateArgs(pieces: parsed.pieces, specs: parsed.specs, values: values.items, stmts: stmts.items)
 }
@@ -466,14 +466,14 @@ template_args :: fn(cx: ^FnCx, bytes: []const u8, template_span: source.Span, re
 write_deferred :: fn(cx: ^FnCx, sink: tir.WriteSink, t: ^Expr, rest: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys;
     args: ?^Expr = null;
-    if rest.len is 1 and .Spread(e) := rest[0].kind {
+    if rest.len is 1 and .Spread(e) = rest[0].kind {
         v := cx.expr(&e, null);
         a := cx.elements_tuple(v, e.span) or return error_expr(cx.s, span);
         args = a
     } else if rest.len > 0 {
         elems := list(Expr);
         for a in rest {
-            .Positional(e) := a.kind else {
+            .Positional(e) = a.kind else {
                 cx.error(a.span, "a spread passes a template's values only on its own");
                 return error_expr(cx.s, span)
             };
@@ -485,7 +485,7 @@ write_deferred :: fn(cx: ^FnCx, sink: tir.WriteSink, t: ^Expr, rest: []const ast
         ty := tys.intern(.Tuple(ts.items, empty_slice(string)));
         args = tir.mk(ty, .Aggregate(elems.items), span)
     }
-    ty := if a? := args => cx.infer.resolve(cx.s, a.ty) else tys.unit();
+    ty := if a? = args => cx.infer.resolve(cx.s, a.ty) else tys.unit();
     tmp := cx.temp(ty, span);
     tir.mk(tys.unit(), .WriteDeferred(new(tir.WriteDeferredExpr(sink: sink, template: t, args: args, tmp: tmp))), span)
 }
@@ -493,7 +493,7 @@ write_deferred :: fn(cx: ^FnCx, sink: tir.WriteSink, t: ^Expr, rest: []const ast
 /// Reports a named function written as a template's value: it has no value to write but its
 /// address, which is almost never what was meant (§21.6.1).
 fn_written :: fn(cx: ^FnCx, v: ^const Expr) needs Load {
-    .FnRef(_) := v.kind else return;
+    .FnRef(_) = v.kind else return;
     name := fn_name_at(cx, v.span) or {
         d := diag.error(v.span, "a function literal is not a value to format (§21.6.1)");
         d.add_note("to write its address, give it a function pointer type first: `p: ^fn(…) = fn(…) …`");
@@ -522,17 +522,17 @@ fn_name_at :: fn(cx: ^FnCx, span: source.Span) -> ?string needs Load {
 /// template is a hidden parameter: the write looks it up when it runs, and each template
 /// is checked against it by `share_instance`.
 resolve_write :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
-    .WriteDeferred(w) := e.kind else return;
+    .WriteDeferred(w) = e.kind else return;
     span := mc.span;
     e.kind = .Aggregate(empty_slice(Expr));
-    if .Local(l) := w.template.kind and sites? := mc.sites {
+    if .Local(l) = w.template.kind and sites? = mc.sites {
         for x in mc.erased {
             if x.table is l { sites.push((param: x.param, args: w.args and a => a.ty)) }
         }
         write_table(s, e, w);
         return
     }
-    .Str(text) := w.template.kind else {
+    .Str(text) = w.template.kind else {
         s.error(span, "internal error: a template parameter without a string value");
         return
     };
@@ -571,9 +571,9 @@ check_template :: fn(s: ^Sema, span: source.Span, parsed: Template, args: ?Ty) -
     n := parsed.specs.len;
     // The values are a tuple of one per placeholder (§21.6.1).
     elems: ?[]const Ty = empty_slice(Ty);
-    if a? := args {
+    if a? = args {
         elems = null;
-        if .Tuple(es, _) := tys.kind(a) { elems = es }
+        if .Tuple(es, _) = tys.kind(a) { elems = es }
     }
     es := elems or {
         a := args or return null;
@@ -581,7 +581,7 @@ check_template :: fn(s: ^Sema, span: source.Span, parsed: Template, args: ?Ty) -
         return null
     };
     if parsed.indices.len > 0 {
-        if msg? := numbered_error(parsed, es.len) {
+        if msg? = numbered_error(parsed, es.len) {
             s.error(span, str.format("{} (in an instantiation used here)", msg));
             return null
         }
@@ -593,7 +593,7 @@ check_template :: fn(s: ^Sema, span: source.Span, parsed: Template, args: ?Ty) -
     ok := true;
     for k in 0..n {
         at := if parsed.indices.len > 0 => parsed.indices[k] else k;
-        if msg? := check_spec(s, &parsed.specs[k], es[at]) {
+        if msg? = check_spec(s, &parsed.specs[k], es[at]) {
             s.error(span, str.format("{} (in an instantiation used here)", msg));
             ok = false
         }
@@ -609,7 +609,7 @@ write_table :: fn(s: ^Sema, e: ^Expr, w: ^tir.WriteDeferredExpr) needs Load {
         return
     };
     // Values that are not a tuple are an error of every template.
-    .Tuple(es, _) := s.tys.kind(a.ty) else return;
+    .Tuple(es, _) = s.tys.kind(a.ty) else return;
     stmts := list(tir.Stmt);
     stmts.push(.Let(w.tmp, a));
     fields := list(Expr);

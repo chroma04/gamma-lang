@@ -56,15 +56,15 @@ host_from_env :: fn(optimized: bool) -> string!Toolchain needs Alloc + Env + Fs 
 /// The toolchain given the values of `CC`, `CFLAGS` and `LDFLAGS` (`null` when unset).
 from_vars :: fn(cc, cflags, ldflags: ?string) -> string!Toolchain needs Alloc {
     t := Toolchain(cc: words_of(DEFAULT_CC, null), cflags: empty_slice(string), ldflags: empty_slice(string));
-    if c? := cc {
+    if c? = cc {
         words := split_words(c) or e => { return !str.format("cannot read CC: {}", e) };
         if words.len > 0 { t.cc = words.items }
     }
-    if f? := cflags {
+    if f? = cflags {
         words := split_words(f) or e => { return !str.format("cannot read CFLAGS: {}", e) };
         t.cflags = words.items
     }
-    if f? := ldflags {
+    if f? = ldflags {
         words := split_words(f) or e => { return !str.format("cannot read LDFLAGS: {}", e) };
         t.ldflags = words.items
     }
@@ -78,7 +78,7 @@ for_target :: fn(triple: string) -> string!Toolchain needs Alloc + Env + Fs {
     // sysroot.
     cc := env_var("CC");
     if cc is null and triple.starts_with("wasm32-wasi") {
-        if sdk? := env_var("WASI_SDK_PATH") {
+        if sdk? = env_var("WASI_SDK_PATH") {
             end := sdk.len;
             while end > 0 and (sdk[end - 1] is '/' or sdk[end - 1] is '\\') { end -= 1 }
             root := sdk[0..end];
@@ -103,7 +103,7 @@ for_triple :: fn(triple: string, cc, cflags, ldflags: ?string, have_gcc, have_cl
     if triple.len is 0 or has_white_space(triple) {
         return !str.format("`{}` is not a target triple (such as `aarch64-linux-gnu`)", triple)
     }
-    if c? := cc {
+    if c? = cc {
         t := try from_vars(c, cflags, ldflags);
         prog := load.file_name(t.cc[0]) or "";
         names_target := false;
@@ -139,7 +139,7 @@ for_triple :: fn(triple: string, cc, cflags, ldflags: ?string, have_gcc, have_cl
 words_of :: fn(a: string, b: ?string) -> []const string needs Alloc {
     l := list(string);
     l.push(a);
-    if w? := b { l.push(w) }
+    if w? = b { l.push(w) }
     l.items
 }
 
@@ -365,7 +365,7 @@ defined :: fn(macros: string, name: string) -> bool {
     for line in str.lines(macros) {
         rest := str.strip_prefix(line, "#define ") or continue;
         first := str.split_once(rest, " ");
-        word := if f? := first => f.before else rest;
+        word := if f? = first => f.before else rest;
         if word is name { return true }
     }
     false
@@ -379,7 +379,7 @@ target_from_macros :: fn(macros: string) -> string!load.Target needs Alloc {
         rest := str.strip_prefix(line, "#define ") or continue;
         name := rest;
         value := "";
-        if kv? := str.split_once(rest, " ") {
+        if kv? = str.split_once(rest, " ") {
             name = kv.before;
             value = str.trim(kv.after)
         }
@@ -406,8 +406,8 @@ target_from_macros :: fn(macros: string) -> string!load.Target needs Alloc {
         defs.get(v) or v
     };
     little_endian := true;
-    if order? := value("__BYTE_ORDER__") {
-        if big? := value("__ORDER_BIG_ENDIAN__") { little_endian = order is not big }
+    if order? = value("__BYTE_ORDER__") {
+        if big? = value("__ORDER_BIG_ENDIAN__") { little_endian = order is not big }
     }
     has :: fn(m: string) -> bool => defs.get(m) is not null;
     arch := "Other";

@@ -36,7 +36,7 @@ vec_ty :: fn(fg: ^FnGen, n: u64, lane: Ty, twin: ?bool) -> string needs Alloc {
     bytes := vec_lane_bytes(fg, lane);
     c := "uint8_t";
     tag := "u8";
-    if signed? := twin {
+    if signed? = twin {
         bits := bytes * 8;
         if signed {
             c = str.format("int{}_t", bits);
@@ -420,11 +420,11 @@ vec_minmax_abs :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, vals
     if (not is_abs and fg.g.ty.is_float(lane)) or (is_abs and fg.g.ty.is_integer(lane) and fg.g.opts.checks) {
         pa := fg.addr_of(t, a);
         pb: ?string = null;
-        if bv? := b { pb = fg.addr_of(t, bv) }
+        if bv? = b { pb = fg.addr_of(t, bv) }
         loc := fg.g.src_loc(span);
         return try fg.vec_lane_loop(t, n, fn(i: string) -> Unsup!string {
             x := fg.vec_lane_at(lane, bytes, pa, i);
-            if pbv? := pb {
+            if pbv? = pb {
                 y := fg.vec_lane_at(lane, bytes, pbv, i);
                 f := if op is .LaneMin => "gm_fmin" else "gm_fmax";
                 return fg.float_from(lane, str.format("{}((double){}, (double){})", f, x, y))

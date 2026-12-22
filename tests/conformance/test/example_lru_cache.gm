@@ -40,7 +40,7 @@ find_slot :: fn(c: ^Lru, key: u32) -> ?usize {
 put :: fn(c: ^Lru, key: u32, value: i64, ttl: Duration) needs Clock {
     c.clock += 1;
     expires: u64 = if ttl.ns is 0 => 0 else Clock.now().ns + ttl.ns;
-    if i? := find_slot(c, key) {
+    if i? = find_slot(c, key) {
         c.slots[i] = Slot(key: key, value: value, stamp: c.clock, expires: expires, used: true);
         return
     }

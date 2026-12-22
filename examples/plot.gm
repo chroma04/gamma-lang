@@ -62,7 +62,7 @@ read_table :: fn(text: string) -> ReadError!Table needs Alloc {
         t.columns.push(list(f64))
     }
     line: usize = 2;
-    while row? := try r.next() {
+    while row? = try r.next() {
         for i, field in enumerate(row) {
             x := str.parse_float(f64, str.trim(field)) or return !.NotNumber(line: line, column: i + 1);
             if i < t.columns.len { t.columns[i].push(x) }
@@ -142,7 +142,7 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
     output: ?string = null;
     for a in cli.parse(Env.args()[1..], opts[..]) {
         good := match a {
-            .Opt(o) => if n! := str.parse_int(usize, o.value) {
+            .Opt(o) => if n! = str.parse_int(usize, o.value) {
                 size[o.index] = n;
                 n >= 2 * MARGIN.to(usize) + 2
             } else {
@@ -187,7 +187,7 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
     defer file.deinit();
     written := if name is "-" {
         img.write_ppm(&file, plain: true)
-    } else if f? := image.format_of(name) {
+    } else if f? = image.format_of(name) {
         img.write(&file, f)
     } else {
         eprint("plot: {}: unknown extension (use .png, .ppm or .pgm)\n", name);

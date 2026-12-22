@@ -175,7 +175,7 @@ pub split :: fn(s, sep: string) needs Yield(string) {
     }
     rest := s;
     while true {
-        if i? := find(rest, sep) {
+        if i? = find(rest, sep) {
             yield(rest[0..i]);
             rest = rest[i + sep.len..rest.len]
         } else {

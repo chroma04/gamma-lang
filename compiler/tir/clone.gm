@@ -22,7 +22,7 @@ pub clone_expr :: fn(e: ^const Expr) -> ^Expr needs Alloc {
         .SoaDeferred(x) => .SoaDeferred(op: x.op, args: clone_exprs(x.args)),
         .Call(callee, args) => {
             c: Callee = callee;
-            if .Indirect(x) := callee { c = .Indirect(clone_expr(x)) }
+            if .Indirect(x) = callee { c = .Indirect(clone_expr(x)) }
             ExprKind.Call(c, clone_exprs(args))
         }
         .Aggregate(xs) => .Aggregate(clone_exprs(xs)),
@@ -50,12 +50,12 @@ pub clone_expr :: fn(e: ^const Expr) -> ^Expr needs Alloc {
         .Cancel(k) => .Cancel(clone_expr(k)),
         .Write(w) => {
             sink: WriteSink = w.sink;
-            if .Fn(x) := w.sink { sink = .Fn(clone_expr(x)) }
+            if .Fn(x) = w.sink { sink = .Fn(clone_expr(x)) }
             ExprKind.Write(new(WriteExpr(sink: sink, pieces: w.pieces, specs: w.specs, args: clone_exprs(w.args), table: clone_opt(w.table))))
         }
         .WriteDeferred(w) => {
             sink: WriteSink = w.sink;
-            if .Fn(x) := w.sink { sink = .Fn(clone_expr(x)) }
+            if .Fn(x) = w.sink { sink = .Fn(clone_expr(x)) }
             ExprKind.WriteDeferred(new(WriteDeferredExpr(sink: sink, template: clone_expr(w.template), args: clone_opt(w.args), tmp: w.tmp)))
         }
         .With(w) => {

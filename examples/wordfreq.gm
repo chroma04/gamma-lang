@@ -33,12 +33,12 @@ words :: fn(text: string) needs Yield(string) {
     for i in 0..text.len {
         if is_word_byte(text[i]) {
             if start is null { start = i }
-        } else if s? := start {
+        } else if s? = start {
             yield(text[s..i]);
             start = null
         }
     }
-    if s? := start { yield(text[s..]) }
+    if s? = start { yield(text[s..]) }
 }
 
 // Copies `w` into the current allocator, folded to lower case.
@@ -82,7 +82,7 @@ run :: fn(top: usize) -> IoError!() needs In + Alloc + Out {
     defer counts.deinit();
 
     r := io.reader();
-    while line? := try r.next_line() { count_words(&counts, &keys, line) }
+    while line? = try r.next_line() { count_words(&counts, &keys, line) }
 
     table := ranking(&counts, top);
     defer table.deinit();

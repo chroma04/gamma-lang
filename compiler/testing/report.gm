@@ -34,10 +34,10 @@ Report :: struct {
 record :: fn(r: ^Report, t: sema.TestCase, f: Finished) needs Alloc + Out {
     word := if r.bench => "bench" else "test";
     name := str.format("\"{}\"", t.name);
-    if m? := t.module { name = str.format("\"{}\" in {}", t.name, m) }
+    if m? = t.module { name = str.format("\"{}\" in {}", t.name, m) }
     took: string = if r.time and not r.bench => str.format(" ({})", fmt_duration(f.elapsed)) else "";
     shown := "";
-    if detail? := f.failure {
+    if detail? = f.failure {
         r.failed += 1;
         print("{} {} ... FAILED{}\n", word, name, took);
         shown = detail
@@ -46,7 +46,7 @@ record :: fn(r: ^Report, t: sema.TestCase, f: Finished) needs Alloc + Out {
         output := f.output;
         result := "ok";
         if r.bench {
-            if summary? := summarize(output) {
+            if summary? = summarize(output) {
                 result = summary.line;
                 output = summary.rest
             }
@@ -60,12 +60,12 @@ record :: fn(r: ^Report, t: sema.TestCase, f: Finished) needs Alloc + Out {
 /// Prints the totals; returns the exit status.
 finish :: fn(r: ^const Report) -> u8 needs Alloc + Clock + Out {
     line := if r.bench {
-        if n? := r.filtered_out {
+        if n? = r.filtered_out {
             str.format("{} run, {} failed, {} filtered out", r.passed, r.failed, n)
         } else {
             str.format("{} run, {} failed", r.passed, r.failed)
         }
-    } else if n? := r.filtered_out {
+    } else if n? = r.filtered_out {
         str.format("{} passed, {} failed, {} filtered out", r.passed, r.failed, n)
     } else {
         str.format("{} passed, {} failed", r.passed, r.failed)

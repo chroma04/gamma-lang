@@ -64,12 +64,12 @@ main :: fn() needs Out + Alloc {
     hex.decode_append(&out, "48692a") or e => print("unexpected {}\n", e);
     hex.decode_append(&out, "21") or e => print("unexpected {}\n", e);
     print("[{}]\n", out.items);
-    if !e := hex.decode_append(&out, "48x") {
+    if !e = hex.decode_append(&out, "48x") {
         match e {
             .Decode(d) => print("decode error {}\n", d),
         }
     }
-    if !e := hex.decode_append(&out, "484") {
+    if !e = hex.decode_append(&out, "484") {
         match e {
             .Decode(d) => print("decode error {}\n", d),
         }

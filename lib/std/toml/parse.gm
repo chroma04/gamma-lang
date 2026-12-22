@@ -77,7 +77,7 @@ add :: fn(p: ^Parser, t: ^Table, key: Key, node: Node) -> Error!() needs Alloc {
 seal :: fn(t: ^Table) {
     t.kind = .Inline;
     for s in t.entries {
-        if .Table(sub) := s.node { seal(sub) }
+        if .Table(sub) = s.node { seal(sub) }
     }
 }
 
@@ -229,7 +229,7 @@ key_value :: fn(p: ^Parser, t: ^Table, depth: usize) -> Error!() needs Alloc {
     keys := path.items;
     target := t;
     for k in keys[0..keys.len - 1] {
-        if s? := find(p, target, k.name) {
+        if s? = find(p, target, k.name) {
             match s.node {
                 .Table(sub) => {
                     if sub.kind is .Implicit { sub.kind = .Dotted }
@@ -264,7 +264,7 @@ header :: fn(p: ^Parser, root: ^Table) -> Error!^Table needs Alloc {
     keys := path.items;
     t := root;
     for k in keys[0..keys.len - 1] {
-        if s? := find(p, t, k.name) {
+        if s? = find(p, t, k.name) {
             match s.node {
                 .Table(sub) => {
                     if sub.kind is .Inline { return !fail(k.at, "an inline table cannot be extended") }
@@ -288,7 +288,7 @@ header :: fn(p: ^Parser, root: ^Table) -> Error!^Table needs Alloc {
     last := keys[keys.len - 1];
     existing := find(p, t, last.name);
     if many {
-        a := if s? := existing {
+        a := if s? = existing {
             match s.node {
                 .Array(a) => {
                     if not a.of_tables { return !fail(last.at, "an array value cannot be extended") }
@@ -305,8 +305,8 @@ header :: fn(p: ^Parser, root: ^Table) -> Error!^Table needs Alloc {
         a.items.push(.Table(sub));
         return sub
     }
-    if s? := existing {
-        if .Table(sub) := s.node and sub.kind is .Implicit {
+    if s? = existing {
+        if .Table(sub) = s.node and sub.kind is .Implicit {
             sub.kind = .Header;
             s.at = last.at;
             return sub

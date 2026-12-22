@@ -44,7 +44,7 @@ show :: fn(label: string, v: ?ini.Value) needs Out {
 }
 
 int_or :: fn(v: ?ini.Value, fallback: i64) -> i64 {
-    if .Int(n) := v { return n }
+    if .Int(n) = v { return n }
     fallback
 }
 

@@ -87,7 +87,7 @@ failed :: fn(path, what: string) -> Failure needs Alloc => Failure(message: str.
 /// Writes `text` to `out/rel`, creating directories.
 write_file :: fn(out, rel: string, text: string) -> Failure!() needs Alloc + Fs {
     path := check.join(out, rel);
-    if slash? := str.rfind(path, "/") {
+    if slash? = str.rfind(path, "/") {
         fs.make_dir_all(path[0..slash]) or _ => return !failed(path[0..slash], "cannot create the directory")
     }
     fs.write_all(path, text) or _ => return !failed(path, "cannot write the file")
@@ -117,10 +117,10 @@ markdown_sources :: fn(root: string) -> List(string) needs Alloc + Fs {
 /// The title of a page: its first level-1 heading, else its first heading, else the file stem.
 page_title :: fn(src: string, rendered: markdown.Rendered) -> string {
     for h in rendered.headings { if h.level is 1 { return h.text } }
-    if first? := rendered.headings.items.first() { return first.text }
+    if first? = rendered.headings.items.first() { return first.text }
     stem := src;
     while stem.ends_with(".md") { stem = stem[0..stem.len - 3] }
-    if slash? := str.rfind(stem, "/") { stem = stem[slash + 1..] }
+    if slash? = str.rfind(stem, "/") { stem = stem[slash + 1..] }
     stem
 }
 
@@ -132,7 +132,7 @@ build :: fn(root, out: string) -> Failure!Built needs Alloc + Fs {
     static_dir := check.join(root, "web/static");
     for rel in check.walk(static_dir) {
         dest := check.join(out, check.join("assets", rel));
-        if slash? := str.rfind(dest, "/") {
+        if slash? = str.rfind(dest, "/") {
             fs.make_dir_all(dest[0..slash]) or _ => return !failed(dest[0..slash], "cannot create the directory")
         }
         from := check.join(static_dir, rel);

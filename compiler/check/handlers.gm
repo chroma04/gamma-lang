@@ -9,12 +9,12 @@ with_expr :: fn(cx: ^FnCx, w: ^const ast.WithExpr, value: bool, expect: ?Ty) -> 
     tys := &cx.s.tys;
     with_expect: ?Ty = if value => expect else null;
     cx.push_scope();
-    if l? := w.label { cx.declare(l.name, .Label, l.span) }
+    if l? = w.label { cx.declare(l.name, .Label, l.span) }
     hs := cx.with_handlers(w, with_expect);
     handled := hs.handled.items;
     on := cx.with_stack(w, handled);
     label_name: ?string = null;
-    if l? := w.label { label_name = l.name }
+    if l? = w.label { label_name = l.name }
     label := cx.new_label(label_name, false, .With(with_expect));
     start := cx.performed.len;
     n := cx.handled.len;
@@ -45,7 +45,7 @@ with_expr :: fn(cx: ^FnCx, w: ^const ast.WithExpr, value: bool, expect: ?Ty) -> 
         // A value of the type the `with`'s optional or result wraps is wrapped, as a
         // `return` value is (§6.4, §12.7.1).
         if not agrees and not tys.is_error(ty) and tys.kind(bt) is not .Never {
-            if v? := b.value {
+            if v? = b.value {
                 // A literal bound with `::` and installed again was wrapped already.
                 if cx.infer.resolve(cx.s, v.ty) is ty {
                     agrees = true
@@ -116,8 +116,8 @@ with_handlers :: fn(cx: ^FnCx, w: ^const ast.WithExpr, with_expect: ?Ty) -> With
         earlier := handled.len;
         // `Out + Err: h` names the effects `h` installs.
         installs: ?types.EffectSet = null;
-        if hi < w.installs.len and list_? := w.installs[hi] { installs = cx.s.resolve_effect_list(cx.module, list_) }
-        v := if lit? := handler_lit(&h) => cx.handler_literal(lit, with_expect, h.span) else cx.expr(&h, null);
+        if hi < w.installs.len and list_? = w.installs[hi] { installs = cx.s.resolve_effect_list(cx.module, list_) }
+        v := if lit? = handler_lit(&h) => cx.handler_literal(lit, with_expect, h.span) else cx.expr(&h, null);
         // The handler declaration is chosen by the value's type now, so an untyped
         // literal's type is settled here (`x := 0; with &x`).
         t := cx.settle(v.ty, h.span);
@@ -125,7 +125,7 @@ with_handlers :: fn(cx: ^FnCx, w: ^const ast.WithExpr, with_expect: ?Ty) -> With
             .Handler(id) => {
                 if cx.pending_handlers.len > 0 { cx.check_pending_handler(id, with_expect) }
                 eref := cx.s.handlers[id].effect_;
-                if set? := installs and not (set.effects.len is 1 and types.cmp_ref(&set.effects[0], &eref) is 0) {
+                if set? = installs and not (set.effects.len is 1 and types.cmp_ref(&set.effects[0], &eref) is 0) {
                     cx.error(h.span, str.format("this handler literal handles `{}` and nothing else", cx.s.tys.effect_name(eref.eff)))
                 }
                 cx.check_one_handler(handled.items, eref, h.span);
@@ -145,7 +145,7 @@ with_handlers :: fn(cx: ^FnCx, w: ^const ast.WithExpr, with_expect: ?Ty) -> With
                     cx.s.emit(d);
                     continue
                 }
-                if set? := installs {
+                if set? = installs {
                     decls = cx.installed_decls(decls, set, t, h.span)
                 } else if decls.len > 1 {
                     cx.report_unnamed_installs(decls, t, h.span)
@@ -223,7 +223,7 @@ with_stack :: fn(cx: ^FnCx, w: ^const ast.WithExpr, handled: []const EffectRef) 
             if o.kind is .Ctl { has_ctl = true }
         }
     }
-    if st? := w.on {
+    if st? = w.on {
         if not has_ctl { cx.error(st.span, "`on` gives a stack to fibers, but none of these handlers handles a `ctl` operation") }
         stack_ty := tys.slice(false, tys.int(false, 8));
         v := cx.expr(st, stack_ty);
@@ -373,9 +373,9 @@ handler_clauses :: fn(cx: ^FnCx, hid: u32, lit: ^const ast.HandlerLit, with_expe
         }
         sig := clause_signature(cx.s, &eref, &o);
         info_ := ClauseInfo(op_kind: o.kind, handler_: hid, decl_clause: null, with_expect: with_expect, effect_: cx.s.handlers[hid].effect_);
-        if c? := found {
+        if c? = found {
             clauses.push(cx.clause_fn(c, sig.params, sig.ret, info_))
-        } else if d? := o.default {
+        } else if d? = o.default {
             clauses.push(cx.default_clause_fn(o.name, span, sig.params, sig.ret, info_, d, info.module))
         }
     }
@@ -446,7 +446,7 @@ check_pending_handler :: fn(cx: ^FnCx, hid: u32, with_expect: ?Ty) needs Load {
     for k in 0..nscopes { cx.scopes[k].extend(hidden_tails[k]) }
     cx.scopes.extend(hidden_scopes.items);
     cx.scope_depths.extend(hidden_depths.items);
-    while f? := frames.pop() {
+    while f? = frames.pop() {
         outer := cx.swap_frame(f);
         cx.outer.push(outer)
     }
@@ -573,7 +573,7 @@ clause_signature :: fn(s: ^Sema, eref: ^const EffectRef, o: ^const sema.OpInfo) 
     for p in o.params { params.push(sema.ParamInfo(name: p.name, ty: s.subst(p.ty, m), span: p.span, default: null, generic: null, rest: false)) }
     ret := s.subst(o.ret, m);
     if o.kind is not .Ctl { return (params: params.items, ret: ret) }
-    span := if p? := params.items.last() => p.span else source.DUMMY;
+    span := if p? = params.items.last() => p.span else source.DUMMY;
     params.push(sema.ParamInfo(name: "k", ty: s.tys.intern(.Cont(ret)), span: span, default: null, generic: null, rest: false));
     (params: params.items, ret: s.tys.never_ty())
 }
@@ -617,12 +617,12 @@ cont_operand :: fn(cx: ^FnCx, what: string, k: ^const ast.Expr) -> ?struct { con
 /// `resume k` and `resume k, v` (§14.3).
 resume_expr :: fn(cx: ^FnCx, k: ^const ast.Expr, value: ?^const ast.Expr, span: source.Span) -> ^Expr needs Load {
     c := cx.cont_operand("resume", k) or {
-        if v? := value { _ = cx.expr(v, null) }
+        if v? = value { _ = cx.expr(v, null) }
         return error_expr(cx.s, span)
     };
     tys := &cx.s.tys;
     v: ^Expr = unit(cx.s, span);
-    if x? := value {
+    if x? = value {
         e := cx.expr(x, c.r);
         v = cx.coerce(e, c.r)
     } else if not tys.is_unit(c.r) and not tys.is_error(c.r) {
@@ -648,7 +648,7 @@ fiber_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^E
     if not cx.in_ctl_clause() or cx.in_defer { cx.error(span, "`@fiber` may be used only in the body of a `ctl` clause (§14.6)") }
     positional := list(ast.Expr);
     for a in args {
-        if .Positional(e) := a.kind { positional.push(e) }
+        if .Positional(e) = a.kind { positional.push(e) }
     }
     if positional.len is not 3 {
         cx.error(span, "`@fiber` takes a function pointer, its argument and a stack: `@fiber(f, arg, stack)`");
@@ -658,7 +658,7 @@ fiber_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^E
     fv := cx.expr(f, null);
     ft := cx.infer.resolve(cx.s, fv.ty);
     sig: ?types.FnTy = null;
-    if .FnPtr(g) := tys.kind(ft) {
+    if .FnPtr(g) = tys.kind(ft) {
         if g.params.len is 1 and tys.kind(g.ret) is .Never and not g.win64 { sig = g }
     }
     fsig := sig or {
@@ -678,7 +678,7 @@ fiber_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^E
     rest := list(EffectRef);
     for e in fsig.effects.effects {
         own := false;
-        if c? := cx.clause and o? := c.effect_ and types.cmp_ref(&o, &e) is 0 { own = true }
+        if c? = cx.clause and o? = c.effect_ and types.cmp_ref(&o, &e) is 0 { own = true }
         if not own { rest.push(e) }
     }
     set := types.effect_set(rest.items);

@@ -44,7 +44,7 @@ parse_u8 :: fn(s: string) -> ParseError!u8 {
 
 main :: fn() needs Out {
     for s in [_]string("42", "", "4x2", "300") {
-        if n! := parse_u8(s) {
+        if n! = parse_u8(s) {
             print("{} -> {}\n", s, n)
         } else e => {
             print("{:q} -> {}\n", s, e)
@@ -64,7 +64,7 @@ The shape is the same: an error union `E!T`, `return !e` for `return error.E`, e
 
 - An error type is **any type**, usually an enum, so an error can carry data (`.BadDigit(i)`), which a Zig error set cannot.
 - `*?` and `+?` are arithmetic that gives `null` on overflow, so `a *? 10 +? d or …` replaces `std.math.mul` and `std.math.add` with `catch`.
-- `if n! := r { … } else e => { … }` is `if (r) |n| … else |e| …`.
+- `if n! = r { … } else e => { … }` is `if (r) |n| … else |e| …`.
 - `print` writes formatted output with no writer argument and no `try`: the `needs Out` in `main`'s signature is the dependency.
 
 ## A translation table

@@ -76,7 +76,7 @@ char_len :: fn(s: string) -> usize {
 sem_numeric :: fn(input: string, pos: SemPos) -> string!SemStep needs Alloc {
     len: usize = 0;
     value: u64 = 0;
-    while d? := input.get(len) {
+    while d? = input.get(len) {
         if d < '0' or d > '9' { break }
         if value is 0 and len > 0 { return !str.format("invalid leading zero in {}", sem_pos_name(pos)) }
         value = value *? 10 +? u64(d - '0') or return !str.format("value of {} exceeds u64::MAX", sem_pos_name(pos));
@@ -214,7 +214,7 @@ sem_comparator :: fn(input: string) -> string!SemComparator needs Alloc {
     if text.starts_with(".") {
         text = text[1..];
         pos = .Minor;
-        if w? := sem_wildcard(text) {
+        if w? = sem_wildcard(text) {
             has_wildcard = true;
             if default_op { op = .Wildcard }
             text = w.rest
@@ -227,7 +227,7 @@ sem_comparator :: fn(input: string) -> string!SemComparator needs Alloc {
     if text.starts_with(".") {
         text = text[1..];
         pos = .Patch;
-        if w? := sem_wildcard(text) {
+        if w? = sem_wildcard(text) {
             if default_op { op = .Wildcard }
             text = w.rest
         } else if has_wildcard {
@@ -259,7 +259,7 @@ sem_comparator :: fn(input: string) -> string!SemComparator needs Alloc {
 /// Parses a version requirement (`VersionReq::parse`).
 pub parse_version_req :: fn(input: string) -> string!VersionReq needs Alloc {
     text := trim_spaces(input);
-    if w? := sem_wildcard(text) {
+    if w? = sem_wildcard(text) {
         rest := trim_spaces(w.rest);
         if rest.len is 0 { return VersionReq(comparators: list(Comparator)) }
         if rest.starts_with(",") {
@@ -271,7 +271,7 @@ pub parse_version_req :: fn(input: string) -> string!VersionReq needs Alloc {
     depth: usize = 0;
     while true {
         parsed := sem_comparator(text) or e => {
-            if w? := sem_wildcard(text) {
+            if w? = sem_wildcard(text) {
                 rest := trim_spaces(w.rest);
                 if rest.len is 0 or rest.starts_with(",") {
                     return !str.format("wildcard req ({}) must be the only comparator in the version req", text[0..1])
@@ -321,9 +321,9 @@ req_string :: fn(req: ^const VersionReq) -> string needs Alloc {
             .Wildcard => "",
         });
         out.write("{}", c.major);
-        if m? := c.minor {
+        if m? = c.minor {
             out.write(".{}", m);
-            if p? := c.patch {
+            if p? = c.patch {
                 out.write(".{}", p);
                 if c.pre.len > 0 { out.write("-{}", c.pre) }
             } else if c.op is .Wildcard {
@@ -441,10 +441,10 @@ cmp_matches :: fn(c: ^const Comparator, v: Version) -> bool => match c.op {
 
 cmp_exact :: fn(c: ^const Comparator, v: Version) -> bool {
     if v.major is not c.major { return false }
-    if m? := c.minor {
+    if m? = c.minor {
         if v.minor is not m { return false }
     }
-    if p? := c.patch {
+    if p? = c.patch {
         if v.patch is not p { return false }
     }
     v.pre is c.pre
@@ -470,10 +470,10 @@ cmp_less :: fn(c: ^const Comparator, v: Version) -> bool {
 
 cmp_tilde :: fn(c: ^const Comparator, v: Version) -> bool {
     if v.major is not c.major { return false }
-    if m? := c.minor {
+    if m? = c.minor {
         if v.minor is not m { return false }
     }
-    if p? := c.patch {
+    if p? = c.patch {
         if v.patch is not p { return v.patch > p }
     }
     cmp_pre(v.pre, c.pre) >= 0

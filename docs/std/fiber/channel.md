@@ -16,7 +16,7 @@ produce :: fn(ch: ^chan.Channel(u32)) needs fiber.Sched {
 Sum :: struct { ch: ^chan.Channel(u32), total: u32 = 0 }
 
 consume :: fn(s: ^Sum) needs fiber.Sched {
-    while x? := s.ch.recv() { s.total += x }     // null once closed and empty
+    while x? = s.ch.recv() { s.total += x }     // null once closed and empty
 }
 
 STACK :: 64 * 1024

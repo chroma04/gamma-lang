@@ -22,8 +22,8 @@ merge :: fn(a, b: ^gen.Generator(u32, Out)) needs gen.Pull(u32, Out) + Out {
     y := b.next();
     print("merged:");
     while true {
-        if xv? := x {
-            if yv? := y {
+        if xv? = x {
+            if yv? = y {
                 if xv <= yv {
                     print(" {}", xv);
                     x = a.next()
@@ -35,7 +35,7 @@ merge :: fn(a, b: ^gen.Generator(u32, Out)) needs gen.Pull(u32, Out) + Out {
                 print(" {}", xv);
                 x = a.next()
             }
-        } else if yv? := y {
+        } else if yv? = y {
             print(" {}", yv);
             y = b.next()
         } else {
@@ -184,7 +184,7 @@ first_above :: fn(limit: u64) -> ?u64 needs Out {
     d := gen.driver(u64, Out);
     defer d.close();
     with &d on main_stack[..] {
-        while x? := g.next() {
+        while x? = g.next() {
             if x > limit { return x }
         }
         gen.Pull.finish()
@@ -232,7 +232,7 @@ count_to :: fn(limit: ^u32) needs Yield(u32) {
 
 dot :: fn(a, b: ^gen.Generator(u32)) -> u32 needs gen.Pull(u32) {
     total: u32 = 0;
-    while x? := a.next() {
+    while x? = a.next() {
         y := b.next() or break;
         total += x * y
     }

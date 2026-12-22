@@ -52,8 +52,8 @@ With :: struct {
 /// `body` run under the handlers: a `with` expression.
 wrap :: fn(w: ^const With, body: string) -> string needs Alloc {
     inner := body;
-    if h? := w.co { inner = format("with {} on {}[..] {{ {} }}", h, w.co_stack, body) }
-    if h? := w.ev { return format("with {} {{ {} }}", h, inner) }
+    if h? = w.co { inner = format("with {} on {}[..] {{ {} }}", h, w.co_stack, body) }
+    if h? = w.ev { return format("with {} {{ {} }}", h, inner) }
     inner
 }
 
@@ -142,7 +142,7 @@ generic_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
             if arrs.len is 0 { return g.int_expr(t, 0) }
             v := g.vars[g.rng.pick(arrs.items)];
             len: usize = 0;
-            if .Arr(_, l) := v.ty { len = l }
+            if .Arr(_, l) = v.ty { len = l }
             lo := g.rng.below(len);
             hi := lo + g.rng.below(len - lo + 1);
             format("g_fold({}{}[{}..{}])", explicit, v.name, lo, hi)
@@ -282,7 +282,7 @@ gp_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
     if (d is 0 or r < 3) and vars.len > 0 { return g.pick_name(vars) }
     d1 := d -| 1;
     if r is 3 {
-        if c? := g.call(ty, d1) { return c }
+        if c? = g.call(ty, d1) { return c }
     }
     a := g.int_expr(t, d1);
     b := g.int_expr(t, d1);
@@ -523,7 +523,7 @@ fiber_decls :: fn(g: ^Gen) -> string needs Alloc {
             text.write("producer :: fn(j: ^Job) needs Task + Out + Alloc {{\n    out := j.ch?;\n    defer out.close();\n    for i in 0..{}u8 {{\n", k);
             mult = u64(k)
         } else {
-            text.extend("consumer :: fn(j: ^Job) needs Task + Out + Alloc {\n    inp := j.ch?;\n    while x? := inp.recv() {\n")
+            text.extend("consumer :: fn(j: ^Job) needs Task + Out + Alloc {\n    inp := j.ch?;\n    while x? = inp.recv() {\n")
         }
         g.push_var(if producer => "i" else "x", .Int(if producer => U8 else it), false);
         g.mult = mult;

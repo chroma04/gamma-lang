@@ -91,7 +91,7 @@ stack_call :: fn(a: ^StackAnalysis, g: u32, args: []const Expr, env: []const Sta
     bound := list(BoundFn);
     for i, p in enumerate(def.params) {
         if i < args.len {
-            if t? := stack_target(a, &args[i]) { bound.push(BoundFn(local: p, fn_id: t)) }
+            if t? = stack_target(a, &args[i]) { bound.push(BoundFn(local: p, fn_id: t)) }
         }
     }
     // A function that captures nothing and is called without handlers or known function
@@ -205,7 +205,7 @@ stack_expr :: fn(a: ^StackAnalysis, e: ^Expr) -> StackFail!u64 needs Load {
                 match h {
                     .Literal(x) => {
                         m = m.max(try stack_expr(a, x));
-                        .Handler(id) := a.s.tys.kind(x.ty) else return !StackFail.Quiet;
+                        .Handler(id) = a.s.tys.kind(x.ty) else return !StackFail.Quiet;
                         lit := a.s.handlers[id];
                         installed.push(StackHandler(effect_: lit.effect_, clauses: lit.clauses))
                     }
@@ -218,7 +218,7 @@ stack_expr :: fn(a: ^StackAnalysis, e: ^Expr) -> StackFail!u64 needs Load {
                     }
                 }
             }
-            if stack? := w.on {
+            if stack? = w.on {
                 // The body runs on its own fiber; the `ctl` clauses run here, called from
                 // the `with`, in the handler context outside it.
                 m = m.max(try stack_expr(a, stack));
@@ -242,9 +242,9 @@ stack_expr :: fn(a: ^StackAnalysis, e: ^Expr) -> StackFail!u64 needs Load {
             top := a.path.items.last() or return !StackFail.Quiet;
             def := a.s.def_of(top.f);
             for st in b.stmts {
-                if .Let(local, init?) := st {
+                if .Let(local, init?) = st {
                     if not def.locals[local].mutable {
-                        if t? := stack_target(a, init) {
+                        if t? = stack_target(a, init) {
                             bind_fn(&a.path[a.path.len - 1].bound, local, t)
                         }
                     }

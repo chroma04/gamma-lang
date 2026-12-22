@@ -21,8 +21,8 @@ lru :: fn(K, V: type, cap: usize) -> Lru(K, V) needs Alloc where Eq(K) =>
     Lru(K, V)(index: hm.hash_map(K, ^Node(K, V)), cap: cap)
 
 unlink :: fn(K, V: type, c: ^Lru(K, V), n: ^Node(K, V)) {
-    if p? := n.prev { p.next = n.next } else { c.head = n.next }
-    if nx? := n.next { nx.prev = n.prev } else { c.tail = n.prev }
+    if p? = n.prev { p.next = n.next } else { c.head = n.next }
+    if nx? = n.next { nx.prev = n.prev } else { c.tail = n.prev }
     n.prev = null;
     n.next = null
 }
@@ -30,7 +30,7 @@ unlink :: fn(K, V: type, c: ^Lru(K, V), n: ^Node(K, V)) {
 push_front :: fn(K, V: type, c: ^Lru(K, V), n: ^Node(K, V)) {
     n.next = c.head;
     n.prev = null;
-    if h? := c.head { h.prev = n }
+    if h? = c.head { h.prev = n }
     c.head = n;
     if c.tail is null { c.tail = n }
 }
@@ -48,7 +48,7 @@ get :: fn(K, V: type, c: ^Lru(K, V), key: K) -> ?V {
 
 // Returns the evicted key, if any.
 put :: fn(K, V: type, c: ^Lru(K, V), key: K, val: V) -> ?K needs Alloc {
-    if n? := c.index.get(key) {
+    if n? = c.index.get(key) {
         n.val = val;
         unlink(c, n);
         push_front(c, n);
@@ -72,7 +72,7 @@ put :: fn(K, V: type, c: ^Lru(K, V), key: K, val: V) -> ?K needs Alloc {
 // Most- to least-recently used.
 entries :: fn(K, V: type, c: ^const Lru(K, V)) needs Yield((K, V)) {
     cur := c.head;
-    while n? := cur {
+    while n? = cur {
         yield((n.key, n.val));
         cur = n.next
     }
@@ -81,7 +81,7 @@ entries :: fn(K, V: type, c: ^const Lru(K, V)) needs Yield((K, V)) {
 // Least- to most-recently used, walking the list backwards.
 oldest_first :: fn(K, V: type, c: ^const Lru(K, V)) needs Yield(K) {
     cur := c.tail;
-    while n? := cur {
+    while n? = cur {
         yield(n.key);
         cur = n.prev
     }
@@ -89,7 +89,7 @@ oldest_first :: fn(K, V: type, c: ^const Lru(K, V)) needs Yield(K) {
 
 free_all :: fn(K, V: type, c: ^Lru(K, V)) needs Alloc {
     cur := c.head;
-    while n? := cur {
+    while n? = cur {
         cur = n.next;
         destroy(n)
     }
@@ -109,7 +109,7 @@ main :: fn() needs Out + Alloc {
     names := [_]string("zero", "one", "two", "three", "four", "five");
     for i in 0..4 {
         ev := put(&c, i, names[i]);
-        if k? := ev { print("put {} evicted {}\n", i, k) }
+        if k? = ev { print("put {} evicted {}\n", i, k) }
     }
     show(&c);
     print("get 2 -> {}\n", get(&c, 2));

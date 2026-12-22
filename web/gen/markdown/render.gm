@@ -158,7 +158,7 @@ ensure_newline :: fn(r: ^Renderer) needs Alloc {
 
 render_children :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
     child := r.t.nodes[id].first;
-    while c? := child {
+    while c? = child {
         r.render_block(c);
         child = r.t.nodes[c].next
     }
@@ -254,7 +254,7 @@ render_table :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
     r.write("<div class=\"table\"><table>");
     row := r.t.nodes[id].first;
     head := true;
-    while rw? := row {
+    while rw? = row {
         if head {
             r.write("<thead><tr>")
         } else {
@@ -262,7 +262,7 @@ render_table :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
         }
         cell := r.t.nodes[rw].first;
         col: usize = 0;
-        while c? := cell {
+        while c? = cell {
             r.write(if head => "<th" else "<td");
             if col < aligns.len {
                 match aligns[col] {
@@ -294,7 +294,7 @@ render_table :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
 
 render_inlines :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
     child := r.t.nodes[id].first;
-    while c? := child {
+    while c? = child {
         r.render_inline(c);
         child = r.t.nodes[c].next
     }
@@ -316,7 +316,7 @@ render_inline :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
         .Strike => r.wrap("del", id),
         .Link => {
             rw := links.rewrite_link(r.t.nodes[id].dest, r.cx.src, r.cx.out, r.cx.root);
-            if target? := rw.target { r.link_targets.push(target) }
+            if target? = rw.target { r.link_targets.push(target) }
             r.write("<a href=\"");
             if r.t.nodes[id].email { r.write("mailto:") }
             r.write_href(rw.dest);
@@ -333,7 +333,7 @@ render_inline :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
         }
         .Image => {
             rw := links.rewrite_link(r.t.nodes[id].dest, r.cx.src, r.cx.out, r.cx.root);
-            if target? := rw.target { r.link_targets.push(target) }
+            if target? = rw.target { r.link_targets.push(target) }
             r.write("<img src=\"");
             r.write_href(rw.dest);
             r.write("\" alt=\"");
@@ -369,7 +369,7 @@ wrap :: fn(r: ^Renderer, tag: string, id: usize) needs Alloc + Fs {
 /// become spaces).
 plain_text :: fn(r: ^const Renderer, id: usize, out: ^List(u8)) needs Alloc {
     child := r.t.nodes[id].first;
-    while c? := child {
+    while c? = child {
         match r.t.nodes[c].kind {
             .Text => .Code => out.extend(r.t.nodes[c].literal),
             .SoftBreak => .HardBreak => out.push(' '),
@@ -386,7 +386,7 @@ has_prose :: fn(r: ^const Renderer, id: usize) -> bool => r.has_prose_in(id, 0)
 
 has_prose_in :: fn(r: ^const Renderer, id: usize, depth: u32) -> bool {
     child := r.t.nodes[id].first;
-    while c? := child {
+    while c? = child {
         match r.t.nodes[c].kind {
             .Text => .Code => {
                 if depth is 0 and has_alphanumeric(r.t.nodes[c].literal) { return true }

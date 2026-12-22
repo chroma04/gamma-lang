@@ -63,7 +63,7 @@ main :: fn() needs Alloc + Out {
     }
 
     // `errdefer` only on failure.
-    if b! := filled(3, false) {
+    if b! = filled(3, false) {
         print("{}\n", b[2]);
         free(b)
     }

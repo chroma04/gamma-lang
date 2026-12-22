@@ -22,7 +22,7 @@ pub Meta :: struct {
 pub apply_layout :: fn(template: string, meta: Meta, root, body: string) -> string needs Alloc {
     out := list(u8);
     rest := template;
-    while start? := str.find(rest, "{{") {
+    while start? = str.find(rest, "{{") {
         out.extend(rest[0..start]);
         after := rest[start + 2..];
         end := str.find(after, "}}") or {
@@ -62,7 +62,7 @@ pub parse_fragment :: fn(text: string) -> Fragment {
     meta := Meta();
     first := text;
     rest := "";
-    if split? := str.split_once(text, "\n") {
+    if split? = str.split_once(text, "\n") {
         first = split.before;
         rest = split.after
     }
@@ -90,7 +90,7 @@ pub highlight_fragment_code :: fn(body: string) -> string needs Alloc {
     close :: "</code></pre>";
     out := list(u8);
     rest := body;
-    while start? := str.find(rest, open) {
+    while start? = str.find(rest, open) {
         inner_start := start + open.len;
         len := str.find(rest[inner_start..], close) or break;
         out.extend(rest[0..inner_start]);
@@ -131,7 +131,7 @@ ordered :: fn(docs: []const Doc, index_src, prefix: string, by_name: bool) -> Li
     order.push(index);
     if not by_name {
         for target in docs[index].rendered.link_targets {
-            if i? := position_of(docs, target) {
+            if i? = position_of(docs, target) {
                 if target.starts_with(prefix) and not contains_index(order.items, i) { order.push(i) }
             }
         }

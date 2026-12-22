@@ -105,7 +105,7 @@ scenario :: fn(argv: []const string) needs Out + Alloc {
     print("\n");
     env := argp.FakeEnv(argv: argv);
     with &env { run() }
-    if code? := env.exit_code { print("[exit {}]\n", code) }
+    if code? = env.exit_code { print("[exit {}]\n", code) }
 }
 
 CMD1 :: [_]string("--help")

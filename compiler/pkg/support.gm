@@ -100,7 +100,7 @@ make_dirs :: fn(dir: string) -> string!() needs Alloc + Fs {
 /// 0700) first: the cache holds objects and executables that builds link and run, so
 /// others must not be able to put files there.
 pub make_cache_dirs :: fn(dir: string) -> string!() needs Alloc + Env + Fs {
-    if root? := cache_dir() {
+    if root? = cache_dir() {
         if not fs.exists(root) {
             try make_dirs(root);
             when @target.os is not .Windows { _ = Fs.set_mode(root, 0o700) }
@@ -113,10 +113,10 @@ pub make_cache_dirs :: fn(dir: string) -> string!() needs Alloc + Env + Fs {
 /// value turns the cache off), else `$XDG_CACHE_HOME/gamma`, else `~/Library/Caches/gamma`
 /// on macOS and `~/.cache/gamma` elsewhere.
 pub cache_dir :: fn() -> ?string needs Alloc + Env {
-    if dir? := Env.var("GAMMA_CACHE_DIR") {
+    if dir? = Env.var("GAMMA_CACHE_DIR") {
         return if dir.len is 0 => null else dir
     }
-    if dir? := Env.var("XDG_CACHE_HOME") {
+    if dir? = Env.var("XDG_CACHE_HOME") {
         if dir.len > 0 { return join(dir, "gamma") }
     }
     when @target.os is .Windows {

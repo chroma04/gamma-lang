@@ -30,8 +30,8 @@ make_tree :: fn(depth: u32) -> ^Node needs Alloc {
 
 /// The number of nodes.
 check :: fn(t: ^const Node) -> u64 {
-    if l? := t.left {
-        if r? := t.right { return 1 + check(l) + check(r) }
+    if l? = t.left {
+        if r? = t.right { return 1 + check(l) + check(r) }
     }
     1
 }

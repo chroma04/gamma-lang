@@ -36,7 +36,7 @@ lc_exit :: fn(c: ^LirC, kind: lir.Exit, v: ?lir.Value) -> Unsup!() needs sema.Lo
     match kind {
         .Break(target) => match target {
             .Label(levels, lbl) => {
-                if x? := v and fg.is_with_label(levels, lbl) {
+                if x? = v and fg.is_with_label(levels, lbl) {
                     vt := lir.value_type(c.f, x);
                     if not fg.g.ty.is_never(vt) { fg.linef("{} = {};", fg.frame_field(levels, str.format("w{}", lbl)), c.lc_val(x)) }
                 }
@@ -44,7 +44,7 @@ lc_exit :: fn(c: ^LirC, kind: lir.Exit, v: ?lir.Value) -> Unsup!() needs sema.Lo
                 fg.start_exit(.Break, fr, str.format("{}", lbl), "0")
             }
             .InstallingWith => {
-                if x? := v {
+                if x? = v {
                     vt := lir.value_type(c.f, x);
                     if not fg.g.ty.is_void(vt) { fg.store(vt, "inst->result", c.lc_val(x)) }
                 }
@@ -65,7 +65,7 @@ lc_exit :: fn(c: ^LirC, kind: lir.Exit, v: ?lir.Value) -> Unsup!() needs sema.Lo
         .Return(levels) => {
             ret := fg.target_ret(levels);
             is_err := "0";
-            if x? := v {
+            if x? = v {
                 vt := lir.value_type(c.f, x);
                 xv := c.lc_val(x);
                 if fg.g.ty.kind(ret) is .Result(_) and not fg.g.ty.is_never(vt) { is_err = fg.res_is_err(ret, fg.addr_of(vt, xv)) }
@@ -181,7 +181,7 @@ lc_with_on :: fn(c: ^LirC, span: source.Span, l: u32, tl: u32, install: []const 
     fg.line("}");
     // A clause's `break` leaves the value in `F.wN`; the body leaves it in the local.
     fg.label(end);
-    if x? := result {
+    if x? = result {
         if fg.g.opts.safe and fg.safe_addr[x] {
             sp := SafePlace.Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", fg.local_lv(x), fg.safe_local_cap(x)));
             fg.safe_store(sp, c.lc_local_ty(x), str.format("F.w{}", tl), span)
@@ -213,7 +213,7 @@ lc_outline_body :: fn(c: ^LirC, l: u32, tl: u32, body: []const lir.Inst) -> Unsu
         // The body belongs to the frame of the enclosing function, whose record the
         // driver's chain ends with: its record stands in for that one.
         if fg.g.opts.debug {
-            fname := if n? := fg.g.prog.backtrace_name(fg.fid) => c_string(n) else "NULL";
+            fname := if n? = fg.g.prog.backtrace_name(fg.fid) => c_string(n) else "NULL";
             fg.linef("gm_bt B = {{ gm_bt_top ? gm_bt_top->prev : NULL, {}, NULL, 0, 0 }}; gm_bt_top = &B;", fname)
         }
         fg.out.extend("#define F (*gm_Fp)\n");
@@ -265,7 +265,7 @@ single_handler :: fn(install: []const lir.Inst) -> ?SingleHandler {
     found: ?SingleHandler = null;
     n := 0;
     for x in install {
-        if .Install(h) := x.op {
+        if .Install(h) = x.op {
             n += 1;
             match h {
                 .Lit(id) => .Value(id, _) => { found = SingleHandler(id: id, is_decl: false) }

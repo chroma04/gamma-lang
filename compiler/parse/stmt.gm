@@ -141,35 +141,60 @@ parse_cond_parts :: fn(p: ^Parser, parts: ^List(ast.CondPart)) -> Abort!() needs
     }
 }
 
+/// `pattern = e`, whose pattern can fail, or an expression (§8.2).
 parse_cond_part :: fn(p: ^Parser) -> Abort!ast.CondPart needs Alloc {
     bind: ?ast.Pattern = null;
-    if p.binds_ahead() {
+    if p.pattern_binds_ahead() {
         bind = p.speculate(fn() -> Abort!ast.Pattern needs Alloc {
             pat := try p.parse_pattern();
-            if p.at(.ColonEq) { return pat }
+            if p.at(.Assign) or p.at(.ColonEq) { return pat }
             !Abort()
         })
     }
-    if pat? := bind {
+    if pat? = bind {
+        if p.at(.ColonEq) {
+            at := p.span();
+            if names_place(&pat) {
+                // `if v := x`: with `=` it would not be a pattern (A.7 rule 1).
+                return !p.fail(pat.span, "a binding condition needs a pattern that can fail: `v? = e` matches a present value and `v! = e` a successful one (§8.2)")
+            }
+            d := diag.error(at, "a binding condition is written with `=`: `if v? = e` (§8.2)");
+            d.add_fix("write `=`", at, "=");
+            p.report_diag(d)
+        }
         _ = p.bump();
         return ast.CondPart.Bind(pat: pat, value: box(try p.parse_expr()))
     }
     ast.CondPart.Expr(box(try p.parse_expr()))
 }
 
-/// After the condition of an `if` or `while`, `=` is written for a comparison (§7.6):
-/// `if x = 1 {`.
+/// Whether `pat` is written like a place or a list of places (A.7 rule 1).
+names_place :: fn(pat: ^const ast.Pattern) -> bool => match pat.kind {
+    .Bind(_) => .Wildcard => true,
+    .Path(x) => x.args is null and x.path.kind is not .DotIdent(_),
+    .Tuple(args) => {
+        for a in args {
+            if not names_place(&a.pat) { return false }
+        }
+        true
+    }
+    _ => false,
+}
+
+/// After the condition of an `if` or `while`, `=` is written for a comparison (§7.6), `if
+/// x = 1 {`, or for a binding condition whose pattern lacks its `?` or `!`, `if v = x {`.
 reject_assign_after_cond :: fn(p: ^Parser) -> Abort!() needs Alloc {
     if not p.at(.Assign) { return }
     at := p.span();
-    d := diag.error(at, "expected `{` after the condition, found `=`; to compare values, use `is` (§7.6)");
+    named := p.toks[p.pos - 1].kind is .Ident(_);
+    d := diag.error(at, str.format("expected `{{` after the condition, found `=`; to compare values, use `is` (§7.6){}", if named => ", and to bind a present value, `v? = e` (§8.2)" else ""));
     d.add_fix("write `is`", at, "is");
     !p.fail_diag(d)
 }
 
 /// A loop or `with` body with `label` in scope: a block, or `=>` and a body (§8.3).
 parse_labeled_block :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.Block needs Alloc {
-    if l? := label { p.labels.push(l.name) }
+    if l? = label { p.labels.push(l.name) }
     defer if label is not null { _ = p.labels.pop() };
     if p.eat(.FatArrow) { return p.block_of(try p.parse_body()) }
     if not p.at(.LBrace) { return !p.expected("`{` or `=>` to begin the body") }
@@ -180,7 +205,7 @@ parse_labeled_block :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.Block need
 
 /// `[label:] for p, q in e { … }`; the label has been consumed.
 parse_for :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.Expr needs Alloc {
-    start := if l? := label => l.span.lo else p.lo();
+    start := if l? = label => l.span.lo else p.lo();
     _ = p.bump();
     pats := list(ast.Pattern);
     pats.push(try p.parse_pattern());
@@ -194,7 +219,7 @@ parse_for :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.Expr needs Alloc {
 
 /// `[label:] with e, f [on s] { … }`; the label has been consumed.
 parse_with :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.Expr needs Alloc {
-    start := if l? := label => l.span.lo else p.lo();
+    start := if l? = label => l.span.lo else p.lo();
     _ = p.bump();
     handlers := list(ast.Expr);
     installs := list(?[]ast.Expr);
@@ -290,7 +315,7 @@ parse_seq_until :: fn(p: ^Parser, close: syntax.Punct) -> []ast.Stmt needs Alloc
         start := p.lo();
         before := p.pos;
         block_like := p.starts_block_like();
-        if s! := p.parse_elem() {
+        if s! = p.parse_elem() {
             stmts.push(s);
             if not p.eat(.Semi) and not p.at(close) {
                 if not (block_like and p.after_brace()) {
@@ -353,8 +378,8 @@ parse_body :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 /// The expression of an element: the expression itself, or a block holding the element
 /// when it is a binding, an assignment or another statement.
 stmt_expr :: fn(p: ^Parser, s: ast.Stmt) -> ast.Expr needs Alloc {
-    if .Expr(e) := s.kind { return e^ }
-    if .Block(b) := s.kind { return p.mk_expr(.Block(b), s.span) }
+    if .Expr(e) = s.kind { return e^ }
+    if .Block(b) = s.kind { return p.mk_expr(.Block(b), s.span) }
     stmts := list(ast.Stmt);
     stmts.push(s);
     p.mk_expr(.Block(ast.Block(id: p.next_id(), stmts: stmts.items, span: s.span)), s.span)
@@ -362,7 +387,7 @@ stmt_expr :: fn(p: ^Parser, s: ast.Stmt) -> ast.Expr needs Alloc {
 
 /// A block holding the expression `e`, or `e`'s own block.
 block_of :: fn(p: ^Parser, e: ast.Expr) -> ast.Block needs Alloc {
-    if .Block(b) := e.kind { return b }
+    if .Block(b) = e.kind { return b }
     stmts := list(ast.Stmt);
     stmts.push(ast.Stmt(id: p.next_id(), kind: .Expr(box(e)), span: e.span));
     ast.Block(id: p.next_id(), stmts: stmts.items, span: e.span)
@@ -408,14 +433,14 @@ parse_elem_kind :: fn(p: ^Parser) -> Abort!ast.StmtKind needs Alloc {
         _ => {}
     }
     if p.binding_ahead() { return .Binding(attrs: empty_slice(ast.Attribute), binding: try p.parse_binding()) }
-    if k? := try p.parse_pattern_binding() { return k }
+    if k? = try p.parse_pattern_binding() { return k }
     lhs := try p.parse_expr();
-    if op? := assign_op(p.kind()) {
+    if op? = assign_op(p.kind()) {
         _ = p.bump();
         value := box(try p.parse_expr());
         places := list(ast.Expr);
         // `(a, b) = (b, a)`: a parenthesized list of places (§4.7).
-        if .Tuple(elems) := lhs.kind {
+        if .Tuple(elems) = lhs.kind {
             for e in elems {
                 if e.name is not null or e.spread { p.report(e.value.span, "an assignment target is a place, not a named or spread element") }
                 places.push(e.value)
@@ -450,17 +475,24 @@ attributed_binding_ahead :: fn(p: ^Parser) -> bool {
     p.binding_ahead()
 }
 
-/// `pattern := e`, `pattern :: e`, `pattern: T = e`, `pattern: T : e` or `pattern := e
+/// `pattern := e`, `pattern :: e`, `pattern: T = e`, `pattern: T : e` or `pattern = e
 /// else d` with a pattern that is not a plain name (§4.5), or `null` (consuming nothing)
 /// if none starts here.
 parse_pattern_binding :: fn(p: ^Parser) -> Abort!?ast.StmtKind needs Alloc {
     if not p.pattern_binds_ahead() { return null }
     pat := p.speculate(fn() -> Abort!ast.Pattern needs Alloc {
         pat := try p.parse_pattern();
-        if p.at(.ColonEq) or p.at(.ColonColon) or p.at(.Colon) { return pat }
+        if p.kind() in (.Punct(.ColonEq), .Punct(.ColonColon), .Punct(.Colon), .Punct(.Assign)) { return pat }
         !Abort()
     }) or return null;
     start := pat.span.lo;
+    if p.eat(.Assign) {
+        value := try p.parse_expr();
+        if p.at_kw(.Else) { return try p.parse_let_else(pat, value) }
+        p.report(pat.span, NEEDS_ELSE);
+        return ast.StmtKind.Expr(box(value))
+    }
+    op := p.span();
     ty: ?^ast.Expr = null;
     is_const := false;
     if p.eat(.Colon) {
@@ -475,23 +507,38 @@ parse_pattern_binding :: fn(p: ^Parser) -> Abort!?ast.StmtKind needs Alloc {
         is_const = p.bump().kind is .Punct(.ColonColon)
     }
     value := try p.parse_expr();
-    if ty is null and p.eat_kw(.Else) {
-        if p.nth_is_name(0) and p.nth_is(1, .FatArrow) {
-            p.report(p.span(), "the `else` of a pattern binding cannot capture an error; match the error with `!e` in a `match`");
-            _ = p.bump();
-            _ = p.bump()
+    if ty is null and p.at_kw(.Else) {
+        if plain_names(&pat) is not null {
+            p.report(p.span(), "a list of names always matches, so its binding takes no `else` (§4.5)");
+            return try p.parse_let_else(pat, value)
         }
-        fallback := try p.parse_body();
-        return ast.StmtKind.LetElse(pat: pat, value: box(value), fallback: box(fallback))
+        d := diag.error(op, "a pattern binding with `else` is written with `=`: `.V(x) = e else return …` (§4.5)");
+        d.add_fix("write `=`", op, "=");
+        p.report_diag(d);
+        return try p.parse_let_else(pat, value)
     }
     // `(a, b) := e`: destructuring into names.
-    if names? := plain_names(&pat) {
+    if names? = plain_names(&pat) {
         kind: ast.BindingKind = if is_const => .Const else .Var;
         b := ast.Binding(id: p.next_id(), names: names, ty: ty, kind: kind, init: box(value), span: p.span_from(start));
         return ast.StmtKind.Binding(attrs: empty_slice(ast.Attribute), binding: b)
     }
-    p.report(pat.span, "a binding with a pattern that can fail needs `else` to leave the sequence: `.V(x) := e else return …` (§4.5)");
+    p.report(pat.span, NEEDS_ELSE);
     ast.StmtKind.Expr(box(value))
+}
+
+NEEDS_ELSE :: "a binding with a pattern that can fail needs `else` to leave the sequence: `.V(x) = e else return …` (§4.5)"
+
+/// The `else d` of a pattern binding `pat = value else d` (§4.5).
+parse_let_else :: fn(p: ^Parser, pat: ast.Pattern, value: ast.Expr) -> Abort!ast.StmtKind needs Alloc {
+    _ = p.bump();
+    if p.nth_is_name(0) and p.nth_is(1, .FatArrow) {
+        p.report(p.span(), "the `else` of a pattern binding cannot capture an error; match the error with `!e` in a `match`");
+        _ = p.bump();
+        _ = p.bump()
+    }
+    fallback := try p.parse_body();
+    .LetElse(pat: pat, value: box(value), fallback: box(fallback))
 }
 
 /// `(a, b) :: e` as a top-level declaration, read as a binding of several names so that
@@ -499,13 +546,13 @@ parse_pattern_binding :: fn(p: ^Parser) -> Abort!?ast.StmtKind needs Alloc {
 parse_top_destructuring :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
     at := p.span();
     k := try p.parse_pattern_binding();
-    if .Binding(_, b)? := k { return b }
+    if .Binding(_, b)? = k { return b }
     !p.fail(at, "expected a declaration, found a pattern that is not a list of names")
 }
 
 /// The names of a list pattern of names and `_` only, as destructuring binds them.
 plain_names :: fn(pat: ^const ast.Pattern) -> ?[]ast.Ident needs Alloc {
-    .Tuple(args) := pat.kind else return null;
+    .Tuple(args) = pat.kind else return null;
     names := list(ast.Ident);
     for a in args {
         if a.name is not null { return null }
@@ -518,10 +565,14 @@ plain_names :: fn(pat: ^const ast.Pattern) -> ?[]ast.Ident needs Alloc {
     names.items
 }
 
-/// Whether a `:=` or `::` follows outside brackets before the element ends, as after the
-/// pattern of a binding.
+/// Whether a `:=`, `::` or `:` follows outside brackets before the element ends, as after
+/// the pattern of a binding, or an `=` after something only a pattern holds. Names, `_`,
+/// field paths and lists of them before `=` are places to assign to (A.7 rule 1), which
+/// matters where an `else` follows an assignment: `if c => m.n = 1 else m.n = 2`.
 pattern_binds_ahead :: fn(p: ^const Parser) -> bool {
     depth: usize = 0;
+    tests := false;
+    after_name := false;
     i := p.pos;
     while i < p.toks.len {
         match p.toks[i].kind {
@@ -533,12 +584,23 @@ pattern_binds_ahead :: fn(p: ^const Parser) -> bool {
                 }
                 .LBrace => .RBrace => return false,
                 .ColonEq => .ColonColon => .Colon => if depth is 0 { return true }
-                .Semi => .Comma => .FatArrow => .Assign => if depth is 0 { return false }
+                .Assign => if depth is 0 { return tests }
+                .Semi => .Comma => .FatArrow => if depth is 0 { return false }
                 _ => {}
             }
             .Eof => return false,
             _ => {}
         }
+        // `.V`, `V(…)`, `p?`, `p!`, `!p`, a literal or a range.
+        match p.toks[i].kind {
+            .Punct(.LParen) => { tests = tests or after_name }
+            .Punct(.Dot) => { tests = tests or i is p.pos or p.toks[i - 1].kind in (.Punct(.LParen), .Punct(.Comma), .Punct(.Colon)) }
+            .Punct(.Question) => .Punct(.Bang) => .Punct(.Minus) => .Punct(.DotDot) => .Punct(.DotDotEq) => { tests = true }
+            .Str(_) => .Float(_) => .Keyword(.Null) => .Keyword(.True) => .Keyword(.False) => { tests = true }
+            .Int(_) => { tests = tests or i is p.pos or p.toks[i - 1].kind is not .Punct(.Dot) }
+            _ => {}
+        }
+        after_name = p.toks[i].kind is .Ident(_);
         i += 1
     }
     false
@@ -690,7 +752,7 @@ parse_if :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 /// `while cond { … }` after an optional label. With a condition sequence, `while (s; c)
 /// body` is `while true { s; if c body else break }`: `s` runs before each test.
 parse_while :: fn(p: ^Parser, label: ?ast.Ident) -> Abort!ast.StmtKind needs Alloc {
-    start := if l? := label => l.span.lo else p.lo();
+    start := if l? = label => l.span.lo else p.lo();
     _ = p.bump();
     c := try p.parse_cond_seq();
     try p.reject_assign_after_cond();

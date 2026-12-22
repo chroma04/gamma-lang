@@ -11,7 +11,7 @@ intrinsic :: fn(cx: ^FnCx, i: ast.IntrinsicExpr, span: source.Span) -> ^Expr nee
     if in_prelude and n in ("alloc_tag", "alloc_check", "heap_alloc", "heap_free", "heap_remap") { return cx.heap_intrinsic(n, args, span) }
     if in_prelude and n is "copy_elems" { return cx.copy_intrinsic(args, span) }
     if in_prelude or cx.s.l.modules[cx.module].is_std {
-        if sig? := sys_sig(&cx.s.tys, n) { return cx.sys_intrinsic(n, sig, args, span) }
+        if sig? = sys_sig(&cx.s.tys, n) { return cx.sys_intrinsic(n, sig, args, span) }
     }
     match n {
         "size_of" => "align_of" => cx.layout_intrinsic(n, args, span),
@@ -23,7 +23,7 @@ intrinsic :: fn(cx: ^FnCx, i: ast.IntrinsicExpr, span: source.Span) -> ^Expr nee
             error_expr(cx.s, span)
         }
         "black_box" => {
-            if args.len is 1 and .Positional(x) := args[0].kind {
+            if args.len is 1 and .Positional(x) = args[0].kind {
                 v := cx.expr(&x, null);
                 return tir.mk(v.ty, .Builtin(.BlackBox, one_expr(v)), span)
             }
@@ -41,7 +41,7 @@ intrinsic :: fn(cx: ^FnCx, i: ast.IntrinsicExpr, span: source.Span) -> ^Expr nee
         "location" => cx.source_location(span),
         "unreachable" => tir.mk(cx.s.tys.never_ty(), .Builtin(.Unreachable, empty_slice(Expr)), span),
         "expect_true" => "expect_false" => {
-            if args.len is 1 and .Positional(b) := args[0].kind {
+            if args.len is 1 and .Positional(b) = args[0].kind {
                 bool_ty := cx.s.tys.bool_ty();
                 v := cx.expr(&b, bool_ty);
                 return cx.coerce(v, bool_ty)
@@ -78,7 +78,7 @@ intrinsic :: fn(cx: ^FnCx, i: ast.IntrinsicExpr, span: source.Span) -> ^Expr nee
 
 /// The type argument at position `i` of `@name(…)`, or `null` after an error.
 intrinsic_type_arg :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, i: usize, span: source.Span) -> ?Ty needs Load {
-    if i < args.len and .Positional(e) := args[i].kind {
+    if i < args.len and .Positional(e) = args[i].kind {
         t := cx.resolve_ty(&e);
         return if cx.s.tys.is_error(t) => null else t
     }
@@ -112,7 +112,7 @@ layout_pending :: fn(cx: ^FnCx, name: string, t: Ty, span: source.Span) -> bool 
 limit_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     t := cx.intrinsic_type_arg(name, args, 0, span) or return error_expr(cx.s, span);
     tys := &cx.s.tys;
-    if .Param(p) := tys.kind(t) {
+    if .Param(p) = tys.kind(t) {
         if not cx.s.param_has(p, .Int) {
             cx.error(span, str.format("`@{}({})` needs `where Int({})`", name, cx.show(t), cx.show(t)));
             return error_expr(cx.s, span)
@@ -141,11 +141,11 @@ numeric_intrinsic :: fn(cx: ^FnCx, n: string, args: []const ast.Arg, span: sourc
     }
     vals := list(Expr);
     for a in args {
-        .Positional(e) := a.kind else return error_expr(cx.s, span);
+        .Positional(e) = a.kind else return error_expr(cx.s, span);
         // The amount of a rotation is a `u32`; the other operands share a type.
         expect: ?Ty = if vals.len is 0 => null else if rotate => tys.int(false, 32) else vals[0].ty;
         v := cx.expr(&e, expect);
-        if t? := expect { v = cx.coerce(v, t) }
+        if t? = expect { v = cx.coerce(v, t) }
         vals.push(v^)
     }
     float := n in ("sqrt", "fma");
@@ -201,9 +201,9 @@ numeric_intrinsic :: fn(cx: ^FnCx, n: string, args: []const ast.Arg, span: sourc
 
 /// The core library's `MemoryOrder` type.
 memory_order_ty :: fn(cx: ^FnCx) -> Ty needs Load {
-    if prelude? := cx.s.l.prelude {
-        if d? := cx.s.l.lookup(prelude, "MemoryOrder") {
-            if .Type(t) := cx.s.resolve_decl(d) { return t }
+    if prelude? = cx.s.l.prelude {
+        if d? = cx.s.l.lookup(prelude, "MemoryOrder") {
+            if .Type(t) = cx.s.resolve_decl(d) { return t }
         }
     }
     cx.s.tys.intern(.Error)
@@ -278,7 +278,7 @@ atomic_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sou
     expected: usize = (if has_ptr => 1 else 0) + n_values + n_orders;
     exprs := list(ast.Expr);
     for i in 0..args.len {
-        if .Positional(e) := args[i].kind { exprs.push(e) }
+        if .Positional(e) = args[i].kind { exprs.push(e) }
     }
     if exprs.len is not expected or exprs.len is not args.len {
         cx.error(span, str.format("`@{}` takes {} positional arguments", name, expected));
@@ -309,7 +309,7 @@ atomic_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sou
         ek := tys.kind(elem);
         int := (ek is .Int(_, 8) or ek is .Int(_, 16) or ek is .Int(_, 32) or ek is .Int(_, 64)) or ek is .Usize or ek is .Isize;
         ptr := ek in (.Ptr(_), .ManyPtr(_), .Rawptr);
-        if .Optional(inner) := ek {
+        if .Optional(inner) = ek {
             if cx.s.is_nullable_pointer(inner) { ptr = true }
         }
         ok := match op {
@@ -335,9 +335,9 @@ atomic_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sou
         v := cx.expr(e, order_ty);
         v = cx.coerce(v, order_ty);
         // Orders C11 does not allow for this operation, when written as constants.
-        if .Variant(ve) := v.kind {
+        if .Variant(ve) = v.kind {
             if ve.payload is null {
-                if uv? := cx.s.union_variants(order_ty) {
+                if uv? = cx.s.union_variants(order_ty) {
                     order := uv.variants[ve.variant].name;
                     bad := match op {
                         .AtomicLoad => order in ("Release", "AcqRel"),
@@ -365,7 +365,7 @@ atomic_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sou
 /// `@hash(x, seed)`.
 hash_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys;
-    if args.len is 2 and .Positional(xe) := args[0].kind and .Positional(se) := args[1].kind {
+    if args.len is 2 and .Positional(xe) = args[0].kind and .Positional(se) = args[1].kind {
         x := cx.expr(&xe, null);
         // A `#soa` slice hashes by its contents, as `is` compares it (§5.6.4).
         x = cx.soa_columns_tuple(x, "`@hash`");
@@ -388,7 +388,7 @@ hash_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Ex
 
 /// `@prefetch(p)`: a hint that `p` will be read soon; it has no effect on the program.
 prefetch_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
-    if args.len is 1 and .Positional(pe) := args[0].kind {
+    if args.len is 1 and .Positional(pe) = args[0].kind {
         v := cx.expr(&pe, null);
         t := cx.infer.resolve(cx.s, v.ty);
         if not cx.s.tys.is_error(t) and cx.s.tys.kind(t) not in (.Ptr(_), .ManyPtr(_), .Rawptr) {
@@ -435,7 +435,7 @@ variant_name_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span
         cx.error(span, "`@variant_name` takes one enum value: `@variant_name(x)`");
         return error_expr(cx.s, span)
     }
-    .Positional(xe) := args[0].kind else return error_expr(cx.s, span);
+    .Positional(xe) = args[0].kind else return error_expr(cx.s, span);
     x := cx.expr(&xe, null);
     t := cx.infer.resolve(cx.s, x.ty);
     if tys.is_error(t) { return error_expr(cx.s, span) }
@@ -460,8 +460,8 @@ offset_of_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: 
     field := "";
     ok := false;
     if args.len > 1 {
-        if .Positional(fe) := args[1].kind {
-            if .Ident(f) := fe.kind {
+        if .Positional(fe) = args[1].kind {
+            if .Ident(f) = fe.kind {
                 field = f.name;
                 ok = true
             }
@@ -496,8 +496,8 @@ write_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^E
         cx.error(span, "`@write` takes a sink, a template string and the values for its placeholders");
         return error_expr(cx.s, span)
     }
-    .Positional(sink_e) := args[0].kind else return error_expr(cx.s, span);
-    .Positional(template) := args[1].kind else return error_expr(cx.s, span);
+    .Positional(sink_e) = args[0].kind else return error_expr(cx.s, span);
+    .Positional(template) = args[1].kind else return error_expr(cx.s, span);
     bytes := tys.string_ty();
     sink_ty := tys.intern(.Fn(types.FnTy(params: tys1(bytes), ret: tys.unit(), effects: types.empty_effects(), win64: false)));
     sink := cx.expr(&sink_e, sink_ty);
@@ -524,9 +524,9 @@ write_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^E
 /// first element is a string literal is one entry.
 asm_entries :: fn(list_e: ^const ast.Expr, pairs: bool) -> []ast.Expr needs Alloc {
     l := list_e;
-    if .Paren(inner) := l.kind { l = inner }
+    if .Paren(inner) = l.kind { l = inner }
     out := list(ast.Expr);
-    if .Tuple(elems) := l.kind and not ast.has_spread(elems) {
+    if .Tuple(elems) = l.kind and not ast.has_spread(elems) {
         if pairs and elems.len > 0 and elems[0].value.kind is .Str(_) {
             out.push(l^)
         } else {
@@ -542,7 +542,7 @@ asm_entries :: fn(list_e: ^const ast.Expr, pairs: bool) -> []ast.Expr needs Allo
 /// string literal (a constant needs the compile-time evaluator, so it is unsupported).
 const_str_here :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ConstStr needs Load {
     v := cx.expr(e, cx.s.tys.string_ty());
-    if .Str(b) := v.kind { return .Str(b) }
+    if .Str(b) = v.kind { return .Str(b) }
     if cx.s.tys.is_error(v.ty) or v.kind is not .Const(_) { return .No }
     .Unsupported
 }
@@ -552,7 +552,7 @@ asm_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Exp
     tys := &cx.s.tys;
     exprs := list(ast.Expr);
     for a in args {
-        if .Positional(e) := a.kind { exprs.push(e) }
+        if .Positional(e) = a.kind { exprs.push(e) }
     }
     if exprs.len is not 4 {
         cx.error(span, "`@asm` takes a template, outputs, inputs and clobbers: `@asm(template, outputs, inputs, clobbers)`");
@@ -578,7 +578,7 @@ asm_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Exp
         entries := asm_entries(&exprs[k + 1], true);
         for en in entries {
             parts: []ast.TupleElem = empty_slice(ast.TupleElem);
-            if .Tuple(ps) := en.kind { parts = ps }
+            if .Tuple(ps) = en.kind { parts = ps }
             if parts.len is not 2 {
                 cx.error(en.span, "an `@asm` operand is a pair: `(constraint, operand)`");
                 ok = false;
@@ -598,7 +598,7 @@ asm_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Exp
             t := cx.infer.resolve(cx.s, v.ty);
             fine := if k is 0 {
                 // An output is written through a pointer to its place.
-                if .Ptr(is_const, pointee) := tys.kind(t) => not is_const and cx.asm_scalar(pointee) else false
+                if .Ptr(is_const, pointee) = tys.kind(t) => not is_const and cx.asm_scalar(pointee) else false
             } else {
                 cx.asm_scalar(t) or tys.is_error(t)
             };
@@ -630,10 +630,10 @@ asm_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Exp
 asm_scalar :: fn(cx: ^FnCx, t: Ty) -> bool {
     tys := &cx.s.tys;
     k := tys.kind(t);
-    if .Int(_, bits) := k { return bits in (8, 16, 32, 64) }
-    if .Float(bits) := k { return bits is not 16 }
+    if .Int(_, bits) = k { return bits in (8, 16, 32, 64) }
+    if .Float(bits) = k { return bits is not 16 }
     if k in (.Usize, .Isize, .Bool, .Rawptr, .Ptr(_), .ManyPtr(_), .FnPtr(_)) { return true }
-    if .Optional(p) := k { return cx.s.is_nullable_pointer(p) }
+    if .Optional(p) = k { return cx.s.is_nullable_pointer(p) }
     false
 }
 
@@ -668,9 +668,9 @@ int_limit :: fn(s: ^Sema, t: Ty, max: bool) -> ?bigint.Int needs Alloc {
 
 /// `@stack_size(f)`.
 stack_size_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
-    if args.len is 1 and .Positional(fe) := args[0].kind {
+    if args.len is 1 and .Positional(fe) = args[0].kind {
         f := cx.expr(&fe, null);
-        if .FnRef(id) := f.kind {
+        if .FnRef(id) = f.kind {
             n := stack_size(cx.s, id, span) or return error_expr(cx.s, span);
             return tir.mk(cx.s.tys.usize_ty(), .Int(bigint.from_u64(n)), span)
         }

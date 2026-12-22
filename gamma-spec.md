@@ -507,7 +507,7 @@ A compiler may remove work whose result is unused or compute it at compile time,
 | `x: T = e` | mutable variable of type `T` |
 | `x: T = ---` | mutable variable of type `T`, uninitialized (§4.4) |
 | `(a, b) := e` / `(a, b) :: e` | destructure (§4.5) |
-| `P := e else d` | bind a refutable pattern or leave (§4.5) |
+| `P = e else d` | bind a refutable pattern or leave (§4.5) |
 
 A binding is an expression of type `()`. The names it declares are in scope in the rest of the sequence that contains it (§4.6, §8.1), so a binding is normally followed by `;`: `n := count(xs); n * 2`.
 
@@ -545,16 +545,18 @@ Types that are not plain-data — `bool`, enums, optionals, results, pointers of
 
 The left side of `:=` or `::` may be a pattern (§9) instead of a name. When the pattern is irrefutable for the type of `e` (§9.4), the binding declares the names it binds, as mutable variables with `:=` and immutable bindings with `::`; `_` discards a part. A tuple pattern takes the elements of a tuple in order, and a struct pattern takes fields by name (§9.2), so with `divmod` returning `struct { q, r: u32 }`, `(q, r) := divmod(17, 5)` declares `q` and `r`, and `(a, _) :: pair` an immutable `a`. The names may not be annotated individually; annotate the whole binding: `(q, r): (u32, u32) = (17 / 5, 17 % 5)`.
 
-**Pattern bindings with `else`.** A binding `P := e else d`, where `P` is a refutable pattern (§9.4), matches `e` against `P` as a binding condition does (§8.2), including `p?` and `p!` (§9.3). If it matches, `P`'s names (immutable, §9.2) are in scope in the rest of the sequence; otherwise `d` is evaluated, and `d` must have type `never`: `return`, `break`, `continue`, `trap(…)`, or a block ending in one of them.
+**Pattern bindings with `else`.** A binding `P = e else d`, where `P` is a refutable pattern (§9.4), matches `e` against `P` as a binding condition does (§8.2), including `p?` and `p!` (§9.3). If it matches, `P`'s names (immutable, §9.2) are in scope in the rest of the sequence; otherwise `d` is evaluated, and `d` must have type `never`: `return`, `break`, `continue`, `trap(…)`, or a block ending in one of them.
 
 ```
 eval_pair :: fn(v: Value) -> EvalError!i64 {
-    .Pair(a, b) := v else return !.NotAPair;
+    .Pair(a, b) = v else return !.NotAPair;
     a + b
 }
 ```
 
-`P := e else d; rest` means `if P := e { rest } else { d }`. `else` binds the whole binding, and the operators of `e` bind tighter, so `n? := find(k) or cached() else return` falls back first and leaves only if both are absent. An irrefutable pattern before `else` is a compile error, as an irrefutable binding condition is (§8.2); a plain name takes its fallback with `or` instead (`x := opt or d`, §10.4). So is an `else` that captures an error (`else e => …`). A refutable pattern without `else` is a binding condition, allowed only as a condition (§8.2).
+`P = e else d; rest` means `if P = e { rest } else { d }`. `else` binds the whole binding, and the operators of `e` bind tighter, so `n? = find(k) or cached() else return` falls back first and leaves only if both are absent. An irrefutable pattern before `else` is a compile error, as an irrefutable binding condition is (§8.2); a plain name takes its fallback with `or` instead (`x := opt or d`, §10.4). So is an `else` that captures an error (`else e => …`). A refutable pattern without `else` is a binding condition, allowed only as a condition (§8.2).
+
+Like a binding condition (§8.2), the binding is written with `=`, although it introduces names, because `:=` would promise what it does not give: variables, and a place for a type annotation. It cannot be confused with an assignment (§4.7), whose left side is a place or a list of places. **Names, `_`, field paths (`a.b`) and parenthesized lists of them before `=` are always places**, so `(x, y) = (y, x)` assigns, and in `if c => s.n = 1 else s.n = 2` the `else` is the `if`'s. Any other pattern before `=` tests something, is never a place, and needs the `else` unless it is a condition. (So a qualified constant `m.MAX` or variant `Color.Red` cannot be the whole pattern before `=`, nor stand in a list with nothing that tests; `if v is not m.MAX { return }` leaves on a mismatch.)
 
 ### 4.6 Scopes and shadowing
 
@@ -1136,7 +1138,7 @@ Precedence, tightest first. Operators on one level associate left-to-right unles
 | 8 | `is` `is not` `in` `not in` `<` `<=` `>` `>=` | non-associative |
 | 9 | `not` | prefix |
 | 10 | `and`, `or`, `e or x => d`, `e and x => d`, `e or { cases }`, `e and { cases }` | one kind per chain (mixing requires parentheses); §7.8, §10.4 |
-| 11 | `p := e`, `p :: e`, `p: T = e`, `p: T : e`, `e = e`, `e op= e`, `p := e else d` | bindings and assignment (§4, §8.2); non-associative; type `()` |
+| 11 | `p := e`, `p :: e`, `p: T = e`, `p: T : e`, `e = e`, `e op= e`, `p = e else d` | bindings and assignment (§4, §8.2); non-associative; type `()` |
 | 12 | `a; b` | sequence (§8.1); right-associative |
 
 Below every level is `,`, which separates the items of a list (§2.8) and is never an operator: `f(a; b, c)` passes two arguments, the first of them a sequence.
@@ -1243,7 +1245,7 @@ Comparing slices by content is the one place where `is` looks through a value to
 
 `is` is not defined for second-class function values, handlers, continuations, untagged `union`s, or any type containing one. Comparing a struct with private fields is allowed everywhere.
 
-**Pattern tests.** If the right operand of `is` is a *pattern form* that is not itself a value — a variant with `_` in its payload (`.Circle(_)`), a variant name whose payload is omitted (`.Circle`), `null` for optionals (which is also a value), or an error pattern `!p` where `p` is `_` or one of these — then `is` tests whether the left operand matches the pattern. A pattern on the right of `is` may not bind names; `s is .Circle(r)` is a compile error (use `if .Circle(r) := s`).
+**Pattern tests.** If the right operand of `is` is a *pattern form* that is not itself a value — a variant with `_` in its payload (`.Circle(_)`), a variant name whose payload is omitted (`.Circle`), `null` for optionals (which is also a value), or an error pattern `!p` where `p` is `_` or one of these — then `is` tests whether the left operand matches the pattern. A pattern on the right of `is` may not bind names; `s is .Circle(r)` is a compile error (use `if .Circle(r) = s`).
 
 **`is not`** is one operator. Because `not` binds looser than comparisons, an operand of `is` cannot start with `not`; `a is (not b)` needs parentheses.
 
@@ -1375,16 +1377,16 @@ step :: fn(s: ^State) needs Out {
 if_expr = 'if' cond ( block | '=>' expr ) { 'else' 'if' cond ( block | '=>' expr ) }
           [ 'else' ( block | expr | capture ) ]
 cond      = cond_part { 'and' cond_part } | '(' seq ';' cond ')'
-cond_part = pattern ':=' expr | expr
+cond_part = pattern '=' expr | expr
 capture = ident '=>' expr
 ```
 
-The condition is a `bool` expression, or a **binding condition** `pattern := e`, or several of these joined by `and`, possibly after a sequence (below). A branch is a block, or `=>` and an expression: `max :: fn(a, b: i32) -> i32 => if a > b => a else b`. The expression after `=>` extends as a body after `=>` does (§7.3), to the next `;`, `,`, `else` or closing bracket; so does an `else` branch that is not a block or `if`.
+The condition is a `bool` expression, or a **binding condition** `pattern = e`, or several of these joined by `and`, possibly after a sequence (below). A branch is a block, or `=>` and an expression: `max :: fn(a, b: i32) -> i32 => if a > b => a else b`. The expression after `=>` extends as a body after `=>` does (§7.3), to the next `;`, `,`, `else` or closing bracket; so does an `else` branch that is not a block or `if`.
 
-- **Binding conditions.** A binding condition succeeds if `e`'s value matches `pattern` (§9), binding the pattern's names. Like every name a pattern binds, they are immutable copies (§9.2): the `:=` of a binding condition matches a pattern, which is why it does not declare a variable as the plain binding `x := e` does. The pattern must be refutable (§9.4), and the patterns made to be tested are `p?`, matching a present optional, and `p!`, matching a success (§9.3): `if user? := find(id)`, `if .Circle(r) := shape`, `if f! := Fs.open(path, opts)`. An irrefutable pattern is a compile error ("condition always succeeds"): a bare name matches the whole value, so `if user := find(id)` binds the optional itself, and the error suggests `user?`.
+- **Binding conditions.** A binding condition succeeds if `e`'s value matches `pattern` (§9), binding the pattern's names. Like every name a pattern binds, they are immutable copies (§9.2), which is why a binding condition is written with `=`, as a pattern binding with `else` is (§4.5), and not with the `:=` that declares variables. The pattern must be refutable (§9.4), and the patterns made to be tested are `p?`, matching a present optional, and `p!`, matching a success (§9.3): `if user? = find(id)`, `if .Circle(r) = shape`, `if f! = Fs.open(path, opts)`. An irrefutable pattern is a compile error ("condition always succeeds"). Names, field paths and lists of them are never patterns before `=` (§4.5), and a condition is not an assignment, so `if x = 1` and `if user = find(id)` are errors, which suggest `is` (§7.6) and `user?`; a value is compared with a constant by `if v is m.MAX`.
 - **Chains.** In `c1 and c2 and …`, parts are evaluated left to right and the chain stops at the first failure. Names bound by a part are in scope in the later parts and in the `then` branch, not in `else` branches. Binding conditions may not be combined with `or` or negated with `not`.
 - **Condition sequences.** A condition may be a parenthesized sequence `(s1; s2; …; c)` whose last element `c` is the condition proper. The elements before it are evaluated first, unconditionally, and the names they declare are in scope in `c` and in every branch of the `if`, `else` branches included, though not after the `if`: `if (n := parse_count(arg); n > limit) { … } else if n is 0 { … }`. This is the one place where the names declared in parentheses outlive them (§8.1).
-- **Error capture.** If the condition is a single binding condition `p! := e` on a result, the final `else` may be `else err => …`, which binds the error value to `err`: `if f! := Fs.open(path, opts) { use(f) } else err => log(err)`.
+- **Error capture.** If the condition is a single binding condition `p! = e` on a result, the final `else` may be `else err => …`, which binds the error value to `err`: `if f! = Fs.open(path, opts) { use(f) } else err => log(err)`.
 - **`else`-less `if`.** An `if` without `else` runs its branch or nothing, so its branch must have type `()` or `never`, and the `if` has type `()`. A branch with another type is an error, not a discarded value: `if c => f()` with `f` returning `i32` needs `if c => _ = f()` or an `else`.
 - **Braces in the head.** In the condition of an `if` or `while`, the head of a `match` or `with` and the iterated expression of a `for`, a `{` begins the body, so an expression block or case block there must be parenthesized: `if (x or { … }) > 0 { … }`.
 
@@ -1396,7 +1398,7 @@ The condition is a `bool` expression, or a **binding condition** `pattern := e`,
 while_expr = [ label ':' ] 'while' cond ( block | '=>' expr )
 ```
 
-Evaluates `cond` before each iteration and runs the body while it succeeds. As for `if` (§8.2), the body is a block or `=>` and an expression, which extends as a body after `=>` does (§7.3): `while i < n => i *= 2`. The same holds for the bodies of `for` (§8.4) and `with` (§12.7): `for x in xs => total += x`, `with h => run()`. The condition is as for `if`, including binding conditions and condition sequences, whose elements run again before each test and whose names are in scope in the body: `while line? := reader.next() { … }`, `while (c := s.peek(); c is ' ') { s.skip() }`. `while true { … }` is an infinite loop; if it contains no `break` targeting it, its type is `never`. Otherwise a `while` has type `()`.
+Evaluates `cond` before each iteration and runs the body while it succeeds. As for `if` (§8.2), the body is a block or `=>` and an expression, which extends as a body after `=>` does (§7.3): `while i < n => i *= 2`. The same holds for the bodies of `for` (§8.4) and `with` (§12.7): `for x in xs => total += x`, `with h => run()`. The condition is as for `if`, including binding conditions and condition sequences, whose elements run again before each test and whose names are in scope in the body: `while line? = reader.next() { … }`, `while (c := s.peek(); c is ' ') { s.skip() }`. `while true { … }` is an infinite loop; if it contains no `break` targeting it, its type is `never`. Otherwise a `while` has type `()`.
 
 ### 8.4 `for`
 
@@ -1594,7 +1596,7 @@ The two types mirror each other; `try`, `or` and `and` work on both, and each ha
 | Propagate | `try x` | `try x` |
 | Fallback | `x or d` | `x or d`, `x or e => d`, `x or { cases }` |
 | Chain | `x and y`, `x and v => d`, `x and { cases }` | the same |
-| Checked unwrap | `if v? := x` | `if v! := x { } else e => …` |
+| Checked unwrap | `if v? = x` | `if v! = x { } else e => …` |
 | Pattern | `null`, `p?` | `!p`, `p!` |
 
 ### 10.1 Nesting
@@ -1611,7 +1613,7 @@ Wrapping is one level. For `x: ??i32`, `null` is the outer absent value, and the
 
 `x?` on `?T` gives the present `T`, and `x!` on `E!T` the success `T`. Each is a **checked operation**: if `x` is `null` (or an error), the program traps in Debug and Checked builds, reporting the source location (and, for a result, the error value's type and variant). In Fast builds the result is an unspecified value of type `T` (§18). `x?` on a result and `x!` on an optional are compile errors that name the other form. Each unwraps one level: `x??` on `??T` gives the `T`.
 
-`x?` and `x!` say "this cannot fail here." To handle failure, use `try`, `or`, `and` or a binding condition. The same forms are the patterns that match a present or successful value (§9.3), so `v := x?` traps where `if v? := x` tests.
+`x?` and `x!` say "this cannot fail here." To handle failure, use `try`, `or`, `and` or a binding condition. The same forms are the patterns that match a present or successful value (§9.3), so `v := x?` traps where `if v? = x` tests.
 
 *Rationale:* the sigil of an unwrap is the sigil of its type, so `?` always concerns absence and `!` always failure (§B.2), in types, patterns and expressions alike. A reader who knows the type of `x` knows which one is right, and one who sees `x?` knows `x` is an optional, even though `x?` propagates in Rust and chains in Swift: Gamma spells propagation `try` and chaining `and`.
 
@@ -2159,7 +2161,7 @@ Internal iteration cannot advance two iterators in lockstep without fibers. Stan
 ```
 ca := a.cursor();
 cb := b.cursor();
-while x? := ca.next() {
+while x? = ca.next() {
     y := cb.next() or break;
     combine(x, y)
 }
@@ -2301,7 +2303,7 @@ handler Async for ^Scheduler needs Sys {
     exit(self, k) =>
         k.cancel();
         self.live -= 1;
-        if self.live is 0 and j? := self.joiner { self.joiner = null; resume(j) }
+        if self.live is 0 and j? = self.joiner { self.joiner = null; resume(j) }
         resume(self.next()),
     join(self, k) =>
         if self.live is 0 => resume(k);
@@ -3603,9 +3605,9 @@ binding       = IDENT '::' expr                                 // immutable
               | IDENT '.' IDENT '::' fn_lit                     // top level only: §3.4
               | IDENT ':' type '=' expr                         // mutable: only inside functions, or with #global
               | IDENT ':=' expr                                 // mutable: only inside functions
-              | pattern ( '::' | ':=' ) expr                    // destructuring (§4.5) or a binding condition (§8.2)
+              | pattern ( '::' | ':=' ) expr                    // destructuring (§4.5)
               | pattern ':' type ( ':' | '=' ) expr
-              | pattern ':=' expr 'else' expr                   // §4.5; the pattern is refutable
+              | pattern '=' expr 'else' expr                    // §4.5; the pattern is refutable
 visibility    = 'pub' [ '(' 'package' ')' ]                    // `package` is an identifier here
 
 attribute     = ATTR [ '(' [ expr % ',' ] ')' ]
@@ -3696,7 +3698,7 @@ for_expr      = 'for' pattern { ',' pattern } 'in' expr body
 body          = block | '=>' expr                              // §8.3
 cond          = cond_part { 'and' cond_part }
               | '(' seq ';' cond_part { 'and' cond_part } ')'    // a condition sequence (§8.2)
-cond_part     = pattern ':=' logic_expr | logic_expr
+cond_part     = pattern '=' logic_expr | logic_expr           // the pattern is refutable
 ```
 
 `expr` is level 11 of §7.3 and `seq` level 12. The elements a sequence may hold are expressions of every kind; bindings, assignments, `defer` and `when` have type `()` (§8.1).
@@ -3774,8 +3776,8 @@ literal_bound = [ '-' ] literal | postfix_expr '.' IDENT           // qualified 
 
 ### A.7 Disambiguation rules
 
-1. **Elements beginning with an identifier.** `IDENT ':'` followed by `for`, `while` or `with` is a label, in a sequence element and in an item of a parenthesized list alike: `(l: for x in xs { … })` is a labeled loop, not a named element. `IDENT ':'` followed by anything else begins a typed binding. Otherwise an element is parsed as an expression, and if `:=`, `::`, `:` or an assignment operator follows it at the same bracket depth, what was parsed is reinterpreted as a pattern (for a binding) or a place (for an assignment); a parenthesized list before `=` is a list of places, before `:=` or `::` a list pattern (§4.5, §4.7).
-2. **Conditions.** In `cond_part`, the parser first tries `pattern ':='`; if no `:=` follows at the same nesting depth, the part is an expression. In a condition, an `and` at the condition's own depth always joins two parts, so the initializer of a binding condition that uses `and` is parenthesized: `if v? := (a and b) { … }`.
+1. **Elements beginning with an identifier.** `IDENT ':'` followed by `for`, `while` or `with` is a label, in a sequence element and in an item of a parenthesized list alike: `(l: for x in xs { … })` is a labeled loop, not a named element. `IDENT ':'` followed by anything else begins a typed binding. Otherwise an element is parsed as an expression, and if `:=`, `::`, `:` or an assignment operator follows it at the same bracket depth, what was parsed is reinterpreted as a pattern (for a binding) or a place (for an assignment); before `:=` or `::`, a parenthesized list is a list pattern; before `=`, a name, `_`, a field path or a parenthesized list of them is a place or a list of places, and any other pattern begins a pattern binding with `else` (§4.5, §4.7).
+2. **Conditions.** In `cond_part`, the parser first tries `pattern '='`, with a pattern that is not a place or a list of places by rule 1; if there is none, or no `=` follows it at the same nesting depth, the part is an expression. In a condition, an `and` at the condition's own depth always joins two parts, so the initializer of a binding condition that uses `and` is parenthesized: `if v? = (a and b) { … }`.
 3. **`!` after an operand.** In a type position (after `:` in a binding, parameter or field, after `->`, inside a function type, after `needs`), `!` is always the error-union operator. In an expression position, a `!` directly after an operand is ambiguous between the postfix unwrap `x!` and the error-union type `E!T`. If the token after the `!` can begin a type, the parser attempts to parse a type there; if that succeeds, it produces a single node `Bang(lhs, rhs)`, and otherwise the postfix unwrap `lhs!`. Name resolution decides a `Bang`: if `lhs` denotes a type it is `E!T`; otherwise it is `lhs!` followed by the postfix operators of `rhs`, whose leading parenthesized part is reinterpreted as an argument list (so `x!(a)` calls the unwrapped value). An attempted type parse fails on `x![i]` and `x!.f`, so those simply unwrap and continue. When the rhs is a type but `lhs` is a value (`x!?u8`), resolution reports an error. A `?` after an operand is always the postfix unwrap, since `?` begins a type only as a prefix.
 4. **`{` after a head.** In the heads of `if`, `while`, `for … in`, `match`, `with` and `when`, the first `{` at the head's own bracket depth always begins the body. Any construct containing a `{` — a struct, enum, union, effect or handler literal, a function literal with a block body, a block, a case block, or an `if`, `match`, `with` or `for` expression — must be parenthesized when it appears in such a head. (Construction uses `( )`, so this rarely matters.) Likewise, in such a head `IDENT '=>'` after `or` or `and` is not a capture: the `=>` begins the body, so `while a or b => step()` repeats `step()`, and a capture there is parenthesized: `if (x or e => d) > 0 { … }`.
 5. **`fn` types vs literals.** In an expression position, `fn(...)` followed by `{`, `=>`, or `-> T {` / `-> T =>` (after an optional effect set and `where` clause) is a literal; otherwise it is a type.
@@ -3806,7 +3808,7 @@ literal_bound = [ '-' ] literal | postfix_expr '.' IDENT           // qualified 
 | 8 | `is` `is not` `in` `not in` `<` `<=` `>` `>=` | none | never chain |
 | 9 | `not` | prefix | |
 | 10 | `and` `or`, with captures `x or e => y`, `x and v => y` and case blocks | left | one operator kind per chain: mixing requires parentheses; `try x or y` unparenthesized is an error |
-| 11 | `p := e`, `p :: e`, `p: T = e`, `p: T : e`, `p := e else d`, `=` and compound assignment | none | type `()` |
+| 11 | `p := e`, `p :: e`, `p: T = e`, `p: T : e`, `p = e else d`, `=` and compound assignment | none | type `()` |
 | 12 | `a; b` | right | sequence |
 
 `,` separates list items and is not an operator. A body after `=>` and the operand of `return` or `break` extend to the next `;`, `,`, `else` or closing bracket.

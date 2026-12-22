@@ -31,7 +31,7 @@ fallbacks :: fn() {
     o := ??i32(null);
     p := ?i32(null);
     q := E!?T;
-    if v := maybe() { use(v) }
+    if v? = maybe() { use(v) }
     u := maybe()!;
     r := risky()!;
     s := first(xs)! + second(xs)!;

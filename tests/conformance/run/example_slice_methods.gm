@@ -29,10 +29,10 @@ main :: fn() needs Out {
     print("{} {} {}\n", u32(2).pow(10), u32(2).pow_wrap(40), u32(2).pow_sat(40));
     print("{}\n", u32(2).pow_checked(40));
     cur := a[..].cursor();
-    while x? := cur.next() { print("{} ", x) }
+    while x? = cur.next() { print("{} ", x) }
     print("\n");
     print("{} {}\n", a[..].max(), a[..].min());
     pp := a[..].get_ptr(1);
-    if x? := pp { x^ = 100 }
+    if x? = pp { x^ = 100 }
     print("{}\n", a)
 }

@@ -84,12 +84,12 @@ main :: fn() needs Out + Alloc {
     l7 := [_]string("aDd", "-5");
     script := [_]Line(l1[..], l2[..], l3[..], l4[..], l5[..], l6[..], l7[..]);
     for line in script {
-        if cmd? := table.get(line[0]) {
+        if cmd? = table.get(line[0]) {
             if line.len - 1 < cmd.arity {
                 print("{}: needs {} args\n", cmd.name, cmd.arity);
                 continue
             }
-            if err? := cmd.run(&ctx, line[1..]) {
+            if err? = cmd.run(&ctx, line[1..]) {
                 print("{}: error: {}\n", cmd.name, err)
             }
         } else {

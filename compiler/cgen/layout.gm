@@ -54,7 +54,7 @@ may_hold_pointers :: fn(lay: ^Layouts, t: Ty) -> bool needs Alloc => match lay.s
         }
         .Union(_, variants) => {
             for v in variants {
-                if pt? := v.payload and lay.may_hold_pointers(pt) { return true }
+                if pt? = v.payload and lay.may_hold_pointers(pt) { return true }
             }
             false
         }
@@ -100,7 +100,7 @@ mark_pointer_words :: fn(lay: ^Layouts, t: Ty, off: u64, words: []bool) -> bool 
             true
         }
         .Adt(id, _) => {
-            if .Struct(def) := lay.s.adts[id].kind and def.bits is null {
+            if .Struct(def) = lay.s.adts[id].kind and def.bits is null {
                 offs := lay.layout_of(t).offsets;
                 for i, f in enumerate(def.fields) {
                     if not lay.mark_pointer_words(f.ty, off + offs[i], words) { return false }

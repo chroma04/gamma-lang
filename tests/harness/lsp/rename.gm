@@ -111,7 +111,7 @@ renamed :: fn(l: ^Lsp, dir, path: string, line, character: u64, new: string) -> 
 error_message :: fn(l: ^Lsp, method, params: string) -> kit.Fail!string needs kit.Run {
     r := try l.request(method, params);
     msg := dig(r, "error.message");
-    if .String(s) := msg { return s }
+    if .String(s) = msg { return s }
     !l.t.fail("{} did not fail: {}", method, show(r))
 }
 

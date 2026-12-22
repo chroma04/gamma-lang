@@ -171,9 +171,9 @@ test "padding is kept only when it aligns" {
 }
 
 test "pattern bindings starting with a dot are statements" {
-    check("f :: fn(u: U) -> i32 {\n    x := 1;\n    .A(n) := u else return 0;\n    y := a\n        .b();\n    n\n}\n", "f :: fn(u: U) -> i32 {\n    x := 1;\n    .A(n) := u else return 0;\n    y := a\n        .b();\n    n\n}\n");
+    check("f :: fn(u: U) -> i32 {\n    x := 1;\n    .A(n) = u else return 0;\n    y := a\n        .b();\n    n\n}\n", "f :: fn(u: U) -> i32 {\n    x := 1;\n    .A(n) = u else return 0;\n    y := a\n        .b();\n    n\n}\n");
     // After a comment that follows the `{` of a block.
-    check("f :: fn(u: U) -> i32 {\n    // note\n        .A(n) := u else return 0;\n    n\n}\n", "f :: fn(u: U) -> i32 {\n    // note\n    .A(n) := u else return 0;\n    n\n}\n")
+    check("f :: fn(u: U) -> i32 {\n    // note\n        .A(n) = u else return 0;\n    n\n}\n", "f :: fn(u: U) -> i32 {\n    // note\n    .A(n) = u else return 0;\n    n\n}\n")
 }
 
 test "a variant starting a block is not a continuation" {

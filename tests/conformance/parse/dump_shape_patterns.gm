@@ -10,5 +10,5 @@ f :: fn() {
         (x!, !e) => c,
         y?? => d,
     }
-    if .Some(y)? := w { d }
+    if .Some(y)? = w { d }
 }

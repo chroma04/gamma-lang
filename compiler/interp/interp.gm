@@ -278,7 +278,7 @@ pub filter :: fn(marker: string, hide: bool) -> Filter needs Alloc =>
 /// Writes `data` to the host's standard output or error, through the filter.
 host_write :: fn(m: ^Machine, to: HostStream, data: []const u8) needs Alloc + Err + Out {
     shown := data;
-    if f? := m.filter {
+    if f? = m.filter {
         if f.hiding[to] {
             p := &f.pending[to];
             p.extend(data);
@@ -463,7 +463,7 @@ pub Outcome :: enum {
 pub run_entry :: fn(p: ^Prog, entry: u32, mode: Mode, args: []const string, filter: ?^Filter, seed: ?u64) -> Outcome needs Host {
     with heap_allocator() {
         m := machine(p, mode, args);
-        if sd? := seed {
+        if sd? = seed {
             m.choices = sd ~ 0x9E37_79B9_7F4A_7C15;
             m.threads.slice = m.next_slice()
         }
@@ -472,9 +472,9 @@ pub run_entry :: fn(p: ^Prog, entry: u32, mode: Mode, args: []const string, filt
         run :: fn() -> Outcome needs Run {
             cx: u32 = 0;
             a := p.ambient;
-            if e? := a.out { cx = mp.push_ctx(cx, types.EffectRef(eff: e, args: empty_slice(types.GenericArg)), .Native(.Out), 0, 0, null) }
-            if e? := a.err { cx = mp.push_ctx(cx, types.EffectRef(eff: e, args: empty_slice(types.GenericArg)), .Native(.Err), 0, 0, null) }
-            if e? := a.env { cx = mp.push_ctx(cx, types.EffectRef(eff: e, args: empty_slice(types.GenericArg)), .Native(.Env), 0, 0, null) }
+            if e? = a.out { cx = mp.push_ctx(cx, types.EffectRef(eff: e, args: empty_slice(types.GenericArg)), .Native(.Out), 0, 0, null) }
+            if e? = a.err { cx = mp.push_ctx(cx, types.EffectRef(eff: e, args: empty_slice(types.GenericArg)), .Native(.Err), 0, 0, null) }
+            if e? = a.env { cx = mp.push_ctx(cx, types.EffectRef(eff: e, args: empty_slice(types.GenericArg)), .Native(.Env), 0, 0, null) }
             ret_ty := mp.func(entry).ret;
             ret := mp.tmp(mp.size(ret_ty));
             match mp.call_function(source.DUMMY, entry, empty_slice([]u8), null, cx, null, false, ret) {
@@ -496,7 +496,7 @@ deinit :: fn(m: ^Machine) needs Alloc {
     for c in m.scratch.chunks { free(c) }
     m.scratch.chunks.deinit();
     m.infos.deinit();
-    while fr? := m.frame_pool {
+    while fr? = m.frame_pool {
         m.frame_pool = fr.next_free;
         fr.allocs.deinit();
         fr.defers.deinit();
@@ -504,7 +504,7 @@ deinit :: fn(m: ^Machine) needs Alloc {
         destroy(fr)
     }
     m.argv.deinit();
-    if t? := m.env_args { free(t) }
+    if t? = m.env_args { free(t) }
     m.sizes.deinit();
     m.frames.deinit();
     m.free_frames.deinit();
@@ -529,7 +529,7 @@ exit_status :: fn(m: ^Machine, t: Ty, b: []u8) -> u8 needs Alloc + Err {
         if m.int_info(ty) is null { return 0 }
         m.get_uint(v).to(u8)
     };
-    .Result(err, ok) := m.kind(t) else return int_status(t, b);
+    .Result(err, ok) = m.kind(t) else return int_status(t, b);
     payload := m.res_payload(t, b);
     if not m.res_is_err(t, b) { return int_status(ok, payload) }
     out := list(u8);
@@ -551,9 +551,9 @@ pub trap_report :: fn(p: ^Prog, t: ^const Trap) -> string needs Alloc {
         c := t.trace.items.get(i) or return null;
         p.backtrace_name(c.fn_id)
     };
-    if at? := location(p, t.span) {
+    if at? = location(p, t.span) {
         out.write("  at {}", at);
-        if n? := name(0) { out.write(" in {}", n) }
+        if n? = name(0) { out.write(" in {}", n) }
         out.push('\n')
     }
     // Each call site lies in the function that the next (outer) entry called.

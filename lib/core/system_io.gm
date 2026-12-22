@@ -75,7 +75,7 @@ kind_from :: fn(code: i64) -> FileKind {
 
 /// A timeout as the system calls take it: nanoseconds, 0 for none.
 timeout_ns :: fn(d: ?Duration) -> u64 {
-    if t? := d { return t.ns.max(1) }
+    if t? = d { return t.ns.max(1) }
     0
 }
 

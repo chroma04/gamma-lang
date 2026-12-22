@@ -63,10 +63,10 @@ ctl_perform :: fn(fg: ^FnGen, n: string, op: u32, vals: []const string, tys: []c
     fg.linef("struct {} {} = {{{}}};", req, r, str.join(init.items, ", "));
     res: ?string = null;
     if not fg.g.ty.is_void(ret) { res = fg.tmp_uninit(ret) }
-    res_ptr: string = if x? := res => str.format("&{}", x) else "NULL";
+    res_ptr: string = if x? = res => str.format("&{}", x) else "NULL";
     fg.linef("gm_ctl_perform({}->fw, {}, &{}, {});", n, thunk, r, res_ptr);
     fg.check_unwind();
-    if x? := res { return x }
+    if x? = res { return x }
     fg.zero(ret)
 }
 

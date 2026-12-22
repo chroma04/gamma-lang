@@ -10,7 +10,7 @@ declare_handlers :: fn(s: ^Sema) needs Load {
     // Declaring a handler may load modules, which adds items: index the list each time.
     for i in 0..s.l.other_items.len {
         o := s.l.other_items[i];
-        .Handler(h) := o.item.kind else continue;
+        .Handler(h) = o.item.kind else continue;
         declare_handler(s, o.module, h)
     }
 }
@@ -18,11 +18,11 @@ declare_handlers :: fn(s: ^Sema) needs Load {
 declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs Load {
     // The parameters of a handler for a generic type (§12.6).
     params := list(sema.ParamInfo);
-    if ps? := h.params {
+    if ps? = h.params {
         for p in ps {
             kind: sema.ParamKind = .Type;
             ty := s.tys.type_ty();
-            if t? := p.ty {
+            if t? = p.ty {
                 if sema.is_effects_kind(t) {
                     kind = .Effects
                 } else if not (t.kind is .Ident(_) and ident_is(t, "type")) {
@@ -43,18 +43,18 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
     r := s.resolve_effect_ref(module, h.effect_);
     for_ty := s.resolve_type(module, h.for_ty);
     effects := types.empty_effects();
-    if list_? := h.effects { effects = s.resolve_effect_list(module, list_) }
+    if list_? = h.effects { effects = s.resolve_effect_list(module, list_) }
     s.unscope_type_params(saved);
     eref := r or return;
     if s.tys.is_error(for_ty) { return }
     generics := list(u32);
     for p in params {
-        if g? := p.generic { generics.push(g) }
+        if g? = p.generic { generics.push(g) }
     }
     if generics.len > 0 {
         seen := list(u32);
         s.walk(for_ty, fn(t: Ty) {
-            if .Param(p) := s.tys.kind(t) { seen.push(p) }
+            if .Param(p) = s.tys.kind(t) { seen.push(p) }
         });
         for p in params {
             g := p.generic or continue;
@@ -107,7 +107,7 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
     exits := false;
     for o in info.ops {
         found := decl_clause(h, o.name);
-        if ci? := found and o.kind is not .Fn and clause_may_break(s, &h.clauses[ci]) { exits = true }
+        if ci? = found and o.kind is not .Fn and clause_may_break(s, &h.clauses[ci]) { exits = true }
         if found is null and o.default is null {
             missing_decl_clause(s, h, &eref, &o, &effects);
             continue
@@ -118,14 +118,14 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
         cparams.extend(params.items);
         cparams.push(sema.ParamInfo(name: "self", ty: for_ty, span: h.for_ty.span, default: null, generic: null, rest: false));
         cparams.extend(sig.params);
-        at := if ci? := found => h.clauses[ci].span else h.span;
+        at := if ci? = found => h.clauses[ci].span else h.span;
         fn_id := s.new_nested_fn(.Clause, o.name, at, module, cparams.items, sig.ret, effects);
         // A generic handler's clauses are generic functions of its parameters.
         s.fns[fn_id].generics = generics.items;
         clauses.push(fn_id);
-        if ci? := found {
+        if ci? = found {
             s.pending_clauses.push(sema.PendingClause(module: module, clause: &h.clauses[ci], fn_id: fn_id, kind: o.kind, effect_: eref))
-        } else if d? := o.default {
+        } else if d? = o.default {
             // No clause: the operation gives its default result (§12.1).
             s.pending_clauses.push(sema.PendingClause(module: module, clause: null, default: (value: d, module: info.module), fn_id: fn_id, kind: o.kind, effect_: eref))
         }
@@ -156,7 +156,7 @@ clause_may_break :: fn(s: ^const Sema, c: ^const ast.Clause) -> bool {
 is_word_byte :: fn(b: u8) -> bool => b is '_' or b in 'a'..='z' or b in 'A'..='Z' or b in '0'..='9'
 
 ident_is :: fn(e: ^const ast.Expr, name: string) -> bool {
-    .Ident(i) := e.kind else return false;
+    .Ident(i) = e.kind else return false;
     i.name is name
 }
 
@@ -209,13 +209,13 @@ may_unify :: fn(s: ^Sema, a, b: Ty) -> bool {
             .Array(n, y, j) => return m is n and array_kind_same(i, j) and may_unify(s, x, y),
             _ => return false,
         }
-        .Ptr(c, x) => if .Ptr(d, y) := kb { return c is d and may_unify(s, x, y) }
-        .Slice(c, x) => if .Slice(d, y) := kb { return c is d and may_unify(s, x, y) }
-        .ManyPtr(c, x) => if .ManyPtr(d, y) := kb { return c is d and may_unify(s, x, y) }
-        .Optional(x) => if .Optional(y) := kb { return may_unify(s, x, y) }
-        .Cont(x) => if .Cont(y) := kb { return may_unify(s, x, y) }
-        .Result(e1, o1) => if .Result(e2, o2) := kb { return may_unify(s, e1, e2) and may_unify(s, o1, o2) }
-        .Tuple(x, n) => if .Tuple(y, m) := kb {
+        .Ptr(c, x) => if .Ptr(d, y) = kb { return c is d and may_unify(s, x, y) }
+        .Slice(c, x) => if .Slice(d, y) = kb { return c is d and may_unify(s, x, y) }
+        .ManyPtr(c, x) => if .ManyPtr(d, y) = kb { return c is d and may_unify(s, x, y) }
+        .Optional(x) => if .Optional(y) = kb { return may_unify(s, x, y) }
+        .Cont(x) => if .Cont(y) = kb { return may_unify(s, x, y) }
+        .Result(e1, o1) => if .Result(e2, o2) = kb { return may_unify(s, e1, e2) and may_unify(s, o1, o2) }
+        .Tuple(x, n) => if .Tuple(y, m) = kb {
             if x.len is not y.len or n.len is not m.len { return false }
             for i, nm in enumerate(n) {
                 if nm is not m[i] { return false }
@@ -225,7 +225,7 @@ may_unify :: fn(s: ^Sema, a, b: Ty) -> bool {
             }
             return true
         }
-        .Adt(x, xs) => if .Adt(y, ys) := kb {
+        .Adt(x, xs) => if .Adt(y, ys) = kb {
             if s.tys.template(x) is not s.tys.template(y) or xs.len is not ys.len { return false }
             for i, p in enumerate(xs) {
                 if not arg_may_unify(s, p, ys[i]) { return false }
@@ -242,7 +242,7 @@ may_unify :: fn(s: ^Sema, a, b: Ty) -> bool {
 
 array_kind_same :: fn(a, b: types.ArrayKind) -> bool => match a {
     .Plain => b is .Plain,
-    .Enum(x) => if .Enum(y) := b { x is y } else { false }
+    .Enum(x) => if .Enum(y) = b { x is y } else { false }
     .Simd => b is .Simd,
     .Math => b is .Math,
 }
@@ -306,13 +306,13 @@ check_clause :: fn(s: ^Sema, p: sema.PendingClause) needs Load {
     cx.clause = ClauseInfo(op_kind: p.kind, handler_: null, decl_clause: p.fn_id, with_expect: null, effect_: p.effect_);
     ids: []u32 = empty_slice(u32);
     body := error_expr(s, sig.span);
-    if c? := p.clause {
+    if c? = p.clause {
         if c.params.len is not runtime.len {
             cx.error(c.span, str.format("the clause for `{}` takes {} parameters (the first is the handler value)", c.name.name, runtime.len))
         }
         ids = cx.declare_clause_params(c, runtime.items);
         body = cx.clause_value(c, p.kind, sig.ret)
-    } else if d? := p.default {
+    } else if d? = p.default {
         ids = cx.default_clause_params(runtime.items, sig.span);
         body = cx.default_clause_value(d.value, d.module, sig.ret)
     }
@@ -379,7 +379,7 @@ handlers_of_type :: fn(s: ^Sema, t: Ty) -> []u32 needs Load {
                 if same { found = inst.decl }
             }
         }
-        if d? := found {
+        if d? = found {
             out.push(d);
             continue
         }

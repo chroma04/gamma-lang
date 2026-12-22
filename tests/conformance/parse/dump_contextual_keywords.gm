@@ -29,6 +29,6 @@ g :: fn(cb: fn(i32) needs Eff) -> i32 needs Eff {
     c := foreign "c" {
         abs :: fn(x: i32) -> i32 needs not
     };
-    if needs := f(1, 2) { return }
+    if needs? = f(1, 2) { return }
     return handler[0]
 }

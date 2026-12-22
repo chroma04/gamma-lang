@@ -18,7 +18,7 @@ pub when_cond :: fn(l: ^Loader, module: usize, cond: ^const ast.Expr) -> ?bool n
         l.diags.report(cond.span, "gamma cannot evaluate this `when` condition yet: it handles `target`, `@size_of`, literals and constants");
         return null
     };
-    .Bool(b) := v else {
+    .Bool(b) = v else {
         l.diags.report(cond.span, "gamma cannot evaluate this `when` condition yet: it is not a `bool`");
         return null
     };
@@ -37,19 +37,19 @@ eval :: fn(l: ^Loader, module: usize, e: ^const ast.Expr, depth: u32) -> ?Const 
         }
         .Paren(x) => l.eval(module, x, depth),
         .Unary(.Not, x) => {
-            .Bool(b) := l.eval(module, x, depth) else return null;
+            .Bool(b) = l.eval(module, x, depth) else return null;
             Const.Bool(not b)
         }
         .DotIdent(id) => Const.Variant(id.name),
         .Field(base, name) => {
-            .Ident(m) := base.kind else return null;
+            .Ident(m) = base.kind else return null;
             if m.name is not "target" or l.lookup(module, "target") is not null { return null }
             l.target_field(name.name)
         }
         .Ident(id) => {
             // A constant of the module: `DEBUG :: true`.
             d := l.lookup(module, id.name) or return null;
-            .Binding(b) := l.decls[d].item.kind else return null;
+            .Binding(b) = l.decls[d].item.kind else return null;
             if b.kind is .Var or b.ty is not null { return null }
             l.eval(module, b.init, depth + 1)
         }
@@ -57,8 +57,8 @@ eval :: fn(l: ^Loader, module: usize, e: ^const ast.Expr, depth: u32) -> ?Const 
             if i.name.name is not "size_of" { return null }
             args := i.args or return null;
             if args.len is not 1 { return null }
-            .Positional(arg) := args[0].kind else return null;
-            .Ident(t) := arg.kind else return null;
+            .Positional(arg) = args[0].kind else return null;
+            .Ident(t) = arg.kind else return null;
             bytes := l.type_size(t.name) or return null;
             Const.Int(bytes)
         }
@@ -66,8 +66,8 @@ eval :: fn(l: ^Loader, module: usize, e: ^const ast.Expr, depth: u32) -> ?Const 
             a := l.eval(module, lhs, depth) or return null;
             if op in (.And, .Or) {
                 // Both operands are evaluated, as the checker checks both.
-                .Bool(x) := a else return null;
-                .Bool(y) := l.eval(module, rhs, depth) else return null;
+                .Bool(x) = a else return null;
+                .Bool(y) = l.eval(module, rhs, depth) else return null;
                 return Const.Bool(if op is .And => x and y else x or y)
             }
             b := l.eval(module, rhs, depth) or return null;
@@ -84,8 +84,8 @@ compare :: fn(op: ast.BinOp, a, b: Const) -> ?Const {
         .IsNot => return Const.Bool(a is not b),
         _ => {}
     }
-    .Int(x) := a else return null;
-    .Int(y) := b else return null;
+    .Int(x) = a else return null;
+    .Int(y) = b else return null;
     match op {
         .Lt => Const.Bool(x < y),
         .Le => Const.Bool(x <= y),

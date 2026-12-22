@@ -38,7 +38,7 @@ main :: fn() needs Out {
     print("{} {}\n", r.pop(), r.pop());
     _ = r.push(5);
     _ = r.push(6);
-    while v? := r.pop() { print("{} ", v) }
+    while v? = r.pop() { print("{} ", v) }
     print("\n");
     z := ring(u8, 0);
     print("{} {}\n", @size_of(Ring(u8, 0)), z.push(1));

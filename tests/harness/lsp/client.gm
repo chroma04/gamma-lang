@@ -132,7 +132,7 @@ fill :: fn(l: ^Lsp) -> kit.Fail!bool needs kit.Run {
 /// The value of the `Content-Length` header in `header`.
 content_length :: fn(l: ^Lsp, header: string) -> kit.Fail!usize needs kit.Run {
     for line in str.lines(header) {
-        if v? := str.strip_prefix(line, "Content-Length: ") {
+        if v? = str.strip_prefix(line, "Content-Length: ") {
             return str.parse_int(usize, str.trim(v)) or return !l.t.fail("bad Content-Length: {}", kit.quote(header))
         }
     }
@@ -144,7 +144,7 @@ content_length :: fn(l: ^Lsp, header: string) -> kit.Fail!usize needs kit.Run {
 read_message :: fn(l: ^Lsp) -> kit.Fail!?json.Value needs kit.Run {
     while true {
         rest := string(l.inbuf[l.consumed..]);
-        if header_end? := str.find(rest, "\r\n\r\n") {
+        if header_end? = str.find(rest, "\r\n\r\n") {
             len := try l.content_length(rest[0..header_end]);
             start := header_end + 4;
             if rest.len >= start + len {
@@ -335,7 +335,7 @@ item :: fn(v: json.Value, i: usize) -> json.Value => v.at(i) or json.Value.Null
 dig :: fn(v: json.Value, path: string) -> json.Value {
     cur := v;
     for key in str.split(path, ".") {
-        if n! := str.parse_int(usize, key) {
+        if n! = str.parse_int(usize, key) {
             cur = item(cur, n)
         } else {
             cur = field(cur, key)
@@ -346,37 +346,37 @@ dig :: fn(v: json.Value, path: string) -> json.Value {
 
 /// The integer `v` is, if it is one.
 num :: fn(v: json.Value) -> ?i64 {
-    if .Number(n) := v { return json.to_i64(n) }
+    if .Number(n) = v { return json.to_i64(n) }
     null
 }
 
 /// True if `v` is the string `s`.
 text_is :: fn(v: json.Value, s: string) -> bool {
-    if .String(x) := v { return x is s }
+    if .String(x) = v { return x is s }
     false
 }
 
 /// The string `v` is, or "" if it is not one.
 string_of :: fn(v: json.Value) -> string {
-    if .String(x) := v { return x }
+    if .String(x) = v { return x }
     ""
 }
 
 /// The elements of the array `v`, or none.
 elements :: fn(v: json.Value) -> []json.Value {
-    if .Array(xs) := v { return xs }
+    if .Array(xs) = v { return xs }
     empty_slice(json.Value)
 }
 
 /// The elements of the array `v`; fails the test if it is not one.
 as_array :: fn(t: ^kit.T, v: json.Value) -> kit.Fail![]json.Value needs Alloc {
-    if .Array(xs) := v { return xs }
+    if .Array(xs) = v { return xs }
     !t.fail("not an array: {}", show(v))
 }
 
 /// The string `v`; fails the test if it is not one.
 as_text :: fn(t: ^kit.T, v: json.Value) -> kit.Fail!string needs Alloc {
-    if .String(x) := v { return x }
+    if .String(x) = v { return x }
     !t.fail("not a string: {}", show(v))
 }
 
@@ -413,13 +413,13 @@ show :: fn(v: json.Value) -> string needs Alloc {
 same :: fn(a, b: json.Value) -> bool => match a {
     .Null => b is .Null,
     .Bool(x) => {
-        if .Bool(y) := b { return x is y }
+        if .Bool(y) = b { return x is y }
         false
     }
     .Number(x) => {
-        if .Number(y) := b {
-            if i? := json.to_i64(x) {
-                if j? := json.to_i64(y) { return i is j }
+        if .Number(y) = b {
+            if i? = json.to_i64(x) {
+                if j? = json.to_i64(y) { return i is j }
             }
             return x.text is y.text
         }
@@ -427,7 +427,7 @@ same :: fn(a, b: json.Value) -> bool => match a {
     }
     .String(x) => text_is(b, x),
     .Array(xs) => {
-        if .Array(ys) := b {
+        if .Array(ys) = b {
             if xs.len is not ys.len { return false }
             for i in 0..xs.len {
                 if not same(xs[i], ys[i]) { return false }
@@ -437,7 +437,7 @@ same :: fn(a, b: json.Value) -> bool => match a {
         false
     }
     .Object(xs) => {
-        if .Object(ys) := b {
+        if .Object(ys) = b {
             if xs.len is not ys.len { return false }
             for m in xs {
                 other := b.get(m.key) or return false;
@@ -474,7 +474,7 @@ expect_int :: fn(t: ^kit.T, what: string, actual: json.Value, expected: i64) -> 
 
 /// Fails the test unless `actual` is the boolean `expected`.
 expect_bool :: fn(t: ^kit.T, what: string, actual: json.Value, expected: bool) -> kit.Fail!() needs Alloc {
-    ok := if .Bool(b) := actual => b is expected else false;
+    ok := if .Bool(b) = actual => b is expected else false;
     t.check(ok, "{} should be {}, but is {}", what, expected, show(actual))
 }
 

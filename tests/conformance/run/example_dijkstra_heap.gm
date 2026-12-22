@@ -85,7 +85,7 @@ dijkstra :: fn(g: ^Graph, src: u32, dist: []u32, prev: []?u32) -> u32 needs Allo
     defer heap_free(&pq);
     pq.heap_push((0, src));
     pops: u32 = 0;
-    while top? := pq.heap_pop() {
+    while top? = pq.heap_pop() {
         (d, u) := top;
         pops += 1;
         if d > dist[u] { continue }
@@ -105,7 +105,7 @@ print_path :: fn(prev: []const ?u32, target: u32) needs Out {
     path: [16]u32 = ---;
     n: usize = 0;
     cur: ?u32 = target;
-    while c? := cur {
+    while c? = cur {
         path[n] = c;
         n += 1;
         cur = prev[c]
@@ -128,7 +128,7 @@ main :: fn() needs Out + Alloc {
         h.heap_push(x)
     }
     print("heap size {}\n", h.heap_len());
-    while v? := h.heap_pop() {
+    while v? = h.heap_pop() {
         print("{} ", v)
     }
     print("\n");

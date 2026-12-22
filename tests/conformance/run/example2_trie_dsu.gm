@@ -51,7 +51,7 @@ count_prefix :: fn(t: ^const Trie, prefix: string) -> u32 {
 walk :: fn(n: ^const Node, path: []u8, depth: usize) needs Yield(string) {
     if n.terminal { s: string = path[0..depth]; yield(s) }
     for i in 0..26 {
-        if k? := n.kids[i].p {
+        if k? = n.kids[i].p {
             path[depth] = 'a' + i.to(u8);
             walk(k, path, depth + 1)
         }
@@ -63,7 +63,7 @@ all_words :: fn(t: ^const Trie, path: []u8) needs Yield(string) {
 }
 
 free_node :: fn(n: ^Node) needs Alloc {
-    for i in 0..26 { if k? := n.kids[i].p { free_node(k) } }
+    for i in 0..26 { if k? = n.kids[i].p { free_node(k) } }
     destroy(n)
 }
 

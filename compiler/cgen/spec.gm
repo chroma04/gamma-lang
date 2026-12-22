@@ -108,7 +108,7 @@ nested_spec_of :: fn(fg: ^FnGen, id: u32, is_decl: bool, on: bool) -> ?u32 needs
     key := fg.g.spec_key(s);
     effect_ := spec_effect(prog, key.hid, key.is_decl);
     for c in clauses {
-        if b? := prog.func(c).body {
+        if b? = prog.func(c).body {
             if uses_effect(prog, b, &effect_) { return s }
         }
     }

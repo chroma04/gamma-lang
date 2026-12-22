@@ -108,3 +108,9 @@ Compilers: Gamma (Clang 18.1 `-O3`), C (GCC 13.3 `-O3`), C++ (G++ 13.3 `-O3`), R
 | regex-redux (5M, `std/regex`) | 2.09 s | 1.92 s (#5) | 2.08 s (#2) | 1.77 s (#7) | 1.09× | 1.00× | 1.18× |
 | **Geomean (8 self-contained)** | — | — | — | — | **0.90×** | **0.90×** | **0.95×** |
 | **Geomean (all 10)** | — | — | — | — | **0.96×** | **0.94×** | **1.04×** |
+
+## Native Safe mode (`--mode=safe` vs `--mode=checked`, Clang `-O2`, median of 3)
+- `nbody` (5M): 0.98×; `fannkuchredux` (10): 0.95×; `fasta` (2.5M): 1.06×; `mandelbrot`
+  (3000): 1.07×; `spectralnorm` (1500): 1.63×; `binarytrees` (15, multi-threaded per-node
+  arena allocs): 650.9× (global `gm_rt_lock` contention + per-node `aux` `calloc`; see
+  `backlog.md` for follow-ups). Build time: ~1.5–2× Checked.

@@ -97,7 +97,7 @@ pub attr :: fn(e: Element, name: string) -> ?string {
 /// The first child element named `name`, or `null`.
 pub child :: fn(e: Element, name: string) -> ?Element {
     for n in e.children {
-        if .Element(c) := n {
+        if .Element(c) = n {
             if c.name is name { return c }
         }
     }
@@ -107,7 +107,7 @@ pub child :: fn(e: Element, name: string) -> ?Element {
 /// The child elements named `name`, in order.
 pub children_named :: fn(e: Element, name: string) needs Yield(Element) {
     for n in e.children {
-        if .Element(c) := n {
+        if .Element(c) = n {
             if c.name is name { yield(c) }
         }
     }
@@ -116,7 +116,7 @@ pub children_named :: fn(e: Element, name: string) needs Yield(Element) {
 /// The child elements, in order.
 pub elements :: fn(e: Element) needs Yield(Element) {
     for n in e.children {
-        if .Element(c) := n { yield(c) }
+        if .Element(c) = n { yield(c) }
     }
 }
 
@@ -124,7 +124,7 @@ pub elements :: fn(e: Element) needs Yield(Element) {
 /// otherwise `""`. Use `text_content` for mixed content.
 pub text :: fn(e: Element) -> string {
     if e.children.len is 1 {
-        if .Text(t) := e.children[0] { return t }
+        if .Text(t) = e.children[0] { return t }
     }
     ""
 }

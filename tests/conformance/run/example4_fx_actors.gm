@@ -103,7 +103,7 @@ source_body :: fn(p: ^Pipe) needs Sys + Log {
 
 square_body :: fn(p: ^Pipe) needs Sys + Log {
     n: i64 = 0;
-    while x? := take(&p.a) {
+    while x? = take(&p.a) {
         post(&p.b, x * x);
         n += 1
     }
@@ -113,7 +113,7 @@ square_body :: fn(p: ^Pipe) needs Sys + Log {
 }
 
 sum_body :: fn(p: ^Pipe) needs Sys + Log {
-    while x? := take(&p.b) {
+    while x? = take(&p.b) {
         p.sum += x;
         p.count += 1
     }
@@ -172,7 +172,7 @@ producer_main :: fn(a: ^ProducerArg) needs Sys {
 }
 
 consumer_main :: fn(f: ^FanIn) needs Sys {
-    while x? := take(&f.box) {
+    while x? = take(&f.box) {
         f.total += x;
         f.received += 1
     }
@@ -221,8 +221,8 @@ fib :: fn(n: u32) -> u64 {
 }
 
 server_body :: fn(s: ^Server) needs Sys + Log {
-    while req? := take(&s.inbox) {
-        if r? := req {
+    while req? = take(&s.inbox) {
+        if r? = req {
             r.reply.value = fib(r.n);
             // Publish the value before announcing it.
             @atomic_store(&r.reply.ready, 1, .Release);

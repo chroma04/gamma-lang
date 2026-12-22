@@ -85,7 +85,7 @@ select :: fn(root: json.Value, steps: []const Step) -> usize!json.Value {
 
 /// Prints the value: strings raw, anything else as JSON text.
 show :: fn(v: json.Value, indent: usize) -> json.WriteError!() needs Out + Alloc {
-    if .String(s) := v {
+    if .String(s) = v {
         print("{}\n", s);
         return
     }
@@ -194,7 +194,7 @@ usage :: fn() needs Out + Alloc {
 
 /// Reads the named file, or standard input when there is none. Reports its own errors.
 read_input :: fn(file: ?string) -> ?[]u8 needs In + Fs + Alloc + Err {
-    if path? := file {
+    if path? = file {
         return fs.read_all(path) or e => {
             eprint("error: cannot read {}: {}\n", path, io.describe(e));
             return null

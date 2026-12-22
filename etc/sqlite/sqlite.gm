@@ -137,7 +137,7 @@ pub open :: fn(path: string, mode: Mode = .ReadWriteCreate) -> Error!Db needs Al
     h: ?rawptr = null;
     rc := lib.sqlite3_open_v2(z.ptr(), &h, flags | 0x10000, null);   // SQLITE_OPEN_NOMUTEX
     if rc is not SQLITE_OK {
-        if p? := h {
+        if p? = h {
             e := db_error(p, rc);
             _ = lib.sqlite3_close_v2(p);
             return !e
@@ -182,7 +182,7 @@ pub exec :: fn(db: ^const Db, sql: string, params: []const Value = empty_slice(V
         tail: ?[^]const u8 = null;
         rc := lib.sqlite3_prepare_v2(db.handle, rest.ptr, n, &h, &tail);
         if rc is not SQLITE_OK { return !db_error(db.handle, rc) }
-        used := if t? := tail => t.addr() - rest.ptr.addr() else rest.len;
+        used := if t? = tail => t.addr() - rest.ptr.addr() else rest.len;
         rest = rest[used..];
         s := Stmt(handle: h or continue);                // only whitespace or a comment
         defer s.finalize();
@@ -206,11 +206,11 @@ pub autocommit :: fn(db: ^const Db) -> bool needs Sys => lib.sqlite3_get_autocom
 /// Runs `body` in a transaction: commits if it succeeds, rolls back if it returns an error.
 pub transaction :: fn(E: type, db: ^const Db, body: fn() -> E!()) -> TxError(E)!() needs Sys {
     db.exec("BEGIN") or e => return !.Db(e);
-    if !e := body() {
+    if !e = body() {
         _ = db.exec("ROLLBACK");
         return !.Body(e)
     }
-    if !e := db.exec("COMMIT") {
+    if !e = db.exec("COMMIT") {
         _ = db.exec("ROLLBACK");
         return !.Db(e)
     }

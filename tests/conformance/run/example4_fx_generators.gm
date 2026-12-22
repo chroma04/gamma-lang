@@ -180,8 +180,8 @@ lockstep :: fn(fa: ^fn() needs Yield(i64) + Out, fb: ^fn() needs Yield(i64) + Ou
                     resume(c)
                 }
                 .Stop => {
-                    if c? := lk { c.cancel() }
-                    if c? := rk { c.cancel() }
+                    if c? = lk { c.cancel() }
+                    if c? = rk { c.cancel() }
                     break
                 }
             }
@@ -201,8 +201,8 @@ lockstep :: fn(fa: ^fn() needs Yield(i64) + Out, fb: ^fn() needs Yield(i64) + Ou
                     resume(c)
                 }
                 .Stop => {
-                    if c? := lk { c.cancel() }
-                    if c? := rk { c.cancel() }
+                    if c? = lk { c.cancel() }
+                    if c? = rk { c.cancel() }
                     break
                 }
             }
@@ -242,8 +242,8 @@ lockstep_demo :: fn() needs Out {
     print("-- zip: naturals with squares, stopped by the shorter side\n");
     n: u32 = 0;
     lockstep(naturals, short, fn(l: ?i64, r: ?i64) -> u8 {
-        if a? := l {
-            if b? := r {
+        if a? = l {
+            if b? = r {
                 print("  ({}, {})\n", a, b);
                 n += 1;
                 return 3
@@ -256,8 +256,8 @@ lockstep_demo :: fn() needs Out {
     print("-- zip of two infinite streams, cut after 4\n");
     n = 0;
     lockstep(squares, fibs, fn(l: ?i64, r: ?i64) -> u8 {
-        if a? := l {
-            if b? := r {
+        if a? = l {
+            if b? = r {
                 print("  {} + {} = {}\n", a, b, a + b);
                 n += 1;
                 if n is 4 { return 0 }
@@ -271,8 +271,8 @@ lockstep_demo :: fn() needs Out {
     print(" ");
     last: i64 = 0;
     lockstep(multiples_of_3, multiples_of_5, fn(l: ?i64, r: ?i64) -> u8 {
-        if a? := l {
-            if b? := r {
+        if a? = l {
+            if b? = r {
                 if a < b { print(" {}", a); return 1 }
                 if b < a { print(" {}", b); return 2 }
                 print(" {}", a);
@@ -281,7 +281,7 @@ lockstep_demo :: fn() needs Out {
             print(" {}", a);
             return 1
         }
-        if b? := r {
+        if b? = r {
             print(" {}", b);
             return 2
         }

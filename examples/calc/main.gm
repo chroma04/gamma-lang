@@ -16,7 +16,7 @@ main :: fn() -> u8 needs Out + In + Alloc {
         text := line or break;              // end of input
         if text.len is 0 or text[0] is '#' { continue }
         print("> {}\n", text);
-        if value! := run_line(text, &vars) {
+        if value! = run_line(text, &vars) {
             print("{}\n", value)
         } else e => {
             report(e);

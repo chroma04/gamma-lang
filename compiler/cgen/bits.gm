@@ -11,7 +11,7 @@ bits_raw :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
             match fg.adt_def(t).kind {
                 .Union(tag, _) => { under = tag }
                 .Struct(sd) => {
-                    if u? := sd.bits { under = u }
+                    if u? = sd.bits { under = u }
                 }
                 _ => {}
             }
@@ -46,7 +46,7 @@ bits_value :: fn(fg: ^FnGen, t: Ty, raw: string) -> string needs sema.Load {
                     is_union = true
                 }
                 .Struct(sd) => {
-                    if u? := sd.bits { under = u }
+                    if u? = sd.bits { under = u }
                 }
                 _ => {}
             }

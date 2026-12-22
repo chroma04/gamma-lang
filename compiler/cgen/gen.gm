@@ -253,7 +253,7 @@ generate_entries :: fn(p: ^Prog, entries: []const u32, select: bool, opts: Optio
     g.ty.debug_names = opts.debug_info;
     for entry in entries { g.queue(entry) }
     for f in p.s.export_fns { g.queue(f) }
-    if hook? := p.s.trap_hook { g.queue(hook) }
+    if hook? = p.s.trap_hook { g.queue(hook) }
     try g.drain();
     consts := try g.gen_consts();
     exports := try g.gen_exports();
@@ -367,7 +367,7 @@ queue_spec :: fn(g: ^Gen, f: u32, s: u32) -> string needs Alloc {
 /// The number of specialization `key`.
 spec :: fn(g: ^Gen, key: SpecKey) -> u32 needs Alloc {
     k := (key.hid, key.is_decl, key.eff, spec_slot(key.outer));
-    if s? := g.spec_ids.get(k) { return s }
+    if s? = g.spec_ids.get(k) { return s }
     s := g.spec_keys.len.to(u32);
     g.spec_keys.push(key);
     g.spec_ids.put(k, s);
@@ -379,20 +379,20 @@ spec_key :: fn(g: ^const Gen, s: u32) -> SpecKey => g.spec_keys[s]
 /// How many specializations `s` is nested in, itself included.
 spec_depth :: fn(g: ^const Gen, s: u32) -> u32 {
     key := g.spec_key(s);
-    if o? := key.outer { return 1 + g.spec_depth(o) }
+    if o? = key.outer { return 1 + g.spec_depth(o) }
     1
 }
 
 /// `outer` as part of a hash key: `0` for none, else the specialization's number plus one.
 spec_slot :: fn(outer: ?u32) -> u32 {
-    if o? := outer { return o + 1 }
+    if o? = outer { return o + 1 }
     0
 }
 
 /// The C name of clause `c` of a handler whose node is the context `outer` is specialized
 /// for (or of the clause itself).
 clause_name :: fn(g: ^Gen, c: u32, outer: ?u32) -> string needs Alloc {
-    if o? := outer { return g.queue_spec(c, o) }
+    if o? = outer { return g.queue_spec(c, o) }
     g.queue(c);
     g.fn_name(c)
 }
@@ -400,10 +400,10 @@ clause_name :: fn(g: ^Gen, c: u32, outer: ?u32) -> string needs Alloc {
 /// Generates every function and clone queued so far, and those they reach.
 drain :: fn(g: ^Gen) -> Unsup!() needs sema.Load {
     while true {
-        if f? := g.reachable.pop() {
+        if f? = g.reachable.pop() {
             g.mark_owner(g.owner_of(f));
             try gen_fn(g, f, null)
-        } else if c? := g.spec_queue.pop() {
+        } else if c? = g.spec_queue.pop() {
             g.mark_owner(g.owner_of(c.0));
             try gen_fn(g, c.0, c.1)
         } else {
@@ -439,7 +439,7 @@ INSTANCE_GROUPS: u64 : 16
 /// otherwise make one large unit that every new instance anywhere changes.
 owner_of :: fn(g: ^Gen, f: u32) -> Owner needs Alloc {
     root := f;
-    while p? := g.prog.func(root).parent { root = p }
+    while p? = g.prog.func(root).parent { root = p }
     span := g.prog.func(root).span;
     if span is source.DUMMY { return NO_OWNER }
     group: u32 = 0;
@@ -467,7 +467,7 @@ owned :: fn(g: ^Gen) -> []Owned needs Alloc {
         end := if k + 1 < g.owner_marks.len => g.owner_marks[k + 1].at else g.bodies.len;
         if end <= m.at { continue }
         path: string = "";
-        if file? := m.owner.file {
+        if file? = m.owner.file {
             path = g.prog.s.l.sm.file(file).path;
             if m.owner.group > 0 { path = str.format("{}#{}", path, m.owner.group) }
         }
@@ -511,7 +511,7 @@ frame_done :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
 /// that it does not depend on the rest of the program.
 effect_id :: fn(g: ^Gen, e: ^const EffectRef) -> u32 needs Alloc {
     key := g.prog.s.tys.show_ref(e);
-    if id? := g.effect_ids.get(key) { return id }
+    if id? = g.effect_ids.get(key) { return id }
     n := (hash64(key) & 0x7fff_ffff).wrap(u32);
     while g.effect_texts.get(n) is not null { n = (n + 1) & 0x7fff_ffff }
     g.effect_ids.put(key, n);
@@ -521,7 +521,7 @@ effect_id :: fn(g: ^Gen, e: ^const EffectRef) -> u32 needs Alloc {
 
 /// The name of a static array holding `bytes` followed by a NUL byte.
 static_bytes :: fn(g: ^Gen, bytes: []const u8) -> string needs Alloc {
-    if n? := g.statics.get(bytes) { return n }
+    if n? = g.statics.get(bytes) { return n }
     n := content_name("gm_s", bytes);
     g.statics.put(bytes, n);
     g.static_defs.write("static const uint8_t {}[{}] = {};\n", n, bytes.len + 1, c_string(bytes));
@@ -553,7 +553,7 @@ template_table :: fn(g: ^Gen, t: ^const tir.TemplateTable) -> string needs Alloc
     }
     n := t.specs.len;
     text := str.format("{}|{}|{}", str.join(pieces.items, ", "), str.join(index.items, ", "), str.join(specs.items, ", "));
-    if name? := g.tables.get(text) { return name }
+    if name? = g.tables.get(text) { return name }
     name := content_name("gm_tpl", text);
     g.tables.put(text, name);
     g.static_defs.write("static const gm_tmpl_piece {}_p[] = {{{}}};\n", name, str.join(pieces.items, ", "));
@@ -585,7 +585,7 @@ line_directive :: fn(g: ^Gen, span: source.Span) -> ?string needs Alloc + Fs {
     if not g.opts.debug_info or span is source.DUMMY { return null }
     f := g.prog.s.l.sm.file(span.file);
     path: ?string = null;
-    if cached? := g.line_paths.get(span.file) {
+    if cached? = g.line_paths.get(span.file) {
         path = cached
     } else {
         // Named with `/`, as source files are everywhere.
@@ -853,7 +853,7 @@ gen_entry :: fn(g: ^Gen, entry: u32, n: usize) -> Unsup!string needs sema.Load {
             s.write("    if (((uint8_t *)&r)[{}]) {{\n", offs[0]);
             s.extend("        gm_buf b = {0};\n        gm_buf_push(&b, \"error: \", 7);\n");
             // A union's value is named with its type: `E.NotFound` (§3.7).
-            if .Adt(id, _) := g.ty.kind(err) and g.prog.adt(id).kind is .Union(_) {
+            if .Adt(id, _) = g.ty.kind(err) and g.prog.adt(id).kind is .Union(_) {
                 name := g.ty.show(err);
                 s.write("        gm_buf_push(&b, {}, {});\n", c_string(name), name.len)
             }
@@ -897,13 +897,13 @@ gen_entry :: fn(g: ^Gen, entry: u32, n: usize) -> Unsup!string needs sema.Load {
 /// needs no test of `gm_unw` after the call.
 clause_may_exit :: fn(g: ^Gen, c: u32, outer: ?u32) -> bool needs Alloc {
     key := (c, spec_slot(outer));
-    if m? := g.exits.get(key) {
+    if m? = g.exits.get(key) {
         // Recursion: assume the worst.
         return m is not 2
     }
     g.exits.put(key, 1);
     r := true;
-    if b? := g.prog.func(c).body { r = g.expr_may_exit(b, outer) }
+    if b? = g.prog.func(c).body { r = g.expr_may_exit(b, outer) }
     g.exits.put(key, if r => 3 else 2);
     r
 }
@@ -933,7 +933,7 @@ expr_may_exit :: fn(g: ^Gen, e: ^Expr, spec_: ?u32) -> bool needs Alloc {
                 .Indirect(_) => { may = true }
                 .Perform(eff, op) => {
                     may = true;
-                    if s? := spec_ {
+                    if s? = spec_ {
                         if not g.prog.is_ctl(eff.eff, op) {
                             key := g.spec_key(s);
                             clauses := spec_clauses(g.prog, key.hid, key.is_decl);
@@ -1039,7 +1039,7 @@ addr_name :: fn(g: ^Gen, f: u32) -> string needs Alloc {
 /// clash with the declarations of the runtime's C headers.
 foreign_decl :: fn(g: ^Gen, f: u32) -> Unsup!() needs Alloc {
     def := g.prog.func(f);
-    .Foreign(lib, link_name, variadic) := def.kind else @unreachable();
+    .Foreign(lib, link_name, variadic) = def.kind else @unreachable();
     if lib not in ("c", "m") and lib not in g.libs { g.libs.push(lib) }
     params := list(string);
     for p in def.params { params.push(try g.c_abi_type(def.locals[p].ty, def.span)) }
@@ -1062,7 +1062,7 @@ c_abi_type :: fn(g: ^Gen, t: Ty, span: source.Span) -> Unsup!string needs Alloc 
         .Ptr => "void *",
         .Int(_) => .Float(_) => g.ty.cty(t),
         _ => {
-            if m? := g.ty.mirror(t) { return m }
+            if m? = g.ty.mirror(t) { return m }
             !unsupported(span, str.format("passing `{}` by value to or from C", g.ty.show(t)))
         }
     }

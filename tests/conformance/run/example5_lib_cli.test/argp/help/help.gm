@@ -75,7 +75,7 @@ pub help :: fn(sp: ^const spec.Spec) needs Out {
         b := str.builder(buf[..]);
         left_of(&opts[i], &b);
         print("  {}  {}", fmt.pad_right(b.str(), width, ' ', pad[..]), opts[i].help);
-        if d? := opts[i].default { print(" [default: {}]", d) }
+        if d? = opts[i].default { print(" [default: {}]", d) }
         if opts[i].required { print(" [required]") }
         print("\n")
     }

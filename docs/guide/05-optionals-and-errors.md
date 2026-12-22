@@ -17,7 +17,7 @@ Both wrap implicitly (a `T` can be used where a `?T` or `E!T` is expected), both
 | Chain | `x and v => d` | `x and v => d` |
 | Propagate | `try x` | `try x` |
 | Fallback | `x or d` | `x or d`, `x or e => d` |
-| Checked unwrap | `if v? := x` | `if v! := x { } else e => ...` |
+| Checked unwrap | `if v? = x` | `if v! = x { } else e => ...` |
 | Pattern | `null`, `p?` | `!p`, `p!` |
 
 ## Optionals
@@ -38,7 +38,7 @@ There are four ways to get a value out of an optional, in decreasing order of ho
 ```gamma continued
 use_optional :: fn(xs: []const i32) needs Out {
     // 1. Test and bind: the value exists only inside the block.
-    if v? := first_even(xs) {
+    if v? = first_even(xs) {
         print("first even: {}\n", v)
     }
 
@@ -71,7 +71,7 @@ first_or_report :: fn(xs: []const i32) -> i32 needs Out {
 
 `x?` is a **checked operation**: if `x` is `null`, the program traps in Debug and Checked builds and produces an unspecified value in Fast builds. It says "this cannot fail here", so reserve it for places where that is actually true; to *handle* absence use `if`, `or`, `try` or a chain. On a result the same operation is `x!` (below): the sigil of an unwrap is the sigil of its type, so `?` always concerns absence and `!` always failure. `x?` does not propagate as in Rust; Gamma spells propagation `try`.
 
-In a binding condition the pattern says what is tested: `v? := x` matches a present value and binds it, while a bare name matches any value, so `if v := x` would always succeed and is an error. The same `p?` and `null` are patterns in a `match`, and the bare name binds the optional itself.
+In a binding condition the pattern says what is tested: `v? = x` matches a present value and binds it, while a bare name matches any value, so a condition made of one would always succeed: `if v = x` is an error. The same `p?` and `null` are patterns in a `match`, and the bare name binds the optional itself.
 
 ### Reaching into an optional with `and`
 
@@ -90,7 +90,7 @@ main :: fn() needs Out {
 
 `servers.get(i)` is a `?Server` and `s.port` a `?u16`, so the chain is a `?u16`, not a `??u16`, and one `or` handles both kinds of absence. The parentheses are needed: `and` and `or` do not mix without them. A chain whose body gives `()` is a statement: `log and l => l.flush()`.
 
-Absent values compare as you would hope: `x is null` and `x is not null` work, and two optionals are `is`-equal if both are `null` or both hold equal values. An optional also compares with a plain value, which an absent value simply does not equal, so a lookup needs no unwrapping to be tested: `if s.get(i) is 'x' { … }`, and `if s.get(i) in (' ', '\t') { … }` for one of several. The binding form loops as well: `while c? := lx.peek() { … }`.
+Absent values compare as you would hope: `x is null` and `x is not null` work, and two optionals are `is`-equal if both are `null` or both hold equal values. An optional also compares with a plain value, which an absent value simply does not equal, so a lookup needs no unwrapping to be tested: `if s.get(i) is 'x' { … }`, and `if s.get(i) in (' ', '\t') { … }` for one of several. The binding form loops as well: `while c? = lx.peek() { … }`.
 
 ### Propagating absence with `try`
 
@@ -157,7 +157,7 @@ Everything you can do with an optional you can do with a result, with one additi
 ```gamma continued
 handle_results :: fn(text: string) needs Out {
     // Bind on success.
-    if port! := parse_u16(text) {
+    if port! = parse_u16(text) {
         print("port {}\n", port)
     } else e => {
         print("failed: {}\n", e)         // `e` is the ParseError
@@ -324,7 +324,7 @@ Behavior that varies inside a fixed frame, such as "parse one member" inside "lo
 
 ## Optional chains and iterators
 
-Optionals and results compose with the loop constructs from [chapter 3](03-control-flow.md). `while line? := next_line() { ... }` runs until the producer returns `null`. An iterator that can fail returns a result, which the `for` loop's value carries:
+Optionals and results compose with the loop constructs from [chapter 3](03-control-flow.md). `while line? = next_line() { ... }` runs until the producer returns `null`. An iterator that can fail returns a result, which the `for` loop's value carries:
 
 ```gamma fragment
 try for token in tokens(src) {

@@ -23,7 +23,7 @@ main :: fn() needs Out {
     }) on stack[..] {
         child()
     };
-    if p? := escaped {
+    if p? = escaped {
         print("after {}\n", p^)
     }
 }

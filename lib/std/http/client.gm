@@ -51,7 +51,7 @@ pub send_request :: fn(s: net.Socket, method: string, u: url.Url, headers: []con
     out.extend(method);
     out.push(' ');
     out.extend(if u.path.len is 0 => "/" else u.path);
-    if q? := u.query {
+    if q? = u.query {
         out.push('?');
         out.extend(q)
     }
@@ -61,7 +61,7 @@ pub send_request :: fn(s: net.Socket, method: string, u: url.Url, headers: []con
     if ipv6 { out.push('[') }
     out.extend(host);
     if ipv6 { out.push(']') }
-    if p? := u.port { out.write(":{}", p) }
+    if p? = u.port { out.write(":{}", p) }
     out.extend("\r\nConnection: close\r\n");
     if body.len > 0 or method is "POST" or method is "PUT" { out.write("Content-Length: {}\r\n", body.len) }
     for h in headers {

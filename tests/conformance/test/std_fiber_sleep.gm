@@ -238,7 +238,7 @@ sender :: fn(h: ^Chat) needs fiber.Sched(Clock) + Clock {
 }
 
 receiver :: fn(h: ^Chat) needs fiber.Sched(Clock) + Clock {
-    while x? := h.c.recv() {
+    while x? = h.c.recv() {
         rec(h.log, x);
         rec(h.log, Clock.now().since(h.t0).to_ms().to(u32))
     }

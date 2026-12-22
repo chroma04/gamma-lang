@@ -3,16 +3,16 @@
 /// `[N]T(…)`: an array type prefix applied to a construction `e` (§A.7 rule 12).
 array_type_construction :: fn(cx: ^FnCx, e: ^const ast.Expr, len_ast: ?^ast.Expr, elem: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
     call := sema.construction_call(elem) or return cx.unsupported(span, "array construction");
-    .Call(_, args, _) := call.kind else return cx.unsupported(span, "array construction");
+    .Call(_, args, _) = call.kind else return cx.unsupported(span, "array construction");
     // `[E][3]i32(…)`: the element type is everything after the outer prefix.
-    if l? := len_ast and cx.s.length_is_type(cx.module, l) {
+    if l? = len_ast and cx.s.length_is_type(cx.module, l) {
         t := cx.resolve_ty(without_call(e));
-        if .Array(_, et, kind) := cx.s.tys.kind(t) and .Enum(index) := kind { return cx.construct_enum_array(t, index, et, args, span) }
+        if .Array(_, et, kind) = cx.s.tys.kind(t) and .Enum(index) = kind { return cx.construct_enum_array(t, index, et, args, span) }
         return error_expr(cx.s, span)
     }
     elem_ty := cx.construction_elem_type(elem) or return error_expr(cx.s, span);
     len: ?u64 = null;
-    if l? := len_ast {
+    if l? = len_ast {
         match cx.s.array_len(cx.module, l) {
             .Known(n) => { len = n }
             .Param(pl) => {
@@ -51,8 +51,8 @@ box_mut :: fn(e: ^const ast.Expr) -> ^ast.Expr needs Alloc => new(e^)
 /// `[N]T(..x)` where `N` is a compile-time parameter: the only way to construct such
 /// an array (§16.5).
 construct_param_array :: fn(cx: ^FnCx, t: Ty, elem: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
-    if v? := cx.spread_fill(args, elem) { return tir.mk(t, .ArrayFill(v), span) }
-    if args.len is 1 and .Named(n, x) := args[0].kind and n.name is "fill" {
+    if v? = cx.spread_fill(args, elem) { return tir.mk(t, .ArrayFill(v), span) }
+    if args.len is 1 and .Named(n, x) = args[0].kind and n.name is "fill" {
         cx.fill_spelling(n, &x);
         v := cx.field_value(&x, elem);
         return tir.mk(t, .ArrayFill(v), span)
@@ -65,11 +65,11 @@ construct_param_array :: fn(cx: ^FnCx, t: Ty, elem: Ty, args: []const ast.Arg, s
 /// (§5.6). Values are evaluated in the order written.
 construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     names := list(string);
-    if uv? := cx.s.union_variants(index) {
+    if uv? = cx.s.union_variants(index) {
         for v in uv.variants { names.push(v.name) }
     }
-    if v? := cx.spread_fill(args, elem) { return tir.mk(ty, .ArrayFill(v), span) }
-    if args.len is 1 and .Named(n, x) := args[0].kind and n.name is "fill" and n.name not in names {
+    if v? = cx.spread_fill(args, elem) { return tir.mk(ty, .ArrayFill(v), span) }
+    if args.len is 1 and .Named(n, x) = args[0].kind and n.name is "fill" and n.name not in names {
         cx.fill_spelling(n, &x);
         v := cx.field_value(&x, elem);
         return tir.mk(ty, .ArrayFill(v), span)
@@ -109,7 +109,7 @@ construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const
     }
     if out_of_order {
         for w in written {
-            if v? := slots[w] { slots[w] = cx.bind_temp(v, &stmts) }
+            if v? = slots[w] { slots[w] = cx.bind_temp(v, &stmts) }
         }
     }
     missing := list(u8);
@@ -154,7 +154,7 @@ variant_position :: fn(cx: ^FnCx, v: ^Expr, e: Ty, span: source.Span) -> ^Expr n
     for i, var in enumerate(uv.variants) {
         if not bigint.eq(var.tag, bigint.from_u64(u64(i))) { counts_up = false }
     }
-    if counts_up and .Int(signed, bits) := tys.kind(uv.tag) and not signed and bits <= 32 {
+    if counts_up and .Int(signed, bits) = tys.kind(uv.tag) and not signed and bits <= 32 {
         t := builtin(.Tag, uv.tag, [1]^Expr(v)[..], span);
         return cx.coerce(t, tys.usize_ty())
     }
@@ -168,14 +168,14 @@ variant_position :: fn(cx: ^FnCx, v: ^Expr, e: Ty, span: source.Span) -> ^Expr n
 /// The elements of an array of `len` elements (or as many as given) of type `elem`.
 construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys;
-    if v? := cx.spread_fill(args, elem) {
+    if v? = cx.spread_fill(args, elem) {
         l := len or {
             cx.error(span, "`[_]T(..x)` cannot infer the length to fill; write it");
             return error_expr(cx.s, span)
         };
         return tir.mk(ty or tys.array(l, elem), .ArrayFill(v), span)
     }
-    if args.len is 1 and .Named(n, e) := args[0].kind and n.name is "fill" {
+    if args.len is 1 and .Named(n, e) = args[0].kind and n.name is "fill" {
         cx.fill_spelling(n, &e);
         l := len or {
             cx.error(span, "`[_]T(fill: x)` cannot infer the length; write it");
@@ -185,23 +185,23 @@ construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast
         return tir.mk(ty or tys.array(l, elem), .ArrayFill(v), span)
     }
     for a in args {
-        if .Named(n, _) := a.kind and n.name is "fill" {
+        if .Named(n, _) = a.kind and n.name is "fill" {
             cx.error(a.span, "`fill:` must be the only argument");
             return error_expr(cx.s, span)
         }
     }
     // `[N]T(v)`: one element, unless `v` is a vector conversion.
-    if args.len is 1 and .Positional(e) := args[0].kind and e.kind is not .Uninit {
-        if n? := len {
+    if args.len is 1 and .Positional(e) = args[0].kind and e.kind is not .Uninit {
+        if n? = len {
             v := cx.expr(&e, elem);
             vt := cx.infer.resolve(cx.s, v.ty);
             target := ty or tys.array(n, elem);
             if tys.kind(vt) is .Array(_) and vt is not elem {
                 if tys.is_vector(vt) or tys.is_vector(target) {
-                    if c? := cx.vector_conversion(target, v, span) { return c }
+                    if c? = cx.vector_conversion(target, v, span) { return c }
                 }
                 if tys.is_math_vector(vt) or tys.is_math_vector(target) {
-                    if c? := cx.math_vector_conversion(target, v, span) { return c }
+                    if c? = cx.math_vector_conversion(target, v, span) { return c }
                 }
             }
             v = cx.coerce(v, elem);
@@ -241,7 +241,7 @@ construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast
             _ => cx.error(a.span, "array elements are written positionally"),
         }
     }
-    if n? := len and n is not u64(values.len) {
+    if n? = len and n is not u64(values.len) {
         t := ty or tys.array(n, elem);
         cx.error(span, str.format("`{}` needs exactly {} elements, but {} given", cx.show(t), n, given(values.len)));
         return error_expr(cx.s, span)

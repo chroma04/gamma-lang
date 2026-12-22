@@ -27,7 +27,7 @@ long_bits :: fn(n: u32, s: string) needs Out {
 labelled :: fn(label, s: string) needs Out {
     hb: [16]u8 = ---;
     r := str.parse_float(f64, s);
-    if x! := r {
+    if x! = r {
         print("{}: {} 0x{}\n", label, x, fmt.hex(x.bits(u64), hb[..]))
     } else {
         print("{}: {}\n", label, r)
