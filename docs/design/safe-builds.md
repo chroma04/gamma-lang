@@ -40,9 +40,12 @@ which locals have their address taken, and where they go out of scope. So the C 
 emits the checks itself.
 
 What was given up is real. **Fil-C also checks the C libraries, and Gamma's Safe builds do
-not.** Programs that allocate many small objects may also be slower: the guide used to put them
-at 15 times a Checked build or more with Fil-C, and the worst case measured now is 70 times (see
-[Costs](#costs)). The two were not compared on the same program.
+not.** What takes its place is described under
+[Errors inside C](#errors-inside-c-are-found-by-a-sanitizer): the memory that C allocates has
+bounds for Gamma code, and libraries can be built with AddressSanitizer for tests. Programs that
+allocate many small objects run at 13 to 21 times the time of a Checked build (see
+[Costs](#costs)); the guide used to put them at 15 times or more with Fil-C. The two were not
+compared on the same program.
 
 ## The model
 
@@ -105,8 +108,9 @@ which is nearly all of them, do not wait. The first access by another thread mar
 §15.1 ends a local's lifetime with its block, and a loop's local with each iteration. Killing
 locals at the end of the function would be simpler and would miss the most common mistake with
 them, a pointer kept from one iteration to the next. So the compiler finds the block that each
-such local belongs to, and ends it there. Unnamed temporaries keep the function's lifetime:
-they have no block in the generated code, and a wrong guess would make a correct program trap.
+such local belongs to, and ends it there. Unnamed temporaries have no block in the generated
+code, and a wrong guess would make a correct program trap. But no temporary outlives the
+iteration of the loop that made it, so it ends there, or with the function outside a loop.
 
 ### C is outside, and the boundary is explicit
 
@@ -118,15 +122,48 @@ were three choices for it:
   remove its checks.
 - **It gets back what it had, if it had something.** Chosen. The runtime remembers the
   objects whose addresses C has been given. A pointer from C into one of them gets that
-  object's capability. Any other address is C's own memory, which has no bounds and no
-  lifetime that Gamma could know.
+  object's capability. Any other address is C's own memory.
 
 A pointer that Gamma passes to C must be live, or the call traps, and its object is kept until
 the call returns. If C may have changed pointers in Gamma's memory (`qsort` over an array of
 pointers), their handles are found again after the call.
 
+C's own memory is of two kinds. A block from `malloc` has a start, a size and an end, and with
+glibc a program may define `malloc` and `free` for every library it links. A Safe build does:
+its definitions pass the requests on and mark in a map where each block starts and ends. When C
+hands a pointer to Gamma, the map tells whether it points into such a block, and the block then
+gets a capability, which dies when C frees it. An overrun of a buffer that a library allocated
+and a use of a handle after the library's `close` trap like any other. Blocks that Gamma never
+sees, which are most of them, cost two marks in the map.
+
+The rest (C's variables, memory that a library maps itself) and all of C's memory on other
+systems has one capability without bounds or lifetime. The systems other than glibc have other
+ways to replace `malloc`, or none. Nothing in the design depends on glibc, so they can follow.
+
 The same rule holds for function pointers. The address of a Gamma function in a Safe build is
 that of a wrapper with C's calling convention, so C can call it wherever it finds it.
+
+### Errors inside C are found by a sanitizer
+
+A Safe build says nothing about what C code does with its own memory. Checking it needs C code
+compiled for that, and there is a widely available tool: AddressSanitizer. A library built with
+it links into a Safe build, and each checks its own side: Safe mode the accesses of Gamma code,
+the sanitizer those of the library. `etc/tools/test-asan.sh` tests the SQLite and YAML libraries
+of `etc` like that, in CI. In such a build the sanitizer's `malloc` is used, so Safe mode does
+not track C's blocks; with `CFLAGS=-fsanitize=address` the accesses of Gamma code to them are
+the sanitizer's to check as well.
+
+Four other ways were considered:
+
+| Way out | Why not |
+| --- | --- |
+| Fil-C as an option | It brings back one compiler, one platform, and libraries built for it. |
+| Compiling C libraries to WebAssembly, or running them in a process of their own | Contains errors instead of finding them, and callbacks and shared memory, which most of these libraries use, stop working. |
+| Translating C to Gamma's checked form | A C compiler of our own, for the C that real libraries are written in. |
+| Nothing | Most errors at the boundary are Gamma code misusing C's memory, which bounds for it catch, and the rest are for tests to find. |
+
+The sanitizer is weaker than Safe mode (see [Rejected alternatives](#rejected-alternatives)),
+which is why this is for tests and not part of the guarantee.
 
 ### A fiber runs on the runtime's memory
 
@@ -140,16 +177,38 @@ is used, and the program loses access to it until the fiber ends.
 
 A capability covers what the system allocator gave out. An arena that cuts one block into many
 objects gets one capability for all of them, and an overrun from one into the next is not seen.
-The runtime cannot know where one object ends, but the allocator can. So `std/arena` takes a
-block of its own for every allocation in Safe builds, and the guide tells the authors of other
-allocators to do the same under `when @target.mode is .Safe`.
+The runtime cannot know where one object ends, but the allocator can. So `std/arena` tells the
+runtime about each piece it cuts, and the piece gets a capability of its own, which ends when
+the arena is reset or freed. The arena used to take a block from the system for each allocation
+instead, which was most of what `binary-trees` spent its time on. The operations for pieces are
+internal so far. The guide tells the authors of other allocators to take a block for each
+allocation under `when @target.mode is .Safe`.
+
+### Accesses to one object look it up once
+
+A check loads the record that the handle names, compares the generation, and compares the
+bounds. In a loop over an array everything but the last step gives the same answer each time.
+So the compiler keeps a **view** in local variables for a pointer that is used more than once:
+the bounds of the object it was last checked against. An access inside the view needs no look at
+the record, and any other opens the view again.
+
+A view is right only as long as the object cannot be freed and its memory reused. By the rule
+above, that takes a point where this thread is in no access. So all views are forgotten at each
+poll, call and wait, and when a local dies. The compiler makes views only for stretches of code
+without such points, where they pay. An access may then succeed after another thread has freed
+the object, but the memory is still the object's, which is the outcome §18.7 allows for a race.
+
+A view is no proof that a check is redundant, and needs none: the bounds are still compared, and
+a pointer that turns out to point somewhere else only costs the look at its record.
 
 ## What it does not catch
 
-- Errors inside C code, and wrong use of memory that C owns.
+- Errors inside C code, unless the library is built with a sanitizer.
+- Wrong use of C's memory that is no block from `malloc`, and, without glibc, of any.
 - Pointers that C stores where Gamma does not look: behind another pointer, or past the first
   4 KiB of an array that held no pointers before the call. They count as C's memory.
-- A pointer to an unnamed temporary, used later in the same function.
+- A pointer to an unnamed temporary, used later in the same iteration of a loop, or in the same
+  function outside one.
 - An overrun between two objects that an allocator of the program cut from one block.
 - Memory leaks and logic errors. Data races are not reported either; they only cannot corrupt
   memory.
@@ -165,19 +224,23 @@ Measured on x86-64 with Clang at `-O2`, against a Checked build, on the programs
 | Program | Time | What it does |
 | --- | --- | --- |
 | `nbody`, `mandelbrot` | 1.0× to 1.1× | arithmetic, few accesses through pointers |
-| `fannkuch-redux`, `fasta` | 1.0× to 1.3× | arrays |
-| `spectral-norm` | 2.5× to 3.5× | a tight loop that reads through several pointers |
-| `binary-trees` | 70× | allocates and follows pointers, and nothing else |
+| `fannkuch-redux`, `fasta` | 1.0× to 1.1× | arrays |
+| `spectral-norm` | 1.7× to 1.9× | a tight loop that reads through several pointers |
+| `binary-trees` | 13× to 21× | allocates and follows pointers, and nothing else |
 
-The last one compares an arena that advances a pointer with one `malloc` for each object, a
-record, a shadow and the wait for other threads. It also uses five times the memory. It was
-650× before threads took records in batches and small blocks got room for their shadow. A
-program with its work in arrays and calls will hardly notice a Safe build. One that builds
-trees all day will.
+The last one compares an arena that advances a pointer with an arena that also makes a record
+and a shadow for each object and waits for the other threads before it uses them again. It uses
+five times the memory. It was 650× at first, and 70× once threads took records in batches. What
+remained was a lock: threads returned the records of a freed arena one by one. They now hand
+over whole lists of 512 in one step.
+
+`spectral-norm` was 2.7× before views. GCC makes less of them than Clang, and its Safe build of
+this program is a good deal slower. A program with its work in arrays and calls will hardly
+notice a Safe build. One that builds trees all day will.
 
 The checks have to be inlined, or the compiler keeps nothing about a pointer between two
-accesses. The next improvement to try is removing a check that an earlier one in the same block
-has already made.
+accesses. What did not help: opening the views before a loop instead of at the first access, and
+slow paths that keep all registers, which is wrong besides if the caller uses AVX.
 
 ## Testing it
 
@@ -186,7 +249,9 @@ has already made.
 - The conformance suite also runs as Safe builds, with GCC and with Clang: a correct program
   must print the same in every mode.
 - The tests of the `etc` libraries run as Safe builds. SQLite, OpenSSL and libyaml keep
-  pointers, return them and call back in ways that no small test would think of.
+  pointers, return them and call back in ways that no small test would think of. SQLite and
+  libyaml are tested once more built with AddressSanitizer, which found a connection that a
+  test never closed.
 - Freestanding programs run on emulated 32-bit machines.
 
 ## Rejected alternatives

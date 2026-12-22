@@ -97,6 +97,8 @@ pub FnGen :: struct {
     pub split_runs: bool = false,
     /// The helpers being generated, innermost last.
     pub runs: List(Run),
+    /// Safe mode: the views of the stretch being generated (`safe_views.gm`), in one.
+    pub views: ?^SafeViews = null,
     /// The translation of the body from LIR (`lirc.gm`), which LIR defer bodies need.
     pub lirc: ?^LirC = null,
 }

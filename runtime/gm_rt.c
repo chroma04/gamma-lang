@@ -6,6 +6,7 @@
 
 #include "rt_core.c"
 #include "rt_safe.c"
+#include "rt_safe_heap.c"
 #include "rt_float_table.c"
 #include "rt_format.c"
 #include "rt_sys.c"

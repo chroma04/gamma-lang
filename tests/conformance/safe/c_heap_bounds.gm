@@ -1,0 +1,46 @@
+//! mode: safe
+//! os: linux
+//! asan: skip AddressSanitizer reports the access itself, without the trap
+//! exit: 134
+// Memory that C allocates has the bounds it was asked for in Safe builds on Linux (§18.7),
+// also through a pointer into the middle, and after C has moved or resized it.
+libc :: foreign "c" {
+    strdup :: fn(s: [^]const u8) -> ?[^]u8
+    malloc :: fn(n: usize) -> ?[^]u8
+    calloc :: fn(count: usize, n: usize) -> ?[^]u8
+    realloc :: fn(p: ?[^]u8, n: usize) -> ?[^]u8
+    posix_memalign :: fn(out: ^?[^]u8, align: usize, n: usize) -> i32
+    memchr :: fn(p: [^]const u8, byte: i32, n: usize) -> ?[^]u8
+    free :: fn(p: ?[^]u8)
+}
+
+main :: fn() needs Out + Sys {
+    text := libc.strdup("hello, world".ptr)?;
+    comma := libc.memchr(text, ',', 12)?;
+    print("{} {} {}\n", comma[0] is ',', comma[7] is 0, comma[1 -% 6] is text[0]);
+    // Every size, and every last byte.
+    sum: u64 = 0;
+    for n in usize(1)..600 {
+        p := libc.malloc(n)?;
+        p[n - 1] = n.wrap(u8);
+        p = libc.realloc(p, 3 * n)?;
+        p[3 * n - 1] = p[n - 1];
+        p = libc.realloc(p, 2 * n)?;
+        sum += p[n - 1];
+        p[2 * n - 1] = 0;
+        libc.free(p);
+        z := libc.calloc(n, 3)?;
+        sum += z[3 * n - 1];
+        libc.free(z);
+        a: ?[^]u8 = null;
+        if libc.posix_memalign(&a, 256, n) is 0 {
+            a?[n - 1] = 1;
+            libc.free(a)
+        }
+    }
+    large := libc.malloc(1 << 28)?;
+    large[(1 << 28) - 1] = 5;
+    print("{} {}\n", sum, large[(1 << 28) - 1]);
+    libc.free(large);
+    print("{}\n", comma[8])
+}

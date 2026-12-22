@@ -11,6 +11,8 @@
   has its `//!` header, its tests, and its entries in `README.md` and this file, that
   native code includes only portable headers, and that every example has tests (CI now
   runs the tests of every example). `ffi` gets the tests it lacked.
+- `tools/test-asan.sh` tests `sqlite` and `yaml` in Safe builds with the C libraries built
+  with AddressSanitizer, which checks the C code too. CI runs it.
 - `sdl`: windows that show a framebuffer, keyboard and mouse input, and sound output,
   over SDL 2.
 - `examples/gloomreach`: a first-person shooter built on `sdl`.

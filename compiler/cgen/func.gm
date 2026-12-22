@@ -270,7 +270,7 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
         t := def.locals[p].ty;
         if fg.borrowed[i] { continue }
         if fg.g.opts.safe and usize(p) < saddr.len and saddr[p] {
-            sp := SafePlace.Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", fg.local_lv(p), fg.safe_local_cap(p)));
+            sp := SafePlace.Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", fg.local_lv(p), fg.safe_local_cap(p)), whole(""));
             val_expr := if fg.g.ty.by_ref(t) => str.format("(*(const {} *)a{})", fg.g.ty.cty(t), i) else str.format("a{}", i);
             fg.safe_store(sp, t, val_expr, def.span);
             continue

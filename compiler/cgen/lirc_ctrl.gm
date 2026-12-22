@@ -183,7 +183,7 @@ lc_with_on :: fn(c: ^LirC, span: source.Span, l: u32, tl: u32, install: []const 
     fg.label(end);
     if x? = result {
         if fg.g.opts.safe and fg.safe_addr[x] {
-            sp := SafePlace.Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", fg.local_lv(x), fg.safe_local_cap(x)));
+            sp := SafePlace.Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", fg.local_lv(x), fg.safe_local_cap(x)), whole(""));
             fg.safe_store(sp, c.lc_local_ty(x), str.format("F.w{}", tl), span)
         } else {
             fg.linef("{} = F.w{};", fg.local_lv(x), tl)

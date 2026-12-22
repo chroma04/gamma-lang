@@ -18,7 +18,21 @@ lc_list :: fn(c: ^LirC, insts: []const lir.Inst) -> Unsup!() needs sema.Load {
 /// range is in.
 lc_range :: fn(c: ^LirC, insts: []const lir.Inst, a: usize, b: usize, hoist: ?^hash_map.HashMap(u32, string)) -> Unsup!() needs sema.Load {
     i := a;
+    until := a;
     while i < b {
+        if i >= until {
+            e := c.lc_views_end(insts, i, b);
+            if e > i {
+                outer := c.fg.views_begin();
+                r := c.lc_range(insts, i, e, hoist);
+                c.fg.views_end(outer);
+                try r;
+                i = e;
+                until = e + 1;
+                continue
+            }
+            until = i + 1
+        }
         c.lc_line(insts[i].span);
         // A large result goes straight to where the next instruction puts it.
         if i + 1 < insts.len {

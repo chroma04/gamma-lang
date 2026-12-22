@@ -90,7 +90,8 @@ creatures that hunt you, three levels, and every texture, sprite and sound made 
 `tools/test.sh [MODULE...]` (from `etc/`) runs each module's tests and checks every example
 in the doc comments. CI runs it, the examples' tests and the conventions check on every
 change to the repository, so a change to the compiler or the standard library that breaks a
-library here is caught in the same pull request. See [AGENTS.md](AGENTS.md) for conventions.
+library here is caught in the same pull request.
+`tools/test-asan.sh` tests `sqlite` and `yaml` with C libraries built with AddressSanitizer. See [AGENTS.md](AGENTS.md) for conventions.
 
 ## License
 

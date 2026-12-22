@@ -110,13 +110,16 @@ Compilers: Gamma (Clang 18.1 `-O3`), C (GCC 13.3 `-O3`), C++ (G++ 13.3 `-O3`), R
 | **Geomean (all 10)** | — | — | — | — | **0.96×** | **0.94×** | **1.04×** |
 
 ## Native Safe mode (`--mode=safe` vs `--mode=checked`, Clang `-O2`, median of 3)
-- `nbody` (5M) 1.00×, `mandelbrot` (3000) 1.07×, `fannkuchredux` (10) 1.03–1.27×, `fasta`
-  (2.5M) 1.04–1.26×, `spectralnorm` (1500–3000) 2.5–3.5×, `binarytrees` (15) 70× (was ~650×).
-- What helped `binarytrees`: table slots and retired memory in per-thread batches of 64,
-  shadow room inside small `malloc` blocks, and one list of blocks per arena chunk instead
-  of a record per allocation (145× to 67×). glibc's trim/top-pad settings: no gain; one
-  malloc arena: 5× slower.
+- `nbody` (5M) 0.98×, `mandelbrot` (3000) 1.05×, `fannkuchredux` (10) 1.0×, `fasta` (2.5M)
+  1.0–1.1×, `spectralnorm` (1500–3000) 1.7–1.9× (was 2.7×), `binarytrees` (15) 13–21× (was
+  ~60×, first 650×).
+- What helped `binarytrees`: lists of 512 table slots per thread handed over in O(1) under the
+  global lock (it was the main cost), pieces of arena chunks instead of a `malloc` block each,
+  shadow room inside small blocks. One malloc arena: 5× slower.
+- What helped `spectralnorm`: views (bounds kept in locals between polls). No gain: opening
+  views before loops, trap-only slow paths. `preserve_all` slow paths are wrong with AVX
+  callers; `preserve_most` is right (`GM_SAFE_COLD`).
 - The access checks must be `always_inline` (`GM_SAFE_ACCESS`): when they grew by one test,
   Clang stopped inlining them in functions with many accesses (`spectralnorm` 0.4 s to 1.0 s
   of CPU). Forcing only `check_r`/`check_w` is worse than nothing; force the load and store
-  helpers too. `cold`/`preserve_all` on the slow paths did not help.
+  helpers too.

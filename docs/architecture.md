@@ -395,7 +395,8 @@ way `std/fs` re-exports `core.File`.
 
 Core modules see the prelude's private declarations and may use a few host-facing intrinsics:
 `@heap_alloc`, `@heap_free` and `@heap_remap` (`realloc`, for the heap allocator's
-`remap`), and the system services behind the default handlers (`@sys_read`,
+`remap`), `@heap_part`, `@heap_part_end` and `@heap_parts_end` (which `std/arena` uses too: they
+tell a Safe build and the interpreter's checks which pieces of a block are objects of their own), and the system services behind the default handlers (`@sys_read`,
 `@clock_now`, `@clock_wall`, `@clock_sleep`, `@rand_fill`, the file system and network
 calls). Services that can fail return a count or a negative error code that the
 prelude turns into an `IoError`, so both back ends report errors identically. They may also
@@ -722,6 +723,7 @@ operating system, the architecture and whether `f16` exists.
 | `gen.gm` | `Gen`: the whole program, prototypes, constants, entry points (the backend program view lives in `sema/program.gm`) |
 | `types.gm`, `layout.gm` | C representations of types (typed structs, blobs, Safe shadow-bearing blobs, mirrors), type descriptors for `@write`; target and pointer-layout queries (layouts come from `sema/layout.gm`) |
 | `safe.gm` | native GIMSO InvisiCaps code generation for Safe builds (`--mode=safe`): capability tracking, checked loads/stores, FFI boundary marshalling and C callback wrappers |
+| `safe_views.gm` | in Safe builds, the bounds that repeated accesses through one pointer keep in local variables, and where they are forgotten |
 | `safe_scopes.gm` | in Safe builds, where the addressed locals of a function begin and end to live, and which loops must poll for reclamation |
 | `func.gm`, `fngen.gm` | functions: frames, scopes, the exit ladders; the state of generating one function |
 | `lirc.gm`, `lirc_ctrl.gm`, `lirc_split.gm` | function bodies, translated from their LIR; control flow and handlers; long lists of instructions in C blocks and helpers |
@@ -1419,7 +1421,7 @@ semantics are §18.7 of the specification.
   stack of capabilities. `cgen/safe_scopes.gm` finds the block of the LIR that each
   named local belongs to, and the local begins and ends there
   (`gm_safe_local_begin`/`end`), so a pointer kept from one iteration of a loop to
-  the next traps. Compiler temporaries last as long as the frame.
+  the next traps. Compiler temporaries end with the innermost loop's iteration, or the frame.
 - **Reclamation.** An access is a check followed by a use, and another thread may
   free the memory in between. So freed memory, its shadow and its table slot are
   reused only when every thread has since passed a point where it is in no access
@@ -1427,8 +1429,20 @@ semantics are §18.7 of the specification.
   points are `GM_SAFE_POLL()` at the head of functions and of loops that do more
   than compute, and system and foreign calls, for as long as they last. What such
   a call uses is pinned (`gm_cap.uses`). A local that another thread has used
-  waits for the other threads before its frame goes away. Threads take table slots
-  and retire memory in batches of 64, so the global lock is rarely taken.
+  waits for the other threads before its frame goes away. Table slots are kept in
+  linked lists of 512 per thread, which pass between threads and the global list as a
+  whole, so the global lock is rarely taken and never held for long.
+- **Views.** A function keeps what the check of a pointer found (`gm_safe_view`: the
+  capability and its bounds) in local variables for the pointers it uses repeatedly
+  (`cgen/safe_views.gm`). An access within the bounds of the view needs no look at the
+  record (`gm_safe_view_load_*`, `_store_*`); any other opens the view again in a slow
+  path (`GM_SAFE_COLD`). Views are only right between two points of reclamation, so
+  `GM_SAFE_FORGET` clears them at polls, calls, waits and the ends of locals, and the
+  compiler makes them only in stretches of code without those.
+- **Pieces of a block.** An arena's allocations are pieces of its chunks
+  (`gm_safe_heap_part`), each with a table slot of its own that is linked into the
+  chunk's (`gm_cap.parts`). They end one by one, all together when the arena is reset
+  (`gm_safe_heap_parts_end`), or with the block.
 - **Small objects.** A block of 8 to 64 bytes has room for its shadow in the same
   `malloc` block (`gm_safe_room`), so storing a pointer in it allocates nothing.
 - **Fibers.** Each fiber has its own stack of capabilities, switched with it
@@ -1448,8 +1462,14 @@ semantics are §18.7 of the specification.
 - **C.** `safe_c_call` checks that pointers are live and pins their objects for the
   call (`gm_safe_ffi_begin`/`sync`/`end`). An object whose address C may have seen
   is entered in an ordered tree (`gm_safe_expose`), where `gm_safe_from_c` finds the
-  object that a pointer from C points into. Any other address from C gets the one
-  capability of C's memory (`GM_SAFE_FOREIGN_CAP`), which has no bounds. After the
+  object that a pointer from C points into. With glibc, `rt_safe_heap.c` also defines
+  `malloc`, `free` and their relatives over libc's own (weakly, `GM_SAFE_C_HEAP`) and marks
+  the start and end of every block in a map with two bits for each 16 bytes of addresses.
+  The first pointer from C into such a block gives it a capability, and `free` or a
+  `realloc` of it ends that. The runtime itself and Gamma's heap call libc directly
+  (`GM_LIBC`). Any other address from C gets the one capability of C's memory
+  (`GM_SAFE_FOREIGN_CAP`), which has no bounds, and so do all with AddressSanitizer,
+  whose `malloc` must stay in place. After the
   call the pointers that C may have changed are compared with a copy made before it.
 - **Freestanding.** The capability table is static: the program's statics, whose
   number the compiler writes (`GM_SAFE_STATICS`), and `GM_SAFE_LOCALS` (256) more

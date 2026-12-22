@@ -83,7 +83,7 @@ lir_builtin :: fn(op: tir.Builtin) -> bool => match op {
     .Convert => .Trunc => .Narrow => .Round => .Floor => .Ceil => .Checked => .Sat => .Bits => .Cast => .Addr => .ToPtr => .PtrAdd => .PtrSub => .PtrDiff => true,
     .Tag => .FromTag => .Min => .Max => .Clamp => .Abs => .AbsDiff => .IsNan => .IsInf => .IsFinite => .SignBit => .Sqrt => .Fma => true,
     .Rotl => .Rotr => .Clz => .Ctz => .Popcount => .Bswap => .Bitreverse => .Pow(_) => .CstrLen => .Fence => .BlackBox => .Hash => .Fiber => true,
-    .Unreachable => .Cover(_) => .HeapAlloc => .HeapFree => .HeapRemap => .CopyElems => .Sys(_) => .AllocTag => .AllocCheck => true,
+    .Unreachable => .Cover(_) => .HeapAlloc => .HeapFree => .HeapRemap => .HeapPart => .HeapPartEnd => .HeapPartsEnd => .CopyElems => .Sys(_) => .AllocTag => .AllocCheck => true,
     .AtomicLoad => .AtomicStore => .AtomicSwap => .AtomicCas => .AtomicRmw(_) => .VolatileLoad => .VolatileStore => .Asm(_) => true,
     _ => false,
 }
@@ -239,6 +239,8 @@ pub LirC :: struct {
     folded: []?string,
     /// In Safe builds, where the locals of blocks begin and end.
     safe_scopes: ?SafeScopes = null,
+    /// Safe mode: where the pointer in each temporary comes from (`lc_origin`).
+    origins: []string,
 }
 
 /// A call of a `with`'s body that runs a clone specialized for the `with`'s handler.
@@ -289,7 +291,7 @@ lir_body :: fn(fg: ^FnGen, func: ^const lir.Func) -> Unsup!() needs sema.Load {
     labels := list(string);
     for _ in 0..func.labels { labels.push(str.format("gm_lb{}", fg.fresh())) }
     folded := fold_const_args(fg, func);
-    c := LirC(fg: fg, f: func, folded: folded, temps: temps, labels: labels.items, lazy: make_fill(func.temps.len, ?Lazy(null)), str_bytes: make_fill(T: ?[]const u8, func.temps.len, null), uses: temp_uses(func), run_gen: make_fill(func.temps.len, u32(0)), run_last: make_fill(func.temps.len, usize(0)), blob: make_fill(func.temps.len, u8(0)), pending: list(u32), nested_fns: has_nested(fg.g, fg.fid), open: list(OpenBlock), installing: list(Installing));
+    c := LirC(fg: fg, f: func, origins: make_fill(func.temps.len, ""), folded: folded, temps: temps, labels: labels.items, lazy: make_fill(func.temps.len, ?Lazy(null)), str_bytes: make_fill(T: ?[]const u8, func.temps.len, null), uses: temp_uses(func), run_gen: make_fill(func.temps.len, u32(0)), run_last: make_fill(func.temps.len, usize(0)), blob: make_fill(func.temps.len, u8(0)), pending: list(u32), nested_fns: has_nested(fg.g, fg.fid), open: list(OpenBlock), installing: list(Installing));
     if fg.g.opts.safe { c.safe_scopes = safe_scopes(fg, func) }
     fg.lirc = &c;
     // The function's body is a block: its defers run when it returns.
@@ -526,6 +528,11 @@ lc_builtin :: fn(c: ^LirC, span: source.Span, t: Ty, op: tir.Builtin, args: []co
             p := fg.tmp(fg.g.ty.s.tys.intern(.Rawptr), str.format("{}({}, {}, {}, {})", remap_fn, vals[0], vals[1], vals[2], vals[3]));
             fg.tmp(t, p)
         }
+        .HeapPart => fg.tmp(t, if fg.g.opts.safe => str.format("gm_safe_heap_part({}, {}, {})", vals[0], vals[1], loc) else vals[0]),
+        .HeapPartEnd => .HeapPartsEnd => {
+            if fg.g.opts.safe { fg.linef("gm_safe_heap_part{}_end({}, {});", if op is .HeapPartsEnd => "s" else "", vals[0], loc) }
+            fg.unit()
+        }
         .CopyElems => {
             .Slice(_, elem) = fg.g.ty.kind(tys[0]) else return fg.unit();
             if fg.g.opts.safe {
@@ -627,6 +634,7 @@ lc_inst :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
     }
     c.lc_safe_begin(i);
     r := c.lc_op(i);
+    if c.fg.g.opts.safe { c.lc_set_origin(i) }
     c.lc_safe_end(i);
     // A value read in place that nothing reads later is never loaded.
     for k in keep {
@@ -659,6 +667,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                     sp := try c.lc_safe_place(&p, span);
                     c.temps[d] = fg.safe_load(sp, t, span)
                 }
+                c.origins[d] = c.lc_place_key(&p);
                 return
             }
             lv := c.lc_whole_local(&p);
@@ -715,7 +724,8 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
         .AddrOf(d, p) => {
             if fg.g.opts.safe {
                 sp := try c.lc_safe_place(&p, span);
-                .Mem(sptr) = sp else return !unsupported(span, "taking the address of an unaddressed place in Safe mode");
+                .Mem(sptr, key) = sp else return !unsupported(span, "taking the address of an unaddressed place in Safe mode");
+                c.origins[d] = str.format("@{}", key.name);
                 c.lc_set(d, sptr);
                 return
             }
@@ -979,7 +989,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                 sp := try c.lc_safe_place(&p, span);
                 sp_tag: SafePlace = if off is 0 => sp else match sp {
                     .Val(b, cap, clen, cur) => .Val(b: b, c: cap, c_len: clen, off: if cur is "0" => str.format("{}", off) else str.format("({} + {})", cur, off)),
-                    .Mem(sptr) => .Mem(str.format("gm_safe_ptr_add({}, {})", sptr, off)),
+                    .Mem(sptr, key) => .Mem(str.format("gm_safe_ptr_add({}, {})", sptr, off), key),
                 };
                 v := fg.safe_load(sp_tag, tag, span);
                 c.lc_set(d, str.format("(uint8_t)({} == {})", v, fg.int_lit(tag, variants[variant].tag)));
@@ -1240,7 +1250,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             fg.label(c.labels[l]);
             if x? = result {
                 if fg.g.opts.safe and fg.safe_addr[x] {
-                    sp := SafePlace.Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", fg.local_lv(x), fg.safe_local_cap(x)));
+                    sp := SafePlace.Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", fg.local_lv(x), fg.safe_local_cap(x)), whole(""));
                     v := fg.safe_load(sp, c.lc_local_ty(x), span);
                     fg.linef("F.w{} = {};", tl, v)
                 } else {
@@ -1250,7 +1260,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             fg.label(end);
             if x? = result {
                 if fg.g.opts.safe and fg.safe_addr[x] {
-                    sp := SafePlace.Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", fg.local_lv(x), fg.safe_local_cap(x)));
+                    sp := SafePlace.Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", fg.local_lv(x), fg.safe_local_cap(x)), whole(""));
                     fg.safe_store(sp, c.lc_local_ty(x), str.format("F.w{}", tl), span)
                 } else {
                     fg.linef("{} = F.w{};", fg.local_lv(x), tl)
