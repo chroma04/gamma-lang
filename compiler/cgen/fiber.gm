@@ -74,9 +74,6 @@ ctl_perform :: fn(fg: ^FnGen, n: string, op: u32, vals: []const string, tys: []c
 /// argument `a` of type `aty` and the stack `s` of type `sty`.
 fiber_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, sig: ^const types.FnTy, f: string, aty: Ty, a: string, sty: Ty, s: string) -> string needs sema.Load {
     hidden := not fg.g.within_sys(&sig.effects);
-    sa := fg.addr_of(sty, s);
-    p := slice_ptr(sa);
-    l := fg.slice_len(sa);
     ac := fg.g.ty.cty(aty);
     size := fg.g.ty.size(aty);
     k := fg.fresh();
@@ -87,7 +84,7 @@ fiber_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, sig: ^const types.FnTy,
         arg := fg.tmp(aty, arg0);
         vals := [1]string(arg);
         tys := [1]Ty(aty);
-        _ = fg.call_indirect("fb->fn", "NULL", "fb->cx", vals[..], tys[..], never_t, hidden, false);
+        _ = try fg.call_indirect("fb->fn", "NULL", "fb->cx", vals[..], tys[..], never_t, hidden, false, span);
         fg.out.extend("}\n")
     };
     text := detached(fg, str.format("static void {}(gm_fiber *fb)", start), "fb->cx", emit) or "";
@@ -95,8 +92,19 @@ fiber_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, sig: ^const types.FnTy,
     fg.g.bodies.extend(text);
     loc := fg.g.src_loc(span);
     fb := str.format("nf{}", fg.fresh());
-    fg.linef("gm_fiber *{} = gm_fiber_new(inst->fw, (uint8_t *){}, {}, {}, {}, {});", fb, p, l, start, size, loc);
-    fg.linef("{}->fn = (void *){}; {}->cx = inst->fw->body_cx;", fb, f, fb);
+    if fg.g.opts.safe {
+        sp := fg.safe_slice_ptr(sty, s);
+        sl := fg.safe_slice_len(sty, s);
+        arg_sz := if size is 0 => "0" else str.format("sizeof({})", ac);
+        fg.linef("gm_fiber *{} = gm_fiber_new(inst->fw, {}, {}, {}, {}, {});", fb, sp, sl, start, arg_sz, loc);
+        fg.linef("{}->fn = {}; {}->cx = inst->fw->body_cx;", fb, f, fb)
+    } else {
+        sa := fg.addr_of(sty, s);
+        p := slice_ptr(sa);
+        l := fg.slice_len(sa);
+        fg.linef("gm_fiber *{} = gm_fiber_new(inst->fw, (uint8_t *){}, {}, {}, {}, {});", fb, p, l, start, size, loc);
+        fg.linef("{}->fn = (void *){}; {}->cx = inst->fw->body_cx;", fb, f, fb)
+    }
     if size > 0 {
         fg.linef("GM_ST({}, {}->arg, {});", ac, fb, a)
     }

@@ -1,0 +1,18 @@
+//! mode: safe
+//! exit: 134
+// Formatting a slice whose backing allocation has been freed traps in Safe builds
+// instead of reading dangling memory (§18.7).
+release :: fn(b: []u8) needs Alloc { free(b) }
+
+main :: fn() needs Out + Alloc {
+    buf := make(u8, 5);
+    buf[0] = 'h';
+    buf[1] = 'e';
+    buf[2] = 'l';
+    buf[3] = 'l';
+    buf[4] = 'o';
+    s := string(buf);
+    print("alive {}\n", s);
+    release(buf);
+    print("{}\n", s)
+}

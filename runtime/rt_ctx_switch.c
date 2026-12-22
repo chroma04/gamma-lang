@@ -37,47 +37,7 @@ GM_API bool gm_errdefer_runs(gm_frame *fr) {
 
 static void gm_fiber_entry(gm_fiber *fb);
 
-#if defined(__FILC__)
-/* Fil-C compiles no assembly that switches stacks; it provides ucontext instead, and
- * runs each context on a stack it allocates itself (the stack given to makecontext only
- * tells its size). A saved context is then a gm_filc_ctx: a ucontext and the fiber it
- * starts. Fil-C saves only into the context that is running (or a new one), so each
- * execution keeps one context object, `gm_filc_running` while it runs. */
-#include <ucontext.h>
-typedef struct { ucontext_t uc; gm_fiber *fb; } gm_filc_ctx;
-static GM_TLS gm_fiber *gm_filc_starting;
-/* The context running now; NULL on the thread's own stack before its first switch. */
-static GM_TLS gm_filc_ctx *gm_filc_running;
-
-static void gm_filc_entry(void) { gm_fiber_entry(gm_filc_starting); }
-
-static void *gm_rt_switch(void **save, void *to, void *arg) {
-    gm_filc_ctx *me = gm_filc_running;
-    if (me == NULL) {
-        me = (gm_filc_ctx *)calloc(1, sizeof *me);
-        if (me == NULL) gm_trap("out of memory switching fibers", NULL, 0, 0);
-    }
-    *save = me;
-    gm_filc_ctx *t = (gm_filc_ctx *)to;
-    gm_filc_starting = t->fb;
-    gm_filc_running = t;
-    swapcontext(&me->uc, &t->uc);
-    gm_filc_running = me;
-    return arg;
-}
-
-static void *gm_ctx_init(uintptr_t top, size_t len, gm_fiber *fb) {
-    (void)top;
-    gm_filc_ctx *c = (gm_filc_ctx *)calloc(1, sizeof *c);
-    if (c == NULL || getcontext(&c->uc) != 0) gm_trap("out of memory creating a fiber", NULL, 0, 0);
-    c->fb = fb;
-    c->uc.uc_stack.ss_sp = c;
-    c->uc.uc_stack.ss_size = len;
-    c->uc.uc_link = NULL;
-    makecontext(&c->uc, gm_filc_entry, 0);
-    return c;
-}
-#elif defined(GM_WASI)
+#if defined(GM_WASI)
 /* WebAssembly cannot switch stacks: its call stack is out of the program's reach. The
  * compiler therefore runs Binaryen's Asyncify transformation over a WASI module that
  * switches (one that calls the asyncify.* imports below), which makes every function that

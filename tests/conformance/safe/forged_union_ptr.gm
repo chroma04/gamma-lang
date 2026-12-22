@@ -1,0 +1,16 @@
+//! mode: safe
+//! exit: 134
+// Overwriting a pointer field of an untagged union with an integer clears its
+// capability, so reading and dereferencing the pointer traps in Safe builds (§18.7).
+Word :: union {
+    i: usize,
+    p: ^u64,
+}
+
+main :: fn() needs Out {
+    x: u64 = 55;
+    w := Word(p: &x);
+    print("valid {}\n", w.p^);
+    w.i = (&x).addr();
+    print("forged {}\n", w.p^)
+}

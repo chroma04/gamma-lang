@@ -193,7 +193,7 @@ The compile-time evaluator ([chapter 11](11-compile-time.md)) always performs ev
 
 ## Safe builds
 
-A Safe build (§18.7) performs every check of a Checked build and also checks every memory access. Each pointer carries, invisibly, the allocation it came from. An access traps unless it lies inside that allocation, the allocation is still live, and the access is permitted. That turns most of the undefined-behavior list into traps: use after free, a dangling pointer to a dead local or a finished fiber's stack, a many-pointer access out of bounds, a double free, a write to read-only memory, and access through a pointer made from an integer with `to_ptr`. A data race still gives unspecified values, but it cannot corrupt memory.
+A Safe build (§18.7) performs every check of a Checked build and also checks every memory access. Each pointer carries, invisibly, the allocation it came from. An access traps unless it lies inside that allocation, the allocation is still live, and the access is permitted. That turns most of the undefined-behavior list into traps: use after free, a dangling pointer to a local whose block has ended or to a finished fiber's stack, a many-pointer access out of bounds, a double free, a write to read-only memory, and access through a pointer made from an integer with `to_ptr`. A data race still gives unspecified values, but it cannot corrupt memory.
 
 ```gamma fragment
 main :: fn() needs Out + Alloc {
@@ -207,20 +207,24 @@ release :: fn(q: ^i32) needs Alloc { destroy(q) }
 
 (With `destroy(p)` written in `main` itself, the compiler sees the use after free and rejects the program, §15.6; a free inside another function is out of its sight.)
 
-Built with `gamma build --mode=safe` (or run with `gamma run --mode=safe`), the program ends with Fil-C's own report (`filc safety error: …`) and exit status 134, the same as a Gamma trap. Source locations are not reported.
+Built with `gamma build --mode=safe` (or run with `gamma run --mode=safe`), the program ends with a descriptive memory-safety trap (`trap: safe memory error: …`), the Gamma source location (`file:line:col`), and exit status 134, the same as any Gamma trap.
 
-The tool builds Safe through the C back end with [Fil-C](https://fil-c.org), a memory-safe implementation of C. That sets the requirements:
+Safe builds need no special toolchain, only GCC or Clang:
 
-- Linux on x86_64 or aarch64. The compiler looks for `filcc` on `PATH`, then in `/opt/fil/bin/filcc`; `CC` overrides. If the compiler it finds is not Fil-C, the build fails and says so. To install it, download a release from <https://github.com/pizlonator/fil-c/releases> (the `optfil` x86_64 tarball), extract it and run `sudo ./setup.sh`, which installs to `/opt/fil`.
-- Every C library you link must itself be built with Fil-C (it ships its own libc). `@asm` with pointer operands is rejected.
-- The interpreter, which has its own memory checks, treats Safe as Checked, so `gamma run --backend=interp --mode=safe` does not use Fil-C. `--target` cannot be combined with `--mode=safe`.
+- They work on every target, with fibers and threads, including freestanding objects and WASI.
+- C libraries link directly, and callbacks work in both directions, also on threads that C started. `@asm` with pointer operands is rejected.
+- The interpreter, which has its own memory checks, treats Safe as Checked.
 - `@target.mode is .Safe` lets code adapt at compile time.
 
 **Granularity.** Safe builds protect allocations, not pieces of them. An allocator that carves objects out of one big block protects only the block, so an overrun into the next object is not caught. `std/arena` therefore gives every allocation its own block in Safe builds, and your own allocator can do the same with `when @target.mode is .Safe { … }` ([chapter 9](09-memory.md)).
 
-**Stacks.** Fibers run on stacks Fil-C allocates, and overflowing a thread or fiber stack traps. Fil-C's frames are bigger, so deep recursion that fits in Checked may overflow in Safe.
+**C code.** Safe builds check Gamma's accesses, not C's. A pointer given to C must be live, and its object is kept until the call returns, but what C does with it is C's affair. Memory that C allocates has no bounds and no lifetime that Gamma can know: a pointer from C into C's own memory is used as it is, and a pointer from C into an object you gave it gets that object's bounds back. Three details follow from this. When C fills an array of pointers in your memory, the first 4 KiB of the array are looked at after the call, or all of it if it held pointers before. A pointer that C stores deeper, behind another pointer, counts as C's own memory. And an object that you freed, but whose address C kept and hands back later, is C's memory too.
 
-**Costs.** Programs typically run 2 to 5 times slower than Checked builds, and code that allocates and frees many small objects 15 times or more; they also use more memory (the allocator is garbage collected) and compile more slowly. Safe is a tool for testing and for running untrusted inputs through code where memory safety matters more than speed, not a default.
+**Temporaries.** A local dies with its block, but the unnamed temporary behind `&f()` or a slice of an array value lives until the function returns, so a pointer to it that outlives its statement is not caught before then.
+
+**Stacks.** A fiber runs on memory that the runtime allocates, not on the buffer given to `with … on` or `@fiber` (freestanding targets use the buffer), and overflowing a thread or fiber stack traps. A local whose address is taken carries a record of its lifetime, so deep recursion uses more stack than in Checked builds.
+
+**Costs.** Every access through a pointer is checked, and every object that holds pointers has a second word for each of them. Programs that compute over arrays run at about the speed of a Checked build (`nbody`, `fasta`, `fannkuch-redux` and `mandelbrot` of `bench/game` take 1.0 to 1.3 times as long); tight loops that read through several pointers cost more (`spectral-norm`: 2.5 to 3.5 times); and programs that mostly allocate and follow pointers cost the most (`binary-trees`, whose Checked build only advances a pointer in an arena: 70 times). Freed memory is reused once every thread has passed a point where it cannot still be using it, so a program with threads needs somewhat more memory. Freestanding objects have room for 256 locals whose address is taken at a time, and compile with `-DGM_SAFE_LOCALS=n` for more. Safe is a tool for testing and for running untrusted inputs through code where memory safety matters more than peak speed, not a default.
 
 ## How Gamma avoids the C footguns
 
@@ -252,7 +256,7 @@ The tool builds Safe through the C back end with [Fil-C](https://fil-c.org), a m
 - Overflow is never undefined. Choose among `+`, `+%`, `+|` and `+?`.
 - Traps end the process; they are not exceptions and skip `defer`.
 - Undefined behavior is a closed list of memory and concurrency errors.
-- Debug builds add poisoning, allocation tags and leak checks; Checked mode does not track lifetimes; Safe builds (with Fil-C) trap on every memory error, at a large cost in speed.
+- Debug builds add poisoning, allocation tags and leak checks; Checked mode does not track lifetimes; Safe builds trap on memory errors in Gamma code.
 
 Next, [chapter 14](14-interop.md) covers calling and being called from C.
 

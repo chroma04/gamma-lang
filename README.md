@@ -44,8 +44,8 @@ test "counts lines" {                      // tests run against an in-memory fil
   `where` bounds, and direct C interop (`foreign "c"` / `#export`).
 - **Graduated safety without a borrow checker.** Overflow and bounds checks in Debug and
   Checked builds, compile-time dead-value analysis catching dangling pointers and slices,
-  and `--mode=safe` powered by [Fil-C](https://fil-c.org) for full runtime memory safety
-  on Linux.
+  and `--mode=safe`, which checks every memory access of Gamma code at run time, on every
+  target, fibers included, with any standard C compiler.
 - **Self-hosting, batteries-included toolchain.** One binary (`gamma`) provides the native
   compiler, an instant interpreter and REPL (`--backend=interp`, `gamma repl`), formatter,
   linter, auto-fixer, test runner with coverage, benchmark runner, doc generator, package

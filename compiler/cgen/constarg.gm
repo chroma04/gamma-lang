@@ -3,10 +3,8 @@
 // A large argument (`CTypes.by_ref`) crosses a call as an address. When it is built from
 // literals only, such as the `SourceLocation` that `@caller_location()` fills in, the
 // caller would otherwise build it in a temporary at every call and pass that temporary's
-// address: under Fil-C a local whose address escapes is allocated on the
-// garbage-collected heap, once per call. Such an argument lives in static storage
-// instead, initialized at startup like a top-level constant, and every call passes its
-// address. The callee never writes it: it copies a large parameter before anything else
+// address. Such an argument lives in static storage instead, initialized at startup like
+// a top-level constant, and every call passes its address. The callee never writes it: it
 // runs, or reads in place one it never writes.
 
 /// A pointer stored at `offset` within a constant argument: the address of the static

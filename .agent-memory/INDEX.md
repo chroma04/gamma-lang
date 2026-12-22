@@ -25,7 +25,7 @@ holds history).
   / 0.95× Rust** geomean across the 8 self-contained benchmarks (0.96× / 0.94× / 1.04×
   across all 10; see `perf.md` and `bench/game/README.md`).
 - **Tests & CI:** `tools/test.sh` builds `gamma` + `tests/harness/` and runs all suites.
-  CI (`ci.yml`) tests Linux/macOS/Windows (x64 & arm64), Safe (Fil-C), aarch64, s390x,
+  CI (`ci.yml`) tests Linux/macOS/Windows (x64 & arm64), Safe (native gcc+clang), aarch64, s390x,
   WASI, 32-bit freestanding (`bare32`: Cortex-M4 + rv32 under qemu-system), UBSan, difftest,
   fuzz smoke, benchmarks, and editors; `release.yml` also gates
   publishing on an ASan job (gcc + Clang `asan` lane, runtime tests, sanitized self-build).

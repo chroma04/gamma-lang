@@ -1,0 +1,17 @@
+//! mode: safe
+//! exit: 134
+// Searching a slice whose length times the size of its elements does not fit in a `usize`
+// traps in Safe builds: the size that is checked does not wrap around (§18.7).
+W :: union { s: []const u64, w: [2]usize }
+
+main :: fn() needs Out + Alloc {
+    b := make(u64, 2);
+    defer free(b);
+    b[0] = 1;
+    b[1] = 2;
+    u := W(s: b);
+    u.w[1] = 2;
+    print("valid {}\n", u.s);
+    u.w[1] = (1 << 61) + 2;
+    print("{}\n", u64(3) in u.s)
+}

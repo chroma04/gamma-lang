@@ -18,9 +18,11 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 ## Prioritized backlog
 
 ### Tooling & platforms
-- **Safe mode on Windows/macOS:** Peregrine Fil-C (Cosmopolitan APEs) passed 845/891
-  conformance tests previously but lacked `ucontext` (fibers). Re-evaluate when upstream
-  Fil-C adds fiber/ucontext support.
+- **Safe mode, smaller costs left (on demand):** `binarytrees` is ~70× Checked (was ~650×):
+  no single hot spot is left, about 2,300 instructions per node spread over the arena's
+  `Block` record, `malloc`/`free` and the shadows. Proving checks redundant within a block
+  (same capability, no poll between) is the next lever and would also help `spectralnorm`
+  (2.5–3.5×). Compiler temporaries still live as long as the frame (`cgen/safe_scopes.gm`).
 - **32-bit follow-ups (only on demand):** hosted 32-bit Arm/RISC-V Linux is untested (needs
   libgcc-less `__divti3` too; runtime defines it weak for any clang 32-bit target); 64-bit
   atomics on Cortex-M need `__atomic_*_8` from the firmware's toolchain; fibers have no Arm/rv32

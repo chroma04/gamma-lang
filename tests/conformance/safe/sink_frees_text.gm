@@ -1,0 +1,22 @@
+//! mode: safe
+//! exit: 134
+// The text that a handler of `Out` is given is the program's own, with its capability: a
+// handler that frees it cannot read it any more (§18.7).
+release :: fn(b: []u8) needs Alloc { free(b) }
+
+main :: fn() needs Out + Err + Alloc {
+    buf := make(u8, 5);
+    buf.fill('x');
+    s := string(buf);
+    with (handler Out {
+        write(text) => {
+            if text.len is 5 {
+                release(buf);
+                _ = text[0].wrap(u32) + 1;
+                Err.write("not reached\n")
+            }
+        }
+    }) {
+        print("{}\n", s)
+    }
+}

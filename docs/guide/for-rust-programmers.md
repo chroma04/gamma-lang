@@ -647,7 +647,7 @@ Everything below is by comparison with what a Rust program gets for free from th
 | integer overflow | panic or wrap | defined; never undefined |
 | uninitialized read | impossible in safe code | allowed for plain data; unspecified value |
 
-The full list of operations with undefined behavior is short and closed (§18.4). **Safe builds** (`--mode=safe`, optional, built with the Fil-C memory-safe C compiler on supported platforms) check every memory access and trap on most of the memory errors above, at a cost of two to five times in speed, so they are a testing tool and a way to run untrusted input, not a default. [Chapter 13](13-safety.md) has the details, and [chapter 9](09-memory.md) covers allocators.
+The full list of operations with undefined behavior is short and closed (§18.4). **Safe builds** (`--mode=safe`, implemented natively with invisible capabilities) check every memory access and trap on most of the memory errors above, so they are a testing tool and a way to run untrusted input with any standard C compiler, not a default. [Chapter 13](13-safety.md) has the details, and [chapter 9](09-memory.md) covers allocators.
 
 If this is a deal-breaker for the program you are writing, that is a reasonable conclusion: Rust's guarantee here is real and Gamma's checks are not a substitute. The case for Gamma's side of the trade is that the language has no lifetimes to annotate, no `Rc<RefCell<T>>` for graphs and doubly linked lists, no `Pin` for self-referential state, and a plain C memory model that existing C tooling (and existing C programmers) already understand.
 

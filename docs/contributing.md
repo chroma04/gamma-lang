@@ -182,7 +182,7 @@ what it checks, what it needs and when it skips itself.
 | `GAMMA_TEST_COMPILER` | the `gamma` executable under test; `tools/test.sh` sets it to the one it builds, and respects a value you set |
 | `GAMMA_TEST_HARNESS` | a prebuilt harness executable, instead of building one (for example one cross-built for Windows) |
 | `GAMMA_TEST_C` | `0` skips the lanes that need a C compiler; `1` makes a missing C compiler a failure (CI sets it) |
-| `GAMMA_TEST_SAFE` | `1` adds the Safe lane (Fil-C) to the conformance tests; `0` turns the Safe tests off |
+| `GAMMA_TEST_SAFE` | `1` adds the Safe lane to the conformance tests; `0` turns the Safe tests off |
 | `GAMMA_TEST_LANE` | `safe`, `s390x`, `aarch64`, `wasi`, `ubsan` or `asan`: the lane of the `lanes` suite (below) |
 | `GAMMA_TEST_TIMEOUT` | seconds a program may run (default 600); the program and everything it started are killed, and one that takes more than half of it is reported with a warning |
 | `GAMMA_TEST_TMPDIR` | where tests keep their files (default `target/test-tmp`) |
@@ -302,7 +302,7 @@ does nothing:
 
 | `GAMMA_TEST_LANE` | What it does | Needs |
 | --- | --- | --- |
-| `safe` | builds each test as a Safe build and runs it (standard error is not compared) | [Fil-C](https://fil-c.org) |
+| `safe` | builds each test as a Safe build and runs it (standard error is not compared) | any C compiler (`CC`) |
 | `s390x` | cross-compiles for big-endian s390x, runs under qemu-user | `s390x-linux-gnu-gcc`, `qemu-s390x` |
 | `aarch64` | cross-compiles for AArch64 Linux, runs under qemu-user | `aarch64-linux-gnu-gcc`, `qemu-aarch64` |
 | `wasi` | builds for `wasm32-wasi`, runs under Wasmtime | clang with the WASI C library, `wasmtime` |
@@ -313,9 +313,9 @@ does nothing:
 GAMMA_TEST_LANE=aarch64 tools/test.sh lanes/
 ```
 
-To install Fil-C, download a release from <https://github.com/pizlonator/fil-c/releases>
-(the `optfil` x86_64 tarball), extract it and run `sudo ./setup.sh`, which installs to
-`/opt/fil`; the build looks for `filcc` on `PATH`, then in `/opt/fil/bin`.
+CI also runs the tests of the `etc` libraries as Safe builds, which covers C libraries that
+keep pointers and call back: `GAMMA_TEST_FLAGS=--mode=safe tools/test.sh` in `etc/`.
+
 `GAMMA_TEST_SAFE=1 tools/test.sh conformance/` also adds the Safe lane to the conformance
 suite itself: every `run` and `test` test in the default or Checked mode also runs as a Safe
 build and must match. Mark a test that differs by design (for example one that depends on a

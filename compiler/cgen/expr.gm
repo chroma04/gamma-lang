@@ -114,8 +114,7 @@ blob :: fn(fg: ^FnGen, t: Ty) -> string needs sema.Load {
 /// piece the caller is about to store) are zero. In a Debug build, a small value with
 /// several gaps is cleared whole with `memset`: one statement instead of a store per gap,
 /// for the C compiler to get through faster. Otherwise only the gaps are cleared, which
-/// writes less (an optimized build runs a few percent faster that way) and, under Fil-C,
-/// avoids `memset`, a call into its runtime.
+/// writes less (an optimized build runs a few percent faster that way).
 blob_over :: fn(fg: ^FnGen, t: Ty, parts: []const BlobPart) -> string needs sema.Load {
     n := fg.blob_var(t);
     fg.clear_outside(t, n, parts);
@@ -136,6 +135,10 @@ blob_var :: fn(fg: ^FnGen, t: Ty) -> string needs Alloc {
 /// does for its temporary; `dest` is cleared whole where that is cheaper, so the parts
 /// are stored after this.
 clear_outside :: fn(fg: ^FnGen, t: Ty, dest: string, parts: []const BlobPart) needs sema.Load {
+    if fg.g.ty.safe_sb(t) {
+        fg.linef("memset(&{}, 0, sizeof {});", dest, dest);
+        return
+    }
     size := fg.g.ty.size(t).to(usize);
     covered := list(bool);
     for _ in 0..size { covered.push(false) }
@@ -180,7 +183,7 @@ clear_outside :: fn(fg: ^FnGen, t: Ty, dest: string, parts: []const BlobPart) ne
         stores.push((at: i, len: k));
         i += k
     }
-    if fg.g.opts.debug and stores.len > 1 and size <= MAX_MEMSET_CLEAR and not fg.g.ty.lay.target.filc {
+    if fg.g.opts.debug and stores.len > 1 and size <= MAX_MEMSET_CLEAR {
         fg.linef("memset(&{}, 0, sizeof {});", dest, dest);
         return
     }
@@ -210,13 +213,17 @@ make_some :: fn(fg: ^FnGen, t: Ty, payload: string) -> string needs sema.Load {
     off := fg.g.ty.offsets(t)[1];
     parts := [2]BlobPart(BlobPart(off: 0, len: fg.g.ty.size(inner)), BlobPart(off: off, len: 1));
     b := fg.blob_over(t, parts[..]);
-    fg.store(inner, str.format("((uint8_t *)&{})", b), payload);
+    if fg.g.opts.safe {
+        fg.safe_store_field(b, t, "0", inner, payload)
+    } else {
+        fg.store(inner, str.format("((uint8_t *)&{})", b), payload)
+    }
     fg.linef("((uint8_t *)&{})[{}] = 1;", b, off);
     b
 }
 
 make_none :: fn(fg: ^FnGen, t: Ty) -> string needs sema.Load {
-    if fg.g.ty.repr(t) is .Ptr { return "((void *)0)" }
+    if fg.g.ty.repr(t) is .Ptr { return if fg.g.opts.safe => "GM_SPTR_NULL" else "((void *)0)" }
     fg.blob(t)
 }
 
@@ -231,7 +238,11 @@ make_res :: fn(fg: ^FnGen, t: Ty, is_err: bool, payload_ty: Ty, payload: string)
     parts := [2]BlobPart(BlobPart(off: offs[0], len: 1), BlobPart(off: offs[1], len: fg.g.ty.size(payload_ty)));
     b := fg.blob_over(t, parts[..]);
     fg.linef("((uint8_t *)&{})[{}] = {};", b, offs[0], if is_err => 1 else 0);
-    fg.store(payload_ty, str.format("((uint8_t *)&{} + {})", b, offs[1]), payload);
+    if fg.g.opts.safe {
+        fg.safe_store_field(b, t, str.format("{}", offs[1]), payload_ty, payload)
+    } else {
+        fg.store(payload_ty, str.format("((uint8_t *)&{} + {})", b, offs[1]), payload)
+    }
     b
 }
 
@@ -248,9 +259,16 @@ make_variant :: fn(fg: ^FnGen, t: Ty, v: usize, payload: ?string) -> string need
     }
     b := fg.blob_over(t, parts.items);
     tag_val := fg.int_lit(tag, variant.tag);
-    fg.store(tag, str.format("((uint8_t *)&{} + {})", b, offs[0]), tag_val);
-    if p? = payload {
-        if pt? = variant.payload { fg.store(pt, str.format("((uint8_t *)&{} + {})", b, offs[1]), p) }
+    if fg.g.opts.safe {
+        fg.safe_store_field(b, t, str.format("{}", offs[0]), tag, tag_val);
+        if p? = payload {
+            if pt? = variant.payload { fg.safe_store_field(b, t, str.format("{}", offs[1]), pt, p) }
+        }
+    } else {
+        fg.store(tag, str.format("((uint8_t *)&{} + {})", b, offs[0]), tag_val);
+        if p? = payload {
+            if pt? = variant.payload { fg.store(pt, str.format("((uint8_t *)&{} + {})", b, offs[1]), p) }
+        }
     }
     b
 }
@@ -270,7 +288,9 @@ spread_value :: fn(fg: ^FnGen, e: Ty, f: Ty, v: string) -> string needs sema.Loa
         fg.linef("case {}: {{", fg.int_lit(tag, var.tag));
         fg.indent += 1;
         payload: ?string = null;
-        if pt? = var.payload { payload = fg.load(pt, str.format("({} + {})", a, offs[1])) }
+        if pt? = var.payload {
+            payload = if fg.g.opts.safe => fg.safe_load_field(v, e, str.format("{}", offs[1]), pt) else fg.load(pt, str.format("({} + {})", a, offs[1]))
+        }
         b := fg.make_variant(f, usize(fg.g.ty.s.spread_variant(e, f, i)), payload);
         fg.linef("{} = {};", res, b);
         fg.line("break;");
@@ -302,13 +322,14 @@ int_lit :: fn(fg: ^FnGen, t: Ty, v: bigint.Int) -> string needs sema.Load => mat
     .Bool => if v.is_zero() => "0" else "1",
     .Ptr => {
         (lo, _) := split_u128(v);
-        str.format("((void *)(uintptr_t){}ULL)", lo.to(u64))
+        if fg.g.opts.safe => str.format("gm_safe_int_to_ptr({}ULL)", lo.to(u64)) else str.format("((void *)(uintptr_t){}ULL)", lo.to(u64))
     }
     _ => "0",
 }
 
 /// A slice value `{ptr, len}` of type `t`.
 make_slice :: fn(fg: ^FnGen, t: Ty, ptr: string, len: string) -> string needs sema.Load {
+    if fg.g.opts.safe { return fg.safe_make_slice(t, ptr, len) }
     b := fg.tmp_uninit(t);
     p := fg.ptr_bytes();
     fg.linef("GM_ST(void *, (uint8_t *)&{}, (void *)({}));", b, ptr);
@@ -361,7 +382,9 @@ write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const
         ff := fg.fn_format_stub(fs);
         for i in 0..pieces.len {
             if pieces[i].len > 0 {
-                fg.unwind_call(str.format("{}({}.code, {}.env, {}, {}, {})", fs, c, c, ccx, fg.g.static_bytes(pieces[i]), pieces[i].len))
+                sb := fg.g.static_bytes(pieces[i]);
+                dp := if fg.g.opts.safe => safe_static_sptr(sb) else sb;
+                fg.unwind_call(str.format("{}({}.code, {}.env, {}, {}, {})", fs, c, c, ccx, dp, pieces[i].len))
             }
             if i < tys.len {
                 spec := "NULL";
@@ -372,7 +395,13 @@ write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const
                 if spec is "NULL" and tys[i] is str_ty {
                     // A string is written as it is, unless it is empty.
                     p := fg.ptr_bytes();
-                    fg.unwind_call(str.format("(GM_LD(uintptr_t, {} + {}) != 0 && {}({}.code, {}.env, {}, GM_LD(void *, {}), GM_LD(uintptr_t, {} + {})))", a, p, fs, c, c, ccx, a, a, p))
+                    if fg.g.opts.safe {
+                        sv := str.format("sv{}", fg.fresh());
+                        fg.linef("gm_sview {} = {};", sv, a);
+                        fg.unwind_call(str.format("(GM_LD(uintptr_t, {}.p + {}) != 0 && {}({}.code, {}.env, {}, gm_safe_val_load_ptr({}.p, {}.c, {}.c_len, 0), GM_LD(uintptr_t, {}.p + {})))", sv, p, fs, c, c, ccx, sv, sv, sv, sv, p))
+                    } else {
+                        fg.unwind_call(str.format("(GM_LD(uintptr_t, {} + {}) != 0 && {}({}.code, {}.env, {}, GM_LD(void *, {}), GM_LD(uintptr_t, {} + {})))", a, p, fs, c, c, ccx, a, a, p))
+                    }
                 } else {
                     fg.unwind_call(str.format("{}({}.code, {}.env, {}, {}, {}, {})", ff, c, c, ccx, fg.g.ty.desc(tys[i]), a, spec))
                 }
@@ -387,7 +416,8 @@ write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const
         for i in 0..pieces.len {
             if pieces[i].len > 0 {
                 s := fg.g.static_bytes(pieces[i]);
-                fg.unwind_call(str.format("{}({}, {}, {}, {})", ps, fg.cx, s, pieces[i].len, at))
+                dp := if fg.g.opts.safe => safe_static_sptr(s) else s;
+                fg.unwind_call(str.format("{}({}, {}, {}, {})", ps, fg.cx, dp, pieces[i].len, at))
             }
             if i < tys.len {
                 d := fg.g.ty.desc(tys[i]);
@@ -405,7 +435,13 @@ write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const
                     // A string is written as it is, unless it is empty.
                     a := vals[i];
                     p := fg.ptr_bytes();
-                    fg.unwind_call(str.format("(GM_LD(uintptr_t, {} + {}) != 0 && {}({}, GM_LD(void *, {}), GM_LD(uintptr_t, {} + {}), {}))", a, p, ps, fg.cx, a, a, p, at))
+                    if fg.g.opts.safe {
+                        sv := str.format("sv{}", fg.fresh());
+                        fg.linef("gm_sview {} = {};", sv, a);
+                        fg.unwind_call(str.format("(GM_LD(uintptr_t, {}.p + {}) != 0 && {}({}, gm_safe_val_load_ptr({}.p, {}.c, {}.c_len, 0), GM_LD(uintptr_t, {}.p + {}), {}))", sv, p, ps, fg.cx, sv, sv, sv, sv, p, at))
+                    } else {
+                        fg.unwind_call(str.format("(GM_LD(uintptr_t, {} + {}) != 0 && {}({}, GM_LD(void *, {}), GM_LD(uintptr_t, {} + {}), {}))", a, p, ps, fg.cx, a, a, p, at))
+                    }
                 } else {
                     fg.unwind_call(str.format("{}({}, {}, {}, {})", pf, fg.cx, d, vals[i], at))
                 }
@@ -416,7 +452,8 @@ write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const
     for i in 0..pieces.len {
         if pieces[i].len > 0 {
             s := fg.g.static_bytes(pieces[i]);
-            sl := fg.make_slice(str_ty, s, str.format("{}", pieces[i].len));
+            dp := if fg.g.opts.safe => safe_static_sptr(s) else s;
+            sl := fg.make_slice(str_ty, dp, str.format("{}", pieces[i].len));
             try fg.emit_to(sink, sl, span)
         }
         if i < tys.len {
@@ -446,19 +483,29 @@ write_table_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, tv: strin
     descs := list(string);
     strs := list(string);
     for i in 0..tys.len {
-        ptrs.push(str.format("(const void *)({})", vals[i]));
+        if fg.g.opts.safe {
+            ptrs.push(vals[i])
+        } else {
+            ptrs.push(str.format("(const void *)({})", vals[i]))
+        }
         descs.push(fg.g.ty.desc(tys[i]));
         strs.push(if tys[i] is str_ty => "1" else "0")
     }
     k := fg.fresh();
     t := str.format("tp{}", k);
-    fg.linef("const gm_tmpl *{} = (const gm_tmpl *)({});", t, tv);
+    tv_ptr := if fg.g.opts.safe => str.format("(const gm_tmpl *)({}.ptr)", tv) else str.format("(const gm_tmpl *)({})", tv);
+    fg.linef("const gm_tmpl *{} = {};", t, tv_ptr);
     if tys.len > 0 {
-        fg.linef("const void *vp{}[] = {{{}}};", k, str.join(ptrs.items, ", "));
+        if fg.g.opts.safe {
+            fg.linef("gm_sview vp{}[] = {{{}}};", k, str.join(ptrs.items, ", "))
+        } else {
+            fg.linef("const void *vp{}[] = {{{}}};", k, str.join(ptrs.items, ", "))
+        }
         fg.linef("const gm_type *vd{}[] = {{{}}};", k, str.join(descs.items, ", "));
         fg.linef("static const uint8_t vs{}[] = {{{}}};", k, str.join(strs.items, ", "))
     }
     piece := str.format("{}->text[k{}]", t, k);
+    piece_ptr := if fg.g.opts.safe => str.format("((gm_sptr){{(uintptr_t){}.ptr, *{}.cap}})", piece, piece) else str.format("{}.ptr", piece);
     // The value of placeholder `k`, its spec, and whether it is a string written as it is.
     v := str.format("vp{}[j{}]", k, k);
     d := str.format("vd{}[j{}]", k, k);
@@ -485,11 +532,15 @@ write_table_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, tv: strin
         ff := fg.fn_format_stub(fs);
         fg.linef("for (uint32_t k{} = 0;; k{}++) {{", k, k);
         fg.indent += 1;
-        fg.unwind_call(str.format("({}.len != 0 && {}({}.code, {}.env, {}, {}.ptr, {}.len))", piece, fs, c, c, ccx, piece, piece));
+        fg.unwind_call(str.format("({}.len != 0 && {}({}.code, {}.env, {}, {}, {}.len))", piece, fs, c, c, ccx, piece_ptr, piece));
         fg.linef("if (k{} == {}->n) break;", k, t);
         if tys.len > 0 {
             fg.linef("uint32_t j{} = {}->arg[k{}];", k, t, k);
-            fg.unwind_call(str.format("({} ? (GM_LD(uintptr_t, (const uint8_t *){} + {}) != 0 && {}({}.code, {}.env, {}, GM_LD(void *, {}), GM_LD(uintptr_t, (const uint8_t *){} + {}))) : {}({}.code, {}.env, {}, {}, {}, {}))", plain, v, p, fs, c, c, ccx, v, v, p, ff, c, c, ccx, d, v, sp))
+            if fg.g.opts.safe {
+                fg.unwind_call(str.format("({} ? (GM_LD(uintptr_t, {}.p + {}) != 0 && {}({}.code, {}.env, {}, gm_safe_val_load_ptr({}.p, {}.c, {}.c_len, 0), GM_LD(uintptr_t, {}.p + {}))) : {}({}.code, {}.env, {}, {}, {}, {}))", plain, v, p, fs, c, c, ccx, v, v, v, v, p, ff, c, c, ccx, d, v, sp))
+            } else {
+                fg.unwind_call(str.format("({} ? (GM_LD(uintptr_t, (const uint8_t *){} + {}) != 0 && {}({}.code, {}.env, {}, GM_LD(void *, {}), GM_LD(uintptr_t, (const uint8_t *){} + {}))) : {}({}.code, {}.env, {}, {}, {}, {}))", plain, v, p, fs, c, c, ccx, v, v, p, ff, c, c, ccx, d, v, sp))
+            }
         }
         fg.indent -= 1;
         fg.line("}");
@@ -501,7 +552,7 @@ write_table_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, tv: strin
         ps := fg.piece_stub(core, 's', str_ty);
         pf := fg.piece_stub(core, 'f', str_ty);
         at := fg.g.src_loc(span);
-        fg.unwind_call(str.format("({}.len != 0 && {}({}, {}.ptr, {}.len, {}))", piece, ps, fg.cx, piece, piece, at));
+        fg.unwind_call(str.format("({}.len != 0 && {}({}, {}, {}.len, {}))", piece, ps, fg.cx, piece_ptr, piece, at));
         fg.linef("if (k{} == {}->n) break;", k, t);
         if tys.len > 0 {
             fg.linef("uint32_t j{} = {}->arg[k{}];", k, t, k);
@@ -514,7 +565,11 @@ write_table_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, tv: strin
             fg.indent -= 1;
             fg.line("} else {");
             fg.indent += 1;
-            fg.unwind_call(str.format("({} ? (GM_LD(uintptr_t, (const uint8_t *){} + {}) != 0 && {}({}, GM_LD(void *, {}), GM_LD(uintptr_t, (const uint8_t *){} + {}), {})) : {}({}, {}, {}, {}))", plain, v, p, ps, fg.cx, v, v, p, at, pf, fg.cx, d, v, at));
+            if fg.g.opts.safe {
+                fg.unwind_call(str.format("({} ? (GM_LD(uintptr_t, {}.p + {}) != 0 && {}({}, gm_safe_val_load_ptr({}.p, {}.c, {}.c_len, 0), GM_LD(uintptr_t, {}.p + {}), {})) : {}({}, {}, {}, {}))", plain, v, p, ps, fg.cx, v, v, v, v, p, at, pf, fg.cx, d, v, at))
+            } else {
+                fg.unwind_call(str.format("({} ? (GM_LD(uintptr_t, (const uint8_t *){} + {}) != 0 && {}({}, GM_LD(void *, {}), GM_LD(uintptr_t, (const uint8_t *){} + {}), {})) : {}({}, {}, {}, {}))", plain, v, p, ps, fg.cx, v, v, p, at, pf, fg.cx, d, v, at))
+            }
             fg.indent -= 1;
             fg.line("}")
         }
@@ -524,7 +579,7 @@ write_table_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, tv: strin
     }
     fg.linef("if ({}.len != 0) {{", piece);
     fg.indent += 1;
-    sl := fg.make_slice(str_ty, str.format("{}.ptr", piece), str.format("{}.len", piece));
+    sl := fg.make_slice(str_ty, piece_ptr, str.format("{}.len", piece));
     try fg.emit_to(sink, sl, span);
     fg.indent -= 1;
     fg.line("}");
@@ -544,6 +599,24 @@ write_table_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, tv: strin
 /// Sends the formatted argument in `gm_buf` variable `b` to an `@write` sink unless it
 /// is empty (the interpreter writes no empty chunks either), then frees it.
 emit_buf :: fn(fg: ^FnGen, sink: WriteTo, b: string, span: source.Span) -> Unsup!() needs sema.Load {
+    if fg.g.opts.safe {
+        saved_check := fg.no_check;
+        fg.no_check = true;
+        fg.linef("if ({}.len != 0) {{", b);
+        fg.indent += 1;
+        k := fg.fresh();
+        fg.linef("gm_safe_frame_cap *gm_bm{} = gm_safe_stack_top; gm_safe_frame_cap gm_bf{};", k, k);
+        fg.linef("uint64_t gm_bc{} = gm_safe_stack_push(&gm_bf{}, {}.data, {}.len);", k, k, b, b);
+        sl := fg.safe_make_slice(fg.g.ty.string_ty(), str.format("((gm_sptr){{(uintptr_t){}.data, gm_bc{}}})", b, k), str.format("{}.len", b));
+        try fg.emit_to(sink, sl, span);
+        fg.linef("gm_safe_stack_pop(gm_bm{});", k);
+        fg.indent -= 1;
+        fg.line("}");
+        fg.linef("gm_buf_free(&{});", b);
+        fg.no_check = saved_check;
+        fg.check_unwind();
+        return
+    }
     fg.linef("if ({}.len != 0) {{", b);
     fg.indent += 1;
     sl := fg.make_slice(fg.g.ty.string_ty(), str.format("{}.data", b), str.format("{}.len", b));
@@ -627,14 +700,14 @@ coerce_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, kind: tir.Coercion, xt:
             off := fg.g.ty.offsets(xt)[1];
             fg.linef("if ({}) {{", bad);
             fg.indent += 1;
-            ev := fg.load(e1, str.format("({} + {})", a, off));
+            ev := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), e1) else fg.load(e1, str.format("({} + {})", a, off));
             wrapped := fg.make_variant(e2, usize(variant), ev);
             r := fg.make_res(t, true, e2, wrapped);
             fg.linef("{} = {};", res, r);
             fg.indent -= 1;
             fg.line("} else {");
             fg.indent += 1;
-            ov := fg.load(ok, str.format("({} + {})", a, off));
+            ov := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), ok) else fg.load(ok, str.format("({} + {})", a, off));
             r2 := fg.make_res(t, false, ok, ov);
             fg.linef("{} = {};", res, r2);
             fg.indent -= 1;
@@ -651,13 +724,13 @@ coerce_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, kind: tir.Coercion, xt:
             off := fg.g.ty.offsets(xt)[1];
             fg.linef("if ({}) {{", bad);
             fg.indent += 1;
-            ev := fg.load(e1, str.format("({} + {})", a, off));
+            ev := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), e1) else fg.load(e1, str.format("({} + {})", a, off));
             r := fg.make_res(t, true, e2, fg.spread_value(e1, e2, ev));
             fg.linef("{} = {};", res, r);
             fg.indent -= 1;
             fg.line("} else {");
             fg.indent += 1;
-            ov := fg.load(ok, str.format("({} + {})", a, off));
+            ov := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), ok) else fg.load(ok, str.format("({} + {})", a, off));
             r2 := fg.make_res(t, false, ok, ov);
             fg.linef("{} = {};", res, r2);
             fg.indent -= 1;
@@ -666,9 +739,10 @@ coerce_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, kind: tir.Coercion, xt:
         }
         .FromNever => fg.zero(t),
         // Widening a plain function pointer to an effectful type marks it (see `call_indirect`).
-        .FnPtrWiden where fg.ptr_type_plain(xt) and not fg.ptr_type_plain(t) => fg.tmp(t, str.format("GM_PTR_TAG({})", v)),
+        .FnPtrWiden where fg.ptr_type_plain(xt) and not fg.ptr_type_plain(t) => fg.tmp(t, if fg.g.opts.safe => str.format("gm_safe_ptr_tag({})", v) else str.format("GM_PTR_TAG({})", v)),
         .PtrToPtr => .FnPtrWiden => .TupleRename => .InOptional => {
             if fg.g.ty.repr(t) is fg.g.ty.repr(xt) and fg.g.ty.repr(t) is not .Blob { return v }
+            if fg.g.opts.safe { return fg.safe_load_field(v, xt, "0", t) }
             a := fg.addr_of(xt, v);
             fg.load(t, a)
         }
@@ -679,7 +753,7 @@ coerce_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, kind: tir.Coercion, xt:
         }
         .FnToPtr => {
             if fg.g.ty.repr(xt) is .Ptr and fg.g.ty.repr(t) is .Closure {
-                code: string = if fg.ptr_type_plain(xt) => str.format("GM_PTR_TAG({})", v) else v;
+                code: string = if fg.ptr_type_plain(xt) => (if fg.g.opts.safe => str.format("gm_safe_ptr_tag({})", v) else str.format("GM_PTR_TAG({})", v)) else v;
                 return fg.tmp(t, str.format("((gm_closure){{{}, NULL, {}}})", code, fg.cx))
             }
             v
@@ -775,8 +849,47 @@ calls_in_scan :: fn(fg: ^FnGen, et: Ty, n: string, p: string, x: string, r: stri
 /// `x in c` (`negated`: `not in`) for the element `x` of type `et` and the container `c`
 /// of type `ct`; an unsupported container is reported at `span`.
 in_values :: fn(fg: ^FnGen, span: source.Span, et: Ty, ct: Ty, x: string, c: string, negated: bool) -> Unsup!string needs sema.Load {
-    ca := fg.addr_of(ct, c);
     r := fg.tmp(fg.g.ty.bool_ty(), "0");
+    if fg.g.opts.safe {
+        match fg.g.ty.kind(ct) {
+            .Array(len, at, _) => {
+                esz := fg.g.ty.size(at);
+                cv := str.format("cv{}", fg.fresh());
+                xv := str.format("xv{}", fg.fresh());
+                fg.linef("gm_sview {} = {}; gm_sview {} = {};", cv, fg.safe_sview(ct, c), xv, fg.safe_sview(et, x));
+                eq := fg.g.helpers.eq_fn(&fg.g.ty, at);
+                fg.linef("for (uintptr_t i = 0; i < (uintptr_t)({}); i++) if ({}(gm_sview_at({}, i * {}), {})) {{ {} = 1; break; }}", len, eq, cv, esz, xv, r);
+                return fg.tmp(fg.g.ty.bool_ty(), str.format("(uint8_t)({}{})", if negated => "!" else "", r))
+            }
+            .Slice(_, st) => {
+                esz := fg.g.ty.size(st);
+                sp := fg.safe_slice_ptr(ct, c);
+                sl := fg.safe_slice_len(ct, c);
+                ln := str.format("ln{}", fg.fresh());
+                mv := str.format("mv{}", fg.fresh());
+                xv := str.format("xv{}", fg.fresh());
+                fg.linef("uintptr_t {} = {};", ln, sl);
+                fg.linef("gm_sview {} = gm_safe_mem_view({}, gm_safe_bytes({}, {}), {});", mv, sp, ln, esz, fg.g.src_loc(span));
+                fg.linef("gm_sview {} = {};", xv, fg.safe_sview(et, x));
+                eq := fg.g.helpers.eq_fn(&fg.g.ty, st);
+                fg.linef("for (uintptr_t i = 0; i < {}; i++) if ({}(gm_sview_at({}, i * {}), {})) {{ {} = 1; break; }}", ln, eq, mv, esz, xv, r);
+                return fg.tmp(fg.g.ty.bool_ty(), str.format("(uint8_t)({}{})", if negated => "!" else "", r))
+            }
+            .Tuple(elems, _) => {
+                offs := fg.g.ty.offsets(ct);
+                cv := str.format("cv{}", fg.fresh());
+                xv := str.format("xv{}", fg.fresh());
+                fg.linef("gm_sview {} = {}; gm_sview {} = {};", cv, fg.safe_sview(ct, c), xv, fg.safe_sview(et, x));
+                eq := fg.g.helpers.eq_fn(&fg.g.ty, et);
+                for i in 0..elems.len {
+                    fg.linef("if ({}(gm_sview_at({}, {}), {})) {} = 1;", eq, cv, offs[i], xv, r)
+                }
+                return fg.tmp(fg.g.ty.bool_ty(), str.format("(uint8_t)({}{})", if negated => "!" else "", r))
+            }
+            _ => {}
+        }
+    }
+    ca := fg.addr_of(ct, c);
     match fg.g.ty.kind(ct) {
         .Array(len, at, _) => fg.calls_in_scan(at, str.format("{}", len), ca, x, r),
         .Slice(_, st) => {

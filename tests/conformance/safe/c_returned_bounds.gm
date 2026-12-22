@@ -1,0 +1,17 @@
+//! mode: safe
+//! exit: 134
+// A pointer that C returns into memory of the program has the bounds of that memory in
+// Safe builds (§18.7).
+libc :: foreign "c" {
+    memchr :: fn(p: rawptr, byte: i32, n: usize) -> ?rawptr
+}
+
+main :: fn() needs Out + Alloc + Sys {
+    b := make(u8, 8);
+    defer free(b);
+    b.fill(0);
+    b[5] = 1;
+    p := libc.memchr(b.ptr.cast(rawptr), 1, 8)?.cast([^]u8);
+    print("found {}\n", p[0]);
+    print("{}\n", p[3])
+}

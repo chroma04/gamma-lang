@@ -28,7 +28,7 @@ Always measure before and after. Never time while another build or test runs in 
   - Copy elision on blob structs (GCC 13 defeats SRA on `memcpy`-read byte-array structs, so
     avoid extra copy temporaries); in-place result construction.
   - Core `index_of` on 1-byte types uses 32-byte `#simd` scanning.
-  - Masks of >= 16 lanes as bits under `GM_MASK_BITS` (x86 SSE2, not Fil-C): `pmovmskb` of
+  - Masks of >= 16 lanes as bits under `GM_MASK_BITS` (x86 SSE2): `pmovmskb` of
     `-bytes` per 16 lanes (`cgen/vector.gm` `vec_mask_bits`). Clang folds `-(cmp & 1)` back to
     the compare, so a fresh mask is `vpcmpeqb` + `vpmovmskb`. 32-lane `lanes_eq().first()`
     scan of 64 MB ×40: 580 -> 170 ms (= the `llvm` branch); `revcomp` 100 MB 57 -> 44 ms.
@@ -108,3 +108,15 @@ Compilers: Gamma (Clang 18.1 `-O3`), C (GCC 13.3 `-O3`), C++ (G++ 13.3 `-O3`), R
 | regex-redux (5M, `std/regex`) | 2.09 s | 1.92 s (#5) | 2.08 s (#2) | 1.77 s (#7) | 1.09× | 1.00× | 1.18× |
 | **Geomean (8 self-contained)** | — | — | — | — | **0.90×** | **0.90×** | **0.95×** |
 | **Geomean (all 10)** | — | — | — | — | **0.96×** | **0.94×** | **1.04×** |
+
+## Native Safe mode (`--mode=safe` vs `--mode=checked`, Clang `-O2`, median of 3)
+- `nbody` (5M) 1.00×, `mandelbrot` (3000) 1.07×, `fannkuchredux` (10) 1.03–1.27×, `fasta`
+  (2.5M) 1.04–1.26×, `spectralnorm` (1500–3000) 2.5–3.5×, `binarytrees` (15) 70× (was ~650×).
+- What helped `binarytrees`: table slots and retired memory in per-thread batches of 64,
+  shadow room inside small `malloc` blocks, and one list of blocks per arena chunk instead
+  of a record per allocation (145× to 67×). glibc's trim/top-pad settings: no gain; one
+  malloc arena: 5× slower.
+- The access checks must be `always_inline` (`GM_SAFE_ACCESS`): when they grew by one test,
+  Clang stopped inlining them in functions with many accesses (`spectralnorm` 0.4 s to 1.0 s
+  of CPU). Forcing only `check_r`/`check_w` is worse than nothing; force the load and store
+  helpers too. `cold`/`preserve_all` on the slow paths did not help.

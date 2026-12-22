@@ -1,0 +1,19 @@
+//! mode: safe
+//! exit: 134
+// Returning a pointer to a local variable and dereferencing it after the frame
+// returns traps in Safe builds (§18.7).
+stash :: fn(slot: ^?^u64, p: ^u64) { slot^ = p }
+
+leak :: fn(slot: ^?^u64) {
+    x: u64 = 99;
+    stash(slot, &x)
+}
+
+main :: fn() needs Out {
+    slot: ?^u64 = null;
+    leak(&slot);
+    print("leaked\n");
+    if p? = slot {
+        print("{}\n", p^)
+    }
+}

@@ -1,0 +1,17 @@
+//! mode: safe
+//! exit: 134
+// Reading a function pointer as data traps in Safe builds because function
+// capabilities grant execution only, never data read/write access (§18.7).
+target_fn :: fn() -> i64 => 7
+
+Cast :: union {
+    f: ^fn() -> i64,
+    p: ^const u8,
+}
+
+main :: fn() needs Out {
+    f: ^fn() -> i64 = target_fn;
+    print("call {}\n", f());
+    p := @black_box(Cast(f: f).p);
+    print("byte {}\n", p^)
+}

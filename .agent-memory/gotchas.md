@@ -20,8 +20,9 @@ Current operational traps only. Delete entries once fixed or obsolete.
 - **Std linting:** `gamma lint lib/std` fails (no `.gm` at root); lint per module directory
   (`gamma lint lib/std/arena`).
 - **Skipped/uncovered suites:**
-  - `tests/conformance/safe/` (`//! mode: safe`) is skipped locally without Fil-C; run
-    `gamma check` on all files there after checker/safety rule changes.
+  - `tests/conformance/safe/` (`//! mode: safe`) runs natively with any C compiler (`CC`).
+    Run `GAMMA_TEST_LANE=safe CC=gcc|clang tools/test.sh lanes/` after `cgen/safe.gm` or
+    `rt_safe.c` changes.
   - `tools/test.sh` does NOT run `tools/difftest` or `bench/`. After syntax or std changes,
     run `gamma check bench/game/*.gm` and `difftest` (300 seeds).
   - `//! stage: lex` and `//! stage: parse` conformance tests are never type-checked, so
@@ -87,9 +88,14 @@ Current operational traps only. Delete entries once fixed or obsolete.
   (runtime's weak copies). Link with the GNU cross `libgcc` (`-print-libgcc-file-name`).
   QEMU Arm semihosting writes to stderr unless given `-chardev stdio,id=out
   -semihosting-config enable=on,chardev=out -serial none`. i386 is refused (u64 align 4).
-- **Fil-C (Safe mode):** no top-level asm or pointer operands in inline asm; integer casts
-  destroy capabilities; SROA at `-O2` turns mixed int/ptr reads into `inttoptr` (why blobs
-  are typed per word). Never put `/opt/fil/bin` first on `PATH`.
+- **Native Safe mode (`GM_SAFE`):** never call `gm_safe_cap_new()` while holding
+  `gm_rt_acquire()` (spinlock self-deadlock). Between a check and the access it covers there
+  must be no poll, system or foreign call (reclamation, top of `rt_safe.c`); a system call
+  that may wait goes between `gm_safe_sys_begin/end`. A pointer from C one past the end of an
+  object is ambiguous (Clang packs `.rodata` strings back to back): prefer the object it is
+  inside. Locals named `<...>` in the LIR are temporaries and must not end with their block.
+  In `TyKind.Ptr/ManyPtr/Slice`, the bool field is `is_const` (not `mut`). `@asm` rejects
+  pointer operands. Test with `etc` too: `GAMMA_TEST_FLAGS=--mode=safe etc/tools/test.sh`.
 - **Windows:** cannot rename over an open executable/object (content-keyed caches use
   `keep_or_rename`). `GM_RT_PROGRAM` excludes `<windows.h>` from split units (kept Windows
   CI ~8× faster).

@@ -1,0 +1,197 @@
+// When the addressed locals of a block begin and end in Safe builds (`--mode=safe`, §18.7).
+//
+// A local has one place in its function's frame, so its storage outlives its scope: a
+// pointer kept to a local of a block would still find the storage there, with the value of
+// another iteration. Each addressed local therefore ends as an object when its scope does,
+// and begins as a new one when its scope is entered again. LIR has no scopes, but the
+// innermost list of instructions with all that mention the local lies within its scope (the
+// declaration, which stores to it, is one of them) and holds each use of it by name.
+
+/// Where the addressed locals of a function's inner lists begin and end.
+pub SafeScopes :: struct {
+    /// The locals that begin again before the instruction at an address, and those that end
+    /// after it.
+    begins: hash_map.HashMap(usize, List(u32)),
+    ends: hash_map.HashMap(usize, List(u32)),
+}
+
+/// A list of instructions of the function: where it is, and the instruction that holds it.
+SafeList :: struct {
+    parent: ?u32,
+    owner: ?^const lir.Inst,
+    first: ?^const lir.Inst,
+    depth: u32,
+    /// It may run again in the same call.
+    repeats: bool,
+    /// The list whose end runs the `Defer`s registered here.
+    exit: u32,
+}
+
+SafeScan :: struct {
+    lists: List(SafeList),
+    /// The innermost list with every mention of each local so far.
+    home: []?u32,
+    /// The branches: the list each is in and its label.
+    branches: List((u32, u32)),
+    /// A `Tir` instruction may mention any local.
+    opaque: bool,
+}
+
+safe_scopes :: fn(fg: ^const FnGen, func: ^const lir.Func) -> SafeScopes needs sema.Load {
+    out := SafeScopes(begins: hash_map.hash_map(usize, List(u32)), ends: hash_map.hash_map(usize, List(u32)));
+    n := fg.def.locals.len;
+    wanted := make_fill(n, false);
+    any := false;
+    up := safe_upvar_addressed(fg.g);
+    for i in 0..n {
+        // A nested function that has the local's address may run at any time. A local that
+        // the compiler made for a temporary (`<...>`) is not declared in the block where it
+        // is used: it lives as long as the function's frame.
+        named := source.is_ident_start(fg.def.locals[i].name.get(0) or '<');
+        if named and fg.safe_addr[i] and up.get((fg.fid, i.to(u32))) is null and fg.g.ty.size(fg.def.locals[i].ty) > 0 {
+            wanted[i] = true;
+            any = true
+        }
+    }
+    for p in fg.def.params { wanted[p] = false }
+    // The value of a loop or `with` is written where it ends.
+    for x in func.loops {
+        if r? = x.result {
+            if usize(r) < n { wanted[r] = false }
+        }
+    }
+    if not any { return out }
+    s := SafeScan(lists: list(SafeList), home: make_fill(n, ?u32(null)), branches: list((u32, u32)), opaque: false);
+    s.scan_list(func.body, null, null, false, true);
+    if s.opaque { return out }
+    for l in 0..n {
+        if not wanted[l] { continue }
+        home := s.home[l] or continue;
+        if home is 0 { continue }
+        at := s.lists[home];
+        if at.repeats {
+            if first? = at.first { push_at(&out.begins, first, l.to(u32)) }
+        }
+        // It ends after the instruction that holds the list, and where a branch out of the
+        // list goes.
+        owner := at.owner?;
+        if owner.op is .Defer(_, _) { continue }
+        push_at(&out.ends, owner, l.to(u32));
+        for (from, label) in s.branches {
+            if not s.within(from, home) { continue }
+            cur := at.parent;
+            while c? = cur {
+                o := s.lists[c].owner or break;
+                if .Block(b, _) = o.op {
+                    if b is label { push_at(&out.ends, o, l.to(u32)) }
+                } else if .With(b, _, _, _, _) = o.op {
+                    if b is label { push_at(&out.ends, o, l.to(u32)) }
+                }
+                cur = s.lists[c].parent
+            }
+        }
+    }
+    out
+}
+
+push_at :: fn(m: ^hash_map.HashMap(usize, List(u32)), i: ^const lir.Inst, l: u32) needs Alloc {
+    k := i.addr();
+    if known? = m.get_ptr(k) {
+        if l not in known { known.push(l) }
+        return
+    }
+    fresh := list(u32);
+    fresh.push(l);
+    m.put(k, fresh)
+}
+
+/// Whether list `x` is list `outer` or in it.
+within :: fn(s: ^const SafeScan, x: u32, outer: u32) -> bool {
+    cur := x;
+    while s.lists[cur].depth > s.lists[outer].depth { cur = s.lists[cur].parent? }
+    cur is outer
+}
+
+scan_list :: fn(s: ^SafeScan, insts: []const lir.Inst, parent: ?u32, owner: ?^const lir.Inst, repeats: bool, leaves: bool) needs Alloc {
+    id := s.lists.len.to(u32);
+    depth: u32 = if p? = parent => s.lists[p].depth + 1 else 0;
+    exit: u32 = if leaves => id else s.lists[parent?].exit;
+    first: ?^const lir.Inst = if insts.len > 0 => &insts[0] else null;
+    s.lists.push(SafeList(parent: parent, owner: owner, first: first, depth: depth, repeats: repeats, exit: exit));
+    for k in 0..insts.len {
+        i := &insts[k];
+        match i.op {
+            .Block(_, b) => s.scan_list(b, id, i, repeats, true),
+            .Loop(_, b) => s.scan_list(b, id, i, true, false),
+            .DebugOnly(b) => s.scan_list(b, id, i, repeats, false),
+            .If(_, a, b) => {
+                s.scan_list(a, id, i, repeats, false);
+                s.scan_list(b, id, i, repeats, false)
+            }
+            .With(_, _, a, _, b) => {
+                s.scan_list(a, id, i, repeats, false);
+                s.scan_list(b, id, i, repeats, true)
+            }
+            // The body runs when the block is left: what it mentions lives until then.
+            .Defer(_, b) => {
+                s.scan_list(b, id, i, true, true);
+                visit_insts(b, fn(x: ^const lir.Inst) { s.mention_op(x, exit) })
+            }
+            .Br(l) => .BrIf(_, _, l) => s.branches.push((id, l)),
+            .Tir(_, _) => { s.opaque = true }
+            _ => s.mention_op(i, id),
+        }
+    }
+}
+
+mention_op :: fn(s: ^SafeScan, i: ^const lir.Inst, at: u32) needs Alloc {
+    lir.for_each_place(&i.op, fn(p: ^const lir.Place) { s.mention(p, at) })
+}
+
+mention :: fn(s: ^SafeScan, p: ^const lir.Place, at: u32) {
+    .Local(l) = p.base else return;
+    if usize(l) >= s.home.len { return }
+    a := at;
+    b := s.home[l] or { s.home[l] = at; return };
+    while a is not b {
+        if s.lists[a].depth >= s.lists[b].depth { a = s.lists[a].parent? } else { b = s.lists[b].parent? }
+    }
+    s.home[l] = a
+}
+
+/// Begins the locals whose scope starts with instruction `i`.
+lc_safe_begin :: fn(c: ^LirC, i: ^const lir.Inst) needs Alloc {
+    scopes := c.safe_scopes or return;
+    ls := scopes.begins.get(i.addr()) or return;
+    for l in ls {
+        if c.fg.in_frame[l] => c.fg.linef("(void)gm_safe_local_begin(&F.fc_l{});", l) else c.fg.linef("gm_cap_l{} = gm_safe_local_begin(&gm_fc_{});", l, l)
+    }
+}
+
+/// Ends the locals whose scope ends with instruction `i`.
+lc_safe_end :: fn(c: ^LirC, i: ^const lir.Inst) needs Alloc {
+    scopes := c.safe_scopes or return;
+    ls := scopes.ends.get(i.addr()) or return;
+    for l in ls {
+        if c.fg.in_frame[l] => c.fg.linef("gm_safe_local_end(&F.fc_l{});", l) else c.fg.linef("gm_safe_local_end(&gm_fc_{});", l)
+    }
+}
+
+/// Whether the loop with `body` is one that another thread may wait for: one that calls
+/// something, waits itself or holds another loop. (An innermost loop of arithmetic, loads and
+/// stores ends soon, or never lets the program go on anyway; without the check, C compilers
+/// turn it into vector instructions.)
+safe_loop_polls :: fn(body: []const lir.Inst) -> bool needs Alloc {
+    found := false;
+    visit_insts(body, fn(i: ^const lir.Inst) {
+        match i.op {
+            .Loop(_, _) => .Call(_, _, _) => .Write(_) => .With(_) => .Resume(_) => .Cancel(_) => .Exit(_) => .Tir(_) => { found = true }
+            .Builtin(_, op, _) => match op {
+                .Sys(_) => .Asm(_) => .AtomicLoad => .AtomicStore => .AtomicSwap => .AtomicCas => .AtomicRmw(_) => .VolatileLoad => .VolatileStore => .HeapAlloc => .HeapFree => .Fiber => { found = true }
+                _ => {}
+            }
+            _ => {}
+        }
+    });
+    found
+}

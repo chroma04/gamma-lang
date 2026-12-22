@@ -32,6 +32,13 @@ Versions and what each kind of change means are described in
 
 ### Changed
 
+- **Safe builds (`--mode=safe`, §18.7) no longer need Fil-C.** The C back end and the
+  runtime check every access of Gamma code themselves, so any GCC or Clang makes a Safe
+  build, for every target (also with `--target=<triple>`, freestanding and WASI), and
+  ordinary C libraries link into it. Memory errors report their place in the Gamma source.
+  What changes for programs that used Safe builds: C code is no longer checked, and memory
+  that C owns has no bounds or lifetime; a fiber runs on memory of the runtime's rather than
+  on the buffer it is given.
 - **A pattern that can fail is matched with `=`, not `:=`** (breaking): `if v? = x`,
   `while .Some(t) = next()`, `v? = x else return` and `.Circle(r) = s else return null`
   (§4.5, §8.2). The names were never variables and never took a type annotation, as `:=`
@@ -50,6 +57,8 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- A vector with every lane `-0.0` made from one value (`V(..x)`) had lanes of `0.0` in
+  compiled programs. The interpreter was right.
 - The Zed extension failed to load its highlighting ("Invalid node type `enum_type`"):
   it built the tree-sitter grammar at a commit older than its queries. It now builds the
   current grammar, and `editors/zed/check-queries.sh` (run in CI) fails when the grammar

@@ -270,7 +270,7 @@ To `return` or `break` out of the consumer's code, write the scope yourself with
 - Fibers do not migrate between threads. Each thread has its own handlers, and a `with` and all its fibers belong to the thread that executed it.
 - `defer` statements cannot perform `ctl` operations, so cancellation can never suspend.
 - Debug and Checked builds check each call against the fiber's stack, so running out of it traps instead of overwriting other memory. The compiler keeps the lowest 8 KiB of a fiber stack in reserve for reporting the overflow, so `@min_stack` (16 KiB) leaves room for only a few calls; give fibers that do real work tens of kilobytes or more.
-- Safe builds run fibers on stacks that Fil-C allocates (the `stack` given to `with … on` only supplies the size), and running out of stack traps there too. Fil-C's frames are bigger, so a fiber that fits in a Checked build may need a larger stack in a Safe one.
+- Safe builds run a fiber on memory of their own, a little larger than `stack` (on freestanding targets on `stack` itself, which the program then cannot access while the fiber runs), so nothing the program writes through `stack` can damage the fiber. Running out of stack traps there too, and so does a pointer into a finished fiber's stack.
 - A pull-style generator over any iterator is `std/fiber/generator` (above); the core library does not provide one.
 
 > **Common mistakes.**

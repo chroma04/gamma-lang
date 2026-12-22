@@ -1,0 +1,29 @@
+//! mode: safe
+//! exit: 134
+// A pointer to a local variable on a fiber's stack is revoked when that fiber's
+// frame exits, so dereferencing it after the fiber finishes traps in Safe builds (§18.7).
+Leak :: effect {
+    send: ctl(p: ^u64)
+}
+
+child :: fn() needs Leak {
+    x: u64 = 777;
+    Leak.send(&x)
+}
+
+main :: fn() needs Out {
+    stack: [65536]u8 = ---;
+    escaped: ?^u64 = null;
+    with (handler Leak {
+        send(p, k) => {
+            print("during {}\n", p^);
+            escaped = p;
+            resume(k, ())
+        }
+    }) on stack[..] {
+        child()
+    };
+    if p? = escaped {
+        print("after {}\n", p^)
+    }
+}

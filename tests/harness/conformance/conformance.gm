@@ -68,12 +68,13 @@
 //! must give the same output and exit status, unless the C back end cannot be tested (see
 //! `GAMMA_TEST_C` in `kit.Config`). `test` tests run through C, so they have one lane.
 //!
-//! Safe builds need Fil-C (found as for `gamma build --mode=safe`). Where it is found, the
-//! `mode: safe` tests run. `GAMMA_TEST_SAFE=1` requires it and adds the Safe lane: every
-//! `run` and `test` test in the default or Checked mode (except those marked `safe: skip`)
-//! also runs through the C back end in a Safe build, and must give the same output and exit
-//! status. Standard error is not compared there, since Fil-C reports memory errors in its
-//! own words. `GAMMA_TEST_SAFE=0` turns Safe tests off.
+//! Safe builds compile natively through the C back end (`--mode=safe`). When a C compiler
+//! is available, the `mode: safe` tests run. `GAMMA_TEST_SAFE=1` requires a C compiler and
+//! adds the Safe lane: every `run` and `test` test in the default or Checked mode (except
+//! those marked `safe: skip`) also runs through the C back end in a Safe build, and must
+//! give the same output and exit status. Standard error is not compared there, since Safe
+//! builds report memory errors with their own runtime trap messages. `GAMMA_TEST_SAFE=0`
+//! turns Safe tests off.
 //!
 //! Each file or `.test` directory is one test of the harness, named by its path below
 //! `tests/conformance/` (`conformance/run/std_process.gm`). Set `BLESS=1` to rewrite golden

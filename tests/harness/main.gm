@@ -316,21 +316,16 @@ os_kind :: fn(os: string) -> string => match os {
     _ => "unix",
 }
 
-/// Whether Safe builds can be tested: the C back end can, Fil-C is found and
-/// `GAMMA_TEST_SAFE` is not 0. With `GAMMA_TEST_SAFE=1` its absence is an error.
-safe_available :: fn(c: bool) -> string!bool needs Alloc + Env + Fs + Proc {
+/// Whether Safe builds can be tested: the C back end can and `GAMMA_TEST_SAFE` is not 0.
+/// With `GAMMA_TEST_SAFE=1` its absence is an error.
+safe_available :: fn(c: bool) -> string!bool needs Alloc + Env {
     setting := Env.var("GAMMA_TEST_SAFE") or "";
-    if setting is "0" or not c { return false }
-    why := filc_missing() or return true;
-    if setting is "1" { return !str.format("GAMMA_TEST_SAFE=1, but no Fil-C compiler was found: {}", why) }
-    false
-}
-
-/// Why Safe builds cannot be made, or null if they can.
-filc_missing :: fn() -> ?string needs Alloc + Env + Fs + Proc {
-    tc := driver.for_safe_build() or e => return e;
-    tg := driver.target(&tc) or e => return e;
-    if tg.filc => null else "the C compiler is not Fil-C"
+    if setting is "0" { return false }
+    if not c {
+        if setting is "1" { return !"GAMMA_TEST_SAFE=1, but no C compiler was found" }
+        return false
+    }
+    true
 }
 
 /// `p`, made absolute against `root` if it is relative.

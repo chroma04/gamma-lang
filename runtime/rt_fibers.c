@@ -9,13 +9,117 @@ static gm_fiber gm_fiber_slab[GM_MAX_FIBERS];
 static size_t gm_fiber_slab_used;
 #endif
 
+#ifdef GM_SAFE
+#ifdef GM_FREESTANDING
+static gm_fiber *gm_fiber_at(uintptr_t id) {
+    return id - 1 < gm_fiber_slab_used ? &gm_fiber_slab[id - 1] : NULL;
+}
+
+GM_API bool gm_safe_unlent(gm_cap *c, uintptr_t a, size_t len) {
+    if (a < c->lo || a - c->lo > c->orig_size || len > c->orig_size - (a - c->lo)) return false;
+    for (size_t i = 0; i < gm_fiber_slab_used; i++) {
+        gm_fiber *fb = &gm_fiber_slab[i];
+        if (fb->safe_lent != 0 && gm_safe_live(fb->safe_lent) == c && a < (uintptr_t)fb->safe_stack + fb->safe_stack_len &&
+            (uintptr_t)fb->safe_stack < a + len) return false;
+    }
+    return true;
+}
+
+/* Without a heap, a fiber runs on the memory that the program gave it, which the program
+ * must leave alone until the fiber's `with` has ended. */
+static uint8_t *gm_fiber_lend(gm_fiber *fb, gm_sptr stack, size_t len, const char *file, uint32_t line, uint32_t col) {
+    gm_cap *c = gm_safe_check_w(stack, len, file, line, col);
+    fb->safe_lent = stack.cap;
+    fb->safe_stack = (uint8_t *)stack.ptr;
+    fb->safe_stack_len = len;
+    c->gen_flags |= GM_CAP_LENT;
+    c->r_size = c->w_size = 0;
+    return fb->safe_stack;
+}
+
+static void gm_fiber_unlend(gm_fiber *fb) {
+    uint64_t h = fb->safe_lent;
+    fb->safe_lent = 0;
+    gm_cap *c = gm_safe_live(h);
+    if (c == NULL) return;
+    if (c->aux != NULL) gm_safe_clear_aux(c->aux, (size_t)((uintptr_t)fb->safe_stack - c->lo), fb->safe_stack_len);
+    for (size_t i = 0; i < gm_fiber_slab_used; i++) {
+        if (gm_fiber_slab[i].safe_lent == h) return;
+    }
+    c->gen_flags &= ~(uint64_t)GM_CAP_LENT;
+    c->r_size = c->w_size = c->orig_size;
+}
+#else
+/* The records of all fibers by number, and those that no thread keeps (guarded by
+ * gm_rt_lock). They are never freed: a continuation may outlive its fiber's thread. */
+#define GM_FIBER_CHUNK_BITS 10
+static gm_fiber **gm_fiber_chunks[4096];
+static size_t gm_fiber_count;
+static gm_fiber *gm_fiber_spare;
+
+static gm_fiber *gm_fiber_at(uintptr_t id) {
+    if (id - 1 >= __atomic_load_n(&gm_fiber_count, __ATOMIC_ACQUIRE)) return NULL;
+    return gm_fiber_chunks[(id - 1) >> GM_FIBER_CHUNK_BITS][(id - 1) & ((1u << GM_FIBER_CHUNK_BITS) - 1)];
+}
+
+static gm_fiber *gm_fiber_record(void) {
+    gm_rt_acquire();
+    gm_fiber *fb = gm_fiber_spare;
+    if (fb != NULL) {
+        gm_fiber_spare = fb->pool_next;
+        gm_rt_release();
+        return fb;
+    }
+    size_t i = gm_fiber_count, chunk = i >> GM_FIBER_CHUNK_BITS;
+    if (chunk < sizeof gm_fiber_chunks / sizeof gm_fiber_chunks[0]) {
+        if (gm_fiber_chunks[chunk] == NULL) gm_fiber_chunks[chunk] = (gm_fiber **)calloc((size_t)1 << GM_FIBER_CHUNK_BITS, sizeof(gm_fiber *));
+        if (gm_fiber_chunks[chunk] != NULL) fb = (gm_fiber *)calloc(1, sizeof *fb);
+    }
+    if (fb != NULL) {
+        fb->safe_id = i + 1;
+        gm_fiber_chunks[chunk][i & ((1u << GM_FIBER_CHUNK_BITS) - 1)] = fb;
+        __atomic_store_n(&gm_fiber_count, i + 1, __ATOMIC_RELEASE);
+    }
+    gm_rt_release();
+    return fb;
+}
+
+/* What the checks of a Safe build add to the frames on a fiber's stack, about. */
+#define GM_SAFE_STACK_EXTRA 8192
+
+/* A fiber runs on memory of its own, as large as what the program gave it: return addresses
+ * must not be in memory that the program can write, or free. The record keeps it for the
+ * next fiber. */
+static uint8_t *gm_fiber_own_stack(gm_fiber *fb, size_t *len) {
+    size_t need = *len < SIZE_MAX - GM_SAFE_STACK_EXTRA ? *len + GM_SAFE_STACK_EXTRA : *len;
+    if (fb->safe_stack_len < need) {
+        free(fb->safe_stack);
+        fb->safe_stack = (uint8_t *)malloc(need);
+        fb->safe_stack_len = fb->safe_stack != NULL ? need : 0;
+    }
+    *len = need;
+    return fb->safe_stack;
+}
+#endif
+#endif
+
 #ifndef GM_FREESTANDING
 /* Frees the records the calling thread keeps for its next fibers, as it ends. */
 static void gm_fiber_pool_free(void) {
     while (gm_fiber_pool != NULL) {
         gm_fiber *fb = gm_fiber_pool;
         gm_fiber_pool = fb->pool_next;
+#ifdef GM_SAFE
+        free(fb->safe_stack);
+        fb->safe_stack = NULL;
+        fb->safe_stack_len = 0;
+        gm_rt_acquire();
+        fb->pool_next = gm_fiber_spare;
+        gm_fiber_spare = fb;
+        gm_rt_release();
+#else
         free(fb);
+#endif
     }
 }
 #endif
@@ -261,6 +365,17 @@ static void gm_fiber_entry(gm_fiber *fb) {
     gm_fiber_finish(fb);
 }
 
+#ifdef GM_SAFE
+GM_API gm_fiber *gm_fiber_new(gm_with *w, gm_sptr stack_sptr, size_t len, void (*start)(gm_fiber *), size_t arg_size,
+                              const char *file, uint32_t line, uint32_t col) {
+    if (gm_checks && len < GM_MIN_STACK) {
+        char msg[128];
+        snprintf(msg, sizeof msg, "a fiber stack needs at least %d bytes (`@min_stack`), but this one has %llu",
+                 GM_MIN_STACK, (unsigned long long)len);
+        gm_trap(msg, file, line, col);
+    }
+    (void)gm_safe_check_w(stack_sptr, len, file, line, col);
+#else
 GM_API gm_fiber *gm_fiber_new(gm_with *w, uint8_t *stack, size_t len, void (*start)(gm_fiber *), size_t arg_size,
                               const char *file, uint32_t line, uint32_t col) {
     if (gm_checks && len < GM_MIN_STACK) {
@@ -269,20 +384,44 @@ GM_API gm_fiber *gm_fiber_new(gm_with *w, uint8_t *stack, size_t len, void (*sta
                  GM_MIN_STACK, (unsigned long long)len);
         gm_trap(msg, file, line, col);
     }
+#endif
     gm_fiber *fb = gm_fiber_pool;
     if (fb != NULL) {
         gm_fiber_pool = fb->pool_next;
     } else {
 #ifdef GM_FREESTANDING
         /* The fibers' records come from a static slab; their stacks are the program's. */
-        if (gm_fiber_slab_used < GM_MAX_FIBERS) fb = &gm_fiber_slab[gm_fiber_slab_used++];
+        if (gm_fiber_slab_used < GM_MAX_FIBERS) {
+            fb = &gm_fiber_slab[gm_fiber_slab_used++];
+#ifdef GM_SAFE
+            fb->safe_id = gm_fiber_slab_used;
+#endif
+        }
+#elif defined(GM_SAFE)
+        fb = gm_fiber_record();
 #else
         fb = (gm_fiber *)calloc(1, sizeof *fb);
 #endif
         if (fb == NULL) gm_trap("out of memory creating a fiber", file, line, col);
     }
     uintptr_t epoch = fb->epoch + 1;
+#ifdef GM_SAFE
+    uintptr_t id = fb->safe_id;
+    uint8_t *stack = fb->safe_stack;
+    size_t stack_len = fb->safe_stack_len;
     memset(fb, 0, sizeof *fb);
+    fb->safe_id = id;
+    fb->safe_stack = stack;
+    fb->safe_stack_len = stack_len;
+#ifdef GM_FREESTANDING
+    stack = gm_fiber_lend(fb, stack_sptr, len, file, line, col);
+#else
+    stack = gm_fiber_own_stack(fb, &len);
+    if (stack == NULL) gm_trap("out of memory creating a fiber", file, line, col);
+#endif
+#else
+    memset(fb, 0, sizeof *fb);
+#endif
     fb->epoch = epoch;
     fb->owner = w;
     fb->start = start;
@@ -323,15 +462,27 @@ static void gm_susp_unlink(gm_with *w, gm_fiber *fb) {
     w->nsuspended--;
 }
 
+static gm_cont gm_cont_of(gm_fiber *fb) {
+#ifdef GM_SAFE
+    return (gm_cont){fb->safe_id, fb->epoch};
+#else
+    return (gm_cont){fb, fb->epoch};
+#endif
+}
+
 GM_API gm_cont gm_fiber_cont(gm_with *w, gm_fiber *fb) {
     fb->epoch++;
     gm_susp_link(w, fb);
-    return (gm_cont){fb, fb->epoch};
+    return gm_cont_of(fb);
 }
 
 GM_API void gm_with_go(gm_with *w, gm_fiber *fb) {
     gm_fiber *me = gm_cur_fiber;
     gm_bt *bt = gm_bt_top;
+#ifdef GM_SAFE
+    gm_safe_frame_cap *saved_caps = gm_safe_stack_top;
+    gm_safe_stack_top = fb->safe_caps;
+#endif
     gm_set_cur_fiber(fb);
     if (!fb->started) fb->bt = bt;
     gm_bt_top = fb->bt;
@@ -344,12 +495,16 @@ GM_API void gm_with_go(gm_with *w, gm_fiber *fb) {
     gm_asan_from_fiber(fake);
     fb->bt = gm_bt_top;
     gm_bt_top = bt;
+#ifdef GM_SAFE
+    fb->safe_caps = gm_safe_stack_top;
+    gm_safe_stack_top = saved_caps;
+#endif
     gm_set_cur_fiber(me);
 }
 
 GM_API void gm_with_clause(gm_with *w) {
     gm_fiber *fb = w->event_fiber;
-    fb->thunk(fb->req, (gm_cont){fb, fb->epoch});
+    fb->thunk(fb->req, gm_cont_of(fb));
 }
 
 GM_API void gm_ctl_perform(gm_with *w, gm_clause_thunk thunk, void *req, void *res) {
@@ -377,6 +532,12 @@ GM_API void gm_ctl_perform(gm_with *w, gm_clause_thunk thunk, void *req, void *r
 
 GM_API _Noreturn void gm_fiber_finish(gm_fiber *fb) {
     gm_with *w = fb->owner;
+#ifdef GM_SAFE
+    gm_safe_stack_pop(NULL);
+#ifdef GM_FREESTANDING
+    gm_fiber_unlend(fb);
+#endif
+#endif
     fb->state = GM_FB_DONE;
     w->event = GM_EV_DONE;
     w->event_fiber = fb;
@@ -389,7 +550,11 @@ GM_API _Noreturn void gm_fiber_finish(gm_fiber *fb) {
 static gm_fiber *gm_cont_take(gm_with *w, const void *k, const char *file, uint32_t line, uint32_t col) {
     gm_cont c;
     memcpy(&c, k, sizeof c);
+#ifdef GM_SAFE
+    gm_fiber *fb = gm_fiber_at(c.fiber);
+#else
     gm_fiber *fb = c.fiber;
+#endif
     if (fb == NULL || fb->epoch != c.epoch || fb->state != GM_FB_SUSPENDED) {
         gm_trap("this continuation was already consumed (§14.2)", file, line, col);
     }
@@ -411,6 +576,9 @@ GM_API void *gm_resume(gm_with *w, const void *k, const char *file, uint32_t lin
 static void gm_cancel(gm_with *w, gm_fiber *fb, const char *file, uint32_t line, uint32_t col) {
     if (!fb->started) {
         fb->state = GM_FB_DONE;
+#if defined(GM_SAFE) && defined(GM_FREESTANDING)
+        gm_fiber_unlend(fb);
+#endif
         return;
     }
     gm_unwind saved = gm_unw;
@@ -450,6 +618,18 @@ GM_API void gm_with_end(gm_with *w, bool crossing, const char *file, uint32_t li
     while (w->owned) {
         gm_fiber *fb = w->owned;
         w->owned = fb->own_next;
+#ifdef GM_SAFE
+        gm_safe_frame_cap *cur = fb->safe_caps;
+        while (cur != NULL) {
+            gm_safe_frame_cap *prev = cur->prev;
+            gm_safe_cap_revoke(cur->cap);
+            cur = prev;
+        }
+        fb->safe_caps = NULL;
+#ifdef GM_FREESTANDING
+        gm_fiber_unlend(fb);
+#endif
+#endif
         fb->state = GM_FB_DONE;
         fb->pool_next = gm_fiber_pool;
         gm_fiber_pool = fb;

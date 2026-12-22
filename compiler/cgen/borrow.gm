@@ -20,6 +20,7 @@
 /// For each parameter of `f`: whether it is used in place of a copy.
 borrowed_params :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
     def := g.prog.func(f);
+    if g.opts.safe { return make_fill(def.params.len, false) }
     out := list(bool);
     any := false;
     for p in def.params {

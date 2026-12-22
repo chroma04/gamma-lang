@@ -87,6 +87,9 @@ pub FnGen :: struct {
     pub borrowed: []bool,
     /// For each local: whether it lives in the frame struct (`frame_locals`).
     pub in_frame: []bool,
+    /// Safe mode: for each local (including synthetic LIR locals), whether its address is
+    /// taken and it therefore has raw byte storage and a live stack capability.
+    pub safe_addr: []bool = empty_slice(bool),
     /// The temporaries and labels of the C function being generated (`fresh` numbers them
     /// across the helpers of the Gamma function, for unique names).
     pub names: u32 = 0,

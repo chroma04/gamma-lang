@@ -65,9 +65,11 @@ CTypes :: struct {
     member_set: hash_map.HashMap(string, bool),
     /// `-g`: the debugger views built so far (see `views.gm`).
     views: Views,
+    /// Native Safe mode (`--mode=safe`): pointers are `gm_sptr`, pointer-bearing blobs are `gm_sb`.
+    pub safe: bool = false,
 }
 
-ctypes :: fn(s: ^Sema, t: Target) -> CTypes needs Alloc => CTypes(
+ctypes :: fn(s: ^Sema, t: Target, safe: bool = false) -> CTypes needs Alloc => CTypes(
     s: s,
     lay: layouts(s, t),
     blobs: list(BlobDef),
@@ -88,6 +90,7 @@ ctypes :: fn(s: ^Sema, t: Target) -> CTypes needs Alloc => CTypes(
     debug_names: false,
     member_set: hash_map.hash_map(string, bool),
     views: views(),
+    safe: safe,
 )
 
 // ---------------------------------------------------------------------------------
@@ -171,7 +174,7 @@ make_cty :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc => match ty.repr(t) {
     .Float(32) => "float",
     .Float(_) => "double",
     .Bool => "uint8_t",
-    .Ptr => "void *",
+    .Ptr => if ty.safe => "gm_sptr" else "void *",
     .Closure => "gm_closure",
     .Handler => "gm_hval",
     .Blob => {
@@ -190,8 +193,8 @@ make_cty :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc => match ty.repr(t) {
 
 /// The typed C struct holding values of `t`, if it has one: a struct, tuple or array
 /// whose members are the fields (or elements) at their Gamma offsets, with explicit
-/// padding members. Packed and `#bits` structs, `#c_union`s, zero-size types and 32-bit
-/// targets use blobs.
+/// padding members. Packed and `#bits` structs, `#c_union`s, zero-size types, Safe-mode
+/// pointer-bearing aggregates, and 32-bit targets use blobs.
 typed :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
     if m? = ty.typed_cache.get(t.id) { return m }
     m := ty.make_typed(t);
@@ -214,7 +217,7 @@ NamedOffset :: struct {
 }
 
 make_typed :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
-    if ty.lay.target.filc or ty.lay.target.ptr_bytes is not 8 or ty.size(t) is 0 { return null }
+    if ty.safe_sb(t) or ty.lay.target.ptr_bytes is not 8 or ty.size(t) is 0 { return null }
     items := list(Member);
     match ty.kind(t) {
         .Array(len, elem, _) => {
@@ -411,7 +414,8 @@ FieldCty :: struct {
 field_cty :: fn(ty: ^CTypes, t: Ty) -> ?FieldCty needs Alloc {
     match ty.repr(t) {
         .Bool => return FieldCty(cty: "_Bool", dims: ""),
-        .Int(_) => .Float(_) => .Ptr => return FieldCty(cty: ty.cty(t), dims: ""),
+        .Int(_) => .Float(_) => return FieldCty(cty: ty.cty(t), dims: ""),
+        .Ptr => return FieldCty(cty: "void *", dims: ""),
         .Closure => .Handler => return null,
         .Blob => {}
     }
@@ -633,32 +637,15 @@ int_cty :: fn(signed: bool, storage: u64) -> string => match storage {
 }
 
 blob_name :: fn(size: u64, align: u64, kind: BlobKind) -> string needs Alloc => match kind {
-    .Words => str.format("gm_w{}_{}", size, align),
-    .Lanes(ptrs) => {
-        lanes := list(u8);
-        for p in ptrs { lanes.push(if p => 'p' else 'w') }
-        str.format("gm_l{}_{}_{}", size, align, lanes.items)
-    }
-    _ => str.format("gm_b{}_{}", size, align),
+    .SafeBlob => str.format("gm_sb{}_{}", size, align),
+    .Bytes => str.format("gm_b{}_{}", size, align),
 }
 
-/// What a blob is made of in C. Under Fil-C a blob is copied fastest as a struct of
-/// pointer-sized members, which a copy moves one by one, with no call into the runtime:
-/// - a value that holds no pointer is a struct of words (`Words`), and the memory it lands
-///   in needs no capabilities;
-/// - a value whose pointers are always in the same words, such as a struct of pointers and
-///   numbers, is a struct of those words typed as pointers or as numbers (`Lanes`), so that
-///   a copy keeps the capabilities of its pointers;
-/// - any other value that may hold a pointer, such as a union whose variants hold a pointer
-///   and a number in the same word, is a union of its bytes with pointer-sized lanes
-///   (`Pointers`). A struct of pointers would not do: where the same word is also read as a
-///   number, the optimizer turns the pointer into a number and back, which drops its
-///   capability.
+/// What a blob is made of in C: plain bytes (`Bytes`), or bytes paired with an InvisiCap
+/// capability shadow array (`SafeBlob`) for pointer-bearing aggregates in Safe builds.
 pub BlobKind :: enum {
     Bytes,
-    Pointers,
-    Words,
-    Lanes([]const bool),
+    SafeBlob,
 }
 
 /// A blob typedef: what it is sorted by, and its text.
@@ -669,58 +656,31 @@ BlobDef :: struct {
     text: string,
 }
 
-/// The order of the blobs: by size, alignment, then kind (lanes
-/// compared word by word, numbers before pointers).
+/// The order of the blobs: by size, alignment, then kind.
 blob_before :: fn(x, y: ^const BlobDef) -> bool {
     if x.size is not y.size { return x.size < y.size }
     if x.align is not y.align { return x.align < y.align }
-    rx := kind_rank(x.kind);
-    ry := kind_rank(y.kind);
-    if rx is not ry { return rx < ry }
-    if .Lanes(a) = x.kind and .Lanes(b) = y.kind {
-        for i in 0..a.len.min(b.len) {
-            if a[i] is not b[i] { return b[i] }
-        }
-        return a.len < b.len
-    }
-    false
+    kind_rank(x.kind) < kind_rank(y.kind)
 }
 
 kind_rank :: fn(k: BlobKind) -> u8 => match k {
     .Bytes => 0,
-    .Pointers => 1,
-    .Words => 2,
-    .Lanes(_) => 3,
+    .SafeBlob => 1,
 }
 
 /// The C representation of a blob of type `t`, of size `s` and alignment `a`.
 blob_kind :: fn(ty: ^CTypes, t: Ty, s: u64, a: u64) -> BlobKind needs Alloc {
-    pb := ty.lay.target.ptr_bytes;
-    if not ty.lay.target.filc or a < pb or s < pb or s % pb is not 0 { return .Bytes }
-    if not ty.lay.may_hold_pointers(t) { return .Words }
-    if lanes? = ty.lay.pointer_words(t) { return .Lanes(lanes) }
-    .Pointers
+    _ = s;
+    _ = a;
+    if ty.safe_sb(t) => .SafeBlob else .Bytes
 }
 
-/// The typedef of a blob. Under Fil-C a blob that may hold pointers keeps them in
-/// pointer-typed lanes: a pointer keeps its capability only while it is stored as a
-/// pointer, and a struct of bytes passed or returned by value travels in integer
-/// registers, which would drop the capabilities of the pointers in it.
+/// The typedef of a blob.
 blob_typedef :: fn(ty: ^CTypes, s: u64, a: u64, kind: BlobKind, name: string) -> string needs Alloc {
     pb := ty.lay.target.ptr_bytes;
     match kind {
         .Bytes => str.format("typedef struct {{ _Alignas({}) uint8_t b[{}]; }} {};\n", a, s, name),
-        .Pointers => str.format("typedef union {{ _Alignas({}) uint8_t b[{}]; void *gm_lanes[{}]; }} {};\n", a, s, s / pb, name),
-        .Words => str.format("typedef struct {{ _Alignas({}) uintptr_t gm_w[{}]; }} {};\n", a, s / pb, name),
-        .Lanes(ptrs) => {
-            members := list(u8);
-            for i, p in enumerate(ptrs) {
-                if i > 0 { members.push(' ') }
-                if i is 0 { members.write("_Alignas({}) ", a) }
-                members.write("{} l{};", if p => "void *" else "uintptr_t", i)
-            }
-            str.format("typedef struct {{ {} }} {};\n", members.items, name)
-        }
+        .SafeBlob => str.format("typedef struct {{ _Alignas({}) uint8_t b[{}]; uint64_t c[{}]; }} {};\n", a, s, (s / pb).max(1), name),
     }
 }
 

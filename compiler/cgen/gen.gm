@@ -42,10 +42,12 @@ unsupported :: fn(span: source.Span, what: string) -> Unsup needs Alloc =>
 
 /// Options of a C build.
 pub Options :: struct {
-    /// Debug, Checked: checked operations trap (§1.4). Fast drops the checks.
+    /// Debug, Checked, Safe: checked operations trap (§1.4). Fast drops the checks.
     pub checks: bool = true,
     /// Debug: heap blocks are tracked so double and invalid frees trap.
     pub debug: bool = true,
+    /// Safe: native GIMSO InvisiCaps memory safety (§18.7).
+    pub safe: bool = false,
     /// `-g`: map the C to the Gamma source and name the frame fields after the locals
     /// (see `debug.gm`).
     pub debug_info: bool = false,
@@ -148,6 +150,14 @@ pub Gen :: struct {
     pub lir_parents: List(bool),
     /// The function `lir_of` lowered last, and its LIR.
     pub lir_last: ?struct { f: u32, func: lir.Func } = null,
+    /// Safe mode static capability and aux descriptors (`safe.gm`).
+    pub safe_statics: List(SafeStaticDesc),
+    pub safe_auxes: List(SafeAuxDesc),
+    pub safe_fn_caps: hash_map.HashMap(u32, string),
+    pub safe_fw_done: hash_map.HashMap(u32, string),
+    pub safe_c_wrap_done: hash_map.HashMap(u32, string),
+    pub safe_upvar_addr: ?hash_map.HashMap((u32, u32), bool) = null,
+    pub safe_addr_memo: List(?[]bool),
 }
 
 /// What the back end produces.
@@ -163,6 +173,8 @@ pub Generated :: struct {
     pub freestanding: bool = false,
     /// A freestanding program with a `#trap_hook`.
     pub trap_hook: bool = false,
+    /// The capabilities that a Safe program's constants, globals and functions have.
+    pub safe_statics: usize = 0,
 }
 
 /// Translates the program to C source whose `main` runs `entry`.
@@ -185,7 +197,7 @@ pub generate_tests :: fn(p: ^Prog, entries: []const u32, opts: Options) -> Unsup
 generate_entries :: fn(p: ^Prog, entries: []const u32, select: bool, opts: Options) -> Unsup!Generated needs sema.Load {
     g := Gen(
         prog: p,
-        ty: ctypes(p.s, p.target),
+        ty: ctypes(p.s, p.target, opts.safe),
         opts: opts,
         effect_ids: hash_map.hash_map(string, u32),
         stubs: hash_map.hash_map(string, string),
@@ -233,6 +245,12 @@ generate_entries :: fn(p: ^Prog, entries: []const u32, select: bool, opts: Optio
         statics_cells: list(StaticCell),
         cell_ids: hash_map.hash_map(usize, u32),
         lir_parents: list(bool),
+        safe_statics: list(SafeStaticDesc),
+        safe_auxes: list(SafeAuxDesc),
+        safe_fn_caps: hash_map.hash_map(u32, string),
+        safe_fw_done: hash_map.hash_map(u32, string),
+        safe_c_wrap_done: hash_map.hash_map(u32, string),
+        safe_addr_memo: list(?[]bool),
     );
     g.ty.debug_names = opts.debug_info;
     for entry in entries { g.queue(entry) }
@@ -322,7 +340,7 @@ generate_entries :: fn(p: ^Prog, entries: []const u32, select: bool, opts: Optio
         // function (see `split`), so the tail starts with one of its own.
         tail: str.format("{}{}{}{}", reset, consts.init, exports, main_text),
     );
-    Generated(code: out.items, parts: parts, libs: g.libs.items, freestanding: freestanding, trap_hook: freestanding and p.s.trap_hook is not null)
+    Generated(code: out.items, parts: parts, libs: g.libs.items, freestanding: freestanding, trap_hook: freestanding and p.s.trap_hook is not null, safe_statics: g.safe_statics.len)
 }
 
 // ---------------------------------------------------------------------------------
@@ -509,6 +527,11 @@ static_bytes :: fn(g: ^Gen, bytes: []const u8) -> string needs Alloc {
     n := content_name("gm_s", bytes);
     g.statics.put(bytes, n);
     g.static_defs.write("static const uint8_t {}[{}] = {};\n", n, bytes.len + 1, c_string(bytes));
+    if g.opts.safe {
+        cap := safe_str_cap_name(n);
+        g.static_defs.write("static uint64_t {};\n", cap);
+        g.safe_reg_static(cap, n, str.format("{}", bytes.len + 1), "GM_CAP_READONLY")
+    }
     n
 }
 
@@ -516,7 +539,14 @@ static_bytes :: fn(g: ^Gen, bytes: []const u8) -> string needs Alloc {
 /// and for each placeholder the value it writes and its spec (NULL for the default).
 template_table :: fn(g: ^Gen, t: ^const tir.TemplateTable) -> string needs Alloc {
     pieces := list(string);
-    for p in t.pieces { pieces.push(str.format("{{{}, {}}}", g.static_bytes(p), p.len)) }
+    for p in t.pieces {
+        sb := g.static_bytes(p);
+        if g.opts.safe {
+            pieces.push(str.format("{{{}, {}, &{}}}", sb, p.len, safe_str_cap_name(sb)))
+        } else {
+            pieces.push(str.format("{{{}, {}}}", sb, p.len))
+        }
+    }
     index := list(string);
     specs := list(string);
     for i in 0..t.specs.len {
@@ -707,10 +737,16 @@ gen_exports :: fn(g: ^Gen) -> Unsup!string needs sema.Load {
                 out.write("static {} {};\n", pty, a);
                 stores.write("{} = a{}; ", a, i)
             }
-            // The function takes mirrors itself (it has the plain convention).
-            args.push(if g.ty.mirror(t) is not null => a else str.format("({}){}", g.ty.cty(t), a))
+            // In Safe mode, the export calls the C-ABI wrapper which already takes C-ABI types.
+            if g.opts.safe {
+                args.push(a)
+            } else {
+                // The function takes mirrors itself (it has the plain convention).
+                args.push(if g.ty.mirror(t) is not null => a else str.format("({}){}", g.ty.cty(t), a))
+            }
         }
-        call := str.format("{}({})", g.addr_name(f), str.join(args.items, ", "));
+        target_fn := if g.opts.safe => g.safe_c_callback_wrapper(f) or g.fn_name(f) else g.addr_name(f);
+        call := str.format("{}({})", target_fn, str.join(args.items, ", "));
         param_text: string = if params.len is 0 => "void" else str.join(params.items, ", ");
         // A freestanding program has no `main`, and a WASI module's host may call an
         // export without running `main`: each export starts the program first.
@@ -719,7 +755,7 @@ gen_exports :: fn(g: ^Gen) -> Unsup!string needs sema.Load {
         value := "";
         if not g.ty.is_unit(def.ret) {
             ret = try g.c_abi_type(def.ret, def.span);
-            value = if g.ty.mirror(def.ret) is not null => call else str.format("({}){}", ret, call)
+            value = if g.opts.safe or g.ty.mirror(def.ret) is not null => call else str.format("({}){}", ret, call)
         }
         body: string = if value.len is 0 => str.format("{}{};", start, call) else str.format("{}return {};", start, value);
         if wasi {
@@ -823,7 +859,16 @@ gen_entry :: fn(g: ^Gen, entry: u32, n: usize) -> Unsup!string needs sema.Load {
                 name := g.ty.show(err);
                 s.write("        gm_buf_push(&b, {}, {});\n", c_string(name), name.len)
             }
-            s.write("        gm_format(&b, {}, (uint8_t *)&r + {}, true);\n", d, offs[1]);
+            if g.opts.safe {
+                view: string = if g.ty.safe_sb(ret) {
+                    str.format("gm_sview_at((gm_sview){{r.b, r.c, {}}}, {})", g.ty.safe_sb_words(ret), offs[1])
+                } else {
+                    str.format("(gm_sview){{(const uint8_t *)&r + {}, NULL, 0}}", offs[1])
+                };
+                s.write("        gm_format(&b, {}, {}, true);\n", d, view)
+            } else {
+                s.write("        gm_format(&b, {}, (uint8_t *)&r + {}, true);\n", d, offs[1])
+            }
             s.extend("        gm_buf_push(&b, \"\\n\", 1);\n        gm_flush();\n");
             s.extend("        gm_write_err(b.data, b.len);\n        return 1;\n    }\n");
             if g.ty.is_integer(ok) {
@@ -976,6 +1021,7 @@ callee_name :: fn(g: ^Gen, f: u32) -> string needs Alloc => g.fn_name(f)
 /// passes large values by address or returns a large value through `gm_out`, so C code
 /// and plain function pointers call a wrapper.
 needs_wrapper :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
+    if g.opts.safe { return false }
     def := g.prog.func(f);
     if def.kind is .Foreign(_) or not g.is_plain(f) { return false }
     for p in def.params {
@@ -1015,7 +1061,8 @@ foreign_decl :: fn(g: ^Gen, f: u32) -> Unsup!() needs Alloc {
 c_abi_type :: fn(g: ^Gen, t: Ty, span: source.Span) -> Unsup!string needs Alloc {
     match g.ty.repr(t) {
         .Bool => "_Bool",
-        .Int(_) => .Float(_) => .Ptr => g.ty.cty(t),
+        .Ptr => "void *",
+        .Int(_) => .Float(_) => g.ty.cty(t),
         _ => {
             if m? = g.ty.mirror(t) { return m }
             !unsupported(span, str.format("passing `{}` by value to or from C", g.ty.show(t)))

@@ -150,20 +150,6 @@ has_white_space :: fn(s: string) -> bool {
     false
 }
 
-/// The toolchain of a Safe build (§18.7), which compiles with Fil-C: as `from_env`, except
-/// that without `CC` the compiler is Fil-C's `filcc`, found on `PATH` or in `/opt/fil/bin`.
-/// Whether the compiler really is Fil-C is up to the caller to check, with `target`.
-#allow("needless-pub")
-pub for_safe_build :: fn() -> string!Toolchain needs Alloc + Env + Fs {
-    t := try from_env();
-    if env_var("CC") is not null { return t }
-    found := load.find_on_path("filcc");
-    if found is null and load.is_file("/opt/fil/bin/filcc") { found = "/opt/fil/bin/filcc" }
-    filcc := found or return !"Safe builds compile with the Fil-C compiler (https://fil-c.org), but `filcc` is neither on PATH nor in /opt/fil/bin; install it or set CC";
-    t.cc = words_of(filcc, null);
-    t
-}
-
 /// Whether this is the plain system compiler (`cc` with no extra options), or a compiler
 /// the driver chose for the host (`host_from_env`), which compile for the host.
 is_default :: fn(t: ^const Toolchain) -> bool => (t.host or (t.cc.len is 1 and t.cc[0] is DEFAULT_CC)) and t.cflags.len is 0 and t.ldflags.len is 0
@@ -459,7 +445,6 @@ target_from_macros :: fn(macros: string) -> string!load.Target needs Alloc {
         int128_align: if has("__s390x__") => 8 else 16,
         os: os_name,
         arch: arch,
-        filc: has("__FILC__"),
         f16: has("__FLT16_MANT_DIG__"),
     )
 }

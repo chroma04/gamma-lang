@@ -44,7 +44,7 @@ static pthread_mutex_t gm_spawn_lock = PTHREAD_MUTEX_INITIALIZER;
 
 /* A pipe whose both ends are close-on-exec. */
 static int gm_pipe_cloexec(int fds[2]) {
-#if defined(__linux__) && !defined(__FILC__)
+#if defined(__linux__)
     return pipe2(fds, O_CLOEXEC);
 #else
     if (pipe(fds) != 0) return -1;
@@ -363,7 +363,7 @@ GM_API int64_t gm_proc_launch(const void *argv, size_t argc, const void *env, si
  * leaves the child no lock held by a thread it does not have and none of our buffered
  * output; holding gm_spawn_lock keeps it from inheriting the pipe ends of a child that
  * another thread is starting. The child ends with gm_proc_fork_exit. */
-#if defined(__linux__) && defined(__GLIBC__) && !defined(__FILC__)
+#if defined(__linux__) && defined(__GLIBC__)
 GM_API int64_t gm_proc_fork(void) {
     gm_flush();
     fflush(stderr);
@@ -384,6 +384,9 @@ GM_API int64_t gm_proc_fork(void) {
         gm_rt_acquire();
         pid = fork();
         if (pid < 0) e = errno;
+#ifdef GM_SAFE_THREADS
+        if (pid == 0) gm_safe_after_fork();
+#endif
         gm_rt_release();
         funlockfile(stderr);
         funlockfile(stdout);

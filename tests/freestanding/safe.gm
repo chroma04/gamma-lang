@@ -1,0 +1,55 @@
+// A freestanding program in Safe mode (spec §3.7.1, §18.7): it has no heap, so the
+// capabilities of its locals and what remembers their pointers come from fixed tables, which
+// a program that runs for long must not use up, and its fibers run on its own memory, which
+// it must leave alone meanwhile.
+hw :: foreign "c" {
+    put :: fn(text: [^]const u8, len: usize)
+    stop :: fn() -> never
+}
+
+through :: fn(p: ^^u64) -> u64 => p^^
+
+#export("tick")
+tick :: fn(v: u64) -> u64 {
+    x := v;
+    q: ^u64 = &x;
+    through(&q)
+}
+
+Yield :: effect { yield: ctl(v: u64) -> u64 }
+
+#global stacks: [2][32768]u8 = [2][32768]u8(..[32768]u8(..0))
+
+body :: fn(v: u64) -> u64 needs Yield {
+    x := v;
+    q := &x;
+    Yield.yield(through(&q)) + x
+}
+
+/// Runs a fiber on the first of the stacks. Meanwhile the other one can be used, and the
+/// first (with `poke`) not.
+#export("run_fiber")
+run_fiber :: fn(v: u64, poke: bool) -> u64 needs Sys {
+    with (handler Yield {
+        yield(x, k) => {
+            stacks[1][5] = 7;
+            if poke { stacks[0][5] = 7 }
+            resume(k, x * 2)
+        }
+    }) on stacks[0][..] {
+        body(v)
+    }
+}
+
+/// After its fibers have ended, the memory is the program's again.
+#export("reuse")
+reuse :: fn() -> u8 needs Sys {
+    stacks[0][5] = 9;
+    stacks[0][5]
+}
+
+#trap_hook
+on_trap :: fn(msg: string, loc: SourceLocation) -> never needs Sys {
+    hw.put(msg.ptr, msg.len);
+    hw.stop()
+}

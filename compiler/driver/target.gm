@@ -5,11 +5,11 @@ pkg :: import "../pkg"
 str :: import "std/str"
 
 /// Chooses the C toolchain and the target of the compilation `opts` describe, from the
-/// command line (`--target`, `--mode`) and the environment (`CC`, `CFLAGS`, `LDFLAGS`; for a
-/// Safe build, Fil-C), and records them in `opts`. The target is the one the toolchain
-/// compiles for; if the toolchain cannot be used it stays the host, and the error is
-/// reported when a native build needs the toolchain. An explicit target must be reachable:
-/// there is nothing else to fall back to, so it ends the process.
+/// command line (`--target`, `--mode`) and the environment (`CC`, `CFLAGS`, `LDFLAGS`),
+/// and records them in `opts`. The target is the one the toolchain compiles for; if the
+/// toolchain cannot be used it stays the host, and the error is reported when a native
+/// build needs the toolchain. An explicit target must be reachable: there is nothing else
+/// to fall back to, so it ends the process.
 pub new_session :: fn(opts: ^Options) needs Alloc + Env + Err + Fs + Proc {
     match chosen_toolchain(opts) {
         !e => {
@@ -26,23 +26,11 @@ pub new_session :: fn(opts: ^Options) needs Alloc + Env + Err + Fs + Proc {
 /// The toolchain `opts` ask for and, in `opts.target`, the machine it builds for.
 chosen_toolchain :: fn(opts: ^Options) -> string!Toolchain needs Alloc + Env + Fs + Proc {
     if triple? = opts.target_triple {
-        if opts.mode is .Safe {
-            return !"`--target` cannot be combined with `--mode=safe`, which builds for the host with Fil-C"
-        }
         t := with_manifest_flags(try for_target(triple), opts.manifest_cflags, opts.manifest_ldflags);
         opts.target = try target_for(&t, triple);
         return t
     }
-    if opts.mode is .Safe {
-        t := with_manifest_flags(try for_safe_build(), opts.manifest_cflags, opts.manifest_ldflags);
-        tg := try target(&t);
-        if not tg.filc {
-            return !str.format("Safe builds compile with the Fil-C compiler (https://fil-c.org), but the C compiler `{}` is not Fil-C", display(&t))
-        }
-        opts.target = tg;
-        return t
-    }
-    t := with_manifest_flags(try host_from_env(opts.mode in (.Checked, .Fast)), opts.manifest_cflags, opts.manifest_ldflags);
+    t := with_manifest_flags(try host_from_env(opts.mode in (.Checked, .Safe, .Fast)), opts.manifest_cflags, opts.manifest_ldflags);
     opts.target = try target(&t);
     t
 }

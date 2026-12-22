@@ -8,7 +8,7 @@ pkg :: import "../pkg"
 /// What gamma was asked to do.
 pub Command :: enum { Lex, Parse, Modules, Decls, Tir, Lir, Check, Lint, Fix, Build, Run, Test, Bench }
 
-/// The build modes of §1.4 (Safe compiles with Fil-C).
+/// The build modes of §1.4.
 pub Mode :: enum { Debug, Checked, Safe, Fast }
 
 pub Options :: struct {

@@ -1,0 +1,42 @@
+//! mode: safe
+// A fiber's return addresses are not in memory that the program can write or free: Safe
+// builds run each fiber on memory of its own, as large as the slice it was given (§18.7).
+Yield :: effect { yield: ctl(v: i64) -> i64 }
+
+worker :: fn(base: i64) -> i64 needs Yield {
+    a := Yield.yield(base);
+    a + base
+}
+
+overwritten :: fn() needs Out {
+    stack: [65536]u8 = ---;
+    res := with (handler Yield {
+        yield(v, k) => {
+            stack[..].fill(0x41);
+            resume(k, v * 2)
+        }
+    }) on stack[..] {
+        worker(10)
+    };
+    print("overwritten {}, {}\n", res, stack[65535])
+}
+
+release :: fn(s: []u8) needs Alloc { free(s) }
+
+freed :: fn() needs Out + Alloc {
+    stack := make(u8, 1 << 20);
+    res := with (handler Yield {
+        yield(v, k) => {
+            release(stack);
+            resume(k, v * 2)
+        }
+    }) on stack {
+        worker(20)
+    };
+    print("freed {}\n", res)
+}
+
+main :: fn() needs Out + Alloc {
+    overwritten();
+    freed()
+}

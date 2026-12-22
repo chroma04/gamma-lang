@@ -5,7 +5,7 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
 
 ## Architecture
 - **Stay on C backend + shared LIR (no LLVM backend):** C gives portable ABI/FFI, cross-targets
-  (x86-64, aarch64, s390x, Windows MinGW, WASI, freestanding), Fil-C Safe mode, and top-tier
+  (x86-64, aarch64, s390x, Windows MinGW, WASI, freestanding), native GIMSO Safe mode, and top-tier
   optimization (Clang `-O3` / GCC) without a multi-hundred-MB LLVM dependency. Shared LIR
   (`compiler/lir/`) keeps interpreter and C codegen semantically aligned. Re-decided with
   evidence (Dec 2026): the `llvm` branch prototype stays unmerged as reference (≈2% gain,
@@ -78,9 +78,13 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   qualified except bare `yield`; `fn` ops may declare constant default results (§12.1);
   `defer` may perform only `fn` ops (a helper `needs Env` could `exit`, §8.8).
 - **Memory safety without a borrow checker:** compile-time must-analysis for dead values
-  (§15.6–§15.7, `#tied`/`#invalidates`, constant bounds §7.9) + may-mode lints + Fil-C
-  `--mode=safe` for runtime memory safety. No ownership/borrow checker and no stdlib handle
-  pool (use guide idioms).
+  (§15.6–§15.7, `#tied`/`#invalidates`, constant bounds §7.9) + may-mode lints + native
+  GIMSO InvisiCaps `--mode=safe` (`cgen/safe.gm`, `runtime/rt_safe.c`) for runtime memory
+  safety across all C targets including native fibers. C code is not checked: pointers from
+  C get the bounds of the object they point into if it was given to C, else C's memory
+  unbounded. Freed memory waits for all threads (QSBR), not in a fixed-size quarantine,
+  which a slow thread could outlast. No ownership/borrow checker and no
+  stdlib handle pool (use guide idioms).
 - **Errors & allocation:** OOM performs `Alloc.exhausted` (traps by default; `out_of_memory`
   recovers, §15.2) rather than making every allocation return `E!T`. Postfix `?`/`!` always
   traps (`try` propagates and lifts into wider enum errors).

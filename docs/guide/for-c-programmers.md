@@ -1101,7 +1101,7 @@ The one rule behind every check: it traps in Debug, Checked and Safe builds and 
 | --- | --- | --- | --- |
 | `debug` (the default of the tool) | no | all | development: poisons uninitialized and freed memory (`0xAA`, `0xDD`), tags allocations, guard pages, leak-checking tests |
 | `checked` | yes | all | what you ship by default |
-| `safe` | yes | all, plus every memory access | untrusted input: use after free, double free, out-of-bounds many-pointer access all trap (built through the C back end with [Fil-C](https://fil-c.org)) |
+| `safe` | yes | all, plus every memory access | untrusted input: use after free, double free, out-of-bounds many-pointer access all trap (native invisible capabilities, any standard C compiler) |
 | `fast` | yes | none (division still traps) | code you have tested under the others and measured |
 
 ```text

@@ -1,0 +1,17 @@
+//! mode: safe
+//! exit: 134
+// Calling a function pointer cast to an incompatible signature traps in Safe
+// builds (§18.7).
+one :: fn(a: i64) -> i64 => a + 1
+
+Cast :: union {
+    a: ^fn(i64) -> i64,
+    b: ^fn(i64, i64) -> i64,
+}
+
+main :: fn() needs Out {
+    f: ^fn(i64) -> i64 = one;
+    print("ok {}\n", f(41));
+    bad := @black_box(Cast(a: f).b);
+    print("bad {}\n", bad(1, 2))
+}
