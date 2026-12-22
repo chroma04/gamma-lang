@@ -6,12 +6,10 @@ libc :: foreign "c" {
     calloc :: fn(n: usize, size: usize) -> ?rawptr
     free :: fn(p: rawptr)
     qsort :: fn(base: rawptr, n: usize, size: usize, compare: ^fn(a: rawptr, b: rawptr) -> i32)
-    strtoul :: fn(s: cstring, end: ^?cstring, base: i32) -> c_ulong
+    strtoull :: fn(s: cstring, end: ^?cstring, base: i32) -> u64
     memchr :: fn(p: rawptr, byte: i32, n: usize) -> ?rawptr
     signal :: fn(n: i32, handler: ?^fn(n: i32) needs Sys) -> ?^fn(n: i32) needs Sys
 }
-
-c_ulong :: usize
 
 Rec :: struct { name: string, key: u64 }
 
@@ -53,16 +51,19 @@ kept :: fn() needs Out + Sys {
 written :: fn() needs Out + Sys {
     text := c"42rest";
     end: ?cstring = null;
-    n := libc.strtoul(text, &end, 10);
+    n := libc.strtoull(text, &end, 10);
     print("written {} {}\n", n, end?[3])
 }
 
 #global got: i32 = 0
 on_signal :: fn(n: i32) needs Sys { got = n }
 
+// `SIGTERM`, a signal that every system has.
+SIGTERM :: 15
+
 returned :: fn() needs Out + Sys {
-    _ = libc.signal(10, on_signal);
-    old := libc.signal(10, null)?;
+    _ = libc.signal(SIGTERM, on_signal);
+    old := libc.signal(SIGTERM, null)?;
     old(3);
     print("returned {}\n", got)
 }
