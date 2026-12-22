@@ -1577,7 +1577,7 @@ __attribute__((aligned(4))) gm_tf5srh4mp4b3i gm_f_index_of_byte_cas6j2s(gm_b16_8
     gm_l2 = ((uint64_t)0ULL);
     uint8_t t12 = gm_l1;
     gm_tloli3q8gou6k t13;
-    __typeof__(((gm_v32u8){0} + (uint8_t)(t12))) v14 = ((gm_v32u8){0} + (uint8_t)(t12)); memcpy(&t13, &v14, sizeof t13);
+    __typeof__(((uint8_t)(t12) - (gm_v32u8){0})) v14 = ((uint8_t)(t12) - (gm_v32u8){0}); memcpy(&t13, &v14, sizeof t13);
     gm_l3 = t13;
     {
         for (;;) {

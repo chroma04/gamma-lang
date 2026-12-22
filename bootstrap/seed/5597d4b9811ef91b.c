@@ -2293,7 +2293,6 @@ extern const uint8_t gm_sn9h18hshc2p3[60];
 extern const uint8_t gm_snbihmvq8hfip[29];
 extern const uint8_t gm_snch62us408pn[22];
 extern const uint8_t gm_sne1lgqg4j81f[27];
-extern const uint8_t gm_snfgflqi0jrjj[23];
 extern const uint8_t gm_snie66eoi110n[22];
 extern const uint8_t gm_sniol5ip67k9b[15];
 extern const uint8_t gm_snj8kbefit27t[14];
@@ -4581,7 +4580,6 @@ const uint8_t gm_sn9h18hshc2p3[60] = "this condition always succeeds; use a plai
 const uint8_t gm_snbihmvq8hfip[29] = ")(((unsigned __int128)GM_LD(";
 const uint8_t gm_snch62us408pn[22] = "several are available";
 const uint8_t gm_sne1lgqg4j81f[27] = "`{}` is a foreign function";
-const uint8_t gm_snfgflqi0jrjj[23] = "(({}){{0}} + ({})({}))";
 const uint8_t gm_snie66eoi110n[22] = "` (\302\24720.3 lists them)";
 const uint8_t gm_sniol5ip67k9b[15] = "the address of";
 const uint8_t gm_snj8kbefit27t[14] = "cached builds";

@@ -1565,11 +1565,6 @@ struct gm_fr_fn_sgn0ask {
     gm_frame h;
     gm_b0_1 ret;
 };
-struct gm_fr_format_80d63q4 {
-    gm_frame h;
-    gm_tfeab279c16rr l0; /* args */
-    gm_b16_8 ret;
-};
 struct gm_fr_format_80i8qff {
     gm_frame h;
     gm_b16_8 ret;
@@ -2069,8 +2064,6 @@ __attribute__((aligned(4))) gm_b16_8 gm_f_format_6dvr333(void *env, gm_node *cx,
 __attribute__((aligned(4))) gm_b16_8 gm_f_format_6dvr333_sso7d0d(void *env, gm_node *cx, gm_node *inst, gm_tidu2er0d7h95 a0, void * a1, gm_b16_8 a2);
 __attribute__((aligned(4))) gm_b16_8 gm_f_format_74pd3in(void *env, gm_node *cx, gm_node *inst, const void * a0, void * a1, gm_b16_8 a2);
 __attribute__((aligned(4))) gm_b16_8 gm_f_format_74pd3in_sso7d0d(void *env, gm_node *cx, gm_node *inst, const void * a0, void * a1, gm_b16_8 a2);
-inline __attribute__((aligned(4))) gm_b16_8 gm_f_format_80d63q4(void *env, gm_node *cx, gm_node *inst, const void * a0);
-inline __attribute__((aligned(4))) gm_b16_8 gm_f_format_80d63q4_sso7d0d(void *env, gm_node *cx, gm_node *inst, const void * a0);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_format_80i8qff(void *env, gm_node *cx, gm_node *inst, gm_tnpifv20irnph a0);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_format_80i8qff_sso7d0d(void *env, gm_node *cx, gm_node *inst, gm_tnpifv20irnph a0);
 __attribute__((aligned(4))) gm_b16_8 gm_f_format_817tni2(void *env, gm_node *cx, gm_node *inst, const void * a0, void * a1, gm_b16_8 a2);
@@ -2426,7 +2419,6 @@ extern const uint8_t gm_slesj9fnpbent[24];
 extern const uint8_t gm_smhli04hme60d[30];
 extern const uint8_t gm_smloid035k91b[55];
 extern const uint8_t gm_sn674iiiekfov[74];
-extern const uint8_t gm_snfgflqi0jrjj[23];
 extern const uint8_t gm_sntddact5d6vp[4];
 extern const uint8_t gm_snurnbocs9786[49];
 extern const uint8_t gm_so2pnermu207h[23];
@@ -2452,7 +2444,6 @@ extern const uint8_t gm_sukitf61448ms[14];
 extern const uint8_t gm_suq81kgcl2c91[19];
 extern const uint8_t gm_svlfsqdbbpmt2[52];
 extern const uint8_t gm_svvbeos735pa5[84];
-extern const gm_tmpl gm_tpl0ctmeep80me6;
 extern const gm_tmpl gm_tpl0o9c14r51hfo;
 extern const gm_tmpl gm_tpl0pd502nvjf7a;
 extern const gm_tmpl gm_tpl12e8u6hvkejb;
@@ -2764,54 +2755,6 @@ inline __attribute__((aligned(4))) gm_b0_1 gm_f_fn_sgn0ask(void *env, gm_node *c
         goto gm_lad;
     }
     F.ret = GM_ZERO(gm_b0_1);
-    goto gm_fret;
-    goto gm_fret;
-gm_lad:;
-    if (gm_unw.kind == GM_RETURN && gm_unw.frame == &F.h) { gm_unw.kind = GM_NONE; goto gm_fret; }
-    goto gm_fprop;
-gm_fret:
-    return F.ret;
-gm_fprop:
-    return F.ret;
-}
-inline __attribute__((aligned(4))) gm_b16_8 gm_f_format_80d63q4(void *env, gm_node *cx, gm_node *inst, const void * a0) {
-    struct gm_fr_format_80d63q4 F;
-    GM_STACK_CHECK(&F, 64u);
-    F.h.up = (gm_frame *)env;
-    F.h.clause_lit = 0 && env != NULL;
-    (void)inst;
-    gm_b16_8 t2;
-    GM_ST(void *, (uint8_t *)&t2, (void *)(gm_snfgflqi0jrjj));
-    GM_ST(uintptr_t, (uint8_t *)&t2 + 8, (uintptr_t)(22));
-    gm_b16_8 t3 = gm_f_format_9u9ohk5((void *)NULL, cx, NULL, &(*(gm_tfeab279c16rr *)((uint8_t *)a0)), ((void *)&gm_tpl0ctmeep80me6), t2);
-    if (gm_unw.kind) {
-        goto gm_lad;
-    }
-    F.ret = t3;
-    goto gm_fret;
-    goto gm_fret;
-gm_lad:;
-    if (gm_unw.kind == GM_RETURN && gm_unw.frame == &F.h) { gm_unw.kind = GM_NONE; goto gm_fret; }
-    goto gm_fprop;
-gm_fret:
-    return F.ret;
-gm_fprop:
-    return F.ret;
-}
-inline __attribute__((aligned(4))) gm_b16_8 gm_f_format_80d63q4_sso7d0d(void *env, gm_node *cx, gm_node *inst, const void * a0) {
-    struct gm_fr_format_80d63q4 F;
-    GM_STACK_CHECK(&F, 64u);
-    F.h.up = (gm_frame *)env;
-    F.h.clause_lit = 0 && env != NULL;
-    (void)inst;
-    gm_b16_8 t2;
-    GM_ST(void *, (uint8_t *)&t2, (void *)(gm_snfgflqi0jrjj));
-    GM_ST(uintptr_t, (uint8_t *)&t2 + 8, (uintptr_t)(22));
-    gm_b16_8 t3 = gm_f_format_9u9ohk5_sso7d0d((void *)NULL, cx, NULL, &(*(gm_tfeab279c16rr *)((uint8_t *)a0)), ((void *)&gm_tpl0ctmeep80me6), t2);
-    if (gm_unw.kind) {
-        goto gm_lad;
-    }
-    F.ret = t3;
     goto gm_fret;
     goto gm_fret;
 gm_lad:;
@@ -8495,8 +8438,6 @@ extern __attribute__((aligned(4))) gm_b0_1 gm_f_fn_4j3mn00(void *env, gm_node *c
 extern __attribute__((aligned(4))) gm_b0_1 gm_f_fn_kvhjdan(void *env, gm_node *cx, gm_node *inst, gm_b16_8 a0);
 extern __attribute__((aligned(4))) gm_b0_1 gm_f_fn_sd4ufrj(void *env, gm_node *cx, gm_node *inst, gm_b16_8 a0);
 extern __attribute__((aligned(4))) gm_b0_1 gm_f_fn_sgn0ask(void *env, gm_node *cx, gm_node *inst, gm_b16_8 a0);
-extern __attribute__((aligned(4))) gm_b16_8 gm_f_format_80d63q4(void *env, gm_node *cx, gm_node *inst, const void * a0);
-extern __attribute__((aligned(4))) gm_b16_8 gm_f_format_80d63q4_sso7d0d(void *env, gm_node *cx, gm_node *inst, const void * a0);
 extern __attribute__((aligned(4))) gm_b16_8 gm_f_format_80i8qff(void *env, gm_node *cx, gm_node *inst, gm_tnpifv20irnph a0);
 extern __attribute__((aligned(4))) gm_b16_8 gm_f_format_80i8qff_sso7d0d(void *env, gm_node *cx, gm_node *inst, gm_tnpifv20irnph a0);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_format_817tni2(void *env, gm_node *cx, gm_node *inst, const void * a0, void * a1, gm_b16_8 a2) {

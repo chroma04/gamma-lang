@@ -3368,7 +3368,7 @@ inline __attribute__((aligned(4))) uint8_t gm_f_ascii_bytes_2hh3ivt(gm_b16_8 a0)
     gm_l0 = a0;
     {
         gm_tloli3q8gou6k t10;
-        __typeof__(((gm_v32u8){0} + (uint8_t)(((uint8_t)0ULL)))) v11 = ((gm_v32u8){0} + (uint8_t)(((uint8_t)0ULL))); memcpy(&t10, &v11, sizeof t10);
+        __typeof__(((uint8_t)(((uint8_t)0ULL)) - (gm_v32u8){0})) v11 = ((uint8_t)(((uint8_t)0ULL)) - (gm_v32u8){0}); memcpy(&t10, &v11, sizeof t10);
         gm_l1 = t10;
     }
     gm_l2 = ((uint64_t)0ULL);
@@ -3417,7 +3417,7 @@ gm_lb3:;
 gm_lb1:;
     {
         gm_tloli3q8gou6k t35;
-        __typeof__(((gm_v32u8){0} + (uint8_t)(((uint8_t)128ULL)))) v36 = ((gm_v32u8){0} + (uint8_t)(((uint8_t)128ULL))); memcpy(&t35, &v36, sizeof t35);
+        __typeof__(((uint8_t)(((uint8_t)128ULL)) - (gm_v32u8){0})) v36 = ((uint8_t)(((uint8_t)128ULL)) - (gm_v32u8){0}); memcpy(&t35, &v36, sizeof t35);
         gm_tloli3q8gou6k t37 = GM_LD(gm_tloli3q8gou6k, ((uint8_t *)&gm_l1));
         gm_v32u8 v38; memcpy(&v38, ((uint8_t *)&t37), sizeof v38);
         gm_v32u8 v39; memcpy(&v39, ((uint8_t *)&t35), sizeof v39);

@@ -4964,7 +4964,7 @@ __attribute__((aligned(4))) gm_tf5srh4mp4b3i gm_f_find_nab29co(gm_b16_8 a0, gm_b
         if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t40)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t40, gm_src3d0v42kavhv7, 80, 24);
         uint8_t t41 = GM_LD(uint8_t, (((uint8_t *)t39) + (uintptr_t)((uint64_t)0ULL) * 1));
         gm_t9s1tiskrmg88 t42;
-        __typeof__(((gm_v16u8){0} + (uint8_t)(t41))) v43 = ((gm_v16u8){0} + (uint8_t)(t41)); memcpy(&t42, &v43, sizeof t42);
+        __typeof__(((uint8_t)(t41) - (gm_v16u8){0})) v43 = ((uint8_t)(t41) - (gm_v16u8){0}); memcpy(&t42, &v43, sizeof t42);
         gm_l4 = t42;
         void * t44 = GM_LD(void *, ((uint8_t *)&gm_l1));
         uint64_t t45 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
@@ -4976,7 +4976,7 @@ __attribute__((aligned(4))) gm_tf5srh4mp4b3i gm_f_find_nab29co(gm_b16_8 a0, gm_b
         if ((uintptr_t)t50 >= (uintptr_t)(t45)) gm_trap_index((uintptr_t)t50, t45, gm_src3d0v42kavhv7, 81, 24);
         uint8_t t51 = GM_LD(uint8_t, (((uint8_t *)t44) + (uintptr_t)t50 * 1));
         gm_t9s1tiskrmg88 t52;
-        __typeof__(((gm_v16u8){0} + (uint8_t)(t51))) v53 = ((gm_v16u8){0} + (uint8_t)(t51)); memcpy(&t52, &v53, sizeof t52);
+        __typeof__(((uint8_t)(t51) - (gm_v16u8){0})) v53 = ((uint8_t)(t51) - (gm_v16u8){0}); memcpy(&t52, &v53, sizeof t52);
         gm_l5 = t52;
         uint64_t t54 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
         uint64_t x57 = t54;

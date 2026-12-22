@@ -2545,7 +2545,6 @@ extern const uint8_t gm_svq6hhfarqhmv[10];
 extern const uint8_t gm_svsf0pu3t8u6m[7];
 extern const uint8_t gm_svutc5hf6cgiv[2];
 extern const gm_spec *const gm_tpl07e4gjk0ub6d_s[];
-extern const uint32_t gm_tpl0ctmeep80me6_i[];
 extern const uint32_t gm_tpl0dd4lq7ke94q_i[];
 extern const gm_tmpl_piece gm_tpl0dd4lq7ke94q_p[];
 extern const uint32_t gm_tpl0e2i60vm7gtr_i[];
@@ -4245,7 +4244,6 @@ const gm_tmpl_piece gm_tplvcccam8nulr1_p[] = {{gm_sg5o5gf2u71g7, 8}, {gm_sg5gdnr
 const gm_tmpl_piece gm_tplvonunpuh0kn8_p[] = {{gm_sihdt3ld7f53j, 15}, {gm_sr4qbrk6tlgaa, 0}};
 const gm_tmpl_piece gm_tplvqfop4uu1u5q_p[] = {{gm_st28rv7m1lueb, 8}, {gm_sq9lne9r5j3u2, 7}, {gm_sig89vu0mvqtm, 18}};
 const gm_tmpl_piece gm_tplvrmulr6rg858_p[] = {{gm_s5vakuk6ui4kj, 8}, {gm_so514oj5nbhcu, 1}};
-const uint32_t gm_tpl0ctmeep80me6_i[] = {0u, 1u, 2u};
 const uint32_t gm_tpl0dd4lq7ke94q_i[] = {0u, 1u, 2u, 3u, 4u};
 const uint32_t gm_tpl0e2i60vm7gtr_i[] = {0u};
 const uint32_t gm_tpl0f11vet24cfp_i[] = {0u};
