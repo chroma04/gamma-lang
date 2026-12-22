@@ -504,7 +504,7 @@ lir_wrap_word_flag :: fn(m: ^Machine, t: Ty) -> ?u64 needs Alloc {
     u64(1) << (8 * m.offsets(t)[1])
 }
 
-/// The size of the tag of union type `t` and the tag of each variant as a word, if the tag
+/// The size of the tag of enum type `t` and the tag of each variant as a word, if the tag
 /// is at most 8 bytes.
 lir_tag :: fn(m: ^Machine, t: Ty) -> ?struct { size: u32, values: []u64 } needs Alloc {
     u := m.union_def(t) or return null;

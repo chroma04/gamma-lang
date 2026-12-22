@@ -1,4 +1,4 @@
-// Self-referential assignment of big values (swapping fields through a constructor, arrays and tuples), union payload matching, generics over big types, and loop and slice aliasing.
+// Self-referential assignment of big values (swapping fields through a constructor, arrays and tuples), enum payload matching, generics over big types, and loop and slice aliasing.
 Pair :: struct { a: [5]i64, b: [5]i64 }
 Shape :: enum {
     Small(i32),
@@ -57,7 +57,7 @@ main :: fn() needs Out {
     ws := [8]i64(1, 2, 3, 4, 5, 6, 7, 8);
     ws = [8]i64(ws[7], ws[6], ws[5], ws[4], ws[3], ws[2], ws[1], ws[0]);
     print("rev {} {} {} {}\n", ws[0], ws[1], ws[6], ws[7]);
-    // unions
+    // enums
     s: Shape = .Small(5);
     for i in 0..5 {
         print("shape {} {}\n", i, total(s));

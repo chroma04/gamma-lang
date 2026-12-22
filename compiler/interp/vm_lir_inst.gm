@@ -15,7 +15,7 @@ lc_jump :: fn(c: ^Lc, i: Ins) -> u32 needs Alloc {
     (c.ins.len - 1).to(u32)
 }
 
-/// Sets the target of the jump at `at` to `to` (as `vc_patch`).
+/// Sets the target of the jump at `at` to `to`.
 lc_patch :: fn(c: ^Lc, at: u32, to: u32) {
     if to > c.joined { c.joined = to }
     i := &c.ins[at];
@@ -181,7 +181,7 @@ lc_type_nodes :: fn(c: ^Lc, vs: []const lir.Value, span: source.Span) -> []^Node
     out.items
 }
 
-/// The register local `l` is kept in, if it is one (`vc_local_reg`).
+/// The register local `l` is kept in, if it is one.
 lc_local_reg :: fn(c: ^const Lc, l: u32) -> ?u32 {
     i := usize(l);
     if not c.m.word_locals or c.info.addressed[i] { return null }

@@ -44,8 +44,7 @@ not.** What takes its place is described under
 [Errors inside C](#errors-inside-c-are-found-by-a-sanitizer): the memory that C allocates has
 bounds for Gamma code, and libraries can be built with AddressSanitizer for tests. Programs that
 allocate many small objects run at 13 to 21 times the time of a Checked build (see
-[Costs](#costs)); the guide used to put them at 15 times or more with Fil-C. The two were not
-compared on the same program.
+[Costs](#costs)).
 
 ## The model
 

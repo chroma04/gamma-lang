@@ -1,6 +1,6 @@
 # gdb pretty printers for Gamma values, embedded in executables built with `gamma build -g`.
 #
-# Values are shown through their debugger views (src/cgen/views.rs). A view whose
+# Values are shown through their debugger views (compiler/cgen/views.gm). A view whose
 # struct tag ends in `_slice`, `_string`, `_optional`, `_result` or `_union` is shown
 # the Gamma way: a slice as its elements, a string as text, an optional as its value or
 # `null`, a result as its value or `!error`, and a tagged union as its variant.

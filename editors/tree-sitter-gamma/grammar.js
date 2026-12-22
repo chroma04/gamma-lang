@@ -814,7 +814,8 @@ module.exports = grammar({
       seq('(', ')'),
       seq('(', $._type, ')'),
       seq('(', $._type, ',', commaSep($._type), optional(','), ')'),
-      // `(q: u32, r: u32)`: named elements, which the compiler still reads.
+      // `(q: u32, r: u32)`: not a type (§5.9), but parsed so that old code still highlights;
+      // the compiler rejects it and asks for `struct { … }`.
       seq('(', commaSep1($.named_type), optional(','), ')'),
     ),
 
@@ -969,7 +970,8 @@ module.exports = grammar({
       seq(/0x[0-9a-fA-F][0-9a-fA-F_]*/, optional(seq('.', /[0-9a-fA-F][0-9a-fA-F_]*/)), 'p', optional(/[+-]/), /[0-9][0-9_]*/, optional(FLOAT_SUFFIX)),
     )),
 
-    // `4j`, `2.5j32`: a complex number whose real part is zero.
+    // `4j`, `2.5j32`: imaginary literals. The language has none (§2.5.2), and the compiler
+    // rejects the suffix.
     imaginary_literal: _ => token(seq(
       /[0-9][0-9_]*/,
       optional(/\.[0-9][0-9_]*/),

@@ -62,7 +62,7 @@ may_hold_pointers :: fn(lay: ^Layouts, t: Ty) -> bool needs Alloc => match lay.s
     _ => true,
 }
 
-/// For a value of `t` whose pointers are always at the same places (no union, optional or
+/// For a value of `t` whose pointers are always at the same places (no enum, optional or
 /// result holds one), which of its pointer-sized words hold a pointer; `null` when that
 /// depends on the value, or a pointer is not aligned to its size.
 pointer_words :: fn(lay: ^Layouts, t: Ty) -> ?[]bool needs Alloc {

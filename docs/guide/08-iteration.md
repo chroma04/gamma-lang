@@ -6,7 +6,7 @@ C iterates with index loops, or with callbacks (`qsort`, `bsearch`, "visitor" AP
 
 ## `Yield` and `for`
 
-The standard library predeclares one generic effect:
+The core library predeclares one generic effect:
 
 ```gamma
 Yield :: effect(T: type) { yield: esc(x: T) }

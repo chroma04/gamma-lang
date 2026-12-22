@@ -1,5 +1,5 @@
 // The right side of `is` is a value unless it is a pattern form (§7.6): a method call on
-// a value is a value, while `T.V(_)` on a union type is a pattern test.
+// a value is a value, while `T.V(_)` on an enum type is a pattern test.
 main :: fn() needs Out {
     x: u8 = 3;
     t: u32 = 259;

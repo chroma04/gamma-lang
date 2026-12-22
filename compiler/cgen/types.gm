@@ -2,7 +2,7 @@
 // formatter reads.
 //
 // Scalars (integers up to 128 bits, floats, `bool`, pointers) are native C types.
-// Structs, tuples, arrays, optionals, results and tagged unions are *typed structs*:
+// Structs, tuples, arrays, optionals, results and enums with payloads are *typed structs*:
 // members of the field types at the Gamma offsets, with explicit padding members, so
 // values have exactly the bytes the interpreter gives them. Every other first-class type
 // (`#packed` and `#bits` structs, zero-size types) is a *blob*: a struct holding its bytes
@@ -127,7 +127,7 @@ int_ty :: fn(ty: ^CTypes, signed: bool, bits: u16) -> Ty needs Alloc => ty.s.tys
 
 usize_ty :: fn(ty: ^CTypes) -> Ty needs Alloc => ty.s.tys.usize_ty()
 
-/// The definition of the struct or union `t`.
+/// The definition of the struct, enum or union `t`.
 adt_of :: fn(ty: ^const CTypes, t: Ty) -> ^const sema.AdtInfo {
     .Adt(id, _) = ty.s.tys.kind(t) else @unreachable();
     &ty.s.adts[id]
@@ -289,7 +289,7 @@ PayloadUnion :: struct {
     align: u64,
 }
 
-/// The C type of the payload of a union or result whose variants hold values of `tys`
+/// The C type of the payload of an enum or result whose variants hold values of `tys`
 /// (zero-size ones need no storage), with its size and alignment.
 payload_union :: fn(ty: ^CTypes, tys: []const Ty) -> ?PayloadUnion needs Alloc {
     members := list(string);

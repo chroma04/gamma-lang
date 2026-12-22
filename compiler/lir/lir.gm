@@ -132,7 +132,7 @@ pub Proj :: enum {
     Step(index: Value, size: u64),
     /// What the pointer held here points to.
     Deref,
-    /// The value of a present optional, or the payload of a result or of a union value,
+    /// The value of a present optional, or the payload of a result or of an enum value,
     /// `off` bytes in, of type `ty` (a result's error or value, as the place is used).
     Payload(off: u64, ty: Ty),
 }
@@ -231,7 +231,7 @@ pub Op :: enum {
     /// Formatted output (`print`, `@write`, §21.6.1): the values, then the template's pieces
     /// and specs, or (`table`) the template a shared body was given (`tir.WriteExpr`).
     Write(sink: Sink, pieces: []const []const u8, specs: []const tir.FmtSpec, args: []Value, table: ?Value),
-    /// A union value of `variant`.
+    /// An enum value of `variant`.
     Variant(dst: u32, variant: u32, payload: ?Value),
     /// An optional or result around `v` (a failed result: around the error).
     Wrap(dst: u32, kind: Wrap, v: ?Value),
@@ -253,7 +253,7 @@ pub Op :: enum {
     /// Whether the optional at the place is present, or (`result`) the result there a
     /// success.
     IsPresent(dst: u32, place: Place, result: bool),
-    /// Whether the union value at the place is of `variant`.
+    /// Whether the enum value at the place is of `variant`.
     TagIs(dst: u32, place: Place, variant: u32),
 
     // Effects on memory and checks.

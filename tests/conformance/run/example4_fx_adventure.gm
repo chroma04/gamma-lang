@@ -1,4 +1,4 @@
-// A text adventure driven by stdin through std/io Reader: commands return error unions handled with try and match, a Say effect with a word-wrapping handler, a Quit esc operation, undo snapshots, and a labelled `with` expression that yields the outcome.
+// A text adventure driven by stdin through std/io Reader: commands return results handled with try and match, a Say effect with a word-wrapping handler, a Quit esc operation, undo snapshots, and a labelled `with` expression that yields the outcome.
 io :: import "std/io"
 str :: import "std/str"
 
@@ -22,8 +22,6 @@ Quit :: effect {
 // Wraps paragraphs at WIDTH columns.
 Wrapper :: struct { lines: u32 = 0 }
 
-// (The loop lives in a plain function: a `for` over an iterator that updates a local, written
-// directly in a handler declaration's clause, makes the C back end fail.)
 wrap_paragraph :: fn(self: ^Wrapper, text: string) needs Out {
     col: usize = 0;
     for w in str.fields(text) {

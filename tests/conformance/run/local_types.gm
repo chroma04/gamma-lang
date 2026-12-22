@@ -1,4 +1,4 @@
-// `struct` and `union` types declared inside function bodies (§3.5).
+// `struct`, `enum` and `union` types declared inside function bodies (§3.5).
 first :: fn() needs Out {
     Row :: struct { id: u32, name: string };
     r := Row(id: 1, name: "a");

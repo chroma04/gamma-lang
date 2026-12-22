@@ -27,7 +27,7 @@ greet  :: fn(name: string) needs Out => print("hi {}\n", name)
 > }
 > ```
 
-Several results are returned as a tuple and destructured by the caller. A named tuple documents what each element is:
+Several results are returned as a tuple and destructured by the caller. An anonymous struct instead of a tuple documents what each one is:
 
 ```gamma
 divmod :: fn(n, d: u32) -> struct { q: u32, r: u32 } => (n / d, n % d)
@@ -79,7 +79,7 @@ call_demo :: fn() -> i32 {
 
 Arguments are evaluated left to right in the order written, each coerced to its parameter's type.
 
-`..e` **spreads** a tuple or struct into arguments. An unnamed tuple becomes positional arguments, and a named tuple or a struct becomes named ones. A later explicit named argument overrides a spread one:
+`..e` **spreads** a tuple or struct into arguments. A tuple becomes positional arguments, and a struct, named or anonymous, becomes named ones. A later explicit named argument overrides a spread one:
 
 ```gamma continued
 spread_demo :: fn() -> i32 {
@@ -92,9 +92,9 @@ spread_demo :: fn() -> i32 {
 }
 ```
 
-Spread works in struct construction too, which is how you write "this value, but with one field changed": `Window(..w, title: "new")`. A tuple expression is an argument list without a function, so it takes spreads in the same way: `(..args, 9)` is `(5, 7, 9)`, and `(..point, z: 0)` extends a named tuple.
+Spread works in struct construction too, which is how you write "this value, but with one field changed": `Window(..w, title: "new")`. A tuple expression is an argument list without a function, so it takes spreads in the same way: `(..args, 9)` is `(5, 7, 9)`, and `(..point, z: 0)` adds a field to an anonymous struct.
 
-An array spreads like an unnamed tuple of its elements, so `..rgb` with `rgb: [3]u8` passes three positional arguments, and `(u8, u8, u8)(..rgb)` turns the array into a tuple, as `[3]u8(..t)` turns a tuple into an array. The length must be known where the spread is written: an array whose length is a compile-time parameter cannot be spread, and neither can an enum-indexed array, whose elements are named by its variants rather than numbered.
+An array spreads like a tuple of its elements, so `..rgb` with `rgb: [3]u8` passes three positional arguments, and `(u8, u8, u8)(..rgb)` turns the array into a tuple, as `[3]u8(..t)` turns a tuple into an array. The length must be known where the spread is written: an array whose length is a compile-time parameter cannot be spread, and neither can an enum-indexed array, whose elements are named by its variants rather than numbered.
 
 A parameter's default may also be `@caller_location()`, which is evaluated at each *call site*. This is how `assert` and `trap` know where they were called from, and you can use it the same way. Such a parameter is bound only by name, so positional arguments skip it:
 

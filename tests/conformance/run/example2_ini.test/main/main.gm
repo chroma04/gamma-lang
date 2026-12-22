@@ -1,4 +1,4 @@
-// Multi-module INI reader: a pub effect and handler declaration across modules, private fields behind accessors, qualified union patterns.
+// Multi-module INI reader: a pub effect and handler declaration across modules, private fields behind accessors, qualified enum patterns.
 ini :: import "../ini"
 
 CONFIG :: `

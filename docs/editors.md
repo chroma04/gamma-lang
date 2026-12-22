@@ -22,7 +22,7 @@ welcome.
 
 ## The gamma executable
 
-The language server is part of the compiler. Use the `gamma` from a [release](../README.md#installing), or build it from the repository root (it needs only a C compiler):
+The language server is part of the compiler. Use the `gamma` from a [release](../README.md#install), or build it from the repository root (it needs only a C compiler):
 
 ```sh
 bootstrap/build.sh

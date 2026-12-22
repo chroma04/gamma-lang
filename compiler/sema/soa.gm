@@ -131,7 +131,7 @@ soa_type_of :: fn(s: ^Sema, elem: Ty, len: ?u64, is_const0: bool) -> SoaTy needs
     .Ok(t)
 }
 
-/// A struct or union made by the compiler.
+/// A struct, enum or union made by the compiler.
 compiler_adt :: fn(name: string, module: usize, kind: AdtKind, fields: usize) -> AdtInfo needs Alloc {
     defaults := list(bool);
     default_exprs := list(?^ast.Expr);

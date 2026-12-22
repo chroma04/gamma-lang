@@ -1,4 +1,4 @@
-// Simulation: Conway's life on a fixed grid with #bits row flags, a compile-time neighbor table, enum/union rules, `when`, and a generation iterator.
+// Simulation: Conway's life on a fixed grid with #bits row flags, a compile-time neighbor table, enum rules, `when`, and a generation iterator.
 W :: 8
 H :: 6
 

@@ -283,7 +283,7 @@ iter_stable :: fn(cx: ^FnCx, e: ^const ast.Expr) -> bool needs Load {
         .Field(base, _) => cx.iter_stable(base),
         .Unary(op, operand) => op in (.Neg, .BitNot, .Not) and cx.iter_stable(operand),
         .Binary(_, lhs, rhs) => cx.iter_stable(lhs) and cx.iter_stable(rhs),
-        // `.V(args)`: a union value built from its context.
+        // `.V(args)`: an enum value built from its context.
         .Call(callee, args, _) => {
             if callee.kind is not .DotIdent(_) { return false }
             for a in args {

@@ -4,7 +4,7 @@
 //! The generated C (kept next to the executable) must carry `#line` directives naming
 //! the source file, and frame fields must also have the names of the Gamma locals. When
 //! `gdb` is installed, it must stop at a Gamma line and print a local by its name, and
-//! show tuples, tagged unions, slices, optionals and results readably, with and without
+//! show tuples, enums with payloads, slices, optionals and results readably, with and without
 //! the embedded pretty printers; when `lldb` is installed, it must show them too.
 //! Without a usable C compiler (or debugger) the tests are skipped.
 

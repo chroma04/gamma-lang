@@ -304,7 +304,6 @@ main :: fn() needs Out + Alloc {
     fresh := new_build();
     defer drop(&fresh);
     with &disk, &ind {
-        // (`with &ind, &dry` is rejected: the Log that dry's clauses need is not found.)
         with &dry {
             r := build(&fresh, GRAPH[..], "all");
             print("result {}; would run {}\n", r, dry.would_run)

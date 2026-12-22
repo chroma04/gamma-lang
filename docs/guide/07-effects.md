@@ -279,7 +279,7 @@ Some effects are predeclared, and the runtime installs a default handler for eac
 
 | Effect | Operations | Default handler | In tests |
 | --- | --- | --- | --- |
-| `Alloc` | `Alloc.current()` gives the current allocator | the system heap | leak-checking heap |
+| `Alloc` | `Alloc.current()` gives the current allocator; `Alloc.exhausted` handles running out | the system heap | leak-checking heap |
 | `Out`, `Err` | `Out.write(b)` / `Err.write(b)` write bytes; `Out.terminal()` gives the terminal's size, or `null` for a file or pipe | stdout, stderr | captured |
 | `In` | `In.read(buf)` reads into a buffer; `In.terminal()` as for `Out` | stdin | empty input |
 | `Clock` | `Clock.now()`, `Clock.wall()`, `Clock.sleep(d)` | system clock | fake clock |

@@ -95,14 +95,7 @@ In the repository's settings, *Pages* → *Build and deployment* → *Source* mu
 ## The generator
 
 `gen/` is the generator, written in Gamma. It takes `--out DIR` and `--root DIR` and writes
-the site. It needs `gamma` (see `bootstrap/README.md` for building one with only a C
-compiler):
-
-```sh
-gamma build web/gen -o _gen            # or: gamma run web/gen --out _site
-./_gen --out _site                     # --root DIR names the repository (default: .)
-gamma test web/gen                     # the unit tests
-```
+the site.
 
 The modules are `markdown/` (a CommonMark parser with pipe tables and strikethrough, and
 the HTML output), `highlight/`, `pages/`, `links/`, `check/` and `examples/`, with

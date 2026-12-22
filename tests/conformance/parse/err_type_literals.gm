@@ -1,5 +1,5 @@
 //! stage: parse
-// Malformed struct, union and effect literals recover field by field.
+// Malformed struct, enum, union and effect literals recover field by field.
 
 S :: struct {
     a: i32,

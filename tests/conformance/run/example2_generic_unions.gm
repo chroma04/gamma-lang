@@ -1,4 +1,4 @@
-// Generic unions and recursion: a generic expression tree evaluated at i32 and f64, Maybe(T), and nested generic structs with compile-time sizes.
+// Generic enums and recursion: a generic expression tree evaluated at i32 and f64, Maybe(T), and nested generic structs with compile-time sizes.
 Maybe :: enum(T: type) { Nothing, Just(T) }
 
 Expr :: enum(T: type) {

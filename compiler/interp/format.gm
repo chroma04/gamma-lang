@@ -56,7 +56,7 @@ format_value :: fn(m: ^Machine, out: ^List(u8), t: Ty, b: []u8, top: bool) -> st
     _ => out.write("<{}>", m.s.show(t)),
 }
 
-/// Appends a struct as `Name(field: v, ...)` or a union as `.Variant(payload)`.
+/// Appends a struct as `Name(field: v, ...)` or an enum as `.Variant(payload)`.
 fmt_adt :: fn(m: ^Machine, out: ^List(u8), t: Ty, b: []u8) -> string!() needs Alloc {
     a := m.adt_of(t) or return !str.format("unknown type {}", m.s.show(t));
     match a.kind {

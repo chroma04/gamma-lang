@@ -1,5 +1,5 @@
 //! stage: test
-// std/net and the new `Net` operations (shutdown, set_timeouts, peer) under the in-memory
+// std/net and the `Net` operations (shutdown, set_timeouts, peer) under the in-memory
 // network.
 time :: import "std/time"
 net :: import "std/net"

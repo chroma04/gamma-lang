@@ -1,7 +1,7 @@
 //! Selects a value from a JSON document with a small path language and prints it.
 //!
 //! Strings are printed raw, everything else as JSON (indented with `--pretty`). Errors go to
-//! standard error and make the exit status 1. Shows `std/json`, `std/cli`, tagged unions for
+//! standard error and make the exit status 1. Shows `std/json`, `std/cli`, enums for
 //! the path steps, results with positions, and `needs Err`.
 //!
 //! Run from the examples/ directory:

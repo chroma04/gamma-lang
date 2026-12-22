@@ -23,7 +23,7 @@ which also show what each example prints.
 | [`hello.gm`](hello.gm) | prints a greeting | `main`, `needs Out` |
 | [`wordfreq.gm`](wordfreq.gm) | the most frequent words of standard input | `hash_map` and `entry`, `sort_by`, an arena, a `Yield` iterator, `std/cli`, exit statuses |
 | [`search.gm`](search.gm) | lines that match a regular expression, matches highlighted (`-i`, `-n`, `-c`, `-o`) | `std/regex`, `std/term` painters that turn off for pipes and `NO_COLOR`, pattern errors with a caret |
-| [`grep.gm`](grep.gm) | lines of files that contain a string (`-i`, `-n`, `-c`) | `std/fs`, error unions and `match` on them, tests on the in-memory file system |
+| [`grep.gm`](grep.gm) | lines of files that contain a string (`-i`, `-n`, `-c`) | `std/fs`, results and `match` on them, tests on the in-memory file system |
 | [`sha256sum.gm`](sha256sum.gm) | prints or checks SHA-256 digests | streaming `std/hash`, `std/encoding/hex`, reading in fixed-size pieces, a `fn` parameter as a reader |
 | [`json_query.gm`](json_query.gm) | selects a value from a JSON document by a path like `.store.books[1].title` | `std/json`, errors with positions, `--pretty` printing |
 | [`csv_to_json.gm`](csv_to_json.gm) | converts CSV to a JSON array of objects | `std/csv` with a header, `std/json` writing, numbers recognized with `str.parse_float` |
@@ -70,8 +70,6 @@ every domain now is.
 | Command-line tools | colors that turn off when they should | [`search.gm`](search.gm) |
 | Command-line tools | interactive questions with validated answers | [`loan.gm`](loan.gm) |
 | Network and web | JSON API server | [`todo_api.gm`](todo_api.gm) |
-| [`whereis.gm`](whereis.gm) | asks a web service where an internet address is | `std/http` `get`, `std/json` lookups, `url.encode`, tests against a canned service on the in-memory network |
-| [`chat.gm`](chat.gm) | a line-based chat server for any number of clients | `std/net`, a thread per client, a `Mutex` around shared state, reading lines from a socket |
 | Network and web | fetch a resource over HTTP and decode its JSON | [`whereis.gm`](whereis.gm) |
 | Network and web | line-based TCP chat server | [`chat.gm`](chat.gm) |
 | Concurrency | process files in parallel on threads | [`threads.gm`](threads.gm) |
@@ -97,14 +95,16 @@ every domain now is.
 | [`threads.gm`](threads.gm) | counts primes on several threads | `std/thread`: `spawn`, `join`, `WaitGroup`, `Channel`, atomics |
 | [`echo.gm`](echo.gm) | a TCP server that echoes lines in upper case, and its client | `std/net` on the loopback interface, a server thread, the in-memory network in tests |
 | [`todo_api.gm`](todo_api.gm) | a JSON API over HTTP that keeps a to-do list in memory | `std/http` with a handler function, `std/json`, tests over the in-memory network |
+| [`whereis.gm`](whereis.gm) | asks a web service where an internet address is | `std/http` `get`, `std/json` lookups, `url.encode`, tests against a canned service on the in-memory network |
+| [`chat.gm`](chat.gm) | a line-based chat server for any number of clients | `std/net`, a thread per client, a `Mutex` around shared state, reading lines from a socket |
 | [`c_interop.gm`](c_interop.gm) | calls `strlen`, `strtol`, `snprintf`, `qsort` and more | `foreign` blocks, `needs not`, callbacks into Gamma, C structs by value, `#bits` |
 
 ## Larger programs
 
 | Example | What it does | What it shows |
 | --- | --- | --- |
-| [`calc/`](calc/) | a calculator with variables, reading lines from standard input | a module of several files: a lexer, a precedence-climbing parser and an evaluator; tagged unions, exhaustive `match`, an AST in an arena, error positions |
-| [`bank/`](bank/) | applies deposits, withdrawals and transfers and prints balances | a package (`gamma.toml`) with a submodule, `pub`, error unions with payloads, a type that keeps its allocator |
+| [`calc/`](calc/) | a calculator with variables, reading lines from standard input | a module of several files: a lexer, a precedence-climbing parser and an evaluator; enums, exhaustive `match`, an AST in an arena, error positions |
+| [`bank/`](bank/) | applies deposits, withdrawals and transfers and prints balances | a package (`gamma.toml`) with a submodule, `pub`, errors with payloads, a type that keeps its allocator |
 | [`life.gm`](life.gm) | Conway's Game of Life on a torus | fixed-size arrays, tables computed at compile time, `@static_assert`, methods |
 | [`mandelbrot.gm`](mandelbrot.gm) | the Mandelbrot set in ASCII | floating point, loops, `--backend=c` for speed |
 | [`julia.gm`](julia.gm) | a Julia set in ASCII | `std/complex`: a generic library struct, `abs()` |

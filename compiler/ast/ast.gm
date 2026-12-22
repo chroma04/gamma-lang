@@ -203,7 +203,7 @@ pub ExprKind :: enum {
     Ident(Ident),
     /// `_`: meaningful in assignment targets, `[_]T` and patterns on the right of `is`.
     Underscore,
-    /// `.Name`: a union variant whose type comes from context (§5.11).
+    /// `.Name`: an enum variant whose type comes from context (§5.11).
     DotIdent(Ident),
 
     /// `(e)`.
@@ -211,7 +211,7 @@ pub ExprKind :: enum {
     /// `()`, `(a,)`, `(a, b)`, `(x: a, y: b)`, `(a, ..t)`; also tuple types such as
     /// `(i32, u8)`.
     Tuple([]TupleElem),
-    /// The elements of a tuple or array as an unnamed tuple. Never parsed: the checker
+    /// The elements of a tuple or array as a tuple. Never parsed: the checker
     /// makes it from a spread passed as all of a call's rest arguments (§11.2).
     Elements(^Expr),
 
@@ -568,7 +568,7 @@ pub StructMember :: enum {
     When(MemberWhen(StructMember)),
 }
 
-/// A `when cond { … } else { … }` inside a struct or union body; `M` is the member type
+/// A `when cond { … } else { … }` inside a struct, enum or union body; `M` is the member type
 /// of the enclosing body.
 pub MemberWhen :: struct(M: type) {
     pub cond: ^Expr,
@@ -589,9 +589,9 @@ pub FieldDecl :: struct {
 }
 
 pub UnionLit :: struct {
-    /// `union(T)`: an explicit tag type.
+    /// `enum(T)`: an explicit tag type.
     pub tag_type: ?^Expr,
-    /// `union(P: type, …)`: generic parameters.
+    /// `(P: type, …)`: generic parameters.
     pub params: ?[]Param,
     pub where_: []Constraint,
     pub members: []UnionMember,
@@ -601,7 +601,7 @@ pub UnionLit :: struct {
 pub UnionMember :: enum {
     Variant(Variant),
     When(MemberWhen(UnionMember)),
-    /// `..E`: every variant of the union `E`, in its order (§5.11).
+    /// `..E`: every variant of the enum `E`, in its order (§5.11).
     Spread(Spread),
 }
 

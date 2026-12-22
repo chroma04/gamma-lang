@@ -1,4 +1,4 @@
-// 10000000 plain calls: the baseline for perform.gm.
+// 10000000 plain calls: `call.gm` with 50 times the iterations.
 bump :: fn(n: i64) -> i64 => n + 1
 
 main :: fn() needs Out {

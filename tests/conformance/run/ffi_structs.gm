@@ -1,4 +1,4 @@
-// Structs, `#c_union`s and `#bits` structs passed by value to and from C (§19.1).
+// Structs, untagged unions and `#bits` structs passed by value to and from C (§19.1).
 c :: import "std/c"
 
 DivT :: struct {

@@ -398,7 +398,7 @@ struct_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, t0: ?Ty, args0: ?[]ast.Pa
 
 path_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, args: ?[]ast.PatArg, ty: Ty, ctx: PatCtx, binds: ^List(PatBind), span: source.Span) -> ^Pat needs Load {
     wild := tir.mk_pat(ty, .Wild, span);
-    // `.V` / `.V(…)`: a variant of the scrutinee's union type.
+    // `.V` / `.V(…)`: a variant of the scrutinee's enum type.
     match path.kind {
         .DotIdent(n) => cx.variant_pattern(ty, n, args, ty, ctx, binds, span),
         .Field(base, name) => {
@@ -442,7 +442,7 @@ path_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, args: ?[]ast.PatArg, ty: Ty
     }
 }
 
-/// `.V` / `.V(…)` for the variant `vname` of the union type `u`.
+/// `.V` / `.V(…)` for the variant `vname` of the enum type `u`.
 variant_pattern :: fn(cx: ^FnCx, u: Ty, vname: ast.Ident, args: ?[]ast.PatArg, ty: Ty, ctx: PatCtx, binds: ^List(PatBind), span: source.Span) -> ^Pat needs Load {
     wild := tir.mk_pat(ty, .Wild, span);
     uv := cx.s.union_variants(u) or {

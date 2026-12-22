@@ -1,4 +1,4 @@
-// Constants computed at compile time: bswap/rotr tables, f32 bit patterns, u128 arithmetic, string and union tables, constant slices of tables.
+// Constants computed at compile time: bswap/rotr tables, f32 bit patterns, u128 arithmetic, string and enum tables, constant slices of tables.
 Mat :: struct(R, C: usize) { d: [R][C]f32 }
 
 SIZE_OF_FLOAT :: @size_of(f32)

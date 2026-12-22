@@ -404,7 +404,7 @@ prefetch_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) ->
     error_expr(cx.s, span)
 }
 
-/// `@variants(U)`: every variant of a union without payloads, as an array.
+/// `@variants(U)`: every variant of an enum without payloads, as an array.
 variants_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys;
     t := cx.intrinsic_type_arg(name, args, 0, span) or return error_expr(cx.s, span);

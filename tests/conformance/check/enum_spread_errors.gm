@@ -15,7 +15,7 @@ ambiguous :: fn() -> Both!u8 {
     return v
 }
 
-// Including is not converting: a union value only lifts into an error position.
+// Including is not converting: an enum value only lifts into an error position.
 not_a_coercion :: fn(a: A) -> Both {
     return a                       //~ ERROR expected `Both`, found `A`
 }

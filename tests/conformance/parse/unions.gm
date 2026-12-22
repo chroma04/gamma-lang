@@ -1,5 +1,5 @@
 //! stage: parse
-// Spec 5.11: unions.
+// Spec 5.11: enums and untagged unions.
 
 Shape :: enum {
     Circle(f32),

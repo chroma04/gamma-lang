@@ -21,9 +21,9 @@ AST
   │                          exhaustiveness
   ▼
 TIR                          typed intermediate representation (tir/)
-  ├─▶ lir/                   lowered function bodies for the back ends (the interpreter's
-  │                          register machine compiles the bodies it covers from it)
   ├─▶ eval/                  compile-time evaluation (spec §17)
+  ▼
+LIR                          lowered function bodies, which both back ends translate (lir/)
   ├─▶ interp/                interpreter: --backend=interp (run, test, bench), gamma repl
   └─▶ cgen/                  C code generation → system C compiler → executable
 ```
@@ -471,7 +471,7 @@ end translates it to C (`cgen/lirc.gm`), with expression helpers that take C val
 temporary; a large value loaded from a place, or a union variant, is computed only where it is
 needed, so `x is .V(p)` compares the tag and payload in place and a copy is a `memmove`; a
 call whose large result is returned or stored in a local writes it there. `defer` and the
-loops of a function with nested functions use the same ladder as the TIR path: a block with a
+loops of a function with nested functions use the ladder of exits (below): a block with a
 `defer` is a block scope whose deferred bodies are LIR lists, and a branch out of it to a
 block's end is an exit to a rung for that block. A `with` installs its handler nodes and has
 a `with` scope, and exits between frames, `resume` and `k.cancel()` go through the ladder. The
@@ -1073,7 +1073,7 @@ clones specialized for the clone's own handler: the loop body runs with the
 clone's `cx` as its context, so its `yield` calls the outer loop body by name too.
 The iterator it calls is then specialized for that loop body together with the
 outer handler (`SpecKey::outer`), and the chain of loop bodies can inline into
-the innermost iterator. Specializations nest at most three deep (`nested_spec`),
+the innermost iterator. Specializations nest at most three deep (`MAX_SPEC_DEPTH`),
 since a recursive iterator would otherwise nest them without end; deeper levels
 use the single-level clones.
 
@@ -1200,8 +1200,8 @@ and definition, on foreign declarations and exported wrappers, and in the functi
 pointer type that plain indirect calls cast to. Foreign functions are declared
 under private C names bound to their symbols with asm labels, so they never clash
 with the runtime's C headers. `gamma run` uses this back end for programs the
-interpreter cannot run (inline assembly, and foreign code it cannot call, see
-"Foreign calls" in the interpreter section).
+interpreter cannot run (inline assembly and foreign code; see "Foreign code" in the
+interpreter section).
 
 Blobs do not cross the C ABI as C structs do: a struct of two `double`s goes in
 floating-point registers, a 16-byte blob in integer registers. So a struct,
@@ -1220,11 +1220,11 @@ copies it into its frame before anything else runs, unless it can read it in pla
 value through memory anyway, but by value the C compiler made several copies
 per call (a temporary, the conversion union, the argument area, the frame), and
 fiber stacks sized by `@stack_size` must hold them. Because the copy happens on
-entry, the address may be that of any place holding the value: an argument read
-from a local or through a pointer, or from a field (of a field…) of one, is passed as
-that place (`in_place_root`) when no later argument
-can write memory (`no_writes`), and `return x` copies `x` straight into the result
-slot. An argument built from literals only, such as the `SourceLocation` that
+entry, the address may be that of any place holding the value. The C back end delays a
+load until something needs its value or may write memory, so an argument read from a
+local, through a pointer or from a field, and used by nothing but the call, is passed as
+the address of that place (`lc_arg` in `cgen/lirc.gm`), and `return x` copies `x`
+straight into the result slot. An argument built from literals only, such as the `SourceLocation` that
 `@caller_location()` fills in for `new`, lives in static storage initialized at
 startup like a top-level constant (`cgen/constarg.gm`), and the call passes
 its address instead of building a temporary at every call. A plain function whose own signature differs from the C ABI as a result

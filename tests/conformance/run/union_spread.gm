@@ -1,11 +1,11 @@
-// A union includes the variants of others with `..E` (§5.11), and their values lift into it
+// An enum includes the variants of others with `..E` (§5.11), and their values lift into it
 // variant by variant: in `try`, in `return !e` and in the coercion of a result (§10.6), also
-// for generic unions and in compile-time evaluation.
+// for generic enums and in compile-time evaluation.
 ReadError :: enum { NotFound(string), Denied, Io(IoError) }
 ParseError :: enum { BadDigit(usize), Empty }
 LoadError :: enum { ..ReadError, ..ParseError, Missing }
 
-// Spread variants follow the variants before them; a spread union includes what it spreads.
+// Spread variants follow the variants before them; a spread enum includes what it spreads.
 Inner :: enum { X, Y(u8) }
 Outer :: enum { Z, ..Inner }
 Outermost :: enum {

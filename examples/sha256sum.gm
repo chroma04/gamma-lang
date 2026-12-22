@@ -9,7 +9,7 @@
 //! 1 if a file could not be read or a digest did not match, 2 on a usage error.
 //!
 //! Shows: reading through a function parameter (`fn` arguments can use the caller's
-//! effects), `Fs.open` with `defer` closing the file, `std/encoding/hex`, error unions,
+//! effects), `Fs.open` with `defer` closing the file, `std/encoding/hex`, results,
 //! and tests with known vectors.
 //!
 //! Run it from the examples/ directory:

@@ -1,5 +1,5 @@
 //! stage: parse
-// Tuples are all-named or all-unnamed; `resume` takes one value.
+// The elements of a parenthesized list are all named or all unnamed; `resume` takes one value.
 
 f :: fn() {
     a := (x: 1, 2); //~ ERROR tuple elements must be either all named or all unnamed

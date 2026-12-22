@@ -4,7 +4,7 @@
 
 /// A size and an alignment, in bytes, and the offsets of the fields (of a struct or
 /// tuple), of the flag (`[0, flag]` for an optional) or of the tag and payload (a result or
-/// union; `[0]` for a union without payloads).
+/// enum; `[0]` for an enum without payloads).
 pub Layout :: struct {
     pub size: u64,
     pub align: u64,

@@ -534,7 +534,7 @@ exit_status :: fn(m: ^Machine, t: Ty, b: []u8) -> u8 needs Alloc + Err {
     if not m.res_is_err(t, b) { return int_status(ok, payload) }
     out := list(u8);
     out.extend("error: ");
-    // A union's value is named with its type: `E.NotFound` (§3.7).
+    // An enum's value is named with its type: `E.NotFound` (§3.7).
     if m.union_def(err) is not null { out.extend(m.s.tys.show(err)) }
     m.format_value(&out, err, payload, true) or { out.extend("<unprintable error>") };
     out.push('\n');

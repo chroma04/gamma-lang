@@ -128,7 +128,7 @@ pattern :: fn(lw: ^Lw, pat: ^tir.Pat, p: Place, fail: u32) needs Alloc {
 /// The low 64 bits of `i` in two's complement: an integer of at most 64 bits as a word.
 int_bits :: fn(i: bigint.Int) -> ?u64 => bigint.bits128(i).wrap(u64)
 
-/// The offset of the payload in an optional, result or union of type `t`.
+/// The offset of the payload in an optional, result or enum of type `t`.
 payload_off :: fn(lw: ^Lw, t: Ty) -> u64 needs Alloc {
     // An optional's value comes first, then its flag (none for a nullable pointer).
     if lw.s.tys.kind(t) is .Optional(_) { return 0 }

@@ -416,7 +416,7 @@ for_each_value :: fn(cx: ^FnCx, f: ^const ast.ForExpr, src0: ^Expr) -> ?^Expr ne
     block_of(cx.s, stmts.items, span)
 }
 
-/// Records `T.V` as an inline `in` member whose element `et` is of the union `T` already,
+/// Records `T.V` as an inline `in` member whose element `et` is of the enum `T` already,
 /// where `.V` would do (§7.7), for `gamma lint`.
 note_qualified_member :: fn(cx: ^FnCx, m: ^const ast.Expr, et: Ty) needs Load {
     .Field(base, name) = m.kind else return;

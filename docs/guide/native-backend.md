@@ -2,7 +2,7 @@
 
 The `gamma` tool has two ways to run a program: the **C back end**, which translates the
 program to C and compiles it with the system C compiler, and the **interpreter**, which
-walks the checked program and needs no C compiler. `gamma build` always uses C;
+runs the checked program itself and needs no C compiler. `gamma build` always uses C;
 `gamma run`, `gamma test` and `gamma bench` use C by default and the interpreter with
 `--backend=interp`; `gamma repl` uses the interpreter.
 
@@ -32,8 +32,8 @@ compiler. The whole conformance suite runs each `run` test through both.
   (with `--backend=interp`, `gamma run` compiles such a program and runs it natively, and
   `gamma test` does the same for the tests that need it).
 
-The build modes (`--mode=debug|checked|fast`) work on both: Debug and Checked builds keep
-every check, and Fast builds remove them (§21). Safe builds (`--mode=safe`) enforce full
+The build modes (`--mode=debug|checked|safe|fast`) work on both: Debug and Checked builds
+keep every check, and Fast builds remove them (§18). Safe builds (`--mode=safe`) enforce full
 runtime memory safety natively in the C back end and runtime (the interpreter treats Safe as Checked).
 
 ## Where the C back end runs

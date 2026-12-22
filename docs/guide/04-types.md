@@ -213,12 +213,12 @@ Since a string is just a slice, assembling text means writing into a buffer you 
 
 ## Tuples
 
-Tuples are anonymous, structural product types. Elements are accessed by position or, if the tuple is named, by name:
+Tuples are anonymous, structural product types, and their elements are accessed by position. With a name on every element, the same parentheses write an **anonymous struct** instead, whose fields are accessed by name:
 
 ```gamma
 tuples_demo :: fn() needs Out {
     pair := (3, "three");                   // (i32, string)
-    point := (x: 1.5, y: 2.5);              // named; both elements default to f64
+    point := (x: 1.5, y: 2.5);              // an anonymous struct; both fields default to f64
     single := (7,);                         // a one-element tuple needs the comma
     unit := ();                             // the empty tuple, also the type `()`
     print("{} {} {} {}\n", pair.0, pair.1, point.x, point.y);
@@ -227,9 +227,9 @@ tuples_demo :: fn() needs Out {
 }
 ```
 
-Two tuple types are the same if they have the same element types in the same order and the same names. A tuple is either fully named or fully unnamed. A tuple value converts to a tuple type with the same element types if *either* side is unnamed, which is why `return (n / d, n % d)` works for a function declared `-> (q: u32, r: u32)`. Two differently named tuples never convert to each other. A tuple *expression* written where a tuple type is expected converts each element on its own, so `(a: 1, b: null)` fits `(a: u8, b: ?u8)`, and `return (n, v)` with `v: u8` fits `-> (u32, ?u8)`. Tuples are how functions return several values. They compare with `is` element by element, and with `<` lexicographically when their elements are orderable.
+Two tuple types are the same if they have the same element types in the same order. The type of an anonymous struct is written `struct { q, r: u32 }`, and two are the same if they have the same field names and types in the same order; such a value also converts to a named struct with those fields. A parenthesized *expression* written where a tuple or struct type is expected converts each element on its own, so `(1, null)` fits `(u8, ?u8)`, `(a: 1, b: null)` fits `struct { a: u8, b: ?u8 }`, and `return (n / d, n % d)` works for a function declared `-> struct { q, r: u32 }`. Tuples and anonymous structs are how functions return several values. Both compare with `is`; tuples also compare with `<`, lexicographically, when their elements are orderable.
 
-A tuple expression can spread other tuples, arrays and structs into it, as an argument list can ([chapter 6](06-functions.md)): `(1, ..t)` puts `1` before the elements of `t`, `(..a)` is an array's elements as a tuple, and `(..p, z: 0)` adds an element to a named tuple. A named element after a spread replaces the one the spread supplied and keeps its type, so `(..p, x: 5)` is `p` with a different `x`.
+A tuple expression can spread other tuples, arrays and structs into it, as an argument list can ([chapter 6](06-functions.md)): `(1, ..t)` puts `1` before the elements of `t`, `(..a)` is an array's elements as a tuple, and `(..p, z: 0)` adds a field to an anonymous struct. A named element after a spread replaces the one the spread supplied and keeps its type, so `(..p, x: 5)` is `p` with a different `x`.
 
 ## Structs
 
@@ -247,7 +247,7 @@ Window :: struct {
 
 ### Construction is by name
 
-`S(...)` constructs a struct, and the arguments are **named**. Fields you leave out take their defaults; a field with no default must be supplied. `..e` spreads all the fields of another struct or a named tuple, and an explicit field after it overrides:
+`S(...)` constructs a struct, and the arguments are **named**. Fields you leave out take their defaults; a field with no default must be supplied. `..e` spreads all the fields of another struct, named or anonymous, and an explicit field after it overrides:
 
 ```gamma continued
 structs_demo :: fn() needs Out {

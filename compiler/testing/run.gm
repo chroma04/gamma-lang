@@ -163,7 +163,7 @@ entry_of :: fn(s: ^sema.Sema, c: sema.TestCase, bench: bool) -> u32 needs sema.L
 /// (`gm_proc_fork`), in which the program is checked already; elsewhere it is a `gamma`
 /// started with this command line and `--run-test=j`.
 /// The tests that reach foreign code or assembly, which the interpreter cannot run, are
-/// compiled into one native executable instead (unless `native_fallback` is off), as
+/// compiled into one native executable instead, as
 /// `gamma run --backend=interp` does with such a program. Fails if that executable cannot
 /// be built, reporting why.
 run_interp_tests :: fn(s: ^sema.Sema, input: string, opts: driver.Options, cases: []const sema.TestCase, chosen: []const usize, bench: bool, report: ^Report) -> u8!() needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {

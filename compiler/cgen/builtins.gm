@@ -265,7 +265,7 @@ alloc_tag_values :: fn(fg: ^FnGen, span: source.Span, op: tir.Builtin, tys: []co
     fg.unit()
 }
 
-/// The unit variant of a union with tag `v0`, or null.
+/// The unit variant of an enum with tag `v0`, or null.
 from_tag :: fn(fg: ^FnGen, span: source.Span, t: Ty, at: Ty, v0: string) -> Unsup!string needs sema.Load {
     .Optional(u) = fg.g.ty.kind(t) else return !unsupported(span, "from_tag");
     .Union(_, variants) = fg.g.ty.adt_of(u).kind else return !unsupported(span, "from_tag");

@@ -94,8 +94,9 @@ passed_spec :: fn(fg: ^FnGen, f: u32) -> ?u32 needs sema.Load {
     null
 }
 
-/// `nested_spec` for a `with` that installs only the handler `id` (`is_decl` for a handler
-/// declaration), on a fiber if `on`.
+/// The clone specialization for the clauses of the handler `id` (`is_decl` for a handler
+/// declaration) when a `with` in a specialized function installs only that handler, on a
+/// fiber if `on`; `null` if they cannot be specialized.
 nested_spec_of :: fn(fg: ^FnGen, id: u32, is_decl: bool, on: bool) -> ?u32 needs sema.Load {
     s := fg.spec or return null;
     if on or fg.cx is not "cx" or fg.outlined or fg.g.spec_depth(s) >= MAX_SPEC_DEPTH { return null }

@@ -10,7 +10,7 @@
 ///   main :: fn() needs Out
 /// ```
 ///
-/// A struct or union is followed by its fields or variants, an effect by its operations,
+/// A struct, enum or union is followed by its fields or variants, an effect by its operations,
 /// each on an indented line.
 pub decl_dump :: fn(s: ^Sema) -> string needs Alloc {
     out := list(u8);

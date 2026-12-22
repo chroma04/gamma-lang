@@ -1,9 +1,9 @@
-// Struct and union declarations (§5.10, §5.11) and the instances of generic ones (§16.4).
+// Struct, enum and union declarations (§5.10, §5.11) and the instances of generic ones (§16.4).
 
 /// How deeply instantiating a generic type may instantiate others (§16.7).
 MAX_ADT_INST_DEPTH :: 64
 
-/// A struct or union with no fields or defaults yet, no type parameters and no explicit tag.
+/// A struct, enum or union with no fields or defaults yet, no type parameters and no explicit tag.
 new_adt_info :: fn(name: string, module: usize, kind: AdtKind, span: source.Span, decl: ?usize) -> AdtInfo => AdtInfo(
     name: name,
     module: module,
@@ -44,11 +44,11 @@ pub(package) new_param :: fn(s: ^Sema, name: string, kind: ParamKind) -> u32 nee
     id
 }
 
-/// Declares the nominal type written by a `struct` or `union` literal (possibly preceded
+/// Declares the nominal type written by a `struct`, `enum` or `union` literal (possibly preceded
 /// by attributes). `decl` is the binding that names it, if any.
 declare_adt :: fn(s: ^Sema, module: usize, decl: ?usize, name: string, lit: ^const ast.Expr) -> Ty needs Load => s.declare_adt_in(module, decl, name, lit, false)
 
-/// Declares the type written by the `struct` or `union` literal `lit`, bound to `name`
+/// Declares the type written by the `struct`, `enum` or `union` literal `lit`, bound to `name`
 /// inside a function body (§3.5): equivalent to a private top-level type, in scope for the
 /// rest of the block. It may mention itself, but not a type or value parameter of the
 /// enclosing function, so it is the same type in every instance.
@@ -84,7 +84,7 @@ adt_mentions_param :: fn(s: ^const Sema, id: u32) -> bool {
     false
 }
 
-/// How many fields (or variants) a struct or union has.
+/// How many fields (or variants) a struct, enum or union has.
 member_count :: fn(kind: AdtKind) -> usize => match kind {
     .Struct(def) => def.fields.len,
     .CUnion(fields) => fields.len,
@@ -110,7 +110,7 @@ declare_adt_in :: fn(s: ^Sema, module: usize, decl: ?usize, name: string, lit: ^
     ty := s.tys.adt(id, empty_slice(GenericArg));
     // A local type is usable by its own fields and by the rest of the block.
     if local { s.push_type_alias(name, ty) }
-    // Type parameters of a generic struct or union (§16.4).
+    // Type parameters of a generic struct, enum or union (§16.4).
     params: ?[]ast.Param = match inner.kind {
         .Struct(st) => st.params,
         .Union(u) => u.params,
@@ -552,20 +552,20 @@ pub c_union_fields :: fn(s: ^const Sema, ty: Ty) -> ?[]FieldDef {
     fields
 }
 
-/// The variants and tag type of a tagged union type, if `ty` is one.
+/// The variants and tag type of `ty`, if it is an enum type.
 pub union_variants :: fn(s: ^const Sema, ty: Ty) -> ?struct { variants: []VariantDef, tag: Ty } {
     .Adt(id, _) = s.tys.kind(ty) else return null;
     .Union(tag, variants) = s.adts[id].kind else return null;
     (variants: variants, tag: tag)
 }
 
-/// Whether the union `f` includes the variants of the union `e` by spread (§5.11).
+/// Whether the enum `f` includes the variants of the enum `e` by spread (§5.11).
 pub spreads :: fn(s: ^const Sema, f: Ty, e: Ty) -> bool {
     .Adt(id, _) = s.tys.kind(f) else return false;
     e in s.adts[id].spreads
 }
 
-/// The variant of the union `f` that variant `i` of the union `e`, which `f` includes by
+/// The variant of the enum `f` that variant `i` of the enum `e`, which `f` includes by
 /// spread, became: the one with the same name.
 pub spread_variant :: fn(s: ^const Sema, e: Ty, f: Ty, i: usize) -> u32 {
     ev := s.union_variants(e) or return 0;
@@ -590,7 +590,7 @@ taken_struct_members :: fn(s: ^Sema, module: usize, members: []const ast.StructM
     }
 }
 
-/// The variants and spreads of a union body, with each `when` replaced by its taken
+/// The variants and spreads of an enum body, with each `when` replaced by its taken
 /// branch.
 taken_union_members :: fn(s: ^Sema, module: usize, members: []const ast.UnionMember, out: ^List(ast.UnionMember)) needs Load {
     for m in members {
@@ -609,7 +609,7 @@ taken_union_members :: fn(s: ^Sema, module: usize, members: []const ast.UnionMem
 // Instances of generic types
 // ---------------------------------------------------------------------------------
 
-/// The instance of generic struct or union `template` for `args` (§16.4).
+/// The instance of generic struct, enum or union `template` for `args` (§16.4).
 pub instantiate_adt :: fn(s: ^Sema, template: u32, args: []const Ty) -> Ty needs Load {
     gargs := list(GenericArg);
     for a in args { gargs.push(.Type(a)) }
@@ -710,7 +710,7 @@ subst_fields :: fn(s: ^Sema, fields: []const FieldDef, map: []const Subst) -> []
     out.items
 }
 
-/// Whether a value of type `ty` contains a value of the struct or union `target_`.
+/// Whether a value of type `ty` contains a value of the struct, enum or union `target_`.
 contains_by_value :: fn(s: ^const Sema, ty: Ty, target_: u32, seen: ^List(u32)) -> bool needs Alloc => match s.tys.kind(ty) {
     .Adt(id, _) => {
         if id is target_ and seen.len > 0 { return true }
@@ -880,7 +880,7 @@ flatten :: fn(s: ^const Sema, set: EffectSet) -> EffectSet needs Alloc {
     types.effect_set(out.items)
 }
 
-/// The struct or union whose layout `ty` needs and that is still being resolved, if any.
+/// The struct, enum or union whose layout `ty` needs and that is still being resolved, if any.
 pub pending_layout :: fn(s: ^const Sema, ty: Ty) -> ?u32 {
     if s.adts_in_progress.len is 0 { return null }
     match s.tys.kind(ty) {

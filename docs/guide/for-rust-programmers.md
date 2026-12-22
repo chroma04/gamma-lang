@@ -117,7 +117,7 @@ The table lists the Rust construct you would reach for and what Gamma uses. The 
 | --- | --- | --- |
 | `let x = e;` | `x :: e` | immutable binding |
 | `let mut x = e;` | `x := e` | mutable variable |
-| `let x: T = e;` / `let mut x: T = e;` | `x :: T(e)` / `x: T = e` | a typed immutable binding converts its value |
+| `let x: T = e;` / `let mut x: T = e;` | `x: T : e` / `x: T = e` | the second colon or `=` says which it is |
 | shadowing, `let x = x + 1;` | not allowed in a function | pick a new name ([below](#bindings-and-mutability)) |
 | `Option<T>`, `None`, `Some(x)` | `?T`, `null`, `x` | `Some` wraps implicitly |
 | `Result<T, E>`, `Err(e)`, `Ok(x)` | `E!T`, `!e`, `x` | error type first |
@@ -143,7 +143,7 @@ The table lists the Rust construct you would reach for and what Gamma uses. The 
 | `&T`, `&mut T` | `^const T`, `^T` | raw: no lifetimes, no aliasing rules |
 | `*const T`, `*mut T` | `^const T`, `^T`; `[^]T` for arithmetic | |
 | `[T; N]` | `[N]T` | arrays are values |
-| `(A, B)` | `(A, B)`, also named: `(x: A, y: B)` | |
+| `(A, B)` | `(A, B)`; with names, `struct { x: A, y: B }` | |
 | `Drop`, RAII | `defer`, `errdefer` | nothing runs implicitly |
 | `std::mem::swap` | `(a, b) = (b, a)` | multiple assignment |
 | closures `\|x\| x + n` | `fn(x) => x + n` | second-class; capture by reference |
@@ -171,7 +171,7 @@ The table lists the Rust construct you would reach for and what Gamma uses. The 
 
 ## Bindings and mutability
 
-Rust binds with `let` and marks mutability on the binding. Gamma's forms are `::` for an immutable binding and `:=` for a mutable one, with the type optional in both:
+Rust binds with `let` and marks mutability on the binding. Gamma's forms are `::` for an immutable binding and `:=` for a mutable one. With the type written out they are `x: T : e` and `x: T = e`:
 
 ```gamma
 main :: fn() needs Out {
@@ -542,7 +542,7 @@ In Rust, `let b = a;` moves `a` unless `Point` is `Copy`, and a type that holds 
 
 ### Allocation is an effect
 
-There is no global allocator. Functions that allocate perform the `Alloc` effect, listed in their signature, and the **caller** decides where memory comes from by installing a handler. `new`, `make` and friends use whatever allocator is current, and they return a result, because allocation can fail:
+There is no global allocator. Functions that allocate perform the `Alloc` effect, listed in their signature, and the **caller** decides where memory comes from by installing a handler. `new`, `make` and friends use whatever allocator is current. They return what they allocated, not a result: running out of memory is an operation of `Alloc`, which the handler decides about ([chapter 9](09-memory.md#running-out-of-memory)).
 
 ```gamma
 hm :: import "std/collections/hash_map"

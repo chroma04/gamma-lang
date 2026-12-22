@@ -1,5 +1,5 @@
 // The operand of `&` is checked with the expected pointee type, so a variant takes its
-// union from it (§7.2).
+// enum from it (§7.2).
 Shape :: enum { Circle(f64), Square(f64) }
 
 area :: fn(s: ^const Shape) -> f64 => match s^ {

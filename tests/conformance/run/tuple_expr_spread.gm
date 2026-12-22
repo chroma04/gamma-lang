@@ -23,7 +23,7 @@ main :: fn() needs Out {
     // With an expected type, every element converts to its element type.
     w: (i64, u8, ?i64) = (1, ..t);
     print("{}\n", w);
-    // A named tuple or a struct spreads named elements; a later named element replaces
+    // A struct, anonymous or not, spreads named elements; a later named element replaces
     // one of them and keeps its type.
     p := (x: 1.5f32, y: 2.0f32);
     q := (..p, z: 0);
