@@ -66,7 +66,7 @@ attributes too. One fact IR could carry and C cannot, `dereferenceable`, would b
 since a `^T` may dangle as long as it is not accessed (§18.4). Optimizing all of a program
 as one module, as a direct emitter would, gave 8% fewer instructions on the compiler (measured
 with ThinLTO over its C units). Against these gains stands a second native code generator,
-since the C back end stays for the seed, gcc, MinGW and Fil-C.
+since the C back end stays for the seed, gcc, MinGW and Safe builds.
 
 A prototype of such an emitter, kept unmerged on the `llvm` branch for reference, confirmed
 this: lowering LIR to LLVM IR and optimizing the program with the runtime as one module
@@ -715,12 +715,13 @@ byte order, operating system), so a mismatched compiler is an error. `GAMMA_RUNN
 the command that runs a built executable (`gamma run`, `gamma test`), for cross builds run
 under an emulator. The target is a run-time value (`load.Target`, `load/target.gm`) that the
 loader, the checker, the evaluator and the back end all read: pointer size, byte order, the
-operating system, the architecture, whether it is a Fil-C target and whether `f16` exists.
+operating system, the architecture and whether `f16` exists.
 
 | File | Responsibility |
 | --- | --- |
 | `gen.gm` | `Gen`: the whole program, prototypes, constants, entry points (the backend program view lives in `sema/program.gm`) |
-| `types.gm`, `layout.gm` | C representations of types (typed structs, blobs, mirrors), type descriptors for `@write`; the target and pointer maps for Fil-C (layouts come from `sema/layout.gm`) |
+| `types.gm`, `layout.gm` | C representations of types (typed structs, blobs, Safe shadow-bearing blobs, mirrors), type descriptors for `@write`; target and pointer-layout queries (layouts come from `sema/layout.gm`) |
+| `safe.gm` | native GIMSO InvisiCaps code generation for Safe builds (`--mode=safe`): capability tracking, checked loads/stores, FFI boundary marshalling and C callback wrappers |
 | `func.gm`, `fngen.gm` | functions: frames, scopes, the exit ladders; the state of generating one function |
 | `lirc.gm`, `lirc_ctrl.gm`, `lirc_split.gm` | function bodies, translated from their LIR; control flow and handlers; long lists of instructions in C blocks and helpers |
 | `expr.gm`, `calls.gm` | values, coercions, `in`, `return`/`break` targets; calls, effects, equality |
@@ -737,7 +738,7 @@ operating system, the architecture, whether it is a Fil-C target and whether `f1
 | `freestanding.gm`, `wasi.gm` | freestanding targets; WebAssembly for WASI |
 | `debug.gm`, `views.gm` (and `runtime/gdb_printers.py`, `runtime/lldb_formatters.py`) | debug information for `-g` |
 
-`gamma build [--mode=debug|checked|fast] [-g] [-o EXE] [--emit-c] ROOT` writes the C next to
+`gamma build [--mode=debug|checked|safe|fast] [-g] [-o EXE] [--emit-c] ROOT` writes the C next to
 the executable (`EXE.c`) and compiles it; `--emit-c` stops after writing it. `gamma run`
 builds the program the same way into a new temporary directory, runs it with the arguments
 after the file and ends with its exit status (128 plus the signal number if a signal ended
@@ -928,12 +929,9 @@ How the runtime is linked depends on the build mode:
   without any check. This is how `bootstrap/build.sh` compiles the compiler only
   once: the seed is these units of the compiler, and the script compiles them
   itself before the seed's compiler builds the current sources.
-- Safe builds are compiled at `-O2` like Checked builds but link the cached
-  runtime object as Debug builds do (compiled with Fil-C, at `-O2`). Fil-C
-  compiles slowly, and the runtime code a program reaches was half the time of
-  building a small program (2.5 s for hello world, 1.3 s with the cached
-  object), while the programs ran at most 10% slower without the runtime
-  inlined into them.
+- Safe builds (`--mode=safe`) are compiled at `-O2` like Checked builds, with
+  `#define GM_SAFE 1` prepended to the generated C, using the same single-unit
+  and large-program split-unit pipeline as Checked builds.
 
 The generated `main` runs the program's entry function on a thread with a 64 MiB
 stack (`gm_run_main`), so recursion depth does not depend on the host's default
@@ -957,16 +955,10 @@ byte arrays), and types with the same shape share one definition. Every other
 type (`#packed` and `#bits` structs, zero-size types)
 is a *blob*, a struct holding its bytes with the layout's size and alignment.
 Typed structs are not used on 32-bit targets, where C and Gamma align 64-bit
-members differently, nor under Fil-C, where a blob of pointer-sized words is
-made of members the copy moves one by one (`types::BlobKind`): words when the
-value holds no pointer; words typed as pointers or numbers when its pointers are
-always at the same offsets (a struct of pointers and numbers), so that the copy
-keeps their capabilities; and otherwise, as for a union whose variants hold a
-pointer and a number in the same word, a C union of the bytes with
-pointer-sized lanes. A struct of pointers would not do there: where the same
-word is also read as a number, the optimizer turns the pointer into a number and
-back, which drops its capability. Copying a byte array would be a call into the
-Fil-C runtime.
+members differently, or for pointer-bearing aggregates in Safe builds, which
+travel in flight as shadow-bearing blobs (`gm_sb<S>_<A>`, `types.BlobKind.SafeBlob`)
+carrying a parallel `uint64_t c[W]` capability array alongside the exact byte
+representation.
 
 **Byte order.** The C back end and the runtime work on little- and big-endian
 targets. An integer (at most 128 bits wide)
@@ -992,14 +984,11 @@ function literals and handler clauses reach live in a frame struct whose
 address is the `env` of those literals and clauses, so captured variables are
 shared, as §11.6 requires. The other locals of up to 32 bytes are plain C
 locals (larger ones gain nothing from registers, and the stack check, which must
-assume they lie below the frame, would overestimate what the function needs;
-Safe builds have no such check, so there every uncaptured local is a C local, and
-one whose address escapes goes to the heap alone instead of with the frame):
+assume they lie below the frame, would overestimate what the function needs):
 once the frame's
 address escapes (into a handler node or a closure), the C compiler must keep
 every field of the frame in memory, but it can still keep the locals outside it
-in registers, and under Fil-C an escaping frame is allocated on the
-garbage-collected heap, so a smaller one costs less. Every local stays in the
+in registers. Every local stays in the
 frame in a function that contains a `with … on`, whose body is moved into a
 function of its own and reaches the locals through a pointer to the frame, and
 in Debug builds and with `-g`, so that the dead frame filled with `0xDD`
@@ -1105,7 +1094,7 @@ rung of the enclosing scope (a block's rung has an entry per deferred
 statement, so an exit runs only those registered before it). An exit is then a
 single `goto`, and every deferred statement is emitted at most twice (its
 normal run and its rung), which keeps the C functions of code with many calls
-and `defer`s small; C compilers, Fil-C's especially, are slow on huge
+and `defer`s small; C compilers are slow on huge
 functions. An exit within the function that crosses a deferred statement takes
 the ladder too.
 The test after a call reads the thread-local exit record. Returning the exit as
@@ -1235,10 +1224,7 @@ can write memory (`no_writes`), and `return x` copies `x` straight into the resu
 slot. An argument built from literals only, such as the `SourceLocation` that
 `@caller_location()` fills in for `new`, lives in static storage initialized at
 startup like a top-level constant (`cgen/constarg.gm`), and the call passes
-its address instead of building a temporary at every call; under Fil-C that
-temporary's escaping address cost a heap allocation per call. (Passing such
-values by value instead is slower still under Fil-C: its calling convention
-copies an aggregate argument through memory it allocates.) A plain function whose own signature differs from the C ABI as a result
+its address instead of building a temporary at every call. A plain function whose own signature differs from the C ABI as a result
 (it has a large parameter, or returns a large mirror type) gets a separate entry
 point, its C name followed by `_c`, with the C signature (`needs_wrapper`, `c_abi_wrapper`); it
 is what function pointers, constants and `#export` refer to (`addr_name`),
@@ -1402,46 +1388,52 @@ layer, as wasi-libc provides it, and replaces what WASI lacks (`GM_WASI` in
   the environment inherited and the native stack for WebAssembly frames raised to 256 MiB
   so that the program's own stack overflows first.
 
-### Safe builds (Fil-C)
+### Safe builds (native GIMSO InvisiCaps)
 
-`--mode=safe` builds through the C back end with [Fil-C](https://fil-c.org), a
-memory-safe implementation of C in which every pointer carries an invisible
-capability for its allocation. `for_safe_build` (`driver/toolchain.gm`)
-looks for `filcc` on `PATH`, then in `/opt/fil/bin`, honoring `$CC`; a compiler
-that is not Fil-C is an error. The `filc` flag of the target (`load/target.gm`) is set when the
-compiler predefines `__FILC__`, and the generated code and the runtime branch on
-it. The interpreter treats Safe as Checked. The semantics are
-§18.7 of the specification; the points below are what the C back end does to
-make Fil-C accept and preserve the program's pointers.
+`--mode=safe` is implemented natively in the C back end (`compiler/cgen/safe.gm`)
+and runtime (`runtime/rt_safe.c`, enabled by `#define GM_SAFE 1`), using the
+GIMSO ("Garbage In, Memory Safety Out") invisible-capability model. It compiles
+with any standard C compiler (GCC or Clang) and supports all C back-end targets,
+including cross-compilation (`--target`), freestanding objects, WASI, split
+compilation, and native fibers. The interpreter treats Safe as Checked. The
+semantics are §18.7 of the specification.
 
-- **Capability-clean C.** A pointer must never pass through an integer, or it
-  loses its capability. Pointer arithmetic goes through `GM_PTR_ADD` (Fil-C's
-  `zmkptr`, plain arithmetic elsewhere), and the tagging of function pointers
-  through `GM_PTR_TAG` and `GM_PTR_UNTAG` (`zorptr`, `zandptr`).
-- **Blobs.** Values are blobs here, not typed structs. A by-value byte blob that may hold pointers is emitted as a union
-  with `void*` lanes, so copying it keeps the capabilities of the pointers
-  inside. This is also why a pointer rebuilt from bytes written as integers
-  grants nothing.
-- **Typed accesses.** `GM_LD` and `GM_ST` load and store through a packed
-  struct instead of `memcpy`. Under Fil-C a `memcpy` is a call into its runtime,
-  and one on a local's address makes the local (in practice the whole frame
-  `F`) escape to the garbage-collected heap, which cost a heap allocation per
-  call. An address turned into a pointer (`to_ptr`, `GM_INT_TO_PTR`) passes
-  through an empty `asm`, so the optimizer cannot fold it back into the pointer
-  it came from and its capability.
-- **`_Float16`.** Fil-C 0.686 miscompiles the conversion libcalls, so
-  conversions use a software routine and the build adds `-mf16c`.
-- **Debug information.** The gdb script section (top-level `asm`) is skipped.
-- **Runtime.** Heap blocks come from `zgc_aligned_alloc`. Thread handles are
-  indices into a table, not pointers cast to integers. Fibers switch with
-  `swapcontext`, since Fil-C compiles no stack-switching assembly, on stacks
-  Fil-C allocates (the `stack` of `with … on` gives only the size). Stack probes
-  are off (`GM_NO_FRAME_PROBES`), because Fil-C checks stack overflow itself.
-  Standard output is flushed on every write, since a memory error ends the
-  process without running any runtime code that could flush it.
-
-Fil-C reports memory errors itself ("filc safety error: …") and exits with
-status 134, as a Gamma trap does.
+- **In-memory layout and lazy `aux` tables.** Every object in memory keeps its
+  exact target byte layout (`@size_of`, `@align_of`, and `@offset_of` are
+  unchanged). Each allocation is described by a 64-byte `gm_cap` record
+  (`gen_flags`, `lo`, `orig_size`, `r_size`, `w_size`, `aux`, `extra`, `c_entry`)
+  stored in a two-level chunk table (lock-free reads; static slab in
+  freestanding mode) and addressed by a 64-bit handle `(gen << 28) | idx` that
+  retires permanently when its 36-bit generation counter saturates. When a
+  pointer is stored into an allocation, a lazily allocated `aux` shadow array
+  records the capability handle at the aligned word offset; any non-pointer or
+  partial byte write clears overlapping `aux` slots, so forged or partially
+  overwritten pointers lose their capabilities.
+- **In-flight representation.** Unaddressed pointers travel as `gm_sptr`
+  (`{ uintptr_t ptr; uint64_t cap; }`), and pointer-bearing aggregates travel as
+  `gm_sb<S>_<A>` (`{ uint8_t b[S]; uint64_t c[W]; }`). Non-pointer scalars and
+  pointer-free aggregates keep their plain C representations with zero shadow
+  overhead. Only locals whose address is taken (`safe_addressed`) receive a
+  stack capability (`gm_safe_stack_push`), revoked automatically on every exit
+  path (`gm_safe_stack_pop`).
+- **Fibers and threads.** Per-fiber stack capability stacks (`gm_safe_stack_top`)
+  are saved and restored across native context switches (`gm_with_go`,
+  `gm_fiber_finish`, `gm_with_end`), so `with … on` and `@fiber` run natively on
+  every target without `ucontext` while revoking dead fiber locals on exit.
+  Multi-threaded programs enable a bounded quarantine before capability slot
+  reuse, clean up `#thread_local` capabilities on thread exit, and execute
+  pointer atomics through a striped spinlock table so `(ptr, cap)` never tears.
+- **Function pointers and C FFI.** Function capabilities carry a 64-bit
+  Safe-ABI signature hash checked on indirect calls (`gm_safe_check_fn`), grant
+  no data read/write permission, and hold a C-ABI trampoline (`c_entry`) for
+  callbacks passed to `foreign "c"` (`gm_safe_to_c_fn`). At the `foreign "c"`
+  boundary, `safe_foreign_call` validates pointers, pushes a `gm_safe_ffi_frame`
+  so callbacks recover caller capabilities and C-mutated pointer arrays (such as
+  `qsort` over `cstring`) stay synchronized (`gm_safe_ffi_begin`/`sync`/`end`),
+  and refreshes out-pointers (`gm_safe_refresh_out_ptr`).
+- **Diagnostics.** Safe memory errors trap through `gm_trap` with a descriptive
+  reason, the offending address/bounds, the Gamma source location
+  (`file:line:col`), and exit status 134.
 
 ## Tests and benchmarks
 
@@ -1455,7 +1447,7 @@ system handlers. `run_bench` finds the number of runs per sample by growing batc
 timed samples with the `Clock` effect, and prints one line, `gamma-bench: <runs> <ns> <ns> …`,
 that `compiler/testing/` turns into the report (the benchmark's own output precedes it).
 `@black_box` is the identity in the interpreter, and in C an empty `asm` statement that may
-change the value (integers and booleans; Fil-C and other types: a round trip through a
+change the value (integers and booleans; other types: a round trip through a
 `volatile` pointer).
 
 `gamma test` and `gamma bench` (`compiler/testing/`) check the program as a library with its

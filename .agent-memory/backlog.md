@@ -18,9 +18,6 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 ## Prioritized backlog
 
 ### Tooling & platforms
-- **Safe mode on Windows/macOS:** Peregrine Fil-C (Cosmopolitan APEs) passed 845/891
-  conformance tests previously but lacked `ucontext` (fibers). Re-evaluate when upstream
-  Fil-C adds fiber/ucontext support.
 - **32-bit follow-ups (only on demand):** hosted 32-bit Arm/RISC-V Linux is untested (needs
   libgcc-less `__divti3` too; runtime defines it weak for any clang 32-bit target); 64-bit
   atomics on Cortex-M need `__atomic_*_8` from the firmware's toolchain; fibers have no Arm/rv32

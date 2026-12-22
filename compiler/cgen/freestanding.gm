@@ -24,6 +24,22 @@ gen_trap_hook :: fn(g: ^Gen) -> Unsup!string needs sema.Load {
     name := g.callee_name(hook);
     s := list(u8);
     s.write("static _Noreturn void gm_trap_hook_call(const uint8_t *msg, size_t len, const char *file, uint32_t line, uint32_t col) {{\n");
+    if g.opts.safe {
+        mw := g.ty.safe_sb_words(msg_ty);
+        lw := g.ty.safe_sb_words(loc_ty);
+        loc_c := g.ty.cty(loc_ty);
+        s.write("    gm_safe_frame_cap fc_m, fc_f;\n");
+        s.write("    uint64_t cm = msg ? gm_safe_stack_push(&fc_m, (void *)msg, len) : 0;\n");
+        s.write("    {} m; memset(&m, 0, sizeof m);\n", msg_c);
+        s.write("    gm_safe_val_store_ptr(m.b, m.c, {}, 0, (gm_sptr){{(uintptr_t)msg, cm}});\n", mw);
+        s.write("    GM_ST(uintptr_t, m.b + {}, (uintptr_t)len);\n", p);
+        s.write("    {} loc; memset(&loc, 0, sizeof loc);\n", loc_c);
+        s.write("    if (file != NULL) {{ size_t fl = strlen(file); uint64_t cf = gm_safe_stack_push(&fc_f, (void *)file, fl); gm_safe_val_store_ptr(loc.b, loc.c, {}, {}, (gm_sptr){{(uintptr_t)file, cf}}); GM_ST(uintptr_t, loc.b + {} + {}, (uintptr_t)fl); }}\n", lw, offs[0], offs[0], p);
+        s.write("    GM_ST(uint32_t, loc.b + {}, line);\n    GM_ST(uint32_t, loc.b + {}, col);\n", offs[1], offs[2]);
+        loc_pass := if g.ty.by_ref(loc_ty) => "&loc" else "loc";
+        s.write("    {}(m, {});\n    __builtin_trap();\n}}\n", name, loc_pass);
+        return s.items
+    }
     s.write("    {} m;\n    memset(&m, 0, sizeof m);\n", msg_c);
     s.write("    {{ const void *mp = msg; uintptr_t ml = len; memcpy((uint8_t *)&m, &mp, sizeof mp); memcpy((uint8_t *)&m + {}, &ml, sizeof ml); }}\n", p);
     s.write("    uint8_t loc[{}] __attribute__((aligned({})));\n    memset(loc, 0, sizeof loc);\n", loc_size.max(1), loc_align);

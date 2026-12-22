@@ -129,7 +129,7 @@ lc_with_on :: fn(c: ^LirC, span: source.Span, l: u32, tl: u32, install: []const 
         if x.brk is l { result = x.result }
     }
     st := c.lc_val(on);
-    sa := fg.addr_of(lir.value_type(c.f, on), st);
+    sty := lir.value_type(c.f, on);
     fg.line("{");
     fg.indent += 1;
     w := str.format("gw{}", fg.fresh());
@@ -144,7 +144,14 @@ lc_with_on :: fn(c: ^LirC, span: source.Span, l: u32, tl: u32, install: []const 
     fb := str.format("fb{}", fg.fresh());
     end := str.format("we{}", fg.fresh());
     fg.linef("{}.body_cx = {};", w, cx);
-    fg.linef("gm_fiber *{} = gm_fiber_new(&{}, (uint8_t *){}, {}, {}, 0, {});", fb, w, slice_ptr(sa), fg.slice_len(sa), body_fn, loc);
+    if fg.g.opts.safe {
+        sp := fg.safe_slice_ptr(sty, st);
+        sl := fg.safe_slice_len(sty, st);
+        fg.linef("gm_fiber *{} = gm_fiber_new(&{}, {}, {}, {}, 0, {});", fb, w, sp, sl, body_fn, loc)
+    } else {
+        sa := fg.addr_of(sty, st);
+        fg.linef("gm_fiber *{} = gm_fiber_new(&{}, (uint8_t *){}, {}, {}, 0, {});", fb, w, slice_ptr(sa), fg.slice_len(sa), body_fn, loc)
+    }
     fg.linef("{}->frame = &F; {}->env = env; {}->inst = inst; {}->cx = {};", fb, fb, fb, fb, cx);
     // The clauses of its `ctl` operations run here, as if called by the `with`.
     fg.call_site(span);
@@ -174,7 +181,14 @@ lc_with_on :: fn(c: ^LirC, span: source.Span, l: u32, tl: u32, install: []const 
     fg.line("}");
     // A clause's `break` leaves the value in `F.wN`; the body leaves it in the local.
     fg.label(end);
-    if x? := result { fg.linef("{} = F.w{};", fg.local_lv(x), tl) }
+    if x? := result {
+        if fg.g.opts.safe and fg.safe_addr[x] {
+            sp := SafePlace.Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", fg.local_lv(x), fg.safe_local_cap(x)));
+            fg.safe_store(sp, c.lc_local_ty(x), str.format("F.w{}", tl), span)
+        } else {
+            fg.linef("{} = F.w{};", fg.local_lv(x), tl)
+        }
+    }
     fg.label(c.labels[l])
 }
 

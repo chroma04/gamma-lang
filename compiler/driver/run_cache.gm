@@ -254,7 +254,7 @@ library_stamps :: fn(libs: []const string, ldflags: []const string) -> string ne
 }
 
 /// A target as text, for cache keys.
-target_text :: fn(t: load.Target) -> string needs Alloc => str.format("{}/{}/{}/{}/{}/{}/{}/{}", t.ptr_bytes, t.little_endian, t.int128_align, t.os, t.arch, t.filc, t.f16, "")
+target_text :: fn(t: load.Target) -> string needs Alloc => str.format("{}/{}/{}/{}/{}/{}/{}", t.ptr_bytes, t.little_endian, t.int128_align, t.os, t.arch, t.f16, "")
 
 /// The exit status a shell reports for a finished child: its exit code, or 128 plus the
 /// number of the signal that ended it. A trap gives 134 (`SIGABRT`), including one raised

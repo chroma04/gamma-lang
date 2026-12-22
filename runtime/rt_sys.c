@@ -6,11 +6,19 @@
 GM_API void gm_write_out(const uint8_t *p, size_t len) { (void)p; (void)len; __builtin_trap(); }
 GM_API void gm_write_err(const uint8_t *p, size_t len) { (void)p; (void)len; __builtin_trap(); }
 GM_API void gm_flush(void) {}
+#ifdef GM_SAFE
+GM_API gm_sptr gm_args(size_t *count) { *count = 0; return GM_SPTR_NULL; }
+GM_API bool gm_env_var(const uint8_t *name, size_t len, gm_sptr *value, size_t *value_len) {
+    (void)name; (void)len; (void)value; (void)value_len;
+    return false;
+}
+#else
 GM_API const void *gm_args(size_t *count) { *count = 0; return NULL; }
 GM_API bool gm_env_var(const uint8_t *name, size_t len, const uint8_t **value, size_t *value_len) {
     (void)name; (void)len; (void)value; (void)value_len;
     return false;
 }
+#endif
 #else
 
 /* The first failure to write the standard output or error (an errno value; a closed pipe is
@@ -23,11 +31,6 @@ static void gm_note_failure(int *slot, int e) {
 
 GM_API void gm_write_out(const uint8_t *p, size_t len) {
     if (len > 0 && fwrite(p, 1, len, stdout) != len) gm_note_failure(&gm_out_errno, errno);
-#if defined(__FILC__)
-    /* Fil-C ends the process on a memory error without running any code of ours, so
-     * output must not wait in the buffer for a trap or exit to flush it. */
-    fflush(stdout);
-#endif
 }
 
 GM_API void gm_write_err(const uint8_t *p, size_t len) {
@@ -94,6 +97,9 @@ static char *gm_utf8_arg(const wchar_t *w, size_t *len) {
 #endif
 static gm_rt_str *gm_rt_args;
 static size_t gm_rt_argc;
+#ifdef GM_SAFE
+static uint64_t gm_rt_args_cap;
+#endif
 
 GM_API long gm_test_index(int argc, char **argv) {
     if (argc < 2) {
@@ -132,6 +138,71 @@ GM_API void gm_set_args(int argc, char **argv) {
     gm_rt_argc = (size_t)argc;
 }
 
+#ifdef GM_SAFE
+GM_API gm_sptr gm_args(size_t *count) {
+    *count = gm_rt_argc;
+    if (gm_rt_argc == 0 || gm_rt_args == NULL) return GM_SPTR_NULL;
+    uint64_t h = __atomic_load_n(&gm_rt_args_cap, __ATOMIC_ACQUIRE);
+    while (h == 0 || h == 1) {
+        if (h == 0) {
+            uint64_t expected = 0;
+            if (__atomic_compare_exchange_n(&gm_rt_args_cap, &expected, 1ULL, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+                uint64_t nh = gm_safe_cap_new((uintptr_t)gm_rt_args, gm_rt_argc * sizeof(gm_rt_str),
+                                              GM_CAP_STATIC | GM_CAP_READONLY, 0);
+                gm_cap *c = &gm_safe_chunks[(uint32_t)(nh & GM_CAP_IDX_MASK) >> GM_CAP_CHUNK_BITS]
+                                           [(uint32_t)(nh & GM_CAP_IDX_MASK) & GM_CAP_CHUNK_MASK];
+                uint64_t *aux = gm_safe_ensure_aux(c);
+                for (size_t i = 0; i < gm_rt_argc; i++) {
+                    uint64_t sh = gm_safe_cap_new((uintptr_t)gm_rt_args[i].ptr, gm_rt_args[i].len + 1,
+                                                  GM_CAP_STATIC | GM_CAP_READONLY, 0);
+                    aux[i * 2] = sh;
+                }
+                __atomic_store_n(&gm_rt_args_cap, nh, __ATOMIC_RELEASE);
+                h = nh;
+                break;
+            }
+        }
+        h = __atomic_load_n(&gm_rt_args_cap, __ATOMIC_ACQUIRE);
+    }
+    return (gm_sptr){(uintptr_t)gm_rt_args, h};
+}
+
+GM_API bool gm_env_var(const uint8_t *name, size_t len, gm_sptr *value, size_t *value_len) {
+    const uint8_t *raw = NULL;
+    size_t vl = 0;
+#ifdef _WIN32
+    if (len > 0x7fffffff || (len > 0 && memchr(name, 0, len) != NULL)) return false;
+    int wn = len ? MultiByteToWideChar(CP_UTF8, 0, (const char *)name, (int)len, NULL, 0) : 0;
+    wchar_t *wk = (wchar_t *)malloc(((size_t)wn + 1) * sizeof(wchar_t));
+    if (wk == NULL) gm_trap("out of memory", NULL, 0, 0);
+    if (wn) MultiByteToWideChar(CP_UTF8, 0, (const char *)name, (int)len, wk, wn);
+    wk[wn] = 0;
+    DWORD need = GetEnvironmentVariableW(wk, NULL, 0);
+    if (need == 0) { free(wk); return false; }
+    wchar_t *wv = (wchar_t *)malloc((size_t)need * sizeof(wchar_t));
+    if (wv == NULL) gm_trap("out of memory", NULL, 0, 0);
+    DWORD got = GetEnvironmentVariableW(wk, wv, need);
+    free(wk);
+    if (got >= need) { free(wv); return false; }
+    raw = (const uint8_t *)gm_utf8_arg(wv, &vl);
+    free(wv);
+#else
+    char *key = (char *)malloc(len + 1);
+    if (key == NULL) gm_trap("out of memory", NULL, 0, 0);
+    if (len > 0) memcpy(key, name, len);
+    key[len] = '\0';
+    const char *v = getenv(key);
+    free(key);
+    if (v == NULL) return false;
+    raw = (const uint8_t *)v;
+    vl = strlen(v);
+#endif
+    uint64_t h = gm_safe_cap_new((uintptr_t)raw, vl + 1, GM_CAP_STATIC | GM_CAP_READONLY, 0);
+    *value = (gm_sptr){(uintptr_t)raw, h};
+    *value_len = vl;
+    return true;
+}
+#else
 GM_API const void *gm_args(size_t *count) {
     *count = gm_rt_argc;
     return gm_rt_args;
@@ -176,6 +247,7 @@ GM_API bool gm_env_var(const uint8_t *name, size_t len, const uint8_t **value, s
     return true;
 #endif
 }
+#endif
 
 /* Ends the process with `code` after flushing buffered output (`Env.exit` on a thread, once its
  * body has unwound). */

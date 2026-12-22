@@ -1,5 +1,5 @@
 // The layouts of types as the back ends use them: `sema/layout.gm` computes them (with
-// field offsets); this file adds the target and what the Fil-C build needs to know.
+// field offsets); this file adds the target and pointer-layout queries for Safe builds.
 
 /// The target the generated code is for.
 Target :: loader.Target
@@ -26,7 +26,7 @@ size_of :: fn(lay: ^Layouts, t: Ty) -> u64 needs Alloc => lay.s.layout(t).size
 
 align_of :: fn(lay: ^Layouts, t: Ty) -> u64 needs Alloc => lay.s.layout(t).align
 
-/// Whether a value of `t` may hold a pointer (only Fil-C builds need to know).
+/// Whether a value of `t` may hold a pointer (used by Safe builds).
 may_hold_pointers :: fn(lay: ^Layouts, t: Ty) -> bool needs Alloc => match lay.s.tys.kind(t) {
     .Int(_) => .Usize => .Isize => .Float(_) => .Bool => .Never => false,
     .Array(_, elem, _) => lay.may_hold_pointers(elem),

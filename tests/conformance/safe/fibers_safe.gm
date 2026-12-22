@@ -1,0 +1,30 @@
+//! mode: safe
+// Safe builds support native fibers (`with ... on`, `@fiber`, `ctl`/`resume`/`cancel`)
+// while preserving per-fiber stack capability scopes across context switches (§18.7).
+Yield :: effect {
+    yield: ctl(v: i64) -> i64
+}
+
+worker :: fn(base: i64) -> i64 needs Yield {
+    local_arr := [4]i64(base, base + 1, base + 2, base + 3);
+    p := &local_arr[0];
+    a := Yield.yield(p^);
+    b := Yield.yield(local_arr[3] + a);
+    local_arr[1] + b
+}
+
+main :: fn() needs Out {
+    stack: [65536]u8 = ---;
+    outer: i64 = 100;
+    outer_p := &outer;
+    res := with (handler Yield {
+        yield(v, k) => {
+            print("got {} outer {}\n", v, outer_p^);
+            outer_p^ += 1;
+            resume(k, v * 2)
+        }
+    }) on stack[..] {
+        worker(10)
+    };
+    print("done {} outer {}\n", res, outer)
+}

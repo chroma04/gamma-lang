@@ -547,15 +547,31 @@ vec_load_store :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys:
     k := if is_load => 0 else 1;
     vp := vec_parts(fg, vt);
     n := vp.n;
+    loc := fg.g.src_loc(span);
+    size := n * vp.bytes;
+    if fg.g.opts.safe {
+        sp := fg.safe_slice_ptr(tys[k], vals[k]);
+        len := fg.safe_slice_len(tys[k], vals[k]);
+        if fg.g.opts.checks {
+            what := if is_load => "load" else "store";
+            fg.linef("if ((uintptr_t)({}) < {}) gm_trap_lanes(\"{}\", {}, {}, {});", len, n, what, n, len, loc)
+        }
+        if not is_load {
+            pv := fg.addr_of(vt, vals[0]);
+            fg.linef("gm_safe_store_bytes({}, {}, {}, {});", sp, pv, size, loc);
+            return fg.unit()
+        }
+        res := fg.tmp_uninit(vt);
+        fg.linef("gm_safe_load_bytes({}, &{}, {}, {});", sp, res, size, loc);
+        return res
+    }
     ps := fg.addr_of(tys[k], vals[k]);
     p := slice_ptr(ps);
     len := fg.slice_len(ps);
     if fg.g.opts.checks {
-        loc := fg.g.src_loc(span);
         what := if is_load => "load" else "store";
         fg.linef("if ((uintptr_t)({}) < {}) gm_trap_lanes(\"{}\", {}, {}, {});", len, n, what, n, len, loc)
     }
-    size := n * vp.bytes;
     if not is_load {
         pv := fg.addr_of(vt, vals[0]);
         fg.linef("memcpy({}, {}, {});", p, pv, size);

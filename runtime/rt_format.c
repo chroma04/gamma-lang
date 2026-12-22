@@ -305,6 +305,199 @@ static uint64_t gm_load_ptr(const uint8_t *p) {
     return (uint64_t)v;
 }
 
+#ifdef GM_SAFE
+static inline gm_sview gm_sview_slice(gm_sview sv, uint64_t n, size_t elem_size) {
+    uintptr_t addr = (uintptr_t)gm_load_ptr(sv.p);
+    uint64_t cap = (sv.c != NULL && sv.c_len > 0) ? sv.c[0] : 0;
+    if (n == 0) return (gm_sview){(const uint8_t *)addr, NULL, 0};
+    return gm_safe_mem_view((gm_sptr){addr, cap}, (size_t)n * elem_size, NULL, 0, 0);
+}
+
+static void gm_fmt_seq(gm_buf *out, const gm_type *elem, gm_sview data, uint64_t n) {
+    gm_fmt_ch(out, '[');
+    for (uint64_t i = 0; i < n; i++) {
+        if (i > 0) gm_fmt_str(out, ", ");
+        gm_format(out, elem, gm_sview_at(data, (size_t)(i * elem->size)), false);
+    }
+    gm_fmt_ch(out, ']');
+}
+
+static void gm_fmt_fields(gm_buf *out, const gm_type *t, gm_sview v) {
+    for (uint32_t i = 0; i < t->nfields; i++) {
+        const gm_field *f = &t->fields[i];
+        if (i > 0) gm_fmt_str(out, ", ");
+        if (t->named && f->name != NULL) {
+            gm_fmt_str(out, f->name);
+            gm_fmt_str(out, ": ");
+        }
+        gm_format(out, f->type, gm_sview_at(v, f->offset), false);
+    }
+}
+
+GM_API void gm_format(gm_buf *out, const gm_type *t, gm_sview sv, bool top) {
+    const uint8_t *v = sv.p;
+    switch (t->kind) {
+    case GM_K_INT: gm_fmt_int(out, t, v); break;
+    case GM_K_FLOAT: gm_fmt_float(out, t, v); break;
+    case GM_K_BOOL: gm_fmt_str(out, v[0] != 0 ? "true" : "false"); break;
+    case GM_K_PTR: {
+        char buf[32];
+        int n = snprintf(buf, sizeof buf, "0x%llx", (unsigned long long)gm_load_ptr(v));
+        gm_buf_push(out, buf, (size_t)n);
+        break;
+    }
+    case GM_K_SLICE: {
+        uint64_t n = gm_load_ptr(v + sizeof(void *));
+        const gm_type *e = t->elem;
+        gm_sview data = gm_sview_slice(sv, n, e->size);
+        if (e->kind == GM_K_INT && e->bits == 8 && !e->is_signed) {
+            if (top) {
+                gm_buf_push(out, data.p, (size_t)n);
+            } else {
+                gm_quote_bytes(out, data.p, (size_t)n);
+            }
+        } else {
+            gm_fmt_seq(out, e, data, n);
+        }
+        break;
+    }
+    case GM_K_ARRAY: gm_fmt_seq(out, t->elem, sv, t->len); break;
+    case GM_K_TUPLE:
+        gm_fmt_ch(out, '(');
+        gm_fmt_fields(out, t, sv);
+        if (t->nfields == 1 && !t->named) gm_fmt_ch(out, ',');
+        gm_fmt_ch(out, ')');
+        break;
+    case GM_K_OPTIONAL: {
+        bool present = t->flag_offset == GM_NICHE ? gm_load_ptr(v) != 0 : v[t->flag_offset] != 0;
+        if (present) {
+            gm_format(out, t->elem, sv, false);
+        } else {
+            gm_fmt_str(out, "null");
+        }
+        break;
+    }
+    case GM_K_RESULT:
+        if (v[t->tag_offset] != 0) {
+            gm_fmt_ch(out, '!');
+            gm_format(out, t->err, gm_sview_at(sv, t->payload_offset), false);
+        } else {
+            gm_format(out, t->elem, gm_sview_at(sv, t->payload_offset), false);
+        }
+        break;
+    case GM_K_STRUCT: {
+        gm_fmt_str(out, t->name);
+        gm_fmt_ch(out, '(');
+        bool first = true;
+        for (uint32_t i = 0; i < t->nfields; i++) {
+            const gm_field *f = &t->fields[i];
+            if (f->name != NULL && strcmp(f->name, "_") == 0) continue;
+            if (!first) gm_fmt_str(out, ", ");
+            first = false;
+            gm_fmt_str(out, f->name != NULL ? f->name : "");
+            gm_fmt_str(out, ": ");
+            gm_format(out, f->type, gm_sview_at(sv, f->offset), false);
+        }
+        gm_fmt_ch(out, ')');
+        break;
+    }
+    case GM_K_UNION: {
+        uint64_t raw = gm_load_uint(v + t->tag_offset, t->tag_size);
+        int64_t tag = (int64_t)raw;
+        if (t->tag_signed && t->tag_size > 0 && t->tag_size < 8) {
+            unsigned shift = 64 - 8u * t->tag_size;
+            tag = (int64_t)(raw << shift) >> shift;
+        }
+        const gm_variant *var = NULL;
+        for (uint32_t i = 0; i < t->nvariants; i++) {
+            if (t->variants[i].tag == tag) {
+                var = &t->variants[i];
+                break;
+            }
+        }
+        if (var == NULL) {
+            gm_fmt_str(out, ".?");
+            break;
+        }
+        gm_fmt_ch(out, '.');
+        gm_fmt_str(out, var->name);
+        if (var->payload != NULL) {
+            const gm_type *pt = var->payload;
+            gm_sview pv = gm_sview_at(sv, t->payload_offset);
+            gm_fmt_ch(out, '(');
+            if (pt->kind == GM_K_TUPLE) {
+                gm_fmt_fields(out, pt, pv);
+            } else {
+                gm_format(out, pt, pv, false);
+            }
+            gm_fmt_ch(out, ')');
+        }
+        break;
+    }
+    case GM_K_OPAQUE: gm_fmt_str(out, t->name); break;
+    case GM_K_BITS: {
+        unsigned __int128 whole = gm_load_u128(v, t->size);
+        gm_fmt_str(out, t->name);
+        gm_fmt_ch(out, '(');
+        bool first = true;
+        for (uint32_t i = 0; i < t->nfields; i++) {
+            const gm_field *f = &t->fields[i];
+            if (f->name != NULL && strcmp(f->name, "_") == 0) continue;
+            if (!first) gm_fmt_str(out, ", ");
+            first = false;
+            gm_fmt_str(out, f->name != NULL ? f->name : "");
+            gm_fmt_str(out, ": ");
+            const gm_type *ft = f->type;
+            unsigned w = ft->kind == GM_K_BOOL ? 1u : ft->bits;
+            unsigned __int128 raw = whole >> f->offset;
+            if (w < 128) raw &= (((unsigned __int128)1) << w) - 1;
+            bool sign = (ft->kind == GM_K_INT && ft->is_signed) || (ft->kind == GM_K_UNION && ft->tag_signed);
+            if (sign && w > 0 && w < 128 && ((raw >> (w - 1)) & 1)) raw |= ~(unsigned __int128)0 << w;
+            uint8_t tmp[16] = {0};
+            if (ft->kind == GM_K_UNION) {
+                gm_store_u128(tmp + ft->tag_offset, ft->tag_size, raw);
+            } else {
+                gm_store_u128(tmp, ft->size, raw);
+            }
+            gm_format(out, ft, (gm_sview){tmp, NULL, 0}, false);
+        }
+        gm_fmt_ch(out, ')');
+        break;
+    }
+    }
+}
+
+GM_API size_t gm_format_view(gm_buf *b, uint8_t *scratch, const gm_type *t, gm_sview sv, const void **data) {
+    const uint8_t *v = sv.p;
+    switch (t->kind) {
+    case GM_K_INT:
+        *data = scratch;
+        return gm_int_dec((char *)scratch, t, v);
+    case GM_K_BOOL:
+        *data = v[0] != 0 ? "true" : "false";
+        return v[0] != 0 ? 4 : 5;
+    case GM_K_SLICE:
+        if (t->elem->kind == GM_K_INT && t->elem->bits == 8 && !t->elem->is_signed) {
+            size_t len = (size_t)gm_load_ptr(v + sizeof(void *));
+            gm_sview dv = gm_sview_slice(sv, len, 1);
+            *data = dv.p;
+            return len;
+        }
+        break;
+    default: break;
+    }
+    gm_format(b, t, sv, true);
+    *data = b->data;
+    return b->len;
+}
+
+GM_API _Noreturn void gm_trap_unwrap(const gm_type *t, gm_sview v, const char *file, uint32_t line, uint32_t col) {
+    gm_buf b = {0};
+    gm_buf_push(&b, "unwrap of error value ", 22);
+    gm_format(&b, t, v, false);
+    gm_trap_bytes(b.data, b.len, file, line, col);
+}
+#else
 static void gm_fmt_seq(gm_buf *out, const gm_type *elem, const uint8_t *data, uint64_t n) {
     gm_fmt_ch(out, '[');
     for (uint64_t i = 0; i < n; i++) {
@@ -493,6 +686,7 @@ GM_API _Noreturn void gm_trap_unwrap(const gm_type *t, const void *v, const char
     gm_format(&b, t, v, false);
     gm_trap_bytes(b.data, b.len, file, line, col);
 }
+#endif
 
 /* ---- format specs (spec §21.6.1) ----------------------------------------------- */
 
@@ -588,21 +782,34 @@ static char *gm_buf_extend(gm_buf *b, size_t n) {
     return (char *)b->data + at;
 }
 
+#ifdef GM_SAFE
+GM_API void gm_format_spec(gm_buf *out, const gm_type *t, gm_sview sv, const gm_spec *s) {
+    const uint8_t *v = sv.p;
+#else
 GM_API void gm_format_spec(gm_buf *out, const gm_type *t, const void *vp, const gm_spec *s) {
     const uint8_t *v = (const uint8_t *)vp;
+#endif
     /* An integer kind (d x X o b) on an array or slice of integers applies to each element. */
     bool int_kind = (s->kind >= 1 && s->kind <= 4) || s->kind == 7;
     if (int_kind && (t->kind == GM_K_ARRAY || t->kind == GM_K_SLICE) && t->elem->kind == GM_K_INT) {
         const uint8_t *data = v;
         uint64_t n = t->len;
         if (t->kind == GM_K_SLICE) {
-            memcpy(&data, v, sizeof data);
             n = gm_load_ptr(v + sizeof(void *));
+#ifdef GM_SAFE
+            data = gm_sview_slice(sv, n, t->elem->size).p;
+#else
+            memcpy(&data, v, sizeof data);
+#endif
         }
         gm_fmt_ch(out, '[');
         for (uint64_t i = 0; i < n; i++) {
             if (i > 0) gm_fmt_str(out, ", ");
+#ifdef GM_SAFE
+            gm_format_spec(out, t->elem, (gm_sview){data + i * t->elem->size, NULL, 0}, s);
+#else
             gm_format_spec(out, t->elem, data + i * t->elem->size, s);
+#endif
         }
         gm_fmt_ch(out, ']');
         return;
@@ -681,7 +888,11 @@ GM_API void gm_format_spec(gm_buf *out, const gm_type *t, const void *vp, const 
         }
     } else {
         number = false;
+#ifdef GM_SAFE
+        gm_format(&body, t, sv, s->kind != 6);
+#else
         gm_format(&body, t, v, s->kind != 6);
+#endif
         gm_spec_pad(out, "", 0, body.data, body.len, s, false);
         gm_buf_free(&body);
         return;

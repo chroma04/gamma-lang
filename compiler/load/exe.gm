@@ -109,7 +109,7 @@ clone :: fn(bytes: []const u8) -> string needs Alloc {
 }
 
 /// Whether `prog` is a file in a `PATH` directory (on Windows, with `.exe` appended too).
-pub find_on_path :: fn(prog: string) -> ?string needs Alloc + Env + Fs {
+find_on_path :: fn(prog: string) -> ?string needs Alloc + Env + Fs {
     path := Env.var("PATH") or return null;
     for dir in str.split(path, PATH_SEP) {
         p := join(dir, prog);

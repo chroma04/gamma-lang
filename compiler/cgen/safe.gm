@@ -1,0 +1,788 @@
+// Native GIMSO InvisiCaps code generation for Safe builds (`--mode=safe`, spec §18.7).
+//
+// In memory, values keep their exact target byte layout; pointer capabilities live in each
+// allocation's lazily allocated `gm_cap.aux` shadow array. In flight (C locals, parameters,
+// temporaries, returns), pointers travel as `gm_sptr` (`{ptr, cap}`) and pointer-bearing
+// aggregates travel as `gm_sb<S>_<A>` (`{ uint8_t b[S]; uint64_t c[W]; }`). Non-pointer
+// scalars and pointer-free aggregates keep their plain C representations with zero shadow
+// overhead.
+
+/// Static capability descriptor registered in `gm_init_consts`.
+pub SafeStaticDesc :: struct {
+    pub cap_name: string,
+    pub addr_expr: string,
+    pub size_expr: string,
+    pub flags: string,
+    pub fn_sig: u64 = 0,
+    pub c_entry: string = "NULL",
+}
+
+/// Static pointer capability installed into an object's `aux` shadow table in `gm_init_consts`.
+pub SafeAuxDesc :: struct {
+    pub owner_cap: string,
+    pub offset: u64,
+    pub target_cap: string,
+}
+
+/// A place in Safe mode: either an unaddressed in-flight C value (`Val`) or a
+/// capability-checked memory address (`Mem`).
+pub SafePlace :: enum {
+    Val(b: string, c: ?string, c_len: u64, off: string),
+    Mem(string),
+}
+
+/// True if values of `t` travel in flight as a shadow-bearing blob `gm_sb<S>_<A>`.
+safe_sb :: fn(ty: ^CTypes, t: Ty) -> bool needs Alloc =>
+    ty.safe and ty.repr(t) is .Blob and ty.lay.may_hold_pointers(t) and ty.size(t) > 0
+
+/// Number of capability words in `gm_sb<S>_<A>` for type `t`.
+safe_sb_words :: fn(ty: ^CTypes, t: Ty) -> u64 needs Alloc =>
+    (ty.size(t) / ty.lay.target.ptr_bytes).max(1)
+
+/// FNV-1a 64-bit mixing step.
+safe_mix :: fn(h: u64, v: u64) -> u64 => (h ~ v) *% 0x100000001b3
+
+/// Mixes a canonical Safe-ABI representation tag for type `t` into `h`. All pointer types
+/// share one class so valid Gamma pointer casts match while arity, calling convention,
+/// integer/float/pointer mismatches, and incompatible aggregate layouts trap.
+safe_mix_ty :: fn(ty: ^CTypes, h0: u64, t: Ty) -> u64 needs Alloc {
+    if ty.is_void(t) { return safe_mix(h0, 1) }
+    match ty.repr(t) {
+        .Bool => safe_mix(h0, 2),
+        .Int(signed, bits, storage) => {
+            h := safe_mix(h0, 3);
+            h = safe_mix(h, if signed => 1 else 0);
+            h = safe_mix(h, u64(bits));
+            safe_mix(h, storage)
+        }
+        .Float(bits) => safe_mix(safe_mix(h0, 4), u64(bits)),
+        .Ptr => safe_mix(h0, 5),
+        .Closure => safe_mix(h0, 6),
+        .Handler => safe_mix(h0, 7),
+        .Blob => {
+            h := safe_mix(h0, 8);
+            h = safe_mix(h, ty.size(t));
+            h = safe_mix(h, ty.align(t));
+            safe_mix(h, if ty.safe_sb(t) => 1 else 0)
+        }
+    }
+}
+
+/// 64-bit signature hash of a Safe-ABI function (`params`, `ret`, `hidden` convention).
+/// Never returns 0 (0 is reserved for unchecked/wildcard in `gm_safe_check_fn`).
+safe_fn_sig :: fn(ty: ^CTypes, params: []const Ty, ret: Ty, hidden: bool) -> u64 needs Alloc {
+    h: u64 = 0xcbf29ce484222325;
+    h = safe_mix(h, if hidden => 1 else 0);
+    h = safe_mix(h, u64(params.len));
+    for p in params { h = safe_mix_ty(ty, h, p) }
+    h = safe_mix_ty(ty, h, ret);
+    if h is 0 => 1 else h
+}
+
+/// Signature hash of function `f` in Safe mode.
+safe_fn_sig_of :: fn(g: ^Gen, f: u32) -> u64 needs Alloc {
+    def := g.prog.func(f);
+    ptys := list(Ty);
+    for p in def.params { ptys.push(def.locals[p].ty) }
+    safe_fn_sig(&g.ty, ptys.items, def.ret, not g.is_plain(f))
+}
+
+// ---------------------------------------------------------------------------------
+// Addressed-local analysis
+// ---------------------------------------------------------------------------------
+
+/// Upvars `(owner_fn, local_id)` whose address is taken inside any nested function.
+safe_upvar_addressed :: fn(g: ^Gen) -> hash_map.HashMap((u32, u32), bool) needs Alloc {
+    if set? := g.safe_upvar_addr { return set }
+    set := hash_map.hash_map((u32, u32), bool);
+    n := g.prog.fn_count();
+    for i in 0..n {
+        d := g.prog.func(i.wrap(u32));
+        if d.parent is null { continue }
+        if b? := d.body { collect_addressed_upvars(g.prog, i.wrap(u32), b, &set) }
+    }
+    g.safe_upvar_addr = set;
+    set
+}
+
+collect_addressed_upvars :: fn(prog: ^Prog, f: u32, e: ^Expr, out: ^hash_map.HashMap((u32, u32), bool)) needs Alloc {
+    match e.kind {
+        .AddrOf(x) => mark_upvar_root(prog, f, x, out),
+        .Slice(sl) => if prog.s.tys.kind(sl.base.ty) is .Array(_) { mark_upvar_root(prog, f, sl.base, out) }
+        .Builtin(.GetPtr, args) => if args.len > 0 { mark_upvar_root(prog, f, &args[0], out) }
+        _ => {}
+    }
+    tir.for_each_child(e, fn(c: ^Expr) { collect_addressed_upvars(prog, f, c, out) })
+}
+
+mark_upvar_root :: fn(prog: ^Prog, f: u32, e: ^Expr, out: ^hash_map.HashMap((u32, u32), bool)) needs Alloc {
+    cur := e;
+    while true {
+        match cur.kind {
+            .Upvar(levels, local) => {
+                owner := f;
+                for _ in 0..levels {
+                    if p? := prog.func(owner).parent { owner = p }
+                }
+                out.put((owner, local), true);
+                return
+            }
+            .Field(b, _) => .Index(b, _, _) => { cur = b }
+            _ => return,
+        }
+    }
+}
+
+/// For each local of `f` (including synthetic LIR locals): whether it needs a live stack
+/// capability (`gm_safe_stack_push`) and raw byte storage in Safe mode.
+safe_addressed :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
+    at := usize(f);
+    while g.safe_addr_memo.len <= at { g.safe_addr_memo.push(null) }
+    if known? := g.safe_addr_memo[at] { return known }
+    lf := g.lir_of(f);
+    out := list(bool);
+    up := safe_upvar_addressed(g);
+    for i, l in enumerate(lf.locals) {
+        r := g.ty.repr(l.ty);
+        if r in (.Closure, .Handler) {
+            out.push(false)
+        } else {
+            out.push(l.addressed or up.get((f, i.to(u32))) is not null)
+        }
+    }
+    visit_insts(lf.body, fn(inst: ^const lir.Inst) {
+        if .AddrOf(_, p) := inst.op {
+            if .Local(l) := p.base and usize(l) < out.len {
+                r := g.ty.repr(lf.locals[l].ty);
+                if r not in (.Closure, .Handler) { out[l] = true }
+            }
+        }
+    });
+    g.safe_addr_memo[at] = out.items;
+    out.items
+}
+
+/// The C lvalue holding the stack capability handle of addressed local `l`.
+safe_local_cap :: fn(fg: ^const FnGen, l: u32) -> string needs Alloc =>
+    if fg.in_frame[l] => str.format("F.cap_l{}", l) else str.format("gm_cap_l{}", l)
+
+// ---------------------------------------------------------------------------------
+// Static, global, and function capabilities
+// ---------------------------------------------------------------------------------
+
+/// Registers a static capability descriptor to be initialized in `gm_init_consts`.
+safe_reg_static :: fn(g: ^Gen, cap_name: string, addr_expr: string, size_expr: string, flags: string, fn_sig: u64, c_entry: string) needs Alloc {
+    g.safe_statics.push(SafeStaticDesc(
+        cap_name: cap_name,
+        addr_expr: addr_expr,
+        size_expr: size_expr,
+        flags: flags,
+        fn_sig: fn_sig,
+        c_entry: c_entry,
+    ))
+}
+
+/// Registers a static `aux` pointer capability entry for `gm_init_consts`.
+safe_reg_aux :: fn(g: ^Gen, owner_cap: string, offset: u64, target_cap: string) needs Alloc {
+    if target_cap.len is 0 { return }
+    g.safe_auxes.push(SafeAuxDesc(owner_cap: owner_cap, offset: offset, target_cap: target_cap))
+}
+
+/// Capability variable name for a static byte array `name` (`gm_s...`).
+safe_str_cap_name :: fn(name: string) -> string needs Alloc => str.format("gm_cap_{}", name)
+
+/// `gm_sptr` expression for static byte array `name` (`gm_s...`).
+safe_static_sptr :: fn(name: string) -> string needs Alloc =>
+    str.format("((gm_sptr){{(uintptr_t){}, gm_cap_{}}})", name, name)
+
+/// `gm_sptr` expression for constant cell declared at `span`.
+safe_const_sptr :: fn(g: ^Gen, span: source.Span, t: Ty, at: source.Span) -> Unsup!string needs sema.Load {
+    name := try g.const_storage(span, t, at);
+    str.format("((gm_sptr){{(uintptr_t){}, gm_cap_{}}})", name, name)
+}
+
+/// `gm_sptr` expression for global variable `decl`.
+safe_global_sptr :: fn(g: ^Gen, decl: usize, span: source.Span) -> Unsup!string needs Alloc {
+    i := g.prog.global_index(decl) or return !unsupported(span, "this variable");
+    gl := g.prog.s.globals[i];
+    t := g.global_tag(i);
+    if gl.link_name is "errno" or gl.thread_local { return str.format("gm_ga{}()", t) }
+    str.format("((gm_sptr){{(uintptr_t)gm_g{}, gm_cap_gm_g{}}})", t, t)
+}
+
+/// The Safe-ABI entry point of function `f`: for a `foreign "c"` function, a generated
+/// wrapper `gm_fw_<name>`; for a Gamma function, its own C function.
+safe_fn_entry :: fn(g: ^Gen, f: u32) -> Unsup!string needs sema.Load {
+    def := g.prog.func(f);
+    if def.kind is .Foreign(_) { return g.safe_foreign_wrapper(f) }
+    g.fn_name(f)
+}
+
+/// Capability variable name `gm_cap_<fn>` for function `f`, declaring it and registering
+/// its `GM_CAP_FUNC` descriptor (with signature hash and optional C-ABI trampoline) once.
+safe_fn_cap :: fn(g: ^Gen, f: u32) -> Unsup!string needs sema.Load {
+    if cap? := g.safe_fn_caps.get(f) { return cap }
+    g.queue(f);
+    entry := try g.safe_fn_entry(f);
+    cap := str.format("gm_cap_{}", entry);
+    g.safe_fn_caps.put(f, cap);
+    g.static_defs.write("static uint64_t {};\n", cap);
+    def := g.prog.func(f);
+    c_entry := "NULL";
+    if def.kind is .Foreign(_) {
+        c_entry = str.format("(const void *){}", g.fn_name(f))
+    } else if g.is_plain(f) {
+        if w? := g.safe_c_callback_wrapper(f) { c_entry = str.format("(const void *){}", w) }
+    }
+    sig := safe_fn_sig_of(g, f);
+    g.safe_reg_static(cap, str.format("(const void *){}", entry), "0", "GM_CAP_FUNC", sig, c_entry);
+    cap
+}
+
+/// `gm_sptr` expression for function `f` (tagged when a plain function is widened to an
+/// effectful function pointer or closure).
+safe_fn_sptr :: fn(g: ^Gen, f: u32, tagged: bool) -> Unsup!string needs sema.Load {
+    entry := try g.safe_fn_entry(f);
+    cap := try g.safe_fn_cap(f);
+    base := str.format("((gm_sptr){{(uintptr_t){}, {}}})", entry, cap);
+    if tagged => str.format("gm_safe_ptr_tag({})", base) else base
+}
+
+/// Emits a Safe-ABI wrapper `gm_fw_<name>` around `foreign "c"` function `f` so its address
+/// can be stored in a Gamma `^fn(...)` and invoked uniformly via `call_indirect`.
+safe_foreign_wrapper :: fn(g: ^Gen, f: u32) -> Unsup!string needs sema.Load {
+    if w? := g.safe_fw_done.get(f) { return w }
+    def := g.prog.func(f);
+    w := str.format("gm_fw_{}", g.fn_name(f));
+    g.safe_fw_done.put(f, w);
+    out_ret := g.ty.by_ref(def.ret);
+    ret_c: string = if out_ret or g.ty.is_void(def.ret) => "void" else g.ty.cty(def.ret);
+    params := list(string);
+    if out_ret { params.push("void *gm_out") }
+    ptys := list(Ty);
+    for i, p in enumerate(def.params) {
+        t := def.locals[p].ty;
+        ptys.push(t);
+        params.push(str.format("{} a{}", g.ty.param_cty(t), i))
+    }
+    if params.len is 0 { params.push("void") }
+    sig := str.format("static __attribute__((aligned(4))) {} {}({})", ret_c, w, str.join(params.items, ", "));
+    g.protos.write("{};\n", sig);
+    body := list(u8);
+    body.write("{} {{\n", sig);
+    sptr_args := list(string);
+    cargs := list(string);
+    for i, t in enumerate(ptys.items) {
+        v: string = if g.ty.by_ref(t) => str.format("(*(const {} *)a{})", g.ty.cty(t), i) else str.format("a{}", i);
+        match g.ty.repr(t) {
+            .Ptr => {
+                if safe_is_fn_ptr(g, t) {
+                    cargs.push(str.format("gm_safe_to_c_fn({}, NULL, 0, 0)", v))
+                } else {
+                    sptr_args.push(v);
+                    cargs.push(str.format("gm_safe_to_c({}, NULL, 0, 0)", v))
+                }
+            }
+            _ => {
+                if m? := g.ty.mirror(t) {
+                    if g.ty.safe_sb(t) {
+                        cargs.push(str.format("GM_LD({}, {}.b)", m, v))
+                    } else {
+                        cargs.push(str.format("GM_CONV({}, {})", m, v))
+                    }
+                } else {
+                    cargs.push(v)
+                }
+            }
+        }
+    }
+    if sptr_args.len > 0 {
+        body.write("    gm_sptr gm_fa[] = {{{}}};\n", str.join(sptr_args.items, ", "));
+        body.write("    gm_safe_ffi_frame gm_ff = {{ gm_safe_ffi_top, gm_fa, {} }}; gm_safe_ffi_top = &gm_ff;\n", sptr_args.len)
+    }
+    call := str.format("{}({})", g.fn_name(f), str.join(cargs.items, ", "));
+    if g.ty.is_void(def.ret) {
+        body.write("    {};\n", call);
+        if sptr_args.len > 0 { body.extend("    gm_safe_ffi_top = gm_ff.prev;\n") }
+    } else {
+        c_ret := try g.c_abi_type(def.ret, def.span);
+        body.write("    {} gm_cr = {};\n", c_ret, call);
+        if sptr_args.len > 0 { body.extend("    gm_safe_ffi_top = gm_ff.prev;\n") }
+        fa_ptr := if sptr_args.len > 0 => "gm_fa" else "NULL";
+        rv := safe_c_to_gamma_expr(g, def.ret, "gm_cr", fa_ptr, sptr_args.len, &body);
+        if out_ret {
+            body.write("    *({} *)gm_out = {};\n", g.ty.cty(def.ret), rv)
+        } else {
+            body.write("    return {};\n", rv)
+        }
+    }
+    body.extend("}\n");
+    g.bodies.extend(body.items);
+    w
+}
+
+/// Emits a C-ABI callback wrapper `gm_f_..._c` for plain Gamma function `f` if its
+/// parameters and return type are C-compatible. Returns its C name, or `null` if not
+/// C-compatible (e.g., takes a Gamma slice).
+safe_c_callback_wrapper :: fn(g: ^Gen, f: u32) -> ?string needs Alloc {
+    if w? := g.safe_c_wrap_done.get(f) { return w }
+    def := g.prog.func(f);
+    if def.kind is .Foreign(_) or not g.is_plain(f) { return null }
+    c_params := list(string);
+    ptys := list(Ty);
+    for i, p in enumerate(def.params) {
+        t := def.locals[p].ty;
+        ct := g.c_abi_type(t, def.span) or return null;
+        ptys.push(t);
+        c_params.push(str.format("{} a{}", ct, i))
+    }
+    c_ret := "void";
+    if not g.ty.is_void(def.ret) {
+        c_ret = g.c_abi_type(def.ret, def.span) or return null
+    }
+    w := str.format("{}_c", g.fn_name(f));
+    g.safe_c_wrap_done.put(f, w);
+    param_text: string = if c_params.len is 0 => "void" else str.join(c_params.items, ", ");
+    sig := str.format("static __attribute__((aligned(4))) {}{} {}({})", conv_attr(def.win64), c_ret, w, param_text);
+    g.protos.write("{};\n", sig);
+    body := list(u8);
+    body.write("{} {{\n", sig);
+    body.write("    if (gm_safe_ffi_top != NULL) gm_safe_ffi_sync(gm_safe_ffi_top);\n");
+    gargs := list(string);
+    for i, t in enumerate(ptys.items) {
+        gv := safe_c_to_gamma_expr(g, t, str.format("a{}", i), "NULL", 0, &body);
+        if g.ty.by_ref(t) {
+            body.write("    {} gm_ga{} = {};\n", g.ty.cty(t), i, gv);
+            gargs.push(str.format("&gm_ga{}", i))
+        } else {
+            gargs.push(gv)
+        }
+    }
+    if g.ty.by_ref(def.ret) {
+        with_out := list(string);
+        with_out.push("&gm_gr");
+        with_out.extend(gargs.items);
+        body.write("    {} gm_gr;\n    {}({});\n", g.ty.cty(def.ret), g.fn_name(f), str.join(with_out.items, ", "));
+        cv := safe_gamma_to_c_expr(g, def.ret, "gm_gr", "NULL, 0, 0");
+        body.write("    return {};\n", cv)
+    } else if g.ty.is_void(def.ret) {
+        body.write("    {}({});\n", g.fn_name(f), str.join(gargs.items, ", "))
+    } else {
+        body.write("    {} gm_gr = {}({});\n", g.ty.cty(def.ret), g.fn_name(f), str.join(gargs.items, ", "));
+        cv := safe_gamma_to_c_expr(g, def.ret, "gm_gr", "NULL, 0, 0");
+        body.write("    return {};\n", cv)
+    }
+    body.extend("}\n");
+    g.bodies.extend(body.items);
+    w
+}
+
+/// True if `t` is a function pointer type (`^fn(...)` or `?^fn(...)`).
+safe_is_fn_ptr :: fn(g: ^Gen, t: Ty) -> bool => match g.ty.kind(t) {
+    .FnPtr(_) => true,
+    .Optional(inner) => g.ty.kind(inner) is .FnPtr(_),
+    _ => false,
+}
+
+/// True if `t` is a writable pointer to a pointer type (`^rawptr`, `?^cstring`, `^^T`, etc.)
+/// that a `foreign "c"` function might write a raw pointer through.
+safe_is_out_ptr :: fn(g: ^Gen, t: Ty) -> bool needs Alloc {
+    inner: Ty = match g.ty.kind(t) {
+        .Ptr(is_const, p) => if not is_const => p else return false,
+        .Optional(x) => match g.ty.kind(x) {
+            .Ptr(is_const, p) => if not is_const => p else return false,
+            _ => return false,
+        }
+        _ => return false,
+    };
+    g.ty.repr(inner) is .Ptr
+}
+
+/// Converts a C-ABI value `cv` of type `t` into a Safe Gamma expression, emitting any
+/// helper setup lines into `out`.
+safe_c_to_gamma_expr :: fn(g: ^Gen, t: Ty, cv: string, fa_ptr: string, fa_len: usize, out: ^List(u8)) -> string needs Alloc => match g.ty.repr(t) {
+    .Ptr => str.format("gm_safe_from_c((void *)({}), {}, {})", cv, fa_ptr, fa_len),
+    .Bool => str.format("(uint8_t)({})", cv),
+    _ => {
+        if g.ty.mirror(t) is not null {
+            if g.ty.safe_sb(t) {
+                tmp := str.format("gm_sbv_{}", out.len);
+                sz := g.ty.size(t);
+                out.write("    {} {}; memset(&{}, 0, sizeof {}); memcpy({}.b, &{}, {});\n", g.ty.cty(t), tmp, tmp, tmp, tmp, cv, sz);
+                if words? := g.ty.lay.pointer_words(t) {
+                    pb := g.ty.lay.target.ptr_bytes;
+                    for wi, is_p in enumerate(words) {
+                        if is_p {
+                            out.write("    {}.c[{}] = gm_safe_from_c(GM_LD(void *, {}.b + {}), {}, {}).cap;\n", tmp, wi, tmp, u64(wi) * pb, fa_ptr, fa_len)
+                        }
+                    }
+                }
+                return tmp
+            }
+            return str.format("GM_CONV({}, {})", g.ty.cty(t), cv)
+        }
+        str.format("({}){}", g.ty.cty(t), cv)
+    }
+}
+
+/// Converts a Safe Gamma value `gv` of type `t` into a C-ABI expression.
+safe_gamma_to_c_expr :: fn(g: ^Gen, t: Ty, gv: string, loc: string) -> string needs Alloc => match g.ty.repr(t) {
+    .Ptr => if safe_is_fn_ptr(g, t) => str.format("gm_safe_to_c_fn({}, {})", gv, loc) else str.format("gm_safe_to_c({}, {})", gv, loc),
+    .Bool => str.format("(_Bool)({})", gv),
+    _ => {
+        if m? := g.ty.mirror(t) {
+            if g.ty.safe_sb(t) { return str.format("GM_LD({}, {}.b)", m, gv) }
+            return str.format("GM_CONV({}, {})", m, gv)
+        }
+        gv
+    }
+}
+
+/// Safe-mode call to a `foreign "c"` function `f`: validates pointers at the C boundary,
+/// pushes a thread-local `gm_safe_ffi_frame` so C callbacks recover capabilities and
+/// pointer-bearing buffers stay synchronized across in-place C mutations (`qsort`, etc.),
+/// refreshes out-pointer arguments, and wraps returned pointers.
+safe_foreign_call :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string, tys: []const Ty, span: source.Span) -> Unsup!string needs sema.Load {
+    g := fg.g;
+    def := g.prog.func(f);
+    loc := g.src_loc(span);
+    n := tys.len.min(vals.len);
+    sptr_args := list(string);
+    out_ptrs := list(string);
+    cargs := list(string);
+    for i in 0..n {
+        t := tys[i];
+        v := vals[i];
+        if g.ty.repr(t) is .Ptr {
+            pv := if is_temp(v) => v else fg.tmp(t, v);
+            if safe_is_fn_ptr(g, t) {
+                cargs.push(str.format("gm_safe_to_c_fn({}, {})", pv, loc))
+            } else {
+                sptr_args.push(pv);
+                if safe_is_out_ptr(g, t) { out_ptrs.push(pv) }
+                cargs.push(str.format("gm_safe_to_c({}, {})", pv, loc))
+            }
+        } else if m? := g.ty.mirror(t) {
+            if g.ty.safe_sb(t) {
+                vv := if is_temp(v) => v else fg.tmp(t, v);
+                cargs.push(str.format("GM_LD({}, {}.b)", m, vv))
+            } else {
+                cargs.push(str.format("GM_CONV({}, {})", m, v))
+            }
+        } else {
+            cargs.push(v)
+        }
+    }
+    for i in n..vals.len {
+        cargs.push(vals[i])
+    }
+    k := fg.fresh();
+    fa_ptr := "NULL";
+    if sptr_args.len > 0 {
+        fa_ptr = str.format("gm_fa{}", k);
+        fg.linef("gm_sptr {}[] = {{{}}};", fa_ptr, str.join(sptr_args.items, ", "));
+        fg.linef("gm_safe_ffi_frame gm_ff{}; gm_safe_ffi_begin(&gm_ff{}, {}, {});", k, k, fa_ptr, sptr_args.len)
+    }
+    call := str.format("{}({})", g.fn_name(f), str.join(cargs.items, ", "));
+    r := "";
+    if g.ty.is_void(def.ret) {
+        fg.linef("{};", call);
+        if sptr_args.len > 0 { fg.linef("gm_safe_ffi_end(&gm_ff{});", k) }
+        for op in out_ptrs { fg.linef("gm_safe_refresh_out_ptr({}, {}, {});", op, fa_ptr, sptr_args.len) }
+        r = fg.zero(rt)
+    } else {
+        c_ret := try g.c_abi_type(def.ret, def.span);
+        cr := str.format("gm_cr{}", k);
+        fg.linef("{} {} = {};", c_ret, cr, call);
+        if sptr_args.len > 0 { fg.linef("gm_safe_ffi_end(&gm_ff{});", k) }
+        for op in out_ptrs { fg.linef("gm_safe_refresh_out_ptr({}, {}, {});", op, fa_ptr, sptr_args.len) }
+        tmp_lines := list(u8);
+        expr := safe_c_to_gamma_expr(g, def.ret, cr, fa_ptr, sptr_args.len, &tmp_lines);
+        if tmp_lines.len > 0 {
+            for ln in str.lines(tmp_lines.items) {
+                t := str.trim(ln);
+                if t.len > 0 { fg.line(t) }
+            }
+        }
+        r = fg.tmp(rt, expr)
+    }
+    r
+}
+
+// ---------------------------------------------------------------------------------
+// SafePlace resolution, checked loads/stores, views, and slices
+// ---------------------------------------------------------------------------------
+
+/// Constructs a `SafePlace.Val` targeting a C variable `var_name` of type `t` at `off`.
+safe_val_place :: fn(fg: ^FnGen, var_name: string, t: Ty, off: string) -> SafePlace needs Alloc {
+    if fg.g.ty.safe_sb(t) {
+        return .Val(b: str.format("{}.b", var_name), c: str.format("{}.c", var_name), c_len: fg.g.ty.safe_sb_words(t), off: off)
+    }
+    if fg.g.ty.repr(t) is .Ptr {
+        return .Val(b: str.format("((uint8_t *)&{}.ptr)", var_name), c: str.format("(&{}.cap)", var_name), c_len: 1, off: off)
+    }
+    .Val(b: str.format("((uint8_t *)&{})", var_name), c: null, c_len: 0, off: off)
+}
+
+/// Resolves LIR place `p` to a `SafePlace` in Safe mode.
+lc_safe_place :: fn(c: ^LirC, p: ^const lir.Place, span: source.Span) -> Unsup!SafePlace needs sema.Load {
+    fg := c.fg;
+    loc := fg.g.src_loc(span);
+    sp: SafePlace = match p.base {
+        .Local(l) => if fg.safe_addr[l] {
+            .Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", fg.local_lv(l), fg.safe_local_cap(l)))
+        } else {
+            fg.safe_val_place(fg.local_lv(l), c.lc_local_ty(l), "0")
+        }
+        .Upvar(levels, l) => {
+            (_, owner) := fg.frame_up(levels);
+            oaddr := fg.g.safe_addressed(owner);
+            lv := fg.frame_field(levels, str.format("l{}", l));
+            if usize(l) < oaddr.len and oaddr[l] {
+                cap := fg.frame_field(levels, str.format("cap_l{}", l));
+                .Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", lv, cap))
+            } else {
+                lt := fg.g.prog.func(owner).locals[l].ty;
+                fg.safe_val_place(lv, lt, "0")
+            }
+        }
+        .Global(decl) => .Mem(try fg.g.safe_global_sptr(decl, span)),
+        .Const(_, cspan, t) => .Mem(try fg.g.safe_const_sptr(cspan, t, span)),
+        .Deref(t) => .Mem(c.temps[t]),
+    };
+    rawptr_ty := fg.g.prog.s.tys.intern(.Rawptr);
+    for x in p.proj {
+        match x {
+            .Field(_, off) => .Payload(off, _) => if off is not 0 {
+                sp = match sp {
+                    .Val(b, cap, clen, cur) => .Val(b: b, c: cap, c_len: clen, off: if cur is "0" => str.format("{}", off) else str.format("({} + {})", cur, off)),
+                    .Mem(sptr) => .Mem(str.format("gm_safe_ptr_add({}, {})", sptr, off)),
+                }
+            }
+            .Elem(i, size) => .Step(i, size) => {
+                delta := str.format("((uintptr_t){} * {})", c.lc_val(i), size);
+                sp = match sp {
+                    .Val(b, cap, clen, cur) => .Val(b: b, c: cap, c_len: clen, off: if cur is "0" => delta else str.format("({} + {})", cur, delta)),
+                    .Mem(sptr) => .Mem(str.format("gm_safe_ptr_add({}, {})", sptr, delta)),
+                }
+            }
+            .Deref => {
+                loaded: string = match sp {
+                    .Val(b, cap, clen, off) => {
+                        ce := cap or "NULL";
+                        fg.tmp(rawptr_ty, str.format("gm_safe_val_load_ptr({}, {}, {}, {})", b, ce, clen, off))
+                    }
+                    .Mem(sptr) => fg.tmp(rawptr_ty, str.format("gm_safe_load_ptr({}, {})", sptr, loc)),
+                };
+                sp = .Mem(loaded)
+            }
+        }
+    }
+    sp
+}
+
+/// Loads a value of type `t` from `SafePlace` `sp` with capability checks.
+safe_load :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, span: source.Span) -> string needs sema.Load {
+    sz := fg.g.ty.size(t);
+    loc := fg.g.src_loc(span);
+    if sz is 0 {
+        if .Mem(sptr) := sp { fg.linef("(void)gm_safe_check_r({}, 0, {});", sptr, loc) }
+        return fg.zero(t)
+    }
+    match sp {
+        .Mem(sptr) => {
+            if fg.g.ty.repr(t) is .Ptr {
+                return fg.tmp(t, str.format("gm_safe_load_ptr({}, {})", sptr, loc))
+            }
+            if fg.g.ty.safe_sb(t) {
+                r := fg.tmp_uninit(t);
+                fg.linef("gm_safe_load_sb({}, {}.b, {}.c, {}, {}, {});", sptr, r, r, sz, fg.g.ty.safe_sb_words(t), loc);
+                return r
+            }
+            r := fg.tmp_uninit(t);
+            fg.linef("gm_safe_load_bytes({}, &{}, {}, {});", sptr, r, sz, loc);
+            if ii? := fg.int_info(t) and not ii_exact(ii) {
+                nv := normalize(ii, r);
+                fg.linef("{} = {};", r, nv)
+            }
+            r
+        }
+        .Val(b, cap, clen, off) => {
+            if fg.g.ty.repr(t) is .Ptr {
+                ce := cap or "NULL";
+                return fg.tmp(t, str.format("gm_safe_val_load_ptr({}, {}, {}, {})", b, ce, clen, off))
+            }
+            if fg.g.ty.safe_sb(t) {
+                ce := cap or "NULL";
+                r := fg.tmp_uninit(t);
+                fg.linef("gm_safe_val_load_sb({}, {}, {}, {}, {}.b, {}.c, {}, {});", b, ce, clen, off, r, r, sz, fg.g.ty.safe_sb_words(t));
+                return r
+            }
+            addr := if off is "0" => b else str.format("({} + {})", b, off);
+            fg.load(t, addr)
+        }
+    }
+}
+
+/// Stores `val` (of type `t`) into `SafePlace` `sp`, updating or clearing shadow capabilities.
+safe_store :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, val: string, span: source.Span) needs sema.Load {
+    sz := fg.g.ty.size(t);
+    loc := fg.g.src_loc(span);
+    if sz is 0 {
+        if .Mem(sptr) := sp { fg.linef("(void)gm_safe_check_w({}, 0, {});", sptr, loc) }
+        return
+    }
+    match sp {
+        .Mem(sptr) => {
+            if fg.g.ty.repr(t) is .Ptr {
+                fg.linef("gm_safe_store_ptr({}, {}, {});", sptr, val, loc);
+                return
+            }
+            v := if is_temp(val) => val else fg.tmp(t, val);
+            if fg.g.ty.safe_sb(t) {
+                fg.linef("gm_safe_store_sb({}, {}.b, {}.c, {}, {}, {});", sptr, v, v, sz, fg.g.ty.safe_sb_words(t), loc)
+            } else {
+                fg.linef("gm_safe_store_bytes({}, &{}, {}, {});", sptr, v, sz, loc)
+            }
+        }
+        .Val(b, cap, clen, off) => {
+            if fg.g.ty.repr(t) is .Ptr {
+                ce := cap or "NULL";
+                fg.linef("gm_safe_val_store_ptr({}, {}, {}, {}, {});", b, ce, clen, off, val);
+                return
+            }
+            if fg.g.ty.safe_sb(t) {
+                ce := cap or "NULL";
+                v := if is_temp(val) => val else fg.tmp(t, val);
+                fg.linef("gm_safe_val_store_sb({}, {}, {}, {}, {}.b, {}.c, {}, {});", b, ce, clen, off, v, v, sz, fg.g.ty.safe_sb_words(t));
+                return
+            }
+            addr := if off is "0" => b else str.format("({} + {})", b, off);
+            fg.store(t, addr, val);
+            if ce? := cap { fg.linef("gm_safe_val_clear_caps({}, {}, {}, {});", ce, clen, off, sz) }
+        }
+    }
+}
+
+/// Stores an uninitialized value of type `t` into `SafePlace` `sp` (clearing shadow caps).
+safe_uninit_store :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, span: source.Span) needs sema.Load {
+    sz := fg.g.ty.size(t);
+    if sz is 0 { return }
+    fill := if fg.g.opts.debug => "0xAA" else "0";
+    match sp {
+        .Mem(sptr) => fg.linef("gm_safe_memset({}, {}, {}, {});", sptr, fill, sz, fg.g.src_loc(span)),
+        .Val(b, cap, clen, off) => {
+            addr := if off is "0" => b else str.format("({} + {})", b, off);
+            fg.linef("memset({}, {}, {});", addr, fill, sz);
+            if ce? := cap { fg.linef("gm_safe_val_clear_caps({}, {}, {}, {});", ce, clen, off, sz) }
+        }
+    }
+}
+
+/// Stores field value `val` (type `ft`) at byte offset `off` inside in-flight blob `dest`
+/// (type `dt`), preserving capabilities if `dt` is `gm_sb`.
+safe_store_field :: fn(fg: ^FnGen, dest: string, dt: Ty, off: string, ft: Ty, val: string) needs sema.Load {
+    sp := fg.safe_val_place(dest, dt, off);
+    fg.safe_store(sp, ft, val, source.DUMMY)
+}
+
+/// Loads field value of type `ft` at byte offset `off` from in-flight value `src` (type `st`).
+safe_load_field :: fn(fg: ^FnGen, src: string, st: Ty, off: string, ft: Ty) -> string needs sema.Load {
+    v := if is_temp(src) => src else fg.tmp(st, src);
+    sp := fg.safe_val_place(v, st, off);
+    fg.safe_load(sp, ft, source.DUMMY)
+}
+
+/// A `gm_sview` C expression for in-flight value `v` of type `t`.
+safe_sview :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
+    n := if is_temp(v) => v else fg.tmp(t, v);
+    if fg.g.ty.safe_sb(t) {
+        return str.format("((gm_sview){{{}.b, {}.c, {}}})", n, n, fg.g.ty.safe_sb_words(t))
+    }
+    if fg.g.ty.repr(t) is .Ptr {
+        return str.format("((gm_sview){{(const uint8_t *)&{}.ptr, &{}.cap, 1}})", n, n)
+    }
+    str.format("((gm_sview){{(const uint8_t *)&{}, NULL, 0}})", n)
+}
+
+/// A `gm_sview` C expression for `SafePlace` `sp` of type `t` (for `gm_trap_unwrap`, etc.).
+safe_place_sview :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, off: u64, span: source.Span) -> string needs sema.Load => match sp {
+    .Val(b, cap, clen, cur) => {
+        ce := cap or "NULL";
+        total := if cur is "0" => str.format("{}", off) else if off is 0 => cur else str.format("({} + {})", cur, off);
+        str.format("gm_sview_at((gm_sview){{{}, {}, {}}}, {})", b, ce, clen, total)
+    }
+    .Mem(sptr) => {
+        p := if off is 0 => sptr else str.format("gm_safe_ptr_add({}, {})", sptr, off);
+        str.format("gm_safe_mem_view({}, {}, {})", p, fg.g.ty.size(t), fg.g.src_loc(span))
+    }
+}
+
+/// Extracts the `gm_sptr` data pointer from slice value `v` of slice type `t`.
+safe_slice_ptr :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
+    n := if is_temp(v) => v else fg.tmp(t, v);
+    str.format("gm_safe_val_load_ptr({}.b, {}.c, {}, 0)", n, n, fg.g.ty.safe_sb_words(t))
+}
+
+/// Extracts the `uintptr_t` length from slice value `v` of slice type `t`.
+safe_slice_len :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
+    n := if is_temp(v) => v else fg.tmp(t, v);
+    str.format("GM_LD(uintptr_t, {}.b + {})", n, fg.ptr_bytes())
+}
+
+/// Builds a Safe slice value (`gm_sb`) of type `t` from `gm_sptr` `sptr` and length `len`.
+safe_make_slice :: fn(fg: ^FnGen, t: Ty, sptr: string, len: string) -> string needs sema.Load {
+    b := fg.blob(t);
+    p := fg.ptr_bytes();
+    fg.linef("gm_safe_val_store_ptr({}.b, {}.c, {}, 0, {});", b, b, fg.g.ty.safe_sb_words(t), sptr);
+    fg.linef("GM_ST(uintptr_t, {}.b + {}, (uintptr_t)({}));", b, p, len);
+    b
+}
+
+/// C condition: the optional at `SafePlace` `sp` (of type `t`) is present.
+safe_opt_present :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, span: source.Span) -> string needs sema.Load {
+    if fg.g.ty.repr(t) is .Ptr {
+        p := fg.safe_load(sp, t, span);
+        return str.format("({}.ptr != 0)", p)
+    }
+    off := fg.g.ty.offsets(t)[1];
+    u8_ty := fg.g.ty.int_ty(false, 8);
+    sp_flag: SafePlace = match sp {
+        .Val(b, cap, clen, cur) => .Val(b: b, c: cap, c_len: clen, off: if cur is "0" => str.format("{}", off) else str.format("({} + {})", cur, off)),
+        .Mem(sptr) => .Mem(if off is 0 => sptr else str.format("gm_safe_ptr_add({}, {})", sptr, off)),
+    };
+    fl := fg.safe_load(sp_flag, u8_ty, span);
+    str.format("({} != 0)", fl)
+}
+
+/// C condition: the result at `SafePlace` `sp` (of type `t`) holds an error.
+safe_res_is_err :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, span: source.Span) -> string needs sema.Load {
+    off := fg.g.ty.offsets(t)[0];
+    u8_ty := fg.g.ty.int_ty(false, 8);
+    sp_flag: SafePlace = match sp {
+        .Val(b, cap, clen, cur) => .Val(b: b, c: cap, c_len: clen, off: if cur is "0" => str.format("{}", off) else str.format("({} + {})", cur, off)),
+        .Mem(sptr) => .Mem(if off is 0 => sptr else str.format("gm_safe_ptr_add({}, {})", sptr, off)),
+    };
+    fl := fg.safe_load(sp_flag, u8_ty, span);
+    str.format("({} != 0)", fl)
+}
+
+/// Emits the static capability table and aux table initialization into `gm_init_consts`.
+emit_safe_const_init :: fn(g: ^Gen, init: ^List(u8)) needs Alloc {
+    if g.safe_statics.len > 0 {
+        init.extend("    static const gm_safe_static_desc gm_sd[] = {\n");
+        for sd in g.safe_statics {
+            init.write("        {{&{}, (const void *)({}), {}, {}, {}ULL, {}}},\n", sd.cap_name, sd.addr_expr, sd.size_expr, sd.flags, sd.fn_sig, sd.c_entry)
+        }
+        init.extend("    };\n");
+        init.write("    gm_safe_init_statics(gm_sd, {});\n", g.safe_statics.len)
+    }
+    if g.safe_auxes.len > 0 {
+        init.extend("    static const gm_safe_aux_desc gm_ad[] = {\n");
+        for ad in g.safe_auxes {
+            init.write("        {{&{}, {}, &{}}},\n", ad.owner_cap, ad.offset, ad.target_cap)
+        }
+        init.extend("    };\n");
+        init.write("    gm_safe_init_aux_table(gm_ad, {});\n", g.safe_auxes.len)
+    }
+}

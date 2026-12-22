@@ -261,6 +261,18 @@ static void gm_fiber_entry(gm_fiber *fb) {
     gm_fiber_finish(fb);
 }
 
+#ifdef GM_SAFE
+GM_API gm_fiber *gm_fiber_new(gm_with *w, gm_sptr stack_sptr, size_t len, void (*start)(gm_fiber *), size_t arg_size,
+                              const char *file, uint32_t line, uint32_t col) {
+    if (gm_checks && len < GM_MIN_STACK) {
+        char msg[128];
+        snprintf(msg, sizeof msg, "a fiber stack needs at least %d bytes (`@min_stack`), but this one has %llu",
+                 GM_MIN_STACK, (unsigned long long)len);
+        gm_trap(msg, file, line, col);
+    }
+    (void)gm_safe_check_w(stack_sptr, len, file, line, col);
+    uint8_t *stack = (uint8_t *)stack_sptr.ptr;
+#else
 GM_API gm_fiber *gm_fiber_new(gm_with *w, uint8_t *stack, size_t len, void (*start)(gm_fiber *), size_t arg_size,
                               const char *file, uint32_t line, uint32_t col) {
     if (gm_checks && len < GM_MIN_STACK) {
@@ -269,6 +281,7 @@ GM_API gm_fiber *gm_fiber_new(gm_with *w, uint8_t *stack, size_t len, void (*sta
                  GM_MIN_STACK, (unsigned long long)len);
         gm_trap(msg, file, line, col);
     }
+#endif
     gm_fiber *fb = gm_fiber_pool;
     if (fb != NULL) {
         gm_fiber_pool = fb->pool_next;
@@ -332,6 +345,10 @@ GM_API gm_cont gm_fiber_cont(gm_with *w, gm_fiber *fb) {
 GM_API void gm_with_go(gm_with *w, gm_fiber *fb) {
     gm_fiber *me = gm_cur_fiber;
     gm_bt *bt = gm_bt_top;
+#ifdef GM_SAFE
+    gm_safe_frame_cap *saved_caps = gm_safe_stack_top;
+    gm_safe_stack_top = fb->safe_caps;
+#endif
     gm_set_cur_fiber(fb);
     if (!fb->started) fb->bt = bt;
     gm_bt_top = fb->bt;
@@ -344,6 +361,10 @@ GM_API void gm_with_go(gm_with *w, gm_fiber *fb) {
     gm_asan_from_fiber(fake);
     fb->bt = gm_bt_top;
     gm_bt_top = bt;
+#ifdef GM_SAFE
+    fb->safe_caps = gm_safe_stack_top;
+    gm_safe_stack_top = saved_caps;
+#endif
     gm_set_cur_fiber(me);
 }
 
@@ -377,6 +398,9 @@ GM_API void gm_ctl_perform(gm_with *w, gm_clause_thunk thunk, void *req, void *r
 
 GM_API _Noreturn void gm_fiber_finish(gm_fiber *fb) {
     gm_with *w = fb->owner;
+#ifdef GM_SAFE
+    gm_safe_stack_pop(NULL);
+#endif
     fb->state = GM_FB_DONE;
     w->event = GM_EV_DONE;
     w->event_fiber = fb;
@@ -450,6 +474,15 @@ GM_API void gm_with_end(gm_with *w, bool crossing, const char *file, uint32_t li
     while (w->owned) {
         gm_fiber *fb = w->owned;
         w->owned = fb->own_next;
+#ifdef GM_SAFE
+        gm_safe_frame_cap *cur = fb->safe_caps;
+        while (cur != NULL) {
+            gm_safe_frame_cap *prev = cur->prev;
+            gm_safe_cap_revoke(cur->cap);
+            cur = prev;
+        }
+        fb->safe_caps = NULL;
+#endif
         fb->state = GM_FB_DONE;
         fb->pool_next = gm_fiber_pool;
         gm_fiber_pool = fb;

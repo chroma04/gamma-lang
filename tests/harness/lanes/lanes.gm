@@ -1,5 +1,5 @@
 //! The conformance `run` tests built by the compiler under test in a lane other than the
-//! host's own: `GAMMA_TEST_LANE` names it, `safe` (Safe builds with Fil-C), `s390x`
+//! host's own: `GAMMA_TEST_LANE` names it, `safe` (Safe builds), `s390x`
 //! (big-endian) or `aarch64` (cross-compiled for Linux and run under qemu-user), or `wasi`
 //! (WebAssembly, run under Wasmtime), `ubsan` (the host's C compiler with the undefined
 //! behavior sanitizer, which stops the program at the first report), or `asan` (the same

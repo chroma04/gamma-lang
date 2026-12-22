@@ -20,8 +20,9 @@ Current operational traps only. Delete entries once fixed or obsolete.
 - **Std linting:** `gamma lint lib/std` fails (no `.gm` at root); lint per module directory
   (`gamma lint lib/std/arena`).
 - **Skipped/uncovered suites:**
-  - `tests/conformance/safe/` (`//! mode: safe`) is skipped locally without Fil-C; run
-    `gamma check` on all files there after checker/safety rule changes.
+  - `tests/conformance/safe/` (`//! mode: safe`) runs natively with any C compiler (`CC`).
+    Run `GAMMA_TEST_LANE=safe CC=gcc|clang tools/test.sh lanes/` after `cgen/safe.gm` or
+    `rt_safe.c` changes.
   - `tools/test.sh` does NOT run `tools/difftest` or `bench/`. After syntax or std changes,
     run `gamma check bench/game/*.gm` and `difftest` (300 seeds).
   - `//! stage: lex` and `//! stage: parse` conformance tests are never type-checked, so
@@ -87,9 +88,12 @@ Current operational traps only. Delete entries once fixed or obsolete.
   (runtime's weak copies). Link with the GNU cross `libgcc` (`-print-libgcc-file-name`).
   QEMU Arm semihosting writes to stderr unless given `-chardev stdio,id=out
   -semihosting-config enable=on,chardev=out -serial none`. i386 is refused (u64 align 4).
-- **Fil-C (Safe mode):** no top-level asm or pointer operands in inline asm; integer casts
-  destroy capabilities; SROA at `-O2` turns mixed int/ptr reads into `inttoptr` (why blobs
-  are typed per word). Never put `/opt/fil/bin` first on `PATH`.
+- **Native Safe mode (`GM_SAFE`):** never call `gm_safe_cap_new()` while holding
+  `gm_rt_acquire()` (spinlock self-deadlock). In `TyKind.Ptr/ManyPtr/Slice`, the bool
+  field is `is_const` (not `mut`). In FFI capability matching (`gm_safe_cap_contains` /
+  `gm_safe_match_sptr_list`), always prefer strict interior (`a - lo < r_size`) over
+  one-past-the-end (`== r_size`) because Clang packs adjacent `.rodata` strings back to
+  back. `@asm` rejects pointer operands.
 - **Windows:** cannot rename over an open executable/object (content-keyed caches use
   `keep_or_rename`). `GM_RT_PROGRAM` excludes `<windows.h>` from split units (kept Windows
   CI ~8× faster).

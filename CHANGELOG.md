@@ -32,6 +32,14 @@ Versions and what each kind of change means are described in
 
 ### Changed
 
+- **Safe builds (`--mode=safe`, §18.7) are now implemented natively without Fil-C.** The C
+  back end (`compiler/cgen/safe.gm`) and runtime (`runtime/rt_safe.c`) enforce memory
+  safety using GIMSO invisible capabilities (`gm_sptr` / `gm_sb<S>_<A>` in flight, exact
+  target byte layout with lazy per-allocation `aux` capability tables in memory). Safe
+  builds compile with standard GCC or Clang on all targets (including `--target=<triple>`,
+  split compilation, freestanding, WASI, and native fibers with per-fiber stack capability
+  scoping), report exact Gamma source locations on memory errors, and link standard C
+  libraries through automatic FFI marshalling.
 - **A package in a subdirectory of a repository is hashed without the rest of the
   repository.** The checksum in `gamma.lock` of a git or archive package with `subdir`
   covers its own directory and those of its path dependencies in the same repository, so a

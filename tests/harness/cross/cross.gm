@@ -239,8 +239,14 @@ target_flag_checks_the_compiler :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
     out = try gamma(t, [_]string("run", "--target=", s.src), empty_slice(string));
     try t.check(not out.success(), "an empty --target was accepted");
-    out = try gamma(t, [_]string("run", "--target=s390x-linux-gnu", "--mode=safe", s.src), [_]string("CC=clang"));
-    try t.expect_contains("stderr", out.err, "--mode=safe")
+    if kit.runs("clang") {
+        // Safe builds support cross-compilation targets natively.
+        safe_out := kit.join(s.dir, "safe-s390x");
+        out = try gamma(t, [_]string("build", "--emit-c", "--target=s390x-linux-gnu", "--mode=safe", "-o", safe_out, s.src), [_]string("CC=clang"));
+        try t.check(out.success(), "cross --mode=safe --emit-c failed: {}", out.err);
+        safe_c := try t.read(str.format("{}.c", safe_out));
+        try t.check(str.contains(safe_c, "#define GM_SAFE 1"), "cross Safe C did not define GM_SAFE")
+    }
 }
 
 LINT_TARGET :: `main :: fn() needs Out {

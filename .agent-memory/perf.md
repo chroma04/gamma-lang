@@ -28,7 +28,7 @@ Always measure before and after. Never time while another build or test runs in 
   - Copy elision on blob structs (GCC 13 defeats SRA on `memcpy`-read byte-array structs, so
     avoid extra copy temporaries); in-place result construction.
   - Core `index_of` on 1-byte types uses 32-byte `#simd` scanning.
-  - Masks of >= 16 lanes as bits under `GM_MASK_BITS` (x86 SSE2, not Fil-C): `pmovmskb` of
+  - Masks of >= 16 lanes as bits under `GM_MASK_BITS` (x86 SSE2): `pmovmskb` of
     `-bytes` per 16 lanes (`cgen/vector.gm` `vec_mask_bits`). Clang folds `-(cmp & 1)` back to
     the compare, so a fresh mask is `vpcmpeqb` + `vpmovmskb`. 32-lane `lanes_eq().first()`
     scan of 64 MB ×40: 580 -> 170 ms (= the `llvm` branch); `revcomp` 100 MB 57 -> 44 ms.

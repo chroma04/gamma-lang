@@ -146,7 +146,7 @@ A conforming implementation provides three build modes, Debug, Checked and Fast,
 
 Safe builds follow every rule this specification states for Checked builds; where it says "Debug and Checked builds", Safe builds are included.
 
-How a mode and a target are chosen is implementation-defined; the reference implementation takes `--mode=debug|checked|safe|fast` (default `debug`; `safe` compiles with Fil-C through the C back end) and `--target=<triple>`, and `@target.mode` (§3.6) reports the mode.
+How a mode and a target are chosen is implementation-defined; the reference implementation takes `--mode=debug|checked|safe|fast` (default `debug`) and `--target=<triple>`, and `@target.mode` (§3.6) reports the mode.
 
 ---
 
@@ -2207,7 +2207,7 @@ If any handler installed by a `with` handles a `ctl` operation, the `with` must 
 - `ctl` clauses run **on the driver's stack**, as if called from the `with` expression. Their effects are handled as stated in §12.5 and §12.6.
 - The stack memory must stay valid, and must not be used for anything else, until the `with` completes. Stacks never grow or move; pointers into a suspended fiber's stack remain valid while the fiber exists.
 - Running out of fiber stack is a **checked** condition (§18): it traps in Debug and Checked builds. `stack` must be at least `@min_stack` bytes (checked).
-- An implementation may run the fiber on memory of its own, of at least the size of `stack`, rather than on `stack` itself; Safe builds do (§18.7). The rules above hold either way.
+- An implementation may run the fiber on memory of its own, of at least the size of `stack`, rather than on `stack` itself. The rules above hold either way.
 
 ### 14.2 Continuations
 
@@ -2871,14 +2871,14 @@ The cases of §18.4 become:
 6. Freeing memory twice, or freeing a pointer that is not the start of a live allocation, traps. Freeing through the wrong allocator traps or frees the allocation, depending on how the allocators obtain memory.
 7. A data race gives unspecified values to the racing reads, but a pointer read in a race is one of the pointers written to that location, with its access intact; a race cannot corrupt memory.
 8. Fast-build cases do not arise.
-9. Foreign code must itself be compiled for Safe builds (§19.2), and is then held to the same checks; its own errors trap.
+9. At the `foreign` boundary (§19.2), pointers passed to foreign code are checked for liveness and marshaled across the C ABI; errors inside uninstrumented foreign C code itself are outside Gamma's control unless that code is also built with memory-safety instrumentation.
 10. `@asm` is limited to what the implementation can check (§19.5); assembly it cannot check traps or is rejected.
 
 Running out of stack, on a thread or a fiber, traps. Frames may be larger than in other builds, so a deep recursion that fits in a Checked build's stack can trap in a Safe build's.
 
 Safe builds protect allocations, not what a program does inside them: an allocator that hands out pieces of one large block protects only the block, so an access past the end of one piece into the next is not caught. The library's allocators (§15.2) give each allocation its own block in Safe builds so that the checks reach every object; an allocator written in Gamma can do the same by testing `@target.mode`.
 
-*Rationale:* Safe builds follow the model of Fil-C (a memory-safe implementation of C), which a C-generating implementation can use directly. Because the checks are on accesses, not on the source program, code written for other builds needs no change, and code that is memory-safe behaves the same in all builds.
+*Rationale:* Safe builds follow the GIMSO ("Garbage In, Memory Safety Out") invisible-capability model popularized by Fil-C, implemented natively in the C back end and runtime so Safe builds work with any standard C compiler across platforms, including native fibers. Because the checks are on accesses, not on the source program, code written for other builds needs no change, and code that is memory-safe behaves the same in all builds.
 
 ---
 
@@ -2921,7 +2921,7 @@ libc :: foreign "c" {
 }
 ```
 
-- `foreign "lib" { … }` declares functions (and `#global` variables) provided by the named library ("c" is the C standard library; other names are passed to the linker). The block is bound to a name like a module. `#link_name("sym")` on a member overrides the symbol name. Since both reach the linker, a library name consists of letters, digits and `_ . + -` and does not begin with `-`, and a symbol name of letters, digits and `_ $ . @`. In a Safe build (§18.7) every foreign library, the C library included, must be built for Safe builds as well.
+- `foreign "lib" { … }` declares functions (and `#global` variables) provided by the named library ("c" is the C standard library; other names are passed to the linker). The block is bound to a name like a module. `#link_name("sym")` on a member overrides the symbol name. Since both reach the linker, a library name consists of letters, digits and `_ . + -` and does not begin with `-`, and a symbol name of letters, digits and `_ $ . @`. In a Safe build (§18.7) pointers and callbacks are marshaled across the C ABI boundary so standard system and C libraries link directly.
 - Parameter and result types must be C-compatible.
 - A foreign function needs `Sys` unless annotated. An annotation with a smaller set — usually `needs not`, the empty set, which ends the signature and is allowed only here — is a **trusted assertion** by the programmer that the C function touches nothing but its arguments; it is not verified. (`needs not Alloc` is a syntax error: Gamma has no way to exclude an effect, and `not` never means "everything but".) Foreign functions are never evaluated at compile time regardless (§17.6).
 - **Variadic** functions are declared with a final `...`. Arguments passed in the variadic position must have C-compatible scalar types of at least C `int` width for integers and `f64` for floats (C's default argument promotions are not applied implicitly; convert explicitly, e.g. `c.c_int(x)`, `f64(y)`). Gamma functions use rest parameters (§11.2) instead.

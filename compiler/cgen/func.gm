@@ -56,6 +56,7 @@ gen_fn :: fn(g: ^Gen, f: u32, spec: ?u32) -> Unsup!() needs sema.Load {
     body := def.body or return !unsupported(def.span, str.format("the function `{}` has no body", def.name));
     if g.frame_done(f) { return gen_body(g, f, def, body, spec) }
     in_frame := g.frame_locals(f);
+    saddr: []bool = if g.opts.safe => g.safe_addressed(f) else empty_slice(bool);
     // The frame struct, shared by the function and its clones.
     frame := list(u8);
     frame.write("struct {} {{\n    gm_frame h;\n", g.frame_name(f));
@@ -69,6 +70,12 @@ gen_fn :: fn(g: ^Gen, f: u32, spec: ?u32) -> Unsup!() needs sema.Load {
     }
     for i, l in enumerate(def.locals) {
         if not in_frame[i] { continue }
+        if g.opts.safe and i < saddr.len and saddr[i] {
+            sz := g.ty.size(l.ty);
+            al := g.ty.align(l.ty).max(1);
+            frame.write("    uint8_t l{}[{}] __attribute__((aligned({}))); /* {} */\n    uint64_t cap_l{};\n", i, sz.max(1), al, l.name, i);
+            continue
+        }
         c := g.ty.cty(l.ty);
         if i < names.len and names[i] is not null {
             n := names[i]?;
@@ -88,7 +95,16 @@ gen_fn :: fn(g: ^Gen, f: u32, spec: ?u32) -> Unsup!() needs sema.Load {
     // locals lowering adds through the frame too.
     if lir_framed(g, f, body) {
         lf := g.lir_of(f);
-        for i in def.locals.len..lf.locals.len { frame.write("    {} l{};\n", g.ty.cty(lf.locals[i].ty), i) }
+        for i in def.locals.len..lf.locals.len {
+            if g.opts.safe and i < saddr.len and saddr[i] {
+                lt := lf.locals[i].ty;
+                sz := g.ty.size(lt);
+                al := g.ty.align(lt).max(1);
+                frame.write("    uint8_t l{}[{}] __attribute__((aligned({})));\n    uint64_t cap_l{};\n", i, sz.max(1), al, i)
+            } else {
+                frame.write("    {} l{};\n", g.ty.cty(lf.locals[i].ty), i)
+            }
+        }
     }
     frame.write("    {} ret;\n", g.ty.cty(def.ret));
     withs := list(WithSlot);
@@ -107,10 +123,10 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
     plain := g.is_plain(f);
     // Large values cross by address (`CTypes.by_ref`): a large result is written to
     // `gm_out`, and a plain function's C-ABI entry point is then a wrapper
-    // (`needs_wrapper`).
+    // (`needs_wrapper`). In Safe mode all Gamma functions use `cty`/`param_cty`.
     out_ret := g.ty.by_ref(def.ret);
     void_ret := (plain and g.ty.is_unit(def.ret)) or out_ret;
-    blob_ret := not plain;
+    blob_ret := not plain or g.opts.safe;
     ret := "";
     if void_ret {
         ret = "void"
@@ -129,7 +145,7 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
     for i, p in enumerate(def.params) {
         t := def.locals[p].ty;
         c := "";
-        if plain and not g.ty.by_ref(t) { c = g.ty.plain_cty(t) } else { c = g.ty.param_cty(t) }
+        if plain and not g.opts.safe and not g.ty.by_ref(t) { c = g.ty.plain_cty(t) } else { c = g.ty.param_cty(t) }
         params.push(str.format("{} a{}", c, i))
     }
     if params.len is 0 { params.push("void") }
@@ -146,6 +162,11 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
     framed := lir_framed(g, f, body);
     while all.len < lf.locals.len { all.push(framed) }
     in_frame = all.items;
+    saddr: []bool = if g.opts.safe => g.safe_addressed(f) else empty_slice(bool);
+    has_safe_caps := false;
+    for x in saddr {
+        if x { has_safe_caps = true }
+    }
     cname := "";
     if sp? := spec { cname = g.spec_name(f, sp) } else { cname = g.fn_name(f) }
     sig := str.format("static __attribute__((aligned(4))) {}{}{} {}({})", hint_attrs(def.hints), conv_attr(def.win64), ret, cname, str.join(params.items, ", "));
@@ -169,6 +190,7 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
         scopes: list(Scope),
         borrowed: borrowed,
         in_frame: in_frame,
+        safe_addr: saddr,
         split_runs: split_runs,
         runs: list(Run),
     );
@@ -179,9 +201,26 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
     fg.linef("struct {} F;", g.frame_name(f));
     for i, l in enumerate(def.locals) {
         if not fg.in_frame[i] {
-            fg.temp_bytes += fg.g.ty.size(l.ty);
-            c := fg.g.ty.cty(l.ty);
-            fg.linef("{} gm_l{}; /* {} */", c, i, l.name)
+            sz := fg.g.ty.size(l.ty);
+            fg.temp_bytes += sz;
+            if g.opts.safe and i < saddr.len and saddr[i] {
+                al := fg.g.ty.align(l.ty).max(1);
+                fg.linef("uint8_t gm_l{}[{}] __attribute__((aligned({}))); /* {} */", i, sz.max(1), al, l.name)
+            } else {
+                c := fg.g.ty.cty(l.ty);
+                fg.linef("{} gm_l{}; /* {} */", c, i, l.name)
+            }
+        }
+    }
+    if g.opts.safe {
+        for i in def.locals.len..lf.locals.len {
+            if not fg.in_frame[i] and i < saddr.len and saddr[i] {
+                lt := lf.locals[i].ty;
+                sz := fg.g.ty.size(lt);
+                al := fg.g.ty.align(lt).max(1);
+                fg.temp_bytes += sz;
+                fg.linef("uint8_t gm_l{}[{}] __attribute__((aligned({})));", i, sz.max(1), al)
+            }
         }
     }
     // Running out of stack is checked (§14.1, §18): the thread's or the fiber's.
@@ -205,6 +244,19 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
     clause_lit := if def.kind is .Clause => 1 else 0;
     fg.linef("F.h.clause_lit = {} && env != NULL;", clause_lit);
     fg.line("(void)inst;");
+    if has_safe_caps {
+        fg.line("gm_safe_frame_cap *gm_cap_mark = gm_safe_stack_top;");
+        for i in 0..saddr.len {
+            if not saddr[i] { continue }
+            lt := lf.locals[i].ty;
+            sz := fg.g.ty.size(lt);
+            if fg.in_frame[i] {
+                fg.linef("gm_safe_frame_cap gm_fc_{}; F.cap_l{} = gm_safe_stack_push(&gm_fc_{}, F.l{}, {});", i, i, i, i, sz)
+            } else {
+                fg.linef("gm_safe_frame_cap gm_fc_{}; uint64_t gm_cap_l{} = gm_safe_stack_push(&gm_fc_{}, gm_l{}, {});", i, i, i, i, sz)
+            }
+        }
+    }
     // A clause that cancels a continuation runs that fiber to its end before going on, and
     // its node may be a copy in a frame of that fiber (made where a function value's
     // context was extended): the clause keeps a copy of its own.
@@ -216,6 +268,12 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
     for i, p in enumerate(def.params) {
         t := def.locals[p].ty;
         if fg.borrowed[i] { continue }
+        if fg.g.opts.safe and usize(p) < saddr.len and saddr[p] {
+            sp := SafePlace.Mem(str.format("((gm_sptr){{(uintptr_t){}, {}}})", fg.local_lv(p), fg.safe_local_cap(p)));
+            val_expr := if fg.g.ty.by_ref(t) => str.format("(*(const {} *)a{})", fg.g.ty.cty(t), i) else str.format("a{}", i);
+            fg.safe_store(sp, t, val_expr, def.span);
+            continue
+        }
         if fg.g.ty.by_ref(t) {
             lv := fg.local_lv(p);
             fg.linef("memcpy(&{}, a{}, sizeof {});", lv, i, lv);
@@ -223,7 +281,7 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
         }
         an := str.format("a{}", i);
         a: string = an;
-        if plain { a = fg.gamma_value(t, an) }
+        if plain and not fg.g.opts.safe { a = fg.gamma_value(t, an) }
         lv := fg.local_lv(p);
         fg.linef("{} = {};", lv, a)
     }
@@ -234,9 +292,10 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
         fg.line("if (gm_unw.kind == GM_RETURN && gm_unw.frame == &F.h) { gm_unw.kind = GM_NONE; goto gm_fret; }");
         fg.line("goto gm_fprop;")
     }
-    // Debug builds fill a dead frame with 0xDD (§18.3).
+    // Debug builds fill a dead frame with 0xDD (§18.3); Safe builds revoke stack capabilities.
     kill := "";
-    if fg.g.opts.debug { kill = str.format("{}gm_poison(&F, 0xDD, sizeof F); ", pop) }
+    if has_safe_caps { kill = "gm_safe_stack_pop(gm_cap_mark); " }
+    if fg.g.opts.debug { kill = str.format("{}{}gm_poison(&F, 0xDD, sizeof F); ", kill, pop) }
     if out_ret {
         // `gm_fdone`: a `return` that wrote its value to `gm_out` itself.
         fg.out.write("gm_fret:\n    memcpy(gm_out, &F.ret, sizeof F.ret);\ngm_fdone:\n    {}return;\ngm_fprop:\n    {}return;\n}}\n", kill, kill)
@@ -511,6 +570,7 @@ tmp_uninit :: fn(fg: ^FnGen, t: Ty) -> string needs Alloc {
 /// A zero value of `t`. Scalars are a cast `0`: an empty initializer of a scalar
 /// (`(void *){}`) is C23, which older compilers (GCC 11, Apple clang 15) reject.
 zero :: fn(fg: ^FnGen, t: Ty) -> string needs Alloc {
+    if fg.g.opts.safe and fg.g.ty.repr(t) is .Ptr { return "GM_SPTR_NULL" }
     cty := fg.g.ty.cty(t);
     if fg.g.ty.repr(t) in (.Int(_, _, _), .Float(_), .Bool, .Ptr) { return str.format("(({})0)", cty) }
     str.format("GM_ZERO({})", cty)
@@ -831,9 +891,8 @@ frame_locals :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
         for _ in def.locals { out.push(true) }
     } else {
         set := captured_locals(g);
-        filc := g.ty.lay.target.filc;
         for i, l in enumerate(def.locals) {
-            out.push((not filc and g.ty.size(l.ty) > MAX_C_LOCAL) or set.get((f, i.to(u32))) is not null)
+            out.push(g.ty.size(l.ty) > MAX_C_LOCAL or set.get((f, i.to(u32))) is not null)
         }
     }
     g.frame_memo[at] = out.items;

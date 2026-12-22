@@ -5,6 +5,7 @@
  * C, and C compilers compiling `gm_rt.c` directly resolve them via the include path. */
 
 #include "rt_core.c"
+#include "rt_safe.c"
 #include "rt_float_table.c"
 #include "rt_format.c"
 #include "rt_sys.c"

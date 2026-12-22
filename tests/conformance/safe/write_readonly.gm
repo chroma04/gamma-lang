@@ -1,0 +1,11 @@
+//! mode: safe
+//! exit: 134
+// Casting away const on a static string literal and writing through it traps in
+// Safe builds (§18.7).
+main :: fn() needs Out {
+    s := "hello";
+    p := s.ptr.cast([^]u8);
+    print("read {}\n", p[0]);
+    p[0] = 'H';
+    print("wrote {}\n", p[0])
+}

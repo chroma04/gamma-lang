@@ -19,6 +19,7 @@ Reloc :: struct {
     target: string,
     addend: u64,
     const_ok: bool = true,
+    safe_cap: string = "",
 }
 
 /// An evaluated constant cell waiting to be emitted as `static const` or initialized in
@@ -247,12 +248,25 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
         // `errno` is the C library's macro for the calling thread's variable, not a
         // symbol to link with.
         if gl.link_name is "errno" {
-            global_decls.write("#define gm_g{} ((uint8_t *)&errno)\n", t);
+            if g.opts.safe {
+                global_decls.write("static GM_TLS uint64_t gm_cap_gm_g{};\nstatic inline gm_sptr gm_ga{}(void) {{ if (!gm_cap_gm_g{}) gm_cap_gm_g{} = gm_safe_reg_tls(&errno, {}); return (gm_sptr){{(uintptr_t)&errno, gm_cap_gm_g{}}}; }}\n", t, t, t, t, size, t)
+            } else {
+                global_decls.write("#define gm_g{} ((uint8_t *)&errno)\n", t)
+            }
             continue
         }
         if link? := gl.link_name {
             tls := if gl.thread_local => "GM_TLS " else "";
             global_decls.write("extern {}uint8_t gm_g{}[] __asm__(GM_SYM({}));\n", tls, t, c_string(link));
+            if g.opts.safe {
+                if gl.thread_local {
+                    global_decls.write("static GM_TLS uint64_t gm_cap_gm_g{};\nstatic inline gm_sptr gm_ga{}(void) {{ if (!gm_cap_gm_g{}) gm_cap_gm_g{} = gm_safe_reg_tls(gm_g{}, {}); return (gm_sptr){{(uintptr_t)gm_g{}, gm_cap_gm_g{}}}; }}\n", t, t, t, t, t, size, t, t)
+                } else {
+                    cap := str.format("gm_cap_gm_g{}", t);
+                    global_decls.write("static uint64_t {};\n", cap);
+                    g.safe_reg_static(cap, str.format("gm_g{}", t), str.format("{}", size), "0", 0, "NULL")
+                }
+            }
             continue
         }
         tls := if gl.thread_local => "GM_TLS " else "";
@@ -261,21 +275,48 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
         // through its accessor `gm_ga…()`.
         tls_init := list(u8);
         target: ^List(u8) = if gl.thread_local => &tls_init else &init;
+        gcap := str.format("gm_cap_gm_g{}", t);
+        if g.opts.safe {
+            if gl.thread_local {
+                global_decls.write("static GM_TLS uint64_t {};\n", gcap);
+                tls_init.write("    {} = gm_safe_reg_tls(gm_g{}, {});\n", gcap, t, size)
+            } else {
+                global_decls.write("static uint64_t {};\n", gcap);
+                g.safe_reg_static(gcap, str.format("gm_g{}", t), str.format("{}", size), "0", 0, "NULL")
+            }
+        }
+        g_relocs := list(Reloc);
         if cell? := gl.value {
             bytes := list(u8);
             for _ in 0..size { bytes.push(0) }
-            relocs := list(Reloc);
-            try g.value_bytes(cell.v, gl.ty, bytes.items, 0, &relocs);
+            try g.value_bytes(cell.v, gl.ty, bytes.items, 0, &g_relocs);
             if bytes.len > 0 {
                 sb := g.static_bytes(bytes.items);
                 target.write("    memcpy(gm_g{}, {}, {});\n", t, sb, bytes.len)
             }
-            for r in relocs {
-                target.write("    {{ void *p = (uint8_t *){} + {}; memcpy(gm_g{} + {}, &p, sizeof p); }}\n", r.target, r.addend, t, r.offset)
+            for r in g_relocs {
+                target.write("    {{ void *p = (uint8_t *){} + {}; memcpy(gm_g{} + {}, &p, sizeof p); }}\n", r.target, r.addend, t, r.offset);
+                if g.opts.safe and not gl.thread_local { g.safe_reg_aux(gcap, r.offset, r.safe_cap) }
             }
         }
         if gl.thread_local {
-            global_decls.write("static GM_TLS uint8_t gm_gi{};\nstatic void gm_ginit{}(void);\nstatic inline uint8_t *gm_ga{}(void) {{ if (!gm_gi{}) {{ gm_gi{} = 1; gm_ginit{}(); }} return gm_g{}; }}\n", t, t, t, t, t, t, t);
+            if g.opts.safe {
+                if g_relocs.len > 0 {
+                    tls_init.extend("    const gm_safe_aux_desc gm_ta[] = {\n");
+                    tcount: usize = 0;
+                    for r in g_relocs {
+                        if r.safe_cap.len > 0 {
+                            tls_init.write("        {{&{}, {}, &{}}},\n", gcap, r.offset, r.safe_cap);
+                            tcount += 1
+                        }
+                    }
+                    tls_init.extend("    };\n");
+                    if tcount > 0 => tls_init.write("    gm_safe_init_aux_table(gm_ta, {});\n", tcount) else tls_init.extend("    (void)gm_ta;\n")
+                }
+                global_decls.write("static GM_TLS uint8_t gm_gi{};\nstatic void gm_ginit{}(void);\nstatic inline gm_sptr gm_ga{}(void) {{ if (!gm_gi{}) {{ gm_gi{} = 1; gm_ginit{}(); }} return (gm_sptr){{(uintptr_t)gm_g{}, {}}}; }}\n", t, t, t, t, t, t, t, gcap)
+            } else {
+                global_decls.write("static GM_TLS uint8_t gm_gi{};\nstatic void gm_ginit{}(void);\nstatic inline uint8_t *gm_ga{}(void) {{ if (!gm_gi{}) {{ gm_gi{} = 1; gm_ginit{}(); }} return gm_g{}; }}\n", t, t, t, t, t, t, t)
+            }
             g.bodies.write("static void gm_ginit{}(void) {{\n{}}}\n", t, tls_init.items)
         }
     }
@@ -316,6 +357,15 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
         ec := &evaluated[k];
         emit_static_const(&types, &decls, ec.name, ec.align, ec.bytes.items, ec.relocs.items, &layouts, ptr_bytes)
     }
+    if g.opts.safe {
+        for k in 0..evaluated.len {
+            ec := &evaluated[k];
+            cap := str.format("gm_cap_{}", ec.name);
+            decls.write("static uint64_t {};\n", cap);
+            g.safe_reg_static(cap, ec.name, str.format("{}", ec.bytes.len), "GM_CAP_READONLY", 0, "NULL");
+            for r in ec.relocs { g.safe_reg_aux(cap, r.offset, r.safe_cap) }
+        }
+    }
     decls.extend(global_decls.items);
     // Large constant arguments of calls (see `constarg.gm`).
     for sc in g.site_consts {
@@ -330,6 +380,7 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
             g.emit_mut_const(&decls, &init, sc.name, al, sc.bytes.items, relocs.items)
         }
     }
+    if g.opts.safe { g.emit_safe_const_init(&init) }
     init.extend("}\n");
     ConstsText(types: types.items, decls: decls.items, init: init.items)
 }
@@ -435,12 +486,14 @@ value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, out: []u8, off: u64, relocs: ^Li
             // conversion at run time tags it (see `call_indirect`), so the two are the same
             // pointer.
             tagged := g.is_plain(f) and not g.fn_ptr_type_plain(t);
+            entry: string = if g.opts.safe => try g.safe_fn_entry(f) else g.addr_name(f);
+            cap: string = if g.opts.safe => try g.safe_fn_cap(f) else "";
             target: string = if tagged {
-                str.format("GM_PTR_TAG({})", g.addr_name(f))
+                str.format("GM_PTR_TAG({})", entry)
             } else {
-                str.format("(void *){}", g.addr_name(f))
+                str.format("(void *){}", entry)
             };
-            relocs.push(Reloc(offset: off, target: target, addend: 0, const_ok: not tagged))
+            relocs.push(Reloc(offset: off, target: target, addend: 0, const_ok: not tagged, safe_cap: cap))
         }
         .Closure(_) => .Handler(_) => !unsupported(source.DUMMY, "a compile-time function literal"),
     }
@@ -479,7 +532,9 @@ place_reloc :: fn(g: ^Gen, pl: tir.Place, pointee: Ty, off: u64) -> Unsup!Reloc 
             _ => return !unsupported(source.DUMMY, "a compile-time pointer into this value"),
         }
     }
-    Reloc(offset: off, target: g.cell_storage(pl.cell, root, str.format("{}+{}", g.cell_referrer, off)), addend: addend)
+    target := g.cell_storage(pl.cell, root, str.format("{}+{}", g.cell_referrer, off));
+    cap: string = if g.opts.safe => str.format("gm_cap_{}", target) else "";
+    Reloc(offset: off, target: target, addend: addend, safe_cap: cap)
 }
 
 /// The type of the value in `cell` if it already has storage.

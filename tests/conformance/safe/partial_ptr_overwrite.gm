@@ -1,0 +1,13 @@
+//! mode: safe
+//! exit: 134
+// Overwriting even a single byte of a stored pointer invalidates its capability
+// in Safe builds, preventing pointer tampering (§18.7).
+main :: fn() needs Out + Alloc {
+    x: u64 = 123;
+    slot := new(T: ^u64, &x);
+    defer destroy(slot);
+    print("before {}\n", (slot^)^);
+    bytes := slot.cast([^]u8);
+    bytes[0] = bytes[0];
+    print("after {}\n", (slot^)^)
+}

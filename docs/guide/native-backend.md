@@ -33,8 +33,8 @@ compiler. The whole conformance suite runs each `run` test through both.
   `gamma test` does the same for the tests that need it).
 
 The build modes (`--mode=debug|checked|fast`) work on both: Debug and Checked builds keep
-every check, and Fast builds remove them (§21). Safe builds (`--mode=safe`) need Fil-C,
-which compiles C, so they use the C back end only.
+every check, and Fast builds remove them (§21). Safe builds (`--mode=safe`) enforce full
+runtime memory safety natively in the C back end and runtime (the interpreter treats Safe as Checked).
 
 ## Where the C back end runs
 

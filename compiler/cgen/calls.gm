@@ -91,7 +91,7 @@ out_call :: fn(fg: ^FnGen, ret: Ty, callee: string, args: string) -> string need
 
 /// A call of function `f` with the arguments `vals`, of type `rt` (the clone `spec_next`
 /// if a `with` chose one).
-call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string) -> Unsup!string needs sema.Load {
+call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string, arg_tys: []const Ty = empty_slice(Ty), span: source.Span = source.DUMMY) -> Unsup!string needs sema.Load {
     fg.g.queue(f);
     def := fg.g.prog.func(f);
     // A function with a parent captures it (a literal called directly).
@@ -124,14 +124,20 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string) -> Unsup!string 
     for p in def.params { tys.push(def.locals[p].ty) }
     r := "";
     if fg.g.is_plain(f) {
-        // C's `_Bool` crosses the boundary as 0 or 1 either way.
         foreign_ := def.kind is .Foreign(_);
+        if fg.g.opts.safe and foreign_ {
+            ftys := if arg_tys.len >= vals.len => arg_tys else tys.items;
+            return try fg.safe_foreign_call(rt, f, vals, ftys, span)
+        }
+        // C's `_Bool` crosses the boundary as 0 or 1 either way.
         n := tys.len.min(vals.len);
         args := list(string);
         for i in 0..n {
             t := tys[i];
-            // Gamma's plain functions take large values by address (see `gen_body`).
-            if not foreign_ and fg.g.ty.by_ref(t) {
+            if fg.g.opts.safe {
+                args.push(fg.gamma_arg(t, vals[i]))
+            } else if not foreign_ and fg.g.ty.by_ref(t) {
+                // Gamma's plain functions take large values by address (see `gen_body`).
                 args.push(fg.gamma_arg(t, vals[i]))
             } else {
                 args.push(fg.plain_value(t, vals[i]))
@@ -147,7 +153,7 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string) -> Unsup!string 
             fg.linef("{};", call);
             r = fg.zero(rt)
         } else {
-            c2: string = if not foreign_ and fg.g.ty.by_ref(def.ret) => call else fg.gamma_value(def.ret, call);
+            c2: string = if fg.g.opts.safe or (not foreign_ and fg.g.ty.by_ref(def.ret)) => call else fg.gamma_value(def.ret, call);
             r = fg.call_result(rt, c2)
         }
     } else {
@@ -166,7 +172,7 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string) -> Unsup!string 
 
 /// Calls a second-class function value: its context plus the caller's handlers for
 /// the effects in its type (§11.6).
-call_closure :: fn(fg: ^FnGen, cv: string, cty: Ty, vals: []const string, tys: []const Ty, ret: Ty) -> Unsup!string needs sema.Load {
+call_closure :: fn(fg: ^FnGen, cv: string, cty: Ty, vals: []const string, tys: []const Ty, ret: Ty, span: source.Span = source.DUMMY) -> Unsup!string needs sema.Load {
     .Fn(sig) := fg.g.ty.kind(cty) else @unreachable();
     c := fg.tmp(cty, cv);
     ccx := str.format("ccx{}", fg.fresh());
@@ -177,7 +183,7 @@ call_closure :: fn(fg: ^FnGen, cv: string, cty: Ty, vals: []const string, tys: [
         cx := fg.cx;
         fg.linef("gm_node {}; {{ gm_node *f = gm_find({}, {}); if (f) {{ {} = *f; {}.next = {}; {} = &{}; }} }}", n, cx, id, n, n, ccx, ccx, n)
     }
-    r := fg.call_indirect(str.format("{}.code", c), str.format("{}.env", c), ccx, vals, tys, ret, true, false);
+    r := fg.call_indirect(str.format("{}.code", c), str.format("{}.env", c), ccx, vals, tys, ret, true, false, span);
     fg.check_unwind();
     r
 }
@@ -206,7 +212,63 @@ calls_emit_plain :: fn(fg: ^FnGen, res: ?string, ret: Ty, plain_call: string) ne
 
 /// Calls code pointer `code`. With `hidden`, the code uses the hidden convention
 /// (env, cx, inst) unless its tag (GM_PTR_TAGGED) marks a plain function; otherwise it is plain.
-call_indirect :: fn(fg: ^FnGen, code: string, env: string, cx: string, vals: []const string, tys: []const Ty, ret: Ty, hidden: bool, win64: bool) -> string needs sema.Load {
+call_indirect :: fn(fg: ^FnGen, code: string, env: string, cx: string, vals: []const string, tys: []const Ty, ret: Ty, hidden: bool, win64: bool, span: source.Span = source.DUMMY) -> string needs sema.Load {
+    if fg.g.opts.safe {
+        loc := fg.g.src_loc(span);
+        p := fg.tmp(fg.g.prog.s.tys.intern(.Rawptr), code);
+        res: ?string = null;
+        if not fg.g.ty.is_never(ret) { res = fg.result_var(ret) }
+        out_ret := fg.g.ty.by_ref(ret);
+        sp_ret: string = if out_ret or fg.g.ty.is_void(ret) => "void" else fg.g.ty.cty(ret);
+        sp_ps := list(string);
+        if out_ret { sp_ps.push("void *") }
+        for pt in tys { sp_ps.push(fg.g.ty.param_cty(pt)) }
+        sp_params: string = if sp_ps.len is 0 => "void" else str.join(sp_ps.items, ", ");
+        sp_fp := str.format("{} ({}*)({})", sp_ret, conv_attr(win64), sp_params);
+        sp_args := list(string);
+        if out_ret {
+            if r? := res { sp_args.push(str.format("(void *)&{}", r)) }
+        }
+        for i in 0..vals.len.min(tys.len) { sp_args.push(fg.gamma_arg(tys[i], vals[i])) }
+        sp_args_str := str.join(sp_args.items, ", ");
+        plain_sig := safe_fn_sig(&fg.g.ty, tys, ret, false);
+        plain_fn := str.format("(({})gm_safe_check_fn({}, {}ULL, {}))({})", sp_fp, p, plain_sig, loc, sp_args_str);
+        if hidden {
+            fp := fg.fn_ptr_type(ret, tys);
+            args := fg.gamma_args(vals, tys);
+            out := "";
+            if r? := res {
+                if out_ret { out = str.format("(void *)&{}, ", r) }
+            }
+            hidden_sig := safe_fn_sig(&fg.g.ty, tys, ret, true);
+            hidden_call := str.format("(({})gm_safe_check_fn({}, {}ULL, {}))({}{}, {}, NULL{})", fp, p, hidden_sig, loc, out, env, cx, args);
+            fg.linef("if (gm_safe_ptr_tagged({})) {{", p);
+            fg.indent += 1;
+            if res is not null and not out_ret and not fg.g.ty.is_unit(ret) {
+                fg.linef("{} = {};", res?, plain_fn)
+            } else {
+                fg.linef("{};", plain_fn)
+            }
+            fg.indent -= 1;
+            fg.line("} else {");
+            fg.indent += 1;
+            if res is not null and out.len is 0 {
+                fg.linef("{} = {};", res?, hidden_call)
+            } else {
+                fg.linef("{};", hidden_call)
+            }
+            fg.indent -= 1;
+            fg.line("}")
+        } else if res is not null and not out_ret and not fg.g.ty.is_unit(ret) {
+            fg.linef("{} = {};", res?, plain_fn)
+        } else {
+            fg.linef("{};", plain_fn)
+        }
+        if r? := res {
+            if not fg.g.ty.is_unit(ret) { return r }
+        }
+        return fg.zero(ret)
+    }
     plain_ret: string = if fg.g.ty.is_void(ret) => "void" else fg.g.ty.plain_cty(ret);
     ps := list(string);
     for p in tys { ps.push(fg.g.ty.plain_cty(p)) }
@@ -328,7 +390,12 @@ out_stub :: fn(fg: ^FnGen, effect_: ^const EffectRef, id: u32, op: u32, tys: []c
     fg.g.stubs.put(key, f);
     sig := str.format("static void {}(gm_node *cx, {} a, const char *file, uint32_t line, uint32_t col)", f, pt);
     fg.g.helpers.protos.write("GM_NOINLINE {};\n", sig);
-    fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n    gm_node *pn = gm_find(cx, {});\n    if (!pn) gm_trap(\"no handler installed for effect `{}`\", file, line, col);\n    if (pn->kind == GM_NATIVE) {{\n        {}(GM_LD(void *, &a), GM_LD(uintptr_t, (uint8_t *)&a + {}));\n    }} else {{\n        ((({})pn->clauses[{}]))(pn->env, pn->hctx, pn, a);\n    }}\n}}\n", sig, id, name, writer, p, fp, op);
+    if fg.g.opts.safe {
+        w := fg.g.ty.safe_sb_words(tys[0]);
+        fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n    gm_node *pn = gm_find(cx, {});\n    if (!pn) gm_trap(\"no handler installed for effect `{}`\", file, line, col);\n    if (pn->kind == GM_NATIVE) {{\n        gm_sptr sp = gm_safe_val_load_ptr(a.b, a.c, {}, 0);\n        uintptr_t sn = GM_LD(uintptr_t, a.b + {});\n        if (sn != 0) (void)gm_safe_check_r(sp, sn, file, line, col);\n        {}((const uint8_t *)sp.ptr, sn);\n    }} else {{\n        ((({})pn->clauses[{}]))(pn->env, pn->hctx, pn, a);\n    }}\n}}\n", sig, id, name, w, p, writer, fp, op)
+    } else {
+        fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n    gm_node *pn = gm_find(cx, {});\n    if (!pn) gm_trap(\"no handler installed for effect `{}`\", file, line, col);\n    if (pn->kind == GM_NATIVE) {{\n        {}(GM_LD(void *, &a), GM_LD(uintptr_t, (uint8_t *)&a + {}));\n    }} else {{\n        ((({})pn->clauses[{}]))(pn->env, pn->hctx, pn, a);\n    }}\n}}\n", sig, id, name, writer, p, fp, op)
+    }
     f
 }
 
@@ -342,9 +409,20 @@ fn_sink_stub :: fn(fg: ^FnGen, str_ty: Ty) -> string needs sema.Load {
     fg.g.stubs.put(key, f);
     unit_ty := fg.g.ty.unit_ty();
     tys := [1]Ty(str_ty);
+    pt := fg.g.ty.param_cty(str_ty);
+    if fg.g.opts.safe {
+        w := fg.g.ty.safe_sb_words(str_ty);
+        head := str.format("static bool {}(gm_sptr code, void *env, gm_node *cx, gm_sptr d, uintptr_t n)", f);
+        fg.g.helpers.protos.write("GM_NOINLINE {};\n", head);
+        plain_sig := safe_fn_sig(&fg.g.ty, tys[..], unit_ty, false);
+        hidden_sig := safe_fn_sig(&fg.g.ty, tys[..], unit_ty, true);
+        plain := str.format("((void (*)({}))gm_safe_check_fn(code, {}ULL, NULL, 0, 0))(a)", pt, plain_sig);
+        hidden := str.format("(({})gm_safe_check_fn(code, {}ULL, NULL, 0, 0))(env, cx, NULL, a)", fg.fn_ptr_type(unit_ty, tys[..]), hidden_sig);
+        fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n    {} a; memset(&a, 0, sizeof a);\n    gm_safe_val_store_ptr(a.b, a.c, {}, 0, d);\n    GM_ST(uintptr_t, a.b + {}, (uintptr_t)(n));\n    if (gm_safe_ptr_tagged(code)) {}; else {};\n    return gm_unw.kind != 0;\n}}\n", head, pt, w, fg.ptr_bytes(), plain, hidden);
+        return f
+    }
     head := str.format("static bool {}(void *code, void *env, gm_node *cx, const void *d, uintptr_t n)", f);
     fg.g.helpers.protos.write("GM_NOINLINE {};\n", head);
-    pt := fg.g.ty.param_cty(str_ty);
     plain := str.format("((void (*)({}))GM_PTR_UNTAG(code))({})", fg.g.ty.plain_cty(str_ty), fg.plain_value(str_ty, "a"));
     hidden := str.format("(({})code)(env, cx, NULL, a)", fg.fn_ptr_type(unit_ty, tys[..]));
     fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n    {} a;\n    GM_ST(void *, (uint8_t *)&a, (void *)(d));\n    GM_ST(uintptr_t, (uint8_t *)&a + {}, (uintptr_t)(n));\n    if (GM_PTR_TAGGED(code)) {}; else {};\n    return gm_unw.kind != 0;\n}}\n", head, pt, fg.ptr_bytes(), plain, hidden);
@@ -360,6 +438,12 @@ fn_format_stub :: fn(fg: ^FnGen, sink: string) -> string needs sema.Load {
     if f? := fg.g.stubs.get(key) { return f }
     f := fg.g.names.keyed("gm_pf", key);
     fg.g.stubs.put(key, f);
+    if fg.g.opts.safe {
+        head := str.format("static bool {}(gm_sptr code, void *env, gm_node *cx, const gm_type *t, gm_sview v, const gm_spec *s)", f);
+        fg.g.helpers.protos.write("GM_NOINLINE {};\n", head);
+        fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n    gm_buf b = {{0}};\n    uint8_t sb[GM_VIEW_SCRATCH];\n    const void *d;\n    size_t n;\n    if (s) {{ gm_format_spec(&b, t, v, s); d = b.data; n = b.len; }} else n = gm_format_view(&b, sb, t, v, &d);\n    bool u = false;\n    if (n != 0) {{\n        gm_safe_frame_cap *mark = gm_safe_stack_top; gm_safe_frame_cap fc;\n        uint64_t ch = gm_safe_stack_push(&fc, (void *)d, n);\n        u = {}(code, env, cx, (gm_sptr){{(uintptr_t)d, ch}}, n);\n        gm_safe_stack_pop(mark);\n    }}\n    if (b.data) gm_buf_free(&b);\n    return u;\n}}\n", head, sink);
+        return f
+    }
     head := str.format("static bool {}(void *code, void *env, gm_node *cx, const gm_type *t, const void *v, const gm_spec *s)", f);
     fg.g.helpers.protos.write("GM_NOINLINE {};\n", head);
     fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n    gm_buf b = {{0}};\n    uint8_t sb[GM_VIEW_SCRATCH];\n    const void *d;\n    size_t n;\n    if (s) {{ gm_format_spec(&b, t, v, s); d = b.data; n = b.len; }} else n = gm_format_view(&b, sb, t, v, &d);\n    bool u = n != 0 && {}(code, env, cx, d, n);\n    if (b.data) gm_buf_free(&b);\n    return u;\n}}\n", head, sink);
@@ -378,6 +462,19 @@ piece_stub :: fn(fg: ^FnGen, core: string, kind: u8, str_ty: Ty) -> string needs
     pt := fg.g.ty.param_cty(str_ty);
     p := fg.ptr_bytes();
     loc := "const char *file, uint32_t line, uint32_t col";
+    if fg.g.opts.safe {
+        w := fg.g.ty.safe_sb_words(str_ty);
+        if kind is 's' {
+            head := str.format("static bool {}(gm_node *cx, gm_sptr d, uintptr_t n, {})", f, loc);
+            fg.g.helpers.protos.write("GM_NOINLINE {};\n", head);
+            fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n    {} a; memset(&a, 0, sizeof a);\n    gm_safe_val_store_ptr(a.b, a.c, {}, 0, d);\n    GM_ST(uintptr_t, a.b + {}, (uintptr_t)(n));\n    {}(cx, a, file, line, col);\n    return gm_unw.kind != 0;\n}}\n", head, pt, w, p, core)
+        } else {
+            head := str.format("static bool {}(gm_node *cx, const gm_type *d, gm_sview v, {})", f, loc);
+            fg.g.helpers.protos.write("GM_NOINLINE {};\n", head);
+            fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n    gm_buf b = {{0}};\n    uint8_t sb[GM_VIEW_SCRATCH];\n    const void *fd;\n    size_t fn = gm_format_view(&b, sb, d, v, &fd);\n    if (fn != 0) {{\n        gm_safe_frame_cap *mark = gm_safe_stack_top; gm_safe_frame_cap fc;\n        uint64_t ch = gm_safe_stack_push(&fc, (void *)fd, fn);\n        {} a; memset(&a, 0, sizeof a);\n        gm_safe_val_store_ptr(a.b, a.c, {}, 0, (gm_sptr){{(uintptr_t)fd, ch}});\n        GM_ST(uintptr_t, a.b + {}, (uintptr_t)fn);\n        {}(cx, a, file, line, col);\n        gm_safe_stack_pop(mark);\n    }}\n    if (b.data) gm_buf_free(&b);\n    return gm_unw.kind != 0;\n}}\n", head, pt, w, p, core)
+        }
+        return f
+    }
     head := "";
     if kind is 's' {
         head = str.format("static bool {}(gm_node *cx, const void *d, uintptr_t n, {})", f, loc)
@@ -437,27 +534,55 @@ native_terminal :: fn(fg: ^FnGen, fd: u32, ret: Ty) -> string needs sema.Load {
 native_op :: fn(fg: ^FnGen, effect_: ^const EffectRef, op: u32, vals: []const string, res: ?string, ret: Ty) -> Unsup!() needs sema.Load {
     amb := fg.g.prog.ambient;
     p := fg.ptr_bytes();
+    str_ty := fg.g.ty.string_ty();
     if (amb.out is effect_.eff or amb.err is effect_.eff) and op is 1 {
         fg.calls_native_set(res, fg.native_terminal(if amb.out is effect_.eff => 1 else 2, ret))
     } else if amb.out is effect_.eff or amb.err is effect_.eff {
         f := if amb.out is effect_.eff => "gm_write_out" else "gm_write_err";
-        fg.linef("{}(GM_LD(void *, &{}), GM_LD(uintptr_t, (uint8_t *)&{} + {}));", f, vals[0], vals[0], p);
+        if fg.g.opts.safe {
+            sp := fg.safe_slice_ptr(str_ty, vals[0]);
+            sn := fg.safe_slice_len(str_ty, vals[0]);
+            k := fg.fresh();
+            fg.linef("gm_sptr sp{} = {}; uintptr_t sn{} = {}; if (sn{} != 0) (void)gm_safe_check_r(sp{}, sn{}, NULL, 0, 0);", k, sp, k, sn, k, k, k);
+            fg.linef("{}((const uint8_t *)sp{}.ptr, sn{});", f, k, k)
+        } else {
+            fg.linef("{}(GM_LD(void *, &{}), GM_LD(uintptr_t, (uint8_t *)&{} + {}));", f, vals[0], vals[0], p)
+        }
         u := fg.unit();
         fg.calls_native_set(res, u)
     } else {
         match op {
             0 => {
-                fg.line("size_t argn; const void *argp = gm_args(&argn);");
-                s := fg.make_slice(ret, "argp", "argn");
-                fg.calls_native_set(res, s)
+                if fg.g.opts.safe {
+                    fg.line("size_t argn; gm_sptr argp = gm_args(&argn);");
+                    s := fg.safe_make_slice(ret, "argp", "argn");
+                    fg.calls_native_set(res, s)
+                } else {
+                    fg.line("size_t argn; const void *argp = gm_args(&argn);");
+                    s := fg.make_slice(ret, "argp", "argn");
+                    fg.calls_native_set(res, s)
+                }
             }
             1 => {
-                fg.line("const uint8_t *ev; size_t evn;");
-                fg.linef("bool evok = gm_env_var(GM_LD(void *, &{}), GM_LD(uintptr_t, (uint8_t *)&{} + {}), &ev, &evn);", vals[0], vals[0], p);
-                s := fg.make_slice(fg.g.ty.string_ty(), "ev", "evn");
-                some := fg.make_some(ret, s);
-                none := fg.make_none(ret);
-                fg.calls_native_set(res, str.format("evok ? {} : {}", some, none))
+                if fg.g.opts.safe {
+                    sp := fg.safe_slice_ptr(str_ty, vals[0]);
+                    sn := fg.safe_slice_len(str_ty, vals[0]);
+                    k := fg.fresh();
+                    fg.linef("gm_sptr np{} = {}; uintptr_t nn{} = {}; if (nn{} != 0) (void)gm_safe_check_r(np{}, nn{}, NULL, 0, 0);", k, sp, k, sn, k, k, k);
+                    fg.line("gm_sptr ev; size_t evn;");
+                    fg.linef("bool evok = gm_env_var((const uint8_t *)np{}.ptr, nn{}, &ev, &evn);", k, k);
+                    s := fg.safe_make_slice(str_ty, "ev", "evn");
+                    some := fg.make_some(ret, s);
+                    none := fg.make_none(ret);
+                    fg.calls_native_set(res, str.format("evok ? {} : {}", some, none))
+                } else {
+                    fg.line("const uint8_t *ev; size_t evn;");
+                    fg.linef("bool evok = gm_env_var(GM_LD(void *, &{}), GM_LD(uintptr_t, (uint8_t *)&{} + {}), &ev, &evn);", vals[0], vals[0], p);
+                    s := fg.make_slice(str_ty, "ev", "evn");
+                    some := fg.make_some(ret, s);
+                    none := fg.make_none(ret);
+                    fg.calls_native_set(res, str.format("evok ? {} : {}", some, none))
+                }
             }
             _ => {
                 fg.linef("gm_unw.code = (uint8_t){};", vals[0]);
@@ -477,6 +602,16 @@ native_op :: fn(fg: ^FnGen, effect_: ^const EffectRef, op: u32, vals: []const st
 
 /// A C condition: values `a` and `b` of type `t` are `is`-equal (§7.6).
 equal :: fn(fg: ^FnGen, t: Ty, a: string, b: string) -> string needs sema.Load {
+    if fg.g.opts.safe {
+        if fg.g.ty.repr(t) is .Ptr { return str.format("({}.ptr == {}.ptr)", a, b) }
+        if fg.g.ty.repr(t) is .Blob {
+            f := fg.g.helpers.eq_fn(&fg.g.ty, t);
+            va := fg.safe_sview(t, a);
+            vb := fg.safe_sview(t, b);
+            return str.format("{}({}, {})", f, va, vb)
+        }
+        return str.format("({} == {})", a, b)
+    }
     if fg.g.ty.repr(t) is .Blob {
         f := fg.g.helpers.eq_fn(&fg.g.ty, t);
         pa := fg.addr_of(t, a);

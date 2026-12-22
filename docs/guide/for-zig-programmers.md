@@ -213,7 +213,7 @@ Zig has illegal behavior that is safety-checked in Debug and ReleaseSafe and und
 | ReleaseSafe | `--mode=checked` | every check, optimized |
 | ReleaseFast | `--mode=fast` | checks removed |
 | ReleaseSmall | none | |
-| none | `--mode=safe` | every memory access checked (Fil-C) |
+| none | `--mode=safe` | every memory access checked (native invisible capabilities) |
 
 Two differences matter in practice. In Gamma most failed checks in Fast builds give an **unspecified value**, not undefined behavior: an overflowing `+`, a `null` unwrapped with `?`, a bad float-to-integer conversion produce some value of the type, and the program goes on. The list of operations that are undefined behavior is short and closed (§18.4): mainly memory errors and data races. And integer overflow is never undefined: plain `+` traps when checked, `+%` wraps, `+?` gives `null`.
 

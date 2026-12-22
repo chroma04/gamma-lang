@@ -105,7 +105,7 @@ OPTIONS :: [_]OptionSpec(
         form: .Attached,
         choices: "debug checked safe fast",
         commands: "build run test bench repl",
-        help: "the build mode (default: debug); safe builds\nwith Fil-C",
+        help: "the build mode (default: debug)",
     ),
     OptionSpec(
         id: .Target,

@@ -294,43 +294,24 @@ jobs:
         run: fuzz/smoke.sh 30
 
   safe:
-    # Safe builds compile the generated C with Fil-C, a memory-safe C implementation.
-    name: Safe builds (Fil-C)
+    # Safe builds enforce memory safety natively via GIMSO InvisiCaps with any C compiler.
+    name: Safe builds (gcc, clang)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    env:
-      FILC_VERSION: "0.686"
-      # The SHA-256 of the release archive, checked before it is installed as root.
-      FILC_SHA256: 3a0ba45283ff29668335d288530f35fe69c28ab8d663b4deb8801474825f117a
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      - name: Cache the Fil-C download
-        id: filc-cache
-        uses: actions/cache@v6
-        with:
-          path: ~/filc
-          key: optfil-${{ env.FILC_VERSION }}-linux-x86_64
-      - name: Download Fil-C
-        if: steps.filc-cache.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p ~/filc
-          curl -fsSL -o ~/filc/optfil.tar.xz \
-            "https://github.com/pizlonator/fil-c/releases/download/v${FILC_VERSION}/optfil-${FILC_VERSION}-linux-x86_64.tar.xz"
-      - name: Install Fil-C in /opt/fil
-        run: |
-          echo "$FILC_SHA256  $HOME/filc/optfil.tar.xz" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/filc"
-          tar -C "$RUNNER_TEMP/filc" -xJf ~/filc/optfil.tar.xz
-          cd "$RUNNER_TEMP/filc/optfil-${FILC_VERSION}-linux-x86_64"
-          sudo ./setup.sh -u
-          /opt/fil/bin/filcc --version
       - name: Build gamma from the seed
         run: bootstrap/build.sh
-      - name: Test Safe builds
+      - name: Test Safe builds (gcc)
         run: |
           export GAMMA_TEST_COMPILER="$PWD/target/bootstrap/gamma"
-          GAMMA_TEST_SAFE=1 tools/test.sh conformance/ native_build/
-          GAMMA_TEST_LANE=safe tools/test.sh lanes/
+          CC=gcc GAMMA_TEST_SAFE=1 tools/test.sh conformance/ native_build/
+          CC=gcc GAMMA_TEST_LANE=safe tools/test.sh lanes/
+      - name: Test Safe builds (clang)
+        run: |
+          export GAMMA_TEST_COMPILER="$PWD/target/bootstrap/gamma"
+          CC=clang GAMMA_TEST_SAFE=1 tools/test.sh conformance/ native_build/
+          CC=clang GAMMA_TEST_LANE=safe tools/test.sh lanes/
 
   ubsan:
     # The undefined behavior sanitizer over the generated C and the runtime: every run

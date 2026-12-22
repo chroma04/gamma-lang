@@ -1,0 +1,49 @@
+//! mode: safe
+// Multi-threaded pointer atomics and cross-thread heap allocation/free preserve
+// capabilities without tearing in Safe builds (§18.7).
+thread :: import "std/thread"
+
+Shared :: struct {
+    slot: ?^u64,
+    sum: u64,
+}
+
+producer :: fn(s: ^Shared) needs Sys {
+    with trapping(heap_allocator()) {
+        for i in 1..=20 {
+            p := new(T: u64, u64(i));
+            while @atomic_cas(&s.slot, null, p, .Release, .Relaxed) is not null {
+                thread.yield_now()
+            }
+        }
+    }
+}
+
+consumer :: fn(s: ^Shared) needs Sys {
+    with trapping(heap_allocator()) {
+        got: u64 = 0;
+        total: u64 = 0;
+        while got < 20 {
+            cur := @atomic_load(&s.slot, .Acquire);
+            if p? := cur {
+                if @atomic_cas(&s.slot, p, null, .AcqRel, .Relaxed) is null {
+                    total += p^;
+                    destroy(p);
+                    got += 1
+                }
+            } else {
+                thread.yield_now()
+            }
+        }
+        s.sum = total
+    }
+}
+
+main :: fn() needs Out + Alloc + Sys {
+    s := Shared(slot: null, sum: 0);
+    t1 := thread.spawn(producer, &s) or { return };
+    t2 := thread.spawn(consumer, &s) or { return };
+    t1.join();
+    t2.join();
+    print("sum {}\n", s.sum)
+}

@@ -46,64 +46,93 @@ define_helper :: fn(h: ^Helpers, name: string, ret: string, params: string, body
     h.bodies.extend("}\n")
 }
 
-/// `bool f(const uint8_t *a, const uint8_t *b)`: `is` on values of type `t`.
+/// The bytes pointer expression of helper parameter `v` (`v.p` in Safe mode, `v` otherwise).
+hptr :: fn(ty: ^const CTypes, v: string) -> string needs Alloc => if ty.safe => str.format("{}.p", v) else v
+
+/// The sub-value expression at byte offset `off` within helper parameter `v`.
+hat :: fn(ty: ^const CTypes, v: string, off: string) -> string needs Alloc =>
+    if ty.safe => str.format("gm_sview_at({}, {})", v, off) else str.format("{} + {}", v, off)
+
+/// `bool f(const uint8_t *a, const uint8_t *b)` (or `gm_sview` in Safe mode): `is` on values of type `t`.
 eq_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
     if n? := h.eq.get(t.id) { return n }
-    name := h.declare_helper(ty, &h.eq, "eq", t, "bool", "const uint8_t *a, const uint8_t *b");
+    params := if ty.safe => "gm_sview a, gm_sview b" else "const uint8_t *a, const uint8_t *b";
+    name := h.declare_helper(ty, &h.eq, "eq", t, "bool", params);
     b := list(u8);
     p := ty.lay.target.ptr_bytes;
+    ap := hptr(ty, "a");
+    bp := hptr(ty, "b");
     match ty.repr(t) {
-        .Int(_, _, _) => .Float(_) => .Ptr => {
+        .Int(_, _, _) => .Float(_) => {
             c := ty.cty(t);
-            b.write("    return GM_LD({}, a) == GM_LD({}, b);\n", c, c)
+            b.write("    return GM_LD({}, {}) == GM_LD({}, {});\n", c, ap, c, bp)
         }
-        .Bool => b.extend("    return (a[0] != 0) == (b[0] != 0);\n"),
+        .Ptr => {
+            c := if ty.safe => "uintptr_t" else "void *";
+            b.write("    return GM_LD({}, {}) == GM_LD({}, {});\n", c, ap, c, bp)
+        }
+        .Bool => b.write("    return ({}[0] != 0) == ({}[0] != 0);\n", ap, bp),
         _ => match ty.kind(t) {
             .Tuple(elems, _) => {
                 offs := ty.offsets(t);
                 for i, et in enumerate(elems) {
                     f := h.eq_fn(ty, et);
-                    b.write("    if (!{}(a + {}, b + {})) return false;\n", f, offs[i], offs[i])
+                    os := str.format("{}", offs[i]);
+                    b.write("    if (!{}({}, {})) return false;\n", f, hat(ty, "a", os), hat(ty, "b", os))
                 }
                 b.extend("    return true;\n")
             }
             .Array(len, elem, _) => {
                 esz := ty.size(elem);
                 if bytewise_eq(ty, elem) {
-                    b.write("    return memcmp(a, b, {}) == 0;\n", len * esz)
+                    b.write("    return memcmp({}, {}, {}) == 0;\n", ap, bp, len * esz)
                 } else {
                     f := h.eq_fn(ty, elem);
-                    b.write("    for (uint64_t i = 0; i < {}; i++) if (!{}(a + i * {}, b + i * {})) return false;\n", len, f, esz, esz);
+                    os := str.format("i * {}", esz);
+                    b.write("    for (uint64_t i = 0; i < {}; i++) if (!{}({}, {})) return false;\n", len, f, hat(ty, "a", os), hat(ty, "b", os));
                     b.extend("    return true;\n")
                 }
             }
             .Slice(_, elem) => {
                 esz := ty.size(elem);
-                b.write("    uintptr_t n = GM_LD(uintptr_t, a + {});\n", p);
-                b.write("    if (n != GM_LD(uintptr_t, b + {})) return false;\n", p);
-                b.extend("    const uint8_t *pa = GM_LD(void *, a), *pb = GM_LD(void *, b);\n");
-                if bytewise_eq(ty, elem) {
-                    b.write("    return n == 0 || memcmp(pa, pb, n * {}) == 0;\n", esz)
+                b.write("    uintptr_t n = GM_LD(uintptr_t, {} + {});\n", ap, p);
+                b.write("    if (n != GM_LD(uintptr_t, {} + {})) return false;\n", bp, p);
+                if ty.safe {
+                    b.extend("    if (n == 0) return true;\n");
+                    b.write("    gm_sview va = gm_safe_mem_view(gm_safe_val_load_ptr(a.p, a.c, a.c_len, 0), n * {}, NULL, 0, 0);\n", esz);
+                    b.write("    gm_sview vb = gm_safe_mem_view(gm_safe_val_load_ptr(b.p, b.c, b.c_len, 0), n * {}, NULL, 0, 0);\n", esz);
+                    if bytewise_eq(ty, elem) {
+                        b.write("    return memcmp(va.p, vb.p, n * {}) == 0;\n", esz)
+                    } else {
+                        f := h.eq_fn(ty, elem);
+                        b.write("    for (uintptr_t i = 0; i < n; i++) if (!{}(gm_sview_at(va, i * {}), gm_sview_at(vb, i * {}))) return false;\n", f, esz, esz);
+                        b.extend("    return true;\n")
+                    }
                 } else {
-                    f := h.eq_fn(ty, elem);
-                    b.write("    for (uintptr_t i = 0; i < n; i++) if (!{}(pa + i * {}, pb + i * {})) return false;\n", f, esz, esz);
-                    b.extend("    return true;\n")
+                    b.extend("    const uint8_t *pa = GM_LD(void *, a), *pb = GM_LD(void *, b);\n");
+                    if bytewise_eq(ty, elem) {
+                        b.write("    return n == 0 || memcmp(pa, pb, n * {}) == 0;\n", esz)
+                    } else {
+                        f := h.eq_fn(ty, elem);
+                        b.write("    for (uintptr_t i = 0; i < n; i++) if (!{}(pa + i * {}, pb + i * {})) return false;\n", f, esz, esz);
+                        b.extend("    return true;\n")
+                    }
                 }
             }
             .Optional(inner) => {
                 f := h.eq_fn(ty, inner);
                 flag := ty.offsets(t)[1];
-                b.write("    if (a[{}] != b[{}]) return false;\n", flag, flag);
-                b.write("    return !a[{}] || {}(a, b);\n", flag, f)
+                b.write("    if ({}[{}] != {}[{}]) return false;\n", ap, flag, bp, flag);
+                b.write("    return !{}[{}] || {}(a, b);\n", ap, flag, f)
             }
             .Result(err, ok) => {
                 fe := h.eq_fn(ty, err);
                 fo := h.eq_fn(ty, ok);
                 offs := ty.offsets(t);
                 tg := offs[0];
-                pl := offs[1];
-                b.write("    if ((a[{}] != 0) != (b[{}] != 0)) return false;\n", tg, tg);
-                b.write("    return a[{}] ? {}(a + {}, b + {}) : {}(a + {}, b + {});\n", tg, fe, pl, pl, fo, pl, pl)
+                pl := str.format("{}", offs[1]);
+                b.write("    if (({}[{}] != 0) != ({}[{}] != 0)) return false;\n", ap, tg, bp, tg);
+                b.write("    return {}[{}] ? {}({}, {}) : {}({}, {});\n", ap, tg, fe, hat(ty, "a", pl), hat(ty, "b", pl), fo, hat(ty, "a", pl), hat(ty, "b", pl))
             }
             .Adt(_, _) => match ty.adt_of(t).kind {
                 .Struct(sd) => {
@@ -114,7 +143,8 @@ eq_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
                         offs := ty.offsets(t);
                         for i, fd in enumerate(sd.fields) {
                             f := h.eq_fn(ty, fd.ty);
-                            b.write("    if (!{}(a + {}, b + {})) return false;\n", f, offs[i], offs[i])
+                            os := str.format("{}", offs[i]);
+                            b.write("    if (!{}({}, {})) return false;\n", f, hat(ty, "a", os), hat(ty, "b", os))
                         }
                         b.extend("    return true;\n")
                     }
@@ -122,12 +152,13 @@ eq_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
                 .Union(tag, variants) => {
                     offs := ty.offsets(t);
                     tc := ty.cty(tag);
-                    b.write("    {} ta = GM_LD({}, a + {}), tb = GM_LD({}, b + {});\n", tc, tc, offs[0], tc, offs[0]);
+                    b.write("    {} ta = GM_LD({}, {} + {}), tb = GM_LD({}, {} + {});\n", tc, tc, ap, offs[0], tc, bp, offs[0]);
                     b.extend("    if (ta != tb) return false;\n");
                     for v in variants {
                         if pt? := v.payload {
                             f := h.eq_fn(ty, pt);
-                            b.write("    if (ta == ({}){}) return {}(a + {}, b + {});\n", tc, string(v.tag.to_decimal()), f, offs[1], offs[1])
+                            os := str.format("{}", offs[1]);
+                            b.write("    if (ta == ({}){}) return {}({}, {});\n", tc, string(v.tag.to_decimal()), f, hat(ty, "a", os), hat(ty, "b", os))
                         }
                     }
                     b.extend("    return true;\n")
@@ -137,7 +168,7 @@ eq_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
             _ => b.extend("    return true;\n"),
         }
     }
-    h.define_helper(name, "bool", "const uint8_t *a, const uint8_t *b", b.items);
+    h.define_helper(name, "bool", params, b.items);
     name
 }
 
@@ -148,16 +179,23 @@ bytewise_eq :: fn(ty: ^CTypes, t: Ty) -> bool needs Alloc => match ty.repr(t) {
     _ => false,
 }
 
-/// `bool f(const uint8_t *a, const uint8_t *b)`: `a < b` for values of type `t`.
+/// `bool f(const uint8_t *a, const uint8_t *b)` (or `gm_sview` in Safe mode): `a < b` for values of type `t`.
 less_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
     if n? := h.less.get(t.id) { return n }
-    name := h.declare_helper(ty, &h.less, "lt", t, "bool", "const uint8_t *a, const uint8_t *b");
+    params := if ty.safe => "gm_sview a, gm_sview b" else "const uint8_t *a, const uint8_t *b";
+    name := h.declare_helper(ty, &h.less, "lt", t, "bool", params);
     b := list(u8);
     p := ty.lay.target.ptr_bytes;
+    ap := hptr(ty, "a");
+    bp := hptr(ty, "b");
     match ty.repr(t) {
-        .Int(_, _, _) => .Float(_) => .Ptr => .Bool => {
+        .Int(_, _, _) => .Float(_) => .Bool => {
             c := ty.cty(t);
-            b.write("    return GM_LD({}, a) < GM_LD({}, b);\n", c, c)
+            b.write("    return GM_LD({}, {}) < GM_LD({}, {});\n", c, ap, c, bp)
+        }
+        .Ptr => {
+            c := if ty.safe => "uintptr_t" else "void *";
+            b.write("    return GM_LD({}, {}) < GM_LD({}, {});\n", c, ap, c, bp)
         }
         _ => match ty.kind(t) {
             .Tuple(elems, _) => {
@@ -165,8 +203,10 @@ less_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
                 for i, et in enumerate(elems) {
                     fe := h.eq_fn(ty, et);
                     fl := h.less_fn(ty, et);
-                    o := offs[i];
-                    b.write("    if (!{}(a + {}, b + {})) return {}(a + {}, b + {});\n", fe, o, o, fl, o, o)
+                    os := str.format("{}", offs[i]);
+                    aa := hat(ty, "a", os);
+                    bb := hat(ty, "b", os);
+                    b.write("    if (!{}({}, {})) return {}({}, {});\n", fe, aa, bb, fl, aa, bb)
                 }
                 b.extend("    return false;\n")
             }
@@ -182,27 +222,45 @@ less_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
                     _ => @unreachable(),
                 }
                 esz := ty.size(elem);
-                if n? := array_len {
-                    b.write("    uintptr_t na = {}, nb = {};\n    const uint8_t *pa = a, *pb = b;\n", n, n)
+                if ty.safe {
+                    if n? := array_len {
+                        b.write("    uintptr_t na = {}, nb = {};\n    gm_sview va = a, vb = b;\n", n, n)
+                    } else {
+                        b.write("    uintptr_t na = GM_LD(uintptr_t, a.p + {}), nb = GM_LD(uintptr_t, b.p + {});\n", p, p);
+                        b.write("    gm_sview va = gm_safe_mem_view(gm_safe_val_load_ptr(a.p, a.c, a.c_len, 0), na * {}, NULL, 0, 0);\n", esz);
+                        b.write("    gm_sview vb = gm_safe_mem_view(gm_safe_val_load_ptr(b.p, b.c, b.c_len, 0), nb * {}, NULL, 0, 0);\n", esz)
+                    }
+                    if ty.repr(elem) is .Int(false, 8, 1) {
+                        b.extend("    uintptr_t m = na < nb ? na : nb;\n    int c = m == 0 ? 0 : memcmp(va.p, vb.p, m);\n    return c != 0 ? c < 0 : na < nb;\n")
+                    } else {
+                        fe := h.eq_fn(ty, elem);
+                        fl := h.less_fn(ty, elem);
+                        b.write("    for (uintptr_t i = 0; i < na && i < nb; i++) {{ if (!{}(gm_sview_at(va, i * {}), gm_sview_at(vb, i * {}))) return {}(gm_sview_at(va, i * {}), gm_sview_at(vb, i * {})); }}\n", fe, esz, esz, fl, esz, esz);
+                        b.extend("    return na < nb;\n")
+                    }
                 } else {
-                    b.write("    uintptr_t na = GM_LD(uintptr_t, a + {}), nb = GM_LD(uintptr_t, b + {});\n", p, p);
-                    b.extend("    const uint8_t *pa = GM_LD(void *, a), *pb = GM_LD(void *, b);\n")
-                }
-                if ty.repr(elem) is .Int(false, 8, 1) {
-                    // Bytes compare as `memcmp` compares them.
-                    b.extend("    uintptr_t m = na < nb ? na : nb;\n    int c = m == 0 ? 0 : memcmp(pa, pb, m);\n    return c != 0 ? c < 0 : na < nb;\n")
-                } else {
-                    fe := h.eq_fn(ty, elem);
-                    fl := h.less_fn(ty, elem);
-                    b.write("    for (uintptr_t i = 0; i < na && i < nb; i++) {{ if (!{}(pa + i * {}, pb + i * {})) return {}(pa + i * {}, pb + i * {}); }}\n", fe, esz, esz, fl, esz, esz);
-                    b.extend("    return na < nb;\n")
+                    if n? := array_len {
+                        b.write("    uintptr_t na = {}, nb = {};\n    const uint8_t *pa = a, *pb = b;\n", n, n)
+                    } else {
+                        b.write("    uintptr_t na = GM_LD(uintptr_t, a + {}), nb = GM_LD(uintptr_t, b + {});\n", p, p);
+                        b.extend("    const uint8_t *pa = GM_LD(void *, a), *pb = GM_LD(void *, b);\n")
+                    }
+                    if ty.repr(elem) is .Int(false, 8, 1) {
+                        // Bytes compare as `memcmp` compares them.
+                        b.extend("    uintptr_t m = na < nb ? na : nb;\n    int c = m == 0 ? 0 : memcmp(pa, pb, m);\n    return c != 0 ? c < 0 : na < nb;\n")
+                    } else {
+                        fe := h.eq_fn(ty, elem);
+                        fl := h.less_fn(ty, elem);
+                        b.write("    for (uintptr_t i = 0; i < na && i < nb; i++) {{ if (!{}(pa + i * {}, pb + i * {})) return {}(pa + i * {}, pb + i * {}); }}\n", fe, esz, esz, fl, esz, esz);
+                        b.extend("    return na < nb;\n")
+                    }
                 }
             }
             .Adt(_, _) => match ty.adt_of(t).kind {
                 .Union(tag, _) => {
                     tc := ty.cty(tag);
                     o := ty.offsets(t)[0];
-                    b.write("    return GM_LD({}, a + {}) < GM_LD({}, b + {});\n", tc, o, tc, o)
+                    b.write("    return GM_LD({}, {} + {}) < GM_LD({}, {} + {});\n", tc, ap, o, tc, bp, o)
                 }
                 .Struct(sd) => {
                     if u? := sd.bits {
@@ -217,7 +275,7 @@ less_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
             _ => b.extend("    return false;\n"),
         }
     }
-    h.define_helper(name, "bool", "const uint8_t *a, const uint8_t *b", b.items);
+    h.define_helper(name, "bool", params, b.items);
     name
 }
 
@@ -236,59 +294,72 @@ hash_scalar :: fn(ty: ^CTypes, t: Ty, at: string) -> ?string needs Alloc => matc
     }
     .Float(_) => str.format("gm_mix_float(h, (double)GM_LD({}, {}))", ty.cty(t), at),
     .Bool => str.format("gm_mix64(h, ({})[0] != 0)", at),
-    .Ptr => str.format("gm_mix64(h, (uint64_t)(uintptr_t)GM_LD(void *, {}))", at),
+    .Ptr => str.format("gm_mix64(h, (uint64_t)GM_LD(uintptr_t, {}))", at),
     _ => null,
 }
 
-/// The statement that mixes the value of type `t` at C address `at` into `h`.
+/// The statement that mixes the value of type `t` at C address/view `at` into `h`.
 hash_step :: fn(h: ^Helpers, ty: ^CTypes, t: Ty, at: string) -> string needs Alloc {
-    if e? := hash_scalar(ty, t, at) { return str.format("h = {};", e) }
+    ap := if ty.safe => str.format("({}).p", at) else at;
+    if e? := hash_scalar(ty, t, ap) { return str.format("h = {};", e) }
     str.format("h = {}({}, h);", h.hash_fn(ty, t), at)
 }
 
 /// The statements that mix the `count` (a C expression) elements of type `elem` at C
-/// address `data` into `h`: bytes eight at a time, others one by one.
+/// address/view `data` into `h`: bytes eight at a time, others one by one.
 hash_elems :: fn(h: ^Helpers, ty: ^CTypes, elem: Ty, data: string, count: string) -> string needs Alloc {
     if .Int(signed, bits, _) := ty.repr(elem) and not signed and bits is 8 {
-        return str.format("    h = gm_mix_bytes(h, {}, {});\n", data, count)
+        dp := if ty.safe => str.format("{}.p", data) else data;
+        return str.format("    h = gm_mix_bytes(h, {}, {});\n", dp, count)
     }
-    step := h.hash_step(ty, elem, str.format("{} + i * {}", data, ty.size(elem)));
+    at := hat(ty, data, str.format("i * {}", ty.size(elem)));
+    step := h.hash_step(ty, elem, at);
     str.format("    for (uint64_t i = 0; i < {}; i++) {}\n", count, step)
 }
 
-/// `uint64_t f(const uint8_t *v, uint64_t h)`: mixes the value into the hash state `h`.
+/// `uint64_t f(const uint8_t *v, uint64_t h)` (or `gm_sview v` in Safe mode): mixes the value into `h`.
 hash_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
     if n? := h.hash.get(t.id) { return n }
-    name := h.declare_helper(ty, &h.hash, "hash", t, "uint64_t", "const uint8_t *v, uint64_t h");
+    params := if ty.safe => "gm_sview v, uint64_t h" else "const uint8_t *v, uint64_t h";
+    name := h.declare_helper(ty, &h.hash, "hash", t, "uint64_t", params);
     b := list(u8);
     p := ty.lay.target.ptr_bytes;
-    if e? := hash_scalar(ty, t, "v") {
+    vp := hptr(ty, "v");
+    if e? := hash_scalar(ty, t, vp) {
         b.write("    return {};\n", e);
-        h.define_helper(name, "uint64_t", "const uint8_t *v, uint64_t h", b.items);
+        h.define_helper(name, "uint64_t", params, b.items);
         return name
     }
     match ty.kind(t) {
         .Tuple(elems, _) => {
             offs := ty.offsets(t);
             for i, et in enumerate(elems) {
-                b.write("    {}\n", h.hash_step(ty, et, str.format("v + {}", offs[i])))
+                b.write("    {}\n", h.hash_step(ty, et, hat(ty, "v", str.format("{}", offs[i]))))
             }
         }
         .Array(len, elem, _) => b.extend(h.hash_elems(ty, elem, "v", str.format("{}", len))),
         .Slice(_, elem) => {
-            b.write("    uint64_t n = GM_LD(uintptr_t, v + {}); const uint8_t *d = GM_LD(void *, v);\n", p);
-            b.extend("    h = gm_mix64(h, n);\n");
-            b.extend(h.hash_elems(ty, elem, "d", "n"))
+            if ty.safe {
+                esz := ty.size(elem);
+                b.write("    uint64_t n = GM_LD(uintptr_t, v.p + {});\n", p);
+                b.write("    gm_sview d = gm_safe_mem_view(gm_safe_val_load_ptr(v.p, v.c, v.c_len, 0), (size_t)n * {}, NULL, 0, 0);\n", esz);
+                b.extend("    h = gm_mix64(h, n);\n");
+                b.extend(h.hash_elems(ty, elem, "d", "n"))
+            } else {
+                b.write("    uint64_t n = GM_LD(uintptr_t, v + {}); const uint8_t *d = GM_LD(void *, v);\n", p);
+                b.extend("    h = gm_mix64(h, n);\n");
+                b.extend(h.hash_elems(ty, elem, "d", "n"))
+            }
         }
         .Optional(inner) => {
             flag := ty.offsets(t)[1];
-            b.write("    uint8_t s = v[{}] != 0; h = gm_mix64(h, s);\n", flag);
+            b.write("    uint8_t s = {}[{}] != 0; h = gm_mix64(h, s);\n", vp, flag);
             b.write("    if (s) {}\n", h.hash_step(ty, inner, "v"))
         }
         .Result(err, ok) => {
             offs := ty.offsets(t);
-            b.write("    uint8_t e = v[{}] != 0; h = gm_mix64(h, e);\n", offs[0]);
-            at := str.format("v + {}", offs[1]);
+            b.write("    uint8_t e = {}[{}] != 0; h = gm_mix64(h, e);\n", vp, offs[0]);
+            at := hat(ty, "v", str.format("{}", offs[1]));
             b.write("    if (e) {} else {}\n", h.hash_step(ty, err, at), h.hash_step(ty, ok, at))
         }
         .Adt(_, _) => match ty.adt_of(t).kind {
@@ -298,19 +369,19 @@ hash_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
                 } else {
                     offs := ty.offsets(t);
                     for i, fd in enumerate(sd.fields) {
-                        b.write("    {}\n", h.hash_step(ty, fd.ty, str.format("v + {}", offs[i])))
+                        b.write("    {}\n", h.hash_step(ty, fd.ty, hat(ty, "v", str.format("{}", offs[i]))))
                     }
                 }
             }
             .Union(tag, variants) => {
                 offs := ty.offsets(t);
                 tc := ty.cty(tag);
-                b.write("    {} tg = GM_LD({}, v + {});\n", tc, tc, offs[0]);
+                b.write("    {} tg = GM_LD({}, {} + {});\n", tc, tc, vp, offs[0]);
                 for i, var in enumerate(variants) {
                     b.write("    if (tg == ({}){}) {{\n", tc, string(var.tag.to_decimal()));
                     b.write("        h = gm_mix64(h, {});\n", i);
                     if pt? := var.payload {
-                        b.write("        {}\n", h.hash_step(ty, pt, str.format("v + {}", offs[1])))
+                        b.write("        {}\n", h.hash_step(ty, pt, hat(ty, "v", str.format("{}", offs[1]))))
                     }
                     b.extend("        return h;\n    }\n")
                 }
@@ -320,7 +391,7 @@ hash_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
         _ => {}
     }
     b.extend("    return h;\n");
-    h.define_helper(name, "uint64_t", "const uint8_t *v, uint64_t h", b.items);
+    h.define_helper(name, "uint64_t", params, b.items);
     name
 }
 

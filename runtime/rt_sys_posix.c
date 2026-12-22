@@ -413,7 +413,7 @@ static struct addrinfo *gm_resolve(const void *host, size_t len, uint16_t port, 
 }
 
 /* Sockets are close-on-exec, like files and pipes: a started process inherits none. */
-#if defined(__linux__) && !defined(__FILC__)
+#if defined(__linux__)
 #define GM_SOCK_CLOEXEC SOCK_CLOEXEC
 #else
 #define GM_SOCK_CLOEXEC 0
@@ -422,7 +422,7 @@ static struct addrinfo *gm_resolve(const void *host, size_t len, uint16_t port, 
 static int gm_socket(const struct addrinfo *a) {
     int fd = socket(a->ai_family, a->ai_socktype | GM_SOCK_CLOEXEC, a->ai_protocol);
     if (fd < 0) return fd;
-#if !defined(__linux__) || defined(__FILC__)
+#if !defined(__linux__)
     fcntl(fd, F_SETFD, FD_CLOEXEC);
 #endif
 #if defined(SO_NOSIGPIPE)
@@ -497,13 +497,13 @@ GM_API int64_t gm_net_local_port(int64_t h) {
 GM_API int64_t gm_net_accept(int64_t h) {
     gm_flush();
     for (;;) {
-#if defined(__linux__) && !defined(__FILC__)
+#if defined(__linux__)
         int fd = accept4((int)h, NULL, NULL, SOCK_CLOEXEC);
 #else
         int fd = accept((int)h, NULL, NULL);
 #endif
         if (fd >= 0) {
-#if !defined(__linux__) || defined(__FILC__)
+#if !defined(__linux__)
             fcntl(fd, F_SETFD, FD_CLOEXEC);
 #endif
 #if defined(SO_NOSIGPIPE)

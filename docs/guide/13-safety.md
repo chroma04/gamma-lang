@@ -207,20 +207,20 @@ release :: fn(q: ^i32) needs Alloc { destroy(q) }
 
 (With `destroy(p)` written in `main` itself, the compiler sees the use after free and rejects the program, §15.6; a free inside another function is out of its sight.)
 
-Built with `gamma build --mode=safe` (or run with `gamma run --mode=safe`), the program ends with Fil-C's own report (`filc safety error: …`) and exit status 134, the same as a Gamma trap. Source locations are not reported.
+Built with `gamma build --mode=safe` (or run with `gamma run --mode=safe`), the program ends with a descriptive memory-safety trap (`trap: safe memory error: …`), the Gamma source location (`file:line:col`), and exit status 134, the same as any Gamma trap.
 
-The tool builds Safe through the C back end with [Fil-C](https://fil-c.org), a memory-safe implementation of C. That sets the requirements:
+Safe builds are implemented natively in Gamma's C back end and runtime using GIMSO invisible capabilities, so they compile with any standard C compiler (GCC or Clang) and require no special toolchain:
 
-- Linux on x86_64 or aarch64. The compiler looks for `filcc` on `PATH`, then in `/opt/fil/bin/filcc`; `CC` overrides. If the compiler it finds is not Fil-C, the build fails and says so. To install it, download a release from <https://github.com/pizlonator/fil-c/releases> (the `optfil` x86_64 tarball), extract it and run `sudo ./setup.sh`, which installs to `/opt/fil`.
-- Every C library you link must itself be built with Fil-C (it ships its own libc). `@asm` with pointer operands is rejected.
-- The interpreter, which has its own memory checks, treats Safe as Checked, so `gamma run --backend=interp --mode=safe` does not use Fil-C. `--target` cannot be combined with `--mode=safe`.
+- Works across targets, including `--target=<triple>`, native fibers (`with … on` and `@fiber`), multi-threading, freestanding objects, and WASI.
+- Standard system and C libraries link directly: Gamma validates pointers and marshals pointers and callbacks across the `foreign "c"` boundary. `@asm` with pointer operands is rejected.
+- The interpreter, which has its own memory checks, treats Safe as Checked.
 - `@target.mode is .Safe` lets code adapt at compile time.
 
 **Granularity.** Safe builds protect allocations, not pieces of them. An allocator that carves objects out of one big block protects only the block, so an overrun into the next object is not caught. `std/arena` therefore gives every allocation its own block in Safe builds, and your own allocator can do the same with `when @target.mode is .Safe { … }` ([chapter 9](09-memory.md)).
 
-**Stacks.** Fibers run on stacks Fil-C allocates, and overflowing a thread or fiber stack traps. Fil-C's frames are bigger, so deep recursion that fits in Checked may overflow in Safe.
+**Stacks.** Fibers run natively on the stack buffer given to `with … on` or `@fiber`, with per-fiber stack capability scopes saved and restored across switches, and overflowing a thread or fiber stack traps. Stack frames that take local addresses carry capability nodes, so deep recursion may use slightly more stack than in Checked builds.
 
-**Costs.** Programs typically run 2 to 5 times slower than Checked builds, and code that allocates and frees many small objects 15 times or more; they also use more memory (the allocator is garbage collected) and compile more slowly. Safe is a tool for testing and for running untrusted inputs through code where memory safety matters more than speed, not a default.
+**Costs.** Every pointer access performs an inline capability check (generation, bounds, and permissions), and pointer-bearing allocations maintain a lazily allocated shadow capability table. Safe is a tool for testing and for running untrusted inputs through code where memory safety matters more than peak speed, not a default.
 
 ## How Gamma avoids the C footguns
 
@@ -252,7 +252,7 @@ The tool builds Safe through the C back end with [Fil-C](https://fil-c.org), a m
 - Overflow is never undefined. Choose among `+`, `+%`, `+|` and `+?`.
 - Traps end the process; they are not exceptions and skip `defer`.
 - Undefined behavior is a closed list of memory and concurrency errors.
-- Debug builds add poisoning, allocation tags and leak checks; Checked mode does not track lifetimes; Safe builds (with Fil-C) trap on every memory error, at a large cost in speed.
+- Debug builds add poisoning, allocation tags and leak checks; Checked mode does not track lifetimes; Safe builds trap on every memory error natively with invisible capabilities.
 
 Next, [chapter 14](14-interop.md) covers calling and being called from C.
 

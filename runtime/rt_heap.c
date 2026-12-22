@@ -73,23 +73,12 @@ static void gm_hb_record(uintptr_t addr, size_t size) {
 
 GM_API void *gm_heap_alloc(size_t size, size_t align) {
     if (align == 0) align = 1;
-#ifdef __FILC__
-    /* Under Fil-C a block is an allocation of its own, so the capability of the pointer
-       covers exactly the block, and freeing it revokes every pointer into it. */
-    /* Fil-C stops the program on a request larger than it can ever serve; no address
-       space holds 2^47 bytes, so such a request fails like any other. */
-    if ((uint64_t)size >= ((uint64_t)1 << 47)) return NULL;
-    uint8_t *p = (uint8_t *)zgc_aligned_alloc(align, size);
-    if (p == NULL) return NULL;
-    uintptr_t a = (uintptr_t)p;
-#else
     if (size > SIZE_MAX - align - sizeof(void *)) return NULL;
     uint8_t *raw = (uint8_t *)malloc(size + align + sizeof(void *));
     if (raw == NULL) return NULL;
     uintptr_t a = ((uintptr_t)raw + sizeof(void *) + (align - 1)) & ~(uintptr_t)(align - 1);
     uint8_t *p = raw + (a - (uintptr_t)raw);
     memcpy(p - sizeof(void *), &raw, sizeof raw);
-#endif
     if (gm_debug != 0) {
         memset(p, 0xAA, size);
         gm_rt_acquire();
@@ -100,13 +89,9 @@ GM_API void *gm_heap_alloc(size_t size, size_t align) {
 }
 
 static void gm_heap_release(void *p) {
-#ifdef __FILC__
-    free(p);
-#else
     uint8_t *raw;
     memcpy(&raw, (uint8_t *)p - sizeof(void *), sizeof raw);
     free(raw);
-#endif
 }
 
 /* ---- allocation tags (Debug builds, §18.3) ---------------------------------------------- */
@@ -227,12 +212,8 @@ GM_API void gm_heap_free(void *p, size_t size, size_t align, const char *file, u
 /* Moves the block p of `old` bytes to one of `new` bytes with the same contents, through
  * realloc, which can grow a block in place or remap a large block's pages instead of
  * copying them. NULL if it cannot, with p as it was, and always in Debug builds, which
- * keep track of every block, and under Fil-C. */
+ * keep track of every block. */
 GM_API void *gm_heap_remap(void *p, size_t old, size_t new, size_t align) {
-#ifdef __FILC__
-    (void)p; (void)old; (void)new; (void)align;
-    return NULL;
-#else
     if (align == 0) align = 1;
     if (gm_debug != 0 || new > SIZE_MAX - align - sizeof(void *)) return NULL;
     uint8_t *raw;
@@ -246,7 +227,6 @@ GM_API void *gm_heap_remap(void *p, size_t old, size_t new, size_t align) {
     if ((size_t)(np - nraw) != off) memmove(np, nraw + off, old < new ? old : new);
     memcpy(np - sizeof(void *), &nraw, sizeof nraw);
     return np;
-#endif
 }
 
 #endif /* GM_FREESTANDING */
