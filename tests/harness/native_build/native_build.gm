@@ -22,6 +22,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "forwarded_templates_share_one_body", run: forwarded_templates_share));
     out.push(kit.Test(name: "builds_never_overwrite_files_they_did_not_generate", run: never_overwrite_own_files));
     out.push(kit.Test(name: "split_builds_compile_only_the_units_an_edit_changes", run: split_builds_reuse_units));
+    out.push(kit.Test(name: "split_builds_reach_thread_local_variables", run: split_builds_reach_thread_locals));
     when @target.os is not .Windows {
         out.push(kit.Test(name: "run_reports_a_closed_pipe_as_a_signal_status", run: closed_pipe));
         out.push(kit.Test(name: "run_relinks_when_a_foreign_library_changes", run: relinks_foreign_library));
@@ -550,6 +551,30 @@ guard_main :: fn(g: ^Guard) needs Sys {
             _ = Proc.kill(g.child)
         }
     })
+}
+
+/// A thread-local variable read through an inline function, so that the units of a split
+/// build need the variable, its accessor and the function in this order.
+THREAD_LOCAL :: `#thread_local #global count: u32 = 44
+
+#inline
+bump :: fn() -> u32 needs Sys { count += 1; count }
+
+main :: fn() needs Out + Sys { print("{}\n", bump()) }
+`
+
+split_builds_reach_thread_locals :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    if not t.cfg.c { return !t.skip(SKIP_NO_CC) }
+    dir := try t.scratch("native_build-thread-local");
+    src := kit.join(dir, "local.gm");
+    try t.write(src, THREAD_LOCAL);
+    for mode in ("debug", "checked", "safe", "fast") {
+        if mode is "safe" and not t.cfg.safe { continue }
+        c := t.gamma([_]string("run", str.format("--mode={}", mode), src));
+        c.set("GAMMA_C_UNITS", "4");
+        out := try t.run_ok(c);
+        try t.expect_text(mode, "45\n", out.out)
+    }
 }
 
 /// Waits until `flag` is set, for at most `seconds`; false if it was not.

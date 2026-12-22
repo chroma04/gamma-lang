@@ -514,7 +514,10 @@ RANK_TYPE: u8 : 0
 RANK_FRAME: u8 : 1
 RANK_PROTO: u8 : 2
 RANK_DATA: u8 : 3
-RANK_INLINE: u8 : 4
+/// The accessors of thread-local variables, which use the variables and which inline
+/// functions call.
+RANK_ACCESSOR: u8 : 4
+RANK_INLINE: u8 : 5
 
 /// `parts` split into units by the source files of the functions: unit 0 holds the entry
 /// code; then up to `DATA_GROUPS` units of data, one unit per source file, which also makes
@@ -572,7 +575,8 @@ pub split_by_file :: fn(parts: ^const Parts) -> ?Split needs Alloc {
     for line in str.lines(parts.data) {
         if line.len is 0 { continue }
         if line.starts_with("#") or line.starts_with("extern ") or line.starts_with("static inline ") {
-            decls.push(Decl(text: str.format("{}\n", line), name: declared_name(line), refs: gm_names(line), rank: RANK_DATA));
+            rank := if line.starts_with("static inline ") => RANK_ACCESSOR else RANK_DATA;
+            decls.push(Decl(text: str.format("{}\n", line), name: declared_name(line), refs: gm_names(line), rank: rank));
             continue
         }
         def := str.strip_prefix(line, "static ") or return null;
@@ -983,6 +987,31 @@ test "a split by file shares the small functions of an optimized build" {
         expect(str.contains(ub, "extern __attribute__((aligned(4))) int gm_f_s_w(int a);\n"));
         expect(str.contains(ub, "inline __attribute__((aligned(4))) int gm_f_l_v(int a) {\n"));
         expect(not str.contains(ub, "extern __attribute__((aligned(4))) int gm_f_l_v"))
+    }
+}
+
+test "a split by file declares a thread-local variable before its accessor" {
+    a := arena.new();
+    defer a.deinit();
+    with a.allocator() {
+        owned := list(Owned);
+        owned.push(Owned(owner: "a.gm", text: "static __attribute__((always_inline)) inline int gm_f_i_z(void) {\n    return *gm_gax();\n}\n"));
+        p := Parts(
+            protos: "static __attribute__((always_inline)) inline int gm_f_i_z(void);\n",
+            data: "static GM_TLS uint8_t gm_gx[4];\nstatic GM_TLS uint8_t gm_gix;\nstatic void gm_ginitx(void);\nstatic inline uint8_t *gm_gax(void) { if (!gm_gix) { gm_gix = 1; gm_ginitx(); } return gm_gx; }\n",
+            tail: "int main(void) { return gm_f_i_z(); }\n",
+            owned: owned.items,
+        );
+        s := split_by_file(&p) or {
+            expect(false);
+            return
+        };
+        u := s.units[0];
+        accessor := str.find(u, "static inline uint8_t *gm_gax(void) {")?;
+        for d in [_]string("extern GM_TLS uint8_t gm_gx[4];", "extern GM_TLS uint8_t gm_gix;", "extern void gm_ginitx(void);") {
+            expect(str.find(u, d)? < accessor)
+        }
+        expect(accessor < str.find(u, "return *gm_gax();")?)
     }
 }
 

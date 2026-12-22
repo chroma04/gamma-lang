@@ -81,6 +81,9 @@ Versions and what each kind of change means are described in
 - Six names of the runtime were missing from the names that foreign members and exports
   may not use (§23.5), so a program could declare one and clash with the runtime when
   linked.
+- Building a program with a `#thread_local` variable failed in the C compiler ("`gm_gi…`
+  undeclared") when the build was split into several C files, as larger Debug builds and
+  `gamma test` are: the variable's accessor came before the variable.
 
 ## 0.7.0 - 2026-12-19
 
