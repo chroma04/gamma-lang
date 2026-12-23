@@ -47,7 +47,8 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
 - **`---` is a literal for an unspecified value** (user's call), typed by context like `null`;
   uninitialized memory is only a permitted representation. `T(---)` works for numbers and type
   parameters; aggregates keep construction rules (`P(---)`, `[4]u8(---)` stay errors).
-  `[N]T(..---)` spreads an unspecified array (elements independent); `[N]T(..T(---))` is the fill.
+  No rule of its own in spreads (user's call): `[N]T(..---)` is a fill at `T`, as `..null` is;
+  `(u8, u8)(..---)` has no type to take and is an error.
 - **`=>` bodies everywhere a block body is:** `if`, `while`, `for`, `with`. In heads,
   `or name =>` is not a capture (the `=>` starts the body); parenthesize a capture there.
 - **No user-defined traits/interfaces (§16.9):** generics use closed `where` predicates
