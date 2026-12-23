@@ -176,12 +176,8 @@ TuplePart :: struct {
     at: source.Span,
 }
 
-/// A constructor field or argument value: `---` for plain data, else coerced.
+/// The value `e` of a field or element of type `ty`.
 field_value :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ^Expr needs Load {
-    if e.kind is .Uninit {
-        if not cx.is_plain_data(ty) { cx.error(e.span, uninit_message(cx.s, ty)) }
-        return tir.mk(ty, .Uninit, e.span)
-    }
     v := cx.expr(e, ty);
     cx.coerce(v, ty)
 }

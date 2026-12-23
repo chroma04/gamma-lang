@@ -14,7 +14,9 @@ errors it can prove are compile errors.
   compute with) make protocol fields and bit manipulation exact, with storage rules that keep
   them addressable. Packing is opt-in through `#bits` structs, whose layout is fully
   specified, unlike C bitfields (§5.2, §5.10.5).
-- **`---` only for plain data.** Reading uninitialized integers gives an unspecified value,
+- **`---` is a value, only for plain data.** It is a literal for an unspecified value, so it
+  needs no rules of its own about where it may stand; leaving memory uninitialized is only
+  how an implementation may represent it. Reading uninitialized integers gives an unspecified value,
   never undefined behavior. Types with invariants (`bool`, enums, pointers) must be
   initialized, so forgetting to cannot create an invalid value (§4.4, §5.19).
 - **Memory is bytes.** A systems language reinterprets memory constantly: allocators, I/O

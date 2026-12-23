@@ -183,7 +183,7 @@ main :: fn() needs Out {
 [7, 7, 7, 7, 7, 7, 7, 7] [0, 0, 0, 0]
 ```
 
-`---` is allowed only for integers, floats and arrays, tuples and structs of them. Reading it gives an unspecified value but is never undefined behavior, and Debug builds fill it with `0xAA` so the mistake is easy to see. `bool`, pointers, slices and enums cannot be left uninitialized, so you cannot manufacture an invalid value by forgetting an initializer. See [chapter 2](02-basics.md).
+`---` is an unspecified value, a literal like any other (`x = ---` and `u8(---)` work too), and a variable initialized with it is left as its memory is. It exists only for integers, floats and arrays, tuples and structs of them. Reading it gives an unspecified value but is never undefined behavior, and Debug builds fill it with `0xAA` so the mistake is easy to see. `bool`, pointers, slices and enums cannot be left uninitialized, so you cannot manufacture an invalid value by forgetting an initializer. See [chapter 2](02-basics.md).
 
 ## Integers and conversions
 

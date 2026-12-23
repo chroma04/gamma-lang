@@ -1,0 +1,72 @@
+// `---` is an unspecified value of any plain-data type its context expects (§4.4).
+P :: struct { a: u8, b: u32 }
+
+K :: u16(---)
+KS: [4]u8 : ---
+
+any :: fn(T: type) -> T where Plain(T) => T(---)
+result :: fn() -> u32 => ---
+early :: fn(c: bool) -> u32 {
+    if c { return --- }
+    1
+}
+pick :: fn(c: bool) -> i64 => if c => --- else 7
+select :: fn(k: u8) -> u8 => match k { 0 => ---, _ => 2 }
+
+/// 1 whatever `x` is, if `x` is one value.
+one :: fn(x: u32) -> u32 {
+    n: u32 = 0;
+    if x < 10 { n += 1 }
+    if x >= 10 { n += 1 }
+    n
+}
+
+main :: fn() needs Out + Alloc {
+    // Conversions state the type.
+    a := u32(---);
+    print("{} {}\n", one(a), one(u32((---))));
+    _ = usize(---);
+    _ = f64(---);
+    _ = ?u8(---);
+    wide := u128(---);
+    print("{}\n", wide is wide);
+    print("{}\n", u8(---) & 0);
+    print("{}\n", u16(u8(---)) < 256);
+
+    // Bindings, mutable or not.
+    v: u32 = ---;
+    w: u32 : ---;
+    x: P : ---;
+    (y, z): (u32, u8) = ---;
+    print("{} {} {} {} {}\n", one(v), one(w), one(x.b), one(y), z & 0);
+
+    // Assignments, also at a number type not settled yet and to a tuple of places.
+    v = 5;
+    v = ---;
+    n := 0;
+    n = ---;
+    p := P(a: ---, b: 1);
+    p.a = ---;
+    (v, p.b) = (---, 3);
+    q := &p.a;
+    q^ = ---;
+    print("{} {} {}\n", one(v), n is n, p.b);
+
+    // Constructions, results, branches and defaults.
+    fill := [4]u8(..---);
+    pair := [2]u8(---, 9);
+    lanes := #simd [4]f32(..---);
+    _ = lanes;
+    print("{} {}\n", fill.len, pair[1]);
+    print("{} {} {}\n", one(result()), one(early(true)), early(false));
+    print("{} {}\n", pick(false), select(1));
+    _ = pick(true);
+    _ = select(0);
+    absent: ?u32 = null;
+    print("{}\n", one(absent or ---));
+
+    // Generic code and compile-time constants.
+    print("{}\n", one(any(T: u32)));
+    _ = any(T: P);
+    print("{} {}\n", K is K, KS.len)
+}

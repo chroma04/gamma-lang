@@ -191,7 +191,7 @@ construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast
         }
     }
     // `[N]T(v)`: one element, unless `v` is a vector conversion.
-    if args.len is 1 and .Positional(e) = args[0].kind and e.kind is not .Uninit {
+    if args.len is 1 and .Positional(e) = args[0].kind {
         if n? = len {
             v := cx.expr(&e, elem);
             vt := cx.infer.resolve(cx.s, v.ty);

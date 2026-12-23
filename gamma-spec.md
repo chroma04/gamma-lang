@@ -505,7 +505,7 @@ A compiler may remove work whose result is unused or compute it at compile time,
 | `x: T : e` | immutable binding of type `T` |
 | `x := e` | mutable variable; type from `e` |
 | `x: T = e` | mutable variable of type `T` |
-| `x: T = ---` | mutable variable of type `T`, uninitialized (§4.4) |
+| `x: T = ---` | mutable variable of type `T`, its value unspecified: uninitialized storage (§4.4) |
 | `(a, b) := e` / `(a, b) :: e` | destructure (§4.5) |
 | `P = e else d` | bind a refutable pattern or leave (§4.5) |
 
@@ -531,15 +531,15 @@ An immutable local is evaluated at compile time if its initializer is a constant
 
 Parameters are immutable bindings (§11.2). A parameter that the function wishes to modify is copied into a local: `n := n` is not allowed (shadowing, §4.6); write `m := n`.
 
-### 4.4 Uninitialized storage: `---`
+### 4.4 Unspecified values: `---`
 
-`x: T = ---` declares `x` without initializing it. It is permitted only when `T` is a **plain-data type**: an integer or float type, or an array, tuple or struct (including `#packed` structs) all of whose element and field types are plain-data, or a `#bits` struct whose fields are all `bool`, integers or such `#bits` structs. Reading an uninitialized object (or any part of one) yields an unspecified value; it is never undefined behavior.
+The literal `---` is an **unspecified value** (§1.3) of the type expected of it: some value of that type, with nothing promised about which. It says that the program does not care what the value is, usually because it is overwritten before it matters.
 
-Types that are not plain-data — `bool`, enums, optionals, results, pointers of every kind, slices, function pointers, `cont` — have invariants an arbitrary bit pattern could violate, so `---` is a compile error for them.
+- **Its type.** `---` takes its type from its context, as `null` does, so it may appear wherever a value of a known type is expected: an initializer with an annotation (`x: T = ---`), the right side of an assignment, an argument, a field or element of a construction (`Buf(len: 0, data: ---)`, `[4]u8(..---)`), a function's result, or a branch of an `if` or `match` whose type is known. `T(---)` states the type where nothing else does: `u8(---)` is an unspecified `u8`. (A struct, tuple or array type is constructed from its parts as always, §7.11, so an unspecified one needs a context: `p: Point = ---`.) Where no type is known, as in `x := ---`, it is a compile error.
+- **Plain data only.** The type must be a **plain-data type** (§5.19): an integer or float type, or an array, tuple or struct (including `#packed` structs) all of whose element and field types are plain-data, or a `#bits` struct whose fields are all `bool`, integers or such `#bits` structs. The other types (`bool`, enums, optionals, results, pointers of every kind, slices, function pointers, `cont`) have invariants an arbitrary bit pattern could violate, so `---` is a compile error for them. Inside a generic function, `---` at type `T` requires the constraint `Plain(T)` (§16.3).
+- **Its representation.** An implementation may produce any value, and need not produce one at all: it may leave the storage that `---` initializes or is assigned to as it is. `buf: [4096]u8 = ---` therefore costs nothing, and is how a program declares uninitialized storage. Until a part of such storage is assigned, each read of it yields an unspecified value, and two reads may differ. Using an unspecified value is never undefined behavior by itself.
 
-*Note:* Debug builds fill `---` storage with a recognizable pattern (`0xAA` bytes).
-
-`---` is an expression, not only a form of declaration: it may appear wherever a value of a known plain-data type is expected, such as the value of a struct field in a constructor, an argument or the right side of an assignment, with the same restriction on that type: `Buf(len: 0, data: ---)`, `new(T: Page, ---)`. Inside a generic function, `---` at type `T` requires the constraint `Plain(T)` (§16.3).
+*Note:* Debug builds fill storage given `---` with a recognizable pattern (`0xAA` bytes).
 
 ### 4.5 Destructuring and pattern bindings
 
@@ -808,7 +808,7 @@ A `struct` literal bound to a name creates a new nominal type (§3.5). Fields ar
 
 #### 5.10.1 Construction
 
-`S(args)` constructs a struct. The arguments follow the call rules (§11.3), except that positional arguments are not allowed: named arguments fill fields by name, `..e` spreads a tuple or struct (§11.4), and fields not supplied take their defaults. A field without a default that is not supplied is a compile error. A field may be supplied as `---` if its type is plain-data (§4.4).
+`S(args)` constructs a struct. The arguments follow the call rules (§11.3), except that positional arguments are not allowed: named arguments fill fields by name, `..e` spreads a tuple or struct (§11.4), and fields not supplied take their defaults. A field without a default that is not supplied is a compile error. A field whose type is plain-data may be supplied as `---`, an unspecified value (§4.4).
 
 An **anonymous struct literal** `(name: e, …)` — a parenthesized list whose elements are all named — has the anonymous struct type of its fields, in the order written: `(q: n / d, r: n % d)` is a `struct { q, r: u32 }`. Where a struct type is expected (directly, or wrapped in optionals or results), it is a construction of that type: it must name every field, in any order, and each element is a coercion site for its field (§6.4), as in `midpoint(p, (x: p.y, y: p.x))`. A struct that has fields not visible at the literal cannot be built this way, as by `S(…)` (§3.3).
 
@@ -965,7 +965,7 @@ A function pointer is one code address in size, C-compatible when its signature 
 
 ### 5.19 Plain-data types
 
-A type is **plain-data** if every bit pattern of its size is a valid value: integer and float types; plain `#bits` structs (§5.10.5); arrays, tuples and structs whose elements and fields are all plain-data. (Padding bytes are ignored.) Plain-data types are the ones that may be initialized with `---` (§4.4), reinterpreted with `bits` (§6.6), and read from an untagged `union` without restriction.
+A type is **plain-data** if every bit pattern of its size is a valid value: integer and float types; plain `#bits` structs (§5.10.5); arrays, tuples and structs whose elements and fields are all plain-data. (Padding bytes are ignored.) Plain-data types are the ones that have an unspecified value `---` (§4.4), may be reinterpreted with `bits` (§6.6), and read from an untagged `union` without restriction.
 
 ---
 
@@ -1068,7 +1068,7 @@ Coercions do not chain, with one exception: any number of wrap-present / wrap-su
 
 The reverse of the last row, from `U` to a plain `#bits(U)` struct, is the construction `Mode(..u)` (§7.11), since a struct type is constructed, never converted to.
 
-`T` is any type: a name, an applied generic type (`Pair(i32)(a: 1, b: 2)`), a type with a prefix (§A.7 rule 12) or a parenthesized type, which is how a function type or a `struct`, `enum` or `union` literal is converted to or constructed: `(^fn() -> i32)(f)`, `(struct { a: i32 })(a: 1)` (§A.7 rule 8). `T` is the expected type of `x`, so `Dir(.N)` and `(^fn() -> i32)(f)` need no other context; among numeric types, though, only a literal takes its type from `T` (below).
+`T` is any type: a name, an applied generic type (`Pair(i32)(a: 1, b: 2)`), a type with a prefix (§A.7 rule 12) or a parenthesized type, which is how a function type or a `struct`, `enum` or `union` literal is converted to or constructed: `(^fn() -> i32)(f)`, `(struct { a: i32 })(a: 1)` (§A.7 rule 8). `T` is the expected type of `x`, so `Dir(.N)` and `(^fn() -> i32)(f)` need no other context; among numeric types, though, only a literal takes its type from `T` (below). `T(---)` is an unspecified value of a plain-data `T` (§4.4), also when `T` is a type parameter.
 
 For `usize` and `isize` the rule is applied against every supported target (pointer width ≥ 32): `usize(x)` is permitted for `x: uN` with N ≤ 32, and so on. Converting between `usize`/`isize` and wider fixed-width types uses the methods of §6.6.
 
@@ -3827,7 +3827,7 @@ Type operators: prefix `?`, `^`, `^const`, `[]`, `[]const`, `[N]`, `[^]`, `[^]co
 | `;` / `,` | then / and also | the sequence `a; b`; the items of a list |
 | `..` | span, splice | ranges `a..b`, slicing `a[i..]`, spread `f(..t)`, rest parameters `args: ..A` |
 | `@` / `#` | intrinsic / attribute | `@size_of(T)`, `#packed` |
-| `---` | don't care | uninitialized plain data |
+| `---` | don't care | an unspecified value of a plain-data type |
 
 ### B.3 Keywords
 

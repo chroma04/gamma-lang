@@ -72,6 +72,14 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- `---` was accepted only as the initializer of a variable, a field or an argument. It is now
+  what the specification says, a literal for an unspecified value, accepted wherever a value
+  of a known plain-data type is expected: `u8(---)`, `x = ---`, `[4]u8(..---)`, a function's
+  result, a branch of an `if` or `match`, and an immutable binding (`x: u8 : ---`). §4.4 is
+  rewritten around the value rather than around uninitialized storage.
+- Reading an integer or float variable declared with `---` compiled to a read of an
+  uninitialized C variable in optimized builds, which C leaves undefined. Such a variable is
+  now zero there.
 - A vector with every lane `-0.0` made from one value (`V(..x)`) had lanes of `0.0` in
   compiled programs. The interpreter was right.
 - The Zed extension failed to load its highlighting ("Invalid node type `enum_type`"):

@@ -183,11 +183,6 @@ generic_call_packed :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, recv_index: ?usiz
                 }
             }
         }
-        // `---` for a parameter whose type is known: `new(T, ---)`.
-        if e.kind is .Uninit and not unbound {
-            values[i] = cx.arg_value(e, expect);
-            continue
-        }
         lit := cx.iterator_arg(e, expect);
         if cx.iter_pre.len > 0 {
             iter_pre.push(IterPre(param: i, stmts: cx.iter_pre.items));

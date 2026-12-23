@@ -1,0 +1,27 @@
+//! stage: check
+// `---` needs a known type, which must be plain data (§4.4).
+P :: struct { a: u8, b: u32 }
+E :: enum { X }
+
+any :: fn(T: type) -> T => T(---) //~ ERROR requires a plain-data type
+
+main :: fn() {
+    a :: ---; //~ ERROR cannot infer the type of `---`
+    b := ---; //~ ERROR cannot infer the type of `---`
+    (c, d) :: ---; //~ ERROR cannot infer the type of `---`
+    _ = ---; //~ ERROR cannot infer the type of `---`
+    _ = bool(---); //~ ERROR requires a plain-data type, but `bool` is not
+    _ = E(---); //~ ERROR requires a plain-data type, but `E` is not
+    _ = (^u8)(---); //~ ERROR requires a plain-data type, but `^u8` is not
+    e: ?u8 = ---; //~ ERROR requires a plain-data type, but `?u8` is not
+    f := false;
+    f = ---; //~ ERROR requires a plain-data type, but `bool` is not
+    // Aggregates are constructed from their parts (§7.11).
+    _ = P(---); //~ ERROR constructed with named arguments only
+    _ = [4]u8(---); //~ ERROR needs exactly 4 elements
+    _ = a;
+    _ = b;
+    _ = (c, d);
+    _ = (e, f);
+    _ = any(T: u8)
+}

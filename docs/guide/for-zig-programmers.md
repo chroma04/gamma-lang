@@ -72,7 +72,7 @@ The shape is the same: an error union `E!T`, `return !e` for `return error.E`, e
 | Zig | Gamma | Notes |
 | --- | --- | --- |
 | `const x = 5;` / `var x: u32 = 5;` | `x :: 5` / `x: u32 = 5` | `::` is immutable; `:=` and `x: T = e` are mutable |
-| `undefined` | `---` | only for plain data; reading it gives an unspecified value, never undefined behavior |
+| `undefined` | `---` | an unspecified value of the expected type; only for plain data; reading it gives an unspecified value, never undefined behavior |
 | `@import("std")` | `str :: import "std/str"` | one module per file or directory |
 | `pub fn f() void` | `pub f :: fn()` | functions are constants bound with `::` |
 | `?T`, `orelse`, `.?` | `?T`, `or`, `x?` | `x?` traps on `null` in checked builds; `x and v => v.f` is `null` if `x` is |

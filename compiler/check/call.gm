@@ -59,7 +59,9 @@ call :: fn(cx: ^FnCx, callee: ^const ast.Expr, args: []const ast.Arg, expect: ?T
                 }
                 return cx.call_value(cx.expr(callee, null), args, span)
             }
-            if cx.s.type_param(id.name) is not null {
+            if t? = cx.s.type_param(id.name) {
+                // `T(---)` is an unspecified `T` (§4.4): nothing is converted.
+                if args.len is 1 and .Positional(x) = args[0].kind and is_unspecified(&x) { return cx.expr(&x, t) }
                 n := id.name;
                 cx.error(callee.span, str.format("`{}(x)` would be a conversion to a type parameter, which is not lossless for every type; use `x.trunc({})`, `x.sat({})` or `x.checked({})`", n, n, n, n));
                 return error_expr(cx.s, span)
@@ -443,10 +445,6 @@ arg_value :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ^Expr needs Load {
         cx.iter_pre = pre;
         return v
     }
-    if e.kind is .Uninit {
-        if not cx.is_plain_data(ty) { cx.error(e.span, uninit_message(cx.s, ty)) }
-        return tir.mk(ty, .Uninit, e.span)
-    }
     cx.temp_ref_arg = is_const_ref_arg(cx.s, e, ty);
     v := cx.expr(e, ty);
     cx.temp_ref_arg = false;
@@ -533,6 +531,8 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
         cx.obligations.push(.Conversion(v.ty, t, span));
         return tir.mk(t, .Builtin(.Convert, one_expr(v)), span)
     }
+    // `T(---)` is an unspecified `T` (§4.4), whatever `T` is: nothing is converted.
+    if is_unspecified(&x) { return cx.expr(&x, t) }
     // Arithmetic on literals is an untyped constant expression, evaluated exactly and then
     // given the target type, as `x: T = e` would (§6.2): `f64(1 << 60)`.
     if is_literal_tree(&x) and not (x.kind is .Int(_) or x.kind is .Float(_)) and (tys.is_integer(t) or tys.kind(t) is .Float(_)) {
@@ -642,6 +642,13 @@ is_literal_tree :: fn(e: ^const ast.Expr) -> bool => match e.kind {
     .Paren(inner) => is_literal_tree(inner),
     .Unary(_, operand) => is_literal_tree(operand),
     .Binary(_, lhs, rhs) => is_literal_tree(lhs) and is_literal_tree(rhs),
+    _ => false,
+}
+
+/// True if `e` is `---`, perhaps in parentheses.
+is_unspecified :: fn(e: ^const ast.Expr) -> bool => match e.kind {
+    .Uninit => true,
+    .Paren(inner) => is_unspecified(inner),
     _ => false,
 }
 

@@ -87,7 +87,8 @@ Results     E!T: return !.Err | try x (propagates & lifts into wider enum) | x o
   slices borrow from their input.
 - Dead-value check (§15.6–§15.7): reading/dereferencing a pointer/slice after `free`, scope exit,
   or `#invalidates(x)` (e.g. `list.push`) is a compile error; `#tied(x)` marks returned borrows.
-- Uninitialized storage `buf: [64]u8 = ---` is valid only for plain data (`where Plain(T)`).
+- `---` is an unspecified value of the expected type, plain data only (`where Plain(T)`):
+  `buf: [64]u8 = ---` (uninitialized storage), `x = ---`, `Buf(len: 0, data: ---)`, `u8(---)`.
 
 ## Generics & Compile-Time
 

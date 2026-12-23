@@ -33,10 +33,7 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
         }
         .Bool(b) => tir.mk(tys.bool_ty(), .Bool(b), span),
         .Null => cx.null_value(expect, span),
-        .Uninit => {
-            cx.error(span, "`---` may only initialize a variable, field or argument");
-            error_expr(cx.s, span)
-        }
+        .Uninit => cx.unspecified_value(expect, span),
         .Underscore => {
             cx.error(span, "`_` cannot be used as a value");
             error_expr(cx.s, span)
@@ -199,6 +196,22 @@ null_value :: fn(cx: ^FnCx, expect: ?Ty, span: source.Span) -> ^Expr needs Load 
     }
     cx.error(span, "cannot infer the type of `null` here; annotate the optional type");
     error_expr(cx.s, span)
+}
+
+/// `---`, an unspecified value of the type it is expected to have, which must be plain data
+/// (§4.4).
+unspecified_value :: fn(cx: ^FnCx, expect: ?Ty, span: source.Span) -> ^Expr needs Load {
+    x := expect or {
+        cx.error(span, "cannot infer the type of `---` here; write `T(---)` for a number, or annotate the type (§4.4)");
+        return error_expr(cx.s, span)
+    };
+    t := cx.infer.resolve(cx.s, x);
+    // The type of a number not settled yet (`x := 0; x = ---`) is a number's in the end.
+    if cx.infer.var_kind(&cx.s.tys, t) is null and not cx.is_plain_data(t) {
+        cx.error(span, uninit_message(cx.s, t));
+        return error_expr(cx.s, span)
+    }
+    tir.mk(t, .Uninit, span)
 }
 
 /// `p^`.
