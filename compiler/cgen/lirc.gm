@@ -356,6 +356,7 @@ lc_val :: fn(c: ^LirC, v: lir.Value) -> string needs sema.Load {
         .Word(t, bits) => word_lit(fg, t, bits),
         .Zero(t) => fg.zero(t),
         .Uninit(t) => {
+            if fg.unspecified_as_zero(t) { return fg.zero(t) }
             n := fg.tmp_uninit(t);
             if fg.g.opts.debug { fg.linef("memset(&{}, 0xAA, sizeof {});", n, n) }
             n
@@ -684,7 +685,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             }
         }
         // `x: T = ---` fills the place where it is (Debug: with 0xAA, §4.4), without a copy.
-        .Store(p, .Uninit(t)) => {
+        .Store(p, .Uninit(t)) where not fg.unspecified_as_zero(t) => {
             if fg.g.opts.safe {
                 sp := try c.lc_safe_place(&p, span);
                 fg.safe_uninit_store(sp, t, span);

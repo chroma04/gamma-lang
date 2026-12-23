@@ -198,7 +198,7 @@ pub ExprKind :: enum {
     Str(syntax.StrLit),
     Bool(bool),
     Null,
-    /// `---`, valid as an initializer, constructor field or argument (§4.4).
+    /// `---`, an unspecified value of the plain-data type expected of it (§4.4).
     Uninit,
     Ident(Ident),
     /// `_`: meaningful in assignment targets, `[_]T` and patterns on the right of `is`.

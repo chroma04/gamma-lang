@@ -7017,7 +7017,7 @@ inline __attribute__((aligned(4))) gm_b16_8 gm_f_span_text_sv6qv18(void * a0, gm
     uint32_t t11 = GM_LD(uint32_t, (((uint8_t *)&gm_l1) + 8));
     uint64_t t12 = (uintptr_t)t10;
     uint64_t t13 = (uintptr_t)t11;
-    if (t12 > t13 || t13 > (uintptr_t)t9) gm_trap_slice(t12, t13, t9, gm_srcrorgjlg51brd, 738, 60);
+    if (t12 > t13 || t13 > (uintptr_t)t9) gm_trap_slice(t12, t13, t9, gm_srcrorgjlg51brd, 733, 60);
     uint64_t t14 = ((uintptr_t)t11) - (uintptr_t)t10;
     gm_b16_8 t15;
     GM_ST(void *, (uint8_t *)&t15, (void *)(((uint8_t *)t8 + (uintptr_t)t10 * 1)));

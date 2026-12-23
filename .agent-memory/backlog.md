@@ -65,7 +65,10 @@ doing is shipped. Left, each with the reason it waits:
   a `when` on compile-time value parameters evaluated per instance.
 
 ## Open bugs
-(none known)
+- `---` aggregates (arrays, structs) in optimized C builds are plain uninitialized C locals, so
+  reading an unassigned part is a C-level indeterminate read (scalars are written as zero,
+  `unspecified_as_zero` in `cgen/func.gm`). No miscompile seen with gcc/clang; an empty `asm`
+  with an `"=m"` output would freeze the bytes, but may block SROA: measure first.
 
 ## Allowed backend differences
 - `print("{}", bytes)` on `[]u8` writes raw bytes (§21.6.1).

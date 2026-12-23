@@ -559,6 +559,13 @@ tmp :: fn(fg: ^FnGen, t: Ty, init: string) -> string needs Alloc {
     n
 }
 
+/// Whether `---` of type `t` is written as zero. An optimized build leaves an array or a
+/// struct as its memory is, but C gives reading an uninitialized scalar no meaning (Clang
+/// may give each read another value), and a constant one costs nothing. A Debug build fills
+/// both with a pattern.
+unspecified_as_zero :: fn(fg: ^FnGen, t: Ty) -> bool needs Alloc =>
+    not fg.g.opts.debug and fg.g.ty.repr(t) in (.Int(_, _, _), .Float(_))
+
 /// Declares an uninitialized temporary of type `t`.
 tmp_uninit :: fn(fg: ^FnGen, t: Ty) -> string needs Alloc {
     fg.temp_bytes += fg.g.ty.size(t);

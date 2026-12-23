@@ -201,7 +201,7 @@ parse :: fn(text: string) -> usize {
 
 The reason is the same as for most of Gamma's rules: it removes a class of "which `x` did I mean?" mistakes, and it makes every use of a name refer to one thing within a function. The cost is that you invent a second name (`trimmed`, `n2`, or, for a mutable copy of a parameter, `m := n`). Sibling scopes are fine, so two loops can each use `x`. A local may hide a name from *outside* the function (a top-level function or an import), but never the name of a type, so `u8`, `string` or `Point` cannot be variable names.
 
-A mutable variable can be left uninitialized with `x: T = ---`, but only for plain-data types (integers, floats and arrays and structs of them). Reading it gives an unspecified value, never undefined behavior, which is a different bargain from Rust's `MaybeUninit`: a half-initialized integer is still a valid integer, so there is no invalid value to be careful about. Types with invariants (`bool`, enums, pointers, optionals) cannot be left uninitialized.
+A mutable variable can be left uninitialized with `x: T = ---`, where `---` is a literal for an unspecified value, but only for plain-data types (integers, floats and arrays and structs of them). Reading it gives an unspecified value, never undefined behavior, which is a different bargain from Rust's `MaybeUninit`: a half-initialized integer is still a valid integer, so there is no invalid value to be careful about. Types with invariants (`bool`, enums, pointers, optionals) cannot be left uninitialized.
 
 Assignment has type `()` and does not chain, so `a = b = c` and `if (x = f())` do not exist. Multiple assignment, `(a, b) = (b, a + b)`, replaces `mem::swap` for locals and evaluates all right-hand values before storing.
 

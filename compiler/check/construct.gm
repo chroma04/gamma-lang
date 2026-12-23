@@ -176,14 +176,18 @@ TuplePart :: struct {
     at: source.Span,
 }
 
-/// A constructor field or argument value: `---` for plain data, else coerced.
+/// The value `e` of a field or element of type `ty`.
 field_value :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ^Expr needs Load {
-    if e.kind is .Uninit {
-        if not cx.is_plain_data(ty) { cx.error(e.span, uninit_message(cx.s, ty)) }
-        return tir.mk(ty, .Uninit, e.span)
-    }
     v := cx.expr(e, ty);
     cx.coerce(v, ty)
+}
+
+/// `A(..---)` for an array type `ty`: `---` is the array that is spread, so each element is
+/// an unspecified value of its own (§7.11). Null for any other arguments.
+unspecified_spread :: fn(cx: ^FnCx, args: []const ast.Arg, ty: Ty) -> ?^Expr needs Load {
+    if args.len is not 1 { return null }
+    .Spread(x) = args[0].kind else return null;
+    if is_unspecified(&x) => cx.expr(&x, ty) else null
 }
 
 /// The fill value of a construction of an array of `elem` whose only argument is a spread

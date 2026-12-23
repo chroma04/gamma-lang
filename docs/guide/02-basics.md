@@ -14,7 +14,7 @@ Every name is introduced by one of a small family of forms (§4.1 of the [specif
 | `x := e` | mutable variable; the type comes from `e` |
 | `x: T : e` | immutable binding of type `T` |
 | `x: T = e` | mutable variable of type `T` |
-| `x: T = ---` | mutable variable of type `T`, deliberately uninitialized |
+| `x: T = ---` | mutable variable of type `T`, its value deliberately unspecified |
 | `(a, b) := e` | destructure a tuple |
 
 The pattern is regular: `::` binds immutably and `:=` mutably, with the type from the value. To choose the type, write it between two parts: `x: T = e` is a mutable variable of type `T`, and `x: T : e` is an immutable binding of type `T`. Both convert `e` to `T` as an assignment would.
@@ -82,15 +82,27 @@ ok :: fn(xs: []const i32, ys: []const i32) -> i32 {
 
 A local *may* reuse a name from outside the function: a top-level name, an imported module's name or a predeclared name. It hides that name for its scope. The names of types are the exception: a local, parameter or pattern binding cannot be called `u8`, `string` or `Point` when those name types (nor like a type parameter of the function), and that includes every sized integer type, so `i1`, `u2` and `i24` are not available as variable names either. Otherwise `x: u2` could change meaning halfway through a function.
 
-### Uninitialized storage
+### Unspecified values: `---`
 
-`x: T = ---` declares a variable without initializing it:
+The literal `---` means "some value, I don't care which". Like `null`, it takes its type from where it stands, and `T(---)` states the type where nothing else does:
 
-```gamma fragment
-buf: [256]u8 = ---
+```gamma
+Header :: struct { kind: u8, reserved: u32 }
+
+demo :: fn() {
+    buf: [256]u8 = ---;                       // to be filled in later
+    h := Header(kind: 1, reserved: ---);
+    h.reserved = ---;                         // no longer matters
+    scratch := u8(---);
+    _ = buf;
+    _ = h;
+    _ = scratch
+}
 ```
 
-This is allowed only for **plain-data** types: integers, floats, and arrays, tuples and structs made only of those. Reading uninitialized plain data gives an unspecified value, but it is never undefined behavior. Types with invariants, such as `bool`, optionals, enums, pointers and slices, cannot be left uninitialized, so you cannot produce an invalid value by forgetting to initialize. Debug builds fill `---` storage with `0xAA` bytes so mistakes stand out.
+The compiler may pick any value, and the cheapest choice for a variable is to leave its memory as it is, so `buf: [256]u8 = ---` is how you declare uninitialized storage.
+
+`---` exists only for **plain-data** types: integers, floats, and arrays, tuples and structs made only of those. Reading one gives an unspecified value (until you assign it, perhaps a different one each time), but it is never undefined behavior. Types with invariants, such as `bool`, optionals, enums, pointers and slices, have no `---`, so you cannot produce an invalid value by forgetting to initialize. Debug builds fill `---` storage with `0xAA` bytes so mistakes stand out.
 
 So a pointer or a slice that depends on a condition is chosen with an expression and bound once, rather than assigned later: `msg := if args.len is 0 => default_msg() else check(args[0])`, where a branch that cannot produce a value leaves through `return`.
 
@@ -376,7 +388,7 @@ Other rules about statements:
 
 ## Summary
 
-- `::` immutable, `:=` and `: T =` mutable, `---` uninitialized plain data; no shadowing inside a function.
+- `::` immutable, `:=` and `: T =` mutable, `---` an unspecified value of plain data; no shadowing inside a function.
 - Literals are typed by inference, never by silent conversion; untyped constants are re-typed at each use.
 - No implicit numeric conversion in expressions; overflow is an explicit choice of `+`, `+%`, `+|` or `+?`.
 - `is` is equality; precedence mistakes from C are compile errors.

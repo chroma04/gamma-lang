@@ -1954,17 +1954,9 @@ struct gm_fr_extend_vogsd72 {
     gm_frame h;
     gm_b0_1 ret;
 };
-struct gm_fr_fn_8keu3ua {
-    gm_frame h;
-    uint8_t ret;
-};
 struct gm_fr_fn_afj83go {
     gm_frame h;
     gm_b0_1 ret;
-};
-struct gm_fr_fn_b3frff0 {
-    gm_frame h;
-    uint8_t ret;
 };
 struct gm_fr_fn_bjca699 {
     gm_frame h;
@@ -1978,6 +1970,10 @@ struct gm_fr_fn_dob8p5q {
     gm_frame h;
     gm_b0_1 ret;
 };
+struct gm_fr_fn_dqbloqp {
+    gm_frame h;
+    uint8_t ret;
+};
 struct gm_fr_fn_fknf9ad {
     gm_frame h;
     gm_b0_1 ret;
@@ -1985,6 +1981,10 @@ struct gm_fr_fn_fknf9ad {
 struct gm_fr_fn_lbhdedv {
     gm_frame h;
     gm_b0_1 ret;
+};
+struct gm_fr_fn_nabuj2i {
+    gm_frame h;
+    uint8_t ret;
 };
 struct gm_fr_format_07f8le4 {
     gm_frame h;
@@ -2497,6 +2497,10 @@ struct gm_fr_unit_ty_vgceilu {
     gm_frame h;
     gm_t88rcucg1b7uk ret;
 };
+struct gm_fr_unspecified_as_zero_6lpv0jt {
+    gm_frame h;
+    uint8_t ret;
+};
 struct gm_fr_unsupported_531q51r {
     gm_frame h;
     gm_t08olq97rscn3 ret;
@@ -2672,14 +2676,14 @@ __attribute__((aligned(4))) __attribute__((always_inline)) inline gm_b0_1 gm_f_e
 __attribute__((aligned(4))) __attribute__((always_inline)) inline gm_b0_1 gm_f_extend_vogsd72_sso7d0d(void *env, gm_node *cx, gm_node *inst, void * a0, gm_b16_8 a1);
 __attribute__((aligned(4))) gm_tf5srh4mp4b3i gm_f_find_efqiqfc(void * a0, void * a1);
 __attribute__((aligned(4))) gm_tf5srh4mp4b3i gm_f_find_nab29co(gm_b16_8 a0, gm_b16_8 a1);
-inline __attribute__((aligned(4))) uint8_t gm_f_fn_8keu3ua(void * a0);
 inline __attribute__((aligned(4))) gm_b0_1 gm_f_fn_afj83go(void *env, gm_node *cx, gm_node *inst, void * a0);
-inline __attribute__((aligned(4))) uint8_t gm_f_fn_b3frff0(void * a0);
 inline __attribute__((aligned(4))) gm_b0_1 gm_f_fn_bjca699(void *env, gm_node *cx, gm_node *inst, void * a0);
 inline __attribute__((aligned(4))) uint64_t gm_f_fn_count_6p6ta6u(void * a0);
 inline __attribute__((aligned(4))) gm_b0_1 gm_f_fn_dob8p5q(void *env, gm_node *cx, gm_node *inst, void * a0);
+inline __attribute__((aligned(4))) uint8_t gm_f_fn_dqbloqp(void * a0);
 inline __attribute__((aligned(4))) gm_b0_1 gm_f_fn_fknf9ad(void *env, gm_node *cx, gm_node *inst, void * a0);
 inline __attribute__((aligned(4))) gm_b0_1 gm_f_fn_lbhdedv(void *env, gm_node *cx, gm_node *inst, void * a0);
+inline __attribute__((aligned(4))) uint8_t gm_f_fn_nabuj2i(void * a0);
 __attribute__((aligned(4))) gm_b16_8 gm_f_fn_name_6n34573(void *env, gm_node *cx, gm_node *inst, void * a0, uint32_t a1);
 __attribute__((aligned(4))) gm_b16_8 gm_f_fn_name_6n34573_sso7d0d(void *env, gm_node *cx, gm_node *inst, void * a0, uint32_t a1);
 __attribute__((aligned(4))) gm_b16_8 gm_f_fn_tag_okd90ep(void *env, gm_node *cx, gm_node *inst, void * a0, uint32_t a1, gm_t9805qtonbsag a2);
@@ -3013,6 +3017,8 @@ inline __attribute__((aligned(4))) gm_b16_8 gm_f_unit_8ekedsl(void *env, gm_node
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_unit_8ekedsl_sso7d0d(void *env, gm_node *cx, gm_node *inst, void * a0);
 inline __attribute__((aligned(4))) gm_t88rcucg1b7uk gm_f_unit_ty_vgceilu(void *env, gm_node *cx, gm_node *inst, void * a0);
 inline __attribute__((aligned(4))) gm_t88rcucg1b7uk gm_f_unit_ty_vgceilu_sso7d0d(void *env, gm_node *cx, gm_node *inst, void * a0);
+__attribute__((aligned(4))) uint8_t gm_f_unspecified_as_zero_6lpv0jt(void *env, gm_node *cx, gm_node *inst, void * a0, gm_t88rcucg1b7uk a1);
+__attribute__((aligned(4))) uint8_t gm_f_unspecified_as_zero_6lpv0jt_sso7d0d(void *env, gm_node *cx, gm_node *inst, void * a0, gm_t88rcucg1b7uk a1);
 inline __attribute__((aligned(4))) void gm_f_unsupported_531q51r(void *gm_out, void *env, gm_node *cx, gm_node *inst, gm_tl874t2atnlh3 a0, gm_b16_8 a1);
 inline __attribute__((aligned(4))) void gm_f_unsupported_531q51r_sso7d0d(void *gm_out, void *env, gm_node *cx, gm_node *inst, gm_tl874t2atnlh3 a0, gm_b16_8 a1);
 inline __attribute__((aligned(4))) gm_b0_1 gm_f_unwind_call_4k8ulav(void *env, gm_node *cx, gm_node *inst, void * a0, gm_b16_8 a1);
@@ -4641,24 +4647,6 @@ gm_fret:
 gm_fprop:
     return F.ret;
 }
-inline __attribute__((aligned(4))) uint8_t gm_f_fn_8keu3ua(void * a0) {
-    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
-    struct gm_fr_fn_8keu3ua F;
-    void * gm_l0; /* c */
-    GM_STACK_CHECK(&F, 19u);
-    F.h.up = (gm_frame *)env;
-    F.h.clause_lit = 0 && env != NULL;
-    (void)inst;
-    gm_l0 = a0;
-    void * t2 = gm_l0;
-    uint8_t t3 = gm_f_has_cancel_p99ptkb(t2);
-    F.ret = t3;
-    goto gm_fret;
-gm_fret:
-    return F.ret;
-gm_fprop:
-    return F.ret;
-}
 inline __attribute__((aligned(4))) gm_b0_1 gm_f_fn_afj83go(void *env, gm_node *cx, gm_node *inst, void * a0) {
     struct gm_fr_fn_afj83go F;
     void * gm_l0; /* c */
@@ -4681,24 +4669,6 @@ inline __attribute__((aligned(4))) gm_b0_1 gm_f_fn_afj83go(void *env, gm_node *c
 gm_lad:;
     if (gm_unw.kind == GM_RETURN && gm_unw.frame == &F.h) { gm_unw.kind = GM_NONE; goto gm_fret; }
     goto gm_fprop;
-gm_fret:
-    return F.ret;
-gm_fprop:
-    return F.ret;
-}
-inline __attribute__((aligned(4))) uint8_t gm_f_fn_b3frff0(void * a0) {
-    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
-    struct gm_fr_fn_b3frff0 F;
-    void * gm_l0; /* c */
-    GM_STACK_CHECK(&F, 19u);
-    F.h.up = (gm_frame *)env;
-    F.h.clause_lit = 0 && env != NULL;
-    (void)inst;
-    gm_l0 = a0;
-    void * t2 = gm_l0;
-    uint8_t t3 = gm_f_has_fiber_with_53c3jik(t2);
-    F.ret = t3;
-    goto gm_fret;
 gm_fret:
     return F.ret;
 gm_fprop:
@@ -4786,6 +4756,24 @@ gm_fret:
 gm_fprop:
     return F.ret;
 }
+inline __attribute__((aligned(4))) uint8_t gm_f_fn_dqbloqp(void * a0) {
+    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
+    struct gm_fr_fn_dqbloqp F;
+    void * gm_l0; /* c */
+    GM_STACK_CHECK(&F, 19u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    void * t2 = gm_l0;
+    uint8_t t3 = gm_f_has_fiber_with_53c3jik(t2);
+    F.ret = t3;
+    goto gm_fret;
+gm_fret:
+    return F.ret;
+gm_fprop:
+    return F.ret;
+}
 inline __attribute__((aligned(4))) gm_b0_1 gm_f_fn_fknf9ad(void *env, gm_node *cx, gm_node *inst, void * a0) {
     struct gm_fr_fn_fknf9ad F;
     void * gm_l0; /* x */
@@ -4842,6 +4830,24 @@ inline __attribute__((aligned(4))) gm_b0_1 gm_f_fn_lbhdedv(void *env, gm_node *c
 gm_lad:;
     if (gm_unw.kind == GM_RETURN && gm_unw.frame == &F.h) { gm_unw.kind = GM_NONE; goto gm_fret; }
     goto gm_fprop;
+gm_fret:
+    return F.ret;
+gm_fprop:
+    return F.ret;
+}
+inline __attribute__((aligned(4))) uint8_t gm_f_fn_nabuj2i(void * a0) {
+    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
+    struct gm_fr_fn_nabuj2i F;
+    void * gm_l0; /* c */
+    GM_STACK_CHECK(&F, 19u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    void * t2 = gm_l0;
+    uint8_t t3 = gm_f_has_cancel_p99ptkb(t2);
+    F.ret = t3;
+    goto gm_fret;
 gm_fret:
     return F.ret;
 gm_fprop:
@@ -6690,7 +6696,7 @@ gm_lb2:;
     }
 gm_lb1:;
     void * t7 = gm_l0;
-    gm_closure t8 = ((gm_closure){GM_PTR_TAG(gm_f_fn_8keu3ua), NULL, cx});
+    gm_closure t8 = ((gm_closure){GM_PTR_TAG(gm_f_fn_nabuj2i), NULL, cx});
     uint8_t t9 = gm_f_any_child_ffc8h1k(t7, t8);
     if (gm_unw.kind) {
         goto gm_lad;
@@ -6839,7 +6845,7 @@ inline __attribute__((aligned(4))) uint8_t gm_f_is_borrowed_qi4apdt(void * a0, u
             void * t10 = GM_LD(void *, (((uint8_t *)t9) + 272));
             uint64_t t11 = GM_LD(uint64_t, ((((uint8_t *)t9) + 272) + 8));
             uint64_t t12 = gm_l2;
-            if ((uintptr_t)t12 >= (uintptr_t)(t11)) gm_trap_index((uintptr_t)t12, t11, gm_srcmok80ho8hh01, 607, 40);
+            if ((uintptr_t)t12 >= (uintptr_t)(t11)) gm_trap_index((uintptr_t)t12, t11, gm_srcmok80ho8hh01, 614, 40);
             uint8_t t13 = GM_LD(uint8_t, (((uint8_t *)t10) + (uintptr_t)t12 * 1));
             F.ret = t13;
             goto gm_fret;
@@ -13218,7 +13224,7 @@ gm_lb8:;
                         goto gm_lb6;
                     }
 gm_lb7:;
-                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 908, 5);
+                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 915, 5);
                 }
 gm_lb6:;
             }
@@ -13351,7 +13357,7 @@ gm_lb8:;
                         goto gm_lb6;
                     }
 gm_lb7:;
-                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 908, 5);
+                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 915, 5);
                 }
 gm_lb6:;
             }
@@ -13459,7 +13465,7 @@ gm_lb8:;
                                 goto gm_lb6;
                             }
 gm_lb7:;
-                            gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 939, 9);
+                            gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 946, 9);
                         }
 gm_lb6:;
                     }
@@ -13579,7 +13585,7 @@ gm_lb8:;
                                 goto gm_lb6;
                             }
 gm_lb7:;
-                            gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 939, 9);
+                            gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 946, 9);
                         }
 gm_lb6:;
                     }
@@ -13787,7 +13793,7 @@ gm_lb1:;
     void * t19 = gm_l0;
     uint64_t t20 = GM_LD(uint64_t, (((uint8_t *)t19) + 168));
     uint64_t r21; bool o22 = __builtin_add_overflow(t20, ((uint64_t)1ULL), &r21);
-    if (o22) gm_trap("integer overflow in `+`", gm_srcmok80ho8hh01, 768, 5);
+    if (o22) gm_trap("integer overflow in `+`", gm_srcmok80ho8hh01, 775, 5);
     uint64_t t23 = r21;
     GM_ST(uint64_t, (((uint8_t *)t18) + 168), t23);
     uint8_t t24 = gm_l3;
@@ -13838,7 +13844,7 @@ gm_lb3:;
     uint64_t t40 = GM_LD(uint64_t, (((uint8_t *)t39) + 168));
     uint64_t x43 = t40;
     uint64_t r41 = (uint64_t)(x43 - ((uint64_t)1ULL)); bool o42 = r41 > x43;
-    if (o42) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 774, 5);
+    if (o42) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 781, 5);
     uint64_t t44 = r41;
     GM_ST(uint64_t, (((uint8_t *)t38) + 168), t44);
     void * t45 = gm_l0;
@@ -13916,7 +13922,7 @@ gm_lb1:;
     void * t19 = gm_l0;
     uint64_t t20 = GM_LD(uint64_t, (((uint8_t *)t19) + 168));
     uint64_t r21; bool o22 = __builtin_add_overflow(t20, ((uint64_t)1ULL), &r21);
-    if (o22) gm_trap("integer overflow in `+`", gm_srcmok80ho8hh01, 768, 5);
+    if (o22) gm_trap("integer overflow in `+`", gm_srcmok80ho8hh01, 775, 5);
     uint64_t t23 = r21;
     GM_ST(uint64_t, (((uint8_t *)t18) + 168), t23);
     uint8_t t24 = gm_l3;
@@ -13967,7 +13973,7 @@ gm_lb3:;
     uint64_t t40 = GM_LD(uint64_t, (((uint8_t *)t39) + 168));
     uint64_t x43 = t40;
     uint64_t r41 = (uint64_t)(x43 - ((uint64_t)1ULL)); bool o42 = r41 > x43;
-    if (o42) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 774, 5);
+    if (o42) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 781, 5);
     uint64_t t44 = r41;
     GM_ST(uint64_t, (((uint8_t *)t38) + 168), t44);
     void * t45 = gm_l0;
@@ -14079,9 +14085,9 @@ __attribute__((aligned(4))) gm_b0_1 gm_f_end_scope_45ar5qv(void *env, gm_node *c
                             uint64_t t36 = gm_l4;
                             uint64_t x39 = t36;
                             uint64_t r37 = (uint64_t)(x39 - ((uint64_t)1ULL)); bool o38 = r37 > x39;
-                            if (o38) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 727, 31);
+                            if (o38) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 734, 31);
                             uint64_t t40 = r37;
-                            if ((uintptr_t)t40 >= (uintptr_t)(t35)) gm_trap_index((uintptr_t)t40, t35, gm_srcmok80ho8hh01, 727, 22);
+                            if ((uintptr_t)t40 >= (uintptr_t)(t35)) gm_trap_index((uintptr_t)t40, t35, gm_srcmok80ho8hh01, 734, 22);
                             memmove(((uint8_t *)&gm_l5), (((uint8_t *)t34) + (uintptr_t)t40 * 24), 24);
                         }
                         {
@@ -14108,7 +14114,7 @@ __attribute__((aligned(4))) gm_b0_1 gm_f_end_scope_45ar5qv(void *env, gm_node *c
                         uint64_t t45 = gm_l4;
                         uint64_t x48 = t45;
                         uint64_t r46 = (uint64_t)(x48 - ((uint64_t)1ULL)); bool o47 = r46 > x48;
-                        if (o47) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 731, 17);
+                        if (o47) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 738, 17);
                         uint64_t t49 = r46;
                         gm_l4 = t49;
                     }
@@ -14212,7 +14218,7 @@ gm_lb6:;
             goto gm_lb1;
         }
 gm_lb7:;
-        gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 722, 5);
+        gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 729, 5);
     }
 gm_lb1:;
     void * t86 = gm_l0;
@@ -14325,9 +14331,9 @@ __attribute__((aligned(4))) gm_b0_1 gm_f_end_scope_45ar5qv_sso7d0d(void *env, gm
                             uint64_t t36 = gm_l4;
                             uint64_t x39 = t36;
                             uint64_t r37 = (uint64_t)(x39 - ((uint64_t)1ULL)); bool o38 = r37 > x39;
-                            if (o38) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 727, 31);
+                            if (o38) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 734, 31);
                             uint64_t t40 = r37;
-                            if ((uintptr_t)t40 >= (uintptr_t)(t35)) gm_trap_index((uintptr_t)t40, t35, gm_srcmok80ho8hh01, 727, 22);
+                            if ((uintptr_t)t40 >= (uintptr_t)(t35)) gm_trap_index((uintptr_t)t40, t35, gm_srcmok80ho8hh01, 734, 22);
                             memmove(((uint8_t *)&gm_l5), (((uint8_t *)t34) + (uintptr_t)t40 * 24), 24);
                         }
                         {
@@ -14354,7 +14360,7 @@ __attribute__((aligned(4))) gm_b0_1 gm_f_end_scope_45ar5qv_sso7d0d(void *env, gm
                         uint64_t t45 = gm_l4;
                         uint64_t x48 = t45;
                         uint64_t r46 = (uint64_t)(x48 - ((uint64_t)1ULL)); bool o47 = r46 > x48;
-                        if (o47) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 731, 17);
+                        if (o47) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 738, 17);
                         uint64_t t49 = r46;
                         gm_l4 = t49;
                     }
@@ -14458,7 +14464,7 @@ gm_lb6:;
             goto gm_lb1;
         }
 gm_lb7:;
-        gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 722, 5);
+        gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 729, 5);
     }
 gm_lb1:;
     void * t86 = gm_l0;
@@ -14562,7 +14568,7 @@ gm_lb5:;
             goto gm_lb1;
         }
 gm_lb6:;
-        gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 784, 45);
+        gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 791, 45);
     }
 gm_lb1:;
     gm_b16_8 t23 = gm_l1;
@@ -14973,12 +14979,12 @@ gm_fret:
 gm_fprop:
     return F.ret;
 }
-extern __attribute__((aligned(4))) uint8_t gm_f_fn_8keu3ua(void * a0);
 extern __attribute__((aligned(4))) gm_b0_1 gm_f_fn_afj83go(void *env, gm_node *cx, gm_node *inst, void * a0);
-extern __attribute__((aligned(4))) uint8_t gm_f_fn_b3frff0(void * a0);
 extern __attribute__((aligned(4))) gm_b0_1 gm_f_fn_bjca699(void *env, gm_node *cx, gm_node *inst, void * a0);
+extern __attribute__((aligned(4))) uint8_t gm_f_fn_dqbloqp(void * a0);
 extern __attribute__((aligned(4))) gm_b0_1 gm_f_fn_fknf9ad(void *env, gm_node *cx, gm_node *inst, void * a0);
 extern __attribute__((aligned(4))) gm_b0_1 gm_f_fn_lbhdedv(void *env, gm_node *cx, gm_node *inst, void * a0);
+extern __attribute__((aligned(4))) uint8_t gm_f_fn_nabuj2i(void * a0);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_frame_field_nj8m22n(void *env, gm_node *cx, gm_node *inst, void * a0, uint32_t a1, gm_b16_8 a2) {
     struct gm_fr_frame_field_nj8m22n F;
     void * gm_l0; /* fg */
@@ -15182,7 +15188,7 @@ gm_lb1:;
             void * t33 = GM_LD(void *, (((uint8_t *)t32) + 3024));
             uint64_t t34 = GM_LD(uint64_t, ((((uint8_t *)t32) + 3024) + 8));
             uint64_t t35 = gm_l2;
-            if ((uintptr_t)t35 >= (uintptr_t)(t34)) gm_trap_index((uintptr_t)t35, t34, gm_srcmok80ho8hh01, 886, 17);
+            if ((uintptr_t)t35 >= (uintptr_t)(t34)) gm_trap_index((uintptr_t)t35, t34, gm_srcmok80ho8hh01, 893, 17);
             uint8_t t36 = (uint8_t)(((((uint8_t *)t33) + (uintptr_t)t35 * 24))[16] != 0);
             if (!t36) {
                 goto gm_lb5;
@@ -15287,7 +15293,7 @@ gm_lb6:;
                             goto gm_lb11;
                         }
 gm_lb12:;
-                        gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 892, 9);
+                        gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 899, 9);
                     }
 gm_lb11:;
                 }
@@ -15348,7 +15354,7 @@ gm_lb8:;
                                 void * t92 = (void *)((uint8_t *)&F.l10);
                                 uint32_t t93 = gm_l1;
                                 uint64_t t94 = gm_l13;
-                                if (!((uint64_t)(t94) <= 4294967295ULL)) gm_trap("integer conversion out of range", gm_srcmok80ho8hh01, 896, 67);
+                                if (!((uint64_t)(t94) <= 4294967295ULL)) gm_trap("integer conversion out of range", gm_srcmok80ho8hh01, 903, 67);
                                 uint32_t t95 = (uint32_t)t94;
                                 gm_tcc1rq4n1avb2 t96;
                                 GM_ST(uint32_t, ((uint8_t *)&t96 + 0), t93);
@@ -15370,7 +15376,7 @@ gm_lb19:;
                                         goto gm_lb18;
                                     }
 gm_lb20:;
-                                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 896, 55);
+                                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 903, 55);
                                 }
 gm_lb18:;
                                 uint8_t t99 = gm_l20;
@@ -15384,7 +15390,7 @@ gm_lb18:;
                             goto gm_lb16;
                         }
 gm_lb17:;
-                        gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 895, 9);
+                        gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 902, 9);
                     }
 gm_lb16:;
                 }
@@ -15401,7 +15407,7 @@ gm_lb13:;
         void * t105 = GM_LD(void *, (((uint8_t *)t104) + 3024));
         uint64_t t106 = GM_LD(uint64_t, ((((uint8_t *)t104) + 3024) + 8));
         uint64_t t107 = gm_l2;
-        if ((uintptr_t)t107 >= (uintptr_t)(t106)) gm_trap_index((uintptr_t)t107, t106, gm_srcmok80ho8hh01, 899, 5);
+        if ((uintptr_t)t107 >= (uintptr_t)(t106)) gm_trap_index((uintptr_t)t107, t106, gm_srcmok80ho8hh01, 906, 5);
         gm_b16_8 t108 = GM_LD(gm_b16_8, ((uint8_t *)&F.l5));
         gm_th2lqbo77pvsc t109;
         GM_ST(uint8_t, (uint8_t *)&t109 + 17, 0);
@@ -15482,7 +15488,7 @@ gm_lb1:;
             void * t33 = GM_LD(void *, (((uint8_t *)t32) + 3024));
             uint64_t t34 = GM_LD(uint64_t, ((((uint8_t *)t32) + 3024) + 8));
             uint64_t t35 = gm_l2;
-            if ((uintptr_t)t35 >= (uintptr_t)(t34)) gm_trap_index((uintptr_t)t35, t34, gm_srcmok80ho8hh01, 886, 17);
+            if ((uintptr_t)t35 >= (uintptr_t)(t34)) gm_trap_index((uintptr_t)t35, t34, gm_srcmok80ho8hh01, 893, 17);
             uint8_t t36 = (uint8_t)(((((uint8_t *)t33) + (uintptr_t)t35 * 24))[16] != 0);
             if (!t36) {
                 goto gm_lb5;
@@ -15587,7 +15593,7 @@ gm_lb6:;
                             goto gm_lb11;
                         }
 gm_lb12:;
-                        gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 892, 9);
+                        gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 899, 9);
                     }
 gm_lb11:;
                 }
@@ -15648,7 +15654,7 @@ gm_lb8:;
                                 void * t92 = (void *)((uint8_t *)&F.l10);
                                 uint32_t t93 = gm_l1;
                                 uint64_t t94 = gm_l13;
-                                if (!((uint64_t)(t94) <= 4294967295ULL)) gm_trap("integer conversion out of range", gm_srcmok80ho8hh01, 896, 67);
+                                if (!((uint64_t)(t94) <= 4294967295ULL)) gm_trap("integer conversion out of range", gm_srcmok80ho8hh01, 903, 67);
                                 uint32_t t95 = (uint32_t)t94;
                                 gm_tcc1rq4n1avb2 t96;
                                 GM_ST(uint32_t, ((uint8_t *)&t96 + 0), t93);
@@ -15670,7 +15676,7 @@ gm_lb19:;
                                         goto gm_lb18;
                                     }
 gm_lb20:;
-                                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 896, 55);
+                                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 903, 55);
                                 }
 gm_lb18:;
                                 uint8_t t99 = gm_l20;
@@ -15684,7 +15690,7 @@ gm_lb18:;
                             goto gm_lb16;
                         }
 gm_lb17:;
-                        gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 895, 9);
+                        gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 902, 9);
                     }
 gm_lb16:;
                 }
@@ -15701,7 +15707,7 @@ gm_lb13:;
         void * t105 = GM_LD(void *, (((uint8_t *)t104) + 3024));
         uint64_t t106 = GM_LD(uint64_t, ((((uint8_t *)t104) + 3024) + 8));
         uint64_t t107 = gm_l2;
-        if ((uintptr_t)t107 >= (uintptr_t)(t106)) gm_trap_index((uintptr_t)t107, t106, gm_srcmok80ho8hh01, 899, 5);
+        if ((uintptr_t)t107 >= (uintptr_t)(t106)) gm_trap_index((uintptr_t)t107, t106, gm_srcmok80ho8hh01, 906, 5);
         gm_b16_8 t108 = GM_LD(gm_b16_8, ((uint8_t *)&F.l5));
         gm_th2lqbo77pvsc t109;
         GM_ST(uint8_t, (uint8_t *)&t109 + 17, 0);
@@ -15794,7 +15800,7 @@ gm_lb6:;
                         goto gm_lb4;
                     }
 gm_lb5:;
-                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 627, 5);
+                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 634, 5);
                 }
 gm_lb4:;
             }
@@ -15893,7 +15899,7 @@ gm_lb6:;
                         goto gm_lb4;
                     }
 gm_lb5:;
-                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 627, 5);
+                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 634, 5);
                 }
 gm_lb4:;
             }
@@ -21677,7 +21683,7 @@ gm_lb4:;
                     goto gm_lb3;
                 }
 gm_lb5:;
-                gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 924, 12);
+                gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 931, 12);
             }
 gm_lb3:;
             uint8_t t11 = gm_l2;
@@ -21691,7 +21697,7 @@ gm_lb2:;
     }
 gm_lb1:;
     void * t12 = gm_l0;
-    gm_closure t13 = ((gm_closure){GM_PTR_TAG(gm_f_fn_b3frff0), NULL, cx});
+    gm_closure t13 = ((gm_closure){GM_PTR_TAG(gm_f_fn_dqbloqp), NULL, cx});
     uint8_t t14 = gm_f_any_child_ffc8h1k(t12, t13);
     if (gm_unw.kind) {
         goto gm_lad;
@@ -22044,14 +22050,14 @@ __attribute__((aligned(4))) void gm_f_ladder_target_84n3aep(void *gm_out, void *
                 uint64_t t15 = gm_l1;
                 uint64_t x18 = t15;
                 uint64_t r16 = (uint64_t)(x18 - ((uint64_t)1ULL)); bool o17 = r16 > x18;
-                if (o17) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 682, 9);
+                if (o17) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 689, 9);
                 uint64_t t19 = r16;
                 gm_l1 = t19;
                 void * t20 = gm_l0;
                 void * t21 = GM_LD(void *, (((uint8_t *)t20) + 184));
                 uint64_t t22 = GM_LD(uint64_t, ((((uint8_t *)t20) + 184) + 8));
                 uint64_t t23 = gm_l1;
-                if ((uintptr_t)t23 >= (uintptr_t)(t22)) gm_trap_index((uintptr_t)t23, t22, gm_srcmok80ho8hh01, 683, 15);
+                if ((uintptr_t)t23 >= (uintptr_t)(t22)) gm_trap_index((uintptr_t)t23, t22, gm_srcmok80ho8hh01, 690, 15);
                 void * t24 = (void *)(((uint8_t *)t21) + (uintptr_t)t23 * 104);
                 gm_l2 = t24;
                 uint64_t t25 = gm_l1;
@@ -22146,7 +22152,7 @@ gm_lb7:;
                         goto gm_fdone;
                     }
 gm_lb6:;
-                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 685, 9);
+                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 692, 9);
                 }
 gm_lb4:;
             }
@@ -22214,14 +22220,14 @@ __attribute__((aligned(4))) void gm_f_ladder_target_84n3aep_sso7d0d(void *gm_out
                 uint64_t t15 = gm_l1;
                 uint64_t x18 = t15;
                 uint64_t r16 = (uint64_t)(x18 - ((uint64_t)1ULL)); bool o17 = r16 > x18;
-                if (o17) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 682, 9);
+                if (o17) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 689, 9);
                 uint64_t t19 = r16;
                 gm_l1 = t19;
                 void * t20 = gm_l0;
                 void * t21 = GM_LD(void *, (((uint8_t *)t20) + 184));
                 uint64_t t22 = GM_LD(uint64_t, ((((uint8_t *)t20) + 184) + 8));
                 uint64_t t23 = gm_l1;
-                if ((uintptr_t)t23 >= (uintptr_t)(t22)) gm_trap_index((uintptr_t)t23, t22, gm_srcmok80ho8hh01, 683, 15);
+                if ((uintptr_t)t23 >= (uintptr_t)(t22)) gm_trap_index((uintptr_t)t23, t22, gm_srcmok80ho8hh01, 690, 15);
                 void * t24 = (void *)(((uint8_t *)t21) + (uintptr_t)t23 * 104);
                 gm_l2 = t24;
                 uint64_t t25 = gm_l1;
@@ -22316,7 +22322,7 @@ gm_lb7:;
                         goto gm_fdone;
                     }
 gm_lb6:;
-                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 685, 9);
+                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 692, 9);
                 }
 gm_lb4:;
             }
@@ -22390,7 +22396,7 @@ inline __attribute__((aligned(4))) gm_b16_8 gm_f_local_addr_g9lkr6l(void *env, g
             void * t10 = GM_LD(void *, (((uint8_t *)t9) + 272));
             uint64_t t11 = GM_LD(uint64_t, ((((uint8_t *)t9) + 272) + 8));
             uint64_t t12 = gm_l2;
-            if ((uintptr_t)t12 >= (uintptr_t)(t11)) gm_trap_index((uintptr_t)t12, t11, gm_srcmok80ho8hh01, 600, 12);
+            if ((uintptr_t)t12 >= (uintptr_t)(t11)) gm_trap_index((uintptr_t)t12, t11, gm_srcmok80ho8hh01, 607, 12);
             uint8_t t13 = GM_LD(uint8_t, (((uint8_t *)t10) + (uintptr_t)t12 * 1));
             if (t13) {
                 uint64_t t14 = gm_l2;
@@ -22461,7 +22467,7 @@ inline __attribute__((aligned(4))) gm_b16_8 gm_f_local_addr_g9lkr6l_sso7d0d(void
             void * t10 = GM_LD(void *, (((uint8_t *)t9) + 272));
             uint64_t t11 = GM_LD(uint64_t, ((((uint8_t *)t9) + 272) + 8));
             uint64_t t12 = gm_l2;
-            if ((uintptr_t)t12 >= (uintptr_t)(t11)) gm_trap_index((uintptr_t)t12, t11, gm_srcmok80ho8hh01, 600, 12);
+            if ((uintptr_t)t12 >= (uintptr_t)(t11)) gm_trap_index((uintptr_t)t12, t11, gm_srcmok80ho8hh01, 607, 12);
             uint8_t t13 = GM_LD(uint8_t, (((uint8_t *)t10) + (uintptr_t)t12 * 1));
             if (t13) {
                 uint64_t t14 = gm_l2;
@@ -22579,14 +22585,14 @@ __attribute__((aligned(4))) uint8_t gm_f_local_exit_4aogt00(void *env, gm_node *
                         uint64_t t46 = gm_l6;
                         uint64_t x49 = t46;
                         uint64_t r47 = (uint64_t)(x49 - ((uint64_t)1ULL)); bool o48 = r47 > x49;
-                        if (o48) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 814, 13);
+                        if (o48) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 821, 13);
                         uint64_t t50 = r47;
                         gm_l6 = t50;
                         void * t51 = gm_l0;
                         void * t52 = GM_LD(void *, (((uint8_t *)t51) + 184));
                         uint64_t t53 = GM_LD(uint64_t, ((((uint8_t *)t51) + 184) + 8));
                         uint64_t t54 = gm_l6;
-                        if ((uintptr_t)t54 >= (uintptr_t)(t53)) gm_trap_index((uintptr_t)t54, t53, gm_srcmok80ho8hh01, 815, 18);
+                        if ((uintptr_t)t54 >= (uintptr_t)(t53)) gm_trap_index((uintptr_t)t54, t53, gm_srcmok80ho8hh01, 822, 18);
                         memmove(((uint8_t *)&F.l7), (((uint8_t *)t52) + (uintptr_t)t54 * 104), 104);
                         gm_l8 = ((uint8_t)0);
                         {
@@ -22652,7 +22658,7 @@ gm_lb6:;
                                 goto gm_lb4;
                             }
 gm_lb7:;
-                            gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 817, 13);
+                            gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 824, 13);
                         }
 gm_lb4:;
                         uint8_t t78 = gm_l8;
@@ -22687,7 +22693,7 @@ gm_lb9:;
                     goto gm_lb8;
                 }
 gm_lb10:;
-                gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 827, 12);
+                gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 834, 12);
             }
 gm_lb8:;
             uint8_t t82 = gm_l27;
@@ -22713,7 +22719,7 @@ gm_lb8:;
             gm_l12 = t85;
             uint64_t t86 = gm_l12;
             uint64_t r87; bool o88 = __builtin_add_overflow(t86, ((uint64_t)1ULL), &r87);
-            if (o88) gm_trap("integer overflow in `+`", gm_srcmok80ho8hh01, 833, 30);
+            if (o88) gm_trap("integer overflow in `+`", gm_srcmok80ho8hh01, 840, 30);
             uint64_t t89 = r87;
             gm_l11 = t89;
             goto gm_lb11;
@@ -22762,7 +22768,7 @@ gm_lb11:;
                             void * t107 = GM_LD(void *, (((uint8_t *)t106) + 184));
                             uint64_t t108 = GM_LD(uint64_t, ((((uint8_t *)t106) + 184) + 8));
                             uint64_t t109 = gm_l16;
-                            if ((uintptr_t)t109 >= (uintptr_t)(t108)) gm_trap_index((uintptr_t)t109, t108, gm_srcmok80ho8hh01, 839, 14);
+                            if ((uintptr_t)t109 >= (uintptr_t)(t108)) gm_trap_index((uintptr_t)t109, t108, gm_srcmok80ho8hh01, 846, 14);
                             memmove(((uint8_t *)&F.l17), (((uint8_t *)t107) + (uintptr_t)t109 * 104), 104);
                         }
                         {
@@ -22807,7 +22813,7 @@ gm_lb11:;
                                                     goto gm_lb21;
                                                 }
 gm_lb22:;
-                                                gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 841, 13);
+                                                gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 848, 13);
                                             }
 gm_lb21:;
                                         }
@@ -22823,7 +22829,7 @@ gm_lb18:;
                         goto gm_lb16;
                     }
 gm_lb17:;
-                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 838, 5);
+                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 845, 5);
                 }
 gm_lb16:;
             }
@@ -22850,7 +22856,7 @@ gm_lb13:;
             void * t133 = GM_LD(void *, (((uint8_t *)t132) + 184));
             uint64_t t134 = GM_LD(uint64_t, ((((uint8_t *)t132) + 184) + 8));
             uint64_t t135 = gm_l22;
-            if ((uintptr_t)t135 >= (uintptr_t)(t134)) gm_trap_index((uintptr_t)t135, t134, gm_srcmok80ho8hh01, 848, 14);
+            if ((uintptr_t)t135 >= (uintptr_t)(t134)) gm_trap_index((uintptr_t)t135, t134, gm_srcmok80ho8hh01, 855, 14);
             memmove(((uint8_t *)&F.l23), (((uint8_t *)t133) + (uintptr_t)t135 * 104), 104);
             {
                 {
@@ -22893,10 +22899,10 @@ gm_lb27:;
                     if (!t148) {
                         goto gm_lb28;
                     }
-                    gm_trap("reached `@unreachable()`", gm_srcmok80ho8hh01, 852, 23);
+                    gm_trap("reached `@unreachable()`", gm_srcmok80ho8hh01, 859, 23);
                 }
 gm_lb28:;
-                gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 849, 9);
+                gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 856, 9);
             }
 gm_lb25:;
             goto gm_lb23;
@@ -22997,14 +23003,14 @@ __attribute__((aligned(4))) uint8_t gm_f_local_exit_4aogt00_sso7d0d(void *env, g
                         uint64_t t46 = gm_l6;
                         uint64_t x49 = t46;
                         uint64_t r47 = (uint64_t)(x49 - ((uint64_t)1ULL)); bool o48 = r47 > x49;
-                        if (o48) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 814, 13);
+                        if (o48) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 821, 13);
                         uint64_t t50 = r47;
                         gm_l6 = t50;
                         void * t51 = gm_l0;
                         void * t52 = GM_LD(void *, (((uint8_t *)t51) + 184));
                         uint64_t t53 = GM_LD(uint64_t, ((((uint8_t *)t51) + 184) + 8));
                         uint64_t t54 = gm_l6;
-                        if ((uintptr_t)t54 >= (uintptr_t)(t53)) gm_trap_index((uintptr_t)t54, t53, gm_srcmok80ho8hh01, 815, 18);
+                        if ((uintptr_t)t54 >= (uintptr_t)(t53)) gm_trap_index((uintptr_t)t54, t53, gm_srcmok80ho8hh01, 822, 18);
                         memmove(((uint8_t *)&F.l7), (((uint8_t *)t52) + (uintptr_t)t54 * 104), 104);
                         gm_l8 = ((uint8_t)0);
                         {
@@ -23070,7 +23076,7 @@ gm_lb6:;
                                 goto gm_lb4;
                             }
 gm_lb7:;
-                            gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 817, 13);
+                            gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 824, 13);
                         }
 gm_lb4:;
                         uint8_t t78 = gm_l8;
@@ -23105,7 +23111,7 @@ gm_lb9:;
                     goto gm_lb8;
                 }
 gm_lb10:;
-                gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 827, 12);
+                gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 834, 12);
             }
 gm_lb8:;
             uint8_t t82 = gm_l27;
@@ -23131,7 +23137,7 @@ gm_lb8:;
             gm_l12 = t85;
             uint64_t t86 = gm_l12;
             uint64_t r87; bool o88 = __builtin_add_overflow(t86, ((uint64_t)1ULL), &r87);
-            if (o88) gm_trap("integer overflow in `+`", gm_srcmok80ho8hh01, 833, 30);
+            if (o88) gm_trap("integer overflow in `+`", gm_srcmok80ho8hh01, 840, 30);
             uint64_t t89 = r87;
             gm_l11 = t89;
             goto gm_lb11;
@@ -23180,7 +23186,7 @@ gm_lb11:;
                             void * t107 = GM_LD(void *, (((uint8_t *)t106) + 184));
                             uint64_t t108 = GM_LD(uint64_t, ((((uint8_t *)t106) + 184) + 8));
                             uint64_t t109 = gm_l16;
-                            if ((uintptr_t)t109 >= (uintptr_t)(t108)) gm_trap_index((uintptr_t)t109, t108, gm_srcmok80ho8hh01, 839, 14);
+                            if ((uintptr_t)t109 >= (uintptr_t)(t108)) gm_trap_index((uintptr_t)t109, t108, gm_srcmok80ho8hh01, 846, 14);
                             memmove(((uint8_t *)&F.l17), (((uint8_t *)t107) + (uintptr_t)t109 * 104), 104);
                         }
                         {
@@ -23225,7 +23231,7 @@ gm_lb11:;
                                                     goto gm_lb21;
                                                 }
 gm_lb22:;
-                                                gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 841, 13);
+                                                gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 848, 13);
                                             }
 gm_lb21:;
                                         }
@@ -23241,7 +23247,7 @@ gm_lb18:;
                         goto gm_lb16;
                     }
 gm_lb17:;
-                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 838, 5);
+                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 845, 5);
                 }
 gm_lb16:;
             }
@@ -23268,7 +23274,7 @@ gm_lb13:;
             void * t133 = GM_LD(void *, (((uint8_t *)t132) + 184));
             uint64_t t134 = GM_LD(uint64_t, ((((uint8_t *)t132) + 184) + 8));
             uint64_t t135 = gm_l22;
-            if ((uintptr_t)t135 >= (uintptr_t)(t134)) gm_trap_index((uintptr_t)t135, t134, gm_srcmok80ho8hh01, 848, 14);
+            if ((uintptr_t)t135 >= (uintptr_t)(t134)) gm_trap_index((uintptr_t)t135, t134, gm_srcmok80ho8hh01, 855, 14);
             memmove(((uint8_t *)&F.l23), (((uint8_t *)t133) + (uintptr_t)t135 * 104), 104);
             {
                 {
@@ -23311,10 +23317,10 @@ gm_lb27:;
                     if (!t148) {
                         goto gm_lb28;
                     }
-                    gm_trap("reached `@unreachable()`", gm_srcmok80ho8hh01, 852, 23);
+                    gm_trap("reached `@unreachable()`", gm_srcmok80ho8hh01, 859, 23);
                 }
 gm_lb28:;
-                gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 849, 9);
+                gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 856, 9);
             }
 gm_lb25:;
             goto gm_lb23;
@@ -23362,7 +23368,7 @@ inline __attribute__((aligned(4))) gm_b16_8 gm_f_local_lv_m2jtf0n(void *env, gm_
     void * t13 = GM_LD(void *, (((uint8_t *)t12) + 288));
     uint64_t t14 = GM_LD(uint64_t, ((((uint8_t *)t12) + 288) + 8));
     uint64_t t15 = gm_l3;
-    if ((uintptr_t)t15 >= (uintptr_t)(t14)) gm_trap_index((uintptr_t)t15, t14, gm_srcmok80ho8hh01, 615, 8);
+    if ((uintptr_t)t15 >= (uintptr_t)(t14)) gm_trap_index((uintptr_t)t15, t14, gm_srcmok80ho8hh01, 622, 8);
     uint8_t t16 = GM_LD(uint8_t, (((uint8_t *)t13) + (uintptr_t)t15 * 1));
     if (t16) {
         {
@@ -23399,7 +23405,7 @@ gm_lb1:;
         void * t30 = GM_LD(void *, (((uint8_t *)t29) + 3224));
         uint64_t t31 = GM_LD(uint64_t, ((((uint8_t *)t29) + 3224) + 8));
         uint64_t t32 = gm_l3;
-        if ((uintptr_t)t32 >= (uintptr_t)(t31)) gm_trap_index((uintptr_t)t32, t31, gm_srcmok80ho8hh01, 617, 16);
+        if ((uintptr_t)t32 >= (uintptr_t)(t31)) gm_trap_index((uintptr_t)t32, t31, gm_srcmok80ho8hh01, 624, 16);
         gm_b16_8 t33 = GM_LD(gm_b16_8, (((uint8_t *)t30) + (uintptr_t)t32 * 16));
         F.ret = t33;
         goto gm_fret;
@@ -23438,7 +23444,7 @@ gm_lb4:;
     void * t47 = GM_LD(void *, (((uint8_t *)t46) + 3264));
     uint64_t t48 = GM_LD(uint64_t, ((((uint8_t *)t46) + 3264) + 8));
     uint64_t t49 = gm_l3;
-    if ((uintptr_t)t49 >= (uintptr_t)(t48)) gm_trap_index((uintptr_t)t49, t48, gm_srcmok80ho8hh01, 620, 5);
+    if ((uintptr_t)t49 >= (uintptr_t)(t48)) gm_trap_index((uintptr_t)t49, t48, gm_srcmok80ho8hh01, 627, 5);
     gm_b16_8 t50 = GM_LD(gm_b16_8, (((uint8_t *)t47) + (uintptr_t)t49 * 16));
     F.ret = t50;
     goto gm_fret;
@@ -23473,7 +23479,7 @@ inline __attribute__((aligned(4))) gm_b16_8 gm_f_local_lv_m2jtf0n_sso7d0d(void *
     void * t13 = GM_LD(void *, (((uint8_t *)t12) + 288));
     uint64_t t14 = GM_LD(uint64_t, ((((uint8_t *)t12) + 288) + 8));
     uint64_t t15 = gm_l3;
-    if ((uintptr_t)t15 >= (uintptr_t)(t14)) gm_trap_index((uintptr_t)t15, t14, gm_srcmok80ho8hh01, 615, 8);
+    if ((uintptr_t)t15 >= (uintptr_t)(t14)) gm_trap_index((uintptr_t)t15, t14, gm_srcmok80ho8hh01, 622, 8);
     uint8_t t16 = GM_LD(uint8_t, (((uint8_t *)t13) + (uintptr_t)t15 * 1));
     if (t16) {
         {
@@ -23510,7 +23516,7 @@ gm_lb1:;
         void * t30 = GM_LD(void *, (((uint8_t *)t29) + 3224));
         uint64_t t31 = GM_LD(uint64_t, ((((uint8_t *)t29) + 3224) + 8));
         uint64_t t32 = gm_l3;
-        if ((uintptr_t)t32 >= (uintptr_t)(t31)) gm_trap_index((uintptr_t)t32, t31, gm_srcmok80ho8hh01, 617, 16);
+        if ((uintptr_t)t32 >= (uintptr_t)(t31)) gm_trap_index((uintptr_t)t32, t31, gm_srcmok80ho8hh01, 624, 16);
         gm_b16_8 t33 = GM_LD(gm_b16_8, (((uint8_t *)t30) + (uintptr_t)t32 * 16));
         F.ret = t33;
         goto gm_fret;
@@ -23549,7 +23555,7 @@ gm_lb4:;
     void * t47 = GM_LD(void *, (((uint8_t *)t46) + 3264));
     uint64_t t48 = GM_LD(uint64_t, ((((uint8_t *)t46) + 3264) + 8));
     uint64_t t49 = gm_l3;
-    if ((uintptr_t)t49 >= (uintptr_t)(t48)) gm_trap_index((uintptr_t)t49, t48, gm_srcmok80ho8hh01, 620, 5);
+    if ((uintptr_t)t49 >= (uintptr_t)(t48)) gm_trap_index((uintptr_t)t49, t48, gm_srcmok80ho8hh01, 627, 5);
     gm_b16_8 t50 = GM_LD(gm_b16_8, (((uint8_t *)t47) + (uintptr_t)t49 * 16));
     F.ret = t50;
     goto gm_fret;
@@ -23720,7 +23726,7 @@ gm_lb6:;
                         goto gm_lb4;
                     }
 gm_lb5:;
-                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 863, 5);
+                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 870, 5);
                 }
 gm_lb4:;
             }
@@ -23801,7 +23807,7 @@ inline __attribute__((aligned(4))) gm_tf5srh4mp4b3i gm_f_param_index_rp1nn6k(voi
                         goto gm_lb4;
                     }
 gm_lb5:;
-                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 590, 5);
+                    gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 597, 5);
                 }
 gm_lb4:;
             }
@@ -24398,7 +24404,7 @@ inline __attribute__((aligned(4))) gm_b16_8 gm_f_tmp_uninit_jr39s5u(void *env, g
         goto gm_lad;
     }
     uint64_t r10; bool o11 = __builtin_add_overflow(t4, t9, &r10);
-    if (o11) gm_trap("integer overflow in `+`", gm_srcmok80ho8hh01, 564, 5);
+    if (o11) gm_trap("integer overflow in `+`", gm_srcmok80ho8hh01, 571, 5);
     uint64_t t12 = r10;
     GM_ST(uint64_t, (((uint8_t *)t2) + 248), t12);
     void * t13 = gm_l0;
@@ -24462,7 +24468,7 @@ inline __attribute__((aligned(4))) gm_b16_8 gm_f_tmp_uninit_jr39s5u_sso7d0d(void
         goto gm_lad;
     }
     uint64_t r10; bool o11 = __builtin_add_overflow(t4, t9, &r10);
-    if (o11) gm_trap("integer overflow in `+`", gm_srcmok80ho8hh01, 564, 5);
+    if (o11) gm_trap("integer overflow in `+`", gm_srcmok80ho8hh01, 571, 5);
     uint64_t t12 = r10;
     GM_ST(uint64_t, (((uint8_t *)t2) + 248), t12);
     void * t13 = gm_l0;
@@ -24640,6 +24646,150 @@ gm_fprop:
 }
 extern __attribute__((aligned(4))) gm_b16_8 gm_f_unit_8ekedsl(void *env, gm_node *cx, gm_node *inst, void * a0);
 extern __attribute__((aligned(4))) gm_b16_8 gm_f_unit_8ekedsl_sso7d0d(void *env, gm_node *cx, gm_node *inst, void * a0);
+inline __attribute__((aligned(4))) uint8_t gm_f_unspecified_as_zero_6lpv0jt(void *env, gm_node *cx, gm_node *inst, void * a0, gm_t88rcucg1b7uk a1) {
+    struct gm_fr_unspecified_as_zero_6lpv0jt F;
+    void * gm_l0; /* fg */
+    gm_t88rcucg1b7uk gm_l1; /* t */
+    GM_STACK_CHECK(&F, 92u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_l1 = a1;
+    uint8_t gm_l2;
+    uint8_t gm_l3;
+    gm_t5v8n6qrn4rh4 gm_l4;
+    void * t6 = gm_l0;
+    void * t7 = GM_LD(void *, ((uint8_t *)t6));
+    uint8_t t8 = GM_LD(uint8_t, ((((uint8_t *)t7) + 1144) + 1));
+    uint8_t t9 = (uint8_t)!t8;
+    if (t9) {
+        void * t10 = gm_l0;
+        void * t11 = GM_LD(void *, ((uint8_t *)t10));
+        void * t12 = (void *)(((uint8_t *)t11) + 8);
+        gm_t88rcucg1b7uk t13 = gm_l1;
+        gm_f_repr_53quqki((void *)&gm_l4, (void *)NULL, cx, NULL, t12, t13);
+        if (gm_unw.kind) {
+            goto gm_lad;
+        }
+        {
+            {
+                uint8_t t14 = GM_LD(uint8_t, (((uint8_t *)&gm_l4) + 0));
+                uint8_t t15 = (uint8_t)(t14 == ((uint8_t)0ULL));
+                if (!t15) {
+                    goto gm_lb2;
+                }
+                gm_l3 = ((uint8_t)1);
+                goto gm_lb1;
+            }
+gm_lb2:;
+            {
+                uint8_t t16 = GM_LD(uint8_t, (((uint8_t *)&gm_l4) + 0));
+                uint8_t t17 = (uint8_t)(t16 == ((uint8_t)1ULL));
+                if (!t17) {
+                    goto gm_lb3;
+                }
+                gm_l3 = ((uint8_t)1);
+                goto gm_lb1;
+            }
+gm_lb3:;
+            {
+                gm_l3 = ((uint8_t)0);
+                goto gm_lb1;
+            }
+gm_lb4:;
+            gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 567, 29);
+        }
+gm_lb1:;
+        uint8_t t18 = gm_l3;
+        gm_l2 = t18;
+    } else {
+        gm_l2 = ((uint8_t)0);
+    }
+    uint8_t t19 = gm_l2;
+    F.ret = t19;
+    goto gm_fret;
+    goto gm_fret;
+gm_lad:;
+    if (gm_unw.kind == GM_RETURN && gm_unw.frame == &F.h) { gm_unw.kind = GM_NONE; goto gm_fret; }
+    goto gm_fprop;
+gm_fret:
+    return F.ret;
+gm_fprop:
+    return F.ret;
+}
+inline __attribute__((aligned(4))) uint8_t gm_f_unspecified_as_zero_6lpv0jt_sso7d0d(void *env, gm_node *cx, gm_node *inst, void * a0, gm_t88rcucg1b7uk a1) {
+    struct gm_fr_unspecified_as_zero_6lpv0jt F;
+    void * gm_l0; /* fg */
+    gm_t88rcucg1b7uk gm_l1; /* t */
+    GM_STACK_CHECK(&F, 92u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_l1 = a1;
+    uint8_t gm_l2;
+    uint8_t gm_l3;
+    gm_t5v8n6qrn4rh4 gm_l4;
+    void * t6 = gm_l0;
+    void * t7 = GM_LD(void *, ((uint8_t *)t6));
+    uint8_t t8 = GM_LD(uint8_t, ((((uint8_t *)t7) + 1144) + 1));
+    uint8_t t9 = (uint8_t)!t8;
+    if (t9) {
+        void * t10 = gm_l0;
+        void * t11 = GM_LD(void *, ((uint8_t *)t10));
+        void * t12 = (void *)(((uint8_t *)t11) + 8);
+        gm_t88rcucg1b7uk t13 = gm_l1;
+        gm_f_repr_53quqki_sso7d0d((void *)&gm_l4, (void *)NULL, cx, NULL, t12, t13);
+        if (gm_unw.kind) {
+            goto gm_lad;
+        }
+        {
+            {
+                uint8_t t14 = GM_LD(uint8_t, (((uint8_t *)&gm_l4) + 0));
+                uint8_t t15 = (uint8_t)(t14 == ((uint8_t)0ULL));
+                if (!t15) {
+                    goto gm_lb2;
+                }
+                gm_l3 = ((uint8_t)1);
+                goto gm_lb1;
+            }
+gm_lb2:;
+            {
+                uint8_t t16 = GM_LD(uint8_t, (((uint8_t *)&gm_l4) + 0));
+                uint8_t t17 = (uint8_t)(t16 == ((uint8_t)1ULL));
+                if (!t17) {
+                    goto gm_lb3;
+                }
+                gm_l3 = ((uint8_t)1);
+                goto gm_lb1;
+            }
+gm_lb3:;
+            {
+                gm_l3 = ((uint8_t)0);
+                goto gm_lb1;
+            }
+gm_lb4:;
+            gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 567, 29);
+        }
+gm_lb1:;
+        uint8_t t18 = gm_l3;
+        gm_l2 = t18;
+    } else {
+        gm_l2 = ((uint8_t)0);
+    }
+    uint8_t t19 = gm_l2;
+    F.ret = t19;
+    goto gm_fret;
+    goto gm_fret;
+gm_lad:;
+    if (gm_unw.kind == GM_RETURN && gm_unw.frame == &F.h) { gm_unw.kind = GM_NONE; goto gm_fret; }
+    goto gm_fprop;
+gm_fret:
+    return F.ret;
+gm_fprop:
+    return F.ret;
+}
 extern __attribute__((aligned(4))) gm_b0_1 gm_f_unwind_call_4k8ulav(void *env, gm_node *cx, gm_node *inst, void * a0, gm_b16_8 a1);
 extern __attribute__((aligned(4))) gm_b0_1 gm_f_unwind_call_4k8ulav_sso7d0d(void *env, gm_node *cx, gm_node *inst, void * a0, gm_b16_8 a1);
 inline __attribute__((aligned(4))) gm_b0_1 gm_f_unwind_ladder_a9ij1gj(void *env, gm_node *cx, gm_node *inst, void * a0) {
@@ -24654,7 +24804,7 @@ inline __attribute__((aligned(4))) gm_b0_1 gm_f_unwind_ladder_a9ij1gj(void *env,
     void * t3 = gm_l0;
     uint64_t t4 = GM_LD(uint64_t, (((uint8_t *)t3) + 168));
     uint64_t r5; bool o6 = __builtin_add_overflow(t4, ((uint64_t)1ULL), &r5);
-    if (o6) gm_trap("integer overflow in `+`", gm_srcmok80ho8hh01, 664, 5);
+    if (o6) gm_trap("integer overflow in `+`", gm_srcmok80ho8hh01, 671, 5);
     uint64_t t7 = r5;
     GM_ST(uint64_t, (((uint8_t *)t2) + 168), t7);
     void * t8 = gm_l0;
@@ -24667,7 +24817,7 @@ inline __attribute__((aligned(4))) gm_b0_1 gm_f_unwind_ladder_a9ij1gj(void *env,
     uint64_t t12 = GM_LD(uint64_t, (((uint8_t *)t11) + 168));
     uint64_t x15 = t12;
     uint64_t r13 = (uint64_t)(x15 - ((uint64_t)1ULL)); bool o14 = r13 > x15;
-    if (o14) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 666, 5);
+    if (o14) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 673, 5);
     uint64_t t16 = r13;
     GM_ST(uint64_t, (((uint8_t *)t10) + 168), t16);
     void * t17 = gm_l0;
@@ -24701,7 +24851,7 @@ inline __attribute__((aligned(4))) gm_b0_1 gm_f_unwind_ladder_a9ij1gj_sso7d0d(vo
     void * t3 = gm_l0;
     uint64_t t4 = GM_LD(uint64_t, (((uint8_t *)t3) + 168));
     uint64_t r5; bool o6 = __builtin_add_overflow(t4, ((uint64_t)1ULL), &r5);
-    if (o6) gm_trap("integer overflow in `+`", gm_srcmok80ho8hh01, 664, 5);
+    if (o6) gm_trap("integer overflow in `+`", gm_srcmok80ho8hh01, 671, 5);
     uint64_t t7 = r5;
     GM_ST(uint64_t, (((uint8_t *)t2) + 168), t7);
     void * t8 = gm_l0;
@@ -24714,7 +24864,7 @@ inline __attribute__((aligned(4))) gm_b0_1 gm_f_unwind_ladder_a9ij1gj_sso7d0d(vo
     uint64_t t12 = GM_LD(uint64_t, (((uint8_t *)t11) + 168));
     uint64_t x15 = t12;
     uint64_t r13 = (uint64_t)(x15 - ((uint64_t)1ULL)); bool o14 = r13 > x15;
-    if (o14) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 666, 5);
+    if (o14) gm_trap("integer overflow in `-`", gm_srcmok80ho8hh01, 673, 5);
     uint64_t t16 = r13;
     GM_ST(uint64_t, (((uint8_t *)t10) + 168), t16);
     void * t17 = gm_l0;
@@ -24945,7 +25095,7 @@ gm_lb7:;
             goto gm_lb3;
         }
 gm_lb8:;
-        gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 576, 8);
+        gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 583, 8);
     }
 gm_lb3:;
     uint8_t t38 = gm_l3;
@@ -25089,7 +25239,7 @@ gm_lb7:;
             goto gm_lb3;
         }
 gm_lb8:;
-        gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 576, 8);
+        gm_trap("no match arm matched the scrutinee", gm_srcmok80ho8hh01, 583, 8);
     }
 gm_lb3:;
     uint8_t t38 = gm_l3;

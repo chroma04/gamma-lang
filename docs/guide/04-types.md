@@ -269,7 +269,7 @@ structs_demo :: fn() needs Out {
 >
 > A call with exactly one positional argument, `Vec2(v)`, is always read as a *conversion*, and there is no conversion between distinct struct types.
 
-Fields can be left uninitialized with `---` if their type is plain data: `Buf(len: 0, data: ---)`.
+A field whose type is plain data can be given the unspecified value `---`: `Buf(len: 0, data: ---)`.
 
 ### Visibility and layout
 

@@ -2040,6 +2040,7 @@ inline __attribute__((aligned(4))) double gm_f_from_bits_mv0phhs(uint64_t a0) {
     F.h.clause_lit = 0 && env != NULL;
     (void)inst;
     gm_l0 = a0;
+    gm_l1 = ((double)0);
     void * t7 = (void *)((uint8_t *)&gm_l1);
     void * t8 = t7;
     gm_l2 = t8;
