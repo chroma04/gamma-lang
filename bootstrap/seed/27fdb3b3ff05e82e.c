@@ -8770,7 +8770,7 @@ inline __attribute__((aligned(4))) gm_csguankko4lmhd gm_f_lc_local_ty_h13d5e6(vo
     void * t4 = GM_LD(void *, (((uint8_t *)t3) + 8));
     uint64_t t5 = GM_LD(uint64_t, ((((uint8_t *)t3) + 8) + 8));
     uint32_t t6 = gm_l1;
-    if ((uintptr_t)t6 >= (uintptr_t)(t5)) gm_trap_index((uintptr_t)t6, t5, gm_srcoa5tg48qb85s, 469, 46);
+    if ((uintptr_t)t6 >= (uintptr_t)(t5)) gm_trap_index((uintptr_t)t6, t5, gm_srcoa5tg48qb85s, 470, 46);
     gm_t88rcucg1b7uk t7 = GM_LD(gm_t88rcucg1b7uk, (((uint8_t *)t4) + (uintptr_t)t6 * 32));
     F.ret = t7;
     goto gm_fret;

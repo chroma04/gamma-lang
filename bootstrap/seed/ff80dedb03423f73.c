@@ -1891,6 +1891,10 @@ struct gm_fr_error_ki8i3k6 {
     gm_frame h;
     gm_t88rcucg1b7uk ret;
 };
+struct gm_fr_field_value_19vleud {
+    gm_frame h;
+    void * ret;
+};
 struct gm_fr_format_4hl9u7b {
     gm_frame h;
     gm_b16_8 ret;
@@ -2287,8 +2291,8 @@ __attribute__((aligned(4))) void gm_f_error_s6hn871(void *gm_out, void *env, gm_
 __attribute__((aligned(4))) void gm_f_error_s6hn871_sso7d0d(void *gm_out, void *env, gm_node *cx, gm_node *inst, gm_tl874t2atnlh3 a0, gm_b16_8 a1);
 __attribute__((aligned(4))) void * gm_f_expr_vmp704u(void *env, gm_node *cx, gm_node *inst, void * a0, void * a1, gm_tkn42u7na3t81 a2);
 __attribute__((aligned(4))) void * gm_f_expr_vmp704u_sso7d0d(void *env, gm_node *cx, gm_node *inst, void * a0, void * a1, gm_tkn42u7na3t81 a2);
-__attribute__((aligned(4))) void * gm_f_field_value_19vleud(void *env, gm_node *cx, gm_node *inst, void * a0, void * a1, gm_t88rcucg1b7uk a2);
-__attribute__((aligned(4))) void * gm_f_field_value_19vleud_sso7d0d(void *env, gm_node *cx, gm_node *inst, void * a0, void * a1, gm_t88rcucg1b7uk a2);
+inline __attribute__((aligned(4))) void * gm_f_field_value_19vleud(void *env, gm_node *cx, gm_node *inst, void * a0, void * a1, gm_t88rcucg1b7uk a2);
+inline __attribute__((aligned(4))) void * gm_f_field_value_19vleud_sso7d0d(void *env, gm_node *cx, gm_node *inst, void * a0, void * a1, gm_t88rcucg1b7uk a2);
 __attribute__((aligned(4))) uint8_t gm_f_field_visible_here_20vnoda(void * a0, gm_t9qkh0rsooc8d a1, gm_csguankko4lmhd a2);
 __attribute__((aligned(4))) gm_b0_1 gm_f_fill_spelling_5vnbc73(void *env, gm_node *cx, gm_node *inst, void * a0, const void * a1, void * a2);
 __attribute__((aligned(4))) gm_b0_1 gm_f_fill_spelling_5vnbc73_sso7d0d(void *env, gm_node *cx, gm_node *inst, void * a0, const void * a1, void * a2);
@@ -3251,6 +3255,94 @@ inline __attribute__((aligned(4))) gm_t88rcucg1b7uk gm_f_error_ki8i3k6_sso7d0d(v
         goto gm_lad;
     }
     F.ret = t4;
+    goto gm_fret;
+    goto gm_fret;
+gm_lad:;
+    if (gm_unw.kind == GM_RETURN && gm_unw.frame == &F.h) { gm_unw.kind = GM_NONE; goto gm_fret; }
+    goto gm_fprop;
+gm_fret:
+    return F.ret;
+gm_fprop:
+    return F.ret;
+}
+inline __attribute__((aligned(4))) void * gm_f_field_value_19vleud(void *env, gm_node *cx, gm_node *inst, void * a0, void * a1, gm_t88rcucg1b7uk a2) {
+    struct gm_fr_field_value_19vleud F;
+    void * gm_l0; /* cx */
+    void * gm_l1; /* e */
+    gm_t88rcucg1b7uk gm_l2; /* ty */
+    void * gm_l3; /* v */
+    GM_STACK_CHECK(&F, 108u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_l1 = a1;
+    gm_l2 = a2;
+    void * t2 = gm_l0;
+    void * t3 = gm_l1;
+    gm_t88rcucg1b7uk t4 = gm_l2;
+    gm_tkn42u7na3t81 t5;
+    GM_ST(uint8_t, (uint8_t *)&t5 + 5, 0);
+    GM_ST(uint16_t, (uint8_t *)&t5 + 6, 0);
+    GM_ST(gm_t88rcucg1b7uk, ((uint8_t *)&t5), t4);
+    ((uint8_t *)&t5)[4] = 1;
+    void * t6 = gm_f_expr_vmp704u((void *)NULL, cx, NULL, t2, t3, t5);
+    if (gm_unw.kind) {
+        goto gm_lad;
+    }
+    gm_l3 = t6;
+    void * t7 = gm_l0;
+    void * t8 = gm_l3;
+    gm_t88rcucg1b7uk t9 = gm_l2;
+    void * t10 = gm_f_coerce_sudc6c1((void *)NULL, cx, NULL, t7, t8, t9);
+    if (gm_unw.kind) {
+        goto gm_lad;
+    }
+    F.ret = t10;
+    goto gm_fret;
+    goto gm_fret;
+gm_lad:;
+    if (gm_unw.kind == GM_RETURN && gm_unw.frame == &F.h) { gm_unw.kind = GM_NONE; goto gm_fret; }
+    goto gm_fprop;
+gm_fret:
+    return F.ret;
+gm_fprop:
+    return F.ret;
+}
+inline __attribute__((aligned(4))) void * gm_f_field_value_19vleud_sso7d0d(void *env, gm_node *cx, gm_node *inst, void * a0, void * a1, gm_t88rcucg1b7uk a2) {
+    struct gm_fr_field_value_19vleud F;
+    void * gm_l0; /* cx */
+    void * gm_l1; /* e */
+    gm_t88rcucg1b7uk gm_l2; /* ty */
+    void * gm_l3; /* v */
+    GM_STACK_CHECK(&F, 108u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_l1 = a1;
+    gm_l2 = a2;
+    void * t2 = gm_l0;
+    void * t3 = gm_l1;
+    gm_t88rcucg1b7uk t4 = gm_l2;
+    gm_tkn42u7na3t81 t5;
+    GM_ST(uint8_t, (uint8_t *)&t5 + 5, 0);
+    GM_ST(uint16_t, (uint8_t *)&t5 + 6, 0);
+    GM_ST(gm_t88rcucg1b7uk, ((uint8_t *)&t5), t4);
+    ((uint8_t *)&t5)[4] = 1;
+    void * t6 = gm_f_expr_vmp704u_sso7d0d((void *)NULL, cx, NULL, t2, t3, t5);
+    if (gm_unw.kind) {
+        goto gm_lad;
+    }
+    gm_l3 = t6;
+    void * t7 = gm_l0;
+    void * t8 = gm_l3;
+    gm_t88rcucg1b7uk t9 = gm_l2;
+    void * t10 = gm_f_coerce_sudc6c1_sso7d0d((void *)NULL, cx, NULL, t7, t8, t9);
+    if (gm_unw.kind) {
+        goto gm_lad;
+    }
+    F.ret = t10;
     goto gm_fret;
     goto gm_fret;
 gm_lad:;

@@ -3524,7 +3524,7 @@ inline __attribute__((aligned(4))) uint8_t gm_f_is_borrowed_qi4apdt(void * a0, u
             void * t10 = GM_LD(void *, (((uint8_t *)t9) + 272));
             uint64_t t11 = GM_LD(uint64_t, ((((uint8_t *)t9) + 272) + 8));
             uint64_t t12 = gm_l2;
-            if ((uintptr_t)t12 >= (uintptr_t)(t11)) gm_trap_index((uintptr_t)t12, t11, gm_srcmok80ho8hh01, 607, 40);
+            if ((uintptr_t)t12 >= (uintptr_t)(t11)) gm_trap_index((uintptr_t)t12, t11, gm_srcmok80ho8hh01, 614, 40);
             uint8_t t13 = GM_LD(uint8_t, (((uint8_t *)t10) + (uintptr_t)t12 * 1));
             F.ret = t13;
             goto gm_fret;

@@ -1650,7 +1650,7 @@ typedef struct { const void *f0; uint8_t f1[8]; } gm_cka88d5t8lu_t;
 typedef struct { const void *f0; uint8_t f1[8]; } gm_crqb3tjd618_t;
 typedef struct gm_cs6mnftt383dnt { void * f0; void * f1; } gm_cs6mnftt383dnt;
 typedef struct { const void *f0; uint8_t f1[8]; } gm_ctngbflld19_t;
-typedef struct { const void *f0; uint8_t f1[16]; const void *f2; uint8_t f3[8]; } gm_kftai7jcsu0_t;
+typedef struct { const void *f0; uint8_t f1[16]; const void *f2; uint8_t f3[8]; } gm_ka06kvb7to9_t;
 typedef struct { uint64_t f0; uint64_t f1; } gm_t2lqu8jsj511d;
 typedef struct { void * f0; void * f1; } gm_t3mf58gv9kf3n;
 typedef struct { uint64_t f0; } gm_t4ce0jd3tdro4;
@@ -2650,8 +2650,8 @@ GM_NOINLINE bool gm_pf454qfrpt6r(gm_node *cx, const void *d, uintptr_t n, const 
 GM_NOINLINE void gm_pfmaojsuds6a(gm_node *cx, gm_b16_8 a, const char *file, uint32_t line, uint32_t col);
 void gm_pt_main_6cov5v1_20(void *req, gm_cont k);
 void gm_wb_main_6cov5v1_0(gm_fiber *fb);
-extern void * gm_x_calloc_vh4vpaq(uint64_t, uint64_t) __asm__(GM_SYM("calloc"));
-extern void gm_x_free_s7ogiil(void *) __asm__(GM_SYM("free"));
+extern void * gm_x_calloc_5bkp1s9(uint64_t, uint64_t) __asm__(GM_SYM("calloc"));
+extern void gm_x_free_fq8mt02(void *) __asm__(GM_SYM("free"));
 extern const gm_c4i68jc4bv0_t gm_c4i68jc4bv0[1] __attribute__((aligned(8)));
 extern const gm_c50isunhcrj_t gm_c50isunhcrj[1] __attribute__((aligned(8)));
 extern const uint8_t gm_c94f17fblj5[1] __attribute__((aligned(1)));
@@ -2673,7 +2673,7 @@ extern void *const gm_hdg94u71fodk[];
 extern void *const gm_hdgeou7r8me4[];
 extern void *const gm_hdi89od33hkv[];
 extern void *const gm_hdiro1akhbi4[];
-extern const gm_kftai7jcsu0_t gm_kftai7jcsu0[1] __attribute__((aligned(8)));
+extern const gm_ka06kvb7to9_t gm_ka06kvb7to9[1] __attribute__((aligned(8)));
 extern const uint8_t gm_s06m3met1mb9v[3];
 extern const uint8_t gm_s07iqjq52hems[5];
 extern const uint8_t gm_s19jg4ct3aq11[6];
@@ -5769,7 +5769,7 @@ gm_lb6:;
                         goto gm_lb3;
                     }
 gm_lb7:;
-                    gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 457, 25);
+                    gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 458, 25);
                 }
 gm_lb3:;
                 gm_t9qkh0rsooc8d t35 = gm_l7;
@@ -6354,7 +6354,7 @@ gm_lb30:;
             goto gm_lb1;
         }
 gm_lb29:;
-        gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 292, 5);
+        gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 293, 5);
     }
 gm_lb1:;
     F.ret = GM_ZERO(gm_b0_1);
@@ -6438,7 +6438,7 @@ inline __attribute__((aligned(4))) gm_b0_1 gm_f_check_arguments_are_text_r4m8jtj
                 }
                 uint64_t t27 = gm_l2;
                 uint64_t r28; bool o29 = __builtin_add_overflow(t27, ((uint64_t)1ULL), &r28);
-                if (o29) gm_trap("integer overflow in `+`", gm_srcgs96ai7rj93j, 390, 9);
+                if (o29) gm_trap("integer overflow in `+`", gm_srcgs96ai7rj93j, 391, 9);
                 uint64_t t30 = r28;
                 gm_l2 = t30;
                 {
@@ -6809,7 +6809,7 @@ gm_lb15:;
             __builtin_unreachable();
         }
 gm_lb16:;
-        gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 235, 5);
+        gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 236, 5);
     }
 gm_lb1:;
     gm_t9qkh0rsooc8d t78 = gm_l1;
@@ -6837,7 +6837,7 @@ __attribute__((aligned(4))) gm_b0_1 gm_f_compiler_main_rh1a7t4(void *env, gm_nod
     uint8_t gm_l7;
     {
         gm_node *pn11 = gm_find(cx, 621690230);
-        if (!pn11) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 154, 13);
+        if (!pn11) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 155, 13);
         gm_b16_8 t12;
         if (pn11->kind == GM_NATIVE) {
             size_t argn; const void *argp = gm_args(&argn);
@@ -7007,7 +7007,7 @@ __attribute__((aligned(4))) gm_b0_1 gm_f_compiler_main_rh1a7t4(void *env, gm_nod
             if (gm_unw.kind) {
                 goto gm_ld10_1;
             }
-            gm_pfmaojsuds6a(cx, t59, gm_srcgs96ai7rj93j, 165, 9);
+            gm_pfmaojsuds6a(cx, t59, gm_srcgs96ai7rj93j, 166, 9);
             if (gm_unw.kind) {
                 goto gm_ld10_1;
             }
@@ -7057,7 +7057,7 @@ gm_lb7:;
                         goto gm_lb6;
                     }
 gm_lb8:;
-                    gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 172, 8);
+                    gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 173, 8);
                 }
 gm_lb6:;
                 uint8_t t67 = gm_l7;
@@ -7231,7 +7231,7 @@ inline __attribute__((aligned(4))) void gm_f_help_topic_l4hcqu9(void *gm_out, gm
     uint64_t t21 = GM_LD(uint64_t, (((uint8_t *)&gm_l0) + 8));
     uint64_t t22 = (uintptr_t)((uint64_t)2ULL);
     uint64_t t23 = (uintptr_t)t21;
-    if (t22 > t23 || t23 > (uintptr_t)t21) gm_trap_slice(t22, t23, t21, gm_srcgs96ai7rj93j, 399, 14);
+    if (t22 > t23 || t23 > (uintptr_t)t21) gm_trap_slice(t22, t23, t21, gm_srcgs96ai7rj93j, 400, 14);
     uint64_t t24 = ((uintptr_t)t21) - (uintptr_t)((uint64_t)2ULL);
     gm_b16_8 t25;
     GM_ST(void *, (uint8_t *)&t25, (void *)(((uint8_t *)t20 + (uintptr_t)((uint64_t)2ULL) * 16)));
@@ -7280,7 +7280,7 @@ inline __attribute__((aligned(4))) void gm_f_help_topic_l4hcqu9(void *gm_out, gm
                         goto gm_lb4;
                     }
 gm_lb5:;
-                    gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 399, 5);
+                    gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 400, 5);
                 }
 gm_lb4:;
             }
@@ -7587,13 +7587,13 @@ gm_lb7:;
                                         gm_b16_8 t88 = GM_LD(gm_b16_8, (((uint8_t *)&F.l7) + 568));
                                         gm_l8 = t88;
                                         gm_b16_8 t89 = gm_l8;
-                                        if (gm_pf454qfrpt6r((&wn45), gm_s5lqhiu2bn6of, 7, gm_srcgs96ai7rj93j, 511, 21)) {
+                                        if (gm_pf454qfrpt6r((&wn45), gm_s5lqhiu2bn6of, 7, gm_srcgs96ai7rj93j, 512, 21)) {
                                             goto gm_ll47;
                                         }
-                                        if ((GM_LD(uintptr_t, ((uint8_t *)&t89) + 8) != 0 && gm_pf454qfrpt6r((&wn45), GM_LD(void *, ((uint8_t *)&t89)), GM_LD(uintptr_t, ((uint8_t *)&t89) + 8), gm_srcgs96ai7rj93j, 511, 21))) {
+                                        if ((GM_LD(uintptr_t, ((uint8_t *)&t89) + 8) != 0 && gm_pf454qfrpt6r((&wn45), GM_LD(void *, ((uint8_t *)&t89)), GM_LD(uintptr_t, ((uint8_t *)&t89) + 8), gm_srcgs96ai7rj93j, 512, 21))) {
                                             goto gm_ll47;
                                         }
-                                        if (gm_pf454qfrpt6r((&wn45), gm_so514oj5nbhcu, 1, gm_srcgs96ai7rj93j, 511, 21)) {
+                                        if (gm_pf454qfrpt6r((&wn45), gm_so514oj5nbhcu, 1, gm_srcgs96ai7rj93j, 512, 21)) {
                                             goto gm_ll47;
                                         }
                                         F.ret = ((uint8_t)1ULL);
@@ -7707,7 +7707,7 @@ gm_lb9:;
                                     if (!t122) {
                                         goto gm_lb12;
                                     }
-                                    if (gm_pf454qfrpt6r((&wn45), gm_som446v3b5hhj, 175, gm_srcgs96ai7rj93j, 522, 17)) {
+                                    if (gm_pf454qfrpt6r((&wn45), gm_som446v3b5hhj, 175, gm_srcgs96ai7rj93j, 523, 17)) {
                                         goto gm_ll47;
                                     }
                                     F.ret = ((uint8_t)1ULL);
@@ -7738,7 +7738,7 @@ gm_lb11:;
                                     gm_b16_8 t127 = GM_LD(gm_b16_8, ((uint8_t *)&gm_l26));
                                     gm_l12 = t127;
                                 } else {
-                                    if (gm_pf454qfrpt6r((&wn45), gm_srbaplcuib5iq, 88, gm_srcgs96ai7rj93j, 530, 17)) {
+                                    if (gm_pf454qfrpt6r((&wn45), gm_srbaplcuib5iq, 88, gm_srcgs96ai7rj93j, 531, 17)) {
                                         goto gm_ll47;
                                     }
                                     F.ret = ((uint8_t)2ULL);
@@ -7762,13 +7762,13 @@ gm_lb11:;
                                     gm_b16_8 t133 = GM_LD(gm_b16_8, (((uint8_t *)&gm_l28) + 8));
                                     gm_l13 = t133;
                                     gm_b16_8 t134 = gm_l13;
-                                    if (gm_pf454qfrpt6r((&wn45), gm_s5lqhiu2bn6of, 7, gm_srcgs96ai7rj93j, 534, 17)) {
+                                    if (gm_pf454qfrpt6r((&wn45), gm_s5lqhiu2bn6of, 7, gm_srcgs96ai7rj93j, 535, 17)) {
                                         goto gm_ll47;
                                     }
-                                    if ((GM_LD(uintptr_t, ((uint8_t *)&t134) + 8) != 0 && gm_pf454qfrpt6r((&wn45), GM_LD(void *, ((uint8_t *)&t134)), GM_LD(uintptr_t, ((uint8_t *)&t134) + 8), gm_srcgs96ai7rj93j, 534, 17))) {
+                                    if ((GM_LD(uintptr_t, ((uint8_t *)&t134) + 8) != 0 && gm_pf454qfrpt6r((&wn45), GM_LD(void *, ((uint8_t *)&t134)), GM_LD(uintptr_t, ((uint8_t *)&t134) + 8), gm_srcgs96ai7rj93j, 535, 17))) {
                                         goto gm_ll47;
                                     }
-                                    if (gm_pf454qfrpt6r((&wn45), gm_so514oj5nbhcu, 1, gm_srcgs96ai7rj93j, 534, 17)) {
+                                    if (gm_pf454qfrpt6r((&wn45), gm_so514oj5nbhcu, 1, gm_srcgs96ai7rj93j, 535, 17)) {
                                         goto gm_ll47;
                                     }
                                     F.ret = ((uint8_t)2ULL);
@@ -7805,7 +7805,7 @@ gm_lb13:;
                                     gm_b16_8 t143 = GM_LD(gm_b16_8, ((uint8_t *)&gm_l29));
                                     gm_l14 = t143;
                                     gm_b16_8 t144 = gm_l14;
-                                    gm_pfmaojsuds6a((&wn45), t144, gm_srcgs96ai7rj93j, 539, 48);
+                                    gm_pfmaojsuds6a((&wn45), t144, gm_srcgs96ai7rj93j, 540, 48);
                                     if (gm_unw.kind) {
                                         goto gm_ll47;
                                     }
@@ -7861,7 +7861,7 @@ gm_lb15:;
                                 GM_ST(void *, (uint8_t *)&t160, (void *)(gm_sso5146mra52j));
                                 GM_ST(uintptr_t, (uint8_t *)&t160 + 8, (uintptr_t)(17));
                                 gm_node *pn161 = gm_find((&wn45), 621690230);
-                                if (!pn161) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 546, 29);
+                                if (!pn161) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 547, 29);
                                 gm_th2lqbo77pvsc t162;
                                 if (pn161->kind == GM_NATIVE) {
                                     const uint8_t *ev; size_t evn;
@@ -7901,7 +7901,7 @@ gm_lb18:;
                                     goto gm_lb17;
                                 }
 gm_lb19:;
-                                gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 546, 29);
+                                gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 547, 29);
                             }
 gm_lb17:;
                             uint8_t t167 = gm_l31;
@@ -7958,7 +7958,7 @@ gm_lb17:;
                                         if (gm_unw.kind) {
                                             goto gm_ll47;
                                         }
-                                        gm_pfmaojsuds6a((&wn45), t189, gm_srcgs96ai7rj93j, 555, 21);
+                                        gm_pfmaojsuds6a((&wn45), t189, gm_srcgs96ai7rj93j, 556, 21);
                                         if (gm_unw.kind) {
                                             goto gm_ll47;
                                         }
@@ -8017,7 +8017,7 @@ gm_lb23:;
                                                         goto gm_lb22;
                                                     }
 gm_lb24:;
-                                                    gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 559, 107);
+                                                    gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 560, 107);
                                                 }
 gm_lb22:;
                                                 uint8_t t208 = gm_l36;
@@ -8140,7 +8140,7 @@ gm_lb28:;
                                                 if (gm_unw.kind) {
                                                     goto gm_ll47;
                                                 }
-                                                gm_pfmaojsuds6a((&wn45), t246, gm_srcgs96ai7rj93j, 568, 33);
+                                                gm_pfmaojsuds6a((&wn45), t246, gm_srcgs96ai7rj93j, 569, 33);
                                                 if (gm_unw.kind) {
                                                     goto gm_ll47;
                                                 }
@@ -8158,7 +8158,7 @@ gm_lb32:;
                                                 if (gm_unw.kind) {
                                                     goto gm_ll47;
                                                 }
-                                                gm_pfmaojsuds6a((&wn45), t250, gm_srcgs96ai7rj93j, 569, 33);
+                                                gm_pfmaojsuds6a((&wn45), t250, gm_srcgs96ai7rj93j, 570, 33);
                                                 if (gm_unw.kind) {
                                                     goto gm_ll47;
                                                 }
@@ -8220,7 +8220,7 @@ gm_lb35:;
                                                 goto gm_lb27;
                                             }
 gm_lb36:;
-                                            gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 566, 21);
+                                            gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 567, 21);
                                         }
 gm_lb27:;
                                     }
@@ -8315,7 +8315,7 @@ inline __attribute__((aligned(4))) gm_b0_1 gm_f_main_6cov5v1(void *env, gm_node 
     F.h.clause_lit = 0 && env != NULL;
     (void)inst;
     {
-        void * t5 = gm_x_calloc_vh4vpaq(((uint64_t)1ULL), ((uint64_t)1073741824ULL));
+        void * t5 = gm_x_calloc_5bkp1s9(((uint64_t)1ULL), ((uint64_t)1073741824ULL));
         F.l2 = t5;
         uint8_t t6 = (uint8_t)(GM_LD(void *, ((uint8_t *)&F.l2)) != 0);
         if (t6) {
@@ -8346,22 +8346,22 @@ inline __attribute__((aligned(4))) gm_b0_1 gm_f_main_6cov5v1(void *env, gm_node 
             void * t15 = t14;
             gm_node wn16 = {.eff = 1597678050, .kind = GM_DECL, .clauses = gm_hd3ip07hju0a, .env = (void *)&t15, .hctx = cx, .with_frame = &F.h, .with_label = 0, .result = (void *)&F.w0, .fw = &gw13, .next = cx};
             gw13.body_cx = (&wn16);
-            gm_fiber *fb22 = gm_fiber_new(&gw13, (uint8_t *)GM_LD(void *, ((uint8_t *)&t12)), GM_LD(uintptr_t, ((uint8_t *)&t12) + 8), gm_wb_main_6cov5v1_0, 0, gm_srcgs96ai7rj93j, 147, 5);
+            gm_fiber *fb22 = gm_fiber_new(&gw13, (uint8_t *)GM_LD(void *, ((uint8_t *)&t12)), GM_LD(uintptr_t, ((uint8_t *)&t12) + 8), gm_wb_main_6cov5v1_0, 0, gm_srcgs96ai7rj93j, 148, 5);
             fb22->frame = &F; fb22->env = env; fb22->inst = inst; fb22->cx = (&wn16);
             gm_with_go(&gw13, fb22);
             for (;;) {
                 if (gw13.event == GM_EV_PERFORM) {
                     gm_with_clause(&gw13);
                     if (gm_unw.kind == GM_RESUME) { gm_unw.kind = GM_NONE; gm_with_go(&gw13, gw13.next); continue; }
-                    gm_with_end(&gw13, !(gm_unw.kind == GM_BREAK && gm_unw.frame == &F.h && gm_unw.label == 0), gm_srcgs96ai7rj93j, 147, 5);
+                    gm_with_end(&gw13, !(gm_unw.kind == GM_BREAK && gm_unw.frame == &F.h && gm_unw.label == 0), gm_srcgs96ai7rj93j, 148, 5);
                 } else if (gw13.event_fiber == fb22 && !gm_unw.kind) {
-                    gm_with_end(&gw13, false, gm_srcgs96ai7rj93j, 147, 5);
+                    gm_with_end(&gw13, false, gm_srcgs96ai7rj93j, 148, 5);
                     goto gm_lb2;
                 } else {
-                    if (!gm_unw.kind) gm_trap("a fiber's function returned", gm_srcgs96ai7rj93j, 147, 5);
-                    gm_with_end(&gw13, true, gm_srcgs96ai7rj93j, 147, 5);
+                    if (!gm_unw.kind) gm_trap("a fiber's function returned", gm_srcgs96ai7rj93j, 148, 5);
+                    gm_with_end(&gw13, true, gm_srcgs96ai7rj93j, 148, 5);
                 }
-                if (!gm_unw.kind) gm_trap("internal error: a `ctl` clause finished normally", gm_srcgs96ai7rj93j, 147, 5);
+                if (!gm_unw.kind) gm_trap("internal error: a `ctl` clause finished normally", gm_srcgs96ai7rj93j, 148, 5);
                 goto gm_ll24;
 gm_ll24:;
                 if (gm_unw.kind == GM_BREAK && gm_unw.frame == &F.h && gm_unw.label == 0) { gm_unw.kind = GM_NONE; goto we23; }
@@ -8377,7 +8377,7 @@ gm_lb2:;
     }
     {
         void * t26 = F.l0;
-        gm_x_free_s7ogiil(t26);
+        gm_x_free_fq8mt02(t26);
     }
     goto gm_ls27;
 gm_ld4_2:;
@@ -8391,7 +8391,7 @@ gm_ld4_1:;
     {
         gm_unwind gm_saved = gm_unw; gm_unw.kind = GM_NONE;
         void * t29 = F.l0;
-        gm_x_free_s7ogiil(t29);
+        gm_x_free_fq8mt02(t29);
         gm_unw = gm_saved;
     }
     goto gm_lad;
@@ -8736,13 +8736,13 @@ __attribute__((aligned(4))) gm_t0tkvhfruj18c gm_f_process_file_igvmu0h(void *env
                 gm_b16_8 t23 = GM_LD(gm_b16_8, (((uint8_t *)&gm_l15) + 8));
                 gm_l4 = t23;
                 gm_b16_8 t24 = gm_l4;
-                if (gm_pf454qfrpt6r(cx, gm_s5lqhiu2bn6of, 7, gm_srcgs96ai7rj93j, 417, 13)) {
+                if (gm_pf454qfrpt6r(cx, gm_s5lqhiu2bn6of, 7, gm_srcgs96ai7rj93j, 418, 13)) {
                     goto gm_lad;
                 }
-                if ((GM_LD(uintptr_t, ((uint8_t *)&t24) + 8) != 0 && gm_pf454qfrpt6r(cx, GM_LD(void *, ((uint8_t *)&t24)), GM_LD(uintptr_t, ((uint8_t *)&t24) + 8), gm_srcgs96ai7rj93j, 417, 13))) {
+                if ((GM_LD(uintptr_t, ((uint8_t *)&t24) + 8) != 0 && gm_pf454qfrpt6r(cx, GM_LD(void *, ((uint8_t *)&t24)), GM_LD(uintptr_t, ((uint8_t *)&t24) + 8), gm_srcgs96ai7rj93j, 418, 13))) {
                     goto gm_lad;
                 }
-                if (gm_pf454qfrpt6r(cx, gm_so514oj5nbhcu, 1, gm_srcgs96ai7rj93j, 417, 13)) {
+                if (gm_pf454qfrpt6r(cx, gm_so514oj5nbhcu, 1, gm_srcgs96ai7rj93j, 418, 13)) {
                     goto gm_lad;
                 }
                 gm_t0tkvhfruj18c t25;
@@ -8785,7 +8785,7 @@ gm_lb3:;
                     goto gm_lb2;
                 }
 gm_lb4:;
-                gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 423, 12);
+                gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 424, 12);
             }
 gm_lb2:;
             uint8_t t33 = gm_l16;
@@ -8973,7 +8973,7 @@ gm_lb2:;
             }
             gm_b16_8 t100 = GM_LD(gm_b16_8, ((uint8_t *)&F.l11));
             gm_b16_8 t101 = GM_LD(gm_b16_8, ((uint8_t *)&t100));
-            gm_pfmaojsuds6a((&wn58), t101, gm_srcgs96ai7rj93j, 444, 9);
+            gm_pfmaojsuds6a((&wn58), t101, gm_srcgs96ai7rj93j, 445, 9);
             if (gm_unw.kind) {
                 goto gm_ll60;
             }
@@ -9035,7 +9035,7 @@ we59:;
             gm_node wn117 = {.eff = 587034433, .kind = GM_DECL, .clauses = gm_hdc8vom6of5j, .env = (void *)&t116, .hctx = cx, .with_frame = &F.h, .with_label = 0, .result = (void *)&F.w0, .fw = NULL, .next = cx};
             gm_b16_8 t120 = gm_l5;
             gm_b16_8 t121 = GM_LD(gm_b16_8, ((uint8_t *)&t120));
-            gm_b0_1 t122 = gm_f_free_rkuh2rm_sb9n84p((void *)NULL, (&wn117), NULL, t121, &(*(gm_tb40qn7hk0tl9 *)((uint8_t *)gm_kftai7jcsu0)));
+            gm_b0_1 t122 = gm_f_free_rkuh2rm_sb9n84p((void *)NULL, (&wn117), NULL, t121, &(*(gm_tb40qn7hk0tl9 *)((uint8_t *)gm_ka06kvb7to9)));
         }
 gm_lb114:;
 we118:;
@@ -9057,7 +9057,7 @@ gm_ld8_1:;
             gm_node wn128 = {.eff = 587034433, .kind = GM_DECL, .clauses = gm_hdc8vom6of5j, .env = (void *)&t127, .hctx = cx, .with_frame = &F.h, .with_label = 0, .result = (void *)&F.w0, .fw = NULL, .next = cx};
             gm_b16_8 t131 = gm_l5;
             gm_b16_8 t132 = GM_LD(gm_b16_8, ((uint8_t *)&t131));
-            gm_b0_1 t133 = gm_f_free_rkuh2rm_sb9n84p((void *)NULL, (&wn128), NULL, t132, &(*(gm_tb40qn7hk0tl9 *)((uint8_t *)gm_kftai7jcsu0)));
+            gm_b0_1 t133 = gm_f_free_rkuh2rm_sb9n84p((void *)NULL, (&wn128), NULL, t132, &(*(gm_tb40qn7hk0tl9 *)((uint8_t *)gm_ka06kvb7to9)));
         }
 gm_lb125:;
 we129:;
@@ -9119,23 +9119,23 @@ inline __attribute__((aligned(4))) gm_b0_1 gm_f_process_files_1slg8oc(void *env,
                         uint8_t t19 = (t18 > ((uint64_t)1ULL));
                         if (t19) {
                             gm_b16_8 t20 = gm_l6;
-                            if (gm_pf1m4b8q4e78(cx, gm_s07iqjq52hems, 4, gm_srcgs96ai7rj93j, 350, 13)) {
+                            if (gm_pf1m4b8q4e78(cx, gm_s07iqjq52hems, 4, gm_srcgs96ai7rj93j, 351, 13)) {
                                 goto gm_lad;
                             }
-                            if ((GM_LD(uintptr_t, ((uint8_t *)&t20) + 8) != 0 && gm_pf1m4b8q4e78(cx, GM_LD(void *, ((uint8_t *)&t20)), GM_LD(uintptr_t, ((uint8_t *)&t20) + 8), gm_srcgs96ai7rj93j, 350, 13))) {
+                            if ((GM_LD(uintptr_t, ((uint8_t *)&t20) + 8) != 0 && gm_pf1m4b8q4e78(cx, GM_LD(void *, ((uint8_t *)&t20)), GM_LD(uintptr_t, ((uint8_t *)&t20) + 8), gm_srcgs96ai7rj93j, 351, 13))) {
                                 goto gm_lad;
                             }
-                            if (gm_pf1m4b8q4e78(cx, gm_s5gaofiqkqtj6, 5, gm_srcgs96ai7rj93j, 350, 13)) {
+                            if (gm_pf1m4b8q4e78(cx, gm_s5gaofiqkqtj6, 5, gm_srcgs96ai7rj93j, 351, 13)) {
                                 goto gm_lad;
                             }
                             gm_b16_8 t21 = gm_l6;
-                            if (gm_pf454qfrpt6r(cx, gm_s07iqjq52hems, 4, gm_srcgs96ai7rj93j, 351, 13)) {
+                            if (gm_pf454qfrpt6r(cx, gm_s07iqjq52hems, 4, gm_srcgs96ai7rj93j, 352, 13)) {
                                 goto gm_lad;
                             }
-                            if ((GM_LD(uintptr_t, ((uint8_t *)&t21) + 8) != 0 && gm_pf454qfrpt6r(cx, GM_LD(void *, ((uint8_t *)&t21)), GM_LD(uintptr_t, ((uint8_t *)&t21) + 8), gm_srcgs96ai7rj93j, 351, 13))) {
+                            if ((GM_LD(uintptr_t, ((uint8_t *)&t21) + 8) != 0 && gm_pf454qfrpt6r(cx, GM_LD(void *, ((uint8_t *)&t21)), GM_LD(uintptr_t, ((uint8_t *)&t21) + 8), gm_srcgs96ai7rj93j, 352, 13))) {
                                 goto gm_lad;
                             }
-                            if (gm_pf454qfrpt6r(cx, gm_s5gaofiqkqtj6, 5, gm_srcgs96ai7rj93j, 351, 13)) {
+                            if (gm_pf454qfrpt6r(cx, gm_s5gaofiqkqtj6, 5, gm_srcgs96ai7rj93j, 352, 13)) {
                                 goto gm_lad;
                             }
                         }
@@ -9153,13 +9153,13 @@ inline __attribute__((aligned(4))) gm_b0_1 gm_f_process_files_1slg8oc(void *env,
                                     goto gm_lb7;
                                 }
                                 gm_b16_8 t26 = gm_l6;
-                                if (gm_pf454qfrpt6r(cx, gm_sqefppq1so38u, 20, gm_srcgs96ai7rj93j, 355, 17)) {
+                                if (gm_pf454qfrpt6r(cx, gm_sqefppq1so38u, 20, gm_srcgs96ai7rj93j, 356, 17)) {
                                     goto gm_lad;
                                 }
-                                if ((GM_LD(uintptr_t, ((uint8_t *)&t26) + 8) != 0 && gm_pf454qfrpt6r(cx, GM_LD(void *, ((uint8_t *)&t26)), GM_LD(uintptr_t, ((uint8_t *)&t26) + 8), gm_srcgs96ai7rj93j, 355, 17))) {
+                                if ((GM_LD(uintptr_t, ((uint8_t *)&t26) + 8) != 0 && gm_pf454qfrpt6r(cx, GM_LD(void *, ((uint8_t *)&t26)), GM_LD(uintptr_t, ((uint8_t *)&t26) + 8), gm_srcgs96ai7rj93j, 356, 17))) {
                                     goto gm_lad;
                                 }
-                                if (gm_pf454qfrpt6r(cx, gm_s06m3met1mb9v, 2, gm_srcgs96ai7rj93j, 355, 17)) {
+                                if (gm_pf454qfrpt6r(cx, gm_s06m3met1mb9v, 2, gm_srcgs96ai7rj93j, 356, 17)) {
                                     goto gm_lad;
                                 }
                                 gm_l3 = ((uint8_t)2ULL);
@@ -9182,13 +9182,13 @@ gm_lb7:;
                                 goto gm_lb6;
                             }
 gm_lb8:;
-                            gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 353, 9);
+                            gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 354, 9);
                         }
 gm_lb6:;
                         goto gm_lb4;
                     }
 gm_lb5:;
-                    gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 348, 5);
+                    gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 349, 5);
                 }
 gm_lb4:;
             }
@@ -9204,7 +9204,7 @@ gm_lb1:;
     if (t35) {
         uint8_t t36 = gm_l3;
         gm_node *pn37 = gm_find(cx, 621690230);
-        if (!pn37) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 363, 26);
+        if (!pn37) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 364, 26);
         if (pn37->kind == GM_NATIVE) {
             gm_unw.code = (uint8_t)t36;
             gm_unw.kind = GM_EXIT; gm_unw.frame = NULL; gm_unw.label = 0; gm_unw.is_err = 1;
@@ -9369,12 +9369,12 @@ gm_lb8:;
                         goto gm_lb6;
                     }
 gm_lb9:;
-                    gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 266, 9);
+                    gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 267, 9);
                 }
 gm_lb6:;
                 uint64_t t55 = gm_l4;
                 uint64_t r56; bool o57 = __builtin_add_overflow(t55, ((uint64_t)1ULL), &r56);
-                if (o57) gm_trap("integer overflow in `+`", gm_srcgs96ai7rj93j, 275, 9);
+                if (o57) gm_trap("integer overflow in `+`", gm_srcgs96ai7rj93j, 276, 9);
                 uint64_t t58 = r56;
                 gm_l4 = t58;
                 void * t59 = gm_l1;
@@ -9425,7 +9425,7 @@ gm_lb12:;
                             goto gm_lb10;
                         }
 gm_lb13:;
-                        gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 277, 13);
+                        gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 278, 13);
                     }
 gm_lb10:;
                 }
@@ -9526,7 +9526,7 @@ __attribute__((aligned(4))) uint8_t gm_f_run_standalone_command_rnlbo5h(void *en
         uint64_t t23 = GM_LD(uint64_t, (((uint8_t *)&gm_l0) + 8));
         uint64_t t24 = (uintptr_t)((uint64_t)2ULL);
         uint64_t t25 = (uintptr_t)t23;
-        if (t24 > t25 || t25 > (uintptr_t)t23) gm_trap_slice(t24, t25, t23, gm_srcgs96ai7rj93j, 182, 48);
+        if (t24 > t25 || t25 > (uintptr_t)t23) gm_trap_slice(t24, t25, t23, gm_srcgs96ai7rj93j, 183, 48);
         uint64_t t26 = ((uintptr_t)t23) - (uintptr_t)((uint64_t)2ULL);
         gm_b16_8 t27;
         GM_ST(void *, (uint8_t *)&t27, (void *)(((uint8_t *)t22 + (uintptr_t)((uint64_t)2ULL) * 16)));
@@ -9536,7 +9536,7 @@ __attribute__((aligned(4))) uint8_t gm_f_run_standalone_command_rnlbo5h(void *en
             goto gm_lad;
         }
         gm_node *pn29 = gm_find(cx, 621690230);
-        if (!pn29) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 182, 27);
+        if (!pn29) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 183, 27);
         if (pn29->kind == GM_NATIVE) {
             gm_unw.code = (uint8_t)t28;
             gm_unw.kind = GM_EXIT; gm_unw.frame = NULL; gm_unw.label = 0; gm_unw.is_err = 1;
@@ -9578,13 +9578,13 @@ __attribute__((aligned(4))) uint8_t gm_f_run_standalone_command_rnlbo5h(void *en
                     goto gm_lad;
                 }
                 gm_b16_8 t40 = GM_LD(gm_b16_8, ((uint8_t *)gm_crqb3tjd618));
-                if ((GM_LD(uintptr_t, ((uint8_t *)&t39) + 8) != 0 && gm_pf1m4b8q4e78(cx, GM_LD(void *, ((uint8_t *)&t39)), GM_LD(uintptr_t, ((uint8_t *)&t39) + 8), gm_srcgs96ai7rj93j, 185, 13))) {
+                if ((GM_LD(uintptr_t, ((uint8_t *)&t39) + 8) != 0 && gm_pf1m4b8q4e78(cx, GM_LD(void *, ((uint8_t *)&t39)), GM_LD(uintptr_t, ((uint8_t *)&t39) + 8), gm_srcgs96ai7rj93j, 186, 13))) {
                     goto gm_lad;
                 }
-                if (gm_pf1m4b8q4e78(cx, gm_so514oj5nbhcu, 1, gm_srcgs96ai7rj93j, 185, 13)) {
+                if (gm_pf1m4b8q4e78(cx, gm_so514oj5nbhcu, 1, gm_srcgs96ai7rj93j, 186, 13)) {
                     goto gm_lad;
                 }
-                if ((GM_LD(uintptr_t, ((uint8_t *)&t40) + 8) != 0 && gm_pf1m4b8q4e78(cx, GM_LD(void *, ((uint8_t *)&t40)), GM_LD(uintptr_t, ((uint8_t *)&t40) + 8), gm_srcgs96ai7rj93j, 185, 13))) {
+                if ((GM_LD(uintptr_t, ((uint8_t *)&t40) + 8) != 0 && gm_pf1m4b8q4e78(cx, GM_LD(void *, ((uint8_t *)&t40)), GM_LD(uintptr_t, ((uint8_t *)&t40) + 8), gm_srcgs96ai7rj93j, 186, 13))) {
                     goto gm_lad;
                 }
                 F.ret = ((uint8_t)1);
@@ -9613,7 +9613,7 @@ __attribute__((aligned(4))) uint8_t gm_f_run_standalone_command_rnlbo5h(void *en
                     goto gm_lad;
                 }
                 gm_node *pn51 = gm_find(cx, 621690230);
-                if (!pn51) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 189, 29);
+                if (!pn51) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 190, 29);
                 if (pn51->kind == GM_NATIVE) {
                     gm_unw.code = (uint8_t)t50;
                     gm_unw.kind = GM_EXIT; gm_unw.frame = NULL; gm_unw.label = 0; gm_unw.is_err = 1;
@@ -9643,7 +9643,7 @@ __attribute__((aligned(4))) uint8_t gm_f_run_standalone_command_rnlbo5h(void *en
                     goto gm_lad;
                 }
                 gm_node *pn60 = gm_find(cx, 621690230);
-                if (!pn60) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 190, 29);
+                if (!pn60) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 191, 29);
                 if (pn60->kind == GM_NATIVE) {
                     gm_unw.code = (uint8_t)t59;
                     gm_unw.kind = GM_EXIT; gm_unw.frame = NULL; gm_unw.label = 0; gm_unw.is_err = 1;
@@ -9673,7 +9673,7 @@ __attribute__((aligned(4))) uint8_t gm_f_run_standalone_command_rnlbo5h(void *en
                     goto gm_lad;
                 }
                 gm_node *pn69 = gm_find(cx, 621690230);
-                if (!pn69) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 191, 32);
+                if (!pn69) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 192, 32);
                 if (pn69->kind == GM_NATIVE) {
                     gm_unw.code = (uint8_t)t68;
                     gm_unw.kind = GM_EXIT; gm_unw.frame = NULL; gm_unw.label = 0; gm_unw.is_err = 1;
@@ -9703,7 +9703,7 @@ __attribute__((aligned(4))) uint8_t gm_f_run_standalone_command_rnlbo5h(void *en
                     goto gm_lad;
                 }
                 gm_node *pn78 = gm_find(cx, 621690230);
-                if (!pn78) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 192, 30);
+                if (!pn78) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 193, 30);
                 if (pn78->kind == GM_NATIVE) {
                     gm_unw.code = (uint8_t)t77;
                     gm_unw.kind = GM_EXIT; gm_unw.frame = NULL; gm_unw.label = 0; gm_unw.is_err = 1;
@@ -9732,7 +9732,7 @@ gm_lb1:;
         uint64_t t84 = GM_LD(uint64_t, (((uint8_t *)&gm_l0) + 8));
         uint64_t t85 = (uintptr_t)((uint64_t)2ULL);
         uint64_t t86 = (uintptr_t)t84;
-        if (t85 > t86 || t86 > (uintptr_t)t84) gm_trap_slice(t85, t86, t84, gm_srcgs96ai7rj93j, 194, 85);
+        if (t85 > t86 || t86 > (uintptr_t)t84) gm_trap_slice(t85, t86, t84, gm_srcgs96ai7rj93j, 195, 85);
         uint64_t t87 = ((uintptr_t)t84) - (uintptr_t)((uint64_t)2ULL);
         gm_b16_8 t88;
         GM_ST(void *, (uint8_t *)&t88, (void *)(((uint8_t *)t83 + (uintptr_t)((uint64_t)2ULL) * 16)));
@@ -9742,7 +9742,7 @@ gm_lb1:;
             goto gm_lad;
         }
         gm_node *pn90 = gm_find(cx, 621690230);
-        if (!pn90) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 194, 42);
+        if (!pn90) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 195, 42);
         if (pn90->kind == GM_NATIVE) {
             gm_unw.code = (uint8_t)t89;
             gm_unw.kind = GM_EXIT; gm_unw.frame = NULL; gm_unw.label = 0; gm_unw.is_err = 1;
@@ -9780,7 +9780,7 @@ gm_lb1:;
             if (gm_unw.kind) {
                 goto gm_lad;
             }
-            gm_pfmaojsuds6a(cx, t98, gm_srcgs96ai7rj93j, 196, 9);
+            gm_pfmaojsuds6a(cx, t98, gm_srcgs96ai7rj93j, 197, 9);
             if (gm_unw.kind) {
                 goto gm_lad;
             }
@@ -9805,13 +9805,13 @@ gm_lb1:;
         uint8_t t104 = (uint8_t)(t103);
         if (t104) {
             gm_b16_8 t105 = GM_LD(gm_b16_8, ((uint8_t *)gm_c4i68jc4bv0));
-            if (gm_pf1m4b8q4e78(cx, gm_su5tga7voctrl, 6, gm_srcgs96ai7rj93j, 200, 9)) {
+            if (gm_pf1m4b8q4e78(cx, gm_su5tga7voctrl, 6, gm_srcgs96ai7rj93j, 201, 9)) {
                 goto gm_lad;
             }
-            if ((GM_LD(uintptr_t, ((uint8_t *)&t105) + 8) != 0 && gm_pf1m4b8q4e78(cx, GM_LD(void *, ((uint8_t *)&t105)), GM_LD(uintptr_t, ((uint8_t *)&t105) + 8), gm_srcgs96ai7rj93j, 200, 9))) {
+            if ((GM_LD(uintptr_t, ((uint8_t *)&t105) + 8) != 0 && gm_pf1m4b8q4e78(cx, GM_LD(void *, ((uint8_t *)&t105)), GM_LD(uintptr_t, ((uint8_t *)&t105) + 8), gm_srcgs96ai7rj93j, 201, 9))) {
                 goto gm_lad;
             }
-            if (gm_pf1m4b8q4e78(cx, gm_so514oj5nbhcu, 1, gm_srcgs96ai7rj93j, 200, 9)) {
+            if (gm_pf1m4b8q4e78(cx, gm_so514oj5nbhcu, 1, gm_srcgs96ai7rj93j, 201, 9)) {
                 goto gm_lad;
             }
             F.ret = ((uint8_t)1);
@@ -9828,7 +9828,7 @@ gm_lb1:;
         uint64_t t110 = GM_LD(uint64_t, (((uint8_t *)&gm_l0) + 8));
         uint64_t t111 = (uintptr_t)((uint64_t)2ULL);
         uint64_t t112 = (uintptr_t)t110;
-        if (t111 > t112 || t112 > (uintptr_t)t110) gm_trap_slice(t111, t112, t110, gm_srcgs96ai7rj93j, 203, 48);
+        if (t111 > t112 || t112 > (uintptr_t)t110) gm_trap_slice(t111, t112, t110, gm_srcgs96ai7rj93j, 204, 48);
         uint64_t t113 = ((uintptr_t)t110) - (uintptr_t)((uint64_t)2ULL);
         gm_b16_8 t114;
         GM_ST(void *, (uint8_t *)&t114, (void *)(((uint8_t *)t109 + (uintptr_t)((uint64_t)2ULL) * 16)));
@@ -9838,7 +9838,7 @@ gm_lb1:;
             goto gm_lad;
         }
         gm_node *pn116 = gm_find(cx, 621690230);
-        if (!pn116) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 203, 27);
+        if (!pn116) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 204, 27);
         if (pn116->kind == GM_NATIVE) {
             gm_unw.code = (uint8_t)t115;
             gm_unw.kind = GM_EXIT; gm_unw.frame = NULL; gm_unw.label = 0; gm_unw.is_err = 1;
@@ -9861,7 +9861,7 @@ gm_lb1:;
         uint64_t t121 = GM_LD(uint64_t, (((uint8_t *)&gm_l0) + 8));
         uint64_t t122 = (uintptr_t)((uint64_t)2ULL);
         uint64_t t123 = (uintptr_t)t121;
-        if (t122 > t123 || t123 > (uintptr_t)t121) gm_trap_slice(t122, t123, t121, gm_srcgs96ai7rj93j, 204, 61);
+        if (t122 > t123 || t123 > (uintptr_t)t121) gm_trap_slice(t122, t123, t121, gm_srcgs96ai7rj93j, 205, 61);
         uint64_t t124 = ((uintptr_t)t121) - (uintptr_t)((uint64_t)2ULL);
         gm_b16_8 t125;
         GM_ST(void *, (uint8_t *)&t125, (void *)(((uint8_t *)t120 + (uintptr_t)((uint64_t)2ULL) * 16)));
@@ -9871,7 +9871,7 @@ gm_lb1:;
             goto gm_lad;
         }
         gm_node *pn127 = gm_find(cx, 621690230);
-        if (!pn127) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 204, 30);
+        if (!pn127) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 205, 30);
         if (pn127->kind == GM_NATIVE) {
             gm_unw.code = (uint8_t)t126;
             gm_unw.kind = GM_EXIT; gm_unw.frame = NULL; gm_unw.label = 0; gm_unw.is_err = 1;
@@ -9894,7 +9894,7 @@ gm_lb1:;
         uint64_t t132 = GM_LD(uint64_t, (((uint8_t *)&gm_l0) + 8));
         uint64_t t133 = (uintptr_t)((uint64_t)2ULL);
         uint64_t t134 = (uintptr_t)t132;
-        if (t133 > t134 || t134 > (uintptr_t)t132) gm_trap_slice(t133, t134, t132, gm_srcgs96ai7rj93j, 205, 57);
+        if (t133 > t134 || t134 > (uintptr_t)t132) gm_trap_slice(t133, t134, t132, gm_srcgs96ai7rj93j, 206, 57);
         uint64_t t135 = ((uintptr_t)t132) - (uintptr_t)((uint64_t)2ULL);
         gm_b16_8 t136;
         GM_ST(void *, (uint8_t *)&t136, (void *)(((uint8_t *)t131 + (uintptr_t)((uint64_t)2ULL) * 16)));
@@ -9904,7 +9904,7 @@ gm_lb1:;
             goto gm_lad;
         }
         gm_node *pn138 = gm_find(cx, 621690230);
-        if (!pn138) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 205, 28);
+        if (!pn138) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 206, 28);
         if (pn138->kind == GM_NATIVE) {
             gm_unw.code = (uint8_t)t137;
             gm_unw.kind = GM_EXIT; gm_unw.frame = NULL; gm_unw.label = 0; gm_unw.is_err = 1;
@@ -9953,7 +9953,7 @@ gm_lb1:;
                 if (gm_unw.kind) {
                     goto gm_lad;
                 }
-                gm_pfmaojsuds6a(cx, t152, gm_srcgs96ai7rj93j, 208, 13);
+                gm_pfmaojsuds6a(cx, t152, gm_srcgs96ai7rj93j, 209, 13);
                 if (gm_unw.kind) {
                     goto gm_lad;
                 }
@@ -9972,7 +9972,7 @@ gm_lb3:;
                 }
                 void * t155 = GM_LD(void *, ((uint8_t *)&gm_l0));
                 uint64_t t156 = GM_LD(uint64_t, (((uint8_t *)&gm_l0) + 8));
-                if ((uintptr_t)((uint64_t)2ULL) >= (uintptr_t)(t156)) gm_trap_index((uintptr_t)((uint64_t)2ULL), t156, gm_srcgs96ai7rj93j, 212, 30);
+                if ((uintptr_t)((uint64_t)2ULL) >= (uintptr_t)(t156)) gm_trap_index((uintptr_t)((uint64_t)2ULL), t156, gm_srcgs96ai7rj93j, 213, 30);
                 gm_b16_8 t157 = GM_LD(gm_b16_8, (((uint8_t *)t155) + (uintptr_t)((uint64_t)2ULL) * 16));
                 gm_b16_8 t158;
                 GM_ST(void *, (uint8_t *)&t158, (void *)(gm_s352761194jbs));
@@ -9986,7 +9986,7 @@ gm_lb3:;
                     goto gm_lad;
                 }
                 gm_node *pn161 = gm_find(cx, 621690230);
-                if (!pn161) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 212, 54);
+                if (!pn161) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 213, 54);
                 if (pn161->kind == GM_NATIVE) {
                     gm_unw.code = (uint8_t)t160;
                     gm_unw.kind = GM_EXIT; gm_unw.frame = NULL; gm_unw.label = 0; gm_unw.is_err = 1;
@@ -10026,7 +10026,7 @@ gm_lb5:;
             goto gm_lad;
         }
         gm_node *pn171 = gm_find(cx, 621690230);
-        if (!pn171) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 214, 9);
+        if (!pn171) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 215, 9);
         if (pn171->kind == GM_NATIVE) {
             gm_unw.code = (uint8_t)t170;
             gm_unw.kind = GM_EXIT; gm_unw.frame = NULL; gm_unw.label = 0; gm_unw.is_err = 1;
@@ -10049,7 +10049,7 @@ gm_lb5:;
         uint64_t t176 = GM_LD(uint64_t, (((uint8_t *)&gm_l0) + 8));
         uint64_t t177 = (uintptr_t)((uint64_t)2ULL);
         uint64_t t178 = (uintptr_t)t176;
-        if (t177 > t178 || t178 > (uintptr_t)t176) gm_trap_slice(t177, t178, t176, gm_srcgs96ai7rj93j, 217, 34);
+        if (t177 > t178 || t178 > (uintptr_t)t176) gm_trap_slice(t177, t178, t176, gm_srcgs96ai7rj93j, 218, 34);
         uint64_t t179 = ((uintptr_t)t176) - (uintptr_t)((uint64_t)2ULL);
         gm_b16_8 t180;
         GM_ST(void *, (uint8_t *)&t180, (void *)(((uint8_t *)t175 + (uintptr_t)((uint64_t)2ULL) * 16)));
@@ -10069,7 +10069,7 @@ gm_lb5:;
                 if (gm_unw.kind) {
                     goto gm_lad;
                 }
-                gm_pfmaojsuds6a(cx, t183, gm_srcgs96ai7rj93j, 219, 17);
+                gm_pfmaojsuds6a(cx, t183, gm_srcgs96ai7rj93j, 220, 17);
                 if (gm_unw.kind) {
                     goto gm_lad;
                 }
@@ -10113,7 +10113,7 @@ gm_lb9:;
                         goto gm_lad;
                     }
                     gm_node *pn192 = gm_find(cx, 621690230);
-                    if (!pn192) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 226, 17);
+                    if (!pn192) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 227, 17);
                     if (pn192->kind == GM_NATIVE) {
                         gm_unw.code = (uint8_t)t191;
                         gm_unw.kind = GM_EXIT; gm_unw.frame = NULL; gm_unw.label = 0; gm_unw.is_err = 1;
@@ -10128,7 +10128,7 @@ gm_lb9:;
                 __builtin_unreachable();
             }
 gm_lb10:;
-            gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 217, 9);
+            gm_trap("no match arm matched the scrutinee", gm_srcgs96ai7rj93j, 218, 9);
         }
 gm_lb7:;
     }
@@ -10153,25 +10153,25 @@ inline __attribute__((aligned(4))) gm_b0_1 gm_f_usage_error_898tao9(void *env, g
     (void)inst;
     gm_l0 = a0;
     gm_b16_8 t2 = gm_l0;
-    if (gm_pf454qfrpt6r(cx, gm_s5lqhiu2bn6of, 7, gm_srcgs96ai7rj93j, 406, 5)) {
+    if (gm_pf454qfrpt6r(cx, gm_s5lqhiu2bn6of, 7, gm_srcgs96ai7rj93j, 407, 5)) {
         goto gm_lad;
     }
-    if ((GM_LD(uintptr_t, ((uint8_t *)&t2) + 8) != 0 && gm_pf454qfrpt6r(cx, GM_LD(void *, ((uint8_t *)&t2)), GM_LD(uintptr_t, ((uint8_t *)&t2) + 8), gm_srcgs96ai7rj93j, 406, 5))) {
+    if ((GM_LD(uintptr_t, ((uint8_t *)&t2) + 8) != 0 && gm_pf454qfrpt6r(cx, GM_LD(void *, ((uint8_t *)&t2)), GM_LD(uintptr_t, ((uint8_t *)&t2) + 8), gm_srcgs96ai7rj93j, 407, 5))) {
         goto gm_lad;
     }
-    if (gm_pf454qfrpt6r(cx, gm_s8dbdqj1sqibj, 2, gm_srcgs96ai7rj93j, 406, 5)) {
+    if (gm_pf454qfrpt6r(cx, gm_s8dbdqj1sqibj, 2, gm_srcgs96ai7rj93j, 407, 5)) {
         goto gm_lad;
     }
     gm_b16_8 t3 = gm_f_usage_8jc42fu((void *)NULL, cx, NULL);
     if (gm_unw.kind) {
         goto gm_lad;
     }
-    gm_pf0nmuupvugn(cx, t3, gm_srcgs96ai7rj93j, 407, 5);
+    gm_pf0nmuupvugn(cx, t3, gm_srcgs96ai7rj93j, 408, 5);
     if (gm_unw.kind) {
         goto gm_lad;
     }
     gm_node *pn4 = gm_find(cx, 621690230);
-    if (!pn4) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 408, 5);
+    if (!pn4) gm_trap("no handler installed for effect `Env`", gm_srcgs96ai7rj93j, 409, 5);
     if (pn4->kind == GM_NATIVE) {
         gm_unw.code = (uint8_t)((uint8_t)2ULL);
         gm_unw.kind = GM_EXIT; gm_unw.frame = NULL; gm_unw.label = 0; gm_unw.is_err = 1;
@@ -10203,7 +10203,7 @@ void gm_wb_main_6cov5v1_0(gm_fiber *fb) {
         goto gm_fprop;
     }
     gm_node *pn19 = gm_find(cx, 1597678050);
-    if (!pn19) gm_trap("no handler installed for effect `Sched`", gm_srcgs96ai7rj93j, 149, 9);
+    if (!pn19) gm_trap("no handler installed for effect `Sched`", gm_srcgs96ai7rj93j, 150, 9);
     struct gm_pr_main_6cov5v1_20 pr21 = {pn19};
     gm_ctl_perform(pn19->fw, gm_pt_main_6cov5v1_20, &pr21, NULL);
     if (gm_unw.kind) {
