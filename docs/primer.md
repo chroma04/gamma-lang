@@ -40,6 +40,9 @@ name; first arg is `Env.args().get(1)` (`?string`). Modules are `.gm` files or d
 - **No string `+`/`++`:** use `str.format(...)` or `list(u8)` + `.write(...)`.
 - **Struct construction:** always named `Point(x: 1, y: 2)` or `(x: 1, y: 2)` when type is known.
   Single positional `S(x)` is an error; `S(..x)` spreads.
+- **Closures only go down:** an `fn(…)` value cannot be stored, returned, given by `break` or
+  `with`, returned by an operation, passed to a `ctl` operation, or be a type argument
+  (`Yield(fn() -> i32)`); use `^fn`. `cast` of a `^fn` may add effects, never drop them.
 - **Method lookup:** `e.f(args)` resolves ONLY fields, builtins, or functions in `e`'s type's
   declaring module whose first param is `T`/`^T`/`^const T` (auto `&`/`^`). External functions use
   `mod.f(e)` (`str.trim(s)`, never `s.trim()`). `s.len` is a field.

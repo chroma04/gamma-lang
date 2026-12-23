@@ -1,0 +1,35 @@
+//! stage: run
+// A block, `if` or `match` may give a second-class value whose locals outlive it (§11.6),
+// and an `esc` or `fn` operation may take one: its clause runs before anything is unwound.
+Visit :: effect { visit: fn(f: fn() -> i32) }
+Stop :: effect { stop: esc(f: fn() -> i32) -> never }
+
+pick :: fn(n: u8, a: fn() -> i32) -> i32 {
+    base := 10;
+    f :: if n is 0 => a else fn() -> i32 => base + 1;
+    g :: match n {
+        0 => f,
+        1 => { extra := base * 2; base = extra; fn() -> i32 => base }
+        _ => fn() -> i32 { twice := base * 2; twice },
+    };
+    f() + g()
+}
+
+stops :: fn() needs Stop {
+    x := 7;
+    Stop.stop(fn() -> i32 => x)
+}
+
+main :: fn() needs Out {
+    y := 3;
+    for n in 0u8..3 { print("{}\n", pick(n, fn() -> i32 => y)) }
+    sum := 0;
+    adds :: handler Visit { visit(f) => sum += f() };
+    with adds {
+        z := 4;
+        Visit.visit(fn() -> i32 => z + y)
+    };
+    stopped :: handler Stop { stop(f) => break f() };
+    got := with stopped { stops(); 0 };
+    print("{} {}\n", sum, got)
+}

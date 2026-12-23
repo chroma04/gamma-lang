@@ -352,7 +352,7 @@ stable text form, which tests of the compiler use.
 | generic function calls and instances; instances that share one body whatever their `@write` templates | `check/generic.gm`, `check/share.gm` |
 | compile-time evaluation requests (`@static_assert`, constants, array lengths) | `check/consts.gm`, `check/eval_prepare.gm` |
 | continuations used exactly once (§14.2) | `check/cont_check.gm` |
-| pointers to stack memory that outlive it | `check/escape.gm`, `check/dangling.gm` |
+| pointers to stack memory, and second-class values (§11.6), that outlive it | `check/escape.gm`, `check/dangling.gm` |
 | uses of dead values: pointers and slices certainly freed, past their local's scope, or into memory a call declared `#invalidates` may move (§15.6, §15.7), a must-analysis of each body over the anchors its pointer locals hold; memory owned at a field path of a root has an anchor of its own, interned per body | `check/dead.gm`, `check/dead_domain.gm`, `check/dead_contract.gm` |
 | the same walk in may-mode for `gamma lint` (joins keep what holds on some path; only calls kill): each function's effect on the memory its pointer parameters own, and the parameter its result points into, inferred from its body as a summary, found callee first (bodies in post-order of the call graph, a caller followed again when a callee's summary grows) and applied at calls without a contract | `check/dead_lint.gm` |
 | `@stack_size` | `check/stack_size.gm` |

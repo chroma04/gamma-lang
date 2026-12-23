@@ -1,0 +1,15 @@
+//! stage: run
+//! mode: safe
+//! exit: 134
+// An enum value forged with a tag that no variant has cannot index past an enum-indexed
+// array (§18.7, case 5).
+Dir :: enum { N, S }
+
+main :: fn() needs Out {
+    counts := [Dir]i32(N: 1, S: 2);
+    print("{} {}\n", counts[.N], counts[.S]);
+    raw: u8 = 9;
+    d := (&raw).cast(^Dir)^;
+    counts[d] = 99;
+    print("written\n")
+}

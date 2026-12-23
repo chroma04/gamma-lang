@@ -1,0 +1,35 @@
+//! stage: check
+// A second-class value never moves outward: not as an operation's result, a `ctl`
+// operation's argument, an effect's type argument, the value of a `break` or a `with`, or
+// the value of a block that declares a local it uses (§11.6).
+Get :: effect {
+    get: fn() -> (fn() -> i32),                 //~ ERROR an operation cannot give a second-class function
+}
+Leave :: effect { leave: esc(f: fn() -> i32) -> never }
+Give :: effect {
+    give: ctl(f: fn() -> i32),                  //~ ERROR a `ctl` operation cannot take a second-class function
+}
+Make :: effect(T: type) { make: fn() -> T }
+Log :: effect { value: fn() -> i32 }
+makes :: fn() needs Make(fn() -> i32) {}        //~ ERROR is not a first-class type
+yields :: fn() needs Yield(fn() -> i32) {}      //~ ERROR is not a first-class type
+
+leaves :: fn() needs Leave {
+    x := 5;
+    Leave.leave(fn() -> i32 => x)
+}
+by_break :: fn(other: fn() -> i32) -> i32 {
+    h :: handler Leave { leave(f) => break f }; //~ ERROR a `break` cannot give a second-class value
+    g :: with h { leaves(); other };            //~ ERROR a `with` cannot give a second-class value
+    g()
+}
+
+blocks :: fn(n: ?i32) -> i32 {
+    a :: { x := 5; fn() -> i32 => x };          //~ ERROR uses `x`, which ends with the block
+    b :: { y := 5; g :: fn() -> i32 => y; g };  //~ ERROR uses `g`, which ends with the block
+    c :: if z? = n => fn() -> i32 => z else fn() -> i32 => 0; //~ ERROR uses `z`
+    d :: { w := 5; fn() -> i32 { deep :: fn() -> i32 => w; deep() } }; //~ ERROR uses `w`
+    h :: { v := 5; handler Log { value() => v } }; //~ ERROR uses `v`
+    a() + b() + c() + d() + with h { Log.value() }
+}
+main :: fn() {}

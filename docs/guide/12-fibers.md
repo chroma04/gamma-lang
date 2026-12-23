@@ -66,7 +66,7 @@ A few rules are visible in this small example. A `ctl` clause has type `never`: 
 
 ## Continuations
 
-`cont(R)` is the type of a one-shot continuation that expects an `R`. Unlike second-class functions, continuations are first-class: you can store them in variables, structs and queues. That is what lets a scheduler hold many suspended fibers. The rules that keep this safe:
+`cont(R)` is the type of a one-shot continuation that expects an `R`. Unlike second-class functions, continuations are first-class: you can store them in variables, structs and queues. That is what lets a scheduler hold many suspended fibers. A `ctl` operation cannot take a second-class function (its clause could call it after the fiber is gone); give it a function pointer. The rules that keep continuations safe:
 
 1. **One-shot.** Each suspension produces a continuation that must be consumed exactly once, by `resume` or `k.cancel()`. Consuming one twice, through any copy, is a checked error.
 2. **Bounded by its `with`.** Every continuation produced under a `with` must be consumed before the `with` completes.

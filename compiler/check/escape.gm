@@ -1,6 +1,7 @@
 // Pointer checks over the whole program: the dangling
 // pointers rejected at compile time (§15.1), returning the address of, or a slice of, a
-// local or parameter of the returning function; and pointers into `#packed` fields that
+// local or parameter of the returning function; second-class values that leave the scope
+// whose locals they use (§11.6); and pointers into `#packed` fields that
 // would be misaligned (§5.10.4).
 
 /// An error found by the checks, reported once per place.
@@ -16,7 +17,8 @@ check_escapes :: fn(s: ^Sema) needs Alloc {
         returned(body, fn(e: ^Expr) { escaping(s, &def, e, &found) });
         returns(body, fn(v: ^Expr) {
             returned(v, fn(e: ^Expr) { escaping(s, &def, e, &found) })
-        })
+        });
+        second_class_exits(s, &def, body, &found)
     }
     for def in s.defs {
         body := def.body or continue;
@@ -79,6 +81,93 @@ escaping :: fn(s: ^Sema, def: ^const tir.FnDef, e: ^Expr, found: ^List(Escape)) 
     }
     kind := if def.params.index_of(local) is not null => "parameter" else "local";
     found.push(Escape(span: e.span, message: str.format("this returns {} the {} `{}`, which dies when the function returns (§15.1)", what, kind, name)))
+}
+
+/// Records the errors for the second-class values in `e` that leave a scope they may
+/// depend on (§11.6): the value of a `break` or a `with`, and a value that a block, `if` or
+/// `match` gives although it uses a local declared inside.
+second_class_exits :: fn(s: ^Sema, def: ^const tir.FnDef, e: ^Expr, found: ^List(Escape)) needs Alloc {
+    match e.kind {
+        .Break(b) => if v? = b.value and is_second_class(s, v) {
+            found.push(Escape(span: v.span, message: "a `break` cannot give a second-class value, which may use locals of the frames it leaves; use a function pointer `^fn(…)` (§11.6)"))
+        }
+        .With(w) => if is_second_class(s, e) {
+            found.push(Escape(span: w.body.span, message: "a `with` cannot give a second-class value, which may use what ends with it; bind it outside, or use a function pointer `^fn(…)` (§11.6)"))
+        }
+        .Block(_) => .If(_) => .Match(_) => if is_second_class(s, e) {
+            inside := list(u32);
+            defer inside.deinit();
+            declared_in(e, &inside);
+            returned(e, fn(v: ^Expr) {
+                l := uses_local(s, v, 0, inside.items) or return;
+                name := def.locals[l].name;
+                found.push(Escape(span: v.span, message: str.format("this second-class value uses `{}`, which ends with the block that declares it; declare `{}` outside the block (§11.6)", name, name)))
+            })
+        }
+        _ => {}
+    }
+    tir.for_each_child(e, fn(c: ^Expr) { second_class_exits(s, def, c, found) })
+}
+
+is_second_class :: fn(s: ^Sema, e: ^Expr) -> bool => s.tys.kind(e.ty) in (.Fn(_), .Handler(_))
+
+/// The locals that `e` declares, at any depth, in its own function.
+declared_in :: fn(e: ^Expr, out: ^List(u32)) needs Alloc {
+    conds :: fn(cond: []tir.CondPart) {
+        for c in cond {
+            if .Match(p, _) = c { bound_by(p, out) }
+        }
+    };
+    stmts :: fn(b: ^tir.Block) {
+        for st in b.stmts {
+            match st {
+                .Let(l, _) => out.push(l),
+                .LetTuple(ls, _) => for x in ls { if l? = x { out.push(l) } }
+                _ => {}
+            }
+        }
+    };
+    match e.kind {
+        .Block(b) => stmts(b),
+        .If(x) => conds(x.cond),
+        .Match(_, arms) => for a in arms { bound_by(a.pat, out) }
+        .Loop(x) => {
+            conds(x.cond);
+            stmts(x.body)
+        }
+        .Else(x) => if l? = x.capture { out.push(l) }
+        _ => {}
+    }
+    tir.for_each_child(e, fn(c: ^Expr) { declared_in(c, out) })
+}
+
+bound_by :: fn(p: ^tir.Pat, out: ^List(u32)) needs Alloc {
+    if .Bind(l) = p.kind { out.push(l) }
+    tir.for_each_subpat(p, fn(q: ^tir.Pat) { bound_by(q, out) })
+}
+
+/// One of `locals` that `e` uses, where `e` is in a function `levels` below theirs; the
+/// literals inside `e` are followed.
+uses_local :: fn(s: ^Sema, e: ^Expr, levels: u32, locals: []const u32) -> ?u32 {
+    match e.kind {
+        .Local(l) => if levels is 0 and l in locals { return l }
+        .Upvar(up, l) => if up is levels and l in locals { return l }
+        .Closure(f) => return literal_uses(s, f, levels, locals),
+        .HandlerRef(h) => for f in s.handlers[h].clauses {
+            if l? = literal_uses(s, f, levels, locals) { return l }
+        }
+        _ => {}
+    }
+    found: ?u32 = null;
+    tir.for_each_child(e, fn(c: ^Expr) {
+        if found is null { found = uses_local(s, c, levels, locals) }
+    });
+    found
+}
+
+literal_uses :: fn(s: ^Sema, f: u32, levels: u32, locals: []const u32) -> ?u32 {
+    body := s.defs[f].body or return null;
+    uses_local(s, body, levels + 1, locals)
 }
 
 /// The local whose storage the place `e` is part of, if it is one of the function's own.

@@ -643,10 +643,10 @@ index_place :: fn(lw: ^Lw, e: ^Expr, base, index: ^Expr, checked: bool) -> ?Plac
     esz := s.layout(e.ty).size;
     usize_ty := s.tys.usize_ty();
     match s.tys.kind(base.ty) {
-        .Array(len, _, _) => {
+        .Array(len, _, kind) => {
             p := lw.operand_place(base) or return null;
             i := lw.expr(index);
-            if checked { lw.check_bounds(i, .Word(usize_ty, len), e.span) }
+            if checked or lw.tag_unproven(kind) { lw.check_bounds(i, .Word(usize_ty, len), e.span) }
             project(p, .Elem(i, esz))
         }
         .Slice(is_const, elem) => {
@@ -664,15 +664,20 @@ index_place :: fn(lw: ^Lw, e: ^Expr, base, index: ^Expr, checked: bool) -> ?Plac
             Place(base: .Deref(lw.in_temp(ptr, base.ty, base.span)), proj: one(.Step(i, esz)))
         }
         .Ptr(_, pointee) => {
-            .Array(len, _, _) = s.tys.kind(pointee) else return null;
+            .Array(len, _, kind) = s.tys.kind(pointee) else return null;
             ptr := lw.expr(base);
             i := lw.expr(index);
-            if checked { lw.check_bounds(i, .Word(usize_ty, len), e.span) }
+            if checked or lw.tag_unproven(kind) { lw.check_bounds(i, .Word(usize_ty, len), e.span) }
             Place(base: .Deref(lw.in_temp(ptr, base.ty, base.span)), proj: one(.Elem(i, esz)))
         }
         _ => null,
     }
 }
+
+/// Whether the index of an array of this kind needs a check although its type bounds it: the
+/// enum value indexing an enum-indexed array may hold a tag forged by `cast` or a `union`,
+/// which in a Safe build reaches nothing outside the array (§18.7).
+tag_unproven :: fn(lw: ^const Lw, kind: types.ArrayKind) -> bool => kind is .Enum(_) and lw.s.l.mode is "Safe"
 
 check_bounds :: fn(lw: ^Lw, index, len: Value, span: source.Span) needs Alloc {
     lw.bounds += 1;

@@ -1,12 +1,21 @@
 //! stage: check
-// `cast` between function pointer types needs matching shapes (§6.6).
+// `cast` between function pointer types needs matching shapes and keeps every effect (§6.6).
 task :: fn(arg: ^u32) needs Out {}
 two :: fn(a: ^u32, b: u8) {}
 count :: fn(x: i32) -> i32 => x
 find :: fn(x: i32) -> ?^u32 => null
+calls :: fn(f: ^fn()) => f()
+hello :: fn() needs Out {}
+gives :: fn() -> ^fn() needs Out => hello
 main :: fn() {
+    maybe: ?^fn(arg: ^u32) needs Out = task;
     a := task.cast(^fn(arg: rawptr) needs Out);
-    b := task.cast(^fn(arg: rawptr));
+    b := task.cast(^fn(arg: rawptr) needs Out + Err);  // may gain effects
+    b2 := task.cast(^fn(arg: rawptr));                //~ ERROR without a handler for `Out`
+    b3 := maybe.cast(?^fn(arg: rawptr));              //~ ERROR without a handler for `Out`
+    b4 := calls.cast(^fn(f: ^fn() needs Out));        //~ ERROR without a handler for `Out`
+    b5 := gives.cast(^fn() -> ^fn());                 //~ ERROR without a handler for `Out`
+    b6 := gives.cast(^fn() -> ^fn() needs Out + Err);
     c := two.cast(^fn(a: rawptr, b: u8));
     d := find.cast(^fn(x: i32) -> ?rawptr);
     e := task.cast(^fn(arg: rawptr, more: rawptr));   //~ ERROR they take 1 and 2 parameters

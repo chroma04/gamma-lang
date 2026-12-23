@@ -195,6 +195,8 @@ The compile-time evaluator ([chapter 11](11-compile-time.md)) always performs ev
 
 A Safe build (§18.7) performs every check of a Checked build and also checks every memory access. Each pointer carries, invisibly, the allocation it came from. An access traps unless it lies inside that allocation, the allocation is still live, and the access is permitted. That turns most of the undefined-behavior list into traps: use after free, a dangling pointer to a local whose block has ended or to a finished fiber's stack, a many-pointer access out of bounds, a double free, a write to read-only memory, and access through a pointer made from an integer with `to_ptr`. A data race still gives unspecified values, but it cannot corrupt memory.
 
+This makes Gamma's type system *sound* in Safe builds: a program without foreign code or `@asm` does what the language defines, traps, or runs forever. In the other modes that holds only for programs that do nothing on the list above.
+
 ```gamma fragment
 main :: fn() needs Out + Alloc {
     p := new(T: i32, 7);

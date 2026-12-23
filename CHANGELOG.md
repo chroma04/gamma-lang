@@ -32,6 +32,17 @@ Versions and what each kind of change means are described in
 
 ### Changed
 
+- **A second-class function can no longer outlive what it captures** (breaking, §11.6). It
+  could leave its frame as the result of an effect operation, the operand of a `break`, the
+  value of a `with` or of a block, the argument of a `ctl` operation, or through an effect
+  instantiated with a function type (`Yield(fn() -> i32)`), and then read and wrote dead
+  stack memory in every mode, Safe included. These are now compile errors; use a function
+  pointer `^fn(…)`, or declare the captured local outside the block.
+- **`cast` keeps the effects of a function pointer** (breaking, §6.6): `^fn() needs Log`
+  casts to `^fn() needs Log + Out` but no longer to `^fn()`, whose callers would not know to
+  handle `Log`.
+- **The specification states what Safe builds guarantee** (§18.7): without foreign code and
+  `@asm`, a program does what the language defines, traps, or runs forever.
 - **Safe builds (`--mode=safe`, §18.7) no longer need Fil-C.** The C back end and the
   runtime check every access of Gamma code themselves, so any GCC or Clang makes a Safe
   build, for every target (also with `--target=<triple>`, freestanding and WASI), and
@@ -72,6 +83,8 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- In Safe builds, indexing an enum-indexed array with an enum value forged by `cast` or a
+  `union` could access memory outside the array. It now traps.
 - `---` was accepted only as the initializer of a variable, a field or an argument. It is now
   what the specification says, a literal for an unspecified value, accepted wherever a value
   of a known plain-data type is expected: `u8(---)`, `x = ---`, a function's result, a branch

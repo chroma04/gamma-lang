@@ -383,7 +383,9 @@ pub(package) resolve_effect_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Exp
             if s.params[p].kind is .Effects {
                 targs.push(.Type(s.resolve_effect_arg(module, &t)))
             } else {
-                targs.push(.Type(s.resolve_type(module, &t)))
+                ty := s.resolve_type(module, &t);
+                if part? = s.second_class_part(ty) { s.error(t.span, s.not_first_class(ty, part)) }
+                targs.push(.Type(ty))
             }
         }
         return EffectRef(eff: base.eff, args: targs.items)
@@ -496,12 +498,21 @@ declare_effect :: fn(s: ^Sema, module: usize, decl: usize, name: ast.Ident, lit:
             } else {
                 s.error(p.span, "operation parameters need types")
             }
+            // The clause could still call it after cancelling the fiber whose locals it uses.
+            if op.kind is .Ctl and s.tys.kind(ty) is .Fn(_) {
+                s.error(p.span, "a `ctl` operation cannot take a second-class function, since its clause can outlive the fiber that performs it; use a function pointer `^fn(…)` (§11.6)")
+            }
             for n in p.names {
                 op_params.push(ParamInfo(name: n.name, ty: ty, span: n.span, default: null, generic: null, rest: false))
             }
         }
         ret := s.tys.unit();
-        if r? = op.ret { ret = s.resolve_type(module, r) }
+        if r? = op.ret {
+            ret = s.resolve_type(module, r);
+            if s.tys.kind(ret) is .Fn(_) {
+                s.error(r.span, "an operation cannot give a second-class function, which would outlive the clause that made it; use a function pointer `^fn(…)` (§11.6)")
+            }
+        }
         if op_params.len > 0 { s.declare_method_candidate(module, op.name, op_params[0].ty) }
         if d? = op.default {
             if op.kind is not .Fn { s.error(d.span, "only a `fn` operation can have a default result; an `esc` or `ctl` operation needs a clause in every handler") }
