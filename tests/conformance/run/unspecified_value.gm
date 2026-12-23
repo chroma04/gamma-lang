@@ -4,6 +4,9 @@ P :: struct { a: u8, b: u32 }
 K :: u16(---)
 KS: [4]u8 : ---
 
+Dir :: enum { N, S }
+
+sized :: fn(const n: usize) -> [n]u32 => [n]u32(..---)
 any :: fn(T: type) -> T where Plain(T) => T(---)
 result :: fn() -> u32 => ---
 early :: fn(c: bool) -> u32 {
@@ -53,11 +56,20 @@ main :: fn() needs Out + Alloc {
     print("{} {} {}\n", one(v), n is n, p.b);
 
     // Constructions, results, branches and defaults.
-    fill := [4]u8(..---);
+    // `..---` spreads an unspecified array; `..u8(---)` fills one with a single value.
+    fill := [100]u8(..u8(---));
+    same := true;
+    for b in fill { if b is not fill[0] { same = false } }
+    print("{}\n", same);
+    spread := [4]u8(..---);
+    _ = [Dir]u8(..---);
+    _ = [2][3]P(..---);
+    soa := #soa [4]P(..---);
+    print("{} {} {}\n", spread.len, soa.len, sized(3).len);
     pair := [2]u8(---, 9);
     lanes := #simd [4]f32(..---);
     _ = lanes;
-    print("{} {}\n", fill.len, pair[1]);
+    print("{}\n", pair[1]);
     print("{} {} {}\n", one(result()), one(early(true)), early(false));
     print("{} {}\n", pick(false), select(1));
     _ = pick(true);

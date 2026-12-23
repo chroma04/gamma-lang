@@ -258,6 +258,7 @@ soa_construct :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg,
     if cx.s.soa_generic(info) {
         return cx.soa_needs_fields(info, str.format("constructing `{}`", cx.show(t)), span)
     }
+    if u? = cx.unspecified_spread(args, t) { return u }
     fields := cx.s.soa_fields(info);
     stmts := list(tir.Stmt);
     columns := list(Expr);
