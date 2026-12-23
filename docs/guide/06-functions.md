@@ -215,7 +215,7 @@ closure_demo :: fn() -> i32 {
 
 When a literal's expected type is a known function type, its parameter types (and return type) are taken from it, so `fn(v) => v + offset` needs no annotations.
 
-What second-class functions cannot do follows from "must not outlive the frame". They may be passed as arguments, called, and captured by another function or handler literal. They may *not* be stored in a mutable variable, a struct, tuple, array, enum, optional or result, returned, assigned, or captured by a function pointer or nested named function. Correspondingly, a function *type* `fn(...)` may only be written as the type of a parameter or of an immutable local:
+What second-class functions cannot do follows from "must not outlive the frame". They may be passed as arguments, called, and captured by another function or handler literal. They may *not* be stored in a mutable variable, a struct, tuple, array, enum, optional or result, returned, assigned, or captured by a function pointer or nested named function. Nor may they leave a scope they may depend on: a `break` or a `with` cannot give one, an effect operation cannot return one (and a `ctl` operation cannot take one), and a block cannot give one that uses a local the block declares. Correspondingly, a function *type* `fn(...)` may only be written as the type of a parameter or of an immutable local:
 
 ```gamma error
 Button :: struct {

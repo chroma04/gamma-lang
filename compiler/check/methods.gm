@@ -360,7 +360,7 @@ pointer_cast :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, args: []const ast.Arg, span:
 
 /// Why a function pointer type `from` cannot be cast to `to`, if it cannot: the calling
 /// convention and the number of parameters must agree, and each parameter and the result
-/// must be the same type or both be pointers (§6.6). Effect sets may differ.
+/// must be the same type or both be pointers (§6.6). No effect may be lost.
 fn_cast_mismatch :: fn(cx: ^FnCx, from, to: ^const types.FnTy) -> ?string needs Alloc {
     tys := &cx.s.tys;
     pointer :: fn(t: Ty) -> u8 {
@@ -387,6 +387,29 @@ fn_cast_mismatch :: fn(cx: ^FnCx, from, to: ^const types.FnTy) -> ?string needs 
     if not same_repr(from.ret, to.ret) {
         return str.format("the results `{}` and `{}` differ and are not both pointers", cx.show(from.ret), cx.show(to.ret))
     }
+    if x? = lost_effect(tys, from, to) {
+        return str.format("the result could be called without a handler for `{}`; a cast keeps every effect (§6.6)", tys.effect_name(x.eff))
+    }
+    null
+}
+
+/// An effect that a function of type `from` may perform and its callers through type `to`
+/// would not handle, if there is one: one that `to` lacks, or one of a function pointer
+/// parameter (which goes the other way) or result (§6.6).
+lost_effect :: fn(tys: ^const types.Types, from, to: ^const types.FnTy) -> ?types.EffectRef {
+    for x in from.effects.effects {
+        if not set_contains(&to.effects, &x) { return x }
+    }
+    pointee :: fn(t: Ty) -> ?types.FnTy {
+        x := if .Optional(i) = tys.kind(t) => i else t;
+        if .FnPtr(f) = tys.kind(x) => f else null
+    };
+    for i in 0..from.params.len.min(to.params.len) {
+        if a? = pointee(from.params[i]) and b? = pointee(to.params[i]) {
+            if x? = lost_effect(tys, &b, &a) { return x }
+        }
+    }
+    if a? = pointee(from.ret) and b? = pointee(to.ret) { return lost_effect(tys, &a, &b) }
     null
 }
 

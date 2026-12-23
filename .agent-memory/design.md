@@ -51,6 +51,15 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   `(u8, u8)(..---)` has no type to take and is an error.
 - **`=>` bodies everywhere a block body is:** `if`, `while`, `for`, `with`. In heads,
   `or name =>` is not a capture (the `=>` starts the body); parenthesize a capture there.
+- **Soundness goes through Safe builds** (user's call): the promise is §18.7 "Soundness"
+  (defined, traps or diverges, without foreign code and `@asm`), not a static one, which would
+  need regions/ownership and unsafe blocks. Every mode guarantees only handled performs and
+  live captures. So second-class values never move outward: no `fn(…)` operation results,
+  `ctl` parameters, effect type arguments, `break`/`with` values, or block values using the
+  block's locals (`check/escape.gm` `second_class_exits`); `cast` never drops effects. A new way
+  for a value to leave a scope must be added to those rules. Lowering that drops a check
+  because a type bounds a value must keep it in Safe if `cast`/`union` can forge the value
+  (`lir/lower.gm` `tag_unproven`).
 - **No user-defined traits/interfaces (§16.9):** generics use closed `where` predicates
   (`Eq`, `Ord`, `Int`, `Float`, `Plain`, `Num`). Dynamic polymorphism uses `fn` params,
   vtable structs of `^fn`, or effect handlers.

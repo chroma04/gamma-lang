@@ -352,7 +352,7 @@ Effects may be generic. `Yield(T)` in the next chapter is a generic effect, and 
 
 ## Static guarantees
 
-- Every performed effect is in the enclosing function's declared set or handled by an enclosing `with`, and every caller in turn handles or declares it. There is no runtime "unhandled effect".
+- Every performed effect is in the enclosing function's declared set or handled by an enclosing `with`, and every caller in turn handles or declares it. There is no runtime "unhandled effect". `cast` keeps this true: it can add effects to a function pointer's type, never remove them.
 - A function whose effects contain no `esc` or `ctl` operation, and which calls no second-class function parameter, always returns to its caller (or traps, or loops forever).
 - A function with an empty effect set (and no `Sys`) can be evaluated at compile time.
 

@@ -1090,7 +1090,7 @@ Every conversion that can lose information is a named builtin method. `T` is a t
 | `x.checked(T)` | float → integer | `?T`: `null` if not integral or doesn't fit |
 | `x.sat(T)` | integer → integer, float → integer | clamp to `T`'s range; NaN → 0 |
 | `x.bits(T)` | plain-data, `bool` or `#bits` struct → plain-data | reinterpret the bytes; `@size_of` must match |
-| `p.cast(P)` | pointer → pointer | change pointee type, constness, or pointer kind; checked: the address must be suitably aligned for `P`. A function pointer converts only to another function pointer type with the same calling convention and number of parameters, whose parameters and result are each the same type as before or both pointers (to any pointee, including `rawptr`; `?` on both or neither); the effect sets may differ. Other signatures are a compile error. Calling the result is undefined if the pointee types make the callee misuse its arguments (so a `^fn(arg: ^T)` called as `^fn(arg: rawptr)` must be called with a `^T`) |
+| `p.cast(P)` | pointer → pointer | change pointee type, constness, or pointer kind; checked: the address must be suitably aligned for `P`. A function pointer converts only to another function pointer type with the same calling convention and number of parameters, whose parameters and result are each the same type as before or both pointers (to any pointee, including `rawptr`; `?` on both or neither); the effect set may only grow, so that whoever calls the result still handles every effect the function performs (for a parameter that is itself a function pointer it may only shrink, since the function calls it). Other signatures are a compile error. Calling the result is undefined if the pointee types make the callee misuse its arguments (so a `^fn(arg: ^T)` called as `^fn(arg: rawptr)` must be called with a `^T`) |
 | `p.addr()` | pointer → `usize` | the address |
 | `n.to_ptr(P)` | `usize` → `?P` | the pointer with address `n`; `null` if `n` is 0 |
 
@@ -1798,8 +1798,9 @@ A function literal that refers to a local binding of an enclosing function **cap
 
 - It may be bound with `::` to a local, passed as an argument, and called.
 - It may not be stored in a mutable variable, a struct, tuple, array, enum, untagged union, optional, or result; returned (also from a function literal); assigned; pointed to with `&`; or captured by a function pointer or a nested named function. It may be captured by another function literal or handler literal (which is then itself second-class).
+- It may not leave a scope that it may depend on. It is not the operand of a `break` or the value of a `with`; an operation's result type (§12.1) is not `fn(…)`, and neither is a parameter's type of a `ctl` operation, whose clause can go on after the fiber that performed it is gone (§14.5). (`fn` and `esc` operations may take one: their clauses run before anything is unwound.) A block, `if` or `match` may give one as its value, but not one that refers to, or is, a local declared inside it.
 
-These restrictions ensure a second-class function never outlives the frame that created it, so captured locals are always valid while it can be called. Accordingly, a second-class function type `fn(…)` may be written only as the type of a parameter or of an immutable local; it may not be part of another type (a field, element, pointee, payload of `?` or `!`) or a type argument (§16.1).
+These restrictions ensure a second-class function never outlives the frame that created it, or the scope of a local it captures, so captured locals are always valid while it can be called. Accordingly, a second-class function type `fn(…)` may be written only as the type of a parameter or of an immutable local; it may not be part of another type (a field, element, pointee, payload of `?` or `!`) or a type argument (§16.1).
 
 A handler literal's type has no name, so handler literals cannot be passed as arguments; pass a second-class function that installs the handler instead.
 
@@ -2062,7 +2063,7 @@ Any of these may also be handled by user handlers; only `Sys` cannot. `Test` (§
 
 ### 12.11 Static guarantees
 
-- A perform is always handled: every performed effect is in the enclosing function's declared set or handled by an enclosing `with`, and every caller in turn handles or declares it. There is no runtime "unhandled effect" condition.
+- A perform is always handled: every performed effect is in the enclosing function's declared set or handled by an enclosing `with`, and every caller in turn handles or declares it. There is no runtime "unhandled effect" condition, except for a function pointer whose type was forged through an untagged `union`, foreign code or a pointer to it (§18.4, case 11).
 - A function whose effect set contains no `esc` or `ctl` operation, and which calls no second-class function parameter, always returns to its caller (or traps, or loops forever). Its frames are never unwound.
 - A function with an empty effect set (and no `Sys`) can be evaluated at compile time (§17).
 
@@ -2568,7 +2569,7 @@ max :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
 - **Checked once.** The body is type-checked once, where it is written, treating each type parameter as an opaque type that supports only what its constraints grant (§16.3). An error in a generic body is reported there, whether or not the function is ever called.
 - **Monomorphized.** Each distinct set of type arguments produces a separate compiled function. Instantiation never fails type-checking, with two exceptions, both reported at the instantiating call: an untyped literal used at type `T` is checked against each instantiation (`T(300)` where `T` is `u8`), and an `@write` template is checked against its arguments (§21.6.1). `T(c)` for an untyped constant `c` types `c` at `T`, exactly as `x: T = c` does (it needs `Num(T)`, or `Float(T)` for a float constant); `T(x)` for a typed `x` is not available, since no conversion to every type `T` is lossless: use `x.to(T)`, `x.wrap(T)`, `x.sat(T)` or `x.checked(T)`.
 - Type parameters, effect-set parameters (`E: effects`, §16.6) and `const` parameters are compile-time; any other parameter is an ordinary run-time parameter.
-- **Type arguments must be first-class run-time types.** A second-class function type `fn(…)`, `type`, an effect type, or any type containing one is not a valid argument for a type parameter (of a function or of a generic type). This is checked at each instantiation. Without it, `Box(fn() -> i32)` could store a second-class value and let it outlive its frame.
+- **Type arguments must be first-class run-time types.** A second-class function type `fn(…)`, `type`, an effect type, or any type containing one is not a valid argument for a type parameter (of a function, a generic type or an effect). This is checked at each instantiation. Without it, `Box(fn() -> i32)` could store a second-class value and let it outlive its frame.
 
 ### 16.2 Inference of type arguments
 
@@ -2869,12 +2870,15 @@ The cases of §18.4 become:
 2. Accessing memory as a type other than the one stored there reinterprets the bytes, as `bits` would, for data other than pointers. A pointer read from memory that does not hold that pointer (written as bytes, or partly overwritten) grants access to nothing, and accessing through it traps.
 3. Out-of-bounds indexing in Fast builds is not possible (Safe builds check it), and any access through a many-pointer outside its allocation traps. Pointer arithmetic is defined whatever the result; only the access is checked. Subtracting or comparing many-pointers into different allocations gives an unspecified value.
 4. Writing to read-only memory traps.
-5. Reading a value whose bytes are not valid for its type gives unspecified results, which may differ between reads, but cannot access memory outside what the program's pointers permit.
+5. Reading a value whose bytes are not valid for its type gives unspecified results, which may differ between reads, but cannot access memory outside what the program's pointers permit. Indexing an enum-indexed array (§5.6.1) with a value that is not a variant traps.
 6. Freeing memory twice, or freeing a pointer that is not the start of a live allocation, traps. Freeing through the wrong allocator traps or frees the allocation, depending on how the allocators obtain memory.
 7. A data race gives unspecified values to the racing reads, but a pointer read in a race either is one of the pointers written to that location or grants access to nothing; a race cannot corrupt memory. An access that races with the end of its object's lifetime traps or finds the object as it was.
 8. Fast-build cases do not arise.
 9. At the `foreign` boundary (§19.2), pointers passed to foreign code must be live, or the call traps, and what they point to is kept until the call returns. Memory that foreign code owns is outside the checks: a pointer that C returns, passes to a callback or stores in Gamma's memory grants access to the Gamma object it points into if the program has given C a pointer to that object, and otherwise to C's memory. An implementation gives a block that foreign code allocated its bounds and its lifetime where it can find them, and other memory of foreign code neither. Errors inside foreign code itself are outside Gamma's control.
 10. `@asm` is limited to what the implementation can check (§19.5); assembly it cannot check traps or is rejected.
+11. Calling a function through a function pointer forged with another signature traps, at the call or when the function performs an effect that its caller does not handle. Arguments that the callee misuses after a `cast` are pointers like any other: accesses through them are checked.
+
+**Soundness.** Together these make the type system sound in a Safe build: when a program that compiles, without foreign code (case 9) and `@asm` (case 10), runs, it does what this specification defines, traps, or runs forever, and accesses no memory outside the objects its pointers were derived from. The other modes promise this only for programs that do nothing listed in §18.4. What the compiler guarantees in every mode, without a check at run time, is what no program can break without forging a value: a perform finds its handler (§12.11), and a second-class function finds the locals it captured (§11.6).
 
 Running out of stack, on a thread or a fiber, traps. Frames may be larger than in other builds, so a deep recursion that fits in a Checked build's stack can trap in a Safe build's.
 
