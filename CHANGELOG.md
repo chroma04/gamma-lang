@@ -75,9 +75,9 @@ Versions and what each kind of change means are described in
 - `---` was accepted only as the initializer of a variable, a field or an argument. It is now
   what the specification says, a literal for an unspecified value, accepted wherever a value
   of a known plain-data type is expected: `u8(---)`, `x = ---`, a function's result, a branch
-  of an `if` or `match`, and an immutable binding (`x: u8 : ---`). `[100]u8(..---)` spreads an
-  unspecified array, and `[100]u8(..u8(---))` fills one with a single value. §4.4 is
-  rewritten around the value rather than around uninitialized storage.
+  of an `if` or `match`, and an immutable binding (`x: u8 : ---`). In a fill,
+  `[4]u8(..---)`, it is one unspecified `u8` for every element. §4.4 is rewritten around the
+  value rather than around uninitialized storage.
 - Reading an integer or float variable declared with `---` compiled to a read of an
   uninitialized C variable in optimized builds, which C leaves undefined. Such a variable is
   now zero there.

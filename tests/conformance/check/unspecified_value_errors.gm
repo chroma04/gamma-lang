@@ -19,10 +19,13 @@ main :: fn() {
     // Aggregates are constructed from their parts (§7.11).
     _ = P(---); //~ ERROR constructed with named arguments only
     _ = [4]u8(---); //~ ERROR needs exactly 4 elements
-    // `..---` is an array to spread, which needs its length and plain elements.
+    // `..---` is typed as any `..x`: an element of a fill, and nothing elsewhere, as with
+    // `null`.
     _ = [_]u8(..---); //~ ERROR cannot infer the length
     _ = [4]u8(1, ..---); //~ ERROR cannot infer the type of `---`
-    _ = [4]bool(..---); //~ ERROR requires a plain-data type, but `[4]bool` is not
+    _ = [4]bool(..---); //~ ERROR requires a plain-data type, but `bool` is not
+    _ = (u8, u8)(..---); //~ ERROR cannot infer the type of `---`
+    _ = (?u8, ?u8)(..null); //~ ERROR cannot infer the type of `null`
     _ = a;
     _ = b;
     _ = (c, d);

@@ -51,7 +51,6 @@ box_mut :: fn(e: ^const ast.Expr) -> ^ast.Expr needs Alloc => new(e^)
 /// `[N]T(..x)` where `N` is a compile-time parameter: the only way to construct such
 /// an array (§16.5).
 construct_param_array :: fn(cx: ^FnCx, t: Ty, elem: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
-    if u? = cx.unspecified_spread(args, t) { return u }
     if v? = cx.spread_fill(args, elem) { return tir.mk(t, .ArrayFill(v), span) }
     if args.len is 1 and .Named(n, x) = args[0].kind and n.name is "fill" {
         cx.fill_spelling(n, &x);
@@ -69,7 +68,6 @@ construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const
     if uv? = cx.s.union_variants(index) {
         for v in uv.variants { names.push(v.name) }
     }
-    if u? = cx.unspecified_spread(args, ty) { return u }
     if v? = cx.spread_fill(args, elem) { return tir.mk(ty, .ArrayFill(v), span) }
     if args.len is 1 and .Named(n, x) = args[0].kind and n.name is "fill" and n.name not in names {
         cx.fill_spelling(n, &x);
@@ -170,9 +168,6 @@ variant_position :: fn(cx: ^FnCx, v: ^Expr, e: Ty, span: source.Span) -> ^Expr n
 /// The elements of an array of `len` elements (or as many as given) of type `elem`.
 construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys;
-    if l? = len {
-        if u? = cx.unspecified_spread(args, ty or tys.array(l, elem)) { return u }
-    }
     if v? = cx.spread_fill(args, elem) {
         l := len or {
             cx.error(span, "`[_]T(..x)` cannot infer the length to fill; write it");

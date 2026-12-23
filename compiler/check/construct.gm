@@ -182,14 +182,6 @@ field_value :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ^Expr needs Load {
     cx.coerce(v, ty)
 }
 
-/// `A(..---)` for an array type `ty`: `---` is the array that is spread, so each element is
-/// an unspecified value of its own (§7.11). Null for any other arguments.
-unspecified_spread :: fn(cx: ^FnCx, args: []const ast.Arg, ty: Ty) -> ?^Expr needs Load {
-    if args.len is not 1 { return null }
-    .Spread(x) = args[0].kind else return null;
-    if is_unspecified(&x) => cx.expr(&x, ty) else null
-}
-
 /// The fill value of a construction of an array of `elem` whose only argument is a spread
 /// `..x` (§7.11): `x`, coerced to `elem`, unless it is a tuple or an array that is not an
 /// element, which spreads its elements instead (then `null`, and the spread reads the
