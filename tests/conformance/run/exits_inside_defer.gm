@@ -1,0 +1,45 @@
+// What a deferred statement may do (§8.8): exits that end inside it, and suspensions that
+// a clause makes for it, both at the end of its block and while an exit runs it.
+Stop :: effect { stop: esc(x: i32) -> never }
+Halt :: effect { halt: esc(x: i32) -> never }
+Ask :: effect { ask: ctl(x: i32) -> i32 }
+Log :: effect { log: fn(x: i32) }
+
+ask_in_defer :: fn(exit: bool) -> i32 needs Halt + Log + Out {
+    defer print("outer\n");
+    defer {
+        Log.log(9);
+        print("after\n")
+    }
+    if exit { Halt.halt(7) }
+    1
+}
+
+stop_in_defer :: fn(exit: bool) -> i32 needs Halt + Out {
+    stop :: handler Stop { stop(x) => break x };
+    defer {
+        r := with stop {
+            log :: handler Log { log(x) => Stop.stop(x + 1) };
+            with log { Log.log(1) };
+            0
+        };
+        for i in 0..3 { if i is r { break } };
+        print("stopped {}\n", r)
+    }
+    if exit { Halt.halt(8) }
+    2
+}
+
+main :: fn() needs Out {
+    halt :: handler Halt { halt(x) => break x };
+    for exit in [_]bool(false, true) {
+        stk: [65536]u8 = ---;
+        ask :: handler Ask { ask(x, k) => { print("ask {}\n", x); resume(k, x + 1) } };
+        r := with ask on stk[..] {
+            log :: handler Log { log(x) => print("log {}\n", Ask.ask(x)) };
+            with halt { with log { ask_in_defer(exit) } }
+        };
+        print("{}\n", r);
+        print("{}\n", with halt { stop_in_defer(exit) })
+    }
+}

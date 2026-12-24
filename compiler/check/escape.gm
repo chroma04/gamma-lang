@@ -99,6 +99,8 @@ second_class_exits :: fn(s: ^Sema, def: ^const tir.FnDef, e: ^Expr, found: ^List
             defer inside.deinit();
             declared_in(e, &inside);
             returned(e, fn(v: ^Expr) {
+                // A `break` or `return` gives no value here, and a `^fn` uses no local.
+                if not is_second_class(s, v) { return }
                 l := uses_local(s, v, 0, inside.items) or return;
                 name := def.locals[l].name;
                 found.push(Escape(span: v.span, message: str.format("this second-class value uses `{}`, which ends with the block that declares it; declare `{}` outside the block (§11.6)", name, name)))

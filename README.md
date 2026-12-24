@@ -130,6 +130,8 @@ Run `gamma help` for the full CLI (including package management: `add`, `fetch`,
   [C](docs/guide/for-c-programmers.md), [Rust](docs/guide/for-rust-programmers.md), and
   [Zig](docs/guide/for-zig-programmers.md) programmers.
 - [Language Specification](gamma-spec.md) — complete normative specification.
+- [Soundness proof](proofs/README.md) — a machine-checked proof that the core of the type
+  system is sound.
 - [Design](docs/design/README.md) — why the language is the way it is, and the alternatives
   it rejected, by topic.
 - [Standard Library](docs/std.md) — overview and generated API reference in [`docs/std/`](docs/std/index.md).

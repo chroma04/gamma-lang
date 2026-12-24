@@ -1,0 +1,3 @@
+trap: an exit left a deferred statement (§8.8)
+  at tests/conformance/run/exit_leaves_defer_in_exit.gm:10:11 in run
+  called from tests/conformance/run/exit_leaves_defer_in_exit.gm:19:23 in main

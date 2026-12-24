@@ -124,6 +124,9 @@ Current operational traps only. Delete entries once fixed or obsolete.
   cuts I/O short. `thread_blocking_fs`, `std_fs_real` and `std_process` read or write once on
   purpose and differ under a seed; the `cli/seed_*` tests list programs that must not.
 - **UBSan lane:** `GAMMA_TEST_LANE=ubsan tools/test.sh lanes/`.
+- **Lean (`proofs/`):** put only links to `lean`, `leanc`, `lake` on `PATH`; the toolchain's
+  `bin` has a `clang` without headers that hides the system's. Release: `lean4` GitHub assets
+  (`.tar.zst`), version in `proofs/lean-toolchain`.
 - **ASan lane:** `GAMMA_TEST_LANE=asan CC=gcc|clang tools/test.sh lanes/` (release.yml only;
   Clang needs `libclang-rt-18-dev` locally). Fiber switches are annotated in `rt_fibers.c`
   (`gm_asan_*`). Ubuntu's libasan defaults to `detect_stack_use_after_return=1`: a fiber's

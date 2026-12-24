@@ -50,7 +50,7 @@ lir_inst_unsupported :: fn(g: ^Gen, func: ^const lir.Func, i: ^const lir.Inst) -
     });
     if why? = bad { return why }
     match i.op {
-        .Move(_) => .Load(_) => .AddrOf(_) => .Store(_) => .Str(_) => .Return(_) => .Br(_) => .BrIf(_) => .NoArm => .Unreachable => .Trap(_) => .Assert(_) => null,
+        .Move(_) => .Load(_) => .AddrOf(_) => .Store(_) => .Str(_) => .Return(_) => .Br(_) => .BrIf(_) => .End(_) => .NoArm => .Unreachable => .Trap(_) => .Assert(_) => null,
         .Un(_) => .Eq(_) => null,
         .Bin(_) => null,
         .Call(_) => null,
@@ -1320,7 +1320,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
         }
         .Defer(is_err, body) => {
             top := &fg.scopes[fg.scopes.len - 1];
-            top.defers.push(Defer(is_err: is_err, lir: body))
+            top.defers.push(Defer(is_err: is_err, lir: body, span: span))
         }
         .Loop(_, body) => {
             fg.line("for (;;) {");
@@ -1410,6 +1410,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             try c.lc_nested(body);
             fg.line("}")
         }
+        .End(l) => c.lc_safe_end_local(l),
         .NoArm => fg.linef("gm_trap(\"no match arm matched the scrutinee\", {});", fg.g.src_loc(span)),
         .Unreachable => fg.line("__builtin_unreachable();"),
         _ => !unsupported(span, "this LIR instruction"),

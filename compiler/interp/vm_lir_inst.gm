@@ -775,7 +775,7 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
         .Defer(is_err, body) => {
             c.lc_die(p);
             sub := c.lc_sub(body);
-            c.lc_emit(.DeferCode(is_err, sub));
+            c.lc_emit(.DeferCode(is_err, sub, span));
             end := c.pos;
             c.pos += 1;
             c.lc_die(end);
@@ -839,6 +839,7 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
         }
         .Resume(k, v) => c.lc_gen(.Resume, c.lc_args([2]lir.Value(k, v)[..]), .None, lir.value_type(c.f, k), span, true),
         .Cancel(k) => c.lc_gen(.Cancel, c.lc_args([1]lir.Value(k)[..]), .None, lir.value_type(c.f, k), span, true),
+        .End(_) => {}
         .NoArm => c.lc_emit(.NoArm(c.lc_node(m.s.tys.unit(), span))),
         .Unreachable => {}
         .Tir(_) => c.lc_gen(.Fail("internal error: an expression left over from generic checking"), empty_slice(Arg), .None, m.s.tys.unit(), span, false),

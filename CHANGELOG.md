@@ -43,6 +43,27 @@ Versions and what each kind of change means are described in
   handle `Log`.
 - **The specification states what Safe builds guarantee** (§18.7): without foreign code and
   `@asm`, a program does what the language defines, traps, or runs forever.
+- **An exit out of a deferred statement traps** (§8.8), in every mode. The checker rejects a
+  `defer` that performs an `esc` or `ctl` operation, but the clause of an `fn` operation or
+  a callback could still exit from inside one. Compiled programs then ran the rest of the
+  statement and, during another exit, lost the second one silently; the interpreter reported
+  an internal error. The specification no longer claims that a function with only `fn`
+  operations is never unwound: a clause may perform an exit of its own (§12.2, §12.11).
+- **The core of the type system is proved sound.** `proofs/` has a machine-checked proof (Lean
+  4) that a well-typed program of a core of Gamma, with second-class functions, function
+  pointers, effects, `defer`, continuations and pointers, never uses a dead local, performs
+  an effect without a handler, or exits to a `with` that has ended. CI checks it, and
+  compares the proof's model with the compiler on random programs.
+- **Fixed: Safe builds missed some dead locals.** A local of a block ended with its scope only
+  if a branch or a loop bounded the block, so `p = { x := 7; f(&x) }` left a pointer that
+  could still be read, as did a local or a pattern's variable whose address a nested function
+  took. All of them trap now (§18.7).
+- **Fixed:** a handler literal inside a function literal, whose clause performs an effect
+  handled outside both, was rejected with "performs the effect …, which the function does not
+  declare"; and so was a `break` or `return` that uses a local of its block, in a branch
+  where a second-class function is expected. A local function declared with its type, `f: fn(i64) -> i64 : fn(x) { … }`, and a
+  `with … on` in a `defer` whose block has several ways out did not compile with the C back
+  end.
 - **Safe builds (`--mode=safe`, §18.7) no longer need Fil-C.** The C back end and the
   runtime check every access of Gamma code themselves, so any GCC or Clang makes a Safe
   build, for every target (also with `--target=<triple>`, freestanding and WASI), and

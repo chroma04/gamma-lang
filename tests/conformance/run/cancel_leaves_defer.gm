@@ -1,0 +1,26 @@
+//! exit: 134
+// Cancelling a fiber that is suspended inside a deferred statement would leave the
+// statement, so it traps (§8.8, §14.5).
+Ask :: effect { ask: ctl(x: i32) -> i32 }
+Log :: effect { log: fn(x: i32) }
+
+main :: fn() needs Out {
+    stk: [65536]u8 = ---;
+    ask :: handler Ask {
+        ask(x, k) => {
+            print("ask {}\n", x);
+            k.cancel();
+            print("not reached\n");
+            break x
+        }
+    };
+    r := with ask on stk[..] {
+        log :: handler Log { log(x) => print("not reached: {}\n", Ask.ask(x)) };
+        with log {
+            defer Log.log(9);
+            print("body\n")
+        }
+        0
+    };
+    print("not reached: {}\n", r)
+}

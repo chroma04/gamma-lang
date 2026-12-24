@@ -26,6 +26,8 @@ pub ScopeKind :: enum {
     Loop(LoopLabels),
     /// A `with`.
     With(WithLabels),
+    /// A deferred statement that is running, which no exit may leave (§8.8).
+    Deferred,
 }
 
 /// A `defer` (or `errdefer`) registered in a block.
@@ -33,6 +35,7 @@ pub Defer :: struct {
     pub is_err: bool,
     /// The deferred code.
     pub lir: []const lir.Inst,
+    pub span: source.Span,
 }
 
 /// A scope of the function being generated.
@@ -42,7 +45,7 @@ pub Scope :: struct {
     /// Block: its `defer`s registered so far (empty for the other kinds).
     pub defers: List(Defer),
     /// Block: how many of the `defer`s the exits so far run (the deepest entry of its
-    /// segment in use). Loop and With: 1 once an exit uses the scope's rung.
+    /// segment in use). The others: 1 once an exit uses the scope's rung.
     pub used: usize = 0,
 }
 
@@ -70,7 +73,7 @@ pub FnGen :: struct {
     pub scopes: List(Scope),
     /// The C expression for the current handler context.
     pub cx: string = "cx",
-    /// Set while generating a `defer` body: it cannot exit non-locally.
+    /// Set while generating calls whose exits are tested after them all (`emit_buf`).
     pub no_check: bool = false,
     /// Set once an exit jumps to `gm_lad`, the outermost rung of the ladder.
     pub lad_used: bool = false,

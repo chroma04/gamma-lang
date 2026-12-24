@@ -699,6 +699,10 @@ ladder_target :: fn(fg: ^FnGen) -> (string, ?usize) needs Alloc {
                 s.used = 1;
                 return (str.format("gm_ll{}", s.id), found)
             }
+            .Deferred => {
+                s.used = 1;
+                return (str.format("gm_lt{}", s.id), found)
+            }
         }
     }
     none: ?usize = null;
@@ -749,6 +753,7 @@ end_scope :: fn(fg: ^FnGen, s: Scope, fallthrough: bool) needs sema.Load {
             fg.label(str.format("gm_ll{}", s.id));
             fg.linef("if (gm_unw.kind == GM_BREAK && gm_unw.frame == &F.h && gm_unw.label == {}) {{ gm_unw.kind = GM_NONE; goto {}; }}", w.label, w.end)
         }
+        .Deferred => @unreachable(),
     }
     fg.ladder();
     if fallthrough { fg.label(skip) }
@@ -757,7 +762,7 @@ end_scope :: fn(fg: ^FnGen, s: Scope, fallthrough: bool) needs sema.Load {
 /// The code of a deferred statement, run by a ladder or at the end of its block, only if
 /// `guard` (a C condition) holds when there is one. `unwinding` is true when it runs during
 /// a non-local exit: the exit in progress is set aside while it runs, so the calls it makes
-/// return normally.
+/// return normally. An exit that would leave the statement itself traps (§8.8).
 defer_body :: fn(fg: ^FnGen, guard: ?string, d: Defer, unwinding: bool) needs sema.Load {
     saved := fg.set_aside_scopes();
     fg.defer_body_inner(guard, d, unwinding);
@@ -765,8 +770,6 @@ defer_body :: fn(fg: ^FnGen, guard: ?string, d: Defer, unwinding: bool) needs se
 }
 
 defer_body_inner :: fn(fg: ^FnGen, guard: ?string, d: Defer, unwinding: bool) needs sema.Load {
-    saved_check := fg.no_check;
-    fg.no_check = true;
     if g? = guard {
         fg.linef("if ({}) {{", g)
     } else {
@@ -776,11 +779,19 @@ defer_body_inner :: fn(fg: ^FnGen, guard: ?string, d: Defer, unwinding: bool) ne
     if unwinding { fg.line("gm_unwind gm_saved = gm_unw; gm_unw.kind = GM_NONE;") }
     // A defer body cannot fail to translate here if it translated before; errors are
     // reported where the defer statement is first seen.
+    fg.scopes.push(Scope(kind: .Deferred, id: fg.fresh(), defers: list(Defer)));
     if c? = fg.lirc { _ = c.lc_defer_list(d.lir) }
+    s := fg.scopes.pop()?;
+    if s.used > 0 {
+        skip := str.format("gm_ls{}", fg.fresh());
+        fg.linef("goto {};", skip);
+        fg.label(str.format("gm_lt{}", s.id));
+        fg.linef("gm_trap(\"an exit left a deferred statement (§8.8)\", {});", fg.g.src_loc(d.span));
+        fg.label(skip)
+    }
     if unwinding { fg.line("gm_unw = gm_saved;") }
     fg.indent -= 1;
-    fg.line("}");
-    fg.no_check = saved_check
+    fg.line("}")
 }
 
 /// Starts a non-local exit of `kind` to `frame` (a `gm_frame *`) and `label`.
@@ -801,10 +812,7 @@ exit_c_name :: fn(k: ExitKind) -> string => match k {
 start_exit :: fn(fg: ^FnGen, kind: ExitKind, frame: string, label: string, is_err: string) needs Alloc {
     if frame is "(&F.h)" and not fg.outlined and fg.local_exit(kind, label, is_err) { return }
     fg.linef("gm_unw.kind = {}; gm_unw.frame = {}; gm_unw.label = {}; gm_unw.is_err = {};", exit_c_name(kind), frame, label, is_err);
-    saved := fg.no_check;
-    fg.no_check = false;
-    fg.ladder();
-    fg.no_check = saved
+    fg.ladder()
 }
 
 /// An exit whose target is in this C function jumps there directly, running the defers it
@@ -824,7 +832,7 @@ local_exit :: fn(fg: ^FnGen, kind: ExitKind, label: string, is_err: string) -> b
             match s.kind {
                 .Loop(l) => { hit = str.format("{}", l.label) is label }
                 .With(w) => { hit = kind is .Break and str.format("{}", w.label) is label }
-                .Block => {}
+                .Block => .Deferred => {}
             }
             if hit {
                 found = i;
@@ -856,7 +864,7 @@ local_exit :: fn(fg: ^FnGen, kind: ExitKind, label: string, is_err: string) -> b
         match s.kind {
             .Loop(l) => if kind is .Break { dest = l.brk } else { dest = l.cont }
             .With(w) => { dest = w.end }
-            .Block => @unreachable(),
+            .Block => .Deferred => @unreachable(),
         }
     }
     fg.jump(dest, target);

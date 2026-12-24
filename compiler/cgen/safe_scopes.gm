@@ -3,9 +3,11 @@
 // A local has one place in its function's frame, so its storage outlives its scope: a
 // pointer kept to a local of a block would still find the storage there, with the value of
 // another iteration. Each addressed local therefore ends as an object when its scope does,
-// and begins as a new one when its scope is entered again. LIR has no scopes, but the
-// innermost list of instructions with all that mention the local lies within its scope (the
-// declaration, which stores to it, is one of them) and holds each use of it by name.
+// and begins as a new one when its scope is entered again. LIR's lists are not scopes, but
+// `End` says where the scope of a block's local ends when no jump leaves it before. Of any
+// other local, the innermost list of instructions with all that mention it lies within its
+// scope (the declaration, which stores to it, is one of them) and holds each use of it by
+// name.
 
 /// Where the addressed locals of a function's inner lists begin and end.
 pub SafeScopes :: struct {
@@ -13,6 +15,8 @@ pub SafeScopes :: struct {
     /// after it.
     begins: hash_map.HashMap(usize, List(u32)),
     ends: hash_map.HashMap(usize, List(u32)),
+    /// The locals that end at their `End`.
+    marked: []bool,
 }
 
 /// A list of instructions of the function: where it is, and the instruction that holds it.
@@ -33,19 +37,20 @@ SafeScan :: struct {
     home: []?u32,
     /// The branches: the list each is in and its label.
     branches: List((u32, u32)),
+    /// The locals with an `End`.
+    marked: []bool,
     /// A `Tir` instruction may mention any local.
     opaque: bool,
 }
 
 safe_scopes :: fn(fg: ^const FnGen, func: ^const lir.Func) -> SafeScopes needs sema.Load {
-    out := SafeScopes(begins: hash_map.hash_map(usize, List(u32)), ends: hash_map.hash_map(usize, List(u32)));
+    out := SafeScopes(begins: hash_map.hash_map(usize, List(u32)), ends: hash_map.hash_map(usize, List(u32)), marked: make_fill(func.locals.len, false));
     n := func.locals.len;
     wanted := make_fill(n, false);
     any := false;
     up := safe_upvar_addressed(fg.g);
     for i in 0..n {
-        // A nested function that has the local's address may run at any time.
-        if fg.safe_addr[i] and up.get((fg.fid, i.to(u32))) is null and fg.g.ty.size(func.locals[i].ty) > 0 {
+        if fg.safe_addr[i] and fg.g.ty.size(func.locals[i].ty) > 0 {
             wanted[i] = true;
             any = true
         }
@@ -58,9 +63,13 @@ safe_scopes :: fn(fg: ^const FnGen, func: ^const lir.Func) -> SafeScopes needs s
         }
     }
     if not any { return out }
-    s := SafeScan(lists: list(SafeList), home: make_fill(n, ?u32(null)), branches: list((u32, u32)), opaque: false);
+    s := SafeScan(lists: list(SafeList), home: make_fill(n, ?u32(null)), branches: list((u32, u32)), marked: out.marked, opaque: false);
     s.scan_list(func.body, null, null, false, true);
-    if s.opaque { return out }
+    for l in 0..n {
+        // Without an `End`, a nested function that has the local's address may run at any time.
+        if s.opaque or (not s.marked[l] and up.get((fg.fid, l.to(u32))) is not null) { wanted[l] = false }
+        if not wanted[l] { out.marked[l] = false }
+    }
     for l in 0..n {
         if not wanted[l] { continue }
         home := s.home[l] or continue;
@@ -144,6 +153,10 @@ scan_list :: fn(s: ^SafeScan, insts: []const lir.Inst, parent: ?u32, owner: ?^co
                 visit_insts(b, fn(x: ^const lir.Inst) { s.mention_op(x, exit) })
             }
             .Br(l) => .BrIf(_, _, l) => s.branches.push((id, l)),
+            .End(l) => {
+                s.marked[l] = true;
+                s.mention_local(l, id)
+            }
             .Tir(_, _) => { s.opaque = true }
             _ => s.mention_op(i, id),
         }
@@ -156,6 +169,10 @@ mention_op :: fn(s: ^SafeScan, i: ^const lir.Inst, at: u32) needs Alloc {
 
 mention :: fn(s: ^SafeScan, p: ^const lir.Place, at: u32) {
     .Local(l) = p.base else return;
+    s.mention_local(l, at)
+}
+
+mention_local :: fn(s: ^SafeScan, l, at: u32) {
     if usize(l) >= s.home.len { return }
     a := at;
     b := s.home[l] or { s.home[l] = at; return };
@@ -181,6 +198,14 @@ lc_safe_end :: fn(c: ^LirC, i: ^const lir.Inst) needs Alloc {
     for l in ls {
         if c.fg.in_frame[l] => c.fg.linef("gm_safe_local_end(&F.fc_l{});", l) else c.fg.linef("gm_safe_local_end(&gm_fc_{});", l)
     }
+    c.fg.safe_views_forget()
+}
+
+/// Ends local `l` at its `End`.
+lc_safe_end_local :: fn(c: ^LirC, l: u32) needs Alloc {
+    scopes := c.safe_scopes or return;
+    if not scopes.marked[l] { return }
+    if c.fg.in_frame[l] => c.fg.linef("gm_safe_local_end(&F.fc_l{});", l) else c.fg.linef("gm_safe_local_end(&gm_fc_{});", l);
     c.fg.safe_views_forget()
 }
 

@@ -236,7 +236,7 @@ vm_framed :: fn(m: ^Machine, act: ^Act, code: ^Code, regs: [^]u64, pc: usize) ->
         }
         .LocalAddr(r, local, n) => { regs[r] = try m.local_addr(n.span, fr, local) }
         .DeferHeight(r) => { regs[r] = u64(fr.defers.len) }
-        .DeferCode(is_err, sub) => fr.defers.push(Deferred(is_err: is_err, code: sub, cx: a.cx)),
+        .DeferCode(is_err, sub, span) => fr.defers.push(Deferred(is_err: is_err, code: sub, cx: a.cx, span: span)),
         .GenF(g) => try m.vm_gen(act.cx, fr, regs, g),
         .Exit(x) => try m.vm_exit(a, regs, x),
         .WithOn(x) => try m.vm_with_on(a, regs, x),
@@ -422,11 +422,10 @@ vm_unwind :: fn(m: ^Machine, a: Act, height: usize, run_err: bool) -> Flow!() ne
         if d.is_err and not run_err { continue }
         mk := m.mark();
         r := m.vm_sub(Act(fr: fr, cx: d.cx), d.code);
-        span := source.DUMMY;
         m.release(mk);
         r or f => {
             if f is .Trap(_) { return !f }
-            return !m.trap(span, "internal error: control flow escaped a deferred statement")
+            return !m.trap(d.span, "an exit left a deferred statement (§8.8)")
         }
     }
 }

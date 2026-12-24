@@ -11,8 +11,9 @@ block :: fn(lw: ^Lw, b: ^tir.Block, t: Ty) -> Value needs Alloc {
     }
     if not has_defers {
         lw.stmts(b);
-        tail := b.tail or return lw.unit();
-        return lw.expr(tail)
+        v := if tail? = b.tail => lw.expr(tail) else lw.unit();
+        lw.end_locals(b);
+        return v
     }
     sized := lw.s.layout(t).size > 0 and lw.s.tys.kind(t) is not .Never;
     res: ?u32 = if sized => lw.synthetic(t) else null;
@@ -25,8 +26,50 @@ block :: fn(lw: ^Lw, b: ^tir.Block, t: Ty) -> Value needs Alloc {
         }
     });
     lw.emit(.Block(l, body), b.span);
+    // The `defer`s, which the block has run by now, can use its locals.
+    lw.end_locals(b);
     r := res or return zero(t);
     lw.load(local_place(r), t, b.span)
+}
+
+/// Marks where the locals that the statements of `b` declare end, in a Safe build.
+end_locals :: fn(lw: ^Lw, b: ^const tir.Block) needs Alloc {
+    for st in b.stmts {
+        match st {
+            .Let(l, _) => lw.end_local(l, b.span),
+            .LetTuple(ls, _) => for x in ls {
+                if l? = x { lw.end_local(l, b.span) }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Marks where the locals that `pat` binds end.
+end_pattern :: fn(lw: ^Lw, pat: ^const tir.Pat) needs Alloc {
+    match pat.kind {
+        .Bind(l) => lw.end_local(l, pat.span),
+        .Some(p) => .Ok(p) => .Err(p) => lw.end_pattern(p),
+        .Variant(_, payload) => if p? = payload { lw.end_pattern(p) }
+        .Fields(fs) => for f in fs { lw.end_pattern(f.pat) }
+        // The alternatives bind the same locals.
+        .Or(ps) => lw.end_pattern(ps[0]),
+        .Wild => .Const(_) => .Range(_) => .Null => {}
+    }
+}
+
+/// Marks where the locals that the conditions `cond` bind end.
+end_conds :: fn(lw: ^Lw, cond: []const tir.CondPart) needs Alloc {
+    for c in cond {
+        if .Match(pat, _) = c { lw.end_pattern(pat) }
+    }
+}
+
+/// Marks where the named local `l` ends, in a Safe build and unless a jump just left its
+/// scope. (An unnamed temporary can outlive the block it is declared in, §15.1.)
+end_local :: fn(lw: ^Lw, l: u32, span: source.Span) needs Alloc {
+    if lw.s.l.mode is not "Safe" or leaves(lw.cur.items) or lw.s.def_of(lw.f).locals[l].name.starts_with("<") { return }
+    lw.emit(.End(l), span)
 }
 
 stmts :: fn(lw: ^Lw, b: ^tir.Block) needs Alloc {
@@ -219,6 +262,7 @@ if_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.IfExpr) -> Value needs Alloc {
         inner := lw.region(fn() {
             lw.conds(x.cond, els);
             lw.store_result(res, x.then);
+            lw.end_conds(x.cond);
             if not lw.diverges(x.then) { lw.emit(.Br(end), x.then.span) }
         });
         lw.emit(.Block(els, inner), e.span);
@@ -284,6 +328,7 @@ loop_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.LoopExpr) -> Value needs Alloc {
             inner := lw.region(fn() { _ = lw.block(x.body, lw.s.tys.unit()) });
             lw.emit(.Block(next_, inner), x.body.span);
             if st? = x.step { _ = lw.expr(st) }
+            lw.end_conds(x.cond)
         });
         lw.emit(.Loop(top, looped), e.span)
     });
@@ -345,7 +390,8 @@ else_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.ElseExpr) -> Value needs Alloc {
                 lw.emit(.Store(local_place(c), v), e.span)
             }
         }
-        lw.store_result(res, x.rhs)
+        lw.store_result(res, x.rhs);
+        if c? = x.capture { lw.end_local(c, e.span) }
     });
     lw.emit(.If(.Temp(present), then, otherwise), e.span);
     lw.read_result(res, e.ty, e.span)

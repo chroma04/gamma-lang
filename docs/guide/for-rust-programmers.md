@@ -1079,7 +1079,7 @@ main :: fn() needs Out {
 - **Versus globals.** A global allocator or `println!` is the same idea without the signature and without the ability to replace it for a region. `Sys` marks what still escapes the model ([below](#safety-and-what-plays-the-role-of-unsafe)).
 - **Versus `async`.** `ctl` operations are the coroutine part; see [fibers](#fibers-instead-of-async).
 - **Callbacks.** A callback parameter's declared effects are handled by the callee; anything else it does is handled where it was written. Ordinary higher-order functions need no effect variables.
-- **Costs are visible.** `fn` operations are calls, `esc` operations add a check of an exit flag after the call, and `ctl` operations are stack switches on stacks you provide. A function whose effects are all `fn` always returns to its caller.
+- **Costs are visible.** `fn` operations are calls, `esc` operations add a check of an exit flag after the call, and `ctl` operations are stack switches on stacks you provide. A function whose effects are all `fn` never starts an exit or a suspension itself.
 - **A clause does not handle its own performs.** Inside a handler clause, effects are handled by the context *outside* the handler. That is what keeps nested handlers for one effect predictable.
 
 You can also give a *type* a handler once with `handler Log for ^CountingLog { ... }` and then use values directly in `with &stats { ... }`. This is how the allocator types work. A `with` can install several handlers (`with a, b { ... }`), and a named effect set (`Io :: Fs + Alloc + Err`) is a plain abbreviation for a signature that would otherwise be long. See [chapter 7](07-effects.md).

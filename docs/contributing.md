@@ -36,7 +36,7 @@ gamma test compiler             # the compiler's own unit tests
 
 Run them before sending a change. CI also has jobs for the Safe, big-endian, AArch64 and WASI
 lanes (see Tests), 32-bit freestanding machines (the `freestanding` suite, with clang, lld,
-`gcc-arm-none-eabi`, `gcc-riscv64-unknown-elf`, `qemu-system-arm` and `qemu-system-misc`), differential testing and fuzzing (below), the editor grammars (see below
+`gcc-arm-none-eabi`, `gcc-riscv64-unknown-elf`, `qemu-system-arm` and `qemu-system-misc`), differential testing and fuzzing (below), the soundness proof (below), the editor grammars (see below
 and [`editors.md`](editors.md)), the `etc` libraries (below) and, on pull requests, benchmarks. Building and testing
 the compiler needs no Rust toolchain; the Zed editor extension (`editors/zed`) is Rust, because
 Zed requires it, and CI builds it with the Rust toolchain.
@@ -63,6 +63,7 @@ add its check and a row here.
 | The interpreter's `Bc` is 16 bytes; a `HashMap` slot keeps its state in padding | `@static_assert` in `interp/bc.gm`, `lib/core/map.gm` |
 | No test runs close to its time limit (a slower runner or a sanitizer would kill it) | a warning from the harness for every program that takes more than half its limit, an annotation on GitHub Actions |
 | `docs/architecture.md` names every module of `compiler/`; every target of `fuzz/` type-checks | `selfhost/architecture_names_every_module`, `selfhost/fuzz_targets_type_check` |
+| The typing rules of the core language make its programs sound (§18.7), with no unfinished step in the proof; the machine of the proof does what the compiler does | `lake build` in `proofs/`; `proofs/compare.sh` ("Soundness proof" in CI) |
 | `docs/std/` is what `gamma doc` generates; every `§N.M` citation names a section | `doc/std_reference_is_current`, `cli/section_citations_name_sections` |
 | The code of the guides, the primer and the doc comments compiles and runs | the `doc_examples` suite |
 | The bounds checks left in the examples and benchmarks do not grow | `lir/floors` |
@@ -751,6 +752,15 @@ shows the program and `--reduce` shrinks it. The job takes a few minutes. The ge
 programs also go through a second parser: the "Editor grammars" job parses 300 of them
 (a different range on each run) with the tree-sitter grammar, which must accept every one
 (`editors/tree-sitter-gamma/README.md`).
+
+## The soundness proof
+
+`proofs/` has a proof in Lean 4 that the type system of a core of Gamma is sound, and
+`proofs/compare.sh`, which checks on random programs that the machine of the proof and the
+compiler do the same. [`proofs/README.md`](../proofs/README.md) says what is proved, what
+the core leaves out, and how to run both. They need Lean, which nothing else does; the
+"Soundness proof" CI job runs them. A change to a rule that the core has (second-class
+functions, effects and handlers, `defer`, continuations, pointers) changes the core too.
 
 ## The website
 

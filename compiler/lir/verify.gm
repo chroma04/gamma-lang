@@ -120,7 +120,7 @@ check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
                 v.check_place(p)
             }
         }
-        .Str(_) => .Template(_) => .FnRef(_) => .Closure(_) => .HandlerRef(_) => .NoArm => .Unreachable => .Tir(_) => {}
+        .Str(_) => .Template(_) => .FnRef(_) => .Closure(_) => .HandlerRef(_) => .End(_) => .NoArm => .Unreachable => .Tir(_) => {}
         .Fill(_, x) => v.check_value(x),
         .MakeSlice(_, ptr, lo, hi, _, _) => {
             v.check_value(ptr);

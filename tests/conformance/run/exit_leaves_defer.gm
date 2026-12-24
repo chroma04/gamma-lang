@@ -1,0 +1,24 @@
+//! exit: 134
+//! stderr
+// An exit cannot leave a deferred statement (§8.8). The statement performs an `fn`
+// operation only, but the clause exits: nothing after it runs, not in the statement either.
+Stop :: effect { stop: esc(x: i32) -> never }
+Log :: effect { log: fn(x: i32) }
+
+main :: fn() needs Out {
+    stop :: handler Stop { stop(x) => break x };
+    r := with stop {
+        log :: handler Log { log(x) => Stop.stop(x) };
+        with log {
+            // Outside a deferred statement, the same exit is an ordinary one.
+            print("body\n");
+            defer {
+                Log.log(1);
+                print("not reached\n")
+            }
+            print("end\n")
+        }
+        0
+    };
+    print("not reached: {}\n", r)
+}

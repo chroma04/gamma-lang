@@ -1492,7 +1492,9 @@ A deferred expression:
 
 `Alloc` is the exception: a deferred expression may allocate. It runs under an `Alloc` handler whose `current` is the current allocator where the `defer` was written and whose `exhausted` traps (§15.2), so running out of memory during cleanup cannot become a second exit.
 
-*Rationale:* cleanup must run to completion and cannot be interrupted, suspended, or turned into a second exit.
+Two things can still exit without the deferred expression performing the operation itself: the clause of an `fn` operation, which may perform the effects handled outside its `with` (§12.6), and a second-class function parameter, which performs the effects of the place where it was written (§11.6). An exit that would leave a deferred expression **traps**, in every build mode, whether the expression runs because of an exit or at the end of its sequence. So does cancelling (§14.5) a fiber that was suspended inside one; resuming it is allowed, and the deferred expression goes on.
+
+*Rationale:* cleanup must run to completion and cannot be turned into a second exit: only one of two exits could reach its target, and a program must not lose the other silently.
 
 ### 8.9 `when` in a function body
 
@@ -1905,6 +1907,8 @@ The kind is a promise about what a handler's clause may do, so the signature tel
 
 An `esc` or `ctl` operation with result type `never` can never return to the performer.
 
+The kind limits what a clause does with its own `with`. What the clause performs is handled outside that `with` (§12.6), and can exit from there: if the clause of an `fn` operation performs an `esc` operation whose handler exits, the frames of the performer are unwound too. A handler of `Out` that collects the output in memory performs `Alloc`, for example, whose `exhausted` is `esc`.
+
 ### 12.3 Effect sets
 
 An effect set `E1 + E2 + …` lists effect types, each possibly instantiated (`Yield(i32)`). Two instantiations of a generic effect with different arguments are different effects; `Yield(i32) + Yield(u8)` is a valid set. Order and duplicates are irrelevant. A term may also be a named effect set or an effect-set parameter (§16.6), which stands for its effects: the set is the union of its terms. An effect set is written after `needs` in a signature, and on its own as the argument of an effect-set parameter (§16.6) or the initializer of a named set; the empty set has no written form except `needs not` on a foreign function (§19.2), since leaving out `needs`, or an effect-set argument, already means it.
@@ -2064,7 +2068,7 @@ Any of these may also be handled by user handlers; only `Sys` cannot. `Test` (§
 ### 12.11 Static guarantees
 
 - A perform is always handled: every performed effect is in the enclosing function's declared set or handled by an enclosing `with`, and every caller in turn handles or declares it. There is no runtime "unhandled effect" condition, except for a function pointer whose type was forged through an untagged `union`, foreign code or a pointer to it (§18.4, case 11).
-- A function whose effect set contains no `esc` or `ctl` operation, and which calls no second-class function parameter, always returns to its caller (or traps, or loops forever). Its frames are never unwound.
+- A function whose effect set contains no `esc` or `ctl` operation, and which calls no second-class function parameter, starts no exit and no suspension. It returns to its caller, traps, or loops forever, unless the clause of an operation that it performs performs an `esc` or `ctl` operation of its own (§12.2). A function with an empty effect set that calls no second-class function parameter always returns, traps, or loops forever: its frames are never unwound.
 - A function with an empty effect set (and no `Sys`) can be evaluated at compile time (§17).
 
 ---
@@ -2260,7 +2264,7 @@ k.cancel()
 
 *Rationale:* cancelling returns to the clause, as a call does, so it is a method; `resume` ends the clause and stays a keyword, like `return`.
 
-Deferred expressions cannot perform `ctl` operations (§8.8), so cancellation cannot suspend. If `k` represents the fiber running `B`, discarding it unwinds `B`'s frames, including the parts of `B` that are lexically in the function containing the `with`.
+Deferred expressions cannot perform `ctl` operations (§8.8). If a clause or a function that one calls performs one, for a handler of the `with` whose fiber is being cancelled, it traps. If `k` represents the fiber running `B`, discarding it unwinds `B`'s frames, including the parts of `B` that are lexically in the function containing the `with`.
 
 ### 14.6 Creating fibers
 
@@ -2815,6 +2819,7 @@ Every run-time check in Gamma follows one rule: **it traps in Debug, Checked and
 | consuming a continuation twice; `with` completing with unconsumed continuations; consuming on the wrong `with` or thread | §14.2 rules | undefined behavior |
 | `assert` (§21.6) | condition is true | removed |
 | integer `/`, `%` | divisor ≠ 0; not `MIN / -1` | **always traps** |
+| an exit out of a deferred expression (§8.8) | does not happen | **always traps** |
 
 An *unspecified value* is a valid value of the result type (§1.3): using it cannot by itself cause UB. However, an unspecified *pointer* (from `x!` on a null `?^T` in Fast builds) may be dereferenced only at the risk of UB, as with any invalid pointer.
 
@@ -2879,6 +2884,8 @@ The cases of §18.4 become:
 11. Calling a function through a function pointer forged with another signature traps, at the call or when the function performs an effect that its caller does not handle. Arguments that the callee misuses after a `cast` are pointers like any other: accesses through them are checked.
 
 **Soundness.** Together these make the type system sound in a Safe build: when a program that compiles, without foreign code (case 9) and `@asm` (case 10), runs, it does what this specification defines, traps, or runs forever, and accesses no memory outside the objects its pointers were derived from. The other modes promise this only for programs that do nothing listed in §18.4. What the compiler guarantees in every mode, without a check at run time, is what no program can break without forging a value: a perform finds its handler (§12.11), and a second-class function finds the locals it captured (§11.6).
+
+For a core of the language, with second-class functions, function pointers, the three kinds of operation, `defer`, continuations and pointers, this is a theorem checked by machine: [`proofs/`](proofs/README.md) has the proof, and says what the core leaves out.
 
 Running out of stack, on a thread or a fiber, traps. Frames may be larger than in other builds, so a deep recursion that fits in a Checked build's stack can trap in a Safe build's.
 

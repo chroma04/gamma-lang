@@ -1,0 +1,9 @@
+name = "GammaCore"
+defaultTargets = ["GammaCore"]
+
+[[lean_lib]]
+name = "GammaCore"
+
+[[lean_exe]]
+name = "compare"
+root = "Compare"

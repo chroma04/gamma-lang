@@ -1,0 +1,19 @@
+// A deferred statement may hold a `with … on`. It is compiled once per way out of its
+// block, and each copy has a function of its own for the body.
+Ask :: effect { ask: ctl(x: i64) -> i64 }
+Stop :: effect { stop: esc() -> never }
+
+work :: fn(exit: bool) needs Out + Stop {
+    defer {
+        stk: [65536]u8 = ---;
+        ask :: handler Ask { ask(x, k) => resume(k, x + 1) };
+        with ask on stk[..] { print("asked {}\n", Ask.ask(1)) }
+    }
+    if exit { Stop.stop() }
+    print("end\n")
+}
+
+main :: fn() needs Out {
+    stop :: handler Stop { stop() => break };
+    with stop { work(false); work(true) }
+}

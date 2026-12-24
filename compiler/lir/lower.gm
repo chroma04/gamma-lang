@@ -155,6 +155,15 @@ float_value :: fn(lw: ^Lw, e: ^Expr, x: f64) -> Value needs Alloc => match lw.s.
     _ => lw.escape(e),
 }
 
+/// The function that the constant declared at `span` is, if `t` is second-class: such a
+/// value is made where it is used, with the handlers there, and not stored.
+const_fn :: fn(lw: ^Lw, span: source.Span, t: Ty) -> ?u32 needs Alloc {
+    if lw.s.tys.kind(t) is not .Fn(_) { return null }
+    id := lw.s.const_id(span, t) or return null;
+    cell := lw.s.consts[id.wrap(usize)].cell or return null;
+    if .Fn(f) = cell.v => f else null
+}
+
 /// The value of the constant declared at `span`, read as type `t`, if it is an integer,
 /// a float or a `bool` of at most 8 bytes whose value is known.
 const_word :: fn(lw: ^Lw, span: source.Span, t: Ty) -> ?Value needs Alloc {
@@ -292,6 +301,11 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
             // A scalar constant is its value, which the C compiler can fold, rather than
             // a load from its storage.
             if .Const(_, span) = e.kind and w? = lw.const_word(span, e.ty) { return w }
+            if .Const(_, span) = e.kind and f? = lw.const_fn(span, e.ty) {
+                d := lw.temp(e.ty);
+                lw.emit(.FnRef(d, f, true), e.span);
+                return .Temp(d)
+            }
             if .Field(base, index) = e.kind and lw.is_bits(base.ty) {
                 whole := lw.expr(base);
                 d := lw.temp(e.ty);

@@ -17,12 +17,14 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 
 ## Prioritized backlog
 
-### Soundness proof (§18.7 "Soundness" is stated, not proved)
-- Mechanize a core calculus (Lean or Rocq): pointers with capabilities and lifetimes,
-  second-class closures, handlers (`fn`/`esc`/`ctl`), one-shot continuations. Theorems: progress
-  and preservation up to traps, every perform has a handler, no closure outlives its captures.
-  Then compare its evaluator with the interpreter on difftest programs. It proves the model,
-  not cgen or the runtime.
+### Soundness (§18.7, `proofs/`)
+- **Needs the user's decision:** may an `fn` clause perform an outer `esc`/`ctl`? Today yes, so
+  any `perform` can unwind, and an exit out of a `defer` that way traps at run time. Limiting
+  clauses to `fn` effects plus `Alloc` would break nothing in this repo and make "no
+  `esc`/`ctl` in the set = never unwound" true, but forbids e.g. a mock handler calling
+  `Test.fail`.
+- **Core extensions, on demand:** loops, several operations per effect, structs of
+  second-class fields, default handlers. `proofs/README.md` lists what is left out.
 
 ### Tooling & platforms
 - **Safe mode (on demand):** bounds for C's `malloc` blocks exist with glibc only

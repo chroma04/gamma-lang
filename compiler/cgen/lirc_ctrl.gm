@@ -197,7 +197,8 @@ lc_with_on :: fn(c: ^LirC, span: source.Span, l: u32, tl: u32, install: []const 
 /// it exits through the ladder (`lc_br`); one to its end finishes the fiber.
 lc_outline_body :: fn(c: ^LirC, l: u32, tl: u32, body: []const lir.Inst) -> Unsup!string needs sema.Load {
     fg := c.fg;
-    name := str.format("gm_wb{}_{}", fg.tag, tl);
+    // A `with` in a deferred statement is emitted once per way out of its block.
+    name := str.format("gm_wb{}_{}_{}", fg.tag, tl, fg.fresh());
     fid := fg.fid;
     saved := fg.outlined;
     fg.outlined = true;

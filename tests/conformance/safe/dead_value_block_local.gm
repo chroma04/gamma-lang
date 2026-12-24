@@ -1,0 +1,15 @@
+//! mode: safe
+//! exit: 134
+// A local dies with its block also where the block is only a value or a statement, with no
+// branch or loop around it (§18.7).
+same :: fn(p: ^u64) -> ^u64 => p
+
+main :: fn() needs Out {
+    n: u64 = 7;
+    total: u64 = 0;
+    // The locals of one block, used while they live.
+    { x: u64 = n; (y, z) := (x + 1, x + 2); total += same(&x)^ + y + z };
+    print("alive {}\n", total);
+    q: ^u64 = { x: u64 = n; same(&x) };
+    print("dead {}\n", q^)
+}
