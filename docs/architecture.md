@@ -399,8 +399,7 @@ way `std/fs` re-exports `core.File`.
 
 Core modules see the prelude's private declarations and may use a few host-facing intrinsics:
 `@heap_alloc`, `@heap_free` and `@heap_remap` (`realloc`, for the heap allocator's
-`remap`), `@heap_part`, `@heap_part_end` and `@heap_parts_end` (which `std/arena` uses too: they
-tell a Safe build and the interpreter's checks which pieces of a block are objects of their own), and the system services behind the default handlers (`@sys_read`,
+`remap`), and the system services behind the default handlers (`@sys_read`,
 `@clock_now`, `@clock_wall`, `@clock_sleep`, `@rand_fill`, the file system and network
 calls). Services that can fail return a count or a negative error code that the
 prelude turns into an `IoError`, so both back ends report errors identically. They may also
@@ -1314,6 +1313,20 @@ of `sema/layout.gm` align every scalar to its size. The `freestanding` suite run
 on QEMU's MPS2-AN386 (Cortex-M4) and RISC-V `virt` boards, with the startup code and linker
 scripts of `tests/freestanding/bare/`.
 
+`rt_ctx_switch.c` has a context switch for 32-bit Arm, in instructions that A32, Thumb-2 and
+the Thumb of Cortex-M0 share, and one for RISC-V of both widths; each saves the floating-point
+registers that the calling convention keeps. Clang calls `__atomic_load_8` and its relatives for 64-bit
+atomics on these machines, and for smaller ones on cores without exclusive loads (Cortex-M0,
+RISC-V without the A extension). `rt_core.c` defines them, weak and hidden, with
+interrupts masked and, where there are exclusive loads, a spinlock against other cores. The
+`fibers_and_atomics_run_on_machines` test checks both on Cortex-M4 with and without its FPU, Cortex-M0
+and RISC-V, with a timer interrupt that changes the same number.
+
+On 32-bit Linux (the `arm` and `riscv32` lanes) `gm_rt.h` asks for 64-bit file offsets and
+times, and `gm_futex` calls `futex_time64`. On 32-bit Arm, bit 0 of the address of a Thumb function is
+set, so the mark that tells a function with an evidence parameter from one without, elsewhere
+bit 0 of the address, takes this into account (`gm_fn_tag` in `gm_rt.h`).
+
 ### Windows
 
 The runtime has a second implementation of its system layer for x86-64
@@ -1467,12 +1480,19 @@ semantics are §18.7 of the specification.
 - **C.** `safe_c_call` checks that pointers are live and pins their objects for the
   call (`gm_safe_ffi_begin`/`sync`/`end`). An object whose address C may have seen
   is entered in an ordered tree (`gm_safe_expose`), where `gm_safe_from_c` finds the
-  object that a pointer from C points into. With glibc, `rt_safe_heap.c` also defines
-  `malloc`, `free` and their relatives over libc's own (weakly, `GM_SAFE_C_HEAP`) and marks
+  object that a pointer from C points into. On 64-bit Linux, macOS and Windows
+  (`GM_SAFE_C_HEAP`), `rt_safe_heap.c` also sees the blocks that C allocates and marks
   the start and end of every block in a map with two bits for each 16 bytes of addresses.
   The first pointer from C into such a block gives it a capability, and `free` or a
-  `realloc` of it ends that. The runtime itself and Gamma's heap call libc directly
-  (`GM_LIBC`). Any other address from C gets the one capability of C's memory
+  `realloc` of it ends that. How it sees them: with an ELF libc it defines `malloc`, `free`
+  and their relatives, weakly (glibc's own win in a static program, and then C's blocks are
+  not seen: `gm_ch_ours`); on macOS it puts a malloc zone of its own first; on Windows its
+  definitions count for the code linked into the program, and since a DLL may free such a
+  block unseen, a block is checked against the heap before its bounds are used
+  (`gm_safe_c_current`). What is below, and what the runtime and Gamma's heap call, is
+  `GM_LIBC` in `rt_c_heap.c`: glibc's `__libc_malloc`, the zone that was first on macOS, the
+  C library's DLL on Windows, and with musl, which gives a program no way to its own, a small
+  allocator. Any other address from C gets the one capability of C's memory
   (`GM_SAFE_FOREIGN_CAP`), which has no bounds, and so do all with AddressSanitizer,
   whose `malloc` must stay in place. After the
   call the pointers that C may have changed are compared with a copy made before it.

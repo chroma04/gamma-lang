@@ -1,6 +1,7 @@
 //! The conformance `run` tests built by the compiler under test in a lane other than the
 //! host's own: `GAMMA_TEST_LANE` names it, `safe` (Safe builds), `s390x`
-//! (big-endian) or `aarch64` (cross-compiled for Linux and run under qemu-user), or `wasi`
+//! (big-endian), `aarch64`, `arm` or `riscv32` (32-bit), cross-compiled for Linux and run
+//! under qemu-user, or `wasi`
 //! (WebAssembly, run under Wasmtime), `ubsan` (the host's C compiler with the undefined
 //! behavior sanitizer, which stops the program at the first report), or `asan` (the same
 //! with AddressSanitizer and its leak check, also of the Safe builds of
@@ -76,6 +77,22 @@ lane :: fn(t: ^kit.T, host_arch: string) -> ?Lane needs Alloc + Env + Fs {
             arch: "aarch64", endian: "little", os: "unix", ptr_bits: 64,
             lacks: empty_slice(string),
         ),
+        // 32-bit Arm and RISC-V Linux. Only clang has `__int128` there; for RISC-V, no
+        // distribution has a 32-bit C library, so Zig, which brings clang and musl, compiles.
+        "arm" => Lane(
+            name: name,
+            args: dupe([_]string("--target=arm-linux-gnueabihf")),
+            env: dupe([_]string("CC=clang --target=arm-linux-gnueabihf", "CFLAGS=-static", "GAMMA_RUNNER=qemu-arm -L /usr/arm-linux-gnueabihf")),
+            arch: "arm", endian: "little", os: "unix", ptr_bits: 32,
+            lacks: dupe([_]string("f16")),
+        ),
+        "riscv32" => Lane(
+            name: name,
+            args: dupe([_]string("--target=riscv32-linux-musl")),
+            env: dupe([_]string("CC=python3 -m ziglang cc -target riscv32-linux-musl", "GAMMA_RUNNER=qemu-riscv32")),
+            arch: "riscv32", endian: "little", os: "unix", ptr_bits: 32,
+            lacks: empty_slice(string),
+        ),
         // A WebAssembly module sees only the current directory (the repository's root): its
         // temporary files go below it.
         "wasi" => Lane(
@@ -125,7 +142,7 @@ wasi_tmp :: fn(t: ^kit.T) -> string needs Alloc + Fs {
 
 lane_finds_tests :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     name := Env.var("GAMMA_TEST_LANE") or "";
-    _ = lane(t, t.cfg.arch) or return !t.fail("unknown GAMMA_TEST_LANE `{}` (safe, s390x, aarch64, wasi, ubsan or asan)", name);
+    _ = lane(t, t.cfg.arch) or return !t.fail("unknown GAMMA_TEST_LANE `{}` (safe, s390x, aarch64, arm, riscv32, wasi, ubsan or asan)", name);
     n := str.parse_int(usize, t.param) or 0;
     try t.check(n > 300, "only {} run tests found", n)
 }

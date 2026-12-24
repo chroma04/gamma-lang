@@ -1,4 +1,4 @@
-/* The RISC-V `virt` board: everything in its RAM at 0x80000000, where it starts without a BIOS,
+/* The RISC-V `virt` board, 32-bit or 64-bit: everything in its RAM at 0x80000000, where it starts without a BIOS,
  * and a stack of 256 KiB after the program. */
 ENTRY(_start)
 SECTIONS {

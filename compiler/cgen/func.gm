@@ -72,7 +72,7 @@ gen_fn :: fn(g: ^Gen, f: u32, spec: ?u32) -> Unsup!() needs sema.Load {
         if not in_frame[i] { continue }
         if g.opts.safe and i < saddr.len and saddr[i] {
             sz := g.ty.size(l.ty);
-            al := g.ty.align(l.ty).max(1);
+            al := g.safe_object_align(sz, g.ty.align(l.ty));
             frame.write("    uint8_t l{}[{}] __attribute__((aligned({}))); /* {} */\n    gm_safe_frame_cap fc_l{};\n", i, sz.max(1), al, l.name, i);
             continue
         }
@@ -99,7 +99,7 @@ gen_fn :: fn(g: ^Gen, f: u32, spec: ?u32) -> Unsup!() needs sema.Load {
             if g.opts.safe and i < saddr.len and saddr[i] {
                 lt := lf.locals[i].ty;
                 sz := g.ty.size(lt);
-                al := g.ty.align(lt).max(1);
+                al := g.safe_object_align(sz, g.ty.align(lt));
                 frame.write("    uint8_t l{}[{}] __attribute__((aligned({})));\n    gm_safe_frame_cap fc_l{};\n", i, sz.max(1), al, i)
             } else {
                 frame.write("    {} l{};\n", g.ty.cty(lf.locals[i].ty), i)
@@ -204,7 +204,7 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
             sz := fg.g.ty.size(l.ty);
             fg.temp_bytes += sz;
             if g.opts.safe and i < saddr.len and saddr[i] {
-                al := fg.g.ty.align(l.ty).max(1);
+                al := g.safe_object_align(sz, g.ty.align(l.ty));
                 fg.linef("uint8_t gm_l{}[{}] __attribute__((aligned({}))); /* {} */", i, sz.max(1), al, l.name)
             } else {
                 c := fg.g.ty.cty(l.ty);
@@ -217,7 +217,7 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
             if not fg.in_frame[i] and i < saddr.len and saddr[i] {
                 lt := lf.locals[i].ty;
                 sz := fg.g.ty.size(lt);
-                al := fg.g.ty.align(lt).max(1);
+                al := g.safe_object_align(sz, g.ty.align(lt));
                 fg.temp_bytes += sz;
                 fg.linef("uint8_t gm_l{}[{}] __attribute__((aligned({})));", i, sz.max(1), al)
             }

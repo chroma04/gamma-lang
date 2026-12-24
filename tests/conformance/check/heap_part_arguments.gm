@@ -1,0 +1,7 @@
+// `@heap_part` and its relatives (§18.7) take exactly the arguments they need.
+f :: fn(p: [^]u8) {
+    _ = @heap_part(p); //~ ERROR `@heap_part` takes a pointer and a size
+    @heap_part_end(p, 1usize); //~ ERROR `@heap_part_end` takes one pointer
+    @heap_parts_end(5) //~ ERROR
+}
+main :: fn() { }

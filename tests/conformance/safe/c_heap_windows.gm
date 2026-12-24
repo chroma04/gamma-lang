@@ -1,0 +1,50 @@
+//! mode: safe
+//! os: windows
+//! ptr_bits: 64
+//! exit: 134
+// On Windows, memory that the program's own C calls allocate has the bounds it was asked for
+// in Safe builds (§18.7), and none of them stay when a DLL frees the block unseen.
+libc :: foreign "c" {
+    malloc :: fn(n: usize) -> ?[^]u8
+    calloc :: fn(count: usize, n: usize) -> ?[^]u8
+    realloc :: fn(p: ?[^]u8, n: usize) -> ?[^]u8
+    free :: fn(p: ?[^]u8)
+    _strdup :: fn(s: [^]const u8) -> ?[^]u8
+    _get_heap_handle :: fn() -> rawptr
+}
+kernel :: foreign "kernel32" {
+    HeapFree :: fn(heap: rawptr, flags: u32, p: ?[^]u8) -> i32
+}
+
+main :: fn() needs Out + Sys {
+    text := libc._strdup("hey".ptr)?;
+    print("{}\n", text[1] is 'e');
+    libc.free(text);
+    sum: u64 = 0;
+    for n in usize(1)..600 {
+        p := libc.malloc(n)?;
+        p[n - 1] = n.wrap(u8);
+        p = libc.realloc(p, 3 * n)?;
+        p[3 * n - 1] = p[n - 1];
+        p = libc.realloc(p, 2 * n)?;
+        sum += p[n - 1];
+        libc.free(p);
+        z := libc.calloc(n, 3)?;
+        sum += z[3 * n - 1];
+        libc.free(z);
+        // The place of the block that the DLL frees soon has another one, of another size.
+        q := libc.malloc(n)?;
+        q[n - 1] = 0;
+        print("{}", if kernel.HeapFree(libc._get_heap_handle(), 0, q) is 0 { "failed\n" } else { "" });
+        r := libc._strdup("a text of the DLL".ptr)?;
+        sum += r[16] - 'L';
+        libc.free(r)
+    }
+    large := libc.malloc(1 << 28)?;
+    large[(1 << 28) - 1] = 5;
+    print("{} {}\n", sum, large[(1 << 28) - 1]);
+    libc.free(large);
+    p := libc.malloc(12)?;
+    p[11] = 1;
+    print("{}\n", p[12])
+}

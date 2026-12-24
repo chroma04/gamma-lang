@@ -34,8 +34,8 @@ gamma fmt --check compiler lib examples tests/harness
 gamma test compiler             # the compiler's own unit tests
 ```
 
-Run them before sending a change. CI also has jobs for the Safe, big-endian, AArch64 and WASI
-lanes (see Tests), 32-bit freestanding machines (the `freestanding` suite, with clang, lld,
+Run them before sending a change. CI also has jobs for the Safe, big-endian, AArch64, 32-bit Arm and
+RISC-V and WASI lanes (see Tests), the Safe tests with musl, 32-bit freestanding machines (the `freestanding` suite, with clang, lld,
 `gcc-arm-none-eabi`, `gcc-riscv64-unknown-elf`, `qemu-system-arm` and `qemu-system-misc`), differential testing and fuzzing (below), the proofs (below), the editor grammars (see below
 and [`editors.md`](editors.md)), the `etc` libraries (below) and, on pull requests, benchmarks. Building and testing
 the compiler needs no Rust toolchain; the Zed editor extension (`editors/zed`) is Rust, because
@@ -186,7 +186,7 @@ what it checks, what it needs and when it skips itself.
 | `GAMMA_TEST_HARNESS` | a prebuilt harness executable, instead of building one (for example one cross-built for Windows) |
 | `GAMMA_TEST_C` | `0` skips the lanes that need a C compiler; `1` makes a missing C compiler a failure (CI sets it) |
 | `GAMMA_TEST_SAFE` | `1` adds the Safe lane to the conformance tests; `0` turns the Safe tests off |
-| `GAMMA_TEST_LANE` | `safe`, `s390x`, `aarch64`, `wasi`, `ubsan` or `asan`: the lane of the `lanes` suite (below) |
+| `GAMMA_TEST_LANE` | `safe`, `s390x`, `aarch64`, `arm`, `riscv32`, `wasi`, `ubsan` or `asan`: the lane of the `lanes` suite (below) |
 | `GAMMA_TEST_TIMEOUT` | seconds a program may run (default 600); the program and everything it started are killed, and one that takes more than half of it is reported with a warning |
 | `GAMMA_TEST_TMPDIR` | where tests keep their files (default `target/test-tmp`) |
 | `GAMMA_TEST_FILTER` | the same as `--filter` |
@@ -308,6 +308,8 @@ does nothing:
 | `safe` | builds each test as a Safe build and runs it (standard error is not compared) | any C compiler (`CC`) |
 | `s390x` | cross-compiles for big-endian s390x, runs under qemu-user | `s390x-linux-gnu-gcc`, `qemu-s390x` |
 | `aarch64` | cross-compiles for AArch64 Linux, runs under qemu-user | `aarch64-linux-gnu-gcc`, `qemu-aarch64` |
+| `arm` | cross-compiles for 32-bit Arm Linux (glibc), runs under qemu-user | clang, `gcc-arm-linux-gnueabihf` (its C library and `libgcc`), `qemu-arm` |
+| `riscv32` | cross-compiles for 32-bit RISC-V Linux (musl), runs under qemu-user | Zig as the Python package `ziglang` (`pip install ziglang==0.17.1`), `qemu-riscv32` |
 | `wasi` | builds for `wasm32-wasi`, runs under Wasmtime | clang with the WASI C library, `wasmtime` |
 | `ubsan` | builds for the host with `-fsanitize=undefined -fno-sanitize-recover=undefined`, in each test's own mode: a report stops the program | gcc or Clang (`CC`) with the sanitizer runtime |
 | `asan` | builds for the host with `-fsanitize=address -fno-omit-frame-pointer`, in each test's own mode, with leak checking and also for the Safe builds of `tests/conformance/safe` (`ASAN_OPTIONS=detect_leaks=1:allocator_may_return_null=1`): a report stops the program | gcc or Clang (`CC`) with the sanitizer runtime (`libclang-rt-*-dev` on Debian and Ubuntu) |
@@ -325,7 +327,8 @@ checks the C code (it needs gcc, `tclsh` and the package sources of Debian or Ub
 suite itself: every `run` and `test` test in the default or Checked mode also runs as a Safe
 build and must match. Mark a test that differs by design (for example one that depends on a
 Debug-only trap or on the size of a stack) with `//! safe: skip <reason>`. A test of what only
-one system does names it with `//! os: linux`. Write tests so that
+one system does names it with `//! os: linux`, and one of what only 64-bit systems do has
+`//! ptr_bits: 64`. Write tests so that
 they print the same on both byte orders: use `@target.endian` in a `when` where a program
 inspects its own memory, or mark the test `//! endian:`. The generated C and the runtime must
 have no undefined behavior in any build mode; a test that does on purpose what C calls

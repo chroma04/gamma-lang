@@ -392,7 +392,7 @@ Gamma removes C's *implicit* memory hazards but not all of them. These are undef
 
 Checked builds check local facts (array bounds, overflow, unwraps) but do not track lifetimes; Debug builds poison freed memory and tag allocations, which catches a lot but costs time. Safe builds turn most of the errors above into traps. See [chapter 13](13-safety.md).
 
-Safe builds protect whole allocations, not pieces of them: an allocator that carves many objects out of one big block protects only the block, so an overrun from one object into its neighbor goes unnoticed. For that reason `std/arena` tells the runtime about each allocation it makes, so every object in an arena is protected in Safe builds, and an allocator you write can take a block for each allocation under `when @target.mode is .Safe { … }`.
+Safe builds protect whole allocations, not pieces of them: an allocator that carves many objects out of one big block protects only the block, so an overrun from one object into its neighbor goes unnoticed. For that reason `std/arena` tells the checks about each allocation it makes, so every object in an arena is protected in Safe builds. An allocator you write does the same with `@heap_part` ([chapter 13](13-safety.md#allocators-of-your-own)).
 
 ## Summary
 

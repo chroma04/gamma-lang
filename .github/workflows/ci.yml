@@ -312,6 +312,14 @@ jobs:
           export GAMMA_TEST_COMPILER="$PWD/target/bootstrap/gamma"
           CC=clang GAMMA_TEST_SAFE=1 tools/test.sh conformance/ native_build/
           CC=clang GAMMA_TEST_LANE=safe tools/test.sh lanes/
+      - name: Test memory safety with musl
+        # A C library whose heap the runtime has to replace to see C's blocks.
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q musl-tools
+          export GAMMA_TEST_COMPILER="$PWD/target/bootstrap/gamma"
+          CC=musl-gcc tools/test.sh conformance/safe/
+          CC=musl-gcc CFLAGS=-static tools/test.sh conformance/safe/
       - name: Install the C libraries of etc
         run: |
           sudo apt-get update -q
@@ -396,6 +404,34 @@ jobs:
         env:
           GAMMA_TEST_COMPILER: ${{ github.workspace }}/target/bootstrap/gamma
           GAMMA_TEST_LANE: aarch64
+        run: tools/test.sh lanes/
+
+  linux32:
+    # 32-bit Linux, under an emulator: Arm with glibc, and RISC-V with musl. Only clang has
+    # the 128-bit integers there that the runtime needs; for RISC-V it is Zig's, which brings
+    # the C library that no distribution has.
+    name: 32-bit Linux (${{ matrix.lane }}), emulated
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [arm, riscv32]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the cross toolchain and the emulator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang gcc-arm-linux-gnueabihf qemu-user
+      - name: Install Zig
+        if: matrix.lane == 'riscv32'
+        run: pip install --break-system-packages ziglang==0.17.1
+      - name: Build gamma from the seed
+        run: bootstrap/build.sh
+      - name: Run tests for ${{ matrix.lane }}
+        env:
+          GAMMA_TEST_COMPILER: ${{ github.workspace }}/target/bootstrap/gamma
+          GAMMA_TEST_LANE: ${{ matrix.lane }}
         run: tools/test.sh lanes/
 
   wasi:
