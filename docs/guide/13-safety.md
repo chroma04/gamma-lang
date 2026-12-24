@@ -164,15 +164,14 @@ A failure runs the test's `defer`s, then reports the source location of the `exp
 random :: import "std/random"
 testing :: import "std/testing"
 
-average :: fn(a, b: u8) -> u8 => a / 2 + b / 2
+average :: fn(a, b: u8) -> u8 => a.min(b) + (a.max(b) - a.min(b)) / 2
 
-test "the average lies between the two" {
+test "the average agrees with wider arithmetic" {
     testing.property(200, fn() => {
-        a := random.below(u8(100));
-        b := random.below(u8(100));
+        a := random.below(u8(255));
+        b := random.below(u8(255));
         print("a = {}, b = {}\n", a, b);         // shown for the smallest pair that fails
-        m := average(a, b);
-        expect(m >= a.min(b).sat_sub(1) and m <= a.max(b))
+        expect_eq(u16(average(a, b)), (u16(a) + u16(b)) / 2)
     })
 }
 
@@ -186,7 +185,7 @@ test "a copy of a list leaks nothing when memory runs out" {
 }
 ```
 
-The first check would fail with `m >= a.min(b)`, showing `a = 1, b = 1`: halving each number first loses both remainders. Reach for a property when the code has a law that holds for every input, such as "decoding gives back what was encoded" or "the fast version agrees with the simple one". [`examples/runlength.gm`](../../examples/runlength.gm) tests a small codec this way. A test that checks nothing passes whatever the code does; the lint [`test-without-check`](../lint.md) finds those.
+With `a / 2 + b / 2` for the average, the first test fails showing `a = 1, b = 1`: halving each number first loses both remainders. Reach for a property when the code has a law that holds for every input, such as "decoding gives back what was encoded" or "the fast version agrees with the simple one". [`examples/runlength.gm`](../../examples/runlength.gm) tests a small codec this way. A test that checks nothing passes whatever the code does; the lint [`test-without-check`](../lint.md) finds those.
 
 ## Undefined behavior: the closed list
 
