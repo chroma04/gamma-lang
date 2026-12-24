@@ -79,6 +79,10 @@ Versions and what each kind of change means are described in
   pointers, effects, `defer`, continuations and pointers, never uses a dead local, performs
   an effect without a handler, or exits to a `with` that has ended. CI checks it, and
   compares the proof's model with the compiler on random programs.
+- **Fixed: Safe builds missed locals that an exit had left behind.** When a clause's `break`
+  or a cancelled continuation left a `with` body, a loop or a block, pointers to its locals
+  could still be read: by the rest of the clause after `k.cancel()`, by the deferred
+  statements that the exit runs, and after the `with`. They trap now (§18.7).
 - **Fixed: Safe builds missed some dead locals.** A local of a block ended with its scope only
   if a branch or a loop bounded the block, so `p = { x := 7; f(&x) }` left a pointer that
   could still be read, as did a local or a pattern's variable whose address a nested function

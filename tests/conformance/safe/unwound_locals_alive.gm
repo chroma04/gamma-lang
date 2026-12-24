@@ -1,0 +1,47 @@
+//! mode: safe
+// The deferred statements that an unwinding or a cancellation runs can use the locals of their
+// block, and a loop that is left early or gone on with makes its locals anew (§18.7).
+Stop :: effect { stop: esc() -> i64 }
+Ask :: effect { ask: ctl(p: ^i64) -> i64 }
+
+same :: fn(p: ^i64) -> ^i64 => p
+
+main :: fn() needs Out {
+    total: i64 = 0;
+    h :: handler Stop { stop() => break 100 };
+    for i in 0..3 {
+        r: i64 = with h {
+            a: i64 = i + 1;
+            p := same(&a);
+            defer { total += p^ };
+            for j in 0..4 {
+                b: i64 = j;
+                q := same(&b);
+                defer { total += q^ + p^ };
+                if j is 2 { b = Stop.stop() };
+                if j is 1 { continue };
+                b += 10
+            }
+            1
+        };
+        total += r
+    }
+    print("unwound {}\n", total);
+    stack: [65536]u8 = ---;
+    for i in 0..3 {
+        k_h :: handler Ask { ask(p, k) => { v := p^; if v > 1 { k.cancel(); break v }; resume(k, v) } };
+        r: i64 = with k_h on stack[..] {
+            sum: i64 = 0;
+            s := same(&sum);
+            defer { total += s^ };
+            for j in 0..4 {
+                c: i64 = j + i;
+                defer { s^ += same(&c)^ };
+                s^ += Ask.ask(same(&c))
+            }
+            sum
+        };
+        total += r
+    }
+    print("cancelled {}\n", total)
+}

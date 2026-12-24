@@ -18,10 +18,6 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 ## Prioritized backlog
 
 ### Soundness (§18.7, `proofs/`)
-- **Open bug: a Safe build misses a dangling pointer.** `proofs/compare.sh -s 63518 -n 1`: the
-  machine traps, `--mode=safe` (and interp) print `value 85763`. Older than Dec 2026's work;
-  reduce the program first, then see whether Safe or the machine is wrong. CI's rotating
-  seeds hit it by chance, so a red "Soundness proof" may be this.
 - **Core extensions, on demand:** loops, several operations per effect, structs of
   second-class fields, default handlers. `proofs/README.md` lists what is left out.
 
