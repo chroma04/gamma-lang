@@ -386,6 +386,8 @@ pub Coercion :: enum {
     Spread,
     /// `E!T` → `F!T` where `F` includes `E` by spread.
     SpreadErr,
+    /// `never!T` → `F!T`: the success, which it always is (§10.6).
+    NeverErr,
     FromNever,
     PtrToPtr,
     ArrayPtrToSlice,

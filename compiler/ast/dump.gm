@@ -302,6 +302,14 @@ dump_stmt :: fn(s: ^const Stmt) -> Sx needs Alloc => match s.kind {
         v.push(dump_block(&w.body));
         node("while", v)
     }
+    .LetPat(b) => {
+        v := list(Sx);
+        v.push(.Atom(if b.kind is .Const => "const" else "var"));
+        v.push(dump_pattern(&b.pat));
+        if t? = b.ty { v.push(node1("type", dump_expr(t))) }
+        v.push(dump_expr(b.value));
+        node("let-pattern", v)
+    }
     .LetElse(pat, value, fallback) => {
         v := list(Sx);
         v.push(dump_pattern(&pat));

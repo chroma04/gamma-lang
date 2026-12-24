@@ -773,6 +773,7 @@ stmt :: fn(cx: ^FnCx, s: ^const ast.Stmt) -> tir.Stmt needs Load {
         .Block(b) => .Expr(cx.block(&b, false)),
         .Defer(is_err, body) => cx.defer_stmt(is_err, body),
         .When(w) => .Expr(cx.when_stmt(w)),
+        .LetPat(b) => cx.pattern_binding(&b),
         .LetElse(_, value, _) => {
             cx.error(s.span, "a binding with a pattern that can fail must be a statement of a block");
             .Expr(cx.expr(value, null))

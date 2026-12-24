@@ -138,6 +138,10 @@ steps_into :: fn(cx: ^FnCx, src, target: Ty, lift: bool, out: ^List(Step)) -> bo
                 out.push(Step(kind: .SpreadErr, ty: target));
                 return true
             }
+            .Never => {
+                out.push(Step(kind: .NeverErr, ty: target));
+                return true
+            }
             .NotUnion => .Err(_) => {}
         }
     }

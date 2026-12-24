@@ -33,8 +33,9 @@ dpat_ty :: fn(d: ^const DPat) -> Ty => match d^ {
 MatchReport :: struct {
     /// A pattern (as source text) that no arm matches, if the match is not exhaustive.
     missing: ?string,
-    /// The indices of the arms that can never be chosen.
-    unreachable: []usize,
+    /// The arms that can never be chosen, and whether that is because no value matches
+    /// their pattern (rather than because earlier arms cover it).
+    unreachable: [] struct { arm: usize, no_values: bool },
     /// When `missing` has a `null` and an arm binds a name in the position of an optional
     /// inside the pattern, that name's span: it matches only present values (§9.3), which
     /// is the likely reason for the gap.
@@ -48,16 +49,24 @@ Row :: []DPat
 /// it has a guard, in order.
 check_match :: fn(s: ^Sema, ty: Ty, pats: []const ^Pat, guarded: []const bool) -> MatchReport needs Alloc {
     rows := list(Row);
-    unreachable := list(usize);
+    unreachable := list(struct { arm: usize, no_values: bool });
     for i, p in enumerate(pats) {
         alts := alternatives(s, p);
         any_useful := false;
+        any_values := false;
         for alt in alts {
             one := list(DPat);
             one.push(alt);
             if useful(s, rows.items, one.items) is not null { any_useful = true }
         }
-        if not any_useful { unreachable.push(i) }
+        if not any_useful {
+            for alt in alts {
+                one := list(DPat);
+                one.push(alt);
+                if useful(s, empty_slice(Row), one.items) is not null { any_values = true }
+            }
+            unreachable.push((arm: i, no_values: not any_values))
+        }
         if not guarded[i] {
             for alt in alts {
                 row := list(DPat);
@@ -234,8 +243,53 @@ sub_types :: fn(s: ^Sema, ty: Ty, c: ^const Ctor) -> []Ty needs Alloc {
     out.items
 }
 
-/// Every constructor of `ty`, split to agree with the ranges in `column`; `null` if the
-/// type has too many values to enumerate.
+/// Whether the type has no values (§5.17): `never`, and what cannot be made without a
+/// value of such a type. What is behind a pointer is not looked at.
+no_values :: fn(s: ^Sema, ty: Ty) -> bool needs Alloc {
+    match s.tys.kind(ty) {
+        .Never => return true,
+        .Array(_) => .Tuple(_) => .Result(_) => .Adt(_) => {}
+        _ => return false,
+    }
+    if known? = s.no_values.get(ty) { return known }
+    // The answer for a type that contains itself, which was reported.
+    s.no_values.put(ty, false);
+    r := match s.tys.kind(ty) {
+        .Array(n, elem, _) => n > 0 and no_values(s, elem),
+        .Tuple(elems, _) => {
+            any := false;
+            for t in elems { any = any or no_values(s, t) }
+            any
+        }
+        .Result(err, ok) => no_values(s, err) and no_values(s, ok),
+        _ => if fields? = s.struct_fields(ty) {
+            any := false;
+            for f in fields { any = any or no_values(s, f.ty) }
+            any
+        } else if uv? = s.union_variants(ty) {
+            // An enum without variants is an error of its own.
+            all := uv.variants.len > 0;
+            for v in uv.variants {
+                p := v.payload or {
+                    all = false;
+                    break
+                };
+                if not no_values(s, p) {
+                    all = false;
+                    break
+                }
+            }
+            all
+        } else {
+            false
+        }
+    };
+    s.no_values.put(ty, r);
+    r
+}
+
+/// Every constructor of `ty` that some value has (§5.17), split to agree with the ranges
+/// in `column`; `null` if the type has too many values to enumerate.
 all_ctors :: fn(s: ^Sema, ty: Ty, column: []const DPat) -> ?[]Ctor needs Alloc {
     out := list(Ctor);
     tys := &s.tys;
@@ -244,21 +298,25 @@ all_ctors :: fn(s: ^Sema, ty: Ty, column: []const DPat) -> ?[]Ctor needs Alloc {
             out.push(.Bool(false));
             out.push(.Bool(true))
         }
-        .Optional(_) => {
+        .Optional(t) => {
             out.push(.Null);
-            out.push(.Some)
+            if not no_values(s, t) { out.push(.Some) }
         }
-        .Result(_) => {
-            out.push(.Ok);
-            out.push(.Err)
+        .Result(err, ok) => {
+            if not no_values(s, ok) { out.push(.Ok) }
+            if not no_values(s, err) { out.push(.Err) }
         }
-        .Tuple(_) => out.push(.Single),
+        .Tuple(_) => if not no_values(s, ty) { out.push(.Single) }
         .Never => {}
+        .Array(_) => if not no_values(s, ty) { return null }
         .Adt(_) => {
             if s.struct_fields(ty) is not null {
-                out.push(.Single)
+                if not no_values(s, ty) { out.push(.Single) }
             } else if uv? = s.union_variants(ty) {
-                for i in 0..uv.variants.len { out.push(.Variant(i.to(u32))) }
+                for i, v in enumerate(uv.variants) {
+                    if p? = v.payload and no_values(s, p) { continue }
+                    out.push(.Variant(i.to(u32)))
+                }
             } else {
                 return null
             }

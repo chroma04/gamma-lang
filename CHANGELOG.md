@@ -42,6 +42,15 @@ Versions and what each kind of change means are described in
 
 ### Changed
 
+- **What `never` rules out needs no code** (§5.17). A type that cannot be made without a value
+  of type `never` has no values, and the rules on patterns and errors now take that into
+  account: `match r { x! => … }` is exhaustive on a `never!T` and `match o { null => … }` on a
+  `?never` (before, `match` asked for an arm that it then reported as impossible); `x! := r`
+  needs no `else` on a `never!T`; and `never!T` lifts into `F!T` for every `F`, so `try` works
+  on it in any function that returns a result. A `_` arm written to get past the old error is
+  now reported, since earlier arms cover every value.
+- **A binding takes any pattern that cannot fail**, as §4.5 said: `(a, (b, c)) := t`,
+  `Pt(x: px, y: _) := p` and `.V(x) := e` for an enum of one variant were syntax errors.
 - **A dependency needs permission to run C code** (breaking, §3.1). `foreign = true` in its
   `gamma.toml` entry (`gamma add … --foreign`) allows a package `foreign` blocks, the effect
   `Sys`, `system_io()` and `system_output()`, and C files and libraries in its `[build]`;

@@ -245,6 +245,21 @@ load :: fn(name: string) -> LoadError!u16 {
 
 A handler then matches `.NotFound`, `.BadDigit` and `.Missing` side by side. The names of all included enums share one namespace, so two that both declare `Empty` cannot be included together; nest them instead. An enum that includes `E` and also has a variant carrying an `E` is ambiguous to lift into, and a compile error at the `try`. Including is not a conversion between the enums themselves: a `ParseError` value lifts into a `LoadError` only where an error is expected.
 
+A function that cannot fail may still have to return a result, because an interface it implements asks for one. Its error type is then `never`, the type without values, and nothing has to be written for an error that cannot happen: `x!` alone is an exhaustive `match`, `x! := r` needs no `else`, and `try` works whatever the function's error type is.
+
+```gamma
+ConfigError :: enum { Missing }
+
+default_port :: fn() -> never!u16 => 8080
+
+port_after :: fn(n: u16) -> ConfigError!u16 {
+    port! :: default_port();                    // cannot fail: no `else`
+    again :: try default_port();                // `never` lifts into any error type
+    if port is not again { return !.Missing }
+    port + n
+}
+```
+
 Only an enum is lifted into. An error type that is a struct, such as one carrying a position next to a kind, gets no lifting: the other fields are information the lift would have to invent. Write a small function that builds the error from what the call site knows, and use it after `or`:
 
 ```gamma fragment

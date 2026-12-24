@@ -737,6 +737,13 @@ coerce_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, kind: tir.Coercion, xt:
             fg.line("}");
             res
         }
+        .NeverErr => {
+            .Result(_, ok) = fg.g.ty.kind(xt) else return !unsupported(span, "this error lifting");
+            a := fg.addr_of(xt, v);
+            off := fg.g.ty.offsets(xt)[1];
+            ov := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), ok) else fg.load(ok, str.format("({} + {})", a, off));
+            fg.make_res(t, false, ok, ov)
+        }
         .FromNever => fg.zero(t),
         // Widening a plain function pointer to an effectful type marks it (see `call_indirect`).
         .FnPtrWiden where fg.ptr_type_plain(xt) and not fg.ptr_type_plain(t) => fg.tmp(t, if fg.g.opts.safe => str.format("gm_safe_ptr_tag({})", v) else str.format("GM_PTR_TAG({})", v)),

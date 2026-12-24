@@ -64,7 +64,48 @@ caller matches two levels and the variants of `ParseError` are no longer at hand
 their variants and convert by hand. Spreading an enum into another (§5.11) keeps one flat
 enum, written once, whose values the inner errors lift into by name.
 
+## `never` in results and optionals
+
+A generic interface whose operations may fail, implemented by something that cannot, gives
+`never!T`; the same with absence gives `?never`. Nothing about them needs a rule of its own:
+`never` has no values, and the rules that count values say so (§5.17). A `match` asks for an
+arm for each value there is, a pattern that matches each of them is irrefutable, and an error
+that cannot exist lifts into any error type. An earlier version contradicted itself here:
+`match` asked for a `!e` arm on a `never!T`, and then reported that the arm could never be
+chosen.
+
+A type parameter counts as having values, because a generic body is checked once for all
+arguments (P5).
+
 ## Rejected alternatives
+
+**Conversions between types that hold the same values.** Several pairs of types have a
+sound, lossless and canonical conversion that no program has needed:
+
+| Between | Written today |
+| --- | --- |
+| unit types: `()`, `[0]T`, a struct without fields | construct the other one |
+| `never!T` and `T` | `r!`, which cannot trap; `T` to `never!T` wraps as in any result |
+| `?never` and `()` | construct the other one: `null` or `()` |
+| `()!T` and `?T` | `r or null`; `x or !()` |
+| `?()` and `bool` | `x is not null`; `if b { () } else { null }` |
+
+None of them is a conversion, implicit or as `T(x)`:
+
+- *Each is a rule that the others must work with.* A coercion takes part in inference, in the
+  joins of `if` and `match`, and in the soundness argument, however rarely it is used, and
+  each of these already has a short spelling. When two features could do one job, one is
+  removed.
+- *Some contradict the rules there are.* `()` coerces to `?()` as a *present* value, like every
+  `T` to `?T`. As a conversion between unit types, `()` to `?never` would be the *absent* one.
+- *Some erase what the type says.* `?` is absence and `!` is failure, so discarding an error is
+  written (`r or null`). That a present `()` means `true` is a convention, which the program
+  should choose where it can be read.
+
+That two types have equally many values is not a reason to convert between them: a type also
+says what its values mean. Lifting `never!T` to `F!T` (§10.6) is no exception. It keeps the
+type a result and its success what it was, and is the rule for every other error type applied
+to one that has no errors.
 
 **Exceptions.** `esc` exits and results cover early exit and failure, and both are visible: in
 the signature, and at each call that can fail. There are no unwinding tables and no
