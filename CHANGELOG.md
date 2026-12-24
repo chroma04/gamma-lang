@@ -66,6 +66,14 @@ Versions and what each kind of change means are described in
   no multiple of a pointer's size.
 - **Fixed: Safe builds linked statically with glibc trapped on valid programs** when C code used
   `calloc` or `posix_memalign`.
+- **A private field keeps a struct from being plain data in other modules** (breaking, §5.19).
+  `---`, `make`, `x.bits(T)`, the conversions and operators of `#bits` structs and `Plain(T)`
+  could make a value of another module's struct, or read one, whatever its private fields
+  promised. They now need every field to be visible, at any depth, as construction does; the
+  error names the field. Inside the type's module nothing changes. An array of threads to
+  fill later is now `[4]?thread.Thread(..null)`, joined with `t?.join()`.
+- **Fixed:** a `#bits` struct with padding fields `_` could not be constructed or matched
+  outside its module, and generic code could write `---` for a `#soa [N]T` without `Plain(T)`.
 - **A dependency needs permission to run C code** (breaking, §3.1). `foreign = true` in its
   `gamma.toml` entry (`gamma add … --foreign`) allows a package `foreign` blocks, the effect
   `Sys`, `system_io()` and `system_output()`, and C files and libraries in its `[build]`;

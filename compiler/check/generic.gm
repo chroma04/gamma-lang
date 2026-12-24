@@ -466,8 +466,8 @@ check_generic_constraints :: fn(cx: ^FnCx, sig: ^const sema.FnSig, targs: []cons
         if tys.is_error(t) { return false }
         if part? = cx.s.second_class_part(t) { cx.error(span, cx.s.not_first_class(t, part)) }
         for c in cx.s.param_constraints(pid) {
-            if not cx.s.satisfies(t, c) {
-                cx.error(span, str.format("`{}` does not satisfy `{}({})` required by this function", cx.show(t), sema.constraint_name(c), tys.param_name(pid)))
+            if not cx.s.satisfies(t, c, cx.module) {
+                cx.error(span, str.format("`{}` does not satisfy `{}({})` required by this function{}", cx.show(t), sema.constraint_name(c), tys.param_name(pid), cx.s.unsatisfied_reason(t, c, cx.module)))
             }
         }
     }
@@ -722,8 +722,8 @@ generic_fn_from_expected :: fn(cx: ^FnCx, f: u32, expect: ?Ty, span: source.Span
         t := targs[k];
         if part? = cx.s.second_class_part(t) { cx.error(span, cx.s.not_first_class(t, part)) }
         for c in cx.s.param_constraints(pid) {
-            if not cx.s.satisfies(t, c) {
-                cx.error(span, str.format("`{}` does not satisfy `{}({})` required by this function", cx.show(t), sema.constraint_name(c), cx.s.tys.param_name(pid)))
+            if not cx.s.satisfies(t, c, cx.module) {
+                cx.error(span, str.format("`{}` does not satisfy `{}({})` required by this function{}", cx.show(t), sema.constraint_name(c), cx.s.tys.param_name(pid), cx.s.unsatisfied_reason(t, c, cx.module)))
             }
         }
     }

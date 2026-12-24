@@ -84,7 +84,7 @@ Without any constraint, a type parameter supports copying, declaring variables a
 | `Int(T)` | integers | `Num`, plus `%`, overflow flavors, shifts, bitwise operators, `.to` / `.wrap` / `.checked` / `.sat` |
 | `Neg(T)` | signed integers and floats | `Num`, plus unary `-` |
 | `Float(T)` | floats | `Neg`, plus the float methods |
-| `Plain(T)` | plain-data types | `---` at `T`, and `.bits` to and from `T` |
+| `Plain(T)` | plain-data types (all fields visible where you give `T`) | `---` at `T`, and `.bits` to and from `T` |
 
 Several constraints are separated by commas: `where Num(T), Plain(T)`.
 

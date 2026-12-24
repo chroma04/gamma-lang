@@ -102,7 +102,7 @@ demo :: fn() {
 
 The compiler may pick any value, and the cheapest choice for a variable is to leave its memory as it is, so `buf: [256]u8 = ---` is how you declare uninitialized storage.
 
-`---` exists only for **plain-data** types: integers, floats, and arrays, tuples and structs made only of those. Reading one gives an unspecified value (until you assign it, perhaps a different one each time), but it is never undefined behavior. Types with invariants, such as `bool`, optionals, enums, pointers and slices, have no `---`, so you cannot produce an invalid value by forgetting to initialize. Debug builds fill `---` storage with `0xAA` bytes so mistakes stand out.
+`---` exists only for **plain-data** types: integers, floats, and arrays, tuples and structs made only of those. Reading one gives an unspecified value (until you assign it, perhaps a different one each time), but it is never undefined behavior. Types with invariants, such as `bool`, optionals, enums, pointers and slices, have no `---`, so you cannot produce an invalid value by forgetting to initialize. Nor does another module's struct with a private field, which may have an invariant too ([chapter 4](04-types.md#visibility-and-layout)). Debug builds fill `---` storage with `0xAA` bytes so mistakes stand out.
 
 So a pointer or a slice that depends on a condition is chosen with an expression and bound once, rather than assigned later: `msg := if args.len is 0 => default_msg() else check(args[0])`, where a branch that cannot produce a value leaves through `return`.
 

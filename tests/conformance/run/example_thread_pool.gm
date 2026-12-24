@@ -85,12 +85,12 @@ Failure :: enum { Io(IoError) }
 main :: fn() -> IoError!() needs Out + Sys {
     job := Job(cursor: 0, counts: [NCHUNKS]u32(..0), done_by: [NWORKERS]u32(..0));
     args := [NWORKERS]JobArg(..JobArg(job: &job, id: 0));
-    ts: [NWORKERS]thread.Thread = ---;
+    ts := [NWORKERS]?thread.Thread(..null);
     for i in 0..NWORKERS {
         args[i] = JobArg(job: &job, id: i.wrap(u32));
         ts[i] = try thread.spawn(worker, &args[i])
     }
-    for i in 0..NWORKERS { ts[i].join() }
+    for i in 0..NWORKERS { ts[i]?.join() }
 
     total: u32 = 0;
     chunks_done: u32 = 0;
@@ -106,7 +106,7 @@ main :: fn() -> IoError!() needs Out + Sys {
         targs[i] = TransferArg(bank: &bank, seed: 12345 + i.wrap(u32) * 7919);
         ts[i] = try thread.spawn(transfer, &targs[i])
     }
-    for i in 0..NWORKERS { ts[i].join() }
+    for i in 0..NWORKERS { ts[i]?.join() }
     sum: i64 = 0;
     for x in bank.balance { sum += x }
     print("bank total preserved: {}\n", sum is 4000);

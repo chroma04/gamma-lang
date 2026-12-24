@@ -87,12 +87,12 @@ main :: fn() needs Out + In + Alloc + Sys {
     sub := Substitute(seq: seq.items);
     sub_thread := thread.spawn(substitute_all, &sub) or trap("cannot start a thread");
     counts := [9]Count(..Count(seq: seq.items, pattern: ""));
-    threads: [9]thread.Thread = ---;
+    threads := [9]?thread.Thread(..null);
     for i in 0..9 {
         counts[i] = Count(seq: seq.items, pattern: VARIANTS[i]);
         threads[i] = thread.spawn(count_matches, &counts[i]) or trap("cannot start a thread")
     }
-    for t in threads { t.join() }
+    for t in threads { t?.join() }
     sub_thread.join();
     for c in counts { print("{} {}\n", c.pattern, c.count) }
     print("\n{}\n{}\n{}\n", input.len, seq.len, sub.length)

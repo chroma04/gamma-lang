@@ -1,0 +1,40 @@
+// Types with private fields; in this module they are plain data.
+pub Even :: struct { n: u32 }
+pub Holds :: struct { pub e: Even, pub k: u32 }
+pub Open :: struct { pub n: u32 }
+pub Anon :: struct { pub x: struct { a, b: u32 } }
+pub Pair :: struct(T: type) { pub a, b: T }
+pub Buf :: struct(T: type) where Plain(T) { pub data: [4]T }
+
+pub Flags :: #bits(u8) struct { pub a: bool, pub b: u3, _: u4 }
+pub Secret :: #bits(u8) struct { pub a: bool, b: u7 }
+pub Kind :: enum u2 { X, Y }
+pub Mixed :: #bits(u8) struct { pub k: Kind, r: u6 }
+pub MixedOpen :: #bits(u8) struct { pub k: Kind, pub r: u6 }
+
+pub even :: fn(n: u32) -> Even => Even(n: n * 2)
+pub blank :: fn() -> Even => ---
+pub secret :: fn() -> Secret => Secret(a: true, b: 1)
+pub mixed :: fn() -> Mixed => Mixed(k: .X, r: 1)
+// A compile-time parameter is compared, not made from bits (§16.5).
+pub scale :: fn(const S: Secret) -> u8 => u8(S)
+pub fill :: fn(T: type) -> Pair(T) where Plain(T) {
+    x: Pair(T) = ---;
+    x
+}
+
+pub own :: fn() needs Alloc {
+    xs := make(Even, 3);
+    free(xs);
+    ys := make(Holds, 3);
+    free(ys);
+    e := 4u32.bits(Even);
+    _ = e.bits(u32);
+    _ = u8(Secret(..u8(3)) | ~secret());
+    _ = fill(Even)
+}
+
+columns :: fn(T: type) {
+    a: #soa [4]T = ---;                           //~ ERROR requires a plain-data type, but `#soa [4]T` is not
+    _ = a
+}

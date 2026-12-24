@@ -69,9 +69,9 @@ Fail :: enum { Io(IoError) }
 main :: fn() -> Fail!() needs Out + Sys + Alloc + Clock {
     // Mutex
     c := Counter(n: 0, m: thread.mutex());
-    ts: [4]thread.Thread = ---;
+    ts := [4]?thread.Thread(..null);
     for i in 0..4 { ts[i] = try thread.spawn(bump, &c) }
-    for i in 0..4 { ts[i].join() }
+    for i in 0..4 { ts[i]?.join() }
     print("counter {}\n", c.n);
     print("try_lock {} {}\n", c.m.try_lock(), c.m.try_lock());
     c.m.unlock();
@@ -81,14 +81,14 @@ main :: fn() -> Fail!() needs Out + Sys + Alloc + Clock {
     // Channel pipeline: 3 producers send 1..=100 each, 2 consumers add them up.
     p := Pipe(ch: thread.channel(u64, 4), sum: 0, taken: 0, producers: thread.wait_group());
     p.producers.add(3);
-    ps: [3]thread.Thread = ---;
-    cs: [2]thread.Thread = ---;
+    ps := [3]?thread.Thread(..null);
+    cs := [2]?thread.Thread(..null);
     for i in 0..3 { ps[i] = try thread.spawn(produce, &p) }
     for i in 0..2 { cs[i] = try thread.spawn(consume, &p) }
     p.producers.wait();
     p.ch.close();
-    for i in 0..3 { ps[i].join() }
-    for i in 0..2 { cs[i].join() }
+    for i in 0..3 { ps[i]?.join() }
+    for i in 0..2 { cs[i]?.join() }
     print("pipeline: {} values, sum {}\n", p.taken, p.sum);
     print("send after close: {}\n", p.ch.send(1));
     print("recv after drain: {}\n", p.ch.recv());
@@ -96,24 +96,24 @@ main :: fn() -> Fail!() needs Out + Sys + Alloc + Clock {
 
     // Condvar: three threads wait at a gate that the main thread opens.
     g := Gate(m: thread.mutex(), cv: thread.condvar(), open: false, through: 0);
-    gs: [3]thread.Thread = ---;
+    gs := [3]?thread.Thread(..null);
     for i in 0..3 { gs[i] = try thread.spawn(pass, &g) }
     thread.yield_now();
     g.m.lock();
     g.open = true;
     g.m.unlock();
     g.cv.broadcast();
-    for i in 0..3 { gs[i].join() }
+    for i in 0..3 { gs[i]?.join() }
     print("through the gate: {}\n", g.through);
 
     // WaitGroup
     j := Job(wg: thread.wait_group(), done_count: 0);
     j.wg.add(5);
-    js: [5]thread.Thread = ---;
+    js := [5]?thread.Thread(..null);
     for i in 0..5 { js[i] = try thread.spawn(task, &j) }
     j.wg.wait();
     print("tasks done: {}\n", j.done_count);
-    for i in 0..5 { js[i].join() }
+    for i in 0..5 { js[i]?.join() }
     j.wg.wait();
     print("empty wait group returns at once\n");
 

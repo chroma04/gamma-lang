@@ -148,7 +148,12 @@ builtin_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, name: ast.Ident, args: []c
         _ = cx.arity(args, 0, n, span);
         return builtin(.CstrLen, tys.usize_ty(), [1]^Expr(recv)[..], span)
     }
-    if n is "bits" and (cx.is_plain_data(rty) or k is .Bool or cx.s.bits_struct_ty(rty) is not null) {
+    if n is "bits" and (tys.is_error(rty) or cx.s.any_bits_valid(rty) or k is .Bool or cx.s.bits_struct_ty(rty) is not null) {
+        // Reading private bytes out needs the fields visible, as making them does.
+        if h? = cx.s.hidden_inside(rty, cx.module) {
+            cx.error(span, str.format("`.bits` cannot read `{}` here: {}", cx.show(rty), cx.s.hidden_message(h.name, h.ty, h.vis)));
+            return error_expr(cx.s, span)
+        }
         if not cx.arity(args, 1, n, span) { return error_expr(cx.s, span) }
         t := cx.type_arg(args, 0, span) or return null;
         return cx.bits_cast(recv, t, span)
@@ -537,7 +542,7 @@ bits_cast :: fn(cx: ^FnCx, v: ^Expr, t: Ty, span: source.Span) -> ^Expr needs Lo
     tys := &cx.s.tys;
     src := cx.infer.resolve(cx.s, v.ty);
     if not cx.is_plain_data(t) {
-        cx.error(span, str.format("`.bits` can only produce plain-data types, not `{}`", cx.show(t)))
+        cx.error(span, str.format("`.bits` can only produce plain-data types, not `{}`{}", cx.show(t), cx.s.hidden_reason(t, cx.module)))
     } else if not tys.has_infer(src) and not tys.has_param(src) and not tys.has_param(t) {
         a := cx.s.layout(src).size;
         b := cx.s.layout(t).size;

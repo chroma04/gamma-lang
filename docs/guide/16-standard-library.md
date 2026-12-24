@@ -693,9 +693,9 @@ main :: fn() -> IoError!() needs Out + Sys + Alloc {
 
     // A mutex-protected counter, with joined threads.
     c := Counter(n: 0, m: thread.mutex());
-    ts: [4]thread.Thread = ---;
+    ts := [4]?thread.Thread(..null);
     for i in 0..4 { ts[i] = try thread.spawn(count_up, &c) }
-    for i in 0..4 { ts[i].join() }
+    for i in 0..4 { ts[i]?.join() }
     print("counter {}\n", c.n)
 }
 

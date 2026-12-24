@@ -49,14 +49,14 @@ mul_rows :: fn(p: ^Part) needs Sys {
 eval_a :: fn(i, j: usize) -> f64 => ((i + j) * (i + j + 1) / 2 + i + 1).to(f64)
 
 /// `out = A v`, or `Aᵀ v`, across `parts.len` threads.
-mul :: fn(v: []const f64, out: []f64, transposed: bool, parts: []Part, threads: []thread.Thread) needs Sys {
+mul :: fn(v: []const f64, out: []f64, transposed: bool, parts: []Part, threads: []?thread.Thread) needs Sys {
     n := v.len;
     k := parts.len;
     for t in 0..k {
         parts[t] = Part(v: v, out: out, lo: n * t / k, hi: n * (t + 1) / k, transposed: transposed);
         threads[t] = thread.spawn(mul_rows, &parts[t]) or trap("cannot start a thread")
     }
-    for t in threads { t.join() }
+    for t in threads { t?.join() }
 }
 
 main :: fn() needs Out + Env + Alloc + Sys {
@@ -71,7 +71,7 @@ main :: fn() needs Out + Env + Alloc + Sys {
     }
     k := usize(thread.cpu_count());
     parts := make_fill(T: Part, k, Part(v: u, out: v, lo: 0, hi: 0, transposed: false));
-    threads := make(thread.Thread, k);
+    threads := make_fill(T: ?thread.Thread, k, null);
     defer {
         free(parts);
         free(threads)

@@ -117,10 +117,10 @@ main :: fn() needs Out + Env + Alloc + Sys {
         }
     }
     w := Work(depths: depths.items, tasks: tasks.items);
-    threads := make(thread.Thread, k);
+    threads := make_fill(T: ?thread.Thread, k, null);
     defer free(threads);
     for i in 0..threads.len { threads[i] = thread.spawn(worker, &w) or trap("cannot start a thread") }
-    for t in threads { t.join() }
+    for t in threads { t?.join() }
     for e in depths { print("{}\t trees of depth {}\t check: {}\n", e.iterations, e.depth, e.checks) }
     print("long lived tree of depth {}\t check: {}\n", max_depth, check(tree))
 }
