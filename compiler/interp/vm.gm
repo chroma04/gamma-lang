@@ -159,7 +159,7 @@ Ins :: enum {
     GenF(^GenIns),
     Exit(^ExitIns),
     WithOn(^WithOnIns),
-    DeferCode(is_err: bool, code: ^Code),
+    DeferCode(is_err: bool, code: ^Code, span: source.Span),
     /// Copies `size` bytes from (or to) the frame's storage at `at` plus the offset in
     /// register `d` to (from) the slot at `dst` (`src`).
     SlotGetD(dst: u32, at: u32, d: u32, size: u32),

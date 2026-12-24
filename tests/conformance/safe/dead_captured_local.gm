@@ -1,0 +1,17 @@
+//! mode: safe
+//! exit: 134
+// A local whose address a nested function takes dies with its scope too (§18.7).
+same :: fn(p: ^const u64) -> ^const u64 => p
+
+main :: fn() needs Out {
+    zero: u64 = 0;
+    q: ^const u64 = &zero;
+    for i in 0..3 {
+        x: u64 = 7;
+        // Each iteration has its own `x`, alive while `keep` runs.
+        keep :: fn() { q = same(&x) };
+        keep();
+        print("alive {}\n", q^)
+    }
+    print("dead {}\n", q^)
+}

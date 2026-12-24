@@ -173,6 +173,7 @@ show_inst :: fn(d: ^Dumper, depth: usize, i: ^const Inst) needs Alloc {
             return
         }
         .Trap(v) => str.format("trap {}", d.show_value(v)),
+        .End(l) => str.format("end {}", l),
         .NoArm => "no-arm",
         .Unreachable => "unreachable",
         .Tir(t, e) => str.format("{}tir {}", show_dst(t), tir_kind(e)),

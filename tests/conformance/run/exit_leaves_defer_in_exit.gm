@@ -1,0 +1,24 @@
+//! exit: 134
+//! stderr
+// A callback that a deferred statement calls exits while another exit runs the statement:
+// neither exit may be lost, so it traps (§8.8).
+A :: effect { a: esc(x: i32) -> never }
+B :: effect { b: esc(x: i32) -> never }
+
+run :: fn(cleanup: fn()) -> i32 needs B + Out {
+    defer print("not reached\n");
+    defer cleanup();
+    print("run\n");
+    B.b(7)
+}
+
+main :: fn() needs Out {
+    a :: handler A { a(x) => break x };
+    b :: handler B { b(x) => break x };
+    r := with a {
+        s := with b { run(fn() => A.a(5)) };
+        print("not reached: {}\n", s);
+        s
+    };
+    print("not reached: {}\n", r)
+}

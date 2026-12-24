@@ -18,6 +18,7 @@ match_expr :: fn(lw: ^Lw, e: ^Expr, scrutinee: ^Expr, arms: []tir.Arm) -> Value 
                     lw.emit(.BrIf(v, true, fail), g.span)
                 }
                 lw.store_result(res, arm.body);
+                lw.end_pattern(arm.pat);
                 if not lw.diverges(arm.body) { lw.emit(.Br(end), arm.body.span) }
             });
             lw.emit(.Block(fail, insts), arm.pat.span)

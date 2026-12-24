@@ -108,7 +108,7 @@ The kind says what a handler clause is allowed to do, and therefore what the cal
 | `esc` | return a value, or **exit** the `with` | continues, or is unwound and never continues |
 | `ctl` | capture the continuation and switch stacks | is suspended, and may continue later or be cancelled |
 
-`fn` operations behave like calling a function that was found in the context. `esc` operations are early exit. `ctl` operations are coroutines and are the subject of [chapter 12](12-fibers.md). Because the kind is part of the declaration, reading an effect tells you the worst case: a function whose effects contain only `fn` operations always returns to its caller, and its frames are never unwound.
+`fn` operations behave like calling a function that was found in the context. `esc` operations are early exit. `ctl` operations are coroutines and are the subject of [chapter 12](12-fibers.md). Because the kind is part of the declaration, reading an effect tells you the worst case: a function whose effects contain only `fn` operations never starts an early exit itself. (A handler can: if the clause of an `fn` operation performs an `esc` operation of its own, that exit also leaves the code that called the operation.)
 
 ### `fn`: ask the context for something
 
@@ -353,7 +353,7 @@ Effects may be generic. `Yield(T)` in the next chapter is a generic effect, and 
 ## Static guarantees
 
 - Every performed effect is in the enclosing function's declared set or handled by an enclosing `with`, and every caller in turn handles or declares it. There is no runtime "unhandled effect". `cast` keeps this true: it can add effects to a function pointer's type, never remove them.
-- A function whose effects contain no `esc` or `ctl` operation, and which calls no second-class function parameter, always returns to its caller (or traps, or loops forever).
+- A function whose effects contain no `esc` or `ctl` operation, and which calls no second-class function parameter, returns to its caller (or traps, or loops forever), unless a handler it reaches performs one.
 - A function with an empty effect set (and no `Sys`) can be evaluated at compile time.
 
 ## Common mistakes

@@ -295,6 +295,9 @@ pub Op :: enum {
     /// `resume k, v` (§14.3) and `k.cancel()` (§14.5).
     Resume(k: Value, v: Value),
     Cancel(Value),
+    /// The scope of the local ends here; one that is left earlier, by a jump out of the list,
+    /// ends there. Only in Safe builds, which end its lifetime too (§18.7).
+    End(u32),
     /// No arm of a `match` matched.
     NoArm,
     /// Not reached: what follows an instruction that does not complete (a call of a

@@ -481,6 +481,35 @@ jobs:
           echo "seeds $start..$((start + 200))"
           target/difftest --start "$start" --count 200 --cc gcc,clang
 
+  proof:
+    # The soundness proof of the core type system (proofs/), and the machine it is about
+    # against the compiler on random programs: a fixed range of seeds, and one that moves
+    # with the run number.
+    name: Soundness proof
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Lean
+        run: |
+          version=$(sed 's/.*://' proofs/lean-toolchain)
+          mkdir -p "$RUNNER_TEMP/lean" "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 "https://github.com/leanprover/lean4/releases/download/$version/lean-${version#v}-linux.tar.zst" \
+            | tar --zstd -x -C "$RUNNER_TEMP/lean" --strip-components=1
+          # Not the whole directory: Lean's own `clang` would hide the system's.
+          for tool in lean leanc lake; do ln -s "$RUNNER_TEMP/lean/bin/$tool" "$RUNNER_TEMP/bin/$tool"; done
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Check the proof
+        working-directory: proofs
+        run: lake build
+      - name: Build gamma from the seed
+        run: bootstrap/build.sh
+      - name: Compare with the compiler
+        run: |
+          proofs/compare.sh -s 1 -n 200
+          start=$((1000 + (GITHUB_RUN_NUMBER % 500) * 200))
+          proofs/compare.sh -s "$start" -n 200
+
   benchmarks:
     # Runs `gamma bench bench/` with the compiler of the pull request and with the base
     # branch's, both built from their seeds, and prints the ratios in the job summary.

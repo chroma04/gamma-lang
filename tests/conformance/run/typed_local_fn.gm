@@ -1,0 +1,22 @@
+// A local function declared with its type, which is second-class (§11.6): one that captures
+// nothing is a constant, and its effects are handled where it is called.
+Log :: effect { log: fn(x: i64) }
+
+call :: fn(f: fn(i64) -> i64) -> i64 => f(1)
+call_logged :: fn(f: fn(i64) -> i64 needs Log) -> i64 needs Out {
+    inner :: handler Log { log(x) => print("inner {}\n", x) };
+    with inner { f(10) }
+}
+named :: fn(p: i64) -> i64 needs Log { Log.log(p); p + 1 }
+
+main :: fn() needs Out {
+    three: fn(i64) -> i64 : fn(p: i64) -> i64 { p + 2 };
+    double: fn(i64) -> i64 needs Log : fn(p: i64) -> i64 needs Log { Log.log(p); p * 2 };
+    next: fn(i64) -> i64 needs Log : named;
+    print("{} {}\n", three(1), call(three));
+    outer :: handler Log { log(x) => print("outer {}\n", x) };
+    with outer {
+        print("{} {}\n", double(1), call_logged(double));
+        print("{} {}\n", next(1), call_logged(next))
+    }
+}

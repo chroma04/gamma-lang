@@ -239,6 +239,8 @@ route_performed :: fn(cx: ^FnCx, performed: []const Performed, effects: ^const E
         if undeclared_is_error {
             cx.error(p.span, cx.undeclared_message(&p.effect_, p.span, effects).msg)
         } else {
+            // The handlers it is shielded from are the literal's, which it has left.
+            cx.unshield(p.span);
             cx.performed.push(p)
         }
     }

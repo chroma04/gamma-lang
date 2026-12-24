@@ -1,0 +1,21 @@
+// A handler literal inside a function literal, whose clause performs an effect handled
+// outside both (§11.6, §12.5).
+Scale :: effect { scale: fn(x: i64) -> i64 }
+Step :: effect { step: fn(x: i64) -> i64 }
+
+apply :: fn(f: fn(i64) -> i64) -> i64 => f(3)
+
+main :: fn() needs Out {
+    scale :: handler Scale { scale(x) => x * 10 };
+    with scale {
+        base: i64 = 1;
+        r := apply(fn(p) {
+            step :: handler Step { step(q) => Scale.scale(q) + base };
+            // This handler is inside the literal, and began after `step` was written.
+            other :: handler Scale { scale(x) => x * 1000 };
+            a: i64 = with step { with other { Step.step(p) + Scale.scale(1) } };
+            a
+        });
+        print("{}\n", r)
+    }
+}

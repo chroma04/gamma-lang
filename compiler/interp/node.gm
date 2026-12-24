@@ -87,6 +87,7 @@ Deferred :: struct {
     is_err: bool,
     code: ^Code,
     cx: u32,
+    span: source.Span,
 }
 
 /// Whether `target` is the frame of the function that lexically contains the code

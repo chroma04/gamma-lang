@@ -1,0 +1,14 @@
+ask 9
+log 10
+after
+outer
+1
+stopped 2
+2
+ask 9
+log 10
+after
+outer
+7
+stopped 2
+8

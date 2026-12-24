@@ -59,7 +59,7 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   block's locals (`check/escape.gm` `second_class_exits`); `cast` never drops effects. A new way
   for a value to leave a scope must be added to those rules. Lowering that drops a check
   because a type bounds a value must keep it in Safe if `cast`/`union` can forge the value
-  (`lir/lower.gm` `tag_unproven`).
+  (`tag_unproven`). `proofs/` proves the core. An `fn` clause may perform outer `esc`/`ctl` (user's call).
 - **No user-defined traits/interfaces (§16.9):** generics use closed `where` predicates
   (`Eq`, `Ord`, `Int`, `Float`, `Plain`, `Num`). Dynamic polymorphism uses `fn` params,
   vtable structs of `^fn`, or effect handlers.

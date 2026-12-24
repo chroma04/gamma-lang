@@ -373,7 +373,7 @@ make_pair :: fn() -> struct { a: []u8, b: []u8 } needs Alloc {
 
 Rules to remember:
 
-- Deferred code must be able to run to completion. It may not contain `return`, `try`, `resume`, or a `break` or `continue` that leaves the deferred statement, and it may perform only ordinary (`fn`) effect operations. A `for` loop inside a `defer` is fine.
+- Deferred code must be able to run to completion. It may not contain `return`, `try`, `resume`, or a `break` or `continue` that leaves the deferred statement, and it may perform only ordinary (`fn`) effect operations. A `for` loop inside a `defer` is fine. If something it calls exits all the same (a callback, or a handler that itself performs an early exit), the program traps: cleanup cannot turn into a second exit.
 - A **trap** does not run deferred statements. Traps are not an exception mechanism; they terminate the process (see [chapter 13](13-safety.md)).
 - `defer` in a loop body runs at the end of every iteration, because each iteration is a block.
 

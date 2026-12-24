@@ -1418,10 +1418,11 @@ semantics are §18.7 of the specification.
   pointer-free aggregates keep their plain C representations.
 - **Locals.** Only locals whose address is taken (`safe_addressed`) have a
   capability. Its record is part of the frame, linked into the thread's or fiber's
-  stack of capabilities. `cgen/safe_scopes.gm` finds the block of the LIR that each
-  named local belongs to, and the local begins and ends there
+  stack of capabilities. A named local begins and ends with its scope
   (`gm_safe_local_begin`/`end`), so a pointer kept from one iteration of a loop to
-  the next traps. Compiler temporaries end with the innermost loop's iteration, or the frame.
+  the next, or taken out of a block, traps. LIR's `End`, lowered only in Safe builds,
+  marks where the scope ends when no jump leaves it before; `cgen/safe_scopes.gm`
+  finds where jumps leave it and where it begins again. Compiler temporaries end with the innermost loop's iteration, or the frame.
 - **Reclamation.** An access is a check followed by a use, and another thread may
   free the memory in between. So freed memory, its shadow and its table slot are
   reused only when every thread has since passed a point where it is in no access

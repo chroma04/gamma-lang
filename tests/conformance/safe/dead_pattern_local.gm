@@ -1,0 +1,19 @@
+//! mode: safe
+//! exit: 134
+// What a pattern binds dies with its arm (§18.7), here through a nested function.
+same :: fn(p: ^const u64) -> ^const u64 => p
+some :: fn(x: u64) -> ?u64 => if x > 0 => x else null
+
+main :: fn() needs Out {
+    zero: u64 = 0;
+    q: ^const u64 = &zero;
+    match some(7) {
+        x? => {
+            keep :: fn() { q = same(&x) };
+            keep();
+            print("alive {}\n", q^)
+        }
+        null => {}
+    }
+    print("dead {}\n", q^)
+}

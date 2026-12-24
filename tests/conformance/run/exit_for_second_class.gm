@@ -1,0 +1,28 @@
+// Where a second-class function is expected, a branch may leave instead, with a value of a
+// local of its block, or give a function pointer kept in one: neither is a second-class value
+// that uses the local (§11.6).
+E1 :: effect { e1: esc(x: i64) -> i64 }
+call :: fn(f: fn(()) -> i64) -> i64 => f(())
+seven :: fn(u: ()) -> i64 => 7
+
+in_clause :: fn(t: i64) -> i64 {
+    h :: handler E1 { e1(p) => {
+        f: fn(()) -> i64 : if p > 2 { y: i64 = p + 1; break y } else { fn(u: ()) -> i64 { p } };
+        break call(f) + 100
+    } };
+    r: i64 = with h { E1.e1(t) + 1000 };
+    r
+}
+in_function :: fn(t: i64) -> i64 {
+    f: fn(()) -> i64 : if t > 2 { y: i64 = t + 1; return y } else { fn(u: ()) -> i64 { t } };
+    call(f)
+}
+pointer :: fn(t: i64) -> i64 {
+    f: fn(()) -> i64 : if t > 2 { g: ^fn(()) -> i64 = seven; g } else { fn(u: ()) -> i64 { t } };
+    call(f)
+}
+main :: fn() needs Out {
+    print("{} {}\n", in_clause(1), in_clause(3));
+    print("{} {}\n", in_function(1), in_function(3));
+    print("{} {}\n", pointer(1), pointer(3))
+}
