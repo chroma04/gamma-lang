@@ -183,9 +183,9 @@ fan_in :: fn() -> IoError!() needs Out + Sys {
     args := [3]ProducerArg(..ProducerArg(f: &f, id: 0));
     for i in 0..3 { args[i] = ProducerArg(f: &f, id: u64(i) + 1) }
     c := try thread.spawn(consumer_main, &f);
-    ts: [3]thread.Thread = ---;
+    ts := [3]?thread.Thread(..null);
     for i in 0..3 { ts[i] = try thread.spawn(producer_main, &args[i]) }
-    for i in 0..3 { ts[i].join() }
+    for i in 0..3 { ts[i]?.join() }
     c.join();
     // 50 messages each from ids 1, 2 and 3: sum of (id*1000 + i) over i in 0..50.
     print("fan-in: {} messages, total {}\n", f.received, f.total)

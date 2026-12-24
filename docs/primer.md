@@ -94,7 +94,8 @@ any error type (§5.17). `trap("msg")` aborts. For structured non-local exit, us
   or `#invalidates(x)` (e.g. `list.push`) is a compile error; `#tied(x)` marks returned borrows.
 - Constants have no addresses: `p.addr()` and `@hash` of pointers fail at compile time (§17.1).
   Prefer `s.index_of_ptr(p) -> ?usize` and `p.align_offset(align)` (on `[^]T`) to address arithmetic.
-- `---` is an unspecified value of the expected type, plain data only (`where Plain(T)`):
+- `---` is an unspecified value of the expected type, plain data only (`where Plain(T)`;
+  outside its module a struct with a private field is not plain, §5.19: `[4]?Thread(..null)`):
   `buf: [64]u8 = ---` (uninitialized storage), `x = ---`, `Buf(len: 0, data: ---)`, `u8(---)`.
 
 ## Generics & Compile-Time

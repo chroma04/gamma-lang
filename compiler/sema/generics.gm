@@ -55,15 +55,20 @@ end_constraint_defer :: fn(s: ^Sema) needs Alloc {
     deferred := s.deferred;
     s.deferred = list(Deferred);
     for d in deferred {
-        if not s.satisfies(d.ty, d.c) { s.error(d.span, s.unsatisfied(d.ty, d.c, d.param, d.template)) }
+        if not s.satisfies(d.ty, d.c, d.module) { s.error(d.span, s.unsatisfied(d.ty, d.c, d.param, d.template, d.module)) }
     }
 }
 
-unsatisfied :: fn(s: ^const Sema, t: Ty, c: Constraint, p: u32, template: u32) -> string needs Alloc =>
-    str.format("`{}` does not satisfy `{}({})` required by `{}`", s.show(t), constraint_name(c), s.tys.param_name(p), s.adts[template].name)
+unsatisfied :: fn(s: ^const Sema, t: Ty, c: Constraint, p: u32, template: u32, module: usize) -> string needs Alloc =>
+    str.format("`{}` does not satisfy `{}({})` required by `{}`{}", s.show(t), constraint_name(c), s.tys.param_name(p), s.adts[template].name, s.unsatisfied_reason(t, c, module))
 
-/// True if the (concrete or parameter) type `t` satisfies `c` (§16.3).
-pub satisfies :: fn(s: ^const Sema, t: Ty, c: Constraint) -> bool needs Alloc {
+/// Ends the message for a `t` that does not satisfy `c` in `module`: the private field that
+/// alone keeps it from being plain data there, if that is why, or nothing.
+pub unsatisfied_reason :: fn(s: ^const Sema, t: Ty, c: Constraint, module: usize) -> string needs Alloc =>
+    if c is .Plain => s.hidden_reason(t, module) else ""
+
+/// True if the (concrete or parameter) type `t` satisfies `c` in `module` (§16.3).
+pub satisfies :: fn(s: ^const Sema, t: Ty, c: Constraint, module: usize) -> bool needs Alloc {
     if .Param(p) = s.tys.kind(t) { return s.param_has(p, c) }
     is_float := s.tys.kind(t) is .Float(_);
     match c {
@@ -73,7 +78,7 @@ pub satisfies :: fn(s: ^const Sema, t: Ty, c: Constraint) -> bool needs Alloc {
         .Int => s.tys.is_integer(t),
         .Neg => s.tys.is_signed_integer(t) or is_float,
         .Float => is_float,
-        .Plain => s.is_plain(t),
+        .Plain => s.is_plain(t, module),
     }
 }
 
@@ -145,35 +150,106 @@ has_eq_in :: fn(s: ^const Sema, t: Ty, seen: ^List(Ty)) -> bool needs Alloc => m
     _ => true,
 }
 
-pub(package) is_plain :: fn(s: ^const Sema, t: Ty) -> bool => match s.tys.kind(t) {
-    .Int(_) => .Usize => .Isize => .Float(_) => true,
-    .Array(_, elem, _) => .ParamArray(_, elem) => s.is_plain(elem),
-    .Tuple(elems, _) => all_plain(s, elems),
-    .Param(p) => s.param_has(p, .Plain),
-    .Adt(id, _) => match s.adts[id].kind {
-        .Struct(def) => plain_fields(s, def),
-        _ => false,
-    }
-    _ => false,
+/// Whether `t` is plain data in `module` (§5.19): every bit pattern is a valid value, and
+/// every field in it is visible there, so that no other module can make a value that the
+/// type's own functions would not.
+pub(package) is_plain :: fn(s: ^const Sema, t: Ty, module: usize) -> bool => s.any_bits_valid(t) and s.hidden_inside(t, module) is null
+
+/// Ends the message for a type that must be plain data in `module` and is not: the private
+/// field that alone keeps it from being so, if that is why, or nothing.
+pub(package) hidden_reason :: fn(s: ^const Sema, t: Ty, module: usize) -> string needs Alloc {
+    if not s.any_bits_valid(t) { return "" }
+    h := s.hidden_inside(t, module) or return "";
+    str.format(": {}", s.hidden_message(h.name, h.ty, h.vis))
 }
 
-all_plain :: fn(s: ^const Sema, elems: []const Ty) -> bool {
+/// A field that some module cannot see: `ty.name`, of visibility `vis`.
+pub HiddenField :: struct {
+    pub ty: Ty,
+    pub name: string,
+    pub vis: ast.Visibility,
+}
+
+/// The first field of the struct `t` that is not visible in `module`, if any (§3.3). The
+/// padding fields `_` of a `#bits` struct cannot be named anywhere, so they hide nothing.
+pub(package) hidden_field :: fn(s: ^const Sema, t: Ty, module: usize) -> ?HiddenField {
+    .Adt(id, _) = s.tys.kind(t) else return null;
+    .Struct(def) = s.adts[id].kind else return null;
+    for f in def.fields {
+        if def.bits is not null and f.name is "_" { continue }
+        if not s.visible(f.vis, s.adts[id].module, module) { return HiddenField(ty: t, name: f.name, vis: f.vis) }
+    }
+    null
+}
+
+/// The first field not visible in `module` of a struct that a value of type `t` holds: `t`
+/// itself, or one in its elements and fields, at any depth.
+pub(package) hidden_inside :: fn(s: ^const Sema, t: Ty, module: usize) -> ?HiddenField {
+    // The columns of a `#soa` type are the fields of its element type.
+    if info? = s.soa_info(t) { return s.hidden_inside(info.elem, module) }
+    match s.tys.kind(t) {
+        .Array(_, elem, _) => .ParamArray(_, elem) => s.hidden_inside(elem, module),
+        .Tuple(elems, _) => {
+            for i, e in enumerate(elems) {
+                // As in `all_any_bits_valid`.
+                if elems[..i].index_of(e) is not null { continue }
+                if h? = s.hidden_inside(e, module) { return h }
+            }
+            null
+        }
+        .Adt(_) => {
+            if h? = s.hidden_field(t, module) { return h }
+            for f in s.struct_fields(t) or return null {
+                if h? = s.hidden_inside(f.ty, module) { return h }
+            }
+            null
+        }
+        _ => null,
+    }
+}
+
+/// The error for using field `name` of type `t`, of visibility `vis`, where it is not
+/// visible (§3.3).
+pub(package) hidden_message :: fn(s: ^const Sema, name: string, t: Ty, vis: ast.Visibility) -> string needs Alloc {
+    if vis is .Package { return str.format("the field `{}` of `{}` is visible only in the package of its module (§3.3)", name, s.show(t)) }
+    str.format("the field `{}` of `{}` is private to its module (§3.3)", name, s.show(t))
+}
+
+/// Whether every bit pattern of type `t` is a valid value, whoever may see its fields.
+pub(package) any_bits_valid :: fn(s: ^const Sema, t: Ty) -> bool {
+    // A `#soa` array is as its element type is (§5.6.4), also where that is generic and the
+    // columns are not known; a `#soa` slice has pointers.
+    if info? = s.soa_info(t) { return info.len is not null and s.any_bits_valid(info.elem) }
+    match s.tys.kind(t) {
+        .Int(_) => .Usize => .Isize => .Float(_) => true,
+        .Array(_, elem, _) => .ParamArray(_, elem) => s.any_bits_valid(elem),
+        .Tuple(elems, _) => all_any_bits_valid(s, elems),
+        .Param(p) => s.param_has(p, .Plain),
+        .Adt(id, _) => match s.adts[id].kind {
+            .Struct(def) => fields_any_bits_valid(s, def),
+            _ => false,
+        }
+        _ => false,
+    }
+}
+
+all_any_bits_valid :: fn(s: ^const Sema, elems: []const Ty) -> bool {
     for i, e in enumerate(elems) {
         // An element equal to an earlier one is not checked again, so that types shaped
         // like a DAG (`T2 :: (T1, T1)`) take linear time.
         if elems[..i].index_of(e) is not null { continue }
-        if not s.is_plain(e) { return false }
+        if not s.any_bits_valid(e) { return false }
     }
     true
 }
 
-plain_fields :: fn(s: ^const Sema, def: StructDef) -> bool {
+fields_any_bits_valid :: fn(s: ^const Sema, def: StructDef) -> bool {
     for f in def.fields {
         if def.bits is null {
-            if not s.is_plain(f.ty) { return false }
+            if not s.any_bits_valid(f.ty) { return false }
         } else {
             // A `#bits` struct whose fields are `bool`, integers or such structs (§5.19).
-            ok := s.tys.is_integer(f.ty) or s.tys.kind(f.ty) is .Bool or (s.bits_struct_ty(f.ty) is not null and s.is_plain(f.ty));
+            ok := s.tys.is_integer(f.ty) or s.tys.kind(f.ty) is .Bool or (s.bits_struct_ty(f.ty) is not null and s.any_bits_valid(f.ty));
             if not ok { return false }
         }
     }
@@ -584,8 +660,9 @@ comptime_type_problem :: fn(s: ^const Sema, ty: Ty, top: bool) -> ?Ty {
             match s.adts[id].kind {
                 .Struct(def) => {
                     // A `#bits` struct is keyed by its underlying integer, which takes
-                    // every field's value only when it is plain (§5.19).
-                    if def.bits is not null { return if s.is_plain(ty) => null else ty }
+                    // every field's value only when each of its bit patterns is valid. Its
+                    // private fields do not matter, as those of any struct do not here.
+                    if def.bits is not null { return if s.any_bits_valid(ty) => null else ty }
                     for f in def.fields {
                         if bad? = s.comptime_type_problem(f.ty, false) { return bad }
                     }

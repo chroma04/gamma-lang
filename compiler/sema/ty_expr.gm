@@ -454,13 +454,13 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
                 if i >= targs.len { break }
                 a := targs[i];
                 for c in s.params[pid].constraints {
-                    if not s.satisfies(a, c) {
+                    if not s.satisfies(a, c, module) {
                         // In a signature or a generic type, the `where` clause that follows
                         // may still constrain the parameters mentioned here.
                         if s.constraint_defer > 0 and tys.has_param(a) {
-                            s.deferred.push(Deferred(ty: a, c: c, param: pid, template: t, span: e.span))
+                            s.deferred.push(Deferred(ty: a, c: c, param: pid, template: t, module: module, span: e.span))
                         } else {
-                            s.error(e.span, s.unsatisfied(a, c, pid, t))
+                            s.error(e.span, s.unsatisfied(a, c, pid, t, module))
                         }
                     }
                 }

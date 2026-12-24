@@ -78,7 +78,7 @@ heap_demo :: fn() needs Alloc + Out {
 
 A few details:
 
-- `new(T: Point, ---)` leaves the object uninitialized, and `make` returns uninitialized storage (Debug builds fill it with `0xAA`), so both are restricted to plain-data types. For anything else, such as `bool` or pointers, use `make_fill`: `flags := make_fill(8, false)`. The element type of `new` and `make_fill` comes from the value you give, so it is written (by name, `T: u8`) only when a literal would pick the wrong one: `make_fill(T: u8, 64, 0)`.
+- `new(T: Point, ---)` leaves the object uninitialized, and `make` returns uninitialized storage (Debug builds fill it with `0xAA`), so both are restricted to plain-data types. For anything else, such as `bool`, pointers or another module's struct with a private field, use `make_fill`: `flags := make_fill(8, false)`. The element type of `new` and `make_fill` comes from the value you give, so it is written (by name, `T: u8`) only when a literal would pick the wrong one: `make_fill(T: u8, 64, 0)`.
 - `free` and `destroy` must receive exactly what the allocator returned. Freeing an empty slice does nothing.
 - If the allocation fails, the `defer` after it is never reached, so you never free what you did not get. When a function allocates something to *return* to its caller, use `errdefer` instead of `defer`, so the memory is released only if a later step fails or runs out of memory ([chapter 3](03-control-flow.md)).
 

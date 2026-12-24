@@ -369,7 +369,7 @@ Top-level declarations and struct fields are private to their module unless mark
 `pub(package)` is for what the modules of a package share with each other but not with its users: a compiler's checker calling helpers of its type module, a library's modules sharing a representation. Tools that document a package's interface (`gamma doc`) show only `pub` names.
 
 - A declaration's signature must not mention a type less visible than the declaration: a `pub` declaration no private or `pub(package)` type, a `pub(package)` declaration no private type. The fields of a struct count with the visibility of the field, up to the struct's own: the `pub(package)` fields of a `pub` struct may mention `pub(package)` types, and its private fields any type.
-- A struct with any field that is not visible at a place cannot be constructed, spread, or matched with a struct pattern there. It can still be copied, passed and compared with `is`.
+- A struct with any field that is not visible at a place cannot be constructed, spread, or matched with a struct pattern there, and is not plain data there (§5.19), so it has no `---` and neither `make` nor `bits` produces one. It can still be copied, passed and compared with `is`. The padding fields `_` of a `#bits` struct (§5.10.5) do not count: they cannot be named anywhere.
 - A method call (§7.10) finds a function only where the function's name is visible: a private function of a type's module is not a method of the type in other modules.
 - Enum variants are public whenever the enum is.
 - Effect operations are public whenever the effect is.
@@ -537,7 +537,7 @@ Parameters are immutable bindings (§11.2). A parameter that the function wishes
 The literal `---` is an **unspecified value** (§1.3) of the type expected of it: some value of that type, with nothing promised about which. It says that the program does not care what the value is, usually because it is overwritten before it matters.
 
 - **Its type.** `---` takes its type from its context, as `null` does, so it may appear wherever a value of a known type is expected: an initializer with an annotation (`x: T = ---`), the right side of an assignment, an argument, a field or element of a construction (`Buf(len: 0, data: ---)`, `[2]u8(---, 1)`), a function's result, or a branch of an `if` or `match` whose type is known. `T(---)` states the type where nothing else does: `u8(---)` is an unspecified `u8`. (A struct, tuple or array type is constructed from its parts as always, §7.11, so an unspecified one needs a context: `p: Point = ---`.) Where no type is known, as in `x := ---`, it is a compile error.
-- **Plain data only.** The type must be a **plain-data type** (§5.19): an integer or float type, or an array, tuple or struct (including `#packed` structs) all of whose element and field types are plain-data, or a `#bits` struct whose fields are all `bool`, integers or such `#bits` structs. The other types (`bool`, enums, optionals, results, pointers of every kind, slices, function pointers, `cont`) have invariants an arbitrary bit pattern could violate, so `---` is a compile error for them. Inside a generic function, `---` at type `T` requires the constraint `Plain(T)` (§16.3).
+- **Plain data only.** The type must be a **plain-data type** (§5.19): an integer or float type, or an array, tuple or struct (including `#packed` structs) all of whose element and field types are plain-data, or a `#bits` struct whose fields are all `bool`, integers or such `#bits` structs, with every field visible where the `---` is written. The other types (`bool`, enums, optionals, results, pointers of every kind, slices, function pointers, `cont`) have invariants an arbitrary bit pattern could violate, so `---` is a compile error for them, and a private field says that a struct may have one. Inside a generic function, `---` at type `T` requires the constraint `Plain(T)` (§16.3).
 - **Its representation.** An implementation may produce any value, and need not produce one at all: it may leave the storage that `---` initializes or is assigned to as it is. `buf: [4096]u8 = ---` therefore costs nothing, and is how a program declares uninitialized storage. Until a part of such storage is assigned, each read of it yields an unspecified value, and two reads may differ. Using an unspecified value is never undefined behavior by itself.
 
 *Note:* Debug builds fill storage given `---` with a recognizable pattern (`0xAA` bytes).
@@ -876,7 +876,7 @@ Mode :: #bits(u16) struct {
 }
 ```
 
-`#bits(U)` packs the fields into the unsigned integer type `U` starting at the least significant bit, in declaration order. Field types must be `bool` (1 bit), `uN`, `iN`, simple enums (§5.11) with an explicit tag type, or other `#bits` structs. The widths must sum to exactly the width of `U`; fields named `_` are padding that is zero when constructed and cannot be named in a construction. The struct has the size and alignment of `U`. Fields cannot have their address taken. A `#bits` struct is **plain** when every field is a `bool`, an integer or a plain `#bits` struct: then every bit pattern of `U` is a valid value, so the struct is plain-data (§5.19), converts to `U` by `U(m)` (§6.5) and from it by the spread `Mode(..u)` (§7.11), and takes the bitwise operators (§7.4); padding fields, a nested `#bits` field's included, stay zero, so `~` complements only the named fields and `B(..u)` drops the bits of `u` under padding. A `#bits` struct with an enum field converts to `U` by `bits` (§6.6), and from `U` only by constructing it. A field of a nested `#bits` field is read and assigned like any field: `r.inner.flag = true`.
+`#bits(U)` packs the fields into the unsigned integer type `U` starting at the least significant bit, in declaration order. Field types must be `bool` (1 bit), `uN`, `iN`, simple enums (§5.11) with an explicit tag type, or other `#bits` structs. The widths must sum to exactly the width of `U`; fields named `_` are padding that is zero when constructed and cannot be named in a construction. The struct has the size and alignment of `U`. Fields cannot have their address taken. A `#bits` struct is **plain** when every field is a `bool`, an integer or a plain `#bits` struct: then every bit pattern of `U` is a valid value, so where its fields are visible (§3.3) the struct is plain-data (§5.19), converts to `U` by `U(m)` (§6.5) and from it by the spread `Mode(..u)` (§7.11), and takes the bitwise operators (§7.4); padding fields, a nested `#bits` field's included, stay zero, so `~` complements only the named fields and `B(..u)` drops the bits of `u` under padding. Where a field is not visible, none of these is allowed. A `#bits` struct with an enum field converts to `U` by `bits` (§6.6), and from `U` only by constructing it. A field of a nested `#bits` field is read and assigned like any field: `r.inner.flag = true`.
 
 ### 5.11 Enums
 
@@ -918,7 +918,7 @@ LoadError :: enum { ..ReadError, ..ParseError, Missing }   // NotFound, Denied, 
 
 #### 5.11.1 Untagged unions
 
-`union { a: A, b: B }` is an untagged union with C layout: all fields at offset 0; size and alignment are the maximum. Fields are separated by `,`, and every field has a type. Bound to a name it is nominal, and anonymous elsewhere, like a struct (§5.10). It has no tag, cannot be matched or compared with `is`, and is constructed with exactly one named field: `U(a: x)`. Reading a field other than the one most recently written reinterprets its bytes (as `bits` does); doing so with a field type that is not plain-data is undefined behavior if the bytes are not a valid value of that type.
+`union { a: A, b: B }` is an untagged union with C layout: all fields at offset 0; size and alignment are the maximum. Fields are separated by `,`, and every field has a type. Bound to a name it is nominal, and anonymous elsewhere, like a struct (§5.10). It has no tag, cannot be matched or compared with `is`, and is constructed with exactly one named field: `U(a: x)`. Reading a field other than the one most recently written reinterprets its bytes (as `bits` does); doing so with a field type that has invalid bit patterns (§5.19) is undefined behavior if the bytes are not a valid value of that type.
 
 ### 5.12 Optionals
 
@@ -974,7 +974,31 @@ A type that cannot be made without a value of type `never` **has no values** eit
 
 ### 5.19 Plain-data types
 
-A type is **plain-data** if every bit pattern of its size is a valid value: integer and float types; plain `#bits` structs (§5.10.5); arrays, tuples and structs whose elements and fields are all plain-data. (Padding bytes are ignored.) Plain-data types are the ones that have an unspecified value `---` (§4.4), may be reinterpreted with `bits` (§6.6), and read from an untagged `union` without restriction.
+A type is **plain-data** at a place in the program if
+
+- every bit pattern of its size is a valid value: integer and float types; plain `#bits` structs (§5.10.5); arrays, tuples and structs whose elements and fields all have such types (padding bytes are ignored); and
+- every field of every struct in it, at any depth, is visible at that place (§3.3).
+
+Plain-data types are the ones that have an unspecified value `---` (§4.4), may be allocated uninitialized with `make` (§21.2), and may be reinterpreted with `bits` (§6.6).
+
+So a struct of integers with a private field is plain data in its own module and not in others, where it cannot be constructed either. A struct that holds a value of another module's type with a private field is not plain data even in its own module.
+
+```
+// module even
+pub Even :: struct { n: u32 }                   // `n` is always even
+pub even :: fn(n: u32) -> ?Even => if n % 2 is 0 => Even(n: n) else null
+scratch :: fn() -> Even => ---                  // fine: this module keeps the promise
+
+// another module
+a: even.Even = ---;                             // error: the field `n` of `Even` is private
+b := make(even.Even, 4);                        // error
+c := 3u32.bits(even.Even);                      // error
+d := [4]?even.Even(..null);                     // fine
+```
+
+For the constraint `Plain(T)` (§16.3) the place is where the type argument is given: a module may pass its own type to `make`, or to any generic function that requires `Plain(T)`, and the body of that function then uses `T` as plain data.
+
+*Rationale:* a private field is how a type keeps an invariant, and a value made from arbitrary bits would break it as surely as an arbitrary construction. The routes that are left, a pointer `cast` (§6.6) and an untagged `union` (§5.11.1), are the ones that bypass every other check too. A type that any bits are fine for has only `pub` fields.
 
 ---
 
@@ -1098,7 +1122,7 @@ Every conversion that can lose information is a named builtin method. `T` is a t
 | `x.checked(T)` | integer → integer | `?T`: `null` if the value doesn't fit |
 | `x.checked(T)` | float → integer | `?T`: `null` if not integral or doesn't fit |
 | `x.sat(T)` | integer → integer, float → integer | clamp to `T`'s range; NaN → 0 |
-| `x.bits(T)` | plain-data, `bool` or `#bits` struct → plain-data | reinterpret the bytes; `@size_of` must match |
+| `x.bits(T)` | plain-data, `bool` or `#bits` struct with visible fields → plain-data | reinterpret the bytes; `@size_of` must match |
 | `p.cast(P)` | pointer → pointer | change pointee type, constness, or pointer kind; checked: the address must be suitably aligned for `P`. A function pointer converts only to another function pointer type with the same calling convention and number of parameters, whose parameters and result are each the same type as before or both pointers (to any pointee, including `rawptr`; `?` on both or neither); the effect set may only grow, so that whoever calls the result still handles every effect the function performs (for a parameter that is itself a function pointer it may only shrink, since the function calls it). Other signatures are a compile error. Calling the result is undefined if the pointee types make the callee misuse its arguments (so a `^fn(arg: ^T)` called as `^fn(arg: rawptr)` must be called with a `^T`) |
 | `p.addr()` | pointer → `usize` | the address. An address differs from run to run, and at compile time a pointer has none, so there `addr` is an error (§17.1); `s.index_of_ptr(p)` and `p.align_offset(align)` (§21.3) answer the common questions about addresses there too |
 | `n.to_ptr(P)` | `usize` → `?P` | the pointer with address `n`; `null` if `n` is 0 |
@@ -1107,7 +1131,7 @@ The integer narrowings mirror the overflow flavors of the operators (§7.4.2): `
 
 *Rationale:* the conversion written most often is the one that says "this fits", and it is checked, like `+`; keeping the low bits is the deliberate case, and `wrap` names it. A single name for both, as C's cast and Rust's `as` have, hides which one a program meant.
 
-`bits` accepts `bool` and any `#bits` struct as a source but not as a target, and accepts no non-plain-data target, so it can never create an invalid value. `cast` between `?P` types maps null to null.
+`bits` accepts `bool` and any `#bits` struct whose fields are visible (at any depth) as a source but not as a target, and accepts no non-plain-data target, so it can never create an invalid value, nor read or write a private field (§5.19). `cast` between `?P` types maps null to null.
 
 In a Safe build (§18.7) an address is not a pointer: a pointer made by `to_ptr` has the right address but grants access to no object, so accessing memory through it traps, even when the address came from `addr` of a valid pointer.
 
@@ -2639,7 +2663,7 @@ The constraints are a closed set of predicates on types. A generic body may use 
 | `Int(T)` | integer types | `Num`, plus `%`, the overflow flavors, shifts, bitwise ops, and the integer methods of §21.3 (`.to`, `.wrap`, `.checked`, `.sat`, `min`, `abs_diff`, …) |
 | `Neg(T)` | signed integer and float types | `Num`, plus unary `-` |
 | `Float(T)` | float types | `Neg`, plus float methods (§21.3) |
-| `Plain(T)` | plain-data types (§5.19) | `---` at `T`, `.bits` to and from `T` |
+| `Plain(T)` | plain-data types, as seen where `T` is given (§5.19) | `---` at `T`, `.bits` to and from `T` |
 
 Without any constraint, a type parameter `T` still supports: declaring variables and parameters of type `T`, copying, taking addresses, forming `^T`, `[]T`, `?T`, `E!T`, `[N]T`, passing `T` to other generics whose constraints it satisfies, `@size_of(T)` and `@align_of(T)`.
 
@@ -2695,7 +2719,7 @@ print  :: fn(A: type, const template: string, args: ..A) needs Out
 - *Rationale:* the declaration is written `N: usize`, as every parameter and a generic type's parameters are, because it gives `N` a type; `x :: e` would read as binding `N` to the type `usize`. `const` names what differs: the value is a constant, known when the call is compiled.
 - Its argument must be a constant expression (§7.15). Each distinct argument value produces a separate instantiation, as for type parameters, so inside the body the parameter is a constant: it may size arrays and be passed to other compile-time parameters.
 - The body is still checked once, treating the parameter as an unknown constant of its type. `when` conditions may not depend on it (§16.7).
-- Its type must be one whose values can be compared with `is` at compile time: an integer, float, `bool` or simple enum type (§5.11), or an array, tuple or struct whose elements and fields have such types, or a plain `#bits` struct (§5.10.5); or, as the whole type, `string` (compared by contents) or a function pointer type `^fn(…)` or `?^fn(…)` (compared by declaration, §16.4). Any other type, such as a pointer, a slice, an optional of a value or a struct with a `string` field, is a compile error at the declaration (or, for a type parameter, at the instantiation). Two arguments give the same instantiation iff they are `is`-equal (two `#bits` structs are when their underlying integers are). A `#bits` struct with an enum field is not plain, so it is passed as its underlying integer instead.
+- Its type must be one whose values can be compared with `is` at compile time: an integer, float, `bool` or simple enum type (§5.11), or an array, tuple or struct whose elements and fields have such types, or a plain `#bits` struct (§5.10.5), whether or not the fields are visible; or, as the whole type, `string` (compared by contents) or a function pointer type `^fn(…)` or `?^fn(…)` (compared by declaration, §16.4). Any other type, such as a pointer, a slice, an optional of a value or a struct with a `string` field, is a compile error at the declaration (or, for a type parameter, at the instantiation). Two arguments give the same instantiation iff they are `is`-equal (two `#bits` structs are when their underlying integers are). A `#bits` struct with an enum field is not plain, so it is passed as its underlying integer instead.
 - Inside the body (and in the fields of a generic type, §16.4), an array length may depend on compile-time `usize` parameters: it is either such a parameter (`[N]T`) or a **computed length**, an expression over them, integer constants and the plain operators `+ - * / % << >> & | ~` (`[N + 1]T`, `[R * C]T`, `[N / 2]T`). The body is checked once, so array types are compared symbolically: two computed lengths are the same when they are the same expression after folding constant subexpressions, and otherwise different (`[A + B]T` and `[B + A]T` are different types, as are `[2 * N]T` and `[N + N]T`). Lengths that must agree are written the same way. Each instantiation evaluates the computed lengths it uses; one that overflows or divides by zero for the arguments given is a compile error at the instantiation. A length computed from a type (`[@size_of(T)]u8` for a type parameter `T`), with another operator or from a parameter of a type other than `usize`, is a compile error.
 - A compile-time argument written inside such a body (for a function's compile-time value parameter or a generic type's parameter) may be a constant expression that names the body's type and compile-time value parameters: `Inner(N + 1)`, `sum(N - 1)`, `Scaled(k * 3)`, `pick(not on)`, `Inner(@size_of(T))`, or an instance of a generic function for them (§16.7), as in `app(add(N), x)` for `add :: fn(const N: i32, x: i32) -> i32`. Each instantiation evaluates it, and one that fails for the arguments given (overflow, division by zero, a trap) is a compile error at the argument. A computed argument of type `usize` that a computed length can express is compared as computed lengths are; any other is the same argument only where it is written the same way (up to whitespace) in the same body, so `Scaled(k * 3)` and `Scaled(k + k + k)` are different types there. An array whose length depends on a parameter is constructed with a fill `[N]T(..x)` (§7.11) or `---` (positional elements cannot be counted against an unknown length), and `a.len` is its length.
 - A compile-time value parameter that appears in the type of another parameter, other than inside a computed length, is inferable (`N` above, from `a: [N]T`; not `N` from `a: [N + 1]T`) and is omitted or supplied together with the type parameters (§16.2). Any other compile-time value parameter (such as `template`) is bound like an ordinary parameter.

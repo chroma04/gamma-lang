@@ -378,6 +378,8 @@ Deferred :: struct {
     c: Constraint,
     param: u32,
     template: u32,
+    /// The module it is written in.
+    module: usize,
     span: source.Span,
 }
 

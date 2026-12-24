@@ -61,7 +61,7 @@ check_obligation :: fn(cx: ^FnCx, o: Obligation) needs Load {
         }
         .Conversion(from0, to, span) => {
             from := cx.infer.resolve(cx.s, from0);
-            if tys.is_error(from) or conversion_ok(cx.s, from, to) { return }
+            if tys.is_error(from) or conversion_ok(cx.s, from, to, cx.module) { return }
             numeric :: fn(t: Ty) -> bool => tys.is_integer(t) or tys.kind(t) is .Float(_);
             ff := tys.kind(from) is .Float(_);
             tf := tys.kind(to) is .Float(_);
@@ -75,7 +75,17 @@ check_obligation :: fn(cx: ^FnCx, o: Obligation) needs Load {
                 [1]string("to")
             };
             hint := " (§6.5)";
-            if cx.s.bits_struct_ty(to) is from {
+            // Between a `#bits` struct and its integer, a private field may be what forbids it.
+            hidden: string = if cx.s.bits_struct_ty(to) is from {
+                cx.s.hidden_reason(to, cx.module)
+            } else if cx.s.bits_struct_ty(from) is to {
+                cx.s.hidden_reason(from, cx.module)
+            } else {
+                ""
+            };
+            if hidden is not "" {
+                hint = hidden
+            } else if cx.s.bits_struct_ty(to) is from {
                 hint = str.format(": not every `{}` is a valid `{}`, since a field has a type with invalid bit patterns; build it with `{}(field: …)` (§5.10.5)", cx.show(from), cx.show(to), cx.show(to))
             } else if uv? = cx.s.union_variants(from) and tys.is_integer(to) {
                 hint = str.format(": the tag type of `{}` is `{}`, which `{}` does not hold every value of (§6.5)", cx.show(from), cx.show(uv.tag), cx.show(to))
@@ -285,11 +295,11 @@ int_range :: fn(tys: ^types.Types, t: Ty) -> ?struct { signed: bool, min: u32, m
     _ => null,
 }
 
-/// Whether `T(x)` with `x: from` converts losslessly to `to` (§6.5).
-conversion_ok :: fn(s: ^Sema, from, to: Ty) -> bool {
+/// Whether `T(x)` with `x: from` converts losslessly to `to` in `module` (§6.5).
+conversion_ok :: fn(s: ^Sema, from, to: Ty, module: usize) -> bool {
     if lossless(s, from, to) { return true }
-    if b? = s.bits_struct_ty(from) and b is to and s.is_plain(from) { return true }
-    if b? = s.bits_struct_ty(to) and b is from and s.is_plain(to) { return true }
+    if b? = s.bits_struct_ty(from) and b is to and s.is_plain(from, module) { return true }
+    if b? = s.bits_struct_ty(to) and b is from and s.is_plain(to, module) { return true }
     // An enum converts to its tag.
     if u? = s.union_variants(from) and s.tys.is_integer(to) { return lossless(s, u.tag, to) }
     false

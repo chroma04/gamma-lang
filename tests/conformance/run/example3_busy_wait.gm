@@ -20,9 +20,9 @@ waiter :: fn(s: ^Shared) needs Sys {
 main :: fn() -> IoError!() needs Out + Sys {
     s := Shared(lock: 0, counter: 0, ready: 0, data: 1000);
     w := try thread.spawn(waiter, &s);
-    ts: [8]thread.Thread = ---;
+    ts := [8]?thread.Thread(..null);
     for i in 0..8 { ts[i] = try thread.spawn(worker, &s) }
-    for i in 0..8 { ts[i].join() }
+    for i in 0..8 { ts[i]?.join() }
     @atomic_store(&s.ready, 1, .Release);
     w.join();
     print("{}\n", s.counter)

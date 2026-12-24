@@ -161,7 +161,7 @@ squeeze :: fn(body: []u8) -> []u8 {
 
 /// Writes the header and reverse complement of the sequence `body` (lines with their line
 /// feeds), which is overwritten.
-reverse_complement :: fn(header: []const u8, body: []u8, parts: []Part, swaps: []Swap, threads: []thread.Thread) needs Out + Alloc + Sys {
+reverse_complement :: fn(header: []const u8, body: []u8, parts: []Part, swaps: []Swap, threads: []?thread.Thread) needs Out + Alloc + Sys {
     k := threads.len;
     if n? = uniform(body, LINE) {
         // Lines of LINE bases: the output's line feeds are where the input's are, so the
@@ -172,7 +172,7 @@ reverse_complement :: fn(header: []const u8, body: []u8, parts: []Part, swaps: [
             swaps[t] = Swap(body: body, n: n, from: half * t / k, to: half * (t + 1) / k);
             threads[t] = thread.spawn(swap_bases, &swaps[t]) or trap("cannot start a thread")
         }
-        for t in threads { t.join() }
+        for t in threads { t?.join() }
         if n % 2 is 1 {
             m := at(half);
             body[m] = COMPLEMENT[body[m]]
@@ -192,7 +192,7 @@ reverse_complement :: fn(header: []const u8, body: []u8, parts: []Part, swaps: [
         parts[t] = Part(seq: seq, out: out, first: lines * t / k, last: lines * (t + 1) / k);
         threads[t] = thread.spawn(write_lines, &parts[t]) or trap("cannot start a thread")
     }
-    for t in threads { t.join() }
+    for t in threads { t?.join() }
     Out.write(header);
     Out.write(out)
 }
@@ -202,7 +202,7 @@ main :: fn() needs Out + In + Alloc + Sys {
     data := list(u8);
     parts := make_fill(T: Part, k, Part(seq: data.items, out: data.items, first: 0, last: 0));
     swaps := make_fill(T: Swap, k, Swap(body: data.items, n: 0, from: 0, to: 0));
-    threads := make(thread.Thread, k);
+    threads := make_fill(T: ?thread.Thread, k, null);
     defer {
         data.deinit();
         free(parts);

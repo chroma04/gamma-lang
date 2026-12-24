@@ -122,7 +122,7 @@ soa_element_field :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, index_ast: ^con
         return error_expr(cx.s, span)
     };
     if not cx.field_visible_here(fields[k].vis, info.elem) {
-        cx.error(span, hidden_field_message(cx, name.name, info.elem, fields[k].vis))
+        cx.error(span, cx.s.hidden_message(name.name, info.elem, fields[k].vis))
     }
     col := cx.soa_column_once(b, info, k, span);
     i := cx.soa_index_value(index_ast);
@@ -147,7 +147,7 @@ soa_member :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, name: ast.Ident, span:
         return error_expr(cx.s, span)
     };
     if not cx.field_visible_here(fields[k].vis, info.elem) {
-        cx.error(span, hidden_field_message(cx, name.name, info.elem, fields[k].vis))
+        cx.error(span, cx.s.hidden_message(name.name, info.elem, fields[k].vis))
     }
     cx.soa_column_once(b, info, k, span)
 }

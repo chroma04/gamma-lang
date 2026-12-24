@@ -208,7 +208,7 @@ unspecified_value :: fn(cx: ^FnCx, expect: ?Ty, span: source.Span) -> ^Expr need
     t := cx.infer.resolve(cx.s, x);
     // The type of a number not settled yet (`x := 0; x = ---`) is a number's in the end.
     if cx.infer.var_kind(&cx.s.tys, t) is null and not cx.is_plain_data(t) {
-        cx.error(span, uninit_message(cx.s, t));
+        cx.error(span, uninit_message(cx, t));
         return error_expr(cx.s, span)
     }
     tir.mk(t, .Uninit, span)
