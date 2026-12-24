@@ -1789,6 +1789,10 @@ struct gm_fr_empty_slice_1th396a {
     gm_frame h;
     gm_b16_8 ret;
 };
+struct gm_fr_empty_slice_3evs2qp {
+    gm_frame h;
+    gm_b16_8 ret;
+};
 struct gm_fr_empty_slice_3q3q4ro {
     gm_frame h;
     gm_b16_8 ret;
@@ -1982,6 +1986,10 @@ struct gm_fr_fn_saoqq5j {
     gm_b0_1 ret;
 };
 struct gm_fr_list_938p55h {
+    gm_frame h;
+    gm_trqfvmjtt4sij ret;
+};
+struct gm_fr_list_93qhm4c {
     gm_frame h;
     gm_trqfvmjtt4sij ret;
 };
@@ -2497,6 +2505,7 @@ inline __attribute__((aligned(4))) void gm_f_deinit_pal9hnf(void * a0);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_1em2t7j(void);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_1l2vi9a(void);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_1th396a(void);
+inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_3evs2qp(void);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_3q3q4ro(void);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_465e48m(void);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_6b65ik7(void);
@@ -2547,6 +2556,8 @@ inline __attribute__((aligned(4))) gm_b0_1 gm_f_fn_kboviks(void *env, gm_node *c
 inline __attribute__((aligned(4))) gm_b0_1 gm_f_fn_saoqq5j(void *env, gm_node *cx, gm_node *inst, gm_b16_8 a0);
 inline __attribute__((aligned(4))) void gm_f_list_938p55h(void *gm_out, void *env, gm_node *cx, gm_node *inst);
 inline __attribute__((aligned(4))) void gm_f_list_938p55h_sso7d0d(void *gm_out, void *env, gm_node *cx, gm_node *inst);
+inline __attribute__((aligned(4))) void gm_f_list_93qhm4c(void *gm_out, void *env, gm_node *cx, gm_node *inst);
+inline __attribute__((aligned(4))) void gm_f_list_93qhm4c_sso7d0d(void *gm_out, void *env, gm_node *cx, gm_node *inst);
 inline __attribute__((aligned(4))) void gm_f_list_93qogsr(void *gm_out, void *env, gm_node *cx, gm_node *inst);
 inline __attribute__((aligned(4))) void gm_f_list_99597qp(void *gm_out, void *env, gm_node *cx, gm_node *inst);
 inline __attribute__((aligned(4))) void gm_f_list_99597qp_sso7d0d(void *gm_out, void *env, gm_node *cx, gm_node *inst);
@@ -3139,6 +3150,33 @@ inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_1th396a(void) {
     uint64_t t6 = ((uintptr_t)((uint64_t)0ULL)) - (uintptr_t)((uint64_t)0ULL);
     gm_b16_8 t7;
     GM_ST(void *, (uint8_t *)&t7, (void *)(((uint8_t *)t5 + (uintptr_t)((uint64_t)0ULL) * 184)));
+    GM_ST(uintptr_t, (uint8_t *)&t7 + 8, (uintptr_t)(t6));
+    F.ret = t7;
+    goto gm_fret;
+gm_fret:
+    return F.ret;
+gm_fprop:
+    return F.ret;
+}
+inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_3evs2qp(void) {
+    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
+    struct gm_fr_empty_slice_3evs2qp F;
+    void * gm_l0; /* p */
+    GM_STACK_CHECK_SHALLOW(&F, 97u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    void * gm_l1;
+    void * t2 = GM_INT_TO_PTR(((uint64_t)8ULL));
+    gm_l1 = t2;
+    uint8_t t3 = (uint8_t)(GM_LD(void *, ((uint8_t *)&gm_l1)) != 0);
+    if (!t3) gm_trap("unwrap of null", gm_srcf5u59b6eh8ac, 97, 10);
+    void * t4 = GM_LD(void *, ((uint8_t *)&gm_l1));
+    gm_l0 = t4;
+    void * t5 = gm_l0;
+    uint64_t t6 = ((uintptr_t)((uint64_t)0ULL)) - (uintptr_t)((uint64_t)0ULL);
+    gm_b16_8 t7;
+    GM_ST(void *, (uint8_t *)&t7, (void *)(((uint8_t *)t5 + (uintptr_t)((uint64_t)0ULL) * 24)));
     GM_ST(uintptr_t, (uint8_t *)&t7 + 8, (uintptr_t)(t6));
     F.ret = t7;
     goto gm_fret;
@@ -4514,6 +4552,54 @@ inline __attribute__((aligned(4))) void gm_f_list_938p55h_sso7d0d(void *gm_out, 
     F.h.clause_lit = 0 && env != NULL;
     (void)inst;
     gm_b16_8 t2 = gm_f_empty_slice_jjmeosp();
+    gm_t3mf58gv9kf3n t3 = gm_f_current_3k4dvai(NULL, cx->hctx, cx, GM_LD(gm_t3mf58gv9kf3n, cx->env));
+    GM_ST(gm_b16_8, ((uint8_t *)&(*(gm_trqfvmjtt4sij *)gm_out) + 0), t2);
+    GM_ST(uint64_t, ((uint8_t *)&(*(gm_trqfvmjtt4sij *)gm_out) + 16), ((uint64_t)0ULL));
+    GM_ST(gm_t3mf58gv9kf3n, ((uint8_t *)&(*(gm_trqfvmjtt4sij *)gm_out) + 24), t3);
+    goto gm_fdone;
+gm_fret:
+    memcpy(gm_out, &F.ret, sizeof F.ret);
+gm_fdone:
+    return;
+gm_fprop:
+    return;
+}
+inline __attribute__((aligned(4))) void gm_f_list_93qhm4c(void *gm_out, void *env, gm_node *cx, gm_node *inst) {
+    struct gm_fr_list_93qhm4c F;
+    GM_STACK_CHECK(&F, 32u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_b16_8 t2 = gm_f_empty_slice_3evs2qp();
+    gm_node *pn3 = gm_find(cx, 587034433);
+    if (!pn3) gm_trap("no handler installed for effect `Alloc`", gm_srcrgc9bkquf6nr, 13, 97);
+    gm_t3mf58gv9kf3n t4;
+    t4 = ((gm_t3mf58gv9kf3n (*)(void *, gm_node *, gm_node *))pn3->clauses[0])(pn3->env, pn3->hctx, pn3);
+    if (gm_unw.kind) {
+        goto gm_lad;
+    }
+    GM_ST(gm_b16_8, ((uint8_t *)&(*(gm_trqfvmjtt4sij *)gm_out) + 0), t2);
+    GM_ST(uint64_t, ((uint8_t *)&(*(gm_trqfvmjtt4sij *)gm_out) + 16), ((uint64_t)0ULL));
+    GM_ST(gm_t3mf58gv9kf3n, ((uint8_t *)&(*(gm_trqfvmjtt4sij *)gm_out) + 24), t4);
+    goto gm_fdone;
+    goto gm_fret;
+gm_lad:;
+    if (gm_unw.kind == GM_RETURN && gm_unw.frame == &F.h) { gm_unw.kind = GM_NONE; goto gm_fret; }
+    goto gm_fprop;
+gm_fret:
+    memcpy(gm_out, &F.ret, sizeof F.ret);
+gm_fdone:
+    return;
+gm_fprop:
+    return;
+}
+inline __attribute__((aligned(4))) void gm_f_list_93qhm4c_sso7d0d(void *gm_out, void *env, gm_node *cx, gm_node *inst) {
+    struct gm_fr_list_93qhm4c F;
+    GM_STACK_CHECK(&F, 32u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_b16_8 t2 = gm_f_empty_slice_3evs2qp();
     gm_t3mf58gv9kf3n t3 = gm_f_current_3k4dvai(NULL, cx->hctx, cx, GM_LD(gm_t3mf58gv9kf3n, cx->env));
     GM_ST(gm_b16_8, ((uint8_t *)&(*(gm_trqfvmjtt4sij *)gm_out) + 0), t2);
     GM_ST(uint64_t, ((uint8_t *)&(*(gm_trqfvmjtt4sij *)gm_out) + 16), ((uint64_t)0ULL));
@@ -12131,6 +12217,8 @@ extern __attribute__((aligned(4))) gm_b0_1 gm_f_fn_kboviks(void *env, gm_node *c
 extern __attribute__((aligned(4))) gm_b0_1 gm_f_fn_saoqq5j(void *env, gm_node *cx, gm_node *inst, gm_b16_8 a0);
 extern __attribute__((aligned(4))) void gm_f_list_938p55h(void *gm_out, void *env, gm_node *cx, gm_node *inst);
 extern __attribute__((aligned(4))) void gm_f_list_938p55h_sso7d0d(void *gm_out, void *env, gm_node *cx, gm_node *inst);
+extern __attribute__((aligned(4))) void gm_f_list_93qhm4c(void *gm_out, void *env, gm_node *cx, gm_node *inst);
+extern __attribute__((aligned(4))) void gm_f_list_93qhm4c_sso7d0d(void *gm_out, void *env, gm_node *cx, gm_node *inst);
 extern __attribute__((aligned(4))) void gm_f_list_93qogsr(void *gm_out, void *env, gm_node *cx, gm_node *inst);
 extern __attribute__((aligned(4))) void gm_f_list_99597qp(void *gm_out, void *env, gm_node *cx, gm_node *inst);
 extern __attribute__((aligned(4))) void gm_f_list_99597qp_sso7d0d(void *gm_out, void *env, gm_node *cx, gm_node *inst);

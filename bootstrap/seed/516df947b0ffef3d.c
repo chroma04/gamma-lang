@@ -1705,6 +1705,10 @@ struct gm_fr_empty_slice_3dleea8 {
     gm_frame h;
     gm_b16_8 ret;
 };
+struct gm_fr_empty_slice_3evs2qp {
+    gm_frame h;
+    gm_b16_8 ret;
+};
 struct gm_fr_empty_slice_3g747ka {
     gm_frame h;
     gm_b16_8 ret;
@@ -1908,6 +1912,7 @@ inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_30da7i6(void);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_36vim41(void);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_3bkup2l(void);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_3dleea8(void);
+inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_3evs2qp(void);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_3g747ka(void);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_3jt8vgk(void);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_3jt8vgk_2(void);
@@ -2100,6 +2105,33 @@ gm_fprop:
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_3dleea8(void) {
     void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
     struct gm_fr_empty_slice_3dleea8 F;
+    void * gm_l0; /* p */
+    GM_STACK_CHECK_SHALLOW(&F, 97u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    void * gm_l1;
+    void * t2 = GM_INT_TO_PTR(((uint64_t)8ULL));
+    gm_l1 = t2;
+    uint8_t t3 = (uint8_t)(GM_LD(void *, ((uint8_t *)&gm_l1)) != 0);
+    if (!t3) gm_trap("unwrap of null", gm_srcf5u59b6eh8ac, 97, 10);
+    void * t4 = GM_LD(void *, ((uint8_t *)&gm_l1));
+    gm_l0 = t4;
+    void * t5 = gm_l0;
+    uint64_t t6 = ((uintptr_t)((uint64_t)0ULL)) - (uintptr_t)((uint64_t)0ULL);
+    gm_b16_8 t7;
+    GM_ST(void *, (uint8_t *)&t7, (void *)(((uint8_t *)t5 + (uintptr_t)((uint64_t)0ULL) * 24)));
+    GM_ST(uintptr_t, (uint8_t *)&t7 + 8, (uintptr_t)(t6));
+    F.ret = t7;
+    goto gm_fret;
+gm_fret:
+    return F.ret;
+gm_fprop:
+    return F.ret;
+}
+inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_3evs2qp(void) {
+    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
+    struct gm_fr_empty_slice_3evs2qp F;
     void * gm_l0; /* p */
     GM_STACK_CHECK_SHALLOW(&F, 97u);
     F.h.up = (gm_frame *)env;
@@ -3549,6 +3581,7 @@ extern __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_30da7i6(void);
 extern __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_36vim41(void);
 extern __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_3bkup2l(void);
 extern __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_3dleea8(void);
+extern __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_3evs2qp(void);
 extern __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_3g747ka(void);
 extern __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_3jt8vgk(void);
 extern __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_3jt8vgk_2(void);

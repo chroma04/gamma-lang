@@ -5672,7 +5672,7 @@ gm_lb2:;
             goto gm_lb1;
         }
 gm_lb3:;
-        gm_trap("no match arm matched the scrutinee", gm_srcne58m9cqp42d, 120, 72);
+        gm_trap("no match arm matched the scrutinee", gm_srcne58m9cqp42d, 125, 72);
     }
 gm_lb1:;
     uint8_t t8 = gm_l2;
@@ -5720,7 +5720,7 @@ gm_lb2:;
             goto gm_lb1;
         }
 gm_lb3:;
-        gm_trap("no match arm matched the scrutinee", gm_srcne58m9cqp42d, 120, 72);
+        gm_trap("no match arm matched the scrutinee", gm_srcne58m9cqp42d, 125, 72);
     }
 gm_lb1:;
     uint8_t t8 = gm_l2;
