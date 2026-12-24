@@ -1,0 +1,28 @@
+//! mode: safe
+//! os: windows
+//! ptr_bits: 64
+//! exit: 134
+// On Windows, a block that starts where a DLL freed another one unseen keeps its own bounds
+// in Safe builds (§18.7).
+libc :: foreign "c" {
+    malloc :: fn(n: usize) -> ?[^]u8
+    _get_heap_handle :: fn() -> rawptr
+}
+kernel :: foreign "kernel32" {
+    HeapFree :: fn(heap: rawptr, flags: u32, p: ?[^]u8) -> i32
+}
+
+main :: fn() needs Out + Sys {
+    p := libc.malloc(12)?;
+    p[11] = 1;
+    // The heap may take a while to use a block's place again.
+    for _ in 0..5000 {
+        old := p.addr();
+        if kernel.HeapFree(libc._get_heap_handle(), 0, p) is 0 { print("failed\n") }
+        p = libc.malloc(12)?;
+        p[11] = 1;
+        if p.addr() is old { break }
+    }
+    print("{}\n", p[11]);
+    print("{}\n", p[12])
+}
