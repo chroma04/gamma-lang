@@ -663,7 +663,10 @@ module.exports = grammar({
       $.tuple_expression,
       $.parenthesized_expression,
       $.variant_expression,
+      // `p!`, which cannot fail on a `never!T`.
+      alias($._for_success_pattern, $.result_unwrap_expression),
     ),
+    _for_success_pattern: $ => seq($._for_pattern, '!'),
 
     return_expression: $ => prec.right(seq('return', optional($._arrow_body))),
     break_expression: $ => prec.right(seq(

@@ -3868,6 +3868,28 @@
         {
           "type": "SYMBOL",
           "name": "variant_expression"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_for_success_pattern"
+          },
+          "named": true,
+          "value": "result_unwrap_expression"
+        }
+      ]
+    },
+    "_for_success_pattern": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_for_pattern"
+        },
+        {
+          "type": "STRING",
+          "value": "!"
         }
       ]
     },

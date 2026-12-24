@@ -850,3 +850,34 @@ f :: fn() {
           (call_expression
             (identifier)
             (arguments)))))))
+
+================================================================================
+Patterns that cannot fail on results without errors
+================================================================================
+
+f :: fn() {
+    x! := sure();
+    for (a, b)! in pairs { }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (identifier)
+    (function_expression
+      (parameters)
+      (block
+        (short_declaration
+          (result_unwrap_expression
+            (identifier))
+          (call_expression
+            (identifier)
+            (arguments)))
+        (for_expression
+          (result_unwrap_expression
+            (tuple_expression
+              (identifier)
+              (identifier)))
+          (identifier)
+          (block))))))
