@@ -26,6 +26,8 @@ pub fill :: fn(T: type) -> Pair(T) where Plain(T) {
 pub own :: fn() needs Alloc {
     xs := make(Even, 3);
     free(xs);
+    Cols :: #soa []Even;
+    Cols.make(3).free();
     ys := make(Holds, 3);
     free(ys);
     e := 4u32.bits(Even);

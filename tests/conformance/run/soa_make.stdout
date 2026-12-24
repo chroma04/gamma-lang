@@ -3,3 +3,6 @@
 13.5
 0 (mass: [], id: [], tag: "")
 true
+(on: [true, true, true], name: ["a", "b", "a"], id: [8, 8, 8]) 8
+(on: [true, true], name: ["b", "b"], id: [8, 8])
+0

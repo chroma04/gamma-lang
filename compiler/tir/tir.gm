@@ -203,12 +203,14 @@ pub SoaOp :: enum {
     Slice(lo: bool, hi: bool, inclusive: bool),
     /// `#soa []S` to `#soa []const S`: `[a]`.
     ToConst,
-    /// `T.make(n)`: `[n, site]`; the expression's type is `T`.
+    /// `T.make(n)`, uninitialized: `[n, site]`; the expression's type is `T`.
     Make,
     /// `s.free()`: `[s, site]`.
     Free,
     /// `a.copy_from(src)`: `[a, src]`, `src` a `#soa []const` slice.
     CopyFrom,
+    /// Every element of a slice set to `x`: `[a, x]`.
+    Fill,
 }
 
 pub WriteDeferredExpr :: struct {

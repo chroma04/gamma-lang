@@ -195,7 +195,7 @@ Anything that is not on the following list is *defined*: it has a meaning, is un
 2. Accessing memory through a pointer that does not point to a compatible object, including misaligned access and a wrong `downcast_unchecked`.
 3. Out-of-bounds indexing or slicing in Fast builds, any many-pointer access outside its allocation, pointer arithmetic that leaves an allocation (other than one past the end), and subtracting or comparing many-pointers into different allocations.
 4. Writing to a constant, a string literal, or other read-only static memory through a pointer obtained by `cast` from a `const` pointer.
-5. Reading a `bool`, enum, optional, result, pointer or function pointer whose bytes are not a valid value of its type (reachable only through an untagged `union`, foreign code or `cast`).
+5. Reading a `bool`, enum, optional, result, pointer or function pointer whose bytes are not a valid value of its type (reachable only through an untagged `union`, foreign code, `cast` or the `make_unchecked` of a `#soa` slice).
 6. Freeing memory through the wrong allocator, or twice.
 7. A data race ([chapter 14](14-interop.md)).
 8. The Fast-build cases above marked undefined behavior.

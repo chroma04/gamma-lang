@@ -14,7 +14,7 @@ method_call :: fn(cx: ^FnCx, base: ^const ast.Expr, name: ast.Ident, args: []con
         if name.name is "from_tag" and cx.s.union_variants(t) is not null { return cx.from_tag_removed(base, name, args, span) }
         if name.name is "load" and cx.s.tys.is_vector(t) { return cx.vector_load(t, args, span) }
         if info? = cx.s.soa_info(t) {
-            if name.name is "make" { return cx.soa_make(t, info, args, span) }
+            if e? = cx.soa_make(t, info, name.name, args, span) { return e }
         }
         return cx.construct_variant(t, name, args, span)
     }

@@ -117,9 +117,11 @@ step :: fn(ps: Particles, dt: f32) {
 }
 
 soa_demo :: fn() needs Alloc + Out {
-    ps := Particles.make(3);          // one block, one column per field
+    still := Particle(pos: V2(..0), vel: V2(1, 2), alive: false);
+    ps := Particles.make_fill(3, still);   // one block, one column per field
     defer ps.free();
-    for i in 0..ps.len { ps[i] = Particle(pos: V2(..0), vel: V2(1, 2), alive: i is not 1) }
+    ps[0].alive = true;
+    ps[2].alive = true;
     step(ps, 0.5);
     print("{}\n", ps.pos);                 // [[0.5, 1], [0, 0], [0.5, 1]]
     print("{}\n", ps[2]);                  // Particle(pos: [0.5, 1], vel: [1, 2], alive: true)
@@ -129,9 +131,9 @@ soa_demo :: fn() needs Alloc + Out {
 
 `ps[i]` is the whole element: reading it gathers the fields into a `Particle`, and assigning to it stores each field in its column. `ps[i].pos` is one field of one element, an ordinary place you can read, assign and take the address of. The element as a whole has no address, since it is not stored anywhere in one piece, so `&ps[i]` is an error. `ps.pos` is the whole column: a `[]V2` for a slice, or the array `[N]V2` itself for `#soa [N]Particle`.
 
-A `#soa [N]S` array works like an array (`#soa [4]Particle(..p)`, `a[1..3]`, `&a` passes it as a `#soa []S`), and a `#soa []S` like a slice; `T.make(n)` allocates one and `s.free()` releases it. `for p in ps` gathers each element in turn. `dst.copy_from(src)` copies one `#soa` into another of the same length, a column at a time, and the two may overlap. `is` compares elements, and a `#soa` is not ordered.
+A `#soa [N]S` array works like an array (`#soa [4]Particle(..p)`, `a[1..3]`, `&a` passes it as a `#soa []S`), and a `#soa []S` like a slice; `T.make_fill(n, x)` allocates one with every element `x`, and `s.free()` releases it. `T.make(n)` leaves the elements uninitialized, so like `make` it is only for plain data: `Particle` has a `bool`, so it needs `make_fill`. `for p in ps` gathers each element in turn. `dst.copy_from(src)` copies one `#soa` into another of the same length, a column at a time, and the two may overlap. `is` compares elements, and a `#soa` is not ordered.
 
-Generic code can take a `#soa []T` of a type parameter. It does not know `T`'s fields, so it works with whole elements and with the shape: `a[i]`, `a[i] = x`, `a.len`, slicing, `for`, `copy_from`, `make` and `free`. Each instantiation checks that its `T` is a struct `#soa` can store:
+Generic code can take a `#soa []T` of a type parameter. It does not know `T`'s fields, so it works with whole elements and with the shape: `a[i]`, `a[i] = x`, `a.len`, slicing, `for`, `copy_from`, `make_fill` and `free`, and `make` where the function says `where Plain(T)`. Each instantiation checks that its `T` is a struct `#soa` can store:
 
 ```gamma
 reverse :: fn(T: type, xs: #soa []T) {
@@ -148,7 +150,7 @@ reverse :: fn(T: type, xs: #soa []T) {
 }
 ```
 
-That is how `std/collections/soa_list` is written: `SoaList(S)` is a growable list like `List(S)`, with its elements in a `#soa []S` named `items`, so `l.items.pos` is a column and `l.items[i].pos` one field ([chapter 16](16-standard-library.md#collections)).
+That is how `std/collections/soa_list` is written: `SoaList(S)` is a growable list like `List(S)`, with its elements in a `#soa []S` named `items`, so `l.items.pos` is a column and `l.items[i].pos` one field ([chapter 16](16-standard-library.md#collections)). A container like it needs room for elements it does not have yet, of any type: `T.make_unchecked(n)` gives that, and it is then up to the container never to read an element it has not assigned.
 
 ## Slices
 

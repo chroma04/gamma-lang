@@ -68,8 +68,9 @@ doing is shipped. Left, each with the reason it waits:
   memory is bounded). Seen only in purpose-made matches (133 arms over 42 `bool`s: 5 s).
 
 ## Open bugs
-- `(#soa []S).make(n)` gives uninitialized elements of any `S` (a `bool` field, another module's
-  private fields), where `make` needs `Plain(S)` (§5.6.4, §21.2). `soa_list` grows with it.
+- A `#soa` type that cannot exist (`first(T: Q, …)`, `Q` with a field `len`) is reported a second
+  time at an earlier, unrelated generic call: the size checks after `report_soa_errors` in
+  `produce_instance` (`check/program.gm`) leave `soa_errors` for the next instance.
 - A conversion between a `#bits` struct and its integer cannot be evaluated at compile time
   ("cannot check this conversion yet", `.Convert` in `eval/builtin.gm`).
 
