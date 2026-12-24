@@ -464,6 +464,13 @@ shield :: fn(cx: ^FnCx, at: source.Span, handled: usize) needs Alloc {
     cx.shielded_performs.push(Shielded(at: at, handled: handled))
 }
 
+/// Counts what a clause's body performed, `performed`, where the clause is written (§12.5).
+/// The handlers its performs were shielded from are the clause's own, which they have left.
+perform_outside :: fn(cx: ^FnCx, performed: []const Performed) needs Alloc {
+    for p in performed { cx.unshield(p.span) }
+    cx.performed.extend(performed)
+}
+
 /// Forgets what `shield` recorded for the perform at `at`.
 unshield :: fn(cx: ^FnCx, at: source.Span) {
     for i in 0..cx.shielded_performs.len {
@@ -510,7 +517,7 @@ clause_fn :: fn(cx: ^FnCx, c: ^const ast.Clause, params: []sema.ParamInfo, ret: 
     ids := cx.declare_clause_params(c, params);
     body := cx.clause_value(c, info.op_kind, ret);
     frame := cx.exit_fn();
-    cx.performed.extend(frame.performed);
+    cx.perform_outside(frame.performed);
     cx.s.defs[fn_id].parent = cx.fn_id;
     cx.nested.push(NestedFn(fn_id: fn_id, params: ids, locals: frame.locals, body: body));
     fn_id
@@ -526,7 +533,7 @@ default_clause_fn :: fn(cx: ^FnCx, name: string, span: source.Span, params: []se
     ids := cx.default_clause_params(params, span);
     body := cx.default_clause_value(d, module, ret);
     frame := cx.exit_fn();
-    cx.performed.extend(frame.performed);
+    cx.perform_outside(frame.performed);
     cx.s.defs[fn_id].parent = cx.fn_id;
     cx.nested.push(NestedFn(fn_id: fn_id, params: ids, locals: frame.locals, body: body));
     fn_id

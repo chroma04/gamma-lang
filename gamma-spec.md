@@ -1430,7 +1430,7 @@ outer: for row in 0..h {
 
 A **label** `name:` may precede `while`, `for` and `with` (and nothing else). Labels share the namespace of local bindings (§4.6).
 
-- `break` and `continue` without a label target the innermost enclosing `while` or `for`, or — directly inside a handler clause and not inside a loop in that clause — the `with` that installed the handler (§12.7).
+- `break` and `continue` without a label target the innermost enclosing `while` (in its condition too) or `for`, or — directly inside a handler clause and not inside a loop in that clause — the `with` that installed the handler (§12.7).
 - `break L` / `continue L` target the labeled construct, which must lexically enclose the expression.
 - `continue` is permitted only for loops (including `for`).
 - `break v` / `break L v` supply the value of a `with` expression (§12.7) or a `for` loop (§13.2). `while` loops have no value, so `break` targeting one takes no operand.

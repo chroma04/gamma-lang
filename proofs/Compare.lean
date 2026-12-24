@@ -248,7 +248,10 @@ partial def loop' (n : Nat) (g : Scope) : Gen Exp := do
   let b ← fresh "b"
   let c ← fresh "c"
   let hide (g : Scope) := (g.push (i ++ "m") .int false).push (i ++ "o") .int false
-  let gb := { hide g.inner.inner with labels := (b, .unit) :: (c, .unit) :: g.labels }
+  -- In a loop, its condition included, a `break` without a label leaves the loop, not the
+  -- `with` of a clause.
+  let gc := { hide g.inner.inner with clause := none }
+  let gb := { gc with labels := (b, .unit) :: (c, .unit) :: g.labels }
   let x ← fresh "v"
   let body := Exp.letE x .unit (← stmt (n - 1) gb.inner) (← gen (n - 1) gb .unit)
   -- Often, an exit that some iteration takes.
@@ -261,7 +264,7 @@ partial def loop' (n : Nat) (g : Scope) : Gen Exp := do
   -- The condition may do something too.
   let test ← if (← rand 3) == 0 then do
       let y ← fresh "v"
-      pure (Exp.letE y .unit (← stmt (n - 1) (hide g.inner.inner)) (.lt i (i ++ "m")))
+      pure (Exp.letE y .unit (← stmt (n - 1) gc) (.lt i (i ++ "m")))
     else pure (Exp.lt i (i ++ "m"))
   return .letE i .int (.int 0) (.letE (i ++ "m") .int (.int (1 + (← rand 2))) (.letE (i ++ "o") .int (.int 1)
     (.label b .unit (.loop test (.label c .unit (.letE (i ++ "d") .unit next body))))))

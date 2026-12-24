@@ -1,0 +1,71 @@
+// A handler bound with `::` in a clause or a `for` body, and what it performs: that counts
+// where the clause is written, so a `with` around it handles it (§12.5, §12.7).
+E :: effect { e: esc(x: i64) -> i64 }
+C :: effect { c: esc(x: i64) -> i64 }
+F :: effect { f: fn(x: i64) -> i64 }
+
+in_clause :: fn(n: i64) -> i64 {
+    with (handler C { c(p) => break p + 100 }) {
+        with (handler F { f(p) => {
+            he :: handler E { e(q) => C.c(q) };
+            with he { if p > 2 => E.e(p) else p }
+        } }) { F.f(n) }
+    }
+}
+
+both_bound :: fn(n: i64) -> i64 {
+    with (handler C { c(p) => break p + 200 }) {
+        hf :: handler F { f(p) => {
+            he :: handler E { e(q) => C.c(q) };
+            with he { E.e(p) }
+        } };
+        with hf { F.f(n) }
+    }
+}
+
+in_for :: fn() -> i64 {
+    with (handler C { c(p) => break p + 300 }) {
+        for i in 0..5 {
+            he :: handler E { e(q) => C.c(q) };
+            with he { if i is 3 { _ = E.e(7) } }
+        }
+        0
+    }
+}
+
+one_two :: fn() needs Yield(i64) {
+    yield(1);
+    yield(2)
+}
+
+in_iterator_for :: fn() -> i64 {
+    with (handler C { c(p) => break p + 400 }) {
+        for i in one_two() {
+            he :: handler E { e(q) => C.c(q) };
+            with he { if i is 2 { _ = E.e(8) } }
+        }
+        0
+    }
+}
+
+// A deferred statement may perform what it handles itself (§8.8).
+in_defer :: fn(out: ^i64) {
+    defer out^ = both_bound(3);
+    defer {
+        x: i64 = with (handler C { c(p) => break p }) {
+            hf :: handler F { f(p) => {
+                he :: handler E { e(q) => C.c(q) };
+                with he { E.e(p) }
+            } };
+            with hf { F.f(4) }
+        };
+        out^ = x
+    }
+}
+
+main :: fn() needs Out {
+    print("{} {} {} {} {}\n", in_clause(1), in_clause(5), both_bound(1), in_for(), in_iterator_for());
+    x: i64 = 0;
+    in_defer(&x);
+    print("{}\n", x)
+}
