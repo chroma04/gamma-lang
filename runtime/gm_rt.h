@@ -667,19 +667,23 @@ static inline uint64_t *gm_safe_ensure_aux(gm_cap *c) {
    a function with many accesses, and then nothing about the pointer stays in registers. */
 #define GM_SAFE_ACCESS static inline __attribute__((always_inline))
 
+/* (That the bounds of a freed object are empty is not enough: between the reading of the flags
+   and of the bounds, another thread may give the record to a new object. An object that is not
+   freed keeps its record until this thread is done.) */
 GM_SAFE_ACCESS gm_cap *gm_safe_check_r(gm_sptr p, size_t len, const char *file, uint32_t line, uint32_t col) {
     uint64_t h = p.cap;
     if (__builtin_expect(h == 0, 0)) gm_safe_trap_null(p.ptr, file, line, col);
     uint32_t idx = (uint32_t)(h & GM_CAP_IDX_MASK);
     gm_cap *c = GM_CAP_AT(idx);
     uint64_t gf = c->gen_flags;
-    if (__builtin_expect(((gf ^ (h & GM_CAP_GEN_MASK)) & (GM_CAP_GEN_MASK | GM_CAP_STACK | GM_CAP_TLS)) != 0, 0)) {
+    if (__builtin_expect(((gf ^ (h & GM_CAP_GEN_MASK)) & (GM_CAP_GEN_MASK | GM_CAP_STACK | GM_CAP_TLS | GM_CAP_FREED)) != 0, 0)) {
         if (((gf ^ h) & GM_CAP_GEN_MASK) != 0) gm_safe_trap_uaf(p, len, false, file, line, col);
+        if ((gf & GM_CAP_FREED) != 0) gm_safe_trap_oob(p, c, len, false, file, line, col);
         GM_SAFE_SHARE(c, gf, p, len, false, file, line, col);
     }
     uintptr_t off = p.ptr - c->lo;
     size_t sz = c->r_size;
-    if (__builtin_expect(off > sz || len > sz - off || (len == 0 && (gf & (GM_CAP_FREED | GM_CAP_FUNC)) != 0), 0) && !GM_SAFE_UNLENT(c, gf, p, len))
+    if (__builtin_expect(off > sz || len > sz - off || (len == 0 && (gf & GM_CAP_FUNC) != 0), 0) && !GM_SAFE_UNLENT(c, gf, p, len))
         gm_safe_trap_oob(p, c, len, false, file, line, col);
     return c;
 }
@@ -690,13 +694,14 @@ GM_SAFE_ACCESS gm_cap *gm_safe_check_w(gm_sptr p, size_t len, const char *file, 
     uint32_t idx = (uint32_t)(h & GM_CAP_IDX_MASK);
     gm_cap *c = GM_CAP_AT(idx);
     uint64_t gf = c->gen_flags;
-    if (__builtin_expect(((gf ^ (h & GM_CAP_GEN_MASK)) & (GM_CAP_GEN_MASK | GM_CAP_STACK | GM_CAP_TLS)) != 0, 0)) {
+    if (__builtin_expect(((gf ^ (h & GM_CAP_GEN_MASK)) & (GM_CAP_GEN_MASK | GM_CAP_STACK | GM_CAP_TLS | GM_CAP_FREED)) != 0, 0)) {
         if (((gf ^ h) & GM_CAP_GEN_MASK) != 0) gm_safe_trap_uaf(p, len, true, file, line, col);
+        if ((gf & GM_CAP_FREED) != 0) gm_safe_trap_oob(p, c, len, true, file, line, col);
         GM_SAFE_SHARE(c, gf, p, len, true, file, line, col);
     }
     uintptr_t off = p.ptr - c->lo;
     size_t sz = c->w_size;
-    if (__builtin_expect(off > sz || len > sz - off || (len == 0 && (gf & (GM_CAP_FREED | GM_CAP_FUNC | GM_CAP_READONLY)) != 0), 0) && !GM_SAFE_UNLENT(c, gf, p, len))
+    if (__builtin_expect(off > sz || len > sz - off || (len == 0 && (gf & (GM_CAP_FUNC | GM_CAP_READONLY)) != 0), 0) && !GM_SAFE_UNLENT(c, gf, p, len))
         gm_safe_trap_oob(p, c, len, true, file, line, col);
     return c;
 }
@@ -824,7 +829,7 @@ GM_API GM_SAFE_COLD void gm_safe_slow_store_ptr(gm_sptr p, gm_sptr v, const char
 /* A local ended: the views say nothing about it any more. */
 #define GM_SAFE_FORGET(v) ((v) = (gm_safe_view){0})
 
-#define GM_CAP_NO_VIEW (GM_CAP_FOREIGN | GM_CAP_IN_C | GM_CAP_LENT)
+#define GM_CAP_NO_VIEW (GM_CAP_FREED | GM_CAP_FOREIGN | GM_CAP_IN_C | GM_CAP_LENT)
 
 GM_SAFE_ACCESS void gm_safe_open(gm_safe_view *v, uint64_t h) {
     if (h == v->cap) return;

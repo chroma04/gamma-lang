@@ -541,9 +541,10 @@ static gm_safe_batch *gm_safe_orphans;
 #define GM_SAFE_MAX_WAITING_BYTES ((size_t)64 << 20)
 #define GM_SAFE_MAX_WAITING_BATCHES 1024
 
-/* The thread uses memory again (it did not, or not since the epoch it has seen). */
+/* The thread uses memory again (it did not, or not since the epoch it has seen). Whoever reads
+ * the epoch it stores knows of all that it did before, such as what a call has pinned. */
 static inline void gm_safe_online(gm_safe_thread *me) {
-    GM_SAFE_STORE(&me->epoch, GM_SAFE_LOAD(&gm_safe_epoch, __ATOMIC_RELAXED), __ATOMIC_RELAXED);
+    GM_SAFE_STORE(&me->epoch, GM_SAFE_LOAD(&gm_safe_epoch, __ATOMIC_RELAXED), __ATOMIC_RELEASE);
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
 }
 
@@ -552,7 +553,6 @@ static inline void gm_safe_offline(gm_safe_thread *me) { GM_SAFE_STORE(&me->epoc
 GM_API void gm_safe_quiesce(void) {
     gm_safe_thread *me = &gm_safe_me;
     if (me->epoch == 0 || me->epoch == GM_SAFE_LOAD(&gm_safe_epoch, __ATOMIC_RELAXED)) return;
-    __atomic_thread_fence(__ATOMIC_SEQ_CST);
     gm_safe_online(me);
 }
 
