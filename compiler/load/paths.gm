@@ -17,8 +17,9 @@ is_sep :: fn(c: u8) -> bool {
     }
 }
 
-/// A path taken apart: its root (`/`, or a drive and separator on Windows; empty for a
-/// relative path) and its names, without `.` and empty ones.
+/// A path taken apart: its root (`/`, or on Windows a drive and the platform's separator,
+/// however the path writes it; empty for a relative path) and its names, without `.` and
+/// empty ones.
 pub(package) Parts :: struct {
     pub root: string,
     pub names: List(string),
@@ -39,7 +40,11 @@ pub(package) split :: fn(p: string) -> Parts needs Alloc {
             start = i + 1
         }
     }
-    Parts(root: p[0..root_len], names: names)
+    root := p[0..root_len];
+    when @target.os is .Windows {
+        if root.ends_with("/") { root = str.format("{}\\", root[0..root_len - 1]) }
+    }
+    Parts(root: root, names: names)
 }
 
 /// The path of `parts`, with the platform's separator.
@@ -160,7 +165,12 @@ test "paths" {
         expect(starts_with("a/b/c", "a/b"));
         expect(not starts_with("a/bc", "a/b"));
         expect_eq(slashes(strip_prefix("a/b/c", "a") or ""), "b/c");
-        expect_eq(strip_prefix("a", "a"), "")
+        expect_eq(strip_prefix("a", "a"), "");
+        when @target.os is .Windows {
+            expect(starts_with("D:/a/b", "D:\\a"));
+            expect_eq(normalize("D:/a/./b"), "D:\\a\\b");
+            expect_eq(parent("D:/a/b"), "D:\\a")
+        }
     }
 }
 

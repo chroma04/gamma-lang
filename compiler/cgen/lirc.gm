@@ -295,7 +295,7 @@ lir_body :: fn(fg: ^FnGen, func: ^const lir.Func) -> Unsup!() needs sema.Load {
     if fg.g.opts.safe { c.safe_scopes = safe_scopes(fg, func) }
     fg.lirc = &c;
     // The function's body is a block: its defers run when it returns.
-    fg.scopes.push(fg.block_scope());
+    fg.scopes.push(fg.block_scope(null));
     r := c.lc_list(func.body);
     popped := fg.scopes.pop()?;
     try r;
@@ -1120,7 +1120,10 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             if c.nested_fns {
                 for x in c.f.loops {
                     if x.brk is l and x.cont is not l {
-                        fg.scopes.push(fg.loop_scope(x.label, c.labels[x.brk], c.labels[x.cont]));
+                        scope := fg.loop_scope(x.label, c.labels[x.brk], c.labels[x.cont]);
+                        scope.inst = i;
+                        for k in 0..body.len { if body[k].op is .Loop(_, _) { scope.loop = &body[k] } }
+                        fg.scopes.push(scope);
                         scoped = true
                     }
                 }
@@ -1130,7 +1133,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             target := crosses_defer(body, l);
             if target { fg.scopes.push(fg.with_scope(exit_label(l), c.labels[l])) }
             defers := has_defer(body);
-            if defers { fg.scopes.push(fg.block_scope()) }
+            if defers { fg.scopes.push(fg.block_scope(i)) }
             fg.line("{");
             r := c.lc_nested(body);
             fg.line("}");
@@ -1157,7 +1160,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             }
             fg.label(c.labels[l])
         }
-        .With(l, tl, install, on, body) where on is not null => try c.lc_with_on(span, l, tl, install, on?, body),
+        .With(l, tl, install, on, body) where on is not null => try c.lc_with_on(i, l, tl, install, on?, body),
         .With(l, tl, install, _, body) => {
             // As `with_expr`: the handlers are nodes of the handler context, on the C stack
             // while the body runs; a clause that leaves the `with` with a value writes it to
@@ -1220,9 +1223,11 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             // `with`'s rung is for clauses, which leave the value in `F.wN`.
             target := crosses_defer(body, l);
             if target { fg.scopes.push(fg.with_scope(exit_label(l), c.labels[l])) }
-            fg.scopes.push(fg.with_scope(tl, end));
+            rung := fg.with_scope(tl, end);
+            rung.inst = i;
+            fg.scopes.push(rung);
             defers := has_defer(body);
-            if defers { fg.scopes.push(fg.block_scope()) }
+            if defers { fg.scopes.push(fg.block_scope(i)) }
             r := c.lc_list(body);
             c.spec_call = saved_spec;
             c.with_handler = saved_wh;

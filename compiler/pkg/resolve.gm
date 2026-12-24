@@ -344,7 +344,7 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
                     }
                 }
                 target := canon or joined;
-                deps.push(load.Dep(name: dep.name, dir: target));
+                deps.push(load.Dep(name: dep.name, dir: target, native: dep.native));
                 if canon is not null and is_file(join(target, "gamma.toml")) {
                     m := try read_manifest(target);
                     try r.walk(target, &m, dep.name, owner)
@@ -363,7 +363,7 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
                 }
                 r.record_dep(owner, key);
                 r.add_scope(key, pkg_dir);
-                deps.push(load.Dep(name: dep.name, dir: pkg_dir));
+                deps.push(load.Dep(name: dep.name, dir: pkg_dir, native: dep.native));
                 m := try read_manifest(pkg_dir);
                 if n? = m.name { r.pkg_names.put(key, n) }
                 try r.walk(pkg_dir, &m, dep.name, Owner(key: key, root: co))
@@ -380,7 +380,7 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
                 }
                 r.record_dep(owner, key);
                 r.add_scope(key, pkg_dir);
-                deps.push(load.Dep(name: dep.name, dir: pkg_dir));
+                deps.push(load.Dep(name: dep.name, dir: pkg_dir, native: dep.native));
                 m := try read_manifest(pkg_dir);
                 r.pkg_names.put(key, m.name or dep.name);
                 r.url_deps.push(dep.name);

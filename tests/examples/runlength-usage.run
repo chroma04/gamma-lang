@@ -1,0 +1,3 @@
+example: runlength.gm
+args: -x
+exit: 2

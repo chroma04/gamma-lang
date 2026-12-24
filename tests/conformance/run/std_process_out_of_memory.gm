@@ -1,0 +1,36 @@
+// process.output and process.output_within when memory runs out: the memory is released, and
+// the child, the thread that feeds it and the watchdog are gone.
+//! os: unix
+process :: import "std/process"
+testing :: import "std/testing"
+
+main :: fn() needs Out + Proc + Alloc + Clock + Sys {
+    checks :: handler Test {
+        note(bytes) => Out.write(bytes),
+        fail(msg, _loc) => {
+            print("{}\n", msg);
+            break
+        }
+    };
+    with checks {
+        // Without the kill, a run whose allocation fails would leave a program that sleeps.
+        argv := [_]string("sh", "-c", "echo out; echo err >&2; exec sleep 0.05");
+        n := testing.fail_each_allocation(fn() {
+            o := process.output(argv[..]) or return;
+            o.deinit()
+        });
+        print("output: {}\n", n >= 2);
+        input := make_fill(100_000, u8('x'));
+        defer free(input);
+        limit := Duration(ns: 10_000_000_000);
+        m := testing.fail_each_allocation(fn() {
+            o := process.output_within([_]string("cat"), limit, input: input) or return;
+            o.deinit()
+        });
+        print("output_within: {}\n", m >= 3)
+    }
+    // Every child was waited for: this one's parent has no zombie.
+    o := process.output([_]string("sh", "-c", "ps -A -o ppid= -o stat= | awk -v p=$PPID '$1 == p && $2 ~ /Z/ { n++ } END { print n + 0 }'")) or return;
+    defer o.deinit();
+    print("zombies: {}", string(o.out.items))
+}

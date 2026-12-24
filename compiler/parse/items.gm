@@ -30,6 +30,14 @@ parse_item :: fn(p: ^Parser) -> Abort!ast.Item needs Alloc {
         .Punct(.LParen) where p.pattern_binds_ahead() => .Binding(try p.parse_top_destructuring()),
         _ => return !p.expected("a declaration"),
     };
+    match k {
+        .Binding(_) => {}
+        _ => for a in attrs {
+            if a.name.name is not "allow" or k is .When(_) or k is .Intrinsic(_) {
+                p.report(a.span, str.format("`#{}` cannot be applied to this declaration (§20.2)", a.name.name))
+            }
+        }
+    }
     ast.Item(id: p.next_id(), span: p.span_from(start), doc: doc, attrs: attrs, vis: vis, kind: k)
 }
 

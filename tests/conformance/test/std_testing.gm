@@ -1,0 +1,144 @@
+//! stage: test
+//! exit: 1
+// std/testing: properties, whose failing cases are made smaller; the tracking allocator; and
+// each allocation failing in turn. The tests that fail do so on purpose.
+random :: import "std/random"
+testing :: import "std/testing"
+
+/// The elements of `xs` without repeats, except that only neighbours are compared.
+distinct :: fn(xs: []const u8) -> List(u8) needs Alloc {
+    out := list(u8);
+    errdefer out.deinit();
+    for i, x in enumerate(xs) {
+        if i is 0 or xs[i - 1] is not x { out.push(x) }
+    }
+    out
+}
+
+test "a property that holds" {
+    runs := 0;
+    testing.property(50, fn() => {
+        runs += 1;
+        print("not shown\n");
+        n := random.range(-5, 6);
+        expect(n * n >= 0)
+    });
+    expect_eq(runs, 50)
+}
+
+test "the cases are the same on every run" {
+    draws :: fn(out: ^List(u64)) needs Alloc + Test + Out + Err => testing.property(5, fn() => out.push(random.below(u64.max)));
+    a := list(u64);
+    defer a.deinit();
+    b := list(u64);
+    defer b.deinit();
+    draws(&a);
+    draws(&b);
+    expect_eq(a.items, b.items);
+    expect(a[0] is not a[1])
+}
+
+test "up_to reaches every length" {
+    seen := [4]bool(..false);
+    testing.property(100, fn() => {
+        n: usize = 0;
+        for i in testing.up_to(3) {
+            expect_eq(i, n);
+            n += 1
+        }
+        seen[n] = true
+    });
+    expect_eq(seen, [4]bool(..true))
+}
+
+test "fails: the smallest number" {
+    testing.property(200, fn() => {
+        rows := random.below(u32(1000));
+        print("rows = {}\n", rows);
+        Test.note("a note\n");
+        expect(rows / 25 * 25 >= rows)
+    })
+}
+
+test "fails: the shortest list, with a repeated value" {
+    testing.property(200, fn() => {
+        xs := list(u8);
+        defer xs.deinit();
+        for _ in testing.up_to(20) { xs.push(random.below(u8(200))) }
+        print("xs = {:d}\n", xs.items);
+        out := distinct(xs.items);
+        defer out.deinit();
+        for i in 0..out.len {
+            for j in 0..i { expect(out[i] is not out[j], "a value is repeated") }
+        }
+    })
+}
+
+test "fails: the case depends on more than Rand" {
+    n := 0;
+    testing.property(10, fn() => {
+        n += 1;
+        expect(n is not 4)
+    })
+}
+
+test "fails: verbose shows every case" {
+    testing.property(3, fn() => {
+        n := random.below(u8(10));
+        print("n = {}\n", n);
+        expect(n < 200)
+    }, verbose: true);
+    expect(false)
+}
+
+test "a warm list does not allocate" {
+    t := testing.tracker();
+    with t.allocator() {
+        xs := list(u32);
+        defer xs.deinit();
+        for i in 0..100 { xs.push(i) }
+        expect(t.live >= 400);
+        before := t.allocations;
+        xs.clear();
+        for i in 0..100 { xs.push(i) }
+        expect_eq(t.allocations, before)
+    }
+    expect_eq(t.live, 0)
+}
+
+test "an allocation that fails" {
+    t := testing.tracker();
+    t.fail_at = 1;
+    with &t {
+        expect(not out_of_memory(fn() { free(make(u8, 1)) }));
+        expect(out_of_memory(fn() { free(make(u8, 1)) }));
+        expect(not out_of_memory(fn() { free(make(u8, 1)) }))
+    }
+    expect_eq((t.allocations, t.live), (3, 0))
+}
+
+test "every allocation fails once" {
+    failed := 0;
+    n := testing.fail_each_allocation(fn() {
+        errdefer failed += 1;
+        a := make(u8, 8);
+        defer free(a);
+        b := distinct("abc");
+        b.deinit()
+    });
+    expect_eq((n, failed), (2, 2));
+    expect_eq(testing.fail_each_allocation(fn() => {}), 0)
+}
+
+test "fails: a leak when memory runs out" {
+    _ = testing.fail_each_allocation(fn() {
+        a := make(u8, 8);
+        b := make(u8, 8);
+        free(a);
+        free(b)
+    })
+}
+
+test "fails: a leak on success" {
+    _ = testing.fail_each_allocation(fn() { _ = make(u8, 16) })
+}

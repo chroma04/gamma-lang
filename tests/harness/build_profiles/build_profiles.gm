@@ -456,7 +456,7 @@ path_dependencies_can_wrap_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.c or not kit.runs("cc") { return !t.skip("no C compiler") }
     w := try world(t, "dep_path");
     try c_dependency(&w, "wrap");
-    try wrap_app(&w, "{ path = \"../wrap\" }");
+    try wrap_app(&w, "{ path = \"../wrap\", foreign = true }");
     try w.prints("app", [_]string("run", "."), "42 1000\n");
     try w.prints("app", [_]string("run", "--backend=c", "."), "42 1000\n");
     _ = try w.ok("app", [_]string("build", ".", "-o", "app.out"));
@@ -485,7 +485,7 @@ git_dependencies_can_wrap_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try w.git([_]string("add", "-A"));
     try w.git([_]string("commit", "-q", "-m", "wrap"));
     try w.git([_]string("tag", "v1.0.0"));
-    try wrap_app(&w, str.format("{{ git = \"{}\", version = \"1\" }}", file_url(w.at("wrap"))));
+    try wrap_app(&w, str.format("{{ git = \"{}\", version = \"1\", foreign = true }}", file_url(w.at("wrap"))));
     out := try w.ok("app", [_]string("run", "."));
     try t.expect_text(str.format("the output (stderr: {})", out.err), "42 1000\n", out.out);
     try w.prints("app", [_]string("run", "--backend=c", "."), "42 1000\n");

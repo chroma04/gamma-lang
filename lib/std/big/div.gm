@@ -95,6 +95,7 @@ divisor :: fn(z: ^const Int, b: Int, other: ?^const Int) -> struct { limbs: []co
     shared := b.limbs.ptr is z.limbs.ptr or (if r? = other => b.limbs.ptr is r.limbs.ptr else false);
     if not shared { return (limbs: b.limbs.items, copy: empty(z.limbs.allocator())) }
     c := empty(z.limbs.allocator());
+    errdefer c.deinit();
     c.extend(b.limbs.items);
     (limbs: c.items, copy: c)
 }
@@ -107,6 +108,7 @@ pub div_rem :: fn(z: ^Int, b: Int, r: ^Int) needs Alloc {
     d := divisor(z, b, r);
     defer d.copy.deinit();
     q := empty(z.limbs.allocator());
+    errdefer q.deinit();
     divrem_mag(&z.limbs, d.limbs, &q);
     negative := z.negative;
     replace(r, z.limbs, negative);
@@ -189,6 +191,7 @@ pub div :: fn(z: ^Int, b: Int) needs Alloc {
     d := divisor(z, b, null);
     defer d.copy.deinit();
     q := empty(z.limbs.allocator());
+    errdefer q.deinit();
     divrem_mag(&z.limbs, d.limbs, &q);
     replace(z, q, neg_res)
 }

@@ -74,6 +74,8 @@ Package :: struct {
 pub Dep :: struct {
     pub name: string,
     pub dir: string,
+    /// Whether its entry says `foreign = true` (see `native.gm`).
+    pub native: bool = false,
 }
 
 /// Where every package of a dependency graph finds its dependencies (the package
@@ -148,6 +150,10 @@ pub Loader :: struct {
     /// the sources again after checking (`gamma lint`); `null` keeps none.
     pub parsed: ?^List(Parsed) = null,
     packages: List(Package),
+    /// The package of the root module, once loaded.
+    root_package: ?usize = null,
+    /// Where the program leaves the language (see `native.gm`).
+    native_uses: List(NativeUse),
     by_dir: List(DirModule),
     edges: List(Edge),
 }
@@ -176,6 +182,7 @@ pub loader :: fn(sm: ^source.SourceMap, diags: ^diag.Diagnostics, ids: ^ast.Node
         prelude: null,
         core_modules: list(usize),
         packages: list(Package),
+        native_uses: list(NativeUse),
         by_dir: list(DirModule),
         edges: list(Edge),
     );
@@ -357,6 +364,7 @@ pub load_root :: fn(l: ^Loader, root: string) -> ?usize needs Alloc + Fs {
     if is_dir(root) or (not is_file(root) and module_files_with(root, l.overlays.items) is not null) {
         m := l.load_dir_module(root, source.DUMMY, null, null) or return null;
         if l.diags.has_errors() and not l.keep_going { return null }
+        l.root_package = l.modules[m].package;
         return m
     }
     file := l.load_file(root) or return null;
@@ -371,6 +379,7 @@ pub load_root :: fn(l: ^Loader, root: string) -> ?usize needs Alloc + Fs {
     m := l.add_module(file_stem(root) or "main", files.items);
     l.modules[m].dir = dir;
     l.modules[m].package = package;
+    l.root_package = package;
     l.collect_whens(m);
     m
 }
@@ -682,16 +691,7 @@ dep_dir :: fn(l: ^const Loader, p: usize, name: string) -> ?string {
 /// it, or else `dir` itself (a package without a manifest).
 package_of :: fn(l: ^Loader, dir: string, parent_package: ?usize) -> usize needs Alloc + Fs {
     root := dir;
-    found: ?string = null;
-    cur: ?string = dir;
-    while d? = cur {
-        if is_file(join(d, "gamma.toml")) {
-            found = d;
-            break
-        }
-        cur = parent(d)
-    }
-    if r? = found {
+    if r? = package_root(dir) {
         root = r
     } else if p? = parent_package {
         if starts_with(dir, l.packages[p].root) { return p }
@@ -722,7 +722,7 @@ read_manifest :: fn(l: ^Loader, root: string) -> List(Dep) needs Alloc + Fs {
     };
     for dep in manifest.deps {
         match dep.source {
-            .Path(p) => { deps.push(Dep(name: dep.name, dir: join(root, p))) }
+            .Path(p) => { deps.push(Dep(name: dep.name, dir: join(root, p), native: dep.native)) }
             .Git(_) => { l.diags.report(source.DUMMY, str.format("{}:{}: dependency `{}` is a git dependency; run `gamma fetch`", path, dep.line, dep.name)) }
             .Url(_) => { l.diags.report(source.DUMMY, str.format("{}:{}: dependency `{}` is a url dependency; run `gamma fetch`", path, dep.line, dep.name)) }
         }

@@ -181,8 +181,9 @@ pub put :: fn(K, V: type, m: ^OrderedMap(K, V), k: K, v: V) needs Alloc {
     root := m.root or trap("unreachable: no root");
     if root.count is MAX_KEYS {
         s := new_node(K, V, m.alloc, false);
-        s.kids[0] = root;
         // If the split fails, `s` is not part of the tree yet.
+        errdefer free_node(m.alloc, s);
+        s.kids[0] = root;
         split_child(m.alloc, s, 0);
         m.root = s
     }

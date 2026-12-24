@@ -39,8 +39,9 @@ check_tests :: fn(s: ^Sema, root: usize) needs Load {
                 continue
             }
             names.push((bench: t.bench, name: text, span: t.name_span));
-            entry := check_test(s, module, text, t.name_span, &t.body, t.bench) or continue;
-            case := sema.TestCase(name: text, module: place.label, entry: entry);
+            body := check_test(s, module, text, t.name_span, &t.body, t.bench);
+            entry := (if t.bench => bench_entry(s, body, t.name_span) else test_entry(s, body, t.name_span)) or continue;
+            case := sema.TestCase(name: text, module: place.label, entry: entry, body: body);
             if t.bench => s.benches.push(case) else s.tests.push(case)
         }
     }
@@ -57,9 +58,8 @@ ambient_effects :: fn(s: ^Sema, test: bool) -> EffectSet needs Load {
     types.effect_set(out.items)
 }
 
-/// Checks the body of a test or benchmark and returns the function that runs it: for a
-/// benchmark, the one to give `entry_point`.
-check_test :: fn(s: ^Sema, module: usize, name: string, span: source.Span, body: ^const ast.Block, bench: bool) -> ?u32 needs Load {
+/// Checks the body of a test or benchmark and returns the function that holds it.
+check_test :: fn(s: ^Sema, module: usize, name: string, span: source.Span, body: ^const ast.Block, bench: bool) -> u32 needs Load {
     effects := ambient_effects(s, true);
     label := str.format("{} \"{}\"", if bench => "bench" else "test", name);
     f := s.new_nested_fn(.Named, label, span, module, empty_slice(sema.ParamInfo), s.tys.unit(), effects);
@@ -73,7 +73,7 @@ check_test :: fn(s: ^Sema, module: usize, name: string, span: source.Span, body:
     def := &s.defs[f];
     def.locals = cx.locals.items;
     def.body = b;
-    if bench => bench_entry(s, f, span) else test_entry(s, f, span)
+    f
 }
 
 /// `run_test(&test)` from the core prelude: installs the test handlers and reports a

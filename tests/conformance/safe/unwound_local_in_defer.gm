@@ -1,0 +1,12 @@
+//! mode: safe
+//! exit: 134
+// The deferred statements an exit runs see the locals of the blocks it has left as dead (§8.8, §18.7).
+E1 :: effect { e: esc() -> i64 }
+same :: fn(p: ^i64) -> ^i64 => p
+main :: fn() needs Out {
+    keep: ?^i64 = null;
+    h :: handler E1 { e() => break 1 };
+    n: i64 = 0;
+    r: i64 = with h { defer { n = n + keep?^ }; { x: i64 = 7; keep = same(&x); x = E1.e(); print("{}\n", x) }; 2 };
+    print("{} {}\n", r, n)
+}

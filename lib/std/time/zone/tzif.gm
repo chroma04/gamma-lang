@@ -116,13 +116,11 @@ pub parse :: fn(data: []const u8) -> ZoneError!Zone needs Alloc {
     }
     z := empty_zone();
     z.alloc = Alloc.current();
+    errdefer deinit(&z);
     try give_rule(&z, rule, h.charcnt);
     z.times = alloc_slice(i64, h.timecnt);
     z.idx = alloc_slice(u8, h.timecnt);
     z.types = alloc_slice(LType, h.typecnt);
-    fill(&z, data, h, body, wide) or e => {
-        deinit(&z);
-        return !e
-    };
+    try fill(&z, data, h, body, wide);
     z
 }

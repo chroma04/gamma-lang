@@ -122,7 +122,8 @@ Results     E!T: return !.Err | try x (propagates & lifts into wider enum) | x o
   `range`, `each`, `enumerate`, `reversed`, `zip`, `bytes`, `runes`.
 - Concurrency: `std/thread` (OS threads, `thread.spawn`, `Mutex`, `thread.defaults`); `std/fiber`
   (cooperative tasks: `with &s on stack { ...; fiber.Sched.join() }`, `gamma doc std/fiber`).
-- C FFI (§19): `foreign "c" { f :: fn(...) }` (adds `Sys` unless `needs not`), `std/c`, `cstring`,
+- C FFI (§19): `foreign "c" { f :: fn(...) }` (adds `Sys` unless `needs not`; a dependency
+  that uses either needs `foreign = true` in `gamma.toml`), `std/c`, `cstring`,
   `rawptr` (`p.cast(^T)`), `xs.ptr`, `#export("sym")`. Runs on C backend only.
 
 ## Core & Standard Library Map
@@ -136,7 +137,7 @@ Results     E!T: return !.Err | try x (propagates & lifts into wider enum) | x o
   `io` (`reader().next_line()`, `read_to_list`), `fs`, `path`, `arena`,
   `collections/hash_map` (`hash_map`, `entry`, `get`, `put`), `thread`, `fiber`, `fiber/channel`,
   `process`, `cli`, `json`, `csv`, `regex`, `big`, `math`, `stats`, `time`, `url`, `http`, `log`,
-  `term`, `c`.
+  `term`, `testing` (`property`, `fail_each_allocation`), `c`.
 
 ## Verified Idioms
 

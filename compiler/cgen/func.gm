@@ -712,7 +712,7 @@ ladder_target :: fn(fg: ^FnGen) -> (string, ?usize) needs Alloc {
 }
 
 /// A new block scope.
-block_scope :: fn(fg: ^FnGen) -> Scope needs Alloc => Scope(kind: .Block, id: fg.fresh(), defers: list(Defer))
+block_scope :: fn(fg: ^FnGen, inst: ?^const lir.Inst) -> Scope needs Alloc => Scope(kind: .Block, id: fg.fresh(), defers: list(Defer), inst: inst)
 
 /// A new loop scope.
 loop_scope :: fn(fg: ^FnGen, label: u32, brk: string, cont_: string) -> Scope needs Alloc => Scope(kind: .Loop(LoopLabels(label: label, brk: brk, cont: cont_)), id: fg.fresh(), defers: list(Defer))
@@ -735,6 +735,8 @@ end_scope :: fn(fg: ^FnGen, s: Scope, fallthrough: bool) needs sema.Load {
             k := s.used;
             while k >= 1 {
                 fg.label(str.format("gm_ld{}_{}", s.id, k));
+                // What the exit left, inside this block, is dead for its deferred statements.
+                if c? = fg.lirc { c.lc_safe_unwound(s.inst, false) }
                 d := s.defers[k - 1];
                 guard: ?string = null;
                 if d.is_err { guard = "gm_errdefer_runs(&F.h)" }
@@ -745,18 +747,30 @@ end_scope :: fn(fg: ^FnGen, s: Scope, fallthrough: bool) needs sema.Load {
         .Loop(l) => {
             fg.label(str.format("gm_ll{}", s.id));
             fg.linef("if (gm_unw.frame == &F.h && gm_unw.label == {}) {{", l.label);
-            fg.linef("    if (gm_unw.kind == GM_BREAK) {{ gm_unw.kind = GM_NONE; goto {}; }}", l.brk);
-            fg.linef("    if (gm_unw.kind == GM_CONTINUE) {{ gm_unw.kind = GM_NONE; goto {}; }}", l.cont);
+            fg.line("if (gm_unw.kind == GM_BREAK) {");
+            fg.safe_landed(s.inst);
+            fg.linef("gm_unw.kind = GM_NONE; goto {}; }}", l.brk);
+            fg.line("if (gm_unw.kind == GM_CONTINUE) {");
+            fg.safe_landed(s.loop);
+            fg.linef("gm_unw.kind = GM_NONE; goto {}; }}", l.cont);
             fg.line("}")
         }
         .With(w) => {
             fg.label(str.format("gm_ll{}", s.id));
-            fg.linef("if (gm_unw.kind == GM_BREAK && gm_unw.frame == &F.h && gm_unw.label == {}) {{ gm_unw.kind = GM_NONE; goto {}; }}", w.label, w.end)
+            fg.linef("if (gm_unw.kind == GM_BREAK && gm_unw.frame == &F.h && gm_unw.label == {}) {{", w.label);
+            fg.safe_landed(s.inst);
+            fg.linef("gm_unw.kind = GM_NONE; goto {}; }}", w.end)
         }
         .Deferred => @unreachable(),
     }
     fg.ladder();
     if fallthrough { fg.label(skip) }
+}
+
+/// Ends the locals inside `inst`, which a non-local exit left without ending them.
+safe_landed :: fn(fg: ^FnGen, inst: ?^const lir.Inst) needs Alloc {
+    c := fg.lirc or return;
+    if i? = inst { c.lc_safe_unwound(i, true) }
 }
 
 /// The code of a deferred statement, run by a ladder or at the end of its block, only if

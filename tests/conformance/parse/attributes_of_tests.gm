@@ -1,0 +1,17 @@
+//! stage: parse
+// `#allow` may precede any top-level declaration; the other attributes belong to a binding
+// (§3.4, §20.2).
+#allow("naming")
+test "a" {}
+
+#allow("naming")
+handler Out for ^u8 { write(self, bytes) => {} }
+
+#inline                   //~ ERROR `#inline` cannot be applied to this declaration
+test "b" {}
+
+#inline                   //~ ERROR `#inline` cannot be applied to this declaration
+bench "c" {}
+
+#allow("naming")          //~ ERROR `#allow` cannot be applied to this declaration
+@static_assert(true)

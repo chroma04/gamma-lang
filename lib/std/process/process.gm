@@ -93,20 +93,18 @@ pub output :: fn(argv: []const string, opts: SpawnOptions = SpawnOptions()) -> I
     o.stderr = .Pipe;
     c := try Proc.spawn(argv, o);
     out := list(u8);
+    errdefer out.deinit();
     err := list(u8);
-    drain(c, &out, &err) or e => {
-        _ = c.kill();
-        _ = c.wait();
-        out.deinit();
-        err.deinit();
-        return !e
-    };
-    status := c.wait() or e => {
-        out.deinit();
-        err.deinit();
-        return !e
-    };
-    Output(status: status, out: out, err: err)
+    errdefer err.deinit();
+    {
+        // Whether reading fails or memory runs out.
+        errdefer {
+            _ = c.kill();
+            _ = c.wait()
+        };
+        try drain(c, &out, &err)
+    }
+    Output(status: try c.wait(), out: out, err: err)
 }
 
 /// Runs the program to completion, with `opts` as given, and returns how it ended.
@@ -136,28 +134,24 @@ pub output_within :: fn(argv: []const string, limit: Duration, opts: SpawnOption
         if f! = thread.spawn(feed_input, &feed) { feeder = f } else { _ = c.kill() }
     }
     out := list(u8);
+    errdefer out.deinit();
     err := list(u8);
-    failed: ?IoError = null;
-    drain(c, &out, &err) or e => {
-        failed = e;
-        _ = c.kill()
-    };
+    errdefer err.deinit();
+    {
+        // Whether reading fails or memory runs out.
+        errdefer {
+            _ = c.kill();
+            if f? = feeder { thread.join(f) }
+            _ = w.disarm();
+            _ = c.wait()
+        };
+        try drain(c, &out, &err)
+    }
     // The other threads are done with the child before `wait` releases its handle, which a
     // later child may get.
     if f? = feeder { thread.join(f) }
     fired := w.disarm();
-    status := c.wait();
-    if f? = failed {
-        out.deinit();
-        err.deinit();
-        return !f
-    }
-    s := status or e => {
-        out.deinit();
-        err.deinit();
-        return !e
-    };
-    Output(status: s, out: out, err: err, timed_out: fired)
+    Output(status: try c.wait(), out: out, err: err, timed_out: fired)
 }
 
 /// The time limit on a running child: a thread that kills the child (with everything in its
@@ -173,7 +167,13 @@ pub Watchdog :: struct {
 /// killed and waited for, and the error is returned.
 pub watch :: fn(child: Child, limit: Duration) -> IoError!Watchdog needs Alloc + Proc + Sys {
     a := Alloc.current();
-    state := new(Watch(child: child, limit: limit, m: thread.mutex(), cv: thread.condvar()));
+    state := {
+        errdefer {
+            _ = child.kill();
+            _ = child.wait()
+        };
+        new(Watch(child: child, limit: limit, m: thread.mutex(), cv: thread.condvar()))
+    };
     th := thread.spawn(watch_main, state) or e => {
         _ = child.kill();
         _ = child.wait();

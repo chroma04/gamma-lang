@@ -35,6 +35,90 @@ manifest_errors_name_the_line :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
 }
 
+/// What a dependency may do only with `foreign = true`: a library that does it, whose
+/// `value` is 7, and what the error says.
+Native :: struct {
+    source: string,
+    msg: string,
+}
+
+a_dependency_needs_permission_to_leave_the_language :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    w := try world(t, "native");
+    try w.put("lib/gamma.toml", lib_manifest("lib"));
+    cases :: [_]Native(
+        Native(source: "libc :: foreign \"c\" { abs :: fn(n: i32) -> i32 needs not }\npub value :: fn() -> i32 => libc.abs(-7)\n", msg: "lib.gm:1:9: error: the dependency `lib` declares C functions"),
+        Native(source: "pub value :: fn() -> i32 => 7\npub yield_now :: fn() needs Sys {}\n", msg: "uses the effect `Sys`"),
+        Native(source: "pub value :: fn() -> i32 => 7\nAll :: Sys + Out\nyield_now :: fn() needs All {}\n", msg: "uses the effect `Sys`"),
+        Native(source: "pub value :: fn() -> i32 {\n    p: ^fn() needs Sys = fn() => {};\n    if p is p => 7 else 8\n}\n", msg: "uses the effect `Sys`"),
+        Native(source: "pub value :: fn() -> i32 {\n    with SystemIo: system_io() { _ = Clock.now() }\n    7\n}\n", msg: "uses the system's own handlers"),
+        Native(source: "pub value :: fn() -> i32 {\n    make_io := system_io;\n    with SystemIo: make_io() { _ = Clock.now() }\n    7\n}\n", msg: "uses the system's own handlers"),
+        Native(source: "pub value :: fn() -> i32 {\n    with Out + Err: system_output() { print(\"\") }\n    7\n}\n", msg: "uses the system's own handlers"),
+    );
+    for c in cases {
+        try w.put("lib/lib.gm", c.source);
+        try w.sum_app("lib = { path = \"../lib\" }\n", [_]string("lib"));
+        out := try w.bad("app", [_]string("check", "--diag-format=short", "."));
+        what := str.format("the error for {}", kit.quote(c.source));
+        try t.expect_contains(what, out.err, c.msg);
+        try t.expect_contains(what, out.err, "add `foreign = true` to the dependency `lib` in ");
+        try t.check(count(str.split(out.err, "does not allow")) is 2, "reported more than once: {}", out.err);
+        try w.sum_app("lib = { path = \"../lib\", foreign = true }\n", [_]string("lib"));
+        _ = try w.ok("app", [_]string("check", "."))
+    }
+    // The package itself is free to: it is the root of its own programs.
+    _ = try w.ok("lib", [_]string("check", "."));
+    // A module of the dependency that the program does not load asks for nothing.
+    try w.put("lib/lib.gm", lib_source(7));
+    try w.put("lib/native/native.gm", "pub f :: fn() needs Sys {}\n");
+    try w.sum_app("lib = { path = \"../lib\" }\n", [_]string("lib"));
+    _ = try w.ok("app", [_]string("check", "."));
+    // The value must be a truth value, and `gamma add` writes it.
+    try w.put("app/gamma.toml", "[dependencies]\nlib = { path = \"../lib\", foreign = \"yes\" }\n");
+    try w.fails_with("app", [_]string("check", "."), "gamma.toml:2: `foreign` of dependency `lib` must be true or false");
+    try w.put("app/gamma.toml", "[package]\nname = \"app\"\n");
+    _ = try w.ok("app", [_]string("add", "lib", "--path", "../lib", "--foreign"));
+    try t.expect_contains("the manifest", w.get("app/gamma.toml"), "lib = { path = \"../lib\", foreign = true }\n")
+}
+
+permission_is_passed_on_by_allowed_packages_only :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    w := try world(t, "native_chain");
+    try w.put("low/gamma.toml", lib_manifest("low"));
+    try w.put("low/lib.gm", "pub f :: fn() needs Sys {}\n");
+    try w.put("mid/lib.gm", "low :: import \"low\"\npub value :: fn() -> i32 => 3\n");
+    mid :: "[package]\nname = \"mid\"\n[dependencies]\nlow = { path = \"../low\"";
+    plain :: "mid = { path = \"../mid\" }\n";
+    allowed :: "mid = { path = \"../mid\", foreign = true }\n";
+    // Neither allows it, though `mid` as the root would be told to.
+    try w.put("mid/gamma.toml", str.format("{} }}\n", mid));
+    try w.sum_app(plain, [_]string("mid"));
+    try w.fails_with("app", [_]string("check", "."), "list it in the [dependencies]");
+    try w.sum_app(allowed, [_]string("mid"));
+    try w.fails_with("app", [_]string("check", "."), "list it in the [dependencies]");
+    // The root may name it directly.
+    try w.sum_app(str.format("{}low = {{ path = \"../low\", foreign = true }}\n", plain), [_]string("mid"));
+    _ = try w.ok("app", [_]string("check", "."));
+    // `mid` allows it, which counts once `mid` is allowed.
+    try w.put("mid/gamma.toml", str.format("{}, foreign = true }}\n", mid));
+    try w.sum_app(plain, [_]string("mid"));
+    try w.fails_with("app", [_]string("check", "."), "add `foreign = true` to the dependency `mid` in ");
+    try w.sum_app(allowed, [_]string("mid"));
+    _ = try w.ok("app", [_]string("check", "."))
+}
+
+a_dependency_needs_permission_to_add_c_code :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    if not t.cfg.c or not kit.runs("cc") { return !t.skip("no C compiler") }
+    w := try world(t, "native_build");
+    try w.put("lib/lib.gm", lib_source(5));
+    try w.put("lib/shim.c", "int shim(void) { return 1; }\n");
+    for key in [_]string("c-sources = [\"shim.c\"]", "libs = [\"m\"]") {
+        try w.put("lib/gamma.toml", str.format("{}[build]\n{}\n", lib_manifest("lib"), key));
+        try w.sum_app("lib = { path = \"../lib\" }\n", [_]string("lib"));
+        try w.fails_with("app", [_]string("run", "--backend=c", "."), "the dependency `lib` adds C code to the program");
+        try w.sum_app("lib = { path = \"../lib\", foreign = true }\n", [_]string("lib"));
+        try w.prints("app", [_]string("run", "--backend=c", "."), "5\n")
+    }
+}
+
 path_dependencies_work_as_before :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     w := try world(t, "paths");
     try w.put("json/gamma.toml", "[package]\nname = \"json\"\n");

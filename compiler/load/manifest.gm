@@ -124,6 +124,8 @@ pub Dependency :: struct {
     /// The line of the entry in the manifest.
     pub line: usize,
     pub source: Source,
+    /// `foreign = true`: the package may run C code and use `Sys` (see `native.gm`).
+    pub native: bool = false,
 }
 
 /// One entry of the `[lint]` table: a rule (or `all`) and its level (`allow`, `warn`, `deny`).
@@ -295,7 +297,7 @@ pub parse_manifest :: fn(text: string) -> ManifestError!Manifest needs Alloc {
             line := line_of(text, e);
             if problem? = name_problem(e.key, "dependency") { return !mfail(line, problem) }
             source := try parse_dependency(text, e.key, e.value, line);
-            m.deps.push(Dependency(name: e.key, line: line, source: source))
+            m.deps.push(Dependency(name: e.key, line: line, source: source, native: try dep_foreign(text, e.key, e.value)))
         }
     }
     if b? = find(doc, "build") {
@@ -345,7 +347,7 @@ pub LintRule :: struct {
 rule_def :: fn(name, summary: string) -> LintRule => LintRule(name: name, summary: summary)
 
 /// Every rule, grouped by kind.
-pub LINT_RULES :: [32]LintRule(
+pub LINT_RULES :: [33]LintRule(
     rule_def("unused-variable", "a local variable or pattern binding whose value is never read"),
     rule_def("unused-parameter", "a parameter of a function that its body never uses"),
     rule_def("unused-import", "an import that nothing in its module refers to"),
@@ -363,6 +365,7 @@ pub LINT_RULES :: [32]LintRule(
     LintRule(name: "missing-tied", allow_by_default: true, summary: "a `pub` function whose result may point into a parameter's memory, without `#tied`"),
     rule_def("constant-condition", "an `if` or `while` whose condition is the literal `true` or `false`"),
     rule_def("useless-defer", "a `defer` or `errdefer` that is the last statement of its block"),
+    rule_def("test-without-check", "a test that checks nothing: it has no `expect` and calls nothing that could fail it"),
     rule_def("needless-bool", "`if c { true } else { false }` and the like, which are `c` or `not c`"),
     rule_def("double-negation", "`not not x`, which is `x`"),
     rule_def("collapsible-else-if", "`else { if … }`, which is `else if …`"),
@@ -477,13 +480,20 @@ parse_build :: fn(text: string, t: []const toml.Entry, what: string) -> Manifest
 build_list :: fn(text: string, e: toml.Entry, what: string) -> ManifestError![]const string needs Alloc =>
     string_array(e.value) or !mfail(line_of(text, e), str.format("`{}` in {} must be an array of strings", e.key, what))
 
-DEP_KEYS :: [9]string("path", "git", "url", "sha256", "version", "tag", "branch", "rev", "subdir")
+DEP_KEYS :: [10]string("path", "git", "url", "sha256", "version", "tag", "branch", "rev", "subdir", "foreign")
 
 /// The string value of `key` in `t`, `null` if absent; a value of another type is an error.
 dep_string :: fn(text: string, t: []const toml.Entry, key, name: string) -> ManifestError!?string needs Alloc {
     e := find(t, key) or return null;
     s := toml.as_string(e.value) or return !mfail(line_of(text, e), str.format("`{}` of dependency `{}` must be a string", key, name));
     s
+}
+
+/// Whether the entry `item` of dependency `name`, which is a table, says `foreign = true`.
+dep_foreign :: fn(text: string, name: string, item: toml.Value) -> ManifestError!bool needs Alloc {
+    t := toml.as_table(item) or return false;
+    e := find(t, "foreign") or return false;
+    toml.as_bool(e.value) or !mfail(line_of(text, e), str.format("`foreign` of dependency `{}` must be true or false", name))
 }
 
 parse_dependency :: fn(text: string, name: string, item: toml.Value, line: usize) -> ManifestError!Source needs Alloc {

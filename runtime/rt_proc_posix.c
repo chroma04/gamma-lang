@@ -478,7 +478,8 @@ static int64_t gm_proc_write(gm_proc *p, const void *data, size_t n) {
     }
 #else
     /* Block SIGPIPE for this thread while writing; a signal that the write raised is
-     * taken off again, so a closed pipe is only an error. */
+     * taken off again, so a closed pipe is only an error. If the reader goes away once part
+     * of the data is in the pipe, the write raises the signal and returns that part. */
     sigset_t block, old, pending;
     sigemptyset(&block);
     sigaddset(&block, SIGPIPE);
@@ -488,7 +489,7 @@ static int64_t gm_proc_write(gm_proc *p, const void *data, size_t n) {
     ssize_t r;
     do r = write(p->in_fd, data, n); while (r < 0 && errno == EINTR);
     int e = errno;
-    if (r < 0 && e == EPIPE && !was_pending) {
+    if (!was_pending && (r < 0 ? e == EPIPE : (size_t)r < n)) {
         struct timespec zero = {0, 0};
         while (sigtimedwait(&block, NULL, &zero) < 0 && errno == EINTR) {}
     }

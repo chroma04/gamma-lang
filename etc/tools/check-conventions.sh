@@ -49,8 +49,8 @@ done
 
 for ex in examples/*/; do
     ex=${ex%/}
-    grep -q 'etc = { path = "../.." }' "$ex/gamma.toml" 2>/dev/null ||
-        problem "$ex: gamma.toml does not depend on etc = { path = \"../..\" }"
+    grep -q 'etc = { path = "../..", foreign = true }' "$ex/gamma.toml" 2>/dev/null ||
+        problem "$ex: gamma.toml does not depend on etc = { path = \"../..\", foreign = true }"
     ls "$ex"/*_test.gm > /dev/null 2>&1 || grep -qs '^test "' "$ex"/*.gm || problem "$ex: has no tests"
 done
 

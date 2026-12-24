@@ -86,6 +86,7 @@ pub from_u64 :: fn(x: u64) -> Int needs Alloc => from_u128(u128(x))
 /// `x` as an `Int`.
 pub from_i128 :: fn(x: i128) -> Int needs Alloc {
     z := new();
+    errdefer z.deinit();
     set_magnitude(&z, x.unsigned_abs());
     z.negative = x < 0;
     z
@@ -94,6 +95,7 @@ pub from_i128 :: fn(x: i128) -> Int needs Alloc {
 /// `x` as an `Int`.
 pub from_u128 :: fn(x: u128) -> Int needs Alloc {
     z := new();
+    errdefer z.deinit();
     set_magnitude(&z, x);
     z
 }
@@ -111,6 +113,7 @@ set_magnitude :: fn(z: ^Int, m: u128) needs Alloc {
 /// A copy of `a`, with memory from the same allocator.
 pub clone :: fn(a: Int) -> Int needs Alloc {
     l := empty(a.limbs.allocator());
+    errdefer l.deinit();
     l.extend(a.limbs.items);
     Int(negative: a.negative, limbs: l)
 }

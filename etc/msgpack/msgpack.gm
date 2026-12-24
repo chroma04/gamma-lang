@@ -332,14 +332,11 @@ sint_n :: fn(r: ^Reader, n: usize) -> Error!i64 {
 /// Parses one MessagePack value that fills `bytes`. `max_depth` limits nesting.
 pub parse :: fn(bytes: []const u8, max_depth: usize = 512) -> Error!Document needs Alloc {
     a := arena.new();
+    errdefer a.deinit();
     r := Reader(b: bytes, pos: 0, max_depth: max_depth);
     res: Error!Value = .Nil;
     with a.allocator() { res = read_all(&r) }
-    root := res or e => {
-        a.deinit();
-        return !e
-    };
-    Document(root: root, store: a)
+    Document(root: try res, store: a)
 }
 
 read_all :: fn(r: ^Reader) -> Error!Value needs Alloc {

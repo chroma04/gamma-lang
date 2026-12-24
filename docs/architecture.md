@@ -103,7 +103,7 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/parse/` | the parser: `parser.gm` (state, separators, recovery and helpers), `expr.gm` (expressions, `or`/`and`, jumps, type functions), `stmt.gm` (sequences, elements, blocks, `when`, loops, `if`, `while`, `match`), `items.gm` (declarations), `types.gm`, `pattern.gm`, `lits.gm` (`struct`, `enum`, `union`, `effect`, `handler` and `foreign` literals) |
 | `compiler/bigint/`, `compiler/ratio/` | arbitrary-precision integers and exact rationals, for the values of literals and of integer and float constants; `bigint` gives `std/big`'s arithmetic a value interface (each result a new value in the current allocator's memory) |
 | `compiler/types/` | semantic types (hash-consed `Ty`), their display in messages, vector types |
-| `compiler/load/` | loading the root module and every module its imports name; packages from `gamma.toml` (`manifest.gm`, `toml.gm`, `semver.gm`); top-level `when` (`when.gm`); the core library (`core.gm`); the compilation target (`target.gm`); library and runtime roots (`roots.gm`); the path of the running executable (`exe.gm`); file paths (`paths.gm`) |
+| `compiler/load/` | loading the root module and every module its imports name; packages from `gamma.toml` (`manifest.gm`, `toml.gm`, `semver.gm`); top-level `when` (`when.gm`); the core library (`core.gm`); the compilation target (`target.gm`); library and runtime roots (`roots.gm`); the path of the running executable (`exe.gm`); file paths (`paths.gm`); which packages may run C code (`native.gm`) |
 | `compiler/sema/` | semantic analysis of declarations: names and scopes, structs and unions, type expressions, function signatures and effect sets, constraints, untyped constants, constants, layouts and frame costs, `foreign` blocks, `#soa` types, the backend program view (`program.gm`); the `gamma decls` dump |
 | `compiler/check/` | checking function bodies and lowering them to TIR: expressions, calls, methods, patterns, `match`, exhaustiveness, literal inference, effects, handlers, iterators, generics, escape and dangling-pointer checks, continuations, `@stack_size`, format templates, vectors; the `gamma tir` dump |
 | `compiler/tir/` | the typed intermediate representation, compile-time values, deep copies for generic instances |
@@ -234,6 +234,10 @@ module its imports name, and collects each module's top-level names, including t
 taken branches of top-level `when`s (`when.gm` evaluates the conditions, which decide what a
 module declares and therefore what it imports). Package roots come from `gamma.toml`
 (`manifest.gm`, which reads it with `std/toml`; `toml.gm` turns byte offsets into lines); version requirements are in `semver.gm`.
+Where a module leaves the language (a `foreign` block, `Sys` in an effect set, a system
+handler provider), semantic analysis tells the loader, which reports it once checking is
+done if no chain of `foreign = true` entries leads to the package (`native.gm`);
+`compiler/pkg/build.gm` applies the same rule to the C code of `[build]` tables.
 `gamma modules` prints the module graph. The loader accepts *overlays* (the text of open
 editor buffers stands in for files on disk) and can `keep_going` past syntax errors; the
 language server uses both.

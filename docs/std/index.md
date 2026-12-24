@@ -44,6 +44,7 @@
 | [`std/stats`](stats.md) | Descriptive statistics of `f64` samples: a running summary (count, mean, variance, extremes), quantiles, histograms, correlation and least-squares lines, and the normal distribution's CDF and quantile function for confidence intervals. |
 | [`std/str`](str.md) | Byte-oriented string utilities. |
 | [`std/term`](term.md) | Terminal text styles (colors, bold, underline, …) and basic cursor and screen control, as ANSI escape sequences (ECMA-48 SGR and CSI), which every current terminal accepts. |
+| [`std/testing`](testing.md) | Tests on many inputs, and tests of what happens when memory runs out. |
 | [`std/text`](text.md) | Unicode text segmentation, and UTF-8 and UTF-16 encoding of scalar values. |
 | [`std/thread`](thread.md) | Threads and the synchronization built on futexes (§19.6). |
 | [`std/time`](time.md) | Calendar dates and times, RFC 3339 text, and durations as text. |

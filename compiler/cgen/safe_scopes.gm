@@ -8,6 +8,10 @@
 // other local, the innermost list of instructions with all that mention it lies within its
 // scope (the declaration, which stores to it, is one of them) and holds each use of it by
 // name.
+//
+// An exit that unwinds (a `break` of a clause, a cancellation) jumps over those ends. The code
+// where it lands, or where it stops to run deferred statements, ends the locals of all it left
+// (`lc_safe_unwound`); a local that has ended already stays so.
 
 /// Where the addressed locals of a function's inner lists begin and end.
 pub SafeScopes :: struct {
@@ -15,8 +19,19 @@ pub SafeScopes :: struct {
     /// after it.
     begins: hash_map.HashMap(usize, List(u32)),
     ends: hash_map.HashMap(usize, List(u32)),
+    /// The locals inside the body of the block, loop or `with` at an address (0: the
+    /// function).
+    inside: hash_map.HashMap(usize, List(Inside)),
     /// The locals that end at their `End`.
     marked: []bool,
+}
+
+/// A local inside a body, and whether the body's deferred statements may use it: it is of the
+/// body itself, not of a list or a block within it. (A block with deferred statements runs them
+/// before the `End`s of its locals, which follow it.)
+Inside :: struct {
+    l: u32,
+    deferred: bool,
 }
 
 /// A list of instructions of the function: where it is, and the instruction that holds it.
@@ -31,6 +46,13 @@ SafeList :: struct {
     exit: u32,
 }
 
+/// A deferred statement: its instructions, their list, and the list whose end runs them.
+SafeDefer :: struct {
+    body: []const lir.Inst,
+    list: u32,
+    exit: u32,
+}
+
 SafeScan :: struct {
     lists: List(SafeList),
     /// The innermost list with every mention of each local so far.
@@ -39,12 +61,13 @@ SafeScan :: struct {
     branches: List((u32, u32)),
     /// The locals with an `End`.
     marked: []bool,
+    defers: List(SafeDefer),
     /// A `Tir` instruction may mention any local.
     opaque: bool,
 }
 
 safe_scopes :: fn(fg: ^const FnGen, func: ^const lir.Func) -> SafeScopes needs sema.Load {
-    out := SafeScopes(begins: hash_map.hash_map(usize, List(u32)), ends: hash_map.hash_map(usize, List(u32)), marked: make_fill(func.locals.len, false));
+    out := SafeScopes(begins: hash_map.hash_map(usize, List(u32)), ends: hash_map.hash_map(usize, List(u32)), inside: hash_map.hash_map(usize, List(Inside)), marked: make_fill(func.locals.len, false));
     n := func.locals.len;
     wanted := make_fill(n, false);
     any := false;
@@ -63,8 +86,13 @@ safe_scopes :: fn(fg: ^const FnGen, func: ^const lir.Func) -> SafeScopes needs s
         }
     }
     if not any { return out }
-    s := SafeScan(lists: list(SafeList), home: make_fill(n, ?u32(null)), branches: list((u32, u32)), marked: out.marked, opaque: false);
+    s := SafeScan(lists: list(SafeList), home: make_fill(n, ?u32(null)), branches: list((u32, u32)), marked: out.marked, defers: list(SafeDefer), opaque: false);
     s.scan_list(func.body, null, null, false, true);
+    // A deferred statement runs when its block is left: what it mentions of its surroundings
+    // lives until then.
+    for d in s.defers {
+        visit_insts(d.body, fn(x: ^const lir.Inst) { s.keep_op(d.list, d.exit, x) })
+    }
     for l in 0..n {
         // Without an `End`, a nested function that has the local's address may run at any time.
         if s.opaque or (not s.marked[l] and up.get((fg.fid, l.to(u32))) is not null) { wanted[l] = false }
@@ -92,6 +120,20 @@ safe_scopes :: fn(fg: ^const FnGen, func: ^const lir.Func) -> SafeScopes needs s
         owner := at.owner?;
         if owner.op is .Defer(_, _) { continue }
         push_at(&out.ends, owner, l.to(u32));
+        // A non-local exit skips those ends: what it leaves ends where it lands.
+        around: ?u32 = home;
+        while a? = around {
+            x := &s.lists[a];
+            installs := false;
+            if o? = x.owner {
+                // An exit out of a deferred statement traps (§8.8): it leaves none of its locals.
+                if o.op is .Defer(_, _) { break }
+                // The handlers a `with` installs outlive its body.
+                installs = o.op is .With(_) and x.exit is not a
+            }
+            if not installs { push_inside(&out, x.owner, l.to(u32), a is home and not s.marked[l]) }
+            around = x.parent
+        }
         for (from, label) in s.branches {
             if not s.within(from, home) { continue }
             cur := at.parent;
@@ -107,6 +149,17 @@ safe_scopes :: fn(fg: ^const FnGen, func: ^const lir.Func) -> SafeScopes needs s
         }
     }
     out
+}
+
+push_inside :: fn(out: ^SafeScopes, owner: ?^const lir.Inst, l: u32, deferred: bool) needs Alloc {
+    k: usize = if o? = owner => o.addr() else 0;
+    if known? = out.inside.get_ptr(k) {
+        known.push(Inside(l: l, deferred: deferred));
+        return
+    }
+    fresh := list(Inside);
+    fresh.push(Inside(l: l, deferred: deferred));
+    out.inside.put(k, fresh)
 }
 
 push_at :: fn(m: ^hash_map.HashMap(usize, List(u32)), i: ^const lir.Inst, l: u32) needs Alloc {
@@ -147,10 +200,9 @@ scan_list :: fn(s: ^SafeScan, insts: []const lir.Inst, parent: ?u32, owner: ?^co
                 s.scan_list(a, id, i, repeats, false);
                 s.scan_list(b, id, i, repeats, true)
             }
-            // The body runs when the block is left: what it mentions lives until then.
             .Defer(_, b) => {
-                s.scan_list(b, id, i, true, true);
-                visit_insts(b, fn(x: ^const lir.Inst) { s.mention_op(x, exit) })
+                s.defers.push(SafeDefer(body: b, list: s.lists.len.to(u32), exit: exit));
+                s.scan_list(b, id, i, true, true)
             }
             .Br(l) => .BrIf(_, _, l) => s.branches.push((id, l)),
             .End(l) => {
@@ -165,6 +217,17 @@ scan_list :: fn(s: ^SafeScan, insts: []const lir.Inst, parent: ?u32, owner: ?^co
 
 mention_op :: fn(s: ^SafeScan, i: ^const lir.Inst, at: u32) needs Alloc {
     lir.for_each_place(&i.op, fn(p: ^const lir.Place) { s.mention(p, at) })
+}
+
+/// The locals that instruction `i` of deferred statement `list` mentions live until its block
+/// `exit` is left, except those of the statement itself.
+keep_op :: fn(s: ^SafeScan, list, exit: u32, i: ^const lir.Inst) needs Alloc {
+    lir.for_each_place(&i.op, fn(p: ^const lir.Place) {
+        .Local(l) = p.base else return;
+        if usize(l) >= s.home.len { return }
+        home := s.home[l] or return;
+        if not s.within(home, list) { s.mention_local(l, exit) }
+    })
 }
 
 mention :: fn(s: ^SafeScan, p: ^const lir.Place, at: u32) {
@@ -195,17 +258,31 @@ lc_safe_begin :: fn(c: ^LirC, i: ^const lir.Inst) needs Alloc {
 lc_safe_end :: fn(c: ^LirC, i: ^const lir.Inst) needs Alloc {
     scopes := c.safe_scopes or return;
     ls := scopes.ends.get(i.addr()) or return;
-    for l in ls {
-        if c.fg.in_frame[l] => c.fg.linef("gm_safe_local_end(&F.fc_l{});", l) else c.fg.linef("gm_safe_local_end(&gm_fc_{});", l)
-    }
+    for l in ls { c.lc_safe_kill(l) }
     c.fg.safe_views_forget()
+}
+
+/// Ends the locals inside the body of `i` (`null`: the function) that a non-local exit left:
+/// all of them if it left the body, or those its deferred statements cannot use.
+lc_safe_unwound :: fn(c: ^LirC, i: ?^const lir.Inst, all: bool) needs Alloc {
+    scopes := c.safe_scopes or return;
+    k: usize = if x? = i => x.addr() else 0;
+    ls := scopes.inside.get(k) or return;
+    for x in ls {
+        if x.deferred and not all { continue }
+        c.lc_safe_kill(x.l)
+    }
+}
+
+lc_safe_kill :: fn(c: ^LirC, l: u32) needs Alloc {
+    if c.fg.in_frame[l] => c.fg.linef("gm_safe_local_end(&F.fc_l{});", l) else c.fg.linef("gm_safe_local_end(&gm_fc_{});", l)
 }
 
 /// Ends local `l` at its `End`.
 lc_safe_end_local :: fn(c: ^LirC, l: u32) needs Alloc {
     scopes := c.safe_scopes or return;
     if not scopes.marked[l] { return }
-    if c.fg.in_frame[l] => c.fg.linef("gm_safe_local_end(&F.fc_l{});", l) else c.fg.linef("gm_safe_local_end(&gm_fc_{});", l);
+    c.lc_safe_kill(l);
     c.fg.safe_views_forget()
 }
 

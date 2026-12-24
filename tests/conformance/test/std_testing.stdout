@@ -1,0 +1,41 @@
+test "a property that holds" ... ok
+test "the cases are the same on every run" ... ok
+test "up_to reaches every length" ... ok
+test "fails: the smallest number" ... FAILED
+    rows = 1
+    case 1 of 200 failed; this is the smallest failing case found
+    a note
+    expectation failed
+      at tests/conformance/test/std_testing.gm:59:9 in test "fails: the smallest number"
+        expect(rows / 25 * 25 >= rows)
+test "fails: the shortest list, with a repeated value" ... FAILED
+    xs = [1, 0, 1]
+    case 3 of 200 failed; this is the smallest failing case found
+    expectation failed: a value is repeated
+      at tests/conformance/test/std_testing.gm:72:29 in test "fails: the shortest list, with a repeated value"
+        for j in 0..i { expect(out[i] is not out[j], "a value is repeated") }
+test "fails: the case depends on more than Rand" ... FAILED
+    a case failed, but passes when it is run again: it depends on more than `Rand`
+      at tests/conformance/test/std_testing.gm:79:5 in test "fails: the case depends on more than Rand"
+        testing.property(10, fn() => {
+test "fails: verbose shows every case" ... FAILED
+    n = 6
+    n = 7
+    n = 1
+    expectation failed
+      at tests/conformance/test/std_testing.gm:91:5 in test "fails: verbose shows every case"
+        expect(false)
+test "a warm list does not allocate" ... ok
+test "an allocation that fails" ... ok
+test "every allocation fails once" ... ok
+test "fails: a leak when memory runs out" ... FAILED
+    when allocation 2 fails, 8 bytes are not released
+    memory leaked
+      at tests/conformance/test/std_testing.gm:134:9 in test "fails: a leak when memory runs out"
+        _ = testing.fail_each_allocation(fn() {
+test "fails: a leak on success" ... FAILED
+    16 bytes are not released, though no allocation failed
+    memory leaked
+      at tests/conformance/test/std_testing.gm:143:9 in test "fails: a leak on success"
+        _ = testing.fail_each_allocation(fn() { _ = make(u8, 16) })
+6 passed, 6 failed

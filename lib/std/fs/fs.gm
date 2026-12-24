@@ -30,6 +30,7 @@ pub read_all :: fn(path: string) -> IoError![]u8 needs Fs + Alloc {
     // One byte more than the reported size, so reaching the end needs no second buffer.
     cap := size + 1;
     data := make(u8, cap);
+    errdefer free(data);
     len: usize = 0;
     while true {
         if len is cap {
@@ -39,10 +40,7 @@ pub read_all :: fn(path: string) -> IoError![]u8 needs Fs + Alloc {
             data = bigger;
             cap *= 2
         }
-        n := f.read(data[len..cap]) or e => {
-            free(data);
-            return !e
-        };
+        n := try f.read(data[len..cap]);
         if n is 0 { break }
         len += n
     }
@@ -61,10 +59,11 @@ pub canonical_alloc :: fn(path: string) -> IoError![]u8 needs Fs + Alloc {
     cap: usize = 256;
     while true {
         buf := make(u8, cap);
+        errdefer free(buf);
         n := Fs.canonical(path, buf) or e => {
-            free(buf);
             // `InvalidInput` also says that the buffer is too small: retry with a larger one.
             if e is .InvalidInput and cap < 1 << 20 {
+                free(buf);
                 cap *= 4;
                 continue
             }
@@ -229,6 +228,8 @@ pub walk :: fn(root: string) needs Yield(IoError!WalkEntry) + Fs + Alloc {
     frames := list(Frame);
     defer close_frames(&frames);
     path.extend(root);
+    // Room before the directory is opened, so that nothing can fail before it is in `frames`.
+    frames.reserve(1);
     first := Fs.open_dir(path.items) or e => {
         yield(!e);
         return
@@ -253,6 +254,7 @@ pub walk :: fn(root: string) needs Yield(IoError!WalkEntry) + Fs + Alloc {
         path.extend(buf[0..ent.len]);
         yield(WalkEntry(path: path.items, kind: ent.kind, depth: (frames.len - 1).to(u32)));
         if ent.kind is .Dir {
+            frames.reserve(1);
             sub := Fs.open_dir(path.items) or e => {
                 yield(!e);
                 continue
@@ -312,6 +314,8 @@ pub remove_all :: fn(path: string) -> IoError!() needs Fs + Alloc {
     frames := list(Frame);
     defer close_frames(&frames);
     cur.extend(path);
+    // Room before the directory is opened, so that nothing can fail before it is in `frames`.
+    frames.reserve(1);
     first := try Fs.open_dir(path);
     frames.push(Frame(dir: first, path_len: path.len));
     buf: [256]u8 = ---;
@@ -334,6 +338,7 @@ pub remove_all :: fn(path: string) -> IoError!() needs Fs + Alloc {
         }
         cur.extend(buf[0..ent.len]);
         if ent.kind is .Dir {
+            frames.reserve(1);
             sub := Fs.open_dir(cur.items) or e => {
                 // Gone already: nothing to empty.
                 if e is .NotFound { continue }

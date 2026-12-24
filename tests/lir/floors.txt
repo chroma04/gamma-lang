@@ -38,6 +38,7 @@ examples/plot.gm 20 8
 examples/readings.gm 6 3
 examples/rosetta.gm 11 10
 examples/routes.gm 30 13
+examples/runlength.gm 3 2
 examples/scheduler.gm 6 1
 examples/search.gm 5 0
 examples/sha256sum.gm 5 1

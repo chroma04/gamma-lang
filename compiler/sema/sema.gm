@@ -67,6 +67,8 @@ pub TestCase :: struct {
     pub module: ?string,
     /// The function that runs it (for a benchmark: the function to give `entry_point`).
     pub entry: u32,
+    /// The function that holds its body, which `entry` runs.
+    pub body: u32,
 }
 
 /// A parameter of a function signature or of an effect operation.

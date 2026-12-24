@@ -58,13 +58,26 @@ dep_path :: fn(dir, rel, key, pkg: string) -> string!string needs Alloc {
     joined
 }
 
+/// A dependency whose `[build]` adds C code, by its canonical directory: the key that does.
+NativeBuild :: struct {
+    dir: string,
+    key: string,
+}
+
 Collector :: struct {
+    /// The dependencies of the packages visited, and those that add C code, which `collect`
+    /// checks once it knows every dependency.
+    grants: List(load.Grant),
+    native: List(NativeBuild),
     resolution: ?load.Resolution,
     seen: List(string),
     extras: Extras,
 }
 
 visit :: fn(c: ^Collector, dir: string, manifest: ^const load.Manifest, name: string, settings: load.BuildSettings, root: bool) -> string!() needs Alloc + Fs {
+    if not root {
+        if key? = native_key(&settings) { c.native.push(NativeBuild(dir: dir, key: key)) }
+    }
     include_dirs := list(string);
     for d in settings.include_dirs or empty_slice(string) {
         include_dirs.push(try resolve_path(dir, d, "include-dirs", name, root))
@@ -115,6 +128,7 @@ visit :: fn(c: ^Collector, dir: string, manifest: ^const load.Manifest, name: st
         }
         canon := canonicalize(target) or continue;
         if not is_file(join(canon, "gamma.toml")) { continue }
+        c.grants.push(load.Grant(from: dir, to: canon, name: dep.name, native: dep.native));
         seen := false;
         for s in c.seen {
             if s is canon { seen = true }
@@ -125,6 +139,14 @@ visit :: fn(c: ^Collector, dir: string, manifest: ^const load.Manifest, name: st
         // A dependency contributes its `[build]` table, not its profiles.
         try visit(c, canon, &m, dep.name, m.build, false)
     }
+}
+
+/// The first key of `s`, the `[build]` of a dependency, that adds C code to the program.
+native_key :: fn(s: ^const load.BuildSettings) -> ?string {
+    if (s.c_sources or empty_slice(string)).len > 0 { return "c-sources" }
+    if (s.libs or empty_slice(string)).len > 0 { return "libs" }
+    if (s.lib_dirs or empty_slice(string)).len > 0 { return "lib-dirs" }
+    null
 }
 
 same_strings :: fn(a, b: []const string) -> bool {
@@ -141,15 +163,20 @@ resolve_path :: fn(dir, rel, key, name: string, root: bool) -> string!string nee
 }
 
 /// The C sources and libraries that the package containing `input` and all its dependencies
-/// add to a native build. `resolution` locates the git and archive dependencies (see
+/// add to a native build. It is an error if a dependency adds any that is not allowed to
+/// (see `load.refusal`). `resolution` locates the git and archive dependencies (see
 /// `prepare`). `profile` selects the root package's profile.
 collect :: fn(input: string, resolution: ?load.Resolution, profile: ?string) -> string!Extras needs Alloc + Fs {
     root := find_root(input) or return extras();
     manifest := try read_manifest(root);
     settings := load.build_settings(&manifest, profile) or e => { return !str.format("{}: {}", join(root, "gamma.toml"), e) };
-    c := Collector(resolution: resolution, seen: list(string), extras: extras());
+    c := Collector(grants: list(load.Grant), native: list(NativeBuild), resolution: resolution, seen: list(string), extras: extras());
     c.seen.push(root);
     name := manifest.name or "the root package";
     try visit(&c, root, &manifest, name, settings, true);
+    for n in c.native {
+        why := load.refusal(c.grants.items, root, n.dir) or continue;
+        return !str.format("{}: the dependency `{}` adds C code to the program (`{}` in its [build]), which gamma.toml does not allow\n  = note: {}", join(n.dir, "gamma.toml"), why.name, n.key, why.advice)
+    }
     c.extras
 }

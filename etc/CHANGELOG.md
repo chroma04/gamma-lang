@@ -4,8 +4,11 @@
 
 - The libraries moved into the Gamma repository, as its `etc/` directory, and are released
   with Gamma: depend on them with
-  `etc = { git = "https://github.com/chroma04/gamma-lang", subdir = "etc" }`. The package's
-  version is now Gamma's.
+  `etc = { git = "https://github.com/chroma04/gamma-lang", subdir = "etc", foreign = true }`. The
+  package's version is now Gamma's.
+- A program that uses the package needs `foreign = true` in its entry, since it has C code.
+- `xml`, `yaml` and `msgpack` release what they allocated when parsing or writing runs out of
+  memory.
 
 - `tools/check-conventions.sh`, run by `tools/test.sh` and CI, checks that every module
   has its `//!` header, its tests, and its entries in `README.md` and this file, that
