@@ -103,4 +103,33 @@ deferred_deinit :: fn() -> []i32 needs Alloc {
     return l.items //~ ERROR this value is returned, but a deferred call of `deinit` may free or move the memory it points into first
 }
 
+Stop :: effect { stop: esc() -> never }
+
+freed_before_an_exit :: fn(f: fn() needs Stop) needs Alloc + Out {
+    p := make_fill(4, u8(7));
+    free(p);
+    with (handler Stop { stop() => break }) { f() }
+    print("{}\n", p[0]) //~ ERROR `p` is used after it was freed
+}
+
+freed_after_an_allocation_between :: fn() needs Alloc + Out {
+    l := list(i32);
+    l.push(1);
+    p := l.items;
+    q := make_fill(4, u8(7));
+    q[0] = 1;
+    l.push(2);
+    print("{}\n", p[0]); //~ ERROR `p` is used after a call of `push`
+    free(q);
+    l.deinit()
+}
+
+deferred_after_a_block :: fn() -> []i32 needs Alloc + Out {
+    l := list(i32);
+    defer l.deinit();
+    l.push(1);
+    defer { print("done\n") };
+    l.items //~ ERROR this value is returned, but a deferred call of `deinit`
+}
+
 main :: fn() {}

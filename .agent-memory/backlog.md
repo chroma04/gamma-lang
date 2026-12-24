@@ -17,9 +17,12 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 
 ## Prioritized backlog
 
-### Soundness (§18.7, `proofs/`)
-- **Core extensions, on demand:** loops, several operations per effect, structs of
-  second-class fields, default handlers. `proofs/README.md` lists what is left out.
+### Proofs (`proofs/`)
+- **On demand:** `proofs/README.md` lists what the core leaves out (error types, `try`, structs,
+  slices, threads) and what each theorem assumes. A change to `check/dead*.gm`, `lir/checks.gm` or
+  the reclamation protocol needs the same change in its model.
+- **Dead-value oracle (`tools/difftest/memory`):** does not generate handler exits, replaced
+  fields, `#tied` calls or nested allocators, which is where the checker was wrong.
 
 ### Tooling & platforms
 - **Safe mode (on demand):** bounds for C's `malloc` blocks exist with glibc only

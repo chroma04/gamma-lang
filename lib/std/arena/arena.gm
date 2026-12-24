@@ -97,7 +97,7 @@ chunk_alloc :: fn(a: ^Arena, size, align: usize) -> ?[^]u8 {
         // do not overflow, and the comparisons reject what would not fit. Chunks are
         // 16-byte aligned, so alignments up to 16 need only round `a.used`.
         mask := align -% 1;
-        start := if align <= 16 { (a.used +% mask) & ~mask } else { a.used +% c[a.used..a.used].ptr.align_offset(align) };
+        start := if align <= 16 => (a.used +% mask) & ~mask else a.used +% c[a.used..a.used].ptr.align_offset(align);
         if start <= a.size and size <= a.size -% start {
             a.last = start;
             a.used = start +% size;

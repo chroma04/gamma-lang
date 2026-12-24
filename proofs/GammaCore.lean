@@ -4,3 +4,4 @@ import GammaCore.Cleanup
 import GammaCore.Handlers
 import GammaCore.Purity
 import GammaCore.Checks
+import GammaCore.DeadValues

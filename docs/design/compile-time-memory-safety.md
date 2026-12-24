@@ -462,6 +462,34 @@ Its first runs found two disagreements, both settled in the spec and the checker
 After those, 10,000 seeds show no disagreement (about 2.5 errors per program, a mix of
 use after `free`, double `free` and uses after `push` and `deinit`).
 
+### The proof
+
+`proofs/GammaCore/DeadValues.lean` proves the second promise for a transcription of the checker:
+each use it reports is of a dead value in every run that reaches it. Stating what an anchor
+means showed programs that the rules rejected and that were good, none of them in reach of the
+generator above:
+
+- **A clause leaves the body early.** After `with h { op(); free(p) }`, `p` is alive if `op`'s
+  clause has a `break`. The rules said that `esc` exits are not seen, and still promised that
+  what they reject is wrong on every path. Such an exit is a path now.
+- **Replacing a part.** `r.buf = new` changes what `r` as a whole owns, not only what is owned at
+  or below `r.buf`; so does storing into an array in `r`, or through `&r.inner`.
+- **Memory further down.** A node that `#tied(list)` gave is no longer the list's after
+  `prev.next = n.next`. An assignment through a pointer now takes the anchor of *owned* memory
+  from every local, while a pointer *stored* at a place and an allocator's region keep theirs.
+- **Freeing one block of several.** `free(l.head)` killed what `#tied(l.head)` had given, which may
+  be another node.
+- **Changes out of sight.** A local whose address is held in a struct, or that a nested function
+  assigns, can be replaced at any call. It is not a root now.
+- **Nested allocators, function values, pending values.** A block allocated in an inner `with`
+  was taken to be the outer arena's; a call through a function value was taken to replace nothing;
+  and so was one between the evaluation of a value and its use in the same expression.
+
+One case remains, as a proviso in §15.7 and an assumption of the theorem: a replacement through a
+second pointer to the same place, from another evaluation, or by a callee that reaches the place on its own. To give it up,
+every store and call would have to forget what is known of every place, and the check would no
+longer find a stale pointer after `l.push(x)` where `l` is a parameter.
+
 ## References
 
 - R. E. Strom, S. Yemini. *Typestate: a programming language concept for enhancing software reliability.* IEEE TSE, 1986.
