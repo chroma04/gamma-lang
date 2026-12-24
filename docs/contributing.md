@@ -61,6 +61,7 @@ add its check and a row here.
 | Every reserved keyword is in each editor grammar and highlighting query | `invariants/editor_grammars_know_every_keyword` |
 | The Zed extension's pinned grammar commit (`rev` in `editors/zed/extension.toml`) has the working tree's tree-sitter parser, which its queries are checked against | `editors/zed/check-queries.sh` (CI) |
 | The interpreter's `Bc` is 16 bytes; a `HashMap` slot keeps its state in padding | `@static_assert` in `interp/bc.gm`, `lib/core/map.gm` |
+| The memory of the check that a `match` is exhaustive does not grow with its search (`check/exhaust.gm`) | `long_expressions/exhaustiveness_search_releases_its_memory` (Linux) |
 | No test runs close to its time limit (a slower runner or a sanitizer would kill it) | a warning from the harness for every program that takes more than half its limit, an annotation on GitHub Actions |
 | `docs/architecture.md` names every module of `compiler/`; every target of `fuzz/` type-checks | `selfhost/architecture_names_every_module`, `selfhost/fuzz_targets_type_check` |
 | The theorems about the core language and about two of the compiler's analyses hold (`proofs/README.md`), with no unfinished step; the machine they are about does what the compiler does | `lake build` in `proofs/`; `proofs/compare.sh` ("Proofs" in CI) |
@@ -173,7 +174,7 @@ what it checks, what it needs and when it skips itself.
 | `pkg`, `build_profiles` | the package manager (needs `git`), build settings in `gamma.toml` |
 | `native_build`, `debug_info`, `runtime` | how native builds link the runtime, debug information, the C runtime (`runtime/rt_test.c`) |
 | `cross`, `freestanding`, `wasi`, `lanes` | the C toolchain variables and cross compilation, freestanding targets, WebAssembly for WASI, the lanes of other platforms (below) |
-| `long_expressions`, `long_functions` | very long expressions, functions with thousands of statements |
+| `long_expressions`, `long_functions` | very long expressions, a `match` that is hard to check, functions with thousands of statements |
 | `selfhost` | the compiler reaches a fixed point compiling itself with every function optimizable, its unit tests pass, its sources are formatted, the split C units build, and a packaged release runs from its installed layout (see [`self-hosting.md`](self-hosting.md)) |
 | `invariants` | facts that one file states about another: the runtime's names and constants as the compiler knows them, the version in every file, the keywords in every editor grammar (see Invariants) |
 | `harness` | the harness itself |
@@ -696,7 +697,7 @@ focused), and the generator keeps them well typed and terminating:
   three integers (checked `+`/`-`, `min`, `abs`, `dot`); a `#soa` array of a struct with an
   integer and a float field, written element by element and field by field and folded
   through `#soa []const` slices; the float methods `sqrt`, `abs`, `min`, `max`, `is_nan`,
-  `is_inf`, `is_finite`, `sign_bit`, and the conversions `sat`, `checked`, `trunc`,
+  `is_inf`, `is_finite`, `sign_bit` (never of a NaN, whose sign is unspecified), and the conversions `sat`, `checked`, `trunc`,
   `round`, `floor` and `ceil` to integers; closures made in a loop that capture its variable
   and a local and are called twice; and labeled `with` expressions left by `break` to the
   label from a loop in the body, by an `esc` clause of their own handler, and by an `esc`

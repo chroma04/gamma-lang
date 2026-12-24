@@ -356,19 +356,7 @@ len_value :: fn(cx: ^FnCx, len: Ty, span: source.Span) -> ^Expr needs Load {
             r := cx.len_value(rhs, span);
             tir.mk(tys.usize_ty(), .Binary(bop, l, r), span)
         }
-        .Computed(id, _, args) => {
-            // The expression that computes it, for the parameters it names.
-            rec := cx.s.computed[id];
-            map := list(sema.Subst);
-            for k, p in enumerate(rec.params) {
-                if k < args.len { map.push(sema.Subst(param: p, ty: args[k])) }
-            }
-            locals := list(tir.LocalDecl);
-            mc := MonoCx(map: map.items, fn_map: list(FnPair), handler_map: list(FnPair), span: span, copying: false, locals: &locals, erased: empty_slice(struct { param: u32, table: u32, text: u32 }), sites: null);
-            v := tir.clone_expr(rec.ex);
-            mono_expr(cx.s, &mc, v);
-            v
-        }
+        .Computed(id, _, args) => computed_expr(cx.s, id, args, span),
         _ => error_expr(cx.s, span),
     }
 }

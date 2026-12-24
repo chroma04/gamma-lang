@@ -102,6 +102,21 @@ eval_computed :: fn(s: ^Sema, id: u32, ty: Ty, args: []const Ty) -> Ty needs All
     result
 }
 
+/// The expression that computes the compile-time argument `id` for the arguments `args` of
+/// its parameters, which may mention those of the generic body it is used in.
+computed_expr :: fn(s: ^Sema, id: u32, args: []const Ty, span: source.Span) -> ^Expr needs Load {
+    rec := s.computed[id];
+    map := list(sema.Subst);
+    for i, p in enumerate(rec.params) {
+        if i < args.len { map.push(sema.Subst(param: p, ty: args[i])) }
+    }
+    locals := list(tir.LocalDecl);
+    mc := MonoCx(map: map.items, fn_map: list(FnPair), handler_map: list(FnPair), span: span, copying: false, locals: &locals, erased: empty_slice(struct { param: u32, table: u32, text: u32 }), sites: null);
+    v := tir.clone_expr(rec.ex);
+    mono_expr(s, &mc, v);
+    v
+}
+
 /// The type of `e` for `@type_of(e)`.
 type_of_expr :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty needs Load {
     ex := check_const_expr(s, module, e, null) or return s.tys.error();
@@ -119,6 +134,7 @@ array_length :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, arg: bool) -> se
     on_type := false;
     tir.visit(ex, fn(n: ^Expr) {
         if n.kind is .ValueParam(_) { has_value_param = true }
+        if .Call(.Fn(f), _) = n.kind and open_instance(s, f) { has_value_param = true }
         if s.tys.has_param(n.ty) or n.kind in (.SizeOf(_), .OffsetOf(_), .IntLimit(_), .TypeName(_), .TypeIs(_)) { on_type = true }
     });
     // A compile-time argument that a computed length cannot express is evaluated for
@@ -537,6 +553,16 @@ const_string :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?[]u8 needs L
     eval.string_bytes(s, v)
 }
 
+/// Whether function `f` is an instance of a generic function whose arguments mention the
+/// parameters of the generic body that names it.
+open_instance :: fn(s: ^const Sema, f: u32) -> bool {
+    inst := s.fns[f].instance or return false;
+    for a in inst.args {
+        if s.tys.has_param(a) { return true }
+    }
+    false
+}
+
 /// Whether `e` depends on the type or value parameters of the generic body it is in.
 depends_on_params :: fn(s: ^Sema, e: ^Expr) -> bool {
     found := false;
@@ -544,6 +570,9 @@ depends_on_params :: fn(s: ^Sema, e: ^Expr) -> bool {
         if s.tys.has_param(x.ty) or x.kind in (.ValueParam(_), .TypeName(_), .TypeIs(_), .IntLimit(_)) { found = true }
         if .SizeOf(of, _) = x.kind and s.tys.has_param(of) { found = true }
         if .OffsetOf(of, _) = x.kind and s.tys.has_param(of) { found = true }
+        // An instance of a generic function for the parameters: `add(N)`, `size(T)`.
+        if .Call(.Fn(f), _) = x.kind and open_instance(s, f) { found = true }
+        if .FnRef(f) = x.kind and open_instance(s, f) { found = true }
     });
     found
 }

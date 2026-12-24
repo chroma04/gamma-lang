@@ -248,7 +248,8 @@ vector_bool :: fn(g: ^Gen, d: u32) -> string needs Alloc => match g.rng.below(4)
     1 => {
         x := g.flt_expr(g.rng.pick(SHIFT_BITS), d);
         f := g.rng.pick([_]string("is_nan", "is_inf", "is_finite", "sign_bit")[..]);
-        format("{}.{}()", x, f)
+        // The sign of a NaN is unspecified (§5.3), and `max` gives the other operand for one.
+        if f is "sign_bit" => format("{}.max(-1.0).sign_bit()", x) else format("{}.{}()", x, f)
     }
     2 => {
         a := g.vi_expr(d.min(2));

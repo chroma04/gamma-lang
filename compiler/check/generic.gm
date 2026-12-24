@@ -153,6 +153,12 @@ generic_call_packed :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, recv_index: ?usiz
         p := sig.params[i];
         if pid? = p.generic {
             if cx.s.param_kind(pid) is .Value(_) {
+                // Its type may take a parameter that only untyped literals determine.
+                if unbound_param(cx.s, &sig, p.ty, binds.items) is not null { cx.bind_literal_fallbacks(&sig, &binds, literal_args.items) }
+                if q? = unbound_param(cx.s, &sig, p.ty, binds.items) {
+                    if not cx.has_failed_arg(values.items) { cx.report_cannot_infer(&sig, q, values.items, span) }
+                    return error_expr(cx.s, span)
+                }
                 v := cx.comptime_arg(cx.s.subst(p.ty, binds.items), e) or return error_expr(cx.s, span);
                 set_bind(&binds, pid, v)
             } else if cx.s.param_kind(pid) is .Effects {
@@ -347,19 +353,13 @@ bind_available_effects :: fn(cx: ^FnCx, sig: ^const sema.FnSig, binds: ^List(Sub
 /// null if some is missing or the compile-time arguments are wrong (reported).
 generic_type_args :: fn(cx: ^FnCx, sig: ^const sema.FnSig, binds: []const Subst, values: []const ?^Expr, span: source.Span) -> ?[]Ty needs Load {
     tys := &cx.s.tys;
-    // An argument with an error (already reported) leaves its parameters unbound; say
-    // nothing more about them.
-    failed_arg := false;
-    for v in values {
-        x := v or continue;
-        if tys.mentions_error(cx.infer.resolve(cx.s, x.ty)) { failed_arg = true }
-    }
+    failed_arg := cx.has_failed_arg(values);
     targs := list(Ty);
     for pid in sig.generics {
         if failed_arg and sema.bound_to(binds, pid) is null { return null }
         if .Value(vty) = cx.s.param_kind(pid) {
             if t? = sema.bound_to(binds, pid) {
-                targs.push(cx.normalize_value(t, vty, tys.param_name(pid), span) or return null);
+                targs.push(cx.normalize_value(t, cx.s.subst(vty, binds), tys.param_name(pid), span) or return null);
                 continue
             }
             for p in sig.params {
@@ -368,7 +368,7 @@ generic_type_args :: fn(cx: ^FnCx, sig: ^const sema.FnSig, binds: []const Subst,
                     cx.error(span, str.format("missing argument for the compile-time parameter `{}`", p.name));
                     return null
                 };
-                targs.push(cx.comptime_arg(p.ty, d) or return null);
+                targs.push(cx.comptime_arg(cx.s.subst(p.ty, binds), d) or return null);
                 break
             }
             continue
@@ -386,6 +386,26 @@ generic_type_args :: fn(cx: ^FnCx, sig: ^const sema.FnSig, binds: []const Subst,
         return null
     }
     targs.items
+}
+
+/// Whether one of the arguments `values` has an error, already reported. It leaves its
+/// parameters unbound, and nothing more is said about them.
+has_failed_arg :: fn(cx: ^FnCx, values: []const ?^Expr) -> bool needs Load {
+    for v in values {
+        x := v or continue;
+        if cx.s.tys.mentions_error(cx.infer.resolve(cx.s, x.ty)) { return true }
+    }
+    false
+}
+
+/// A parameter of the generic function `sig` that `ty`, the type of one of its parameters,
+/// mentions and `binds` does not bind, if there is one.
+unbound_param :: fn(s: ^Sema, sig: ^const sema.FnSig, ty: Ty, binds: []const Subst) -> ?u32 needs Alloc {
+    found: ?u32 = null;
+    s.walk(ty, fn(x: Ty) {
+        if .Param(q) = s.tys.kind(x) and q in sig.generics and sema.bound_to(binds, q) is null { found = q }
+    });
+    found
 }
 
 /// Reports that type parameter `pid` of `sig` cannot be inferred, with a hint from the

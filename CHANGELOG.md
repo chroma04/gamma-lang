@@ -185,6 +185,17 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- **Calling a compile-time function parameter called a top-level function of the same name
+  instead**, if the module had one: in `f :: fn(const g: ^fn(x: i32) -> i32) …`, `g(1)` ran the
+  module's `g`. The parameter hides it now (§4.6).
+- **A compile-time argument may name an instance of a generic function for the parameters of
+  the body it is in** (§16.5): `app(add(N), x)` passed `gamma check` but did not compile, and
+  `Inner(size(T))`, field defaults, `@static_assert` and `when` conditions with such calls gave an
+  internal message. The type of the argument may mention a type parameter too
+  (`apply(same(T: T), x)`), and one that would have to determine a type parameter is reported as such.
+- **Checking whether a `match` is exhaustive releases its memory as it goes.** A `match` of 82
+  arms on a tuple of 30 `bool`s took 2 GB, and one of 133 arms more than 13 GB; they take
+  under 100 MB, and a quarter of the time.
 - In Safe builds, indexing an enum-indexed array with an enum value forged by `cast` or a
   `union` could access memory outside the array. It now traps.
 - `---` was accepted only as the initializer of a variable, a field or an argument. It is now

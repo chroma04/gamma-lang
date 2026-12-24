@@ -5,6 +5,7 @@
 //! `native_…` build chains well past the length at which the C back end emits a chain as an
 //! accumulator updated by one block per link (without that, the C compilers take minutes on
 //! chains of tens of thousands of links) and compare the native program with the interpreter.
+//! The last one is a `match` whose check for exhaustiveness is a long search.
 
 kit :: import "../kit"
 path_lib :: import "std/path"
@@ -25,7 +26,8 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "native_chain_short_circuits", run: native_chain_short_circuits));
     out.push(kit.Test(name: "native_chain_changes_type", run: native_chain_changes_type));
     out.push(kit.Test(name: "native_chain_traps_where_the_interpreter_does", run: native_chain_traps_where_the_interpreter_does));
-    out.push(kit.Test(name: "native_long_function_is_marked_for_clang", run: native_long_function_is_marked_for_clang))
+    out.push(kit.Test(name: "native_long_function_is_marked_for_clang", run: native_long_function_is_marked_for_clang));
+    when @target.os is .Linux { out.push(kit.Test(name: "exhaustiveness_search_releases_its_memory", run: exhaustiveness_search_releases_its_memory)) }
 }
 
 /// `s` repeated `n` times.
@@ -280,4 +282,37 @@ native_long_function_is_marked_for_clang :: fn(t: ^kit.T) -> kit.Fail!() needs k
     gen := try t.read(str.format("{}.c", exe));
     marked := kit.size_marked_functions(gen);
     t.check(str.contains(marked, " gm_f_main_"), "the function of the chain is not marked (marked:{})", marked)
+}
+
+/// Whether a `match` is exhaustive takes a search that is exponential in the worst case, here
+/// that six pigeons do not fit in five holes: `v` says for each pigeon and hole whether it is
+/// there, and the arms are the ways to be wrong. The memory the search needs does not grow
+/// with its time (it needs about 40 MB; without releasing any, 2 GB).
+exhaustiveness_search_releases_its_memory :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    pigeons :: 6;
+    holes :: 5;
+    arms := list(u8);
+    for p in 0..pigeons { flags_arm(&arms, pigeons * holes, "false", fn(k) => k / holes is p) }
+    for h in 0..holes {
+        for a in 0..pigeons {
+            for b in a + 1..pigeons { flags_arm(&arms, pigeons * holes, "true", fn(k) => k in (a * holes + h, b * holes + h)) }
+        }
+    }
+    src := cat([_]string("main :: fn() {}\nrefute :: fn(v: (", joined("bool", ", ", pigeons * holes), ")) => match v {\n", arms.items, "}\n"));
+    path := try write_program(t, "pigeonholes", src);
+    c := kit.command("sh");
+    c.args([_]string("-c", "ulimit -v 700000; exec \"$0\" check \"$1\"", t.cfg.compiler, path));
+    out := try t.run(c);
+    t.check(out.success(), "gamma check failed with 700 MB of address space:\n{}", out.err)
+}
+
+/// Writes a `match` arm on a tuple of `n` flags for the values where each flag that `on`
+/// chooses is `value`.
+flags_arm :: fn(out: ^List(u8), n: usize, value: string, on: fn(k: usize) -> bool) needs Alloc {
+    out.extend("    (");
+    for k in 0..n {
+        if k > 0 { out.extend(", ") }
+        out.extend(if on(k) => value else "_")
+    }
+    out.extend(") => (),\n")
 }

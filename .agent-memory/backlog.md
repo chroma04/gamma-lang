@@ -57,10 +57,15 @@ doing is shipped. Left, each with the reason it waits:
     no `deinit`); without that the prototype reported a false inversion on a reused block.
     The interpreter sees every free, so start there.
 
-- **Recursion on compile-time value parameters:** `f(N - 1)` in `f`'s body is instantiated
-  for every `N` and `when` may not test `N` (§16.7), so a recursive `const` function never
-  bottoms out (error at the argument that overflows). Waits for a real use; the fix would be
-  a `when` on compile-time value parameters evaluated per instance.
+- **Recursion on compile-time value parameters:** works when the argument reaches a fixed
+  point (`f(N -| 1)`, §16.7); `f(N - 1)` overflows at 0, since every call in a body is
+  instantiated and `when` may not test `N`. A per-instance `when` waits for a real use.
+- **A function literal that names a compile-time parameter as a compile-time argument**
+  (`app(fn(y) => y + N, x)`) is an error ("whose value is not known here"); a generic
+  function's instance (`app(add(N), x)`) works. `computed_arg` would have to copy the literal
+  per instance, as `mono_fn` does for nested functions.
+- **Time of the exhaustiveness check:** exponential in the worst case by nature (`check/exhaust.gm`;
+  memory is bounded). Seen only in purpose-made matches (133 arms over 42 `bool`s: 5 s).
 
 ## Open bugs
 - None known.
