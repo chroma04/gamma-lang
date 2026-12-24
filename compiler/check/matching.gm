@@ -94,7 +94,9 @@ report_match :: fn(cx: ^FnCx, report: MatchReport, span: source.Span, arms: []co
         }
         cx.s.emit(d)
     }
-    for i in report.unreachable { cx.error(arms[i], "this arm can never be chosen: earlier arms cover it") }
+    for u in report.unreachable {
+        cx.error(arms[u.arm], if u.no_values => "this arm can never be chosen: no value matches its pattern (§5.17)" else "this arm can never be chosen: earlier arms cover it")
+    }
 }
 
 /// Checks a `match` whose exhaustiveness was deferred until its scrutinee's literal types

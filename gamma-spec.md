@@ -544,7 +544,7 @@ The literal `---` is an **unspecified value** (§1.3) of the type expected of it
 
 ### 4.5 Destructuring and pattern bindings
 
-The left side of `:=` or `::` may be a pattern (§9) instead of a name. When the pattern is irrefutable for the type of `e` (§9.4), the binding declares the names it binds, as mutable variables with `:=` and immutable bindings with `::`; `_` discards a part. A tuple pattern takes the elements of a tuple in order, and a struct pattern takes fields by name (§9.2), so with `divmod` returning `struct { q, r: u32 }`, `(q, r) := divmod(17, 5)` declares `q` and `r`, and `(a, _) :: pair` an immutable `a`. The names may not be annotated individually; annotate the whole binding: `(q, r): (u32, u32) = (17 / 5, 17 % 5)`.
+The left side of `:=` or `::` may be a pattern (§9) instead of a name. When the pattern is irrefutable for the type of `e` (§9.4), the binding declares the names it binds, as mutable variables with `:=` and immutable bindings with `::`; `_` discards a part. A tuple pattern takes the elements of a tuple in order, and a struct pattern takes fields by name (§9.2), so with `divmod` returning `struct { q, r: u32 }`, `(q, r) := divmod(17, 5)` declares `q` and `r`, and `(a, _) :: pair` an immutable `a`. `x! := r` unwraps a result `r: never!T`, which cannot fail (§5.17). The names may not be annotated individually; annotate the whole binding: `(q, r): (u32, u32) = (17 / 5, 17 % 5)`.
 
 **Pattern bindings with `else`.** A binding `P = e else d`, where `P` is a refutable pattern (§9.4), matches `e` against `P` as a binding condition does (§8.2), including `p?` and `p!` (§9.3). If it matches, `P`'s names (immutable, §9.2) are in scope in the rest of the sequence; otherwise `d` is evaluated, and `d` must have type `never`: `return`, `break`, `continue`, `trap(…)`, or a block ending in one of them.
 
@@ -956,6 +956,14 @@ A function pointer is one code address in size, C-compatible when its signature 
 ### 5.17 `never`
 
 `never` has no values. An expression of type `never` does not complete normally: `return`, `break`, `continue`, `resume`, a call to a function returning `never`, a `while true` loop with no `break`, and a `match` all of whose arms are `never`. `never` coerces implicitly to every type.
+
+A type that cannot be made without a value of type `never` **has no values** either: a tuple, struct or array (of at least one element) with a part whose type has none, an enum all of whose variants carry such a payload, and `E!T` where neither `E` nor `T` has values. `?never` has one value, `null`, and every value of `never!T` is a success. A type parameter counts as having values, and so does a pointer, whatever it points to. Three rules use this:
+
+- a `match` needs no arm for what no value matches (§8.6): `x!` alone is exhaustive on `never!T`, and `null` alone on `?never`;
+- a pattern that matches every value there is is irrefutable (§9.4), so `x! := r` needs no `else` when `r: never!T`;
+- `never` lifts into every error type (§10.6), so `try r` works in any function that returns a result.
+
+`never!T` arises where an interface that may fail is given an implementation that cannot, such as a `^fn() -> E!T` of a generic struct at `E = never`. It is a type of its own all the same: it does not convert to `T`, for which `r!`, which cannot trap, is written.
 
 ### 5.18 Type identity
 
@@ -1463,7 +1471,7 @@ kind :: fn(d: Day) -> string => match d {
 - Arms are separated by `,` (§2.8). An arm's body is a whole sequence, ending at the `,` or `}` after it; an arm whose body begins with a block-like form may leave out its `,`.
 - **Alternatives.** `p1 => p2 => body` matches if either pattern does. Every pattern before the last `=>` is an alternative; all alternatives must bind the same names with the same types. A pattern followed by `=>` is read as another alternative, and anything else as the body, so a body that is itself a pattern-shaped value followed by `=>` cannot occur: a body is an expression, and no expression is followed by `=>`.
 - **Guards.** `pattern where c => body` chooses the arm only if `c`, a `bool` expression that may use the pattern's names, is `true`. With alternatives, `where` follows the last one and guards them all. `where` in this position is a contextual keyword (§2.4).
-- **Exhaustiveness.** It is a compile error if some value of the scrutinee's type matches no arm, ignoring guards (an arm with a guard counts as matching nothing for exhaustiveness). It is also a compile error if an arm can never be chosen because earlier unguarded arms cover it.
+- **Exhaustiveness.** It is a compile error if some value of the scrutinee's type matches no arm, ignoring guards (an arm with a guard counts as matching nothing for exhaustiveness). It is also a compile error if an arm can never be chosen, because earlier unguarded arms cover it or because no value matches its pattern: `!e` on a `never!T` (§5.17).
 - `match` is an expression (§7.12). A case block after `or` or `and` (§10.4) is a `match` on the failure or success without the head, and has the same arms.
 
 ### 8.7 `return`
@@ -1571,13 +1579,15 @@ Values of `?T` and `E!T` implicitly wrap (§6.4), and the patterns that test a v
 
 Each shape pattern unwraps one level: against `??T`, `x?` binds the present `?T`, `x??` the `T`, and `null?` matches a present `null`; `null`, `null?` and `x??` are exhaustive. Against `E!?T`, `x!` binds the success value `?T`.
 
-The rules apply at every depth of a pattern: in `.Return(x)` against a payload `?i32`, `x` binds the optional and the arm matches every `.Return`; `.Return(null)` and `.Return(x?)` split it. Within `match`, an exhaustive set for `?T` is `null` plus patterns covering `T`; for `E!T`, `!p` patterns covering `E` plus patterns covering `T`.
+The rules apply at every depth of a pattern: in `.Return(x)` against a payload `?i32`, `x` binds the optional and the arm matches every `.Return`; `.Return(null)` and `.Return(x?)` split it. Within `match`, an exhaustive set for `?T` is `null` plus patterns covering `T`; for `E!T`, `!p` patterns covering `E` plus patterns covering `T`. A part whose type has no values (§5.17) needs no pattern: `x!` alone is exhaustive on `never!T`.
 
 *Rationale:* a bare name that tested for presence made the same pattern bind a `T` in a condition and a `?T` in a destructuring, and needed a second form, `?x`, for the value as it is. With `x?`, a pattern says what it tests, and the sigil is the one in the type: `?` for optionals, `!` for results.
 
 ### 9.4 Irrefutability
 
 A pattern is **irrefutable** for a type if it matches every value of the type. Irrefutable: `_`; a bare binding; a list or struct pattern of irrefutable sub-patterns against a tuple or struct type; a variant pattern of an enum with exactly one variant whose payload pattern is irrefutable. Every shape pattern, `null`, literal, constant and range pattern is refutable, and so is every pattern that is unwrapped against an optional or result (§9.3).
+
+What has no values (§5.17) cannot make a pattern fail: `p!` is irrefutable for `never!T` if `p` is for `T`, `null` is for `?never`, and a variant pattern is if every other variant's payload has no values.
 
 `for` patterns and declaring bindings (§4.5) must be irrefutable. A binding condition (§8.2) or the pattern of a let-else binding (§4.5) must be refutable; an irrefutable one is a compile error ("condition always succeeds", "pattern always matches").
 
@@ -1677,14 +1687,14 @@ A value `e: E` lifts to an enum type `F`:
 - **by payload**, if `F` has **exactly one** variant whose payload type is `E`: as that variant, `F.V(e)`;
 - **by spread**, if `F` includes `E` (§5.11): variant by variant, so `E.V(p)` becomes `F.V(p)`, the variant of the same name with the same payload.
 
-If both apply, lifting is ambiguous and a compile error. Lifting applies:
+If both apply, lifting is ambiguous and a compile error. `never` lifts into every type `F`, enum or not, since there is no error to convert (§5.17): `never!T` converts to `F!T` as the success it is. Lifting applies:
 
 - in `try` (§10.5) and `and` (§10.4);
 - in `return !e` and at any coercion site where an `E!T` is converted to `F!T` (this is a coercion, §6.4).
 
 Lifting by payload is one level: it does not search payloads of payloads. If two variants carry payload type `E`, lifting is ambiguous and a compile error; handle the error explicitly: `x or e => return !.Which(e)`. An error type that should take the variants of several others without nesting includes them by spread.
 
-Only an enum is a lifting target. An error type that is a struct (`CalcError :: struct { kind: ErrorKind, pos: usize }`) gets no lifting and no variant shorthand: its other fields are context that a lift would have to make up. Name the conversion in a function and call it where the context is known: `store(vars, v) or e => return !calc_error(.Memory(e), pos)`.
+Only an enum is a lifting target (of any type but `never`). An error type that is a struct (`CalcError :: struct { kind: ErrorKind, pos: usize }`) gets no lifting and no variant shorthand: its other fields are context that a lift would have to make up. Name the conversion in a function and call it where the context is known: `store(vars, v) or e => return !calc_error(.Memory(e), pos)`.
 
 ```
 LoadError :: enum { Parse(ParseError), Io(IoError), Missing }

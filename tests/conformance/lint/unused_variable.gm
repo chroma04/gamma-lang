@@ -14,7 +14,10 @@ risky :: fn(n: u32) -> Fail!u32 {
     n
 }
 
+sure :: fn() -> never!u32 => 1
+
 main :: fn() needs Out {
+    gone! := sure(); //~ WARNING [unused-variable]
     unused := 5; //~ WARNING [unused-variable]
     written := 1; //~ WARNING [unused-variable]
     written = 2;

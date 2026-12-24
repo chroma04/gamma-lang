@@ -108,6 +108,13 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   recovers, §15.2) rather than making every allocation return `E!T`. Postfix `?`/`!` always
   traps (`try` propagates and lifts into wider enum errors).
 
+- **`never` rules follow from "no values" (§5.17):** `no_values` in `check/exhaust.gm` drops
+  impossible constructors (cached in `Sema.no_values`; pointers and type params count as
+  inhabited); `never` lifts into any error type (`Coercion.NeverErr`). `P := e` with any
+  irrefutable pattern is `StmtKind.LetPat`, a one-arm `match` whose names are copied out.
+  Conversions between same-sized-set types (unit types, `never!T`/`T`, `?never`/`()`,
+  `()!T`/`?T`, `?()`/`bool`) are rejected: `docs/design/failure-and-absence.md`.
+
 ## House code style (beyond `gamma fmt`; lint-enforced where noted)
 Applies to all Gamma in the repo (compiler, lib, examples, bench, tools, tests, doc blocks).
 - **Last element is the value:** `return` only for early exits (`needless-return`), also in

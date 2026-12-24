@@ -490,6 +490,8 @@ pub Sema :: struct {
     /// their type.
     pub consts: List(tir.ConstDef),
     const_ids: hash_map.HashMap((source.Span, Ty), u32),
+    /// Whether the composite types that matches were checked on have no values (§5.17).
+    pub no_values: hash_map.HashMap(Ty, bool),
     /// The bodies of the instances of generic functions produced so far (§16.7).
     inst_defs: hash_map.HashMap(u32, tir.FnDef),
     /// The functions whose bodies are being checked, for cycles of compile-time
@@ -647,6 +649,7 @@ pub sema :: fn(l: ^load.Loader) -> Sema needs Alloc {
         yield_effect: null,
         consts: list(tir.ConstDef),
         const_ids: hash_map.hash_map((source.Span, Ty), u32),
+        no_values: hash_map.hash_map(Ty, bool),
         inst_defs: hash_map.hash_map(u32, tir.FnDef),
         checking: list(u32),
         len_exprs: list(struct { t: Ty, span: source.Span, arg: bool }),

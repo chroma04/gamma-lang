@@ -77,7 +77,8 @@ Results     E!T: return !.Err | try x (propagates & lifts into wider enum) | x o
                  if v! = x {} | if !e = x {} | x! (TRAPS if err!)
 ```
 
-`trap("msg")` aborts. For structured non-local exit, use an `esc` effect op (§12.2).
+`never!T` cannot fail: `x! := r` needs no `else`, `match r { x! => … }` is exhaustive, `try r` lifts into
+any error type (§5.17). `trap("msg")` aborts. For structured non-local exit, use an `esc` effect op (§12.2).
 
 ## Memory & Lifetimes
 

@@ -236,7 +236,7 @@ area :: fn(s: Shape) -> f32 => match s {
 
 Add a variant to `Shape` and every `match` over it that lacks a case stops compiling. There is no fallthrough.
 
-Guards (`if cond`) are allowed, but an arm with a guard counts as matching nothing for the exhaustiveness check, so guarded arms are usually followed by an unguarded one. It is also an error for an arm to be unreachable because earlier arms already cover it.
+Guards (`if cond`) are allowed, but an arm with a guard counts as matching nothing for the exhaustiveness check, so guarded arms are usually followed by an unguarded one. It is also an error for an arm to be unreachable, because earlier arms already cover it or because no value matches it.
 
 ### Patterns
 

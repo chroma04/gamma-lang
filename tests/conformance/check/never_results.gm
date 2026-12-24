@@ -1,0 +1,59 @@
+//! stage: check
+// What has no values needs no arm and cannot make a pattern fail (§5.17, §8.6, §9.4), and
+// `never` lifts into every error type (§10.6).
+Two :: enum { A(i32), B(never) }
+Pos :: struct { at: usize }
+Void :: enum { A(never), B(i32, never) }
+
+sure :: fn(n: i32) -> never!i32 => n
+risky :: fn(n: i32) -> u8!i32 => n
+
+ok_alone :: fn(r: never!i32) -> i32 => match r { x! => x }
+null_alone :: fn(r: ?never) -> i32 => match r { null => 0 }
+variant_alone :: fn(t: Two) -> i32 => match t { .A(x) => x }
+empty_enum :: fn(r: Void!i32) -> i32 => match r { x! => x }
+empty_array :: fn(r: ?[2]never) -> i32 => match r { null => 0 }
+no_elements :: fn(r: ?[0]never) -> i32 => match r { null => 0 } //~ ERROR `_` is not covered
+behind_pointer :: fn(r: ?^never) -> i32 => match r { null => 0 } //~ ERROR `_` is not covered
+parameter :: fn(E: type, r: E!i32) -> i32 => match r { x! => x } //~ ERROR `!_` is not covered
+part :: fn(r: never!i32) -> i32 => match r { 5 => 0 } //~ ERROR `-2147483648..=4` is not covered
+
+err_arm :: fn(r: never!i32) -> i32 => match r { x! => x, !e => e } //~ ERROR no value matches its pattern
+err_first :: fn(r: never!i32) -> i32 => match r { !e => e, x! => x } //~ ERROR no value matches its pattern
+some_arm :: fn(r: ?never) -> i32 => match r { null => 0, x? => x } //~ ERROR no value matches its pattern
+rest_arm :: fn(r: never!i32) -> i32 => match r { x! => x, _ => 0 } //~ ERROR earlier arms cover it
+
+can_fail :: fn() -> i32 {
+    x! := risky(1); //~ ERROR this pattern does not match every `u8!i32`
+    x
+}
+constant_part :: fn(t: (i32, i32)) -> i32 {
+    (b, 1) := t; //~ ERROR this pattern does not match every `(i32, i32)`
+    b
+}
+not_a_result :: fn() -> i32 {
+    x! := 5; //~ ERROR `p!` matches a successful result
+    x
+}
+needless_else :: fn() -> i32 {
+    x! = sure(1) else return 0; //~ ERROR always succeeds
+    x
+}
+needless_if :: fn(r: never!i32) -> i32 => if v! = r => v else 0 //~ ERROR always succeeds
+immutable :: fn() -> i32 {
+    x! :: sure(1);
+    x = 2; //~ ERROR cannot assign to `x`
+    x
+}
+one_variant :: fn(t: Two) -> i32 {
+    .A(x) := t;
+    x
+}
+
+SUM: i32 : { x! := sure(4); x + (sure(3) or 0) }
+@static_assert(SUM is 7)
+into_struct :: fn() -> Pos!i32 => sure(3)
+@static_assert(into_struct()! is 3)
+joined :: fn(c: bool) -> ?i32 => (if c => sure(1) else risky(2)) or null
+to_optional :: fn() -> ?i32 => try sure(1) //~ ERROR `try` does not convert between optionals and results
+to_plain :: fn() -> i32 => try sure(1) //~ ERROR `try` needs the function to return

@@ -523,8 +523,8 @@ parse_pattern_binding :: fn(p: ^Parser) -> Abort!?ast.StmtKind needs Alloc {
         b := ast.Binding(id: p.next_id(), names: names, ty: ty, kind: kind, init: box(value), span: p.span_from(start));
         return ast.StmtKind.Binding(attrs: empty_slice(ast.Attribute), binding: b)
     }
-    p.report(pat.span, NEEDS_ELSE);
-    ast.StmtKind.Expr(box(value))
+    // Whether the pattern can fail depends on the type of the value.
+    ast.StmtKind.LetPat(ast.PatBinding(pat: pat, ty: ty, kind: if is_const => .Const else .Var, value: box(value)))
 }
 
 NEEDS_ELSE :: "a binding with a pattern that can fail needs `else` to leave the sequence: `.V(x) = e else return …` (§4.5)"

@@ -138,10 +138,21 @@ pub StmtKind :: enum {
     Defer(is_err: bool, body: ^Stmt),
     When(^WhenStmt),
     While(WhileStmt),
+    /// `pattern := value` or `pattern :: value`, possibly annotated, with a pattern other
+    /// than a list of names (§4.5).
+    LetPat(PatBinding),
     /// `pattern = value else fallback` with a refutable pattern (§4.5).
     LetElse(pat: Pattern, value: ^Expr, fallback: ^Expr),
     /// A nested block used as a statement.
     Block(Block),
+}
+
+pub PatBinding :: struct {
+    pub pat: Pattern,
+    /// The annotated type, if any.
+    pub ty: ?^Expr,
+    pub kind: BindingKind,
+    pub value: ^Expr,
 }
 
 pub WhileStmt :: struct {

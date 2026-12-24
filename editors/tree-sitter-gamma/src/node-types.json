@@ -651,6 +651,10 @@
             "named": true
           },
           {
+            "type": "result_unwrap_expression",
+            "named": true
+          },
+          {
             "type": "tuple_expression",
             "named": true
           },
@@ -4607,6 +4611,10 @@
           },
           {
             "type": "parenthesized_expression",
+            "named": true
+          },
+          {
+            "type": "result_unwrap_expression",
             "named": true
           },
           {

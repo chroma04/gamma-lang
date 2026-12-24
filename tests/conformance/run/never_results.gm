@@ -1,0 +1,52 @@
+//! stage: run
+// A type without values needs no arm, no `else` and no error variant (§5.17), and a binding
+// takes any pattern that cannot fail (§4.5).
+Io :: enum { Bad(i32) }
+Pos :: struct { at: usize }
+Two :: enum { A(i32), B(never) }
+Pt :: struct { x: i32, y: i32 }
+One :: enum { V(i32) }
+Deep :: struct { a: i32, b: (never, u8) }
+
+sure :: fn(n: i32) -> never!i32 { n }
+unit_ :: fn() -> never!() {}
+pair :: fn() -> never!(i32, string) => (4, "four")
+wide :: fn() -> never!i128 => 1 << 100
+absent :: fn() -> ?never => null
+
+m1 :: fn(r: never!i32) -> i32 => match r { x! => x }
+m2 :: fn(r: ?never) -> i32 => match r { null => 7 }
+m3 :: fn(t: Two) -> i32 => match t { .A(x) => x }
+m4 :: fn(r: Deep!i32) -> i32 => match r { 0 => 1, x! => x }
+m5 :: fn(r: ?[2]never) -> i32 => match r { null => 9 }
+m6 :: fn(r: never!?i32) -> i32 => match r { null! => 0, x?! => x }
+
+try_enum :: fn() -> Io!i32 { x := try sure(1); if x is 5 { return !.Bad(1) } x + 1 }
+try_struct :: fn() -> Pos!i32 { try sure(2) + 1 }
+try_int :: fn() -> u8!i32 { try sure(3) + 1 }
+try_unit :: fn() -> u8!() { try unit_() }
+try_pair :: fn() -> Pos!string { (try pair()).1 }
+try_wide :: fn() -> u8!i128 { try wide() }
+conv :: fn() -> Io!i32 => sure(8)
+chain :: fn() -> Io!i32 => sure(8) and v => conv() and w => v + w
+gen :: fn(E: type, r: E!i32) -> E!i32 { x := try r; x * 2 }
+
+main :: fn() needs Out {
+    x! := sure(10);
+    x += 1;
+    y! :: sure(20);
+    (p, q)! := pair();
+    z!: never!i32 = sure(30);
+    unit! := unit_();
+    _ = unit;
+    _! := sure(1);
+    (a, (b, c)) := (1, (2, "c"));
+    .V(v) := One.V(5);
+    Pt(x: px, y: _) := Pt(x: 6, y: 7);
+    big! := wide();
+    print("{} {} {} {} {} {} {} {} {} {} {}\n", x, y, p, q, z, a, b, c, v, px, big);
+    print("{} {} {} {} {} {} {}\n", m1(sure(3)), m2(absent()), m3(.A(4)), m4(5), m5(null), m6(6), m6(null));
+    print("{} {} {} {} {} {} {} {} {}\n", try_enum()!, try_struct()!, try_int()!, try_unit() is !_, try_pair()!, try_wide()!, conv()!, chain()!, gen(sure(4))!);
+    for e! in [_](never!i32)(sure(1), 2) { print("{} ", e) }
+    print("\n")
+}

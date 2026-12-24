@@ -58,6 +58,15 @@ Versions and what each kind of change means are described in
 
 ### Changed
 
+- **What `never` rules out needs no code** (§5.17). A type that cannot be made without a value
+  of type `never` has no values, and the rules on patterns and errors now take that into
+  account: `match r { x! => … }` is exhaustive on a `never!T` and `match o { null => … }` on a
+  `?never` (before, `match` asked for an arm that it then reported as impossible); `x! := r`
+  needs no `else` on a `never!T`; and `never!T` lifts into `F!T` for every `F`, so `try` works
+  on it in any function that returns a result. A `_` arm written to get past the old error is
+  now reported, since earlier arms cover every value.
+- **A binding takes any pattern that cannot fail**, as §4.5 said: `(a, (b, c)) := t`,
+  `Pt(x: px, y: _) := p` and `.V(x) := e` for an enum of one variant were syntax errors.
 - **Vector code built with gcc is faster**: `spectralnorm` 3 times in Safe builds, and `nbody`
   2.3 times in Checked and 1.6 times in Fast ones. gcc kept a `#simd` value as separate
   numbers and moved it through memory between instructions.

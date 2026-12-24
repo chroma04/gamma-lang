@@ -30,6 +30,7 @@ coerce_bytes :: fn(m: ^Machine, span: source.Span, kind: tir.Coercion, from, to:
             m.make_res(to, dst, false, m.res_payload(from, b))
         }
     }
+    .NeverErr => m.make_res(to, dst, false, m.res_payload(from, b)),
     .LiftErr(variant) => {
         if m.res_is_err(from, b) {
             derr := m.res_types(to).err;

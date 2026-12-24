@@ -472,6 +472,11 @@ stmt :: fn(w: ^Walker, s: ^const ast.Stmt) needs Alloc {
             w.pop_label(x.label);
             w.pop_scope()
         }
+        .LetPat(b) => {
+            if t? = b.ty { w.expr(t) }
+            w.expr(b.value);
+            w.pattern(&b.pat, w.type_of(b.value.span), s.span.hi)
+        }
         .LetElse(pat, value, fallback) => {
             w.expr(value);
             w.expr(fallback);

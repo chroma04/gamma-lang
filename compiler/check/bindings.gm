@@ -89,6 +89,51 @@ destructure :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
     .LetTuple(locals.items, init)
 }
 
+/// `P := e` with a pattern that matches every value of `e`'s type (§4.5): the names are
+/// variables of their own, which take their values from a `match` of the one arm.
+pattern_binding :: fn(cx: ^FnCx, b: ^const ast.PatBinding) -> tir.Stmt needs Load {
+    tys := &cx.s.tys;
+    annot: ?Ty = null;
+    if t? = b.ty { annot = cx.resolve_ty(t) }
+    ex := cx.expr(b.value, annot);
+    init := if t? = annot => cx.coerce(ex, t) else ex;
+    vty := cx.infer.resolve(cx.s, init.ty);
+    binds := list(PatBind);
+    errors := cx.s.l.diags.error_count();
+    pat := cx.pattern(&b.pat, vty, .Irrefutable, &binds);
+    if not tys.is_error(vty) and cx.s.l.diags.error_count() is errors and not irrefutable(cx.s, pat) {
+        cx.error(b.pat.span, str.format("this pattern does not match every `{}`, so its binding needs `else` to leave the sequence: `.V(x) = e else return …` (§4.5)", cx.show(vty)))
+    }
+    span := b.pat.span.to(b.value.span);
+    locals := list(?u32);
+    values := list(Expr);
+    elems := list(Ty);
+    for x in binds {
+        ty := cx.locals[x.local].ty;
+        // What the program names is the variable; the pattern's own local only carries the
+        // value to it.
+        cx.locals[x.local].span = source.DUMMY;
+        id := cx.new_local(x.name, ty, b.kind is .Var, x.span);
+        cx.declare(x.name, .Var(id), x.span);
+        locals.push(id);
+        elems.push(ty);
+        values.push(tir.mk(ty, .Local(x.local), x.span)^)
+    }
+    body := match binds.len {
+        0 => unit(cx.s, span),
+        1 => &values[0],
+        _ => tir.mk(tys.tuple(elems.items), .Aggregate(values.items), span),
+    };
+    arms := list(tir.Arm);
+    arms.push(tir.Arm(pat: pat, guard: null, body: body));
+    m := tir.mk(body.ty, .Match(init, arms.items), span);
+    match binds.len {
+        0 => .Expr(m),
+        1 => .Let(locals[0]?, m),
+        _ => .LetTuple(locals.items, m),
+    }
+}
+
 Declared :: struct {
     name: string,
     id: u32,

@@ -448,6 +448,7 @@ coercion_text :: fn(c: tir.Coercion) -> string needs Alloc => match c {
     .LiftErr(v) => str.format("LiftErr {{ variant: {} }}", v),
     .Spread => "Spread",
     .SpreadErr => "SpreadErr",
+    .NeverErr => "NeverErr",
     _ => @variant_name(c),
 }
 
