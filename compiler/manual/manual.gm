@@ -11,8 +11,9 @@
 //! release; `docs/primer.md` and `gamma-spec.md` in the repository, `doc_path`).
 
 arena :: import "std/arena"
-load :: import "../load"
 fs :: import "std/fs"
+io :: import "std/io"
+load :: import "../load"
 str :: import "std/str"
 
 PRIMER_USAGE :: `usage: gamma primer
@@ -226,7 +227,7 @@ doc_path :: fn(installed, in_repo: string) -> string needs Alloc + Env + Fs {
 read_doc :: fn(installed, in_repo: string) -> ?string needs Alloc + Env + Err + Fs {
     path := doc_path(installed, in_repo);
     fs.read_all(path) or e => {
-        eprint("gamma: cannot read {}: {}\n", path, load.describe_read_error(e));
+        eprint("gamma: cannot read {}: {}\n", path, io.describe(e));
         return null
     }
 }

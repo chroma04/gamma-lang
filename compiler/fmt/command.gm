@@ -39,7 +39,7 @@ pub command :: fn(args: []const string) -> u8 needs Alloc + Err + Fs + In + Out 
         files := list(string);
         for p in paths {
             collect_gm_files(p, &files) or e => {
-                eprint("gamma: {}: {}\n", p, load.os_error_text(e));
+                eprint("gamma: {}: {}\n", p, io.describe(e));
                 return 1
             }
         }
@@ -57,7 +57,7 @@ filter :: fn(check: bool) -> u8 needs Alloc + Err + In + Out {
     defer a.deinit();
     with a.allocator() {
         data := io.read_all() or e => {
-            eprint("gamma: <stdin>: {}\n", load.describe_read_error(e));
+            eprint("gamma: <stdin>: {}\n", io.describe(e));
             return 1
         };
         if not data.utf8_valid() {
@@ -85,7 +85,7 @@ format_file :: fn(path: string, check: bool) -> bool needs Alloc + Err + Fs + Ou
     defer a.deinit();
     with a.allocator() {
         src := fs.read_all(path) or e => {
-            eprint("gamma: {}: {}\n", path, load.describe_read_error(e));
+            eprint("gamma: {}: {}\n", path, io.describe(e));
             return false
         };
         if not src.utf8_valid() {
@@ -102,7 +102,7 @@ format_file :: fn(path: string, check: bool) -> bool needs Alloc + Err + Fs + Ou
             return false
         }
         fs.write_all(path, out) or e => {
-            eprint("gamma: {}: {}\n", path, load.os_error_text(e));
+            eprint("gamma: {}: {}\n", path, io.describe(e));
             return false
         };
         return true

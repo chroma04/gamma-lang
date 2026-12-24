@@ -454,14 +454,7 @@ process_file :: fn(path: string, in_opts: driver.Options, lint_opts: ^const lint
 apply_build_settings :: fn(input: string, opts: ^driver.Options) -> string!() needs Alloc + Fs {
     settings := (try pkg.root_settings(input, opts.profile)) or return;
     if not opts.mode_given {
-        if m? = settings.mode {
-            opts.mode = match m {
-                .Debug => driver.Mode.Debug,
-                .Checked => driver.Mode.Checked,
-                .Safe => driver.Mode.Safe,
-                .Fast => driver.Mode.Fast,
-            }
-        }
+        if m? = settings.mode { opts.mode = m }
     }
     if not opts.debug_info_given {
         if d? = settings.debug_info { opts.debug_info = d }

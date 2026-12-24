@@ -50,7 +50,7 @@ Run :: Host + Coro
 
 /// The build mode (§1.4): checked operations trap except in `Fast` mode. The interpreter
 /// checks every memory access in every mode, so `Safe` runs exactly as `Checked`.
-pub Mode :: enum { Debug, Checked, Safe, Fast }
+pub Mode :: load.Mode
 
 /// A trap: its message, where it happened and, in Debug builds, the calls it left,
 /// innermost first (each called function and the location of its call).

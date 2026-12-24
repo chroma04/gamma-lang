@@ -90,7 +90,7 @@ git :: fn(git_dir: ?string, args: []const string, env: []const string) -> string
     argv.extend(args);
     r := run(argv.items);
     if r.code is 127 and (str.contains(r.err, "No such file") or r.err.len is 0 or str.contains(r.err, "not found")) {
-        return !"cannot run `git` (is it installed?): No such file or directory (os error 2)"
+        return !"cannot run `git` (is it installed?): file or directory not found"
     }
     if r.ok { return r.out }
     sub := "git";
@@ -211,16 +211,13 @@ TreeEntry :: struct {
     link: ?string,
 }
 
-link_target :: fn(path: string) -> string!string needs Alloc + Proc {
-    args := [2]string("readlink", path);
-    r := run(args[..]);
-    if not r.ok { return !str.format("cannot read {}: {}", path, if r.err.len > 0 => str.trim(r.err) else "not a symbolic link") }
-    out := r.out;
-    if out.ends_with("\n") { out = out[0..out.len - 1] }
-    out
+link_target :: fn(path: string) -> string!string needs Alloc + Fs {
+    buf := make(u8, 4096);
+    n := Fs.read_link(path, buf) or e => { return !str.format("cannot read {}: {}", path, io_message(e)) };
+    string(buf[0..n])
 }
 
-collect_entries :: fn(root, rel: string, out: ^List(TreeEntry)) -> string!() needs Alloc + Fs + Proc {
+collect_entries :: fn(root, rel: string, out: ^List(TreeEntry)) -> string!() needs Alloc + Fs {
     names := list(string);
     kinds := list(fs.FileKind);
     for r in fs.entries(root) {
@@ -366,7 +363,7 @@ resolve_within :: fn(at: ^List(string), target: string, entries: []const TreeEnt
 /// bytes, and the target; so a link never has the same record as a file. Written
 /// `sha256:<hex>`. A link that points outside the tree is an error.
 #allow("needless-pub")
-pub tree_checksum :: fn(root: string) -> string!string needs Alloc + Fs + Proc {
+pub tree_checksum :: fn(root: string) -> string!string needs Alloc + Fs {
     whole := [1]string("");
     scoped_checksum(root, whole[..])
 }
@@ -375,7 +372,7 @@ pub tree_checksum :: fn(root: string) -> string!string needs Alloc + Fs + Proc {
 /// `""` for the whole tree; none inside another), hashed like `tree_checksum` with paths
 /// relative to `root`, so a package in a subdirectory is hashed without the rest of its
 /// repository. A link that points outside these directories is an error.
-scoped_checksum :: fn(root: string, dirs: []const string) -> string!string needs Alloc + Fs + Proc {
+scoped_checksum :: fn(root: string, dirs: []const string) -> string!string needs Alloc + Fs {
     entries := list(TreeEntry);
     scopes := list(List(string));
     for d in dirs {
@@ -416,27 +413,41 @@ le_bytes :: fn(n: usize) -> [8]u8 {
 // Permissions and use stamps
 // ---------------------------------------------------------------------------------
 
-/// Runs `chmod` with `mode` on the tree at `root`, ignoring failure.
-chmod_tree :: fn(mode, root: string) needs Alloc + Proc {
-    args := [4]string("chmod", "-R", mode, root);
-    _ = run(args[..])
+apply_mode :: fn(path: string, adjust: fn(mode: u32, is_dir: bool) -> u32) needs Fs {
+    info := Fs.lstat(path) or return;
+    if info.kind is .Symlink { return }
+    _ = Fs.set_mode(path, adjust(info.mode, info.kind is .Dir))
+}
+
+walk_modes :: fn(root: string, adjust: fn(mode: u32, is_dir: bool) -> u32) needs Alloc + Fs {
+    apply_mode(root, adjust);
+    for r in fs.walk(root) {
+        e := r or continue;
+        if e.kind is not .Symlink { apply_mode(e.path, adjust) }
+    }
 }
 
 /// Removes the write permission from the tree at `root`, files and directories alike, so
 /// that editing a package in place fails instead of silently changing what every build
 /// that uses the checkout sees.
-pub make_read_only :: fn(root: string) needs Alloc + Proc { chmod_tree("a-w", root) }
+pub make_read_only :: fn(root: string) needs Alloc + Fs {
+    walk_modes(root, fn(mode: u32, _: bool) -> u32 => mode & ~u32(0o222))
+}
 
 /// Restores the owner's write permission in the tree at `root` (and read and search
 /// permission of directories), as needed to delete it.
-make_writable :: fn(root: string) needs Alloc + Proc { chmod_tree("u+rwX", root) }
+make_writable :: fn(root: string) needs Alloc + Fs {
+    walk_modes(root, fn(mode: u32, is_dir: bool) -> u32 => mode | (if is_dir => u32(0o700) else u32(0o600)))
+}
 
 /// Normalizes the permissions of an unpacked tree: the owner can read and write
 /// everything, and special bits (setuid, sticky) are dropped.
-sanitize_modes :: fn(root: string) needs Alloc + Proc { chmod_tree("u+rwX,u-s,g-s,a-t", root) }
+sanitize_modes :: fn(root: string) needs Alloc + Fs {
+    walk_modes(root, fn(mode: u32, is_dir: bool) -> u32 => (mode & 0o777) | (if is_dir => u32(0o700) else u32(0o600)))
+}
 
 /// Deletes the tree at `path`, which may be read-only.
-remove_tree :: fn(path: string) -> IoError!() needs Alloc + Fs + Proc {
+remove_tree :: fn(path: string) -> IoError!() needs Alloc + Fs {
     make_writable(path);
     fs.remove_all(path)
 }
@@ -446,9 +457,12 @@ remove_tree :: fn(path: string) -> IoError!() needs Alloc + Fs + Proc {
 stamp_of :: fn(dir: string) -> string needs Alloc => str.format("{}.used", dir)
 
 /// Records that the checkout `dir` is in use now.
-mark_used :: fn(dir: string) needs Alloc + Proc {
-    args := [2]string("touch", stamp_of(dir));
-    _ = run(args[..])
+mark_used :: fn(dir: string) needs Alloc + Clock + Fs {
+    p := stamp_of(dir);
+    if f! = Fs.open(p, fs.OpenOptions(read: false, write: true, create: true)) {
+        Fs.close(f)
+    }
+    _ = Fs.set_modified(p, Clock.wall())
 }
 
 /// The time (Unix nanoseconds) the checkout `dir` was last used: its stamp's, else its own

@@ -66,7 +66,7 @@ load_prelude_module :: fn(l: ^Loader, dir: string) -> ?usize needs Alloc + Fs {
 read_core_file :: fn(l: ^Loader, dir: string, file: string) -> ?ast.File needs Alloc + Fs {
     path := join(dir, str.format("{}.gm", file));
     text := fs.read_all(path) or e => {
-        l.diags.report(source.DUMMY, str.format("cannot read {}: {}", path, describe_read_error(e)));
+        l.diags.report(source.DUMMY, str.format("cannot read {}: {}", path, io.describe(e)));
         return null
     };
     l.parse_text(str.format("{}{}.gm", CORE_PREFIX, file), text)

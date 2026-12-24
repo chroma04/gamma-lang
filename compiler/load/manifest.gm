@@ -85,7 +85,7 @@ pub Source :: enum {
 }
 
 /// The build modes `mode` may name.
-pub BuildMode :: enum { Debug, Checked, Safe, Fast }
+pub BuildMode :: Mode
 
 /// The keys of a `[build]` table or a `[profile.*]` table. A key that is not written is
 /// `null`; a profile replaces (does not extend) the keys it writes.

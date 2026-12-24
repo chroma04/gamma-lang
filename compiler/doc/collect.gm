@@ -109,7 +109,7 @@ load_module :: fn(files: []const string, name, path: string) -> Failure!Module n
     r := reader();
     for f in files {
         src := fs.read_all(f) or e => {
-            r.diags.report(source.DUMMY, str.format("cannot read {}: {}", f, load.describe_read_error(e)));
+            r.diags.report(source.DUMMY, str.format("cannot read {}: {}", f, io.describe(e)));
             return !Failure(message: render_diagnostics(&r.sm, &r.diags))
         };
         try r.read_file(f, src)

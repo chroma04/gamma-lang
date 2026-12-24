@@ -14,6 +14,7 @@
 
 arena :: import "std/arena"
 fs :: import "std/fs"
+io :: import "std/io"
 load :: import "../load"
 str :: import "std/str"
 
@@ -194,11 +195,11 @@ write_file :: fn(path, text: string) -> Failure!() needs Alloc + Fs {
     parent := load.parent(path) or "";
     if parent.len > 0 {
         fs.make_dir_all(parent) or e => {
-            return !fail(str.format("gamma: {}: {}", parent, load.os_error_text(e)))
+            return !fail(str.format("gamma: {}: {}", parent, io.describe(e)))
         }
     }
     fs.write_all(path, text) or e => {
-        return !fail(str.format("gamma: {}: {}", path, load.os_error_text(e)))
+        return !fail(str.format("gamma: {}: {}", path, io.describe(e)))
     }
 }
 
@@ -230,7 +231,7 @@ library_path :: fn(path: string) -> string needs Alloc + Env + Fs {
 
 root_name :: fn(path: string) -> Failure!string needs Alloc + Fs {
     _ = Fs.stat(path) or e => {
-        return !fail(str.format("gamma: {}: {}", path, load.os_error_text(e)))
+        return !fail(str.format("gamma: {}: {}", path, io.describe(e)))
     };
     canon := load.normalize(load.join(load.working_dir(), path));
     dir: ?string = if load.is_dir(canon) => canon else load.parent(canon);
@@ -297,7 +298,7 @@ load_modules :: fn(path: string, all: bool) -> Failure![]Module needs Alloc + Fs
 
 /// The `.gm` files directly in `dir`, in name order.
 gm_files :: fn(dir: string) -> Failure![]string needs Alloc + Fs {
-    files := load.dir_gm_files(dir) or err => return !fail(str.format("gamma: {}: {}", dir, load.os_error_text(err)));
+    files := load.dir_gm_files(dir) or err => return !fail(str.format("gamma: {}: {}", dir, io.describe(err)));
     files.items.sort();
     files.items
 }
@@ -308,7 +309,7 @@ module_dirs :: fn(dir, rel: string, out: ^List(ModuleDir)) -> Failure!() needs A
     if (try gm_files(dir)).len > 0 { out.push(ModuleDir(dir: dir, rel: rel)) }
     subs := list(string);
     for r in fs.entries(dir) {
-        e := r or err => return !fail(str.format("gamma: {}: {}", dir, load.os_error_text(err)));
+        e := r or err => return !fail(str.format("gamma: {}: {}", dir, io.describe(err)));
         if load.is_dir(load.join(dir, e.name)) { subs.push(str.format("{}", e.name)) }
     }
     subs.items.sort();
