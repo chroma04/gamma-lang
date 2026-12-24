@@ -375,6 +375,8 @@ stream :: fn(b: ^Builder) -> Fail!List(Node) needs Alloc + Sys {
 
 // Builds the node that starts with event `e`, which this deletes.
 node :: fn(b: ^Builder, e: ^Event) -> Fail!Node needs Alloc + Sys {
+    // Also when memory runs out. Deleting an event clears it, so doing it again does nothing.
+    defer lib.yaml_event_delete(e);
     k := e.kind;
     if k is SCALAR {
         s := e.data.scalar;
@@ -387,22 +389,16 @@ node :: fn(b: ^Builder, e: ^Event) -> Fail!Node needs Alloc + Sys {
         };
         n := Node.Scalar(Scalar(text: copy(s.value, s.length), style: style, tag: copy_z(s.tag)));
         b.remember(s.anchor, n);
-        lib.yaml_event_delete(e);
         return n
     }
     if k is ALIAS {
-        found := b.lookup(e.data.scalar.anchor);     // before the event frees the name
-        at := e.start;
-        lib.yaml_event_delete(e);
-        return found or !.UnknownAlias(at)
+        return b.lookup(e.data.scalar.anchor) or !.UnknownAlias(e.start)
     }
     if b.depth >= b.max_depth {
-        at := e.start;
-        lib.yaml_event_delete(e);
-        return !.TooDeep(at)
+        return !.TooDeep(e.start)
     }
     anchor := copy_z(e.data.collection.anchor);
-    lib.yaml_event_delete(e);
+    lib.yaml_event_delete(e);                           // not kept while its children are built
     b.depth += 1;
     defer b.depth -= 1;
     child := blank_event();
