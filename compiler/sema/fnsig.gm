@@ -225,42 +225,68 @@ check_distinct :: fn(s: ^Sema, span: source.Span, refs: []const EffectRef) needs
 pub may_coincide :: fn(s: ^const Sema, a, b: ^const EffectRef) -> bool {
     if a.eff is not b.eff or types.cmp_ref(a, b) is 0 { return false }
     for i in 0..a.args.len.min(b.args.len) {
-        if .Type(x) = a.args[i] and .Type(y) = b.args[i] {
-            if s.provably_distinct(x, y) { return false }
-        }
+        if not s.arg_may_unify(a.args[i], b.args[i]) { return false }
     }
     true
 }
 
-provably_distinct :: fn(s: ^const Sema, a, b: Ty) -> bool {
-    if not s.tys.has_param(a) and not s.tys.has_param(b) { return a is not b }
+/// Whether `a` and `b` can become the same type for some choice of their generic
+/// arguments. A parameter matches anything; the check over-approximates when one
+/// parameter occurs twice.
+pub may_unify :: fn(s: ^const Sema, a, b: Ty) -> bool {
+    if a is b { return true }
     ka := s.tys.kind(a);
     kb := s.tys.kind(b);
-    if ka is .Param(_) or kb is .Param(_) { return false }
+    if ka is .Param(_) or kb is .Param(_) { return true }
     match ka {
-        .Ptr(_, x) => if .Ptr(_, y) = kb { return s.provably_distinct(x, y) }
-        .Slice(_, x) => if .Slice(_, y) = kb { return s.provably_distinct(x, y) }
-        .ManyPtr(_, x) => if .ManyPtr(_, y) = kb { return s.provably_distinct(x, y) }
-        .Optional(x) => if .Optional(y) = kb { return s.provably_distinct(x, y) }
+        .ParamArray(_, x) => match kb {
+            .ParamArray(_, y) => .Array(_, y, _) => return s.may_unify(x, y),
+            _ => return false,
+        }
+        .Array(m, x, i) => match kb {
+            .ParamArray(_, y) => return s.may_unify(x, y),
+            .Array(n, y, j) => return m is n and i is j and s.may_unify(x, y),
+            _ => return false,
+        }
+        .Ptr(c, x) => if .Ptr(d, y) = kb { return c is d and s.may_unify(x, y) }
+        .Slice(c, x) => if .Slice(d, y) = kb { return c is d and s.may_unify(x, y) }
+        .ManyPtr(c, x) => if .ManyPtr(d, y) = kb { return c is d and s.may_unify(x, y) }
+        .Optional(x) => if .Optional(y) = kb { return s.may_unify(x, y) }
+        .Cont(x) => if .Cont(y) = kb { return s.may_unify(x, y) }
+        .Result(e1, o1) => if .Result(e2, o2) = kb { return s.may_unify(e1, e2) and s.may_unify(o1, o2) }
+        .Tuple(x, n) => if .Tuple(y, m) = kb {
+            if x.len is not y.len or n.len is not m.len { return false }
+            for i, nm in enumerate(n) {
+                if nm is not m[i] { return false }
+            }
+            for i, p in enumerate(x) {
+                if not s.may_unify(p, y[i]) { return false }
+            }
+            return true
+        }
         .Adt(x, xs) => if .Adt(y, ys) = kb {
-            if s.tys.template(x) is not s.tys.template(y) { return true }
-            for i in 0..xs.len.min(ys.len) {
-                if .Type(p) = xs[i] and .Type(q) = ys[i] {
-                    if s.provably_distinct(p, q) { return true }
-                }
+            if s.tys.template(x) is not s.tys.template(y) or xs.len is not ys.len { return false }
+            for i, p in enumerate(xs) {
+                if not s.arg_may_unify(p, ys[i]) { return false }
             }
-            return false
+            return true
         }
-        .Tuple(x, _) => if .Tuple(y, _) = kb {
-            if x.len is not y.len { return true }
-            for i in 0..x.len {
-                if s.provably_distinct(x[i], y[i]) { return true }
-            }
-            return false
-        }
+        .Fn(_) => return kb is .Fn(_),
+        .FnPtr(_) => return kb is .FnPtr(_),
         _ => {}
     }
-    @variant_name(ka) is not @variant_name(kb)
+    false
+}
+
+pub arg_may_unify :: fn(s: ^const Sema, a, b: GenericArg) -> bool => match a {
+    .Type(x) => match b {
+        .Type(y) => s.may_unify(x, y),
+        .Value(_) => s.tys.kind(x) is .Param(_),
+    }
+    .Value(x) => match b {
+        .Value(y) => types.cmp_key(&x, &y) is 0,
+        .Type(t) => s.tys.kind(t) is .Param(_),
+    }
 }
 
 /// Whether a parameter's annotation is `effects`: an effect-set parameter (§16.6).

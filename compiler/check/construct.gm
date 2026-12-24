@@ -379,7 +379,7 @@ instance_default :: fn(cx: ^FnCx, inst: u32, tid: u32, d: ^const ast.Expr, ex: ^
         if j < args.len { map.push(sema.Subst(param: p, ty: args[j])) }
     }
     locals := list(tir.LocalDecl);
-    mc := MonoCx(map: map.items, fn_map: list(FnPair), handler_map: list(FnPair), span: span, copying: false, locals: &locals, erased: empty_slice(struct { param: u32, table: u32, text: u32 }), sites: null);
+    mc := mono_cx(map.items, span, &locals);
     v := tir.clone_expr(ex);
     mono_expr(s, &mc, v);
     if names_params(s, v) {

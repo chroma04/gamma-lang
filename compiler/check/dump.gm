@@ -198,11 +198,7 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
         }
         .Unary(op, x) => {
             kids.push(x);
-            str.format("unary {}", match op {
-                .Neg => "Neg",
-                .BitNot => "BitNot",
-                .Not => "Not",
-            })
+            str.format("unary {}", @variant_name(op))
         }
         .Binary(op, a, b) => {
             kids.push(a);
@@ -435,48 +431,27 @@ escaped :: fn(prefix: string, bytes: []const u8) -> string needs Alloc {
 }
 
 binop_text :: fn(op: tir.BinOp) -> string needs Alloc => match op {
-    .Add(f) => str.format("Add({})", flavor_text(f)),
-    .Sub(f) => str.format("Sub({})", flavor_text(f)),
-    .Mul(f) => str.format("Mul({})", flavor_text(f)),
-    .Shl(f) => str.format("Shl({})", flavor_text(f)),
+    .Add(f) => str.format("Add({})", @variant_name(f)),
+    .Sub(f) => str.format("Sub({})", @variant_name(f)),
+    .Mul(f) => str.format("Mul({})", @variant_name(f)),
+    .Shl(f) => str.format("Shl({})", @variant_name(f)),
     _ => @variant_name(op),
 }
 
-flavor_text :: fn(f: ast.Flavor) -> string => @variant_name(f)
-
 coercion_text :: fn(c: tir.Coercion) -> string needs Alloc => match c {
     .LiftErr(v) => str.format("LiftErr {{ variant: {} }}", v),
-    .Spread => "Spread",
-    .SpreadErr => "SpreadErr",
-    .NeverErr => "NeverErr",
     _ => @variant_name(c),
 }
 
 /// A placeholder's spec as `gamma tir` writes it.
 spec_text :: fn(spec: ^const tir.FmtSpec, out: ^List(u8)) needs Alloc {
-    align := match spec.align {
-        .Auto => "Auto",
-        .Left => "Left",
-        .Right => "Right",
-        .Center => "Center",
-    };
-    kind := match spec.kind {
-        .Display => "Display",
-        .Hex => "Hex",
-        .HexUpper => "HexUpper",
-        .Oct => "Oct",
-        .Bin => "Bin",
-        .Exp => "Exp",
-        .Quote => "Quote",
-        .Dec => "Dec",
-    };
-    out.write("FmtSpec {{ fill: {}, align: {}, plus: {}, alt: {}, zero: {}, width: {}, precision: ", spec.fill, align, spec.plus, spec.alt, spec.zero, spec.width);
+    out.write("FmtSpec {{ fill: {}, align: {}, plus: {}, alt: {}, zero: {}, width: {}, precision: ", spec.fill, @variant_name(spec.align), spec.plus, spec.alt, spec.zero, spec.width);
     if p? = spec.precision {
         out.write("Some({})", p)
     } else {
         out.extend("None")
     }
-    out.write(", kind: {} }}", kind)
+    out.write(", kind: {} }}", @variant_name(spec.kind))
 }
 
 write_block :: fn(d: ^Dump, depth: usize, b: ^tir.Block) needs Alloc {
@@ -597,19 +572,15 @@ write_pat :: fn(d: ^Dump, depth: usize, p: ^const tir.Pat) needs Alloc {
 }
 
 builtin_text :: fn(op: tir.Builtin) -> string needs Alloc => match op {
-    .Pow(f) => str.format("Pow({})", flavor_text(f)),
-    .AtomicRmw(r) => str.format("AtomicRmw({})", rmw_text(r)),
-    .Sys(s) => str.format("Sys({})", sys_text(s)),
+    .Pow(f) => str.format("Pow({})", @variant_name(f)),
+    .AtomicRmw(r) => str.format("AtomicRmw({})", @variant_name(r)),
+    .Sys(s) => str.format("Sys({})", @variant_name(s)),
     .Asm(outputs, inputs) => str.format("Asm {{ outputs: {}, inputs: {} }}", outputs, inputs),
     .StaticAssert(id) => str.format("StaticAssert({})", id),
     .InstanceDefault(id) => str.format("InstanceDefault({})", id),
     .Cover(id) => str.format("Cover({})", id),
     _ => @variant_name(op),
 }
-
-rmw_text :: fn(op: tir.RmwOp) -> string => @variant_name(op)
-
-sys_text :: fn(op: tir.SysOp) -> string => @variant_name(op)
 
 soa_op_text :: fn(op: tir.SoaOp) -> string needs Alloc => match op {
     .Slice(x) => str.format("Slice {{ lo: {}, hi: {}, inclusive: {} }}", x.lo, x.hi, x.inclusive),

@@ -274,7 +274,7 @@ check_bits_struct :: fn(s: ^Sema, span: source.Span, underlying: Ty, fields: []c
     total: u64 = 0;
     for f in fields {
         if w? = s.bit_width(f.ty) {
-            total += w
+            total += u64(w)
         } else {
             s.error(span, str.format("field `{}` of a `#bits` struct must be `bool`, an integer, an enum with an explicit tag type or another `#bits` struct", f.name))
         }
@@ -284,9 +284,9 @@ check_bits_struct :: fn(s: ^Sema, span: source.Span, underlying: Ty, fields: []c
     }
 }
 
-pub(package) bit_width :: fn(s: ^const Sema, t: Ty) -> ?u64 => match s.tys.kind(t) {
+pub bit_width :: fn(s: ^const Sema, t: Ty) -> ?u32 => match s.tys.kind(t) {
     .Bool => 1,
-    .Int(_, bits) => u64(bits),
+    .Int(_, bits) => u32(bits),
     .Adt(id, _) => {
         info := &s.adts[id];
         match info.kind {
@@ -311,7 +311,7 @@ pub(package) bit_width :: fn(s: ^const Sema, t: Ty) -> ?u64 => match s.tys.kind(
 /// The width in bits of a value of `t` as a `#bits` field (§5.10.5), or for any other
 /// type its size in bits.
 pub field_bits :: fn(s: ^Sema, t: Ty) -> u32 needs Alloc {
-    if w? = s.bit_width(t) { return w.to(u32) }
+    if w? = s.bit_width(t) { return w }
     (8 * s.layout(t).size).to(u32)
 }
 
@@ -783,14 +783,6 @@ pub subst :: fn(s: ^Sema, t: Ty, map: []const Subst) -> Ty needs Load {
         }
         .Fn(sig) => s.tys.intern(.Fn(s.subst_sig(&sig, map))),
         .FnPtr(sig) => s.tys.intern(.FnPtr(s.subst_sig(&sig, map))),
-        .Ptr(c, x) => s.tys.ptr(c, s.subst(x, map)),
-        .ManyPtr(c, x) => s.tys.many_ptr(c, s.subst(x, map)),
-        .Slice(c, x) => s.tys.slice(c, s.subst(x, map)),
-        .Array(len, elem, kind) => {
-            ak: types.ArrayKind = kind;
-            if .Enum(e) = kind { ak = .Enum(s.subst(e, map)) }
-            s.tys.intern(.Array(len, s.subst(elem, map), ak))
-        }
         .ParamArray(len, elem) => {
             l := s.subst(len, map);
             el := s.subst(elem, map);
@@ -824,20 +816,8 @@ pub subst :: fn(s: ^Sema, t: Ty, map: []const Subst) -> Ty needs Load {
             hook := s.computed_hook or return s.tys.error();
             hook(s, id, vt, new_args.items)
         }
-        .Optional(x) => s.tys.optional(s.subst(x, map)),
-        .Cont(x) => s.tys.intern(.Cont(s.subst(x, map))),
-        .Result(err, ok) => {
-            e := s.subst(err, map);
-            o := s.subst(ok, map);
-            s.tys.result(e, o)
-        }
-        .Tuple(elems, names) => {
-            out := list(Ty);
-            for e in elems { out.push(s.subst(e, map)) }
-            s.tys.intern(.Tuple(out.items, names))
-        }
         .Effects(set) => s.tys.intern(.Effects(s.subst_effects(&set, map))),
-        _ => t,
+        _ => s.tys.intern(types.map_kind(k, fn(x: Ty) => s.subst(x, map))),
     }
 }
 

@@ -77,7 +77,7 @@ produce_instance :: fn(s: ^Sema, req: sema.MonoRequest) needs Load {
     s.soa_span = req.span;
     s.check_len_exprs(map.items, req.span);
     locals := list(tir.LocalDecl);
-    mc := MonoCx(map: map.items, fn_map: list(FnPair), handler_map: list(FnPair), span: req.span, copying: false, locals: &locals, erased: empty_slice(struct { param: u32, table: u32, text: u32 }), sites: null);
+    mc := mono_cx(map.items, req.span, &locals);
     mc.fn_map.push(FnPair(from: req.generic, to: req.instance));
     for l in def.locals {
         x := l;
@@ -113,6 +113,17 @@ MonoCx :: struct {
     erased: []const struct { param: u32, table: u32, text: u32 },
     sites: ?^List(struct { param: u32, args: ?Ty }),
 }
+
+mono_cx :: fn(map: []const sema.Subst, span: source.Span, locals: ^List(tir.LocalDecl), sites: ?^List(struct { param: u32, args: ?Ty }) = null) -> MonoCx needs Alloc => MonoCx(
+    map: map,
+    fn_map: list(FnPair),
+    handler_map: list(FnPair),
+    span: span,
+    copying: false,
+    locals: locals,
+    erased: empty_slice(struct { param: u32, table: u32, text: u32 }),
+    sites: sites,
+)
 
 FnPair :: struct {
     from: u32,
@@ -181,7 +192,7 @@ bits_expr :: fn(s: ^Sema, t: Ty, raw: u128, span: source.Span) -> ?^Expr needs L
     elems := list(Expr);
     at: u32 = 0;
     for f in fields {
-        w := s.bits_width(f.ty) or return null;
+        w := s.bit_width(f.ty) or return null;
         x := (raw >> u128(at)) & sema.bits_mask(w);
         at += w;
         if s.bits_struct_ty(f.ty) is not null {

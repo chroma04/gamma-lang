@@ -274,7 +274,7 @@ make_shared :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32, erased: []c
     s.soa_span = req.span;
     hidden := list(struct { param: u32, table: u32, text: u32 });
     sites := list(struct { param: u32, args: ?Ty });
-    mc := MonoCx(map: map.items, fn_map: list(FnPair), handler_map: list(FnPair), span: req.span, copying: false, locals: &locals, erased: empty_slice(struct { param: u32, table: u32, text: u32 }), sites: &sites);
+    mc := mono_cx(map.items, req.span, &locals, sites: &sites);
     // The functions written in the body belong to the shared one.
     mc.fn_map.push(FnPair(from: f, to: id));
     for l in def.locals {

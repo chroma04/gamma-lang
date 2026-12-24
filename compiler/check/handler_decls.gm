@@ -83,10 +83,10 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
             if template_probe_is(s, &probe, &d.effect_, d.for_ty) { duplicate = true }
         }
         for t in s.handler_templates {
-            if t.effect_.eff is eref.eff and may_unify(s, t.for_ty, for_ty) and t.effect_.args.len is eref.args.len {
+            if t.effect_.eff is eref.eff and s.may_unify(t.for_ty, for_ty) and t.effect_.args.len is eref.args.len {
                 all := true;
                 for i, x in enumerate(t.effect_.args) {
-                    if not arg_may_unify(s, x, eref.args[i]) { all = false }
+                    if not s.arg_may_unify(x, eref.args[i]) { all = false }
                 }
                 if all { duplicate = true }
             }
@@ -189,73 +189,6 @@ template_probe_is :: fn(s: ^Sema, tpl: ^const sema.HandlerTemplate, eref: ^const
     if s.subst(tpl.for_ty, map) is not t { return false }
     inst := subst_eref(s, &tpl.effect_, map);
     types.cmp_ref(&inst, eref) is 0
-}
-
-/// Whether two types of generic handler declarations could be the same type for some
-/// arguments. A parameter matches anything; the check over-approximates when one
-/// parameter occurs twice.
-may_unify :: fn(s: ^Sema, a, b: Ty) -> bool {
-    if a is b { return true }
-    ka := s.tys.kind(a);
-    kb := s.tys.kind(b);
-    if ka is .Param(_) or kb is .Param(_) { return true }
-    match ka {
-        .ParamArray(_, x) => match kb {
-            .ParamArray(_, y) => .Array(_, y, _) => return may_unify(s, x, y),
-            _ => return false,
-        }
-        .Array(m, x, i) => match kb {
-            .ParamArray(_, y) => return may_unify(s, x, y),
-            .Array(n, y, j) => return m is n and array_kind_same(i, j) and may_unify(s, x, y),
-            _ => return false,
-        }
-        .Ptr(c, x) => if .Ptr(d, y) = kb { return c is d and may_unify(s, x, y) }
-        .Slice(c, x) => if .Slice(d, y) = kb { return c is d and may_unify(s, x, y) }
-        .ManyPtr(c, x) => if .ManyPtr(d, y) = kb { return c is d and may_unify(s, x, y) }
-        .Optional(x) => if .Optional(y) = kb { return may_unify(s, x, y) }
-        .Cont(x) => if .Cont(y) = kb { return may_unify(s, x, y) }
-        .Result(e1, o1) => if .Result(e2, o2) = kb { return may_unify(s, e1, e2) and may_unify(s, o1, o2) }
-        .Tuple(x, n) => if .Tuple(y, m) = kb {
-            if x.len is not y.len or n.len is not m.len { return false }
-            for i, nm in enumerate(n) {
-                if nm is not m[i] { return false }
-            }
-            for i, p in enumerate(x) {
-                if not may_unify(s, p, y[i]) { return false }
-            }
-            return true
-        }
-        .Adt(x, xs) => if .Adt(y, ys) = kb {
-            if s.tys.template(x) is not s.tys.template(y) or xs.len is not ys.len { return false }
-            for i, p in enumerate(xs) {
-                if not arg_may_unify(s, p, ys[i]) { return false }
-            }
-            return true
-        }
-        // Function types may differ only in parts this check does not look into.
-        .Fn(_) => return kb is .Fn(_),
-        .FnPtr(_) => return kb is .FnPtr(_),
-        _ => {}
-    }
-    false
-}
-
-array_kind_same :: fn(a, b: types.ArrayKind) -> bool => match a {
-    .Plain => b is .Plain,
-    .Enum(x) => if .Enum(y) = b { x is y } else { false }
-    .Simd => b is .Simd,
-    .Math => b is .Math,
-}
-
-arg_may_unify :: fn(s: ^Sema, a, b: types.GenericArg) -> bool => match a {
-    .Type(x) => match b {
-        .Type(y) => may_unify(s, x, y),
-        .Value(_) => s.tys.kind(x) is .Param(_),
-    }
-    .Value(x) => match b {
-        .Value(y) => types.cmp_key(&x, &y) is 0,
-        .Type(t) => s.tys.kind(t) is .Param(_),
-    }
 }
 
 decl_clause :: fn(h: ^const ast.HandlerDecl, name: string) -> ?usize {
