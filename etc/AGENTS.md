@@ -32,4 +32,4 @@ version). Before writing Gamma, read the language primer: `gamma primer` (or
 - Tests must be self-contained: no network access, no files outside temporary directories.
 - Add the library to the tables in `README.md` and to `CHANGELOG.md`.
 - Programs that show the libraries off live in `examples/<name>/`, each its own package
-  depending on `etc = { path = "../.." }`, with tests CI runs.
+  depending on `etc = { path = "../..", foreign = true }`, with tests CI runs.

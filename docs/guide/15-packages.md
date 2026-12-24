@@ -37,6 +37,7 @@ json = { path = "../json" }
 http = { git = "https://github.com/someone/http-gm", version = "1.2" }
 util = { git = "https://example.com/util.git", tag = "v0.3.0" }
 blob = { url = "https://example.com/blob-1.2.0.tar.gz", sha256 = "9f86…" }
+sqlite = { path = "../sqlite", foreign = true }
 ```
 
 `[package]` holds the `name` and a semantic `version`. Both are optional. `[dependencies]` maps a name to a source. The name is what you write in `import "json"`, so it must be a valid name as well (the same rules as for a package name); it does not have to match the dependency's own package name. A `gamma.toml` that does not follow these rules is reported with its line, as in `gamma.toml:6: dependency `x` has an unknown key `colour``. Keys that are not listed here are errors inside a dependency, and ignored elsewhere, except in the `[build]` and `[profile.*]` tables (see [Build settings](#build-settings)), where an unknown key is an error too.
@@ -77,6 +78,35 @@ Gamma downloads the file with the `curl` command-line tool (so proxy settings an
 Nothing is downloaded again while the lock covers the URL and the cache has the files. `gamma update` re-downloads only if you changed the URL; a file that changes at the same URL is not noticed, which is why the lock stores its hash: a fresh cache that downloads different bytes fails with `the archive of dependency `blob` (…) has the SHA-256 …, but gamma.lock says …`. Put a new version at a new URL. Two packages that name one URL share it, and a `sha256` in one manifest must agree with the file.
 
 An archive package is a package like any other: it needs its own `gamma.toml`, its path dependencies must stay inside it, and its git and archive dependencies end up in your lockfile.
+
+### Dependencies that run C code: `foreign`
+
+The types of a package say what its functions do: a function without `Fs` in its effects opens no file. That holds only as long as the package stays inside the language. C code can do whatever the process can, and a `foreign` function may be declared `needs not`, which nobody verifies. So a dependency may step outside only if its entry says so, whatever its source (path, git or archive):
+
+```toml
+sqlite = { path = "../sqlite", foreign = true }
+```
+
+Without the key, it is an error if a module of the dependency that your program loads
+
+- declares C functions (a `foreign` block, §19.2),
+- uses the effect `Sys` ([chapter 7](07-effects.md#sys-the-edge-of-the-model)), and so inline assembly, `#global` variables, volatile memory and threads, or
+- installs the system's own handlers with `system_io()` or `system_output()`, which give a function the file system or the network without a trace in its type;
+
+and it is an error to build a program with a dependency whose `[build]` settings add C code (`c-sources`, `libs` or `lib-dirs`):
+
+```text
+error: the dependency `pretty` declares C functions, which gamma.toml does not allow
+  --> …/pretty/main.gm:1:9
+   |
+ 1 | libc :: foreign "c" {
+   |         ^^^^^^^^^^^
+  = note: C code and `Sys` can do whatever the process can, and the types of the package's functions need not show it; if you trust the package, add `foreign = true` to the dependency `pretty` in /home/me/app/gamma.toml
+```
+
+The key also covers what the dependency allows in turn: if `app` allows `db`, and the manifest of `db` allows `sqlite`, then `app` need not name `sqlite`. An entry of a package that is not itself allowed counts for nothing, so a dependency cannot allow itself more than you did. Your own package and the standard library need no permission.
+
+The key is a statement of trust, not a sandbox: a package that has it can do anything. What you gain is that a package *without* it does only what its types say, so an update that starts calling C fails to build until you have looked at it.
 
 ### One revision per repository
 
@@ -132,6 +162,7 @@ If a locked commit has disappeared from the repository (history was rewritten), 
 | `gamma add <name> --path <dir>` | Adds a path dependency to `gamma.toml` |
 | `gamma add <name> --git <url> [--tag T \| --branch B \| --rev R \| --version REQ] [--subdir P]` | Adds a git dependency, then locks and fetches it |
 | `gamma add <name> --url <url> [--sha256 H] [--subdir P]` | Adds an archive dependency, then downloads and locks it |
+| `gamma add … --foreign` | Any of these, with [`foreign = true`](#dependencies-that-run-c-code-foreign) |
 | `gamma cache dir` | Prints the cache directory |
 | `gamma cache clean [--older-than=DAYS] [--all] [--dry-run]` | Frees cache space (see [The cache](#the-cache)) |
 | `gamma remove <name>` | Removes a dependency and its lock entry |
@@ -178,7 +209,7 @@ mode = "fast"
 
 **Flags.** `cflags` go to every C compiler invocation and `ldflags` to the link, before the environment's `CFLAGS` and `LDFLAGS`, so the user's environment can override a manifest. A Safe build or a cross build uses the same flags with its own compiler.
 
-**Which packages count.** `mode`, `debug-info`, `cflags` and `ldflags` are read from the root package only (the package being built). `c-sources`, `include-dirs`, `libs` and `lib-dirs` are collected from the root package *and every dependency* (path, git and archive), each resolved relative to its own package, in the order the dependency graph is walked. Each package's C files are compiled with that package's `include-dirs` only, so two packages can both have a `config.h`. A dependency's profiles are ignored; it contributes its `[build]` table. In a dependency, these paths must be relative and stay inside the package; the root package may use absolute paths or `..`. A missing C file is an error that names the manifest.
+**Which packages count.** A dependency that sets `c-sources`, `libs` or `lib-dirs` needs [`foreign = true`](#dependencies-that-run-c-code-foreign). `mode`, `debug-info`, `cflags` and `ldflags` are read from the root package only (the package being built). `c-sources`, `include-dirs`, `libs` and `lib-dirs` are collected from the root package *and every dependency* (path, git and archive), each resolved relative to its own package, in the order the dependency graph is walked. Each package's C files are compiled with that package's `include-dirs` only, so two packages can both have a `config.h`. A dependency's profiles are ignored; it contributes its `[build]` table. In a dependency, these paths must be relative and stay inside the package; the root package may use absolute paths or `..`. A missing C file is an error that names the manifest.
 
 **C sources in practice.** Declare the functions in a `foreign "c"` block (spec §19.2) and call them:
 

@@ -328,7 +328,7 @@ A named effect set is only a name for a list of effects: `needs Io + Clock` is e
 
 ### `Sys`: the edge of the model
 
-`Sys` is an effect with no operations that **cannot be handled**. It marks everything that escapes Gamma's model: calling foreign (C) functions, reading or writing `#global` variables, volatile memory access, inline assembly, creating threads. A function without `Sys` in its effect set cannot observe or modify state outside its arguments, the memory they point to, and its handlers. That is a strong guarantee for reasoning and for testing, and it is also what lets such functions be run by the compiler ([chapter 11](11-compile-time.md)). `main` may list `Sys`. See [chapter 14](14-interop.md).
+`Sys` is an effect with no operations that **cannot be handled**. It marks everything that escapes Gamma's model: calling foreign (C) functions, reading or writing `#global` variables, volatile memory access, inline assembly, creating threads. A function without `Sys` in its effect set cannot observe or modify state outside its arguments, the memory they point to, and its handlers. That is a strong guarantee for reasoning and for testing, and it is also what lets such functions be run by the compiler ([chapter 11](11-compile-time.md)). `main` may list `Sys`; a dependency may use it only with your permission ([chapter 15](15-packages.md#dependencies-that-run-c-code-foreign)). See [chapter 14](14-interop.md).
 
 ## Effects and callbacks
 

@@ -34,12 +34,18 @@ Versions and what each kind of change means are described in
   editor, SDL windows, and pure-Gamma cryptography, encodings, MessagePack, XML, templates,
   INI, dotenv, semantic versions, string utilities, collections and graphs) moved here from
   its own repository, with its history, as `etc/`. Depend on it with
-  `etc = { git = "https://github.com/chroma04/gamma-lang", subdir = "etc" }`; it is
+  `etc = { git = "https://github.com/chroma04/gamma-lang", subdir = "etc", foreign = true }`; it is
   released with Gamma and has its version. CI tests it, with its C libraries, on every
   change.
 
 ### Changed
 
+- **A dependency needs permission to run C code** (breaking, §3.1). `foreign = true` in its
+  `gamma.toml` entry (`gamma add … --foreign`) allows a package `foreign` blocks, the effect
+  `Sys`, `system_io()` and `system_output()`, and C files and libraries in its `[build]`;
+  without it they are errors that name the entry to change. The key also covers what the
+  dependency allows its own dependencies. A package without it does only what the types of
+  its functions say.
 - **The standard library releases what it allocated when memory runs out.** `collect`,
   `str.format`, `std/big`, `std/json`, `std/toml`, `std/regex`, `std/io`, `std/fs`,
   `std/process` (which also left its child process running), `ordered_map` and time zones

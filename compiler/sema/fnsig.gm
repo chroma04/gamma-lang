@@ -302,11 +302,15 @@ resolve_effect_set :: fn(s: ^Sema, module: usize, terms: []const ^const ast.Expr
             v.push(types.splice(p));
             continue
         }
+        from := v.len;
         if set? = s.named_effect_set(module, e) {
-            v.extend(set.effects);
-            continue
+            v.extend(set.effects)
+        } else if r? = s.resolve_effect_ref(module, e) {
+            v.push(r)
         }
-        if r? = s.resolve_effect_ref(module, e) { v.push(r) }
+        for r in v[from..] {
+            if s.tys.effect_name(r.eff) is "Sys" { s.l.uses_native(e.span, "uses the effect `Sys`") }
+        }
     }
     types.effect_set(v.items)
 }

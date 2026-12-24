@@ -120,7 +120,8 @@ Results     E!T: return !.Err | try x (propagates & lifts into wider enum) | x o
   `range`, `each`, `enumerate`, `reversed`, `zip`, `bytes`, `runes`.
 - Concurrency: `std/thread` (OS threads, `thread.spawn`, `Mutex`, `thread.defaults`); `std/fiber`
   (cooperative tasks: `with &s on stack { ...; fiber.Sched.join() }`, `gamma doc std/fiber`).
-- C FFI (§19): `foreign "c" { f :: fn(...) }` (adds `Sys` unless `needs not`), `std/c`, `cstring`,
+- C FFI (§19): `foreign "c" { f :: fn(...) }` (adds `Sys` unless `needs not`; a dependency
+  that uses either needs `foreign = true` in `gamma.toml`), `std/c`, `cstring`,
   `rawptr` (`p.cast(^T)`), `xs.ptr`, `#export("sym")`. Runs on C backend only.
 
 ## Core & Standard Library Map

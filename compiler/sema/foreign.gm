@@ -60,6 +60,7 @@ declare_foreign :: fn(s: ^Sema, module: usize, name: ast.Ident, block: ^const as
         if not lib.utf8_valid() { return s.unsupported_value(name.span, "library names with special characters") }
         s.error(name.span, str.format("`{}` is not a library name: use letters, digits and `_ . + -`", escape_debug(lib)))
     }
+    s.l.uses_native(block.span, "declares C functions");
     m := s.l.add_module(name.name, empty_slice(ast.File));
     s.l.modules[m].dir = s.l.modules[module].dir;
     s.l.modules[m].package = s.l.modules[module].package;

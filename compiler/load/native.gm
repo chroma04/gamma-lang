@@ -1,0 +1,150 @@
+// Which packages may run C code (§3.1).
+//
+// The types of a package say what its functions do, except where it leaves the language:
+// C code may do anything, `foreign` functions may be declared `needs not`, `Sys` is the
+// effect of everything outside the model, and the system's own handlers can be installed
+// without needing the effects they perform. A dependency may use these only if the entry
+// that lists it in `gamma.toml` says `foreign = true`.
+
+/// A dependency of the package in directory `from` on the package in directory `to`
+/// (canonical), listed as `name`.
+pub Grant :: struct {
+    pub from: string,
+    pub to: string,
+    pub name: string,
+    /// Whether the entry says `foreign = true`.
+    pub native: bool,
+}
+
+/// Why a package may not run C code: its name as a dependency, and what would allow it.
+pub Refusal :: struct {
+    pub name: string,
+    pub advice: string,
+}
+
+/// Why the package in `dir` may not run C code in a program whose root package is in
+/// `root`, or null if it may: it is the root package, or a chain of entries leads to it from
+/// the root package that each say `foreign = true`. Allowing a package so also allows what
+/// it allows itself.
+pub refusal :: fn(grants: []const Grant, root, dir: string) -> ?Refusal needs Alloc {
+    if dir is root or reaches(grants, root, dir) { return null }
+    name := file_name(dir) or dir;
+    for g in grants {
+        if g.to is dir { name = g.name }
+    }
+    manifest := join(root, "gamma.toml");
+    WHY :: "C code and `Sys` can do whatever the process can, and the types of the package's functions need not show it";
+    // An entry of the root package that would be enough.
+    for g in grants {
+        if g.from is root and not g.native and (g.to is dir or reaches(grants, g.to, dir)) {
+            through := if g.to is dir => "" else str.format(", which allows it for `{}`", name);
+            return Refusal(name: name, advice: str.format("{}; if you trust the package, add `foreign = true` to the dependency `{}` in {}{}", WHY, g.name, manifest, through))
+        }
+    }
+    Refusal(name: name, advice: str.format("{}; if you trust the package, list it in the [dependencies] of {} too, with `foreign = true`", WHY, manifest))
+}
+
+/// Whether a chain of entries that all say `foreign = true` leads from the package in `from`
+/// to the one in `to`.
+reaches :: fn(grants: []const Grant, from, to: string) -> bool needs Alloc {
+    seen := list(string);
+    seen.push(from);
+    i: usize = 0;
+    while i < seen.len {
+        for g in grants {
+            if g.from is seen[i] and g.native and g.to not in seen { seen.push(g.to) }
+        }
+        i += 1
+    }
+    to in seen
+}
+
+/// A place where a program leaves the language: `what` completes "the package …".
+NativeUse :: struct {
+    at: source.Span,
+    what: string,
+}
+
+/// Records that the code at `at` leaves the language, for `report_native_uses`.
+pub uses_native :: fn(l: ^Loader, at: source.Span, what: string) needs Alloc {
+    if at is not source.DUMMY { l.native_uses.push(NativeUse(at: at, what: what)) }
+}
+
+/// Reports each dependency that leaves the language without being allowed to, once, where
+/// it does so first. Called once the program is checked, so that nothing that checking
+/// tries and takes back is lost.
+pub report_native_uses :: fn(l: ^Loader) needs Alloc + Fs {
+    root := l.root_package or return;
+    grants: ?[]const Grant = null;
+    // By source file: whether its uses are settled.
+    done := list(bool);
+    for _ in 0..l.sm.files.len { done.push(false) }
+    reported := list(string);
+    for u in l.native_uses {
+        if done[u.at.file] { continue }
+        done[u.at.file] = true;
+        path := l.sm.file(u.at.file).path;
+        if path.starts_with("<core>") { continue }
+        dir := parent(absolute_path(path)) or continue;
+        if starts_with(dir, l.std_canon) { continue }
+        package := package_root(dir) or l.enclosing_package(dir) or dir;
+        if package in reported { continue }
+        known := grants or l.grants();
+        grants = known;
+        why := refusal(known, l.packages[root].root, package) or continue;
+        reported.push(package);
+        d := diag.error(u.at, str.format("the dependency `{}` {}, which gamma.toml does not allow", why.name, u.what));
+        d.add_note(why.advice);
+        l.diags.push(d)
+    }
+}
+
+/// The dependencies among the packages loaded.
+grants :: fn(l: ^const Loader) -> []const Grant needs Alloc + Fs {
+    out := list(Grant);
+    for p in l.packages {
+        for d in p.deps {
+            dir := canonicalize(d.dir) or continue;
+            out.push(Grant(from: p.root, to: package_root(dir) or dir, name: d.name, native: d.native))
+        }
+    }
+    out.items
+}
+
+/// The loaded package without a manifest that directory `dir` lies in.
+enclosing_package :: fn(l: ^const Loader, dir: string) -> ?string needs Alloc {
+    for p in l.packages {
+        if starts_with(dir, p.root) { return p.root }
+    }
+    null
+}
+
+/// The directory of the package that directory `dir` lies in: the nearest one at or above
+/// it with a `gamma.toml`.
+package_root :: fn(dir: string) -> ?string needs Alloc + Fs {
+    cur: ?string = dir;
+    while d? = cur {
+        if is_file(join(d, "gamma.toml")) { return d }
+        cur = parent(d)
+    }
+    null
+}
+
+test "chains of dependencies that are allowed" {
+    a := arena.new();
+    defer a.deinit();
+    with a.allocator() {
+        edge :: fn(from, to: string, native: bool) -> Grant => Grant(from: from, to: to, name: to[1..], native: native);
+        advice :: fn(grants: []const Grant, dir: string) -> string needs Alloc {
+            r := refusal(grants, "/app", dir) or return "";
+            r.advice
+        };
+        gs := [_]Grant(edge("/app", "/a", true), edge("/a", "/b", true), edge("/a", "/c", false), edge("/app", "/d", false), edge("/d", "/e", true), edge("/e", "/d", true));
+        expect_eq(advice(gs[..], "/app"), "");
+        expect_eq(advice(gs[..], "/a"), "");
+        expect_eq(advice(gs[..], "/b"), "");
+        expect(advice(gs[..], "/c").ends_with("list it in the [dependencies] of /app/gamma.toml too, with `foreign = true`"));
+        expect(advice(gs[..], "/d").ends_with("add `foreign = true` to the dependency `d` in /app/gamma.toml"));
+        expect(advice(gs[..], "/e").ends_with("add `foreign = true` to the dependency `d` in /app/gamma.toml, which allows it for `e`"))
+    }
+}
