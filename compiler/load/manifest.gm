@@ -345,7 +345,7 @@ pub LintRule :: struct {
 rule_def :: fn(name, summary: string) -> LintRule => LintRule(name: name, summary: summary)
 
 /// Every rule, grouped by kind.
-pub LINT_RULES :: [32]LintRule(
+pub LINT_RULES :: [33]LintRule(
     rule_def("unused-variable", "a local variable or pattern binding whose value is never read"),
     rule_def("unused-parameter", "a parameter of a function that its body never uses"),
     rule_def("unused-import", "an import that nothing in its module refers to"),
@@ -363,6 +363,7 @@ pub LINT_RULES :: [32]LintRule(
     LintRule(name: "missing-tied", allow_by_default: true, summary: "a `pub` function whose result may point into a parameter's memory, without `#tied`"),
     rule_def("constant-condition", "an `if` or `while` whose condition is the literal `true` or `false`"),
     rule_def("useless-defer", "a `defer` or `errdefer` that is the last statement of its block"),
+    rule_def("test-without-check", "a test that checks nothing: it has no `expect` and calls nothing that could fail it"),
     rule_def("needless-bool", "`if c { true } else { false }` and the like, which are `c` or `not c`"),
     rule_def("double-negation", "`not not x`, which is `x`"),
     rule_def("collapsible-else-if", "`else { if … }`, which is `else if …`"),

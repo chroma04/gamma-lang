@@ -4,13 +4,16 @@ test "output is captured" ... FAILED
     length 8
     expectation failed: wrong length
       at tests/conformance/test/foreign.gm:23:5 in test "output is captured"
+        expect(libc.strlen(c"abc") is 4, "wrong length")
 test "errors fail" ... FAILED
     error: .TooLong
       at tests/conformance/test/foreign.gm:28:10 in test "errors fail"
+        n := ok(r);
 test "traps" ... FAILED
     before the trap
     index 5 out of bounds for length 3
       at tests/conformance/test/foreign.gm:36:12 in test "traps"
+        expect(xs[i] is 0)
 test "leaks are caught" ... FAILED
     leaked 4 bytes
       4 bytes allocated at tests/conformance/test/foreign.gm:40:10

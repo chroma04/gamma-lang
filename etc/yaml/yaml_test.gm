@@ -1,3 +1,5 @@
+testing :: import "std/testing"
+
 test "scalars of the core schema" {
     doc := parse(`
 a: ~
@@ -95,4 +97,16 @@ test "errors" {
     for _ in 0..20 { deep.push('[') }
     expect(parse(deep.items, 10) is !_);
     expect(version().len > 0)
+}
+
+test "running out of memory releases the document" {
+    for text in [_]string(`a: [1, two, {b: "c"}]
+d: long
+`, `a: [1, two`) {
+        n := testing.fail_each_allocation(fn() {
+            doc := parse(text) or return;
+            doc.deinit()
+        });
+        expect(n > 0)
+    }
 }

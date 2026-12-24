@@ -32,6 +32,7 @@ which also show what each example prints.
 | [`factorial.gm`](factorial.gm) | the factorial of a number in full, with its digit count, trailing zeros and digit sum | `std/big`: an `Int` multiplied in place, `to_string`; checked against Legendre's formula |
 | [`tidy.gm`](tidy.gm) | checks text files for long lines, trailing blanks, tabs and a final newline, by rules from a TOML file | `std/toml`: settings with defaults, `[[override]]` sections, errors at the setting's line and column, writing TOML |
 | [`logscan.gm`](logscan.gm) | counts the levels of server logs, plain or gzip-compressed, and finds the slowest request | `std/compress` on a file read whole, errors with offsets, `str.lines` and `str.fields` |
+| [`runlength.gm`](runlength.gm) | run-length compresses standard input, or restores it | `std/testing`: a round-trip property over random inputs, running out of memory at every allocation |
 | [`montecarlo.gm`](montecarlo.gm) | estimates π from random points, with a confidence interval that narrows as they add up | `std/random` with a seeded generator as the `Rand` handler, `std/stats` running summaries |
 | [`routes.gm`](routes.gm) | the shortest route between two places on a map of roads, or the distances to all of them | Dijkstra's algorithm on a `std/collections/heap` of tuples, a hash map from names to indices, adjacency lists |
 | [`scheduler.gm`](scheduler.gm) | simulates one worker that runs jobs by priority as they arrive | two heaps, one ordered by `<` and one by its own comparison (`heap_by`), a discrete-event loop |
@@ -43,7 +44,7 @@ which also show what each example prints.
 
 ## Starter programs
 
-The standard library is meant to let a newcomer write a first real program in each of nine
+The standard library is meant to let a newcomer write a first real program in each of ten
 domains with no package (specification §22.2). These are the reference implementations of
 the domains' starter programs; a domain is complete when every row has one (§22.3), as
 every domain now is.
@@ -78,6 +79,8 @@ every domain now is.
 | Images | fractal rendered to an image file | [`fractal.gm`](fractal.gm) |
 | Images | data plotted as a line chart image | [`plot.gm`](plot.gm) |
 | Images | load, convert and save an image | [`imgconvert.gm`](imgconvert.gm) |
+| Testing | a codec tested on random inputs, which shows the smallest that fails | [`runlength.gm`](runlength.gm) |
+| Testing | a function tested with memory running out at each allocation | [`runlength.gm`](runlength.gm) |
 
 ## Effects and memory
 

@@ -6,6 +6,8 @@
   with Gamma: depend on them with
   `etc = { git = "https://github.com/chroma04/gamma-lang", subdir = "etc" }`. The package's
   version is now Gamma's.
+- `xml`, `yaml` and `msgpack` release what they allocated when parsing or writing runs out of
+  memory.
 
 - `tools/check-conventions.sh`, run by `tools/test.sh` and CI, checks that every module
   has its `//!` header, its tests, and its entries in `README.md` and this file, that

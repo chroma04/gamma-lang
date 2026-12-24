@@ -313,16 +313,13 @@ pub parse :: fn(text: string, max_depth: usize = 512) -> Error!Document needs Al
     defer lib.yaml_parser_delete(&p);
     lib.yaml_parser_set_input_string(&p, text.ptr, text.len);
     a := arena.new();
+    errdefer a.deinit();
     res: Fail!List(Node) = list(Node);
     with a.allocator() {
         b := Builder(p: &p, anchors: list(Anchor), depth: 0, max_depth: max_depth);
         res = b.stream()
     }
-    roots := res or f => {
-        e := describe(&p, f);
-        a.deinit();
-        return !e
-    };
+    roots := res or f => return !describe(&p, f);
     Document(roots: roots.items, store: a)
 }
 

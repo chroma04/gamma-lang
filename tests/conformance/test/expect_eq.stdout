@@ -4,14 +4,17 @@ test "fails with both values" ... FAILED
     actual:   4
     expectation failed: the values differ
       at tests/conformance/test/expect_eq.gm:12:5 in test "fails with both values"
+        expect_eq(add(2, 2), 5)
 test "structs" ... FAILED
     expected: Point(x: 1, y: 3)
     actual:   Point(x: 1, y: 2)
     expectation failed: the values differ
       at tests/conformance/test/expect_eq.gm:15:5 in test "structs"
+        expect_eq(Point(x: 1, y: 2), Point(x: 1, y: 3))
 test "optional" ... FAILED
     expected: 3
     actual:   null
     expectation failed: the values differ
       at tests/conformance/test/expect_eq.gm:19:5 in test "optional"
+        expect_eq(v, 3)
 1 passed, 3 failed

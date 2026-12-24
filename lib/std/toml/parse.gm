@@ -88,16 +88,13 @@ seal :: fn(t: ^Table) {
 /// Parses the TOML document `text`.
 pub parse :: fn(text: string, max_depth: usize = 512) -> Error!Document needs Alloc {
     a := arena.new();
+    errdefer a.deinit();
     res: Error!Value = .Bool(false);
     with a.allocator() {
         p := Parser(text: text, max_depth: max_depth, index: hm.hash_map((u32, string), u32));
         res = parse_document(&p)
     }
-    root := res or e => {
-        a.deinit();
-        return !e
-    };
-    Document(root: root, arena: a)
+    Document(root: try res, arena: a)
 }
 
 parse_document :: fn(p: ^Parser) -> Error!Value needs Alloc {

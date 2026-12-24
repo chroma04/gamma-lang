@@ -119,6 +119,7 @@ mul_into :: fn(r: []u64, a, b: []const u64, scratch: []u64) {
 // The product of two magnitudes, with memory from `alloc`.
 mag_mul :: fn(alloc: Allocator, a, b: []const u64) -> List(u64) needs Alloc {
     r := empty(alloc);
+    errdefer r.deinit();
     n := a.len + b.len;
     r.reserve(n);
     for _ in 0..n { r.push(0) }

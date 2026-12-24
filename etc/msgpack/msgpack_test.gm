@@ -1,3 +1,5 @@
+testing :: import "std/testing"
+
 enc :: fn(f: fn(out: ^List(u8)) needs Alloc, want: []const u8) needs Alloc + Test {
     out := list(u8);
     defer out.deinit();
@@ -62,4 +64,16 @@ test "malformed input" {
     deep := [_]u8(0x91, 0x91, 0x91, 0x91, 0xc0);
     expect(parse(deep[..], 2) is !_);
     expect(parse(empty_slice(u8)) is !.Truncated(0))
+}
+
+test "running out of memory releases the document" {
+    // [1, [2, {"a": 3}]], whole and cut short.
+    bytes := [_]u8(0x92, 0x01, 0x92, 0x02, 0x81, 0xa1, 0x61, 0x03);
+    for len in [_]usize(8, 7) {
+        n := testing.fail_each_allocation(fn() {
+            doc := parse(bytes[..len]) or return;
+            doc.deinit()
+        });
+        expect(n > 0)
+    }
 }

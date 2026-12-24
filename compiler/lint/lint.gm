@@ -332,6 +332,11 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
         }
         .SelfComparison(span, always) => lint_diag(span, "self-comparison", str.format("this compares a value with itself, so it is always `{}`", always)),
         .SelfAssignment(span) => lint_diag(span, "self-assignment", "this assigns a place to itself"),
+        .TestWithoutCheck(span) => {
+            d := lint_diag(span, "test-without-check", "this test checks nothing");
+            d.add_note("it passes whatever the code it runs returns: compare a result with `expect_eq`, or unwrap one with `ok`");
+            d
+        }
         .NeedlessEmbedded(span) => {
             field := text_of(sm, span);
             d := lint_diag(span, "needless-embedded-field", str.format("`{}` is not needed: the struct embeds the slice with `using`", field));

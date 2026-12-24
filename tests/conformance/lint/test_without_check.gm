@@ -1,0 +1,62 @@
+// A test that has no check: nothing it finds can fail it.
+//! stage: lint
+
+twice :: fn(n: u32) -> u32 => 2 * n
+
+find :: fn(n: u32) -> ?u32 => if n is 0 => null else n
+
+parse :: fn(n: u32) -> u8!u32 => if n is 0 => !1 else n
+
+check_twice :: fn(n: u32) needs Test { expect(twice(n) is n + n) }
+
+each :: fn(E: effects, body: fn(n: u32) needs E) needs E {
+    for n in 0..3 { body(n) }
+}
+
+test "prints" { //~ WARNING [test-without-check]
+    print("{}\n", twice(2))
+}
+
+test "is empty" {} //~ WARNING [test-without-check]
+
+test "compares, and drops the result" { //~ WARNING [test-without-check]
+    same := twice(2) is 4;
+    _ = same;
+    _ = parse(1)
+}
+
+test "a nested function" { //~ WARNING [test-without-check]
+    each(fn(n) => _ = twice(n))
+}
+
+test "expect" { expect(twice(2) is 4) }
+
+test "expect_eq" { expect_eq(twice(2), 4) }
+
+test "ok" { _ = ok(parse(1)) }
+
+test "a helper" { check_twice(2) }
+
+test "in a nested function" { each(fn(n) => expect(twice(n) >= n)) }
+
+test "a helper as a value" { each(check_twice) }
+
+test "unwraps" { _ = find(2)? }
+
+test "unwraps a result" { _ = parse(2)! }
+
+test "asserts" { assert(twice(1) is 2) }
+
+confirm :: fn(n: u32) { assert(twice(n) >= n) }
+
+test "a helper that asserts" { confirm(3) }
+
+test "fails unless" {
+    loc := SourceLocation(file: "f", line: 1, column: 1, function: "g");
+    if twice(1) is not 2 { Test.fail("wrong", loc) }
+}
+
+#allow("test-without-check")
+test "only has to run" { print("{}\n", twice(3)) }
+
+main :: fn() needs Out { print("{} {} {}\n", twice(1), find(1), parse(1)) }

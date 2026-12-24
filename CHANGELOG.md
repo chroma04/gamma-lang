@@ -8,6 +8,14 @@ Versions and what each kind of change means are described in
 
 ### Testing
 
+- **`std/testing` tests many inputs at once.** `testing.property(200, fn() => { … })` runs a
+  body on random cases drawn through `Rand`, and reports the smallest case that fails.
+  `testing.fail_each_allocation(fn() => { … })` makes each allocation of a body fail in turn
+  and checks that what was allocated before it is released. A `Tracker` counts allocations.
+  Testing is the standard library's tenth domain (§22.2), with `examples/runlength.gm`.
+- **A failed test shows the source line** of the `expect`, `expect_eq` or `ok` that failed,
+  below its location.
+- **New lint `test-without-check`**: a test that passes whatever the code it runs returns.
 - **Facts that one file states about another are checked.** A new `invariants` suite fails
   when the compiler's list of the runtime's reserved names, the stack sizes it shares with
   the runtime, the version in the language server, editor packages and install
@@ -32,6 +40,13 @@ Versions and what each kind of change means are described in
 
 ### Changed
 
+- **The standard library releases what it allocated when memory runs out.** `collect`,
+  `str.format`, `std/big`, `std/json`, `std/toml`, `std/regex`, `std/io`, `std/fs`,
+  `std/process` (which also left its child process running), `ordered_map` and time zones
+  leaked if `Alloc.exhausted` left them half way.
+- **The hash map's fixed seed is documented.** `std/collections/hash_map` said that each map
+  chooses a seed; all start from the same one, so keys an attacker chooses can collide. The
+  documentation now says so, and what to use instead.
 - **A second-class function can no longer outlive what it captures** (breaking, §11.6). It
   could leave its frame as the result of an effect operation, the operand of a `break`, the
   value of a `with` or of a block, the argument of a `ctl` operation, or through an effect

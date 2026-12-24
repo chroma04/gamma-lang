@@ -133,6 +133,7 @@ pub read_to_list :: fn(out: ^List(u8)) -> IoError!() needs In + Alloc {
 pub read_all :: fn() -> IoError![]u8 needs In + Alloc {
     cap: usize = 4096;
     data := make(u8, cap);
+    errdefer free(data);
     len: usize = 0;
     while true {
         if len is cap {
@@ -142,10 +143,7 @@ pub read_all :: fn() -> IoError![]u8 needs In + Alloc {
             data = bigger;
             cap *= 2
         }
-        n := In.read(data[len..cap]) or e => {
-            free(data);
-            return !e
-        };
+        n := try In.read(data[len..cap]);
         if n is 0 { break }
         len += n
     }

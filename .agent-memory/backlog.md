@@ -34,6 +34,13 @@ Delete items when finished (`git log` records history). Keep items concrete and 
   package registry, hosted website, Homebrew, macOS signing, extension
   marketplaces, FreeBSD testing.
 
+- **`etc` leaks when memory runs out:** `ffi`, `dotenv`, `ini`, `graph`, `union_find`, `trie`,
+  `lineedit`, `tls` (alpn) and the C events of `yaml` are not swept yet with
+  `testing.fail_each_allocation`; add a sweep test to each and fix what it finds (`std` and
+  `etc/{xml,yaml,msgpack}` are done).
+- **`HashMap` seed is a public constant** (documented, §16.8): a per-process secret seed needs
+  randomness at construction without an effect in its signature; decide the design first.
+
 ### Evidence-gated (do NOT build without real usage demand)
 Triaged Dec 2026 on intrinsic merit (correctness, coherence, maintainability); what was worth
 doing is shipped. Left, each with the reason it waits:

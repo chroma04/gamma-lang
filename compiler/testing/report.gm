@@ -18,6 +18,8 @@ failed_to_run :: fn(detail: string) -> Finished => Finished(failure: detail, out
 
 /// Counts and prints the results.
 Report :: struct {
+    /// The program's source files, whose lines are shown where tests fail.
+    sm: ^const source.SourceMap,
     bench: bool,
     passed: usize = 0,
     failed: usize = 0,
@@ -37,10 +39,13 @@ record :: fn(r: ^Report, t: sema.TestCase, f: Finished) needs Alloc + Out {
     if m? = t.module { name = str.format("\"{}\" in {}", t.name, m) }
     took: string = if r.time and not r.bench => str.format(" ({})", fmt_duration(f.elapsed)) else "";
     shown := "";
+    // The line of `shown` that says where the test failed.
+    failed_at: ?usize = null;
     if detail? = f.failure {
         r.failed += 1;
         print("{} {} ... FAILED{}\n", word, name, took);
-        shown = detail
+        shown = detail;
+        failed_at = location_line(detail)
     } else {
         r.passed += 1;
         output := f.output;
@@ -54,7 +59,45 @@ record :: fn(r: ^Report, t: sema.TestCase, f: Finished) needs Alloc + Out {
         print("{} {} ... {}{}\n", word, name, result, took);
         if r.show_output { shown = output }
     }
-    for line in str.lines(shown) { print("    {}\n", line) }
+    n: usize = 0;
+    for line in str.lines(shown) {
+        print("    {}\n", line);
+        if failed_at is n {
+            if code? = source_line(r.sm, line) { print("        {}\n", code) }
+        }
+        n += 1
+    }
+}
+
+/// The start of the line of a failure or trap that says where it happened.
+AT :: "  at "
+
+/// The number of the last line of `detail` that starts with `AT`: what a test wrote itself
+/// comes before.
+location_line :: fn(detail: string) -> ?usize {
+    found: ?usize = null;
+    n: usize = 0;
+    for line in str.lines(detail) {
+        if line.starts_with(AT) { found = n }
+        n += 1
+    }
+    found
+}
+
+/// The source line, without its indentation, that `at` (`  at FILE:LINE:COLUMN in NAME`)
+/// names, or null if it names none of the program's.
+source_line :: fn(sm: ^const source.SourceMap, at: string) -> ?string {
+    rest := at[AT.len..];
+    for f in sm.files {
+        if not rest.starts_with(f.path) or rest.len <= f.path.len or rest[f.path.len] is not ':' { continue }
+        digits := rest[f.path.len + 1..];
+        end := digits.index_of(':') or continue;
+        line := str.parse_int(u32, digits[..end]) or continue;
+        if line is 0 or line > f.line_count() { continue }
+        code := str.trim(f.line_text(line));
+        return if code.len > 0 => code else null
+    }
+    null
 }
 
 /// Prints the totals; returns the exit status.
@@ -140,6 +183,21 @@ summarize :: fn(output: string) -> ?struct { line: string, rest: string } needs 
     skip: usize = 0;
     while skip < rest.len and rest[skip] is '\n' { skip += 1 }
     (line: summary, rest: rest[skip..])
+}
+
+test "the source line of a failure" {
+    a := arena.new();
+    defer a.deinit();
+    with a.allocator() {
+        sm := source.source_map();
+        _ = sm.add("d/a.gm", "one\n\n    expect(x is 1)\n");
+        expect_eq(source_line(&sm, "  at d/a.gm:3:5 in test \"t\""), "expect(x is 1)");
+        for at in [_]string("  at d/a.gm:2:1", "  at d/a.gm:9:1", "  at d/a.gm:0:1", "  at d/a.gm:x:1", "  at d/a.gm", "  at b.gm:1:1", "  at ") {
+            expect(source_line(&sm, at) is null, at)
+        }
+        expect_eq(location_line("  at x\nfailed\n  at y\n  called from z\n"), 2);
+        expect(location_line("failed\n") is null)
+    }
 }
 
 test "durations and rates" {

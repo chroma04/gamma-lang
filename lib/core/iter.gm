@@ -65,6 +65,7 @@ pub zip :: fn(A, B: type, xs: []const A, ys: []const B) needs Yield((A, B)) {
 /// The values the iterator `it` yields, in a new list: `words := collect(str.fields(line))`.
 pub collect :: fn(T: type, it: fn() needs Yield(T)) -> List(T) needs Alloc {
     l := list(T);
+    errdefer l.deinit();
     for x in it() { l.push(x) }
     return l
 }

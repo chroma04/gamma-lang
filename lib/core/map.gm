@@ -20,7 +20,8 @@ REMOVED :: 2
 
 @static_assert(@size_of(Slot(string, u32)) is 24 and @size_of(Slot(u64, u32)) is 16, "a slot's state takes the padding of its key or value")
 
-/// The seed every map starts with (any fixed odd constant spreads well).
+/// The seed every map starts with (any fixed odd constant spreads well). It is public, so
+/// keys that collide can be constructed (documented in `std/collections/hash_map`).
 SEED :: 0x9e3779b97f4a7c15
 
 /// A map from `K` to `V`. `hash` and `eq` default to `@hash` and `is`.

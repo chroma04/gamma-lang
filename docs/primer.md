@@ -134,7 +134,7 @@ Results     E!T: return !.Err | try x (propagates & lifts into wider enum) | x o
   `io` (`reader().next_line()`, `read_to_list`), `fs`, `path`, `arena`,
   `collections/hash_map` (`hash_map`, `entry`, `get`, `put`), `thread`, `fiber`, `fiber/channel`,
   `process`, `cli`, `json`, `csv`, `regex`, `big`, `math`, `stats`, `time`, `url`, `http`, `log`,
-  `term`, `c`.
+  `term`, `testing` (`property`, `fail_each_allocation`), `c`.
 
 ## Verified Idioms
 
