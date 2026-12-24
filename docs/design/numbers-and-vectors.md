@@ -110,8 +110,10 @@ replace is broken. `p / q` would have to choose between `p·q⁻¹` and `q⁻¹�
 over `#vec [4]T` serves them.
 
 **Growable structure-of-arrays containers, or `#soa` of chunks (AoSoA), in the language.** A
-container is generic library code over `#soa []T` slices, which need no fields: `make` and
-`free` are the only allocation the layout needs. A chunked layout is `[K]#soa [N]S`.
+container is generic library code over `#soa []T` slices, which need no fields:
+`make_unchecked` and `free` are the only allocation the layout needs. The name marks what the
+container must see to, that no element is read before it is assigned; `make` cannot be used, as
+it is only for plain data (§5.6.4). A chunked layout is `[K]#soa [N]S`.
 
 **Addressable elements of a `#soa`.** No `S` exists in memory, so `&a[i]` would need a gather
 into a temporary that writes back: a hidden copy.

@@ -746,9 +746,8 @@ step :: fn(ps: Particles, dt: f32) {
 }
 
 simulate :: fn(n: usize) needs Alloc + Out {
-    ps := Particles.make(n);
+    ps := Particles.make_fill(n, Particle(pos: #vec [2]f32(..0), vel: #vec [2]f32(1, 0), alive: true));
     defer ps.free();
-    for i in 0..n { ps[i] = Particle(pos: #vec [2]f32(..0), vel: #vec [2]f32(1, 0), alive: true) }
     step(ps, 0.5);
     print("{}\n", ps[0].pos);                            // [0.5, 0]
     xs: []#vec [2]f32 = ps.pos;                          // a whole column, contiguous
@@ -756,14 +755,17 @@ simulate :: fn(n: usize) needs Alloc + Out {
 ```
 
 - **Element type.** `S` is a struct type that is not a `#bits` struct, has at least one field and has no field named `len`.
-- **In generic code.** `S` may be a type parameter, or a generic type of one: `#soa []T`. A generic body does not know `T`'s fields, so it has the operations on whole elements and on the shape — `a[i]` read and assigned, `a.len`, slicing, the coercions, `for`, `copy_from`, `T.make(n)` and `s.free()` — but not the columns (`a.f`, `a[i].f`), construction, `is` on slices, `@hash` or formatting, which are compile errors there. Each instantiation checks that its argument is an element type as above, as it checks literals (§16.1), and has the layout of that struct's `#soa`. A `#soa []const T` parameter infers `T` from a `#soa []S` argument, as `[]const T` does from `[]S` (§16.2). Growable containers stored by field are written this way, as library code (`std/collections/soa_list`).
+- **In generic code.** `S` may be a type parameter, or a generic type of one: `#soa []T`. A generic body does not know `T`'s fields, so it has the operations on whole elements and on the shape — `a[i]` read and assigned, `a.len`, slicing, the coercions, `for`, `copy_from`, `T.make_fill(n, x)`, `T.make(n)` where `T` is constrained by `Plain`, `T.make_unchecked(n)` and `s.free()` — but not the columns (`a.f`, `a[i].f`), construction, `is` on slices, `@hash` or formatting, which are compile errors there. Each instantiation checks that its argument is an element type as above, as it checks literals (§16.1), and has the layout of that struct's `#soa`. A `#soa []const T` parameter infers `T` from a `#soa []S` argument, as `[]const T` does from `[]S` (§16.2). Growable containers stored by field are written this way, as library code (`std/collections/soa_list`).
 - **Layout.** `#soa [N]S` has the layout of a struct with one field `f: [N]F` for each field of `S`, in declaration order (§5.10.4), and is plain data when `S` is. `#soa []S` is a many-pointer `[^]F` (or `[^]const F`) for each field, in the same order, followed by `len: usize`; like a slice it is not C-compatible (§19.1).
 - **Elements.** `a[i]` is element `i`, with the bounds check of indexing (§18.2). Read, it gathers the fields into an `S`; assigned (`a[i] = s`), it stores each field. It has no address: `&a[i]`, and a method call on it whose receiver must be a `^S`, are compile errors. `a[i].f` is element `i` of column `f`, an ordinary place (§7.2) of type `F`: it is read, assigned, extended by fields and indexing (`a[i].pos[0]`) and has an address.
 - **Columns.** `a.f` is the column of field `f`: for an array the array `[N]F` itself (a place when `a` is one), for a slice the slice `[]F` (`[]const F` for `#soa []const S`). `a.len` is the number of elements.
 - **Slicing and coercion.** `a[lo..hi]` and `a[..]` of an array place or a slice give a `#soa []S`, checked as slicing is (§7.9). `^#soa [N]S` coerces to `#soa []S`, `^const #soa [N]S` and `#soa []S` to `#soa []const S`, as for arrays (§5.5).
 - **Construction.** `#soa [N]S(e1, …, eN)`, `#soa [N]S(..s)`, and `---` when `S` is plain data.
 - **Iteration and comparison.** `for s in a` gathers each element in order. `is` compares the elements (for slices also the lengths), so it compares the columns; `@hash` agrees with it (§16.8). They are not ordered. Of the array methods (§21.3) they have only `a.copy_from(src)`, for an array place or a slice that is not `const`: `src` is coerced to `#soa []const S`, must have the same length (checked) and may overlap `a`; each column is copied as by the slice method. Formatting writes the columns: an array as `#soa [2]P(x: [1, 2], y: [3, 4])`, a slice as `(x: [1, 2], y: [3, 4])` (§21.6.1).
-- **Allocation.** For a slice type `T :: #soa []S`, `T.make(n) -> T needs Alloc` allocates `n` elements, uninitialized as by `make` (§21.2), in one block that holds every column, each aligned for its type; `s.free() needs Alloc` releases it, and must be given exactly what `make` returned.
+- **Allocation.** For a slice type `T :: #soa []S`, the following allocate `n` elements in one block that holds every column, each aligned for its type. `s.free() needs Alloc` releases the block, and must be given exactly what they returned.
+  - `T.make(n) -> T needs Alloc` leaves the elements uninitialized, so, as for `make` (§21.2), `S` must be plain data where it is written (§5.19); for a type parameter, `Plain(S)` is required.
+  - `T.make_fill(n, x) -> T needs Alloc` gives every element the value `x`, for any `S`.
+  - `T.make_unchecked(n) -> T needs Alloc` leaves the elements uninitialized for any `S`. It is for containers, which keep the elements not yet assigned out of their users' reach, as `cast` on memory from an allocator is for containers of other layouts. Nothing checks that an element is assigned before it is read; reading one that is not is undefined behavior where its bytes are not a valid value (§18.4).
 
 *Rationale:* the layout is one a C programmer would write, and the costs are those of the C: `a[i].f` is one access, `a[i]` as a whole one per field. Elements are not addressable because no `S` exists in memory.
 
@@ -2898,7 +2900,7 @@ The following, and only the following, have undefined behavior in Checked and Fa
 2. Accessing memory through a pointer `^T` that is misaligned for `T`, or that does not point to `@size_of(T)` bytes of one object (for example a `^u64` to the last four bytes of an array, or a `downcast_unchecked` to an `Outer` that the object is not the start of, when the access runs past the object). Accessing in-bounds, aligned bytes as another type is defined (below).
 3. Indexing or slicing out of bounds in Fast builds (§18.2), and any access through a many-pointer outside its allocation; pointer arithmetic that leaves an allocation (other than one-past-the-end); subtracting or comparing many-pointers into different allocations.
 4. Writing to an object through a pointer derived (by `cast`) from a `const` pointer when the object is a constant, string literal, or otherwise in read-only static memory.
-5. Reading a `bool`, enum, optional, result, pointer, or function pointer whose bytes are not a valid value of its type (reachable only through an untagged `union`, foreign code, or `cast`).
+5. Reading a `bool`, enum, optional, result, pointer, or function pointer whose bytes are not a valid value of its type (reachable only through an untagged `union`, foreign code, `cast`, or `make_unchecked`, §5.6.4).
 6. Freeing memory through the wrong allocator, or twice.
 7. A data race (§19.6).
 8. The Fast-build cases marked "undefined behavior" in §18.2.

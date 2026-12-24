@@ -51,7 +51,7 @@ soa_operand :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, stmts: ^List(tir.Stmt
 
 /// The error for an operation on a `#soa` of a type parameter that needs the fields.
 soa_needs_fields :: fn(cx: ^FnCx, info: sema.SoaInfo, what: string, span: source.Span) -> ^Expr needs Load {
-    cx.error(span, str.format("{} needs the fields of `{}`, which a generic function does not know; a `#soa` of a type parameter has whole elements (`a[i]`), `len`, slicing, `copy_from`, `make` and `free` (§5.6.4)", what, cx.show(info.elem)));
+    cx.error(span, str.format("{} needs the fields of `{}`, which a generic function does not know; a `#soa` of a type parameter has whole elements (`a[i]`), `len`, slicing, `copy_from`, `make_fill` and `free` (§5.6.4)", what, cx.show(info.elem)));
     error_expr(cx.s, span)
 }
 
@@ -385,23 +385,43 @@ soa_core_use :: fn(cx: ^FnCx, name: string, span: source.Span) -> ?^Expr needs L
     cx.source_location(span)
 }
 
-/// `T.make(n)` for a `#soa` slice type `T`: one block holding every column (§5.6.4).
-soa_make :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+/// `T.make(n)`, `T.make_fill(n, x)` and `T.make_unchecked(n)` for a `#soa` slice type `T`:
+/// one block holding every column (§5.6.4). `null` if `name` is none of them.
+soa_make :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, name: string, args: []const ast.Arg, span: source.Span) -> ?^Expr needs Load {
+    if name not in ("make", "make_fill", "make_unchecked") { return null }
     tys := &cx.s.tys;
+    filled := name is "make_fill";
     if info.len is not null {
-        cx.error(span, str.format("`.make(n)` makes a `#soa` slice; `{}` is an array", cx.show(t)));
+        cx.error(span, str.format("`.{}({})` makes a `#soa` slice; `{}` is an array", name, if filled => "n, x" else "n", cx.show(t)));
         return error_expr(cx.s, span)
     }
-    if not cx.arity(args, 1, "make", span) { return error_expr(cx.s, span) }
+    if not cx.arity(args, if filled => 2 else 1, name, span) { return error_expr(cx.s, span) }
     n := cx.value_arg(args, 0, tys.usize_ty(), span);
-    site := cx.soa_core_use("soa_alloc", span) or return error_expr(cx.s, span);
+    if name is "make" and not cx.is_plain_data(info.elem) {
+        cx.error(span, str.format("`.make(n)` leaves the elements uninitialized, which requires a plain-data type, but `{}` is not (§5.6.4){}; `.make_fill(n, x)` gives every element the value `x`", cx.show(info.elem), cx.s.hidden_reason(info.elem, cx.module)));
+        return error_expr(cx.s, span)
+    }
     stmts := list(tir.Stmt);
     n = cx.bind_temp(n, &stmts);
-    m: ^Expr = n;
-    if cx.s.soa_generic(info) {
-        m = tir.mk(t, .SoaDeferred(op: .Make, args: soa_args([2]^Expr(n, site)[..])), span)
+    fill: ?^Expr = null;
+    if filled { fill = cx.bind_temp(cx.value_arg(args, 1, info.elem, span), &stmts) }
+    site := cx.soa_core_use("soa_alloc", span) or return error_expr(cx.s, span);
+    // The elements are written through a slice that is not `const`.
+    made_ty := if filled => cx.s.soa_type(info.elem, null, false, span) else t;
+    m := if cx.s.soa_generic(info) {
+        tir.mk(made_ty, .SoaDeferred(op: .Make, args: soa_args([2]^Expr(n, site)[..])), span)
     } else {
-        m = cx.s.soa_make_columns(&cx.locals, t, info, n, site, span)
+        cx.s.soa_make_columns(&cx.locals, made_ty, info, n, site, span)
+    };
+    if x? = fill {
+        m = cx.bind_temp(m, &stmts);
+        made := cx.s.soa_info(made_ty) or info;
+        stmts.push(.Expr(if cx.s.soa_generic(info) {
+            tir.mk(tys.unit(), .SoaDeferred(op: .Fill, args: soa_args([2]^Expr(m, x)[..])), span)
+        } else {
+            cx.s.soa_fill_columns(m, made, x, span)
+        }));
+        if c? = cx.soa_coerce(m, made_ty, t) { m = c }
     }
     sema.soa_block(stmts.items, m, span)
 }

@@ -23,10 +23,24 @@ build :: fn(T: type, x: T) {
     _ = #soa [2]T(..x) //~ ERROR constructing `#soa [2]T` needs the fields of `T`
 }
 
+blank :: fn(T: type) needs Alloc {
+    Cols :: #soa []T;
+    Cols.make(1).free() //~ ERROR requires a plain-data type, but `T` is not (§5.6.4)
+}
+
+blank_plain :: fn(T: type) needs Alloc where Plain(T) {
+    Cols :: #soa []T;
+    Cols.make(1).free()
+}
+
 first :: fn(T: type, xs: #soa []T) -> T => xs[0]
 
-main :: fn() {
+Flag :: struct { on: bool }
+
+main :: fn() needs Alloc {
     _ = Wrap(i32)(items: ---); //~ ERROR `#soa` stores the fields of a struct, and `i32` is not a struct (in an instantiation used here)
     _ = first(T: Q, ---); //~ ERROR its field `len` would hide the length, `a.len` (in an instantiation used here)
-    _ = P(x: 1, y: 2)
+    _ = P(x: 1, y: 2);
+    blank_plain(P);
+    blank_plain(Flag); //~ ERROR `Flag` does not satisfy `Plain(T)`
 }

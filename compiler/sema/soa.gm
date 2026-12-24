@@ -441,6 +441,28 @@ pub soa_copy_columns :: fn(s: ^Sema, dst: ^const Expr, info: SoaInfo, src: ^cons
     tir.mk(tys.unit(), .Block(new(tir.Block(stmts: stmts.items, tail: null, span: span))), span)
 }
 
+/// Every element of the slice `v` set to `x`: each column filled with the slice method
+/// `fill` (§5.6.4).
+pub soa_fill_columns :: fn(s: ^Sema, v: ^const Expr, info: SoaInfo, x: ^const Expr, span: source.Span) -> ^Expr needs Load {
+    tys := &s.tys;
+    f := s.core_fn_of("slice", "fill") or {
+        s.error(span, "`fill` is missing from the core library");
+        return tir.mk(tys.error(), .Aggregate(empty_slice(Expr)), span)
+    };
+    stmts := list(tir.Stmt);
+    for k, field in enumerate(s.soa_fields(info)) {
+        pending := s.soa_errors;
+        s.soa_errors = list(string);
+        inst := s.instantiate(f, [1]Ty(field.ty)[..], span);
+        s.soa_errors = pending;
+        args := list(Expr);
+        args.push(s.soa_column(v, info, k, span)^);
+        args.push(tir.mk(field.ty, .Field(tir.clone_expr(x), k.to(u32)), span)^);
+        stmts.push(.Expr(tir.mk(s.fns[inst].ret, .Call(.Fn(inst), args.items), span)))
+    }
+    tir.mk(tys.unit(), .Block(new(tir.Block(stmts: stmts.items, tail: null, span: span))), span)
+}
+
 /// Lowers a `SoaDeferred` of an instance, whose types are now concrete. New temporaries go
 /// to `locals`, those of the function the expression is in.
 pub soa_expand :: fn(s: ^Sema, locals: ^List(tir.LocalDecl), e: ^Expr) -> ^Expr needs Load {
@@ -477,5 +499,6 @@ pub soa_expand :: fn(s: ^Sema, locals: ^List(tir.LocalDecl), e: ^Expr) -> ^Expr 
         .Make => s.soa_make_columns(locals, operand, info, &args[0], &args[1], span),
         .Free => s.soa_free_columns(&args[0], info, &args[1], span),
         .CopyFrom => s.soa_copy_columns(&args[0], info, &args[1], span),
+        .Fill => s.soa_fill_columns(&args[0], info, &args[1], span),
     }
 }

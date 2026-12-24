@@ -29,7 +29,8 @@
 pub SoaList :: struct(S: type) {
     /// The elements: `items.len` is the length and `for x in l.items` iterates.
     pub items: #soa []S,
-    // The whole block from `make`; `items` is its first `items.len` elements.
+    // The whole block, of which `items` is the first `items.len` elements; the rest are not
+    // assigned yet.
     block: #soa []S,
     alloc: Allocator,
 }
@@ -38,7 +39,7 @@ pub SoaList :: struct(S: type) {
 pub soa_list :: fn(S: type) -> SoaList(S) needs Alloc {
     Cols :: #soa []S;
     // No elements allocate nothing, so this cannot fail.
-    none := Cols.make(0);
+    none := Cols.make_unchecked(0);
     SoaList(S)(items: none, block: none, alloc: Alloc.current())
 }
 
@@ -68,7 +69,8 @@ regrow :: fn(S: type, l: ^SoaList(S), extra: usize, tail: #soa []const S) needs 
     new_cap := n + extra;
     if cap <= @max_value(usize) / 2 and cap * 2 > new_cap { new_cap = cap * 2 }
     if cap is 0 and new_cap < 4 { new_cap = 4 }
-    fresh := with l.alloc { Cols.make(new_cap) };
+    // Any `S` may be stored: only the elements in `items` are ever read.
+    fresh := with l.alloc { Cols.make_unchecked(new_cap) };
     fresh[0..n].copy_from(l.items);
     fresh[n..n + tail.len].copy_from(tail);
     with l.alloc { l.block.free() }

@@ -25,6 +25,9 @@ main :: fn() needs Alloc {
     q := u8(s);                                   //~ ERROR `u8(Secret)` is not a lossless conversion: the field `b` of `Secret` is private
     r := s | s;                                   //~ ERROR `|` does not apply to `Secret` here: the field `b`
     t := ~s;                                      //~ ERROR `~` does not apply to `Secret` here: the field `b`
+    Cols :: #soa []m.Even;
+    Cols.make(3).free();                          //~ ERROR requires a plain-data type, but `Even` is not (§5.6.4): the field `n` of `Even` is private to its module
+    Cols.make_fill(3, e).free();
     _ = (a, b, c, d, o, f, g, h);
     _ = (i, j, k, l, n, p, q, r, t);
 

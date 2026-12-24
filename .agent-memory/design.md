@@ -72,6 +72,8 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   Rejected: a `#sealed` attribute (forgetting it is a silent hole), and private = never plain
   (breaks a module's own `---`). §16.5 value params use `any_bits_valid` only (a
   representation question). `Thread` keeps a private handle; arrays hold `?Thread`.
+  `#soa` slices follow it: `T.make` plain only, `T.make_fill` any `S`, `T.make_unchecked` for
+  containers (`soa_list`). A `[^]T` container gets there with `cast`, which a `#soa` has no form of.
 - **Syntax:** `;` sequences expressions, `,` separates lists, newlines are whitespace;
   `enum` (tagged) + `union` (C untagged, `#c_union` removed); `or`/`and` on `?T`/`E!T`;
   `p?`/`p!` patterns; single bare-name pattern semantics; `const N: usize` compile-time value

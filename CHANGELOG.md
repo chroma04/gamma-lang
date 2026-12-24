@@ -83,6 +83,11 @@ Versions and what each kind of change means are described in
   fill later is now `[4]?thread.Thread(..null)`, joined with `t?.join()`.
 - **Fixed:** a `#bits` struct with padding fields `_` could not be constructed or matched
   outside its module, and generic code could write `---` for a `#soa [N]T` without `Plain(T)`.
+- **`make` of a `#soa []S` needs plain data** (breaking, §5.6.4), as `make` does. It gave
+  uninitialized elements of any `S`, also one with a `bool`, a pointer or another module's
+  private fields. For those there is `T.make_fill(n, x)`, new, which gives every element the
+  value `x`; generic code can also say `where Plain(S)`. A container that keeps unassigned
+  elements to itself, as `SoaList` does, uses `T.make_unchecked(n)`.
 - **A dependency needs permission to run C code** (breaking, §3.1). `foreign = true` in its
   `gamma.toml` entry (`gamma add … --foreign`) allows a package `foreign` blocks, the effect
   `Sys`, `system_io()` and `system_output()`, and C files and libraries in its `[build]`;

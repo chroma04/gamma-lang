@@ -7,6 +7,9 @@ Body :: struct {
 
 Bodies :: #soa []Body
 
+// Not plain data: made with every element given.
+Task :: struct { on: bool, name: string, id: u16 }
+
 fill :: fn(bs: Bodies) {
     for i in 0..bs.len { bs[i] = Body(mass: i.to(f64) * 1.5, id: i.to(u16), tag: 'a' + i.to(u8)) }
 }
@@ -30,5 +33,22 @@ main :: fn() needs Alloc + Out {
         big := Bodies.make(@max_value(usize) / 4);
         big.free()
     });
-    print("{}\n", failed)
+    print("{}\n", failed);
+    // `make_fill` evaluates the length and then the value, once each.
+    next: u16 = 6;
+    count :: fn(p: ^u16) -> u16 {
+        p^ += 1;
+        p^
+    };
+    Tasks :: #soa []Task;
+    ts := Tasks.make_fill(usize(count(&next)) - 4, Task(on: true, name: "a", id: count(&next)));
+    defer ts.free();
+    ts[1].name = "b";
+    print("{} {}\n", ts, next);
+    fixed := (#soa []const Task).make_fill(2, ts[1]);
+    defer fixed.free();
+    print("{}\n", fixed);
+    empty := Tasks.make_fill(0, ts[0]);
+    print("{}\n", empty.len);
+    empty.free()
 }

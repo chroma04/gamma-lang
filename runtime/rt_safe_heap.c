@@ -274,7 +274,9 @@ static bool gm_safe_c_current(gm_cap *c) {
     if ((c->gen_flags & GM_CAP_FOREIGN) == 0 || c == gm_safe_slot(GM_SAFE_FOREIGN_IDX)) return true;
     uintptr_t lo = c->lo;
     if (gm_ch_mark(lo) == GM_CH_SEEN && gm_ch_valid(lo) && gm_ch_size(lo) == c->orig_size) return true;
-    gm_ch_forget(lo);
+    /* A block that no one has seen yet is a new one in the place of the old, whose marks went
+     * when it came (gm_ch_wipe). */
+    if (gm_ch_mark(lo) == GM_CH_SEEN) gm_ch_forget(lo);
     gm_ch_free_seen((void *)lo, true);
     return false;
 #else

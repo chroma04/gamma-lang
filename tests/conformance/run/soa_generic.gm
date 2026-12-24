@@ -28,7 +28,7 @@ reverse :: fn(T: type, xs: #soa []T) {
 }
 
 // Allocates a copy with room for `extra` more elements, from inside the generic body.
-grown :: fn(T: type, xs: #soa []const T, extra: usize) ->  #soa []T needs Alloc {
+grown :: fn(T: type, xs: #soa []const T, extra: usize) -> #soa []T needs Alloc where Plain(T) {
     Cols :: #soa []T;
     out := Cols.make(xs.len + extra);
     copy_into(out[0..xs.len], xs);
@@ -36,7 +36,7 @@ grown :: fn(T: type, xs: #soa []const T, extra: usize) ->  #soa []T needs Alloc 
 }
 
 // Generic over generic: `grown` is instantiated with this function's `T`.
-doubled :: fn(T: type, xs: #soa []const T) ->  #soa []T needs Alloc {
+doubled :: fn(T: type, xs: #soa []const T) -> #soa []T needs Alloc where Plain(T) {
     out := grown(xs, xs.len);
     copy_into(out[xs.len..], xs);
     out
@@ -57,7 +57,7 @@ swap_sides :: fn(T: type, p: ^Pair(T)) {
 each_copy :: fn(T: type, xs: #soa []const T, f: fn(ys: #soa []T)) needs Alloc {
     run :: fn(n: usize) needs Alloc {
         Cols :: #soa []T;
-        ys := Cols.make(n);
+        ys := Cols.make_unchecked(n);
         defer ys.free();
         copy_into(ys, xs[0..n]);
         f(ys)
@@ -65,7 +65,18 @@ each_copy :: fn(T: type, xs: #soa []const T, f: fn(ys: #soa []T)) needs Alloc {
     run(xs.len)
 }
 
+R :: struct { name: string, on: bool }
+
+// `make_fill` needs nothing of `T`.
+repeated :: fn(T: type, x: T, n: usize) -> #soa []T needs Alloc {
+    Cols :: #soa []T;
+    Cols.make_fill(n, x)
+}
+
 main :: fn() needs Alloc + Out {
+    rs := repeated(R(name: "r", on: true), 2);
+    defer rs.free();
+    print("{}\n", rs);
     Ps :: #soa []P;
     ps := Ps.make(4);
     defer ps.free();

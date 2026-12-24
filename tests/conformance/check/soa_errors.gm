@@ -9,6 +9,8 @@ Ints :: #soa [4]i32 //~ ERROR `#soa` stores the fields of a struct, and `i32` is
 HasLen :: #soa []Q //~ ERROR its field `len` would hide the length
 Empty :: #soa []E //~ ERROR `#soa` needs a struct with fields
 Bits :: #soa []B //~ ERROR the fields of a `#bits` struct have no address
+Flag :: struct { n: i32, on: bool }
+Flags :: #soa []Flag
 Arrays :: #soa [2]P
 Ps :: #soa []P
 
@@ -34,6 +36,12 @@ main :: fn() needs Alloc {
     _ = Ps(x: 1); //~ ERROR `#soa []P` is made by slicing an array or by `.make(n)`, not constructed
     _ = Arrays(P(x: 1, y: 1)); //~ ERROR `#soa [2]P` needs exactly 2 elements, but 1 is given
     _ = Arrays.make(1); //~ ERROR `.make(n)` makes a `#soa` slice; `#soa [2]P` is an array
+    _ = Arrays.make_fill(1, P(x: 1, y: 1)); //~ ERROR `.make_fill(n, x)` makes a `#soa` slice; `#soa [2]P` is an array
+    _ = Flags.make(1); //~ ERROR requires a plain-data type, but `Flag` is not (§5.6.4); `.make_fill(n, x)` gives every element
+    _ = Flags.make_fill(1); //~ ERROR `make_fill` takes 2 arguments
+    _ = Flags.make_fill(1, P(x: 1, y: 1)); //~ ERROR expected `Flag`, found `P`
+    Flags.make_fill(1, Flag(n: 1, on: true)).free();
+    Flags.make_unchecked(1).free();
     a[0].by_ref(); //~ ERROR must be a variable, not a temporary
     m: Ps = &c; //~ ERROR expected `#soa []P`, found `^#soa []const P`
     _ = m
