@@ -8,7 +8,8 @@ For full rules, look up any `§N.M` citation: `gamma spec 10.2`, `gamma spec --s
 
 ```text
 gamma check PATH [--diag-format=short|json]     type-check fast after every edit
-gamma run FILE [ARGS] [--backend=interp|c]      run (interp needs no cc; no C FFI)
+gamma run [--backend=interp|c] FILE [ARGS]      run (interp needs no cc; no C FFI);
+                                                options after FILE go to the program
 gamma test PATH [--filter=TEXT] [--all] [-j 0]  run `test` decls (leak-checked)
 gamma test PATH --backend=interp --seed=N      vary thread schedules, cut reads short
 gamma build FILE [-o EXE] [--mode=debug|checked|safe|fast]
@@ -104,7 +105,8 @@ Results     E!T: return !.Err | try x (propagates & lifts into wider enum) | x o
   `#bits` structs, `string`, `^fn`. Generic struct params are compile-time (`Stack :: struct(T: type,
   N: usize) { ... }`, `Clamped :: struct(lo, hi: f32)`; `?Clamped(lo, hi)` in a `const lo, hi: f32`
   fn); field defaults may name them (`cap: usize = N`). In a generic body a compile-time argument
-  may be computed from params (`Inner(N + 1)`, `f(n - 1)`, `Inner(@size_of(T))`). Type alias
+  may be computed from params (`Inner(N + 1)`, `f(n - 1)`, `Inner(@size_of(T))`, `app(add(N), x)`);
+  recursion on one must reach a fixed point (`f(N -| 1)`, not `f(N - 1)`, §16.7). Type alias
   function: `Grid :: fn(T: type, N: usize) -> type => [N][N]T`.
 - Compile-time branches & layout: `when @target.mode is .Safe { ... }`, `@size_of(T)`,
   `@align_of(T)`, `@offset_of(S, field)`, `@type_name(T)`.

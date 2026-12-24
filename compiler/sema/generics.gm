@@ -522,6 +522,8 @@ pub value_key :: fn(s: ^Sema, v: tir.Value, ty: Ty, span: source.Span) -> ?types
         }
         .Fn(f) => return .Fn(f, s.fns[f].name),
         .Null => return .Null,
+        // A `?^fn(…)` that is a function.
+        .Some(f) => if .Optional(x) = tys.kind(ty) and tys.kind(x) is .FnPtr(_) { return s.value_key(f^, x, span) }
         .Slice(sl) => if ty is tys.string_ty() {
             bytes := list(u8);
             for k in 0..sl.len {

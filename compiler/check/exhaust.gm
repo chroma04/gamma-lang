@@ -2,6 +2,8 @@
 // over deconstructed patterns. Integer patterns are
 // handled by splitting the type's range at the boundaries of the ranges in a column.
 
+arena :: import "std/arena"
+
 Int :: bigint.Int
 
 Ctor :: enum {
@@ -47,6 +49,7 @@ Row :: []DPat
 /// Checks the arms of a `match` on a value of type `ty`: each arm's pattern and whether
 /// it has a guard, in order.
 check_match :: fn(s: ^Sema, ty: Ty, pats: []const ^Pat, guarded: []const bool) -> MatchReport needs Alloc {
+    cx := Cover(s: s, base: Alloc.current());
     rows := list(Row);
     unreachable := list(usize);
     for i, p in enumerate(pats) {
@@ -55,7 +58,7 @@ check_match :: fn(s: ^Sema, ty: Ty, pats: []const ^Pat, guarded: []const bool) -
         for alt in alts {
             one := list(DPat);
             one.push(alt);
-            if useful(s, rows.items, one.items) is not null { any_useful = true }
+            if useful(&cx, 0, rows.items, one.items) is not null { any_useful = true }
         }
         if not any_useful { unreachable.push(i) }
         if not guarded[i] {
@@ -70,7 +73,7 @@ check_match :: fn(s: ^Sema, ty: Ty, pats: []const ^Pat, guarded: []const bool) -
     q.push(.Wild(ty));
     missing: ?string = null;
     present_only: ?source.Span = null;
-    if w? = useful(s, rows.items, q.items) {
+    if w? = useful(&cx, 0, rows.items, q.items) {
         m := show_witness(s, &w[0]);
         missing = m;
         if has_word(m, "null") {
@@ -134,7 +137,8 @@ irrefutable :: fn(s: ^Sema, p: ^const Pat) -> bool needs Alloc {
     }
     q := list(DPat);
     q.push(.Wild(p.ty));
-    useful(s, rows.items, q.items) is null
+    cx := Cover(s: s, base: Alloc.current());
+    useful(&cx, 0, rows.items, q.items) is null
 }
 
 alternatives :: fn(s: ^Sema, p: ^const Pat) -> []DPat needs Alloc {
@@ -347,9 +351,45 @@ specialize :: fn(row: []const DPat, c: ^const Ctor, arity_tys: []const Ty) -> ?R
     out.items
 }
 
+/// The search of `useful`, which is exponential in the worst case, so its memory is not
+/// left for the compilation's arena to release: what is built at each depth is in an arena
+/// of that depth (`Sema.match_scratch`), emptied for the next matrix there.
+Cover :: struct {
+    s: ^Sema,
+    /// The allocator that the arenas take their memory from.
+    base: Allocator,
+}
+
+/// The emptied arena for a matrix at depth `depth`.
+scratch_at :: fn(cx: ^const Cover, depth: usize) -> ^arena.Arena needs Alloc {
+    levels := &cx.s.match_scratch;
+    with cx.base {
+        while levels.len <= depth { levels.push(new(arena.new())) }
+    }
+    a := levels[depth];
+    a.reset();
+    a
+}
+
+/// `useful` for the values of the first column that `c`, a constructor of `ty`, makes.
+useful_for :: fn(cx: ^const Cover, depth: usize, rows: []const Row, q: []const DPat, ty: Ty, c: Ctor) -> ?[]DPat needs Alloc {
+    with scratch_at(cx, depth) {
+        tys := sub_types(cx.s, ty, &c);
+        spec_rows := list(Row);
+        for r in rows {
+            if x? = specialize(r, &c, tys) { spec_rows.push(x) }
+        }
+        spec_q := specialize(q, &c, tys) or return null;
+        w := useful(cx, depth + 1, spec_rows.items, spec_q) or return null;
+        rebuild(ty, c, tys.len, w)
+    }
+}
+
 /// If `q` matches some value no row matches, returns such a value (one pattern per
-/// column).
-useful :: fn(s: ^Sema, rows: []const Row, q: []const DPat) -> ?[]DPat needs Alloc {
+/// column), which is valid until the next search. The matrices it builds are at `depth` and
+/// deeper.
+useful :: fn(cx: ^const Cover, depth: usize, rows: []const Row, q: []const DPat) -> ?[]DPat needs Alloc {
+    s := cx.s;
     if q.len is 0 {
         if rows.len is 0 { return empty_slice(DPat) }
         return null
@@ -376,13 +416,7 @@ useful :: fn(s: ^Sema, rows: []const Row, q: []const DPat) -> ?[]DPat needs Allo
                 pieces.push(c)
             }
             for piece in pieces {
-                tys := sub_types(s, ty, &piece);
-                spec_rows := list(Row);
-                for r in rows {
-                    if x? = specialize(r, &piece, tys) { spec_rows.push(x) }
-                }
-                spec_q := specialize(q, &piece, tys) or return null;
-                if w? = useful(s, spec_rows.items, spec_q) { return rebuild(ty, piece, tys.len, w) }
+                if w? = useful_for(cx, depth, rows, q, ty, piece) { return w }
             }
             null
         }
@@ -393,13 +427,7 @@ useful :: fn(s: ^Sema, rows: []const Row, q: []const DPat) -> ?[]DPat needs Allo
             if cs? = ctors { missing = first_uncovered(column.items, cs) }
             if ctors is not null and missing is null {
                 for c in ctors or empty_slice(Ctor) {
-                    tys := sub_types(s, ty, &c);
-                    spec_rows := list(Row);
-                    for r in rows {
-                        if x? = specialize(r, &c, tys) { spec_rows.push(x) }
-                    }
-                    spec_q := specialize(q, &c, tys) or return null;
-                    if w? = useful(s, spec_rows.items, spec_q) { return rebuild(ty, c, tys.len, w) }
+                    if w? = useful_for(cx, depth, rows, q, ty, c) { return w }
                 }
                 return null
             }
@@ -407,7 +435,8 @@ useful :: fn(s: ^Sema, rows: []const Row, q: []const DPat) -> ?[]DPat needs Allo
             for r in rows {
                 if r.len > 0 and r[0] is .Wild(_) { default.push(r[1..]) }
             }
-            w := useful(s, default.items, q[1..]) or return null;
+            // In this matrix's memory, not at a depth of its own.
+            w := useful(cx, depth, default.items, q[1..]) or return null;
             // Name a constructor that no row covers, if there is one to name.
             first: DPat = .Wild(ty);
             if cs? = ctors and i? = missing {

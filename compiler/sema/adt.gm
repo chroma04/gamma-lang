@@ -816,9 +816,10 @@ pub subst :: fn(s: ^Sema, t: Ty, map: []const Subst) -> Ty needs Load {
                 if s.tys.is_error(x) { return x }
                 new_args.push(x)
             }
-            if open { return s.tys.intern(.Computed(id, ct, new_args.items)) }
+            vt := s.subst(ct, map);
+            if open { return s.tys.intern(.Computed(id, vt, new_args.items)) }
             hook := s.computed_hook or return s.tys.error();
-            hook(s, id, ct, new_args.items)
+            hook(s, id, vt, new_args.items)
         }
         .Optional(x) => s.tys.optional(s.subst(x, map)),
         .Cont(x) => s.tys.intern(.Cont(s.subst(x, map))),
