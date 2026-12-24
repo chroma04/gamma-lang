@@ -1,0 +1,26 @@
+//! stage: check
+// Calling an instance of a generic function for the parameters of the body it is in
+// depends on them, as naming them does (§16.5, §16.7).
+size :: fn(T: type) -> usize => @size_of(T)
+twice :: fn(const N: usize) -> usize => N * 2
+small :: fn(T: type) -> bool => @size_of(T) <= 4
+
+by_type :: fn(T: type, a: [size(T)]u8) -> usize => a.len //~ ERROR this array length is not supported in a type
+by_value :: fn(const N: usize, a: [twice(N)]u8) -> usize => a.len //~ ERROR this array length is not supported in a type
+branch :: fn(T: type) {
+    when small(T) { print("small\n") } //~ ERROR a `when` condition may not depend on a generic parameter
+}
+asserted :: fn(T: type) {
+    @static_assert(small(T), "too big") //~ ERROR static assertion failed: too big
+}
+
+// A compile-time argument determines no type parameter (§16.2).
+apply :: fn(A, B: type, const f: ^fn(a: A) -> B, x: A) -> B => f(x)
+inc :: fn(x: i32) -> i32 => x + 1
+
+main :: fn() {
+    asserted(u8);
+    asserted(u64);
+    _ = apply(B: i32, inc, 1);
+    _ = apply(inc, 1) //~ ERROR cannot infer the type parameter `B`
+}

@@ -66,6 +66,8 @@ call :: fn(cx: ^FnCx, callee: ^const ast.Expr, args: []const ast.Arg, expect: ?T
                 cx.error(callee.span, str.format("`{}(x)` would be a conversion to a type parameter, which is not lossless for every type; use `x.trunc({})`, `x.sat({})` or `x.checked({})`", n, n, n, n));
                 return error_expr(cx.s, span)
             }
+            // A compile-time function parameter hides a declaration of its name (§4.6).
+            if cx.s.value_param(id.name) is not null { return cx.call_value(cx.expr(callee, null), args, span) }
             if d? = cx.s.lookup_module_name(cx.module, id.name) {
                 cx.s.check_deprecated(d, id.span);
                 return cx.call_decl(d, id.name, callee, args, span)

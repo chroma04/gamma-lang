@@ -4,6 +4,7 @@
 //! something needs it (`resolve_decl`); a declaration requested while it is being
 //! resolved is a dependency cycle (§3.4).
 
+arena :: import "std/arena"
 ast :: import "../ast"
 bigint :: import "../bigint"
 diag :: import "../diag"
@@ -521,6 +522,9 @@ pub Sema :: struct {
     /// may name the body's parameters (installed by the body checker, §16.5).
     pub arg_hook: ?^fn(s: ^Sema, module: usize, e: ^const ast.Expr, ty: Ty) -> ?Ty needs Alloc + Fs = null,
     pub computed_hook: ?^fn(s: ^Sema, id: u32, ty: Ty, args: []const Ty) -> Ty needs Alloc + Fs = null,
+    /// The memory of checking `match`es for exhaustiveness, an arena for each depth of the
+    /// search (`check/exhaust.gm`), reused from one `match` to the next.
+    pub match_scratch: List(^arena.Arena),
     /// The computed compile-time arguments (`TyKind.Computed`), by id: the checked
     /// expression and the parameters it may name.
     pub computed: List(struct { ex: ^tir.Expr, params: []const u32 }),
@@ -653,6 +657,7 @@ pub sema :: fn(l: ^load.Loader) -> Sema needs Alloc {
         generic_defaults: hash_map.hash_map(source.Span, ?^tir.Expr),
         instance_defaults: hash_map.hash_map((source.Span, u32), ^tir.Expr),
         deferred_defaults: list(struct { d: ^const ast.Expr, module: usize, struct_ty: Ty }),
+        match_scratch: list(^arena.Arena),
         computed: list(struct { ex: ^tir.Expr, params: []const u32 }),
         computed_ids: hash_map.hash_map((usize, string, Ty, []const u32), u32),
         computed_values: hash_map.hash_map((u32, []const Ty), Ty),

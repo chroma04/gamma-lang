@@ -1,0 +1,44 @@
+// Compile-time arguments that are, or call, an instance of a generic function for the
+// parameters of the body they are in (§16.5): each instance of the body has its own.
+add :: fn(const N: i32, x: i32) -> i32 => x + N
+app :: fn(const f: ^fn(x: i32) -> i32, x: i32) -> i32 => f(x)
+by_const :: fn(const N: i32, x: i32) -> i32 => app(add(N), x)
+wrap :: fn(const f: ^fn(x: i32) -> i32, x: i32) -> i32 => app(app(f), x)
+chain :: fn(const N: i32, x: i32) -> i32 => wrap(add(N + 1), x)
+inc :: fn(x: i32) -> i32 => x + 1
+
+size :: fn(T: type) -> usize => @size_of(T)
+twice :: fn(const N: usize) -> usize => N * 2
+id_n :: fn(const N: usize) -> usize => N
+of_type :: fn(T: type) -> usize => id_n(size(T)) + id_n(size(T) * 10)
+Box :: struct(N: usize) { xs: [N]u8 }
+boxed :: fn(T: type) -> usize { b: Box(size(T)) = (xs: ---); b.xs.len }
+small :: fn(T: type) -> bool => @size_of(T) <= 4
+asserted :: fn(T: type, x: T) -> T { @static_assert(small(T), "too big"); x }
+Buf :: struct(T: type, N: usize) { cap: usize = size(T), two: usize = twice(N), p: ?^T = null }
+defaults :: fn(T: type) -> usize { b := Buf(T, 5)(); b.cap * 100 + b.two }
+local :: fn(T: type) -> usize { n :: size(T); n + 1 }
+
+// Arguments whose type mentions a type parameter.
+same :: fn(T: type, x: T) -> T => x
+apply :: fn(T: type, const f: ^fn(x: T) -> T, x: T) -> T => f(x)
+once :: fn(T: type, x: T) -> T => apply(T: T, same(T: T), x)
+nested :: fn(T: type, x: T) -> T => apply(same(T: T), apply(same(T: T), x))
+maybe :: fn(T: type, const f: ?^fn(x: T) -> T = null, x: T) -> T => if p? = f => p(x) else x
+given :: fn(T: type, x: T) -> T => maybe(f: same(T: T), x: maybe(x: x))
+compose :: fn(A, B, C: type, const g: ^fn(b: B) -> C, const f: ^fn(a: A) -> B, x: A) -> C => g(f(x))
+
+// A parameter hides the top-level declaration of its name, also when it is called (§4.6).
+hidden :: fn(x: i32) -> i32 => x * 100
+hides :: fn(const hidden: ^fn(x: i32) -> i32, x: i32) -> i32 => hidden(x)
+
+// Recursion on a compile-time value ends where the argument stops changing (§16.7).
+fact :: fn(const N: usize) -> usize => if N is 0 => 1 else N * fact(N -| 1)
+
+main :: fn() needs Out {
+    print("{} {} {} {}\n", by_const(5, 1), by_const(7, 1), wrap(inc, 0), chain(2, 10));
+    print("{} {} {} {}\n", of_type(u64), of_type(u16), boxed(u32), asserted(3));
+    print("{} {} {}\n", defaults(u16), local(u32), local(u64));
+    print("{} {} {} {}\n", once(3), nested("s"), given(4), compose(B: i32, C: i32, inc, inc, 5));
+    print("{} {}\n", hides(inc, 1), fact(10))
+}
