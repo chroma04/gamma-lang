@@ -449,7 +449,7 @@ A target whose `@target.os` is `.Freestanding` (§3.6) has no operating system: 
 
 - **No `main` and no ambient defaults.** The root module does not declare `main`. The program's entry points are its `#export`ed functions (§19.4), called by the startup code, interrupt table or host program it is linked with. An exported function's effect set is empty or `Sys`, so it installs every handler its body needs: an allocator over a static buffer (`with trapping(fb.allocator())`, `std/fixed_buffer`), an `Out` handler that writes to a serial port with `@volatile_store`, a `Clock` handler that reads a timer register. The default handlers `heap_allocator()`, `system_io()` and `system_output()` (§21.1) do not exist there; naming one is a compile error.
 - **Traps call the program.** The program may declare one top-level function with the attribute `#trap_hook`, of type `fn(msg: string, loc: SourceLocation) -> never needs Sys`. A trap calls it with the reason and location (the location is unspecified in Fast builds) instead of writing to standard error and terminating the process (§18.5); it must not return, typically halting or resetting the machine. Without a hook, a trap executes the target's trap instruction. `#trap_hook` is a compile error on a hosted target.
-- **The build produces an object file** with the exported functions and the run-time support they use, to be linked by the target's toolchain; there is no executable. Besides what the program declares `foreign`, the object needs only `memcpy`, `memmove`, `memset` and `memcmp` and the arithmetic routines of the target's compiler support library (such as `libgcc`); 32-bit targets are supported, with 128-bit integers in software. Fibers work as on hosted targets (their stacks are provided by the program, §14.1); Debug builds have no guard pages and no leak reports.
+- **The build produces an object file** with the exported functions and the run-time support they use, to be linked by the target's toolchain; there is no executable. Besides what the program declares `foreign`, the object needs only `memcpy`, `memmove`, `memset` and `memcmp` and the arithmetic routines of the target's compiler support library (such as `libgcc`); 32-bit targets are supported, with 128-bit integers in software, and with 64-bit atomics that turn interrupts off where the machine has no instruction for them. Fibers work as on hosted targets (their stacks are provided by the program, §14.1); Debug builds have no guard pages and no leak reports.
 
 Tests and benchmarks run on the host (§3.8), so a freestanding program's modules are tested there with test handlers in place of the hardware.
 
@@ -2920,7 +2920,13 @@ For a core of the language, with second-class functions, function pointers, the 
 
 Running out of stack, on a thread or a fiber, traps. Frames may be larger than in other builds, so a deep recursion that fits in a Checked build's stack can trap in a Safe build's.
 
-Safe builds protect allocations, not what a program does inside them: an allocator that hands out pieces of one large block protects only the block, so an access past the end of one piece into the next is not caught. The library's allocators (§15.2) make each allocation an allocation of its own for the checks in Safe builds, which then reach every object; an allocator written in Gamma can do so by testing `@target.mode` and obtaining a block for each.
+Safe builds protect allocations, not what a program does inside them: an allocator that hands out pieces of one large block protects only the block, so an access past the end of one piece into the next is not caught. Three intrinsics let an allocator tell the checks about the pieces, as the library's allocators (§15.2) do:
+
+- `@heap_part(p, size)` makes the `size` bytes at `p` (a `[^]u8`) an allocation of their own and returns the pointer to them. An access through that pointer, or one derived from it, traps outside these bytes and once the piece has ended; `p` itself still reaches the whole block.
+- `@heap_part_end(p)` ends the piece that `@heap_part` returned `p` for, as `free` ends a block. Ending it twice traps.
+- `@heap_parts_end(p)` ends every piece of the block (or piece) that `p` points into, which stays allocated.
+
+Freeing the block ends its pieces too. The block must come from the system's heap or be a piece itself, and `p` must be aligned to `@align_of(rawptr)` and have `size` bytes left; otherwise, and in the other build modes, `@heap_part` returns `p` as it is and the other two do nothing. An implementation may also do so on freestanding targets. The intrinsics give access to nothing that `p` does not, so they need no `Sys`.
 
 *Rationale:* Safe builds follow the GIMSO ("Garbage In, Memory Safety Out") invisible-capability model popularized by Fil-C, with one difference: foreign code is ordinary C, compiled by any C compiler, so the guarantee ends where that code begins. Because the checks are on accesses, not on the source program, code written for other builds needs no change, and code that is memory-safe behaves the same in all builds.
 
@@ -3126,6 +3132,8 @@ Attributes precede the declaration, field, or type literal they modify. Intrinsi
 | `@atomic_*`, `@fence` | | no | 19.6 |
 | `@unreachable()` | `never`; checked: traps in Debug/Checked, UB in Fast | no | 18 |
 | `@black_box(x)` | `x`'s type; the value of `x`, which the optimizer must assume is read and changed arbitrarily (for benchmarks) | no | 3.9 |
+| `@heap_part(p, size)` | `[^]u8`; the piece at `p` of a block, which Safe builds check as an allocation of its own | no | 18.7 |
+| `@heap_part_end(p)`, `@heap_parts_end(p)` | `()`; the end of one piece, or of all in a block | no | 18.7 |
 | `@expect_true(b)`, `@expect_false(b)` | `bool`; branch-probability hint | yes | — |
 | `@prefetch(p)` | `()`; hint | no | — |
 | `@clz(x)`, `@ctz(x)`, `@popcount(x)` | `u32` (`@clz(0)` and `@ctz(0)` are the bit width) | yes | — |

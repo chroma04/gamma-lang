@@ -82,6 +82,13 @@ Current operational traps only. Delete entries once fixed or obsolete.
   (runtime's weak copies). Link with the GNU cross `libgcc` (`-print-libgcc-file-name`).
   QEMU Arm semihosting writes to stderr unless given `-chardev stdio,id=out
   -semihosting-config enable=on,chardev=out -serial none`. i386 is refused (u64 align 4).
+  Add `-accel tcg,one-insn-per-tb=on` where an interrupt must land inside a sequence.
+- **Hosted 32-bit Linux:** glibc 32-bit needs `_FILE_OFFSET_BITS`/`_TIME_BITS` 64 (qemu's inode
+  numbers give `EOVERFLOW`); Thumb function addresses have bit 0 set (`gm_fn_tag`).
+- **C heap in Safe (`rt_safe_heap.c`):** referring to `__libc_malloc` pulls glibc's strong
+  `malloc`/`free` into a static link while ours stay for the rest: hence `gm_ch_ours`. Test
+  gcc, musl-gcc, each also `CFLAGS=-static`, and MinGW under wine with a clean environment
+  (`env -i HOME=/tmp/wh PATH=$PATH WINEDEBUG=-all wine x.exe`).
 - **Native Safe mode (`GM_SAFE`):** never call `gm_safe_cap_new()` while holding
   `gm_rt_acquire()` (spinlock self-deadlock). Between a check and the access it covers there
   must be no poll, system or foreign call (reclamation, top of `rt_safe.c`); a system call

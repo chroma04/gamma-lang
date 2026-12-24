@@ -195,6 +195,10 @@ static uintptr_t gm_fault_sp(void *uc) {
     return (uintptr_t)u->uc_mcontext.sp;
 #elif defined(__linux__) && defined(__s390x__)
     return (uintptr_t)u->uc_mcontext.gregs[15];
+#elif defined(__linux__) && defined(__arm__)
+    return (uintptr_t)u->uc_mcontext.arm_sp;
+#elif defined(__linux__) && defined(__riscv)
+    return (uintptr_t)u->uc_mcontext.__gregs[2];
 #elif defined(__APPLE__) && defined(__x86_64__)
     return (uintptr_t)u->uc_mcontext->__ss.__rsp;
 #elif defined(__APPLE__) && defined(__aarch64__)

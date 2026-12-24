@@ -23,14 +23,6 @@ Delete items when finished (`git log` records history). Keep items concrete and 
   the reclamation protocol needs the same change in its model.
 
 ### Tooling & platforms
-- **Safe mode (on demand):** bounds for C's `malloc` blocks exist with glibc only
-  (`rt_safe_heap.c`): macOS (interposing), musl and Windows would each need their own hook.
-  `@heap_part*` is core/std only; a public form would let users' arenas get per-object bounds.
-  gcc's `spectralnorm` is much slower than Clang's in Safe.
-- **32-bit follow-ups (only on demand):** hosted 32-bit Arm/RISC-V Linux is untested (needs
-  libgcc-less `__divti3` too; runtime defines it weak for any clang 32-bit target); 64-bit
-  atomics on Cortex-M need `__atomic_*_8` from the firmware's toolchain; fibers have no Arm/rv32
-  context switch (`cgen/gen.gm` refuses them).
 - **Desktop-only / release items (user-owned):** real Zed extension smoke test;
   package registry, hosted website, Homebrew, macOS signing, extension
   marketplaces, FreeBSD testing.

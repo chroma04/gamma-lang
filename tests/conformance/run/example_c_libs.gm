@@ -1,3 +1,4 @@
+//! ptr_bits: 64
 //! os: unix
 c :: import "std/c"
 

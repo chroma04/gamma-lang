@@ -30,19 +30,6 @@
 
 #ifdef GM_SAFE
 
-/* What the runtime allocates for itself comes from libc directly: with glibc, `malloc` is
- * C's (rt_safe_heap.c). */
-#if defined(__GLIBC__) && !defined(GM_FREESTANDING) && !defined(GM_ASAN) && UINTPTR_MAX > UINT32_MAX
-#define GM_SAFE_C_HEAP 1
-void *__libc_malloc(size_t);
-void *__libc_calloc(size_t, size_t);
-void *__libc_realloc(void *, size_t);
-void __libc_free(void *);
-#define GM_LIBC(f) __libc_##f
-#else
-#define GM_LIBC(f) f
-#endif
-
 #ifdef GM_FREESTANDING
 GM_API gm_cap gm_safe_table[GM_SAFE_CAPS];
 #else
@@ -1291,6 +1278,8 @@ GM_API bool gm_safe_atomic_cas_ptr(gm_sptr p, gm_sptr *exp, gm_sptr des, int ok_
 
 /* The capability of the block that C has allocated and `a` is in (rt_safe_heap.c), or 0. */
 static uint64_t gm_safe_c_block(uintptr_t a);
+/* Whether the block of C that `c` is the capability of is still that block; ends it if not. */
+static bool gm_safe_c_current(gm_cap *c);
 
 /* ---- foreign C boundary marshalling --------------------------------------------------- */
 
@@ -1344,6 +1333,7 @@ GM_API gm_sptr gm_safe_from_c(void *raw, const gm_sptr *args, size_t nargs) {
             if (a == c->lo) return (gm_sptr){a, h};
             h = 0;
         }
+        if (c != NULL && h != 0 && !gm_safe_c_current(c)) h = 0;
         if (gm_safe_cap_contains(h, a) != 2) {
             uint64_t b = gm_safe_c_block(a);
             if (b != 0) h = b;
