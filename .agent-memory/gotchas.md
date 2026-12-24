@@ -151,5 +151,3 @@ Current operational traps only. Delete entries once fixed or obsolete.
   `gamma build compiler --target=x86_64-w64-mingw32 -o gamma.exe`, run it with `env -i HOME=…
   WINEPREFIX=… WINEDEBUG=-all wine gamma.exe check …` (Wine aborts with the session's whole
   environment). Set `GAMMA_STD` with `\` (as CI's harness does): `/` alone hides path bugs.
-- **The proof comparison without elan:** unpack Lean's release tarball (`proofs/lean-toolchain`),
-  put its `bin` on `PATH`, copy `proofs/` elsewhere, and run `compare.sh` with `GAMMA` set.
