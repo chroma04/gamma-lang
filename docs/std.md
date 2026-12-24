@@ -96,7 +96,7 @@ so no module repeats them. The ones people look for most:
   `checked(T)`, `sat(T)`, `to(F)`, `bits(T)`, `is_nan`, `is_inf`, `is_finite`, `sign_bit`,
   `min`, `max`, `abs`, `sqrt`. (`std/math` has the `f64` functions that are not built in.)
 - Slices and strings: `len`, `get(i)`, `first`, `last`, `starts_with`, `ends_with`,
-  `index_of`, `copy_from`, `fill`, `swap`, `sort`, `sort_by`, `sort_by_key`, the stable
+  `index_of`, `index_of_ptr`, `copy_from`, `fill`, `swap`, `sort`, `sort_by`, `sort_by_key`, the stable
   sorts, `min`, `max`, `binary_search`, `upper_bound`, `is_sorted`, `reverse`,
   `rotate_left`, `rotate_right`, `dedup`, `partition`, `select_nth`, `utf8_valid`. `is`
   compares strings and slices

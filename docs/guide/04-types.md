@@ -486,7 +486,9 @@ sum_raw :: fn(p: [^]const i32, n: usize) -> i32 {
 
 These conversions happen implicitly: `^T` to `^const T` (and likewise for `[^]T` and `[]T`); a pointer to an array `^[N]T` to `[]T`, `[]const T` or `[^]T`; `^T` to `[^]T`; any pointer to `rawptr`; and each of these inside `?`. A chain of these counts as one coercion, so `^u8` goes straight to `[^]const u8`.
 
-Everything else is explicit and spelled as a method: `p.cast(P)` changes the pointee type, constness or kind (the address must be suitably aligned, which is checked), `p.addr()` gives the `usize` address, and `n.to_ptr(P)` turns a `usize` into a `?P` (null for 0). Casting away `const` is possible with `cast`; writing through a pointer derived that way to read-only memory is undefined behavior.
+Everything else is explicit and spelled as a method: `p.cast(P)` changes the pointee type, constness or kind (the address must be suitably aligned, which is checked), `p.addr()` gives the `usize` address (at run time only, since a constant must be the same in every build), and `n.to_ptr(P)` turns a `usize` into a `?P` (null for 0). Casting away `const` is possible with `cast`; writing through a pointer derived that way to read-only memory is undefined behavior.
+
+Most questions about addresses have a method that needs none: `s.index_of_ptr(p)` gives the index of the element of the slice `s` that `p` points to, or `null` if it points elsewhere, and `p.align_offset(align)` on a `[^]T` gives the number of bytes to the next multiple of `align`.
 
 Gamma does not track pointer lifetimes in general, but it rejects the dangling-pointer bugs it can see for certain: returning `&x`, `x[..]`, or a slice of a local or parameter, by itself or inside another value, and storing one where it outlives the local, such as in a variable declared before the loop or block that declares the local, or in a `#global`. Loop variables and pattern bindings are copies, so this catches the common mistake of keeping `&x` from `for x in xs` after the iteration; point into the original with `&xs[i]` instead.
 

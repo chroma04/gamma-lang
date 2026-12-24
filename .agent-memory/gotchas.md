@@ -127,6 +127,8 @@ Current operational traps only. Delete entries once fixed or obsolete.
 - **Lean (`proofs/`):** put only links to `lean`, `leanc`, `lake` on `PATH`; the toolchain's
   `bin` has a `clang` without headers that hides the system's. Release: `lean4` GitHub assets
   (`.tar.zst`), version in `proofs/lean-toolchain`.
+- **TLC (`proofs/reclaim/`):** states grow about 10x per extra operation or thread; keep each case of
+  `check.sh` under ~400k states. `tla2tools.jar` v1.7.4, pinned by hash in `ci.yml`.
 - **ASan lane:** `GAMMA_TEST_LANE=asan CC=gcc|clang tools/test.sh lanes/` (release.yml only;
   Clang needs `libclang-rt-18-dev` locally). Fiber switches are annotated in `rt_fibers.c`
   (`gm_asan_*`). Ubuntu's libasan defaults to `detect_stack_use_after_return=1`: a fiber's

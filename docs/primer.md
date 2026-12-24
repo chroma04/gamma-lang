@@ -90,6 +90,8 @@ Results     E!T: return !.Err | try x (propagates & lifts into wider enum) | x o
   slices borrow from their input.
 - Dead-value check (§15.6–§15.7): reading/dereferencing a pointer/slice after `free`, scope exit,
   or `#invalidates(x)` (e.g. `list.push`) is a compile error; `#tied(x)` marks returned borrows.
+- Constants have no addresses: `p.addr()` and `@hash` of pointers fail at compile time (§17.1).
+  Prefer `s.index_of_ptr(p) -> ?usize` and `p.align_offset(align)` (on `[^]T`) to address arithmetic.
 - `---` is an unspecified value of the expected type, plain data only (`where Plain(T)`):
   `buf: [64]u8 = ---` (uninitialized storage), `x = ---`, `Buf(len: 0, data: ---)`, `u8(---)`.
 
