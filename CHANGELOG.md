@@ -52,6 +52,8 @@ Versions and what each kind of change means are described in
   `str.format`, `std/big`, `std/json`, `std/toml`, `std/regex`, `std/io`, `std/fs`,
   `std/process` (which also left its child process running), `ordered_map` and time zones
   leaked if `Alloc.exhausted` left them half way.
+- **Fixed: a child that ended while a large write to its input waited for room ended the
+  program too**, with SIGPIPE (Linux): `process.output_within(["sleep", "0.1"], …, input: big)`.
 - **The hash map's fixed seed is documented.** `std/collections/hash_map` said that each map
   chooses a seed; all start from the same one, so keys an attacker chooses can collide. The
   documentation now says so, and what to use instead.
