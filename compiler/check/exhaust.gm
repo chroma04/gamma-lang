@@ -66,7 +66,7 @@ check_match :: fn(s: ^Sema, ty: Ty, pats: []const ^Pat, guarded: []const bool) -
             for alt in alts {
                 one := list(DPat);
                 one.push(alt);
-                if useful(s, empty_slice(Row), one.items) is not null { any_values = true }
+                if useful(&cx, 0, empty_slice(Row), one.items) is not null { any_values = true }
             }
             unreachable.push((arm: i, no_values: not any_values))
         }
