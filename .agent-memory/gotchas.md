@@ -147,3 +147,9 @@ Current operational traps only. Delete entries once fixed or obsolete.
   tests need ABI 14: `npx tree-sitter generate --abi 14`. After regenerating, bump `rev` in
   `editors/zed/extension.toml` to the pushed grammar commit (`check-queries.sh` enforces it).
 - **Compare interp vs C output:** use `printf '%s\n'`, never `echo` (dash `echo` expands `\n`).
+- **Windows without a Windows host:** `apt-get install wine wine64 gcc-mingw-w64-x86-64`, build
+  `gamma build compiler --target=x86_64-w64-mingw32 -o gamma.exe`, run it with `env -i HOME=…
+  WINEPREFIX=… WINEDEBUG=-all wine gamma.exe check …` (Wine aborts with the session's whole
+  environment). Set `GAMMA_STD` with `\` (as CI's harness does): `/` alone hides path bugs.
+- **The proof comparison without elan:** unpack Lean's release tarball (`proofs/lean-toolchain`),
+  put its `bin` on `PATH`, copy `proofs/` elsewhere, and run `compare.sh` with `GAMMA` set.
