@@ -113,6 +113,14 @@ expand_at :: fn(v: ^const Vars, s: string, i: usize, out: ^List(u8), lookup: fn(
     j
 }
 
+// A copy of `s`, released with the variables.
+keep :: fn(owned: ^List([]u8), s: []const u8) -> []u8 needs Alloc {
+    kept := dupe(s);
+    errdefer free(kept);
+    owned.push(kept);
+    kept
+}
+
 no_env :: fn(name: string) -> ?string => null
 
 /// Parses `.env` text; `${NAME}` falls back on nothing outside the file.
@@ -124,6 +132,7 @@ pub parse_env :: fn(text: string) -> Error!Vars needs Alloc + Env => parse_with(
 /// Parses `.env` text; `${NAME}` falls back on `lookup`.
 pub parse_with :: fn(text: string, lookup: fn(name: string) -> ?string) -> Error!Vars needs Alloc {
     v := Vars(items: list(Var), owned: list([]u8));
+    errdefer v.deinit();
     pos: usize = 0;
     line: usize = 1;
     while pos < text.len {
@@ -136,23 +145,14 @@ pub parse_with :: fn(text: string, lookup: fn(name: string) -> ?string) -> Error
         ln := str.trim(raw);
         if ln.len is 0 or ln[0] is '#' { continue }
         if ln.starts_with("export ") { ln = str.trim(ln[7..]) }
-        eq := ln.index_of('=') or {
-            v.deinit();
-            return !Error(line: start_line, reason: .MissingEquals)
-        };
+        eq := ln.index_of('=') or return !Error(line: start_line, reason: .MissingEquals);
         name := str.trim(ln[0..eq]);
-        if not name_ok(name) {
-            v.deinit();
-            return !Error(line: start_line, reason: .BadName)
-        }
+        if not name_ok(name) { return !Error(line: start_line, reason: .BadName) }
         rest := str.trim_start(ln[eq + 1..]);
         out := list(u8);
+        defer out.deinit();
         if rest.len > 0 and rest[0] is '\'' {
-            close := rest[1..].index_of('\'') or {
-                out.deinit();
-                v.deinit();
-                return !Error(line: start_line, reason: .UnclosedQuote)
-            };
+            close := rest[1..].index_of('\'') or return !Error(line: start_line, reason: .UnclosedQuote);
             out.extend(rest[1..1 + close])
         } else if rest.len > 0 and rest[0] is '"' {
             // The value may continue on later lines: scan the text from after the quote.
@@ -180,11 +180,7 @@ pub parse_with :: fn(text: string, lookup: fn(name: string) -> ?string) -> Error
                     i = v.expand_at(text, i, &out, lookup)
                 }
             }
-            if not closed {
-                out.deinit();
-                v.deinit();
-                return !Error(line: start_line, reason: .UnclosedQuote)
-            }
+            if not closed { return !Error(line: start_line, reason: .UnclosedQuote) }
             // Skip the rest of the closing line.
             after := text[i..].index_of('\n') or text.len - i;
             pos = i + after + 1
@@ -200,11 +196,7 @@ pub parse_with :: fn(text: string, lookup: fn(name: string) -> ?string) -> Error
             k: usize = 0;
             while k < body.len { k = v.expand_at(body, k, &out, lookup) }
         }
-        kept := make(u8, out.len);
-        kept.copy_from(out.items);
-        out.deinit();
-        v.owned.push(kept);
-        v.items.push(Var(name: name, value: kept))
+        v.items.push(Var(name: name, value: keep(&v.owned, out.items)))
     }
     v
 }

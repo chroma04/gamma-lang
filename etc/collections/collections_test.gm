@@ -1,3 +1,5 @@
+testing :: import "std/testing"
+
 test "lru keeps the most recent" {
     c := lru.new(u32, u32, 3);
     defer c.deinit();
@@ -108,4 +110,54 @@ test "bloom filter rate" {
     expect(false_pos < 300);                              // about 100 expected
     f.clear();
     expect(not f.may_contain(5))
+}
+
+test "running out of memory releases what a collection holds" {
+    n := testing.fail_each_allocation(fn() {
+        s := union_find.new(4);
+        defer s.deinit();
+        f := bloom.new(u32, 10, 0.1);
+        defer f.deinit();
+        t := trie.new(u32);
+        defer t.deinit();
+        for i, w in enumerate([_]string("car", "cart", "cab", "dog")) { t.put(w, i.to(u32)) }
+        for _ in t.with_prefix("ca") {}
+        names := interner.new();
+        defer names.deinit();
+        for w in [_]string("one", "two", "three", "one") { _ = names.intern(w) }
+        m := slot_map.new(i32);
+        defer m.deinit();
+        for i in 0..10 { _ = m.insert(i) }
+    });
+    expect(n > 10)
+}
+
+test "running out of memory loses no entry" {
+    // The caller owns the values: each is in the cache, or was given back, or was not taken.
+    n := testing.fail_each_allocation(fn() {
+        c := lru.new(u32, ^u32, 2);
+        defer {
+            for e in c.entries() { destroy(e.value) }
+            c.deinit()
+        }
+        for i in [_]u32(1, 2, 3, 2, 4) {
+            p := new(i);
+            errdefer destroy(p);
+            if old? = c.put(i, p) { destroy(old.value) }
+        }
+        if p? = c.remove(4) { destroy(p) }
+    });
+    expect(n > 5);
+
+    // What runs out of memory leaves the collection as it was.
+    none := testing.tracker();
+    none.fail_at = 0;
+    names := with none.allocator() => interner.new();
+    m := with none.allocator() => slot_map.new(i32);
+    expect(out_of_memory(fn() { _ = names.intern("x") }));
+    none.fail_at = none.allocations;
+    expect(out_of_memory(fn() { _ = m.insert(1) }));
+    expect(names.lookup("x") is null);
+    expect_eq(names.len(), 0);
+    expect_eq(m.len(), 0)
 }

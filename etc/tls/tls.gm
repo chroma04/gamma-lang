@@ -307,8 +307,8 @@ pub set_alpn :: fn(cfg: ^Config, protocols: []const string) -> Error!() needs Sy
         wire.extend(p)
     }
     if cfg.server {
-        kept := make(u8, wire.len);
-        kept.copy_from(wire.items);
+        kept := dupe(wire.items);
+        errdefer free(kept);
         list_ptr := new(AlpnList(wire: kept));
         ssl.SSL_CTX_set_alpn_select_cb(cfg.ctx, select_alpn, list_ptr);
         if a? = cfg.alpn { free_alpn(a) }
@@ -353,16 +353,14 @@ pub Conn :: struct {
 /// or when you call `handshake`.
 pub client_over :: fn(cfg: ^const Config, s: net.Socket, host: string) -> Error!Conn needs Sys + Alloc {
     conn := try new_conn(cfg, s);
+    errdefer conn.release();
     ssl.SSL_set_connect_state(conn.ssl);
     if host.len > 0 {
         z := ffi.cstr(host);
         defer z.deinit();
         // SNI is for names; a numeric address is only checked against the certificate.
         if not looks_numeric(host) { _ = ssl.SSL_ctrl(conn.ssl, SSL_CTRL_SET_TLSEXT_HOSTNAME, 0, z.ptr()) }
-        if cfg.verify and ssl.SSL_set1_host(conn.ssl, z.ptr()) is not 1 {
-            ssl.SSL_free(conn.ssl);
-            return !last_ssl_error()
-        }
+        if cfg.verify and ssl.SSL_set1_host(conn.ssl, z.ptr()) is not 1 { return !last_ssl_error() }
     }
     conn
 }
@@ -394,14 +392,16 @@ new_conn :: fn(cfg: ^const Config, s: net.Socket) -> Error!Conn needs Sys {
 /// Connects to `host` on `port` and starts TLS as a client, finishing the handshake.
 pub connect :: fn(cfg: ^const Config, host: string, port: u16) -> Error!Conn needs Net + Sys + Alloc {
     s := Net.connect(host, port) or e => return !.Io(e);
-    conn := cfg.client_over(s, host) or e => {
-        Net.close(s);
-        return !e
-    };
-    if !e = conn.handshake() {
-        conn.close();
-        return !e
-    }
+    conn := try cfg.client_owning(s, host);
+    errdefer conn.close();
+    try conn.handshake();
+    conn
+}
+
+// `client_over`, closing the socket if it fails.
+client_owning :: fn(cfg: ^const Config, s: net.Socket, host: string) -> Error!Conn needs Net + Sys + Alloc {
+    errdefer Net.close(s);
+    conn := try cfg.client_over(s, host);
     conn
 }
 
@@ -614,6 +614,7 @@ io_error :: fn(t: ^TlsNet, e: Error) -> IoError {
 
 handler Net for ^TlsNet needs Net + Sys + Alloc {
     connect(self, host, port) => {
+        self.conns.reserve(1);                  // so that the connection cannot be lost
         conn := self.cfg.connect(host, port) or e => return !self.io_error(e);
         self.conns.push(conn);
         return conn.socket
@@ -621,6 +622,7 @@ handler Net for ^TlsNet needs Net + Sys + Alloc {
     listen(self, host, port) => Net.listen(host, port),
     local_port(self, l) => Net.local_port(l),
     accept(self, l) => {
+        self.conns.reserve(1);
         conn := self.cfg.accept(l) or e => return !self.io_error(e);
         self.conns.push(conn);
         return conn.socket

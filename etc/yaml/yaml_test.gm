@@ -102,7 +102,11 @@ test "errors" {
 test "running out of memory releases the document" {
     for text in [_]string(`a: [1, two, {b: "c"}]
 d: long
-`, `a: [1, two`) {
+`, `a: [1, two`, `- &x !!str one
+- &y [*x, !!int 2]
+- {*x : &z {k: v}, w: *z}
+- *nowhere
+`) {
         n := testing.fail_each_allocation(fn() {
             doc := parse(text) or return;
             doc.deinit()

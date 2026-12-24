@@ -49,6 +49,8 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   parameters; aggregates keep construction rules (`P(---)`, `[4]u8(---)` stay errors).
   No rule of its own in spreads (user's call): `[N]T(..---)` is a fill at `T`, as `..null` is;
   `(u8, u8)(..---)` has no type to take and is an error.
+  Optimized C writes unassigned parts as zero (≤64 bytes) or freezes them with an empty
+  `asm` `"=m"` (`GM_UNSPECIFIED`, `leave_unspecified` in `cgen/func.gm`); no measured cost.
 - **`=>` bodies everywhere a block body is:** `if`, `while`, `for`, `with`. In heads,
   `or name =>` is not a capture (the `=>` starts the body); parenthesize a capture there.
 - **Soundness goes through Safe builds** (user's call): the promise is §18.7 "Soundness"
@@ -133,7 +135,11 @@ Applies to all Gamma in the repo (compiler, lib, examples, bench, tools, tests, 
 - Closed ten-domain scope (all ten have tested reference examples in `examples/`). Admit
   new modules or APIs only with concrete recurring evidence.
 - `HashMap` lives in `std/collections/hash_map` (backed by `lib/core/map.gm` for the test
-  runner's allocation tracker); sorted map is `std/collections/ordered_map`.
+  runner's allocation tracker); sorted map is `std/collections/ordered_map`. Its seed is
+  fixed (`SEED`) unless the caller passes `seed:` (drawn from `Rand`): no hidden
+  per-process secret, which would make iteration order, `--seed=N` runs and both backends
+  differ and needs randomness without an effect. `@hash` is not a keyed PRF; a std keyed
+  hash (SipHash) waits for evidence.
 
 ## Explicitly rejected proposals (do not re-propose)
 - **Struct-typed error lifting / `!.V` through struct fields** (spec §10.6, `docs/design/failure-and-absence.md`).

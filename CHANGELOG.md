@@ -54,9 +54,12 @@ Versions and what each kind of change means are described in
   leaked if `Alloc.exhausted` left them half way.
 - **Fixed: a child that ended while a large write to its input waited for room ended the
   program too**, with SIGPIPE (Linux): `process.output_within(["sleep", "0.1"], …, input: big)`.
-- **The hash map's fixed seed is documented.** `std/collections/hash_map` said that each map
-  chooses a seed; all start from the same one, so keys an attacker chooses can collide. The
-  documentation now says so, and what to use instead.
+- **A hash map can have a seed of its own.** `std/collections/hash_map` said that each map
+  chooses a seed; all start from the same one (`hm.SEED`), so keys an attacker chooses can
+  collide. `hash_map` and `hash_map_with` now take an optional `seed`, which the program
+  draws from `Rand` where keys come from outside: `hm.hash_map(string, u32, seed:
+  random.next_u64())`. A custom `hash` receives it. Maps without one still behave the same
+  on every run.
 - **A second-class function can no longer outlive what it captures** (breaking, §11.6). It
   could leave its frame as the result of an effect operation, the operand of a `break`, the
   value of a `with` or of a block, the argument of a `ctl` operation, or through an effect
@@ -169,6 +172,15 @@ Versions and what each kind of change means are described in
 - Reading an integer or float variable declared with `---` compiled to a read of an
   uninitialized C variable in optimized builds, which C leaves undefined. Such a variable is
   now zero there.
+- The parts of an array or struct left unspecified by `---` could read as two different
+  values in optimized builds made with Clang (`buf: [8]u32 = ---; x := buf[0]` with
+  `x is x` false through a call), since C leaves uninitialized memory undefined. Such
+  parts are now zero, or for large values memory the C compiler must treat as holding
+  some value; measured programs run no slower.
+- The check that values are not used after the memory they refer to has ended (§15.6)
+  missed uses after a `with` that a handler can leave: writing an element of a slice in
+  its body (`t[0] = x`, `&t[0]`) counted as assigning the slice, so a later
+  `free(t); t[1]` went unreported.
 - A vector with every lane `-0.0` made from one value (`V(..x)`) had lanes of `0.0` in
   compiled programs. The interpreter was right.
 - The Zed extension failed to load its highlighting ("Invalid node type `enum_type`"):

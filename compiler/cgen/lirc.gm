@@ -346,6 +346,12 @@ scan_defer_br :: fn(xs: []const lir.Inst, l: u32, on: bool, found: ^struct { def
     }
 }
 
+/// Whether the part `v` of an aggregate is an unspecified value made where it goes.
+in_place :: fn(fg: ^FnGen, v: lir.Value) -> bool needs Alloc => match v {
+    .Uninit(t) => not fg.g.opts.safe and not fg.unspecified_as_zero(t),
+    _ => false,
+}
+
 lc_val :: fn(c: ^LirC, v: lir.Value) -> string needs sema.Load {
     fg := c.fg;
     match v {
@@ -358,7 +364,7 @@ lc_val :: fn(c: ^LirC, v: lir.Value) -> string needs sema.Load {
         .Uninit(t) => {
             if fg.unspecified_as_zero(t) { return fg.zero(t) }
             n := fg.tmp_uninit(t);
-            if fg.g.opts.debug { fg.linef("memset(&{}, 0xAA, sizeof {});", n, n) }
+            fg.leave_unspecified(t, str.format("&{}", n));
             n
         }
         .Big(t, bits) => {
@@ -684,16 +690,16 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                 }
             }
         }
-        // `x: T = ---` fills the place where it is (Debug: with 0xAA, §4.4), without a copy.
+        // `x: T = ---` leaves the place as it is (Debug: filled with 0xAA, §4.4), without a copy.
         .Store(p, .Uninit(t)) where not fg.unspecified_as_zero(t) => {
             if fg.g.opts.safe {
                 sp := try c.lc_safe_place(&p, span);
                 fg.safe_uninit_store(sp, t, span);
                 return
             }
-            if fg.g.opts.debug and fg.g.ty.size(t) > 0 {
+            if fg.g.ty.size(t) > 0 {
                 a := try c.lc_addr(&p, span);
-                fg.linef("memset({}, 0xAA, {});", a, fg.g.ty.size(t))
+                fg.leave_unspecified(t, a)
             }
         }
         .Store(p, v) => {
@@ -890,14 +896,16 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                 for k, x in enumerate(items) {
                     off := if offs.len > k => offs[k] else u64(k) * esz;
                     parts.push(BlobPart(off: off, len: fg.g.ty.size(lir.value_type(c.f, x))));
-                    vals.push(c.lc_val(x))
+                    // An unspecified part is made in place below, without a copy.
+                    vals.push(if in_place(fg, x) => "" else c.lc_val(x))
                 }
                 b := c.lc_build(fn() -> string needs sema.Load => fg.blob_over(t, parts.items));
                 for k, x in enumerate(items) {
                     if fg.g.opts.safe {
                         fg.safe_store_field(b, t, str.format("{}", parts[k].off), lir.value_type(c.f, x), vals[k])
                     } else {
-                        fg.store(lir.value_type(c.f, x), str.format("((uint8_t *)&{} + {})", b, parts[k].off), vals[k])
+                        at := str.format("((uint8_t *)&{} + {})", b, parts[k].off);
+                        if .Uninit(xt) = x and in_place(fg, x) => fg.leave_unspecified(xt, at) else fg.store(lir.value_type(c.f, x), at, vals[k])
                     }
                 }
                 c.temps[d] = b

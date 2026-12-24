@@ -27,6 +27,7 @@ pub UnionFind :: struct {
 /// `n` singleton sets, `{0}`, `{1}`, ... `{n - 1}` (n below 2^32).
 pub new :: fn(n: usize) -> UnionFind needs Alloc {
     p := make(u32, n);
+    errdefer free(p);
     s := make(u32, n);
     for i in 0..n {
         p[i] = i.to(u32);

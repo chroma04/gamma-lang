@@ -234,6 +234,9 @@ static inline bool gm_mul_ovf_i128(__int128 a, __int128 b, __int128 *r) {
  * v of C type T at address p. */
 #define GM_LD(T, p) ({ T gm_ld_v_; memcpy(&gm_ld_v_, (const void *)(p), sizeof(T)); gm_ld_v_; })
 #define GM_ST(T, p, v) do { T gm_st_v_ = (v); memcpy((void *)(p), &gm_st_v_, sizeof(T)); } while (0)
+/* Leaves the `n` bytes at `p` as they are, but defined to the C compiler, which must take them
+ * to have been written: reading memory that was never assigned has no meaning in C. */
+#define GM_UNSPECIFIED(p, n) __asm__("" : "=m"(*(uint8_t(*)[n])(p)))
 /* A mask (`#simd [N]bool`, a byte 0 or 1 per lane) of 16 lanes or more is read as bits,
  * 16 lanes at a time, with a byte movemask where the target has one (cgen/vector.gm). */
 #if defined(__SSE2__)

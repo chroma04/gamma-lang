@@ -1,3 +1,5 @@
+testing :: import "std/testing"
+
 test "a copy is NUL-terminated and gives its text back" {
     z := cstr("hello");
     defer z.deinit();
@@ -33,4 +35,13 @@ test "copy owns its bytes" {
     defer free(c);
     z.deinit();
     expect_eq(c, "bytes")
+}
+
+test "running out of memory releases the copies" {
+    n := testing.fail_each_allocation(fn() {
+        z := cstr("a string");
+        defer z.deinit();
+        free(copy(z.ptr()))
+    });
+    expect(n > 1)
 }

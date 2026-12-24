@@ -7,8 +7,11 @@
   `etc = { git = "https://github.com/chroma04/gamma-lang", subdir = "etc", foreign = true }`. The
   package's version is now Gamma's.
 - A program that uses the package needs `foreign = true` in its entry, since it has C code.
-- `xml`, `yaml` and `msgpack` release what they allocated when parsing or writing runs out of
-  memory.
+- Every library releases what it allocated when memory runs out: `xml`, `yaml` and
+  `msgpack` when parsing or writing, and now also `ffi`, `dotenv`, `ini`, `template`,
+  `graph`, `lineedit`, `tls` (ALPN and failed connections) and `collections`. `lru`,
+  `interner` and `slot_map` stay as they were when an insertion runs out of memory (`lru`
+  had evicted an entry first, the others counted an entry they had not stored).
 
 - `tools/check-conventions.sh`, run by `tools/test.sh` and CI, checks that every module
   has its `//!` header, its tests, and its entries in `README.md` and this file, that

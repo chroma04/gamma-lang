@@ -118,6 +118,14 @@ pub has_section :: fn(d: ^const Document, section: string) -> bool {
     false
 }
 
+// A copy of `s`, released with the document.
+keep :: fn(owned: ^List([]u8), s: []const u8) -> []u8 needs Alloc {
+    kept := dupe(s);
+    errdefer free(kept);
+    owned.push(kept);
+    kept
+}
+
 // The value part of a line: unquoted and with a trailing comment removed.
 value :: fn(d: ^Document, raw: string, line: usize) -> Error!string needs Alloc {
     v := str.trim(raw);
@@ -127,16 +135,11 @@ value :: fn(d: ^Document, raw: string, line: usize) -> Error!string needs Alloc 
     }
     if v.len > 0 and v[0] is '"' {
         out := list(u8);
+        defer out.deinit();
         i: usize = 1;
         while i < v.len {
             ch := v[i];
-            if ch is '"' {
-                kept := make(u8, out.len);
-                kept.copy_from(out.items);
-                out.deinit();
-                d.owned.push(kept);
-                return kept
-            }
+            if ch is '"' { return keep(&d.owned, out.items) }
             if ch is '\\' and i + 1 < v.len {
                 i += 1;
                 out.push(match v[i] {
@@ -151,7 +154,6 @@ value :: fn(d: ^Document, raw: string, line: usize) -> Error!string needs Alloc 
             }
             i += 1
         }
-        out.deinit();
         return !Error(line: line, reason: .UnclosedQuote)
     }
     // An inline comment needs whitespace before it, so `a=b;c` keeps `;c`.
@@ -165,6 +167,7 @@ value :: fn(d: ^Document, raw: string, line: usize) -> Error!string needs Alloc 
 /// to case (as Windows and Python do).
 pub parse :: fn(text: string, ignore_case: bool = false) -> Error!Document needs Alloc {
     d := Document(entries: list(Entry), sections: list(string), owned: list([]u8), ignore_case: ignore_case);
+    errdefer d.deinit();
     section: string = "";
     n: usize = 0;
     for raw in str.lines(text) {
@@ -172,10 +175,7 @@ pub parse :: fn(text: string, ignore_case: bool = false) -> Error!Document needs
         ln := str.trim(raw);
         if ln.len is 0 or ln[0] is ';' or ln[0] is '#' { continue }
         if ln[0] is '[' {
-            close := ln.index_of(']') or {
-                d.deinit();
-                return !Error(line: n, reason: .UnclosedSection)
-            };
+            close := ln.index_of(']') or return !Error(line: n, reason: .UnclosedSection);
             section = str.trim(ln[1..close]);
             if not d.has_section(section) { d.sections.push(section) }
             continue
@@ -188,14 +188,8 @@ pub parse :: fn(text: string, ignore_case: bool = false) -> Error!Document needs
             }
         }
         key := str.trim(ln[0..sep]);
-        if key.len is 0 {
-            d.deinit();
-            return !Error(line: n, reason: .EmptyKey)
-        }
-        val := if sep < ln.len => (d.value(ln[sep + 1..], n) or e => {
-            d.deinit();
-            return !e
-        }) else "";
+        if key.len is 0 { return !Error(line: n, reason: .EmptyKey) }
+        val := if sep < ln.len => try d.value(ln[sep + 1..], n) else "";
         if d.entries.len is 0 and section.len is 0 and not d.has_section("") { d.sections.push("") }
         d.entries.push(Entry(section: section, key: key, value: val))
     }

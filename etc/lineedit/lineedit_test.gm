@@ -1,3 +1,5 @@
+testing :: import "std/testing"
+
 // Feeds the bytes a terminal would send and returns the last outcome.
 type_keys :: fn(ed: ^Editor, bytes: []const u8) -> Outcome needs Alloc {
     rest := bytes;
@@ -122,4 +124,18 @@ test "the window keeps the cursor visible" {
     expect_eq(window("abcdef", 6, 4), (3, 6));
     expect_eq(window("abcdef", 0, 4), (0, 3));
     expect_eq(window("ab", 1, 10), (0, 2))
+}
+
+test "running out of memory releases the history" {
+    n := testing.fail_each_allocation(fn() {
+        ed := new();
+        defer ed.deinit();
+        ed.history_max = 2;
+        for h in [_]string("first", "second", "third") { ed.add_history(h) }
+        ed.reset();
+        _ = type_keys(&ed, "draft\x1b[A\x1b[A\x1b[B\x1b[B");
+        ed.reset();
+        _ = type_keys(&ed, "ap\t\t\t")
+    });
+    expect(n > 5)
 }

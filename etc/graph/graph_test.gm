@@ -1,3 +1,5 @@
+testing :: import "std/testing"
+
 test "traversals" {
     g := new(6, .Undirected);
     defer g.deinit();
@@ -95,4 +97,32 @@ test "minimum spanning tree" {
     defer t.edges.deinit();
     expect_eq(t.edges.len, 3);
     expect_eq(t.total, 7.0)
+}
+
+test "running out of memory releases the results" {
+    for kind in [_]Kind(.Directed, .Undirected) {
+        n := testing.fail_each_allocation(fn() {
+            g := new(5, kind);
+            defer g.deinit();
+            _ = g.add_node();
+            for e in [_](u32, u32)((0, 1), (0, 2), (1, 3), (2, 3), (3, 4)) { g.add_edge(e.0, e.1, 2.0) }
+            for _ in g.bfs(0) {}
+            for _ in g.dfs(0) {}
+            d := g.dijkstra(0);
+            defer d.deinit_paths();
+            h := g.hops(0);
+            defer h.deinit_paths();
+            path := h.path_to(4);
+            defer path.deinit();
+            order := g.topological_order() or list(u32);
+            order.deinit();
+            c := g.components();
+            defer c.deinit_components();
+            s := g.strongly_connected();
+            defer s.deinit_components();
+            t := g.minimum_spanning_tree();
+            t.edges.deinit()
+        });
+        expect(n > 20)
+    }
 }

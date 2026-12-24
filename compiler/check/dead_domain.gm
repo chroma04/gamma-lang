@@ -425,7 +425,7 @@ dv_scan_expr :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) needs Alloc {
         }
         // A suspended body that its handler has left may run on later (§14.4).
         .With(x) => if x.on is not null {
-            dv_assigned(x.body, fn(l: u32) {
+            dv_assigned(s, x.body, fn(l: u32) {
                 out.tracked[l] = false;
                 out.shared[l] = true
             })
@@ -488,18 +488,11 @@ dv_scan_arg :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) needs Alloc {
     }
 }
 
-/// The local that a place is in, through fields and elements.
-dv_place_local :: fn(p: ^Expr) -> ?u32 => match p.kind {
-    .Local(l) => l,
-    .Field(b, _) => .Index(b, _, _) => dv_place_local(b),
-    _ => null,
-}
-
 /// Calls `f` with each local of the function that `e` is in which `e` assigns, or whose
 /// address it takes.
-dv_assigned :: fn(e: ^Expr, f: fn(l: u32)) {
+dv_assigned :: fn(s: ^Sema, e: ^Expr, f: fn(l: u32)) {
     place :: fn(p: ^Expr) {
-        if l? = dv_place_local(p) { f(l) }
+        if l? = root_local(s, p) { f(l) }
     };
     stmts :: fn(b: ^tir.Block) {
         for x in b.stmts {
@@ -518,7 +511,7 @@ dv_assigned :: fn(e: ^Expr, f: fn(l: u32)) {
         .Loop(x) => stmts(x.body),
         _ => {}
     }
-    tir.for_each_child(e, fn(c: ^Expr) { dv_assigned(c, f) })
+    tir.for_each_child(e, fn(c: ^Expr) { dv_assigned(s, c, f) })
 }
 
 /// Adds to `out[f]` what the body `e` of nested function `j` does to function `f`.
@@ -752,7 +745,7 @@ dv_kill :: fn(w: ^DvWalk, st: DvState, anchors: []const DvAnchor, why: DvKill) -
 /// assign holding values nothing is known of, and nothing known of what places own.
 dv_weaken :: fn(w: ^DvWalk, st0: DvState, body: ^Expr) -> DvState needs Alloc {
     st := st0;
-    dv_assigned(body, fn(l: u32) { st = w.dv_assign(st, l, empty_slice(DvAnchor)) });
+    dv_assigned(w.s, body, fn(l: u32) { st = w.dv_assign(st, l, empty_slice(DvAnchor)) });
     w.dv_forget_owned(st)
 }
 

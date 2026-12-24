@@ -56,11 +56,29 @@ as a copy the map owns; `remove_entry` returns that key so it can be released.
 The table uses open addressing with linear probing; lookups, insertions and removals
 take expected constant time.
 
-**Keys chosen by an attacker.** Every map hashes with the same fixed seed, so whoever
-chooses the keys (the fields of a request, say) can choose many that collide, and each
-operation then takes time proportional to their number. Where that matters, bound the
-number of keys, use `std/collections/ordered_map`, whose operations are logarithmic for
-any keys, or give `hash_map_with` a keyed hash with a secret of your own.
+**Keys chosen by an attacker.** A map hashes with a seed, by default the same fixed one
+(`SEED`), so a program's maps behave the same on every run, but whoever chooses the keys
+(the fields of a request, say) can then choose many that collide, and each operation
+takes time proportional to their number. Where that matters, give the map a secret
+seed, drawn from `Rand` when it is created:
+
+```gamma test
+hm :: import "std/collections/hash_map"
+random :: import "std/random"
+
+test "a map with a secret seed" {
+    fields := hm.hash_map(string, string, seed: random.next_u64());
+    defer fields.deinit();
+    fields.put("host", "example.com");
+    expect_eq(fields.get("host"), "example.com")
+}
+```
+
+The order of `entries` then differs from run to run. `@hash` is built for speed, not as
+a keyed hash, so a secret seed makes colliding keys hard to find but does not rule them
+out; for that, give `hash_map_with` a keyed hash of your own (it receives the seed), use
+`std/collections/ordered_map`, whose operations are logarithmic for any keys, or bound
+the number of keys.
 
 ## Type aliases
 
@@ -83,13 +101,21 @@ already present.
 
 ## Constants
 
+### `SEED`
+
+```gamma
+SEED: u64 : core.map.SEED
+```
+
+The seed a map hashes with unless given another.
+
 ### `hash_map`
 
 ```gamma
 hash_map :: core.map.hash_map
 ```
 
-An empty map using `@hash` and `is`, and the current allocator.
+An empty map using `@hash` and `is`, `seed`, and the current allocator.
 
 ### `hash_map_with`
 
@@ -97,4 +123,5 @@ An empty map using `@hash` and `is`, and the current allocator.
 hash_map_with :: core.map.hash_map_with
 ```
 
-An empty map using the given hash and equality functions, and the current allocator.
+An empty map using the given hash and equality functions, `seed` (which every call of
+`hash` receives), and the current allocator.

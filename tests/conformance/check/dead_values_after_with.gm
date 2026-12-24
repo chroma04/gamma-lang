@@ -1,0 +1,31 @@
+//! stage: check
+// A `with` whose handler can leave it (§14.4) does not hide what follows it from the
+// dead-value check (§15.6): writing an element of a slice in its body leaves the slice as
+// it was, so a use after a later `free` is still an error.
+Stop :: effect { stop: esc(c: bool) }
+
+element_written_in_a_with :: fn(c: bool) -> i64 needs Alloc {
+    t := make_fill(2, i64(2));
+    with (handler Stop { stop(k) => if k { break } }) {
+        Stop.stop(c);
+        t[0] = 3
+    }
+    free(t);
+    t[1] //~ ERROR `t` is used after it was freed
+}
+
+element_pointer_taken_in_a_with :: fn(c: bool) -> i64 needs Alloc {
+    t := make_fill(2, i64(2));
+    with (handler Stop { stop(k) => if k { break } }) {
+        p := &t[0];
+        Stop.stop(c);
+        p^ = 3
+    }
+    free(t);
+    t[1] //~ ERROR `t` is used after it was freed
+}
+
+main :: fn() needs Alloc {
+    _ = element_written_in_a_with(false);
+    _ = element_pointer_taken_in_a_with(false)
+}

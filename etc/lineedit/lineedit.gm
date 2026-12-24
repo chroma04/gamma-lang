@@ -95,9 +95,8 @@ pub add_history :: fn(ed: ^Editor, line: string) needs Alloc {
     if last? = ed.entries.last() {
         if last[..] is line { return }
     }
-    copy := make(u8, line.len);
-    copy.copy_from(line);
-    ed.entries.push(copy);
+    ed.entries.reserve(1);                      // so that the copy cannot be lost
+    ed.entries.push(dupe(line));
     while ed.entries.len > ed.history_max.max(1) { free(ed.entries.remove(0)) }
 }
 

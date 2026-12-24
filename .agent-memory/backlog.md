@@ -21,8 +21,6 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 - **On demand:** `proofs/README.md` lists what the core leaves out (error types, `try`, structs,
   slices, threads) and what each theorem assumes. A change to `check/dead*.gm`, `lir/checks.gm` or
   the reclamation protocol needs the same change in its model.
-- **Dead-value oracle (`tools/difftest/memory`):** does not generate handler exits, replaced
-  fields, `#tied` calls or nested allocators, which is where the checker was wrong.
 
 ### Tooling & platforms
 - **Safe mode (on demand):** bounds for C's `malloc` blocks exist with glibc only
@@ -37,12 +35,6 @@ Delete items when finished (`git log` records history). Keep items concrete and 
   package registry, hosted website, Homebrew, macOS signing, extension
   marketplaces, FreeBSD testing.
 
-- **`etc` leaks when memory runs out:** `ffi`, `dotenv`, `ini`, `graph`, `union_find`, `trie`,
-  `lineedit`, `tls` (alpn) and the C events of `yaml` are not swept yet with
-  `testing.fail_each_allocation`; add a sweep test to each and fix what it finds (`std` and
-  `etc/{xml,yaml,msgpack}` are done).
-- **`HashMap` seed is a public constant** (documented, §16.8): a per-process secret seed needs
-  randomness at construction without an effect in its signature; decide the design first.
 
 ### Evidence-gated (do NOT build without real usage demand)
 Triaged Dec 2026 on intrinsic merit (correctness, coherence, maintainability); what was worth
@@ -79,10 +71,7 @@ doing is shipped. Left, each with the reason it waits:
   a `when` on compile-time value parameters evaluated per instance.
 
 ## Open bugs
-- `---` aggregates (arrays, structs) in optimized C builds are plain uninitialized C locals, so
-  reading an unassigned part is a C-level indeterminate read (scalars are written as zero,
-  `unspecified_as_zero` in `cgen/func.gm`). No miscompile seen with gcc/clang; an empty `asm`
-  with an `"=m"` output would freeze the bytes, but may block SROA: measure first.
+- None known.
 
 ## Allowed backend differences
 - `print("{}", bytes)` on `[]u8` writes raw bytes (§21.6.1).
