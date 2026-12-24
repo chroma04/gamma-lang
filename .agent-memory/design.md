@@ -59,7 +59,9 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   block's locals (`check/escape.gm` `second_class_exits`); `cast` never drops effects. A new way
   for a value to leave a scope must be added to those rules. Lowering that drops a check
   because a type bounds a value must keep it in Safe if `cast`/`union` can forge the value
-  (`tag_unproven`). `proofs/` proves the core. An `fn` clause may perform outer `esc`/`ctl` (user's call).
+  (`tag_unproven`). `proofs/` proves the core. Constants cannot
+  depend on addresses (`EvalTrap.no_address`), while at run time `addr` needs no effect: user's call
+  (making it a `Sys` effect would touch 71 compiler files and every allocator). An `fn` clause may perform outer `esc`/`ctl` (user's call).
 - **No user-defined traits/interfaces (§16.9):** generics use closed `where` predicates
   (`Eq`, `Ord`, `Int`, `Float`, `Plain`, `Num`). Dynamic polymorphism uses `fn` params,
   vtable structs of `^fn`, or effect handlers.
@@ -111,8 +113,7 @@ Applies to all Gamma in the repo (compiler, lib, examples, bench, tools, tests, 
 - **`=>` introduces a value, `{}` a block of effects** (`prefer-arrow`): `=> e` for
   one-expression bodies of value functions (`=> match …`, `=> if …`; break after `=>` past
   100 cols) and one-line value `if`s (`x := if c => a else b`). Keep braces for statement
-  guards (`if c { return x }`, `{ continue }`), effect bodies and `()` functions (about
-  10.7K guards; converting them was judged churn, not a gain).
+  guards (`if c { return x }`, `{ continue }`), effect bodies and `()` functions.
 - **Optionals/results** (`prefer-or-and`): `x or d`, `x or return …`/`or continue`,
   `x or e => …`, `x and v => f(v)`; `if v? = x` only when the branch does real work.
 - **Constants** (`prefer-typed-constant`): `X: T : 5`, not `X :: T(5)` (§6.3); a suffix
@@ -123,7 +124,6 @@ Applies to all Gamma in the repo (compiler, lib, examples, bench, tools, tests, 
 - **Exempt (pinned positions):** conformance `check`/`parse`/`lex`/`lint` diagnostics, LIR
   goldens (`tests/lir/consts.gm`, `control.gm`), backtrace/trap stderr goldens, editor
   highlight fixtures; lint tests `#allow` a rule where its long form is the subject.
-- Re-apply after big edits: `gamma lint --fix` on each linted root (see `docs/contributing.md`).
 
 ## Standard library policy (§22)
 - **`std/testing` shrinks by replaying recorded `Rand` words** (per-type generators would need
@@ -144,11 +144,8 @@ Applies to all Gamma in the repo (compiler, lib, examples, bench, tools, tests, 
 - **Relational generic constraints** (e.g. `where A == B`).
 - **Implicit destructors / RAII** (explicit `defer`/`errdefer` is core to Gamma).
 - **Mutable `make(bool|string, n)`** (`make` is uninitialized plain storage; use `make_fill`).
-- **`getpid` or process-global `setenv` in `std`** (use `Rand` for unique names; `SpawnOptions.env`
-  for child processes).
+- **`getpid` or process-global `setenv` in `std`** (use `Rand`, `SpawnOptions.env`).
 - **Nominal `string` (one-field struct, Odin-style built-in, or `str`/`String` split)**: only
-  `@write` treats text differently; ~2,840 `[]u8`->`string` sites in `compiler/` (1 per ~32
-  lines); struct form loses substring type, `<`, patterns. Zero perf cost (same asm/ABI,
-  interp noise). Bytes print as numbers via integer kinds applied per element (`{:d}`,
-  `{:02x}` on integer arrays/slices, §21.6.1). Evidence: `docs/design/string-type.md`.
+  `@write` treats text differently; struct form loses substring type, `<`, patterns, at ~2,840
+  `[]u8`->`string` sites in `compiler/`. Evidence: `docs/design/string-type.md`.
 - **Nested-line variant shorthand at start of line** (use `T.V(...)`, §2.8).

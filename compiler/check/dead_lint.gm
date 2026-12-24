@@ -149,7 +149,7 @@ pub possible_dead_values :: fn(s: ^Sema) -> DvLintResult needs Alloc {
     n := s.defs.len;
     sums := make_fill(n, DvSummary());
     found := make_fill(n, empty_slice(DvFinding));
-    writes := dv_upvar_writes(s);
+    nested := dv_nested(s);
     callers := list(List(u32));
     for _ in 0..n { callers.push(list(u32)) }
     frees := make_fill(n, false);
@@ -212,7 +212,7 @@ pub possible_dead_values :: fn(s: ^Sema) -> DvLintResult needs Alloc {
         i := usize(w);
         queued[i] = false;
         if not kills(i) and not dv_may_tie(s, i) { continue }
-        scan := dv_scan(s, i, writes[i].items);
+        scan := dv_scan(s, i, &nested[i]);
         walk := dv_walk_body(s, i, scan, true, sums);
         found[i] = walk.findings.items;
         if dv_same_summary(&walk.summary, &sums[i]) { continue }

@@ -97,10 +97,7 @@ chunk_alloc :: fn(a: ^Arena, size, align: usize) -> ?[^]u8 {
         // do not overflow, and the comparisons reject what would not fit. Chunks are
         // 16-byte aligned, so alignments up to 16 need only round `a.used`.
         mask := align -% 1;
-        start := if align <= 16 { (a.used +% mask) & ~mask } else {
-            base := c.addr();
-            ((base +% a.used +% mask) & ~mask) -% base
-        };
+        start := if align <= 16 => (a.used +% mask) & ~mask else a.used +% c[a.used..a.used].ptr.align_offset(align);
         if start <= a.size and size <= a.size -% start {
             a.last = start;
             a.used = start +% size;
@@ -125,8 +122,7 @@ new_chunk_alloc :: fn(a: ^Arena, size, align: usize) -> ?[^]u8 {
     a.chunk = c;
     a.size = n;
     // `need` leaves room to align the allocation after the header.
-    base := c.addr();
-    start := align_up(base + header, align) - base;
+    start := header + c[header..header].ptr.align_offset(align);
     a.last = start;
     a.used = start + size;
     @heap_part(c[start..n].ptr, size)
@@ -145,8 +141,7 @@ arena_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool {
 chunk_resize :: fn(a: ^Arena, p: [^]u8, old, new: usize) -> bool {
     c := a.chunk or return new <= old;
     // A block in an older chunk is not the most recent allocation.
-    if p.addr() < c.addr() or p.addr() - c.addr() > a.size { return new <= old }
-    start := p.addr() - c.addr();
+    start := c[0..a.size].index_of_ptr(p) or return new <= old;
     if start is not a.last or start + old is not a.used { return new <= old }
     if new > a.size - start { return false }
     a.used = start + new;
@@ -158,7 +153,7 @@ arena_free :: fn(data: rawptr, p: [^]u8, size, align: usize) {
     c := a.chunk or return;
     @heap_part_end(p);
     // (In Safe builds the block may have shrunk without `a.used`.)
-    if p.addr() is c.addr() + a.last and (@target.mode is .Safe or a.last + size is a.used) { a.used = a.last }
+    if i? = c[0..a.size].index_of_ptr(p) and i is a.last and (@target.mode is .Safe or a.last + size is a.used) { a.used = a.last }
 }
 
 ARENA :: AllocVtable(alloc: arena_alloc, resize: arena_resize, free: arena_free)

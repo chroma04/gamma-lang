@@ -331,7 +331,7 @@ entry :: fn(E: effects, p: rawptr) -> never needs Sched(E) + E {
 /// task ends when `f` returns. A little of `stack` (up to 48 bytes) holds the task's
 /// start-up data, so the stack should be a bit larger than the task needs.
 pub spawn :: fn(T: type, E: effects, f: ^fn(arg: ^T) needs Sched(E) + E, arg: ^T, stack: []u8) needs Sched(E) {
-    off := (16 - stack.ptr.addr() % 16) % 16;
+    off := stack.ptr.align_offset(16);
     start := stack[off..off + 32].ptr.cast(^Start(E));
     start^ = Start(E)(f: f.cast(^fn(arg: rawptr) needs Sched(E) + E), arg: arg.cast(rawptr));
     Sched.spawn_raw(entry(E: E), start.cast(rawptr), stack[off + 32..stack.len])

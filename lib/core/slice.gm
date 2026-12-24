@@ -413,6 +413,25 @@ pub index_of :: fn(T: type, s: []const T, x: T) -> ?usize where Eq(T) {
     return null
 }
 
+/// The index of the element that `p` points to, or `null` if `p` does not point to the start
+/// of an element of `s`. Compile-time evaluation, where `p` has no address, answers it itself
+/// (`compiler/eval`).
+#inline
+pub index_of_ptr :: fn(T: type, s: []const T, p: rawptr) -> ?usize {
+    size := @size_of(T);
+    d := p.addr() -% s.ptr.addr();
+    if d >= s.len * size or d % size is not 0 { return null }
+    d / size
+}
+
+/// How many bytes `p` lies before the next multiple of `align`, a power of two: the method
+/// `p.align_offset(align)` of many-pointers. Compile-time evaluation answers it itself too.
+#inline
+pub align_offset :: fn(T: type, p: [^]const T, align: usize) -> usize {
+    assert(align is not 0 and align & (align - 1) is 0, "align_offset needs a power of two");
+    (0 -% p.addr()) & (align - 1)
+}
+
 Bytes32 :: #simd [32]u8
 
 // The index of the first byte `c` in `s`.

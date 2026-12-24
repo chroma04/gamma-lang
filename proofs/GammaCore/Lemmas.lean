@@ -23,9 +23,14 @@ theorem CurOK.mono (h : CurOK W M cur C) (hw : W.Le W') (hm : M ⊆ M') : CurOK 
   obtain ⟨m, i, h1, h2, h3, h4⟩ := h c hc
   exact ⟨m, i, h1, hm h2, hw.hs h3, h4⟩
 
+theorem LblOK.mono (h : LblOK W M lbl Λ) (hw : W.Le W') (hm : M ⊆ M') : LblOK W' M' lbl Λ := by
+  intro l t hl
+  obtain ⟨m, i, h1, h2, h3, h4⟩ := h l t hl
+  exact ⟨m, i, h1, hm h2, hw.hs h3, h4⟩
+
 theorem CtxOK.mono (h : CtxOK W L M c Γ D C) (hw : W.Le W') (hl : L ⊆ L') (hm : M ⊆ M') :
     CtxOK W' L' M' c Γ D C :=
-  ⟨h.env.mono hw hl, h.ev.mono hw hm, h.cur.mono hw hm⟩
+  ⟨h.env.mono hw hl, h.ev.mono hw hm, h.cur.mono hw hm, h.lbl.mono hw hm⟩
 
 theorem Closed.mono (h : Closed W L M) (hw : W.Le W') : Closed W' L M := by
   constructor
@@ -73,12 +78,16 @@ theorem KT.mono (h : KT S F W b k t Lo Mo L M) (hw : W.Le W') : KT S F W' b k t 
   | deferF _ h1 h2 ih => exact .deferF ih h1 (h2.mono hw (fun _ h => h) (fun _ h => h))
   | retF _ h1 ih => exact .retF ih (h1.mono hw (fun _ h => h) (fun _ h => h))
   | withF _ h1 h2 ih => exact .withF ih (hw.hs h1) h2
+  | testF _ h1 h2 h3 ih => exact .testF ih h1 h2 (h3.mono hw (fun _ h => h) (fun _ h => h))
+  | againF _ h1 h2 h3 ih => exact .againF ih h1 h2 (h3.mono hw (fun _ h => h) (fun _ h => h))
   | unwF _ h1 ih => exact .unwF ih (h1.mono hw (fun _ h => h) id)
   | baseF _ h1 h2 h3 h4 h5 ih => exact .baseF ih (hw.hs h1) h2 h3 h4 h5
 
 theorem HandlerOK.mono (h : HandlerOK S F W r i) (hw : W.Le W') : HandlerOK S F W' r i := by
-  obtain ⟨h1, h2, Γ, D, h3, h4, h5⟩ := h
-  exact ⟨h1, h2, Γ, D, h3.mono hw (fun _ h => h), h4.mono hw (fun _ h => h), h5⟩
+  obtain ⟨h1, h2, h⟩ := h
+  refine ⟨h1, h2, fun e he => ?_⟩
+  obtain ⟨Γ, D, Λ, h3, h4, h5, h6⟩ := h e he
+  exact ⟨Γ, D, Λ, h3.mono hw (fun _ h => h), h4.mono hw (fun _ h => h), h5.mono hw (fun _ h => h), h6⟩
 
 theorem ContOK.mono (h : ContOK S F W r i) (hw : W.Le W') : ContOK S F W' r i := by
   refine ⟨h.1, fun seg hs => ?_⟩
@@ -109,7 +118,8 @@ theorem KT.closed (h : KT S F W b k t Lo Mo L M)
         exact ⟨c, h1, h2, fun _ h => List.mem_cons_of_mem _ (h3 h)⟩
   induction h with
   | nil => exact hb
-  | letF _ _ _ _ ih | deferF _ _ _ ih | retF _ _ ih | unwF _ _ ih => exact ih
+  | letF _ _ _ _ ih | deferF _ _ _ ih | retF _ _ ih | unwF _ _ ih | testF _ _ _ _ ih
+  | againF _ _ _ _ ih => exact ih
   | scopeF _ h1 h2 h3 ih =>
     subst h2; subst h3
     refine ⟨fun i hi => ?_, fun n hn => ?_⟩
@@ -132,16 +142,18 @@ theorem KT.append (h : KT S F W b s t Lo Mo L M)
   | deferF _ h1 h2 ih => exact .deferF ih h1 h2
   | retF _ h1 ih => exact .retF ih h1
   | withF _ h1 h2 ih => exact .withF ih h1 h2
+  | testF _ h1 h2 h3 ih => exact .testF ih h1 h2 h3
+  | againF _ h1 h2 h3 ih => exact .againF ih h1 h2 h3
   | unwF _ h1 ih =>
     exact .unwF ih (h1.mono .refl (fun _ h => h) hasBase_left)
   | baseF _ h1 h2 h3 h4 h5 ih => exact .baseF ih h1 h2 h3 h4 h5
 
-theorem dangling_tail (h : dangling (.unwF a :: s) = false) : dangling s = false := by
+theorem dangling_tail (h : dangling (.unwF n a :: s) = false) : dangling s = false := by
   cases a with
   | base => simp only [dangling, Bool.or_eq_false_iff] at h; exact h.2
   | exit | resume => exact h
 
-theorem ActOK.undangle (h : ActOK S F W M b a) (hd : dangling (.unwF a :: s) = false) :
+theorem ActOK.undangle (h : ActOK S F W M b a) (hd : dangling (.unwF n a :: s) = false) :
     ActOK S F W M (hasBase s) a := by
   cases a with
   | base =>
@@ -188,6 +200,22 @@ theorem KT.split (h : KT S F W b k t Lo Mo L M) :
       injection hs with e1 e2; subst e1
       obtain ⟨i, a, b, p, q, r, u⟩ := ih s k' e2 hu
       exact ⟨i, a, b, p, q, r, .retF u h1⟩
+  | testF _ h1 h2 h3 ih =>
+    intro s k' hs hu
+    cases s with
+    | nil => simp at hs
+    | cons f s =>
+      injection hs with e1 e2; subst e1
+      obtain ⟨i, a, b, p, q, r, u⟩ := ih s k' e2 hu
+      exact ⟨i, a, b, p, q, r, .testF u h1 h2 h3⟩
+  | againF _ h1 h2 h3 ih =>
+    intro s k' hs hu
+    cases s with
+    | nil => simp at hs
+    | cons f s =>
+      injection hs with e1 e2; subst e1
+      obtain ⟨i, a, b, p, q, r, u⟩ := ih s k' e2 hu
+      exact ⟨i, a, b, p, q, r, .againF u h1 h2 h3⟩
   | withF h0 h1 h2 ih =>
     intro s k' hs hu
     cases s with
@@ -246,7 +274,8 @@ theorem KT.split_some (h : KT S F W b k t Lo Mo L M) (hb : b.M = []) (hm : m ∈
     ∃ x, GammaCore.split m k = some x := by
   induction h with
   | nil => rw [hb] at hm; cases hm
-  | letF _ _ _ _ ih | scopeF _ _ _ _ ih | deferF _ _ _ ih | retF _ _ ih | unwF _ _ ih =>
+  | letF _ _ _ _ ih | scopeF _ _ _ _ ih | deferF _ _ _ ih | retF _ _ ih | unwF _ _ ih
+  | testF _ _ _ _ ih | againF _ _ _ _ ih =>
     obtain ⟨x, hx⟩ := ih hm
     simp [GammaCore.split, hx]
   | withF _ _ _ ih =>
@@ -274,7 +303,8 @@ theorem scopes_append (id : Id) (s k : Stack) : scopes id (s ++ k) = scopes id s
 theorem KT.open {id : Id} (h : KT S F W b k t Lo Mo L M) (hb : b.L = []) (hi : id ∈ L) : 0 < scopes id k := by
   induction h with
   | nil => rw [hb] at hi; cases hi
-  | letF _ _ _ _ ih | deferF _ _ _ ih | retF _ _ ih | unwF _ _ ih | withF _ _ _ ih => exact ih hi
+  | letF _ _ _ _ ih | deferF _ _ _ ih | retF _ _ ih | unwF _ _ ih | withF _ _ _ ih
+  | testF _ _ _ _ ih | againF _ _ _ _ ih => exact ih hi
   | scopeF _ _ _ _ ih =>
     simp only [scopes]
     rcases List.mem_cons.1 hi with rfl | hi

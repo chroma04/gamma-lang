@@ -1,0 +1,240 @@
+// Programs whose values are alive although an earlier statement could have killed them on
+// another path, or killed what a place owned before it was replaced (§15.6, §15.7): a
+// handler that leaves a body early, a place changed around, inside or beside what is
+// owned there, and an allocator installed inside another.
+arena :: import "std/arena"
+
+Stop :: effect { stop: esc() -> never }
+Buf :: struct { buf: []u8, pair: [2][]u8 }
+Node :: struct { next: ?^Node, v: i32 }
+Chain :: struct { head: ^Node }
+Hold :: struct { l: ^List(i32) }
+
+#tied(r)
+word :: fn(r: ^Buf) -> []u8 => r.buf[0..1]
+#tied(r)
+second_of :: fn(r: ^Buf) -> []u8 => r.pair[1][0..1]
+#invalidates(r)
+done :: fn(r: ^Buf) needs Alloc {
+    free(r.buf);
+    free(r.pair[0]);
+    free(r.pair[1])
+}
+#tied(c.head)
+second :: fn(c: ^Chain) -> ^Node => c.head.next?
+
+stop :: fn() needs Stop { Stop.stop() }
+buf :: fn() -> Buf needs Alloc => Buf(buf: make_fill(1, u8(1)), pair: [_][]u8(make_fill(1, u8(2)), make_fill(1, u8(3))))
+
+// The clause leaves the body before the `free`.
+left_before_free :: fn() needs Alloc + Out {
+    p := make_fill(4, u8(7));
+    with (handler Stop { stop() => break }) {
+        stop();
+        free(p)
+    }
+    print("{}\n", p[0]);
+    free(p)
+}
+
+// The clause ends the loop before the `free`.
+loop_left_before_free :: fn() needs Alloc + Out {
+    p := make_fill(4, u8(8));
+    out: while true {
+        with (handler Stop { stop() => break out }) {
+            stop();
+            free(p);
+            break out
+        }
+    }
+    print("{}\n", p[0]);
+    free(p)
+}
+
+// The value of the `with` is the clause's, not the body's.
+value_of_clause :: fn() needs Alloc + Out {
+    p := make_fill(1, u8(9));
+    q := make_fill(1, u8(10));
+    r := with (handler Stop { stop() => break q }) {
+        stop();
+        p
+    };
+    free(p);
+    print("{}\n", r[0]);
+    free(r)
+}
+
+// A field of the place is replaced, then an element of an array in it.
+replaced_inside :: fn() needs Alloc + Out {
+    r := buf();
+    old := r.buf;
+    w := word(&r);
+    r.buf = make_fill(1, u8(4));
+    old2 := r.pair[1];
+    w2 := second_of(&r);
+    r.pair[1] = make_fill(1, u8(5));
+    done(&r);
+    print("{} {}\n", w[0], w2[0]);
+    free(old);
+    free(old2)
+}
+
+// Freeing one block that a place owns leaves the others alive.
+freed_beside :: fn() needs Alloc + Out {
+    c := Chain(head: new(Node(next: new(Node(next: null, v: 5)), v: 4)));
+    s := second(&c);
+    destroy(c.head);
+    print("{}\n", s.v);
+    destroy(s)
+}
+
+// Memory from the inner allocator does not die with the outer one.
+inner_allocator :: fn() needs Alloc + Out {
+    a := arena.new();
+    s: []u8 = empty_slice(u8);
+    with a.allocator() {
+        with trapping(heap_allocator()) { s = make_fill(4, u8(6)) }
+    }
+    a.deinit();
+    print("{}\n", s[0]);
+    with trapping(heap_allocator()) { free(s) }
+}
+
+// The lists hold as many elements as their memory does, so that `free` is given its size.
+renew :: fn(l: ^List(i32)) needs Alloc { l^ = list(i32) }
+
+// The list is replaced through a function value, a struct that holds its address, an
+// optional pointer and a nested function.
+replaced_elsewhere :: fn() needs Alloc + Out {
+    a := list(i32);
+    a.extend([_]i32(1, 0, 0, 0)[..]);
+    p := a.items;
+    f: ^fn(l: ^List(i32)) needs Alloc = renew;
+    f(&a);
+    a.push(9);
+    print("{}", p[0]);
+    b := list(i32);
+    b.extend([_]i32(2, 0, 0, 0)[..]);
+    h := Hold(l: &b);
+    q := b.items;
+    h.l^ = list(i32);
+    b.push(9);
+    print(" {}", q[0]);
+    c := list(i32);
+    c.extend([_]i32(3, 0, 0, 0)[..]);
+    reset :: fn() { c = list(i32) };
+    r := c.items;
+    reset();
+    c.push(9);
+    print(" {}\n", r[0]);
+    free(p);
+    free(q);
+    free(r);
+    a.deinit();
+    b.deinit();
+    c.deinit()
+}
+
+// Replaced while the value waits: before a deferred call, and before a call's last argument.
+taken :: fn() -> []i32 needs Alloc {
+    l := list(i32);
+    defer l.deinit();
+    l.extend([_]i32(4, 0, 0, 0)[..]);
+    defer renew(&l);
+    l.items
+}
+
+#tied(xs)
+from :: fn(xs: []i32, i: usize) -> []i32 => xs[i..]
+
+replaced_between :: fn() needs Alloc + Out {
+    l := list(i32);
+    l.extend([_]i32(5, 0, 0, 0)[..]);
+    old := l.items;
+    s := from(l.items, { l = list(i32); 0 });
+    l.push(9);
+    t := taken();
+    print("{} {}\n", s[0], t[0]);
+    free(old);
+    free(t);
+    l.deinit()
+}
+
+#tied(c)
+last :: fn(c: ^Chain) -> ^Node {
+    n := c.head;
+    while x? = n.next { n = x }
+    n
+}
+#invalidates(c)
+drop_all :: fn(c: ^Chain) needs Alloc {
+    n: ?^Node = c.head;
+    while x? = n {
+        n = x.next;
+        destroy(x)
+    }
+}
+
+// A node is taken out of the chain that owned it, through a pointer that has walked there.
+unlinked :: fn() needs Alloc + Out {
+    c := Chain(head: new(Node(next: new(Node(next: null, v: 7)), v: 6)));
+    s := last(&c);
+    n := c.head;
+    while x? = n.next and x is not s { n = x }
+    n.next = null;
+    drop_all(&c);
+    print("{}\n", s.v);
+    destroy(s)
+}
+
+Outer :: struct { pad: i32, inner: Buf }
+
+// Replaced through a pointer into the middle of the place's root, and through one of two.
+replaced_through_a_field :: fn(o: ^Outer, other: ^Outer, c: bool) needs Alloc + Out {
+    old := o.inner.buf;
+    q := &o.inner;
+    q.buf = make_fill(1, u8(4));
+    done(&o.inner);
+    print("{}", old[0]);
+    free(old);
+    old2 := o.inner.buf;
+    old2 = make_fill(1, u8(8));
+    o.inner = buf();
+    old2 = o.inner.buf;
+    r := if c => o else other;
+    r.inner.buf = make_fill(1, u8(4));
+    done(&o.inner);
+    print(" {}\n", old2[0]);
+    free(old2)
+}
+
+// The allocator is replaced while it is installed: the block is from the first arena.
+arena_replaced :: fn() needs Alloc + Out {
+    a := arena.new();
+    first := a;
+    s: []u8 = empty_slice(u8);
+    with a.allocator() {
+        with trapping(heap_allocator()) { a = arena.new() }
+        s = make_fill(1, u8(9))
+    }
+    a.deinit();
+    print("{}\n", s.len);
+    first.deinit()
+}
+
+main :: fn() needs Alloc + Out {
+    left_before_free();
+    loop_left_before_free();
+    value_of_clause();
+    replaced_inside();
+    freed_beside();
+    inner_allocator();
+    replaced_elsewhere();
+    replaced_between();
+    unlinked();
+    o := Outer(pad: 0, inner: buf());
+    other := Outer(pad: 0, inner: buf());
+    replaced_through_a_field(&o, &other, true);
+    done(&other.inner);
+    arena_replaced()
+}

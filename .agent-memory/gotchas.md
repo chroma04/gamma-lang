@@ -20,33 +20,27 @@ Current operational traps only. Delete entries once fixed or obsolete.
 - **Std linting:** `gamma lint lib/std` fails (no `.gm` at root); lint per module directory
   (`gamma lint lib/std/arena`).
 - **Skipped/uncovered suites:**
-  - `tests/conformance/safe/` (`//! mode: safe`) runs natively with any C compiler (`CC`).
-    Run `GAMMA_TEST_LANE=safe CC=gcc|clang tools/test.sh lanes/` after `cgen/safe.gm` or
-    `rt_safe.c` changes.
+  - After Safe codegen or runtime changes (`cgen/safe*`, scopes, unwinding, `rt_safe.c`), run with
+    gcc and clang `GAMMA_TEST_LANE=safe tools/test.sh lanes/`, `GAMMA_TEST_SAFE=1 tools/test.sh
+    conformance/ native_build/` and `proofs/compare.sh`: each finds different mistakes.
   - `tools/test.sh` does NOT run `tools/difftest` or `bench/`. After syntax or std changes,
     run `gamma check bench/game/*.gm` and `difftest` (300 seeds).
   - `//! stage: lex` and `//! stage: parse` conformance tests are never type-checked, so
-    they keep passing after a semantic change makes their content wrong (old allocation
-    model, named tuples, `try make`). After such a change, `gamma check` copies of them and
-    grep the non-"unknown name" errors.
+    they keep passing when a semantic change makes them wrong: then `gamma check` copies of
+    them and grep the non-"unknown name" errors.
   - `pkg/archive_subdirectories_add_and_bad_archives` fails in the cloud container only:
-    its `tar` is wrapped to unpack a link that leaves the directory as a plain file holding
-    the target, so `gamma fetch` never sees the link (run `tar -xzf` by hand to confirm).
-    Not a Gamma bug; CI passes.
+    its `tar` is wrapped to unpack a link that leaves the directory as a plain file. CI passes.
 - **Seed refresh order:** commit `compiler/` + `lib/` + `runtime/` first, run
   `tools/refresh-seed.sh`, then `bootstrap/build.sh` BEFORE `bootstrap/verify.sh` (using an
   old `gamma0` reports every unit as differing). Adding a new intrinsic/feature used by
   `lib/core` or `compiler/` requires two commits: add support + refresh seed first, use it
-  second.
+  second. When both sides of a merge refreshed the seed, take one side's whole and refresh.
 - **Never `pkill -f` with a pattern in your own shell command** (kills your own shell, exit 144).
-
 - **Runtime `gm_` names:** `sema/runtime_names.gm` must list every `gm_` identifier of
   `runtime/*.{c,h}` (`invariants` suite): reserved ones in `RUNTIME_NAMES`, the ones the
   compiler binds as foreign members (`gm_stack_position`, `gm_proc_fork`, ...) in
   `RUNTIME_FOREIGN`. Moving a bound name into `RUNTIME_NAMES` makes stage 2 reject the
   compiler's own `foreign` block; if a rebuild breaks that way, build with an older `gamma`.
-- **Shared constants:** stack sizes live once in `sema/frame.gm` / `cgen/` and once in the
-  runtime's `#define`s; `invariants/runtime_constants_match_the_compiler` compares them.
 
 ## Cross-platform & C compiler traps
 - **GCC 16 forwprop ICE:** a load through a pointer `(const uint8_t *)c + n` read from a
@@ -127,6 +121,8 @@ Current operational traps only. Delete entries once fixed or obsolete.
 - **Lean (`proofs/`):** put only links to `lean`, `leanc`, `lake` on `PATH`; the toolchain's
   `bin` has a `clang` without headers that hides the system's. Release: `lean4` GitHub assets
   (`.tar.zst`), version in `proofs/lean-toolchain`.
+- **TLC (`proofs/reclaim/`):** states grow about 10x per extra operation or thread; keep each case of
+  `check.sh` under ~400k states. `tla2tools.jar` v1.7.4, pinned by hash in `ci.yml`.
 - **ASan lane:** `GAMMA_TEST_LANE=asan CC=gcc|clang tools/test.sh lanes/` (release.yml only;
   Clang needs `libclang-rt-18-dev` locally). Fiber switches are annotated in `rt_fibers.c`
   (`gm_asan_*`). Ubuntu's libasan defaults to `detect_stack_use_after_return=1`: a fiber's
@@ -151,6 +147,3 @@ Current operational traps only. Delete entries once fixed or obsolete.
   `gamma build compiler --target=x86_64-w64-mingw32 -o gamma.exe`, run it with `env -i HOME=…
   WINEPREFIX=… WINEDEBUG=-all wine gamma.exe check …` (Wine aborts with the session's whole
   environment). Set `GAMMA_STD` with `\` (as CI's harness does): `/` alone hides path bugs.
-- **Changes to Safe codegen** (`cgen/safe*`, scopes, unwinding): the default suite runs few programs
-  as Safe builds. Run `GAMMA_TEST_SAFE=1 tools/test.sh conformance/ native_build/` with gcc and
-  clang, and the proof comparison; missed dead locals and false traps show up in different ones.

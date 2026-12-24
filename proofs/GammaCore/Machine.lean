@@ -10,7 +10,7 @@ three ways to stop:
 * `trap`: a check failed that Gamma defines to trap (§18.5);
 * `stuck`: the program did something that has **no** defined meaning and that no check
   catches: it used a captured local whose scope has ended, performed an effect without a
-  handler, left a `with` that is not there, or used a value as something it is not.
+  handler, left a `with` or a label that is not there, or used a value as something it is not.
 
 `Soundness.lean` proves that a well-typed program is never stuck.
 -/
@@ -22,12 +22,32 @@ abbrev Id := Nat
 /-- An installed handler, by its place in the table of handlers. -/
 abbrev Mark := Nat
 
+/-- Where a function literal was written: the handlers that its effects had there, and the
+number that the next call would have got. -/
+structure Written where
+  ev : Eff → Option Mark
+  before : Nat
+
+/-- The call that running code belongs to. Nothing depends on it: it is what `Handlers.lean` is
+about. -/
+structure Call where
+  /-- Calls are numbered in the order they begin; 0 is the program. -/
+  id : Nat
+  /-- The effects of the function's type, and the handlers of its caller. -/
+  es : List Eff
+  ev : Eff → Option Mark
+  /-- For a second-class function. -/
+  written : Option Written
+
 /-- What running code reaches besides its expression: its locals, by reference; the
 handler of each effect; and, in a clause, the handler the clause belongs to. -/
 structure Ctx where
   env : Name → Option Id
   ev : Eff → Option Mark
   cur : Option Mark
+  /-- The labels it may leave, by the marks of their `label`s. -/
+  lbl : Name → Option Mark
+  call : Call
 
 inductive Val
   | unit
@@ -35,8 +55,9 @@ inductive Val
   | int (n : Int)
   | ptr (id : Id)
   | fnptr (f : Nat)
-  /-- A second-class function: its code and the context where it was written. -/
-  | clo (p : Name) (a : Ty) (es : List Eff) (body : Exp) (ctx : Ctx)
+  /-- A second-class function: its code, the context where it was written, and the number that
+  the next call would have got there. -/
+  | clo (p : Name) (a : Ty) (es : List Eff) (body : Exp) (ctx : Ctx) (before : Nat)
   | cont (k : Nat)
 
 /-- An exit in progress. -/
@@ -53,13 +74,19 @@ inductive Frame
   | letF (x : Name) (t : Ty) (body : Exp) (ctx : Ctx)
   /-- The end of the scope of a local. -/
   | scopeF (id : Id)
-  /-- A registered `defer`. -/
-  | deferF (d : Exp) (ctx : Ctx)
-  /-- Gives `v` once a deferred expression has run. -/
-  | retF (v : Val)
+  /-- A registered `defer`, the `n`th of the program. -/
+  | deferF (n : Nat) (d : Exp) (ctx : Ctx)
+  /-- Gives `v` once a deferred expression, that of `defer` number `n`, has run. -/
+  | retF (n : Nat) (v : Val)
+  /-- The end of the `with` (or `label`) of `m`. -/
   | withF (m : Mark)
-  /-- Goes on with an exit once a deferred expression has run. -/
-  | unwF (a : Act)
+  /-- `while □ body` -/
+  | testF (c body : Exp) (ctx : Ctx)
+  /-- The end of the body of a loop, which goes on with its condition. -/
+  | againF (c body : Exp) (ctx : Ctx)
+  /-- Goes on with an exit once a deferred expression has run: that of `defer` number `n`, or
+  those of a fiber that is being cancelled. -/
+  | unwF (n : Option Nat) (a : Act)
   /-- The base of a fiber of `m` that is being cancelled. -/
   | baseF (m : Mark)
 
@@ -71,11 +98,12 @@ structure Cell where
   heap : Bool
   val : Option Val
 
+/-- A handler; a `label` is in the table too, as one of no effect. -/
 structure Handler where
-  eff : Eff
+  eff : Option Eff
   p : Name
   k : Name
-  clause : Exp
+  clause : Op → Exp
   ctx : Ctx
 
 /-- A suspended fiber of the `with` of `m`; `seg` is `none` once it is consumed. -/
@@ -94,6 +122,10 @@ structure State where
   store : List Cell
   hs : List Handler
   ks : List Cont
+  /-- How many `defer`s have been registered, and the numbers of those whose expressions have
+  run to their end. Nothing depends on them: they are what `Cleanup.lean` is about. -/
+  defers : Nat := 0
+  ran : List Nat := []
 
 inductive Res
   | next (s : State)
@@ -133,7 +165,7 @@ def Frame.isBase : Frame → Bool
 /-- Whether a cancellation that waits in `k` for a deferred expression has its base below `k`. -/
 def dangling : Stack → Bool
   | [] => false
-  | .unwF .base :: k => !k.any Frame.isBase || dangling k
+  | .unwF _ .base :: k => !k.any Frame.isBase || dangling k
   | _ :: k => dangling k
 
 /-- The latest suspended fiber of `m`, with its frames. -/
@@ -158,26 +190,30 @@ def enter (s : State) (c : Ctx) (x : Name) (t : Ty) (v : Val) (e : Exp) : State 
     stk := .scopeF s.store.length :: s.stk
     store := s.store ++ [⟨t, false, some v⟩] }
 
+/-- The number of the next call. (Each call makes a cell for its parameter, so none gets the
+number of another.) -/
+def State.nextCall (s : State) : Nat := s.store.length + 1
+
 section
 variable (S : Sigs) (F : List FnDef)
 
-/-- Performs `e` with argument `v` (§12.7). -/
-def performOp (s : State) (c : Ctx) (e : Eff) (v : Val) : Res :=
+/-- Performs `op` of `e` with argument `v` (§12.7). -/
+def performOp (s : State) (c : Ctx) (e : Eff) (op : Op) (v : Val) : Res :=
   match c.ev e with
   | none => .stuck "no handler"
   | some m => match s.hs[m]? with
     | none => .stuck "no handler"
-    | some h => match (S e).kind with
+    | some h => match (S e op).kind with
       | .ctl => match split m s.stk with
         | none => .stuck "the `with` of the handler has ended"
         | some (seg, k) =>
           if discarding m seg then .trap "a `ctl` operation while a fiber is discarded" else
           if dangling seg then .trap "a cancellation suspended" else
           let s1 := enter { s with stk := k, ks := s.ks ++ [⟨m, some seg⟩] }
-            { h.ctx with cur := some m } h.p (S e).arg v h.clause
+            { h.ctx with cur := some m } h.p (S e op).arg v (h.clause op)
           .next (enter s1 { h.ctx with cur := some m, env := upd h.ctx.env h.p s.store.length }
-            h.k (.cont (S e).res) (.cont s.ks.length) h.clause)
-      | _ => .next (enter s { h.ctx with cur := some m } h.p (S e).arg v h.clause)
+            h.k (.cont (S e op).res) (.cont s.ks.length) (h.clause op))
+      | _ => .next (enter s { h.ctx with cur := some m } h.p (S e op).arg v (h.clause op))
 
 def evalStep (s : State) (c : Ctx) : Exp → Res
   | .unit => .next { s with mode := .ret .unit }
@@ -196,7 +232,7 @@ def evalStep (s : State) (c : Ctx) : Exp → Res
   | .widen x _ => match read s.store c x with
     | some v => .next { s with mode := .ret v }
     | none => .stuck "a dead local"
-  | .lam p a es body => .next { s with mode := .ret (.clo p a es body c) }
+  | .lam p a es body => .next { s with mode := .ret (.clo p a es body c s.nextCall) }
   | .letE x t e body => .next { s with mode := .eval c e, stk := .letF x t body c :: s.stk }
   | .assign x y => match c.env x, read s.store c x, read s.store c y with
     | some id, some _, some v => match s.store[id]? with
@@ -234,24 +270,37 @@ def evalStep (s : State) (c : Ctx) : Exp → Res
     | _ => .stuck "free"
   | .callP f x => match read s.store c f, read s.store c x with
     | some (.fnptr n), some v => match F[n]? with
-      | some d => .next (enter s ⟨fun _ => none, c.ev, none⟩ d.param d.arg v d.body)
+      | some d => .next (-- A function sees the handlers of the effects that it declares, and no others (§12.7).
+        enter s ⟨fun _ => none, fun e => if e ∈ d.es then c.ev e else none, none, fun _ => none,
+            ⟨s.nextCall, d.es, c.ev, none⟩⟩
+          d.param d.arg v d.body)
       | none => .stuck "no such function"
     | _, _ => .stuck "call"
   | .callC f x => match read s.store c f, read s.store c x with
-    | some (.clo p a es body d), some v =>
+    | some (.clo p a es body d w), some v =>
       -- The effects of the function's type are handled where it is called, its others
       -- where it was written (§11.6).
-      .next (enter s ⟨d.env, fun e => if e ∈ es then c.ev e else d.ev e, none⟩ p a v body)
+      .next (enter s ⟨d.env, fun e => if e ∈ es then c.ev e else d.ev e, none, fun _ => none,
+        ⟨s.nextCall, es, c.ev, some ⟨d.ev, w⟩⟩⟩ p a v body)
     | _, _ => .stuck "call"
-  | .perform e x => match read s.store c x with
-    | some v => performOp S s c e v
+  | .perform e op x => match read s.store c x with
+    | some v => performOp S s c e op v
     | none => .stuck "a dead local"
   | .handle e _ p k clause body =>
     .next { s with
       mode := .eval { c with ev := upd c.ev e s.hs.length } body
       stk := .withF s.hs.length :: s.stk
-      hs := s.hs ++ [⟨e, p, k, clause, c⟩] }
-  | .defer d body => .next { s with mode := .eval c body, stk := .deferF d c :: s.stk }
+      hs := s.hs ++ [⟨some e, p, k, clause, c⟩] }
+  | .loop b body => .next { s with mode := .eval c b, stk := .testF b body c :: s.stk }
+  | .label l _ body =>
+    .next { s with
+      mode := .eval { c with lbl := upd c.lbl l s.hs.length } body
+      stk := .withF s.hs.length :: s.stk
+      hs := s.hs ++ [⟨none, "", "", fun _ => .trap, c⟩] }
+  | .leave l x => match c.lbl l, read s.store c x with
+    | some m, some v => .next { s with mode := .unw (.exit m v) }
+    | _, _ => .stuck "leave"
+  | .defer d body => .next { s with mode := .eval c body, stk := .deferF s.defers d c :: s.stk, defers := s.defers + 1 }
   | .brk x => match c.cur, read s.store c x with
     | some m, some v => .next { s with mode := .unw (.exit m v) }
     | _, _ => .stuck "break"
@@ -275,12 +324,17 @@ def retStep (s : State) (v : Val) : Res :=
   | [] => .done v
   | .letF x t body c :: k => .next (enter { s with stk := k } c x t v body)
   | .scopeF id :: k => .next { s with mode := .ret v, stk := k, store := kill s.store id }
-  | .deferF d c :: k => .next { s with mode := .eval c d, stk := .retF v :: k }
-  | .retF w :: k => .next { s with mode := .ret w, stk := k }
+  | .deferF n d c :: k => .next { s with mode := .eval c d, stk := .retF n v :: k }
+  | .retF n w :: k => .next { s with mode := .ret w, stk := k, ran := n :: s.ran }
   | .withF m :: k => match newest m s.ks with
     | some _ => .trap "`with` completed while fibers are suspended"
     | none => .next { s with mode := .ret v, stk := k }
-  | .unwF a :: k => .next { s with mode := .unw a, stk := k }
+  | .testF b body c :: k => match v with
+    | .bool true => .next { s with mode := .eval c body, stk := .againF b body c :: k }
+    | .bool false => .next { s with mode := .ret .unit, stk := k }
+    | _ => .stuck "while"
+  | .againF b body c :: k => .next { s with mode := .eval c (.loop b body), stk := k }
+  | .unwF n a :: k => .next { s with mode := .unw a, stk := k, ran := n.toList ++ s.ran }
   | .baseF _ :: k => .next { s with mode := .ret .unit, stk := k }
 
 /-- An exit passes the `with` of `n`: the fibers still suspended under it are cancelled,
@@ -289,7 +343,7 @@ def passWith (s : State) (a : Act) (n : Mark) (k : Stack) : Res :=
   match newest n s.ks with
   | some (i, seg) => .next { s with
       mode := .unw .base
-      stk := seg ++ .baseF n :: .unwF a :: .withF n :: k
+      stk := seg ++ .baseF n :: .unwF none a :: .withF n :: k
       ks := consume s.ks i }
   | none => .next { s with mode := .unw a, stk := k }
 
@@ -297,10 +351,10 @@ def passWith (s : State) (a : Act) (n : Mark) (k : Stack) : Res :=
 def unwStep (s : State) (a : Act) : Res :=
   match s.stk with
   | [] => .stuck "an exit to a `with` that has ended"
-  | .letF .. :: k => .next { s with mode := .unw a, stk := k }
-  | .retF _ :: _ | .unwF _ :: _ => .trap "an exit left a deferred statement"
+  | .letF .. :: k | .testF .. :: k | .againF .. :: k => .next { s with mode := .unw a, stk := k }
+  | .retF .. :: _ | .unwF .. :: _ => .trap "an exit left a deferred statement"
   | .scopeF id :: k => .next { s with mode := .unw a, stk := k, store := kill s.store id }
-  | .deferF d c :: k => .next { s with mode := .eval c d, stk := .unwF a :: k }
+  | .deferF n d c :: k => .next { s with mode := .eval c d, stk := .unwF (some n) a :: k }
   | .baseF _ :: k => match a with
     | .base => .next { s with mode := .ret .unit, stk := k }
     | a => .next { s with mode := .unw a, stk := k }
@@ -329,7 +383,7 @@ def step (s : State) : Res :=
 
 /-- The start of a program whose `main` is the expression `e`. -/
 def init (e : Exp) : State :=
-  ⟨.eval ⟨fun _ => none, fun _ => none, none⟩ e, [], [], [], []⟩
+  ⟨.eval ⟨fun _ => none, fun _ => none, none, fun _ => none, ⟨0, [], fun _ => none, none⟩⟩ e, [], [], [], [], 0, []⟩
 
 /-- At most `n` steps from `s`; `next` if it has not stopped by then. -/
 def run : Nat → State → Res

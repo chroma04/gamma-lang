@@ -317,6 +317,10 @@ theorem HoleOK.fc (h : t.fc = true) : HoleOK W L M c Γ D t := by
   intro h'; rw [h] at h'; cases h'
 
 theorem CurOK.none : CurOK W M cur none := fun _ h => by cases h
+theorem LblOK.none : LblOK W M lbl (fun _ => none) := fun _ _ h => by cases h
+
+theorem CtxOK.exits (h : CtxOK W L M c Γ D C) : CtxOK W L M c Γ D .none :=
+  ⟨h.env, h.ev, CurOK.none, LblOK.none⟩
 
 /-- Puts the frames of a suspended fiber back, on a stack that takes what they give. -/
 theorem Parts.splice (P : Parts S F t₀ W s t Lo Mo L M) (hk : s.ks[i]? = some ⟨m, some seg⟩)
@@ -336,26 +340,28 @@ theorem Parts.splice (P : Parts S F t₀ W s t Lo Mo L M) (hk : s.ks[i]? = some 
   simp only [scopes_append, hs, scopesK_consume id s.ks i _ _ hk]
   omega
 
-theorem performOp_ok (hF : ProgOK S F) (P : Parts S F t₀ W s (S e).res Lo Mo L M)
-    (hev : EvOK W M c.ev D) (he : e ∈ D) (hv : VT S F W L M v (S e).arg) :
-    ResOK S F t₀ (performOp S s c e v) := by
+theorem performOp_ok (hF : ProgOK S F) (P : Parts S F t₀ W s (S e op).res Lo Mo L M)
+    (hev : EvOK W M c.ev D) (he : e ∈ D) (hv : VT S F W L M v (S e op).arg) :
+    ResOK S F t₀ (performOp S s c e op v) := by
   obtain ⟨m, h, h1, h2, h3, h4⟩ := hev e he
-  obtain ⟨r, h5, ⟨h6, h7, Γ, D', h8, h9, h10⟩, hl, hm⟩ := P.handler h2 h3
-  subst h4
+  obtain ⟨r, h5, ⟨h6, h7, hh⟩, hl, hm⟩ := P.handler h2 h3
+  obtain ⟨Γ, D', Λ, h8, h9, h9', h10⟩ := hh e h4
+  have h10 := h10 op
   have hcur : ∀ b, CurOK W M (some m) (some ⟨h.ty, b⟩) := by
     intro b c hc; cases hc; exact ⟨m, h, rfl, h2, h3, rfl⟩
-  obtain ⟨hw1, hw2⟩ := hF.sigs h.eff
+  obtain ⟨hw1, hw2⟩ := hF.sigs e op
   unfold performOp
   simp only [h1, h5]
-  cases hkind : (S h.eff).kind with
+  cases hkind : (S e op).kind with
   | fn =>
     simp only [hkind] at h10 ⊢
     exact (P.enter hv _ _ _).eval rfl h10
-      ⟨P.locals h8 hl, h9.mono World.le_cell hm, CurOK.none⟩ (.fc hw1)
+      ⟨P.locals h8 hl, h9.mono World.le_cell hm, CurOK.none, LblOK.none⟩ (.fc hw1)
   | esc =>
     simp only [hkind] at h10 ⊢
     exact (P.enter hv _ _ _).eval rfl h10
-      ⟨P.locals h8 hl, h9.mono World.le_cell hm, (hcur _).mono World.le_cell (fun _ h => h)⟩ (.fc hw1)
+      ⟨P.locals h8 hl, h9.mono World.le_cell hm, (hcur _).mono World.le_cell (fun _ h => h),
+        h9'.mono World.le_cell hm⟩ (.fc hw1)
   | ctl =>
     simp only [hkind] at h10 ⊢
     obtain ⟨⟨seg, k⟩, hsp⟩ := P.K.split_some rfl h2
@@ -368,7 +374,7 @@ theorem performOp_ok (hF : ProgOK S F) (P : Parts S F t₀ W s (S e).res Lo Mo L
       obtain ⟨k', rfl, hstk⟩ := split_eq hsp
       obtain ⟨i, Lo', Mo', q1, q2, q3, q4⟩ := P.K.split seg k' hstk (by simpa using hu)
       obtain rfl : h = i := by simpa [h3] using q1
-      have P1 : Parts S F t₀ (W.cont ⟨m, (S h.eff).res⟩)
+      have P1 : Parts S F t₀ (W.cont ⟨m, (S e op).res⟩)
           { s with stk := .withF m :: k', ks := s.ks ++ [⟨m, some seg⟩] }
           h.ty [] [] h.L (m :: h.M) :=
         { T := P.T.push_cont ⟨rfl, fun seg' e => by
@@ -377,47 +383,75 @@ theorem performOp_ok (hF : ProgOK S F) (P : Parts S F t₀ W s (S e).res Lo Mo L
             simp only [scopesK_append, hstk, scopes_append, scopesK, scopes]; omega
           K := (KT.withF q3 h3 h7).mono World.le_cont }
       have P2 := P1.enter ((hv.mono World.le_cont (fun _ h => h) (fun _ h => h)).anywhere (hw2 hkind))
-        { r.ctx with cur := some m } r.p r.clause
-      have hks : VT S F ((W.cont ⟨m, (S h.eff).res⟩).cell ⟨(S h.eff).arg, h.L, m :: h.M⟩)
-          (s.store.length :: h.L) (m :: h.M) (.cont s.ks.length) (.cont (S h.eff).res) :=
-        ⟨⟨m, (S h.eff).res⟩, by rw [← P.T.nk]; exact get_last, rfl⟩
+        { r.ctx with cur := some m } r.p (r.clause op)
+      have hks : VT S F ((W.cont ⟨m, (S e op).res⟩).cell ⟨(S e op).arg, h.L, m :: h.M⟩)
+          (s.store.length :: h.L) (m :: h.M) (.cont s.ks.length) (.cont (S e op).res) :=
+        ⟨⟨m, (S e op).res⟩, by rw [← P.T.nk]; exact get_last, rfl⟩
       have P3 := P2.enter hks
-        { r.ctx with cur := some m, env := upd r.ctx.env r.p s.store.length } r.k r.clause
-      have E2 := P1.locals (x := r.p) (a := (S h.eff).arg)
+        { r.ctx with cur := some m, env := upd r.ctx.env r.p s.store.length } r.k (r.clause op)
+      have E2 := P1.locals (x := r.p) (a := (S e op).arg)
         (h8.mono World.le_cont (fun _ h => h)) (fun _ h => h)
-      refine P3.eval rfl h10 ⟨P2.locals E2 (fun _ h => h), ?_, ?_⟩ (.fc h7)
+      refine P3.eval rfl h10 ⟨P2.locals E2 (fun _ h => h), ?_, ?_, ?_⟩ (.fc h7)
       · exact ((h9.mono World.le_cont (fun _ h => List.mem_cons_of_mem _ h)).mono World.le_cell
           (fun _ h => h)).mono World.le_cell (fun _ h => h)
       · intro c hc; cases hc
         exact ⟨m, h, rfl, List.mem_cons_self .., h3, rfl⟩
+      · exact ((h9'.mono World.le_cont (fun _ h => List.mem_cons_of_mem _ h)).mono World.le_cell
+          (fun _ h => h)).mono World.le_cell (fun _ h => h)
 
-theorem handle_ok {p k : Name} {clause body : Exp} (P : Parts S F t₀ W s t Lo Mo L M)
+theorem handle_ok {p k : Name} {clause : Op → Exp} {body : Exp} (P : Parts S F t₀ W s t Lo Mo L M)
     (hc : CtxOK W L M c Γ D C) (hfc : t.fc = true)
-    (h1 : let Γp := upd Γ p (S e).arg
-      let Γk := upd Γp k (.cont (S e).res)
-      match (S e).kind with
-      | .fn => HasTy S F Γp Γp D none clause (S e).res
-      | .esc => HasTy S F Γp Γp D (some ⟨t, false⟩) clause (S e).res
-      | .ctl => HasTy S F Γk Γk D (some ⟨t, true⟩) clause t)
+    (h1 : ∀ op, let Γp := upd Γ p (S e op).arg
+      let Γk := upd Γp k (.cont (S e op).res)
+      match (S e op).kind with
+      | .fn => HasTy S F Γp Γp D .none (clause op) (S e op).res
+      | .esc => HasTy S F Γp Γp D ⟨some ⟨t, false⟩, C.labels⟩ (clause op) (S e op).res
+      | .ctl => HasTy S F Γk Γk D ⟨some ⟨t, true⟩, C.labels⟩ (clause op) t)
     (h2 : HasTy S F Γ Γ (e :: D) C body t) :
     ResOK S F t₀ (evalStep S F s c (.handle e t p k clause body)) := by
-  have T' := P.T.push_handler (r := ⟨e, p, k, clause, c⟩) (e := e) (t := t) P.closed
-    ⟨rfl, hfc, Γ, D, hc.env, hc.ev, h1⟩
-  have hget : (W.handler ⟨e, t, L, M⟩).hs[s.hs.length]? = some ⟨e, t, L, M⟩ :=
+  have T' := P.T.push_handler (r := ⟨some e, p, k, clause, c⟩) (e := some e) (t := t) P.closed
+    ⟨rfl, hfc, fun e' he' => by
+      cases he'; exact ⟨Γ, D, C.labels, hc.env, hc.ev, hc.lbl, h1⟩⟩
+  have hget : (W.handler ⟨some e, t, L, M⟩).hs[s.hs.length]? = some ⟨some e, t, L, M⟩ :=
     P.T.nh ▸ get_last
-  refine Parts.eval (W := W.handler ⟨e, t, L, M⟩) (Lo := []) (Mo := [])
+  refine Parts.eval (W := W.handler ⟨some e, t, L, M⟩) (Lo := []) (Mo := [])
     (M := s.hs.length :: M)
-    ⟨T', P.live, .withF (h := ⟨e, t, L, M⟩) (P.K.mono World.le_handler) hget hfc⟩ rfl h2 ?_ (.fc hfc)
+    ⟨T', P.live, .withF (h := ⟨some e, t, L, M⟩) (P.K.mono World.le_handler) hget hfc⟩ rfl h2 ?_ (.fc hfc)
   refine ⟨hc.env.mono World.le_handler (fun _ h => h), ?_,
-    hc.cur.mono World.le_handler (fun _ h => List.mem_cons_of_mem _ h)⟩
+    hc.cur.mono World.le_handler (fun _ h => List.mem_cons_of_mem _ h),
+    hc.lbl.mono World.le_handler (fun _ h => List.mem_cons_of_mem _ h)⟩
   intro e' he'
   simp only [upd]
   split
   · rename_i q
-    exact ⟨_, _, rfl, List.mem_cons_self .., hget, q.symm⟩
+    exact ⟨_, _, rfl, List.mem_cons_self .., hget, by rw [q]⟩
   · rename_i q
     exact (hc.ev.mono World.le_handler (fun _ h => List.mem_cons_of_mem _ h)) e'
       ((List.mem_cons.1 he').resolve_left q)
+
+theorem label_ok (P : Parts S F t₀ W s t Lo Mo L M) (hc : CtxOK W L M c Γ D C)
+    (hfc : t.fc = true) (h : HasTy S F Γ Γ D ⟨C.clause, upd C.labels l t⟩ body t) :
+    ResOK S F t₀ (evalStep S F s c (.label l t body)) := by
+  have T' := P.T.push_handler (r := ⟨none, "", "", fun _ => .trap, c⟩) (e := none) (t := t)
+    P.closed ⟨rfl, hfc, fun e' he' => by cases he'⟩
+  have hget : (W.handler ⟨none, t, L, M⟩).hs[s.hs.length]? = some ⟨none, t, L, M⟩ :=
+    P.T.nh ▸ get_last
+  refine Parts.eval (W := W.handler ⟨none, t, L, M⟩) (Lo := []) (Mo := [])
+    (M := s.hs.length :: M)
+    ⟨T', P.live, .withF (h := ⟨none, t, L, M⟩) (P.K.mono World.le_handler) hget hfc⟩ rfl h ?_ (.fc hfc)
+  have up : M ⊆ s.hs.length :: M := fun _ h => List.mem_cons_of_mem _ h
+  refine ⟨hc.env.mono World.le_handler (fun _ h => h), hc.ev.mono World.le_handler up,
+    hc.cur.mono World.le_handler up, ?_⟩
+  intro l' t' hl
+  simp only [upd] at hl ⊢
+  split at hl
+  · rename_i q
+    cases hl
+    simp only [q, ite_true]
+    exact ⟨_, _, rfl, List.mem_cons_self .., hget, rfl⟩
+  · rename_i q
+    simp only [ite_eq_right q]
+    exact (hc.lbl.mono World.le_handler up) l' t' hl
 
 theorem evalStep_ok (hF : ProgOK S F) (P : Parts S F t₀ W s t Lo Mo L M)
     (hm : s.mode = .eval c e) (h : HasTy S F Γ Γo D C e t) (hc : CtxOK W L M c Γ D C)
@@ -553,16 +587,18 @@ theorem evalStep_ok (hF : ProgOK S F) (P : Parts S F t₀ W s t Lo Mo L M)
     simp only [evalStep, h6, g6, q1]
     obtain ⟨r1, r2⟩ := hF.fns _ d q1
     refine (P.enter g8 _ _ _).eval rfl r2 ⟨P.locals (L' := []) (Γ := fun _ => none) (fun _ _ h => by cases h)
-      (fun _ h => by cases h), ?_, CurOK.none⟩ (.fc r1)
-    exact EvOK.mono (fun e he => hc.ev e (hes (q4 he))) World.le_cell (fun _ h => h)
+      (fun _ h => by cases h), ?_, CurOK.none, LblOK.none⟩ (.fc r1)
+    refine EvOK.mono (W := W) (M := M) (fun e he => ?_) World.le_cell (fun _ h => h)
+    simp only [ite_eq_left he]
+    exact hc.ev e (hes (q4 he))
   | callC hf hx hes =>
     obtain ⟨_, _, v, _, _, _, _, _, h6, _, h8⟩ := P.read hc.env hf
     obtain ⟨_, _, w, _, _, _, _, _, g6, _, g8⟩ := P.read hc.env hx
     cases v <;> simp only [VT] at h8
-    rename_i d
+    rename_i d _
     obtain ⟨rfl, rfl, q3, Γ', D', q4, q5, q6⟩ := h8
     simp only [evalStep, h6, g6]
-    refine (P.enter g8 _ _ _).eval rfl q6 ⟨P.locals q4 (fun _ h => h), ?_, CurOK.none⟩ (.fc q3)
+    refine (P.enter g8 _ _ _).eval rfl q6 ⟨P.locals q4 (fun _ h => h), ?_, CurOK.none, LblOK.none⟩ (.fc q3)
     refine EvOK.mono (W := W) (M := M) ?_ World.le_cell (fun _ h => h)
     intro e he
     simp only
@@ -573,12 +609,26 @@ theorem evalStep_ok (hF : ProgOK S F) (P : Parts S F t₀ W s t Lo Mo L M)
     obtain ⟨_, _, v, _, _, _, _, _, h6, _, h8⟩ := P.read hc.env hx
     simp only [evalStep, h6]
     exact performOp_ok hF P hc.ev he h8
-  | handleFn hk hfc h1 h2 => exact handle_ok P hc hfc (by simp only [hk]; exact h1) h2
-  | handleEsc hk hfc h1 h2 => exact handle_ok P hc hfc (by simp only [hk]; exact h1) h2
-  | handleCtl hk hfc h1 h2 => exact handle_ok P hc hfc (by simp only [hk]; exact h1) h2
+  | handle hfc h1 h2 h3 h4 =>
+    refine handle_ok P hc hfc (fun op => ?_) h4
+    cases hk : (S _ op).kind with
+    | fn => exact h1 op hk
+    | esc => exact h2 op hk
+    | ctl => exact h3 op hk
+  | loop h1 h2 =>
+    exact Parts.eval (W := W) (Lo := []) (Mo := []) ⟨P.T, P.live, .testF P.K h1 h2 hc⟩ rfl h1 hc
+      (.fc rfl)
+  | label hfc h => exact label_ok P hc hfc h
+  | leave hl hx =>
+    obtain ⟨_, _, v, _, _, _, _, _, h6, _, h8⟩ := P.read hc.env hx
+    obtain ⟨m, h, q1, q2, q3, q4⟩ := hc.lbl _ _ hl
+    obtain ⟨_, _, hh, _⟩ := P.handler q2 q3
+    simp only [evalStep, q1, h6]
+    rw [← q4] at h8
+    exact Parts.unw (W := W) ⟨P.T, P.live, P.K⟩ rfl ⟨q2, h, q3, hh.2.1, h8.anywhere hh.2.1⟩
   | defer h1 h2 =>
     exact Parts.eval (W := W)
-      ⟨P.T, P.live, .deferF P.K h1 ⟨hc.env, hc.ev, CurOK.none⟩⟩ rfl h2 hc ho
+      ⟨P.T, P.live, .deferF P.K h1 hc.exits⟩ rfl h2 hc ho
   | brk hC hx =>
     obtain ⟨_, _, v, _, _, _, _, _, h6, _, h8⟩ := P.read hc.env hx
     obtain ⟨m, h, q1, q2, q3, q4⟩ := hc.cur _ hC
@@ -617,15 +667,16 @@ theorem evalStep_ok (hF : ProgOK S F) (P : Parts S F t₀ W s t Lo Mo L M)
 
 theorem retStep_ok (P : Parts S F t₀ W s t Lo Mo L M) (hv : VT S F W Lo Mo v t) :
     ResOK S F t₀ (retStep s v) := by
-  obtain ⟨md, stk, store, hs, ks⟩ := s
+  obtain ⟨md, stk, store, hs, ks, nd, nr⟩ := s
   obtain ⟨T, live, K⟩ := P
   simp only at T live K
   cases K with
   | nil hfc => exact ⟨W, hv.anywhere hfc⟩
   | letF K h1 h2 h3 =>
-    have P' := Parts.mk (s := ⟨md, _, store, hs, ks⟩) T (by exact live) K
+    have P' := Parts.mk (s := ⟨md, _, store, hs, ks, nd, nr⟩) T (by exact live) K
     refine (P'.enter hv _ _ _).eval rfl h1 ⟨P'.locals h2.env (fun _ h => h),
-      h2.ev.mono World.le_cell (fun _ h => h), h2.cur.mono World.le_cell (fun _ h => h)⟩ ?_
+      h2.ev.mono World.le_cell (fun _ h => h), h2.cur.mono World.le_cell (fun _ h => h),
+      h2.lbl.mono World.le_cell (fun _ h => h)⟩ ?_
     intro hfc
     obtain ⟨q1, q2, q3⟩ := h3 hfc
     refine ⟨?_, q2.mono World.le_cell (fun _ h => h), q3.mono World.le_cell⟩
@@ -647,6 +698,14 @@ theorem retStep_ok (P : Parts S F t₀ W s t Lo Mo L M) (hv : VT S F W Lo Mo v t
     split
     · trivial
     · exact Parts.ret (W := W) ⟨T, live, K⟩ rfl (hv.anywhere h2)
+  | testF K h1 h2 h3 =>
+    cases v <;> simp only [VT] at hv
+    rename_i b
+    cases b with
+    | true => exact Parts.eval (W := W) (Lo := []) (Mo := []) ⟨T, live, .againF K h1 h2 h3⟩ rfl h2 h3 (.fc rfl)
+    | false => exact Parts.ret (W := W) ⟨T, live, K⟩ rfl trivial
+  | againF K h1 h2 h3 =>
+    exact Parts.eval (W := W) ⟨T, live, K⟩ rfl (HasTy.loop (Γₒ := fun _ => none) h1 h2) h3 (.fc rfl)
   | unwF K h1 => exact Parts.unw (W := W) ⟨T, live, K⟩ rfl h1
   | baseF K h1 h2 h3 h4 h5 => exact Parts.ret (W := W) ⟨T, live, K⟩ rfl trivial
 
@@ -658,7 +717,7 @@ theorem passWith_ok {h : HInfo} (P : Parts S F t₀ W s t Lo Mo L M) (hs : s.stk
   split
   · rename_i i seg hn
     have hb : hasBase k → hasBase (.withF n :: k) := fun h => hasBase_append (s := [.withF n]) h
-    have K' : ∀ Lo Mo, KT S F W (.top t₀) (.baseF n :: .unwF a :: .withF n :: k)
+    have K' : ∀ Lo Mo, KT S F W (.top t₀) (.baseF n :: .unwF none a :: .withF n :: k)
         h.ty Lo Mo h.L (n :: h.M) := fun _ _ =>
       .baseF (.unwF (.withF (Lₒ' := []) (Mₒ' := []) K hh hfc) (ha.mono .refl (fun _ h => h) hb) (Lₒ' := []) (Mₒ' := []))
         hh hfc (fun _ h => h) (fun _ h => List.mem_cons_of_mem _ h) (List.mem_cons_self ..)
@@ -671,14 +730,15 @@ theorem passWith_ok {h : HInfo} (P : Parts S F t₀ W s t Lo Mo L M) (hs : s.stk
 theorem unwStep_ok (P : Parts S F t₀ W s t Lo Mo L M)
     (ha : ActOK S F W M (hasBase s.stk) a) : ResOK S F t₀ (unwStep s a) := by
   have P0 := P
-  obtain ⟨md, stk, store, hs, ks⟩ := s
+  obtain ⟨md, stk, store, hs, ks, nd, nr⟩ := s
   obtain ⟨T, live, K⟩ := P
   simp only at T live K ha
   cases K with
   | nil => cases a with
     | exit | resume => cases ha.1
     | base => simp [ActOK, hasBase] at ha
-  | letF K h1 h2 h3 => exact Parts.unw (W := W) ⟨T, live, K⟩ rfl ha
+  | letF K h1 h2 h3 | testF K h1 h2 h3 | againF K h1 h2 h3 =>
+    exact Parts.unw (W := W) ⟨T, live, K⟩ rfl ha
   | scopeF K h1 h2 h3 =>
     exact Parts.unw (W := W) ⟨T.kill _, live.pop, K⟩ rfl ha
   | deferF K h1 h2 =>
@@ -753,19 +813,19 @@ theorem run_ok (hF : ProgOK S F) : ∀ n s, Inv S F t₀ s → ResOK S F t₀ (r
       exact run_ok hF n s' h1
     · exact h1
 
-theorem init_ok (h : HasTy S F (fun _ => none) (fun _ => none) [] none e t₀)
+theorem init_ok (h : HasTy S F (fun _ => none) (fun _ => none) [] .none e t₀)
     (hfc : t₀.fc = true) : Inv S F t₀ (init e) := by
   refine ⟨⟨[], [], []⟩, ?_, ?_, ?_⟩
   · constructor <;> simp [init]
   · intro id; simp [init, scopes, scopesK]
-  · refine ⟨_, _, [], none, t₀, [], [], [], [], .nil hfc, h, ⟨?_, ?_, CurOK.none⟩, .fc hfc⟩
+  · refine ⟨_, _, [], .none, t₀, [], [], [], [], .nil hfc, h, ⟨?_, ?_, CurOK.none, LblOK.none⟩, .fc hfc⟩
     · intro _ _ h; cases h
     · intro _ h; cases h
 
 /-- **Soundness.** A well-typed program with no effects left to handle is never stuck: after
 any number of steps it is still running, has trapped, or has finished with a value of its
 type. -/
-theorem soundness (hF : ProgOK S F) (h : HasTy S F (fun _ => none) (fun _ => none) [] none e t₀)
+theorem soundness (hF : ProgOK S F) (h : HasTy S F (fun _ => none) (fun _ => none) [] .none e t₀)
     (hfc : t₀.fc = true) (n : Nat) :
     match run S F n (init e) with
     | .next _ => True
@@ -777,7 +837,7 @@ theorem soundness (hF : ProgOK S F) (h : HasTy S F (fun _ => none) (fun _ => non
 
 /-- For instance, a program of type `int` that finishes gives an integer. -/
 theorem soundness_int (hF : ProgOK S F)
-    (h : HasTy S F (fun _ => none) (fun _ => none) [] none e .int)
+    (h : HasTy S F (fun _ => none) (fun _ => none) [] .none e .int)
     (hr : run S F n (init e) = .done v) : ∃ i, v = .int i := by
   have := soundness hF h rfl n
   rw [hr] at this

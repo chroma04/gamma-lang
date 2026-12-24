@@ -98,6 +98,15 @@ A thread that waits in a system or foreign call says nothing for a long time, so
 counts as a quiet point for as long as it lasts, and the objects that the call itself uses are
 counted and kept.
 
+Every step of this protocol is an ordinary load, store or fence, and a wrong order of two of them
+shows once in a billion runs. So `proofs/reclaim/` has a model of it that TLC runs through
+every interleaving and every value that a relaxed load may give. It found two mistakes that no
+test had: the check read the generation of an object and its bounds one after the other without
+seeing a free between them (it now looks at the mark that a free leaves), and a thread coming
+back from a system call announced itself with a relaxed store, so that a thread that saw the
+announcement could still miss that the call was over (the store releases now). It also showed one fence to
+be unnecessary.
+
 A local is different: its memory is the frame, which cannot be kept. When a local that another
 thread has used dies, its thread waits for the others. Locals that never leave their thread,
 which is nearly all of them, do not wait. The first access by another thread marks the local.

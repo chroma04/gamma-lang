@@ -80,6 +80,20 @@ dv_is_allocator :: fn(s: ^Sema, t: Ty) -> bool {
     s.tys.adt_name(id) is "Allocator" and s.l.modules[s.adts[id].module].is_prelude
 }
 
+/// Whether installing `h`, which is not an `Allocator`, handles `Alloc`.
+dv_handles_alloc :: fn(s: ^Sema, h: ^const tir.HandlerValue) -> bool {
+    is_alloc :: fn(eff: u32) -> bool => s.is_ambient(eff) and s.tys.effect_name(eff) is "Alloc";
+    match h^ {
+        .Literal(x) => if .Handler(i) = s.tys.kind(x.ty) => is_alloc(s.handlers[i].effect_.eff) else true,
+        .Decl(decls, _) => {
+            for d in decls {
+                if is_alloc(s.handler_decls[d].effect_.eff) { return true }
+            }
+            false
+        }
+    }
+}
+
 /// Whether function `c` is one of the core library's allocation functions (§21.2).
 dv_allocates :: fn(s: ^Sema, c: u32) -> bool {
     t := c;
@@ -94,8 +108,39 @@ dv_allocates :: fn(s: ^Sema, c: u32) -> bool {
 /// pointer, so owns nothing the result could point into instead.
 dv_points_into :: fn(w: ^DvWalk, t: Ty) -> bool => match w.s.tys.kind(t) {
     .Ptr(_, inner) => .ManyPtr(_, inner) => .Slice(_, inner) => not w.s.holds_pointer(inner),
-    .Rawptr => true,
     _ => false,
+}
+
+/// The object a value with anchors `a` points exactly at, if there is one and what is
+/// stored in it is known.
+dv_points_at :: fn(w: ^DvWalk, a: []const DvAnchor) -> ?DvAnchor {
+    r := dv_exact_root(a) or return null;
+    if l? = dv_local_of(r) and w.shared[l] { return null }
+    r
+}
+
+/// Whether a call given an argument of type `t` may replace the pointers stored in what the
+/// argument points to.
+dv_may_replace :: fn(s: ^Sema, t: Ty) -> bool => match s.tys.kind(t) {
+    .Ptr(is_const, inner) => .ManyPtr(is_const, inner) => .Slice(is_const, inner) => not is_const and s.holds_pointer(inner),
+    .Rawptr => true,
+    .Optional(inner) => dv_may_replace(s, inner),
+    _ => false,
+}
+
+/// The arguments of a call whose callee has no contract that is known: the callee may
+/// replace what the arguments' targets own.
+dv_args :: fn(w: ^DvWalk, args: []Expr, st0: DvState) -> DvState needs Alloc {
+    st := st0;
+    forget: []const DvAnchor = empty_slice(DvAnchor);
+    for i in 0..args.len {
+        if dv_may_replace(w.s, args[i].ty) {
+            forget = dv_union(forget, w.dv_replaced(w.dv_arg(&args[i], &st)))
+        } else {
+            st = w.dv_expr(&args[i], st, null)
+        }
+    }
+    w.dv_forget(st, forget)
 }
 
 /// Argument `x` of a call, evaluated: the anchors of its value, and the place whose memory
@@ -105,14 +150,21 @@ dv_arg :: fn(w: ^DvWalk, x: ^Expr, st: ^DvState) -> DvLoc needs Alloc {
     match b.kind {
         .AddrOf(p) => .AddrOfTemp(p) => .StaticTemp(p) => {
             loc := w.dv_locate(p, st);
-            if .Local(l) = p.kind { return DvLoc(anchors: dv_whole(dv_local(l)), root: loc.root, path: loc.path) }
+            if .Local(l) = p.kind { return DvLoc(anchors: dv_whole(dv_local(l)), root: loc.root, path: loc.path, inside: loc.inside, direct: loc.direct) }
             return loc
         }
         .Local(_) => .Field(_) => .Index(_) => if not dv_ptrish(w.s, b.ty) { return w.dv_locate(b, st) }
         _ => {}
     }
     a := w.dv_value(x, st);
-    DvLoc(anchors: a, root: dv_exact_root(a), path: empty_slice(u32))
+    DvLoc(anchors: a, root: w.dv_points_at(a), path: empty_slice(u32))
+}
+
+dv_all_inert :: fn(es: []Expr) -> bool {
+    for i in 0..es.len {
+        if not dv_inert(&es[i]) { return false }
+    }
+    true
 }
 
 /// A call of function `c` that is not a `free`: its contract ties its result and kills
@@ -135,13 +187,14 @@ dv_call :: fn(w: ^DvWalk, e: ^Expr, c: u32, args: []Expr, st0: DvState, out: ?^L
     killed: []const DvAnchor = empty_slice(DvAnchor);
     forget: []const DvAnchor = empty_slice(DvAnchor);
     first_inval: ?usize = null;
+    held := false;
     for i in 0..args.len {
         is_tied := if t? = k.tied => t is i else false;
         inval := i < 64 and k.invalidates & (u64(1) << i) is not 0;
         if not is_tied and not inval {
-            if .Ptr(is_const, _) = w.s.tys.kind(args[i].ty) and not is_const {
+            if dv_may_replace(w.s, args[i].ty) {
                 // The callee may replace what the argument's target owns.
-                forget = dv_union(forget, w.dv_owned_below(w.dv_arg(&args[i], &st)))
+                forget = dv_union(forget, w.dv_replaced(w.dv_arg(&args[i], &st)))
             } else {
                 st = w.dv_expr(&args[i], st, null)
             }
@@ -153,14 +206,18 @@ dv_call :: fn(w: ^DvWalk, e: ^Expr, c: u32, args: []Expr, st0: DvState, out: ?^L
             // memory the argument points to only when that memory owns nothing (a slice of
             // plain data, a pointer to an array of numbers). A struct passed by value is a
             // copy, so the result points only into what it owns.
-            owned: []const DvAnchor = empty_slice(DvAnchor);
-            if r? = loc.root {
+            // Else it is not known which of the blocks owned there it is in.
+            flat := k.tied_path.len is 0 and w.dv_points_into(args[i].ty) and loc.anchors.len > 0;
+            owned := if flat => dv_inexact(loc.anchors) else dv_one(dv_token(e.addr()));
+            if r? = dv_root(loc) {
                 path := list(u32);
                 path.extend(loc.path);
                 path.extend(k.tied_path);
-                owned = dv_one(w.dv_owned_at(r, path.items))
+                owned = dv_union(owned, dv_one(dv_owned_id(w.dv_intern(r, path.items))))
             }
-            result = if k.tied_path.len is 0 and w.dv_points_into(args[i].ty) => dv_union(dv_inexact(loc.anchors), owned) else owned
+            result = owned;
+            held = not dv_all_inert(args[i + 1..]);
+            if held { dv_hold(&st, result) }
         }
         if inval {
             // The places below the argument that the callee was seen to change, or that
@@ -171,7 +228,7 @@ dv_call :: fn(w: ^DvWalk, e: ^Expr, c: u32, args: []Expr, st0: DvState, out: ?^L
                 if x.arg is i and x.path.len > 0 { whole = false }
             }
             if not whole {
-                if r? = loc.root {
+                if r? = dv_root(loc) {
                     for x in places {
                         if x.arg is not i { continue }
                         path := list(u32);
@@ -183,18 +240,19 @@ dv_call :: fn(w: ^DvWalk, e: ^Expr, c: u32, args: []Expr, st0: DvState, out: ?^L
                 }
             } else {
                 killed = dv_union(killed, w.dv_owned_below(loc));
-                if r? = loc.root { w.dv_note_place(r, loc.path) }
+                if r? = dv_root(loc) { w.dv_note_place(r, loc.path) }
             }
             if first_inval is null { first_inval = i }
         }
     }
+    if held and st.live { result = dv_release(&st) }
     st = w.dv_forget(st, forget);
     if killed.len > 0 {
         i := first_inval or 0;
         st = w.dv_kill(st, killed, DvKill(span: e.span, freed: false, local: 0, call: (name: k.sig.name, param: if inferred is null => dv_inval_text(k.sig, dv_param_name(k.sig, i)) else dv_param_name(k.sig, i)), inferred: inferred is not null))
     }
-    if w.regions.len > 0 and dv_allocates(w.s, c) {
-        result = dv_union(result, w.regions[w.regions.len - 1])
+    if st.live and w.regions.len > 0 and i? = w.regions[w.regions.len - 1] and dv_allocates(w.s, c) {
+        result = dv_union(result, st.facts[i].anchors)
     }
     dv_leaf(out, e, result);
     st

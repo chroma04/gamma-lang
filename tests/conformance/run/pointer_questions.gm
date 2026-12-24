@@ -1,0 +1,45 @@
+// `index_of_ptr` and `align_offset` (§21.3) answer questions about addresses at compile time
+// too, where a pointer has none (§17.1), and there and at run time alike.
+S :: struct { a: u32, b: [4]u16 }
+
+find :: fn() -> (?usize, ?usize, ?usize, ?usize, ?usize, ?usize) {
+    a := [_]u16(1, 2, 3, 4);
+    b := [_]u16(1, 2);
+    s := S(a: 1, b: [_]u16(1, 2, 3, 4));
+    z: [3]() = [3]()(..());
+    (
+        a[1..].index_of_ptr(&a[3]),
+        a[..].index_of_ptr(&b[1]),
+        a[1..].index_of_ptr(&a[0]),
+        s.b[..].index_of_ptr(&s.b[2]),
+        a[..].index_of_ptr(&a),
+        z[..].index_of_ptr(&z[1]),
+    )
+}
+
+/// The end of a slice is no element of it, nor is the middle of an element.
+outside :: fn() -> (?usize, ?usize) {
+    a := [_]u32(1, 2, 3);
+    (a[..2].index_of_ptr(&a[2]), a[..].index_of_ptr(a[1..].ptr.cast([^]u8) + 1))
+}
+
+pad :: fn() -> (usize, usize, usize) {
+    a: [64]u8 = ---;
+    (a[3..].ptr.align_offset(8), a[8..].ptr.align_offset(8), a[1..].ptr.align_offset(1))
+}
+
+FOUND :: find()
+PAD :: pad()
+
+main :: fn() needs Out {
+    print("{}\n", FOUND);
+    print("{}\n", find());
+    print("{}\n", outside());
+    print("{}\n", PAD);
+    a := [64]u8(..0);
+    for i in 0..17 {
+        p := a[i..].ptr;
+        n := p.align_offset(16);
+        assert(n < 16 and (p + n).addr() % 16 is 0, "aligned")
+    }
+}

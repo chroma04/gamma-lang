@@ -96,7 +96,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     arms.push(tir.Arm(pat: pat, guard: null, body: body));
     m := tir.mk(tys.unit(), .Match(tir.mk(elem, .Local(xid), span), arms.items), span);
     frame := cx.exit_fn();
-    cx.performed.extend(frame.performed);
+    cx.perform_outside(frame.performed);
     cx.s.defs[fn_id].parent = cx.fn_id;
     ids := list(u32);
     ids.push(xid);

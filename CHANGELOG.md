@@ -76,9 +76,32 @@ Versions and what each kind of change means are described in
   operations is never unwound: a clause may perform an exit of its own (§12.2, §12.11).
 - **The core of the type system is proved sound.** `proofs/` has a machine-checked proof (Lean
   4) that a well-typed program of a core of Gamma, with second-class functions, function
-  pointers, effects, `defer`, continuations and pointers, never uses a dead local, performs
+  pointers, effects, loops, `defer`, continuations and pointers, never uses a dead local, performs
   an effect without a handler, or exits to a `with` that has ended. CI checks it, and
   compares the proof's model with the compiler on random programs.
+- **More of Gamma is proved** (`proofs/README.md`): a program that finishes has run each
+  deferred expression once and left no fiber suspended; a callback's unlisted effects reach the
+  handler from where it was written, never one inside the function that calls it; a function
+  with an empty effect set depends on and changes only what its arguments lead to; removing the
+  bounds checks that comparisons prove changes nothing; and what the dead-value check reports is
+  a dead value on every run that gets there. A TLA+ model checks how Safe builds reclaim memory,
+  over every interleaving of a few threads. CI checks all of it.
+- **Constants cannot depend on addresses** (breaking, §6.6, §17.1). `p.addr()` in a compile-time
+  evaluation gave an address of the compiler's own memory, different in each build, and so
+  did `@hash` of a value that holds a pointer. Both are compile errors now. `s.index_of_ptr(p)`, the index
+  of the element of `s` that `p` points to, and `p.align_offset(align)`, the distance to the next
+  multiple of `align`, answer the usual questions without the address; the first works at compile
+  time too.
+- **The dead-value check rejected good programs** (§15.6, §15.7). It now accepts a use after a
+  `with` or a loop that a handler's clause left before the `free`; a value taken from a place
+  whose pointers were then replaced in a part of it, in an array in it, through a pointer into it,
+  through a function value, or in a nested function; what `#tied` gave after another block of
+  the same place was freed; and memory from an allocator installed inside another's `with`. It
+  now also reports a returned value that a deferred call invalidates when another `defer` with a block
+  is registered after it.
+- **Fixed: two races in Safe builds.** An access could pass its check while another thread freed the
+  object, between the check of its generation and that of its bounds, and a thread that came back
+  from a system call could be missed by one waiting to reclaim memory that the call had used.
 - **Fixed: Safe builds missed locals that an exit had left behind.** When a clause's `break`
   or a cancelled continuation left a `with` body, a loop or a block, pointers to its locals
   could still be read: by the rest of the clause after `k.cancel()`, by the deferred
@@ -89,8 +112,8 @@ Versions and what each kind of change means are described in
   if a branch or a loop bounded the block, so `p = { x := 7; f(&x) }` left a pointer that
   could still be read, as did a local or a pattern's variable whose address a nested function
   took. All of them trap now (§18.7).
-- **Fixed:** a handler literal inside a function literal, whose clause performs an effect
-  handled outside both, was rejected with "performs the effect …, which the function does not
+- **Fixed:** a handler literal inside a function literal, a handler's clause or the body of a
+  `for`, whose clause performs an effect handled outside both, was rejected with "performs the effect …, which the function does not
   declare"; and so was a `break` or `return` that uses a local of its block, in a branch
   where a second-class function is expected. A local function declared with its type, `f: fn(i64) -> i64 : fn(x) { … }`, and a
   `with … on` in a `defer` whose block has several ways out did not compile with the C back

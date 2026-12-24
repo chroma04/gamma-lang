@@ -182,7 +182,7 @@ pub exec :: fn(db: ^const Db, sql: string, params: []const Value = empty_slice(V
         tail: ?[^]const u8 = null;
         rc := lib.sqlite3_prepare_v2(db.handle, rest.ptr, n, &h, &tail);
         if rc is not SQLITE_OK { return !db_error(db.handle, rc) }
-        used := if t? = tail => t.addr() - rest.ptr.addr() else rest.len;
+        used := if t? = tail => rest.index_of_ptr(t) or rest.len else rest.len;
         rest = rest[used..];
         s := Stmt(handle: h or continue);                // only whitespace or a comment
         defer s.finalize();

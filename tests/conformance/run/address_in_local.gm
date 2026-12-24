@@ -1,0 +1,31 @@
+// An immutable local whose value needs an address is evaluated at run time (§17.2), and a
+// list and a fixed buffer, which need none, work in a constant (§17.1).
+fixed_buffer :: import "std/fixed_buffer"
+
+odd :: fn(p: ^const i32) -> bool => p.addr() % 4 is not 0
+
+hash :: fn() -> u64 { x := 1i32; @hash(&x, 1) }
+
+total :: fn() -> i32 {
+    store: [4096]u8 = ---;
+    fb := fixed_buffer.over(store[..]);
+    with trapping(fb.allocator()) {
+        l := list(i32);
+        for i in 0..100 { l.push(i) }
+        l.extend(l.items[0..10]);
+        sum := 0;
+        for x in l { sum += x }
+        l.deinit();
+        sum
+    }
+}
+
+TOTAL :: total()
+
+main :: fn() needs Out {
+    x :: 7i32;
+    o :: odd(&x);
+    h :: hash();
+    print("{} {} {}\n", o, h is @black_box(h), TOTAL);
+    print("{}\n", total())
+}
