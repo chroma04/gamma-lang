@@ -83,6 +83,8 @@ Versions and what each kind of change means are described in
   or a cancelled continuation left a `with` body, a loop or a block, pointers to its locals
   could still be read: by the rest of the clause after `k.cancel()`, by the deferred
   statements that the exit runs, and after the `with`. They trap now (§18.7).
+- **Fixed: Safe builds trapped on valid deferred statements** with a loop whose body takes the
+  address of one of its variables.
 - **Fixed: Safe builds missed some dead locals.** A local of a block ended with its scope only
   if a branch or a loop bounded the block, so `p = { x := 7; f(&x) }` left a pointer that
   could still be read, as did a local or a pattern's variable whose address a nested function
