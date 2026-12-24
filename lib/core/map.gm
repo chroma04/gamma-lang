@@ -20,9 +20,10 @@ REMOVED :: 2
 
 @static_assert(@size_of(Slot(string, u32)) is 24 and @size_of(Slot(u64, u32)) is 16, "a slot's state takes the padding of its key or value")
 
-/// The seed every map starts with (any fixed odd constant spreads well). It is public, so
-/// keys that collide can be constructed (documented in `std/collections/hash_map`).
-SEED :: 0x9e3779b97f4a7c15
+/// The seed a map starts with unless given one (any fixed odd constant spreads well). It
+/// is public, so keys that collide can be constructed (documented in
+/// `std/collections/hash_map`).
+pub SEED :: 0x9e3779b97f4a7c15
 
 /// A map from `K` to `V`. `hash` and `eq` default to `@hash` and `is`.
 pub HashMap :: struct(K, V: type,
@@ -35,16 +36,18 @@ pub HashMap :: struct(K, V: type,
     alloc: Allocator,
 }
 
-/// An empty map using `@hash` and `is`, and the current allocator.
-pub hash_map :: fn(K, V: type) -> HashMap(K, V) needs Alloc where Eq(K) {
-    return HashMap(K, V)(slots: empty_slice(Slot(K, V)), count: 0, used: 0, seed: SEED, alloc: Alloc.current())
+/// An empty map using `@hash` and `is`, `seed`, and the current allocator.
+pub hash_map :: fn(K, V: type, seed: u64 = SEED) -> HashMap(K, V) needs Alloc where Eq(K) {
+    return HashMap(K, V)(slots: empty_slice(Slot(K, V)), count: 0, used: 0, seed: seed, alloc: Alloc.current())
 }
 
-/// An empty map using the given hash and equality functions, and the current allocator.
+/// An empty map using the given hash and equality functions, `seed` (which every call of
+/// `hash` receives), and the current allocator.
 pub hash_map_with :: fn(K, V: type,
     const hash: ^fn(key: ^const K, seed: u64) -> u64,
-    const eq: ^fn(a, b: ^const K) -> bool) -> HashMap(K, V, hash, eq) needs Alloc {
-    return HashMap(K, V, hash, eq)(slots: empty_slice(Slot(K, V)), count: 0, used: 0, seed: SEED, alloc: Alloc.current())
+    const eq: ^fn(a, b: ^const K) -> bool,
+    seed: u64 = SEED) -> HashMap(K, V, hash, eq) needs Alloc {
+    return HashMap(K, V, hash, eq)(slots: empty_slice(Slot(K, V)), count: 0, used: 0, seed: seed, alloc: Alloc.current())
 }
 
 key_hash :: fn(K: type, const hash: ?^fn(key: ^const K, seed: u64) -> u64, k: ^const K, seed: u64) -> u64 {

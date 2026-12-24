@@ -195,7 +195,7 @@ map_demo :: fn() needs Alloc + Out {
 }
 ```
 
-The element and key types are written explicitly where the compiler cannot infer them (`list(string)`, `hm.hash_map(string, u32)`). `List(T)` has a public `items` slice (so `items.len` is the length) and private bookkeeping fields. A map hashes keys with the language's structural `@hash` and compares them with `is`; the key type must support `is`. A custom hash and equality can be supplied as parameters of the type with `hm.hash_map_with`; see [chapter 10](10-generics.md).
+The element and key types are written explicitly where the compiler cannot infer them (`list(string)`, `hm.hash_map(string, u32)`). `List(T)` has a public `items` slice (so `items.len` is the length) and private bookkeeping fields. A map hashes keys with the language's structural `@hash` and compares them with `is`; the key type must support `is`. A custom hash and equality can be supplied as parameters of the type with `hm.hash_map_with`; see [chapter 10](10-generics.md). Every map hashes with the same fixed seed unless given one, so runs repeat exactly; a map whose keys come from outside (an attacker may pick keys that collide) takes a secret one, `hm.hash_map(string, u32, seed: random.next_u64())`.
 
 Besides `put`, `get` and `remove`, a map has `contains(k)`, `len()`, `clear()` (which keeps the storage) and `entries()`, an iterator over `(key, value)` pairs in an unspecified order: `for e in ages.entries() { print("{} {}\n", e.key, e.value) }`.
 

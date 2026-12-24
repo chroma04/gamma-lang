@@ -109,31 +109,33 @@ pub put :: fn(K, V: type, c: ^Lru(K, V), key: K, value: V) -> ?Pair(K, V) needs 
         }
         return Pair(K, V)(key: old.key, value: old.value)
     }
+    // Everything that may run out of memory comes first, so that no entry is lost by it.
+    full := c.index.len() >= c.capacity;
+    slot := if full => c.tail else c.free_list.last() or c.nodes.len.to(u32);
+    if usize(slot) is c.nodes.len { c.nodes.reserve(1) }
+    c.index.put(key, slot);
+    node := Node(K, V)(key: key, value: value, prev: NONE, next: NONE);
     evicted: ?Pair(K, V) = null;
-    if c.index.len() >= c.capacity {
-        t := c.tail;
-        old := c.nodes[t];
-        c.unlink(t);
+    if full {
+        old := c.nodes[slot];
+        c.unlink(slot);
         _ = c.index.remove(old.key);
-        c.free_list.push(t);
-        evicted = Pair(K, V)(key: old.key, value: old.value)
-    }
-    slot: u32 = 0;
-    if f? = c.free_list.pop() {
-        slot = f;
-        c.nodes[slot] = Node(K, V)(key: key, value: value, prev: NONE, next: NONE)
+        evicted = Pair(K, V)(key: old.key, value: old.value);
+        c.nodes[slot] = node
+    } else if c.free_list.pop() is not null {
+        c.nodes[slot] = node
     } else {
-        slot = c.nodes.len.to(u32);
-        c.nodes.push(Node(K, V)(key: key, value: value, prev: NONE, next: NONE))
+        c.nodes.push(node)
     }
     c.push_front(slot);
-    c.index.put(key, slot);
     evicted
 }
 
 /// Removes `key`, returning its value.
 pub remove :: fn(K, V: type, c: ^Lru(K, V), key: K) -> ?V needs Alloc {
-    i := c.index.remove(key) or return null;
+    i := c.index.get(key) or return null;
+    c.free_list.reserve(1);                     // before the entry goes, so it is not lost
+    _ = c.index.remove(key);
     c.unlink(i);
     c.free_list.push(i);
     c.nodes[i].value

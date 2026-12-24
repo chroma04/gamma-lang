@@ -51,6 +51,7 @@ pub Graph :: struct {
 /// A graph of `n` nodes and no edges.
 pub new :: fn(n: usize, kind: Kind) -> Graph needs Alloc {
     g := Graph(kind: kind, adj: list(List(Edge)), edges_added: 0);
+    errdefer g.deinit();
     for _ in 0..n { g.adj.push(list(Edge)) }
     g
 }
@@ -161,6 +162,7 @@ pub reachable :: fn(p: ^const Paths, n: u32) -> bool => p.dist[n] < math.inf
 /// be reached.
 pub path_to :: fn(p: ^const Paths, n: u32) -> List(u32) needs Alloc {
     out := list(u32);
+    errdefer out.deinit();
     if not p.reachable(n) { return out }
     cur := n;
     while true {
@@ -180,7 +182,9 @@ Item :: struct {
 closer :: fn(a, b: ^const Item) -> bool => a.dist < b.dist
 
 new_paths :: fn(n: usize, source: u32) -> Paths needs Alloc {
-    p := Paths(source: source, dist: make(f64, n), prev: make(u32, n));
+    dist := make(f64, n);
+    errdefer free(dist);
+    p := Paths(source: source, dist: dist, prev: make(u32, n));
     p.dist.fill(math.inf);
     p.prev.fill(NONE);
     p.dist[source] = 0.0;
@@ -190,6 +194,7 @@ new_paths :: fn(n: usize, source: u32) -> Paths needs Alloc {
 /// Shortest paths from `source` by Dijkstra's algorithm (weights must be at least 0).
 pub dijkstra :: fn(g: ^const Graph, source: u32) -> Paths needs Alloc {
     p := new_paths(g.adj.len, source);
+    errdefer p.deinit_paths();
     q := hp.heap_by(T: Item, closer);
     defer q.deinit();
     q.push(Item(dist: 0.0, node: source));
@@ -210,6 +215,7 @@ pub dijkstra :: fn(g: ^const Graph, source: u32) -> Paths needs Alloc {
 /// Fewest-edge paths from `source` (weights ignored), by breadth-first search.
 pub hops :: fn(g: ^const Graph, source: u32) -> Paths needs Alloc {
     p := new_paths(g.adj.len, source);
+    errdefer p.deinit_paths();
     queue := list(u32);
     defer queue.deinit();
     queue.push(source);
@@ -243,6 +249,7 @@ pub topological_order :: fn(g: ^const Graph) -> ?List(u32) needs Alloc {
         for e in g.adj[a] { indeg[e.to] += 1 }
     }
     order := list(u32);
+    errdefer order.deinit();
     for a in 0..n {
         if indeg[a] is 0 { order.push(a.to(u32)) }
     }
@@ -288,6 +295,7 @@ pub components :: fn(g: ^const Graph) -> Components needs Alloc {
         }
     }
     of := make(u32, n);
+    errdefer free(of);
     of.fill(NONE);
     label := make(u32, n);
     defer free(label);
@@ -327,6 +335,7 @@ pub strongly_connected :: fn(g: ^const Graph) -> Components needs Alloc {
     defer free(on_stack);
     on_stack.fill(0);
     of := make(u32, n);
+    errdefer free(of);
     of.fill(NONE);
     stack := list(u32);
     defer stack.deinit();
@@ -412,6 +421,7 @@ pub minimum_spanning_tree :: fn(g: ^const Graph) -> struct { edges: List(TreeEdg
     defer free(parent);
     for i in 0..n { parent[i] = i.to(u32) }
     out := list(TreeEdge);
+    errdefer out.deinit();
     total := 0.0;
     for e in all {
         ra := root(parent, e.a);

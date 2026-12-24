@@ -1,3 +1,5 @@
+testing :: import "std/testing"
+
 // A self-signed certificate for `localhost` and 127.0.0.1 (P-256, valid until 2126).
 TEST_CERT :: `
 -----BEGIN CERTIFICATE-----
@@ -152,4 +154,23 @@ test "bad pem" {
 test "the system's trust store loads" {
     cfg := client()!;
     cfg.deinit()
+}
+
+test "running out of memory releases connections and protocol lists" {
+    cli := client_empty()!;
+    defer cli.deinit();
+    n := testing.fail_each_allocation(fn() {
+        srv := server(TEST_CERT, TEST_KEY)!;
+        defer srv.deinit();
+        srv.set_alpn([_]string("h2")[..])!;
+        srv.set_alpn([_]string("h2", "http/1.1")[..])!;
+        l := Net.listen("localhost", 0)!;
+        defer Net.close_listener(l);
+        port := Net.local_port(l)!;
+        // The server does not answer, so connecting fails once it has allocated.
+        t := over(&cli);
+        defer t.close_all();
+        with &t { expect(Net.connect("localhost", port) is !_) }
+    });
+    expect(n > 4)
 }

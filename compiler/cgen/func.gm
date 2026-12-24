@@ -559,12 +559,31 @@ tmp :: fn(fg: ^FnGen, t: Ty, init: string) -> string needs Alloc {
     n
 }
 
-/// Whether `---` of type `t` is written as zero. An optimized build leaves an array or a
-/// struct as its memory is, but C gives reading an uninitialized scalar no meaning (Clang
-/// may give each read another value), and a constant one costs nothing. A Debug build fills
-/// both with a pattern.
+/// Whether `---` of type `t` is the value zero. Others are left in memory
+/// (`leave_unspecified`).
 unspecified_as_zero :: fn(fg: ^FnGen, t: Ty) -> bool needs Alloc =>
     not fg.g.opts.debug and fg.g.ty.repr(t) in (.Int(_, _, _), .Float(_))
+
+/// The largest unspecified value that is written as zeros.
+UNSPECIFIED_ZEROS: u64 : 64
+
+/// Makes the `t` at address `at` unspecified (`---`). C gives reading uninitialized memory
+/// no meaning: Clang may use a different value each time a variable that was read from it
+/// is used. So a small value is zeroed, which costs nothing if it is all assigned later,
+/// and a large one is left as its memory is, after telling the C compiler that something
+/// was written there (`GM_UNSPECIFIED`). That takes the variable's address, which would keep
+/// a small one out of registers. A Debug build fills both with a pattern.
+leave_unspecified :: fn(fg: ^FnGen, t: Ty, at: string) needs Alloc {
+    n := fg.g.ty.size(t);
+    if n is 0 { return }
+    if fg.g.opts.debug {
+        fg.linef("memset({}, 0xAA, {});", at, n)
+    } else if n <= UNSPECIFIED_ZEROS {
+        fg.linef("memset({}, 0, {});", at, n)
+    } else {
+        fg.linef("GM_UNSPECIFIED({}, {});", at, n)
+    }
+}
 
 /// Declares an uninitialized temporary of type `t`.
 tmp_uninit :: fn(fg: ^FnGen, t: Ty) -> string needs Alloc {

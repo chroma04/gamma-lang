@@ -19,6 +19,7 @@ pub CStr :: struct {
 /// at it, as C would read it.
 pub cstr :: fn(s: string) -> CStr needs Alloc {
     l := list(u8);
+    errdefer l.deinit();
     l.extend(s);
     l.push(0);
     CStr(bytes: l)

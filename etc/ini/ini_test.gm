@@ -1,3 +1,5 @@
+testing :: import "std/testing"
+
 test "sections, comments, quotes" {
     text := `
 ; top comment
@@ -61,4 +63,17 @@ test "writing round-trips" {
     doc := parse(out.items)!;
     defer doc.deinit();
     for e in entries { expect_eq(doc.get(e.section, e.key)?, e.value) }
+}
+
+test "running out of memory releases the document" {
+    for text in [_]string("a = 1\n[s]\nb = \"two \\\"2\\\"\"\nc = \"3\"\n[t]\nd\n", "a = \"1\"\nb = \"open", "a = \"1\"\n[open") {
+        n := testing.fail_each_allocation(fn() {
+            doc := parse(text) or return;
+            defer doc.deinit();
+            out := list(u8);
+            defer out.deinit();
+            write(doc.entries.items, &out)
+        });
+        expect(n > 0)
+    }
 }

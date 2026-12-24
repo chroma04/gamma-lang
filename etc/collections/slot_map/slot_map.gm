@@ -54,16 +54,17 @@ pub len :: fn(T: type, m: ^const SlotMap(T)) -> usize => m.count
 
 /// Stores `value` and returns its handle.
 pub insert :: fn(T: type, m: ^SlotMap(T), value: T) -> Handle needs Alloc {
-    m.count += 1;
     if m.free_head is not NONE {
         i := m.free_head;
         m.free_head = m.slots[i].next_free;
         m.slots[i].value = value;
         m.slots[i].next_free = NONE;
+        m.count += 1;
         return Handle(index: i, generation: m.slots[i].generation)
     }
     i := m.slots.len.to(u32);
     m.slots.push(Slot(T)(value: value, generation: 0, next_free: NONE));
+    m.count += 1;
     Handle(index: i, generation: 0)
 }
 

@@ -660,10 +660,12 @@ focused), and the generator keeps them well typed and terminating:
 - **Fibers**: producer and consumer tasks that talk through `std/fiber/channel` under the
   cooperative scheduler of `std/fiber` (`fiber.spawn`, `fiber.Sched.yield_now`, `fiber.Sched.join`).
   Scheduling is round-robin and uses no clock, so the output is deterministic.
-- **Memory**: a function over heap and arena slices, element pointers and a list
-  (`tools/difftest/memory`): allocations, copies, sub-slices, `free`, `push`,
-  `a.deinit()`, reads and writes, under `if`, `for`, `with a.allocator()` and
-  `defer free(..)`. The generator simulates every run of it and leaves out each statement
+- **Memory**: a function over heap and arena slices, element pointers, a list and a
+  struct with a slice field (`tools/difftest/memory`): allocations, copies, sub-slices,
+  `free`, `push`, `a.deinit()`, reads and writes, fields replaced directly or in a call,
+  calls whose result is `#tied` to an argument or that `#invalidates` one, under `if`,
+  `for`, nested `with a.allocator()` and `with h0` (a heap allocator), `with`s whose
+  handler leaves them, goes on with or leaves a loop, and `defer free(..)`. The generator simulates every run of it and leaves out each statement
   that would use memory that has ended, so the function is correct; `main` calls it first.
   It has a random source of its own, so the rest of a seed's program does not depend on it.
 - **Enums and tags**: a simple enum `Dk` with an explicit tag type and gaps between its tag

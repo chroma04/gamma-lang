@@ -1,3 +1,5 @@
+testing :: import "std/testing"
+
 render_json :: fn(tpl: string, data: string) -> List(u8) needs Alloc {
     d := json.parse(data)!;
     defer d.deinit();
@@ -57,4 +59,14 @@ test "errors" {
     expect(compile("x{{/a}}") is !Error(offset: 1, reason: .UnexpectedClose));
     expect(compile("{{#a}}{{/b}}") is !Error(offset: 6, reason: .MismatchedClose));
     expect(compile("{{ }}") is !Error(offset: 0, reason: .EmptyName))
+}
+
+test "running out of memory releases the template" {
+    for text in [_]string("a {{x}} {{#s}}[{{.}}]{{/s}} {{^n}}none{{/n}}", "a {{#s}} b", "{{#s}}{{/t}}", "a {{x}} {{") {
+        n := testing.fail_each_allocation(fn() {
+            t := compile(text) or return;
+            t.deinit()
+        });
+        expect(n > 0)
+    }
 }

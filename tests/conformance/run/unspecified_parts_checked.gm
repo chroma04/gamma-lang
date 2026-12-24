@@ -1,0 +1,101 @@
+//! mode: checked
+// An unassigned part of an array or struct initialized with `---` holds one unspecified
+// value (§4.4): every read of it gives the same value, also in optimized builds, where
+// C leaves uninitialized memory undefined. The same program in Fast mode is
+// `unspecified_parts_fast.gm`.
+#noinline
+par :: fn(n: usize) -> bool {
+    b: [8]u32 = ---;
+    x := b[3];
+    y := x +% x;
+    y & 1 is 0
+}
+#noinline
+rng :: fn(n: usize) -> (u32, u32) {
+    b: [8]u32 = ---;
+    x := b[3];
+    (x, x)
+}
+#noinline
+sum :: fn(n: usize) -> bool {
+    b: [8]u32 = ---;
+    x := b[3];
+    x *% 3 is x +% x +% x
+}
+#noinline
+eq1 :: fn(n: usize) -> bool {
+    b: [8]u32 = ---;
+    x := b[3];
+    (x ~ 5) ~ 5 is x and x +% 1 is not x
+}
+#noinline
+use2 :: fn(a, b: u32) -> bool => a is b
+#noinline
+arg :: fn(n: usize) -> bool {
+    b: [8]u32 = ---;
+    x := b[3];
+    use2(x, x)
+}
+#noinline
+arg2 :: fn(n: usize) -> bool {
+    b: [8]u32 = ---;
+    x := b[3];
+    use2(x / 2, x >> 1) and use2(x & 0xff, x % 256)
+}
+#noinline
+idx :: fn(n: usize, t: []const u32) -> u32 {
+    b: [8]usize = ---;
+    i := b[3];
+    if i < t.len { return t[i] }
+    1000
+}
+#noinline
+minmax :: fn(n: usize) -> bool {
+    b: [8]u32 = ---;
+    x := b[3];
+    lo := x.min(100);
+    lo <= 100 and use2(lo, if x < 100 => x else 100)
+}
+#noinline
+loopy :: fn(n: usize) -> u32 {
+    b: [8]u32 = ---;
+    x := b[3];
+    odd: u32 = 0;
+    for i in 0..n * 4 {
+        if x & 1 is 1 { odd += 1 }
+        @black_box(&odd)^ += 0
+    }
+    if x & 1 is 1 => odd + 100 else odd
+}
+Rec :: struct { a: u64, b: u32, c: [5]u16 }
+#noinline
+field :: fn(n: usize) -> bool {
+    r: Rec = ---;
+    r.a = 1;
+    y := r.b;
+    use2(y, y) and r.c[2] *% 2 is r.c[2] +% r.c[2]
+}
+#noinline
+large :: fn(n: usize) -> bool {
+    b: [64]u32 = ---;
+    b[0] = 7;
+    x := b[40];
+    use2(x, x) and x *% 3 is x +% x +% x
+}
+main :: fn() needs Out + Env + Alloc {
+    n := Env.args().len;
+    t := make_fill(4, 5u32);
+    defer free(t);
+    print("par {}\n", par(n));
+    r := rng(n);
+    print("rng {}\n", r.0 is r.1);
+    print("sum {}\n", sum(n));
+    print("eq1 {}\n", eq1(n));
+    print("arg {} {}\n", arg(n), arg2(n));
+    i := idx(n, t);
+    print("idx {}\n", i is 5 or i is 1000);
+    print("minmax {}\n", minmax(n));
+    l := loopy(n);
+    print("loopy {}\n", l is 0 or l is n.wrap(u32) * 4 + 100);
+    print("field {} large {}\n", field(n), large(n))
+}

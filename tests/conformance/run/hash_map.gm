@@ -1,4 +1,4 @@
-// The hash map of std/collections/hash_map: default and custom hashing, growth, removal, iteration.
+// The hash map of std/collections/hash_map: default and custom hashing, seeds, growth, removal, iteration.
 hm :: import "std/collections/hash_map"
 
 lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' => c + 32 else c
@@ -48,5 +48,17 @@ main :: fn() needs Out + Alloc {
     pairs := hm.hash_map((i32, bool), string);
     defer pairs.deinit();
     pairs.put((1, true), "one-true");
-    print("{} {}\n", pairs.get((1, true)), pairs.get((1, false)))
+    print("{} {}\n", pairs.get((1, true)), pairs.get((1, false)));
+
+    // A map with a seed of its own holds the same entries as one with the default seed.
+    seeded := hm.hash_map(i32, i64, seed: 0x5eed);
+    defer seeded.deinit();
+    for i in range(T: i32, 0, 1000) { seeded.put(i, i64(i) * 2) }
+    sum: i64 = 0;
+    for e in seeded.entries() { sum += e.value }
+    print("{} {} {}\n", seeded.len(), seeded.get(500), sum);
+    folded := hm.hash_map_with(K: string, u32, hash: fold_hash, eq: fold_eq, seed: 42);
+    defer folded.deinit();
+    folded.put("Grace", 7);
+    print("{} {}\n", folded.get("GRACE"), folded.contains("Ada"))
 }

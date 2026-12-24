@@ -1,3 +1,5 @@
+testing :: import "std/testing"
+
 test "values" {
     text := `
 # comment
@@ -45,5 +47,15 @@ test "the Env handler falls back on the environment" {
     with &v {
         expect_eq(Env.var("ONLY_HERE")?, "1");
         expect(Env.var("SURELY_NOT_SET_ANYWHERE_42") is null)
+    }
+}
+
+test "running out of memory releases the variables" {
+    for text in [_]string("A=1\nB='two'\nC=\"x ${A}\ny\"\nD=$B-z\nE=5\n", "A=1\nB=\"open", "A=1\nB='open", "A=1\nB\n") {
+        n := testing.fail_each_allocation(fn() {
+            v := parse(text) or return;
+            v.deinit()
+        });
+        expect(n > 0)
     }
 }

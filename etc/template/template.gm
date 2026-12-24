@@ -107,6 +107,7 @@ standalone :: fn(s: string, start: usize, end: usize) -> ?(usize, usize) {
 /// Compiles `text`.
 pub compile :: fn(text: string) -> Error!Template needs Alloc {
     t := Template(tokens: list(Token));
+    errdefer t.deinit();
     open := list(usize);                                // indices of open section tokens
     defer open.deinit();
     pos: usize = 0;
@@ -118,10 +119,7 @@ pub compile :: fn(text: string) -> Error!Template needs Alloc {
         triple := text[start..].starts_with("{{{");
         close_lit := if triple => "}}}" else "}}";
         inner_start := start + (if triple => 3 else 2);
-        close := find_from(text, inner_start, close_lit) or {
-            t.deinit();
-            return !Error(offset: start, reason: .UnclosedTag)
-        };
+        close := find_from(text, inner_start, close_lit) or return !Error(offset: start, reason: .UnclosedTag);
         end := close + close_lit.len;
         inner := trim(text[inner_start..close]);
         sigil: u8 = if triple => '{' else if inner.len > 0 => inner[0] else ' ';
@@ -138,10 +136,7 @@ pub compile :: fn(text: string) -> Error!Template needs Alloc {
         pos = next;
         name := if triple => inner else if sigil is '#' or sigil is '^' or sigil is '/' or sigil is '!' or sigil is '>' or sigil is '&' => trim(inner[1..]) else inner;
         if sigil is '!' { continue }
-        if name.len is 0 {
-            t.deinit();
-            return !Error(offset: start, reason: .EmptyName)
-        }
+        if name.len is 0 { return !Error(offset: start, reason: .EmptyName) }
         match sigil {
             '#' => {
                 open.push(t.tokens.len);
@@ -152,14 +147,8 @@ pub compile :: fn(text: string) -> Error!Template needs Alloc {
                 t.tokens.push(Token(kind: .Inverted, text: name, end: 0))
             }
             '/' => {
-                o := open.pop() or {
-                    t.deinit();
-                    return !Error(offset: start, reason: .UnexpectedClose)
-                };
-                if t.tokens[o].text is not name {
-                    t.deinit();
-                    return !Error(offset: start, reason: .MismatchedClose)
-                }
+                o := open.pop() or return !Error(offset: start, reason: .UnexpectedClose);
+                if t.tokens[o].text is not name { return !Error(offset: start, reason: .MismatchedClose) }
                 t.tokens[o].end = t.tokens.len
             }
             '>' => t.tokens.push(Token(kind: .Partial, text: name, end: 0)),
@@ -168,10 +157,7 @@ pub compile :: fn(text: string) -> Error!Template needs Alloc {
             _ => t.tokens.push(Token(kind: .Var, text: name, end: 0)),
         }
     }
-    if open.len > 0 {
-        t.deinit();
-        return !Error(offset: 0, reason: .UnclosedSection)
-    }
+    if open.len > 0 { return !Error(offset: 0, reason: .UnclosedSection) }
     t
 }
 
