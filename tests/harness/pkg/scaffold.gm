@@ -80,6 +80,23 @@ a_dependency_needs_permission_to_leave_the_language :: fn(t: ^kit.T) -> kit.Fail
     try t.expect_contains("the manifest", w.get("app/gamma.toml"), "lib = { path = \"../lib\", foreign = true }\n")
 }
 
+/// A dependency reached through a symbolic link is the package the link leads to.
+permission_does_not_depend_on_how_a_path_is_written :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    w := try world(t, "native_link");
+    try w.put("real/lib/gamma.toml", lib_manifest("lib"));
+    try w.put("real/lib/lib.gm", "thread :: import \"std/thread\"\npub value :: fn() -> i32 => 4\npub f :: fn() needs Sys {}\n");
+    try w.symlink("real/lib", "lib");
+    try w.sum_app("lib = { path = \"../lib\" }\n", [_]string("lib"));
+    try w.fails_with("app", [_]string("check", "."), "the dependency `lib` uses the effect `Sys`");
+    try w.sum_app("lib = { path = \"../lib\", foreign = true }\n", [_]string("lib"));
+    _ = try w.ok("app", [_]string("check", "."));
+    // The standard library too.
+    try w.symlink(t.repo("lib/std"), "std");
+    c := w.command("app", [_]string("check", "."));
+    c.set("GAMMA_STD", w.at("std"));
+    _ = try t.run_ok(c)
+}
+
 permission_is_passed_on_by_allowed_packages_only :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     w := try world(t, "native_chain");
     try w.put("low/gamma.toml", lib_manifest("low"));

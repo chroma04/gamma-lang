@@ -85,7 +85,9 @@ pub report_native_uses :: fn(l: ^Loader) needs Alloc + Fs {
         done[u.at.file] = true;
         path := l.sm.file(u.at.file).path;
         if path.starts_with("<core>") { continue }
-        dir := parent(absolute_path(path)) or continue;
+        // Canonical, like the directories it is compared with.
+        written := parent(absolute_path(path)) or continue;
+        dir := canonicalize(written) or written;
         if starts_with(dir, l.std_canon) { continue }
         package := package_root(dir) or l.enclosing_package(dir) or dir;
         if package in reported { continue }

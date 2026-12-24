@@ -45,6 +45,9 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "manifest_errors_name_the_line", run: manifest_errors_name_the_line));
     out.push(kit.Test(name: "path_dependencies_work_as_before", run: path_dependencies_work_as_before));
     out.push(kit.Test(name: "a_dependency_needs_permission_to_leave_the_language", run: a_dependency_needs_permission_to_leave_the_language));
+    when @target.os is not .Windows {
+        out.push(kit.Test(name: "permission_does_not_depend_on_how_a_path_is_written", run: permission_does_not_depend_on_how_a_path_is_written))
+    }
     out.push(kit.Test(name: "permission_is_passed_on_by_allowed_packages_only", run: permission_is_passed_on_by_allowed_packages_only));
     out.push(kit.Test(name: "a_dependency_needs_permission_to_add_c_code", run: a_dependency_needs_permission_to_add_c_code));
     out.push(kit.Test(
