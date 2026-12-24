@@ -852,6 +852,9 @@ call :: fn(m: ^Machine, f: u32, args: []Value, env: ?^EvalFrame, span: source.Sp
     if m.depth >= MAX_DEPTH or sema.stack_position() < m.s.eval_stack_floor { return !m.trap(span, "stack overflow") }
     try m.tick(span);
     sig := &m.s.fns[f];
+    if sig.name in ("index_of_ptr", "align_offset") and m.s.l.modules[sig.module].name is "core/slice" {
+        return m.pointer_question(sig, args, span)
+    }
     def := m.s.def_of(f);
     body := def.body or {
         if def.kind is .Foreign { return !m.trap(span, str.format("foreign function `{}` cannot be called at compile time", sig.name)) }
@@ -887,6 +890,32 @@ call :: fn(m: ^Machine, f: u32, args: []Value, env: ?^EvalFrame, span: source.Sp
         !x => !x,
         v! => v,
     }
+}
+
+/// The functions of `core/slice` that compute with addresses, which the places of the
+/// evaluator do not have (§6.6): `s.index_of_ptr(p)` and `p.align_offset(align)`.
+pointer_question :: fn(m: ^Machine, sig: ^const sema.FnSig, args: []Value, span: source.Span) -> Flow!Value needs Load {
+    at :: fn(path: []const u64, i: usize) -> u64 => path.get(i) or 0;
+    if sig.name is "align_offset" {
+        .Ptr(p) = args[0] else return !m.unsupported(span, "this pointer");
+        .Int(align) = args[1] else return !m.unsupported(span, "this alignment");
+        if align is 0 or align & (align - 1) is not 0 { return !m.trap(span, "assertion failed: align_offset needs a power of two") }
+        // Every array counts as starting at a multiple of `align`.
+        .ManyPtr(_, elem) = m.s.tys.kind(sig.params[0].ty) else return !m.unsupported(span, "this pointer");
+        index := if p.path.len > 0 => p.path[p.path.len - 1] else 0;
+        return .Int(u128(0 -% index *% m.s.layout(elem).size) & (align - 1))
+    }
+    .Slice(s) = args[0] else return !m.unsupported(span, "this slice");
+    .Ptr(p) = args[1] else return !m.unsupported(span, "this pointer");
+    .Slice(_, elem) = m.s.tys.kind(sig.params[0].ty) else return !m.unsupported(span, "this slice");
+    if p.cell is not s.start.cell or m.s.layout(elem).size is 0 { return .Null }
+    // The start of an object is the start of its first part, at any depth.
+    last := s.start.path.len -| 1;
+    for i in 0..s.start.path.len.max(p.path.len) {
+        if i is not last and at(s.start.path, i) is not at(p.path, i) { return .Null }
+    }
+    d := at(p.path, last) -% at(s.start.path, last);
+    if d < s.len => .Some(new(Value.Int(u128(d)))) else .Null
 }
 
 /// Performs operation `op` of effect `eref` with `args`: runs the clause of the

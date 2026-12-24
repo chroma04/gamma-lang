@@ -12,9 +12,9 @@ UNIVERSE_HIDDEN :: [26]string(
 )
 
 /// The built-in methods of slices that are functions of the core library (§21.3).
-SLICE_FNS :: [28]string(
+SLICE_FNS :: [29]string(
     "swap", "fill", "copy_from", "sort", "sort_by", "sort_by_key", "stable_sort", "stable_sort_by",
-    "stable_sort_by_key", "index_of", "starts_with", "ends_with", "min", "max", "binary_search",
+    "stable_sort_by_key", "index_of", "index_of_ptr", "starts_with", "ends_with", "min", "max", "binary_search",
     "upper_bound", "select_nth", "select_nth_by", "reverse", "rotate_left", "rotate_right", "dedup",
     "partition", "is_sorted", "is_sorted_by", "utf8_valid", "cursor", "get",
 )
