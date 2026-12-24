@@ -195,24 +195,38 @@ GM_API int64_t gm_thread_detach(int64_t h) {
 
 GM_API void gm_thread_yield(void) { sched_yield(); }
 
-#if defined(__linux__) && defined(SYS_futex)
+#if defined(__linux__) && (defined(SYS_futex) || defined(SYS_futex_time64))
+static long gm_futex(uint32_t *addr, int op, uint32_t val, int64_t timeout_ns) {
+#if __SIZEOF_POINTER__ == 4 && defined(SYS_futex_time64)
+    /* A 32-bit system has a call that takes 64-bit times (Linux 5.1) and, except on newer
+     * machines such as RISC-V, an older one that takes 32-bit ones. */
+    struct { int64_t sec, nsec; } t64 = {timeout_ns / 1000000000, timeout_ns % 1000000000};
+    long r = syscall(SYS_futex_time64, addr, op, val, timeout_ns >= 0 ? &t64 : NULL, NULL, 0);
+#ifdef SYS_futex
+    if (r != 0 && errno == ENOSYS) {
+        int64_t sec = timeout_ns / 1000000000;
+        struct { int32_t sec, nsec; } t32 = {sec > INT32_MAX ? INT32_MAX : (int32_t)sec, (int32_t)(timeout_ns % 1000000000)};
+        r = syscall(SYS_futex, addr, op, val, timeout_ns >= 0 ? &t32 : NULL, NULL, 0);
+    }
+#endif
+    return r;
+#else
+    struct timespec t = {(time_t)(timeout_ns / 1000000000), (long)(timeout_ns % 1000000000)};
+    return syscall(SYS_futex, addr, op, val, timeout_ns >= 0 ? &t : NULL, NULL, 0);
+#endif
+}
+
 GM_API int64_t gm_futex_wait(uint32_t *addr, uint32_t expected, int64_t timeout_ns) {
     gm_flush();
-    struct timespec ts, *tp = NULL;
-    if (timeout_ns >= 0) {
-        ts.tv_sec = (time_t)(timeout_ns / 1000000000);
-        ts.tv_nsec = (long)(timeout_ns % 1000000000);
-        tp = &ts;
-    }
     /* FUTEX_WAIT_PRIVATE */
-    long r = syscall(SYS_futex, addr, 128, expected, tp, NULL, 0);
+    long r = gm_futex(addr, 128, expected, timeout_ns);
     if (r != 0 && errno != EAGAIN && errno != ETIMEDOUT && errno != EINTR) return gm_io_error(errno);
     return 0;
 }
 
 GM_API int64_t gm_futex_wake(uint32_t *addr, uint32_t n) {
     /* FUTEX_WAKE_PRIVATE */
-    syscall(SYS_futex, addr, 129, n > 0x7fffffffu ? 0x7fffffff : (int)n, NULL, NULL, 0);
+    (void)gm_futex(addr, 129, n > 0x7fffffffu ? 0x7fffffffu : n, -1);
     return 0;
 }
 #elif defined(__APPLE__)

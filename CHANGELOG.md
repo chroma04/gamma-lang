@@ -40,8 +40,32 @@ Versions and what each kind of change means are described in
   released with Gamma and has its version. CI tests it, with its C libraries, on every
   change.
 
+- **32-bit Arm and RISC-V Linux.** Programs build for them with clang (or `zig cc`), and the
+  conformance tests run in CI for both. This fixed indirect calls of functions with
+  effects on 32-bit Arm, files that 32-bit glibc refused to open (`EOVERFLOW`), waits
+  with a time limit, and rounding (`round`, `{:.2}`) with musl.
+- **Fibers on 32-bit Arm and RISC-V**, from Cortex-M0 to 64-bit RISC-V, in freestanding
+  programs and on Linux.
+- **64-bit atomics on Cortex-M and 32-bit RISC-V.** Freestanding objects bring the routines
+  that bare-metal toolchains lack; they turn interrupts off for a few instructions. Cores
+  without atomic instructions (Cortex-M0) get the smaller ones as well.
+- **Safe builds check users' allocators** (§18.7, §20.3). `@heap_part`, `@heap_part_end` and
+  `@heap_parts_end`, which `std/arena` uses, are public: with them an arena or a pool tells
+  Safe builds about each object it hands out, so an overrun into the next object and a use
+  after its release trap.
+- **Safe builds know the bounds of memory that C allocates** with musl, on macOS and, for C
+  code linked into the program, on Windows, as they did with glibc.
+
 ### Changed
 
+- **Vector code built with gcc is faster**: `spectralnorm` 3 times in Safe builds, and `nbody`
+  2.3 times in Checked and 1.6 times in Fast ones. gcc kept a `#simd` value as separate
+  numbers and moved it through memory between instructions.
+- **Fixed: Safe builds trapped on pointers kept in byte buffers** (`[N]u8` locals and globals,
+  such as the storage of a `fixed_buffer`) that the C compiler had put at an address that is
+  no multiple of a pointer's size.
+- **Fixed: Safe builds linked statically with glibc trapped on valid programs** when C code used
+  `calloc` or `posix_memalign`.
 - **A dependency needs permission to run C code** (breaking, §3.1). `foreign = true` in its
   `gamma.toml` entry (`gamma add … --foreign`) allows a package `foreign` blocks, the effect
   `Sys`, `system_io()` and `system_output()`, and C files and libraries in its `[build]`;

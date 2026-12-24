@@ -1,0 +1,31 @@
+// An allocator over an array of bytes puts pointers at aligned addresses of it. They stay
+// valid wherever the C compiler puts the array, which itself needs no alignment.
+fixed_buffer :: import "std/fixed_buffer"
+
+Node :: struct { next: ?^Node, v: u32 }
+Odd :: struct { a: u8, b: [203]u8 }
+
+#global g_odd: [3]u8 = [3]u8(..0)
+#global g_buf: [203]u8 = [203]u8(..0)
+#global #thread_local t_odd: [3]u8 = [3]u8(..0)
+#global #thread_local t_buf: [203]u8 = [203]u8(..0)
+
+chain :: fn(buf: []u8) -> u32 {
+    fb := fixed_buffer.over(buf);
+    with trapping(fb.allocator()) {
+        a := new(Node(next: null, v: 1));
+        b := new(Node(next: a, v: 2));
+        if n? = @black_box(b).next => n.v else 0
+    }
+}
+
+main :: fn() needs Sys + Out {
+    g_odd[0] = 1;
+    t_odd[0] = 1;
+    print("{} {}\n", chain(g_buf[..]), chain(t_buf[..]));
+    one: [3]u8 = [3]u8(..1);
+    two: [203]u8 = ---;
+    three: [203]u8 = ---;
+    s: Odd = Odd(a: 1, b: [203]u8(..0));
+    print("{} {} {} {}\n", @black_box(&one)[0], chain(two[..]), chain(three[..]), chain(s.b[..]))
+}

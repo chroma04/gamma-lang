@@ -462,6 +462,140 @@ static void *gm_ctx_init(uintptr_t top, size_t len, gm_fiber *fb) {
     sp[8] = (void *)gm_rt_fiber_tramp;  /* r14 */
     return sp;
 }
+#elif defined(__arm__)
+extern void *gm_rt_switch(void **save, void *to, void *arg) __asm__(GM_SYM("gm_rt_switch"));
+extern void gm_rt_fiber_tramp(void) __asm__(GM_SYM("gm_rt_fiber_tramp"));
+/* 32-bit Arm, in instructions that A32, Thumb-2 and Thumb-1 (Cortex-M0) all have. The saved
+ * context is 40 bytes: r3 (padding), r8-r11, r4-r7 and lr. With floating-point registers
+ * d8-d15 are above it, which the callee saves whichever way floats are passed. */
+#ifdef __thumb__
+#define GM_ARM_FUNC(name) ".thumb\n.p2align 2\n" GM_ASM_GLOBL name "\n.type " name ", %function\n.thumb_func\n" name ":\n"
+#else
+#define GM_ARM_FUNC(name) ".arm\n.p2align 2\n" GM_ASM_GLOBL name "\n.type " name ", %function\n" name ":\n"
+#endif
+#ifdef __ARM_FP
+#define GM_ARM_FP_BYTES 64
+#define GM_ARM_FP(i) "    " i " {d8-d15}\n"
+#else
+#define GM_ARM_FP_BYTES 0
+#define GM_ARM_FP(i)
+#endif
+__asm__(
+    ".syntax unified\n"
+    ".text\n"
+    GM_ARM_FUNC(GM_SYM("gm_rt_switch"))
+    GM_ARM_FP("vpush")
+    "    push {r4-r7, lr}\n"
+    "    mov r4, r8\n"
+    "    mov r5, r9\n"
+    "    mov r6, r10\n"
+    "    mov r7, r11\n"
+    "    push {r3-r7}\n"
+    "    mov r3, sp\n"
+    "    str r3, [r0]\n"
+    "    mov sp, r1\n"
+    "    pop {r3-r7}\n"
+    "    mov r8, r4\n"
+    "    mov r9, r5\n"
+    "    mov r10, r6\n"
+    "    mov r11, r7\n"
+    "    pop {r4-r7}\n"
+    "    pop {r3}\n"
+    "    mov lr, r3\n"
+    GM_ARM_FP("vpop")
+    "    mov r0, r2\n"
+    "    bx lr\n"
+    GM_ARM_FUNC(GM_SYM("gm_rt_fiber_tramp"))
+    "    mov r0, r4\n"
+    "    blx r5\n"
+    "    udf #0\n");
+
+/* The initial context of a fiber whose stack ends at `top`. */
+static void *gm_ctx_init(uintptr_t top, size_t len, gm_fiber *fb) {
+    (void)len;
+    void **sp = (void **)(top - 40 - GM_ARM_FP_BYTES);
+    memset(sp, 0, 40 + GM_ARM_FP_BYTES);
+    sp[5] = fb;                         /* r4 */
+    sp[6] = (void *)gm_fiber_entry;     /* r5 */
+    sp[9] = (void *)gm_rt_fiber_tramp;  /* lr */
+    return sp;
+}
+#elif defined(__riscv) && !defined(__riscv_32e) && !defined(__riscv_64e)
+extern void *gm_rt_switch(void **save, void *to, void *arg) __asm__(GM_SYM("gm_rt_switch"));
+extern void gm_rt_fiber_tramp(void) __asm__(GM_SYM("gm_rt_fiber_tramp"));
+/* RISC-V, 32-bit and 64-bit: ra and s0-s11 in the first 16 words of the saved context, and
+ * above them fs0-fs11 as wide as the calling convention passes them. (Under the
+ * soft-float conventions no floating-point register keeps its value over a call.) */
+#if __riscv_xlen == 64
+#define GM_RV_L "ld"
+#define GM_RV_S "sd"
+#define GM_RV_X(i) "8*" #i
+#define GM_RV_WORDS 128
+#else
+#define GM_RV_L "lw"
+#define GM_RV_S "sw"
+#define GM_RV_X(i) "4*" #i
+#define GM_RV_WORDS 64
+#endif
+#if defined(__riscv_float_abi_double)
+#define GM_RV_FP_BYTES 96
+#define GM_RV_FP(op, i) "    f" op "d fs" #i ", " GM_RV_STR(GM_RV_WORDS) "+8*" #i "(sp)\n"
+#elif defined(__riscv_float_abi_single)
+#define GM_RV_FP_BYTES 48
+#define GM_RV_FP(op, i) "    f" op "w fs" #i ", " GM_RV_STR(GM_RV_WORDS) "+4*" #i "(sp)\n"
+#else
+#define GM_RV_FP_BYTES 0
+#define GM_RV_FP(op, i)
+#endif
+#define GM_RV_STR_(x) #x
+#define GM_RV_STR(x) GM_RV_STR_(x)
+#define GM_RV_ALL(x, f) \
+    "    " x " ra, " GM_RV_X(0) "(sp)\n" \
+    "    " x " s0, " GM_RV_X(1) "(sp)\n" \
+    "    " x " s1, " GM_RV_X(2) "(sp)\n" \
+    "    " x " s2, " GM_RV_X(3) "(sp)\n" \
+    "    " x " s3, " GM_RV_X(4) "(sp)\n" \
+    "    " x " s4, " GM_RV_X(5) "(sp)\n" \
+    "    " x " s5, " GM_RV_X(6) "(sp)\n" \
+    "    " x " s6, " GM_RV_X(7) "(sp)\n" \
+    "    " x " s7, " GM_RV_X(8) "(sp)\n" \
+    "    " x " s8, " GM_RV_X(9) "(sp)\n" \
+    "    " x " s9, " GM_RV_X(10) "(sp)\n" \
+    "    " x " s10, " GM_RV_X(11) "(sp)\n" \
+    "    " x " s11, " GM_RV_X(12) "(sp)\n" \
+    GM_RV_FP(f, 0) GM_RV_FP(f, 1) GM_RV_FP(f, 2) GM_RV_FP(f, 3) GM_RV_FP(f, 4) GM_RV_FP(f, 5) \
+    GM_RV_FP(f, 6) GM_RV_FP(f, 7) GM_RV_FP(f, 8) GM_RV_FP(f, 9) GM_RV_FP(f, 10) GM_RV_FP(f, 11)
+#define GM_RV_BYTES (GM_RV_WORDS + GM_RV_FP_BYTES)
+__asm__(
+    ".text\n"
+    ".p2align 2\n"
+    GM_ASM_GLOBL GM_SYM("gm_rt_switch") "\n"
+    GM_SYM("gm_rt_switch") ":\n"
+    "    addi sp, sp, -(" GM_RV_STR(GM_RV_WORDS) "+" GM_RV_STR(GM_RV_FP_BYTES) ")\n"
+    GM_RV_ALL(GM_RV_S, "s")
+    "    " GM_RV_S " sp, 0(a0)\n"
+    "    mv sp, a1\n"
+    GM_RV_ALL(GM_RV_L, "l")
+    "    addi sp, sp, " GM_RV_STR(GM_RV_WORDS) "+" GM_RV_STR(GM_RV_FP_BYTES) "\n"
+    "    mv a0, a2\n"
+    "    ret\n"
+    ".p2align 2\n"
+    GM_ASM_GLOBL GM_SYM("gm_rt_fiber_tramp") "\n"
+    GM_SYM("gm_rt_fiber_tramp") ":\n"
+    "    mv a0, s0\n"
+    "    jalr s1\n"
+    "    ebreak\n");
+
+/* The initial context of a fiber whose stack ends at `top` (16-byte aligned). */
+static void *gm_ctx_init(uintptr_t top, size_t len, gm_fiber *fb) {
+    (void)len;
+    void **sp = (void **)(top - GM_RV_BYTES);
+    memset(sp, 0, GM_RV_BYTES);
+    sp[0] = (void *)gm_rt_fiber_tramp;  /* ra */
+    sp[1] = fb;                         /* s0 */
+    sp[2] = (void *)gm_fiber_entry;     /* s1 */
+    return sp;
+}
 #else
 static void *gm_rt_switch(void **save, void *to, void *arg) {
     (void)save; (void)to; (void)arg;

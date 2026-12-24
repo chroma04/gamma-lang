@@ -1,0 +1,12 @@
+//! mode: safe
+//! exit: 134
+// An access past the end of a piece of a block traps instead of reaching the next piece (§18.7).
+main :: fn() needs Out + Alloc {
+    block := make(u8, 128);
+    defer free(block);
+    block.fill(3);
+    a := @heap_part(block.ptr, 64);
+    b := @heap_part(block[64..].ptr, 64);
+    print("{} {}\n", a[63], b[0]);
+    print("{}\n", a[@black_box(64usize)])
+}

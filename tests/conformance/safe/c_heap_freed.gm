@@ -1,9 +1,10 @@
 //! mode: safe
-//! os: linux
+//! os: unix
+//! ptr_bits: 64
 //! asan: skip AddressSanitizer reports the access itself, without the trap
 //! exit: 134
-// Memory that C allocates ends when C frees it, in Safe builds on Linux (§18.7): a pointer
-// that Gamma code has kept traps.
+// Memory that C allocates ends when C frees it, in Safe builds (§18.7): a pointer that Gamma
+// code has kept traps.
 libc :: foreign "c" {
     strdup :: fn(s: [^]const u8) -> ?[^]u8
     free :: fn(p: ?[^]u8)

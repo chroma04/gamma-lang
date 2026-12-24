@@ -202,6 +202,15 @@ safe_const_sptr :: fn(g: ^Gen, span: source.Span, t: Ty, at: source.Span) -> Uns
     str.format("((gm_sptr){{(uintptr_t){}, gm_cap_{}}})", name, name)
 }
 
+/// The alignment of a variable of `size` bytes whose type has alignment `al`: at least a
+/// pointer's if it has room for one. The shadow of an object is found by the offset in it
+/// (`off % sizeof(uintptr_t)` in `gm_rt.h`), so a pointer that an allocator puts at an aligned
+/// address of a `[N]u8` must have an aligned offset too.
+safe_object_align :: fn(g: ^const Gen, size, al: u64) -> u64 {
+    word := g.ty.lay.target.ptr_bytes;
+    if size >= word => al.max(word) else al.max(1)
+}
+
 /// `gm_sptr` expression for global variable `decl`.
 safe_global_sptr :: fn(g: ^Gen, decl: usize, span: source.Span) -> Unsup!string needs Alloc {
     i := g.prog.global_index(decl) or return !unsupported(span, "this variable");

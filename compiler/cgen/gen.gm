@@ -306,8 +306,8 @@ generate_entries :: fn(p: ^Prog, entries: []const u32, select: bool, opts: Optio
     if not p.target.f16 and code_has("_Float16") {
         return !unsupported(source.DUMMY, "`f16` needs a C compiler with `_Float16`, which this target's compiler lacks")
     }
-    if freestanding and code_has("gm_with_go(") and p.target.arch not in ("X86_64", "Aarch64", "S390x") {
-        return !Unsup(message: str.format("fibers (`with … on`) need a context switch, which the runtime has only for x86-64, AArch64 and s390x; this freestanding target ({}) has none", p.target.arch), span: source.DUMMY)
+    if freestanding and code_has("gm_with_go(") and p.target.arch not in ("X86_64", "Aarch64", "S390x", "Arm", "Riscv32", "Riscv64") {
+        return !Unsup(message: str.format("fibers (`with … on`) need a context switch, which the runtime has only for x86-64, AArch64, s390x, Arm and RISC-V; this freestanding target ({}) has none", p.target.arch), span: source.DUMMY)
     }
     // A program that switches fibers runs its entry under the runtime's fiber support.
     fibers := code_has("gm_with_go(");

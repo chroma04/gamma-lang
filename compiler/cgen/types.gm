@@ -220,12 +220,21 @@ make_typed :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
     if ty.safe_sb(t) or ty.lay.target.ptr_bytes is not 8 or ty.size(t) is 0 { return null }
     items := list(Member);
     match ty.kind(t) {
-        .Array(len, elem, _) => {
+        .Array(len, elem, kind) => {
             if len is 0 or ty.size(elem) is 0 { return null }
             ec := ty.cty(elem);
-            members := str.format("{} a[{}];", ec, len);
             named := list(NamedOffset);
             named.push(NamedOffset(name: "a", off: 0));
+            if kind is .Simd {
+                // With the lanes alone, gcc may keep a vector as that many separate numbers, and
+                // write them to memory one by one only to read them back as a vector (a store that
+                // the processor cannot forward: 3 times the time of `spectralnorm` in Safe mode).
+                size := ty.size(t);
+                members := str.format("union {{ {} a[{}]; {} v __attribute__((vector_size({}))); }};", ec, len, ec, size);
+                // (The alignment of a vector type in C may be less than its size.)
+                return ty.define_typed(t, members, named.items, ty.align(elem))
+            }
+            members := str.format("{} a[{}];", ec, len);
             return ty.define_typed(t, members, named.items, ty.align(elem))
         }
         .Tuple(elems, _) => {
