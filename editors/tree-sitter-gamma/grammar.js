@@ -125,9 +125,11 @@ module.exports = grammar({
 
     _item: $ => choice(
       $.when_declaration,
-      $.handler_declaration,
-      $.test_declaration,
-      $.bench_declaration,
+      // `#allow` may precede these too (§20.2).
+      seq(
+        optional($._attributes),
+        choice($.handler_declaration, $.test_declaration, $.bench_declaration),
+      ),
       $.intrinsic_expression,
       seq(
         optional($._attributes),

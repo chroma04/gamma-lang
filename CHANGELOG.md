@@ -16,6 +16,8 @@ Versions and what each kind of change means are described in
 - **A failed test shows the source line** of the `expect`, `expect_eq` or `ok` that failed,
   below its location.
 - **New lint `test-without-check`**: a test that passes whatever the code it runs returns.
+- **`#allow` before a `test`, a `bench` or a handler declaration** is part of the grammar, and
+  any other attribute there, which the compiler ignored, is an error.
 - **Facts that one file states about another are checked.** A new `invariants` suite fails
   when the compiler's list of the runtime's reserved names, the stack sizes it shares with
   the runtime, the version in the language server, editor packages and install

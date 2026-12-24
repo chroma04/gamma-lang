@@ -379,9 +379,7 @@ Top-level declarations and struct fields are private to their module unless mark
 ```
 top_decl = [ doc ] { attribute } [ visibility ] binding
          | 'when' expr top_block { 'else' 'when' expr top_block } [ 'else' top_block ]
-         | handler_decl
-         | 'test' string_lit block
-         | 'bench' string_lit block
+         | { attribute } ( handler_decl | 'test' string_lit block | 'bench' string_lit block )
 binding  = ident '::' expr
          | ident ':' type ':' expr
          | ident '.' ident '::' fn_lit                // a function in a type's namespace
@@ -3071,7 +3069,7 @@ Attributes precede the declaration, field, or type literal they modify. Intrinsi
 | `#tied(p)` | function | the result points into memory reached through the argument for `p` | 15.7 |
 | `#invalidates(p, …)` | function | a call may free or move the memory the arguments for the named parameters own | 15.7 |
 | `#deprecated`, `#deprecated("msg")` | declaration | a warning at each use, quoting the message | — |
-| `#allow("rule", …)` | top-level declaration | no meaning for the program; tools that report on code (the `gamma` tool's `lint` command) report none of the named rules inside the declaration. The arguments are string literals; whether they name rules is for those tools to check, not for compiling (§23.2) | — |
+| `#allow("rule", …)` | top-level declaration (handler declarations, tests and benchmarks have no other attribute) | no meaning for the program; tools that report on code (the `gamma` tool's `lint` command) report none of the named rules inside the declaration. The arguments are string literals; whether they name rules is for those tools to check, not for compiling (§23.2) | — |
 
 ### 20.3 Intrinsics
 
@@ -3609,9 +3607,7 @@ file          = { top_decl }                                    // no separators
 
 top_decl      = { attribute } [ visibility ] binding
               | 'when' expr top_block { 'else' 'when' expr top_block } [ 'else' top_block ]
-              | handler_decl
-              | 'test' STRING block
-              | 'bench' STRING block
+              | { attribute } ( handler_decl | 'test' STRING block | 'bench' STRING block )
               | intrinsic_call                                  // @static_assert(...)
 top_block     = '{' { top_decl } '}'
 

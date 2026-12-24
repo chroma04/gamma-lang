@@ -18,16 +18,38 @@
           "name": "when_declaration"
         },
         {
-          "type": "SYMBOL",
-          "name": "handler_declaration"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "test_declaration"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "bench_declaration"
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "_attributes"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "handler_declaration"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "test_declaration"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "bench_declaration"
+                }
+              ]
+            }
+          ]
         },
         {
           "type": "SYMBOL",
