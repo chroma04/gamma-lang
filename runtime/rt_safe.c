@@ -1181,6 +1181,35 @@ GM_API uintptr_t gm_safe_cstr_len(gm_sptr p, const char *file, uint32_t line, ui
 
 /* ---- checked atomic pointer operations ------------------------------------------------ */
 
+static inline uint64_t gm_safe_atomic_aux_load(uint64_t *aux, size_t off) {
+    if (aux != NULL && (off & (sizeof(uintptr_t) - 1)) == 0) {
+        return GM_SAFE_LOAD(&aux[off / sizeof(uintptr_t)], __ATOMIC_SEQ_CST);
+    }
+    return 0;
+}
+
+static inline void gm_safe_atomic_aux_store(uint64_t *aux, size_t off, uint64_t cap) {
+    if (aux == NULL) return;
+    if ((off & (sizeof(uintptr_t) - 1)) == 0) {
+        GM_SAFE_STORE(&aux[off / sizeof(uintptr_t)], cap, __ATOMIC_SEQ_CST);
+    } else {
+        gm_safe_clear_aux(aux, off, sizeof(uintptr_t));
+    }
+}
+
+static gm_cap *gm_safe_atomic_begin_w(gm_sptr p, gm_sptr v, size_t *off_out, uint64_t **aux_out,
+                                      const char *file, uint32_t line, uint32_t col) {
+    gm_cap *c = gm_safe_check_w(p, sizeof(uintptr_t), file, line, col);
+    size_t off = (size_t)(p.ptr - c->lo);
+    *off_out = off;
+    *aux_out = (v.cap != 0 && (off & (sizeof(uintptr_t) - 1)) == 0)
+             ? gm_safe_ensure_aux(c) : GM_SAFE_LOAD(&c->aux, __ATOMIC_ACQUIRE);
+    if (gm_safe_is_c(c)) gm_safe_expose(v.cap);
+    if (GM_SAFE_IN_C(c)) gm_safe_ffi_sync(c, off, sizeof(uintptr_t));
+    gm_safe_ptr_lock(p.ptr);
+    return c;
+}
+
 GM_API gm_sptr gm_safe_atomic_load_ptr(gm_sptr p, int ord, const char *file, uint32_t line, uint32_t col) {
     (void)ord;
     gm_cap *c = gm_safe_check_r(p, sizeof(uintptr_t), file, line, col);
@@ -1188,85 +1217,49 @@ GM_API gm_sptr gm_safe_atomic_load_ptr(gm_sptr p, int ord, const char *file, uin
     if (GM_SAFE_IN_C(c)) gm_safe_ffi_sync(c, off, sizeof(uintptr_t));
     gm_safe_ptr_lock(p.ptr);
     uintptr_t v = GM_SAFE_LOAD((const uintptr_t *)p.ptr, __ATOMIC_SEQ_CST);
-    uint64_t *aux = GM_SAFE_LOAD(&c->aux, __ATOMIC_ACQUIRE);
-    uint64_t cap = (aux != NULL && (off & (sizeof(uintptr_t) - 1)) == 0)
-                 ? GM_SAFE_LOAD(&aux[off / sizeof(uintptr_t)], __ATOMIC_SEQ_CST) : 0;
+    uint64_t cap = gm_safe_atomic_aux_load(GM_SAFE_LOAD(&c->aux, __ATOMIC_ACQUIRE), off);
     gm_safe_ptr_unlock(p.ptr);
-    if (gm_safe_is_c(c)) return gm_safe_from_c((void *)v, NULL, 0);
-    return (gm_sptr){v, cap};
+    return gm_safe_is_c(c) ? gm_safe_from_c((void *)v, NULL, 0) : (gm_sptr){v, cap};
 }
 
 GM_API void gm_safe_atomic_store_ptr(gm_sptr p, gm_sptr v, int ord, const char *file, uint32_t line, uint32_t col) {
     (void)ord;
-    gm_cap *c = gm_safe_check_w(p, sizeof(uintptr_t), file, line, col);
-    size_t off = (size_t)(p.ptr - c->lo);
-    uint64_t *aux = (v.cap != 0 && (off & (sizeof(uintptr_t) - 1)) == 0)
-                  ? gm_safe_ensure_aux(c) : GM_SAFE_LOAD(&c->aux, __ATOMIC_ACQUIRE);
-    if (gm_safe_is_c(c)) gm_safe_expose(v.cap);
-    if (GM_SAFE_IN_C(c)) gm_safe_ffi_sync(c, off, sizeof(uintptr_t));
-    gm_safe_ptr_lock(p.ptr);
+    size_t off;
+    uint64_t *aux;
+    gm_cap *c = gm_safe_atomic_begin_w(p, v, &off, &aux, file, line, col);
     GM_SAFE_STORE((uintptr_t *)p.ptr, v.ptr, __ATOMIC_SEQ_CST);
-    if (aux != NULL) {
-        if ((off & (sizeof(uintptr_t) - 1)) == 0) {
-            GM_SAFE_STORE(&aux[off / sizeof(uintptr_t)], v.cap, __ATOMIC_SEQ_CST);
-        } else {
-            gm_safe_clear_aux(aux, off, sizeof(uintptr_t));
-        }
-    }
+    gm_safe_atomic_aux_store(aux, off, v.cap);
     gm_safe_ptr_unlock(p.ptr);
     if (GM_SAFE_IN_C(c)) gm_safe_ffi_stored(c, off, sizeof(uintptr_t));
 }
 
 GM_API gm_sptr gm_safe_atomic_swap_ptr(gm_sptr p, gm_sptr v, int ord, const char *file, uint32_t line, uint32_t col) {
     (void)ord;
-    gm_cap *c = gm_safe_check_w(p, sizeof(uintptr_t), file, line, col);
-    size_t off = (size_t)(p.ptr - c->lo);
-    uint64_t *aux = (v.cap != 0 && (off & (sizeof(uintptr_t) - 1)) == 0)
-                  ? gm_safe_ensure_aux(c) : GM_SAFE_LOAD(&c->aux, __ATOMIC_ACQUIRE);
-    if (gm_safe_is_c(c)) gm_safe_expose(v.cap);
-    if (GM_SAFE_IN_C(c)) gm_safe_ffi_sync(c, off, sizeof(uintptr_t));
-    gm_safe_ptr_lock(p.ptr);
+    size_t off;
+    uint64_t *aux;
+    gm_cap *c = gm_safe_atomic_begin_w(p, v, &off, &aux, file, line, col);
     uintptr_t old_v = GM_SAFE_LOAD((const uintptr_t *)p.ptr, __ATOMIC_SEQ_CST);
-    uint64_t old_c = (aux != NULL && (off & (sizeof(uintptr_t) - 1)) == 0)
-                   ? GM_SAFE_LOAD(&aux[off / sizeof(uintptr_t)], __ATOMIC_SEQ_CST) : 0;
+    uint64_t old_c = gm_safe_atomic_aux_load(aux, off);
     GM_SAFE_STORE((uintptr_t *)p.ptr, v.ptr, __ATOMIC_SEQ_CST);
-    if (aux != NULL) {
-        if ((off & (sizeof(uintptr_t) - 1)) == 0) {
-            GM_SAFE_STORE(&aux[off / sizeof(uintptr_t)], v.cap, __ATOMIC_SEQ_CST);
-        } else {
-            gm_safe_clear_aux(aux, off, sizeof(uintptr_t));
-        }
-    }
+    gm_safe_atomic_aux_store(aux, off, v.cap);
     gm_safe_ptr_unlock(p.ptr);
     if (GM_SAFE_IN_C(c)) gm_safe_ffi_stored(c, off, sizeof(uintptr_t));
-    if (gm_safe_is_c(c)) return gm_safe_from_c((void *)old_v, NULL, 0);
-    return (gm_sptr){old_v, old_c};
+    return gm_safe_is_c(c) ? gm_safe_from_c((void *)old_v, NULL, 0) : (gm_sptr){old_v, old_c};
 }
 
 GM_API bool gm_safe_atomic_cas_ptr(gm_sptr p, gm_sptr *exp, gm_sptr des, int ok_ord, int fail_ord,
                                    const char *file, uint32_t line, uint32_t col) {
     (void)ok_ord;
     (void)fail_ord;
-    gm_cap *c = gm_safe_check_w(p, sizeof(uintptr_t), file, line, col);
-    size_t off = (size_t)(p.ptr - c->lo);
-    uint64_t *aux = (des.cap != 0 && (off & (sizeof(uintptr_t) - 1)) == 0)
-                  ? gm_safe_ensure_aux(c) : GM_SAFE_LOAD(&c->aux, __ATOMIC_ACQUIRE);
-    if (gm_safe_is_c(c)) gm_safe_expose(des.cap);
-    if (GM_SAFE_IN_C(c)) gm_safe_ffi_sync(c, off, sizeof(uintptr_t));
-    gm_safe_ptr_lock(p.ptr);
+    size_t off;
+    uint64_t *aux;
+    gm_cap *c = gm_safe_atomic_begin_w(p, des, &off, &aux, file, line, col);
     uintptr_t cur_v = GM_SAFE_LOAD((const uintptr_t *)p.ptr, __ATOMIC_SEQ_CST);
-    uint64_t cur_c = (aux != NULL && (off & (sizeof(uintptr_t) - 1)) == 0)
-                   ? GM_SAFE_LOAD(&aux[off / sizeof(uintptr_t)], __ATOMIC_SEQ_CST) : 0;
+    uint64_t cur_c = gm_safe_atomic_aux_load(aux, off);
     bool eq = (cur_v == exp->ptr);
     if (eq) {
         GM_SAFE_STORE((uintptr_t *)p.ptr, des.ptr, __ATOMIC_SEQ_CST);
-        if (aux != NULL) {
-            if ((off & (sizeof(uintptr_t) - 1)) == 0) {
-                GM_SAFE_STORE(&aux[off / sizeof(uintptr_t)], des.cap, __ATOMIC_SEQ_CST);
-            } else {
-                gm_safe_clear_aux(aux, off, sizeof(uintptr_t));
-            }
-        }
+        gm_safe_atomic_aux_store(aux, off, des.cap);
     } else {
         *exp = (gm_sptr){cur_v, cur_c};
     }

@@ -27,29 +27,17 @@ pub read_all :: fn(path: string) -> IoError![]u8 needs Fs + Alloc {
     f := try Fs.open(path, OpenOptions());
     defer Fs.close(f);
     size := (try Fs.stat(path)).size.to(usize);
+    out := list(u8);
+    errdefer out.deinit();
     // One byte more than the reported size, so reaching the end needs no second buffer.
-    cap := size + 1;
-    data := make(u8, cap);
-    errdefer free(data);
-    len: usize = 0;
+    room := size + 1;
     while true {
-        if len is cap {
-            bigger := make(u8, cap * 2);
-            bigger[0..len].copy_from(data);
-            free(data);
-            data = bigger;
-            cap *= 2
-        }
-        n := try f.read(data[len..cap]);
-        if n is 0 { break }
-        len += n
+        out.reserve(room);
+        n := try f.read(out.ptr[out.len..out.len + room]);
+        if n is 0 { return out.into_slice() }
+        out.items = out.ptr[0..out.len + n];
+        room = out.len.max(4096)
     }
-    if len is cap { return data }
-    // Return exactly `len` bytes: copy into storage of the right size.
-    exact := make(u8, len);
-    exact.copy_from(data[0..len]);
-    free(data);
-    exact
 }
 
 /// The absolute path of `path` with symbolic links, `.` and `..` resolved, in memory from the
@@ -381,23 +369,14 @@ pub temp_dir :: fn() -> string needs Env {
     }
 }
 
-// Whether `c` separates the parts of a path: `/`, and on Windows also `\`.
-is_sep :: fn(c: u8) -> bool {
-    when @target.os is .Windows {
-        return c is '/' or c is '\\'
-    } else {
-        return c is '/'
-    }
-}
-
 // Writes `dir`, a separator (unless `dir` is empty or ends with one) and `prefix` to the
 // start of `buf`, and returns the length used; null if that and 16 more bytes do not fit,
 // or if `prefix` has a separator in it.
 temp_stem :: fn(dir, prefix: string, buf: []u8) -> ?usize {
     for c in prefix {
-        if is_sep(c) { return null }
+        if is_separator(c) { return null }
     }
-    sep: usize = if dir.len > 0 and not is_sep(dir[dir.len - 1]) => 1 else 0;
+    sep: usize = if dir.len > 0 and not is_separator(dir[dir.len - 1]) => 1 else 0;
     n := dir.len + sep + prefix.len;
     if n + 16 > buf.len { return null }
     buf[0..dir.len].copy_from(dir);
@@ -406,13 +385,14 @@ temp_stem :: fn(dir, prefix: string, buf: []u8) -> ?usize {
     n
 }
 
-// Fills the 16 bytes of `buf` from `at` with random lowercase hex digits.
-temp_random :: fn(buf: []u8, at: usize) needs Rand {
+// Fills `dst` (up to 16 bytes, even length) with random lowercase hex digits.
+fill_random_hex :: fn(dst: []u8) needs Rand {
     r: [8]u8 = ---;
-    Rand.fill(r[..]);
-    for i in 0..8 {
-        buf[at + 2 * i] = hex_digit(r[i] >> 4);
-        buf[at + 2 * i + 1] = hex_digit(r[i] & 15)
+    n := dst.len / 2;
+    Rand.fill(r[0..n]);
+    for i in 0..n {
+        dst[2 * i] = hex_digit(r[i] >> 4);
+        dst[2 * i + 1] = hex_digit(r[i] & 15)
     }
 }
 
@@ -430,7 +410,7 @@ pub create_temp :: fn(dir, prefix: string, buf: []u8) -> IoError! struct { file:
     opts := OpenOptions(read: true, write: true, create: true, exclusive: true);
     tries: u32 = 0;
     while true {
-        temp_random(buf, n);
+        fill_random_hex(buf[n..n + 16]);
         path := buf[0..n + 16];
         f := Fs.open(path, opts) or e => {
             if e is .AlreadyExists and tries + 1 < TEMP_TRIES {
@@ -450,7 +430,7 @@ pub make_temp_dir :: fn(dir, prefix: string, buf: []u8) -> IoError!string needs 
     n := temp_stem(dir, prefix, buf) or return !.InvalidInput;
     tries: u32 = 0;
     while true {
-        temp_random(buf, n);
+        fill_random_hex(buf[n..n + 16]);
         path := buf[0..n + 16];
         Fs.make_dir(path) or e => {
             if e is .AlreadyExists and tries + 1 < TEMP_TRIES {
@@ -480,12 +460,7 @@ pub write_atomic :: fn(path: string, bytes: []const u8) -> IoError!() needs Fs +
     tries: u32 = 0;
     f: File = ---;
     while true {
-        r: [4]u8 = ---;
-        Rand.fill(r[..]);
-        for i in 0..4 {
-            tmp[path.len + 5 + 2 * i] = hex_digit(r[i] >> 4);
-            tmp[path.len + 6 + 2 * i] = hex_digit(r[i] & 15)
-        }
+        fill_random_hex(tmp[path.len + 5..path.len + SUFFIX]);
         f = Fs.open(tmp, opts) or e => {
             // A name that is taken: try another.
             if e is .AlreadyExists and tries < 8 {
