@@ -394,6 +394,9 @@ pub instantiate :: fn(s: ^Sema, f: u32, args: []const Ty, span: source.Span) -> 
     sig := s.fns[f];
     map := list(Subst);
     for i, g in enumerate(sig.generics) { map.push(Subst(param: g, ty: args[i])) }
+    old_soa := s.soa_span;
+    s.soa_span = span;
+    defer s.soa_span = old_soa;
     params := list(ParamInfo);
     for p in sig.params {
         if p.generic is not null { continue }
@@ -413,7 +416,6 @@ pub instantiate :: fn(s: ^Sema, f: u32, args: []const Ty, span: source.Span) -> 
         generics: empty_slice(u32),
         instance: FnInstance(template: f, args: kept.items),
     );
-    s.report_soa_errors(span);
     kind: tir.FnKind = if s.defs[f].kind is .Clause => .Clause else .Named;
     id := s.add_fn(inst, bodiless_def(kind));
     s.fn_instances.put((f, kept.items), id);

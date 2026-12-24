@@ -13,7 +13,12 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
     match e.kind {
         .Int(lit) => {
             cx.note_char(lit, span);
-            ty := if suffix? = lit.suffix => cx.s.suffix_type(suffix) else cx.infer.new_var(tys, .Int);
+            ty: Ty = if suffix? = lit.suffix => match suffix {
+                .U(bits) => tys.int(false, bits.to(u16)),
+                .I(bits) => tys.int(true, bits.to(u16)),
+                .Usize => tys.usize_ty(),
+                .Isize => tys.intern(.Isize),
+            } else cx.infer.new_var(tys, .Int);
             tir.mk(ty, .Int(lit.value), span)
         }
         .Float(lit) => {

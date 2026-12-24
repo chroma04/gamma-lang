@@ -468,9 +468,10 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
             for a in targs {
                 if part? = s.second_class_part(a) { s.error(e.span, s.not_first_class(a, part)) }
             }
-            inst := s.instantiate_adt(t, targs);
-            s.report_soa_errors(e.span);
-            return inst
+            old_soa := s.soa_span;
+            s.soa_span = e.span;
+            defer s.soa_span = old_soa;
+            return s.instantiate_adt(t, targs)
         }
         .Attributed(attrs, inner) => {
             if .PtrType(_, f) = inner.kind and f.kind is .FnType(_) {
@@ -855,12 +856,10 @@ const_key_of :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, ty: Ty) -> ?type
     x := e;
     while .Paren(inner) = x.kind { x = inner }
     if .Str(lit) = x.kind and lit.kind is not .C and ty is s.tys.string_ty() { return .Str(lit.bytes) }
-    r := s.untyped_if_plain(module, e) or return null;
-    .Ok(v) = r else return null;
-    match v {
-        .Int(i) => {
-            if not s.tys.is_integer(ty) or not s.int_fits(i, ty) { return null }
-            s.int_key(ty, i)
+    match x.kind {
+        .Int(lit) => {
+            if lit.suffix is not null or not s.tys.is_integer(ty) or not s.int_fits(lit.value, ty) { return null }
+            s.int_key(ty, lit.value)
         }
         .Bool(b) => {
             if s.tys.kind(ty) is not .Bool { return null }

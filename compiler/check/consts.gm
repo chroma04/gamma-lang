@@ -359,8 +359,16 @@ default_const :: fn(s: ^Sema, module: usize, d: ^const ast.Expr, ty: Ty) -> bool
 /// Checks the initializers left to the body checker: the defaults of fields of generic
 /// structs, and typed initializers that need the body checker.
 pub check_consts :: fn(s: ^Sema) needs Load {
-    for i in 0..s.pending_consts.len {
-        c := s.pending_consts[i];
+    i: usize = 0;
+    while i < s.consts.len {
+        c := s.consts[i];
+        i += 1;
+        if c.state is .Unchecked and not s.l.modules[c.module].is_prelude {
+            _ = const_value(s, c.span, c.ty)
+        }
+    }
+    for j in 0..s.pending_consts.len {
+        c := s.pending_consts[j];
         if s.l.modules[c.module].is_prelude { continue }
         if adt? = c.adt {
             _ = generic_default(s, adt, c.module, c.init, c.ty);

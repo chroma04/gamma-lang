@@ -225,7 +225,7 @@ pub try_untyped :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?UntypedRe
             match negate(&v) {
                 .Ok(x) => .Ok(x),
                 .Err(m) => {
-                    if not s.quiet_untyped { s.error(e.span, m) }
+                    s.error(e.span, m);
                     .Failed
                 }
             }
@@ -244,7 +244,7 @@ pub try_untyped :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?UntypedRe
             match binary(op, &x, &y) {
                 .Ok(v) => .Ok(v),
                 .Err(m) => {
-                    if not s.quiet_untyped { s.error(e.span, m) }
+                    s.error(e.span, m);
                     .Failed
                 }
             }

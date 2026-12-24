@@ -560,9 +560,8 @@ pub Sema :: struct {
     soa_types: List(SoaMade),
     /// The generic stand-ins for `#soa` types of a type parameter, one for each shape.
     soa_templates: List(SoaTemplate),
-    /// Why a `#soa` type of an instantiation's type argument cannot exist, until reported at
-    /// the instantiation.
-    pub soa_errors: List(string),
+    /// The instantiation span where a `#soa` type error during `subst` is reported, if any.
+    pub soa_span: ?source.Span = null,
     /// The spans of `a[i]` expressions that gather an element of a `#soa` (for errors).
     pub soa_gathers: List(source.Span),
     /// The `.name` of each read of a slice that a struct embeds (§5.10.3), written where the
@@ -574,9 +573,6 @@ pub Sema :: struct {
     /// Each `T.V` member of an inline `in` tuple whose element already has the type `T`,
     /// with the span of `T.`, for `gamma lint`.
     pub needless_qualified: List((source.Span, source.Span)),
-    /// Set while gamma tries an expression as an untyped constant without reporting why
-    /// it is not one.
-    pub quiet_untyped: bool = false,
     /// The declarations that some name was resolved to (in their own module's scope or as
     /// a member of their module), by declaration; for `gamma lint`'s unused declarations.
     pub decl_uses: List(bool),
@@ -667,7 +663,6 @@ pub sema :: fn(l: ^load.Loader) -> Sema needs Alloc {
         soa: hash_map.hash_map(u32, SoaInfo),
         soa_types: list(SoaMade),
         soa_templates: list(SoaTemplate),
-        soa_errors: list(string),
         soa_gathers: list(source.Span),
         needless_embedded: list(source.Span),
         needless_conversions: list((source.Span, source.Span)),
@@ -881,10 +876,6 @@ pub resolve_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
     }
     s.set_state(id, .InProgress);
     s.resolving.push(id);
-    // Its own errors are reported, whatever needed it.
-    quiet := s.quiet_untyped;
-    s.quiet_untyped = false;
-    defer s.quiet_untyped = quiet;
     // A declaration is resolved in its module's scope: the names of whatever needed it
     // first are not visible.
     type_params := s.type_params;
@@ -1292,23 +1283,23 @@ declare_const_or_type :: fn(s: ^Sema, module: usize, name: ast.Ident, annot: ?^a
     }
     expected: ?Ty = null;
     if a? = annot { expected = s.resolve_type(module, a) }
-    if t? = expected and s.tys.is_error(t) { return .Error }
-    // What gamma can type without checking it as an expression is evaluated when its
-    // value is needed; anything else is checked and evaluated now (§17.2).
-    if hook? = s.eval_hook and s.const_check(module, init, expected) is null {
-        id := hook(s, module, init, expected, name.name, name.span) or return .Error;
+    if t? = expected {
+        if s.tys.is_error(t) { return .Error }
+        if bad? = s.non_constant_part(t) {
+            s.error(init.span, str.format("a constant cannot hold `{}`, which contains `{}` (§17.4)", s.show(t), s.show(bad)));
+            return .Error
+        }
+        if s.eval_hook is not null {
+            _ = s.add_const(tir.ConstDef(name: name.name, span: name.span, ty: t, module: module, ast: init, expected: t, fuel: s.fuel))
+        }
+        return .Const(t)
+    }
+    if hook? = s.eval_hook {
+        id := hook(s, module, init, null, name.name, name.span) or return .Error;
         return .Const(s.consts[id].ty)
     }
-    ty := s.const_type(module, init, expected) or return .Error;
-    if s.eval_hook is not null {
-        _ = s.add_const(tir.ConstDef(name: name.name, span: name.span, ty: ty, module: module, ast: init, expected: expected, fuel: s.fuel))
-    }
-    if s.tys.is_error(ty) { return .Error }
-    if bad? = s.non_constant_part(ty) {
-        s.error(init.span, str.format("a constant cannot hold `{}`, which contains `{}` (§17.4)", s.show(ty), s.show(bad)));
-        return .Error
-    }
-    .Const(ty)
+    s.unsupported(init.span, "this constant expression");
+    .Error
 }
 
 /// A declaration that `e` names, if it is a plain name or `m.name`: a candidate for an

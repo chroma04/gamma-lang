@@ -7,35 +7,96 @@ SysSig :: struct {
     ret: Ty,
 }
 
-tys1 :: fn(a: Ty) -> []Ty needs Alloc {
-    l := list(Ty);
-    l.push(a);
-    l.items
+SysTy :: enum { I64, U64, I32, U32, U16, U8, Buf, Str, Strs, OptStr, Raw, Unit, StatBuf, PtrU32 }
+
+SysSpec :: struct {
+    n: u8,
+    params: [5]SysTy,
+    ret: SysTy,
 }
 
-tys2 :: fn(a, b: Ty) -> []Ty needs Alloc {
-    l := list(Ty);
-    l.push(a);
-    l.push(b);
-    l.items
+spec :: fn(ret: SysTy, a: SysTy = .Unit, b: SysTy = .Unit, c: SysTy = .Unit, d: SysTy = .Unit, e: SysTy = .Unit, n: u8 = 0) -> SysSpec =>
+    SysSpec(n: n, params: [5]SysTy(a, b, c, d, e), ret: ret)
+
+s0 :: fn(ret: SysTy) -> SysSpec => spec(ret)
+s1 :: fn(a: SysTy, ret: SysTy) -> SysSpec => spec(ret, a: a, n: 1)
+s2 :: fn(a, b: SysTy, ret: SysTy) -> SysSpec => spec(ret, a: a, b: b, n: 2)
+s3 :: fn(a, b, c: SysTy, ret: SysTy) -> SysSpec => spec(ret, a: a, b: b, c: c, n: 3)
+
+sys_spec :: fn(op: tir.SysOp) -> SysSpec => match op {
+    .Read => s1(.Buf, .I64),
+    .ClockNow => s0(.U64),
+    .ClockWall => s0(.I64),
+    .Sleep => s1(.U64, .Unit),
+    .RandFill => s1(.Buf, .Unit),
+    .FsOpen => s2(.Str, .U32, .I64),
+    .FsClose => s1(.I64, .I64),
+    .FsRead => s2(.I64, .Buf, .I64),
+    .FsWrite => s2(.I64, .Str, .I64),
+    .FsSeek => s3(.I64, .I64, .U32, .I64),
+    .FsStat => s2(.Str, .StatBuf, .I64),
+    .FsRemove => s1(.Str, .I64),
+    .FsRename => s2(.Str, .Str, .I64),
+    .FsMakeDir => s1(.Str, .I64),
+    .FsRemoveDir => s1(.Str, .I64),
+    .FsOpenDir => s1(.Str, .I64),
+    .FsNextEntry => s2(.I64, .Buf, .I64),
+    .FsCloseDir => s1(.I64, .I64),
+    .FsLstat => s2(.Str, .StatBuf, .I64),
+    .FsTruncate => s2(.I64, .U64, .I64),
+    .FsSync => s1(.I64, .I64),
+    .FsCwd => s1(.Buf, .I64),
+    .FsCanonical => s2(.Str, .Buf, .I64),
+    .FsReadLink => s2(.Str, .Buf, .I64),
+    .FsSymlink => s2(.Str, .Str, .I64),
+    .FsSetMode => s2(.Str, .U32, .I64),
+    .FsSetModified => s2(.Str, .I64, .I64),
+    .NetConnect => s2(.Str, .U16, .I64),
+    .NetListen => s2(.Str, .U16, .I64),
+    .NetLocalPort => s1(.I64, .I64),
+    .NetAccept => s1(.I64, .I64),
+    .NetSend => s2(.I64, .Str, .I64),
+    .NetRecv => s2(.I64, .Buf, .I64),
+    .NetClose => s1(.I64, .I64),
+    .NetShutdown => s2(.I64, .U32, .I64),
+    .NetSetTimeouts => s3(.I64, .U64, .U64, .I64),
+    .NetPeer => s2(.I64, .Buf, .I64),
+    .ProcLaunch => spec(.I64, a: .Strs, b: .Strs, c: .Str, d: .Str, e: .U32, n: 5),
+    .ProcWriteIn => s2(.I64, .Str, .I64),
+    .ProcCloseIn => s1(.I64, .I64),
+    .ProcReadOut => s2(.I64, .Buf, .I64),
+    .ProcWait => s1(.I64, .I64),
+    .ProcKill => s1(.I64, .I64),
+    .ProcTryWait => s1(.I64, .I64),
+    .EnvArgs => s0(.Strs),
+    .EnvVar => s1(.Str, .OptStr),
+    .EnvExit => s1(.U8, .Unit),
+    .ThreadSpawn => s2(.Raw, .Raw, .I64),
+    .ThreadJoin => s1(.I64, .I64),
+    .ThreadDetach => s1(.I64, .I64),
+    .ThreadYield => s0(.Unit),
+    .FutexWait => s3(.PtrU32, .U32, .I64, .I64),
+    .FutexWake => s2(.PtrU32, .U32, .I64),
+    .CpuCount => s0(.U32),
+    .SysWrite => s2(.I32, .Str, .Unit),
+    .TermSize => s1(.I32, .I64),
 }
 
-tys3 :: fn(a, b, c: Ty) -> []Ty needs Alloc {
-    l := list(Ty);
-    l.push(a);
-    l.push(b);
-    l.push(c);
-    l.items
-}
-
-tys5 :: fn(a, b, c, d, e: Ty) -> []Ty needs Alloc {
-    l := list(Ty);
-    l.push(a);
-    l.push(b);
-    l.push(c);
-    l.push(d);
-    l.push(e);
-    l.items
+resolve_sys_ty :: fn(tys: ^types.Types, k: SysTy) -> Ty needs Alloc => match k {
+    .I64 => tys.int(true, 64),
+    .U64 => tys.int(false, 64),
+    .I32 => tys.int(true, 32),
+    .U32 => tys.int(false, 32),
+    .U16 => tys.int(false, 16),
+    .U8 => tys.int(false, 8),
+    .Buf => tys.intern(.Slice(false, tys.int(false, 8))),
+    .Str => tys.string_ty(),
+    .Strs => tys.intern(.Slice(true, tys.string_ty())),
+    .OptStr => tys.optional(tys.string_ty()),
+    .Raw => tys.intern(.Rawptr),
+    .Unit => tys.unit(),
+    .StatBuf => tys.intern(.Slice(false, tys.int(true, 64))),
+    .PtrU32 => tys.ptr(false, tys.int(false, 32)),
 }
 
 /// The system operation `@name(..)` of the core library, if there is one.
@@ -45,78 +106,10 @@ sys_sig :: fn(tys: ^types.Types, name: string) -> ?SysSig needs Alloc {
         if tir.sys_name(op) is name { found = op }
     }
     op := found or return null;
-    i64_ty := tys.int(true, 64);
-    u64_ty := tys.int(false, 64);
-    u32_ty := tys.int(false, 32);
-    u16_ty := tys.int(false, 16);
-    u8_ty := tys.int(false, 8);
-    buf := tys.intern(.Slice(false, u8_ty));
-    string_ty := tys.string_ty();
-    raw := tys.intern(.Rawptr);
-    unit := tys.unit();
-    stat_buf := tys.intern(.Slice(false, i64_ty));
-    none := empty_slice(Ty);
-    match op {
-        .Read => SysSig(op: .Read, params: tys1(buf), ret: i64_ty),
-        .ClockNow => SysSig(op: .ClockNow, params: none, ret: u64_ty),
-        .ClockWall => SysSig(op: .ClockWall, params: none, ret: i64_ty),
-        .Sleep => SysSig(op: .Sleep, params: tys1(u64_ty), ret: unit),
-        .RandFill => SysSig(op: .RandFill, params: tys1(buf), ret: unit),
-        .FsOpen => SysSig(op: .FsOpen, params: tys2(string_ty, u32_ty), ret: i64_ty),
-        .FsClose => SysSig(op: .FsClose, params: tys1(i64_ty), ret: i64_ty),
-        .FsRead => SysSig(op: .FsRead, params: tys2(i64_ty, buf), ret: i64_ty),
-        .FsWrite => SysSig(op: .FsWrite, params: tys2(i64_ty, string_ty), ret: i64_ty),
-        .FsSeek => SysSig(op: .FsSeek, params: tys3(i64_ty, i64_ty, u32_ty), ret: i64_ty),
-        .FsStat => SysSig(op: .FsStat, params: tys2(string_ty, stat_buf), ret: i64_ty),
-        .FsRemove => SysSig(op: .FsRemove, params: tys1(string_ty), ret: i64_ty),
-        .FsRename => SysSig(op: .FsRename, params: tys2(string_ty, string_ty), ret: i64_ty),
-        .FsMakeDir => SysSig(op: .FsMakeDir, params: tys1(string_ty), ret: i64_ty),
-        .FsRemoveDir => SysSig(op: .FsRemoveDir, params: tys1(string_ty), ret: i64_ty),
-        .FsOpenDir => SysSig(op: .FsOpenDir, params: tys1(string_ty), ret: i64_ty),
-        .FsNextEntry => SysSig(op: .FsNextEntry, params: tys2(i64_ty, buf), ret: i64_ty),
-        .FsCloseDir => SysSig(op: .FsCloseDir, params: tys1(i64_ty), ret: i64_ty),
-        .FsLstat => SysSig(op: .FsLstat, params: tys2(string_ty, stat_buf), ret: i64_ty),
-        .FsTruncate => SysSig(op: .FsTruncate, params: tys2(i64_ty, u64_ty), ret: i64_ty),
-        .FsSync => SysSig(op: .FsSync, params: tys1(i64_ty), ret: i64_ty),
-        .FsCwd => SysSig(op: .FsCwd, params: tys1(buf), ret: i64_ty),
-        .FsCanonical => SysSig(op: .FsCanonical, params: tys2(string_ty, buf), ret: i64_ty),
-        .FsReadLink => SysSig(op: .FsReadLink, params: tys2(string_ty, buf), ret: i64_ty),
-        .FsSymlink => SysSig(op: .FsSymlink, params: tys2(string_ty, string_ty), ret: i64_ty),
-        .FsSetMode => SysSig(op: .FsSetMode, params: tys2(string_ty, u32_ty), ret: i64_ty),
-        .FsSetModified => SysSig(op: .FsSetModified, params: tys2(string_ty, i64_ty), ret: i64_ty),
-        .NetConnect => SysSig(op: .NetConnect, params: tys2(string_ty, u16_ty), ret: i64_ty),
-        .NetListen => SysSig(op: .NetListen, params: tys2(string_ty, u16_ty), ret: i64_ty),
-        .NetLocalPort => SysSig(op: .NetLocalPort, params: tys1(i64_ty), ret: i64_ty),
-        .NetAccept => SysSig(op: .NetAccept, params: tys1(i64_ty), ret: i64_ty),
-        .NetSend => SysSig(op: .NetSend, params: tys2(i64_ty, string_ty), ret: i64_ty),
-        .NetRecv => SysSig(op: .NetRecv, params: tys2(i64_ty, buf), ret: i64_ty),
-        .NetClose => SysSig(op: .NetClose, params: tys1(i64_ty), ret: i64_ty),
-        .NetShutdown => SysSig(op: .NetShutdown, params: tys2(i64_ty, u32_ty), ret: i64_ty),
-        .NetSetTimeouts => SysSig(op: .NetSetTimeouts, params: tys3(i64_ty, u64_ty, u64_ty), ret: i64_ty),
-        .NetPeer => SysSig(op: .NetPeer, params: tys2(i64_ty, buf), ret: i64_ty),
-        .ProcLaunch => {
-            strs := tys.intern(.Slice(true, string_ty));
-            SysSig(op: .ProcLaunch, params: tys5(strs, strs, string_ty, string_ty, u32_ty), ret: i64_ty)
-        }
-        .ProcWriteIn => SysSig(op: .ProcWriteIn, params: tys2(i64_ty, string_ty), ret: i64_ty),
-        .ProcCloseIn => SysSig(op: .ProcCloseIn, params: tys1(i64_ty), ret: i64_ty),
-        .ProcReadOut => SysSig(op: .ProcReadOut, params: tys2(i64_ty, buf), ret: i64_ty),
-        .ProcWait => SysSig(op: .ProcWait, params: tys1(i64_ty), ret: i64_ty),
-        .ProcKill => SysSig(op: .ProcKill, params: tys1(i64_ty), ret: i64_ty),
-        .ProcTryWait => SysSig(op: .ProcTryWait, params: tys1(i64_ty), ret: i64_ty),
-        .EnvArgs => SysSig(op: .EnvArgs, params: none, ret: tys.intern(.Slice(true, string_ty))),
-        .EnvVar => SysSig(op: .EnvVar, params: tys1(string_ty), ret: tys.optional(string_ty)),
-        .EnvExit => SysSig(op: .EnvExit, params: tys1(u8_ty), ret: unit),
-        .ThreadSpawn => SysSig(op: .ThreadSpawn, params: tys2(raw, raw), ret: i64_ty),
-        .ThreadJoin => SysSig(op: .ThreadJoin, params: tys1(i64_ty), ret: i64_ty),
-        .ThreadDetach => SysSig(op: .ThreadDetach, params: tys1(i64_ty), ret: i64_ty),
-        .ThreadYield => SysSig(op: .ThreadYield, params: none, ret: unit),
-        .FutexWait => SysSig(op: .FutexWait, params: tys3(tys.ptr(false, u32_ty), u32_ty, i64_ty), ret: i64_ty),
-        .FutexWake => SysSig(op: .FutexWake, params: tys2(tys.ptr(false, u32_ty), u32_ty), ret: i64_ty),
-        .CpuCount => SysSig(op: .CpuCount, params: none, ret: u32_ty),
-        .SysWrite => SysSig(op: .SysWrite, params: tys2(tys.int(true, 32), string_ty), ret: unit),
-        .TermSize => SysSig(op: .TermSize, params: tys1(tys.int(true, 32)), ret: i64_ty),
-    }
+    sp := sys_spec(op);
+    params := list(Ty);
+    for i in 0..usize(sp.n) { params.push(resolve_sys_ty(tys, sp.params[i])) }
+    SysSig(op: op, params: params.items, ret: resolve_sys_ty(tys, sp.ret))
 }
 
 /// A system operation of the core library (`SysOp`), called as `@name(..)`.
@@ -184,44 +177,38 @@ heap_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sourc
     tys := &cx.s.tys;
     usize_ty := tys.usize_ty();
     bytes := tys.intern(.ManyPtr(false, tys.int(false, 8)));
-    params := empty_slice(Ty);
+    raw := tys.intern(.Rawptr);
+    u32_ty := tys.int(false, 32);
     op: tir.Builtin = .HeapFree;
     ty := tys.unit();
+    params := list(Ty);
     match name {
         "alloc_tag" => "alloc_check" => {
-            raw := tys.intern(.Rawptr);
-            u32_ty := tys.int(false, 32);
-            l := list(Ty);
-            for t in [6]Ty(bytes, raw, raw, tys.string_ty(), u32_ty, u32_ty) { l.push(t) }
-            params = l.items;
+            params.extend([6]Ty(bytes, raw, raw, tys.string_ty(), u32_ty, u32_ty)[..]);
             op = if name is "alloc_tag" => .AllocTag else .AllocCheck
         }
         "heap_alloc" => {
-            params = tys2(usize_ty, usize_ty);
+            params.extend([2]Ty(usize_ty, usize_ty)[..]);
             op = .HeapAlloc;
             ty = tys.optional(bytes)
         }
         "heap_remap" => {
-            l := list(Ty);
-            for t in [4]Ty(bytes, usize_ty, usize_ty, usize_ty) { l.push(t) }
-            params = l.items;
+            params.extend([4]Ty(bytes, usize_ty, usize_ty, usize_ty)[..]);
             op = .HeapRemap;
             ty = tys.optional(bytes)
         }
         "heap_part" => {
-            params = tys2(bytes, usize_ty);
+            params.extend([2]Ty(bytes, usize_ty)[..]);
             op = .HeapPart;
             ty = bytes
         }
         "heap_part_end" => "heap_parts_end" => {
-            l := list(Ty);
-            l.push(bytes);
-            params = l.items;
+            params.push(bytes);
             op = if name is "heap_part_end" => .HeapPartEnd else .HeapPartsEnd
         }
-        _ => { params = tys3(bytes, usize_ty, usize_ty) }
+        _ => params.extend([3]Ty(bytes, usize_ty, usize_ty)[..]),
     }
-    vals := cx.coerced_args(params, args) or return error_expr(cx.s, span);
+    vals := cx.coerced_args(params.items, args) or return error_expr(cx.s, span);
     tir.mk(ty, .Builtin(op, vals), span)
 }
 

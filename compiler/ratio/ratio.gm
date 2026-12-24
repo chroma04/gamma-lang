@@ -178,7 +178,7 @@ pack_ieee :: fn(r: Rat, p: u32, exp_bits: u32, bias: i64) -> u64 needs Alloc {
 pub to_f64 :: fn(r: Rat) -> f64 needs Alloc => pack_ieee(r, 53, 11, 1023).bits(f64)
 
 /// The `f32` nearest to `r`, ties to even, rounded directly from the exact value.
-pub to_f32 :: fn(r: Rat) -> f32 needs Alloc => pack_ieee(r, 24, 8, 127).wrap(u32).bits(f32)
+to_f32 :: fn(r: Rat) -> f32 needs Alloc => pack_ieee(r, 24, 8, 127).wrap(u32).bits(f32)
 
 /// The exact value of the finite float `x`.
 pub from_f64 :: fn(x: f64) -> Rat needs Alloc {

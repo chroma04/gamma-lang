@@ -232,34 +232,3 @@ math_vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []cons
     cx.error(span, str.format("math vectors have no method `.{}`; they have `dot`, `cross`, `norm`, `min`, `max` and `abs` (§21.3){}", n, hint));
     error_expr(cx.s, span)
 }
-
-/// `T(x)` where `T` or `x`'s type is a math vector (§5.6.3), or `null` if neither is: to
-/// and from the array of its elements, and to a math vector of as many elements whose
-/// type each element converts to losslessly.
-math_vector_conversion :: fn(cx: ^FnCx, target: Ty, x: ^Expr, span: source.Span) -> ?^Expr needs Load {
-    tys := &cx.s.tys;
-    st := cx.infer.resolve(cx.s, x.ty);
-    if not tys.is_math_vector(target) and not tys.is_math_vector(st) { return null }
-    .Array(n, a, _) = tys.kind(st) else {
-        cx.error(span, str.format("cannot convert `{}` to `{}`", cx.show(st), cx.show(target)));
-        return error_expr(cx.s, span)
-    };
-    .Array(m, b, _) = tys.kind(target) else {
-        cx.error(span, str.format("cannot convert `{}` to `{}`", cx.show(st), cx.show(target)));
-        return error_expr(cx.s, span)
-    };
-    plain :: fn(ts: ^types.Types, t: Ty) -> bool => ts.kind(t) is .Array(_, _, .Plain);
-    both := tys.is_math_vector(st) and tys.is_math_vector(target);
-    if n is m and a is b and (both or plain(tys, st) or plain(tys, target)) { return builtin(.Bits, target, [1]^Expr(x)[..], span) }
-    if both and n is m and lossless(cx.s, a, b) {
-        stmts := list(tir.Stmt);
-        v := cx.bind_temp(x, &stmts);
-        elems := list(Expr);
-        for i in 0..n { elems.push(builtin(.Convert, b, [1]^Expr(cx.math_elem(v, a, i))[..], span)^) }
-        arr := tir.mk(target, .Array(elems.items), span);
-        return block_typed(target, stmts.items, arr, span)
-    }
-    why: string = if both and n is m => str.format("; `{}` does not convert to `{}` losslessly", cx.show(a), cx.show(b)) else "";
-    cx.error(span, str.format("cannot convert `{}` to `{}`{}", cx.show(st), cx.show(target), why));
-    error_expr(cx.s, span)
-}

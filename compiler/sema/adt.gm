@@ -239,7 +239,10 @@ struct_kind :: fn(s: ^Sema, module: usize, id: u32, st: ^const ast.StructLit, at
         }
         // A default is evaluated once (§17.2), unless it names a parameter of the struct or
         // its type mentions one: then each instance evaluates it.
-        if d? = f.default { s.check_default(module, id, d, ty) }
+        if d? = f.default and not s.tys.is_error(ty) {
+            adt_opt: ?u32 = if s.adts[id].params.len > 0 => id else null;
+            s.pending_consts.push(PendingConst(module: module, init: d, ty: ty, adt: adt_opt))
+        }
         for n in f.names {
             if n.name is not "_" {
                 for x in fields {

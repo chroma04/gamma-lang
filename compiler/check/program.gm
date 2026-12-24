@@ -73,6 +73,8 @@ produce_instance :: fn(s: ^Sema, req: sema.MonoRequest) needs Load {
     for i, g in enumerate(s.fns[req.generic].generics) { map.push(sema.Subst(param: g, ty: req.args[i])) }
     outer := s.mono_depth;
     s.mono_depth = req.depth;
+    old_soa := s.soa_span;
+    s.soa_span = req.span;
     s.check_len_exprs(map.items, req.span);
     locals := list(tir.LocalDecl);
     mc := MonoCx(map: map.items, fn_map: list(FnPair), handler_map: list(FnPair), span: req.span, copying: false, locals: &locals, erased: empty_slice(struct { param: u32, table: u32, text: u32 }), sites: null);
@@ -84,12 +86,12 @@ produce_instance :: fn(s: ^Sema, req: sema.MonoRequest) needs Load {
     }
     copy := tir.clone_expr(body);
     mono_expr(s, &mc, copy);
-    s.report_soa_errors(req.span);
+    s.soa_span = old_soa;
     s.mono_depth = outer;
     s.set_inst_def(req.instance, tir.FnDef(kind: def.kind, params: def.params, locals: locals.items, body: copy, parent: def.parent, nested: def.nested));
     // An instance may need a type larger than any object (a computed array length).
-    for l in def.locals {
-        if not s.type_size_ok(s.subst(l.ty, map.items), req.span) { break }
+    for l in locals {
+        if not s.type_size_ok(l.ty, req.span) { break }
     }
 }
 
@@ -406,7 +408,7 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
         return
     }
     if e.kind is .SoaDeferred(_) {
-        e^ = s.soa_expand(mc.locals, e)^;
+        e^ = soa_expand(s, mc.locals, e)^;
         return
     }
     // `.bits` between types that mention parameters is size-checked per instance (§6.6).

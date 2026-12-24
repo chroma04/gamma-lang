@@ -197,12 +197,7 @@ construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast
             vt := cx.infer.resolve(cx.s, v.ty);
             target := ty or tys.array(n, elem);
             if tys.kind(vt) is .Array(_) and vt is not elem {
-                if tys.is_vector(vt) or tys.is_vector(target) {
-                    if c? = cx.vector_conversion(target, v, span) { return c }
-                }
-                if tys.is_math_vector(vt) or tys.is_math_vector(target) {
-                    if c? = cx.math_vector_conversion(target, v, span) { return c }
-                }
+                if c? = cx.vector_conversion(target, v, span) { return c }
             }
             v = cx.coerce(v, elem);
             if n is not 1 {
