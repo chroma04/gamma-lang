@@ -1,0 +1,11 @@
+//! mode: safe
+//! exit: 134
+// An exit out of a `with` ends the locals of the loops and blocks it leaves (§18.7).
+E1 :: effect { e: esc() -> i64 }
+same :: fn(p: ^i64) -> ^i64 => p
+main :: fn() needs Out {
+    keep: ?^i64 = null;
+    h :: handler E1 { e() => break 1 };
+    r: i64 = with h { for i in 0..3 { x: i64 = i + 7; keep = same(&x); if i is 1 { x = E1.e() } }; 2 };
+    print("{} {}\n", r, keep?^)
+}

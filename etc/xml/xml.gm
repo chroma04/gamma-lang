@@ -370,14 +370,11 @@ element :: fn(p: ^Parser, depth: usize) -> Error!Element needs Alloc {
 /// Parses an XML document.
 pub parse :: fn(text: string, opts: Options = Options()) -> Error!Document needs Alloc {
     a := arena.new();
+    errdefer a.deinit();
     p := Parser(s: text, pos: 0, opts: opts);
     res: Error!Element = Element(name: "", attrs: empty_slice(Attr), children: empty_slice(Node));
     with a.allocator() { res = document(&p) }
-    root := res or e => {
-        a.deinit();
-        return !e
-    };
-    Document(root: root, store: a)
+    Document(root: try res, store: a)
 }
 
 document :: fn(p: ^Parser) -> Error!Element needs Alloc {

@@ -122,8 +122,9 @@ lc_br :: fn(c: ^LirC, l: u32) needs sema.Load {
 /// `With(l, tl, install, on, body)` with a stack `on` (see `fiber.gm`): the body runs on a fiber
 /// in a C function of its own (`lc_outline_body`), and the clauses of its `ctl` operations
 /// run in the driver loop here.
-lc_with_on :: fn(c: ^LirC, span: source.Span, l: u32, tl: u32, install: []const lir.Inst, on: lir.Value, body: []const lir.Inst) -> Unsup!() needs sema.Load {
+lc_with_on :: fn(c: ^LirC, i: ^const lir.Inst, l: u32, tl: u32, install: []const lir.Inst, on: lir.Value, body: []const lir.Inst) -> Unsup!() needs sema.Load {
     fg := c.fg;
+    span := i.span;
     result: ?u32 = null;
     for x in c.f.loops {
         if x.brk is l { result = x.result }
@@ -140,7 +141,7 @@ lc_with_on :: fn(c: ^LirC, span: source.Span, l: u32, tl: u32, install: []const 
     try r0;
     cx := ins.cur;
     loc := fg.g.src_loc(span);
-    body_fn := try c.lc_outline_body(l, tl, body);
+    body_fn := try c.lc_outline_body(i, l, tl, body);
     fb := str.format("fb{}", fg.fresh());
     end := str.format("we{}", fg.fresh());
     fg.linef("{}.body_cx = {};", w, cx);
@@ -171,7 +172,9 @@ lc_with_on :: fn(c: ^LirC, span: source.Span, l: u32, tl: u32, install: []const 
     fg.linef("    gm_with_end(&{}, true, {});", w, loc);
     fg.line("}");
     fg.linef("if (!gm_unw.kind) gm_trap(\"internal error: a `ctl` clause finished normally\", {});", loc);
-    fg.scopes.push(fg.with_scope(tl, end));
+    rung := fg.with_scope(tl, end);
+    rung.inst = i;
+    fg.scopes.push(rung);
     fg.ladder();
     popped := fg.scopes.pop()?;
     fg.end_scope(popped, false);
@@ -195,7 +198,7 @@ lc_with_on :: fn(c: ^LirC, span: source.Span, l: u32, tl: u32, install: []const 
 /// Moves `body`, the body of the `with … on` `l` (TIR's `tl`), into a C function that runs on
 /// its fiber; the enclosing frame is `F` there too. A branch out of
 /// it exits through the ladder (`lc_br`); one to its end finishes the fiber.
-lc_outline_body :: fn(c: ^LirC, l: u32, tl: u32, body: []const lir.Inst) -> Unsup!string needs sema.Load {
+lc_outline_body :: fn(c: ^LirC, i: ^const lir.Inst, l: u32, tl: u32, body: []const lir.Inst) -> Unsup!string needs sema.Load {
     fg := c.fg;
     // A `with` in a deferred statement is emitted once per way out of its block.
     name := str.format("gm_wb{}_{}_{}", fg.tag, tl, fg.fresh());
@@ -222,7 +225,7 @@ lc_outline_body :: fn(c: ^LirC, l: u32, tl: u32, body: []const lir.Inst) -> Unsu
         target := crosses_defer(body, l);
         if target { fg.scopes.push(fg.with_scope(exit_label(l), c.labels[l])) }
         defers := has_defer(body);
-        if defers { fg.scopes.push(fg.block_scope()) }
+        if defers { fg.scopes.push(fg.block_scope(i)) }
         r := c.lc_list(body);
         if defers {
             popped := fg.scopes.pop()?;
@@ -241,7 +244,15 @@ lc_outline_body :: fn(c: ^LirC, l: u32, tl: u32, body: []const lir.Inst) -> Unsu
         _ = c.open.pop();
         try r;
         fg.label(c.labels[l]);
-        fg.out.extend("gm_fprop:\n    gm_fiber_finish(fb);\n#undef F\n}\n")
+        // The locals of the body, which are in the enclosing frame, die with the fiber: the
+        // clause that cancelled it goes on.
+        fg.label("gm_fprop");
+        if fg.g.opts.safe {
+            fg.line("if (gm_unw.kind) {");
+            c.lc_safe_unwound(i, true);
+            fg.line("}")
+        }
+        fg.out.extend("    gm_fiber_finish(fb);\n#undef F\n}\n")
     };
     text := detached(fg, str.format("static void {}(gm_fiber *fb)", name), "cx", emit);
     c.outline_level -= 1;

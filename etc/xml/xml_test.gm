@@ -1,3 +1,5 @@
+testing :: import "std/testing"
+
 test "prolog, doctype, comments, cdata, references" {
     src := `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE note [ <!ELEMENT note (#PCDATA)> ]>
@@ -79,4 +81,14 @@ test "indented writer" {
     w.end();
     w.finish();
     expect_eq(out.items, "<a>\n  <b>\n    <c>x</c>\n  </b>\n</a>")
+}
+
+test "running out of memory releases the document" {
+    for text in [_]string(`<a b="1"><c>text &amp; more</c><d/></a>`, `<a b="1"><c>text</a>`) {
+        n := testing.fail_each_allocation(fn() {
+            doc := parse(text) or return;
+            doc.deinit()
+        });
+        expect(n > 0)
+    }
 }

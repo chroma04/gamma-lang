@@ -139,7 +139,7 @@ Run `gamma help` for the full CLI (including package management: `add`, `fetch`,
   TextMate, and tree-sitter.
 - [etc](etc/README.md) — libraries beyond the standard library: SQLite, TLS and HTTPS,
   compression, regular expressions, YAML and XML, cryptography, terminal and SDL windows,
-  data structures and graphs (`etc = { git = "https://github.com/chroma04/gamma-lang", subdir = "etc" }`).
+  data structures and graphs (`etc = { git = "https://github.com/chroma04/gamma-lang", subdir = "etc", foreign = true }`).
 - [Architecture](docs/architecture.md), [Self-Hosting](docs/self-hosting.md),
   [Contributing](docs/contributing.md), [Versioning](docs/versioning.md), and
   [Changelog](CHANGELOG.md).

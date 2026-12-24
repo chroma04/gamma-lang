@@ -45,9 +45,12 @@ deinit_powers :: fn(p: ^Powers) {
 // The chunk power to the `2^k`, which has `p.digits << k` digits in the base (with zeros
 // in front).
 power :: fn(p: ^Powers, k: usize) -> Int needs Alloc {
+    // Room first, so that adding a power that is made cannot fail.
+    p.items.reserve(k + 1 - p.items.len.min(k + 1));
     if p.items.len is 0 { p.items.push(from_u64(p.chunk)) }
     while p.items.len <= k {
         next := clone(p.items[p.items.len - 1]);
+        errdefer next.deinit();
         next.mul(p.items[p.items.len - 1]);
         p.items.push(next)
     }
@@ -70,18 +73,19 @@ pub write :: fn(a: Int, out: ^List(u8), base: u32 = 10) needs Alloc {
 // Appends the digits of `x`, which is not negative, with zeros in front to make `width`
 // digits when it has fewer; releases `x`.
 write_mag :: fn(x: ^Int, out: ^List(u8), base: u32, p: ^Powers, width: usize) needs Alloc {
+    defer x.deinit();
     if x.limbs.len > SPLIT_LIMBS {
         // The largest power of at most half the length of `x`: x = hi * power + lo.
         k: usize = 0;
         while power(p, k + 1).limbs.len * 2 <= x.limbs.len { k += 1 }
         lo := new();
+        defer lo.deinit();
         div_rem(x, power(p, k), &lo);
         low_digits := p.digits << k;
         write_mag(x, out, base, p, if width > low_digits => width - low_digits else 0);
         write_mag(&lo, out, base, p, low_digits);
         return
     }
-    defer x.deinit();
     // Divide by the chunk power; the remainders are the chunks, last first.
     parts := empty(x.limbs.allocator());
     defer parts.deinit();
@@ -123,6 +127,7 @@ write_mag :: fn(x: ^Int, out: ^List(u8), base: u32, p: ^Powers, width: usize) ne
 /// `a` in `base` (as `write` gives it), in new memory from the current allocator.
 pub to_string :: fn(a: Int, base: u32 = 10) -> string needs Alloc {
     out := list(u8);
+    errdefer out.deinit();
     write(a, &out, base);
     out.into_slice()
 }
@@ -178,6 +183,7 @@ from_digits :: fn(d: []const u8, base: u32, p: ^Powers) -> Int needs Alloc {
         while p.digits << (k + 1) <= d.len / 2 { k += 1 }
         cut := d.len - (p.digits << k);
         z := from_digits(d[0..cut], base, p);
+        errdefer z.deinit();
         z.mul(power(p, k));
         lo := from_digits(d[cut..], base, p);
         defer lo.deinit();
@@ -185,6 +191,7 @@ from_digits :: fn(d: []const u8, base: u32, p: ^Powers) -> Int needs Alloc {
         return z
     }
     z := new();
+    errdefer z.deinit();
     // Gather up to p.digits digits at a time: z = z * base^k + value.
     acc: u64 = 0;
     mult: u64 = 1;

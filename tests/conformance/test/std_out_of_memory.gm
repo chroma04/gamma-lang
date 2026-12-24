@@ -1,0 +1,348 @@
+//! stage: test
+// Running out of memory in the standard library (§15.2): with each allocation of each body
+// failing in turn, everything allocated before it is released on the way out.
+base64 :: import "std/encoding/base64"
+big :: import "std/big"
+bitset :: import "std/collections/bitset"
+bytes :: import "std/bytes"
+chan :: import "std/fiber/channel"
+cli :: import "std/cli"
+compress :: import "std/compress"
+csv :: import "std/csv"
+deque :: import "std/collections/deque"
+fiber :: import "std/fiber"
+fs :: import "std/fs"
+glob :: import "std/glob"
+hash_map :: import "std/collections/hash_map"
+heap :: import "std/collections/heap"
+hex :: import "std/encoding/hex"
+http :: import "std/http"
+image :: import "std/image"
+io :: import "std/io"
+json :: import "std/json"
+net :: import "std/net"
+ordered_map :: import "std/collections/ordered_map"
+path :: import "std/path"
+regex :: import "std/regex"
+soa_list :: import "std/collections/soa_list"
+str :: import "std/str"
+term :: import "std/term"
+testing :: import "std/testing"
+text :: import "std/text"
+thread :: import "std/thread"
+time :: import "std/time"
+toml :: import "std/toml"
+url :: import "std/url"
+zone :: import "std/time/zone"
+
+/// Runs `body`, which must make at least `least` allocations, with each failing in turn.
+sweep :: fn(least: usize, body: fn() needs Alloc + Test, loc: SourceLocation = @caller_location()) needs Alloc + Test {
+    n := testing.fail_each_allocation(body, loc: loc);
+    @write(fn(b) => if n < least { Test.note(b) }, "only {} allocations\n", n);
+    expect(n >= least, loc: loc)
+}
+
+/// Runs `body` with an empty list to write to.
+writing :: fn(body: fn(out: ^List(u8)) needs Alloc) needs Alloc {
+    out := list(u8);
+    defer out.deinit();
+    body(&out)
+}
+
+test "lists and slices" {
+    sweep(6, fn() {
+        l := list(u32);
+        defer l.deinit();
+        for i in 0..100 { l.push(i) }
+        l.insert(3, 7);
+        l.extend([_]u32(1, 2, 3)[..]);
+        s := l.into_slice();
+        free(s)
+    });
+    sweep(2, fn() {
+        l := collect(range(0, 100));
+        defer l.deinit();
+        d := dupe(l.items);
+        free(d)
+    });
+    sweep(3, fn() => writing(fn(out) { for i in 0..20 { out.write("{} and {:q}\n", i, "text") } }))
+}
+
+test "str" {
+    sweep(2, fn() => free(str.format("{}-{}", 1, "abc")));
+    sweep(2, fn() => free(str.format("{:>200}", "abc")));
+    sweep(1, fn() => free(str.replace_alloc("aXbX", "X", "yy")));
+    sweep(1, fn() => free(str.join([_]string("a", "b")[..], ",")));
+    sweep(2, fn() => writing(fn(out) {
+        str.replace(out, "aXbX", "X", "yy");
+        str.repeat(out, "abc", 100)
+    }))
+}
+
+Rec :: struct { a: u8, b: u64 }
+
+test "collections" {
+    sweep(5, fn() {
+        m := hash_map.hash_map(u32, u32);
+        defer m.deinit();
+        for i in 0..100 { m.put(i, 1) }
+    });
+    sweep(10, fn() {
+        m := ordered_map.ordered_map(u32, u32);
+        defer m.deinit();
+        for i in 0..200 { m.put(i, 1) }
+        for i in 0..200 { _ = m.remove(i * 7 % 200) }
+    });
+    sweep(3, fn() {
+        d := deque.deque(u32);
+        defer d.deinit();
+        for i in 0..50 { d.push_back(i); d.push_front(i) }
+    });
+    sweep(2, fn() {
+        h := heap.heap_from([_]u32(3, 1, 2)[..]);
+        defer h.deinit();
+        for i in 0..50 { h.push(i) }
+    });
+    sweep(1, fn() { b := bitset.bitset(1000); b.deinit() });
+    sweep(3, fn() {
+        l := soa_list.soa_list(Rec);
+        defer l.deinit();
+        for i in 0..50 { l.push((a: 1, b: i)) }
+        l.insert(1, (a: 2, b: 3))
+    })
+}
+
+test "big" {
+    sweep(10, fn() {
+        a := big.parse("123456789012345678901234567890123456789012345678901234567890") or return;
+        defer a.deinit();
+        b := a.clone();
+        defer b.deinit();
+        a.pow(5);
+        a.mul(b);
+        a.shl(70);
+        a.add(b);
+        a.sub(b);
+        a.shr(3);
+        r := big.new();
+        defer r.deinit();
+        a.div_rem(b, &r);
+        a.gcd(r);
+        a.bit_xor(b);
+        a.bit_and(r);
+        a.bit_or(b);
+        a.bit_not();
+        a.bit_not();
+        a.sqrt();
+        r.pow_mod(b, a);
+        s := b.to_string();
+        free(s);
+        writing(fn(out) => b.write(out, 16))
+    });
+    // Large enough for Karatsuba's scratch memory.
+    sweep(5, fn() {
+        a := big.from_u64(3);
+        defer a.deinit();
+        a.pow(12_000);
+        b := a.clone();
+        defer b.deinit();
+        a.mul(b);
+        free(a.to_string())
+    });
+    sweep(1, fn() { if x! = big.parse("12345678901234567890x") { y := x; y.deinit() } })
+}
+
+/// JSON that needs several of the parser's memory chunks.
+long_json :: fn(out: ^List(u8)) needs Alloc {
+    out.push('[');
+    for i in 0..400 { out.write("{{\"k{}\": [{}, \"a\\n{}\"]}},", i, i, i) }
+    out.extend("null]")
+}
+
+test "json" {
+    writing(fn(doc) {
+        long_json(doc);
+        sweep(3, fn() {
+            d := json.parse(doc.items) or return;
+            defer d.deinit();
+            writing(fn(out) => _ = json.write(out, d.root, 2))
+        });
+        doc.push(']');
+        sweep(3, fn() { if d! = json.parse(doc.items) { e := d; e.deinit() } })
+    })
+}
+
+test "toml" {
+    writing(fn(doc) {
+        for i in 0..200 { doc.write("[t{}.u]\na = [{}, 2]\ns = \"x\\n{}\"\n[[v]]\nc = 1\n", i, i, i) }
+        sweep(3, fn() {
+            d := toml.parse(doc.items) or return;
+            defer d.deinit();
+            if .Table(es) = d.root { writing(fn(out) => toml.write(out, es)) }
+        });
+        doc.extend("= 3");
+        sweep(3, fn() { if d! = toml.parse(doc.items) { e := d; e.deinit() } })
+    })
+}
+
+test "csv" {
+    sweep(4, fn() {
+        r := csv.reader("a,b\n\"x\"\"y\",2\n\"");
+        defer r.deinit();
+        _ = r.header();
+        while v! = r.next() { if v is null { break } }
+    });
+    sweep(1, fn() => writing(fn(out) {
+        w := csv.writer(out);
+        w.field("a,b");
+        w.formatted("{}", 12);
+        w.end_record();
+        w.record([_]string("c", "\"d\"")[..])
+    }))
+}
+
+test "regex" {
+    sweep(40, fn() {
+        re := regex.compile("(a|b)*c[x-z]+(?:foo|bar){2,3}(?P<n>[^a-z]?)") or return;
+        defer re.deinit();
+        writing(fn(out) => re.replace_all("abcxfoobar abcyybarfoo!", "<$1>", out))
+    });
+    sweep(20, fn() { if re! = regex.compile("^(a|\\bb)+$") { r := re; r.deinit() } });
+    for p in [_]string("(a|b", "a)", "[z-a]", "(a{3,2})", "((a{1000}){1000}){1000}") {
+        sweep(1, fn() { if re! = regex.compile(p) { r := re; r.deinit() } })
+    }
+}
+
+test "encodings and compression" {
+    sweep(1, fn() => writing(fn(out) {
+        base64.encode_append(out, "hello", base64.Options());
+        _ = base64.decode_append(out, "aGVsbG8=", base64.Options());
+        hex.encode_append(out, "hello", false);
+        _ = hex.decode_append(out, "616263");
+        bytes.append_int(out, u32(1), .Little);
+        text.append_rune(out, 0x20ac)
+    }));
+    data := make_fill(20_000, u8(0));
+    defer free(data);
+    for i in 0..data.len { data[i] = (i * i / 7 % 251).wrap(u8) }
+    for level in [_]u8(0, 1, 6, 9) {
+        sweep(2, fn() => writing(fn(z) {
+            compress.gzip_compress(data, z, level);
+            writing(fn(out) => _ = compress.gzip_decompress(z.items, out));
+            z.truncate(z.len / 2);
+            writing(fn(out) => _ = compress.gzip_decompress(z.items, out))
+        }))
+    }
+}
+
+test "image" {
+    for f in [_]image.Format(.Png, .Ppm, .Pgm) {
+        sweep(4, fn() {
+            a := image.new(30, 20, image.WHITE) or return;
+            defer a.deinit();
+            b := a.clone() or return;
+            defer b.deinit();
+            c := b.scale(10, 40) or return;
+            defer c.deinit();
+            c.line(0, 0, 9, 39, image.rgb(1, 2, 3));
+            writing(fn(out) {
+                c.write(out, f);
+                d := image.read(out.items) or return;
+                d.deinit();
+                // A file cut short.
+                if e! = image.read(out.items[..out.len - 20]) { g := e; g.deinit() }
+            })
+        })
+    }
+}
+
+test "files and paths" {
+    ok(fs.make_dir_all("/d/e/f"));
+    ok(fs.write_all("/d/e/f/x.txt", "some text"));
+    ok(fs.write_all("/d/y.txt", "more"));
+    sweep(1, fn() { if t! = fs.read_all("/d/y.txt") { free(t) } });
+    sweep(1, fn() { if t! = fs.canonical_alloc("/d/../d/y.txt") { free(t) } });
+    sweep(3, fn() { for e in fs.walk("/d") { _ = e } });
+    sweep(3, fn() { for e in glob.glob("/d/**/*.txt") { _ = e } });
+    sweep(1, fn() => free(path.join_alloc([_]string("a", "b")[..])));
+    sweep(1, fn() => writing(fn(out) => path.join(out, [_]string("a", "b")[..])));
+    sweep(1, fn() {
+        s := io.StringIn(data: "some input\nlines\n");
+        with &s { if t! = io.read_all() { free(t) } }
+    });
+    sweep(3, fn() {
+        _ = fs.make_dir_all("/gone/a/b");
+        _ = fs.write_all("/gone/a/b/c", "x");
+        _ = fs.remove_all("/gone")
+    })
+}
+
+test "text for people" {
+    opts := [_]cli.Opt((short: 'v', long: "verbose", help: "say more"), (long: "out", value: "FILE", help: "write to FILE"));
+    cmds := [_]cli.Command((name: "add", help: "add"), (name: "remove", help: "remove"));
+    sweep(2, fn() => writing(fn(out) {
+        cli.help(out, "usage: x", opts[..]);
+        cli.commands_help(out, cmds[..]);
+        term.write_sgr(out, term.Style(bold: true));
+        term.write(term.Painter(enabled: true), out, term.Style(fg: .Red), "{}", 1)
+    }));
+    sweep(1, fn() { if z! = zone.from_tz_string("CET-1CEST,M3.5.0,M10.5.0/3") { y := z; y.deinit() } });
+    // A version 1 TZif file: one transition to one local time type, UTC.
+    writing(fn(file) {
+        file.extend("TZif");
+        for _ in 0..16 { file.push(0) }
+        for n in [_]u32(0, 0, 0, 1, 1, 4) { bytes.append_int(file, n, .Big) }
+        bytes.append_int(file, u32(1000), .Big);
+        for _ in 0..7 { file.push(0) }
+        file.extend("UTC\0");
+        sweep(4, fn() {
+            z := zone.parse(file.items) or return;
+            defer z.deinit();
+            expect_eq(z.offset_at(2000).abbreviation, "UTC")
+        })
+    })
+}
+
+test "url and http" {
+    sweep(2, fn() => writing(fn(out) {
+        u := url.parse("http://h.example/a/b?c=d#e") or return;
+        url.write(out, u);
+        url.encode(out, "a b/c");
+        url.resolve(out, u, url.parse("../x/./y") or return)
+    }));
+    echo :: fn(req: http.Request, res: ^http.Response) needs Alloc {
+        res.add_header("X-Method", req.method);
+        res.body.write("{}", req.path)
+    };
+    sweep(5, fn() {
+        l := Net.listen("localhost", 0) or return;
+        defer Net.close_listener(l);
+        u := url.parse("http://localhost/x") or return;
+        u.port = l.local_port() or return;
+        c := Net.connect("localhost", u.port?) or return;
+        defer Net.close(c);
+        _ = http.send_request(c, "POST", u, [_]http.Header((name: "A", value: "b"))[..], "body");
+        s := l.accept() or return;
+        _ = http.handle_connection(s, echo);
+        r := http.read_reply(c, "POST") or return;
+        r.deinit()
+    });
+    sweep(3, fn() {
+        l := Net.listen("localhost", 0) or return;
+        defer Net.close_listener(l);
+        c := Net.connect("localhost", l.local_port() or return) or return;
+        defer Net.close(c);
+        s := l.accept() or return;
+        _ = net.send_all(s, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nA: b\r\n\r\n3\r\nabc\r\n0\r\n\r\n");
+        Net.close(s);
+        r := http.read_reply(c, "GET") or return;
+        r.deinit()
+    });
+    sweep(1, fn() => writing(fn(out) => http.write_date(time.from_unix(0), out)))
+}
+
+test "tasks and channels" {
+    sweep(1, fn() { c := chan.channel(u32, 4); c.deinit() });
+    sweep(1, fn() { c := thread.channel(u32, 4); c.deinit() });
+    sweep(0, fn() { s := fiber.scheduler(Out); s.deinit() })
+}

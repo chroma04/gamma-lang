@@ -1,0 +1,15 @@
+test "lists and slices" ... ok
+test "str" ... ok
+test "collections" ... ok
+test "big" ... ok
+test "json" ... ok
+test "toml" ... ok
+test "csv" ... ok
+test "regex" ... ok
+test "encodings and compression" ... ok
+test "image" ... ok
+test "files and paths" ... ok
+test "text for people" ... ok
+test "url and http" ... ok
+test "tasks and channels" ... ok
+14 passed, 0 failed

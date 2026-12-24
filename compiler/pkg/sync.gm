@@ -134,7 +134,7 @@ direct_dependencies :: fn(dir: string, res: ?load.Resolution) -> string!List(loa
     for dep in manifest.deps {
         if .Path(p) = dep.source {
             full := join(dir, p);
-            out.push(load.Dep(name: dep.name, dir: canonicalize(full) or full))
+            out.push(load.Dep(name: dep.name, dir: canonicalize(full) or full, native: dep.native))
         }
     }
     out

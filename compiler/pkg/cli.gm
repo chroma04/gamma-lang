@@ -18,6 +18,7 @@ pub USAGE :: ``package commands:
           gamma add <name> --git <url> [--tag <tag> | --branch <branch> | --rev <rev> | --version <req>]
                     [--subdir <path>] [--dir <dir>]
           gamma add <name> --url <url.tar.gz> [--sha256 <hex>] [--subdir <path>] [--dir <dir>]
+          --foreign lets the package run C code and use `Sys` (`foreign = true`)
   remove  remove a dependency: gamma remove <name> [--dir <dir>]
   cache   the cache of fetched packages and native builds:
           gamma cache dir                     print the cache directory
@@ -182,7 +183,7 @@ relative_path :: fn(from, target: string) -> string needs Alloc {
 
 add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     keys := [10]string("path", "git", "url", "sha256", "tag", "branch", "rev", "version", "subdir", "dir");
-    p := try usage_failure(parse_args(args, keys[..], [0]string()[..]));
+    p := try usage_failure(parse_args(args, keys[..], [1]string("foreign")[..]));
     if p.pos.len is not 1 { return !Failure.Usage("`add` needs exactly one dependency name") }
     name := p.pos[0];
     if problem? = load.name_problem(name, "dependency") { return !fail(problem) }
@@ -236,7 +237,7 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
     _ = load.parse_manifest(old_text) or e => {
         return !fail(str.format("{}:{}: {}", manifest_path, e.line, e.msg))
     };
-    new_text := add_dependency(old_text, name, dep) or e => { return !fail(e) };
+    new_text := add_dependency(old_text, name, dep, has_flag(&p, "foreign")) or e => { return !fail(e) };
     // The manifest is checked as it would be written, and put back if resolving fails.
     _ = load.parse_manifest(new_text) or e => {
         return !fail(str.format("{}:{}: {}", manifest_path, e.line, e.msg))

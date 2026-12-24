@@ -1,0 +1,5 @@
+test "decoding gives back what was encoded" ... ok
+test "a run longer than 255" ... ok
+test "input that encode does not write" ... ok
+test "nothing leaks when memory runs out" ... ok
+4 passed, 0 failed

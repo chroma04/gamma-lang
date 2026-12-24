@@ -53,9 +53,14 @@ valid until the next insertion or removal. When `entry` stores a new key (`found
 false), the caller may replace the stored key through `key` with one equal to it, such
 as a copy the map owns; `remove_entry` returns that key so it can be released.
 
-Each map stores a seed chosen at construction without performing effects; copies of the
-map keep it. The table uses open addressing with linear probing; lookups, insertions
-and removals take expected constant time.
+The table uses open addressing with linear probing; lookups, insertions and removals
+take expected constant time.
+
+**Keys chosen by an attacker.** Every map hashes with the same fixed seed, so whoever
+chooses the keys (the fields of a request, say) can choose many that collide, and each
+operation then takes time proportional to their number. Where that matters, bound the
+number of keys, use `std/collections/ordered_map`, whose operations are logarithmic for
+any keys, or give `hash_map_with` a keyed hash with a secret of your own.
 
 ## Type aliases
 

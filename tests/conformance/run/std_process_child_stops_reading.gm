@@ -1,0 +1,16 @@
+// A child that ends while a large write to its input waits for room: the write is cut short,
+// and the signal that comes with it (SIGPIPE) does not end the program.
+//! os: unix
+process :: import "std/process"
+
+main :: fn() needs Out + Proc + Alloc + Clock + Sys {
+    input := make_fill(1_000_000, u8('x'));
+    defer free(input);
+    limit := Duration(ns: 10_000_000_000);
+    o := process.output_within([_]string("sleep", "0.1"), limit, input: input) or e => {
+        print("error {}\n", e);
+        return
+    };
+    defer o.deinit();
+    print("{}\n", o.status)
+}

@@ -135,6 +135,9 @@ pub line_col :: fn(f: ^const SourceFile, offset: u32) -> LineCol {
     LineCol(line: (lo + 1).to(u32), col: (col + 1).to(u32))
 }
 
+/// The number of lines; text that ends with a line feed has an empty one after it.
+pub line_count :: fn(f: ^const SourceFile) -> u32 => f.line_starts.len.to(u32)
+
 /// The text of the 1-based line `line`, without its terminator.
 pub line_text :: fn(f: ^const SourceFile, line: u32) -> string {
     i := usize(line.max(1) - 1);

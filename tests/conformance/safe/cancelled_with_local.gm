@@ -1,0 +1,16 @@
+//! mode: safe
+//! exit: 134
+// Cancelling a continuation ends the locals of its fiber's `with` body before the clause goes on (§14.5, §18.7).
+F :: effect { f: fn(x: i64) -> i64 }
+C2 :: effect { c2: ctl(x: ^i64) -> i64 }
+address :: fn(p: ^i64) -> ^i64 => p
+main :: fn() needs Alloc + Out {
+    n: i64 = 0;
+    sk: []u8 = make(u8, 65536);
+    defer free(sk);
+    h :: handler C2 { c2(p, k) => { k.cancel(); break p^ } };
+    r: i64 = with h on sk {
+        x: i64 = 7; C2.c2(address(&x))
+    };
+    print("{} {}\n", r, n)
+}

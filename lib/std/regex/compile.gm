@@ -134,6 +134,7 @@ pub compile :: fn(pattern: string) -> Error!Regex needs Alloc {
     first: ?u8 = null;
     if .Char(ch) = prog[1] and ch < 0x80 { first = ch.wrap(u8) }
     re := Regex(prog: prog, ranges: p.ranges, source: source, names: p.names, ngroups: usize(p.ngroups), a: a, b: b, stack: stack, work: work, slots: slots, first: first, alloc: Alloc.current(), use_dfa: false, rprog: list(Inst), classes: [256]u8(..0), stride: 0, high_gives_up: false, nullable: false, fwd: no_dfa(), rev: no_dfa());
+    errdefer re.rprog.deinit();
     if not has_assertion(prog.items) {
         rc := Compiler(nodes: p.nodes.items, kids: p.kids.items, prog: &re.rprog, reverse: true);
         // The reversed program is no larger than the program, so this cannot fail.

@@ -47,6 +47,10 @@ pub Scope :: struct {
     /// Block: how many of the `defer`s the exits so far run (the deepest entry of its
     /// segment in use). The others: 1 once an exit uses the scope's rung.
     pub used: usize = 0,
+    /// The LIR instruction it is the scope of, and for a loop's the `Loop` (`lc_safe_unwound`);
+    /// `null` for a function's body, and where branches rather than exits land.
+    pub inst: ?^const lir.Inst = null,
+    pub loop: ?^const lir.Inst = null,
 }
 
 pub FnGen :: struct {

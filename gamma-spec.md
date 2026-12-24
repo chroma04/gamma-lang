@@ -327,6 +327,9 @@ The top level of a file, and the bodies of `foreign` blocks and top-level `when`
 
 - A **module** is a directory. Every `.gm` file directly inside the directory belongs to the module; subdirectories are separate modules, and a directory without `.gm` files is not a module. All files of a module share one top-level namespace, and the order of files and of declarations within them has no meaning.
 - A **package** is a directory tree containing a `gamma.toml` manifest at its root. The manifest names the package and lists its dependencies, each as a name mapped to a source location and version. The manifest format is implementation-defined, except as stated here; the reference implementation's is described in chapter 15 of the guide (`docs/guide/15-packages.md`).
+- **A dependency leaves the language only with permission.** The manifest entry of a dependency can allow it to run foreign code (`foreign = true` in the reference implementation). A package is **trusted** if it is the root package, the standard library, or a dependency that a trusted package's entry allows. It is a compile error if a loaded module of any other package contains a `foreign` block (§19.2), names `Sys` in an effect set, directly or through a named effect set (§12.10), or names the default handler providers `system_io` or `system_output` (§21.1), which give a function the operating system without a trace in its type. A build that would compile C files or link libraries for such a package is an error too.
+
+  *Rationale.* Effects say what a function can reach, but `foreign` functions declared `needs not` and handlers installed inside a function are trusted, not checked, so they say it only of code one trusts. Without this rule, adding a dependency would trust all of its code, and that of its dependencies, silently.
 - The **root module** of a program is the module named on the compiler's command line. (The reference implementation also accepts a single `.gm` file there, which then forms a module by itself.) It must declare `main` (§3.7). A library has no `main`; a tool that only checks a root module without `main` (the reference implementation's `gamma check`) checks it as a library, with its tests (§3.8).
 
 ### 3.2 Imports
@@ -376,9 +379,7 @@ Top-level declarations and struct fields are private to their module unless mark
 ```
 top_decl = [ doc ] { attribute } [ visibility ] binding
          | 'when' expr top_block { 'else' 'when' expr top_block } [ 'else' top_block ]
-         | handler_decl
-         | 'test' string_lit block
-         | 'bench' string_lit block
+         | { attribute } ( handler_decl | 'test' string_lit block | 'bench' string_lit block )
 binding  = ident '::' expr
          | ident ':' type ':' expr
          | ident '.' ident '::' fn_lit                // a function in a type's namespace
@@ -474,7 +475,7 @@ Test :: effect {
 }
 ```
 
-`expect`, `expect_eq` and `ok` (§21.6) are ordinary functions that perform `Test`: `expect(c)` fails the test unless `c` holds, `expect_eq(a, e)` unless `a is e`, and `ok(x)` returns the success value of a result `x` or fails the test, reporting the error. A helper that checks something on a test's behalf declares `needs Test`, which says in its signature that it can fail a test. Because `fail` is an `esc` operation, a failure unwinds the test's frames, running their `defer`s, and ends the test; the test handler then writes the report: the `note`s, the message, and the location with the function containing it. Wherever a test reports an error value it is formatted as by `{}` (§21.6.1), so an enum value is `.Name`, without the type name that `main` adds (§3.7). Only test and benchmark bodies are given a handler for `Test`; `main` cannot perform it.
+`expect`, `expect_eq` and `ok` (§21.6) are ordinary functions that perform `Test`: `expect(c)` fails the test unless `c` holds, `expect_eq(a, e)` unless `a is e`, and `ok(x)` returns the success value of a result `x` or fails the test, reporting the error. A helper that checks something on a test's behalf declares `needs Test`, which says in its signature that it can fail a test. Because `fail` is an `esc` operation, a failure unwinds the test's frames, running their `defer`s, and ends the test; the test handler then writes the report: the `note`s, the message, the location with the function containing it, and the source line there. Wherever a test reports an error value it is formatted as by `{}` (§21.6.1), so an enum value is `.Name`, without the type name that `main` adds (§3.7). Only test and benchmark bodies are given a handler for `Test`; `main` cannot perform it.
 
 Running a program's tests runs those of its root module and of every module of the same package that the root module imports, directly or indirectly; the tests of the standard library and of dependency packages run only when one of their modules is the root. A test passes if its body completes; it fails if it performs `fail`, if a trap occurs, or if the test `Alloc` handler detects a leak, which it reports with the size of each block still allocated and, for blocks from `new`, `make`, `make_fill` and `dupe`, the source location of that call (a test that failed is not also checked for leaks). Test names in a module must be distinct.
 
@@ -2715,7 +2716,7 @@ This is how a stored function pointer can be polymorphic in its effects without 
 
 > if `a is b`, then `@hash(a, s) is @hash(b, s)` for every seed `s`.
 
-The algorithm is implementation-defined, need not be stable across builds or targets, and must give good distribution (it is meant for hash tables, not for persistence or security). It is constant-evaluable for values that contain no pointers or function pointers (a null optional pointer contains none), and a hash computed at compile time is the one the program computes for the same value and seed when it runs, so a table built at compile time can be searched at run time; hashing a value that holds a pointer at compile time is an error. Because it is defined by the compiler from the type's structure, it never needs to be written by hand and cannot be overridden; a container that needs a different notion of equality takes its own `hash` and `eq` functions (§16.4).
+The algorithm is implementation-defined, need not be stable across builds or targets, and must give good distribution (it is meant for hash tables, not for persistence or security: given the seed, values that collide can be constructed, so a table whose keys an attacker chooses needs a secret in its hash or a bound on their number). It is constant-evaluable for values that contain no pointers or function pointers (a null optional pointer contains none), and a hash computed at compile time is the one the program computes for the same value and seed when it runs, so a table built at compile time can be searched at run time; hashing a value that holds a pointer at compile time is an error. Because it is defined by the compiler from the type's structure, it never needs to be written by hand and cannot be overridden; a container that needs a different notion of equality takes its own `hash` and `eq` functions (§16.4).
 
 ### 16.9 No user-defined traits
 
@@ -2936,7 +2937,7 @@ libc :: foreign "c" {
 
 - `foreign "lib" { … }` declares functions (and `#global` variables) provided by the named library ("c" is the C standard library; other names are passed to the linker). The block is bound to a name like a module. `#link_name("sym")` on a member overrides the symbol name. Since both reach the linker, a library name consists of letters, digits and `_ . + -` and does not begin with `-`, and a symbol name of letters, digits and `_ $ . @`. In a Safe build (§18.7) pointers and callbacks are marshaled across the C ABI boundary so standard system and C libraries link directly.
 - Parameter and result types must be C-compatible.
-- A foreign function needs `Sys` unless annotated. An annotation with a smaller set — usually `needs not`, the empty set, which ends the signature and is allowed only here — is a **trusted assertion** by the programmer that the C function touches nothing but its arguments; it is not verified. (`needs not Alloc` is a syntax error: Gamma has no way to exclude an effect, and `not` never means "everything but".) Foreign functions are never evaluated at compile time regardless (§17.6).
+- A foreign function needs `Sys` unless annotated. An annotation with a smaller set — usually `needs not`, the empty set, which ends the signature and is allowed only here — is a **trusted assertion** by the programmer that the C function touches nothing but its arguments; it is not verified. A dependency may contain a `foreign` block only with permission (§3.1). (`needs not Alloc` is a syntax error: Gamma has no way to exclude an effect, and `not` never means "everything but".) Foreign functions are never evaluated at compile time regardless (§17.6).
 - **Variadic** functions are declared with a final `...`. Arguments passed in the variadic position must have C-compatible scalar types of at least C `int` width for integers and `f64` for floats (C's default argument promotions are not applied implicitly; convert explicitly, e.g. `c.c_int(x)`, `f64(y)`). Gamma functions use rest parameters (§11.2) instead.
 - Narrowing at the boundary (`usize` lengths to `c.c_uint`, and so on) is never implicit: write `n.to(c.c_uint)` or `n.checked(c.c_uint) or …`. `T(x)` checks the *type's* range, never a proven value range, so that legality never depends on how clever the compiler's analysis is.
 - An interpreter may call foreign functions itself, with the semantics of a native call: C sees the memory the pointers it is given point to, and what C writes there is visible afterwards. Where it cannot give a call those semantics (a library it cannot load, a signature it cannot pass), it must run the program natively instead.
@@ -3068,7 +3069,7 @@ Attributes precede the declaration, field, or type literal they modify. Intrinsi
 | `#tied(p)` | function | the result points into memory reached through the argument for `p` | 15.7 |
 | `#invalidates(p, …)` | function | a call may free or move the memory the arguments for the named parameters own | 15.7 |
 | `#deprecated`, `#deprecated("msg")` | declaration | a warning at each use, quoting the message | — |
-| `#allow("rule", …)` | top-level declaration | no meaning for the program; tools that report on code (the `gamma` tool's `lint` command) report none of the named rules inside the declaration. The arguments are string literals; whether they name rules is for those tools to check, not for compiling (§23.2) | — |
+| `#allow("rule", …)` | top-level declaration (handler declarations, tests and benchmarks have no other attribute) | no meaning for the program; tools that report on code (the `gamma` tool's `lint` command) report none of the named rules inside the declaration. The arguments are string literals; whether they name rules is for those tools to check, not for compiling (§23.2) | — |
 
 ### 20.3 Intrinsics
 
@@ -3476,6 +3477,7 @@ Every standard module belongs to exactly one of the domains below. Each domain h
 | **7. Network and web** | sockets and the web's plain-text protocols: `net`, `url`, `http` | a JSON API server; a client that fetches a resource over HTTP and decodes its JSON; a line-based TCP chat server | URLs (RFC 3986) and HTTP/1.1 (RFC 9110, RFC 9112) over TCP, without TLS (§22.6); no HTTP/2 or HTTP/3, WebSocket, routing or middleware frameworks, cookies and sessions, or mail |
 | **8. Concurrency** | running work at the same time: `thread`, `fiber` | a program that processes files in parallel on worker threads; a producer-consumer pipeline over channels; a generator that streams values lazily | no runtime beyond `std/fiber`'s scheduler, actor frameworks or distributed computing |
 | **9. Images** | pixels in memory and on disk: `image` | a renderer of a fractal to an image file; a plotter that draws a data series as a line chart; a tool that loads an image, converts it (grayscale, scaling) and saves it | one RGBA pixel buffer with filled and outlined lines, rectangles and circles; the PNG and Netpbm formats; no text rendering, windows, GPU access, other formats (JPEG, GIF, WebP), vector graphics or color management |
+| **10. Testing** | checking code beyond single examples: `testing` | a codec tested on random inputs, which shows the smallest input that does not come back; a function tested with memory running out at each of its allocations | random inputs drawn through `Rand` with one general way of making them smaller, allocation failures and allocation counts; no assertion or mocking libraries (tests check with `expect` and replace effects with handlers), snapshot files, coverage-guided fuzzing or test runners |
 
 **Bounds.** The list of domains, each domain's starter programs and its ceiling change only through a change to this specification, which must argue the addition against §22.6 and the rationale below. A domain holds at most ten areas (top-level `std/<area>` names; an area's submodules count with it). A starter program is described in a sentence, is a program a newcomer writes in their first week, and its reference implementation (§22.3) fits in about two hundred lines.
 
@@ -3522,7 +3524,7 @@ Modules follow the core library's conventions, so that learning one teaches the 
 
 ### 22.6 Outside the standard library
 
-These belong in packages, whatever their popularity: cryptography and TLS, databases (engines and drivers), graphical user interfaces and windowing, audio and video, application protocols other than HTTP/1.1, image formats other than those of domain 9, serialization and compression formats other than those of domain 2, bindings to particular C libraries, and frameworks (web, test, logging, game) beyond the minimal service of §22.5. Each domain's ceiling (§22.2) draws the same line within its subject.
+These belong in packages, whatever their popularity: cryptography and TLS, databases (engines and drivers), graphical user interfaces and windowing, audio and video, application protocols other than HTTP/1.1, image formats other than those of domain 9, serialization and compression formats other than those of domain 2, bindings to particular C libraries, and frameworks (web, test, logging, game) beyond the minimal service of §22.5 and domain 10. Each domain's ceiling (§22.2) draws the same line within its subject.
 
 *Cryptography* here means whatever needs dedicated security maintenance: ciphers, message authentication codes and other keyed constructions, signatures, key exchange, key derivation, password hashing, and the protocols built on them (TLS). Fixed, unkeyed digests and checksums of published standards, used to detect corruption and to identify content (CRC-32, Adler-32, SHA-256), are not excluded: they have one settled definition, no parameters to choose wrongly, and a test-vector suite that leaves nothing to interpretation, so they are admitted on reason 2 (§22.4). A digest in the library carries no promise beyond its standard; whether it suits a security purpose is the caller's decision.
 
@@ -3605,9 +3607,7 @@ file          = { top_decl }                                    // no separators
 
 top_decl      = { attribute } [ visibility ] binding
               | 'when' expr top_block { 'else' 'when' expr top_block } [ 'else' top_block ]
-              | handler_decl
-              | 'test' STRING block
-              | 'bench' STRING block
+              | { attribute } ( handler_decl | 'test' STRING block | 'bench' STRING block )
               | intrinsic_call                                  // @static_assert(...)
 top_block     = '{' { top_decl } '}'
 

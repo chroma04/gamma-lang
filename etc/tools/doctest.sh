@@ -7,7 +7,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 gamma=${GAMMA:-gamma}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-printf '[package]\nname = "doctest"\n\n[dependencies]\netc = { path = "%s" }\n' "$root" > "$work/gamma.toml"
+printf '[package]\nname = "doctest"\n\n[dependencies]\netc = { path = "%s", foreign = true }\n' "$root" > "$work/gamma.toml"
 
 if [ $# -eq 0 ]; then
     set -- $(cd "$root" && "$root/tools/modules.sh")

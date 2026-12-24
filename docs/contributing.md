@@ -546,7 +546,7 @@ the script against archives built locally. To try it: `bootstrap/build.sh`, then
 
 `etc/` is the package `etc`: libraries that are not part of the standard library, several
 of them over C libraries (SQLite, OpenSSL, libyaml, PCRE2, liblzma, libbz2, SDL 2). Programs
-depend on it as `etc = { git = "https://github.com/chroma04/gamma-lang", subdir = "etc" }`,
+depend on it as `etc = { git = "https://github.com/chroma04/gamma-lang", subdir = "etc", foreign = true }`,
 and it is released with Gamma, so `etc/gamma.toml` has the compiler's version. It has its
 own rules in `etc/AGENTS.md` and its own test script: from `etc/`,
 `GAMMA=../target/bootstrap/gamma tools/test.sh [MODULE...]` runs the modules' tests, their

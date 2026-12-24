@@ -3,10 +3,12 @@ test "parse rejects letters" ... ok
 test "errors propagate" ... FAILED
     error: .BadDigit(at: 1)
       at tests/conformance/test/tests.gm:27:10 in test "errors propagate"
+        n := ok(parse_u16("9x"));
 test "expectations fail" ... FAILED
     some output
     expectation failed: math
       at tests/conformance/test/tests.gm:33:5 in test "expectations fail"
+        expect(1 + 1 is 3, "math")
 test "leaks are caught" ... FAILED
     leaked 4 bytes
       4 bytes allocated at tests/conformance/test/tests.gm:37:10

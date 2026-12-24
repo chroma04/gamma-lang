@@ -126,7 +126,11 @@ Applies to all Gamma in the repo (compiler, lib, examples, bench, tools, tests, 
 - Re-apply after big edits: `gamma lint --fix` on each linted root (see `docs/contributing.md`).
 
 ## Standard library policy (§22)
-- Closed nine-domain scope (all nine have tested reference examples in `examples/`). Admit
+- **`std/testing` shrinks by replaying recorded `Rand` words** (per-type generators would need
+  traits); a trap ends the process, so it cannot shrink.
+- **`foreign = true`** (`compiler/load/native.gm`): one rule for path, git and url, passed on
+  only by allowed packages; covers `system_io`/`system_output`, which leave no trace in types.
+- Closed ten-domain scope (all ten have tested reference examples in `examples/`). Admit
   new modules or APIs only with concrete recurring evidence.
 - `HashMap` lives in `std/collections/hash_map` (backed by `lib/core/map.gm` for the test
   runner's allocation tracker); sorted map is `std/collections/ordered_map`.

@@ -3,4 +3,4 @@ name = "gamma_fuzz"
 version = "0.1.0"
 
 [dependencies]
-gammac = { path = "../compiler" }
+gammac = { path = "../compiler", foreign = true }

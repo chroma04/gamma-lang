@@ -73,7 +73,7 @@ pub run :: fn(s: ^sema.Sema, input: string, opts: driver.Options) -> u8 needs Al
     }
     filtered_out: ?usize = null;
     if opts.filter is not null { filtered_out = cases.len - chosen.len }
-    report := Report(bench: bench, filtered_out: filtered_out, show_output: opts.show_output, time: opts.time, started: Clock.now().ns);
+    report := Report(sm: s.l.sm, bench: bench, filtered_out: filtered_out, show_output: opts.show_output, time: opts.time, started: Clock.now().ns);
     if opts.interp {
         run_interp_tests(s, input, opts, cases, chosen.items, bench, &report) or code => return code;
         return finish(&report)
@@ -370,8 +370,8 @@ ask_fork :: fn(p: ^Pool, j: usize) -> Forked needs Sys {
 }
 
 test "selection by filter" {
-    a := sema.TestCase(name: "parse digits", module: null, entry: 0);
-    b := sema.TestCase(name: "other", module: "lib/json", entry: 1);
+    a := sema.TestCase(name: "parse digits", module: null, entry: 0, body: 0);
+    b := sema.TestCase(name: "other", module: "lib/json", entry: 1, body: 1);
     expect(selected(a, null));
     expect(selected(a, "digits"));
     expect(not selected(a, "json"));

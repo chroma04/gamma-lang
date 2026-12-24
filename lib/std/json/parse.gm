@@ -20,14 +20,11 @@ skip_ws :: fn(p: ^Parser) {
 /// Parses `text`, which must be one JSON value.
 pub parse :: fn(text: string, max_depth: usize = 512) -> ParseError!Document needs Alloc {
     a := arena.new();
+    errdefer a.deinit();
     p := Parser(text: text, pos: 0, max_depth: max_depth);
     res: ParseError!Value = .Null;
     with a.allocator() { res = parse_document(&p) }
-    root := res or e => {
-        a.deinit();
-        return !e
-    };
-    Document(root: root, arena: a)
+    Document(root: try res, arena: a)
 }
 
 parse_document :: fn(p: ^Parser) -> ParseError!Value needs Alloc {

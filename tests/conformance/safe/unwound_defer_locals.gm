@@ -1,0 +1,24 @@
+//! mode: safe
+// The locals of a deferred statement live while an exit runs it, each time it does (§8.8, §18.7).
+Stop :: effect { stop: esc() -> i64 }
+
+same :: fn(p: ^i64) -> ^i64 => p
+
+main :: fn() needs Out {
+    total: i64 = 0;
+    h :: handler Stop { stop() => break 100 };
+    for i in 0..3 {
+        r: i64 = with h {
+            defer {
+                x: i64 = i;
+                p := same(&x);
+                p^ += 1;
+                { y: i64 = p^; same(&y)^ += 1; total += y };
+                for j in 0..2 { z: i64 = j; same(&z)^ += p^; total += z }
+            }
+            if i is 1 { 5 } else { Stop.stop() }
+        };
+        total += r
+    }
+    print("{}\n", total)
+}

@@ -49,7 +49,8 @@ pub check_program :: fn(s: ^Sema, root: usize, tests: bool) needs Load {
     check_escapes(s);
     check_dangling_addresses(s);
     check_dead_values(s);
-    check_continuations(s)
+    check_continuations(s);
+    s.l.report_native_uses()
 }
 
 /// Follows the bodies of the instances of generic functions requested so far, as

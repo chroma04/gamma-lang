@@ -1,0 +1,114 @@
+//! Run-length compresses standard input, or restores it with `-d`: a run of up to 255
+//! equal bytes becomes two bytes, its length and the byte.
+//!
+//! ```sh
+//! gamma run runlength.gm < data/runs.txt | gamma run runlength.gm -d
+//! gamma test runlength.gm
+//! ```
+//!
+//! What it shows: tests on random inputs with `std/testing`, which report the smallest
+//! input that fails, and tests of what happens when memory runs out.
+
+io :: import "std/io"
+random :: import "std/random"
+testing :: import "std/testing"
+
+DecodeError :: enum {
+    /// The input ends after a length.
+    Truncated,
+    /// The length at this offset is 0, which `encode` never writes.
+    EmptyRun(at: usize),
+}
+
+/// The bytes of `data` run-length encoded, released with `free`.
+encode :: fn(data: []const u8) -> []u8 needs Alloc {
+    out := list(u8);
+    errdefer out.deinit();                      // when `push` runs out of memory
+    i: usize = 0;
+    while i < data.len {
+        n: usize = 1;
+        while n < 255 and i + n < data.len and data[i + n] is data[i] { n += 1 }
+        out.push(n.to(u8));
+        out.push(data[i]);
+        i += n
+    }
+    out.into_slice()
+}
+
+/// The bytes `encode` was given, released with `free`.
+decode :: fn(data: []const u8) -> DecodeError![]u8 needs Alloc {
+    out := list(u8);
+    errdefer out.deinit();
+    i: usize = 0;
+    while i < data.len {
+        if i + 1 is data.len { return !.Truncated }
+        if data[i] is 0 { return !.EmptyRun(at: i) }
+        for _ in 0..data[i] { out.push(data[i + 1]) }
+        i += 2
+    }
+    out.into_slice()
+}
+
+main :: fn() -> u8 needs Alloc + Env + In + Out + Err {
+    args := Env.args();
+    restore := args.len is 2 and args[1] is "-d";
+    if args.len > 1 and not restore {
+        eprint("usage: runlength [-d] < input\n");
+        return 2
+    }
+    input := io.read_all() or e => {
+        eprint("runlength: {}\n", e);
+        return 1
+    };
+    defer free(input);
+    output := if restore => decode(input) or e => {
+        eprint("runlength: {}\n", e);
+        return 1
+    } else encode(input);
+    defer free(output);
+    Out.write(output);
+    0
+}
+
+/// A list of up to `max` bytes with few different values, so that it has runs.
+random_bytes :: fn(max: usize) -> List(u8) needs Alloc + Rand {
+    out := list(u8);
+    errdefer out.deinit();
+    for _ in testing.up_to(max) { out.push('a' + random.below(u8(3))) }
+    out
+}
+
+test "decoding gives back what was encoded" {
+    testing.property(300, fn() => {
+        data := random_bytes(40);
+        defer data.deinit();
+        print("data = {}\n", string(data.items));     // shown for the smallest input that fails
+        packed := encode(data.items);
+        defer free(packed);
+        back := ok(decode(packed));
+        defer free(back);
+        expect_eq(back, data.items)
+    })
+}
+
+test "a run longer than 255" {
+    data := make_fill(600, u8('x'));
+    defer free(data);
+    packed := encode(data);
+    defer free(packed);
+    expect_eq(packed, [_]u8(255, 'x', 255, 'x', 90, 'x')[..])
+}
+
+test "input that encode does not write" {
+    expect(decode("\x03") is !.Truncated);
+    expect(decode("\x01a\x00b") is !.EmptyRun(at: 2))
+}
+
+test "nothing leaks when memory runs out" {
+    n := testing.fail_each_allocation(fn() => {
+        packed := encode("aaabccccccd");
+        defer free(packed);
+        free(ok(decode(packed)))
+    });
+    expect(n > 1)
+}

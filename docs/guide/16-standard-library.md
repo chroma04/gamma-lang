@@ -11,7 +11,7 @@ Every example here is a whole program. Save one as `tour.gm` and run it with `ga
 - The **core library** is in every module without an import: the ambient effects (`Out`, `Alloc`, `Fs`, ...), allocation (`new`, `make`, `free`, ...), the iterators of [chapter 8](08-iteration.md), `List`, `print`, `assert` and `expect`, the `Duration` and `Instant` types, and the builtin methods of numbers, slices and strings. The language definition needs these.
 - The **standard modules** are imported by path: `str :: import "std/str"`. Each has one subject and costs nothing in programs that do not import it. They are written in Gamma, so a program that imports `std/str` or `std/json` gets the same behavior in the interpreter and in compiled code.
 
-The standard library aims to let you build a first real program in each of nine domains without any package: text, data formats, numbers, collections, the system, command-line tools, network and web, concurrency, and images. Each domain has a few *starter programs* (a CSV-to-JSON converter, a JSON API server, a fractal rendered to an image, ...) that fix how deep it goes; the [`examples/`](../../examples/README.md) directory holds a reference implementation of every one. What lies beyond a domain's depth (TLS and other cryptography, databases, user interfaces, other formats and protocols, frameworks) belongs in [packages](15-packages.md); §22.2 lists the domains and §22.6 what the library leaves out, and why.
+The standard library aims to let you build a first real program in each of ten domains without any package: text, data formats, numbers, collections, the system, command-line tools, network and web, concurrency, images, and testing. Each domain has a few *starter programs* (a CSV-to-JSON converter, a JSON API server, a fractal rendered to an image, ...) that fix how deep it goes; the [`examples/`](../../examples/README.md) directory holds a reference implementation of every one. What lies beyond a domain's depth (TLS and other cryptography, databases, user interfaces, other formats and protocols, frameworks) belongs in [packages](15-packages.md); §22.2 lists the domains and §22.6 what the library leaves out, and why.
 
 Four conventions hold across the library, so that learning one module teaches the rest:
 
@@ -1217,6 +1217,26 @@ P2
 ```
 
 Like the other formats, files are bytes in memory, read with `fs.read_all` and written with `fs.write_all`. The image has no text: label a chart in the program's output, as [`plot.gm`](../../examples/plot.gm) does. [`fractal.gm`](../../examples/fractal.gm) renders the Mandelbrot set and [`imgconvert.gm`](../../examples/imgconvert.gm) converts and scales image files.
+
+## Testing: `std/testing`
+
+The core library has what one test needs: `expect`, `expect_eq`, `ok` and the handlers a test runs under ([chapter 13](13-safety.md#tests)). `std/testing` runs a test body many times. `property(n, body)` gives it `n` random inputs through `Rand` and reports the smallest one that fails; `fail_each_allocation(body)` makes each of its allocations fail in turn and checks that the rest is released. A `Tracker` counts the allocations of a piece of code, to show that a path does not allocate:
+
+```gamma test
+testing :: import "std/testing"
+
+test "a list that has room does not allocate" {
+    t := testing.tracker();
+    with testing.allocator(&t) {
+        xs := list(u32);
+        defer xs.deinit();
+        xs.reserve(100);
+        before := t.allocations;
+        for i in 0..100 { xs.push(u32(i)) }
+        expect_eq(t.allocations, before)
+    }
+}
+```
 
 ## The rest of the tour
 

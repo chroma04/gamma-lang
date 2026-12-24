@@ -363,10 +363,11 @@ test "cubes" ... FAILED
     actual:   9
     expectation failed: the values differ
       at squares.gm:9:5 in test "cubes"
+        expect_eq(cube(2), 10)
 1 passed, 1 failed
 ```
 
-A test outside the root module is reported with its module's directory, relative to the package root: `test "parses" in util/json ... ok`. The command exits with status 1 if any test failed.
+The last line of a failure is the source line that failed. A test outside the root module is reported with its module's directory, relative to the package root: `test "parses" in util/json ... ok`. The command exits with status 1 if any test failed.
 
 Options of `gamma test`:
 

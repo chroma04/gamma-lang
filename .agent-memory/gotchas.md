@@ -147,3 +147,10 @@ Current operational traps only. Delete entries once fixed or obsolete.
   tests need ABI 14: `npx tree-sitter generate --abi 14`. After regenerating, bump `rev` in
   `editors/zed/extension.toml` to the pushed grammar commit (`check-queries.sh` enforces it).
 - **Compare interp vs C output:** use `printf '%s\n'`, never `echo` (dash `echo` expands `\n`).
+- **Windows without a Windows host:** `apt-get install wine wine64 gcc-mingw-w64-x86-64`, build
+  `gamma build compiler --target=x86_64-w64-mingw32 -o gamma.exe`, run it with `env -i HOME=…
+  WINEPREFIX=… WINEDEBUG=-all wine gamma.exe check …` (Wine aborts with the session's whole
+  environment). Set `GAMMA_STD` with `\` (as CI's harness does): `/` alone hides path bugs.
+- **Changes to Safe codegen** (`cgen/safe*`, scopes, unwinding): the default suite runs few programs
+  as Safe builds. Run `GAMMA_TEST_SAFE=1 tools/test.sh conformance/ native_build/` with gcc and
+  clang, and the proof comparison; missed dead locals and false traps show up in different ones.

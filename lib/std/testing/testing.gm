@@ -1,0 +1,348 @@
+//! Tests on many inputs, and tests of what happens when memory runs out.
+//!
+//! `property` runs a test body on many random cases. The body draws its input from `Rand`,
+//! with `std/random` or anything else that performs it, and checks with `expect` as any
+//! test does. The first case that fails is made smaller for as long as it still fails, and
+//! the test then fails with the smallest case found, whose output is the only one shown.
+//!
+//! `fail_each_allocation` runs a body once for each allocation it makes, with that one
+//! failing, and checks that the memory allocated before it is released on the way out.
+//!
+//! ```gamma test
+//! random :: import "std/random"
+//! testing :: import "std/testing"
+//!
+//! /// The pages that `rows` rows fill, 25 to a page.
+//! page_count :: fn(rows: u32) -> u32 => (rows + 24) / 25
+//!
+//! /// `n` squares, released with `free`.
+//! squares :: fn(n: u32) -> []u32 needs Alloc {
+//!     l := list(u32);
+//!     errdefer l.deinit();                       // `push` may run out of memory
+//!     for i in 0..n { l.push(i * i) }
+//!     l.into_slice()
+//! }
+//!
+//! test "all rows fit on the pages" {
+//!     testing.property(200, fn() => {
+//!         rows := random.below(u32(1000));
+//!         print("rows = {}\n", rows);            // shown for the case that is reported
+//!         expect(page_count(rows) * 25 >= rows)
+//!     })
+//! }
+//!
+//! test "squares releases its list when memory runs out" {
+//!     n := testing.fail_each_allocation(fn() => free(squares(100)));
+//!     expect(n > 1)
+//! }
+//! ```
+//!
+//! With `rows / 25` for the number of pages, the first test fails showing `rows = 1`.
+//!
+//! #### Properties
+//!
+//! - **The cases are the same on every run**: they depend on their number alone, so a
+//!   failure repeats until it is fixed.
+//! - **A case must depend on nothing but `Rand`** and values that do not change. A body
+//!   that changes something outside it (a counter, a file) sees what the cases before it
+//!   left.
+//! - **Smaller means fewer draws, and smaller numbers**: the helpers of `std/random` give
+//!   the start of their range for the smallest draw. For a list, draw before each element
+//!   whether there is one, as `up_to` does, rather than a length first: an element can then
+//!   be taken out of the middle.
+//! - **A trap is not a failure that can be retried**: it ends the test's process, so the
+//!   case is not made smaller. Run the property with `verbose: true` to see the output of
+//!   every case; the last one is the one that trapped.
+
+random :: import "std/random"
+
+// ---------------------------------------------------------------------------------
+// Properties
+// ---------------------------------------------------------------------------------
+
+/// The words a case drew from `Rand`: recorded as they are drawn, or given and replayed.
+Tape :: struct {
+    words: List(u64),
+    at: usize = 0,
+    rng: random.Rng,
+    /// Whether draws past the end of `words` are `SMALLEST` rather than random.
+    replay: bool = false,
+}
+
+/// The word that stands for the smallest draw. It is not 0, which `random.below` draws
+/// again to avoid bias, for ever if every word is 0.
+SMALLEST: u64 : 1
+
+/// How many cases are tried to make a failing one smaller.
+MAX_TRIES :: 5000
+
+/// Gives the bytes of the tape's words, each fill starting at a new word.
+handler Rand for ^Tape needs Alloc {
+    fill(self, buf) => {
+        for i in 0..buf.len {
+            if i % 8 is 0 {
+                if self.at is self.words.len {
+                    self.words.push(if self.replay => SMALLEST else random.next(&self.rng))
+                }
+                self.at += 1
+            }
+            buf[i] = (self.words[self.at - 1] >> (i % 8 * 8).wrap(u32)).wrap(u8)
+        }
+    }
+}
+
+/// Whether `body` fails on the tape, which then holds just the words that it drew.
+fails :: fn(t: ^Tape, body: fn() needs Rand + Test + Out + Err, verbose: bool) -> bool needs Alloc + Out + Err {
+    t.at = 0;
+    checks :: handler Test {
+        note(_bytes) => {}
+        fail(_msg, _loc) => break true
+    };
+    failed := with t, checks {
+        if verbose { body() } else {
+            quiet_out :: handler Out { write(_bytes) => {}, terminal() => null };
+            quiet_err :: handler Err { write(_bytes) => {}, terminal() => null };
+            with quiet_out, quiet_err { body() }
+        }
+        false
+    };
+    t.words.truncate(t.at);
+    failed
+}
+
+/// Whether tape `a` is simpler than `b`: shorter, or as long and smaller at the first word
+/// that differs.
+simpler :: fn(a, b: []const u64) -> bool => if a.len is not b.len => a.len < b.len else a < b
+
+/// A failing case on its way to a smaller one.
+Shrink :: struct {
+    /// The smallest failing case so far.
+    best: Tape,
+    /// The case being tried.
+    cand: Tape,
+    tries: usize = 0,
+}
+
+/// Starts a new candidate, the best case so far without the words `lo..hi`.
+without :: fn(s: ^Shrink, lo, hi: usize) needs Alloc {
+    s.cand.words.clear();
+    s.cand.words.extend(s.best.words[..lo]);
+    s.cand.words.extend(s.best.words[hi..])
+}
+
+/// Runs the candidate; if it fails and is simpler, it is the best case. Gives whether it is.
+attempt :: fn(s: ^Shrink, body: fn() needs Rand + Test + Out + Err) -> bool needs Alloc + Out + Err {
+    s.tries += 1;
+    if not fails(&s.cand, body, false) or not simpler(s.cand.words.items, s.best.words.items) { return false }
+    best := s.best;
+    s.best = s.cand;
+    s.cand = best;
+    true
+}
+
+/// Makes the words at `i` and `j` (which may be the same) of the best case one equal value,
+/// as small as a binary search finds. Gives whether that made the case simpler.
+lower :: fn(s: ^Shrink, i, j: usize, body: fn() needs Rand + Test + Out + Err) -> bool needs Alloc + Out + Err {
+    if i is j and s.best.words[i] <= SMALLEST { return false }
+    found := false;
+    // `hi` fails, or is still to be tried if the words differ; everything below `lo` is
+    // taken to pass.
+    lo := SMALLEST;
+    hi := s.best.words[i].min(s.best.words[j]);
+    mid := if s.best.words[i] is s.best.words[j] => lo + (hi - lo.min(hi)) / 2 else hi;
+    while lo <= mid and j < s.best.words.len and s.tries < MAX_TRIES {
+        without(s, 0, 0);
+        s.cand.words[i] = mid;
+        s.cand.words[j] = mid;
+        if attempt(s, body) {
+            found = true;
+            hi = mid
+        } else {
+            if mid is hi { break }
+            lo = mid + 1
+        }
+        if lo >= hi { break }
+        mid = lo + (hi - lo) / 2
+    }
+    found
+}
+
+/// Makes the best case smaller until no step does: taking out runs of words, then making
+/// each word smaller, then making two words equal and smaller together (for a failure that
+/// needs a repeated value).
+shrink :: fn(s: ^Shrink, body: fn() needs Rand + Test + Out + Err) needs Alloc + Out + Err {
+    again := true;
+    while again and s.tries < MAX_TRIES {
+        again = false;
+        for run in [_]usize(8, 4, 3, 2, 1) {
+            // From the end, where a word depends on the fewest others.
+            hi := s.best.words.len;
+            while hi >= run and s.tries < MAX_TRIES {
+                without(s, hi - run, hi);
+                if attempt(s, body) { again = true }
+                hi = (hi - 1).min(s.best.words.len)
+            }
+        }
+        i: usize = 0;
+        while i < s.best.words.len {
+            if lower(s, i, i, body) { again = true }
+            i += 1
+        }
+        i = 0;
+        while i < s.best.words.len {
+            j := i + 1;
+            while j < s.best.words.len {
+                if s.best.words[i] > SMALLEST and s.best.words[j] > SMALLEST and lower(s, i, j, body) { again = true }
+                j += 1
+            }
+            i += 1
+        }
+    }
+}
+
+/// Runs `body` on `cases` random cases, and fails the test with the smallest failing case
+/// it finds if one fails (see the module's description). The output of `body` is shown for
+/// that case only, or with `verbose` for every case.
+pub property :: fn(cases: usize, body: fn() needs Rand + Test + Out + Err, verbose: bool = false, loc: SourceLocation = @caller_location()) needs Alloc + Test + Out + Err {
+    for case in 0..cases {
+        t := Tape(words: list(u64), rng: random.seeded(case.wrap(u64)));
+        s := Shrink(best: t, cand: Tape(words: list(u64), rng: t.rng, replay: true));
+        defer s.best.words.deinit();
+        defer s.cand.words.deinit();
+        if not fails(&s.best, body, verbose) { continue }
+        s.best.replay = true;
+        shrink(&s, body);
+        if not fails(&s.best, body, false) {
+            Test.fail("a case failed, but passes when it is run again: it depends on more than `Rand`", loc)
+        }
+        @write(fn(b) => Test.note(b), "case {} of {} failed; this is the smallest failing case found\n", case + 1, cases);
+        s.best.at = 0;
+        with &s.best { body() }
+        Test.fail("the case passes when it is run again: it depends on more than `Rand`", loc)
+    }
+}
+
+/// Yields 0, 1, 2, … up to `max` times, drawing before each whether to go on: the number of
+/// elements of a random list. Unlike a length drawn first, `property` can then take any
+/// element out of a failing case, not only the last.
+///
+/// ```gamma
+/// random :: import "std/random"
+/// testing :: import "std/testing"
+///
+/// test "sorting orders its elements" {
+///     testing.property(100, fn() => {
+///         xs := list(u8);
+///         defer xs.deinit();
+///         for _ in testing.up_to(20) { xs.push(random.below(u8(100))) }
+///         xs.sort();
+///         for i in 1..xs.len.max(1) { expect(xs[i - 1] <= xs[i]) }
+///     })
+/// }
+/// ```
+pub up_to :: fn(max: usize) needs Yield(usize) + Rand {
+    for i in 0..max {
+        // Every length from 0 to `max` is as likely.
+        if random.below(max - i + 1) is 0 { return }
+        yield(i)
+    }
+}
+
+// ---------------------------------------------------------------------------------
+// Allocations
+// ---------------------------------------------------------------------------------
+
+/// An allocator that counts what it hands out, and can fail one allocation. It passes
+/// every request on to the allocator that was current when it was made.
+///
+/// ```gamma
+/// testing :: import "std/testing"
+///
+/// test "a list that is filled again does not allocate" {
+///     t := testing.tracker();
+///     with t.allocator() {
+///         xs := list(u32);                   // grows from the tracker
+///         defer xs.deinit();
+///         for i in 0..100 { xs.push(i) }
+///         before := t.allocations;
+///         xs.clear();
+///         for i in 0..100 { xs.push(i) }
+///         expect_eq(t.allocations, before)
+///     }
+///     expect_eq(t.live, 0)
+/// }
+/// ```
+pub Tracker :: struct {
+    parent: Allocator,
+    /// The number of allocations so far. A list that grows makes a new one each time.
+    pub allocations: usize = 0,
+    /// The bytes allocated and not yet released.
+    pub live: usize = 0,
+    /// Fail the allocation with this number, the first being 0.
+    pub fail_at: ?usize = null,
+}
+
+/// A tracker over the current allocator.
+pub tracker :: fn() -> Tracker needs Alloc => Tracker(parent: Alloc.current())
+
+/// The `Allocator` handle of `t`, which must stay in place while the handle is used, and as
+/// long as memory from it is.
+#tied(t)
+pub allocator :: fn(t: ^Tracker) -> Allocator => Allocator(data: t.cast(rawptr), vt: &TRACKER)
+
+/// A pointer to a `Tracker` is an `Alloc` handler directly: `with &t { … }`.
+handler Alloc for ^Tracker needs Alloc {
+    current(self) => allocator(self),
+    exhausted(self, size, align) => Alloc.exhausted(size, align),
+}
+
+tracker_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
+    t := data.cast(^Tracker);
+    n := t.allocations;
+    t.allocations += 1;
+    if t.fail_at is n { return null }
+    p := t.parent.vt.alloc(t.parent.data, size, align) or return null;
+    t.live += size;
+    p
+}
+
+// Growing always asks for a new block, so that whether a list's growth is an allocation,
+// which can fail, does not depend on the allocator below.
+tracker_resize :: fn(_data: rawptr, _p: [^]u8, _old, _new, _align: usize) -> bool => false
+
+tracker_free :: fn(data: rawptr, p: [^]u8, size, align: usize) {
+    t := data.cast(^Tracker);
+    t.live -= size;
+    t.parent.vt.free(t.parent.data, p, size, align)
+}
+
+TRACKER :: AllocVtable(alloc: tracker_alloc, resize: tracker_resize, free: tracker_free)
+
+/// Runs `body` with each of its allocations failing in turn, one in each run, and then with
+/// none failing; gives the number of allocations of that last run. A run whose allocation
+/// failed performs `Alloc.exhausted` (§15.2), which leaves `body`, running the `defer`s and
+/// `errdefer`s on the way. The test fails if a run ends with memory that it allocated and
+/// did not release.
+///
+/// The body allocates from a tracker, so it has to make what it tests itself: a list made
+/// outside it grows through the allocator it was made with, whose allocations do not fail.
+/// The time grows with the square of the number of allocations, so use small inputs.
+pub fail_each_allocation :: fn(body: fn() needs Alloc + Test, loc: SourceLocation = @caller_location()) -> usize needs Alloc + Test {
+    n: usize = 0;
+    while true {
+        t := tracker();
+        t.fail_at = n;
+        _ = out_of_memory(fn() => with t.allocator() { body() });
+        failed := t.allocations > n;
+        if t.live > 0 {
+            if failed {
+                @write(fn(b) => Test.note(b), "when allocation {} fails, {} bytes are not released\n", n + 1, t.live)
+            } else {
+                @write(fn(b) => Test.note(b), "{} bytes are not released, though no allocation failed\n", t.live)
+            }
+            Test.fail("memory leaked", loc)
+        }
+        if not failed { return t.allocations }
+        n += 1
+    }
+}
