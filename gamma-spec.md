@@ -617,7 +617,7 @@ Types are compile-time values of type `type`. A type expression may appear where
 
 ### 5.3 Floating-point types
 
-`f16`, `f32` and `f64` are IEEE 754 binary16, binary32 and binary64. Arithmetic is correctly rounded with round-to-nearest-even; no contraction (fused multiply-add), reassociation or flush-to-zero is performed unless the program opts in per function with `#fast_math` (§20.2). NaN payloads are unspecified except as preserved by `bits` (§6.6).
+`f16`, `f32` and `f64` are IEEE 754 binary16, binary32 and binary64. Arithmetic is correctly rounded with round-to-nearest-even; no contraction (fused multiply-add), reassociation or flush-to-zero is performed unless the program opts in per function with `#fast_math` (§20.2). The sign and payload of a NaN are unspecified except as preserved by `bits` (§6.6): `(0.0 / 0.0).sign_bit()` may differ between targets, compilers and build modes.
 
 *Rationale:* complex numbers are not built in. `std/complex` declares `Complex(T)`, an ordinary struct with the layout of C's `_Complex` types, whose arithmetic is methods (`a.mul(b).add(c)`), like any library type's: operators never call library code, and giving one library struct operators would be a privilege no other type could have.
 

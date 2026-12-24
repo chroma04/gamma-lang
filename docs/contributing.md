@@ -694,7 +694,7 @@ focused), and the generator keeps them well typed and terminating:
   three integers (checked `+`/`-`, `min`, `abs`, `dot`); a `#soa` array of a struct with an
   integer and a float field, written element by element and field by field and folded
   through `#soa []const` slices; the float methods `sqrt`, `abs`, `min`, `max`, `is_nan`,
-  `is_inf`, `is_finite`, `sign_bit`, and the conversions `sat`, `checked`, `trunc`,
+  `is_inf`, `is_finite`, `sign_bit` (never of a NaN, whose sign is unspecified), and the conversions `sat`, `checked`, `trunc`,
   `round`, `floor` and `ceil` to integers; closures made in a loop that capture its variable
   and a local and are called twice; and labeled `with` expressions left by `break` to the
   label from a loop in the body, by an `esc` clause of their own handler, and by an `esc`
