@@ -119,6 +119,10 @@ Compilers: Gamma (Clang 18.1 `-O3`), C (GCC 13.3 `-O3`), C++ (G++ 13.3 `-O3`), R
 - What helped `spectralnorm`: views (bounds kept in locals between polls). No gain: opening
   views before loops, trap-only slow paths. `preserve_all` slow paths are wrong with AVX
   callers; `preserve_most` is right (`GM_SAFE_COLD`).
+- gcc: a `#simd` value whose C struct has only `T a[N]` is split into N scalars (SRA), written
+  one by one and read back as a vector: a failed store forward each time. A union with a
+  vector member (`make_typed`) fixed it: gcc `spectralnorm` 3000 Safe 1.90 to 0.61 s, `nbody` 10M
+  Checked 1.83 to 0.78 s, Fast 1.62 to 1.01 s; Clang unchanged.
 - The access checks must be `always_inline` (`GM_SAFE_ACCESS`): when they grew by one test,
   Clang stopped inlining them in functions with many accesses (`spectralnorm` 0.4 s to 1.0 s
   of CPU). Forcing only `check_r`/`check_w` is worse than nothing; force the load and store

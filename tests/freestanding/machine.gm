@@ -1,0 +1,107 @@
+// What a 32-bit machine needs the runtime for: fibers, whose switches must keep every register
+// that the calling convention says a call keeps, and 64-bit atomics, which stay whole when an
+// interrupt comes in the middle of one.
+fiber :: import "std/fiber"
+fixed_buffer :: import "std/fixed_buffer"
+
+hw :: foreign "c" {
+    put :: fn(x: i32)
+    /// Starts and stops the timer whose interrupts call `gm_tick`; the number of interrupts so far.
+    timer_start :: fn()
+    timer_stop :: fn() -> u32
+    ticks :: fn() -> u32
+    harness_trap :: fn(msg: [^]const u8, len: usize, line: u32, col: u32, file_len: usize) -> never
+}
+
+#trap_hook
+on_trap :: fn(msg: string, loc: SourceLocation) -> never needs Sys {
+    hw.harness_trap(msg.ptr, msg.len, loc.line, loc.column, loc.file.len)
+}
+
+Job :: struct { seed: u32, x: f64, y: f32, result: u32 = 0 }
+
+/// Many values that live over each switch, in integer and floating-point registers.
+mix :: fn(j: ^Job) needs fiber.Sched {
+    (seed, x, y) := (j.seed, j.x, j.y);
+    (a, b, c, d) := (seed * 3, seed * 5, seed * 7, seed * 9);
+    (e, f, g, h) := (seed * 11, seed * 13, seed * 17, seed * 19);
+    xs := [_]f64(x * 1.5, x * 2.5, x * 3.5, x * 4.5, x * 5.5, x * 6.5);
+    (p, q, r, s, t, u) := (xs[0], xs[1], xs[2], xs[3], xs[4], xs[5]);
+    ys := [_]f32(y * 1.5, y * 2.5, y * 3.5, y * 4.5, y * 5.5, y * 6.5, y * 7.5, y * 8.5, y * 9.5, y * 10.5, y * 11.5, y * 12.5, y * 13.5, y * 14.5);
+    (k0, k1, k2, k3, k4, k5, k6) := (ys[0], ys[1], ys[2], ys[3], ys[4], ys[5], ys[6]);
+    (l0, l1, l2, l3, l4, l5, l6) := (ys[7], ys[8], ys[9], ys[10], ys[11], ys[12], ys[13]);
+    n := 0u32;
+    single: f32 = 0.0;
+    double := 0.0;
+    for i in 0..4 {
+        fiber.Sched.yield_now();
+        n = n *% 31 +% i +% (a ~ b) +% (c ~ d) +% (e ~ f) +% (g ~ h);
+        single = single * 0.5 + k0 - k1 * 2.0 + k2 * 3.0 - k3 * 4.0 + k4 * 5.0 - k5 * 6.0 + k6 * 7.0;
+        single = single * 0.5 + l0 - l1 * 2.0 + l2 * 3.0 - l3 * 4.0 + l4 * 5.0 - l5 * 6.0 + l6 * 7.0;
+        double = double * 0.5 + p - q * 2.0 + r * 3.0 - s * 4.0 + t * 5.0 - u * 6.0
+    }
+    j.result = n +% (single * 64.0).trunc(u32) +% (-double * 64.0).trunc(u32)
+}
+
+#global stacks: [3][20480]u8 = [3][20480]u8(..[20480]u8(..0))
+
+/// Runs the jobs as fibers that take turns, each with its own values in the same registers.
+run_jobs :: fn(jobs: []Job) needs Sys {
+    store: [2048]u8 = ---;
+    fb := fixed_buffer.over(store[..]);
+    with trapping(fb.allocator()) {
+        s := fiber.scheduler();
+        with &s on stacks[0][..] {
+            for i in 0..jobs.len { fiber.spawn(mix, &jobs[i], stacks[i + 1][..]) }
+            fiber.Sched.join()
+        }
+    }
+}
+
+#global count: u64 = 0
+
+#export("gm_tick")
+tick :: fn() needs Sys { _ = @atomic_add(&count, 1, .SeqCst) }
+
+#export("gm_machine")
+machine :: fn() needs Sys {
+    seed := @black_box(10u32);
+    (x, y) := (@black_box(1.5f64), @black_box(2.5f32));
+    same := true;
+    for round in 0..20 {
+        // Alone a fiber has nobody to take its registers.
+        jobs := [_]Job((seed: seed, x: x, y: y), (seed: seed + round, x: x * 3.0, y: y + 0.25));
+        run_jobs(jobs[0..1]);
+        run_jobs(jobs[1..2]);
+        alone := (jobs[0].result, jobs[1].result);
+        run_jobs(jobs[..]);
+        if (jobs[0].result, jobs[1].result) is not alone or alone.0 is alone.1 { same = false }
+    }
+    hw.put(if same => 1 else -1);
+
+    // Each operation, over the boundary of the halves.
+    n := @black_box(0xffff_fffeu64);
+    hw.put(@atomic_add(&n, 3, .SeqCst).wrap(i32));
+    hw.put((@atomic_load(&n, .Acquire) >> 32).wrap(i32));
+    hw.put(if seen? = @atomic_cas(&n, 7, 8, .SeqCst, .Relaxed) => seen.wrap(i32) else -1);
+    hw.put(if @atomic_cas(&n, 0x1_0000_0001, 6, .SeqCst, .Relaxed) is null => 2 else -1);
+    _ = @atomic_sub(&n, 1, .SeqCst);
+    _ = @atomic_or(&n, 0xf0, .SeqCst);
+    _ = @atomic_and(&n, 0x3f, .SeqCst);
+    _ = @atomic_xor(&n, 0x3, .SeqCst);
+    _ = @atomic_max(&n, 60, .SeqCst);
+    hw.put(@atomic_swap(&n, 0, .SeqCst).wrap(i32));
+    @atomic_store(&n, 5, .Release);
+    hw.put(n.wrap(i32));
+
+    // An interrupt that changes the same number loses nothing.
+    added: u64 = 0;
+    hw.timer_start();
+    while hw.ticks() < 200 {
+        _ = @atomic_add(&count, 1 << 32, .SeqCst);
+        added += 1
+    }
+    interrupts := hw.timer_stop();
+    sum := @atomic_load(&count, .SeqCst);
+    hw.put(if sum >> 32 is added and sum & 0xffff_ffff is u64(interrupts) => 3 else -1)
+}

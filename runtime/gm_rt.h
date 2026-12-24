@@ -55,6 +55,13 @@ static int gm_snprintf(char *dst, size_t cap, const char *fmt, ...);
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE /* pthread_getattr_np */
 #endif
+/* On 32-bit systems, files over 2 GiB and times after 2038 (glibc's default is 32 bits). */
+#ifndef _FILE_OFFSET_BITS
+#define _FILE_OFFSET_BITS 64
+#endif
+#ifndef _TIME_BITS
+#define _TIME_BITS 64
+#endif
 
 #if defined(_WIN32)
 /* The Windows API level of the runtime (WaitOnAddress, GetCurrentThreadStackLimits), set
@@ -277,7 +284,8 @@ static inline double gm_roundeven_f64(double x) {
 #define GM_TRUNC(x) __builtin_trunc(x)
 #define GM_FLOOR(x) __builtin_floor(x)
 #define GM_CEIL(x) __builtin_ceil(x)
-#ifdef _WIN32
+/* Neither MinGW nor musl has roundeven; rint is the same, as the rounding mode never changes. */
+#if defined(_WIN32) || (defined(__linux__) && !defined(__GLIBC__))
 #define GM_ROUNDEVEN(x) __builtin_rint(x)
 #else
 #define GM_ROUNDEVEN(x) __builtin_roundeven(x)
@@ -295,17 +303,36 @@ static inline double gm_roundeven_f64(double x) {
  * offset wraps around). GM_PTR_TAG and GM_PTR_UNTAG set and clear a mark on a function's
  * address, and GM_PTR_TAGGED tells whether it is set: bit 0, as the generated functions
  * are aligned; on WebAssembly, where a function's "address" is its index in the function
- * table and alignment means nothing, the top bit, as no table is that large. */
+ * table and alignment means nothing, the top bit, as no table is that large.
+ *
+ * On Arm bit 0 of a function's address is set if it is Thumb code, and a Thumb function of C
+ * may be at any even address. But an address ends in 0, 1 or 3 (of 4) and never in 2, and an
+ * unmarked pointer to test is always to a generated function, which is aligned to 4 bytes and
+ * so ends in GM_ARM_FN. The mark turns that ending into 2, and the others are marks already. */
 #define GM_INT_TO_PTR(n) ((void *)(uintptr_t)(n))
 #define GM_PTR_ADD(p, n) ((void *)((uintptr_t)(p) + (uintptr_t)(n)))
+#ifdef __arm__
+#ifdef __thumb__
+#define GM_ARM_FN 1u
+#else
+#define GM_ARM_FN 0u
+#endif
+static inline uintptr_t gm_fn_tag(uintptr_t p) { return (p & 3) == GM_ARM_FN ? p - GM_ARM_FN + 2 : p; }
+static inline uintptr_t gm_fn_untag(uintptr_t p) { return (p & 3) == 2 ? p - 2 + GM_ARM_FN : p; }
+static inline bool gm_fn_tagged(uintptr_t p) { return (p & 3) != GM_ARM_FN; }
+#else
 #ifdef __wasm__
 #define GM_PTR_TAG_BIT ((uintptr_t)1 << (sizeof(uintptr_t) * 8 - 1))
 #else
 #define GM_PTR_TAG_BIT ((uintptr_t)1)
 #endif
-#define GM_PTR_TAG(p) ((void *)((uintptr_t)(p) | GM_PTR_TAG_BIT))
-#define GM_PTR_UNTAG(p) ((void *)((uintptr_t)(p) & ~GM_PTR_TAG_BIT))
-#define GM_PTR_TAGGED(p) (((uintptr_t)(p) & GM_PTR_TAG_BIT) != 0)
+static inline uintptr_t gm_fn_tag(uintptr_t p) { return p | GM_PTR_TAG_BIT; }
+static inline uintptr_t gm_fn_untag(uintptr_t p) { return p & ~GM_PTR_TAG_BIT; }
+static inline bool gm_fn_tagged(uintptr_t p) { return (p & GM_PTR_TAG_BIT) != 0; }
+#endif
+#define GM_PTR_TAG(p) ((void *)gm_fn_tag((uintptr_t)(p)))
+#define GM_PTR_UNTAG(p) ((void *)gm_fn_untag((uintptr_t)(p)))
+#define GM_PTR_TAGGED(p) gm_fn_tagged((uintptr_t)(p))
 /* Rounds a double to the nearest binary16 (ties to even); returns its bits. */
 static inline uint16_t gm_f64_to_f16(double x) {
     uint64_t bits;
@@ -600,9 +627,9 @@ GM_API void gm_safe_heap_parts_end(gm_sptr whole, const char *file, uint32_t lin
 GM_API gm_sptr gm_safe_heap_remap(gm_sptr p, size_t old_sz, size_t new_sz, size_t align);
 
 static inline gm_sptr gm_safe_ptr_add(gm_sptr p, uintptr_t n) { return (gm_sptr){p.ptr + n, p.cap}; }
-static inline gm_sptr gm_safe_ptr_tag(gm_sptr p) { return (gm_sptr){p.ptr | GM_PTR_TAG_BIT, p.cap}; }
-static inline gm_sptr gm_safe_ptr_untag(gm_sptr p) { return (gm_sptr){p.ptr & ~GM_PTR_TAG_BIT, p.cap}; }
-static inline bool gm_safe_ptr_tagged(gm_sptr p) { return (p.ptr & GM_PTR_TAG_BIT) != 0; }
+static inline gm_sptr gm_safe_ptr_tag(gm_sptr p) { return (gm_sptr){gm_fn_tag(p.ptr), p.cap}; }
+static inline gm_sptr gm_safe_ptr_untag(gm_sptr p) { return (gm_sptr){gm_fn_untag(p.ptr), p.cap}; }
+static inline bool gm_safe_ptr_tagged(gm_sptr p) { return gm_fn_tagged(p.ptr); }
 static inline gm_sptr gm_safe_int_to_ptr(uintptr_t n) { return (gm_sptr){n, 0}; }
 
 #ifdef GM_SAFE_THREADS
@@ -725,8 +752,8 @@ static inline void *gm_safe_check_fn(gm_sptr p, uint64_t expected_sig, const cha
     uint64_t gf = c->gen_flags;
     if (__builtin_expect(((gf ^ h) & GM_CAP_GEN_MASK) != 0 || (gf & GM_CAP_FUNC) == 0, 0))
         gm_safe_trap_fn(p, "pointer is not a function capability", file, line, col);
-    uintptr_t addr = p.ptr & ~GM_PTR_TAG_BIT;
-    if (__builtin_expect(addr != (c->lo & ~GM_PTR_TAG_BIT), 0))
+    uintptr_t addr = gm_fn_untag(p.ptr);
+    if (__builtin_expect(addr != gm_fn_untag(c->lo), 0))
         gm_safe_trap_fn(p, "address does not match function entry point", file, line, col);
     if (__builtin_expect(expected_sig != 0 && c->extra != 0 && c->extra != expected_sig, 0))
         gm_safe_trap_fn(p, "function signature mismatch", file, line, col);

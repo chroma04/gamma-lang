@@ -245,6 +245,7 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
         g.cell_referrer = str.format("gm_g{}", t);
         size := g.ty.size(gl.ty);
         al := g.ty.align(gl.ty).max(gl.align or 1).max(1);
+        if g.opts.safe { al = g.safe_object_align(size, al) }
         // `errno` is the C library's macro for the calling thread's variable, not a
         // symbol to link with.
         if gl.link_name is "errno" {

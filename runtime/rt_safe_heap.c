@@ -1,32 +1,32 @@
 /* ---- the memory that C allocates (Safe builds, §18.7) -----------------------------------
  *
- * With glibc, the program takes the place of `malloc` and its relatives for all of C: a
- * program's definition of them comes before libc's, for shared libraries too. They pass the
- * requests on to libc and remember where the blocks are, so that a pointer into one that
- * comes to Gamma code (gm_safe_from_c) gets a capability of its own, which has the block's
+ * The program sees the blocks that C allocates and frees. It passes the requests on to the C
+ * library's heap (rt_c_heap.c) and remembers where the blocks are, so that a pointer into one
+ * that comes to Gamma code (gm_safe_from_c) gets a capability of its own, which has the block's
  * bounds and ends when C frees it. Memory of C that is no such block (its variables, what it
  * maps itself), and every one on other systems, has the capability of all of C's memory.
  *
+ * How the requests come here (at the end of this file) depends on the system. With an ELF libc
+ * the program's definition of `malloc` and its relatives comes before libc's, for shared
+ * libraries too. On macOS a zone of the program becomes the default one, from which every
+ * library allocates. On Windows the program's definition counts for the C code linked into it;
+ * a DLL uses its own C library directly, and may free a block unseen.
+ *
  * Where the blocks are is in a map with two bits for each 16 bytes of the address space: a
  * block that is in use starts there, one that Gamma code has seen does, or the last one has
- * ended. (Blocks are apart far enough for an end of their own: libc keeps a word before each,
- * and is asked for one more.) So a look at the map tells whether an address is in a block
+ * ended. (Blocks are apart far enough for an end of their own: gm_ch_request asks the heap for
+ * as much.) So a look at the map tells whether an address is in a block
  * without a look at the block, which another thread may be freeing. The size asked for is in
  * the block's last word, which C may write over (it may use what malloc_usable_size reports),
  * so it is kept mixed with the address: then the usable size counts. The runtime's own
- * memory, and Gamma's heap, come from libc directly and are not in the map. */
+ * memory, and Gamma's heap, come from the C library's heap directly and are not in the map. */
 
 #ifdef GM_SAFE
 #ifdef GM_SAFE_C_HEAP
 
-#include <malloc.h>
+#ifndef _WIN32
 #include <sys/mman.h>
-
-void *__libc_malloc(size_t);
-void *__libc_calloc(size_t, size_t);
-void *__libc_realloc(void *, size_t);
-void *__libc_memalign(size_t, size_t);
-void __libc_free(void *);
+#endif
 
 /* The map: a table for each 4 GiB of addresses in which a block has been, in 64-bit words for
  * 512 bytes each. `some` has a bit for each word that has ever had a mark in it, and `any`
@@ -55,23 +55,32 @@ static __attribute__((noinline, cold)) gm_ch_region *gm_ch_region_new(uintptr_t 
     size_t i = a >> GM_CH_REGION_BITS;
     if (i >= GM_CH_REGIONS) return NULL;
     int saved = errno;
+#ifdef _WIN32
+    void *m = VirtualAlloc(NULL, sizeof(gm_ch_region), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+#else
     void *m = mmap(NULL, sizeof(gm_ch_region), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (m == MAP_FAILED) m = NULL;
+#endif
     errno = saved;
-    if (m == MAP_FAILED) return NULL;
+    if (m == NULL) return NULL;
     gm_ch_region *none = NULL;
     if (__atomic_compare_exchange_n(&gm_ch_regions[i], &none, (gm_ch_region *)m, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return (gm_ch_region *)m;
+#ifdef _WIN32
+    VirtualFree(m, 0, MEM_RELEASE);
+#else
     munmap(m, sizeof(gm_ch_region));
+#endif
     return none;
 }
 
 static inline uint64_t *gm_ch_word(gm_ch_region *r, uintptr_t a) { return &r->blocks[(a & (((uintptr_t)1 << GM_CH_REGION_BITS) - 1)) >> 9]; }
-static inline size_t *gm_ch_size_at(uintptr_t a) { return (size_t *)(a + malloc_usable_size((void *)a) - sizeof(size_t)); }
+static inline size_t *gm_ch_size_at(uintptr_t a) { return (size_t *)(a + GM_LIBC(usable)((void *)a) - sizeof(size_t)); }
 static inline size_t gm_ch_mix(uintptr_t a, size_t n) { return n ^ (size_t)(a * 0x9e3779b97f4a7c15ULL); }
 
 /* The size C asked for of the block at `a`. */
 static size_t gm_ch_size(uintptr_t a) {
-    size_t all = malloc_usable_size((void *)a), n = gm_ch_mix(a, *gm_ch_size_at(a));
-    return n <= all - sizeof(size_t) && all - n < 8192 ? n : all;
+    size_t all = GM_LIBC(usable)((void *)a), n = gm_ch_mix(a, *gm_ch_size_at(a));
+    return n <= all - sizeof(size_t) && all - n <= all / 4 + 65536 ? n : all;
 }
 
 static inline uint64_t gm_ch_mark(uintptr_t a) {
@@ -104,10 +113,56 @@ static inline uint64_t gm_ch_clear(uintptr_t a) {
 /* Where the end of a block of `n` bytes at `a` is marked. */
 static inline uintptr_t gm_ch_end(uintptr_t a, size_t n) { return a + (n == 0 ? 16 : (n + 15) & ~(size_t)15); }
 
-/* The block of `n` bytes at `p`, for which libc was asked for a word more, is C's. */
+#ifdef _WIN32
+/* Forgets the block that started at `a`, whose memory may be gone. */
+static void gm_ch_forget(uintptr_t a) {
+    if ((gm_ch_clear(a) & GM_CH_START) == 0) return;
+    for (uintptr_t at = a + 16; gm_ch_region_at(at) != NULL; at += 16) {
+        uint64_t m = gm_ch_mark(at);
+        if (m == GM_CH_END) (void)gm_ch_clear(at);
+        if (m != 0) return;
+    }
+}
+
+/* Whether a block of the C library's heap starts at `a` now: a DLL may have freed the one
+ * that did. */
+static bool gm_ch_valid(uintptr_t a) {
+    HANDLE heap = gm_cl()->heap != NULL ? (HANDLE)gm_cl()->heap() : GetProcessHeap();
+    return HeapValidate(heap, 0, (const void *)a) != 0;
+}
+
+/* Forgets the blocks that started from `a` to `end`, where a new one is. */
+static void gm_ch_wipe(uintptr_t a, uintptr_t end) {
+    for (uintptr_t at = a; at <= end;) {
+        gm_ch_region *r = gm_ch_region_at(at);
+        if (r == NULL) return;
+        if (__atomic_load_n(gm_ch_word(r, at), __ATOMIC_ACQUIRE) >> GM_CH_SHIFT(at) == 0) {
+            at = (at | 511) + 1;
+            continue;
+        }
+        if (gm_ch_mark(at) != 0 && (at < end || gm_ch_mark(at) == GM_CH_END)) (void)gm_ch_clear(at);
+        at += 16;
+    }
+}
+#endif
+
+/* What the heap is asked for when C asks for `n` bytes: room for the word with the size, and
+ * for the end to be before the next block's start. (glibc keeps a word before each block.) */
+static inline size_t gm_ch_request(size_t n) {
+#ifdef __GLIBC__
+    return n + sizeof(size_t);
+#else
+    return gm_ch_end(0, n) + 16;
+#endif
+}
+
+/* The block of `n` bytes at `p`, which has gm_ch_request(n), is C's. */
 static inline void *gm_ch_add(void *p, size_t n) {
     uintptr_t a = (uintptr_t)p, end = gm_ch_end(a, n);
     if (p == NULL) return NULL;
+#ifdef _WIN32
+    gm_ch_wipe(a, end);
+#endif
     *gm_ch_size_at(a) = gm_ch_mix(a, n);
     if (a >> 9 == end >> 9) (void)gm_ch_set(a, GM_CH_START << GM_CH_SHIFT(a) | GM_CH_END << GM_CH_SHIFT(end));
     else if (gm_ch_set(end, GM_CH_END << GM_CH_SHIFT(end)) && !gm_ch_set(a, GM_CH_START << GM_CH_SHIFT(a))) (void)gm_ch_clear(end);
@@ -165,6 +220,12 @@ static uintptr_t gm_ch_find(uintptr_t a) {
 static uint64_t gm_safe_c_block(uintptr_t a) {
     uintptr_t lo = gm_ch_find(a % 16 == 0 && gm_ch_mark(a) == GM_CH_END ? a - 1 : a);
     if (lo == 0) return 0;
+#ifdef _WIN32
+    if (!gm_ch_valid(lo)) {
+        gm_ch_forget(lo);
+        return 0;
+    }
+#endif
     size_t size = gm_ch_size(lo);
     if (a - lo > size) return 0;
     uint64_t h = gm_safe_cap_new(lo, size, GM_CAP_FOREIGN | GM_CAP_EXPOSED, lo);
@@ -184,9 +245,9 @@ static uint64_t gm_safe_c_block(uintptr_t a) {
     return (old >> s & 3) == GM_CH_SEEN ? gm_safe_exposed_at(a) : 0;
 }
 
-/* C frees the block at `p`, which Gamma code has seen: pointers to it are dead, and libc gets
- * the memory once no thread can be using it. */
-static __attribute__((noinline)) void gm_ch_free_seen(void *p) {
+/* C frees the block at `p`, which Gamma code has seen: pointers to it are dead, and the heap
+ * gets the memory once no thread can be using it (or never, if it `has` it already). */
+static __attribute__((noinline)) void gm_ch_free_seen(void *p, bool has) {
     uintptr_t lo = (uintptr_t)p;
     gm_rt_acquire();
     uint32_t i = *gm_safe_xfind(lo);
@@ -194,7 +255,7 @@ static __attribute__((noinline)) void gm_ch_free_seen(void *p) {
     gm_rt_release();
     gm_cap *c = gm_safe_live(h);
     if (c == NULL || (GM_SAFE_LOAD(&c->gen_flags, __ATOMIC_RELAXED) & GM_CAP_FOREIGN) == 0) {
-        __libc_free(p);
+        if (!has) GM_LIBC(free)(p);
         return;
     }
     uint64_t gf = GM_SAFE_OR(&c->gen_flags, (uint64_t)GM_CAP_FREED, __ATOMIC_SEQ_CST);
@@ -204,15 +265,29 @@ static __attribute__((noinline)) void gm_ch_free_seen(void *p) {
     GM_SAFE_STORE(&c->w_size, 0, __ATOMIC_RELEASE);
     gm_safe_unexpose(h, lo);
     int saved = errno;
-    gm_safe_retire((uint32_t)(h & GM_CAP_IDX_MASK), p, NULL, size);
+    gm_safe_retire((uint32_t)(h & GM_CAP_IDX_MASK), has ? NULL : p, NULL, size);
     errno = saved;
+}
+
+static bool gm_safe_c_current(gm_cap *c) {
+#ifdef _WIN32
+    if ((c->gen_flags & GM_CAP_FOREIGN) == 0 || c == gm_safe_slot(GM_SAFE_FOREIGN_IDX)) return true;
+    uintptr_t lo = c->lo;
+    if (gm_ch_mark(lo) == GM_CH_SEEN && gm_ch_valid(lo) && gm_ch_size(lo) == c->orig_size) return true;
+    gm_ch_forget(lo);
+    gm_ch_free_seen((void *)lo, true);
+    return false;
+#else
+    (void)c;
+    return true;
+#endif
 }
 
 /* The block at `p`, which Gamma code has seen, stays in place with `n` bytes. */
 static bool gm_ch_resize_seen(void *p, size_t n) {
     uintptr_t lo = (uintptr_t)p;
-    size_t all = malloc_usable_size(p);
-    if (n > all - sizeof(size_t) || n < all / 2) return false;
+    size_t all = GM_LIBC(usable)(p);
+    if (gm_ch_request(n) > all || n < all / 2) return false;
     gm_rt_acquire();
     uint32_t i = *gm_safe_xfind(lo);
     gm_cap *c = i != 0 ? gm_safe_live(gm_safe_xs[i].h) : NULL;
@@ -230,47 +305,44 @@ static bool gm_ch_resize_seen(void *p, size_t n) {
     return true;
 }
 
-/* Weak: with a libc or an allocator linked statically, whose definitions are used instead, the
- * map stays empty, and C's memory is as on other systems. */
-#define GM_CH_API __attribute__((weak, used, visibility("default"), noinline))
 #define GM_CH_MAX ((size_t)PTRDIFF_MAX - 64)
 
-GM_CH_API void *malloc(size_t n) {
+static void *gm_ch_malloc(size_t n) {
     if (n > GM_CH_MAX) { errno = ENOMEM; return NULL; }
-    return gm_ch_add(__libc_malloc(n + sizeof(size_t)), n);
+    return gm_ch_add(GM_LIBC(malloc)(gm_ch_request(n)), n);
 }
 
-GM_CH_API void *calloc(size_t k, size_t size) {
+static void *gm_ch_calloc(size_t k, size_t size) {
     size_t n;
     if (__builtin_mul_overflow(k, size, &n) || n > GM_CH_MAX) { errno = ENOMEM; return NULL; }
-    return gm_ch_add(__libc_calloc(1, n + sizeof(size_t)), n);
+    return gm_ch_add(GM_LIBC(calloc)(1, gm_ch_request(n)), n);
 }
 
-GM_CH_API void free(void *p) {
+static __attribute__((used)) void gm_ch_free(void *p) {
     if (p == NULL) return;
-    if (__builtin_expect(gm_ch_remove((uintptr_t)p) == GM_CH_SEEN, 0)) gm_ch_free_seen(p);
-    else __libc_free(p);
+    if (__builtin_expect(gm_ch_remove((uintptr_t)p) == GM_CH_SEEN, 0)) gm_ch_free_seen(p, false);
+    else GM_LIBC(free)(p);
 }
 
-GM_CH_API void *realloc(void *p, size_t n) {
-    if (p == NULL) return malloc(n);
-    if (n == 0) { free(p); return NULL; }
+static void *gm_ch_realloc(void *p, size_t n) {
+    if (p == NULL) return gm_ch_malloc(n);
+    if (n == 0) { gm_ch_free(p); return NULL; }
     if (n > GM_CH_MAX) { errno = ENOMEM; return NULL; }
     uintptr_t a = (uintptr_t)p;
     uint64_t mark = gm_ch_mark(a);
-    if ((mark & GM_CH_START) == 0) return __libc_realloc(p, n);
+    if ((mark & GM_CH_START) == 0) return GM_LIBC(realloc)(p, n);
     if (mark == GM_CH_SEEN) {
         if (gm_ch_resize_seen(p, n)) return p;
         size_t old = gm_ch_size(a);
-        void *q = malloc(n);
+        void *q = gm_ch_malloc(n);
         if (q == NULL) return NULL;
         memcpy(q, p, old < n ? old : n);
-        free(p);
+        gm_ch_free(p);
         return q;
     }
     size_t old = gm_ch_size(a);
     (void)gm_ch_remove(a);
-    void *q = __libc_realloc(p, n + sizeof(size_t));
+    void *q = GM_LIBC(realloc)(p, gm_ch_request(n));
     if (q == NULL) {
         (void)gm_ch_add(p, old);
         return NULL;
@@ -278,22 +350,139 @@ GM_CH_API void *realloc(void *p, size_t n) {
     return gm_ch_add(q, n);
 }
 
-GM_CH_API void *memalign(size_t align, size_t n) {
+#ifndef _WIN32
+static void *gm_ch_memalign(size_t align, size_t n) {
     if (n > GM_CH_MAX) { errno = ENOMEM; return NULL; }
-    return gm_ch_add(__libc_memalign(align, n + sizeof(size_t)), n);
+    return gm_ch_add(GM_LIBC(memalign)(align, gm_ch_request(n)), n);
 }
-GM_CH_API void *aligned_alloc(size_t align, size_t n) { return memalign(align, n); }
-GM_CH_API int posix_memalign(void **out, size_t align, size_t n) {
+#endif
+
+#if defined(__APPLE__)
+/* A zone in front of the one that was the default. The blocks from before it was there, which
+ * are few, belong to the old one, and so does what the runtime allocates. */
+static size_t gm_zone_size(malloc_zone_t *z, const void *p) {
+    (void)z;
+    if ((uintptr_t)p % 16 != 0 || (gm_ch_mark((uintptr_t)p) & GM_CH_START) == 0) return 0;
+    return GM_LIBC(usable)((void *)(uintptr_t)p) - sizeof(size_t);
+}
+static void *gm_zone_malloc(malloc_zone_t *z, size_t n) { (void)z; return gm_ch_malloc(n); }
+static void *gm_zone_calloc(malloc_zone_t *z, size_t k, size_t n) { (void)z; return gm_ch_calloc(k, n); }
+static void *gm_zone_valloc(malloc_zone_t *z, size_t n) { (void)z; return gm_ch_memalign((size_t)getpagesize(), n); }
+static void gm_zone_free(malloc_zone_t *z, void *p) { (void)z; gm_ch_free(p); }
+static void gm_zone_free_sized(malloc_zone_t *z, void *p, size_t n) { (void)z; (void)n; gm_ch_free(p); }
+static void *gm_zone_realloc(malloc_zone_t *z, void *p, size_t n) { (void)z; return gm_ch_realloc(p, n); }
+static void *gm_zone_memalign(malloc_zone_t *z, size_t al, size_t n) { (void)z; return gm_ch_memalign(al, n); }
+static void gm_zone_destroy(malloc_zone_t *z) { (void)z; }
+static size_t gm_zone_relief(malloc_zone_t *z, size_t goal) { (void)z; (void)goal; return 0; }
+static unsigned gm_zone_batch_malloc(malloc_zone_t *z, size_t n, void **out, unsigned k) {
+    unsigned i = 0;
+    while (i < k && (out[i] = gm_zone_malloc(z, n)) != NULL) i++;
+    return i;
+}
+static void gm_zone_batch_free(malloc_zone_t *z, void **ps, unsigned k) {
+    for (unsigned i = 0; i < k; i++) {
+        gm_zone_free(z, ps[i]);
+        ps[i] = NULL;
+    }
+}
+static size_t gm_zone_good_size(malloc_zone_t *z, size_t n) { (void)z; return n; }
+static kern_return_t gm_zone_enumerate(task_t t, void *c, unsigned m, vm_address_t z, memory_reader_t r, vm_range_recorder_t f) {
+    (void)t; (void)c; (void)m; (void)z; (void)r; (void)f;
+    return KERN_SUCCESS;
+}
+static boolean_t gm_zone_check(malloc_zone_t *z) { (void)z; return 1; }
+static void gm_zone_print(malloc_zone_t *z, boolean_t v) { (void)z; (void)v; }
+static void gm_zone_log(malloc_zone_t *z, void *p) { (void)z; (void)p; }
+/* (Around a fork: the old zone has the only lock.) */
+static void gm_zone_lock(malloc_zone_t *z) { (void)z; }
+static void gm_zone_statistics(malloc_zone_t *z, malloc_statistics_t *s) { (void)z; memset(s, 0, sizeof *s); }
+static boolean_t gm_zone_locked(malloc_zone_t *z) { (void)z; return 0; }
+
+static malloc_introspection_t gm_zone_introspect = {
+    .enumerator = gm_zone_enumerate, .good_size = gm_zone_good_size, .check = gm_zone_check, .print = gm_zone_print,
+    .log = gm_zone_log, .force_lock = gm_zone_lock, .force_unlock = gm_zone_lock, .statistics = gm_zone_statistics,
+    .zone_locked = gm_zone_locked, .reinit_lock = gm_zone_lock,
+};
+static malloc_zone_t gm_zone = {
+    .size = gm_zone_size, .malloc = gm_zone_malloc, .calloc = gm_zone_calloc, .valloc = gm_zone_valloc, .free = gm_zone_free,
+    .realloc = gm_zone_realloc, .destroy = gm_zone_destroy, .zone_name = "GammaSafeZone", .batch_malloc = gm_zone_batch_malloc,
+    .batch_free = gm_zone_batch_free, .introspect = &gm_zone_introspect, .version = 9, .memalign = gm_zone_memalign,
+    .free_definite_size = gm_zone_free_sized, .pressure_relief = gm_zone_relief,
+};
+
+static malloc_zone_t *gm_zone_default(void) {
+    vm_address_t *zones = NULL;
+    unsigned n = 0;
+    if (malloc_get_all_zones(mach_task_self(), NULL, &zones, &n) != KERN_SUCCESS || n == 0) return NULL;
+    return (malloc_zone_t *)zones[0];
+}
+
+/* The first of the registered zones is the default one. Taking a zone away puts the last one
+ * in its place, so the new zone gets there by taking the old one away and adding it again. */
+static __attribute__((constructor)) void gm_zone_install(void) {
+    malloc_zone_t *old = gm_zone_default();
+    /* (Another allocator's zone may already be there: then C's blocks are not seen.) */
+    if (old == NULL || old->zone_name == NULL || strcmp(old->zone_name, "DefaultMallocZone") != 0) return;
+    __atomic_store_n(&gm_cl_first, old, __ATOMIC_RELEASE);
+    malloc_zone_t *purgeable = malloc_default_purgeable_zone();
+    malloc_zone_register(&gm_zone);
+    for (int i = 0; i < 64 && gm_zone_default() != &gm_zone; i++) {
+        malloc_zone_t *first = gm_zone_default();
+        malloc_zone_unregister(first);
+        malloc_zone_register(first);
+        if (purgeable != NULL && purgeable != first) {
+            malloc_zone_unregister(purgeable);
+            malloc_zone_register(purgeable);
+        }
+    }
+}
+
+#else
+#ifdef _WIN32
+#define GM_CH_API __attribute__((used, noinline)) __cdecl
+#else
+#define GM_CH_API __attribute__((weak, used, visibility("default"), noinline))
+#endif
+#ifdef _WIN32
+void GM_CH_API free(void *p) { gm_ch_free(p); }
+#else
+void free(void *p) __attribute__((weak, used, visibility("default"), alias("gm_ch_free")));
+#endif
+#ifdef _WIN32
+void *GM_CH_API malloc(size_t n) { return gm_ch_malloc(n); }
+void *GM_CH_API calloc(size_t k, size_t size) { return gm_ch_calloc(k, size); }
+void *GM_CH_API realloc(void *p, size_t n) { return gm_ch_realloc(p, n); }
+#else
+/* The definitions are weak: where the program is linked statically with glibc, or with another
+ * allocator, some or all of theirs count instead. A block that `free` would not see the end of
+ * must not be in the map, which then stays empty: C's memory is as on other systems. */
+static inline bool gm_ch_ours(void) {
+    void (*volatile f)(void *) = free;
+    return f == gm_ch_free;
+}
+void *GM_CH_API malloc(size_t n) { return gm_ch_ours() ? gm_ch_malloc(n) : GM_LIBC(malloc)(n); }
+void *GM_CH_API calloc(size_t k, size_t size) { return gm_ch_ours() ? gm_ch_calloc(k, size) : GM_LIBC(calloc)(k, size); }
+void *GM_CH_API realloc(void *p, size_t n) { return gm_ch_ours() ? gm_ch_realloc(p, n) : GM_LIBC(realloc)(p, n); }
+static void *gm_ch_aligned(size_t align, size_t n) { return gm_ch_ours() ? gm_ch_memalign(align, n) : GM_LIBC(memalign)(align, n); }
+void *GM_CH_API memalign(size_t align, size_t n) { return gm_ch_aligned(align, n); }
+void *GM_CH_API aligned_alloc(size_t align, size_t n) { return gm_ch_aligned(align, n); }
+int GM_CH_API posix_memalign(void **out, size_t align, size_t n) {
     if (align % sizeof(void *) != 0 || align == 0 || (align & (align - 1)) != 0) return EINVAL;
     int saved = errno;
-    void *p = memalign(align, n);
+    void *p = gm_ch_aligned(align, n);
     errno = saved;
     if (p == NULL) return ENOMEM;
     *out = p;
     return 0;
 }
+#ifndef __GLIBC__
+size_t GM_CH_API malloc_usable_size(void *p) { return p == NULL ? 0 : GM_LIBC(usable)(p); }
+#endif
+#endif
+#endif
 
 #else
 static uint64_t gm_safe_c_block(uintptr_t a) { (void)a; return 0; }
+static bool gm_safe_c_current(gm_cap *c) { (void)c; return true; }
 #endif
 #endif

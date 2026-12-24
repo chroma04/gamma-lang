@@ -105,7 +105,7 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   GIMSO InvisiCaps `--mode=safe` (`cgen/safe.gm`, `runtime/rt_safe.c`) for runtime memory
   safety across all C targets including native fibers. C code is not checked (link ASan-built
   libraries for that, `etc/tools/test-asan.sh`): pointers from C get the bounds of the object
-  they point into if it was given to C or is a `malloc` block (glibc), else C's memory
+  they point into if it was given to C or is a `malloc` block (64-bit Linux/macOS/Windows), else C's memory
   unbounded. Freed memory waits for all threads (QSBR), not in a fixed-size quarantine,
   which a slow thread could outlast. No ownership/borrow checker and no
   stdlib handle pool (use guide idioms).

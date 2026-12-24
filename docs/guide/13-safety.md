@@ -247,9 +247,9 @@ Safe builds need no special toolchain, only GCC or Clang:
 - The interpreter, which has its own memory checks, treats Safe as Checked.
 - `@target.mode is .Safe` lets code adapt at compile time.
 
-**Granularity.** Safe builds protect allocations, not pieces of them. An allocator that carves objects out of one big block protects only the block, so an overrun into the next object is not caught. `std/arena` therefore tells the runtime about each allocation it makes, so the checks reach every object in an arena, and your own allocator can give each allocation its own block in Safe builds with `when @target.mode is .Safe { … }` ([chapter 9](09-memory.md)).
+**Granularity.** Safe builds protect allocations, not pieces of them. An allocator that carves objects out of one big block protects only the block, so an overrun into the next object is not caught. `std/arena` therefore tells the checks about each allocation it makes, so they reach every object in an arena, and [your own allocator](#allocators-of-your-own) can do the same.
 
-**C code.** Safe builds check Gamma's accesses, not C's. A pointer given to C must be live, and its object is kept until the call returns, but what C does with it is C's affair. A pointer from C into an object you gave it gets that object's bounds back. On Linux with glibc, a pointer into a block that C allocated with `malloc` has the bounds of that block and traps once C has freed it. Other memory of C's (its variables, what it maps itself, and all of it on other systems) has no bounds and no lifetime that Gamma can know. Three details follow from this. When C fills an array of pointers in your memory, the first 4 KiB of the array are looked at after the call, or all of it if it held pointers before. A pointer that C stores deeper, behind another pointer, counts as C's own memory. And an object that you freed, but whose address C kept and hands back later, is C's memory too.
+**C code.** Safe builds check Gamma's accesses, not C's. A pointer given to C must be live, and its object is kept until the call returns, but what C does with it is C's affair. A pointer from C into an object you gave it gets that object's bounds back. On 64-bit Linux, macOS and Windows, a pointer into a block that C allocated with `malloc` has the bounds of that block and traps once C has freed it. (On Windows that is a block allocated by C code linked into the program, not by a DLL; and a program linked statically with glibc keeps glibc's own `malloc`, whose blocks are not seen.) Other memory of C's (its variables, what it maps itself, and all of it on other systems) has no bounds and no lifetime that Gamma can know. Three details follow from this. When C fills an array of pointers in your memory, the first 4 KiB of the array are looked at after the call, or all of it if it held pointers before. A pointer that C stores deeper, behind another pointer, counts as C's own memory. And an object that you freed, but whose address C kept and hands back later, is C's memory too.
 
 To check the C code as well, build the library with AddressSanitizer and link it into a Safe build. Each then checks its own side:
 
@@ -263,6 +263,60 @@ $ CFLAGS=-fsanitize=address LDFLAGS="-fsanitize=address -L. -Wl,-rpath,." gamma 
 **Stacks.** A fiber runs on memory that the runtime allocates, not on the buffer given to `with … on` or `@fiber` (freestanding targets use the buffer), and overflowing a thread or fiber stack traps. A local whose address is taken carries a record of its lifetime, so deep recursion uses more stack than in Checked builds.
 
 **Costs.** Every access through a pointer is checked, and every object that holds pointers has a second word for each of them. Programs that compute over arrays run at about the speed of a Checked build (`nbody`, `fasta`, `fannkuch-redux` and `mandelbrot` of `bench/game` take 1.0 to 1.1 times as long); tight loops that read through several pointers cost more (`spectral-norm`: 1.7 to 1.9 times); and programs that mostly allocate and follow pointers cost the most (`binary-trees`, whose Checked build only advances a pointer in an arena: 13 to 21 times). Freed memory is reused once every thread has passed a point where it cannot still be using it, so a program with threads needs somewhat more memory. Freestanding objects have room for 256 locals whose address is taken at a time, and compile with `-DGM_SAFE_LOCALS=n` for more. Safe is a tool for testing and for running untrusted inputs through code where memory safety matters more than peak speed, not a default.
+
+### Allocators of your own
+
+An allocator that hands out pieces of one block, such as an arena or a pool, names each piece with three intrinsics:
+
+- `@heap_part(p, size)` returns a pointer to the `size` bytes at `p` that reaches only them. Hand that pointer out.
+- `@heap_part_end(p)` ends a piece when it is given back: pointers to it are then dead, and ending it again traps as a double free.
+- `@heap_parts_end(block)` ends all pieces of a block that you empty at once.
+
+This pool of 64-byte slots keeps the free ones in a list:
+
+```gamma test
+Pool :: struct {
+    block: [^]u8,
+    used: usize = 0,                // slots handed out at least once
+    free: List(usize),              // slots given back
+}
+
+SLOT :: 64
+SLOTS :: 100
+
+take :: fn(p: ^Pool) -> ?[^]u8 {
+    i := p.free.pop() or p.used;
+    if i is SLOTS { return null }
+    if i is p.used { p.used += 1 }
+    @heap_part(p.block[i * SLOT..SLOTS * SLOT].ptr, SLOT)
+}
+
+give :: fn(p: ^Pool, slot: [^]u8) needs Alloc {
+    i := (p.block[0..SLOTS * SLOT].index_of_ptr(slot) or trap("not of this pool")) / SLOT;
+    @heap_part_end(slot);
+    p.free.push(i)
+}
+
+test "slots are reused" {
+    block := make(u8, SLOTS * SLOT);
+    defer free(block);
+    p := Pool(block: block.ptr, free: list(usize));
+    defer p.free.deinit();
+    a := take(&p)?;
+    a[0] = 1;                       // a[64] traps in a Safe build,
+    give(&p, a);                    // and so does a[0] from here on
+    b := take(&p)?;
+    b[SLOT - 1] = 2;
+    expect_eq(p.used, 1);
+    give(&p, b)
+}
+```
+
+In the other modes the intrinsics cost nothing: `@heap_part` returns its pointer and the other two do nothing. A few conditions apply in Safe builds:
+
+- The pieces must start at multiples of `@align_of(rawptr)`, because the checks remember the pointers stored in each piece by whole words. An unaligned one stays part of its block.
+- The block must come from the heap, or be a piece itself. In a buffer that is a local or a global, and on freestanding targets, the pieces stay part of the buffer.
+- A piece cannot grow. `resize` in an `AllocVtable` should return `new <= old` under `when @target.mode is .Safe`.
 
 ## How Gamma avoids the C footguns
 

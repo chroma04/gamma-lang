@@ -1,0 +1,28 @@
+//! mode: safe
+//! exit: 134
+// An allocator of the program's own makes its pieces objects with `@heap_part` (§18.7): a
+// piece keeps pointers, has bounds, and is dead once it is given back.
+Node :: struct { next: ?^Node, v: u32 }
+
+main :: fn() needs Out + Alloc {
+    block := make(u8, 256);
+    defer free(block);
+    a := @heap_part(block.ptr, 64);
+    b := @heap_part(block[64..].ptr, 64);
+    n := a.cast(^Node);
+    m := b.cast(^Node);
+    m^ = Node(next: null, v: 7);
+    n^ = Node(next: m, v: 1);
+    if k? = n.next { print("{}\n", k.v) }
+    // A piece of a piece, all of which end together.
+    c := @heap_part(b[32..64].ptr, 16);
+    c[15] = 1;
+    @heap_part_end(a);
+    // The block goes on.
+    block[0] = 5;
+    a2 := @heap_part(block.ptr, 32);
+    print("{}\n", a2[0]);
+    @heap_parts_end(block.ptr);
+    print("ended\n");
+    print("{}\n", @black_box(c)[15])
+}

@@ -605,3 +605,89 @@ GM_RT_LIBCALL __int128 __fixsfti(float x) { return gm_f64_to_i128(x); }
 #undef GM_RT_LIBCALL
 #endif
 
+/* ---- atomics that the machine lacks ------------------------------------------------------
+ *
+ * A Cortex-M and a 32-bit RISC-V have no instructions for 64-bit atomics (a Cortex-M0, and a
+ * RISC-V without the A extension, none but loads and stores at all), so the compiler calls
+ * `__atomic_load_8` and its relatives, which bare-metal toolchains do not have. These do the
+ * operation with interrupts off and, where the machine can take one, under a lock that keeps
+ * other cores out. That needs a privileged mode (machine mode on RISC-V). Weak: firmware whose
+ * code runs otherwise defines its own. */
+#if defined(GM_FREESTANDING) && defined(__clang__) && \
+    ((defined(__arm__) && defined(__ARM_ARCH_PROFILE) && __ARM_ARCH_PROFILE == 'M') || (defined(__riscv) && __riscv_xlen == 32))
+#define GM_RT_ATOMIC __attribute__((weak, visibility("hidden"), section(".text.gm_atomic")))
+#ifdef __GCC_HAVE_SYNC_COMPARE_AND_SWAP_4
+static uint32_t gm_atomic_lock;
+#endif
+static inline __attribute__((always_inline)) uint32_t gm_atomic_enter(void) {
+    uint32_t was;
+#ifdef __arm__
+    __asm__ volatile("mrs %0, primask\n\tcpsid i" : "=r"(was) : : "memory");
+#else
+    __asm__ volatile("csrrci %0, mstatus, 8" : "=r"(was) : : "memory");
+#endif
+#ifdef __GCC_HAVE_SYNC_COMPARE_AND_SWAP_4
+    while (__atomic_exchange_n(&gm_atomic_lock, 1u, __ATOMIC_SEQ_CST) != 0) {}
+#endif
+    return was;
+}
+static inline __attribute__((always_inline)) void gm_atomic_leave(uint32_t was) {
+#ifdef __GCC_HAVE_SYNC_COMPARE_AND_SWAP_4
+    __atomic_store_n(&gm_atomic_lock, 0u, __ATOMIC_SEQ_CST);
+#endif
+#ifdef __arm__
+    __asm__ volatile("msr primask, %0" : : "r"(was) : "memory");
+#else
+    __asm__ volatile("csrs mstatus, %0" : : "r"(was & 8u) : "memory");
+#endif
+}
+#define GM_ATOMIC_RMW(name, N, T, e) \
+    GM_RT_ATOMIC T __atomic_##name##_##N(volatile void *p, T v, int order) { \
+        (void)order; \
+        uint32_t was = gm_atomic_enter(); \
+        T old = *(volatile T *)p; \
+        *(volatile T *)p = (T)(e); \
+        gm_atomic_leave(was); \
+        return old; \
+    }
+#define GM_ATOMICS(N, T) \
+    GM_RT_ATOMIC T __atomic_load_##N(const volatile void *p, int order) { \
+        (void)order; \
+        uint32_t was = gm_atomic_enter(); \
+        T v = *(const volatile T *)p; \
+        gm_atomic_leave(was); \
+        return v; \
+    } \
+    GM_RT_ATOMIC void __atomic_store_##N(volatile void *p, T v, int order) { \
+        (void)order; \
+        uint32_t was = gm_atomic_enter(); \
+        *(volatile T *)p = v; \
+        gm_atomic_leave(was); \
+    } \
+    GM_RT_ATOMIC bool __atomic_compare_exchange_##N(volatile void *p, void *expected, T v, int success, int failure) { \
+        (void)success; (void)failure; \
+        T want = *(T *)expected; \
+        uint32_t was = gm_atomic_enter(); \
+        T old = *(volatile T *)p; \
+        if (old == want) *(volatile T *)p = v; \
+        gm_atomic_leave(was); \
+        if (old == want) return true; \
+        *(T *)expected = old; \
+        return false; \
+    } \
+    GM_ATOMIC_RMW(exchange, N, T, v) \
+    GM_ATOMIC_RMW(fetch_add, N, T, old + v) \
+    GM_ATOMIC_RMW(fetch_sub, N, T, old - v) \
+    GM_ATOMIC_RMW(fetch_and, N, T, old & v) \
+    GM_ATOMIC_RMW(fetch_or, N, T, old | v) \
+    GM_ATOMIC_RMW(fetch_xor, N, T, old ^ v)
+GM_ATOMICS(8, uint64_t)
+#ifndef __GCC_HAVE_SYNC_COMPARE_AND_SWAP_4
+GM_ATOMICS(1, uint8_t)
+GM_ATOMICS(2, uint16_t)
+GM_ATOMICS(4, uint32_t)
+#endif
+#undef GM_ATOMICS
+#undef GM_ATOMIC_RMW
+#undef GM_RT_ATOMIC
+#endif

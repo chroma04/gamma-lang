@@ -1,9 +1,10 @@
 //! mode: safe
-//! os: linux
+//! os: unix
+//! ptr_bits: 64
 //! asan: skip AddressSanitizer reports the access itself, without the trap
 //! exit: 134
-// Memory that C allocates has the bounds it was asked for in Safe builds on Linux (§18.7),
-// also through a pointer into the middle, and after C has moved or resized it.
+// Memory that C allocates has the bounds it was asked for in Safe builds (§18.7), also
+// through a pointer into the middle, and after C has moved or resized it.
 libc :: foreign "c" {
     strdup :: fn(s: [^]const u8) -> ?[^]u8
     malloc :: fn(n: usize) -> ?[^]u8
