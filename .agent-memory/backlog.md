@@ -18,11 +18,6 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 ## Prioritized backlog
 
 ### Soundness (§18.7, `proofs/`)
-- **Needs the user's decision:** may an `fn` clause perform an outer `esc`/`ctl`? Today yes, so
-  any `perform` can unwind, and an exit out of a `defer` that way traps at run time. Limiting
-  clauses to `fn` effects plus `Alloc` would break nothing in this repo and make "no
-  `esc`/`ctl` in the set = never unwound" true, but forbids e.g. a mock handler calling
-  `Test.fail`.
 - **Core extensions, on demand:** loops, several operations per effect, structs of
   second-class fields, default handlers. `proofs/README.md` lists what is left out.
 
