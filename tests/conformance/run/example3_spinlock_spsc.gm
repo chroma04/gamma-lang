@@ -90,12 +90,12 @@ consumer :: fn(r: ^Ring) needs Sys {
 main :: fn() -> IoError!() needs Out + Sys {
     sh := Shared(lk: SpinLock(flag: 0), plain: 0, maxseen: 0, bits: 0, parity: 0);
     ws := [NT]Worker(..Worker(sh: &sh, id: 0));
-    ts: [NT]thread.Thread = ---;
+    ts := [NT]?thread.Thread(..null);
     for i in 0..NT {
         ws[i] = Worker(sh: &sh, id: i.wrap(u32));
         ts[i] = try thread.spawn(work, &ws[i])
     }
-    for i in 0..NT { ts[i].join() }
+    for i in 0..NT { ts[i]?.join() }
     print("plain counter {} (expected {})\n", sh.plain, NT * ITER);
     print("max seen {}\n", sh.maxseen);
     print("bits {} parity {}\n", sh.bits, sh.parity);

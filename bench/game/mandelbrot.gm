@@ -87,10 +87,10 @@ main :: fn() needs Out + Env + Alloc + Sys {
     w := Work(n: n, bytes_per_row: bytes_per_row, xloc: xloc, pixels: make_fill(T: u8, n * bytes_per_row, 0));
     defer free(w.pixels);
     k := thread.cpu_count();
-    threads := make(thread.Thread, usize(k));
+    threads := make_fill(T: ?thread.Thread, usize(k), null);
     defer free(threads);
     for i in 0..threads.len { threads[i] = thread.spawn(render, &w) or trap("cannot start a thread") }
-    for t in threads { t.join() }
+    for t in threads { t?.join() }
     print("P4\n{} {}\n", n, n);
     Out.write(w.pixels)
 }

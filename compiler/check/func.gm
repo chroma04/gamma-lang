@@ -937,9 +937,9 @@ unit :: fn(s: ^Sema, span: source.Span) -> ^Expr needs Alloc => tir.mk(s.tys.uni
 error_expr :: fn(s: ^Sema, span: source.Span) -> ^Expr needs Alloc => tir.mk(s.tys.error(), .Aggregate(empty_slice(Expr)), span)
 
 /// The error for `---` at a type that is not plain data (§4.4).
-uninit_message :: fn(s: ^Sema, ty: Ty) -> string needs Alloc {
-    hint := if s.tys.kind(ty) is .Array(_) => "; an array can start filled: `[N]T(..v)`" else "";
-    str.format("`---` requires a plain-data type, but `{}` is not (§4.4){}", s.show(ty), hint)
+uninit_message :: fn(cx: ^const FnCx, ty: Ty) -> string needs Alloc {
+    hint := if cx.s.tys.kind(ty) is .Array(_) => "; an array can start filled: `[N]T(..v)`, or `[N]?T(..null)` until each element is known" else "";
+    str.format("`---` requires a plain-data type, but `{}` is not (§4.4){}{}", cx.show(ty), cx.s.hidden_reason(ty, cx.module), hint)
 }
 
 /// Forgets the `break`s to the label `id` of the current function; returns whether

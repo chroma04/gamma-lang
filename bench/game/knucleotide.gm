@@ -160,10 +160,10 @@ main :: fn() needs Out + In + Alloc + Sys {
 
     pool := Pool(seq: seq, outputs: [7]List(u8)(..list(u8)), next: 0);
     nthreads := usize(thread.cpu_count()).min(7);
-    threads := make(thread.Thread, nthreads);
+    threads := make_fill(T: ?thread.Thread, nthreads, null);
     defer free(threads);
     for i in 0..nthreads { threads[i] = thread.spawn(worker, &pool) or trap("cannot start a thread") }
-    for t in threads { t.join() }
+    for t in threads { t?.join() }
     for i in 0..7 {
         Out.write(pool.outputs[i].items);
         pool.outputs[i].deinit()

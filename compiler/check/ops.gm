@@ -396,10 +396,15 @@ nested_padding_mask :: fn(cx: ^FnCx, t: Ty) -> ?bigint.Int needs Alloc {
 }
 
 /// The underlying integer of `t` if it is a `#bits` struct, for the bitwise operator `op`
-/// (§7.4.1); reports an error if some field is not a `bool` or an integer.
+/// (§7.4.1); reports an error if some field is not a `bool` or an integer,
+/// or is not visible here.
 bits_operand :: fn(cx: ^FnCx, t: Ty, op: string, span: source.Span) -> ?Ty needs Alloc {
     u := cx.s.bits_struct_ty(t) or return null;
-    if not cx.s.is_plain(t) {
+    if cx.s.any_bits_valid(t) {
+        if h? = cx.s.hidden_inside(t, cx.module) {
+            cx.error(span, str.format("`{}` does not apply to `{}` here: {}", op, cx.show(t), cx.s.hidden_message(h.name, h.ty, h.vis)))
+        }
+    } else {
         cx.error(span, str.format("`{}` applies only to `#bits` structs whose fields are all `bool` or integers", op))
     }
     u

@@ -273,7 +273,7 @@ A field whose type is plain data can be given the unspecified value `---`: `Buf(
 
 ### Visibility and layout
 
-Fields are private to their module unless marked `pub` (or `pub(package)`, visible to the modules of the same package). A struct with a private field cannot be constructed, spread or matched with a struct pattern outside its module, but it can still be copied, passed around and compared with `is`.
+Fields are private to their module unless marked `pub` (or `pub(package)`, visible to the modules of the same package). A struct with a private field cannot be constructed, spread or matched with a struct pattern outside its module, but it can still be copied, passed around and compared with `is`. Nor is it plain data there, or anything that holds it: `---`, `make` and `x.bits(T)` would give a value that the module's own functions never made. That makes a private field enough to protect an invariant. Outside the module, an array to fill later holds optionals, `[4]?Even(..null)`, and a type for which any bits are fine makes its fields `pub`.
 
 Layout is the C layout: fields in declaration order, each aligned to its own alignment, the whole struct rounded up to its alignment. A struct whose fields are all C-compatible types is layout-compatible with the corresponding C struct. `#packed` and `#align(n)` adjust it ([chapter 14](14-interop.md)). Structs are compared with `is` (field by field) but have no ordering; to order them, sort by a tuple of keys.
 

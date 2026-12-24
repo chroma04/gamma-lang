@@ -67,6 +67,11 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
 - **No user-defined traits/interfaces (§16.9):** generics use closed `where` predicates
   (`Eq`, `Ord`, `Int`, `Float`, `Plain`, `Num`). Dynamic polymorphism uses `fn` params,
   vtable structs of `^fn`, or effect handlers.
+- **Plain data follows visibility (§5.19, user's call):** `Sema.is_plain(t, module)` =
+  `any_bits_valid` and no `hidden_inside`; `Plain(T)` is checked in the module giving `T`.
+  Rejected: a `#sealed` attribute (forgetting it is a silent hole), and private = never plain
+  (breaks a module's own `---`). §16.5 value params use `any_bits_valid` only (a
+  representation question). `Thread` keeps a private handle; arrays hold `?Thread`.
 - **Syntax:** `;` sequences expressions, `,` separates lists, newlines are whitespace;
   `enum` (tagged) + `union` (C untagged, `#c_union` removed); `or`/`and` on `?T`/`E!T`;
   `p?`/`p!` patterns; single bare-name pattern semantics; `const N: usize` compile-time value

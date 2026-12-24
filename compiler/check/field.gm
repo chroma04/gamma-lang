@@ -233,7 +233,7 @@ struct_field :: fn(cx: ^FnCx, b: ^Expr, name: string, span: source.Span, depth: 
     fields := cx.s.struct_fields(bt) or cx.s.c_union_fields(bt) or return null;
     for i, f in enumerate(fields) {
         if f.name is not name { continue }
-        if not cx.field_visible_here(f.vis, bt) { cx.error(span, hidden_field_message(cx, name, bt, f.vis)) }
+        if not cx.field_visible_here(f.vis, bt) { cx.error(span, cx.s.hidden_message(name, bt, f.vis)) }
         return tir.mk(f.ty, .Field(b, i.to(u32)), span)
     }
     .Adt(id, _) = cx.s.tys.kind(bt) else return null;
@@ -253,17 +253,5 @@ field_visible_here :: fn(cx: ^const FnCx, vis: ast.Visibility, t: Ty) -> bool {
 
 /// The first field of struct type `t` that is not visible here, if any, with what the
 /// field is visible to: "module" or "package".
-hidden_field :: fn(cx: ^const FnCx, t: Ty) -> ?struct { name: string, owner: string } {
-    fields := cx.s.struct_fields(t) or return null;
-    for f in fields {
-        if not cx.field_visible_here(f.vis, t) { return (name: f.name, owner: if f.vis is .Package => "package" else "module") }
-    }
-    null
-}
-
-/// The error for naming field `name` of type `t`, of visibility `vis`, where it is not
-/// visible (§3.3).
-hidden_field_message :: fn(cx: ^const FnCx, name: string, t: Ty, vis: ast.Visibility) -> string needs Alloc {
-    if vis is .Package { return str.format("the field `{}` of `{}` is visible only in the package of its module (§3.3)", name, cx.show(t)) }
-    str.format("the field `{}` of `{}` is private to its module (§3.3)", name, cx.show(t))
-}
+hidden_field :: fn(cx: ^const FnCx, t: Ty) -> ?struct { name: string, owner: string } =>
+    cx.s.hidden_field(t, cx.module) and h => (name: h.name, owner: if h.vis is .Package => "package" else "module")

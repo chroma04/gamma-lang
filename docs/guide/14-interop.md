@@ -227,7 +227,7 @@ float_bits :: fn(x: f32) -> u32 {
 }
 ```
 
-When you only need to reinterpret a value, the safer spelling is the `bits` method, which requires plain-data types of the same size and can never create an invalid value: `x.bits(u32)`. Reading a `union` field whose type is not plain data is undefined behavior if the bytes are not a valid value of that type.
+When you only need to reinterpret a value, the safer spelling is the `bits` method, which requires plain-data types of the same size, with no field private to another module, and can never create an invalid value: `x.bits(u32)`. Reading a `union` field whose type has invalid bit patterns (a `bool`, an enum, a pointer) is undefined behavior if the bytes are not a valid value of that type.
 
 ## Global variables
 

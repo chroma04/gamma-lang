@@ -1,0 +1,48 @@
+//! stage: check
+// A struct is plain data only where all its fields are visible, at any depth (§5.19).
+m :: import "../even"
+
+Mine :: struct { n: u32 }
+Outer :: struct { e: m.Even }
+
+main :: fn() needs Alloc {
+    e := m.even(1);
+    s := m.secret();
+    a: m.Even = ---;                              //~ ERROR requires a plain-data type, but `Even` is not (§4.4): the field `n` of `Even` is private to its module
+    b: [4]m.Even = ---;                           //~ ERROR `[N]?T(..null)`
+    c: (u8, m.Even) = ---;                        //~ ERROR the field `n` of `Even` is private to its module
+    d: m.Holds = ---;                             //~ ERROR the field `n` of `Even` is private to its module
+    o: Outer = ---;                               //~ ERROR the field `n` of `Even` is private to its module
+    f: #soa [4]m.Even = ---;                      //~ ERROR the field `n` of `Even` is private to its module
+    g := make(m.Even, 3);                         //~ ERROR `Even` does not satisfy `Plain(T)` required by this function: the field `n` of `Even` is private
+    h := m.fill(m.Even);                          //~ ERROR `Even` does not satisfy `Plain(T)` required by this function: the field `n` of `Even` is private
+    i: ^m.Buf(m.Even) = trap("");                 //~ ERROR `Even` does not satisfy `Plain(T)` required by `Buf`: the field `n` of `Even` is private
+    j := 3u32.bits(m.Even);                       //~ ERROR `.bits` can only produce plain-data types, not `Even`: the field `n`
+    k := e.bits(u32);                             //~ ERROR `.bits` cannot read `Even` here: the field `n`
+    l := s.bits(u8);                              //~ ERROR `.bits` cannot read `Secret` here: the field `b`
+    n := m.mixed().bits(u8);                      //~ ERROR `.bits` cannot read `Mixed` here: the field `r`
+    p := m.Secret(..u8(3));                       //~ ERROR `Secret(u8)` is not a lossless conversion: the field `b` of `Secret` is private
+    q := u8(s);                                   //~ ERROR `u8(Secret)` is not a lossless conversion: the field `b` of `Secret` is private
+    r := s | s;                                   //~ ERROR `|` does not apply to `Secret` here: the field `b`
+    t := ~s;                                      //~ ERROR `~` does not apply to `Secret` here: the field `b`
+    _ = (a, b, c, d, o, f, g, h);
+    _ = (i, j, k, l, n, p, q, r, t);
+
+    // Every field is visible: nothing changes. Padding `_` hides nothing.
+    open: m.Open = ---;
+    anon: m.Anon = ---;
+    pair: m.Pair(Mine) = ---;
+    flags := m.Flags(a: true, b: 2);
+    more := ~flags | m.Flags(..u8(255));
+    _ = (open, anon, pair, u8(more), more.bits(u8));
+    _ = m.MixedOpen(k: .X, r: 1).bits(u8);
+    // A module may give its own type to generic code, which cannot see its fields.
+    _ = m.fill(Mine);
+    mine := make(Mine, 2);
+    free(mine);
+    // What remains for a type with private fields.
+    later := [4]?m.Even(..null);
+    later[0] = m.blank();
+    _ = later;
+    _ = m.scale(m.secret())
+}
