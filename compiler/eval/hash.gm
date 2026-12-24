@@ -89,7 +89,7 @@ hash_value :: fn(m: ^Machine, v: Value, t: Ty, h: ^u64, span: source.Span) -> Fl
                     hash_word(h, 0);
                     return
                 }
-                return !m.trap(span, NO_POINTER_HASH)
+                return !m.no_address(span, NO_POINTER_HASH)
             }
             match v {
                 .Some(x) => {
@@ -154,7 +154,7 @@ hash_value :: fn(m: ^Machine, v: Value, t: Ty, h: ^u64, span: source.Span) -> Fl
             }
             _ => !m.unsupported(span, "`@hash` of this type at compile time"),
         }
-        .Ptr(_, _) => .ManyPtr(_, _) => .Rawptr => .FnPtr(_) => .Fn(_) => !m.trap(span, NO_POINTER_HASH),
+        .Ptr(_, _) => .ManyPtr(_, _) => .Rawptr => .FnPtr(_) => .Fn(_) => !m.no_address(span, NO_POINTER_HASH),
         _ => !m.unsupported(span, "`@hash` of this type at compile time"),
     }
 }

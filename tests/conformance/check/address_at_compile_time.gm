@@ -1,0 +1,6 @@
+//! stage: check
+// A pointer has no address at compile time, so a constant cannot depend on one (§17.1).
+where_is :: fn() -> usize { x := 1i32; p := &x; p.addr() }
+A :: where_is() //~ ERROR a pointer has no address at compile time
+B :: "text".ptr.addr() //~ ERROR a pointer has no address at compile time
+main :: fn() {}

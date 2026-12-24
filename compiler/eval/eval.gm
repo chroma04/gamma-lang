@@ -45,6 +45,8 @@ pub EvalTrap :: struct {
     pub message: string,
     pub span: source.Span,
     pub trace: List(TraceCall),
+    /// Whether the evaluation needed the address of a pointer: it can still run (§17.1).
+    pub no_address: bool = false,
 }
 
 /// A call of function `fn_id` at `span`.
@@ -140,6 +142,10 @@ new_frame :: fn(fn_id: u32, locals: []const tir.LocalDecl, parent: ?^EvalFrame) 
 unsupported :: fn(m: ^const Machine, span: source.Span, what: string) -> Flow => .Unsupported(span, what)
 
 trap :: fn(m: ^const Machine, span: source.Span, message: string) -> Flow needs Alloc => .Trap(new(EvalTrap(message: message, span: span, trace: list(TraceCall))))
+
+/// The failure of an evaluation that needs the address of a pointer. Nothing that depends on
+/// one may end up in a constant, so that each build gives it the same value (§17.1).
+no_address :: fn(m: ^const Machine, span: source.Span, message: string) -> Flow needs Alloc => .Trap(new(EvalTrap(message: message, span: span, trace: list(TraceCall), no_address: true)))
 
 unit_value :: fn() -> Value needs Alloc => .Agg(new(tir.Agg(elems: empty_slice(Value))))
 
