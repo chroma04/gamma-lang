@@ -12,5 +12,5 @@ languages = ["Gamma"]
 
 [grammars.gamma]
 repository = "https://github.com/chroma04/gamma-lang"
-rev = "c655c070d2a87912eb8ee12f8bba985a0020e93c"
+rev = "64c768323a2c93e8beb4594bf2c85cb18a173cb0"
 path = "editors/tree-sitter-gamma"
