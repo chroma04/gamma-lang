@@ -20,7 +20,7 @@ structure CInfo where
 
 /-- Of a handler: its effect, the type of its `with`, and what is below that `with`. -/
 structure HInfo where
-  eff : Eff
+  eff : Option Eff
   ty : Ty
   L : List Id
   M : List Mark
@@ -53,16 +53,21 @@ def EnvOK (L : List Id) (env : Name → Option Id) (Γ : Tenv) : Prop :=
   ∀ x t, Γ x = some t → ∃ id c, env x = some id ∧ id ∈ L ∧ W.cells[id]? = some c ∧ c.ty = t
 
 def EvOK (M : List Mark) (ev : Eff → Option Mark) (D : List Eff) : Prop :=
-  ∀ e ∈ D, ∃ m h, ev e = some m ∧ m ∈ M ∧ W.hs[m]? = some h ∧ h.eff = e
+  ∀ e ∈ D, ∃ m h, ev e = some m ∧ m ∈ M ∧ W.hs[m]? = some h ∧ h.eff = some e
+
+/-- The labels that may be left are open. -/
+def LblOK (M : List Mark) (lbl : Name → Option Mark) (Λ : Tenv) : Prop :=
+  ∀ l t, Λ l = some t → ∃ m h, lbl l = some m ∧ m ∈ M ∧ W.hs[m]? = some h ∧ h.ty = t
 
 def CurOK (M : List Mark) (cur : Option Mark) (C : Option Clause) : Prop :=
   ∀ c, C = some c → ∃ m h, cur = some m ∧ m ∈ M ∧ W.hs[m]? = some h ∧ h.ty = c.t
 
 structure CtxOK (L : List Id) (M : List Mark) (c : Ctx) (Γ : Tenv) (D : List Eff)
-    (C : Option Clause) : Prop where
+    (C : Exits) : Prop where
   env : EnvOK W L c.env Γ
   ev : EvOK W M c.ev D
-  cur : CurOK W M c.cur C
+  cur : CurOK W M c.cur C.clause
+  lbl : LblOK W M c.lbl C.labels
 
 /-- `v` is a value of type `t`, valid at `L`, `M`. -/
 def VT (L : List Id) (M : List Mark) : Val → Ty → Prop
@@ -73,9 +78,9 @@ def VT (L : List Id) (M : List Mark) : Val → Ty → Prop
   | .ptr _, .ptr _ => True
   | .fnptr f, .fnptr a b es => ∃ d, F[f]? = some d ∧ d.arg = a ∧ d.res = b ∧ d.es ⊆ es
   | .cont k, .cont r => ∃ i, W.ks[k]? = some i ∧ i.res = r
-  | .clo p a' es' body c, .clo a b es => a' = a ∧ es' = es ∧ b.fc = true ∧
+  | .clo p a' es' body c _, .clo a b es => a' = a ∧ es' = es ∧ b.fc = true ∧
       ∃ Γ D, EnvOK W L c.env Γ ∧ EvOK W M c.ev D ∧
-        HasTy S F (upd Γ p a) (upd Γ p a) (es ++ D) none body b
+        HasTy S F (upd Γ p a) (upd Γ p a) (es ++ D) .none body b
   | _, _ => False
 
 /-- An expression of type `t` whose value must be valid at `L`, `M`: if it is second-class, the
@@ -118,28 +123,33 @@ inductive KT (b : Base) :
       KT b (.letF x t body c :: k) t L M L M
   | scopeF {id : Id} {i : CInfo} : KT b k t Lₒ Mₒ L M → W.cells[id]? = some i → i.L = L → i.M = M →
       KT b (.scopeF id :: k) t Lₒ Mₒ (id :: L) M
-  | deferF : KT b k t Lₒ Mₒ L M → HasTy S F Γ Γ D none d .unit → CtxOK W L M c Γ D none →
-      KT b (.deferF d c :: k) t Lₒ Mₒ L M
-  | retF : KT b k t Lₒ Mₒ L M → VT S F W Lₒ Mₒ v t → KT b (.retF v :: k) .unit Lₒ' Mₒ' L M
+  | deferF : KT b k t Lₒ Mₒ L M → HasTy S F Γ Γ D .none d .unit → CtxOK W L M c Γ D .none →
+      KT b (.deferF n d c :: k) t Lₒ Mₒ L M
+  | retF : KT b k t Lₒ Mₒ L M → VT S F W Lₒ Mₒ v t → KT b (.retF n v :: k) .unit Lₒ' Mₒ' L M
   | withF {h : HInfo} : KT b k h.ty Lₒ Mₒ h.L h.M → W.hs[m]? = some h → h.ty.fc = true →
       KT b (.withF m :: k) h.ty Lₒ' Mₒ' h.L (m :: h.M)
+  | testF : KT b k .unit Lₒ Mₒ L M → HasTy S F Γ Γ D C c .bool → HasTy S F Γ Γ D C body .unit →
+      CtxOK W L M x Γ D C → KT b (.testF c body x :: k) .bool Lₒ' Mₒ' L M
+  | againF : KT b k .unit Lₒ Mₒ L M → HasTy S F Γ Γ D C c .bool → HasTy S F Γ Γ D C body .unit →
+      CtxOK W L M x Γ D C → KT b (.againF c body x :: k) .unit Lₒ' Mₒ' L M
   | unwF : KT b k t Lₒ Mₒ L M → ActOK S F W M (hasBase k) a →
-      KT b (.unwF a :: k) .unit Lₒ' Mₒ' L M
+      KT b (.unwF n a :: k) .unit Lₒ' Mₒ' L M
   /-- The frames of a cancelled fiber see what was below their own `with`, not what is
   below them now. -/
   | baseF {h : HInfo} : KT b k .unit Lₒ Mₒ L M → W.hs[m]? = some h → h.ty.fc = true →
       h.L ⊆ L → h.M ⊆ M → m ∈ M → KT b (.baseF m :: k) h.ty Lₒ' Mₒ' h.L (m :: h.M)
 
-/-- The clause of a handler, in what is below its `with`. -/
+/-- The clauses of a handler, in what is below its `with`. -/
 def HandlerOK (r : Handler) (h : HInfo) : Prop :=
-  r.eff = h.eff ∧ h.ty.fc = true ∧ ∃ Γ D, EnvOK W h.L r.ctx.env Γ ∧ EvOK W h.M r.ctx.ev D ∧
-    let o := S h.eff
+  r.eff = h.eff ∧ h.ty.fc = true ∧ ∀ e, h.eff = some e → ∃ Γ D Λ, EnvOK W h.L r.ctx.env Γ ∧
+    EvOK W h.M r.ctx.ev D ∧ LblOK W h.M r.ctx.lbl Λ ∧ ∀ op,
+    let o := S e op
     let Γp := upd Γ r.p o.arg
     let Γk := upd Γp r.k (.cont o.res)
     match o.kind with
-    | .fn => HasTy S F Γp Γp D none r.clause o.res
-    | .esc => HasTy S F Γp Γp D (some ⟨h.ty, false⟩) r.clause o.res
-    | .ctl => HasTy S F Γk Γk D (some ⟨h.ty, true⟩) r.clause h.ty
+    | .fn => HasTy S F Γp Γp D .none (r.clause op) o.res
+    | .esc => HasTy S F Γp Γp D ⟨some ⟨h.ty, false⟩, Λ⟩ (r.clause op) o.res
+    | .ctl => HasTy S F Γk Γk D ⟨some ⟨h.ty, true⟩, Λ⟩ (r.clause op) h.ty
 
 /-- A suspended fiber can go on from the `with` it belongs to. -/
 def ContOK (r : Cont) (i : KInfo) : Prop :=

@@ -11,7 +11,8 @@ the errors that the theorem excludes.
 namespace GammaCore.Examples
 open Exp
 
-def sigs : Sigs
+/-- Every effect here has one operation; `perform` names it `"op"`. -/
+def sigs (e : Eff) (_ : Op) : OpSig := match e with
   | "Get" => ⟨.fn, .unit, .clo .unit .int []⟩
   | "Leave" => ⟨.esc, .clo .unit .int [], .unit⟩
   | "Give" => ⟨.ctl, .clo .unit .int [], .unit⟩
@@ -21,7 +22,11 @@ def sigs : Sigs
   | "Next" => ⟨.ctl, .int, .int⟩
   | _ => ⟨.fn, .unit, .unit⟩
 
-def fns : List FnDef := [⟨"x", .int, .unit, ["Log"], perform "Log" "x"⟩]
+/-- A `with` of a handler with the same clause for every operation. -/
+def with1 (e : Eff) (t : Ty) (p k : Name) (clause body : Exp) : Exp :=
+  handle e t p k (fun _ => clause) body
+
+def fns : List FnDef := [⟨"x", .int, .unit, ["Log"], perform "Log" "op" "x"⟩]
 
 /-- How a run ends: an integer, or why it stopped. -/
 def result (e : Exp) : String :=
@@ -40,20 +45,20 @@ def call (f : Exp) : Exp :=
 /-! ## Closures that leave their scope -/
 
 #guard result (call closure5) = "stuck: a dead local"
-#guard result (handle "Get" .int "u" "k" closure5
-  (letE "u" .unit unit (call (perform "Get" "u")))) = "stuck: a dead local"
-#guard result (call (handle "Leave" (.clo .unit .int []) "g" "k" (brk "g")
-  (letE "g" (.clo .unit .int []) closure5 (letE "r" .unit (perform "Leave" "g") (var "g"))))) =
+#guard result (with1 "Get" .int "u" "k" closure5
+  (letE "u" .unit unit (call (perform "Get" "op" "u")))) = "stuck: a dead local"
+#guard result (call (with1 "Leave" (.clo .unit .int []) "g" "k" (brk "g")
+  (letE "g" (.clo .unit .int []) closure5 (letE "r" .unit (perform "Leave" "op" "g") (var "g"))))) =
   "stuck: a dead local"
-#guard result (call (handle "Leave" (.clo .unit .int []) "g" "k" (brk "g")
+#guard result (call (with1 "Leave" (.clo .unit .int []) "g" "k" (brk "g")
   (letE "x" .int (int 5) (letE "g" (.clo .unit .int []) (lam "u" .unit [] (var "x"))
-    (letE "r" .unit (perform "Leave" "g") (var "g")))))) = "stuck: a dead local"
+    (letE "r" .unit (perform "Leave" "op" "g") (var "g")))))) = "stuck: a dead local"
 /-- A `ctl` clause that calls the closure it was given after cancelling its fiber. -/
 def afterCancel : Exp :=
-  handle "Give" .int "g" "k"
+  with1 "Give" .int "g" "k"
     (letE "c" .unit (cancel "k") (letE "u" .unit unit (letE "r" .int (callC "g" "u") (brk "r"))))
     (letE "x" .int (int 5) (letE "g" (.clo .unit .int []) (lam "u" .unit [] (var "x"))
-      (letE "r" .unit (perform "Give" "g") (int 0))))
+      (letE "r" .unit (perform "Give" "op" "g") (int 0))))
 #guard result afterCancel = "stuck: a dead local"
 
 /-! ## A function pointer that lost its effect -/
@@ -68,35 +73,35 @@ def afterCancel : Exp :=
 -- Effects of a callback are handled where it was written, those of its type where it is
 -- called.
 #guard result (letE "t" .int (int 0) (letE "d" .unit
-  (handle "Log" .unit "n" "k" (letE "s" .int (add "t" "n") (assign "t" "s"))
-    (letE "a" .int (int 20) (letE "b" .unit (perform "Log" "a") (perform "Log" "a"))))
+  (with1 "Log" .unit "n" "k" (letE "s" .int (add "t" "n") (assign "t" "s"))
+    (letE "a" .int (int 20) (letE "b" .unit (perform "Log" "op" "a") (perform "Log" "op" "a"))))
   (var "t"))) = "40"
 
 -- A generator: each `Next` gives the value it is resumed with.
-#guard result (handle "Next" .int "n" "k"
+#guard result (with1 "Next" .int "n" "k"
     (letE "one" .int (int 1) (letE "m" .int (add "n" "one") (resume "k" "m")))
-    (letE "a" .int (int 1) (letE "b" .int (perform "Next" "a") (perform "Next" "b")))) = "3"
+    (letE "a" .int (int 1) (letE "b" .int (perform "Next" "op" "a") (perform "Next" "op" "b")))) = "3"
 
-#guard result (handle "Next" .int "n" "k"
+#guard result (with1 "Next" .int "n" "k"
     (letE "c" .unit (cancel "k") (resume "k" "n"))
-    (letE "a" .int (int 1) (perform "Next" "a"))) = "trap: a continuation consumed twice"
+    (letE "a" .int (int 1) (perform "Next" "op" "a"))) = "trap: a continuation consumed twice"
 
-#guard result (handle "Next" .int "n" "k" (brk "n") (letE "a" .int (int 1) (perform "Next" "a"))) =
+#guard result (with1 "Next" .int "n" "k" (brk "n") (letE "a" .int (int 1) (perform "Next" "op" "a"))) =
   "trap: `with` completed while fibers are suspended"
 
 -- Cancelling runs the deferred expressions of the fiber, with its locals still there.
 #guard result (letE "t" .int (int 1) (letE "r" .int
-  (handle "Next" .int "n" "k" (letE "c" .unit (cancel "k") (brk "n"))
+  (with1 "Next" .int "n" "k" (letE "c" .unit (cancel "k") (brk "n"))
     (letE "a" .int (int 41) (defer (letE "s" .int (add "t" "a") (assign "t" "s"))
-      (perform "Next" "a"))))
+      (perform "Next" "op" "a"))))
   (var "t"))) = "42"
 
 -- An exit past a `with` cancels the fibers still suspended under it.
 #guard result (letE "t" .int (int 1) (letE "r" .int
-  (handle "Stop" .int "n" "j" (brk "n")
-    (handle "Next" .int "n" "k" (letE "z" .unit (perform "Stop" "n") (int 0))
+  (with1 "Stop" .int "n" "j" (brk "n")
+    (with1 "Next" .int "n" "k" (letE "z" .unit (perform "Stop" "op" "n") (int 0))
       (letE "a" .int (int 41) (defer (letE "s" .int (add "t" "a") (assign "t" "s"))
-        (perform "Next" "a")))))
+        (perform "Next" "op" "a")))))
   (add "t" "r"))) = "83"
 
 -- A pointer that outlives its local traps when it is used.
@@ -109,19 +114,49 @@ The clause of an `fn` operation may perform an effect that exits or suspends, so
 cannot keep these out of a deferred statement. -/
 
 def log (e : Eff) (body : Exp) : Exp :=
-  handle "Log" .int "n" "j" (letE "u" (sigs e).res (perform e "n") unit)
-    (letE "a" .int (int 1) (defer (perform "Log" "a") body))
+  with1 "Log" .int "n" "j" (letE "u" (sigs e "op").res (perform e "op" "n") unit)
+    (letE "a" .int (int 1) (defer (perform "Log" "op" "a") body))
 
-#guard result (handle "Stop" .int "n" "j" (brk "n") (log "Stop" (int 0))) =
+#guard result (with1 "Stop" .int "n" "j" (brk "n") (log "Stop" (int 0))) =
   "trap: an exit left a deferred statement"
-#guard result (handle "Stop" .int "n" "j" (brk "n") (handle "Halt" .int "n" "j" (brk "n")
-  (log "Stop" (letE "r" .unit (perform "Halt" "a") (int 0))))) =
+#guard result (with1 "Stop" .int "n" "j" (brk "n") (with1 "Halt" .int "n" "j" (brk "n")
+  (log "Stop" (letE "r" .unit (perform "Halt" "op" "a") (int 0))))) =
   "trap: an exit left a deferred statement"
 -- A suspension goes on where it was, also when an exit runs the statement.
-#guard result (handle "Next" .int "n" "k" (resume "k" "n") (log "Next" (int 7))) = "7"
-#guard result (handle "Next" .int "n" "k" (resume "k" "n") (handle "Halt" .int "n" "j" (brk "n")
-  (log "Next" (letE "r" .unit (perform "Halt" "a") (int 0))))) = "1"
-#guard result (handle "Next" .int "n" "k" (letE "c" .unit (cancel "k") (brk "n"))
+#guard result (with1 "Next" .int "n" "k" (resume "k" "n") (log "Next" (int 7))) = "7"
+#guard result (with1 "Next" .int "n" "k" (resume "k" "n") (with1 "Halt" .int "n" "j" (brk "n")
+  (log "Next" (letE "r" .unit (perform "Halt" "op" "a") (int 0))))) = "1"
+#guard result (with1 "Next" .int "n" "k" (letE "c" .unit (cancel "k") (brk "n"))
   (log "Next" (int 7))) = "trap: an exit left a deferred statement"
+
+/-! ## Loops and labels -/
+
+/-- `{ i := 0; while i < 3 { i = i + 1; body }; i }`, in a `with`-free scope with `t`. -/
+def upTo3 (body : Exp) : Exp :=
+  letE "i" .int (int 0) (letE "n" .int (int 3) (letE "one" .int (int 1) (letE "w" .unit
+    (loop (lt "i" "n") (letE "j" .int (add "i" "one") (letE "a" .unit (assign "i" "j") body)))
+    (var "i"))))
+
+#guard result (upTo3 unit) = "3"
+-- A `break`: `leave` for a label around the loop.
+#guard result (label "out" .int (upTo3 (letE "two" .int (int 2) (letE "c" .bool (lt "i" "two")
+  (ite "c" unit (leave "out" "i")))))) = "2"
+-- A clause leaves a label outside its `with`, and the deferred expressions between run.
+#guard result (letE "t" .int (int 0) (letE "r" .int (label "l" .int
+    (with1 "Stop" .int "n" "j" (leave "l" "n")
+      (letE "a" .int (int 5) (defer (letE "s" .int (add "t" "a") (assign "t" "s"))
+        (letE "u" .unit (perform "Stop" "op" "a") (int 0))))))
+  (add "r" "t"))) = "10"
+-- Without the typing rules, a function can take a label out of its scope.
+#guard result (call (label "l" (.clo .unit .int []) (lam "u" .unit [] (leave "l" "u")))) =
+  "stuck: leave"
+
+/-! ## Several operations -/
+
+#guard result (handle "Pair" .int "x" "k"
+    (fun op => if op = "first" then int 1 else int 2)
+    (letE "u" .unit unit (letE "a" .int (perform "Pair" "first" "u")
+      (letE "b" .int (perform "Pair" "second" "u") (letE "c" .int (add "b" "b") (add "a" "c")))))) =
+  "5"
 
 end GammaCore.Examples
