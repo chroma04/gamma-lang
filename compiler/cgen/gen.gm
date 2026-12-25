@@ -634,81 +634,61 @@ handler_table :: fn(g: ^Gen, h: u32) -> string needs Alloc {
 /// The table of clause thunks of handler declaration `d`. A thunk has the uniform clause
 /// signature and loads `self` from the node's `env` before calling the clause.
 decl_table :: fn(g: ^Gen, d: u32) -> Unsup!string needs Alloc {
+    table_name := g.decl_name(d);
     if g.decl_done.get(d) is null {
         g.decl_done.put(d, true);
-        names := list(string);
-        for k, c in enumerate(g.prog.handler_decl(d).clauses) {
-            g.queue(c);
-            def := g.prog.func(c);
-            ret := g.ty.cty(def.ret);
-            ptys := list(Ty);
-            for p in def.params { ptys.push(def.locals[p].ty) }
-            self_ty := g.ty.cty(ptys[0]);
-            params := list(string);
-            params.extend([3]string("void *env", "gm_node *cx", "gm_node *inst")[..]);
-            // `self` is passed by address when large, and `env` is that address.
-            self_arg: string = if g.ty.by_ref(ptys[0]) => "env" else str.format("GM_LD({}, env)", self_ty);
-            args := list(string);
-            args.extend([4]string("NULL", "cx", "inst", self_arg)[..]);
-            for i in 1..ptys.len {
-                params.push(str.format("{} a{}", g.ty.param_cty(ptys[i]), i));
-                args.push(str.format("a{}", i))
-            }
-            name := str.format("gm_dt{}_{}", g.decl_name(d)["gm_hd".len..], k);
-            // A large result goes to `gm_out`, as for every Gamma function.
-            ret_kw := "return ";
-            if g.ty.by_ref(def.ret) {
-                params.insert(0, "void *gm_out");
-                args.insert(0, "gm_out");
-                ret = "void";
-                ret_kw = ""
-            }
-            g.protos.write("static {} {}({});\n", ret, name, str.join(params.items, ", "));
-            g.bodies.write("static {} {}({}) {{ {}{}({}); }}\n", ret, name, str.join(params.items, ", "), ret_kw, g.fn_name(c), str.join(args.items, ", "));
-            names.push(str.format("(void *){}", name))
-        }
-        g.handler_tables.write("static void *const {}[] = {{{}}};\n", g.decl_name(d), str.join(names.items, ", "))
+        g.emit_decl_table(d, table_name, "", null)
     }
-    g.decl_name(d)
+    table_name
 }
 
 /// The table of clause thunks of handler declaration `d` calling clones specialized for `s`.
 spec_decl_table :: fn(g: ^Gen, d: u32, s: u32) -> Unsup!string needs Alloc {
-    tag := hash_text(g.spec_text(s), 6);
-    table_name := str.format("{}_s{}", g.decl_name(d), tag);
+    tag := str.format("_s{}", hash_text(g.spec_text(s), 6));
+    table_name := str.format("{}{}", g.decl_name(d), tag);
     if g.spec_decl_tables.get((d, s)) is null {
         g.spec_decl_tables.put((d, s), true);
-        names := list(string);
-        for k, c in enumerate(g.prog.handler_decl(d).clauses) {
-            def := g.prog.func(c);
-            ret := g.ty.cty(def.ret);
-            ptys := list(Ty);
-            for p in def.params { ptys.push(def.locals[p].ty) }
-            self_ty := g.ty.cty(ptys[0]);
-            params := list(string);
-            params.extend([3]string("void *env", "gm_node *cx", "gm_node *inst")[..]);
-            self_arg: string = if g.ty.by_ref(ptys[0]) => "env" else str.format("GM_LD({}, env)", self_ty);
-            args := list(string);
-            args.extend([4]string("NULL", "cx", "inst", self_arg)[..]);
-            for i in 1..ptys.len {
-                params.push(str.format("{} a{}", g.ty.param_cty(ptys[i]), i));
-                args.push(str.format("a{}", i))
-            }
-            name := str.format("gm_dt{}_s{}_{}", g.decl_name(d)["gm_hd".len..], tag, k);
-            ret_kw := "return ";
-            if g.ty.by_ref(def.ret) {
-                params.insert(0, "void *gm_out");
-                args.insert(0, "gm_out");
-                ret = "void";
-                ret_kw = ""
-            }
-            g.protos.write("static {} {}({});\n", ret, name, str.join(params.items, ", "));
-            g.bodies.write("static {} {}({}) {{ {}{}({}); }}\n", ret, name, str.join(params.items, ", "), ret_kw, g.queue_spec(c, s), str.join(args.items, ", "));
-            names.push(str.format("(void *){}", name))
-        }
-        g.handler_tables.write("static void *const {}[] = {{{}}};\n", table_name, str.join(names.items, ", "))
+        g.emit_decl_table(d, table_name, tag, s)
     }
     table_name
+}
+
+emit_decl_table :: fn(g: ^Gen, d: u32, table_name: string, suffix: string, spec: ?u32) needs Alloc {
+    names := list(string);
+    for k, c in enumerate(g.prog.handler_decl(d).clauses) {
+        callee := if s? = spec => g.queue_spec(c, s) else {
+            g.queue(c);
+            g.fn_name(c)
+        };
+        def := g.prog.func(c);
+        ret := g.ty.cty(def.ret);
+        ptys := list(Ty);
+        for p in def.params { ptys.push(def.locals[p].ty) }
+        self_ty := g.ty.cty(ptys[0]);
+        params := list(string);
+        params.extend([3]string("void *env", "gm_node *cx", "gm_node *inst")[..]);
+        // `self` is passed by address when large, and `env` is that address.
+        self_arg: string = if g.ty.by_ref(ptys[0]) => "env" else str.format("GM_LD({}, env)", self_ty);
+        args := list(string);
+        args.extend([4]string("NULL", "cx", "inst", self_arg)[..]);
+        for i in 1..ptys.len {
+            params.push(str.format("{} a{}", g.ty.param_cty(ptys[i]), i));
+            args.push(str.format("a{}", i))
+        }
+        name := str.format("gm_dt{}{}_{}", g.decl_name(d)["gm_hd".len..], suffix, k);
+        // A large result goes to `gm_out`, as for every Gamma function.
+        ret_kw := "return ";
+        if g.ty.by_ref(def.ret) {
+            params.insert(0, "void *gm_out");
+            args.insert(0, "gm_out");
+            ret = "void";
+            ret_kw = ""
+        }
+        g.protos.write("static {} {}({});\n", ret, name, str.join(params.items, ", "));
+        g.bodies.write("static {} {}({}) {{ {}{}({}); }}\n", ret, name, str.join(params.items, ", "), ret_kw, callee, str.join(args.items, ", "));
+        names.push(str.format("(void *){}", name))
+    }
+    g.handler_tables.write("static void *const {}[] = {{{}}};\n", table_name, str.join(names.items, ", "))
 }
 
 /// Exported functions (§19.4): external C-ABI wrappers under their symbols.

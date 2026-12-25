@@ -1,9 +1,9 @@
 //! stage: check
 // A field default that calls a function constructing the same struct is a declaration
 // cycle (§3.4).
-S :: struct { a: u8 = f() }
+S :: struct { a: u8 = f() } //~ ERROR this default depends on itself; the cycle cannot be evaluated (§3.4)
 f :: fn() -> u8 {
-    s := S(); //~ ERROR dependency cycle: `S` is constructed while the default
+    s := S();
     return s.a
 }
 main :: fn() { _ = f() }

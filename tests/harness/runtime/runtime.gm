@@ -8,6 +8,7 @@
 
 kit :: import "../kit"
 driver :: import "gammac/driver"
+io :: import "std/io"
 load :: import "gammac/load"
 process :: import "std/process"
 str :: import "std/str"
@@ -56,7 +57,7 @@ test_binary :: fn(t: ^kit.T, name: string) -> kit.Fail!?string needs kit.Run {
     tail.extend(windows_libs(&tgt));
     argv := driver.command(&tc, FLAGS[..], tail.items);
     out := process.output(argv.items, process.SpawnOptions(stdin: .Null)) or e => {
-        t.log("skipping the runtime tests: cannot run the C compiler `{}`: {}", cc, driver.run_error(e));
+        t.log("skipping the runtime tests: cannot run the C compiler `{}`: {}", cc, io.describe(e));
         return null
     };
     if not process.success(out.status) {

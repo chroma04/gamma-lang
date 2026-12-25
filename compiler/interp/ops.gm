@@ -184,8 +184,8 @@ unop :: fn(m: ^Machine, span: source.Span, op: tir.UnOp, t: Ty, b: []const u8, d
 /// `x op y` for a comparison operator on values of type `t`.
 cmp_op :: fn(m: ^Machine, span: source.Span, op: tir.BinOp, t: Ty, x, y: []u8) -> Flow!bool needs Run {
     if info? = m.int_info(t) {
-        a := rd_int(m, info, x);
-        c := rd_int(m, info, y);
+        a := num_ext(info.signed, info.bits, m.get_uint(x));
+        c := num_ext(info.signed, info.bits, m.get_uint(y));
         if info.signed {
             p := a.bits(i128);
             q := c.bits(i128);
@@ -243,8 +243,8 @@ seq_of :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8) -> Flow!Seq needs A
 less :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool needs Run => match m.kind(t) {
     .Int(_, _) => .Usize => .Isize => {
         info := m.int_info(t) or return false;
-        a := rd_int(m, info, x);
-        c := rd_int(m, info, y);
+        a := num_ext(info.signed, info.bits, m.get_uint(x));
+        c := num_ext(info.signed, info.bits, m.get_uint(y));
         if info.signed => a.bits(i128) < c.bits(i128) else a < c
     }
     .Float(_) => m.get_float(t, x) < m.get_float(t, y),
@@ -291,10 +291,7 @@ less :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool needs
 /// slices by contents, floats as IEEE and enums by variant and payload.
 equal :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool needs Run {
     match m.kind(t) {
-        .Int(_, _) => .Usize => .Isize => {
-            info := m.int_info(t) or return false;
-            rd_int(m, info, x) is rd_int(m, info, y)
-        }
+        .Int(_, _) => .Usize => .Isize => m.get_int(t, x) is m.get_int(t, y),
         .Float(_) => m.get_float(t, x) is m.get_float(t, y),
         .Bool => (x[0] is not 0) is (y[0] is not 0),
         .Ptr(_, _) => .ManyPtr(_, _) => .Rawptr => .FnPtr(_) => m.ptr_of(x) is m.ptr_of(y),

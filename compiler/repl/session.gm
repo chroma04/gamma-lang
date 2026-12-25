@@ -85,15 +85,9 @@ release :: fn(c: ^Compiled) needs Alloc {
 /// `replayed`, what the replayed part writes is hidden.
 run :: fn(c: ^const Compiled, mode: driver.Mode, replayed: bool) -> bool needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     p := c.prog or return false;
-    imode: interp.Mode = match mode {
-        .Debug => .Debug,
-        .Checked => .Checked,
-        .Safe => .Safe,
-        .Fast => .Fast,
-    };
     flt := interp.filter(SENTINEL, replayed);
     args := [1]string("repl");
-    match interp.run_entry(p, c.entry, imode, args[..], &flt, null) {
+    match interp.run_entry(p, c.entry, mode, args[..], &flt, null) {
         .Exit(code) => code is 0,
         .Trap(t) => {
             Err.write(trap_report(c, t));

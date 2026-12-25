@@ -261,6 +261,55 @@ arg_types :: fn(args: []const GenericArg, f: fn(t: Ty)) {
     }
 }
 
+/// Rebuilds `k` by transforming each direct component type with `f`.
+pub map_kind :: fn(E: effects, k: TyKind, f: fn(x: Ty) -> Ty needs E) -> TyKind needs Alloc + E => match k {
+    .Ptr(c, x) => .Ptr(c, f(x)),
+    .ManyPtr(c, x) => .ManyPtr(c, f(x)),
+    .Slice(c, x) => .Slice(c, f(x)),
+    .Array(len, elem, kind) => {
+        ak: ArrayKind = if .Enum(e) = kind => .Enum(f(e)) else kind;
+        .Array(len, f(elem), ak)
+    }
+    .ParamArray(len, elem) => .ParamArray(f(len), f(elem)),
+    .Optional(x) => .Optional(f(x)),
+    .Cont(x) => .Cont(f(x)),
+    .Result(e, o) => {
+        re := f(e);
+        ro := f(o);
+        .Result(re, ro)
+    }
+    .Tuple(elems, names) => {
+        out := list(Ty);
+        for x in elems { out.push(f(x)) }
+        .Tuple(out.items, names)
+    }
+    .Fn(sig) => .Fn(map_fn_ty(sig, f)),
+    .FnPtr(sig) => .FnPtr(map_fn_ty(sig, f)),
+    .Adt(id, args) => .Adt(id, map_generic_args(args, f)),
+    .Effects(set) => .Effects(map_effect_set(set, f)),
+    _ => k,
+}
+
+map_generic_args :: fn(E: effects, args: []const GenericArg, f: fn(x: Ty) -> Ty needs E) -> []const GenericArg needs Alloc + E {
+    out := list(GenericArg);
+    for a in args {
+        if .Type(x) = a => out.push(.Type(f(x))) else out.push(a)
+    }
+    out.items
+}
+
+map_effect_set :: fn(E: effects, set: EffectSet, f: fn(x: Ty) -> Ty needs E) -> EffectSet needs Alloc + E {
+    out := list(EffectRef);
+    for e in set.effects { out.push(EffectRef(eff: e.eff, args: map_generic_args(e.args, f))) }
+    effect_set(out.items)
+}
+
+map_fn_ty :: fn(E: effects, sig: FnTy, f: fn(x: Ty) -> Ty needs E) -> FnTy needs Alloc + E {
+    params := list(Ty);
+    for p in sig.params { params.push(f(p)) }
+    FnTy(params: params.items, ret: f(sig.ret), effects: map_effect_set(sig.effects, f), win64: sig.win64)
+}
+
 /// Whether a type parameter occurs anywhere in `ty`.
 pub has_param :: fn(t: ^const Types, ty: Ty) -> bool => t.flags[ty.id] & HAS_PARAM is not 0
 

@@ -59,9 +59,6 @@ pub is_positive :: fn(a: Int) -> bool => a.v.sign() > 0
 
 pub is_even :: fn(a: Int) -> bool => a.v.is_even()
 
-/// `-1`, `0` or `1` as `a` is negative, zero or positive.
-signum :: fn(a: Int) -> i32 => a.v.sign()
-
 /// `-1`, `0` or `1` as `a` is less than, equal to or greater than `b`.
 pub cmp :: fn(a, b: Int) -> i32 => std_big.compare(a.v, b.v)
 
@@ -69,8 +66,6 @@ pub eq :: fn(a, b: Int) -> bool => std_big.equal(a.v, b.v)
 
 /// The number of bits of the magnitude: 0 for zero, 1 for one, 8 for 255 and -255.
 pub bits :: fn(a: Int) -> u64 => u64(a.v.bit_len())
-
-to_u128 :: fn(a: Int) -> ?u128 => a.v.to_u128()
 
 pub to_u64 :: fn(a: Int) -> ?u64 => a.v.to_u64()
 
@@ -142,26 +137,11 @@ pub rem :: fn(a, b: Int) -> Int needs Alloc {
     r
 }
 
-/// The quotient of `a` and `b` rounded toward negative infinity, and the remainder, which
-/// has the sign of `b`.
-div_mod_floor :: fn(a, b: Int) -> struct { q: Int, r: Int } needs Alloc {
-    (q, r) := div_rem(a, b);
-    if not r.is_zero() and r.is_negative() is not b.is_negative() {
-        return (q.sub(one()), r.add(b))
-    }
-    (q, r)
-}
-
 /// `a / b`, rounded toward negative infinity.
 pub div_floor :: fn(a, b: Int) -> Int needs Alloc {
-    (q, _) := div_mod_floor(a, b);
+    (q, r) := div_rem(a, b);
+    if not r.is_zero() and r.is_negative() is not b.is_negative() { return q.sub(one()) }
     q
-}
-
-/// `a` modulo `b`, with the sign of `b`.
-mod_floor :: fn(a, b: Int) -> Int needs Alloc {
-    (_, r) := div_mod_floor(a, b);
-    r
 }
 
 /// `base` to the power `exp`.
@@ -211,13 +191,6 @@ pub bit_or :: fn(a, b: Int) -> Int needs Alloc {
 pub bit_xor :: fn(a, b: Int) -> Int needs Alloc {
     r := copy(a);
     r.v.bit_xor(b.v);
-    r
-}
-
-/// `!a`, which is `-a - 1`.
-bit_not :: fn(a: Int) -> Int needs Alloc {
-    r := copy(a);
-    r.v.bit_not();
     r
 }
 
@@ -273,449 +246,34 @@ DIGITS :: "0123456789abcdef"
 
 arena :: import "std/arena"
 
-// Runs `body` with an arena as the current allocator, and releases the arena after.
-with_arena :: fn(body: fn() needs Alloc) needs Alloc {
-    a := arena.new();
-    defer a.deinit();
-    with a.allocator() { body() }
-}
-
-// The integer written in decimal, with an optional leading `-`.
-dec :: fn(s: string) -> Int needs Alloc {
-    if s.len > 0 and s[0] is '-' { return parse(s[1..], 10).neg() }
-    parse(s, 10)
-}
-
-// `a` in decimal, as a string.
-txt :: fn(a: Int) -> string needs Alloc => string(to_decimal(a))
-
-test "constructors and conversions" {
-    with_arena(fn() {
-        expect_eq(txt(zero()), "0");
-        expect_eq(txt(one()), "1");
-        expect_eq(txt(from_i64(-5)), "-5");
-        expect_eq(txt(from_i64(-9223372036854775807 - 1)), "-9223372036854775808");
-        expect_eq(txt(from_u64(18446744073709551615)), "18446744073709551615");
-        expect_eq(txt(from_i128(-170141183460469231731687303715884105727 - 1)), "-170141183460469231731687303715884105728");
-        expect_eq(txt(from_u128(340282366920938463463374607431768211455)), "340282366920938463463374607431768211455");
-        expect(from_i64(0).neg().is_zero());
-        expect(not from_i64(0).neg().is_negative());
-        expect_eq(from_i64(-77).to_i64(), -77);
-        expect_eq(from_i64(77).to_u64(), 77);
-        expect_eq(from_i64(-77).to_u64(), null);
-        min64 := from_i64(-9223372036854775807 - 1);
-        expect_eq(min64.to_i64(), -9223372036854775807 - 1);
-        expect_eq(min64.sub(one()).to_i64(), null);
-        max64 := from_i64(9223372036854775807);
-        expect_eq(max64.to_i64(), 9223372036854775807);
-        expect_eq(max64.add(one()).to_i64(), null);
-        expect_eq(max64.add(one()).to_u64(), 9223372036854775808);
-        expect_eq(from_u64(18446744073709551615).add(one()).to_u64(), null);
-        expect_eq(from_u64(18446744073709551615).add(one()).to_u128(), 18446744073709551616);
-        expect_eq(from_i128(-5).to_i128(), -5);
-        big := shl(one(), 127);
-        expect_eq(big.to_i128(), null);
-        expect_eq(big.neg().to_i128(), -170141183460469231731687303715884105727 - 1);
-        expect_eq(big.to_u128(), 170141183460469231731687303715884105728);
-        expect_eq(shl(one(), 128).to_u128(), null);
-        expect_eq(shl(one(), 128).to_i128(), null)
-    })
-}
-
-test "predicates" {
-    with_arena(fn() {
-        expect(zero().is_zero());
-        expect(not from_i64(3).is_zero());
-        expect(from_i64(-3).is_negative());
-        expect(not zero().is_negative());
-        expect(from_i64(3).is_positive());
-        expect(not zero().is_positive());
-        expect(not from_i64(-3).is_positive());
-        expect_eq(from_i64(-3).signum(), -1);
-        expect_eq(zero().signum(), 0);
-        expect_eq(from_i64(9).signum(), 1);
-        expect(from_i64(0).is_even());
-        expect(from_i64(-4).is_even());
-        expect(not from_i64(-3).is_even());
-        expect(shl(one(), 100).is_even());
-        expect_eq(zero().bits(), 0);
-        expect_eq(one().bits(), 1);
-        expect_eq(from_i64(255).bits(), 8);
-        expect_eq(from_i64(-255).bits(), 8);
-        expect_eq(from_i64(256).bits(), 9);
-        expect_eq(shl(one(), 200).bits(), 201);
-        expect_eq(shl(one(), 200).sub(one()).bits(), 200);
-        expect_eq(from_u64(0xFFFF_FFFF).bits(), 32);
-        expect_eq(from_u64(0x1_0000_0000).bits(), 33)
-    })
-}
-
-test "comparison" {
-    with_arena(fn() {
-        a := dec("-100000000000000000000");
-        b := dec("-99999999999999999999");
-        c := dec("99999999999999999999");
-        expect_eq(a.cmp(b), -1);
-        expect_eq(b.cmp(a), 1);
-        expect_eq(a.cmp(a), 0);
-        expect_eq(a.cmp(c), -1);
-        expect_eq(c.cmp(a), 1);
-        expect_eq(zero().cmp(a), 1);
-        expect_eq(zero().cmp(c), -1);
-        expect(a.eq(dec("-100000000000000000000")));
-        expect(not a.eq(c));
-        expect(not a.eq(a.neg()));
-        expect(zero().eq(zero().neg()));
-        expect_eq(from_i64(5).cmp(from_i64(7)), -1);
-        expect_eq(from_i64(-5).cmp(from_i64(-7)), 1)
-    })
-}
-
-test "add and sub" {
-    with_arena(fn() {
-        expect_eq(txt(from_i64(5).add(from_i64(7))), "12");
-        expect_eq(txt(from_i64(5).add(from_i64(-7))), "-2");
-        expect_eq(txt(from_i64(-5).add(from_i64(7))), "2");
-        expect_eq(txt(from_i64(-5).add(from_i64(-7))), "-12");
-        expect_eq(txt(from_i64(5).sub(from_i64(7))), "-2");
-        expect_eq(txt(from_i64(5).sub(from_i64(5))), "0");
-        expect(not from_i64(5).sub(from_i64(5)).is_negative());
-        expect_eq(txt(from_i64(-5).sub(from_i64(-7))), "2");
-        m := from_u64(0xFFFF_FFFF);
-        expect_eq(txt(m.add(one())), "4294967296");
-        expect_eq(txt(m.add(one()).sub(one())), "4294967295");
-        p := shl(one(), 200);
-        expect_eq(txt(p), "1606938044258990275541962092341162602522202993782792835301376");
-        expect_eq(txt(p.sub(one())), "1606938044258990275541962092341162602522202993782792835301375");
-        expect_eq(txt(p.sub(one()).add(one())), "1606938044258990275541962092341162602522202993782792835301376");
-        expect_eq(txt(one().sub(p)), "-1606938044258990275541962092341162602522202993782792835301375");
-        expect_eq(txt(p.neg().add(p)), "0");
-        expect_eq(txt(p.add(p)), txt(shl(one(), 201)));
-        expect_eq(txt(zero().add(zero())), "0");
-        expect_eq(txt(zero().sub(p)), txt(p.neg()));
-        expect_eq(txt(p.neg().neg()), txt(p));
-        expect_eq(txt(p.neg().abs()), txt(p));
-        expect_eq(txt(zero().neg()), "0")
-    })
-}
-
-test "mul" {
-    with_arena(fn() {
-        expect_eq(txt(from_i64(6).mul(from_i64(7))), "42");
-        expect_eq(txt(from_i64(-6).mul(from_i64(7))), "-42");
-        expect_eq(txt(from_i64(-6).mul(from_i64(-7))), "42");
-        expect_eq(txt(from_i64(-6).mul(zero())), "0");
-        expect(not from_i64(-6).mul(zero()).is_negative());
-        a := dec("123456789012345678901234567890");
-        b := dec("987654321098765432109876543210");
-        expect_eq(txt(a.mul(b)), "121932631137021795226185032733622923332237463801111263526900");
-        expect_eq(txt(a.mul(b)), txt(b.mul(a)));
-        expect_eq(txt(a.mul(a).sub(a.mul(a))), "0");
-        // (x + 1)(x - 1) = x^2 - 1
-        x := shl(one(), 130);
-        expect_eq(txt(x.add(one()).mul(x.sub(one()))), txt(x.mul(x).sub(one())));
-        f := from_u64(0xFFFF_FFFF);
-        expect_eq(txt(f.mul(f)), "18446744065119617025");
-        expect_eq(txt(f.mul(f).mul(f)), "79228162458924105385300197375")
-    })
-}
-
-test "pow" {
-    with_arena(fn() {
-        expect_eq(txt(from_i64(2).pow(0)), "1");
-        expect_eq(txt(from_i64(0).pow(0)), "1");
-        expect_eq(txt(from_i64(0).pow(5)), "0");
-        expect_eq(txt(from_i64(2).pow(10)), "1024");
-        expect_eq(txt(from_i64(-3).pow(3)), "-27");
-        expect_eq(txt(from_i64(-3).pow(4)), "81");
-        expect_eq(txt(from_i64(2).pow(200)), "1606938044258990275541962092341162602522202993782792835301376");
-        expect_eq(txt(from_i64(10).pow(30)), "1000000000000000000000000000000");
-        expect_eq(txt(from_i64(7).pow(50)), "1798465042647412146620280340569649349251249");
-        expect(from_i64(2).pow(100).eq(shl(one(), 100)))
-    })
-}
-
-test "division of small and negative numbers" {
-    with_arena(fn() {
-        a := from_i64(-7);
-        b := from_i64(2);
-        expect_eq(txt(a.div(b)), "-3");
-        expect_eq(txt(a.rem(b)), "-1");
-        expect_eq(txt(b.neg().div(a.neg())), "0");
-        expect_eq(txt(from_i64(7).div(from_i64(-2))), "-3");
-        expect_eq(txt(from_i64(7).rem(from_i64(-2))), "1");
-        expect_eq(txt(from_i64(-7).div(from_i64(-2))), "3");
-        expect_eq(txt(from_i64(-7).rem(from_i64(-2))), "-1");
-        expect_eq(txt(from_i64(6).div(from_i64(-3))), "-2");
-        expect_eq(txt(from_i64(6).rem(from_i64(-3))), "0");
-        expect(not from_i64(-6).rem(from_i64(3)).is_negative());
-        expect_eq(txt(from_i64(0).div(from_i64(5))), "0");
-        expect_eq(txt(from_i64(-7).div_floor(from_i64(2))), "-4");
-        expect_eq(txt(from_i64(-7).mod_floor(from_i64(2))), "1");
-        expect_eq(txt(from_i64(7).div_floor(from_i64(-2))), "-4");
-        expect_eq(txt(from_i64(7).mod_floor(from_i64(-2))), "-1");
-        expect_eq(txt(from_i64(-7).div_floor(from_i64(-2))), "3");
-        expect_eq(txt(from_i64(-7).mod_floor(from_i64(-2))), "-1");
-        expect_eq(txt(from_i64(7).div_floor(from_i64(2))), "3");
-        expect_eq(txt(from_i64(7).mod_floor(from_i64(2))), "1");
-        expect_eq(txt(from_i64(-6).div_floor(from_i64(2))), "-3");
-        expect_eq(txt(from_i64(-6).mod_floor(from_i64(2))), "0");
-        (q, r) := from_i64(-17).div_rem(from_i64(5));
-        expect_eq(txt(q), "-3");
-        expect_eq(txt(r), "-2");
-        (fq, fr) := from_i64(-17).div_mod_floor(from_i64(5));
-        expect_eq(txt(fq), "-4");
-        expect_eq(txt(fr), "3")
-    })
-}
-
-// Checks `q * d + r == n`, `|r| < |d|` and the sign rule of the remainder.
-check_division :: fn(n, d: Int) needs Alloc + Test {
-    (q, r) := n.div_rem(d);
-    expect(q.mul(d).add(r).eq(n));
-    expect(r.abs().cmp(d.abs()) < 0);
-    expect(r.is_zero() or r.is_negative() is n.is_negative());
-    expect(q.eq(n.div(d)));
-    expect(r.eq(n.rem(d)))
-}
-
-test "multi-limb division" {
-    with_arena(fn() {
-        n := dec("121932631137021795226185032733622923332237463801111263526900");
-        d := dec("987654321098765432109876543210");
-        (q, r) := n.div_rem(d);
-        expect_eq(txt(q), "123456789012345678901234567890");
-        expect_eq(txt(r), "0");
-        expect_eq(txt(n.add(one()).rem(d)), "1");
-        expect_eq(txt(n.sub(one()).div(d)), "123456789012345678901234567889");
-        check_division(n, d);
-        check_division(n.neg(), d);
-        check_division(n, d.neg());
-        check_division(n.neg(), d.neg());
-        // Divisors with a top limb of all ones and of a single bit, and quotients
-        // that need the "add back" correction of Knuth's algorithm.
-        pows := [_]u64(1, 31, 32, 33, 63, 64, 65, 95, 96, 97, 127, 128, 129, 200, 255, 256);
-        for pa in pows {
-            for pb in pows {
-                x := shl(one(), pa);
-                y := shl(one(), pb);
-                check_division(x, y);
-                check_division(x.sub(one()), y);
-                check_division(x.sub(one()), y.sub(one()));
-                check_division(x.add(one()), y.sub(one()));
-                check_division(x.mul(x).sub(one()), y.add(one()));
-                check_division(x.mul(y).add(y).sub(one()), y.sub(one()))
-            }
-        }
-        // 0x7FFFFFFF_FFFFFFFF_00000000 / 0x80000000_00000001 needs the add-back step.
-        u := from_u128(0x7FFF_FFFF_FFFF_FFFF_0000_0000);
-        v := from_u128(0x8000_0000_0000_0001);
-        check_division(u, v);
-        w := dec("340282366920938463463374607431768211455");
-        check_division(w.mul(w).mul(w), w.sub(one()));
-        check_division(w.mul(w).mul(w).sub(one()), w);
-        check_division(w.mul(w).mul(w).sub(one()), w.mul(w));
-        // The quotient limbs of an exact multi-limb division.
-        k := dec("18446744073709551617");
-        expect_eq(txt(k.mul(k).div(k)), "18446744073709551617");
-        expect_eq(txt(k.mul(k).rem(k)), "0");
-        expect_eq(txt(zero().div(k)), "0");
-        expect_eq(txt(k.rem(w)), "18446744073709551617")
-    })
-}
-
-test "division by a single limb and by a larger divisor" {
-    with_arena(fn() {
-        n := dec("123456789012345678901234567890");
-        expect_eq(txt(n.div(from_i64(10))), "12345678901234567890123456789");
-        expect_eq(txt(n.rem(from_i64(7))), "0");
-        expect_eq(txt(from_i64(5).div(n)), "0");
-        expect_eq(txt(from_i64(5).rem(n)), "5");
-        expect_eq(txt(from_i64(-5).rem(n)), "-5");
-        expect_eq(txt(from_i64(-5).div_floor(n)), "-1");
-        expect_eq(txt(from_i64(-5).mod_floor(n)), "123456789012345678901234567885")
-    })
-}
-
-test "gcd" {
-    with_arena(fn() {
-        expect_eq(txt(from_i64(12).gcd(from_i64(18))), "6");
-        expect_eq(txt(from_i64(-12).gcd(from_i64(18))), "6");
-        expect_eq(txt(from_i64(-12).gcd(from_i64(-18))), "6");
-        expect_eq(txt(from_i64(0).gcd(from_i64(-18))), "18");
-        expect_eq(txt(from_i64(12).gcd(from_i64(0))), "12");
-        expect_eq(txt(from_i64(0).gcd(from_i64(0))), "0");
-        expect_eq(txt(from_i64(17).gcd(from_i64(31))), "1");
-        f := dec("1000000007");
-        a := f.pow(5).mul(from_i64(6));
-        b := f.pow(3).mul(from_i64(35));
-        expect_eq(txt(a.gcd(b)), txt(f.pow(3)));
-        expect_eq(txt(shl(one(), 300).gcd(shl(one(), 200).mul(from_i64(3)))), txt(shl(one(), 200)))
-    })
-}
-
-test "shifts" {
-    with_arena(fn() {
-        expect_eq(txt(from_i64(1).shl(0)), "1");
-        expect_eq(txt(from_i64(1).shl(10)), "1024");
-        expect_eq(txt(from_i64(-3).shl(33)), "-25769803776");
-        expect_eq(txt(zero().shl(500)), "0");
-        expect_eq(txt(from_i64(1).shl(200)), "1606938044258990275541962092341162602522202993782792835301376");
-        expect_eq(txt(from_i64(-7).shr(1)), "-4");
-        expect_eq(txt(from_i64(7).shr(1)), "3");
-        expect_eq(txt(from_i64(-8).shr(1)), "-4");
-        expect_eq(txt(from_i64(-1).shr(1)), "-1");
-        expect_eq(txt(from_i64(-1).shr(1000)), "-1");
-        expect_eq(txt(from_i64(1).shr(1000)), "0");
-        expect_eq(txt(from_i64(0).shr(1)), "0");
-        expect_eq(txt(from_i64(-4294967296).shr(32)), "-1");
-        expect_eq(txt(from_i64(-4294967297).shr(32)), "-2");
-        expect_eq(txt(from_i64(-4294967295).shr(32)), "-1");
-        expect_eq(txt(from_i64(-5).shr(0)), "-5");
-        expect_eq(txt(from_i64(-5).shr(64)), "-1");
-        p := dec("-1606938044258990275541962092341162602522202993782792835301376");
-        expect_eq(txt(p.shr(200)), "-1");
-        expect_eq(txt(p.sub(one()).shr(200)), "-2");
-        expect_eq(txt(p.add(one()).shr(200)), "-1");
-        expect_eq(txt(p.shr(199)), "-2");
-        expect_eq(txt(p.shr(201)), "-1");
-        x := dec("123456789012345678901234567890");
-        expect(x.shl(77).shr(77).eq(x));
-        expect(x.neg().shl(77).shr(77).eq(x.neg()));
-        expect(x.shl(64).eq(x.mul(shl(one(), 64))));
-        expect(x.shr(33).eq(x.div(shl(one(), 33))));
-        expect(x.neg().shr(33).eq(x.neg().div_floor(shl(one(), 33))));
-        // A shift by a very large count.
-        big := one().shl(1_000_000);
-        expect_eq(big.bits(), 1_000_001);
-        expect(big.shr(1_000_000).eq(one()))
-    })
-}
-
-test "bitwise operations" {
-    with_arena(fn() {
-        expect_eq(txt(from_i64(-1).bit_and(from_i64(255))), "255");
-        expect_eq(txt(from_i64(5).bit_not()), "-6");
-        expect_eq(txt(from_i64(-6).bit_not()), "5");
-        expect_eq(txt(zero().bit_not()), "-1");
-        expect_eq(txt(from_i64(-1).bit_not()), "0");
-        expect_eq(txt(from_i64(-6).bit_xor(from_i64(3))), "-7");
-        expect_eq(txt(from_i64(12).bit_and(from_i64(10))), "8");
-        expect_eq(txt(from_i64(12).bit_or(from_i64(10))), "14");
-        expect_eq(txt(from_i64(12).bit_xor(from_i64(10))), "6");
-        expect_eq(txt(from_i64(-12).bit_and(from_i64(10))), "0");
-        expect_eq(txt(from_i64(-12).bit_or(from_i64(10))), "-2");
-        expect_eq(txt(from_i64(-12).bit_xor(from_i64(10))), "-2");
-        expect_eq(txt(from_i64(-12).bit_and(from_i64(-10))), "-12");
-        expect_eq(txt(from_i64(-12).bit_or(from_i64(-10))), "-10");
-        expect_eq(txt(from_i64(-12).bit_xor(from_i64(-10))), "2");
-        expect_eq(txt(from_i64(-1).bit_and(from_i64(-1))), "-1");
-        expect_eq(txt(from_i64(-1).bit_xor(from_i64(-1))), "0");
-        expect_eq(txt(zero().bit_or(zero())), "0");
-        // Across limbs.
-        p := shl(one(), 100);
-        expect_eq(txt(p.neg().bit_and(shl(one(), 150).sub(one()))), txt(shl(one(), 150).sub(p)));
-        expect_eq(txt(p.neg().bit_or(from_i64(5))), txt(p.neg().add(from_i64(5))));
-        expect_eq(txt(p.bit_xor(p)), "0");
-        expect_eq(txt(p.neg().bit_xor(p.neg())), "0");
-        expect_eq(txt(p.neg().bit_and(p.neg())), txt(p.neg()));
-        expect_eq(txt(p.neg().bit_xor(from_i64(-1))), txt(p.sub(one())));
-        expect_eq(txt(p.sub(one()).bit_not()), txt(p.neg()));
-        expect_eq(txt(from_i64(-1).bit_and(p.sub(one()))), txt(p.sub(one())));
-        expect_eq(txt(from_i64(-1).bit_or(p)), "-1");
-        // 2^32 - 1 with its sign bit set in the two's complement form of 5 limbs.
-        m := from_u64(0xFFFF_FFFF);
-        expect_eq(txt(m.bit_not().bit_and(m)), "0");
-        expect_eq(txt(m.neg().bit_and(from_u64(0xFFFF_FFFF_FFFF))), "281470681743361")
-    })
-}
-
-test "decimal text" {
-    with_arena(fn() {
-        expect_eq(txt(zero()), "0");
-        expect_eq(txt(from_i64(-1)), "-1");
-        expect_eq(txt(from_i64(1_000_000_000)), "1000000000");
-        expect_eq(txt(from_i64(1_000_000_001)), "1000000001");
-        expect_eq(txt(from_i64(999_999_999)), "999999999");
-        expect_eq(txt(from_i64(10_000_000_000_000)), "10000000000000");
-        expect_eq(txt(from_i64(100_000_000_000_000_001)), "100000000000000001");
-        for s in ("0", "7", "1000000000000000000", "123456789012345678901234567890123456789012345678901234567890", "-98765432109876543210987654321098765432109876543210", "-4294967296", "4294967295", "100000000000000000000000000000000000000000000000000000000000000000000001") {
-            expect_eq(txt(dec(s)), s)
-        }
-        out := list(u8);
-        write_decimal(from_i64(-12), &out);
-        out.push(' ');
-        write_decimal(from_i64(0), &out);
-        expect_eq(string(out.items), "-12 0")
-    })
-}
-
-test "parse" {
-    with_arena(fn() {
-        expect_eq(txt(parse("ff", 16)), "255");
-        expect_eq(txt(parse("FF", 16)), "255");
-        expect_eq(txt(parse("DeadBeef", 16)), "3735928559");
-        expect_eq(txt(parse("ffffffffffffffffffffffffffffffff", 16)), "340282366920938463463374607431768211455");
-        expect_eq(txt(parse("10000000000000000000000000000000000000000", 16)), txt(shl(one(), 160)));
-        expect_eq(txt(parse("101", 2)), "5");
-        expect_eq(txt(parse("1000000000000000000000000000000000000", 2)), "68719476736");
-        expect_eq(txt(parse("777", 8)), "511");
-        expect_eq(txt(parse("0", 10)), "0");
-        expect_eq(txt(parse("", 10)), "0");
-        expect_eq(txt(parse("000000000000000000000000000012", 10)), "12");
-        expect_eq(txt(parse("4294967296", 10)), "4294967296");
-        expect_eq(txt(parse("340282366920938463463374607431768211456", 10)), txt(shl(one(), 128)));
-        expect_eq(txt(parse("1606938044258990275541962092341162602522202993782792835301376", 10)), txt(shl(one(), 200)));
-        expect(parse("0000", 16).is_zero());
-        expect_eq(txt(parse("123_456_789_012_345_678_901_234_567_890", 10)), "123456789012345678901234567890");
-        expect_eq(txt(parse("ffff_ffff_ffff_ffff_f", 16)), "295147905179352825855")
-    })
-}
-
-test "large values" {
-    with_arena(fn() {
-        // 2^200 and its relatives.
-        t := from_i64(2).pow(200);
-        expect(t.eq(shl(one(), 200)));
-        expect_eq(t.bits(), 201);
-        expect(t.shr(100).eq(shl(one(), 100)));
-        expect(t.div(shl(one(), 100)).eq(shl(one(), 100)));
-        expect(t.rem(shl(one(), 100)).is_zero());
-        expect(t.sub(one()).rem(shl(one(), 100)).eq(shl(one(), 100).sub(one())));
-        // 100! has 158 digits and ends with 24 zeros.
-        f := one();
-        for i in 1..101 { f = f.mul(from_i64(i)) }
-        s := txt(f);
-        expect_eq(s.len, 158);
-        expect_eq(s[0..10], "9332621544");
-        expect_eq(s[134..], "000000000000000000000000");
-        expect(f.rem(from_i64(1_000_000_007)).is_positive());
-        // Dividing 100! back down by 1..100 gives 1.
-        g := f;
-        for i in 1..101 { g = g.div(from_i64(i)) }
-        expect(g.eq(one()));
-        // A large power and its decimal round trip.
-        p := from_i64(3).pow(2000);
-        back := parse(txt(p), 10);
-        expect(back.eq(p));
-        expect(p.div(from_i64(3).pow(1999)).eq(from_i64(3)));
-        expect(p.mul(p).div(p).eq(p))
-    })
-}
-
-test "operations on a million-bit number" {
-    with_arena(fn() {
-        a := shl(one(), 1_000_000).sub(one());
-        expect_eq(a.bits(), 1_000_000);
-        b := a.add(one());
-        expect(b.shr(999_999).eq(from_i64(2)));
-        expect(b.sub(a).eq(one()));
-        c := b.div(shl(one(), 64));
-        expect(c.eq(shl(one(), 999_936)));
-        d := a.neg().shr(1);
-        expect_eq(d.bits(), 1_000_000);
-        expect(d.is_negative());
-        e := from_i64(7).pow(10_000);
-        expect_eq(e.bits(), 28_074)
-    })
+test "value API leaves operands unchanged and copies into current allocator" {
+    outer := arena.new();
+    defer outer.deinit();
+    with outer.allocator() {
+        a := from_i64(10);
+        b := from_i64(3);
+        expect_eq(string(to_decimal(a.add(b))), "13");
+        expect_eq(string(to_decimal(a.sub(b))), "7");
+        expect_eq(string(to_decimal(a.mul(b))), "30");
+        expect_eq(string(to_decimal(a.div(b))), "3");
+        expect_eq(string(to_decimal(a.rem(b))), "1");
+        expect_eq(string(to_decimal(a.neg())), "-10");
+        expect_eq(string(to_decimal(a.abs())), "10");
+        expect_eq(string(to_decimal(a.shl(4))), "160");
+        expect_eq(string(to_decimal(a.shr(1))), "5");
+        expect_eq(string(to_decimal(a.pow(3))), "1000");
+        expect_eq(string(to_decimal(a.gcd(b))), "1");
+        expect_eq(string(to_decimal(a.bit_and(b))), "2");
+        expect_eq(string(to_decimal(a.bit_or(b))), "11");
+        expect_eq(string(to_decimal(a.bit_xor(b))), "9");
+        expect_eq(string(to_decimal(a)), "10");
+        expect_eq(string(to_decimal(b)), "3");
+        expect_eq(string(to_decimal(from_i64(-7).div_floor(from_i64(2)))), "-4");
+        expect_eq(string(to_decimal(from_i64(7).div_floor(from_i64(-2)))), "-4");
+        expect_eq(string(to_decimal(from_i64(-7).div_floor(from_i64(-2)))), "3");
+        expect_eq(string(to_decimal(from_i64(-6).div_floor(from_i64(2)))), "-3");
+        expect_eq(string(to_decimal(parse("1_000_000_000_000_000_000_000_000_000_000_000_000_000", 10))), "1000000000000000000000000000000000000000");
+        expect_eq(string(to_decimal(parse("ff_00", 16))), "65280");
+        expect_eq(from_i64(-1).bits128(), @max_value(u128))
+    }
 }

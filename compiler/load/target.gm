@@ -4,6 +4,9 @@
 // gamma's own platform code (paths, operating system errors) keeps using its own
 // `target`.
 
+/// The build modes of §1.4.
+pub Mode :: enum { Debug, Checked, Safe, Fast }
+
 /// Properties of the compilation target that affect layout and arithmetic.
 pub Target :: struct {
     /// Pointer width in bytes (4 or 8).

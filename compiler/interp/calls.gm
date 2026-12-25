@@ -8,9 +8,15 @@ call_missing :: fn(m: ^Machine, span: source.Span, f: u32) -> Flow!() needs Allo
     !m.trap(span, str.format("internal error: `{}` has no body", def.name))
 }
 
-/// Calls the function value `cv` of type `cty` (a second-class function or a function
-/// pointer) from context `cx`.
-call_value :: fn(m: ^Machine, cx: u32, span: source.Span, cv: []const u8, cty: Ty, args: []const []u8, dst: []u8) -> Flow!() needs Run {
+/// Resolved target of a function value or function pointer call; caller must `pop_ctx(ctx, base)` if `ctx is not base`.
+ResolvedFn :: struct {
+    f: u32,
+    env: ?^Frame,
+    ctx: u32,
+    base: u32,
+}
+
+resolve_fn_value :: fn(m: ^Machine, cx: u32, span: source.Span, cv: []const u8, cty: Ty) -> Flow!ResolvedFn needs Alloc {
     if .Fn(sig) = m.kind(cty) {
         f := m.fn_from_addr(m.word(cv, 0)) or return !m.trap(span, "internal error: a function value without code");
         env := m.frame_of(m.word(cv, 1));
@@ -23,14 +29,21 @@ call_value :: fn(m: ^Machine, cx: u32, span: source.Span, cv: []const u8, cty: T
             node := m.ctxs[us(k)];
             ctx = m.push_ctx(ctx, node.effect_, node.installed, node.with_frame, node.with_label, node.with_fr)
         }
-        r := m.call_function(span, f, args, env, ctx, null, false, dst);
-        m.pop_ctx(ctx, base);
-        return r
+        return ResolvedFn(f: f, env: env, ctx: ctx, base: base)
     }
     addr := m.ptr_of(cv);
     if addr is 0 { return !m.trap(span, "call through a null function pointer") }
     f := m.fn_from_addr(addr) or return !m.trap(span, str.format("call through an invalid function pointer {:#x}", addr));
-    m.call_function(span, f, args, null, cx, null, false, dst)
+    ResolvedFn(f: f, env: null, ctx: cx, base: cx)
+}
+
+/// Calls the function value `cv` of type `cty` (a second-class function or a function
+/// pointer) from context `cx`.
+call_value :: fn(m: ^Machine, cx: u32, span: source.Span, cv: []const u8, cty: Ty, args: []const []u8, dst: []u8) -> Flow!() needs Run {
+    cal := try m.resolve_fn_value(cx, span, cv, cty);
+    r := m.call_function(span, cal.f, args, cal.env, cal.ctx, null, false, dst);
+    if cal.ctx is not cal.base { m.pop_ctx(cal.ctx, cal.base) }
+    r
 }
 
 /// Calls function `f` with the argument values `args`; its result goes to `dst`.
@@ -96,6 +109,15 @@ enter :: fn(m: ^Machine, span: source.Span, f: u32, info: ^FnInfo, store: []u8, 
 // Effects
 // ---------------------------------------------------------------------------------
 
+/// The clause function for `op` of `effect_` among the handler declarations `decls`.
+decl_clause :: fn(m: ^const Machine, decls: []const u32, effect_: ^const types.EffectRef, op: u32) -> ?u32 {
+    for d in decls {
+        info := m.p.handler_decl(d);
+        if info.effect_.eff is effect_.eff and types.cmp_ref(&info.effect_, effect_) is 0 { return info.clauses[us(op)] }
+    }
+    null
+}
+
 perform :: fn(m: ^Machine, cx: u32, span: source.Span, effect_: ^const types.EffectRef, op: u32, args: []const []u8, dst: []u8) -> Flow!() needs Run {
     n := m.find_ctx(cx, effect_);
     if n is 0 { return !m.trap(span, str.format("no handler installed for effect `{}`", m.s.tys.effect_name(effect_.eff))) }
@@ -114,18 +136,12 @@ call_clause :: fn(m: ^Machine, span: source.Span, n: u32, op: u32, args: []const
             m.call_function(span, clause, args, env, cx, installing, true, dst)
         }
         .Decl(decls, value, outer) => {
-            // The handler declaration of this effect among those installed together.
-            for d in decls {
-                info := m.p.handler_decl(d);
-                if info.effect_.eff is not node.effect_.eff or types.cmp_ref(&info.effect_, &node.effect_) is not 0 { continue }
-                clause := info.clauses[us(op)];
-                all := list([]u8);
-                defer all.deinit();
-                all.push(value);
-                all.extend(args);
-                return m.call_function(span, clause, all.items, null, outer, installing, false, dst)
-            }
-            !m.trap(span, "internal error: no handler declaration for the effect")
+            clause := m.decl_clause(decls, &node.effect_, op) or return !m.trap(span, "internal error: no handler declaration for the effect");
+            all := list([]u8);
+            defer all.deinit();
+            all.push(value);
+            all.extend(args);
+            m.call_function(span, clause, all.items, null, outer, installing, false, dst)
         }
         .Native(kind) => m.perform_native(span, kind, op, args, dst),
     }

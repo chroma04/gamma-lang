@@ -109,7 +109,7 @@ load_module :: fn(files: []const string, name, path: string) -> Failure!Module n
     r := reader();
     for f in files {
         src := fs.read_all(f) or e => {
-            r.diags.report(source.DUMMY, str.format("cannot read {}: {}", f, load.describe_read_error(e)));
+            r.diags.report(source.DUMMY, str.format("cannot read {}: {}", f, io.describe(e)));
             return !Failure(message: render_diagnostics(&r.sm, &r.diags))
         };
         try r.read_file(f, src)
@@ -163,18 +163,7 @@ render_diagnostics :: fn(sm: ^const source.SourceMap, diags: ^diag.Diagnostics) 
 /// The length of the longest prefix of `text` that is valid UTF-8.
 valid_up_to :: fn(text: string) -> usize {
     i: usize = 0;
-    while i < text.len {
-        c := text[i];
-        n: usize = match c {
-            0x00..=0x7F => 1,
-            0xC2..=0xDF => 2,
-            0xE0..=0xEF => 3,
-            0xF0..=0xF4 => 4,
-            _ => 0,
-        };
-        if n is 0 or i + n > text.len or not text[i..i + n].utf8_valid() { return i }
-        i += n
-    }
+    while d? = utext.decode_rune(text[i..]) { i += d.len }
     i
 }
 

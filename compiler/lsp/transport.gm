@@ -14,17 +14,21 @@ pub Incoming :: enum {
     Bad(string),
 }
 
-/// Messages that the reader thread has read and the server has not yet taken.
-pub Inbox :: struct {
+/// A thread-safe FIFO queue that can be closed by its producer.
+pub Queue :: fn(T: type) -> type => struct {
     lock: thread.Mutex,
     ready: thread.Condvar,
-    items: List(Incoming),
+    items: List(T),
     head: usize,
-    /// The reader has seen the end of the input.
     closed: bool,
 }
 
-inbox :: fn() -> Inbox needs Alloc => Inbox(lock: thread.mutex(), ready: thread.condvar(), items: list(Incoming), head: 0, closed: false)
+queue :: fn(T: type) -> Queue(T) needs Alloc => Queue(T)(lock: thread.mutex(), ready: thread.condvar(), items: list(T), head: 0, closed: false)
+
+/// Messages that the reader thread has read and the server has not yet taken.
+pub Inbox :: Queue(Incoming)
+
+inbox :: fn() -> Inbox needs Alloc => queue(Incoming)
 
 /// What taking a message found.
 pub Taken :: enum {
@@ -33,22 +37,22 @@ pub Taken :: enum {
     Closed,
 }
 
-push :: fn(b: ^Inbox, x: Incoming) needs Sys + Alloc {
+push :: fn(T: type, b: ^Queue(T), x: T) needs Sys + Alloc {
     thread.lock(&b.lock);
     b.items.push(x);
     thread.signal(&b.ready);
     thread.unlock(&b.lock)
 }
 
-close :: fn(b: ^Inbox) needs Sys {
+close :: fn(T: type, b: ^Queue(T)) needs Sys {
     thread.lock(&b.lock);
     b.closed = true;
     thread.broadcast(&b.ready);
     thread.unlock(&b.lock)
 }
 
-/// Removes the oldest message; the inbox is locked and has one.
-pop_front :: fn(b: ^Inbox) -> Incoming {
+/// Removes the oldest item; the queue is locked and non-empty.
+pop_front :: fn(T: type, b: ^Queue(T)) -> T {
     x := b.items[b.head];
     b.head += 1;
     if b.head is b.items.len {
@@ -58,12 +62,11 @@ pop_front :: fn(b: ^Inbox) -> Incoming {
     x
 }
 
-/// The next message, waiting for one; `null` once the input has ended and all messages
-/// are taken.
-take :: fn(b: ^Inbox) -> ?Incoming needs Sys {
+/// The next item, waiting for one; `null` once closed and empty.
+take :: fn(T: type, b: ^Queue(T)) -> ?T needs Sys {
     thread.lock(&b.lock);
     while b.head is b.items.len and not b.closed { thread.wait(&b.ready, &b.lock) }
-    r: ?Incoming = null;
+    r: ?T = null;
     if b.head < b.items.len { r = pop_front(b) }
     thread.unlock(&b.lock);
     r
@@ -214,12 +217,18 @@ reader :: fn(b: ^Inbox) needs Sys {
     }
 }
 
+/// Frames `body` with its `Content-Length` header.
+frame_message :: fn(body: []const u8) -> List(u8) needs Alloc {
+    msg := list(u8);
+    msg.write("Content-Length: {}\r\n\r\n", body.len);
+    msg.extend(body);
+    msg
+}
+
 /// Writes one message with its header. The output is handed to the system before the
 /// server waits for the next message (§12.9), so the client gets it without a flush.
 write_message :: fn(body: string) needs Alloc + Out {
-    msg := list(u8);
+    msg := frame_message(body);
     defer msg.deinit();
-    msg.write("Content-Length: {}\r\n\r\n", body.len);
-    msg.extend(body);
     Out.write(msg.items)
 }

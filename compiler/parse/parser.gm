@@ -432,7 +432,7 @@ end_member :: fn(p: ^Parser, sep: syntax.Punct, block_like: bool, what: string) 
 /// `-`, `&`, `~`, `?` and `^` (`?u8(x)`, a type), and `..` and `..=` (a range).
 continues_only :: fn(k: syntax.TokenKind) -> bool {
     if can_begin_expr(k) or k in (.Punct(.DotDot), .Punct(.DotDotEq)) { return false }
-    k in (.Keyword(.And), .Keyword(.Or)) or binary_follows(k) or assign_op(k) is not null
+    k in (.Keyword(.And), .Keyword(.Or)) or binop_info(k) is not null or assign_op(k) is not null
 }
 
 /// Reports an operator after an element that ended at its `}` (A.7 rule 8).

@@ -355,46 +355,42 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
                 r.add_req(key, Req(requirer: display, dep: dep.name, url: g.url, spec: g.spec));
                 choice := try r.choose(key);
                 co := try r.ensure_checkout(key, choice);
-                pkg_dir := subdir_of(co, g.subdir) or {
-                    return !str.format("dependency `{}`: {} has no directory `{}`", dep.name, g.url, g.subdir or "")
-                };
-                if not is_file(join(pkg_dir, "gamma.toml")) {
-                    return !str.format("dependency `{}`: {} has no gamma.toml in its package directory", dep.name, g.url)
-                }
-                r.record_dep(owner, key);
-                r.add_scope(key, pkg_dir);
-                deps.push(load.Dep(name: dep.name, dir: pkg_dir, native: dep.native));
-                m := try read_manifest(pkg_dir);
-                if n? = m.name { r.pkg_names.put(key, n) }
-                try r.walk(pkg_dir, &m, dep.name, Owner(key: key, root: co))
+                try r.visit_fetched(dep, g.url, g.subdir, key, co, owner, &deps, false)
             }
             .Url(u) => {
                 info := try r.ensure_archive(dep.name, u);
                 key := Key(url: str.format("url+{}", u.url), subdir: u.subdir);
-                co := info.dir;
-                pkg_dir := subdir_of(co, u.subdir) or {
-                    return !str.format("dependency `{}`: {} has no directory `{}`", dep.name, u.url, u.subdir or "")
-                };
-                if not is_file(join(pkg_dir, "gamma.toml")) {
-                    return !str.format("dependency `{}`: {} has no gamma.toml in its package directory", dep.name, u.url)
-                }
-                r.record_dep(owner, key);
-                r.add_scope(key, pkg_dir);
-                deps.push(load.Dep(name: dep.name, dir: pkg_dir, native: dep.native));
-                m := try read_manifest(pkg_dir);
-                r.pkg_names.put(key, m.name or dep.name);
-                r.url_deps.push(dep.name);
-                dup := false;
-                for k in r.used_archives {
-                    if key_equal(k, key) { dup = true }
-                }
-                if not dup { r.used_archives.push(key) }
-                try r.walk(pkg_dir, &m, dep.name, Owner(key: key, root: co))
+                try r.visit_fetched(dep, u.url, u.subdir, key, info.dir, owner, &deps, true)
             }
         }
     }
     _ = r.stack.pop();
     r.res.packages.push(load.ResolvedPackage(dir: dir, deps: deps))
+}
+
+visit_fetched :: fn(r: ^Resolver, dep: load.Dependency, url: string, subdir: ?string, key: Key, co: string, owner: ?Owner, deps: ^List(load.Dep), is_archive: bool) -> string!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+    pkg_dir := subdir_of(co, subdir) or {
+        return !str.format("dependency `{}`: {} has no directory `{}`", dep.name, url, subdir or "")
+    };
+    if not is_file(join(pkg_dir, "gamma.toml")) {
+        return !str.format("dependency `{}`: {} has no gamma.toml in its package directory", dep.name, url)
+    }
+    r.record_dep(owner, key);
+    r.add_scope(key, pkg_dir);
+    deps.push(load.Dep(name: dep.name, dir: pkg_dir, native: dep.native));
+    m := try read_manifest(pkg_dir);
+    if is_archive {
+        r.pkg_names.put(key, m.name or dep.name);
+        r.url_deps.push(dep.name);
+        dup := false;
+        for k in r.used_archives {
+            if key_equal(k, key) { dup = true }
+        }
+        if not dup { r.used_archives.push(key) }
+    } else if n? = m.name {
+        r.pkg_names.put(key, n)
+    }
+    r.walk(pkg_dir, &m, dep.name, Owner(key: key, root: co))
 }
 
 /// The names of the packages `key` depends on, sorted and without repeats.
@@ -418,7 +414,7 @@ key_less :: fn(a, b: ^const Key) -> bool {
     option_less(a.subdir, b.subdir)
 }
 
-build_lock :: fn(r: ^Resolver) -> string!Lock needs Alloc + Fs + Proc {
+build_lock :: fn(r: ^Resolver) -> string!Lock needs Alloc + Fs {
     packages := list(LockedPackage);
     keys := list(Key);
     for c in r.chosen.entries { keys.push(c.key) }
@@ -487,7 +483,7 @@ relative_scope :: fn(root: string, scope: []const string) -> []const string need
 /// A lock written before checksums covered only these directories holds the checksum of
 /// the whole checkout; one that still matches is accepted, and the lock is rewritten (so
 /// `--locked` asks for it to be updated).
-verify :: fn(r: ^Resolver) -> string!() needs Alloc + Fs + Proc {
+verify :: fn(r: ^Resolver) -> string!() needs Alloc + Clock + Fs {
     for c in r.chosen.entries {
         root := r.checkouts.get(c.key)?;
         expected: ?string = null;
@@ -507,7 +503,7 @@ verify :: fn(r: ^Resolver) -> string!() needs Alloc + Fs + Proc {
     }
 }
 
-verify_one :: fn(r: ^Resolver, key: Key, root: string, expected: ?string, what: string) -> string!() needs Alloc + Fs + Proc {
+verify_one :: fn(r: ^Resolver, key: Key, root: string, expected: ?string, what: string) -> string!() needs Alloc + Clock + Fs {
     if r.checksums.get(key) is not null { return }
     used := empty_slice(string);
     if s? = r.scopes.get(key) { used = s.items }

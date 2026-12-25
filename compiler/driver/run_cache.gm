@@ -21,7 +21,7 @@ compile_objects :: fn(tc: ^const Toolchain, flags: []const string, c_files, obje
         match r {
             .Ok => {}
             .NoCompiler => {
-                eprint("cannot run the C compiler `{}`: No such file or directory (os error 2)\n", display(tc));
+                eprint("cannot run the C compiler `{}`: file or directory not found\n", display(tc));
                 return false
             }
             .Failed(err) => {
@@ -80,7 +80,7 @@ compile_one :: fn(argv: []const string) -> Compiled needs Alloc + Proc {
 /// Runs the C compiler command `argv` and returns whether it succeeded, reporting why not.
 run_compiler :: fn(tc: ^const Toolchain, argv: []const string) -> bool needs Alloc + Err + Proc {
     result := process.output(argv) or e => {
-        eprint("cannot run the C compiler `{}`: {}\n", display(tc), run_error(e));
+        eprint("cannot run the C compiler `{}`: {}\n", display(tc), io.describe(e));
         return false
     };
     if not process.success(result.status) {
@@ -167,7 +167,7 @@ pub run :: fn(s: ^sema.Sema, root: usize, input: string, opts: Options) -> u8 ne
             if runner.len is 0 { spawn.program = exe } else { argv[runner.len] = exe }
             if again! = process.status(argv.items, spawn) { return exit_code(again) }
         }
-        eprint("gamma: cannot run {}: {}\n", exe, load.os_error_text(e));
+        eprint("gamma: cannot run {}: {}\n", exe, io.describe(e));
         return 1
     };
     exit_code(status)

@@ -382,9 +382,9 @@ bits_padding_mask :: fn(cx: ^FnCx, t: Ty) -> ?bigint.Int needs Alloc {
             padded = true;
             mask = mask.bit_or(inner.shl(off))
         } else {
-            mask = mask.bit_or(bigint.one().shl(w).sub(bigint.one()).shl(off))
+            mask = mask.bit_or(bigint.one().shl(u64(w)).sub(bigint.one()).shl(off))
         }
-        off += w
+        off += u64(w)
     }
     if padded => mask else null
 }

@@ -394,6 +394,9 @@ pub instantiate :: fn(s: ^Sema, f: u32, args: []const Ty, span: source.Span) -> 
     sig := s.fns[f];
     map := list(Subst);
     for i, g in enumerate(sig.generics) { map.push(Subst(param: g, ty: args[i])) }
+    old_soa := s.soa_span;
+    s.soa_span = span;
+    defer s.soa_span = old_soa;
     params := list(ParamInfo);
     for p in sig.params {
         if p.generic is not null { continue }
@@ -413,7 +416,6 @@ pub instantiate :: fn(s: ^Sema, f: u32, args: []const Ty, span: source.Span) -> 
         generics: empty_slice(u32),
         instance: FnInstance(template: f, args: kept.items),
     );
-    s.report_soa_errors(span);
     kind: tir.FnKind = if s.defs[f].kind is .Clause => .Clause else .Named;
     id := s.add_fn(inst, bodiless_def(kind));
     s.fn_instances.put((f, kept.items), id);
@@ -829,17 +831,6 @@ key_text :: fn(s: ^Sema, ty: Ty, b: []const u8, out: ^List(u8)) -> bool needs Lo
     true
 }
 
-/// The width in bits of a field of type `ty` of a plain `#bits` struct (§5.10.5): one
-/// for `bool`, `N` for `uN` and `iN`, the width of its integer for a `#bits` struct.
-pub bits_width :: fn(s: ^const Sema, ty: Ty) -> ?u32 {
-    t := s.bits_struct_ty(ty) or ty;
-    match s.tys.kind(t) {
-        .Bool => 1,
-        .Int(_, w) => u32(w),
-        _ => null,
-    }
-}
-
 /// The low `w` bits set.
 pub bits_mask :: fn(w: u32) -> u128 => if w >= 128 => ~u128(0) else (u128(1) << u128(w)) - 1
 
@@ -851,7 +842,7 @@ pack_bits :: fn(s: ^Sema, v: tir.Value, ty: Ty) -> ?u128 needs Load {
     raw: u128 = 0;
     at: u32 = 0;
     for i, f in enumerate(fields) {
-        w := s.bits_width(f.ty) or return null;
+        w := s.bit_width(f.ty) or return null;
         if i >= a.elems.len or at + w > 128 { return null }
         x: u128 = 0;
         if f.name is not "_" {
@@ -893,7 +884,7 @@ bits_text :: fn(s: ^Sema, ty: Ty, raw: u128, out: ^List(u8)) -> bool needs Load 
     at: u32 = 0;
     first := true;
     for f in fields {
-        w := s.bits_width(f.ty) or return false;
+        w := s.bit_width(f.ty) or return false;
         x := (raw >> u128(at)) & bits_mask(w);
         at += w;
         if f.name is "_" { continue }

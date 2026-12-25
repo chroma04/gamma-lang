@@ -12,7 +12,7 @@ pub RUNTIME_FOREIGN :: [_]string("gm_frame_scale", "gm_proc_fork", "gm_proc_fork
 
 /// The runtime's other `gm_` identifiers that do not end in a digit, sorted.
 #allow("needless-pub")
-pub RUNTIME_NAMES :: [596]string(
+pub RUNTIME_NAMES :: [599]string(
     "gm_alloc_check", "gm_alloc_tag", "gm_altstack_free", "gm_altstack_init", "gm_altstack_key",
     "gm_altstack_keyed", "gm_args", "gm_asan_enter_fiber", "gm_asan_from_fiber",
     "gm_asan_leave_fiber", "gm_asan_to_fiber", "gm_asyncify_start_rewind",
@@ -66,6 +66,7 @@ pub RUNTIME_NAMES :: [596]string(
     "gm_rt_fiber_tramp", "gm_rt_lock", "gm_rt_release", "gm_rt_str", "gm_rt_switch",
     "gm_run_export", "gm_run_export_fibers", "gm_run_main", "gm_run_main_fibers",
     "gm_safe_adopt_orphans", "gm_safe_after_fork", "gm_safe_alloc_aux", "gm_safe_alloc_idx",
+    "gm_safe_atomic_aux_load", "gm_safe_atomic_aux_store", "gm_safe_atomic_begin_w",
     "gm_safe_atomic_cas_ptr", "gm_safe_atomic_load_ptr", "gm_safe_atomic_locks",
     "gm_safe_atomic_store_ptr", "gm_safe_atomic_swap_ptr", "gm_safe_aux_desc", "gm_safe_aux_free",
     "gm_safe_aux_new", "gm_safe_aux_words", "gm_safe_batch", "gm_safe_batch_free", "gm_safe_bytes",

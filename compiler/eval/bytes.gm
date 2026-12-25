@@ -73,6 +73,10 @@ put_bytes :: fn(m: ^Machine, v: Value, t: Ty, out: []u8, at: u64) -> bool needs 
         true
     }
     .Agg(a) => {
+        if bl? = m.s.bits_layout(t) {
+            raw := m.bits_of(v, t) or return false;
+            return m.put_bytes(.Int(raw), bl.int_ty, out, at)
+        }
         o := m.offsets(t) or return false;
         for i, x in enumerate(a.elems) {
             if not m.put_bytes(x, o.tys[i], out, at + o.offs[i]) { return false }
@@ -99,6 +103,10 @@ get_bytes :: fn(m: ^Machine, t: Ty, b: []const u8, at: u64) -> ?Value needs Allo
             .Float(if w is 64 => raw.bits(f64) else f64(raw.wrap(u32).bits(f32)))
         }
         _ => {
+            if bl? = s.bits_layout(t) {
+                .Int(raw) = (m.get_bytes(bl.int_ty, b, at) or return null) else return null;
+                return m.value_of_bits(raw, t)
+            }
             o := m.offsets(t) or return null;
             elems := list(Value);
             for i, et in enumerate(o.tys) { elems.push(m.get_bytes(et, b, at + o.offs[i]) or return null) }

@@ -52,12 +52,11 @@ binding_ahead :: fn(p: ^const Parser) -> bool {
     p.nth(1) in (.Punct(.ColonColon), .Punct(.ColonEq), .Punct(.Colon))
 }
 
-/// `names (:: | :=) e`, `names : T = e`.
+/// `name (:: | :=) e`, `name : T (= | :) e`.
 parse_binding :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
     start := p.lo();
     names := list(ast.Ident);
     names.push(try p.parse_name("a name"));
-    while p.eat(.Comma) { names.push(try p.parse_name("a name")) }
     ty: ?^ast.Expr = null;
     kind := ast.BindingKind.Const;
     if p.eat(.ColonColon) {
@@ -76,21 +75,9 @@ parse_binding :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
     } else {
         return !p.expected("`::`, `:=` or `:` in a binding")
     }
-    init := box(try p.parse_rhs(names.len));
+    init := box(try p.parse_expr());
     if kind is .Const and ty is null { init = generic_type_function(init) }
     ast.Binding(id: p.next_id(), names: names.items, ty: ty, kind: kind, init: init, span: p.span_from(start))
-}
-
-/// The right side of a binding or assignment with `targets` names or places. With
-/// several, `a, b = b, a` means `a, b = (b, a)` (§4.7).
-parse_rhs :: fn(p: ^Parser, targets: usize) -> Abort!ast.Expr needs Alloc {
-    first := try p.parse_expr();
-    if targets < 2 or not p.at(.Comma) { return first }
-    elems := list(ast.TupleElem);
-    elems.push(ast.TupleElem(name: null, value: first));
-    while p.eat(.Comma) { elems.push(ast.TupleElem(name: null, value: try p.parse_expr())) }
-    last := elems[elems.len - 1].value.span;
-    p.mk_expr(.Tuple(elems.items), first.span.to(last))
 }
 
 // ----- when -----

@@ -115,7 +115,7 @@ stale :: fn(c: ^const Cleaner, t: ?i64) -> bool => c.policy.all or age(c, t) >= 
 
 /// Deletes `path` (a tree or a file) and adds its size to the report; false (with the failure
 /// recorded) if it could not be deleted.
-delete :: fn(c: ^Cleaner, path: string) -> bool needs Alloc + Fs + Proc {
+delete :: fn(c: ^Cleaner, path: string) -> bool needs Alloc + Fs {
     size := size_of_tree(path);
     if not c.policy.dry_run {
         res := if is_dir(path) => remove_tree(path) else Fs.remove(path);
@@ -135,7 +135,7 @@ delete :: fn(c: ^Cleaner, path: string) -> bool needs Alloc + Fs + Proc {
 }
 
 /// Removes a half-written temporary entry if it is old enough; true if it was one.
-tmp :: fn(c: ^Cleaner, path: string) -> bool needs Alloc + Fs + Proc {
+tmp :: fn(c: ^Cleaner, path: string) -> bool needs Alloc + Fs {
     if not base_name(path).starts_with(".tmp-") { return false }
     if c.policy.all or age(c, modified(path)) >= TMP_MAX_AGE { _ = delete(c, path) }
     true
@@ -143,7 +143,7 @@ tmp :: fn(c: ^Cleaner, path: string) -> bool needs Alloc + Fs + Proc {
 
 /// Cleans a directory of `<repo>/<tree>` package trees; returns the repositories that keep
 /// a tree.
-trees :: fn(c: ^Cleaner, root: string) -> List(string) needs Alloc + Fs + Proc {
+trees :: fn(c: ^Cleaner, root: string) -> List(string) needs Alloc + Fs {
     kept := list(string);
     for repo in subdirs(root) {
         if tmp(c, repo) or not is_dir(repo) { continue }
@@ -176,7 +176,7 @@ trees :: fn(c: ^Cleaner, root: string) -> List(string) needs Alloc + Fs + Proc {
     kept
 }
 
-mirrors :: fn(c: ^Cleaner, db_root: string, kept: []const string) needs Alloc + Fs + Proc {
+mirrors :: fn(c: ^Cleaner, db_root: string, kept: []const string) needs Alloc + Fs {
     for mirror in subdirs(db_root) {
         if tmp(c, mirror) or not is_dir(mirror) { continue }
         is_kept := false;
@@ -189,7 +189,7 @@ mirrors :: fn(c: ^Cleaner, db_root: string, kept: []const string) needs Alloc + 
 
 /// Cleans the files of `dir` whose names start with one of `prefixes`, by their modification
 /// times.
-builds :: fn(c: ^Cleaner, dir: string, prefixes: []const string) needs Alloc + Fs + Proc {
+builds :: fn(c: ^Cleaner, dir: string, prefixes: []const string) needs Alloc + Fs {
     for f in subdirs(dir) {
         name := base_name(f);
         matches := false;
@@ -201,12 +201,14 @@ builds :: fn(c: ^Cleaner, dir: string, prefixes: []const string) needs Alloc + F
             if c.policy.all or age(c, modified(f)) >= TMP_MAX_AGE { _ = delete(c, f) }
             continue
         }
-        // The runtime's source goes with its object.
+        // A cached unit or runtime source goes with its object.
         if name.ends_with(".c") and is_file(with_extension(f, "o")) { continue }
         if not stale(c, modified(f)) { continue }
         if not delete(c, f) { continue }
         if not name.ends_with(".c") { c.report.builds += 1 }
-        if name.ends_with(".o") and name.starts_with("gm_rt-") { _ = delete(c, with_extension(f, "c")) }
+        if name.ends_with(".o") and (name.starts_with("gm_rt-") or name.starts_with("unit-")) {
+            _ = delete(c, with_extension(f, "c"))
+        }
     }
 }
 
@@ -221,7 +223,7 @@ with_extension :: fn(p: string, ext: string) -> string needs Alloc {
 }
 
 /// Cleans the cache directory `dir` as `policy` says.
-clean :: fn(dir: string, policy: Policy) -> CleanReport needs Alloc + Clock + Fs + Proc {
+clean :: fn(dir: string, policy: Policy) -> CleanReport needs Alloc + Clock + Fs {
     c := Cleaner(policy: policy, now: Clock.wall(), report: CleanReport(failures: list(string)));
     if not is_dir(dir) { return c.report }
     kept_git := trees(&c, join(join(dir, "git"), "checkouts"));
@@ -229,7 +231,7 @@ clean :: fn(dir: string, policy: Policy) -> CleanReport needs Alloc + Clock + Fs
     _ = trees(&c, join(join(dir, "git"), "url"));
     builds(&c, join(dir, "run"), [1]string("prog-")[..]);
     builds(&c, join(dir, "native"), [2]string("obj-", "lib-")[..]);
-    builds(&c, dir, [1]string("gm_rt-")[..]);
+    builds(&c, dir, [2]string("gm_rt-", "unit-")[..]);
     if policy.all and not policy.dry_run {
         for sub in ("git", "run", "native", "thinlto") {
             d := join(dir, sub);

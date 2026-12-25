@@ -270,9 +270,11 @@ make_shared :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32, erased: []c
     locals := list(tir.LocalDecl);
     outer := s.mono_depth;
     s.mono_depth = req.depth;
+    old_soa := s.soa_span;
+    s.soa_span = req.span;
     hidden := list(struct { param: u32, table: u32, text: u32 });
     sites := list(struct { param: u32, args: ?Ty });
-    mc := MonoCx(map: map.items, fn_map: list(FnPair), handler_map: list(FnPair), span: req.span, copying: false, locals: &locals, erased: empty_slice(struct { param: u32, table: u32, text: u32 }), sites: &sites);
+    mc := mono_cx(map.items, req.span, &locals, sites: &sites);
     // The functions written in the body belong to the shared one.
     mc.fn_map.push(FnPair(from: f, to: id));
     for l in def.locals {
@@ -297,11 +299,11 @@ make_shared :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32, erased: []c
         mono_expr(s, &mc, copy);
         body = copy
     }
-    s.report_soa_errors(req.span);
+    s.soa_span = old_soa;
     s.mono_depth = outer;
     s.set_inst_def(id, tir.FnDef(kind: def.kind, params: ps.items, locals: locals.items, body: body, parent: def.parent, nested: def.nested));
-    for l in def.locals {
-        if not s.type_size_ok(s.subst(l.ty, map.items), req.span) { break }
+    for l in locals {
+        if not s.type_size_ok(l.ty, req.span) { break }
     }
     shared := sema.SharedWrite(id: id, sites: sites.items);
     s.shared_writes.put((f, erased), shared);

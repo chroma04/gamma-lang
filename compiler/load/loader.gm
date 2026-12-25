@@ -13,6 +13,7 @@ ast :: import "../ast"
 diag :: import "../diag"
 fs :: import "std/fs"
 hash_map :: import "std/collections/hash_map"
+io :: import "std/io"
 parse :: import "../parse"
 source :: import "../source"
 str :: import "std/str"
@@ -339,7 +340,7 @@ pub module_files_with :: fn(dir: string, overlays: []const Overlay) -> ?List(str
 load_file :: fn(l: ^Loader, path: string) -> ?ast.File needs Alloc + Fs {
     if text? = overlay_text(l.overlays.items, path) { return l.parse_text(path, text) }
     text := fs.read_all(path) or e => {
-        l.diags.report(source.DUMMY, str.format("cannot read {}: {}", path, describe_read_error(e)));
+        l.diags.report(source.DUMMY, str.format("cannot read {}: {}", path, io.describe(e)));
         return null
     };
     l.parse_text(path, text)
@@ -713,7 +714,7 @@ read_manifest :: fn(l: ^Loader, root: string) -> List(Dep) needs Alloc + Fs {
     deps := list(Dep);
     path := join(root, "gamma.toml");
     text := fs.read_all(path) or e => {
-        l.diags.report(source.DUMMY, str.format("cannot read {}: {}", path, describe_read_error(e)));
+        l.diags.report(source.DUMMY, str.format("cannot read {}: {}", path, io.describe(e)));
         return deps
     };
     manifest := parse_manifest(text) or e => {

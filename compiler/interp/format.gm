@@ -270,7 +270,7 @@ fmt_shortest16 :: fn(x: f64, dig: []u8) -> struct { n: usize, exp: i32 } needs A
             cand := d + delta;
             if cand <= 0 { continue }
             s := str.format("{}e{}", cand, e10);
-            v := str.parse_float(f64, s) or e => x;
+            v := str.parse_float(f64, s) or _ => x;
             free(s);
             ok := if incl => v >= lo and v <= hi else v > lo and v < hi;
             if ok {

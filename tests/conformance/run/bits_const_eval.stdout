@@ -1,0 +1,6 @@
+a_raw=0xd1
+from_raw=Flags(read: true, write: true, kind: -3)
+or_ab=Flags(read: true, write: true, kind: -3)
+not_a=Flags(read: false, write: true, kind: 2)
+nested_raw=0xabd1
+reinterp=Flags(read: true, write: false, kind: -3)

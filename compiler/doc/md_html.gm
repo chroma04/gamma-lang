@@ -2,7 +2,10 @@
 // code, bullet and numbered lists, block quotes, tables, `code`, *emphasis*, **strong**
 // and links. Everything is escaped; raw HTML in the text is shown as text.
 
+source :: import "../source"
 str :: import "std/str"
+url :: import "std/url"
+utext :: import "std/text"
 
 /// How many levels the headings of a doc comment move down, in Markdown and HTML output,
 /// so that they sit below the heading of the item they document.
@@ -38,74 +41,28 @@ lines_of :: fn(text: string) -> []string needs Alloc {
     out.items
 }
 
-/// The length in bytes of the white space character (in the Unicode sense) that starts at
-/// byte `i` of `s`, or 0 if there is none there.
-ws_at :: fn(s: string, i: usize) -> usize {
-    c := s.get(i) or return 0;
-    if c in 9..=13 or c is ' ' { return 1 }
-    if c < 0xC2 { return 0 }
-    b1 := s.get(i + 1) or return 0;
-    b2 := s.get(i + 2) or 0;
-    if c is 0xC2 { return if b1 in (0x85, 0xA0) => 2 else 0 }
-    if c is 0xE1 { return if b1 is 0x9A and b2 is 0x80 => 3 else 0 }
-    if c is 0xE2 {
-        if b1 is 0x80 and (b2 in 0x80..=0x8A or b2 in (0xA8, 0xA9, 0xAF)) { return 3 }
-        return if b1 is 0x81 and b2 is 0x9F => 3 else 0
-    }
-    if c is 0xE3 and b1 is 0x80 and b2 is 0x80 => 3 else 0
+/// Whether byte `i` of `s` starts a Unicode whitespace character.
+has_ws_at :: fn(s: string, i: usize) -> bool => if d? = utext.decode_rune(s[i..]) => utext.is_space(d.rune) else false
+
+/// Whether the character ending at byte `end` of `s` is Unicode whitespace.
+has_ws_before :: fn(s: string, end: usize) -> bool {
+    if end is 0 { return false }
+    start := end - 1;
+    while start > 0 and not source.is_char_start(s[start]) { start -= 1 }
+    has_ws_at(s, start)
 }
 
-/// The length in bytes of the white space character that ends just before byte `end` of
-/// `s`, or 0 if there is none there.
-ws_before :: fn(s: string, end: usize) -> usize {
-    for n in 1..=3 {
-        if end >= n and ws_at(s, end - n) is n { return n }
-    }
-    0
-}
-
-/// `s` without leading white space.
-trim_start :: fn(s: string) -> string {
-    i: usize = 0;
-    while true {
-        n := ws_at(s, i);
-        if n is 0 { break }
-        i += n
-    }
-    s[i..]
-}
-
-/// `s` without trailing white space.
-trim_end :: fn(s: string) -> string {
-    end := s.len;
-    while end > 0 {
-        n := ws_before(s, end);
-        if n is 0 { break }
-        end -= n
-    }
-    s[0..end]
-}
-
-/// `s` without leading and trailing white space.
-trim :: fn(s: string) -> string => trim_end(trim_start(s))
+trim_start :: fn(s: string) -> string => utext.trim_start(s)
+trim_end :: fn(s: string) -> string => utext.trim_end(s)
+trim :: fn(s: string) -> string => utext.trim(s)
 
 /// `s` with every run of white space (including line breaks) replaced by one space, and
 /// without white space at either end.
 squash :: fn(s: string) -> string needs Alloc {
     out := list(u8);
-    i: usize = 0;
-    pending := false;
-    while i < s.len {
-        n := ws_at(s, i);
-        if n > 0 {
-            pending = out.len > 0;
-            i += n
-        } else {
-            if pending { out.push(' ') }
-            pending = false;
-            out.push(s[i]);
-            i += 1
-        }
+    for w in utext.fields(s) {
+        if out.len > 0 { out.push(' ') }
+        out.extend(w)
     }
     out.items
 }
@@ -137,12 +94,7 @@ fence :: fn(content: string) -> string needs Alloc {
 /// `path` for use in a link: each segment percent-encoded, the `/` between them kept.
 url_path :: fn(path: string) -> string needs Alloc {
     out := list(u8);
-    for b in path {
-        match b {
-            'A'..='Z' => 'a'..='z' => '0'..='9' => '-' => '.' => '_' => '~' => '/' => out.push(b),
-            _ => out.write("%{:02X}", b),
-        }
-    }
+    url.encode(&out, path, .Path);
     out.items
 }
 
@@ -458,7 +410,7 @@ emphasis_into :: fn(s: string, out: ^List(u8)) needs Alloc {
             n: usize = 0;
             while n < 3 and i + n < s.len and s[i + n] is '*' { n += 1 }
             opens := false;
-            if d? = s.get(i + n) { opens = ws_at(s, i + n) is 0 and d is not '*' }
+            if d? = s.get(i + n) { opens = not has_ws_at(s, i + n) and d is not '*' }
             close: ?usize = if opens => find_close(s, i + n, n) else null;
             if j? = close {
                 out.extend(match n {
@@ -493,7 +445,7 @@ find_close :: fn(s: string, from, n: usize) -> ?usize {
         for k in 0..n {
             if s[j + k] is not '*' { stars = false }
         }
-        if stars and ws_before(s, j) is 0 and s.get(j + n) is not '*' { return j }
+        if stars and not has_ws_before(s, j) and s.get(j + n) is not '*' { return j }
         j += 1
     }
     null
@@ -504,11 +456,11 @@ link :: fn(s: string, i: usize) -> ?struct { label: string, url: string, next: u
     close := i + 1 + (s[i + 1..].index_of(']') or return null);
     if s.get(close + 1) is not '(' { return null }
     end := close + 2 + (s[close + 2..].index_of(')') or return null);
-    url := s[close + 2..end];
-    for k in 0..url.len {
-        if ws_at(url, k) > 0 { return null }
+    target := s[close + 2..end];
+    for r in runes(target) {
+        if utext.is_space(r) { return null }
     }
-    (label: s[i + 1..close], url: url, next: end + 1)
+    (label: s[i + 1..close], url: target, next: end + 1)
 }
 
 safe_url :: fn(url: string) -> bool {

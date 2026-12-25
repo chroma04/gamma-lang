@@ -15,6 +15,7 @@
 //! is optimized after the transformation.
 
 fs :: import "std/fs"
+io :: import "std/io"
 process :: import "std/process"
 arena :: import "std/arena"
 loader :: import "../load"
@@ -53,7 +54,7 @@ pub wasm_opt_version :: fn() -> string needs Alloc + Env + Proc {
 /// (it imports from `asyncify`), then optimizes it at the build's level `opt` (`-Og`, ...).
 /// `debug_info` keeps the debugging information.
 pub asyncify :: fn(path: string, opt: string, debug_info: bool) -> string!() needs Alloc + Env + Fs + Proc {
-    bytes := fs.read_all(path) or e => { return !str.format("cannot read {}: {}", path, loader.os_error_text(e)) };
+    bytes := fs.read_all(path) or e => { return !str.format("cannot read {}: {}", path, io.describe(e)) };
     modules := import_modules(bytes) or e => { return !str.format("{} is not a WebAssembly module I can read: {}", path, e) };
     asyncified := false;
     for m in modules {
@@ -80,7 +81,7 @@ pub asyncify :: fn(path: string, opt: string, debug_info: bool) -> string!() nee
     argv.push("-o");
     argv.push(path);
     out := process.output(argv.items) or e => {
-        return !str.format("this program switches fibers, which on WASI needs Binaryen's `wasm-opt` (https://github.com/WebAssembly/binaryen), but `{}` cannot be run: {}; install Binaryen or set WASM_OPT to its wasm-opt", tool, loader.os_error_text(e))
+        return !str.format("this program switches fibers, which on WASI needs Binaryen's `wasm-opt` (https://github.com/WebAssembly/binaryen), but `{}` cannot be run: {}; install Binaryen or set WASM_OPT to its wasm-opt", tool, io.describe(e))
     };
     if not process.success(out.status) {
         return !str.format("`{} --asyncify` failed:\n{}", tool, string(out.err.items))

@@ -135,13 +135,17 @@ pub adt :: fn(p: ^const Prog, id: u32) -> ^const AdtInfo => &p.s.adts[id]
 
 /// How a debug build's backtrace names `f` (`null` for the core library's functions and
 /// `<entry>`).
-pub backtrace_name :: fn(p: ^Prog, f: u32) -> ?string needs Alloc {
-    def := p.func(f);
-    if def.span is not source.DUMMY and p.s.l.sm.file(def.span.file).path.starts_with("<core>") { return null }
-    if def.name is "<entry>" { return null }
-    name := def.name;
+pub backtrace_name :: fn(p: ^Prog, f: u32) -> ?string needs Alloc => backtrace_name_of(p.s, f)
+
+/// `backtrace_name` directly on `Sema` (used before `Prog` exists, e.g. compile-time errors).
+pub backtrace_name_of :: fn(s: ^const Sema, f: u32) -> ?string needs Alloc {
+    sig := s.fns[f];
+    def := s.def_of(f);
+    if s.l.modules[sig.module].is_prelude or (sig.span is not source.DUMMY and s.l.sm.file(sig.span.file).path.starts_with("<core>")) { return null }
+    if sig.name is "<entry>" { return null }
+    name := sig.name;
     parent: ?string = null;
-    if x? = def.parent { parent = p.backtrace_name(x) }
+    if x? = def.parent { parent = backtrace_name_of(s, x) }
     lit := name.len > 0 and name[0] is '<';
     match def.kind {
         .Clause => {

@@ -48,7 +48,7 @@ compiler_version :: fn(tc: ^const Toolchain) -> ?string needs Alloc + Proc {
 /// a name starting with `prefix`; compiled now if it is not there. `compiler` is the
 /// compiler's `compiler_version`. `null` if there is no cache, no version, or the object
 /// cannot be made.
-runtime_object :: fn(tc: ^const Toolchain, flags: []const string, source: string, prefix: string, compiler: ?string) -> ?string needs Alloc + Env + Fs + Proc + Rand {
+runtime_object :: fn(tc: ^const Toolchain, flags: []const string, source: string, prefix: string, compiler: ?string) -> ?string needs Alloc + Clock + Env + Fs + Proc + Rand {
     dir := pkg.cache_dir() or return null;
     version := compiler or return null;
     key := cache_key([6]string("gammac", source, str.join(tc.cc, "\0"), str.join(tc.cflags, "\0"), str.join(flags, "\0"), version)[..]);
@@ -81,11 +81,7 @@ runtime_object :: fn(tc: ^const Toolchain, flags: []const string, source: string
 }
 
 /// A file name in `dir` no other process or thread uses.
-private_name :: fn(dir, stem, ext: string) -> string needs Alloc + Rand {
-    r: [8]u8 = ---;
-    Rand.fill(r[..]);
-    load.join(dir, str.format("{}.tmp-{}.{}", stem, pkg.hex(r[..]), ext))
-}
+private_name :: fn(dir, stem, ext: string) -> string needs Alloc + Rand => pkg.private_file(dir, stem, ext)
 
 /// Puts the private file `from` in the cache as `to`, a name that stands for its contents,
 /// and gives null if neither ends up there. A `to` that exists already is the same file,
@@ -133,46 +129,60 @@ adopt_object :: fn(source, dir, stem: string) -> bool needs Alloc + Env + Fs + R
 }
 
 /// Sets the modification time of the cached file `p` to now, so the cache cleaner keeps it.
-/// (The standard library has no call for it, so the `touch` program does it.)
-touch :: fn(p: string) needs Alloc + Proc {
-    argv := [3]string("touch", "-c", p);
-    _ = pkg.run(argv[..])
+touch :: fn(p: string) needs Clock + Fs {
+    _ = Fs.set_modified(p, Clock.wall())
 }
 
-/// An executable in the cache of programs, with the time it was last used.
+/// An entry in a cache directory, with the time it was last used.
 CachedProgram :: struct {
     modified: i64,
     path: string,
 }
 
-/// Removes all but the most recently used `KEPT_PROGRAMS` executables in `dir`, sparing any
-/// used in the last ten minutes (another process may be about to run it), and the leftovers
-/// of builds that died, which are over an hour old.
-prune :: fn(dir: string) needs Alloc + Clock + Fs {
+/// Removes all but the most recently used `keep` entries in `dir` matching `prefix` (and
+/// optional `ext`), sparing any used within `recent_secs` seconds, and removes stale
+/// `.tmp-` leftovers over an hour old. When `drop_c` is true, also removes companion `.c`
+/// files of pruned `.o` entries.
+prune_dir :: fn(dir, prefix, ext: string, keep: usize, recent_secs: i64, drop_c: bool) needs Alloc + Clock + Fs {
     now := Clock.wall();
     stale := now - 3600 * NS_PER_SECOND;
-    progs := list(CachedProgram);
+    items := list(CachedProgram);
     for r in fs.entries(dir) {
         e := r or break;
-        if not e.name.starts_with("prog-") { continue }
+        if not e.name.starts_with(prefix) { continue }
         p := load.join(dir, e.name);
         info := Fs.lstat(p) or continue;
         if str.contains(e.name, ".tmp-") {
             if info.modified < stale { _ = Fs.remove(p) }
             continue
         }
-        progs.push(CachedProgram(modified: info.modified, path: p))
+        if ext.len is 0 or e.name.ends_with(ext) {
+            items.push(CachedProgram(modified: info.modified, path: p))
+        }
     }
-    if progs.len <= KEPT_PROGRAMS { return }
-    // Oldest first, by time and then name.
-    progs.sort_by(fn(a, b: ^const CachedProgram) -> bool {
-        if a.modified is not b.modified { return a.modified < b.modified }
-        a.path < b.path
-    });
-    recent := now - 600 * NS_PER_SECOND;
-    for i in 0..(progs.len - KEPT_PROGRAMS) {
-        if progs[i].modified < recent { _ = Fs.remove(progs[i].path) }
+    for p in entries_to_prune(items.items, now, keep, recent_secs) {
+        _ = Fs.remove(p);
+        if drop_c { _ = Fs.remove(str.format("{}.c", p[0..p.len - 2])) }
     }
+}
+
+/// The entries of `objs` beyond the `keep` most recently used, older than `recent_secs`
+/// before `now`.
+entries_to_prune :: fn(objs: []CachedProgram, now: i64, keep: usize, recent_secs: i64) -> []const string needs Alloc {
+    out := list(string);
+    if objs.len <= keep { return out.items }
+    objs.sort_by(fn(a, b: ^const CachedProgram) -> bool => a.modified < b.modified or (a.modified is b.modified and a.path < b.path));
+    recent := now - recent_secs * NS_PER_SECOND;
+    for i in 0..(objs.len - keep) {
+        if objs[i].modified >= recent { break }
+        out.push(objs[i].path)
+    }
+    out.items
+}
+
+/// Removes all but the most recently used `KEPT_PROGRAMS` executables in `dir`.
+prune :: fn(dir: string) needs Alloc + Clock + Fs {
+    prune_dir(dir, "prog-", "", KEPT_PROGRAMS, 600, false)
 }
 
 /// How many unit objects (and their sources) the cache keeps; the least recently used
@@ -237,7 +247,7 @@ unit_objects :: fn(tc: ^const Toolchain, flags: []const string, sources: []const
                 return .Failed
             }
         }
-        prune_units(dir)
+        prune_dir(dir, "unit-", ".o", KEPT_UNITS, 86400, true)
     }
     .Objects(objects.items)
 }
@@ -249,45 +259,8 @@ UnitObjects :: enum {
     Failed,
 }
 
-/// Removes all but the most recently used `KEPT_UNITS` unit objects of `dir`, with their
-/// sources, and the leftovers of builds that died, which are over an hour old.
-prune_units :: fn(dir: string) needs Alloc + Clock + Fs {
-    now := Clock.wall();
-    stale := now - 3600 * NS_PER_SECOND;
-    objs := list(CachedProgram);
-    for r in fs.entries(dir) {
-        e := r or break;
-        if not e.name.starts_with("unit-") { continue }
-        p := load.join(dir, e.name);
-        info := Fs.lstat(p) or continue;
-        if str.contains(e.name, ".tmp-") {
-            if info.modified < stale { _ = Fs.remove(p) }
-            continue
-        }
-        if e.name.ends_with(".o") { objs.push(CachedProgram(modified: info.modified, path: p)) }
-    }
-    for o in units_to_prune(objs.items, now) {
-        _ = Fs.remove(o);
-        _ = Fs.remove(str.format("{}.c", o[0..o.len - 2]))
-    }
-}
-
-/// The unit objects of `objs` beyond the `KEPT_UNITS` most recently used, at time `now`.
-/// An object used in the last day is never among them, however many there are: builds
-/// running at the same time share the cache, and one may be about to link an object it
-/// found there (a build marks an object it uses when the object is older than a day, see
-/// `unit_objects`).
-units_to_prune :: fn(objs: []CachedProgram, now: i64) -> []const string needs Alloc {
-    out := list(string);
-    if objs.len <= KEPT_UNITS { return out.items }
-    objs.sort_by(fn(a, b: ^const CachedProgram) -> bool => a.modified < b.modified or (a.modified is b.modified and a.path < b.path));
-    recent := now - 86400 * NS_PER_SECOND;
-    for i in 0..(objs.len - KEPT_UNITS) {
-        if objs[i].modified >= recent { break }
-        out.push(objs[i].path)
-    }
-    out.items
-}
+units_to_prune :: fn(objs: []CachedProgram, now: i64) -> []const string needs Alloc =>
+    entries_to_prune(objs, now, KEPT_UNITS, 86400)
 
 test "unit objects used in the last day are kept" {
     a := arena.new();

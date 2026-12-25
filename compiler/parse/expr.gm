@@ -30,69 +30,62 @@ can_begin_type :: fn(k: syntax.TokenKind) -> bool => match k {
 /// True for an ordering operator (`<`, `<=`, `>`, `>=`).
 is_relational :: fn(k: syntax.TokenKind) -> bool => k in (.Punct(.Lt), .Punct(.Le), .Punct(.Gt), .Punct(.Ge))
 
-cmp_op :: fn(k: syntax.TokenKind) -> ?ast.BinOp => match k {
-    .Keyword(.Is) => .Is,
-    .Keyword(.In) => .In,
-    .Punct(.IsNot) => .IsNot,
-    .Punct(.NotIn) => .NotIn,
-    .Punct(.Lt) => .Lt,
-    .Punct(.Le) => .Le,
-    .Punct(.Gt) => .Gt,
-    .Punct(.Ge) => .Ge,
-    _ => null,
+BinOpInfo :: struct {
+    op: ast.BinOp,
+    prec: u8,
 }
 
-bit_op :: fn(k: syntax.TokenKind) -> ?ast.BinOp => match k {
-    .Punct(.Amp) => .BitAnd,
-    .Punct(.Pipe) => .BitOr,
-    .Punct(.Tilde) => .BitXor,
-    _ => null,
-}
+PREC_CMP: u8 : 1
+PREC_RANGE: u8 : 2
+PREC_BIT: u8 : 3
+PREC_SHIFT: u8 : 4
+PREC_ADD: u8 : 5
+PREC_MUL: u8 : 6
 
-shift_op :: fn(k: syntax.TokenKind) -> ?ast.BinOp => match k {
-    .Punct(.Shl) => .Shl(.Checked),
-    .Punct(.ShlWrap) => .Shl(.Wrap),
-    .Punct(.ShlSat) => .Shl(.Sat),
-    .Punct(.ShlOpt) => .Shl(.Opt),
-    .Punct(.Shr) => .Shr,
-    _ => null,
-}
-
-add_op :: fn(k: syntax.TokenKind) -> ?ast.BinOp => match k {
-    .Punct(.Plus) => .Add(.Checked),
-    .Punct(.PlusWrap) => .Add(.Wrap),
-    .Punct(.PlusSat) => .Add(.Sat),
-    .Punct(.PlusOpt) => .Add(.Opt),
-    .Punct(.Minus) => .Sub(.Checked),
-    .Punct(.MinusWrap) => .Sub(.Wrap),
-    .Punct(.MinusSat) => .Sub(.Sat),
-    .Punct(.MinusOpt) => .Sub(.Opt),
-    _ => null,
-}
-
-mul_op :: fn(k: syntax.TokenKind) -> ?ast.BinOp => match k {
-    .Punct(.Star) => .Mul(.Checked),
-    .Punct(.StarWrap) => .Mul(.Wrap),
-    .Punct(.StarSat) => .Mul(.Sat),
-    .Punct(.StarOpt) => .Mul(.Opt),
-    .Punct(.Slash) => .Div,
-    .Punct(.Percent) => .Rem,
-    _ => null,
-}
-
-/// True for a binary operator of the levels from comparison to multiplication (8 to 3).
-/// An operand that none of them follows, as most are, is the whole expression of each of
-/// those levels (`operand`).
-binary_follows :: fn(k: syntax.TokenKind) -> bool => match k {
-    .Keyword(kw) => kw in (.Is, .In),
+/// The binary operator and precedence level (levels 8..3 of §A.5) for `k`, or null.
+binop_info :: fn(k: syntax.TokenKind) -> ?BinOpInfo => match k {
+    .Keyword(.Is) => BinOpInfo(op: .Is, prec: PREC_CMP),
+    .Keyword(.In) => BinOpInfo(op: .In, prec: PREC_CMP),
     .Punct(x) => match x {
-        .IsNot => .NotIn => .Lt => .Le => .Gt => .Ge => .DotDot => .DotDotEq => .Amp => .Pipe => .Tilde => true,
-        .Shl => .ShlWrap => .ShlSat => .ShlOpt => .Shr => true,
-        .Plus => .PlusWrap => .PlusSat => .PlusOpt => .Minus => .MinusWrap => .MinusSat => .MinusOpt => true,
-        .Star => .StarWrap => .StarSat => .StarOpt => .Slash => .Percent => true,
-        _ => false,
-    }
-    _ => false,
+        .IsNot => BinOpInfo(op: .IsNot, prec: PREC_CMP),
+        .NotIn => BinOpInfo(op: .NotIn, prec: PREC_CMP),
+        .Lt => BinOpInfo(op: .Lt, prec: PREC_CMP),
+        .Le => BinOpInfo(op: .Le, prec: PREC_CMP),
+        .Gt => BinOpInfo(op: .Gt, prec: PREC_CMP),
+        .Ge => BinOpInfo(op: .Ge, prec: PREC_CMP),
+        .DotDot => BinOpInfo(op: .Range, prec: PREC_RANGE),
+        .DotDotEq => BinOpInfo(op: .RangeIncl, prec: PREC_RANGE),
+        .Amp => BinOpInfo(op: .BitAnd, prec: PREC_BIT),
+        .Pipe => BinOpInfo(op: .BitOr, prec: PREC_BIT),
+        .Tilde => BinOpInfo(op: .BitXor, prec: PREC_BIT),
+        .Shl => BinOpInfo(op: .Shl(.Checked), prec: PREC_SHIFT),
+        .ShlWrap => BinOpInfo(op: .Shl(.Wrap), prec: PREC_SHIFT),
+        .ShlSat => BinOpInfo(op: .Shl(.Sat), prec: PREC_SHIFT),
+        .ShlOpt => BinOpInfo(op: .Shl(.Opt), prec: PREC_SHIFT),
+        .Shr => BinOpInfo(op: .Shr, prec: PREC_SHIFT),
+        .Plus => BinOpInfo(op: .Add(.Checked), prec: PREC_ADD),
+        .PlusWrap => BinOpInfo(op: .Add(.Wrap), prec: PREC_ADD),
+        .PlusSat => BinOpInfo(op: .Add(.Sat), prec: PREC_ADD),
+        .PlusOpt => BinOpInfo(op: .Add(.Opt), prec: PREC_ADD),
+        .Minus => BinOpInfo(op: .Sub(.Checked), prec: PREC_ADD),
+        .MinusWrap => BinOpInfo(op: .Sub(.Wrap), prec: PREC_ADD),
+        .MinusSat => BinOpInfo(op: .Sub(.Sat), prec: PREC_ADD),
+        .MinusOpt => BinOpInfo(op: .Sub(.Opt), prec: PREC_ADD),
+        .Star => BinOpInfo(op: .Mul(.Checked), prec: PREC_MUL),
+        .StarWrap => BinOpInfo(op: .Mul(.Wrap), prec: PREC_MUL),
+        .StarSat => BinOpInfo(op: .Mul(.Sat), prec: PREC_MUL),
+        .StarOpt => BinOpInfo(op: .Mul(.Opt), prec: PREC_MUL),
+        .Slash => BinOpInfo(op: .Div, prec: PREC_MUL),
+        .Percent => BinOpInfo(op: .Rem, prec: PREC_MUL),
+        _ => null,
+    },
+    _ => null,
+}
+
+/// True if the current token is a binary operator at precedence level `prec`.
+at_prec :: fn(p: ^const Parser, prec: u8) -> bool {
+    info := binop_info(p.kind()) or return false;
+    info.prec is prec
 }
 
 /// True for an unparenthesized arithmetic expression (levels 3 and 4).
@@ -128,7 +121,7 @@ parens :: fn(file: source.FileId, lo, hi: u32) -> [2]diag.Edit => [2]diag.Edit(
 // ----- level 9: not -----
 
 parse_not :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
-    if not p.at_kw(.Not) { return p.parse_cmp() }
+    if not p.at_kw(.Not) { return p.parse_binary(PREC_CMP) }
     start := p.lo();
     _ = p.bump();
     try p.enter();
@@ -137,23 +130,70 @@ parse_not :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     p.mk_expr(.Unary(op: .Not, operand: box(operand)), p.span_from(start))
 }
 
-// ----- level 8: comparison -----
+// ----- levels 8 to 3: precedence climbing -----
 
-// The levels 8 to 3 each have two entries: `parse_L` parses an operand (a prefix
-// expression) and, if a binary operator follows, goes on as `L_from` with it; `L_from`
-// is the level given the first operand of its leftmost operation.
-
-parse_cmp :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
+/// Parses a binary expression whose operators have precedence at least `min_prec`.
+parse_binary :: fn(p: ^Parser, min_prec: u8) -> Abort!ast.Expr needs Alloc {
     start_pos := p.pos;
-    first := try p.parse_prefix();
-    if not binary_follows(p.kind()) { return first }
-    lhs := try p.range_from(first);
-    op := cmp_op(p.kind()) or return lhs;
-    first_rel := is_relational(p.kind());
-    _ = p.bump();
-    rhs := try p.parse_range();
-    e := p.binary(op, lhs, rhs);
-    if cmp_op(p.kind()) is null { return e }
+    lhs := try p.parse_prefix();
+    bit_chain: ?ast.BinOp = null;
+    while info? = binop_info(p.kind()) {
+        if info.prec < min_prec { break }
+        if info.prec < PREC_BIT { bit_chain = null }
+        tok_kind := p.kind();
+        if info.prec is PREC_BIT {
+            if bit_chain is null {
+                bit_chain = info.op
+            } else if bit_chain is not info.op {
+                p.report(p.span(), "cannot mix `&`, `|` and `~` in one expression without parentheses")
+            }
+        }
+        t := p.bump();
+        // C's `&&` and `||`: two adjacent `&` or `|` tokens.
+        if info.op in (.BitAnd, .BitOr) and p.at(if info.op is .BitAnd => .Amp else .Pipe) and p.lo() is t.span.hi {
+            at := t.span.to(p.span());
+            c := if info.op is .BitAnd => "&&" else "||";
+            word := if info.op is .BitAnd => "and" else "or";
+            // `a&&b` needs spaces around the word.
+            before := if lhs.span.hi is at.lo => " " else "";
+            _ = p.bump();
+            after := if p.lo() is at.hi => " " else "";
+            d := diag.error(at, str.format("`{}` is not an operator; use `{}`", c, word));
+            d.add_fix(str.format("replace `{}` with `{}`", c, word), at, str.format("{}{}{}", before, word, after));
+            return !p.fail_diag(d)
+        }
+        // In `a[lo..]` the missing upper bound is an empty error node, which the subscript
+        // parser recognizes.
+        open := info.prec is PREC_RANGE and p.restr.in_index and p.at(.RBracket);
+        rhs := if open => p.error_expr(p.span().shrink_to_lo()) else try p.parse_binary(info.prec + 1);
+        if info.prec is PREC_SHIFT {
+            if is_arith(&lhs) {
+                p.report(lhs.span, "an arithmetic operand of a shift must be parenthesized")
+            } else if is_arith(&rhs) {
+                p.report(rhs.span, "an arithmetic operand of a shift must be parenthesized")
+            }
+        }
+        lhs = p.binary(info.op, lhs, rhs);
+        if info.prec is PREC_CMP and p.at_prec(PREC_CMP) {
+            try p.report_chained_cmp(start_pos, is_relational(tok_kind), &rhs)
+        } else if info.prec is PREC_RANGE and p.at_prec(PREC_RANGE) {
+            p.report(p.span(), "range operators cannot be chained");
+            while p.at_prec(PREC_RANGE) {
+                _ = p.bump();
+                _ = try p.parse_binary(PREC_RANGE + 1)
+            }
+        } else if info.prec is PREC_SHIFT and p.at_prec(PREC_SHIFT) {
+            p.report(p.span(), "shifts cannot be chained without parentheses");
+            while p.at_prec(PREC_SHIFT) {
+                _ = p.bump();
+                _ = try p.parse_binary(PREC_SHIFT + 1)
+            }
+        }
+    }
+    lhs
+}
+
+report_chained_cmp :: fn(p: ^Parser, start_pos: usize, first_rel: bool, rhs: ^const ast.Expr) -> Abort!() needs Alloc {
     at := p.span();
     d := diag.error(at, "comparison operators cannot be chained; use `and`");
     // `a < b < c` is `a < b and b < c` when `b` is a name (so evaluating it twice is
@@ -167,16 +207,15 @@ parse_cmp :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
         }
     }
     count := 0;
-    while cmp_op(p.kind()) is not null {
+    while p.at_prec(PREC_CMP) {
         _ = p.bump();
-        _ = try p.parse_range();
+        _ = try p.parse_binary(PREC_CMP + 1);
         count += 1
     }
     if text? = fix {
         if count is 1 { d.add_fix("write `a < b and b < c`", at, text) }
     }
-    p.report_diag(d);
-    e
+    p.report_diag(d)
 }
 
 /// The text of an operator token.
@@ -184,137 +223,6 @@ op_text :: fn(k: syntax.TokenKind) -> string => match k {
     .Punct(x) => syntax.punct_text(x),
     .Keyword(kw) => syntax.keyword_text(kw),
     _ => "",
-}
-
-// ----- level 7: ranges -----
-
-parse_range :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
-    first := try p.parse_prefix();
-    if not binary_follows(p.kind()) { return first }
-    p.range_from(first)
-}
-
-range_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
-    lhs := try p.bit_from(first);
-    op: ast.BinOp = .Range;
-    if p.at(.DotDotEq) {
-        op = .RangeIncl
-    } else if not p.at(.DotDot) {
-        return lhs
-    }
-    _ = p.bump();
-    // In `a[lo..]` the missing upper bound is an empty error node, which the subscript
-    // parser recognizes.
-    open := p.restr.in_index and p.at(.RBracket);
-    rhs := if open => p.error_expr(p.span().shrink_to_lo()) else try p.parse_bit();
-    e := p.binary(op, lhs, rhs);
-    if p.at(.DotDot) or p.at(.DotDotEq) {
-        p.report(p.span(), "range operators cannot be chained");
-        while p.at(.DotDot) or p.at(.DotDotEq) {
-            _ = p.bump();
-            _ = try p.parse_bit()
-        }
-    }
-    e
-}
-
-// ----- level 6: bitwise -----
-
-parse_bit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
-    first := try p.parse_prefix();
-    if not binary_follows(p.kind()) { return first }
-    p.bit_from(first)
-}
-
-bit_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
-    lhs := try p.shift_from(first);
-    chain: ?ast.BinOp = null;
-    while op? = bit_op(p.kind()) {
-        if chain is null {
-            chain = op
-        } else if chain is not op {
-            p.report(p.span(), "cannot mix `&`, `|` and `~` in one expression without parentheses")
-        }
-        t := p.bump();
-        // C's `&&` and `||`: two adjacent tokens here.
-        if op in (.BitAnd, .BitOr) and p.at(if op is .BitAnd => .Amp else .Pipe) and p.lo() is t.span.hi {
-            at := t.span.to(p.span());
-            c := if op is .BitAnd => "&&" else "||";
-            word := if op is .BitAnd => "and" else "or";
-            // `a&&b` needs spaces around the word.
-            before := if lhs.span.hi is at.lo => " " else "";
-            _ = p.bump();
-            after := if p.lo() is at.hi => " " else "";
-            d := diag.error(at, str.format("`{}` is not an operator; use `{}`", c, word));
-            d.add_fix(str.format("replace `{}` with `{}`", c, word), at, str.format("{}{}{}", before, word, after));
-            return !p.fail_diag(d)
-        }
-        rhs := try p.parse_shift();
-        lhs = p.binary(op, lhs, rhs)
-    }
-    lhs
-}
-
-// ----- level 5: shifts -----
-
-parse_shift :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
-    first := try p.parse_prefix();
-    if not binary_follows(p.kind()) { return first }
-    p.shift_from(first)
-}
-
-shift_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
-    lhs := try p.add_from(first);
-    op := shift_op(p.kind()) or return lhs;
-    _ = p.bump();
-    rhs := try p.parse_add();
-    if is_arith(&lhs) {
-        p.report(lhs.span, "an arithmetic operand of a shift must be parenthesized")
-    } else if is_arith(&rhs) {
-        p.report(rhs.span, "an arithmetic operand of a shift must be parenthesized")
-    }
-    e := p.binary(op, lhs, rhs);
-    if shift_op(p.kind()) is not null {
-        p.report(p.span(), "shifts cannot be chained without parentheses");
-        while shift_op(p.kind()) is not null {
-            _ = p.bump();
-            _ = try p.parse_add()
-        }
-    }
-    e
-}
-
-// ----- levels 4 and 3: additive and multiplicative -----
-
-parse_add :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
-    first := try p.parse_prefix();
-    if not binary_follows(p.kind()) { return first }
-    p.add_from(first)
-}
-
-add_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
-    lhs := try p.mul_from(first);
-    while op? = add_op(p.kind()) {
-        _ = p.bump();
-        rhs := try p.parse_mul();
-        lhs = p.binary(op, lhs, rhs)
-    }
-    lhs
-}
-
-parse_mul :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
-    first := try p.parse_prefix();
-    p.mul_from(first)
-}
-
-mul_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
-    lhs := first;
-    while op? = mul_op(p.kind()) {
-        _ = p.bump();
-        rhs := try p.parse_prefix();
-        lhs = p.binary(op, lhs, rhs)
-    }
-    lhs
 }
 
 // ----- level 2: prefix operators -----

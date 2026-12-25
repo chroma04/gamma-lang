@@ -21,6 +21,7 @@
 diag :: import "../diag"
 driver :: import "../driver"
 fs :: import "std/fs"
+io :: import "std/io"
 load :: import "../load"
 str :: import "std/str"
 
@@ -393,7 +394,7 @@ read_error_text :: fn(e: IoError) -> string needs Alloc {
     if .Other(code) = e {
         if code is 21 { return "Is a directory (os error 21)" }
     }
-    load.describe_read_error(e)
+    io.describe(e)
 }
 
 /// Adds the declarations of a file; false if that failed.

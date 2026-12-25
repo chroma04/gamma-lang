@@ -313,7 +313,7 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
             found := false;
             match c {
                 .Agg(a) => {
-                    elems := tuple_elems(tys, container.ty, a.elems.len);
+                    elems := m.field_tys(container.ty, a.elems.len) or empty_slice(Ty);
                     for i, el in enumerate(a.elems) {
                         if try m.equal(v, el, elems[i], e.span) {
                             found = true;
@@ -395,17 +395,6 @@ is_place :: fn(e: ^const Expr) -> bool => match e.kind {
     .Field(b, _) => is_place(b),
     .Index(b, _, _) => is_place(b),
     _ => false,
-}
-
-/// The element types of a tuple or array type with `n` elements.
-tuple_elems :: fn(tys: ^types.Types, t: Ty, n: usize) -> []const Ty needs Alloc => match tys.kind(t) {
-    .Tuple(elems, _) => elems,
-    .Array(_, elem, _) => {
-        out := list(Ty);
-        for _ in 0..n { out.push(elem) }
-        out.items
-    }
-    _ => empty_slice(Ty),
 }
 
 /// `x`, a present value of type `present`, as a value of type `t`: itself, or wrapped in

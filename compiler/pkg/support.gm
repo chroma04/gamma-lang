@@ -8,26 +8,19 @@
 //! store and locked in `gamma.lock`, next to the root package's manifest.
 
 fs :: import "std/fs"
+hex_enc :: import "std/encoding/hex"
+io :: import "std/io"
 load :: import "../load"
 process :: import "std/process"
 sha256 :: import "std/hash/sha256"
 str :: import "std/str"
 
-/// An IO error as the operating system words it, with its `(os error N)` code.
-io_message :: fn(e: IoError) -> string needs Alloc => load.os_error_text(e)
+io_message :: fn(e: IoError) -> string => io.describe(e)
 
-read_message :: fn(e: IoError) -> string needs Alloc => load.describe_read_error(e)
+read_message :: fn(e: IoError) -> string => io.describe(e)
 
 /// The lowercase hexadecimal digits of `bytes`.
-pub hex :: fn(bytes: []const u8) -> string needs Alloc {
-    out := make(u8, bytes.len * 2);
-    digits :: "0123456789abcdef";
-    for i, b in enumerate(bytes) {
-        out[2 * i] = digits[b >> 4];
-        out[2 * i + 1] = digits[b & 15]
-    }
-    out
-}
+pub hex :: fn(bytes: []const u8) -> string needs Alloc => hex_enc.encode(bytes, make(u8, bytes.len * 2), false)
 
 /// The SHA-256 of `data`, in hexadecimal.
 pub sha256_hex :: fn(data: []const u8) -> string needs Alloc {
@@ -51,13 +44,13 @@ pub is_file :: fn(p: string) -> bool needs Fs => load.is_file(p)
 
 /// The text of the file at `path`, or the message `cannot read PATH: REASON`.
 read_text :: fn(path: string) -> string!string needs Alloc + Fs {
-    data := fs.read_all(path) or e => { return !str.format("cannot read {}: {}", path, read_message(e)) };
+    data := fs.read_all(path) or e => { return !str.format("cannot read {}: {}", path, io.describe(e)) };
     data
 }
 
 /// Writes `text` to `path` through a temporary file, so a reader never sees half a file.
 write_atomic :: fn(path: string, text: string) -> string!() needs Alloc + Fs + Rand {
-    fs.write_atomic(path, text) or e => { return !str.format("cannot write {}: {}", path, io_message(e)) }
+    fs.write_atomic(path, text) or e => { return !str.format("cannot write {}: {}", path, io.describe(e)) }
 }
 
 /// A name no other process uses, for a temporary file or directory in `dir`.
@@ -65,6 +58,13 @@ private_name :: fn(dir, what: string) -> string needs Alloc + Rand {
     r: [8]u8 = ---;
     Rand.fill(r[..]);
     join(dir, str.format(".tmp-{}-{}", what, hex(r[..])))
+}
+
+/// A private temporary file name `<stem>.tmp-<hex>.<ext>` in `dir`.
+pub private_file :: fn(dir, stem, ext: string) -> string needs Alloc + Rand {
+    r: [8]u8 = ---;
+    Rand.fill(r[..]);
+    join(dir, str.format("{}.tmp-{}.{}", stem, hex(r[..]), ext))
 }
 
 /// What a finished program wrote and how it ended.
@@ -80,8 +80,7 @@ pub Ran :: struct {
 /// that cannot be started gives code 127 and the system's reason in `err`.
 pub run :: fn(argv: []const string) -> Ran needs Alloc + Proc {
     o := process.output(argv) or e => {
-        reason := load.os_error_text(e);
-        return Ran(ok: false, code: 127, out: "", err: reason)
+        return Ran(ok: false, code: 127, out: "", err: io.describe(e))
     };
     code: u32 = match o.status {
         .Exited(c) => c,

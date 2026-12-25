@@ -97,6 +97,32 @@ pub Split :: struct {
     pub units: []string,
 }
 
+/// The byte offset in `text` past any leading `#...` preprocessor lines.
+skip_directives :: fn(text: string) -> usize {
+    start: usize = 0;
+    while start < text.len and text[start] is '#' {
+        end := str.find(text[start..text.len], "\n") or break;
+        start += end + 1
+    }
+    start
+}
+
+/// Formats a prototype line for an inline function as its shared inline declaration and
+/// its `extern` definition line.
+proto_inline_pair :: fn(line: string) -> struct { decl: string, ext: string } needs Alloc {
+    d := str.strip_prefix(line, "static ") or line;
+    if not str.contains(d, "inline ") { d = str.format("inline {}", d) }
+    (decl: d, ext: str.format("extern {}", external(line) or line))
+}
+
+/// Splits a static data definition line into its `extern` declaration and external
+/// definition; `null` if `line` is not a valid `static` definition.
+split_static_data :: fn(line: string) -> ?struct { decl: string, def: string } needs Alloc {
+    def := str.strip_prefix(line, "static ") or return null;
+    head: string = if eq? = str.split_once(def, " = ") => eq.before else str.strip_suffix(def, ";") or return null;
+    (decl: str.format("extern {};", head), def: def)
+}
+
 /// As `split`, with the text the units share kept apart.
 split_shared :: fn(parts: ^const Parts, n: usize) -> ?Split needs Alloc {
     all := items_of(parts.funcs) or return null;
@@ -116,34 +142,27 @@ split_shared :: fn(parts: ^const Parts, n: usize) -> ?Split needs Alloc {
     externs := list(u8);
     for line in str.lines(parts.protos) {
         if name? = c_fn_name(line) and inline_names.get(name) is not null {
-            d := str.strip_prefix(line, "static ") or line;
-            if not str.contains(d, "inline ") { d = str.format("inline {}", d) }
-            decls.extend(d);
-            decls.push('\n');
-            externs.write("extern {}\n", external(line) or line);
+            p := proto_inline_pair(line);
+            decls.write("{}\n", p.decl);
+            externs.write("{}\n", p.ext);
             continue
         }
-        decls.extend(external(line) or line);
-        decls.push('\n')
+        decls.write("{}\n", external(line) or line)
     }
     for line in str.lines(parts.data) {
         if line.len is 0 or line.starts_with("#") or line.starts_with("extern ") or line.starts_with("static inline ") {
-            decls.extend(line);
-            decls.push('\n');
+            decls.write("{}\n", line);
             continue
         }
-        def := str.strip_prefix(line, "static ") or return null;
-        head: string = if eq? = str.split_once(def, " = ") => eq.before else str.strip_suffix(def, ";") or return null;
-        decls.write("extern {};\n", head);
-        defs.extend(def);
-        defs.push('\n')
+        sd := split_static_data(line) or return null;
+        decls.write("{}\n", sd.decl);
+        defs.write("{}\n", sd.def)
     }
     items := list(string);
     for item in all {
         if inline_definition(item, 0) is not null { continue }
         f := function(item) or return null;
-        decls.extend(f.decl);
-        decls.push('\n');
+        decls.write("{}\n", f.decl);
         items.push(f.def)
     }
     shared := str.format("{}{}{}", parts.head, decls.items, inline_defs.items);
@@ -213,11 +232,7 @@ code_bytes :: fn(item: string) -> usize {
 /// Function definition `item` as an inline definition (without `static`) and its name, if
 /// it is of an `#inline` function, or of a small function of at most `small_bytes`.
 inline_definition :: fn(item: string, small_bytes: usize) -> ?struct { def: string, name: string } needs Alloc {
-    start: usize = 0;
-    while start < item.len and item[start] is '#' {
-        end := str.find(item[start..item.len], "\n") or break;
-        start += end + 1
-    }
+    start := skip_directives(item);
     text := item[start..item.len];
     first_end := str.find(text, "\n") or text.len;
     first := text[0..first_end];
@@ -247,11 +262,7 @@ external :: fn(line: string) -> ?string needs Alloc {
 /// The declaration and the external definition of function definition `item`.
 function :: fn(item: string) -> ?struct { decl: string, def: string } needs Alloc {
     // `#line` directives may come first.
-    start: usize = 0;
-    while start < item.len and item[start] is '#' {
-        end := str.find(item[start..item.len], "\n") or break;
-        start += end + 1
-    }
+    start := skip_directives(item);
     pre := item[0..start];
     text := item[start..item.len];
     first_end := str.find(text, "\n") or text.len;
@@ -558,11 +569,10 @@ pub split_by_file :: fn(parts: ^const Parts) -> ?Split needs Alloc {
     for line in str.lines(parts.protos) {
         if line.len is 0 { continue }
         if name? = c_fn_name(line) and inline_names.get(name) is not null {
-            d := str.strip_prefix(line, "static ") or line;
-            if not str.contains(d, "inline ") { d = str.format("inline {}", d) }
-            decls.push(Decl(text: str.format("{}\n", d), name: name, refs: gm_names(d), rank: RANK_PROTO));
+            p := proto_inline_pair(line);
+            decls.push(Decl(text: str.format("{}\n", p.decl), name: name, refs: gm_names(p.decl), rank: RANK_PROTO));
             k := inline_names.get(name) or @unreachable();
-            externs[k].push((name: name, def: str.format("extern {}\n", external(line) or line)));
+            externs[k].push((name: name, def: str.format("{}\n", p.ext)));
             continue
         }
         d := external(line) or line;
@@ -579,12 +589,10 @@ pub split_by_file :: fn(parts: ^const Parts) -> ?Split needs Alloc {
             decls.push(Decl(text: str.format("{}\n", line), name: declared_name(line), refs: gm_names(line), rank: rank));
             continue
         }
-        def := str.strip_prefix(line, "static ") or return null;
-        head: string = if eq? = str.split_once(def, " = ") => eq.before else str.strip_suffix(def, ";") or return null;
-        d := str.format("extern {};", head);
-        name := declared_name(d);
-        decls.push(Decl(text: str.format("{}\n", d), name: name, refs: gm_names(d), rank: RANK_DATA));
-        groups[(hash64(name) % u64(DATA_GROUPS)).wrap(usize)].push(def)
+        sd := split_static_data(line) or return null;
+        name := declared_name(sd.decl);
+        decls.push(Decl(text: str.format("{}\n", sd.decl), name: name, refs: gm_names(sd.decl), rank: RANK_DATA));
+        groups[(hash64(name) % u64(DATA_GROUPS)).wrap(usize)].push(sd.def)
     }
     by_name := hash_map.hash_map(string, List(usize));
     defer by_name.deinit();

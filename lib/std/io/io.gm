@@ -131,28 +131,10 @@ pub read_to_list :: fn(out: ^List(u8)) -> IoError!() needs In + Alloc {
 
 /// All of `In`, in memory from the current allocator; release it with `free(data)`.
 pub read_all :: fn() -> IoError![]u8 needs In + Alloc {
-    cap: usize = 4096;
-    data := make(u8, cap);
-    errdefer free(data);
-    len: usize = 0;
-    while true {
-        if len is cap {
-            bigger := make(u8, cap * 2);
-            bigger[0..len].copy_from(data);
-            free(data);
-            data = bigger;
-            cap *= 2
-        }
-        n := try In.read(data[len..cap]);
-        if n is 0 { break }
-        len += n
-    }
-    if len is cap { return data }
-    // Return exactly `len` bytes: copy into storage of the right size.
-    exact := make(u8, len);
-    exact.copy_from(data[0..len]);
-    free(data);
-    exact
+    out := list(u8);
+    errdefer out.deinit();
+    try read_to_list(&out);
+    out.into_slice()
 }
 
 /// A handler for `In` that reads the file `f`.

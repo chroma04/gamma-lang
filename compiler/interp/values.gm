@@ -27,12 +27,11 @@ int_info :: fn(m: ^const Machine, t: Ty) -> ?struct { signed: bool, bits: u32 } 
 
 /// The integer in the bytes `b` (at most 16), in the target's byte order, zero-extended.
 get_uint :: fn(m: ^const Machine, b: []const u8) -> u128 {
-    v: u128 = 0;
     n := b.len.min(16);
+    if n <= 8 { return u128(m.rd_word(b[0..n])) }
+    if m.little and n is 16 { return u128(m.rd_word(b[0..8])) | (u128(m.rd_word(b[8..16])) << 64) }
+    v: u128 = 0;
     if m.little {
-        // Integers of 64 and 128 bits a word at a time.
-        if n is 16 { return u128(le64(b[0..8])) | (u128(le64(b[8..16])) << 64) }
-        if n is 8 { return u128(le64(b)) }
         i := n;
         while i > 0 {
             i -= 1;
@@ -47,17 +46,17 @@ get_uint :: fn(m: ^const Machine, b: []const u8) -> u128 {
 /// Writes the low bytes of `v` to `b`, in the target's byte order.
 put_uint :: fn(m: ^const Machine, b: []u8, v: u128) {
     n := b.len.min(16);
+    if n <= 8 {
+        m.wr_word(b[0..n], v.wrap(u64));
+        return
+    }
+    if m.little and n is 16 {
+        m.wr_word(b[0..8], v.wrap(u64));
+        m.wr_word(b[8..16], (v >> 64).wrap(u64));
+        return
+    }
     x := v;
     if m.little {
-        if n is 16 {
-            put_le64(b[0..8], v.wrap(u64));
-            put_le64(b[8..16], (v >> 64).wrap(u64));
-            return
-        }
-        if n is 8 {
-            put_le64(b, v.wrap(u64));
-            return
-        }
         for i in 0..n {
             b[i] = x.wrap(u8);
             x >>= 8
@@ -70,16 +69,6 @@ put_uint :: fn(m: ^const Machine, b: []u8, v: u128) {
             x >>= 8
         }
     }
-}
-
-/// The little-endian integer in the 8 bytes `b`.
-#inline
-le64 :: fn(b: []const u8) -> u64 => u64(b[0]) | (u64(b[1]) << 8) | (u64(b[2]) << 16) | (u64(b[3]) << 24) | (u64(b[4]) << 32) | (u64(b[5]) << 40) | (u64(b[6]) << 48) | (u64(b[7]) << 56)
-
-/// Writes `v` to the 8 bytes `b`, little-endian.
-#inline
-put_le64 :: fn(b: []u8, v: u64) {
-    for i in 0..8 { b[i] = (v >> u64(8 * i)).wrap(u8) }
 }
 
 get_u64 :: fn(m: ^const Machine, b: []const u8) -> u64 => if b.len <= 8 => m.rd_word(b) else m.get_uint(b).wrap(u64)
@@ -96,9 +85,7 @@ put_u64 :: fn(m: ^const Machine, b: []u8, v: u64) {
 get_int :: fn(m: ^const Machine, t: Ty, b: []const u8) -> u128 {
     v := m.get_uint(b);
     info := m.int_info(t) or return v;
-    if info.signed and info.bits < 128 and (v >> u128(info.bits - 1)) & 1 is 1 { return v | ~((u128(1) << u128(info.bits)) - 1) }
-    if info.bits < 128 { return v & ((u128(1) << u128(info.bits)) - 1) }
-    v
+    num_ext(info.signed, info.bits, v)
 }
 
 ptr_of :: fn(m: ^const Machine, b: []const u8) -> u64 => m.get_u64(b[0..us(m.ptr_bytes)])
@@ -328,8 +315,17 @@ rd_word :: fn(m: ^const Machine, b: []const u8) -> u64 {
         if b.len is 4 { return u64(b[0]) | (u64(b[1]) << 8) | (u64(b[2]) << 16) | (u64(b[3]) << 24) }
         if b.len is 1 { return u64(b[0]) }
         if b.len is 2 { return u64(b[0]) | (u64(b[1]) << 8) }
+        v: u64 = 0;
+        i := b.len;
+        while i > 0 {
+            i -= 1;
+            v = (v << 8) | u64(b[i])
+        }
+        return v
     }
-    m.get_uint(b).wrap(u64)
+    v: u64 = 0;
+    for x in b { v = (v << 8) | u64(x) }
+    v
 }
 
 /// Writes the word `v` to `b` (at most 8 bytes).
@@ -358,8 +354,25 @@ wr_word :: fn(m: ^const Machine, b: []u8, v: u64) {
             b[3] = (v >> 24).wrap(u8);
             return
         }
+        if b.len is 2 {
+            b[0] = v.wrap(u8);
+            b[1] = (v >> 8).wrap(u8);
+            return
+        }
+        x := v;
+        for i in 0..b.len {
+            b[i] = x.wrap(u8);
+            x >>= 8
+        }
+        return
     }
-    m.put_uint(b, u128(v))
+    x := v;
+    i := b.len;
+    while i > 0 {
+        i -= 1;
+        b[i] = x.wrap(u8);
+        x >>= 8
+    }
 }
 
 /// The word of the `size` bytes at `addr`, aligned to `align`.

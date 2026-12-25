@@ -72,7 +72,7 @@ eval_computed :: fn(s: ^Sema, id: u32, ty: Ty, args: []const Ty) -> Ty needs All
         if i < args.len { map.push(sema.Subst(param: p, ty: args[i])) }
     }
     locals := list(tir.LocalDecl);
-    mc := MonoCx(map: map.items, fn_map: list(FnPair), handler_map: list(FnPair), span: rec.ex.span, copying: false, locals: &locals, erased: empty_slice(struct { param: u32, table: u32, text: u32 }), sites: null);
+    mc := mono_cx(map.items, rec.ex.span, &locals);
     v := tir.clone_expr(rec.ex);
     mono_expr(s, &mc, v);
     result := s.tys.error();
@@ -111,7 +111,7 @@ computed_expr :: fn(s: ^Sema, id: u32, args: []const Ty, span: source.Span) -> ^
         if i < args.len { map.push(sema.Subst(param: p, ty: args[i])) }
     }
     locals := list(tir.LocalDecl);
-    mc := MonoCx(map: map.items, fn_map: list(FnPair), handler_map: list(FnPair), span: span, copying: false, locals: &locals, erased: empty_slice(struct { param: u32, table: u32, text: u32 }), sites: null);
+    mc := mono_cx(map.items, span, &locals);
     v := tir.clone_expr(rec.ex);
     mono_expr(s, &mc, v);
     v
@@ -293,30 +293,11 @@ report_trap :: fn(s: ^Sema, e: ^const Expr, t: ^eval.EvalTrap) needs Alloc {
     shown: usize = 12;
     for c in t.trace[0..t.trace.len.min(shown)] {
         if c.span is source.DUMMY or c.span is e.span { continue }
-        what: string = if name? = backtrace_name(s, c.fn_id) => str.format("`{}`", name) else "a core library function";
+        what: string = if name? = sema.backtrace_name_of(s, c.fn_id) => str.format("`{}`", name) else "a core library function";
         d.add_label(c.span, str.format("{} was called here", what))
     }
     if t.trace.len > shown { d.add_note(str.format("{} more calls are not shown", t.trace.len - shown)) }
     s.emit(d)
-}
-
-/// How a call stack names function `f`; `null` for a function of the core library.
-backtrace_name :: fn(s: ^const Sema, f: u32) -> ?string needs Alloc {
-    sig := &s.fns[f];
-    if s.l.modules[sig.module].is_prelude or sig.name is "<entry>" { return null }
-    def := s.def_of(f);
-    parent: ?string = null;
-    if p? = def.parent { parent = backtrace_name(s, p) }
-    clause := def.kind is .Clause;
-    special := sig.name.len > 0 and sig.name[0] is '<';
-    if p? = parent {
-        if clause and special { return str.format("{} in {}", sig.name, p) }
-        if clause { return str.format("`{}` clause in {}", sig.name, p) }
-        if def.kind is .Literal and special { return str.format("{} in {}", sig.name, p) }
-    } else if clause {
-        return str.format("`{}` clause", sig.name)
-    }
-    sig.name
 }
 
 /// The cell of the constant declared at `span` with type `ty`, evaluated now if it was
@@ -359,8 +340,16 @@ default_const :: fn(s: ^Sema, module: usize, d: ^const ast.Expr, ty: Ty) -> bool
 /// Checks the initializers left to the body checker: the defaults of fields of generic
 /// structs, and typed initializers that need the body checker.
 pub check_consts :: fn(s: ^Sema) needs Load {
-    for i in 0..s.pending_consts.len {
-        c := s.pending_consts[i];
+    i: usize = 0;
+    while i < s.consts.len {
+        c := s.consts[i];
+        i += 1;
+        if c.state is .Unchecked and not s.l.modules[c.module].is_prelude {
+            _ = const_value(s, c.span, c.ty)
+        }
+    }
+    for j in 0..s.pending_consts.len {
+        c := s.pending_consts[j];
         if s.l.modules[c.module].is_prelude { continue }
         if adt? = c.adt {
             _ = generic_default(s, adt, c.module, c.init, c.ty);

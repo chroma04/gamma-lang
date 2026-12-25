@@ -1,0 +1,40 @@
+// Compile-time `#bits` conversions, bitwise operations, padding, and `.bits(T)` (§5.10.5, §6.6, §17).
+Flags :: #bits(u8) struct {
+    read: bool,
+    write: bool,
+    _: u2,
+    kind: i4,
+}
+
+Outer :: #bits(u16) struct {
+    lo: Flags,
+    hi: u8,
+}
+
+A: Flags : Flags(read: true, write: false, kind: -3)
+B: Flags : Flags(read: false, write: true, kind: 5)
+A_RAW: u8 : u8(A)
+FROM_RAW: Flags : Flags(..0xD3)
+OR_AB: Flags : A | B
+NOT_A: Flags : ~A
+NESTED: Outer : Outer(lo: A, hi: 0xAB)
+NESTED_RAW: u16 : u16(NESTED)
+REINTERP_RAW: u8 : A.bits(u8)
+REINTERP_FLAGS: Flags : REINTERP_RAW.bits(Flags)
+
+main :: fn() needs Out {
+    print("a_raw={:#x}\n", A_RAW);
+    print("from_raw={}\n", FROM_RAW);
+    print("or_ab={}\n", OR_AB);
+    print("not_a={}\n", NOT_A);
+    print("nested_raw={:#x}\n", NESTED_RAW);
+    print("reinterp={}\n", REINTERP_FLAGS);
+    // Compile-time values agree with runtime values.
+    rt := Flags(read: true, write: false, kind: -3);
+    assert(A_RAW is u8(rt));
+    assert(FROM_RAW is Flags(..0xD3));
+    assert(OR_AB is (rt | B));
+    assert(NOT_A is ~rt);
+    assert(NESTED_RAW is u16(Outer(lo: rt, hi: 0xAB)));
+    assert(REINTERP_FLAGS is rt)
+}

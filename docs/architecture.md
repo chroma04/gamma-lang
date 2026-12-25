@@ -334,7 +334,6 @@ stable text form, which tests of the compiler use.
 | function signatures, effect declarations and effect sets | `sema/fnsig.gm` |
 | constraints on type parameters | `sema/generics.gm` |
 | exact arithmetic for untyped constants | `sema/untyped.gm` |
-| typed constants and field defaults | `sema/consts.gm` |
 | `foreign` blocks, `#global`s, C compatibility | `sema/foreign.gm` |
 | `#soa` types | `sema/soa.gm` |
 | layouts: sizes, alignments and field offsets, for the checker and both back ends; `#bits` field layouts | `sema/layout.gm`, `sema/adt.gm` |

@@ -311,16 +311,13 @@ did_close :: fn(srv: ^Server, params: Value) needs Fx {
     }
 }
 
-test "syntax errors are worded like those of the compiler" {
+test "JSON parse errors include reason and location" {
     a := arena.new();
     defer a.deinit();
     with a.allocator() {
-        expect(syntax_error("{not", 1, false) is "key must be a string");
-        expect(syntax_error("[1 2]", 3, false) is "expected `,` or `]`");
-        expect(syntax_error("[1,]", 3, false) is "trailing comma");
-        expect(syntax_error("{\"a\"", 4, true) is "EOF while parsing an object");
-        expect(syntax_error("\"abc", 4, true) is "EOF while parsing a string");
-        expect(syntax_error("[tru]", 4, false) is "expected ident")
+        expect_eq(parse_error_text("{not", .UnexpectedByte(1)), "unexpected byte at line 1 column 2");
+        expect_eq(parse_error_text("{\"a\"", .UnexpectedEnd(4)), "unexpected end of input at line 1 column 4");
+        expect_eq(parse_error_text("[1,]", .TrailingData(3)), "trailing characters at line 1 column 4")
     }
 }
 

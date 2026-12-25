@@ -94,97 +94,24 @@ find_locked :: fn(l: ^const Lock, url: string, subdir: ?string) -> ?LockedPackag
     null
 }
 
-// ---------------------------------------------------------------------------------
-// TOML strings, as `toml_edit` writes them
-// ---------------------------------------------------------------------------------
-
-StringMetrics :: struct {
-    max_single: u32 = 0,
-    max_double: u32 = 0,
-    escape_codes: bool = false,
-    escape: bool = false,
-    newline: bool = false,
-}
-
-string_metrics :: fn(s: string) -> StringMetrics {
-    m := StringMetrics();
-    singles: u32 = 0;
-    doubles: u32 = 0;
-    for b in s {
-        if b is '\'' {
-            singles += 1;
-            if singles > m.max_single { m.max_single = singles }
-        } else {
-            singles = 0
-        }
-        if b is '"' {
-            doubles += 1;
-            if doubles > m.max_double { m.max_double = doubles }
-        } else {
-            doubles = 0
-        }
-        if b is '\\' {
-            m.escape = true
-        } else if b is '\n' {
-            m.newline = true
-        } else if b is not '\t' and (b <= 0x1f or b is 0x7f) {
-            m.escape_codes = true
-        }
-    }
-    m
-}
-
-/// `s` written as a TOML basic string (`"…"`, or `"""…"""` when `multiline`), with escapes.
-basic_string :: fn(s: string, multiline: bool) -> string needs Alloc {
-    out := list(u8);
-    out.extend(if multiline => "\"\"\"" else "\"");
-    max_dq: u32 = if multiline => 2 else 0;
-    doubles: u32 = 0;
-    for b in s {
-        if b is '"' {
-            doubles += 1
-        } else {
-            doubles = 0
-        }
-        if b is '"' and doubles > max_dq {
-            out.extend("\\\"");
-            doubles = 0
-        } else {
-            match b {
-                8 => out.extend("\\b"),
-                '\t' => out.extend("\\t"),
-                '\n' => if multiline { out.push(b) } else { out.extend("\\n") }
-                12 => out.extend("\\f"),
-                '\r' => out.extend("\\r"),
-                '\\' => out.extend("\\\\"),
-                _ => if b <= 0x1f or b is 0x7f => out.write("\\u{:04X}", b) else out.push(b)
-            }
-        }
-    }
-    out.extend(if multiline => "\"\"\"" else "\"");
-    out.items
-}
-
-/// `s` as `toml_edit` shows a string value: a plain `"…"` when that needs no escape, else
-/// a literal `'…'`, else multi-line forms.
+/// `s` formatted as a TOML basic string (`"…"`).
 toml_string :: fn(s: string) -> string needs Alloc {
-    m := string_metrics(s);
-    if not (m.escape_codes or m.escape or m.max_double > 0 or m.newline) { return basic_string(s, false) }
-    if not (m.escape_codes or m.max_single > 0 or m.newline) { return str.format("'{}'", s) }
-    if not (m.escape_codes or m.escape or m.max_double > 2) { return basic_string_ml(s) }
-    if not (m.escape_codes or m.max_single > 2) {
-        return str.format("'''{}{}'''", if m.newline => "\n" else "", s)
+    out := list(u8);
+    out.push('"');
+    for b in s {
+        match b {
+            '"' => out.extend("\\\""),
+            '\\' => out.extend("\\\\"),
+            8 => out.extend("\\b"),
+            '\t' => out.extend("\\t"),
+            '\n' => out.extend("\\n"),
+            12 => out.extend("\\f"),
+            '\r' => out.extend("\\r"),
+            _ => if b <= 0x1f or b is 0x7f => out.write("\\u{:04X}", b) else out.push(b),
+        }
     }
-    if m.newline => basic_string_ml(s) else basic_string(s, false)
-}
-
-basic_string_ml :: fn(s: string) -> string needs Alloc {
-    body := basic_string(s, true);
-    if string_metrics(s).newline {
-        // A multi-line string starts with a line break that is not part of its value.
-        return str.format("\"\"\"\n{}", body[3..])
-    }
-    body
+    out.push('"');
+    out.items
 }
 
 // ---------------------------------------------------------------------------------
@@ -243,36 +170,11 @@ package_string :: fn(t: []const toml.Entry, key: string) -> string!string needs 
     toml.as_string(e.value) or !str.format("a package entry needs a string `{}`", key)
 }
 
-/// A syntax error as the TOML library shows it: the position, the line and a caret.
-parse_error :: fn(text: string, e: load.TomlError) -> string needs Alloc {
-    // The text of line `e.line`.
-    start: usize = 0;
-    n: usize = 1;
-    while n < e.line {
-        nl := str.find(text[start..], "\n") or break;
-        start += nl + 1;
-        n += 1
-    }
-    end := start;
-    while end < text.len and text[end] is not '\n' { end += 1 }
-    shown := text[start..end];
-    num := str.format("{}", e.line);
-    out := list(u8);
-    out.write("TOML parse error at line {}, column {}\n", e.line, e.col);
-    for _ in 0..num.len { out.push(' ') }
-    out.write(" |\n{} | {}\n", num, shown);
-    for _ in 0..num.len { out.push(' ') }
-    out.extend(" | ");
-    for _ in 1..e.col { out.push(' ') }
-    out.write("^\n{}", e.message);
-    out.items
-}
-
 /// Parses the text of a lockfile.
 #allow("needless-pub")
 pub parse_lock :: fn(text: string) -> string!Lock needs Alloc {
     doc := load.parse_toml(text) or e => {
-        return !parse_error(text, e)
+        return !str.format("line {}, column {}: {}", e.line, e.col, e.message)
     };
     lock := Lock(packages: list(LockedPackage));
     ver := load.find(doc, "version");
@@ -427,7 +329,7 @@ test "bad files are rejected" {
         expect_eq(back.packages.len, 0);
         expect_eq(
             lock_error("garbage = ["),
-            "TOML parse error at line 1, column 12\n  |\n1 | garbage = [\n  |            ^\nexpected a value",
+            "line 1, column 12: expected a value",
         )
     }
 }
@@ -467,13 +369,13 @@ test "damaged entries are rejected" {
     }
 }
 
-test "strings are written as toml_edit writes them" {
+test "strings are written as TOML basic strings" {
     ar := arena.new();
     defer ar.deinit();
     with ar.allocator() {
         expect_eq(toml_string("plain"), "\"plain\"");
-        expect_eq(toml_string("a\"b"), "'a\"b'");
-        expect_eq(toml_string("a\\b"), "'a\\b'");
+        expect_eq(toml_string("a\"b"), "\"a\\\"b\"");
+        expect_eq(toml_string("a\\b"), "\"a\\\\b\"");
         expect_eq(toml_string("tab\there"), "\"tab\\there\"")
     }
 }
