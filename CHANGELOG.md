@@ -58,6 +58,12 @@ Versions and what each kind of change means are described in
 
 ### Changed
 
+- **Compile-time `#bits` conversions and bitwise operators** (§5.10.5, §6.6, §17): converting
+  between a `#bits` struct and its underlying integer (`u8(flags)`, `Flags(..raw)`), bitwise
+  operators on `#bits` structs, and `.bits(T)` reinterpretation now evaluate at compile time.
+- **Fixed: `#soa` errors in generic instantiations** were reported a second time at an
+  earlier, unrelated generic call; `#soa` type checking now reports errors directly at the
+  active instantiation site without a side-channel error queue.
 - **What `never` rules out needs no code** (§5.17). A type that cannot be made without a value
   of type `never` has no values, and the rules on patterns and errors now take that into
   account: `match r { x! => … }` is exhaustive on a `never!T` and `match o { null => … }` on a
