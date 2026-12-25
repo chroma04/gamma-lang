@@ -146,15 +146,15 @@ finish_int :: fn(m: ^Machine, span: source.Span, fl: ast.Flavor, r: Arith, t: Ty
             }
             pb: [16]u8 = ---;
             n := us(m.size(t));
-            wr_uint(m, pb[0..n], low);
+            m.put_uint(pb[0..n], low);
             m.make_some(res_ty, dst, pb[0..n])
         }
         _ => {
             if not r.over {
-                wr_uint(m, dst, low);
+                m.put_uint(dst, low);
                 return
             }
-            wr_uint(m, dst, try m.overflow_result(span, fl, info.signed, info.bits, low, r.below, sym))
+            m.put_uint(dst, try m.overflow_result(span, fl, info.signed, info.bits, low, r.below, sym))
         }
     }
 }
@@ -171,10 +171,10 @@ shift_amount :: fn(m: ^Machine, span: source.Span, lt, rt: Ty, y: []const u8, bi
 /// The binary operator `op` on integers of type `lt` (and shifts by `rt`), into `dst`.
 int_binop :: fn(m: ^Machine, span: source.Span, op: tir.BinOp, lt, rt, res_ty: Ty, x, y: []const u8, dst: []u8) -> Flow!() needs Alloc {
     info := m.int_info(lt) or return !m.trap(span, "internal error: an integer operator on a value that is not an integer");
-    a := rd_int(m, info, x);
+    a := num_ext(info.signed, info.bits, m.get_uint(x));
     match op {
         .Add(fl) => .Sub(fl) => .Mul(fl) => {
-            c := rd_int(m, info, y);
+            c := num_ext(info.signed, info.bits, m.get_uint(y));
             m.finish_int(span, fl, int_arith(op, info.signed, info.bits, a, c), lt, info, op_sym(op), res_ty, dst)
         }
         .Shl(fl) => {
@@ -184,31 +184,31 @@ int_binop :: fn(m: ^Machine, span: source.Span, op: tir.BinOp, lt, rt, res_ty: T
         .Shr => {
             n := try m.shift_amount(span, lt, rt, y, info.bits);
             if info.signed {
-                wr_uint(m, dst, (a.bits(i128) >> n).bits(u128))
+                m.put_uint(dst, (a.bits(i128) >> n).bits(u128))
             } else {
-                wr_uint(m, dst, a >> u128(n))
+                m.put_uint(dst, a >> u128(n))
             }
         }
         .Div => .Rem => {
-            c := rd_int(m, info, y);
+            c := num_ext(info.signed, info.bits, m.get_uint(y));
             if c is 0 { return !m.div_zero_trap(span) }
             is_div := op is .Div;
             if not info.signed {
-                wr_uint(m, dst, if is_div => a / c else a % c);
+                m.put_uint(dst, if is_div => a / c else a % c);
                 return
             }
             p := a.bits(i128);
             q := c.bits(i128);
             if q is -1 {
                 if p is int_lo(info.bits) { return !m.overflow_trap(span, op_sym(op)) }
-                wr_uint(m, dst, if is_div => (-p).bits(u128) else 0);
+                m.put_uint(dst, if is_div => (-p).bits(u128) else 0);
                 return
             }
-            wr_uint(m, dst, (if is_div => p / q else p % q).bits(u128))
+            m.put_uint(dst, (if is_div => p / q else p % q).bits(u128))
         }
-        .BitAnd => wr_uint(m, dst, a & rd_int(m, info, y)),
-        .BitOr => wr_uint(m, dst, a | rd_int(m, info, y)),
-        .BitXor => wr_uint(m, dst, a ~ rd_int(m, info, y)),
+        .BitAnd => m.put_uint(dst, a & num_ext(info.signed, info.bits, m.get_uint(y))),
+        .BitOr => m.put_uint(dst, a | num_ext(info.signed, info.bits, m.get_uint(y))),
+        .BitXor => m.put_uint(dst, a ~ num_ext(info.signed, info.bits, m.get_uint(y))),
         _ => !m.trap(span, "internal error: a comparison reached the integer operators"),
     }
 }

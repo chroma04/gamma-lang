@@ -26,13 +26,24 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             .Int(bits) => match tys.kind(e.ty) {
                 .Float(_) => .Float(try m.round_float(m.big_float(m.big_of(bits, at)), e.ty)),
                 .Int(_) => .Usize => .Isize => .Int(m.wrap(m.int_value(bits, at).bits(u128), e.ty)),
-                _ => !m.unsupported(span, "this conversion"),
+                _ => {
+                    if m.s.bits_layout(e.ty) is not null {
+                        if v? = m.value_of_bits(bits, e.ty) { return v }
+                    }
+                    !m.unsupported(span, "this conversion")
+                }
             }
             .Bool(b) => .Int(if b => 1 else 0),
             .Float(f) => .Float(try m.round_float(f, e.ty)),
             .Variant(i, _) => {
                 tag := m.variant_tag(at, i) or return !m.unsupported(span, "this conversion");
                 .Int(m.wrap(bigint.bits128(tag), e.ty))
+            }
+            .Agg(_) => {
+                if m.s.bits_layout(at) is not null {
+                    if raw? = m.bits_of(x, at) { return .Int(m.wrap(raw, e.ty)) }
+                }
+                !m.unsupported(span, "this conversion")
             }
             _ => !m.unsupported(span, "this conversion"),
         }

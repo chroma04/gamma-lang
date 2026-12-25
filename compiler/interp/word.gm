@@ -18,12 +18,9 @@ sext :: fn(v: u64, bits: u32) -> i64 => match bits {
     _ => v.bits(i64),
 }
 
-/// The smallest and largest values of a signed integer of `bits` bits.
+/// The smallest value of a signed integer of `bits` bits.
 #inline
 lo64 :: fn(bits: u32) -> i64 => if bits >= 64 => @min_value(i64) else (~u64(0) <<% u64(bits -% 1)).bits(i64)
-
-#inline
-hi64 :: fn(bits: u32) -> i64 => if bits >= 64 => @max_value(i64) else ((u64(1) <<% u64(bits -% 1)) -% 1).bits(i64)
 
 /// `p < q` and the other comparisons of words.
 #inline
@@ -89,9 +86,10 @@ float_op :: fn(op: tir.BinOp, wide: bool, p, q: u64) -> u64 {
 }
 
 /// An integer word converted to another integer type.
+#inline
 int_conv :: fn(op: tir.Builtin, from: IntW, to: IntW, v: u64) -> u64 {
     if op is .Sat {
-        x := if from.signed => i128(sext(v, from.bits)).bits(u128) else u128(v);
+        x := widen_word(from, v);
         return num_ext(to.signed, to.bits, num_bits(num_sat(num_val(from.signed, x), to.signed, to.bits))).wrap(u64) & mask64(to.bits)
     }
     x := if from.signed => sext(v, from.bits).bits(u64) else v;
@@ -142,61 +140,19 @@ int_un :: fn(m: ^Machine, op: tir.UnOp, t: IntW, v: u64, n: ^Node) -> Flow!u64 n
     (0 -% v) & mask
 }
 
+/// Sign- or zero-extends a word of type `t` to 128 bits for `int_arith` and `int_shl`.
+widen_word :: fn(t: IntW, v: u64) -> u128 => if t.signed => i128(sext(v, t.bits)).bits(u128) else u128(v & mask64(t.bits))
+
 /// A binary operator on the words `p` and `q` of integers of type `t` (`q` of type `shift`
 /// for a shift), whose result is of the type of `n`.
 int_word :: fn(m: ^Machine, op: tir.BinOp, t: IntW, shift: IntW, p, q: u64, n: ^Node) -> Flow!u64 needs Alloc {
     mask := mask64(t.bits);
     bits := t.bits;
     match op {
-        .Add(fl) => {
-            if t.signed {
-                x := sext(p, bits);
-                y := sext(q, bits);
-                s := x +% y;
-                over := if bits >= 64 => ((x ~ s) & (y ~ s)) < 0 else s < lo64(bits) or s > hi64(bits);
-                return m.int_done(n, fl, t, s.bits(u64), over, y < 0, "+")
-            }
-            s := p +% q;
-            over := if bits >= 64 => s < p else s > mask;
-            m.int_done(n, fl, t, s, over, false, "+")
-        }
-        .Sub(fl) => {
-            if t.signed {
-                x := sext(p, bits);
-                y := sext(q, bits);
-                s := x -% y;
-                over := if bits >= 64 => ((x ~ y) & (x ~ s)) < 0 else s < lo64(bits) or s > hi64(bits);
-                return m.int_done(n, fl, t, s.bits(u64), over, y > 0, "-")
-            }
-            m.int_done(n, fl, t, p -% q, p < q, true, "-")
-        }
-        .Mul(fl) => {
-            if t.signed {
-                x := sext(p, bits);
-                y := sext(q, bits);
-                if bits <= 32 {
-                    s := x * y;
-                    return m.int_done(n, fl, t, s.bits(u64), s < lo64(bits) or s > hi64(bits), s < 0, "*")
-                }
-                s := i128(x) * i128(y);
-                return m.int_done(n, fl, t, s.wrap(i64).bits(u64), s < i128(lo64(bits)) or s > i128(hi64(bits)), s < 0, "*")
-            }
-            if bits <= 32 {
-                s := p * q;
-                return m.int_done(n, fl, t, s, s > mask, false, "*")
-            }
-            s := u128(p) * u128(q);
-            m.int_done(n, fl, t, s.wrap(u64), s > u128(mask), false, "*")
-        }
+        .Add(fl) => .Sub(fl) => .Mul(fl) => m.int_done(n, fl, t, int_arith(op, t.signed, bits, widen_word(t, p), widen_word(t, q)), op_sym(op)),
         .Shl(fl) => {
             k := try m.shift_word(n, shift, q, bits);
-            if not t.signed {
-                low := (p <<% u64(k)) & mask;
-                return m.int_done(n, fl, t, low, (low >> u64(k)) is not p, false, "<<")
-            }
-            v := sext(p, bits);
-            w := sext((v.bits(u64) <<% u64(k)) & mask, bits);
-            m.int_done(n, fl, t, w.bits(u64), (w >> k) is not v, v < 0, "<<")
+            m.int_done(n, fl, t, int_shl(t.signed, bits, widen_word(t, p), k), "<<")
         }
         .Shr => {
             k := try m.shift_word(n, shift, q, bits);
@@ -222,11 +178,11 @@ int_word :: fn(m: ^Machine, op: tir.BinOp, t: IntW, shift: IntW, p, q: u64, n: ^
     }
 }
 
-/// The result of `+ - * <<` whose wrapped bits are `low`, as the flavor `fl` says.
-int_done :: fn(m: ^Machine, n: ^Node, fl: ast.Flavor, t: IntW, low: u64, over: bool, below: bool, sym: string) -> Flow!u64 needs Alloc {
+/// The result `r` of `+ - * <<`, as the flavor `fl` says.
+int_done :: fn(m: ^Machine, n: ^Node, fl: ast.Flavor, t: IntW, r: Arith, sym: string) -> Flow!u64 needs Alloc {
     mask := mask64(t.bits);
-    if not over { return low & mask }
-    (try m.overflow_result(n.span, fl, t.signed, t.bits, u128(low), below, sym)).wrap(u64) & mask
+    if not r.over { return r.low.wrap(u64) & mask }
+    (try m.overflow_result(n.span, fl, t.signed, t.bits, r.low, r.below, sym)).wrap(u64) & mask
 }
 
 /// The shift amount `q` (a word of type `rt`) for an integer of `bits` bits: it traps if it is
@@ -241,7 +197,6 @@ shift_word :: fn(m: ^Machine, n: ^Node, rw: IntW, q: u64, bits: u32) -> Flow!u32
 test "word bounds agree with the general ones" {
     for bits in 1..=u32(64) {
         expect_eq(i128(lo64(bits)), int_lo(bits));
-        expect_eq(i128(hi64(bits)), int_hi(bits));
         expect_eq(u128(mask64(bits)), num_mask(bits))
     }
 }

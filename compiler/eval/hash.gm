@@ -40,8 +40,8 @@ u8_elems :: fn(m: ^Machine, et: Ty, n: u64, elem: fn(k: u64) -> Value) -> ?[]u8 
 
 /// The bits of `v`, a value of `t` that is a `#bits` struct or the type of one of its
 /// fields, as they are stored: fields from the least significant bit in declaration
-/// order, an enum field as its tag.
-bits_of :: fn(m: ^Machine, v: Value, t: Ty) -> ?u128 needs Load => match v {
+/// order, padding as zeros, an enum field as its tag.
+bits_of :: fn(m: ^Machine, v: Value, t: Ty) -> ?u128 needs Alloc => match v {
     .Bool(b) => if b => 1 else 0,
     .Int(raw) => raw & mask(m.s.field_bits(t)),
     .Variant(index, _) => {
@@ -50,14 +50,53 @@ bits_of :: fn(m: ^Machine, v: Value, t: Ty) -> ?u128 needs Load => match v {
     }
     .Agg(a) => {
         bl := m.s.bits_layout(t) or return null;
+        fields := m.s.struct_fields(t) or return null;
         r: u128 = 0;
         for i, f in enumerate(bl.fields) {
+            if fields[i].name is "_" { continue }
             x := m.bits_of(a.elems[i], f.ty) or return null;
             r |= (x & mask(f.width)) << u128(f.off)
         }
         r
     }
     _ => null,
+}
+
+/// Unpacks the raw bits `raw` into a value of `t` (a `#bits` struct or one of its field
+/// types), zeroing any `_` padding fields (§5.10.5).
+value_of_bits :: fn(m: ^Machine, raw: u128, t: Ty) -> ?Value needs Alloc {
+    if m.s.tys.kind(t) is .Bool { return .Bool((raw & 1) is 1) }
+    if m.s.tys.is_integer(t) {
+        w := m.s.field_bits(t);
+        x := raw & mask(w);
+        if m.s.tys.is_signed_integer(t) and w > 0 and w < 128 and (x >> u128(w - 1)) & 1 is 1 { x |= ~mask(w) }
+        return .Int(m.wrap(x, t))
+    }
+    if .Adt(id, _) = m.s.tys.kind(t) {
+        match m.s.adts[id].kind {
+            .Struct(def) => {
+                bl := m.s.bits_layout(t) or return null;
+                elems := list(Value);
+                for i, f in enumerate(bl.fields) {
+                    x := if def.fields[i].name is "_" => u128(0) else (raw >> u128(f.off)) & mask(f.width);
+                    elems.push(m.value_of_bits(x, f.ty) or return null)
+                }
+                return .Agg(new(tir.Agg(elems: elems.items)))
+            }
+            .Union(tag_ty, variants) => {
+                w := m.s.field_bits(t);
+                x := raw & mask(w);
+                if m.s.tys.is_signed_integer(tag_ty) and w > 0 and w < 128 and (x >> u128(w - 1)) & 1 is 1 { x |= ~mask(w) }
+                tag_bits := m.wrap(x, tag_ty);
+                for i, v in enumerate(variants) {
+                    if m.wrap(bigint.bits128(v.tag), tag_ty) is tag_bits { return .Variant(i.to(u32), null) }
+                }
+                return null
+            }
+            _ => {}
+        }
+    }
+    null
 }
 
 /// Mixes the value `v` of type `t` into `h`.
