@@ -157,20 +157,30 @@ lc_segments :: fn(c: ^LirC, insts: []const lir.Inst) -> Unsup!() needs sema.Load
     }
 }
 
+/// Calls `f` for every temporary read by `insts` (including nested lists).
+visit_temp_uses :: fn(insts: []const lir.Inst, f: fn(t: u32) needs Alloc) needs Alloc {
+    visit_insts(insts, fn(x: ^const lir.Inst) {
+        lir.for_each_value(&x.op, fn(v: lir.Value) {
+            if .Temp(t) = v { f(t) }
+        });
+        lir.for_each_place(&x.op, fn(p: ^const lir.Place) {
+            if .Deref(t) = p.base { f(t) }
+        })
+    })
+}
+
+/// Prefix-sums a difference array `live` of length `n + 1`.
+finish_live :: fn(live: []i64) {
+    for k in 1..live.len { live[k] += live[k - 1] }
+}
+
 /// For each temporary written at the top of `insts`, the last instruction that reads it (in
 /// `last`); and how many of them are live across the point before each instruction.
 list_liveness :: fn(insts: []const lir.Inst, last: ^hash_map.HashMap(u32, usize)) -> []i64 needs Alloc {
     n := insts.len;
     defined := list(struct { t: u32, at: usize });
     for k in 0..n {
-        visit_insts(insts[k..k + 1], fn(x: ^const lir.Inst) {
-            lir.for_each_value(&x.op, fn(v: lir.Value) {
-                if .Temp(t) = v { last.put(t, k) }
-            });
-            lir.for_each_place(&x.op, fn(p: ^const lir.Place) {
-                if .Deref(t) = p.base { last.put(t, k) }
-            })
-        });
+        visit_temp_uses(insts[k..k + 1], fn(t: u32) { last.put(t, k) });
         if d? = lir.dst_of(&insts[k].op) { defined.push((t: d, at: k)) }
     }
     live := make_fill(n + 1, i64(0));
@@ -180,7 +190,7 @@ list_liveness :: fn(insts: []const lir.Inst, last: ^hash_map.HashMap(u32, usize)
         live[x.at + 1] += 1;
         if u + 1 <= n { live[u + 1] -= 1 }
     }
-    for k in 1..n + 1 { live[k] += live[k - 1] }
+    finish_live(live);
     live
 }
 
@@ -212,13 +222,8 @@ lc_runs :: fn(c: ^LirC, insts: []const lir.Inst, mark: usize) -> Unsup!() needs 
         c.run_last[d] = k
     }
     for k in 0..n {
-        visit_insts(insts[k..k + 1], fn(x: ^const lir.Inst) {
-            lir.for_each_value(&x.op, fn(v: lir.Value) {
-                if .Temp(t) = v and c.run_gen[t] is g { c.run_last[t] = k }
-            });
-            lir.for_each_place(&x.op, fn(p: ^const lir.Place) {
-                if .Deref(t) = p.base and c.run_gen[t] is g { c.run_last[t] = k }
-            })
+        visit_temp_uses(insts[k..k + 1], fn(t: u32) {
+            if c.run_gen[t] is g { c.run_last[t] = k }
         })
     }
     live := make_fill(n + 1, i64(0));
@@ -229,7 +234,7 @@ lc_runs :: fn(c: ^LirC, insts: []const lir.Inst, mark: usize) -> Unsup!() needs 
         live[k + 1] += 1;
         if u + 1 <= n { live[u + 1] -= 1 }
     }
-    for k in 1..n + 1 { live[k] += live[k - 1] }
+    finish_live(live);
     start: usize = 0;
     for k in 0..n {
         end := k + 1;

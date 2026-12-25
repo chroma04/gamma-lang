@@ -170,9 +170,8 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string, arg_tys: []const
     r
 }
 
-/// Calls a second-class function value: its context plus the caller's handlers for
-/// the effects in its type (§11.6).
-call_closure :: fn(fg: ^FnGen, cv: string, cty: Ty, vals: []const string, tys: []const Ty, ret: Ty, span: source.Span = source.DUMMY) -> Unsup!string needs sema.Load {
+/// Materializes closure `cv` of type `cty` and builds its merged handler context `ccx`.
+closure_context :: fn(fg: ^FnGen, cv: string, cty: Ty) -> struct { c: string, ccx: string } needs sema.Load {
     .Fn(sig) = fg.g.ty.kind(cty) else @unreachable();
     c := fg.tmp(cty, cv);
     ccx := str.format("ccx{}", fg.fresh());
@@ -180,9 +179,15 @@ call_closure :: fn(fg: ^FnGen, cv: string, cty: Ty, vals: []const string, tys: [
     for eff in sig.effects.effects {
         id := fg.g.effect_id(&eff);
         n := str.format("cn{}", fg.fresh());
-        cx := fg.cx;
-        fg.linef("gm_node {}; {{ gm_node *f = gm_find({}, {}); if (f) {{ {} = *f; {}.next = {}; {} = &{}; }} }}", n, cx, id, n, n, ccx, ccx, n)
+        fg.linef("gm_node {}; {{ gm_node *f = gm_find({}, {}); if (f) {{ {} = *f; {}.next = {}; {} = &{}; }} }}", n, fg.cx, id, n, n, ccx, ccx, n)
     }
+    (c: c, ccx: ccx)
+}
+
+/// Calls a second-class function value: its context plus the caller's handlers for
+/// the effects in its type (§11.6).
+call_closure :: fn(fg: ^FnGen, cv: string, cty: Ty, vals: []const string, tys: []const Ty, ret: Ty, span: source.Span = source.DUMMY) -> Unsup!string needs sema.Load {
+    (c, ccx) := fg.closure_context(cv, cty);
     r := try fg.call_indirect(str.format("{}.code", c), str.format("{}.env", c), ccx, vals, tys, ret, true, false, span);
     fg.check_unwind();
     r
@@ -575,19 +580,15 @@ native_op :: fn(fg: ^FnGen, effect_: ^const EffectRef, op: u32, vals: []const st
                     k := fg.fresh();
                     fg.linef("gm_sptr np{} = {}; uintptr_t nn{} = {}; if (nn{} != 0) (void)gm_safe_check_r(np{}, nn{}, NULL, 0, 0);", k, sp, k, sn, k, k, k);
                     fg.line("gm_sptr ev; size_t evn;");
-                    fg.linef("bool evok = gm_env_var((const uint8_t *)np{}.ptr, nn{}, &ev, &evn);", k, k);
-                    s := fg.safe_make_slice(str_ty, "ev", "evn");
-                    some := fg.make_some(ret, s);
-                    none := fg.make_none(ret);
-                    fg.calls_native_set(res, str.format("evok ? {} : {}", some, none))
+                    fg.linef("bool evok = gm_env_var((const uint8_t *)np{}.ptr, nn{}, &ev, &evn);", k, k)
                 } else {
                     fg.line("const uint8_t *ev; size_t evn;");
-                    fg.linef("bool evok = gm_env_var(GM_LD(void *, &{}), GM_LD(uintptr_t, (uint8_t *)&{} + {}), &ev, &evn);", vals[0], vals[0], p);
-                    s := fg.make_slice(str_ty, "ev", "evn");
-                    some := fg.make_some(ret, s);
-                    none := fg.make_none(ret);
-                    fg.calls_native_set(res, str.format("evok ? {} : {}", some, none))
+                    fg.linef("bool evok = gm_env_var(GM_LD(void *, &{}), GM_LD(uintptr_t, (uint8_t *)&{} + {}), &ev, &evn);", vals[0], vals[0], p)
                 }
+                s := if fg.g.opts.safe => fg.safe_make_slice(str_ty, "ev", "evn") else fg.make_slice(str_ty, "ev", "evn");
+                some := fg.make_some(ret, s);
+                none := fg.make_none(ret);
+                fg.calls_native_set(res, str.format("evok ? {} : {}", some, none))
             }
             _ => {
                 fg.linef("gm_unw.code = (uint8_t){};", vals[0]);
@@ -598,30 +599,18 @@ native_op :: fn(fg: ^FnGen, effect_: ^const EffectRef, op: u32, vals: []const st
 }
 
 // ---------------------------------------------------------------------------------
-// `with` and `try`
-// ---------------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------------
 // Equality
 // ---------------------------------------------------------------------------------
 
 /// A C condition: values `a` and `b` of type `t` are `is`-equal (§7.6).
 equal :: fn(fg: ^FnGen, t: Ty, a: string, b: string) -> string needs sema.Load {
-    if fg.g.opts.safe {
-        if fg.g.ty.repr(t) is .Ptr { return str.format("({}.ptr == {}.ptr)", a, b) }
-        if fg.g.ty.repr(t) is .Blob {
-            f := fg.g.helpers.eq_fn(&fg.g.ty, t);
-            va := fg.safe_sview(t, a);
-            vb := fg.safe_sview(t, b);
-            return str.format("{}({}, {})", f, va, vb)
-        }
-        return str.format("({} == {})", a, b)
-    }
-    if fg.g.ty.repr(t) is .Blob {
+    r := fg.g.ty.repr(t);
+    if fg.g.opts.safe and r is .Ptr { return str.format("({}.ptr == {}.ptr)", a, b) }
+    if r is .Blob {
         f := fg.g.helpers.eq_fn(&fg.g.ty, t);
-        pa := fg.addr_of(t, a);
-        pb := fg.addr_of(t, b);
-        return str.format("{}({}, {})", f, pa, pb)
+        va := if fg.g.opts.safe => fg.safe_sview(t, a) else fg.addr_of(t, a);
+        vb := if fg.g.opts.safe => fg.safe_sview(t, b) else fg.addr_of(t, b);
+        return str.format("{}({}, {})", f, va, vb)
     }
     str.format("({} == {})", a, b)
 }

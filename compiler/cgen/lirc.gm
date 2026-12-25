@@ -1186,23 +1186,10 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                 nested = fg.nested_spec_of(h.id, h.is_decl, false);
                 if nested is null and not fg.outlined and not fg.g.opts.debug {
                     if wh? = c.with_handler {
-                        prog := fg.g.prog;
-                        heff := spec_effect(prog, h.id, h.is_decl);
-                        clauses := spec_clauses(prog, h.id, h.is_decl);
-                        has_ctl := false;
-                        for op in 0..clauses.len {
-                            if prog.is_ctl(heff.eff, op.to(u32)) { has_ctl = true }
-                        }
-                        if not has_ctl {
-                            outer_eff := spec_effect(prog, wh.id, wh.is_decl);
-                            used := false;
-                            for cl in clauses {
-                                if b? = prog.func(cl).body and uses_effect(prog, b, &outer_eff) { used = true }
-                            }
-                            if used {
-                                outer_s := fg.g.spec(SpecKey(hid: wh.id, is_decl: wh.is_decl, eff: fg.g.effect_id(&outer_eff), outer: wh.outer));
-                                if fg.g.spec_depth(outer_s) < MAX_SPEC_DEPTH { nested = outer_s }
-                            }
+                        outer_eff := spec_effect(fg.g.prog, wh.id, wh.is_decl);
+                        if clauses_use_effect(fg.g.prog, h.id, h.is_decl, &outer_eff) {
+                            outer_s := fg.g.spec(SpecKey(hid: wh.id, is_decl: wh.is_decl, eff: fg.g.effect_id(&outer_eff), outer: wh.outer));
+                            if fg.g.spec_depth(outer_s) < MAX_SPEC_DEPTH { nested = outer_s }
                         }
                     }
                 }

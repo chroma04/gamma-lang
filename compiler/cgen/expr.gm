@@ -352,39 +352,39 @@ WriteTo :: enum {
 }
 
 /// Formatted output of the template `pieces`/`specs` with the values at the addresses
+write_out_stub :: fn(fg: ^FnGen, sink: WriteTo, str_ty: Ty) -> ?string needs sema.Load {
+    .Perform(effect_, op) = sink else return null;
+    id := fg.g.effect_id(&effect_);
+    stub_tys := [1]Ty(str_ty);
+    fg.out_stub(&effect_, id, op, stub_tys[..], fg.g.ty.unit_ty())
+}
+
+/// Emits `(len != 0 && call_prefix ptr, len call_suffix)` for a string value `val`
+/// (a `gm_sview` in Safe builds, or a `const void *` / `const uint8_t *` otherwise).
+write_str_call :: fn(fg: ^FnGen, val: string, ptr_cast: string, call_prefix: string, call_suffix: string) -> string needs sema.Load {
+    p := fg.ptr_bytes();
+    if fg.g.opts.safe {
+        return str.format("(GM_LD(uintptr_t, {}.p + {}) != 0 && {}gm_safe_val_load_ptr({}.p, {}.c, {}.c_len, 0), GM_LD(uintptr_t, {}.p + {}){})", val, p, call_prefix, val, val, val, val, p, call_suffix)
+    }
+    str.format("(GM_LD(uintptr_t, {}{} + {}) != 0 && {}GM_LD(void *, {}), GM_LD(uintptr_t, {}{} + {}){})", ptr_cast, val, p, call_prefix, val, ptr_cast, val, p, call_suffix)
+}
+
 /// `vals` (of types `tys`) to `sink`; traps report `span`.
 write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const []const u8, specs: []const tir.FmtSpec, tys: []const Ty, vals: []const string) -> Unsup!string needs sema.Load {
     str_ty := fg.g.ty.string_ty();
-    unit_ty := fg.g.ty.unit_ty();
-    // A write to the ambient output or error is one call per piece.
-    stub: ?string = null;
-    match sink {
-        .Perform(effect_, op) => {
-            id := fg.g.effect_id(&effect_);
-            stub_tys := [1]Ty(str_ty);
-            stub = fg.out_stub(&effect_, id, op, stub_tys[..], unit_ty)
-        }
-        .Fn(_) => {}
-    }
+    stub := fg.write_out_stub(sink, str_ty);
     if .Fn(cv) = sink and not fg.g.ty.by_ref(str_ty) {
         // A write to a function: the closure and its handler context once, then a call of
         // a shared helper per piece.
-        .Fn(sig) = fg.g.ty.kind(cv.ty) else @unreachable();
-        c := fg.tmp(cv.ty, cv.v);
-        ccx := str.format("ccx{}", fg.fresh());
-        fg.linef("gm_node *{} = {}.cx;", ccx, c);
-        for eff in sig.effects.effects {
-            id := fg.g.effect_id(&eff);
-            n := str.format("cn{}", fg.fresh());
-            fg.linef("gm_node {}; {{ gm_node *f = gm_find({}, {}); if (f) {{ {} = *f; {}.next = {}; {} = &{}; }} }}", n, fg.cx, id, n, n, ccx, ccx, n)
-        }
+        (c, ccx) := fg.closure_context(cv.v, cv.ty);
         fs := fg.fn_sink_stub(str_ty);
         ff := fg.fn_format_stub(fs);
+        fn_prefix := str.format("{}({}.code, {}.env, {}, ", fs, c, c, ccx);
         for i in 0..pieces.len {
             if pieces[i].len > 0 {
                 sb := fg.g.static_bytes(pieces[i]);
                 dp := if fg.g.opts.safe => safe_static_sptr(sb) else sb;
-                fg.unwind_call(str.format("{}({}.code, {}.env, {}, {}, {})", fs, c, c, ccx, dp, pieces[i].len))
+                fg.unwind_call(str.format("{}{}, {})", fn_prefix, dp, pieces[i].len))
             }
             if i < tys.len {
                 spec := "NULL";
@@ -393,15 +393,12 @@ write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const
                 }
                 a := vals[i];
                 if spec is "NULL" and tys[i] is str_ty {
-                    // A string is written as it is, unless it is empty.
-                    p := fg.ptr_bytes();
                     if fg.g.opts.safe {
                         sv := str.format("sv{}", fg.fresh());
                         fg.linef("gm_sview {} = {};", sv, a);
-                        fg.unwind_call(str.format("(GM_LD(uintptr_t, {}.p + {}) != 0 && {}({}.code, {}.env, {}, gm_safe_val_load_ptr({}.p, {}.c, {}.c_len, 0), GM_LD(uintptr_t, {}.p + {})))", sv, p, fs, c, c, ccx, sv, sv, sv, sv, p))
-                    } else {
-                        fg.unwind_call(str.format("(GM_LD(uintptr_t, {} + {}) != 0 && {}({}.code, {}.env, {}, GM_LD(void *, {}), GM_LD(uintptr_t, {} + {})))", a, p, fs, c, c, ccx, a, a, p))
+                        a = sv
                     }
+                    fg.unwind_call(fg.write_str_call(a, "", fn_prefix, ")"))
                 } else {
                     fg.unwind_call(str.format("{}({}.code, {}.env, {}, {}, {}, {})", ff, c, c, ccx, fg.g.ty.desc(tys[i]), a, spec))
                 }
@@ -413,11 +410,13 @@ write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const
         ps := fg.piece_stub(core, 's', str_ty);
         pf := fg.piece_stub(core, 'f', str_ty);
         at := fg.g.src_loc(span);
+        out_prefix := str.format("{}({}, ", ps, fg.cx);
+        out_suffix := str.format(", {})", at);
         for i in 0..pieces.len {
             if pieces[i].len > 0 {
                 s := fg.g.static_bytes(pieces[i]);
                 dp := if fg.g.opts.safe => safe_static_sptr(s) else s;
-                fg.unwind_call(str.format("{}({}, {}, {}, {})", ps, fg.cx, dp, pieces[i].len, at))
+                fg.unwind_call(str.format("{}{}, {}{}", out_prefix, dp, pieces[i].len, out_suffix))
             }
             if i < tys.len {
                 d := fg.g.ty.desc(tys[i]);
@@ -432,16 +431,13 @@ write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const
                     fg.linef("gm_format_spec(&{}, {}, {}, &{});", b, d, vals[i], c);
                     try fg.emit_buf(sink, b, span)
                 } else if tys[i] is str_ty {
-                    // A string is written as it is, unless it is empty.
                     a := vals[i];
-                    p := fg.ptr_bytes();
                     if fg.g.opts.safe {
                         sv := str.format("sv{}", fg.fresh());
                         fg.linef("gm_sview {} = {};", sv, a);
-                        fg.unwind_call(str.format("(GM_LD(uintptr_t, {}.p + {}) != 0 && {}({}, gm_safe_val_load_ptr({}.p, {}.c, {}.c_len, 0), GM_LD(uintptr_t, {}.p + {}), {}))", sv, p, ps, fg.cx, sv, sv, sv, sv, p, at))
-                    } else {
-                        fg.unwind_call(str.format("(GM_LD(uintptr_t, {} + {}) != 0 && {}({}, GM_LD(void *, {}), GM_LD(uintptr_t, {} + {}), {}))", a, p, ps, fg.cx, a, a, p, at))
+                        a = sv
                     }
+                    fg.unwind_call(fg.write_str_call(a, "", out_prefix, out_suffix))
                 } else {
                     fg.unwind_call(str.format("{}({}, {}, {}, {})", pf, fg.cx, d, vals[i], at))
                 }
@@ -483,11 +479,7 @@ write_table_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, tv: strin
     descs := list(string);
     strs := list(string);
     for i in 0..tys.len {
-        if fg.g.opts.safe {
-            ptrs.push(vals[i])
-        } else {
-            ptrs.push(str.format("(const void *)({})", vals[i]))
-        }
+        ptrs.push(if fg.g.opts.safe => vals[i] else str.format("(const void *)({})", vals[i]));
         descs.push(fg.g.ty.desc(tys[i]));
         strs.push(if tys[i] is str_ty => "1" else "0")
     }
@@ -496,51 +488,31 @@ write_table_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, tv: strin
     tv_ptr := if fg.g.opts.safe => str.format("(const gm_tmpl *)({}.ptr)", tv) else str.format("(const gm_tmpl *)({})", tv);
     fg.linef("const gm_tmpl *{} = {};", t, tv_ptr);
     if tys.len > 0 {
-        if fg.g.opts.safe {
-            fg.linef("gm_sview vp{}[] = {{{}}};", k, str.join(ptrs.items, ", "))
-        } else {
-            fg.linef("const void *vp{}[] = {{{}}};", k, str.join(ptrs.items, ", "))
-        }
+        vp_ty := if fg.g.opts.safe => "gm_sview" else "const void *";
+        fg.linef("{} vp{}[] = {{{}}};", vp_ty, k, str.join(ptrs.items, ", "));
         fg.linef("const gm_type *vd{}[] = {{{}}};", k, str.join(descs.items, ", "));
         fg.linef("static const uint8_t vs{}[] = {{{}}};", k, str.join(strs.items, ", "))
     }
     piece := str.format("{}->text[k{}]", t, k);
     piece_ptr := if fg.g.opts.safe => str.format("((gm_sptr){{(uintptr_t){}.ptr, *{}.cap}})", piece, piece) else str.format("{}.ptr", piece);
-    // The value of placeholder `k`, its spec, and whether it is a string written as it is.
     v := str.format("vp{}[j{}]", k, k);
     d := str.format("vd{}[j{}]", k, k);
     sp := str.format("{}->fmt[k{}]", t, k);
     plain := str.format("(!{} && vs{}[j{}])", sp, k, k);
-    p := fg.ptr_bytes();
-    stub: ?string = null;
-    if .Perform(effect_, op) = sink {
-        id := fg.g.effect_id(&effect_);
-        stub_tys := [1]Ty(str_ty);
-        stub = fg.out_stub(&effect_, id, op, stub_tys[..], fg.g.ty.unit_ty())
-    }
+    stub := fg.write_out_stub(sink, str_ty);
     if .Fn(cv) = sink and not fg.g.ty.by_ref(str_ty) {
-        .Fn(sig) = fg.g.ty.kind(cv.ty) else @unreachable();
-        c := fg.tmp(cv.ty, cv.v);
-        ccx := str.format("ccx{}", fg.fresh());
-        fg.linef("gm_node *{} = {}.cx;", ccx, c);
-        for eff in sig.effects.effects {
-            id := fg.g.effect_id(&eff);
-            n := str.format("cn{}", fg.fresh());
-            fg.linef("gm_node {}; {{ gm_node *f = gm_find({}, {}); if (f) {{ {} = *f; {}.next = {}; {} = &{}; }} }}", n, fg.cx, id, n, n, ccx, ccx, n)
-        }
+        (c, ccx) := fg.closure_context(cv.v, cv.ty);
         fs := fg.fn_sink_stub(str_ty);
         ff := fg.fn_format_stub(fs);
+        fn_prefix := str.format("{}({}.code, {}.env, {}, ", fs, c, c, ccx);
         fg.linef("for (uint32_t k{} = 0;; k{}++) {{", k, k);
         fg.indent += 1;
-        fg.unwind_call(str.format("({}.len != 0 && {}({}.code, {}.env, {}, {}, {}.len))", piece, fs, c, c, ccx, piece_ptr, piece));
+        fg.unwind_call(str.format("({}.len != 0 && {}{}, {}.len))", piece, fn_prefix, piece_ptr, piece));
         fg.linef("if (k{} == {}->n) break;", k, t);
         if tys.len > 0 {
             fg.linef("uint32_t j{} = {}->arg[k{}];", k, t, k);
-            if fg.g.opts.safe {
-                fg.unwind_call(str.format("({} ? (GM_LD(uintptr_t, {}.p + {}) != 0 && {}({}.code, {}.env, {}, gm_safe_val_load_ptr({}.p, {}.c, {}.c_len, 0), GM_LD(uintptr_t, {}.p + {}))) : {}({}.code, {}.env, {}, {}, {}, {}))", plain, v, p, fs, c, c, ccx, v, v, v, v, p, ff, c, c, ccx, d, v, sp))
-            } else {
-                fg.unwind_call(str.format("({} ? (GM_LD(uintptr_t, (const uint8_t *){} + {}) != 0 && {}({}.code, {}.env, {}, GM_LD(void *, {}), GM_LD(uintptr_t, (const uint8_t *){} + {}))) : {}({}.code, {}.env, {}, {}, {}, {}))", plain, v, p, fs, c, c, ccx, v, v, p, ff, c, c, ccx, d, v, sp))
-            }
+            str_call := fg.write_str_call(v, "(const uint8_t *)", fn_prefix, ")");
+            fg.unwind_call(str.format("({} ? {} : {}({}.code, {}.env, {}, {}, {}, {}))", plain, str_call, ff, c, c, ccx, d, v, sp))
         }
         fg.indent -= 1;
         fg.line("}");
@@ -552,7 +524,9 @@ write_table_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, tv: strin
         ps := fg.piece_stub(core, 's', str_ty);
         pf := fg.piece_stub(core, 'f', str_ty);
         at := fg.g.src_loc(span);
-        fg.unwind_call(str.format("({}.len != 0 && {}({}, {}, {}.len, {}))", piece, ps, fg.cx, piece_ptr, piece, at));
+        out_prefix := str.format("{}({}, ", ps, fg.cx);
+        out_suffix := str.format(", {})", at);
+        fg.unwind_call(str.format("({}.len != 0 && {}{}, {}.len{})", piece, out_prefix, piece_ptr, piece, out_suffix));
         fg.linef("if (k{} == {}->n) break;", k, t);
         if tys.len > 0 {
             fg.linef("uint32_t j{} = {}->arg[k{}];", k, t, k);
@@ -565,11 +539,8 @@ write_table_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, tv: strin
             fg.indent -= 1;
             fg.line("} else {");
             fg.indent += 1;
-            if fg.g.opts.safe {
-                fg.unwind_call(str.format("({} ? (GM_LD(uintptr_t, {}.p + {}) != 0 && {}({}, gm_safe_val_load_ptr({}.p, {}.c, {}.c_len, 0), GM_LD(uintptr_t, {}.p + {}), {})) : {}({}, {}, {}, {}))", plain, v, p, ps, fg.cx, v, v, v, v, p, at, pf, fg.cx, d, v, at))
-            } else {
-                fg.unwind_call(str.format("({} ? (GM_LD(uintptr_t, (const uint8_t *){} + {}) != 0 && {}({}, GM_LD(void *, {}), GM_LD(uintptr_t, (const uint8_t *){} + {}), {})) : {}({}, {}, {}, {}))", plain, v, p, ps, fg.cx, v, v, p, at, pf, fg.cx, d, v, at))
-            }
+            str_call := fg.write_str_call(v, "(const uint8_t *)", out_prefix, out_suffix);
+            fg.unwind_call(str.format("({} ? {} : {}({}, {}, {}, {}))", plain, str_call, pf, fg.cx, d, v, at));
             fg.indent -= 1;
             fg.line("}")
         }

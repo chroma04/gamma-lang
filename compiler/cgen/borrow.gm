@@ -124,17 +124,13 @@ compute_steady :: fn(g: ^Gen) -> List([]bool) needs sema.Load {
 
 /// Whether argument `a` of a call in `caller` is a value that nothing can write while the
 /// callee runs.
-steady_arg :: fn(g: ^Gen, caller: u32, a: ^Expr, written: []const u32, captured: ^hash_map.HashMap((u32, u32), bool)) -> bool needs sema.Load {
-    match a.kind {
-        // Built in a temporary of the call.
-        .Aggregate(_) => .Array(_) => .Call(_) => return true,
-        _ => {}
-    }
+steady_arg :: fn(g: ^Gen, caller: u32, a: ^Expr, written: []const u32, captured: ^hash_map.HashMap((u32, u32), bool)) -> bool {
+    if a.kind in (.Aggregate(_), .Array(_), .Call(_), .Int(_), .Bool(_), .Float(_), .Str(_), .CStr(_), .Const(_)) { return true }
     // A by-address parameter of the caller is either its own copy or, when read in place,
     // a value that is steady itself (or the caller is pure, and so is the callee, which
     // then reads it in place regardless).
     if l? = g.prog.s.root_local(a) { return l not in written and captured.get((caller, l)) is null }
-    g.is_const_arg(a)
+    false
 }
 
 /// Whether `f` is pure in the sense of the file's comment: a named function or a literal
@@ -154,18 +150,22 @@ is_pure :: fn(g: ^Gen, f: u32) -> bool needs sema.Load {
     r
 }
 
+/// Calls `f` on every assignment target expression in block `b`.
+for_each_assign_place :: fn(E: effects, b: ^tir.Block, f: fn(p: ^Expr) needs E) needs E {
+    for s in b.stmts {
+        match s {
+            .Assign(place, _) => f(place),
+            .AssignTuple(places, _) => for p in places { if x? = p { f(x) } }
+            _ => {}
+        }
+    }
+}
+
 pure_expr :: fn(g: ^Gen, e: ^Expr) -> bool needs sema.Load {
     ok := true;
     match e.kind {
-        .Block(b) => return g.pure_block(b),
-        .Loop(l) => {
-            ok = true;
-            each_cond(l.cond, fn(x: ^Expr) { ok = ok and g.pure_expr(x) });
-            if not ok { return false }
-            if not g.pure_block(l.body) { return false }
-            if s? = l.step { return g.pure_expr(s) }
-            return true
-        }
+        .Block(b) => for_each_assign_place(b, fn(p: ^Expr) { ok = ok and g.prog.s.root_local(p) is not null }),
+        .Loop(l) => for_each_assign_place(l.body, fn(p: ^Expr) { ok = ok and g.prog.s.root_local(p) is not null }),
         .Call(callee, _) => match callee {
             .Fn(h) => { ok = g.is_pure(h) }
             _ => { ok = false }
@@ -182,110 +182,20 @@ pure_expr :: fn(g: ^Gen, e: ^Expr) -> bool needs sema.Load {
     ok
 }
 
-pure_block :: fn(g: ^Gen, b: ^tir.Block) -> bool needs sema.Load {
-    for s in b.stmts {
-        ok := true;
-        match s {
-            .Assign(place, value) => { ok = g.own_place(place) and g.pure_expr(place) and g.pure_expr(value) }
-            .AssignTuple(places, value) => {
-                for p in places {
-                    if x? = p {
-                        if not (g.own_place(x) and g.pure_expr(x)) { ok = false }
-                    }
-                }
-                ok = ok and g.pure_expr(value)
-            }
-            .Let(_, init) => { if x? = init { ok = g.pure_expr(x) } }
-            .LetTuple(_, init) => { ok = g.pure_expr(init) }
-            .Expr(x) => .Defer(_, x) => { ok = g.pure_expr(x) }
-        }
-        if not ok { return false }
-    }
-    if t? = b.tail { return g.pure_expr(t) }
-    true
-}
-
-/// True if `place` is (part of) a local of the function itself, not reached through a
-/// pointer or a slice.
-own_place :: fn(g: ^Gen, place: ^Expr) -> bool => g.prog.s.root_local(place) is not null
-
-/// Calls `f` on the expressions of the conditions `cond`, and of the patterns in them.
-each_cond :: fn(cond: []tir.CondPart, f: fn(c: ^Expr)) {
-    for c in cond {
-        match c {
-            .Bool(x) => f(x),
-            .Match(p, v) => {
-                each_pat(p, f);
-                f(v)
-            }
-        }
-    }
-}
-
-/// Calls `f` on the constant expressions inside pattern `p`.
-each_pat :: fn(p: ^tir.Pat, f: fn(c: ^Expr)) {
-    if .Const(e) = p.kind { f(e) }
-    tir.for_each_subpat(p, fn(q: ^tir.Pat) { each_pat(q, f) })
-}
-
-/// Calls `f` on the expressions of the statements of `b`, and its tail.
-each_stmt :: fn(b: ^tir.Block, f: fn(c: ^Expr)) {
-    for s in b.stmts {
-        match s {
-            .Let(_, init) => if x? = init { f(x) }
-            .LetTuple(_, x) => f(x),
-            .Assign(p, v) => {
-                f(p);
-                f(v)
-            }
-            .AssignTuple(ps, v) => {
-                for p in ps {
-                    if x? = p { f(x) }
-                }
-                f(v)
-            }
-            .Expr(x) => .Defer(_, x) => f(x),
-        }
-    }
-    if t? = b.tail { f(t) }
-}
-
 /// Collects the locals of the function whose body is `e` that it stores into, takes the
 /// address of, or slices.
 mutated_locals :: fn(g: ^Gen, e: ^Expr, out: ^List(u32)) needs Alloc {
+    mark :: fn(p: ^Expr) needs Alloc {
+        if l? = g.prog.s.root_local(p) { out.push(l) }
+    };
     match e.kind {
-        .AddrOf(p) => { if l? = g.prog.s.root_local(p) { out.push(l) } }
-        .Slice(sl) => { if l? = g.prog.s.root_local(sl.base) { out.push(l) } }
-        .Block(b) => {
-            mutated_in_block(g, b, out);
-            return
-        }
-        .Loop(l) => {
-            each_cond(l.cond, fn(x: ^Expr) { mutated_locals(g, x, out) });
-            mutated_in_block(g, l.body, out);
-            if s? = l.step { mutated_locals(g, s, out) }
-            return
-        }
+        .AddrOf(p) => mark(p),
+        .Slice(sl) => mark(sl.base),
+        .Block(b) => for_each_assign_place(b, mark),
+        .Loop(l) => for_each_assign_place(l.body, mark),
         _ => {}
     }
     tir.for_each_child(e, fn(x: ^Expr) { mutated_locals(g, x, out) })
-}
-
-mutated_in_block :: fn(g: ^Gen, b: ^tir.Block, out: ^List(u32)) needs Alloc {
-    for s in b.stmts {
-        match s {
-            .Assign(place, _) => { if l? = g.prog.s.root_local(place) { out.push(l) } }
-            .AssignTuple(places, _) => {
-                for p in places {
-                    if x? = p {
-                        if l? = g.prog.s.root_local(x) { out.push(l) }
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    each_stmt(b, fn(x: ^Expr) { mutated_locals(g, x, out) })
 }
 
 /// Marks the functions that `e` refers to other than as the callee of a direct call.
