@@ -321,16 +321,16 @@ rename_in :: fn(text: string, defs: []const Def, uses: []const Var) -> string ne
         if i + 1 < tokens.len and tokens[i + 1].kind is .Punct(.Colon) { continue }
         edits.push(Edit(lo: lo, hi: hi, text: new))
     }
-    // Apply from the end, so that earlier offsets stay valid.
-    edits.items.sort_by(fn(x, y: ^const Edit) -> bool => x.lo > y.lo);
+    // Apply in a single forward pass.
+    edits.items.sort_by(fn(x, y: ^const Edit) -> bool => x.lo < y.lo);
     out := list(u8);
-    out.extend(text);
+    at: usize = 0;
     for e in edits {
-        tail := dupe(out[e.hi..]);
-        out.truncate(e.lo);
+        out.extend(text[at..e.lo]);
         out.extend(e.text);
-        out.extend(tail)
+        at = e.hi
     }
+    out.extend(text[at..]);
     out.items
 }
 
@@ -345,8 +345,14 @@ syntax_errors :: fn(text: string, format: diag.Format) -> string needs Alloc {
 
 syntax_errors_in :: fn(text: string, format: diag.Format) -> string needs Alloc {
     stray := scan(text).stray;
-    items_err := parse_items(text).first_err;
-    stmts_err := parse_stmts(text).first_err;
+    sm_i := source.source_map();
+    diags_i := diag.diagnostics();
+    items_err := parse_source(text, &sm_i, &diags_i).first_err;
+    sm_s := source.source_map();
+    diags_s := diag.diagnostics();
+    src_s := list(u8);
+    src_s.write("{}{}{}", STMT_PREFIX, text, STMT_SUFFIX);
+    stmts_err := parse_source(src_s.items, &sm_s, &diags_s).first_err;
     pre := STMT_PREFIX.len.to(u32);
     if not stray and items_err is not null {
         if p? = stmts_err {
@@ -359,14 +365,6 @@ syntax_errors_in :: fn(text: string, format: diag.Format) -> string needs Alloc 
             if s? = stmts_err { use_stmts = (s -| pre) > i }
         }
     }
-    sm := source.source_map();
-    diags := diag.diagnostics();
-    if use_stmts {
-        src := list(u8);
-        src.write("{}{}{}", STMT_PREFIX, text, STMT_SUFFIX);
-        _ = parse_source(src.items, &sm, &diags);
-        return render_region(&sm, &diags, 0, pre, text, format)
-    }
-    _ = parse_source(text, &sm, &diags);
-    render_region(&sm, &diags, 0, 0, text, format)
+    if use_stmts { return render_region(&sm_s, &diags_s, 0, pre, text, format) }
+    render_region(&sm_i, &diags_i, 0, 0, text, format)
 }

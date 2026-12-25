@@ -3,6 +3,7 @@
 // scalar values and the Unicode `White_Space` property, so these do too.
 
 source :: import "../source"
+utext :: import "std/text"
 
 /// Whether `s` consists of spaces only (it may be empty).
 only_spaces :: fn(s: string) -> bool {
@@ -13,52 +14,19 @@ only_spaces :: fn(s: string) -> bool {
 }
 
 /// Unicode's `White_Space` property.
-is_white :: fn(c: u32) -> bool => match c {
-    0x09..=0x0D => 0x20 => 0x85 => 0xA0 => 0x1680 => 0x2000..=0x200A => 0x2028 => 0x2029 => 0x202F => 0x205F => 0x3000 => true,
-    _ => false,
-}
+is_white :: fn(c: u32) -> bool => utext.is_space(c)
 
 /// Whether `s` is empty or only white space (`s.trim().is_empty()`).
-all_white :: fn(s: string) -> bool {
-    i: usize = 0;
-    while i < s.len {
-        c := source.decode(s, i);
-        if not is_white(c.value) { return false }
-        i += c.len
-    }
-    true
-}
+all_white :: fn(s: string) -> bool => utext.trim_start(s).len is 0
 
 /// `s` without trailing white space.
-trim_end :: fn(s: string) -> string {
-    n := s.len;
-    while n > 0 {
-        start := n - 1;
-        while start > 0 and not source.is_char_start(s[start]) { start -= 1 }
-        if not is_white(source.decode(s, start).value) { break }
-        n = start
-    }
-    s[0..n]
-}
+trim_end :: fn(s: string) -> string => utext.trim_end(s)
 
 /// Whether `s` starts with a character that is not white space.
-starts_with_non_white :: fn(s: string) -> bool {
-    if s.len is 0 { return false }
-    not is_white(source.decode(s, 0).value)
-}
+starts_with_non_white :: fn(s: string) -> bool => s.len > 0 and utext.trim_start(s).len is s.len
 
 /// The number of leading characters of `line` that are white space.
-indent_of :: fn(line: string) -> usize {
-    n: usize = 0;
-    i: usize = 0;
-    while i < line.len {
-        c := source.decode(line, i);
-        if not is_white(c.value) { break }
-        i += c.len;
-        n += 1
-    }
-    n
-}
+indent_of :: fn(line: string) -> usize => source.char_count(line[0..line.len - utext.trim_start(line).len])
 
 /// The text after the last line break in `s` (all of it if there is none).
 last_line :: fn(s: string) -> string {

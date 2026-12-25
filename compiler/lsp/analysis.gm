@@ -17,13 +17,6 @@ path_to_uri :: fn(path: string) -> string needs Alloc {
     out.items
 }
 
-hex_value :: fn(c: u8) -> ?u8 {
-    if c >= '0' and c <= '9' { return c - '0' }
-    if c >= 'a' and c <= 'f' { return c - 'a' + 10 }
-    if c >= 'A' and c <= 'F' { return c - 'A' + 10 }
-    null
-}
-
 /// The path of a `file://` URI.
 uri_to_path :: fn(uri: string) -> ?string needs Alloc {
     if not uri.starts_with("file://") { return null }
@@ -31,23 +24,10 @@ uri_to_path :: fn(uri: string) -> ?string needs Alloc {
     // `file://host/path` and `file:///path`: the path starts at the next slash.
     slash := rest.index_of('/') or return null;
     bytes := rest[slash..];
-    out := list(u8);
-    i: usize = 0;
-    while i < bytes.len {
-        if bytes[i] is '%' and i + 2 < bytes.len {
-            hi := hex_value(bytes[i + 1]);
-            lo := hex_value(bytes[i + 2]);
-            if hi is not null and lo is not null {
-                out.push((hi or 0) * 16 + (lo or 0));
-                i += 3;
-                continue
-            }
-        }
-        out.push(bytes[i]);
-        i += 1
-    }
-    if not out.items.utf8_valid() { return null }
-    out.items
+    buf := make(u8, bytes.len);
+    decoded := url.decode(bytes, buf) or return null;
+    if not decoded.utf8_valid() { return null }
+    decoded
 }
 
 /// The result of checking one module directory.
@@ -127,20 +107,9 @@ analyze :: fn(a: ^Analysis, dir: string, overlays: []const load.Overlay) needs A
     if m? = root_mod {
         s.resolve_declarations();
         resolve_core(&s);
-        check.check_program(&s, m, true);
-        check_constants(&s)
+        check.check_program(&s, m, true)
     }
     a.index = ide.build(&s, dir, root_mod, parsed.items)
-}
-
-/// Checks the initializers of the constants that nothing needed yet, so that their
-/// expressions have types to show.
-check_constants :: fn(s: ^sema.Sema) needs Alloc + Fs {
-    for i in 0..s.consts.len {
-        c := s.consts[i];
-        if c.state is not .Unchecked or s.l.modules[c.module].is_prelude { continue }
-        _ = check.const_value(s, c.span, c.ty)
-    }
 }
 
 /// Resolves the declarations of the core library, which checking resolves only as they are
@@ -422,3 +391,4 @@ pkg :: import "../pkg"
 sema :: import "../sema"
 source :: import "../source"
 str :: import "std/str"
+url :: import "std/url"

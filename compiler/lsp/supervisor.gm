@@ -17,41 +17,16 @@ Event :: enum {
 }
 
 /// The events that the threads have produced and the supervisor has not yet taken.
-Events :: struct {
-    lock: thread.Mutex,
-    ready: thread.Condvar,
-    items: List(Event),
-    head: usize,
-}
-
-post :: fn(q: ^Events, e: Event) needs Sys + Alloc {
-    thread.lock(&q.lock);
-    q.items.push(e);
-    thread.signal(&q.ready);
-    thread.unlock(&q.lock)
-}
-
-next_event :: fn(q: ^Events) -> Event needs Sys {
-    thread.lock(&q.lock);
-    while q.head is q.items.len { thread.wait(&q.ready, &q.lock) }
-    e := q.items[q.head];
-    q.head += 1;
-    if q.head is q.items.len {
-        q.items.clear();
-        q.head = 0
-    }
-    thread.unlock(&q.lock);
-    e
-}
+Events :: Queue(Event)
 
 /// The thread that hands the client's messages, which `reader` reads, to the supervisor.
 forward_client :: fn(p: ^struct { box: ^Inbox, q: ^Events }) needs Sys {
     with trapping(heap_allocator()) {
         while true {
             m := p.box.take() or break;
-            post(p.q, .Client(m))
+            p.q.push(.Client(m))
         }
-        post(p.q, .ClientEnded)
+        p.q.push(.ClientEnded)
     }
 }
 
@@ -78,7 +53,7 @@ read_worker :: fn(w: ^WorkerOut) needs Sys {
             match chunk.from {
                 .Stdout => {
                     pending.extend(data);
-                    while body? = take_frame(&pending) { post(w.q, .Worker(gen: w.gen, body: body)) }
+                    while body? = take_frame(&pending) { w.q.push(.Worker(gen: w.gen, body: body)) }
                 }
                 .Stderr => {
                     Err.write(data);
@@ -95,7 +70,7 @@ read_worker :: fn(w: ^WorkerOut) needs Sys {
         }
         status: ?process.ExitStatus = null;
         if st! = w.child.wait() { status = st }
-        post(w.q, .WorkerEnded(gen: w.gen, status: status, err: tail.items))
+        w.q.push(.WorkerEnded(gen: w.gen, status: status, err: tail.items))
     }
 }
 
@@ -161,7 +136,7 @@ MAX_CRASHES :: 50
 
 /// Runs the server behind a supervisor, as `command` does.
 pub supervise :: fn() -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
-    q := new(Events(lock: thread.mutex(), ready: thread.condvar(), items: list(Event), head: 0));
+    q := new(queue(Event));
     box := new(inbox());
     _ = thread.spawn(reader, box) or {
         eprint("gamma: cannot start the reader thread\n");
@@ -184,7 +159,8 @@ pub supervise :: fn() -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + 
         return srv.run(box)
     }
     while true {
-        match next_event(q) {
+        ev := q.take() or return 1;
+        match ev {
             .Client(m) => sup.from_client(m),
             .ClientEnded => {
                 sup.exiting = true;
@@ -251,10 +227,8 @@ restart :: fn(sup: ^Supervisor) -> bool needs Alloc + Proc + Sys {
 /// Writes a message to the child.
 to_worker :: fn(sup: ^Supervisor, body: []const u8) needs Alloc + Proc {
     c := sup.child or return;
-    msg := list(u8);
+    msg := frame_message(body);
     defer msg.deinit();
-    msg.write("Content-Length: {}\r\n\r\n", body.len);
-    msg.extend(body);
     rest := msg[..];
     while rest.len > 0 {
         n := c.write(rest) or return;
