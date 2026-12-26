@@ -18,6 +18,8 @@ Opt :: struct {
     escaped: []bool,
     /// What memory is known to hold at the end of each block.
     avail: []List(Known),
+    /// Whether each block visited so far can be reached.
+    live: []bool,
     changed: bool = false,
 }
 
@@ -41,7 +43,31 @@ simplify :: fn(f: ^Fn, m: ^const Module, rounds: u32) needs Alloc {
         if not simplify_once(f, m) { break }
     }
     tidy_blocks(f);
+    drop_copies(f);
     remove_dead(f)
+}
+
+/// Replaces the names that merging blocks made for the values of phis with the values.
+drop_copies :: fn(f: ^Fn) {
+    of :: fn(v: u32) -> u32 {
+        x := v;
+        while f.ins[x].op is .Copy { x = f.ins[x].a }
+        x
+    };
+    for b in f.order.items {
+        for v in f.blocks[b].ins.items {
+            i := &f.ins.items[v];
+            if i.a is not NONE { i.a = of(i.a) }
+            if i.b is not NONE { i.b = of(i.b) }
+            if i.c is not NONE and i.op is not .Switch { i.c = of(i.c) }
+            if has_args(i.op) {
+                for k in i.x..i.x + i.n {
+                    x := f.pool[k];
+                    if x is not NONE { f.pool.items[k] = of(x & ~STACK_ARG) | (x & STACK_ARG) }
+                }
+            }
+        }
+    }
 }
 
 simplify_once :: fn(f: ^Fn, m: ^const Module) -> bool needs Alloc {
@@ -58,9 +84,17 @@ simplify_once :: fn(f: ^Fn, m: ^const Module) -> bool needs Alloc {
         prev: make_fill(n + n / 2 + 64, NONE),
         escaped: escaped_slots(f),
         avail: make_fill(T: List(Known), f.blocks.len, list(Known)),
+        live: make_fill(f.blocks.len, false),
     );
+    o.live[f.order[0]] = true;
     for i in 0..o.rep.len { o.rep[i] = i.to(u32) }
-    for b in o.dom.rpo.items { o.visit_block(b) }
+    for b in o.dom.rpo.items {
+        if b is not f.order[0] {
+            for p in f.blocks[b].preds.items { if o.goes(p, b) { o.live[b] = true } }
+            if not o.live[b] { continue }
+        }
+        o.visit_block(b)
+    }
     // Arguments of phis that came from later blocks, and phis that are one value.
     again := true;
     while again {
@@ -262,6 +296,17 @@ add_ins :: fn(o: ^Opt, out: ^List(u32), b: u32, i: Ins) -> u32 needs Alloc {
     v
 }
 
+/// Whether control may go from `p` to its successor `b`, as far as is known when `b` is
+/// visited: a branch whose condition turned out constant goes one way.
+goes :: fn(o: ^const Opt, p: u32, b: u32) -> bool {
+    if o.dom.num[p] is NONE { return false }
+    if o.dom.num[p] >= o.dom.num[b] { return true }
+    if not o.live[p] { return false }
+    any := false;
+    for_each_target(o.f, terminator(o.f, p), fn(x: u32) { if x is b { any = true } });
+    any
+}
+
 /// If all arguments of phi `v` are one value, that stands for it. Returns whether they are.
 visit_phi :: fn(o: ^Opt, v: u32, b: u32) -> bool {
     if o.rep[v] is not v { return false }
@@ -271,6 +316,7 @@ visit_phi :: fn(o: ^Opt, v: u32, b: u32) -> bool {
     unset := false;
     for x in i.x..i.x + i.n {
         a := f.pool[x];
+        if not o.goes(f.blocks[b].preds[(x - i.x).to(usize)], b) { continue }
         if a is NONE {
             unset = true;
             continue

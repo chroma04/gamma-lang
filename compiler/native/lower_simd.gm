@@ -191,7 +191,12 @@ pack_mask :: fn(b: ^Body, t: Ty, n, size: u64, ms: []u32) -> Val needs Alloc {
     res := b.temp_slot(t);
     for k in 0..count {
         v := b.vop(PSUBB, b.vzero(), ms[k]);
-        if n >= 16 { b.set_mem(.V128, res, v, u64(k) * 16) } else { b.set_mem(unsigned(n), res, b.add(Ins(op: .FToBits, ty: .F64, a: v))) }
+        if n >= 16 {
+            b.set_mem(.V128, res, v, u64(k) * 16);
+            continue
+        }
+        x := b.add(Ins(op: .FToBits, ty: .F64, a: v));
+        b.set_mem(unsigned(n), res, if n is 8 => x else b.add(Ins(op: .Ext, ty: unsigned(n), a: x)))
     }
     .At(res)
 }

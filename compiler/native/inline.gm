@@ -89,8 +89,9 @@ callees_first :: fn(p: ^const Program) -> List(u32) needs Alloc {
     out
 }
 
-/// The functions that are still named by something that runs, in the order they were made.
-reached :: fn(p: ^const Program) -> List(usize) needs Alloc {
+/// The functions that are still named by something that runs, in the order they were made. The
+/// data that only named others is emptied.
+reached :: fn(p: ^Program) -> List(usize) needs Alloc {
     seen := make_fill(p.fns.len, false);
     data_seen := make_fill(p.m.data.len, false);
     work := list(u32);
@@ -113,12 +114,19 @@ reached :: fn(p: ^const Program) -> List(usize) needs Alloc {
         while s? = pending.pop() { note(usize(s)) }
         k := work.pop() or break;
         f := &p.fns[k];
+        for s in f.sites.items { pending.push(s.msg) }
         for b in f.order.items {
             for v in f.blocks[b].ins.items {
                 i := &f.ins.items[v];
                 if i.op in (.Sym, .TlsAddr, .TlsLoad, .TlsStore) { pending.push(i.x) } else if i.op is .Call and i.a is NONE { pending.push(i.imm.to(u32)) }
             }
         }
+    }
+    for d in 0..data_seen.len {
+        if data_seen[d] or p.m.data[d].relocs.len is 0 { continue }
+        p.m.data.items[d].relocs.clear();
+        p.m.data.items[d].bytes.clear();
+        p.m.data.items[d].size = 0
     }
     out := list(usize);
     for k in 0..p.fns.len { if seen[k] { out.push(k) } }
