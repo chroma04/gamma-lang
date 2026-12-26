@@ -4,16 +4,16 @@ Do not re-litigate these without explicit user direction. Rationale contributors
 in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spec asides stay short).
 
 ## Architecture
-- **Stay on C backend + shared LIR (no LLVM backend):** C gives portable ABI/FFI, cross-targets
-  (x86-64, aarch64, s390x, Windows MinGW, WASI, freestanding), native GIMSO Safe mode, and top-tier
-  optimization (Clang `-O3` / GCC) without a multi-hundred-MB LLVM dependency. Shared LIR
-  (`compiler/lir/`) keeps interpreter and C codegen semantically aligned. Re-decided with
-  evidence (Dec 2026): the `llvm` branch prototype stays unmerged as reference (≈2% gain,
-  third backend to keep in sync with LIR, x86-64 only, miscompiles once optimized); port
-  its backend-independent wins to cgen/LIR instead (`perf.md` lists what was kept/dropped).
+- **C is the default backend, plus an own native one for build speed (no LLVM):** C gives
+  portable ABI/FFI, cross-targets (x86-64, aarch64, s390x, Windows MinGW, WASI, freestanding),
+  native GIMSO Safe mode, the seed, and Clang/GCC optimization. The `llvm` branch prototype
+  stays unmerged (≈2% gain, miscompiles once optimized). The user asked (Dec 2026) for
+  `compiler/native/` (`--backend=native`, after FTLC's design): x86-64 Linux first. Its goal is
+  build time; aim run time at ~Clang `-O3`, not past it. The runtime stays C, precompiled
+  and cached; `cc` links. Not a replacement for C until it covers Safe, `-g`, `@asm`.
 - **Self-hosted C seed bootstrap:** Rust reference implementation retired (`rust-reference-final`).
   `bootstrap/seed/` holds the compiler's own split C units so building requires only `cc`.
-- **Two backends must agree:** C (default for `run`/`build`/`test`/`bench`) and interpreter
+- **Backends must agree:** C (default for `run`/`build`/`test`/`bench`), native and interpreter
   (`--backend=interp`, `repl`). Any observable difference (outside `backlog.md` allowed list)
   is a bug.
 - **Schedule/I-O fuzzing lives in the interpreter only (`--seed`):** it owns the scheduler

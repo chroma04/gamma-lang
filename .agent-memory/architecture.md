@@ -10,7 +10,7 @@ non-obvious mechanics needed to modify the compiler safely.
   `load/` (`core.gm` loads multi-file `lib/core`, `roots.gm` locates std/core/runtime) ->
   `sema/` (decls, layouts, `program.gm` backend view) -> `check/` -> `tir/` -> `eval/`.
 - Back ends are decoupled leaves: `interp/`, `repl/`, and `testing/` do not import `cgen/`.
-  Both back ends lower function bodies from LIR (`compiler/lir/{lower,lower_ctrl,lower_pat}.gm`);
+  All back ends lower function bodies from LIR (`compiler/lir/{lower,lower_ctrl,lower_pat}.gm`);
   inspect lowering with `gamma lir FILE`.
 - `lir/lower.gm` `escape` (`Tir` escapes) is NOT dead: generic checking can leave expressions
   that interp rejects at runtime and cgen reports as unsupported without breaking compilation.
@@ -60,6 +60,17 @@ non-obvious mechanics needed to modify the compiler safely.
   calls; plain indirect calls invoke `p` directly so constant function pointers devirtualize.
 - `types.gm`: `field_cty` returns `null` for `#simd` arrays so mirror structs preserve vector
   alignment instead of falling back to unaligned plain C arrays.
+
+## Native back end (`compiler/native/`)
+- One namespace over all files; pass order is in `lower_main.gm` (`optimize_fn`, `compile_fn`).
+- Invariants: a register integer is always extended to 64 bits by its Gamma type (`Store` drops
+  a needless `Ext` in `isel.gm` only); >64-bit ints are 16-byte memory pairs; `f16` is its bits
+  as `U16`; no `.Copy` may reach the emitter (`drop_copies`); phi args may be `NONE`; with any
+  vector op in a function every home is 16 bytes (`Emitter.wide`).
+- F32/F64 values may feed vector ops: only their first lane is defined.
+- Slots aligned > 16 are over-allocated and aligned in `isel.gm`, only if they survive SROA.
+- `rt_native.c` `_Static_assert`s mirror the offsets in `lower_fn.gm`/`lower_type.gm`.
+- Debug builds do not inline (backtraces show frames).
 
 ## Core, runtime, tools, bootstrap
 - `lib/core/`: multi-file prelude + `list.gm`, `map.gm`, `slice.gm`. Allowed to use

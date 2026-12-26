@@ -109,6 +109,17 @@ Compilers: Gamma (Clang 18.1 `-O3`), C (GCC 13.3 `-O3`), C++ (G++ 13.3 `-O3`), R
 | **Geomean (8 self-contained)** | — | — | — | — | **0.90×** | **0.90×** | **0.95×** |
 | **Geomean (all 10)** | — | — | — | — | **0.96×** | **0.94×** | **1.04×** |
 
+## Native back end vs Clang 18 C (`--mode=fast`, SSE2 both, 4-core Xeon 2.1 GHz, loaded host, CPU time)
+- Run time: nbody 1.00, spectralnorm 1.01, mandelbrot 1.19, fannkuch 0.84, fasta 1.36, revcomp
+  0.41, knucleotide 1.25, binarytrees 2.02, pidigits 2.06, regexredux 1.07; geomean 1.12x.
+- Build: ten benchmarks + hello 8.5x less CPU (0.07-0.13 s vs 0.22-3.2 s); Debug vs `gcc -Og`,
+  cold unit cache, 8.4x. The compiler: 285 s of clang CPU vs 7 s; 9.8 vs 12.7 MB; `check compiler`
+  0.80 vs 0.64 s.
+- What moved run time (2.59x before): inlining callees-first with 3 rounds (the most), whole
+  SSE registers for `#simd`, constant aggregates as static data, following decided branches in
+  one pass, 16-byte moves in one piece (two 8-byte ones stall store forwarding: mandelbrot
+  2.4x), no stack check in leaves.
+
 ## Native Safe mode (`--mode=safe` vs `--mode=checked`, Clang `-O2`, median of 3)
 - `nbody` (5M) 0.98×, `mandelbrot` (3000) 1.05×, `fannkuchredux` (10) 1.0×, `fasta` (2.5M)
   1.0–1.1×, `spectralnorm` (1500–3000) 1.7–1.9× (was 2.7×), `binarytrees` (15) 13–21× (was

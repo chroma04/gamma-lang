@@ -288,6 +288,7 @@ config :: fn() -> string!kit.Config needs Alloc + Env + Err + Fs + Proc {
     cfg.bless = Env.var("BLESS") is "1";
     cfg.github = Env.var("GITHUB_ACTIONS") is "true";
     cfg.c = try c_backend_available();
+    cfg.native = cfg.c and tg.arch is "X86_64" and tg.os is "Linux" and (Env.var("GAMMA_RUNNER") or "").len is 0;
     cfg.safe = try safe_available(cfg.c);
     cfg.safe_lane = cfg.safe and Env.var("GAMMA_TEST_SAFE") is "1";
     cfg

@@ -101,6 +101,8 @@ pub compile_entries :: fn(s: ^sema.Sema, entries: []const u32, select: bool, exe
 /// A program translated to C, with the runtime it is compiled with.
 Built :: struct {
     generated: cgen.Generated,
+    /// The program's object file instead of C code, from the native back end.
+    object: ?[]const u8 = null,
     rt_h: string,
     rt_c: string,
 }
@@ -113,6 +115,7 @@ generate_program :: fn(s: ^sema.Sema, roots_in: []const u32, entries: []const u3
     roots.extend(roots_in);
     for f in s.export_fns { if f not in roots { roots.push(f) } }
     if not check.prepare_codegen(s, roots.items) { return null }
+    if opts.native { return generate_native(s, entries, select, opts) }
     p := sema.prog(s);
     copts := match opts.mode {
         .Debug => cgen.Options(checks: true, debug: true, debug_info: opts.debug_info),
@@ -207,6 +210,7 @@ debug_flags :: fn(opts: ^const Options, version: ?string) -> []const string {
 /// (`exe.c`, and `exe.N.c` for the other units of a split build) and compiled with the
 /// toolchain of the session. Returns whether it succeeded, reporting why not.
 compile_built :: fn(b: ^const Built, exe: string, opts: Options) -> bool needs Alloc + Clock + Env + Err + Fs + Proc + Rand + Sys {
+    if object? = b.object { return link_native(b, object, exe, opts) }
     generated := &b.generated;
     c_file := str.format("{}.c", exe);
     if opts.emit_c {

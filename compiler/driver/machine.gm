@@ -1,0 +1,102 @@
+// `--backend=native`: builds with the native back end (`native/`), which makes the program's
+// object file itself. The C compiler makes only the runtime, once, and links.
+
+native :: import "../native"
+
+/// Whether the native back end can build for `opts`; reports why not.
+native_supported :: fn(opts: ^const Options) -> bool needs Err {
+    why: ?string = null;
+    if opts.target.arch is not "X86_64" or opts.target.os is not "Linux" {
+        why = "is for x86-64 Linux only so far"
+    } else if opts.mode is .Safe {
+        why = "has no Safe mode yet"
+    } else if opts.debug_info {
+        why = "has no debug information (`-g`) yet"
+    } else if opts.emit_c {
+        why = "makes no C to emit"
+    }
+    if x? = why {
+        eprint("gamma: the native back end {}: use `--backend=c`\n", x);
+        return false
+    }
+    true
+}
+
+/// `generate_program` by the native back end: the program's object file, and the runtime with
+/// the functions that only this back end uses.
+generate_native :: fn(s: ^sema.Sema, entries: []const u32, select: bool, opts: Options) -> ?Built needs Alloc + Env + Err + Fs + Proc + Rand + Sys {
+    if not native_supported(&opts) { return null }
+    p := sema.prog(s);
+    nopts := native.Options(checks: opts.mode is not .Fast, debug: opts.mode is .Debug);
+    // To find mistakes in the back end (`docs/contributing.md`).
+    if Env.var("GAMMA_NATIVE_CHECK") is "1" { nopts.verify = true }
+    if v? = Env.var("GAMMA_NATIVE_DUMP") { nopts.dump = v }
+    out := native.generate(&p, entries, select, nopts) or u => {
+        report_unsupported(s, cgen.Unsup(message: u.message, span: u.span));
+        return null
+    };
+    if out.text.len > 0 { eprint("{}", out.text) }
+    rt := load.runtime_dir(load.std_root());
+    rt_h := runtime_text("gm_rt.h") or return null;
+    rt_c := read_runtime_c(rt) or return null;
+    rt_n := runtime_text("rt_native.c") or return null;
+    Built(
+        generated: cgen.Generated(code: "", parts: cgen.Parts(), libs: out.libs),
+        object: out.object.items,
+        rt_h: rt_h,
+        rt_c: str.format("{}\n{}", rt_c, rt_n),
+    )
+}
+
+/// `compile_built` for the object file `object` of `generate_native`: links it with the
+/// runtime and the packages' C objects.
+link_native :: fn(b: ^const Built, object: []const u8, exe: string, opts: Options) -> bool needs Alloc + Clock + Env + Err + Fs + Proc + Rand + Sys {
+    tc := opts.toolchain or {
+        eprint("gamma: {}\n", opts.toolchain_error or "");
+        return false
+    };
+    source_ := runtime_source(b, false);
+    flags := rt_flags(&opts);
+    made := list(string);
+    defer for o in made { _ = fs.remove_all(o) };
+    runtime := runtime_object(&tc, flags.items, source_, "gm_nt", compiler_version(&tc)) or {
+        // No cache: beside the program.
+        c_file := str.format("{}.rt.tmp-{}.c", exe, pid_token());
+        o_file := str.format("{}.rt.tmp-{}.o", exe, pid_token());
+        made.push(c_file);
+        made.push(o_file);
+        if not write_output(c_file, source_) { return false }
+        argv := command(&tc, flags.items, [_]string("-c", "-o", o_file, c_file)[..]);
+        if not run_compiler(&tc, argv.items) { return false }
+        o_file
+    };
+    obj := str.format("{}.tmp-{}.o", exe, pid_token());
+    made.push(obj);
+    if not write_output(obj, object) { return false }
+    extras := opts.extras or pkg.extras();
+    link := no_link();
+    if not pkg.is_empty(&extras) {
+        link = package_link(&extras, &tc, exe, opts.mode is .Debug, false, opts.target) or e => {
+            eprint("{}\n", e);
+            return false
+        }
+    }
+    defer remove_objects(&link);
+    tail := list(string);
+    for x in ("-o", exe, obj, runtime) { tail.push(x) }
+    tail.extend(link.objects.items);
+    tail.extend(tc.ldflags);
+    tail.extend(library_args(&link, b.generated.libs, opts.target).items);
+    for x in ("-lm", "-pthread") { tail.push(x) }
+    argv := command(&tc, empty_slice(string), tail.items);
+    run_compiler(&tc, argv.items)
+}
+
+/// Writes `bytes` to `path`, reporting a failure.
+write_output :: fn(path: string, bytes: []const u8) -> bool needs Alloc + Err + Fs {
+    fs.write_all(path, bytes) or {
+        eprint("gamma: cannot write `{}`\n", path);
+        return false
+    };
+    true
+}

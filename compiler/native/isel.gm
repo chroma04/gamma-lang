@@ -1,0 +1,300 @@
+// Preparing a function for the machine: addressing modes, operations that the processor does
+// in several steps, constants next to their uses, and the order of the blocks.
+
+/// The largest copy that is done without a call.
+MAX_INLINE_COPY: i64 : 128
+
+select_instructions :: fn(f: ^Fn, m: ^Module) needs Alloc {
+    remove_dead(f);
+    uses := make_fill(f.ins.len, u32(0));
+    for b in f.order { for v in f.blocks[b].ins { for_each_operand(f, &f.ins[v], fn(x: u32) { uses[x] += 1 }) } }
+    for b in f.order {
+        old := f.blocks[b].ins;
+        out := list(u32);
+        out.reserve(old.len + 8);
+        for v in old { expand(f, m, v, &out, uses) }
+        f.blocks[b].ins = out
+    }
+    for k in 0..f.slots.len { if f.slots[k].align > 16 { f.slots[k].size += f.slots[k].align } }
+    remove_dead(f);
+    localize(f, m);
+    order_blocks(f)
+}
+
+/// Appends instruction `v` to `out`, in the form that the emitter knows.
+expand :: fn(f: ^Fn, m: ^Module, v: u32, out: ^List(u32), uses: []const u32) needs Alloc {
+    add :: fn(i: Ins) -> u32 needs Alloc {
+        x := f.new_ins(i);
+        out.push(x);
+        x
+    };
+    i := f.ins[v];
+    match i.op {
+        .Load => .Store => {
+            j := i;
+            fold_index(f, m, &j);
+            // The bits that are not stored do not matter.
+            while j.op is .Store and j.c is not NONE and f.ins[j.c].op is .Ext and mt_size(f.ins[j.c].ty) >= mt_size(j.ty) and not is_float_mt(j.ty) { j.c = f.ins[j.c].a }
+            if j.op is .Store and j.c is not NONE and f.ins[j.c].op is .Fconst and j.ty is not .V128 {
+                bits := f.ins[j.c].imm;
+                if j.ty is .F32 or fits32(bits) {
+                    j.ty = if j.ty is .F32 => .U32 else .I64;
+                    j.x = bits.wrap(u32);
+                    j.c = NONE
+                }
+            }
+            f.ins[v] = j
+        }
+        .Slot => if f.slots[i.x].align > 16 {
+            // The stack is aligned to 16 bytes: such a slot has room for an aligned value.
+            al := f.slots[i.x].align.to(i64);
+            s := add(Ins(op: .Slot, x: i.x, imm: al - 1));
+            x := add(Ins(op: .And, a: s, imm: -al));
+            f.ins[v] = Ins(op: .Add, a: x, imm: i.imm)
+        }
+        .MulO => {
+            unsigned_ := i.cc is .Ult;
+            if mt_size(i.ty) is 8 and unsigned_ {
+                h := add(Ins(op: .MulHiU, a: i.a, b: i.b));
+                _ = add(Ins(op: .Check, cc: .Ne, a: h, imm: 0, x: i.x));
+                f.ins[v] = Ins(op: .Mul, a: i.a, b: i.b)
+            } else if i.ty is .U32 {
+                p := add(Ins(op: .Mul, a: i.a, b: i.b));
+                h := add(Ins(op: .Shr, a: p, imm: 32));
+                _ = add(Ins(op: .Check, cc: .Ne, a: h, imm: 0, x: i.x));
+                f.ins[v] = Ins(op: .Copy, a: p);
+                f.ins[v] = Ins(op: .Or, a: p, imm: 0)
+            } else if mt_size(i.ty) < 4 {
+                p := add(Ins(op: .Mul, a: i.a, b: i.b));
+                r := add(Ins(op: .Ext, ty: i.ty, a: p));
+                _ = add(Ins(op: .Check, cc: .Ne, a: r, b: p, x: i.x));
+                f.ins[v] = Ins(op: .Or, a: p, imm: 0)
+            }
+        }
+        .MemCopy => if i.imm.bits(u64) > MAX_INLINE_COPY.bits(u64) {
+            n := add(Ins(op: .Iconst, imm: i.imm));
+            at := f.pool.len.to(u32);
+            f.pool.push(i.a);
+            f.pool.push(i.b);
+            f.pool.push(n);
+            f.ins[v] = Ins(op: .Call, ty: .None, imm: i64(m.extern("memcpy")), x: at, n: 3)
+        }
+        .MemZero => if i.imm.bits(u64) > MAX_INLINE_COPY.bits(u64) {
+            n := add(Ins(op: .Iconst, imm: i.imm));
+            z := add(Ins(op: .Iconst));
+            at := f.pool.len.to(u32);
+            f.pool.push(i.a);
+            f.pool.push(z);
+            f.pool.push(n);
+            f.ins[v] = Ins(op: .Call, ty: .None, imm: i64(m.extern("memset")), x: at, n: 3)
+        }
+        .Br => .BrCmp => {
+            // The test after a call for an exit in progress.
+            l := f.ins[i.a];
+            if l.op is not .TlsLoad or l.ty is not .S32 or l.imm is not 0 or uses[i.a] is not 1 or i.imm is not 0 or i.b is not NONE or i.cc not in (.Eq, .Ne) { return out.push(v) }
+            k := out.len;
+            while k > 0 and out[k - 1] is not i.a {
+                k -= 1;
+                if f.ins[out[k]].op in (.Call, .TlsStore) { k = 0 }
+            }
+            if k > 0 {
+                flip := i.op is .BrCmp and i.cc is .Eq;
+                f.ins[v] = Ins(op: .BrTls, x: if flip => i.n else i.x, n: if flip => i.x else i.n, imm: i64(l.x))
+            }
+        }
+        .Sel => {
+            c := f.ins[i.c];
+            if c.op is .Cmp and uses[i.c] is 1 {
+                _ = add(Ins(op: .Flags, cc: c.cc, a: c.a, b: c.b, imm: c.imm));
+                f.ins[v].c = NONE;
+                f.ins[v].cc = c.cc
+            }
+        }
+        _ => {}
+    }
+    out.push(v)
+}
+
+/// Makes an index out of an addition in the address of the load or store `i`.
+fold_index :: fn(f: ^const Fn, m: ^const Module, i: ^Ins) {
+    if i.b is not NONE or i.a is NONE { return }
+    x := &f.ins[i.a];
+    if x.op is not .Add or x.b is NONE { return }
+    base := x.a;
+    index := x.b;
+    scaled :: fn(v: u32) -> bool {
+        y := &f.ins[v];
+        y.op is .Shl and y.b is NONE and y.imm >= 0 and y.imm <= 3
+    };
+    if scaled(base) and not scaled(index) {
+        t := base;
+        base = index;
+        index = t
+    }
+    // A symbol's address has no room for an index, and a slot's is made in a register.
+    if f.ins[base].op is .Sym or (f.ins[index].op in (.Sym, .Slot) and f.ins[base].op is .Slot) { return }
+    if f.ins[index].op in (.Sym, .Slot) and not scaled(index) {
+        t := base;
+        base = index;
+        index = t
+    }
+    if f.ins[base].op is .Sym { return }
+    scale: u8 = 1;
+    if scaled(index) {
+        scale = u8(1) << f.ins[index].imm.to(u8);
+        index = f.ins[index].a
+    }
+    disp := i.imm;
+    // A constant added to the base or the index.
+    b := &f.ins[base];
+    if b.op is .Add and b.b is NONE and fits32(disp + b.imm) {
+        disp += b.imm;
+        base = b.a
+    }
+    n := &f.ins[index];
+    if n.op is .Add and n.b is NONE and fits32(disp + n.imm * i64(scale)) {
+        disp += n.imm * i64(scale);
+        index = n.a
+    }
+    if f.ins[base].op is .Sym or f.ins[index].op in (.Sym, .Slot, .Iconst) { return }
+    i.a = base;
+    i.b = index;
+    i.scale = scale;
+    i.imm = disp;
+    _ = m
+}
+
+/// Makes the constants and addresses that instructions need in a register just before them,
+/// once in each block, and takes the others out of the code: the emitter makes those where
+/// they are read.
+localize :: fn(f: ^Fn, m: ^const Module) needs Alloc {
+    // The clone of each value in the block at hand.
+    in_block := make_fill(f.ins.len, NONE);
+    here := make_fill(f.ins.len, NONE);
+    n := f.ins.len;
+    for b in f.order {
+        out := list(u32);
+        out.reserve(f.blocks[b].ins.len + 8);
+        xs := f.blocks[b].ins.items;
+        for k, v in enumerate(xs) {
+            i := f.ins[v];
+            if is_remat(&i) { continue }
+            clone :: fn(x: u32) -> u32 needs Alloc {
+                if usize(x) >= n or not is_remat(&f.ins[x]) { return x }
+                if in_block[x] is b { return here[x] }
+                in_block[x] = b;
+                c := f.new_ins(f.ins[x]);
+                here[x] = c;
+                out.push(c);
+                c
+            };
+            // An address that the instruction can hold itself.
+            direct :: fn(x: u32) -> bool {
+                a := &f.ins[x];
+                a.op is .Slot or (a.op is .Sym and i.b is NONE and m.syms[a.x].kind is not .Extern and fits32(i.imm + a.imm))
+            };
+            j := i;
+            match i.op {
+                .Load => .Store => {
+                    if i.a is not NONE and not direct(i.a) { j.a = clone(i.a) }
+                    if i.b is not NONE { j.b = clone(i.b) }
+                    if i.c is not NONE { j.c = clone(i.c) }
+                }
+                .MemCopy => .MemZero => {
+                    if not address_only(f, m, i.a) { j.a = clone(i.a) }
+                    if i.b is not NONE and not address_only(f, m, i.b) { j.b = clone(i.b) }
+                }
+                .AtomicSwap => .AtomicAdd => .AtomicCas => {
+                    if not address_only(f, m, i.a) { j.a = clone(i.a) }
+                    j.c = clone(i.c);
+                    if i.b is not NONE { j.b = clone(i.b) }
+                }
+                .TlsStore => j.c = clone(i.c),
+                .Flags => {
+                    j.a = clone(i.a);
+                    if i.b is not NONE { j.b = clone(i.b) }
+                    // What the `Sel` needs is made before the comparison, as making it may change
+                    // the flags.
+                    s := &f.ins[xs[k + 1]];
+                    insist(s.op is .Sel);
+                    _ = clone(s.a);
+                    _ = clone(s.b)
+                }
+                .Switch => j.a = clone(i.a),
+                .Phi => .Call => .Ret => .Trap => {}
+                .Vop => {
+                    j.a = clone(i.a);
+                    j.b = clone(i.b)
+                }
+                _ => {
+                    // One operand may be a constant that is made in the scratch register; the
+                    // memory operand of a float operation may be a constant.
+                    if i.a is not NONE { j.a = clone(i.a) }
+                    if i.b is not NONE and f.ins[i.b].op is not .Fconst { j.b = clone(i.b) }
+                    if i.c is not NONE { j.c = clone(i.c) }
+                }
+            }
+            f.ins[v] = j;
+            out.push(v)
+        }
+        f.blocks[b].ins = out
+    }
+}
+
+address_only :: fn(f: ^const Fn, m: ^const Module, x: u32) -> bool {
+    a := &f.ins[x];
+    a.op is .Slot or (a.op is .Sym and m.syms[a.x].kind is not .Extern)
+}
+
+/// Puts cold blocks last, and the test of a loop at its end.
+order_blocks :: fn(f: ^Fn) needs Alloc {
+    update_preds(f);
+    // Blocks that end in a trap are cold, and those that only lead to cold ones.
+    j := f.order.len;
+    while j > 0 {
+        j -= 1;
+        b := f.order[j];
+        t := terminator(f, b);
+        if j is 0 or f.blocks[b].cold { continue }
+        if t.op in (.Trap, .Unreachable) { f.blocks[b].cold = true }
+        some := false;
+        all := true;
+        for_each_target(f, t, fn(s: u32) {
+            some = true;
+            if not f.blocks[s].cold { all = false }
+        });
+        if some and all { f.blocks[b].cold = true }
+    }
+    hot := list(u32);
+    cold := list(u32);
+    for b in f.order { if f.blocks[b].cold => cold.push(b) else hot.push(b) }
+    // A loop whose test comes first jumps back to it from its end: with the test after the
+    // end, each round takes one jump less.
+    at := make_fill(f.blocks.len, NOWHERE);
+    for k, b in enumerate(hot.items) { at[b] = k }
+    k := hot.len;
+    while k > 1 {
+        k -= 1;
+        l := hot[k];
+        t := terminator(f, l);
+        if t.op is not .Jmp { continue }
+        h := t.x;
+        s := at[h];
+        if s is NOWHERE or s is 0 or s >= k { continue }
+        ht := terminator(f, h);
+        if ht.op not in (.BrCmp, .Br, .BrF, .BrTls) { continue }
+        // One way stays in the loop just after the test, and the other leaves it.
+        x := at[ht.x];
+        y := at[ht.n];
+        inside :: fn(z: usize) -> bool => z > s and z <= k;
+        if not ((x is s + 1 and not inside(y)) or (y is s + 1 and not inside(x))) { continue }
+        for z in s..k {
+            hot[z] = hot[z + 1];
+            at[hot[z]] = z
+        }
+        hot[k] = h;
+        at[h] = k
+    }
+    hot.extend(cold.items);
+    f.order = hot
+}

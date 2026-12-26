@@ -1,0 +1,628 @@
+// From LIR to the back end's own form: the state of the translation, how types are held in
+// registers and in memory, and the operations that the rest of the translation is made of.
+//
+// A value of a scalar type (an integer of up to 64 bits, a float, a `bool`, a pointer) is an
+// instruction. A value of any other type is the address of memory that holds it and does not
+// change while the value is used; it is most often a stack slot, which `sroa.gm` turns into
+// values if it is small. An `f16` is held as an integer, its bits.
+
+bigint :: import "../bigint"
+lir :: import "../lir"
+load :: import "../load"
+sema :: import "../sema"
+source :: import "../source"
+str :: import "std/str"
+tir :: import "../tir"
+types :: import "../types"
+
+Ty :: types.Ty
+TyKind :: types.TyKind
+EffectRef :: types.EffectRef
+EffectSet :: types.EffectSet
+
+/// A construct that the native back end does not translate.
+pub Unsup :: struct {
+    pub message: string,
+    pub span: source.Span,
+}
+
+unsupported :: fn(span: source.Span, what: string) -> Unsup needs Alloc =>
+    Unsup(message: str.format("not supported by the native back end yet: {} (build with `--backend=c`)", what), span: span)
+
+/// The options of a build.
+pub Options :: struct {
+    /// Checked and Debug builds; Fast builds leave the checks out.
+    pub checks: bool,
+    pub debug: bool,
+    /// To find mistakes in the back end: whether the form of each function is checked after
+    /// each pass, and part of the name of the functions to write out after each.
+    pub verify: bool = false,
+    pub dump: string = "",
+}
+
+/// The state of translating a program.
+Gen :: struct {
+    prog: ^sema.Prog,
+    s: ^sema.Sema,
+    m: Module,
+    opts: Options,
+    lir_cx: lir.Ctx,
+    /// The symbol of each function, and of its C entry point, by its number (`NONE`: not
+    /// needed so far).
+    fn_syms: List(u32),
+    c_syms: List(u32),
+    queue: List(Job),
+    funcs: List(Fn),
+    /// By function: the locals that nested functions reach.
+    captured: hash_map.HashMap((u32, u32), bool),
+    /// Whether a function has functions nested in it.
+    parents: []bool,
+    frames: hash_map.HashMap(u32, ^Frame),
+    effects: hash_map.HashMap(string, u32),
+    descs: hash_map.HashMap(u32, u32),
+    files: hash_map.HashMap(u32, u32),
+    /// The functions that compare and hash values of a type, by kind and type.
+    type_fns: hash_map.HashMap((u8, u32), u32),
+    handler_syms: hash_map.HashMap(u32, u32),
+    decl_syms: hash_map.HashMap(u32, u32),
+    statics: hash_map.HashMap(string, u32),
+    /// The symbols of the global variables, by index.
+    globals: List(u32),
+    /// The memory of compile-time values, by its address in the compiler: the symbol that
+    /// holds the value, and its type.
+    cells: hash_map.HashMap(usize, (u32, Ty)),
+    libs: List(string),
+}
+
+/// Something to translate.
+Job :: enum {
+    Fn(u32),
+    /// The C entry point of a function.
+    Wrapper(u32),
+    /// The function that compares (0: equal, 1: less) or hashes (2) values of a type.
+    TypeFn(kind: u8, ty: Ty, sym: u32),
+    /// The clause of a handler declaration as the runtime calls it.
+    DeclClause(decl: u32, op: u32, sym: u32),
+    /// The value in the compiler's memory that `sym` holds.
+    Cell(cell: ^tir.Cell, ty: Ty, sym: u32),
+}
+
+// ---------------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------------
+
+/// How a type is held.
+Rep :: enum {
+    /// Nothing: a type of size 0.
+    Unit,
+    Scalar(Mt),
+    Mem,
+}
+
+size_of :: fn(g: ^Gen, t: Ty) -> u64 needs Alloc => g.s.layout(t).size
+
+/// `n` rounded up to a multiple of `align`.
+round_up :: fn(n: u64, align: u64) -> u64 => (n + align - 1) / align * align
+
+align_of :: fn(g: ^Gen, t: Ty) -> u64 needs Alloc => g.s.layout(t).align.max(1)
+
+kind_of :: fn(g: ^const Gen, t: Ty) -> TyKind => g.s.tys.kind(t)
+
+/// The integer type in memory of `size` bytes.
+int_mt :: fn(signed: bool, size: u64) -> Mt => match size {
+    1 => if signed => .S8 else .U8,
+    2 => if signed => .S16 else .U16,
+    4 => if signed => .S32 else .U32,
+    _ => .I64,
+}
+
+rep_of :: fn(g: ^Gen, t: Ty) -> Rep needs Alloc => match g.kind_of(t) {
+    .Int(signed, _) => {
+        n := g.size_of(t);
+        if n is 0 { return .Unit }
+        if n > 8 => .Mem else .Scalar(int_mt(signed, n))
+    }
+    .Usize => .Isize => .Scalar(.I64),
+    .Float(bits) => .Scalar(if bits is 16 => .U16 else if bits is 32 => .F32 else .F64),
+    .Bool => .Scalar(.U8),
+    .Ptr(_) => .ManyPtr(_) => .Rawptr => .FnPtr(_) => .Scalar(.I64),
+    .Optional(inner) => if g.s.is_nullable_pointer(inner) => .Scalar(.I64) else .Mem,
+    .Never => .Unit,
+    _ => if g.size_of(t) is 0 => .Unit else .Mem,
+}
+
+/// An integer type: values are kept extended from `bits` bits, by their sign.
+Num :: struct {
+    signed: bool,
+    bits: u32,
+    /// Its size in memory, in bytes.
+    size: u64,
+}
+
+num_of :: fn(g: ^Gen, t: Ty) -> ?Num needs Alloc => match g.kind_of(t) {
+    .Int(signed, bits) => Num(signed: signed, bits: u32(bits), size: g.size_of(t)),
+    .Usize => Num(signed: false, bits: 64, size: 8),
+    .Isize => Num(signed: true, bits: 64, size: 8),
+    _ => null,
+}
+
+num_mt :: fn(n: Num) -> Mt => int_mt(n.signed, n.size)
+
+/// Whether the type has all the bits of its memory.
+num_exact :: fn(n: Num) -> bool => u64(n.bits) is n.size * 8
+
+/// A piece of a value that crosses a call in a register.
+Word :: struct {
+    off: u64,
+    mt: Mt,
+    /// Its bytes in the value, if `mt` is an integer that does not match a load: 3, 5, 6, 7.
+    n: u64,
+}
+
+/// How a value of type `t` crosses calls between Gamma functions.
+Passing :: enum {
+    /// Not at all: it has no bytes.
+    Nothing,
+    /// As one or two words.
+    Words([]Word),
+    /// By its address; as a result, in memory of the caller.
+    Address,
+}
+
+passing :: fn(g: ^Gen, t: Ty) -> Passing needs Alloc {
+    match g.rep_of(t) {
+        .Unit => return .Nothing,
+        .Scalar(mt) => return .Words(dupe([_]Word(Word(off: 0, mt: mt, n: mt_size(mt)))[..])),
+        .Mem => {}
+    }
+    size := g.size_of(t);
+    if size > 16 { return .Address }
+    out := list(Word);
+    if g.scalars(t, 0, &out) and merge_words(&out) and out.len <= 2 { return .Words(out.items) }
+    out.clear();
+    out.push(Word(off: 0, mt: .I64, n: size.min(8)));
+    if size > 8 { out.push(Word(off: 8, mt: .I64, n: size - 8)) }
+    .Words(out.items)
+}
+
+/// Appends the scalars that a value of type `t` is made of, `off` bytes in. False if there
+/// are too many to be of use.
+scalars :: fn(g: ^Gen, t: Ty, off: u64, out: ^List(Word)) -> bool needs Alloc {
+    if out.len > 8 { return false }
+    match g.rep_of(t) {
+        .Unit => return true,
+        .Scalar(mt) => {
+            out.push(Word(off: off, mt: mt, n: mt_size(mt)));
+            return true
+        }
+        .Mem => {}
+    }
+    push :: fn(at: u64, mt: Mt) needs Alloc { out.push(Word(off: off + at, mt: mt, n: mt_size(mt))) };
+    offs := g.s.layout(t).offsets;
+    match g.kind_of(t) {
+        .Int(_) => .Fn(_) => .Handler(_) => .Slice(_) => .Cont(_) => {
+            for k in 0..g.size_of(t) / 8 { push(k * 8, .I64) }
+        }
+        .Array(len, elem, _) => {
+            if len > 8 { return false }
+            n := g.size_of(elem);
+            for k in 0..len { if not g.scalars(elem, off + k * n, out) { return false } }
+        }
+        .Tuple(elems, _) => for k, e in enumerate(elems) { if not g.scalars(e, off + offs[k], out) { return false } }
+        .Optional(inner) => {
+            if not g.scalars(inner, off, out) { return false }
+            push(offs[1], .U8)
+        }
+        .Result(err, ok) => {
+            push(offs[0], .U8);
+            if not g.scalars(err, off + offs[1], out) or not g.scalars(ok, off + offs[1], out) { return false }
+        }
+        .Adt(id, _) => match g.s.adts[id].kind {
+            .Struct(def) => {
+                if u? = def.bits { return g.scalars(u, off, out) }
+                if def.packed { return false }
+                for k, f in enumerate(def.fields) { if not g.scalars(f.ty, off + offs[k], out) { return false } }
+            }
+            .Union(tag, variants) => {
+                if not g.scalars(tag, off + offs[0], out) { return false }
+                for v in variants { if p? = v.payload and not g.scalars(p, off + offs[1], out) { return false } }
+            }
+            .CUnion(_) => return false,
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// Joins the pieces that overlap, sorted by offset. False if one does not fit a register.
+merge_words :: fn(ws: ^List(Word)) -> bool needs Alloc {
+    ws.items.sort_by(fn(a, b: ^const Word) -> bool => a.off < b.off or (a.off is b.off and a.n > b.n));
+    out := list(Word);
+    for w in ws {
+        n := out.len;
+        if n > 0 and w.off < out[n - 1].off + out[n - 1].n {
+            p := &out[n - 1];
+            if p.off is w.off and p.mt is w.mt { continue }
+            // The first is as large as any at its place; one that reaches over its end does not
+            // fit.
+            if w.off + w.n > p.off + p.n { return false }
+            p.mt = if p.n is 8 => .I64 else unsigned(p.n);
+            continue
+        }
+        out.push(w)
+    }
+    ws.clear();
+    ws.extend(out.items);
+    true
+}
+
+// ---------------------------------------------------------------------------------
+// Building a function
+// ---------------------------------------------------------------------------------
+
+/// A value being used.
+Val :: enum {
+    /// Of a type without bytes.
+    Unit,
+    /// A scalar.
+    V(u32),
+    /// The address of memory that holds it.
+    At(u32),
+}
+
+/// The state of translating a function.
+Body :: struct {
+    g: ^Gen,
+    f: Fn,
+    /// The block that instructions are added to.
+    cur: u32,
+    /// Whether the code being made is only reached in rare cases.
+    cold: bool = false,
+    fid: u32 = NONE,
+    def: ?^const sema.Func = null,
+    lf: ?^const lir.Func = null,
+    /// The hidden parameters.
+    env: u32 = NONE,
+    cx: u32 = NONE,
+    inst: u32 = NONE,
+    out: u32 = NONE,
+    frame: ?^Frame = null,
+    /// The stack slot with the frame, or in the body of a `with … on`, the frame's address.
+    frame_slot: u32 = NONE,
+    frame_addr: u32 = NONE,
+    locals: []Home,
+    temps: []Val,
+    /// The values that are read where they were loaded from until something is written: the
+    /// address of each, by temporary (`NONE`: not such a one).
+    lazy: []u32,
+    pending: List(u32),
+    /// How many times each temporary is read.
+    uses: []u32,
+    labels: []u32,
+    scopes: List(Scope),
+    open: List(OpenBlock),
+    installing: List(Installing),
+    /// Where the function returns: its value is in the slot `ret`.
+    ret_block: u32 = NONE,
+    /// Where it returns with an exit in progress.
+    prop_block: u32 = NONE,
+    /// The last rung of the ladder.
+    ladder_block: u32 = NONE,
+    ret_slot: u32 = NONE,
+    span: source.Span = source.DUMMY,
+    failed: ?Unsup = null,
+    /// How many bodies of `with … on` the code is in.
+    outline: u32 = 0,
+    str_bytes: []?[]const u8,
+    bt_slot: u32 = NONE,
+}
+
+/// Where a local is.
+Home :: enum {
+    None,
+    Slot(u32),
+    /// `off` bytes into the frame.
+    Frame(u64),
+    /// At an address that is a value: a parameter in the caller's memory.
+    At(u32),
+}
+
+new_body :: fn(g: ^Gen, sym: u32) -> Body needs Alloc {
+    b := Body(
+        g: g,
+        f: new_fn(sym),
+        cur: 0,
+        locals: make_fill(0, Home.None),
+        temps: make_fill(0, Val.Unit),
+        lazy: make(u32, 0),
+        pending: list(u32),
+        uses: make(u32, 0),
+        labels: make(u32, 0),
+        scopes: list(Scope),
+        open: list(OpenBlock),
+        installing: list(Installing),
+        str_bytes: make_fill(T: ?[]const u8, 0, null),
+    );
+    e := b.f.new_block();
+    b.start(e);
+    b
+}
+
+/// Adds instruction `i` to the current block.
+add :: fn(b: ^Body, i: Ins) -> u32 needs Alloc {
+    v := b.f.new_ins(i);
+    b.f.blocks[b.cur].ins.push(v);
+    v
+}
+
+/// Adds the parameter word `k` of type `mt`.
+param :: fn(b: ^Body, mt: Mt) -> u32 needs Alloc {
+    k := b.f.params.len.to(u32);
+    b.f.params.push(mt);
+    b.add(Ins(op: .Param, ty: if is_float_mt(mt) => mt else .I64, x: k))
+}
+
+/// Makes `x` the block that instructions are added to, laid out next.
+start :: fn(b: ^Body, x: u32) needs Alloc {
+    b.f.order.push(x);
+    b.f.blocks[x].cold = b.cold;
+    b.cur = x
+}
+
+/// A new block that is not placed yet.
+fresh :: fn(b: ^Body) -> u32 needs Alloc => b.f.new_block()
+
+/// Ends the current block with `i`. What follows is not reached until `start`.
+end :: fn(b: ^Body, i: Ins) needs Alloc {
+    _ = b.add(i);
+    b.start(b.f.new_block())
+}
+
+goto :: fn(b: ^Body, x: u32) needs Alloc => b.end(Ins(op: .Jmp, x: x))
+
+/// Goes to `x` if `v` is not 0, else on.
+when_true :: fn(b: ^Body, v: u32, x: u32) needs Alloc {
+    n := b.fresh();
+    _ = b.add(Ins(op: .Br, a: v, x: x, n: n));
+    b.start(n)
+}
+
+when_false :: fn(b: ^Body, v: u32, x: u32) needs Alloc {
+    n := b.fresh();
+    _ = b.add(Ins(op: .Br, a: v, x: n, n: x));
+    b.start(n)
+}
+
+int :: fn(b: ^Body, v: i64) -> u32 needs Alloc => b.add(Ins(op: .Iconst, imm: v))
+
+op2 :: fn(b: ^Body, op: Op, x: u32, y: u32) -> u32 needs Alloc => b.add(Ins(op: op, a: x, b: y))
+
+/// `x op imm`, for a number that fits in 32 bits.
+op_imm :: fn(b: ^Body, op: Op, x: u32, imm: i64) -> u32 needs Alloc => b.add(Ins(op: op, a: x, imm: imm))
+
+cmp :: fn(b: ^Body, cc: Cc, x: u32, y: u32) -> u32 needs Alloc => b.add(Ins(op: .Cmp, cc: cc, a: x, b: y))
+
+cmp_imm :: fn(b: ^Body, cc: Cc, x: u32, imm: i64) -> u32 needs Alloc => if fits32(imm) => b.add(Ins(op: .Cmp, cc: cc, a: x, imm: imm)) else b.cmp(cc, x, b.int(imm))
+
+choose :: fn(b: ^Body, c: u32, x: u32, y: u32, ty: Mt = .I64) -> u32 needs Alloc => b.add(Ins(op: .Sel, ty: ty, a: x, b: y, c: c))
+
+/// The address of slot `s`.
+slot_addr :: fn(b: ^Body, s: u32) -> u32 needs Alloc => b.add(Ins(op: .Slot, x: s))
+
+sym_addr :: fn(b: ^Body, s: u32) -> u32 needs Alloc => b.add(Ins(op: .Sym, x: s))
+
+/// The address `off` bytes past `a`.
+offset :: fn(b: ^Body, a: u32, off: u64) -> u32 needs Alloc {
+    if off is 0 { return a }
+    i := b.f.ins[a];
+    n := off.to(i64);
+    if i.op in (.Slot, .Sym, .TlsAddr) or (i.op is .Add and i.b is NONE) {
+        if fits32(i.imm + n) {
+            i.imm += n;
+            return b.add(i)
+        }
+    }
+    if fits32(n) => b.op_imm(.Add, a, n) else b.op2(.Add, a, b.int(n))
+}
+
+/// The scalar of type `mt` at `off` bytes past `a`.
+get_mem :: fn(b: ^Body, mt: Mt, a: u32, off: u64 = 0) -> u32 needs Alloc => b.add(Ins(op: .Load, ty: mt, a: b.offset(a, off)))
+
+set_mem :: fn(b: ^Body, mt: Mt, a: u32, v: u32, off: u64 = 0) needs Alloc { _ = b.add(Ins(op: .Store, ty: mt, a: b.offset(a, off), c: v)) }
+
+/// Stores the constant `v`.
+set_const :: fn(b: ^Body, mt: Mt, a: u32, v: i64, off: u64 = 0) needs Alloc => b.set_mem(mt, a, b.int(v), off)
+
+copy_mem :: fn(b: ^Body, dst: u32, src: u32, n: u64) needs Alloc {
+    if n > 0 and dst is not src { _ = b.add(Ins(op: .MemCopy, a: dst, b: src, imm: n.to(i64))) }
+}
+
+zero_mem :: fn(b: ^Body, dst: u32, n: u64) needs Alloc {
+    if n > 0 { _ = b.add(Ins(op: .MemZero, a: dst, imm: n.to(i64))) }
+}
+
+/// A new stack slot for a value of type `t`; its address.
+temp_slot :: fn(b: ^Body, t: Ty) -> u32 needs Alloc => b.slot_bytes(b.g.size_of(t), b.g.align_of(t))
+
+slot_bytes :: fn(b: ^Body, size: u64, align: u64) -> u32 needs Alloc =>
+    b.slot_addr(b.f.new_slot(size, align))
+
+/// The value of type `t` at `a`: read now if it is a scalar, else the address itself.
+value_at :: fn(b: ^Body, t: Ty, a: u32, off: u64 = 0) -> Val needs Alloc => match b.g.rep_of(t) {
+    .Unit => .Unit,
+    .Scalar(mt) => .V(b.clean(t, b.get_mem(mt, a, off))),
+    .Mem => .At(b.offset(a, off)),
+}
+
+/// `v`, loaded from memory where the bits past the width of its type `t` may be anything.
+clean :: fn(b: ^Body, t: Ty, v: u32) -> u32 needs Alloc {
+    n := b.g.num_of(t) or return v;
+    if num_exact(n) => v else b.normal(n, v)
+}
+
+/// `v` cut to `n.bits` bits and extended by its sign.
+normal :: fn(b: ^Body, n: Num, v: u32) -> u32 needs Alloc {
+    if n.bits >= 64 { return v }
+    if n.bits in (8, 16, 32) { return b.add(Ins(op: .Ext, ty: int_mt(n.signed, u64(n.bits) / 8), a: v)) }
+    k := 64 - i64(n.bits);
+    if not n.signed and n.bits < 32 { return b.op_imm(.And, v, (i64(1) << n.bits) - 1) }
+    x := b.op_imm(.Shl, v, k);
+    b.op_imm(if n.signed => .Sar else .Shr, x, k)
+}
+
+/// Stores value `v` of type `t` at `off` bytes past `a`.
+store_at :: fn(b: ^Body, t: Ty, a: u32, v: Val, off: u64 = 0) needs Alloc => match v {
+    .Unit => {}
+    .V(x) => {
+        .Scalar(mt) = b.g.rep_of(t) else return;
+        b.set_mem(mt, a, x, off)
+    }
+    .At(x) => b.copy_mem(b.offset(a, off), x, b.g.size_of(t)),
+}
+
+/// The address of memory that holds `v`: where it is, or a new slot.
+addr_of :: fn(b: ^Body, t: Ty, v: Val) -> u32 needs Alloc => match v {
+    .Unit => b.int(8),
+    .At(a) => a,
+    .V(_) => {
+        s := b.temp_slot(t);
+        b.store_at(t, s, v);
+        s
+    }
+}
+
+/// The scalar `v`.
+scalar :: fn(b: ^Body, v: Val) -> u32 needs Alloc => match v {
+    .V(x) => x,
+    .Unit => b.int(0),
+    .At(_) => @unreachable(),
+}
+
+/// A zero value of type `t`.
+zero_val :: fn(b: ^Body, t: Ty) -> Val needs Alloc => match b.g.rep_of(t) {
+    .Unit => .Unit,
+    .Scalar(mt) => .V(if is_float_mt(mt) => b.add(Ins(op: .Fconst, ty: mt)) else b.int(0)),
+    .Mem => {
+        s := b.temp_slot(t);
+        b.zero_mem(s, b.g.size_of(t));
+        .At(s)
+    }
+}
+
+/// The word `w` of the value at `a`.
+get_word :: fn(b: ^Body, a: u32, w: ^const Word) -> u32 needs Alloc {
+    if mt_size(w.mt) is w.n { return b.get_mem(w.mt, a, w.off) }
+    v := NONE;
+    for (at, n) in pieces(w.n) {
+        if n is 0 { continue }
+        x := b.get_mem(unsigned(n), a, w.off + at);
+        if at > 0 { x = b.op_imm(.Shl, x, (at * 8).to(i64)) }
+        v = if v is NONE => x else b.op2(.Or, v, x)
+    }
+    v
+}
+
+set_word :: fn(b: ^Body, a: u32, w: ^const Word, v: u32) needs Alloc {
+    if mt_size(w.mt) is w.n { return b.set_mem(w.mt, a, v, w.off) }
+    for (at, n) in pieces(w.n) {
+        if n is 0 { continue }
+        x := if at > 0 => b.op_imm(.Shr, v, (at * 8).to(i64)) else v;
+        b.set_mem(unsigned(n), a, x, w.off + at)
+    }
+}
+
+/// The powers of two that `n` bytes (up to 8) are made of: offset and size of each.
+pieces :: fn(n: u64) -> [4](u64, u64) {
+    out: [4](u64, u64) = [4](u64, u64)(..(0, 0));
+    at: u64 = 0;
+    k: usize = 0;
+    for s in (8, 4, 2, 1) {
+        size := u64(s);
+        if n & size is not 0 {
+            out[k] = (at, size);
+            at += size;
+            k += 1
+        }
+    }
+    out
+}
+
+/// Whether `v` is the constant 0.
+is_zero :: fn(b: ^const Body, v: u32) -> bool => const_of(&b.f, v) is 0
+
+// ---------------------------------------------------------------------------------
+// Checks and traps
+// ---------------------------------------------------------------------------------
+
+/// A new site for a trap at `span`.
+site :: fn(b: ^Body, kind: SiteKind, msg: string, span: source.Span, arg: u32 = 0) -> u32 needs Alloc {
+    m := if msg.len is 0 => NONE else b.g.m.text(msg);
+    b.site_sym(kind, m, span, arg)
+}
+
+site_sym :: fn(b: ^Body, kind: SiteKind, msg: u32, span: source.Span, arg: u32 = 0) -> u32 needs Alloc {
+    l := b.g.where_is(span);
+    b.f.sites.push(Site(kind: kind, msg: msg, file: l.file, line: l.line, col: l.col, arg: arg));
+    (b.f.sites.len - 1).to(u32)
+}
+
+/// A place in the source, for the runtime.
+Where :: struct {
+    /// The symbol of the file's name.
+    file: u32,
+    line: u32,
+    col: u32,
+}
+
+where_is :: fn(g: ^Gen, span: source.Span) -> Where needs Alloc {
+    if span is source.DUMMY { return Where(file: NONE, line: 0, col: 0) }
+    f := g.s.l.sm.file(span.file);
+    lc := f.line_col(span.lo);
+    file := g.files.get(span.file) or NONE;
+    if file is NONE {
+        file = g.m.text(f.path);
+        g.files.put(span.file, file)
+    }
+    Where(file: file, line: lc.line, col: lc.col)
+}
+
+/// Traps with `msg` at `span` if `x cc y`.
+trap_cmp :: fn(b: ^Body, cc: Cc, x: u32, y: u32, msg: string, span: source.Span) needs Alloc {
+    _ = b.add(Ins(op: .Check, cc: cc, a: x, b: y, x: b.site(.Msg, msg, span)))
+}
+
+trap_imm :: fn(b: ^Body, cc: Cc, x: u32, imm: i64, msg: string, span: source.Span) needs Alloc {
+    if fits32(imm) { _ = b.add(Ins(op: .Check, cc: cc, a: x, imm: imm, x: b.site(.Msg, msg, span))) } else { b.trap_cmp(cc, x, b.int(imm), msg, span) }
+}
+
+/// Traps with `msg` if `v` is not 0.
+trap_true :: fn(b: ^Body, v: u32, msg: string, span: source.Span) needs Alloc => b.trap_imm(.Ne, v, 0, msg, span)
+
+/// Traps always.
+trap_now :: fn(b: ^Body, msg: string, span: source.Span) needs Alloc => b.end(Ins(op: .Trap, x: b.site(.Msg, msg, span)))
+
+/// A call of `sym` with the words `args`; the value has type `ty`.
+call_c :: fn(b: ^Body, sym: u32, ty: Mt, args: []const u32) -> u32 needs Alloc {
+    at := b.f.pool.len.to(u32);
+    b.f.pool.extend(args);
+    b.add(Ins(op: .Call, ty: ty, imm: i64(sym), x: at, n: args.len.to(u32)))
+}
+
+/// A call of the runtime's function `name`.
+call_rt :: fn(b: ^Body, name: string, ty: Mt, args: []const u32) -> u32 needs Alloc => b.call_c(b.g.m.extern(name), ty, args)
+
+/// The same without a value.
+do_rt :: fn(b: ^Body, name: string, args: []const u32) needs Alloc { _ = b.call_rt(name, .None, args) }
+
+/// The three arguments for the runtime that name the place `span`.
+where_args :: fn(b: ^Body, span: source.Span, out: ^List(u32)) needs Alloc {
+    l := b.g.where_is(span);
+    out.push(if l.file is NONE => b.int(0) else b.sym_addr(l.file));
+    out.push(b.int(i64(l.line)));
+    out.push(b.int(i64(l.col)))
+}
+
+/// Notes that the function cannot be translated, because of `what` at `span`.
+give_up :: fn(b: ^Body, span: source.Span, what: string) needs Alloc {
+    if b.failed is null { b.failed = unsupported(span, what) }
+}

@@ -56,6 +56,9 @@ pub Config :: struct {
     pub github: bool = false,
     /// Whether the C back end can be tested: a C compiler runs and `GAMMA_TEST_C` is not 0.
     pub c: bool = false,
+    /// The native back end can be tested: the C back end can (it links with the C compiler,
+    /// and with the runtime compiled by it) and the target is one it generates code for.
+    pub native: bool = false,
     /// Safe builds can be tested: the C back end can and `GAMMA_TEST_SAFE` is not 0.
     pub safe: bool = false,
     /// The Safe lane runs: `GAMMA_TEST_SAFE=1`.

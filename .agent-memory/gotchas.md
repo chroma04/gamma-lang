@@ -11,6 +11,10 @@ Current operational traps only. Delete entries once fixed or obsolete.
   different trees and fail fixed-point verification).
 - **Compiler path auto-discovery:** a binary at `target/<dir>/gamma` automatically finds the
   checkout's `lib/` and `runtime/`; binaries elsewhere need absolute `GAMMA_STD`/`GAMMA_RUNTIME`.
+- **Native back end bugs:** compare `--backend=c`; `GAMMA_NATIVE_CHECK=1` names the pass that
+  broke a function's form, `GAMMA_NATIVE_DUMP=TEXT` prints it after each pass. Fast self-build
+  twice (`selfhost/the_native*`) finds more than small tests. For a quick dev loop build the
+  compiler natively: `gamma build compiler --backend=native --mode=fast` (~7 s).
 - **Fast re-run without rebuild:** `GAMMA_TEST_COMPILER=target/bootstrap/gamma
   GAMMA_TEST_HARNESS=target/bootstrap/harness tools/test.sh PREFIX`.
 - **Downstream `gammac` consumers:** removing/changing a `pub` in `compiler/` can break

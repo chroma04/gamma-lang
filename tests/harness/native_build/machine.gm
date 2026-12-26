@@ -1,0 +1,63 @@
+// Builds with the native back end (`--backend=native`): what it links and refuses, that an
+// object file is the same each time, and that it compiles the compiler.
+
+SKIP_NO_NATIVE :: "the native back end does not build for this target"
+
+/// `build_and_run` with the native back end, which makes no C.
+build_native :: fn(t: ^kit.T, src, exe, cache: string, args: []const string) -> kit.Fail!() needs kit.Run {
+    c := t.gamma([_]string("build", "--backend=native", "-o", exe));
+    c.set("GAMMA_CACHE_DIR", cache);
+    c.set("GAMMA_NATIVE_CHECK", "1");
+    c.args(args);
+    c.arg(src);
+    _ = try t.run_ok(c);
+    run := try t.run(kit.command(exe));
+    try t.expect_text("the output of the program", "45\n", run.out);
+    try t.check(not fs.exists(c_of(exe)), "the native back end wrote C")
+}
+
+/// The runtime is compiled once for each mode; two builds of a program are the same bytes.
+native_builds_are_reproducible :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    if not t.cfg.native { return !t.skip(SKIP_NO_NATIVE) }
+    s := try setup(t, "native");
+    cache := kit.join(s.dir, "cache");
+    for mode in ("--mode=debug", "--mode=checked", "--mode=fast") {
+        a := kit.join(s.dir, "a");
+        b := kit.join(s.dir, "b");
+        try build_native(t, s.src, a, cache, [_]string(mode));
+        n := (try objects(t, cache)).len;
+        try build_native(t, s.src, b, cache, [_]string(mode));
+        try t.check((try objects(t, cache)).len is n, "{}: the runtime was compiled again", mode);
+        try t.check((try t.read(a)) is (try t.read(b)), "{}: two builds of one program differ", mode)
+    }
+}
+
+/// What the native back end cannot do is an error that names the back end which can.
+native_refuses_what_it_lacks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    if not t.cfg.native { return !t.skip(SKIP_NO_NATIVE) }
+    s := try setup(t, "native-refuses");
+    asm_src := kit.join(s.dir, "asm.gm");
+    try t.write(asm_src, "main :: fn() needs Sys { @asm(\"nop\", (), (), ()) }\n");
+    cases := [_](struct { args: []const string, want: string })(
+        (args: [_]string("--mode=safe", s.src)[..], want: "has no Safe mode yet"),
+        (args: [_]string("-g", s.src)[..], want: "has no debug information (`-g`) yet"),
+        (args: [_]string("--emit-c", s.src)[..], want: "makes no C to emit"),
+        (args: [_]string(asm_src)[..], want: "not supported by the native back end yet"),
+    );
+    for x in cases {
+        c := t.gamma([_]string("build", "--backend=native", "-o", kit.join(s.dir, "out")));
+        c.args(x.args);
+        out := try t.run(c);
+        try t.check(not out.success(), "a build with {} succeeded", x.args[0]);
+        try t.expect_contains("stderr", out.err, x.want);
+        try t.expect_contains("stderr", out.err, "--backend=c")
+    }
+    // A gcc has one target and is refused for that; clang has them all.
+    if kit.runs("clang") {
+        c := t.gamma([_]string("build", "--backend=native", "--target=aarch64-linux-gnu", "-o", kit.join(s.dir, "out"), s.src));
+        c.set("CC", "clang");
+        out := try t.run(c);
+        try t.check(not out.success(), "a build for AArch64 succeeded");
+        try t.expect_contains("stderr", out.err, "is for x86-64 Linux only so far")
+    }
+}

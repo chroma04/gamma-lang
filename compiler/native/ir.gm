@@ -1,0 +1,442 @@
+//! The native back end: translates a checked program to x86-64 machine code, without a C
+//! compiler.
+//!
+//! A function goes from LIR to the back end's own form (this file), a control-flow graph of
+//! basic blocks over values that are each written once; `lower*.gm` make it, with every
+//! local and every aggregate in a stack slot. `sroa.gm` turns slots into values, `opt.gm`
+//! simplifies, `inline.gm` puts small functions into their callers, `isel.gm` prepares the
+//! result for the machine (addressing modes, immediate operands, compare-and-branch),
+//! `regalloc.gm` assigns registers (a linear scan that splits live intervals),
+//! and `emit.gm` encodes the instructions (`asm.gm`). `elf.gm` writes an object file, which
+//! is linked with the runtime.
+
+/// No value, where an operand or an index is optional.
+NONE: u32 : 0xffff_ffff
+
+/// No place in a list.
+NOWHERE :: @max_value(usize)
+
+/// Stops the compiler if `ok` does not hold, which would be a mistake in it.
+insist :: fn(ok: bool) {
+    if not ok { trap("native back end: something that must hold does not") }
+}
+
+/// The type of a value in memory, or the width of an operation. A value in a register is
+/// `I64` (integers are kept sign- or zero-extended to 64 bits by their Gamma type), `F32` or
+/// `F64`, or `V128`: the 16 bytes of an SSE register, whatever lanes they are.
+pub Mt :: enum { None, U8, S8, U16, S16, U32, S32, I64, F32, F64, V128 }
+
+/// A condition: of integers (signed `Lt`…, unsigned `Ult`…), and for floats `Eq`, `Ne` and
+/// the unsigned ones, where a NaN makes all but `Ne` false.
+pub Cc :: enum { Eq, Ne, Lt, Le, Gt, Ge, Ult, Ule, Ugt, Uge }
+
+pub Op :: enum {
+    /// An instruction that was removed.
+    Nop,
+    /// The constant `imm`; `Fconst`: the float of type `ty` with the bits `imm`.
+    Iconst,
+    Fconst,
+    /// The address `imm` bytes into stack slot `x`, or into symbol `x`.
+    Slot,
+    Sym,
+    /// The address `imm` bytes into thread-local symbol `x`, in this thread.
+    TlsAddr,
+    /// Parameter word `x` of the function.
+    Param,
+    /// The value of `args[k]` when control came from the block's predecessor `k`.
+    Phi,
+    /// Another name for `a`; removed by `opt.gm`.
+    Copy,
+    // Integer arithmetic on 64 bits; the second operand is `b`, or `imm` if there is none.
+    Add,
+    Sub,
+    Mul,
+    And,
+    Or,
+    Xor,
+    Shl,
+    Shr,
+    Sar,
+    Neg,
+    Not,
+    /// Rotation left of a value of type `ty` (`U32` or `I64`).
+    Rotl,
+    /// The high half of the unsigned or signed 128-bit product.
+    MulHiU,
+    MulHiS,
+    /// Division (`ty` is `U32` or `S32` where 32 bits are enough, else `I64`); the divisor
+    /// is not 0 and the quotient fits.
+    DivU,
+    DivS,
+    RemU,
+    RemS,
+    /// `a` cut to the type `ty` and extended to 64 bits.
+    Ext,
+    /// The index of the highest or lowest set bit of `a`, which is not 0.
+    Bsr,
+    Bsf,
+    Bswap,
+    /// `a cc b` as 0 or 1; `Fcmp` for floats of type `ty`.
+    Cmp,
+    Fcmp,
+    /// `a` if `c` is not 0, else `b`. After `isel.gm`, `c` may be `NONE`: the condition is then
+    /// `cc` of the `Flags` just before.
+    Sel,
+    /// Compares `a` and `b` for the `Sel` that follows.
+    Flags,
+    /// Checked arithmetic on type `ty` (`cc` is `Ult` if it is unsigned, else `Lt`): traps at
+    /// site `x` if the result does not fit.
+    AddO,
+    SubO,
+    MulO,
+    /// Traps at site `x` if `a cc b`; `c` is a third value for the message.
+    Check,
+    /// The value of type `ty` at `a + b * scale + imm`. If `n` is not 0, another thread or a
+    /// device may change it, so each read is made.
+    Load,
+    /// Stores `c` (if `NONE`: the constant `x`, sign-extended) at `a + b * scale + imm`.
+    Store,
+    /// `Load` and `Store` of thread-local symbol `x` at offset `imm` (the value stored: `c`).
+    TlsLoad,
+    TlsStore,
+    /// Copies `imm` bytes from `b` to `a`, or zeroes `imm` bytes at `a`.
+    MemCopy,
+    MemZero,
+    // Floats of type `ty`.
+    Fadd,
+    Fsub,
+    Fmul,
+    Fdiv,
+    Fsqrt,
+    Fneg,
+    Fabs,
+    /// A signed 64-bit integer to a float of type `ty`; a float of type `ty` to one, towards 0.
+    IntToF,
+    FToInt,
+    /// To a float of type `ty` from the other float type.
+    FToF,
+    /// The bits of an integer as a float of type `ty`, and of a float of type `ty` as an integer.
+    BitsToF,
+    FToBits,
+    // Operations on whole SSE registers. `x` is the instruction: its second opcode byte, and
+    // above it its prefix. Floats may be operands too: they are the first lane of a register
+    // where the others may be anything.
+    /// `a op b`; if `n` is not 0, with the immediate byte `imm`.
+    Vop,
+    /// `op a`.
+    Vop1,
+    /// Lanes of `a` shifted by `imm` bits; bits 16 to 18 of `x` are part of the instruction.
+    Vshi,
+    /// An integer made of the sign bits of the lanes of `a`.
+    Vmask,
+    /// A call of symbol `imm`, or if `a` is a value, of that address, with `args`; the value
+    /// is of type `ty`. `Res2` is the second word a call `a` returns, of type `ty`.
+    Call,
+    Res2,
+    // Atomic operations on a value of type `ty` at `a`.
+    /// Swaps in `c`, or adds it; the value is the old one.
+    AtomicSwap,
+    AtomicAdd,
+    /// Stores `c` if the value is `b`; the value is the old one.
+    AtomicCas,
+    Fence,
+    // The last instruction of a block.
+    /// To block `x`.
+    Jmp,
+    /// To block `x` if `a` is not 0, else to `n`.
+    Br,
+    /// To block `x` if `a cc b`, else to `n`; `BrF` for floats of type `ty`.
+    BrCmp,
+    BrF,
+    /// To block `x` if the 32 bits of thread-local symbol `imm` are not 0, else to `n`. Made by
+    /// `isel.gm`.
+    BrTls,
+    /// To block `args[a]`, or if that is past the end, to block `c`.
+    Switch,
+    /// Returns `a` and `b`, of types `ty` and `ty2`.
+    Ret,
+    /// Traps at site `x` with values `a`, `b` and `c`.
+    Trap,
+    Unreachable,
+}
+
+/// An instruction; its index in `Fn.ins` names its value.
+pub Ins :: struct {
+    pub op: Op,
+    pub ty: Mt = .I64,
+    pub ty2: Mt = .None,
+    pub cc: Cc = .Eq,
+    pub scale: u8 = 1,
+    pub a: u32 = NONE,
+    pub b: u32 = NONE,
+    pub c: u32 = NONE,
+    pub x: u32 = 0,
+    pub n: u32 = 0,
+    pub imm: i64 = 0,
+}
+
+pub Block :: struct {
+    pub ins: List(u32),
+    pub preds: List(u32),
+    /// Rarely run: its code goes to the end of the function.
+    pub cold: bool = false,
+}
+
+/// A stack slot.
+pub Slot :: struct {
+    pub size: u64,
+    pub align: u64,
+}
+
+/// How a trap reports itself (the runtime's functions).
+pub SiteKind :: enum {
+    /// `gm_trap(msg, loc)`.
+    Msg,
+    /// `gm_trap_index(a, b, loc)`.
+    Index,
+    /// `gm_trap_slice(lo, hi, len, loc)`, where the check compares `lo` with `hi`, or `hi`
+    /// with the length.
+    SliceLoHi,
+    SliceHiLen,
+    /// `gm_trap_shift(a, msg, loc)`.
+    Shift,
+    /// `gm_trap_misaligned(a, b, loc)`: `arg` is the alignment.
+    Misaligned,
+    /// `gm_trap_unwrap(msg, a, loc)`: `msg` is the type descriptor.
+    Unwrap,
+    /// `gm_trap_lanes(msg, arg, a, loc)`.
+    Lanes,
+    /// `gm_trap_bytes(a, b, loc)`.
+    Bytes,
+}
+
+/// A place in the source where a function may trap, and how.
+pub Site :: struct {
+    pub kind: SiteKind,
+    /// The symbols of the message and of the file's name (`NONE`: no location).
+    pub msg: u32,
+    pub file: u32,
+    pub line: u32,
+    pub col: u32,
+    pub arg: u32 = 0,
+}
+
+pub Fn :: struct {
+    pub sym: u32,
+    pub ins: List(Ins),
+    /// The arguments of phis and calls, and the targets of switches.
+    pub pool: List(u32),
+    pub blocks: List(Block),
+    /// The blocks in the order they are laid out; the first is the entry.
+    pub order: List(u32),
+    pub slots: List(Slot),
+    pub sites: List(Site),
+    /// The types of the parameter words.
+    pub params: List(Mt),
+    /// The parameter words that come on the stack even if a register is free.
+    pub on_stack: List(u32),
+    /// Whether the prologue checks that the frame fits on the stack.
+    pub probe: bool = false,
+    pub inline: ?bool = null,
+    pub cold: bool = false,
+}
+
+/// Marks a call's argument that goes on the stack even if a register is free.
+STACK_ARG: u32 : 0x8000_0000
+
+new_fn :: fn(sym: u32) -> Fn needs Alloc => Fn(
+    sym: sym,
+    ins: list(Ins),
+    pool: list(u32),
+    blocks: list(Block),
+    order: list(u32),
+    slots: list(Slot),
+    sites: list(Site),
+    params: list(Mt),
+    on_stack: list(u32),
+)
+
+/// Whether parameter word `k` comes on the stack whatever registers are free.
+stack_param :: fn(f: ^const Fn, k: u32) -> bool {
+    for x in f.on_stack { if x is k { return true } }
+    false
+}
+
+/// A new block, not in the order yet.
+new_block :: fn(f: ^Fn) -> u32 needs Alloc {
+    f.blocks.push(Block(ins: list(u32), preds: list(u32)));
+    (f.blocks.len - 1).to(u32)
+}
+
+new_slot :: fn(f: ^Fn, size: u64, align: u64) -> u32 needs Alloc {
+    f.slots.push(Slot(size: size, align: align.max(1)));
+    (f.slots.len - 1).to(u32)
+}
+
+/// A new instruction, not in a block yet.
+new_ins :: fn(f: ^Fn, i: Ins) -> u32 needs Alloc {
+    f.ins.push(i);
+    (f.ins.len - 1).to(u32)
+}
+
+/// The arguments of the phi, call or switch `i`.
+args_of :: fn(f: ^const Fn, i: ^const Ins) -> []u32 => f.pool[i.x..i.x + i.n]
+
+// The instructions of vector operations that some pass knows.
+UNPCKLPD: u32 : 0x6614
+UNPCKHPD: u32 : 0x6615
+SHUFPD: u32 : 0x66c6
+SHUFPS: u32 : 0x00c6
+CMPPD: u32 : 0x66c2
+CMPPS: u32 : 0x00c2
+/// The low lane of `b` and the high one of `a`, of 8 bytes.
+MOVSD: u32 : 0xf210
+PAND: u32 : 0x66db
+PANDN: u32 : 0x66df
+POR: u32 : 0x66eb
+PXOR: u32 : 0x66ef
+PSUBB: u32 : 0x66f8
+PSUBUSW: u32 : 0x66d9
+PMINUB: u32 : 0x66da
+PMULLW: u32 : 0x66d5
+PCMPEQB: u32 : 0x6674
+PCMPGTB: u32 : 0x6664
+PACKSSDW: u32 : 0x666b
+PACKSSWB: u32 : 0x6663
+PUNPCKLBW: u32 : 0x6660
+PUNPCKHBW: u32 : 0x6668
+PMOVMSKB: u32 : 0x66d7
+PSLLW_7: u32 : 0x6_6671
+
+/// Whether values of type `t` are in SSE registers.
+is_float_mt :: fn(t: Mt) -> bool => t in (.F32, .F64, .V128)
+
+/// The size in bytes of a value of type `t` in memory.
+mt_size :: fn(t: Mt) -> u64 => match t {
+    .None => 0,
+    .U8 => .S8 => 1,
+    .U16 => .S16 => 2,
+    .U32 => .S32 => .F32 => 4,
+    .I64 => .F64 => 8,
+    .V128 => 16,
+}
+
+/// Whether instruction `i` has a value.
+has_value :: fn(i: ^const Ins) -> bool => match i.op {
+    .Nop => .Flags => .Check => .Store => .TlsStore => .MemCopy => .MemZero => .Fence => .Jmp => .Br => .BrCmp => .BrF => .BrTls => .Switch => .Ret => .Trap => .Unreachable => false,
+    .Call => i.ty is not .None,
+    _ => true,
+}
+
+/// Whether the value of `i` is a float.
+is_float_val :: fn(i: ^const Ins) -> bool => match i.op {
+    .Fconst => .Param => .Phi => .Copy => .Load => .TlsLoad => .Call => .Res2 => is_float_mt(i.ty),
+    .Fadd => .Fsub => .Fmul => .Fdiv => .Fsqrt => .Fneg => .Fabs => .IntToF => .FToF => .BitsToF => .Vop => .Vop1 => .Vshi => true,
+    .Sel => is_float_mt(i.ty),
+    _ => false,
+}
+
+is_terminator :: fn(op: Op) -> bool => op in (.Jmp, .Br, .BrCmp, .BrF, .BrTls, .Switch, .Ret, .Trap, .Unreachable)
+
+/// Whether `op` has pool arguments that are values.
+has_args :: fn(op: Op) -> bool => op in (.Phi, .Call)
+
+/// Whether the value of `i` depends on its operands only, so that equal instructions have
+/// equal values and one that is not used can go.
+is_pure :: fn(op: Op) -> bool => match op {
+    .Iconst => .Fconst => .Slot => .Sym => .TlsAddr => .Copy => true,
+    .Add => .Sub => .Mul => .And => .Or => .Xor => .Shl => .Shr => .Sar => .Neg => .Not => .Rotl => .MulHiU => .MulHiS => true,
+    .Ext => .Bsr => .Bsf => .Bswap => .Cmp => .Fcmp => .Sel => true,
+    .Fadd => .Fsub => .Fmul => .Fdiv => .Fsqrt => .Fneg => .Fabs => .IntToF => .FToInt => .FToF => .BitsToF => .FToBits => .Vop => .Vop1 => .Vshi => .Vmask => true,
+    _ => false,
+}
+
+/// Whether `i` can go if its value is not used.
+is_removable :: fn(i: ^const Ins) -> bool => is_pure(i.op) or (i.op is .Load and i.n is 0) or i.op in (.TlsLoad, .Param, .Phi, .DivU, .DivS, .RemU, .RemS, .Res2, .Nop)
+
+/// Calls `f` on the blocks that `i` may go to.
+for_each_target :: fn(E: effects, fun: ^const Fn, i: ^const Ins, f: fn(b: u32) needs E) needs E {
+    match i.op {
+        .Jmp => f(i.x),
+        .Br => .BrCmp => .BrF => .BrTls => {
+            f(i.x);
+            f(i.n)
+        }
+        .Switch => {
+            for b in fun.args_of(i) { f(b) }
+            f(i.c)
+        }
+        _ => {}
+    }
+}
+
+/// Calls `f` on each value that `i` reads, with its place in the instruction.
+for_each_operand :: fn(E: effects, fun: ^const Fn, i: ^const Ins, f: fn(v: u32) needs E) needs E {
+    if i.a is not NONE { f(i.a) }
+    if i.b is not NONE { f(i.b) }
+    if i.c is not NONE and i.op is not .Switch { f(i.c) }
+    if has_args(i.op) { for v in fun.args_of(i) { if v is not NONE { f(v & ~STACK_ARG) } } }
+}
+
+/// The last instruction of block `b`.
+terminator :: fn(f: ^const Fn, b: u32) -> ^Ins {
+    xs := f.blocks[b].ins.items;
+    &f.ins[xs[xs.len - 1]]
+}
+
+/// The condition that holds when `c` does not.
+negate_cc :: fn(c: Cc) -> Cc => match c {
+    .Eq => .Ne,
+    .Ne => .Eq,
+    .Lt => .Ge,
+    .Le => .Gt,
+    .Gt => .Le,
+    .Ge => .Lt,
+    .Ult => .Uge,
+    .Ule => .Ugt,
+    .Ugt => .Ule,
+    .Uge => .Ult,
+}
+
+/// The condition of `b cc a` where `c` is that of `a cc b`.
+swap_cc :: fn(c: Cc) -> Cc => match c {
+    .Eq => .Eq,
+    .Ne => .Ne,
+    .Lt => .Gt,
+    .Le => .Ge,
+    .Gt => .Lt,
+    .Ge => .Le,
+    .Ult => .Ugt,
+    .Ule => .Uge,
+    .Ugt => .Ult,
+    .Uge => .Ule,
+}
+
+/// Whether `a cc b` holds.
+eval_cc :: fn(c: Cc, a, b: i64) -> bool {
+    x := a.bits(u64);
+    y := b.bits(u64);
+    match c {
+        .Eq => a is b,
+        .Ne => a is not b,
+        .Lt => a < b,
+        .Le => a <= b,
+        .Gt => a > b,
+        .Ge => a >= b,
+        .Ult => x < y,
+        .Ule => x <= y,
+        .Ugt => x > y,
+        .Uge => x >= y,
+    }
+}
+
+/// `v` cut to type `t` and extended to 64 bits.
+eval_ext :: fn(t: Mt, v: i64) -> i64 => match t {
+    .U8 => i64(v.wrap(u8)),
+    .S8 => i64(v.wrap(i8)),
+    .U16 => i64(v.wrap(u16)),
+    .S16 => i64(v.wrap(i16)),
+    .U32 => i64(v.wrap(u32)),
+    .S32 => i64(v.wrap(i32)),
+    _ => v,
+}

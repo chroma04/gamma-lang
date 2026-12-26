@@ -1,8 +1,8 @@
-//! Runs a program with the interpreter and with the C back end, and compares what they do.
+//! Runs a program with the interpreter and the compiled back ends, and compares what they do.
 //!
 //! The reference is the interpreter with every bounds and slicing check kept
 //! (`GAMMA_KEEP_CHECKS`): the other configurations run the lowered code with the checks
-//! that comparisons prove removed, and both back ends share that removal, so only the
+//! that comparisons prove removed, and all back ends share that removal, so only the
 //! reference can show that it removed a check that fails.
 
 path :: import "std/path"
@@ -22,7 +22,8 @@ pub Outcome :: struct {
 pub Config :: struct {
     /// The gamma executable.
     pub gamma: string,
-    /// The C compilers to compare with the interpreter.
+    /// What to compare with the interpreter: C compilers, for the C back end, and `native`,
+    /// the native back end.
     pub ccs: []const string,
     /// The build mode passed to gamma.
     pub mode: string,
@@ -32,7 +33,7 @@ pub Config :: struct {
     pub timeout_s: u64,
 }
 
-/// The outcome of one configuration (`interp`, or the name of a C compiler).
+/// The outcome of one configuration (`interp`, the name of a C compiler, or `native`).
 pub Result :: struct {
     pub name: string,
     pub outcome: Outcome,
@@ -40,6 +41,9 @@ pub Result :: struct {
 
 /// Whether two outcomes are the same.
 same :: fn(a, b: ^const Outcome) -> bool => a.code is b.code and a.stdout is b.stdout and a.stderr is b.stderr
+
+/// The name of the native back end where a C compiler's may stand.
+pub NATIVE :: "native"
 
 /// Runs `argv` with the changes `env` (`NAME=value`) to its environment and collects its
 /// output. A program that runs longer than `timeout_s` seconds is killed, together with
@@ -57,18 +61,19 @@ run_with_timeout :: fn(argv: []const string, env: []const string, timeout_s: u64
     Outcome(stdout: string(o.out.items), stderr: string(o.err.items), code: code)
 }
 
-/// Runs `file` with the interpreter (`cc` is null) or the C back end compiled by `cc`;
+/// Runs `file` with the interpreter (`cc` is null), the native back end (`NATIVE`) or the C
+/// back end compiled by `cc`;
 /// `keep_checks` keeps the checks that lowering would remove.
 run_one :: fn(cfg: ^const Config, file: string, cc: ?string, keep_checks: bool) -> Outcome needs Alloc + Clock + Proc + Sys {
     argv := list(string);
     argv.push(cfg.gamma);
     argv.push("run");
     argv.push(str.format("--mode={}", cfg.mode));
-    argv.push(if cc is null => "--backend=interp" else "--backend=c");
+    argv.push(if cc is null => "--backend=interp" else if cc is NATIVE => "--backend=native" else "--backend=c");
     argv.push("--diag-format=short");
     argv.push(file);
     env := list(string);
-    if c? = cc { env.push(str.format("CC={}", c)) }
+    if c? = cc { env.push(if c is NATIVE => "GAMMA_NATIVE_CHECK=1" else str.format("CC={}", c)) }
     if keep_checks { env.push("GAMMA_KEEP_CHECKS=1") }
     cache := path.join_alloc([_]string(cfg.work, "cache"));
     env.push(str.format("GAMMA_CACHE_DIR={}", cache));

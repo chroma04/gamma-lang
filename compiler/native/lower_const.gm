@@ -1,0 +1,190 @@
+// Constants and global variables as static data. (Pointers in them are relocations, so that
+// nothing needs to run at the start of the program.)
+
+/// The symbol that holds the constant at `span`, of type `t`; null if it was not evaluated.
+const_sym :: fn(g: ^Gen, span: source.Span, t: Ty) -> ?u32 needs sema.Load {
+    id := g.s.const_id(span, t) or return null;
+    cell := g.s.consts[id].cell or return null;
+    g.cell_sym(cell, t)
+}
+
+/// The symbol that holds the value of type `t` in `cell`.
+cell_sym :: fn(g: ^Gen, cell: ^tir.Cell, t: Ty) -> u32 needs Alloc {
+    key := usize(cell.addr());
+    if x? = g.cells.get(key) { return x.0 }
+    s := g.m.add_data("", new_data(g.align_of(t), true));
+    g.cells.put(key, (s, t));
+    g.queue.push(.Cell(cell, t, s));
+    s
+}
+
+/// Static data with the value `v` of type `t`.
+value_data :: fn(g: ^Gen, v: tir.Value, t: Ty, align: u64, constant: bool) -> Unsup!Data needs sema.Load {
+    d := new_data(align.max(g.align_of(t)), constant);
+    d.bytes.reserve(g.size_of(t).to(usize));
+    for _ in 0..g.size_of(t) { d.bytes.push(0) }
+    try g.value_bytes(v, t, &d, 0);
+    d
+}
+
+/// The address of global variable `decl`.
+global_addr :: fn(b: ^Body, decl: usize, span: source.Span) -> u32 needs sema.Load {
+    g := b.g;
+    i := g.prog.global_index(decl) or {
+        b.give_up(span, "this variable");
+        return b.int(0)
+    };
+    gl := g.s.globals[i];
+    if gl.link_name is "errno" { return b.call_rt("__errno_location", .I64, empty_slice(u32)) }
+    s := g.global_sym(i) or u => {
+        if b.failed is null { b.failed = u }
+        return b.int(0)
+    };
+    if gl.thread_local => b.add(Ins(op: .TlsAddr, x: s)) else b.sym_addr(s)
+}
+
+/// The symbol of global variable number `i`.
+global_sym :: fn(g: ^Gen, i: usize) -> Unsup!u32 needs sema.Load {
+    while g.globals.len <= i { g.globals.push(NONE) }
+    if g.globals[i] is not NONE { return g.globals[i] }
+    gl := g.s.globals[i];
+    if name? = gl.link_name {
+        g.globals[i] = g.m.extern(name, gl.thread_local);
+        return g.globals[i]
+    }
+    align := g.align_of(gl.ty).max(gl.align or 1);
+    // Its value may hold its own address: the symbol first.
+    d := new_data(align, false);
+    d.tls = gl.thread_local;
+    d.size = g.size_of(gl.ty).max(1);
+    s := g.m.add_data("", d);
+    g.globals[i] = s;
+    if cell? = gl.value {
+        v := try g.value_data(cell.v, gl.ty, align, false);
+        v.tls = gl.thread_local;
+        v.size = g.size_of(gl.ty).max(1);
+        to := g.m.data_of(s) or @unreachable();
+        to^ = v
+    }
+    s
+}
+
+/// Writes the bytes of `v`, of type `t`, at `off` in `d`, which is as large as it needs.
+value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, d: ^Data, off: u64) -> Unsup!() needs sema.Load {
+    put :: fn(at: u64, x: u128, n: u64) { for k in 0..n { d.bytes[(at + k).to(usize)] = (x >> (8 * k)).wrap(u8) } };
+    point :: fn(at: u64, sym: u32, addend: i64) needs Alloc => d.relocs.push(Reloc(at: at, sym: sym, addend: addend));
+    bad :: fn(what: string) -> Unsup needs Alloc => unsupported(source.DUMMY, str.format("a compile-time {} of type `{}`", what, g.s.tys.show(t)));
+    offs := g.s.layout(t).offsets;
+    match v {
+        .Int(bits) => put(off, bits, g.size_of(t)),
+        .Float(x) => match g.kind_of(t) {
+            .Float(64) => put(off, u128(x.bits(u64)), 8),
+            .Float(32) => put(off, u128(x.to(f32).bits(u32)), 4),
+            _ => return !bad("float"),
+        }
+        .Bool(x) => put(off, if x => 1 else 0, 1),
+        .Null => {}
+        .Some(x) => {
+            .Optional(inner) = g.kind_of(t) else return !bad("optional");
+            try g.value_bytes(x^, inner, d, off);
+            if not g.s.is_nullable_pointer(inner) { put(off + offs[1], 1, 1) }
+        }
+        .Ok(x) => {
+            .Result(_, ok) = g.kind_of(t) else return !bad("result");
+            try g.value_bytes(x^, ok, d, off + offs[1])
+        }
+        .Err(x) => {
+            .Result(err, _) = g.kind_of(t) else return !bad("result");
+            put(off + offs[0], 1, 1);
+            try g.value_bytes(x^, err, d, off + offs[1])
+        }
+        .Variant(k, payload) => {
+            u := g.union_of(t) or return !bad("enum");
+            x := u.variants[k];
+            put(off + offs[0], (bigint.to_i128(x.tag) or 0).bits(u128), g.size_of(u.tag));
+            if y? = payload { try g.value_bytes(y^, x.payload or return !bad("enum"), d, off + offs[1]) }
+        }
+        .Agg(a) => match g.kind_of(t) {
+            .Array(_, elem, _) => for k, x in enumerate(a.elems) { try g.value_bytes(x, elem, d, off + u64(k) * g.size_of(elem)) }
+            .Tuple(elems, _) => for k, x in enumerate(a.elems) { try g.value_bytes(x, elems[k], d, off + offs[k]) }
+            .Adt(id, _) => {
+                .Struct(def) = g.s.adts[id].kind else return !bad("value");
+                if u? = def.bits { return g.value_bytes(.Int(try g.bits_of(v, t)), u, d, off) }
+                for k, x in enumerate(a.elems) { try g.value_bytes(x, def.fields[k].ty, d, off + offs[k]) }
+            }
+            _ => return !bad("value"),
+        }
+        .Ptr(pl) => {
+            pointee: Ty = match g.kind_of(t) {
+                .Ptr(_, p) => .ManyPtr(_, p) => p,
+                .Optional(inner) => match g.kind_of(inner) {
+                    .Ptr(_, p) => .ManyPtr(_, p) => p,
+                    _ => return !bad("pointer"),
+                }
+                _ => return !bad("pointer"),
+            };
+            (s, at) := g.place_of(pl, pointee) or return !bad("pointer");
+            point(off, s, at)
+        }
+        .Slice(start, len) => {
+            .Slice(_, elem) = g.kind_of(t) else return !bad("slice");
+            if len > 0 or start.path.len > 0 {
+                (s, at) := g.place_of(start, elem) or return !bad("slice");
+                point(off, s, at)
+            }
+            put(off + 8, u128(len), 8)
+        }
+        .Fn(f) => {
+            if g.kind_of(t) not in (.FnPtr(_), .Optional(_)) { return !bad("function value") }
+            // The address of a plain function where a function with a context is expected is
+            // marked, as at run time (`mark`).
+            point(off, g.fn_addr_sym(f), if g.is_plain(f) and not g.ptr_type_plain(t) => 1 else 0)
+        }
+        .Closure(_) => .Handler(_) => return !bad("function literal"),
+    }
+}
+
+/// The symbol and the offset in it of the place `pl`, which holds a value of type `pointee`.
+place_of :: fn(g: ^Gen, pl: tir.Place, pointee: Ty) -> ?(u32, i64) needs sema.Load {
+    // The type of the whole value: a constant's own, or for a literal, what the pointer says.
+    root: Ty = if x? = g.cells.get(usize(pl.cell.addr())) => x.1 else if pl.path.len is 0 => pointee else if pl.path.len is 1 and .Agg(a) = pl.cell.v => g.s.tys.array(u64(a.elems.len), pointee) else return null;
+    at: u64 = 0;
+    cur := root;
+    for i in pl.path {
+        match g.kind_of(cur) {
+            .Array(len, elem, _) => {
+                at += i * g.size_of(elem);
+                if i < len { cur = elem }
+            }
+            .Tuple(elems, _) => {
+                at += g.s.layout(cur).offsets[i];
+                cur = elems[i]
+            }
+            .Adt(id, _) => {
+                .Struct(def) = g.s.adts[id].kind else return null;
+                at += g.s.layout(cur).offsets[i];
+                cur = def.fields[i].ty
+            }
+            _ => return null,
+        }
+    }
+    (g.cell_sym(pl.cell, root), at.to(i64))
+}
+
+/// The bits of `v`, a value of a `#bits` field type `t` (§5.10.5).
+bits_of :: fn(g: ^Gen, v: tir.Value, t: Ty) -> Unsup!u128 needs Alloc {
+    w := g.s.field_bits(t);
+    low: u128 = if w >= 128 => ~u128(0) else (u128(1) << w) - 1;
+    match v {
+        .Bool(x) => return if x => 1 else 0,
+        .Int(x) => return x & low,
+        .Variant(k, _) => if u? = g.union_of(t) { return (bigint.to_i128(u.variants[k].tag) or 0).bits(u128) & low }
+        .Agg(a) => if bl? = g.s.bits_layout(t) {
+            raw: u128 = 0;
+            for k, x in enumerate(a.elems) { raw |= (try g.bits_of(x, bl.fields[k].ty)) << bl.fields[k].off }
+            return raw
+        }
+        _ => {}
+    }
+    !unsupported(source.DUMMY, "this value of a `#bits` field")
+}

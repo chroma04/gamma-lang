@@ -13,7 +13,8 @@
 //! - `exit: N` is the expected exit status (default 0).
 //! - `backend: interp` runs the case only on the interpreter. By default it also
 //!   runs through the C back end (`--backend=c`), where a C compiler is available
-//!   and `GAMMA_TEST_C` is not 0, and both must give the same result.
+//!   and `GAMMA_TEST_C` is not 0, and through the native back end (`--backend=native`) on
+//!   x86-64 Linux, and all must give the same result.
 //! - `os: unix` (or `windows`, `wasi`) runs the case only when compiling for that kind
 //!   of operating system, as the conformance tests' `//! os:` does: for an example
 //!   that runs other programs, which differ between systems.
@@ -63,7 +64,8 @@ Case :: struct {
     args: List(string),
     stdin: ?string = null,
     exit: u32 = 0,
-    c_backend: bool = true,
+    /// Whether it is also compiled.
+    compiled: bool = true,
     os: ?string = null,
 }
 
@@ -93,7 +95,7 @@ parse_case :: fn(t: ^kit.T, name: string) -> kit.Fail!Case needs Alloc + Fs {
             "exit" => {
                 case.exit = str.parse_int(u32, value) or return !t.fail("{}:{}: `exit` takes a number", file, n)
             }
-            "backend" where value is "interp" => { case.c_backend = false }
+            "backend" where value is "interp" => { case.compiled = false }
             "os" where value in ("unix", "windows", "wasi") => { case.os = value }
             _ => return !t.fail("{}:{}: unknown setting", file, n),
         }
@@ -105,36 +107,37 @@ parse_case :: fn(t: ^kit.T, name: string) -> kit.Fail!Case needs Alloc + Fs {
     case
 }
 
-/// Runs `case` on the interpreter, and through the C back end where it is available and
-/// the case wants it; both must give the expected output. With `BLESS=1` the interpreter's
+/// Runs `case` on the interpreter, and through the C and native back ends where they are
+/// available and the case wants it; all must give the expected output. With `BLESS=1` the interpreter's
 /// output becomes the expected one first.
 examples_run :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     case := try parse_case(t, t.param);
     if os? = case.os and os is not t.cfg.os_kind { return !t.skip("for {} only", os) }
     problems := list(u8);
-    try run_lane(t, &case, false, &problems);
-    if t.cfg.c and case.c_backend { try run_lane(t, &case, true, &problems) }
+    try run_lane(t, &case, "interp", &problems);
+    if t.cfg.c and case.compiled { try run_lane(t, &case, "c", &problems) }
+    if t.cfg.native and case.compiled { try run_lane(t, &case, "native", &problems) }
     if problems.len > 0 { return !t.fail("{}", string(problems.items)) }
 }
 
-run_lane :: fn(t: ^kit.T, case: ^const Case, c_lane: bool, problems: ^List(u8)) -> kit.Fail!() needs kit.Run {
-    lane := if c_lane => "[C back end]" else "[interpreter]";
+run_lane :: fn(t: ^kit.T, case: ^const Case, backend: string, problems: ^List(u8)) -> kit.Fail!() needs kit.Run {
+    lane := match backend {
+        "c" => "[C back end]",
+        "native" => "[native back end]",
+        _ => "[interpreter]",
+    };
     c := t.gamma([_]string(case.command));
     c.dir = examples_dir(t);
-    if c_lane {
-        c.arg("--backend=c")
-    } else if case.command is "run" {
-        // `run` goes through C by default.
-        c.arg("--backend=interp")
-    }
+    // `run` goes through C by default.
+    if backend is not "interp" or case.command is "run" { c.arg(str.format("--backend={}", backend)) }
     c.arg(case.example);
     c.args(case.args.items);
     if file? = case.stdin { c.stdin(try t.read(kit.join(examples_dir(t), file))) }
     out := try t.run(c);
 
     golden := kit.join(cases_dir(t), str.format("{}.stdout", case.name));
-    // Only the interpreter's output becomes the expected one: the C back end must agree with it.
-    if t.cfg.bless and not c_lane { try t.bless(golden, out.out) }
+    // Only the interpreter's output becomes the expected one: the others must agree with it.
+    if t.cfg.bless and backend is "interp" { try t.bless(golden, out.out) }
     if out.code() is not case.exit {
         problems.write("{} exit status {} (expected {})\nstderr:\n{}\n", lane, out.status, case.exit, out.err)
     }

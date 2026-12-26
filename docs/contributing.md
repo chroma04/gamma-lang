@@ -63,6 +63,10 @@ add its check and a row here.
 | The interpreter's `Bc` is 16 bytes; a `HashMap` slot keeps its state in padding | `@static_assert` in `interp/bc.gm`, `lib/core/map.gm` |
 | The memory of the check that a `match` is exhaustive does not grow with its search (`check/exhaust.gm`) | `long_expressions/exhaustiveness_search_releases_its_memory` (Linux) |
 | No test runs close to its time limit (a slower runner or a sanitizer would kill it) | a warning from the harness for every program that takes more than half its limit, an annotation on GitHub Actions |
+| The largest frame that the native back end leaves unchecked fits in the stack reserve with room for the runtime | `@static_assert` in `native/emit.gm` |
+| The layouts of the runtime's structs that natively compiled code reads and writes | `_Static_assert`s in `runtime/rt_native.c` |
+| The native back end makes the same bytes from the same program, and compiles the compiler to a fixed point | `native_build/native_back_end_builds_are_reproducible`, `selfhost/the_native_back_end_compiles_the_compiler_to_a_fixed_point` |
+| Each pass of the native back end leaves a function well formed (`check_fn` in `native/dump.gm`) | the conformance tests and the `native` lane, which set `GAMMA_NATIVE_CHECK=1` |
 | `docs/architecture.md` names every module of `compiler/`; every target of `fuzz/` type-checks | `selfhost/architecture_names_every_module`, `selfhost/fuzz_targets_type_check` |
 | The theorems about the core language and about two of the compiler's analyses hold (`proofs/README.md`), with no unfinished step; the machine they are about does what the compiler does | `lake build` in `proofs/`; `proofs/compare.sh` ("Proofs" in CI) |
 | Safe builds reuse no memory that a thread may still access, in any interleaving of a small model of the protocol, and each part of the protocol is needed | `proofs/reclaim/check.sh` ("Proofs" in CI) |
@@ -187,7 +191,7 @@ what it checks, what it needs and when it skips itself.
 | `GAMMA_TEST_HARNESS` | a prebuilt harness executable, instead of building one (for example one cross-built for Windows) |
 | `GAMMA_TEST_C` | `0` skips the lanes that need a C compiler; `1` makes a missing C compiler a failure (CI sets it) |
 | `GAMMA_TEST_SAFE` | `1` adds the Safe lane to the conformance tests; `0` turns the Safe tests off |
-| `GAMMA_TEST_LANE` | `safe`, `s390x`, `aarch64`, `arm`, `riscv32`, `wasi`, `ubsan` or `asan`: the lane of the `lanes` suite (below) |
+| `GAMMA_TEST_LANE` | `safe`, `s390x`, `aarch64`, `arm`, `riscv32`, `wasi`, `ubsan`, `asan` or `native`: the lane of the `lanes` suite (below) |
 | `GAMMA_TEST_TIMEOUT` | seconds a program may run (default 600); the program and everything it started are killed, and one that takes more than half of it is reported with a warning |
 | `GAMMA_TEST_TMPDIR` | where tests keep their files (default `target/test-tmp`) |
 | `GAMMA_TEST_FILTER` | the same as `--filter` |
@@ -280,6 +284,12 @@ test runs through C (`gamma test` always does). The C lane needs a C compiler (`
 without one it is skipped, unless `GAMMA_TEST_C=1` is set (as in CI), which makes that a
 failure. The C runtime has its own tests (`tools/test.sh runtime/`, in `runtime/rt_test.c`).
 
+To find a mistake in the native back end (`--backend=native`), two variables help:
+`GAMMA_NATIVE_CHECK=1` checks the form of each function after each pass and names the pass
+that broke it, and `GAMMA_NATIVE_DUMP=TEXT` writes the functions whose symbol contains `TEXT`
+to standard error after each pass. A program that goes wrong only in some build mode, or only
+with this back end, is usually found soonest by comparing it with `--backend=c`.
+
 Large builds are split into several C files compiled in parallel (see
 [`architecture.md`](architecture.md#the-c-back-end)). Test programs are too small to be split,
 so CI runs the conformance tests and the examples with `GAMMA_C_UNITS=3` as well, which splits
@@ -289,8 +299,8 @@ every build except Safe ones into three units (and fails a build that cannot be 
 GAMMA_C_UNITS=3 tools/test.sh conformance/ examples/
 ```
 
-Both back ends translate function bodies from LIR (see
-[`architecture.md`](architecture.md#the-lowered-form-lir)), so a lowering bug shows in both
+All back ends translate function bodies from LIR (see
+[`architecture.md`](architecture.md#the-lowered-form-lir)), so a lowering bug shows in all of them
 the same way: the conformance tests' expected output, which comes from the specification,
 is what catches it. `gamma lir FILE` prints what a program lowers to.
 
@@ -314,6 +324,7 @@ does nothing:
 | `wasi` | builds for `wasm32-wasi`, runs under Wasmtime | clang with the WASI C library, `wasmtime` |
 | `ubsan` | builds for the host with `-fsanitize=undefined -fno-sanitize-recover=undefined`, in each test's own mode: a report stops the program | gcc or Clang (`CC`) with the sanitizer runtime |
 | `asan` | builds for the host with `-fsanitize=address -fno-omit-frame-pointer`, in each test's own mode, with leak checking and also for the Safe builds of `tests/conformance/safe` (`ASAN_OPTIONS=detect_leaks=1:allocator_may_return_null=1`): a report stops the program | gcc or Clang (`CC`) with the sanitizer runtime (`libclang-rt-*-dev` on Debian and Ubuntu) |
+| `native` | builds with the native back end, in Checked mode for the tests in the default mode, so that it optimizes them | x86-64 Linux |
 
 ```sh
 GAMMA_TEST_LANE=aarch64 tools/test.sh lanes/
@@ -337,7 +348,9 @@ undefined (calling a function through a pointer re-typed to its C ABI split, whi
 sanitizer reports) is marked `//! ubsan: skip <reason>`. Nor may they have memory errors or
 leaks; a test whose behavior AddressSanitizer changes by design (a stack overflow, which it
 reports itself instead of the trap, as these builds have no stack probes) is marked
-`//! asan: skip <reason>`. The runtime tells the sanitizer of every switch between fibers
+`//! asan: skip <reason>`. On x86-64 Linux the `run` and `test` tests also run through the
+native back end, in their own mode; a test of something it does not have yet is marked
+`//! native_backend: skip <reason>`. The runtime tells the sanitizer of every switch between fibers
 (`__sanitizer_start_switch_fiber`), so fibers on stacks of any kind are checked like the
 thread's own. CI has a job for each lane (the s390x one also runs the C runtime tests, the
 WASI one the `wasi` suite, the `ubsan` one both gcc and Clang and the runtime tests under
@@ -377,16 +390,17 @@ aborts at start with `free(): invalid pointer`.
 
 ### Examples
 
-The programs in `examples/` are run by the `examples` suite on both back ends (the
-interpreter and C). Each run of an example is a file `tests/examples/<case>.run`, naming the
-example and giving its arguments, standard input and expected exit status, next to the
-expected output `<case>.stdout`; the format is described in the header of
+The programs in `examples/` are run by the `examples` suite on every back end (the
+interpreter, C and, on x86-64 Linux, the native one). Each run of an example is a file
+`tests/examples/<case>.run`, naming the example and giving its arguments, standard input and
+expected exit status, next to the expected output `<case>.stdout`; the format is described
+in the header of
 [`tests/harness/examples/examples.gm`](../tests/harness/examples/examples.gm). A new example
-needs at least one case (a test checks this) and must be formatted with `gamma fmt`. Programs
-run with `examples/` as their working directory, so a case's paths are the ones the example's
-doc comment tells readers to type. A case for an example that runs other programs (`sh`,
-`sleep`) takes `os: unix`, and is skipped on other systems. `BLESS=1` rewrites the `.stdout`
-files:
+needs at least one case (a test checks this) and must be formatted with `gamma fmt`.
+Programs run with `examples/` as their working directory, so a case's paths are the ones the
+example's doc comment tells readers to type. A case for an example that runs other programs
+(`sh`, `sleep`) takes `os: unix`, and is skipped on other systems. `BLESS=1` rewrites the
+`.stdout` files:
 
 ```sh
 tools/test.sh --filter wordfreq examples/
@@ -725,10 +739,11 @@ wrong. `--oracle-only` checks only the oracle programs (10,000 seeds take about 
 
 Each program runs with the interpreter (`gamma run --backend=interp`) twice, and with the
 C back end (`gamma run --backend=c`) compiled by every C compiler listed in `--cc` (default:
-gcc and clang; compilers that are not installed are skipped). Standard output, standard
+gcc and clang; compilers that are not installed are skipped) and, on x86-64 Linux, with the
+native back end (`native` in the same list). Standard output, standard
 error (with the program's path replaced by `FILE`) and the exit status must be equal. The
 reference, `interp`, runs with `GAMMA_KEEP_CHECKS=1`, which keeps every bounds and slicing
-check; `interp-elided` and the C runs have the checks that comparisons prove removed. Both
+check; `interp-elided` and the compiled runs have the checks that comparisons prove removed. All
 back ends run the same lowered code, so a check removed wrongly makes them agree with each
 other: only the reference shows it.
 

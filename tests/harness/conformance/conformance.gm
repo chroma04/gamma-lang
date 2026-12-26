@@ -21,6 +21,8 @@
 //! - `//! ubsan: skip <reason>` leaves a test out of the `ubsan` lane (`tests/harness/lanes`),
 //!   for tests that do on purpose what C calls undefined, such as calling a function through
 //!   a pointer re-typed to its C ABI split.
+//! - `//! native_backend: skip <reason>` keeps a test from running through the native back
+//!   end (below), for tests of what it does not have yet.
 //! - `//! asan: skip <reason>` leaves a test out of the `asan` lane, for tests whose behavior
 //!   AddressSanitizer changes, such as a stack overflow it reports itself instead of the trap.
 //! - `//! arch: x86_64` (or `aarch64`, …) runs the test only when compiling for that
@@ -166,6 +168,7 @@ pub Expectations :: struct {
     pub safe_skip: bool = false,
     pub ubsan_skip: bool = false,
     pub asan_skip: bool = false,
+    pub native_backend_skip: bool = false,
     pub needs_f16: bool = false,
     pub needs_threads: bool = false,
     pub needs_sockets: bool = false,
@@ -274,6 +277,11 @@ parse_directive :: fn(t: ^kit.T, file: string, line: u32, d: string, e: ^Expecta
             return !t.fail("{}:{}: expected `asan: skip <reason>`", file, line)
         }
         e.asan_skip = true
+    } else if v? = str.strip_prefix(d, "native_backend:") {
+        if str.strip_prefix(str.trim(v), "skip ") is null {
+            return !t.fail("{}:{}: expected `native_backend: skip <reason>`", file, line)
+        }
+        e.native_backend_skip = true
     } else if str.strip_prefix(d, "native:") is not null {
         e.native = true
     } else if v? = str.strip_prefix(d, "exit:") {
@@ -396,12 +404,14 @@ wasi_tmp_dir :: fn(t: ^const kit.T) -> string needs Alloc + Fs {
     forward_slashes(path.relative_to(dir, t.cfg.root) or dir)
 }
 
-/// Runs a `run` or `test` test (`command`) through the C back end in build mode `mode`
-/// and compares it with the expectations.
-run_c :: fn(t: ^kit.T, command, target, golden: string, exp: ^const Expectations, mode: ?string, stderr_golden: ?string) -> kit.Fail!() needs kit.Run {
-    lane := if mode is "safe" => "[C back end, Safe build]" else "[C back end]";
-    c := t.gamma([_]string(command, "--backend=c", "--diag-format=short"));
-    if Env.var("GAMMA_TEST_DEBUG_INFO") is "1" { c.arg("-g") }
+/// Runs a `run` or `test` test (`command`) through the back end `backend` (`c` or `native`)
+/// in build mode `mode` and compares it with the expectations.
+run_compiled :: fn(t: ^kit.T, backend, command, target, golden: string, exp: ^const Expectations, mode: ?string, stderr_golden: ?string) -> kit.Fail!() needs kit.Run {
+    lane := if backend is "native" => "[native back end]" else if mode is "safe" => "[C back end, Safe build]" else "[C back end]";
+    c := t.gamma([_]string(command, str.format("--backend={}", backend), "--diag-format=short"));
+    // The back end checks the form of each function after each of its passes.
+    if backend is "native" { c.set("GAMMA_NATIVE_CHECK", "1") }
+    if Env.var("GAMMA_TEST_DEBUG_INFO") is "1" and backend is "c" { c.arg("-g") }
     if m? = mode { c.arg(str.format("--mode={}", m)) }
     if f? = exp.filter {
         if command is "test" { c.arg(str.format("--filter={}", f)) }
@@ -543,10 +553,14 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     stdout_golden := with_ext(p, "stdout");
     // `test` uses the C back end already.
     if compiled and not exp.native and exp.stage is .Run and cfg.c {
-        try run_c(t, command, target, stdout_golden, &exp, exp.mode, stderr_golden)
+        try run_compiled(t, "c", command, target, stdout_golden, &exp, exp.mode, stderr_golden)
     }
     if compiled and not exp.safe_skip and (exp.mode is null or exp.mode is "checked") and cfg.safe_lane {
-        try run_c(t, command, target, stdout_golden, &exp, "safe", null)
+        try run_compiled(t, "c", command, target, stdout_golden, &exp, "safe", null)
+    }
+    // The `native` lane runs these tests in Checked mode, where it optimizes them.
+    if compiled and not exp.native_backend_skip and cfg.native {
+        try run_compiled(t, "native", command, target, stdout_golden, &exp, exp.mode, stderr_golden)
     }
 }
 
@@ -556,5 +570,5 @@ run_safe_only :: fn(t: ^kit.T, target: string, exp: ^const Expectations) -> kit.
         return !t.fail("{}: `mode: safe` applies only to `run` and `test` tests without diagnostics", t.param)
     }
     if not t.cfg.safe { return !t.skip("needs Safe builds") }
-    run_c(t, stage_command(exp.stage), target, with_ext(t.param, "stdout"), exp, "safe", null)
+    run_compiled(t, "c", stage_command(exp.stage), target, with_ext(t.param, "stdout"), exp, "safe", null)
 }

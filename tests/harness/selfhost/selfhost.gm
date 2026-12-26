@@ -20,6 +20,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
         out.push(kit.Test(name: "the_compiler_compiles_itself_to_a_fixed_point", run: fixed_point));
         out.push(kit.Test(name: "split_emitted_c_builds_the_program", run: split_emitted_c));
         out.push(kit.Test(name: "the_compiler_splits_into_units_by_file", run: compiler_splits));
+        out.push(kit.Test(name: "the_native_back_end_compiles_the_compiler_to_a_fixed_point", run: native_fixed_point));
         out.push(kit.Test(name: "packaged_compiler_runs_from_its_installed_layout", run: packaged_compiler))
     }
 }
@@ -115,6 +116,23 @@ fixed_point :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if d? = first_difference(c1, c2) {
         return !t.fail("the C that stage 2 generates differs from stage 1's at line {}:\nstage 1: {}\nstage 2: {}", d.line, d.expected, d.actual)
     }
+}
+
+/// The compiler that the native back end makes of the compiler makes the same one of it, byte
+/// for byte, in Fast mode, which puts the most of the back end to work.
+native_fixed_point :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    if not t.cfg.native { return !t.skip("the native back end does not build for this target") }
+    dir := try t.scratch("selfhost-native");
+    first := kit.join(dir, "gamma1");
+    second := kit.join(dir, "gamma2");
+    build :: [_]string("build", "--backend=native", "--mode=fast", "-o");
+    c := t.gamma(build[..]);
+    c.args([_]string(first, "compiler"));
+    _ = try t.run_ok(c);
+    d := t.gamma_at(first, build[..]);
+    d.args([_]string(second, "compiler"));
+    _ = try t.run_ok(d);
+    try t.check((try t.read(first)) is (try t.read(second)), "the compiler built by its native build differs from it")
 }
 
 /// The compiler's own C splits into units by source file, as the bootstrap seed holds it

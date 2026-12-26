@@ -23,8 +23,9 @@ AST
 TIR                          typed intermediate representation (tir/)
   ├─▶ eval/                  compile-time evaluation (spec §17)
   ▼
-LIR                          lowered function bodies, which both back ends translate (lir/)
+LIR                          lowered function bodies, which the back ends translate (lir/)
   ├─▶ interp/                interpreter: --backend=interp (run, test, bench), gamma repl
+  ├─▶ native/                x86-64 machine code: --backend=native → linker → executable
   └─▶ cgen/                  C code generation → system C compiler → executable
 ```
 
@@ -43,7 +44,7 @@ programs), which gives programs a development loop with no C compiler and a refe
 semantics that the native back end is tested against: every `run` conformance test runs on
 both and the results must agree.
 
-### Why C as the native target
+### Why C as the default native target
 
 Generating C keeps the implementation portable and lets the system C compiler do register
 allocation and optimization. The features that C cannot express directly are provided by a
@@ -78,6 +79,12 @@ did not need LLVM: a vector mask read as bits with one byte movemask (`first()` 
 reading the mask's bytes as words, and the C back end now does the same
 (`cgen/vector.gm`).
 
+What a back end of Gamma's own gains is build time, which the C compiler takes nearly all of,
+and that is what the native back end is for ([below](#the-native-back-end)): it makes
+machine code from the same LIR and builds most programs in a fraction of a second. It is for
+one target, has no Safe mode, and its code is on average slightly slower than Clang's, so C stays
+the default.
+
 ### Demand-driven semantic analysis
 
 Type checking and compile-time evaluation depend on each other: checking `buf: [BLOCK * 2]u8`
@@ -111,7 +118,8 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/lir/` | LIR, function bodies lowered from TIR for the back ends (the interpreter compiles from it in `interp/vm_lir*.gm`): its instructions (`lir.gm`), the lowering (`lower.gm`, `lower_ctrl.gm`, `lower_pat.gm`), the removal of proven bounds and slicing checks (`checks.gm`), the verifier (`verify.gm`), the `gamma lir` dump (`dump.gm`) and the census of checks that `--notes` reports (`notes.gm`) |
 | `compiler/interp/` | the interpreter |
 | `compiler/cgen/` | the C back end |
-| `compiler/driver/` | the C toolchain and target selection, native builds (`native.gm`, `link.gm`), the cache of runtimes, packages and programs (`rtcache.gm`, `pkg_cache.gm`, `run_cache.gm`), the interpreter entry, the options and the table of command-line options (`flags.gm`), from which the usage text is generated, and the `--notes` report (`notes.gm`) |
+| `compiler/native/` | the native back end: x86-64 machine code for Linux |
+| `compiler/driver/` | the C toolchain and target selection, native builds (`native.gm`, `link.gm`; `machine.gm` for the native back end), the cache of runtimes, packages and programs (`rtcache.gm`, `pkg_cache.gm`, `run_cache.gm`), the interpreter entry, the options and the table of command-line options (`flags.gm`), from which the usage text is generated, and the `--notes` report (`notes.gm`) |
 | `compiler/pkg/` | the package manager: git and archive dependencies, resolution (`resolve.gm`, `select.gm`, `checkout.gm`), `gamma.lock`, build settings, the cache, `gamma new` |
 | `compiler/testing/` | `gamma test` and `gamma bench`: running, reporting, coverage |
 | `compiler/fmt/` | the source formatter behind `gamma fmt` |
@@ -336,7 +344,7 @@ stable text form, which tests of the compiler use.
 | exact arithmetic for untyped constants | `sema/untyped.gm` |
 | `foreign` blocks, `#global`s, C compatibility | `sema/foreign.gm` |
 | `#soa` types | `sema/soa.gm` |
-| layouts: sizes, alignments and field offsets, for the checker and both back ends; `#bits` field layouts | `sema/layout.gm`, `sema/adt.gm` |
+| layouts: sizes, alignments and field offsets, for the checker and the back ends; `#bits` field layouts | `sema/layout.gm`, `sema/adt.gm` |
 | the stack bytes a call is charged (`frame_cost`), shared by the C back end, the interpreter and `@stack_size` | `sema/frame.gm` |
 | the per-function context, scopes, statements, loops | `check/func.gm` |
 | bindings and destructuring, local types; assignments | `check/bindings.gm`, `check/assign.gm` |
@@ -401,7 +409,7 @@ Core modules see the prelude's private declarations and may use a few host-facin
 `remap`), and the system services behind the default handlers (`@sys_read`,
 `@clock_now`, `@clock_wall`, `@clock_sleep`, `@rand_fill`, the file system and network
 calls). Services that can fail return a count or a negative error code that the
-prelude turns into an `IoError`, so both back ends report errors identically. They may also
+prelude turns into an `IoError`, so all back ends report errors identically. They may also
 use `is` and `@hash` on unconstrained type parameters: the map's public constructors require
 `Eq` exactly when the default hashing is used. The whole core library is checked on every
 compilation, so mistakes in it surface immediately.
@@ -466,7 +474,7 @@ them into static storage and the interpreter lays them out in its memory.
 
 `compiler/lir/` lowers a checked, monomorphic function body from TIR to one form that a back
 end can run or translate directly, and on which analyses such as the removal of checks a
-loop's range proves can be done once. Both back ends translate every body from it: the
+loop's range proves can be done once. The back ends translate every body from it: the
 interpreter compiles it for its register machine (`interp/vm_lir.gm`, below) and the C back
 end translates it to C (`cgen/lirc.gm`), with expression helpers that take C values
 (operators, builtins, coercions, calls, formatted output). Each temporary becomes a C
@@ -946,7 +954,7 @@ stack size, and roughly matches the interpreter's.
 **Values.** Scalars (integers up to 128 bits, floats, `bool`, pointers) are
 native C values. Every other type is a struct whose fields are read and written
 with `memcpy` at the layout's offsets (`cgen/types.gm`). Values therefore have
-the same bytes in both back ends. Integers narrower than their C storage are
+the same bytes in every back end. Integers narrower than their C storage are
 kept sign- or zero-extended, and arithmetic checks the Gamma type's range.
 
 A struct, tuple, array, optional, result or tagged union is a *typed struct*
@@ -1185,7 +1193,7 @@ bits (two words for a wider one), a float's bits as `f64`, a pointer's address,
 or result, the length of a slice. Arrays and slices of `u8`, strings above all,
 go in eight bytes per word. A table can use the low bits of the result: the
 test `tests/conformance/run/hash_structure.gm` checks that near keys spread
-over them, and pins the values, which both back ends must compute on every
+over them, and pins the values, which every back end must compute on every
 target.
 
 **Calling conventions and foreign code.** A function whose effects are at most
@@ -1502,6 +1510,72 @@ semantics are §18.7 of the specification.
 - **Diagnostics.** Safe memory errors trap through `gm_trap` with a descriptive
   reason, the offending address/bounds, the Gamma source location
   (`file:line:col`), and exit status 134.
+
+## The native back end
+
+`--backend=native` (`compiler/native/`, for x86-64 Linux) goes from LIR to an ELF object
+file without a C compiler. `driver/machine.gm` links the object with the runtime by the
+system's `cc`; the runtime is the same C as ever (`gm_rt.c`, with `rt_native.c` after it),
+compiled once for each mode and set of flags and kept in the cache directory. What the back
+end does not do yet is an error that says to use `--backend=c`: Safe mode, `-g`, `@asm`,
+`#callconv(.Win64)` and other targets.
+
+The compiler's own form of a function (`ir.gm`) is a control-flow graph of basic blocks over
+values that are each written once (SSA), with phis at joins. An integer in a register is
+always extended to 64 bits as its Gamma type says, so a comparison or a conversion to a wider
+type needs no instruction; integers over 64 bits are two words in memory.
+
+| Files | Contents |
+| --- | --- |
+| `ir.gm`, `cfg.gm`, `dump.gm` | the instructions; predecessors, dominators and block order; functions as text, and the check of their form |
+| `data.gm` | the symbols and static data of the object file |
+| `lower.gm`, `lower_fn.gm`, `lower_inst.gm`, `lower_with.gm`, `lower_arith.gm`, `lower_builtin.gm`, `lower_type.gm`, `lower_const.gm`, `lower_main.gm` | LIR to the graph: functions, the C calling convention of foreign code, handlers and unwinding, checked arithmetic, builtins, type descriptors, constants, the program's entry and the order of the passes |
+| `lower_simd.gm`, `lower_vector.gm` | operations of `#simd` types: on whole SSE2 registers where the instruction set has them, or else lane by lane |
+| `sroa.gm` | stack slots to values |
+| `opt.gm` | the simplifications: constants, algebra, common subexpressions, loads whose value is known, branches that are decided, division by constants, vector operations |
+| `inline.gm` | the functions in the order callees first; copying small ones into their callers; dropping what nothing names any more |
+| `isel.gm` | addressing modes, immediate operands, compare-and-branch, large and aligned stack slots, the final order of the blocks |
+| `regalloc.gm` | registers |
+| `emit.gm`, `asm.gm`, `elf.gm` | the prologue, the instructions of each function, moves between places; the encoder; the object file |
+
+Lowering is simple-minded: every local, temporary and aggregate gets a stack slot. Then
+`split_slots` turns each slot whose address does not escape into one value for each part
+that is read or written, which removes nearly all of them, structs, slices and optionals
+included. Functions are simplified callees first, so that a caller takes in the finished
+body of a small callee (`worth` in `inline.gm` has the limits), and its slots and constants
+meet the caller's in the next round. Debug builds do not inline, since their backtraces show
+a frame for each function.
+
+Registers are given out by a linear scan over live intervals with holes, which splits an
+interval where a register is not free for all of it (Wimmer and Mössenböck's algorithm,
+working on SSA form as Wimmer and Franz describe). A value that is not always in a register is stored
+once, where it is made. Blocks marked cold (traps, `else` of a failed check, code after
+`#cold` calls) count little when it chooses what to spill, and go to the end of the function;
+each trap is a call in a stub there, whose arguments name its site.
+
+Values are represented, laid out and passed as in the C back end where the runtime or foreign
+code sees them: type descriptors, evidence frames, fibers' entry functions, `#export` and
+`foreign` functions with the System V convention. Between
+Gamma functions an aggregate goes by address. `rt_native.c` asserts the layout of each struct
+that generated code touches.
+
+One pass over the finished functions of a program writes the object: the code in one section, each
+table and constant once, and relocations against sections, which are what a linker handles
+fastest.
+
+What the design leaves out on purpose: a loop optimizer and a vectorizer (`#simd` is how a
+program asks for vectors), alias analysis beyond stack slots and constant data, and
+instruction scheduling. The programs of the Benchmarks Game take 1.12 times the time of
+Clang's `-O3` on the C back end's code (the geometric mean of the ten, with SSE2 in both), and
+build in an eighth of the time. The compiler itself builds in 7 s of processor time instead of
+285 s with Clang, and that build checks the compiler 1.2 to 1.3 times as slowly. The largest gaps are `binarytrees` (2.0 times), whose allocator is an effect
+handler that the C back end specializes calls for (`cgen/spec.gm`), and `pidigits` (2.1),
+where two halves of one 128-bit product are two multiplications.
+
+Much of the plan follows FTLC, a C and C++ compiler built for speed whose documentation
+describes its design (<https://github.com/rysana-os/ftlc>): a single linear scan with splitting instead
+of a graph-coloring allocator, passes that visit each function a fixed number of times, an
+own encoder and object writer, and a runtime compiled ahead of time.
 
 ## Tests and benchmarks
 
