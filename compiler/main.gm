@@ -73,12 +73,12 @@ USAGE_HEAD ::
     \\  doc     write the API documentation of a module as Markdown or HTML (gamma doc --help)
     \\  lint    check a package with its tests and report the findings of the lint rules
     \\  fix     check a program and apply the fixes its diagnostics suggest
-    \\  build   compile a program to a native executable via the system C compiler, or
-    \\          without it (--backend=native, on x86-64 Linux)
-    \\  run     compile a program via C and run it, or run it in the interpreter (--backend=interp);
+    \\  build   compile a program to an executable: straight to machine code in debug mode on
+    \\          x86-64 Linux, else via the system C compiler (--backend=c|native chooses)
+    \\  run     compile a program and run it, or run it in the interpreter (--backend=interp);
     \\          arguments after the file go to the program
     \\  test    run the test declarations of a module and of the modules of its package
-    \\          that it imports, compiled into one executable via C
+    \\          that it imports, compiled into one executable
     \\  bench   run the bench declarations the same way and report the time per run
     \\          (compiled in fast mode unless --mode is given)
     \\  new, init, fetch, update, add, remove, cache
@@ -318,7 +318,8 @@ apply_option :: fn(opts: ^driver.Options, hit: driver.Hit) needs Alloc + Env + E
         .Backend => {
             if value is "interp" and opts.command not in (.Run, .Test, .Bench) { usage_error("`--backend=interp` is supported by `run`, `test` and `bench` only: `build` makes an executable") }
             opts.interp = value is "interp";
-            opts.native = value is "native"
+            opts.native = value is "native";
+            opts.through_c = value is "c"
         }
         .RunTest => { opts.run_test = str.parse_int(usize, value) or usage_error(str.format("`--run-test` needs a number, not `{}`", value)) }
         .Offline => { opts.offline = true }

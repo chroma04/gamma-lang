@@ -38,6 +38,11 @@ pub Options :: struct {
     /// each pass, and part of the name of the functions to write out after each.
     pub verify: bool = false,
     pub dump: string = "",
+    /// Debug information (`dwarf.gm`): the text of the gdb pretty printers, and the directory
+    /// that the paths of source files start from.
+    pub debug_info: bool = false,
+    pub gdb_script: string = "",
+    pub dir: string = "",
 }
 
 /// The state of translating a program.
@@ -53,6 +58,8 @@ Gen :: struct {
     c_syms: List(u32),
     queue: List(Job),
     funcs: List(Fn),
+    /// Where the bodies of `funcs` are until they are optimized.
+    bodies: Allocator,
     /// By function: the locals that nested functions reach.
     captured: hash_map.HashMap((u32, u32), bool),
     /// Whether a function has functions nested in it.
@@ -72,6 +79,12 @@ Gen :: struct {
     /// holds the value, and its type.
     cells: hash_map.HashMap(usize, (u32, Ty)),
     libs: List(string),
+    /// The C functions around the `@asm` of the program.
+    asm_c: List(u8),
+    asm_count: u32 = 0,
+    /// With debug information: the functions of the program, and their numbers by symbol.
+    debug_fns: List(DebugFn),
+    debug_fids: hash_map.HashMap(u32, u32),
 }
 
 /// Something to translate.
@@ -315,6 +328,8 @@ Body :: struct {
     outline: u32 = 0,
     str_bytes: []?[]const u8,
     bt_slot: u32 = NONE,
+    /// The block and the place in the source of the last `Line`.
+    marked: (u32, source.Span) = (NONE, source.DUMMY),
 }
 
 /// Where a local is.
@@ -621,6 +636,37 @@ where_args :: fn(b: ^Body, span: source.Span, out: ^List(u32)) needs Alloc {
     out.push(b.int(i64(l.line)));
     out.push(b.int(i64(l.col)))
 }
+
+/// With debug information, says that the code to come is that of `span`.
+mark_line :: fn(b: ^Body, span: source.Span) needs Alloc {
+    if not b.g.opts.debug_info or usize(span.file) >= b.g.s.l.sm.files.len { return }
+    if b.marked.0 is b.cur and b.marked.1.file is span.file and b.marked.1.lo is span.lo { return }
+    b.marked = (b.cur, span);
+    _ = b.add(Ins(op: .Line, x: span.file, imm: i64(span.lo)))
+}
+
+/// With debug information, says that the function being made is `f`, whose frame is at
+/// `frame_addr`.
+debug_fn :: fn(b: ^Body, f: u32) needs Alloc {
+    g := b.g;
+    if not g.opts.debug_info { return }
+    g.debug_fids.put(b.f.sym, f);
+    x := DebugFn(sym: b.f.sym, fid: f, slot: NONE, indirect: false);
+    if g.locals_shown() {
+        i := &b.f.ins[b.frame_addr];
+        if i.op is .Slot { x.slot = i.x } else {
+            // It has the frame of another.
+            x.indirect = true;
+            x.slot = b.f.new_slot(8, 8);
+            b.set_mem(.I64, b.slot_addr(x.slot), b.frame_addr)
+        }
+        b.f.slots[x.slot].pinned = true
+    }
+    g.debug_fns.push(x)
+}
+
+/// Whether every local is kept in the frame of its function, for a debugger.
+locals_shown :: fn(g: ^const Gen) -> bool => g.opts.debug_info and g.opts.debug
 
 /// Notes that the function cannot be translated, because of `what` at `span`.
 give_up :: fn(b: ^Body, span: source.Span, what: string) needs Alloc {

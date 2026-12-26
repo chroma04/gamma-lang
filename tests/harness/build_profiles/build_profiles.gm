@@ -88,8 +88,8 @@ fails_with :: fn(w: ^const World, dir: string, args: []const string, needle: str
     w.t.expect_contains("the error message", out.err, needle)
 }
 
-/// The names of the object files in the cache other than the runtime's, the units of
-/// generated code and the objects of package C sources kept in `native/` (`obj-*`): the
+/// The names of the object files in the cache other than the runtime's (`gm_rt-*`, and `gm_nt-*`
+/// for the native back end), the units of generated code and the objects of package C sources kept in `native/` (`obj-*`): the
 /// objects a build makes for itself alone are removed after linking, so none stays.
 package_objects :: fn(w: ^const World) -> []string needs Alloc + Fs {
     names := list(string);
@@ -97,7 +97,7 @@ package_objects :: fn(w: ^const World) -> []string needs Alloc + Fs {
         e := r or break;
         if e.kind is .Dir { continue }
         name := dupe(base_name(e.path));
-        if str.strip_suffix(name, ".o") is not null and not name.starts_with("gm_rt-") and not name.starts_with("unit-") and not name.starts_with("obj-") {
+        if str.strip_suffix(name, ".o") is not null and not name.starts_with("gm_rt-") and not name.starts_with("gm_nt-") and not name.starts_with("unit-") and not name.starts_with("obj-") {
             names.push(name)
         }
     }

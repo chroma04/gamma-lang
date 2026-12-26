@@ -1,0 +1,94 @@
+// Inline assembly (§19.5). The template, the constraints and the names of clobbered registers
+// are the C compiler's to understand, so each `@asm` becomes a small C function around the
+// same statement in GNU C, and the program calls that. The operands arrive as an array of
+// words: the addresses of the outputs, then the bits of the inputs.
+
+/// What the functions made of `@asm` start with.
+ASM_PRELUDE :: "#include <stdint.h>\n"
+
+/// Runs the `@asm` of `args`: the template, a constraint and the value of each output (an
+/// address) and of each input, and the clobbers.
+inline_asm :: fn(b: ^Body, counts: (u32, u32), args: []const lir.Value, tys: []const Ty, vals: []const Val) needs Alloc {
+    g := b.g;
+    text :: fn(k: usize) -> string needs Alloc {
+        .Temp(x) = args[k] else return "\"\"";
+        c_literal(b.str_bytes[x] or "")
+    };
+    no := usize(counts.0);
+    n := no + usize(counts.1);
+    words := b.slot_bytes(u64(8 * n.max(1)), 8);
+    outs := list(string);
+    ins := list(string);
+    decls := list(u8);
+    for k in 0..n {
+        at := 1 + 2 * k;
+        v := b.scalar(vals[at + 1]);
+        if k < no {
+            .Ptr(_, pointee) = g.kind_of(tys[at + 1]) else @unreachable();
+            b.set_mem(.I64, words, v, u64(8 * k));
+            outs.push(str.format("{}(*({} *)a[{}])", text(at), g.asm_type(pointee), k));
+            continue
+        }
+        t := g.asm_type(tys[at + 1]);
+        mt: Mt = if .Scalar(m) = g.rep_of(tys[at + 1]) => m else .I64;
+        // An operand that the template has as an immediate is one for the C compiler too.
+        c := b.f.const_of(v);
+        if c is not null and not is_float_mt(mt) and not in_memory(args, b, at) {
+            ins.push(str.format("{}(({}){}ull)", text(at), t, (c or 0).bits(u64)));
+            continue
+        }
+        b.set_mem(mt, words, v, u64(8 * k));
+        decls.write("    {} i{} = *({} *)&a[{}];\n", t, k, t, k);
+        ins.push(str.format("{}(i{})", text(at), k))
+    }
+    clobbers := list(string);
+    for k in (1 + 2 * n)..args.len { clobbers.push(text(k)) }
+    name := str.format("gm_asm_{}", g.asm_count);
+    g.asm_count += 1;
+    if g.asm_c.len is 0 { g.asm_c.extend(ASM_PRELUDE) }
+    g.asm_c.write("void {}(const uintptr_t *a);\nvoid {}(const uintptr_t *a) {{\n{}    (void)a;\n", name, name, string(decls.items));
+    g.asm_c.write("    __asm__ volatile ({} : {} : {} : {});\n}}\n", text(0), str.join(outs.items, ", "), str.join(ins.items, ", "), str.join(clobbers.items, ", "));
+    _ = b.call_c(g.m.extern(name), .None, [_]u32(words)[..])
+}
+
+/// Whether the constraint `args[k]` asks for a place in memory.
+in_memory :: fn(args: []const lir.Value, b: ^const Body, k: usize) -> bool {
+    .Temp(x) = args[k] else return false;
+    for c in b.str_bytes[x] or "" {
+        if c in ('m', 'o') { return true }
+    }
+    false
+}
+
+/// The C type of an operand of type `t`, which has a form of its own in the template
+/// (`%eax` or `%rax`).
+asm_type :: fn(g: ^Gen, t: Ty) -> string needs Alloc => match g.rep_of(t) {
+    .Scalar(mt) => match mt {
+        .U8 => if g.kind_of(t) is .Bool => "_Bool" else "uint8_t",
+        .S8 => "int8_t",
+        .U16 => "uint16_t",
+        .S16 => "int16_t",
+        .U32 => "uint32_t",
+        .S32 => "int32_t",
+        .F32 => "float",
+        .F64 => "double",
+        _ => match g.kind_of(t) {
+            .Int(false, _) => .Usize => "uint64_t",
+            .Int(true, _) => .Isize => "int64_t",
+            _ => "void *",
+        },
+    },
+    _ => "uint64_t",
+}
+
+/// A C string literal of `bytes`.
+c_literal :: fn(bytes: []const u8) -> string needs Alloc {
+    out := list(u8);
+    out.push('"');
+    for x in bytes {
+        // `?` could start a trigraph.
+        if x in ' '..='~' and x not in ('"', '\\', '?') => out.push(x) else out.write("\\{:03o}", x)
+    }
+    out.push('"');
+    out.items
+}

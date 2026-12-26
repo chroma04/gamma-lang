@@ -114,7 +114,7 @@ Compilers: Gamma (Clang 18.1 `-O3`), C (GCC 13.3 `-O3`), C++ (G++ 13.3 `-O3`), R
   0.41, knucleotide 1.25, binarytrees 2.02, pidigits 2.06, regexredux 1.07; geomean 1.12x.
 - Build: ten benchmarks + hello 8.5x less CPU (0.07-0.13 s vs 0.22-3.2 s); Debug vs `gcc -Og`,
   cold unit cache, 8.4x. The compiler: 285 s of clang CPU vs 7 s; 9.8 vs 12.7 MB; `check compiler`
-  0.80 vs 0.64 s.
+  0.80 vs 0.64 s. RSS building the compiler: 1.27 GB Fast, 1.55 GB Debug (0.67 for `check`); was 2.23.
 - What moved run time (2.59x before): inlining callees-first with 3 rounds (the most), whole
   SSE registers for `#simd`, constant aggregates as static data, following decided branches in
   one pass, 16-byte moves in one piece (two 8-byte ones stall store forwarding: mandelbrot

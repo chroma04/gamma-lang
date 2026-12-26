@@ -25,15 +25,14 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 ### Native back end (`--backend=native`), by expected gain
 - **Handler specialization** (`cgen/spec.gm` has no counterpart): `new`/`free` call the
   allocator indirectly, `binarytrees` 2.0x of Clang.
-- **Memory while lowering:** 2.2 GB RSS to build the compiler (0.67 GB for `check`): the
-  graphs of all functions are kept for inlining.
 - **Compile functions on several threads:** needs an arena per worker, inlining decided by the
   order rank, and deferred float constants, jump tables and externs to stay deterministic.
 - `mul` + `mulhi` of the same operands as one `mul` (`pidigits` 2.1x); loop-invariant code
   motion; stack-slot sharing; atomic store is always `xchg`.
 - SIMD lane by lane still: checked integer lane add, `LaneConvert`, float min/max, `u8` shifts,
   swizzle (`pshufb` needs SSSE3).
-- Coverage of what is refused: `@asm`, `#callconv(.Win64)`, `-g`, Safe mode; then AArch64.
+- AArch64 (Linux, then macOS: Mach-O). Refused still: `#callconv(.Win64)` pointers, Safe mode.
+- `-g` in optimized builds has lines and functions but no locals (needs location lists).
 - An own linker: `cc` + `ld` are most of the ~0.1-0.2 s of a small build.
 
 ### Tooling & platforms

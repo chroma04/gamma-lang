@@ -64,9 +64,9 @@ builtin :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, args: []const
             return .Unit
         }
         .Sys(sop) => return b.system_call(t, sop, tys.items, vals.items),
-        .Asm(_) => {
-            b.give_up(span, "`@asm`");
-            return b.zero_val(t)
+        .Asm(counts) => {
+            b.inline_asm((counts.outputs, counts.inputs), args, tys.items, vals.items);
+            return .Unit
         }
         .Fiber => return b.new_fiber(span, t, args),
         .AllocTag => .AllocCheck => {

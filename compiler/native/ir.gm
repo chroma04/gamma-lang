@@ -140,6 +140,9 @@ pub Op :: enum {
     /// Stores `c` if the value is `b`; the value is the old one.
     AtomicCas,
     Fence,
+    /// Does nothing: with debug information, says that what follows comes from byte `imm` of
+    /// source file `x`.
+    Line,
     // The last instruction of a block.
     /// To block `x`.
     Jmp,
@@ -186,6 +189,8 @@ pub Block :: struct {
 pub Slot :: struct {
     pub size: u64,
     pub align: u64,
+    /// It stays where it is, with all that is written to it: a debugger reads it.
+    pub pinned: bool = false,
 }
 
 /// How a trap reports itself (the runtime's functions).
@@ -323,7 +328,7 @@ mt_size :: fn(t: Mt) -> u64 => match t {
 
 /// Whether instruction `i` has a value.
 has_value :: fn(i: ^const Ins) -> bool => match i.op {
-    .Nop => .Flags => .Check => .Store => .TlsStore => .MemCopy => .MemZero => .Fence => .Jmp => .Br => .BrCmp => .BrF => .BrTls => .Switch => .Ret => .Trap => .Unreachable => false,
+    .Nop => .Flags => .Check => .Store => .TlsStore => .MemCopy => .MemZero => .Fence => .Line => .Jmp => .Br => .BrCmp => .BrF => .BrTls => .Switch => .Ret => .Trap => .Unreachable => false,
     .Call => i.ty is not .None,
     _ => true,
 }

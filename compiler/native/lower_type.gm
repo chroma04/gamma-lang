@@ -32,7 +32,7 @@ lower_type_fn :: fn(g: ^Gen, kind: u8, t: Ty, sym: u32) needs Alloc {
     };
     b.end(Ins(op: .Ret, ty: .I64, a: r));
     b.f.inline = null;
-    g.funcs.push(b.f)
+    g.add_fn(&b.f)
 }
 
 /// Whether the value of type `t` at `x` is less than the one at `y` (§7.5).
@@ -365,7 +365,6 @@ desc :: fn(g: ^Gen, t: Ty) -> u32 needs Alloc {
     pad_to(out, 4);
     put_int(out, u64(v.variants.len), 4);
     d.put_ptr(if v.variants.len is 0 => NONE else g.shared(vs));
-    to := g.m.data_of(s) or @unreachable();
-    to^ = d;
+    g.m.set_data(s, d);
     s
 }

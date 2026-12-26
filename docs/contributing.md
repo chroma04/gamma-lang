@@ -280,7 +280,7 @@ that the new output is correct.
 
 A `run` test that expects no errors runs twice and must give the same output and exit status
 both times: first in the interpreter (`--backend=interp`), then compiled through C. A `test`
-test runs through C (`gamma test` always does). The C lane needs a C compiler (`$CC` or `cc`);
+test runs through C. On x86-64 Linux both also run through the native back end. The C lane needs a C compiler (`$CC` or `cc`);
 without one it is skipped, unless `GAMMA_TEST_C=1` is set (as in CI), which makes that a
 failure. The C runtime has its own tests (`tools/test.sh runtime/`, in `runtime/rt_test.c`).
 
