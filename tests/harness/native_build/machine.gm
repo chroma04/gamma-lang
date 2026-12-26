@@ -42,7 +42,6 @@ native_refuses_what_it_lacks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         (args: [_]string("--mode=safe", s.src)[..], want: "has no Safe mode yet"),
         (args: [_]string("-g", s.src)[..], want: "has no debug information (`-g`) yet"),
         (args: [_]string("--emit-c", s.src)[..], want: "makes no C to emit"),
-        (args: [_]string("--target=aarch64-linux-gnu", s.src)[..], want: "is for x86-64 Linux only so far"),
         (args: [_]string(asm_src)[..], want: "not supported by the native back end yet"),
     );
     for x in cases {
@@ -52,5 +51,13 @@ native_refuses_what_it_lacks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try t.check(not out.success(), "a build with {} succeeded", x.args[0]);
         try t.expect_contains("stderr", out.err, x.want);
         try t.expect_contains("stderr", out.err, "--backend=c")
+    }
+    // A gcc has one target and is refused for that; clang has them all.
+    if kit.runs("clang") {
+        c := t.gamma([_]string("build", "--backend=native", "--target=aarch64-linux-gnu", "-o", kit.join(s.dir, "out"), s.src));
+        c.set("CC", "clang");
+        out := try t.run(c);
+        try t.check(not out.success(), "a build for AArch64 succeeded");
+        try t.expect_contains("stderr", out.err, "is for x86-64 Linux only so far")
     }
 }
