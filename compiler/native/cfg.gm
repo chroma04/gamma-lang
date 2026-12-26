@@ -10,6 +10,7 @@ update_preds :: fn(f: ^Fn) needs Alloc {
     seen[f.order[0]] = true;
     work.push(f.order[0]);
     while b? = work.pop() {
+        if f.blocks[b].ins.len is 0 { trap(str.format("native back end: b{} is gone to but not made\n{}", b, dump_fn(f))) }
         t := terminator(f, b)^;
         for_each_target(f, &t, fn(x: u32) {
             if not seen[x] {

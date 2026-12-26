@@ -1,0 +1,66 @@
+// Function bodies as text, and a check of their form, to find mistakes in the passes.
+
+/// `f` as text.
+dump_fn :: fn(f: ^const Fn) -> string needs Alloc {
+    out := list(u8);
+    for b in f.order.items {
+        bl := &f.blocks.items[b];
+        out.extend(str.format("b{}:{}", b, if bl.cold => " (cold)" else ""));
+        for p in bl.preds.items { out.extend(str.format(" <b{}", p)) }
+        out.extend("\n");
+        for v in bl.ins.items {
+            i := &f.ins.items[v];
+            out.extend(str.format("  v{} = {}.{}", v, i.op, i.ty));
+            for x in [3]u32(i.a, i.b, i.c) { out.extend(if x is NONE => " _" else str.format(" v{}", x)) }
+            out.extend(str.format(" cc={} scale={} x={} n={} imm={}", i.cc, i.scale, i.x, i.n, i.imm));
+            if has_args(i.op) or i.op is .Switch { for a in f.args_of(i) { out.extend(if a is NONE => " _" else str.format(" {}{}", a & ~STACK_ARG, if a & STACK_ARG is 0 => "" else "!")) } }
+            out.extend("\n")
+        }
+    }
+    string(out.items)
+}
+
+/// What is wrong with the form of `f`: a value read where it may not be set, a phi without an
+/// argument for each predecessor, a block without an end. `null` if nothing is.
+check_fn :: fn(f: ^const Fn) -> ?string needs Alloc {
+    dom := dominators(f);
+    at := make_fill(f.ins.len, NONE);
+    place := make_fill(f.ins.len, NOWHERE);
+    for b in f.order.items {
+        for k, v in enumerate(f.blocks[b].ins.items) {
+            if at[v] is not NONE { return str.format("v{} is in two places", v) }
+            at[v] = b;
+            place[v] = k
+        }
+    }
+    wrong: ?string = null;
+    for b in f.order.items {
+        bl := &f.blocks.items[b];
+        if dom.num[b] is NONE { continue }
+        if bl.ins.len is 0 { return str.format("b{} is empty", b) }
+        for k, v in enumerate(bl.ins.items) {
+            i := &f.ins.items[v];
+            if is_terminator(i.op) is not (k + 1 is bl.ins.len) { return str.format("b{} ends wrong at v{}", b, v) }
+            if i.op is .Phi {
+                if i.n.to(usize) is not bl.preds.len { return str.format("v{} has {} arguments for {} predecessors", v, i.n, bl.preds.len) }
+                for j, a in enumerate(f.args_of(i)) {
+                    if a is NONE { continue }
+                    p := bl.preds[j];
+                    if at[a] is NONE or not dom.dominates(at[a], p) { return str.format("v{} (of phi v{}) is not set at the end of b{}", a, v, p) }
+                }
+                continue
+            }
+            for_each_operand(f, i, fn(a: u32) {
+                if wrong is not null { return }
+                if at[a] is NONE or not dom.dominates(at[a], b) or (at[a] is b and place[a] >= k) { wrong = str.format("v{}, read by v{} in b{}, is not set there", a, v, b) }
+            });
+            if wrong is not null { return wrong }
+            if i.op not in (.Jmp, .Br, .BrCmp, .BrF, .Switch) { continue }
+            for_each_target(f, i, fn(t: u32) {
+                if b not in f.blocks[t].preds.items { wrong = str.format("b{} is no predecessor of b{}", b, t) }
+            });
+            if wrong is not null { return wrong }
+        }
+    }
+    null
+}

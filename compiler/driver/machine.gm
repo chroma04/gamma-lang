@@ -22,28 +22,49 @@ native_supported :: fn(opts: ^const Options) -> bool needs Err {
     true
 }
 
-/// `compile_entries` by the native back end.
-compile_native :: fn(s: ^sema.Sema, entries: []const u32, select: bool, exe: string, opts: Options) -> bool needs Alloc + Clock + Env + Err + Fs + Proc + Rand + Sys {
-    if not native_supported(&opts) { return false }
+/// `generate_program` by the native back end: the program's object file, and the runtime with
+/// the functions that only this back end uses.
+generate_native :: fn(s: ^sema.Sema, entries: []const u32, select: bool, opts: Options) -> ?Built needs Alloc + Env + Err + Fs + Proc + Rand + Sys {
+    if not native_supported(&opts) { return null }
+    p := sema.prog(s);
+    nopts := native.Options(checks: opts.mode is not .Fast, debug: opts.mode is .Debug);
+    if v? = Env.var("GM_NT") {
+        k: usize = 0;
+        for w in str.split(v, " ") {
+            match k {
+                0 => { nopts.passes = str.parse_int(u32, w) or 0xffff }
+                1 => { nopts.limit = str.parse_int(usize, w) or 0xffff_ffff }
+                2 => { nopts.verify = w is "1" }
+                _ => { nopts.dump = w }
+            }
+            k += 1
+        }
+    }
+    out := native.generate(&p, entries, select, nopts) or u => {
+        report_unsupported(s, cgen.Unsup(message: u.message, span: u.span));
+        return null
+    };
+    eprint("{}", out.text);
+    rt := load.runtime_dir(load.std_root());
+    rt_h := runtime_text("gm_rt.h") or return null;
+    rt_c := read_runtime_c(rt) or return null;
+    rt_n := runtime_text("rt_native.c") or return null;
+    Built(
+        generated: cgen.Generated(code: "", parts: cgen.Parts(), libs: out.libs),
+        object: out.object.items,
+        rt_h: rt_h,
+        rt_c: str.format("{}\n{}", rt_c, rt_n),
+    )
+}
+
+/// `compile_built` for the object file `object` of `generate_native`: links it with the
+/// runtime and the packages' C objects.
+link_native :: fn(b: ^const Built, object: []const u8, exe: string, opts: Options) -> bool needs Alloc + Clock + Env + Err + Fs + Proc + Rand + Sys {
     tc := opts.toolchain or {
         eprint("gamma: {}\n", opts.toolchain_error or "");
         return false
     };
-    roots := list(u32);
-    roots.extend(entries);
-    for f in s.export_fns { if f not in roots { roots.push(f) } }
-    if not check.prepare_codegen(s, roots.items) { return false }
-    p := sema.prog(s);
-    out := native.generate(&p, entries, select, native.Options(checks: opts.mode is not .Fast, debug: opts.mode is .Debug)) or u => {
-        report_unsupported(s, cgen.Unsup(message: u.message, span: u.span));
-        return false
-    };
-    // The runtime, with the functions that only this back end uses.
-    rt := load.runtime_dir(load.std_root());
-    rt_h := runtime_text("gm_rt.h") or return false;
-    rt_c := read_runtime_c(rt) or return false;
-    rt_n := runtime_text("rt_native.c") or return false;
-    source_ := str.format("#define GM_RT_SEPARATE 1\n{}\n{}\n{}", rt_h, rt_c, rt_n);
+    source_ := runtime_source(b, false);
     flags := rt_flags(&opts);
     made := list(string);
     defer for o in made { _ = fs.remove_all(o) };
@@ -60,7 +81,7 @@ compile_native :: fn(s: ^sema.Sema, entries: []const u32, select: bool, exe: str
     };
     obj := str.format("{}.tmp-{}.o", exe, pid_token());
     made.push(obj);
-    if not write_output(obj, out.object.items) { return false }
+    if not write_output(obj, object) { return false }
     extras := opts.extras or pkg.extras();
     link := no_link();
     if not pkg.is_empty(&extras) {
@@ -74,7 +95,7 @@ compile_native :: fn(s: ^sema.Sema, entries: []const u32, select: bool, exe: str
     for x in ("-o", exe, obj, runtime) { tail.push(x) }
     tail.extend(link.objects.items);
     tail.extend(tc.ldflags);
-    tail.extend(library_args(&link, out.libs, opts.target).items);
+    tail.extend(library_args(&link, b.generated.libs, opts.target).items);
     for x in ("-lm", "-pthread") { tail.push(x) }
     argv := command(&tc, empty_slice(string), tail.items);
     run_compiler(&tc, argv.items)

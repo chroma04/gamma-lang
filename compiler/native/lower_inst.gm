@@ -589,6 +589,15 @@ call_inst :: fn(b: ^Body, span: source.Span, d: ?u32, callee: lir.Callee, args: 
         .Perform(eff, op) => b.perform(span, &eff, op, vals.items, tys.items, if x? = d => b.lf?.temps[x] else g.s.effects[eff.eff].ops[op].ret),
     };
     if x? = d { b.set_temp(x, r) }
+    ret := match callee {
+        .Fn(f) => g.prog.func(f).ret,
+        .Value(v) => match g.kind_of(b.type_of(v)) {
+            .Fn(sig) => .FnPtr(sig) => sig.ret,
+            _ => g.s.tys.unit(),
+        },
+        .Perform(eff, op) => g.s.effects[eff.eff].ops[op].ret,
+    };
+    if g.kind_of(ret) is .Never { b.end(Ins(op: .Unreachable)) }
 }
 
 /// The struct, tuple, array or `#bits` struct of type `t` made of `items`.

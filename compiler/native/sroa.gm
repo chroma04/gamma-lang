@@ -515,7 +515,7 @@ rename_block :: fn(r: ^Renamer, b: u32, phis: []List((u32, u32))) needs Alloc {
                 if n is not p.size {
                     k := i64(8) * (off - p.off).to(i64);
                     if k > 0 { x = r.put(Ins(op: .Shl, a: x, imm: k)) }
-                    keep := ~(((i64(1) << (8 * n)) - 1) << k.bits(u64));
+                    keep := ~(((i64(1) <<% (8 * n)) -% 1) <<% k.bits(u64));
                     old := r.get(p.var);
                     m := r.put(Ins(op: .Iconst, imm: keep));
                     old = r.put(Ins(op: .And, a: old, b: m));

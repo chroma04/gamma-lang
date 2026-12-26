@@ -67,7 +67,7 @@ simplify_once :: fn(f: ^Fn, m: ^const Module) -> bool needs Alloc {
         again = false;
         for b in o.dom.rpo.items {
             for v in f.blocks[b].ins.items {
-                if f.ins[v].op is .Phi and o.visit_phi(v) { again = true }
+                if f.ins[v].op is .Phi and o.visit_phi(v, b) { again = true }
             }
         }
     }
@@ -148,7 +148,7 @@ fits_type :: fn(f: ^const Fn, v: u32, t: Mt, depth: u32 = 0) -> bool {
         .Cmp => .Fcmp => true,
         .And => {
             if i.b is NONE and i.imm >= 0 and eval_ext(t, i.imm) is i.imm { return true }
-            if i.b is NONE { return i.imm >= 0 and fits_type(f, i.a, t, depth + 1) and depth < 6 }
+            if i.b is NONE { return i.imm >= 0 and t in (.U8, .U16, .U32) and depth < 6 and fits_type(f, i.a, t, depth + 1) }
             // The smaller of two that are not negative.
             t in (.U8, .U16, .U32) and depth < 6 and (fits_type(f, i.a, t, depth + 1) or fits_type(f, i.b, t, depth + 1))
         }
@@ -197,7 +197,7 @@ visit_block :: fn(o: ^Opt, b: u32) needs Alloc {
         v := f.blocks[b].ins[k];
         k += 1;
         if f.ins[v].op is .Phi {
-            _ = o.visit_phi(v);
+            _ = o.visit_phi(v, b);
             o.home[v] = b;
             out.push(v);
             continue
@@ -263,14 +263,18 @@ add_ins :: fn(o: ^Opt, out: ^List(u32), b: u32, i: Ins) -> u32 needs Alloc {
 }
 
 /// If all arguments of phi `v` are one value, that stands for it. Returns whether they are.
-visit_phi :: fn(o: ^Opt, v: u32) -> bool {
+visit_phi :: fn(o: ^Opt, v: u32, b: u32) -> bool {
     if o.rep[v] is not v { return false }
     f := o.f;
     i := &f.ins.items[v];
     same := NONE;
+    unset := false;
     for x in i.x..i.x + i.n {
         a := f.pool[x];
-        if a is NONE { continue }
+        if a is NONE {
+            unset = true;
+            continue
+        }
         r := o.find(a);
         if r is v or r is same { continue }
         if same is not NONE {
@@ -283,7 +287,9 @@ visit_phi :: fn(o: ^Opt, v: u32) -> bool {
         same = r
     }
     if same is NONE { return false }
-    // The value must be there where the phi was.
+    // Where one way sets no value, the other's may not be there yet, or may be one of a later
+    // round of a loop.
+    if unset and not (o.home[same] is not NONE and o.home[same] is not b and o.dom.dominates(o.home[same], b)) { return false }
     o.rep[v] = same;
     o.changed = true;
     true
@@ -296,7 +302,7 @@ hash_ins :: fn(i: ^const Ins) -> u64 {
     };
     h: u64 = u64(u8(i.op)) | u64(u8(i.ty)) << 8 | u64(u8(i.cc)) << 16;
     h = mix(h, u64(i.a) | u64(i.b) << 32);
-    mix(h, i.imm.bits(u64) ~ (u64(i.c) << 20) ~ (u64(i.x) << 40))
+    mix(h, i.imm.bits(u64) ~ (u64(i.c) <<% 20) ~ (u64(i.x) <<% 40))
 }
 
 /// The instruction equal to `v` whose value is there in block `b`; if there is none, `v` is
@@ -534,7 +540,7 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
             n := i.imm.bits(u64);
             x := const_of(f, i.a) or return;
             match i.op {
-                .Shl => int((x.bits(u64) << n).bits(i64)),
+                .Shl => int((x.bits(u64) <<% n).bits(i64)),
                 .Shr => int((x.bits(u64) >> n).bits(i64)),
                 .Sar => int(x >> n),
                 _ => {}
@@ -623,8 +629,6 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
         }
         .Store => {
             o.fold_address(i);
-            // The bits that are not stored do not matter.
-            while i.c is not NONE and f.ins[i.c].op is .Ext and mt_size(f.ins[i.c].ty) >= mt_size(i.ty) and not is_float_mt(i.ty) { i.c = f.ins[i.c].a }
             if i.c is not NONE and mt_size(i.ty) < 8 and not is_float_mt(i.ty) {
                 x := &f.ins.items[i.c];
                 if x.op is .Iconst {
@@ -817,8 +821,8 @@ u256_shift :: fn(e: u64, d: u64) -> u64 {
     q: u64 = 0;
     r: u128 = 1;
     for _ in 0..e {
-        r = r << 1;
-        q = q << 1;
+        r = r <<% 1;
+        q = q <<% 1;
         if r >= u128(d) {
             r -= u128(d);
             q |= 1

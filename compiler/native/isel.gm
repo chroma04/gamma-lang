@@ -32,6 +32,8 @@ expand :: fn(f: ^Fn, m: ^Module, v: u32, out: ^List(u32), uses: []const u32) nee
         .Load => .Store => {
             j := i;
             fold_index(f, m, &j);
+            // The bits that are not stored do not matter.
+            while j.op is .Store and j.c is not NONE and f.ins[j.c].op is .Ext and mt_size(f.ins[j.c].ty) >= mt_size(j.ty) and not is_float_mt(j.ty) { j.c = f.ins[j.c].a }
             if j.op is .Store and j.c is not NONE and f.ins[j.c].op is .Fconst {
                 bits := f.ins[j.c].imm;
                 if j.ty is .F32 or fits32(bits) {

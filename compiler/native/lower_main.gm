@@ -7,6 +7,7 @@ pub Output :: struct {
     pub object: List(u8),
     /// The C libraries it uses.
     pub libs: []const string,
+    pub text: string = "",
 }
 
 /// Translates the program that runs `entries[0]`, or with `select`, the entry whose index is
@@ -51,6 +52,7 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
     for k, name in enumerate(g.s.exports.items) { try g.lower_c_entry(g.s.export_fns[k], g.m.add_sym(Sym(name: name, kind: .Code, global: true))) }
     codes := list(Code);
     done: usize = 0;
+    text := list(u8);
     while job? = g.queue.pop() {
         match job {
             .Fn(f) => try g.lower_fn(f),
@@ -65,26 +67,43 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
         }
     }
     while done < g.funcs.len {
-        codes.push(compile_fn(&g.m, &g.funcs.items[done]));
+        codes.push(compile_fn(&g.m, &g.funcs.items[done], &opts, done, &text));
         done += 1
     }
-    Output(object: write_object(&g.m, codes.items), libs: g.libs.items)
+    Output(text: string(text.items), object: write_object(&g.m, codes.items), libs: g.libs.items)
 }
 
 /// The machine code of `f`.
-compile_fn :: fn(m: ^Module, f: ^Fn) -> Code needs Alloc {
+compile_fn :: fn(m: ^Module, f: ^Fn, opts: ^const Options, index: usize, text: ^List(u8)) -> Code needs Alloc {
+    name := m.syms[f.sym].name;
+    passes := if index < opts.limit => opts.passes else 0;
+    dump := opts.dump.len > 0 and str.contains(name, opts.dump);
+    check :: fn(pass: string) needs Alloc {
+        if dump { text.extend(str.format("== {} {} after {}\n{}", index, name, pass, dump_fn(f))) }
+        if opts.verify and pass is not "select_instructions" {
+            if wrong? = check_fn(f) { trap(str.format("native back end: {} ({}) after {}: {}\n{}", name, index, pass, wrong, dump_fn(f))) }
+        }
+    };
     // What follows the last jump is never reached.
     for b in f.order.items {
         xs := f.blocks[b].ins.items;
         if xs.len is 0 or not is_terminator(f.ins[xs[xs.len - 1]].op) { f.blocks.items[b].ins.push(f.new_ins(Ins(op: .Unreachable))) }
     }
-    tidy_blocks(f);
-    _ = split_slots(f);
-    simplify(f, m, 3);
-    if split_slots(f) { simplify(f, m, 2) }
+    update_preds(f);
+    check("lowering");
+    if passes & 1 is not 0 { tidy_blocks(f); check("tidy_blocks") }
+    if passes & 2 is not 0 { _ = split_slots(f); check("split_slots") }
+    if passes & 4 is not 0 { simplify(f, m, 3); check("simplify") }
+    if passes & 8 is not 0 and split_slots(f) {
+        check("split_slots 2");
+        simplify(f, m, 2);
+        check("simplify 2")
+    }
     remove_dead(f);
-    tidy_blocks(f);
+    check("remove_dead");
+    if passes & 16 is not 0 { tidy_blocks(f); check("tidy_blocks 2") }
     select_instructions(f, m);
+    check("select_instructions");
     emit_fn(m, f)
 }
 
@@ -210,7 +229,8 @@ lower_c_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
         }
         vals.push(.At(s))
     }
-    r := b.call_fn(f, vals.items, tys.items);
+    // An exit in progress is the caller's to look for.
+    r := b.invoke(Target(sym: g.fn_sym(f)), vals.items, tys.items, def.ret);
     match how {
         .Nothing => b.end(Ins(op: .Ret, ty: .None)),
         .Address => {

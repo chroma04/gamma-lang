@@ -35,6 +35,12 @@ pub Options :: struct {
     /// Checked and Debug builds; Fast builds leave the checks out.
     pub checks: bool,
     pub debug: bool,
+    /// To find mistakes: which passes run, on how many functions, whether the form of each
+    /// function is checked after each pass, and the function to write out.
+    pub passes: u32 = 0xffff,
+    pub limit: usize = 0xffff_ffff,
+    pub verify: bool = false,
+    pub dump: string = "",
 }
 
 /// The state of translating a program.

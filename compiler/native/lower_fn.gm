@@ -343,10 +343,6 @@ invoke :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret: Ty) 
     words: []const Word = if .Words(ws) = how => ws else empty_slice(Word);
     first: Mt = if words.len is 0 => .None else if is_float_mt(words[0].mt) => words[0].mt else .I64;
     c := b.add(Ins(op: .Call, ty: first, a: to.ptr, imm: if to.ptr is NONE => i64(to.sym) else 0, x: at, n: args.len.to(u32)));
-    if g.kind_of(ret) is .Never {
-        b.end(Ins(op: .Unreachable));
-        return .Unit
-    }
     match how {
         .Nothing => .Unit,
         .Address => .At(res),
