@@ -169,7 +169,7 @@ continues_line :: fn(info: Info) -> bool {
         "," => ";" => "?" => "!" => "^" => "@" => "#" => "..." => "---" => return false,
         _ => {}
     }
-    "+-*/%<>&|~=:.\\".index_of(t[0]) is not null or t is "is not" or t is "not in"
+    "+-*/%<>&|~=:.".index_of(t[0]) is not null or t is "is not" or t is "not in"
 }
 
 /// Whether a run of spaces between `prev` and `cur` is kept: it aligns the
@@ -429,7 +429,13 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
                         }
                     }
                 }
-                out.extend(info.text);
+                if is_line_string(info.text) {
+                    write_line_string(&out, info.text);
+                    // The token took in its last line break.
+                    nl = 1
+                } else {
+                    out.extend(info.text)
+                }
                 if info.open {
                     brace := info.text is "{";
                     chain := false;
@@ -455,6 +461,25 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
     }
     if line_open { out.push('\n') }
     out
+}
+
+/// Writes the line string `text`, without its last line break: every line's `\\` goes in the
+/// column of the first one.
+write_line_string :: fn(out: ^List(u8), text: string) needs Alloc {
+    col := out_column(out);
+    rest := text;
+    while rest.len > 0 {
+        end := line_end(rest, 0);
+        if rest.len is not text.len {
+            out.push('\n');
+            push_spaces(out, col)
+        }
+        line := rest[..end];
+        if line.ends_with("\r") { line = line[..line.len - 1] }
+        out.extend(line);
+        rest = rest[(end + 1).min(rest.len)..];
+        while rest.len > 0 and rest[0] in (' ', '\t') { rest = rest[1..] }
+    }
 }
 
 /// Whether a character can be part of a word for the purpose of keeping touching words

@@ -193,5 +193,5 @@ starts_line :: fn(p: ^const Parser, d: ^const syntax.DocComment) -> bool {
         }
     }
     if lo is 0 { return true }
-    p.toks[lo - 1].kind is .Punct(.LBrace) or p.line_break_in(p.toks[lo - 1].span.hi, d.span.lo)
+    p.toks[lo - 1].kind is .Punct(.LBrace) or p.line_break_in(p.toks[lo - 1].span.hi - 1, d.span.lo)
 }

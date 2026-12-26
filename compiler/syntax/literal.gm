@@ -493,6 +493,36 @@ lex_raw_string :: fn(lx: ^Lexer) needs Alloc {
     lx.emit(.Str(StrLit(bytes: bytes.items, kind: .Raw)), lo, lx.pos)
 }
 
+/// Lexes a line string: the rest of the line after `\\`, joined with the lines directly
+/// below that start with `\\` too. Every line ends in a line feed, the last one included, so
+/// the token's span takes in its last line terminator: text put after the token, by a fix
+/// for example, never ends up in the string.
+lex_line_string :: fn(lx: ^Lexer) needs Alloc {
+    lo := lx.pos;
+    bytes := list(u8);
+    while true {
+        lx.pos += 2;
+        while b? = lx.peek() {
+            if b is '\n' or (b is '\r' and lx.peek_at(1) is '\n') { break }
+            if b is '\r' {
+                lx.lone_cr()
+            } else {
+                bytes.push(b);
+                lx.pos += 1
+            }
+        }
+        bytes.push('\n');
+        if lx.peek() is null { break }
+        lx.joined_lines.push(lx.pos.to(u32));
+        lx.pos += if lx.peek() is '\r' => 2 else 1;
+        next := lx.pos;
+        while lx.byte(next) in (' ', '\t') { next += 1 }
+        if lx.byte(next) is not '\\' or lx.byte(next + 1) is not '\\' { break }
+        lx.pos = next
+    }
+    lx.emit(.Str(StrLit(bytes: bytes.items, kind: .Raw)), lo, lx.pos)
+}
+
 radix_name :: fn(radix: u32) -> string => match radix {
     2 => "binary",
     8 => "octal",

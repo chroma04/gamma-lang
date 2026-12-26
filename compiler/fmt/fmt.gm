@@ -3,7 +3,8 @@
 //! The formatter works on the token stream and never changes meaning: it keeps
 //! every line break of the source (except for surplus blank lines), re-indents
 //! lines by bracket nesting, normalizes the spacing between the tokens of a
-//! line and copies comments and literals verbatim. The text between two
+//! line and copies comments and literals verbatim, except that the lines of a `\\` string
+//! are put in one column. The text between two
 //! consecutive tokens (the "gap") holds exactly the whitespace, comments and
 //! semicolons, and is re-read from the source. Before returning, the result is
 //! lexed again and must give the same tokens as the input.
@@ -63,6 +64,9 @@ lex_checked :: fn(src: string) -> FormatError![]const Token needs Alloc {
 /// The text of a token.
 token_text :: fn(src: string, t: Token) -> string => src[t.span.lo..t.span.hi]
 
+/// Whether a token with the text `t` is a string of lines that start with `\\`.
+is_line_string :: fn(t: string) -> bool => t.starts_with("\\\\")
+
 /// The shape of a token kind, for comparing token streams: the variant, without its
 /// payload.
 kind_code :: fn(k: TokenKind) -> u32 => match k {
@@ -100,6 +104,11 @@ first_difference :: fn(a_src: string, a: []const Token, b_src: string, b: []cons
             if px in (.IsNot, .NotIn) { continue }
         }
         if x.kind is .Eof { continue }
+        // The lines of a line string are indented again: its content is compared.
+        if .Str(xs) = x.kind and .Str(ys) = y.kind and is_line_string(token_text(a_src, x)) and is_line_string(token_text(b_src, y)) {
+            if xs.bytes is not ys.bytes { return i }
+            continue
+        }
         if token_text(a_src, x) is not token_text(b_src, y) { return i }
     }
     null

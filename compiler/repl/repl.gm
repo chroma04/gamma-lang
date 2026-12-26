@@ -164,7 +164,9 @@ compile :: fn(r: ^Repl, new_decls: ?string, replaced: []const string, replay: []
     for t in replay {
         src.extend("    ");
         src.extend(t);
-        if not str.trim_end(t).ends_with(";") { src.push(';') }
+        // The `;` goes on a line of its own: the last line may be one of a `\\` string.
+        last := t[(str.rfind(t, "\n") or 0)..];
+        if not str.trim_end(t).ends_with(";") or str.contains(last, "\\\\") { src.extend("\n    ;") }
         src.push('\n')
     }
     if sentinel and replay.len > 0 {
@@ -294,7 +296,7 @@ statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
     if c_raw.prog is not null {
         // The raw reading is the one to run.
     } else if info.single_expr {
-        tail := Tail(prefix: "    __repl_v := ", input: body, suffix: ";\n    print(\"{}\\n\", __repl_v)\n");
+        tail := Tail(prefix: "    __repl_v := ", input: body, suffix: "\n    ;\n    print(\"{}\\n\", __repl_v)\n");
         c_val := r.compile(null, empty_slice(string), replay.items, tail, ALL_EFFECTS, true);
         if c_val.prog is not null {
             chosen = c_val;
@@ -371,10 +373,10 @@ type_of :: fn(r: ^Repl, source_text: string) needs Host {
     uses := r.renamed_vars();
     expr := source_text;
     if uses.len > 0 { expr = rename(source_text, empty_slice(Def), uses.items) }
-    direct := Tail(prefix: `    print("{}\n", @type_name(@type_of(`, input: expr, suffix: ")))\n");
+    direct := Tail(prefix: `    print("{}\n", @type_name(@type_of(`, input: expr, suffix: "\n    )))\n");
     c := r.compile(null, empty_slice(string), replay.items, direct, ALL_EFFECTS, true);
     if c.prog is null {
-        bound := Tail(prefix: `    print("{}\n", __repl_type(`, input: expr, suffix: "))\n");
+        bound := Tail(prefix: `    print("{}\n", __repl_type(`, input: expr, suffix: "\n    ))\n");
         c2 := r.compile(null, empty_slice(string), replay.items, bound, ALL_EFFECTS, true);
         if c2.prog is null {
             show(c.shown(r.opts.format));

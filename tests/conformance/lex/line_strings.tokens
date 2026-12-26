@@ -1,0 +1,14 @@
+4:1 str Raw "C:\\dir \"quoted\" `ticks` // no comment\n"
+5:1 ident x
+5:3 punct :=
+5:6 str Raw "first\n  second \\\\ third\n\nlast\n\n"
+11:1 str Raw "one\n"
+13:1 str Raw "two\n"
+15:1 str Raw "three\n"
+16:1 ident f
+16:2 punct (
+16:3 str Raw "a\n"
+17:1 punct ,
+17:3 int 1
+17:4 punct )
+18:1 eof

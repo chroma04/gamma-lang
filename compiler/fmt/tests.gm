@@ -160,6 +160,13 @@ test "literals are verbatim" {
     check("x = c\"hi\"\n", "x = c\"hi\"\n")
 }
 
+test "the lines of a raw string go in one column" {
+    check("x ::\n\\\\a\n     \\\\ b \n\ny :: 1\n", "x ::\n    \\\\a\n    \\\\ b \n\ny :: 1\n");
+    check("x := \\\\a\n\\\\b\n;\n", "x := \\\\a\n     \\\\b\n;\n");
+    check("f(\n\\\\a\r\n\\\\b\r\n,\r\n2)\n", "f(\n    \\\\a\n    \\\\b\n    ,\n    2)\n");
+    check("x :: \\\\end", "x :: \\\\end\n")
+}
+
 test "aligned columns survive text that changes before them" {
     check("match x {\n.Rect(hw ,) => 1,\n.Empty      => 2,\n}\n", "match x {\n    .Rect(hw,)  => 1,\n    .Empty      => 2,\n}\n")
 }

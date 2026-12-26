@@ -1,0 +1,17 @@
+//! stage: lex
+//! dump
+// Lines that start with `\\` are one raw string; each of them ends in a line feed.
+\\C:\dir "quoted" `ticks` // no comment
+x := \\first
+    \\  second \\ third
+	\\
+    \\last
+\\
+// A comment or an empty line between them ends the string.
+\\one
+
+\\two
+// two
+\\three
+f(\\a
+, 1)

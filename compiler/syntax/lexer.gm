@@ -262,6 +262,7 @@ lex_token :: fn(lx: ^Lexer, b: u8) needs Alloc {
         '0'..='9' => lx.lex_number(),
         '"' => lx.lex_string(lo, .Regular),
         '`' => lx.lex_raw_string(),
+        '\\' where lx.peek_at(1) is '\\' => lx.lex_line_string(),
         '\'' => lx.lex_char(),
         ';' => {
             lx.pos += 1;
@@ -378,6 +379,8 @@ unexpected_char :: fn(lx: ^Lexer) needs Alloc {
             lx.src[lo..lx.pos],
             c.value,
         )
+    } else if c.value is '\\' {
+        message = "unexpected character `\\`; a line of a raw string starts with `\\\\` (§2.5.4)"
     } else if c.value in 0x21..=0x7E {
         message = str.format("unexpected character `{}`", lx.src[lo..lx.pos])
     } else {
