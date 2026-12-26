@@ -42,6 +42,8 @@ Emitter :: struct {
     home_at: i64,
     /// The function uses vectors: every home has 16 bytes.
     wide: bool,
+    /// The scratch SSE register holds a value of a cycle of moves.
+    cycle: bool = false,
     frame: i64,
     /// It calls functions.
     calls: bool,
@@ -374,8 +376,10 @@ parallel :: fn(e: ^Emitter, ms: []const PMove, keep: bool = true) needs Alloc {
         m := left[0];
         t := XMM15;
         e.load_loc(t, m.dst, true);
+        e.cycle = true;
         for j in 0..left.len { if same_loc(left[j].src, m.dst) { left.items[j].src = .Reg(t) } }
     }
+    e.cycle = false;
     for m in late.items { if .Reg(d) = m.dst and not keep => e.load_loc(d, m.src) else e.one_move(&m) }
 }
 
@@ -383,8 +387,13 @@ one_move :: fn(e: ^Emitter, m: ^const PMove) needs Alloc {
     if .Reg(d) = m.dst { return e.load_loc(d, m.src, true) }
     if .Reg(s) = m.src { return e.store_loc(m.dst, s) }
     if e.wide and m.float {
-        // Both halves; the scratch SSE register may be in use.
         .Stack(d) = m.dst else return;
+        if not e.cycle {
+            e.load_loc(XMM15, m.src, true);
+            e.store_loc(m.dst, XMM15);
+            return
+        }
+        // Both halves, as the scratch register is in use.
         for k in 0..2 {
             j := i64(8) * k;
             match m.src {
