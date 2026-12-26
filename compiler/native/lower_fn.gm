@@ -1052,7 +1052,7 @@ leave :: fn(b: ^Body) needs Alloc {
 /// Sets `n` bytes at `a` to `v`.
 fill :: fn(b: ^Body, a: u32, v: i64, n: u64) needs Alloc {
     if n is 0 { return }
-    word := (v * 0x0101_0101_0101_0101).wrap(i64);
+    word := (v *% 0x0101_0101_0101_0101).wrap(i64);
     if n > 64 {
         _ = b.call_rt("memset", .I64, [_]u32(a, b.int(v), b.int(n.to(i64)))[..]);
         return

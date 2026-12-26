@@ -45,7 +45,8 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
     }
     checks := new_data(4, false);
     put_int(&checks.bytes, if opts.checks => 1 else 0, 4);
-    g.m.syms.items[g.m.add_data("gm_checks", checks)].global = true;
+    cs := g.m.add_data("gm_checks", checks);
+    g.m.syms.items[cs].global = true;
     if entries.len > 0 { try g.lower_main(entries, select) }
     for k, name in enumerate(g.s.exports.items) { try g.lower_c_entry(g.s.export_fns[k], g.m.add_sym(Sym(name: name, kind: .Code, global: true))) }
     codes := list(Code);
@@ -72,6 +73,11 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
 
 /// The machine code of `f`.
 compile_fn :: fn(m: ^Module, f: ^Fn) -> Code needs Alloc {
+    // What follows the last jump is never reached.
+    for b in f.order.items {
+        xs := f.blocks[b].ins.items;
+        if xs.len is 0 or not is_terminator(f.ins[xs[xs.len - 1]].op) { f.blocks.items[b].ins.push(f.new_ins(Ins(op: .Unreachable))) }
+    }
     tidy_blocks(f);
     _ = split_slots(f);
     simplify(f, m, 3);
