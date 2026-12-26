@@ -38,6 +38,9 @@ name; first arg is `Env.args().get(1)` (`?string`). Modules are `.gm` files or d
 - **Overflow traps** (Debug/Checked): use `+%` (wrap), `+|` (sat), `+?` (`?T`) for `+ - * <<`.
   `/` and `%` have no overflow variants — guard divisor `!= 0` and `min / -1`.
 - **Unused values:** discarding any non-unit expression is a compile error; write `_ = f()`.
+- **Raw strings:** `` `C:\dir` `` on one line only. Text of several lines starts each line with `\\`
+  (indent freely); every line ends in `\n`, the last too. Put the `;`, `,` or `)` after it on the
+  next line: on the same line it is text.
 - **No string `+`/`++`:** use `str.format(...)` or `list(u8)` + `.write(...)`.
 - **Struct construction:** always named `Point(x: 1, y: 2)` or `(x: 1, y: 2)` when type is known.
   Single positional `S(x)` is an error; `S(..x)` spreads.

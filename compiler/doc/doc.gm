@@ -18,27 +18,26 @@ io :: import "std/io"
 load :: import "../load"
 str :: import "std/str"
 
-USAGE :: ```
-usage: gamma doc <module directory | file | package root | std/MODULE | core> [options]
-
-Writes the documentation of the public declarations of a module (the directory of
-.gm files that `import` names, or one file), from their `///` comments, and the `//!`
-comments at the top of its files. A module of the standard library is named as it is
-imported (`gamma doc std/str`), and `core` is the core library, when no file or
-directory of that name exists.
-
-options:
-  --format=markdown|html   the output format (default: markdown)
-  -o <path>                write to <path>: a directory gets one file per module and an
-                           index (index.md or index.html); a single module may also go
-                           to a file. Without -o one module is printed to stdout
-  --all                    document every module below the directory (needs -o)
-  --brief                  print only signatures, each after the first sentence of
-                           its doc comment, as a compact listing; with --all, of every
-                           module below the directory (no -o needed)
-  --missing                warn about public declarations and modules without
-                           documentation
-```
+USAGE ::
+    \\usage: gamma doc <module directory | file | package root | std/MODULE | core> [options]
+    \\
+    \\Writes the documentation of the public declarations of a module (the directory of
+    \\.gm files that `import` names, or one file), from their `///` comments, and the `//!`
+    \\comments at the top of its files. A module of the standard library is named as it is
+    \\imported (`gamma doc std/str`), and `core` is the core library, when no file or
+    \\directory of that name exists.
+    \\
+    \\options:
+    \\  --format=markdown|html   the output format (default: markdown)
+    \\  -o <path>                write to <path>: a directory gets one file per module and an
+    \\                           index (index.md or index.html); a single module may also go
+    \\                           to a file. Without -o one module is printed to stdout
+    \\  --all                    document every module below the directory (needs -o)
+    \\  --brief                  print only signatures, each after the first sentence of
+    \\                           its doc comment, as a compact listing; with --all, of every
+    \\                           module below the directory (no -o needed)
+    \\  --missing                warn about public declarations and modules without
+    \\                           documentation
 
 /// The output format.
 Format :: enum { Markdown, Html }

@@ -1,21 +1,21 @@
 testing :: import "std/testing"
 
 test "scalars of the core schema" {
-    doc := parse(`
-a: ~
-b: null
-c: ""
-d: 'true'
-e: TRUE
-f: -42
-g: 0x1F
-h: 0o17
-i: 3.5e2
-j: -.inf
-k: !!str 12
-l: 9223372036854775808
-m: -9223372036854775808
-`)!;
+    doc := parse(
+        \\a: ~
+        \\b: null
+        \\c: ""
+        \\d: 'true'
+        \\e: TRUE
+        \\f: -42
+        \\g: 0x1F
+        \\h: 0o17
+        \\i: 3.5e2
+        \\j: -.inf
+        \\k: !!str 12
+        \\l: 9223372036854775808
+        \\m: -9223372036854775808
+    )!;
     defer doc.deinit();
     r := doc.root();
     expect(r.get("a")?.is_null());
@@ -36,18 +36,18 @@ m: -9223372036854775808
 }
 
 test "block styles, nesting and order" {
-    doc := parse(`
-servers:
-  - name: alpha
-    tags: [web, "db"]
-  - name: beta
-    note: |
-      line one
-      line two
-    folded: >
-      a
-      b
-`)!;
+    doc := parse(
+        \\servers:
+        \\  - name: alpha
+        \\    tags: [web, "db"]
+        \\  - name: beta
+        \\    note: |
+        \\      line one
+        \\      line two
+        \\    folded: >
+        \\      a
+        \\      b
+    )!;
     defer doc.deinit();
     servers := doc.root().get("servers")?;
     expect_eq(servers.len(), 2);
@@ -100,13 +100,15 @@ test "errors" {
 }
 
 test "running out of memory releases the document" {
-    for text in [_]string(`a: [1, two, {b: "c"}]
-d: long
-`, `a: [1, two`, `- &x !!str one
-- &y [*x, !!int 2]
-- {*x : &z {k: v}, w: *z}
-- *nowhere
-`) {
+    for text in [_]string(
+        \\a: [1, two, {b: "c"}]
+        \\d: long
+        , `a: [1, two`,
+        \\- &x !!str one
+        \\- &y [*x, !!int 2]
+        \\- {*x : &z {k: v}, w: *z}
+        \\- *nowhere
+    ) {
         n := testing.fail_each_allocation(fn() {
             doc := parse(text) or return;
             doc.deinit()

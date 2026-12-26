@@ -155,7 +155,7 @@ test "aligned columns are kept" {
 }
 
 test "literals are verbatim" {
-    check("x = \"a  +  b\"\ny = `raw\n   text`\n", "x = \"a  +  b\"\ny = `raw\n   text`\n");
+    check("x = \"a  +  b\"\ny = `raw   text`\n", "x = \"a  +  b\"\ny = `raw   text`\n");
     check("x = 0x1_F + 1.5e3f32 + 'a'\n", "x = 0x1_F + 1.5e3f32 + 'a'\n");
     check("x = c\"hi\"\n", "x = c\"hi\"\n")
 }

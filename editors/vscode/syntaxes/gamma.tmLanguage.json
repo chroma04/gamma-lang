@@ -63,9 +63,16 @@
         {
           "name": "string.quoted.other.raw.gamma",
           "begin": "(`+)",
-          "end": "(?<!`)\\1(?!`)",
+          "end": "(?<!`)\\1(?!`)|(?=$)",
           "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.gamma" } },
           "endCaptures": { "0": { "name": "punctuation.definition.string.end.gamma" } },
+          "patterns": [{ "include": "#placeholder" }]
+        },
+        {
+          "name": "string.quoted.other.raw.line.gamma",
+          "begin": "\\\\\\\\",
+          "end": "$",
+          "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.gamma" } },
           "patterns": [{ "include": "#placeholder" }]
         }
       ]

@@ -822,46 +822,45 @@ simulate :: fn(body: []const Stmt, keep: []const bool, runs: []u32, dead: []u32,
 // The case of a seed
 // ---------------------------------------------------------------------------------
 
-DECLS :: `arena :: import "std/arena"
+DECLS ::
+    \\arena :: import "std/arena"
+    \\
+    \\MemRec :: struct { buf: []i64 }
+    \\MemStop :: effect { stop: esc(c: bool) }
+    \\
+    \\list_len :: fn(l: ^List(i64)) -> usize => l.len
+    \\
+    \\#tied(s)
+    \\mem_head :: fn(s: []i64) -> ^i64 => &s[0]
+    \\
+    \\#tied(r)
+    \\mem_view :: fn(r: ^const MemRec) -> []i64 => r.buf[..1]
+    \\
+    \\mem_set :: fn(r: ^MemRec, s: []i64) { r.buf = s }
+    \\
+    \\#invalidates(r)
+    \\mem_renew :: fn(r: ^MemRec) needs Alloc {
+    \\    free(r.buf);
+    \\    r.buf = make_fill(2, i64(7))
+    \\}
 
-MemRec :: struct { buf: []i64 }
-MemStop :: effect { stop: esc(c: bool) }
-
-list_len :: fn(l: ^List(i64)) -> usize => l.len
-
-#tied(s)
-mem_head :: fn(s: []i64) -> ^i64 => &s[0]
-
-#tied(r)
-mem_view :: fn(r: ^const MemRec) -> []i64 => r.buf[..1]
-
-mem_set :: fn(r: ^MemRec, s: []i64) { r.buf = s }
-
-#invalidates(r)
-mem_renew :: fn(r: ^MemRec) needs Alloc {
-    free(r.buf);
-    r.buf = make_fill(2, i64(7))
-}
-`
-
-MAIN :: `
-main :: fn() needs Alloc + Out {
-    mem_fn(true, false, 1);
-}
-
-`
+MAIN ::
+    \\main :: fn() needs Alloc + Out {
+    \\    mem_fn(true, false, 1);
+    \\}
+    \\
 
 /// The start of the function: what its statements use besides `s0`..`e1`.
-LOCALS :: `    a0 := arena.new();
-    defer a0.deinit();
-    a1 := arena.new();
-    defer a1.deinit();
-    h0 := Alloc.current();
-    l0 := list(i64);
-    defer l0.deinit();
-    l0.push(0);
-    r0 := MemRec(buf: make_fill(2, i64(9)));
-`
+LOCALS ::
+    \\    a0 := arena.new();
+    \\    defer a0.deinit();
+    \\    a1 := arena.new();
+    \\    defer a1.deinit();
+    \\    h0 := Alloc.current();
+    \\    l0 := list(i64);
+    \\    defer l0.deinit();
+    \\    l0.push(0);
+    \\    r0 := MemRec(buf: make_fill(2, i64(9)));
 
 /// The function of `seed`, its oracle program and its run variant.
 pub generate :: fn(seed: u64) -> Case needs Alloc {

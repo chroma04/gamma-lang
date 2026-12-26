@@ -133,17 +133,18 @@ names_after_a_syntax_error_are_still_resolved :: fn(t: ^kit.T) -> kit.Fail!() ne
     dir := try t.scratch("lsp-names_after_a_syntax_error");
     // The first function lacks its closing brace; the second is a complete declaration
     // in the first column.
-    text :: `helper :: fn(n: i32) -> i32 => n + 1
-
-broken :: fn() {
-    x := helper(1);
-    _ = x;
-
-later :: fn() -> i32 {
-    y := helper(2);
-    return y
-}
-`;
+    text ::
+        \\helper :: fn(n: i32) -> i32 => n + 1
+        \\
+        \\broken :: fn() {
+        \\    x := helper(1);
+        \\    _ = x;
+        \\
+        \\later :: fn() -> i32 {
+        \\    y := helper(2);
+        \\    return y
+        \\}
+    ;
     path := try put(t, dir, "main.gm", text);
     l := try start(t);
     defer l.stop();
@@ -163,11 +164,12 @@ later :: fn() -> i32 {
 
 hover_shows_no_type_for_an_expression_in_error :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch("lsp-hover_no_error_type");
-    text :: `main :: fn() {
-    x := missing(1) + 2;
-    _ = x
-}
-`;
+    text ::
+        \\main :: fn() {
+        \\    x := missing(1) + 2;
+        \\    _ = x
+        \\}
+    ;
     path := try put(t, dir, "main.gm", text);
     l := try start(t);
     defer l.stop();
@@ -191,15 +193,16 @@ expect_contains_text :: fn(t: ^kit.T, what: string, v: json.Value, needle: strin
 
 an_unclosed_paren_does_not_hide_later_declarations :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch("lsp-an_unclosed_paren");
-    text :: `helper :: fn(n: i32) -> i32 => n + 1
-
-broken :: fn() {
-    x := helper(1
-    _ = x
-}
-
-later :: fn() -> i32 => helper(2)
-`;
+    text ::
+        \\helper :: fn(n: i32) -> i32 => n + 1
+        \\
+        \\broken :: fn() {
+        \\    x := helper(1
+        \\    _ = x
+        \\}
+        \\
+        \\later :: fn() -> i32 => helper(2)
+    ;
     path := try put(t, dir, "main.gm", text);
     l := try start(t);
     defer l.stop();

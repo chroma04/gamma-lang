@@ -156,7 +156,7 @@ How a mode and a target are chosen is implementation-defined; the reference impl
 
 A source file is a sequence of Unicode scalar values encoded as UTF-8. A byte-order mark at the start of a file is ignored. A file that is not valid UTF-8 is ill-formed. Source files have the extension `.gm`.
 
-Line terminators are LF (U+000A) or CR LF. A CR (U+000D) that is not immediately followed by LF is ill-formed everywhere, including inside string literals. Inside raw string literals, a CR LF line terminator is normalized to LF.
+Line terminators are LF (U+000A) or CR LF. A CR (U+000D) that is not immediately followed by LF is ill-formed everywhere, including inside string literals. In a raw string of `\\` lines (§2.5.4), a CR LF line terminator is normalized to LF.
 
 The horizontal tab (U+0009) and space (U+0020) are whitespace. No other Unicode whitespace is permitted outside comments and string literals.
 
@@ -249,10 +249,28 @@ Both sides of the `.` are required (`1.` and `.5` are not float literals). This 
 | --- | --- | --- |
 | Regular | `"tab\there"` | `string` (`[]const u8`) |
 | Raw | `` `C:\dir` `` | `string` |
+| Raw, by lines | `\\` and the rest of the line | `string` |
 | C string | `c"hello"` | `cstring` |
 
 - Regular strings may not contain an unescaped line terminator.
-- Raw strings are delimited by one or more backticks; a raw string opened with *n* backticks ends at the next run of exactly *n* backticks. Raw strings contain no escapes and may span lines. If the opening delimiter is immediately followed by a line terminator, that line terminator is not part of the string.
+- Raw strings are delimited by one or more backticks; a raw string opened with *n* backticks ends at the next run of exactly *n* backticks, which must be on the same line. Raw strings contain no escapes.
+- A raw string of several lines is written with `\\` at the start of each line. `\\` begins the literal, and the rest of the line is text, with no escapes and no comments. If the next line begins with `\\`, after any spaces and tabs, it continues the same literal; a line of any other kind, an empty line or a comment included, ends it. The spaces and tabs before `\\` are not part of the string. Every line, the last one included, ends in one LF, whether or not the file ends there. What follows the string, such as a `;`, a `,` or a `)`, is written on the next line.
+
+  ```gamma
+  USAGE ::
+      \\usage: greet [name]
+      \\
+      \\  Prints "hello" and a name; C:\temp is not special here.
+
+  main :: fn() needs Out {
+      print("{}", USAGE);
+      print("{}",
+          \\one line
+      )
+  }
+  ```
+
+  *Rationale:* each line says by itself what it is, so a reader, or a tool, never has to look for an opening delimiter above; the text is indented with the code around it; and a forgotten delimiter cannot turn the rest of the file into a string. Text without a final line feed is a regular string with `\n`.
 - A C string is a regular string with a `c` prefix. It may not contain `\0`; a NUL terminator is appended.
 - All string literals denote UTF-8 bytes stored in read-only static memory for the life of the program. A regular string literal is not NUL-terminated.
 - Adjacent string literals are **not** concatenated.

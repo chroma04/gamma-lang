@@ -131,9 +131,9 @@ collapsible_else :: fn(w: ^Walk, i: ^const ast.IfExpr) needs Alloc {
     file := b.span.file;
     before := w.text(source.Span(file: file, lo: b.span.lo, hi: inner.span.lo));
     after := w.text(source.Span(file: file, lo: inner.span.hi, hi: b.span.hi));
-    // Re-indenting must not touch the content of a multi-line raw string or block comment.
+    // Re-indenting must not touch the content of a block comment.
     inner_text := w.text(inner.span);
-    if blank(before) and blank(after) and '`' not in inner_text and not str.contains(inner_text, "/*") {
+    if blank(before) and blank(after) and not str.contains(inner_text, "/*") {
         t := dedent(inner_text, w.indent_of(inner.span), w.indent_of(b.span));
         d.add_fix("merge the `else` and the `if`", b.span, t)
     }

@@ -44,17 +44,18 @@ test "toml documents" {
     a := arena.new();
     defer a.deinit();
     with a.allocator() {
-        text := ``[package]
-name = "app"   # the name
-version = "0.1.0"
-
-[dependencies]
-json = { path = "../json" }
-"util" = { git = "https://example.com/u.git", tag = "v1" }
-
-[[package.authors]]
-name = 'a'
-``;
+        text :=
+            \\[package]
+            \\name = "app"   # the name
+            \\version = "0.1.0"
+            \\
+            \\[dependencies]
+            \\json = { path = "../json" }
+            \\"util" = { git = "https://example.com/u.git", tag = "v1" }
+            \\
+            \\[[package.authors]]
+            \\name = 'a'
+        ;
         doc := ok(parse_toml(text));
         pkg := toml.as_table(find(doc, "package")?.value)?;
         expect_eq(toml.as_string(find(pkg, "name")?.value), "app");

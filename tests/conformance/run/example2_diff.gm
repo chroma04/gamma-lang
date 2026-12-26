@@ -1,28 +1,30 @@
 // Line diff via longest common subsequence: a heap-allocated DP table, a Yield iterator of edit operations, and unified-style output with hunks.
 str :: import "std/str"
 
-OLD :: `alpha
-beta
-gamma
-delta
-epsilon
-zeta
-eta
-theta
-iota
-kappa`
+OLD ::
+    \\alpha
+    \\beta
+    \\gamma
+    \\delta
+    \\epsilon
+    \\zeta
+    \\eta
+    \\theta
+    \\iota
+    \\kappa
 
-NEW :: `alpha
-gamma
-delta
-EPSILON
-zeta
-eta
-theta
-theta2
-iota
-kappa
-lambda`
+NEW ::
+    \\alpha
+    \\gamma
+    \\delta
+    \\EPSILON
+    \\zeta
+    \\eta
+    \\theta
+    \\theta2
+    \\iota
+    \\kappa
+    \\lambda
 
 Op :: enum {
     Keep(string),

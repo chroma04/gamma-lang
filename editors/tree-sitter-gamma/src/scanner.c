@@ -3,7 +3,8 @@
 // It produces the tokens that need more than a regular expression:
 //
 //   block_comment a nested block comment
-//   raw_string_literal  a string between runs of n backticks
+//   raw_string_literal  a string between runs of n backticks on one line, or consecutive
+//                 lines that start with `\\`
 //   _is_not       the two-word operator `is not`
 //   _not_in       the two-word operator `not in`
 //   _test_keyword, _bench_keyword  the contextual keywords `test` and `bench`, only before
@@ -109,7 +110,7 @@ bool tree_sitter_gamma_external_scanner_scan(void *payload, TSLexer *lexer, cons
       open++;
     }
     for (;;) {
-      if (lexer->eof(lexer)) return false;
+      if (lexer->eof(lexer) || lexer->lookahead == '\n') return false;
       if (lexer->lookahead == '`') {
         int run = 0;
         while (lexer->lookahead == '`') {
@@ -124,6 +125,23 @@ bool tree_sitter_gamma_external_scanner_scan(void *payload, TSLexer *lexer, cons
     lexer->mark_end(lexer);
     lexer->result_symbol = RAW_STRING;
     return true;
+  }
+
+  if (c == '\\' && valid[RAW_STRING]) {
+    // The token ends before its last line break, so that an editor's ranges stay on the line.
+    bool matched = false;
+    for (;;) {
+      if (lexer->lookahead != '\\') return matched;
+      advance(lexer);
+      if (lexer->lookahead != '\\') return matched;
+      while (!lexer->eof(lexer) && lexer->lookahead != '\n') advance(lexer);
+      lexer->mark_end(lexer);
+      lexer->result_symbol = RAW_STRING;
+      matched = true;
+      if (lexer->eof(lexer)) return true;
+      advance(lexer);
+      while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
+    }
   }
 
   if (c == 'i' && valid[IS_NOT]) {

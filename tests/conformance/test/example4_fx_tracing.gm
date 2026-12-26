@@ -207,23 +207,22 @@ app :: fn() needs Trace + Clock {
     info("done", NONE[..])
 }
 
-TRACE_ALL :: `
-[0ms] -> serve
-[0ms]   INFO request path="/profile" auth=true
-[0ms]   -> auth
-[2ms]   <- auth took 2ms
-[2ms]   -> db
-[2ms]     DEBUG cache miss id=7
-[14ms]     INFO loaded user id=7
-[17ms]   <- db took 15ms
-[17ms]   INFO request path="/admin" auth=false
-[17ms]   -> auth
-[19ms]     WARN anonymous caller
-[19ms]   <- auth took 2ms
-[19ms]   ERROR denied path="/admin" auth=false
-[19ms] <- serve took 19ms
-[19ms] INFO done
-`
+TRACE_ALL ::
+    \\[0ms] -> serve
+    \\[0ms]   INFO request path="/profile" auth=true
+    \\[0ms]   -> auth
+    \\[2ms]   <- auth took 2ms
+    \\[2ms]   -> db
+    \\[2ms]     DEBUG cache miss id=7
+    \\[14ms]     INFO loaded user id=7
+    \\[17ms]   <- db took 15ms
+    \\[17ms]   INFO request path="/admin" auth=false
+    \\[17ms]   -> auth
+    \\[19ms]     WARN anonymous caller
+    \\[19ms]   <- auth took 2ms
+    \\[19ms]   ERROR denied path="/admin" auth=false
+    \\[19ms] <- serve took 19ms
+    \\[19ms] INFO done
 
 test "a text sink prints every event with timestamps and span depth" {
     store: [2048]u8 = ---;
@@ -237,18 +236,17 @@ test "a text sink prints every event with timestamps and span depth" {
     expect(sink.depth is 0)
 }
 
-TRACE_WARN :: `
-[0ms] -> serve
-[0ms]   -> auth
-[2ms]   <- auth took 2ms
-[2ms]   -> db
-[17ms]   <- db took 15ms
-[17ms]   -> auth
-[19ms]     WARN anonymous caller
-[19ms]   <- auth took 2ms
-[19ms]   ERROR denied path="/admin" auth=false
-[19ms] <- serve took 19ms
-`
+TRACE_WARN ::
+    \\[0ms] -> serve
+    \\[0ms]   -> auth
+    \\[2ms]   <- auth took 2ms
+    \\[2ms]   -> db
+    \\[17ms]   <- db took 15ms
+    \\[17ms]   -> auth
+    \\[19ms]     WARN anonymous caller
+    \\[19ms]   <- auth took 2ms
+    \\[19ms]   ERROR denied path="/admin" auth=false
+    \\[19ms] <- serve took 19ms
 
 test "a filter in front of the sink drops low levels but keeps spans" {
     store: [2048]u8 = ---;
@@ -264,10 +262,9 @@ test "a filter in front of the sink drops low levels but keeps spans" {
     expect(filter.dropped is 5)
 }
 
-TRACE_CTX :: `
-[0ms] INFO request req=99 path="/profile" auth=true
-[2ms] INFO loaded user req=99 id=7
-`
+TRACE_CTX ::
+    \\[0ms] INFO request req=99 path="/profile" auth=true
+    \\[2ms] INFO loaded user req=99 id=7
 
 test "context and filter and counter stack in order" {
     store: [1024]u8 = ---;

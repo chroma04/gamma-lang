@@ -44,12 +44,11 @@ add_fetch_and_run_a_git_dependency :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run
     try t.expect_contains("stderr", out.err, "the module `http` has no declaration `nope`")
 }
 
-PRINT_HTTP :: `
-http :: import "http"
-main :: fn() needs Out {
-    print("{}\n", http.value())
-}
-`
+PRINT_HTTP ::
+    \\http :: import "http"
+    \\main :: fn() needs Out {
+    \\    print("{}\n", http.value())
+    \\}
 
 packages_are_found_from_a_subdirectory_and_by_file :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not kit.runs("git") { return !t.skip(SKIP_GIT) }

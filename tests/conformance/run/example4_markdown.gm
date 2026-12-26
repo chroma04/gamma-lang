@@ -291,37 +291,37 @@ emit_toc :: fn(heads: []const Heading) needs Emit {
     Emit.emit("</nav>\n")
 }
 
-DOC :: `# Gamma & Friends: A "Guide"
-
-Gamma is a *small* language with **big** ideas, and
-text may wrap over several lines. Use \*stars\* literally,
-or write snake_case_names without surprise; __bold__ and _emphasis_ work too.
-
-## Features
-
-- Algebraic **effects** with ^handlers^
-- Tagged unions & ^match^
-- No hidden <allocation>
-
-1. Install it
-2. Write ^main :: fn()^
-3. Read the [guide](https://example.com/a?b=1&c=2)
-
-> Quote: "keep it *simple*"
-> and short
-
----
-
-### Unicode: café ☕ naïve — ok?
-
-^^^
-if a < b && c > d {
-    print("<b>")
-}
-^^^
-
-Final paragraph with an unclosed *star and a lone [bracket.
-`
+DOC ::
+    \\# Gamma & Friends: A "Guide"
+    \\
+    \\Gamma is a *small* language with **big** ideas, and
+    \\text may wrap over several lines. Use \*stars\* literally,
+    \\or write snake_case_names without surprise; __bold__ and _emphasis_ work too.
+    \\
+    \\## Features
+    \\
+    \\- Algebraic **effects** with ^handlers^
+    \\- Tagged unions & ^match^
+    \\- No hidden <allocation>
+    \\
+    \\1. Install it
+    \\2. Write ^main :: fn()^
+    \\3. Read the [guide](https://example.com/a?b=1&c=2)
+    \\
+    \\> Quote: "keep it *simple*"
+    \\> and short
+    \\
+    \\---
+    \\
+    \\### Unicode: café ☕ naïve — ok?
+    \\
+    \\^^^
+    \\if a < b && c > d {
+    \\    print("<b>")
+    \\}
+    \\^^^
+    \\
+    \\Final paragraph with an unclosed *star and a lone [bracket.
 
 main :: fn() needs Out {
     // A raw string cannot contain a backtick, so the document uses ^ in its place.

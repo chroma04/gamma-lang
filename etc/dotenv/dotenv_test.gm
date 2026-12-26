@@ -1,19 +1,19 @@
 testing :: import "std/testing"
 
 test "values" {
-    text := `
-# comment
-A=plain value   # trailing comment
-B='single $A \n'
-C="double ${A}\tand $A!"
-export D = spaced
-E=
-F="line one
-line two"
-G=after
-A=override
-H=$MISSING-x
-`;
+    text :=
+        \\# comment
+        \\A=plain value   # trailing comment
+        \\B='single $A \n'
+        \\C="double ${A}\tand $A!"
+        \\export D = spaced
+        \\E=
+        \\F="line one
+        \\line two"
+        \\G=after
+        \\A=override
+        \\H=$MISSING-x
+    ;
     v := parse(text)!;
     defer v.deinit();
     expect_eq(v.get("A")?, "override");

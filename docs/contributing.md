@@ -79,8 +79,8 @@ add its check and a row here.
 there are any), and `gamma fmt -` filters standard input to standard output. The
 formatter (`compiler/fmt/`) works on tokens and never changes meaning: it keeps the
 line breaks of the source, collapses runs of blank lines, indents by bracket
-nesting (four spaces), normalizes the spacing inside a line and copies comments
-and literals verbatim. Trailing comments and the columns of aligned `::`/`=>`
+nesting (four spaces), normalizes the spacing inside a line, puts the lines of a `\\`
+string in one column and copies comments and other literals verbatim. Trailing comments and the columns of aligned `::`/`=>`
 keep their spacing. Files with lexical errors are not formatted. The `fmt` suite
 checks that formatting keeps the tokens and is idempotent for every `.gm` file in the
 repository and on variants of each that the formatter must change (no indentation, collapsed

@@ -40,6 +40,16 @@ operations, clauses and arms are lists. No rule depends on where a line breaks, 
 expression can be broken anywhere, and a line that begins with `.`, `-` or `(` never
 silently joins or splits a statement.
 
+## Text of several lines marks every line
+
+A raw string of several lines starts each of them with `\\` (§2.5.4), as in Zig; one in
+backticks ends on its line. With an opening and a closing delimiter, a line in the middle
+does not show that it is text, the text has to leave the indentation of the code, and a
+missing delimiter turns the rest of the file around. Unlike in Zig, the last line ends in a
+line feed as the others do: nearly all such strings in Gamma's own code are texts of whole
+lines. The token takes in its last line terminator, so a fix that puts a `;` after the
+string puts it on the next line.
+
 ## C's footguns are gone
 
 No octal by leading zero, no implicit string concatenation, no `switch` fallthrough, and no

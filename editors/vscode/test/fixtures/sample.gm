@@ -35,6 +35,10 @@ main :: fn() -> IoError!() needs Out + Err(IoError) {
     s := "tab\t{} and {:>8.2} {{lit}}";
     cs := c"hello";
     raw := `C:\dir {}`;
+    lines :=
+        \\C:\temp "{}" // text
+        \\second line
+    ;
     k := @size_of(Point);
     ^const p := null;
     if n is not 0 and not (n in 1..10) { return }

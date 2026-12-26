@@ -16,26 +16,26 @@ io :: import "std/io"
 load :: import "../load"
 str :: import "std/str"
 
-PRIMER_USAGE :: `usage: gamma primer
+PRIMER_USAGE ::
+    \\usage: gamma primer
+    \\
+    \\Prints the compact Gamma reference for coding agents: rules that differ from other
+    \\languages, type/effect/memory cheat sheets, stdlib map, and tool commands. Rules cited as
+    \\§N.M are printed by gamma spec N.M.
 
-Prints the compact Gamma reference for coding agents: rules that differ from other
-languages, type/effect/memory cheat sheets, stdlib map, and tool commands. Rules cited as
-§N.M are printed by gamma spec N.M.
-`
-
-SPEC_USAGE :: `usage: gamma spec                    list the chapters and sections of the specification
-       gamma spec SECTION...         print sections: 12, 12.3, §10.2, B.2, A
-       gamma spec --toc SECTION      list the sections inside a section
-       gamma spec --search TEXT      the lines about TEXT, by section (see below)
-
-Prints the language specification, or parts of it, as Markdown. Diagnostics cite the
-rule they apply by its section (§N.M); this prints that rule.
-
-A search of plain words finds the lines that contain them all, in any order and case;
-a word also matches longer words it starts (trap: traps) and words with the same meaning
-(minimum: smallest). Without such a line it prints the closest lines. A search with other
-characters (==, args:) finds that text exactly, in any case.
-`
+SPEC_USAGE ::
+    \\usage: gamma spec                    list the chapters and sections of the specification
+    \\       gamma spec SECTION...         print sections: 12, 12.3, §10.2, B.2, A
+    \\       gamma spec --toc SECTION      list the sections inside a section
+    \\       gamma spec --search TEXT      the lines about TEXT, by section (see below)
+    \\
+    \\Prints the language specification, or parts of it, as Markdown. Diagnostics cite the
+    \\rule they apply by its section (§N.M); this prints that rule.
+    \\
+    \\A search of plain words finds the lines that contain them all, in any order and case;
+    \\a word also matches longer words it starts (trap: traps) and words with the same meaning
+    \\(minimum: smallest). Without such a line it prints the closest lines. A search with other
+    \\characters (==, args:) finds that text exactly, in any case.
 
 /// A numbered heading of the specification and the text it covers.
 Section :: struct {

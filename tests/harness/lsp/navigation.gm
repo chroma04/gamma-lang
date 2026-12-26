@@ -106,20 +106,21 @@ find_label :: fn(items: []json.Value, label: string) -> json.Value {
 
 completion_of_names_and_members :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch("lsp-completion_of_names_and_members");
-    text :: `Point :: struct {
-    x: i32,
-    y: i32,
-}
-
-shift :: fn(p: Point) -> i32 => p.x
-
-main :: fn() {
-    pt := Point(x: 1, y: 2);
-    count := 3;
-    _ = pt;
-    _ = count
-}
-`;
+    text ::
+        \\Point :: struct {
+        \\    x: i32,
+        \\    y: i32,
+        \\}
+        \\
+        \\shift :: fn(p: Point) -> i32 => p.x
+        \\
+        \\main :: fn() {
+        \\    pt := Point(x: 1, y: 2);
+        \\    count := 3;
+        \\    _ = pt;
+        \\    _ = count
+        \\}
+    ;
     path := try put(t, dir, "main.gm", text);
     l := try start(t);
     defer l.stop();
@@ -172,22 +173,23 @@ completion_of_module_members :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 signature_help_marks_the_argument :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch("lsp-signature_help");
-    text :: `Counter :: struct { n: i32 }
-
-/// Adds two numbers.
-add :: fn(a: i32, b: i32) -> i32 => a + b
-
-bump :: fn(c: ^Counter, by: i32 = 1) {
-    c.n += by
-}
-
-main :: fn() {
-    x := add(1, 2);
-    c := Counter(n: 0);
-    c.bump(by: 2);
-    _ = x
-}
-`;
+    text ::
+        \\Counter :: struct { n: i32 }
+        \\
+        \\/// Adds two numbers.
+        \\add :: fn(a: i32, b: i32) -> i32 => a + b
+        \\
+        \\bump :: fn(c: ^Counter, by: i32 = 1) {
+        \\    c.n += by
+        \\}
+        \\
+        \\main :: fn() {
+        \\    x := add(1, 2);
+        \\    c := Counter(n: 0);
+        \\    c.bump(by: 2);
+        \\    _ = x
+        \\}
+    ;
     path := try put(t, dir, "main.gm", text);
     l := try start(t);
     defer l.stop();

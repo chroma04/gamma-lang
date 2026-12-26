@@ -59,41 +59,40 @@ fiber :: import "std/fiber"
 
 VERSION :: "0.7.0"
 
-USAGE_HEAD :: `
-usage: gamma <command> [options] <file>
-
-commands:
-  lex     print the tokens of source files
-  parse   check the syntax of source files (--dump prints the syntax tree)
-  modules load a program's modules without checking them and print the module graph
-  decls   resolve a program's declarations without checking bodies and print them
-  tir     check a program and print the typed program the checker produces
-  lir     check a program and print its functions lowered for the back ends (LIR)
-  check   type-check a program (a .gm file or a module directory)
-  doc     write the API documentation of a module as Markdown or HTML (gamma doc --help)
-  lint    check a package with its tests and report the findings of the lint rules
-  fix     check a program and apply the fixes its diagnostics suggest
-  build   compile a program to a native executable via the system C compiler
-  run     compile a program via C and run it, or run it in the interpreter (--backend=interp);
-          arguments after the file go to the program
-  test    run the test declarations of a module and of the modules of its package
-          that it imports, compiled into one executable via C
-  bench   run the bench declarations the same way and report the time per run
-          (compiled in fast mode unless --mode is given)
-  new, init, fetch, update, add, remove, cache
-          the package manager (gamma help)
-  fmt     format source files in place: gamma fmt [--check] <file or directory>... ("-" filters stdin to stdout)
-  repl    interactive read-eval-print loop on the interpreter: gamma repl [--quiet] [file]
-          (loads the file's declarations)
-  lsp     run the language server on standard input and output
-  primer  print a compact language and tool reference for coding agents
-  spec    print the language specification's contents, a section (gamma spec 12.3), or
-          the lines that contain a text (gamma spec --search TEXT)
-  help    print this message
-  version print the compiler version
-
-options:
-`
+USAGE_HEAD ::
+    \\usage: gamma <command> [options] <file>
+    \\
+    \\commands:
+    \\  lex     print the tokens of source files
+    \\  parse   check the syntax of source files (--dump prints the syntax tree)
+    \\  modules load a program's modules without checking them and print the module graph
+    \\  decls   resolve a program's declarations without checking bodies and print them
+    \\  tir     check a program and print the typed program the checker produces
+    \\  lir     check a program and print its functions lowered for the back ends (LIR)
+    \\  check   type-check a program (a .gm file or a module directory)
+    \\  doc     write the API documentation of a module as Markdown or HTML (gamma doc --help)
+    \\  lint    check a package with its tests and report the findings of the lint rules
+    \\  fix     check a program and apply the fixes its diagnostics suggest
+    \\  build   compile a program to a native executable via the system C compiler
+    \\  run     compile a program via C and run it, or run it in the interpreter (--backend=interp);
+    \\          arguments after the file go to the program
+    \\  test    run the test declarations of a module and of the modules of its package
+    \\          that it imports, compiled into one executable via C
+    \\  bench   run the bench declarations the same way and report the time per run
+    \\          (compiled in fast mode unless --mode is given)
+    \\  new, init, fetch, update, add, remove, cache
+    \\          the package manager (gamma help)
+    \\  fmt     format source files in place: gamma fmt [--check] <file or directory>... ("-" filters stdin to stdout)
+    \\  repl    interactive read-eval-print loop on the interpreter: gamma repl [--quiet] [file]
+    \\          (loads the file's declarations)
+    \\  lsp     run the language server on standard input and output
+    \\  primer  print a compact language and tool reference for coding agents
+    \\  spec    print the language specification's contents, a section (gamma spec 12.3), or
+    \\          the lines that contain a text (gamma spec --search TEXT)
+    \\  help    print this message
+    \\  version print the compiler version
+    \\
+    \\options:
 
 /// The usage text: the commands, the options of `driver.OPTIONS` and the environment.
 usage :: fn() -> string needs Alloc {
@@ -104,28 +103,27 @@ usage :: fn() -> string needs Alloc {
     out.items
 }
 
-USAGE_ENVIRONMENT :: `
-
-environment:
-  GAMMA_STD      the standard library (default: lib/gamma/std next to bin/, or lib/std of the
-                 checkout a compiler built in target/<dir>/ is in)
-  GAMMA_CORE     the core library (default: core next to the standard library)
-  GAMMA_RUNTIME  the runtime's C sources (default: runtime two levels above the standard library)
-  CC             the C compiler (default: cc; clang for checked and fast builds if found), with its arguments
-  CFLAGS         flags for every C compile, LDFLAGS flags for the link (after those of gamma.toml)
-  GAMMA_CACHE_DIR
-                 the package store (default: the user's cache directory; empty turns it off)
-  GAMMA_C_UNITS  the number of C units of a Debug build (default: by size and processors)
-  GAMMA_UNIT_OBJECTS
-                 a directory of objects compiled ahead for the C units of a build
-  GAMMA_KEEP_CHECKS
-                 if set, keep every bounds and slicing check that comparisons prove
-                 unneeded (for testing the compiler)
-  GAMMA_RUNNER   the program that runs the executables of another target (e.g. qemu-s390x)
-  WASI_SDK_PATH  the WASI SDK (for wasm32-wasi; its clang is the default C compiler there)
-  WASM_OPT       the wasm-opt program (default: wasm-opt) for programs that use fibers
-
-`
+USAGE_ENVIRONMENT ::
+    \\
+    \\environment:
+    \\  GAMMA_STD      the standard library (default: lib/gamma/std next to bin/, or lib/std of the
+    \\                 checkout a compiler built in target/<dir>/ is in)
+    \\  GAMMA_CORE     the core library (default: core next to the standard library)
+    \\  GAMMA_RUNTIME  the runtime's C sources (default: runtime two levels above the standard library)
+    \\  CC             the C compiler (default: cc; clang for checked and fast builds if found), with its arguments
+    \\  CFLAGS         flags for every C compile, LDFLAGS flags for the link (after those of gamma.toml)
+    \\  GAMMA_CACHE_DIR
+    \\                 the package store (default: the user's cache directory; empty turns it off)
+    \\  GAMMA_C_UNITS  the number of C units of a Debug build (default: by size and processors)
+    \\  GAMMA_UNIT_OBJECTS
+    \\                 a directory of objects compiled ahead for the C units of a build
+    \\  GAMMA_KEEP_CHECKS
+    \\                 if set, keep every bounds and slicing check that comparisons prove
+    \\                 unneeded (for testing the compiler)
+    \\  GAMMA_RUNNER   the program that runs the executables of another target (e.g. qemu-s390x)
+    \\  WASI_SDK_PATH  the WASI SDK (for wasm32-wasi; its clang is the default C compiler there)
+    \\  WASM_OPT       the wasm-opt program (default: wasm-opt) for programs that use fibers
+    \\
 
 /// The compiler's stack. Its passes recurse over the syntax tree, so a long operator chain
 /// or deeply nested code needs more than a thread's default; the memory is only reserved.

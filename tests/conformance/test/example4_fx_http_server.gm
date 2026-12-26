@@ -288,27 +288,26 @@ bob :: fn(ctx: ^Ctx) -> never needs Sched + Net + Out {
     Sched.exit()
 }
 
-TRANSCRIPT :: `
-server: GET /hello
-server: GET /count
-alice: [HTTP/1.1 200 OK] hello, world
-bob: [HTTP/1.1 200 OK] hits=1
-server: GET /count
-server: GET /nope
-alice: [HTTP/1.1 200 OK] hits=2
-bob: [HTTP/1.1 404 Not Found] no such route
-server: GET /sum
-server: DELETE /hello
-alice: [HTTP/1.1 200 OK] 42
-bob: [HTTP/1.1 405 Method Not Allowed] GET only
-server: POST /echo
-server: GET /sum
-alice: [HTTP/1.1 200 OK] SHOUT THIS
-bob: [HTTP/1.1 400 Bad Request] need a and b
-server: malformed request
-server: stopped after 9 connections
-bob: [HTTP/1.1 400 Bad Request] malformed
-`
+TRANSCRIPT ::
+    \\server: GET /hello
+    \\server: GET /count
+    \\alice: [HTTP/1.1 200 OK] hello, world
+    \\bob: [HTTP/1.1 200 OK] hits=1
+    \\server: GET /count
+    \\server: GET /nope
+    \\alice: [HTTP/1.1 200 OK] hits=2
+    \\bob: [HTTP/1.1 404 Not Found] no such route
+    \\server: GET /sum
+    \\server: DELETE /hello
+    \\alice: [HTTP/1.1 200 OK] 42
+    \\bob: [HTTP/1.1 405 Method Not Allowed] GET only
+    \\server: POST /echo
+    \\server: GET /sum
+    \\alice: [HTTP/1.1 200 OK] SHOUT THIS
+    \\bob: [HTTP/1.1 400 Bad Request] need a and b
+    \\server: malformed request
+    \\server: stopped after 9 connections
+    \\bob: [HTTP/1.1 400 Bad Request] malformed
 
 test "two clients talk to one server" {
     l := ok(Net.listen("127.0.0.1", 0));

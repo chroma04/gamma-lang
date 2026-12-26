@@ -195,8 +195,12 @@ Raw strings
 
 a :: `C:\dir`
 b :: ``contains ` a backtick``
-c :: `line one
-line two`
+c ::
+    \\line `one`
+    \\
+    \\  "line" three // text
+d :: f(\\a
+    , 1)
 
 --------------------------------------------------------------------------------
 
@@ -209,7 +213,14 @@ line two`
     (raw_string_literal))
   (const_declaration
     (identifier)
-    (raw_string_literal)))
+    (raw_string_literal))
+  (const_declaration
+    (identifier)
+    (call_expression
+      (identifier)
+      (arguments
+        (raw_string_literal)
+        (integer_literal)))))
 
 ================================================================================
 Keyword literals and discard

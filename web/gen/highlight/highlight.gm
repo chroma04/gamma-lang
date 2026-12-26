@@ -253,11 +253,13 @@ test "classes" {
 
 test "comments and garbage round trip" {
     with_arena(fn() {
-        sources :: [8]string(
+        sources :: [10]string(
             "/* a /* b */ c */ x := 1 /// doc\n//! mod\n",
             "/* unclosed",
             "\"unterminated",
-            "x := `raw\nmore`  é ∀ $ ?",
+            "x := `raw`  é ∀ $ ?",
+            "x := `raw\nmore`",
+            "x :=\n    \\\\a \"b\"\n  \\\\<c> // d\n// e\n\\\\f",
             "{ ( [",
             "",
             "\n\n  ",

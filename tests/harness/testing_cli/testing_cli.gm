@@ -77,46 +77,44 @@ line_of :: fn(t: ^kit.T, text, needle: string) -> kit.Fail!usize needs Alloc {
 expect_hits :: fn(t: ^kit.T, info: string, line: usize, count: u32) -> kit.Fail!() needs kit.Run =>
     t.expect_contains("the tracefile", info, str.format("DA:{},{}\n", line, count))
 
-MAIN :: `
-sum :: fn(n: u64) -> u64 {
-    s: u64 = 0;
-    i: u64 = 0;
-    while i < n {
-        s += i;
-        i += 1
-    }
-    return s
-}
+MAIN ::
+    \\sum :: fn(n: u64) -> u64 {
+    \\    s: u64 = 0;
+    \\    i: u64 = 0;
+    \\    while i < n {
+    \\        s += i;
+    \\        i += 1
+    \\    }
+    \\    return s
+    \\}
+    \\
+    \\never_called :: fn() -> i32 {
+    \\    return 3
+    \\}
+    \\
+    \\main :: fn() needs Out {
+    \\    print("{}\n", sum(10))
+    \\}
+    \\
+    \\test "sum" {
+    \\    print("hello from the test\n");
+    \\    expect_eq(sum(10), 45)
+    \\}
+    \\
+    \\bench "sum of a thousand" {
+    \\    _ = @black_box(sum(@black_box(1000)))
+    \\}
 
-never_called :: fn() -> i32 {
-    return 3
-}
-
-main :: fn() needs Out {
-    print("{}\n", sum(10))
-}
-
-test "sum" {
-    print("hello from the test\n");
-    expect_eq(sum(10), 45)
-}
-
-bench "sum of a thousand" {
-    _ = @black_box(sum(@black_box(1000)))
-}
-`
-
-UTIL :: `
-double :: fn(x: i32) -> i32 => x * 2
-
-test "double" {
-    expect_eq(double(4), 8)
-}
-
-bench "double" {
-    _ = @black_box(double(@black_box(21)))
-}
-`
+UTIL ::
+    \\double :: fn(x: i32) -> i32 => x * 2
+    \\
+    \\test "double" {
+    \\    expect_eq(double(4), 8)
+    \\}
+    \\
+    \\bench "double" {
+    \\    _ = @black_box(double(@black_box(21)))
+    \\}
 
 /// The files of the package most tests use: a main module that imports nothing, a module
 /// `util` that nothing imports, and a file in `target` that is not Gamma.
@@ -199,52 +197,52 @@ unwritable_tracefile :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_contains("stderr", out.err, "cannot write")
 }
 
-COVERAGE_C :: `count :: fn(n: u64) -> u64 {
-    s: u64 = 0;
-    for i in 0..n {
-        s += i
-    }
-    return s
-}
-
-never_called :: fn() -> u64 {
-    return 3
-}
-
-// The bodies of function literals and of loops over iterators are counted too.
-letters :: fn() -> u64 {
-    s: u64 = 0;
-    for b in bytes("abc") {
-        s += u64(b)
-    }
-    add_one := fn(x: u64) -> u64 {
-        return x + 1
-    };
-    return add_one(s)
-}
-
-main :: fn() {}
-
-test "small" {
-    expect_eq(count(3), 3)
-}
-
-test "large" {
-    expect_eq(count(5), 10)
-}
-
-test "traps" {
-    x := count(2);
-    assert(x is 0, "x is {}")
-}
-
-test "literals" {
-    in_test := fn(x: u64) -> u64 {
-        return x * 2
-    };
-    expect_eq(in_test(letters()), 590)
-}
-`
+COVERAGE_C ::
+    \\count :: fn(n: u64) -> u64 {
+    \\    s: u64 = 0;
+    \\    for i in 0..n {
+    \\        s += i
+    \\    }
+    \\    return s
+    \\}
+    \\
+    \\never_called :: fn() -> u64 {
+    \\    return 3
+    \\}
+    \\
+    \\// The bodies of function literals and of loops over iterators are counted too.
+    \\letters :: fn() -> u64 {
+    \\    s: u64 = 0;
+    \\    for b in bytes("abc") {
+    \\        s += u64(b)
+    \\    }
+    \\    add_one := fn(x: u64) -> u64 {
+    \\        return x + 1
+    \\    };
+    \\    return add_one(s)
+    \\}
+    \\
+    \\main :: fn() {}
+    \\
+    \\test "small" {
+    \\    expect_eq(count(3), 3)
+    \\}
+    \\
+    \\test "large" {
+    \\    expect_eq(count(5), 10)
+    \\}
+    \\
+    \\test "traps" {
+    \\    x := count(2);
+    \\    assert(x is 0, "x is {}")
+    \\}
+    \\
+    \\test "literals" {
+    \\    in_test := fn(x: u64) -> u64 {
+    \\        return x * 2
+    \\    };
+    \\    expect_eq(in_test(letters()), 590)
+    \\}
 
 coverage_on_the_c_back_end :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.c { return !t.skip("no C compiler") }
@@ -333,20 +331,19 @@ lsp_rejects_unknown_options :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_contains("stderr", err, "unknown option `--bogus`")
 }
 
-HANGS :: `
-main :: fn() {}
-
-test "quick" {
-    expect_eq(1 + 1, 2)
-}
-
-test "never ends" {
-    n: u64 = 0;
-    while @black_box(true) {
-        n += 1
-    }
-}
-`
+HANGS ::
+    \\main :: fn() {}
+    \\
+    \\test "quick" {
+    \\    expect_eq(1 + 1, 2)
+    \\}
+    \\
+    \\test "never ends" {
+    \\    n: u64 = 0;
+    \\    while @black_box(true) {
+    \\        n += 1
+    \\    }
+    \\}
 
 /// Fails the test unless `out` is the result of a run in which `quick` passed and
 /// `never ends` timed out, and which took less than a minute (`elapsed_ms`).
@@ -378,29 +375,28 @@ the_timeout_must_be_positive :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
 }
 
-INTERP_TESTS :: `
-main :: fn() {}
-
-add :: fn(a, b: i32) -> i32 => a + b
-
-test "adds" {
-    expect_eq(add(1, 2), 3)
-}
-
-test "prints" {
-    print("hello from the interpreter\n")
-}
-
-test "fails" {
-    expect_eq(add(1, 2), 4)
-}
-
-test "traps" {
-    xs := [_]i32(1, 2);
-    i := 5;
-    _ = xs[i]
-}
-`
+INTERP_TESTS ::
+    \\main :: fn() {}
+    \\
+    \\add :: fn(a, b: i32) -> i32 => a + b
+    \\
+    \\test "adds" {
+    \\    expect_eq(add(1, 2), 3)
+    \\}
+    \\
+    \\test "prints" {
+    \\    print("hello from the interpreter\n")
+    \\}
+    \\
+    \\test "fails" {
+    \\    expect_eq(add(1, 2), 4)
+    \\}
+    \\
+    \\test "traps" {
+    \\    xs := [_]i32(1, 2);
+    \\    i := 5;
+    \\    _ = xs[i]
+    \\}
 
 tests_run_in_the_interpreter :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     p := try package(t, "interp_tests", [_]File(File(path: "main.gm", text: INTERP_TESTS)));
@@ -430,25 +426,24 @@ a_test_that_runs_too_long_fails_interp :: fn(t: ^kit.T) -> kit.Fail!() needs kit
     try check_timeout(t, out, Clock.now().since(started).to_ms())
 }
 
-FOREIGN_TESTS :: `
-libc :: foreign "c" {
-    labs :: fn(x: i64) -> i64 needs not
-}
-
-main :: fn() {}
-
-test "pure" {
-    expect_eq(1 + 2, 3)
-}
-
-test "foreign" {
-    expect_eq(libc.labs(-5), 5)
-}
-
-test "pure fails" {
-    expect_eq(1 + 2, 4)
-}
-`
+FOREIGN_TESTS ::
+    \\libc :: foreign "c" {
+    \\    labs :: fn(x: i64) -> i64 needs not
+    \\}
+    \\
+    \\main :: fn() {}
+    \\
+    \\test "pure" {
+    \\    expect_eq(1 + 2, 3)
+    \\}
+    \\
+    \\test "foreign" {
+    \\    expect_eq(libc.labs(-5), 5)
+    \\}
+    \\
+    \\test "pure fails" {
+    \\    expect_eq(1 + 2, 4)
+    \\}
 
 // The tests the interpreter cannot run are compiled and run natively, in their place in the
 // report.

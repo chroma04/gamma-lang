@@ -451,26 +451,25 @@ try_collect :: fn(src: string, out: ^List(Token)) -> Failure!() needs Alloc {
     }
 }
 
-PROGRAM_OK :: `
-let x = 6 * 7        # a global
-x + 1
-def sq(n) = n * n
-def fact(n) = if n <= 1 then 1 else n * fact(n - 1)
-fact(10) + sq(3)
-2 ^ 3 ^ 2
--2 ^ 2
-y = x = 5            # right associative assignment
-y + x
-1 < 2 && 2 < 3 || 0
-10 - 4 - 3
-100 / 7 % 4
-!(3 > 4) + !0
-def fib(n) = if n < 2 then n else fib(n - 1) + fib(n - 2)
-fib(14)
-def gcd(a, b) = if b == 0 then a else gcd(b, a % b)
-gcd(1071, 462)
-def add3(a, b, c) = a + b + c; add3(1, 2, 3)
-`
+PROGRAM_OK ::
+    \\let x = 6 * 7        # a global
+    \\x + 1
+    \\def sq(n) = n * n
+    \\def fact(n) = if n <= 1 then 1 else n * fact(n - 1)
+    \\fact(10) + sq(3)
+    \\2 ^ 3 ^ 2
+    \\-2 ^ 2
+    \\y = x = 5            # right associative assignment
+    \\y + x
+    \\1 < 2 && 2 < 3 || 0
+    \\10 - 4 - 3
+    \\100 / 7 % 4
+    \\!(3 > 4) + !0
+    \\def fib(n) = if n < 2 then n else fib(n - 1) + fib(n - 2)
+    \\fib(14)
+    \\def gcd(a, b) = if b == 0 then a else gcd(b, a % b)
+    \\gcd(1071, 462)
+    \\def add3(a, b, c) = a + b + c; add3(1, 2, 3)
 
 main :: fn() needs Out + Alloc {
     a := arena.new();

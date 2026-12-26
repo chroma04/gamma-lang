@@ -451,40 +451,32 @@ lex_string :: fn(lx: ^Lexer, lo: usize, kind: StrKind) needs Alloc {
 
 unterminated_at_line_end :: fn(lx: ^Lexer, lo: usize) needs Alloc {
     d := diag.error(lx.span(lo, lx.pos), "unterminated string literal");
-    d.add_note("regular string literals may not contain line terminators; use a raw string (backticks) for multi-line text");
+    d.add_note("regular string literals may not contain line terminators; start each line of a text of several lines with `\\\\`");
     lx.diags.push(d)
 }
 
-/// Lexes a raw string literal opened by the backticks at the lexer's position.
+/// Lexes a raw string literal opened by the backticks at the lexer's position. It ends on
+/// its line.
 lex_raw_string :: fn(lx: ^Lexer) needs Alloc {
     lo := lx.pos;
     delim := backtick_run(lx.src, lx.pos);
     lx.pos += delim;
-    if lx.peek() is '\n' {
-        lx.pos += 1
-    } else if lx.peek() is '\r' and lx.peek_at(1) is '\n' {
-        lx.pos += 2
-    }
     bytes := list(u8);
     while true {
-        b := lx.peek() or {
+        b := lx.peek() or '\n';
+        if b is '\n' or (b is '\r' and lx.peek_at(1) is '\n') {
             d := diag.error(lx.span(lo, lo + delim), "unterminated raw string literal");
-            d.add_note(str.format("expected a closing run of exactly {} backtick(s)", delim));
+            d.add_note(str.format("expected a closing run of exactly {} backtick(s) on this line; for text of several lines, start each line with `\\\\`", delim));
             lx.diags.push(d);
             break
-        };
+        }
         if b is '`' {
             run := backtick_run(lx.src, lx.pos);
             lx.pos += run;
             if run is delim { break }
             for _ in 0..run { bytes.push('`') }
         } else if b is '\r' {
-            if lx.peek_at(1) is '\n' {
-                bytes.push('\n');
-                lx.pos += 2
-            } else {
-                lx.lone_cr()
-            }
+            lx.lone_cr()
         } else {
             bytes.push(b);
             lx.pos += 1

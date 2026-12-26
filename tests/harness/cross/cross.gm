@@ -23,26 +23,26 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     }
 }
 
-PROGRAM :: `S :: struct { a: u8, p: rawptr, c: u16 }
-
-main :: fn() needs Out {
-    when @target.arch is .Aarch64 {
-        print("aarch64\n")
-    } else when @target.arch is .X86_64 {
-        print("x86_64\n")
-    } else when @target.arch is .S390x {
-        print("s390x\n")
-    } else {
-        print("other\n")
-    }
-    when @target.endian is .Big {
-        print("big\n")
-    } else {
-        print("little\n")
-    }
-    print("{} {} {}\n", target.ptr_bits, @size_of(S), @offset_of(S, c))
-}
-`
+PROGRAM ::
+    \\S :: struct { a: u8, p: rawptr, c: u16 }
+    \\
+    \\main :: fn() needs Out {
+    \\    when @target.arch is .Aarch64 {
+    \\        print("aarch64\n")
+    \\    } else when @target.arch is .X86_64 {
+    \\        print("x86_64\n")
+    \\    } else when @target.arch is .S390x {
+    \\        print("s390x\n")
+    \\    } else {
+    \\        print("other\n")
+    \\    }
+    \\    when @target.endian is .Big {
+    \\        print("big\n")
+    \\    } else {
+    \\        print("little\n")
+    \\    }
+    \\    print("{} {} {}\n", target.ptr_bits, @size_of(S), @offset_of(S, c))
+    \\}
 
 /// A fresh directory holding the program, and the program's path.
 setup :: fn(t: ^kit.T, name: string) -> kit.Fail! struct { dir: string, src: string } needs Alloc + Fs {
@@ -249,13 +249,13 @@ target_flag_checks_the_compiler :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
 }
 
-LINT_TARGET :: `main :: fn() needs Out {
-    big := @black_box(true);
-    when @target.arch is .S390x {
-        if big is true { print("big\n") }
-    }
-}
-`
+LINT_TARGET ::
+    \\main :: fn() needs Out {
+    \\    big := @black_box(true);
+    \\    when @target.arch is .S390x {
+    \\        if big is true { print("big\n") }
+    \\    }
+    \\}
 
 /// `gamma lint --target` checks the branches of `when target…` for that target, which
 /// are not checked for the host.

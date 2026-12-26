@@ -161,12 +161,13 @@ hexf  :: 0x1p4             // 16.0: hexadecimal floats use a binary exponent `p`
 plain   :: "tab\there, quote \" and newline\n"
 unicode :: "caf\u{e9}"
 raw     :: `C:\dir\file`          // no escapes
-multi   :: `first line
-second line`
+multi   ::
+    \\first line
+    \\second line               // this is text too
 cstr :: c"for C functions"     // a cstring, NUL-terminated
 ```
 
-A `string` is a `[]const u8` slice of UTF-8 bytes in read-only static memory. A regular string literal is *not* NUL-terminated; a `c"..."` literal is. Adjacent literals are never concatenated, so a missing comma in a list of strings is an error rather than a silent bug.
+A `string` is a `[]const u8` slice of UTF-8 bytes in read-only static memory. A regular string literal is *not* NUL-terminated; a `c"..."` literal is. A raw string in backticks ends on its line. Longer text starts every line with `\\`: the spaces before `\\` are not part of the string, and every line, the last one included, ends in a newline. A `;`, `,` or `)` after such a string goes on the next line. Adjacent literals are never concatenated, so a missing comma in a list of strings is an error rather than a silent bug.
 
 ### Literal inference
 

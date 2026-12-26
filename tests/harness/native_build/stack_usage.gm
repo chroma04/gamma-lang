@@ -9,34 +9,33 @@ hash_map :: import "std/collections/hash_map"
 /// Gamma frames must fit in the rest.
 RESERVED: u64 : 8192 + 1024
 
-STACK_PROGRAM :: `
-leaf :: fn(x: u64) -> u64 {
-    buf: [512]u64 = ---;
-    for i in 0..512 { buf[i] = x +% u64(i) }
-    s: u64 = 0;
-    for v in buf { s +%= v }
-    return s
-}
-
-middle :: fn(x: u64) -> u64 {
-    a: [256]u64 = ---;
-    for i in 0..256 { a[i] = leaf(x +% u64(i)) }
-    return a[3] +% a[7]
-}
-
-outer :: fn(x: u64) -> u64 {
-    a: [1024]u64 = ---;
-    for i in 0..1024 { a[i] = middle(x +% u64(i)) }
-    return a[3] +% a[1000]
-}
-
-#noinline
-top :: fn(x: u64) -> u64 => outer(x) +% leaf(x)
-
-main :: fn() needs Out {
-    print("{} {}\n", @stack_size(top), top(3))
-}
-`
+STACK_PROGRAM ::
+    \\leaf :: fn(x: u64) -> u64 {
+    \\    buf: [512]u64 = ---;
+    \\    for i in 0..512 { buf[i] = x +% u64(i) }
+    \\    s: u64 = 0;
+    \\    for v in buf { s +%= v }
+    \\    return s
+    \\}
+    \\
+    \\middle :: fn(x: u64) -> u64 {
+    \\    a: [256]u64 = ---;
+    \\    for i in 0..256 { a[i] = leaf(x +% u64(i)) }
+    \\    return a[3] +% a[7]
+    \\}
+    \\
+    \\outer :: fn(x: u64) -> u64 {
+    \\    a: [1024]u64 = ---;
+    \\    for i in 0..1024 { a[i] = middle(x +% u64(i)) }
+    \\    return a[3] +% a[1000]
+    \\}
+    \\
+    \\#noinline
+    \\top :: fn(x: u64) -> u64 => outer(x) +% leaf(x)
+    \\
+    \\main :: fn() needs Out {
+    \\    print("{} {}\n", @stack_size(top), top(3))
+    \\}
 
 /// A call graph with frame sizes: a node per function, an edge per direct call.
 CallGraph :: struct {

@@ -87,6 +87,7 @@ The shape is the same: an error union `E!T`, `return !e` for `return error.E`, e
 | `packed struct(u16)` | `#bits(u16) struct` | |
 | `extern struct` | `struct` | structs have the C layout; `#packed` removes the padding |
 | `[]const u8` | `string` (= `[]const u8`) | strings are byte slices |
+| `\\` lines | `\\` lines | the last line ends in a newline too, so no empty `\\` at the end |
 | `[*]T`, `[*:0]u8` | `[^]T`, `cstring` | |
 | `comptime T: type` | `T: type` | compile-time parameters are ordinary parameters |
 | `comptime if` / `if (builtin.os…)` | `when @target.os is .Linux { … }` | |

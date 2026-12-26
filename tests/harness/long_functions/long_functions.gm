@@ -22,105 +22,98 @@ rep :: fn(p: ^List(u8), stmt: string, n, indent: usize) needs Alloc {
     }
 }
 
-HEAD :: `
-Big :: struct { a: i64, b: i64, c: i64, d: i64 }
-Fail :: effect {
-    fail: esc(msg: string) -> never,
-}
-Ids :: effect {
-    next_id: fn() -> i64,
-}
-Ask :: effect {
-    ask: ctl(q: i64) -> i64,
-}
-E :: enum { Bad(i64) }
-
-check :: fn(k: i64) -> E!i64 {
-    if k > 2 { return !.Bad(k) }
-    return k
-}
-`
+HEAD ::
+    \\Big :: struct { a: i64, b: i64, c: i64, d: i64 }
+    \\Fail :: effect {
+    \\    fail: esc(msg: string) -> never,
+    \\}
+    \\Ids :: effect {
+    \\    next_id: fn() -> i64,
+    \\}
+    \\Ask :: effect {
+    \\    ask: ctl(q: i64) -> i64,
+    \\}
+    \\E :: enum { Bad(i64) }
+    \\
+    \\check :: fn(k: i64) -> E!i64 {
+    \\    if k > 2 { return !.Bad(k) }
+    \\    return k
+    \\}
 
 /// `continue` and `break` in a long loop body, `return` past a `defer`.
-LOOPS_1 :: `
-loops :: fn(n: i64) -> i64 needs Out {
-    s := 0;
-    defer print("loops done {}\n", n);
-    i := 0;
-    while i < n {
-        i += 1;
-        defer print("iteration {}\n", i);
-`
+LOOPS_1 ::
+    \\loops :: fn(n: i64) -> i64 needs Out {
+    \\    s := 0;
+    \\    defer print("loops done {}\n", n);
+    \\    i := 0;
+    \\    while i < n {
+    \\        i += 1;
+    \\        defer print("iteration {}\n", i);
 
 /// `try` past an `errdefer`.
-RESULTS_1 :: `
-results :: fn(k: i64) -> E!i64 needs Out {
-    s := 0;
-    errdefer print("errdefer {}\n", k);
-    defer print("defer {}\n", k);
-`
+RESULTS_1 ::
+    \\results :: fn(k: i64) -> E!i64 needs Out {
+    \\    s := 0;
+    \\    errdefer print("errdefer {}\n", k);
+    \\    defer print("defer {}\n", k);
 
 /// Performs in the body of a `with`, and an `esc` clause leaving it.
-HANDLERS_1 :: `
-handlers :: fn(k: i64) -> i64 needs Out {
-    counter := 0;
-    ids :: handler Ids {
-        next_id() => {
-            counter += 1;
-            counter
-        }
-    };
-    stop :: handler Fail {
-        fail(msg) => {
-            print("fail: {}\n", msg);
-            break
-        }
-    };
-    s := 0;
-    with stop {
-        with ids {
-`
+HANDLERS_1 ::
+    \\handlers :: fn(k: i64) -> i64 needs Out {
+    \\    counter := 0;
+    \\    ids :: handler Ids {
+    \\        next_id() => {
+    \\            counter += 1;
+    \\            counter
+    \\        }
+    \\    };
+    \\    stop :: handler Fail {
+    \\        fail(msg) => {
+    \\            print("fail: {}\n", msg);
+    \\            break
+    \\        }
+    \\    };
+    \\    s := 0;
+    \\    with stop {
+    \\        with ids {
 
 /// The body of a `with … on`, which runs on a fiber, suspending at each `ctl` perform.
-FIBER_1 :: `
-fiber :: fn() -> i64 needs Out {
-    stack: [65536]u8 = ---;
-    n := 0;
-    answerer :: handler Ask {
-        ask(q, k) => {
-            n += q;
-            resume(k, n)
-        }
-    };
-    total := with answerer on stack[..] {
-        s := 0;
-`
+FIBER_1 ::
+    \\fiber :: fn() -> i64 needs Out {
+    \\    stack: [65536]u8 = ---;
+    \\    n := 0;
+    \\    answerer :: handler Ask {
+    \\        ask(q, k) => {
+    \\            n += q;
+    \\            resume(k, n)
+    \\        }
+    \\    };
+    \\    total := with answerer on stack[..] {
+    \\        s := 0;
 
 /// A short loop among many statements, in a function with nested functions whose calls may
 /// exit to the loop through its rung.
-NESTED_1 :: `
-twice :: fn(x: i64, f: fn(v: i64) -> i64) -> i64 needs Out => f(f(x))
+NESTED_1 ::
+    \\twice :: fn(x: i64, f: fn(v: i64) -> i64) -> i64 needs Out => f(f(x))
+    \\
+    \\nested :: fn(n: i64) -> i64 needs Out {
+    \\    s := 0;
+    \\    i := 0;
+    \\    while i < n {
+    \\        i += 1;
 
-nested :: fn(n: i64) -> i64 needs Out {
-    s := 0;
-    i := 0;
-    while i < n {
-        i += 1;
-`
-
-MAIN :: `
-main :: fn() needs Out {
-    print("{} {} {}\n", loops(3), loops(5), loops(1));
-    for k in 1..5 {
-        print("{}\n", results(k))
-    }
-    print("{} {}\n", handlers(1), handlers(2));
-    print("{} {}\n", big(1), big(2));
-    print("{}\n", pure_sum(Big(a: 7, b: 8, c: 9, d: 10)));
-    print("{}\n", fiber());
-    print("{}\n", nested(4))
-}
-`
+MAIN ::
+    \\main :: fn() needs Out {
+    \\    print("{} {} {}\n", loops(3), loops(5), loops(1));
+    \\    for k in 1..5 {
+    \\        print("{}\n", results(k))
+    \\    }
+    \\    print("{} {}\n", handlers(1), handlers(2));
+    \\    print("{} {}\n", big(1), big(2));
+    \\    print("{}\n", pure_sum(Big(a: 7, b: 8, c: 9, d: 10)));
+    \\    print("{}\n", fiber());
+    \\    print("{}\n", nested(4))
+    \\}
 
 /// A program whose functions each have `n` statements per run between their exits.
 program :: fn(n: usize) -> string needs Alloc {

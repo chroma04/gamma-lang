@@ -23,7 +23,7 @@
     String.raw`(\/\*)`,                                         // 2 block comment (nests)
     String.raw`(c?"(?:[^"\\\n]|\\.)*"?)`,                       // 3 string
     String.raw`('(?:[^'\\\n]|\\[^\n])*'?)`,                     // 4 character
-    String.raw`(\x60+)`,                                        // 5 raw string
+    String.raw`(\x60+|\\\\[^\n]*)`,                             // 5 raw string
     String.raw`(0x[0-9a-fA-F_]+(?:\.[0-9a-fA-F_]+)?(?:p[+-]?\d+)?\w*|0[ob][0-7_]+\w*|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?\w*)`, // 6 number
     String.raw`([@#][A-Za-z_]\w*)`,                             // 7 intrinsic, attribute
     String.raw`([A-Za-z_]\w*)`,                                 // 8 identifier
@@ -50,9 +50,11 @@
         html += span("c", text);
       } else if (m[3] || m[4]) html += span("s", text);
       else if (m[5]) {
-        const close = src.indexOf(text, m.index + text.length);
-        const end = close < 0 ? src.length : close + text.length;
-        text = src.slice(m.index, end);
+        if (text[0] === "`") {
+          const nl = src.indexOf("\n", m.index), line = nl < 0 ? src.length : nl;
+          const close = src.indexOf(text, m.index + text.length);
+          text = src.slice(m.index, close < 0 || close > line ? line : close + text.length);
+        }
         html += span("s", text);
       } else if (m[6]) html += span("n", text);
       else if (m[7]) html += span("a", text);
