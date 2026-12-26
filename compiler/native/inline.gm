@@ -215,6 +215,10 @@ splice :: fn(f: ^Fn, b: u32, at: usize, c: ^const Fn) -> u32 needs Alloc {
     }
     after := f.new_block();
     f.blocks[after].cold = cold;
+    // What follows is the caller's again.
+    line := NONE;
+    for w in f.blocks[b].ins[..at] { if f.ins[w].op is .Line { line = w } }
+    again := if line is NONE => NONE else f.new_ins(f.ins[line]);
     for_each_target(f, &f.ins[rest[rest.len - 1]], fn(s: u32) { for x in 0..f.blocks[s].preds.len { if f.blocks[s].preds[x] is b { f.blocks[s].preds[x] = after } } });
     // The numbers in `f` of the blocks and values of `c`.
     blocks := make_fill(c.blocks.len, NONE);
@@ -287,6 +291,7 @@ splice :: fn(f: ^Fn, b: u32, at: usize, c: ^const Fn) -> u32 needs Alloc {
             f.pool.extend(vals)
         }
     }
+    if again is not NONE { out.push(again) }
     out.extend(rest);
     ins := &f.blocks[b].ins;
     ins.truncate(at);

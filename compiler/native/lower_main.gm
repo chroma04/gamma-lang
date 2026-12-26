@@ -7,6 +7,8 @@ pub Output :: struct {
     pub object: List(u8),
     /// The C libraries it uses.
     pub libs: []const string,
+    /// C code to link with it: functions around the inline assembly of the program.
+    pub asm_c: string,
     /// The functions that `Options.dump` asks for, after each pass.
     pub text: string,
 }
@@ -14,6 +16,8 @@ pub Output :: struct {
 /// Translates the program that runs `entries[0]`, or with `select`, the entry whose index is
 /// its first argument.
 pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Options) -> Unsup!Output needs sema.Load {
+    lowered := heap_arena();
+    defer lowered.deinit();
     g := Gen(
         prog: p,
         s: p.s,
@@ -24,6 +28,7 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
         c_syms: list(u32),
         queue: list(Job),
         funcs: list(Fn),
+        bodies: lowered.allocator(),
         captured: hash_map.hash_map((u32, u32), bool),
         parents: make_fill(p.s.defs.len, false),
         frames: hash_map.hash_map(u32, ^Frame),
@@ -37,6 +42,9 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
         globals: list(u32),
         cells: hash_map.hash_map(usize, (u32, Ty)),
         libs: list(string),
+        asm_c: list(u8),
+        debug_fns: list(DebugFn),
+        debug_fids: hash_map.hash_map(u32, u32),
     );
     for f in 0..p.fn_count() {
         id := f.to(u32);
@@ -45,40 +53,38 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
             if e? = p.func(id).body { g.note_captures(id, e) }
         }
     }
+    g.m.debug_info = opts.debug_info;
     checks := new_data(4, false);
     put_int(&checks.bytes, if opts.checks => 1 else 0, 4);
     cs := g.m.add_data("gm_checks", checks);
     g.m.syms[cs].global = true;
     if entries.len > 0 or select { try g.lower_main(entries, select) }
     for k, name in enumerate(g.s.exports.items) { try g.lower_c_entry(g.s.export_fns[k], g.m.add_sym(Sym(name: name, kind: .Code, global: true))) }
+    // What is made on the way to a function's body, or its new body, or its code, goes once
+    // that is there; and the bodies of a stage once the next has replaced them.
+    work := heap_arena();
+    defer work.deinit();
     while job? = g.queue.pop() {
-        match job {
-            .Fn(f) => try g.lower_fn(f),
-            .Wrapper(f) => try g.lower_c_entry(f, g.c_syms[f]),
-            .TypeFn(kind, ty, sym) => g.lower_type_fn(kind, ty, sym),
-            .DeclClause(d, op, sym) => g.lower_decl_clause(d, op, sym),
-            .Cell(cell, ty, sym) => {
-                d := try g.value_data(cell.v, ty, 1, true);
-                to := g.m.data_of(sym) or @unreachable();
-                to^ = d
-            }
+        with work.allocator() {
+            g.lower_job(job) or u => { return !Unsup(message: with g.m.alloc { dupe(u.message) }, span: u.span) }
         }
+        work.reset()
     }
     text := list(u8);
     all := new_program(&g.m, g.funcs.items);
-    // What the passes make for a function goes once its new body or its code is there.
-    work := arena.new();
-    defer work.deinit();
+    simple := heap_arena();
+    defer simple.deinit();
     for at in all.callees_first() {
         k := usize(at);
         with work.allocator() {
             f := g.funcs[k].copy_fn();
             optimize_fn(&all, &f, &opts, k, &text);
-            with g.m.alloc { g.funcs[k] = f.copy_fn() }
+            with simple.allocator() { g.funcs[k] = f.copy_fn() }
         }
         all.finished(k, &g.funcs[k]);
         work.reset()
     }
+    lowered.deinit();
     codes := list(Code);
     for k in all.reached() {
         with work.allocator() {
@@ -88,7 +94,24 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
         }
         work.reset()
     }
-    Output(text: string(text.items), object: write_object(&g.m, codes.items), libs: g.libs.items)
+    Output(text: string(text.items), object: write_object(&g, codes.items), libs: g.libs.items, asm_c: string(g.asm_c.items))
+}
+
+/// An arena whose memory goes back to the system with it: the compiler's own allocator is an
+/// arena too, which keeps what it gave.
+heap_arena :: fn() -> arena.Arena needs Alloc {
+    with heap_allocator() { arena.new() }
+}
+
+/// Translates one thing.
+lower_job :: fn(g: ^Gen, job: Job) -> Unsup!() needs sema.Load {
+    match job {
+        .Fn(f) => try g.lower_fn(f),
+        .Wrapper(f) => try g.lower_c_entry(f, g.c_syms[f]),
+        .TypeFn(kind, ty, sym) => g.lower_type_fn(kind, ty, sym),
+        .DeclClause(d, op, sym) => g.lower_decl_clause(d, op, sym),
+        .Cell(cell, ty, sym) => g.m.set_data(sym, try g.value_data(cell.v, ty, 1, true)),
+    }
 }
 
 /// A copy of `f` in the current allocator.
@@ -114,7 +137,8 @@ copy_fn :: fn(f: ^const Fn) -> Fn needs Alloc {
 kept :: fn(c: ^const Code) -> Code needs Alloc {
     tables := list((u32, []u32));
     for t in c.tables { tables.push((t.0, copied(t.1).items)) }
-    Code(sym: c.sym, bytes: copied(c.bytes.items), fixes: copied(c.fixes.items), cold: c.cold, tables: tables)
+    debug := CodeDebug(marks: copied(c.debug.marks.items), cfa: copied(c.debug.cfa.items), slots: copied(c.debug.slots.items));
+    Code(sym: c.sym, bytes: copied(c.bytes.items), fixes: copied(c.fixes.items), cold: c.cold, tables: tables, pushed: dupe(c.pushed), debug: debug)
 }
 
 copied :: fn(T: type, xs: []const T) -> List(T) needs Alloc {
@@ -206,7 +230,7 @@ lower_main :: fn(g: ^Gen, entries: []const u32, select: bool) -> Unsup!() needs 
     argv := b.param(.I64);
     r := b.call_rt("gm_nt_main", .I64, [_]u32(argc, argv, b.sym_addr(g.m.add_data("", d)))[..]);
     b.end(Ins(op: .Ret, ty: .I64, a: r));
-    g.funcs.push(b.f)
+    g.add_fn(&b.f)
 }
 
 /// Makes `int sym(gm_node *cx)`, which runs function `f` and returns the status of the
@@ -244,11 +268,11 @@ lower_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
     d.put_ptr(err);
     d.put_ptr(name);
     put_int(out, name_len, 8);
-    if g.kind_of(ret) is .Never { return g.funcs.push(b.f) }
+    if g.kind_of(ret) is .Never { return g.add_fn(&b.f) }
     code := b.call_rt("gm_nt_finish", .I64, [_]u32(b.addr_of(ret, r), b.sym_addr(g.shared(d)))[..]);
     b.end(Ins(op: .Ret, ty: .I64, a: code));
     if u? = b.failed { return !u }
-    g.funcs.push(b.f)
+    g.add_fn(&b.f)
 }
 
 /// Makes `sym`, which C code calls as a C function, and which calls the plain function `f`.
@@ -312,5 +336,5 @@ lower_c_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
         }
     }
     if u? = b.failed { return !u }
-    g.funcs.push(b.f)
+    g.add_fn(&b.f)
 }

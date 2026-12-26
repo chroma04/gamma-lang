@@ -69,7 +69,7 @@ add_access :: fn(xs: ^List(Access), a: Access) -> bool needs Alloc {
 split_slots :: fn(f: ^Fn) -> bool needs Alloc {
     if f.slots.len is 0 { return false }
     infos := list(SlotInfo);
-    for s in f.slots { infos.push(SlotInfo(bad: s.size > MAX_SPLIT, accs: list(Access), cover: list(Access), parts: list(Part))) }
+    for s in f.slots { infos.push(SlotInfo(bad: s.pinned or s.size > MAX_SPLIT, accs: list(Access), cover: list(Access), parts: list(Part))) }
     copies := list(SlotCopy);
     collect_accesses(f, infos.items, &copies);
     // Each round may find slots that cannot be split, which changes what the others need.

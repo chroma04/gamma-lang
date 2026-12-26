@@ -5,7 +5,9 @@
 //! the source file, and frame fields must also have the names of the Gamma locals. When
 //! `gdb` is installed, it must stop at a Gamma line and print a local by its name, and
 //! show tuples, enums with payloads, slices, optionals and results readably, with and without
-//! the embedded pretty printers; when `lldb` is installed, it must show them too.
+//! the embedded pretty printers; when `lldb` is installed, it must show them too. All this
+//! holds for each back end: the C one shows a local as a member of the frame `F`, the native
+//! one under its own name.
 //! Without a usable C compiler (or debugger) the tests are skipped.
 
 kit :: import "../kit"
@@ -19,6 +21,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "debug_views_are_declared", run: debug_views_are_declared));
     out.push(kit.Test(name: "gdb_shows_gamma_values", run: gdb_shows_gamma_values));
     out.push(kit.Test(name: "gdb_shows_views_without_the_pretty_printers", run: gdb_shows_views_without_the_pretty_printers));
+    out.push(kit.Test(name: "gdb_follows_closures_and_fibers", run: gdb_follows_closures_and_fibers));
     out.push(kit.Test(name: "lldb_shows_views", run: lldb_shows_views));
     out.push(kit.Test(name: "lldb_shows_gamma_values", run: lldb_shows_gamma_values))
 }
@@ -81,7 +84,74 @@ VIEWS ::
     \\    print("{} {} {}\n", pair.0, slice.len, first.value)
     \\}
 
+/// A closure that changes a local around it, locals of one name in different blocks, and the
+/// body of a `with … on`, which runs on a fiber.
+NESTED ::
+    \\#global counter: i64 = 7
+    \\
+    \\Wide :: #align(64) struct { a, b: i64 }
+    \\
+    \\Ask :: effect { ask: ctl(x: i64) -> i64 }
+    \\
+    \\each :: fn(xs: []const i64, f: fn(x: i64)) {
+    \\    for x in xs { f(x) }
+    \\}
+    \\
+    \\work :: fn(n: i64) -> i64 {
+    \\    total: i64 = 0;
+    \\    big := Wide(a: 1, b: 2);
+    \\    each([_]i64(4, 5)[..], fn(x: i64) {
+    \\        twice := x * 2;
+    \\        total += twice
+    \\    });
+    \\    for i in 0..n {
+    \\        y := i + 1;
+    \\        total += y
+    \\    }
+    \\    if n > 0 {
+    \\        y := "text";
+    \\        total += y.len.to(i64)
+    \\    }
+    \\    total + big.a
+    \\}
+    \\
+    \\main :: fn() needs Out + Sys {
+    \\    r := work(1);
+    \\    stack: [65536]u8 = ---;
+    \\    ask :: handler Ask { ask(x, k) => resume(k, x + 1) };
+    \\    q := with ask on stack[..] {
+    \\        inner := Ask.ask(4);
+    \\        inner * 2
+    \\    };
+    \\    print("{} {} {}\n", r, q, counter)
+    \\}
+
 SKIP_NO_CC :: "no C compiler"
+
+/// A back end, and what it puts before the name of a local.
+BackEnd :: struct {
+    name: string,
+    flag: string,
+    frame: string,
+}
+
+C_BACK_END :: BackEnd(name: "c", flag: "--backend=c", frame: "F.")
+NATIVE_BACK_END :: BackEnd(name: "native", flag: "--backend=native", frame: "")
+
+/// The back ends that build for this target.
+back_ends :: fn(t: ^kit.T) -> []const BackEnd needs Alloc {
+    out := list(BackEnd);
+    out.push(C_BACK_END);
+    if t.cfg.native { out.push(NATIVE_BACK_END) }
+    out.items
+}
+
+/// `exprs`, whose locals are written `F.x`, for back end `be`.
+of_frame :: fn(be: BackEnd, exprs: []const string) -> []const string needs Alloc {
+    out := list(string);
+    for e in exprs { out.push(str.replace_alloc(e, "F.", be.frame)) }
+    out.items
+}
 
 /// A program built by `build_program`: the executable and the directory it is in.
 Built :: struct {
@@ -134,7 +204,7 @@ debug_information_maps_to_the_source :: fn(t: ^kit.T) -> kit.Fail!() needs kit.R
     if not t.cfg.c { return !t.skip(SKIP_NO_CC) }
     for mode in ("debug", "fast") {
         flag := str.format("--mode={}", mode);
-        b := try build_one_file(t, mode, "points", PROGRAM, [_]string("-g", flag));
+        b := try build_one_file(t, mode, "points", PROGRAM, [_]string("-g", C_BACK_END.flag, flag));
         try t.expect_text("the output", "7 45 3\n", try run(t, b.exe));
         c := try c_of(t, b.exe);
         src := kit.join(b.dir, "points.gm");
@@ -145,7 +215,7 @@ debug_information_maps_to_the_source :: fn(t: ^kit.T) -> kit.Fail!() needs kit.R
         try t.check(str.contains(c, "#undef linux"), "a Gamma name that is a macro is not suspended")
     }
     // Without `-g` the C has no source mapping.
-    b := try build_one_file(t, "plain", "points", PROGRAM, empty_slice(string));
+    b := try build_one_file(t, "plain", "points", PROGRAM, [_]string(C_BACK_END.flag));
     try t.expect_text("the output", "7 45 3\n", try run(t, b.exe));
     try t.check(not str.contains(try c_of(t, b.exe), "#line"), "the C of a build without -g has #line directives")
 }
@@ -189,11 +259,14 @@ assert_printed :: fn(t: ^kit.T, text: string, expected: []const string) -> kit.F
 
 gdb_stops_at_gamma_lines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try need_gdb(t);
-    b := try build(t, "gdb", [_]string("-g"));
-    r := try gdb(t, b.exe, [_]string("-ex", "break points.gm:17", "-ex", "run", "-ex", "print F.p", "-ex", "print F.p.y"));
-    text := r or return !t.skip("gdb cannot trace processes here");
-    try t.check(str.contains(text, "points.gm:17"), "gdb did not stop at points.gm:17:\n{}", text);
-    try assert_printed(t, text, [_]string("{x = 3, y = 4}", "4"))
+    for be in back_ends(t) {
+        b := try build(t, str.format("gdb-{}", be.name), [_]string("-g", be.flag));
+        at := of_frame(be, [_]string("print F.p", "print F.p.y")[..]);
+        r := try gdb(t, b.exe, [_]string("-ex", "break points.gm:17", "-ex", "run", "-ex", at[0], "-ex", at[1]));
+        text := r or return !t.skip("gdb cannot trace processes here");
+        try t.check(str.contains(text, "points.gm:17"), "gdb did not stop at points.gm:17:\n{}", text);
+        try assert_printed(t, text, [_]string("{x = 3, y = 4}", "4"))
+    }
 }
 
 /// The expressions printed at the end of `main` in `VIEWS`.
@@ -215,7 +288,7 @@ VIEWED :: [_]string(
 
 debug_views_are_declared :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.c { return !t.skip(SKIP_NO_CC) }
-    b := try build_one_file(t, "views-c", "views", VIEWS, [_]string("-g"));
+    b := try build_one_file(t, "views-c", "views", VIEWS, [_]string("-g", C_BACK_END.flag));
     try t.expect_text("the output", "1 3 1\n", try run(t, b.exe));
     c := try c_of(t, b.exe);
     for needle in ("Shape_Rect = 1", "Dir_S = 2", "_union {", "_slice {", "_string {", " pair;", " next;") {
@@ -223,63 +296,93 @@ debug_views_are_declared :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
     try t.check(str.contains(c, ".debug_gdb_scripts") is on_linux(), "`.debug_gdb_scripts` is {}in the generated C", if on_linux() => "missing " else "");
     // Without `-g` there are no views.
-    plain := try build_one_file(t, "views-plain", "views", VIEWS, empty_slice(string));
+    plain := try build_one_file(t, "views-plain", "views", VIEWS, [_]string(C_BACK_END.flag));
     try t.expect_text("the output", "1 3 1\n", try run(t, plain.exe));
     try t.check(not str.contains(try c_of(t, plain.exe), "gm_dv"), "the C of a build without -g has debugger views")
 }
 
 gdb_shows_gamma_values :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try need_gdb(t);
-    b := try build_program(t, "views-gdb", "views", VIEWS, [_]string("-g"));
-    args := list(string);
-    args.extend([_]string("-iex", str.format("add-auto-load-safe-path {}", b.dir)));
-    args.extend([_]string("-ex", "break views.gm:33", "-ex", "run"));
-    prints(&args, VIEWED);
-    r := try gdb(t, b.exe, args.items);
-    text := r or return !t.skip("gdb cannot trace processes here");
-    try t.check(str.contains(text, "views.gm:33"), "gdb did not stop at views.gm:33:\n{}", text);
-    try assert_printed(
-        t,
-        text,
-        [_]string(
-            "{_0 = 1, _1 = true}",
-            "Shape_Rect = {w = 2, h = 3}",
-            "Shape_Circle(1.5)",
-            "Dir_S",
-            "length 3 = {10, 20, 30}",
-            "\"hello\"",
-            "5",
-            "null",
-            "{value = 2, next = 0x0, tags = \"b\"}",
-            "8",
-            "!Error_Bad(-1)",
-            "3",
-            "30",
-        ),
-    )
+    for be in back_ends(t) {
+        b := try build_program(t, str.format("views-gdb-{}", be.name), "views", VIEWS, [_]string("-g", be.flag));
+        args := list(string);
+        args.extend([_]string("-iex", str.format("add-auto-load-safe-path {}", b.dir)));
+        args.extend([_]string("-ex", "break views.gm:33", "-ex", "run"));
+        prints(&args, of_frame(be, VIEWED[..]));
+        r := try gdb(t, b.exe, args.items);
+        text := r or return !t.skip("gdb cannot trace processes here");
+        try t.check(str.contains(text, "views.gm:33"), "gdb did not stop at views.gm:33:\n{}", text);
+        try assert_printed(
+            t,
+            text,
+            [_]string(
+                "{_0 = 1, _1 = true}",
+                "Shape_Rect = {w = 2, h = 3}",
+                "Shape_Circle(1.5)",
+                "Dir_S",
+                "length 3 = {10, 20, 30}",
+                "\"hello\"",
+                "5",
+                "null",
+                "{value = 2, next = 0x0, tags = \"b\"}",
+                "8",
+                "!Error_Bad(-1)",
+                "3",
+                "30",
+            ),
+        )
+    }
 }
 
 gdb_shows_views_without_the_pretty_printers :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try need_gdb(t);
-    b := try build_program(t, "views-gdb-raw", "views", VIEWS, [_]string("-g"));
+    for be in back_ends(t) {
+        b := try build_program(t, str.format("views-gdb-raw-{}", be.name), "views", VIEWS, [_]string("-g", be.flag));
+        args := list(string);
+        args.extend([_]string("-ex", "break views.gm:33", "-ex", "run"));
+        prints(&args, of_frame(be, [_]string("F.pair", "F.rect.tag", "F.rect.Rect", "F.dir", "F.slice.len", "*F.slice.ptr@3", "F.some")[..]));
+        r := try gdb(t, b.exe, args.items);
+        text := r or return !t.skip("gdb cannot trace processes here");
+        try assert_printed(
+            t,
+            text,
+            [_]string(
+                "{_0 = 1, _1 = true}",
+                "Shape_Rect",
+                "{w = 2, h = 3}",
+                "Dir_S",
+                "3",
+                "{10, 20, 30}",
+                "{value = 5, present = true}",
+            ),
+        )
+    }
+}
+
+/// The native back end's locals of a closure and of the functions around it, of blocks, and of a
+/// body on a fiber; its global variables; and the call chain.
+gdb_follows_closures_and_fibers :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    try need_gdb(t);
+    if not t.cfg.native { return !t.skip("the native back end does not build for this target") }
+    b := try build_program(t, "nested", "nested", NESTED, [_]string("-g", NATIVE_BACK_END.flag));
     args := list(string);
-    args.extend([_]string("-ex", "break views.gm:33", "-ex", "run"));
-    prints(&args, [_]string("F.pair", "F.rect.tag", "F.rect.Rect", "F.dir", "F.slice.len", "*F.slice.ptr@3", "F.some"));
+    args.extend([_]string("-iex", str.format("add-auto-load-safe-path {}", b.dir)));
+    for line in ("16", "20", "24", "35") { args.extend([_]string("-ex", str.format("break nested.gm:{}", line))) }
+    args.extend([_]string("-ex", "run"));
+    prints(&args, [_]string("x", "twice", "total", "n", "big"));
+    args.extend([_]string("-ex", "backtrace", "-ex", "delete 1", "-ex", "continue"));
+    prints(&args, [_]string("y", "total"));
+    args.extend([_]string("-ex", "continue"));
+    prints(&args, [_]string("y"));
+    args.extend([_]string("-ex", "continue"));
+    prints(&args, [_]string("inner", "r", "counter"));
     r := try gdb(t, b.exe, args.items);
     text := r or return !t.skip("gdb cannot trace processes here");
-    try assert_printed(
-        t,
-        text,
-        [_]string(
-            "{_0 = 1, _1 = true}",
-            "Shape_Rect",
-            "{w = 2, h = 3}",
-            "Dir_S",
-            "3",
-            "{10, 20, 30}",
-            "{value = 5, present = true}",
-        ),
-    )
+    try assert_printed(t, text, [_]string("4", "8", "0", "1", "{a = 1, b = 2}", "1", "18", "\"text\"", "5", "24", "7"));
+    // The names of the functions and their arguments, one frame above the other.
+    for frame in ("(x=4) at", "in each (xs=length 2 = {", "in work (n=1) at", "in main () at") {
+        try t.check(str.contains(text, frame), "the backtrace lacks `{}`:\n{}", frame, text)
+    }
 }
 
 /// Whether the tests of lldb can run; says why not through `t.skip` otherwise.
@@ -289,59 +392,63 @@ need_lldb :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 lldb_shows_views :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try need_lldb(t);
-    b := try build_program(t, "views-lldb", "views", VIEWS, [_]string("-g"));
-    c := kit.command("lldb");
-    c.args([_]string("--batch", "--no-lldbinit", "-o", "breakpoint set --file views.gm --line 33", "-o", "run"));
-    for e in ("F.dir", "F.rect.tag", "F.rect.Rect.h", "F.slice.ptr[1]", "F.first.next->value", "F.pair._1") {
-        c.args([_]string("-o", str.format("expression -- {}", e)))
-    }
-    c.arg(b.exe);
-    out := try t.run(c);
-    if not str.contains(out.out, "stop reason = breakpoint") {
-        return !t.skip("lldb cannot run the program here:\n{}", out.out)
-    }
-    for e in ("Dir_S", "Shape_Rect", "= 3\n", "= 20\n", "= 2\n", "= true\n") {
-        try t.check(str.contains(out.out, e), "lldb did not print `{}`:\n{}", str.trim_end(e), out.out)
+    for be in back_ends(t) {
+        b := try build_program(t, str.format("views-lldb-{}", be.name), "views", VIEWS, [_]string("-g", be.flag));
+        c := kit.command("lldb");
+        c.args([_]string("--batch", "--no-lldbinit", "-o", "breakpoint set --file views.gm --line 33", "-o", "run"));
+        for e in of_frame(be, [_]string("F.dir", "F.rect.tag", "F.rect.Rect.h", "F.slice.ptr[1]", "F.first.next->value", "F.pair._1")[..]) {
+            c.args([_]string("-o", str.format("expression -- {}", e)))
+        }
+        c.arg(b.exe);
+        out := try t.run(c);
+        if not str.contains(out.out, "stop reason = breakpoint") {
+            return !t.skip("lldb cannot run the program here:\n{}", out.out)
+        }
+        for e in ("Dir_S", "Shape_Rect", "= 3\n", "= 20\n", "= 2\n", "= true\n") {
+            try t.check(str.contains(out.out, e), "lldb did not print `{}`:\n{}", str.trim_end(e), out.out)
+        }
     }
 }
 
 lldb_shows_gamma_values :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try need_lldb(t);
-    b := try build_program(t, "views-lldb-formatters", "views", VIEWS, [_]string("-g"));
-    formatters := kit.join(b.dir, "gamma_lldb.py");
-    try t.check(fs.exists(formatters), "no gamma_lldb.py next to the executable");
-    // Without `-g` there are no views, so no formatters.
-    plain := try build_program(t, "views-lldb-plain", "views", VIEWS, empty_slice(string));
-    try t.check(not fs.exists(kit.join(plain.dir, "gamma_lldb.py")), "a build without -g has lldb formatters");
-    c := kit.command("lldb");
-    c.args([_]string("--batch", "--no-lldbinit", "-o", str.format("command script import {}", formatters)));
-    c.args([_]string("-o", "breakpoint set --file views.gm --line 33", "-o", "run"));
-    shown :: [_]string("F.rect", "F.circle", "F.dir", "F.slice", "F.word", "F.some", "F.none", "F.ok", "F.bad", "*F.first.next");
-    for e in shown {
-        c.args([_]string("-o", str.format("frame variable {}", e)))
-    }
-    c.arg(b.exe);
-    out := try t.run(c);
-    if not str.contains(out.out, "stop reason = breakpoint") {
-        return !t.skip("lldb cannot run the program here:\n{}", out.out)
-    }
-    expected :: [_]string(
-        "F.rect = Shape_Rect {",
-        "w = 2",
-        "h = 3",
-        "F.circle = Shape_Circle(1.5)",
-        "F.dir = Dir_S\n",
-        "F.slice = length 3 {",
-        "[0] = 10",
-        "[2] = 30",
-        "F.word = \"hello\"",
-        "F.some = 5\n",
-        "F.none = null\n",
-        "F.ok = 8\n",
-        "F.bad = !Error_Bad(-1)",
-        "tags = \"b\"",
-    );
-    for e in expected {
-        try t.check(str.contains(out.out, e), "lldb did not print `{}`:\n{}", str.trim_end(e), out.out)
+    for be in back_ends(t) {
+        b := try build_program(t, str.format("views-lldb-formatters-{}", be.name), "views", VIEWS, [_]string("-g", be.flag));
+        formatters := kit.join(b.dir, "gamma_lldb.py");
+        try t.check(fs.exists(formatters), "no gamma_lldb.py next to the executable");
+        // Without `-g` there are no views, so no formatters.
+        plain := try build_program(t, str.format("views-lldb-plain-{}", be.name), "views", VIEWS, [_]string(be.flag));
+        try t.check(not fs.exists(kit.join(plain.dir, "gamma_lldb.py")), "a build without -g has lldb formatters");
+        c := kit.command("lldb");
+        c.args([_]string("--batch", "--no-lldbinit", "-o", str.format("command script import {}", formatters)));
+        c.args([_]string("-o", "breakpoint set --file views.gm --line 33", "-o", "run"));
+        shown :: [_]string("F.rect", "F.circle", "F.dir", "F.slice", "F.word", "F.some", "F.none", "F.ok", "F.bad", "*F.first.next");
+        for e in of_frame(be, shown[..]) {
+            c.args([_]string("-o", str.format("frame variable {}", e)))
+        }
+        c.arg(b.exe);
+        out := try t.run(c);
+        if not str.contains(out.out, "stop reason = breakpoint") {
+            return !t.skip("lldb cannot run the program here:\n{}", out.out)
+        }
+        expected :: [_]string(
+            "F.rect = Shape_Rect {",
+            "w = 2",
+            "h = 3",
+            "F.circle = Shape_Circle(1.5)",
+            "F.dir = Dir_S\n",
+            "F.slice = length 3 {",
+            "[0] = 10",
+            "[2] = 30",
+            "F.word = \"hello\"",
+            "F.some = 5\n",
+            "F.none = null\n",
+            "F.ok = 8\n",
+            "F.bad = !Error_Bad(-1)",
+            "tags = \"b\"",
+        );
+        for e in of_frame(be, expected[..]) {
+            try t.check(str.contains(out.out, e), "lldb did not print `{}`:\n{}", str.trim_end(e), out.out)
+        }
     }
 }

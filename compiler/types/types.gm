@@ -170,11 +170,14 @@ pub intern :: fn(t: ^Types, k: TyKind) -> Ty needs Alloc {
     };
     for_each_component(&k, fn(c: Ty) { flags |= t.flags[c.id] });
     id := t.kinds.len.to(u32);
-    // The table keeps the kind: its slices may be the caller's temporaries.
-    owned := owned_kind(k);
-    t.kinds.push(owned);
+    // The table keeps the kind: its slices may be the caller's temporaries, and the current
+    // allocator one for temporaries.
+    with t.kinds.allocator() {
+        owned := owned_kind(k);
+        t.kinds.push(owned);
+        t.by_kind.put(owned, id)
+    }
     t.flags.push(flags);
-    t.by_kind.put(owned, id);
     Ty(id: id)
 }
 

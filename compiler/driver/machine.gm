@@ -1,38 +1,47 @@
-// `--backend=native`: builds with the native back end (`native/`), which makes the program's
-// object file itself. The C compiler makes only the runtime, once, and links.
+// Builds with the native back end (`native/`), which makes the program's object file itself: with
+// `--backend=native`, and Debug builds where it can. The C compiler makes only the runtime, once,
+// and links.
 
 native :: import "../native"
 
-/// Whether the native back end can build for `opts`; reports why not.
-native_supported :: fn(opts: ^const Options) -> bool needs Err {
-    why: ?string = null;
-    if opts.target.arch is not "X86_64" or opts.target.os is not "Linux" {
-        why = "is for x86-64 Linux only so far"
-    } else if opts.mode is .Safe {
-        why = "has no Safe mode yet"
-    } else if opts.debug_info {
-        why = "has no debug information (`-g`) yet"
-    } else if opts.emit_c {
-        why = "makes no C to emit"
-    }
-    if x? = why {
-        eprint("gamma: the native back end {}: use `--backend=c`\n", x);
-        return false
-    }
-    true
+/// Why the native back end cannot build for `opts`, if it cannot.
+native_refusal :: fn(opts: ^const Options) -> ?string {
+    if opts.target.arch is not "X86_64" or opts.target.os is not "Linux" { return "is for x86-64 Linux only so far" }
+    if opts.mode is .Safe { return "has no Safe mode yet" }
+    if opts.emit_c { return "makes no C to emit" }
+    null
+}
+
+/// Whether a build that names no back end uses the native one: a Debug build, which is for a
+/// quick turn from edit to run, unless `CFLAGS` or `GAMMA_C_UNITS` say how to compile the C.
+prefers_native :: fn(opts: ^const Options) -> bool needs Env {
+    if opts.through_c or opts.mode is not .Debug or native_refusal(opts) is not null { return false }
+    tc := opts.toolchain or return false;
+    tc.cflags.len is 0 and Env.var("GAMMA_C_UNITS") is null
 }
 
 /// `generate_program` by the native back end: the program's object file, and the runtime with
-/// the functions that only this back end uses.
+/// the functions that only this back end uses. If it cannot build the program, reports why with
+/// `--backend=native`.
 generate_native :: fn(s: ^sema.Sema, entries: []const u32, select: bool, opts: Options) -> ?Built needs Alloc + Env + Err + Fs + Proc + Rand + Sys {
-    if not native_supported(&opts) { return null }
+    if why? = native_refusal(&opts) {
+        eprint("gamma: the native back end {}: use `--backend=c`\n", why);
+        return null
+    }
     p := sema.prog(s);
     nopts := native.Options(checks: opts.mode is not .Fast, debug: opts.mode is .Debug);
+    if opts.debug_info {
+        nopts.debug_info = true;
+        nopts.gdb_script = runtime_text("gdb_printers.py") or return null;
+        buf: [4096]u8 = ---;
+        n := Fs.cwd(buf[..]) or 0;
+        nopts.dir = dupe(string(buf[0..n]))
+    }
     // To find mistakes in the back end (`docs/contributing.md`).
     if Env.var("GAMMA_NATIVE_CHECK") is "1" { nopts.verify = true }
     if v? = Env.var("GAMMA_NATIVE_DUMP") { nopts.dump = v }
     out := native.generate(&p, entries, select, nopts) or u => {
-        report_unsupported(s, cgen.Unsup(message: u.message, span: u.span));
+        if opts.native { report_unsupported(s, cgen.Unsup(message: u.message, span: u.span)) }
         return null
     };
     if out.text.len > 0 { eprint("{}", out.text) }
@@ -43,6 +52,7 @@ generate_native :: fn(s: ^sema.Sema, entries: []const u32, select: bool, opts: O
     Built(
         generated: cgen.Generated(code: "", parts: cgen.Parts(), libs: out.libs),
         object: out.object.items,
+        object_c: out.asm_c,
         rt_h: rt_h,
         rt_c: str.format("{}\n{}", rt_c, rt_n),
     )
@@ -55,21 +65,14 @@ link_native :: fn(b: ^const Built, object: []const u8, exe: string, opts: Option
         eprint("gamma: {}\n", opts.toolchain_error or "");
         return false
     };
-    source_ := runtime_source(b, false);
     flags := rt_flags(&opts);
     made := list(string);
     defer for o in made { _ = fs.remove_all(o) };
-    runtime := runtime_object(&tc, flags.items, source_, "gm_nt", compiler_version(&tc)) or {
-        // No cache: beside the program.
-        c_file := str.format("{}.rt.tmp-{}.c", exe, pid_token());
-        o_file := str.format("{}.rt.tmp-{}.o", exe, pid_token());
-        made.push(c_file);
-        made.push(o_file);
-        if not write_output(c_file, source_) { return false }
-        argv := command(&tc, flags.items, [_]string("-c", "-o", o_file, c_file)[..]);
-        if not run_compiler(&tc, argv.items) { return false }
-        o_file
-    };
+    runtime := c_object(&tc, flags.items, runtime_source(b, false), "gm_nt", exe, &made) or return false;
+    assembly: ?string = null;
+    if b.object_c.len > 0 {
+        assembly = c_object(&tc, flags.items, b.object_c, "gm_as", exe, &made) or return false
+    }
     obj := str.format("{}.tmp-{}.o", exe, pid_token());
     made.push(obj);
     if not write_output(obj, object) { return false }
@@ -84,12 +87,28 @@ link_native :: fn(b: ^const Built, object: []const u8, exe: string, opts: Option
     defer remove_objects(&link);
     tail := list(string);
     for x in ("-o", exe, obj, runtime) { tail.push(x) }
+    if o? = assembly { tail.push(o) }
     tail.extend(link.objects.items);
     tail.extend(tc.ldflags);
     tail.extend(library_args(&link, b.generated.libs, opts.target).items);
     for x in ("-lm", "-pthread") { tail.push(x) }
     argv := command(&tc, empty_slice(string), tail.items);
     run_compiler(&tc, argv.items)
+}
+
+/// The object file of the C code `source_`, from the cache under a name starting with
+/// `prefix`, else beside the executable `exe` and among the files `made` for this build.
+/// Reports why there is none.
+c_object :: fn(tc: ^const Toolchain, flags: []const string, source_, prefix, exe: string, made: ^List(string)) -> ?string needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+    if o? = runtime_object(tc, flags, source_, prefix, compiler_version(tc)) { return o }
+    c_file := str.format("{}.{}.tmp-{}.c", exe, prefix, pid_token());
+    o_file := str.format("{}.{}.tmp-{}.o", exe, prefix, pid_token());
+    made.push(c_file);
+    made.push(o_file);
+    if not write_output(c_file, source_) { return null }
+    argv := command(tc, flags, [_]string("-c", "-o", o_file, c_file)[..]);
+    if not run_compiler(tc, argv.items) { return null }
+    o_file
 }
 
 /// Writes `bytes` to `path`, reporting a failure.

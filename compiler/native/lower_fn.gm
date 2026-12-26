@@ -88,6 +88,12 @@ Installing :: struct {
 /// The layout of the frame of function `f`.
 frame_of :: fn(g: ^Gen, f: u32) -> ^Frame needs sema.Load {
     if x? = g.frames.get(f) { return x }
+    fr := with g.m.alloc { g.make_frame(f) };
+    g.frames.put(f, fr);
+    fr
+}
+
+make_frame :: fn(g: ^Gen, f: u32) -> ^Frame needs sema.Load {
     def := g.prog.func(f);
     all := if e? = def.body => has_fiber_with(e) else false;
     size := FRAME_HEAD;
@@ -100,7 +106,7 @@ frame_of :: fn(g: ^Gen, f: u32) -> ^Frame needs sema.Load {
         at
     };
     offs := list(u64);
-    for l, d in enumerate(def.locals) { offs.push(if all or g.captured.get((f, l.to(u32))) is not null => put(d.ty) else NO_OFF) }
+    for l, d in enumerate(def.locals) { offs.push(if all or g.locals_shown() or g.captured.get((f, l.to(u32))) is not null => put(d.ty) else NO_OFF) }
     if all {
         lf := g.lir_cx.lower(f);
         for l in def.locals.len..lf.locals.len { offs.push(put(lf.locals[l].ty)) }
@@ -109,9 +115,7 @@ frame_of :: fn(g: ^Gen, f: u32) -> ^Frame needs sema.Load {
     if all or g.parents[f] { ret = put(def.ret) }
     withs := hash_map.hash_map(u32, u64);
     if e? = def.body { for_each_with(e, fn(label: u32, t: Ty) needs Alloc { withs.put(label, put(t)) }) }
-    fr := new(Frame(size: size, align: al, locals: offs.items, ret: ret, withs: withs, all: all));
-    g.frames.put(f, fr);
-    fr
+    new(Frame(size: size, align: al, locals: offs.items, ret: ret, withs: withs, all: all))
 }
 
 /// Calls `f` with the label and type of each `with` in `e` (not in nested functions).
@@ -465,7 +469,7 @@ effect_id :: fn(g: ^Gen, e: ^const EffectRef) -> u32 needs Alloc {
     key := g.s.tys.show_ref(e);
     if id? = g.effects.get(key) { return id }
     id := g.effects.len().to(u32) + 1;
-    g.effects.put(key, id);
+    g.effects.put(with g.m.alloc { dupe(key) }, id);
     id
 }
 
@@ -544,6 +548,11 @@ new_home :: fn(b: ^Body, t: Ty) -> Home needs Alloc {
 // Functions
 // ---------------------------------------------------------------------------------
 
+/// Adds a finished function to the program.
+add_fn :: fn(g: ^Gen, f: ^const Fn) needs Alloc {
+    with g.bodies { g.funcs.push(f.copy_fn()) }
+}
+
 /// Translates function `f`.
 lower_fn :: fn(g: ^Gen, f: u32) -> Unsup!() needs sema.Load {
     def := g.prog.func(f);
@@ -586,7 +595,7 @@ lower_fn :: fn(g: ^Gen, f: u32) -> Unsup!() needs sema.Load {
         // A frame that no stack can hold: every call overflows it.
         b.do_rt("gm_frame_overflow", [_]u32(b.sym_addr(g.m.text(def.name)), b.int(cost.to(i64)))[..]);
         b.end(Ins(op: .Unreachable));
-        g.funcs.push(b.f);
+        g.add_fn(&b.f);
         return
     }
     lf := g.lir_cx.lower(f);
@@ -594,6 +603,7 @@ lower_fn :: fn(g: ^Gen, f: u32) -> Unsup!() needs sema.Load {
     fr := g.frame_of(f);
     b.frame = fr;
     b.frame_addr = b.slot_bytes(fr.size, fr.align);
+    b.debug_fn(f);
     if g.opts.debug { b.push_bt(f) }
     b.set_mem(.I64, b.frame_addr, b.env);
     lit := if def.kind is .Clause => b.cmp_imm(.Ne, b.env, 0) else b.int(0);
@@ -617,7 +627,7 @@ lower_fn :: fn(g: ^Gen, f: u32) -> Unsup!() needs sema.Load {
     }
     b.function_body(&lf);
     if x? = b.failed { return !x }
-    g.funcs.push(b.f)
+    g.add_fn(&b.f)
 }
 
 /// Makes the homes of the locals and the state for the temporaries of `lf`.
@@ -644,6 +654,12 @@ function_body :: fn(b: ^Body, lf: ^const lir.Func) needs sema.Load {
     b.scopes.push(new_scope(.Block));
     b.insts(lf.body);
     s := b.scopes.pop()?;
+    if e? = b.def?.body {
+        // The brace that ends it.
+        end := e.span;
+        end.lo = end.hi.max(1) - 1;
+        b.mark_line(end)
+    }
     // What falls off the end returns nothing.
     b.finish();
     b.end_scope(s);

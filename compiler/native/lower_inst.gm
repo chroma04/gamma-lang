@@ -352,6 +352,7 @@ inst_flush :: fn(b: ^Body, i: ^const lir.Inst) needs sema.Load {
         b.flush(keep.items)
     }
     b.span = i.span;
+    b.mark_line(i.span);
     b.inst_one(i);
     // What was read in place is not valid after the instruction wrote.
     for t in keep { if b.lazy[t] is not NONE { b.stale(t) } }

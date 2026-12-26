@@ -1,4 +1,3 @@
-//! native_backend: skip it has no inline assembly yet
 //! safe: skip Safe builds reject inline assembly with pointer operands
 //! arch: x86_64
 // Inline assembly with operand constraints (add, rdtsc, xchg, popcnt) on x86-64, selected with when on target.arch.

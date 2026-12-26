@@ -53,7 +53,8 @@ pub layout :: fn(s: ^Sema, t: Ty) -> Layout needs Alloc {
         c := s.layout_cache[i];
         if c.gen is s.layout_gen { return c.layout }
     }
-    l := s.compute_layout(t);
+    // What is remembered outlives an allocator for temporaries.
+    l := with s.layout_cache.allocator() { s.compute_layout(t) };
     while s.layout_cache.len <= i { s.layout_cache.push(CachedLayout(gen: 0, layout: Layout(size: 0, align: 1))) }
     s.layout_cache[i] = CachedLayout(gen: s.layout_gen, layout: l);
     l
