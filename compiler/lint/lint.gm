@@ -207,154 +207,152 @@ run :: fn(s: ^sema.Sema, parsed: []const load.Parsed, program: bool, sc: ^Scope,
 /// The diagnostic for a finding of the checker, or `null` if it is not to be reported:
 /// a name also written in a `when` branch may be used in the branch not taken, which
 /// is not checked.
-finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_map.HashMap(source.Span, Site), when_names: ^const hash_map.HashMap(string, bool)) -> ?diag.Diagnostic needs Alloc {
-    match f^ {
-        .UnusedLocal(name, span, param, assigned) => {
-            if when_names.contains(name) { return null }
-            if param {
-                d := lint_diag(span, "unused-parameter", str.format("the parameter `{}` is never used", name));
-                d.add_note(str.format("if the function must take it, name it `_{}`", name));
-                return d
+finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_map.HashMap(source.Span, Site), when_names: ^const hash_map.HashMap(string, bool)) -> ?diag.Diagnostic needs Alloc => match f^ {
+    .UnusedLocal(name, span, param, assigned) => {
+        if when_names.contains(name) { return null }
+        if param {
+            d := lint_diag(span, "unused-parameter", str.format("the parameter `{}` is never used", name));
+            d.add_note(str.format("if the function must take it, name it `_{}`", name));
+            return d
+        }
+        msg := if assigned {
+            str.format("the variable `{}` is assigned but never read", name)
+        } else {
+            str.format("the variable `{}` is never used", name)
+        };
+        d := lint_diag(span, "unused-variable", msg);
+        if site? = sites.get(span) {
+            match site {
+                .Single(_, typed, op, _, _, _) => if not typed and not assigned {
+                    if o? = op {
+                        d.add_fix("discard the value with `_ =`", source.Span(file: span.file, lo: span.lo, hi: o.hi), "_ =");
+                        return d
+                    }
+                }
+                .Replace(at, to) => if not assigned {
+                    d.add_fix(str.format("write `{}`", to), at, to);
+                    return d
+                }
+                .Pattern(fix) => if p? = fix {
+                    what := if p.to.len is 0 => "remove the capture" else "discard the value";
+                    d.add_fix(what, p.at, p.to);
+                    return d
+                }
             }
-            msg := if assigned {
-                str.format("the variable `{}` is assigned but never read", name)
+        }
+        d.add_note(str.format("if this is deliberate, name it `_{}`", name));
+        d
+    }
+    .NeverAssigned(name, span) => {
+        if when_names.contains(name) { return null }
+        site := sites.get(span) or return null;
+        .Single(mutable, typed, op, keep_mutable, fn_lit, uninit) = site else return null;
+        if not mutable or fn_lit or uninit { return null }
+        if typed {
+            // `x: T = e` has no immutable form with the type written; `x :: e` or
+            // `x :: T(e)` may change what `e` means, so there is no fix.
+            return lint_diag(span, "prefer-immutable", str.format("the variable `{}` is never assigned: declare it with `::`, converting the value with `T(e)` if it needs the type", name))
+        }
+        d := lint_diag(span, "prefer-immutable", str.format("the variable `{}` is never assigned: declare it with `::`", name));
+        if o? = op {
+            if not keep_mutable { d.add_fix("make the binding immutable", o, "::") }
+        }
+        d
+    }
+    .UnusedDecl(name, span, item, what) => {
+        if when_names.contains(name) { return null }
+        if what is "import" {
+            d := lint_diag(span, "unused-import", str.format("the import `{}` is never used", name));
+            if lines? = whole_lines(sm, item) { d.add_fix("remove the import", lines, "") }
+            return d
+        }
+        d := lint_diag(span, "unused-declaration", str.format("the {} `{}` is never used", what, name));
+        d.add_note("it is private to its module: mark it `pub` if other modules are to use it");
+        d
+    }
+    .NeedlessPub(name, span, vis, what) => {
+        if when_names.contains(name) { return null }
+        marker := "pub";
+        why := "no other module uses it, and other packages do not import a program";
+        if vis is .Package {
+            marker = "pub(package)";
+            why = "no other module of its package uses it"
+        }
+        d := lint_diag(span, "needless-pub", str.format("the {} `{}` is `{}`, but {}", what, name, marker, why));
+        d.add_note("without the marker it is private to its module (§3.3)");
+        d
+    }
+    .DanglingAddress(span, name, local, why) => {
+        d := lint_diag(span, "dangling-address", check.dangling_message(name, why));
+        check.add_dangling_notes(&d, name, local);
+        d
+    }
+    .MutatedCopy(span, name, local, origin) => {
+        src := text_of(sm, origin);
+        d := lint_diag(span, "mutated-copy", str.format("this changes `{}`, a copy of `{}`, which does not see the change", name, src));
+        d.add_label(local, str.format("`{}` is a copy", name));
+        d.add_note(str.format("the copy shares its elements with the original but not its length, so what is added through it is lost; to change the original, take its address: `{} := &{}`", name, src));
+        d
+    }
+    .StaleElementPointer(span, name, call, param, at, inferred) => {
+        d := lint_diag(span, "stale-element-pointer", str.format("`{}` may be used after a call of `{}` freed or moved the memory it points into", name, call));
+        how := if inferred => str.format("`{}` may free or move what `{}` owns, through the calls it makes", call, param) else str.format("`{}` is declared `#invalidates({})`", call, param);
+        d.add_label(at, how);
+        d.add_note("a list or map that grows moves its items to a new block, so a pointer or slice into the old ones dangles; take it again after the call, or keep the index instead of a pointer");
+        d
+    }
+    .MissingInvalidates(name, span, item, params) => {
+        d := lint_diag(span, "missing-invalidates", str.format("`{}` may free or move what `{}` owns, but does not declare it", name, params));
+        d.add_note("with `#invalidates`, callers get a compile error for a pointer they keep into that memory across a call (§15.7)");
+        d.add_fix(str.format("declare `#invalidates({})`", params), source.Span(file: item.file, lo: item.lo, hi: item.lo), str.format("#invalidates({})\n", params));
+        d
+    }
+    .MissingTied(name, span, item, param) => {
+        d := lint_diag(span, "missing-tied", str.format("the result of `{}` may point into memory reached through `{}`, but `{}` does not declare it", name, param, name));
+        d.add_note("with `#tied`, a caller's use of the result after that memory is freed or moved is a compile error (§15.7)");
+        d.add_fix(str.format("declare `#tied({})`", param), source.Span(file: item.file, lo: item.lo, hi: item.lo), str.format("#tied({})\n", param));
+        d
+    }
+    .BoolComparison(span, operand, same) => {
+        whole := text_of(sm, span);
+        if not (str.contains(whole, "true") or str.contains(whole, "false")) { return null }
+        o := text_of(sm, operand);
+        replacement := o;
+        if not same {
+            if str.contains(o, " and ") or str.contains(o, " or ") or str.contains(o, " else ") {
+                replacement = str.format("not ({})", o)
             } else {
-                str.format("the variable `{}` is never used", name)
-            };
-            d := lint_diag(span, "unused-variable", msg);
-            if site? = sites.get(span) {
-                match site {
-                    .Single(_, typed, op, _, _, _) => if not typed and not assigned {
-                        if o? = op {
-                            d.add_fix("discard the value with `_ =`", source.Span(file: span.file, lo: span.lo, hi: o.hi), "_ =");
-                            return d
-                        }
-                    }
-                    .Replace(at, to) => if not assigned {
-                        d.add_fix(str.format("write `{}`", to), at, to);
-                        return d
-                    }
-                    .Pattern(fix) => if p? = fix {
-                        what := if p.to.len is 0 => "remove the capture" else "discard the value";
-                        d.add_fix(what, p.at, p.to);
-                        return d
-                    }
-                }
+                replacement = str.format("not {}", o)
             }
-            d.add_note(str.format("if this is deliberate, name it `_{}`", name));
-            d
         }
-        .NeverAssigned(name, span) => {
-            if when_names.contains(name) { return null }
-            site := sites.get(span) or return null;
-            .Single(mutable, typed, op, keep_mutable, fn_lit, uninit) = site else return null;
-            if not mutable or fn_lit or uninit { return null }
-            if typed {
-                // `x: T = e` has no immutable form with the type written; `x :: e` or
-                // `x :: T(e)` may change what `e` means, so there is no fix.
-                return lint_diag(span, "prefer-immutable", str.format("the variable `{}` is never assigned: declare it with `::`, converting the value with `T(e)` if it needs the type", name))
-            }
-            d := lint_diag(span, "prefer-immutable", str.format("the variable `{}` is never assigned: declare it with `::`", name));
-            if o? = op {
-                if not keep_mutable { d.add_fix("make the binding immutable", o, "::") }
-            }
-            d
-        }
-        .UnusedDecl(name, span, item, what) => {
-            if when_names.contains(name) { return null }
-            if what is "import" {
-                d := lint_diag(span, "unused-import", str.format("the import `{}` is never used", name));
-                if lines? = whole_lines(sm, item) { d.add_fix("remove the import", lines, "") }
-                return d
-            }
-            d := lint_diag(span, "unused-declaration", str.format("the {} `{}` is never used", what, name));
-            d.add_note("it is private to its module: mark it `pub` if other modules are to use it");
-            d
-        }
-        .NeedlessPub(name, span, vis, what) => {
-            if when_names.contains(name) { return null }
-            marker := "pub";
-            why := "no other module uses it, and other packages do not import a program";
-            if vis is .Package {
-                marker = "pub(package)";
-                why = "no other module of its package uses it"
-            }
-            d := lint_diag(span, "needless-pub", str.format("the {} `{}` is `{}`, but {}", what, name, marker, why));
-            d.add_note("without the marker it is private to its module (§3.3)");
-            d
-        }
-        .DanglingAddress(span, name, local, why) => {
-            d := lint_diag(span, "dangling-address", check.dangling_message(name, why));
-            check.add_dangling_notes(&d, name, local);
-            d
-        }
-        .MutatedCopy(span, name, local, origin) => {
-            src := text_of(sm, origin);
-            d := lint_diag(span, "mutated-copy", str.format("this changes `{}`, a copy of `{}`, which does not see the change", name, src));
-            d.add_label(local, str.format("`{}` is a copy", name));
-            d.add_note(str.format("the copy shares its elements with the original but not its length, so what is added through it is lost; to change the original, take its address: `{} := &{}`", name, src));
-            d
-        }
-        .StaleElementPointer(span, name, call, param, at, inferred) => {
-            d := lint_diag(span, "stale-element-pointer", str.format("`{}` may be used after a call of `{}` freed or moved the memory it points into", name, call));
-            how := if inferred => str.format("`{}` may free or move what `{}` owns, through the calls it makes", call, param) else str.format("`{}` is declared `#invalidates({})`", call, param);
-            d.add_label(at, how);
-            d.add_note("a list or map that grows moves its items to a new block, so a pointer or slice into the old ones dangles; take it again after the call, or keep the index instead of a pointer");
-            d
-        }
-        .MissingInvalidates(name, span, item, params) => {
-            d := lint_diag(span, "missing-invalidates", str.format("`{}` may free or move what `{}` owns, but does not declare it", name, params));
-            d.add_note("with `#invalidates`, callers get a compile error for a pointer they keep into that memory across a call (§15.7)");
-            d.add_fix(str.format("declare `#invalidates({})`", params), source.Span(file: item.file, lo: item.lo, hi: item.lo), str.format("#invalidates({})\n", params));
-            d
-        }
-        .MissingTied(name, span, item, param) => {
-            d := lint_diag(span, "missing-tied", str.format("the result of `{}` may point into memory reached through `{}`, but `{}` does not declare it", name, param, name));
-            d.add_note("with `#tied`, a caller's use of the result after that memory is freed or moved is a compile error (§15.7)");
-            d.add_fix(str.format("declare `#tied({})`", param), source.Span(file: item.file, lo: item.lo, hi: item.lo), str.format("#tied({})\n", param));
-            d
-        }
-        .BoolComparison(span, operand, same) => {
-            whole := text_of(sm, span);
-            if not (str.contains(whole, "true") or str.contains(whole, "false")) { return null }
-            o := text_of(sm, operand);
-            replacement := o;
-            if not same {
-                if str.contains(o, " and ") or str.contains(o, " or ") or str.contains(o, " else ") {
-                    replacement = str.format("not ({})", o)
-                } else {
-                    replacement = str.format("not {}", o)
-                }
-            }
-            d := lint_diag(span, "bool-comparison", "comparing a `bool` with `true` or `false` is redundant");
-            d.add_fix(str.format("write `{}`", replacement), span, replacement);
-            d
-        }
-        .SelfComparison(span, always) => lint_diag(span, "self-comparison", str.format("this compares a value with itself, so it is always `{}`", always)),
-        .SelfAssignment(span) => lint_diag(span, "self-assignment", "this assigns a place to itself"),
-        .TestWithoutCheck(span) => {
-            d := lint_diag(span, "test-without-check", "this test checks nothing");
-            d.add_note("it passes whatever the code it runs returns: compare a result with `expect_eq`, or unwrap one with `ok`");
-            d
-        }
-        .NeedlessEmbedded(span) => {
-            field := text_of(sm, span);
-            d := lint_diag(span, "needless-embedded-field", str.format("`{}` is not needed: the struct embeds the slice with `using`", field));
-            d.add_fix(str.format("remove `{}`", field), span, "");
-            d
-        }
-        .NeedlessIndexConversion(span, arg) => {
-            x := text_of(sm, arg);
-            d := lint_diag(span, "needless-index-conversion", str.format("`{}` already has an unsigned type, which an index may have", x));
-            d.add_fix(str.format("write `{}`", x), span, x);
-            d
-        }
-        .NeedlessQualifiedMember(span, qual) => {
-            v := text_of(sm, source.Span(file: span.file, lo: qual.hi - 1, hi: span.hi));
-            d := lint_diag(span, "needless-qualified-member", str.format("the element of `in` already has this type, so `{}` is enough", v));
-            d.add_fix(str.format("write `{}`", v), qual, ".");
-            d
-        }
+        d := lint_diag(span, "bool-comparison", "comparing a `bool` with `true` or `false` is redundant");
+        d.add_fix(str.format("write `{}`", replacement), span, replacement);
+        d
+    }
+    .SelfComparison(span, always) => lint_diag(span, "self-comparison", str.format("this compares a value with itself, so it is always `{}`", always)),
+    .SelfAssignment(span) => lint_diag(span, "self-assignment", "this assigns a place to itself"),
+    .TestWithoutCheck(span) => {
+        d := lint_diag(span, "test-without-check", "this test checks nothing");
+        d.add_note("it passes whatever the code it runs returns: compare a result with `expect_eq`, or unwrap one with `ok`");
+        d
+    }
+    .NeedlessEmbedded(span) => {
+        field := text_of(sm, span);
+        d := lint_diag(span, "needless-embedded-field", str.format("`{}` is not needed: the struct embeds the slice with `using`", field));
+        d.add_fix(str.format("remove `{}`", field), span, "");
+        d
+    }
+    .NeedlessIndexConversion(span, arg) => {
+        x := text_of(sm, arg);
+        d := lint_diag(span, "needless-index-conversion", str.format("`{}` already has an unsigned type, which an index may have", x));
+        d.add_fix(str.format("write `{}`", x), span, x);
+        d
+    }
+    .NeedlessQualifiedMember(span, qual) => {
+        v := text_of(sm, source.Span(file: span.file, lo: qual.hi - 1, hi: span.hi));
+        d := lint_diag(span, "needless-qualified-member", str.format("the element of `in` already has this type, so `{}` is enough", v));
+        d.add_fix(str.format("write `{}`", v), qual, ".");
+        d
     }
 }
 

@@ -139,29 +139,27 @@ call_value :: fn(cx: ^FnCx, v: ^Expr, args: []const ast.Arg, span: source.Span) 
 }
 
 /// A call of the declaration `d`, written as `callee`.
-call_decl :: fn(cx: ^FnCx, d: usize, name: string, callee: ^const ast.Expr, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
-    match cx.s.resolve_decl(d) {
-        .Fn(f) => cx.call_fn(f, args, span),
-        .Type(t) => cx.conversion(t, args, span),
-        .Error => error_expr(cx.s, span),
-        .Op(eff, op) => cx.perform_op(eff, op, args, span),
-        .Const(_) => cx.call_value(cx.expr(callee, null), args, span),
-        .GenericType(_) => .GenericAlias(_) => {
-            // `Pair(i32)` and `Buf(10)` are types; `Pair(a: 1, b: 2)` leaves out the type's
-            // arguments.
-            app := applied(callee, args, span);
-            if cx.args_are_types(args) or cx.is_applied_type(&app) {
-                cx.error(span, str.format("expected a value, found the type `{}`", cx.span_text(span)))
-            } else if not has_positional(args) or not cx.reports_type_errors(&app) {
-                // A construction names the fields.
-                cx.error(callee.span, str.format("`{}` is a generic type: construct it applied to its arguments, `{}(…)(…)` (§16.4)", name, name))
-            }
-            error_expr(cx.s, span)
+call_decl :: fn(cx: ^FnCx, d: usize, name: string, callee: ^const ast.Expr, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load => match cx.s.resolve_decl(d) {
+    .Fn(f) => cx.call_fn(f, args, span),
+    .Type(t) => cx.conversion(t, args, span),
+    .Error => error_expr(cx.s, span),
+    .Op(eff, op) => cx.perform_op(eff, op, args, span),
+    .Const(_) => cx.call_value(cx.expr(callee, null), args, span),
+    .GenericType(_) => .GenericAlias(_) => {
+        // `Pair(i32)` and `Buf(10)` are types; `Pair(a: 1, b: 2)` leaves out the type's
+        // arguments.
+        app := applied(callee, args, span);
+        if cx.args_are_types(args) or cx.is_applied_type(&app) {
+            cx.error(span, str.format("expected a value, found the type `{}`", cx.span_text(span)))
+        } else if not has_positional(args) or not cx.reports_type_errors(&app) {
+            // A construction names the fields.
+            cx.error(callee.span, str.format("`{}` is a generic type: construct it applied to its arguments, `{}(…)(…)` (§16.4)", name, name))
         }
-        _ => {
-            cx.error(callee.span, str.format("`{}` cannot be called", name));
-            error_expr(cx.s, span)
-        }
+        error_expr(cx.s, span)
+    }
+    _ => {
+        cx.error(callee.span, str.format("`{}` cannot be called", name));
+        error_expr(cx.s, span)
     }
 }
 

@@ -4,42 +4,40 @@
 // Operators
 // ---------------------------------------------------------------------------------
 
-unary :: fn(cx: ^FnCx, op: ast.UnOp, operand: ^const ast.Expr, expect: ?Ty, span: source.Span) -> ^Expr needs Load {
-    match op {
-        .Neg => cx.neg_expr(operand, expect, span),
-        .BitNot => {
-            v := cx.expr(operand, expect);
-            st := cx.infer.resolve(cx.s, v.ty);
-            if cx.s.tys.is_vector(st) { return cx.vector_unary(.BitNot, v, span) }
-            if cx.is_compound_number(st) { return cx.compound_number_unary(.BitNot, v, span) }
-            if u? = cx.bits_operand(st, "~", span) {
-                x := bits_convert(v, u);
-                n := tir.mk(u, .Unary(.BitNot, x), span);
-                // Padding fields `_` stay zero (§5.10.5): only the named fields are complemented.
-                if mask? = cx.bits_padding_mask(st) { n = tir.mk(u, .Binary(.BitAnd, n, tir.mk(u, .Int(mask), span)), span) }
-                return bits_convert(n, st)
-            }
-            if cx.s.tys.kind(st) is .Adt(_) { return cx.unsupported(span, "`~` on this type") }
-            cx.obligations.push(.Numeric(NumericObligation(ty: v.ty, span: span, op: "~", int_only: true, signed_only: false)));
-            tir.mk(v.ty, .Unary(.BitNot, v), span)
+unary :: fn(cx: ^FnCx, op: ast.UnOp, operand: ^const ast.Expr, expect: ?Ty, span: source.Span) -> ^Expr needs Load => match op {
+    .Neg => cx.neg_expr(operand, expect, span),
+    .BitNot => {
+        v := cx.expr(operand, expect);
+        st := cx.infer.resolve(cx.s, v.ty);
+        if cx.s.tys.is_vector(st) { return cx.vector_unary(.BitNot, v, span) }
+        if cx.is_compound_number(st) { return cx.compound_number_unary(.BitNot, v, span) }
+        if u? = cx.bits_operand(st, "~", span) {
+            x := bits_convert(v, u);
+            n := tir.mk(u, .Unary(.BitNot, x), span);
+            // Padding fields `_` stay zero (§5.10.5): only the named fields are complemented.
+            if mask? = cx.bits_padding_mask(st) { n = tir.mk(u, .Binary(.BitAnd, n, tir.mk(u, .Int(mask), span)), span) }
+            return bits_convert(n, st)
         }
-        .Not => {
-            v := cx.expr(operand, cx.s.tys.bool_ty());
-            if cx.s.tys.is_vector(cx.infer.resolve(cx.s, v.ty)) { return cx.vector_unary(.Not, v, span) }
-            v = cx.expect_bool(v);
-            tir.mk(cx.s.tys.bool_ty(), .Unary(.Not, v), span)
-        }
-        .AddrOf => cx.addr_of_expr(operand, expect, span),
-        .MakeErr => {
-            // `!e` where `?(E!T)` is expected: the result, then wrapped (§6.4).
-            if t? = expect and .Optional(inner) = cx.s.tys.kind(cx.infer.shallow(&cx.s.tys, t)) and cx.s.tys.kind(cx.infer.shallow(&cx.s.tys, inner)) is .Result(_) {
-                r := cx.make_err_expr(operand, inner, span);
-                return cx.coerce(r, t)
-            }
-            cx.make_err_expr(operand, expect, span)
-        }
-        .Try => cx.try_expr(operand, span),
+        if cx.s.tys.kind(st) is .Adt(_) { return cx.unsupported(span, "`~` on this type") }
+        cx.obligations.push(.Numeric(NumericObligation(ty: v.ty, span: span, op: "~", int_only: true, signed_only: false)));
+        tir.mk(v.ty, .Unary(.BitNot, v), span)
     }
+    .Not => {
+        v := cx.expr(operand, cx.s.tys.bool_ty());
+        if cx.s.tys.is_vector(cx.infer.resolve(cx.s, v.ty)) { return cx.vector_unary(.Not, v, span) }
+        v = cx.expect_bool(v);
+        tir.mk(cx.s.tys.bool_ty(), .Unary(.Not, v), span)
+    }
+    .AddrOf => cx.addr_of_expr(operand, expect, span),
+    .MakeErr => {
+        // `!e` where `?(E!T)` is expected: the result, then wrapped (§6.4).
+        if t? = expect and .Optional(inner) = cx.s.tys.kind(cx.infer.shallow(&cx.s.tys, t)) and cx.s.tys.kind(cx.infer.shallow(&cx.s.tys, inner)) is .Result(_) {
+            r := cx.make_err_expr(operand, inner, span);
+            return cx.coerce(r, t)
+        }
+        cx.make_err_expr(operand, expect, span)
+    }
+    .Try => cx.try_expr(operand, span),
 }
 
 /// `-x`. A minus applied directly to a literal is part of the literal (§7.4.1).

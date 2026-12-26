@@ -759,25 +759,23 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
     block_typed(ty, stmts.items, tail, b.span)
 }
 
-stmt :: fn(cx: ^FnCx, s: ^const ast.Stmt) -> tir.Stmt needs Load {
-    match s.kind {
-        .Binding(attrs, binding) => {
-            for a in attrs {
-                cx.error(a.span, str.format("attribute `#{}` does not apply to a local binding (§20.2)", a.name.name))
-            }
-            cx.binding(&binding)
+stmt :: fn(cx: ^FnCx, s: ^const ast.Stmt) -> tir.Stmt needs Load => match s.kind {
+    .Binding(attrs, binding) => {
+        for a in attrs {
+            cx.error(a.span, str.format("attribute `#{}` does not apply to a local binding (§20.2)", a.name.name))
         }
-        .Assign(places, op, value) => cx.assign(places, op, value, s.span),
-        .Expr(e) => .Expr(cx.stmt_expr(e)),
-        .While(w) => .Expr(cx.while_loop(w.label, &w.cond, &w.body, s.span)),
-        .Block(b) => .Expr(cx.block(&b, false)),
-        .Defer(is_err, body) => cx.defer_stmt(is_err, body),
-        .When(w) => .Expr(cx.when_stmt(w)),
-        .LetPat(b) => cx.pattern_binding(&b),
-        .LetElse(_, value, _) => {
-            cx.error(s.span, "a binding with a pattern that can fail must be a statement of a block");
-            .Expr(cx.expr(value, null))
-        }
+        cx.binding(&binding)
+    }
+    .Assign(places, op, value) => cx.assign(places, op, value, s.span),
+    .Expr(e) => .Expr(cx.stmt_expr(e)),
+    .While(w) => .Expr(cx.while_loop(w.label, &w.cond, &w.body, s.span)),
+    .Block(b) => .Expr(cx.block(&b, false)),
+    .Defer(is_err, body) => cx.defer_stmt(is_err, body),
+    .When(w) => .Expr(cx.when_stmt(w)),
+    .LetPat(b) => cx.pattern_binding(&b),
+    .LetElse(_, value, _) => {
+        cx.error(s.span, "a binding with a pattern that can fail must be a statement of a block");
+        .Expr(cx.expr(value, null))
     }
 }
 

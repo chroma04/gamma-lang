@@ -549,28 +549,26 @@ store_int :: fn(g: ^const Gen, out: []u8, off: u64, v: u128, n: u64) {
 
 /// The bits of `v`, a value of a `#bits` field type `t` (§5.10.5): a `bool`, an integer, a
 /// union (its tag) or a `#bits` struct, from the least significant bit.
-bits_of :: fn(g: ^Gen, v: tir.Value, t: Ty) -> Unsup!u128 needs Alloc {
-    match v {
-        .Bool(b) => if b => 1 else 0,
-        .Int(bits) => {
-            w := g.ty.bit_width(t);
-            if w >= 128 => bits else bits & ((u128(1) << u128(w)) - 1)
-        }
-        .Variant(index, _) => {
-            .Adt(id, _) = g.ty.kind(t) else return !unsupported(source.DUMMY, "this `#bits` field value");
-            .Union(tag_ty, variants) = g.prog.adt(id).kind else return !unsupported(source.DUMMY, "this `#bits` field value");
-            tag := bigint.to_i128(variants[index].tag) or 0;
-            g.bits_of(.Int(u128(tag.to(u128))), tag_ty)
-        }
-        .Agg(a) => {
-            bl := g.ty.bits_layout(t) or return !unsupported(source.DUMMY, "this `#bits` field value");
-            raw: u128 = 0;
-            for k, x in enumerate(a.elems) {
-                f := bl.fields[k];
-                raw |= (try g.bits_of(x, f.ty)) << u128(f.off)
-            }
-            raw
-        }
-        _ => !unsupported(source.DUMMY, "this `#bits` field value"),
+bits_of :: fn(g: ^Gen, v: tir.Value, t: Ty) -> Unsup!u128 needs Alloc => match v {
+    .Bool(b) => if b => 1 else 0,
+    .Int(bits) => {
+        w := g.ty.bit_width(t);
+        if w >= 128 => bits else bits & ((u128(1) << u128(w)) - 1)
     }
+    .Variant(index, _) => {
+        .Adt(id, _) = g.ty.kind(t) else return !unsupported(source.DUMMY, "this `#bits` field value");
+        .Union(tag_ty, variants) = g.prog.adt(id).kind else return !unsupported(source.DUMMY, "this `#bits` field value");
+        tag := bigint.to_i128(variants[index].tag) or 0;
+        g.bits_of(.Int(u128(tag.to(u128))), tag_ty)
+    }
+    .Agg(a) => {
+        bl := g.ty.bits_layout(t) or return !unsupported(source.DUMMY, "this `#bits` field value");
+        raw: u128 = 0;
+        for k, x in enumerate(a.elems) {
+            f := bl.fields[k];
+            raw |= (try g.bits_of(x, f.ty)) << u128(f.off)
+        }
+        raw
+    }
+    _ => !unsupported(source.DUMMY, "this `#bits` field value"),
 }

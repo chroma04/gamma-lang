@@ -167,57 +167,55 @@ local_adt_binding :: fn(cx: ^FnCx, name: ast.Ident, b: ^const ast.Binding) -> ti
 
 /// The type that the initializer `e` of a local `::` binding denotes, if it is a type
 /// expression: the binding is then a local alias (§3.5).
-local_type_init :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
-    match e.kind {
-        .ArrayType(_) => .OptionalType(_) where is_construction(e) => {
-            if cx.s.looks_like_type(cx.module, e) { return cx.resolve_ty(e) }
-            null
-        }
-        .Tuple(_) => {
-            if cx.local_is_type(e) { return cx.resolve_ty(e) }
-            null
-        }
-        .OptionalType(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ArrayType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => cx.resolve_ty(e),
-        .Intrinsic(i) => {
-            if i.name.name is "type_of" { return cx.resolve_ty(e) }
-            null
-        }
-        // `Cols :: #soa []T`; `#soa [2]P(…)` constructs a value.
-        .Attributed(_, inner) => {
-            if inner.kind is .SliceType(_) or (inner.kind is .ArrayType(_) and not is_construction(inner)) { return cx.resolve_ty(e) }
-            null
-        }
-        .Effect(_) => {
-            cx.error(e.span, "an effect is declared at top level; inside a function only aliases, structs, enums and unions can be declared (§3.5)");
-            cx.s.tys.error()
-        }
-        .Paren(inner) => cx.local_type_init(inner),
-        // `T :: Pair(i32)`: an application of a generic type or alias (§16.4).
-        .Call(_) => {
-            if cx.s.looks_like_type(cx.module, e) { return cx.resolve_ty(e) }
-            null
-        }
-        .Ident(id) => {
-            if b? = cx.lookup_local(id.name) {
-                if .Type(t) = b { return t }
-                return null
-            }
-            if t? = cx.s.type_param(id.name) { return t }
-            if d? = cx.s.lookup_module_name(cx.module, id.name) {
-                if .Type(t) = cx.s.resolve_decl(d) { return t }
-                return null
-            }
-            cx.s.builtin_type(id.name)
-        }
-        .Field(base, name) => {
-            m := cx.s.module_named(cx.module, base) or return null;
-            d := cx.s.l.lookup(m, name.name) or return null;
-            if not cx.s.decl_visible(d, cx.module) { return null }
-            if .Type(t) = cx.s.resolve_decl(d) { return t }
-            null
-        }
-        _ => null,
+local_type_init :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load => match e.kind {
+    .ArrayType(_) => .OptionalType(_) where is_construction(e) => {
+        if cx.s.looks_like_type(cx.module, e) { return cx.resolve_ty(e) }
+        null
     }
+    .Tuple(_) => {
+        if cx.local_is_type(e) { return cx.resolve_ty(e) }
+        null
+    }
+    .OptionalType(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ArrayType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => cx.resolve_ty(e),
+    .Intrinsic(i) => {
+        if i.name.name is "type_of" { return cx.resolve_ty(e) }
+        null
+    }
+    // `Cols :: #soa []T`; `#soa [2]P(…)` constructs a value.
+    .Attributed(_, inner) => {
+        if inner.kind is .SliceType(_) or (inner.kind is .ArrayType(_) and not is_construction(inner)) { return cx.resolve_ty(e) }
+        null
+    }
+    .Effect(_) => {
+        cx.error(e.span, "an effect is declared at top level; inside a function only aliases, structs, enums and unions can be declared (§3.5)");
+        cx.s.tys.error()
+    }
+    .Paren(inner) => cx.local_type_init(inner),
+    // `T :: Pair(i32)`: an application of a generic type or alias (§16.4).
+    .Call(_) => {
+        if cx.s.looks_like_type(cx.module, e) { return cx.resolve_ty(e) }
+        null
+    }
+    .Ident(id) => {
+        if b? = cx.lookup_local(id.name) {
+            if .Type(t) = b { return t }
+            return null
+        }
+        if t? = cx.s.type_param(id.name) { return t }
+        if d? = cx.s.lookup_module_name(cx.module, id.name) {
+            if .Type(t) = cx.s.resolve_decl(d) { return t }
+            return null
+        }
+        cx.s.builtin_type(id.name)
+    }
+    .Field(base, name) => {
+        m := cx.s.module_named(cx.module, base) or return null;
+        d := cx.s.l.lookup(m, name.name) or return null;
+        if not cx.s.decl_visible(d, cx.module) { return null }
+        if .Type(t) = cx.s.resolve_decl(d) { return t }
+        null
+    }
+    _ => null,
 }
 
 /// Whether `e` is `[N]T(…)` or `?T(…)`, possibly followed by a postfix chain: a

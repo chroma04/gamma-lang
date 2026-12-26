@@ -241,27 +241,25 @@ name_use :: fn(w: ^Walker, id: ast.Ident) needs Alloc {
 }
 
 /// What `e`, written before a `.`, denotes.
-classify :: fn(w: ^Walker, e: ^const ast.Expr) -> Base needs Alloc {
-    match e.kind {
-        .Paren(inner) => w.classify(inner),
-        .Ident(id) => {
-            if w.lookup_local(id.name) is not null { return Base.Value }
-            if d? = w.lookup_decl(id.name) { return w.base_of(d) }
-            Base.Value
-        }
-        .Field(base, name) => {
-            if .Module(m) = w.classify(base) {
-                if d? = w.s.l.lookup(m, name.name) { return w.base_of(DeclRef.Decl(d)) }
-            }
-            Base.Value
-        }
-        // `List(i32).new()`: a generic type applied to arguments.
-        .Call(callee, _, _) => {
-            if .Type(d) = w.classify(callee) { return Base.Type(d) }
-            Base.Value
-        }
-        _ => Base.Value,
+classify :: fn(w: ^Walker, e: ^const ast.Expr) -> Base needs Alloc => match e.kind {
+    .Paren(inner) => w.classify(inner),
+    .Ident(id) => {
+        if w.lookup_local(id.name) is not null { return Base.Value }
+        if d? = w.lookup_decl(id.name) { return w.base_of(d) }
+        Base.Value
     }
+    .Field(base, name) => {
+        if .Module(m) = w.classify(base) {
+            if d? = w.s.l.lookup(m, name.name) { return w.base_of(DeclRef.Decl(d)) }
+        }
+        Base.Value
+    }
+    // `List(i32).new()`: a generic type applied to arguments.
+    .Call(callee, _, _) => {
+        if .Type(d) = w.classify(callee) { return Base.Type(d) }
+        Base.Value
+    }
+    _ => Base.Value,
 }
 
 base_of :: fn(w: ^Walker, d: DeclRef) -> Base needs Alloc {

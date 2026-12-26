@@ -275,28 +275,26 @@ hoist_iterator_call :: fn(cx: ^FnCx, call: ^const ast.Expr) -> ast.Expr needs Lo
 
 /// Whether `e` is a constant expression or names a global: evaluating it again is
 /// unobservable, and it may depend on the type expected where it is written.
-iter_stable :: fn(cx: ^FnCx, e: ^const ast.Expr) -> bool needs Load {
-    match e.kind {
-        .Int(_) => .Float(_) => .Str(_) => .Bool(_) => .Null => .Uninit => .Underscore => .DotIdent(_) => true,
-        .Ident(id) => cx.lookup_local(id.name) is null,
-        .Paren(x) => cx.iter_stable(x),
-        .Field(base, _) => cx.iter_stable(base),
-        .Unary(op, operand) => op in (.Neg, .BitNot, .Not) and cx.iter_stable(operand),
-        .Binary(_, lhs, rhs) => cx.iter_stable(lhs) and cx.iter_stable(rhs),
-        // `.V(args)`: an enum value built from its context.
-        .Call(callee, args, _) => {
-            if callee.kind is not .DotIdent(_) { return false }
-            for a in args {
-                match a.kind {
-                    .Positional(x) => if not cx.iter_stable(&x) { return false }
-                    .Named(_, x) => if not cx.iter_stable(&x) { return false }
-                    .Spread(_) => return false,
-                }
+iter_stable :: fn(cx: ^FnCx, e: ^const ast.Expr) -> bool needs Load => match e.kind {
+    .Int(_) => .Float(_) => .Str(_) => .Bool(_) => .Null => .Uninit => .Underscore => .DotIdent(_) => true,
+    .Ident(id) => cx.lookup_local(id.name) is null,
+    .Paren(x) => cx.iter_stable(x),
+    .Field(base, _) => cx.iter_stable(base),
+    .Unary(op, operand) => op in (.Neg, .BitNot, .Not) and cx.iter_stable(operand),
+    .Binary(_, lhs, rhs) => cx.iter_stable(lhs) and cx.iter_stable(rhs),
+    // `.V(args)`: an enum value built from its context.
+    .Call(callee, args, _) => {
+        if callee.kind is not .DotIdent(_) { return false }
+        for a in args {
+            match a.kind {
+                .Positional(x) => if not cx.iter_stable(&x) { return false }
+                .Named(_, x) => if not cx.iter_stable(&x) { return false }
+                .Spread(_) => return false,
             }
-            true
         }
-        _ => cx.denotes_type(e),
+        true
     }
+    _ => cx.denotes_type(e),
 }
 
 /// The expression that stands for `e` in the literal made for an iterator argument: `e`

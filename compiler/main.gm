@@ -230,24 +230,22 @@ run_standalone_command :: fn(args: []const string) -> bool needs Alloc + Clock +
 }
 
 /// The command that `name` names, or a usage error.
-command_named :: fn(name: string) -> driver.Command needs Alloc + Env + Err {
-    match name {
-        "lex" => .Lex,
-        "parse" => .Parse,
-        "modules" => .Modules,
-        "decls" => .Decls,
-        "tir" => .Tir,
-        "lir" => .Lir,
-        "check" => .Check,
-        "lint" => .Lint,
-        "fix" => .Fix,
-        "build" => .Build,
-        "run" => .Run,
-        "test" => .Test,
-        "bench" => .Bench,
-        "" => usage_error("missing command"),
-        _ => usage_error(str.format("unknown command `{}`", name)),
-    }
+command_named :: fn(name: string) -> driver.Command needs Alloc + Env + Err => match name {
+    "lex" => .Lex,
+    "parse" => .Parse,
+    "modules" => .Modules,
+    "decls" => .Decls,
+    "tir" => .Tir,
+    "lir" => .Lir,
+    "check" => .Check,
+    "lint" => .Lint,
+    "fix" => .Fix,
+    "build" => .Build,
+    "run" => .Run,
+    "test" => .Test,
+    "bench" => .Bench,
+    "" => usage_error("missing command"),
+    _ => usage_error(str.format("unknown command `{}`", name)),
 }
 
 /// Reads the arguments after the command into `opts` and the input files. Returns false

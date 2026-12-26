@@ -148,33 +148,31 @@ decl_is_type :: fn(s: ^Sema, d: usize, depth: u32) -> bool needs Load {
     s.syntax_is_type(decl.module, b.init, depth)
 }
 
-syntax_is_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, depth: u32) -> bool needs Load {
-    match e.kind {
+syntax_is_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, depth: u32) -> bool needs Load => match e.kind {
+    .Ident(id) => {
+        if d? = s.lookup_module_name(module, id.name) { return s.decl_is_type(d, depth + 1) }
+        is_builtin_type_name(id.name)
+    }
+    .Paren(inner) => s.syntax_is_type(module, inner, depth),
+    .Attributed(_, inner) => s.syntax_is_type(module, inner, depth),
+    .Struct(_) => .Union(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => true,
+    .OptionalType(_) => .ArrayType(_) => not hoists(e),
+    .Call(callee, _, _) => match callee.kind {
         .Ident(id) => {
-            if d? = s.lookup_module_name(module, id.name) { return s.decl_is_type(d, depth + 1) }
-            is_builtin_type_name(id.name)
-        }
-        .Paren(inner) => s.syntax_is_type(module, inner, depth),
-        .Attributed(_, inner) => s.syntax_is_type(module, inner, depth),
-        .Struct(_) => .Union(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => true,
-        .OptionalType(_) => .ArrayType(_) => not hoists(e),
-        .Call(callee, _, _) => match callee.kind {
-            .Ident(id) => {
-                d := s.lookup_module_name(module, id.name) or return false;
-                s.decl_is_type(d, depth + 1)
-            }
-            .Field(_) => s.syntax_is_type(module, callee, depth),
-            _ => false,
-        }
-        // `T :: m.U`: a public declaration of another module.
-        .Field(base, name) => {
-            m := s.syntax_module(module, base, depth) or return false;
-            d := s.l.lookup(m, name.name) or return false;
-            if not s.decl_visible(d, module) { return false }
+            d := s.lookup_module_name(module, id.name) or return false;
             s.decl_is_type(d, depth + 1)
         }
+        .Field(_) => s.syntax_is_type(module, callee, depth),
         _ => false,
     }
+    // `T :: m.U`: a public declaration of another module.
+    .Field(base, name) => {
+        m := s.syntax_module(module, base, depth) or return false;
+        d := s.l.lookup(m, name.name) or return false;
+        if not s.decl_visible(d, module) { return false }
+        s.decl_is_type(d, depth + 1)
+    }
+    _ => false,
 }
 
 /// The module that `e` names (`m` or `m.sub`), judged without resolving anything but
@@ -214,54 +212,50 @@ syntax_module :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, depth: u32) -> 
 }
 
 /// True if `e` syntactically denotes a type (used to tell aliases from constants).
-pub looks_like_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> bool needs Load {
-    match e.kind {
-        .Ident(id) => {
-            if d? = s.lookup_module_name(module, id.name) { return s.resolve_decl(d) is .Type(_) }
-            is_builtin_type_name(id.name)
-        }
-        .Paren(inner) => s.looks_like_type(module, inner),
-        .ArrayType(a) => {
-            // `[2]P(…)[1]` indexes a constructed value (§A.7 rule 12).
-            if hoists(e) { return false }
-            // `[3]i32(1, 2, 3)` constructs a value, unless the call instantiates a generic
-            // type: `[4]List(i32)`.
-            if construction_call(a.elem) is not null { return s.looks_like_type(module, a.elem) }
-            true
-        }
-        .OptionalType(inner) => {
-            if hoists(e) { return false }
-            if construction_call(inner) is not null { return s.looks_like_type(module, inner) }
-            true
-        }
-        .Tuple(elems) => {
-            for el in elems {
-                if el.spread or not s.looks_like_type(module, &el.value) { return false }
-            }
-            true
-        }
-        .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => .Struct(_) => .Union(_) => true,
-        .Bang(lhs, _) => s.looks_like_type(module, lhs),
-        .Call(callee, _, _) => {
-            g := s.generic_decl(module, callee, false) or return false;
-            s.resolve_decl(g.decl) in (.GenericType(_), .GenericAlias(_))
-        }
-        .Attributed(_, inner) => s.looks_like_type(module, inner),
-        _ => false,
+pub looks_like_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> bool needs Load => match e.kind {
+    .Ident(id) => {
+        if d? = s.lookup_module_name(module, id.name) { return s.resolve_decl(d) is .Type(_) }
+        is_builtin_type_name(id.name)
     }
+    .Paren(inner) => s.looks_like_type(module, inner),
+    .ArrayType(a) => {
+        // `[2]P(…)[1]` indexes a constructed value (§A.7 rule 12).
+        if hoists(e) { return false }
+        // `[3]i32(1, 2, 3)` constructs a value, unless the call instantiates a generic
+        // type: `[4]List(i32)`.
+        if construction_call(a.elem) is not null { return s.looks_like_type(module, a.elem) }
+        true
+    }
+    .OptionalType(inner) => {
+        if hoists(e) { return false }
+        if construction_call(inner) is not null { return s.looks_like_type(module, inner) }
+        true
+    }
+    .Tuple(elems) => {
+        for el in elems {
+            if el.spread or not s.looks_like_type(module, &el.value) { return false }
+        }
+        true
+    }
+    .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => .Struct(_) => .Union(_) => true,
+    .Bang(lhs, _) => s.looks_like_type(module, lhs),
+    .Call(callee, _, _) => {
+        g := s.generic_decl(module, callee, false) or return false;
+        s.resolve_decl(g.decl) in (.GenericType(_), .GenericAlias(_))
+    }
+    .Attributed(_, inner) => s.looks_like_type(module, inner),
+    _ => false,
 }
 
 /// The call `T(args)` that `e` is, or ends in after prefix type operators: the callee is
 /// constructed (§A.7 rule 12).
-pub construction_call :: fn(e: ^const ast.Expr) -> ?^const ast.Expr {
-    match e.kind {
-        // `xs.first()` and `xs[0](…)` call something on a value: not a construction.
-        .Call(callee, _, _) => if calls_on_value(callee) => null else e,
-        .ArrayType(a) => construction_call(a.elem),
-        .OptionalType(inner) => construction_call(inner),
-        .PtrType(_, inner) => .SliceType(_, inner) => .ManyPtrType(_, inner) => construction_call(inner),
-        _ => null,
-    }
+pub construction_call :: fn(e: ^const ast.Expr) -> ?^const ast.Expr => match e.kind {
+    // `xs.first()` and `xs[0](…)` call something on a value: not a construction.
+    .Call(callee, _, _) => if calls_on_value(callee) => null else e,
+    .ArrayType(a) => construction_call(a.elem),
+    .OptionalType(inner) => construction_call(inner),
+    .PtrType(_, inner) => .SliceType(_, inner) => .ManyPtrType(_, inner) => construction_call(inner),
+    _ => null,
 }
 
 /// True if `callee` is a method or a function pointer reached from a value (`v.f`, `v[i]`
