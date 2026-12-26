@@ -9,7 +9,6 @@
 bigint :: import "../bigint"
 lir :: import "../lir"
 load :: import "../load"
-ratio :: import "../ratio"
 sema :: import "../sema"
 source :: import "../source"
 str :: import "std/str"
@@ -35,10 +34,8 @@ pub Options :: struct {
     /// Checked and Debug builds; Fast builds leave the checks out.
     pub checks: bool,
     pub debug: bool,
-    /// To find mistakes: which passes run, on how many functions, whether the form of each
-    /// function is checked after each pass, and the function to write out.
-    pub passes: u32 = 0xffff,
-    pub limit: usize = 0xffff_ffff,
+    /// To find mistakes in the back end: whether the form of each function is checked after
+    /// each pass, and part of the name of the functions to write out after each.
     pub verify: bool = false,
     pub dump: string = "",
 }
@@ -241,10 +238,10 @@ scalars :: fn(g: ^Gen, t: Ty, off: u64, out: ^List(Word)) -> bool needs Alloc {
 merge_words :: fn(ws: ^List(Word)) -> bool needs Alloc {
     ws.items.sort_by(fn(a, b: ^const Word) -> bool => a.off < b.off or (a.off is b.off and a.n > b.n));
     out := list(Word);
-    for w in ws.items {
+    for w in ws {
         n := out.len;
         if n > 0 and w.off < out[n - 1].off + out[n - 1].n {
-            p := &out.items[n - 1];
+            p := &out[n - 1];
             if p.off is w.off and p.mt is w.mt { continue }
             // The first is as large as any at its place; one that reaches over its end does not
             // fit.
@@ -354,7 +351,7 @@ new_body :: fn(g: ^Gen, sym: u32) -> Body needs Alloc {
 /// Adds instruction `i` to the current block.
 add :: fn(b: ^Body, i: Ins) -> u32 needs Alloc {
     v := b.f.new_ins(i);
-    b.f.blocks.items[b.cur].ins.push(v);
+    b.f.blocks[b.cur].ins.push(v);
     v
 }
 
@@ -368,7 +365,7 @@ param :: fn(b: ^Body, mt: Mt) -> u32 needs Alloc {
 /// Makes `x` the block that instructions are added to, laid out next.
 start :: fn(b: ^Body, x: u32) needs Alloc {
     b.f.order.push(x);
-    b.f.blocks.items[x].cold = b.cold;
+    b.f.blocks[x].cold = b.cold;
     b.cur = x
 }
 
@@ -447,9 +444,8 @@ zero_mem :: fn(b: ^Body, dst: u32, n: u64) needs Alloc {
 /// A new stack slot for a value of type `t`; its address.
 temp_slot :: fn(b: ^Body, t: Ty) -> u32 needs Alloc => b.slot_bytes(b.g.size_of(t), b.g.align_of(t))
 
-slot_bytes :: fn(b: ^Body, size: u64, align: u64) -> u32 needs Alloc {
+slot_bytes :: fn(b: ^Body, size: u64, align: u64) -> u32 needs Alloc =>
     b.slot_addr(b.f.new_slot(size, align))
-}
 
 /// The value of type `t` at `a`: read now if it is a scalar, else the address itself.
 value_at :: fn(b: ^Body, t: Ty, a: u32, off: u64 = 0) -> Val needs Alloc => match b.g.rep_of(t) {

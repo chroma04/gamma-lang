@@ -7,7 +7,8 @@ pub Output :: struct {
     pub object: List(u8),
     /// The C libraries it uses.
     pub libs: []const string,
-    pub text: string = "",
+    /// The functions that `Options.dump` asks for, after each pass.
+    pub text: string,
 }
 
 /// Translates the program that runs `entries[0]`, or with `select`, the entry whose index is
@@ -47,8 +48,8 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
     checks := new_data(4, false);
     put_int(&checks.bytes, if opts.checks => 1 else 0, 4);
     cs := g.m.add_data("gm_checks", checks);
-    g.m.syms.items[cs].global = true;
-    if entries.len > 0 { try g.lower_main(entries, select) }
+    g.m.syms[cs].global = true;
+    if entries.len > 0 or select { try g.lower_main(entries, select) }
     for k, name in enumerate(g.s.exports.items) { try g.lower_c_entry(g.s.export_fns[k], g.m.add_sym(Sym(name: name, kind: .Code, global: true))) }
     while job? = g.queue.pop() {
         match job {
@@ -68,18 +69,18 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
     // What the passes make for a function goes once its new body or its code is there.
     work := arena.new();
     defer work.deinit();
-    for at in all.callees_first().items {
+    for at in all.callees_first() {
         k := usize(at);
         with work.allocator() {
             f := g.funcs[k].copy_fn();
             optimize_fn(&all, &f, &opts, k, &text);
-            with g.m.alloc { g.funcs.items[k] = f.copy_fn() }
+            with g.m.alloc { g.funcs[k] = f.copy_fn() }
         }
-        all.finished(k, &g.funcs.items[k]);
+        all.finished(k, &g.funcs[k]);
         work.reset()
     }
     codes := list(Code);
-    for k in all.reached().items {
+    for k in all.reached() {
         with work.allocator() {
             f := g.funcs[k].copy_fn();
             c := compile_fn(&g.m, &f, &opts, k, &text);
@@ -97,7 +98,7 @@ copy_fn :: fn(f: ^const Fn) -> Fn needs Alloc {
     c.pool = copied(f.pool.items);
     c.blocks = copied(f.blocks.items);
     for k in 0..c.blocks.len {
-        b := &c.blocks.items[k];
+        b := &c.blocks[k];
         b.ins = copied(b.ins.items);
         b.preds = copied(b.preds.items)
     }
@@ -112,7 +113,7 @@ copy_fn :: fn(f: ^const Fn) -> Fn needs Alloc {
 /// The same code in the current allocator.
 kept :: fn(c: ^const Code) -> Code needs Alloc {
     tables := list((u32, []u32));
-    for t in c.tables.items { tables.push((t.0, copied(t.1).items)) }
+    for t in c.tables { tables.push((t.0, copied(t.1).items)) }
     Code(sym: c.sym, bytes: copied(c.bytes.items), fixes: copied(c.fixes.items), cold: c.cold, tables: tables)
 }
 
@@ -126,20 +127,18 @@ copied :: fn(T: type, xs: []const T) -> List(T) needs Alloc {
 /// Simplifies function `at` of the program, whose body is `f` now, and takes in what it calls.
 optimize_fn :: fn(p: ^Program, f: ^Fn, opts: ^const Options, at: usize, text: ^List(u8)) needs Alloc {
     m := p.m;
-    passes := if at < opts.limit => opts.passes else 0;
     check :: fn(pass: string) needs Alloc { look(m, f, opts, at, pass, text) };
     // What follows the last jump is never reached.
-    for b in f.order.items {
+    for b in f.order {
         xs := f.blocks[b].ins.items;
-        if xs.len is 0 or not is_terminator(f.ins[xs[xs.len - 1]].op) { f.blocks.items[b].ins.push(f.new_ins(Ins(op: .Unreachable))) }
+        if xs.len is 0 or not is_terminator(f.ins[xs[xs.len - 1]].op) { f.blocks[b].ins.push(f.new_ins(Ins(op: .Unreachable))) }
     }
     update_preds(f);
     check("lowering");
     tidy_blocks(f);
     // Functions keep their frames in a Debug build, for its backtraces.
-    inlines := not opts.debug and passes & 32 is not 0;
+    inlines := not opts.debug;
     if inlines and inline_calls(p, f, at) { check("inline_calls") }
-    if passes & 1 is 0 { return }
     for round in 0..INLINE_ROUNDS {
         _ = split_slots(f);
         check("split_slots");
@@ -163,7 +162,7 @@ INLINE_ROUNDS :: 3
 look :: fn(m: ^const Module, f: ^Fn, opts: ^const Options, at: usize, pass: string, text: ^List(u8)) needs Alloc {
     if not opts.verify and opts.dump.len is 0 { return }
     name := m.syms[f.sym].name;
-    if opts.dump.len > 0 and (str.contains(name, opts.dump) or opts.dump is str.format("{}", at)) { text.extend(str.format("== {} {} after {}\n{}", at, name, pass, dump_fn(f))) }
+    if opts.dump.len > 0 and (str.contains(name, opts.dump)) { text.extend(str.format("== {} {} after {}\n{}", at, name, pass, dump_fn(f))) }
     if opts.verify and pass is not "select_instructions" {
         if wrong? = check_fn(f) { trap(str.format("native back end: {} ({}) after {}: {}\n{}", name, at, pass, wrong, dump_fn(f))) }
     }

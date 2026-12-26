@@ -31,6 +31,13 @@ Versions and what each kind of change means are described in
 
 ### Added
 
+- **A native back end for x86-64 Linux.** `--backend=native` (`gamma build`, `run`, `test`,
+  `bench`) makes machine code itself instead of generating C: a small program builds in about
+  0.2 s, and the compiler in 7 s of processor time instead of 285 s. Its Fast builds of the
+  ten Benchmarks Game programs run about 12% slower than Clang's `-O3` on average. The C compiler
+  is still what compiles the runtime, once, and links. Safe builds, `-g`, `@asm` and
+  `#callconv(.Win64)` need the C back end, which stays the default
+  ([guide](docs/guide/native-backend.md)).
 - **The `etc` libraries ship in this repository.** The package `etc` (SQLite, TLS and
   HTTPS, xz and bzip2, YAML, PCRE2 regular expressions, POSIX terminal handling, a line
   editor, SDL windows, and pure-Gamma cryptography, encodings, MessagePack, XML, templates,

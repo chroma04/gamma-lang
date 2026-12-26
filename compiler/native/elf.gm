@@ -55,7 +55,7 @@ write_object :: fn(m: ^Module, code: []const Code) -> List(u8) needs Alloc {
     secs.push(section(".tdata", 1, 0x403));
     secs.push(section(".tbss", 8, 0x403));
     places := make_fill(m.syms.len, Place(section: NONE, at: 0));
-    text_ := &secs.items[TEXT];
+    text_ := &secs[TEXT];
     size: usize = 0;
     for c in code { size += c.bytes.len + CODE_ALIGN.to(usize) }
     text_.bytes.reserve(size);
@@ -70,18 +70,18 @@ write_object :: fn(m: ^Module, code: []const Code) -> List(u8) needs Alloc {
     }
     for c in code {
         base := places[c.sym].at;
-        for t in c.tables.items {
+        for t in c.tables {
             d := m.data_of(t.0)?;
-            for k, off in enumerate(t.1) { d.relocs.items[k].addend = i64(off) }
+            for k, off in enumerate(t.1) { d.relocs[k].addend = i64(off) }
         }
         _ = base
     }
     for s, x in enumerate(m.syms.items) {
         .Data(k) = x.kind else continue;
-        d := &m.data.items[k];
+        d := &m.data[k];
         zero := d.bytes.len is 0 or (d.relocs.len is 0 and not d.constant and all_zero(d.bytes.items));
         to := if d.tls => (if zero => TBSS else TDATA) else if d.constant => (if d.relocs.len is 0 => RODATA else RELRO) else if zero => BSS else DATA;
-        sec := &secs.items[to];
+        sec := &secs[to];
         n := d.size.max(u64(d.bytes.len));
         sec.align = sec.align.max(d.align);
         if to is BSS or to is TBSS {
@@ -95,7 +95,9 @@ write_object :: fn(m: ^Module, code: []const Code) -> List(u8) needs Alloc {
         sec.bytes.extend(d.bytes.items);
         for _ in u64(d.bytes.len)..n { sec.bytes.push(0) }
     }
-    // Symbol 0, one for each section, then the program's own, then the global ones.
+    // Symbol 0, one for each section, the file's, then the program's own, then the global
+    // ones. A linker names a file that does not name itself by its path, which is another in
+    // each build.
     strings := list(u8);
     strings.push(0);
     symtab := list(u8);
@@ -107,8 +109,14 @@ write_object :: fn(m: ^Module, code: []const Code) -> List(u8) needs Alloc {
         put_int(&symtab, u64(k + 1), 2);
         pad(&symtab, 16)
     }
+    put_int(&symtab, u64(strings.len), 4);
+    strings.extend("gamma\0");
+    symtab.push(4);
+    symtab.push(0);
+    put_int(&symtab, 0xfff1, 2);
+    pad(&symtab, 16);
     index := make_fill(m.syms.len, NONE);
-    count := (secs.len + 1).to(u32);
+    count := (secs.len + 2).to(u32);
     locals := count;
     sizes := make_fill(m.syms.len, u64(0));
     for c in code { sizes[c.sym] = u64(c.bytes.len) }
@@ -137,13 +145,13 @@ write_object :: fn(m: ^Module, code: []const Code) -> List(u8) needs Alloc {
     };
     for c in code {
         base := places[c.sym].at;
-        for x in c.fixes.items {
+        for x in c.fixes {
             at := base + u64(x.at);
             p := places[x.sym];
             if p.section is TEXT and x.kind in (.Pc32, .Call) {
                 // Within the code the distance is known.
                 d := (p.at.to(i64) + x.addend - at.to(i64)).bits(u64);
-                for k in 0..4 { text_.bytes.items[at.to(usize) + k] = (d >> u64(8 * k)).wrap(u8) }
+                for k in 0..4 { text_.bytes[at.to(usize) + k] = (d >> u64(8 * k)).wrap(u8) }
                 continue
             }
             text_.relocs.push(reloc(at, match x.kind {
@@ -157,7 +165,7 @@ write_object :: fn(m: ^Module, code: []const Code) -> List(u8) needs Alloc {
     for s, x in enumerate(m.syms.items) {
         .Data(k) = x.kind else continue;
         p := places[s];
-        for r in m.data[k].relocs.items { secs.items[p.section].relocs.push(reloc(p.at + r.at, R_64, r.sym, r.addend)) }
+        for r in m.data[k].relocs { secs[p.section].relocs.push(reloc(p.at + r.at, R_64, r.sym, r.addend)) }
     }
     link(secs.items, &strings, &symtab, locals)
 }
@@ -213,7 +221,7 @@ link :: fn(secs: []Section, strings: ^const List(u8), symtab: ^const List(u8), l
         if s.relocs.len is 0 { continue }
         pad_to(&out, 8);
         header(str.format(".rela{}", s.name), 4, 0x40, u64(out.len), u64(s.relocs.len) * 24, symtab_at, k.to(u32) + 1, 8, 24);
-        for r in s.relocs.items {
+        for r in s.relocs {
             put_int(&out, r.at, 8);
             put_int(&out, u64(r.kind) | u64(r.sym) << 32, 8);
             put_int(&out, r.addend.bits(u64), 8)
@@ -244,7 +252,7 @@ link :: fn(secs: []Section, strings: ^const List(u8), symtab: ^const List(u8), l
     put_int(&h, 64, 2);
     put_int(&h, u64(count), 2);
     put_int(&h, u64(count - 1), 2);
-    for k in 0..64 { out.items[k] = h[k] }
+    for k in 0..64 { out[k] = h[k] }
     out
 }
 

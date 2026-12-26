@@ -9,7 +9,7 @@
 //!     gamma lint [--fix] [--rules] [--allow=RULES] [--warn=RULES] [--deny=RULES] [-D] ROOT
 //!     gamma fix ROOT
 //!     gamma build [--mode=debug|checked|safe|fast] [--target=TRIPLE] [-g] [-o EXE] [--emit-c] ROOT
-//!     gamma run [--mode=debug|checked|safe|fast] [--target=TRIPLE] [-g] [--backend=c|interp] ROOT [ARG...]
+//!     gamma run [--mode=debug|checked|safe|fast] [--target=TRIPLE] [-g] [--backend=c|native|interp] ROOT [ARG...]
 //!     gamma test [--filter=TEXT] [--all] [--show-output] [--jobs=N] [--timeout=SECONDS] [--time] [--mode=...] [--target=TRIPLE] ROOT
 //!     gamma bench [--filter=TEXT] [--all] [--show-output] [--timeout=SECONDS] [--mode=...] [--target=TRIPLE] ROOT
 //!     gamma new|init|fetch|update|add|remove|cache ...      (the package manager)
@@ -73,7 +73,8 @@ USAGE_HEAD ::
     \\  doc     write the API documentation of a module as Markdown or HTML (gamma doc --help)
     \\  lint    check a package with its tests and report the findings of the lint rules
     \\  fix     check a program and apply the fixes its diagnostics suggest
-    \\  build   compile a program to a native executable via the system C compiler
+    \\  build   compile a program to a native executable via the system C compiler, or
+    \\          without it (--backend=native, on x86-64 Linux)
     \\  run     compile a program via C and run it, or run it in the interpreter (--backend=interp);
     \\          arguments after the file go to the program
     \\  test    run the test declarations of a module and of the modules of its package
@@ -158,7 +159,6 @@ compiler_main :: fn() needs Alloc + Clock + Env + Err + Fs + In + Out + Proc + R
     lint_opts := lint.options();
     // Benchmarks are about speed: compiled without checks, unless asked otherwise.
     if opts.command is .Bench { opts.mode = .Fast }
-    if Env.var("GAMMA_BACKEND") is "native" { opts.native = true }
     files := list(string);
     defer files.deinit();
     if not read_options(args, &opts, &lint_opts, &files) {

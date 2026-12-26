@@ -222,11 +222,11 @@ allocate_registers :: fn(f: ^Fn) -> Regs needs Alloc {
 number :: fn(a: ^Regs) needs Alloc {
     f := a.f;
     p: u32 = 0;
-    for b in f.order.items {
+    for b in f.order {
         a.from[b] = p;
         p += STEP;
-        for v in f.blocks[b].ins.items {
-            i := &f.ins.items[v];
+        for v in f.blocks[b].ins {
+            i := &f.ins[v];
             if i.op in (.Phi, .Param) {
                 a.pos[v] = a.from[b];
                 continue
@@ -257,24 +257,22 @@ has_bit :: fn(xs: []const u64, k: u32) -> bool => (xs[k >> 6] >> u64(k & 63)) & 
 
 set_bit :: fn(xs: []u64, k: u32) { xs[k >> 6] |= u64(1) << u64(k & 63) }
 
-clear_bit :: fn(xs: []u64, k: u32) { xs[k >> 6] &= ~(u64(1) << u64(k & 63)) }
-
 /// Finds the values that are live where each block starts.
 find_live :: fn(a: ^Regs) needs Alloc {
     f := a.f;
     // Only values used in another block than their own take part.
     def_in := make_fill(f.ins.len, NONE);
     dense := make_fill(f.ins.len, NONE);
-    for b in f.order.items { for v in f.blocks[b].ins.items { def_in[v] = b } }
+    for b in f.order { for v in f.blocks[b].ins { def_in[v] = b } }
     note :: fn(v: u32, b: u32) needs Alloc {
         if def_in[v] is not NONE and def_in[v] is not b and dense[v] is NONE {
             dense[v] = a.wide.len.to(u32);
             a.wide.push(v)
         }
     };
-    for b in f.order.items {
-        for v in f.blocks[b].ins.items {
-            i := &f.ins.items[v];
+    for b in f.order {
+        for v in f.blocks[b].ins {
+            i := &f.ins[v];
             if i.op is .Phi {
                 // Read at the end of the block's predecessors.
                 for k, p in enumerate(f.blocks[b].preds.items) {
@@ -287,18 +285,18 @@ find_live :: fn(a: ^Regs) needs Alloc {
         }
     }
     words := (a.wide.len + 63) / 64;
-    for b in f.order.items { a.live_in[b] = make_fill(words, u64(0)) }
+    for b in f.order { a.live_in[b] = make_fill(words, u64(0)) }
     if words is 0 { return }
     n := f.blocks.len;
     gen := make_fill(n * words, u64(0));
     kill_ := make_fill(n * words, u64(0));
     // What the phis of a block read from each predecessor counts as live there at its end.
     phi_out := make_fill(n * words, u64(0));
-    for b in f.order.items {
+    for b in f.order {
         g := gen[usize(b) * words..][..words];
         k := kill_[usize(b) * words..][..words];
-        for v in f.blocks[b].ins.items {
-            i := &f.ins.items[v];
+        for v in f.blocks[b].ins {
+            i := &f.ins[v];
             if i.op is .Phi {
                 for j, p in enumerate(f.blocks[b].preds.items) {
                     x := f.pool[i.x + j.to(u32)];
@@ -333,7 +331,7 @@ find_live :: fn(a: ^Regs) needs Alloc {
     }
     // What is live at the end of each block, for `build_intervals`, takes the place of `gen`.
     a.live_out = gen;
-    for b in f.order.items {
+    for b in f.order {
         o := gen[usize(b) * words..][..words];
         for w in 0..words { o[w] = phi_out[usize(b) * words + w] }
         for_each_target(f, terminator(f, b), fn(s: u32) { for w in 0..words { o[w] |= a.live_in[s][w] } })
@@ -345,15 +343,15 @@ find_live :: fn(a: ^Regs) needs Alloc {
 interval_of :: fn(a: ^Regs, v: u32) -> ^Interval needs Alloc {
     if a.first[v] is NONE {
         a.first[v] = a.ivs.len.to(u32);
-        a.ivs.push(Interval(v: v, start: INF, end: 0, ranges: NONE, uses: NONE, float: is_float_val(&a.f.ins.items[v])))
+        a.ivs.push(Interval(v: v, start: INF, end: 0, ranges: NONE, uses: NONE, float: is_float_val(&a.f.ins[v])))
     }
-    &a.ivs.items[a.first[v]]
+    &a.ivs[a.first[v]]
 }
 
 /// Adds a range before those that `it` has.
 add_range :: fn(a: ^Regs, it: ^Interval, from: u32, to: u32) needs Alloc {
     if it.ranges is not NONE {
-        r := &a.ranges.items[it.ranges];
+        r := &a.ranges[it.ranges];
         if to >= r.from {
             r.from = r.from.min(from);
             r.to = r.to.max(to);
@@ -376,7 +374,7 @@ add_use :: fn(a: ^Regs, it: ^Interval, pos: u32, kind: UseKind, from: u32 = 0) n
 build_intervals :: fn(a: ^Regs) needs Alloc {
     f := a.f;
     in_code := make_fill(f.ins.len, false);
-    for b in f.order.items { for v in f.blocks[b].ins.items { in_code[v] = true } }
+    for b in f.order { for v in f.blocks[b].ins { in_code[v] = true } }
     j := f.order.len;
     while j > 0 {
         j -= 1;
@@ -399,7 +397,7 @@ build_intervals :: fn(a: ^Regs) needs Alloc {
         }
         // What the phis of the next blocks read, which `live_out` does not have if it is made here.
         for_each_target(f, terminator(f, b), fn(s: u32) needs Alloc {
-            for v in f.blocks[s].ins.items {
+            for v in f.blocks[s].ins {
                 i := f.ins[v];
                 if i.op is not .Phi { break }
                 for n, p in enumerate(f.blocks[s].preds.items) {
@@ -422,7 +420,7 @@ build_intervals :: fn(a: ^Regs) needs Alloc {
                     // Never read: it needs a place to be written to.
                     a.add_range(it, at, at + 1)
                 } else {
-                    a.ranges.items[it.ranges].from = at;
+                    a.ranges[it.ranges].from = at;
                     it.start = at
                 }
                 a.set_hint(v, &i, it)
@@ -439,18 +437,18 @@ build_intervals :: fn(a: ^Regs) needs Alloc {
                 a.add_range(it, from, end);
                 a.add_use(it, at, if must => .Must else .Any)
             });
-            a.hint_operands(v, &i)
+            a.hint_operands(&i)
         }
     }
     // Loops that do not use the value do not count.
     for k in 0..a.ivs.len {
-        it := &a.ivs.items[k];
+        it := &a.ivs[k];
         last: u32 = 0;
         some := false;
         prev := NONE;
         u := it.uses;
         while u is not NONE {
-            x := &a.uses.items[u];
+            x := &a.uses[u];
             if x.kind is not .Loop {
                 last = x.pos;
                 some = true;
@@ -460,7 +458,7 @@ build_intervals :: fn(a: ^Regs) needs Alloc {
             } else if prev is NONE {
                 it.uses = x.next
             } else {
-                a.uses.items[prev].next = x.next
+                a.uses[prev].next = x.next
             }
             u = x.next
         }
@@ -472,7 +470,7 @@ set_hint :: fn(a: ^Regs, v: u32, i: ^const Ins, it: ^Interval) {
     match i.op {
         .Call => it.hint = if it.float => XMM0 else RAX,
         .Res2 => {
-            c := &a.f.ins.items[i.a];
+            c := &a.f.ins[i.a];
             it.hint = if it.float => (if is_float_mt(c.ty) => XMM0 + 1 else XMM0) else if is_float_mt(c.ty) => RAX else RDX
         }
         .DivU => .DivS => .AtomicCas => it.hint = RAX,
@@ -490,9 +488,9 @@ set_hint :: fn(a: ^Regs, v: u32, i: ^const Ins, it: ^Interval) {
 }
 
 /// The same for the operands that go to a fixed register.
-hint_operands :: fn(a: ^Regs, v: u32, i: ^const Ins) {
+hint_operands :: fn(a: ^Regs, i: ^const Ins) {
     set :: fn(x: u32, r: u8) {
-        if x is not NONE and a.first[x] is not NONE { a.ivs.items[a.first[x]].hint = r }
+        if x is not NONE and a.first[x] is not NONE { a.ivs[a.first[x]].hint = r }
     };
     match i.op {
         .Call => for_each_arg_reg(a.f, i, fn(x: u32, r: u8) { if r is not NOREG { set(x, r) } }),
@@ -515,7 +513,7 @@ for_each_arg_reg :: fn(E: effects, fun: ^const Fn, i: ^const Ins, f: fn(v: u32, 
         v := x & ~STACK_ARG;
         if x & STACK_ARG is not 0 {
             f(v, NOREG)
-        } else if is_float_val(&fun.ins.items[v]) {
+        } else if is_float_val(&fun.ins[v]) {
             f(v, if floats < 8 => XMM0 + floats else NOREG);
             floats += 1
         } else {
@@ -566,7 +564,7 @@ pop_heap :: fn(a: ^Regs) -> ?u32 {
     top := xs[0];
     last := xs.pop()?;
     if xs.len > 0 {
-        xs.items[0] = last;
+        xs[0] = last;
         k: usize = 0;
         while true {
             c := 2 * k + 1;
@@ -585,8 +583,8 @@ scan :: fn(a: ^Regs) needs Alloc {
     while k? = a.pop_heap() {
         pos := a.ivs[k].start;
         a.advance(pos);
-        it := &a.ivs.items[k];
-        i := &a.f.ins.items[it.v];
+        it := &a.ivs[k];
+        i := &a.f.ins[it.v];
         if (not it.first and pos % STEP is not 0) or (it.first and i.op is .Param and param_reg(a.f, i.x) is NOREG) {
             a.spill(k);
             continue
@@ -604,7 +602,7 @@ scan :: fn(a: ^Regs) needs Alloc {
 advance :: fn(a: ^Regs, pos: u32) needs Alloc {
     // Whether `k` ended (0), is in a hole (1) or is live (2).
     state :: fn(k: u32) -> u8 {
-        it := &a.ivs.items[k];
+        it := &a.ivs[k];
         if it.reg is IN_MEMORY or it.end <= pos { return 0 }
         while it.ranges is not NONE and a.ranges[it.ranges].to <= pos {
             it.passed = a.ranges[it.ranges].to;
@@ -621,7 +619,7 @@ advance :: fn(a: ^Regs, pos: u32) needs Alloc {
         j += 1;
         s := state(k);
         if s is 2 {
-            a.active.items[n] = k;
+            a.active[n] = k;
             n += 1
         } else if s is 1 {
             a.inactive.push(k)
@@ -635,7 +633,7 @@ advance :: fn(a: ^Regs, pos: u32) needs Alloc {
         j += 1;
         s := if j > m => u8(1) else state(k);
         if s is 2 { a.active.push(k) } else if s is 1 {
-            a.inactive.items[n] = k;
+            a.inactive[n] = k;
             n += 1
         }
     }
@@ -648,8 +646,8 @@ intersection :: fn(a: ^const Regs, x: ^const Interval, y: ^const Interval) -> u3
     r := x.ranges;
     s := y.ranges;
     while r is not NONE and s is not NONE {
-        p := &a.ranges.items[r];
-        q := &a.ranges.items[s];
+        p := &a.ranges[r];
+        q := &a.ranges[s];
         if p.from < q.to and q.from < p.to { return p.from.max(q.from) }
         if p.to <= q.to { r = p.next } else { s = q.next }
     }
@@ -660,7 +658,7 @@ intersection :: fn(a: ^const Regs, x: ^const Interval, y: ^const Interval) -> u3
 first_call :: fn(a: ^const Regs, it: ^const Interval) -> u32 {
     r := it.ranges;
     while r is not NONE {
-        p := &a.ranges.items[r];
+        p := &a.ranges[r];
         // The first call whose `+ 4` is in the range.
         lo: usize = 0;
         hi := a.calls.len;
@@ -678,7 +676,7 @@ first_call :: fn(a: ^const Regs, it: ^const Interval) -> u32 {
 limit_taken :: fn(a: ^const Regs, it: ^const Interval, free_: []u32) {
     r := it.ranges;
     while r is not NONE {
-        p := &a.ranges.items[r];
+        p := &a.ranges[r];
         lo: usize = 0;
         hi := a.taken.len;
         while lo < hi {
@@ -743,12 +741,12 @@ split_before :: fn(a: ^Regs, k: u32, at: u32) needs Alloc {
 }
 
 try_free :: fn(a: ^Regs, k: u32) -> bool needs Alloc {
-    it := &a.ivs.items[k];
+    it := &a.ivs[k];
     regs := regs_of(it.float);
     free_: [32]u32 = [32]u32(..INF);
-    for x in a.active.items { free_[a.ivs[x].reg] = 0 }
-    for x in a.inactive.items {
-        o := &a.ivs.items[x];
+    for x in a.active { free_[a.ivs[x].reg] = 0 }
+    for x in a.inactive {
+        o := &a.ivs[x];
         if o.float is not it.float or free_[o.reg] is 0 { continue }
         free_[o.reg] = free_[o.reg].min(a.intersection(o, it))
     }
@@ -775,22 +773,22 @@ try_free :: fn(a: ^Regs, k: u32) -> bool needs Alloc {
         }
         a.split_before(k, limit)
     }
-    a.ivs.items[k].reg = best;
+    a.ivs[k].reg = best;
     true
 }
 
 try_blocked :: fn(a: ^Regs, k: u32) needs Alloc {
-    it := &a.ivs.items[k];
+    it := &a.ivs[k];
     start := it.start;
     regs := regs_of(it.float);
     use_at: [32]u32 = [32]u32(..INF);
     block_at: [32]u32 = [32]u32(..INF);
-    for x in a.active.items {
-        o := &a.ivs.items[x];
+    for x in a.active {
+        o := &a.ivs[x];
         if o.float is it.float { use_at[o.reg] = a.next_use(o, start) }
     }
-    for x in a.inactive.items {
-        o := &a.ivs.items[x];
+    for x in a.inactive {
+        o := &a.ivs[x];
         if o.float is it.float and a.intersection(o, it) is not INF { use_at[o.reg] = use_at[o.reg].min(a.next_use(o, start)) }
     }
     call := a.first_call(it);
@@ -809,7 +807,7 @@ try_blocked :: fn(a: ^Regs, k: u32) needs Alloc {
     }
     if block_at[best] <= start { return a.spill(k) }
     if block_at[best] < it.end { a.split_before(k, block_at[best]) }
-    a.ivs.items[k].reg = best;
+    a.ivs[k].reg = best;
     // The others give the register up.
     j: usize = 0;
     while j < a.active.len {
@@ -825,7 +823,7 @@ try_blocked :: fn(a: ^Regs, k: u32) needs Alloc {
     while j < a.inactive.len {
         x := a.inactive[j];
         j += 1;
-        if a.ivs[x].reg is best and a.intersection(&a.ivs.items[x], &a.ivs.items[k]) is not INF {
+        if a.ivs[x].reg is best and a.intersection(&a.ivs[x], &a.ivs[k]) is not INF {
             // From the end of the hole it is in.
             at := a.ranges[a.ivs[x].ranges].from;
             a.push_heap(a.split(x, at))
@@ -849,16 +847,16 @@ split :: fn(a: ^Regs, k: u32, at: u32) -> u32 needs Alloc {
         x := a.ranges[r];
         a.ranges.push(Range(from: at, to: x.to, next: x.next));
         first_r = (a.ranges.len - 1).to(u32);
-        a.ranges.items[r].to = at;
-        a.ranges.items[r].next = NONE
+        a.ranges[r].to = at;
+        a.ranges[r].next = NONE
     } else if prev is not NONE {
         end = a.ranges[prev].to;
-        a.ranges.items[prev].next = NONE
+        a.ranges[prev].next = NONE
     } else {
         // The scan is in the hole before the new part, or just past it.
         insist(it.passed is not 0);
         end = it.passed;
-        a.ivs.items[k].ranges = NONE
+        a.ivs[k].ranges = NONE
     }
     // The uses from `at` on go with the new part.
     before := NONE;
@@ -867,8 +865,8 @@ split :: fn(a: ^Regs, k: u32, at: u32) -> u32 needs Alloc {
         before = u;
         u = a.uses[u].next
     }
-    old := &a.ivs.items[k];
-    if before is NONE { old.uses = NONE } else { a.uses.items[before].next = NONE }
+    old := &a.ivs[k];
+    if before is NONE { old.uses = NONE } else { a.uses[before].next = NONE }
     old.end = end;
     c := a.ivs.len.to(u32);
     old.next = c;
@@ -888,7 +886,7 @@ split :: fn(a: ^Regs, k: u32, at: u32) -> u32 needs Alloc {
 
 /// Puts interval `k` in memory, up to the next use that needs a register.
 spill :: fn(a: ^Regs, k: u32) needs Alloc {
-    it := &a.ivs.items[k];
+    it := &a.ivs[k];
     it.reg = IN_MEMORY;
     must := a.next_must(it, it.start);
     if must is INF { return }
@@ -901,7 +899,7 @@ spill :: fn(a: ^Regs, k: u32) needs Alloc {
 part_at :: fn(a: ^const Regs, v: u32, pos: u32) -> u32 {
     k := a.first[v];
     while true {
-        it := &a.ivs.items[k];
+        it := &a.ivs[k];
         if pos < it.end or it.next is NONE or pos < a.ivs[it.next].start { return k }
         k = it.next
     }
@@ -917,7 +915,7 @@ place_homes :: fn(a: ^Regs) needs Alloc {
     f := a.f;
     // The position from which all blocks are cold: `emit.gm` puts them last.
     cold := INF;
-    for b in f.order.items { if f.blocks[b].cold { cold = cold.min(a.from[b]) } }
+    for b in f.order { if f.blocks[b].cold { cold = cold.min(a.from[b]) } }
     needs_home := list(u64);
     ends := make_fill(f.ins.len, u32(0));
     for v in 0..f.ins.len {
@@ -926,19 +924,17 @@ place_homes :: fn(a: ^Regs) needs Alloc {
         start := a.ivs[k].start;
         mem := false;
         hot := false;
-        prev := NONE;
         while k is not NONE {
-            it := &a.ivs.items[k];
+            it := &a.ivs[k];
             if it.reg is IN_MEMORY {
                 mem = true;
                 if it.start < cold { hot = true }
             }
             ends[v] = it.end;
-            prev = k;
             k = it.next
         }
         if not mem { continue }
-        i := &f.ins.items[v];
+        i := &f.ins[v];
         if is_remat(i) { continue }
         a.store_at_def[v] = hot or start >= cold;
         if i.op is .Param and param_reg(f, i.x) is NOREG {
@@ -951,13 +947,13 @@ place_homes :: fn(a: ^Regs) needs Alloc {
     // Homes are shared by values that are not live at once.
     busy := list((u32, u32));
     unused := list(u32);
-    for x in needs_home.items {
+    for x in needs_home {
         v := (x & 0xffff_ffff).to(u32);
         start := (x >> 32).to(u32);
         n: usize = 0;
-        for y in busy.items {
+        for y in busy {
             if y.0 <= start { unused.push(y.1) } else {
-                busy.items[n] = y;
+                busy[n] = y;
                 n += 1
             }
         }
@@ -968,19 +964,19 @@ place_homes :: fn(a: ^Regs) needs Alloc {
         busy.push((ends[v], h))
     }
     is_head := make_fill(usize(a.to[f.order[f.order.len - 1]] / STEP) + 1, false);
-    for b in f.order.items { is_head[a.from[b] / STEP] = true }
+    for b in f.order { is_head[a.from[b] / STEP] = true }
     for v in 0..f.ins.len {
         k := a.first[v];
         if k is NONE { continue }
         while a.ivs[k].next is not NONE {
             c := a.ivs[k].next;
-            x := &a.ivs.items[k];
-            y := &a.ivs.items[c];
+            x := &a.ivs[k];
+            y := &a.ivs[c];
             gap := y.start / STEP;
             if x.end is y.start and not (y.start % STEP is 0 and is_head[gap]) and x.reg is not y.reg {
                 if y.reg is not IN_MEMORY {
                     a.moves.push(Move(pos: gap * STEP, from: k, to: c))
-                } else if not a.store_at_def[v] and not is_remat(&f.ins.items[v]) {
+                } else if not a.store_at_def[v] and not is_remat(&f.ins[v]) {
                     a.moves.push(Move(pos: gap * STEP, from: k, to: c, after: y.start % STEP is not 0))
                 }
             }

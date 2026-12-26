@@ -1,3 +1,4 @@
+//! native_backend: skip it has no `.Win64` functions yet
 // Calling conventions across the C boundary (§19.2, §19.4): a function exported and
 // declared again as a foreign function, with the same convention on both sides. Other
 // targets than x86-64 have only the C convention.

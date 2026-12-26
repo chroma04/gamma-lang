@@ -28,23 +28,14 @@ generate_native :: fn(s: ^sema.Sema, entries: []const u32, select: bool, opts: O
     if not native_supported(&opts) { return null }
     p := sema.prog(s);
     nopts := native.Options(checks: opts.mode is not .Fast, debug: opts.mode is .Debug);
-    if v? = Env.var("GM_NT") {
-        k: usize = 0;
-        for w in str.split(v, " ") {
-            match k {
-                0 => { nopts.passes = str.parse_int(u32, w) or 0xffff }
-                1 => { nopts.limit = str.parse_int(usize, w) or 0xffff_ffff }
-                2 => { nopts.verify = w is "1" }
-                _ => { nopts.dump = w }
-            }
-            k += 1
-        }
-    }
+    // To find mistakes in the back end (`docs/contributing.md`).
+    if Env.var("GAMMA_NATIVE_CHECK") is "1" { nopts.verify = true }
+    if v? = Env.var("GAMMA_NATIVE_DUMP") { nopts.dump = v }
     out := native.generate(&p, entries, select, nopts) or u => {
         report_unsupported(s, cgen.Unsup(message: u.message, span: u.span));
         return null
     };
-    eprint("{}", out.text);
+    if out.text.len > 0 { eprint("{}", out.text) }
     rt := load.runtime_dir(load.std_root());
     rt_h := runtime_text("gm_rt.h") or return null;
     rt_c := read_runtime_c(rt) or return null;

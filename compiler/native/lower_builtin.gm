@@ -592,7 +592,7 @@ int_to_float :: fn(b: ^Body, bits: u16, sn: Num, x: Val) -> u32 needs Alloc {
         done := b.fresh();
         b.end(Ins(op: .BrCmp, cc: .Ge, a: v, imm: 0, x: easy, n: hard));
         b.start(hard);
-        b.f.blocks.items[b.cur].cold = true;
+        b.f.blocks[b.cur].cold = true;
         b.set_mem(mt, res, b.call_rt(if bits is 32 => "gm_nt_int_f32" else "gm_nt_int_f64", mt, [_]u32(v, b.int(0), b.int(0))[..]));
         b.goto(done);
         b.start(easy);

@@ -395,17 +395,15 @@ unsigned_cc :: fn(c: Cc) -> Cc => match c {
 }
 
 /// Whether `x` and `y`, of type `t`, are equal (§7.6): 0 or 1.
-equal :: fn(b: ^Body, t: Ty, x, y: Val) -> u32 needs Alloc {
-    match b.g.rep_of(t) {
-        .Unit => b.int(1),
-        .Scalar(_) => {
-            p := b.scalar(x);
-            q := b.scalar(y);
-            if .Float(bits) = b.g.kind_of(t) { return b.add(Ins(op: .Fcmp, ty: float_mt(bits), cc: .Eq, a: b.float_in(bits, p), b: b.float_in(bits, q))) }
-            b.cmp(.Eq, p, q)
-        }
-        .Mem => b.equal_at(t, b.scalar_at(x), b.scalar_at(y), false),
+equal :: fn(b: ^Body, t: Ty, x, y: Val) -> u32 needs Alloc => match b.g.rep_of(t) {
+    .Unit => b.int(1),
+    .Scalar(_) => {
+        p := b.scalar(x);
+        q := b.scalar(y);
+        if .Float(bits) = b.g.kind_of(t) { return b.add(Ins(op: .Fcmp, ty: float_mt(bits), cc: .Eq, a: b.float_in(bits, p), b: b.float_in(bits, q))) }
+        b.cmp(.Eq, p, q)
     }
+    .Mem => b.equal_at(t, b.scalar_at(x), b.scalar_at(y), false),
 }
 
 /// Whether the values of type `t` at `x` and `y` are equal; with `here`, compared by code

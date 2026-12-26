@@ -82,7 +82,7 @@ add_data :: fn(m: ^Module, name: string, d: Data) -> u32 needs Alloc {
 /// The data of symbol `s`, if it is static data of the program.
 data_of :: fn(m: ^const Module, s: u32) -> ?^Data {
     .Data(i) = m.syms[s].kind else return null;
-    &m.data.items[i]
+    &m.data[i]
 }
 
 /// The symbol of constant data with these bytes, followed by a NUL byte.

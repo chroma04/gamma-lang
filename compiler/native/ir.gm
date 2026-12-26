@@ -11,7 +11,7 @@
 //! is linked with the runtime.
 
 /// No value, where an operand or an index is optional.
-pub NONE: u32 : 0xffff_ffff
+NONE: u32 : 0xffff_ffff
 
 /// No place in a list.
 NOWHERE :: @max_value(usize)
@@ -242,7 +242,7 @@ pub Fn :: struct {
 }
 
 /// Marks a call's argument that goes on the stack even if a register is free.
-pub STACK_ARG: u32 : 0x8000_0000
+STACK_ARG: u32 : 0x8000_0000
 
 new_fn :: fn(sym: u32) -> Fn needs Alloc => Fn(
     sym: sym,
@@ -258,7 +258,7 @@ new_fn :: fn(sym: u32) -> Fn needs Alloc => Fn(
 
 /// Whether parameter word `k` comes on the stack whatever registers are free.
 stack_param :: fn(f: ^const Fn, k: u32) -> bool {
-    for x in f.on_stack.items { if x is k { return true } }
+    for x in f.on_stack { if x is k { return true } }
     false
 }
 
@@ -280,7 +280,7 @@ new_ins :: fn(f: ^Fn, i: Ins) -> u32 needs Alloc {
 }
 
 /// The arguments of the phi, call or switch `i`.
-args_of :: fn(f: ^const Fn, i: ^const Ins) -> []u32 => f.pool.items[i.x..i.x + i.n]
+args_of :: fn(f: ^const Fn, i: ^const Ins) -> []u32 => f.pool[i.x..i.x + i.n]
 
 // The instructions of vector operations that some pass knows.
 UNPCKLPD: u32 : 0x6614
@@ -309,10 +309,10 @@ PMOVMSKB: u32 : 0x66d7
 PSLLW_7: u32 : 0x6_6671
 
 /// Whether values of type `t` are in SSE registers.
-pub is_float_mt :: fn(t: Mt) -> bool => t in (.F32, .F64, .V128)
+is_float_mt :: fn(t: Mt) -> bool => t in (.F32, .F64, .V128)
 
 /// The size in bytes of a value of type `t` in memory.
-pub mt_size :: fn(t: Mt) -> u64 => match t {
+mt_size :: fn(t: Mt) -> u64 => match t {
     .None => 0,
     .U8 => .S8 => 1,
     .U16 => .S16 => 2,
@@ -381,7 +381,7 @@ for_each_operand :: fn(E: effects, fun: ^const Fn, i: ^const Ins, f: fn(v: u32) 
 /// The last instruction of block `b`.
 terminator :: fn(f: ^const Fn, b: u32) -> ^Ins {
     xs := f.blocks[b].ins.items;
-    &f.ins.items[xs[xs.len - 1]]
+    &f.ins[xs[xs.len - 1]]
 }
 
 /// The condition that holds when `c` does not.

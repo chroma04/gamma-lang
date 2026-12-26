@@ -2,6 +2,7 @@
 //! compiled once and kept in the cache directory (`GAMMA_CACHE_DIR`); Checked, Safe, and
 //! Fast builds, and Debug builds without a cache, compile it with the program. Each way
 //! must give the same program. Without a usable C compiler the tests are skipped.
+//! `machine.gm` has the tests of the native back end, which links the runtime the same way;
 //! `stack_usage.gm` checks `@stack_size` against the frame sizes GCC reports.
 
 kit :: import "../kit"
@@ -23,6 +24,8 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "builds_never_overwrite_files_they_did_not_generate", run: never_overwrite_own_files));
     out.push(kit.Test(name: "split_builds_compile_only_the_units_an_edit_changes", run: split_builds_reuse_units));
     out.push(kit.Test(name: "split_builds_reach_thread_local_variables", run: split_builds_reach_thread_locals));
+    out.push(kit.Test(name: "native_back_end_builds_are_reproducible", run: native_builds_are_reproducible));
+    out.push(kit.Test(name: "native_back_end_refuses_what_it_lacks", run: native_refuses_what_it_lacks));
     when @target.os is not .Windows {
         out.push(kit.Test(name: "run_reports_a_closed_pipe_as_a_signal_status", run: closed_pipe));
         out.push(kit.Test(name: "run_relinks_when_a_foreign_library_changes", run: relinks_foreign_library));

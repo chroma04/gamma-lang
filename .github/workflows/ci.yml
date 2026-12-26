@@ -363,6 +363,22 @@ jobs:
       - name: Runtime tests
         run: CFLAGS="$UBSAN" LDFLAGS="$UBSAN" tools/test.sh runtime/
 
+  native-back-end:
+    # The native back end in Checked mode, where it optimizes; the `conformance` suite of the
+    # Linux job runs it in each test's own mode.
+    name: Native back end
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GAMMA_TEST_COMPILER: ${{ github.workspace }}/target/bootstrap/gamma
+      GAMMA_TEST_LANE: native
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build gamma from the seed
+        run: bootstrap/build.sh
+      - name: Run tests
+        run: tools/test.sh lanes/
+
   s390x:
     # s390x is 64-bit big-endian: the run tests, cross-compiled, run under qemu-user, as do
     # the runtime's own tests.
@@ -510,12 +526,12 @@ jobs:
           gcc --version | head -n 1
           clang --version | head -n 1
       - name: Fixed seeds
-        run: target/difftest --start 0 --count 100 --cc gcc,clang
+        run: target/difftest --start 0 --count 100 --cc gcc,clang,native
       - name: Rotating seeds
         run: |
           start=$((1000 + (GITHUB_RUN_NUMBER % 500) * 200))
           echo "seeds $start..$((start + 200))"
-          target/difftest --start "$start" --count 200 --cc gcc,clang
+          target/difftest --start "$start" --count 200 --cc gcc,clang,native
 
   proof:
     # The proofs about the core language and the compiler's analyses (proofs/), the model of

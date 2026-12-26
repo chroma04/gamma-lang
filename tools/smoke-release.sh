@@ -47,6 +47,7 @@ check() {
 "$name" primer | grep -q '^# Gamma primer' || { echo "smoke test: gamma primer failed" >&2; exit 1; }
 check "$name" run --backend=interp hello.gm
 check "$name" run --backend=c hello.gm
+if [ "$(uname -sm)" = "Linux x86_64" ]; then check "$name" run --backend=native hello.gm; fi
 "$name" build hello.gm -o hello
 check ./hello
 echo "smoke test passed"

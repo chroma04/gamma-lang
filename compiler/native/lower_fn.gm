@@ -187,13 +187,13 @@ fn_sym :: fn(g: ^Gen, f: u32) -> u32 needs Alloc {
     def := g.prog.func(f);
     s := NONE;
     if .Foreign(lib, link_name, _) = def.kind {
-        if lib not in ("c", "m") and lib not in g.libs.items { g.libs.push(lib) }
+        if lib not in ("c", "m") and lib not in g.libs { g.libs.push(lib) }
         s = g.m.extern(link_name)
     } else {
         s = g.m.add_sym(Sym(name: def.name, kind: .Code));
         g.queue.push(.Fn(f))
     }
-    g.fn_syms.items[f] = s;
+    g.fn_syms[f] = s;
     s
 }
 
@@ -203,7 +203,7 @@ fn_addr_sym :: fn(g: ^Gen, f: u32) -> u32 needs Alloc {
     if not g.is_plain(f) or g.prog.func(f).kind is .Foreign(_) or g.same_in_c(f) { return g.fn_sym(f) }
     while g.c_syms.len <= usize(f) { g.c_syms.push(NONE) }
     if g.c_syms[f] is NONE {
-        g.c_syms.items[f] = g.m.add_sym(Sym(name: str.format("{} (C)", g.prog.func(f).name), kind: .Code));
+        g.c_syms[f] = g.m.add_sym(Sym(name: str.format("{} (C)", g.prog.func(f).name), kind: .Code));
         g.queue.push(.Wrapper(f))
     }
     g.c_syms[f]
@@ -290,20 +290,18 @@ push_words :: fn(b: ^Body, t: Ty, v: Val, how: Passing, out: ^List(u32)) needs A
 
 /// The value of type `t` whose words are `got` (not `Address`). With `raw`, the bits past the
 /// width of an integer may be anything.
-from_words :: fn(b: ^Body, t: Ty, ws: []const Word, got: []const u32, raw: bool) -> Val needs Alloc {
-    match b.g.rep_of(t) {
-        .Unit => .Unit,
-        .Scalar(mt) => {
-            x := got[0];
-            if b.g.kind_of(t) is .Float(16) and is_float_mt(ws[0].mt) { return .V(b.add(Ins(op: .Ext, ty: .U16, a: b.add(Ins(op: .FToBits, ty: .F32, a: x))))) }
-            if raw and mt not in (.I64, .F32, .F64) { x = b.clean(t, b.add(Ins(op: .Ext, ty: mt, a: x))) }
-            .V(x)
-        }
-        .Mem => {
-            s := b.temp_slot(t);
-            for k in 0..ws.len { b.set_word(s, &ws[k], got[k]) }
-            .At(s)
-        }
+from_words :: fn(b: ^Body, t: Ty, ws: []const Word, got: []const u32, raw: bool) -> Val needs Alloc => match b.g.rep_of(t) {
+    .Unit => .Unit,
+    .Scalar(mt) => {
+        x := got[0];
+        if b.g.kind_of(t) is .Float(16) and is_float_mt(ws[0].mt) { return .V(b.add(Ins(op: .Ext, ty: .U16, a: b.add(Ins(op: .FToBits, ty: .F32, a: x))))) }
+        if raw and mt not in (.I64, .F32, .F64) { x = b.clean(t, b.add(Ins(op: .Ext, ty: mt, a: x))) }
+        .V(x)
+    }
+    .Mem => {
+        s := b.temp_slot(t);
+        for k in 0..ws.len { b.set_word(s, &ws[k], got[k]) }
+        .At(s)
     }
 }
 
@@ -379,7 +377,7 @@ c_args :: fn(b: ^Body, vals: []const Val, tys: []const Ty, args: ^List(u32)) nee
                 from := args.len;
                 b.push_words(tys[k], vals[k], how, args);
                 if ws.len > 1 and (ints + i > 6 or floats + f > 8) {
-                    for x in from..args.len { args.items[x] |= STACK_ARG }
+                    for x in from..args.len { args[x] |= STACK_ARG }
                 } else {
                     ints += i;
                     floats += f
@@ -481,7 +479,7 @@ find_node :: fn(b: ^Body, cx: u32, id: u32) -> u32 needs Alloc {
     hit := b.cmp_imm(.Eq, b.get_mem(.U32, cx, NODE_EFF), i64(id));
     b.end(Ins(op: .Br, a: hit, x: done, n: more));
     b.start(more);
-    b.f.blocks.items[more].cold = true;
+    b.f.blocks[more].cold = true;
     b.set_mem(.I64, v, b.call_rt("gm_find_outer", .I64, [_]u32(b.get_mem(.I64, cx, NODE_NEXT), b.int(i64(id)))[..]));
     b.goto(done);
     b.start(done);
@@ -748,7 +746,7 @@ ladder :: fn(b: ^Body) -> u32 needs Alloc {
     i := b.scopes.len;
     while i > 0 {
         i -= 1;
-        s := &b.scopes.items[i];
+        s := &b.scopes[i];
         n := if s.kind is .Block => s.defers.len else 1;
         if n is 0 { continue }
         while s.rungs.len < n { s.rungs.push(b.fresh()) }
@@ -876,7 +874,7 @@ end_defers :: fn(b: ^Body) needs sema.Load {
 
 /// Whether a `return` runs no deferred statement.
 no_defers :: fn(b: ^const Body) -> bool {
-    for s in b.scopes.items { if s.kind is .Block and s.defers.len > 0 { return false } }
+    for s in b.scopes { if s.kind is .Block and s.defers.len > 0 { return false } }
     true
 }
 
@@ -906,7 +904,7 @@ jump_there :: fn(b: ^Body, kind: i64, label: u32, may_err: bool) -> bool needs A
     }
     for k in from..b.scopes.len {
         s := &b.scopes[k];
-        if s.kind is .Block { for d in s.defers.items { if not d.is_err or may_err { return false } } }
+        if s.kind is .Block { for d in s.defers { if not d.is_err or may_err { return false } } }
     }
     if to is NONE => b.finish() else b.goto(to);
     true

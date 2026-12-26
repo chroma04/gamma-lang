@@ -49,7 +49,7 @@ global_sym :: fn(g: ^Gen, i: usize) -> Unsup!u32 needs sema.Load {
     if g.globals[i] is not NONE { return g.globals[i] }
     gl := g.s.globals[i];
     if name? = gl.link_name {
-        g.globals.items[i] = g.m.extern(name, gl.thread_local);
+        g.globals[i] = g.m.extern(name, gl.thread_local);
         return g.globals[i]
     }
     align := g.align_of(gl.ty).max(gl.align or 1);
@@ -58,7 +58,7 @@ global_sym :: fn(g: ^Gen, i: usize) -> Unsup!u32 needs sema.Load {
     d.tls = gl.thread_local;
     d.size = g.size_of(gl.ty).max(1);
     s := g.m.add_data("", d);
-    g.globals.items[i] = s;
+    g.globals[i] = s;
     if cell? = gl.value {
         v := try g.value_data(cell.v, gl.ty, align, false);
         v.tls = gl.thread_local;
@@ -71,7 +71,7 @@ global_sym :: fn(g: ^Gen, i: usize) -> Unsup!u32 needs sema.Load {
 
 /// Writes the bytes of `v`, of type `t`, at `off` in `d`, which is as large as it needs.
 value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, d: ^Data, off: u64) -> Unsup!() needs sema.Load {
-    put :: fn(at: u64, x: u128, n: u64) { for k in 0..n { d.bytes.items[(at + k).to(usize)] = (x >> (8 * k)).wrap(u8) } };
+    put :: fn(at: u64, x: u128, n: u64) { for k in 0..n { d.bytes[(at + k).to(usize)] = (x >> (8 * k)).wrap(u8) } };
     point :: fn(at: u64, sym: u32, addend: i64) needs Alloc => d.relocs.push(Reloc(at: at, sym: sym, addend: addend));
     bad :: fn(what: string) -> Unsup needs Alloc => unsupported(source.DUMMY, str.format("a compile-time {} of type `{}`", what, g.s.tys.show(t)));
     offs := g.s.layout(t).offsets;

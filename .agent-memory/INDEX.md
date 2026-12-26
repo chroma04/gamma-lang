@@ -13,8 +13,9 @@ holds history).
   `src/parser.c` `minor_version`.
 - **Compiler:** self-hosted in `compiler/` (Gamma), bootstrapped from `bootstrap/seed/`
   (C units; refresh via `tools/refresh-seed.sh` after cgen or core-intrinsic changes).
-  Two backends share LIR (`compiler/lir/`): C (`compiler/cgen/`, default) and register-VM
-  interpreter (`compiler/interp/`, `--backend=interp`, `gamma repl`).
+  Three backends share LIR (`compiler/lir/`): C (`compiler/cgen/`, default), register-VM
+  interpreter (`compiler/interp/`, `--backend=interp`, `gamma repl`) and native x86-64 Linux
+  (`compiler/native/`, `--backend=native`).
 - **etc/:** the `etc` package (ex-`gamma-etc` repo, merged with history; that repo now
   points here). Released with Gamma (same version, in the `versions`
   invariant); users take it via `git` + `subdir = "etc"`. Own rules: `etc/AGENTS.md`;

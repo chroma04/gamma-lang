@@ -237,11 +237,11 @@ select_simd :: fn(b: ^Body, t: Ty, m, x, y: u32) -> ?Val needs Alloc {
     if lanes.n not in (2, 4, 8, 16, 32, 64, 128) { return null }
     ms := list(u32);
     if lanes.n >= 16 { for k in 0..lanes.n / 16 { ms.push(b.part(m, k)) } } else { ms.push(b.add(Ins(op: .BitsToF, ty: .F64, a: b.get_mem(unsigned(lanes.n), m)))) }
-    for k in 0..ms.len { ms.items[k] = b.vop(PSUBB, b.vzero(), ms[k]) }
+    for k in 0..ms.len { ms[k] = b.vop(PSUBB, b.vzero(), ms[k]) }
     s: u64 = 1;
     while s < l.size {
         wider := list(u32);
-        for v in ms.items {
+        for v in ms {
             if u64(wider.len) < n { wider.push(b.vop(by_size(PUNPCKLBW, s), v, v)) }
             if u64(wider.len) < n { wider.push(b.vop(by_size(PUNPCKHBW, s), v, v)) }
         }

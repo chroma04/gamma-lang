@@ -3,13 +3,13 @@
 /// `f` as text.
 dump_fn :: fn(f: ^const Fn) -> string needs Alloc {
     out := list(u8);
-    for b in f.order.items {
-        bl := &f.blocks.items[b];
+    for b in f.order {
+        bl := &f.blocks[b];
         out.extend(str.format("b{}:{}", b, if bl.cold => " (cold)" else ""));
-        for p in bl.preds.items { out.extend(str.format(" <b{}", p)) }
+        for p in bl.preds { out.extend(str.format(" <b{}", p)) }
         out.extend("\n");
-        for v in bl.ins.items {
-            i := &f.ins.items[v];
+        for v in bl.ins {
+            i := &f.ins[v];
             out.extend(str.format("  v{} = {}{}", v, i.op, i.ty));
             for x in [3]u32(i.a, i.b, i.c) { out.extend(if x is NONE => " _" else str.format(" v{}", x)) }
             if i.cc is not .Eq or i.op in (.Cmp, .Fcmp, .BrCmp, .BrF, .Check) { out.extend(str.format(" {}", i.cc)) }
@@ -30,7 +30,7 @@ check_fn :: fn(f: ^const Fn) -> ?string needs Alloc {
     dom := dominators(f);
     at := make_fill(f.ins.len, NONE);
     place := make_fill(f.ins.len, NOWHERE);
-    for b in f.order.items {
+    for b in f.order {
         for k, v in enumerate(f.blocks[b].ins.items) {
             if at[v] is not NONE { return str.format("v{} is in two places", v) }
             at[v] = b;
@@ -38,12 +38,12 @@ check_fn :: fn(f: ^const Fn) -> ?string needs Alloc {
         }
     }
     wrong: ?string = null;
-    for b in f.order.items {
-        bl := &f.blocks.items[b];
+    for b in f.order {
+        bl := &f.blocks[b];
         if dom.num[b] is NONE { continue }
         if bl.ins.len is 0 { return str.format("b{} is empty", b) }
         for k, v in enumerate(bl.ins.items) {
-            i := &f.ins.items[v];
+            i := &f.ins[v];
             if is_terminator(i.op) is not (k + 1 is bl.ins.len) { return str.format("b{} ends wrong at v{}", b, v) }
             if i.op is .Phi {
                 if i.n.to(usize) is not bl.preds.len { return str.format("v{} has {} arguments for {} predecessors", v, i.n, bl.preds.len) }
@@ -61,31 +61,10 @@ check_fn :: fn(f: ^const Fn) -> ?string needs Alloc {
             if wrong is not null { return wrong }
             if i.op not in (.Jmp, .Br, .BrCmp, .BrF, .Switch) { continue }
             for_each_target(f, i, fn(t: u32) {
-                if b not in f.blocks[t].preds.items { wrong = str.format("b{} is no predecessor of b{}", b, t) }
+                if b not in f.blocks[t].preds { wrong = str.format("b{} is no predecessor of b{}", b, t) }
             });
             if wrong is not null { return wrong }
         }
     }
     null
-}
-
-/// The parts of the intervals of `f`'s values, with their registers.
-dump_regs :: fn(f: ^Fn) -> string needs Alloc {
-    a := allocate_registers(f);
-    out := list(u8);
-    for b in f.order.items { out.extend(str.format("b{}: {}..{}\n", b, a.from[b], a.to[b])) }
-    for v in 0..f.ins.len {
-        k := a.first[v];
-        if k is NONE { continue }
-        out.extend(str.format("v{}:", v));
-        if a.home[v] is not NONE { out.extend(str.format(" home {}{}", a.home[v], if a.store_at_def[v] => " at def" else "")) }
-        while k is not NONE {
-            it := &a.ivs.items[k];
-            out.extend(str.format(" [{}..{} r{}]", it.start, it.end, it.reg));
-            k = it.next
-        }
-        out.extend("\n")
-    }
-    for m in a.moves.items { out.extend(str.format("at {}: v{} [{}..] to [{}..]\n", m.pos, a.ivs[m.from].v, a.ivs[m.from].start, a.ivs[m.to].start)) }
-    string(out.items)
 }

@@ -238,7 +238,7 @@ install :: fn(b: ^Body, h: ^const lir.Handler) needs sema.Load {
         b.set_const(.U32, n, i64(w.label), NODE_LABEL);
         b.set_mem(.I64, n, b.with_result(w.label), NODE_RESULT);
         b.set_mem(.I64, n, w.fw, NODE_FW);
-        top := &b.installing.items[b.installing.len - 1];
+        top := &b.installing[b.installing.len - 1];
         b.set_mem(.I64, n, top.cur, NODE_NEXT);
         top.cur = n
     };
@@ -423,7 +423,7 @@ outline_body :: fn(b: ^Body, l: u32, tl: u32, body: []const lir.Inst) -> u32 nee
         c.link_bt(b.fid, c.get_mem(.I64, prev))
     }
     c.set_up(b.lf?);
-    for o in b.open.items { c.open.push(o) }
+    for o in b.open { c.open.push(o) }
     c.open.push(OpenBlock(label: l, depth: 0, outline: c.outline));
     c.block_body(l, body);
     c.goto(c.labels[l]);
@@ -601,7 +601,7 @@ sink_site :: fn(g: ^Gen, eff: ^const EffectRef, op: u32, span: source.Span) -> u
 shared :: fn(g: ^Gen, d: Data) -> u32 needs Alloc {
     key := list(u8);
     key.extend(d.bytes.items);
-    for r in d.relocs.items { key.write("|{}:{}+{}", r.at, r.sym, r.addend) }
+    for r in d.relocs { key.write("|{}:{}+{}", r.at, r.sym, r.addend) }
     if s? = g.statics.get(key.items) { return s }
     s := g.m.add_data("", d);
     g.statics.put(key.items, s);

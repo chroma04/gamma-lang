@@ -1242,7 +1242,7 @@ Other points:
 - **Exports** are `#export("sym")` on a top-level function, using the C ABI. Its effect set must be empty or `Sys`, since a C caller cannot supply handlers.
 - **Callbacks** are `^fn` values with C-compatible signatures and an empty (or `Sys`) effect set.
 - **Strings.** A `string` is not NUL-terminated and never converts implicitly to a `cstring`; `c"..."` literals are NUL-terminated.
-- **The C back end is the native path.** `gamma build` generates C and compiles it with the compiler named by `CC`, and cross-compiling means pointing `CC` (or `--target`) at a cross compiler. `gamma run` compiles through C and runs the result; `gamma run --backend=interp` interprets instead, needs no C compiler, and cannot make foreign calls.
+- **The C back end is the default native path.** `gamma build` generates C and compiles it with the compiler named by `CC`, and cross-compiling means pointing `CC` (or `--target`) at a cross compiler. `gamma run` compiles through C and runs the result; `gamma run --backend=interp` interprets instead, needs no C compiler, and cannot make foreign calls. On x86-64 Linux, `--backend=native` generates machine code without C, as Cranelift does for `rustc`.
 
 See [chapter 14](14-interop.md), which also covers `#global`, atomics (C11 memory model), volatile access, `#bits`, `#packed` and freestanding programs.
 

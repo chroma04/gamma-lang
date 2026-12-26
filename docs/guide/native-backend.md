@@ -1,22 +1,24 @@
-# Back ends: C and the interpreter
+# Back ends: C, native and the interpreter
 
-The `gamma` tool has two ways to run a program: the **C back end**, which translates the
-program to C and compiles it with the system C compiler, and the **interpreter**, which
-runs the checked program itself and needs no C compiler. `gamma build` always uses C;
-`gamma run`, `gamma test` and `gamma bench` use C by default and the interpreter with
-`--backend=interp`; `gamma repl` uses the interpreter.
+The `gamma` tool has three ways to run a program: the **C back end**, which translates the
+program to C and compiles it with the system C compiler, the **native back end**, which
+writes x86-64 machine code itself, and the **interpreter**, which runs the checked program
+and needs no C compiler. `gamma build`, `gamma run`, `gamma test` and `gamma bench` use C by
+default and the native back end with `--backend=native`; all but `build` use the interpreter
+with `--backend=interp`; `gamma repl` always does.
 
 ```sh
 gamma run main.gm                      # compile through C and run
 gamma run --backend=interp main.gm     # interpret
 gamma build main.gm -o main            # a native executable
+gamma build --backend=native main.gm   # the same without the C compiler's time
 gamma test src/                        # tests are compiled through C
 gamma test --backend=interp src/       # each test interpreted, in a process of its own
 ```
 
-Both give the same results: the same output, the same trap messages and locations, the
+All give the same results: the same output, the same trap messages and locations, the
 same exit status. A program that behaves differently on one of them is a bug in the
-compiler. The whole conformance suite runs each `run` test through both.
+compiler. The conformance suite runs each `run` test through all three.
 
 ## When to use which
 
@@ -25,6 +27,10 @@ compiler. The whole conformance suite runs each `run` test through both.
   ones are compiled in parallel), and the code is as fast as C. Use it for tests,
   benchmarks, release builds, debugging with `-g`, and Safe builds. Later runs of the same
   program reuse the executable kept in the cache directory.
+- **The native back end** is for a quick edit-and-run loop with compiled code, on x86-64
+  Linux. Most programs build in a fraction of a second in every mode, and Checked and Fast
+  code is optimized: on the Benchmarks Game it runs about 12% slower than Clang's at `-O3`
+  on average. It is new; [what it lacks](#the-native-back-end) is an error.
 - **The interpreter** starts at once and needs no C compiler, which suits a quick check of
   a small program and machines without a toolchain. It is much slower than compiled code
   (compute-heavy programs run tens to hundreds of times slower), and it cannot run a
@@ -32,9 +38,24 @@ compiler. The whole conformance suite runs each `run` test through both.
   (with `--backend=interp`, `gamma run` compiles such a program and runs it natively, and
   `gamma test` does the same for the tests that need it).
 
-The build modes (`--mode=debug|checked|safe|fast`) work on both: Debug and Checked builds
+The build modes (`--mode=debug|checked|safe|fast`) work on all, but for Safe on the native one: Debug and Checked builds
 keep every check, and Fast builds remove them (§18). Safe builds (`--mode=safe`) enforce full
 runtime memory safety natively in the C back end and runtime (the interpreter treats Safe as Checked).
+
+## The native back end
+
+`--backend=native` builds for x86-64 Linux. The C compiler (`CC`) has two jobs left: it
+compiles the runtime the first time a build needs it (the object is kept in the cache
+directory), and it links. `foreign` functions, `#export`, and the C sources and libraries of
+packages work as with the C back end. These do not yet, and are errors that say to use
+`--backend=c`:
+
+- Safe builds (`--mode=safe`), debug information (`-g`) and `--emit-c`;
+- inline assembly (`@asm`) and `#callconv(.Win64)`;
+- other targets, and freestanding programs.
+
+`CFLAGS` apply to the runtime and `LDFLAGS` to the link; neither changes the code of the
+program, which runs on every x86-64 processor.
 
 ## Where the C back end runs
 

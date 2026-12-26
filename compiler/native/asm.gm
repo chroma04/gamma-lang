@@ -65,7 +65,7 @@ i32_at :: fn(a: ^Asm, v: i64) needs Alloc => put_int(&a.out, v.bits(u64), 4)
 
 fits8 :: fn(v: i64) -> bool => v >= -128 and v <= 127
 
-pub fits32 :: fn(v: i64) -> bool => v >= -0x8000_0000 and v <= 0x7fff_ffff
+fits32 :: fn(v: i64) -> bool => v >= -0x8000_0000 and v <= 0x7fff_ffff
 
 low3 :: fn(r: u8) -> u8 => r & 7
 

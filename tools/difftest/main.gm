@@ -3,7 +3,8 @@
 //! Generates random, well-typed, terminating programs from seeds and runs each with the
 //! interpreter (`gamma run --backend=interp`), once with every bounds and slicing check kept
 //! (`GAMMA_KEEP_CHECKS=1`, the reference) and once as usual, and with the C back end compiled
-//! by gcc and by clang (`gamma run --backend=c` with `CC` set). The runs must agree on
+//! by gcc and by clang (`gamma run --backend=c` with `CC` set), and on x86-64 Linux with the
+//! native back end. The runs must agree on
 //! standard output, standard error and exit status. See `docs/contributing.md`.
 
 arena :: import "std/arena"
@@ -20,16 +21,17 @@ thread :: import "std/thread"
 USAGE ::
     \\usage: difftest [options]
     \\
-    \\Runs random programs through the interpreter and the C back end (gcc, clang). An option's
-    \\value may also be written --option=value.
+    \\Runs random programs through the interpreter, the C back end (gcc, clang) and the
+    \\native back end. An option's value may also be written --option=value.
     \\
     \\  --start N          first seed (default 0)
     \\  --count N          number of seeds to run (default 100)
     \\  --jobs N, -j N     programs run in parallel (default: the number of CPUs)
     \\  --gamma PATH       the gamma executable (default: $GAMMA, else bootstrap/gamma next to
     \\                     this executable, else target/bootstrap/gamma)
-    \\  --cc LIST          C compilers to compare, comma separated (default gcc,clang);
-    \\                     compilers that are not installed are skipped
+    \\  --cc LIST          C compilers to compare, comma separated (default
+    \\                     gcc,clang,native; native is the native back end); those that are
+    \\                     not installed are skipped
     \\  --mode MODE        build mode passed to gamma: debug (default), checked
     \\  --work DIR         where programs are written (default: the system temporary directory);
     \\                     programs of seeds that disagree are kept there
@@ -56,8 +58,9 @@ number :: fn(s: string) -> u64 needs Env + Err => str.parse_int(u64, s) or {
     Env.exit(2)
 }
 
-/// Whether the C compiler `cc` runs.
+/// Whether the C compiler `cc` runs, or if it is the native back end, builds for this system.
 installed :: fn(cc: string) -> bool needs Alloc + Proc {
+    if cc is runner.NATIVE { return @target.arch is .X86_64 and @target.os is .Linux }
     s := process.status([_]string(cc, "--version"), process.SpawnOptions(stdin: .Null, stdout: .Null, stderr: .Null)) or return false;
     process.success(s)
 }
@@ -95,6 +98,7 @@ run :: fn() -> u8 needs Effects {
     ccs := list(string);
     ccs.push("gcc");
     ccs.push("clang");
+    ccs.push(runner.NATIVE);
     mode := "debug";
     work: string = path.join_alloc([_]string(fs.temp_dir(), "difftest"));
     timeout: u64 = 60;

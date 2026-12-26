@@ -1,3 +1,4 @@
+//! native_backend: skip it has no `.Win64` functions yet
 // Calling conventions (§19.2). `.Win64` exists only on x86-64; other targets run the same
 // program with the C convention, so the output is the same everywhere.
 Vec2 :: struct {

@@ -50,15 +50,15 @@ new_program :: fn(m: ^Module, fns: []Fn) -> Program needs Alloc {
         if m.syms[fns[k].sym].global { p.refs[k] += 2 }
         p.each_ref(&fns[k], fn(j: u32) { p.refs[j] += 1 })
     }
-    for d in m.data.items { for r in d.relocs.items { if r.sym < p.fn_of.len.to(u32) and p.fn_of[r.sym] is not NONE { p.refs[p.fn_of[r.sym]] += 2 } } }
+    for d in m.data { for r in d.relocs { if r.sym < p.fn_of.len.to(u32) and p.fn_of[r.sym] is not NONE { p.refs[p.fn_of[r.sym]] += 2 } } }
     p
 }
 
 /// Calls `use` on each function that the code of `f` names.
 each_ref :: fn(E: effects, p: ^const Program, f: ^const Fn, use: fn(k: u32) needs E) needs E {
-    for b in f.order.items {
-        for v in f.blocks[b].ins.items {
-            i := &f.ins.items[v];
+    for b in f.order {
+        for v in f.blocks[b].ins {
+            i := &f.ins[v];
             s: usize = if i.op is .Sym => usize(i.x) else if i.op is .Call and i.a is NONE => i.imm.to(usize) else NOWHERE;
             if s < p.fn_of.len and p.fn_of[s] is not NONE { use(p.fn_of[s]) }
         }
@@ -106,7 +106,7 @@ reached :: fn(p: ^Program) -> List(usize) needs Alloc {
             }
         } else if .Data(d) = p.m.syms[s].kind and not data_seen[d] {
             data_seen[d] = true;
-            for r in p.m.data[d].relocs.items { pending.push(r.sym) }
+            for r in p.m.data[d].relocs { pending.push(r.sym) }
         }
     };
     for s in 0..p.m.syms.len { if p.m.syms[s].global { note(s) } }
@@ -114,19 +114,19 @@ reached :: fn(p: ^Program) -> List(usize) needs Alloc {
         while s? = pending.pop() { note(usize(s)) }
         k := work.pop() or break;
         f := &p.fns[k];
-        for s in f.sites.items { pending.push(s.msg) }
-        for b in f.order.items {
-            for v in f.blocks[b].ins.items {
-                i := &f.ins.items[v];
+        for s in f.sites { pending.push(s.msg) }
+        for b in f.order {
+            for v in f.blocks[b].ins {
+                i := &f.ins[v];
                 if i.op in (.Sym, .TlsAddr, .TlsLoad, .TlsStore) { pending.push(i.x) } else if i.op is .Call and i.a is NONE { pending.push(i.imm.to(u32)) }
             }
         }
     }
     for d in 0..data_seen.len {
         if data_seen[d] or p.m.data[d].relocs.len is 0 { continue }
-        p.m.data.items[d].relocs.clear();
-        p.m.data.items[d].bytes.clear();
-        p.m.data.items[d].size = 0
+        p.m.data[d].relocs.clear();
+        p.m.data[d].bytes.clear();
+        p.m.data[d].size = 0
     }
     out := list(usize);
     for k in 0..p.fns.len { if seen[k] { out.push(k) } }
@@ -136,8 +136,8 @@ reached :: fn(p: ^Program) -> List(usize) needs Alloc {
 /// The number of instructions of `f` that become code.
 fn_size :: fn(f: ^const Fn) -> usize {
     n: usize = 0;
-    for b in f.order.items {
-        for v in f.blocks[b].ins.items {
+    for b in f.order {
+        for v in f.blocks[b].ins {
             n += match f.ins[v].op {
                 .Iconst => .Fconst => .Slot => .Sym => .Param => .Phi => .Nop => .Copy => .Res2 => .Jmp => .Trap => .Unreachable => usize(0),
                 // A call moves its arguments, and what it destroys.
@@ -154,7 +154,7 @@ fn_size :: fn(f: ^const Fn) -> usize {
 finished :: fn(p: ^Program, k: usize, f: ^const Fn) {
     p.size[k] = fn_size(f);
     p.slots[k] = 0;
-    for s in f.slots.items { p.slots[k] += s.size }
+    for s in f.slots { p.slots[k] += s.size }
     p.recursive[k] = false;
     p.each_ref(f, fn(j: u32) { if usize(j) is k { p.recursive[k] = true } })
 }
@@ -179,12 +179,12 @@ inline_calls :: fn(p: ^const Program, f: ^Fn, at: usize) -> bool needs Alloc {
     old := f.order;
     f.order = list(u32);
     f.order.reserve(old.len);
-    for first in old.items {
+    for first in old {
         b := first;
         f.order.push(b);
         k: usize = 0;
         while k < f.blocks[b].ins.len {
-            i := &f.ins.items[f.blocks[b].ins[k]];
+            i := &f.ins[f.blocks[b].ins[k]];
             k += 1;
             if i.op is not .Call or i.a is not NONE { continue }
             s := i.imm.to(usize);
@@ -207,23 +207,23 @@ splice :: fn(f: ^Fn, b: u32, at: usize, c: ^const Fn) -> u32 needs Alloc {
     call := f.ins[v];
     args := copied(f.args_of(&call));
     cold := f.blocks[b].cold;
-    rest := f.blocks[b].ins.items[at + 1..];
+    rest := f.blocks[b].ins[at + 1..];
     second := NONE;
     if rest.len > 0 and f.ins[rest[0]].op is .Res2 {
         second = rest[0];
         rest = rest[1..]
     }
     after := f.new_block();
-    f.blocks.items[after].cold = cold;
-    for_each_target(f, &f.ins.items[rest[rest.len - 1]], fn(s: u32) { for x in 0..f.blocks[s].preds.len { if f.blocks[s].preds[x] is b { f.blocks.items[s].preds.items[x] = after } } });
+    f.blocks[after].cold = cold;
+    for_each_target(f, &f.ins[rest[rest.len - 1]], fn(s: u32) { for x in 0..f.blocks[s].preds.len { if f.blocks[s].preds[x] is b { f.blocks[s].preds[x] = after } } });
     // The numbers in `f` of the blocks and values of `c`.
     blocks := make_fill(c.blocks.len, NONE);
     values := make_fill(c.ins.len, NONE);
-    for x in c.order.items {
+    for x in c.order {
         blocks[x] = f.new_block();
-        f.blocks.items[blocks[x]].cold = cold or c.blocks[x].cold;
-        for w in c.blocks[x].ins.items {
-            i := &c.ins.items[w];
+        f.blocks[blocks[x]].cold = cold or c.blocks[x].cold;
+        for w in c.blocks[x].ins {
+            i := &c.ins[w];
             values[w] = if i.op is .Param => args[i.x] & ~STACK_ARG else f.new_ins(i^)
         }
     }
@@ -234,14 +234,14 @@ splice :: fn(f: ^Fn, b: u32, at: usize, c: ^const Fn) -> u32 needs Alloc {
     value :: fn(x: u32) -> u32 => if x is NONE => NONE else values[x];
     firsts := list(u32);
     seconds := list(u32);
-    for x in c.order.items {
-        to := &f.blocks.items[blocks[x]];
-        for y in c.blocks[x].preds.items { to.preds.push(blocks[y]) }
-        for w in c.blocks[x].ins.items {
-            i := &c.ins.items[w];
+    for x in c.order {
+        to := &f.blocks[blocks[x]];
+        for y in c.blocks[x].preds { to.preds.push(blocks[y]) }
+        for w in c.blocks[x].ins {
+            i := &c.ins[w];
             if i.op is .Param { continue }
             to.ins.push(values[w]);
-            j := &f.ins.items[values[w]];
+            j := &f.ins[values[w]];
             j.a = value(i.a);
             j.b = value(i.b);
             if i.op is not .Switch { j.c = value(i.c) }
@@ -265,7 +265,7 @@ splice :: fn(f: ^Fn, b: u32, at: usize, c: ^const Fn) -> u32 needs Alloc {
                 .Ret => {
                     firsts.push(j.a);
                     seconds.push(j.b);
-                    f.blocks.items[after].preds.push(blocks[x]);
+                    f.blocks[after].preds.push(blocks[x]);
                     j^ = Ins(op: .Jmp, x: after)
                 }
                 _ => {}
@@ -273,27 +273,27 @@ splice :: fn(f: ^Fn, b: u32, at: usize, c: ^const Fn) -> u32 needs Alloc {
         }
     }
     // The call's values are what the returns give.
-    out := &f.blocks.items[after].ins;
+    out := &f.blocks[after].ins;
     for (w, vals) in ((v, firsts.items), (second, seconds.items)) {
         if w is NONE or f.ins[w].ty is .None { continue }
         ty := f.ins[w].ty;
         out.push(w);
         if vals.len is 0 or (vals.len is 1 and vals[0] is NONE) {
-            f.ins.items[w] = Ins(op: if is_float_mt(ty) => .Fconst else .Iconst, ty: ty)
+            f.ins[w] = Ins(op: if is_float_mt(ty) => .Fconst else .Iconst, ty: ty)
         } else if vals.len is 1 {
-            f.ins.items[w] = Ins(op: .Copy, ty: ty, a: vals[0])
+            f.ins[w] = Ins(op: .Copy, ty: ty, a: vals[0])
         } else {
-            f.ins.items[w] = Ins(op: .Phi, ty: ty, x: f.pool.len.to(u32), n: vals.len.to(u32));
+            f.ins[w] = Ins(op: .Phi, ty: ty, x: f.pool.len.to(u32), n: vals.len.to(u32));
             f.pool.extend(vals)
         }
     }
     out.extend(rest);
-    ins := &f.blocks.items[b].ins;
+    ins := &f.blocks[b].ins;
     ins.truncate(at);
     entry := blocks[c.order[0]];
-    f.blocks.items[entry].preds.push(b);
+    f.blocks[entry].preds.push(b);
     ins.push(f.new_ins(Ins(op: .Jmp, x: entry)));
-    for x in c.order.items { f.order.push(blocks[x]) }
+    for x in c.order { f.order.push(blocks[x]) }
     f.order.push(after);
     after
 }

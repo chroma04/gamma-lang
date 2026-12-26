@@ -47,7 +47,8 @@ test "counts lines" {                      // tests run against an in-memory fil
   and `--mode=safe`, which checks every memory access of Gamma code at run time, on every
   target, fibers included, with any standard C compiler.
 - **Self-hosting, batteries-included toolchain.** One binary (`gamma`) provides the native
-  compiler, an instant interpreter and REPL (`--backend=interp`, `gamma repl`), formatter,
+  compiler (through C, or in a fraction of a second straight to x86-64 Linux machine code with
+  `--backend=native`), an instant interpreter and REPL (`--backend=interp`, `gamma repl`), formatter,
   linter, auto-fixer, test runner with coverage, benchmark runner, doc generator, package
   manager, language server, and a 49-module standard library.
 

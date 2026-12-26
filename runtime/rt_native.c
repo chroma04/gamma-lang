@@ -1,7 +1,7 @@
 /* What programs translated by the native back end (compiler/native/) need of the runtime
  * besides gm_rt.c, which this file is compiled after: operations that take too many
- * instructions to write out at each use, and the start and the end of the program. Every
- * name here starts with `gm_nt_`.
+ * instructions to write out at each use, and the start and the end of the program. The
+ * functions share the prefix of `gm_nt_main`.
  *
  * The generated code knows the layouts of the structs below; these assertions are what
  * holds the two together. The constants are in compiler/native/lower_fn.gm (UNW_, FRAME_,
@@ -81,37 +81,37 @@ _Static_assert(GM_BREAK == 1 && GM_CONTINUE == 2 && GM_RETURN == 3 && GM_EXIT ==
 
 /* ---- numbers -------------------------------------------------------------------- */
 
-typedef unsigned __int128 gm_nt_u;
-typedef __int128 gm_nt_i;
+typedef unsigned __int128 gm_u128;
+typedef __int128 gm_i128;
 
-static gm_nt_u gm_nt_join(uint64_t lo, uint64_t hi) { return (gm_nt_u)hi << 64 | lo; }
+static gm_u128 gm_nt_join(uint64_t lo, uint64_t hi) { return (gm_u128)hi << 64 | lo; }
 
-void gm_nt_div128(gm_nt_u *out, const gm_nt_u *x, const gm_nt_u *y, uint64_t sgn, uint64_t rem) {
+void gm_nt_div128(gm_u128 *out, const gm_u128 *x, const gm_u128 *y, uint64_t sgn, uint64_t rem) {
     if (sgn) {
-        gm_nt_i a = (gm_nt_i)*x, b = (gm_nt_i)*y;
+        gm_i128 a = (gm_i128)*x, b = (gm_i128)*y;
         /* The least number by -1, which the caller checks for where it overflows the type. */
         if (b == -1) *out = rem ? 0 : -*x;
-        else *out = (gm_nt_u)(rem ? a % b : a / b);
+        else *out = (gm_u128)(rem ? a % b : a / b);
     } else {
         *out = rem ? *x % *y : *x / *y;
     }
 }
 
 /* Whether the product does not fit 128 bits; its low bits go to *out. */
-uint64_t gm_nt_mul128(gm_nt_u *out, const gm_nt_u *x, const gm_nt_u *y, uint64_t sgn) {
+uint64_t gm_nt_mul128(gm_u128 *out, const gm_u128 *x, const gm_u128 *y, uint64_t sgn) {
     if (!sgn) return __builtin_mul_overflow(*x, *y, out);
-    gm_nt_i a = (gm_nt_i)*x, b = (gm_nt_i)*y;
+    gm_i128 a = (gm_i128)*x, b = (gm_i128)*y;
     bool neg = (a < 0) != (b < 0);
-    gm_nt_u ua = a < 0 ? -*x : *x, ub = b < 0 ? -*y : *y, r;
+    gm_u128 ua = a < 0 ? -*x : *x, ub = b < 0 ? -*y : *y, r;
     bool over = __builtin_mul_overflow(ua, ub, &r);
-    gm_nt_u most = ((gm_nt_u)1 << 127) - (neg ? 0 : 1);
+    gm_u128 most = ((gm_u128)1 << 127) - (neg ? 0 : 1);
     *out = *x * *y;
     return over || r > most;
 }
 
 /* x ^ e in `bits` bits. Whether the result does not fit; its low bits go to *out. */
-uint64_t gm_nt_pow(gm_nt_u *out, uint64_t lo, uint64_t hi, uint64_t e, uint32_t bits, uint32_t sgn) {
-    gm_nt_u b = gm_nt_join(lo, hi), r = 1;
+uint64_t gm_nt_pow(gm_u128 *out, uint64_t lo, uint64_t hi, uint64_t e, uint32_t bits, uint32_t sgn) {
+    gm_u128 b = gm_nt_join(lo, hi), r = 1;
     bool over = false;
     for (;;) {
         if (e & 1) over |= gm_nt_mul128(&r, &r, &b, sgn) != 0;
@@ -121,8 +121,8 @@ uint64_t gm_nt_pow(gm_nt_u *out, uint64_t lo, uint64_t hi, uint64_t e, uint32_t 
     }
     *out = r;
     if (bits < 128) {
-        gm_nt_u k = 128 - bits;
-        gm_nt_u cut = sgn ? (gm_nt_u)((gm_nt_i)(r << k) >> k) : r << k >> k;
+        gm_u128 k = 128 - bits;
+        gm_u128 cut = sgn ? (gm_u128)((gm_i128)(r << k) >> k) : r << k >> k;
         over |= cut != r;
     }
     return over;
@@ -130,9 +130,9 @@ uint64_t gm_nt_pow(gm_nt_u *out, uint64_t lo, uint64_t hi, uint64_t e, uint32_t 
 
 /* op: 0 leading zeros, 1 trailing zeros, 2 ones, 3 bytes reversed, 4 bits reversed, 5 rotated
  * left by k, 6 rotated right. */
-void gm_nt_bits(gm_nt_u *out, uint64_t lo, uint64_t hi, uint64_t op, uint64_t bits, uint64_t k) {
-    gm_nt_u mask = bits == 128 ? ~(gm_nt_u)0 : ((gm_nt_u)1 << bits) - 1;
-    gm_nt_u x = gm_nt_join(lo, hi) & mask, r = 0;
+void gm_nt_bits(gm_u128 *out, uint64_t lo, uint64_t hi, uint64_t op, uint64_t bits, uint64_t k) {
+    gm_u128 mask = bits == 128 ? ~(gm_u128)0 : ((gm_u128)1 << bits) - 1;
+    gm_u128 x = gm_nt_join(lo, hi) & mask, r = 0;
     lo = (uint64_t)x;
     hi = (uint64_t)(x >> 64);
     switch (op) {
@@ -169,30 +169,30 @@ uint64_t gm_nt_f16_set(double x) {
 }
 
 double gm_nt_int_f64(uint64_t lo, uint64_t hi, uint64_t sgn) {
-    gm_nt_u x = gm_nt_join(lo, hi);
-    return sgn ? (double)(gm_nt_i)x : (double)x;
+    gm_u128 x = gm_nt_join(lo, hi);
+    return sgn ? (double)(gm_i128)x : (double)x;
 }
 
 float gm_nt_int_f32(uint64_t lo, uint64_t hi, uint64_t sgn) {
-    gm_nt_u x = gm_nt_join(lo, hi);
-    return sgn ? (float)(gm_nt_i)x : (float)x;
+    gm_u128 x = gm_nt_join(lo, hi);
+    return sgn ? (float)(gm_i128)x : (float)x;
 }
 
 /* x as an integer of `bits` bits. mode: 0 towards zero, 1 to the nearest (ties to even), 2 down,
  * 3 up, 4 towards zero and, where it does not fit, the nearest number that does (0 for a NaN).
  * Returns bit 0: it fits; bit 1: and is x. */
-uint64_t gm_nt_f64_int(double x, gm_nt_u *out, uint64_t mode, uint64_t bits, uint64_t sgn) {
+uint64_t gm_nt_f64_int(double x, gm_u128 *out, uint64_t mode, uint64_t bits, uint64_t sgn) {
     double r = mode == 1 ? __builtin_rint(x) : mode == 2 ? __builtin_floor(x) : mode == 3 ? __builtin_ceil(x) : __builtin_trunc(x);
     double hi = __builtin_ldexp(1.0, (int)bits - (sgn ? 1 : 0)), lo = sgn ? -hi : 0;
     if (bits == 0) { hi = 1; lo = 0; }
     bool in = r >= lo && r < hi;
     *out = 0;
     if (in) {
-        *out = sgn ? (gm_nt_u)(gm_nt_i)r : (gm_nt_u)r;
+        *out = sgn ? (gm_u128)(gm_i128)r : (gm_u128)r;
         return r == x ? 3 : 1;
     }
     if (mode == 4 && x == x && bits != 0) {
-        gm_nt_u top = (gm_nt_u)1 << (bits - 1);
+        gm_u128 top = (gm_u128)1 << (bits - 1);
         *out = sgn ? (x < 0 ? -top : top - 1) : x < 0 ? 0 : top - 1 + top;
     }
     return 0;
@@ -215,7 +215,7 @@ double gm_nt_fmax(double x, double y) {
 /* The state of a hash with n bytes mixed in, as little-endian words of eight, the last one of
  * the bytes that are left. */
 static inline uint64_t gm_nt_mix(uint64_t h, uint64_t x) {
-    gm_nt_u m = (gm_nt_u)(h ^ x) * 0x9E3779B97F4A7C15ULL;
+    gm_u128 m = (gm_u128)(h ^ x) * 0x9E3779B97F4A7C15ULL;
     return (uint64_t)m ^ (uint64_t)(m >> 64);
 }
 

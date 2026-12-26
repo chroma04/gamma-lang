@@ -1,0 +1,120 @@
+// Tests of the instruction encoder, and of the passes on functions made by hand. What whole
+// programs do is tested by the conformance tests.
+
+arena :: import "std/arena"
+
+/// Runs `body` with an allocator that is freed after it.
+in_arena :: fn(body: fn() needs Alloc) needs Alloc {
+    a := arena.new();
+    defer a.deinit();
+    with a.allocator() { body() }
+}
+
+/// The bytes that `f` encodes are `want`.
+encodes :: fn(want: string, f: fn(a: ^Asm) needs Alloc) needs Alloc {
+    a := new_asm();
+    f(&a);
+    assert(a.out.items is want)
+}
+
+test "moves" {
+    in_arena(fn() => {
+        // As `as` encodes them: mov rax, rbx; mov r12, rbx.
+        encodes("\x48\x8b\xc3", fn(a) => a.mov_rr(RAX, 3));
+        encodes("\x4c\x8b\xe3", fn(a) => a.mov_rr(12, 3));
+        // mov eax, 5; mov rax, -1; movabs r9, 0x123456789abcdef0; xor eax, eax.
+        encodes("\xb8\x05\0\0\0", fn(a) => a.mov_ri(RAX, 5));
+        encodes("\x48\xc7\xc0\xff\xff\xff\xff", fn(a) => a.mov_ri(RAX, -1));
+        encodes("\x49\xb9\xf0\xde\xbc\x9a\x78\x56\x34\x12", fn(a) => a.mov_ri(9, 0x1234_5678_9abc_def0));
+        encodes("\x33\xc0", fn(a) => a.mov_ri(RAX, 0));
+        // Not with `xor` where the flags are needed.
+        encodes("\xb8\0\0\0\0", fn(a) => a.mov_ri(RAX, 0, keep_flags: true))
+    })
+}
+
+test "memory operands" {
+    in_arena(fn() => {
+        // rsp and r12 need a second address byte, rbp and r13 a displacement:
+        // mov r12, [rsp]; mov r8, [r13]; mov rax, [r12+rcx*8+0x80]; mov rax, [rip+…].
+        encodes("\x4c\x8b\x24\x24", fn(a) => a.load_mem(.I64, 12, &Mem(base: RSP)));
+        encodes("\x4d\x8b\x45\0", fn(a) => a.load_mem(.I64, 8, &Mem(base: 13)));
+        encodes("\x49\x8b\x84\xcc\x80\0\0\0", fn(a) => a.load_mem(.I64, RAX, &Mem(base: 12, index: RCX, scale: 8, disp: 0x80)));
+        // sil needs a prefix that al does not.
+        encodes("\x40\x88\x37", fn(a) => a.store_mem(.U8, RSI, &Mem(base: RDI)));
+        encodes("\x88\x07", fn(a) => a.store_mem(.U8, RAX, &Mem(base: RDI)))
+    })
+}
+
+test "a constant shorter than its operand is encoded short" {
+    in_arena(fn() => {
+        // add rax, 1; add r10, 0x1000.
+        encodes("\x48\x83\xc0\x01", fn(a) => a.alu_ri(true, ALU_ADD, RAX, 1));
+        encodes("\x49\x81\xc2\0\x10\0\0", fn(a) => a.alu_ri(true, ALU_ADD, 10, 0x1000))
+    })
+}
+
+/// A function of one block with the instructions `ins`.
+one_block :: fn(ins: []const Ins) -> Fn needs Alloc {
+    f := new_fn(0);
+    b := f.new_block();
+    f.order.push(b);
+    for i in ins {
+        v := f.new_ins(i);
+        f.blocks[b].ins.push(v)
+    }
+    update_preds(&f);
+    f
+}
+
+/// Simplifies `f` as `optimize_fn` does.
+simplified :: fn(f: ^Fn) needs Alloc {
+    m := new_module();
+    _ = split_slots(f);
+    simplify(f, &m, 3);
+    remove_dead(f);
+    tidy_blocks(f);
+    assert(check_fn(f) is null)
+}
+
+test "a value stored in a slot and loaded again is the value" {
+    in_arena(fn() => {
+        f := one_block([_]Ins(
+            Ins(op: .Param),
+            Ins(op: .Slot),
+            Ins(op: .Store, a: 1, c: 0),
+            Ins(op: .Load, a: 1),
+            Ins(op: .Ret, a: 3),
+        ));
+        _ = f.new_slot(8, 8);
+        f.params.push(.I64);
+        simplified(&f);
+        assert(f.blocks[f.order[0]].ins.len is 2);
+        r := terminator(&f, f.order[0]);
+        assert(r.op is .Ret and r.a is 0)
+    })
+}
+
+test "constants fold and dead code goes" {
+    in_arena(fn() => {
+        f := one_block([_]Ins(
+            Ins(op: .Iconst, imm: 40),
+            Ins(op: .Iconst, imm: 2),
+            Ins(op: .Add, a: 0, b: 1),
+            Ins(op: .Mul, a: 2, b: 2),
+            Ins(op: .Ret, a: 2),
+        ));
+        simplified(&f);
+        assert(f.blocks[f.order[0]].ins.len is 2);
+        r := terminator(&f, f.order[0]);
+        v := &f.ins[r.a];
+        assert(v.op is .Iconst and v.imm is 42)
+    })
+}
+
+test "the form of a function is checked" {
+    in_arena(fn() => {
+        // The value 1 is read before it is made.
+        f := one_block([_]Ins(Ins(op: .Neg, a: 1), Ins(op: .Iconst, imm: 1), Ins(op: .Ret, a: 0)));
+        assert(check_fn(&f) is not null)
+    })
+}

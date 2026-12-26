@@ -12,7 +12,7 @@ pub RUNTIME_FOREIGN :: [_]string("gm_frame_scale", "gm_proc_fork", "gm_proc_fork
 
 /// The runtime's other `gm_` identifiers that do not end in a digit, sorted.
 #allow("needless-pub")
-pub RUNTIME_NAMES :: [599]string(
+pub RUNTIME_NAMES :: [622]string(
     "gm_alloc_check", "gm_alloc_tag", "gm_altstack_free", "gm_altstack_init", "gm_altstack_key",
     "gm_altstack_keyed", "gm_args", "gm_asan_enter_fiber", "gm_asan_from_fiber",
     "gm_asan_leave_fiber", "gm_asan_to_fiber", "gm_asyncify_start_rewind",
@@ -56,9 +56,13 @@ pub RUNTIME_NAMES :: [599]string(
     "gm_mulhi", "gm_net_accept", "gm_net_close", "gm_net_connect", "gm_net_error", "gm_net_init",
     "gm_net_listen", "gm_net_local_port", "gm_net_peer", "gm_net_recv", "gm_net_send",
     "gm_net_set_timeouts", "gm_net_shutdown", "gm_next_entry", "gm_node", "gm_note_failure",
-    "gm_ord", "gm_out_errno", "gm_overflow_handler", "gm_overflow_install", "gm_overflowing",
-    "gm_path", "gm_path_call", "gm_pdir", "gm_pipe_cloexec", "gm_pipe_err", "gm_pipe_ready",
-    "gm_poison", "gm_posix_spawn", "gm_proc", "gm_proc_close_in", "gm_proc_get", "gm_proc_kill",
+    "gm_nt_assert", "gm_nt_bits", "gm_nt_clause", "gm_nt_f16_get", "gm_nt_f16_set", "gm_nt_f64_int",
+    "gm_nt_finish", "gm_nt_fmax", "gm_nt_fmin", "gm_nt_join", "gm_nt_main", "gm_nt_mix",
+    "gm_nt_mix_bytes", "gm_nt_pow", "gm_nt_program", "gm_nt_result", "gm_nt_sink", "gm_nt_table",
+    "gm_nt_table_fn", "gm_nt_text", "gm_nt_text_fn", "gm_nt_value", "gm_nt_value_fn", "gm_ord",
+    "gm_out_errno", "gm_overflow_handler", "gm_overflow_install", "gm_overflowing", "gm_path",
+    "gm_path_call", "gm_pdir", "gm_pipe_cloexec", "gm_pipe_err", "gm_pipe_ready", "gm_poison",
+    "gm_posix_spawn", "gm_proc", "gm_proc_close_in", "gm_proc_get", "gm_proc_kill",
     "gm_proc_launch", "gm_proc_put", "gm_proc_read", "gm_proc_read_out", "gm_proc_try_wait",
     "gm_proc_wait", "gm_proc_wait_for", "gm_proc_write", "gm_proc_write_in", "gm_procs",
     "gm_quote_bytes", "gm_rand_fill", "gm_reparse", "gm_resolve", "gm_resume", "gm_rop",
