@@ -41,6 +41,8 @@ Emitter :: struct {
     slot_at: []i64,
     home_at: i64,
     frame: i64,
+    /// It calls functions.
+    calls: bool,
     /// From the stack pointer to the arguments on the caller's stack.
     incoming: i64,
     /// The next move of `ra.moves`.
@@ -76,6 +78,7 @@ emit_fn :: fn(m: ^Module, f: ^Fn) -> Code needs Alloc {
             }
         }
     }
+    called := calls;
     if f.sites.len > 0 { calls = true }
     at := args;
     home_at := at;
@@ -113,6 +116,7 @@ emit_fn :: fn(m: ^Module, f: ^Fn) -> Code needs Alloc {
         slot_at: slot_at,
         home_at: home_at,
         frame: frame,
+        calls: called,
         incoming: frame + 8 * pushed.len.to(i64) + 8,
         pushed: pushed,
     );
@@ -206,12 +210,22 @@ shorten :: fn(e: ^Emitter) needs Alloc {
 
 RSP_MEM :: fn(disp: i64) -> Mem => Mem(base: RSP, disp: disp)
 
+/// The largest frame that fits in what the runtime keeps free below the limit of a stack
+/// (`GM_STACK_RESERVE`) with room for the runtime's own functions: only a function that calls
+/// others checks the limit with such a frame.
+SMALL_FRAME: i64 : 1024
+
 prologue :: fn(e: ^Emitter) needs Alloc {
     o := &e.out;
-    if e.f.probe {
+    if e.f.probe and (e.calls or e.frame > SMALL_FRAME) {
         limit := e.m.extern("gm_stack_limit", true);
-        // cmp rsp, fs:[limit]; jb
-        o.op_rm(true, 0x3b, RSP, &Mem(sym: limit, tls: true));
+        at := RSP;
+        if e.frame > SMALL_FRAME {
+            at = R11;
+            o.lea(R11, &RSP_MEM(-e.frame))
+        }
+        // cmp at, fs:[limit]; jb
+        o.op_rm(true, 0x3b, at, &Mem(sym: limit, tls: true));
         l := e.label();
         o.jcc(2, l);
         e.stubs.push(Stub(label: l, site: NONE, a: null, b: null, c: null))

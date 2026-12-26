@@ -404,7 +404,7 @@ outline_body :: fn(b: ^Body, l: u32, tl: u32, body: []const lir.Inst) -> u32 nee
     c.lf = b.lf;
     c.frame = b.frame;
     c.outline = b.outline + 1;
-    c.f.probe = g.opts.checks;
+    c.f.probe = true;
     fb := c.param(.I64);
     c.frame_addr = c.get_mem(.I64, fb, FIBER_FRAME);
     c.env = c.get_mem(.I64, fb, FIBER_ENV);

@@ -564,7 +564,7 @@ lower_fn :: fn(g: ^Gen, f: u32) -> Unsup!() needs sema.Load {
     b.span = def.span;
     b.f.inline = def.hints.inline;
     b.f.cold = def.hints.cold;
-    b.f.probe = g.opts.checks;
+    b.f.probe = true;
     // The parameters as they come.
     if g.passing(def.ret) is .Address { b.out = b.param(.I64) }
     if g.is_plain(f) {
