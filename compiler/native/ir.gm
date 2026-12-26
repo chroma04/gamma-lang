@@ -23,8 +23,8 @@ insist :: fn(ok: bool) {
 
 /// The type of a value in memory, or the width of an operation. A value in a register is
 /// `I64` (integers are kept sign- or zero-extended to 64 bits by their Gamma type), `F32` or
-/// `F64`.
-pub Mt :: enum { None, U8, S8, U16, S16, U32, S32, I64, F32, F64 }
+/// `F64`, or `V128`: the 16 bytes of an SSE register, whatever lanes they are.
+pub Mt :: enum { None, U8, S8, U16, S16, U32, S32, I64, F32, F64, V128 }
 
 /// A condition: of integers (signed `Lt`…, unsigned `Ult`…), and for floats `Eq`, `Ne` and
 /// the unsigned ones, where a NaN makes all but `Ne` false.
@@ -118,6 +118,17 @@ pub Op :: enum {
     /// The bits of an integer as a float of type `ty`, and of a float of type `ty` as an integer.
     BitsToF,
     FToBits,
+    // Operations on whole SSE registers. `x` is the instruction: its second opcode byte, and
+    // above it its prefix. Floats may be operands too: they are the first lane of a register
+    // where the others may be anything.
+    /// `a op b`; if `n` is not 0, with the immediate byte `imm`.
+    Vop,
+    /// `op a`.
+    Vop1,
+    /// Lanes of `a` shifted by `imm` bits; bits 16 to 18 of `x` are part of the instruction.
+    Vshi,
+    /// An integer made of the sign bits of the lanes of `a`.
+    Vmask,
     /// A call of symbol `imm`, or if `a` is a value, of that address, with `args`; the value
     /// is of type `ty`. `Res2` is the second word a call `a` returns, of type `ty`.
     Call,
@@ -268,7 +279,34 @@ new_ins :: fn(f: ^Fn, i: Ins) -> u32 needs Alloc {
 /// The arguments of the phi, call or switch `i`.
 args_of :: fn(f: ^const Fn, i: ^const Ins) -> []u32 => f.pool.items[i.x..i.x + i.n]
 
-pub is_float_mt :: fn(t: Mt) -> bool => t in (.F32, .F64)
+// The instructions of vector operations that some pass knows.
+UNPCKLPD: u32 : 0x6614
+UNPCKHPD: u32 : 0x6615
+SHUFPD: u32 : 0x66c6
+SHUFPS: u32 : 0x00c6
+CMPPD: u32 : 0x66c2
+CMPPS: u32 : 0x00c2
+/// The low lane of `b` and the high one of `a`, of 8 bytes.
+MOVSD: u32 : 0xf210
+PAND: u32 : 0x66db
+PANDN: u32 : 0x66df
+POR: u32 : 0x66eb
+PXOR: u32 : 0x66ef
+PSUBB: u32 : 0x66f8
+PSUBUSW: u32 : 0x66d9
+PMINUB: u32 : 0x66da
+PMULLW: u32 : 0x66d5
+PCMPEQB: u32 : 0x6674
+PCMPGTB: u32 : 0x6664
+PACKSSDW: u32 : 0x666b
+PACKSSWB: u32 : 0x6663
+PUNPCKLBW: u32 : 0x6660
+PUNPCKHBW: u32 : 0x6668
+PMOVMSKB: u32 : 0x66d7
+PSLLW_7: u32 : 0x6_6671
+
+/// Whether values of type `t` are in SSE registers.
+pub is_float_mt :: fn(t: Mt) -> bool => t in (.F32, .F64, .V128)
 
 /// The size in bytes of a value of type `t` in memory.
 pub mt_size :: fn(t: Mt) -> u64 => match t {
@@ -277,6 +315,7 @@ pub mt_size :: fn(t: Mt) -> u64 => match t {
     .U16 => .S16 => 2,
     .U32 => .S32 => .F32 => 4,
     .I64 => .F64 => 8,
+    .V128 => 16,
 }
 
 /// Whether instruction `i` has a value.
@@ -289,7 +328,7 @@ has_value :: fn(i: ^const Ins) -> bool => match i.op {
 /// Whether the value of `i` is a float.
 is_float_val :: fn(i: ^const Ins) -> bool => match i.op {
     .Fconst => .Param => .Phi => .Copy => .Load => .TlsLoad => .Call => .Res2 => is_float_mt(i.ty),
-    .Fadd => .Fsub => .Fmul => .Fdiv => .Fsqrt => .Fneg => .Fabs => .IntToF => .FToF => .BitsToF => true,
+    .Fadd => .Fsub => .Fmul => .Fdiv => .Fsqrt => .Fneg => .Fabs => .IntToF => .FToF => .BitsToF => .Vop => .Vop1 => .Vshi => true,
     .Sel => is_float_mt(i.ty),
     _ => false,
 }
@@ -305,7 +344,7 @@ is_pure :: fn(op: Op) -> bool => match op {
     .Iconst => .Fconst => .Slot => .Sym => .TlsAddr => .Copy => true,
     .Add => .Sub => .Mul => .And => .Or => .Xor => .Shl => .Shr => .Sar => .Neg => .Not => .Rotl => .MulHiU => .MulHiS => true,
     .Ext => .Bsr => .Bsf => .Bswap => .Cmp => .Fcmp => .Sel => true,
-    .Fadd => .Fsub => .Fmul => .Fdiv => .Fsqrt => .Fneg => .Fabs => .IntToF => .FToInt => .FToF => .BitsToF => .FToBits => true,
+    .Fadd => .Fsub => .Fmul => .Fdiv => .Fsqrt => .Fneg => .Fabs => .IntToF => .FToInt => .FToF => .BitsToF => .FToBits => .Vop => .Vop1 => .Vshi => .Vmask => true,
     _ => false,
 }
 

@@ -135,7 +135,7 @@ INT_ARGS :: [_]u8(7, 6, 2, 1, 8, 9)
 for_each_use :: fn(E: effects, fun: ^const Fn, i: ^const Ins, f: fn(v: u32, when_: When, must: bool) needs E) needs E {
     use :: fn(v: u32, w: When, must: bool) needs E { if v is not NONE { f(v, w, must) } };
     match i.op {
-        .Sub => .SubO => .Fsub => .Fdiv => {
+        .Sub => .SubO => .Fsub => .Fdiv => .Vop => {
             use(i.a, .Normal, false);
             use(i.b, .Late, false)
         }
@@ -484,7 +484,7 @@ set_hint :: fn(a: ^Regs, v: u32, i: ^const Ins, it: ^Interval) {
             if a.partner[v] is NONE or a.pos[x] < a.pos[v] { a.partner[v] = x }
         }
         .Sel => if a.partner[v] is NONE { a.partner[v] = i.b }
-        .Add => .Sub => .Mul => .And => .Or => .Xor => .Shl => .Shr => .Sar => .Rotl => .Neg => .Not => .Bswap => .Ext => .AddO => .SubO => .MulO => .Fadd => .Fsub => .Fmul => .Fdiv => .Fneg => .Fabs => if a.partner[v] is NONE { a.partner[v] = i.a }
+        .Add => .Sub => .Mul => .And => .Or => .Xor => .Shl => .Shr => .Sar => .Rotl => .Neg => .Not => .Bswap => .Ext => .AddO => .SubO => .MulO => .Fadd => .Fsub => .Fmul => .Fdiv => .Fneg => .Fabs => .Vop => .Vshi => if a.partner[v] is NONE { a.partner[v] = i.a }
         _ => {}
     }
 }

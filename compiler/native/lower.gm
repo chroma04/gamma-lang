@@ -448,11 +448,7 @@ zero_mem :: fn(b: ^Body, dst: u32, n: u64) needs Alloc {
 temp_slot :: fn(b: ^Body, t: Ty) -> u32 needs Alloc => b.slot_bytes(b.g.size_of(t), b.g.align_of(t))
 
 slot_bytes :: fn(b: ^Body, size: u64, align: u64) -> u32 needs Alloc {
-    if align <= 16 { return b.slot_addr(b.f.new_slot(size, align)) }
-    // The stack is aligned to 16 bytes: a larger slot has room for an aligned value.
-    s := b.slot_addr(b.f.new_slot(size + align, 16));
-    x := b.op_imm(.Add, s, (align - 1).to(i64));
-    b.op_imm(.And, x, -(align.to(i64)))
+    b.slot_addr(b.f.new_slot(size, align))
 }
 
 /// The value of type `t` at `a`: read now if it is a scalar, else the address itself.

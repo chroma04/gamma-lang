@@ -1,0 +1,321 @@
+// Vector operations in SSE registers, for the vectors that fill whole ones and the operations
+// that every x86-64 processor has an instruction for. `lower_vector.gm` does the others one
+// lane at a time: each function here returns `null` then, having added nothing.
+
+ast :: import "../ast"
+tir :: import "../tir"
+
+/// The most registers that a vector takes here.
+MAX_PARTS: u64 : 8
+
+/// The number of 16-byte registers that a vector fills, if it fills whole ones.
+parts_of :: fn(g: ^Gen, t: Ty) -> ?u64 needs Alloc {
+    l := g.lanes_of(t);
+    n := l.n * l.size;
+    if n % 16 is 0 and n / 16 >= 1 and n / 16 <= MAX_PARTS => n / 16 else null
+}
+
+/// What the lanes of a vector are to the processor.
+Lane :: struct {
+    float: bool,
+    signed: bool,
+    size: u64,
+}
+
+lane_kind :: fn(g: ^Gen, t: Ty) -> ?Lane needs Alloc => match g.kind_of(t) {
+    .Float(32) => Lane(float: true, signed: true, size: 4),
+    .Float(64) => Lane(float: true, signed: true, size: 8),
+    .Float(_) => null,
+    .Bool => Lane(float: false, signed: false, size: 1),
+    _ => {
+        n := g.num_of(t) or return null;
+        if num_exact(n) and n.size <= 8 => Lane(float: false, signed: n.signed, size: n.size) else null
+    }
+}
+
+vop :: fn(b: ^Body, code: u32, x, y: u32) -> u32 needs Alloc => b.add(Ins(op: .Vop, ty: .V128, x: code, a: x, b: y))
+
+vop_imm :: fn(b: ^Body, code: u32, x, y: u32, imm: i64) -> u32 needs Alloc => b.add(Ins(op: .Vop, ty: .V128, x: code, a: x, b: y, n: 1, imm: imm))
+
+vzero :: fn(b: ^Body) -> u32 needs Alloc => b.add(Ins(op: .Fconst, ty: .V128))
+
+/// The instruction for lanes of 1, 2, 4 and 8 bytes: `base` and what follows it.
+by_size :: fn(base: u32, size: u64) -> u32 => base + (match size {
+    1 => 0,
+    2 => 1,
+    4 => 2,
+    _ => 3,
+})
+
+/// The vector of type `t` whose register `k` is `f(k)`.
+make_parts_of :: fn(b: ^Body, t: Ty, n: u64, f: fn(k: u64) -> u32 needs Alloc) -> Val needs Alloc {
+    res := b.temp_slot(t);
+    for k in 0..n { b.set_mem(.V128, res, f(k), k * 16) }
+    .At(res)
+}
+
+part :: fn(b: ^Body, a: u32, k: u64) -> u32 needs Alloc => b.get_mem(.V128, a, k * 16)
+
+/// A register with `v` in every lane.
+splat :: fn(b: ^Body, l: Lane, v: u32) -> u32 needs Alloc {
+    if l.float { return if l.size is 8 => b.vop(UNPCKLPD, v, v) else b.vop_imm(SHUFPS, v, v, 0) }
+    x := v;
+    if l.size < 8 {
+        mt := unsigned(l.size);
+        ones: i64 = match l.size {
+            1 => 0x0101_0101_0101_0101,
+            2 => 0x0001_0001_0001_0001,
+            _ => 0x0000_0001_0000_0001,
+        };
+        x = b.op2(.Mul, b.add(Ins(op: .Ext, ty: mt, a: v)), b.int(ones))
+    }
+    y := b.add(Ins(op: .BitsToF, ty: .F64, a: x));
+    b.vop(UNPCKLPD, y, y)
+}
+
+/// The vector of type `t` with every lane `v`.
+splat_simd :: fn(b: ^Body, t: Ty, v: u32) -> ?Val needs Alloc {
+    if not b.g.is_vector(t) { return null }
+    n := b.g.parts_of(t) or return null;
+    l := b.g.lane_kind(b.g.lanes_of(t).lane) or return null;
+    x := b.splat(l, v);
+    b.make_parts_of(t, n, fn(_: u64) -> u32 needs Alloc => x)
+}
+
+binary_simd :: fn(b: ^Body, t: Ty, op: tir.BinOp, x, y: u32) -> ?Val needs Alloc {
+    n := b.g.parts_of(t) or return null;
+    l := b.g.lane_kind(b.g.lanes_of(t).lane) or return null;
+    code: u32 = if l.float {
+        p: u32 = if l.size is 8 => 0x6600 else 0;
+        match op {
+            .Add(_) => p | 0x58,
+            .Sub(_) => p | 0x5c,
+            .Mul(_) => p | 0x59,
+            .Div => p | 0x5e,
+            _ => return null,
+        }
+    } else {
+        // Without checks an overflow may do anything.
+        wraps :: fn(fl: ast.Flavor) -> bool => fl is .Wrap or (fl is .Checked and not b.g.opts.checks);
+        match op {
+            .Add(fl) => if not wraps(fl) { return null } else if l.size is 8 { 0x66d4 } else { by_size(0x66fc, l.size) }
+            .Sub(fl) => if wraps(fl) => by_size(0x66f8, l.size) else return null,
+            .Mul(fl) => if wraps(fl) and l.size is 2 => PMULLW else return null,
+            .BitAnd => PAND,
+            .BitOr => POR,
+            .BitXor => PXOR,
+            _ => return null,
+        }
+    };
+    b.make_parts_of(t, n, fn(k: u64) -> u32 needs Alloc {
+        p := b.part(x, k);
+        b.vop(code, p, b.part(y, k))
+    })
+}
+
+/// Shifts every lane by `by` bits, which is less than their number.
+shift_simd :: fn(b: ^Body, t: Ty, left: bool, x, by: u32) -> ?Val needs Alloc {
+    n := b.g.parts_of(t) or return null;
+    l := b.g.lane_kind(b.g.lanes_of(t).lane) or return null;
+    if l.size is 1 or (l.size is 8 and l.signed and not left) { return null }
+    base: u32 = if left => 0x66f0 else if l.signed => 0x66e0 else 0x66d0;
+    code := by_size(base, l.size);
+    count := b.add(Ins(op: .BitsToF, ty: .F64, a: by));
+    b.make_parts_of(t, n, fn(k: u64) -> u32 needs Alloc => b.vop(code, b.part(x, k), count))
+}
+
+/// For each lane of `x` and `y`, all ones if the comparison holds, else zeros. `null` if there
+/// is no such instruction.
+lanes_compare :: fn(b: ^Body, l: Lane, op: tir.Builtin, x, y: u32) -> ?u32 needs Alloc {
+    if l.float {
+        code: u32 = if l.size is 8 => CMPPD else CMPPS;
+        return match op {
+            .LaneEq => b.vop_imm(code, x, y, 0),
+            .LaneNe => b.vop_imm(code, x, y, 4),
+            .LaneLt => b.vop_imm(code, x, y, 1),
+            .LaneLe => b.vop_imm(code, x, y, 2),
+            .LaneGt => b.vop_imm(code, y, x, 1),
+            _ => b.vop_imm(code, y, x, 2),
+        }
+    }
+    if l.size is 8 { return null }
+    flip :: fn(m: u32) -> u32 needs Alloc => b.vop(PCMPEQB, m, b.vzero());
+    if op in (.LaneEq, .LaneNe) {
+        m := b.vop(by_size(PCMPEQB, l.size), x, y);
+        return if op is .LaneEq => m else flip(m)
+    }
+    if not l.signed and l.size <= 2 {
+        // `x <= y` where the smaller one is `x`.
+        lo := if op in (.LaneLe, .LaneGt) => x else y;
+        hi := if op in (.LaneLe, .LaneGt) => y else x;
+        m := if l.size is 1 => b.vop(PCMPEQB, b.vop(PMINUB, lo, hi), lo) else b.vop(PCMPEQB + 1, b.vop(PSUBUSW, lo, hi), b.vzero());
+        return if op in (.LaneLe, .LaneGe) => m else flip(m)
+    }
+    p := x;
+    q := y;
+    if not l.signed {
+        top := b.splat(l, b.int(0x8000_0000));
+        p = b.vop(PXOR, x, top);
+        q = b.vop(PXOR, y, top)
+    }
+    code := by_size(PCMPGTB, l.size);
+    match op {
+        .LaneGt => b.vop(code, p, q),
+        .LaneLt => b.vop(code, q, p),
+        .LaneLe => flip(b.vop(code, p, q)),
+        _ => flip(b.vop(code, q, p)),
+    }
+}
+
+/// The mask of type `t`, of `n` lanes, whose lanes of `size` bytes are all ones or zeros in
+/// `ms`.
+pack_mask :: fn(b: ^Body, t: Ty, n, size: u64, ms: []u32) -> Val needs Alloc {
+    count := ms.len;
+    s := size;
+    while s > 1 {
+        half := (count + 1) / 2;
+        for k in 0..half {
+            x := ms[2 * k];
+            y := if 2 * k + 1 < count => ms[2 * k + 1] else x;
+            // Lanes of 8 bytes give their low halves; the others are cut with saturation, which
+            // leaves zeros and ones as they are.
+            ms[k] = match s {
+                8 => b.vop_imm(SHUFPS, x, y, 0x88),
+                4 => b.vop(PACKSSDW, x, y),
+                _ => b.vop(PACKSSWB, x, y),
+            }
+        }
+        count = half;
+        s = s / 2
+    }
+    res := b.temp_slot(t);
+    for k in 0..count {
+        v := b.vop(PSUBB, b.vzero(), ms[k]);
+        if n >= 16 { b.set_mem(.V128, res, v, u64(k) * 16) } else { b.set_mem(unsigned(n), res, b.add(Ins(op: .FToBits, ty: .F64, a: v))) }
+    }
+    .At(res)
+}
+
+compare_simd :: fn(b: ^Body, t, vt: Ty, op: tir.Builtin, x, y: u32) -> ?Val needs Alloc {
+    lanes := b.g.lanes_of(vt);
+    n := b.g.parts_of(vt) or return null;
+    l := b.g.lane_kind(lanes.lane) or return null;
+    if (not l.float and l.size is 8) or lanes.n not in (2, 4, 8, 16, 32, 64, 128) { return null }
+    ms := list(u32);
+    for k in 0..n {
+        p := b.part(x, k);
+        ms.push(b.lanes_compare(l, op, p, b.part(y, k))?)
+    }
+    b.pack_mask(t, lanes.n, l.size, ms.items)
+}
+
+/// `all`, `any` and `first` of a mask of `n` lanes at `a` that fills registers.
+mask_simd :: fn(b: ^Body, t: Ty, op: tir.Builtin, n: u64, a: u32) -> ?Val needs Alloc {
+    if n not in (16, 32) or op is .MaskCount { return null }
+    acc := NONE;
+    for k in 0..n / 16 {
+        m := b.add(Ins(op: .Vmask, x: PMOVMSKB, a: b.add(Ins(op: .Vshi, ty: .V128, x: PSLLW_7, a: b.part(a, k), imm: 7))));
+        acc = if k is 0 => m else b.op2(.Or, acc, b.op_imm(.Shl, m, (k * 16).to(i64)))
+    }
+    match op {
+        .MaskAll => .V(b.cmp_imm(.Eq, acc, (i64(1) << n) - 1)),
+        .MaskAny => .V(b.cmp_imm(.Ne, acc, 0)),
+        _ => b.optional(t, b.cmp_imm(.Ne, acc, 0), fn() -> Val needs Alloc => .V(b.add(Ins(op: .Bsf, a: acc)))),
+    }
+}
+
+/// `m.select(x, y)` for the mask at `m`.
+select_simd :: fn(b: ^Body, t: Ty, m, x, y: u32) -> ?Val needs Alloc {
+    lanes := b.g.lanes_of(t);
+    n := b.g.parts_of(t) or return null;
+    l := b.g.lane_kind(lanes.lane) or return null;
+    if lanes.n not in (2, 4, 8, 16, 32, 64, 128) { return null }
+    ms := list(u32);
+    if lanes.n >= 16 { for k in 0..lanes.n / 16 { ms.push(b.part(m, k)) } } else { ms.push(b.add(Ins(op: .BitsToF, ty: .F64, a: b.get_mem(unsigned(lanes.n), m)))) }
+    for k in 0..ms.len { ms.items[k] = b.vop(PSUBB, b.vzero(), ms[k]) }
+    s: u64 = 1;
+    while s < l.size {
+        wider := list(u32);
+        for v in ms.items {
+            if u64(wider.len) < n { wider.push(b.vop(by_size(PUNPCKLBW, s), v, v)) }
+            if u64(wider.len) < n { wider.push(b.vop(by_size(PUNPCKHBW, s), v, v)) }
+        }
+        ms = wider;
+        s = s * 2
+    }
+    b.make_parts_of(t, n, fn(k: u64) -> u32 needs Alloc {
+        w := ms[k.to(usize)];
+        yes := b.vop(PAND, b.part(x, k), w);
+        b.vop(POR, yes, b.vop(PANDN, w, b.part(y, k)))
+    })
+}
+
+least_simd :: fn(b: ^Body, t: Ty, min_: bool, x, y: u32) -> ?Val needs Alloc {
+    n := b.g.parts_of(t) or return null;
+    l := b.g.lane_kind(b.g.lanes_of(t).lane) or return null;
+    if l.float { return null }
+    code: u32 = if l.size is 1 and not l.signed {
+        if min_ => PMINUB else 0x66de
+    } else if l.size is 2 and l.signed {
+        if min_ => 0x66ea else 0x66ee
+    } else { return null };
+    b.make_parts_of(t, n, fn(k: u64) -> u32 needs Alloc {
+        p := b.part(x, k);
+        b.vop(code, p, b.part(y, k))
+    })
+}
+
+/// The square root of each lane, or its absolute value.
+map_simd :: fn(b: ^Body, t: Ty, root: bool, x: u32) -> ?Val needs Alloc {
+    n := b.g.parts_of(t) or return null;
+    l := b.g.lane_kind(b.g.lanes_of(t).lane) or return null;
+    if not l.float { return null }
+    p: u32 = if l.size is 8 => 0x6600 else 0;
+    if root { return b.make_parts_of(t, n, fn(k: u64) -> u32 needs Alloc => b.add(Ins(op: .Vop1, ty: .V128, x: p | 0x51, a: b.part(x, k)))) }
+    sign := b.sign_bits(l);
+    b.make_parts_of(t, n, fn(k: u64) -> u32 needs Alloc => b.vop(PANDN, sign, b.part(x, k)))
+}
+
+negate_simd :: fn(b: ^Body, t: Ty, x: u32) -> ?Val needs Alloc {
+    n := b.g.parts_of(t) or return null;
+    l := b.g.lane_kind(b.g.lanes_of(t).lane) or return null;
+    if not l.float { return null }
+    sign := b.sign_bits(l);
+    b.make_parts_of(t, n, fn(k: u64) -> u32 needs Alloc => b.vop(PXOR, b.part(x, k), sign))
+}
+
+/// A register with only the sign bit of each float set.
+sign_bits :: fn(b: ^Body, l: Lane) -> u32 needs Alloc {
+    v := b.add(Ins(op: .Fconst, ty: .F64, imm: if l.size is 8 => i64.min else i64.min | 0x8000_0000));
+    b.vop(UNPCKLPD, v, v)
+}
+
+/// The lanes `lanes` of the vector at `x`, followed by that at `y`: with 8-byte lanes any two
+/// make a register; with 4-byte lanes, two of one register and two of another.
+shuffle_simd :: fn(b: ^Body, t, vt: Ty, x, y: u32, lanes: []const u64) -> ?Val needs Alloc {
+    n := b.g.parts_of(t) or return null;
+    from := b.g.lanes_of(vt);
+    if b.g.parts_of(vt) is null { return null }
+    l := b.g.lane_kind(from.lane) or return null;
+    if l.size not in (4, 8) { return null }
+    per := 16 / l.size;
+    if l.size is 4 {
+        for k in 0..n * 2 { if lanes[(2 * k).to(usize)] / 4 is not lanes[(2 * k + 1).to(usize)] / 4 { return null } }
+    }
+    reg_of :: fn(j: u64) -> u32 needs Alloc => if j < from.n => b.part(x, j / per) else b.part(y, (j - from.n) / per);
+    b.make_parts_of(t, n, fn(k: u64) -> u32 needs Alloc {
+        at :: fn(j: u64) -> u64 => lanes[(k * per + j).to(usize)];
+        if l.size is 8 {
+            p := reg_of(at(0));
+            q := reg_of(at(1));
+            return match (at(0) % 2, at(1) % 2) {
+                (0, 0) => b.vop(UNPCKLPD, p, q),
+                (1, 1) => b.vop(UNPCKHPD, p, q),
+                (i, j) => b.vop_imm(SHUFPD, p, q, (i | j << 1).to(i64)),
+            }
+        }
+        p := reg_of(at(0));
+        q := reg_of(at(2));
+        b.vop_imm(SHUFPS, p, q, (at(0) % 4 + at(1) % 4 * 4 + at(2) % 4 * 16 + at(3) % 4 * 64).to(i64))
+    })
+}

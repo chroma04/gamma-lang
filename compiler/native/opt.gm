@@ -425,6 +425,13 @@ load_const :: fn(m: ^const Module, sym: u32, off: i64, ty: Mt) -> ?Ins {
     if not d.constant or off < 0 { return null }
     at := off.bits(u64);
     n := mt_size(ty);
+    if ty is .V128 {
+        // Only zeros are constants that need no memory.
+        if at + n > u64(d.bytes.len) { return null }
+        for x in d.bytes.items[at.to(usize)..(at + n).to(usize)] { if x is not 0 { return null } }
+        for r in d.relocs.items { if r.at < at + n and at < r.at + 8 { return null } }
+        return Ins(op: .Fconst, ty: ty)
+    }
     if at + n > u64(d.bytes.len) { return null }
     for r in d.relocs.items {
         if r.at is at and n is 8 and ty is .I64 { return Ins(op: .Sym, x: r.sym, imm: r.addend) }
@@ -440,10 +447,68 @@ load_const :: fn(m: ^const Module, sym: u32, off: i64, ty: Mt) -> ?Ins {
     Ins(op: .Iconst, imm: eval_ext(ty, x.bits(i64)))
 }
 
+/// The value whose first 8 bytes are those of `v`, without what makes the others.
+low_lane :: fn(f: ^const Fn, v: u32) -> u32 {
+    i := &f.ins.items[v];
+    if i.op is not .Vop { return v }
+    if i.x is UNPCKLPD { return low_lane(f, i.a) }
+    if i.x is MOVSD { return low_lane(f, i.b) }
+    v
+}
+
+/// Whether each byte of the register `v` is all ones or zeros.
+is_full :: fn(f: ^const Fn, v: u32, depth: u32 = 0) -> bool {
+    i := &f.ins.items[v];
+    if i.op is not .Vop or depth > 4 { return false }
+    if i.x in (PCMPEQB, PCMPEQB + 1, PCMPEQB + 2, PCMPGTB, PCMPGTB + 1, PCMPGTB + 2, CMPPD, CMPPS) { return true }
+    i.x in (PAND, POR, PACKSSDW, PACKSSWB, SHUFPS) and is_full(f, i.a, depth + 1) and is_full(f, i.b, depth + 1)
+}
+
+/// The register with ones where the bytes of the mask `v` are 1, if `v` was made from it.
+full_mask :: fn(f: ^const Fn, v: u32) -> ?u32 {
+    i := &f.ins.items[v];
+    if i.op is .Vop and i.x is PSUBB and is_vzero(f, i.a) and is_full(f, i.b) => i.b else null
+}
+
+is_vzero :: fn(f: ^const Fn, v: u32) -> bool => f.ins[v].op is .Fconst and f.ins[v].imm is 0
+
+fold_vop :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
+    f := o.f;
+    i := &f.ins.items[v];
+    if i.x is UNPCKLPD {
+        i.a = low_lane(f, i.a);
+        i.b = low_lane(f, i.b)
+    } else if i.x is MOVSD {
+        i.b = low_lane(f, i.b)
+    } else if i.x is UNPCKHPD {
+        x := &f.ins.items[i.a];
+        if i.a is i.b and x.op is .Vop and x.x is UNPCKLPD {
+            i.x = UNPCKLPD;
+            i.a = x.b;
+            i.b = i.a
+        }
+    } else if i.x is PSUBB and is_vzero(f, i.a) {
+        if m? = full_mask(f, i.b) { f.ins.items[v] = Ins(op: .Copy, ty: .V128, a: m) }
+    } else if i.x is PCMPEQB and is_vzero(f, i.b) {
+        if m? = full_mask(f, i.a) { i.a = m }
+    } else if i.x in (PAND, POR) {
+        p := full_mask(f, i.a) or return;
+        q := full_mask(f, i.b) or return;
+        zero := f.ins[i.a].a;
+        w := o.add_ins(out, b, Ins(op: .Vop, ty: .V128, x: i.x, a: p, b: q));
+        f.ins.items[v] = Ins(op: .Vop, ty: .V128, x: PSUBB, a: zero, b: w)
+    }
+}
+
 /// Simplifies the instruction `v` in place. What it needs besides goes to `out`.
 fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
     f := o.f;
     i := &f.ins.items[v];
+    // Operations on scalar floats read only the first lane.
+    if i.ty is .F64 and i.op in (.Fadd, .Fsub, .Fmul, .Fdiv, .Fsqrt, .Fneg, .Fabs, .FToInt, .FToBits) {
+        i.a = low_lane(f, i.a);
+        if i.b is not NONE { i.b = low_lane(f, i.b) }
+    }
     copy :: fn(x: u32) { f.ins.items[v] = Ins(op: .Copy, ty: if is_float_val(&f.ins.items[x]) => .F64 else .I64, a: x) };
     int :: fn(x: i64) { f.ins.items[v] = Ins(op: .Iconst, imm: x) };
     match i.op {
@@ -477,6 +542,14 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
                     _ => x.imm ~ y,
                 });
                 return
+            }
+            // The low bits of an address of a function, which is aligned to `CODE_ALIGN`.
+            if i.op is .And and x.op is .Sym and o.m.syms[x.x].kind is .Code and x.imm >= 0 and x.imm < CODE_ALIGN {
+                if y >= 0 and y < CODE_ALIGN { return int(x.imm & y) }
+                if y < 0 and -y <= CODE_ALIGN {
+                    f.ins.items[v] = Ins(op: .Sym, x: x.x, imm: x.imm & y);
+                    return
+                }
             }
             match i.op {
                 .Add => {
@@ -658,6 +731,12 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
             x := &f.ins.items[i.a];
             if x.op is .BitsToF and x.ty is i.ty and i.ty is .F64 { return copy(x.a) }
             if x.op is .Fconst { int(x.imm) }
+        }
+        .Vop => o.fold_vop(v, out, b),
+        .Vmask => {
+            x := f.ins[i.a];
+            if i.x is not PMOVMSKB or x.op is not .Vshi or x.x is not PSLLW_7 { return }
+            if m? = full_mask(f, x.a) { i.a = m }
         }
         .BitsToF => {
             x := &f.ins.items[i.a];

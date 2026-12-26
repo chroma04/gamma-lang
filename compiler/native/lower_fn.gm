@@ -529,25 +529,17 @@ frame_up :: fn(b: ^Body, levels: u32) -> u32 needs Alloc {
 
 /// The address of local `l`.
 local_addr :: fn(b: ^Body, l: u32) -> u32 needs Alloc => match b.locals[l] {
-    .Slot(s) => b.slot_home(s, b.lf?.locals[l].ty),
+    .Slot(s) => b.slot_addr(s),
     .Frame(off) => b.offset(b.frame_addr, off),
     .At(a) => a,
     .None => b.int(8),
-}
-
-/// The address of the value of type `t` in slot `s` (`new_home`).
-slot_home :: fn(b: ^Body, s: u32, t: Ty) -> u32 needs Alloc {
-    a := b.g.align_of(t);
-    p := b.slot_addr(s);
-    if a <= 16 => p else b.op_imm(.And, b.op_imm(.Add, p, (a - 1).to(i64)), -(a.to(i64)))
 }
 
 /// A stack slot for a local of type `t`.
 new_home :: fn(b: ^Body, t: Ty) -> Home needs Alloc {
     n := b.g.size_of(t);
     if n is 0 { return .None }
-    a := b.g.align_of(t);
-    .Slot(if a <= 16 => b.f.new_slot(n, a) else b.f.new_slot(n + a, 16))
+    .Slot(b.f.new_slot(n, b.g.align_of(t)))
 }
 
 // ---------------------------------------------------------------------------------
@@ -697,7 +689,7 @@ ret_addr :: fn(b: ^Body) -> u32 needs Alloc {
     if b.ret_slot is NONE {
         if .Slot(s) = b.new_home(t) { b.ret_slot = s } else { return b.int(8) }
     }
-    b.slot_home(b.ret_slot, t)
+    b.slot_addr(b.ret_slot)
 }
 
 /// Returns the value at `ret_addr`.

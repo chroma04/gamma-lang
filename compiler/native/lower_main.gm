@@ -50,9 +50,6 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
     g.m.syms.items[cs].global = true;
     if entries.len > 0 { try g.lower_main(entries, select) }
     for k, name in enumerate(g.s.exports.items) { try g.lower_c_entry(g.s.export_fns[k], g.m.add_sym(Sym(name: name, kind: .Code, global: true))) }
-    codes := list(Code);
-    done: usize = 0;
-    text := list(u8);
     while job? = g.queue.pop() {
         match job {
             .Fn(f) => try g.lower_fn(f),
@@ -66,17 +63,29 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
             }
         }
     }
-    // What the passes make for a function goes once its code is there.
+    text := list(u8);
+    all := new_program(&g.m, g.funcs.items);
+    // What the passes make for a function goes once its new body or its code is there.
     work := arena.new();
     defer work.deinit();
-    while done < g.funcs.len {
+    for at in all.callees_first().items {
+        k := usize(at);
         with work.allocator() {
-            f := g.funcs[done].copy_fn();
-            c := compile_fn(&g.m, &f, &opts, done, &text);
+            f := g.funcs[k].copy_fn();
+            optimize_fn(&all, &f, &opts, k, &text);
+            with g.m.alloc { g.funcs.items[k] = f.copy_fn() }
+        }
+        all.finished(k, &g.funcs.items[k]);
+        work.reset()
+    }
+    codes := list(Code);
+    for k in all.reached().items {
+        with work.allocator() {
+            f := g.funcs[k].copy_fn();
+            c := compile_fn(&g.m, &f, &opts, k, &text);
             with g.m.alloc { codes.push(c.kept()) }
         }
-        work.reset();
-        done += 1
+        work.reset()
     }
     Output(text: string(text.items), object: write_object(&g.m, codes.items), libs: g.libs.items)
 }
@@ -114,17 +123,11 @@ copied :: fn(T: type, xs: []const T) -> List(T) needs Alloc {
     l
 }
 
-/// The machine code of `f`.
-compile_fn :: fn(m: ^Module, f: ^Fn, opts: ^const Options, index: usize, text: ^List(u8)) -> Code needs Alloc {
-    name := m.syms[f.sym].name;
-    passes := if index < opts.limit => opts.passes else 0;
-    dump := opts.dump.len > 0 and (str.contains(name, opts.dump) or opts.dump is str.format("{}", index));
-    check :: fn(pass: string) needs Alloc {
-        if dump { text.extend(str.format("== {} {} after {}\n{}", index, name, pass, dump_fn(f))) }
-        if opts.verify and pass is not "select_instructions" {
-            if wrong? = check_fn(f) { trap(str.format("native back end: {} ({}) after {}: {}\n{}", name, index, pass, wrong, dump_fn(f))) }
-        }
-    };
+/// Simplifies function `at` of the program, whose body is `f` now, and takes in what it calls.
+optimize_fn :: fn(p: ^Program, f: ^Fn, opts: ^const Options, at: usize, text: ^List(u8)) needs Alloc {
+    m := p.m;
+    passes := if at < opts.limit => opts.passes else 0;
+    check :: fn(pass: string) needs Alloc { look(m, f, opts, at, pass, text) };
     // What follows the last jump is never reached.
     for b in f.order.items {
         xs := f.blocks[b].ins.items;
@@ -132,20 +135,44 @@ compile_fn :: fn(m: ^Module, f: ^Fn, opts: ^const Options, index: usize, text: ^
     }
     update_preds(f);
     check("lowering");
-    if passes & 1 is not 0 { tidy_blocks(f); check("tidy_blocks") }
-    if passes & 2 is not 0 { _ = split_slots(f); check("split_slots") }
-    if passes & 4 is not 0 { simplify(f, m, 3); check("simplify") }
-    if passes & 8 is not 0 and split_slots(f) {
-        check("split_slots 2");
-        simplify(f, m, 2);
-        check("simplify 2")
+    tidy_blocks(f);
+    // Functions keep their frames in a Debug build, for its backtraces.
+    inlines := not opts.debug and passes & 32 is not 0;
+    if inlines and inline_calls(p, f, at) { check("inline_calls") }
+    if passes & 1 is 0 { return }
+    for round in 0..INLINE_ROUNDS {
+        _ = split_slots(f);
+        check("split_slots");
+        simplify(f, m, 3);
+        check("simplify");
+        if split_slots(f) { simplify(f, m, 2) }
+        check("simplify again");
+        // The calls of functions that are known only now.
+        if not inlines or round + 1 is INLINE_ROUNDS or not inline_calls(p, f, at) { break }
+        check("inline_calls again")
     }
     remove_dead(f);
-    check("remove_dead");
-    if passes & 16 is not 0 { tidy_blocks(f); check("tidy_blocks 2") }
+    tidy_blocks(f);
+    check("optimize_fn")
+}
+
+/// How many times the calls of a function are looked at.
+INLINE_ROUNDS :: 3
+
+/// Checks and shows `f` after `pass`, if asked to.
+look :: fn(m: ^const Module, f: ^Fn, opts: ^const Options, at: usize, pass: string, text: ^List(u8)) needs Alloc {
+    if not opts.verify and opts.dump.len is 0 { return }
+    name := m.syms[f.sym].name;
+    if opts.dump.len > 0 and (str.contains(name, opts.dump) or opts.dump is str.format("{}", at)) { text.extend(str.format("== {} {} after {}\n{}", at, name, pass, dump_fn(f))) }
+    if opts.verify and pass is not "select_instructions" {
+        if wrong? = check_fn(f) { trap(str.format("native back end: {} ({}) after {}: {}\n{}", name, at, pass, wrong, dump_fn(f))) }
+    }
+}
+
+/// The machine code of `f`.
+compile_fn :: fn(m: ^Module, f: ^Fn, opts: ^const Options, at: usize, text: ^List(u8)) -> Code needs Alloc {
     select_instructions(f, m);
-    check("select_instructions");
-    if dump { text.extend(dump_regs(f)) }
+    look(m, f, opts, at, "select_instructions", text);
     emit_fn(m, f)
 }
 

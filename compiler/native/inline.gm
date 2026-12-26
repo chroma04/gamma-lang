@@ -1,0 +1,291 @@
+// Inlining: the functions are simplified callees first, and small ones are put into their
+// callers, whose stack slots and constants then meet those of the callee.
+
+/// How large a function may be, in instructions, to be copied into every caller.
+INLINE_SIZE: usize : 32
+
+/// The same for a function marked `#inline`.
+INLINE_HINTED: usize : 400
+
+/// The same for a function that is called from one place only and goes away with it.
+INLINE_ONCE: usize : 250
+
+/// The same for a call in code that rarely runs.
+INLINE_COLD: usize : 6
+
+/// A function that has grown this large takes nothing more in.
+INLINE_CALLER: usize : 6000
+
+/// The largest stack slots, in bytes, that a function not marked `#inline` may bring along.
+INLINE_SLOTS: u64 : 1024
+
+/// What is known of the program's functions while they are simplified.
+Program :: struct {
+    m: ^Module,
+    fns: []Fn,
+    /// The function of each symbol.
+    fn_of: []u32,
+    /// The size of each function that is done, else `NOWHERE`.
+    size: []usize,
+    /// The bytes of its stack slots.
+    slots: []u64,
+    /// Whether it calls itself.
+    recursive: []bool,
+    /// How many times code or data names each function.
+    refs: []u32,
+}
+
+new_program :: fn(m: ^Module, fns: []Fn) -> Program needs Alloc {
+    p := Program(
+        m: m,
+        fns: fns,
+        fn_of: make_fill(m.syms.len, NONE),
+        size: make_fill(fns.len, NOWHERE),
+        slots: make_fill(fns.len, u64(0)),
+        recursive: make_fill(fns.len, false),
+        refs: make_fill(fns.len, u32(0)),
+    );
+    for k in 0..fns.len { p.fn_of[fns[k].sym] = k.to(u32) }
+    for k in 0..fns.len {
+        if m.syms[fns[k].sym].global { p.refs[k] += 2 }
+        p.each_ref(&fns[k], fn(j: u32) { p.refs[j] += 1 })
+    }
+    for d in m.data.items { for r in d.relocs.items { if r.sym < p.fn_of.len.to(u32) and p.fn_of[r.sym] is not NONE { p.refs[p.fn_of[r.sym]] += 2 } } }
+    p
+}
+
+/// Calls `use` on each function that the code of `f` names.
+each_ref :: fn(E: effects, p: ^const Program, f: ^const Fn, use: fn(k: u32) needs E) needs E {
+    for b in f.order.items {
+        for v in f.blocks[b].ins.items {
+            i := &f.ins.items[v];
+            s: usize = if i.op is .Sym => usize(i.x) else if i.op is .Call and i.a is NONE => i.imm.to(usize) else NOWHERE;
+            if s < p.fn_of.len and p.fn_of[s] is not NONE { use(p.fn_of[s]) }
+        }
+    }
+}
+
+/// The functions with those that each names before it, as far as calls in a circle allow.
+callees_first :: fn(p: ^const Program) -> List(u32) needs Alloc {
+    out := list(u32);
+    state := make_fill(p.fns.len, u8(0));
+    stack := list(u32);
+    for root in 0..p.fns.len {
+        stack.push(root.to(u32));
+        while stack.len > 0 {
+            k := stack[stack.len - 1];
+            if state[k] is 0 {
+                state[k] = 1;
+                p.each_ref(&p.fns[k], fn(j: u32) needs Alloc { if state[j] is 0 { stack.push(j) } })
+            } else {
+                _ = stack.pop();
+                if state[k] is 1 {
+                    state[k] = 2;
+                    out.push(k)
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The functions that are still named by something that runs, in the order they were made.
+reached :: fn(p: ^const Program) -> List(usize) needs Alloc {
+    seen := make_fill(p.fns.len, false);
+    data_seen := make_fill(p.m.data.len, false);
+    work := list(u32);
+    pending := list(u32);
+    note :: fn(s: usize) needs Alloc {
+        if s >= p.m.syms.len { return }
+        if s < p.fn_of.len and p.fn_of[s] is not NONE {
+            k := p.fn_of[s];
+            if not seen[k] {
+                seen[k] = true;
+                work.push(k)
+            }
+        } else if .Data(d) = p.m.syms[s].kind and not data_seen[d] {
+            data_seen[d] = true;
+            for r in p.m.data[d].relocs.items { pending.push(r.sym) }
+        }
+    };
+    for s in 0..p.m.syms.len { if p.m.syms[s].global { note(s) } }
+    while true {
+        while s? = pending.pop() { note(usize(s)) }
+        k := work.pop() or break;
+        f := &p.fns[k];
+        for b in f.order.items {
+            for v in f.blocks[b].ins.items {
+                i := &f.ins.items[v];
+                if i.op in (.Sym, .TlsAddr, .TlsLoad, .TlsStore) { pending.push(i.x) } else if i.op is .Call and i.a is NONE { pending.push(i.imm.to(u32)) }
+            }
+        }
+    }
+    out := list(usize);
+    for k in 0..p.fns.len { if seen[k] { out.push(k) } }
+    out
+}
+
+/// The number of instructions of `f` that become code.
+fn_size :: fn(f: ^const Fn) -> usize {
+    n: usize = 0;
+    for b in f.order.items {
+        for v in f.blocks[b].ins.items {
+            n += match f.ins[v].op {
+                .Iconst => .Fconst => .Slot => .Sym => .Param => .Phi => .Nop => .Copy => .Res2 => .Jmp => .Trap => .Unreachable => usize(0),
+                // A call moves its arguments, and what it destroys.
+                .Call => usize(4),
+                .MemCopy => .MemZero => usize(2),
+                _ => usize(1),
+            }
+        }
+    }
+    n
+}
+
+/// Notes that function `k` is simplified, so that its callers may take it in.
+finished :: fn(p: ^Program, k: usize, f: ^const Fn) {
+    p.size[k] = fn_size(f);
+    p.slots[k] = 0;
+    for s in f.slots.items { p.slots[k] += s.size }
+    p.recursive[k] = false;
+    p.each_ref(f, fn(j: u32) { if usize(j) is k { p.recursive[k] = true } })
+}
+
+/// Whether a call of `k` from code of size `size` is replaced with its body.
+worth :: fn(p: ^const Program, k: usize, cold: bool, size: usize) -> bool {
+    c := &p.fns[k];
+    n := p.size[k];
+    hint := c.inline or not c.cold;
+    if n is NOWHERE or p.recursive[k] or not hint { return false }
+    if cold { return n <= INLINE_COLD }
+    if size + n > INLINE_CALLER { return false }
+    if c.inline or false { return n <= INLINE_HINTED }
+    p.slots[k] <= INLINE_SLOTS and (n <= INLINE_SIZE or (p.refs[k] is 1 and n <= INLINE_ONCE))
+}
+
+/// Replaces the calls in `f`, which is function `at`, that are worth it. Returns whether there
+/// were any.
+inline_calls :: fn(p: ^const Program, f: ^Fn, at: usize) -> bool needs Alloc {
+    any := false;
+    size := fn_size(f);
+    old := f.order;
+    f.order = list(u32);
+    f.order.reserve(old.len);
+    for first in old.items {
+        b := first;
+        f.order.push(b);
+        k: usize = 0;
+        while k < f.blocks[b].ins.len {
+            i := &f.ins.items[f.blocks[b].ins[k]];
+            k += 1;
+            if i.op is not .Call or i.a is not NONE { continue }
+            s := i.imm.to(usize);
+            if s >= p.fn_of.len or p.fn_of[s] is NONE { continue }
+            c := usize(p.fn_of[s]);
+            if c is at or not p.worth(c, f.blocks[b].cold, size) { continue }
+            size += p.size[c];
+            b = f.splice(b, k - 1, &p.fns[c]);
+            k = 0;
+            any = true
+        }
+    }
+    any
+}
+
+/// Puts the body of `c` in the place of the call at `at` in block `b`, which ends before it now.
+/// Returns the block with what followed the call.
+splice :: fn(f: ^Fn, b: u32, at: usize, c: ^const Fn) -> u32 needs Alloc {
+    v := f.blocks[b].ins[at];
+    call := f.ins[v];
+    args := copied(f.args_of(&call));
+    cold := f.blocks[b].cold;
+    rest := f.blocks[b].ins.items[at + 1..];
+    second := NONE;
+    if rest.len > 0 and f.ins[rest[0]].op is .Res2 {
+        second = rest[0];
+        rest = rest[1..]
+    }
+    after := f.new_block();
+    f.blocks.items[after].cold = cold;
+    for_each_target(f, &f.ins.items[rest[rest.len - 1]], fn(s: u32) { for x in 0..f.blocks[s].preds.len { if f.blocks[s].preds[x] is b { f.blocks.items[s].preds.items[x] = after } } });
+    // The numbers in `f` of the blocks and values of `c`.
+    blocks := make_fill(c.blocks.len, NONE);
+    values := make_fill(c.ins.len, NONE);
+    for x in c.order.items {
+        blocks[x] = f.new_block();
+        f.blocks.items[blocks[x]].cold = cold or c.blocks[x].cold;
+        for w in c.blocks[x].ins.items {
+            i := &c.ins.items[w];
+            values[w] = if i.op is .Param => args[i.x] & ~STACK_ARG else f.new_ins(i^)
+        }
+    }
+    slots := f.slots.len.to(u32);
+    f.slots.extend(c.slots.items);
+    sites := f.sites.len.to(u32);
+    f.sites.extend(c.sites.items);
+    value :: fn(x: u32) -> u32 => if x is NONE => NONE else values[x];
+    firsts := list(u32);
+    seconds := list(u32);
+    for x in c.order.items {
+        to := &f.blocks.items[blocks[x]];
+        for y in c.blocks[x].preds.items { to.preds.push(blocks[y]) }
+        for w in c.blocks[x].ins.items {
+            i := &c.ins.items[w];
+            if i.op is .Param { continue }
+            to.ins.push(values[w]);
+            j := &f.ins.items[values[w]];
+            j.a = value(i.a);
+            j.b = value(i.b);
+            if i.op is not .Switch { j.c = value(i.c) }
+            match i.op {
+                .Slot => { j.x += slots }
+                .AddO => .SubO => .MulO => .Check => .Trap => { j.x += sites }
+                .Phi => .Call => {
+                    j.x = f.pool.len.to(u32);
+                    for a in c.args_of(i) { f.pool.push(if a is NONE => NONE else values[a & ~STACK_ARG] | (a & STACK_ARG)) }
+                }
+                .Switch => {
+                    j.x = f.pool.len.to(u32);
+                    for t in c.args_of(i) { f.pool.push(blocks[t]) }
+                    j.c = blocks[i.c]
+                }
+                .Jmp => { j.x = blocks[i.x] }
+                .Br => .BrCmp => .BrF => {
+                    j.x = blocks[i.x];
+                    j.n = blocks[i.n]
+                }
+                .Ret => {
+                    firsts.push(j.a);
+                    seconds.push(j.b);
+                    f.blocks.items[after].preds.push(blocks[x]);
+                    j^ = Ins(op: .Jmp, x: after)
+                }
+                _ => {}
+            }
+        }
+    }
+    // The call's values are what the returns give.
+    out := &f.blocks.items[after].ins;
+    for (w, vals) in ((v, firsts.items), (second, seconds.items)) {
+        if w is NONE or f.ins[w].ty is .None { continue }
+        ty := f.ins[w].ty;
+        out.push(w);
+        if vals.len is 0 or (vals.len is 1 and vals[0] is NONE) {
+            f.ins.items[w] = Ins(op: if is_float_mt(ty) => .Fconst else .Iconst, ty: ty)
+        } else if vals.len is 1 {
+            f.ins.items[w] = Ins(op: .Copy, ty: ty, a: vals[0])
+        } else {
+            f.ins.items[w] = Ins(op: .Phi, ty: ty, x: f.pool.len.to(u32), n: vals.len.to(u32));
+            f.pool.extend(vals)
+        }
+    }
+    out.extend(rest);
+    ins := &f.blocks.items[b].ins;
+    ins.truncate(at);
+    entry := blocks[c.order[0]];
+    f.blocks.items[entry].preds.push(b);
+    ins.push(f.new_ins(Ins(op: .Jmp, x: entry)));
+    for x in c.order.items { f.order.push(blocks[x]) }
+    f.order.push(after);
+    after
+}

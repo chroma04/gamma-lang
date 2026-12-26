@@ -231,6 +231,7 @@ load_mem :: fn(a: ^Asm, t: Mt, dst: u8, m: ^const Mem) needs Alloc => match t {
     .I64 => .None => a.op_rm(true, 0x8b, dst, m),
     .F32 => a.sse_rm(0xf3, 0x10, dst, m),
     .F64 => a.sse_rm(0xf2, 0x10, dst, m),
+    .V128 => a.sse_rm(0, 0x10, dst, m),
 }
 
 store_mem :: fn(a: ^Asm, t: Mt, src: u8, m: ^const Mem) needs Alloc => match t {
@@ -248,6 +249,7 @@ store_mem :: fn(a: ^Asm, t: Mt, src: u8, m: ^const Mem) needs Alloc => match t {
     .I64 => .None => a.op_rm(true, 0x89, src, m),
     .F32 => a.sse_rm(0xf3, 0x11, src, m),
     .F64 => a.sse_rm(0xf2, 0x11, src, m),
+    .V128 => a.sse_rm(0, 0x11, src, m),
 }
 
 /// Stores the constant `v` (sign-extended from 32 bits).

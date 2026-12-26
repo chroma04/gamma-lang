@@ -15,6 +15,7 @@ select_instructions :: fn(f: ^Fn, m: ^Module) needs Alloc {
         for v in old.items { expand(f, m, v, &out, uses) }
         f.blocks.items[b].ins = out
     }
+    for k in 0..f.slots.len { if f.slots[k].align > 16 { f.slots.items[k].size += f.slots[k].align } }
     remove_dead(f);
     localize(f, m);
     order_blocks(f)
@@ -34,7 +35,7 @@ expand :: fn(f: ^Fn, m: ^Module, v: u32, out: ^List(u32), uses: []const u32) nee
             fold_index(f, m, &j);
             // The bits that are not stored do not matter.
             while j.op is .Store and j.c is not NONE and f.ins[j.c].op is .Ext and mt_size(f.ins[j.c].ty) >= mt_size(j.ty) and not is_float_mt(j.ty) { j.c = f.ins[j.c].a }
-            if j.op is .Store and j.c is not NONE and f.ins[j.c].op is .Fconst {
+            if j.op is .Store and j.c is not NONE and f.ins[j.c].op is .Fconst and j.ty is not .V128 {
                 bits := f.ins[j.c].imm;
                 if j.ty is .F32 or fits32(bits) {
                     j.ty = if j.ty is .F32 => .U32 else .I64;
@@ -43,6 +44,13 @@ expand :: fn(f: ^Fn, m: ^Module, v: u32, out: ^List(u32), uses: []const u32) nee
                 }
             }
             f.ins.items[v] = j
+        }
+        .Slot => if f.slots[i.x].align > 16 {
+            // The stack is aligned to 16 bytes: such a slot has room for an aligned value.
+            al := f.slots[i.x].align.to(i64);
+            s := add(Ins(op: .Slot, x: i.x, imm: al - 1));
+            x := add(Ins(op: .And, a: s, imm: -al));
+            f.ins.items[v] = Ins(op: .Add, a: x, imm: i.imm)
         }
         .MulO => {
             unsigned_ := i.cc is .Ult;
@@ -200,6 +208,10 @@ localize :: fn(f: ^Fn, m: ^const Module) needs Alloc {
                 }
                 .Switch => j.a = clone(i.a),
                 .Phi => .Call => .Ret => .Trap => {}
+                .Vop => {
+                    j.a = clone(i.a);
+                    j.b = clone(i.b)
+                }
                 _ => {
                     // One operand may be a constant that is made in the scratch register; the
                     // memory operand of a float operation may be a constant.

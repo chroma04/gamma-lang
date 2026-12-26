@@ -645,6 +645,9 @@ fill_array :: fn(b: ^Body, t: Ty, v: lir.Value) -> Val needs sema.Load {
         b.zero_mem(s, g.size_of(t));
         return .At(s)
     }
+    if .V(y) = x {
+        if r? = b.splat_simd(t, y) { return r }
+    }
     b.clear_tail(s, g.size_of(t), n * size);
     if n <= 8 {
         for k in 0..n { b.store_at(elem, s, x, k * size) }

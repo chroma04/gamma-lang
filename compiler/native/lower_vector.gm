@@ -36,6 +36,7 @@ lane_at :: fn(b: ^Body, l: ^const Lanes, a, k: u32) -> Val needs Alloc => b.valu
 vector_unary :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.UnOp, x: Val) -> Val needs sema.Load {
     l := b.g.lanes_of(t);
     a := b.scalar_at(x);
+    if op is .Neg { if r? = b.negate_simd(t, a) { return r } }
     b.make_lanes(t, fn(k: u32) -> Val needs Alloc => b.lane_unary(span, l.lane, op, b.lane_at(&l, a, k)))
 }
 
@@ -55,9 +56,17 @@ vector_binary :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.BinOp, x, y: Val
             .At(a) => b.choose(b.get_mem(.I64, a, 8), b.int(-1), b.get_mem(.I64, a)),
             .Unit => b.int(0),
         };
+        plain := op is .Shr or not g.opts.checks or op is .Shl(.Wrap);
+        if plain and l.size in (2, 4, 8) and num_exact(n) and g.parts_of(t) is not null {
+            bits := i64(n.bits);
+            count := by;
+            if g.opts.checks { _ = b.add(Ins(op: .Check, cc: .Uge, a: by, imm: bits, x: b.site(.Shift, g.s.tys.show(l.lane), span))) } else { count = b.op_imm(.And, by, bits - 1) }
+            if r? = b.shift_simd(t, op is not .Shr, xa, count) { return r }
+        }
         return b.make_lanes(t, fn(k: u32) -> Val needs Alloc => b.shift_op(span, l.lane, op, l.lane, n, b.lane_at(&l, xa, k), by))
     }
     ya := b.scalar_at(y);
+    if r? = b.binary_simd(t, op, xa, ya) { return r }
     b.make_lanes(t, fn(k: u32) -> Val needs Alloc => b.lane_binary(span, l.lane, op, b.lane_at(&l, xa, k), b.lane_at(&l, ya, k)))
 }
 
@@ -75,6 +84,17 @@ vector_builtin :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, tys: [
     l := g.lanes_of(vt);
     a := if op is .VecLoad => NONE else b.scalar_at(vals[0]);
     ba := if vals.len > 1 and .At(p) = vals[1] => p else NONE;
+    simd: ?Val = match op {
+        .LaneEq => .LaneNe => .LaneLt => .LaneLe => .LaneGt => .LaneGe => b.compare_simd(t, vt, op, a, ba),
+        .MaskAll => .MaskAny => .MaskFirst => b.mask_simd(t, op, l.n, a),
+        .Select => b.select_simd(t, a, ba, b.scalar_at(vals[2])),
+        .LaneMin => .LaneMax => b.least_simd(t, op is .LaneMin, a, ba),
+        .LaneAbs => b.map_simd(t, false, a),
+        .LaneMap(.Sqrt) => b.map_simd(t, true, a),
+        .Shuffle(_) => b.shuffle_simd(t, vt, a, ba, lanes),
+        _ => null,
+    };
+    if r? = simd { return r }
     acc := b.slot_bytes(16, 16);
     match op {
         .LaneEq => .LaneNe => .LaneLt => .LaneLe => .LaneGt => .LaneGe => b.make_lanes(t, fn(k: u32) -> Val needs Alloc {

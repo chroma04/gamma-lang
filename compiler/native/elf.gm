@@ -57,13 +57,13 @@ write_object :: fn(m: ^Module, code: []const Code) -> List(u8) needs Alloc {
     places := make_fill(m.syms.len, Place(section: NONE, at: 0));
     text_ := &secs.items[TEXT];
     size: usize = 0;
-    for c in code { size += c.bytes.len + 16 }
+    for c in code { size += c.bytes.len + CODE_ALIGN.to(usize) }
     text_.bytes.reserve(size);
     // Rarely run functions last.
     for cold in (false, true) {
         for c in code {
             if c.cold is not cold { continue }
-            while text_.bytes.len % 16 is not 0 { text_.bytes.push(0xcc) }
+            while text_.bytes.len % CODE_ALIGN.to(usize) is not 0 { text_.bytes.push(0xcc) }
             places[c.sym] = Place(section: TEXT, at: u64(text_.bytes.len));
             text_.bytes.extend(c.bytes.items)
         }
@@ -247,3 +247,6 @@ link :: fn(secs: []Section, strings: ^const List(u8), symtab: ^const List(u8), l
     for k in 0..64 { out.items[k] = h[k] }
     out
 }
+
+/// Every function starts at a multiple of this.
+CODE_ALIGN: i64 : 16

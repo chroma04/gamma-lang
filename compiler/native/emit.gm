@@ -40,6 +40,8 @@ Emitter :: struct {
     /// The offsets from the stack pointer of the slots and of the homes.
     slot_at: []i64,
     home_at: i64,
+    /// The function uses vectors: every home has 16 bytes.
+    wide: bool,
     frame: i64,
     /// It calls functions.
     calls: bool,
@@ -82,7 +84,14 @@ emit_fn :: fn(m: ^Module, f: ^Fn) -> Code needs Alloc {
     if f.sites.len > 0 { calls = true }
     at := args;
     home_at := at;
-    at += 8 * i64(ra.homes);
+    // With vectors, every home has room for one.
+    wide := false;
+    for b in f.order.items { for v in f.blocks[b].ins.items { if f.ins[v].op in (.Vop, .Vop1, .Vshi, .Vmask) or f.ins[v].ty is .V128 { wide = true } } }
+    if wide {
+        at = (at + 15) / 16 * 16;
+        home_at = at
+    }
+    at += (if wide => 16 else 8) * i64(ra.homes);
     used := make_fill(f.slots.len, false);
     for b in f.order.items {
         for v in f.blocks[b].ins.items {
@@ -115,6 +124,7 @@ emit_fn :: fn(m: ^Module, f: ^Fn) -> Code needs Alloc {
         tables: list((u32, []u32)),
         slot_at: slot_at,
         home_at: home_at,
+        wide: wide,
         frame: frame,
         calls: called,
         incoming: frame + 8 * pushed.len.to(i64) + 8,
@@ -257,7 +267,7 @@ home :: fn(e: ^const Emitter, v: u32) -> i64 {
     i := &e.f.ins.items[v];
     if i.op is .Param and param_reg(e.f, i.x) is NOREG { return e.incoming + 8 * i64(param_word(e.f, i.x)) }
     insist(e.ra.home[v] is not NONE);
-    e.home_at + 8 * i64(e.ra.home[v])
+    e.home_at + (if e.wide => 16 else 8) * i64(e.ra.home[v])
 }
 
 part_loc :: fn(e: ^const Emitter, k: u32) -> Loc {
@@ -310,16 +320,19 @@ float_const :: fn(e: ^Emitter, i: ^const Ins) -> u32 needs Alloc {
     s
 }
 
+/// How register `r` goes to and from the stack.
+stack_mt :: fn(e: ^const Emitter, r: u8) -> Mt => if not is_xmm(r) => .I64 else if e.wide => .V128 else .F64
+
 /// Moves `src` to register `r`.
 load_loc :: fn(e: ^Emitter, r: u8, src: Loc, keep_flags: bool = false) needs Alloc => match src {
     .Reg(s) => e.out.mov_rr(r, s),
-    .Stack(d) => e.out.load_mem(if is_xmm(r) => .F64 else .I64, r, &RSP_MEM(d)),
+    .Stack(d) => e.out.load_mem(e.stack_mt(r), r, &RSP_MEM(d)),
     .Remat(v) => e.remat(v, r, keep_flags),
 }
 
 store_loc :: fn(e: ^Emitter, dst: Loc, r: u8) needs Alloc => match dst {
     .Reg(d) => e.out.mov_rr(d, r),
-    .Stack(d) => e.out.store_mem(if is_xmm(r) => .F64 else .I64, r, &RSP_MEM(d)),
+    .Stack(d) => e.out.store_mem(e.stack_mt(r), r, &RSP_MEM(d)),
     .Remat(_) => {}
 }
 
@@ -369,6 +382,20 @@ parallel :: fn(e: ^Emitter, ms: []const PMove) needs Alloc {
 one_move :: fn(e: ^Emitter, m: ^const PMove) needs Alloc {
     if .Reg(d) = m.dst { return e.load_loc(d, m.src, true) }
     if .Reg(s) = m.src { return e.store_loc(m.dst, s) }
+    if e.wide and m.float {
+        // Both halves; the scratch SSE register may be in use.
+        .Stack(d) = m.dst else return;
+        for k in 0..2 {
+            j := i64(8) * k;
+            match m.src {
+                .Remat(v) => e.out.mov_ri(R11, if k is 0 => e.f.ins[v].imm else 0, true),
+                .Stack(s) => e.out.load_mem(.I64, R11, &RSP_MEM(s + j)),
+                .Reg(_) => {}
+            }
+            e.out.store_mem(.I64, R11, &RSP_MEM(d + j))
+        }
+        return
+    }
     if .Remat(v) = m.src and .Stack(d) = m.dst and e.f.ins[v].op in (.Iconst, .Fconst) and fits32(e.f.ins[v].imm) {
         e.out.store_imm(.I64, e.f.ins[v].imm, &RSP_MEM(d));
         return
@@ -1022,6 +1049,46 @@ ins :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Alloc {
                 o.mov_rr(d, s);
                 o.sse_rr(0, if i.op is .Fneg => 0x57 else 0x54, d, XMM15)
             }
+            e.done(v, d)
+        }
+        .Vop => {
+            d := e.dst_reg(v, XMM15);
+            y := e.loc(i.b, at);
+            code := i.x.wrap(u8);
+            p := (i.x >> 8).wrap(u8);
+            if .Reg(r) = y {
+                // A comparison's operands may be swapped by its caller: `b` is never `d` unless
+                // it is also `a`.
+                e.load_loc(d, e.loc(i.a, at));
+                o.sse_rr(p, code, d, r)
+            } else {
+                // The operand in memory may not be aligned: it needs a register, for which one
+                // is kept below the stack pointer, where nothing else writes.
+                t: u8 = if d is XMM15 => XMM15 - 1 else XMM15;
+                if t is not XMM15 { o.store_mem(.V128, t, &RSP_MEM(-16)) }
+                e.load_loc(d, e.loc(i.a, at));
+                e.load_loc(t, y);
+                o.sse_rr(p, code, d, t);
+                if t is not XMM15 { o.load_mem(.V128, t, &RSP_MEM(-16)) }
+            }
+            if i.n is not 0 { o.b1(i.imm.wrap(u8)) }
+            e.done(v, d)
+        }
+        .Vop1 => {
+            d := e.dst_reg(v, XMM15);
+            o.sse_rr((i.x >> 8).wrap(u8), i.x.wrap(u8), d, e.in_reg(i.a, at, XMM15));
+            e.done(v, d)
+        }
+        .Vshi => {
+            d := e.dst_reg(v, XMM15);
+            e.load_loc(d, e.loc(i.a, at));
+            o.sse_rr((i.x >> 8).wrap(u8), i.x.wrap(u8), (i.x >> 16).wrap(u8), d);
+            o.b1(i.imm.wrap(u8));
+            e.done(v, d)
+        }
+        .Vmask => {
+            d := e.dst_reg(v, R11);
+            o.sse_rr((i.x >> 8).wrap(u8), i.x.wrap(u8), d, e.in_reg(i.a, at, XMM15));
             e.done(v, d)
         }
         .IntToF => {

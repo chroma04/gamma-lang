@@ -22,6 +22,8 @@ Part :: struct {
     /// The type all its accesses have, or `None` if they differ or are of parts of it: the
     /// variable then holds the bytes as an unsigned integer.
     ty: Mt,
+    /// Whether it is accessed as a whole SSE register, and by smaller pieces.
+    vec: bool = false,
     /// Its accesses differ in type or range.
     mixed: bool = false,
     var: u32 = 0,
@@ -274,10 +276,17 @@ make_parts :: fn(x: ^SlotInfo, size: u64) -> bool needs Alloc {
                 continue
             }
         }
-        x.parts.push(Part(off: a.off, size: a.size, ty: a.ty))
+        x.parts.push(Part(off: a.off, size: a.size, ty: a.ty, vec: a.ty is .V128))
     }
     for k in 0..x.parts.len {
         p := &x.parts.items[k];
+        if p.vec {
+            // Pieces of 4 and 8 bytes can be got out of the register.
+            if p.size is not 16 { return false }
+            for a in accs { if a.off >= p.off and a.off < p.off + 16 and (a.size < 4 or (a.off - p.off) % a.size is not 0) { return false } }
+            p.ty = .V128;
+            continue
+        }
         if p.size in (1, 2, 4, 8) { continue }
         // Grown to a size that a register has, if nothing is in the way.
         n: u64 = 1;
@@ -483,7 +492,20 @@ rename_block :: fn(r: ^Renamer, b: u32, phis: []List((u32, u32))) needs Alloc {
                     r.be(v, x, part_mt(&p));
                     continue
                 }
-                if is_float_mt(p.ty) { x = r.put(Ins(op: .FToBits, ty: p.ty, a: x)) }
+                if p.vec {
+                    off -= p.off;
+                    p.off = 0;
+                    p.size = 8;
+                    if off >= 8 {
+                        x = r.put(Ins(op: .Vop, ty: .V128, x: UNPCKHPD, a: x, b: x));
+                        off -= 8
+                    }
+                    if i.ty is .F64 {
+                        r.be(v, x, .F64);
+                        continue
+                    }
+                    x = r.put(Ins(op: .FToBits, ty: .F64, a: x))
+                } else if is_float_mt(p.ty) { x = r.put(Ins(op: .FToBits, ty: p.ty, a: x)) }
                 if off > p.off { x = r.put(Ins(op: .Shr, a: x, imm: i64(8) * (off - p.off).to(i64))) }
                 if is_float_mt(i.ty) {
                     x = r.put(Ins(op: .BitsToF, ty: i.ty, a: x));
@@ -507,6 +529,10 @@ rename_block :: fn(r: ^Renamer, b: u32, phis: []List((u32, u32))) needs Alloc {
                 if x is NONE { x = r.put(Ins(op: .Iconst, imm: eval_ext(i.ty, i64(i.x.bits(i32))))) }
                 if p.ty is i.ty {
                     r.set(p.var, x);
+                    continue
+                }
+                if p.vec {
+                    r.set_piece(&p, off - p.off, i.ty, x);
                     continue
                 }
                 if is_float_mt(i.ty) { x = r.put(Ins(op: .FToBits, ty: i.ty, a: x)) }
@@ -557,6 +583,28 @@ rename_block :: fn(r: ^Renamer, b: u32, phis: []List((u32, u32))) needs Alloc {
             }
         }
     })
+}
+
+/// Stores `x`, of type `ty`, at `off` in the register part `p`.
+set_piece :: fn(r: ^Renamer, p: ^const Part, off: u64, ty: Mt, x: u32) needs Alloc {
+    old := r.get(p.var);
+    high_ := off >= 8;
+    y := x;
+    if mt_size(ty) is 4 {
+        // The 8 bytes it is in, as an integer.
+        from := if high_ => r.put(Ins(op: .Vop, ty: .V128, x: UNPCKHPD, a: old, b: old)) else old;
+        w := r.put(Ins(op: .FToBits, ty: .F64, a: from));
+        z := if ty is .F32 => r.put(Ins(op: .FToBits, ty: .F32, a: x)) else r.put(Ins(op: .Ext, ty: .U32, a: x));
+        if off % 8 is 0 {
+            w = r.put(Ins(op: .Shl, a: r.put(Ins(op: .Shr, a: w, imm: 32)), imm: 32))
+        } else {
+            w = r.put(Ins(op: .Ext, ty: .U32, a: w));
+            z = r.put(Ins(op: .Shl, a: z, imm: 32))
+        }
+        y = r.put(Ins(op: .Or, a: w, b: z))
+    }
+    if ty is not .F64 { y = r.put(Ins(op: .BitsToF, ty: .F64, a: y)) }
+    r.set(p.var, r.put(Ins(op: .Vop, ty: .V128, x: if high_ => UNPCKLPD else MOVSD, a: old, b: y)))
 }
 
 /// The unsigned type of `n` bytes.
