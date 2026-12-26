@@ -153,7 +153,8 @@ localize :: fn(f: ^Fn, m: ^const Module) needs Alloc {
     for b in f.order.items {
         out := list(u32);
         out.reserve(f.blocks[b].ins.len + 8);
-        for v in f.blocks[b].ins.items {
+        xs := f.blocks[b].ins.items;
+        for k, v in enumerate(xs) {
             i := f.ins[v];
             if is_remat(&i) { continue }
             clone :: fn(x: u32) -> u32 needs Alloc {
@@ -187,6 +188,16 @@ localize :: fn(f: ^Fn, m: ^const Module) needs Alloc {
                     if i.b is not NONE { j.b = clone(i.b) }
                 }
                 .TlsStore => j.c = clone(i.c),
+                .Flags => {
+                    j.a = clone(i.a);
+                    if i.b is not NONE { j.b = clone(i.b) }
+                    // What the `Sel` needs is made before the comparison, as making it may change
+                    // the flags.
+                    s := &f.ins.items[xs[k + 1]];
+                    insist(s.op is .Sel);
+                    _ = clone(s.a);
+                    _ = clone(s.b)
+                }
                 .Switch => j.a = clone(i.a),
                 .Phi => .Call => .Ret => .Trap => {}
                 _ => {

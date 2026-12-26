@@ -402,6 +402,16 @@ memory :: fn(o: ^Opt, v: u32, known: ^List(Known)) -> bool needs Alloc {
             o.kill(known, i.a, i.b, i.imm, mt_size(i.ty));
             if i.c is not NONE { remember(known, Known(a: i.a, b: i.b, scale: i.scale, ty: i.ty, imm: i.imm, v: i.c)) }
         }
+        .TlsStore => {
+            // Thread-local storage is not in a slot or at a symbol's address.
+            n: usize = 0;
+            for k in known.items {
+                if k.a is NONE or f.ins[k.a].op not in (.Slot, .Sym) { continue }
+                known.items[n] = k;
+                n += 1
+            }
+            known.truncate(n)
+        }
         .MemCopy => .MemZero => o.kill(known, i.a, NONE, 0, i.imm.bits(u64)),
         .Call => .AtomicSwap => .AtomicAdd => .AtomicCas => .Fence => o.kill_all(known),
         _ => {}
