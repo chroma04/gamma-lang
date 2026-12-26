@@ -8395,7 +8395,7 @@ gm_fdone:
 gm_fprop:
     return;
 }
-inline __attribute__((aligned(4))) uint8_t gm_f_starts_line_fgeooqb(void * a0, void * a1) {
+__attribute__((aligned(4))) uint8_t gm_f_starts_line_fgeooqb(void * a0, void * a1) {
     void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
     struct gm_fr_starts_line_fgeooqb F;
     void * gm_l0; /* p */
@@ -8403,7 +8403,7 @@ inline __attribute__((aligned(4))) uint8_t gm_f_starts_line_fgeooqb(void * a0, v
     uint64_t gm_l2; /* lo */
     uint64_t gm_l3; /* hi */
     uint64_t gm_l4; /* mid */
-    GM_STACK_CHECK_SHALLOW(&F, 381u);
+    GM_STACK_CHECK_SHALLOW(&F, 385u);
     F.h.up = (gm_frame *)env;
     F.h.clause_lit = 0 && env != NULL;
     (void)inst;
@@ -8511,14 +8511,18 @@ gm_lb1:;
             uint64_t t59 = r56;
             if ((uintptr_t)t59 >= (uintptr_t)(t54)) gm_trap_index((uintptr_t)t59, t54, gm_src3ukoldgd7ran, 196, 63);
             uint32_t t60 = GM_LD(uint32_t, (((((uint8_t *)t53) + (uintptr_t)t59 * 48) + 32) + 8));
-            void * t61 = gm_l1;
-            uint32_t t62 = GM_LD(uint32_t, (((uint8_t *)t61) + 4));
-            uint8_t t63 = gm_f_line_break_in_78l5b4t(t51, t60, t62);
-            gm_l5 = t63;
+            uint32_t x63 = t60;
+            uint32_t r61 = (uint32_t)(x63 - ((uint32_t)1ULL)); bool o62 = r61 > x63;
+            if (o62) gm_trap("integer overflow in `-`", gm_src3ukoldgd7ran, 196, 63);
+            uint32_t t64 = r61;
+            void * t65 = gm_l1;
+            uint32_t t66 = GM_LD(uint32_t, (((uint8_t *)t65) + 4));
+            uint8_t t67 = gm_f_line_break_in_78l5b4t(t51, t64, t66);
+            gm_l5 = t67;
         }
     }
-    uint8_t t64 = gm_l5;
-    F.ret = t64;
+    uint8_t t68 = gm_l5;
+    F.ret = t68;
     goto gm_fret;
 gm_fret:
     return F.ret;
