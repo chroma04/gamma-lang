@@ -1,0 +1,6 @@
+[package]
+name = "c_calling_convention"
+version = "0.1.0"
+
+[build]
+c-sources = ["c/abi.c"]

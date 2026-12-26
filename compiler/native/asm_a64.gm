@@ -1,0 +1,374 @@
+// The AArch64 instruction encoder. Instructions are 32-bit words: most functions here take the
+// word with its register fields empty (the constants below) and fill them in.
+
+/// The number of the stack pointer, and in most other places of the register that is zero.
+SP: u8 : 31
+ZR: u8 : 31
+/// The scratch registers.
+X16: u8 : 16
+X17: u8 : 17
+V30: u8 : 62
+V31: u8 : 63
+FP: u8 : 29
+LR: u8 : 30
+
+// Integer instructions `op d, n, m`, in their 64-bit forms.
+A_ADD: u32 : 0x8b00_0000
+A_ADDS: u32 : 0xab00_0000
+A_SUB: u32 : 0xcb00_0000
+A_SUBS: u32 : 0xeb00_0000
+A_AND: u32 : 0x8a00_0000
+A_ORR: u32 : 0xaa00_0000
+A_ORN: u32 : 0xaa20_0000
+A_EOR: u32 : 0xca00_0000
+A_ADC: u32 : 0x9a00_0000
+A_SBC: u32 : 0xda00_0000
+A_LSL: u32 : 0x9ac0_2000
+A_LSR: u32 : 0x9ac0_2400
+A_ASR: u32 : 0x9ac0_2800
+A_ROR: u32 : 0x9ac0_2c00
+A_UDIV: u32 : 0x9ac0_0800
+A_SDIV: u32 : 0x9ac0_0c00
+A_SMULH: u32 : 0x9b40_7c00
+A_UMULH: u32 : 0x9bc0_7c00
+/// `d = a + n * m` and `d = a - n * m`, with `a` in bits 10 to 14.
+A_MADD: u32 : 0x9b00_0000
+A_MSUB: u32 : 0x9b00_8000
+/// The bit that is set in the 64-bit form.
+WIDE: u32 : 0x8000_0000
+// `op d, n`.
+A_CLZ: u32 : 0xdac0_1000
+A_RBIT: u32 : 0xdac0_0000
+A_REV: u32 : 0xdac0_0c00
+// `op d, n, #imm12`.
+A_ADD_IMM: u32 : 0x9100_0000
+A_SUB_IMM: u32 : 0xd100_0000
+A_ADDS_IMM: u32 : 0xb100_0000
+A_SUBS_IMM: u32 : 0xf100_0000
+// `op d, n, #bits`.
+A_AND_IMM: u32 : 0x9200_0000
+A_ORR_IMM: u32 : 0xb200_0000
+A_EOR_IMM: u32 : 0xd200_0000
+// Fields of bits: shifts by a constant and extensions.
+A_UBFM: u32 : 0xd340_0000
+A_SBFM: u32 : 0x9340_0000
+// Floating-point instructions, for 32 bits; `DOUBLE` makes them those for 64.
+A_FADD: u32 : 0x1e20_2800
+A_FSUB: u32 : 0x1e20_3800
+A_FMUL: u32 : 0x1e20_0800
+A_FDIV: u32 : 0x1e20_1800
+A_FSQRT: u32 : 0x1e21_c000
+A_FNEG: u32 : 0x1e21_4000
+A_FABS: u32 : 0x1e20_c000
+A_FCSEL: u32 : 0x1e20_0c00
+A_FCMP: u32 : 0x1e20_2000
+A_SCVTF: u32 : 0x9e22_0000
+A_FCVTZS: u32 : 0x9e38_0000
+DOUBLE: u32 : 0x40_0000
+// Vector instructions on 16 bytes: `LANE` is one step in the size of lanes.
+V_ADD: u32 : 0x4e20_8400
+V_SUB: u32 : 0x6e20_8400
+V_MUL: u32 : 0x4e20_9c00
+V_AND: u32 : 0x4e20_1c00
+V_BIC: u32 : 0x4e60_1c00
+V_ORR: u32 : 0x4ea0_1c00
+V_EOR: u32 : 0x6e20_1c00
+V_NOT: u32 : 0x6e20_5800
+V_CMEQ: u32 : 0x6e20_8c00
+V_CMGT: u32 : 0x4e20_3400
+V_CMLT0: u32 : 0x4e20_a800
+V_UMIN: u32 : 0x6e20_6c00
+V_UMAX: u32 : 0x6e20_6400
+V_SMIN: u32 : 0x4e20_6c00
+V_SMAX: u32 : 0x4e20_6400
+V_UQSUB: u32 : 0x6e20_2c00
+V_FADD: u32 : 0x4e20_d400
+V_FSUB: u32 : 0x4ea0_d400
+V_FMUL: u32 : 0x6e20_dc00
+V_FDIV: u32 : 0x6e20_fc00
+V_FSQRT: u32 : 0x6ea1_f800
+V_FCMEQ: u32 : 0x4e20_e400
+V_FCMGE: u32 : 0x6e20_e400
+V_FCMGT: u32 : 0x6ea0_e400
+V_ZIP1: u32 : 0x4e00_3800
+V_ZIP2: u32 : 0x4e00_7800
+V_UZP1: u32 : 0x4e00_1800
+V_UZP2: u32 : 0x4e00_5800
+V_SQXTN: u32 : 0x0e21_4800
+V_SQXTN2: u32 : 0x4e21_4800
+V_USHL: u32 : 0x6e20_4400
+V_SSHL: u32 : 0x4e20_4400
+V_NEG: u32 : 0x6e20_b800
+V_ADDP: u32 : 0x4e20_bc00
+V_EXT_8: u32 : 0x6e00_4000
+V_DUP: u32 : 0x4e00_0400
+LANE: u32 : 0x40_0000
+
+// The conditions; the opposite of each differs in the low bit.
+C_EQ: u8 : 0
+C_NE: u8 : 1
+C_CS: u8 : 2
+C_CC: u8 : 3
+C_MI: u8 : 4
+C_VS: u8 : 6
+C_HI: u8 : 8
+C_LS: u8 : 9
+C_GE: u8 : 10
+C_LT: u8 : 11
+C_GT: u8 : 12
+C_LE: u8 : 13
+
+/// The condition for `cc` after a comparison of integers.
+cond_a64 :: fn(cc: Cc) -> u8 => match cc {
+    .Eq => C_EQ,
+    .Ne => C_NE,
+    .Lt => C_LT,
+    .Le => C_LE,
+    .Gt => C_GT,
+    .Ge => C_GE,
+    .Ult => C_CC,
+    .Ule => C_LS,
+    .Ugt => C_HI,
+    .Uge => C_CS,
+}
+
+/// The same after one of floats, where a NaN makes all but `Ne` false.
+fcond_a64 :: fn(cc: Cc) -> u8 => match cc {
+    .Eq => C_EQ,
+    .Ne => C_NE,
+    .Ult => .Lt => C_MI,
+    .Ule => .Le => C_LS,
+    .Ugt => .Gt => C_GT,
+    .Uge => .Ge => C_GE,
+}
+
+w32 :: fn(a: ^Asm, x: u32) needs Alloc => put_int(&a.out, u64(x), 4)
+
+/// The field of register `r`, of either kind.
+num :: fn(r: u8) -> u32 => u32(r & 31)
+
+/// `op d, n, m`.
+rrr :: fn(a: ^Asm, op: u32, d, n, m: u8) needs Alloc => a.w32(op | num(m) << 16 | num(n) << 5 | num(d))
+
+/// `op d, n`.
+rr :: fn(a: ^Asm, op: u32, d, n: u8) needs Alloc => a.w32(op | num(n) << 5 | num(d))
+
+/// `op d, n, m, lsl #s`, for the instructions that shift their last operand.
+rrr_lsl :: fn(a: ^Asm, op: u32, d, n, m: u8, s: u32) needs Alloc => a.rrr(op | s << 10, d, n, m)
+
+/// `op d, n, m, extend`, where `d` and `n` may be the stack pointer (`op` is one of `A_ADD` and
+/// its like): `how` is 0 to 7 for `uxtb`, `uxth`, `uxtw`, `uxtx`, `sxtb`, `sxth`, `sxtw`, `sxtx`.
+rrr_ext :: fn(a: ^Asm, op: u32, d, n, m: u8, how: u32) needs Alloc => a.rrr(op | 0x20_0000 | how << 13, d, n, m)
+
+/// Whether `add` and its like have a form with the constant `v` or its negation.
+fits_add :: fn(v: i64) -> bool {
+    x := if v < 0 => (0 -% v).bits(u64) else v.bits(u64);
+    x < 0x1000 or (x < 0x100_0000 and x & 0xfff is 0)
+}
+
+/// `d = n + v`, or with the flags for it if `flags`; `fits_add(v)`. With `d` 31 and `flags`, only
+/// the flags.
+add_imm :: fn(a: ^Asm, d, n: u8, v: i64, flags: bool = false, w: bool = true) needs Alloc {
+    op := if v < 0 => (if flags => A_SUBS_IMM else A_SUB_IMM) else (if flags => A_ADDS_IMM else A_ADD_IMM);
+    x := (if v < 0 => (0 -% v).bits(u64) else v.bits(u64)).to(u32);
+    field := if x < 0x1000 => x << 10 else 0x40_0000 | (x >> 12) << 10;
+    a.w32((if w => op else op & ~WIDE) | field | num(n) << 5 | num(d))
+}
+
+/// `d = n - v`, or with the flags for it. Not `add_imm` of `-v`, whose carry is another for 0.
+sub_imm :: fn(a: ^Asm, d, n: u8, v: i64, flags: bool = false, w: bool = true) needs Alloc {
+    if v < 0 { return a.add_imm(d, n, 0 -% v, flags, w) }
+    op := if flags => A_SUBS_IMM else A_SUB_IMM;
+    x := v.to(u32);
+    field := if x < 0x1000 => x << 10 else 0x40_0000 | (x >> 12) << 10;
+    a.w32((if w => op else op & ~WIDE) | field | num(n) << 5 | num(d))
+}
+
+/// The field for the constant `v` of `and` and its like: a run of ones, rotated and repeated.
+bitmask :: fn(v: u64) -> ?u32 {
+    if v is 0 or v is ~u64(0) { return null }
+    size: u64 = 64;
+    while size > 2 {
+        half := size / 2;
+        if ((v >> half) ~ v) & ((u64(1) << half) - 1) is not 0 { break }
+        size = half
+    }
+    all := ~u64(0) >> (64 - size);
+    x := v & all;
+    n := u64(@popcount(x));
+    run := (u64(1) << n) - 1;
+    for r in 0..size {
+        turned := (if r is 0 => x else (x >> r) | (x <<% (size - r))) & all;
+        if turned is not run { continue }
+        immr := (size - r) % size;
+        imms := (~(size * 2 - 1) & 0x3f) | (n - 1);
+        return ((if size is 64 => u64(1) << 12 else 0) | immr << 6 | imms).to(u32)
+    }
+    null
+}
+
+/// `d = v`.
+mov_imm :: fn(a: ^Asm, d: u8, v: i64) needs Alloc {
+    x := v.bits(u64);
+    zeros: u32 = 0;
+    ones: u32 = 0;
+    for k in 0..4 {
+        h := (x >> u64(16 * k)) & 0xffff;
+        if h is 0 { zeros += 1 }
+        if h is 0xffff { ones += 1 }
+    }
+    if zeros < 3 and ones < 3 and f? = bitmask(x) { return a.w32(A_ORR_IMM | f << 10 | num(ZR) << 5 | num(d)) }
+    // `movz` or `movn` for the first part, `movk` for the others.
+    flip := ones > zeros;
+    skip: u64 = if flip => 0xffff else 0;
+    if x is (if flip => ~u64(0) else 0) { return a.w32((if flip => u32(0x9280_0000) else 0xd280_0000) | num(d)) }
+    first := true;
+    for k in 0..4 {
+        h := (x >> u64(16 * k)) & 0xffff;
+        if h is skip { continue }
+        op: u32 = if not first => 0xf280_0000 else if flip => 0x9280_0000 else 0xd280_0000;
+        part := if first and flip => h ~ 0xffff else h;
+        a.w32(op | u32(k.to(u32)) << 21 | part.to(u32) << 5 | num(d));
+        first = false
+    }
+}
+
+/// `d = s`, whole registers of either kind (neither is the stack pointer).
+mov_a64 :: fn(a: ^Asm, d, s: u8) needs Alloc {
+    if d is s { return }
+    if is_xmm(d) {
+        if is_xmm(s) => a.rrr(V_ORR, d, s, s) else a.rr(0x9e67_0000, d, s)
+    } else if is_xmm(s) {
+        a.rr(0x9e66_0000, d, s)
+    } else {
+        a.rrr(A_ORR, d, ZR, s)
+    }
+}
+
+/// Shifts by a constant: `d = n << s`, `n >> s`.
+lsl_imm :: fn(a: ^Asm, d, n: u8, s: u32) needs Alloc => a.rr(A_UBFM | ((64 - s) & 63) << 16 | (63 - s) << 10, d, n)
+
+lsr_imm :: fn(a: ^Asm, d, n: u8, s: u32) needs Alloc => a.rr(A_UBFM | s << 16 | 63 << 10, d, n)
+
+asr_imm :: fn(a: ^Asm, d, n: u8, s: u32) needs Alloc => a.rr(A_SBFM | s << 16 | 63 << 10, d, n)
+
+/// `d` = the low bits of `n` as type `t`, extended.
+ext_a64 :: fn(a: ^Asm, t: Mt, d, n: u8) needs Alloc => match t {
+    .U8 => a.rr(0x5300_1c00, d, n),
+    .S8 => a.rr(0x9340_1c00, d, n),
+    .U16 => a.rr(0x5300_3c00, d, n),
+    .S16 => a.rr(0x9340_3c00, d, n),
+    .U32 => a.rrr(A_ORR & ~WIDE, d, ZR, n),
+    .S32 => a.rr(0x9340_7c00, d, n),
+    _ => a.mov_a64(d, n),
+}
+
+/// How `rrr_ext` extends a value of type `t`.
+extension :: fn(t: Mt) -> u32 => match t {
+    .U8 => 0,
+    .U16 => 1,
+    .U32 => 2,
+    .S8 => 4,
+    .S16 => 5,
+    .S32 => 6,
+    _ => 3,
+}
+
+/// `d = n` if `code` holds, else `m`.
+csel :: fn(a: ^Asm, d, n, m, code: u8) needs Alloc => a.rrr(0x9a80_0000 | u32(code) << 12, d, n, m)
+
+/// `d` = 1 if `code` holds, else 0.
+cset :: fn(a: ^Asm, d, code: u8) needs Alloc => a.rrr(0x9a80_0400 | u32(code ~ 1) << 12, d, ZR, ZR)
+
+/// Whether a load or store of `size` bytes has room for `disp`.
+fits_mem :: fn(disp: i64, size: u64) -> bool => (disp >= -256 and disp < 256) or (disp >= 0 and disp.bits(u64) % size is 0 and disp.bits(u64) / size < 4096)
+
+/// The load (`to` is written) or store of a value of type `t`, extended to 64 bits, at `m`, which
+/// has a form that the instruction has.
+mem_a64 :: fn(a: ^Asm, load: bool, t: Mt, to: u8, m: ^const Mem) needs Alloc {
+    size := mt_size(t);
+    // The size, the register file and the kind of the instruction.
+    bits: u32 = match t {
+        .U8 => if load => 0x40_0000 else 0,
+        .S8 => if load => 0x80_0000 else 0,
+        .U16 => if load => 0x4040_0000 else 0x4000_0000,
+        .S16 => if load => 0x4080_0000 else 0x4000_0000,
+        .U32 => if load => 0x8040_0000 else 0x8000_0000,
+        .S32 => if load => 0x8080_0000 else 0x8000_0000,
+        .I64 => .None => if load => 0xc040_0000 else 0xc000_0000,
+        .F32 => if load => 0x8440_0000 else 0x8400_0000,
+        .F64 => if load => 0xc440_0000 else 0xc400_0000,
+        .V128 => if load => 0x04c0_0000 else 0x0480_0000,
+    };
+    // Floating-point registers have forms for one and two bytes too.
+    if is_xmm(to) { bits |= 0x0400_0000 }
+    regs := num(m.base) << 5 | num(to);
+    if m.index is not NOREG {
+        insist(m.disp is 0 and (m.scale is 1 or u64(m.scale) is size));
+        return a.w32(0x3820_6800 | bits | num(m.index) << 16 | (if m.scale is 1 => 0 else 0x1000) | regs)
+    }
+    insist(fits_mem(m.disp, size.max(1)));
+    d := m.disp.bits(u64);
+    n := size.max(1);
+    if m.disp >= 0 and d % n is 0 and d / n < 4096 => a.w32(0x3900_0000 | bits | (d / n).to(u32) << 10 | regs) else a.w32(0x3800_0000 | bits | (d & 0x1ff).to(u32) << 12 | regs)
+}
+
+/// The load or store of the pair `x`, `y` `disp` from the stack pointer, a multiple of 8 below 512.
+/// `how`: 0 at that place, 1 the same and the stack pointer moves there, 2 at the stack pointer,
+/// which moves by `disp` then.
+pair_a64 :: fn(a: ^Asm, load: bool, x, y: u8, disp: i64, how: u8 = 0) needs Alloc {
+    op: u32 = (if is_xmm(x) => 0x6c00_0000 else 0xa800_0000) | (match how {
+        0 => 0x0100_0000,
+        1 => 0x0180_0000,
+        _ => 0x0080_0000,
+    });
+    a.w32(op | (if load => 0x40_0000 else 0) | ((disp / 8).bits(u64) & 0x7f).to(u32) << 15 | num(y) << 10 | num(SP) << 5 | num(x))
+}
+
+/// Instruction `op` with a place to fill in: for `kind` of symbol `sym` plus `addend`.
+with_fix :: fn(a: ^Asm, op: u32, kind: FixKind, sym: u32, addend: i64) needs Alloc {
+    a.fixes.push(Fix(at: a.out.len.to(u32), kind: kind, sym: sym, addend: addend));
+    a.w32(op)
+}
+
+/// `d` = the address of symbol `sym` plus `addend`.
+address :: fn(a: ^Asm, d: u8, sym: u32, addend: i64) needs Alloc {
+    a.with_fix(0x9000_0000 | num(d), .Page, sym, addend);
+    a.with_fix(A_ADD_IMM | num(d) << 5 | num(d), .PageAdd, sym, addend)
+}
+
+/// `d` = the address of thread-local symbol `sym` plus `addend` in this thread.
+tls_address :: fn(a: ^Asm, d: u8, sym: u32, addend: i64) needs Alloc {
+    a.w32(0xd53b_d040 | num(d));
+    a.with_fix(A_ADD_IMM | 0x40_0000 | num(d) << 5 | num(d), .TpHigh, sym, addend);
+    a.with_fix(A_ADD_IMM | num(d) << 5 | num(d), .TpLow, sym, addend)
+}
+
+/// A jump to `target`, whose place is filled in at the end.
+b_to :: fn(a: ^Asm, target: u32) needs Alloc => a.jump_a64(0x1400_0000, target)
+
+jump_a64 :: fn(a: ^Asm, op: u32, target: u32) needs Alloc {
+    a.jumps.push(Jump(at: a.out.len.to(u32), target: target));
+    a.w32(op)
+}
+
+/// A call of symbol `s`.
+bl :: fn(a: ^Asm, s: u32) needs Alloc => a.with_fix(0x9400_0000, .Branch, s, 0)
+
+blr :: fn(a: ^Asm, r: u8) needs Alloc => a.w32(0xd63f_0000 | num(r) << 5)
+
+/// Moves lane `j` of `n` to lane `i` of `d`; the lanes have 4 bytes, or 8 if `double`.
+ins_lane :: fn(a: ^Asm, double: bool, d: u8, i: u32, n: u8, j: u32) needs Alloc =>
+    a.rr(0x6e00_0400 | (if double => i << 4 | 8 else i << 3 | 4) << 16 | (if double => j << 3 else j << 2) << 11, d, n)
+
+/// The 8 bits that stand for the float `bits`, of 64 bits or 32, in `fmov`.
+fmov_imm :: fn(bits: u64, double: bool) -> ?u32 {
+    // The bits below the fraction's first four are 0, and those of the exponent all but the first
+    // the opposite of it.
+    low: u64 = if double => 48 else 19;
+    e: u64 = if double => (bits >> 54) & 0x1ff else (bits >> 25) & 0x3f;
+    first: u64 = if double => 0x100 else 0x20;
+    if bits & ((u64(1) << low) - 1) is not 0 or (e is not first and e is not first - 1) { return null }
+    sign := bits >> (if double => u64(63) else 31);
+    (sign << 7 | ((bits >> low) & 0x7f)).to(u32)
+}

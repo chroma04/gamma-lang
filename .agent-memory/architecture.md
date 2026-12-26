@@ -80,6 +80,11 @@ non-obvious mechanics needed to modify the compiler safely.
 - `-g`: `.Line` instrs become rows; `Slot.pinned` keeps Debug locals in the frame; producer string
   says "clang compatible" so gdb skips prologues by the line table.
 
+- Two processors: `cpu.gm` (registers), `isel.gm` (`f.arch`), `emit_{x64,a64}.gm`, `asm_{x64,a64}.gm`;
+  float registers are numbers 32+ on both. A64: scratch x16/x17, v30/v31; x9 = indirect callee;
+  atomics are LL/SC loops over x9-x11; frame record only if the function calls; `far` re-emits a
+  function whose conditional jumps do not reach. `lower_fn.gm:place_c` is AAPCS64 (HFAs, x8).
+
 ## Core, runtime, tools, bootstrap
 - `lib/core/`: multi-file prelude + `list.gm`, `map.gm`, `slice.gm`. Allowed to use
   core-only intrinsics (`@heap_*`, `@alloc_tag`/`@alloc_check`, `@copy_elems`).

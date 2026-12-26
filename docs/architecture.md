@@ -25,7 +25,7 @@ TIR                          typed intermediate representation (tir/)
   ▼
 LIR                          lowered function bodies, which the back ends translate (lir/)
   ├─▶ interp/                interpreter: --backend=interp (run, test, bench), gamma repl
-  ├─▶ native/                x86-64 machine code (Debug builds, --backend=native) → linker → executable
+  ├─▶ native/                x86-64 and AArch64 machine code (Debug builds, --backend=native) → linker → executable
   └─▶ cgen/                  C code generation → system C compiler → executable
 ```
 
@@ -82,8 +82,9 @@ reading the mask's bytes as words, and the C back end now does the same
 What a back end of Gamma's own gains is build time, which the C compiler takes nearly all of,
 and that is what the native back end is for ([below](#the-native-back-end)): it makes
 machine code from the same LIR and builds most programs in a fraction of a second, so Debug
-builds use it where they can. It is for one target, has no Safe mode, and its code is on average
-no faster than Clang's, so C stays the default for the other modes.
+builds for x86-64 use it where they can. It is for Linux on x86-64 and AArch64, has no Safe
+mode, and its code is on average no faster than Clang's, so C stays the default for the other
+modes.
 
 ### Demand-driven semantic analysis
 
@@ -118,7 +119,7 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/lir/` | LIR, function bodies lowered from TIR for the back ends (the interpreter compiles from it in `interp/vm_lir*.gm`): its instructions (`lir.gm`), the lowering (`lower.gm`, `lower_ctrl.gm`, `lower_pat.gm`), the removal of proven bounds and slicing checks (`checks.gm`), which functions are specialized for a handler (`spec.gm`), the verifier (`verify.gm`), the `gamma lir` dump (`dump.gm`) and the census of checks that `--notes` reports (`notes.gm`) |
 | `compiler/interp/` | the interpreter |
 | `compiler/cgen/` | the C back end |
-| `compiler/native/` | the native back end: x86-64 machine code for Linux |
+| `compiler/native/` | the native back end: x86-64 and AArch64 machine code for Linux |
 | `compiler/driver/` | the C toolchain and target selection, native builds (`native.gm`, `link.gm`; `machine.gm` for the native back end), the cache of runtimes, packages and programs (`rtcache.gm`, `pkg_cache.gm`, `run_cache.gm`), the interpreter entry, the options and the table of command-line options (`flags.gm`), from which the usage text is generated, and the `--notes` report (`notes.gm`) |
 | `compiler/pkg/` | the package manager: git and archive dependencies, resolution (`resolve.gm`, `select.gm`, `checkout.gm`), `gamma.lock`, build settings, the cache, `gamma new` |
 | `compiler/testing/` | `gamma test` and `gamma bench`: running, reporting, coverage |
@@ -1513,9 +1514,9 @@ semantics are §18.7 of the specification.
 
 ## The native back end
 
-The native back end (`compiler/native/`, for x86-64 Linux) goes from LIR to an ELF object
-file without a C compiler. It builds what asks for it (`--backend=native`), and Debug builds that
-name no back end (`prefers_native` in `driver/machine.gm`); if a program of those needs something
+The native back end (`compiler/native/`, for x86-64 and AArch64 Linux) goes from LIR to an ELF object
+file without a C compiler. It builds what asks for it (`--backend=native`), and Debug builds for
+x86-64 that name no back end (`prefers_native` in `driver/machine.gm`); if a program of those needs something
 it does not have, `generate_program` goes on with the C back end. `driver/machine.gm` links the object with the runtime by the
 system's `cc`; the runtime is the same C as ever (`gm_rt.c`, with `rt_native.c` after it),
 compiled once for each mode and set of flags and kept in the cache directory. What the back
@@ -1537,8 +1538,11 @@ type needs no instruction; integers over 64 bits are two words in memory.
 | `opt.gm` | the simplifications: constants, algebra, common subexpressions, loads whose value is known, branches that are decided, division by constants, vector operations |
 | `inline.gm` | the functions in the order callees first; copying small ones into their callers; dropping what nothing names any more |
 | `isel.gm` | addressing modes, immediate operands, compare-and-branch, large and aligned stack slots, the final order of the blocks |
+| `cpu.gm` | what each processor has: its registers, and what the calling convention does with each |
 | `regalloc.gm` | registers |
-| `emit.gm`, `asm.gm`, `elf.gm` | the prologue, the instructions of each function, moves between places; the encoder; the object file |
+| `emit.gm`, `emit_x64.gm`, `emit_a64.gm` | the frame, the moves between places and the calls; the prologue and the instructions of each processor |
+| `asm.gm`, `asm_x64.gm`, `asm_a64.gm` | jumps and references to symbols; the encoders |
+| `elf.gm` | the object file |
 | `dwarf.gm` | debug information (`-g`) |
 
 Lowering is simple-minded: every local, temporary and aggregate gets a stack slot. Then
@@ -1568,9 +1572,20 @@ once, where it is made. Blocks marked cold (traps, `else` of a failed check, cod
 `#cold` calls) count little when it chooses what to spill, and go to the end of the function;
 each trap is a call in a stub there, whose arguments name its site.
 
+The two processors share all of this, up to the emitter. The passes ask `Fn.arch` where the
+machines differ. On x86-64, `isel.gm` keeps a constant or a load as an operand of the
+instruction that uses it, and an instruction writes over its first operand. AArch64 has three
+operands, no instruction that computes from memory, and constants of a few forms (`bitmask` in
+`asm_a64.gm` has the one for logic), so there `isel.gm` puts the others in registers, and makes
+`madd`, `msub` and shifted operands instead. Division there traps by a comparison of its own,
+since the instruction does not. Atomics are loops of exclusive loads and stores, which every
+ARMv8 processor has. The operations of `#simd` types keep the names of SSE2 in the graph, and
+`emit_a64.gm` has the NEON instructions for each. A conditional jump reaches 1 MiB, so a
+function whose code is larger is emitted once more with jumps around branches (`far`).
+
 Values are represented, laid out and passed as in the C back end where the runtime or foreign
 code sees them: type descriptors, evidence frames, fibers' entry functions, `#export` and
-`foreign` functions with the System V convention. Between
+`foreign` functions with the convention of the system (System V, or AAPCS64: `place_c` in `lower_fn.gm`). Between
 Gamma functions an aggregate goes by address. `rt_native.c` asserts the layout of each struct
 that generated code touches.
 

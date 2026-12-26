@@ -118,3 +118,79 @@ test "the form of a function is checked" {
         assert(check_fn(&f) is not null)
     })
 }
+
+/// The instructions that `f` encodes for AArch64 are `want`.
+encodes_a64 :: fn(want: []const u32, f: fn(a: ^Asm) needs Alloc) needs Alloc {
+    a := new_asm();
+    f(&a);
+    b := new_asm();
+    for w in want { b.w32(w) }
+    assert(a.out.items is b.out.items)
+}
+
+test "AArch64: constants" {
+    in_arena(fn() => {
+        // As `as` encodes them: mov x0, 0; mov x0, 5; mov x3, -1; mov x3, -65536.
+        encodes_a64([_]u32(0xd280_0000)[..], fn(a) => a.mov_imm(0, 0));
+        encodes_a64([_]u32(0xd280_00a0)[..], fn(a) => a.mov_imm(0, 5));
+        encodes_a64([_]u32(0x9280_0003)[..], fn(a) => a.mov_imm(3, -1));
+        encodes_a64([_]u32(0x929f_ffe3)[..], fn(a) => a.mov_imm(3, -65536));
+        // orr x9, xzr, 0x00ff00ff00ff00ff; and one in three parts.
+        encodes_a64([_]u32(0xb200_9fe9)[..], fn(a) => a.mov_imm(9, 0x00ff_00ff_00ff_00ff));
+        encodes_a64([_]u32(0xd28f_1201, 0xf2a6_8ac1, 0xf2c0_0241)[..], fn(a) => a.mov_imm(1, 0x12_3456_7890));
+        // fmov d2, 1.0; fmov s2, -0.5; 0.1 has no such form.
+        assert(fmov_imm(f64(1).bits(u64), true) is 0x70);
+        assert(fmov_imm(u64(f32(-0.5).bits(u32)), false) is 0xe0);
+        assert(fmov_imm(f64(0.1).bits(u64), true) is null)
+    })
+}
+
+/// The constant that the fields of an instruction of logic stand for, as the manual of the
+/// architecture defines them.
+unmask :: fn(f: u32) -> u64 {
+    immr := u64((f >> 6) & 0x3f);
+    imms := u64(f & 0x3f);
+    size: u64 = 64;
+    if (f >> 12) & 1 is 0 {
+        size = 32;
+        while (imms & size) is not 0 { size /= 2 }
+    }
+    run := ~u64(0) >> (63 - (imms & (size - 1)));
+    out: u64 = 0;
+    for k in 0..64 { if (run >> ((u64(k) + immr) % size)) & 1 is not 0 { out |= u64(1) << u64(k) } }
+    out
+}
+
+test "AArch64: every constant of logic instructions" {
+    // Each run of ones, turned by each distance, in parts of each size.
+    n := 0;
+    size: u64 = 2;
+    while size <= 64 {
+        for ones in 1..size {
+            for turn in 0..size {
+                v: u64 = 0;
+                for k in 0..64 { if (u64(k) + turn) % size < ones { v |= u64(1) << u64(k) } }
+                f := bitmask(v)?;
+                assert(unmask(f) is v);
+                n += 1
+            }
+        }
+        size *= 2
+    }
+    assert(n is 5334);
+    for v in [_]u64(0, ~u64(0), 5, 0x1234, 0xff00_00ff_0000_0000) { assert(bitmask(v) is null) }
+}
+
+test "AArch64: memory operands" {
+    in_arena(fn() => {
+        // ldr x0, [x1, 8]; ldr x0, [sp, x2, lsl 3]; ldrb w0, [x1, 1]; ldursw x0, [x1, -4].
+        encodes_a64([_]u32(0xf940_0420)[..], fn(a) => a.mem_a64(true, .I64, 0, &Mem(base: 1, disp: 8)));
+        encodes_a64([_]u32(0xf862_7be0)[..], fn(a) => a.mem_a64(true, .I64, 0, &Mem(base: SP, index: 2, scale: 8)));
+        encodes_a64([_]u32(0x3940_0420)[..], fn(a) => a.mem_a64(true, .U8, 0, &Mem(base: 1, disp: 1)));
+        encodes_a64([_]u32(0xb89f_c020)[..], fn(a) => a.mem_a64(true, .S32, 0, &Mem(base: 1, disp: -4)));
+        // str d3, [x1, 16]; stp x29, x30, [sp, -32]!; ldp d8, d9, [sp, 16].
+        encodes_a64([_]u32(0xfd00_0823)[..], fn(a) => a.mem_a64(false, .F64, FLOAT0 + 3, &Mem(base: 1, disp: 16)));
+        encodes_a64([_]u32(0xa9be_7bfd)[..], fn(a) => a.pair_a64(false, FP, LR, -32, 1));
+        encodes_a64([_]u32(0x6d41_27e8)[..], fn(a) => a.pair_a64(true, FLOAT0 + 8, FLOAT0 + 9, 16))
+    })
+}

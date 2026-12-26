@@ -36,11 +36,13 @@ Versions and what each kind of change means are described in
   in 7 s of processor time instead of 285 s. `--backend=native` uses it for Checked and Fast
   builds too: those of the ten Benchmarks Game programs run as fast as Clang's `-O3`
   on average. The C compiler is still what compiles the runtime, once, and links. Safe builds,
-  pointers with `#callconv(.Win64)`, other targets, and builds with `CFLAGS` go through C, as do
+  pointers with `#callconv(.Win64)`, targets other than Linux on x86-64 and AArch64, and builds with `CFLAGS` go through C, as do
   Checked and Fast builds by default; `--backend=c` asks for it. With `-g`, a native Debug build
   shows each local under its own name and type in gdb and lldb (`print total`, where it is
   `print F.total` through C), also those of the functions around a closure
   ([guide](docs/guide/native-backend.md)).
+- **The native back end builds for AArch64 Linux** with `--backend=native`, on such a machine or
+  with a cross compiler as `CC`. Debug builds there still go through C unless they ask for it.
 - **The `etc` libraries ship in this repository.** The package `etc` (SQLite, TLS and
   HTTPS, xz and bzip2, YAML, PCRE2 regular expressions, POSIX terminal handling, a line
   editor, SDL windows, and pure-Gamma cryptography, encodings, MessagePack, XML, templates,

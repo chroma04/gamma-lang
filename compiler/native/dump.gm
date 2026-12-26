@@ -17,7 +17,7 @@ dump_fn :: fn(f: ^const Fn) -> string needs Alloc {
             if i.x is not 0 { out.extend(str.format(" x {}", i.x)) }
             if i.n is not 0 { out.extend(str.format(" n {}", i.n)) }
             if i.imm is not 0 { out.extend(str.format(" imm {}", i.imm)) }
-            if has_args(i.op) or i.op is .Switch { for a in f.args_of(i) { out.extend(if a is NONE => " _" else str.format(" {}{}", a & ~STACK_ARG, if a & STACK_ARG is 0 => "" else "!")) } }
+            if has_args(i.op) or i.op is .Switch { for a in f.args_of(i) { out.extend(if a is NONE => " _" else str.format(" {}{}", a & ~ARG_FLAGS, if a & STACK_ARG is 0 => "" else "!")) } }
             out.extend("\n")
         }
     }

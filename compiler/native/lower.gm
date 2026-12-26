@@ -30,6 +30,7 @@ unsupported :: fn(span: source.Span, what: string) -> Unsup needs Alloc =>
 
 /// The options of a build.
 pub Options :: struct {
+    pub arch: Arch = .X64,
     /// Checked and Debug builds; Fast builds leave the checks out.
     pub checks: bool,
     pub debug: bool,
@@ -352,7 +353,7 @@ Home :: enum {
 new_body :: fn(g: ^Gen, sym: u32) -> Body needs Alloc {
     b := Body(
         g: g,
-        f: new_fn(sym),
+        f: new_fn(sym, g.opts.arch),
         cur: 0,
         locals: make_fill(0, Home.None),
         temps: make_fill(0, Val.Unit),
@@ -535,6 +536,7 @@ zero_val :: fn(b: ^Body, t: Ty) -> Val needs Alloc => match b.g.rep_of(t) {
 /// The word `w` of the value at `a`.
 get_word :: fn(b: ^Body, a: u32, w: ^const Word) -> u32 needs Alloc {
     if mt_size(w.mt) is w.n { return b.get_mem(w.mt, a, w.off) }
+    if w.mt is .F32 { return b.add(Ins(op: .BitsToF, ty: .F32, a: b.get_mem(.U16, a, w.off))) }
     v := NONE;
     for (at, n) in pieces(w.n) {
         if n is 0 { continue }
@@ -547,6 +549,7 @@ get_word :: fn(b: ^Body, a: u32, w: ^const Word) -> u32 needs Alloc {
 
 set_word :: fn(b: ^Body, a: u32, w: ^const Word, v: u32) needs Alloc {
     if mt_size(w.mt) is w.n { return b.set_mem(w.mt, a, v, w.off) }
+    if w.mt is .F32 { return b.set_mem(.U16, a, b.add(Ins(op: .FToBits, ty: .F32, a: v)), w.off) }
     for (at, n) in pieces(w.n) {
         if n is 0 { continue }
         x := if at > 0 => b.op_imm(.Shr, v, (at * 8).to(i64)) else v;

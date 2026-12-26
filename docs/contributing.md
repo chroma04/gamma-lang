@@ -191,7 +191,7 @@ what it checks, what it needs and when it skips itself.
 | `GAMMA_TEST_HARNESS` | a prebuilt harness executable, instead of building one (for example one cross-built for Windows) |
 | `GAMMA_TEST_C` | `0` skips the lanes that need a C compiler; `1` makes a missing C compiler a failure (CI sets it) |
 | `GAMMA_TEST_SAFE` | `1` adds the Safe lane to the conformance tests; `0` turns the Safe tests off |
-| `GAMMA_TEST_LANE` | `safe`, `s390x`, `aarch64`, `arm`, `riscv32`, `wasi`, `ubsan`, `asan` or `native`: the lane of the `lanes` suite (below) |
+| `GAMMA_TEST_LANE` | `safe`, `s390x`, `aarch64`, `arm`, `riscv32`, `wasi`, `ubsan`, `asan`, `native`, `aarch64-native` or `aarch64-native-debug`: the lane of the `lanes` suite (below) |
 | `GAMMA_TEST_TIMEOUT` | seconds a program may run (default 600); the program and everything it started are killed, and one that takes more than half of it is reported with a warning |
 | `GAMMA_TEST_TMPDIR` | where tests keep their files (default `target/test-tmp`) |
 | `GAMMA_TEST_FILTER` | the same as `--filter` |
@@ -280,7 +280,7 @@ that the new output is correct.
 
 A `run` test that expects no errors runs twice and must give the same output and exit status
 both times: first in the interpreter (`--backend=interp`), then compiled through C. A `test`
-test runs through C. On x86-64 Linux both also run through the native back end. The C lane needs a C compiler (`$CC` or `cc`);
+test runs through C. On x86-64 and AArch64 Linux both also run through the native back end. The C lane needs a C compiler (`$CC` or `cc`);
 without one it is skipped, unless `GAMMA_TEST_C=1` is set (as in CI), which makes that a
 failure. The C runtime has its own tests (`tools/test.sh runtime/`, in `runtime/rt_test.c`).
 
@@ -325,6 +325,7 @@ does nothing:
 | `ubsan` | builds for the host with `-fsanitize=undefined -fno-sanitize-recover=undefined`, in each test's own mode: a report stops the program | gcc or Clang (`CC`) with the sanitizer runtime |
 | `asan` | builds for the host with `-fsanitize=address -fno-omit-frame-pointer`, in each test's own mode, with leak checking and also for the Safe builds of `tests/conformance/safe` (`ASAN_OPTIONS=detect_leaks=1:allocator_may_return_null=1`): a report stops the program | gcc or Clang (`CC`) with the sanitizer runtime (`libclang-rt-*-dev` on Debian and Ubuntu) |
 | `native` | builds with the native back end, in Checked mode for the tests in the default mode, so that it optimizes them | x86-64 Linux |
+| `aarch64-native`, `aarch64-native-debug` | build with the native back end for AArch64 Linux, in Checked mode as `native` does and in each test's own mode, and run under qemu-user | as `aarch64` |
 
 ```sh
 GAMMA_TEST_LANE=aarch64 tools/test.sh lanes/
@@ -348,7 +349,7 @@ undefined (calling a function through a pointer re-typed to its C ABI split, whi
 sanitizer reports) is marked `//! ubsan: skip <reason>`. Nor may they have memory errors or
 leaks; a test whose behavior AddressSanitizer changes by design (a stack overflow, which it
 reports itself instead of the trap, as these builds have no stack probes) is marked
-`//! asan: skip <reason>`. On x86-64 Linux the `run` and `test` tests also run through the
+`//! asan: skip <reason>`. On x86-64 and AArch64 Linux the `run` and `test` tests also run through the
 native back end, in their own mode; a test of something it does not have yet is marked
 `//! native_backend: skip <reason>`. The runtime tells the sanitizer of every switch between fibers
 (`__sanitizer_start_switch_fiber`), so fibers on stacks of any kind are checked like the
@@ -391,7 +392,7 @@ aborts at start with `free(): invalid pointer`.
 ### Examples
 
 The programs in `examples/` are run by the `examples` suite on every back end (the
-interpreter, C and, on x86-64 Linux, the native one). Each run of an example is a file
+interpreter, C and, on x86-64 and AArch64 Linux, the native one). Each run of an example is a file
 `tests/examples/<case>.run`, naming the example and giving its arguments, standard input and
 expected exit status, next to the expected output `<case>.stdout`; the format is described
 in the header of
@@ -739,8 +740,9 @@ wrong. `--oracle-only` checks only the oracle programs (10,000 seeds take about 
 
 Each program runs with the interpreter (`gamma run --backend=interp`) twice, and with the
 C back end (`gamma run --backend=c`) compiled by every C compiler listed in `--cc` (default:
-gcc and clang; compilers that are not installed are skipped) and, on x86-64 Linux, with the
-native back end (`native` in the same list). Standard output, standard
+gcc and clang; compilers that are not installed are skipped) and, on x86-64 and AArch64 Linux, with the
+native back end (`native` in the same list). `native-aarch64`, only if listed, is the native back
+end for AArch64, under `qemu-aarch64`. Standard output, standard
 error (with the program's path replaced by `FILE`) and the exit status must be equal. The
 reference, `interp`, runs with `GAMMA_KEEP_CHECKS=1`, which keeps every bounds and slicing
 check; `interp-elided` and the compiled runs have the checks that comparisons prove removed. All

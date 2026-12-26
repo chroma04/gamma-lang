@@ -63,7 +63,7 @@ drop_copies :: fn(f: ^Fn) {
             if has_args(i.op) {
                 for k in i.x..i.x + i.n {
                     x := f.pool[k];
-                    if x is not NONE { f.pool[k] = of(x & ~STACK_ARG) | (x & STACK_ARG) }
+                    if x is not NONE { f.pool[k] = of(x & ~ARG_FLAGS) | (x & ARG_FLAGS) }
                 }
             }
         }
@@ -141,7 +141,7 @@ rename_operands :: fn(o: ^Opt, v: u32) {
     if has_args(i.op) {
         for x in i.x..i.x + i.n {
             y := f.pool[x];
-            if y is not NONE { f.pool[x] = o.find(y & ~STACK_ARG) | (y & STACK_ARG) }
+            if y is not NONE { f.pool[x] = o.find(y & ~ARG_FLAGS) | (y & ARG_FLAGS) }
         }
     }
 }

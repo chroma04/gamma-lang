@@ -30,8 +30,9 @@ USAGE ::
     \\  --gamma PATH       the gamma executable (default: $GAMMA, else bootstrap/gamma next to
     \\                     this executable, else target/bootstrap/gamma)
     \\  --cc LIST          C compilers to compare, comma separated (default
-    \\                     gcc,clang,native; native is the native back end); those that are
-    \\                     not installed are skipped
+    \\                     gcc,clang,native; native is the native back end, and
+    \\                     native-aarch64 the same for AArch64 Linux, run under
+    \\                     qemu-aarch64); those that are not installed are skipped
     \\  --mode MODE        build mode passed to gamma: debug (default), checked
     \\  --work DIR         where programs are written (default: the system temporary directory);
     \\                     programs of seeds that disagree are kept there
@@ -60,7 +61,8 @@ number :: fn(s: string) -> u64 needs Env + Err => str.parse_int(u64, s) or {
 
 /// Whether the C compiler `cc` runs, or if it is the native back end, builds for this system.
 installed :: fn(cc: string) -> bool needs Alloc + Proc {
-    if cc is runner.NATIVE { return @target.arch is .X86_64 and @target.os is .Linux }
+    if cc is runner.NATIVE { return (@target.arch is .X86_64 or @target.arch is .Aarch64) and @target.os is .Linux }
+    if cc is runner.NATIVE_A64 { return installed("aarch64-linux-gnu-gcc") and installed("qemu-aarch64") }
     s := process.status([_]string(cc, "--version"), process.SpawnOptions(stdin: .Null, stdout: .Null, stderr: .Null)) or return false;
     process.success(s)
 }

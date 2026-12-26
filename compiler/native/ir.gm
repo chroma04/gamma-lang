@@ -1,5 +1,5 @@
-//! The native back end: translates a checked program to x86-64 machine code, without a C
-//! compiler.
+//! The native back end: translates a checked program to machine code for x86-64 or AArch64,
+//! without a C compiler.
 //!
 //! A function goes from LIR to the back end's own form (this file), a control-flow graph of
 //! basic blocks over values that are each written once; `lower*.gm` make it, with every
@@ -7,7 +7,8 @@
 //! simplifies, `inline.gm` puts small functions into their callers, `isel.gm` prepares the
 //! result for the machine (addressing modes, immediate operands, compare-and-branch),
 //! `regalloc.gm` assigns registers (a linear scan that splits live intervals),
-//! and `emit.gm` encodes the instructions (`asm.gm`). `elf.gm` writes an object file, which
+//! and `emit.gm` encodes the instructions (`emit_x64.gm` and `asm_x64.gm`, or `emit_a64.gm` and
+//! `asm_a64.gm`; `cpu.gm` says what each processor has). `elf.gm` writes an object file, which
 //! is linked with the runtime.
 
 /// No value, where an operand or an index is optional.
@@ -23,7 +24,7 @@ insist :: fn(ok: bool) {
 
 /// The type of a value in memory, or the width of an operation. A value in a register is
 /// `I64` (integers are kept sign- or zero-extended to 64 bits by their Gamma type), `F32` or
-/// `F64`, or `V128`: the 16 bytes of an SSE register, whatever lanes they are.
+/// `F64`, or `V128`: the 16 bytes of a vector register, whatever lanes they are.
 pub Mt :: enum { None, U8, S8, U16, S16, U32, S32, I64, F32, F64, V128 }
 
 /// A condition: of integers (signed `Lt`…, unsigned `Ult`…), and for floats `Eq`, `Ne` and
@@ -47,7 +48,8 @@ pub Op :: enum {
     Phi,
     /// Another name for `a`; removed by `opt.gm`.
     Copy,
-    // Integer arithmetic on 64 bits; the second operand is `b`, or `imm` if there is none.
+    // Integer arithmetic on 64 bits; the second operand is `b`, or `imm` if there is none. After
+    // instruction selection for AArch64, an `Add` or `Sub` may have `b * scale`.
     Add,
     Sub,
     Mul,
@@ -81,6 +83,9 @@ pub Op :: enum {
     Bsr,
     Bsf,
     Bswap,
+    /// `c + a * b` and `c - a * b`. Made by instruction selection for AArch64 (`fuse`).
+    Madd,
+    Msub,
     /// `a cc b` as 0 or 1; `Fcmp` for floats of type `ty`.
     Cmp,
     Fcmp,
@@ -97,7 +102,7 @@ pub Op :: enum {
     /// Traps at site `x` if `a cc b`; `c` is a third value for the message.
     Check,
     /// The value of type `ty` at `a + b * scale + imm`. If `n` is not 0, another thread or a
-    /// device may change it, so each read is made.
+    /// device may change it, so each read is made; `ORDERED`: and none after it before it.
     Load,
     /// Stores `c` (if `NONE`: the constant `x`, sign-extended) at `a + b * scale + imm`.
     Store,
@@ -135,7 +140,8 @@ pub Op :: enum {
     /// An integer made of the sign bits of the lanes of `a`.
     Vmask,
     /// A call of symbol `imm`, or if `a` is a value, of that address, with `args`; the value
-    /// is of type `ty`.
+    /// is of type `ty`. If `b` is a value, it is the address for `scale` floats of type `ty2`,
+    /// which the call returns in as many registers.
     Call,
     /// The second result of `a`, which it follows directly: the second word that a call returns,
     /// of type `ty`, or from instruction selection on, the low half of the product of a
@@ -164,12 +170,16 @@ pub Op :: enum {
     BrTls,
     /// To block `args[a]`, or if that is past the end, to block `c`.
     Switch,
-    /// Returns `a` and `b`, of types `ty` and `ty2`.
+    /// Returns `a` and `b`, of types `ty` and `ty2`; if `c` is a value, the `scale` floats of
+    /// type `ty2` at that address, each in a register.
     Ret,
     /// Traps at site `x` with values `a`, `b` and `c`.
     Trap,
     Unreachable,
 }
+
+/// `Ins.n` of a load that no later access of memory may come before.
+ORDERED: u32 : 2
 
 /// An instruction; its index in `Fn.ins` names its value.
 pub Ins :: struct {
@@ -236,6 +246,7 @@ pub Site :: struct {
 
 pub Fn :: struct {
     pub sym: u32,
+    pub arch: Arch = .X64,
     pub ins: List(Ins),
     /// The arguments of phis and calls, and the targets of switches.
     pub pool: List(u32),
@@ -248,6 +259,9 @@ pub Fn :: struct {
     pub params: List(Mt),
     /// The parameter words that come on the stack even if a register is free.
     pub on_stack: List(u32),
+    /// The parameter word that is the address for the result, where that has a register of its
+    /// own (`NONE`: none).
+    pub result_param: u32 = NONE,
     /// Whether the prologue checks that the frame fits on the stack.
     pub probe: bool = false,
     pub inline: ?bool = null,
@@ -256,9 +270,13 @@ pub Fn :: struct {
 
 /// Marks a call's argument that goes on the stack even if a register is free.
 STACK_ARG: u32 : 0x8000_0000
+/// Marks the argument that is the address for the result, where that has a register of its own.
+RESULT_ARG: u32 : 0x4000_0000
+ARG_FLAGS: u32 : 0xc000_0000
 
-new_fn :: fn(sym: u32) -> Fn needs Alloc => Fn(
+new_fn :: fn(sym: u32, arch: Arch = .X64) -> Fn needs Alloc => Fn(
     sym: sym,
+    arch: arch,
     ins: list(Ins),
     pool: list(u32),
     blocks: list(Block),
@@ -304,6 +322,14 @@ CMPPD: u32 : 0x66c2
 CMPPS: u32 : 0x00c2
 /// The low lane of `b` and the high one of `a`, of 8 bytes.
 MOVSD: u32 : 0xf210
+ADDPS: u32 : 0x0058
+ADDPD: u32 : 0x6658
+SUBPS: u32 : 0x005c
+SUBPD: u32 : 0x665c
+MULPS: u32 : 0x0059
+MULPD: u32 : 0x6659
+DIVPS: u32 : 0x005e
+DIVPD: u32 : 0x665e
 PAND: u32 : 0x66db
 PANDN: u32 : 0x66df
 POR: u32 : 0x66eb
@@ -311,6 +337,15 @@ PXOR: u32 : 0x66ef
 PSUBB: u32 : 0x66f8
 PSUBUSW: u32 : 0x66d9
 PMINUB: u32 : 0x66da
+PMAXUB: u32 : 0x66de
+PMINSW: u32 : 0x66ea
+PMAXSW: u32 : 0x66ee
+/// The first of those for lanes of 1, 2 and 4 bytes (shifts: 2, 4 and 8).
+PADDB: u32 : 0x66fc
+PADDQ: u32 : 0x66d4
+PSLLW: u32 : 0x66f1
+PSRLW: u32 : 0x66d1
+PSRAW: u32 : 0x66e1
 PMULLW: u32 : 0x66d5
 PCMPEQB: u32 : 0x6674
 PCMPGTB: u32 : 0x6664
@@ -388,7 +423,7 @@ for_each_operand :: fn(E: effects, fun: ^const Fn, i: ^const Ins, f: fn(v: u32) 
     if i.a is not NONE { f(i.a) }
     if i.b is not NONE { f(i.b) }
     if i.c is not NONE and i.op is not .Switch { f(i.c) }
-    if has_args(i.op) { for v in fun.args_of(i) { if v is not NONE { f(v & ~STACK_ARG) } } }
+    if has_args(i.op) { for v in fun.args_of(i) { if v is not NONE { f(v & ~ARG_FLAGS) } } }
 }
 
 /// The last instruction of block `b`.

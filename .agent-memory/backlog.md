@@ -28,7 +28,10 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 - Loop-invariant code motion; stack-slot sharing; atomic store is always `xchg`.
 - SIMD lane by lane still: checked integer lane add, `LaneConvert`, float min/max, `u8` shifts,
   swizzle (`pshufb` needs SSSE3).
-- AArch64 (Linux, then macOS: Mach-O). Refused still: `#callconv(.Win64)` pointers, Safe mode.
+- AArch64 is opt-in (`prefers_native`): make it the Debug default there once CI's arm64 runner has
+  been green for a while. Then macOS: Mach-O, Apple's variadic/stack-argument rules, x18, TLV.
+- AArch64 code: TLS address is 3 instrs per use, no `ldp`/`stp` of neighbors, no `ccmp`/`csinc`.
+- Refused still: `#callconv(.Win64)` pointers, Safe mode.
 - `-g` in optimized builds has lines and functions but no locals (needs location lists).
 - An own linker: `cc` + `ld` are most of the ~0.1-0.2 s of a small build.
 

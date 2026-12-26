@@ -1,0 +1,1024 @@
+// Emission of x86-64 code.
+
+patch_x64 :: fn(e: ^Emitter, at: u32, target: u32) {
+    d := (i64(target) - i64(at) - 4).bits(u64);
+    for k in 0..4 { e.out.out[usize(at) + k] = (d >> u64(8 * k)).wrap(u8) }
+}
+
+/// Makes the jumps that reach their target in 8 bits short.
+shorten :: fn(e: ^Emitter) needs Alloc {
+    js := e.out.jumps.items;
+    if js.len is 0 { return }
+    // The bytes that each jump gives up: 4 of a `jcc`, 3 of a `jmp`.
+    cut := make_fill(js.len, u32(0));
+    // The distance shrinks by the cuts between the jump and its target.
+    sums := make(u32, js.len + 1);
+    first_after :: fn(at: u32) -> usize {
+        lo: usize = 0;
+        hi := js.len;
+        while lo < hi {
+            mid := lo + (hi - lo) / 2;
+            if js[mid].at < at { lo = mid + 1 } else { hi = mid }
+        }
+        lo
+    };
+    near := make(usize, js.len);
+    for k, j in enumerate(js) { near[k] = first_after(e.labels[j.target]) }
+    changed := true;
+    while changed {
+        changed = false;
+        sums[0] = 0;
+        for k in 0..js.len { sums[k + 1] = sums[k] + cut[k] }
+        for k, j in enumerate(js) {
+            if cut[k] is not 0 { continue }
+            target := e.labels[j.target];
+            // Cuts before a place are those of the jumps that end before it.
+            d := (i64(target) - i64(sums[near[k]])) - (i64(j.at) + 4 - i64(sums[k]));
+            if d >= -120 and d <= 120 {
+                cut[k] = if e.out.out[j.at - 1] is 0xe9 => 3 else 4;
+                changed = true
+            }
+        }
+    }
+    sums[0] = 0;
+    for k in 0..js.len { sums[k + 1] = sums[k] + cut[k] }
+    if sums[js.len] is 0 { return }
+    old := e.out.out;
+    new_ := list(u8);
+    new_.reserve(old.len);
+    from: usize = 0;
+    targets := make(u32, js.len);
+    for k, j in enumerate(js) { targets[k] = e.labels[j.target] - sums[near[k]] }
+    kept := list(Jump);
+    for k, j in enumerate(js) {
+        at := usize(j.at);
+        if cut[k] is 0 {
+            new_.extend(old[from..at + 4]);
+            kept.push(Jump(at: (new_.len - 4).to(u32), target: j.target))
+        } else {
+            jcc_ := old[at - 1] is not 0xe9;
+            new_.extend(old[from..if jcc_ => at - 2 else at - 1]);
+            new_.push(if jcc_ => 0x70 | (old[at - 1] & 15) else 0xeb);
+            d := i64(targets[k]) - i64(new_.len.to(u32)) - 1;
+            new_.push(d.wrap(u8))
+        }
+        from = at + 4
+    }
+    new_.extend(old[from..]);
+    for l in 0..e.labels.len {
+        if e.labels[l] is not NO_LABEL { e.labels[l] -= sums[first_after(e.labels[l])] }
+    }
+    for k in 0..e.out.fixes.len { e.out.fixes[k].at -= sums[first_after(e.out.fixes[k].at)] }
+    for k in 0..e.debug.marks.len { e.debug.marks[k].at -= sums[first_after(e.debug.marks[k].at)] }
+    for k in 0..e.debug.frame.len { e.debug.frame[k].at -= sums[first_after(e.debug.frame[k].at)] }
+    e.out.jumps = kept;
+    e.out.out = new_
+}
+
+rsp_mem :: fn(disp: i64) -> Mem => Mem(base: RSP, disp: disp)
+
+prologue_x64 :: fn(e: ^Emitter) needs Alloc {
+    o := &e.out;
+    if e.f.probe and (e.calls or e.frame > SMALL_FRAME) {
+        limit := e.m.extern("gm_stack_limit", true);
+        at := RSP;
+        if e.frame > SMALL_FRAME {
+            at = R11;
+            o.lea(R11, &rsp_mem(-e.frame))
+        }
+        // cmp at, fs:[limit]; jb
+        o.op_rm(true, 0x3b, at, &Mem(sym: limit, tls: true));
+        l := e.label();
+        o.jcc(2, l);
+        e.stubs.push(Stub(label: l, site: NONE, a: null, b: null, c: null))
+    }
+    for r in e.pushed {
+        o.push_reg(r);
+        e.set_cfa(e.cfa + 8);
+        e.saved_at(DWARF_X64[r], e.cfa)
+    }
+    if e.frame > 0 { o.alu_ri(true, ALU_SUB, RSP, e.frame) }
+    e.set_cfa(e.incoming)
+}
+
+epilogue_x64 :: fn(e: ^Emitter) needs Alloc {
+    o := &e.out;
+    if e.frame > 0 { o.alu_ri(true, ALU_ADD, RSP, e.frame) }
+    e.set_cfa(e.incoming - e.frame);
+    k := e.pushed.len;
+    while k > 0 {
+        k -= 1;
+        o.pop_reg(e.pushed[k]);
+        e.set_cfa(e.cfa - 8)
+    }
+    o.b1(0xc3);
+    e.set_cfa(e.incoming)
+}
+
+/// Puts the constant or address that `v` is in register `r`.
+remat_x64 :: fn(e: ^Emitter, v: u32, r: u8, keep_flags: bool = false) needs Alloc {
+    o := &e.out;
+    i := &e.f.ins[v];
+    match i.op {
+        .Iconst => o.mov_ri(r, i.imm, keep_flags),
+        .Fconst => {
+            if i.imm is 0 {
+                o.sse_rr(0, 0x57, r, r);
+                return
+            }
+            o.load_mem(i.ty, r, &Mem(sym: e.float_const(i)))
+        }
+        .Slot => o.lea(r, &rsp_mem(e.slot_at[i.x] + i.imm)),
+        .Sym => {
+            if e.m.syms[i.x].kind is not .Extern { return o.lea(r, &Mem(sym: i.x, disp: i.imm)) }
+            // It may be in a shared library: its address is in the global offset table.
+            o.rex(true, r, NOREG, NOREG);
+            o.b1(0x8b);
+            o.b1(0x05 | low3(r) << 3);
+            o.fixes.push(Fix(at: o.out.len.to(u32), kind: .Got, sym: i.x, addend: -4));
+            o.i32_at(0);
+            if i.imm is not 0 { o.lea(r, &Mem(base: r, disp: i.imm)) }
+        }
+        _ => trap("native: a value has no place"),
+    }
+}
+
+one_move_x64 :: fn(e: ^Emitter, m: ^const PMove) needs Alloc {
+    if .Reg(d) = m.dst { return e.load_loc(d, m.src, true) }
+    if .Reg(s) = m.src { return e.store_loc(m.dst, s) }
+    if e.wide and m.float {
+        .Stack(d) = m.dst else return;
+        if not e.cycle {
+            e.load_loc(XMM15, m.src, true);
+            e.store_loc(m.dst, XMM15);
+            return
+        }
+        // Both halves, as the scratch register is in use.
+        for k in 0..2 {
+            j := i64(8) * k;
+            match m.src {
+                .Remat(v) => e.out.mov_ri(R11, if k is 0 => e.f.ins[v].imm else 0, true),
+                .Stack(s) => e.out.load_mem(.I64, R11, &rsp_mem(s + j)),
+                .Reg(_) => {}
+            }
+            e.out.store_mem(.I64, R11, &rsp_mem(d + j))
+        }
+        return
+    }
+    if .Remat(v) = m.src and .Stack(d) = m.dst and e.f.ins[v].op in (.Iconst, .Fconst) and fits32(e.f.ins[v].imm) {
+        e.out.store_imm(.I64, e.f.ins[v].imm, &rsp_mem(d));
+        return
+    }
+    if .Remat(v) = m.src and e.f.ins[v].op is .Fconst {
+        e.out.mov_ri(R11, e.f.ins[v].imm, true);
+        e.store_loc(m.dst, R11);
+        return
+    }
+    e.load_loc(R11, m.src, true);
+    e.store_loc(m.dst, R11)
+}
+
+mem_of :: fn(e: ^Emitter, i: ^const Ins, pos: u32) -> Mem needs Alloc {
+    m := Mem(disp: i.imm, scale: i.scale);
+    if i.a is not NONE {
+        a := &e.f.ins[i.a];
+        if e.ra.first[i.a] is NONE {
+            if a.op is .Slot {
+                m.base = RSP;
+                m.disp += e.slot_at[a.x] + a.imm
+            } else {
+                insist(a.op is .Sym and i.b is NONE);
+                m.sym = a.x;
+                m.disp += a.imm
+            }
+        } else {
+            m.base = e.in_reg(i.a, pos + 3, R11)
+        }
+    }
+    if i.b is not NONE { m.index = e.in_reg(i.b, pos + 3, R11) }
+    m
+}
+
+/// `dst = dst op src`, where `src` is `b` or the constant `imm`.
+alu :: fn(e: ^Emitter, op: u8, dst: u8, b: u32, imm: i64, pos: u32) needs Alloc {
+    if b is NONE { return e.out.alu_ri(wide_alu(op, imm), op, dst, imm) }
+    match e.loc(b, pos) {
+        .Reg(r) => e.out.alu_rr(true, op, dst, r),
+        .Stack(d) => e.out.op_rm(true, op << 3 | 3, dst, &rsp_mem(d)),
+        .Remat(v) => {
+            e.remat_x64(v, R11);
+            e.out.alu_rr(true, op, dst, R11)
+        }
+    }
+}
+
+/// Whether the operation needs its 64-bit form: not to mask with a number of 31 bits.
+wide_alu :: fn(op: u8, imm: i64) -> bool => not (op is ALU_AND and imm >= 0)
+
+/// Sets the flags for `a cc b`, or `a cc imm`. Returns the condition to test.
+compare :: fn(e: ^Emitter, i: ^const Ins, pos: u32) -> Cc needs Alloc {
+    o := &e.out;
+    la := e.loc(i.a, pos + 3);
+    if i.b is NONE {
+        match la {
+            .Reg(r) => if i.imm is 0 and i.cc not in (.Ult, .Uge) => o.test_rr(r, r) else o.alu_ri(true, ALU_CMP, r, i.imm),
+            .Stack(d) => o.alu_mi(.I64, ALU_CMP, &rsp_mem(d), i.imm),
+            .Remat(v) => {
+                e.remat_x64(v, R11);
+                o.alu_ri(true, ALU_CMP, R11, i.imm)
+            }
+        }
+        return i.cc
+    }
+    lb := e.loc(i.b, pos + 3);
+    if .Reg(r) = la {
+        e.alu(ALU_CMP, r, i.b, 0, pos + 3);
+        return i.cc
+    }
+    if .Reg(r) = lb {
+        if .Stack(d) = la {
+            o.op_rm(true, 0x39, r, &rsp_mem(d));
+            return i.cc
+        }
+    }
+    e.load_loc(R11, la);
+    match lb {
+        .Remat(v) => {
+            // Both are not in registers, and there is one scratch register.
+            insist(e.f.ins[v].op is .Iconst and fits32(e.f.ins[v].imm));
+            o.alu_ri(true, ALU_CMP, R11, e.f.ins[v].imm)
+        }
+        _ => e.alu(ALU_CMP, R11, i.b, 0, pos + 3),
+    }
+    i.cc
+}
+
+/// Compares the floats `a` and `b` of `i`. Returns the condition code to test, 0xff for
+/// equality (`je` and `jnp`), 0xfe for inequality.
+compare_floats :: fn(e: ^Emitter, i: ^const Ins, pos: u32) -> u8 needs Alloc {
+    a := i.a;
+    b := i.b;
+    code: u8 = match i.cc {
+        .Eq => 0xff,
+        .Ne => 0xfe,
+        .Ugt => 7,
+        .Uge => 3,
+        .Ult => {
+            a = i.b;
+            b = i.a;
+            7
+        }
+        _ => {
+            a = i.b;
+            b = i.a;
+            3
+        }
+    };
+    p: u8 = if i.ty is .F64 => 0x66 else 0;
+    r := e.in_reg(a, pos + 3, XMM15);
+    match e.loc(b, pos + 3) {
+        .Reg(s) => e.out.sse_rr(p, 0x2e, r, s),
+        .Stack(d) => e.out.sse_rm(p, 0x2e, r, &rsp_mem(d)),
+        .Remat(v) => e.out.sse_rm(p, 0x2e, r, &Mem(sym: e.float_const(&e.f.ins[v]))),
+    }
+    code
+}
+
+stub_x64 :: fn(e: ^Emitter, s: ^const Stub) needs Alloc {
+    e.place(s.label);
+    if s.site is NONE {
+        // The stack pointer is as on entry, not aligned as calls need it.
+        e.set_cfa(8);
+        e.out.push_reg(RAX);
+        e.set_cfa(16);
+        e.out.call_sym(e.m.extern("gm_stack_overflow"));
+        e.ud2_x64();
+        e.set_cfa(e.incoming);
+        return
+    }
+    e.report(&e.f.sites[s.site], s.a, s.b, s.c)
+}
+
+ud2_x64 :: fn(e: ^Emitter) needs Alloc {
+    e.out.b1(0x0f);
+    e.out.b1(0x0b)
+}
+
+/// Copies or zeroes `n` bytes with the scratch registers, in steps that each move as much as
+/// they can.
+block_move :: fn(e: ^Emitter, dst: ^const Mem, src: ?^const Mem, n: u64) needs Alloc {
+    o := &e.out;
+    off: u64 = 0;
+    if src is null and n >= 16 { o.sse_rr(0, 0x57, XMM15, XMM15) }
+    at :: fn(m: ^const Mem, by: u64) -> Mem {
+        x := m^;
+        x.disp += by.to(i64);
+        x
+    };
+    while off < n {
+        left := n - off;
+        if left >= 16 or (n >= 16 and left > 8) {
+            // The last piece may overlap the one before.
+            if left < 16 { off = n - 16 }
+            if s? = src { o.sse_rm(0, 0x10, XMM15, &at(s, off)) }
+            o.sse_rm(0, 0x11, XMM15, &at(dst, off));
+            off += 16;
+            continue
+        }
+        w: u64 = if left >= 8 or n >= 8 => 8 else if left >= 4 or n >= 4 => 4 else if left >= 2 => 2 else 1;
+        if left < w { off = n - w }
+        ty := unsigned(w);
+        if s? = src {
+            o.load_mem(ty, R11, &at(s, off));
+            o.store_mem(ty, R11, &at(dst, off))
+        } else {
+            o.store_imm(ty, 0, &at(dst, off))
+        }
+        off += w
+    }
+}
+
+/// The address `v` as a memory operand.
+addr_mem :: fn(e: ^Emitter, v: u32, pos: u32) -> Mem needs Alloc => e.mem_of(&Ins(op: .Load, a: v), pos)
+
+float_op :: fn(e: ^Emitter, op: u8, i: ^const Ins, v: u32, pos: u32, swap: bool) needs Alloc {
+    o := &e.out;
+    d := e.dst_reg(v, XMM15);
+    a := i.a;
+    b := i.b;
+    if swap and .Reg(r) = e.loc(b, pos + 3) and r is d {
+        a = i.b;
+        b = i.a
+    }
+    e.load_loc(d, e.loc(a, pos + 3));
+    p: u8 = if i.ty is .F64 => 0xf2 else 0xf3;
+    match e.loc(b, pos + 3) {
+        .Reg(r) => o.sse_rr(p, op, d, r),
+        .Stack(x) => o.sse_rm(p, op, d, &rsp_mem(x)),
+        .Remat(c) => o.sse_rm(p, op, d, &Mem(sym: e.float_const(&e.f.ins[c]))),
+    }
+    e.done(v, d)
+}
+
+/// `dst = op src` for an SSE instruction that converts.
+convert :: fn(e: ^Emitter, prefix: u8, op: u8, w: bool, dst: u8, src: u32, pos: u32, float: bool) needs Alloc {
+    o := &e.out;
+    if .Stack(d) = e.loc(src, pos + 3) {
+        m := rsp_mem(d);
+        o.b1(prefix);
+        o.rex(w, dst & 15, NOREG, RSP);
+        o.b1(0x0f);
+        o.b1(op);
+        o.modrm_mem(dst & 15, &m);
+        return
+    }
+    o.sse_rr(prefix, op, dst, e.in_reg(src, pos + 3, if float => XMM15 else R11), w)
+}
+
+/// Emits instruction `i`, whose value is `v`.
+ins_x64 :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Alloc {
+    o := &e.out;
+    pos := e.ra.pos[v];
+    at := pos + 3;
+    match i.op {
+        .Iconst => .Fconst => .Slot => .Sym => {
+            r := e.ra.ivs[e.ra.def_part(v)].reg;
+            if r is not IN_MEMORY { e.remat_x64(v, r) }
+        }
+        .TlsAddr => {
+            d := e.dst_reg(v, R11);
+            // mov d, fs:0; lea d, [d + offset]
+            o.b1(0x64);
+            o.rex(true, d, NOREG, NOREG);
+            o.b1(0x8b);
+            o.b1(0x04 | low3(d) << 3);
+            o.b1(0x25);
+            o.i32_at(0);
+            o.rex(true, d, NOREG, d);
+            o.b1(0x81);
+            o.modrm_reg(0, d);
+            o.fixes.push(Fix(at: o.out.len.to(u32), kind: .TpOff, sym: i.x, addend: i.imm));
+            o.i32_at(0);
+            e.done(v, d)
+        }
+        .Add => {
+            d := e.dst_reg(v, R11);
+            la := e.loc(i.a, at);
+            if .Reg(x) = la {
+                if i.b is NONE {
+                    if x is d => o.alu_ri(true, ALU_ADD, d, i.imm) else o.lea(d, &Mem(base: x, disp: i.imm));
+                    return e.done(v, d)
+                }
+                if .Reg(y) = e.loc(i.b, at) {
+                    if x is d => o.alu_rr(true, ALU_ADD, d, y) else if y is d => o.alu_rr(true, ALU_ADD, d, x) else o.lea(d, &Mem(base: x, index: y));
+                    return e.done(v, d)
+                }
+            }
+            e.two(ALU_ADD, i, v, d, la, at)
+        }
+        .And => {
+            if i.b is NONE and i.imm in (0xff, 0xffff) {
+                d := e.dst_reg(v, R11);
+                e.extend(if i.imm is 0xff => .U8 else .U16, d, i.a, at);
+                return e.done(v, d)
+            }
+            e.two(ALU_AND, i, v, e.dst_reg(v, R11), e.loc(i.a, at), at)
+        }
+        .Or => e.two(ALU_OR, i, v, e.dst_reg(v, R11), e.loc(i.a, at), at),
+        .Xor => e.two(ALU_XOR, i, v, e.dst_reg(v, R11), e.loc(i.a, at), at),
+        .Sub => {
+            d := e.dst_reg(v, R11);
+            e.load_loc(d, e.loc(i.a, at));
+            if d is R11 and .Remat(c) = e.loc(i.b, at + 2) {
+                // `a - b` with both in the scratch register: b goes there negated, a is added.
+                e.remat_x64(c, R11);
+                o.unary(true, 3, R11);
+                e.alu(ALU_ADD, R11, i.a, 0, at)
+            } else {
+                e.alu(ALU_SUB, d, i.b, i.imm, at + 2)
+            }
+            e.done(v, d)
+        }
+        .Mul => {
+            d := e.dst_reg(v, R11);
+            if i.b is NONE {
+                match e.loc(i.a, at) {
+                    .Stack(x) => {
+                        m := rsp_mem(x);
+                        if fits8(i.imm) {
+                            o.op_rm(true, 0x6b, d, &m, 1);
+                            o.b1(i.imm.wrap(u8))
+                        } else {
+                            o.op_rm(true, 0x69, d, &m, 4);
+                            o.i32_at(i.imm)
+                        }
+                    }
+                    _ => {
+                        s := e.in_reg(i.a, at, R11);
+                        if fits8(i.imm) {
+                            o.op_rr(true, 0x6b, d, s);
+                            o.b1(i.imm.wrap(u8))
+                        } else {
+                            o.op_rr(true, 0x69, d, s);
+                            o.i32_at(i.imm)
+                        }
+                    }
+                }
+                return e.done(v, d)
+            }
+            (a, c) := e.order_operands(i, d, at);
+            e.load_loc(d, e.loc(a, at));
+            match e.loc(c, at) {
+                .Reg(r) => o.op0f_rr(true, 0xaf, d, r),
+                .Stack(x) => o.op0f_rm(true, 0xaf, d, &rsp_mem(x)),
+                .Remat(w) => {
+                    insist(d is not R11);
+                    e.remat_x64(w, R11);
+                    o.op0f_rr(true, 0xaf, d, R11)
+                }
+            }
+            e.done(v, d)
+        }
+        .Shl => e.shift(4, i, v, pos, true),
+        .Shr => e.shift(5, i, v, pos, true),
+        .Sar => e.shift(7, i, v, pos, true),
+        .Rotl => e.shift(0, i, v, pos, mt_size(i.ty) is 8),
+        .Neg => .Not => {
+            d := e.dst_reg(v, R11);
+            e.load_loc(d, e.loc(i.a, at));
+            o.unary(true, if i.op is .Neg => 3 else 2, d);
+            e.done(v, d)
+        }
+        .MulHiU => .MulHiS => .DivU => .DivS => .RemU => .RemS => {
+            wide := mt_size(i.ty) is 8;
+            e.load_loc(RAX, e.loc(i.a, pos + 1));
+            signed := i.op in (.DivS, .RemS);
+            div := signed or i.op in (.DivU, .RemU);
+            if signed {
+                if wide { o.b1(0x48) }
+                o.b1(0x99)
+            } else if div {
+                o.op_rr(false, 0x33, RDX, RDX)
+            }
+            op: u8 = match i.op {
+                .MulHiU => 4,
+                .MulHiS => 5,
+                .DivU => .RemU => 6,
+                _ => 7,
+            };
+            if .Stack(d) = e.loc(i.b, at) => o.op_rm(wide, 0xf7, op, &rsp_mem(d)) else o.unary(wide, op, e.in_reg(i.b, at, R11));
+            r := if i.op in (.DivU, .DivS) => RAX else RDX;
+            if signed and not wide { o.op_rr(true, 0x63, r, r) }
+            if after is NONE or e.f.ins[after].op is not .Res2 { return e.done(v, r) }
+            // The low half of the product, or the remainder.
+            r2 := if r is RAX => RDX else RAX;
+            if signed and not wide { o.op_rr(true, 0x63, r2, r2) }
+            e.results(v, r, after, r2)
+        }
+        .AddC => .SubB => {
+            // Between the two operations only moves, which leave the flags.
+            sub := i.op is .SubB;
+            d := e.dst_reg(v, R11);
+            e.load_loc(d, e.loc(i.a, at));
+            e.alu(if sub => ALU_SUB else ALU_ADD, d, i.b, i.imm, at + 2);
+            e.done(v, d);
+            d2 := e.dst_reg(after, R11);
+            if i.c is not NONE { e.load_loc(d2, e.loc(i.c, at + 2)) } else if not sub { o.mov_ri(d2, 0, true) }
+            if i.c is NONE and sub => o.alu_rr(true, ALU_SBB, d2, d2) else o.alu_ri(true, if sub => ALU_SBB else ALU_ADC, d2, 0);
+            e.done(after, d2)
+        }
+        .Ext => {
+            d := e.dst_reg(v, R11);
+            e.extend(i.ty, d, i.a, at);
+            e.done(v, d)
+        }
+        .Bsr => .Bsf => {
+            d := e.dst_reg(v, R11);
+            op: u8 = if i.op is .Bsr => 0xbd else 0xbc;
+            o.op0f_rr(true, op, d, e.in_reg(i.a, at, R11));
+            e.done(v, d)
+        }
+        .Bswap => {
+            d := e.dst_reg(v, R11);
+            e.load_loc(d, e.loc(i.a, at));
+            o.rex(true, 0, 0, d);
+            o.b1(0x0f);
+            o.b1(0xc8 | low3(d));
+            e.done(v, d)
+        }
+        .Cmp => {
+            cc := e.compare(i, pos);
+            d := e.dst_reg(v, R11);
+            o.setcc(cc_code(cc), d);
+            e.done(v, d)
+        }
+        .Flags => _ = e.compare(i, pos),
+        .Fcmp => {
+            code := e.compare_floats(i, pos);
+            d := e.dst_reg(v, R11);
+            if code >= 0xfe {
+                // Equal and ordered, or its negation.
+                o.mov_ri(d, if code is 0xff => 0 else 1, true);
+                l := e.label();
+                o.jcc(5, l);
+                if code is 0xfe {
+                    o.jcc(10, l);
+                    o.mov_ri(d, 0, true)
+                } else {
+                    o.setcc(11, d)
+                }
+                e.place(l)
+            } else {
+                o.setcc(code, d)
+            }
+            e.done(v, d)
+        }
+        .Sel => e.select(i, v, pos),
+        .AddO => .SubO => e.add_checked(i, v, pos),
+        .MulO => e.mul_checked(i, v, pos),
+        .Check => {
+            cc := e.compare(i, pos);
+            e.trap_if(cc_code(cc), i, pos)
+        }
+        .Load => {
+            m := e.mem_of(i, pos);
+            d := e.dst_reg(v, if is_float_mt(i.ty) => XMM15 else R11);
+            o.load_mem(i.ty, d, &m);
+            e.done(v, d)
+        }
+        .Store => {
+            m := e.mem_of(i, pos);
+            if i.c is NONE => o.store_imm(i.ty, i64(i.x.bits(i32)), &m) else o.store_mem(i.ty, e.in_reg(i.c, at, if is_float_mt(i.ty) => XMM15 else R11), &m)
+        }
+        .TlsLoad => {
+            d := e.dst_reg(v, if is_float_mt(i.ty) => XMM15 else R11);
+            o.load_mem(i.ty, d, &Mem(sym: i.x, disp: i.imm, tls: true));
+            e.done(v, d)
+        }
+        .TlsStore => o.store_mem(i.ty, e.in_reg(i.c, at, if is_float_mt(i.ty) => XMM15 else R11), &Mem(sym: i.x, disp: i.imm, tls: true)),
+        .MemCopy => {
+            d := e.addr_mem(i.a, pos);
+            s := e.addr_mem(i.b, pos);
+            e.block_move(&d, &s, i.imm.bits(u64))
+        }
+        .MemZero => {
+            d := e.addr_mem(i.a, pos);
+            e.block_move(&d, null, i.imm.bits(u64))
+        }
+        .Fadd => e.float_op(0x58, i, v, pos, true),
+        .Fmul => e.float_op(0x59, i, v, pos, true),
+        .Fsub => e.float_op(0x5c, i, v, pos, false),
+        .Fdiv => e.float_op(0x5e, i, v, pos, false),
+        .Fsqrt => {
+            d := e.dst_reg(v, XMM15);
+            o.sse_rr(if i.ty is .F64 => 0xf2 else 0xf3, 0x51, d, e.in_reg(i.a, at, XMM15));
+            e.done(v, d)
+        }
+        .Fneg => .Fabs => {
+            d := e.dst_reg(v, XMM15);
+            s := e.in_reg(i.a, at, XMM15);
+            sign: i64 = if i.ty is .F64 => i64.min else 0x8000_0000;
+            if s is XMM15 or d is XMM15 {
+                // Through an integer register: there is no second scratch register.
+                o.mov_rr(R11, s);
+                o.rex(true, 0, 0, R11);
+                o.b1(0x0f);
+                o.b1(0xba);
+                o.modrm_reg(if i.op is .Fneg => 7 else 6, R11);
+                o.b1(if i.ty is .F64 => 63 else 31);
+                o.mov_rr(d, R11)
+            } else {
+                o.mov_ri(R11, if i.op is .Fneg => sign else ~sign);
+                o.mov_rr(XMM15, R11);
+                o.mov_rr(d, s);
+                o.sse_rr(0, if i.op is .Fneg => 0x57 else 0x54, d, XMM15)
+            }
+            e.done(v, d)
+        }
+        .Vop => {
+            d := e.dst_reg(v, XMM15);
+            y := e.loc(i.b, at);
+            code := i.x.wrap(u8);
+            p := (i.x >> 8).wrap(u8);
+            if .Stack(s) = y and i.x is not MOVSD and s % 16 is 0 {
+                e.load_loc(d, e.loc(i.a, at));
+                o.sse_rm(p, code, d, &rsp_mem(s))
+            } else if .Reg(r) = y {
+                e.load_loc(d, e.loc(i.a, at));
+                o.sse_rr(p, code, d, r)
+            } else {
+                // The operand in memory may not be aligned: it needs a register, for which one
+                // is kept below the stack pointer, where nothing else writes.
+                t: u8 = if d is XMM15 => XMM15 - 1 else XMM15;
+                if t is not XMM15 { o.store_mem(.V128, t, &rsp_mem(-16)) }
+                e.load_loc(d, e.loc(i.a, at));
+                e.load_loc(t, y);
+                o.sse_rr(p, code, d, t);
+                if t is not XMM15 { o.load_mem(.V128, t, &rsp_mem(-16)) }
+            }
+            if i.n is not 0 { o.b1(i.imm.wrap(u8)) }
+            e.done(v, d)
+        }
+        .Vop1 => {
+            d := e.dst_reg(v, XMM15);
+            o.sse_rr((i.x >> 8).wrap(u8), i.x.wrap(u8), d, e.in_reg(i.a, at, XMM15));
+            e.done(v, d)
+        }
+        .Vshi => {
+            d := e.dst_reg(v, XMM15);
+            e.load_loc(d, e.loc(i.a, at));
+            o.sse_rr((i.x >> 8).wrap(u8), i.x.wrap(u8), (i.x >> 16).wrap(u8), d);
+            o.b1(i.imm.wrap(u8));
+            e.done(v, d)
+        }
+        .Vmask => {
+            d := e.dst_reg(v, R11);
+            o.sse_rr((i.x >> 8).wrap(u8), i.x.wrap(u8), d, e.in_reg(i.a, at, XMM15));
+            e.done(v, d)
+        }
+        .IntToF => {
+            d := e.dst_reg(v, XMM15);
+            // The instruction leaves the rest of the register: do not wait for what was there.
+            o.sse_rr(0, 0x57, d, d);
+            e.convert(if i.ty is .F64 => 0xf2 else 0xf3, 0x2a, true, d, i.a, pos, false);
+            e.done(v, d)
+        }
+        .FToInt => {
+            d := e.dst_reg(v, R11);
+            e.convert(if i.ty is .F64 => 0xf2 else 0xf3, 0x2c, true, d, i.a, pos, true);
+            e.done(v, d)
+        }
+        .FToF => {
+            d := e.dst_reg(v, XMM15);
+            e.convert(if i.ty is .F64 => 0xf3 else 0xf2, 0x5a, false, d, i.a, pos, true);
+            e.done(v, d)
+        }
+        .BitsToF => {
+            d := e.dst_reg(v, XMM15);
+            e.load_loc(d, e.loc(i.a, at));
+            e.done(v, d)
+        }
+        .FToBits => {
+            d := e.dst_reg(v, R11);
+            match e.loc(i.a, at) {
+                .Remat(c) => o.mov_ri(d, e.f.ins[c].imm),
+                _ => {
+                    e.load_loc(d, e.loc(i.a, at));
+                    // The upper half of the register may hold anything.
+                    if i.ty is .F32 { o.op_rr(false, 0x8b, d, d) }
+                }
+            }
+            e.done(v, d)
+        }
+        .Call => e.call(i, v, pos, after),
+        .AtomicSwap => .AtomicAdd => {
+            d := e.dst_reg(v, R11);
+            m := e.addr_mem(i.a, pos + 2);
+            m.disp += i.imm;
+            insist(d is not R11 or m.base is not R11);
+            e.load_loc(d, e.loc(i.c, at));
+            n := mt_size(i.ty);
+            o.b1(0xf0);
+            if n is 2 { o.b1(0x66) }
+            o.rex(n is 8, d, m.index, m.base, n is 1 and d >= 4);
+            if i.op is .AtomicAdd { o.b1(0x0f) }
+            op: u8 = if i.op is .AtomicAdd => 0xc0 else 0x86;
+            o.b1(if n is 1 => op else op | 1);
+            o.modrm_mem(d, &m);
+            e.extend_reg(i.ty, d, d);
+            e.done(v, d)
+        }
+        .AtomicCas => {
+            m := e.addr_mem(i.a, pos);
+            m.disp += i.imm;
+            e.load_loc(RAX, e.loc(i.b, pos + 1));
+            c := e.in_reg(i.c, at, R11);
+            n := mt_size(i.ty);
+            o.b1(0xf0);
+            if n is 2 { o.b1(0x66) }
+            o.rex(n is 8, c, m.index, m.base, n is 1 and c >= 4);
+            o.b1(0x0f);
+            o.b1(if n is 1 => 0xb0 else 0xb1);
+            o.modrm_mem(c, &m);
+            e.extend_reg(i.ty, RAX, RAX);
+            e.done(v, RAX)
+        }
+        .Fence => {
+            o.b1(0x0f);
+            o.b1(0xae);
+            o.b1(0xf0)
+        }
+        .Jmp => {
+            ms := e.edge_moves(b, i.x);
+            e.parallel(ms.items, false);
+            if i.x is not e.next { o.jmp(i.x) }
+        }
+        .Br => {
+            match e.loc(i.a, at) {
+                .Reg(r) => o.test_rr(r, r),
+                .Stack(d) => o.alu_mi(.I64, ALU_CMP, &rsp_mem(d), 0),
+                .Remat(c) => {
+                    e.remat_x64(c, R11);
+                    o.test_rr(R11, R11)
+                }
+            }
+            e.branch(b, cc_code(.Ne), i.x, i.n)
+        }
+        .BrTls => {
+            o.alu_mi(.U32, ALU_CMP, &Mem(sym: i.imm.to(u32), tls: true), 0);
+            e.branch(b, cc_code(.Ne), i.x, i.n)
+        }
+        .BrCmp => {
+            cc := e.compare(i, pos);
+            e.branch(b, cc_code(cc), i.x, i.n)
+        }
+        .BrF => {
+            code := e.compare_floats(i, pos);
+            if code >= 0xfe {
+                // Unequal or unordered goes one way.
+                ne := if code is 0xfe => i.x else i.n;
+                eq := if code is 0xfe => i.n else i.x;
+                ms := e.edge_moves(b, ne);
+                if not moves_any(&ms) {
+                    o.jcc(10, ne);
+                    e.branch(b, cc_code(.Ne), ne, eq)
+                } else {
+                    l := e.label();
+                    o.jcc(10, l);
+                    o.jcc(5, l);
+                    me := e.edge_moves(b, eq);
+                    e.parallel(me.items);
+                    o.jmp(eq);
+                    e.place(l);
+                    e.parallel(ms.items);
+                    if ne is not e.next { o.jmp(ne) }
+                }
+            } else {
+                e.branch(b, code, i.x, i.n)
+            }
+        }
+        .Switch => {
+            r := e.in_reg(i.a, at, R11);
+            n := i64(i.n);
+            o.alu_ri(true, ALU_CMP, r, n);
+            extra := list((u32, u32));
+            t := e.switch_table(b, i, cc_code(.Uge), &extra);
+            o.lea(R11, &Mem(sym: t));
+            o.op_rm(false, 0xff, 4, &Mem(base: R11, index: r, scale: 8));
+            e.switch_edges(b, extra.items)
+        }
+        .Ret => {
+            ms := list(PMove);
+            if i.a is not NONE { ms.push(PMove(dst: .Reg(e.cpu.result_reg(i.ty, .None)), src: e.loc(i.a, at), float: is_float_mt(i.ty))) }
+            if i.b is not NONE { ms.push(PMove(dst: .Reg(e.cpu.result_reg(i.ty2, i.ty)), src: e.loc(i.b, at), float: is_float_mt(i.ty2))) }
+            e.parallel(ms.items, false);
+            e.epilogue_x64()
+        }
+        .Trap => {
+            where_ :: fn(x: u32) -> ?Loc => if x is NONE => null else e.loc(x, at);
+            e.report(&e.f.sites[i.x], where_(i.a), where_(i.b), where_(i.c))
+        }
+        .Unreachable => e.ud2_x64(),
+        .Line => e.mark_at(i.x, i.imm.to(u32)),
+        .Nop => .Param => .Phi => .Copy => .Res2 => {}
+        .Madd => .Msub => trap("native: not an operation of x86-64"),
+    }
+}
+
+/// The operands of the commutative `i` in the order that saves a move into `d`.
+order_operands :: fn(e: ^const Emitter, i: ^const Ins, d: u8, at: u32) -> (u32, u32) {
+    la := e.loc(i.a, at);
+    lb := e.loc(i.b, at);
+    if .Reg(r) = lb and r is d { return (i.b, i.a) }
+    // A constant is last loaded, into the other register.
+    if .Remat(_) = lb and d is R11 { return (i.b, i.a) }
+    if .Reg(_) = lb { return if .Reg(_) = la => (i.a, i.b) else (i.b, i.a) }
+    (i.a, i.b)
+}
+
+/// The commutative two-operand instruction `op`.
+two :: fn(e: ^Emitter, op: u8, i: ^const Ins, v: u32, d: u8, la: Loc, at: u32) needs Alloc {
+    if i.b is NONE {
+        e.load_loc(d, la);
+        e.alu(op, d, NONE, i.imm, at)
+    } else {
+        (a, c) := e.order_operands(i, d, at);
+        e.load_loc(d, e.loc(a, at));
+        e.alu(op, d, c, 0, at)
+    }
+    e.done(v, d)
+}
+
+shift :: fn(e: ^Emitter, op: u8, i: ^const Ins, v: u32, pos: u32, w: bool) needs Alloc {
+    o := &e.out;
+    d := e.dst_reg(v, R11);
+    if i.b is NONE {
+        if op is 4 and i.imm <= 3 and i.imm > 0 and .Reg(r) = e.loc(i.a, pos + 3) and r is not d {
+            if i.imm is 1 => o.lea(d, &Mem(base: r, index: r)) else o.lea(d, &Mem(index: r, scale: u8(1) << i.imm.to(u8)));
+            return e.done(v, d)
+        }
+        e.load_loc(d, e.loc(i.a, pos + 3));
+        o.shift_ri(w, op, d, i.imm.wrap(u8));
+        return e.done(v, d)
+    }
+    e.load_loc(RCX, e.loc(i.b, pos + 1));
+    e.load_loc(d, e.loc(i.a, pos + 3));
+    o.shift_rcl(w, op, d);
+    e.done(v, d)
+}
+
+/// `d` = the low bits of `x` as type `ty`, extended.
+extend :: fn(e: ^Emitter, ty: Mt, d: u8, x: u32, at: u32) needs Alloc => match e.loc(x, at) {
+    .Reg(r) => e.extend_reg(ty, d, r),
+    .Stack(m) => e.out.load_mem(ty, d, &rsp_mem(m)),
+    .Remat(v) => {
+        e.remat_x64(v, d);
+        e.extend_reg(ty, d, d)
+    }
+}
+
+extend_reg :: fn(e: ^Emitter, ty: Mt, d: u8, r: u8) needs Alloc => match ty {
+    .U8 => e.out.op0f_rr(false, 0xb6, d, r, true),
+    .S8 => e.out.op0f_rr(true, 0xbe, d, r),
+    .U16 => e.out.op0f_rr(false, 0xb7, d, r),
+    .S16 => e.out.op0f_rr(true, 0xbf, d, r),
+    .U32 => e.out.op_rr(false, 0x8b, d, r),
+    .S32 => e.out.op_rr(true, 0x63, d, r),
+    _ => e.out.mov_rr(d, r),
+}
+
+select :: fn(e: ^Emitter, i: ^const Ins, v: u32, pos: u32) needs Alloc {
+    o := &e.out;
+    at := pos + 3;
+    float := is_float_mt(i.ty);
+    code := cc_code(i.cc);
+    if i.c is not NONE {
+        match e.loc(i.c, at) {
+            .Reg(r) => o.test_rr(r, r),
+            .Stack(d) => o.alu_mi(.I64, ALU_CMP, &rsp_mem(d), 0),
+            .Remat(c) => {
+                e.remat_x64(c, R11);
+                o.test_rr(R11, R11)
+            }
+        }
+        code = cc_code(.Ne)
+    }
+    d := e.dst_reg(v, if float => XMM15 else R11);
+    la := e.loc(i.a, pos + 5);
+    e.load_loc(d, e.loc(i.b, at), true);
+    if .Reg(r) = la and not float { o.op0f_rr(true, 0x40 | code, d, r) } else if .Stack(m) = la and not float { o.op0f_rm(true, 0x40 | code, d, &rsp_mem(m)) } else {
+        l := e.label();
+        o.jcc(code ~ 1, l);
+        e.load_loc(d, la, true);
+        e.place(l)
+    }
+    e.done(v, d)
+}
+
+/// `op d, r` in the width of `ty`, for the flags. `op` is that of the 32-bit form.
+sized_rr :: fn(e: ^Emitter, ty: Mt, op: u8, d: u8, r: u8) needs Alloc {
+    o := &e.out;
+    n := mt_size(ty);
+    if n is 2 { o.b1(0x66) }
+    o.rex(n is 8, d, 0, r, n is 1 and (d >= 4 or r >= 4));
+    o.b1(if n is 1 => op - 1 else op);
+    o.modrm_reg(d, r)
+}
+
+add_checked :: fn(e: ^Emitter, i: ^const Ins, v: u32, pos: u32) needs Alloc {
+    o := &e.out;
+    at := pos + 3;
+    d := e.dst_reg(v, R11);
+    sub := i.op is .SubO;
+    op := if sub => ALU_SUB else ALU_ADD;
+    a := i.a;
+    b := i.b;
+    bpos := if sub => at + 2 else at;
+    if not sub and .Reg(r) = e.loc(b, at) and r is d {
+        a = i.b;
+        b = i.a
+    }
+    n := mt_size(i.ty);
+    lb := e.loc(b, bpos);
+    imm: ?i64 = null;
+    if .Remat(c) = lb and e.f.ins[c].op is .Iconst and fits32(e.f.ins[c].imm) { imm = e.f.ins[c].imm }
+    if c? = imm {
+        e.load_loc(d, e.loc(a, at));
+        if n is 1 {
+            o.rex(false, 0, 0, d, d >= 4);
+            o.b1(0x80);
+            o.modrm_reg(op, d);
+            o.b1(c.wrap(u8))
+        } else {
+            if n is 2 { o.b1(0x66) }
+            o.rex(n is 8, 0, 0, d);
+            if fits8(c) {
+                o.b1(0x83);
+                o.modrm_reg(op, d);
+                o.b1(c.wrap(u8))
+            } else {
+                o.b1(0x81);
+                o.modrm_reg(op, d);
+                put_int(&o.out, c.bits(u64), if n is 2 => 2 else 4)
+            }
+        }
+    } else {
+        r: u8 = NOREG;
+        if .Reg(x) = lb { r = x } else if d is not R11 {
+            e.load_loc(R11, lb);
+            r = R11
+        } else if .Stack(m) = lb {
+            // Both in memory.
+            e.load_loc(d, e.loc(a, at));
+            if n is 2 { o.b1(0x66) }
+            o.op_rm(n is 8, (op << 3 | 3) - (if n is 1 => 1 else 0), d, &rsp_mem(m));
+            return e.checked_done(i, v, d, pos)
+        } else {
+            trap("native: two operands need the scratch register")
+        }
+        e.load_loc(d, e.loc(a, at));
+        e.sized_rr(i.ty, op << 3 | 3, d, r)
+    }
+    e.checked_done(i, v, d, pos)
+}
+
+/// After a checked operation on `d`: the trap, and the extension of the result.
+checked_done :: fn(e: ^Emitter, i: ^const Ins, v: u32, d: u8, pos: u32) needs Alloc {
+    n := Ins(op: i.op, x: i.x);
+    e.trap_if(if i.cc is .Ult => 2 else 0, &n, pos);
+    // 32-bit operations clear the upper half, and 64 bits need nothing.
+    if i.ty is not .I64 and i.ty is not .U32 { e.extend_reg(i.ty, d, d) }
+    e.done(v, d)
+}
+
+mul_checked :: fn(e: ^Emitter, i: ^const Ins, v: u32, pos: u32) needs Alloc {
+    o := &e.out;
+    at := pos + 3;
+    d := e.dst_reg(v, R11);
+    n := mt_size(i.ty);
+    (a, c) := e.order_operands(i, d, at);
+    // `isel.gm` left the products of 64 unsigned bits and of narrow types to other
+    // instructions: here are `imul` of 32 and 64 bits, whose overflow is of signed numbers.
+    insist(n >= 4);
+    lc := e.loc(c, at);
+    if .Remat(k) = lc and e.f.ins[k].op is .Iconst and fits32(e.f.ins[k].imm) {
+        s := e.in_reg(a, at, R11);
+        o.op_rr(n is 8, 0x69, d, s);
+        o.i32_at(e.f.ins[k].imm)
+    } else {
+        e.load_loc(d, e.loc(a, at));
+        match lc {
+            .Reg(r) => o.op0f_rr(n is 8, 0xaf, d, r),
+            .Stack(x) => o.op0f_rm(n is 8, 0xaf, d, &rsp_mem(x)),
+            .Remat(w) => {
+                insist(d is not R11);
+                e.remat_x64(w, R11);
+                o.op0f_rr(n is 8, 0xaf, d, R11)
+            }
+        }
+    }
+    e.checked_done(i, v, d, pos)
+}
+
+/// The numbers of the registers in DWARF.
+DWARF_X64 :: [16]u8(0, 2, 1, 3, 7, 6, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15)
