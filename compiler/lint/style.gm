@@ -120,9 +120,7 @@ arrow_body :: fn(w: ^Walk, b: ^const ast.Block) -> bool needs Alloc {
     before := source.Span(file: file, lo: b.span.lo, hi: e.span.lo);
     after := source.Span(file: file, lo: e.span.hi, hi: b.span.hi);
     if w.has_comment(before) or w.has_comment(after) { return false }
-    // Re-indenting must not touch the content of a multi-line raw string or block comment.
     t := w.text(e.span);
-    if ('\n' in t and '`' in t) or str.contains(t, "/*") { return false }
     body := dedent(t, w.indent_of(e.span), w.indent_of(b.span));
     fix := str.format("=> {}", body);
     if '\n' not in body and w.col_of(b.span) + 3 + body.len > ARROW_WIDTH {
@@ -168,7 +166,7 @@ arrow_if :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) needs Alloc {
     els := i.else_ or return;
     .Block(eb) = els else return;
     t := w.text(e.span);
-    if '\n' in t or str.contains(t, "//") or str.contains(t, "/*") or not w.gives_value(e) { return }
+    if '\n' in t or str.contains(t, "//") or not w.gives_value(e) { return }
     out := list(u8);
     for br in i.branches {
         x := w.single_branch(&br.block) or return;
@@ -213,7 +211,7 @@ prefer_or_and :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) -> bool 
     .Bind(id) = inner.kind else return false;
     els := i.else_ or return false;
     t := w.text(e.span);
-    if '\n' in t or str.contains(t, "//") or str.contains(t, "/*") or not w.gives_value(e) { return false }
+    if '\n' in t or str.contains(t, "//") or not w.gives_value(e) { return false }
     then := w.single_branch(&br.block) or return false;
     x := chain_operand(value, w.text(value.span));
     then_is_id := false;

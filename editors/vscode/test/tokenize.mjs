@@ -78,8 +78,6 @@ const tokens = tokenize(sample);
 const expectations = [
   ["// line comment", "comment.line.double-slash.gamma"],
   ["/// doc comment", "comment.line.documentation.gamma"],
-  ["at:nested", "comment.block.gamma"],
-  ["at:still comment", "comment.block.gamma"],
   ["Point", "entity.name.type.gamma"],
   ["struct", "storage.type.gamma"],
   ["f64", "support.type.primitive.gamma"],

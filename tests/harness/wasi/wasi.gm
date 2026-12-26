@@ -72,52 +72,52 @@ wasmtime :: fn(dir: string, args: []const string) -> kit.Command needs Alloc {
     c
 }
 
-SERVICES :: `fs :: import "std/fs"
-thread :: import "std/thread"
-process :: import "std/process"
-
-work :: fn(n: ^u32) needs Sys {
-    n^ += 1
-}
-
-main :: fn() -> u8 needs Out + Err + In + Env + Fs + Net + Proc + Clock + Rand + Alloc + Sys {
-    when @target.os is .Wasi { print("os: wasi\n") }
-    when @target.arch is .Wasm32 { print("arch: wasm32\n") }
-    print("pointers: {} bits, usize: {} bytes\n", target.ptr_bits, @size_of(usize));
-    args := Env.args();
-    print("arguments:");
-    for i in 1..args.len { print(" {}", args[i]) }
-    print("\n");
-    print("variable: {}\n", Env.var("GAMMA_WASI_TEST") or "unset");
-
-    // Files: read one, write one, list the directory.
-    text := fs.read_all("input.txt") or e => {
-        print("cannot read input.txt: {}\n", e);
-        return 1
-    };
-    print("input: {}", string(text));
-    fs.write_all("output.txt", "written by wasm\n") or e => print("cannot write: {}\n", e);
-    print("exists: {} {}\n", fs.exists("output.txt"), fs.exists("missing.txt"));
-
-    // Clocks and random numbers.
-    t0 := Clock.now();
-    Clock.sleep(Duration(ns: 2_000_000));
-    print("clock advanced: {}\n", Clock.now().ns > t0.ns);
-    print("wall clock after 2020: {}\n", Clock.wall() > 1_577_836_800_000_000_000);
-    r: [16]u8 = ---;
-    Rand.fill(r[..]);
-
-    // What WASI does not offer.
-    if !e = Net.connect("127.0.0.1", 80) { print("connect: {}\n", e) }
-    if !e = Net.listen("127.0.0.1", 0) { print("listen: {}\n", e) }
-    argv := [_]string("echo", "hi");
-    if !e = process.status(argv[..]) { print("process: {}\n", e) }
-    n: u32 = 0;
-    if !e = thread.spawn(work, &n) { print("thread: {}\n", e) }
-    Err.write("to standard error\n");
-    return 7
-}
-`
+SERVICES ::
+    \\fs :: import "std/fs"
+    \\thread :: import "std/thread"
+    \\process :: import "std/process"
+    \\
+    \\work :: fn(n: ^u32) needs Sys {
+    \\    n^ += 1
+    \\}
+    \\
+    \\main :: fn() -> u8 needs Out + Err + In + Env + Fs + Net + Proc + Clock + Rand + Alloc + Sys {
+    \\    when @target.os is .Wasi { print("os: wasi\n") }
+    \\    when @target.arch is .Wasm32 { print("arch: wasm32\n") }
+    \\    print("pointers: {} bits, usize: {} bytes\n", target.ptr_bits, @size_of(usize));
+    \\    args := Env.args();
+    \\    print("arguments:");
+    \\    for i in 1..args.len { print(" {}", args[i]) }
+    \\    print("\n");
+    \\    print("variable: {}\n", Env.var("GAMMA_WASI_TEST") or "unset");
+    \\
+    \\    // Files: read one, write one, list the directory.
+    \\    text := fs.read_all("input.txt") or e => {
+    \\        print("cannot read input.txt: {}\n", e);
+    \\        return 1
+    \\    };
+    \\    print("input: {}", string(text));
+    \\    fs.write_all("output.txt", "written by wasm\n") or e => print("cannot write: {}\n", e);
+    \\    print("exists: {} {}\n", fs.exists("output.txt"), fs.exists("missing.txt"));
+    \\
+    \\    // Clocks and random numbers.
+    \\    t0 := Clock.now();
+    \\    Clock.sleep(Duration(ns: 2_000_000));
+    \\    print("clock advanced: {}\n", Clock.now().ns > t0.ns);
+    \\    print("wall clock after 2020: {}\n", Clock.wall() > 1_577_836_800_000_000_000);
+    \\    r: [16]u8 = ---;
+    \\    Rand.fill(r[..]);
+    \\
+    \\    // What WASI does not offer.
+    \\    if !e = Net.connect("127.0.0.1", 80) { print("connect: {}\n", e) }
+    \\    if !e = Net.listen("127.0.0.1", 0) { print("listen: {}\n", e) }
+    \\    argv := [_]string("echo", "hi");
+    \\    if !e = process.status(argv[..]) { print("process: {}\n", e) }
+    \\    n: u32 = 0;
+    \\    if !e = thread.spawn(work, &n) { print("thread: {}\n", e) }
+    \\    Err.write("to standard error\n");
+    \\    return 7
+    \\}
 
 services :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not try available(t) { return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime") }
@@ -136,60 +136,60 @@ services :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_text("output.txt", "written by wasm\n", try t.read(kit.join(b.dir, "output.txt")))
 }
 
-FIBERS :: `fiber :: import "std/fiber"
-
-Log :: struct {
-    n: u64,
-    sum: u64,
-}
-
-task :: fn(l: ^Log) needs fiber.Sched {
-    for i in 0..100 {
-        l.n += 1;
-        d := deep(20, i);
-        l.sum += d;
-        fiber.Sched.yield_now()
-    }
-}
-
-// Recursion, so that each switch saves and restores several frames.
-deep :: fn(n: u64, x: u64) -> u64 needs fiber.Sched {
-    if n is 0 {
-        fiber.Sched.yield_now();
-        return x
-    }
-    return deep(n - 1, x) + 1
-}
-
-below :: fn(n: u32) -> u64 needs Out + Alloc {
-    if n > 0 { return below(n - 1) + 1 }
-    return run()
-}
-
-run :: fn() -> u64 needs Out + Alloc {
-    l := Log(n: 0, sum: 0);
-    s := fiber.scheduler();
-    defer s.deinit();
-    main_stack: [32768]u8 = ---;
-    s1: [32768]u8 = ---;
-    s2: [32768]u8 = ---;
-    s3: [32768]u8 = ---;
-    with &s on main_stack[..] {
-        fiber.spawn(task, &l, s1[..]);
-        fiber.spawn(task, &l, s2[..]);
-        fiber.spawn(task, &l, s3[..]);
-        task(&l);
-        fiber.Sched.join()
-    }
-    print("{} steps, sum {}\n", l.n, l.sum);
-    return l.sum
-}
-
-main :: fn() needs Out + Alloc {
-    // The scheduler runs below a deep stack on the module's own stack.
-    print("{}\n", below(2000))
-}
-`
+FIBERS ::
+    \\fiber :: import "std/fiber"
+    \\
+    \\Log :: struct {
+    \\    n: u64,
+    \\    sum: u64,
+    \\}
+    \\
+    \\task :: fn(l: ^Log) needs fiber.Sched {
+    \\    for i in 0..100 {
+    \\        l.n += 1;
+    \\        d := deep(20, i);
+    \\        l.sum += d;
+    \\        fiber.Sched.yield_now()
+    \\    }
+    \\}
+    \\
+    \\// Recursion, so that each switch saves and restores several frames.
+    \\deep :: fn(n: u64, x: u64) -> u64 needs fiber.Sched {
+    \\    if n is 0 {
+    \\        fiber.Sched.yield_now();
+    \\        return x
+    \\    }
+    \\    return deep(n - 1, x) + 1
+    \\}
+    \\
+    \\below :: fn(n: u32) -> u64 needs Out + Alloc {
+    \\    if n > 0 { return below(n - 1) + 1 }
+    \\    return run()
+    \\}
+    \\
+    \\run :: fn() -> u64 needs Out + Alloc {
+    \\    l := Log(n: 0, sum: 0);
+    \\    s := fiber.scheduler();
+    \\    defer s.deinit();
+    \\    main_stack: [32768]u8 = ---;
+    \\    s1: [32768]u8 = ---;
+    \\    s2: [32768]u8 = ---;
+    \\    s3: [32768]u8 = ---;
+    \\    with &s on main_stack[..] {
+    \\        fiber.spawn(task, &l, s1[..]);
+    \\        fiber.spawn(task, &l, s2[..]);
+    \\        fiber.spawn(task, &l, s3[..]);
+    \\        task(&l);
+    \\        fiber.Sched.join()
+    \\    }
+    \\    print("{} steps, sum {}\n", l.n, l.sum);
+    \\    return l.sum
+    \\}
+    \\
+    \\main :: fn() needs Out + Alloc {
+    \\    // The scheduler runs below a deep stack on the module's own stack.
+    \\    print("{}\n", below(2000))
+    \\}
 
 fibers :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not try available(t) { return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime") }
@@ -204,14 +204,13 @@ fibers :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 /// Added to `FIBERS`: an export that runs it, which the host calls without running
 /// `main`, so the export starts the program (its constants) and the fiber driver.
-EXPORTS :: `
-STEPS :: [2]u64(100, 400)
-
-#export("fibers_sum")
-fibers_sum :: fn() -> u64 needs Sys {
-    return with trapping(heap_allocator()), Out + Err: system_output() { run() + STEPS[1] }
-}
-`
+EXPORTS ::
+    \\STEPS :: [2]u64(100, 400)
+    \\
+    \\#export("fibers_sum")
+    \\fibers_sum :: fn() -> u64 needs Sys {
+    \\    return with trapping(heap_allocator()), Out + Err: system_output() { run() + STEPS[1] }
+    \\}
 
 exports_without_main :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not try available(t) { return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime") }

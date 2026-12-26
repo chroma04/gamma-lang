@@ -58,49 +58,49 @@ check :: fn(text: string) needs Alloc + Out {
     print("  ok, {} keys\n", doc.root.as_table()?.len)
 }
 
-DOCUMENT :: `# A configuration
-title = "TOML \"example\" \u00e9\U0001F600"
-literal = 'C:\Users\nodejs'
-multi = """
-Roses are red
-Violets are \
-    blue""""
-raw = '''
-first line
- 'quoted' '''
-ints = [ +99, -17, 0, 1_000, 0xDEAD_beef, 0o755, 0b1101, 9_223_372_036_854_775_807, -9223372036854775808 ]
-floats = [3.1415, -0.01, 5e+22, 1E06, -2E-2, 6.626e-34, 224_617.445_991, inf, -inf, nan]
-bools = [true, false]
-dates = [1979-05-27T07:32:00Z, 1979-05-27 00:32:00.999999-07:00, 1979-05-27T07:32:00, 1979-05-27, 00:32:00.5]
-nested = [[1, 2], ["a", 'b'], [], [{x = 1}]]
-point = { x = 1, y.z = 2 }
-site."google.com" = true
-'' = "empty key"
-
-[owner]
-name = "Tom"
-
-[servers.alpha]   # an implicit parent
-ip = "10.0.0.1"
-
-[servers]
-count = 2
-
-[[products]]
-name = "Hammer"
-
-[[products]]
-
-[[products]]
-name = "Nail"
-[products.size]
-inches = 1
-
-[fruit]
-apple.color = "red"
-[fruit.apple.texture]
-smooth = true
-`
+DOCUMENT ::
+    \\# A configuration
+    \\title = "TOML \"example\" \u00e9\U0001F600"
+    \\literal = 'C:\Users\nodejs'
+    \\multi = """
+    \\Roses are red
+    \\Violets are \
+    \\    blue""""
+    \\raw = '''
+    \\first line
+    \\ 'quoted' '''
+    \\ints = [ +99, -17, 0, 1_000, 0xDEAD_beef, 0o755, 0b1101, 9_223_372_036_854_775_807, -9223372036854775808 ]
+    \\floats = [3.1415, -0.01, 5e+22, 1E06, -2E-2, 6.626e-34, 224_617.445_991, inf, -inf, nan]
+    \\bools = [true, false]
+    \\dates = [1979-05-27T07:32:00Z, 1979-05-27 00:32:00.999999-07:00, 1979-05-27T07:32:00, 1979-05-27, 00:32:00.5]
+    \\nested = [[1, 2], ["a", 'b'], [], [{x = 1}]]
+    \\point = { x = 1, y.z = 2 }
+    \\site."google.com" = true
+    \\'' = "empty key"
+    \\
+    \\[owner]
+    \\name = "Tom"
+    \\
+    \\[servers.alpha]   # an implicit parent
+    \\ip = "10.0.0.1"
+    \\
+    \\[servers]
+    \\count = 2
+    \\
+    \\[[products]]
+    \\name = "Hammer"
+    \\
+    \\[[products]]
+    \\
+    \\[[products]]
+    \\name = "Nail"
+    \\[products.size]
+    \\inches = 1
+    \\
+    \\[fruit]
+    \\apple.color = "red"
+    \\[fruit.apple.texture]
+    \\smooth = true
 
 main :: fn() needs Alloc + Out {
     print("the tree\n");

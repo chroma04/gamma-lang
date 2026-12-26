@@ -4,13 +4,12 @@ fmt :: import "std/fmt"
 arena :: import "std/arena"
 hm :: import "std/collections/hash_map"
 
-TEXT :: `
-The quick brown fox jumps over the lazy dog. The dog, being lazy,
-did not react; the fox -- quick as ever -- jumped again!
-"Why bother?" asked the dog. "Foxes always jump, and dogs always nap."
-
-A fox is a fox, and a dog is a dog; but a lazy dog is the best dog.
-`
+TEXT ::
+    \\The quick brown fox jumps over the lazy dog. The dog, being lazy,
+    \\did not react; the fox -- quick as ever -- jumped again!
+    \\"Why bother?" asked the dog. "Foxes always jump, and dogs always nap."
+    \\
+    \\A fox is a fox, and a dog is a dog; but a lazy dog is the best dog.
 
 Entry :: struct {
     word: string,

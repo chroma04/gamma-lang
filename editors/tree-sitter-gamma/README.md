@@ -9,7 +9,7 @@ The generated parser (`src/parser.c`) is committed, so using the grammar does no
 | Path | Contents |
 | --- | --- |
 | `grammar.js` | The grammar. |
-| `src/scanner.c` | The external scanner (nested block comments, raw strings, two-word operators such as `is not` and `not in`, `test` and `bench` at the start of a declaration). |
+| `src/scanner.c` | The external scanner (raw strings, two-word operators such as `is not` and `not in`, `test` and `bench` at the start of a declaration). |
 | `src/parser.c`, `src/grammar.json`, `src/node-types.json`, `src/tree_sitter/` | Generated. Do not edit. |
 | `queries/` | `highlights.scm`, `locals.scm`, `indents.scm`, `folds.scm`, `injections.scm`. |
 | `test/corpus/` | Parse tree tests, one file per topic. |

@@ -17,35 +17,36 @@ runner :: import "./runner"
 str :: import "std/str"
 thread :: import "std/thread"
 
-USAGE :: `usage: difftest [options]
-
-Runs random programs through the interpreter and the C back end (gcc, clang). An option's
-value may also be written --option=value.
-
-  --start N          first seed (default 0)
-  --count N          number of seeds to run (default 100)
-  --jobs N, -j N     programs run in parallel (default: the number of CPUs)
-  --gamma PATH       the gamma executable (default: $GAMMA, else bootstrap/gamma next to
-                     this executable, else target/bootstrap/gamma)
-  --cc LIST          C compilers to compare, comma separated (default gcc,clang);
-                     compilers that are not installed are skipped
-  --mode MODE        build mode passed to gamma: debug (default), checked
-  --work DIR         where programs are written (default: the system temporary directory);
-                     programs of seeds that disagree are kept there
-  --timeout SECS     per run (default 60)
-  --print SEED       print the program of SEED and exit
-  --print-oracle SEED
-                     print the dead-value oracle program of SEED and exit
-  --save SEED FILE   write the program of SEED to FILE and exit
-  --reduce FILE      shrink a program that the back ends disagree on; writes FILE.min.gm
-  --stop-first       stop at the first disagreement
-  --oracle-only      check only the dead-value oracle programs (no runs)`
+USAGE ::
+    \\usage: difftest [options]
+    \\
+    \\Runs random programs through the interpreter and the C back end (gcc, clang). An option's
+    \\value may also be written --option=value.
+    \\
+    \\  --start N          first seed (default 0)
+    \\  --count N          number of seeds to run (default 100)
+    \\  --jobs N, -j N     programs run in parallel (default: the number of CPUs)
+    \\  --gamma PATH       the gamma executable (default: $GAMMA, else bootstrap/gamma next to
+    \\                     this executable, else target/bootstrap/gamma)
+    \\  --cc LIST          C compilers to compare, comma separated (default gcc,clang);
+    \\                     compilers that are not installed are skipped
+    \\  --mode MODE        build mode passed to gamma: debug (default), checked
+    \\  --work DIR         where programs are written (default: the system temporary directory);
+    \\                     programs of seeds that disagree are kept there
+    \\  --timeout SECS     per run (default 60)
+    \\  --print SEED       print the program of SEED and exit
+    \\  --print-oracle SEED
+    \\                     print the dead-value oracle program of SEED and exit
+    \\  --save SEED FILE   write the program of SEED to FILE and exit
+    \\  --reduce FILE      shrink a program that the back ends disagree on; writes FILE.min.gm
+    \\  --stop-first       stop at the first disagreement
+    \\  --oracle-only      check only the dead-value oracle programs (no runs)
 
 Effects :: Alloc + Clock + Env + Err + Fs + Out + Proc + Sys
 
 /// Reports a problem with the command line and ends the program.
 usage_error :: fn(message: string) -> never needs Env + Err {
-    eprint("difftest: {}\n\n{}\n", message, USAGE);
+    eprint("difftest: {}\n\n{}", message, USAGE);
     Env.exit(2)
 }
 
@@ -162,7 +163,7 @@ run :: fn() -> u8 needs Effects {
                 return 0
             }
             "-h" => "--help" => {
-                print("{}\n", USAGE);
+                print("{}", USAGE);
                 return 0
             }
             _ => usage_error(str.format("unknown option `{}`", opt)),

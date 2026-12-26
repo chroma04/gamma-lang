@@ -654,90 +654,88 @@ bound :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs Alloc {
 // --- coercions ------------------------------------------------------------------------------
 
 /// The coercion `kind` of `v`, of type `xt`, to type `t`.
-coerce_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, kind: tir.Coercion, xt: Ty, v: string) -> Unsup!string needs sema.Load {
-    match kind {
-        .IntWiden => .FloatWiden => {
-            c := fg.g.ty.cty(t);
-            fg.tmp(t, str.format("({}){}", c, v))
-        }
-        .WrapOptional => fg.make_some(t, v),
-        .WrapOk => fg.make_res(t, false, xt, v),
-        .LiftErr(variant) => {
-            a := fg.addr_of(xt, v);
-            .Result(e1, ok) = fg.g.ty.kind(xt) else return !unsupported(span, "this error lifting");
-            .Result(e2, _) = fg.g.ty.kind(t) else return !unsupported(span, "this error lifting");
-            res := fg.tmp_uninit(t);
-            bad := fg.res_is_err(xt, a);
-            off := fg.g.ty.offsets(xt)[1];
-            fg.linef("if ({}) {{", bad);
-            fg.indent += 1;
-            ev := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), e1) else fg.load(e1, str.format("({} + {})", a, off));
-            wrapped := fg.make_variant(e2, usize(variant), ev);
-            r := fg.make_res(t, true, e2, wrapped);
-            fg.linef("{} = {};", res, r);
-            fg.indent -= 1;
-            fg.line("} else {");
-            fg.indent += 1;
-            ov := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), ok) else fg.load(ok, str.format("({} + {})", a, off));
-            r2 := fg.make_res(t, false, ok, ov);
-            fg.linef("{} = {};", res, r2);
-            fg.indent -= 1;
-            fg.line("}");
-            res
-        }
-        .Spread => fg.spread_value(xt, t, v),
-        .SpreadErr => {
-            a := fg.addr_of(xt, v);
-            .Result(e1, ok) = fg.g.ty.kind(xt) else return !unsupported(span, "this error lifting");
-            .Result(e2, _) = fg.g.ty.kind(t) else return !unsupported(span, "this error lifting");
-            res := fg.tmp_uninit(t);
-            bad := fg.res_is_err(xt, a);
-            off := fg.g.ty.offsets(xt)[1];
-            fg.linef("if ({}) {{", bad);
-            fg.indent += 1;
-            ev := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), e1) else fg.load(e1, str.format("({} + {})", a, off));
-            r := fg.make_res(t, true, e2, fg.spread_value(e1, e2, ev));
-            fg.linef("{} = {};", res, r);
-            fg.indent -= 1;
-            fg.line("} else {");
-            fg.indent += 1;
-            ov := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), ok) else fg.load(ok, str.format("({} + {})", a, off));
-            r2 := fg.make_res(t, false, ok, ov);
-            fg.linef("{} = {};", res, r2);
-            fg.indent -= 1;
-            fg.line("}");
-            res
-        }
-        .NeverErr => {
-            .Result(_, ok) = fg.g.ty.kind(xt) else return !unsupported(span, "this error lifting");
-            a := fg.addr_of(xt, v);
-            off := fg.g.ty.offsets(xt)[1];
-            ov := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), ok) else fg.load(ok, str.format("({} + {})", a, off));
-            fg.make_res(t, false, ok, ov)
-        }
-        .FromNever => fg.zero(t),
-        // Widening a plain function pointer to an effectful type marks it (see `call_indirect`).
-        .FnPtrWiden where fg.ptr_type_plain(xt) and not fg.ptr_type_plain(t) => fg.tmp(t, if fg.g.opts.safe => str.format("gm_safe_ptr_tag({})", v) else str.format("GM_PTR_TAG({})", v)),
-        .PtrToPtr => .FnPtrWiden => .TupleRename => .InOptional => {
-            if fg.g.ty.repr(t) is fg.g.ty.repr(xt) and fg.g.ty.repr(t) is not .Blob { return v }
-            if fg.g.opts.safe { return fg.safe_load_field(v, xt, "0", t) }
-            a := fg.addr_of(xt, v);
-            fg.load(t, a)
-        }
-        .ArrayPtrToSlice => {
-            .Ptr(_, pointee) = fg.g.ty.kind(xt) else return !unsupported(span, "this array-to-slice coercion");
-            .Array(len, _, _) = fg.g.ty.kind(pointee) else return !unsupported(span, "this array-to-slice coercion");
-            fg.make_slice(t, v, str.format("{}", len))
-        }
-        .FnToPtr => {
-            if fg.g.ty.repr(xt) is .Ptr and fg.g.ty.repr(t) is .Closure {
-                code: string = if fg.ptr_type_plain(xt) => (if fg.g.opts.safe => str.format("gm_safe_ptr_tag({})", v) else str.format("GM_PTR_TAG({})", v)) else v;
-                return fg.tmp(t, str.format("((gm_closure){{{}, NULL, {}}})", code, fg.cx))
-            }
-            v
-        }
-        .Unresolved => !unsupported(span, "an unresolved coercion"),
+coerce_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, kind: tir.Coercion, xt: Ty, v: string) -> Unsup!string needs sema.Load => match kind {
+    .IntWiden => .FloatWiden => {
+        c := fg.g.ty.cty(t);
+        fg.tmp(t, str.format("({}){}", c, v))
     }
+    .WrapOptional => fg.make_some(t, v),
+    .WrapOk => fg.make_res(t, false, xt, v),
+    .LiftErr(variant) => {
+        a := fg.addr_of(xt, v);
+        .Result(e1, ok) = fg.g.ty.kind(xt) else return !unsupported(span, "this error lifting");
+        .Result(e2, _) = fg.g.ty.kind(t) else return !unsupported(span, "this error lifting");
+        res := fg.tmp_uninit(t);
+        bad := fg.res_is_err(xt, a);
+        off := fg.g.ty.offsets(xt)[1];
+        fg.linef("if ({}) {{", bad);
+        fg.indent += 1;
+        ev := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), e1) else fg.load(e1, str.format("({} + {})", a, off));
+        wrapped := fg.make_variant(e2, usize(variant), ev);
+        r := fg.make_res(t, true, e2, wrapped);
+        fg.linef("{} = {};", res, r);
+        fg.indent -= 1;
+        fg.line("} else {");
+        fg.indent += 1;
+        ov := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), ok) else fg.load(ok, str.format("({} + {})", a, off));
+        r2 := fg.make_res(t, false, ok, ov);
+        fg.linef("{} = {};", res, r2);
+        fg.indent -= 1;
+        fg.line("}");
+        res
+    }
+    .Spread => fg.spread_value(xt, t, v),
+    .SpreadErr => {
+        a := fg.addr_of(xt, v);
+        .Result(e1, ok) = fg.g.ty.kind(xt) else return !unsupported(span, "this error lifting");
+        .Result(e2, _) = fg.g.ty.kind(t) else return !unsupported(span, "this error lifting");
+        res := fg.tmp_uninit(t);
+        bad := fg.res_is_err(xt, a);
+        off := fg.g.ty.offsets(xt)[1];
+        fg.linef("if ({}) {{", bad);
+        fg.indent += 1;
+        ev := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), e1) else fg.load(e1, str.format("({} + {})", a, off));
+        r := fg.make_res(t, true, e2, fg.spread_value(e1, e2, ev));
+        fg.linef("{} = {};", res, r);
+        fg.indent -= 1;
+        fg.line("} else {");
+        fg.indent += 1;
+        ov := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), ok) else fg.load(ok, str.format("({} + {})", a, off));
+        r2 := fg.make_res(t, false, ok, ov);
+        fg.linef("{} = {};", res, r2);
+        fg.indent -= 1;
+        fg.line("}");
+        res
+    }
+    .NeverErr => {
+        .Result(_, ok) = fg.g.ty.kind(xt) else return !unsupported(span, "this error lifting");
+        a := fg.addr_of(xt, v);
+        off := fg.g.ty.offsets(xt)[1];
+        ov := if fg.g.opts.safe => fg.safe_load_field(v, xt, str.format("{}", off), ok) else fg.load(ok, str.format("({} + {})", a, off));
+        fg.make_res(t, false, ok, ov)
+    }
+    .FromNever => fg.zero(t),
+    // Widening a plain function pointer to an effectful type marks it (see `call_indirect`).
+    .FnPtrWiden where fg.ptr_type_plain(xt) and not fg.ptr_type_plain(t) => fg.tmp(t, if fg.g.opts.safe => str.format("gm_safe_ptr_tag({})", v) else str.format("GM_PTR_TAG({})", v)),
+    .PtrToPtr => .FnPtrWiden => .TupleRename => .InOptional => {
+        if fg.g.ty.repr(t) is fg.g.ty.repr(xt) and fg.g.ty.repr(t) is not .Blob { return v }
+        if fg.g.opts.safe { return fg.safe_load_field(v, xt, "0", t) }
+        a := fg.addr_of(xt, v);
+        fg.load(t, a)
+    }
+    .ArrayPtrToSlice => {
+        .Ptr(_, pointee) = fg.g.ty.kind(xt) else return !unsupported(span, "this array-to-slice coercion");
+        .Array(len, _, _) = fg.g.ty.kind(pointee) else return !unsupported(span, "this array-to-slice coercion");
+        fg.make_slice(t, v, str.format("{}", len))
+    }
+    .FnToPtr => {
+        if fg.g.ty.repr(xt) is .Ptr and fg.g.ty.repr(t) is .Closure {
+            code: string = if fg.ptr_type_plain(xt) => (if fg.g.opts.safe => str.format("gm_safe_ptr_tag({})", v) else str.format("GM_PTR_TAG({})", v)) else v;
+            return fg.tmp(t, str.format("((gm_closure){{{}, NULL, {}}})", code, fg.cx))
+        }
+        v
+    }
+    .Unresolved => !unsupported(span, "an unresolved coercion"),
 }
 
 // --- helpers on expressions -----------------------------------------------------------------

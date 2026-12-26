@@ -1,15 +1,6 @@
 4:1 ident a
-5:13 ident b
-5:28 ident c
-6:42 ident d
-7:6 ident e
-7:14 ident f
-7:26 ident g
-8:10 ident h
-9:23 ident i
-11:1 ident j
-13:1 ident k
-15:1 ident l
-18:15 ident m
-20:1 ident n
-21:1 eof
+7:1 ident j
+9:1 ident k
+11:1 ident l
+13:1 ident n
+14:1 eof

@@ -321,37 +321,35 @@ from_client :: fn(sup: ^Supervisor, m: Incoming) needs Alloc + Fs + Out + Proc +
 }
 
 /// Keeps `body` if it carries state of the session; returns whether it did.
-keep :: fn(sup: ^Supervisor, method: string, body: []u8, s: Seen) -> bool needs Alloc {
-    match method {
-        "initialize" => "initialized" => "workspace/didChangeConfiguration" => "workspace/didChangeWorkspaceFolders" => {
-            sup.kept.push(Kept(body: body, uri: null, whole: false));
-            true
-        }
-        "textDocument/didOpen" => "textDocument/didChange" => "textDocument/didClose" => {
-            uri := s.uri or return false;
-            whole := method is "textDocument/didOpen" or s.whole_change;
-            // What a closing, or a new whole text, makes obsolete.
-            if method is "textDocument/didClose" or whole {
-                i: usize = 0;
-                while i < sup.kept.len {
-                    k := sup.kept[i];
-                    same := if ku? = k.uri => ku is uri else false;
-                    // The `didOpen` stays for its language and version.
-                    if same and (method is "textDocument/didClose" or not is_open(k.body)) {
-                        free(k.body);
-                        if ku? = k.uri { free(ku) }
-                        _ = sup.kept.remove(i)
-                    } else {
-                        i += 1
-                    }
+keep :: fn(sup: ^Supervisor, method: string, body: []u8, s: Seen) -> bool needs Alloc => match method {
+    "initialize" => "initialized" => "workspace/didChangeConfiguration" => "workspace/didChangeWorkspaceFolders" => {
+        sup.kept.push(Kept(body: body, uri: null, whole: false));
+        true
+    }
+    "textDocument/didOpen" => "textDocument/didChange" => "textDocument/didClose" => {
+        uri := s.uri or return false;
+        whole := method is "textDocument/didOpen" or s.whole_change;
+        // What a closing, or a new whole text, makes obsolete.
+        if method is "textDocument/didClose" or whole {
+            i: usize = 0;
+            while i < sup.kept.len {
+                k := sup.kept[i];
+                same := if ku? = k.uri => ku is uri else false;
+                // The `didOpen` stays for its language and version.
+                if same and (method is "textDocument/didClose" or not is_open(k.body)) {
+                    free(k.body);
+                    if ku? = k.uri { free(ku) }
+                    _ = sup.kept.remove(i)
+                } else {
+                    i += 1
                 }
             }
-            if method is "textDocument/didClose" { return false }
-            sup.kept.push(Kept(body: body, uri: dupe(uri), whole: whole));
-            true
         }
-        _ => false,
+        if method is "textDocument/didClose" { return false }
+        sup.kept.push(Kept(body: body, uri: dupe(uri), whole: whole));
+        true
     }
+    _ => false,
 }
 
 /// A message from the child, passed to the client unless it answers the replayed

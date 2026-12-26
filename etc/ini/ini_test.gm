@@ -1,21 +1,21 @@
 testing :: import "std/testing"
 
 test "sections, comments, quotes" {
-    text := `
-; top comment
-global = 1
-
-[core]
-  editor = vim   # inline comment
-  path = a=b;c
-  empty
-  quoted = "  spaced \"out\"\tend  "
-  single = 'raw \n'
-[core]
-  editor = emacs
-[Other Section]
-x: 2
-`;
+    text :=
+        \\; top comment
+        \\global = 1
+        \\
+        \\[core]
+        \\  editor = vim   # inline comment
+        \\  path = a=b;c
+        \\  empty
+        \\  quoted = "  spaced \"out\"\tend  "
+        \\  single = 'raw \n'
+        \\[core]
+        \\  editor = emacs
+        \\[Other Section]
+        \\x: 2
+    ;
     doc := parse(text)!;
     defer doc.deinit();
     expect_eq(doc.get("", "global")?, "1");

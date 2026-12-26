@@ -6,29 +6,29 @@ fs :: import "std/fs"
 load :: import "../load"
 str :: import "std/str"
 
-pub USAGE :: ``package commands:
-  new     create a package in a new directory: gamma new <dir> [--name=<name>] [--vcs=none]
-  init    create a package in an existing directory: gamma init [dir] [--name=<name>] [--vcs=none]
-  fetch   resolve and download the git and archive dependencies, and write gamma.lock:
-          gamma fetch [--dir <dir>] [--offline] [--locked]
-  update  move git dependencies to the newest revisions their requirements allow:
-          gamma update [name...] [--dir <dir>]
-  add     add a dependency to gamma.toml and fetch it:
-          gamma add <name> --path <dir> [--dir <dir>]
-          gamma add <name> --git <url> [--tag <tag> | --branch <branch> | --rev <rev> | --version <req>]
-                    [--subdir <path>] [--dir <dir>]
-          gamma add <name> --url <url.tar.gz> [--sha256 <hex>] [--subdir <path>] [--dir <dir>]
-          --foreign lets the package run C code and use `Sys` (`foreign = true`)
-  remove  remove a dependency: gamma remove <name> [--dir <dir>]
-  cache   the cache of fetched packages and native builds:
-          gamma cache dir                     print the cache directory
-          gamma cache clean [--older-than=<days>] [--all] [--dry-run]
-                    remove package checkouts and builds unused for <days> (default 30),
-                    and mirrors no checkout needs; --all removes everything
-
-build settings (`[build]`, `[profile.<name>]`) are described in docs/guide/15-packages.md;
-`--profile=<name>` selects a profile in check, run, build, test and bench.
-``
+pub USAGE ::
+    \\package commands:
+    \\  new     create a package in a new directory: gamma new <dir> [--name=<name>] [--vcs=none]
+    \\  init    create a package in an existing directory: gamma init [dir] [--name=<name>] [--vcs=none]
+    \\  fetch   resolve and download the git and archive dependencies, and write gamma.lock:
+    \\          gamma fetch [--dir <dir>] [--offline] [--locked]
+    \\  update  move git dependencies to the newest revisions their requirements allow:
+    \\          gamma update [name...] [--dir <dir>]
+    \\  add     add a dependency to gamma.toml and fetch it:
+    \\          gamma add <name> --path <dir> [--dir <dir>]
+    \\          gamma add <name> --git <url> [--tag <tag> | --branch <branch> | --rev <rev> | --version <req>]
+    \\                    [--subdir <path>] [--dir <dir>]
+    \\          gamma add <name> --url <url.tar.gz> [--sha256 <hex>] [--subdir <path>] [--dir <dir>]
+    \\          --foreign lets the package run C code and use `Sys` (`foreign = true`)
+    \\  remove  remove a dependency: gamma remove <name> [--dir <dir>]
+    \\  cache   the cache of fetched packages and native builds:
+    \\          gamma cache dir                     print the cache directory
+    \\          gamma cache clean [--older-than=<days>] [--all] [--dry-run]
+    \\                    remove package checkouts and builds unused for <days> (default 30),
+    \\                    and mirrors no checkout needs; --all removes everything
+    \\
+    \\build settings (`[build]`, `[profile.<name>]`) are described in docs/guide/15-packages.md;
+    \\`--profile=<name>` selects a profile in check, run, build, test and bench.
 
 /// Whether `command` is one of the package commands.
 pub is_package_command :: fn(command: string) -> bool => command in ("fetch", "update", "add", "remove", "new", "init", "cache")

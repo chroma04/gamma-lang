@@ -28,7 +28,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "input_that_is_not_utf8_is_reported_and_the_session_continues", run: input_not_utf8));
     out.push(kit.Test(name: "main_is_reserved", run: main_is_reserved));
     out.push(kit.Test(name: "a_stray_closing_bracket_is_reported_at_once", run: a_stray_closing_bracket));
-    out.push(kit.Test(name: "a_line_opening_a_block_comment_is_not_blank", run: a_line_opening_a_block_comment));
+    out.push(kit.Test(name: "raw_string_lines", run: raw_string_lines));
     out.push(kit.Test(name: "a_missing_preload_file_is_an_error_status", run: a_missing_preload_file))
 }
 
@@ -184,8 +184,10 @@ a_stray_closing_bracket :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_contains("stderr", o.err, "unmatched")
 }
 
-a_line_opening_a_block_comment :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    expect_session(t, "/* a\n*/\n5\n", "5\n", "")
+// The text that the REPL adds after an input must not end up in a string that runs to the
+// end of its line.
+raw_string_lines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    expect_session(t, ":type \\\\a\n\\\\b \\d\nx := \\\\c;\nx.len\n(\\\\e\n\\\\f\n)\n", "string\nb \\d\n\n3\ne\nf\n\n", "")
 }
 
 a_missing_preload_file :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {

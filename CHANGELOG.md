@@ -58,6 +58,16 @@ Versions and what each kind of change means are described in
 
 ### Changed
 
+- **Block comments are gone** (breaking, §2.2): `/*` is an error that says to write `//`.
+  With this and the next change every line of a program can be read without the lines above
+  it.
+- **Raw strings of several lines start each line with `\\`** (breaking, §2.5.4), and a raw
+  string in backticks ends on its line. Every line shows that it is text, the string is
+  indented with the code (`gamma fmt` lines it up), and a missing backtick no longer
+  swallows the rest of the file. Every line ends in a newline, the last one included, and a
+  `;`, `,` or `)` after the string goes on the next line. To convert a string, put `\\`
+  before each of its lines; if its last line had no newline, write a regular string or
+  remove the newline where the string is used.
 - **Compile-time `#bits` conversions and bitwise operators** (§5.10.5, §6.6, §17): converting
   between a `#bits` struct and its underlying integer (`u8(flags)`, `Flags(..raw)`), bitwise
   operators on `#bits` structs, and `.bits(T)` reinterpretation now evaluate at compile time.

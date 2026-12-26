@@ -289,77 +289,75 @@ less :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool needs
 
 /// Whether `x` and `y`, values of type `t`, are equal (`is`, §7.7): structurally, with
 /// slices by contents, floats as IEEE and enums by variant and payload.
-equal :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool needs Run {
-    match m.kind(t) {
-        .Int(_, _) => .Usize => .Isize => m.get_int(t, x) is m.get_int(t, y),
-        .Float(_) => m.get_float(t, x) is m.get_float(t, y),
-        .Bool => (x[0] is not 0) is (y[0] is not 0),
-        .Ptr(_, _) => .ManyPtr(_, _) => .Rawptr => .FnPtr(_) => m.ptr_of(x) is m.ptr_of(y),
-        .Never => true,
-        .Tuple(elems, _) => {
-            for i in 0..elems.len {
-                if not try m.equal(span, elems[i], m.field_bytes(t, x, i.to(u32)), m.field_bytes(t, y, i.to(u32))) { return false }
-            }
-            true
+equal :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool needs Run => match m.kind(t) {
+    .Int(_, _) => .Usize => .Isize => m.get_int(t, x) is m.get_int(t, y),
+    .Float(_) => m.get_float(t, x) is m.get_float(t, y),
+    .Bool => (x[0] is not 0) is (y[0] is not 0),
+    .Ptr(_, _) => .ManyPtr(_, _) => .Rawptr => .FnPtr(_) => m.ptr_of(x) is m.ptr_of(y),
+    .Never => true,
+    .Tuple(elems, _) => {
+        for i in 0..elems.len {
+            if not try m.equal(span, elems[i], m.field_bytes(t, x, i.to(u32)), m.field_bytes(t, y, i.to(u32))) { return false }
         }
-        .Array(n, elem, _) => {
-            esz := us(m.size(elem));
-            for i in 0..us(n) {
-                if not try m.equal(span, elem, x[i * esz..(i + 1) * esz], y[i * esz..(i + 1) * esz]) { return false }
-            }
-            true
-        }
-        .Slice(_, elem) => {
-            pa := m.slice_parts(x);
-            pb := m.slice_parts(y);
-            if pa.len is not pb.len { return false }
-            is_float := m.kind(elem) is .Float(_);
-            // The same elements (a NaN element still differs from itself).
-            if (pa.ptr is pb.ptr or pa.len is 0) and (pa.len is 0 or not is_float) { return true }
-            sa := try m.seq_of(span, t, x);
-            sb := try m.seq_of(span, t, y);
-            if sa.esz is 1 and m.kind(elem) is .Int(_, _) { return sa.data.len is sb.data.len and bytes_equal(sa.data, sb.data) }
-            for i in 0..us(pa.len) {
-                if not try m.equal(span, elem, sa.data[i * sa.esz..(i + 1) * sa.esz], sb.data[i * sa.esz..(i + 1) * sa.esz]) { return false }
-            }
-            true
-        }
-        .Optional(inner) => {
-            if m.s.is_nullable_pointer(inner) { return m.ptr_of(x) is m.ptr_of(y) }
-            pa := m.opt_present(t, x);
-            pb := m.opt_present(t, y);
-            if not pa and not pb { return true }
-            if pa and pb { return m.equal(span, inner, m.opt_payload(t, x), m.opt_payload(t, y)) }
-            false
-        }
-        .Result(err, ok) => {
-            ea := m.res_is_err(t, x);
-            if ea is not m.res_is_err(t, y) { return false }
-            m.equal(span, if ea => err else ok, m.res_payload(t, x), m.res_payload(t, y))
-        }
-        .Adt(_, _) => {
-            if u? = m.bits_struct_ty(t) { return m.equal(span, u, x, y) }
-            if u? = m.union_def(t) {
-                va := m.variant_index(t, x) or return !m.invalid_tag(span, t, x);
-                vb := m.variant_index(t, y) or return !m.invalid_tag(span, t, y);
-                if va is not vb { return false }
-                pt := u.variants[us(va)].payload or return true;
-                off := us(m.payload_offset(t));
-                n := us(m.size(pt));
-                return m.equal(span, pt, x[off..off + n], y[off..off + n])
-            }
-            a := m.adt_of(t) or return !m.trap(span, str.format("unknown type {}", m.s.show(t)));
-            .Struct(def) = a.kind else return !m.trap(span, str.format("{} cannot be compared with `is`", m.s.show(t)));
-            for i in 0..def.fields.len {
-                fl := m.field_layout(t, i.to(u32));
-                off := us(fl.off);
-                n := us(m.size(fl.ty));
-                if not try m.equal(span, fl.ty, x[off..off + n], y[off..off + n]) { return false }
-            }
-            true
-        }
-        _ => !m.trap(span, str.format("{} cannot be compared with `is`", m.s.show(t))),
+        true
     }
+    .Array(n, elem, _) => {
+        esz := us(m.size(elem));
+        for i in 0..us(n) {
+            if not try m.equal(span, elem, x[i * esz..(i + 1) * esz], y[i * esz..(i + 1) * esz]) { return false }
+        }
+        true
+    }
+    .Slice(_, elem) => {
+        pa := m.slice_parts(x);
+        pb := m.slice_parts(y);
+        if pa.len is not pb.len { return false }
+        is_float := m.kind(elem) is .Float(_);
+        // The same elements (a NaN element still differs from itself).
+        if (pa.ptr is pb.ptr or pa.len is 0) and (pa.len is 0 or not is_float) { return true }
+        sa := try m.seq_of(span, t, x);
+        sb := try m.seq_of(span, t, y);
+        if sa.esz is 1 and m.kind(elem) is .Int(_, _) { return sa.data.len is sb.data.len and bytes_equal(sa.data, sb.data) }
+        for i in 0..us(pa.len) {
+            if not try m.equal(span, elem, sa.data[i * sa.esz..(i + 1) * sa.esz], sb.data[i * sa.esz..(i + 1) * sa.esz]) { return false }
+        }
+        true
+    }
+    .Optional(inner) => {
+        if m.s.is_nullable_pointer(inner) { return m.ptr_of(x) is m.ptr_of(y) }
+        pa := m.opt_present(t, x);
+        pb := m.opt_present(t, y);
+        if not pa and not pb { return true }
+        if pa and pb { return m.equal(span, inner, m.opt_payload(t, x), m.opt_payload(t, y)) }
+        false
+    }
+    .Result(err, ok) => {
+        ea := m.res_is_err(t, x);
+        if ea is not m.res_is_err(t, y) { return false }
+        m.equal(span, if ea => err else ok, m.res_payload(t, x), m.res_payload(t, y))
+    }
+    .Adt(_, _) => {
+        if u? = m.bits_struct_ty(t) { return m.equal(span, u, x, y) }
+        if u? = m.union_def(t) {
+            va := m.variant_index(t, x) or return !m.invalid_tag(span, t, x);
+            vb := m.variant_index(t, y) or return !m.invalid_tag(span, t, y);
+            if va is not vb { return false }
+            pt := u.variants[us(va)].payload or return true;
+            off := us(m.payload_offset(t));
+            n := us(m.size(pt));
+            return m.equal(span, pt, x[off..off + n], y[off..off + n])
+        }
+        a := m.adt_of(t) or return !m.trap(span, str.format("unknown type {}", m.s.show(t)));
+        .Struct(def) = a.kind else return !m.trap(span, str.format("{} cannot be compared with `is`", m.s.show(t)));
+        for i in 0..def.fields.len {
+            fl := m.field_layout(t, i.to(u32));
+            off := us(fl.off);
+            n := us(m.size(fl.ty));
+            if not try m.equal(span, fl.ty, x[off..off + n], y[off..off + n]) { return false }
+        }
+        true
+    }
+    _ => !m.trap(span, str.format("{} cannot be compared with `is`", m.s.show(t))),
 }
 
 /// The trap for the enum value `b` of type `t` whose tag is no variant's.
@@ -392,37 +390,35 @@ bytes_equal :: fn(a, b: []const u8) -> bool {
 
 /// Whether the value `x` of type `elem_ty` is in the container `c` of type `cty` (`in`,
 /// §7.7): an element of an array, slice or tuple, or in a `Range` or `RangeIncl`.
-contains :: fn(m: ^Machine, span: source.Span, _elem_ty: Ty, x: []u8, cty: Ty, c: []u8) -> Flow!bool needs Run {
-    match m.kind(cty) {
-        .Array(_, _, _) => .Slice(_, _) => {
-            s := try m.seq_of(span, cty, c);
-            if s.esz is 0 { return false }
-            for i in 0..s.data.len / s.esz {
-                if try m.equal(span, s.elem, s.data[i * s.esz..(i + 1) * s.esz], x) { return true }
-            }
-            false
+contains :: fn(m: ^Machine, span: source.Span, _elem_ty: Ty, x: []u8, cty: Ty, c: []u8) -> Flow!bool needs Run => match m.kind(cty) {
+    .Array(_, _, _) => .Slice(_, _) => {
+        s := try m.seq_of(span, cty, c);
+        if s.esz is 0 { return false }
+        for i in 0..s.data.len / s.esz {
+            if try m.equal(span, s.elem, s.data[i * s.esz..(i + 1) * s.esz], x) { return true }
         }
-        .Tuple(elems, _) => {
-            for i in 0..elems.len {
-                if try m.equal(span, elems[i], m.field_bytes(cty, c, i.to(u32)), x) { return true }
-            }
-            false
-        }
-        .Adt(_, _) => {
-            a := m.adt_of(cty) or return !m.trap(span, "unknown container type");
-            incl := match a.name {
-                "Range" => false,
-                "RangeIncl" => true,
-                other => return !m.trap(span, str.format("`in` is not defined for {}", other)),
-            };
-            lf := m.field_layout(cty, 0);
-            hf := m.field_layout(cty, 1);
-            lo := c[us(lf.off)..us(lf.off) + us(m.size(lf.ty))];
-            hi := c[us(hf.off)..us(hf.off) + us(m.size(hf.ty))];
-            ge_lo := not try m.less(span, lf.ty, x, lo);
-            below := if incl => not try m.less(span, lf.ty, hi, x) else try m.less(span, lf.ty, x, hi);
-            ge_lo and below
-        }
-        _ => !m.trap(span, str.format("`in` is not defined for {}", m.s.show(cty))),
+        false
     }
+    .Tuple(elems, _) => {
+        for i in 0..elems.len {
+            if try m.equal(span, elems[i], m.field_bytes(cty, c, i.to(u32)), x) { return true }
+        }
+        false
+    }
+    .Adt(_, _) => {
+        a := m.adt_of(cty) or return !m.trap(span, "unknown container type");
+        incl := match a.name {
+            "Range" => false,
+            "RangeIncl" => true,
+            other => return !m.trap(span, str.format("`in` is not defined for {}", other)),
+        };
+        lf := m.field_layout(cty, 0);
+        hf := m.field_layout(cty, 1);
+        lo := c[us(lf.off)..us(lf.off) + us(m.size(lf.ty))];
+        hi := c[us(hf.off)..us(hf.off) + us(m.size(hf.ty))];
+        ge_lo := not try m.less(span, lf.ty, x, lo);
+        below := if incl => not try m.less(span, lf.ty, hi, x) else try m.less(span, lf.ty, x, hi);
+        ge_lo and below
+    }
+    _ => !m.trap(span, str.format("`in` is not defined for {}", m.s.show(cty))),
 }

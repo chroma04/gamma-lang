@@ -29,15 +29,8 @@
           "name": "comment.line.documentation.gamma",
           "match": "///(?!/).*$"
         },
-        { "name": "comment.line.double-slash.gamma", "match": "//.*$" },
-        { "include": "#block-comment" }
+        { "name": "comment.line.double-slash.gamma", "match": "//.*$" }
       ]
-    },
-    "block-comment": {
-      "name": "comment.block.gamma",
-      "begin": "/\\*",
-      "end": "\\*/",
-      "patterns": [{ "include": "#block-comment" }]
     },
     "strings": {
       "patterns": [
@@ -63,9 +56,16 @@
         {
           "name": "string.quoted.other.raw.gamma",
           "begin": "(`+)",
-          "end": "(?<!`)\\1(?!`)",
+          "end": "(?<!`)\\1(?!`)|(?=$)",
           "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.gamma" } },
           "endCaptures": { "0": { "name": "punctuation.definition.string.end.gamma" } },
+          "patterns": [{ "include": "#placeholder" }]
+        },
+        {
+          "name": "string.quoted.other.raw.line.gamma",
+          "begin": "\\\\\\\\",
+          "end": "$",
+          "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.gamma" } },
           "patterns": [{ "include": "#placeholder" }]
         }
       ]

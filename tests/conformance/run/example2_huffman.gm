@@ -1,8 +1,7 @@
 // Huffman coding of a text: frequency table, tree built in a list, code table, bit packing, decoding and a round-trip check.
 fmt :: import "std/fmt"
 
-TEXT :: `it was the best of times, it was the worst of times, it was the age of wisdom,
-it was the age of foolishness, it was the epoch of belief, it was the epoch of incredulity`
+TEXT :: "it was the best of times, it was the worst of times, it was the age of wisdom,\nit was the age of foolishness, it was the epoch of belief, it was the epoch of incredulity"
 
 Node :: struct {
     weight: u32,

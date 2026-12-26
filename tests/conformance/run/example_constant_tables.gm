@@ -38,9 +38,11 @@ main :: fn() needs Out {
     print("{} {}\n", i32(-5).abs(), i32(-5).min(3));
     print("\x41\u{1F600}\u{e9}|{}|\n", `raw\n`);
     print("{}\n", "tab\there");
-    ml :: `line one
-line two`;
-    print("{}\n", ml);
+    ml ::
+        \\line one
+        \\line two
+    ;
+    print("{}", ml);
     h: f16 = 1.5;
     print("{} {}\n", h, h * 2);
     big: u128 = 0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF;

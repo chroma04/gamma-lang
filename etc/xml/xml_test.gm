@@ -1,17 +1,18 @@
 testing :: import "std/testing"
 
 test "prolog, doctype, comments, cdata, references" {
-    src := `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE note [ <!ELEMENT note (#PCDATA)> ]>
-<!-- a comment -->
-<note lang='en' x = "1">
-  <to>Tove &#x263A; &#65;</to>
-  <!-- inside -->
-  <body><![CDATA[<raw> & stuff]]></body>
-  <?pi ignored?>
-  <empty/>
-</note>
-`;
+    src :=
+        \\<?xml version="1.0" encoding="UTF-8"?>
+        \\<!DOCTYPE note [ <!ELEMENT note (#PCDATA)> ]>
+        \\<!-- a comment -->
+        \\<note lang='en' x = "1">
+        \\  <to>Tove &#x263A; &#65;</to>
+        \\  <!-- inside -->
+        \\  <body><![CDATA[<raw> & stuff]]></body>
+        \\  <?pi ignored?>
+        \\  <empty/>
+        \\</note>
+    ;
     doc := parse(src, Options(keep_whitespace: false))!;
     defer doc.deinit();
     r := doc.root;

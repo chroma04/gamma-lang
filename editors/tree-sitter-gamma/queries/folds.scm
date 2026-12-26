@@ -8,5 +8,4 @@
   (operation_list)
   (declaration_block)
   (foreign_block)
-  (block_comment)
 ] @fold

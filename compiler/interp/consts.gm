@@ -167,25 +167,23 @@ place_addr :: fn(m: ^Machine, span: source.Span, pl: tir.Place, pointee: Ty) -> 
 }
 
 /// The bits of `v`, a value of a `#bits` field type `t`, from the least significant bit.
-const_bits :: fn(m: ^Machine, span: source.Span, v: tir.Value, t: Ty) -> Flow!u128 needs Run {
-    match v {
-        .Bool(b) => if b => 1 else 0,
-        .Int(bits) => {
-            w := m.bit_width(t);
-            if w >= 128 => bits else bits & ((u128(1) << u128(w)) - 1)
-        }
-        .Variant(index, _) => {
-            u := m.union_def(t) or return !m.unsupported(span, "this `#bits` field value");
-            m.const_bits(span, .Int(bigint.bits128(u.variants[us(index)].tag)), u.tag)
-        }
-        .Agg(a) => {
-            raw: u128 = 0;
-            for k, x in enumerate(a.elems) {
-                bf := m.bits_field(t, k.to(u32));
-                raw |= (try m.const_bits(span, x, bf.ty)) << u128(bf.off)
-            }
-            raw
-        }
-        _ => !m.unsupported(span, "this `#bits` field value"),
+const_bits :: fn(m: ^Machine, span: source.Span, v: tir.Value, t: Ty) -> Flow!u128 needs Run => match v {
+    .Bool(b) => if b => 1 else 0,
+    .Int(bits) => {
+        w := m.bit_width(t);
+        if w >= 128 => bits else bits & ((u128(1) << u128(w)) - 1)
     }
+    .Variant(index, _) => {
+        u := m.union_def(t) or return !m.unsupported(span, "this `#bits` field value");
+        m.const_bits(span, .Int(bigint.bits128(u.variants[us(index)].tag)), u.tag)
+    }
+    .Agg(a) => {
+        raw: u128 = 0;
+        for k, x in enumerate(a.elems) {
+            bf := m.bits_field(t, k.to(u32));
+            raw |= (try m.const_bits(span, x, bf.ty)) << u128(bf.off)
+        }
+        raw
+    }
+    _ => !m.unsupported(span, "this `#bits` field value"),
 }

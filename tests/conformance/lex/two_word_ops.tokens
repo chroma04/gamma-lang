@@ -9,47 +9,40 @@
 6:16 ident b
 7:1 ident a
 7:3 punct is not
-7:18 ident b
+7:10 ident b
 8:1 ident a
-8:3 punct not in
-8:18 ident b
-9:1 ident a
-9:3 keyword is
-10:1 keyword not
-10:5 ident b
-11:1 ident a
-11:3 keyword not
-12:1 keyword in
-12:4 ident b
-13:1 ident a
-13:3 keyword is
-14:1 keyword not
-14:5 ident b
+8:3 keyword is
+9:1 keyword not
+9:5 ident b
+10:1 ident a
+10:3 keyword not
+11:1 keyword in
+11:4 ident b
+12:1 ident a
+12:3 keyword is
+13:1 keyword not
+13:5 ident b
+14:1 ident a
+14:3 keyword is
+14:6 ident nothing
 15:1 ident a
 15:3 keyword is
-16:9 keyword not
-16:13 ident b
+15:6 ident not_b
+16:1 ident a
+16:3 keyword not
+16:7 ident inside
 17:1 ident a
-17:3 keyword is
-17:6 ident nothing
+17:3 punct is not
+17:10 keyword not
+17:14 ident b
 18:1 ident a
-18:3 keyword is
-18:6 ident not_b
-19:1 ident a
-19:3 keyword not
-19:7 ident inside
-20:1 ident a
+18:3 keyword and
+18:7 keyword not
+18:11 ident b
+19:1 keyword not
+19:5 punct not in
+19:12 ident x
+20:1 ident c
 20:3 punct is not
-20:10 keyword not
-20:14 ident b
-21:1 ident a
-21:3 keyword and
-21:7 keyword not
-21:11 ident b
-22:1 keyword not
-22:5 punct not in
-22:12 ident x
-23:1 ident c
-23:3 punct is not
-24:1 ident d
-25:1 eof
+21:1 ident d
+22:1 eof

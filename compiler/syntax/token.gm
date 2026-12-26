@@ -243,7 +243,7 @@ pub FloatLit :: struct {
 pub StrKind :: enum {
     /// `"..."`
     Regular,
-    /// `` `...` ``
+    /// `` `...` ``, or lines starting with `\\`
     Raw,
     /// `c"..."`
     C,

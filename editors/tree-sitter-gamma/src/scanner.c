@@ -2,8 +2,8 @@
 //
 // It produces the tokens that need more than a regular expression:
 //
-//   block_comment a nested block comment
-//   raw_string_literal  a string between runs of n backticks
+//   raw_string_literal  a string between runs of n backticks on one line, or consecutive
+//                 lines that start with `\\`
 //   _is_not       the two-word operator `is not`
 //   _not_in       the two-word operator `not in`
 //   _test_keyword, _bench_keyword  the contextual keywords `test` and `bench`, only before
@@ -19,7 +19,6 @@
 #include <string.h>
 
 enum TokenType {
-  BLOCK_COMMENT,
   RAW_STRING,
   IS_NOT,
   NOT_IN,
@@ -53,25 +52,6 @@ static bool is_ident_start(int32_t c) {
 }
 static bool is_ident_cont(int32_t c) { return is_ident_start(c) || (c >= '0' && c <= '9'); }
 
-// Skips the body of a block comment after its `/*`, including nested comments. Returns
-// false at the end of the input.
-static bool skip_block_comment_body(TSLexer *lexer) {
-  int depth = 1;
-  while (depth > 0) {
-    if (lexer->eof(lexer)) return false;
-    int32_t c = lexer->lookahead;
-    advance(lexer);
-    if (c == '/' && lexer->lookahead == '*') {
-      advance(lexer);
-      depth++;
-    } else if (c == '*' && lexer->lookahead == '/') {
-      advance(lexer);
-      depth--;
-    }
-  }
-  return true;
-}
-
 static bool match_word(TSLexer *lexer, const char *word) {
   for (const char *p = word; *p; p++) {
     if (lexer->lookahead != (int32_t)*p) return false;
@@ -92,16 +72,6 @@ bool tree_sitter_gamma_external_scanner_scan(void *payload, TSLexer *lexer, cons
 
   int32_t c = lexer->lookahead;
 
-  if (c == '/') {
-    advance(lexer);
-    if (lexer->lookahead != '*') return false;
-    advance(lexer);
-    if (!skip_block_comment_body(lexer)) return false;
-    lexer->mark_end(lexer);
-    lexer->result_symbol = BLOCK_COMMENT;
-    return true;
-  }
-
   if (c == '`' && valid[RAW_STRING]) {
     int open = 0;
     while (lexer->lookahead == '`') {
@@ -109,7 +79,7 @@ bool tree_sitter_gamma_external_scanner_scan(void *payload, TSLexer *lexer, cons
       open++;
     }
     for (;;) {
-      if (lexer->eof(lexer)) return false;
+      if (lexer->eof(lexer) || lexer->lookahead == '\n') return false;
       if (lexer->lookahead == '`') {
         int run = 0;
         while (lexer->lookahead == '`') {
@@ -126,10 +96,27 @@ bool tree_sitter_gamma_external_scanner_scan(void *payload, TSLexer *lexer, cons
     return true;
   }
 
+  if (c == '\\' && valid[RAW_STRING]) {
+    // The token ends before its last line break, so that an editor's ranges stay on the line.
+    bool matched = false;
+    for (;;) {
+      if (lexer->lookahead != '\\') return matched;
+      advance(lexer);
+      if (lexer->lookahead != '\\') return matched;
+      while (!lexer->eof(lexer) && lexer->lookahead != '\n') advance(lexer);
+      lexer->mark_end(lexer);
+      lexer->result_symbol = RAW_STRING;
+      matched = true;
+      if (lexer->eof(lexer)) return true;
+      advance(lexer);
+      while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
+    }
+  }
+
   if (c == 'i' && valid[IS_NOT]) {
     if (!match_word(lexer, "is")) return false;
-    if (!is_space(lexer->lookahead)) return false;
-    skip_blanks_advance(lexer);
+    // Both words must be on one line.
+    while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
     if (!match_word(lexer, "not")) return false;
     lexer->mark_end(lexer);
     lexer->result_symbol = IS_NOT;
@@ -138,8 +125,8 @@ bool tree_sitter_gamma_external_scanner_scan(void *payload, TSLexer *lexer, cons
 
   if (c == 'n' && valid[NOT_IN]) {
     if (!match_word(lexer, "not")) return false;
-    if (!is_space(lexer->lookahead)) return false;
-    skip_blanks_advance(lexer);
+    // Both words must be on one line.
+    while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
     if (!match_word(lexer, "in")) return false;
     lexer->mark_end(lexer);
     lexer->result_symbol = NOT_IN;

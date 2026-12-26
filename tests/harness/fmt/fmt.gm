@@ -15,7 +15,7 @@ str :: import "std/str"
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "corpus_keeps_tokens_and_is_idempotent", run: corpus_keeps_tokens_and_is_idempotent));
     out.push(kit.Test(name: "library_is_formatted", run: library_is_formatted));
-    out.push(kit.Test(name: "crlf_input_gives_lf_output_inside_block_comments_too", run: crlf_input_gives_lf_output_inside_block_comments_too));
+    out.push(kit.Test(name: "crlf_input_gives_lf_output_inside_raw_strings_too", run: crlf_input_gives_lf_output_inside_raw_strings_too));
     out.push(kit.Test(name: "tokens_that_lex_differently_when_joined_stay_apart", run: tokens_that_lex_differently_when_joined_stay_apart));
     out.push(kit.Test(name: "dot_after_a_space_at_line_start_stays_apart", run: dot_after_a_space_at_line_start_stays_apart));
     out.push(kit.Test(name: "binary_operators_get_spaces", run: binary_operators_get_spaces));
@@ -140,9 +140,9 @@ library_is_formatted :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(out.success(), "not formatted (run `gamma fmt lib`):\n{}{}", out.out, out.err)
 }
 
-crlf_input_gives_lf_output_inside_block_comments_too :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    out := try format_ok(t, "x := 1 /* a\r\n b */\r\ny := 2\r\n");
-    try t.expect_text("the output", "x := 1 /* a\n b */\ny := 2\n", out)
+crlf_input_gives_lf_output_inside_raw_strings_too :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    out := try format_ok(t, "x ::\r\n  \\\\a\r\n  \\\\ b\r\ny :: 2\r\n");
+    try t.expect_text("the output", "x ::\n    \\\\a\n    \\\\ b\ny :: 2\n", out)
 }
 
 /// `..` next to `..` would join into `...` and `.`.
@@ -326,8 +326,6 @@ comments :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "x := 1       // c\ny := 22      // d\n", "x := 1       // c\ny := 22      // d\n");
     try expect_format(t, "x   :=   1 // c   \n", "x := 1 // c\n");
     try expect_format(t, "/// doc\npub f :: fn() {}\n", "/// doc\npub f :: fn() {}\n");
-    try expect_format(t, "x := /* c */ 1\n", "x := /* c */ 1\n");
-    try expect_format(t, "  /* a\n   b */\nx\n", "/* a\n   b */\nx\n");
     try expect_format(t, "f {\n  x\n  // end\n}\n", "f {\n    x\n    // end\n}\n")
 }
 
@@ -337,7 +335,7 @@ aligned_columns_are_kept :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 }
 
 literals_are_verbatim :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    try expect_format(t, "x = \"a  +  b\"\ny = `raw\n   text`\n", "x = \"a  +  b\"\ny = `raw\n   text`\n");
+    try expect_format(t, "x = \"a  +  b\"\ny = `raw   text`\n", "x = \"a  +  b\"\ny = `raw   text`\n");
     try expect_format(t, "x = 0x1_F + 1.5e3f32 + 'a'\n", "x = 0x1_F + 1.5e3f32 + 'a'\n");
     try expect_format(t, "x = c\"hi\"\n", "x = c\"hi\"\n")
 }

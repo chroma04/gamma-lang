@@ -142,61 +142,61 @@ find_decl :: fn(m: ^const Module, name: string) -> ?Decl {
     null
 }
 
-SHAPES :: `//! Shapes. Second sentence.
-//!
-//! # Overview
-//!
-//! More.
-
-/// A point.
-pub Point :: struct {
-    /// The abscissa.
-    pub x, y: i32,
-    secret: i32,
-}
-
-/// Variants.
-pub Kind :: enum {
-    /// A circle.
-    Circle(i32),
-    Square,
-}
-
-/// Draws.
-#inline
-pub draw :: fn(p: Point) -> i32 {
-    return p.x
-}
-
-sides_of :: fn() {}
-
-pub twice :: fn(x: i32) -> i32 => x * 2
-
-pub MAX :: i32(10)
-pub LONG :: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-pub Names :: []string
-
-Events :: effect {
-    /// Ping.
-    ping: fn(),
-}
-
-Hidden :: struct {}
-
-/// For points.
-handler Events for ^Point {
-    ping(self) => {}
-}
-
-handler Events for Hidden {
-    ping(self) => {}
-}
-
-when @target.os is .Linux {
-    /// Only here.
-    pub linux_only :: fn() {}
-}
-`
+SHAPES ::
+    \\//! Shapes. Second sentence.
+    \\//!
+    \\//! # Overview
+    \\//!
+    \\//! More.
+    \\
+    \\/// A point.
+    \\pub Point :: struct {
+    \\    /// The abscissa.
+    \\    pub x, y: i32,
+    \\    secret: i32,
+    \\}
+    \\
+    \\/// Variants.
+    \\pub Kind :: enum {
+    \\    /// A circle.
+    \\    Circle(i32),
+    \\    Square,
+    \\}
+    \\
+    \\/// Draws.
+    \\#inline
+    \\pub draw :: fn(p: Point) -> i32 {
+    \\    return p.x
+    \\}
+    \\
+    \\sides_of :: fn() {}
+    \\
+    \\pub twice :: fn(x: i32) -> i32 => x * 2
+    \\
+    \\pub MAX :: i32(10)
+    \\pub LONG :: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    \\pub Names :: []string
+    \\
+    \\Events :: effect {
+    \\    /// Ping.
+    \\    ping: fn(),
+    \\}
+    \\
+    \\Hidden :: struct {}
+    \\
+    \\/// For points.
+    \\handler Events for ^Point {
+    \\    ping(self) => {}
+    \\}
+    \\
+    \\handler Events for Hidden {
+    \\    ping(self) => {}
+    \\}
+    \\
+    \\when @target.os is .Linux {
+    \\    /// Only here.
+    \\    pub linux_only :: fn() {}
+    \\}
 
 test "only public declarations are documented" {
     a := arena.new();

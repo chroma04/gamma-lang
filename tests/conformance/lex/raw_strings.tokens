@@ -3,12 +3,9 @@
 6:1 str Raw "a`b"
 7:1 str Raw "a```b"
 8:1 str Raw "a``b````c"
-9:1 str Raw "line one\nline two"
-11:1 str Raw "first newline dropped"
-13:1 str Raw "\nsecond newline kept"
-16:1 str Raw "a``b"
-17:1 str Raw "\xc3\xa9\xe2\x82\xac"
-18:1 ident x
-18:3 punct :=
-18:6 str Raw "after"
-19:1 eof
+9:1 str Raw "a``b"
+10:1 str Raw "\xc3\xa9\xe2\x82\xac"
+11:1 ident x
+11:3 punct :=
+11:6 str Raw "after"
+12:1 eof

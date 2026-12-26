@@ -1,4 +1,6 @@
 //! stage: lex
-// An unterminated raw string runs to the end of the file; the error is at the opening.
+// A raw string in backticks ends on its line; the error is at the opening.
 x := ``never closed ` with one backtick //~ ERROR unterminated raw string literal
-y := 1
+y := `one line //~ ERROR unterminated raw string literal
+z := "`" + 1
+w := \one //~ ERROR a line of a raw string starts with `\\`

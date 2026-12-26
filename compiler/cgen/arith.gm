@@ -62,29 +62,27 @@ pub normalize :: fn(ii: IntInfo, v: string) -> string needs Alloc {
 }
 
 /// The unary operator `op` on `v` of type `xt`, a value of type `t`; traps report `span`.
-unary_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.UnOp, xt: Ty, v: string) -> Unsup!string needs sema.Load {
-    match op {
-        .Not => fg.tmp(t, str.format("(uint8_t)!{}", v)),
-        .Neg => match fg.g.ty.repr(xt) {
-            .Float(_) => fg.tmp(t, str.format("-{}", v)),
-            .Int(_, _, _) => {
-                ii := fg.int_info(xt)?;
-                min := fg.int_lit(xt, ii_min(ii));
-                if fg.g.opts.checks {
-                    loc := fg.g.src_loc(span);
-                    fg.linef("if ({} == {}) gm_trap(\"integer overflow in `-`\", {});", v, min, loc)
-                }
-                r := str.format("({})(({})0 - ({}){})", ii_cty(ii), ii_ucty(ii), ii_ucty(ii), v);
-                r2 := normalize(ii, r);
-                fg.tmp(t, r2)
+unary_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.UnOp, xt: Ty, v: string) -> Unsup!string needs sema.Load => match op {
+    .Not => fg.tmp(t, str.format("(uint8_t)!{}", v)),
+    .Neg => match fg.g.ty.repr(xt) {
+        .Float(_) => fg.tmp(t, str.format("-{}", v)),
+        .Int(_, _, _) => {
+            ii := fg.int_info(xt)?;
+            min := fg.int_lit(xt, ii_min(ii));
+            if fg.g.opts.checks {
+                loc := fg.g.src_loc(span);
+                fg.linef("if ({} == {}) gm_trap(\"integer overflow in `-`\", {});", v, min, loc)
             }
-            _ => !unsupported(span, str.format("negating `{}`", fg.g.ty.show(xt))),
+            r := str.format("({})(({})0 - ({}){})", ii_cty(ii), ii_ucty(ii), ii_ucty(ii), v);
+            r2 := normalize(ii, r);
+            fg.tmp(t, r2)
         }
-        .BitNot => {
-            ii := fg.int_info(xt) or return !unsupported(span, str.format("`~` on `{}`", fg.g.ty.show(xt)));
-            r := normalize(ii, str.format("({})~{}", ii_cty(ii), v));
-            fg.tmp(t, r)
-        }
+        _ => !unsupported(span, str.format("negating `{}`", fg.g.ty.show(xt))),
+    }
+    .BitNot => {
+        ii := fg.int_info(xt) or return !unsupported(span, str.format("`~` on `{}`", fg.g.ty.show(xt)));
+        r := normalize(ii, str.format("({})~{}", ii_cty(ii), v));
+        fg.tmp(t, r)
     }
 }
 

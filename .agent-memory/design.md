@@ -28,6 +28,11 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   `doc_examples` suite relies on it: a ```` ```gamma ```` block without `main` must type-check.
 
 ## Language design (settled)
+- **Every line reads on its own** (user's call): multi-line raw strings are `\\` lines (Zig's
+  prefix, but the last line ends in `\n` too: 92 of our 101 did), backticks end on their
+  line, no `/* */` (not even on one line: too niche). The string's token span includes its last
+  line terminator, so fixes and lints that insert after or splice an expression stay correct;
+  tools that glue text after user input must start a new line (`repl`).
 - **No shadowing:** local/parameter shadowing is a compile error everywhere (including nested
   blocks, loops, and patterns).
 - **Explicit conversions & equality:** `is`/`is not`, `and`/`or`/`not`; no `==`/`!=`/`&&`/`||`/`!`.

@@ -272,17 +272,14 @@ Gamma source files are UTF-8 text with the extension `.gm`. Some basics of the l
 ```gamma
 // a line comment
 
-/* a block comment
-   /* block comments nest */
-   still a comment */
-
 /// a doc comment attaches to the declaration that follows it
 answer :: 42
 ```
 
 - Identifiers are ASCII letters, digits and `_`, case-sensitive. A lone `_` is the *discard* and cannot be read.
 - Tabs and spaces are whitespace. No other Unicode whitespace is allowed outside comments and strings, and a stray carriage return is an error.
-- **Newlines end statements.** You never need a `;` (you can use one to put two statements on a line). A line continues onto the next only in specific, predictable situations; [chapter 2](02-basics.md) lists them.
+- There are no block comments: `/*` is an error. To comment out several lines, put `//` before each, as editors do with one key.
+- **Newlines are whitespace.** `;` separates the statements of a block and `,` the items of a list, and an expression may be broken across lines anywhere; [chapter 2](02-basics.md) has the details.
 - By convention, functions, variables and modules are `snake_case`, types and variants `PascalCase`, and constants `SCREAMING_CASE` (`MAX_EXPONENT: i64 : 100_000`). Layout is `gamma fmt`'s business: nothing is aligned by hand.
 
 ## Modules at a glance

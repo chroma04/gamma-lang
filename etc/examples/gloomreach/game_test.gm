@@ -9,15 +9,14 @@ level :: fn(text: string) -> Level needs Alloc + Test {
 /// A game on a small test map: P is the player, facing east.
 small :: fn(map: string) -> Game needs Alloc + Test => new_game(level(map), null)
 
-ROOM :: `
-name Test
-map
-##########
-#........#
-#.P....h.#
-#........#
-##########
-`
+ROOM ::
+    \\name Test
+    \\map
+    \\##########
+    \\#........#
+    \\#.P....h.#
+    \\#........#
+    \\##########
 
 test "the built-in levels parse, and the switch is reachable from the start" {
     for text in LEVELS[..] {

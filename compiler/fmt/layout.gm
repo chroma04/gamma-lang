@@ -15,8 +15,6 @@ Item :: enum {
     Nl,
     /// A `//` comment, and the white space before it on its line.
     Line(LineItem),
-    /// A `/* … */` comment.
-    Block(string),
 }
 
 LineItem :: struct {
@@ -42,23 +40,6 @@ scan_gap :: fn(gap: string, items: ^List(Item)) needs Alloc {
             end := line_end(gap, i);
             items.push(.Line(LineItem(text: trim_end(gap[i..end]), ws: gap[ws_start..i])));
             i = end;
-            ws_start = i
-        } else if b is '/' and gap.get(i + 1) is '*' {
-            depth := 1;
-            j := i + 2;
-            while depth > 0 and j < gap.len {
-                if gap[j] is '/' and gap.get(j + 1) is '*' {
-                    depth += 1;
-                    j += 2
-                } else if gap[j] is '*' and gap.get(j + 1) is '/' {
-                    depth -= 1;
-                    j += 2
-                } else {
-                    j += 1
-                }
-            }
-            items.push(.Block(gap[i..j]));
-            i = j;
             ws_start = i
         } else {
             i += 1
@@ -169,7 +150,7 @@ continues_line :: fn(info: Info) -> bool {
         "," => ";" => "?" => "!" => "^" => "@" => "#" => "..." => "---" => return false,
         _ => {}
     }
-    "+-*/%<>&|~=:.\\".index_of(t[0]) is not null or t is "is not" or t is "not in"
+    "+-*/%<>&|~=:.".index_of(t[0]) is not null or t is "is not" or t is "not in"
 }
 
 /// Whether a run of spaces between `prev` and `cur` is kept: it aligns the
@@ -385,14 +366,6 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
                 out.extend(l.text);
                 prev = .Other
             }
-            .Block(text) => {
-                prev_ta := false;
-                if .Tok(p) = prev { prev_ta = infos[p].ta }
-                if not first and not prev_ta { out.push(' ') }
-                // The output has LF line ends, also inside the comment.
-                str.replace(&out, text, "\r\n", "\n");
-                prev = .Other
-            }
             .Tok(k) => {
                 info := infos[k];
                 pad: usize = 1;
@@ -429,7 +402,13 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
                         }
                     }
                 }
-                out.extend(info.text);
+                if is_line_string(info.text) {
+                    write_line_string(&out, info.text);
+                    // The token took in its last line break.
+                    nl = 1
+                } else {
+                    out.extend(info.text)
+                }
                 if info.open {
                     brace := info.text is "{";
                     chain := false;
@@ -455,6 +434,25 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
     }
     if line_open { out.push('\n') }
     out
+}
+
+/// Writes the line string `text`, without its last line break: every line's `\\` goes in the
+/// column of the first one.
+write_line_string :: fn(out: ^List(u8), text: string) needs Alloc {
+    col := out_column(out);
+    rest := text;
+    while rest.len > 0 {
+        end := line_end(rest, 0);
+        if rest.len is not text.len {
+            out.push('\n');
+            push_spaces(out, col)
+        }
+        line := rest[..end];
+        if line.ends_with("\r") { line = line[..line.len - 1] }
+        out.extend(line);
+        rest = rest[(end + 1).min(rest.len)..];
+        while rest.len > 0 and rest[0] in (' ', '\t') { rest = rest[1..] }
+    }
 }
 
 /// Whether a character can be part of a word for the purpose of keeping touching words

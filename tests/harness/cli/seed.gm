@@ -23,29 +23,29 @@ seed_needs_the_interpreter :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 /// Two threads add to a counter with a load, a call and a store: one schedule never
 /// interleaves them, some seeds do and lose updates, and a seed gives the same run again.
-RACE :: `thread :: import "std/thread"
-
-Shared :: struct { count: u64 }
-
-work :: fn(s: ^Shared) needs Sys {
-    for _ in 0..500 {
-        v := @atomic_load(&s.count, .Relaxed);
-        @atomic_store(&s.count, step(v), .Relaxed)
-    }
-}
-
-#noinline
-step :: fn(v: u64) -> u64 => v + 1
-
-main :: fn() needs Out + Sys {
-    s := Shared(count: 0);
-    a := thread.spawn(work, &s) or return;
-    b := thread.spawn(work, &s) or return;
-    thread.join(a);
-    thread.join(b);
-    print("{}\n", s.count)
-}
-`
+RACE ::
+    \\thread :: import "std/thread"
+    \\
+    \\Shared :: struct { count: u64 }
+    \\
+    \\work :: fn(s: ^Shared) needs Sys {
+    \\    for _ in 0..500 {
+    \\        v := @atomic_load(&s.count, .Relaxed);
+    \\        @atomic_store(&s.count, step(v), .Relaxed)
+    \\    }
+    \\}
+    \\
+    \\#noinline
+    \\step :: fn(v: u64) -> u64 => v + 1
+    \\
+    \\main :: fn() needs Out + Sys {
+    \\    s := Shared(count: 0);
+    \\    a := thread.spawn(work, &s) or return;
+    \\    b := thread.spawn(work, &s) or return;
+    \\    thread.join(a);
+    \\    thread.join(b);
+    \\    print("{}\n", s.count)
+    \\}
 
 seed_finds_lost_updates :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch("cli-seed-race");
@@ -67,12 +67,12 @@ seed_finds_lost_updates :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 }
 
 /// A read of standard input into a buffer as large as the input.
-READ :: `main :: fn() needs In + Out {
-    buf: [64]u8 = ---;
-    n := In.read(buf[..]) or 0;
-    print("{}\n", n)
-}
-`
+READ ::
+    \\main :: fn() needs In + Out {
+    \\    buf: [64]u8 = ---;
+    \\    n := In.read(buf[..]) or 0;
+    \\    print("{}\n", n)
+    \\}
 
 seed_cuts_reads_short :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch("cli-seed-read");

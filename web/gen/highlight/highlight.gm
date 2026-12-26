@@ -163,51 +163,16 @@ is_function_name :: fn(tokens: []const syntax.Token, i: usize) -> bool {
 /// Emits the text between tokens: whitespace as is, comments wrapped in `<span class="c">`.
 gap :: fn(out: ^List(u8), text: string) needs Alloc {
     rest := text;
-    while rest.len > 0 {
-        line := str.find(rest, "//");
-        block := str.find(rest, "/*");
-        start := if line is not null and block is not null {
-            if line? < block? => line? else block?
-        } else if line is not null {
-            line?
-        } else {
-            block or {
-                push_escaped(out, rest);
-                return
-            }
-        };
+    while start? = str.find(rest, "//") {
         push_escaped(out, rest[..start]);
         comment := rest[start..];
-        len := if comment.starts_with("//") {
-            comment.index_of('\n') or comment.len
-        } else {
-            block_len(comment)
-        };
+        len := comment.index_of('\n') or comment.len;
         out.extend("<span class=\"c\">");
         push_escaped(out, comment[..len]);
         out.extend("</span>");
         rest = comment[len..]
     }
-}
-
-/// The length of the (nesting) block comment at the start of `s`, or all of `s` if unclosed.
-block_len :: fn(s: string) -> usize {
-    depth: u32 = 0;
-    i: usize = 0;
-    while i < s.len {
-        rest := s[i..];
-        if rest.starts_with("/*") {
-            depth += 1;
-            i += 2
-        } else if rest.starts_with("*/") {
-            depth -= 1;
-            i += 2;
-            if depth is 0 { return i }
-        } else {
-            i += 1
-        }
-    }
-    s.len
+    push_escaped(out, rest)
 }
 
 with_arena :: fn(body: fn() needs Alloc) needs Alloc {
@@ -253,11 +218,13 @@ test "classes" {
 
 test "comments and garbage round trip" {
     with_arena(fn() {
-        sources :: [8]string(
+        sources :: [10]string(
             "/* a /* b */ c */ x := 1 /// doc\n//! mod\n",
             "/* unclosed",
             "\"unterminated",
-            "x := `raw\nmore`  é ∀ $ ?",
+            "x := `raw`  é ∀ $ ?",
+            "x := `raw\nmore`",
+            "x :=\n    \\\\a \"b\"\n  \\\\<c> // d\n// e\n\\\\f",
             "{ ( [",
             "",
             "\n\n  ",

@@ -64,31 +64,31 @@ modules :: fn(cfg: ^const kit.Config, rel: string, out: ^List(string)) needs All
 run_in :: fn(t: ^kit.T, dir: string, args: []const string) -> kit.Fail!kit.Output needs kit.Run => t.run(t.gamma_in(dir, args))
 
 /// A program with warnings of several rules, each with a fix.
-MESSY :: `fmt :: import "std/fmt"
+MESSY ::
+    \\fmt :: import "std/fmt"
+    \\
+    \\main :: fn() needs Out {
+    \\    unused := 5;
+    \\    done := false;
+    \\    if done is false {
+    \\        print("hi\n")
+    \\    } else {
+    \\        if not not done { print("x\n") }
+    \\    }
+    \\    n := (3);
+    \\    print("{}\n", n)
+    \\}
 
-main :: fn() needs Out {
-    unused := 5;
-    done := false;
-    if done is false {
-        print("hi\n")
-    } else {
-        if not not done { print("x\n") }
-    }
-    n := (3);
-    print("{}\n", n)
-}
-`
-
-TIDY :: `main :: fn() needs Out {
-    _ = 5;
-    done := false;
-    if not done {
-        print("hi\n")
-    } else if done { print("x\n") }
-    n := 3;
-    print("{}\n", n)
-}
-`
+TIDY ::
+    \\main :: fn() needs Out {
+    \\    _ = 5;
+    \\    done := false;
+    \\    if not done {
+    \\        print("hi\n")
+    \\    } else if done { print("x\n") }
+    \\    n := 3;
+    \\    print("{}\n", n)
+    \\}
 
 reports_each_rule_by_name :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     d := try t.scratch(t.name);
@@ -137,75 +137,75 @@ fix_declares_contracts :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 /// A program in the long forms: `return` at the end, braces around one expression, an
 /// `if` for a fallback and a conversion choosing a constant's type.
-LONG_FORMS :: `LIMIT :: u32(3)
-
-P :: struct { x: u32, y: u32 }
-
-make :: fn(n: u32) -> P {
-    return P(
-        x: n,
-        y: n + 1,
-    )
-}
-
-clamp :: fn(n: u32) -> u32 {
-    m := n * 2;
-    if m > LIMIT {
-        return LIMIT
-    } else {
-        return m
-    }
-}
-
-first :: fn(x: ?u32, n: u32) -> u32 {
-    a := if v? = x { v } else { 0 };
-    b := if a > n { a } else { n };
-    return a + b
-}
-
-describe_a_point_with_a_long_name :: fn(point_to_describe: P, extra_offset: u32) -> u32 {
-    return point_to_describe.x * point_to_describe.y + extra_offset
-}
-
-main :: fn() needs Out {
-    print("{} {} {}\n", make(1).y, clamp(2), first(null, 4) + describe_a_point_with_a_long_name(make(1), 0));
-    return
-}
-`
+LONG_FORMS ::
+    \\LIMIT :: u32(3)
+    \\
+    \\P :: struct { x: u32, y: u32 }
+    \\
+    \\make :: fn(n: u32) -> P {
+    \\    return P(
+    \\        x: n,
+    \\        y: n + 1,
+    \\    )
+    \\}
+    \\
+    \\clamp :: fn(n: u32) -> u32 {
+    \\    m := n * 2;
+    \\    if m > LIMIT {
+    \\        return LIMIT
+    \\    } else {
+    \\        return m
+    \\    }
+    \\}
+    \\
+    \\first :: fn(x: ?u32, n: u32) -> u32 {
+    \\    a := if v? = x { v } else { 0 };
+    \\    b := if a > n { a } else { n };
+    \\    return a + b
+    \\}
+    \\
+    \\describe_a_point_with_a_long_name :: fn(point_to_describe: P, extra_offset: u32) -> u32 {
+    \\    return point_to_describe.x * point_to_describe.y + extra_offset
+    \\}
+    \\
+    \\main :: fn() needs Out {
+    \\    print("{} {} {}\n", make(1).y, clamp(2), first(null, 4) + describe_a_point_with_a_long_name(make(1), 0));
+    \\    return
+    \\}
 
 /// `LONG_FORMS` after `gamma lint --fix`: a `=>` body that would make its line too long
 /// starts on the next one, and a multi-line one keeps its lines.
-SHORT_FORMS :: `LIMIT: u32 : 3
-
-P :: struct { x: u32, y: u32 }
-
-make :: fn(n: u32) -> P => P(
-    x: n,
-    y: n + 1,
-)
-
-clamp :: fn(n: u32) -> u32 {
-    m := n * 2;
-    if m > LIMIT {
-        LIMIT
-    } else {
-        m
-    }
-}
-
-first :: fn(x: ?u32, n: u32) -> u32 {
-    a := x or 0;
-    b := if a > n => a else n;
-    a + b
-}
-
-describe_a_point_with_a_long_name :: fn(point_to_describe: P, extra_offset: u32) -> u32 =>
-    point_to_describe.x * point_to_describe.y + extra_offset
-
-main :: fn() needs Out {
-    print("{} {} {}\n", make(1).y, clamp(2), first(null, 4) + describe_a_point_with_a_long_name(make(1), 0))
-}
-`
+SHORT_FORMS ::
+    \\LIMIT: u32 : 3
+    \\
+    \\P :: struct { x: u32, y: u32 }
+    \\
+    \\make :: fn(n: u32) -> P => P(
+    \\    x: n,
+    \\    y: n + 1,
+    \\)
+    \\
+    \\clamp :: fn(n: u32) -> u32 {
+    \\    m := n * 2;
+    \\    if m > LIMIT {
+    \\        LIMIT
+    \\    } else {
+    \\        m
+    \\    }
+    \\}
+    \\
+    \\first :: fn(x: ?u32, n: u32) -> u32 {
+    \\    a := x or 0;
+    \\    b := if a > n => a else n;
+    \\    a + b
+    \\}
+    \\
+    \\describe_a_point_with_a_long_name :: fn(point_to_describe: P, extra_offset: u32) -> u32 =>
+    \\    point_to_describe.x * point_to_describe.y + extra_offset
+    \\
+    \\main :: fn() needs Out {
+    \\    print("{} {} {}\n", make(1).y, clamp(2), first(null, 4) + describe_a_point_with_a_long_name(make(1), 0))
+    \\}
 
 style_fixes_write_the_short_forms :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     d := try t.scratch(t.name);
@@ -224,11 +224,12 @@ style_fixes_write_the_short_forms :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run 
 collapsible_else_if_fix_keeps_raw_strings :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     d := try t.scratch(t.name);
     main_gm := kit.join(d, "main.gm");
-    src := "f :: fn(a: bool, c: bool) -> string {\n    if a {\n        return \"a\"\n    } else {\n        if c {\n            return `line1\n            line2`\n        }\n    }\n    \"z\"\n}\n\nmain :: fn() needs Out {\n    print(\"{}\\n\", f(false, true))\n}\n";
+    src := "f :: fn(a: bool, c: bool) -> string {\n    if a {\n        return \"a\"\n    } else {\n        if c {\n            return\n                \\\\line1\n                \\\\  line2\n        }\n    }\n    \"z\"\n}\n\nmain :: fn() needs Out {\n    print(\"{}\\n\", f(false, true))\n}\n";
     try t.write(main_gm, src);
     out := try run_in(t, d, [_]string("lint", "--fix", "main.gm"));
-    try t.expect_contains("stderr", out.err, "collapsible-else-if");
-    try t.expect_text("the program", src, try t.read(main_gm))
+    try t.expect_contains("stderr", out.err, "applied 1 fix");
+    want := "f :: fn(a: bool, c: bool) -> string {\n    if a {\n        return \"a\"\n    } else if c {\n        return\n            \\\\line1\n            \\\\  line2\n    }\n    \"z\"\n}\n\nmain :: fn() needs Out {\n    print(\"{}\\n\", f(false, true))\n}\n";
+    try t.expect_text("the program", want, try t.read(main_gm))
 }
 
 /// `::` evaluates a call of a pure function with constant arguments at compile
@@ -237,16 +238,17 @@ collapsible_else_if_fix_keeps_raw_strings :: fn(t: ^kit.T) -> kit.Fail!() needs 
 fix_leaves_out_fixes_that_break_the_program :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     d := try t.scratch(t.name);
     main_gm := kit.join(d, "main.gm");
-    src := `libc :: foreign "c" {
-    abs :: fn(n: i32) -> i32 needs not
-}
-
-main :: fn() needs Out {
-    r := libc.abs(i32(-4));
-    unused := r;
-    print("{}\n", r)
-}
-`;
+    src :=
+        \\libc :: foreign "c" {
+        \\    abs :: fn(n: i32) -> i32 needs not
+        \\}
+        \\
+        \\main :: fn() needs Out {
+        \\    r := libc.abs(i32(-4));
+        \\    unused := r;
+        \\    print("{}\n", r)
+        \\}
+    ;
     try t.write(main_gm, src);
     out := try run_in(t, d, [_]string("lint", "--fix", "--warn=prefer-immutable", "main.gm"));
     try t.check(out.success(), "{}", out.err);
@@ -304,16 +306,17 @@ manifest_lint_table_sets_levels :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 allow_attribute_silences_a_declaration :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     d := try t.scratch(t.name);
     main_gm := kit.join(d, "main.gm");
-    src := `#allow("unused-declaration")
-spare :: fn() -> i32 => 1
-
-#allow("all")
-helper :: fn(x: i32) -> i32 => 2
-
-main :: fn() needs Out {
-    print("{}\n", helper(1))
-}
-`;
+    src :=
+        \\#allow("unused-declaration")
+        \\spare :: fn() -> i32 => 1
+        \\
+        \\#allow("all")
+        \\helper :: fn(x: i32) -> i32 => 2
+        \\
+        \\main :: fn() needs Out {
+        \\    print("{}\n", helper(1))
+        \\}
+    ;
     try t.write(main_gm, src);
     out := try run_in(t, d, [_]string("lint", "main.gm"));
     try t.check(out.success() and out.err.len is 0, "{}", out.err);

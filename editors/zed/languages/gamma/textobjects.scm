@@ -44,5 +44,4 @@
 [
   (comment)
   (doc_comment)
-  (block_comment)
 ] @comment.around

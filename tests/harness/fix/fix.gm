@@ -27,59 +27,59 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
 run_in :: fn(t: ^kit.T, dir: string, args: []const string) -> kit.Fail!kit.Output needs kit.Run => t.run(t.gamma_in(dir, args))
 
 /// A program with one mistake of each kind that has a single fix.
-BROKEN :: `limit := 0X10
+BROKEN ::
+    \\limit := 0X10
+    \\
+    \\Sh :: enum {
+    \\    Circle(i32),
+    \\    Dot,
+    \\}
+    \\
+    \\area :: fn(s: Sh) -> i32 {
+    \\    return match s {
+    \\        .Circle => 1,
+    \\        _ => 0,
+    \\    }
+    \\}
+    \\
+    \\twice :: fn(x: i32) -> i32 => x * 2
+    \\
+    \\main :: fn() needs Out {
+    \\    xs := [3]i32(1, 2, 3);
+    \\    s := xs[..];
+    \\    twice(4);
+    \\    if s.len() > 2 && limit > 1 {
+    \\        print("{}\n", area(.Dot))
+    \\    }
+    \\    print("{}\n", i64.MAX)
+    \\}
 
-Sh :: enum {
-    Circle(i32),
-    Dot,
-}
-
-area :: fn(s: Sh) -> i32 {
-    return match s {
-        .Circle => 1,
-        _ => 0,
-    }
-}
-
-twice :: fn(x: i32) -> i32 => x * 2
-
-main :: fn() needs Out {
-    xs := [3]i32(1, 2, 3);
-    s := xs[..];
-    twice(4);
-    if s.len() > 2 && limit > 1 {
-        print("{}\n", area(.Dot))
-    }
-    print("{}\n", i64.MAX)
-}
-`
-
-FIXED :: `limit :: 0x10
-
-Sh :: enum {
-    Circle(i32),
-    Dot,
-}
-
-area :: fn(s: Sh) -> i32 {
-    return match s {
-        .Circle(_) => 1,
-        _ => 0,
-    }
-}
-
-twice :: fn(x: i32) -> i32 => x * 2
-
-main :: fn() needs Out {
-    xs := [3]i32(1, 2, 3);
-    s := xs[..];
-    _ = twice(4);
-    if s.len > 2 and limit > 1 {
-        print("{}\n", area(.Dot))
-    }
-    print("{}\n", i64.max)
-}
-`
+FIXED ::
+    \\limit :: 0x10
+    \\
+    \\Sh :: enum {
+    \\    Circle(i32),
+    \\    Dot,
+    \\}
+    \\
+    \\area :: fn(s: Sh) -> i32 {
+    \\    return match s {
+    \\        .Circle(_) => 1,
+    \\        _ => 0,
+    \\    }
+    \\}
+    \\
+    \\twice :: fn(x: i32) -> i32 => x * 2
+    \\
+    \\main :: fn() needs Out {
+    \\    xs := [3]i32(1, 2, 3);
+    \\    s := xs[..];
+    \\    _ = twice(4);
+    \\    if s.len > 2 and limit > 1 {
+    \\        print("{}\n", area(.Dot))
+    \\    }
+    \\    print("{}\n", i64.max)
+    \\}
 
 fix_applies_every_single_fix :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     d := try t.scratch(t.name);

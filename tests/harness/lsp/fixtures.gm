@@ -5,22 +5,22 @@ kit :: import "../kit"
 str :: import "std/str"
 
 /// A small program with a struct, a documented function and a `main` that uses them.
-PROGRAM :: `Point :: struct {
-    x: i32,
-    y: i32,
-}
-
-/// Adds the coordinates.
-sum :: fn(p: Point) -> i32 {
-    return p.x + p.y
-}
-
-main :: fn() needs Out {
-    pt := Point(x: 1, y: 2);
-    total := sum(pt);
-    print("{}\n", total)
-}
-`
+PROGRAM ::
+    \\Point :: struct {
+    \\    x: i32,
+    \\    y: i32,
+    \\}
+    \\
+    \\/// Adds the coordinates.
+    \\sum :: fn(p: Point) -> i32 {
+    \\    return p.x + p.y
+    \\}
+    \\
+    \\main :: fn() needs Out {
+    \\    pt := Point(x: 1, y: 2);
+    \\    total := sum(pt);
+    \\    print("{}\n", total)
+    \\}
 
 /// A program that calls `list` (line 1, column 11).
 CORE_PROGRAM :: "main :: fn() needs Alloc {\n    xs := list(i32);\n    _ = xs\n}\n"

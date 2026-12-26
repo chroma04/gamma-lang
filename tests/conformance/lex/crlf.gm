@@ -3,8 +3,8 @@
 // CRLF line endings
 a
 
-b /* block
-comment */ c
-`raw
-string`
+b // comment
+c
+\\raw
+  \\string
 d

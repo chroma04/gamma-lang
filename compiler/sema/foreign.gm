@@ -358,42 +358,40 @@ pub source_location_ty :: fn(s: ^Sema) -> ?Ty needs Load {
 }
 
 /// Whether `t` is C-compatible (§19.1). `in_struct` allows arrays (as struct fields).
-is_c_compatible :: fn(s: ^Sema, t: Ty, in_struct: bool) -> bool needs Load {
-    match s.tys.kind(t) {
-        .Int(_, bits) => bits in (8, 16, 32, 64, 128),
-        .Usize => .Isize => .Float(_) => .Bool => .Rawptr => .Ptr(_) => .ManyPtr(_) => .Error => true,
-        .Optional(inner) => s.is_nullable_pointer(inner) and s.is_c_compatible(inner, false),
-        .FnPtr(sig) => {
-            if not s.within_sys(&sig.effects) { return false }
-            for p in sig.params {
-                if not s.is_c_compatible(p, false) { return false }
-            }
-            s.tys.is_unit(sig.ret) or s.is_c_compatible(sig.ret, false)
+is_c_compatible :: fn(s: ^Sema, t: Ty, in_struct: bool) -> bool needs Load => match s.tys.kind(t) {
+    .Int(_, bits) => bits in (8, 16, 32, 64, 128),
+    .Usize => .Isize => .Float(_) => .Bool => .Rawptr => .Ptr(_) => .ManyPtr(_) => .Error => true,
+    .Optional(inner) => s.is_nullable_pointer(inner) and s.is_c_compatible(inner, false),
+    .FnPtr(sig) => {
+        if not s.within_sys(&sig.effects) { return false }
+        for p in sig.params {
+            if not s.is_c_compatible(p, false) { return false }
         }
-        .Array(_, elem, kind) => in_struct and kind is not .Simd and s.is_c_compatible(elem, true),
-        .Adt(id, _) => {
-            // A `#soa` slice, like a slice, is not (§5.6.4).
-            if info? = s.soa.get(id) {
-                if info.len is null { return false }
-            }
-            match s.adts[id].kind {
-                .Struct(def) => {
-                    if def.bits is not null { return true }
-                    fs := s.struct_fields(t) or return false;
-                    for f in fs {
-                        if not s.is_c_compatible(f.ty, true) { return false }
-                    }
-                    true
-                }
-                .CUnion(fields) => {
-                    for f in fields {
-                        if not s.is_c_compatible(f.ty, true) { return false }
-                    }
-                    true
-                }
-                _ => false,
-            }
-        }
-        _ => false,
+        s.tys.is_unit(sig.ret) or s.is_c_compatible(sig.ret, false)
     }
+    .Array(_, elem, kind) => in_struct and kind is not .Simd and s.is_c_compatible(elem, true),
+    .Adt(id, _) => {
+        // A `#soa` slice, like a slice, is not (§5.6.4).
+        if info? = s.soa.get(id) {
+            if info.len is null { return false }
+        }
+        match s.adts[id].kind {
+            .Struct(def) => {
+                if def.bits is not null { return true }
+                fs := s.struct_fields(t) or return false;
+                for f in fs {
+                    if not s.is_c_compatible(f.ty, true) { return false }
+                }
+                true
+            }
+            .CUnion(fields) => {
+                for f in fields {
+                    if not s.is_c_compatible(f.ty, true) { return false }
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+    _ => false,
 }

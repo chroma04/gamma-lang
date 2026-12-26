@@ -145,34 +145,32 @@ shim_c :: fn(extra: i32) -> string needs Alloc => str.format(
     extra,
 )
 
-SHIM_MAIN :: `
-c :: import "std/c"
+SHIM_MAIN ::
+    \\c :: import "std/c"
+    \\
+    \\shim :: foreign "c" {
+    \\    shim_add :: fn(a: c.c_int, b: c.c_int) -> c.c_int needs not
+    \\}
+    \\
+    \\main :: fn() needs Out + Sys {
+    \\    print("{}\n", shim.shim_add(2, 3))
+    \\}
+    \\
+    \\test "the C source is linked" {
+    \\    expect(shim.shim_add(2, 3) >= 5)
+    \\}
 
-shim :: foreign "c" {
-    shim_add :: fn(a: c.c_int, b: c.c_int) -> c.c_int needs not
-}
-
-main :: fn() needs Out + Sys {
-    print("{}\n", shim.shim_add(2, 3))
-}
-
-test "the C source is linked" {
-    expect(shim.shim_add(2, 3) >= 5)
-}
-`
-
-MODE_MAIN :: `
-mode_name :: fn() -> string {
-    when @target.mode is .Debug { return "debug" }
-        else when @target.mode is .Checked { return "checked" }
-        else when @target.mode is .Safe { return "safe" }
-        else { return "fast" }
-}
-
-main :: fn() needs Out {
-    print("{}\n", mode_name())
-}
-`
+MODE_MAIN ::
+    \\mode_name :: fn() -> string {
+    \\    when @target.mode is .Debug { return "debug" }
+    \\        else when @target.mode is .Checked { return "checked" }
+    \\        else when @target.mode is .Safe { return "safe" }
+    \\        else { return "fast" }
+    \\}
+    \\
+    \\main :: fn() needs Out {
+    \\    print("{}\n", mode_name())
+    \\}
 
 /// A package `app` with the C source `c/shim.c` and its header.
 shim_package :: fn(w: ^const World, build: string) -> kit.Fail!() needs kit.Run {
@@ -210,31 +208,30 @@ c_sources_work_with_every_command :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run 
 
 TLS_C :: "_Thread_local int tls_count = 5;\nint tls_bump(void) { return ++tls_count; }\n"
 
-TLS_MAIN :: `
-c :: import "std/c"
-thread :: import "std/thread"
-
-lib :: foreign "c" {
-    #thread_local #global tls_count: c.c_int
-    tls_bump :: fn() -> c.c_int
-}
-
-// Each thread starts from the C initializer, whatever the others did.
-other :: fn(out: ^c.c_int) needs Sys {
-    _ = lib.tls_bump();
-    lib.tls_count = lib.tls_count + 100;
-    out^ = lib.tls_count
-}
-
-main :: fn() needs Out + Sys {
-    lib.tls_count = 40;
-    n := lib.tls_bump();
-    seen: c.c_int = 0;
-    th := thread.spawn(other, &seen)!;
-    thread.join(th);
-    print("{} {} {}\n", n, lib.tls_count, seen)
-}
-`
+TLS_MAIN ::
+    \\c :: import "std/c"
+    \\thread :: import "std/thread"
+    \\
+    \\lib :: foreign "c" {
+    \\    #thread_local #global tls_count: c.c_int
+    \\    tls_bump :: fn() -> c.c_int
+    \\}
+    \\
+    \\// Each thread starts from the C initializer, whatever the others did.
+    \\other :: fn(out: ^c.c_int) needs Sys {
+    \\    _ = lib.tls_bump();
+    \\    lib.tls_count = lib.tls_count + 100;
+    \\    out^ = lib.tls_count
+    \\}
+    \\
+    \\main :: fn() needs Out + Sys {
+    \\    lib.tls_count = 40;
+    \\    n := lib.tls_bump();
+    \\    seen: c.c_int = 0;
+    \\    th := thread.spawn(other, &seen)!;
+    \\    thread.join(th);
+    \\    print("{} {} {}\n", n, lib.tls_count, seen)
+    \\}
 
 // A foreign `#thread_local #global` names a C `_Thread_local` variable (§19.3): each
 // thread has its own instance, shared with the C code of that thread.
@@ -305,19 +302,19 @@ c_compile_errors_are_reported :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 profiles_and_precedence :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.c or not kit.runs("cc") { return !t.skip("no C compiler") }
     w := try world(t, "profiles");
-    manifest :: `
-[build]
-mode = "checked"
-c-sources = ["c/shim.c"]
-include-dirs = ["c/include"]
-
-[profile.release]
-mode = "fast"
-cflags = ["-DBONUS=100"]
-
-[profile.dev]
-mode = "debug"
-`;
+    manifest ::
+        \\[build]
+        \\mode = "checked"
+        \\c-sources = ["c/shim.c"]
+        \\include-dirs = ["c/include"]
+        \\
+        \\[profile.release]
+        \\mode = "fast"
+        \\cflags = ["-DBONUS=100"]
+        \\
+        \\[profile.dev]
+        \\mode = "debug"
+    ;
     try w.shim_package(manifest);
     try w.write("app/mode.gm", MODE_MAIN);
     // [build] over the built-in defaults.
@@ -414,28 +411,27 @@ c_dependency :: fn(w: ^const World, dir: string) -> kit.Fail!() needs kit.Run {
     );
     try w.write(
         str.format("{}/lib.gm", dir),
-        `
-c :: import "std/c"
-lib :: foreign "c" {
-    wrap_value :: fn() -> c.c_int needs not
-}
-pub value :: fn() -> i32 needs Sys => lib.wrap_value()
-`,
+
+        \\c :: import "std/c"
+        \\lib :: foreign "c" {
+        \\    wrap_value :: fn() -> c.c_int needs not
+        \\}
+        \\pub value :: fn() -> i32 needs Sys => lib.wrap_value()
+        ,
     )
 }
 
-WRAP_MAIN :: `
-wrap :: import "wrap"
-c :: import "std/c"
-
-own :: foreign "c" {
-    own_value :: fn() -> c.c_int needs not
-}
-
-main :: fn() needs Out + Sys {
-    print("{} {}\n", wrap.value(), own.own_value())
-}
-`
+WRAP_MAIN ::
+    \\wrap :: import "wrap"
+    \\c :: import "std/c"
+    \\
+    \\own :: foreign "c" {
+    \\    own_value :: fn() -> c.c_int needs not
+    \\}
+    \\
+    \\main :: fn() needs Out + Sys {
+    \\    print("{} {}\n", wrap.value(), own.own_value())
+    \\}
 
 /// The root package has a `config.h` of its own, with another value: each package's C
 /// files are compiled with that package's include directories.
@@ -519,15 +515,15 @@ libraries_and_library_directories :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run 
     _ = try t.run_ok(cc);
     try w.write(
         "app/main.gm",
-        `
-c :: import "std/c"
-v :: foreign "vendored" {
-    vendored_answer :: fn() -> c.c_int needs not
-}
-main :: fn() needs Out + Sys {
-    print("{}\n", v.vendored_answer())
-}
-`,
+
+        \\c :: import "std/c"
+        \\v :: foreign "vendored" {
+        \\    vendored_answer :: fn() -> c.c_int needs not
+        \\}
+        \\main :: fn() needs Out + Sys {
+        \\    print("{}\n", v.vendored_answer())
+        \\}
+        ,
     );
     // The interpreter opens the library from `lib-dirs`; the executable finds it by an
     // rpath of the same directory.

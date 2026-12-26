@@ -153,7 +153,7 @@ skip_trivia :: fn(lx: ^Lexer) needs Alloc {
                 if next is '/' {
                     lx.line_comment()
                 } else if next is '*' {
-                    lx.block_comment()
+                    lx.c_comment()
                 } else {
                     return
                 }
@@ -197,54 +197,28 @@ line_comment :: fn(lx: ^Lexer) needs Alloc {
     lx.pos = i
 }
 
-/// Skips a (possibly nested) block comment starting at the lexer's position.
-block_comment :: fn(lx: ^Lexer) needs Alloc {
+/// Reports a C comment, `/* … */`, and skips it: to the first `*/`, or to the end of the
+/// line if there is none.
+c_comment :: fn(lx: ^Lexer) needs Alloc {
     lo := lx.pos;
-    i := lo + 2;
-    depth := 1;
-    while depth > 0 {
-        b := lx.byte(i) or {
-            lx.error(lo, lo + 2, "unterminated block comment");
-            break
-        };
-        next := lx.byte(i + 1);
-        if b is '/' and next is '*' {
-            depth += 1;
-            i += 2
-        } else if b is '*' and next is '/' {
-            depth -= 1;
-            i += 2
-        } else if b is '\n' {
-            lx.joined_lines.push(i.to(u32));
-            i += 1
-        } else if b is '\r' and next is '\n' {
-            lx.joined_lines.push(i.to(u32));
-            i += 2
-        } else if b is '\r' {
-            lx.error(i, i + 1, CR_MESSAGE);
-            i += 1
-        } else {
-            i += 1
+    d := diag.error(lx.span(lo, lo + 2), "`/*` does not start a comment; Gamma's comments start with `//` and end with the line (§2.2)");
+    lx.diags.push(d);
+    if n? = str.find(lx.src[lo + 2..], "*/") {
+        end := lo + 2 + n + 2;
+        for i in lo..end {
+            if lx.src[i] is '\n' { lx.joined_lines.push(i.to(u32)) }
         }
+        lx.pos = end
+    } else {
+        while lx.pos < lx.src.len and lx.src[lx.pos] is not '\n' { lx.pos += 1 }
     }
-    lx.pos = i
 }
 
-/// Looks past spaces, tabs and block comments that contain no line terminator for the
-/// word `word` (not followed by an identifier character). Returns the position just
-/// after it. Used to form `is not` and `not in`.
+/// Looks past spaces and tabs for the word `word` (not followed by an identifier
+/// character). Returns the position just after it. Used to form `is not` and `not in`.
 second_word_end :: fn(lx: ^const Lexer, from: usize, word: string) -> ?usize {
     i := from;
-    while true {
-        b := lx.byte(i) or break;
-        if b in (' ', '\t') {
-            i += 1
-        } else if b is '/' and lx.byte(i + 1) is '*' {
-            i = inline_comment_end(lx.src, i) or return null
-        } else {
-            break
-        }
-    }
+    while lx.byte(i) in (' ', '\t') { i += 1 }
     end := i + word.len;
     if not lx.src[i..].starts_with(word) { return null }
     if c? = lx.byte(end) {
@@ -262,6 +236,7 @@ lex_token :: fn(lx: ^Lexer, b: u8) needs Alloc {
         '0'..='9' => lx.lex_number(),
         '"' => lx.lex_string(lo, .Regular),
         '`' => lx.lex_raw_string(),
+        '\\' where lx.peek_at(1) is '\\' => lx.lex_line_string(),
         '\'' => lx.lex_char(),
         ';' => {
             lx.pos += 1;
@@ -378,6 +353,8 @@ unexpected_char :: fn(lx: ^Lexer) needs Alloc {
             lx.src[lo..lx.pos],
             c.value,
         )
+    } else if c.value is '\\' {
+        message = "unexpected character `\\`; a line of a raw string starts with `\\\\` (§2.5.4)"
     } else if c.value in 0x21..=0x7E {
         message = str.format("unexpected character `{}`", lx.src[lo..lx.pos])
     } else {
@@ -599,29 +576,6 @@ close_bracket :: fn(lx: ^Lexer, c: Punct, at: source.Span) needs Alloc {
     }
     lx.open_counts[closed_kind(c)] -= 1;
     lx.brackets.truncate(i)
-}
-
-/// The end of the (possibly nested) block comment starting at `lo` in `s`, or `null` if
-/// it is unterminated or contains a line terminator.
-inline_comment_end :: fn(s: string, lo: usize) -> ?usize {
-    i := lo + 2;
-    depth := 1;
-    while depth > 0 {
-        b := s.get(i) or return null;
-        next := s.get(i + 1);
-        if b is '/' and next is '*' {
-            depth += 1;
-            i += 2
-        } else if b is '*' and next is '/' {
-            depth -= 1;
-            i += 2
-        } else if b in ('\n', '\r') {
-            return null
-        } else {
-            i += 1
-        }
-    }
-    i
 }
 
 /// The number of backticks at `i` in `s`.

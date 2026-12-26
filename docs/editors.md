@@ -145,7 +145,6 @@ scope = "source.gamma"
 file-types = ["gm"]
 roots = ["gamma.toml"]
 comment-tokens = ["//", "///"]
-block-comment-tokens = { start = "/*", end = "*/" }
 indent = { tab-width = 4, unit = "    " }
 language-servers = ["gamma"]
 

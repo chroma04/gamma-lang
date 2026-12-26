@@ -555,13 +555,13 @@ guard_main :: fn(g: ^Guard) needs Sys {
 
 /// A thread-local variable read through an inline function, so that the units of a split
 /// build need the variable, its accessor and the function in this order.
-THREAD_LOCAL :: `#thread_local #global count: u32 = 44
-
-#inline
-bump :: fn() -> u32 needs Sys { count += 1; count }
-
-main :: fn() needs Out + Sys { print("{}\n", bump()) }
-`
+THREAD_LOCAL ::
+    \\#thread_local #global count: u32 = 44
+    \\
+    \\#inline
+    \\bump :: fn() -> u32 needs Sys { count += 1; count }
+    \\
+    \\main :: fn() needs Out + Sys { print("{}\n", bump()) }
 
 split_builds_reach_thread_locals :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.c { return !t.skip(SKIP_NO_CC) }
@@ -587,33 +587,32 @@ wait_for :: fn(flag: ^u32, seconds: u64) -> bool needs Clock {
     true
 }
 
-PING :: `
-thread :: import "std/thread"
-
-Shared :: struct {
-    ch: thread.Channel(u8),
-    reading: u32,
-}
-
-reader :: fn(s: ^Shared) needs Sys {
-    thread.defaults(fn() needs In {
-        @atomic_store(&s.reading, 1, .Release);
-        buf: [1]u8 = ---;
-        n := In.read(buf[..]) or 0;
-        _ = s.ch.send(if n is 1 { buf[0] } else { 0 })
-    })
-}
-
-main :: fn() needs Out + Alloc + Clock + Sys {
-    s := Shared(ch: thread.channel(u8, 1), reading: 0);
-    t := thread.spawn(reader, &s)!;
-    // Print only once the reader waits on its input, so that its read does not flush.
-    while @atomic_load(&s.reading, .Acquire) is 0 { thread.yield_now() }
-    start := Clock.now();
-    while Clock.now().since(start).ns < 20_000_000 { thread.yield_now() }
-    print("ping\n");
-    b := s.ch.recv() or 0;
-    print("got {}\n", b);
-    thread.join(t)
-}
-`
+PING ::
+    \\thread :: import "std/thread"
+    \\
+    \\Shared :: struct {
+    \\    ch: thread.Channel(u8),
+    \\    reading: u32,
+    \\}
+    \\
+    \\reader :: fn(s: ^Shared) needs Sys {
+    \\    thread.defaults(fn() needs In {
+    \\        @atomic_store(&s.reading, 1, .Release);
+    \\        buf: [1]u8 = ---;
+    \\        n := In.read(buf[..]) or 0;
+    \\        _ = s.ch.send(if n is 1 { buf[0] } else { 0 })
+    \\    })
+    \\}
+    \\
+    \\main :: fn() needs Out + Alloc + Clock + Sys {
+    \\    s := Shared(ch: thread.channel(u8, 1), reading: 0);
+    \\    t := thread.spawn(reader, &s)!;
+    \\    // Print only once the reader waits on its input, so that its read does not flush.
+    \\    while @atomic_load(&s.reading, .Acquire) is 0 { thread.yield_now() }
+    \\    start := Clock.now();
+    \\    while Clock.now().since(start).ns < 20_000_000 { thread.yield_now() }
+    \\    print("ping\n");
+    \\    b := s.ch.recv() or 0;
+    \\    print("got {}\n", b);
+    \\    thread.join(t)
+    \\}

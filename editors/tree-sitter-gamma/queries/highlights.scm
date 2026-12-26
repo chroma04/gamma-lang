@@ -7,7 +7,6 @@
 ; --------
 
 (comment) @comment @spell
-(block_comment) @comment @spell
 (doc_comment) @comment.documentation @spell
 
 ; Literals

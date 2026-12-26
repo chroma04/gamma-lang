@@ -144,8 +144,6 @@ test "comments" {
     check("x := 1       // c\ny := 22      // d\n", "x := 1       // c\ny := 22      // d\n");
     check("x   :=   1 // c   \n", "x := 1 // c\n");
     check("/// doc\npub f :: fn() {}\n", "/// doc\npub f :: fn() {}\n");
-    check("x := /* c */ 1\n", "x := /* c */ 1\n");
-    check("  /* a\n   b */\nx\n", "/* a\n   b */\nx\n");
     check("f {\n  x\n  // end\n}\n", "f {\n    x\n    // end\n}\n")
 }
 
@@ -155,9 +153,16 @@ test "aligned columns are kept" {
 }
 
 test "literals are verbatim" {
-    check("x = \"a  +  b\"\ny = `raw\n   text`\n", "x = \"a  +  b\"\ny = `raw\n   text`\n");
+    check("x = \"a  +  b\"\ny = `raw   text`\n", "x = \"a  +  b\"\ny = `raw   text`\n");
     check("x = 0x1_F + 1.5e3f32 + 'a'\n", "x = 0x1_F + 1.5e3f32 + 'a'\n");
     check("x = c\"hi\"\n", "x = c\"hi\"\n")
+}
+
+test "the lines of a raw string go in one column" {
+    check("x ::\n\\\\a\n     \\\\ b \n\ny :: 1\n", "x ::\n    \\\\a\n    \\\\ b \n\ny :: 1\n");
+    check("x := \\\\a\n\\\\b\n;\n", "x := \\\\a\n     \\\\b\n;\n");
+    check("f(\n\\\\a\r\n\\\\b\r\n,\r\n2)\n", "f(\n    \\\\a\n    \\\\b\n    ,\n    2)\n");
+    check("x :: \\\\end", "x :: \\\\end\n")
 }
 
 test "aligned columns survive text that changes before them" {
@@ -178,10 +183,6 @@ test "pattern bindings starting with a dot are statements" {
 
 test "a variant starting a block is not a continuation" {
     check("f :: fn(a: bool) -> V {\n    k: V = if a {\n            .A\n    } else {\n    .B\n    };\n    k\n}\n", "f :: fn(a: bool) -> V {\n    k: V = if a {\n        .A\n    } else {\n        .B\n    };\n    k\n}\n")
-}
-
-test "crlf input gives lf output inside block comments too" {
-    check("x := 1 /* a\r\n b */\r\ny := 2\r\n", "x := 1 /* a\n b */\ny := 2\n")
 }
 
 test "tokens that lex differently when joined stay apart" {

@@ -973,16 +973,16 @@ A float is written in the shortest form that reads back as the same value, NaN a
 ```gamma
 toml :: import "std/toml"
 
-CONFIG :: `name = "inventory"
-
-[server]
-port = 9000
-hosts = ["alpha", "beta"]
-
-[[backup]]
-path = "/srv/data"
-keep = 7
-`
+CONFIG ::
+    \\name = "inventory"
+    \\
+    \\[server]
+    \\port = 9000
+    \\hosts = ["alpha", "beta"]
+    \\
+    \\[[backup]]
+    \\path = "/srv/data"
+    \\keep = 7
 
 main :: fn() needs Alloc + Out {
     doc := toml.parse(CONFIG) or e => {

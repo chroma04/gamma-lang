@@ -3,16 +3,16 @@ str :: import "std/str"
 fmt :: import "std/fmt"
 arena :: import "std/arena"
 
-DATA :: `name,dept,salary,rating,note
-Ada Lovelace,Research,125000.50,4.9,"first programmer, ""analytical"""
-Grace Hopper,Navy,118000,4.7,"COBOL, ""compiler"""
-Alan Turing,Research,121500.25,4.8,
-"Dennis ""dmr"" Ritchie",Systems,99000,4.2,"wrote C"
-Ken Thompson,Systems,97500.75,4.1,B and Go
-Margaret Hamilton,Apollo,130000,5.0,"software, engineering"
-Bad Row,Nowhere,n/a,3.5,"missing salary"
-Short,Row
-`
+DATA ::
+    \\name,dept,salary,rating,note
+    \\Ada Lovelace,Research,125000.50,4.9,"first programmer, ""analytical"""
+    \\Grace Hopper,Navy,118000,4.7,"COBOL, ""compiler"""
+    \\Alan Turing,Research,121500.25,4.8,
+    \\"Dennis ""dmr"" Ritchie",Systems,99000,4.2,"wrote C"
+    \\Ken Thompson,Systems,97500.75,4.1,B and Go
+    \\Margaret Hamilton,Apollo,130000,5.0,"software, engineering"
+    \\Bad Row,Nowhere,n/a,3.5,"missing salary"
+    \\Short,Row
 
 Row :: []const string
 

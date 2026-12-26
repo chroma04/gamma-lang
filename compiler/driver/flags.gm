@@ -425,12 +425,10 @@ test "the usage text lists every option once" {
 }
 
 /// The hit of the option at `at`, which the test needs to be one.
-hit_at :: fn(args: []const string, at: usize, repl: bool, loc: SourceLocation = @caller_location()) -> Hit needs Alloc + Test {
-    match scan(args, at, repl) {
-        .Found(h) => h,
-        .Other => Test.fail(str.format("`{}` is not an option", args[at]), loc),
-        .Bad(m) => Test.fail(str.format("`{}`: {}", args[at], m), loc),
-    }
+hit_at :: fn(args: []const string, at: usize, repl: bool, loc: SourceLocation = @caller_location()) -> Hit needs Alloc + Test => match scan(args, at, repl) {
+    .Found(h) => h,
+    .Other => Test.fail(str.format("`{}` is not an option", args[at]), loc),
+    .Bad(m) => Test.fail(str.format("`{}`: {}", args[at], m), loc),
 }
 
 test "scan reads the spellings of the table" {

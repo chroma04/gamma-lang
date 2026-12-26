@@ -1038,15 +1038,13 @@ foreign_decl :: fn(g: ^Gen, f: u32) -> Unsup!() needs Alloc {
 }
 
 /// The C type passed across the C ABI for `t`.
-c_abi_type :: fn(g: ^Gen, t: Ty, span: source.Span) -> Unsup!string needs Alloc {
-    match g.ty.repr(t) {
-        .Bool => "_Bool",
-        .Ptr => "void *",
-        .Int(_) => .Float(_) => g.ty.cty(t),
-        _ => {
-            if m? = g.ty.mirror(t) { return m }
-            !unsupported(span, str.format("passing `{}` by value to or from C", g.ty.show(t)))
-        }
+c_abi_type :: fn(g: ^Gen, t: Ty, span: source.Span) -> Unsup!string needs Alloc => match g.ty.repr(t) {
+    .Bool => "_Bool",
+    .Ptr => "void *",
+    .Int(_) => .Float(_) => g.ty.cty(t),
+    _ => {
+        if m? = g.ty.mirror(t) { return m }
+        !unsupported(span, str.format("passing `{}` by value to or from C", g.ty.show(t)))
     }
 }
 

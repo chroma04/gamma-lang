@@ -436,12 +436,10 @@ continues_only :: fn(k: syntax.TokenKind) -> bool {
 }
 
 /// Reports an operator after an element that ended at its `}` (A.7 rule 8).
-stray_operator :: fn(p: ^Parser) -> Abort needs Alloc {
-    p.fail(
-        p.span(),
-        "an element that begins with `if`, `match`, a loop or a block ends at its `}` and takes no operators after it; to use its value, parenthesize it: `(if c { a } else { b }) + 1` (§2.8)",
-    )
-}
+stray_operator :: fn(p: ^Parser) -> Abort needs Alloc => p.fail(
+    p.span(),
+    "an element that begins with `if`, `match`, a loop or a block ends at its `}` and takes no operators after it; to use its value, parenthesize it: `(if c { a } else { b }) + 1` (§2.8)",
+)
 
 /// Whether the last token consumed is a `}`.
 after_brace :: fn(p: ^const Parser) -> bool => p.pos > 0 and p.toks[p.pos - 1].kind is .Punct(.RBrace)

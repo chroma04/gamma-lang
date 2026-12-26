@@ -156,18 +156,19 @@ How a mode and a target are chosen is implementation-defined; the reference impl
 
 A source file is a sequence of Unicode scalar values encoded as UTF-8. A byte-order mark at the start of a file is ignored. A file that is not valid UTF-8 is ill-formed. Source files have the extension `.gm`.
 
-Line terminators are LF (U+000A) or CR LF. A CR (U+000D) that is not immediately followed by LF is ill-formed everywhere, including inside string literals. Inside raw string literals, a CR LF line terminator is normalized to LF.
+Line terminators are LF (U+000A) or CR LF. A CR (U+000D) that is not immediately followed by LF is ill-formed everywhere, including inside string literals. In a raw string of `\\` lines (§2.5.4), a CR LF line terminator is normalized to LF.
 
 The horizontal tab (U+0009) and space (U+0020) are whitespace. No other Unicode whitespace is permitted outside comments and string literals.
 
 ### 2.2 Comments
 
 - A line comment starts with `//` and extends to the end of the line.
-- A block comment starts with `/*` and ends with the matching `*/`. Block comments nest: `/* a /* b */ c */` is one comment.
 - A doc comment is a line comment starting with `///`. It attaches to the declaration that follows it. Doc comments have no semantic effect.
 - A module doc comment is a line comment starting with `//!`. The `//!` lines at the top of a file, before its first declaration, document the module; the lines are Markdown, with one leading space removed. Like a doc comment it has no semantic effect, and to the compiler it is an ordinary line comment. Tools such as `gamma doc` use the doc comments of `pub` declarations and the module doc comments to write API documentation.
 
-A comment is equivalent to whitespace, except that a block comment containing a line terminator is equivalent to a line terminator for the purposes of §2.8.
+A comment is equivalent to whitespace. There are no block comments: `/*` is ill-formed, and implementations should say what to write instead.
+
+*Rationale:* every token and every comment lies on one line, except a raw string whose lines each start with `\\` (§2.5.4), so what a line means never depends on an opening delimiter above it, and a forgotten one cannot swallow the rest of the file. An editor comments out a region by putting `//` before its lines, whatever they contain.
 
 ### 2.3 Tokens
 
@@ -249,10 +250,28 @@ Both sides of the `.` are required (`1.` and `.5` are not float literals). This 
 | --- | --- | --- |
 | Regular | `"tab\there"` | `string` (`[]const u8`) |
 | Raw | `` `C:\dir` `` | `string` |
+| Raw, by lines | `\\` and the rest of the line | `string` |
 | C string | `c"hello"` | `cstring` |
 
 - Regular strings may not contain an unescaped line terminator.
-- Raw strings are delimited by one or more backticks; a raw string opened with *n* backticks ends at the next run of exactly *n* backticks. Raw strings contain no escapes and may span lines. If the opening delimiter is immediately followed by a line terminator, that line terminator is not part of the string.
+- Raw strings are delimited by one or more backticks; a raw string opened with *n* backticks ends at the next run of exactly *n* backticks, which must be on the same line. Raw strings contain no escapes.
+- A raw string of several lines is written with `\\` at the start of each line. `\\` begins the literal, and the rest of the line is text, with no escapes and no comments. If the next line begins with `\\`, after any spaces and tabs, it continues the same literal; a line of any other kind, an empty line or a comment included, ends it. The spaces and tabs before `\\` are not part of the string. Every line, the last one included, ends in one LF, whether or not the file ends there. What follows the string, such as a `;`, a `,` or a `)`, is written on the next line.
+
+  ```gamma
+  USAGE ::
+      \\usage: greet [name]
+      \\
+      \\  Prints "hello" and a name; C:\temp is not special here.
+
+  main :: fn() needs Out {
+      print("{}", USAGE);
+      print("{}",
+          \\one line
+      )
+  }
+  ```
+
+  *Rationale:* each line says by itself what it is, so a reader, or a tool, never has to look for an opening delimiter above; the text is indented with the code around it; and a forgotten delimiter cannot turn the rest of the file into a string. Text without a final line feed is a regular string with `\n`.
 - A C string is a regular string with a `c` prefix. It may not contain `\0`; a NUL terminator is appended.
 - All string literals denote UTF-8 bytes stored in read-only static memory for the life of the program. A regular string literal is not NUL-terminated.
 - Adjacent string literals are **not** concatenated.
@@ -291,7 +310,7 @@ Exceptions to maximal munch:
 - `[^]` is three tokens, `[`, `^`, `]`; the parser recognizes the sequence.
 - `---` is always one token, so `a---b` is ill-formed; write `a - -b`.
 - A numeric field name is lexed as a plain decimal integer: after a `.` token, digits form an integer token and never a float literal, so `t.0.1` is `t` `.` `0` `.` `1` (the field `1` of the field `0` of `t`).
-- The words `is not` and `not in`, when they appear together (separated only by whitespace or comments), form the single operator tokens `is not` and `not in` (§7.3).
+- The words `is not` and `not in`, when they appear together on one line (separated only by spaces and tabs), form the single operator tokens `is not` and `not in` (§7.3).
 - `==` and `!=` are not tokens; the character pairs are ill-formed (equality is written `is` and `is not`, §7.6). Implementations should say so and may read them as `is` and `is not` to continue.
 - `&&` and `||` are not tokens either: logic is written `and` and `or` (§7.8). `a || b` does not parse, and `a && b` is `a & (&b)`, which is never well-typed; implementations should name the word to write instead.
 
