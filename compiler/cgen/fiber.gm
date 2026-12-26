@@ -73,7 +73,7 @@ ctl_perform :: fn(fg: ^FnGen, n: string, op: u32, vals: []const string, tys: []c
 /// `@fiber(f, a, s)` of type `t`, for the function pointer `f` of signature `sig`, the
 /// argument `a` of type `aty` and the stack `s` of type `sty`.
 fiber_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, sig: ^const types.FnTy, f: string, aty: Ty, a: string, sty: Ty, s: string) -> string needs sema.Load {
-    hidden := not fg.g.within_sys(&sig.effects);
+    hidden := not lir.within_sys(fg.g.prog, &sig.effects);
     ac := fg.g.ty.cty(aty);
     size := fg.g.ty.size(aty);
     k := fg.fresh();

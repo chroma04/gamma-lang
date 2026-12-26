@@ -6,8 +6,7 @@ MAX_INLINE_COPY: i64 : 128
 
 select_instructions :: fn(f: ^Fn, m: ^Module) needs Alloc {
     remove_dead(f);
-    uses := make_fill(f.ins.len, u32(0));
-    for b in f.order { for v in f.blocks[b].ins { for_each_operand(f, &f.ins[v], fn(x: u32) { uses[x] += 1 }) } }
+    uses := count_reads(f);
     for b in f.order {
         old := f.blocks[b].ins;
         out := list(u32);
@@ -17,8 +16,20 @@ select_instructions :: fn(f: ^Fn, m: ^Module) needs Alloc {
     }
     for k in 0..f.slots.len { if f.slots[k].align > 16 { f.slots[k].size += f.slots[k].align } }
     remove_dead(f);
+    reads := count_reads(f);
+    for b in f.order {
+        pair_results(f, b);
+        carries(f, b, reads)
+    }
     localize(f, m);
     order_blocks(f)
+}
+
+/// How many times each value is read.
+count_reads :: fn(f: ^const Fn) -> []u32 needs Alloc {
+    uses := make_fill(f.ins.len, u32(0));
+    for b in f.order { for v in f.blocks[b].ins { for_each_operand(f, &f.ins[v], fn(x: u32) { uses[x] += 1 }) } }
+    uses
 }
 
 /// Appends instruction `v` to `out`, in the form that the emitter knows.
@@ -113,6 +124,170 @@ expand :: fn(f: ^Fn, m: ^Module, v: u32, out: ^List(u32), uses: []const u32) nee
         _ => {}
     }
     out.push(v)
+}
+
+/// How many instructions back `pair_results` looks for a partner.
+PAIR_REACH: usize : 16
+
+/// Makes one instruction of the two that compute both halves of a product, or the quotient and
+/// the remainder of a division, in the same block.
+pair_results :: fn(f: ^Fn, b: u32) needs Alloc {
+    xs := f.blocks[b].ins.items;
+    // Where the last instructions of these kinds are that have no partner yet.
+    alone := list(usize);
+    moved := false;
+    for k in 0..xs.len {
+        i := f.ins[xs[k]];
+        if i.op not in (.Mul, .MulHiU, .MulHiS, .DivU, .DivS, .RemU, .RemS) { continue }
+        found := false;
+        for n in alone.len - alone.len.min(PAIR_REACH)..alone.len {
+            j := alone[n];
+            x := f.ins[xs[j]];
+            if not pairs(x.op, i.op) or not same_operands(f, &x, &i) { continue }
+            // The one whose result the `Res2` is not goes first.
+            leads := x.op not in (.Mul, .RemU, .RemS);
+            u := if leads => xs[j] else xs[k];
+            w := if leads => xs[k] else xs[j];
+            f.ins[w] = Ins(op: .Res2, a: u);
+            xs[j] = u;
+            xs[k] = w;
+            _ = alone.remove(n);
+            found = true;
+            break
+        }
+        if found { moved = true } else { alone.push(k) }
+    }
+    if not moved { return }
+    // Each `Res2` goes right after its first result.
+    second := hash_map.hash_map(u32, u32);
+    for v in xs { if f.ins[v].op is .Res2 and f.ins[f.ins[v].a].op is not .Call { second.put(f.ins[v].a, v) } }
+    out := list(u32);
+    out.reserve(xs.len);
+    for v in xs {
+        if f.ins[v].op is .Res2 and f.ins[f.ins[v].a].op is not .Call { continue }
+        out.push(v);
+        if w? = second.get(v) { out.push(w) }
+    }
+    f.blocks[b].ins = out
+}
+
+/// How many instructions apart `carries` looks for the parts of what it changes.
+CARRY_REACH: usize : 16
+
+/// Uses the carry flag for what programs write as `s := x + y` and `h + (s < x)`, or
+/// `s := x - y` and `h - (x < y)`, as arithmetic on integers over 64 bits is made of. `uses`
+/// has how many readers each value has.
+carries :: fn(f: ^Fn, b: u32, uses: []const u32) needs Alloc {
+    xs := f.blocks[b].ins.items;
+    is_carry :: fn(v: u32) -> bool => f.ins[v].op is .Cmp and f.ins[v].cc is .Ult and f.ins[v].b is not NONE;
+    first: usize = 0;
+    while first < xs.len and not is_carry(xs[first]) { first += 1 }
+    if first is xs.len { return }
+    // Where the values of the block are: a place has one, none any more, or two.
+    at := hash_map.hash_map(u32, usize);
+    for k, v in enumerate(xs) { at.put(v, k) }
+    seconds := make_fill(xs.len, NONE);
+    for k in first..xs.len {
+        c := xs[k];
+        if c is NONE or not is_carry(c) { continue }
+        cmp := f.ins[c];
+        // The operation whose carry it is.
+        s := NONE;
+        for j in k - k.min(CARRY_REACH)..k {
+            if xs[j] is NONE { continue }
+            x := &f.ins[xs[j]];
+            if x.op is .Add and xs[j] is cmp.a and (x.a is cmp.b or x.b is cmp.b) { s = xs[j] }
+            if x.op is .Sub and x.a is cmp.a and x.b is cmp.b { s = xs[j] }
+        }
+        if s is NONE { continue }
+        i := f.ins[s];
+        add := i.op is .Add;
+        if i.b is not NONE and is_remat(&f.ins[i.b]) {
+            if not add or is_remat(&f.ins[i.a]) { continue }
+            t := i.a;
+            i.a = i.b;
+            i.b = t
+        }
+        // What takes the carry in.
+        w := NONE;
+        kw: usize = 0;
+        if uses[c] is 1 {
+            for j in k + 1..xs.len.min(k + 1 + CARRY_REACH) {
+                if xs[j] is not NONE and (f.ins[xs[j]].a is c or f.ins[xs[j]].b is c) and w is NONE {
+                    w = xs[j];
+                    kw = j
+                }
+            }
+        }
+        to := if w is NONE => Ins(op: .Nop) else f.ins[w];
+        h := NONE;
+        takes := match to.op {
+            .Add => add and to.b is not NONE and to.a is not to.b,
+            .Sub => not add and to.b is c,
+            .Neg => not add,
+            _ => false,
+        };
+        if not add and not takes { continue }
+        if takes and to.op is not .Neg { h = if to.a is c => to.b else to.a }
+        i.op = if add => .AddC else .SubB;
+        ks := at.get(s) or @unreachable();
+        before :: fn(v: u32, n: usize) -> bool => if p? = at.get(v) => p < n else true;
+        put :: fn(n: usize, second: u32, a: u32) needs Alloc {
+            i.c = a;
+            f.ins[s] = i;
+            f.ins[second] = Ins(op: .Res2, a: s);
+            xs[ks] = NONE;
+            xs[k] = NONE;
+            xs[n] = s;
+            seconds[n] = second;
+            at.put(s, n);
+            at.put(second, n)
+        };
+        if takes and (h is NONE or (not is_remat(&f.ins[h]) and before(h, ks))) {
+            xs[kw] = NONE;
+            put(ks, w, h);
+            continue
+        }
+        // Where the carry is taken in, if nothing needs the sum before that.
+        if takes and not is_remat(&f.ins[h]) and before(h, kw) {
+            free_ := true;
+            for j in ks + 1..kw { if j is not k and xs[j] is not NONE { for_each_operand(f, &f.ins[xs[j]], fn(x: u32) { if x is s { free_ = false } }) } }
+            if free_ {
+                put(kw, w, h);
+                continue
+            }
+        }
+        // The carry on its own, or its negation.
+        if not add { f.ins[w] = Ins(op: .Add, a: h, b: c) }
+        put(ks, c, NONE)
+    }
+    out := list(u32);
+    out.reserve(xs.len);
+    for k, v in enumerate(xs) {
+        if v is not NONE { out.push(v) }
+        if seconds[k] is not NONE { out.push(seconds[k]) }
+    }
+    f.blocks[b].ins = out
+}
+
+/// Whether one machine instruction computes the results of `x` and `y`.
+pairs :: fn(x, y: Op) -> bool => match x {
+    .Mul => y in (.MulHiU, .MulHiS),
+    .MulHiU => .MulHiS => y is .Mul,
+    .DivU => y is .RemU,
+    .RemU => y is .DivU,
+    .DivS => y is .RemS,
+    .RemS => y is .DivS,
+    _ => false,
+}
+
+/// Whether `x` and `y`, for which `pairs` holds, have the same operands.
+same_operands :: fn(f: ^const Fn, x, y: ^const Ins) -> bool {
+    if x.op is not .Mul and y.op is not .Mul { return x.a is y.a and x.b is y.b and x.b is not NONE and x.ty is y.ty }
+    m := if x.op is .Mul => x else y;
+    h := if x.op is .Mul => y else x;
+    if m.b is NONE { return m.a is h.a and h.b is not NONE and f.ins[h.b].op is .Iconst and f.ins[h.b].imm is m.imm }
+    (m.a is h.a and m.b is h.b) or (m.a is h.b and m.b is h.a)
 }
 
 /// Makes an index out of an addition in the address of the load or store `i`.

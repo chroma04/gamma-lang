@@ -139,6 +139,11 @@ for_each_use :: fn(E: effects, fun: ^const Fn, i: ^const Ins, f: fn(v: u32, when
             use(i.a, .Normal, false);
             use(i.b, .Late, false)
         }
+        .AddC => .SubB => {
+            use(i.a, .Normal, false);
+            use(i.b, .Late, false);
+            use(i.c, .Late, false)
+        }
         .Shl => .Shr => .Sar => .Rotl => {
             use(i.a, .Normal, false);
             use(i.b, .Early, false)
@@ -231,7 +236,7 @@ number :: fn(a: ^Regs) needs Alloc {
                 a.pos[v] = a.from[b];
                 continue
             }
-            // The two words that a call returns are written at once.
+            // The two results of an instruction are written at once.
             if i.op is .Res2 {
                 a.pos[v] = p - STEP;
                 continue
@@ -471,7 +476,11 @@ set_hint :: fn(a: ^Regs, v: u32, i: ^const Ins, it: ^Interval) {
         .Call => it.hint = if it.float => XMM0 else RAX,
         .Res2 => {
             c := &a.f.ins[i.a];
-            it.hint = if it.float => (if is_float_mt(c.ty) => XMM0 + 1 else XMM0) else if is_float_mt(c.ty) => RAX else RDX
+            if c.op in (.AddC, .SubB) {
+                if c.c is not NONE and a.partner[v] is NONE { a.partner[v] = c.c }
+                return
+            }
+            it.hint = if c.op in (.MulHiU, .MulHiS) => RAX else if it.float => (if is_float_mt(c.ty) => XMM0 + 1 else XMM0) else if is_float_mt(c.ty) => RAX else RDX
         }
         .DivU => .DivS => .AtomicCas => it.hint = RAX,
         .RemU => .RemS => .MulHiU => .MulHiS => it.hint = RDX,
@@ -482,7 +491,7 @@ set_hint :: fn(a: ^Regs, v: u32, i: ^const Ins, it: ^Interval) {
             if a.partner[v] is NONE or a.pos[x] < a.pos[v] { a.partner[v] = x }
         }
         .Sel => if a.partner[v] is NONE { a.partner[v] = i.b }
-        .Add => .Sub => .Mul => .And => .Or => .Xor => .Shl => .Shr => .Sar => .Rotl => .Neg => .Not => .Bswap => .Ext => .AddO => .SubO => .MulO => .Fadd => .Fsub => .Fmul => .Fdiv => .Fneg => .Fabs => .Vop => .Vshi => if a.partner[v] is NONE { a.partner[v] = i.a }
+        .Add => .Sub => .Mul => .And => .Or => .Xor => .Shl => .Shr => .Sar => .Rotl => .Neg => .Not => .Bswap => .Ext => .AddC => .SubB => .AddO => .SubO => .MulO => .Fadd => .Fsub => .Fmul => .Fdiv => .Fneg => .Fabs => .Vop => .Vshi => if a.partner[v] is NONE { a.partner[v] = i.a }
         _ => {}
     }
 }

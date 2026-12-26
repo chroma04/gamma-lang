@@ -83,7 +83,7 @@ What a back end of Gamma's own gains is build time, which the C compiler takes n
 and that is what the native back end is for ([below](#the-native-back-end)): it makes
 machine code from the same LIR and builds most programs in a fraction of a second, so Debug
 builds use it where they can. It is for one target, has no Safe mode, and its code is on average
-slightly slower than Clang's, so C stays the default for the other modes.
+no faster than Clang's, so C stays the default for the other modes.
 
 ### Demand-driven semantic analysis
 
@@ -115,7 +115,7 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/check/` | checking function bodies and lowering them to TIR: expressions, calls, methods, patterns, `match`, exhaustiveness, literal inference, effects, handlers, iterators, generics, escape and dangling-pointer checks, continuations, `@stack_size`, format templates, vectors; the `gamma tir` dump |
 | `compiler/tir/` | the typed intermediate representation, compile-time values, deep copies for generic instances |
 | `compiler/eval/` | compile-time evaluation (spec §17) over TIR |
-| `compiler/lir/` | LIR, function bodies lowered from TIR for the back ends (the interpreter compiles from it in `interp/vm_lir*.gm`): its instructions (`lir.gm`), the lowering (`lower.gm`, `lower_ctrl.gm`, `lower_pat.gm`), the removal of proven bounds and slicing checks (`checks.gm`), the verifier (`verify.gm`), the `gamma lir` dump (`dump.gm`) and the census of checks that `--notes` reports (`notes.gm`) |
+| `compiler/lir/` | LIR, function bodies lowered from TIR for the back ends (the interpreter compiles from it in `interp/vm_lir*.gm`): its instructions (`lir.gm`), the lowering (`lower.gm`, `lower_ctrl.gm`, `lower_pat.gm`), the removal of proven bounds and slicing checks (`checks.gm`), which functions are specialized for a handler (`spec.gm`), the verifier (`verify.gm`), the `gamma lir` dump (`dump.gm`) and the census of checks that `--notes` reports (`notes.gm`) |
 | `compiler/interp/` | the interpreter |
 | `compiler/cgen/` | the C back end |
 | `compiler/native/` | the native back end: x86-64 machine code for Linux |
@@ -740,7 +740,7 @@ operating system, the architecture and whether `f16` exists.
 | `expr.gm`, `calls.gm` | values, coercions, `in`, `return`/`break` targets; calls, effects, equality |
 | `bits.gm` | `#bits` packed fields |
 | `consts.gm` | compile-time values in static storage |
-| `spec.gm` | handler specialization |
+| `spec.gm` | performs and calls in functions specialized for a handler (`lir/spec.gm` has the rules) |
 | `outline.gm` | long runs of instructions moved into helper functions that share the frame |
 | `arith.gm`, `builtins.gm` | checked scalar operators; the builtins, system operations, atomics and conversions |
 | `vector.gm` | vector operations as GCC/Clang vector extensions, lane loops where a check applies (§5.6.2) |
@@ -1066,7 +1066,7 @@ through small thunks that load the handler value. The ambient `Out`, `Err` and
 **Handler specialization.** A `with` that installs a single handler literal
 around a direct call to a function performing its effect — every `for` loop over
 an iterator — calls a clone of that function specialized for the handler
-(Appendix D.3 of the specification; `cgen/spec.gm`). In the clone,
+(Appendix D.3 of the specification; `lir/spec.gm`, `cgen/spec.gm`). In the clone,
 the handler's node is known to be `cx`, so each perform of the effect outside
 any `with` of the clone calls the clause by name instead of searching the
 context and calling through the table, and the C compiler can inline the loop
@@ -1549,6 +1549,18 @@ body of a small callee (`worth` in `inline.gm` has the limits), and its slots an
 meet the caller's in the next round. Debug builds do not inline, since their backtraces show
 a frame for each function.
 
+In optimized builds a perform calls the clause directly where the handler is known while
+lowering (`handler_of`): in the body of the `with` that installs it, and in clones of the
+functions called there, as in the C back end. Clones are made only of functions that perform
+the effect themselves or are small and at most two calls away from one that does
+(`performs_soon` in `lir/spec.gm`): a clone of everything that allocates would make the
+compiler's own code half as large again and no faster.
+
+Instruction selection finds the pairs of operations that the processor does in one: the two
+halves of a product, a quotient and its remainder, and an addition or subtraction with the
+comparison that computes its carry. The second result is a `Res2`, as the second word that a
+call returns is.
+
 Registers are given out by a linear scan over live intervals with holes, which splits an
 interval where a register is not free for all of it (Wimmer and Mössenböck's algorithm,
 working on SSA form as Wimmer and Franz describe). A value that is not always in a register is stored
@@ -1581,12 +1593,10 @@ fastest.
 
 What the design leaves out on purpose: a loop optimizer and a vectorizer (`#simd` is how a
 program asks for vectors), alias analysis beyond stack slots and constant data, and
-instruction scheduling. The programs of the Benchmarks Game take 1.12 times the time of
+instruction scheduling. The programs of the Benchmarks Game take as long as with
 Clang's `-O3` on the C back end's code (the geometric mean of the ten, with SSE2 in both), and
 build in an eighth of the time. The compiler itself builds in 7 s of processor time instead of
-285 s with Clang, and that build checks the compiler 1.2 to 1.3 times as slowly. The largest gaps are `binarytrees` (2.0 times), whose allocator is an effect
-handler that the C back end specializes calls for (`cgen/spec.gm`), and `pidigits` (2.1),
-where two halves of one 128-bit product are two multiplications.
+285 s with Clang, and that build checks the compiler 1.2 to 1.3 times as slowly.
 
 Much of the plan follows FTLC, a C and C++ compiler built for speed whose documentation
 describes its design (<https://github.com/rysana-os/ftlc>): a single linear scan with splitting instead

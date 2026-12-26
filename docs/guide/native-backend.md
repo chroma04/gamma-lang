@@ -32,8 +32,8 @@ compiler. The conformance suite runs each `run` test through all three.
   builds. Later runs of the same program reuse the executable kept in the cache directory.
 - **The native back end** is for the loop of editing, running, testing and debugging, on x86-64
   Linux. Most programs build in a fraction of a second in every mode, and Checked and Fast
-  code is optimized: on the Benchmarks Game it runs about 12% slower than Clang's at `-O3`
-  on average.
+  code is optimized: on the Benchmarks Game it is as fast as Clang's at `-O3` on
+  average (0.4 to 1.4 times the time, by program).
 - **The interpreter** starts at once and needs no C compiler, which suits a quick check of
   a small program and machines without a toolchain. It is much slower than compiled code
   (compute-heavy programs run tens to hundreds of times slower), and it cannot run a

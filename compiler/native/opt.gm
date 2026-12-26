@@ -827,6 +827,17 @@ fold_address :: fn(o: ^Opt, i: ^Ins) {
     }
 }
 
+/// Whether `x` and `y` are the addresses of two different pieces of static data.
+distinct_data :: fn(o: ^const Opt, x, y: ^const Ins) -> bool {
+    starts :: fn(i: ^const Ins) -> bool {
+        if i.op is not .Sym or i.imm is not 0 { return false }
+        .Data(d) = o.m.syms[i.x].kind else return false;
+        found := &o.m.data[d];
+        found.bytes.len > 0 or found.size > 0
+    };
+    starts(x) and starts(y) and x.x is not y.x
+}
+
 /// Simplifies the comparison in `v` (a `Cmp`, `Check` or `BrCmp`).
 fold_cmp :: fn(o: ^Opt, v: u32) needs Alloc {
     f := o.f;
@@ -851,6 +862,7 @@ fold_cmp :: fn(o: ^Opt, v: u32) needs Alloc {
     }
     known: ?bool = null;
     if i.b is i.a and i.b is not NONE { known = i.cc in (.Eq, .Le, .Ge, .Ule, .Uge) }
+    if i.b is not NONE and i.cc in (.Eq, .Ne) and distinct_data(o, &f.ins[i.a], &f.ins[i.b]) { known = i.cc is .Ne }
     if i.b is NONE {
         x := &f.ins[i.a];
         if x.op is .Iconst { known = eval_cc(i.cc, x.imm, i.imm) }

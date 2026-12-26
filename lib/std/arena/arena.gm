@@ -109,6 +109,7 @@ chunk_alloc :: fn(a: ^Arena, size, align: usize) -> ?[^]u8 {
 
 /// An allocation from a new chunk: twice the previous one, and big enough for this
 /// request. Apart from `chunk_alloc`, which then stays small.
+#cold
 new_chunk_alloc :: fn(a: ^Arena, size, align: usize) -> ?[^]u8 {
     header := align_up(@size_of(Chunk), 16);
     if size > @max_value(usize) - header - align { return null }

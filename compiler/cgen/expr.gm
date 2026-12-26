@@ -740,23 +740,6 @@ coerce_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, kind: tir.Coercion, xt:
 
 // --- helpers on expressions -----------------------------------------------------------------
 
-/// True if `e` performs `effect` or calls a function that does.
-uses_effect :: fn(prog: ^Prog, e: ^Expr, effect_: ^const EffectRef) -> bool needs Alloc {
-    found := false;
-    if .Call(callee, _) = e.kind {
-        match callee {
-            .Perform(x, _) => { found = x is effect_^ }
-            .Fn(f) => {
-                for x in prog.func(f).effects.effects {
-                    if x is effect_^ { found = true }
-                }
-            }
-            .Indirect(_) => {}
-        }
-    }
-    found or tir.any_child(e, fn(c: ^Expr) -> bool => uses_effect(prog, c, effect_))
-}
-
 /// True if `e` contains the `with` labeled `label`.
 find_with :: fn(e: ^Expr, label: u32) -> bool {
     if .With(w) = e.kind {

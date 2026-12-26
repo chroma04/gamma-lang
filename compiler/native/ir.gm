@@ -64,6 +64,11 @@ pub Op :: enum {
     /// The high half of the unsigned or signed 128-bit product.
     MulHiU,
     MulHiS,
+    /// `a + b` (or `imm`), and as its `Res2`, `c` (`NONE`: 0) plus the carry of that addition.
+    /// Instruction selection makes these two (`carries`).
+    AddC,
+    /// `a - b`, and as its `Res2`, `c` (`NONE`: 0) minus the borrow of that subtraction.
+    SubB,
     /// Division (`ty` is `U32` or `S32` where 32 bits are enough, else `I64`); the divisor
     /// is not 0 and the quotient fits.
     DivU,
@@ -130,8 +135,11 @@ pub Op :: enum {
     /// An integer made of the sign bits of the lanes of `a`.
     Vmask,
     /// A call of symbol `imm`, or if `a` is a value, of that address, with `args`; the value
-    /// is of type `ty`. `Res2` is the second word a call `a` returns, of type `ty`.
+    /// is of type `ty`.
     Call,
+    /// The second result of `a`, which it follows directly: the second word that a call returns,
+    /// of type `ty`, or from instruction selection on, the low half of the product of a
+    /// `MulHi`, the remainder of a `Div`, or a sum with a carry (`AddC`, `SubB`).
     Res2,
     // Atomic operations on a value of type `ty` at `a`.
     /// Swaps in `c`, or adds it; the value is the old one.

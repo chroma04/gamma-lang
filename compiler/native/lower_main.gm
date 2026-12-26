@@ -36,8 +36,10 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
         descs: hash_map.hash_map(u32, u32),
         files: hash_map.hash_map(u32, u32),
         type_fns: hash_map.hash_map((u8, u32), u32),
-        handler_syms: hash_map.hash_map(u32, u32),
-        decl_syms: hash_map.hash_map(u32, u32),
+        specs: lir.new_specs(p),
+        clones: hash_map.hash_map((u32, u32), u32),
+        handler_syms: hash_map.hash_map((u32, u32), u32),
+        decl_syms: hash_map.hash_map((u32, u32), u32),
         statics: hash_map.hash_map(string, u32),
         globals: list(u32),
         cells: hash_map.hash_map(usize, (u32, Ty)),
@@ -106,10 +108,10 @@ heap_arena :: fn() -> arena.Arena needs Alloc {
 /// Translates one thing.
 lower_job :: fn(g: ^Gen, job: Job) -> Unsup!() needs sema.Load {
     match job {
-        .Fn(f) => try g.lower_fn(f),
+        .Fn(f, spec_) => try g.lower_fn(f, spec_),
         .Wrapper(f) => try g.lower_c_entry(f, g.c_syms[f]),
         .TypeFn(kind, ty, sym) => g.lower_type_fn(kind, ty, sym),
-        .DeclClause(d, op, sym) => g.lower_decl_clause(d, op, sym),
+        .DeclClause(d, op, spec_, sym) => g.lower_decl_clause(d, op, spec_, sym),
         .Cell(cell, ty, sym) => g.m.set_data(sym, try g.value_data(cell.v, ty, 1, true)),
     }
 }

@@ -270,6 +270,8 @@ store_imm :: fn(a: ^Asm, t: Mt, v: i64, m: ^const Mem) needs Alloc {
 /// The number of the instructions `add`, `or`, `adc`, `sbb`, `and`, `sub`, `xor`, `cmp`.
 ALU_ADD: u8 : 0
 ALU_OR: u8 : 1
+ALU_ADC: u8 : 2
+ALU_SBB: u8 : 3
 ALU_AND: u8 : 4
 ALU_SUB: u8 : 5
 ALU_XOR: u8 : 6

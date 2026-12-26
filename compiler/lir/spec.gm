@@ -1,0 +1,293 @@
+// Functions specialized for the handler that is their context (Appendix D.3).
+//
+// A function that performs an effect finds the handler through its context `cx` and calls
+// the clause through the node's table. When it is called directly inside a `with` that
+// installs a single handler for that effect, the back ends for compiled code generate a
+// clone of the function for that handler instead: its performs of the effect at its own
+// level call the clause directly, so that it can be inlined. An iterator adapter's loop body
+// then yields straight into the loop body of its consumer.
+//
+// This file has what does not depend on the code generated: which clones there are, and
+// whether calls of them can leave by a non-local exit.
+
+/// What a specialization stands for: a number names the clones.
+pub SpecKey :: struct {
+    /// The handler literal (when `is_decl` is false) or handler declaration (when true).
+    pub hid: u32,
+    /// True for a handler declaration (`handler E for T`), false for a handler literal.
+    pub is_decl: bool = false,
+    /// Set when the handler was installed by a clone specialized for `outer` at its own
+    /// level: the handler's clauses run with `outer`'s node as their context, so they are
+    /// called as clones specialized for `outer` too (an iterator adapter's loop body
+    /// yields straight into the loop body of its consumer).
+    pub outer: ?u32,
+}
+
+/// The deepest nesting of specializations: a recursive iterator would otherwise nest
+/// without end.
+pub MAX_SPEC_DEPTH: u32 : 3
+
+/// The specializations of a program, and what is known of its functions with them.
+pub Specs :: struct {
+    prog: ^sema.Prog,
+    /// The specializations interned so far, by number, and the numbers by key.
+    keys: List(SpecKey),
+    ids: hash_map.HashMap((u32, bool, u32), u32),
+    /// Memo of `clause_may_exit`, by clause and specialization (see `spec_slot`): `1`
+    /// while being computed, then `2` for "no" and `3` for "yes".
+    exits: hash_map.HashMap((u32, u32), u8),
+    /// Memo of `performs_soon`, by function, handler and `calls`.
+    soon: hash_map.HashMap((u32, u32, bool, u32), bool),
+}
+
+pub new_specs :: fn(prog: ^sema.Prog) -> Specs needs Alloc => Specs(prog: prog, keys: list(SpecKey), ids: hash_map.hash_map((u32, bool, u32), u32), exits: hash_map.hash_map((u32, u32), u8), soon: hash_map.hash_map((u32, u32, bool, u32), bool))
+
+/// The number of specialization `k`.
+pub intern :: fn(x: ^Specs, k: SpecKey) -> u32 needs Alloc {
+    id := (k.hid, k.is_decl, spec_slot(k.outer));
+    if s? = x.ids.get(id) { return s }
+    s := x.keys.len.to(u32);
+    x.keys.push(k);
+    x.ids.put(id, s);
+    s
+}
+
+pub key :: fn(x: ^const Specs, s: u32) -> SpecKey => x.keys[s]
+
+/// How many specializations `s` is nested in, itself included.
+pub depth :: fn(x: ^const Specs, s: u32) -> u32 {
+    if o? = x.key(s).outer { return 1 + x.depth(o) }
+    1
+}
+
+/// `outer` as part of a hash key: `0` for none, else the specialization's number plus one.
+spec_slot :: fn(outer: ?u32) -> u32 {
+    if o? = outer { return o + 1 }
+    0
+}
+
+/// The effect that handler `id` handles.
+pub spec_effect :: fn(prog: ^const sema.Prog, id: u32, is_decl: bool) -> types.EffectRef => if is_decl => prog.handler_decl(id).effect_ else prog.handler_lit(id).effect_
+
+/// The clause functions of handler `id`.
+pub spec_clauses :: fn(prog: ^const sema.Prog, id: u32, is_decl: bool) -> []const u32 => if is_decl => prog.handler_decl(id).clauses else prog.handler_lit(id).clauses
+
+/// Whether handler `id`'s clauses have no `ctl` operations and at least one uses `outer_eff`.
+pub clauses_use_effect :: fn(prog: ^sema.Prog, id: u32, is_decl: bool, outer_eff: ^const types.EffectRef) -> bool needs sema.Load {
+    heff := spec_effect(prog, id, is_decl);
+    clauses := spec_clauses(prog, id, is_decl);
+    for op in 0..clauses.len {
+        if prog.is_ctl(heff.eff, op.to(u32)) { return false }
+    }
+    for c in clauses {
+        if b? = prog.func(c).body and uses_effect(prog, b, outer_eff) { return true }
+    }
+    false
+}
+
+/// True if `e` performs `effect_` or calls a function that does.
+uses_effect :: fn(prog: ^sema.Prog, e: ^tir.Expr, effect_: ^const types.EffectRef) -> bool needs Alloc {
+    found := false;
+    if .Call(callee, _) = e.kind {
+        match callee {
+            .Perform(x, _) => { found = x is effect_^ }
+            .Fn(f) => {
+                for x in prog.func(f).effects.effects {
+                    if x is effect_^ { found = true }
+                }
+            }
+            .Indirect(_) => {}
+        }
+    }
+    found or tir.any_child(e, fn(c: ^tir.Expr) -> bool => uses_effect(prog, c, effect_))
+}
+
+/// The specialization that a direct call of `f` passes on: in a clone for `s`, a call made in
+/// the clone's own context to a function that performs the effect the clone is specialized
+/// for runs that function's clone for the same handler (a recursive iterator calling itself,
+/// or a helper of the loop).
+pub passed_on :: fn(x: ^const Specs, s: u32, f: u32) -> ?u32 needs sema.Load {
+    k := x.key(s);
+    if x.clone_for(k.hid, k.is_decl, f) => s else null
+}
+
+/// Whether a call of `f` in the context of handler `id` has a clone for that handler: `f`
+/// performs the handler's effect.
+clone_for :: fn(x: ^const Specs, id: u32, is_decl: bool, f: u32) -> bool needs sema.Load {
+    def := x.prog.func(f);
+    def.kind is .Named and def.body is not null and spec_effect(x.prog, id, is_decl) in def.effects.effects
+}
+
+/// The specialization of `f` for a call of it in the body of a `with` installing only the
+/// handler `id` (`is_decl` for a handler declaration), whose clauses run in the context that
+/// `outer` is for; `null` if `f` does not perform the handler's effect.
+pub specialization :: fn(x: ^Specs, id: u32, is_decl: bool, f: u32, outer: ?u32) -> ?u32 needs sema.Load =>
+    if x.clone_for(id, is_decl, f) => x.intern(SpecKey(hid: id, is_decl: is_decl, outer: outer)) else null
+
+/// The largest function, in nodes of its tree, that is worth a clone only for its callees.
+SMALL_CLONE: u32 : 200
+
+/// Whether `f` performs the effect of handler `id` itself, or is small and calls something
+/// that does, at most `calls` calls away. Where the handler is further away, a clone of every
+/// function on the way costs more than finding the handler does.
+pub performs_soon :: fn(x: ^Specs, id: u32, is_decl: bool, f: u32, calls: u32 = 2) -> bool needs sema.Load {
+    memo := (f, id, is_decl, calls);
+    if r? = x.soon.get(memo) { return r }
+    body := x.prog.func(f).body or return false;
+    eff := spec_effect(x.prog, id, is_decl);
+    r := performs(body, &eff);
+    if not r and calls > 0 {
+        n: u32 = 0;
+        count_nodes(body, &n);
+        if n <= SMALL_CLONE { r = calls_performer(x, id, is_decl, body, calls - 1) }
+    }
+    x.soon.put(memo, r);
+    r
+}
+
+/// Adds the number of nodes of `e` to `n`, which stops soon after `SMALL_CLONE`.
+count_nodes :: fn(e: ^tir.Expr, n: ^u32) {
+    n^ += 1;
+    if n^ <= SMALL_CLONE { tir.for_each_child(e, fn(c: ^tir.Expr) { count_nodes(c, n) }) }
+}
+
+/// Whether `e` performs `eff` itself.
+performs :: fn(e: ^tir.Expr, eff: ^const types.EffectRef) -> bool needs Alloc {
+    if .Call(.Perform(p, _), _) = e.kind and p is eff^ { return true }
+    tir.any_child(e, fn(c: ^tir.Expr) -> bool => performs(c, eff))
+}
+
+calls_performer :: fn(x: ^Specs, id: u32, is_decl: bool, e: ^tir.Expr, calls: u32) -> bool needs sema.Load {
+    if .Call(.Fn(g), _) = e.kind and x.clone_for(id, is_decl, g) and x.performs_soon(id, is_decl, g, calls) { return true }
+    tir.any_child(e, fn(c: ^tir.Expr) -> bool => x.calls_performer(id, is_decl, c, calls))
+}
+
+/// Whether evaluating a call of clause `c`, as a clone specialized for `outer` when given, may
+/// return with an exit in progress. False only when that is certain: its body leaves only
+/// locally, and its calls and performs reach only code that does too. The caller then
+/// needs no test of `gm_unw` after the call.
+pub clause_may_exit :: fn(x: ^Specs, c: u32, outer: ?u32) -> bool needs Alloc {
+    id := (c, spec_slot(outer));
+    if m? = x.exits.get(id) {
+        // Recursion: assume the worst.
+        return m is not 2
+    }
+    x.exits.put(id, 1);
+    r := true;
+    if b? = x.prog.func(c).body { r = x.expr_may_exit(b, outer) }
+    x.exits.put(id, if r => 3 else 2);
+    r
+}
+
+/// Whether evaluating `e` in a function whose context is the node of `s` may leave it
+/// by a non-local exit, or return from a call with one in progress.
+expr_may_exit :: fn(x: ^Specs, e: ^tir.Expr, s: ?u32) -> bool needs Alloc {
+    match e.kind {
+        .Break(b) => match b.target {
+            .InstallingWith => return true,
+            .Label(levels, _) => if levels > 0 { return true }
+        }
+        .Continue(.Label(levels, _)) => if levels > 0 { return true }
+        .Continue(.InstallingWith) => {}
+        .Return(levels, _) => if levels > 0 { return true }
+        .Try(t) => if t.levels > 0 { return true }
+        // Handlers change the context, and fibers and continuations exit through the
+        // runtime.
+        .With(_) => .Resume(_) => .Cancel(_) => return true,
+        .Builtin(.Fiber, _) => return true,
+        // The sink is a perform or a function value.
+        .Write(_) => return true,
+        .Call(callee, _) => {
+            may := false;
+            match callee {
+                .Fn(f) => { may = may_unwind(x.prog, f) }
+                .Indirect(_) => { may = true }
+                .Perform(eff, op) => {
+                    may = true;
+                    if n? = s and not x.prog.is_ctl(eff.eff, op) {
+                        k := x.key(n);
+                        clauses := spec_clauses(x.prog, k.hid, k.is_decl);
+                        if usize(op) < clauses.len and eff is spec_effect(x.prog, k.hid, k.is_decl) { may = x.clause_may_exit(clauses[op], k.outer) }
+                    }
+                }
+            }
+            if may { return true }
+        }
+        _ => {}
+    }
+    tir.any_child(e, fn(c: ^tir.Expr) -> bool => x.expr_may_exit(c, s))
+}
+
+/// True if calls to `f` (as clone `s` when given) can leave by a non-local exit.
+/// A specialized named function whose only non-`Sys` effect is the handled effect cannot
+/// unwind when none of the handler's clauses can exit.
+pub clone_may_unwind :: fn(x: ^Specs, f: u32, s: ?u32) -> bool needs Alloc {
+    if not may_unwind(x.prog, f) { return false }
+    n := s or return true;
+    def := x.prog.func(f);
+    if not (def.kind is .Named) or def.parent is not null { return true }
+    for p in def.params {
+        if x.prog.s.tys.kind(def.locals[p].ty) is .Fn(_) { return true }
+    }
+    k := x.key(n);
+    heff := spec_effect(x.prog, k.hid, k.is_decl);
+    for e in def.effects.effects {
+        if x.prog.ambient.sys is not e.eff and e is not heff { return true }
+    }
+    for op, c in enumerate(spec_clauses(x.prog, k.hid, k.is_decl)) {
+        if x.prog.is_ctl(heff.eff, op.to(u32)) { return true }
+        if x.clause_may_exit(c, k.outer) { return true }
+    }
+    false
+}
+
+/// True if calls to `f` can leave by a non-local exit (Appendix D.2). A function that
+/// performs nothing itself can still leave that way through a second-class function it
+/// is passed, which may perform the caller's effects (§11.6).
+may_unwind :: fn(prog: ^sema.Prog, f: u32) -> bool needs Alloc {
+    def := prog.func(f);
+    match def.kind {
+        .Foreign(_) => false,
+        .Clause => .Literal => true,
+        .Named => {
+            if not within_sys(prog, &def.effects) { return true }
+            for p in def.params {
+                if prog.s.tys.kind(def.locals[p].ty) is .Fn(_) { return true }
+            }
+            false
+        }
+    }
+}
+
+/// True if every effect of `set` is `Sys`.
+pub within_sys :: fn(prog: ^const sema.Prog, set: ^const types.EffectSet) -> bool {
+    for e in set.effects {
+        if prog.ambient.sys is not e.eff { return false }
+    }
+    true
+}
+
+/// The one handler that a `with` installs: a literal, or a declaration.
+pub SingleHandler :: struct {
+    pub id: u32,
+    pub is_decl: bool,
+}
+
+/// The handler that the `install` list of a `with` installs, if it installs only that one.
+pub single_handler :: fn(install: []const Inst) -> ?SingleHandler {
+    found: ?SingleHandler = null;
+    n := 0;
+    for x in install {
+        if .Install(h) = x.op {
+            n += 1;
+            match h {
+                .Lit(id) => .Value(id, _) => { found = SingleHandler(id: id, is_decl: false) }
+                .Decl(decls, _) => {
+                    if decls.len is not 1 { return null }
+                    found = SingleHandler(id: decls[0], is_decl: true)
+                }
+            }
+        }
+    }
+    if n is 1 => found else null
+}

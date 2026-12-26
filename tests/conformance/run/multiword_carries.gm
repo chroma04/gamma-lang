@@ -1,0 +1,106 @@
+// Carries and borrows between words (§7.2), both halves of a product, and a quotient with its
+// remainder, in the shapes that an optimizer turns into one instruction or two.
+
+add_words :: fn(z: []u64, b: []const u64) -> u64 {
+    carry: u64 = 0;
+    for i in 0..b.len {
+        s := z[i] +% b[i];
+        c1: u64 = if s < z[i] => 1 else 0;
+        r := s +% carry;
+        c2: u64 = if r < s => 1 else 0;
+        z[i] = r;
+        carry = c1 + c2
+    }
+    carry
+}
+
+sub_words :: fn(z: []u64, b: []const u64) -> u64 {
+    borrow: u128 = 0;
+    for i in 0..b.len {
+        d := u128(z[i]) -% u128(b[i]) -% borrow;
+        z[i] = d.wrap(u64);
+        borrow = d >> 127
+    }
+    borrow.wrap(u64)
+}
+
+mul_word :: fn(z: []u64, m: u64) -> u64 {
+    carry: u64 = 0;
+    for i in 0..z.len {
+        p := u128(z[i]) * u128(m) + u128(carry);
+        z[i] = p.wrap(u64);
+        carry = (p >> 64).wrap(u64)
+    }
+    carry
+}
+
+// The sum is read before its carry is taken in, and the other operand comes late.
+#noinline
+order :: fn(a, b, x, y: u64) -> (u64, u64, u64) {
+    s := a +% b;
+    seen := s ~ x;
+    high := x *% y;
+    c: u64 = if s < b => 1 else 0;
+    (s, seen, high +% c)
+}
+
+#noinline
+borrows :: fn(a, b, h: u64) -> (u64, u64, u64) {
+    d := a -% b;
+    c: u64 = if a < b => 1 else 0;
+    (d, h -% c, 0 -% c)
+}
+
+// The carry of an addition of a constant, and one that is read twice.
+#noinline
+constant :: fn(a, h: u64) -> (u64, u64, u64) {
+    s := a +% 5;
+    c: u64 = if s < a => 1 else 0;
+    (s, h +% c, c *% 3)
+}
+
+#noinline
+halves :: fn(a, b: i64) -> (i64, i64) {
+    p := i128(a) * i128(b);
+    (p.wrap(i64), (p >> 64).wrap(i64))
+}
+
+#noinline
+divide_i64 :: fn(a, b: i64) -> (i64, i64) => (a % b, a / b)
+
+#noinline
+divide_u64 :: fn(a, b: u64) -> (u64, u64) => (a % b, a / b)
+
+#noinline
+divide_i32 :: fn(a, b: i32) -> (i32, i32) => (a % b, a / b)
+
+#noinline
+divide_u32 :: fn(a, b: u32) -> (u32, u32) => (a % b, a / b)
+
+#noinline
+divide_i16 :: fn(a, b: i16) -> (i16, i16) => (a % b, a / b)
+
+#noinline
+divide_u8 :: fn(a, b: u8) -> (u8, u8) => (a % b, a / b)
+
+TOP: u64 : 0xffff_ffff_ffff_ffff
+
+main :: fn() needs Out {
+    z := [4]u64(TOP, TOP, 7, TOP);
+    b := [4]u64(1, 0, TOP, TOP);
+    c := add_words(z[..], b[..]);
+    print("{} {}\n", z, c);
+    c = sub_words(z[..], b[..]);
+    print("{} {}\n", z, c);
+    c = sub_words(z[..], [_]u64(0, 0, 8, TOP)[..]);
+    print("{} {}\n", z, c);
+    c = mul_word(z[..], TOP);
+    print("{} {}\n", z, c);
+    for (a, x) in [_](u64, u64)((TOP, 1), (TOP, TOP), (3, 4), (0, 0)) {
+        print("{} {} {}\n", order(a, x, 9, a), borrows(x, a, 0), constant(a, x))
+    }
+    print("{} {}\n", halves(-3, 5), halves(i64.min, i64.min));
+    print("{} {}\n", divide_i64(-17, 5), divide_u64(TOP, 10));
+    print("{} {}\n", divide_i32(-17, 5), divide_u32(0xffff_fff0, 7));
+    print("{} {}\n", divide_i16(-300, 7), divide_u8(250, 9))
+}

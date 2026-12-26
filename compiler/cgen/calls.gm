@@ -166,7 +166,7 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string, arg_tys: []const
             r = fg.call_result(rt, call)
         }
     }
-    if fg.g.may_unwind_spec(f, chosen_spec) { fg.check_unwind() }
+    if fg.g.specs.clone_may_unwind(f, chosen_spec) { fg.check_unwind() }
     r
 }
 
@@ -200,7 +200,7 @@ ptr_type_plain :: fn(fg: ^FnGen, t: Ty) -> bool needs sema.Load => fg.g.fn_ptr_t
 /// Whether calls through a function pointer of type `t` (or an optional one) use the plain
 /// convention: its effects are at most `Sys`.
 fn_ptr_type_plain :: fn(g: ^Gen, t: Ty) -> bool needs sema.Load => match g.ty.kind(t) {
-    .FnPtr(sig) => g.within_sys(&sig.effects),
+    .FnPtr(sig) => lir.within_sys(g.prog, &sig.effects),
     .Optional(inner) => g.fn_ptr_type_plain(inner),
     _ => false,
 }
@@ -329,7 +329,7 @@ call_indirect :: fn(fg: ^FnGen, code: string, env: string, cx: string, vals: []c
 /// Performs operation `op` of `effect` with argument values `vals`.
 perform :: fn(fg: ^FnGen, span: source.Span, effect_: ^const EffectRef, op: u32, vals: []const string, tys: []const Ty, ret: Ty) -> Unsup!string needs sema.Load {
     id := fg.g.effect_id(effect_);
-    if r? = fg.direct_perform(id, effect_, op, vals, tys, ret) { return r }
+    if r? = fg.direct_perform(effect_, op, vals, tys, ret) { return r }
     if r? = fg.stub_perform(span, effect_, id, op, vals, tys, ret) { return r }
     n := str.format("pn{}", fg.fresh());
     cx := fg.cx;

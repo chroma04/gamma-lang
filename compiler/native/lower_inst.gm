@@ -619,7 +619,7 @@ call_inst :: fn(b: ^Body, span: source.Span, d: ?u32, callee: lir.Callee, args: 
                 .Fn(sig) => b.call_closure(b.addr_of(t, cv), t, vals.items, tys.items, sig.ret),
                 .FnPtr(sig) => {
                     if sig.win64 { b.give_up(span, "`#callconv(.Win64)`") }
-                    hidden := not g.within_sys(&sig.effects);
+                    hidden := not lir.within_sys(g.prog, &sig.effects);
                     x := b.call_ptr(b.scalar(cv), b.int(0), b.cx, hidden, vals.items, tys.items, sig.ret);
                     takes_fn := false;
                     for at in tys { if g.kind_of(at) is .Fn(_) { takes_fn = true } }
