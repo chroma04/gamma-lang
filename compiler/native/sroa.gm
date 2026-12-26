@@ -504,7 +504,7 @@ rename_block :: fn(r: ^Renamer, b: u32, phis: []List((u32, u32))) needs Alloc {
                 off := s?.1 + i.imm.bits(u64);
                 p := find_part(&r.infos[s?.0], off)^;
                 x := i.c;
-                if x is NONE { x = r.put(Ins(op: .Iconst, imm: i64(i.x.bits(i32)))) }
+                if x is NONE { x = r.put(Ins(op: .Iconst, imm: eval_ext(i.ty, i64(i.x.bits(i32))))) }
                 if p.ty is i.ty {
                     r.set(p.var, x);
                     continue

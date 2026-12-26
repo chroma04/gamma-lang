@@ -77,7 +77,7 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
 compile_fn :: fn(m: ^Module, f: ^Fn, opts: ^const Options, index: usize, text: ^List(u8)) -> Code needs Alloc {
     name := m.syms[f.sym].name;
     passes := if index < opts.limit => opts.passes else 0;
-    dump := opts.dump.len > 0 and str.contains(name, opts.dump);
+    dump := opts.dump.len > 0 and (str.contains(name, opts.dump) or opts.dump is str.format("{}", index));
     check :: fn(pass: string) needs Alloc {
         if dump { text.extend(str.format("== {} {} after {}\n{}", index, name, pass, dump_fn(f))) }
         if opts.verify and pass is not "select_instructions" {
@@ -104,6 +104,7 @@ compile_fn :: fn(m: ^Module, f: ^Fn, opts: ^const Options, index: usize, text: ^
     if passes & 16 is not 0 { tidy_blocks(f); check("tidy_blocks 2") }
     select_instructions(f, m);
     check("select_instructions");
+    if dump { text.extend(dump_regs(f)) }
     emit_fn(m, f)
 }
 

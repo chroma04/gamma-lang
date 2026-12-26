@@ -275,7 +275,10 @@ find_live :: fn(a: ^Regs) needs Alloc {
             i := &f.ins.items[v];
             if i.op is .Phi {
                 // Read at the end of the block's predecessors.
-                for k, p in enumerate(f.blocks[b].preds.items) { note(f.pool[i.x + k.to(u32)], p) }
+                for k, p in enumerate(f.blocks[b].preds.items) {
+                    x := f.pool[i.x + k.to(u32)];
+                    if x is not NONE { note(x, p) }
+                }
             } else {
                 for_each_operand(f, i, fn(x: u32) needs Alloc { note(x, b) })
             }
@@ -297,7 +300,7 @@ find_live :: fn(a: ^Regs) needs Alloc {
             if i.op is .Phi {
                 for j, p in enumerate(f.blocks[b].preds.items) {
                     x := f.pool[i.x + j.to(u32)];
-                    if dense[x] is not NONE { set_bit(phi_out[usize(p) * words..][..words], dense[x]) }
+                    if x is not NONE and dense[x] is not NONE { set_bit(phi_out[usize(p) * words..][..words], dense[x]) }
                 }
             } else {
                 for_each_operand(f, i, fn(x: u32) { if dense[x] is not NONE and not has_bit(k, dense[x]) { set_bit(g, dense[x]) } })
@@ -392,6 +395,17 @@ build_intervals :: fn(a: ^Regs) needs Alloc {
                 if head is not INF { a.add_use(it, to - 1, .Loop, head) }
             }
         }
+        // What the phis of the next blocks read, which `live_out` does not have if it is made here.
+        for_each_target(f, terminator(f, b), fn(s: u32) needs Alloc {
+            for v in f.blocks[s].ins.items {
+                i := f.ins[v];
+                if i.op is not .Phi { break }
+                for n, p in enumerate(f.blocks[s].preds.items) {
+                    x := f.pool[i.x + n.to(u32)];
+                    if p is b and x is not NONE and in_code[x] { a.add_range(a.interval_of(x), from, to) }
+                }
+            }
+        });
         xs := f.blocks[b].ins.items;
         k := xs.len;
         while k > 0 {
@@ -463,6 +477,7 @@ set_hint :: fn(a: ^Regs, v: u32, i: ^const Ins, it: ^Interval) {
         .RemU => .RemS => .MulHiU => .MulHiS => it.hint = RDX,
         .Param => it.hint = param_reg(a.f, i.x),
         .Phi => for x in a.f.args_of(i) {
+            if x is NONE { continue }
             if a.partner[x] is NONE { a.partner[x] = v }
             if a.partner[v] is NONE or a.pos[x] < a.pos[v] { a.partner[v] = x }
         }
@@ -881,6 +896,10 @@ part_at :: fn(a: ^const Regs, v: u32, pos: u32) -> u32 {
         k = it.next
     }
 }
+
+/// The part of `v` that is live where it is defined: not the first one, if a block that `v` is
+/// live in is laid out before the block that makes it.
+def_part :: fn(a: ^const Regs, v: u32) -> u32 => a.part_at(v, if a.f.ins[v].op in (.Phi, .Param) => a.pos[v] else a.pos[v] + 5)
 
 /// Finds a home on the stack for the values that need one, and the moves between the parts of
 /// intervals.

@@ -10,9 +10,13 @@ dump_fn :: fn(f: ^const Fn) -> string needs Alloc {
         out.extend("\n");
         for v in bl.ins.items {
             i := &f.ins.items[v];
-            out.extend(str.format("  v{} = {}.{}", v, i.op, i.ty));
+            out.extend(str.format("  v{} = {}{}", v, i.op, i.ty));
             for x in [3]u32(i.a, i.b, i.c) { out.extend(if x is NONE => " _" else str.format(" v{}", x)) }
-            out.extend(str.format(" cc={} scale={} x={} n={} imm={}", i.cc, i.scale, i.x, i.n, i.imm));
+            if i.cc is not .Eq or i.op in (.Cmp, .Fcmp, .BrCmp, .BrF, .Check) { out.extend(str.format(" {}", i.cc)) }
+            if i.scale is not 1 { out.extend(str.format(" scale {}", i.scale)) }
+            if i.x is not 0 { out.extend(str.format(" x {}", i.x)) }
+            if i.n is not 0 { out.extend(str.format(" n {}", i.n)) }
+            if i.imm is not 0 { out.extend(str.format(" imm {}", i.imm)) }
             if has_args(i.op) or i.op is .Switch { for a in f.args_of(i) { out.extend(if a is NONE => " _" else str.format(" {}{}", a & ~STACK_ARG, if a & STACK_ARG is 0 => "" else "!")) } }
             out.extend("\n")
         }
@@ -63,4 +67,25 @@ check_fn :: fn(f: ^const Fn) -> ?string needs Alloc {
         }
     }
     null
+}
+
+/// The parts of the intervals of `f`'s values, with their registers.
+dump_regs :: fn(f: ^Fn) -> string needs Alloc {
+    a := allocate_registers(f);
+    out := list(u8);
+    for b in f.order.items { out.extend(str.format("b{}: {}..{}\n", b, a.from[b], a.to[b])) }
+    for v in 0..f.ins.len {
+        k := a.first[v];
+        if k is NONE { continue }
+        out.extend(str.format("v{}:", v));
+        if a.home[v] is not NONE { out.extend(str.format(" home {}{}", a.home[v], if a.store_at_def[v] => " at def" else "")) }
+        while k is not NONE {
+            it := &a.ivs.items[k];
+            out.extend(str.format(" [{}..{} r{}]", it.start, it.end, it.reg));
+            k = it.next
+        }
+        out.extend("\n")
+    }
+    for m in a.moves.items { out.extend(str.format("at {}: v{} [{}..] to [{}..]\n", m.pos, a.ivs[m.from].v, a.ivs[m.from].start, a.ivs[m.to].start)) }
+    string(out.items)
 }

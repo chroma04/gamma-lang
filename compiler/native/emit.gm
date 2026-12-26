@@ -448,6 +448,7 @@ block :: fn(e: ^Emitter, b: u32, entry: bool) needs Alloc {
 store_home :: fn(e: ^Emitter, v: u32) needs Alloc {
     k := e.ra.first[v];
     if k is NONE or not e.ra.store_at_def[v] { return }
+    k = e.ra.def_part(v);
     r := e.ra.ivs[k].reg;
     if r is not IN_MEMORY { e.store_loc(.Stack(e.home(v)), r) }
 }
@@ -459,7 +460,7 @@ params :: fn(e: ^Emitter, xs: []const u32) needs Alloc {
         if i.op is not .Param { continue }
         r := param_reg(e.f, i.x);
         if r is NOREG { continue }
-        k := e.ra.first[v];
+        k := e.ra.def_part(v);
         if e.ra.store_at_def[v] { e.store_loc(.Stack(e.home(v)), r) }
         ms.push(PMove(dst: e.part_loc(k), src: .Reg(r), float: is_xmm(r)))
     }
@@ -476,13 +477,13 @@ in_reg :: fn(e: ^Emitter, v: u32, pos: u32, scratch: u8) -> u8 needs Alloc {
 
 /// The register for the result `v` (`scratch` if it has none).
 dst_reg :: fn(e: ^const Emitter, v: u32, scratch: u8) -> u8 {
-    r := e.ra.ivs[e.ra.first[v]].reg;
+    r := e.ra.ivs[e.ra.def_part(v)].reg;
     if r is IN_MEMORY => scratch else r
 }
 
 /// Stores the result `v`, which is in `r` now, where it belongs.
 done :: fn(e: ^Emitter, v: u32, r: u8) needs Alloc {
-    k := e.ra.first[v];
+    k := e.ra.def_part(v);
     if e.ra.ivs[k].reg is IN_MEMORY {
         if e.ra.home[v] is not NONE { e.store_loc(.Stack(e.home(v)), r) }
         return
@@ -773,7 +774,7 @@ ins :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Alloc {
     at := pos + 3;
     match i.op {
         .Iconst => .Fconst => .Slot => .Sym => {
-            r := e.ra.ivs[e.ra.first[v]].reg;
+            r := e.ra.ivs[e.ra.def_part(v)].reg;
             if r is not IN_MEMORY { e.remat(v, r) }
         }
         .TlsAddr => {
@@ -1438,7 +1439,7 @@ call :: fn(e: ^Emitter, i: ^const Ins, v: u32, pos: u32, after: u32) needs Alloc
     res := list(PMove);
     float1 := is_float_mt(i.ty);
     if i.ty is not .None {
-        k := e.ra.first[v];
+        k := e.ra.def_part(v);
         r := if float1 => XMM0 else RAX;
         if e.ra.ivs[k].reg is IN_MEMORY {
             if e.ra.home[v] is not NONE { e.store_loc(.Stack(e.home(v)), r) }
@@ -1448,7 +1449,7 @@ call :: fn(e: ^Emitter, i: ^const Ins, v: u32, pos: u32, after: u32) needs Alloc
         }
     }
     if after is not NONE and e.f.ins[after].op is .Res2 {
-        k := e.ra.first[after];
+        k := e.ra.def_part(after);
         float2 := is_float_mt(e.f.ins[after].ty);
         r := if float2 => (if float1 => XMM0 + 1 else XMM0) else if float1 => RAX else RDX;
         if e.ra.ivs[k].reg is IN_MEMORY {
