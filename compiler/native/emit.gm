@@ -342,8 +342,8 @@ same_loc :: fn(a, b: Loc) -> bool {
     false
 }
 
-/// Does the moves `ms` as if at once. The flags stay as they are.
-parallel :: fn(e: ^Emitter, ms: []const PMove) needs Alloc {
+/// Does the moves `ms` as if at once. The flags stay as they are if `keep`.
+parallel :: fn(e: ^Emitter, ms: []const PMove, keep: bool = true) needs Alloc {
     if ms.len is 0 { return }
     left := list(PMove);
     late := list(PMove);
@@ -376,7 +376,7 @@ parallel :: fn(e: ^Emitter, ms: []const PMove) needs Alloc {
         e.load_loc(t, m.dst, true);
         for j in 0..left.len { if same_loc(left[j].src, m.dst) { left.items[j].src = .Reg(t) } }
     }
-    for m in late.items { e.one_move(&m) }
+    for m in late.items { if .Reg(d) = m.dst and not keep => e.load_loc(d, m.src) else e.one_move(&m) }
 }
 
 one_move :: fn(e: ^Emitter, m: ^const PMove) needs Alloc {
@@ -1056,9 +1056,10 @@ ins :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Alloc {
             y := e.loc(i.b, at);
             code := i.x.wrap(u8);
             p := (i.x >> 8).wrap(u8);
-            if .Reg(r) = y {
-                // A comparison's operands may be swapped by its caller: `b` is never `d` unless
-                // it is also `a`.
+            if .Stack(s) = y and i.x is not MOVSD and s % 16 is 0 {
+                e.load_loc(d, e.loc(i.a, at));
+                o.sse_rm(p, code, d, &RSP_MEM(s))
+            } else if .Reg(r) = y {
                 e.load_loc(d, e.loc(i.a, at));
                 o.sse_rr(p, code, d, r)
             } else {
@@ -1165,7 +1166,7 @@ ins :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Alloc {
         }
         .Jmp => {
             ms := e.edge_moves(b, i.x);
-            e.parallel(ms.items);
+            e.parallel(ms.items, false);
             if i.x is not e.next { o.jmp(i.x) }
         }
         .Br => {
@@ -1177,6 +1178,10 @@ ins :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Alloc {
                     o.test_rr(R11, R11)
                 }
             }
+            e.branch(b, cc_code(.Ne), i.x, i.n)
+        }
+        .BrTls => {
+            o.alu_mi(.U32, ALU_CMP, &Mem(sym: i.imm.to(u32), tls: true), 0);
             e.branch(b, cc_code(.Ne), i.x, i.n)
         }
         .BrCmp => {
@@ -1245,7 +1250,7 @@ ins :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Alloc {
                 if is_float_mt(t) { floats += 1 } else { ints += 1 }
                 ms.push(PMove(dst: .Reg(r), src: e.loc(x, at), float: is_float_mt(t)))
             }
-            e.parallel(ms.items);
+            e.parallel(ms.items, false);
             e.epilogue()
         }
         .Trap => {
@@ -1504,7 +1509,7 @@ call :: fn(e: ^Emitter, i: ^const Ins, v: u32, pos: u32, after: u32) needs Alloc
         // the scratch register is for then.
         regs.push(PMove(dst: .Reg(RAX), src: e.loc(i.a, at), float: false))
     }
-    e.parallel(regs.items);
+    e.parallel(regs.items, false);
     if i.a is not NONE {
         o.call_reg(RAX)
     } else {

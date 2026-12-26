@@ -88,6 +88,20 @@ expand :: fn(f: ^Fn, m: ^Module, v: u32, out: ^List(u32), uses: []const u32) nee
             f.pool.push(n);
             f.ins.items[v] = Ins(op: .Call, ty: .None, imm: i64(m.extern("memset")), x: at, n: 3)
         }
+        .Br => .BrCmp => {
+            // The test after a call for an exit in progress.
+            l := f.ins[i.a];
+            if l.op is not .TlsLoad or l.ty is not .S32 or l.imm is not 0 or uses[i.a] is not 1 or i.imm is not 0 or i.b is not NONE or i.cc not in (.Eq, .Ne) { return out.push(v) }
+            k := out.len;
+            while k > 0 and out[k - 1] is not i.a {
+                k -= 1;
+                if f.ins[out[k]].op in (.Call, .TlsStore) { k = 0 }
+            }
+            if k > 0 {
+                flip := i.op is .BrCmp and i.cc is .Eq;
+                f.ins.items[v] = Ins(op: .BrTls, x: if flip => i.n else i.x, n: if flip => i.x else i.n, imm: i64(l.x))
+            }
+        }
         .Sel => {
             c := f.ins[i.c];
             if c.op is .Cmp and uses[i.c] is 1 {
@@ -268,7 +282,7 @@ order_blocks :: fn(f: ^Fn) needs Alloc {
         s := at[h];
         if s is NOWHERE or s is 0 or s >= k { continue }
         ht := terminator(f, h);
-        if ht.op not in (.BrCmp, .Br, .BrF) { continue }
+        if ht.op not in (.BrCmp, .Br, .BrF, .BrTls) { continue }
         // One way stays in the loop just after the test, and the other leaves it.
         x := at[ht.x];
         y := at[ht.n];

@@ -148,6 +148,9 @@ pub Op :: enum {
     /// To block `x` if `a cc b`, else to `n`; `BrF` for floats of type `ty`.
     BrCmp,
     BrF,
+    /// To block `x` if the 32 bits of thread-local symbol `imm` are not 0, else to `n`. Made by
+    /// `isel.gm`.
+    BrTls,
     /// To block `args[a]`, or if that is past the end, to block `c`.
     Switch,
     /// Returns `a` and `b`, of types `ty` and `ty2`.
@@ -320,7 +323,7 @@ pub mt_size :: fn(t: Mt) -> u64 => match t {
 
 /// Whether instruction `i` has a value.
 has_value :: fn(i: ^const Ins) -> bool => match i.op {
-    .Nop => .Flags => .Check => .Store => .TlsStore => .MemCopy => .MemZero => .Fence => .Jmp => .Br => .BrCmp => .BrF => .Switch => .Ret => .Trap => .Unreachable => false,
+    .Nop => .Flags => .Check => .Store => .TlsStore => .MemCopy => .MemZero => .Fence => .Jmp => .Br => .BrCmp => .BrF => .BrTls => .Switch => .Ret => .Trap => .Unreachable => false,
     .Call => i.ty is not .None,
     _ => true,
 }
@@ -333,7 +336,7 @@ is_float_val :: fn(i: ^const Ins) -> bool => match i.op {
     _ => false,
 }
 
-is_terminator :: fn(op: Op) -> bool => op in (.Jmp, .Br, .BrCmp, .BrF, .Switch, .Ret, .Trap, .Unreachable)
+is_terminator :: fn(op: Op) -> bool => op in (.Jmp, .Br, .BrCmp, .BrF, .BrTls, .Switch, .Ret, .Trap, .Unreachable)
 
 /// Whether `op` has pool arguments that are values.
 has_args :: fn(op: Op) -> bool => op in (.Phi, .Call)
@@ -355,7 +358,7 @@ is_removable :: fn(i: ^const Ins) -> bool => is_pure(i.op) or (i.op is .Load and
 for_each_target :: fn(E: effects, fun: ^const Fn, i: ^const Ins, f: fn(b: u32) needs E) needs E {
     match i.op {
         .Jmp => f(i.x),
-        .Br => .BrCmp => .BrF => {
+        .Br => .BrCmp => .BrF => .BrTls => {
             f(i.x);
             f(i.n)
         }

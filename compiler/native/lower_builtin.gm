@@ -583,6 +583,24 @@ in_range :: fn(b: ^Body, n: Num, sn: Num, lo, hi: u32) -> u32 needs Alloc {
 int_to_float :: fn(b: ^Body, bits: u16, sn: Num, x: Val) -> u32 needs Alloc {
     mt: Mt = float_mt(bits);
     if sn.size <= 8 and (sn.signed or sn.bits < 64) { return b.float_out(bits, b.add(Ins(op: .IntToF, ty: mt, a: b.scalar(x)))) }
+    if sn.size <= 8 {
+        // Only the numbers from 2^63 on are not those of a signed integer.
+        v := b.scalar(x);
+        res := b.slot_bytes(8, 8);
+        easy := b.fresh();
+        hard := b.fresh();
+        done := b.fresh();
+        b.end(Ins(op: .BrCmp, cc: .Ge, a: v, imm: 0, x: easy, n: hard));
+        b.start(hard);
+        b.f.blocks.items[b.cur].cold = true;
+        b.set_mem(mt, res, b.call_rt(if bits is 32 => "gm_nt_int_f32" else "gm_nt_int_f64", mt, [_]u32(v, b.int(0), b.int(0))[..]));
+        b.goto(done);
+        b.start(easy);
+        b.set_mem(mt, res, b.add(Ins(op: .IntToF, ty: mt, a: v)));
+        b.goto(done);
+        b.start(done);
+        return b.float_out(bits, b.get_mem(mt, res))
+    }
     (lo, hi) := b.halves(sn.signed, x);
     b.float_out(bits, b.call_rt(if bits is 32 => "gm_nt_int_f32" else "gm_nt_int_f64", mt, [_]u32(lo, hi, b.int(if sn.signed => 1 else 0))[..]))
 }

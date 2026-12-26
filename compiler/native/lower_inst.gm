@@ -248,10 +248,55 @@ make_variant :: fn(b: ^Body, t: Ty, k: u32, payload: ?Val) -> Val needs Alloc {
 
 /// The slice of `len` elements at `ptr`.
 make_slice :: fn(b: ^Body, ptr, len: u32) -> Val needs Alloc {
+    if x? = b.const_parts(16, 8, [_](u64, Mt, Val)((0, .I64, .V(ptr)), (8, .I64, .V(len)))[..]) { return x }
     s := b.slot_bytes(16, 8);
     b.set_mem(.I64, s, ptr);
     b.set_mem(.I64, s, len, 8);
     .At(s)
+}
+
+/// The value of `size` bytes whose parts, each an offset, a type (`None`: not a scalar) and a
+/// value, are constants, as static data. `null` if they are not.
+const_parts :: fn(b: ^Body, size, align: u64, parts: []const (u64, Mt, Val)) -> ?Val needs Alloc {
+    m := &b.g.m;
+    for p in parts {
+        match p.2 {
+            .Unit => {}
+            .V(x) => if b.f.ins[x].op not in (.Iconst, .Fconst, .Sym) { return null }
+            .At(x) => {
+                i := &b.f.ins.items[x];
+                if i.op is not .Sym or i.imm is not 0 { return null }
+                // Data that is still to be made may not be read yet.
+                d := m.data_of(i.x) or return null;
+                if not d.constant or d.bytes.len is 0 or p.0 + u64(d.bytes.len) > size { return null }
+            }
+        }
+    }
+    d := new_data(align, true);
+    d.bytes.reserve(size.to(usize));
+    for _ in 0..size { d.bytes.push(0) }
+    write :: fn(at: u64, bytes: []const u8) { for k, x in enumerate(bytes) { d.bytes.items[at.to(usize) + k] = x } };
+    for p in parts {
+        match p.2 {
+            .Unit => {}
+            .V(x) => {
+                i := &b.f.ins.items[x];
+                if i.op is .Sym {
+                    d.relocs.push(Reloc(at: p.0, sym: i.x, addend: i.imm))
+                } else {
+                    n := list(u8);
+                    put_int(&n, i.imm.bits(u64), mt_size(p.1).to(usize));
+                    write(p.0, n.items)
+                }
+            }
+            .At(x) => {
+                from := m.data_of(b.f.ins[x].x)?;
+                write(p.0, from.bytes.items);
+                for r in from.relocs.items { d.relocs.push(Reloc(at: r.at + p.0, sym: r.sym, addend: r.addend)) }
+            }
+        }
+    }
+    .At(b.sym_addr(m.add_data("", d)))
 }
 
 /// The function value with this code, environment and context.
@@ -616,6 +661,17 @@ aggregate :: fn(b: ^Body, t: Ty, items: []const lir.Value) -> Val needs sema.Loa
     offs := g.s.layout(t).offsets;
     step := if .Array(_, elem, _) = g.kind_of(t) => g.size_of(elem) else 0;
     is_array := g.kind_of(t) is .Array(_);
+    if not is_array or items.len <= 16 {
+        vals := list((u64, Mt, Val));
+        for k, x in enumerate(items) {
+            if x is .Uninit(_) { break }
+            mt: Mt = if .Scalar(m) = g.rep_of(b.type_of(x)) => m else .None;
+            vals.push((if is_array => u64(k) * step else offs[k], mt, b.val_now(x)))
+        }
+        if vals.len is items.len {
+            if x? = b.const_parts(g.size_of(t), g.align_of(t), vals.items) { return x }
+        }
+    }
     s := b.temp_slot(t);
     parts := list((u64, u64));
     for k, x in enumerate(items) { parts.push((if is_array => u64(k) * step else offs[k], g.size_of(b.type_of(x)))) }
