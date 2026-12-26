@@ -58,8 +58,7 @@ Take the match number OCCURRENCE, which defaults to 1."
 
 (defconst gamma-ts-tests--sample
   "//! A module comment.
-/* block
-   comment */
+// A line comment.
 Point :: struct {
     x: f64,
     y: f64,
@@ -111,7 +110,7 @@ test \"adds\" {
   (gamma-ts-tests--require-grammar)
   (gamma-ts-tests--with-source gamma-ts-tests--sample
     (should (eq (gamma-ts-tests--face-at "A module") 'font-lock-comment-face))
-    (should (eq (gamma-ts-tests--face-at "comment */")
+    (should (eq (gamma-ts-tests--face-at "line comment")
                 'font-lock-comment-face))
     (should (eq (gamma-ts-tests--face-at "hi") 'font-lock-string-face))
     (should (eq (gamma-ts-tests--face-at "\\n") 'font-lock-escape-face))))

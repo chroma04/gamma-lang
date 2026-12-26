@@ -144,8 +144,6 @@ test "comments" {
     check("x := 1       // c\ny := 22      // d\n", "x := 1       // c\ny := 22      // d\n");
     check("x   :=   1 // c   \n", "x := 1 // c\n");
     check("/// doc\npub f :: fn() {}\n", "/// doc\npub f :: fn() {}\n");
-    check("x := /* c */ 1\n", "x := /* c */ 1\n");
-    check("  /* a\n   b */\nx\n", "/* a\n   b */\nx\n");
     check("f {\n  x\n  // end\n}\n", "f {\n    x\n    // end\n}\n")
 }
 
@@ -185,10 +183,6 @@ test "pattern bindings starting with a dot are statements" {
 
 test "a variant starting a block is not a continuation" {
     check("f :: fn(a: bool) -> V {\n    k: V = if a {\n            .A\n    } else {\n    .B\n    };\n    k\n}\n", "f :: fn(a: bool) -> V {\n    k: V = if a {\n        .A\n    } else {\n        .B\n    };\n    k\n}\n")
-}
-
-test "crlf input gives lf output inside block comments too" {
-    check("x := 1 /* a\r\n b */\r\ny := 2\r\n", "x := 1 /* a\n b */\ny := 2\n")
 }
 
 test "tokens that lex differently when joined stay apart" {

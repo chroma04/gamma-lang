@@ -1,6 +1,6 @@
 4:1 ident a
 6:1 ident b
-7:12 ident c
-8:1 str Raw "raw\nstring"
+7:1 ident c
+8:1 str Raw "raw\nstring\n"
 10:1 ident d
 11:1 eof

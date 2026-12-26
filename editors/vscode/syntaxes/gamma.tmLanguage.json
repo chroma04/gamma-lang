@@ -29,15 +29,8 @@
           "name": "comment.line.documentation.gamma",
           "match": "///(?!/).*$"
         },
-        { "name": "comment.line.double-slash.gamma", "match": "//.*$" },
-        { "include": "#block-comment" }
+        { "name": "comment.line.double-slash.gamma", "match": "//.*$" }
       ]
-    },
-    "block-comment": {
-      "name": "comment.block.gamma",
-      "begin": "/\\*",
-      "end": "\\*/",
-      "patterns": [{ "include": "#block-comment" }]
     },
     "strings": {
       "patterns": [

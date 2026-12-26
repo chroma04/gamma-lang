@@ -20,7 +20,8 @@ holds history).
   invariant); users take it via `git` + `subdir = "etc"`. Own rules: `etc/AGENTS.md`;
   CI job `etc` installs its C libs.
 - **Syntax:** 0.7.0 (`;`/`,` separators, whitespace newlines, `enum` + untagged `union`,
-  `or`/`and`, `const N: usize`, `p?`/`p!` patterns, `P = e else d`).
+  `or`/`and`, `const N: usize`, `p?`/`p!` patterns, `P = e else d`); unreleased: `\\` raw string
+  lines, backticks on one line, no `/* */`.
 - **Performance:** Benchmarks Game Fast mode (`-march=ivybridge`) at **0.90× C / 0.90× C++
   / 0.95× Rust** geomean across the 8 self-contained benchmarks (0.96× / 0.94× / 1.04×
   across all 10; see `perf.md` and `bench/game/README.md`).

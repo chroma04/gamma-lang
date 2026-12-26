@@ -6538,10 +6538,6 @@
     {
       "type": "SYMBOL",
       "name": "doc_comment"
-    },
-    {
-      "type": "SYMBOL",
-      "name": "block_comment"
     }
   ],
   "conflicts": [
@@ -6626,10 +6622,6 @@
   ],
   "precedences": [],
   "externals": [
-    {
-      "type": "SYMBOL",
-      "name": "block_comment"
-    },
     {
       "type": "SYMBOL",
       "name": "raw_string_literal"

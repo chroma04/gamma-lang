@@ -1,0 +1,7 @@
+//! stage: lex
+// There are no block comments. The error skips the text to the first `*/`, or the line.
+a /* one */ b //~ ERROR `/*` does not start a comment
+c /* `two //~ ERROR `/*` does not start a comment
+   'lines */ d
+e /* never closed //~ ERROR `/*` does not start a comment
+f

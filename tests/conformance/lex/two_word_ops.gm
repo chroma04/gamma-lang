@@ -4,16 +4,13 @@
 a is not b
 a not in b
 a   is   not   b
-a is /* c */ not b
-a not /* c */ in b
+a is	not b
 a is
 not b
 a not
 in b
 a is // comment
 not b
-a is /* multi
-line */ not b
 a is nothing
 a is not_b
 a not inside

@@ -1,7 +1,6 @@
 // The classification pass of the formatter: for every token, whether it is written tight
 // against its neighbours.
 
-str :: import "std/str"
 syntax :: import "../syntax"
 
 Token :: syntax.Token
@@ -236,8 +235,7 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                 .At => .Hash => { ends = false }
                 .Uninit => { ends = true }
                 .IsNot => .NotIn => {
-                    word := src[lo..hi];
-                    if not str.contains(word, "/*") and word.index_of('\n') is null { txt = syntax.punct_text(p) }
+                    txt = syntax.punct_text(p);
                     ends = false
                 }
                 _ => { ends = false }

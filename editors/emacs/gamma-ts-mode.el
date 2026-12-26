@@ -65,10 +65,10 @@ The list is (URL REVISION SOURCE-DIR).")
 
 (defvar gamma-ts-mode--syntax-table
   (let ((table (make-syntax-table)))
-    ;; Comments are `//' to end of line and nested `/* ... */'.
-    (modify-syntax-entry ?/  ". 124b" table)
-    (modify-syntax-entry ?*  ". 23n"  table)
-    (modify-syntax-entry ?\n "> b"    table)
+    ;; Comments are `//' to end of line.
+    (modify-syntax-entry ?/  ". 12"   table)
+    (modify-syntax-entry ?*  "."      table)
+    (modify-syntax-entry ?\n ">"      table)
     (modify-syntax-entry ?\" "\""     table)
     (modify-syntax-entry ?\\ "\\"     table)
     (modify-syntax-entry ?_  "_"      table)
@@ -126,8 +126,7 @@ The list is (URL REVISION SOURCE-DIR).")
   (treesit-font-lock-rules
    :language 'gamma
    :feature 'comment
-   '((comment) @font-lock-comment-face
-     (block_comment) @font-lock-comment-face)
+   '((comment) @font-lock-comment-face)
 
    :language 'gamma
    :feature 'comment
@@ -306,10 +305,8 @@ Used to keep the indentation of lines inside comments and strings."
   `((gamma
      ((parent-is "source_file") column-0 0)
      ((node-is ,(rx bos (or "}" ")" "]") eos)) parent-bol 0)
-     ((parent-is "block_comment") gamma-ts-mode--line-indentation-anchor 0)
      ((parent-is "raw_string_literal") gamma-ts-mode--line-indentation-anchor 0)
      ((parent-is "string_literal") gamma-ts-mode--line-indentation-anchor 0)
-     ((node-is "block_comment") parent-bol gamma-ts-mode-indent-offset)
      ((parent-is ,gamma-ts-mode--indent-block-regexp)
       parent-bol gamma-ts-mode-indent-offset)
      (gamma-ts-mode--bracket-operand-p parent-bol 0)

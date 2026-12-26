@@ -163,11 +163,12 @@ The horizontal tab (U+0009) and space (U+0020) are whitespace. No other Unicode 
 ### 2.2 Comments
 
 - A line comment starts with `//` and extends to the end of the line.
-- A block comment starts with `/*` and ends with the matching `*/`. Block comments nest: `/* a /* b */ c */` is one comment.
 - A doc comment is a line comment starting with `///`. It attaches to the declaration that follows it. Doc comments have no semantic effect.
 - A module doc comment is a line comment starting with `//!`. The `//!` lines at the top of a file, before its first declaration, document the module; the lines are Markdown, with one leading space removed. Like a doc comment it has no semantic effect, and to the compiler it is an ordinary line comment. Tools such as `gamma doc` use the doc comments of `pub` declarations and the module doc comments to write API documentation.
 
-A comment is equivalent to whitespace, except that a block comment containing a line terminator is equivalent to a line terminator for the purposes of §2.8.
+A comment is equivalent to whitespace. There are no block comments: `/*` is ill-formed, and implementations should say what to write instead.
+
+*Rationale:* every token and every comment lies on one line, except a raw string whose lines each start with `\\` (§2.5.4), so what a line means never depends on an opening delimiter above it, and a forgotten one cannot swallow the rest of the file. An editor comments out a region by putting `//` before its lines, whatever they contain.
 
 ### 2.3 Tokens
 
@@ -309,7 +310,7 @@ Exceptions to maximal munch:
 - `[^]` is three tokens, `[`, `^`, `]`; the parser recognizes the sequence.
 - `---` is always one token, so `a---b` is ill-formed; write `a - -b`.
 - A numeric field name is lexed as a plain decimal integer: after a `.` token, digits form an integer token and never a float literal, so `t.0.1` is `t` `.` `0` `.` `1` (the field `1` of the field `0` of `t`).
-- The words `is not` and `not in`, when they appear together (separated only by whitespace or comments), form the single operator tokens `is not` and `not in` (§7.3).
+- The words `is not` and `not in`, when they appear together on one line (separated only by spaces and tabs), form the single operator tokens `is not` and `not in` (§7.3).
 - `==` and `!=` are not tokens; the character pairs are ill-formed (equality is written `is` and `is not`, §7.6). Implementations should say so and may read them as `is` and `is not` to continue.
 - `&&` and `||` are not tokens either: logic is written `and` and `or` (§7.8). `a || b` does not parse, and `a && b` is `a & (&b)`, which is never well-typed; implementations should name the word to write instead.
 

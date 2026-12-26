@@ -20,13 +20,12 @@
     "const on where test").split(" "));
   const TOKEN = new RegExp([
     String.raw`(\/\/[^\n]*)`,                                   // 1 line comment
-    String.raw`(\/\*)`,                                         // 2 block comment (nests)
-    String.raw`(c?"(?:[^"\\\n]|\\.)*"?)`,                       // 3 string
-    String.raw`('(?:[^'\\\n]|\\[^\n])*'?)`,                     // 4 character
-    String.raw`(\x60+|\\\\[^\n]*)`,                             // 5 raw string
-    String.raw`(0x[0-9a-fA-F_]+(?:\.[0-9a-fA-F_]+)?(?:p[+-]?\d+)?\w*|0[ob][0-7_]+\w*|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?\w*)`, // 6 number
-    String.raw`([@#][A-Za-z_]\w*)`,                             // 7 intrinsic, attribute
-    String.raw`([A-Za-z_]\w*)`,                                 // 8 identifier
+    String.raw`(c?"(?:[^"\\\n]|\\.)*"?)`,                       // 2 string
+    String.raw`('(?:[^'\\\n]|\\[^\n])*'?)`,                     // 3 character
+    String.raw`(\x60+|\\\\[^\n]*)`,                             // 4 raw string
+    String.raw`(0x[0-9a-fA-F_]+(?:\.[0-9a-fA-F_]+)?(?:p[+-]?\d+)?\w*|0[ob][0-7_]+\w*|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?\w*)`, // 5 number
+    String.raw`([@#][A-Za-z_]\w*)`,                             // 6 intrinsic, attribute
+    String.raw`([A-Za-z_]\w*)`,                                 // 7 identifier
   ].join("|"), "g");
 
   const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -39,25 +38,16 @@
       html += esc(src.slice(at, m.index));
       let text = m[0];
       if (m[1]) html += span("c", text);
-      else if (m[2]) {
-        let depth = 0, i = m.index;
-        while (i < src.length) {
-          if (src.startsWith("/*", i)) { depth++; i += 2; }
-          else if (src.startsWith("*/", i)) { depth--; i += 2; if (!depth) break; }
-          else i++;
-        }
-        text = src.slice(m.index, i);
-        html += span("c", text);
-      } else if (m[3] || m[4]) html += span("s", text);
-      else if (m[5]) {
+      else if (m[2] || m[3]) html += span("s", text);
+      else if (m[4]) {
         if (text[0] === "`") {
           const nl = src.indexOf("\n", m.index), line = nl < 0 ? src.length : nl;
           const close = src.indexOf(text, m.index + text.length);
           text = src.slice(m.index, close < 0 || close > line ? line : close + text.length);
         }
         html += span("s", text);
-      } else if (m[6]) html += span("n", text);
-      else if (m[7]) html += span("a", text);
+      } else if (m[5]) html += span("n", text);
+      else if (m[6]) html += span("a", text);
       else if (KEYWORDS.has(text)) html += span("k", text);
       else if (/^[A-Z]/.test(text)) html += span("t", text);
       else if (src[m.index + text.length] === "(" || /^\s*::\s*fn\b/.test(src.slice(m.index + text.length, m.index + text.length + 12))) html += span("f", text);

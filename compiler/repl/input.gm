@@ -48,7 +48,6 @@ STMT_SUFFIX :: "\n}\n"
 /// The tokens of a text and what lexing it reported.
 Scan :: struct {
     tokens: []syntax.Token,
-    unfinished: bool,
     stray: bool,
     errors: bool,
 }
@@ -59,9 +58,8 @@ scan :: fn(text: string) -> Scan needs Alloc {
     id := sm.add("<repl>", text);
     diags := diag.diagnostics();
     out := syntax.lex(id, text, &diags);
-    s := Scan(tokens: out.tokens.items, unfinished: false, stray: false, errors: diags.has_errors());
+    s := Scan(tokens: out.tokens.items, stray: false, errors: diags.has_errors());
     for d in diags.list {
-        if str.contains(d.message, "unterminated block comment") { s.unfinished = true }
         if str.contains(d.message, "unmatched closing") { s.stray = true }
     }
     s
@@ -88,12 +86,12 @@ open_brackets :: fn(text: string) -> bool needs Alloc {
     defer a.deinit();
     with a.allocator() {
         s := scan(text);
-        s.unfinished or depth(s.tokens) > 0
+        depth(s.tokens) > 0
     }
 }
 
 /// Whether `text` is empty apart from whitespace and comments. Input with a lexical error
-/// (a stray closing bracket, an unfinished comment) is not blank: the error is for the
+/// (a stray closing bracket) is not blank: the error is for the
 /// user to see.
 is_blank :: fn(text: string) -> bool needs Alloc {
     a := arena.new();
@@ -166,7 +164,7 @@ classify :: fn(text: string) -> Classified needs Alloc {
 classify_in :: fn(text: string) -> Classified needs Alloc {
     s := scan(text);
     none := Classified(items: null, stmts: null, incomplete: false);
-    if s.unfinished or depth(s.tokens) > 0 { return Classified(items: null, stmts: null, incomplete: true) }
+    if depth(s.tokens) > 0 { return Classified(items: null, stmts: null, incomplete: true) }
     // A stray closing bracket can never be completed by more lines: let the syntax error
     // show at once.
     if s.stray { return none }

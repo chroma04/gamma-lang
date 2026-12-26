@@ -19,39 +19,13 @@ f :: 1 // trailing
   (comment))
 
 ================================================================================
-Nested block comments
-================================================================================
-
-/* outer /* inner */ still outer */
-f :: /* inline */ 1
-
-/*
-multi
-line
-*/
-g :: 2
-
---------------------------------------------------------------------------------
-
-(source_file
-  (block_comment)
-  (const_declaration
-    (identifier)
-    (block_comment)
-    (integer_literal))
-  (block_comment)
-  (const_declaration
-    (identifier)
-    (integer_literal)))
-
-================================================================================
 Comments between statements
 ================================================================================
 
 f :: fn() {
     // before
     a := 1; // after
-    /* between */
+    // between
     b := 2
 }
 
@@ -68,7 +42,7 @@ f :: fn() {
           (identifier)
           (integer_literal))
         (comment)
-        (block_comment)
+        (comment)
         (short_declaration
           (identifier)
           (integer_literal))))))

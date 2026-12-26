@@ -1,6 +1,5 @@
 // line comment
 /// doc comment
-/* block /* nested */ still comment */
 
 Point :: struct {
     x, y: f64,

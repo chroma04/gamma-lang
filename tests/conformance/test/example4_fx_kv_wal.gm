@@ -251,7 +251,7 @@ workload :: fn() -> KvError!u32 needs Kv {
     try Kv.put("pear", 10);
     try Kv.put("fig", 7);
     try Kv.put("apple", 4);
-    if try Kv.del("pear") { /* removed */ }
+    if try Kv.del("pear") {}
     try Kv.put("kiwi", -2);
     _ = try Kv.del("nothing");
     sum: u32 = 0;

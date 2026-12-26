@@ -227,8 +227,9 @@ collapsible_else_if_fix_keeps_raw_strings :: fn(t: ^kit.T) -> kit.Fail!() needs 
     src := "f :: fn(a: bool, c: bool) -> string {\n    if a {\n        return \"a\"\n    } else {\n        if c {\n            return\n                \\\\line1\n                \\\\  line2\n        }\n    }\n    \"z\"\n}\n\nmain :: fn() needs Out {\n    print(\"{}\\n\", f(false, true))\n}\n";
     try t.write(main_gm, src);
     out := try run_in(t, d, [_]string("lint", "--fix", "main.gm"));
-    try t.expect_contains("stderr", out.err, "collapsible-else-if");
-    try t.expect_text("the program", src, try t.read(main_gm))
+    try t.expect_contains("stderr", out.err, "applied 1 fix");
+    want := "f :: fn(a: bool, c: bool) -> string {\n    if a {\n        return \"a\"\n    } else if c {\n        return\n            \\\\line1\n            \\\\  line2\n    }\n    \"z\"\n}\n\nmain :: fn() needs Out {\n    print(\"{}\\n\", f(false, true))\n}\n";
+    try t.expect_text("the program", want, try t.read(main_gm))
 }
 
 /// `::` evaluates a call of a pure function with constant arguments at compile

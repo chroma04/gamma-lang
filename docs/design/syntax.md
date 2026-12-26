@@ -40,7 +40,7 @@ operations, clauses and arms are lists. No rule depends on where a line breaks, 
 expression can be broken anywhere, and a line that begins with `.`, `-` or `(` never
 silently joins or splits a statement.
 
-## Text of several lines marks every line
+## Text of several lines marks every line, and so do comments
 
 A raw string of several lines starts each of them with `\\` (§2.5.4), as in Zig; one in
 backticks ends on its line. With an opening and a closing delimiter, a line in the middle
@@ -49,6 +49,12 @@ missing delimiter turns the rest of the file around. Unlike in Zig, the last lin
 line feed as the others do: nearly all such strings in Gamma's own code are texts of whole
 lines. The token takes in its last line terminator, so a fix that puts a `;` after the
 string puts it on the next line.
+
+Comments have the same rule: `//` runs to the end of the line, and there is no `/* … */`
+(§2.2). A block comment hides whole lines behind a delimiter that may be far above, and one
+that nests or does not surprises someone either way. One-line `/* … */` would keep lines
+independent, but its uses are few: a remark goes on a line of its own, and an argument is
+labeled by naming it.
 
 ## C's footguns are gone
 

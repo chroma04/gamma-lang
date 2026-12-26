@@ -73,7 +73,6 @@ module.exports = grammar({
   word: $ => $._word,
 
   externals: $ => [
-    $.block_comment,
     $.raw_string_literal,
     $._is_not,
     $._not_in,
@@ -86,7 +85,6 @@ module.exports = grammar({
     /[ \t\r\n\f\v﻿]/,
     $.comment,
     $.doc_comment,
-    $.block_comment,
   ],
 
   supertypes: $ => [

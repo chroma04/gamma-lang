@@ -20,6 +20,5 @@
   "]"
 ] @indent.end @indent.branch
 
-(block_comment) @indent.auto
 (string_literal) @indent.ignore
 (raw_string_literal) @indent.ignore
