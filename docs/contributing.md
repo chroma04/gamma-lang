@@ -390,16 +390,17 @@ aborts at start with `free(): invalid pointer`.
 
 ### Examples
 
-The programs in `examples/` are run by the `examples` suite on both back ends (the
-interpreter and C). Each run of an example is a file `tests/examples/<case>.run`, naming the
-example and giving its arguments, standard input and expected exit status, next to the
-expected output `<case>.stdout`; the format is described in the header of
+The programs in `examples/` are run by the `examples` suite on every back end (the
+interpreter, C and, on x86-64 Linux, the native one). Each run of an example is a file
+`tests/examples/<case>.run`, naming the example and giving its arguments, standard input and
+expected exit status, next to the expected output `<case>.stdout`; the format is described
+in the header of
 [`tests/harness/examples/examples.gm`](../tests/harness/examples/examples.gm). A new example
-needs at least one case (a test checks this) and must be formatted with `gamma fmt`. Programs
-run with `examples/` as their working directory, so a case's paths are the ones the example's
-doc comment tells readers to type. A case for an example that runs other programs (`sh`,
-`sleep`) takes `os: unix`, and is skipped on other systems. `BLESS=1` rewrites the `.stdout`
-files:
+needs at least one case (a test checks this) and must be formatted with `gamma fmt`.
+Programs run with `examples/` as their working directory, so a case's paths are the ones the
+example's doc comment tells readers to type. A case for an example that runs other programs
+(`sh`, `sleep`) takes `os: unix`, and is skipped on other systems. `BLESS=1` rewrites the
+`.stdout` files:
 
 ```sh
 tools/test.sh --filter wordfreq examples/
