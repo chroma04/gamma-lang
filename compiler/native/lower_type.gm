@@ -1,0 +1,371 @@
+// Comparing and hashing values of any type, and the descriptors of types that the runtime's
+// formatter reads.
+
+FN_EQ: u8 : 0
+FN_LESS: u8 : 1
+FN_HASH: u8 : 2
+
+/// The function that compares or hashes values of type `t`, given by their addresses.
+type_fn :: fn(g: ^Gen, kind: u8, t: Ty) -> u32 needs Alloc {
+    if s? = g.type_fns.get((kind, t.id)) { return s }
+    what := match kind {
+        k where k is FN_EQ => "equal",
+        k where k is FN_LESS => "less",
+        _ => "hash",
+    };
+    s := g.m.add_sym(Sym(name: str.format("{} {}", what, g.s.tys.show(t)), kind: .Code));
+    g.type_fns.put((kind, t.id), s);
+    g.queue.push(.TypeFn(kind: kind, ty: t, sym: s));
+    s
+}
+
+/// Makes the function `type_fn` promised as `sym`.
+lower_type_fn :: fn(g: ^Gen, kind: u8, t: Ty, sym: u32) needs Alloc {
+    b := new_body(g, sym);
+    x := b.param(.I64);
+    y := b.param(.I64);
+    r := match kind {
+        k where k is FN_EQ => b.equal_at(t, x, y, true),
+        k where k is FN_LESS => b.less_at(t, x, y),
+        // `y` is the state of the hash.
+        _ => b.mix_at(t, x, y, true),
+    };
+    b.end(Ins(op: .Ret, ty: .I64, a: r));
+    b.f.inline = null;
+    g.funcs.push(b.f)
+}
+
+/// Whether the value of type `t` at `x` is less than the one at `y` (§7.5).
+less_at :: fn(b: ^Body, t: Ty, x, y: u32) -> u32 needs Alloc {
+    g := b.g;
+    if g.rep_of(t) is .Scalar(_) or g.num_of(t) is not null { return b.ordered(t, .Lt, b.value_at(t, x), b.value_at(t, y)) }
+    r := b.slot_bytes(8, 8);
+    done := b.fresh();
+    // The order is that of the first part that differs.
+    part :: fn(pt: Ty, p, q: u32) needs Alloc {
+        next := b.fresh();
+        pv := b.value_at(pt, p);
+        qv := b.value_at(pt, q);
+        b.when_true(b.equal(pt, pv, qv), next);
+        b.set_mem(.I64, r, b.ordered(pt, .Lt, pv, qv));
+        b.goto(done);
+        b.start(next)
+    };
+    offs := g.s.layout(t).offsets;
+    match g.kind_of(t) {
+        .Tuple(elems, _) => {
+            for k, e in enumerate(elems) { if g.rep_of(e) is not .Unit { part(e, b.offset(x, offs[k]), b.offset(y, offs[k])) } }
+            b.set_const(.I64, r, 0)
+        }
+        .Array(len, elem, _) => {
+            size := g.size_of(elem);
+            if g.kind_of(elem) is .Int(false, 8) {
+                b.set_mem(.I64, r, b.cmp_imm(.Lt, b.compare_bytes(x, y, b.int(len.to(i64))), 0))
+            } else {
+                b.count_loop(b.int(len.to(i64)), fn(k: u32) needs Alloc => part(elem, b.element(x, k, size), b.element(y, k, size)));
+                b.set_const(.I64, r, 0)
+            }
+        }
+        .Slice(_, elem) => {
+            p := b.get_mem(.I64, x);
+            q := b.get_mem(.I64, y);
+            pn := b.get_mem(.I64, x, 8);
+            qn := b.get_mem(.I64, y, 8);
+            shorter := b.cmp(.Ult, pn, qn);
+            n := b.choose(shorter, pn, qn);
+            size := g.size_of(elem);
+            b.set_mem(.I64, r, shorter);
+            if g.kind_of(elem) is .Int(false, 8) {
+                b.when_false(n, done);
+                c := b.compare_bytes(p, q, n);
+                b.when_false(c, done);
+                b.set_mem(.I64, r, b.cmp_imm(.Lt, c, 0))
+            } else {
+                b.count_loop(n, fn(k: u32) needs Alloc => part(elem, b.element(p, k, size), b.element(q, k, size)));
+            }
+        }
+        .Adt(id, _) => match g.s.adts[id].kind {
+            .Union(tag, _) => b.set_mem(.I64, r, b.less_at(tag, b.offset(x, offs[0]), b.offset(y, offs[0]))),
+            .Struct(def) => if u? = def.bits { b.set_mem(.I64, r, b.less_at(u, x, y)) } else { b.set_const(.I64, r, 0) }
+            _ => b.set_const(.I64, r, 0),
+        }
+        _ => b.set_const(.I64, r, 0),
+    }
+    b.goto(done);
+    b.start(done);
+    b.get_mem(.I64, r)
+}
+
+// ---------------------------------------------------------------------------------
+// Hashing (§16.8)
+// ---------------------------------------------------------------------------------
+
+/// The state `h` with the word `x` mixed in, as `gm_mix64` in C does.
+mix_word :: fn(b: ^Body, h, x: u32) -> u32 needs Alloc {
+    k := b.int(HASH_FACTOR.bits(i64));
+    y := b.op2(.Xor, h, x);
+    b.op2(.Xor, b.op2(.Mul, y, k), b.op2(.MulHiU, y, k))
+}
+
+HASH_FACTOR: u64 : 0x9e37_79b9_7f4a_7c15
+
+/// The state `h` with the value `v` of type `t` mixed in.
+mix :: fn(b: ^Body, t: Ty, v: Val, h: u32) -> u32 needs Alloc {
+    if .V(x) = v {
+        if b.g.kind_of(t) is not .Float(_) { return b.mix_word(h, x) }
+        // -0.0 is 0.0, and the bits are those of the `f64`.
+        f := b.to_f64(t, x);
+        zero := b.add(Ins(op: .Fconst, ty: .F64));
+        c := b.add(Ins(op: .Fcmp, ty: .F64, cc: .Eq, a: f, b: zero));
+        return b.mix_word(h, b.choose(c, b.int(0), b.add(Ins(op: .FToBits, ty: .F64, a: f))))
+    }
+    if .At(a) = v => b.mix_at(t, a, h, false) else h
+}
+
+/// `mix` of the value at `a`; with `here`, by code here however much it is.
+mix_at :: fn(b: ^Body, t: Ty, a: u32, h0: u32, here: bool) -> u32 needs Alloc {
+    g := b.g;
+    match g.rep_of(t) {
+        .Unit => if g.union_of(t) is null and g.kind_of(t) is not .Array(_) { return h0 }
+        .Scalar(_) => return b.mix(t, b.value_at(t, a), h0),
+        .Mem => {}
+    }
+    if not here and g.compare_cost(t) > INLINE_COMPARE { return b.call_c(g.type_fn(FN_HASH, t), .I64, [_]u32(a, h0)[..]) }
+    offs := g.s.layout(t).offsets;
+    h := h0;
+    match g.kind_of(t) {
+        .Int(_) => return b.mix_word(b.mix_word(h, b.get_mem(.I64, a)), b.get_mem(.I64, a, 8)),
+        .Tuple(elems, _) => for k, e in enumerate(elems) { h = b.mix_at(e, b.offset(a, offs[k]), h, false) }
+        .Array(len, elem, _) => return b.mix_elems(elem, a, b.int(len.to(i64)), h),
+        .Slice(_, elem) => {
+            n := b.get_mem(.I64, a, 8);
+            return b.mix_elems(elem, b.get_mem(.I64, a), n, b.mix_word(h, n))
+        }
+        .Optional(inner) => {
+            some := b.get_mem(.U8, a, offs[1]);
+            r := b.slot_bytes(8, 8);
+            b.set_mem(.I64, r, b.mix_word(h, some));
+            done := b.fresh();
+            b.when_false(some, done);
+            b.set_mem(.I64, r, b.mix_at(inner, a, b.get_mem(.I64, r), false));
+            b.goto(done);
+            b.start(done);
+            return b.get_mem(.I64, r)
+        }
+        .Result(err, ok) => {
+            e := b.is_error(t, a);
+            r := b.slot_bytes(8, 8);
+            b.set_mem(.I64, r, b.mix_word(h, e));
+            good := b.fresh();
+            done := b.fresh();
+            b.when_false(e, good);
+            b.set_mem(.I64, r, b.mix_at(err, b.offset(a, offs[1]), b.get_mem(.I64, r), false));
+            b.goto(done);
+            b.start(good);
+            b.set_mem(.I64, r, b.mix_at(ok, b.offset(a, offs[1]), b.get_mem(.I64, r), false));
+            b.goto(done);
+            b.start(done);
+            return b.get_mem(.I64, r)
+        }
+        .Adt(id, _) => match g.s.adts[id].kind {
+            .Struct(def) => {
+                if u? = def.bits { return b.mix_at(u, a, h, false) }
+                for k, f in enumerate(def.fields) { h = b.mix_at(f.ty, b.offset(a, offs[k]), h, false) }
+            }
+            .Union(tag, variants) => {
+                r := b.slot_bytes(8, 8);
+                b.set_mem(.I64, r, h);
+                tv := b.value_at(tag, a, offs[0]);
+                done := b.fresh();
+                for k, v in enumerate(variants) {
+                    next := b.fresh();
+                    b.when_false(b.equal(tag, tv, b.int_const(tag, v.tag)), next);
+                    x := b.mix_word(h, b.int(k.to(i64)));
+                    if p? = v.payload { x = b.mix_at(p, b.offset(a, offs[1]), x, false) }
+                    b.set_mem(.I64, r, x);
+                    b.goto(done);
+                    b.start(next)
+                }
+                b.goto(done);
+                b.start(done);
+                return b.get_mem(.I64, r)
+            }
+            .CUnion(_) => {}
+        }
+        _ => {}
+    }
+    h
+}
+
+/// The state `h` with the `n` values of type `elem` at `p` mixed in.
+mix_elems :: fn(b: ^Body, elem: Ty, p, n, h: u32) -> u32 needs Alloc {
+    if b.g.kind_of(elem) is .Int(false, 8) { return b.call_rt("gm_nt_mix_bytes", .I64, [_]u32(h, p, n)[..]) }
+    r := b.slot_bytes(8, 8);
+    b.set_mem(.I64, r, h);
+    size := b.g.size_of(elem);
+    b.count_loop(n, fn(k: u32) needs Alloc => b.set_mem(.I64, r, b.mix_at(elem, b.element(p, k, size), b.get_mem(.I64, r), false)));
+    b.get_mem(.I64, r)
+}
+
+// ---------------------------------------------------------------------------------
+// Type descriptors
+// ---------------------------------------------------------------------------------
+
+/// The fields of the runtime's `gm_type` that depend on the type (`runtime/gm_rt.h`;
+/// `runtime/rt_native.c` asserts the layout).
+Desc :: struct {
+    kind: u32,
+    name: u32 = NONE,
+    bits: u32 = 0,
+    signed: bool = false,
+    elem: u32 = NONE,
+    err: u32 = NONE,
+    len: u64 = 0,
+    nfields: u64 = 0,
+    fields: u32 = NONE,
+    named: bool = false,
+    flag_offset: u64 = 0,
+    tag_offset: u64 = 0,
+    payload_offset: u64 = 0,
+    tag_size: u64 = 0,
+    tag_signed: bool = false,
+    variants: List((u32, u32, i64)),
+}
+
+KIND_INT: u32 : 0
+KIND_FLOAT: u32 : 1
+KIND_BOOL: u32 : 2
+KIND_PTR: u32 : 3
+KIND_SLICE: u32 : 4
+KIND_ARRAY: u32 : 5
+KIND_TUPLE: u32 : 6
+KIND_OPTIONAL: u32 : 7
+KIND_RESULT: u32 : 8
+KIND_STRUCT: u32 : 9
+KIND_UNION: u32 : 10
+KIND_OPAQUE: u32 : 11
+KIND_BITS: u32 : 12
+
+/// The flag offset of an optional whose null is a null pointer.
+NICHE: u64 : 0xffff_ffff
+
+/// The symbol of the descriptor of type `t`.
+desc :: fn(g: ^Gen, t: Ty) -> u32 needs Alloc {
+    if s? = g.descs.get(t.id) { return s }
+    // The type may contain itself: the symbol first.
+    s := g.m.add_data("", new_data(8, true));
+    g.descs.put(t.id, s);
+    offs := g.s.layout(t).offsets;
+    v := Desc(kind: KIND_OPAQUE, variants: list((u32, u32, i64)));
+    fields := new_data(8, true);
+    field :: fn(name: u32, off: u64, ft: Ty) needs Alloc {
+        fields.put_ptr(name);
+        put_int(&fields.bytes, off, 8);
+        fields.put_ptr(g.desc(ft))
+    };
+    match g.kind_of(t) {
+        .Int(_) => .Usize => .Isize => {
+            n := g.num_of(t) or @unreachable();
+            v.kind = KIND_INT;
+            v.bits = n.bits;
+            v.signed = n.signed
+        }
+        .Float(bits) => {
+            v.kind = KIND_FLOAT;
+            v.bits = u32(bits)
+        }
+        .Bool => { v.kind = KIND_BOOL }
+        .Ptr(_) => .ManyPtr(_) => .Rawptr => .FnPtr(_) => { v.kind = KIND_PTR }
+        .Slice(_, elem) => {
+            v.kind = KIND_SLICE;
+            v.elem = g.desc(elem)
+        }
+        .Array(len, elem, _) => {
+            v.kind = KIND_ARRAY;
+            v.elem = g.desc(elem);
+            v.len = len
+        }
+        .Tuple(elems, names) => {
+            v.kind = KIND_TUPLE;
+            v.named = names.len > 0;
+            for k, e in enumerate(elems) { field(if names.len > 0 => g.m.text(names[k]) else NONE, offs[k], e) }
+            v.nfields = u64(elems.len)
+        }
+        .Optional(inner) => {
+            v.kind = KIND_OPTIONAL;
+            v.elem = g.desc(inner);
+            v.flag_offset = if g.s.is_nullable_pointer(inner) => NICHE else offs[1]
+        }
+        .Result(err, ok) => {
+            v.kind = KIND_RESULT;
+            v.elem = g.desc(ok);
+            v.err = g.desc(err);
+            v.tag_offset = offs[0];
+            v.payload_offset = offs[1]
+        }
+        .Adt(id, _) => {
+            def := &g.s.adts[id];
+            v.name = g.m.text(def.name);
+            match def.kind {
+                .Struct(sd) => {
+                    v.nfields = u64(sd.fields.len);
+                    if sd.bits is null {
+                        v.kind = KIND_STRUCT;
+                        for k, f in enumerate(sd.fields) { field(g.m.text(f.name), offs[k], f.ty) }
+                    } else {
+                        bl := g.s.bits_layout(t) or @unreachable();
+                        v.kind = KIND_BITS;
+                        v.bits = g.s.field_bits(t);
+                        for k, f in enumerate(sd.fields) { field(g.m.text(f.name), u64(bl.fields[k].off), bl.fields[k].ty) }
+                    }
+                }
+                .Union(tag, variants) => {
+                    v.kind = KIND_UNION;
+                    v.tag_offset = offs[0];
+                    v.payload_offset = if offs.len > 1 => offs[1] else 0;
+                    v.tag_size = g.size_of(tag);
+                    v.bits = g.s.field_bits(tag);
+                    v.tag_signed = g.s.tys.is_signed_integer(tag);
+                    for x in variants { v.variants.push((g.m.text(x.name), if p? = x.payload => g.desc(p) else NONE, (bigint.to_i128(x.tag) or 0).wrap(i64))) }
+                }
+                .CUnion(_) => { v.name = g.m.text(str.format("<{}>", def.name)) }
+            }
+        }
+        _ => { v.name = g.m.text(str.format("<{}>", g.s.tys.show(t))) }
+    }
+    if v.nfields > 0 { v.fields = g.shared(fields) }
+    vs := new_data(8, true);
+    for (name, payload, tag) in v.variants {
+        vs.put_ptr(name);
+        put_int(&vs.bytes, tag.bits(u64), 8);
+        vs.put_ptr(payload)
+    }
+    d := new_data(8, true);
+    out := &d.bytes;
+    flag :: fn(x: bool) needs Alloc => out.push(if x => 1 else 0);
+    put_int(out, u64(v.kind), 4);
+    put_int(out, g.size_of(t), 4);
+    put_int(out, g.align_of(t), 8);
+    d.put_ptr(v.name);
+    put_int(out, u64(v.bits), 2);
+    flag(v.signed);
+    pad_to(out, 8);
+    d.put_ptr(v.elem);
+    d.put_ptr(v.err);
+    put_int(out, v.len, 8);
+    put_int(out, v.nfields, 8);
+    d.put_ptr(v.fields);
+    flag(v.named);
+    pad_to(out, 4);
+    put_int(out, v.flag_offset, 4);
+    put_int(out, v.tag_offset, 4);
+    put_int(out, v.payload_offset, 4);
+    out.push(v.tag_size.to(u8));
+    flag(v.tag_signed);
+    pad_to(out, 4);
+    put_int(out, u64(v.variants.len), 4);
+    d.put_ptr(if v.variants.len is 0 => NONE else g.shared(vs));
+    to := g.m.data_of(s) or @unreachable();
+    to^ = d;
+    s
+}

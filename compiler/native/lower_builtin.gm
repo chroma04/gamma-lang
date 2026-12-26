@@ -1,0 +1,615 @@
+// The builtins (`tir.Builtin`), the services of the system, atomics, and conversions between
+// numbers.
+
+/// Builtin `op` of type `t` on `args`.
+builtin :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, args: []const lir.Value) -> Val needs sema.Load {
+    g := b.g;
+    vals := list(Val);
+    tys := list(Ty);
+    lanes := list(u64);
+    for k, a in enumerate(args) {
+        if .Shuffle(nv) = op and k >= usize(nv) {
+            lanes.push(if .Word(_, bits) = a => bits else 0);
+            continue
+        }
+        vals.push(b.val_now(a));
+        tys.push(b.type_of(a))
+    }
+    match op {
+        .LaneEq => .LaneNe => .LaneLt => .LaneLe => .LaneGt => .LaneGe => .ReduceSum => .ReduceMin => .ReduceMax => return b.vector_builtin(span, t, op, tys.items, vals.items, lanes.items),
+        .MaskAll => .MaskAny => .MaskCount => .MaskFirst => .Select => .LaneMin => .LaneMax => .LaneAbs => .LaneConvert => .LaneMap(_) => return b.vector_builtin(span, t, op, tys.items, vals.items, lanes.items),
+        .Shuffle(_) => .Swizzle => .VecLoad => .VecStore => return b.vector_builtin(span, t, op, tys.items, vals.items, lanes.items),
+        .Unreachable => {
+            b.trap_now("reached `@unreachable()`", span);
+            return b.zero_val(t)
+        }
+        .Cover(id) => {
+            p := b.get_mem(.I64, b.sym_addr(g.m.extern("gm_cover_counts")));
+            skip := b.fresh();
+            b.when_false(p, skip);
+            _ = b.add(Ins(op: .AtomicAdd, ty: .U32, a: b.offset(p, u64(id) * 4), c: b.int(1)));
+            b.goto(skip);
+            b.start(skip);
+            return .Unit
+        }
+        .HeapAlloc => {
+            a := b.scalar(vals[1]);
+            bad := b.op2(.And, a, b.op_imm(.Sub, a, 1));
+            msg := "allocation alignment is not a power of two";
+            b.trap_imm(.Eq, a, 0, msg, span);
+            b.trap_true(bad, msg, span);
+            return .V(b.call_rt("gm_heap_alloc", .I64, [_]u32(b.scalar(vals[0]), a)[..]))
+        }
+        .HeapFree => {
+            xs := b.scalars_of(vals.items);
+            b.where_args(span, &xs);
+            b.do_rt("gm_heap_free", xs.items);
+            return .Unit
+        }
+        .HeapRemap => return .V(b.call_rt("gm_heap_remap", .I64, b.scalars_of(vals.items).items)),
+        .HeapPart => return vals[0],
+        .HeapPartEnd => .HeapPartsEnd => return .Unit,
+        .CopyElems => {
+            .Slice(_, elem) = g.kind_of(tys[0]) else return .Unit;
+            (d, n) := b.slice_parts(vals[0]);
+            (s, _) := b.slice_parts(vals[1]);
+            size := g.size_of(elem);
+            if size is 0 { return .Unit }
+            // The address of no elements may be null.
+            done := b.fresh();
+            b.when_false(n, done);
+            b.do_rt("memmove", [_]u32(d, s, b.op_imm(.Mul, n, size.to(i64)))[..]);
+            b.goto(done);
+            b.start(done);
+            return .Unit
+        }
+        .Sys(sop) => return b.system_call(t, sop, tys.items, vals.items),
+        .Asm(_) => {
+            b.give_up(span, "`@asm`");
+            return b.zero_val(t)
+        }
+        .Fiber => return b.new_fiber(span, t, args),
+        .AllocTag => .AllocCheck => {
+            if not g.opts.debug { return .Unit }
+            (p, n) := b.slice_parts(vals[3]);
+            xs := list(u32);
+            for k in 0..3 { xs.push(b.scalar(vals[k])) }
+            xs.extend([_]u32(p, n, b.scalar(vals[4]), b.scalar(vals[5]))[..]);
+            if op is .AllocCheck { b.where_args(span, &xs) }
+            b.do_rt(if op is .AllocTag => "gm_alloc_tag" else "gm_alloc_check", xs.items);
+            return .Unit
+        }
+        _ => {}
+    }
+    b.builtin_vals(span, t, op, tys.items, vals.items)
+}
+
+scalars_of :: fn(b: ^Body, vals: []const Val) -> List(u32) needs Alloc {
+    out := list(u32);
+    for v in vals { out.push(b.scalar(v)) }
+    out
+}
+
+/// Builtin `op` of type `t` on plain values.
+builtin_vals :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, tys: []const Ty, vals: []const Val) -> Val needs sema.Load {
+    g := b.g;
+    v0 := vals[0];
+    at := tys[0];
+    fl: u16 = if .Float(bits) = g.kind_of(at) => bits else 0;
+    match op {
+        .Convert => .Trunc => .Narrow => .Round => .Floor => .Ceil => .Checked => .Sat => b.convert_num(span, t, op, at, v0),
+        .Bits => {
+            if g.rep_of(t) is .Unit { return .Unit }
+            s := b.temp_slot(t);
+            size := g.size_of(t);
+            from := g.size_of(at);
+            b.clear_tail(s, size, from.min(size));
+            if from <= size { b.store_at(at, s, v0) } else { b.copy_mem(s, b.addr_of(at, v0), size) }
+            // The bits past the width of the type go.
+            if n? = g.num_of(t) and not num_exact(n) and n.size > 8 { return b.wide(n, b.get_mem(.I64, s), b.get_mem(.I64, s, 8)) }
+            b.value_at(t, s)
+        }
+        .Cast => {
+            p := b.scalar(v0);
+            al := g.pointee_align(t);
+            // A pointer to something at least as aligned is aligned already.
+            if al > 1 and g.opts.checks and g.pointee_align(at) < al {
+                _ = b.add(Ins(op: .Check, cc: .Ne, a: b.op_imm(.And, p, (al - 1).to(i64)), imm: 0, c: p, x: b.site(.Misaligned, "", span, al.to(u32))))
+            }
+            .V(p)
+        }
+        .Addr => .ToPtr => .V(b.scalar(v0)),
+        .PtrAdd => .PtrSub => .PtrDiff => {
+            .ManyPtr(_, elem) = g.kind_of(at) else @unreachable();
+            stride := g.size_of(elem);
+            p := b.scalar(v0);
+            x := b.scalar(vals[1]);
+            if op is .PtrDiff {
+                if stride is 0 { return .V(b.int(0)) }
+                d := b.op2(.Sub, p, x);
+                return .V(if stride is 1 => d else b.op2(.DivS, d, b.int(stride.to(i64))))
+            }
+            if op is .PtrAdd { return .V(b.element(p, x, stride)) }
+            .V(b.op2(.Sub, p, b.op_imm(.Mul, x, stride.to(i64))))
+        }
+        .Tag => b.value_at(t, b.addr_of(at, v0)),
+        .FromTag => b.from_tag(span, t, at, v0),
+        .Min => .Max => b.least(t, op is .Min, v0, vals[1]),
+        .Clamp => {
+            if fl is not 0 { return b.least(t, true, b.least(t, false, v0, vals[1]), vals[2]) }
+            low := b.ordered(at, .Lt, v0, vals[1]);
+            high := b.ordered(at, .Gt, v0, vals[2]);
+            b.pick(t, low, vals[1], b.pick(t, high, vals[2], v0))
+        }
+        .Abs => {
+            if fl is 16 { return .V(b.op_imm(.And, b.scalar(v0), 0x7fff)) }
+            if fl is not 0 { return .V(b.add(Ins(op: .Fabs, ty: float_mt(fl), a: b.scalar(v0)))) }
+            n := g.num_of(at) or @unreachable();
+            if not n.signed or n.size is 0 { return v0 }
+            msg := "integer overflow in `abs`";
+            if n.size > 8 {
+                (lo, hi) := b.halves(true, v0);
+                if g.opts.checks { b.trap_true(b.op2(.And, b.cmp_imm(.Eq, lo, 0), b.cmp_imm(.Eq, hi, num_min(Num(signed: true, bits: n.bits - 64, size: 8)))), msg, span) }
+                zero := b.int(0);
+                neg := b.wide_binary(span, t, .Sub(.Wrap), t, n, .At(b.pair(zero, zero)), v0);
+                return b.pick(t, b.cmp_imm(.Lt, hi, 0), neg, v0)
+            }
+            x := b.scalar(v0);
+            if g.opts.checks { b.trap_imm(.Eq, x, num_min(n), msg, span) }
+            .V(b.normal(n, b.choose(b.cmp_imm(.Lt, x, 0), b.add(Ins(op: .Neg, a: x)), x)))
+        }
+        .AbsDiff => {
+            n := g.num_of(at) or @unreachable();
+            if n.size is 0 { return .Unit }
+            more := b.ordered(at, .Gt, v0, vals[1]);
+            un := Num(signed: false, bits: n.bits, size: n.size);
+            if n.size > 8 {
+                p := b.wide_binary(span, t, .Sub(.Wrap), t, un, v0, vals[1]);
+                q := b.wide_binary(span, t, .Sub(.Wrap), t, un, vals[1], v0);
+                return b.pick(t, more, p, q)
+            }
+            x := b.scalar(v0);
+            y := b.scalar(vals[1]);
+            .V(b.normal(un, b.choose(more, b.op2(.Sub, x, y), b.op2(.Sub, y, x))))
+        }
+        .IsNan => {
+            x := b.float_in(fl, b.scalar(v0));
+            .V(b.add(Ins(op: .Fcmp, ty: float_mt(fl), cc: .Ne, a: x, b: x)))
+        }
+        .IsInf => .IsFinite => {
+            mt := float_mt(fl);
+            x := b.add(Ins(op: .Fabs, ty: mt, a: b.float_in(fl, b.scalar(v0))));
+            inf := b.add(Ins(op: .Fconst, ty: mt, imm: if mt is .F32 => 0x7f80_0000 else 0x7ff0_0000_0000_0000));
+            .V(b.add(Ins(op: .Fcmp, ty: mt, cc: if op is .IsInf => .Eq else .Ult, a: x, b: inf)))
+        }
+        .SignBit => {
+            x := b.scalar(v0);
+            raw := if fl is 16 => x else b.add(Ins(op: .FToBits, ty: float_mt(fl), a: x));
+            .V(b.op_imm(.And, b.op_imm(.Shr, raw, i64(fl) - 1), 1))
+        }
+        .Sqrt => .V(b.float_out(fl, b.add(Ins(op: .Fsqrt, ty: float_mt(fl), a: b.float_in(fl, b.scalar(v0)))))),
+        .Fma => {
+            xs := list(u32);
+            for v in vals { xs.push(b.float_in(fl, b.scalar(v))) }
+            .V(b.float_out(fl, b.call_rt(if fl is 32 => "fmaf" else "fma", float_mt(fl), xs.items)))
+        }
+        .AtomicLoad => .AtomicStore => .AtomicSwap => .AtomicCas => .AtomicRmw(_) => .VolatileLoad => .VolatileStore => b.atomic(span, t, op, tys, vals),
+        .Clz => .Ctz => .Popcount => .Bswap => .Bitreverse => .Rotl => .Rotr => b.bit_op(span, t, op, at, vals),
+        .Pow(flavor) => b.pow(span, t, flavor, at, vals),
+        .CstrLen => .V(b.call_rt("strlen", .I64, [_]u32(b.scalar(v0))[..])),
+        .Fence => {
+            _ = b.add(Ins(op: .Fence));
+            .Unit
+        }
+        .BlackBox => {
+            if g.rep_of(t) is .Unit { return .Unit }
+            s := b.temp_slot(t);
+            b.store_at(t, s, v0);
+            // A read that the optimizer knows nothing about.
+            if .Scalar(mt) = g.rep_of(t) { return .V(b.add(Ins(op: .Load, ty: mt, a: s, n: 1))) }
+            _ = b.add(Ins(op: .Load, ty: .U8, a: s, n: 1));
+            .At(s)
+        }
+        .Hash => {
+            seed := b.op2(.Xor, b.int(HASH_SEED.bits(i64)), b.scalar(vals[1]));
+            .V(b.mix(at, v0, seed))
+        }
+        _ => {
+            b.give_up(span, "this builtin");
+            b.zero_val(t)
+        }
+    }
+}
+
+HASH_SEED: u64 : 0xcbf2_9ce4_8422_2325
+
+/// The alignment of what a pointer of type `t` points to; 1 for other types.
+pointee_align :: fn(g: ^Gen, t: Ty) -> u64 needs Alloc => match g.kind_of(t) {
+    .Ptr(_, p) => .ManyPtr(_, p) => g.align_of(p),
+    .Optional(inner) => g.pointee_align(inner),
+    _ => 1,
+}
+
+/// `x` if `c` is not 0, else `y`, of type `t`.
+pick :: fn(b: ^Body, t: Ty, c: u32, x, y: Val) -> Val needs Alloc => match b.g.rep_of(t) {
+    .Unit => .Unit,
+    .Scalar(mt) => .V(b.choose(c, b.scalar(x), b.scalar(y), if is_float_mt(mt) => mt else .I64)),
+    .Mem => {
+        p := b.scalar_at(x);
+        q := b.scalar_at(y);
+        if b.g.size_of(t) is 16 {
+            return .At(b.pair(b.choose(c, b.get_mem(.I64, p), b.get_mem(.I64, q)), b.choose(c, b.get_mem(.I64, p, 8), b.get_mem(.I64, q, 8))))
+        }
+        .At(b.choose(c, p, q))
+    }
+}
+
+/// The least (or the greatest) of the numbers `x` and `y` of type `t`. For floats, the other
+/// one if one is a NaN, and -0.0 is less than 0.0.
+least :: fn(b: ^Body, t: Ty, least_: bool, x, y: Val) -> Val needs Alloc {
+    .Float(bits) = b.g.kind_of(t) else return b.pick(t, b.ordered(t, if least_ => .Lt else .Gt, x, y), x, y);
+    p := b.scalar(x);
+    q := b.scalar(y);
+    f := if least_ => "gm_nt_fmin" else "gm_nt_fmax";
+    if bits is 32 {
+        r := b.call_rt(f, .F64, [_]u32(b.add(Ins(op: .FToF, ty: .F64, a: p)), b.add(Ins(op: .FToF, ty: .F64, a: q)))[..]);
+        return .V(b.add(Ins(op: .FToF, ty: .F32, a: r)))
+    }
+    .V(b.float_out(bits, b.call_rt(f, .F64, [_]u32(b.float_in(bits, p), b.float_in(bits, q))[..])))
+}
+
+/// The unit variant of an enum with the tag `v`, or null.
+from_tag :: fn(b: ^Body, span: source.Span, t: Ty, at: Ty, v: Val) -> Val needs Alloc {
+    g := b.g;
+    .Optional(u) = g.kind_of(t) else @unreachable();
+    un := g.union_of(u) or {
+        b.give_up(span, "a conversion to this type");
+        return .Unit
+    };
+    n := g.num_of(at) or @unreachable();
+    res := b.temp_slot(t);
+    b.zero_mem(res, g.size_of(t));
+    done := b.fresh();
+    for k, x in enumerate(un.variants) {
+        // A tag that the number cannot be.
+        if x.payload is not null or not holds(n, x.tag) { continue }
+        next := b.fresh();
+        b.when_false(b.equal(at, v, b.int_const(at, x.tag)), next);
+        b.store_at(t, res, b.make_some(t, b.make_variant(u, k.to(u32), null)));
+        b.goto(done);
+        b.start(next)
+    }
+    b.goto(done);
+    b.start(done);
+    .At(res)
+}
+
+/// Whether `v` is a value of the integer type `n`.
+holds :: fn(n: Num, v: bigint.Int) -> bool needs Alloc {
+    if not v.is_negative() { return bigint.bits(v) <= u64(n.bits) -| (if n.signed => 1 else 0) }
+    // -2^(n-1) ..= -1: the magnitude less one has at most n - 1 bits.
+    n.signed and n.bits > 0 and bigint.bits(bigint.sub(bigint.neg(v), bigint.one())) <= u64(n.bits) - 1
+}
+
+/// Counts, reversals, swaps and rotations of the bits of an integer.
+bit_op :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, at: Ty, vals: []const Val) -> Val needs Alloc {
+    n := b.g.num_of(at) or @unreachable();
+    tn := b.g.num_of(t) or @unreachable();
+    if op is .Bswap and n.bits % 8 is not 0 {
+        b.give_up(span, "`@bswap` of a part of a byte");
+        return b.zero_val(t)
+    }
+    if n.size is 0 { return b.int_of(tn, b.int(0), b.int(0)) }
+    bits := i64(n.bits);
+    if n.size > 8 or op is .Bitreverse {
+        (lo, hi) := b.halves(false, vals[0]);
+        code: i64 = match op {
+            .Clz => 0,
+            .Ctz => 1,
+            .Popcount => 2,
+            .Bswap => 3,
+            .Bitreverse => 4,
+            .Rotl => 5,
+            _ => 6,
+        };
+        k := if op is .Rotl or op is .Rotr => b.halves(false, vals[1]).0 else b.int(0);
+        s := b.slot_bytes(16, 16);
+        b.do_rt("gm_nt_bits", [_]u32(s, lo, hi, b.int(code), b.int(bits), k)[..]);
+        return b.int_of(tn, b.get_mem(.I64, s), b.get_mem(.I64, s, 8))
+    }
+    un := Num(signed: false, bits: n.bits, size: n.size);
+    x := b.scalar(vals[0]);
+    if n.signed { x = b.normal(un, x) }
+    r := match op {
+        .Clz => {
+            if bits is 64 { return b.int_of(tn, b.choose(x, b.op_imm(.Xor, b.add(Ins(op: .Bsr, a: b.op_imm(.Or, x, 1))), 63), b.int(64)), b.int(0)) }
+            // The highest bit of `2 * x + 1` is one past that of `x`, and 0 if `x` is 0.
+            b.op2(.Sub, b.int(bits), b.add(Ins(op: .Bsr, a: b.op_imm(.Or, b.op_imm(.Shl, x, 1), 1))))
+        }
+        .Ctz => {
+            if bits is 64 { return b.int_of(tn, b.choose(x, b.add(Ins(op: .Bsf, a: b.op2(.Or, x, b.int(@min_value(i64))))), b.int(64)), b.int(0)) }
+            b.add(Ins(op: .Bsf, a: b.op2(.Or, x, b.int(i64(1) << n.bits))))
+        }
+        .Popcount => b.popcount(x),
+        .Bswap => b.op_imm(.Shr, b.add(Ins(op: .Bswap, a: x)), 64 - bits),
+        _ => {
+            k := b.halves(false, vals[1]).0;
+            if bits in (32, 64) {
+                by := if op is .Rotl => k else b.add(Ins(op: .Neg, a: k));
+                b.add(Ins(op: .Rotl, ty: if bits is 32 => .U32 else .I64, a: x, b: by))
+            } else {
+                m := b.op2(.RemU, k, b.int(bits));
+                l := if op is .Rotl => m else b.op2(.Sub, b.int(bits), m);
+                b.op2(.Or, b.op2(.Shl, x, l), b.op2(.Shr, x, b.op2(.Sub, b.int(bits), l)))
+            }
+        }
+    };
+    b.int_of(tn, r, b.int(0))
+}
+
+popcount :: fn(b: ^Body, x0: u32) -> u32 needs Alloc {
+    m1 := b.int(0x5555_5555_5555_5555);
+    m2 := b.int(0x3333_3333_3333_3333);
+    m4 := b.int(0x0f0f_0f0f_0f0f_0f0f);
+    x := b.op2(.Sub, x0, b.op2(.And, b.op_imm(.Shr, x0, 1), m1));
+    x = b.op2(.Add, b.op2(.And, x, m2), b.op2(.And, b.op_imm(.Shr, x, 2), m2));
+    x = b.op2(.And, b.op2(.Add, x, b.op_imm(.Shr, x, 4)), m4);
+    b.op_imm(.Shr, b.op2(.Mul, x, b.int(0x0101_0101_0101_0101)), 56)
+}
+
+/// An integer power.
+pow :: fn(b: ^Body, span: source.Span, t: Ty, fl: ast.Flavor, at: Ty, vals: []const Val) -> Val needs Alloc {
+    n := b.g.num_of(at) or {
+        b.give_up(span, "a power of floats");
+        return b.zero_val(t)
+    };
+    if n.size is 0 { return .Unit }
+    (lo, hi) := b.halves(n.signed, vals[0]);
+    e := b.halves(false, vals[1]).0;
+    s := b.slot_bytes(16, 16);
+    sign := b.int(if n.signed => 1 else 0);
+    over := b.call_rt("gm_nt_pow", .I64, [_]u32(s, lo, hi, e, b.int(i64(n.bits)), sign)[..]);
+    r := b.int_of(n, b.get_mem(.I64, s), b.get_mem(.I64, s, 8));
+    if fl is .Wrap or (fl is .Checked and not b.g.opts.checks) { return r }
+    if fl is .Checked {
+        ok := b.fresh();
+        b.when_false(over, ok);
+        // The message names the operands.
+        base := b.addr_of(at, vals[0]);
+        xs := list(u32);
+        xs.extend([_]u32(base, b.int(i64(n.bits)), sign, e)[..]);
+        b.where_args(span, &xs);
+        b.do_rt("gm_trap_pow", xs.items);
+        b.end(Ins(op: .Unreachable));
+        b.start(ok);
+        return r
+    }
+    even := b.op_imm(.Xor, b.op_imm(.And, e, 1), 1);
+    up := if n.signed => b.op2(.Or, b.op_imm(.Xor, b.cmp_imm(.Lt, hi, 0), 1), even) else b.int(1);
+    if n.size <= 8 and n.signed { up = b.op2(.Or, b.cmp_imm(.Gt, lo, 0), even) }
+    b.finish_int(fl, t, at, n, r, over, up)
+}
+
+/// The arguments that operations of the system take for these values: a slice is its address
+/// and its length.
+system_call :: fn(b: ^Body, t: Ty, op: tir.SysOp, tys: []const Ty, vals: []const Val) -> Val needs Alloc {
+    if op is .EnvArgs { return b.env_args() }
+    if op is .EnvVar { return b.env_var(t, vals[0]) }
+    raw := b.g.s.tys.intern(.Rawptr);
+    word := b.g.s.tys.usize_ty();
+    ats := list(Ty);
+    avs := list(Val);
+    for k, v in enumerate(vals) {
+        if b.g.kind_of(tys[k]) is .Slice(_) {
+            (p, n) := b.slice_parts(v);
+            ats.extend([_]Ty(raw, word)[..]);
+            avs.extend([_]Val(.V(p), .V(n))[..])
+        } else {
+            ats.push(tys[k]);
+            avs.push(v)
+        }
+    }
+    b.invoke(Target(sym: b.g.m.extern(str.format("gm_{}", tir.sys_name(op))), c: true), avs.items, ats.items, t)
+}
+
+/// An atomic or volatile access.
+atomic :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, tys: []const Ty, vals: []const Val) -> Val needs sema.Load {
+    g := b.g;
+    .Ptr(_, elem) = g.kind_of(tys[0]) else @unreachable();
+    p := b.scalar(vals[0]);
+    rep := g.rep_of(elem);
+    if rep is .Unit { return b.zero_val(t) }
+    if rep is .Mem and op in (.VolatileLoad, .VolatileStore) {
+        if op is .VolatileStore {
+            b.store_at(elem, p, vals[1]);
+            return .Unit
+        }
+        s := b.temp_slot(t);
+        b.copy_mem(s, p, g.size_of(t));
+        return .At(s)
+    }
+    .Scalar(mt) = rep else {
+        b.give_up(span, "atomic operations on more than 64 bits");
+        return b.zero_val(t)
+    };
+    match op {
+        .VolatileLoad => .AtomicLoad => .V(b.clean(elem, b.add(Ins(op: .Load, ty: mt, a: p, n: 1)))),
+        .VolatileStore => {
+            b.set_mem(mt, p, b.scalar(vals[1]));
+            .Unit
+        }
+        _ => {
+            if is_float_mt(mt) {
+                b.give_up(span, "atomic operations on floats");
+                return b.zero_val(t)
+            }
+            x := b.scalar(vals[1]);
+            match op {
+                .AtomicStore => {
+                    _ = b.add(Ins(op: .AtomicSwap, ty: mt, a: p, c: x));
+                    .Unit
+                }
+                .AtomicSwap => .V(b.add(Ins(op: .AtomicSwap, ty: mt, a: p, c: x))),
+                .AtomicCas => {
+                    old := b.add(Ins(op: .AtomicCas, ty: mt, a: p, b: x, c: b.scalar(vals[2])));
+                    b.optional(t, b.cmp(.Ne, old, x), fn() -> Val needs Alloc => .V(old))
+                }
+                .AtomicRmw(rmw) => {
+                    if rmw is .Add { return .V(b.add(Ins(op: .AtomicAdd, ty: mt, a: p, c: x))) }
+                    if rmw is .Sub { return .V(b.add(Ins(op: .AtomicAdd, ty: mt, a: p, c: b.add(Ins(op: .Neg, a: x))))) }
+                    // Any other operation: tried until no other thread came between.
+                    seen := b.slot_bytes(8, 8);
+                    b.set_mem(.I64, seen, b.add(Ins(op: .Load, ty: mt, a: p, n: 1)));
+                    again := b.fresh();
+                    done := b.fresh();
+                    b.goto(again);
+                    b.start(again);
+                    old := b.get_mem(.I64, seen);
+                    new_ := match rmw {
+                        .And => b.op2(.And, old, x),
+                        .Or => b.op2(.Or, old, x),
+                        .Xor => b.op2(.Xor, old, x),
+                        _ => b.choose(b.ordered(elem, if rmw is .Max => .Gt else .Lt, .V(old), .V(x)), old, x),
+                    };
+                    now := b.add(Ins(op: .AtomicCas, ty: mt, a: p, b: old, c: new_));
+                    b.set_mem(.I64, seen, now);
+                    b.end(Ins(op: .BrCmp, cc: .Eq, a: now, b: old, x: done, n: again));
+                    b.start(done);
+                    .V(b.get_mem(.I64, seen))
+                }
+                _ => @unreachable(),
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------
+// Conversions between numbers (§6.5, §6.6)
+// ---------------------------------------------------------------------------------
+
+/// Conversion `op` of `v`, of type `src`, to type `t`.
+convert_num :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, src: Ty, v: Val) -> Val needs Alloc {
+    g := b.g;
+    target := t;
+    if op is .Checked {
+        if .Optional(x) = g.kind_of(t) { target = x }
+    }
+    if .Float(bits) = g.kind_of(src) {
+        if .Float(to_) = g.kind_of(target) {
+            if bits is to_ { return v }
+            if to_ is 16 { return .V(b.float_out(16, b.to_f64(src, b.scalar(v)))) }
+            x := b.to_f64(src, b.scalar(v));
+            return .V(if to_ is 32 => b.add(Ins(op: .FToF, ty: .F32, a: x)) else x)
+        }
+        n := g.num_of(target) or {
+            b.give_up(span, str.format("converting to `{}`", g.s.tys.show(target)));
+            return b.zero_val(t)
+        };
+        return b.float_to_int(span, t, op, n, b.to_f64(src, b.scalar(v)))
+    }
+    // The source as an integer: also a `bool`, an enum (its tag) and a `#bits` struct.
+    (st, off) := g.bits_under(src);
+    sn := if g.kind_of(src) is .Bool => Num(signed: false, bits: 1, size: 1) else g.num_of(st) or {
+        b.give_up(span, str.format("converting from `{}`", g.s.tys.show(src)));
+        return b.zero_val(t)
+    };
+    x := if .At(a) = v and g.kind_of(src) is .Adt(_) => b.value_at(st, a, off) else v;
+    if .Float(to_) = g.kind_of(target) { return .V(b.int_to_float(to_, sn, x)) }
+    if g.bits_layout_of(target) is not null {
+        bl := g.s.bits_layout(target) or @unreachable();
+        un := g.num_of(bl.int_ty) or @unreachable();
+        (lo, hi) := b.halves(sn.signed, x);
+        return b.bits_whole(target, bl.int_ty, lo, if un.size > 8 => hi else b.int(0))
+    }
+    n := g.num_of(target) or {
+        b.give_up(span, str.format("converting to `{}`", g.s.tys.show(target)));
+        return b.zero_val(t)
+    };
+    b.int_to_int(span, t, op, target, n, sn, x)
+}
+
+bits_layout_of :: fn(g: ^Gen, t: Ty) -> ?u32 needs Alloc => if .Adt(id, _) = g.kind_of(t) and .Struct(def) = g.s.adts[id].kind and def.bits is not null => id else null
+
+int_to_int :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, target: Ty, n: Num, sn: Num, x: Val) -> Val needs Alloc {
+    fits_always := within(sn, n);
+    if n.size <= 8 and sn.size <= 8 and (fits_always or op in (.Convert, .Trunc, .Round, .Floor, .Ceil)) and op is not .Checked {
+        if n.size is 0 { return .Unit }
+        // The bits are the same if the values are, for a register holds the value.
+        return .V(if fits_always => b.scalar(x) else b.normal(n, b.scalar(x)))
+    }
+    (lo, hi) := b.halves(sn.signed, x);
+    r := b.int_of(n, lo, hi);
+    fits := if fits_always => b.int(1) else b.in_range(n, sn, lo, hi);
+    match op {
+        .Checked => b.optional(t, fits, fn() -> Val needs Alloc => r),
+        .Sat => {
+            if n.size is 0 { return .Unit }
+            up := if sn.signed => b.cmp_imm(.Ge, hi, 0) else b.int(1);
+            b.finish_int(.Sat, t, target, n, r, b.op_imm(.Xor, fits, 1), up)
+        }
+        .Narrow => {
+            if b.g.opts.checks and not fits_always {
+                msg := "integer conversion out of range";
+                if n.size <= 8 and sn.size <= 8 and not sn.signed {
+                    b.trap_imm(.Ugt, lo, num_max(n), msg, span)
+                } else if n.size <= 8 and sn.size <= 8 and n.bits < 64 and n.size > 0 {
+                    b.trap_cmp(.Ne, b.scalar(r), lo, msg, span)
+                } else {
+                    b.trap_imm(.Eq, fits, 0, msg, span)
+                }
+            }
+            r
+        }
+        _ => r,
+    }
+}
+
+/// Whether the number with the halves `lo` and `hi`, of type `sn`, is one of type `n`.
+in_range :: fn(b: ^Body, n: Num, sn: Num, lo, hi: u32) -> u32 needs Alloc {
+    if n.size <= 8 {
+        if n.size is 0 { return b.cmp_imm(.Eq, b.op2(.Or, lo, hi), 0) }
+        if not sn.signed {
+            ok := b.cmp(.Ule, lo, b.int(num_max(n)));
+            return if sn.size > 8 => b.op2(.And, ok, b.cmp_imm(.Eq, hi, 0)) else ok
+        }
+        r := b.normal(n, lo);
+        top := if n.signed => b.op_imm(.Sar, r, 63) else b.int(0);
+        return b.op2(.And, b.cmp(.Eq, r, lo), b.cmp(.Eq, top, hi))
+    }
+    ok := b.cmp(.Eq, b.wide_top(n, hi), hi);
+    if n.signed is sn.signed => ok else b.op2(.And, ok, b.cmp_imm(.Ge, hi, 0))
+}
+
+int_to_float :: fn(b: ^Body, bits: u16, sn: Num, x: Val) -> u32 needs Alloc {
+    mt: Mt = float_mt(bits);
+    if sn.size <= 8 and (sn.signed or sn.bits < 64) { return b.float_out(bits, b.add(Ins(op: .IntToF, ty: mt, a: b.scalar(x)))) }
+    (lo, hi) := b.halves(sn.signed, x);
+    b.float_out(bits, b.call_rt(if bits is 32 => "gm_nt_int_f32" else "gm_nt_int_f64", mt, [_]u32(lo, hi, b.int(if sn.signed => 1 else 0))[..]))
+}
+
+/// Conversion `op` of the `f64` `x` to the integer type `n`; the result has type `t`.
+float_to_int :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, n: Num, x: u32) -> Val needs Alloc {
+    msg := "float to integer conversion out of range";
+    if n.bits < 64 and n.size > 0 and op in (.Trunc, .Convert, .Narrow) {
+        // What does not fit in 64 bits converts to the least number of 64 bits.
+        r := b.add(Ins(op: .FToInt, ty: .F64, a: x));
+        if not b.g.opts.checks { return .V(b.normal(n, r)) }
+        b.trap_cmp(.Ne, b.normal(n, r), r, msg, span);
+        return .V(r)
+    }
+    mode: i64 = match op {
+        .Round => 1,
+        .Floor => 2,
+        .Ceil => 3,
+        .Sat => 4,
+        _ => 0,
+    };
+    s := b.slot_bytes(16, 16);
+    xs := [_]u32(x, s, b.int(mode), b.int(i64(n.bits)), b.int(if n.signed => 1 else 0));
+    status := b.call_rt("gm_nt_f64_int", .I64, xs[..]);
+    r := b.int_of(n, b.get_mem(.I64, s), b.get_mem(.I64, s, 8));
+    // Bit 0: in range; bit 1: and exact.
+    if op is .Checked { return b.optional(t, b.op_imm(.And, b.op_imm(.Shr, status, 1), 1), fn() -> Val needs Alloc => r) }
+    if op is not .Sat and b.g.opts.checks { b.trap_imm(.Eq, b.op_imm(.And, status, 1), 0, msg, span) }
+    r
+}

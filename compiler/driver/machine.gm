@@ -1,0 +1,90 @@
+// `--backend=native`: builds with the native back end (`native/`), which makes the program's
+// object file itself. The C compiler makes only the runtime, once, and links.
+
+native :: import "../native"
+
+/// Whether the native back end can build for `opts`; reports why not.
+native_supported :: fn(opts: ^const Options) -> bool needs Err {
+    why: ?string = null;
+    if opts.target.arch is not "X86_64" or opts.target.os is not "Linux" {
+        why = "is for x86-64 Linux only so far"
+    } else if opts.mode is .Safe {
+        why = "has no Safe mode yet"
+    } else if opts.debug_info {
+        why = "has no debug information (`-g`) yet"
+    } else if opts.emit_c {
+        why = "makes no C to emit"
+    }
+    if x? = why {
+        eprint("gamma: the native back end {}: use `--backend=c`\n", x);
+        return false
+    }
+    true
+}
+
+/// `compile_entries` by the native back end.
+compile_native :: fn(s: ^sema.Sema, entries: []const u32, select: bool, exe: string, opts: Options) -> bool needs Alloc + Clock + Env + Err + Fs + Proc + Rand + Sys {
+    if not native_supported(&opts) { return false }
+    tc := opts.toolchain or {
+        eprint("gamma: {}\n", opts.toolchain_error or "");
+        return false
+    };
+    roots := list(u32);
+    roots.extend(entries);
+    for f in s.export_fns { if f not in roots { roots.push(f) } }
+    if not check.prepare_codegen(s, roots.items) { return false }
+    p := sema.prog(s);
+    out := native.generate(&p, entries, select, native.Options(checks: opts.mode is not .Fast, debug: opts.mode is .Debug)) or u => {
+        report_unsupported(s, cgen.Unsup(message: u.message, span: u.span));
+        return false
+    };
+    // The runtime, with the functions that only this back end uses.
+    rt := load.runtime_dir(load.std_root());
+    rt_h := runtime_text("gm_rt.h") or return false;
+    rt_c := read_runtime_c(rt) or return false;
+    rt_n := runtime_text("rt_native.c") or return false;
+    source_ := str.format("#define GM_RT_SEPARATE 1\n{}\n{}\n{}", rt_h, rt_c, rt_n);
+    flags := rt_flags(&opts);
+    made := list(string);
+    defer for o in made { _ = fs.remove_all(o) };
+    runtime := runtime_object(&tc, flags.items, source_, "gm_nt", compiler_version(&tc)) or {
+        // No cache: beside the program.
+        c_file := str.format("{}.rt.tmp-{}.c", exe, pid_token());
+        o_file := str.format("{}.rt.tmp-{}.o", exe, pid_token());
+        made.push(c_file);
+        made.push(o_file);
+        if not write_output(c_file, source_) { return false }
+        argv := command(&tc, flags.items, [_]string("-c", "-o", o_file, c_file)[..]);
+        if not run_compiler(&tc, argv.items) { return false }
+        o_file
+    };
+    obj := str.format("{}.tmp-{}.o", exe, pid_token());
+    made.push(obj);
+    if not write_output(obj, out.object.items) { return false }
+    extras := opts.extras or pkg.extras();
+    link := no_link();
+    if not pkg.is_empty(&extras) {
+        link = package_link(&extras, &tc, exe, opts.mode is .Debug, false, opts.target) or e => {
+            eprint("{}\n", e);
+            return false
+        }
+    }
+    defer remove_objects(&link);
+    tail := list(string);
+    for x in ("-o", exe, obj, runtime) { tail.push(x) }
+    tail.extend(link.objects.items);
+    tail.extend(tc.ldflags);
+    tail.extend(library_args(&link, out.libs, opts.target).items);
+    for x in ("-lm", "-pthread") { tail.push(x) }
+    argv := command(&tc, empty_slice(string), tail.items);
+    run_compiler(&tc, argv.items)
+}
+
+/// Writes `bytes` to `path`, reporting a failure.
+write_output :: fn(path: string, bytes: []const u8) -> bool needs Alloc + Err + Fs {
+    fs.write_all(path, bytes) or {
+        eprint("gamma: cannot write `{}`\n", path);
+        return false
+    };
+    true
+}

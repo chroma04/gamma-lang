@@ -1,0 +1,775 @@
+// Operators on numbers, with the checks of §7.4.
+//
+// An integer of up to 64 bits is a 64-bit value, extended by its type. One of more than 64
+// bits is 16 bytes in memory, its halves; what is not made of a few instructions on them, the
+// runtime does (`runtime/rt_native.c`).
+
+ast :: import "../ast"
+
+ALL_ONES: i64 : -1
+
+/// The least and the greatest value of `n` (as 64 bits; for up to 64 bits).
+num_min :: fn(n: Num) -> i64 => if not n.signed => 0 else if n.bits is 0 => 0 else i64(-1) <<% (n.bits - 1)
+
+num_max :: fn(n: Num) -> i64 {
+    if n.bits is 0 { return 0 }
+    if n.signed { return ~num_min(n) }
+    if n.bits >= 64 => ALL_ONES else (i64(1) <<% n.bits) -% 1
+}
+
+/// Whether all values of `a` are values of `b`.
+within :: fn(a, b: Num) -> bool {
+    if a.signed and not b.signed { return false }
+    if a.signed is b.signed => a.bits <= b.bits else a.bits < b.bits
+}
+
+is_vector :: fn(g: ^const Gen, t: Ty) -> bool => match g.kind_of(t) {
+    .Array(_, _, kind) => kind is .Simd or kind is .Math,
+    _ => false,
+}
+
+/// The halves of the integer `v`, of a type of any width with sign `signed`.
+halves :: fn(b: ^Body, signed: bool, v: Val) -> (u32, u32) needs Alloc => match v {
+    .At(a) => (b.get_mem(.I64, a), b.get_mem(.I64, a, 8)),
+    .V(x) => (x, if signed => b.op_imm(.Sar, x, 63) else b.int(0)),
+    .Unit => (b.int(0), b.int(0)),
+}
+
+/// The integer of type `n`, of more than 64 bits, with these halves, cut to its width.
+wide :: fn(b: ^Body, n: Num, lo, hi: u32) -> Val needs Alloc => .At(b.pair(lo, b.wide_top(n, hi)))
+
+/// The high half `hi` cut to the bits that `n` has there.
+wide_top :: fn(b: ^Body, n: Num, hi: u32) -> u32 needs Alloc => b.normal(Num(signed: n.signed, bits: n.bits - 64, size: 8), hi)
+
+/// The integer with the halves `lo` and `hi` as a value of type `n`, cut to its width.
+int_of :: fn(b: ^Body, n: Num, lo, hi: u32) -> Val needs Alloc => if n.size is 0 => .Unit else if n.size > 8 => b.wide(n, lo, hi) else .V(b.normal(n, lo))
+
+/// The operator `op` on `x` and `y`, a value of type `t`.
+binary :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.BinOp, x, y: lir.Value) -> Val needs sema.Load {
+    g := b.g;
+    lt := b.type_of(x);
+    if g.is_vector(t) { return b.vector_binary(span, t, op, b.val(x), b.val(y)) }
+    if op in (.Lt, .Le, .Gt, .Ge) { return .V(b.ordered(lt, op, b.val_now(x), b.val_now(y))) }
+    if g.kind_of(lt) is .Float(_) { return .V(b.float_binary(lt, op, b.use(x), b.use(y))) }
+    n := g.num_of(lt) or {
+        b.give_up(span, str.format("this operator on `{}`", g.s.tys.show(lt)));
+        return .Unit
+    };
+    if op is .Shl(_) or op is .Shr { return b.shift_op(span, t, op, lt, n, b.val(x), b.bound(y)) }
+    b.int_binary(span, t, op, lt, n, b.val(x), b.val(y))
+}
+
+flavor_of :: fn(op: tir.BinOp) -> ast.Flavor => match op {
+    .Add(f) => .Sub(f) => .Mul(f) => .Shl(f) => f,
+    _ => .Checked,
+}
+
+/// The integer operator `op` (not a shift) on `x` and `y` of type `lt`.
+int_binary :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.BinOp, lt: Ty, n: Num, x, y: Val) -> Val needs Alloc {
+    if n.size is 0 { return .Unit }
+    if n.size > 8 { return b.wide_binary(span, t, op, lt, n, x, y) }
+    p := b.scalar(x);
+    q := b.scalar(y);
+    simple: Op = match op {
+        .BitAnd => .And,
+        .BitOr => .Or,
+        .BitXor => .Xor,
+        .Add(_) => .Add,
+        .Sub(_) => .Sub,
+        .Mul(_) => .Mul,
+        .Div => if n.signed => .DivS else .DivU,
+        _ => if n.signed => .RemS else .RemU,
+    };
+    if op in (.BitAnd, .BitOr, .BitXor) { return .V(b.op2(simple, p, q)) }
+    msg := str.format("integer overflow in `{}`", tir.binop_symbol(op));
+    if op is .Div or op is .Rem {
+        b.trap_imm(.Eq, q, 0, "division by zero", span);
+        if n.signed { b.trap_true(b.op2(.And, b.cmp_imm(.Eq, p, num_min(n)), b.cmp_imm(.Eq, q, -1)), msg, span) }
+        w: Mt = if n.bits > 32 => .I64 else if n.signed => .S32 else .U32;
+        return .V(b.add(Ins(op: simple, ty: w, a: p, b: q)))
+    }
+    fl := flavor_of(op);
+    if fl is .Wrap or (fl is .Checked and not b.g.opts.checks) { return .V(b.normal(n, b.op2(simple, p, q))) }
+    if fl is .Checked {
+        cc: Cc = if n.signed => .Lt else .Ult;
+        checked: Op = match simple {
+            .Add => .AddO,
+            .Sub => .SubO,
+            _ => .MulO,
+        };
+        if num_exact(n) { return .V(b.add(Ins(op: checked, ty: num_mt(n), cc: cc, a: p, b: q, x: b.site(.Msg, msg, span)))) }
+        r := if simple is .Mul and n.bits > 32 => b.add(Ins(op: .MulO, ty: .I64, cc: cc, a: p, b: q, x: b.site(.Msg, msg, span))) else b.op2(simple, p, q);
+        b.trap_cmp(.Ne, b.normal(n, r), r, msg, span);
+        return .V(r)
+    }
+    (r, over) := b.overflowing(n, simple, p, q);
+    up: u32 = if not n.signed => b.int(if simple is .Sub => 0 else 1) else match simple {
+        .Add => b.cmp_imm(.Gt, q, 0),
+        .Sub => b.cmp_imm(.Lt, q, 0),
+        _ => b.cmp(.Eq, b.cmp_imm(.Lt, p, 0), b.cmp_imm(.Lt, q, 0)),
+    };
+    b.finish_int(fl, t, lt, n, .V(r), over, up)
+}
+
+/// `p op q` of type `n` (up to 64 bits) cut to its width, and whether it does not fit.
+overflowing :: fn(b: ^Body, n: Num, op: Op, p, q: u32) -> (u32, u32) needs Alloc {
+    r := b.op2(op, p, q);
+    low := b.normal(n, r);
+    if n.bits <= 32 or (op is not .Mul and n.bits < 64) { return (low, b.cmp(.Ne, low, r)) }
+    over := match op {
+        .Add => if n.signed => b.cmp_imm(.Lt, b.op2(.And, b.op2(.Xor, p, r), b.op2(.Xor, q, r)), 0) else b.cmp(.Ult, r, p),
+        .Sub => if n.signed => b.cmp_imm(.Lt, b.op2(.And, b.op2(.Xor, p, q), b.op2(.Xor, p, r)), 0) else b.cmp(.Ult, p, q),
+        _ => if n.signed => b.cmp(.Ne, b.op2(.MulHiS, p, q), b.op_imm(.Sar, r, 63)) else b.cmp_imm(.Ne, b.op2(.MulHiU, p, q), 0),
+    };
+    if n.bits < 64 { over = b.op2(.Or, over, b.cmp(.Ne, low, r)) }
+    (low, over)
+}
+
+/// The result of a saturating or optional operation on type `lt`, of type `t`: `r`, or if
+/// `over`, the greatest value (the least unless `up`), or null.
+finish_int :: fn(b: ^Body, fl: ast.Flavor, t: Ty, lt: Ty, n: Num, r: Val, over: u32, up: u32) -> Val needs Alloc {
+    if fl is .Opt { return b.optional(t, b.op_imm(.Xor, over, 1), fn() -> Val needs Alloc => r) }
+    if n.size <= 8 { return .V(b.choose(over, b.choose(up, b.int(num_max(n)), b.int(num_min(n))), b.scalar(r))) }
+    (lo, hi) := b.halves(n.signed, r);
+    top := Num(signed: n.signed, bits: n.bits - 64, size: 8);
+    _ = lt;
+    max_lo := b.int(-1);
+    min_lo := b.int(0);
+    .At(b.pair(
+        b.choose(over, b.choose(up, max_lo, min_lo), lo),
+        b.choose(over, b.choose(up, b.int(num_max(top)), b.int(num_min(top))), hi),
+    ))
+}
+
+/// `int_binary` on more than 64 bits.
+wide_binary :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.BinOp, lt: Ty, n: Num, x, y: Val) -> Val needs Alloc {
+    (xl, xh) := b.halves(n.signed, x);
+    (yl, yh) := b.halves(n.signed, y);
+    msg := str.format("integer overflow in `{}`", tir.binop_symbol(op));
+    match op {
+        .BitAnd => return .At(b.pair(b.op2(.And, xl, yl), b.op2(.And, xh, yh))),
+        .BitOr => return .At(b.pair(b.op2(.Or, xl, yl), b.op2(.Or, xh, yh))),
+        .BitXor => return .At(b.pair(b.op2(.Xor, xl, yl), b.op2(.Xor, xh, yh))),
+        .Div => .Rem => {
+            b.trap_imm(.Eq, b.op2(.Or, yl, yh), 0, "division by zero", span);
+            if n.signed {
+                top := Num(signed: true, bits: n.bits - 64, size: 8);
+                least := b.op2(.And, b.cmp_imm(.Eq, xl, 0), b.cmp_imm(.Eq, xh, num_min(top)));
+                b.trap_true(b.op2(.And, least, b.cmp_imm(.Eq, b.op2(.And, yl, yh), -1)), msg, span)
+            }
+            s := b.slot_bytes(16, 16);
+            b.do_rt("gm_nt_div128", [_]u32(s, b.scalar_at(x), b.scalar_at(y), b.int(if n.signed => 1 else 0), b.int(if op is .Rem => 1 else 0))[..]);
+            return .At(s)
+        }
+        _ => {}
+    }
+    lo := NONE;
+    hi := NONE;
+    // Whether the result does not fit 128 bits.
+    over := NONE;
+    fl := flavor_of(op);
+    plain := fl is .Wrap or (fl is .Checked and not b.g.opts.checks);
+    match op {
+        .Add(_) => {
+            lo = b.op2(.Add, xl, yl);
+            carry := b.cmp(.Ult, lo, xl);
+            sum := b.op2(.Add, xh, yh);
+            hi = b.op2(.Add, sum, carry);
+            if not plain { over = if n.signed => b.cmp_imm(.Lt, b.op2(.And, b.op2(.Xor, xh, hi), b.op2(.Xor, yh, hi)), 0) else b.op2(.Or, b.cmp(.Ult, sum, xh), b.cmp(.Ult, hi, sum)) }
+        }
+        .Sub(_) => {
+            lo = b.op2(.Sub, xl, yl);
+            borrow := b.cmp(.Ult, xl, yl);
+            hi = b.op2(.Sub, b.op2(.Sub, xh, yh), borrow);
+            if not plain { over = if n.signed => b.cmp_imm(.Lt, b.op2(.And, b.op2(.Xor, xh, yh), b.op2(.Xor, xh, hi)), 0) else b.wide_less(n, xl, xh, yl, yh) }
+        }
+        _ => if plain {
+            lo = b.op2(.Mul, xl, yl);
+            hi = b.op2(.Add, b.op2(.MulHiU, xl, yl), b.op2(.Add, b.op2(.Mul, xl, yh), b.op2(.Mul, xh, yl)))
+        } else {
+            s := b.slot_bytes(16, 16);
+            over = b.call_rt("gm_nt_mul128", .I64, [_]u32(s, b.scalar_at(x), b.scalar_at(y), b.int(if n.signed => 1 else 0))[..]);
+            lo = b.get_mem(.I64, s);
+            hi = b.get_mem(.I64, s, 8)
+        }
+    }
+    top := b.wide_top(n, hi);
+    r := Val.At(b.pair(lo, top));
+    if plain { return r }
+    if n.bits < 128 { over = b.op2(.Or, over, b.cmp(.Ne, top, hi)) }
+    if fl is .Checked {
+        b.trap_true(over, msg, span);
+        return r
+    }
+    up: u32 = if not n.signed => b.int(if op is .Sub(_) => 0 else 1) else match op {
+        .Add(_) => b.op_imm(.Xor, b.cmp_imm(.Lt, yh, 0), 1),
+        .Sub(_) => b.cmp_imm(.Lt, yh, 0),
+        _ => b.cmp(.Eq, b.cmp_imm(.Lt, xh, 0), b.cmp_imm(.Lt, yh, 0)),
+    };
+    b.finish_int(fl, t, lt, n, r, over, up)
+}
+
+/// Whether the wide integer `x` is less than `y`.
+wide_less :: fn(b: ^Body, n: Num, xl, xh, yl, yh: u32) -> u32 needs Alloc =>
+    b.choose(b.cmp(.Eq, xh, yh), b.cmp(.Ult, xl, yl), b.cmp(if n.signed => .Lt else .Ult, xh, yh))
+
+/// The shift `op` of `x` by `k` bits (as `bound` gives them).
+shift_op :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.BinOp, lt: Ty, n: Num, x: Val, by: u32) -> Val needs Alloc {
+    if n.size is 0 { return .Unit }
+    g := b.g;
+    k := by;
+    if g.opts.checks {
+        _ = b.add(Ins(op: .Check, cc: .Uge, a: by, imm: i64(n.bits), x: b.site(.Shift, g.s.tys.show(lt), span)))
+    } else if num_exact(n) {
+        k = b.op_imm(.And, by, i64(n.bits) - 1)
+    } else {
+        k = b.op2(.RemU, by, b.int(i64(n.bits)))
+    }
+    left := op is not .Shr;
+    fl := flavor_of(op);
+    plain := not left or fl is .Wrap or (fl is .Checked and not g.opts.checks);
+    r: Val = .Unit;
+    back: u32 = NONE;
+    up: u32 = NONE;
+    if n.size <= 8 {
+        p := b.scalar(x);
+        if not left { return .V(b.op2(if n.signed => .Sar else .Shr, p, k)) }
+        low := b.normal(n, b.op2(.Shl, p, k));
+        r = .V(low);
+        if not plain {
+            back = b.cmp(.Ne, b.op2(if n.signed => .Sar else .Shr, low, k), p);
+            up = if n.signed => b.cmp_imm(.Gt, p, 0) else b.int(1)
+        }
+    } else {
+        (lo, hi) := b.halves(n.signed, x);
+        (l2, h2) := b.shift_pair(left, n.signed, lo, hi, k);
+        if not left { return .At(b.pair(l2, h2)) }
+        top := b.wide_top(n, h2);
+        r = .At(b.pair(l2, top));
+        if not plain {
+            (l3, h3) := b.shift_pair(false, n.signed, l2, top, k);
+            back = b.op2(.Or, b.cmp(.Ne, l3, lo), b.cmp(.Ne, h3, hi));
+            up = if n.signed => b.cmp_imm(.Ge, hi, 0) else b.int(1)
+        }
+    }
+    if plain { return r }
+    if fl is .Checked {
+        b.trap_true(back, "integer overflow in `<<`", span);
+        return r
+    }
+    b.finish_int(fl, t, lt, n, r, back, up)
+}
+
+/// The 128 bits `lo`, `hi` shifted by `k` bits (less than 128): left, or right by the sign if
+/// `signed`.
+shift_pair :: fn(b: ^Body, left: bool, signed: bool, lo, hi, k: u32) -> (u32, u32) needs Alloc {
+    // The machine shifts by `k` modulo 64. The bits that cross go in two steps, so that none
+    // do if `k` is 0.
+    big := b.cmp_imm(.Ne, b.op_imm(.And, k, 64), 0);
+    m := b.op_imm(.And, k, 63);
+    rest := b.op_imm(.Xor, m, 63);
+    if left {
+        l := b.op2(.Shl, lo, m);
+        h := b.op2(.Or, b.op2(.Shl, hi, m), b.op2(.Shr, b.op_imm(.Shr, lo, 1), rest));
+        return (b.choose(big, b.int(0), l), b.choose(big, l, h))
+    }
+    h := b.op2(if signed => .Sar else .Shr, hi, m);
+    l := b.op2(.Or, b.op2(.Shr, lo, m), b.op2(.Shl, b.op_imm(.Shl, hi, 1), rest));
+    (b.choose(big, h, l), b.choose(big, if signed => b.op_imm(.Sar, hi, 63) else b.int(0), h))
+}
+
+/// The operator `op` on `x`, a value of type `t`.
+unary_op :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.UnOp, x: lir.Value) -> Val needs sema.Load {
+    g := b.g;
+    if g.is_vector(t) { return b.vector_unary(span, t, op, b.val(x)) }
+    b.unary_val(span, t, op, b.val(x))
+}
+
+unary_val :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.UnOp, x: Val) -> Val needs Alloc {
+    g := b.g;
+    if op is .Not { return .V(b.op_imm(.Xor, b.scalar(x), 1)) }
+    if .Float(bits) = g.kind_of(t) {
+        if bits is 16 { return .V(b.op_imm(.Xor, b.scalar(x), 0x8000)) }
+        return .V(b.add(Ins(op: .Fneg, ty: if bits is 32 => .F32 else .F64, a: b.scalar(x))))
+    }
+    n := g.num_of(t) or {
+        b.give_up(span, str.format("this operator on `{}`", g.s.tys.show(t)));
+        return .Unit
+    };
+    if n.size is 0 { return .Unit }
+    if op is .BitNot {
+        if n.size <= 8 { return .V(b.normal(n, b.add(Ins(op: .Not, a: b.scalar(x))))) }
+        (lo, hi) := b.halves(n.signed, x);
+        return b.wide(n, b.add(Ins(op: .Not, a: lo)), b.add(Ins(op: .Not, a: hi)))
+    }
+    zero := b.int(0);
+    if n.size > 8 { return b.wide_binary(span, t, .Sub(.Checked), t, n, .At(b.pair(zero, zero)), x) }
+    p := b.scalar(x);
+    if g.opts.checks { b.trap_imm(.Eq, p, num_min(n), "integer overflow in `-`", span) }
+    .V(b.normal(n, b.add(Ins(op: .Neg, a: p))))
+}
+
+// ---------------------------------------------------------------------------------
+// Floats
+// ---------------------------------------------------------------------------------
+
+/// The type of the registers that a float of `bits` bits is computed in.
+float_mt :: fn(bits: u16) -> Mt => if bits is 32 => .F32 else .F64
+
+/// The float `x` of `bits` bits, in a register of type `float_mt`.
+float_in :: fn(b: ^Body, bits: u16, x: u32) -> u32 needs Alloc => if bits is 16 => b.call_rt("gm_nt_f16_get", .F64, [_]u32(x)[..]) else x
+
+/// The value `x`, computed in a register of type `float_mt`, as a float of `bits` bits.
+float_out :: fn(b: ^Body, bits: u16, x: u32) -> u32 needs Alloc => if bits is 16 => b.add(Ins(op: .Ext, ty: .U16, a: b.call_rt("gm_nt_f16_set", .I64, [_]u32(x)[..]))) else x
+
+float_binary :: fn(b: ^Body, t: Ty, op: tir.BinOp, x, y: u32) -> u32 needs Alloc {
+    .Float(bits) = b.g.kind_of(t) else @unreachable();
+    o: Op = match op {
+        .Add(_) => .Fadd,
+        .Sub(_) => .Fsub,
+        .Mul(_) => .Fmul,
+        _ => .Fdiv,
+    };
+    b.float_out(bits, b.add(Ins(op: o, ty: float_mt(bits), a: b.float_in(bits, x), b: b.float_in(bits, y))))
+}
+
+/// The float `x` of type `t` as an `f64`.
+to_f64 :: fn(b: ^Body, t: Ty, x: u32) -> u32 needs Alloc {
+    .Float(bits) = b.g.kind_of(t) else return x;
+    y := b.float_in(bits, x);
+    if bits is 32 => b.add(Ins(op: .FToF, ty: .F64, a: y)) else y
+}
+
+// ---------------------------------------------------------------------------------
+// Comparisons
+// ---------------------------------------------------------------------------------
+
+/// The comparison `op` of `x` and `y`, of type `t`: 0 or 1.
+ordered :: fn(b: ^Body, t: Ty, op: tir.BinOp, x, y: Val) -> u32 needs Alloc {
+    g := b.g;
+    match g.rep_of(t) {
+        .Unit => return b.int(if op in (.Le, .Ge) => 1 else 0),
+        .Scalar(_) => {
+            p := b.scalar(x);
+            q := b.scalar(y);
+            if .Float(bits) = g.kind_of(t) {
+                cc: Cc = match op {
+                    .Lt => .Ult,
+                    .Le => .Ule,
+                    .Gt => .Ugt,
+                    _ => .Uge,
+                };
+                return b.add(Ins(op: .Fcmp, ty: float_mt(bits), cc: cc, a: b.float_in(bits, p), b: b.float_in(bits, q)))
+            }
+            signed := if n? = g.num_of(t) => n.signed else false;
+            cc: Cc = match op {
+                .Lt => .Lt,
+                .Le => .Le,
+                .Gt => .Gt,
+                _ => .Ge,
+            };
+            return b.cmp(if signed => cc else unsigned_cc(cc), p, q)
+        }
+        .Mem => {}
+    }
+    if op is .Gt { return b.ordered(t, .Lt, y, x) }
+    if op is .Ge { return b.ordered(t, .Le, y, x) }
+    if n? = g.num_of(t) {
+        (xl, xh) := b.halves(n.signed, x);
+        (yl, yh) := b.halves(n.signed, y);
+        return if op is .Lt => b.wide_less(n, xl, xh, yl, yh) else b.op_imm(.Xor, b.wide_less(n, yl, yh, xl, xh), 1)
+    }
+    pa := b.addr_of(t, x);
+    pb := b.addr_of(t, y);
+    less := b.op_imm(.And, b.call_c(g.type_fn(FN_LESS, t), .I64, [_]u32(pa, pb)[..]), 0xff);
+    if op is .Lt { return less }
+    b.op2(.Or, less, b.equal(t, x, y))
+}
+
+unsigned_cc :: fn(c: Cc) -> Cc => match c {
+    .Lt => .Ult,
+    .Le => .Ule,
+    .Gt => .Ugt,
+    .Ge => .Uge,
+    _ => c,
+}
+
+/// Whether `x` and `y`, of type `t`, are equal (§7.6): 0 or 1.
+equal :: fn(b: ^Body, t: Ty, x, y: Val) -> u32 needs Alloc {
+    match b.g.rep_of(t) {
+        .Unit => b.int(1),
+        .Scalar(_) => {
+            p := b.scalar(x);
+            q := b.scalar(y);
+            if .Float(bits) = b.g.kind_of(t) { return b.add(Ins(op: .Fcmp, ty: float_mt(bits), cc: .Eq, a: b.float_in(bits, p), b: b.float_in(bits, q))) }
+            b.cmp(.Eq, p, q)
+        }
+        .Mem => b.equal_at(t, b.scalar_at(x), b.scalar_at(y), false),
+    }
+}
+
+/// Whether the values of type `t` at `x` and `y` are equal; with `here`, compared by code
+/// here however much it is.
+equal_at :: fn(b: ^Body, t: Ty, x, y: u32, here: bool) -> u32 needs Alloc {
+    if not here and b.g.compare_cost(t) > INLINE_COMPARE { return b.op_imm(.And, b.call_c(b.g.type_fn(FN_EQ, t), .I64, [_]u32(x, y)[..]), 0xff) }
+    r := b.slot_bytes(8, 8);
+    b.set_const(.I64, r, 0);
+    no := b.fresh();
+    b.differ(t, x, y, no, here);
+    b.set_const(.I64, r, 1);
+    b.goto(no);
+    b.start(no);
+    b.get_mem(.I64, r)
+}
+
+/// The largest `compare_cost` of a type whose values are compared without a call.
+INLINE_COMPARE: u32 : 6
+
+/// About how many comparisons it takes to compare two values of type `t`.
+compare_cost :: fn(g: ^Gen, t: Ty) -> u32 needs Alloc {
+    if g.rep_of(t) is .Unit { return 0 }
+    if g.rep_of(t) is .Scalar(_) { return 1 }
+    n: u32 = 0;
+    match g.kind_of(t) {
+        .Slice(_, elem) => return if g.bytewise(elem) => 3 else 100,
+        .Array(len, elem, _) => return if len > 8 => 100 else g.compare_cost(elem) *| len.to(u32),
+        .Tuple(elems, _) => for e in elems { n +|= g.compare_cost(e) }
+        .Optional(inner) => { n = g.compare_cost(inner) +| 1 }
+        .Result(err, ok) => { n = g.compare_cost(err) +| g.compare_cost(ok) +| 1 }
+        .Adt(id, _) => match g.s.adts[id].kind {
+            .Struct(def) => for f in def.fields { n +|= g.compare_cost(f.ty) }
+            .Union(_, variants) => {
+                n = 1;
+                for v in variants { if p? = v.payload { n +|= g.compare_cost(p) +| 1 } }
+            }
+            _ => {}
+        }
+        _ => { n = 2 }
+    }
+    n
+}
+
+/// Whether values of type `t` are equal exactly when their bytes are.
+bytewise :: fn(g: ^Gen, t: Ty) -> bool needs Alloc => if n? = g.num_of(t) => num_exact(n) and n.size > 0 else false
+
+/// Goes to `no` if the values of type `t` at `x` and `y` differ, else on.
+differ :: fn(b: ^Body, t: Ty, x, y: u32, no: u32, here: bool = false) needs Alloc {
+    g := b.g;
+    if g.rep_of(t) is .Unit { return }
+    if g.rep_of(t) is .Scalar(_) {
+        b.when_false(b.equal(t, b.value_at(t, x), b.value_at(t, y)), no);
+        return
+    }
+    if not here and g.compare_cost(t) > INLINE_COMPARE {
+        b.when_false(b.equal_at(t, x, y, false), no);
+        return
+    }
+    part :: fn(pt: Ty, off: u64) needs Alloc { b.differ(pt, b.offset(x, off), b.offset(y, off), no) };
+    offs := g.s.layout(t).offsets;
+    match g.kind_of(t) {
+        .Int(_) => {
+            lo := b.op2(.Xor, b.get_mem(.I64, x), b.get_mem(.I64, y));
+            hi := b.op2(.Xor, b.get_mem(.I64, x, 8), b.get_mem(.I64, y, 8));
+            b.when_true(b.op2(.Or, lo, hi), no)
+        }
+        .Tuple(elems, _) => for k, e in enumerate(elems) { part(e, offs[k]) }
+        .Array(len, elem, _) => {
+            size := g.size_of(elem);
+            if g.bytewise(elem) and len * size > 32 {
+                b.when_true(b.compare_bytes(x, y, b.int((len * size).to(i64))), no)
+            } else if len <= 8 {
+                for k in 0..len { part(elem, k * size) }
+            } else {
+                b.count_loop(b.int(len.to(i64)), fn(k: u32) needs Alloc { b.differ(elem, b.element(x, k, size), b.element(y, k, size), no) })
+            }
+        }
+        .Slice(_, elem) => {
+            n := b.get_mem(.I64, x, 8);
+            b.when_false(b.cmp(.Eq, n, b.get_mem(.I64, y, 8)), no);
+            p := b.get_mem(.I64, x);
+            q := b.get_mem(.I64, y);
+            size := g.size_of(elem);
+            if g.bytewise(elem) {
+                // The addresses of no elements may be of anything.
+                done := b.fresh();
+                b.when_false(n, done);
+                b.when_true(b.compare_bytes(p, q, b.element(b.int(0), n, size)), no);
+                b.goto(done);
+                b.start(done)
+            } else {
+                b.count_loop(n, fn(k: u32) needs Alloc { b.differ(elem, b.element(p, k, size), b.element(q, k, size), no) })
+            }
+        }
+        .Optional(inner) => {
+            f := b.get_mem(.U8, x, offs[1]);
+            b.when_false(b.cmp(.Eq, f, b.get_mem(.U8, y, offs[1])), no);
+            done := b.fresh();
+            b.when_false(f, done);
+            part(inner, 0);
+            b.goto(done);
+            b.start(done)
+        }
+        .Result(err, ok) => {
+            f := b.cmp_imm(.Ne, b.get_mem(.U8, x, offs[0]), 0);
+            b.when_false(b.cmp(.Eq, f, b.cmp_imm(.Ne, b.get_mem(.U8, y, offs[0]), 0)), no);
+            other := b.fresh();
+            done := b.fresh();
+            b.when_false(f, other);
+            part(err, offs[1]);
+            b.goto(done);
+            b.start(other);
+            part(ok, offs[1]);
+            b.goto(done);
+            b.start(done)
+        }
+        .Adt(id, _) => match g.s.adts[id].kind {
+            .Struct(def) => {
+                if u? = def.bits { return part(u, 0) }
+                for k, f in enumerate(def.fields) { part(f.ty, offs[k]) }
+            }
+            .Union(tag, variants) => {
+                part(tag, offs[0]);
+                tv := b.value_at(tag, x, offs[0]);
+                done := b.fresh();
+                for v in variants {
+                    p := v.payload or continue;
+                    if g.rep_of(p) is .Unit { continue }
+                    next := b.fresh();
+                    b.when_false(b.equal(tag, tv, b.int_const(tag, v.tag)), next);
+                    part(p, offs[1]);
+                    b.goto(done);
+                    b.start(next)
+                }
+                b.goto(done);
+                b.start(done)
+            }
+            .CUnion(_) => b.goto(no),
+        }
+        _ => {}
+    }
+}
+
+/// `memcmp`: 0 if the `n` bytes at `p` and `q` are equal.
+compare_bytes :: fn(b: ^Body, p, q, n: u32) -> u32 needs Alloc => b.add(Ins(op: .Ext, ty: .S32, a: b.call_rt("memcmp", .I64, [_]u32(p, q, n)[..])))
+
+/// Whether `x`, of type `et`, is in `c`, of type `ct` (§7.7): 0 or 1.
+contains :: fn(b: ^Body, span: source.Span, et: Ty, ct: Ty, x, c: Val) -> u32 needs Alloc {
+    g := b.g;
+    r := b.slot_bytes(8, 8);
+    done := b.fresh();
+    b.set_const(.I64, r, 1);
+    // Goes to `done` if the element of type `t` at `at` is `x`.
+    try_at :: fn(t: Ty, at: u32) needs Alloc => b.when_true(b.equal(t, b.value_at(t, at), x), done);
+    ca := b.addr_of(ct, c);
+    match g.kind_of(ct) {
+        .Array(len, elem, _) => {
+            size := g.size_of(elem);
+            if len <= 8 { for k in 0..len { try_at(elem, b.offset(ca, k * size)) } } else { b.count_loop(b.int(len.to(i64)), fn(k: u32) needs Alloc => try_at(elem, b.element(ca, k, size))) }
+        }
+        .Slice(_, elem) => {
+            size := g.size_of(elem);
+            p := b.get_mem(.I64, ca);
+            b.count_loop(b.get_mem(.I64, ca, 8), fn(k: u32) needs Alloc => try_at(elem, b.element(p, k, size)))
+        }
+        .Tuple(elems, _) => {
+            offs := g.s.layout(ct).offsets;
+            for k in 0..elems.len { try_at(et, b.offset(ca, offs[k])) }
+        }
+        .Adt(id, _) => {
+            name := g.s.adts[id].name;
+            if name not in ("Range", "RangeIncl") {
+                b.give_up(span, "`in` on this type");
+                return ca
+            }
+            offs := g.s.layout(ct).offsets;
+            lo := b.value_at(et, ca, offs[0]);
+            hi := b.value_at(et, ca, offs[1]);
+            return b.op2(.And, b.ordered(et, .Ge, x, lo), b.ordered(et, if name is "Range" => .Lt else .Le, x, hi))
+        }
+        _ => {
+            b.give_up(span, "`in` on this type");
+            return ca
+        }
+    }
+    b.set_const(.I64, r, 0);
+    b.goto(done);
+    b.start(done);
+    b.get_mem(.I64, r)
+}
+
+// ---------------------------------------------------------------------------------
+// Coercions (§6.4)
+// ---------------------------------------------------------------------------------
+
+coerce :: fn(b: ^Body, span: source.Span, t: Ty, kind: tir.Coercion, xt: Ty, v: Val) -> Val needs sema.Load {
+    g := b.g;
+    match kind {
+        .IntWiden => .FloatWiden => b.convert_num(span, t, .Convert, xt, v),
+        .WrapOptional => b.make_some(t, v),
+        .WrapOk => b.make_result(t, false, xt, v),
+        .LiftErr(k) => b.map_result(t, xt, v, fn(e: Val, _: Ty, e2: Ty) -> Val needs Alloc => b.make_variant(e2, k, e)),
+        .Spread => b.spread_value(xt, t, v),
+        .SpreadErr => b.map_result(t, xt, v, fn(e: Val, e1: Ty, e2: Ty) -> Val needs Alloc => b.spread_value(e1, e2, e)),
+        .NeverErr => {
+            .Result(_, ok) = g.kind_of(xt) else @unreachable();
+            b.make_result(t, false, ok, if .At(a) = v => b.value_at(ok, a, g.s.layout(xt).offsets[1]) else .Unit)
+        }
+        .FromNever => b.zero_val(t),
+        // A plain function pointer as one of a type with effects is marked.
+        .FnPtrWiden => if g.ptr_type_plain(xt) and not g.ptr_type_plain(t) => .V(b.mark(b.scalar(v))) else b.same_bytes(t, xt, v),
+        .PtrToPtr => .TupleRename => .InOptional => b.same_bytes(t, xt, v),
+        .ArrayPtrToSlice => {
+            .Ptr(_, pointee) = g.kind_of(xt) else @unreachable();
+            .Array(len, _, _) = g.kind_of(pointee) else @unreachable();
+            b.make_slice(b.scalar(v), b.int(len.to(i64)))
+        }
+        .FnToPtr => if g.rep_of(xt) is .Scalar(_) and g.kind_of(t) is .Fn(_) => b.make_closure(if g.ptr_type_plain(xt) => b.mark(b.scalar(v)) else b.scalar(v), b.int(0), b.cx) else v,
+        .Unresolved => {
+            b.give_up(span, "an unresolved coercion");
+            .Unit
+        }
+    }
+}
+
+/// The address `p` of a plain function, marked for calls that pass a context; null stays null.
+mark :: fn(b: ^Body, p: u32) -> u32 needs Alloc => b.op_imm(.Or, p, 1)
+
+/// `v`, of type `xt`, as the type `t` of the same bytes.
+same_bytes :: fn(b: ^Body, t: Ty, xt: Ty, v: Val) -> Val needs Alloc {
+    tm := b.g.rep_of(t) is .Mem;
+    xm := b.g.rep_of(xt) is .Mem;
+    if tm is xm { return v }
+    b.value_at(t, b.addr_of(xt, v))
+}
+
+/// The result `v` of type `xt` as one of type `t`, its error changed by `f` (of the error and
+/// the two error types).
+map_result :: fn(b: ^Body, t: Ty, xt: Ty, v: Val, f: fn(e: Val, e1: Ty, e2: Ty) -> Val needs Alloc) -> Val needs Alloc {
+    g := b.g;
+    .Result(e1, ok) = g.kind_of(xt) else @unreachable();
+    .Result(e2, _) = g.kind_of(t) else @unreachable();
+    a := b.scalar_at(v);
+    off := g.s.layout(xt).offsets[1];
+    res := b.temp_slot(t);
+    good := b.fresh();
+    done := b.fresh();
+    b.when_false(b.is_error(xt, a), good);
+    b.store_at(t, res, b.make_result(t, true, e2, f(b.value_at(e1, a, off), e1, e2)));
+    b.goto(done);
+    b.start(good);
+    b.store_at(t, res, b.make_result(t, false, ok, b.value_at(ok, a, off)));
+    b.goto(done);
+    b.start(done);
+    .At(res)
+}
+
+/// The value `v` of enum `e` as enum `f`, which has `e`'s variants by spread (§10.6).
+spread_value :: fn(b: ^Body, e: Ty, f: Ty, v: Val) -> Val needs Alloc {
+    g := b.g;
+    u := g.union_of(e) or @unreachable();
+    offs := g.s.layout(e).offsets;
+    a := b.scalar_at(v);
+    res := b.temp_slot(f);
+    done := b.fresh();
+    tag := if g.rep_of(u.tag) is .Unit => Val.Unit else b.value_at(u.tag, a, offs[0]);
+    for k, x in enumerate(u.variants) {
+        next := b.fresh();
+        if k + 1 < u.variants.len { b.when_false(b.equal(u.tag, tag, b.int_const(u.tag, x.tag)), next) }
+        payload: ?Val = null;
+        if p? = x.payload { payload = b.value_at(p, a, offs[1]) }
+        b.store_at(f, res, b.make_variant(f, g.s.spread_variant(e, f, k), payload));
+        b.goto(done);
+        b.start(next)
+    }
+    b.end(Ins(op: .Unreachable));
+    b.start(done);
+    .At(res)
+}
+
+// ---------------------------------------------------------------------------------
+// `#bits` structs (§5.10.5)
+// ---------------------------------------------------------------------------------
+
+/// The integer type that a value of a `#bits` field type `t` is held in, and where.
+bits_under :: fn(g: ^Gen, t: Ty) -> (Ty, u64) needs Alloc {
+    if .Adt(id, _) = g.kind_of(t) {
+        match g.s.adts[id].kind {
+            .Union(tag, _) => return (tag, g.s.layout(t).offsets[0]),
+            .Struct(def) => if u? = def.bits { return (u, 0) }
+            _ => {}
+        }
+    }
+    (t, 0)
+}
+
+/// The bits of `v`, of the field type `t`, as two halves cut to its width.
+bits_raw :: fn(b: ^Body, t: Ty, v: Val) -> (u32, u32) needs Alloc {
+    if v is .Unit { return (b.int(0), b.int(0)) }
+    (u, off) := b.g.bits_under(t);
+    x := if .At(a) = v and b.g.kind_of(t) is .Adt(_) => b.value_at(u, a, off) else v;
+    (lo, hi) := b.halves(false, x);
+    w := b.g.s.field_bits(t);
+    (b.normal(Num(signed: false, bits: w.min(64), size: 8), lo), if w > 64 => b.normal(Num(signed: false, bits: w - 64, size: 8), hi) else b.int(0))
+}
+
+/// The value of the field type `t` with the low bits of these halves.
+bits_value :: fn(b: ^Body, t: Ty, lo, hi: u32) -> Val needs Alloc {
+    if b.g.rep_of(t) is .Unit { return .Unit }
+    w := b.g.s.field_bits(t);
+    if b.g.kind_of(t) is .Bool { return .V(b.op_imm(.And, lo, 1)) }
+    (u, off) := b.g.bits_under(t);
+    n := b.g.num_of(u) or @unreachable();
+    x := b.int_of(Num(signed: n.signed, bits: w, size: n.size), lo, hi);
+    if b.g.kind_of(t) is not .Adt(_) { return x }
+    s := b.temp_slot(t);
+    b.zero_mem(s, b.g.size_of(t));
+    b.store_at(u, s, x, off);
+    .At(s)
+}
+
+bits_get :: fn(b: ^Body, t: Ty, v: Val, k: u32) -> Val needs Alloc {
+    bl := b.g.s.bits_layout(t) or @unreachable();
+    f := bl.fields[k];
+    (lo, hi) := b.halves(false, b.value_at(bl.int_ty, b.addr_of(t, v)));
+    if b.g.size_of(t) <= 8 { return b.bits_value(f.ty, b.op_imm(.Shr, lo, i64(f.off)), b.int(0)) }
+    (l, h) := b.shift_pair(false, false, lo, hi, b.int(i64(f.off)));
+    b.bits_value(f.ty, l, h)
+}
+
+/// The halves `lo` and `hi` of a field at bit `off` in place in the whole.
+bits_place :: fn(b: ^Body, size: u64, lo, hi: u32, off: u32) -> (u32, u32) needs Alloc => if size <= 8 => (b.op_imm(.Shl, lo, i64(off)), hi) else b.shift_pair(true, false, lo, hi, b.int(i64(off)))
+
+bits_set :: fn(b: ^Body, t: Ty, whole: Val, k: u32, vt: Ty, v: Val) -> Val needs Alloc {
+    bl := b.g.s.bits_layout(t) or @unreachable();
+    f := bl.fields[k];
+    size := b.g.size_of(t);
+    (lo, hi) := b.halves(false, b.value_at(bl.int_ty, b.addr_of(t, whole)));
+    (rl, rh) := b.bits_raw(vt, v);
+    (pl, ph) := b.bits_place(size, rl, rh, f.off);
+    m: u128 = if f.width >= 128 => ~u128(0) else ((u128(1) << f.width) - 1) <<% f.off;
+    l := b.op2(.Or, b.op2(.And, lo, b.int((~m).wrap(u64).bits(i64))), pl);
+    h := b.op2(.Or, b.op2(.And, hi, b.int((~m >> 64).wrap(u64).bits(i64))), ph);
+    b.bits_whole(t, bl.int_ty, l, h)
+}
+
+bits_pack :: fn(b: ^Body, t: Ty, tys: []const Ty, vals: []const Val) -> Val needs Alloc {
+    bl := b.g.s.bits_layout(t) or @unreachable();
+    lo := b.int(0);
+    hi := b.int(0);
+    for k in 0..vals.len {
+        (rl, rh) := b.bits_raw(tys[k], vals[k]);
+        (pl, ph) := b.bits_place(b.g.size_of(t), rl, rh, bl.fields[k].off);
+        lo = b.op2(.Or, lo, pl);
+        hi = b.op2(.Or, hi, ph)
+    }
+    b.bits_whole(t, bl.int_ty, lo, hi)
+}
+
+/// The value of `#bits` struct type `t`, held as the integer type `it`, with these halves.
+bits_whole :: fn(b: ^Body, t: Ty, it: Ty, lo, hi: u32) -> Val needs Alloc {
+    if b.g.rep_of(t) is .Unit { return .Unit }
+    n := b.g.num_of(it) or @unreachable();
+    s := b.temp_slot(t);
+    b.store_at(it, s, b.int_of(n, lo, hi));
+    .At(s)
+}

@@ -1,0 +1,164 @@
+// The control-flow graph: predecessors, reachability and dominators.
+
+/// Drops the blocks that cannot be reached and sets the predecessors of the others. Phis keep
+/// the arguments of the predecessors that are left: their arguments must be in the order of
+/// `preds` as they were.
+update_preds :: fn(f: ^Fn) needs Alloc {
+    n := f.blocks.len;
+    seen := make_fill(n, false);
+    work := list(u32);
+    seen[f.order[0]] = true;
+    work.push(f.order[0]);
+    while b? = work.pop() {
+        t := terminator(f, b)^;
+        for_each_target(f, &t, fn(x: u32) {
+            if not seen[x] {
+                seen[x] = true;
+                work.push(x)
+            }
+        })
+    }
+    kept := list(u32);
+    for b in f.order.items { if seen[b] { kept.push(b) } }
+    old := make_fill(T: List(u32), n, list(u32));
+    for b in kept.items {
+        old[b] = f.blocks[b].preds;
+        f.blocks[b].preds = list(u32)
+    }
+    for b in kept.items {
+        t := terminator(f, b)^;
+        for_each_target(f, &t, fn(x: u32) { f.blocks[x].preds.push(b) })
+    }
+    f.order = kept;
+    for b in kept.items { fix_phis(f, b, old[b].items) }
+}
+
+/// Rearranges the arguments of the phis of block `b`, which are in the order of `old`, into
+/// that of the block's predecessors now.
+fix_phis :: fn(f: ^Fn, b: u32, old: []const u32) needs Alloc {
+    now := f.blocks[b].preds.items;
+    if now is old { return }
+    for v in f.blocks[b].ins.items {
+        i := f.ins[v];
+        if i.op is not .Phi { continue }
+        args := list(u32);
+        used := make_fill(old.len, false);
+        for p in now {
+            // An edge taken twice (both ways of a branch) has two arguments.
+            found: u32 = NONE;
+            for k, o in enumerate(old) {
+                if o is p and not used[k] {
+                    used[k] = true;
+                    found = f.pool[i.x + k.to(u32)];
+                    break
+                }
+            }
+            args.push(found)
+        }
+        f.ins.items[v].x = f.pool.len.to(u32);
+        f.ins.items[v].n = args.len.to(u32);
+        f.pool.extend(args.items)
+    }
+}
+
+/// The blocks in reverse postorder, and the immediate dominator of each.
+Dom :: struct {
+    rpo: List(u32),
+    /// The place of each block in `rpo` (`NONE`: not reached).
+    num: []u32,
+    idom: []u32,
+    /// `a` dominates `b` if `pre[a] <= pre[b]` and `post[b] <= post[a]`, in the dominator tree.
+    pre: []u32,
+    post: []u32,
+}
+
+dominators :: fn(f: ^const Fn) -> Dom needs Alloc {
+    n := f.blocks.len;
+    num := make_fill(n, NONE);
+    idom := make_fill(n, NONE);
+    post_order := list(u32);
+    state := make_fill(n, u8(0));
+    stack := list(u32);
+    entry := f.order[0];
+    stack.push(entry);
+    while stack.len > 0 {
+        b := stack[stack.len - 1];
+        if state[b] is 0 {
+            state[b] = 1;
+            t := terminator(f, b)^;
+            for_each_target(f, &t, fn(x: u32) { if state[x] is 0 { stack.push(x) } })
+        } else {
+            _ = stack.pop();
+            if state[b] is 1 {
+                state[b] = 2;
+                post_order.push(b)
+            }
+        }
+    }
+    rpo := list(u32);
+    k := post_order.len;
+    while k > 0 {
+        k -= 1;
+        num[post_order[k]] = rpo.len.to(u32);
+        rpo.push(post_order[k])
+    }
+    idom[entry] = entry;
+    changed := true;
+    while changed {
+        changed = false;
+        for b in rpo.items[1..] {
+            best: u32 = NONE;
+            for p in f.blocks[b].preds.items {
+                if num[p] is NONE or idom[p] is NONE { continue }
+                if best is NONE {
+                    best = p;
+                    continue
+                }
+                x := best;
+                y := p;
+                while x is not y {
+                    while num[x] > num[y] { x = idom[x] }
+                    while num[y] > num[x] { y = idom[y] }
+                }
+                best = x
+            }
+            if idom[b] is not best {
+                idom[b] = best;
+                changed = true
+            }
+        }
+    }
+    // Number the dominator tree: the children of each block as linked lists.
+    first := make_fill(n, NONE);
+    next := make_fill(n, NONE);
+    k = rpo.len;
+    while k > 1 {
+        k -= 1;
+        b := rpo[k];
+        next[b] = first[idom[b]];
+        first[idom[b]] = b
+    }
+    pre := make_fill(n, u32(0));
+    post := make_fill(n, u32(0));
+    clock: u32 = 0;
+    at := entry;
+    pre[at] = clock;
+    clock += 1;
+    while true {
+        if first[at] is not NONE {
+            c := first[at];
+            first[at] = next[c];
+            at = c;
+            pre[at] = clock;
+            clock += 1
+        } else {
+            post[at] = clock;
+            clock += 1;
+            if at is entry { break }
+            at = idom[at]
+        }
+    }
+    Dom(rpo: rpo, num: num, idom: idom, pre: pre, post: post)
+}
+
+dominates :: fn(d: ^const Dom, a: u32, b: u32) -> bool => d.pre[a] <= d.pre[b] and d.post[b] <= d.post[a]

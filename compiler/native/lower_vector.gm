@@ -1,0 +1,187 @@
+// Vectors `#simd [N]T` (§5.6.2), one lane at a time. A vector is held in memory like the
+// array of its lanes; a mask has a byte, 0 or 1, for each.
+
+/// The lanes of a vector type.
+Lanes :: struct {
+    n: u64,
+    lane: Ty,
+    size: u64,
+}
+
+lanes_of :: fn(g: ^Gen, t: Ty) -> Lanes needs Alloc {
+    .Array(n, lane, _) = g.kind_of(t) else @unreachable();
+    Lanes(n: n, lane: lane, size: g.size_of(lane))
+}
+
+/// The most lanes that code is written out for.
+FEW_LANES: u64 : 16
+
+/// Runs the code that `f` makes for each of `n` lanes, given the lane's index.
+each_lane :: fn(b: ^Body, n: u64, f: fn(k: u32) needs Alloc) needs Alloc {
+    if n > FEW_LANES { return b.count_loop(b.int(n.to(i64)), f) }
+    for k in 0..n { f(b.int(k.to(i64))) }
+}
+
+/// The vector of type `t` with the lanes that `f` gives by their index.
+make_lanes :: fn(b: ^Body, t: Ty, f: fn(k: u32) -> Val needs Alloc) -> Val needs Alloc {
+    l := b.g.lanes_of(t);
+    res := b.temp_slot(t);
+    b.each_lane(l.n, fn(k: u32) needs Alloc => b.store_at(l.lane, b.element(res, k, l.size), f(k)));
+    .At(res)
+}
+
+/// Lane `k` of the vector at `a`.
+lane_at :: fn(b: ^Body, l: ^const Lanes, a, k: u32) -> Val needs Alloc => b.value_at(l.lane, b.element(a, k, l.size))
+
+vector_unary :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.UnOp, x: Val) -> Val needs sema.Load {
+    l := b.g.lanes_of(t);
+    a := b.scalar_at(x);
+    b.make_lanes(t, fn(k: u32) -> Val needs Alloc => b.lane_unary(span, l.lane, op, b.lane_at(&l, a, k)))
+}
+
+lane_unary :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.UnOp, x: Val) -> Val needs Alloc =>
+    // On a mask, both are "not".
+    if b.g.kind_of(t) is .Bool => .V(b.op_imm(.Xor, b.scalar(x), 1)) else b.unary_val(span, t, op, x)
+
+vector_binary :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.BinOp, x, y: Val) -> Val needs sema.Load {
+    g := b.g;
+    l := g.lanes_of(t);
+    xa := b.scalar_at(x);
+    if op is .Shl(_) or op is .Shr {
+        // Every lane shifts by the same number of bits.
+        n := g.num_of(l.lane) or @unreachable();
+        by: u32 = match y {
+            .V(v) => v,
+            .At(a) => b.choose(b.get_mem(.I64, a, 8), b.int(-1), b.get_mem(.I64, a)),
+            .Unit => b.int(0),
+        };
+        return b.make_lanes(t, fn(k: u32) -> Val needs Alloc => b.shift_op(span, l.lane, op, l.lane, n, b.lane_at(&l, xa, k), by))
+    }
+    ya := b.scalar_at(y);
+    b.make_lanes(t, fn(k: u32) -> Val needs Alloc => b.lane_binary(span, l.lane, op, b.lane_at(&l, xa, k), b.lane_at(&l, ya, k)))
+}
+
+lane_binary :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.BinOp, x, y: Val) -> Val needs Alloc {
+    if b.g.kind_of(t) is .Float(_) { return .V(b.float_binary(t, op, b.scalar(x), b.scalar(y))) }
+    n := b.g.num_of(t) or Num(signed: false, bits: 8, size: 1);
+    b.int_binary(span, t, op, t, n, x, y)
+}
+
+/// Vector builtin `op` of type `t` on `vals`; `lanes` are the lanes that a shuffle takes.
+vector_builtin :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, tys: []const Ty, vals: []const Val, lanes: []const u64) -> Val needs sema.Load {
+    g := b.g;
+    // The first operand, but for `V.load(xs)`.
+    vt := if op is .VecLoad => t else tys[0];
+    l := g.lanes_of(vt);
+    a := if op is .VecLoad => NONE else b.scalar_at(vals[0]);
+    ba := if vals.len > 1 and .At(p) = vals[1] => p else NONE;
+    acc := b.slot_bytes(16, 16);
+    match op {
+        .LaneEq => .LaneNe => .LaneLt => .LaneLe => .LaneGt => .LaneGe => b.make_lanes(t, fn(k: u32) -> Val needs Alloc {
+            x := b.lane_at(&l, a, k);
+            y := b.lane_at(&l, ba, k);
+            .V(match op {
+                .LaneEq => b.equal(l.lane, x, y),
+                .LaneNe => b.op_imm(.Xor, b.equal(l.lane, x, y), 1),
+                .LaneLt => b.ordered(l.lane, .Lt, x, y),
+                .LaneLe => b.ordered(l.lane, .Le, x, y),
+                .LaneGt => b.ordered(l.lane, .Gt, x, y),
+                _ => b.ordered(l.lane, .Ge, x, y),
+            })
+        }),
+        .ReduceSum => .ReduceMin => .ReduceMax => {
+            b.store_at(l.lane, acc, b.lane_at(&l, a, b.int(0)));
+            b.each_lane(l.n - 1, fn(k: u32) needs Alloc {
+                x := b.value_at(l.lane, acc);
+                y := b.lane_at(&l, b.offset(a, l.size), k);
+                b.store_at(l.lane, acc, if op is .ReduceSum => b.lane_binary(span, l.lane, .Add(.Checked), x, y) else b.least(l.lane, op is .ReduceMin, x, y))
+            });
+            b.value_at(l.lane, acc)
+        }
+        .MaskAll => .MaskAny => .MaskCount => .MaskFirst => b.mask_op(t, op, l.n, a),
+        .Select => {
+            to := g.lanes_of(t);
+            ca := b.scalar_at(vals[2]);
+            b.make_lanes(t, fn(k: u32) -> Val needs Alloc => b.pick(to.lane, b.scalar(b.lane_at(&l, a, k)), b.lane_at(&to, ba, k), b.lane_at(&to, ca, k)))
+        }
+        .LaneMin => .LaneMax => b.make_lanes(t, fn(k: u32) -> Val needs Alloc => b.least(l.lane, op is .LaneMin, b.lane_at(&l, a, k), b.lane_at(&l, ba, k))),
+        .LaneAbs => .LaneConvert => .LaneMap(_) => {
+            to := g.lanes_of(t);
+            scalar_op: tir.Builtin = match op {
+                .LaneAbs => .Abs,
+                .LaneConvert => .Trunc,
+                .LaneMap(lop) => tir.lane_scalar(lop),
+                _ => @unreachable(),
+            };
+            res := b.temp_slot(t);
+            one :: fn(k: u32) needs sema.Load => b.store_at(to.lane, b.element(res, k, to.size), b.builtin_vals(span, to.lane, scalar_op, [_]Ty(l.lane)[..], [_]Val(b.lane_at(&l, a, k))[..]));
+            for k in 0..l.n { one(b.int(k.to(i64))) }
+            .At(res)
+        }
+        .Shuffle(_) => {
+            res := b.temp_slot(t);
+            for j, k in enumerate(lanes) {
+                from := if k >= l.n => ba else a;
+                b.store_at(l.lane, b.offset(res, u64(j) * l.size), b.value_at(l.lane, from, k % l.n * l.size))
+            }
+            .At(res)
+        }
+        .Swizzle => {
+            il := g.lanes_of(tys[1]);
+            b.make_lanes(t, fn(k: u32) -> Val needs Alloc {
+                i := b.scalar(b.lane_at(&il, ba, k));
+                in_ := b.cmp_imm(.Ult, i, l.n.to(i64));
+                x := b.lane_at(&l, b.element(a, b.op_imm(.And, i, (l.n - 1).to(i64)), l.size), b.int(0));
+                .V(b.choose(in_, b.scalar(x), b.int(0)))
+            })
+        }
+        _ => {
+            load_ := op is .VecLoad;
+            (p, n) := b.slice_parts(vals[if load_ => 0 else 1]);
+            if g.opts.checks { _ = b.add(Ins(op: .Check, cc: .Ult, a: n, imm: l.n.to(i64), x: b.site(.Lanes, if load_ => "load" else "store", span, l.n.to(u32)))) }
+            if not load_ {
+                b.copy_mem(p, a, g.size_of(vt));
+                return .Unit
+            }
+            res := b.temp_slot(t);
+            b.copy_mem(res, p, g.size_of(t));
+            .At(res)
+        }
+    }
+}
+
+/// `all`, `any`, `count` and `first` of the mask of `n` lanes at `a`, up to eight lanes at a
+/// time.
+mask_op :: fn(b: ^Body, t: Ty, op: tir.Builtin, n: u64, a: u32) -> Val needs Alloc {
+    w := n.min(8);
+    mt: Mt = unsigned(w);
+    ones: i64 = 0;
+    for _ in 0..w { ones = ones << 8 | 1 }
+    acc := NONE;
+    if op is .MaskFirst {
+        // From the last word to the first, which wins.
+        acc = b.int(n.to(i64));
+        for j in 0..n / w {
+            k := n / w - 1 - j;
+            x := b.get_mem(mt, a, k * w);
+            low := b.op_imm(.Shr, b.add(Ins(op: .Bsf, a: b.op2(.Or, x, b.int(@min_value(i64))))), 3);
+            acc = b.choose(x, b.op_imm(.Add, low, (k * w).to(i64)), acc)
+        }
+        return b.optional(t, b.cmp_imm(.Ne, acc, n.to(i64)), fn() -> Val needs Alloc => .V(acc))
+    }
+    for k in 0..n / w {
+        x := b.get_mem(mt, a, k * w);
+        // The sum of eight bytes that are 0 or 1 is the top byte of this product.
+        if op is .MaskCount { x = b.op_imm(.Shr, b.op2(.Mul, x, b.int(0x0101_0101_0101_0101)), 56) }
+        acc = if acc is NONE => x else b.op2(match op {
+            .MaskAll => .And,
+            .MaskAny => .Or,
+            _ => .Add,
+        }, acc, x)
+    }
+    .V(match op {
+        .MaskAll => b.cmp_imm(.Eq, acc, ones),
+        .MaskAny => b.cmp_imm(.Ne, acc, 0),
+        _ => acc,
+    })
+}

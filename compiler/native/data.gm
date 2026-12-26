@@ -1,0 +1,116 @@
+// The symbols of the program being compiled: its functions, its static data and what it uses
+// of the runtime and of C libraries.
+
+hash_map :: import "std/collections/hash_map"
+
+pub SymKind :: enum {
+    /// A function of the program.
+    Code,
+    /// Static data of the program: `Module.data[index]`.
+    Data(u32),
+    /// Defined elsewhere.
+    Extern,
+}
+
+pub Sym :: struct {
+    pub name: string,
+    pub kind: SymKind,
+    /// Visible to the linker by its name.
+    pub global: bool = false,
+    /// Thread-local.
+    pub tls: bool = false,
+}
+
+/// A pointer in static data: the address of `sym` plus `addend`, `at` bytes in.
+pub Reloc :: struct {
+    pub at: u64,
+    pub sym: u32,
+    pub addend: i64,
+}
+
+pub Data :: struct {
+    pub bytes: List(u8),
+    /// The size, if more than `bytes` holds (the rest is zero).
+    pub size: u64,
+    pub align: u64,
+    /// Never written by the program.
+    pub constant: bool,
+    pub tls: bool = false,
+    pub relocs: List(Reloc),
+}
+
+pub Module :: struct {
+    pub syms: List(Sym),
+    pub data: List(Data),
+    externs: hash_map.HashMap(string, u32),
+    texts: hash_map.HashMap([]const u8, u32),
+    /// The floats in memory, by their bits and whether they have 32 bits.
+    floats: hash_map.HashMap((i64, bool), u32),
+}
+
+new_module :: fn() -> Module needs Alloc => Module(
+    syms: list(Sym),
+    data: list(Data),
+    externs: hash_map.hash_map(string, u32),
+    texts: hash_map.hash_map([]const u8, u32),
+    floats: hash_map.hash_map((i64, bool), u32),
+)
+
+add_sym :: fn(m: ^Module, s: Sym) -> u32 needs Alloc {
+    m.syms.push(s);
+    (m.syms.len - 1).to(u32)
+}
+
+/// The symbol `name` of the runtime or of a C library.
+extern :: fn(m: ^Module, name: string, tls: bool = false) -> u32 needs Alloc {
+    if s? = m.externs.get(name) { return s }
+    s := m.add_sym(Sym(name: name, kind: .Extern, global: true, tls: tls));
+    m.externs.put(name, s);
+    s
+}
+
+/// A new symbol for the static data `d`.
+add_data :: fn(m: ^Module, name: string, d: Data) -> u32 needs Alloc {
+    m.data.push(d);
+    m.add_sym(Sym(name: name, kind: .Data((m.data.len - 1).to(u32)), tls: d.tls))
+}
+
+/// The data of symbol `s`, if it is static data of the program.
+data_of :: fn(m: ^const Module, s: u32) -> ?^Data {
+    .Data(i) = m.syms[s].kind else return null;
+    &m.data.items[i]
+}
+
+/// The symbol of constant data with these bytes, followed by a NUL byte.
+text :: fn(m: ^Module, bytes: []const u8) -> u32 needs Alloc {
+    if s? = m.texts.get(bytes) { return s }
+    d := new_data(1, true);
+    d.bytes.reserve(bytes.len + 1);
+    d.bytes.extend(bytes);
+    d.bytes.push(0);
+    s := m.add_data("", d);
+    m.texts.put(bytes, s);
+    s
+}
+
+new_data :: fn(align: u64, constant: bool) -> Data needs Alloc => Data(bytes: list(u8), size: 0, align: align.max(1), constant: constant, relocs: list(Reloc))
+
+/// Appends the `n` low bytes of `v`.
+put_int :: fn(out: ^List(u8), v: u64, n: usize) needs Alloc {
+    x := v;
+    for _ in 0..n {
+        out.push(x.wrap(u8));
+        x >>= 8
+    }
+}
+
+/// Appends zeros up to a multiple of `align`.
+pad_to :: fn(out: ^List(u8), align: usize) needs Alloc {
+    while out.len % align is not 0 { out.push(0) }
+}
+
+/// Appends to `d` a pointer to `sym` plus `addend` (`NONE`: null).
+put_ptr :: fn(d: ^Data, sym: u32, addend: i64 = 0) needs Alloc {
+    if sym is not NONE { d.relocs.push(Reloc(at: u64(d.bytes.len), sym: sym, addend: addend)) }
+    put_int(&d.bytes, 0, 8)
+}

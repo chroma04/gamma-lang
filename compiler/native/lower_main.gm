@@ -1,0 +1,222 @@
+// The whole program: what runs it, what C code calls, and the way of each function from LIR
+// to code.
+
+/// A program translated to machine code.
+pub Output :: struct {
+    /// An ELF object file, to be linked with the runtime.
+    pub object: List(u8),
+    /// The C libraries it uses.
+    pub libs: []const string,
+}
+
+/// Translates the program that runs `entries[0]`, or with `select`, the entry whose index is
+/// its first argument.
+pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Options) -> Unsup!Output needs sema.Load {
+    g := Gen(
+        prog: p,
+        s: p.s,
+        m: new_module(),
+        opts: opts,
+        lir_cx: lir.context(p.s),
+        fn_syms: list(u32),
+        c_syms: list(u32),
+        queue: list(Job),
+        funcs: list(Fn),
+        captured: hash_map.hash_map((u32, u32), bool),
+        parents: make_fill(p.s.defs.len, false),
+        frames: hash_map.hash_map(u32, ^Frame),
+        effects: hash_map.hash_map(string, u32),
+        descs: hash_map.hash_map(u32, u32),
+        files: hash_map.hash_map(u32, u32),
+        type_fns: hash_map.hash_map((u8, u32), u32),
+        handler_syms: hash_map.hash_map(u32, u32),
+        decl_syms: hash_map.hash_map(u32, u32),
+        statics: hash_map.hash_map(string, u32),
+        globals: list(u32),
+        cells: hash_map.hash_map(usize, (u32, Ty)),
+        libs: list(string),
+    );
+    for f in 0..p.fn_count() {
+        id := f.to(u32);
+        if q? = p.func(id).parent {
+            g.parents[q] = true;
+            if e? = p.func(id).body { g.note_captures(id, e) }
+        }
+    }
+    checks := new_data(4, false);
+    put_int(&checks.bytes, if opts.checks => 1 else 0, 4);
+    g.m.syms.items[g.m.add_data("gm_checks", checks)].global = true;
+    if entries.len > 0 { try g.lower_main(entries, select) }
+    for k, name in enumerate(g.s.exports.items) { try g.lower_c_entry(g.s.export_fns[k], g.m.add_sym(Sym(name: name, kind: .Code, global: true))) }
+    codes := list(Code);
+    done: usize = 0;
+    while job? = g.queue.pop() {
+        match job {
+            .Fn(f) => try g.lower_fn(f),
+            .Wrapper(f) => try g.lower_c_entry(f, g.c_syms[f]),
+            .TypeFn(kind, ty, sym) => g.lower_type_fn(kind, ty, sym),
+            .DeclClause(d, op, sym) => g.lower_decl_clause(d, op, sym),
+            .Cell(cell, ty, sym) => {
+                d := try g.value_data(cell.v, ty, 1, true);
+                to := g.m.data_of(sym) or @unreachable();
+                to^ = d
+            }
+        }
+    }
+    while done < g.funcs.len {
+        codes.push(compile_fn(&g.m, &g.funcs.items[done]));
+        done += 1
+    }
+    Output(object: write_object(&g.m, codes.items), libs: g.libs.items)
+}
+
+/// The machine code of `f`.
+compile_fn :: fn(m: ^Module, f: ^Fn) -> Code needs Alloc {
+    tidy_blocks(f);
+    _ = split_slots(f);
+    simplify(f, m, 3);
+    if split_slots(f) { simplify(f, m, 2) }
+    remove_dead(f);
+    tidy_blocks(f);
+    select_instructions(f, m);
+    emit_fn(m, f)
+}
+
+/// Makes `main`, which leaves the start of the program to the runtime (`gm_nt_main`).
+lower_main :: fn(g: ^Gen, entries: []const u32, select: bool) -> Unsup!() needs sema.Load {
+    table := new_data(8, true);
+    for f in entries {
+        s := g.m.add_sym(Sym(name: "entry", kind: .Code));
+        table.put_ptr(s);
+        try g.lower_entry(f, s)
+    }
+    d := new_data(8, true);
+    out := &d.bytes;
+    put_int(out, if select => 1 else 0, 4);
+    put_int(out, if g.opts.debug => 1 else 0, 4);
+    put_int(out, u64(g.s.cover_counters), 4);
+    // The effects that the runtime handles, in the order that it does.
+    amb := g.prog.ambient;
+    for e in [_]?u32(amb.out, amb.err, amb.env) {
+        id: u32 = 0;
+        if eff? = e {
+            r := EffectRef(eff: eff, args: empty_slice(types.GenericArg));
+            id = g.effect_id(&r)
+        }
+        put_int(out, u64(id), 4)
+    }
+    put_int(out, u64(entries.len), 8);
+    d.put_ptr(g.m.add_data("", table));
+    s := g.m.add_sym(Sym(name: "main", kind: .Code, global: true));
+    b := new_body(g, s);
+    argc := b.param(.I64);
+    argv := b.param(.I64);
+    r := b.call_rt("gm_nt_main", .I64, [_]u32(argc, argv, b.sym_addr(g.m.add_data("", d)))[..]);
+    b.end(Ins(op: .Ret, ty: .I64, a: r));
+    g.funcs.push(b.f)
+}
+
+/// Makes `int sym(gm_node *cx)`, which runs function `f` and returns the status of the
+/// program.
+lower_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
+    b := new_body(g, sym);
+    cx := b.param(.I64);
+    ret := g.prog.func(f).ret;
+    r := b.invoke(Target(sym: g.fn_sym(f), hidden: not g.is_plain(f), cx: cx), empty_slice(Val), empty_slice(Ty), ret);
+    // What the runtime has to know of the value (`gm_nt_result`).
+    d := new_data(8, true);
+    out := &d.bytes;
+    kind: u64 = 0;
+    is_err: u64 = 0;
+    payload: u64 = 0;
+    err := NONE;
+    name := NONE;
+    name_len: u64 = 0;
+    if .Result(e, ok) = g.kind_of(ret) {
+        offs := g.s.layout(ret).offsets;
+        kind = if g.s.tys.is_integer(ok) => 3 else 2;
+        is_err = offs[0];
+        payload = offs[1];
+        err = g.desc(e);
+        // An enum's value is named with its type: `E.NotFound` (§3.7).
+        if .Adt(id, _) = g.kind_of(e) and g.s.adts[id].kind is .Union(_) {
+            text_ := g.s.tys.show(e);
+            name = g.m.text(text_);
+            name_len = u64(text_.len)
+        }
+    } else if g.s.tys.is_integer(ret) and g.rep_of(ret) is not .Unit {
+        kind = 1
+    }
+    for x in (kind, is_err, payload) { put_int(out, x, 8) }
+    d.put_ptr(err);
+    d.put_ptr(name);
+    put_int(out, name_len, 8);
+    if g.kind_of(ret) is .Never { return g.funcs.push(b.f) }
+    code := b.call_rt("gm_nt_finish", .I64, [_]u32(b.addr_of(ret, r), b.sym_addr(g.shared(d)))[..]);
+    b.end(Ins(op: .Ret, ty: .I64, a: code));
+    if u? = b.failed { return !u }
+    g.funcs.push(b.f)
+}
+
+/// Makes `sym`, which C code calls as a C function, and which calls the plain function `f`.
+lower_c_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
+    def := g.prog.func(f);
+    if def.win64 { return !unsupported(def.span, "`#callconv(.Win64)`") }
+    b := new_body(g, sym);
+    how := g.c_passing(def.ret);
+    out := NONE;
+    ints: usize = 0;
+    floats: usize = 0;
+    if how is .Address {
+        out = b.param(.I64);
+        ints = 1
+    }
+    vals := list(Val);
+    tys := list(Ty);
+    for p in def.params {
+        t := def.locals[p].ty;
+        tys.push(t);
+        pw := g.c_passing(t);
+        if pw is .Nothing {
+            vals.push(.Unit);
+            continue
+        }
+        regs := false;
+        if .Words(ws) = pw {
+            (i, x) := count_words(ws);
+            regs = ws.len is 1 or (ints + i <= 6 and floats + x <= 8);
+            if regs {
+                ints += i;
+                floats += x;
+                vs := list(u32);
+                for w in ws { vs.push(b.param(w.mt)) }
+                vals.push(b.from_words(t, ws, vs.items, true));
+                continue
+            }
+        }
+        // On the stack, in whole words.
+        size := g.size_of(t);
+        n := (size + 7) / 8;
+        s := b.slot_bytes(n * 8, g.align_of(t).max(8));
+        for k in 0..n {
+            b.f.on_stack.push(b.f.params.len.to(u32));
+            b.set_mem(.I64, s, b.param(.I64), k * 8)
+        }
+        vals.push(.At(s))
+    }
+    r := b.call_fn(f, vals.items, tys.items);
+    match how {
+        .Nothing => b.end(Ins(op: .Ret, ty: .None)),
+        .Address => {
+            b.store_at(def.ret, out, r);
+            b.end(Ins(op: .Ret, ty: .I64, a: out))
+        }
+        .Words(ws) => {
+            got := list(u32);
+            b.push_words(def.ret, r, how, &got);
+            b.end(b.ret_ins(ws, fn(k: usize) -> u32 => got[k]))
+        }
+    }
+    if u? = b.failed { return !u }
+    g.funcs.push(b.f)
+}

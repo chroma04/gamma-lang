@@ -94,6 +94,7 @@ compile :: fn(s: ^sema.Sema, root: usize, exe: string, opts: Options) -> bool ne
 /// several functions, and the executable runs the one whose index is its first argument;
 /// otherwise it is the one function the executable runs.
 pub compile_entries :: fn(s: ^sema.Sema, entries: []const u32, select: bool, exe: string, opts: Options) -> bool needs Alloc + Clock + Env + Err + Fs + Proc + Rand + Sys {
+    if opts.native { return compile_native(s, entries, select, exe, opts) }
     b := generate_program(s, entries, entries, select, opts) or return false;
     compile_built(&b, exe, opts)
 }

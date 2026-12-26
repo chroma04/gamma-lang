@@ -1,0 +1,392 @@
+// The x86-64 instruction encoder.
+
+/// Registers by their hardware numbers; the SSE registers are 16 more than theirs.
+RAX: u8 : 0
+RCX: u8 : 1
+RDX: u8 : 2
+RSP: u8 : 4
+RSI: u8 : 6
+RDI: u8 : 7
+R11: u8 : 11
+XMM0: u8 : 16
+XMM15: u8 : 31
+
+/// No register: no base, or no index.
+NOREG: u8 : 0xff
+
+/// A memory operand: `base + index * scale + disp`, or with `sym`, `sym + disp` relative to the
+/// instruction.
+Mem :: struct {
+    base: u8 = NOREG,
+    index: u8 = NOREG,
+    scale: u8 = 1,
+    disp: i64 = 0,
+    sym: u32 = NONE,
+    /// Relative to the thread's storage: `disp` bytes into thread-local symbol `sym`.
+    tls: bool = false,
+}
+
+pub FixKind :: enum {
+    /// The 32-bit distance to a symbol.
+    Pc32,
+    /// The same of a function called, which the linker may reach through a stub.
+    Call,
+    /// The 32-bit distance to the entry of the global offset table for a symbol.
+    Got,
+    /// The 32-bit offset of a thread-local symbol from the thread pointer.
+    TpOff,
+}
+
+/// A place in the code that holds the address of a symbol, plus `addend`.
+pub Fix :: struct {
+    pub at: u32,
+    pub kind: FixKind,
+    pub sym: u32,
+    pub addend: i64,
+}
+
+/// A jump whose 32-bit distance is not known yet: to block or stub `target`.
+Jump :: struct {
+    at: u32,
+    target: u32,
+}
+
+Asm :: struct {
+    out: List(u8),
+    fixes: List(Fix),
+    jumps: List(Jump),
+}
+
+new_asm :: fn() -> Asm needs Alloc => Asm(out: list(u8), fixes: list(Fix), jumps: list(Jump))
+
+b1 :: fn(a: ^Asm, x: u8) needs Alloc => a.out.push(x)
+
+i32_at :: fn(a: ^Asm, v: i64) needs Alloc => put_int(&a.out, v.bits(u64), 4)
+
+fits8 :: fn(v: i64) -> bool => v >= -128 and v <= 127
+
+pub fits32 :: fn(v: i64) -> bool => v >= -0x8000_0000 and v <= 0x7fff_ffff
+
+low3 :: fn(r: u8) -> u8 => r & 7
+
+high :: fn(r: u8) -> u8 => if r is NOREG => 0 else (r >> 3) & 1
+
+/// The REX prefix, if one is needed: `byte` when `reg` is a byte register, whose numbers 4 to 7
+/// need one.
+rex :: fn(a: ^Asm, w: bool, reg: u8, index: u8, base: u8, byte: bool = false) needs Alloc {
+    x: u8 = (if w => 8 else 0) | high(reg) << 2 | high(index) << 1 | high(base);
+    if x is not 0 or byte { a.b1(0x40 | x) }
+}
+
+/// The ModRM byte (and what follows it) for register field `reg` and register operand `rm`.
+modrm_reg :: fn(a: ^Asm, reg: u8, rm: u8) needs Alloc => a.b1(0xc0 | low3(reg) << 3 | low3(rm))
+
+/// The same for memory operand `m`; `trail` bytes of the instruction follow the operand.
+modrm_mem :: fn(a: ^Asm, reg: u8, m: ^const Mem, trail: i64 = 0) needs Alloc {
+    r := low3(reg) << 3;
+    if m.tls {
+        a.b1(0x04 | r);
+        a.b1(0x25);
+        a.fixes.push(Fix(at: a.out.len.to(u32), kind: .TpOff, sym: m.sym, addend: m.disp));
+        a.i32_at(0);
+        return
+    }
+    if m.sym is not NONE {
+        a.b1(0x05 | r);
+        a.fixes.push(Fix(at: a.out.len.to(u32), kind: .Pc32, sym: m.sym, addend: m.disp - 4 - trail));
+        a.i32_at(0);
+        return
+    }
+    if m.base is NOREG {
+        // `index * scale + disp32`.
+        a.b1(0x04 | r);
+        a.b1(scale_bits(m.scale) | low3(m.index) << 3 | 5);
+        a.i32_at(m.disp);
+        return
+    }
+    // Without a displacement, base 5 (`rbp`, `r13`) means something else.
+    mode: u8 = if m.disp is 0 and low3(m.base) is not 5 => 0 else if fits8(m.disp) => 0x40 else 0x80;
+    if m.index is not NOREG {
+        a.b1(mode | r | 4);
+        a.b1(scale_bits(m.scale) | low3(m.index) << 3 | low3(m.base))
+    } else if low3(m.base) is 4 {
+        a.b1(mode | r | 4);
+        a.b1(0x24)
+    } else {
+        a.b1(mode | r | low3(m.base))
+    }
+    if mode is 0x40 { a.b1(m.disp.wrap(u8)) } else if mode is 0x80 { a.i32_at(m.disp) }
+}
+
+scale_bits :: fn(s: u8) -> u8 => match s {
+    1 => 0,
+    2 => 0x40,
+    4 => 0x80,
+    _ => 0xc0,
+}
+
+/// `op reg, rm` with register operands.
+op_rr :: fn(a: ^Asm, w: bool, op: u8, reg: u8, rm: u8) needs Alloc {
+    a.rex(w, reg, 0, rm);
+    a.b1(op);
+    a.modrm_reg(reg, rm)
+}
+
+/// `0F op reg, rm`.
+op0f_rr :: fn(a: ^Asm, w: bool, op: u8, reg: u8, rm: u8, byte: bool = false) needs Alloc {
+    a.rex(w, reg, 0, rm, byte and rm >= 4);
+    a.b1(0x0f);
+    a.b1(op);
+    a.modrm_reg(reg, rm)
+}
+
+seg :: fn(a: ^Asm, m: ^const Mem) needs Alloc {
+    if m.tls { a.b1(0x64) }
+}
+
+/// `op reg, [m]`.
+op_rm :: fn(a: ^Asm, w: bool, op: u8, reg: u8, m: ^const Mem, trail: i64 = 0) needs Alloc {
+    a.seg(m);
+    a.rex(w, reg, m.index, m.base);
+    a.b1(op);
+    a.modrm_mem(reg, m, trail)
+}
+
+op0f_rm :: fn(a: ^Asm, w: bool, op: u8, reg: u8, m: ^const Mem) needs Alloc {
+    a.seg(m);
+    a.rex(w, reg, m.index, m.base);
+    a.b1(0x0f);
+    a.b1(op);
+    a.modrm_mem(reg, m)
+}
+
+/// An SSE instruction `prefix 0F op reg, rm` (`prefix` 0: none).
+sse_rr :: fn(a: ^Asm, prefix: u8, op: u8, reg: u8, rm: u8, w: bool = false) needs Alloc {
+    if prefix is not 0 { a.b1(prefix) }
+    a.rex(w, reg & 15, 0, rm & 15);
+    a.b1(0x0f);
+    a.b1(op);
+    a.modrm_reg(reg, rm)
+}
+
+sse_rm :: fn(a: ^Asm, prefix: u8, op: u8, reg: u8, m: ^const Mem) needs Alloc {
+    a.seg(m);
+    if prefix is not 0 { a.b1(prefix) }
+    a.rex(false, reg & 15, m.index, m.base);
+    a.b1(0x0f);
+    a.b1(op);
+    a.modrm_mem(reg, m)
+}
+
+is_xmm :: fn(r: u8) -> bool => r >= 16 and r is not NOREG
+
+/// `dst = src`, whole registers of either kind.
+mov_rr :: fn(a: ^Asm, dst: u8, src: u8) needs Alloc {
+    if dst is src { return }
+    if is_xmm(dst) {
+        if is_xmm(src) => a.sse_rr(0, 0x28, dst, src) else a.sse_rr(0x66, 0x6e, dst, src, true)
+    } else if is_xmm(src) {
+        a.sse_rr(0x66, 0x7e, src, dst, true)
+    } else {
+        a.op_rr(true, 0x8b, dst, src)
+    }
+}
+
+/// `dst = v`. Leaves the flags as they are if `keep_flags`.
+mov_ri :: fn(a: ^Asm, dst: u8, v: i64, keep_flags: bool = false) needs Alloc {
+    if v is 0 and not keep_flags {
+        a.op_rr(false, 0x33, dst, dst)
+    } else if v >= 0 and v <= 0xffff_ffff {
+        a.rex(false, 0, 0, dst);
+        a.b1(0xb8 | low3(dst));
+        put_int(&a.out, v.bits(u64), 4)
+    } else if fits32(v) {
+        a.rex(true, 0, 0, dst);
+        a.b1(0xc7);
+        a.modrm_reg(0, dst);
+        a.i32_at(v)
+    } else {
+        a.rex(true, 0, 0, dst);
+        a.b1(0xb8 | low3(dst));
+        put_int(&a.out, v.bits(u64), 8)
+    }
+}
+
+lea :: fn(a: ^Asm, dst: u8, m: ^const Mem) needs Alloc {
+    if m.sym is NONE and m.index is NOREG and m.disp is 0 {
+        a.mov_rr(dst, m.base);
+        return
+    }
+    a.op_rm(true, 0x8d, dst, m)
+}
+
+/// Loads a value of type `t`, extended to 64 bits.
+load_mem :: fn(a: ^Asm, t: Mt, dst: u8, m: ^const Mem) needs Alloc => match t {
+    .U8 => a.op0f_rm(false, 0xb6, dst, m),
+    .S8 => a.op0f_rm(true, 0xbe, dst, m),
+    .U16 => a.op0f_rm(false, 0xb7, dst, m),
+    .S16 => a.op0f_rm(true, 0xbf, dst, m),
+    .U32 => a.op_rm(false, 0x8b, dst, m),
+    .S32 => a.op_rm(true, 0x63, dst, m),
+    .I64 => .None => a.op_rm(true, 0x8b, dst, m),
+    .F32 => a.sse_rm(0xf3, 0x10, dst, m),
+    .F64 => a.sse_rm(0xf2, 0x10, dst, m),
+}
+
+store_mem :: fn(a: ^Asm, t: Mt, src: u8, m: ^const Mem) needs Alloc => match t {
+    .U8 => .S8 => {
+        a.seg(m);
+        a.rex(false, src, m.index, m.base, src >= 4);
+        a.b1(0x88);
+        a.modrm_mem(src, m)
+    }
+    .U16 => .S16 => {
+        a.b1(0x66);
+        a.op_rm(false, 0x89, src, m)
+    }
+    .U32 => .S32 => a.op_rm(false, 0x89, src, m),
+    .I64 => .None => a.op_rm(true, 0x89, src, m),
+    .F32 => a.sse_rm(0xf3, 0x11, src, m),
+    .F64 => a.sse_rm(0xf2, 0x11, src, m),
+}
+
+/// Stores the constant `v` (sign-extended from 32 bits).
+store_imm :: fn(a: ^Asm, t: Mt, v: i64, m: ^const Mem) needs Alloc {
+    n: i64 = match t {
+        .U8 => .S8 => 1,
+        .U16 => .S16 => 2,
+        _ => 4,
+    };
+    a.seg(m);
+    if n is 2 { a.b1(0x66) }
+    a.rex(mt_size(t) is 8, 0, m.index, m.base);
+    a.b1(if n is 1 => 0xc6 else 0xc7);
+    a.modrm_mem(0, m, n);
+    put_int(&a.out, v.bits(u64), n.to(usize))
+}
+
+/// The number of the instructions `add`, `or`, `adc`, `sbb`, `and`, `sub`, `xor`, `cmp`.
+ALU_ADD: u8 : 0
+ALU_OR: u8 : 1
+ALU_AND: u8 : 4
+ALU_SUB: u8 : 5
+ALU_XOR: u8 : 6
+ALU_CMP: u8 : 7
+
+alu_rr :: fn(a: ^Asm, w: bool, op: u8, dst: u8, src: u8) needs Alloc => a.op_rr(w, op << 3 | 3, dst, src)
+
+alu_ri :: fn(a: ^Asm, w: bool, op: u8, dst: u8, v: i64) needs Alloc {
+    a.rex(w, 0, 0, dst);
+    if fits8(v) {
+        a.b1(0x83);
+        a.modrm_reg(op, dst);
+        a.b1(v.wrap(u8))
+    } else {
+        a.b1(0x81);
+        a.modrm_reg(op, dst);
+        a.i32_at(v)
+    }
+}
+
+/// `op [m], v` on a value of type `t` (compares only, or 32 and 64 bits).
+alu_mi :: fn(a: ^Asm, t: Mt, op: u8, m: ^const Mem, v: i64) needs Alloc {
+    byte := mt_size(t) is 1;
+    small := fits8(v) or byte;
+    a.seg(m);
+    if mt_size(t) is 2 { a.b1(0x66) }
+    a.rex(mt_size(t) is 8, 0, m.index, m.base);
+    a.b1(if byte => 0x80 else if small => 0x83 else 0x81);
+    wide: i64 = if mt_size(t) is 2 => 2 else 4;
+    n: i64 = if small => 1 else wide;
+    a.modrm_mem(op, m, n);
+    put_int(&a.out, v.bits(u64), n.to(usize))
+}
+
+/// `test r, r`.
+test_rr :: fn(a: ^Asm, x: u8, y: u8) needs Alloc => a.op_rr(true, 0x85, y, x)
+
+/// A shift or rotation by the constant `n`: `op` is 0 `rol`, 4 `shl`, 5 `shr`, 7 `sar`.
+shift_ri :: fn(a: ^Asm, w: bool, op: u8, dst: u8, n: u8) needs Alloc {
+    a.rex(w, 0, 0, dst);
+    if n is 1 {
+        a.b1(0xd1);
+        a.modrm_reg(op, dst)
+    } else {
+        a.b1(0xc1);
+        a.modrm_reg(op, dst);
+        a.b1(n)
+    }
+}
+
+/// The same by the number in `cl`.
+shift_rcl :: fn(a: ^Asm, w: bool, op: u8, dst: u8) needs Alloc {
+    a.rex(w, 0, 0, dst);
+    a.b1(0xd3);
+    a.modrm_reg(op, dst)
+}
+
+/// `F7 /op r`: 2 `not`, 3 `neg`, 4 `mul`, 5 `imul`, 6 `div`, 7 `idiv`.
+unary :: fn(a: ^Asm, w: bool, op: u8, r: u8) needs Alloc {
+    a.rex(w, 0, 0, r);
+    a.b1(0xf7);
+    a.modrm_reg(op, r)
+}
+
+/// The condition code of `c`.
+cc_code :: fn(c: Cc) -> u8 => match c {
+    .Eq => 4,
+    .Ne => 5,
+    .Lt => 0xc,
+    .Ge => 0xd,
+    .Le => 0xe,
+    .Gt => 0xf,
+    .Ult => 2,
+    .Uge => 3,
+    .Ule => 6,
+    .Ugt => 7,
+}
+
+/// `setcc r`, then `movzx r, r`.
+setcc :: fn(a: ^Asm, code: u8, r: u8) needs Alloc {
+    a.rex(false, 0, 0, r, r >= 4);
+    a.b1(0x0f);
+    a.b1(0x90 | code);
+    a.modrm_reg(0, r);
+    a.op0f_rr(false, 0xb6, r, r, true)
+}
+
+/// `jcc` to `target`, whose place is not known yet.
+jcc :: fn(a: ^Asm, code: u8, target: u32) needs Alloc {
+    a.b1(0x0f);
+    a.b1(0x80 | code);
+    a.jumps.push(Jump(at: a.out.len.to(u32), target: target));
+    a.i32_at(0)
+}
+
+jmp :: fn(a: ^Asm, target: u32) needs Alloc {
+    a.b1(0xe9);
+    a.jumps.push(Jump(at: a.out.len.to(u32), target: target));
+    a.i32_at(0)
+}
+
+call_sym :: fn(a: ^Asm, sym: u32) needs Alloc {
+    a.b1(0xe8);
+    a.fixes.push(Fix(at: a.out.len.to(u32), kind: .Call, sym: sym, addend: -4));
+    a.i32_at(0)
+}
+
+call_reg :: fn(a: ^Asm, r: u8) needs Alloc {
+    a.rex(false, 0, 0, r);
+    a.b1(0xff);
+    a.modrm_reg(2, r)
+}
+
+push_reg :: fn(a: ^Asm, r: u8) needs Alloc {
+    a.rex(false, 0, 0, r);
+    a.b1(0x50 | low3(r))
+}
+
+pop_reg :: fn(a: ^Asm, r: u8) needs Alloc {
+    a.rex(false, 0, 0, r);
+    a.b1(0x58 | low3(r))
+}

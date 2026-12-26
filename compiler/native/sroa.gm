@@ -1,0 +1,613 @@
+// Stack slots to values. Lowering puts every local and every aggregate in a stack slot. A
+// slot whose address is only used to load, store, copy and zero parts of it at constant
+// offsets is replaced here by one value for each part, in SSA form: the parts are the byte
+// ranges that loads and stores access, and a copy between two slots makes them have the
+// same parts.
+
+/// The largest slot that is split into values.
+MAX_SPLIT: u64 : 256
+
+/// A byte range of a slot that is loaded or stored as a value of type `ty` (`None`: only
+/// copied, so any type does).
+Access :: struct {
+    off: u64,
+    size: u64,
+    ty: Mt,
+}
+
+/// A part of a split slot: a variable.
+Part :: struct {
+    off: u64,
+    size: u64,
+    /// The type all its accesses have, or `None` if they differ or are of parts of it: the
+    /// variable then holds the bytes as an unsigned integer.
+    ty: Mt,
+    /// Its accesses differ in type or range.
+    mixed: bool = false,
+    var: u32 = 0,
+}
+
+/// A copy of `n` bytes, from slot `src` (`NONE`: from elsewhere) at `src_off` to slot `dst`.
+SlotCopy :: struct {
+    dst: u32,
+    dst_off: u64,
+    src: u32,
+    src_off: u64,
+    n: u64,
+}
+
+SlotInfo :: struct {
+    /// It stays in memory.
+    bad: bool,
+    used: bool = false,
+    accs: List(Access),
+    /// The ranges whose bytes are copied to or from memory.
+    cover: List(Access),
+    parts: List(Part),
+}
+
+/// The slot and offset that value `v` is the address of.
+slot_at :: fn(f: ^const Fn, v: u32) -> ?(u32, u64) {
+    if v is NONE { return null }
+    i := &f.ins.items[v];
+    if i.op is not .Slot or i.imm < 0 { return null }
+    (i.x, i.imm.bits(u64))
+}
+
+/// Adds the access to `xs` if it is not there.
+add_access :: fn(xs: ^List(Access), a: Access) -> bool needs Alloc {
+    for x in xs.items {
+        if x.off is a.off and x.size is a.size and x.ty is a.ty { return false }
+    }
+    xs.push(a);
+    true
+}
+
+/// Turns the slots of `f` that can be into values. Returns whether it changed anything.
+split_slots :: fn(f: ^Fn) -> bool needs Alloc {
+    if f.slots.len is 0 { return false }
+    infos := list(SlotInfo);
+    for s in f.slots.items { infos.push(SlotInfo(bad: s.size > MAX_SPLIT, accs: list(Access), cover: list(Access), parts: list(Part))) }
+    copies := list(SlotCopy);
+    collect_accesses(f, infos.items, &copies);
+    // Each round may find slots that cannot be split, which changes what the others need.
+    while true {
+        for k in 0..infos.len {
+            infos.items[k].cover.clear();
+            infos.items[k].parts.clear()
+        }
+        spread_accesses(infos.items, copies.items);
+        cover_copies(infos.items, copies.items);
+        spread_accesses(infos.items, copies.items);
+        again := false;
+        for k in 0..infos.len {
+            x := &infos.items[k];
+            if not x.bad and x.used and not make_parts(x, f.slots[k].size) {
+                x.bad = true;
+                again = true
+            }
+        }
+        for c in copies.items {
+            for (s, off) in ((c.dst, c.dst_off), (c.src, c.src_off)) {
+                if s is NONE or infos[s].bad { continue }
+                for p in infos[s].parts.items {
+                    // A copy or zeroing of a piece of a part.
+                    if p.off < off + c.n and off < p.off + p.size and (p.off < off or p.off + p.size > off + c.n) {
+                        infos.items[s].bad = true;
+                        again = true;
+                        break
+                    }
+                }
+            }
+        }
+        if not again { break }
+    }
+    vars: u32 = 0;
+    for k in 0..infos.len {
+        x := &infos.items[k];
+        if x.bad or not x.used { continue }
+        for j in 0..x.parts.len {
+            x.parts.items[j].var = vars;
+            vars += 1
+        }
+    }
+    any := false;
+    for x in infos.items { if x.used and not x.bad { any = true } }
+    if not any { return false }
+    rename_parts(f, infos.items, vars);
+    true
+}
+
+/// Finds how each slot is used. A use that is not an access at a constant offset makes the
+/// slot stay in memory.
+collect_accesses :: fn(f: ^const Fn, infos: []SlotInfo, copies: ^List(SlotCopy)) needs Alloc {
+    escape :: fn(v: u32) {
+        if s? = slot_at(f, v) { infos[s.0].bad = true } else if v is not NONE and f.ins[v].op is .Slot { infos[f.ins[v].x].bad = true }
+    };
+    access :: fn(s: (u32, u64), i: ^const Ins) needs Alloc {
+        n := mt_size(i.ty);
+        off := s.1.to(i64) + i.imm;
+        x := &infos[s.0];
+        x.used = true;
+        if off < 0 or off.bits(u64) + n > f.slots[s.0].size {
+            x.bad = true;
+            return
+        }
+        _ = add_access(&x.accs, Access(off: off.bits(u64), size: n, ty: i.ty))
+    };
+    for b in f.order.items {
+        for v in f.blocks[b].ins.items {
+            i := &f.ins.items[v];
+            match i.op {
+                .Slot => {}
+                .Load => {
+                    if s? = slot_at(f, i.a) and i.b is NONE and i.n is 0 => access(s, i) else escape(i.a);
+                    escape(i.b)
+                }
+                .Store => {
+                    if s? = slot_at(f, i.a) and i.b is NONE => access(s, i) else escape(i.a);
+                    escape(i.b);
+                    escape(i.c)
+                }
+                .MemCopy => .MemZero => {
+                    d := slot_at(f, i.a);
+                    s := slot_at(f, i.b);
+                    n := i.imm.bits(u64);
+                    ok := true;
+                    for x in (d, s) {
+                        if y? = x {
+                            infos[y.0].used = true;
+                            if y.1 + n > f.slots[y.0].size { ok = false }
+                        }
+                    }
+                    if not ok or (d is null and i.a is not NONE and f.ins[i.a].op is .Slot) {
+                        escape(i.a);
+                        escape(i.b);
+                        continue
+                    }
+                    if d is null and s is null { continue }
+                    c := SlotCopy(dst: NONE, dst_off: 0, src: NONE, src_off: 0, n: n);
+                    if y? = d {
+                        c.dst = y.0;
+                        c.dst_off = y.1
+                    }
+                    if y? = s {
+                        c.src = y.0;
+                        c.src_off = y.1
+                    }
+                    copies.push(c)
+                }
+                _ => for_each_operand(f, i, fn(x: u32) { escape(x) }),
+            }
+        }
+    }
+}
+
+/// Gives the slots at the two ends of each copy the same accesses in the range copied.
+spread_accesses :: fn(infos: []SlotInfo, copies: []const SlotCopy) needs Alloc {
+    move :: fn(from: u32, from_off: u64, to: u32, to_off: u64, n: u64) -> bool needs Alloc {
+        any := false;
+        k: usize = 0;
+        while k < infos[from].accs.len {
+            a := infos[from].accs[k];
+            k += 1;
+            if a.off >= from_off and a.off + a.size <= from_off + n {
+                if add_access(&infos[to].accs, Access(off: a.off - from_off + to_off, size: a.size, ty: a.ty)) { any = true }
+            }
+        }
+        any
+    };
+    changed := true;
+    while changed {
+        changed = false;
+        for c in copies {
+            if c.dst is NONE or c.src is NONE or infos[c.dst].bad or infos[c.src].bad { continue }
+            if move(c.src, c.src_off, c.dst, c.dst_off, c.n) { changed = true }
+            if move(c.dst, c.dst_off, c.src, c.src_off, c.n) { changed = true }
+        }
+    }
+}
+
+/// Adds accesses for the bytes that a copy to or from memory needs and no access covers.
+cover_copies :: fn(infos: []SlotInfo, copies: []const SlotCopy) needs Alloc {
+    in_memory :: fn(s: u32) -> bool => s is NONE or infos[s].bad;
+    // Only what is copied out to memory must be complete, and what is copied into that.
+    for c in copies {
+        if in_memory(c.dst) and not in_memory(c.src) { _ = add_access(&infos[c.src].cover, Access(off: c.src_off, size: c.n, ty: .None)) }
+    }
+    changed := true;
+    while changed {
+        changed = false;
+        for c in copies {
+            if in_memory(c.dst) or in_memory(c.src) { continue }
+            k: usize = 0;
+            while k < infos[c.dst].cover.len {
+                w := infos[c.dst].cover[k];
+                k += 1;
+                lo := w.off.max(c.dst_off);
+                hi := (w.off + w.size).min(c.dst_off + c.n);
+                if lo < hi and add_access(&infos[c.src].cover, Access(off: lo - c.dst_off + c.src_off, size: hi - lo, ty: .None)) { changed = true }
+            }
+        }
+    }
+    for k in 0..infos.len {
+        x := &infos[k];
+        if x.bad or x.cover.len is 0 { continue }
+        covered: [MAX_SPLIT.to(usize)]bool = [MAX_SPLIT.to(usize)]bool(..false);
+        for a in x.accs.items { for j in a.off..a.off + a.size { covered[j] = true } }
+        for w in x.cover.items {
+            at := w.off;
+            end := w.off + w.size;
+            while at < end {
+                if covered[at] {
+                    at += 1;
+                    continue
+                }
+                n: u64 = 8;
+                while n > 1 {
+                    free_ := at % n is 0 and at + n <= end;
+                    if free_ { for j in at..at + n { if covered[j] { free_ = false } } }
+                    if free_ { break }
+                    n = n / 2
+                }
+                for j in at..at + n { covered[j] = true }
+                x.accs.push(Access(off: at, size: n, ty: .None));
+                at += n
+            }
+        }
+    }
+}
+
+/// Makes the parts of a slot of `size` bytes from its accesses: ranges that overlap are one
+/// part. False if a part does not fit in a register.
+make_parts :: fn(x: ^SlotInfo, size: u64) -> bool needs Alloc {
+    accs := x.accs.items;
+    accs.sort_by(fn(a, b: ^const Access) -> bool => a.off < b.off or (a.off is b.off and a.size > b.size));
+    for a in accs {
+        n := x.parts.len;
+        if n > 0 {
+            p := &x.parts.items[n - 1];
+            if a.off < p.off + p.size {
+                if a.off is not p.off or a.size is not p.size or (a.ty is not .None and p.ty is not .None and a.ty is not p.ty) { p.mixed = true }
+                p.size = (a.off + a.size - p.off).max(p.size);
+                if p.mixed { p.ty = .None } else if p.ty is .None { p.ty = a.ty }
+                continue
+            }
+        }
+        x.parts.push(Part(off: a.off, size: a.size, ty: a.ty))
+    }
+    for k in 0..x.parts.len {
+        p := &x.parts.items[k];
+        if p.size in (1, 2, 4, 8) { continue }
+        // Grown to a size that a register has, if nothing is in the way.
+        n: u64 = 1;
+        while n < p.size { n = n * 2 }
+        limit := if k + 1 < x.parts.len => x.parts[k + 1].off else size;
+        if n > 8 or p.off + n > limit { return false }
+        p.size = n
+    }
+    true
+}
+
+/// The state of `rename_parts`.
+Renamer :: struct {
+    f: ^Fn,
+    infos: []SlotInfo,
+    /// The value of each variable at the point reached.
+    cur: []u32,
+    /// What to restore in `cur` on leaving a block: variable and value.
+    log: List((u32, u32)),
+    /// The type of each variable.
+    types: []Mt,
+    /// The zero of a variable that is read before it is written, integer and float.
+    zero: u32,
+    out: List(u32),
+}
+
+part_mt :: fn(p: ^const Part) -> Mt => if is_float_mt(p.ty) => p.ty else .I64
+
+/// The type for loading or storing the bytes of `p`.
+part_mem :: fn(p: ^const Part) -> Mt {
+    if p.ty is not .None { return p.ty }
+    match p.size {
+        1 => .U8,
+        2 => .U16,
+        4 => .U32,
+        _ => .I64,
+    }
+}
+
+/// Puts the parts of the split slots in SSA form and removes the instructions on them.
+rename_parts :: fn(f: ^Fn, infos: []SlotInfo, vars: u32) needs Alloc {
+    dom := dominators(f);
+    n := f.blocks.len;
+    types := make_fill(vars, Mt.I64);
+    for x in infos { if x.used and not x.bad { for p in x.parts.items { types[p.var] = part_mt(&p) } } }
+    // The blocks that write each variable, and the variables that some block reads before it
+    // writes them: only those need phis.
+    defs := make_fill(T: List(u32), vars, list(u32));
+    exposed := make_fill(vars, false);
+    written := make_fill(vars, NONE);
+    for b in f.order.items {
+        for v in f.blocks[b].ins.items {
+            part_uses(f, infos, &f.ins.items[v], fn(p: ^const Part, writes: bool, whole: bool) needs Alloc {
+                if (not writes or not whole) and written[p.var] is not b { exposed[p.var] = true }
+                if writes and written[p.var] is not b {
+                    written[p.var] = b;
+                    defs[p.var].push(b)
+                }
+            })
+        }
+    }
+    // Dominance frontiers.
+    fronts := make_fill(T: List(u32), n, list(u32));
+    for b in dom.rpo.items {
+        ps := f.blocks[b].preds.items;
+        if ps.len < 2 { continue }
+        for p in ps {
+            r := p;
+            while r is not dom.idom[b] {
+                fr := &fronts[r];
+                if fr.len is 0 or fr.items[fr.len - 1] is not b { fr.push(b) }
+                r = dom.idom[r]
+            }
+        }
+    }
+    // Phis, as (variable, instruction) by block.
+    phis := make_fill(T: List((u32, u32)), n, list((u32, u32)));
+    has := make_fill(n, NONE);
+    for var in 0..vars {
+        if not exposed[var] { continue }
+        work := list(u32);
+        work.extend(defs[var].items);
+        while b? = work.pop() {
+            for d in fronts[b].items {
+                if has[d] is var { continue }
+                has[d] = var;
+                np := f.blocks[d].preds.len.to(u32);
+                at := f.pool.len.to(u32);
+                for _ in 0..np { f.pool.push(NONE) }
+                i := f.new_ins(Ins(op: .Phi, ty: types[var], x: at, n: np));
+                phis[d].push((var, i));
+                work.push(d)
+            }
+        }
+    }
+    r := Renamer(f: f, infos: infos, cur: make_fill(vars, NONE), log: list((u32, u32)), types: types, zero: NONE, out: list(u32));
+    // The dominator tree in preorder: children after their parent, with an undo log.
+    kids := make_fill(T: List(u32), n, list(u32));
+    for b in dom.rpo.items[1..] { kids[dom.idom[b]].push(b) }
+    stack := list((u32, usize));
+    entry := f.order[0];
+    stack.push((entry, NOWHERE));
+    while top? = stack.pop() {
+        (b, mark) := top;
+        if mark is not NOWHERE {
+            while r.log.len > mark {
+                (var, old) := r.log.pop()?;
+                r.cur[var] = old
+            }
+            continue
+        }
+        stack.push((b, r.log.len));
+        r.rename_block(b, phis);
+        for k in kids[b].items { stack.push((k, NOWHERE)) }
+    }
+    if r.zero is not NONE { f.blocks.items[entry].ins.insert(0, r.zero) }
+}
+
+/// Calls `f` on each part of a split slot that `i` reads or writes; `whole`: all of it.
+part_uses :: fn(fun: ^const Fn, infos: []SlotInfo, i: ^const Ins, f: fn(p: ^const Part, writes: bool, whole: bool) needs Alloc) needs Alloc {
+    match i.op {
+        .Load => .Store => {
+            s := slot_at(fun, i.a) or return;
+            if infos[s.0].bad { return }
+            off := s.1 + i.imm.bits(u64);
+            p := find_part(&infos[s.0], off);
+            f(p, i.op is .Store, p.size is mt_size(i.ty))
+        }
+        .MemCopy => {
+            // The source is read before the destination is written.
+            if s? = slot_at(fun, i.b) and not infos[s.0].bad {
+                for p in infos[s.0].parts.items { if p.off >= s.1 and p.off < s.1 + i.imm.bits(u64) { f(&p, false, true) } }
+            }
+            if s? = slot_at(fun, i.a) and not infos[s.0].bad {
+                for p in infos[s.0].parts.items { if p.off >= s.1 and p.off < s.1 + i.imm.bits(u64) { f(&p, true, true) } }
+            }
+        }
+        .MemZero => {
+            s := slot_at(fun, i.a) or return;
+            if infos[s.0].bad { return }
+            for p in infos[s.0].parts.items { if p.off >= s.1 and p.off < s.1 + i.imm.bits(u64) { f(&p, true, true) } }
+        }
+        _ => {}
+    }
+}
+
+/// The part of the slot that has the byte at `off`.
+find_part :: fn(x: ^const SlotInfo, off: u64) -> ^Part {
+    for k in 0..x.parts.len {
+        p := &x.parts.items[k];
+        if off >= p.off and off < p.off + p.size { return p }
+    }
+    @unreachable()
+}
+
+put :: fn(r: ^Renamer, i: Ins) -> u32 needs Alloc {
+    v := r.f.new_ins(i);
+    r.out.push(v);
+    v
+}
+
+/// Variable `var` at the point reached.
+get :: fn(r: ^Renamer, var: u32) -> u32 needs Alloc {
+    v := r.cur[var];
+    if v is not NONE { return v }
+    if is_float_mt(r.types[var]) { return r.put(Ins(op: .Fconst, ty: r.types[var])) }
+    if r.zero is NONE { r.zero = r.f.new_ins(Ins(op: .Iconst)) }
+    r.zero
+}
+
+set :: fn(r: ^Renamer, var: u32, v: u32) needs Alloc {
+    r.log.push((var, r.cur[var]));
+    r.cur[var] = v
+}
+
+/// Turns the instruction `v` into another name of `x`.
+be :: fn(r: ^Renamer, v: u32, x: u32, ty: Mt) needs Alloc {
+    r.f.ins.items[v] = Ins(op: .Copy, ty: ty, a: x);
+    r.out.push(v)
+}
+
+rename_block :: fn(r: ^Renamer, b: u32, phis: []List((u32, u32))) needs Alloc {
+    f := r.f;
+    r.out = list(u32);
+    r.out.reserve(f.blocks[b].ins.len);
+    for (var, i) in phis[b].items {
+        r.out.push(i);
+        r.set(var, i)
+    }
+    for v in f.blocks[b].ins.items {
+        i := f.ins[v];
+        match i.op {
+            .Load => {
+                s := slot_at(f, i.a);
+                if s is null or r.infos[s?.0].bad {
+                    r.out.push(v);
+                    continue
+                }
+                off := s?.1 + i.imm.bits(u64);
+                p := find_part(&r.infos[s?.0], off)^;
+                x := r.get(p.var);
+                if p.ty is i.ty {
+                    r.be(v, x, part_mt(&p));
+                    continue
+                }
+                if is_float_mt(p.ty) { x = r.put(Ins(op: .FToBits, ty: p.ty, a: x)) }
+                if off > p.off { x = r.put(Ins(op: .Shr, a: x, imm: i64(8) * (off - p.off).to(i64))) }
+                if is_float_mt(i.ty) {
+                    x = r.put(Ins(op: .BitsToF, ty: i.ty, a: x));
+                    r.be(v, x, i.ty)
+                } else if i.ty is .I64 {
+                    r.be(v, x, .I64)
+                } else {
+                    x = r.put(Ins(op: .Ext, ty: i.ty, a: x));
+                    r.be(v, x, .I64)
+                }
+            }
+            .Store => {
+                s := slot_at(f, i.a);
+                if s is null or r.infos[s?.0].bad {
+                    r.out.push(v);
+                    continue
+                }
+                off := s?.1 + i.imm.bits(u64);
+                p := find_part(&r.infos[s?.0], off)^;
+                x := i.c;
+                if x is NONE { x = r.put(Ins(op: .Iconst, imm: i64(i.x.bits(i32)))) }
+                if p.ty is i.ty {
+                    r.set(p.var, x);
+                    continue
+                }
+                if is_float_mt(i.ty) { x = r.put(Ins(op: .FToBits, ty: i.ty, a: x)) }
+                n := mt_size(i.ty);
+                if n < 8 { x = r.put(Ins(op: .Ext, ty: unsigned(n), a: x)) }
+                if n is not p.size {
+                    k := i64(8) * (off - p.off).to(i64);
+                    if k > 0 { x = r.put(Ins(op: .Shl, a: x, imm: k)) }
+                    keep := ~(((i64(1) << (8 * n)) - 1) << k.bits(u64));
+                    old := r.get(p.var);
+                    m := r.put(Ins(op: .Iconst, imm: keep));
+                    old = r.put(Ins(op: .And, a: old, b: m));
+                    x = r.put(Ins(op: .Or, a: old, b: x))
+                }
+                r.set(p.var, x)
+            }
+            .MemZero => {
+                s := slot_at(f, i.a);
+                if s is null or r.infos[s?.0].bad {
+                    r.out.push(v);
+                    continue
+                }
+                for p in r.infos[s?.0].parts.items {
+                    if p.off < s?.1 or p.off >= s?.1 + i.imm.bits(u64) { continue }
+                    ty := part_mt(&p);
+                    r.set(p.var, r.put(Ins(op: if ty is .I64 => .Iconst else .Fconst, ty: ty)))
+                }
+            }
+            .MemCopy => r.split_copy(v, &i),
+            _ => r.out.push(v),
+        }
+    }
+    f.blocks.items[b].ins = r.out;
+    t := terminator(f, b)^;
+    for_each_target(f, &t, fn(x: u32) needs Alloc {
+        if phis[x].len is 0 { return }
+        for (var, i) in phis[x].items {
+            val := r.cur[var];
+            if val is NONE {
+                // Read before written: any value does; it is made before the branch.
+                val = r.f.new_ins(Ins(op: if is_float_mt(r.types[var]) => .Fconst else .Iconst, ty: r.types[var]));
+                ins := &f.blocks.items[b].ins;
+                ins.insert(ins.len - 1, val)
+            }
+            pi := f.ins[i];
+            for k, p in enumerate(f.blocks[x].preds.items) {
+                if p is b { f.pool.items[pi.x + k.to(u32)] = val }
+            }
+        }
+    })
+}
+
+/// The unsigned type of `n` bytes.
+unsigned :: fn(n: u64) -> Mt => match n {
+    1 => .U8,
+    2 => .U16,
+    4 => .U32,
+    _ => .I64,
+}
+
+split_copy :: fn(r: ^Renamer, v: u32, i: ^const Ins) needs Alloc {
+    f := r.f;
+    d := slot_at(f, i.a);
+    s := slot_at(f, i.b);
+    if x? = d and r.infos[x.0].bad { d = null }
+    if x? = s and r.infos[x.0].bad { s = null }
+    n := i.imm.bits(u64);
+    if dv? = d {
+        if sv? = s {
+            // All values are read before any is set: the slots may be the same.
+            vals := list((u32, u32));
+            for p in r.infos[dv.0].parts.items {
+                if p.off < dv.1 or p.off >= dv.1 + n { continue }
+                q := find_part(&r.infos[sv.0], p.off - dv.1 + sv.1);
+                x := r.get(q.var);
+                a := part_mt(q);
+                b := part_mt(&p);
+                if a is not b {
+                    if is_float_mt(a) { x = r.put(Ins(op: .FToBits, ty: a, a: x)) }
+                    if is_float_mt(b) { x = r.put(Ins(op: .BitsToF, ty: b, a: x)) }
+                } else if q.ty is not p.ty and p.size < 8 and not is_float_mt(b) {
+                    x = r.put(Ins(op: .Ext, ty: part_mem(&p), a: x))
+                }
+                vals.push((p.var, x))
+            }
+            for (var, x) in vals.items { r.set(var, x) }
+            return
+        }
+        for p in r.infos[dv.0].parts.items {
+            if p.off < dv.1 or p.off >= dv.1 + n { continue }
+            r.set(p.var, r.put(Ins(op: .Load, ty: part_mem(&p), a: i.b, imm: (p.off - dv.1).to(i64))))
+        }
+        return
+    }
+    if sv? = s {
+        for p in r.infos[sv.0].parts.items {
+            if p.off < sv.1 or p.off >= sv.1 + n { continue }
+            x := r.get(p.var);
+            _ = r.put(Ins(op: .Store, ty: part_mem(&p), a: i.a, c: x, imm: (p.off - sv.1).to(i64)))
+        }
+        return
+    }
+    r.out.push(v)
+}
