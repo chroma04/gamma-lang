@@ -1,6 +1,7 @@
 // The symbols of the program being compiled: its functions, its static data and what it uses
 // of the runtime and of C libraries.
 
+arena :: import "std/arena"
 hash_map :: import "std/collections/hash_map"
 
 pub SymKind :: enum {
@@ -40,6 +41,8 @@ pub Data :: struct {
 }
 
 pub Module :: struct {
+    /// Where the data lives, whatever allocator the caller works with.
+    alloc: Allocator,
     pub syms: List(Sym),
     pub data: List(Data),
     externs: hash_map.HashMap(string, u32),
@@ -49,6 +52,7 @@ pub Module :: struct {
 }
 
 new_module :: fn() -> Module needs Alloc => Module(
+    alloc: Alloc.current(),
     syms: list(Sym),
     data: list(Data),
     externs: hash_map.hash_map(string, u32),
@@ -91,6 +95,16 @@ text :: fn(m: ^Module, bytes: []const u8) -> u32 needs Alloc {
     s := m.add_data("", d);
     m.texts.put(bytes, s);
     s
+}
+
+/// New static data that stays with `m`: `new_data` and `add_data` for code that works in a
+/// temporary arena.
+kept_data :: fn(m: ^Module, align: u64, constant: bool, fill: fn(d: ^Data) needs Alloc) -> u32 needs Alloc {
+    with m.alloc {
+        d := new_data(align, constant);
+        fill(&d);
+        m.add_data("", d)
+    }
 }
 
 new_data :: fn(align: u64, constant: bool) -> Data needs Alloc => Data(bytes: list(u8), size: 0, align: align.max(1), constant: constant, relocs: list(Reloc))

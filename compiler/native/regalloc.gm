@@ -63,6 +63,8 @@ Interval :: struct {
     /// A register that would save a move.
     hint: u8 = NOREG,
     first: bool = true,
+    /// The end of the last range that the scan has passed, which `ranges` no longer has.
+    passed: u32 = 0,
     /// The next part of the value.
     next: u32 = NONE,
 }
@@ -604,7 +606,11 @@ advance :: fn(a: ^Regs, pos: u32) needs Alloc {
     state :: fn(k: u32) -> u8 {
         it := &a.ivs.items[k];
         if it.reg is IN_MEMORY or it.end <= pos { return 0 }
-        while a.ranges[it.ranges].to <= pos { it.ranges = a.ranges[it.ranges].next }
+        while it.ranges is not NONE and a.ranges[it.ranges].to <= pos {
+            it.passed = a.ranges[it.ranges].to;
+            it.ranges = a.ranges[it.ranges].next
+        }
+        if it.ranges is NONE { return 0 }
         if a.ranges[it.ranges].from <= pos => 2 else 1
     };
     n: usize = 0;
@@ -845,10 +851,14 @@ split :: fn(a: ^Regs, k: u32, at: u32) -> u32 needs Alloc {
         first_r = (a.ranges.len - 1).to(u32);
         a.ranges.items[r].to = at;
         a.ranges.items[r].next = NONE
-    } else {
-        insist(prev is not NONE);
+    } else if prev is not NONE {
         end = a.ranges[prev].to;
         a.ranges.items[prev].next = NONE
+    } else {
+        // The scan is in the hole before the new part, or just past it.
+        insist(it.passed is not 0);
+        end = it.passed;
+        a.ivs.items[k].ranges = NONE
     }
     // The uses from `at` on go with the new part.
     before := NONE;

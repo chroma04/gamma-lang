@@ -66,11 +66,52 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
             }
         }
     }
+    // What the passes make for a function goes once its code is there.
+    work := arena.new();
+    defer work.deinit();
     while done < g.funcs.len {
-        codes.push(compile_fn(&g.m, &g.funcs.items[done], &opts, done, &text));
+        with work.allocator() {
+            f := g.funcs[done].copy_fn();
+            c := compile_fn(&g.m, &f, &opts, done, &text);
+            with g.m.alloc { codes.push(c.kept()) }
+        }
+        work.reset();
         done += 1
     }
     Output(text: string(text.items), object: write_object(&g.m, codes.items), libs: g.libs.items)
+}
+
+/// A copy of `f` in the current allocator.
+copy_fn :: fn(f: ^const Fn) -> Fn needs Alloc {
+    c := f^;
+    c.ins = copied(f.ins.items);
+    c.pool = copied(f.pool.items);
+    c.blocks = copied(f.blocks.items);
+    for k in 0..c.blocks.len {
+        b := &c.blocks.items[k];
+        b.ins = copied(b.ins.items);
+        b.preds = copied(b.preds.items)
+    }
+    c.order = copied(f.order.items);
+    c.slots = copied(f.slots.items);
+    c.sites = copied(f.sites.items);
+    c.params = copied(f.params.items);
+    c.on_stack = copied(f.on_stack.items);
+    c
+}
+
+/// The same code in the current allocator.
+kept :: fn(c: ^const Code) -> Code needs Alloc {
+    tables := list((u32, []u32));
+    for t in c.tables.items { tables.push((t.0, copied(t.1).items)) }
+    Code(sym: c.sym, bytes: copied(c.bytes.items), fixes: copied(c.fixes.items), cold: c.cold, tables: tables)
+}
+
+copied :: fn(T: type, xs: []const T) -> List(T) needs Alloc {
+    l := list(T);
+    l.reserve(xs.len);
+    l.extend(xs);
+    l
 }
 
 /// The machine code of `f`.

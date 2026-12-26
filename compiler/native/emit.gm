@@ -81,8 +81,13 @@ emit_fn :: fn(m: ^Module, f: ^Fn) -> Code needs Alloc {
     home_at := at;
     at += 8 * i64(ra.homes);
     used := make_fill(f.slots.len, false);
-    for b in f.order.items { for v in f.blocks[b].ins.items { if f.ins[v].op is .Slot { used[f.ins[v].x] = true } } }
-    for i in f.ins.items { if i.op is .Slot { used[i.x] = true } }
+    for b in f.order.items {
+        for v in f.blocks[b].ins.items {
+            i := &f.ins.items[v];
+            if i.op is .Slot { used[i.x] = true }
+            for_each_operand(f, i, fn(x: u32) { if f.ins[x].op is .Slot { used[f.ins[x].x] = true } })
+        }
+    }
     slot_at := make_fill(f.slots.len, i64(0));
     for k, s in enumerate(f.slots.items) {
         if not used[k] { continue }
@@ -286,9 +291,7 @@ float_const :: fn(e: ^Emitter, i: ^const Ins) -> u32 needs Alloc {
     key := (i.imm, i.ty is .F32);
     if s? = e.m.floats.get(key) { return s }
     n: usize = if i.ty is .F32 => 4 else 8;
-    d := new_data(u64(n), true);
-    put_int(&d.bytes, i.imm.bits(u64), n);
-    s := e.m.add_data("", d);
+    s := e.m.kept_data(u64(n), true, fn(d) needs Alloc { put_int(&d.bytes, i.imm.bits(u64), n) });
     e.m.floats.put(key, s);
     s
 }
@@ -338,15 +341,11 @@ parallel :: fn(e: ^Emitter, ms: []const PMove) needs Alloc {
             any = true
         }
         if any or left.len is 0 { continue }
-        // Only cycles are left. Break one: its first destination's value goes to the scratch
-        // register, and whoever reads it reads that.
+        // Only cycles are left. Break one: its first destination's value goes to a scratch
+        // register, and whoever reads it reads that. The integer scratch register is needed for
+        // moves from memory to memory.
         m := left[0];
-        t: u8 = if m.float => XMM15 else R11;
-        if .Stack(_) = m.dst {
-            // The scratch register is needed for moves from memory to memory: use the other
-            // class's as the place to keep the value.
-            t = XMM15
-        }
+        t := XMM15;
         e.load_loc(t, m.dst, true);
         for j in 0..left.len { if same_loc(left[j].src, m.dst) { left.items[j].src = .Reg(t) } }
     }
@@ -1144,9 +1143,7 @@ ins :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Alloc {
             };
             o.jcc(cc_code(.Uge), target(i.c));
             for k, s in enumerate(e.f.args_of(i)) { tab[k] = target(s) }
-            d := new_data(8, true);
-            for _ in 0..i.n { put_ptr(&d, e.f.sym) }
-            t := e.m.add_data("", d);
+            t := e.m.kept_data(8, true, fn(d) needs Alloc { for _ in 0..i.n { put_ptr(d, e.f.sym) } });
             e.tables.push((t, tab));
             o.lea(R11, &Mem(sym: t));
             o.op_rm(false, 0xff, 4, &Mem(base: R11, index: r, scale: 8));
