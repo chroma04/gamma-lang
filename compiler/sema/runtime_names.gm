@@ -12,7 +12,7 @@ pub RUNTIME_FOREIGN :: [_]string("gm_frame_scale", "gm_proc_fork", "gm_proc_fork
 
 /// The runtime's other `gm_` identifiers that do not end in a digit, sorted.
 #allow("needless-pub")
-pub RUNTIME_NAMES :: [646]string(
+pub RUNTIME_NAMES :: [647]string(
     "gm_alloc_check", "gm_alloc_tag", "gm_altstack_free", "gm_altstack_init", "gm_altstack_key",
     "gm_altstack_keyed", "gm_args", "gm_asan_enter_fiber", "gm_asan_from_fiber",
     "gm_asan_leave_fiber", "gm_asan_to_fiber", "gm_asyncify_start_rewind",
