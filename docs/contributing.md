@@ -205,6 +205,26 @@ what it checks, what it needs and when it skips itself.
 the one next to the installed binary, else, for a compiler built in the source tree
 (`target/<dir>/gamma`), the tree's `lib/std`.
 
+### CI jobs
+
+A job of `.github/workflows/` is named for what it does and to what: `Test: linux-aarch64
+(emulated)`. The first word is one of
+
+| | |
+|---|---|
+| `Build` | makes `gamma`, or the website, for others to use |
+| `Bootstrap` | builds `gamma` from the seed, and checks that it is a fixed point |
+| `Test` | runs the tests, with the C back end unless a test says otherwise |
+| `Native` | runs them with the native back end, in more modes than `Test` does |
+| `Safe`, `UBSan`, `ASan` | run them as Safe builds, or with a sanitizer |
+| `Fuzz` | runs random inputs or programs |
+| `Check` | checks something else: the proofs, the benchmarks, the editor grammars |
+| `Publish` | puts a release or the website where people get it |
+
+A target is written as in the names of the release files, system first: `linux-x86_64`,
+`windows-aarch64`. What is in parentheses says how the job gets there: `cross` (built on
+another system), `emulated` (run under QEMU or Wine), or the runner, where a target has several.
+
 ### Writing a test
 
 A test is a function `fn(t: ^kit.T) -> kit.Fail!() needs kit.Run`, registered in the `tests`
@@ -502,7 +522,7 @@ expansion, which defines the result (spec §21.6.1).
 `bootstrap/seed/` is the C that `gamma` generates for itself, from which
 `bootstrap/build.sh` builds `gamma` with only a C compiler (`bootstrap/README.md`). It is
 generated, never edited: `bootstrap/seed/SOURCE` names the git trees of `compiler/`,
-`lib/` and `runtime/` it comes from, and the CI job "Bootstrap from the seed" fails if the
+`lib/` and `runtime/` it comes from, and the CI job "Bootstrap: linux-x86_64 (ubuntu-latest)" fails if the
 seed is not exactly what the compiler of those trees generates for them
 (`bootstrap/verify.sh [GAMMA0]`), if it no longer builds the current compiler, or if that
 build is not a fixed point.
@@ -794,7 +814,7 @@ about two analyses of the compiler (the removal of bounds checks, dead values); 
 how Safe builds reclaim memory; and `proofs/compare.sh`, which checks on random programs that
 the machine of the proofs and the compiler do the same.
 [`proofs/README.md`](../proofs/README.md) says what is proved, what is assumed, and how to run
-all three. They need Lean and TLC, which nothing else does; the "Proofs" CI job runs them. Change
+all three. They need Lean and TLC, which nothing else does; the CI job "Check: proofs" runs them. Change
 the model and its proof together with
 
 - a rule that the core has (second-class functions, effects and handlers, loops, `defer`,

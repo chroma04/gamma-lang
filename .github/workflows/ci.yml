@@ -17,13 +17,17 @@ jobs:
   test:
     # The test suites (tests/harness) run with `gamma` built from the seed: the compiler in
     # compiler/.
-    name: Build and test (${{ matrix.os }})
+    name: "Test: ${{ matrix.target }}"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        include:
+          - os: ubuntu-latest
+            target: linux-x86_64
+          - os: macos-latest
+            target: macos-aarch64
     steps:
       - uses: actions/checkout@v7
       - name: Build gamma from the seed
@@ -52,7 +56,7 @@ jobs:
     # The etc package (etc/): its modules' tests and doc examples, its layout conventions,
     # its formatting, and the tests of its example programs, with the C libraries its
     # modules bind installed.
-    name: etc libraries
+    name: "Test: etc libraries"
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -97,13 +101,23 @@ jobs:
     # for the sources it names. ubuntu-22.04 (GCC 11) and macos-15 (the oldest macOS runner
     # GitHub offers) are the oldest compilers the release workflow builds with: the seed must
     # not need C23.
-    name: Bootstrap from the seed (${{ matrix.os }})
+    name: "Bootstrap: ${{ matrix.target }} (${{ matrix.os }})"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, ubuntu-22.04, macos-15]
+        include:
+          - os: ubuntu-latest
+            target: linux-x86_64
+          - os: ubuntu-22.04
+            target: linux-x86_64
+          - os: ubuntu-24.04-arm
+            target: linux-aarch64
+          - os: macos-latest
+            target: macos-aarch64
+          - os: macos-15
+            target: macos-aarch64
     steps:
       - uses: actions/checkout@v7
         with:
@@ -133,7 +147,7 @@ jobs:
   windows-build:
     # gamma and the test harness for Windows, cross-compiled on Linux with MinGW-w64 by the
     # gamma built from the seed.
-    name: Cross-build gamma for Windows
+    name: "Build: windows-x86_64 (cross)"
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -159,7 +173,7 @@ jobs:
   windows:
     # The conformance tests and examples with the cross-built gamma and harness, on Windows,
     # with MinGW-w64 gcc for its C back end.
-    name: Test (Windows, MinGW-w64 gcc)
+    name: "Test: windows-x86_64"
     needs: windows-build
     runs-on: windows-latest
     timeout-minutes: 90
@@ -217,7 +231,7 @@ jobs:
   windows-arm64-build:
     # gamma and the test harness for ARM64 Windows, cross-compiled on Linux with Zig's Clang
     # and MinGW-w64 (tools/zig-cc-windows-arm64.sh) by the gamma built from the seed.
-    name: Cross-build gamma for ARM64 Windows
+    name: "Build: windows-aarch64 (cross)"
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -244,7 +258,7 @@ jobs:
   windows-arm64:
     # The conformance tests and examples with the cross-built gamma and harness, on ARM64
     # Windows, with MSYS2's Clang for its C back end.
-    name: Test (ARM64 Windows, MinGW-w64 clang)
+    name: "Test: windows-aarch64"
     needs: windows-arm64-build
     runs-on: windows-11-arm
     timeout-minutes: 90
@@ -280,7 +294,7 @@ jobs:
   fuzz-gammac:
     # The compiler's fuzz targets (libFuzzer) build, and each runs for a while on the seed
     # corpus without a crash.
-    name: Fuzz the compiler (smoke test)
+    name: "Fuzz: compiler"
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -300,7 +314,7 @@ jobs:
 
   safe:
     # Safe builds check every memory access (docs/architecture.md, "Safe builds").
-    name: Safe builds (gcc, clang)
+    name: "Safe: linux-x86_64"
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -351,7 +365,7 @@ jobs:
     # test in every build mode, with gcc and with Clang (which also checks the types of
     # calls through function pointers), and the runtime's own tests. A report stops the
     # program, so the test fails.
-    name: Undefined behavior sanitizer (gcc, clang)
+    name: "UBSan: linux-x86_64"
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -371,7 +385,7 @@ jobs:
   native-back-end:
     # The native back end in Checked mode, where it optimizes, and in Safe mode; the `conformance` suite of the
     # Linux job runs it in each test's own mode.
-    name: Native back end
+    name: "Native: linux-x86_64"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -391,7 +405,7 @@ jobs:
   native-back-end-windows:
     # The native back end for x86-64 Windows in the modes that the Windows job, which runs each test in
     # its own mode, has less of: Checked, where it optimizes, and Safe. The programs run under Wine.
-    name: Native back end for Windows, under Wine
+    name: "Native: windows-x86_64 (emulated)"
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -422,7 +436,7 @@ jobs:
   s390x:
     # s390x is 64-bit big-endian: the run tests, cross-compiled, run under qemu-user, as do
     # the runtime's own tests.
-    name: Big-endian cross build (s390x)
+    name: "Test: linux-s390x (emulated)"
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -445,7 +459,7 @@ jobs:
   aarch64:
     # AArch64 Linux, under an emulator. The macOS runners cover Apple's variant of the
     # AArch64 calling convention; this job covers the standard one.
-    name: AArch64 Linux, emulated
+    name: "Test: linux-aarch64 (emulated)"
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -480,7 +494,7 @@ jobs:
     # 32-bit Linux, under an emulator: Arm with glibc, and RISC-V with musl. Only clang has
     # the 128-bit integers there that the runtime needs; for RISC-V it is Zig's, which brings
     # the C library that no distribution has.
-    name: 32-bit Linux (${{ matrix.lane }}), emulated
+    name: "Test: linux-${{ matrix.lane }} (emulated)"
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
@@ -507,7 +521,7 @@ jobs:
   wasi:
     # WebAssembly for WASI: the run tests, compiled with clang for wasm32-wasi and transformed
     # by Binaryen where they switch fibers, run under Wasmtime.
-    name: WebAssembly (wasm32-wasi)
+    name: "Test: wasi-wasm32"
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -540,7 +554,7 @@ jobs:
     # 32-bit machines without an operating system: freestanding programs built with clang for
     # Cortex-M4 (thumbv7em-none-eabi) and 32-bit RISC-V, linked with the GNU cross toolchains'
     # libgcc and run on QEMU's emulated boards.
-    name: 32-bit freestanding (Arm, RISC-V), emulated
+    name: "Test: freestanding-arm, freestanding-riscv32 (emulated)"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -563,7 +577,7 @@ jobs:
     # of seeds is fixed, so a failure there reproduces anywhere; the second moves with the run
     # number, so successive runs cover new programs. A failing seed is printed with the three
     # outputs and can be inspected with `difftest --print SEED`.
-    name: Differential tests (gcc, clang)
+    name: "Fuzz: back ends"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -597,7 +611,7 @@ jobs:
     # The proofs about the core language and the compiler's analyses (proofs/), the model of
     # how Safe builds reclaim memory, and the machine the proofs are about against the compiler
     # on random programs: a fixed range of seeds, and one that moves with the run number.
-    name: Proofs
+    name: "Check: proofs"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -632,7 +646,7 @@ jobs:
     # Runs `gamma bench bench/` with the compiler of the pull request and with the base
     # branch's, both built from their seeds, and prints the ratios in the job summary.
     # Informational: timing never fails it.
-    name: Benchmarks
+    name: "Check: benchmarks"
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -669,7 +683,7 @@ jobs:
     # parser must be up to date, its corpus tests must pass, and it must parse every file
     # of the standard library, the compiler, the tools, the examples and every
     # conformance test the compiler accepts.
-    name: Editor grammars
+    name: "Check: editor grammars"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
