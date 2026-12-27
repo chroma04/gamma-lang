@@ -42,8 +42,27 @@ GM_NT_AT(gm_fiber, frame, 120);
 GM_NT_AT(gm_fiber, env, 128);
 GM_NT_AT(gm_fiber, arg, 136);
 GM_NT_AT(gm_fiber, fn, 144);
+#ifdef GM_SAFE
+GM_NT_AT(gm_fiber, cx, 200);
+GM_NT_AT(gm_fiber, inst, 208);
+_Static_assert(sizeof(gm_safe_frame_cap) == 16 && offsetof(gm_safe_frame_cap, cap) == 0, "gm_safe_frame_cap");
+_Static_assert(sizeof(gm_safe_ffi_frame) == 464, "gm_safe_ffi_frame");
+/* What compiler/native/lower_access.gm reads of a capability. */
+GM_NT_AT(gm_cap, gen_flags, 0);
+GM_NT_AT(gm_cap, lo, 8);
+GM_NT_AT(gm_cap, r_size, 24);
+GM_NT_AT(gm_cap, w_size, 32);
+GM_NT_AT(gm_cap, aux, 40);
+GM_NT_AT(gm_cap, extra, 48);
+_Static_assert(sizeof(gm_cap) == 64 && GM_CAP_IDX_BITS == 28 && GM_CAP_CHUNK_BITS == 14, "the table of capabilities");
+_Static_assert(GM_CAP_STACK == 1 << 4 && GM_CAP_TLS == 1 << 6 && GM_CAP_IN_C == 1 << 11, "the flags of capabilities");
+_Static_assert(GM_CAP_NO_VIEW == ((1 << 7) | (1 << 8) | (1 << 11) | (1 << 12)), "GM_CAP_NO_VIEW");
+_Static_assert(GM_SAFE_FOREIGN_CAP == ((1u << 28) | 1) && GM_CAP_READONLY == 1 << 2 && GM_CAP_FUNC == 1 << 3, "capabilities");
+_Static_assert(GM_FFI_PTRS == 1 && GM_FFI_CONST == 2 && GM_FFI_SIZE(1) == 4 && GM_FFI_ALL == ~(size_t)3, "the effects of foreign calls");
+#else
 GM_NT_AT(gm_fiber, cx, 152);
 GM_NT_AT(gm_fiber, inst, 160);
+#endif
 GM_NT_AT(gm_type, kind, 0);
 GM_NT_AT(gm_type, size, 4);
 GM_NT_AT(gm_type, align, 8);
@@ -69,7 +88,12 @@ GM_NT_AT(gm_variant, tag, 8);
 GM_NT_AT(gm_variant, payload, 16);
 GM_NT_AT(gm_spec, width, 8);
 GM_NT_AT(gm_spec, precision, 12);
-_Static_assert(sizeof(gm_field) == 24 && sizeof(gm_variant) == 24 && sizeof(gm_spec) == 16 && sizeof(gm_tmpl_piece) == 16, "tables");
+_Static_assert(sizeof(gm_field) == 24 && sizeof(gm_variant) == 24 && sizeof(gm_spec) == 16, "tables");
+#ifdef GM_SAFE
+_Static_assert(sizeof(gm_tmpl_piece) == 24 && offsetof(gm_tmpl_piece, cap) == 16, "gm_tmpl_piece");
+#else
+_Static_assert(sizeof(gm_tmpl_piece) == 16, "gm_tmpl_piece");
+#endif
 GM_NT_AT(gm_tmpl, text, 8);
 GM_NT_AT(gm_tmpl, arg, 16);
 GM_NT_AT(gm_tmpl, fmt, 24);
@@ -233,6 +257,133 @@ uint64_t gm_nt_mix_bytes(uint64_t h, const uint8_t *p, uint64_t n) {
     return h;
 }
 
+/* ---- Safe builds ------------------------------------------------------------------------ */
+
+#ifdef GM_SAFE
+
+/* The accesses of compiler/native/lower_safe.gm: what gm_rt.h has for them, with the pointer and
+ * its capability as two arguments. */
+typedef struct {
+    const char *file;
+    uint32_t line, col;
+} gm_nt_site;
+
+#define GM_NT_LOC (s)->file, (s)->line, (s)->col
+
+void gm_nt_check_r(uintptr_t p, uint64_t cap, size_t n, const gm_nt_site *s) { (void)gm_safe_check_r((gm_sptr){p, cap}, n, GM_NT_LOC); }
+
+/* Returns the object if gm_nt_wrote must hear of the write. */
+gm_cap *gm_nt_check_w(uintptr_t p, uint64_t cap, size_t n, const gm_nt_site *s) {
+    gm_cap *c = gm_safe_check_w((gm_sptr){p, cap}, n, GM_NT_LOC);
+    return GM_SAFE_ONCE(c->aux) != NULL || GM_SAFE_IN_C(c) ? c : NULL;
+}
+
+/* The n bytes at p, in the object c, are no pointers any more. */
+void gm_nt_wrote(gm_cap *c, uintptr_t p, size_t n) {
+    if (n == 0) return;
+    uint64_t *aux = GM_SAFE_ONCE(c->aux);
+    if (aux != NULL) gm_safe_clear_aux(aux, (size_t)(p - c->lo), n);
+    if (GM_SAFE_IN_C(c)) gm_safe_ffi_stored(c, (size_t)(p - c->lo), n);
+}
+
+gm_sptr gm_nt_load_ptr(uintptr_t p, uint64_t cap, const gm_nt_site *s) { return gm_safe_load_ptr((gm_sptr){p, cap}, GM_NT_LOC); }
+
+void gm_nt_store_ptr(uintptr_t p, uint64_t cap, uintptr_t v, uint64_t vcap, const gm_nt_site *s) {
+    gm_safe_store_ptr((gm_sptr){p, cap}, (gm_sptr){v, vcap}, GM_NT_LOC);
+}
+
+/* A value of n bytes that may hold pointers, with a capability for each word at caps. */
+void gm_nt_load(uintptr_t p, uint64_t cap, uint8_t *dst, uint64_t *caps, size_t n, const gm_nt_site *s) {
+    gm_safe_load_sb((gm_sptr){p, cap}, dst, caps, n, (n + 7) / 8, GM_NT_LOC);
+}
+
+void gm_nt_store(uintptr_t p, uint64_t cap, const uint8_t *src, const uint64_t *caps, size_t n, const gm_nt_site *s) {
+    gm_safe_store_sb((gm_sptr){p, cap}, src, caps, n, (n + 7) / 8, GM_NT_LOC);
+}
+
+void gm_nt_set(uintptr_t p, uint64_t cap, uint64_t v, size_t n, const gm_nt_site *s) { gm_safe_memset((gm_sptr){p, cap}, (int)v, n, GM_NT_LOC); }
+
+/* Values in flight whose place in a value is not known before: the capability of the word at a is
+ * dist bytes past it. */
+void gm_nt_flight_clear(uintptr_t a, size_t dist, size_t n) {
+    for (uintptr_t w = a & ~(uintptr_t)7; w < a + n; w += 8) *(uint64_t *)(w + dist) = 0;
+}
+
+void gm_nt_flight_copy(uintptr_t dst, size_t dist, uintptr_t src, size_t from, size_t n) {
+    if ((dst & 7) != 0 || (src & 7) != 0) {
+        gm_nt_flight_clear(dst, dist, n);
+        return;
+    }
+    memmove((void *)(dst + dist), (const void *)(src + from), n / 8 * 8);
+    if (n % 8 != 0) *(uint64_t *)(dst + dist + n / 8 * 8) = 0;
+}
+
+void gm_nt_flight_set(uintptr_t a, size_t dist, uint64_t cap) {
+    if ((a & 7) == 0) *(uint64_t *)(a + dist) = cap;
+    else gm_nt_flight_clear(a, dist, 8);
+}
+
+/* What Gamma code calls for the function pointer p, whose function must have the signature
+ * `hidden`, or if it is marked, `plain`; with the same mark. */
+uintptr_t gm_nt_check_fn(uintptr_t p, uint64_t cap, uint64_t hidden, uint64_t plain, const gm_nt_site *s) {
+    return (uintptr_t)gm_safe_check_fn((gm_sptr){p, cap}, (p & 1) != 0 ? plain : hidden, GM_NT_LOC) | (p & 1);
+}
+
+/* The capability of this thread's variable at p, which it uses for the first time; it starts with
+ * the n pointers `at`: the offset and the capability of each. */
+uint64_t gm_nt_thread_object(void *p, size_t size, uint64_t *handle, const uint64_t (*at)[2], size_t n) {
+    uint64_t h = gm_safe_reg_tls(p, size);
+    *handle = h;
+    if (n > 0) {
+        uint64_t *aux = gm_safe_ensure_aux(GM_CAP_AT((uint32_t)(h & GM_CAP_IDX_MASK)));
+        for (size_t i = 0; i < n; i++) if (at[i][0] % 8 == 0) aux[at[i][0] / 8] = at[i][1];
+    }
+    return h;
+}
+
+/* The static objects of the program and the pointers in them. */
+typedef struct {
+    size_t count;
+    const gm_safe_static_desc *objs;
+    size_t npointers;
+    const struct { size_t object, offset; uint64_t cap; } *pointers;
+} gm_nt_objects;
+
+GM_NT_AT(gm_safe_static_desc, addr, 8);
+GM_NT_AT(gm_safe_static_desc, size, 16);
+GM_NT_AT(gm_safe_static_desc, flags, 24);
+GM_NT_AT(gm_safe_static_desc, fn_sig, 32);
+GM_NT_AT(gm_safe_static_desc, entry, 40);
+
+/* Gives the static objects their capabilities, which are constants in the program: the first
+ * ones there are, in this order (`static_cap` in compiler/native/lower_safe.gm). */
+static void gm_nt_init_objects(const gm_nt_objects *o) {
+    for (size_t i = 0; i < o->count; i++) {
+        const gm_safe_static_desc *d = &o->objs[i];
+        uint32_t idx = gm_safe_fresh_idx_locked();
+        if (idx == 0) gm_safe_table_full();
+        gm_safe_free_idx(idx);      /* the next to be taken */
+        uint64_t h = gm_safe_cap_new((uintptr_t)d->addr, d->size, d->flags | GM_CAP_STATIC, d->fn_sig);
+        if (h != (1ULL << GM_CAP_IDX_BITS | (i + 2))) gm_trap("internal error: the capability of a static object", NULL, 0, 0);
+        if (d->entry != NULL) GM_CAP_AT((uint32_t)(h & GM_CAP_IDX_MASK))->entry = (uintptr_t)d->entry;
+    }
+    for (size_t i = 0; i < o->npointers; i++) {
+        size_t at = o->pointers[i].offset;
+        if (at % 8 == 0) gm_safe_ensure_aux(GM_CAP_AT(o->pointers[i].object + 2))[at / 8] = o->pointers[i].cap;
+    }
+}
+
+/* The value at v, with the capabilities of its first `caps` words (0: it has none) after it. */
+static gm_sview gm_nt_view(const gm_type *t, const uint8_t *v, size_t caps) {
+    return (gm_sview){v, caps > 0 ? (const uint64_t *)(v + (t->size + 7) / 8 * 8) : NULL, caps};
+}
+
+_Noreturn void gm_nt_unwrap(const gm_type *t, const uint8_t *v, const uint64_t *caps, size_t n, const char *file, uint32_t line, uint32_t col) {
+    gm_trap_unwrap(t, (gm_sview){v, n > 0 ? caps : NULL, n}, file, line, col);
+}
+
+#endif
+
 /* ---- formatted output --------------------------------------------------------------- */
 
 /* Where an `@write` to an operation sends its text. */
@@ -246,6 +397,79 @@ typedef struct {
 
 GM_NT_AT(gm_nt_sink, missing, 24);
 GM_NT_AT(gm_nt_sink, file, 32);
+
+#ifdef GM_SAFE
+
+/* A string as Gamma functions take one: by its address, the capabilities of its words after it. */
+typedef void (*gm_nt_clause)(void *env, gm_node *cx, gm_node *inst, const uint64_t *text);
+
+/* These return whether an exit is in progress. */
+bool gm_nt_text(gm_node *cx, const gm_nt_sink *s, uintptr_t p, uint64_t cap, size_t n) {
+    if (n == 0) return false;
+    gm_node *h = gm_find(cx, s->eff);
+    if (h == NULL) gm_trap(s->missing, s->file, s->line, s->col);
+    if (h->kind == GM_NATIVE) {
+        gm_safe_write(s->fd == 1 ? gm_write_out : gm_write_err, (gm_sptr){p, cap}, n, s->file, s->line, s->col);
+        return false;
+    }
+    uint64_t text[4] = {p, n, cap, 0};
+    ((gm_nt_clause)h->clauses[s->op])(h->env, h->hctx, h, text);
+    return gm_unw.kind != GM_NONE;
+}
+
+bool gm_nt_text_fn(void *code, void *env, gm_node *cx, uintptr_t p, uint64_t cap, size_t n) {
+    if (n == 0) return false;
+    uint64_t text[4] = {p, n, cap, 0};
+    if ((uintptr_t)code & 1) ((void (*)(const uint64_t *))((uintptr_t)code - 1))(text);
+    else ((gm_nt_clause)code)(env, cx, NULL, text);
+    return gm_unw.kind != GM_NONE;
+}
+
+/* The text of a value is an object of its own while it is written, unless it is a string of the
+ * program. */
+#define GM_NT_VALUE(send)                                                                    \
+    gm_buf b = {0};                                                                          \
+    uint8_t scratch[GM_VIEW_SCRATCH];                                                        \
+    const void *d;                                                                           \
+    size_t n;                                                                                \
+    uint64_t cap = 0;                                                                        \
+    if (spec) { gm_format_spec(&b, t, gm_nt_view(t, v, caps), spec); d = b.data; n = b.len; } \
+    else n = gm_format_view(&b, scratch, t, gm_nt_view(t, v, caps), &d, &cap);               \
+    gm_safe_frame_cap *mark = gm_safe_stack_top, object;                                     \
+    if (cap == 0 && n > 0) cap = gm_safe_stack_push(&object, (void *)d, n);                  \
+    bool u = send;                                                                           \
+    gm_safe_stack_pop(mark);                                                                 \
+    if (b.data) gm_buf_free(&b);                                                             \
+    return u
+
+bool gm_nt_value(gm_node *cx, const gm_nt_sink *s, const gm_type *t, const void *v, const gm_spec *spec, size_t caps) {
+    GM_NT_VALUE(gm_nt_text(cx, s, (uintptr_t)d, cap, n));
+}
+
+bool gm_nt_value_fn(void *code, void *env, gm_node *cx, const gm_type *t, const void *v, const gm_spec *spec, size_t caps) {
+    GM_NT_VALUE(gm_nt_text_fn(code, env, cx, (uintptr_t)d, cap, n));
+}
+
+typedef struct { const gm_type *type; size_t caps; } gm_nt_arg;
+
+#define GM_NT_TABLE(text_, value_)                                                           \
+    for (uint32_t k = 0;; k++) {                                                             \
+        const gm_tmpl_piece *x = &t->text[k];                                                \
+        if (text_) return true;                                                              \
+        if (k == t->n) return false;                                                         \
+        uint32_t j = t->arg[k];                                                              \
+        if (value_) return true;                                                             \
+    }
+
+bool gm_nt_table(gm_node *cx, const gm_nt_sink *s, const gm_tmpl *t, const void *const *vals, const gm_nt_arg *types) {
+    GM_NT_TABLE(gm_nt_text(cx, s, (uintptr_t)x->ptr, *x->cap, x->len), gm_nt_value(cx, s, types[j].type, vals[j], t->fmt[k], types[j].caps))
+}
+
+bool gm_nt_table_fn(void *code, void *env, gm_node *cx, const gm_tmpl *t, const void *const *vals, const gm_nt_arg *types) {
+    GM_NT_TABLE(gm_nt_text_fn(code, env, cx, (uintptr_t)x->ptr, *x->cap, x->len), gm_nt_value_fn(code, env, cx, types[j].type, vals[j], t->fmt[k], types[j].caps))
+}
+
+#else
 
 typedef void (*gm_nt_clause)(void *env, gm_node *cx, gm_node *inst, const uint8_t *p, size_t n);
 
@@ -307,6 +531,8 @@ bool gm_nt_table_fn(void *code, void *env, gm_node *cx, const gm_tmpl *t, const 
     }
 }
 
+#endif
+
 /* A failed assertion with the message p. */
 _Noreturn void gm_nt_assert(const uint8_t *p, size_t n, const char *file, uint32_t line, uint32_t col) {
     static const char what[] = "assertion failed";
@@ -326,13 +552,18 @@ typedef struct {
     uint32_t effects[3];        /* the numbers of Out, Err and Env; 0 where there is none */
     uint64_t count;
     int (*const *entries)(gm_node *);
+    const void *objects;        /* gm_nt_objects, in a Safe build */
 } gm_nt_program;
 
 GM_NT_AT(gm_nt_program, effects, 12);
 GM_NT_AT(gm_nt_program, count, 24);
 GM_NT_AT(gm_nt_program, entries, 32);
+GM_NT_AT(gm_nt_program, objects, 40);
 
 int gm_nt_main(int argc, char **argv, const gm_nt_program *p) {
+#ifdef GM_SAFE
+    gm_nt_init_objects((const gm_nt_objects *)p->objects);
+#endif
     long which = 0;
     if (p->select) {
         which = gm_test_index(argc, argv);
@@ -358,6 +589,7 @@ int gm_nt_main(int argc, char **argv, const gm_nt_program *p) {
 typedef struct {
     uint64_t kind;              /* 0 no status, 1 an integer, 2 a result, 3 a result of an integer */
     uint64_t is_err, payload;   /* of a result: the offsets of its parts */
+    uint64_t caps;              /* where the capabilities of its words are, in a Safe build */
     const gm_type *err;
     const char *name;           /* of the error's type, if it is an enum */
     uint64_t name_len;
@@ -373,7 +605,11 @@ int gm_nt_finish(const uint8_t *r, const gm_nt_result *x) {
         gm_buf b = {0};
         gm_buf_push(&b, "error: ", 7);
         if (x->name) gm_buf_push(&b, x->name, x->name_len);
+#ifdef GM_SAFE
+        gm_format(&b, x->err, gm_sview_at((gm_sview){r, x->caps ? (const uint64_t *)(r + x->caps) : NULL, x->caps / 8}, x->payload), true);
+#else
         gm_format(&b, x->err, r + x->payload, true);
+#endif
         gm_buf_push(&b, "\n", 1);
         gm_flush();
         gm_write_err(b.data, b.len);

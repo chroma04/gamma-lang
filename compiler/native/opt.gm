@@ -251,6 +251,12 @@ visit_block :: fn(o: ^Opt, b: u32) needs Alloc {
             o.changed = true;
             continue
         }
+        if i.op in (.Br, .BrCmp, .BrF) {
+            if yes? = o.decided(b) {
+                i^ = Ins(op: .Jmp, x: if yes => i.x else i.n);
+                o.changed = true
+            }
+        }
         if is_pure(i.op) or i.op in (.AddO, .SubO, .MulO, .Check, .DivU, .DivS, .RemU, .RemS) {
             if w? = o.lookup(v, b) {
                 if i.op is .Check { i.op = .Nop } else { o.rep[v] = w }
@@ -266,6 +272,34 @@ visit_block :: fn(o: ^Opt, b: u32) needs Alloc {
     }
     f.blocks[b].ins = out;
     o.avail[b] = known
+}
+
+/// How many blocks `decided` looks at.
+MAX_FACTS: u32 : 48
+
+/// Which way the branch at the end of block `b` goes, if the way that control came there says it.
+decided :: fn(o: ^const Opt, b: u32) -> ?bool {
+    f := o.f;
+    i := terminator(f, b)^;
+    d := b;
+    for _ in 0..MAX_FACTS {
+        up := o.dom.idom[d];
+        if up is d { return null }
+        if f.blocks[d].preds.len is 1 {
+            t := terminator(f, up);
+            if t.op is i.op and t.a is i.a and t.b is i.b and t.ty is i.ty and t.x is not t.n {
+                yes := d is t.x;
+                if t.imm is i.imm {
+                    if t.cc is i.cc { return yes }
+                    if i.op is .BrCmp and t.cc is negate_cc(i.cc) { return not yes }
+                }
+                // Not below a number, so not below a smaller one.
+                if i.op is .BrCmp and i.b is NONE and i.cc is .Ult and t.cc is .Ult and not yes and i.imm >= 0 and i.imm <= t.imm { return false }
+            }
+        }
+        d = up
+    }
+    null
 }
 
 /// Makes room for the new instructions of a pass in its tables.

@@ -34,6 +34,8 @@ pub Options :: struct {
     /// Checked and Debug builds; Fast builds leave the checks out.
     pub checks: bool,
     pub debug: bool,
+    /// Safe builds, whose checks are in `lower_safe.gm`.
+    pub safe: bool = false,
     /// To find mistakes in the back end: whether the form of each function is checked after
     /// each pass, and part of the name of the functions to write out after each.
     pub verify: bool = false,
@@ -83,6 +85,18 @@ Gen :: struct {
     /// The memory of compile-time values, by its address in the compiler: the symbol that
     /// holds the value, and its type.
     cells: hash_map.HashMap(usize, (u32, Ty)),
+    /// Of Safe builds: whether each type's values may hold pointers, the static objects in the
+    /// order of their capabilities and each one's number by its symbol, the functions around C
+    /// functions, and what nested functions take the address of.
+    held: hash_map.HashMap(u32, bool),
+    static_objs: List(Static),
+    static_ids: hash_map.HashMap(u32, usize),
+    foreign_fns: hash_map.HashMap(u32, u32),
+    /// Of the threads' variables: where each thread has the capability, and the pointers in the
+    /// variable's first value.
+    tls_caps: hash_map.HashMap(u32, (u32, u32, usize)),
+    upvars: hash_map.HashMap((u32, u32), bool),
+    addressed: hash_map.HashMap(u32, []bool),
     libs: List(string),
     /// The C functions around the `@asm` of the program.
     asm_c: List(u8),
@@ -104,6 +118,8 @@ Job :: enum {
     DeclClause(decl: u32, op: u32, spec_: u32, sym: u32),
     /// The value in the compiler's memory that `sym` holds.
     Cell(cell: ^tir.Cell, ty: Ty, sym: u32),
+    /// The Gamma function `sym` that calls C function `f` (Safe builds).
+    Foreign(f: u32, sym: u32),
 }
 
 // ---------------------------------------------------------------------------------
@@ -191,13 +207,17 @@ Passing :: enum {
 passing :: fn(g: ^Gen, t: Ty) -> Passing needs Alloc {
     match g.rep_of(t) {
         .Unit => return .Nothing,
-        .Scalar(mt) => return .Words(dupe([_]Word(Word(off: 0, mt: mt, n: mt_size(mt)))[..])),
+        .Scalar(mt) => {
+            // A pointer of a Safe build crosses with its capability.
+            if g.is_fat(t) { return .Words(dupe([_]Word(Word(off: 0, mt: .I64, n: 8), Word(off: 8, mt: .I64, n: 8))[..])) }
+            return .Words(dupe([_]Word(Word(off: 0, mt: mt, n: mt_size(mt)))[..]))
+        }
         .Mem => {}
     }
-    size := g.size_of(t);
+    size := g.flight_size(t);
     if size > 16 { return .Address }
     out := list(Word);
-    if g.scalars(t, 0, &out) and merge_words(&out) and out.len <= 2 { return .Words(out.items) }
+    if not g.has_caps(t) and g.scalars(t, 0, &out) and merge_words(&out) and out.len <= 2 { return .Words(out.items) }
     out.clear();
     out.push(Word(off: 0, mt: .I64, n: size.min(8)));
     if size > 8 { out.push(Word(off: 8, mt: .I64, n: size - 8)) }
@@ -293,10 +313,18 @@ Val :: enum {
 Body :: struct {
     g: ^Gen,
     f: Fn,
+    /// What is known of the addresses in a Safe build, by value (`lower_safe.gm`).
+    sides: List(Side),
+    /// What is known of where addresses are (`Spot`), what the capabilities read from
+    /// memory are called (`cap_key`), and the views, in a stretch of code that may use them.
+    spots: List(Spot),
+    cap_names: hash_map.HashMap(u32, u64),
+    views: ?^Views = null,
     /// The block that instructions are added to.
     cur: u32,
     /// Whether the code being made is only reached in rare cases.
     cold: bool = false,
+    was_cold: bool = false,
     fid: u32 = NONE,
     def: ?^const sema.Func = null,
     lf: ?^const lir.Func = null,
@@ -310,6 +338,12 @@ Body :: struct {
     frame_slot: u32 = NONE,
     frame_addr: u32 = NONE,
     locals: []Home,
+    /// Of Safe builds: the runtime's record (`gm_safe_frame_cap`) of each local that is an object
+    /// (`None`: it is not one), when they begin and end, and where the chain of records was at
+    /// the function's start.
+    nodes: []Home,
+    lives: ?^lir.SafeScopes = null,
+    chain: u32 = NONE,
     temps: []Val,
     /// The values that are read where they were loaded from until something is written: the
     /// address of each, by temporary (`NONE`: not such a one).
@@ -354,8 +388,12 @@ new_body :: fn(g: ^Gen, sym: u32) -> Body needs Alloc {
     b := Body(
         g: g,
         f: new_fn(sym, g.opts.arch),
+        sides: list(Side),
+        spots: list(Spot),
+        cap_names: hash_map.hash_map(u32, u64),
         cur: 0,
         locals: make_fill(0, Home.None),
+        nodes: make_fill(0, Home.None),
         temps: make_fill(0, Val.Unit),
         lazy: make(u32, 0),
         pending: list(u32),
@@ -443,30 +481,47 @@ offset :: fn(b: ^Body, a: u32, off: u64) -> u32 needs Alloc {
     if i.op in (.Slot, .Sym, .TlsAddr) or (i.op is .Add and i.b is NONE) {
         if fits32(i.imm + n) {
             i.imm += n;
-            return b.add(i)
+            return b.further(b.add(i), a, off)
         }
     }
-    if fits32(n) => b.op_imm(.Add, a, n) else b.op2(.Add, a, b.int(n))
+    b.further(if fits32(n) => b.op_imm(.Add, a, n) else b.op2(.Add, a, b.int(n)), a, off)
 }
 
 /// The scalar of type `mt` at `off` bytes past `a`.
-get_mem :: fn(b: ^Body, mt: Mt, a: u32, off: u64 = 0) -> u32 needs Alloc => b.add(Ins(op: .Load, ty: mt, a: b.offset(a, off)))
+get_mem :: fn(b: ^Body, mt: Mt, a: u32, off: u64 = 0) -> u32 needs Alloc {
+    p := b.offset(a, off);
+    if b.side_of(p) is .Cap(_) { b.check_get(p, mt_size(mt)) }
+    b.add(Ins(op: .Load, ty: mt, a: p))
+}
 
-set_mem :: fn(b: ^Body, mt: Mt, a: u32, v: u32, off: u64 = 0) needs Alloc { _ = b.add(Ins(op: .Store, ty: mt, a: b.offset(a, off), c: v)) }
+set_mem :: fn(b: ^Body, mt: Mt, a: u32, v: u32, off: u64 = 0) needs Alloc {
+    p := b.offset(a, off);
+    match b.side_of(p) {
+        .None => _ = b.add(Ins(op: .Store, ty: mt, a: p, c: v)),
+        .Flight(d, m) => {
+            _ = b.add(Ins(op: .Store, ty: mt, a: p, c: v));
+            b.flight_clear(p, d, m, mt_size(mt))
+        }
+        .Cap(_) => b.put_bytes(p, mt_size(mt), fn(at: u32) needs Alloc { _ = b.add(Ins(op: .Store, ty: mt, a: at, c: v)) }),
+    }
+}
 
 /// Stores the constant `v`.
 set_const :: fn(b: ^Body, mt: Mt, a: u32, v: i64, off: u64 = 0) needs Alloc => b.set_mem(mt, a, b.int(v), off)
 
 copy_mem :: fn(b: ^Body, dst: u32, src: u32, n: u64) needs Alloc {
-    if n > 0 and dst is not src { _ = b.add(Ins(op: .MemCopy, a: dst, b: src, imm: n.to(i64))) }
+    if n is 0 or dst is src { return }
+    if b.side_of(dst) is not .None or b.side_of(src) is not .None { return b.copy_sided(dst, src, n) }
+    _ = b.add(Ins(op: .MemCopy, a: dst, b: src, imm: n.to(i64)))
 }
 
 zero_mem :: fn(b: ^Body, dst: u32, n: u64) needs Alloc {
+    if b.side_of(dst) is not .None and n > 0 { return b.fill_sided(dst, 0, n) }
     if n > 0 { _ = b.add(Ins(op: .MemZero, a: dst, imm: n.to(i64))) }
 }
 
 /// A new stack slot for a value of type `t`; its address.
-temp_slot :: fn(b: ^Body, t: Ty) -> u32 needs Alloc => b.slot_bytes(b.g.size_of(t), b.g.align_of(t))
+temp_slot :: fn(b: ^Body, t: Ty) -> u32 needs Alloc => b.in_flight(t, b.slot_bytes(b.g.flight_size(t), b.g.flight_align(t)))
 
 slot_bytes :: fn(b: ^Body, size: u64, align: u64) -> u32 needs Alloc =>
     b.slot_addr(b.f.new_slot(size, align))
@@ -474,8 +529,12 @@ slot_bytes :: fn(b: ^Body, size: u64, align: u64) -> u32 needs Alloc =>
 /// The value of type `t` at `a`: read now if it is a scalar, else the address itself.
 value_at :: fn(b: ^Body, t: Ty, a: u32, off: u64 = 0) -> Val needs Alloc => match b.g.rep_of(t) {
     .Unit => .Unit,
-    .Scalar(mt) => .V(b.clean(t, b.get_mem(mt, a, off))),
-    .Mem => .At(b.offset(a, off)),
+    .Scalar(mt) => .V(if b.g.is_fat(t) => b.get_ptr(a, off) else b.clean(t, b.get_mem(mt, a, off))),
+    .Mem => {
+        p := b.offset(a, off);
+        // What is in memory of the program is read as a whole.
+        .At(if b.side_of(p) is .Cap(_) => b.canonical(t, p) else p)
+    }
 }
 
 /// `v`, loaded from memory where the bits past the width of its type `t` may be anything.
@@ -499,15 +558,16 @@ store_at :: fn(b: ^Body, t: Ty, a: u32, v: Val, off: u64 = 0) needs Alloc => mat
     .Unit => {}
     .V(x) => {
         .Scalar(mt) = b.g.rep_of(t) else return;
-        b.set_mem(mt, a, x, off)
+        if b.g.is_fat(t) => b.set_ptr(a, x, off) else b.set_mem(mt, a, x, off)
     }
     .At(x) => b.copy_mem(b.offset(a, off), x, b.g.size_of(t)),
 }
 
-/// The address of memory that holds `v`: where it is, or a new slot.
+/// The address of memory that holds `v`: where it is, or a new slot. (In a Safe build, with
+/// its capabilities `dist_of` bytes on.)
 addr_of :: fn(b: ^Body, t: Ty, v: Val) -> u32 needs Alloc => match v {
     .Unit => b.int(8),
-    .At(a) => a,
+    .At(a) => b.canonical(t, a),
     .V(_) => {
         s := b.temp_slot(t);
         b.store_at(t, s, v);

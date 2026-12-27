@@ -38,37 +38,12 @@ safe_pointee :: fn(fg: ^FnGen, name, p: string, t: Ty) -> ViewKey needs Alloc {
     ViewKey(name: name, base: p, size: fg.g.ty.size(pointee))
 }
 
-/// Whether instruction `i` and those it holds neither free an object nor let freed memory be
-/// used again.
-safe_quiet :: fn(i: ^const lir.Inst) -> bool needs Alloc =>
-    match i.op {
-    .Call(_, _, _) => .Write(_) => .With(_) => .Resume(_) => .Cancel(_) => .Exit(_) => .Install(_) => .Defer(_, _) => .Tir(_) => false,
-    .Loop(_, b) => not safe_loop_polls(b) and safe_quiet_list(b),
-    .Block(_, b) => .DebugOnly(b) => safe_quiet_list(b),
-    .If(_, a, b) => safe_quiet_list(a) and safe_quiet_list(b),
-    .Builtin(_, op, _) => not safe_builtin_waits(op),
-    _ => true,
-}
-
-safe_quiet_list :: fn(insts: []const lir.Inst) -> bool needs Alloc {
-    for k in 0..insts.len {
-        if not safe_quiet(&insts[k]) { return false }
-    }
-    true
-}
-
-/// Whether a builtin frees memory, calls something or waits (for another thread, too).
-safe_builtin_waits :: fn(op: tir.Builtin) -> bool => match op {
-    .Sys(_) => .Asm(_) => .AtomicLoad => .AtomicStore => .AtomicSwap => .AtomicCas => .AtomicRmw(_) => .VolatileLoad => .VolatileStore => .HeapAlloc => .HeapFree => .HeapPartEnd => .HeapPartsEnd => .Fiber => true,
-    _ => false,
-}
-
 /// The end of the stretch that starts at instruction `a` of `insts`; `a` if none does.
 lc_views_end :: fn(c: ^LirC, insts: []const lir.Inst, a: usize, b: usize) -> usize needs Alloc {
     fg := c.fg;
     if not fg.g.opts.safe or fg.views is not null or fg.split_runs { return a }
     e := a;
-    while e < b and safe_quiet(&insts[e]) { e += 1 }
+    while e < b and lir.quiet(&insts[e]) { e += 1 }
     e
 }
 

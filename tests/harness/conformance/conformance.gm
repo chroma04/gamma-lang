@@ -564,11 +564,15 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
 }
 
-/// Runs a `mode: safe` test, which only a Safe build through the C back end runs.
+/// Runs a `mode: safe` test, which only Safe builds run: through the C back end, and the native
+/// one where it has them.
 run_safe_only :: fn(t: ^kit.T, target: string, exp: ^const Expectations) -> kit.Fail!() needs kit.Run {
     if not is_run_or_test(exp.stage) or exp.diags.len > 0 {
         return !t.fail("{}: `mode: safe` applies only to `run` and `test` tests without diagnostics", t.param)
     }
     if not t.cfg.safe { return !t.skip("needs Safe builds") }
-    run_compiled(t, "c", stage_command(exp.stage), target, with_ext(t.param, "stdout"), exp, "safe", null)
+    try run_compiled(t, "c", stage_command(exp.stage), target, with_ext(t.param, "stdout"), exp, "safe", null);
+    if t.cfg.native and t.cfg.arch is "x86_64" and not exp.native_backend_skip {
+        try run_compiled(t, "native", stage_command(exp.stage), target, with_ext(t.param, "stdout"), exp, "safe", null)
+    }
 }

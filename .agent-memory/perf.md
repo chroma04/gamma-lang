@@ -125,6 +125,11 @@ Compilers: Gamma (Clang 18.1 `-O3`), C (GCC 13.3 `-O3`), C++ (G++ 13.3 `-O3`), R
   2.4x), no stack check in leaves.
 
 ## Native Safe mode (`--mode=safe` vs `--mode=checked`, Clang `-O2`, median of 3)
+- Native back end vs C (Clang), both Safe: `nbody` 1.0×, `fannkuchredux` 0.8×, `binarytrees` 0.85×,
+  `spectralnorm` 1.6×, `pidigits` 2.0×; the compiler built so checks itself in 4.1 s (C 3.8 s) and
+  builds in 19 s of CPU (C > 600 s). Calling the runtime for each check instead: `spectralnorm` 5.6×,
+  `pidigits` 4.5×, compiler 7.4 s, half the code size. Inline 64-bit case of checked 128-bit
+  multiplication: Checked `pidigits` 1.25 to 0.40 s.
 - `nbody` (5M) 0.98×, `mandelbrot` (3000) 1.05×, `fannkuchredux` (10) 1.0×, `fasta` (2.5M)
   1.0–1.1×, `spectralnorm` (1500–3000) 1.7–1.9× (was 2.7×), `binarytrees` (15) 13–21× (was
   ~60×, first 650×).

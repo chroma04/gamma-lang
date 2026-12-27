@@ -35,10 +35,12 @@ Frame :: struct {
     align: u64,
     /// The offset of each local that is in it (`NO_OFF`: not in it).
     locals: []u64,
+    /// The offset of the record of each local that is an object of a Safe build.
+    nodes: []u64,
     /// The offset of the function's result, if exits of nested functions leave it there.
     ret: u64,
-    /// The offsets of the results of the function's `with`s, by TIR's label.
-    withs: hash_map.HashMap(u32, u64),
+    /// The offsets and types of the results of the function's `with`s, by TIR's label.
+    withs: hash_map.HashMap(u32, (u64, Ty)),
     /// Whether every local is in it: a `with … on` has its body in a function of its own.
     all: bool,
 }
@@ -61,6 +63,10 @@ Scope :: struct {
     defers: List(Defer),
     /// The rungs that something goes to: one by number of statements deferred so far, or one.
     rungs: List(u32),
+    /// The address of the instruction it is the scope of (0: the function), and of the `Loop`
+    /// in a loop's: an exit that lands there ends the objects inside it (`objects_left`).
+    inst: ?usize = null,
+    loop_: ?usize = null,
 }
 
 Defer :: struct {
@@ -100,24 +106,40 @@ make_frame :: fn(g: ^Gen, f: u32) -> ^Frame needs sema.Load {
     all := if e? = def.body => has_fiber_with(e) else false;
     size := FRAME_HEAD;
     al: u64 = 8;
-    put :: fn(t: Ty) -> u64 needs Alloc {
-        a := g.align_of(t);
+    room :: fn(n, a: u64) -> u64 {
         al = al.max(a);
         at := round_up(size, a);
-        size = at + g.size_of(t);
+        size = at + n;
         at
     };
+    put :: fn(t: Ty) -> u64 needs Alloc => room(g.flight_size(t), g.flight_align(t));
     offs := list(u64);
-    for l, d in enumerate(def.locals) { offs.push(if all or g.locals_shown() or g.captured.get((f, l.to(u32))) is not null => put(d.ty) else NO_OFF) }
+    nodes := list(u64);
+    objs := g.objects_of(f);
+    local :: fn(l: usize, t: Ty) needs Alloc {
+        if l < objs.len and objs[l] {
+            offs.push(room(g.size_of(t).max(1), lir.object_align(8, g.size_of(t), g.align_of(t))));
+            nodes.push(room(NODE_CAP_SIZE, 8))
+        } else {
+            offs.push(put(t));
+            nodes.push(NO_OFF)
+        }
+    };
+    for l, d in enumerate(def.locals) {
+        if all or g.locals_shown() or g.captured.get((f, l.to(u32))) is not null { local(l, d.ty) } else {
+            offs.push(NO_OFF);
+            nodes.push(NO_OFF)
+        }
+    }
     if all {
         lf := g.lir_cx.lower(f);
-        for l in def.locals.len..lf.locals.len { offs.push(put(lf.locals[l].ty)) }
+        for l in def.locals.len..lf.locals.len { local(l, lf.locals[l].ty) }
     }
     ret := NO_OFF;
     if all or g.parents[f] { ret = put(def.ret) }
-    withs := hash_map.hash_map(u32, u64);
-    if e? = def.body { for_each_with(e, fn(label: u32, t: Ty) needs Alloc { withs.put(label, put(t)) }) }
-    new(Frame(size: size, align: al, locals: offs.items, ret: ret, withs: withs, all: all))
+    withs := hash_map.hash_map(u32, (u64, Ty));
+    if e? = def.body { for_each_with(e, fn(label: u32, t: Ty) needs Alloc { withs.put(label, (put(t), t)) }) }
+    new(Frame(size: size, align: al, locals: offs.items, nodes: nodes.items, ret: ret, withs: withs, all: all))
 }
 
 /// Calls `f` with the label and type of each `with` in `e` (not in nested functions).
@@ -196,13 +218,22 @@ clone_sym :: fn(g: ^Gen, f, spec_: u32) -> u32 needs Alloc {
 /// The symbol of function `f` for a function pointer: a plain function is called as C calls,
 /// which for some types differs from how Gamma functions call each other.
 fn_addr_sym :: fn(g: ^Gen, f: u32) -> u32 needs Alloc {
-    if not g.is_plain(f) or g.prog.func(f).kind is .Foreign(_) or g.same_in_c(f) { return g.fn_sym(f) }
+    if not g.is_plain(f) or g.prog.func(f).kind is .Foreign(_) or (if g.opts.safe => not g.has_c_entry(f) else g.same_in_c(f)) { return g.fn_sym(f) }
     while g.c_syms.len <= usize(f) { g.c_syms.push(NONE) }
     if g.c_syms[f] is NONE {
         g.c_syms[f] = g.m.add_sym(Sym(name: str.format("{} (C)", g.prog.func(f).name), kind: .Code));
         g.queue.push(.Wrapper(f))
     }
     g.c_syms[f]
+}
+
+/// Whether C can call function `f`, by a function of its own: in a Safe build, all C calls go
+/// through one, where pointers get their capabilities.
+has_c_entry :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
+    def := g.prog.func(f);
+    tys := list(Ty);
+    for p in def.params { tys.push(def.locals[p].ty) }
+    g.c_calls(tys.items, def.ret)
 }
 
 /// Whether plain function `f` takes and returns its values as a C function does. (C leaves the
@@ -377,8 +408,14 @@ push_words :: fn(b: ^Body, t: Ty, v: Val, how: Passing, out: ^List(u32)) needs A
         .Nothing => {}
         .Address => out.push(b.addr_of(t, v)),
         .Words(ws) => match v {
-            .V(x) => out.push(if b.g.kind_of(t) is .Float(16) and is_float_mt(ws[0].mt) => b.add(Ins(op: .BitsToF, ty: .F32, a: x)) else x),
-            .At(a) => for k in 0..ws.len { out.push(b.get_word(a, &ws[k])) }
+            .V(x) => {
+                out.push(if b.g.kind_of(t) is .Float(16) and is_float_mt(ws[0].mt) => b.add(Ins(op: .BitsToF, ty: .F32, a: x)) else x);
+                if ws.len > 1 { out.push(b.cap_of(x)) }
+            }
+            .At(a0) => {
+                a := b.bare(b.canonical(t, a0));
+                for k in 0..ws.len { out.push(b.get_word(a, &ws[k])) }
+            }
             .Unit => for _ in ws { out.push(b.int(0)) }
         }
     }
@@ -392,11 +429,12 @@ from_words :: fn(b: ^Body, t: Ty, ws: []const Word, got: []const u32, raw: bool)
         x := got[0];
         if b.g.kind_of(t) is .Float(16) and is_float_mt(ws[0].mt) { return .V(b.add(Ins(op: .Ext, ty: .U16, a: b.add(Ins(op: .FToBits, ty: .F32, a: x))))) }
         if raw and mt not in (.I64, .F32, .F64) { x = b.clean(t, b.add(Ins(op: .Ext, ty: mt, a: x))) }
-        .V(x)
+        .V(if ws.len > 1 => b.pointer(x, got[1]) else x)
     }
     .Mem => {
         s := b.temp_slot(t);
-        for k in 0..ws.len { b.set_word(s, &ws[k], got[k]) }
+        at := b.bare(s);
+        for k in 0..ws.len { b.set_word(at, &ws[k], got[k]) }
         .At(s)
     }
 }
@@ -424,7 +462,7 @@ invoke :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret: Ty) 
     res := NONE;
     many := if .Words(ws) = how => ws.len > 2 else false;
     if how is .Address or many { res = b.temp_slot(ret) }
-    if how is .Address { args.push(if to.c and g.opts.arch is .A64 => res | RESULT_ARG else res) }
+    if how is .Address { args.push(if to.c and g.opts.arch is .A64 => res | RESULT_ARG else b.bare(res)) }
     if to.hidden {
         args.push(if to.env is NONE => b.int(0) else to.env);
         args.push(if to.cx is NONE => b.int(0) else to.cx);
@@ -514,7 +552,7 @@ call_fn :: fn(b: ^Body, f: u32, vals: []const Val, tys: []const Ty) -> Val needs
         to.cx = b.cx;
         if p? = def.parent { to.env = b.frame_up(b.levels_to(p)) }
     }
-    r := b.invoke(to, vals, tys, def.ret);
+    r := if g.opts.safe and to.c => b.call_foreign(to, vals, tys, def.ret, b.span) else b.invoke(to, vals, tys, def.ret);
     if g.specs.clone_may_unwind(f, if spec_ is NONE => null else spec_) { b.check_unwind() }
     r
 }
@@ -529,7 +567,8 @@ levels_to :: fn(b: ^Body, p: u32) -> u32 {
 }
 
 /// Calls the function at address `code`: with `hidden`, one that takes an environment and a
-/// context unless its address is marked as that of a plain function.
+/// context unless its address is marked as that of a plain function. (Such a function is called
+/// as C calls, but in a Safe build, as Gamma functions call each other.)
 call_ptr :: fn(b: ^Body, code, env, cx: u32, hidden: bool, vals: []const Val, tys: []const Ty, ret: Ty) -> Val needs Alloc {
     if not hidden { return b.invoke(Target(sym: NONE, ptr: code, c: true), vals, tys, ret) }
     // A value that both calls leave in the same place.
@@ -542,7 +581,7 @@ call_ptr :: fn(b: ^Body, code, env, cx: u32, hidden: bool, vals: []const Val, ty
     if res is not NONE { b.store_at(ret, res, v) }
     b.goto(done);
     b.start(plain);
-    v2 := b.invoke(Target(sym: NONE, ptr: b.op_imm(.And, code, -2), c: true), vals, tys, ret);
+    v2 := b.invoke(Target(sym: NONE, ptr: b.op_imm(.And, code, -2), c: not b.g.opts.safe), vals, tys, ret);
     if res is not NONE { b.store_at(ret, res, v2) }
     b.goto(done);
     b.start(done);
@@ -679,17 +718,17 @@ frame_up :: fn(b: ^Body, levels: u32) -> u32 needs Alloc {
 
 /// The address of local `l`.
 local_addr :: fn(b: ^Body, l: u32) -> u32 needs Alloc => match b.locals[l] {
-    .Slot(s) => b.slot_addr(s),
-    .Frame(off) => b.offset(b.frame_addr, off),
+    .Slot(s) => b.local_sided(l, b.slot_addr(s)),
+    .Frame(off) => b.local_sided(l, b.offset(b.frame_addr, off)),
     .At(a) => a,
     .None => b.int(8),
 }
 
 /// A stack slot for a local of type `t`.
 new_home :: fn(b: ^Body, t: Ty) -> Home needs Alloc {
-    n := b.g.size_of(t);
+    n := b.g.flight_size(t);
     if n is 0 { return .None }
-    .Slot(b.f.new_slot(n, b.g.align_of(t)))
+    .Slot(b.f.new_slot(n, b.g.flight_align(t)))
 }
 
 // ---------------------------------------------------------------------------------
@@ -728,20 +767,9 @@ lower_fn :: fn(g: ^Gen, f, spec_: u32) -> Unsup!() needs sema.Load {
         k := g.specs.key(spec_);
         b.known.push(KnownHandler(node: b.cx, hid: k.hid, is_decl: k.is_decl, outer: k.outer))
     }
-    got := list(Val);
-    for p in def.params {
-        t := def.locals[p].ty;
-        how := g.passing(t);
-        got.push(match how {
-            .Nothing => .Unit,
-            .Address => .At(b.param(.I64)),
-            .Words(ws) => {
-                vs := list(u32);
-                for w in ws { vs.push(b.param(w.mt)) }
-                b.from_words(t, ws, vs.items, false)
-            }
-        })
-    }
+    ptys := list(Ty);
+    for p in def.params { ptys.push(def.locals[p].ty) }
+    got := b.take_params(ptys.items);
     cost := g.prog.s.frame_cost(def.locals, def.body);
     if cost > sema.MAX_FRAME {
         // A frame that no stack can hold: every call overflows it.
@@ -768,9 +796,14 @@ lower_fn :: fn(g: ^Gen, f, spec_: u32) -> Unsup!() needs sema.Load {
         b.inst = copy
     }
     b.set_up(&lf);
+    if g.opts.safe {
+        b.begin_objects(&lf);
+        // What takes long or calls something: other threads may wait for this one.
+        if lir.loop_polls(lf.body) { b.poll() }
+    }
     for k, p in enumerate(def.params) {
         t := def.locals[p].ty;
-        if .At(a) = got[k] and g.passing(t) is .Address and fr.locals[p] is NO_OFF {
+        if .At(a) = got[k] and g.passing(t) is .Address and fr.locals[p] is NO_OFF and (not g.opts.safe or b.nodes[p] is .None) {
             // Nothing writes a large parameter: it is read where the caller has it.
             b.locals[p] = .At(a);
             continue
@@ -783,12 +816,19 @@ lower_fn :: fn(g: ^Gen, f, spec_: u32) -> Unsup!() needs sema.Load {
 }
 
 /// Makes the homes of the locals and the state for the temporaries of `lf`.
-set_up :: fn(b: ^Body, lf: ^const lir.Func) needs Alloc {
+set_up :: fn(b: ^Body, lf: ^const lir.Func) needs sema.Load {
     fr := b.frame?;
     b.locals = make_fill(lf.locals.len, Home.None);
+    b.nodes = make_fill(lf.locals.len, Home.None);
+    objs := b.g.objects_of(b.fid);
     for l in 0..lf.locals.len {
         if l < fr.locals.len and fr.locals[l] is not NO_OFF {
-            b.locals[l] = .Frame(fr.locals[l])
+            b.locals[l] = .Frame(fr.locals[l]);
+            if fr.nodes[l] is not NO_OFF { b.nodes[l] = .Frame(fr.nodes[l]) }
+        } else if l < objs.len and objs[l] {
+            size := b.g.size_of(lf.locals[l].ty);
+            b.locals[l] = .Slot(b.f.new_slot(size.max(1), lir.object_align(8, size, b.g.align_of(lf.locals[l].ty))));
+            b.nodes[l] = .Slot(b.f.new_slot(NODE_CAP_SIZE, 8))
         } else {
             b.locals[l] = b.new_home(lf.locals[l].ty)
         }
@@ -803,7 +843,7 @@ set_up :: fn(b: ^Body, lf: ^const lir.Func) needs Alloc {
 
 /// Translates the body: the deferred statements of its outermost block run when it returns.
 function_body :: fn(b: ^Body, lf: ^const lir.Func) needs sema.Load {
-    b.scopes.push(new_scope(.Block));
+    b.scopes.push(new_scope(.Block, 0));
     b.insts(lf.body);
     s := b.scopes.pop()?;
     if e? = b.def?.body {
@@ -850,12 +890,12 @@ prop :: fn(b: ^Body) -> u32 needs Alloc {
 /// The address where the function's result is until it returns, if it leaves by the ladder.
 ret_addr :: fn(b: ^Body) -> u32 needs Alloc {
     fr := b.frame?;
-    if fr.ret is not NO_OFF { return b.offset(b.frame_addr, fr.ret) }
     t := b.def?.ret;
+    if fr.ret is not NO_OFF { return b.in_flight(t, b.offset(b.frame_addr, fr.ret)) }
     if b.ret_slot is NONE {
         if .Slot(s) = b.new_home(t) { b.ret_slot = s } else { return b.int(8) }
     }
-    b.slot_addr(b.ret_slot)
+    b.in_flight(t, b.slot_addr(b.ret_slot))
 }
 
 /// Returns the value at `ret_addr`.
@@ -874,7 +914,7 @@ return_value :: fn(b: ^Body, v: Val) needs Alloc {
             b.end(Ins(op: .Ret, ty: .None))
         }
         .Address => {
-            if .At(a) = v { b.copy_mem(b.out, a, b.g.size_of(t)) }
+            if .At(a) = v { b.copy_mem(b.in_flight(t, b.out), a, b.g.size_of(t)) }
             b.leave();
             b.end(Ins(op: .Ret, ty: .None))
         }
@@ -907,7 +947,7 @@ unw :: fn(b: ^Body, mt: Mt, at: i64) -> u32 needs Alloc => b.add(Ins(op: .TlsLoa
 
 set_unw :: fn(b: ^Body, mt: Mt, at: i64, v: u32) needs Alloc { _ = b.add(Ins(op: .TlsStore, ty: mt, x: b.g.m.extern("gm_unw", true), imm: at, c: v)) }
 
-new_scope :: fn(kind: ScopeKind) -> Scope needs Alloc => Scope(kind: kind, defers: list(Defer), rungs: list(u32))
+new_scope :: fn(kind: ScopeKind, inst: ?usize = null) -> Scope needs Alloc => Scope(kind: kind, defers: list(Defer), rungs: list(u32), inst: inst)
 
 /// The block of the ladder for the current place.
 ladder :: fn(b: ^Body) -> u32 needs Alloc {
@@ -941,6 +981,8 @@ end_scope :: fn(b: ^Body, s: Scope) needs sema.Load {
             while k > 0 {
                 k -= 1;
                 b.start(s.rungs[k]);
+                // What the exit left inside the block is dead for its deferred statements.
+                b.objects_left(s.inst, false);
                 d := s.defers[k];
                 skip := b.fresh();
                 if d.is_err {
@@ -962,6 +1004,7 @@ end_scope :: fn(b: ^Body, s: Scope) needs sema.Load {
             for (k, to) in ((EXIT_BREAK, brk), (EXIT_CONTINUE, again)) {
                 skip := b.fresh();
                 b.when_false(b.cmp_imm(.Eq, kind, k), skip);
+                b.objects_left(if k is EXIT_BREAK => s.inst else s.loop_, true);
                 b.set_unw(.S32, UNW_KIND, b.int(EXIT_NONE));
                 b.goto(to);
                 b.start(skip)
@@ -974,6 +1017,7 @@ end_scope :: fn(b: ^Body, s: Scope) needs sema.Load {
             b.when_false(b.cmp_imm(.Eq, b.unw(.S32, UNW_KIND), EXIT_BREAK), next);
             b.when_false(b.cmp(.Eq, b.unw(.I64, UNW_FRAME), b.frame_addr), next);
             b.when_false(b.cmp_imm(.Eq, b.unw(.U32, UNW_LABEL), i64(label)), next);
+            b.objects_left(s.inst, true);
             b.set_unw(.S32, UNW_KIND, b.int(EXIT_NONE));
             b.goto(to)
         }
@@ -997,7 +1041,10 @@ defer_body :: fn(b: ^Body, d: Defer, unwinding: bool) needs sema.Load {
     }
     b.scopes.push(new_scope(.Deferred(d.span)));
     b.relabel(d.body);
+    views := b.views;
+    b.views = null;
     b.insts(d.body);
+    b.views = views;
     s := b.scopes.pop()?;
     b.end_scope(s);
     if unwinding { b.copy_mem(b.unw_addr(), saved, 24) }
@@ -1191,9 +1238,10 @@ call_site :: fn(b: ^Body, span: source.Span) needs Alloc {
     b.set_const(.U32, r, i64(l.col), BT_COL)
 }
 
-/// What a Debug build does before a function returns: its record goes, and its frame is
-/// filled with a pattern.
+/// What a function does before it returns: in a Safe build, its locals end as objects; in a
+/// Debug build, its record goes, and its frame is filled with a pattern.
 leave :: fn(b: ^Body) needs Alloc {
+    if b.chain is not NONE { b.do_rt("gm_safe_stack_pop", [_]u32(b.chain)[..]) }
     if b.bt_slot is NONE { return }
     prev := b.get_mem(.I64, b.slot_addr(b.bt_slot), BT_PREV);
     _ = b.add(Ins(op: .TlsStore, ty: .I64, x: b.g.m.extern("gm_bt_top", true), c: prev));

@@ -43,6 +43,13 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
         statics: hash_map.hash_map(string, u32),
         globals: list(u32),
         cells: hash_map.hash_map(usize, (u32, Ty)),
+        held: hash_map.hash_map(u32, bool),
+        static_objs: list(Static),
+        static_ids: hash_map.hash_map(u32, usize),
+        foreign_fns: hash_map.hash_map(u32, u32),
+        tls_caps: hash_map.hash_map(u32, (u32, u32, usize)),
+        upvars: if opts.safe => lir.upvars_addressed(p) else hash_map.hash_map((u32, u32), bool),
+        addressed: hash_map.hash_map(u32, []bool),
         libs: list(string),
         asm_c: list(u8),
         debug_fns: list(DebugFn),
@@ -60,7 +67,8 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
     put_int(&checks.bytes, if opts.checks => 1 else 0, 4);
     cs := g.m.add_data("gm_checks", checks);
     g.m.syms[cs].global = true;
-    if entries.len > 0 or select { try g.lower_main(entries, select) }
+    objects := if opts.safe => g.m.add_data("", new_data(8, true)) else NONE;
+    if entries.len > 0 or select { try g.lower_main(entries, select, objects) }
     for k, name in enumerate(g.s.exports.items) { try g.lower_c_entry(g.s.export_fns[k], g.m.add_sym(Sym(name: name, kind: .Code, global: true))) }
     // What is made on the way to a function's body, or its new body, or its code, goes once
     // that is there; and the bodies of a stage once the next has replaced them.
@@ -72,6 +80,7 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
         }
         work.reset()
     }
+    if opts.safe { g.write_objects(objects) }
     text := list(u8);
     all := new_program(&g.m, g.funcs.items);
     simple := heap_arena();
@@ -112,6 +121,7 @@ lower_job :: fn(g: ^Gen, job: Job) -> Unsup!() needs sema.Load {
         .Wrapper(f) => try g.lower_c_entry(f, g.c_syms[f]),
         .TypeFn(kind, ty, sym) => g.lower_type_fn(kind, ty, sym),
         .DeclClause(d, op, spec_, sym) => g.lower_decl_clause(d, op, spec_, sym),
+        .Foreign(f, sym) => try g.lower_foreign(f, sym),
         .Cell(cell, ty, sym) => g.m.set_data(sym, try g.value_data(cell.v, ty, 1, true)),
     }
 }
@@ -201,8 +211,9 @@ compile_fn :: fn(m: ^Module, f: ^Fn, opts: ^const Options, at: usize, text: ^Lis
     emit_fn(m, f)
 }
 
-/// Makes `main`, which leaves the start of the program to the runtime (`gm_nt_main`).
-lower_main :: fn(g: ^Gen, entries: []const u32, select: bool) -> Unsup!() needs sema.Load {
+/// Makes `main`, which leaves the start of the program to the runtime (`gm_nt_main`); in a Safe
+/// build, that gives the static objects in the table `objects` their capabilities.
+lower_main :: fn(g: ^Gen, entries: []const u32, select: bool, objects: u32) -> Unsup!() needs sema.Load {
     table := new_data(8, true);
     for f in entries {
         s := g.m.add_sym(Sym(name: "entry", kind: .Code));
@@ -226,6 +237,7 @@ lower_main :: fn(g: ^Gen, entries: []const u32, select: bool) -> Unsup!() needs 
     }
     put_int(out, u64(entries.len), 8);
     d.put_ptr(g.m.add_data("", table));
+    d.put_ptr(objects);
     s := g.m.add_sym(Sym(name: "main", kind: .Code, global: true));
     b := new_body(g, s);
     argc := b.param(.I64);
@@ -266,11 +278,12 @@ lower_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
     } else if g.s.tys.is_integer(ret) and g.rep_of(ret) is not .Unit {
         kind = 1
     }
-    for x in (kind, is_err, payload) { put_int(out, x, 8) }
+    for x in (kind, is_err, payload, if g.has_caps(ret) => g.dist_of(ret) else 0) { put_int(out, x, 8) }
     d.put_ptr(err);
     d.put_ptr(name);
     put_int(out, name_len, 8);
     if g.kind_of(ret) is .Never { return g.add_fn(&b.f) }
+    // (In a Safe build, the capabilities of the value come after it.)
     code := b.call_rt("gm_nt_finish", .I64, [_]u32(b.addr_of(ret, r), b.sym_addr(g.shared(d)))[..]);
     b.end(Ins(op: .Ret, ty: .I64, a: code));
     if u? = b.failed { return !u }
@@ -326,11 +339,22 @@ lower_c_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
             }
         }
     }
+    state := NONE;
+    if g.opts.safe {
+        // The thread uses the program's memory from here on: C may have started it.
+        state = b.add(Ins(op: .Ext, ty: .S32, a: b.call_rt("gm_safe_enter", .I64, empty_slice(u32))));
+        for k in 0..vals.len { vals[k] = b.from_c(tys[k], vals[k], b.int(0), 0) }
+    }
     // An exit in progress is the caller's to look for.
     r := b.invoke(Target(sym: g.fn_sym(f)), vals.items, tys.items, def.ret);
+    if g.opts.safe {
+        r = b.to_c(def.ret, r);
+        b.do_rt("gm_safe_leave", [_]u32(state)[..])
+    }
     match how {
         .Nothing => b.end(Ins(op: .Ret, ty: .None)),
         .Address => {
+            if .At(a) = r { r = .At(b.bare(b.canonical(def.ret, a))) }
             b.store_at(def.ret, out, r);
             b.end(Ins(op: .Ret, ty: .I64, a: out))
         }

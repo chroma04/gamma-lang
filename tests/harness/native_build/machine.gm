@@ -21,7 +21,8 @@ native_builds_are_reproducible :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.native { return !t.skip(SKIP_NO_NATIVE) }
     s := try setup(t, "native");
     cache := kit.join(s.dir, "cache");
-    for mode in ("--mode=debug", "--mode=checked", "--mode=fast", "-g") {
+    for mode in ("--mode=debug", "--mode=checked", "--mode=fast", "--mode=safe", "-g") {
+        if mode is "--mode=safe" and t.cfg.arch is not "x86_64" { continue }
         a := kit.join(s.dir, "a");
         b := kit.join(s.dir, "b");
         try build_native(t, s.src, a, cache, [_]string(mode));
@@ -39,7 +40,6 @@ native_refuses_what_it_lacks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     win_src := kit.join(s.dir, "win.gm");
     try t.write(win_src, "#callconv(.Win64)\nf :: fn(x: i64) -> i64 => x\nmain :: fn() needs Sys {\n    g: #callconv(.Win64) ^fn(x: i64) -> i64 = f;\n    _ = g(1)\n}\n");
     cases := [_](struct { args: []const string, want: string })(
-        (args: [_]string("--mode=safe", s.src)[..], want: "has no Safe mode yet"),
         (args: [_]string("--emit-c", s.src)[..], want: "makes no C to emit"),
         (args: [_]string(win_src)[..], want: "not supported by the native back end yet"),
     );
@@ -53,6 +53,11 @@ native_refuses_what_it_lacks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
     // A gcc has one target and is refused for that; clang has them all.
     if kit.runs("clang") {
+        a64 := t.gamma([_]string("build", "--backend=native", "--target=aarch64-linux-gnu", "--mode=safe", "-o", kit.join(s.dir, "out"), s.src));
+        a64.set("CC", "clang");
+        o := try t.run(a64);
+        try t.check(not o.success(), "a Safe build for AArch64 succeeded");
+        try t.expect_contains("stderr", o.err, "has Safe builds for x86-64 only so far");
         c := t.gamma([_]string("build", "--backend=native", "--target=s390x-linux-gnu", "-o", kit.join(s.dir, "out"), s.src));
         c.set("CC", "clang");
         out := try t.run(c);

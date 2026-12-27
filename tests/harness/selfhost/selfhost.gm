@@ -21,6 +21,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
         out.push(kit.Test(name: "split_emitted_c_builds_the_program", run: split_emitted_c));
         out.push(kit.Test(name: "the_compiler_splits_into_units_by_file", run: compiler_splits));
         out.push(kit.Test(name: "the_native_back_end_compiles_the_compiler_to_a_fixed_point", run: native_fixed_point));
+        out.push(kit.Test(name: "a_native_safe_build_of_the_compiler_works", run: native_safe_compiler));
         out.push(kit.Test(name: "packaged_compiler_runs_from_its_installed_layout", run: packaged_compiler))
     }
 }
@@ -116,6 +117,21 @@ fixed_point :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if d? = first_difference(c1, c2) {
         return !t.fail("the C that stage 2 generates differs from stage 1's at line {}:\nstage 1: {}\nstage 2: {}", d.line, d.expected, d.actual)
     }
+}
+
+/// The native back end's Safe build of the compiler, the largest program there is with a check at
+/// every access, builds a program to the same bytes as the compiler under test.
+native_safe_compiler :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    if not t.cfg.native or t.cfg.arch is not "x86_64" { return !t.skip("the native back end makes no Safe builds for this target") }
+    dir := try t.scratch("selfhost-native-safe");
+    safe := kit.join(dir, "gamma-safe");
+    _ = try t.run_ok(t.gamma([_]string("build", "--backend=native", "--mode=safe", "-o", safe, t.repo("compiler"))));
+    ours := kit.join(dir, "ours");
+    its := kit.join(dir, "its");
+    src := t.repo("tools/difftest");
+    _ = try t.run_ok(t.gamma([_]string("build", "--backend=native", "--mode=fast", "-o", ours, src)));
+    _ = try t.run_ok(t.gamma_at(safe, [_]string("build", "--backend=native", "--mode=fast", "-o", its, src)));
+    try t.check((try t.read(ours)) is (try t.read(its)), "a Safe build of the compiler builds tools/difftest differently")
 }
 
 /// The compiler that the native back end makes of the compiler makes the same one of it, byte

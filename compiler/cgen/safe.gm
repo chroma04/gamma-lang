@@ -92,48 +92,6 @@ safe_fn_sig_of :: fn(g: ^Gen, f: u32) -> u64 needs Alloc {
 // Addressed-local analysis
 // ---------------------------------------------------------------------------------
 
-/// Upvars `(owner_fn, local_id)` whose address is taken inside any nested function.
-safe_upvar_addressed :: fn(g: ^Gen) -> hash_map.HashMap((u32, u32), bool) needs Alloc {
-    if set? = g.safe_upvar_addr { return set }
-    set := hash_map.hash_map((u32, u32), bool);
-    n := g.prog.fn_count();
-    for i in 0..n {
-        d := g.prog.func(i.wrap(u32));
-        if d.parent is null { continue }
-        if b? = d.body { collect_addressed_upvars(g.prog, i.wrap(u32), b, &set) }
-    }
-    g.safe_upvar_addr = set;
-    set
-}
-
-collect_addressed_upvars :: fn(prog: ^Prog, f: u32, e: ^Expr, out: ^hash_map.HashMap((u32, u32), bool)) needs Alloc {
-    match e.kind {
-        .AddrOf(x) => mark_upvar_root(prog, f, x, out),
-        .Slice(sl) => if prog.s.tys.kind(sl.base.ty) is .Array(_) { mark_upvar_root(prog, f, sl.base, out) }
-        .Builtin(.GetPtr, args) => if args.len > 0 { mark_upvar_root(prog, f, &args[0], out) }
-        _ => {}
-    }
-    tir.for_each_child(e, fn(c: ^Expr) { collect_addressed_upvars(prog, f, c, out) })
-}
-
-mark_upvar_root :: fn(prog: ^Prog, f: u32, e: ^Expr, out: ^hash_map.HashMap((u32, u32), bool)) needs Alloc {
-    cur := e;
-    while true {
-        match cur.kind {
-            .Upvar(levels, local) => {
-                owner := f;
-                for _ in 0..levels {
-                    if p? = prog.func(owner).parent { owner = p }
-                }
-                out.put((owner, local), true);
-                return
-            }
-            .Field(b, _) => .Index(b, _, _) => { cur = b }
-            _ => return,
-        }
-    }
-}
-
 /// For each local of `f` (including synthetic LIR locals): whether it needs a live stack
 /// capability (`gm_safe_stack_push`) and raw byte storage in Safe mode.
 safe_addressed :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
@@ -141,26 +99,18 @@ safe_addressed :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
     while g.safe_addr_memo.len <= at { g.safe_addr_memo.push(null) }
     if known? = g.safe_addr_memo[at] { return known }
     lf := g.lir_of(f);
-    out := list(bool);
     up := safe_upvar_addressed(g);
-    for i, l in enumerate(lf.locals) {
-        r := g.ty.repr(l.ty);
-        if r in (.Closure, .Handler) {
-            out.push(false)
-        } else {
-            out.push(l.addressed or up.get((f, i.to(u32))) is not null)
-        }
-    }
-    visit_insts(lf.body, fn(inst: ^const lir.Inst) {
-        if .AddrOf(_, p) = inst.op {
-            if .Local(l) = p.base and usize(l) < out.len {
-                r := g.ty.repr(lf.locals[l].ty);
-                if r not in (.Closure, .Handler) { out[l] = true }
-            }
-        }
-    });
-    g.safe_addr_memo[at] = out.items;
-    out.items
+    out := lir.locals_addressed(g.prog, f, &lf, &up);
+    g.safe_addr_memo[at] = out;
+    out
+}
+
+/// `lir.upvars_addressed` of the program.
+safe_upvar_addressed :: fn(g: ^Gen) -> hash_map.HashMap((u32, u32), bool) needs Alloc {
+    if set? = g.safe_upvar_addr { return set }
+    set := lir.upvars_addressed(g.prog);
+    g.safe_upvar_addr = set;
+    set
 }
 
 /// The C lvalue holding the stack capability handle of addressed local `l`.
@@ -202,14 +152,8 @@ safe_const_sptr :: fn(g: ^Gen, span: source.Span, t: Ty, at: source.Span) -> Uns
     str.format("((gm_sptr){{(uintptr_t){}, gm_cap_{}}})", name, name)
 }
 
-/// The alignment of a variable of `size` bytes whose type has alignment `al`: at least a
-/// pointer's if it has room for one. The shadow of an object is found by the offset in it
-/// (`off % sizeof(uintptr_t)` in `gm_rt.h`), so a pointer that an allocator puts at an aligned
-/// address of a `[N]u8` must have an aligned offset too.
-safe_object_align :: fn(g: ^const Gen, size, al: u64) -> u64 {
-    word := g.ty.lay.target.ptr_bytes;
-    if size >= word => al.max(word) else al.max(1)
-}
+/// `lir.object_align` for the target.
+safe_object_align :: fn(g: ^const Gen, size, al: u64) -> u64 => lir.object_align(g.ty.lay.target.ptr_bytes, size, al)
 
 /// `gm_sptr` expression for global variable `decl`.
 safe_global_sptr :: fn(g: ^Gen, decl: usize, span: source.Span) -> Unsup!string needs Alloc {

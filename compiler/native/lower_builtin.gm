@@ -38,17 +38,27 @@ builtin :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, args: []const
             msg := "allocation alignment is not a power of two";
             b.trap_imm(.Eq, a, 0, msg, span);
             b.trap_true(bad, msg, span);
+            if g.opts.safe { return .V(b.call_ptr_rt("gm_safe_heap_alloc", [_]u32(b.scalar(vals[0]), a)[..])) }
             return .V(b.call_rt("gm_heap_alloc", .I64, [_]u32(b.scalar(vals[0]), a)[..]))
         }
         .HeapFree => {
-            xs := b.scalars_of(vals.items);
+            xs := b.pointer_and(vals.items);
             b.where_args(span, &xs);
-            b.do_rt("gm_heap_free", xs.items);
+            b.do_rt(if g.opts.safe => "gm_safe_heap_free" else "gm_heap_free", xs.items);
             return .Unit
         }
-        .HeapRemap => return .V(b.call_rt("gm_heap_remap", .I64, b.scalars_of(vals.items).items)),
-        .HeapPart => return vals[0],
-        .HeapPartEnd => .HeapPartsEnd => return .Unit,
+        .HeapRemap => {
+            xs := b.pointer_and(vals.items);
+            return .V(if g.opts.safe => b.call_ptr_rt("gm_safe_heap_remap", xs.items) else b.call_rt("gm_heap_remap", .I64, xs.items))
+        }
+        .HeapPart => .HeapPartEnd => .HeapPartsEnd => {
+            if not g.opts.safe { return if op is .HeapPart => vals[0] else .Unit }
+            xs := b.pointer_and(vals.items);
+            b.where_args(span, &xs);
+            if op is .HeapPart { return .V(b.call_ptr_rt("gm_safe_heap_part", xs.items)) }
+            b.do_rt(if op is .HeapPartEnd => "gm_safe_heap_part_end" else "gm_safe_heap_parts_end", xs.items);
+            return .Unit
+        }
         .CopyElems => {
             .Slice(_, elem) = g.kind_of(tys[0]) else return .Unit;
             (d, n) := b.slice_parts(vals[0]);
@@ -58,7 +68,16 @@ builtin :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, args: []const
             // The address of no elements may be null.
             done := b.fresh();
             b.when_false(n, done);
-            b.do_rt("memmove", [_]u32(d, s, b.op_imm(.Mul, n, size.to(i64)))[..]);
+            if g.opts.safe {
+                xs := b.pair_of(.V(d));
+                xs.extend(b.pair_of(.V(s)).items);
+                xs.push(b.byte_count(n, size));
+                xs.push(b.int(if g.has_caps(elem) => 1 else 0));
+                b.where_args(span, &xs);
+                b.do_rt("gm_safe_memmove", xs.items)
+            } else {
+                b.do_rt("memmove", [_]u32(d, s, b.op_imm(.Mul, n, size.to(i64)))[..])
+            }
             b.goto(done);
             b.start(done);
             return .Unit
@@ -90,6 +109,20 @@ scalars_of :: fn(b: ^Body, vals: []const Val) -> List(u32) needs Alloc {
     out
 }
 
+/// The pointer `vals[0]` and the numbers after it as arguments for the runtime.
+pointer_and :: fn(b: ^Body, vals: []const Val) -> List(u32) needs Alloc {
+    if not b.g.opts.safe { return b.scalars_of(vals) }
+    out := b.pair_of(vals[0]);
+    out.extend(b.scalars_of(vals[1..]).items);
+    out
+}
+
+/// Calls the runtime's function `name`, which returns a pointer with its capability.
+call_ptr_rt :: fn(b: ^Body, name: string, args: []const u32) -> u32 needs Alloc {
+    p := b.call_rt(name, .I64, args);
+    b.pointer(p, b.add(Ins(op: .Res2, a: p)))
+}
+
 /// Builtin `op` of type `t` on plain values.
 builtin_vals :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, tys: []const Ty, vals: []const Val) -> Val needs sema.Load {
     g := b.g;
@@ -118,7 +151,8 @@ builtin_vals :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, tys: []c
             }
             .V(p)
         }
-        .Addr => .ToPtr => .V(b.scalar(v0)),
+        // Without its capability; and a pointer made of a number has none.
+        .Addr => .ToPtr => .V(if g.opts.safe => b.add(Ins(op: .Copy, a: b.scalar(v0))) else b.scalar(v0)),
         .PtrAdd => .PtrSub => .PtrDiff => {
             .ManyPtr(_, elem) = g.kind_of(at) else @unreachable();
             stride := g.size_of(elem);
@@ -130,7 +164,7 @@ builtin_vals :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, tys: []c
                 return .V(if stride is 1 => d else b.op2(.DivS, d, b.int(stride.to(i64))))
             }
             if op is .PtrAdd { return .V(b.element(p, x, stride)) }
-            .V(b.op2(.Sub, p, b.op_imm(.Mul, x, stride.to(i64))))
+            .V(b.take_side(b.op2(.Sub, p, b.op_imm(.Mul, x, stride.to(i64))), p, fn(s: Side) -> Side => s))
         }
         .Tag => b.value_at(t, b.addr_of(at, v0)),
         .FromTag => b.from_tag(span, t, at, v0),
@@ -196,7 +230,14 @@ builtin_vals :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, tys: []c
         .AtomicLoad => .AtomicStore => .AtomicSwap => .AtomicCas => .AtomicRmw(_) => .VolatileLoad => .VolatileStore => b.atomic(span, t, op, tys, vals),
         .Clz => .Ctz => .Popcount => .Bswap => .Bitreverse => .Rotl => .Rotr => b.bit_op(span, t, op, at, vals),
         .Pow(flavor) => b.pow(span, t, flavor, at, vals),
-        .CstrLen => .V(b.call_rt("strlen", .I64, [_]u32(b.scalar(v0))[..])),
+        .CstrLen => {
+            xs := b.scalars_of(vals[..1]);
+            if g.opts.safe {
+                xs = b.pair_of(v0);
+                b.where_args(span, &xs)
+            }
+            .V(b.call_rt(if g.opts.safe => "gm_safe_cstr_len" else "strlen", .I64, xs.items))
+        }
         .Fence => {
             _ = b.add(Ins(op: .Fence));
             .Unit
@@ -206,8 +247,11 @@ builtin_vals :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, tys: []c
             s := b.temp_slot(t);
             b.store_at(t, s, v0);
             // A read that the optimizer knows nothing about.
-            if .Scalar(mt) = g.rep_of(t) { return .V(b.add(Ins(op: .Load, ty: mt, a: s, n: 1))) }
-            _ = b.add(Ins(op: .Load, ty: .U8, a: s, n: 1));
+            if .Scalar(mt) = g.rep_of(t) {
+                x := b.add(Ins(op: .Load, ty: mt, a: b.bare(s), n: 1));
+                return .V(if g.is_fat(t) => b.pointer(x, b.cap_of(b.scalar(v0))) else x)
+            }
+            _ = b.add(Ins(op: .Load, ty: .U8, a: b.bare(s), n: 1));
             .At(s)
         }
         .Hash => {
@@ -233,8 +277,14 @@ pointee_align :: fn(g: ^Gen, t: Ty) -> u64 needs Alloc => match g.kind_of(t) {
 /// `x` if `c` is not 0, else `y`, of type `t`.
 pick :: fn(b: ^Body, t: Ty, c: u32, x, y: Val) -> Val needs Alloc => match b.g.rep_of(t) {
     .Unit => .Unit,
-    .Scalar(mt) => .V(b.choose(c, b.scalar(x), b.scalar(y), if is_float_mt(mt) => mt else .I64)),
+    .Scalar(mt) => {
+        p := b.scalar(x);
+        q := b.scalar(y);
+        r := b.choose(c, p, q, if is_float_mt(mt) => mt else .I64);
+        .V(if b.g.is_fat(t) => b.pointer(r, b.choose(c, b.cap_of(p), b.cap_of(q))) else r)
+    }
     .Mem => {
+        if b.g.has_caps(t) { return .At(b.in_flight(t, b.choose(c, b.addr_of(t, x), b.addr_of(t, y)))) }
         p := b.scalar_at(x);
         q := b.scalar_at(y);
         if b.g.size_of(t) is 16 {
@@ -395,6 +445,7 @@ pow :: fn(b: ^Body, span: source.Span, t: Ty, fl: ast.Flavor, at: Ty, vals: []co
 system_call :: fn(b: ^Body, t: Ty, op: tir.SysOp, tys: []const Ty, vals: []const Val) -> Val needs Alloc {
     if op is .EnvArgs { return b.env_args() }
     if op is .EnvVar { return b.env_var(t, vals[0]) }
+    if b.g.opts.safe { return b.system_call_safe(t, op, tys, vals) }
     raw := b.g.s.tys.intern(.Rawptr);
     word := b.g.s.tys.usize_ty();
     ats := list(Ty);
@@ -412,12 +463,133 @@ system_call :: fn(b: ^Body, t: Ty, op: tir.SysOp, tys: []const Ty, vals: []const
     b.invoke(Target(sym: b.g.m.extern(str.format("gm_{}", tir.sys_name(op))), c: true), avs.items, ats.items, t)
 }
 
+/// `system_call` in a Safe build: the memory of slices is checked, and while the system may keep
+/// the thread waiting, it uses no other memory of the program.
+system_call_safe :: fn(b: ^Body, t: Ty, op: tir.SysOp, tys: []const Ty, vals: []const Val) -> Val needs Alloc {
+    g := b.g;
+    word := g.s.tys.usize_ty();
+    ats := list(Ty);
+    avs := list(Val);
+    used := list(u32);
+    give :: fn(x: u32) needs Alloc {
+        ats.push(word);
+        avs.push(.V(x))
+    };
+    for k, v in enumerate(vals) {
+        if .Slice(is_const, elem) = g.kind_of(tys[k]) {
+            (p, n) := b.slice_parts(v);
+            if g.kind_of(elem) is .Slice(_) {
+                xs := b.pair_of(.V(p));
+                xs.push(n);
+                b.where_args(b.span, &xs);
+                b.do_rt("gm_safe_check_str_slice", xs.items)
+            } else {
+                none := b.fresh();
+                b.when_false(n, none);
+                size := b.byte_count(n, g.size_of(elem));
+                if is_const => b.check_read(p, size) else b.checked_write(p, size, fn(_: u32) {});
+                b.goto(none);
+                b.start(none)
+            }
+            used.push(p);
+            give(b.bare(p));
+            give(n)
+        } else if .V(x) = v and g.is_fat(tys[k]) {
+            if op in (.FutexWait, .FutexWake) {
+                b.check_read(b.program_address(x), b.int(4));
+                give(b.bare(x))
+            } else {
+                give(b.bare(x));
+                give(b.cap_of(x))
+            }
+        } else {
+            ats.push(tys[k]);
+            avs.push(v)
+        }
+    }
+    waits := op not in (.ClockNow, .ClockWall, .RandFill, .CpuCount, .FutexWake, .ThreadSpawn, .ThreadDetach, .TermSize, .ProcLaunch, .EnvExit);
+    n := u64(used.len);
+    arr := if waits and n > 0 => b.pointers(used.items) else b.int(0);
+    if waits { b.do_rt("gm_safe_sys_begin", [_]u32(arr, b.count(n))[..]) }
+    r := b.invoke(Target(sym: g.m.extern(str.format("gm_{}", tir.sys_name(op))), c: true), avs.items, ats.items, t);
+    if waits { b.do_rt("gm_safe_sys_end", [_]u32(arr, b.count(n))[..]) }
+    r
+}
+
+/// The C compiler's `__ATOMIC_SEQ_CST`.
+SEQ_CST: i64 : 5
+
+/// An atomic or volatile access of a pointer at `p` in a Safe build.
+atomic_pointer :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, p: u32, vals: []const Val) -> Val needs Alloc {
+    xs := b.pair_of(.V(p));
+    order :: fn() needs Alloc {
+        xs.push(b.int(SEQ_CST));
+        b.where_args(span, &xs)
+    };
+    match op {
+        .VolatileLoad => .AtomicLoad => {
+            order();
+            .V(b.call_ptr_rt("gm_safe_atomic_load_ptr", xs.items))
+        }
+        .VolatileStore => .AtomicStore => .AtomicSwap => {
+            xs.extend(b.pair_of(vals[1]).items);
+            order();
+            if op is .AtomicSwap { return .V(b.call_ptr_rt("gm_safe_atomic_swap_ptr", xs.items)) }
+            b.do_rt("gm_safe_atomic_store_ptr", xs.items);
+            .Unit
+        }
+        .AtomicCas => {
+            old := b.pointers([_]u32(b.scalar(vals[1]))[..]);
+            xs.push(old);
+            xs.extend(b.pair_of(vals[2]).items);
+            xs.push(b.int(SEQ_CST));
+            order();
+            ok := b.call_rt("gm_safe_atomic_cas_ptr", .I64, xs.items);
+            b.optional(t, b.op_imm(.Xor, b.op_imm(.And, ok, 0xff), 1), fn() -> Val needs Alloc => .V(b.pointer(b.get_mem(.I64, old), b.get_mem(.I64, old, 8))))
+        }
+        _ => {
+            b.give_up(span, "this atomic operation on a pointer");
+            b.zero_val(t)
+        }
+    }
+}
+
+/// The pointer `v` as two arguments: its address and its capability.
+pair_of :: fn(b: ^Body, v: Val) -> List(u32) needs Alloc {
+    x := b.scalar(v);
+    out := list(u32);
+    out.push(b.bare(x));
+    out.push(b.cap_of(x));
+    out
+}
+
+/// The address of an array of the runtime's `gm_sptr` with the pointers `ps`.
+pointers :: fn(b: ^Body, ps: []const u32) -> u32 needs Alloc {
+    arr := b.slot_bytes(u64(ps.len) * 16, 8);
+    for k, x in enumerate(ps) {
+        b.set_mem(.I64, arr, b.bare(x), u64(k) * 16);
+        b.set_mem(.I64, arr, b.cap_of(x), u64(k) * 16 + 8)
+    }
+    arr
+}
+
 /// An atomic or volatile access.
 atomic :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, tys: []const Ty, vals: []const Val) -> Val needs sema.Load {
     g := b.g;
     .Ptr(_, elem) = g.kind_of(tys[0]) else @unreachable();
-    p := b.scalar(vals[0]);
+    p := b.program_address(b.scalar(vals[0]));
     rep := g.rep_of(elem);
+    if g.opts.safe {
+        if g.is_fat(elem) { return b.atomic_pointer(span, t, op, p, vals) }
+        n := b.count(g.size_of(elem));
+        if op is .AtomicLoad or rep is .Unit or (op is .VolatileLoad and rep is .Scalar(_)) {
+            b.check_read(p, n);
+            p = b.bare(p)
+        } else if op not in (.VolatileLoad, .VolatileStore) {
+            b.checked_write(p, n, fn(_: u32) {});
+            p = b.bare(p)
+        }
+    }
     if rep is .Unit { return b.zero_val(t) }
     if rep is .Mem and op in (.VolatileLoad, .VolatileStore) {
         if op is .VolatileStore {
