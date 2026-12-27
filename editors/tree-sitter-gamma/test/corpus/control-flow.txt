@@ -881,3 +881,49 @@ f :: fn() {
               (identifier)))
           (identifier)
           (block))))))
+
+================================================================================
+A body after `return` in a head, and a block that `return` gives
+================================================================================
+
+f :: fn() {
+    for x in m.get(k) or return { g(x) }
+    if ok or return { g(1) }
+    return { 1 }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (identifier)
+    (function_expression
+      (parameters)
+      (block
+        (for_expression
+          (identifier)
+          (or_expression
+            (call_expression
+              (field_expression
+                (identifier)
+                (identifier))
+              (arguments
+                (identifier)))
+            (return_expression))
+          (block
+            (call_expression
+              (identifier)
+              (arguments
+                (identifier)))))
+        (if_expression
+          (or_expression
+            (identifier)
+            (return_expression))
+          (block
+            (call_expression
+              (identifier)
+              (arguments
+                (integer_literal)))))
+        (return_expression
+          (block
+            (integer_literal)))))))

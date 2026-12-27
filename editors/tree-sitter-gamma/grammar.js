@@ -112,6 +112,7 @@ module.exports = grammar({
     [$._primary_expression, $._logic_right],
     [$._type_path, $.named_type],
     [$._block_like_expression, $._logic_right],
+    [$.return_expression],
   ],
 
   rules: {
@@ -666,7 +667,12 @@ module.exports = grammar({
     ),
     _for_success_pattern: $ => seq($._for_pattern, '!'),
 
-    return_expression: $ => prec.right(seq('return', optional($._arrow_body))),
+    // In the head of an `if`, `while`, `match`, `for` or `with`, a `{` begins the body (§8.2), so both
+    // readings of `return {` are followed; elsewhere what follows is the value.
+    return_expression: $ => choice(
+      prec.dynamic(1, seq('return', $._arrow_body)),
+      'return',
+    ),
     break_expression: $ => prec.right(seq(
       'break',
       optional(field('label', $.label)),
