@@ -620,11 +620,14 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
                 .And => {
                     if y is 0 { return int(0) }
                     if y is -1 { return copy(i.a) }
+                    m := y;
                     if y > 0 and x.op is .And and x.b is NONE {
-                        i.imm = y & x.imm;
+                        m = y & x.imm;
+                        if m is 0 { return int(0) }
+                        i.imm = m;
                         i.a = x.a
                     }
-                    if (y is 0xff and fits_type(f, i.a, .U8)) or (y is 0xffff and fits_type(f, i.a, .U16)) or (y is 1 and is_bool_val(f, i.a)) { copy(i.a) }
+                    if (m is 0xff and fits_type(f, i.a, .U8)) or (m is 0xffff and fits_type(f, i.a, .U16)) or (m is 1 and is_bool_val(f, i.a)) { copy(i.a) }
                 }
                 .Or => if y is 0 { copy(i.a) }
                 _ => {

@@ -1,0 +1,21 @@
+// The checks of a division: of its first operand, computed before a call and kept in memory
+// meanwhile, with the smallest number, a constant that needs 64 bits.
+#noinline
+seen :: fn(x: i64) -> i64 => x ~ 1
+
+#noinline
+work :: fn(a, b: i64) -> i64 {
+    total: i64 = 0;
+    for i in 0..3 {
+        for j in 0..3 {
+            total += (a | i64(i)) % seen(b + i64(j)) + (a & -2) / seen(b);
+            total += (@min_value(i64) | @max_value(i64)) % seen(b)
+        }
+    }
+    total
+}
+
+main :: fn() needs Out {
+    print("{:>6},{}/\n", (@min_value(i64) | @max_value(i64)) % seen(3), 1u16);
+    print("{} {}\n", work(100, 6), work(-100, -8))
+}

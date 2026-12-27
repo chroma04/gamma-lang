@@ -205,11 +205,24 @@ alu :: fn(e: ^Emitter, op: u8, dst: u8, b: u32, imm: i64, pos: u32) needs Alloc 
     match e.loc(b, pos) {
         .Reg(r) => e.out.alu_rr(true, op, dst, r),
         .Stack(d) => e.out.op_rm(true, op << 3 | 3, dst, &rsp_mem(d)),
-        .Remat(v) => {
+        .Remat(v) => if dst is R11 {
+            // Only of operations whose operands may change places.
+            m := e.set_aside();
+            e.remat_x64(v, R11);
+            e.out.op_rm(true, op << 3 | 3, R11, &m)
+        } else {
             e.remat_x64(v, R11);
             e.out.alu_rr(true, op, dst, R11)
         }
     }
+}
+
+/// Puts the scratch register, which is needed for something else too, below the stack pointer:
+/// nothing else uses that place between two instructions.
+set_aside :: fn(e: ^Emitter) -> Mem needs Alloc {
+    m := rsp_mem(-8);
+    e.out.store_mem(.I64, R11, &m);
+    m
 }
 
 /// Whether the operation needs its 64-bit form: not to mask with a number of 31 bits.
@@ -241,15 +254,19 @@ compare :: fn(e: ^Emitter, i: ^const Ins, pos: u32) -> Cc needs Alloc {
             return i.cc
         }
     }
-    e.load_loc(R11, la);
-    match lb {
-        .Remat(v) => {
-            // Both are not in registers, and there is one scratch register.
-            insist(e.f.ins[v].op is .Iconst and fits32(e.f.ins[v].imm));
-            o.alu_ri(true, ALU_CMP, R11, e.f.ins[v].imm)
-        }
-        _ => e.alu(ALU_CMP, R11, i.b, 0, pos + 3),
+    big := if .Remat(v) = lb => not (e.f.ins[v].op is .Iconst and fits32(e.f.ins[v].imm)) else false;
+    if not big {
+        e.load_loc(R11, la);
+        if .Remat(v) = lb => o.alu_ri(true, ALU_CMP, R11, e.f.ins[v].imm) else e.alu(ALU_CMP, R11, i.b, 0, pos + 3);
+        return i.cc
     }
+    // There is one scratch register, which `b` needs. So `a` is compared in memory.
+    m := if .Stack(d) = la => rsp_mem(d) else {
+        e.load_loc(R11, la);
+        e.set_aside()
+    };
+    e.load_loc(R11, lb);
+    o.op_rm(true, 0x39, R11, &m);
     i.cc
 }
 
@@ -472,7 +489,12 @@ ins_x64 :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Allo
                 .Reg(r) => o.op0f_rr(true, 0xaf, d, r),
                 .Stack(x) => o.op0f_rm(true, 0xaf, d, &rsp_mem(x)),
                 .Remat(w) => {
-                    insist(d is not R11);
+                    if d is R11 {
+                        m := e.set_aside();
+                        e.remat_x64(w, R11);
+                        o.op0f_rm(true, 0xaf, R11, &m);
+                        return e.done(v, d)
+                    }
                     e.remat_x64(w, R11);
                     o.op0f_rr(true, 0xaf, d, R11)
                 }

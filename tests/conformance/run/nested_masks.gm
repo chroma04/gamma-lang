@@ -1,0 +1,13 @@
+// Masks of masks, of which one alone would not change the value.
+#noinline
+odd :: fn(x: u8) -> u8 => ((x +% 1) & 1) & 255
+
+#noinline
+low :: fn(x: u16) -> u16 => 0xffff & ((x *% 3) & 0xff0)
+
+#noinline
+quotient :: fn(x, y: u8) -> u8 => ((y | 1) | 254) & (1 & (x / (y | 1)))
+
+main :: fn() needs Out {
+    print("{} {} {}\n", odd(253), low(0xfff5), quotient(254, 1))
+}

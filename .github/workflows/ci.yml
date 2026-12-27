@@ -541,11 +541,14 @@ jobs:
           clang --version | head -n 1
       - name: Fixed seeds
         run: target/difftest --start 0 --count 100 --cc gcc,clang,native
+      - name: Fixed seeds, optimized by the native back end
+        run: target/difftest --start 100 --count 300 --cc native --mode checked
       - name: Rotating seeds
         run: |
           start=$((1000 + (GITHUB_RUN_NUMBER % 500) * 200))
           echo "seeds $start..$((start + 200))"
           target/difftest --start "$start" --count 200 --cc gcc,clang,native
+          target/difftest --start "$((start + 100000))" --count 600 --cc native --mode checked
 
   proof:
     # The proofs about the core language and the compiler's analyses (proofs/), the model of
