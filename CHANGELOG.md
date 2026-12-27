@@ -51,6 +51,7 @@ Versions and what each kind of change means are described in
   MinGW-w64 elsewhere: Debug, Checked, Fast and Safe builds, with `-g` and with the unwind
   information that Windows needs to walk the stack. Without the option builds for Windows still go
   through C.
+- **`-g` through C on Windows** names source files with `/`, as everywhere else, not with `\`.
 - **The `etc` libraries ship in this repository.** The package `etc` (SQLite, TLS and
   HTTPS, xz and bzip2, YAML, PCRE2 regular expressions, POSIX terminal handling, a line
   editor, SDL windows, and pure-Gamma cryptography, encodings, MessagePack, XML, templates,

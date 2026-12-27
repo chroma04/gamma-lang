@@ -169,11 +169,17 @@ guard :: fn(names: []const string, decls: string) -> string needs Alloc {
 }
 
 /// `p` made absolute (relative to the working directory) and without `.` and `..` names,
-/// without looking at the file system. The debugger finds source files by this name.
+/// without looking at the file system. The debugger finds source files by this name, which has
+/// `/` between its parts on every system.
 pub absolute :: fn(p: string) -> string needs Alloc + Fs {
     buf: [4096]u8 = ---;
     n := Fs.cwd(buf[..]) or return p;
-    loader.normalize(loader.join(buf[0..n], p))
+    path := loader.normalize(loader.join(buf[0..n], p));
+    when @target.os is .Windows {
+        return str.replace_alloc(path, "\\", "/")
+    } else {
+        return path
+    }
 }
 
 /// The directory part of the executable `exe`, `.` if it has none.
