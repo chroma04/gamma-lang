@@ -22,6 +22,10 @@ Current operational traps only. Delete entries once fixed or obsolete.
   `--cc native-windows`. Wine 9 aborts ("free(): invalid pointer") if `TMPDIR` is set. TLS variables
   must be in a section named exactly `.tls$` (`.tls$x` sorts past the template's end). MinGW GCC 13
   miscompiles `__builtin_*_overflow` into an `__int128` out-pointer that aliases: use a local.
+- **Native ARM64 Windows on Linux:** `CC=tools/zig-cc-windows-arm64.sh` links, nothing runs it. What
+  works: a compiler patched to use the Windows rules for AArch64 Linux, and a script as `CC` that turns
+  the COFF object into ELF (`x18` loads become `mrs tpidr_el0`, SECREL becomes TPREL) for qemu; only
+  variadic calls of libc differ. A second script compared each unwind code with its instruction.
 - **Native macOS on Linux:** nothing runs Mach-O here, but `zig cc -target aarch64-macos` (as `CC`)
   links, `ld64.lld` + `dsymutil` (LLVM) check debug information, and a script that turns the Mach-O
   object into ELF (same relocations, `_` dropped, TLV descriptions by a C shim) runs the conformance

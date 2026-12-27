@@ -269,7 +269,7 @@ c_passing :: fn(g: ^Gen, t: Ty, result: bool = false) -> Passing needs Alloc {
         for off in [_]u64(0, 8) { if off < size { out.push(Word(off: off, mt: .I64, n: (size - off).min(8))) } }
         return .Words(out.items)
     }
-    if g.opts.os is .Windows {
+    if g.opts.is_win64() {
         // A 128-bit integer comes back in an SSE register.
         if result and g.kind_of(t) is .Int(_, 128) { return .Words(dupe([_]Word(Word(off: 0, mt: .V128, n: 16))[..])) }
         if size not in (1, 2, 4, 8) { return .Address }
@@ -500,7 +500,7 @@ Target :: struct {
     env: u32 = NONE,
     cx: u32 = NONE,
     inst: u32 = NONE,
-    /// How many of the arguments are not variadic.
+    /// How many of the arguments are not variadic, for a function that takes such.
     fixed: usize = @max_value(usize),
 }
 
@@ -549,6 +549,7 @@ float_of_size :: fn(n: u64) -> Mt => if n is 8 => .F64 else if n is 4 => .F32 el
 
 /// Appends the arguments of a call of a C function; those from `fixed` on are variadic.
 c_args :: fn(b: ^Body, vals: []const Val, tys: []const Ty, fixed: usize, args: ^List(u32)) needs Alloc {
+    if fixed is not @max_value(usize) and b.g.opts.arch is .A64 and b.g.opts.os is .Windows { return b.word_args(vals, tys, args) }
     to := CArgs(arch: b.g.opts.arch, os: b.g.opts.os);
     for x in args { if x & RESULT_ARG is 0 { to.ints += 1 } }
     packed := list((usize, u64, bool));
@@ -598,6 +599,34 @@ c_args :: fn(b: ^Body, vals: []const Val, tys: []const Ty, fixed: usize, args: ^
     for k in 0..words { args.push(b.get_mem(.I64, area, k * 8) | STACK_ARG) }
 }
 
+/// The same for a function with variadic arguments on AArch64 Windows. All go in the integer
+/// registers and then on the stack by the word, as they follow each other in memory.
+word_args :: fn(b: ^Body, vals: []const Val, tys: []const Ty, args: ^List(u32)) needs Alloc {
+    for k in 0..vals.len {
+        t := tys[k];
+        how := b.g.c_passing(t);
+        match how {
+            .Nothing => {}
+            .Address => {
+                s := b.temp_slot(t);
+                b.store_at(t, s, vals[k]);
+                args.push(s)
+            }
+            .Words(ws) => {
+                if b.g.rep_of(t) is .Scalar(_) {
+                    from := args.len;
+                    b.push_words(t, vals[k], how, args);
+                    if is_float_mt(ws[0].mt) { args[from] = b.add(Ins(op: .FToBits, ty: ws[0].mt, a: args[from])) }
+                    continue
+                }
+                a := b.addr_of(t, vals[k]);
+                size := b.g.size_of(t);
+                for j in 0..(size + 7) / 8 { args.push(b.get_word(a, &Word(off: j * 8, mt: .I64, n: (size - j * 8).min(8)))) }
+            }
+        }
+    }
+}
+
 /// How many integer and how many float registers `ws` takes.
 count_words :: fn(ws: []const Word) -> (usize, usize) {
     f: usize = 0;
@@ -614,7 +643,7 @@ call_fn :: fn(b: ^Body, f: u32, vals: []const Val, tys: []const Ty) -> Val needs
     if .Foreign(_) = def.kind {
         if def.win64 { b.give_up(b.span, "`#callconv(.Win64)`") }
         to.c = true;
-        to.fixed = def.params.len
+        if .Foreign(_, _, variadic) = def.kind and variadic { to.fixed = def.params.len }
     } else if not g.is_plain(f) {
         to.hidden = true;
         to.cx = b.cx;

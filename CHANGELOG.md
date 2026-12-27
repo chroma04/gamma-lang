@@ -55,6 +55,9 @@ Versions and what each kind of change means are described in
 - **The native back end builds for macOS** on Apple silicon and Intel with `--backend=native`:
   Debug, Checked and Fast builds, and Safe ones on Intel. With `-g`, `dsymutil` gathers the debug
   information in `<program>.dSYM`. Without the option builds for macOS still go through C.
+- **The native back end builds for ARM64 Windows** with `--backend=native`: Debug, Checked and Fast
+  builds, with `-g` and the unwind information, on such a machine with MSYS2's Clang or elsewhere with
+  `tools/zig-cc-windows-arm64.sh` as `CC`. Without the option these builds still go through C.
 - **The `etc` libraries ship in this repository.** The package `etc` (SQLite, TLS and
   HTTPS, xz and bzip2, YAML, PCRE2 regular expressions, POSIX terminal handling, a line
   editor, SDL windows, and pure-Gamma cryptography, encodings, MessagePack, XML, templates,

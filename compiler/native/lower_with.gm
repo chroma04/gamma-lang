@@ -178,7 +178,7 @@ ctl_perform :: fn(b: ^Body, n: u32, op: u32, vals: []const Val, tys: []const Ty,
     c := new_body(g, thunk);
     r := c.param(.I64);
     k0 := c.param(.I64);
-    k1 := if g.opts.os is .Windows => NONE else c.param(.I64);
+    k1 := if g.opts.is_win64() => NONE else c.param(.I64);
     kt := g.s.tys.intern(.Cont(ret));
     k := c.temp_slot(kt);
     if k1 is NONE { c.copy_mem(k, k0, 16) } else {

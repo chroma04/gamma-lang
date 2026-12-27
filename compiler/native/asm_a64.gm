@@ -340,6 +340,11 @@ address :: fn(a: ^Asm, d: u8, sym: u32, addend: i64) needs Alloc {
 /// `d` = the address of thread-local symbol `sym` plus `addend` in this thread.
 tls_address :: fn(a: ^Asm, d: u8, sym: u32, addend: i64) needs Alloc {
     a.w32(0xd53b_d040 | num(d));
+    a.add_tls(d, sym, addend)
+}
+
+/// Adds to `d` the offset of thread-local symbol `sym` plus `addend` in the thread's storage.
+add_tls :: fn(a: ^Asm, d: u8, sym: u32, addend: i64) needs Alloc {
     a.with_fix(A_ADD_IMM | 0x40_0000 | num(d) << 5 | num(d), .TpHigh, sym, addend);
     a.with_fix(A_ADD_IMM | num(d) << 5 | num(d), .TpLow, sym, addend)
 }

@@ -30,8 +30,8 @@ Delete items when finished (`git log` records history). Keep items concrete and 
   swizzle (`pshufb` needs SSSE3).
 - AArch64 is opt-in (`prefers_native`): make it the Debug default there once CI's arm64 runner has
   been green for a while.
-- More targets (asked for by the user): x86-64 Windows and macOS done, opt-in. Next ARM64
-  Windows, then WASI (wasm32, Asyncify). macOS speed: each thread-local use (stack check in every
+- More targets (asked for by the user): Windows and macOS done, opt-in. Next WASI
+  (wasm32, Asyncify). macOS speed: each thread-local use (stack check in every
   prologue) is a call through the variable's description.
 - AArch64 code: TLS address is 3 instrs per use, no `ldp`/`stp` of neighbors, no `ccmp`/`csinc`.
 - Safe mode: x86-64 only (`native_refusal`); AArch64 needs tests more than code. Speed left:

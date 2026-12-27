@@ -1,4 +1,4 @@
-// The object file in COFF, for Windows on x86-64.
+// The object file in COFF, for Windows.
 
 /// The names and the characteristics of the sections that every object file has. The linker puts
 /// what a name has after a `$` in the section with the name before it.
@@ -12,17 +12,49 @@ COFF_SECTIONS :: [7](string, u32)(
     (".tls$", 0xc000_0040),
 )
 
-/// The number of the relocation for a place of kind `k`.
-coff_reloc :: fn(k: FixKind) -> u32 => match k {
-    .Abs => 1,
-    .Rva => 3,
-    .Pc32 => .Call => 4,
-    .TlsOff => .SecOff => 11,
+/// The number of the relocation for a place of kind `k`, and how many bytes the place has.
+coff_reloc :: fn(k: FixKind, arch: Arch) -> (u32, usize) => if arch is .X64 => match k {
+    .Abs => (1, 8),
+    .Rva => (3, 4),
+    .Pc32 => .Call => (4, 4),
+    .TlsOff => .SecOff => (11, 4),
+    _ => trap("native: not a relocation of COFF"),
+} else match k {
+    .Abs => (14, 8),
+    .Rva => (2, 4),
+    .Branch => (3, 4),
+    .Page => (4, 4),
+    .PageAdd => (6, 4),
+    .SecOff => (8, 4),
+    .TpLow => (9, 4),
+    .TpHigh => (10, 4),
     _ => trap("native: not a relocation of COFF"),
 }
 
+/// What the place of `r` holds, which the linker adds the symbol's address to, in place of `old`.
+coff_place :: fn(r: ^const ObjReloc, old: u32) -> u64 {
+    a := r.addend.bits(u64);
+    match r.kind {
+        .Pc32 => .Call => (r.addend + 4).bits(u64),
+        .Page => {
+            insist(r.addend >= -0x10_0000 and r.addend < 0x10_0000);
+            u64(old) | (a & 3) << 29 | (a >> 2 & 0x7_ffff) << 5
+        }
+        .PageAdd => u64(old) | (a & 0xfff) << 10,
+        .Branch => .TpLow => .TpHigh => {
+            insist(a is 0);
+            u64(old)
+        }
+        _ => a,
+    }
+}
+
 write_coff :: fn(o: ^Object) -> List(u8) needs Alloc {
-    o.write_unwind();
+    arm := o.arch is .A64;
+    if arm => o.write_unwind_a64() else o.write_unwind();
+    // The data without a name that a relocation names.
+    used := make_fill(o.syms.len, false);
+    for s in o.secs { for r in s.relocs { if not r.section { used[r.sym] = true } } }
     // A symbol for each section, then those of the program. Long names are in a table.
     symtab := list(u8);
     strings := list(u8);
@@ -58,14 +90,16 @@ write_coff :: fn(o: ^Object) -> List(u8) needs Alloc {
     for global in (false, true) {
         for s, x in enumerate(o.syms) {
             p := o.places[s];
-            if x.global is not global or x.name.len is 0 or (not global and p.section is not TEXT) { continue }
-            symbol(x.name, if p.section is NONE => 0 else p.at, p.section, p.section is TEXT, if global => 2 else 3);
+            if x.global is not global { continue }
+            plain := x.name.len is 0 or (not global and p.section is not TEXT);
+            if plain and not used[s] { continue }
+            symbol(if plain => "$d" else x.name, if p.section is NONE => 0 else p.at, p.section, p.section is TEXT, if global => 2 else 3);
             index[s] = count;
             count += 1
         }
     }
     out := list(u8);
-    put_int(&out, 0x8664, 2);
+    put_int(&out, if arm => 0xaa64 else 0x8664, 2);
     put_int(&out, u64(o.secs.len), 2);
     put_int(&out, 0, 4);
     symtab_at := out.len;
@@ -94,9 +128,11 @@ write_coff :: fn(o: ^Object) -> List(u8) needs Alloc {
         s := &o.secs[k];
         // The addends are in the places themselves.
         for r in s.relocs {
-            n: usize = if r.kind is .Abs => 8 else 4;
-            v := (r.addend + (if r.kind in (.Pc32, .Call) => 4 else 0)).bits(u64);
-            for j in 0..n { s.bytes[r.at.to(usize) + j] = (v >> u64(8 * j)).wrap(u8) }
+            at_ := r.at.to(usize);
+            old: u32 = 0;
+            for j in 0..4 { old |= u32(s.bytes[at_ + j]) << u32(j.to(u32) * 8) }
+            v := coff_place(&r, old);
+            for j in 0..coff_reloc(r.kind, o.arch).1 { s.bytes[at_ + j] = (v >> u64(8 * j)).wrap(u8) }
         }
         out.extend(s.bytes.items);
         if s.relocs.len >= 0xffff {
@@ -106,7 +142,7 @@ write_coff :: fn(o: ^Object) -> List(u8) needs Alloc {
         for r in s.relocs {
             put_int(&out, r.at, 4);
             put_int(&out, u64(if r.section => r.sym else index[r.sym]), 4);
-            put_int(&out, u64(coff_reloc(r.kind)), 2)
+            put_int(&out, u64(coff_reloc(r.kind, o.arch).0), 2)
         }
     }
     for k in 0..4 { out[symtab_at + k] = (at >> u64(8 * k)).wrap(u8) }
@@ -170,4 +206,109 @@ write_unwind :: fn(o: ^Object) needs Alloc {
     }
     o.secs.push(pdata);
     o.secs.push(xdata)
+}
+
+/// `write_unwind` for AArch64, where every function has an entry that moves the stack pointer or
+/// saves a register, and so does the code for failed checks that has another frame.
+write_unwind_a64 :: fn(o: ^Object) needs Alloc {
+    pdata := new_section(".pdata");
+    xdata := new_section(".xdata");
+    pdata.align = 4;
+    xdata.align = 4;
+    xsec := (o.secs.len + 1).to(u32);
+    for c in o.code {
+        base := o.places[c.sym].at;
+        size := c.bytes.len.to(u32);
+        // One entry, for the code from `from` up to `to`.
+        entry :: fn(from, to: u32, codes: ^const List(u8), exits: []const u32, exit_code: usize) needs Alloc {
+            for (sec, x) in ((TEXT, base + u64(from)), (xsec, u64(xdata.bytes.len))) {
+                pdata.relocs.push(ObjReloc(at: u64(pdata.bytes.len), kind: .Rva, sym: sec, section: true, addend: x.to(i64)));
+                put_int(&pdata.bytes, 0, 4)
+            }
+            words := (codes.len + 3) / 4;
+            insist(words < 256 and exits.len < 0x1_0000);
+            short := words < 32 and exits.len < 32;
+            put_int(&xdata.bytes, u64((to - from) / 4) | (if short => u64(exits.len) << 22 | u64(words) << 27 else 0), 4);
+            if not short { put_int(&xdata.bytes, u64(exits.len) | u64(words) << 16, 4) }
+            for x in exits { put_int(&xdata.bytes, u64((x - from) / 4) | u64(exit_code) << 22, 4) }
+            xdata.bytes.extend(codes.items);
+            // (`nop`)
+            for _ in codes.len..words * 4 { xdata.bytes.push(0xe3) }
+        };
+        body := if first? = c.fails.first() => first.0 else size;
+        if c.unwinds.len > 0 {
+            from: u32 = 0;
+            k: usize = 0;
+            // An entry has no room for the size of a larger function.
+            while from < body {
+                to := body.min(from + MAX_UNWIND);
+                n := k;
+                while n < c.exits.len and c.exits[n] < to { n += 1 }
+                // An epilogue stays in one piece.
+                if to < body and n > k and to - c.exits[n - 1] < 256 {
+                    n -= 1;
+                    to = c.exits[n]
+                }
+                codes := list(u8);
+                if from > 0 { codes.push(0xe5) }
+                unwind_codes(c.unwinds.items, true, &codes);
+                at := codes.len;
+                if n > k { unwind_codes(c.leaves.items, false, &codes) }
+                entry(from, to, &codes, c.exits[k..n], at);
+                from = to;
+                k = n
+            }
+        }
+        for j, x in enumerate(c.fails) {
+            // `end_c`: what follows is in place where this code starts.
+            codes := list(u8);
+            codes.push(0xe5);
+            if x.1 < 0 { unwind_code(&Unwind(at: 0, reg: FP, n: 16, two: true), &codes) } else {
+                unwind_code(&Unwind(at: 0, reg: LR, n: x.1), &codes);
+                unwind_codes(c.unwinds.items, true, &codes)
+            }
+            if x.1 < 0 { codes.push(0xe4) }
+            entry(x.0, if j + 1 < c.fails.len => c.fails[j + 1].0 else size, &codes, empty_slice(u32), 0)
+        }
+    }
+    o.secs.push(pdata);
+    o.secs.push(xdata)
+}
+
+/// How many bytes of code one entry of `.pdata` describes on AArch64.
+MAX_UNWIND: u32 : 0xf_fffc
+
+/// Appends the codes for the instructions of a prologue, the last first, or of an epilogue, then
+/// the code for the end. Each instruction has one.
+unwind_codes :: fn(us: []const Unwind, back: bool, out: ^List(u8)) needs Alloc {
+    // What an instruction does that is not in `us` does not matter.
+    idle :: fn(k: usize) -> u32 => (us[k].at - (if k is 0 => 0 else us[k - 1].at)) / 4 - 1;
+    for j in 0..us.len {
+        k := if back => us.len - 1 - j else j;
+        if back { unwind_code(&us[k], out) }
+        for _ in 0..idle(k) { out.push(0xe3) }
+        if not back { unwind_code(&us[k], out) }
+    }
+    out.push(0xe4)
+}
+
+/// Appends the code for `u`.
+unwind_code :: fn(u: ^const Unwind, out: ^List(u8)) needs Alloc {
+    two :: fn(x: u32) needs Alloc {
+        out.push((x >> 8).to(u8));
+        out.push((x & 0xff).to(u8))
+    };
+    if u.reg is NOREG {
+        n := (u.n / 16).to(u32);
+        insist(u.n % 16 is 0 and n < 0x100_0000);
+        if n < 0x20 { return out.push(n.to(u8)) }
+        if n < 0x800 { return two(0xc000 | n) }
+        out.push(0xe0);
+        out.push((n >> 16).to(u8));
+        return two(n & 0xffff)
+    }
+    at := (u.n / 8).to(u32);
+    if u.reg is FP { return out.push(if u.two => 0x80 | (at - 1).to(u8) else 0xe1) }
+    insist(at < 64);
+    if is_xmm(u.reg) => two((if u.two => 0xd800 else 0xdc00) | u32(num(u.reg) - 8) << 6 | at) else two((if u.two => 0xc800 else 0xd000) | u32(u.reg - 19) << 6 | at)
 }

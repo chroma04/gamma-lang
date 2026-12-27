@@ -22,4 +22,9 @@ if [ ! -f "$dir/libsynchronization.a" ]; then
     mv -f "$tmp/libsynchronization.a" "$dir/libsynchronization.a"
     rm -rf "$tmp"
 fi
+# Zig does not know this argument of the linker, which only leaves the time out of the program.
+for x do
+    shift
+    [ "$x" = -Wl,--no-insert-timestamp ] || set -- "$@" "$x"
+done
 exec "$python" -m ziglang cc -target aarch64-windows-gnu -L"$dir" "$@"

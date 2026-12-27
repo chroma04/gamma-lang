@@ -8,10 +8,10 @@ native :: import "../native"
 native_refusal :: fn(opts: ^const Options) -> ?string {
     known := match opts.target.arch {
         "X86_64" => opts.target.os in ("Linux", "MacOS", "Windows"),
-        "Aarch64" => opts.target.os in ("Linux", "MacOS"),
+        "Aarch64" => opts.target.os in ("Linux", "MacOS", "Windows"),
         _ => false,
     };
-    if not known { return "is for x86-64 and AArch64 Linux and macOS and x86-64 Windows only so far" }
+    if not known { return "is for x86-64 and AArch64 Linux, macOS and Windows only so far" }
     if opts.mode is .Safe and opts.target.arch is not "X86_64" { return "has Safe builds for x86-64 only so far" }
     if opts.emit_c { return "makes no C to emit" }
     null
