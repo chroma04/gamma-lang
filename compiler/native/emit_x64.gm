@@ -88,7 +88,7 @@ prologue_x64 :: fn(e: ^Emitter) needs Alloc {
             o.lea(R11, &rsp_mem(-e.frame))
         }
         // cmp at, [limit]; jb
-        o.op_rm(true, 0x3b, at, &e.tls_mem(limit, 0, RAX));
+        o.op_rm(true, 0x3b, at, &e.tls_mem(limit, 0, RAX, true));
         l := e.label();
         o.jcc(2, l);
         e.stubs.push(Stub(label: l, site: NONE, a: null, b: null, c: null))
@@ -130,11 +130,49 @@ unwind :: fn(e: ^Emitter, r: u8, n: i64) needs Alloc { if e.f.os is .Windows { e
 
 /// The memory `disp` bytes into thread-local `sym`. On Windows, register `t` gets the address
 /// of the program's thread-local storage: that is the first in the array at `gs:0x58`, as it is
-/// the program itself that is running (`gm_nt_main` checks it).
-tls_mem :: fn(e: ^Emitter, sym: u32, disp: i64, t: u8) -> Mem needs Alloc {
-    if e.f.os is not .Windows { return Mem(sym: sym, disp: disp, tls: true) }
-    e.tls_base(t);
-    Mem(base: t, sym: sym, disp: disp, tls: true)
+/// the program itself that is running (`gm_nt_main` checks it). On macOS it gets the address of
+/// the variable; `entry`: the function has only been entered.
+tls_mem :: fn(e: ^Emitter, sym: u32, disp: i64, t: u8, entry: bool = false) -> Mem needs Alloc => match e.f.os {
+    .Linux => Mem(sym: sym, disp: disp, tls: true),
+    .MacOS => {
+        e.tlv_addr(sym, t, entry);
+        Mem(base: t, disp: disp)
+    }
+    .Windows => {
+        e.tls_base(t);
+        Mem(base: t, sym: sym, disp: disp, tls: true)
+    }
+}
+
+/// `t` = the address of thread-local `sym` on macOS. The system describes the variable in
+/// memory, starting with a function that finds the address: it takes the description in `rdi`,
+/// returns the address in `rax`, and changes no other register.
+tlv_addr :: fn(e: ^Emitter, sym: u32, t: u8, entry: bool) needs Alloc {
+    o := &e.out;
+    o.push_reg(RDI);
+    o.push_reg(RAX);
+    // The stack pointer is a multiple of 16 at a call.
+    if entry { o.lea(RSP, &rsp_mem(-8)) }
+    o.rex(true, RDI, NOREG, NOREG);
+    o.b1(0x8b);
+    o.b1(0x05 | low3(RDI) << 3);
+    o.fixes.push(Fix(at: o.out.len.to(u32), kind: .Tlv, sym: sym, addend: -4));
+    o.i32_at(0);
+    // call [rdi]
+    o.b1(0xff);
+    o.b1(0x17);
+    if entry { o.lea(RSP, &rsp_mem(8)) }
+    if t is RDI {
+        o.mov_rr(RDI, RAX);
+        o.pop_reg(RAX);
+        o.lea(RSP, &rsp_mem(8));
+        return
+    }
+    if t is RAX => o.lea(RSP, &rsp_mem(8)) else {
+        o.mov_rr(t, RAX);
+        o.pop_reg(RAX)
+    }
+    o.pop_reg(RDI)
 }
 
 /// mov t, gs:[0x58]; mov t, [t]
@@ -471,7 +509,7 @@ ins_x64 :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Allo
         }
         .TlsAddr => {
             d := e.dst_reg(v, R11);
-            if e.f.os is .Windows {
+            if e.f.os is not .Linux {
                 m := e.tls_mem(i.x, i.imm, d);
                 o.lea(d, &m);
                 return e.done(v, d)
@@ -692,16 +730,17 @@ ins_x64 :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Allo
         }
         .TlsStore => {
             c := e.in_reg(i.c, at, if is_float_mt(i.ty) => e.cpu.cycle else R11);
-            if c is R11 and e.f.os is .Windows {
-                // Its address needs the scratch register.
+            if c is R11 and e.f.os is not .Linux {
+                // The address needs the scratch register.
                 if k? = e.f.const_of(i.c) and fits32(k) {
                     m := e.tls_mem(i.x, i.imm, R11);
                     return o.store_imm(i.ty, k, &m)
                 }
+                o.mov_rr(e.cpu.cycle, R11);
+                m := e.tls_mem(i.x, i.imm, R11);
                 spare := e.aside(8);
                 o.store_mem(.I64, RAX, &spare);
-                o.mov_rr(RAX, R11);
-                m := e.tls_mem(i.x, i.imm, R11);
+                o.mov_rr(RAX, e.cpu.cycle);
                 o.store_mem(i.ty, RAX, &m);
                 return o.load_mem(.I64, RAX, &spare)
             }

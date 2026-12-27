@@ -334,9 +334,14 @@ CArgs :: struct {
     /// How many registers are taken.
     ints: usize = 0,
     floats: usize = 0,
-    /// How many words are on the stack.
+    /// How many words are on the stack, or on Apple's AArch64, bytes.
     stack: u64 = 0,
+    /// The next arguments are variadic.
+    rest: bool = false,
 }
+
+/// Whether arguments on the stack take only the space they need (Apple's AArch64).
+packs :: fn(a: ^const CArgs) -> bool => a.arch is .A64 and a.os is .MacOS
 
 CPlace :: enum {
     Nothing,
@@ -346,6 +351,9 @@ CPlace :: enum {
     Stack(words: u64, skip: bool),
     /// The address of a copy, on the stack or not.
     Copy(on_stack: bool),
+    /// So many bytes into the arguments on the stack, which are packed; or with `copy`, the address
+    /// of a copy is.
+    Packed(at: u64, copy: bool),
 }
 
 /// Where the next argument, of type `t`, goes.
@@ -356,6 +364,7 @@ place_c :: fn(a: ^CArgs, g: ^Gen, t: Ty) -> CPlace needs Alloc {
     arm := a.arch is .A64;
     if how is .Nothing { return .Nothing }
     if (arm or cpu.positional) and how is .Address {
+        if a.packs() and (a.rest or a.ints is max) { return .Packed(a.take(8, 8), copy: true) }
         if a.ints < max {
             a.ints += 1;
             return .Copy(on_stack: false)
@@ -373,6 +382,21 @@ place_c :: fn(a: ^CArgs, g: ^Gen, t: Ty) -> CPlace needs Alloc {
         return .Stack(1, false)
     }
     wide := g.align_of(t) >= 16;
+    if a.packs() and .Words(ws) = how {
+        (i, f) := count_words(ws);
+        if not a.rest {
+            if a.ints + i <= max and a.floats + f <= 8 {
+                a.ints += i;
+                a.floats += f;
+                return .Regs(ws, false)
+            }
+            if f > 0 { a.floats = 8 } else { a.ints = max }
+        }
+        // Numbers and structs of floats are as in memory; others take whole words.
+        tight := not a.rest and (f > 0 or g.rep_of(t) is .Scalar(_));
+        size := g.size_of(t);
+        return .Packed(if tight => a.take(size, g.align_of(t)) else a.take((size + 7) / 8 * 8, g.align_of(t).max(8)), copy: false)
+    }
     if .Words(ws) = how {
         (i, f) := count_words(ws);
         // AArch64 starts a value of this alignment at an even register.
@@ -389,6 +413,13 @@ place_c :: fn(a: ^CArgs, g: ^Gen, t: Ty) -> CPlace needs Alloc {
     skip := wide and a.stack % 2 is 1;
     a.stack += n + (if skip => 1 else 0);
     .Stack(n, skip)
+}
+
+/// The place of the next `size` bytes of packed arguments on the stack.
+take :: fn(a: ^CArgs, size, align: u64) -> u64 {
+    at := (a.stack + align - 1) / align * align;
+    a.stack = at + size;
+    at
 }
 
 /// Adds the classes of the parts of `t`, `off` bytes in, to `cls`. False if one is not aligned.
@@ -469,10 +500,12 @@ Target :: struct {
     env: u32 = NONE,
     cx: u32 = NONE,
     inst: u32 = NONE,
+    /// How many of the arguments are not variadic.
+    fixed: usize = @max_value(usize),
 }
 
 /// Calls `to` with the values `vals` of types `tys` (the memory of large ones does not change
-/// while the call runs); `fixed` of them are not variadic.
+/// while the call runs).
 invoke :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret: Ty) -> Val needs Alloc {
     g := b.g;
     how := if to.c => g.c_passing(ret, true) else g.passing(ret);
@@ -486,7 +519,7 @@ invoke :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret: Ty) 
         args.push(if to.cx is NONE => b.int(0) else to.cx);
         args.push(if to.inst is NONE => b.int(0) else to.inst)
     }
-    if to.c { b.c_args(vals, tys, &args) } else { for k in 0..vals.len { b.push_words(tys[k], vals[k], g.passing(tys[k]), &args) } }
+    if to.c { b.c_args(vals, tys, to.fixed, &args) } else { for k in 0..vals.len { b.push_words(tys[k], vals[k], g.passing(tys[k]), &args) } }
     at := b.f.pool.len.to(u32);
     b.f.pool.extend(args.items);
     words: []const Word = if .Words(ws) = how => ws else empty_slice(Word);
@@ -514,13 +547,16 @@ invoke :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret: Ty) 
 /// How a float of `n` bytes is in memory (`U16`: 2 bytes).
 float_of_size :: fn(n: u64) -> Mt => if n is 8 => .F64 else if n is 4 => .F32 else .U16
 
-/// Appends the arguments of a call of a C function.
-c_args :: fn(b: ^Body, vals: []const Val, tys: []const Ty, args: ^List(u32)) needs Alloc {
+/// Appends the arguments of a call of a C function; those from `fixed` on are variadic.
+c_args :: fn(b: ^Body, vals: []const Val, tys: []const Ty, fixed: usize, args: ^List(u32)) needs Alloc {
     to := CArgs(arch: b.g.opts.arch, os: b.g.opts.os);
     for x in args { if x & RESULT_ARG is 0 { to.ints += 1 } }
+    packed := list((usize, u64, bool));
     for k in 0..vals.len {
+        to.rest = k >= fixed;
         match to.place_c(b.g, tys[k]) {
             .Nothing => {}
+            .Packed(at, copy) => packed.push((k, at, copy)),
             .Copy(on_stack) => {
                 s := b.temp_slot(tys[k]);
                 b.store_at(tys[k], s, vals[k]);
@@ -547,6 +583,19 @@ c_args :: fn(b: ^Body, vals: []const Val, tys: []const Ty, args: ^List(u32)) nee
             }
         }
     }
+    if packed.len is 0 { return }
+    // Made in memory, and passed by the word.
+    words := (to.stack + 7) / 8;
+    area := b.slot_bytes(words * 8, 16);
+    b.zero_mem(area, words * 8);
+    for (k, at, copy) in packed {
+        if copy {
+            s := b.temp_slot(tys[k]);
+            b.store_at(tys[k], s, vals[k]);
+            b.set_mem(.I64, area, s, at)
+        } else { b.store_at(tys[k], b.offset(area, at), vals[k]) }
+    }
+    for k in 0..words { args.push(b.get_mem(.I64, area, k * 8) | STACK_ARG) }
 }
 
 /// How many integer and how many float registers `ws` takes.
@@ -564,7 +613,8 @@ call_fn :: fn(b: ^Body, f: u32, vals: []const Val, tys: []const Ty) -> Val needs
     to := Target(sym: g.clone_sym(f, spec_));
     if .Foreign(_) = def.kind {
         if def.win64 { b.give_up(b.span, "`#callconv(.Win64)`") }
-        to.c = true
+        to.c = true;
+        to.fixed = def.params.len
     } else if not g.is_plain(f) {
         to.hidden = true;
         to.cx = b.cx;

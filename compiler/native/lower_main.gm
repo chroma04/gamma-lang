@@ -305,11 +305,16 @@ lower_c_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
     vals := list(Val);
     tys := list(Ty);
     stacked :: fn() needs Alloc => b.f.on_stack.push(b.f.params.len.to(u32));
+    packed := list((usize, u64, bool));
     for p in def.params {
         t := def.locals[p].ty;
         tys.push(t);
         match from.place_c(g, t) {
             .Nothing => vals.push(.Unit),
+            .Packed(at, copy) => {
+                packed.push((vals.len, at, copy));
+                vals.push(.Unit)
+            }
             .Copy(on_stack) => {
                 if on_stack { stacked() }
                 vals.push(.At(b.param(.I64)))
@@ -338,6 +343,15 @@ lower_c_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
                 vals.push(.At(s))
             }
         }
+    }
+    if packed.len > 0 {
+        words := (from.stack + 7) / 8;
+        area := b.slot_bytes(words * 8, 16);
+        for k in 0..words {
+            stacked();
+            b.set_mem(.I64, area, b.param(.I64), k * 8)
+        }
+        for (k, at, copy) in packed { vals[k] = if copy => .At(b.get_mem(.I64, area, at)) else b.value_at(tys[k], area, at) }
     }
     state := NONE;
     if g.opts.safe {

@@ -36,7 +36,7 @@ global_addr :: fn(b: ^Body, decl: usize, span: source.Span) -> u32 needs sema.Lo
         return b.int(0)
     };
     gl := g.s.globals[i];
-    if gl.link_name is "errno" { return b.foreign_place(b.call_rt(if g.opts.os is .Windows => "_errno" else "__errno_location", .I64, empty_slice(u32))) }
+    if gl.link_name is "errno" { return b.foreign_place(b.call_rt(if g.opts.os is .Windows => "_errno" else if g.opts.os is .MacOS => "__error" else "__errno_location", .I64, empty_slice(u32))) }
     s := g.global_sym(i) or u => {
         if b.failed is null { b.failed = u }
         return b.int(0)

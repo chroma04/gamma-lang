@@ -22,6 +22,10 @@ Current operational traps only. Delete entries once fixed or obsolete.
   `--cc native-windows`. Wine 9 aborts ("free(): invalid pointer") if `TMPDIR` is set. TLS variables
   must be in a section named exactly `.tls$` (`.tls$x` sorts past the template's end). MinGW GCC 13
   miscompiles `__builtin_*_overflow` into an `__int128` out-pointer that aliases: use a local.
+- **Native macOS on Linux:** nothing runs Mach-O here, but `zig cc -target aarch64-macos` (as `CC`)
+  links, `ld64.lld` + `dsymutil` (LLVM) check debug information, and a script that turns the Mach-O
+  object into ELF (same relocations, `_` dropped, TLV descriptions by a C shim) runs the conformance
+  tests against the Linux runtime. `clang --target=arm64-apple-macos11` compiles C to compare calls.
 - **Fast re-run without rebuild:** `GAMMA_TEST_COMPILER=target/bootstrap/gamma
   GAMMA_TEST_HARNESS=target/bootstrap/harness tools/test.sh PREFIX`.
 - **Downstream `gammac` consumers:** removing/changing a `pub` in `compiler/` can break

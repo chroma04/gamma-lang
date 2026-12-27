@@ -1,0 +1,5 @@
+[package]
+name = "c_many_arguments"
+version = "0.1.0"
+[build]
+c-sources = ["c/many.c"]

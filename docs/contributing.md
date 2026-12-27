@@ -282,7 +282,7 @@ that the new output is correct.
 
 A `run` test that expects no errors runs twice and must give the same output and exit status
 both times: first in the interpreter (`--backend=interp`), then compiled through C. A `test`
-test runs through C. On x86-64 and AArch64 Linux and x86-64 Windows both also run through the native back end. The C lane needs a C compiler (`$CC` or `cc`);
+test runs through C. On x86-64 and AArch64 Linux and macOS and x86-64 Windows both also run through the native back end. The C lane needs a C compiler (`$CC` or `cc`);
 without one it is skipped, unless `GAMMA_TEST_C=1` is set (as in CI), which makes that a
 failure. The C runtime has its own tests (`tools/test.sh runtime/`, in `runtime/rt_test.c`).
 
@@ -353,7 +353,7 @@ undefined (calling a function through a pointer re-typed to its C ABI split, whi
 sanitizer reports) is marked `//! ubsan: skip <reason>`. Nor may they have memory errors or
 leaks; a test whose behavior AddressSanitizer changes by design (a stack overflow, which it
 reports itself instead of the trap, as these builds have no stack probes) is marked
-`//! asan: skip <reason>`. On x86-64 and AArch64 Linux and x86-64 Windows the `run` and `test` tests also run through the
+`//! asan: skip <reason>`. On x86-64 and AArch64 Linux and macOS and x86-64 Windows the `run` and `test` tests also run through the
 native back end, in their own mode (the Safe ones on x86-64 only); a test of something it does not have yet is marked
 `//! native_backend: skip <reason>`. The runtime tells the sanitizer of every switch between fibers
 (`__sanitizer_start_switch_fiber`), so fibers on stacks of any kind are checked like the
@@ -400,7 +400,7 @@ aborts at start with `free(): invalid pointer`.
 ### Examples
 
 The programs in `examples/` are run by the `examples` suite on every back end (the
-interpreter, C and, on x86-64 and AArch64 Linux and x86-64 Windows, the native one). Each run of an example is a file
+interpreter, C and, on x86-64 and AArch64 Linux and macOS and x86-64 Windows, the native one). Each run of an example is a file
 `tests/examples/<case>.run`, naming the example and giving its arguments, standard input and
 expected exit status, next to the expected output `<case>.stdout`; the format is described
 in the header of

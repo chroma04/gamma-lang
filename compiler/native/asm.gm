@@ -41,6 +41,10 @@ pub FixKind :: enum {
     TpLow,
     /// The distance of a call, in words.
     Branch,
+    // macOS: the places of the same kinds for what describes a thread-local symbol.
+    Tlv,
+    TlvPage,
+    TlvLoad,
     /// Windows: the 32-bit offset of a thread-local symbol in the storage of the program's.
     TlsOff,
     // Of data only: an address in 64 bits, the 32-bit offset of a place in its section, and
