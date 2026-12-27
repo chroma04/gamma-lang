@@ -346,8 +346,8 @@ does nothing:
 | `wasi` | builds for `wasm32-wasi`, runs under Wasmtime | clang with the WASI C library, `wasmtime` |
 | `ubsan` | builds for the host with `-fsanitize=undefined -fno-sanitize-recover=undefined`, in each test's own mode: a report stops the program | gcc or Clang (`CC`) with the sanitizer runtime |
 | `asan` | builds for the host with `-fsanitize=address -fno-omit-frame-pointer`, in each test's own mode, with leak checking and also for the Safe builds of `tests/conformance/safe` (`ASAN_OPTIONS=detect_leaks=1:allocator_may_return_null=1`): a report stops the program | gcc or Clang (`CC`) with the sanitizer runtime (`libclang-rt-*-dev` on Debian and Ubuntu) |
-| `native` | builds with the native back end, in Checked mode for the tests in the default mode, so that it optimizes them | x86-64 Linux |
-| `native-safe` | makes Safe builds with the native back end, as `safe` does through C, also of the tests in `tests/conformance/safe` | x86-64 Linux |
+| `native` | builds with the native back end, in Checked mode for the tests in the default mode, so that it optimizes them | x86-64 or AArch64 Linux or macOS |
+| `native-safe` | makes Safe builds with the native back end, as `safe` does through C, also of the tests in `tests/conformance/safe` | x86-64 Linux or macOS |
 | `aarch64-native`, `aarch64-native-debug` | build with the native back end for AArch64 Linux, in Checked mode as `native` does and in each test's own mode, and run under qemu-user | as `aarch64` |
 | `windows-native`, `windows-native-debug`, `windows-native-safe` | build with the native back end for x86-64 Windows, in Checked mode as `native` does, in each test's own mode and as Safe builds, and run under Wine | `x86_64-w64-mingw32-gcc`, `wine` |
 

@@ -384,10 +384,20 @@ jobs:
 
   native-back-end:
     # The native back end in Checked mode, where it optimizes, and in Safe mode; the `conformance` suite of the
-    # Linux job runs it in each test's own mode.
-    name: "Native: linux-x86_64"
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # `Test` jobs runs it in each test's own mode. Intel Macs have no such job, so theirs is here.
+    name: "Native: ${{ matrix.target }}"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x86_64
+          - os: macos-latest
+            target: macos-aarch64
+          - os: macos-15-intel
+            target: macos-x86_64
     env:
       GAMMA_TEST_COMPILER: ${{ github.workspace }}/target/bootstrap/gamma
       GAMMA_TEST_LANE: native
@@ -398,9 +408,13 @@ jobs:
       - name: Run tests
         run: tools/test.sh lanes/
       - name: Run tests as Safe builds
+        if: matrix.target != 'macos-aarch64'
         env:
           GAMMA_TEST_LANE: native-safe
         run: tools/test.sh lanes/
+      - name: Run tests in their own modes
+        if: matrix.target == 'macos-x86_64'
+        run: env -u GAMMA_TEST_LANE tools/test.sh conformance/ native_build/ debug_info/
 
   native-back-end-windows:
     # The native back end for x86-64 Windows in the modes that the Windows job, which runs each test in
