@@ -131,7 +131,8 @@ static bool gm_ch_valid(uintptr_t a) {
     return HeapValidate(heap, 0, (const void *)a) != 0;
 }
 
-/* Forgets the blocks that started from `a` to `end`, where a new one is. */
+/* Forgets the blocks that started or ended from `a` to `end`, where a new one is. (The new
+ * one's end is in the memory it has, so a start there is an old block's too.) */
 static void gm_ch_wipe(uintptr_t a, uintptr_t end) {
     for (uintptr_t at = a; at <= end;) {
         gm_ch_region *r = gm_ch_region_at(at);
@@ -140,7 +141,7 @@ static void gm_ch_wipe(uintptr_t a, uintptr_t end) {
             at = (at | 511) + 1;
             continue;
         }
-        if (gm_ch_mark(at) != 0 && (at < end || gm_ch_mark(at) == GM_CH_END)) (void)gm_ch_clear(at);
+        (void)gm_ch_clear(at);
         at += 16;
     }
 }

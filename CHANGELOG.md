@@ -235,6 +235,9 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- **Safe builds on Windows could hang or stop when C code freed memory after a DLL had freed
+  other blocks unseen.** A mark that such a block left where a new block ended hid that end, and
+  `free` searched the address space for it.
 - **Calling a compile-time function parameter called a top-level function of the same name
   instead**, if the module had one: in `f :: fn(const g: ^fn(x: i32) -> i32) …`, `g(1)` ran the
   module's `g`. The parameter hides it now (§4.6).
