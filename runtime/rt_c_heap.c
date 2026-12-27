@@ -63,6 +63,8 @@ typedef struct {
     intptr_t (__cdecl *heap)(void);
 } gm_cl_table;
 static gm_cl_table gm_cl_fns;
+/* Not 0 while this thread asks the heap whether an address is one of its blocks (gm_ch_valid). */
+static GM_TLS int gm_heap_probe;
 static int gm_cl_ready;
 
 /* The program's `malloc` may be called before anything else of it runs, and from several

@@ -114,21 +114,20 @@ static inline uint64_t gm_ch_clear(uintptr_t a) {
 static inline uintptr_t gm_ch_end(uintptr_t a, size_t n) { return a + (n == 0 ? 16 : (n + 15) & ~(size_t)15); }
 
 #ifdef _WIN32
-/* Forgets the block that started at `a`, whose memory may be gone. */
-static void gm_ch_forget(uintptr_t a) {
-    if ((gm_ch_clear(a) & GM_CH_START) == 0) return;
-    for (uintptr_t at = a + 16; gm_ch_region_at(at) != NULL; at += 16) {
-        uint64_t m = gm_ch_mark(at);
-        if (m == GM_CH_END) (void)gm_ch_clear(at);
-        if (m != 0) return;
-    }
-}
+/* Forgets the block that started at `a`, whose memory may be gone. The mark of its end may be
+ * gone too, to a new block there. If it is not, it does no harm: an end without a start before
+ * it only says that what follows is in no block, and a new block there clears it. */
+static void gm_ch_forget(uintptr_t a) { (void)gm_ch_clear(a); }
 
 /* Whether a block of the C library's heap starts at `a` now: a DLL may have freed the one
  * that did. */
 static bool gm_ch_valid(uintptr_t a) {
     HANDLE heap = gm_cl()->heap != NULL ? (HANDLE)gm_cl()->heap() : GetProcessHeap();
-    return HeapValidate(heap, 0, (const void *)a) != 0;
+    /* Where the heap gave the memory back, looking at it is a fault, which HeapValidate handles. */
+    gm_heap_probe++;
+    bool ok = HeapValidate(heap, 0, (const void *)a) != 0;
+    gm_heap_probe--;
+    return ok;
 }
 
 /* Forgets the blocks that started or ended from `a` to `end`, where a new one is. (The new
