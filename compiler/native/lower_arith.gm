@@ -187,10 +187,27 @@ wide_binary :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.BinOp, lt: Ty, n: 
             lo = b.op2(.Mul, xl, yl);
             hi = b.op2(.Add, b.op2(.MulHiU, xl, yl), b.op2(.Add, b.op2(.Mul, xl, yh), b.op2(.Mul, xh, yl)))
         } else {
-            s := b.slot_bytes(16, 16);
-            over = b.call_rt("gm_nt_mul128", .I64, [_]u32(s, b.scalar_at(x), b.scalar_at(y), b.int(if n.signed => 1 else 0))[..]);
+            // Two numbers of 64 bits, the usual case, take one multiplication.
+            s := b.slot_bytes(24, 16);
+            large := b.fresh();
+            done := b.fresh();
+            b.when_true(b.op2(.Or, xh, yh), large);
+            high := b.op2(.MulHiU, xl, yl);
+            b.set_mem(.I64, s, b.op2(.Mul, xl, yl));
+            b.set_mem(.I64, s, high, 8);
+            b.set_mem(.I64, s, if n.signed => b.cmp_imm(.Lt, high, 0) else b.int(0), 16);
+            b.goto(done);
+            b.rarely(large);
+            r := b.slot_bytes(16, 16);
+            o := b.call_rt("gm_nt_mul128", .I64, [_]u32(r, b.pair(xl, xh), b.pair(yl, yh), b.int(if n.signed => 1 else 0))[..]);
+            b.copy_mem(s, r, 16);
+            b.set_mem(.I64, s, o, 16);
+            b.goto(done);
+            b.often();
+            b.start(done);
             lo = b.get_mem(.I64, s);
-            hi = b.get_mem(.I64, s, 8)
+            hi = b.get_mem(.I64, s, 8);
+            over = b.get_mem(.I64, s, 16)
         }
     }
     top := b.wide_top(n, hi);
@@ -409,7 +426,7 @@ equal :: fn(b: ^Body, t: Ty, x, y: Val) -> u32 needs Alloc => match b.g.rep_of(t
 /// Whether the values of type `t` at `x` and `y` are equal; with `here`, compared by code
 /// here however much it is.
 equal_at :: fn(b: ^Body, t: Ty, x, y: u32, here: bool) -> u32 needs Alloc {
-    if not here and b.g.compare_cost(t) > INLINE_COMPARE { return b.op_imm(.And, b.call_c(b.g.type_fn(FN_EQ, t), .I64, [_]u32(x, y)[..]), 0xff) }
+    if not here and b.g.compare_cost(t) > INLINE_COMPARE { return b.op_imm(.And, b.call_c(b.g.type_fn(FN_EQ, t), .I64, [_]u32(b.canonical(t, x), b.canonical(t, y))[..]), 0xff) }
     r := b.slot_bytes(8, 8);
     b.set_const(.I64, r, 0);
     no := b.fresh();
@@ -484,8 +501,8 @@ differ :: fn(b: ^Body, t: Ty, x, y: u32, no: u32, here: bool = false) needs Allo
         .Slice(_, elem) => {
             n := b.get_mem(.I64, x, 8);
             b.when_false(b.cmp(.Eq, n, b.get_mem(.I64, y, 8)), no);
-            p := b.get_mem(.I64, x);
-            q := b.get_mem(.I64, y);
+            p := b.readable(elem, b.get_ptr(x), n);
+            q := b.readable(elem, b.get_ptr(y), n);
             size := g.size_of(elem);
             if g.bytewise(elem) {
                 // The addresses of no elements may be of anything.
@@ -566,8 +583,9 @@ contains :: fn(b: ^Body, span: source.Span, et: Ty, ct: Ty, x, c: Val) -> u32 ne
         }
         .Slice(_, elem) => {
             size := g.size_of(elem);
-            p := b.get_mem(.I64, ca);
-            b.count_loop(b.get_mem(.I64, ca, 8), fn(k: u32) needs Alloc => try_at(elem, b.element(p, k, size)))
+            n := b.get_mem(.I64, ca, 8);
+            p := b.readable(elem, b.get_ptr(ca), n);
+            b.count_loop(n, fn(k: u32) needs Alloc => try_at(elem, b.element(p, k, size)))
         }
         .Tuple(elems, _) => {
             offs := g.s.layout(ct).offsets;
@@ -621,7 +639,11 @@ coerce :: fn(b: ^Body, span: source.Span, t: Ty, kind: tir.Coercion, xt: Ty, v: 
             .Array(len, _, _) = g.kind_of(pointee) else @unreachable();
             b.make_slice(b.scalar(v), b.int(len.to(i64)))
         }
-        .FnToPtr => if g.rep_of(xt) is .Scalar(_) and g.kind_of(t) is .Fn(_) => b.make_closure(if g.ptr_type_plain(xt) => b.mark(b.scalar(v)) else b.scalar(v), b.int(0), b.cx) else v,
+        .FnToPtr => {
+            if g.rep_of(xt) is not .Scalar(_) or g.kind_of(t) is not .Fn(_) { return v }
+            if g.opts.safe { return b.closure_of_pointer(t, xt, b.scalar(v)) }
+            b.make_closure(if g.ptr_type_plain(xt) => b.mark(b.scalar(v)) else b.scalar(v), b.int(0), b.cx)
+        }
         .Unresolved => {
             b.give_up(span, "an unresolved coercion");
             .Unit
@@ -630,7 +652,7 @@ coerce :: fn(b: ^Body, span: source.Span, t: Ty, kind: tir.Coercion, xt: Ty, v: 
 }
 
 /// The address `p` of a plain function, marked for calls that pass a context; null stays null.
-mark :: fn(b: ^Body, p: u32) -> u32 needs Alloc => b.op_imm(.Or, p, 1)
+mark :: fn(b: ^Body, p: u32) -> u32 needs Alloc => b.take_side(b.op_imm(.Or, p, 1), p, fn(s: Side) -> Side => s)
 
 /// `v`, of type `xt`, as the type `t` of the same bytes.
 same_bytes :: fn(b: ^Body, t: Ty, xt: Ty, v: Val) -> Val needs Alloc {

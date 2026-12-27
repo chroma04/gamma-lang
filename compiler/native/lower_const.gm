@@ -13,6 +13,7 @@ cell_sym :: fn(g: ^Gen, cell: ^tir.Cell, t: Ty) -> u32 needs Alloc {
     key := usize(cell.addr());
     if x? = g.cells.get(key) { return x.0 }
     s := g.m.add_data("", new_data(g.align_of(t), true));
+    if g.opts.safe { _ = g.data_cap(s, g.size_of(t), true) }
     g.cells.put(key, (s, t));
     g.queue.push(.Cell(cell, t, s));
     s
@@ -35,12 +36,34 @@ global_addr :: fn(b: ^Body, decl: usize, span: source.Span) -> u32 needs sema.Lo
         return b.int(0)
     };
     gl := g.s.globals[i];
-    if gl.link_name is "errno" { return b.call_rt("__errno_location", .I64, empty_slice(u32)) }
+    if gl.link_name is "errno" { return b.foreign_place(b.call_rt("__errno_location", .I64, empty_slice(u32))) }
     s := g.global_sym(i) or u => {
         if b.failed is null { b.failed = u }
         return b.int(0)
     };
-    if gl.thread_local => b.add(Ins(op: .TlsAddr, x: s)) else b.sym_addr(s)
+    a := if gl.thread_local => b.add(Ins(op: .TlsAddr, x: s)) else b.sym_addr(s);
+    if not g.opts.safe { return a }
+    if gl.link_name is not null { return b.foreign_place(a) }
+    if gl.thread_local { return b.thread_object(a, s, g.size_of(gl.ty)) }
+    b.pointer(a, b.int(g.data_cap(s, g.size_of(gl.ty), false)))
+}
+
+/// The address `a` of a variable of C.
+foreign_place :: fn(b: ^Body, a: u32) -> u32 needs Alloc => if b.g.opts.safe => b.pointer(a, b.int(FOREIGN_CAP)) else a
+
+/// The address `a` of the thread's variable `s` of `size` bytes, which gets its capability the
+/// first time that the thread uses it.
+thread_object :: fn(b: ^Body, a, s: u32, size: u64) -> u32 needs Alloc {
+    (handle, pointers, n) := b.g.tls_caps.get(s) or @unreachable();
+    v := b.slot_bytes(8, 8);
+    has := b.fresh();
+    b.set_mem(.I64, v, b.add(Ins(op: .TlsLoad, ty: .I64, x: handle)));
+    b.when_true(b.get_mem(.I64, v), has);
+    b.f.blocks[b.cur].cold = true;
+    b.set_mem(.I64, v, b.call_rt("gm_nt_thread_object", .I64, [_]u32(a, b.count(size), b.add(Ins(op: .TlsAddr, x: handle)), b.sym_addr(pointers), b.count(u64(n)))[..]));
+    b.goto(has);
+    b.start(has);
+    b.pointer(a, b.get_mem(.I64, v))
 }
 
 /// The symbol of global variable number `i`.
@@ -53,17 +76,29 @@ global_sym :: fn(g: ^Gen, i: usize) -> Unsup!u32 needs sema.Load {
         return g.globals[i]
     }
     align := g.align_of(gl.ty).max(gl.align or 1);
+    if g.opts.safe { align = lir.object_align(8, g.size_of(gl.ty), align) }
     // Its value may hold its own address: the symbol first.
     d := new_data(align, false);
     d.tls = gl.thread_local;
     d.size = g.size_of(gl.ty).max(1);
     s := g.m.add_data("", d);
     g.globals[i] = s;
+    if g.opts.safe and not gl.thread_local { _ = g.data_cap(s, g.size_of(gl.ty), false) }
+    pointers := NONE;
+    n: usize = 0;
     if cell? = gl.value {
         v := try g.value_data(cell.v, gl.ty, align, false);
         v.tls = gl.thread_local;
         v.size = g.size_of(gl.ty).max(1);
+        if g.opts.safe and gl.thread_local { (pointers, n) = g.tls_pointers(&v) }
         g.m.set_data(s, v)
+    }
+    if g.opts.safe and gl.thread_local {
+        h := new_data(8, false);
+        h.tls = true;
+        h.size = 8;
+        if pointers is NONE { pointers = g.m.add_data("", new_data(8, true)) }
+        g.tls_caps.put(s, (g.m.add_data("", h), pointers, n))
     }
     s
 }
@@ -137,6 +172,7 @@ value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, d: ^Data, off: u64) -> Unsup!() 
             if g.kind_of(t) not in (.FnPtr(_), .Optional(_)) { return !bad("function value") }
             // The address of a plain function where a function with a context is expected is
             // marked, as at run time (`mark`).
+            if g.opts.safe { _ = g.fn_cap(f) }
             point(off, g.fn_addr_sym(f), if g.is_plain(f) and not g.ptr_type_plain(t) => 1 else 0)
         }
         .Closure(_) => .Handler(_) => return !bad("function literal"),

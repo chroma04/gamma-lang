@@ -369,7 +369,7 @@ jobs:
         run: CFLAGS="$UBSAN" LDFLAGS="$UBSAN" tools/test.sh runtime/
 
   native-back-end:
-    # The native back end in Checked mode, where it optimizes; the `conformance` suite of the
+    # The native back end in Checked mode, where it optimizes, and in Safe mode; the `conformance` suite of the
     # Linux job runs it in each test's own mode.
     name: Native back end
     runs-on: ubuntu-latest
@@ -382,6 +382,10 @@ jobs:
       - name: Build gamma from the seed
         run: bootstrap/build.sh
       - name: Run tests
+        run: tools/test.sh lanes/
+      - name: Run tests as Safe builds
+        env:
+          GAMMA_TEST_LANE: native-safe
         run: tools/test.sh lanes/
 
   s390x:
@@ -548,12 +552,15 @@ jobs:
         run: target/difftest --start 0 --count 100 --cc gcc,clang,native
       - name: Fixed seeds, optimized by the native back end
         run: target/difftest --start 100 --count 300 --cc native --mode checked
+      - name: Fixed seeds, Safe builds of the native back end
+        run: target/difftest --start 400 --count 200 --cc native --mode safe
       - name: Rotating seeds
         run: |
           start=$((1000 + (GITHUB_RUN_NUMBER % 500) * 200))
           echo "seeds $start..$((start + 200))"
           target/difftest --start "$start" --count 200 --cc gcc,clang,native
           target/difftest --start "$((start + 100000))" --count 600 --cc native --mode checked
+          target/difftest --start "$((start + 200000))" --count 200 --cc native --mode safe
 
   proof:
     # The proofs about the core language and the compiler's analyses (proofs/), the model of

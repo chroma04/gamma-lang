@@ -67,7 +67,7 @@ attributes too. One fact IR could carry and C cannot, `dereferenceable`, would b
 since a `^T` may dangle as long as it is not accessed (§18.4). Optimizing all of a program
 as one module, as a direct emitter would, gave 8% fewer instructions on the compiler (measured
 with ThinLTO over its C units). Against these gains stands a second native code generator,
-since the C back end stays for the seed, gcc, MinGW and Safe builds.
+since the C back end stays for the seed, gcc, MinGW and the other targets.
 
 A prototype of such an emitter, kept unmerged on the `llvm` branch for reference, confirmed
 this: lowering LIR to LLVM IR and optimizing the program with the runtime as one module
@@ -82,8 +82,8 @@ reading the mask's bytes as words, and the C back end now does the same
 What a back end of Gamma's own gains is build time, which the C compiler takes nearly all of,
 and that is what the native back end is for ([below](#the-native-back-end)): it makes
 machine code from the same LIR and builds most programs in a fraction of a second, so Debug
-builds for x86-64 use it where they can. It is for Linux on x86-64 and AArch64, has no Safe
-mode, and its code is on average no faster than Clang's, so C stays the default for the other
+builds for x86-64 use it where they can. It is for Linux on x86-64 and AArch64 (Safe
+builds: x86-64 only so far), and its code is on average no faster than Clang's, so C stays the default for the other
 modes.
 
 ### Demand-driven semantic analysis
@@ -116,7 +116,7 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/check/` | checking function bodies and lowering them to TIR: expressions, calls, methods, patterns, `match`, exhaustiveness, literal inference, effects, handlers, iterators, generics, escape and dangling-pointer checks, continuations, `@stack_size`, format templates, vectors; the `gamma tir` dump |
 | `compiler/tir/` | the typed intermediate representation, compile-time values, deep copies for generic instances |
 | `compiler/eval/` | compile-time evaluation (spec §17) over TIR |
-| `compiler/lir/` | LIR, function bodies lowered from TIR for the back ends (the interpreter compiles from it in `interp/vm_lir*.gm`): its instructions (`lir.gm`), the lowering (`lower.gm`, `lower_ctrl.gm`, `lower_pat.gm`), the removal of proven bounds and slicing checks (`checks.gm`), which functions are specialized for a handler (`spec.gm`), the verifier (`verify.gm`), the `gamma lir` dump (`dump.gm`) and the census of checks that `--notes` reports (`notes.gm`) |
+| `compiler/lir/` | LIR, function bodies lowered from TIR for the back ends (the interpreter compiles from it in `interp/vm_lir*.gm`): its instructions (`lir.gm`), the lowering (`lower.gm`, `lower_ctrl.gm`, `lower_pat.gm`), the removal of proven bounds and slicing checks (`checks.gm`), which functions are specialized for a handler (`spec.gm`), what the back ends share for Safe builds (`safe.gm`: which locals are objects, where they begin and end, which loops poll, which code frees nothing), the verifier (`verify.gm`), the `gamma lir` dump (`dump.gm`) and the census of checks that `--notes` reports (`notes.gm`) |
 | `compiler/interp/` | the interpreter |
 | `compiler/cgen/` | the C back end |
 | `compiler/native/` | the native back end: x86-64 and AArch64 machine code for Linux |
@@ -735,7 +735,7 @@ operating system, the architecture and whether `f16` exists.
 | `types.gm`, `layout.gm` | C representations of types (typed structs, blobs, Safe shadow-bearing blobs, mirrors), type descriptors for `@write`; target and pointer-layout queries (layouts come from `sema/layout.gm`) |
 | `safe.gm` | native GIMSO InvisiCaps code generation for Safe builds (`--mode=safe`): capability tracking, checked loads/stores, FFI boundary marshalling and C callback wrappers |
 | `safe_views.gm` | in Safe builds, the bounds that repeated accesses through one pointer keep in local variables, and where they are forgotten |
-| `safe_scopes.gm` | in Safe builds, where the addressed locals of a function begin and end to live, and which loops must poll for reclamation |
+| `safe_scopes.gm` | in Safe builds, the code that begins and ends the addressed locals of a function, where `lir/safe.gm` says |
 | `func.gm`, `fngen.gm` | functions: frames, scopes, the exit ladders; the state of generating one function |
 | `lirc.gm`, `lirc_ctrl.gm`, `lirc_split.gm` | function bodies, translated from their LIR; control flow and handlers; long lists of instructions in C blocks and helpers |
 | `expr.gm`, `calls.gm` | values, coercions, `in`, `return`/`break` targets; calls, effects, equality |
@@ -1446,7 +1446,7 @@ semantics are §18.7 of the specification.
   stack of capabilities. A named local begins and ends with its scope
   (`gm_safe_local_begin`/`end`), so a pointer kept from one iteration of a loop to
   the next, or taken out of a block, traps. LIR's `End`, lowered only in Safe builds,
-  marks where the scope ends when no jump leaves it before; `cgen/safe_scopes.gm`
+  marks where the scope ends when no jump leaves it before; `lir/safe.gm`
   finds where jumps leave it and where it begins again. Compiler temporaries end with the innermost loop's iteration, or the frame.
 - **Reclamation.** An access is a check followed by a use, and another thread may
   free the memory in between. So freed memory, its shadow and its table slot are
@@ -1520,7 +1520,7 @@ x86-64 that name no back end (`prefers_native` in `driver/machine.gm`); if a pro
 it does not have, `generate_program` goes on with the C back end. `driver/machine.gm` links the object with the runtime by the
 system's `cc`; the runtime is the same C as ever (`gm_rt.c`, with `rt_native.c` after it),
 compiled once for each mode and set of flags and kept in the cache directory. What the back
-end does not do yet is Safe mode, `#callconv(.Win64)` pointers and other targets.
+end does not do yet is Safe mode for AArch64, `#callconv(.Win64)` pointers and other targets.
 
 The compiler's own form of a function (`ir.gm`) is a control-flow graph of basic blocks over
 values that are each written once (SSA), with phis at joins. An integer in a register is
@@ -1533,6 +1533,7 @@ type needs no instruction; integers over 64 bits are two words in memory.
 | `data.gm` | the symbols and static data of the object file |
 | `lower.gm`, `lower_fn.gm`, `lower_inst.gm`, `lower_with.gm`, `lower_arith.gm`, `lower_builtin.gm`, `lower_type.gm`, `lower_const.gm`, `lower_main.gm` | LIR to the graph: functions, the C calling convention of foreign code, handlers and unwinding, checked arithmetic, builtins, type descriptors, constants, the program's entry and the order of the passes |
 | `lower_simd.gm`, `lower_vector.gm` | operations of `#simd` types: on whole SSE2 registers where the instruction set has them, or else lane by lane |
+| `lower_safe.gm`, `lower_access.gm` | Safe builds: capabilities, the objects of the program and calls of C; the checks of accesses |
 | `lower_asm.gm` | `@asm`: a C function around the same statement in GNU C, since the template and the constraints are the C compiler's to understand |
 | `sroa.gm` | stack slots to values |
 | `opt.gm` | the simplifications: constants, algebra, common subexpressions, loads whose value is known, branches that are decided, division by constants, vector operations |
@@ -1588,6 +1589,25 @@ code sees them: type descriptors, evidence frames, fibers' entry functions, `#ex
 `foreign` functions with the convention of the system (System V, or AAPCS64: `place_c` in `lower_fn.gm`). Between
 Gamma functions an aggregate goes by address. `rt_native.c` asserts the layout of each struct
 that generated code touches.
+
+Safe builds use the runtime of the C back end's ([above](#safe-builds-native-gimso-invisicaps)),
+with the same objects, shadows and messages. While a function is lowered, each address has a
+*side* (`Side` in `lower_safe.gm`), which says what its memory is: nothing the program can point
+to; a value in flight, whose words have their capabilities a fixed distance after them; or
+memory behind a pointer, with the pointer's capability. The functions that load, store and copy
+look at the side, so the rest of the lowering does not know about capabilities, and an address
+whose side was lost has none and traps, rather than going unchecked. A pointer is passed and
+returned as two words. `sroa.gm` splits a value in flight like any other slot. The capabilities of
+static data are constants in the code (`static_cap`), which the runtime compares with those it
+gives out when the program starts.
+
+An access checks its object inline (`reach` in `lower_access.gm`): the generation and flags in the
+record, the bounds, and for a local, that it is this thread's. Whatever is unusual goes to the
+runtime's own check, in cold code, which traps or does the access. In code that frees nothing
+(`lir.quiet`) what was read of the record is kept in a view, a stack slot that `sroa.gm` turns into
+values, so accesses to one object in a loop read its record once; and accesses to the fields
+behind one pointer share the check of the whole. Accesses that name a variable need no check, only the
+upkeep of its shadow.
 
 With `-g`, lowering puts a `Line` instruction where the place in the source changes. It does
 nothing but become a row of the line table, so optimized builds have lines too, also those of

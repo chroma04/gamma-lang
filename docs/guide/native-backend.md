@@ -10,6 +10,7 @@ has no interpreter; `gamma repl` always uses it). Without the option:
 - **Debug builds on x86-64 Linux** use the native back end. A program that needs something it
   lacks, or a build with `CFLAGS`, goes through C, without a word: the program does the same.
 - **All other builds** go through C: Checked, Fast and Safe ones, and other targets.
+  `--backend=native` makes any of the first three on x86-64 Linux, too.
 
 ```sh
 gamma run main.gm                      # a Debug build, native on x86-64 Linux, and run it
@@ -41,9 +42,10 @@ compiler. The conformance suite runs each `run` test through all three.
   (with `--backend=interp`, `gamma run` compiles such a program and runs it natively, and
   `gamma test` does the same for the tests that need it).
 
-The build modes (`--mode=debug|checked|safe|fast`) work on all, but for Safe on the native one: Debug and Checked builds
+The build modes (`--mode=debug|checked|safe|fast`) work on all: Debug and Checked builds
 keep every check, and Fast builds remove them (§18). Safe builds (`--mode=safe`) enforce full
-runtime memory safety natively in the C back end and runtime (the interpreter treats Safe as Checked).
+runtime memory safety, with the same checks and messages through C and, on x86-64, by the native
+back end; the interpreter treats Safe as Checked.
 
 ## The native back end
 
@@ -55,7 +57,7 @@ packages work as with the C back end. The C compiler also makes a function of ea
 which the program calls. These do not work yet, and are errors that say to use `--backend=c`
 if the build asked for the native back end:
 
-- Safe builds (`--mode=safe`) and `--emit-c`;
+- Safe builds (`--mode=safe`) for AArch64, and `--emit-c`;
 - calls through pointers with `#callconv(.Win64)`;
 - other targets, and freestanding programs.
 

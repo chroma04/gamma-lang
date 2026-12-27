@@ -154,25 +154,7 @@ collect_dsts :: fn(body: []const lir.Inst, out: ^hash_map.HashMap(u32, bool)) ne
     })
 }
 
-/// Calls `f` on each instruction of `insts`, at any depth.
-visit_insts :: fn(insts: []const lir.Inst, f: fn(i: ^const lir.Inst) needs Alloc) needs Alloc {
-    for k in 0..insts.len {
-        i := &insts[k];
-        f(i);
-        match i.op {
-            .Block(_, b) => .Loop(_, b) => .DebugOnly(b) => .Defer(_, b) => visit_insts(b, f),
-            .If(_, a, b) => {
-                visit_insts(a, f);
-                visit_insts(b, f)
-            }
-            .With(_, _, a, _, b) => {
-                visit_insts(a, f);
-                visit_insts(b, f)
-            }
-            _ => {}
-        }
-    }
-}
+visit_insts :: lir.visit_insts
 
 lir_value_unsupported :: fn(g: ^Gen, v: lir.Value) -> ?string needs sema.Load {
     .Word(t, bits) = v else return null;
@@ -238,7 +220,7 @@ pub LirC :: struct {
     /// Neither is built.
     folded: []?string,
     /// In Safe builds, where the locals of blocks begin and end.
-    safe_scopes: ?SafeScopes = null,
+    safe_scopes: ?lir.SafeScopes = null,
     /// Safe mode: where the pointer in each temporary comes from (`lc_origin`).
     origins: []string,
 }
@@ -292,7 +274,10 @@ lir_body :: fn(fg: ^FnGen, func: ^const lir.Func) -> Unsup!() needs sema.Load {
     for _ in 0..func.labels { labels.push(str.format("gm_lb{}", fg.fresh())) }
     folded := fold_const_args(fg, func);
     c := LirC(fg: fg, f: func, origins: make_fill(func.temps.len, ""), folded: folded, temps: temps, labels: labels.items, lazy: make_fill(func.temps.len, ?Lazy(null)), str_bytes: make_fill(T: ?[]const u8, func.temps.len, null), uses: temp_uses(func), run_gen: make_fill(func.temps.len, u32(0)), run_last: make_fill(func.temps.len, usize(0)), blob: make_fill(func.temps.len, u8(0)), pending: list(u32), nested_fns: has_nested(fg.g, fg.fid), open: list(OpenBlock), installing: list(Installing));
-    if fg.g.opts.safe { c.safe_scopes = safe_scopes(fg, func) }
+    if fg.g.opts.safe {
+        up := safe_upvar_addressed(fg.g);
+        c.safe_scopes = lir.safe_scopes(fg.g.prog, fg.fid, func, fg.safe_addr, &up)
+    }
     fg.lirc = &c;
     // The function's body is a block: its defers run when it returns.
     fg.scopes.push(fg.block_scope(null));
@@ -1324,7 +1309,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
         }
         .Loop(_, body) => {
             fg.line("for (;;) {");
-            if fg.g.opts.safe and safe_loop_polls(body) { fg.line("GM_SAFE_POLL();") }
+            if fg.g.opts.safe and lir.loop_polls(body) { fg.line("GM_SAFE_POLL();") }
             try c.lc_nested(body);
             fg.line("}")
         }

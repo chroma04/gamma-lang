@@ -25,10 +25,10 @@ lower_type_fn :: fn(g: ^Gen, kind: u8, t: Ty, sym: u32) needs Alloc {
     x := b.param(.I64);
     y := b.param(.I64);
     r := match kind {
-        k where k is FN_EQ => b.equal_at(t, x, y, true),
-        k where k is FN_LESS => b.less_at(t, x, y),
+        k where k is FN_EQ => b.equal_at(t, b.in_flight(t, x), b.in_flight(t, y), true),
+        k where k is FN_LESS => b.less_at(t, b.in_flight(t, x), b.in_flight(t, y)),
         // `y` is the state of the hash.
-        _ => b.mix_at(t, x, y, true),
+        _ => b.mix_at(t, b.in_flight(t, x), y, true),
     };
     b.end(Ins(op: .Ret, ty: .I64, a: r));
     b.f.inline = null;
@@ -67,10 +67,10 @@ less_at :: fn(b: ^Body, t: Ty, x, y: u32) -> u32 needs Alloc {
             }
         }
         .Slice(_, elem) => {
-            p := b.get_mem(.I64, x);
-            q := b.get_mem(.I64, y);
             pn := b.get_mem(.I64, x, 8);
             qn := b.get_mem(.I64, y, 8);
+            p := b.readable(elem, b.get_ptr(x), pn);
+            q := b.readable(elem, b.get_ptr(y), qn);
             shorter := b.cmp(.Ult, pn, qn);
             n := b.choose(shorter, pn, qn);
             size := g.size_of(elem);
@@ -130,7 +130,7 @@ mix_at :: fn(b: ^Body, t: Ty, a: u32, h0: u32, here: bool) -> u32 needs Alloc {
         .Scalar(_) => return b.mix(t, b.value_at(t, a), h0),
         .Mem => {}
     }
-    if not here and g.compare_cost(t) > INLINE_COMPARE { return b.call_c(g.type_fn(FN_HASH, t), .I64, [_]u32(a, h0)[..]) }
+    if not here and g.compare_cost(t) > INLINE_COMPARE { return b.call_c(g.type_fn(FN_HASH, t), .I64, [_]u32(b.canonical(t, a), h0)[..]) }
     offs := g.s.layout(t).offsets;
     h := h0;
     match g.kind_of(t) {
@@ -139,7 +139,7 @@ mix_at :: fn(b: ^Body, t: Ty, a: u32, h0: u32, here: bool) -> u32 needs Alloc {
         .Array(len, elem, _) => return b.mix_elems(elem, a, b.int(len.to(i64)), h),
         .Slice(_, elem) => {
             n := b.get_mem(.I64, a, 8);
-            return b.mix_elems(elem, b.get_mem(.I64, a), n, b.mix_word(h, n))
+            return b.mix_elems(elem, b.readable(elem, b.get_ptr(a), n), n, b.mix_word(h, n))
         }
         .Optional(inner) => {
             some := b.get_mem(.U8, a, offs[1]);

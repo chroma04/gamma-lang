@@ -58,7 +58,7 @@ direct_perform :: fn(b: ^Body, k: ^const KnownHandler, op: u32, vals: []const Va
     ts := list(Ty);
     if k.is_decl {
         self := def.locals[def.params[0]].ty;
-        vs.push(b.value_at(self, env));
+        vs.push(b.value_at(self, b.in_flight(self, env)));
         ts.push(self)
     } else {
         to.env = env
@@ -88,20 +88,35 @@ native_op :: fn(b: ^Body, eff: ^const EffectRef, op: u32, vals: []const Val, ret
     is_out := amb.out is eff.eff;
     if op is 1 { return b.terminal(ret, if is_out => 1 else 2) }
     (p, n) := b.slice_parts(vals[0]);
-    b.do_rt(if is_out => "gm_write_out" else "gm_write_err", [_]u32(p, n)[..]);
+    f := if is_out => "gm_write_out" else "gm_write_err";
+    if g.opts.safe {
+        xs := list(u32);
+        xs.extend([_]u32(b.sym_addr(g.m.extern(f)), b.bare(p), b.cap_of(p), n)[..]);
+        b.where_args(b.span, &xs);
+        b.do_rt("gm_safe_write", xs.items);
+        return .Unit
+    }
+    b.do_rt(f, [_]u32(p, n)[..]);
     .Unit
 }
 
 /// The program's arguments, a slice of strings.
 env_args :: fn(b: ^Body) -> Val needs Alloc {
     n := b.slot_bytes(8, 8);
-    p := b.call_rt("gm_args", .I64, [_]u32(n)[..]);
+    p := if b.g.opts.safe => b.call_ptr_rt("gm_args", [_]u32(n)[..]) else b.call_rt("gm_args", .I64, [_]u32(n)[..]);
     b.make_slice(p, b.get_mem(.I64, n))
 }
 
 /// The environment variable `name`, a `?string` of type `ret`.
 env_var :: fn(b: ^Body, ret: Ty, name: Val) -> Val needs Alloc {
-    (p, n) := b.slice_parts(name);
+    (p0, n) := b.slice_parts(name);
+    p := b.readable(b.g.s.tys.u8_ty(), p0, n);
+    if b.g.opts.safe {
+        // The runtime gives a pointer with its capability, then the length.
+        ev := b.slot_bytes(24, 8);
+        ok := b.call_rt("gm_env_var", .I64, [_]u32(p, n, ev, b.offset(ev, 16))[..]);
+        return b.optional(ret, b.op_imm(.And, ok, 0xff), fn() -> Val needs Alloc => b.make_slice(b.pointer(b.get_mem(.I64, ev), b.get_mem(.I64, ev, 8)), b.get_mem(.I64, ev, 16)))
+    }
     ev := b.slot_bytes(16, 8);
     ok := b.call_rt("gm_env_var", .I64, [_]u32(p, n, ev, b.offset(ev, 8))[..]);
     b.optional(ret, b.op_imm(.And, ok, 0xff), fn() -> Val needs Alloc => .At(ev))
@@ -144,16 +159,16 @@ ctl_perform :: fn(b: ^Body, n: u32, op: u32, vals: []const Val, tys: []const Ty,
     size: u64 = 8;
     al: u64 = 8;
     for t in tys {
-        a := g.align_of(t);
+        a := g.flight_align(t);
         al = al.max(a);
         size = round_up(size, a);
         offs.push(size);
-        size += g.size_of(t)
+        size += g.flight_size(t)
     }
     thunk := g.m.add_sym(Sym(name: "ctl clause", kind: .Code));
     req := b.slot_bytes(size, al);
     b.set_mem(.I64, req, n);
-    for k in 0..vals.len { b.store_at(tys[k], req, vals[k], offs[k]) }
+    for k in 0..vals.len { b.store_at(tys[k], b.in_flight(tys[k], b.offset(req, offs[k])), vals[k]) }
     res := if g.rep_of(ret) is .Unit => NONE else b.temp_slot(ret);
     b.do_rt("gm_ctl_perform", [_]u32(b.get_mem(.I64, n, NODE_FW), b.sym_addr(thunk), req, if res is NONE => b.int(0) else res)[..]);
     b.check_unwind();
@@ -170,7 +185,7 @@ ctl_perform :: fn(b: ^Body, n: u32, op: u32, vals: []const Val, tys: []const Ty,
     vs := list(Val);
     ts := list(Ty);
     for i, t in enumerate(tys) {
-        vs.push(c.value_at(t, r, offs[i]));
+        vs.push(c.value_at(t, c.in_flight(t, c.offset(r, offs[i]))));
         ts.push(t)
     }
     vs.push(.At(k));
@@ -229,7 +244,7 @@ lower_decl_clause :: fn(g: ^Gen, d: u32, op: u32, spec_: u32, sym: u32) needs Al
         t := def.locals[p].ty;
         how := g.passing(t);
         if i is 0 {
-            b.push_words(t, b.value_at(t, env), how, &words);
+            b.push_words(t, b.value_at(t, b.in_flight(t, env)), how, &words);
             continue
         }
         match how {
@@ -321,7 +336,10 @@ clause_spec :: fn(b: ^Body, id: u32, is_decl: bool) -> ?u32 needs sema.Load {
 }
 
 /// The address in the frame where the value of the `with` labeled `label` goes.
-with_result :: fn(b: ^Body, label: u32) -> u32 needs Alloc => b.offset(b.frame_addr, b.frame?.withs.get(label) or 0)
+with_result :: fn(b: ^Body, label: u32) -> u32 needs Alloc {
+    (off, t) := b.frame?.withs.get(label) or return b.frame_addr;
+    b.in_flight(t, b.offset(b.frame_addr, off))
+}
 
 /// The local that holds the value of the `with` whose end is block `l`, if it has one.
 result_local :: fn(b: ^const Body, l: u32) -> ?u32 {
@@ -331,7 +349,7 @@ result_local :: fn(b: ^const Body, l: u32) -> ?u32 {
 
 /// `with …` without a stack: the handlers are nodes in this function's frame while the body
 /// runs. A clause that leaves the `with` with a value writes it to the frame.
-with_inst :: fn(b: ^Body, l: u32, tl: u32, install_: []const lir.Inst, body: []const lir.Inst) needs sema.Load {
+with_inst :: fn(b: ^Body, at: usize, l: u32, tl: u32, install_: []const lir.Inst, body: []const lir.Inst) needs sema.Load {
     b.installing.push(Installing(label: tl, outer: b.cx, cur: b.cx, fw: b.int(0), known: list(KnownHandler)));
     b.insts(install_);
     ins := b.installing.pop()?;
@@ -350,9 +368,9 @@ with_inst :: fn(b: ^Body, l: u32, tl: u32, install_: []const lir.Inst, body: []c
     // which leave the value in the frame.
     target := crosses_defer(body, l);
     if target { b.scopes.push(new_scope(.With(exit_label(l), b.labels[l]))) }
-    b.scopes.push(new_scope(.With(tl, left)));
+    b.scopes.push(new_scope(.With(tl, left), at));
     defers := has_defer(body);
-    if defers { b.scopes.push(new_scope(.Block)) }
+    if defers { b.scopes.push(new_scope(.Block, at)) }
     b.nested(body);
     if defers { b.end_defers() }
     s := b.scopes.pop()?;
@@ -393,26 +411,42 @@ FIBER_ARG: u64 : 136
 FIBER_FN: u64 : 144
 FIBER_CX: u64 : 152
 FIBER_INST: u64 : 160
+/// The same in a Safe build, where `fn` has a capability.
+FIBER_CX_SAFE: u64 : 200
+FIBER_INST_SAFE: u64 : 208
+
+fiber_cx :: fn(g: ^const Gen) -> u64 => if g.opts.safe => FIBER_CX_SAFE else FIBER_CX
+
+fiber_inst :: fn(g: ^const Gen) -> u64 => if g.opts.safe => FIBER_INST_SAFE else FIBER_INST
+
+/// A new fiber of the `with` at `w` that starts with `start` on the stack `on`, with `size` bytes
+/// for its argument.
+fiber_new :: fn(b: ^Body, span: source.Span, w: u32, on: Val, start: u32, size: u64) -> u32 needs Alloc {
+    (p, n) := b.slice_parts(on);
+    xs := list(u32);
+    xs.extend([_]u32(w, b.bare(p))[..]);
+    if b.g.opts.safe { xs.push(b.cap_of(p)) }
+    xs.extend([_]u32(n, b.sym_addr(start), b.count(size))[..]);
+    b.where_args(span, &xs);
+    b.call_rt("gm_fiber_new", .I64, xs.items)
+}
 
 /// `with … on` the stack `on`: the body runs on a fiber, in a function of its own, and the
 /// clauses of its `ctl` operations run here.
-with_on :: fn(b: ^Body, span: source.Span, l: u32, tl: u32, install_: []const lir.Inst, on: lir.Value, body: []const lir.Inst) needs sema.Load {
-    (p, n) := b.slice_parts(b.val(on));
+with_on :: fn(b: ^Body, span: source.Span, at: usize, l: u32, tl: u32, install_: []const lir.Inst, on: lir.Value, body: []const lir.Inst) needs sema.Load {
+    stack := b.val(on);
     w := b.slot_bytes(WITH_SIZE, 8);
     b.zero_mem(w, WITH_SIZE);
     b.installing.push(Installing(label: tl, outer: b.cx, cur: b.cx, fw: w, known: list(KnownHandler)));
     b.insts(install_);
     ins := b.installing.pop()?;
-    f := b.outline_body(l, tl, body);
+    f := b.outline_body(at, l, body);
     b.set_mem(.I64, w, ins.cur, WITH_BODY_CX);
-    args := list(u32);
-    args.extend([_]u32(w, p, n, b.sym_addr(f), b.int(0))[..]);
-    b.where_args(span, &args);
-    fb := b.call_rt("gm_fiber_new", .I64, args.items);
+    fb := b.fiber_new(span, w, stack, f, 0);
     b.set_mem(.I64, fb, b.frame_addr, FIBER_FRAME);
     b.set_mem(.I64, fb, b.env, FIBER_ENV);
-    b.set_mem(.I64, fb, b.inst, FIBER_INST);
-    b.set_mem(.I64, fb, ins.cur, FIBER_CX);
+    b.set_mem(.I64, fb, b.inst, fiber_inst(b.g));
+    b.set_mem(.I64, fb, ins.cur, fiber_cx(b.g));
     b.call_site(span);
     b.do_rt("gm_with_go", [_]u32(w, fb)[..]);
     end_with :: fn(crossing: u32) needs sema.Load {
@@ -451,7 +485,7 @@ with_on :: fn(b: ^Body, span: source.Span, l: u32, tl: u32, install_: []const li
     b.goto(out);
     b.start(out);
     b.trap_imm(.Eq, b.unw(.S32, UNW_KIND), 0, "internal error: a `ctl` clause finished normally", span);
-    b.scopes.push(new_scope(.With(tl, left)));
+    b.scopes.push(new_scope(.With(tl, left), at));
     b.goto(b.ladder());
     s := b.scopes.pop()?;
     b.end_scope(s);
@@ -464,7 +498,7 @@ with_on :: fn(b: ^Body, span: source.Span, l: u32, tl: u32, install_: []const li
 
 /// The function that runs `body`, the body of the `with … on` `l`, on its fiber; the frame of
 /// this function is its frame too.
-outline_body :: fn(b: ^Body, l: u32, tl: u32, body: []const lir.Inst) -> u32 needs sema.Load {
+outline_body :: fn(b: ^Body, at: usize, l: u32, body: []const lir.Inst) -> u32 needs sema.Load {
     g := b.g;
     sym := g.m.add_sym(Sym(name: str.format("{} (with)", b.def?.name), kind: .Code));
     c := new_body(g, sym);
@@ -477,8 +511,8 @@ outline_body :: fn(b: ^Body, l: u32, tl: u32, body: []const lir.Inst) -> u32 nee
     fb := c.param(.I64);
     c.frame_addr = c.get_mem(.I64, fb, FIBER_FRAME);
     c.env = c.get_mem(.I64, fb, FIBER_ENV);
-    c.cx = c.get_mem(.I64, fb, FIBER_CX);
-    c.inst = c.get_mem(.I64, fb, FIBER_INST);
+    c.cx = c.get_mem(.I64, fb, fiber_cx(g));
+    c.inst = c.get_mem(.I64, fb, fiber_inst(g));
     c.debug_fn(b.fid);
     if g.opts.debug {
         // The record of this function stands in for that of the enclosing one.
@@ -493,18 +527,28 @@ outline_body :: fn(b: ^Body, l: u32, tl: u32, body: []const lir.Inst) -> u32 nee
         c.link_bt(b.fid, c.get_mem(.I64, prev))
     }
     c.set_up(b.lf?);
+    c.lives = b.lives;
+    c.span = b.span;
     for o in b.open { c.open.push(o) }
     c.open.push(OpenBlock(label: l, depth: 0, outline: c.outline));
-    c.block_body(l, body);
+    c.block_body(at, l, body);
     c.goto(c.labels[l]);
     c.start(c.labels[l]);
     c.goto(c.prop());
     c.start(c.prop());
+    if g.opts.safe {
+        // The locals of the body, which are in the enclosing frame, end with a fiber that an exit
+        // ends: the clause that cancelled it goes on.
+        whole := c.fresh();
+        c.when_false(c.unw(.S32, UNW_KIND), whole);
+        c.objects_left(at, true);
+        c.goto(whole);
+        c.start(whole)
+    }
     c.do_rt("gm_fiber_finish", [_]u32(fb)[..]);
     c.end(Ins(op: .Unreachable));
     if c.failed is not null { b.failed = c.failed }
     g.add_fn(&c.f);
-    _ = tl;
     sym
 }
 
@@ -518,24 +562,26 @@ new_fiber :: fn(b: ^Body, span: source.Span, t: Ty, args: []const lir.Value) -> 
     at := b.type_of(args[1]);
     f := b.use(args[0]);
     a := b.val(args[1]);
-    (p, n) := b.slice_parts(b.val(args[2]));
     sym := g.m.add_sym(Sym(name: "fiber", kind: .Code));
     c := new_body(g, sym);
     fb0 := c.param(.I64);
-    v := if g.rep_of(at) is .Unit => Val.Unit else c.value_at(at, c.get_mem(.I64, fb0, FIBER_ARG));
+    c.span = span;
+    v := if g.rep_of(at) is .Unit => Val.Unit else c.value_at(at, c.in_flight(at, c.get_mem(.I64, fb0, FIBER_ARG)));
     vals := [_]Val(v);
     tys := [_]Ty(at);
-    _ = c.call_ptr(c.get_mem(.I64, fb0, FIBER_FN), c.int(0), c.get_mem(.I64, fb0, FIBER_CX), not lir.within_sys(g.prog, &sig.effects), vals[..], tys[..], g.s.tys.unit());
+    hidden := not lir.within_sys(g.prog, &sig.effects);
+    code := c.get_mem(.I64, fb0, FIBER_FN);
+    cx := c.get_mem(.I64, fb0, fiber_cx(g));
+    unit := g.s.tys.unit();
+    if g.opts.safe { _ = c.call_checked(c.pointer(code, c.get_mem(.I64, fb0, FIBER_FN + 8)), cx, hidden, vals[..], tys[..], sig.ret) } else { _ = c.call_ptr(code, c.int(0), cx, hidden, vals[..], tys[..], unit) }
     c.end(Ins(op: .Ret, ty: .None));
     g.add_fn(&c.f);
     fw := b.get_mem(.I64, b.inst, NODE_FW);
-    xs := list(u32);
-    xs.extend([_]u32(fw, p, n, b.sym_addr(sym), b.int(g.size_of(at).to(i64)))[..]);
-    b.where_args(span, &xs);
-    fb := b.call_rt("gm_fiber_new", .I64, xs.items);
-    b.set_mem(.I64, fb, f, FIBER_FN);
-    b.set_mem(.I64, fb, b.get_mem(.I64, fw, WITH_BODY_CX), FIBER_CX);
-    if g.size_of(at) > 0 { b.store_at(at, b.get_mem(.I64, fb, FIBER_ARG), a) }
+    fb := b.fiber_new(span, fw, b.val(args[2]), sym, g.flight_size(at));
+    b.set_mem(.I64, fb, b.bare(f), FIBER_FN);
+    if g.opts.safe { b.set_mem(.I64, fb, b.cap_of(f), FIBER_FN + 8) }
+    b.set_mem(.I64, fb, b.get_mem(.I64, fw, WITH_BODY_CX), fiber_cx(g));
+    if g.size_of(at) > 0 { b.store_at(at, b.in_flight(at, b.get_mem(.I64, fb, FIBER_ARG)), a) }
     // A continuation is two words.
     k := b.call_rt("gm_fiber_cont", .I64, [_]u32(fw, fb)[..]);
     k1 := b.add(Ins(op: .Res2, a: k));
@@ -552,12 +598,12 @@ exit_inst :: fn(b: ^Body, kind: lir.Exit, v: ?lir.Value) needs sema.Load {
         .Break(.Label(levels, label)) => {
             if x? = v {
                 f := lir.ancestor(g.s, b.fid, levels) or b.fid;
-                if off? = g.frame_of(f).withs.get(label) { b.store_at(b.type_of(x), b.frame_up(levels), b.val(x), off) }
+                if r? = g.frame_of(f).withs.get(label) { b.store_at(b.type_of(x), b.in_flight(r.1, b.offset(b.frame_up(levels), r.0)), b.val(x)) }
             }
             if levels is 0 => b.exit_here(EXIT_BREAK, label, NONE) else b.exit_to(EXIT_BREAK, b.frame_up(levels), b.int(i64(label)), NONE)
         }
         .Break(.InstallingWith) => {
-            if x? = v { b.store_at(b.type_of(x), b.get_mem(.I64, b.inst, NODE_RESULT), b.val(x)) }
+            if x? = v { b.store_at(b.type_of(x), b.in_flight(b.type_of(x), b.get_mem(.I64, b.inst, NODE_RESULT)), b.val(x)) }
             b.exit_to(EXIT_BREAK, b.get_mem(.I64, b.inst, NODE_FRAME), b.get_mem(.U32, b.inst, NODE_LABEL), NONE)
         }
         .Continue(.Label(levels, label)) => if levels is 0 => b.exit_here(EXIT_CONTINUE, label, NONE) else b.exit_to(EXIT_CONTINUE, b.frame_up(levels), b.int(i64(label)), NONE),
@@ -571,7 +617,7 @@ exit_inst :: fn(b: ^Body, kind: lir.Exit, v: ?lir.Value) needs sema.Load {
                 t := b.type_of(x);
                 if g.kind_of(t) is not .Never {
                     y := b.val(x);
-                    at := if levels is 0 => b.ret_addr() else b.offset(b.frame_up(levels), g.frame_of(f).ret);
+                    at := if levels is 0 => b.ret_addr() else b.in_flight(ret, b.offset(b.frame_up(levels), g.frame_of(f).ret));
                     b.store_at(t, at, y);
                     if g.kind_of(ret) is .Result(_) and y is .At(_) { is_err = b.is_error(ret, b.scalar_at(y)) }
                 }
@@ -621,6 +667,9 @@ write :: fn(b: ^Body, span: source.Span, sink: lir.Sink, pieces: []const []const
         r := b.call_rt(str.format("gm_nt_{}{}", name, suffix), .I64, xs.items);
         b.when_true(b.op_imm(.And, r, 0xff), b.ladder())
     };
+    // In a Safe build, how many capabilities come after a value of type `t`.
+    caps :: fn(t: Ty) -> u64 needs Alloc => if g.has_caps(t) => g.dist_of(t) / 8 else 0;
+    text :: fn(p, n: u32) needs sema.Load => if g.opts.safe => go("text", [_]u32(b.bare(p), b.cap_of(p), n)[..]) else go("text", [_]u32(p, n)[..]);
     if tb? = table {
         n := u64(args.len);
         ptrs := b.slot_bytes((n * 8).max(8), 8);
@@ -628,7 +677,8 @@ write :: fn(b: ^Body, span: source.Span, sink: lir.Sink, pieces: []const []const
         for k, a in enumerate(args) {
             t := b.type_of(a);
             b.set_mem(.I64, ptrs, b.addr_of(t, b.val_now(a)), u64(k) * 8);
-            d.put_ptr(g.desc(t))
+            d.put_ptr(g.desc(t));
+            if g.opts.safe { put_int(&d.bytes, caps(t), 8) }
         }
         if n is 0 { d.put_ptr(NONE) }
         go("table", [_]u32(b.use(tb), ptrs, b.sym_addr(g.m.add_data("", d)))[..]);
@@ -636,17 +686,20 @@ write :: fn(b: ^Body, span: source.Span, sink: lir.Sink, pieces: []const []const
     }
     str_ty := g.s.tys.string_ty();
     for k, piece in enumerate(pieces) {
-        if piece.len > 0 { go("text", [_]u32(b.sym_addr(g.m.text(piece)), b.int(piece.len.to(i64)))[..]) }
+        if piece.len > 0 { text(b.static_ptr(g.m.text(piece), u64(piece.len) + 1), b.int(piece.len.to(i64))) }
         if k >= args.len { continue }
         t := b.type_of(args[k]);
         custom := k < specs.len and not tir.is_default_spec(&specs[k]);
         v := b.val_now(args[k]);
         if t is str_ty and not custom {
             (p, n) := b.slice_parts(v);
-            go("text", [_]u32(p, n)[..]);
+            text(p, n);
             continue
         }
-        go("value", [_]u32(b.sym_addr(g.desc(t)), b.addr_of(t, v), if custom => b.sym_addr(g.spec_sym(&specs[k])) else b.int(0))[..])
+        xs := list(u32);
+        xs.extend([_]u32(b.sym_addr(g.desc(t)), b.addr_of(t, v), if custom => b.sym_addr(g.spec_sym(&specs[k])) else b.int(0))[..]);
+        if g.opts.safe { xs.push(b.count(caps(t))) }
+        go("value", xs.items)
     }
 }
 
@@ -707,8 +760,14 @@ spec_sym :: fn(g: ^Gen, s: ^const tir.FmtSpec) -> u32 needs Alloc {
 template_sym :: fn(g: ^Gen, t: ^const tir.TemplateTable) -> u32 needs Alloc {
     pieces := new_data(8, true);
     for p in t.pieces {
-        pieces.put_ptr(g.m.text(p));
-        put_int(&pieces.bytes, u64(p.len), 8)
+        s := g.m.text(p);
+        pieces.put_ptr(s);
+        put_int(&pieces.bytes, u64(p.len), 8);
+        if g.opts.safe {
+            cap := new_data(8, true);
+            put_int(&cap.bytes, g.data_cap(s, u64(p.len) + 1, true).bits(u64), 8);
+            pieces.put_ptr(g.shared(cap))
+        }
     }
     index := new_data(8, true);
     specs := new_data(8, true);

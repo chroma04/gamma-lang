@@ -325,6 +325,7 @@ does nothing:
 | `ubsan` | builds for the host with `-fsanitize=undefined -fno-sanitize-recover=undefined`, in each test's own mode: a report stops the program | gcc or Clang (`CC`) with the sanitizer runtime |
 | `asan` | builds for the host with `-fsanitize=address -fno-omit-frame-pointer`, in each test's own mode, with leak checking and also for the Safe builds of `tests/conformance/safe` (`ASAN_OPTIONS=detect_leaks=1:allocator_may_return_null=1`): a report stops the program | gcc or Clang (`CC`) with the sanitizer runtime (`libclang-rt-*-dev` on Debian and Ubuntu) |
 | `native` | builds with the native back end, in Checked mode for the tests in the default mode, so that it optimizes them | x86-64 Linux |
+| `native-safe` | makes Safe builds with the native back end, as `safe` does through C, also of the tests in `tests/conformance/safe` | x86-64 Linux |
 | `aarch64-native`, `aarch64-native-debug` | build with the native back end for AArch64 Linux, in Checked mode as `native` does and in each test's own mode, and run under qemu-user | as `aarch64` |
 
 ```sh
@@ -350,7 +351,7 @@ sanitizer reports) is marked `//! ubsan: skip <reason>`. Nor may they have memor
 leaks; a test whose behavior AddressSanitizer changes by design (a stack overflow, which it
 reports itself instead of the trap, as these builds have no stack probes) is marked
 `//! asan: skip <reason>`. On x86-64 and AArch64 Linux the `run` and `test` tests also run through the
-native back end, in their own mode; a test of something it does not have yet is marked
+native back end, in their own mode (the Safe ones on x86-64 only); a test of something it does not have yet is marked
 `//! native_backend: skip <reason>`. The runtime tells the sanitizer of every switch between fibers
 (`__sanitizer_start_switch_fiber`), so fibers on stacks of any kind are checked like the
 thread's own. CI has a job for each lane (the s390x one also runs the C runtime tests, the

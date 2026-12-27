@@ -1,0 +1,850 @@
+// Safe builds (`--mode=safe`, spec §18.7): the capabilities of pointers, and the checks of the
+// memory that they reach.
+//
+// In memory that the program has pointers to, values have the layout that they have in any
+// build, and the capabilities of the pointers are in the shadow of the object they are in
+// (`gm_cap.aux` in the runtime). A value in flight has its capabilities with it: a pointer is
+// two values, the second noted as the first one's `Side`, and an aggregate that may hold
+// pointers is in a slot of twice its size, with a word for the capability of each word of the
+// value after it (`flight_size`). `sroa.gm` makes values of such slots like of any other.
+//
+// So the code that lowers an access need not know where it goes: the address says. The side of
+// an address that a pointer gave is the pointer's capability, and `get_mem`, `set_mem`,
+// `copy_mem` and what is built of them check the access and keep the shadow; that of an address
+// in a value in flight says how far away the capabilities are. An address without a side is of
+// memory that the program cannot reach, such as a handler's node, or of a value without
+// pointers. (A pointer whose side was lost has no capability, and traps.)
+
+/// What is known of the memory at an address.
+Side :: enum {
+    None,
+    /// It is in a value in flight, `mis` bytes past a multiple of 8 (`UNSURE`: that is not
+    /// known). The capability of the word there is `dist` bytes past it.
+    Flight(dist: u64, mis: u8),
+    /// A pointer of the program, with the capability in this value.
+    Cap(u32),
+}
+
+UNSURE: u8 : 0xff
+
+/// The capability of all memory of C, `GM_SAFE_FOREIGN_CAP` of the runtime.
+FOREIGN_CAP: i64 : (1 << 28) | 1
+
+/// The flags of a capability that static data has (`GM_CAP_*`).
+CAP_READONLY: u64 : 1 << 2
+CAP_FUNC: u64 : 1 << 3
+
+// ---------------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------------
+
+/// Whether values of type `t` have capabilities with them: this is a Safe build and one may hold
+/// a pointer. (Function and handler values are the compiler's own, which the program cannot take
+/// apart.)
+has_caps :: fn(g: ^Gen, t: Ty) -> bool needs Alloc {
+    if not g.opts.safe { return false }
+    if x? = g.held.get(t.id) { return x }
+    any :: fn(ts: []const Ty) -> bool needs Alloc {
+        for x in ts { if g.has_caps(x) { return true } }
+        false
+    };
+    r := match g.kind_of(t) {
+        .Rawptr => .Ptr(_) => .ManyPtr(_) => .FnPtr(_) => .Slice(_) => true,
+        .Array(_, elem, _) => g.has_caps(elem),
+        .Optional(inner) => g.has_caps(inner),
+        .Tuple(elems, _) => any(elems),
+        .Result(err, ok) => g.has_caps(err) or g.has_caps(ok),
+        .Adt(id, _) => match g.s.adts[id].kind {
+            .Struct(def) => {
+                found := false;
+                if def.bits is null { for f in def.fields { found = found or g.has_caps(f.ty) } }
+                found
+            }
+            .CUnion(fields) => {
+                found := false;
+                for f in fields { found = found or g.has_caps(f.ty) }
+                found
+            }
+            .Union(_, variants) => {
+                found := false;
+                for v in variants { if p? = v.payload { found = found or g.has_caps(p) } }
+                found
+            }
+        }
+        _ => false,
+    };
+    g.held.put(t.id, r);
+    r
+}
+
+/// Whether `t` is a pointer, a function pointer or an optional one, in a Safe build.
+is_fat :: fn(g: ^Gen, t: Ty) -> bool => g.opts.safe and (match g.kind_of(t) {
+    .Rawptr => .Ptr(_) => .ManyPtr(_) => .FnPtr(_) => true,
+    .Optional(inner) => g.s.is_nullable_pointer(inner),
+    _ => false,
+})
+
+/// How far the capabilities of a value of type `t` are from its bytes.
+dist_of :: fn(g: ^Gen, t: Ty) -> u64 needs Alloc => round_up(g.size_of(t), 8)
+
+/// The size of a value of type `t` in flight, with its capabilities.
+flight_size :: fn(g: ^Gen, t: Ty) -> u64 needs Alloc => if g.has_caps(t) => 2 * g.dist_of(t) else g.size_of(t)
+
+flight_align :: fn(g: ^Gen, t: Ty) -> u64 needs Alloc => if g.has_caps(t) => g.align_of(t).max(8) else g.align_of(t)
+
+// ---------------------------------------------------------------------------------
+// Sides
+// ---------------------------------------------------------------------------------
+
+side_of :: fn(b: ^const Body, v: u32) -> Side => if usize(v) < b.sides.len => b.sides[v] else .None
+
+/// The value `v` with the side `s`: another name of it if it has a side already.
+with_side :: fn(b: ^Body, v: u32, s: Side) -> u32 needs Alloc {
+    if not b.g.opts.safe { return v }
+    x := v;
+    match b.side_of(v) {
+        .None => if s is .None { return v }
+        _ => {
+            i := b.f.ins[v];
+            x = b.add(if i.op in (.Slot, .Sym, .TlsAddr, .Iconst) => i else Ins(op: .Copy, a: v))
+        }
+    }
+    while b.sides.len <= usize(x) { b.sides.push(.None) }
+    b.sides[x] = s;
+    x
+}
+
+/// The address `v` without a side.
+bare :: fn(b: ^Body, v: u32) -> u32 needs Alloc => b.with_side(v, .None)
+
+/// The pointer to `v` with the capability `c`.
+pointer :: fn(b: ^Body, v, c: u32) -> u32 needs Alloc => b.with_side(v, .Cap(c))
+
+/// The capability of the pointer `v`; none if it has none.
+cap_of :: fn(b: ^Body, v: u32) -> u32 needs Alloc => if .Cap(c) = b.side_of(v) => c else b.int(0)
+
+/// The address `v` as a pointer that the program has, to use in any way.
+as_pointer :: fn(b: ^Body, v: u32) -> u32 needs Alloc => if .Cap(c) = b.side_of(v) => b.pointer(v, c) else v
+
+/// The pointer `v` as the address of an access, which is checked whatever it is.
+program_address :: fn(b: ^Body, v: u32) -> u32 needs Alloc {
+    if not b.g.opts.safe or b.side_of(v) is .Cap(_) { return v }
+    b.pointer(v, b.int(0))
+}
+
+/// The address `v` of a value of type `t` as it is in flight on its own.
+in_flight :: fn(b: ^Body, t: Ty, v: u32) -> u32 needs Alloc => if b.g.has_caps(t) => b.with_side(v, .Flight(dist: b.g.dist_of(t), mis: 0)) else b.bare(v)
+
+/// The address of the value of type `t` at `a` where it is as in flight on its own: a copy, if
+/// it is part of another or in memory of the program.
+canonical :: fn(b: ^Body, t: Ty, a: u32) -> u32 needs Alloc {
+    if not b.g.opts.safe { return a }
+    s := b.side_of(a);
+    if b.g.has_caps(t) {
+        if .Flight(d, 0) = s and d is b.g.dist_of(t) { return a }
+    } else if s is not .Cap(_) {
+        return a
+    }
+    x := b.temp_slot(t);
+    b.copy_mem(x, a, b.g.size_of(t));
+    x
+}
+
+/// The side of the address `n` bytes past one with the side `s`.
+moved :: fn(s: Side, n: u64) -> Side => match s {
+    .Flight(d, m) => if m is UNSURE => s else .Flight(dist: d, mis: ((u64(m) + n) % 8).to(u8)),
+    _ => s,
+}
+
+/// The side of the address some number of elements of `size` bytes past one with the side `s`.
+stepped :: fn(s: Side, size: u64) -> Side => match s {
+    .Flight(d, _) => if size % 8 is 0 => s else .Flight(dist: d, mis: UNSURE),
+    _ => s,
+}
+
+/// `to`, `n` bytes past `from`, with the side it has for that.
+further :: fn(b: ^Body, to, from: u32, n: u64) -> u32 needs Alloc {
+    x := b.take_side(to, from, fn(s: Side) -> Side => moved(s, n));
+    s := b.spot_of(from);
+    if s.own => b.owned(x) else if s.base is not NONE => b.set_spot(x, Spot(base: s.base, at: s.at + n, size: s.size)) else x
+}
+
+/// `to` with the side that `f` makes of that of `from`.
+take_side :: fn(b: ^Body, to, from: u32, f: fn(s: Side) -> Side) -> u32 needs Alloc {
+    s := b.side_of(from);
+    if s is .None => to else b.with_side(to, f(s))
+}
+
+// ---------------------------------------------------------------------------------
+// Capabilities in flight
+// ---------------------------------------------------------------------------------
+
+/// The number `v` as a value.
+count :: fn(b: ^Body, v: u64) -> u32 needs Alloc => b.int(v.bits(i64))
+
+/// The capability of the word at `a`, which is in flight.
+flight_cap :: fn(b: ^Body, a: u32, dist: u64, mis: u8) -> u32 needs Alloc {
+    if mis is 0 { return b.get_mem(.I64, b.bare(b.offset(a, dist))) }
+    if mis is not UNSURE { return b.int(0) }
+    raw := b.bare(a);
+    low := b.op_imm(.And, raw, 7);
+    c := b.get_mem(.I64, b.offset(b.op2(.Sub, raw, low), dist));
+    b.choose(low, b.int(0), c)
+}
+
+/// Forgets the capabilities of the words that the `n` bytes at `a`, in flight, are in.
+flight_clear :: fn(b: ^Body, a: u32, dist: u64, mis: u8, n: u64) needs Alloc {
+    if n is 0 { return }
+    if mis is UNSURE {
+        b.do_rt("gm_nt_flight_clear", [_]u32(b.bare(a), b.count(dist), b.count(n))[..]);
+        return
+    }
+    words := round_up(u64(mis) + n, 8);
+    // Back to the start of the word that `a` is in.
+    at := b.bare(b.offset(a, dist - u64(mis)));
+    if words is 8 => b.set_const(.I64, at, 0) else b.zero_mem(at, words)
+}
+
+/// Copies the capabilities of the `n` bytes at `src`, of side `from`, to those at `dst`.
+flight_copy :: fn(b: ^Body, dst, src: u32, dist: u64, mis: u8, from: Side, n: u64) needs Alloc {
+    if .Flight(d, m) = from {
+        if m is UNSURE or mis is UNSURE {
+            b.do_rt("gm_nt_flight_copy", [_]u32(b.bare(dst), b.count(dist), b.bare(src), b.count(d), b.count(n))[..]);
+            return
+        }
+        if m is 0 and mis is 0 {
+            full := n / 8 * 8;
+            b.copy_mem(b.bare(b.offset(dst, dist)), b.bare(b.offset(src, d)), full);
+            if full < n { b.set_const(.I64, b.bare(b.offset(dst, dist + full)), 0) }
+            return
+        }
+    }
+    b.flight_clear(dst, dist, mis, n)
+}
+
+// ---------------------------------------------------------------------------------
+// Accesses
+// ---------------------------------------------------------------------------------
+
+/// The symbol of the place in the source `span` for the runtime (`gm_nt_site`).
+site_addr :: fn(b: ^Body, span: source.Span) -> u32 needs Alloc {
+    l := b.g.where_is(span);
+    d := new_data(8, true);
+    d.put_ptr(l.file);
+    put_int(&d.bytes, u64(l.line), 4);
+    put_int(&d.bytes, u64(l.col), 4);
+    b.sym_addr(b.g.shared(d))
+}
+
+/// Checks that the `n` (a value) bytes at the pointer `p` can be read.
+check_read :: fn(b: ^Body, p, n: u32) needs Alloc {
+    b.do_rt("gm_nt_check_r", [_]u32(b.bare(p), b.cap_of(p), n, b.site_addr(b.span))[..])
+}
+
+/// Makes a write of `n` (a value) bytes at the pointer `p`, by `write`, which gets the plain
+/// address: it is checked before, and what the shadow says of the bytes is forgotten after.
+checked_write :: fn(b: ^Body, p, n: u32, write: fn(at: u32) needs Alloc) needs Alloc {
+    raw := b.bare(p);
+    c := b.call_rt("gm_nt_check_w", .I64, [_]u32(raw, b.cap_of(p), n, b.site_addr(b.span))[..]);
+    write(raw);
+    done := b.fresh();
+    b.when_false(c, done);
+    b.do_rt("gm_nt_wrote", [_]u32(c, raw, n)[..]);
+    b.goto(done);
+    b.start(done)
+}
+
+/// The pointer at `off` bytes past `a`.
+get_ptr :: fn(b: ^Body, a: u32, off: u64 = 0) -> u32 needs Alloc {
+    p := b.offset(a, off);
+    match b.side_of(p) {
+        .None => b.get_mem(.I64, p),
+        .Flight(d, m) => {
+            v := b.get_mem(.I64, b.bare(p));
+            b.pointer(v, b.flight_cap(p, d, m))
+        }
+        .Cap(_) => b.get_pointer(p),
+    }
+}
+
+/// Stores the pointer `v` at `off` bytes past `a`.
+set_ptr :: fn(b: ^Body, a, v: u32, off: u64 = 0) needs Alloc {
+    p := b.offset(a, off);
+    match b.side_of(p) {
+        .None => b.set_mem(.I64, p, v),
+        .Flight(d, m) => {
+            b.set_mem(.I64, b.bare(p), v);
+            if m is 0 {
+                b.set_mem(.I64, b.bare(b.offset(p, d)), b.cap_of(v))
+            } else if m is UNSURE {
+                b.do_rt("gm_nt_flight_set", [_]u32(b.bare(p), b.count(d), b.cap_of(v))[..])
+            } else {
+                b.flight_clear(p, d, m, 8)
+            }
+        }
+        .Cap(_) => b.put_pointer(p, v),
+    }
+}
+
+/// `copy_mem` in a Safe build, where `dst` or `src` has a side.
+copy_sided :: fn(b: ^Body, dst, src: u32, n: u64) needs Alloc {
+    from := b.side_of(src);
+    match b.side_of(dst) {
+        .None => {
+            if .Cap(_) = from { b.check_get(src, n) }
+            b.copy_mem(b.bare(dst), b.bare(src), n)
+        }
+        .Flight(d, m) => {
+            if .Cap(_) = from {
+                if m is 0 { return b.get_value(dst, src, d, n) }
+                b.check_get(src, n)
+            }
+            b.copy_mem(b.bare(dst), b.bare(src), n);
+            b.flight_copy(dst, src, d, m, from, n)
+        }
+        .Cap(_) => match from {
+            .Flight(d, 0) => b.put_value(dst, src, d, n),
+            .Cap(_) => {
+                // Read as a whole, then written.
+                s := b.slot_bytes(2 * round_up(n, 8), 16);
+                t := b.with_side(s, .Flight(dist: round_up(n, 8), mis: 0));
+                b.copy_mem(t, src, n);
+                b.copy_mem(dst, t, n)
+            }
+            _ => b.put_bytes(dst, n, fn(at: u32) needs Alloc => b.copy_mem(at, b.bare(src), n)),
+        }
+    }
+}
+
+/// Sets `n` bytes at the address `a`, which has a side, to `v`.
+fill_sided :: fn(b: ^Body, a: u32, v: i64, n: u64) needs Alloc {
+    match b.side_of(a) {
+        .None => {}
+        .Flight(d, m) => {
+            if v is 0 => b.zero_mem(b.bare(a), n) else b.fill(b.bare(a), v, n);
+            b.flight_clear(a, d, m, n)
+        }
+        .Cap(c) => b.do_rt("gm_nt_set", [_]u32(b.bare(a), c, b.int(v), b.count(n), b.site_addr(b.span))[..]),
+    }
+}
+
+/// `n` elements of `size` bytes, as a number of bytes: more than any memory has if that
+/// overflows.
+byte_count :: fn(b: ^Body, n: u32, size: u64) -> u32 needs Alloc {
+    if size is 1 or const_of(&b.f, n) is 0 { return n }
+    if k? = const_of(&b.f, n) { if k > 0 and k < 1 << 31 and size < 1 << 31 { return b.int(k * size.to(i64)) } }
+    s := b.count(size);
+    b.choose(b.op2(.MulHiU, n, s), b.int(-1), b.op2(.Mul, n, s))
+}
+
+/// The plain address of the `n` elements of type `elem`, which hold no pointers, at `p`, for
+/// code that reads them all: they are checked here, once. Other pointers stay as they are.
+readable :: fn(b: ^Body, elem: Ty, p, n: u32) -> u32 needs Alloc {
+    if not b.g.opts.safe or b.g.has_caps(elem) or b.side_of(p) is not .Cap(_) { return p }
+    none := b.fresh();
+    b.when_false(n, none);
+    b.check_read(p, b.byte_count(n, b.g.size_of(elem)));
+    b.goto(none);
+    b.start(none);
+    b.bare(p)
+}
+
+// ---------------------------------------------------------------------------------
+// Static objects and functions
+// ---------------------------------------------------------------------------------
+
+/// An object that the program can reach from its start: static data or a function. The runtime
+/// gives them the first capabilities, in order (`static_cap`), when the program starts.
+Static :: struct {
+    sym: u32,
+    size: u64,
+    flags: u64,
+    /// Of a function: the hash of its signature, and what Gamma code calls.
+    sig: u64 = 0,
+    entry: u32 = NONE,
+}
+
+/// The size of the runtime's record of a local that is an object (`gm_safe_frame_cap`).
+NODE_CAP_SIZE: u64 : 16
+
+/// The capability of static object number `i`: the first index after that of C's memory, in the
+/// first generation (`gm_safe_cap_new`; the runtime compares them when the program starts).
+static_cap :: fn(i: usize) -> i64 => (1 << 28) | (i.to(i64) + 2)
+
+/// The capability of the static data `sym` of `size` bytes, which the program may only read if
+/// `constant`.
+data_cap :: fn(g: ^Gen, sym: u32, size: u64, constant: bool) -> i64 needs Alloc {
+    if i? = g.static_ids.get(sym) { return static_cap(i) }
+    g.add_static(Static(sym: sym, size: size, flags: if constant => CAP_READONLY else 0))
+}
+
+add_static :: fn(g: ^Gen, s: Static) -> i64 needs Alloc {
+    i := g.static_objs.len;
+    g.static_objs.push(s);
+    g.static_ids.put(s.sym, i);
+    static_cap(i)
+}
+
+/// The capability of the function `f`, whose address for the program is `fn_addr_sym`.
+fn_cap :: fn(g: ^Gen, f: u32) -> i64 needs Alloc {
+    s := g.fn_addr_sym(f);
+    if i? = g.static_ids.get(s) { return static_cap(i) }
+    g.add_static(Static(sym: s, size: 0, flags: CAP_FUNC, sig: g.fn_sig_of(f), entry: g.fn_entry(f)))
+}
+
+/// The function that Gamma code calls for `f`: a C function has one around it.
+fn_entry :: fn(g: ^Gen, f: u32) -> u32 needs Alloc {
+    if not g.opts.safe or g.prog.func(f).kind is not .Foreign(_) { return g.fn_sym(f) }
+    if s? = g.foreign_fns.get(f) { return s }
+    s := g.m.add_sym(Sym(name: str.format("{} (from C)", g.prog.func(f).name), kind: .Code));
+    g.foreign_fns.put(f, s);
+    g.queue.push(.Foreign(f, s));
+    s
+}
+
+/// The pointer to static data `sym`: a string's bytes with the NUL after them, or a constant.
+static_ptr :: fn(b: ^Body, sym: u32, size: u64) -> u32 needs Alloc {
+    a := b.sym_addr(sym);
+    if b.g.opts.safe => b.pointer(a, b.int(b.g.data_cap(sym, size, true))) else a
+}
+
+SIG_START: u64 : 0xcbf2_9ce4_8422_2325
+
+sig_mix :: fn(h: u64, v: u64) -> u64 => (h ~ v) *% 0x100_0000_01b3
+
+/// Mixes how a value of type `t` crosses calls into `h`. All pointers are alike, so that a
+/// pointer cast between types that differ only in what is pointed to still calls.
+sig_mix_ty :: fn(g: ^Gen, h: u64, t: Ty) -> u64 needs Alloc {
+    if g.rep_of(t) is .Unit { return sig_mix(h, 1) }
+    if g.is_fat(t) { return sig_mix(h, 5) }
+    match g.kind_of(t) {
+        .Bool => return sig_mix(h, 2),
+        .Int(_) => .Usize => .Isize => if n? = g.num_of(t) { return sig_mix(sig_mix(sig_mix(h, 3), if n.signed => 1 else 0), u64(n.bits)) }
+        .Float(bits) => return sig_mix(sig_mix(h, 4), u64(bits)),
+        .Fn(_) => return sig_mix(h, 6),
+        .Handler(_) => return sig_mix(h, 7),
+        _ => {}
+    }
+    sig_mix(sig_mix(sig_mix(sig_mix(h, 8), g.size_of(t)), g.align_of(t)), if g.has_caps(t) => 1 else 0)
+}
+
+/// The hash of the signature of a function with parameters `tys` and result `ret`; `hidden`:
+/// it takes an environment and a handler context. Never 0, which stands for any.
+fn_sig :: fn(g: ^Gen, tys: []const Ty, ret: Ty, hidden: bool) -> u64 needs Alloc {
+    h := sig_mix(sig_mix(SIG_START, if hidden => 1 else 0), u64(tys.len));
+    for t in tys { h = g.sig_mix_ty(h, t) }
+    h = g.sig_mix_ty(h, ret);
+    if h is 0 => 1 else h
+}
+
+fn_sig_of :: fn(g: ^Gen, f: u32) -> u64 needs Alloc {
+    def := g.prog.func(f);
+    tys := list(Ty);
+    for p in def.params { tys.push(def.locals[p].ty) }
+    g.fn_sig(tys.items, def.ret, not g.is_plain(f))
+}
+
+/// Fills the table `sym` for the runtime (`gm_nt_objects`): the static objects
+/// (`gm_safe_static_desc`), and the pointers in them: the number of the object, the offset in it and
+/// the capability of each.
+write_objects :: fn(g: ^Gen, sym: u32) needs Alloc {
+    objs := new_data(8, true);
+    ptrs := new_data(8, true);
+    n: u64 = 0;
+    for i, s in enumerate(g.static_objs) {
+        objs.put_ptr(NONE);
+        objs.put_ptr(s.sym);
+        for x in (s.size, s.flags, s.sig) { put_int(&objs.bytes, x, 8) }
+        objs.put_ptr(s.entry);
+        d := g.m.data_of(s.sym) or continue;
+        for r in d.relocs {
+            to := g.static_ids.get(r.sym) or continue;
+            for x in (u64(i), r.at, static_cap(to).bits(u64)) { put_int(&ptrs.bytes, x, 8) }
+            n += 1
+        }
+    }
+    d := new_data(8, true);
+    put_int(&d.bytes, u64(g.static_objs.len), 8);
+    d.put_ptr(g.m.add_data("", objs));
+    put_int(&d.bytes, n, 8);
+    d.put_ptr(g.m.add_data("", ptrs));
+    g.m.set_data(sym, d)
+}
+
+/// The pointers in `d`, the first value of a thread's variable: the offset and the capability of
+/// each, and how many there are.
+tls_pointers :: fn(g: ^Gen, d: ^const Data) -> (u32, usize) needs Alloc {
+    out := new_data(8, true);
+    n: usize = 0;
+    for r in d.relocs {
+        i := g.static_ids.get(r.sym) or continue;
+        put_int(&out.bytes, r.at, 8);
+        put_int(&out.bytes, static_cap(i).bits(u64), 8);
+        n += 1
+    }
+    (g.m.add_data("", out), n)
+}
+
+// ---------------------------------------------------------------------------------
+// Locals
+// ---------------------------------------------------------------------------------
+
+/// Which locals of function `f` are objects that the program may have pointers to.
+objects_of :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
+    if not g.opts.safe { return make_fill(0, false) }
+    if x? = g.addressed.get(f) { return x }
+    lf := g.lir_cx.lower(f);
+    out := with g.m.alloc { lir.locals_addressed(g.prog, f, &lf, &g.upvars) };
+    g.addressed.put(f, out);
+    out
+}
+
+/// The address `a` of local `l` with its side.
+local_sided :: fn(b: ^Body, l, a: u32) -> u32 needs Alloc {
+    if not b.g.opts.safe { return a }
+    if b.nodes[l] is .None { return b.in_flight(b.lf?.locals[l].ty, a) }
+    b.pointer(a, b.get_mem(.I64, b.node_addr(l)))
+}
+
+/// The address of the runtime's record of local `l`.
+node_addr :: fn(b: ^Body, l: u32) -> u32 needs Alloc => match b.nodes[l] {
+    .Slot(s) => b.slot_addr(s),
+    .Frame(off) => b.offset(b.frame_addr, off),
+    _ => @unreachable(),
+}
+
+/// The address of local `l` of the function `levels` out.
+upvar_addr :: fn(b: ^Body, levels, l: u32) -> u32 needs sema.Load {
+    f := lir.ancestor(b.g.s, b.fid, levels) or 0;
+    fr := b.g.frame_of(f);
+    if fr.locals[l] is NO_OFF { return b.int(8) }
+    up := b.frame_up(levels);
+    a := b.offset(up, fr.locals[l]);
+    if fr.nodes[l] is not NO_OFF { return b.pointer(a, b.get_mem(.I64, up, fr.nodes[l])) }
+    b.in_flight(b.g.prog.func(f).locals[l].ty, a)
+}
+
+/// Gives the locals of the function that are objects their capabilities, and learns when they
+/// begin and end.
+begin_objects :: fn(b: ^Body, lf: ^const lir.Func) needs sema.Load {
+    objs := b.g.objects_of(b.fid);
+    b.lives = new(lir.safe_scopes(b.g.prog, b.fid, lf, objs, &b.g.upvars));
+    for l in 0..b.nodes.len {
+        if b.nodes[l] is .None { continue }
+        if b.chain is NONE { b.chain = b.add(Ins(op: .TlsLoad, ty: .I64, x: b.g.m.extern("gm_safe_stack_top", true))) }
+        a := match b.locals[l] {
+            .Slot(s) => b.slot_addr(s),
+            .Frame(off) => b.offset(b.frame_addr, off),
+            _ => @unreachable(),
+        };
+        b.do_rt("gm_safe_stack_push", [_]u32(b.node_addr(l.to(u32)), a, b.count(b.g.size_of(lf.locals[l].ty)))[..])
+    }
+}
+
+/// Begins the locals whose scope starts with instruction `i`.
+objects_begin :: fn(b: ^Body, i: ^const lir.Inst) needs Alloc {
+    lives := b.lives or return;
+    for l in lives.begins.get(i.addr()) or return { b.do_rt("gm_safe_local_begin", [_]u32(b.node_addr(l))[..]) }
+}
+
+/// Ends the locals whose scope ends with instruction `i`.
+objects_end :: fn(b: ^Body, i: ^const lir.Inst) needs Alloc {
+    lives := b.lives or return;
+    for l in lives.ends.get(i.addr()) or return { b.object_end(l) }
+}
+
+object_end :: fn(b: ^Body, l: u32) needs Alloc {
+    b.do_rt("gm_safe_local_end", [_]u32(b.node_addr(l))[..]);
+    b.views_forget()
+}
+
+/// Ends the locals inside the body of the instruction at `at` (0: the function) that an exit
+/// left: all of them if it left the body, or those its deferred statements cannot use.
+objects_left :: fn(b: ^Body, at: ?usize, all: bool) needs Alloc {
+    lives := b.lives or return;
+    for x in lives.inside.get(at or return) or return { if all or not x.deferred { b.object_end(x.l) } }
+}
+
+/// Lets a thread that waits for this one to be between two accesses go on.
+poll :: fn(b: ^Body) needs Alloc {
+    if not b.g.opts.safe { return }
+    go := b.fresh();
+    b.when_false(b.add(Ins(op: .Load, ty: .U32, a: b.sym_addr(b.g.m.extern("gm_safe_waiting")), n: 1)), go);
+    b.f.blocks[b.cur].cold = true;
+    b.do_rt("gm_safe_quiesce", empty_slice(u32));
+    b.goto(go);
+    b.start(go)
+}
+
+// ---------------------------------------------------------------------------------
+// Calls through pointers, and of C
+// ---------------------------------------------------------------------------------
+
+/// Calls the function that the pointer `p` points to, once its capability shows that it has
+/// this signature. A pointer that came from C is to a function of C. `hidden`: the type is that
+/// of functions that take a context, though a plain one may be there, marked.
+call_checked :: fn(b: ^Body, p, cx: u32, hidden: bool, vals: []const Val, tys: []const Ty, ret: Ty) -> Val needs sema.Load {
+    g := b.g;
+    raw := b.bare(p);
+    cap := b.cap_of(p);
+    rep := g.rep_of(ret);
+    res := if rep is .Unit => NONE else b.temp_slot(ret);
+    done := b.fresh();
+    if g.c_calls(tys, ret) {
+        ours := b.fresh();
+        b.when_false(b.cmp_imm(.Eq, cap, FOREIGN_CAP), ours);
+        b.f.blocks[b.cur].cold = true;
+        v := b.call_foreign(Target(sym: NONE, ptr: b.op_imm(.And, raw, -2), c: true), vals, tys, ret, b.span);
+        if res is not NONE { b.store_at(ret, res, v) }
+        b.goto(done);
+        b.start(ours)
+    }
+    plain_sig := b.count(g.fn_sig(tys, ret, false));
+    other := if hidden => b.count(g.fn_sig(tys, ret, true)) else plain_sig;
+    // With the mark of a plain function where the pointer has it.
+    code := b.call_rt("gm_nt_check_fn", .I64, [_]u32(raw, cap, other, plain_sig, b.site_addr(b.span))[..]);
+    v := if hidden => b.call_ptr(code, b.int(0), cx, true, vals, tys, ret) else b.invoke(Target(sym: NONE, ptr: b.op_imm(.And, code, -2)), vals, tys, ret);
+    if res is not NONE { b.store_at(ret, res, v) }
+    b.goto(done);
+    b.start(done);
+    if res is NONE => .Unit else b.value_at(ret, res)
+}
+
+/// The function value of type `t` that calls the function pointer `p` of type `pt`: its code is a
+/// function that checks the pointer, which is its environment.
+closure_of_pointer :: fn(b: ^Body, t: Ty, pt: Ty, p: u32) -> Val needs sema.Load {
+    g := b.g;
+    .Fn(sig) = g.kind_of(t) else @unreachable();
+    env := b.slot_bytes(16, 8);
+    b.set_mem(.I64, env, b.bare(p));
+    b.set_mem(.I64, env, b.cap_of(p), 8);
+    sym := g.m.add_sym(Sym(name: "call of a pointer", kind: .Code));
+    c := new_body(g, sym);
+    c.span = b.span;
+    out := if g.passing(sig.ret) is .Address => c.param(.I64) else NONE;
+    from := c.param(.I64);
+    cx := c.param(.I64);
+    _ = c.param(.I64);
+    vals := c.take_params(sig.params);
+    f := c.pointer(c.get_mem(.I64, from), c.get_mem(.I64, from, 8));
+    v := c.call_checked(f, cx, not g.ptr_type_plain(pt), vals.items, sig.params, sig.ret);
+    c.give_back(sig.ret, out, v);
+    if c.failed is not null { b.failed = c.failed }
+    g.add_fn(&c.f);
+    b.make_closure(b.sym_addr(sym), env, b.cx)
+}
+
+/// Adds the parameters of types `tys` as a Gamma function has them; their values.
+take_params :: fn(b: ^Body, tys: []const Ty) -> List(Val) needs Alloc {
+    got := list(Val);
+    for t in tys {
+        got.push(match b.g.passing(t) {
+            .Nothing => .Unit,
+            .Address => .At(b.in_flight(t, b.param(.I64))),
+            .Words(ws) => {
+                vs := list(u32);
+                for w in ws { vs.push(b.param(w.mt)) }
+                b.from_words(t, ws, vs.items, false)
+            }
+        })
+    }
+    got
+}
+
+/// Returns `v`, of type `t`, as a Gamma function does; `out` is where a large one goes.
+give_back :: fn(b: ^Body, t: Ty, out: u32, v: Val) needs Alloc {
+    how := b.g.passing(t);
+    if .Words(ws) = how {
+        got := list(u32);
+        b.push_words(t, v, how, &got);
+        b.end(b.ret_ins(ws, fn(k: usize) -> u32 => got[k]));
+        return
+    }
+    if how is .Address and v is .At(_) { b.store_at(t, b.in_flight(t, out), v) }
+    b.end(Ins(op: .Ret, ty: .None))
+}
+
+/// Makes the Gamma function `sym` that calls C function `f`: what a pointer to `f` calls.
+lower_foreign :: fn(g: ^Gen, f, sym: u32) -> Unsup!() needs sema.Load {
+    def := g.prog.func(f);
+    b := new_body(g, sym);
+    // Not of a place in the source.
+    b.span = source.DUMMY;
+    out := if g.passing(def.ret) is .Address => b.param(.I64) else NONE;
+    tys := list(Ty);
+    for p in def.params { tys.push(def.locals[p].ty) }
+    vals := b.take_params(tys.items);
+    v := b.call_foreign(Target(sym: g.fn_sym(f), c: true), vals.items, tys.items, def.ret, source.DUMMY);
+    b.give_back(def.ret, out, v);
+    if u? = b.failed { return !u }
+    g.add_fn(&b.f)
+}
+
+/// Whether C has functions with parameters of types `tys` and the result `ret`.
+c_calls :: fn(g: ^Gen, tys: []const Ty, ret: Ty) -> bool needs Alloc {
+    for t in tys { if not g.c_able(t, false) { return false } }
+    g.rep_of(ret) is .Unit or g.c_able(ret, false)
+}
+
+/// Whether C has values of type `t`, as a parameter or as a member of a struct.
+c_able :: fn(g: ^Gen, t: Ty, member: bool) -> bool needs Alloc {
+    if g.rep_of(t) is .Unit { return false }
+    if g.is_fat(t) { return true }
+    match g.kind_of(t) {
+        .Bool => .Int(_) => .Usize => .Isize => .Float(_) => true,
+        .Array(_, elem, kind) => member and kind is not .Simd and g.c_able(elem, true),
+        .Adt(id, _) => {
+            fields := match g.s.adts[id].kind {
+                .Struct(def) => {
+                    if def.bits is not null { return true }
+                    def.fields
+                }
+                .CUnion(fs) => fs,
+                .Union(_) => return false,
+            };
+            for f in fields { if not g.c_able(f.ty, true) { return false } }
+            true
+        }
+        _ => false,
+    }
+}
+
+/// The offsets of the pointers in a value of type `t`, `off` bytes in, that are at a multiple of
+/// 8: those that C finds in it.
+pointer_offsets :: fn(g: ^Gen, t: Ty, off: u64, out: ^List(u64)) needs Alloc {
+    if not g.has_caps(t) { return }
+    if g.is_fat(t) {
+        if off % 8 is 0 and off not in out { out.push(off) }
+        return
+    }
+    offs := g.s.layout(t).offsets;
+    match g.kind_of(t) {
+        .Slice(_) => if off % 8 is 0 and off not in out { out.push(off) }
+        .Array(len, elem, _) => for k in 0..len { g.pointer_offsets(elem, off + k * g.size_of(elem), out) }
+        .Tuple(elems, _) => for k, e in enumerate(elems) { g.pointer_offsets(e, off + offs[k], out) }
+        .Optional(inner) => g.pointer_offsets(inner, off, out),
+        .Adt(id, _) => match g.s.adts[id].kind {
+            .Struct(def) => for k, f in enumerate(def.fields) { g.pointer_offsets(f.ty, off + offs[k], out) }
+            .CUnion(fields) => for f in fields { g.pointer_offsets(f.ty, off, out) }
+            .Union(_, variants) => for v in variants { if p? = v.payload { g.pointer_offsets(p, off + offs[1], out) } }
+        }
+        _ => {}
+    }
+}
+
+/// What a C function may do to the pointers in the memory that its parameter of type `t` points
+/// to (`GM_FFI_*` in the runtime).
+ffi_effect :: fn(g: ^Gen, t: Ty) -> u64 needs Alloc {
+    inner: Ty = if .Optional(x) = g.kind_of(t) => x else t;
+    all := ~u64(3);
+    (is_const, pointee, many) := match g.kind_of(inner) {
+        .Ptr(is_const, p) => (is_const, p, false),
+        .ManyPtr(is_const, p) => (is_const, p, true),
+        .Rawptr => return all,
+        _ => return 0,
+    };
+    holds_ := g.has_caps(pointee);
+    if is_const and not holds_ { return 0 }
+    size := g.size_of(pointee);
+    // An opaque type says nothing of what is there.
+    range := if many or size is 0 => all else size << 2;
+    range | (if holds_ => u64(1) else 0) | (if is_const => u64(2) else 0)
+}
+
+is_fn_ptr :: fn(g: ^Gen, t: Ty) -> bool => match g.kind_of(t) {
+    .FnPtr(_) => true,
+    .Optional(inner) => g.kind_of(inner) is .FnPtr(_),
+    _ => false,
+}
+
+/// Whether a C function may write a pointer through one of type `t`.
+is_out_ptr :: fn(g: ^Gen, t: Ty) -> bool => match g.kind_of(t) {
+    .Ptr(false, p) => g.is_fat(p),
+    .Optional(x) => if .Ptr(false, p) = g.kind_of(x) => g.is_fat(p) else false,
+    _ => false,
+}
+
+/// The size of the runtime's `gm_safe_ffi_frame`.
+FFI_FRAME_SIZE: u64 : 464
+
+/// Calls the C function `to`. The pointers are checked and lose their capabilities, and a
+/// `gm_safe_ffi_frame` is there for the time of the call: it keeps the memory, lets Gamma
+/// functions that C calls find the capabilities, and afterwards gives those of the pointers that
+/// C moved their new places. (`tys` may be fewer than C has: all are passed.)
+call_foreign :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret: Ty, span: source.Span) -> Val needs Alloc {
+    g := b.g;
+    where := list(u32);
+    b.where_args(span, &where);
+    ptrs := list(u32);
+    outs := list(u32);
+    effects := new_data(8, true);
+    cvals := list(Val);
+    for k, t in enumerate(tys) {
+        match vals[k] {
+            .V(x) => if g.is_fat(t) {
+                plain_fn := g.is_fn_ptr(t);
+                if not plain_fn {
+                    ptrs.push(x);
+                    put_int(&effects.bytes, g.ffi_effect(t), 8);
+                    if g.is_out_ptr(t) { outs.push(x) }
+                }
+                args := list(u32);
+                args.extend([_]u32(b.bare(x), b.cap_of(x))[..]);
+                args.extend(where.items);
+                cvals.push(.V(b.call_rt(if plain_fn => "gm_safe_to_c_fn" else "gm_safe_to_c", .I64, args.items)))
+            } else {
+                cvals.push(vals[k])
+            }
+            .At(a) => {
+                if g.has_caps(t) {
+                    at := list(u64);
+                    g.pointer_offsets(t, 0, &at);
+                    c := b.canonical(t, a);
+                    for off in at { b.do_rt("gm_safe_expose", [_]u32(b.get_mem(.I64, b.bare(c), g.dist_of(t) + off))[..]) }
+                }
+                cvals.push(vals[k])
+            }
+            .Unit => cvals.push(.Unit),
+        }
+    }
+    n := u64(ptrs.len);
+    arr := if n > 0 => b.pointers(ptrs.items) else b.int(0);
+    fr := b.slot_bytes(FFI_FRAME_SIZE, 8);
+    b.do_rt("gm_safe_ffi_begin", [_]u32(fr, arr, if n > 0 => b.sym_addr(g.shared(effects)) else b.int(0), b.count(n))[..]);
+    r := b.invoke(to, cvals.items, tys, ret);
+    b.do_rt("gm_safe_ffi_end", [_]u32(fr)[..]);
+    for x in outs { b.do_rt("gm_safe_refresh_out_ptr", [_]u32(b.bare(x), b.cap_of(x), arr, b.count(n))[..]) }
+    b.from_c(ret, r, arr, n)
+}
+
+/// The value `v` of type `t` that came from C, with the capabilities of its pointers; `arr` are
+/// the `n` pointers that C was given.
+from_c :: fn(b: ^Body, t: Ty, v: Val, arr: u32, n: u64) -> Val needs Alloc {
+    g := b.g;
+    if not g.has_caps(t) { return v }
+    cap :: fn(p: u32) -> u32 needs Alloc => b.add(Ins(op: .Res2, a: b.call_rt("gm_safe_from_c", .I64, [_]u32(p, arr, b.count(n))[..])));
+    match v {
+        .V(x) => .V(b.pointer(x, cap(x))),
+        .At(a) => {
+            s := b.temp_slot(t);
+            raw := b.bare(s);
+            b.copy_mem(raw, b.bare(a), g.size_of(t));
+            b.zero_mem(b.offset(raw, g.dist_of(t)), g.dist_of(t));
+            at := list(u64);
+            g.pointer_offsets(t, 0, &at);
+            for off in at { b.set_mem(.I64, raw, cap(b.get_mem(.I64, raw, off)), g.dist_of(t) + off) }
+            .At(s)
+        }
+        .Unit => v,
+    }
+}
+
+/// The value `v` of type `t` as C gets it: its pointers are checked, and C may return them.
+to_c :: fn(b: ^Body, t: Ty, v: Val) -> Val needs Alloc {
+    g := b.g;
+    if not g.has_caps(t) { return v }
+    match v {
+        .V(x) => .V(b.call_rt(if g.is_fn_ptr(t) => "gm_safe_to_c_fn" else "gm_safe_to_c", .I64, [_]u32(b.bare(x), b.cap_of(x), b.int(0), b.int(0), b.int(0))[..])),
+        _ => v,
+    }
+}

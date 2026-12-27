@@ -11,7 +11,7 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   `compiler/native/` (`--backend=native`, after FTLC's design): x86-64 Linux first, then AArch64 Linux (opt-in). Its goal is
   build time; aim run time at ~Clang `-O3`, not past it. The runtime stays C, precompiled
   and cached; `cc` links. Both stay (user decision): native for Debug
-  turnaround, C for shipping, Safe, other targets and the seed; it is the Debug default on x86-64
+  turnaround, C for shipping, other targets and the seed (Safe: C by default, native on request); it is the Debug default on x86-64
   Linux, and what it lacks or `CFLAGS` falls back to C without a message.
 - **Self-hosted C seed bootstrap:** Rust reference implementation retired (`rust-reference-final`).
   `bootstrap/seed/` holds the compiler's own split C units so building requires only `cc`.

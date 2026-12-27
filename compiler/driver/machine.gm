@@ -7,7 +7,7 @@ native :: import "../native"
 /// Why the native back end cannot build for `opts`, if it cannot.
 native_refusal :: fn(opts: ^const Options) -> ?string {
     if opts.target.arch not in ("X86_64", "Aarch64") or opts.target.os is not "Linux" { return "is for x86-64 and AArch64 Linux only so far" }
-    if opts.mode is .Safe { return "has no Safe mode yet" }
+    if opts.mode is .Safe and opts.target.arch is not "X86_64" { return "has Safe builds for x86-64 only so far" }
     if opts.emit_c { return "makes no C to emit" }
     null
 }
@@ -29,7 +29,7 @@ generate_native :: fn(s: ^sema.Sema, entries: []const u32, select: bool, opts: O
         return null
     }
     p := sema.prog(s);
-    nopts := native.Options(arch: if opts.target.arch is "Aarch64" => .A64 else .X64, checks: opts.mode is not .Fast, debug: opts.mode is .Debug);
+    nopts := native.Options(arch: if opts.target.arch is "Aarch64" => .A64 else .X64, checks: opts.mode is not .Fast, debug: opts.mode is .Debug, safe: opts.mode is .Safe);
     if opts.debug_info {
         nopts.debug_info = true;
         nopts.gdb_script = runtime_text("gdb_printers.py") or return null;
@@ -68,7 +68,7 @@ link_native :: fn(b: ^const Built, object: []const u8, exe: string, opts: Option
     flags := rt_flags(&opts);
     made := list(string);
     defer for o in made { _ = fs.remove_all(o) };
-    runtime := c_object(&tc, flags.items, runtime_source(b, false), "gm_nt", exe, &made) or return false;
+    runtime := c_object(&tc, flags.items, runtime_source(b, opts.mode is .Safe), "gm_nt", exe, &made) or return false;
     assembly: ?string = null;
     if b.object_c.len > 0 {
         assembly = c_object(&tc, flags.items, b.object_c, "gm_as", exe, &made) or return false
