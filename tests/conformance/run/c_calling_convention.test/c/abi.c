@@ -1,4 +1,12 @@
 #include <stdint.h>
+/* The functions of Gamma that these call have the same types there under other names, which
+   Clang's check of calls through pointers takes for different ones. */
+#ifdef __clang__
+#define CALLS_GAMMA __attribute__((no_sanitize("function")))
+#else
+#define CALLS_GAMMA
+#endif
+
 typedef struct { float x, y; } V2;
 typedef struct { float x, y, z; } V3;
 typedef struct { float a[4]; } V4;
@@ -13,7 +21,7 @@ double abi_mix(int32_t a, V3 v, double d, Small s, Big b, S12 c, V4 w, float f, 
         + 41 * w.a[0] + 43 * w.a[1] + 47 * w.a[2] + 53 * w.a[3] + 59 * f + 61 * l + 67 * b2.a + 71 * b2.b + 73 * b2.c + 79 * o.x + 83 * o.y
         + 89 * di.d + 97 * di.i + 101 * k + 103 * v2.x + 107 * v2.y + 109 * v2.z + 113 * last;
 }
-double abi_call_mix(Mix *f) {
+CALLS_GAMMA double abi_call_mix(Mix *f) {
     return f(-1, (V3){1, 2, 3}, 4, (Small){5, 6}, (Big){7, 8, 9}, (S12){10, -11, 12}, (V4){{13, 14, 15, 16}}, 17, 18, (Big){19, 20, 21}, (V2){22, 23}, (DI){24, -25}, -26, (V3){27, 28, 29}, 30);
 }
 V2 abi_v2(V2 v, float k) { return (V2){v.x * k, v.y + k}; }
@@ -25,7 +33,7 @@ S12 abi_s12(S12 s) { s.a++; s.b--; s.c *= 2; return s; }
 Big abi_big(Big s) { s.a++; s.b--; s.c *= 2; return s; }
 DI abi_di(DI s) { s.d /= 2; s.i = -s.i; return s; }
 /* Each callback must give what the C function above gives. */
-int abi_check(V2 (*f2)(V2, float), V3 (*f3)(V3, float), V4 (*f4)(V4, float), D3 (*fd)(D3, double), Small (*fs)(Small), S12 (*f12)(S12), Big (*fb)(Big), DI (*fdi)(DI)) {
+CALLS_GAMMA int abi_check(V2 (*f2)(V2, float), V3 (*f3)(V3, float), V4 (*f4)(V4, float), D3 (*fd)(D3, double), Small (*fs)(Small), S12 (*f12)(S12), Big (*fb)(Big), DI (*fdi)(DI)) {
     int bad = 0;
     V2 a = f2((V2){1, 2}, 3), a2 = abi_v2((V2){1, 2}, 3);
     bad |= (a.x != a2.x || a.y != a2.y) << 0;
