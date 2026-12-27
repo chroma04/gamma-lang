@@ -696,7 +696,14 @@ call_c :: fn(b: ^Body, sym: u32, ty: Mt, args: []const u32) -> u32 needs Alloc {
 }
 
 /// A call of the runtime's function `name`.
-call_rt :: fn(b: ^Body, name: string, ty: Mt, args: []const u32) -> u32 needs Alloc => b.call_c(b.g.m.extern(name), ty, args)
+call_rt :: fn(b: ^Body, name: string, ty: Mt, args: []const u32) -> u32 needs Alloc {
+    if b.packs_args() and args.len > 9 { trap("native: arguments of the runtime on the stack") }
+    b.call_c(b.g.m.extern(name), ty, args)
+}
+
+/// Whether C packs the arguments after the eighth. A call of the runtime does not say how wide
+/// each is, so it can have one of those at most.
+packs_args :: fn(b: ^const Body) -> bool => b.g.opts.os is .MacOS and b.g.opts.arch is .A64
 
 /// The same without a value.
 do_rt :: fn(b: ^Body, name: string, args: []const u32) needs Alloc { _ = b.call_rt(name, .None, args) }

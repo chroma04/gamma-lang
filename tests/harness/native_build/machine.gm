@@ -47,6 +47,8 @@ native_refuses_what_it_lacks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         (args: [_]string(win_src)[..], want: "not supported by the native back end yet"),
     );
     for x in cases {
+        // Only x86-64 has the convention at all.
+        if x.args[0] is win_src and t.cfg.arch is not "x86_64" { continue }
         c := t.gamma([_]string("build", "--backend=native", "-o", kit.join(s.dir, "out")));
         c.args(x.args);
         out := try t.run(c);
