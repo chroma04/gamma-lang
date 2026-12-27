@@ -18,6 +18,16 @@ pub Code :: struct {
     /// Where each block starts, for the tables of its switches: (table, block offsets).
     pub tables: List((u32, []u32)),
     pub debug: CodeDebug,
+    /// Windows: what the prologue does, in order.
+    pub unwinds: List(Unwind),
+}
+
+/// Up to `at` in the code, the prologue has saved register `reg`, an SSE register `n` bytes
+/// from the stack pointer, another by a push; or made a frame of `n` bytes (`NOREG`).
+pub Unwind :: struct {
+    at: u32,
+    reg: u8,
+    n: i64,
 }
 
 /// The code that reports a failed check, at the end of the function.
@@ -57,7 +67,10 @@ Emitter :: struct {
     move: usize = 0,
     /// The block laid out next.
     next: u32 = NONE,
+    /// The registers it saves; from `save_at` on the stack are SSE registers, on x86-64.
     pushed: List(u8),
+    save_at: i64 = 0,
+    unwinds: List(Unwind),
     /// AArch64: the size of the area where the registers are saved, and where a function that
     /// saves none keeps the return address when a check fails (-1: nowhere).
     area: i64 = 0,
@@ -101,12 +114,16 @@ emit_with :: fn(m: ^Module, f: ^Fn, ra: ^const Regs, far: bool) -> ?Code needs A
                 calls = true;
                 n: i64 = 0;
                 for_each_arg_reg(f, i, fn(_: u32, r: u8) { if r is NOREG { n += 8 } });
-                args = args.max(n)
+                args = args.max(n + 8 * i64(cpu.shadow))
             }
         }
     }
     called := calls;
-    if f.sites.len > 0 { calls = true }
+    if f.sites.len > 0 {
+        calls = true;
+        // The functions that report a failed check have up to six arguments.
+        if cpu.positional { args = args.max(8 * REPORT_ARGS) }
+    }
     at := args;
     home_at := at;
     // With vectors, every home has room for one.
@@ -139,12 +156,20 @@ emit_with :: fn(m: ^Module, f: ^Fn, ra: ^const Regs, far: bool) -> ?Code needs A
     n := pushed.len.to(i64);
     area: i64 = 0;
     link_at: i64 = -1;
+    save_at: i64 = 0;
     frame: i64 = 0;
     // Calls need the stack pointer to be a multiple of 16.
     if f.arch is .X64 {
-        area = 8 * n + 8;
+        ints: i64 = 0;
+        for r in pushed { if not is_xmm(r) { ints += 1 } }
+        if ints < n {
+            at = (at + 15) / 16 * 16;
+            save_at = at;
+            at += 16 * (n - ints)
+        }
+        area = 8 * ints + 8;
         frame = (at + 7) / 8 * 8;
-        if (frame / 8 + n) % 2 is 0 { frame += 8 }
+        if (frame / 8 + ints) % 2 is 0 { frame += 8 }
         if not calls and at is 0 { frame = 0 }
     } else {
         // The frame pointer and the return address are saved with the others.
@@ -170,6 +195,8 @@ emit_with :: fn(m: ^Module, f: ^Fn, ra: ^const Regs, far: bool) -> ?Code needs A
         calls: called,
         incoming: frame + area,
         pushed: pushed,
+        save_at: save_at,
+        unwinds: list(Unwind),
         area: area,
         link_at: link_at,
         far: far,
@@ -198,8 +225,11 @@ emit_with :: fn(m: ^Module, f: ^Fn, ra: ^const Regs, far: bool) -> ?Code needs A
         if f.arch is .X64 => patch_x64(&e, j.at, e.labels[j.target]) else if not patch_a64(&e, j.at, e.labels[j.target]) { return null }
     }
     for t in e.tables { for k in 0..t.1.len { t.1[k] = e.labels[t.1[k]] } }
-    Code(sym: f.sym, bytes: e.out.out, fixes: e.out.fixes, cold: f.cold, tables: e.tables, debug: e.debug)
+    Code(sym: f.sym, bytes: e.out.out, fixes: e.out.fixes, cold: f.cold, tables: e.tables, debug: e.debug, unwinds: e.unwinds)
 }
+
+/// The most arguments that a function has which `report` calls.
+REPORT_ARGS: i64 : 6
 
 /// Says that the code to come is from byte `pos` of source file `file`.
 mark_at :: fn(e: ^Emitter, file, pos: u32) needs Alloc => e.debug.marks.push(Mark(at: e.out.out.len.to(u32), file: file, pos: pos))
@@ -262,7 +292,7 @@ place :: fn(e: ^Emitter, l: u32) { e.labels[l] = e.out.out.len.to(u32) }
 
 home :: fn(e: ^const Emitter, v: u32) -> i64 {
     i := &e.f.ins[v];
-    if i.op is .Param and param_reg(e.f, i.x) is NOREG { return e.incoming + 8 * i64(param_word(e.f, i.x)) }
+    if i.op is .Param and param_reg(e.f, i.x) is NOREG { return e.incoming + 8 * i64(e.cpu.shadow + param_word(e.f, i.x)) }
     insist(e.ra.home[v] is not NONE);
     e.home_at + (if e.wide => 16 else 8) * i64(e.ra.home[v])
 }
@@ -493,7 +523,8 @@ report :: fn(e: ^Emitter, site: ^const Site, a, b, c: ?Loc) needs Alloc {
     int :: fn(x: i64) -> Loc needs Alloc => .Remat(e.f.new_ins(Ins(op: .Iconst, imm: x)));
     sym :: fn(x: u32) -> Loc needs Alloc => if x is NONE => int(0) else .Remat(e.f.new_ins(Ins(op: .Sym, x: x)));
     arg :: fn(l: Loc) needs Alloc {
-        ms.push(PMove(dst: .Reg(e.cpu.args[n]), src: l, float: false));
+        insist(i64(n.to(u32)) < REPORT_ARGS);
+        ms.push(PMove(dst: if n < e.cpu.args.len => .Reg(e.cpu.args[n]) else .Stack(8 * i64(n.to(u32))), src: l, float: false));
         n += 1
     };
     zero := int(0);
@@ -587,8 +618,11 @@ branch :: fn(e: ^Emitter, b: u32, code: u8, x: u32, n: u32) needs Alloc {
 call :: fn(e: ^Emitter, i: ^const Ins, v: u32, pos: u32, after: u32) needs Alloc {
     at := pos + 3;
     regs := list(PMove);
-    word: i64 = 0;
+    word: i64 = 8 * i64(e.cpu.shadow);
     floats: i64 = 0;
+    // On Windows, a function of C with a variable number of arguments has its floats in integer
+    // registers, too.
+    twice := e.cpu.positional and i.a is NONE and e.m.syms[i.imm.to(u32)].kind is .Extern;
     // The stack first: that needs the scratch register.
     for_each_arg_reg(e.f, i, fn(x: u32, r: u8) needs Alloc {
         l := e.loc(x, at);
@@ -597,7 +631,8 @@ call :: fn(e: ^Emitter, i: ^const Ins, v: u32, pos: u32, after: u32) needs Alloc
             word += 8
         } else {
             if is_xmm(r) { floats += 1 }
-            regs.push(PMove(dst: .Reg(r), src: l, float: is_xmm(r)))
+            regs.push(PMove(dst: .Reg(r), src: l, float: is_xmm(r)));
+            if twice and is_xmm(r) { regs.push(PMove(dst: .Reg(e.cpu.args[r - FLOAT0]), src: l, float: false)) }
         }
     });
     if i.a is not NONE {
@@ -611,7 +646,7 @@ call :: fn(e: ^Emitter, i: ^const Ins, v: u32, pos: u32, after: u32) needs Alloc
     } else {
         s := i.imm.to(u32);
         // A function of C with a variable number of arguments wants the number of floats.
-        if floats > 0 and e.f.arch is .X64 and e.m.syms[s].kind is .Extern { e.out.mov_ri(RAX, floats) }
+        if floats > 0 and e.f.arch is .X64 and not e.cpu.positional and e.m.syms[s].kind is .Extern { e.out.mov_ri(RAX, floats) }
         e.call_symbol(s)
     }
     // The floats of a struct that C returns in more than two registers.

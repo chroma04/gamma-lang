@@ -46,6 +46,8 @@ pub Module :: struct {
     pub syms: List(Sym),
     pub data: List(Data),
     externs: hash_map.HashMap(string, u32),
+    /// By symbol: the data that holds its address.
+    pointers: hash_map.HashMap(u32, u32),
     texts: hash_map.HashMap([]const u8, u32),
     /// The floats in memory, by their bits and whether they have 32 bits.
     floats: hash_map.HashMap((i64, bool), u32),
@@ -58,6 +60,7 @@ new_module :: fn() -> Module needs Alloc => Module(
     syms: list(Sym),
     data: list(Data),
     externs: hash_map.hash_map(string, u32),
+    pointers: hash_map.hash_map(u32, u32),
     texts: hash_map.hash_map([]const u8, u32),
     floats: hash_map.hash_map((i64, bool), u32),
 )
@@ -77,6 +80,14 @@ extern :: fn(m: ^Module, name: string, tls: bool = false) -> u32 needs Alloc {
     s := m.add_sym(Sym(name: name, kind: .Extern, global: true, tls: tls));
     m.externs.put(m.syms[s].name, s);
     s
+}
+
+/// The symbol of constant data that holds the address of `s`.
+pointer_to :: fn(m: ^Module, s: u32) -> u32 needs Alloc {
+    if p? = m.pointers.get(s) { return p }
+    p := m.kept_data(8, true, fn(d) needs Alloc => put_ptr(d, s));
+    m.pointers.put(s, p);
+    p
 }
 
 /// A new symbol for the static data `d`.

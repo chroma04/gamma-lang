@@ -18,6 +18,10 @@ Current operational traps only. Delete entries once fixed or obsolete.
 - **Native AArch64 on an x86-64 host:** `GAMMA_TEST_LANE=aarch64-native[-debug]`, difftest
   `--cc native-aarch64` (`--mode checked` is what tests the optimizer: run thousands of seeds); wrap `qemu-aarch64` in `timeout` (a miscompiled program can hang it);
   debug with `qemu-aarch64 -g PORT` + `gdb-multiarch`.
+- **Native Windows on Linux:** `GAMMA_TEST_LANE=windows-native[-debug|-safe]`, difftest
+  `--cc native-windows`. Wine 9 aborts ("free(): invalid pointer") if `TMPDIR` is set. TLS variables
+  must be in a section named exactly `.tls$` (`.tls$x` sorts past the template's end). MinGW GCC 13
+  miscompiles `__builtin_*_overflow` into an `__int128` out-pointer that aliases: use a local.
 - **Fast re-run without rebuild:** `GAMMA_TEST_COMPILER=target/bootstrap/gamma
   GAMMA_TEST_HARNESS=target/bootstrap/harness tools/test.sh PREFIX`.
 - **Downstream `gammac` consumers:** removing/changing a `pub` in `compiler/` can break

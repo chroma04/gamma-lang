@@ -7,6 +7,9 @@ pub Arch :: enum {
     A64,
 }
 
+/// The systems it makes code for, whose conventions of calls and forms of object files differ.
+pub Os :: enum { Linux, Windows }
+
 /// What the register allocation and the emission need to know of a processor's registers.
 Cpu :: struct {
     /// The integer registers in the order they are given out: those that calls destroy first.
@@ -28,6 +31,11 @@ Cpu :: struct {
     cycle: u8,
     /// How far the caller's stack pointer is from this one where a function starts.
     entry_cfa: i64,
+    /// Whether an argument's place among all of them, integers and floats, gives its register.
+    positional: bool = false,
+    /// How many words a caller leaves for the function it calls before the arguments on the
+    /// stack.
+    shadow: u32 = 0,
 }
 
 X64_CPU :: Cpu(
@@ -41,6 +49,22 @@ X64_CPU :: Cpu(
     target: 0,
     cycle: 47,
     entry_cfa: 8,
+)
+
+/// x86-64 Windows. SSE registers from the seventh on are kept, whole.
+WIN64_CPU :: Cpu(
+    ints: [_]u8(0, 1, 2, 8, 9, 10, 6, 7, 3, 5, 12, 13, 14, 15),
+    floats: [_]u8(32, 33, 34, 35, 36, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47),
+    kept: 0xffc0_0000_f0e8,
+    half_kept: 0,
+    args: [_]u8(1, 2, 8, 9),
+    result_at: NOREG,
+    ret: [2]u8(0, 2),
+    target: 0,
+    cycle: 37,
+    entry_cfa: 8,
+    positional: true,
+    shadow: 4,
 )
 
 /// The scratch registers are `x16`, `x17`, `v30` and `v31`; `x18` belongs to the system on some,
@@ -58,7 +82,7 @@ A64_CPU :: Cpu(
     entry_cfa: 0,
 )
 
-cpu_of :: fn(a: Arch) -> Cpu => if a is .X64 => X64_CPU else A64_CPU
+cpu_of :: fn(a: Arch, os: Os) -> Cpu => if a is .A64 => A64_CPU else if os is .Windows => WIN64_CPU else X64_CPU
 
 /// The register of a result of type `ty`: of the first one if `first` is `None`, else of the one
 /// after a result of type `first`.
@@ -66,6 +90,9 @@ result_reg :: fn(c: ^const Cpu, ty: Mt, first: Mt) -> u8 {
     other := first is not .None and is_float_mt(first) is is_float_mt(ty);
     if is_float_mt(ty) => FLOAT0 + (if other => 1 else 0) else c.ret[if other => 1 else 0]
 }
+
+/// How many arguments of the class of floats, or of integers, go in registers.
+arg_regs :: fn(c: ^const Cpu, float: bool) -> usize => if float and not c.positional => 8 else c.args.len
 
 /// Whether calls destroy `r`.
 is_volatile :: fn(c: ^const Cpu, r: u8) -> bool => (c.kept >> u64(r)) & 1 is 0

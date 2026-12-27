@@ -91,7 +91,9 @@ native_op :: fn(b: ^Body, eff: ^const EffectRef, op: u32, vals: []const Val, ret
     f := if is_out => "gm_write_out" else "gm_write_err";
     if g.opts.safe {
         xs := list(u32);
-        xs.extend([_]u32(b.sym_addr(g.m.extern(f)), b.bare(p), b.cap_of(p), n)[..]);
+        xs.push(b.sym_addr(g.m.extern(f)));
+        xs.extend(b.pair_of(.V(p)).items);
+        xs.push(n);
         b.where_args(b.span, &xs);
         b.do_rt("gm_safe_write", xs.items);
         return .Unit
@@ -172,15 +174,17 @@ ctl_perform :: fn(b: ^Body, n: u32, op: u32, vals: []const Val, tys: []const Ty,
     res := if g.rep_of(ret) is .Unit => NONE else b.temp_slot(ret);
     b.do_rt("gm_ctl_perform", [_]u32(b.get_mem(.I64, n, NODE_FW), b.sym_addr(thunk), req, if res is NONE => b.int(0) else res)[..]);
     b.check_unwind();
-    // `thunk(req, k)`: the continuation is two words.
+    // `thunk(req, k)`: the continuation is a struct of two words.
     c := new_body(g, thunk);
     r := c.param(.I64);
     k0 := c.param(.I64);
-    k1 := c.param(.I64);
+    k1 := if g.opts.os is .Windows => NONE else c.param(.I64);
     kt := g.s.tys.intern(.Cont(ret));
     k := c.temp_slot(kt);
-    c.set_mem(.I64, k, k0);
-    c.set_mem(.I64, k, k1, 8);
+    if k1 is NONE { c.copy_mem(k, k0, 16) } else {
+        c.set_mem(.I64, k, k0);
+        c.set_mem(.I64, k, k1, 8)
+    }
     node := c.get_mem(.I64, r);
     vs := list(Val);
     ts := list(Ty);
@@ -424,8 +428,8 @@ fiber_inst :: fn(g: ^const Gen) -> u64 => if g.opts.safe => FIBER_INST_SAFE else
 fiber_new :: fn(b: ^Body, span: source.Span, w: u32, on: Val, start: u32, size: u64) -> u32 needs Alloc {
     (p, n) := b.slice_parts(on);
     xs := list(u32);
-    xs.extend([_]u32(w, b.bare(p))[..]);
-    if b.g.opts.safe { xs.push(b.cap_of(p)) }
+    xs.push(w);
+    if b.g.opts.safe => xs.extend(b.pair_of(.V(p)).items) else xs.push(b.bare(p));
     xs.extend([_]u32(n, b.sym_addr(start), b.count(size))[..]);
     b.where_args(span, &xs);
     b.call_rt("gm_fiber_new", .I64, xs.items)
@@ -583,8 +587,7 @@ new_fiber :: fn(b: ^Body, span: source.Span, t: Ty, args: []const lir.Value) -> 
     b.set_mem(.I64, fb, b.get_mem(.I64, fw, WITH_BODY_CX), fiber_cx(g));
     if g.size_of(at) > 0 { b.store_at(at, b.in_flight(at, b.get_mem(.I64, fb, FIBER_ARG)), a) }
     // A continuation is two words.
-    k := b.call_rt("gm_fiber_cont", .I64, [_]u32(fw, fb)[..]);
-    k1 := b.add(Ins(op: .Res2, a: k));
+    (k, k1) := b.call_two_rt("gm_fiber_cont", [_]u32(fw, fb)[..]);
     s := b.temp_slot(t);
     b.set_mem(.I64, s, k);
     b.set_mem(.I64, s, k1, 8);

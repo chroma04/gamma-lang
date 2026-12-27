@@ -1,0 +1,6 @@
+[package]
+name = "windows_stack_walk"
+version = "0.1.0"
+
+[build]
+c-sources = ["c/walk.c"]

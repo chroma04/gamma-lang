@@ -119,8 +119,8 @@ pointer_and :: fn(b: ^Body, vals: []const Val) -> List(u32) needs Alloc {
 
 /// Calls the runtime's function `name`, which returns a pointer with its capability.
 call_ptr_rt :: fn(b: ^Body, name: string, args: []const u32) -> u32 needs Alloc {
-    p := b.call_rt(name, .I64, args);
-    b.pointer(p, b.add(Ins(op: .Res2, a: p)))
+    (p, c) := b.call_two_rt(name, args);
+    b.pointer(p, c)
 }
 
 /// Builtin `op` of type `t` on plain values.
@@ -499,8 +499,7 @@ system_call_safe :: fn(b: ^Body, t: Ty, op: tir.SysOp, tys: []const Ty, vals: []
                 b.check_read(b.program_address(x), b.int(4));
                 give(b.bare(x))
             } else {
-                give(b.bare(x));
-                give(b.cap_of(x))
+                for w in b.pair_of(v) { give(w) }
             }
         } else {
             ats.push(tys[k]);
@@ -554,12 +553,11 @@ atomic_pointer :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, p: u32
     }
 }
 
-/// The pointer `v` as two arguments: its address and its capability.
+/// The pointer `v`, its address and its capability, as an argument for the runtime.
 pair_of :: fn(b: ^Body, v: Val) -> List(u32) needs Alloc {
     x := b.scalar(v);
     out := list(u32);
-    out.push(b.bare(x));
-    out.push(b.cap_of(x));
+    b.push_two(&out, b.bare(x), b.cap_of(x));
     out
 }
 

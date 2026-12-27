@@ -66,6 +66,8 @@ add its check and a row here.
 | The largest frame that the native back end leaves unchecked fits in the stack reserve with room for the runtime | `@static_assert` in `native/emit.gm` |
 | The layouts of the runtime's structs that natively compiled code reads and writes | `_Static_assert`s in `runtime/rt_native.c` |
 | The native back end makes the same bytes from the same program, and compiles the compiler to a fixed point | `native_build/native_back_end_builds_are_reproducible`, `selfhost/the_native_back_end_compiles_the_compiler_to_a_fixed_point` |
+| The unwind information of native code for Windows leads through every kind of frame | the conformance test `windows_stack_walk` |
+| The thread-local block that native code for Windows reads is the program's | a check in `gm_nt_main` as each program starts |
 | Each pass of the native back end leaves a function well formed (`check_fn` in `native/dump.gm`) | the conformance tests and the `native` lane, which set `GAMMA_NATIVE_CHECK=1` |
 | `docs/architecture.md` names every module of `compiler/`; every target of `fuzz/` type-checks | `selfhost/architecture_names_every_module`, `selfhost/fuzz_targets_type_check` |
 | The theorems about the core language and about two of the compiler's analyses hold (`proofs/README.md`), with no unfinished step; the machine they are about does what the compiler does | `lake build` in `proofs/`; `proofs/compare.sh` ("Proofs" in CI) |
@@ -191,7 +193,7 @@ what it checks, what it needs and when it skips itself.
 | `GAMMA_TEST_HARNESS` | a prebuilt harness executable, instead of building one (for example one cross-built for Windows) |
 | `GAMMA_TEST_C` | `0` skips the lanes that need a C compiler; `1` makes a missing C compiler a failure (CI sets it) |
 | `GAMMA_TEST_SAFE` | `1` adds the Safe lane to the conformance tests; `0` turns the Safe tests off |
-| `GAMMA_TEST_LANE` | `safe`, `s390x`, `aarch64`, `arm`, `riscv32`, `wasi`, `ubsan`, `asan`, `native`, `aarch64-native` or `aarch64-native-debug`: the lane of the `lanes` suite (below) |
+| `GAMMA_TEST_LANE` | `safe`, `s390x`, `aarch64`, `arm`, `riscv32`, `wasi`, `ubsan`, `asan`, `native`, `aarch64-native`, `aarch64-native-debug`, `windows-native`, `windows-native-debug` or `windows-native-safe`: the lane of the `lanes` suite (below) |
 | `GAMMA_TEST_TIMEOUT` | seconds a program may run (default 600); the program and everything it started are killed, and one that takes more than half of it is reported with a warning |
 | `GAMMA_TEST_TMPDIR` | where tests keep their files (default `target/test-tmp`) |
 | `GAMMA_TEST_FILTER` | the same as `--filter` |
@@ -280,7 +282,7 @@ that the new output is correct.
 
 A `run` test that expects no errors runs twice and must give the same output and exit status
 both times: first in the interpreter (`--backend=interp`), then compiled through C. A `test`
-test runs through C. On x86-64 and AArch64 Linux both also run through the native back end. The C lane needs a C compiler (`$CC` or `cc`);
+test runs through C. On x86-64 and AArch64 Linux and x86-64 Windows both also run through the native back end. The C lane needs a C compiler (`$CC` or `cc`);
 without one it is skipped, unless `GAMMA_TEST_C=1` is set (as in CI), which makes that a
 failure. The C runtime has its own tests (`tools/test.sh runtime/`, in `runtime/rt_test.c`).
 
@@ -327,6 +329,7 @@ does nothing:
 | `native` | builds with the native back end, in Checked mode for the tests in the default mode, so that it optimizes them | x86-64 Linux |
 | `native-safe` | makes Safe builds with the native back end, as `safe` does through C, also of the tests in `tests/conformance/safe` | x86-64 Linux |
 | `aarch64-native`, `aarch64-native-debug` | build with the native back end for AArch64 Linux, in Checked mode as `native` does and in each test's own mode, and run under qemu-user | as `aarch64` |
+| `windows-native`, `windows-native-debug`, `windows-native-safe` | build with the native back end for x86-64 Windows, in Checked mode as `native` does, in each test's own mode and as Safe builds, and run under Wine | `x86_64-w64-mingw32-gcc`, `wine` |
 
 ```sh
 GAMMA_TEST_LANE=aarch64 tools/test.sh lanes/
@@ -350,7 +353,7 @@ undefined (calling a function through a pointer re-typed to its C ABI split, whi
 sanitizer reports) is marked `//! ubsan: skip <reason>`. Nor may they have memory errors or
 leaks; a test whose behavior AddressSanitizer changes by design (a stack overflow, which it
 reports itself instead of the trap, as these builds have no stack probes) is marked
-`//! asan: skip <reason>`. On x86-64 and AArch64 Linux the `run` and `test` tests also run through the
+`//! asan: skip <reason>`. On x86-64 and AArch64 Linux and x86-64 Windows the `run` and `test` tests also run through the
 native back end, in their own mode (the Safe ones on x86-64 only); a test of something it does not have yet is marked
 `//! native_backend: skip <reason>`. The runtime tells the sanitizer of every switch between fibers
 (`__sanitizer_start_switch_fiber`), so fibers on stacks of any kind are checked like the
@@ -397,7 +400,7 @@ aborts at start with `free(): invalid pointer`.
 ### Examples
 
 The programs in `examples/` are run by the `examples` suite on every back end (the
-interpreter, C and, on x86-64 and AArch64 Linux, the native one). Each run of an example is a file
+interpreter, C and, on x86-64 and AArch64 Linux and x86-64 Windows, the native one). Each run of an example is a file
 `tests/examples/<case>.run`, naming the example and giving its arguments, standard input and
 expected exit status, next to the expected output `<case>.stdout`; the format is described
 in the header of
@@ -747,7 +750,7 @@ Each program runs with the interpreter (`gamma run --backend=interp`) twice, and
 C back end (`gamma run --backend=c`) compiled by every C compiler listed in `--cc` (default:
 gcc and clang; compilers that are not installed are skipped) and, on x86-64 and AArch64 Linux, with the
 native back end (`native` in the same list). `native-aarch64`, only if listed, is the native back
-end for AArch64, under `qemu-aarch64`. Standard output, standard
+end for AArch64, under `qemu-aarch64`, and `native-windows` for x86-64 Windows, under Wine. Standard output, standard
 error (with the program's path replaced by `FILE`) and the exit status must be equal. The
 reference, `interp`, runs with `GAMMA_KEEP_CHECKS=1`, which keeps every bounds and slicing
 check; `interp-elided` and the compiled runs have the checks that comparisons prove removed. All

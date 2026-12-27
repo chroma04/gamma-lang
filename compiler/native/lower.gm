@@ -31,6 +31,7 @@ unsupported :: fn(span: source.Span, what: string) -> Unsup needs Alloc =>
 /// The options of a build.
 pub Options :: struct {
     pub arch: Arch = .X64,
+    pub os: Os = .Linux,
     /// Checked and Debug builds; Fast builds leave the checks out.
     pub checks: bool,
     pub debug: bool,
@@ -387,7 +388,7 @@ Home :: enum {
 new_body :: fn(g: ^Gen, sym: u32) -> Body needs Alloc {
     b := Body(
         g: g,
-        f: new_fn(sym, g.opts.arch),
+        f: new_fn(sym, g.opts.arch, g.opts.os),
         sides: list(Side),
         spots: list(Spot),
         cap_names: hash_map.hash_map(u32, u64),
@@ -699,6 +700,31 @@ call_rt :: fn(b: ^Body, name: string, ty: Mt, args: []const u32) -> u32 needs Al
 
 /// The same without a value.
 do_rt :: fn(b: ^Body, name: string, args: []const u32) needs Alloc { _ = b.call_rt(name, .None, args) }
+
+/// Adds to the arguments `args` of a function of C a struct of the two words `x` and `y`, which
+/// Windows passes by its address.
+push_two :: fn(b: ^Body, args: ^List(u32), x, y: u32) needs Alloc {
+    if b.g.opts.os is not .Windows { return args.extend([_]u32(x, y)[..]) }
+    s := b.slot_bytes(16, 8);
+    b.set_mem(.I64, s, x);
+    b.set_mem(.I64, s, y, 8);
+    args.push(s)
+}
+
+/// Calls the runtime's function `name`, which returns a struct of two words, on Windows where its
+/// first argument says.
+call_two_rt :: fn(b: ^Body, name: string, args: []const u32) -> (u32, u32) needs Alloc {
+    if b.g.opts.os is not .Windows {
+        x := b.call_rt(name, .I64, args);
+        return (x, b.add(Ins(op: .Res2, a: x)))
+    }
+    s := b.slot_bytes(16, 8);
+    xs := list(u32);
+    xs.push(s);
+    xs.extend(args);
+    b.do_rt(name, xs.items);
+    (b.get_mem(.I64, s), b.get_mem(.I64, s, 8))
+}
 
 /// The three arguments for the runtime that name the place `span`.
 where_args :: fn(b: ^Body, span: source.Span, out: ^List(u32)) needs Alloc {

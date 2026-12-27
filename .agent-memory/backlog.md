@@ -29,7 +29,9 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 - SIMD lane by lane still: checked integer lane add, `LaneConvert`, float min/max, `u8` shifts,
   swizzle (`pshufb` needs SSSE3).
 - AArch64 is opt-in (`prefers_native`): make it the Debug default there once CI's arm64 runner has
-  been green for a while. Then macOS: Mach-O, Apple's variadic/stack-argument rules, x18, TLV.
+  been green for a while.
+- More targets (asked for by the user): x86-64 Windows done, opt-in. Next macOS (Mach-O, Apple's
+  variadic/stack-argument rules, x18, TLV), then ARM64 Windows, then WASI (wasm32, Asyncify).
 - AArch64 code: TLS address is 3 instrs per use, no `ldp`/`stp` of neighbors, no `ccmp`/`csinc`.
 - Safe mode: x86-64 only (`native_refusal`); AArch64 needs tests more than code. Speed left:
   `pidigits` 2x, `spectralnorm` 1.6x of C Safe; the record is opened once per polling iteration, and

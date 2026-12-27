@@ -40,7 +40,7 @@ static uint32_t gm_safe_nchunks;
 static uint32_t gm_safe_next_idx;
 
 /* Per-thread / per-fiber stack capability chain, FFI arg chain, and TLS capability chain. */
-GM_API GM_TLS gm_safe_frame_cap *gm_safe_stack_top;
+GM_API GM_TLS_VAR(gm_safe_frame_cap *, gm_safe_stack_top);
 GM_API GM_TLS gm_safe_ffi_frame *gm_safe_ffi_top;
 #ifndef GM_FREESTANDING
 static GM_TLS uint64_t *gm_safe_tls_caps;
@@ -509,7 +509,7 @@ static void gm_safe_release(uint32_t idx, void *payload, uint64_t *aux) {
 
 #ifdef GM_SAFE_THREADS
 
-GM_API GM_TLS gm_safe_thread gm_safe_me;
+GM_API GM_TLS_VAR(gm_safe_thread, gm_safe_me);
 GM_API int gm_safe_waiting;
 static uint64_t gm_safe_epoch = 1;
 static gm_safe_thread *gm_safe_threads;     /* guarded by gm_rt_lock */

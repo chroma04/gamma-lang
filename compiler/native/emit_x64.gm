@@ -69,6 +69,7 @@ shorten :: fn(e: ^Emitter) needs Alloc {
         if e.labels[l] is not NO_LABEL { e.labels[l] -= sums[first_after(e.labels[l])] }
     }
     for k in 0..e.out.fixes.len { e.out.fixes[k].at -= sums[first_after(e.out.fixes[k].at)] }
+    for k in 0..e.unwinds.len { e.unwinds[k].at -= sums[first_after(e.unwinds[k].at)] }
     for k in 0..e.debug.marks.len { e.debug.marks[k].at -= sums[first_after(e.debug.marks[k].at)] }
     for k in 0..e.debug.frame.len { e.debug.frame[k].at -= sums[first_after(e.debug.frame[k].at)] }
     e.out.jumps = kept;
@@ -86,28 +87,82 @@ prologue_x64 :: fn(e: ^Emitter) needs Alloc {
             at = R11;
             o.lea(R11, &rsp_mem(-e.frame))
         }
-        // cmp at, fs:[limit]; jb
-        o.op_rm(true, 0x3b, at, &Mem(sym: limit, tls: true));
+        // cmp at, [limit]; jb
+        o.op_rm(true, 0x3b, at, &e.tls_mem(limit, 0, RAX));
         l := e.label();
         o.jcc(2, l);
         e.stubs.push(Stub(label: l, site: NONE, a: null, b: null, c: null))
     }
     for r in e.pushed {
+        if is_xmm(r) { break }
         o.push_reg(r);
         e.set_cfa(e.cfa + 8);
-        e.saved_at(DWARF_X64[r], e.cfa)
+        e.saved_at(DWARF_X64[r], e.cfa);
+        e.unwind(r, 0)
     }
-    if e.frame > 0 { o.alu_ri(true, ALU_SUB, RSP, e.frame) }
-    e.set_cfa(e.incoming)
+    if e.frame >= STACK_PAGE and e.f.os is .Windows {
+        // The system maps the stack page by page as it is touched: this function of the C
+        // compiler's library touches those of the `rax` bytes below the stack pointer.
+        o.mov_ri(RAX, e.frame);
+        o.call_sym(e.m.extern("___chkstk_ms"));
+        o.alu_rr(true, ALU_SUB, RSP, RAX)
+    } else if e.frame > 0 {
+        o.alu_ri(true, ALU_SUB, RSP, e.frame)
+    }
+    if e.frame > 0 { e.unwind(NOREG, e.frame) }
+    e.set_cfa(e.incoming);
+    at_ := e.save_at;
+    for r in e.pushed {
+        if not is_xmm(r) { continue }
+        o.store_mem(.V128, r, &rsp_mem(at_));
+        e.saved_at(17 + (r - FLOAT0), e.incoming - at_);
+        e.unwind(r, at_);
+        at_ += 16
+    }
+}
+
+/// The size of a page of the stack on Windows.
+STACK_PAGE: i64 : 4096
+
+/// Notes for the system what the prologue just did: saved register `r`, by a push or, if it is
+/// an SSE register, `n` bytes from the stack pointer; or made a frame of `n` bytes (`NOREG`).
+unwind :: fn(e: ^Emitter, r: u8, n: i64) needs Alloc { if e.f.os is .Windows { e.unwinds.push(Unwind(at: e.out.out.len.to(u32), reg: r, n: n)) } }
+
+/// The memory `disp` bytes into thread-local `sym`. On Windows, register `t` gets the address
+/// of the program's thread-local storage: that is the first in the array at `gs:0x58`, as it is
+/// the program itself that is running (`gm_nt_main` checks it).
+tls_mem :: fn(e: ^Emitter, sym: u32, disp: i64, t: u8) -> Mem needs Alloc {
+    if e.f.os is not .Windows { return Mem(sym: sym, disp: disp, tls: true) }
+    e.tls_base(t);
+    Mem(base: t, sym: sym, disp: disp, tls: true)
+}
+
+/// mov t, gs:[0x58]; mov t, [t]
+tls_base :: fn(e: ^Emitter, t: u8) needs Alloc {
+    o := &e.out;
+    o.b1(0x65);
+    o.rex(true, t, NOREG, NOREG);
+    o.b1(0x8b);
+    o.b1(0x04 | low3(t) << 3);
+    o.b1(0x25);
+    o.i32_at(0x58);
+    o.load_mem(.I64, t, &Mem(base: t))
 }
 
 epilogue_x64 :: fn(e: ^Emitter) needs Alloc {
     o := &e.out;
+    at := e.save_at;
+    for r in e.pushed {
+        if not is_xmm(r) { continue }
+        o.load_mem(.V128, r, &rsp_mem(at));
+        at += 16
+    }
     if e.frame > 0 { o.alu_ri(true, ALU_ADD, RSP, e.frame) }
     e.set_cfa(e.incoming - e.frame);
     k := e.pushed.len;
     while k > 0 {
         k -= 1;
+        if is_xmm(e.pushed[k]) { continue }
         o.pop_reg(e.pushed[k]);
         e.set_cfa(e.cfa - 8)
     }
@@ -122,6 +177,7 @@ remat_x64 :: fn(e: ^Emitter, v: u32, r: u8, keep_flags: bool = false) needs Allo
     match i.op {
         .Iconst => o.mov_ri(r, i.imm, keep_flags),
         .Fconst => {
+            if not is_xmm(r) { return o.mov_ri(r, i.imm, keep_flags) }
             if i.imm is 0 {
                 o.sse_rr(0, 0x57, r, r);
                 return
@@ -131,6 +187,13 @@ remat_x64 :: fn(e: ^Emitter, v: u32, r: u8, keep_flags: bool = false) needs Allo
         .Slot => o.lea(r, &rsp_mem(e.slot_at[i.x] + i.imm)),
         .Sym => {
             if e.m.syms[i.x].kind is not .Extern { return o.lea(r, &Mem(sym: i.x, disp: i.imm)) }
+            if e.f.os is .Windows {
+                // A library's is loaded from a pointer that the linker or the system fills in.
+                if e.m.syms[i.x].name.starts_with("gm_") { return o.lea(r, &Mem(sym: i.x, disp: i.imm)) }
+                o.load_mem(.I64, r, &Mem(sym: e.m.pointer_to(i.x)));
+                if i.imm is not 0 { o.lea(r, &Mem(base: r, disp: i.imm)) }
+                return
+            }
             // It may be in a shared library: its address is in the global offset table.
             o.rex(true, r, NOREG, NOREG);
             o.b1(0x8b);
@@ -149,8 +212,8 @@ one_move_x64 :: fn(e: ^Emitter, m: ^const PMove) needs Alloc {
     if e.wide and m.float {
         .Stack(d) = m.dst else return;
         if not e.cycle {
-            e.load_loc(XMM15, m.src, true);
-            e.store_loc(m.dst, XMM15);
+            e.load_loc(e.cpu.cycle, m.src, true);
+            e.store_loc(m.dst, e.cpu.cycle);
             return
         }
         // Both halves, as the scratch register is in use.
@@ -217,10 +280,14 @@ alu :: fn(e: ^Emitter, op: u8, dst: u8, b: u32, imm: i64, pos: u32) needs Alloc 
     }
 }
 
-/// Puts the scratch register, which is needed for something else too, below the stack pointer:
-/// nothing else uses that place between two instructions.
+/// A place on the stack for `n` bytes, up to 16, between two instructions: below the stack
+/// pointer, where nothing else writes, or on Windows, where the system may, in what the caller
+/// left for this function to use.
+aside :: fn(e: ^const Emitter, n: i64) -> Mem => rsp_mem(if e.f.os is .Windows => e.incoming else -n)
+
+/// Puts the scratch register, which is needed for something else too, in the place for that.
 set_aside :: fn(e: ^Emitter) -> Mem needs Alloc {
-    m := rsp_mem(-8);
+    m := e.aside(8);
     e.out.store_mem(.I64, R11, &m);
     m
 }
@@ -292,7 +359,7 @@ compare_floats :: fn(e: ^Emitter, i: ^const Ins, pos: u32) -> u8 needs Alloc {
         }
     };
     p: u8 = if i.ty is .F64 => 0x66 else 0;
-    r := e.in_reg(a, pos + 3, XMM15);
+    r := e.in_reg(a, pos + 3, e.cpu.cycle);
     match e.loc(b, pos + 3) {
         .Reg(s) => e.out.sse_rr(p, 0x2e, r, s),
         .Stack(d) => e.out.sse_rm(p, 0x2e, r, &rsp_mem(d)),
@@ -326,7 +393,7 @@ ud2_x64 :: fn(e: ^Emitter) needs Alloc {
 block_move :: fn(e: ^Emitter, dst: ^const Mem, src: ?^const Mem, n: u64) needs Alloc {
     o := &e.out;
     off: u64 = 0;
-    if src is null and n >= 16 { o.sse_rr(0, 0x57, XMM15, XMM15) }
+    if src is null and n >= 16 { o.sse_rr(0, 0x57, e.cpu.cycle, e.cpu.cycle) }
     at :: fn(m: ^const Mem, by: u64) -> Mem {
         x := m^;
         x.disp += by.to(i64);
@@ -337,8 +404,8 @@ block_move :: fn(e: ^Emitter, dst: ^const Mem, src: ?^const Mem, n: u64) needs A
         if left >= 16 or (n >= 16 and left > 8) {
             // The last piece may overlap the one before.
             if left < 16 { off = n - 16 }
-            if s? = src { o.sse_rm(0, 0x10, XMM15, &at(s, off)) }
-            o.sse_rm(0, 0x11, XMM15, &at(dst, off));
+            if s? = src { o.sse_rm(0, 0x10, e.cpu.cycle, &at(s, off)) }
+            o.sse_rm(0, 0x11, e.cpu.cycle, &at(dst, off));
             off += 16;
             continue
         }
@@ -360,7 +427,7 @@ addr_mem :: fn(e: ^Emitter, v: u32, pos: u32) -> Mem needs Alloc => e.mem_of(&In
 
 float_op :: fn(e: ^Emitter, op: u8, i: ^const Ins, v: u32, pos: u32, swap: bool) needs Alloc {
     o := &e.out;
-    d := e.dst_reg(v, XMM15);
+    d := e.dst_reg(v, e.cpu.cycle);
     a := i.a;
     b := i.b;
     if swap and .Reg(r) = e.loc(b, pos + 3) and r is d {
@@ -389,7 +456,7 @@ convert :: fn(e: ^Emitter, prefix: u8, op: u8, w: bool, dst: u8, src: u32, pos: 
         o.modrm_mem(dst & 15, &m);
         return
     }
-    o.sse_rr(prefix, op, dst, e.in_reg(src, pos + 3, if float => XMM15 else R11), w)
+    o.sse_rr(prefix, op, dst, e.in_reg(src, pos + 3, if float => e.cpu.cycle else R11), w)
 }
 
 /// Emits instruction `i`, whose value is `v`.
@@ -404,6 +471,11 @@ ins_x64 :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Allo
         }
         .TlsAddr => {
             d := e.dst_reg(v, R11);
+            if e.f.os is .Windows {
+                m := e.tls_mem(i.x, i.imm, d);
+                o.lea(d, &m);
+                return e.done(v, d)
+            }
             // mov d, fs:0; lea d, [d + offset]
             o.b1(0x64);
             o.rex(true, d, NOREG, NOREG);
@@ -604,20 +676,38 @@ ins_x64 :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Allo
         }
         .Load => {
             m := e.mem_of(i, pos);
-            d := e.dst_reg(v, if is_float_mt(i.ty) => XMM15 else R11);
+            d := e.dst_reg(v, if is_float_mt(i.ty) => e.cpu.cycle else R11);
             o.load_mem(i.ty, d, &m);
             e.done(v, d)
         }
         .Store => {
             m := e.mem_of(i, pos);
-            if i.c is NONE => o.store_imm(i.ty, i64(i.x.bits(i32)), &m) else o.store_mem(i.ty, e.in_reg(i.c, at, if is_float_mt(i.ty) => XMM15 else R11), &m)
+            if i.c is NONE => o.store_imm(i.ty, i64(i.x.bits(i32)), &m) else o.store_mem(i.ty, e.in_reg(i.c, at, if is_float_mt(i.ty) => e.cpu.cycle else R11), &m)
         }
         .TlsLoad => {
-            d := e.dst_reg(v, if is_float_mt(i.ty) => XMM15 else R11);
-            o.load_mem(i.ty, d, &Mem(sym: i.x, disp: i.imm, tls: true));
+            d := e.dst_reg(v, if is_float_mt(i.ty) => e.cpu.cycle else R11);
+            m := e.tls_mem(i.x, i.imm, R11);
+            o.load_mem(i.ty, d, &m);
             e.done(v, d)
         }
-        .TlsStore => o.store_mem(i.ty, e.in_reg(i.c, at, if is_float_mt(i.ty) => XMM15 else R11), &Mem(sym: i.x, disp: i.imm, tls: true)),
+        .TlsStore => {
+            c := e.in_reg(i.c, at, if is_float_mt(i.ty) => e.cpu.cycle else R11);
+            if c is R11 and e.f.os is .Windows {
+                // Its address needs the scratch register.
+                if k? = e.f.const_of(i.c) and fits32(k) {
+                    m := e.tls_mem(i.x, i.imm, R11);
+                    return o.store_imm(i.ty, k, &m)
+                }
+                spare := e.aside(8);
+                o.store_mem(.I64, RAX, &spare);
+                o.mov_rr(RAX, R11);
+                m := e.tls_mem(i.x, i.imm, R11);
+                o.store_mem(i.ty, RAX, &m);
+                return o.load_mem(.I64, RAX, &spare)
+            }
+            m := e.tls_mem(i.x, i.imm, R11);
+            o.store_mem(i.ty, c, &m)
+        }
         .MemCopy => {
             d := e.addr_mem(i.a, pos);
             s := e.addr_mem(i.b, pos);
@@ -632,15 +722,15 @@ ins_x64 :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Allo
         .Fsub => e.float_op(0x5c, i, v, pos, false),
         .Fdiv => e.float_op(0x5e, i, v, pos, false),
         .Fsqrt => {
-            d := e.dst_reg(v, XMM15);
-            o.sse_rr(if i.ty is .F64 => 0xf2 else 0xf3, 0x51, d, e.in_reg(i.a, at, XMM15));
+            d := e.dst_reg(v, e.cpu.cycle);
+            o.sse_rr(if i.ty is .F64 => 0xf2 else 0xf3, 0x51, d, e.in_reg(i.a, at, e.cpu.cycle));
             e.done(v, d)
         }
         .Fneg => .Fabs => {
-            d := e.dst_reg(v, XMM15);
-            s := e.in_reg(i.a, at, XMM15);
+            d := e.dst_reg(v, e.cpu.cycle);
+            s := e.in_reg(i.a, at, e.cpu.cycle);
             sign: i64 = if i.ty is .F64 => i64.min else 0x8000_0000;
-            if s is XMM15 or d is XMM15 {
+            if s is e.cpu.cycle or d is e.cpu.cycle {
                 // Through an integer register: there is no second scratch register.
                 o.mov_rr(R11, s);
                 o.rex(true, 0, 0, R11);
@@ -651,14 +741,14 @@ ins_x64 :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Allo
                 o.mov_rr(d, R11)
             } else {
                 o.mov_ri(R11, if i.op is .Fneg => sign else ~sign);
-                o.mov_rr(XMM15, R11);
+                o.mov_rr(e.cpu.cycle, R11);
                 o.mov_rr(d, s);
-                o.sse_rr(0, if i.op is .Fneg => 0x57 else 0x54, d, XMM15)
+                o.sse_rr(0, if i.op is .Fneg => 0x57 else 0x54, d, e.cpu.cycle)
             }
             e.done(v, d)
         }
         .Vop => {
-            d := e.dst_reg(v, XMM15);
+            d := e.dst_reg(v, e.cpu.cycle);
             y := e.loc(i.b, at);
             code := i.x.wrap(u8);
             p := (i.x >> 8).wrap(u8);
@@ -669,25 +759,25 @@ ins_x64 :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Allo
                 e.load_loc(d, e.loc(i.a, at));
                 o.sse_rr(p, code, d, r)
             } else {
-                // The operand in memory may not be aligned: it needs a register, for which one
-                // is kept below the stack pointer, where nothing else writes.
-                t: u8 = if d is XMM15 => XMM15 - 1 else XMM15;
-                if t is not XMM15 { o.store_mem(.V128, t, &rsp_mem(-16)) }
+                // The operand in memory may not be aligned: it needs a register, whose value
+                // is set aside.
+                t: u8 = if d is e.cpu.cycle => e.cpu.cycle - 1 else e.cpu.cycle;
+                if t is not e.cpu.cycle { o.store_mem(.V128, t, &e.aside(16)) }
                 e.load_loc(d, e.loc(i.a, at));
                 e.load_loc(t, y);
                 o.sse_rr(p, code, d, t);
-                if t is not XMM15 { o.load_mem(.V128, t, &rsp_mem(-16)) }
+                if t is not e.cpu.cycle { o.load_mem(.V128, t, &e.aside(16)) }
             }
             if i.n is not 0 { o.b1(i.imm.wrap(u8)) }
             e.done(v, d)
         }
         .Vop1 => {
-            d := e.dst_reg(v, XMM15);
-            o.sse_rr((i.x >> 8).wrap(u8), i.x.wrap(u8), d, e.in_reg(i.a, at, XMM15));
+            d := e.dst_reg(v, e.cpu.cycle);
+            o.sse_rr((i.x >> 8).wrap(u8), i.x.wrap(u8), d, e.in_reg(i.a, at, e.cpu.cycle));
             e.done(v, d)
         }
         .Vshi => {
-            d := e.dst_reg(v, XMM15);
+            d := e.dst_reg(v, e.cpu.cycle);
             e.load_loc(d, e.loc(i.a, at));
             o.sse_rr((i.x >> 8).wrap(u8), i.x.wrap(u8), (i.x >> 16).wrap(u8), d);
             o.b1(i.imm.wrap(u8));
@@ -695,11 +785,11 @@ ins_x64 :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Allo
         }
         .Vmask => {
             d := e.dst_reg(v, R11);
-            o.sse_rr((i.x >> 8).wrap(u8), i.x.wrap(u8), d, e.in_reg(i.a, at, XMM15));
+            o.sse_rr((i.x >> 8).wrap(u8), i.x.wrap(u8), d, e.in_reg(i.a, at, e.cpu.cycle));
             e.done(v, d)
         }
         .IntToF => {
-            d := e.dst_reg(v, XMM15);
+            d := e.dst_reg(v, e.cpu.cycle);
             // The instruction leaves the rest of the register: do not wait for what was there.
             o.sse_rr(0, 0x57, d, d);
             e.convert(if i.ty is .F64 => 0xf2 else 0xf3, 0x2a, true, d, i.a, pos, false);
@@ -711,12 +801,12 @@ ins_x64 :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Allo
             e.done(v, d)
         }
         .FToF => {
-            d := e.dst_reg(v, XMM15);
+            d := e.dst_reg(v, e.cpu.cycle);
             e.convert(if i.ty is .F64 => 0xf3 else 0xf2, 0x5a, false, d, i.a, pos, true);
             e.done(v, d)
         }
         .BitsToF => {
-            d := e.dst_reg(v, XMM15);
+            d := e.dst_reg(v, e.cpu.cycle);
             e.load_loc(d, e.loc(i.a, at));
             e.done(v, d)
         }
@@ -787,7 +877,8 @@ ins_x64 :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Allo
             e.branch(b, cc_code(.Ne), i.x, i.n)
         }
         .BrTls => {
-            o.alu_mi(.U32, ALU_CMP, &Mem(sym: i.imm.to(u32), tls: true), 0);
+            m := e.tls_mem(i.imm.to(u32), 0, R11);
+            o.alu_mi(.U32, ALU_CMP, &m, 0);
             e.branch(b, cc_code(.Ne), i.x, i.n)
         }
         .BrCmp => {
@@ -925,7 +1016,7 @@ select :: fn(e: ^Emitter, i: ^const Ins, v: u32, pos: u32) needs Alloc {
         }
         code = cc_code(.Ne)
     }
-    d := e.dst_reg(v, if float => XMM15 else R11);
+    d := e.dst_reg(v, if float => e.cpu.cycle else R11);
     la := e.loc(i.a, pos + 5);
     e.load_loc(d, e.loc(i.b, at), true);
     if .Reg(r) = la and not float { o.op0f_rr(true, 0x40 | code, d, r) } else if .Stack(m) = la and not float { o.op0f_rm(true, 0x40 | code, d, &rsp_mem(m)) } else {

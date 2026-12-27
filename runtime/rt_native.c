@@ -123,10 +123,16 @@ void gm_nt_div128(gm_u128 *out, const gm_u128 *x, const gm_u128 *y, uint64_t sgn
 
 /* Whether the product does not fit 128 bits; its low bits go to *out. */
 uint64_t gm_nt_mul128(gm_u128 *out, const gm_u128 *x, const gm_u128 *y, uint64_t sgn) {
-    if (!sgn) return __builtin_mul_overflow(*x, *y, out);
+    gm_u128 r;
+    if (!sgn) {
+        /* (Not into *out at once: that may be *x, which GCC 13 for Windows reads again after.) */
+        bool over = __builtin_mul_overflow(*x, *y, &r);
+        *out = r;
+        return over;
+    }
     gm_i128 a = (gm_i128)*x, b = (gm_i128)*y;
     bool neg = (a < 0) != (b < 0);
-    gm_u128 ua = a < 0 ? -*x : *x, ub = b < 0 ? -*y : *y, r;
+    gm_u128 ua = a < 0 ? -*x : *x, ub = b < 0 ? -*y : *y;
     bool over = __builtin_mul_overflow(ua, ub, &r);
     gm_u128 most = ((gm_u128)1 << 127) - (neg ? 0 : 1);
     *out = *x * *y;
@@ -560,7 +566,17 @@ GM_NT_AT(gm_nt_program, count, 24);
 GM_NT_AT(gm_nt_program, entries, 32);
 GM_NT_AT(gm_nt_program, objects, 40);
 
+#ifdef _WIN32
+/* The number of the program's thread-local storage among those of its libraries. */
+extern ULONG _tls_index;
+#endif
+
 int gm_nt_main(int argc, char **argv, const gm_nt_program *p) {
+#ifdef _WIN32
+    /* The code takes it for the first (`tls_mem` in compiler/native/emit_x64.gm), which the
+     * system makes that of the program itself. */
+    if (_tls_index != 0) gm_trap("the program's thread-local storage is not the first", NULL, 0, 0);
+#endif
 #ifdef GM_SAFE
     gm_nt_init_objects((const gm_nt_objects *)p->objects);
 #endif

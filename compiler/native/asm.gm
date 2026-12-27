@@ -15,7 +15,8 @@ Mem :: struct {
     scale: u8 = 1,
     disp: i64 = 0,
     sym: u32 = NONE,
-    /// Relative to the thread's storage: `disp` bytes into thread-local symbol `sym`.
+    /// Relative to the thread's storage: `disp` bytes into thread-local symbol `sym`. (On
+    /// Windows `base` holds the address of that storage.)
     tls: bool = false,
 }
 
@@ -40,6 +41,13 @@ pub FixKind :: enum {
     TpLow,
     /// The distance of a call, in words.
     Branch,
+    /// Windows: the 32-bit offset of a thread-local symbol in the storage of the program's.
+    TlsOff,
+    // Of data only: an address in 64 bits, the 32-bit offset of a place in its section, and
+    // the 32-bit distance of a place from the start of the program in memory.
+    Abs,
+    SecOff,
+    Rva,
 }
 
 /// A place in the code that holds the address of a symbol, plus `addend`.

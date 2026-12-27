@@ -8,7 +8,7 @@
 //! result for the machine (addressing modes, immediate operands, compare-and-branch),
 //! `regalloc.gm` assigns registers (a linear scan that splits live intervals),
 //! and `emit.gm` encodes the instructions (`emit_x64.gm` and `asm_x64.gm`, or `emit_a64.gm` and
-//! `asm_a64.gm`; `cpu.gm` says what each processor has). `elf.gm` writes an object file, which
+//! `asm_a64.gm`; `cpu.gm` says what each processor has). `object.gm` lays out an object file, which
 //! is linked with the runtime.
 
 /// No value, where an operand or an index is optional.
@@ -247,6 +247,7 @@ pub Site :: struct {
 pub Fn :: struct {
     pub sym: u32,
     pub arch: Arch = .X64,
+    pub os: Os = .Linux,
     pub ins: List(Ins),
     /// The arguments of phis and calls, and the targets of switches.
     pub pool: List(u32),
@@ -274,9 +275,10 @@ STACK_ARG: u32 : 0x8000_0000
 RESULT_ARG: u32 : 0x4000_0000
 ARG_FLAGS: u32 : 0xc000_0000
 
-new_fn :: fn(sym: u32, arch: Arch = .X64) -> Fn needs Alloc => Fn(
+new_fn :: fn(sym: u32, arch: Arch = .X64, os: Os = .Linux) -> Fn needs Alloc => Fn(
     sym: sym,
     arch: arch,
+    os: os,
     ins: list(Ins),
     pool: list(u32),
     blocks: list(Block),

@@ -156,6 +156,31 @@ static int gm_snprintf(char *dst, size_t cap, const char *fmt, ...);
 #define GM_API_VAR static
 #endif
 
+/* GM_TLS_VAR: a thread-local variable that generated code uses often, so that access to it has
+ * to be fast and, for the native back end, has to be where that looks for it. On Windows, GCC
+ * versions before 16 find a thread-local variable by a call into their library. These are in the
+ * system's own thread-local storage instead, as the variables of other compilers are: in the
+ * section .tls$, whose copy for the thread the array at gs:0x58 has. Each has a macro of its
+ * name. */
+#if defined(_WIN32) && defined(__x86_64__) && !defined(__clang__)
+#define GM_TLS_NEAR 1
+#define GM_TLS_VAR(type, name) type name##_tls __asm__(#name) __attribute__((section(".tls$"), used))
+#define GM_TLS_AT(type, name) (*(type *)__extension__({ \
+    char *gm_tls_p; \
+    void **gm_tls_all; \
+    __asm__("movl _tls_index(%%rip), %k0\n\tmovq %%gs:0x58, %1\n\tmovq (%1,%0,8), %0\n\tleaq " name "@SECREL32(%0), %0" \
+            : "=&r"(gm_tls_p), "=&r"(gm_tls_all)); \
+    gm_tls_p; }))
+#define gm_bt_top GM_TLS_AT(gm_bt *, "gm_bt_top")
+#define gm_unw GM_TLS_AT(gm_unwind, "gm_unw")
+#define gm_cur_fiber GM_TLS_AT(gm_fiber *, "gm_cur_fiber")
+#define gm_stack_limit GM_TLS_AT(uintptr_t, "gm_stack_limit")
+#define gm_safe_stack_top GM_TLS_AT(gm_safe_frame_cap *, "gm_safe_stack_top")
+#define gm_safe_me GM_TLS_AT(gm_safe_thread, "gm_safe_me")
+#else
+#define GM_TLS_VAR(type, name) GM_TLS type name
+#endif
+
 /* GM_HUGE_FN: marks a generated function with an enormous body (a very long chain of
  * operations). GCC's points-to analysis and jump threading take time that grows much
  * faster than such a function, so they are switched off for it. */
@@ -384,7 +409,7 @@ typedef struct gm_bt {
 } gm_bt;
 /* Records in the gm_bt `b` the location of the call about to be made. */
 #define GM_BT_AT(b, f, l, c) ((b).file = (f), (b).line = (l), (b).col = (c))
-GM_API_VAR GM_TLS gm_bt *gm_bt_top;
+GM_API_VAR GM_TLS_VAR(gm_bt *, gm_bt_top);
 
 /* Stops the program: flushes stdout, writes "trap: <msg>\n  at <file>:<line>:<col>\n" to
  * stderr (the second line only if file is not NULL), followed in Debug builds by the calls
@@ -571,7 +596,7 @@ GM_API_VAR gm_cap *gm_safe_chunks[GM_CAP_MAX_CHUNKS];
  * some of them a meaning (SIG_IGN, MAP_FAILED, SQLITE_TRANSIENT), so they cross to and from C
  * without a capability. */
 #define GM_SAFE_NO_ADDR(a) ((uintptr_t)(a) + 4096u < 8192u)
-GM_API_VAR GM_TLS gm_safe_frame_cap *gm_safe_stack_top;
+GM_API_VAR GM_TLS_VAR(gm_safe_frame_cap *, gm_safe_stack_top);
 GM_API_VAR GM_TLS gm_safe_ffi_frame *gm_safe_ffi_top;
 
 GM_API _Noreturn void gm_safe_trap_null(uintptr_t addr, const char *file, uint32_t line, uint32_t col);
@@ -645,7 +670,7 @@ struct gm_safe_thread {
     gm_safe_batch *batches, *batches_end;   /* waiting for other threads, oldest first */
     size_t nbatches, batch_bytes;
 };
-GM_API_VAR GM_TLS gm_safe_thread gm_safe_me;
+GM_API_VAR GM_TLS_VAR(gm_safe_thread, gm_safe_me);
 GM_API_VAR int gm_safe_waiting;     /* some freed memory waits for the threads to go on */
 GM_API void gm_safe_quiesce(void);
 /* At the head of every loop and function: the thread is in the middle of no access. */
@@ -1359,7 +1384,7 @@ enum { GM_NONE, GM_BREAK, GM_CONTINUE, GM_RETURN, GM_EXIT, GM_RESUME, GM_CANCEL 
 static const int gm_ord[] = {__ATOMIC_RELAXED, __ATOMIC_ACQUIRE, __ATOMIC_RELEASE, __ATOMIC_ACQ_REL, __ATOMIC_SEQ_CST};
 typedef struct { int kind; gm_frame *frame; uint32_t label; uint8_t is_err; uint8_t code; } gm_unwind;
 /* Each thread has its own exit in progress (§19.6). */
-GM_API_VAR GM_TLS gm_unwind gm_unw;
+GM_API_VAR GM_TLS_VAR(gm_unwind, gm_unw);
 
 /* Runs entry `f` of the program under context `cx` on a thread with a large stack and
  * returns its exit status. */
@@ -1524,8 +1549,8 @@ GM_API gm_cont gm_fiber_cont(gm_with *w, gm_fiber *fb);
    probed last, in the space kept below the limit (GM_STACK_RESERVE on a fiber). */
 #define GM_SHALLOW_FRAME 256
 #define GM_STACK_CHECK_SHALLOW(p, n) do { if (sizeof(*(p)) + (n) > GM_SHALLOW_FRAME) GM_STACK_CHECK(p, n); } while (0)
-GM_API_VAR GM_TLS gm_fiber *gm_cur_fiber;   /* the running fiber, or NULL on the thread's stack */
-GM_API_VAR GM_TLS uintptr_t gm_stack_limit;        /* of the running stack; 0 if unknown */
+GM_API_VAR GM_TLS_VAR(gm_fiber *, gm_cur_fiber);   /* the running fiber, or NULL on the thread's stack */
+GM_API_VAR GM_TLS_VAR(uintptr_t, gm_stack_limit);        /* of the running stack; 0 if unknown */
 GM_API_VAR GM_TLS uintptr_t gm_thread_stack_limit; /* of the thread's own stack */
 /* The position of the caller on the running stack: its frame address. Not the address of a
    local, which AddressSanitizer's use-after-return checks move to a fake stack. */

@@ -119,7 +119,7 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/lir/` | LIR, function bodies lowered from TIR for the back ends (the interpreter compiles from it in `interp/vm_lir*.gm`): its instructions (`lir.gm`), the lowering (`lower.gm`, `lower_ctrl.gm`, `lower_pat.gm`), the removal of proven bounds and slicing checks (`checks.gm`), which functions are specialized for a handler (`spec.gm`), what the back ends share for Safe builds (`safe.gm`: which locals are objects, where they begin and end, which loops poll, which code frees nothing), the verifier (`verify.gm`), the `gamma lir` dump (`dump.gm`) and the census of checks that `--notes` reports (`notes.gm`) |
 | `compiler/interp/` | the interpreter |
 | `compiler/cgen/` | the C back end |
-| `compiler/native/` | the native back end: x86-64 and AArch64 machine code for Linux |
+| `compiler/native/` | the native back end: x86-64 and AArch64 machine code for Linux, and x86-64 for Windows |
 | `compiler/driver/` | the C toolchain and target selection, native builds (`native.gm`, `link.gm`; `machine.gm` for the native back end), the cache of runtimes, packages and programs (`rtcache.gm`, `pkg_cache.gm`, `run_cache.gm`), the interpreter entry, the options and the table of command-line options (`flags.gm`), from which the usage text is generated, and the `--notes` report (`notes.gm`) |
 | `compiler/pkg/` | the package manager: git and archive dependencies, resolution (`resolve.gm`, `select.gm`, `checkout.gm`), `gamma.lock`, build settings, the cache, `gamma new` |
 | `compiler/testing/` | `gamma test` and `gamma bench`: running, reporting, coverage |
@@ -1514,9 +1514,9 @@ semantics are §18.7 of the specification.
 
 ## The native back end
 
-The native back end (`compiler/native/`, for x86-64 and AArch64 Linux) goes from LIR to an ELF object
-file without a C compiler. It builds what asks for it (`--backend=native`), and Debug builds for
-x86-64 that name no back end (`prefers_native` in `driver/machine.gm`); if a program of those needs something
+The native back end (`compiler/native/`, for x86-64 and AArch64 Linux and x86-64 Windows) goes from LIR to an ELF or
+COFF object file without a C compiler. It builds what asks for it (`--backend=native`), and Debug builds for
+x86-64 Linux that name no back end (`prefers_native` in `driver/machine.gm`); if a program of those needs something
 it does not have, `generate_program` goes on with the C back end. `driver/machine.gm` links the object with the runtime by the
 system's `cc`; the runtime is the same C as ever (`gm_rt.c`, with `rt_native.c` after it),
 compiled once for each mode and set of flags and kept in the cache directory. What the back
@@ -1543,7 +1543,7 @@ type needs no instruction; integers over 64 bits are two words in memory.
 | `regalloc.gm` | registers |
 | `emit.gm`, `emit_x64.gm`, `emit_a64.gm` | the frame, the moves between places and the calls; the prologue and the instructions of each processor |
 | `asm.gm`, `asm_x64.gm`, `asm_a64.gm` | jumps and references to symbols; the encoders |
-| `elf.gm` | the object file |
+| `object.gm`, `elf.gm`, `coff.gm` | the object file: what goes in which section and what is left to the linker, and its form on Linux and on Windows, there with the unwind information |
 | `dwarf.gm` | debug information (`-g`) |
 
 Lowering is simple-minded: every local, temporary and aggregate gets a stack slot. Then
@@ -1586,9 +1586,27 @@ function whose code is larger is emitted once more with jumps around branches (`
 
 Values are represented, laid out and passed as in the C back end where the runtime or foreign
 code sees them: type descriptors, evidence frames, fibers' entry functions, `#export` and
-`foreign` functions with the convention of the system (System V, or AAPCS64: `place_c` in `lower_fn.gm`). Between
+`foreign` functions with the convention of the system (System V, that of Windows, or AAPCS64: `place_c` in `lower_fn.gm`). Between
 Gamma functions an aggregate goes by address. `rt_native.c` asserts the layout of each struct
 that generated code touches.
+
+On x86-64 Windows the functions of Gamma follow the system's convention like those of C, since both
+call each other (`WIN64_CPU` in `cpu.gm`):
+
+- An argument's position gives its register, integer or vector, so there are four in all, and the
+  caller leaves 32 bytes free above the return address (`shadow`). A frame keeps this space
+  for all its calls; since there is no red zone, the emitter also uses it as scratch memory.
+- A struct whose size is not 1, 2, 4 or 8 goes by address, also as a result. That includes the
+  pairs of words that the runtime takes and returns (`call_two_rt` in `lower.gm`).
+- The callee saves `rsi`, `rdi` and `xmm6` to `xmm15` too.
+- `.pdata` and `.xdata` tell the system how to find the caller of each function (`write_unwind` in
+  `coff.gm`), from what the prologue recorded (`unwinds` in `emit.gm`). Debuggers and
+  exception handlers in C code need this. A frame of a page or more touches its pages in order through `___chkstk_ms`.
+- A thread-local variable is at a fixed distance from the thread's block for the program, the
+  first in the array at `gs:0x58`. MinGW's GCC reaches its own thread-locals through a call
+  (`__emutls_get_address`) that machine code cannot share, so in GCC builds the runtime puts the few
+  that native code reads in the section `.tls$` itself (`GM_TLS_VAR` in `gm_rt.h`). That the
+  program's block is the first is checked as it starts (`gm_nt_main`).
 
 Safe builds use the runtime of the C back end's ([above](#safe-builds-native-gimso-invisicaps)),
 with the same objects, shadows and messages. While a function is lowered, each address has a
