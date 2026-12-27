@@ -10,7 +10,7 @@ has no interpreter; `gamma repl` always uses it). Without the option:
 - **Debug builds on x86-64 Linux** use the native back end. A program that needs something it
   lacks, or a build with `CFLAGS`, goes through C, without a word: the program does the same.
 - **All other builds** go through C: Checked, Fast and Safe ones, and other targets.
-  `--backend=native` makes any of the first three on x86-64 Linux, too.
+  `--backend=native` makes any of the first three on x86-64 Linux and Windows, too.
 
 ```sh
 gamma run main.gm                      # a Debug build, native on x86-64 Linux, and run it
@@ -32,7 +32,7 @@ compiler. The conformance suite runs each `run` test through all three.
   parallel), and the code is as fast as C. Use it for benchmarks, release builds and Safe
   builds. Later runs of the same program reuse the executable kept in the cache directory.
 - **The native back end** is for the loop of editing, running, testing and debugging, on x86-64
-  and AArch64 Linux. Most programs build in a fraction of a second in every mode, and Checked and Fast
+  and AArch64 Linux and on x86-64 Windows. Most programs build in a fraction of a second in every mode, and Checked and Fast
   code is optimized: on x86-64, on the Benchmarks Game, it is as fast as Clang's at `-O3` on
   average (0.4 to 1.4 times the time, by program).
 - **The interpreter** starts at once and needs no C compiler, which suits a quick check of
@@ -49,8 +49,8 @@ back end; the interpreter treats Safe as Checked.
 
 ## The native back end
 
-`--backend=native` builds for x86-64 and AArch64 Linux. AArch64 builds ask for it: without the
-option they go through C in every mode. The C compiler (`CC`) has two jobs left: it
+`--backend=native` builds for x86-64 and AArch64 Linux and for x86-64 Windows (with MinGW-w64's GCC or
+Clang). AArch64 and Windows builds ask for it: without the option they go through C in every mode. The C compiler (`CC`) has two jobs left: it
 compiles the runtime the first time a build needs it (the object is kept in the cache
 directory), and it links. `foreign` functions, `#export`, and the C sources and libraries of
 packages work as with the C back end. The C compiler also makes a function of each `@asm`,
@@ -69,6 +69,7 @@ With a cross compiler for the runtime and the link, one machine builds for the o
 ```sh
 CC=aarch64-linux-gnu-gcc CFLAGS=-static GAMMA_RUNNER=qemu-aarch64 \
     gamma run --target=aarch64-linux-gnu --backend=native main.gm
+gamma build --target=x86_64-w64-mingw32 --backend=native main.gm   # main.exe, with MinGW-w64
 ```
 
 ## Where the C back end runs

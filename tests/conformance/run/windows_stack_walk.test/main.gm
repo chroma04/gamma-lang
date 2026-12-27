@@ -1,0 +1,36 @@
+//! os: windows
+//! native: it calls a C function of its own, which the interpreter cannot
+// Windows finds the callers of a function from tables of what each prologue does. C code walks
+// the stack through frames that save integer and vector registers and that are large.
+c :: foreign "c" {
+    walk_depth :: fn() -> i32
+}
+
+/// A frame of more than a page.
+large :: fn(n: i32) -> i32 needs Sys {
+    a: [9000]u8 = [9000]u8(..0);
+    for i in 0..9000 { a[@black_box(i)] = 7 }
+    down(n - 1) + i32(a[@black_box(77)]) - 7
+}
+
+/// Floats that are live across the call.
+floats :: fn(x: f64, n: i32) -> i32 needs Sys {
+    y := x * 1.5;
+    z := x + 2.0;
+    r := down(n - 1);
+    if y + z > @black_box(1000.0) => 0 else r
+}
+
+#noinline
+down :: fn(n: i32) -> i32 needs Sys {
+    if n <= 0 { return c.walk_depth() }
+    if n % 3 is 0 { return large(n) }
+    if n % 3 is 1 { return floats(f64(n), n) }
+    down(n - 1) + @black_box(n) - n
+}
+
+main :: fn() needs Out + Sys {
+    here := c.walk_depth();
+    deep := down(10);
+    print("{} {}\n", here > 0, deep - here > 4)
+}

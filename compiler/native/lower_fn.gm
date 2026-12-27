@@ -253,10 +253,10 @@ same_in_c :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
 /// How C passes a value: in registers by the class of each eight bytes, or in memory.
 CClass :: enum { None, Int, Float }
 
-/// How a value of type `t` crosses a call of a C function (System V AMD64 or AAPCS64):
-/// `Address` stands for a copy on the stack (x86-64) or elsewhere (AArch64), or for a result, for
-/// memory of the caller.
-c_passing :: fn(g: ^Gen, t: Ty) -> Passing needs Alloc {
+/// How a value of type `t` crosses a call of a C function (System V AMD64, AAPCS64 or that of
+/// Windows on x86-64), as an argument or if `result`, as its result: `Address` stands for a copy
+/// on the stack (System V) or elsewhere, or for a result, for memory of the caller.
+c_passing :: fn(g: ^Gen, t: Ty, result: bool = false) -> Passing needs Alloc {
     size := g.size_of(t);
     if size is 0 { return .Nothing }
     if g.kind_of(t) is .Float(16) { return .Words(dupe([_]Word(Word(off: 0, mt: .F32, n: 2))[..])) }
@@ -267,6 +267,13 @@ c_passing :: fn(g: ^Gen, t: Ty) -> Passing needs Alloc {
         if size > 16 { return .Address }
         out.clear();
         for off in [_]u64(0, 8) { if off < size { out.push(Word(off: off, mt: .I64, n: (size - off).min(8))) } }
+        return .Words(out.items)
+    }
+    if g.opts.os is .Windows {
+        // A 128-bit integer comes back in an SSE register.
+        if result and g.kind_of(t) is .Int(_, 128) { return .Words(dupe([_]Word(Word(off: 0, mt: .V128, n: 16))[..])) }
+        if size not in (1, 2, 4, 8) { return .Address }
+        out.push(Word(off: 0, mt: .I64, n: size));
         return .Words(out.items)
     }
     if size > 16 { return .Address }
@@ -323,6 +330,7 @@ same_floats :: fn(g: ^Gen, t: Ty, off: u64, out: ^List(Word)) -> bool needs Allo
 /// registers as a whole or on the stack as a whole.
 CArgs :: struct {
     arch: Arch,
+    os: Os,
     /// How many registers are taken.
     ints: usize = 0,
     floats: usize = 0,
@@ -343,16 +351,26 @@ CPlace :: enum {
 /// Where the next argument, of type `t`, goes.
 place_c :: fn(a: ^CArgs, g: ^Gen, t: Ty) -> CPlace needs Alloc {
     how := g.c_passing(t);
-    max := cpu_of(a.arch).args.len;
+    cpu := cpu_of(a.arch, a.os);
+    max := cpu.args.len;
     arm := a.arch is .A64;
     if how is .Nothing { return .Nothing }
-    if arm and how is .Address {
+    if (arm or cpu.positional) and how is .Address {
         if a.ints < max {
             a.ints += 1;
             return .Copy(on_stack: false)
         }
         a.stack += 1;
         return .Copy(on_stack: true)
+    }
+    if cpu.positional and .Words(ws) = how {
+        // Each argument is one word, and takes the place of a register of either kind.
+        if a.ints < max {
+            a.ints += 1;
+            return .Regs(ws, false)
+        }
+        a.stack += 1;
+        return .Stack(1, false)
     }
     wide := g.align_of(t) >= 16;
     if .Words(ws) = how {
@@ -457,7 +475,7 @@ Target :: struct {
 /// while the call runs); `fixed` of them are not variadic.
 invoke :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret: Ty) -> Val needs Alloc {
     g := b.g;
-    how := if to.c => g.c_passing(ret) else g.passing(ret);
+    how := if to.c => g.c_passing(ret, true) else g.passing(ret);
     args := list(u32);
     res := NONE;
     many := if .Words(ws) = how => ws.len > 2 else false;
@@ -498,7 +516,7 @@ float_of_size :: fn(n: u64) -> Mt => if n is 8 => .F64 else if n is 4 => .F32 el
 
 /// Appends the arguments of a call of a C function.
 c_args :: fn(b: ^Body, vals: []const Val, tys: []const Ty, args: ^List(u32)) needs Alloc {
-    to := CArgs(arch: b.g.opts.arch);
+    to := CArgs(arch: b.g.opts.arch, os: b.g.opts.os);
     for x in args { if x & RESULT_ARG is 0 { to.ints += 1 } }
     for k in 0..vals.len {
         match to.place_c(b.g, tys[k]) {

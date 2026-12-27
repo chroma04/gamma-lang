@@ -76,6 +76,9 @@ non-obvious mechanics needed to modify the compiler safely.
   never drop a side by hand, use `bare`/`pointer`/`as_pointer`. Slow paths must not use the address
   of a slot that `sroa.gm` should split: they go through a slot of their own.
 - Debug builds do not inline (backtraces show frames).
+- `object.gm` lays out sections; `elf.gm`/`coff.gm` write them. Win64: every struct of size other than
+  1/2/4/8 goes by address, runtime ones too: call those with `call_two_rt`/`push_two`, never as two
+  words. Outgoing shadow space doubles as scratch (`aside`), as there is no red zone.
 - Memory: `lower_main.gm` empties a scratch arena after each function (`work`/`lowered`/`simple`);
   whatever outlives a function goes to `heap_arena()`. A crash after a table change is usually a
   value left in the scratch arena; a Safe-mode-built compiler finds it at once.

@@ -204,7 +204,7 @@ allocate_registers :: fn(f: ^Fn) -> Regs needs Alloc {
     for b in f.order { for v in f.blocks[b].ins { if f.ins[v].op in (.Vop, .Vop1, .Vshi, .Vmask) or f.ins[v].ty is .V128 { vectors = true } } }
     a := Regs(
         f: f,
-        cpu: cpu_of(f.arch),
+        cpu: cpu_of(f.arch, f.os),
         vectors: vectors,
         ranges: list(Range),
         uses: list(Use),
@@ -535,7 +535,7 @@ hint_operands :: fn(a: ^Regs, i: ^const Ins) {
 
 /// Calls `f` on each argument of call `i` with the register it goes in (`NOREG`: the stack).
 for_each_arg_reg :: fn(E: effects, fun: ^const Fn, i: ^const Ins, f: fn(v: u32, r: u8) needs E) needs E {
-    cpu := cpu_of(fun.arch);
+    cpu := cpu_of(fun.arch, fun.os);
     ints: usize = 0;
     floats: u8 = 0;
     for x in fun.args_of(i) {
@@ -545,27 +545,31 @@ for_each_arg_reg :: fn(E: effects, fun: ^const Fn, i: ^const Ins, f: fn(v: u32, 
         } else if x & RESULT_ARG is not 0 {
             f(v, cpu.result_at)
         } else if is_float_val(&fun.ins[v]) {
-            f(v, if floats < 8 => FLOAT0 + floats else NOREG);
-            floats += 1
+            f(v, if usize(floats) < cpu.arg_regs(true) => FLOAT0 + floats else NOREG);
+            floats += 1;
+            if cpu.positional { ints += 1 }
         } else {
             f(v, if ints < cpu.args.len => cpu.args[ints] else NOREG);
-            ints += 1
+            ints += 1;
+            if cpu.positional { floats += 1 }
         }
     }
 }
 
 /// The register that parameter word `k` comes in (`NOREG`: the stack).
 param_reg :: fn(f: ^const Fn, k: u32) -> u8 {
-    cpu := cpu_of(f.arch);
+    cpu := cpu_of(f.arch, f.os);
     if k is f.result_param { return cpu.result_at }
     if f.stack_param(k) { return NOREG }
     ints: usize = 0;
     floats: u8 = 0;
     for j in 0..k {
         if j is f.result_param or f.stack_param(j) { continue }
-        if is_float_mt(f.params[j]) { floats += 1 } else { ints += 1 }
+        float := is_float_mt(f.params[j]);
+        if float or cpu.positional { floats += 1 }
+        if not float or cpu.positional { ints += 1 }
     }
-    if is_float_mt(f.params[k]) { return if floats < 8 => FLOAT0 + floats else NOREG }
+    if is_float_mt(f.params[k]) { return if usize(floats) < cpu.arg_regs(true) => FLOAT0 + floats else NOREG }
     if ints < cpu.args.len => cpu.args[ints] else NOREG
 }
 

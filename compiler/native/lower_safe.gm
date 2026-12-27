@@ -789,7 +789,7 @@ call_foreign :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret
                     if g.is_out_ptr(t) { outs.push(x) }
                 }
                 args := list(u32);
-                args.extend([_]u32(b.bare(x), b.cap_of(x))[..]);
+                b.push_two(&args, b.bare(x), b.cap_of(x));
                 args.extend(where.items);
                 cvals.push(.V(b.call_rt(if plain_fn => "gm_safe_to_c_fn" else "gm_safe_to_c", .I64, args.items)))
             } else {
@@ -813,7 +813,11 @@ call_foreign :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret
     b.do_rt("gm_safe_ffi_begin", [_]u32(fr, arr, if n > 0 => b.sym_addr(g.shared(effects)) else b.int(0), b.count(n))[..]);
     r := b.invoke(to, cvals.items, tys, ret);
     b.do_rt("gm_safe_ffi_end", [_]u32(fr)[..]);
-    for x in outs { b.do_rt("gm_safe_refresh_out_ptr", [_]u32(b.bare(x), b.cap_of(x), arr, b.count(n))[..]) }
+    for x in outs {
+        args := b.pair_of(.V(x));
+        args.extend([_]u32(arr, b.count(n))[..]);
+        b.do_rt("gm_safe_refresh_out_ptr", args.items)
+    }
     b.from_c(ret, r, arr, n)
 }
 
@@ -822,7 +826,7 @@ call_foreign :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret
 from_c :: fn(b: ^Body, t: Ty, v: Val, arr: u32, n: u64) -> Val needs Alloc {
     g := b.g;
     if not g.has_caps(t) { return v }
-    cap :: fn(p: u32) -> u32 needs Alloc => b.add(Ins(op: .Res2, a: b.call_rt("gm_safe_from_c", .I64, [_]u32(p, arr, b.count(n))[..])));
+    cap :: fn(p: u32) -> u32 needs Alloc => b.call_two_rt("gm_safe_from_c", [_]u32(p, arr, b.count(n))[..]).1;
     match v {
         .V(x) => .V(b.pointer(x, cap(x))),
         .At(a) => {
@@ -844,7 +848,11 @@ to_c :: fn(b: ^Body, t: Ty, v: Val) -> Val needs Alloc {
     g := b.g;
     if not g.has_caps(t) { return v }
     match v {
-        .V(x) => .V(b.call_rt(if g.is_fn_ptr(t) => "gm_safe_to_c_fn" else "gm_safe_to_c", .I64, [_]u32(b.bare(x), b.cap_of(x), b.int(0), b.int(0), b.int(0))[..])),
+        .V(_) => {
+            args := b.pair_of(v);
+            for _ in 0..3 { args.push(b.int(0)) }
+            .V(b.call_rt(if g.is_fn_ptr(t) => "gm_safe_to_c_fn" else "gm_safe_to_c", .I64, args.items))
+        }
         _ => v,
     }
 }

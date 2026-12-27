@@ -286,10 +286,7 @@ put_bytes :: fn(b: ^Body, p: u32, n: u64, write: fn(at: u32) needs Alloc) needs 
 /// The pointer at the pointer `p`.
 get_pointer :: fn(b: ^Body, p: u32) -> u32 needs Alloc {
     c := b.cap_of(p);
-    call :: fn() -> (u32, u32) needs Alloc {
-        v := b.call_rt("gm_nt_load_ptr", .I64, [_]u32(b.bare(p), c, b.site_addr(b.span))[..]);
-        (v, b.add(Ins(op: .Res2, a: v)))
-    };
+    call :: fn() -> (u32, u32) needs Alloc => b.call_two_rt("gm_nt_load_ptr", [_]u32(b.bare(p), c, b.site_addr(b.span))[..]);
     if not b.is_quick(8) {
         (v, vc) := call();
         return b.pointer(v, vc)

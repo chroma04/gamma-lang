@@ -7,7 +7,7 @@
  */
 
 /* Definitions of the variables declared in gm_rt.h (gm_checks is the generated code's). */
-GM_API GM_TLS gm_bt *gm_bt_top;
+GM_API GM_TLS_VAR(gm_bt *, gm_bt_top);
 #if defined(GM_FREESTANDING) || defined(GM_WASI)
 /* One thread of execution: nothing to lock. */
 GM_API void gm_rt_acquire(void) {}
@@ -23,9 +23,9 @@ GM_API void gm_rt_release(void) { pthread_mutex_unlock(&gm_rt_lock); }
 #endif
 GM_API int gm_debug = 1;
 GM_API void *(*volatile gm_poison)(void *, int, size_t) = memset;
-GM_API GM_TLS gm_unwind gm_unw;
-GM_API GM_TLS gm_fiber *gm_cur_fiber;
-GM_API GM_TLS uintptr_t gm_stack_limit;
+GM_API GM_TLS_VAR(gm_unwind, gm_unw);
+GM_API GM_TLS_VAR(gm_fiber *, gm_cur_fiber);
+GM_API GM_TLS_VAR(uintptr_t, gm_stack_limit);
 GM_API GM_TLS uintptr_t gm_thread_stack_limit;
 GM_API uintptr_t gm_stack_position(void) {
 #ifdef __wasm__

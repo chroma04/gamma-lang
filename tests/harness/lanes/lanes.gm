@@ -9,7 +9,9 @@
 //! optimizes; the `conformance` suite runs it in each test's own mode), or `native-safe` (its
 //! Safe builds, also of `tests/conformance/safe`), or `aarch64-native` and
 //! `aarch64-native-debug` (the native back end for AArch64 Linux, in Checked mode and in each
-//! test's own). Each program must give the expected output and exit status. CI runs this where the lane's tools are installed; without
+//! test's own), or `windows-native`, `windows-native-debug` and `windows-native-safe` (the
+//! same and Safe builds for x86-64 Windows, run under Wine). Each program must give the expected
+//! output and exit status. CI runs this where the lane's tools are installed; without
 //! `GAMMA_TEST_LANE` the suite has no tests.
 
 conformance :: import "../conformance"
@@ -34,7 +36,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Env 
         e := r or break;
         if path.extension(e.name) in ("gm", "test") { found.push(dupe(e.name)) }
     }
-    if name in ("asan", "native-safe") {
+    if name in ("asan", "native-safe", "windows-native-safe") {
         for r in fs.entries(kit.join(cfg.root, SAFE_DIR)) {
             e := r or break;
             if path.extension(e.name) is "gm" { found.push(str.format("safe/{}", e.name)) }
@@ -140,6 +142,14 @@ lane :: fn(t: ^kit.T, host_arch: string) -> ?Lane needs Alloc + Env + Fs {
             arch: "aarch64", endian: "little", os: "unix", ptr_bits: 64,
             lacks: empty_slice(string),
         ),
+        // Wine 9 aborts where `TMPDIR` is set.
+        "windows-native" => "windows-native-debug" => "windows-native-safe" => Lane(
+            name: name,
+            args: dupe([_]string("--target=x86_64-w64-mingw32", "--backend=native")),
+            env: dupe([_]string("GAMMA_NATIVE_CHECK=1", "GAMMA_RUNNER=env -u TMPDIR WINEDEBUG=-all wine")),
+            arch: "x86_64", endian: "little", os: "windows", ptr_bits: 64,
+            lacks: empty_slice(string),
+        ),
         _ => null,
     }
 }
@@ -162,7 +172,7 @@ wasi_tmp :: fn(t: ^kit.T) -> string needs Alloc + Fs {
 
 lane_finds_tests :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     name := Env.var("GAMMA_TEST_LANE") or "";
-    _ = lane(t, t.cfg.arch) or return !t.fail("unknown GAMMA_TEST_LANE `{}` (safe, s390x, aarch64, arm, riscv32, wasi, ubsan, asan, native, native-safe, aarch64-native or aarch64-native-debug)", name);
+    _ = lane(t, t.cfg.arch) or return !t.fail("unknown GAMMA_TEST_LANE `{}` (safe, s390x, aarch64, arm, riscv32, wasi, ubsan, asan, native, native-safe, aarch64-native, aarch64-native-debug, windows-native, windows-native-debug or windows-native-safe)", name);
     n := str.parse_int(usize, t.param) or 0;
     try t.check(n > 300, "only {} run tests found", n)
 }
@@ -201,7 +211,7 @@ run_in_lane :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if mode is "fast" { return !t.skip("Fast mode") }
         if exp.safe_skip { return !t.skip("safe: skip") }
         mode = "safe"
-    } else if ln.name is "native-safe" {
+    } else if ln.name in ("native-safe", "windows-native-safe") {
         if exp.native_backend_skip { return !t.skip("native_backend: skip") }
         if mode is "fast" { return !t.skip("Fast mode") }
         if exp.safe_skip { return !t.skip("safe: skip") }
@@ -211,7 +221,7 @@ run_in_lane :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         // builds have.
         if exp.native_backend_skip { return !t.skip("native_backend: skip") }
         if mode is "safe" { return !t.skip("Safe mode") }
-        if exp.mode is null and ln.name is not "aarch64-native-debug" {
+        if exp.mode is null and ln.name not in ("aarch64-native-debug", "windows-native-debug") {
             if exp.safe_skip or t.param in DEBUG_OR_SAFE { return !t.skip("for Debug builds") }
             mode = "checked"
         }

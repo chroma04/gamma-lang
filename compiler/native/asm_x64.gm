@@ -8,7 +8,6 @@ RSP: u8 : 4
 RSI: u8 : 6
 RDI: u8 : 7
 R11: u8 : 11
-XMM15: u8 : 47
 
 fits8 :: fn(v: i64) -> bool => v >= -128 and v <= 127
 
@@ -31,6 +30,13 @@ modrm_reg :: fn(a: ^Asm, reg: u8, rm: u8) needs Alloc => a.b1(0xc0 | low3(reg) <
 /// The same for memory operand `m`; `trail` bytes of the instruction follow the operand.
 modrm_mem :: fn(a: ^Asm, reg: u8, m: ^const Mem, trail: i64 = 0) needs Alloc {
     r := low3(reg) << 3;
+    if m.tls and m.base is not NOREG {
+        a.b1(0x80 | r | low3(m.base));
+        if low3(m.base) is 4 { a.b1(0x24) }
+        a.fixes.push(Fix(at: a.out.len.to(u32), kind: .TlsOff, sym: m.sym, addend: m.disp));
+        a.i32_at(0);
+        return
+    }
     if m.tls {
         a.b1(0x04 | r);
         a.b1(0x25);
@@ -88,7 +94,7 @@ op0f_rr :: fn(a: ^Asm, w: bool, op: u8, reg: u8, rm: u8, byte: bool = false) nee
 }
 
 seg :: fn(a: ^Asm, m: ^const Mem) needs Alloc {
-    if m.tls { a.b1(0x64) }
+    if m.tls and m.base is NOREG { a.b1(0x64) }
 }
 
 /// `op reg, [m]`.

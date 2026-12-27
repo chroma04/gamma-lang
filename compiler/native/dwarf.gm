@@ -791,28 +791,27 @@ add_debug :: fn(g: ^Gen, secs: ^List(Section), code: []const ^const Code, places
     lines := d.line_table(code, bases.items, u64(end), &text_at);
     code_at := list(usize);
     cie_at := list(usize);
-    kinds := relocs_of(g.opts.arch);
     frames := frame_table(g.opts.arch, code, &code_at, &cie_at);
     section :: fn(name: string, bytes: List(u8)) -> u32 needs Alloc {
-        secs.push(Section(name: name, kind: 1, flags: 0, bytes: bytes, align: 1, relocs: list(ElfReloc)));
-        secs.len.to(u32)
+        secs.push(Section(name: name, bytes: bytes, align: 1, relocs: list(ObjReloc)));
+        (secs.len - 1).to(u32)
     };
     abbrev := section(".debug_abbrev", abbrev_table());
     ranges := section(".debug_ranges", d.ranges);
     line := section(".debug_line", lines);
-    secs[line - 1].relocs.push(ElfReloc(at: u64(text_at), kind: kinds.r64, sym: TEXT + 1, section: true, addend: 0));
+    secs[line].relocs.push(ObjReloc(at: u64(text_at), kind: .Abs, sym: TEXT, section: true, addend: 0));
     frame := section(".debug_frame", frames);
-    secs[frame - 1].align = 8;
-    fr := &secs[frame - 1].relocs;
-    for at in cie_at { fr.push(ElfReloc(at: u64(at), kind: kinds.r32, sym: frame, section: true, addend: 0)) }
-    for k, at in enumerate(code_at) { fr.push(ElfReloc(at: u64(at), kind: kinds.r64, sym: TEXT + 1, section: true, addend: bases[k].to(i64))) }
+    secs[frame].align = 8;
+    fr := &secs[frame].relocs;
+    for at in cie_at { fr.push(ObjReloc(at: u64(at), kind: .SecOff, sym: frame, section: true, addend: 0)) }
+    for k, at in enumerate(code_at) { fr.push(ObjReloc(at: u64(at), kind: .Abs, sym: TEXT, section: true, addend: bases[k].to(i64))) }
     info := section(".debug_info", d.info);
-    ir := &secs[info - 1].relocs;
-    ir.push(ElfReloc(at: u64(abbrev_at), kind: kinds.r32, sym: abbrev, section: true, addend: 0));
-    for r in d.code_refs { ir.push(ElfReloc(at: u64(r.0), kind: kinds.r64, sym: TEXT + 1, section: true, addend: r.1.to(i64))) }
-    for r in d.data_refs { ir.push(ElfReloc(at: u64(r.0), kind: kinds.r64, sym: places[r.1].section + 1, section: true, addend: places[r.1].at.to(i64))) }
-    for at in d.line_refs { ir.push(ElfReloc(at: u64(at), kind: kinds.r32, sym: line, section: true, addend: 0)) }
-    for r in d.range_refs { ir.push(ElfReloc(at: u64(r.0), kind: kinds.r32, sym: ranges, section: true, addend: r.1.to(i64))) }
+    ir := &secs[info].relocs;
+    ir.push(ObjReloc(at: u64(abbrev_at), kind: .SecOff, sym: abbrev, section: true, addend: 0));
+    for r in d.code_refs { ir.push(ObjReloc(at: u64(r.0), kind: .Abs, sym: TEXT, section: true, addend: r.1.to(i64))) }
+    for r in d.data_refs { ir.push(ObjReloc(at: u64(r.0), kind: .Abs, sym: places[r.1].section, section: true, addend: places[r.1].at.to(i64))) }
+    for at in d.line_refs { ir.push(ObjReloc(at: u64(at), kind: .SecOff, sym: line, section: true, addend: 0)) }
+    for r in d.range_refs { ir.push(ObjReloc(at: u64(r.0), kind: .SecOff, sym: ranges, section: true, addend: r.1.to(i64))) }
     if g.opts.gdb_script.len > 0 {
         // An inline Python script, which gdb loads with the executable where its auto-load
         // safe path allows.
@@ -820,8 +819,6 @@ add_debug :: fn(g: ^Gen, secs: ^List(Section), code: []const ^const Code, places
         x.push(4);
         x.extend("gdb.inlined-script.gamma\n");
         cstr(&x, g.opts.gdb_script);
-        s := section(".debug_gdb_scripts", x);
-        // Mergeable strings.
-        secs[s - 1].flags = 0x30
+        _ = section(".debug_gdb_scripts", x)
     }
 }

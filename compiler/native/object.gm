@@ -1,0 +1,152 @@
+// The object file of a program: where its code and its data go, in which sections, and what is
+// left to the linker. `elf.gm` and `coff.gm` write it in the form of each system.
+
+/// A section being made.
+Section :: struct {
+    name: string,
+    bytes: List(u8),
+    /// Its size, if its bytes are not in the file.
+    size: u64 = 0,
+    align: u64 = 16,
+    relocs: List(ObjReloc),
+}
+
+/// A place in a section to fill in, as `kind` says.
+ObjReloc :: struct {
+    at: u64,
+    kind: FixKind,
+    /// The symbol of the program, or if `section`, the section.
+    sym: u32,
+    section: bool,
+    addend: i64,
+}
+
+/// Where a symbol of the program is.
+Place :: struct {
+    section: u32,
+    at: u64,
+}
+
+/// The first sections of every object file, in this order; those of debug information follow.
+TEXT: u32 : 0
+RODATA: u32 : 1
+RELRO: u32 : 2
+DATA: u32 : 3
+BSS: u32 : 4
+TDATA: u32 : 5
+TBSS: u32 : 6
+
+Object :: struct {
+    arch: Arch,
+    secs: List(Section),
+    syms: []const Sym,
+    /// By symbol: where it is (section `NONE`: elsewhere), and the size of a function.
+    places: []Place,
+    sizes: []u64,
+    /// The functions in the order they are laid out.
+    code: []const ^const Code,
+}
+
+new_section :: fn(name: string) -> Section needs Alloc => Section(name: name, bytes: list(u8), relocs: list(ObjReloc))
+
+/// The object file for `m` with the code of its functions.
+write_object :: fn(g: ^Gen, code: []const Code) -> List(u8) needs Alloc {
+    o := g.lay_out(code);
+    if g.opts.os is .Windows => o.write_coff() else o.write_elf()
+}
+
+lay_out :: fn(g: ^Gen, code: []const Code) -> Object needs Alloc {
+    m := &g.m;
+    secs := list(Section);
+    for name in (".text", ".rodata", ".data.rel.ro", ".data", ".bss", ".tdata", ".tbss") { secs.push(new_section(name)) }
+    places := make_fill(m.syms.len, Place(section: NONE, at: 0));
+    text_ := &secs[TEXT];
+    size: usize = 0;
+    for c in code { size += c.bytes.len + CODE_ALIGN.to(usize) }
+    text_.bytes.reserve(size);
+    laid := list(^const Code);
+    // Rarely run functions last.
+    for cold in (false, true) {
+        for k in 0..code.len {
+            c := &code[k];
+            if c.cold is not cold { continue }
+            laid.push(c);
+            while text_.bytes.len % CODE_ALIGN.to(usize) is not 0 { text_.bytes.push(if g.opts.arch is .X64 => 0xcc else 0) }
+            places[c.sym] = Place(section: TEXT, at: u64(text_.bytes.len));
+            text_.bytes.extend(c.bytes.items)
+        }
+    }
+    for c in code {
+        for t in c.tables {
+            d := m.data_of(t.0)?;
+            for k, off in enumerate(t.1) { d.relocs[k].addend = i64(off) }
+        }
+    }
+    for s, x in enumerate(m.syms.items) {
+        .Data(k) = x.kind else continue;
+        d := &m.data[k];
+        zero := (d.bytes.len is 0 or (d.relocs.len is 0 and not d.constant and all_zero(d.bytes.items))) and not (d.tls and g.opts.os is .Windows);
+        to := if d.tls => (if zero => TBSS else TDATA) else if d.constant => (if d.relocs.len is 0 => RODATA else RELRO) else if zero => BSS else DATA;
+        sec := &secs[to];
+        n := d.size.max(u64(d.bytes.len));
+        sec.align = sec.align.max(d.align);
+        if to is BSS or to is TBSS {
+            sec.size = (sec.size + d.align - 1) / d.align * d.align;
+            places[s] = Place(section: to, at: sec.size);
+            sec.size += n;
+            continue
+        }
+        pad_to(&sec.bytes, d.align.to(usize));
+        places[s] = Place(section: to, at: u64(sec.bytes.len));
+        sec.bytes.extend(d.bytes.items);
+        for _ in u64(d.bytes.len)..n { sec.bytes.push(0) }
+    }
+    if g.opts.debug_info { add_debug(g, &secs, laid.items, places) }
+    sizes := make_fill(m.syms.len, u64(0));
+    for c in code { sizes[c.sym] = u64(c.bytes.len) }
+    reloc :: fn(at: u64, kind: FixKind, sym: u32, addend: i64) -> ObjReloc {
+        p := places[sym];
+        if p.section is NONE => ObjReloc(at: at, kind: kind, sym: sym, section: false, addend: addend) else ObjReloc(at: at, kind: kind, sym: p.section, section: true, addend: addend + p.at.to(i64))
+    };
+    for c in code {
+        base := places[c.sym].at;
+        for x in c.fixes {
+            at := base + u64(x.at);
+            p := places[x.sym];
+            if p.section is TEXT and x.kind in (.Pc32, .Call) {
+                // Within the code the distance is known.
+                d := (p.at.to(i64) + x.addend - at.to(i64)).bits(u64);
+                for k in 0..4 { secs[TEXT].bytes[at.to(usize) + k] = (d >> u64(8 * k)).wrap(u8) }
+                continue
+            }
+            if p.section is TEXT and x.kind is .Branch {
+                d := p.at.to(i64) - at.to(i64);
+                if d >= -BRANCH_REACH and d < BRANCH_REACH {
+                    w := (d >> 2).bits(u64) & 0x3ff_ffff;
+                    for k in 0..4 { secs[TEXT].bytes[at.to(usize) + k] |= (w >> u64(8 * k)).wrap(u8) }
+                    continue
+                }
+            }
+            secs[TEXT].relocs.push(reloc(at, x.kind, x.sym, x.addend))
+        }
+    }
+    for s, x in enumerate(m.syms.items) {
+        .Data(k) = x.kind else continue;
+        p := places[s];
+        for r in m.data[k].relocs { secs[p.section].relocs.push(reloc(p.at + r.at, .Abs, r.sym, r.addend)) }
+    }
+    Object(arch: g.opts.arch, secs: secs, syms: m.syms.items, places: places, sizes: sizes, code: laid.items)
+}
+
+all_zero :: fn(xs: []const u8) -> bool {
+    for x in xs { if x is not 0 { return false } }
+    true
+}
+
+pad :: fn(out: ^List(u8), n: usize) needs Alloc { for _ in 0..n { out.push(0) } }
+
+/// Every function starts at a multiple of this.
+CODE_ALIGN: i64 : 16
+
+/// How far, in bytes, a branch of AArch64 reaches.
+BRANCH_REACH: i64 : 0x800_0000

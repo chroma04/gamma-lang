@@ -534,6 +534,8 @@ write_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^E
     };
     // The sink's effects are the effects of the `@write`.
     cx.record_effects(&sig.effects, span);
+    // A function's name or a function pointer becomes a function value.
+    if tys.kind(st) is .FnPtr(_) { sink = cx.coerce(sink, tys.intern(.Fn(sig))) }
     cx.build_write(.Fn(sink), &template, args[2..], span)
 }
 

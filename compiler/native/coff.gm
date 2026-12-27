@@ -1,0 +1,173 @@
+// The object file in COFF, for Windows on x86-64.
+
+/// The names and the characteristics of the sections that every object file has. The linker puts
+/// what a name has after a `$` in the section with the name before it.
+COFF_SECTIONS :: [7](string, u32)(
+    (".text", 0x6000_0020),
+    (".rdata", 0x4000_0040),
+    (".rdata$rel", 0x4000_0040),
+    (".data", 0xc000_0040),
+    (".bss", 0xc000_0080),
+    (".tls$", 0xc000_0040),
+    (".tls$", 0xc000_0040),
+)
+
+/// The number of the relocation for a place of kind `k`.
+coff_reloc :: fn(k: FixKind) -> u32 => match k {
+    .Abs => 1,
+    .Rva => 3,
+    .Pc32 => .Call => 4,
+    .TlsOff => .SecOff => 11,
+    _ => trap("native: not a relocation of COFF"),
+}
+
+write_coff :: fn(o: ^Object) -> List(u8) needs Alloc {
+    o.write_unwind();
+    // A symbol for each section, then those of the program. Long names are in a table.
+    symtab := list(u8);
+    strings := list(u8);
+    put_name :: fn(out: ^List(u8), name: string, section: bool) needs Alloc {
+        if name.len <= 8 {
+            out.extend(name);
+            for _ in name.len..8 { out.push(0) }
+            return
+        }
+        at := u64(strings.len + 4);
+        strings.extend(name);
+        strings.push(0);
+        if section {
+            n := out.len;
+            out.write("/{}", at);
+            while out.len < n + 8 { out.push(0) }
+        } else {
+            put_int(out, 0, 4);
+            put_int(out, at, 4)
+        }
+    };
+    symbol :: fn(name: string, value: u64, section: u32, code: bool, class: u8) needs Alloc {
+        put_name(&symtab, name, false);
+        put_int(&symtab, value, 4);
+        put_int(&symtab, if section is NONE => 0 else u64(section + 1), 2);
+        put_int(&symtab, if code => 0x20 else 0, 2);
+        symtab.push(class);
+        symtab.push(0)
+    };
+    for k, s in enumerate(o.secs) { symbol(if k < COFF_SECTIONS.len => COFF_SECTIONS[k].0 else s.name, 0, k.to(u32), false, 3) }
+    count := o.secs.len.to(u32);
+    index := make_fill(o.syms.len, NONE);
+    for global in (false, true) {
+        for s, x in enumerate(o.syms) {
+            p := o.places[s];
+            if x.global is not global or x.name.len is 0 or (not global and p.section is not TEXT) { continue }
+            symbol(x.name, if p.section is NONE => 0 else p.at, p.section, p.section is TEXT, if global => 2 else 3);
+            index[s] = count;
+            count += 1
+        }
+    }
+    out := list(u8);
+    put_int(&out, 0x8664, 2);
+    put_int(&out, u64(o.secs.len), 2);
+    put_int(&out, 0, 4);
+    symtab_at := out.len;
+    put_int(&out, 0, 4);
+    put_int(&out, u64(count), 4);
+    put_int(&out, 0, 4);
+    at := u64(20 + 40 * o.secs.len);
+    for k, s in enumerate(o.secs) {
+        (name, flags) := if k < COFF_SECTIONS.len => COFF_SECTIONS[k] else (s.name, if s.name in (".pdata", ".xdata") => u32(0x4000_0040) else 0x4200_0040);
+        n := s.relocs.len;
+        put_name(&out, name, true);
+        put_int(&out, 0, 8);
+        put_int(&out, s.size.max(u64(s.bytes.len)), 4);
+        put_int(&out, if s.bytes.len is 0 => 0 else at, 4);
+        at += u64(s.bytes.len);
+        put_int(&out, if n is 0 => 0 else at, 4);
+        put_int(&out, 0, 4);
+        // Where 16 bits do not hold the number of relocations, the first one does.
+        many := n >= 0xffff;
+        put_int(&out, if many => 0xffff else u64(n), 2);
+        put_int(&out, 0, 2);
+        put_int(&out, u64(flags | (@ctz(s.align.min(8192)).to(u32) + 1) << 20 | (if many => 0x0100_0000 else 0)), 4);
+        at += u64(n + (if many => 1 else 0)) * 10
+    }
+    for k in 0..o.secs.len {
+        s := &o.secs[k];
+        // The addends are in the places themselves.
+        for r in s.relocs {
+            n: usize = if r.kind is .Abs => 8 else 4;
+            v := (r.addend + (if r.kind in (.Pc32, .Call) => 4 else 0)).bits(u64);
+            for j in 0..n { s.bytes[r.at.to(usize) + j] = (v >> u64(8 * j)).wrap(u8) }
+        }
+        out.extend(s.bytes.items);
+        if s.relocs.len >= 0xffff {
+            put_int(&out, u64(s.relocs.len + 1), 4);
+            put_int(&out, 0, 6)
+        }
+        for r in s.relocs {
+            put_int(&out, r.at, 4);
+            put_int(&out, u64(if r.section => r.sym else index[r.sym]), 4);
+            put_int(&out, u64(coff_reloc(r.kind)), 2)
+        }
+    }
+    for k in 0..4 { out[symtab_at + k] = (at >> u64(8 * k)).wrap(u8) }
+    out.extend(symtab.items);
+    put_int(&out, u64(strings.len + 4), 4);
+    out.extend(strings.items);
+    out
+}
+
+/// Adds the sections that tell the system how to find the caller of each function: `.pdata` has
+/// the functions that move the stack pointer, in order, and `.xdata` what their prologues do.
+write_unwind :: fn(o: ^Object) needs Alloc {
+    pdata := new_section(".pdata");
+    xdata := new_section(".xdata");
+    pdata.align = 4;
+    xdata.align = 4;
+    known := hash_map.hash_map([]const u8, u64);
+    xsec := (o.secs.len + 1).to(u32);
+    for c in o.code {
+        if c.unwinds.len is 0 { continue }
+        codes := list(u8);
+        k := c.unwinds.len;
+        while k > 0 {
+            k -= 1;
+            u := c.unwinds[k];
+            put :: fn(op: u8, info: u8) needs Alloc {
+                codes.push(u.at.to(u8));
+                codes.push(op | info << 4)
+            };
+            if u.reg is NOREG {
+                if u.n <= 128 { put(2, (u.n / 8 - 1).to(u8)) } else if u.n < 8 * 0x1_0000 {
+                    put(1, 0);
+                    put_int(&codes, (u.n / 8).to(u64), 2)
+                } else {
+                    put(1, 1);
+                    put_int(&codes, u.n.to(u64), 4)
+                }
+            } else if not is_xmm(u.reg) { put(0, u.reg) } else if u.n < 16 * 0x1_0000 {
+                put(8, u.reg - FLOAT0);
+                put_int(&codes, (u.n / 16).to(u64), 2)
+            } else {
+                put(9, u.reg - FLOAT0);
+                put_int(&codes, u.n.to(u64), 4)
+            }
+        }
+        info := list(u8);
+        for x in (u8(1), c.unwinds[c.unwinds.len - 1].at.to(u8), (codes.len / 2).to(u8), u8(0)) { info.push(x) }
+        info.extend(codes.items);
+        pad_to(&info, 4);
+        at := known.get(info.items) or {
+            n := u64(xdata.bytes.len);
+            xdata.bytes.extend(info.items);
+            known.put(info.items, n);
+            n
+        };
+        from := o.places[c.sym].at;
+        for (sec, x) in ((TEXT, from), (TEXT, from + u64(c.bytes.len)), (xsec, at)) {
+            pdata.relocs.push(ObjReloc(at: u64(pdata.bytes.len), kind: .Rva, sym: sec, section: true, addend: x.to(i64)));
+            put_int(&pdata.bytes, 0, 4)
+        }
+    }
+    o.secs.push(pdata);
+    o.secs.push(xdata)
+}

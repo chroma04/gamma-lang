@@ -123,10 +123,16 @@ void gm_nt_div128(gm_u128 *out, const gm_u128 *x, const gm_u128 *y, uint64_t sgn
 
 /* Whether the product does not fit 128 bits; its low bits go to *out. */
 uint64_t gm_nt_mul128(gm_u128 *out, const gm_u128 *x, const gm_u128 *y, uint64_t sgn) {
-    if (!sgn) return __builtin_mul_overflow(*x, *y, out);
+    gm_u128 r;
+    if (!sgn) {
+        /* (Not into *out at once: that may be *x, which GCC 13 for Windows reads again after.) */
+        bool over = __builtin_mul_overflow(*x, *y, &r);
+        *out = r;
+        return over;
+    }
     gm_i128 a = (gm_i128)*x, b = (gm_i128)*y;
     bool neg = (a < 0) != (b < 0);
-    gm_u128 ua = a < 0 ? -*x : *x, ub = b < 0 ? -*y : *y, r;
+    gm_u128 ua = a < 0 ? -*x : *x, ub = b < 0 ? -*y : *y;
     bool over = __builtin_mul_overflow(ua, ub, &r);
     gm_u128 most = ((gm_u128)1 << 127) - (neg ? 0 : 1);
     *out = *x * *y;
@@ -473,6 +479,9 @@ bool gm_nt_table_fn(void *code, void *env, gm_node *cx, const gm_tmpl *t, const 
 
 typedef void (*gm_nt_clause)(void *env, gm_node *cx, gm_node *inst, const uint8_t *p, size_t n);
 
+/* A string as C passes one: a plain function is called as a C function. */
+typedef struct { const uint8_t *p; size_t n; } gm_nt_string;
+
 /* These return whether an exit is in progress. */
 bool gm_nt_text(gm_node *cx, const gm_nt_sink *s, const uint8_t *p, size_t n) {
     if (n == 0) return false;
@@ -489,7 +498,7 @@ bool gm_nt_text(gm_node *cx, const gm_nt_sink *s, const uint8_t *p, size_t n) {
 
 bool gm_nt_text_fn(void *code, void *env, gm_node *cx, const uint8_t *p, size_t n) {
     if (n == 0) return false;
-    if ((uintptr_t)code & 1) ((void (*)(const uint8_t *, size_t))((uintptr_t)code - 1))(p, n);
+    if ((uintptr_t)code & 1) ((void (*)(gm_nt_string))((uintptr_t)code - 1))((gm_nt_string){p, n});
     else ((gm_nt_clause)code)(env, cx, NULL, p, n);
     return gm_unw.kind != GM_NONE;
 }
@@ -560,7 +569,17 @@ GM_NT_AT(gm_nt_program, count, 24);
 GM_NT_AT(gm_nt_program, entries, 32);
 GM_NT_AT(gm_nt_program, objects, 40);
 
+#ifdef _WIN32
+/* The number of the program's thread-local storage among those of its libraries. */
+extern ULONG _tls_index;
+#endif
+
 int gm_nt_main(int argc, char **argv, const gm_nt_program *p) {
+#ifdef _WIN32
+    /* The code takes it for the first (`tls_mem` in compiler/native/emit_x64.gm), which the
+     * system makes that of the program itself. */
+    if (_tls_index != 0) gm_trap("the program's thread-local storage is not the first", NULL, 0, 0);
+#endif
 #ifdef GM_SAFE
     gm_nt_init_objects((const gm_nt_objects *)p->objects);
 #endif

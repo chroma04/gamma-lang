@@ -36,7 +36,7 @@ Versions and what each kind of change means are described in
   in 7 s of processor time instead of 285 s. `--backend=native` uses it for Checked and Fast
   builds too: those of the ten Benchmarks Game programs run as fast as Clang's `-O3`
   on average. The C compiler is still what compiles the runtime, once, and links. Safe builds
-  for AArch64, pointers with `#callconv(.Win64)`, targets other than Linux on x86-64 and AArch64, and builds with `CFLAGS` go through C, as do
+  for AArch64, pointers with `#callconv(.Win64)`, other targets, and builds with `CFLAGS` go through C, as do
   Checked, Safe and Fast builds by default; `--backend=c` asks for it. With `-g`, a native Debug build
   shows each local under its own name and type in gdb and lldb (`print total`, where it is
   `print F.total` through C), also those of the functions around a closure
@@ -47,6 +47,11 @@ Versions and what each kind of change means are described in
   31 s).
 - **The native back end builds for AArch64 Linux** with `--backend=native`, on such a machine or
   with a cross compiler as `CC`. Debug builds there still go through C unless they ask for it.
+- **The native back end builds for x86-64 Windows** with `--backend=native`, on Windows or with
+  MinGW-w64 elsewhere: Debug, Checked, Fast and Safe builds, with `-g` and with the unwind
+  information that Windows needs to walk the stack. Without the option builds for Windows still go
+  through C.
+- **`-g` through C on Windows** names source files with `/`, as everywhere else, not with `\`.
 - **The `etc` libraries ship in this repository.** The package `etc` (SQLite, TLS and
   HTTPS, xz and bzip2, YAML, PCRE2 regular expressions, POSIX terminal handling, a line
   editor, SDL windows, and pure-Gamma cryptography, encodings, MessagePack, XML, templates,
@@ -239,6 +244,8 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- **`@write` to a function by its name** (`@write(keep, "{}", 12)`) or through a function pointer
+  stopped the compiler; it works now, as the sink may be any `fn(bytes: []const u8)`.
 - **The native back end could take forever on a long chain of conditions** joined with `&`, `|`
   or `~`, gave a wrong result for some masks of masks (`x & 1 & 255` was `x` where `x` has 8
   bits), and on x86-64 stopped at some comparisons with 64-bit constants.

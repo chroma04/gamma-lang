@@ -294,7 +294,13 @@ static unsigned __stdcall gm_thread_main(void *p) {
     gm_safe_thread_begin();
 #endif
     gm_thread *t = (gm_thread *)p;
+#if defined(GM_NATIVE_CODE) && defined(GM_SAFE)
+    /* A function of the native back end, which takes the pointer as two arguments. (Elsewhere C
+     * passes such a struct in the same way.) */
+    ((void (*)(uintptr_t, uint64_t))t->f)(t->arg.ptr, t->arg.cap);
+#else
     t->f(t->arg);
+#endif
     gm_fiber_pool_free();
 #ifdef GM_SAFE
     gm_safe_thread_end();

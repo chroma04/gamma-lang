@@ -48,6 +48,9 @@ pub NATIVE :: "native"
 /// The same for AArch64 Linux, whose programs run under qemu-user.
 pub NATIVE_A64 :: "native-aarch64"
 
+/// The same for x86-64 Windows, whose programs run under Wine.
+pub NATIVE_WINDOWS :: "native-windows"
+
 /// Runs `argv` with the changes `env` (`NAME=value`) to its environment and collects its
 /// output. A program that runs longer than `timeout_s` seconds is killed, together with
 /// everything it started, which would otherwise keep the pipes open.
@@ -72,14 +75,19 @@ run_one :: fn(cfg: ^const Config, file: string, cc: ?string, keep_checks: bool) 
     argv.push(cfg.gamma);
     argv.push("run");
     argv.push(str.format("--mode={}", cfg.mode));
-    argv.push(if cc is null => "--backend=interp" else if cc is NATIVE or cc is NATIVE_A64 => "--backend=native" else "--backend=c");
+    argv.push(if cc is null => "--backend=interp" else if cc in (NATIVE, NATIVE_A64, NATIVE_WINDOWS) => "--backend=native" else "--backend=c");
     argv.push("--diag-format=short");
     env := list(string);
     if c? = cc {
-        if c is NATIVE or c is NATIVE_A64 { env.push("GAMMA_NATIVE_CHECK=1") } else { env.push(str.format("CC={}", c)) }
+        if c in (NATIVE, NATIVE_A64, NATIVE_WINDOWS) { env.push("GAMMA_NATIVE_CHECK=1") } else { env.push(str.format("CC={}", c)) }
         if c is NATIVE_A64 {
             argv.push("--target=aarch64-linux-gnu");
             env.extend([_]string("CC=aarch64-linux-gnu-gcc", "CFLAGS=-static", "GAMMA_RUNNER=qemu-aarch64")[..])
+        }
+        // (Wine 9 aborts where `TMPDIR` is set.)
+        if c is NATIVE_WINDOWS {
+            argv.push("--target=x86_64-w64-mingw32");
+            env.push("GAMMA_RUNNER=env -u TMPDIR WINEDEBUG=-all wine")
         }
     }
     argv.push(file);
