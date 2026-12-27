@@ -168,7 +168,9 @@ tlv_addr :: fn(e: ^Emitter, sym: u32, t: u8, entry: bool) needs Alloc {
         o.lea(RSP, &rsp_mem(8));
         return
     }
-    if t is RAX => o.lea(RSP, &rsp_mem(8)) else {
+    if t is RAX {
+        o.lea(RSP, &rsp_mem(8))
+    } else {
         o.mov_rr(t, RAX);
         o.pop_reg(RAX)
     }

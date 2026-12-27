@@ -42,6 +42,8 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 - An own linker: `cc` + `ld` are most of the ~0.1-0.2 s of a small build.
 
 ### Tooling & platforms
+- Tree-sitter grammar: the statement `if c => a else { … }` needs a `;` there, though rule A.7.8 lets
+  it be left out (`arrow_if_expression` is not in `_block_like`; adding it must not double the parser).
 - **Desktop-only / release items (user-owned):** real Zed extension smoke test;
   package registry, hosted website, Homebrew, macOS signing, extension
   marketplaces, FreeBSD testing.
