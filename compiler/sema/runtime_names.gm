@@ -12,7 +12,7 @@ pub RUNTIME_FOREIGN :: [_]string("gm_frame_scale", "gm_proc_fork", "gm_proc_fork
 
 /// The runtime's other `gm_` identifiers that do not end in a digit, sorted.
 #allow("needless-pub")
-pub RUNTIME_NAMES :: [622]string(
+pub RUNTIME_NAMES :: [623]string(
     "gm_alloc_check", "gm_alloc_tag", "gm_altstack_free", "gm_altstack_init", "gm_altstack_key",
     "gm_altstack_keyed", "gm_args", "gm_asan_enter_fiber", "gm_asan_from_fiber",
     "gm_asan_leave_fiber", "gm_asan_to_fiber", "gm_asyncify_start_rewind",
@@ -50,7 +50,7 @@ pub RUNTIME_NAMES :: [622]string(
     "gm_fs_symlink", "gm_fs_sync", "gm_fs_truncate", "gm_fs_write", "gm_futex", "gm_futex_wait",
     "gm_futex_wake", "gm_hb_cap", "gm_hb_find", "gm_hb_index", "gm_hb_record", "gm_hb_slot",
     "gm_hb_tab", "gm_hb_used", "gm_hblock", "gm_heap_", "gm_heap_alloc", "gm_heap_free",
-    "gm_heap_release", "gm_heap_remap", "gm_hval", "gm_ibp", "gm_int_dec", "gm_io_error",
+    "gm_heap_probe", "gm_heap_release", "gm_heap_remap", "gm_hval", "gm_ibp", "gm_int_dec", "gm_io_error",
     "gm_is_batch", "gm_isize", "gm_kind", "gm_ld_v_", "gm_lexically_same", "gm_load_ptr",
     "gm_load_uint", "gm_main_call", "gm_main_thread", "gm_make_pipe", "gm_mkdir", "gm_mode_kind",
     "gm_mulhi", "gm_net_accept", "gm_net_close", "gm_net_connect", "gm_net_error", "gm_net_init",
