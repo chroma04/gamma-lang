@@ -189,8 +189,14 @@ run :: fn(t: ^kit.T, exe: string) -> kit.Fail!string needs kit.Run {
     out.out
 }
 
-/// The generated C next to the executable.
-c_of :: fn(t: ^kit.T, exe: string) -> kit.Fail!string needs kit.Run => t.read(str.format("{}.c", exe))
+/// The generated C next to the executable, whose name has the extension `.exe` on Windows.
+c_of :: fn(t: ^kit.T, exe: string) -> kit.Fail!string needs kit.Run {
+    when @target.os is .Windows {
+        return t.read(str.format("{}.exe.c", exe))
+    } else {
+        return t.read(str.format("{}.c", exe))
+    }
+}
 
 on_linux :: fn() -> bool {
     when @target.os is .Linux {
