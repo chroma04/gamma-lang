@@ -1,4 +1,3 @@
-//! native_backend: skip it has no inline assembly yet
 // Inline assembly (§19.5). Programs using it run natively.
 
 when @target.arch is .X86_64 {

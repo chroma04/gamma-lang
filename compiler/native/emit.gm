@@ -17,6 +17,9 @@ pub Code :: struct {
     pub cold: bool = false,
     /// Where each block starts, for the tables of its switches: (table, block offsets).
     pub tables: List((u32, []u32)),
+    /// The registers that it saves, in the order that it pushes them.
+    pub pushed: []const u8 = empty_slice(u8),
+    pub debug: CodeDebug,
 }
 
 /// The code that reports a failed check, at the end of the function.
@@ -26,6 +29,8 @@ Stub :: struct {
     a: ?Loc,
     b: ?Loc,
     c: ?Loc,
+    /// The place in the source of the check.
+    mark: ?Mark = null,
 }
 
 Emitter :: struct {
@@ -54,6 +59,9 @@ Emitter :: struct {
     /// The block laid out next.
     next: u32 = NONE,
     pushed: List(u8),
+    debug: CodeDebug,
+    /// How far the caller's stack pointer is from this one.
+    cfa: i64 = 8,
 }
 
 /// A move of a parallel move: `ty` says the class only.
@@ -95,6 +103,7 @@ emit_fn :: fn(m: ^Module, f: ^Fn) -> Code needs Alloc {
     }
     at += (if wide => 16 else 8) * i64(ra.homes);
     used := make_fill(f.slots.len, false);
+    for k, s in enumerate(f.slots.items) { if s.pinned { used[k] = true } }
     for b in f.order {
         for v in f.blocks[b].ins {
             i := &f.ins[v];
@@ -131,6 +140,7 @@ emit_fn :: fn(m: ^Module, f: ^Fn) -> Code needs Alloc {
         calls: called,
         incoming: frame + 8 * pushed.len.to(i64) + 8,
         pushed: pushed,
+        debug: new_code_debug(),
     );
     for _ in 0..f.blocks.len { e.labels.push(NO_LABEL) }
     e.prologue();
@@ -140,11 +150,25 @@ emit_fn :: fn(m: ^Module, f: ^Fn) -> Code needs Alloc {
         e.labels[b] = e.out.out.len.to(u32);
         e.block(b, k is 0)
     }
-    for s in e.stubs { e.stub(&s) }
+    for s in e.stubs {
+        if k? = s.mark { e.mark_at(k.file, k.pos) }
+        e.stub(&s)
+    }
+    if m.debug_info { for k, s in enumerate(f.slots.items) { e.debug.slots.push((slot_at[k] - e.incoming, s.align)) } }
     e.shorten();
     for j in e.out.jumps { e.patch(j.at, e.labels[j.target]) }
     for t in e.tables { for k in 0..t.1.len { t.1[k] = e.labels[t.1[k]] } }
-    Code(sym: f.sym, bytes: e.out.out, fixes: e.out.fixes, cold: f.cold, tables: e.tables)
+    Code(sym: f.sym, bytes: e.out.out, fixes: e.out.fixes, cold: f.cold, tables: e.tables, pushed: pushed.items, debug: e.debug)
+}
+
+/// Says that the code to come is from byte `pos` of source file `file`.
+mark_at :: fn(e: ^Emitter, file, pos: u32) needs Alloc => e.debug.marks.push(Mark(at: e.out.out.len.to(u32), file: file, pos: pos))
+
+/// Notes that the caller's stack pointer is `n` from this one from here on.
+set_cfa :: fn(e: ^Emitter, n: i64) needs Alloc {
+    if not e.m.debug_info or n is e.cfa { return }
+    e.cfa = n;
+    e.debug.cfa.push((e.out.out.len.to(u32), n))
 }
 
 patch :: fn(e: ^Emitter, at: u32, target: u32) {
@@ -216,6 +240,8 @@ shorten :: fn(e: ^Emitter) needs Alloc {
         if e.labels[l] is not NO_LABEL { e.labels[l] -= sums[first_after(e.labels[l])] }
     }
     for k in 0..e.out.fixes.len { e.out.fixes[k].at -= sums[first_after(e.out.fixes[k].at)] }
+    for k in 0..e.debug.marks.len { e.debug.marks[k].at -= sums[first_after(e.debug.marks[k].at)] }
+    for k in 0..e.debug.cfa.len { e.debug.cfa[k].0 -= sums[first_after(e.debug.cfa[k].0)] }
     e.out.jumps = kept;
     e.out.out = new_
 }
@@ -244,19 +270,26 @@ prologue :: fn(e: ^Emitter) needs Alloc {
         o.jcc(2, l);
         e.stubs.push(Stub(label: l, site: NONE, a: null, b: null, c: null))
     }
-    for r in e.pushed { o.push_reg(r) }
+    for r in e.pushed {
+        o.push_reg(r);
+        e.set_cfa(e.cfa + 8)
+    }
     if e.frame > 0 { o.alu_ri(true, ALU_SUB, RSP, e.frame) }
+    e.set_cfa(e.incoming)
 }
 
 epilogue :: fn(e: ^Emitter) needs Alloc {
     o := &e.out;
     if e.frame > 0 { o.alu_ri(true, ALU_ADD, RSP, e.frame) }
+    e.set_cfa(e.incoming - e.frame);
     k := e.pushed.len;
     while k > 0 {
         k -= 1;
-        o.pop_reg(e.pushed[k])
+        o.pop_reg(e.pushed[k]);
+        e.set_cfa(e.cfa - 8)
     }
-    o.b1(0xc3)
+    o.b1(0xc3);
+    e.set_cfa(e.incoming)
 }
 
 /// A new label, not placed yet.
@@ -653,7 +686,7 @@ compare_floats :: fn(e: ^Emitter, i: ^const Ins, pos: u32) -> u8 needs Alloc {
 trap_if :: fn(e: ^Emitter, code: u8, i: ^const Ins, pos: u32) needs Alloc {
     l := e.label();
     at :: fn(v: u32) -> ?Loc => if v is NONE => null else e.loc(v, pos + 3);
-    e.stubs.push(Stub(label: l, site: i.x, a: at(i.a), b: at(i.b), c: at(i.c)));
+    e.stubs.push(Stub(label: l, site: i.x, a: at(i.a), b: at(i.b), c: at(i.c), mark: e.debug.marks.last()));
     if i.op is .Check and i.b is NONE {
         // The constant compared with, for the message.
         k := e.f.new_ins(Ins(op: .Iconst, imm: i.imm));
@@ -666,9 +699,12 @@ stub :: fn(e: ^Emitter, s: ^const Stub) needs Alloc {
     e.place(s.label);
     if s.site is NONE {
         // The stack pointer is as on entry, not aligned as calls need it.
+        e.set_cfa(8);
         e.out.push_reg(RAX);
+        e.set_cfa(16);
         e.out.call_sym(e.m.extern("gm_stack_overflow"));
         e.ud2();
+        e.set_cfa(e.incoming);
         return
     }
     e.report(&e.f.sites[s.site], s.a, s.b, s.c)
@@ -1269,6 +1305,7 @@ ins :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Alloc {
             e.report(&e.f.sites[i.x], where_(i.a), where_(i.b), where_(i.c))
         }
         .Unreachable => e.ud2(),
+        .Line => e.mark_at(i.x, i.imm.to(u32)),
         .Nop => .Param => .Phi => .Copy => .Res2 => {}
     }
 }

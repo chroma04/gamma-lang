@@ -198,6 +198,7 @@ cached_program :: fn(b: ^const Built, opts: Options) -> CacheLookup needs Alloc 
     libs := str.join(b.generated.libs, "\0");
     parts := list(string);
     parts.extend([9]string(if b.object is null => "gammac" else "native", b.rt_h, b.rt_c, if o? = b.object => string(o) else b.generated.code, libs, mode_name(opts.mode), if opts.debug_info => "g" else "-", str.join(tc.cc, "\0"), str.join(tc.cflags, "\0"))[..]);
+    if b.object_c.len > 0 { parts.push(b.object_c) }
     parts.extend([4]string(str.join(tc.ldflags, "\0"), version, target_text(opts.target), library_stamps(b.generated.libs, tc.ldflags))[..]);
     if opts.target.os is "Wasi" { parts.push(cgen.wasm_opt_version()) }
     stem := str.format("prog-{}", cache_key(parts.items));

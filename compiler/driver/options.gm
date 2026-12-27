@@ -34,6 +34,9 @@ pub Options :: struct {
     /// `build`, `run`, `test`, `bench`: compile with the native back end
     /// (`--backend=native`).
     pub native: bool = false,
+    /// `build`, `run`, `test`, `bench`: compile through C (`--backend=c`). Without either,
+    /// Debug builds use the native back end where it can (`prefers_native`).
+    pub through_c: bool = false,
     /// `test`, `bench` with `--backend=interp`: the position among the selected tests of the
     /// one test to run in this process (`--run-test=n`, which `gamma` passes to the
     /// processes it starts for each test).

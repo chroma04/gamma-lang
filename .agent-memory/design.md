@@ -10,10 +10,12 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   stays unmerged (≈2% gain, miscompiles once optimized). The user asked (Dec 2026) for
   `compiler/native/` (`--backend=native`, after FTLC's design): x86-64 Linux first. Its goal is
   build time; aim run time at ~Clang `-O3`, not past it. The runtime stays C, precompiled
-  and cached; `cc` links. Not a replacement for C until it covers Safe, `-g`, `@asm`.
+  and cached; `cc` links. Both stay (user decision): native for Debug
+  turnaround, C for shipping, Safe, other targets and the seed; it is the Debug default on x86-64
+  Linux, and what it lacks or `CFLAGS` falls back to C without a message.
 - **Self-hosted C seed bootstrap:** Rust reference implementation retired (`rust-reference-final`).
   `bootstrap/seed/` holds the compiler's own split C units so building requires only `cc`.
-- **Backends must agree:** C (default for `run`/`build`/`test`/`bench`), native and interpreter
+- **Backends must agree:** C, native and interpreter
   (`--backend=interp`, `repl`). Any observable difference (outside `backlog.md` allowed list)
   is a bug.
 - **Schedule/I-O fuzzing lives in the interpreter only (`--seed`):** it owns the scheduler

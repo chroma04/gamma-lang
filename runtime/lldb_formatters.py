@@ -3,10 +3,14 @@
 #
 #     lldb -o 'command script import gamma_lldb.py' ./hello
 #
-# Values are shown through their debugger views (compiler/cgen/views.gm). A view whose struct
-# tag is `gm_dv<N>_<kind>` is shown the Gamma way: a slice as its elements, a string as
-# text, an optional as its value or `null`, a result as its value or `!error`, and a
-# tagged union as its variant. These are the conventions of the gdb pretty printers.
+# Values are shown the Gamma way: a slice as its elements, a string as text, an optional as
+# its value or `null`, a result as its value or `!error`, and a tagged union as its variant.
+# The C back end describes them by debugger views (compiler/cgen/views.gm), whose struct tag is
+# `gm_dv<N>_<kind>`; the native back end (compiler/native/dwarf.gm) by structs with the same
+# members, named as the types are in Gamma. These are the conventions of the gdb pretty
+# printers.
+import re
+
 import lldb
 
 MAX_ELEMENTS = 10000
@@ -240,18 +244,69 @@ _KINDS = {
 }
 
 
+_BYTES = re.compile(r"^(string|\[\](const )?[iu]8)$")
+
+
+def _native_kind(t):
+    """Which of `_KINDS` the type `t` of the native back end is, if any."""
+    t = t.GetCanonicalType()
+    name = t.GetName() or ""
+    if _BYTES.match(name):
+        return "string"
+    if name.startswith("[]"):
+        return "slice"
+    if name.startswith("?"):
+        return "optional" if t.GetTypeClass() == lldb.eTypeClassStruct else None
+    if t.GetTypeClass() != lldb.eTypeClassStruct:
+        return None
+    for i in range(t.GetNumberOfFields()):
+        f = t.GetFieldAtIndex(i)
+        if f.GetName() == "is_err" and "!" in name:
+            return "result"
+        if f.GetName() == "tag" and (f.GetType().GetName() or "").endswith(".tag"):
+            return "union"
+    return None
+
+
+def is_slice(t, internal_dict):
+    return _native_kind(t) == "slice"
+
+
+def is_string(t, internal_dict):
+    return _native_kind(t) == "string"
+
+
+def is_optional(t, internal_dict):
+    return _native_kind(t) == "optional"
+
+
+def is_result(t, internal_dict):
+    return _native_kind(t) == "result"
+
+
+def is_union(t, internal_dict):
+    return _native_kind(t) == "union"
+
+
 def __lldb_init_module(debugger, internal_dict):
+    interpreter = debugger.GetCommandInterpreter()
+
+    def run(command):
+        # lldb before version 17 has no recognizer functions: the types of the native back end
+        # are then shown as the structs they are.
+        interpreter.HandleCommand(command, lldb.SBCommandReturnObject())
+
     for kind, provider in _KINDS.items():
-        regex = "^gm_dv[0-9]+_%s$" % kind
         # `-e` shows the children (the synthetic ones) below the summary.
         expand = "-e " if provider is not None else ""
-        debugger.HandleCommand(
-            "type summary add %s-x '%s' --category gamma --python-function %s.%s_summary"
-            % (expand, regex, __name__, kind)
-        )
-        if provider is not None:
-            debugger.HandleCommand(
-                "type synthetic add -x '%s' --category gamma --python-class %s.%s"
-                % (regex, __name__, provider.__name__)
+        for match, what in (("-x", "'^gm_dv[0-9]+_%s$'" % kind), ("--recognizer-function", "%s.is_%s" % (__name__, kind))):
+            run(
+                "type summary add %s--category gamma --python-function %s.%s_summary %s %s"
+                % (expand, __name__, kind, match, what)
             )
+            if provider is not None:
+                run(
+                    "type synthetic add --category gamma --python-class %s.%s %s %s"
+                    % (__name__, provider.__name__, match, what)
+                )
     debugger.HandleCommand("type category enable gamma")

@@ -69,6 +69,14 @@ pub func :: fn(p: ^Prog, f: u32) -> ^const Func needs Alloc {
     i := usize(f);
     while p.funcs.len <= i { p.funcs.push(null) }
     if x? = p.funcs[i] { return x }
+    // What is remembered outlives an allocator for temporaries.
+    made := with p.funcs.allocator() { p.make_func(f) };
+    p.funcs[i] = made;
+    made
+}
+
+make_func :: fn(p: ^Prog, f: u32) -> ^Func needs Alloc {
+    i := usize(f);
     s := p.s;
     sig := &s.fns[i];
     def := s.def_of(f);
@@ -90,7 +98,7 @@ pub func :: fn(p: ^Prog, f: u32) -> ^const Func needs Alloc {
             hints = Hints(fast_math: x.fast_math, inline: x.inline, cold: x.cold)
         }
     }
-    made := new(Func(
+    new(Func(
         name: sig.name,
         span: sig.span,
         params: def.params,
@@ -102,9 +110,7 @@ pub func :: fn(p: ^Prog, f: u32) -> ^const Func needs Alloc {
         win64: sig.win64,
         hints: hints,
         body: def.body,
-    ));
-    p.funcs[i] = made;
-    made
+    ))
 }
 
 /// The index in `Sema.globals` of the variable declared by `decl`.

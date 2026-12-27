@@ -25,7 +25,7 @@ TIR                          typed intermediate representation (tir/)
   ▼
 LIR                          lowered function bodies, which the back ends translate (lir/)
   ├─▶ interp/                interpreter: --backend=interp (run, test, bench), gamma repl
-  ├─▶ native/                x86-64 machine code: --backend=native → linker → executable
+  ├─▶ native/                x86-64 machine code (Debug builds, --backend=native) → linker → executable
   └─▶ cgen/                  C code generation → system C compiler → executable
 ```
 
@@ -81,9 +81,9 @@ reading the mask's bytes as words, and the C back end now does the same
 
 What a back end of Gamma's own gains is build time, which the C compiler takes nearly all of,
 and that is what the native back end is for ([below](#the-native-back-end)): it makes
-machine code from the same LIR and builds most programs in a fraction of a second. It is for
-one target, has no Safe mode, and its code is on average slightly slower than Clang's, so C stays
-the default.
+machine code from the same LIR and builds most programs in a fraction of a second, so Debug
+builds use it where they can. It is for one target, has no Safe mode, and its code is on average
+slightly slower than Clang's, so C stays the default for the other modes.
 
 ### Demand-driven semantic analysis
 
@@ -1513,12 +1513,13 @@ semantics are §18.7 of the specification.
 
 ## The native back end
 
-`--backend=native` (`compiler/native/`, for x86-64 Linux) goes from LIR to an ELF object
-file without a C compiler. `driver/machine.gm` links the object with the runtime by the
+The native back end (`compiler/native/`, for x86-64 Linux) goes from LIR to an ELF object
+file without a C compiler. It builds what asks for it (`--backend=native`), and Debug builds that
+name no back end (`prefers_native` in `driver/machine.gm`); if a program of those needs something
+it does not have, `generate_program` goes on with the C back end. `driver/machine.gm` links the object with the runtime by the
 system's `cc`; the runtime is the same C as ever (`gm_rt.c`, with `rt_native.c` after it),
 compiled once for each mode and set of flags and kept in the cache directory. What the back
-end does not do yet is an error that says to use `--backend=c`: Safe mode, `-g`, `@asm`,
-`#callconv(.Win64)` and other targets.
+end does not do yet is Safe mode, `#callconv(.Win64)` pointers and other targets.
 
 The compiler's own form of a function (`ir.gm`) is a control-flow graph of basic blocks over
 values that are each written once (SSA), with phis at joins. An integer in a register is
@@ -1531,12 +1532,14 @@ type needs no instruction; integers over 64 bits are two words in memory.
 | `data.gm` | the symbols and static data of the object file |
 | `lower.gm`, `lower_fn.gm`, `lower_inst.gm`, `lower_with.gm`, `lower_arith.gm`, `lower_builtin.gm`, `lower_type.gm`, `lower_const.gm`, `lower_main.gm` | LIR to the graph: functions, the C calling convention of foreign code, handlers and unwinding, checked arithmetic, builtins, type descriptors, constants, the program's entry and the order of the passes |
 | `lower_simd.gm`, `lower_vector.gm` | operations of `#simd` types: on whole SSE2 registers where the instruction set has them, or else lane by lane |
+| `lower_asm.gm` | `@asm`: a C function around the same statement in GNU C, since the template and the constraints are the C compiler's to understand |
 | `sroa.gm` | stack slots to values |
 | `opt.gm` | the simplifications: constants, algebra, common subexpressions, loads whose value is known, branches that are decided, division by constants, vector operations |
 | `inline.gm` | the functions in the order callees first; copying small ones into their callers; dropping what nothing names any more |
 | `isel.gm` | addressing modes, immediate operands, compare-and-branch, large and aligned stack slots, the final order of the blocks |
 | `regalloc.gm` | registers |
 | `emit.gm`, `asm.gm`, `elf.gm` | the prologue, the instructions of each function, moves between places; the encoder; the object file |
+| `dwarf.gm` | debug information (`-g`) |
 
 Lowering is simple-minded: every local, temporary and aggregate gets a stack slot. Then
 `split_slots` turns each slot whose address does not escape into one value for each part
@@ -1558,6 +1561,19 @@ code sees them: type descriptors, evidence frames, fibers' entry functions, `#ex
 `foreign` functions with the System V convention. Between
 Gamma functions an aggregate goes by address. `rt_native.c` asserts the layout of each struct
 that generated code touches.
+
+With `-g`, lowering puts a `Line` instruction where the place in the source changes. It does
+nothing but become a row of the line table, so optimized builds have lines too, also those of
+functions copied into others. A Debug build keeps every local in the function's frame, one stack
+slot that no pass touches (`Slot.pinned`), at the place that `.debug_info` gives. The types there
+have their Gamma names, and members and enumerators have the names that the views of the C back
+end give them, so both share the debugger scripts. A nested function finds the locals around it
+as compiled code does, from the frame that its environment points to.
+
+A program can have more functions than fit in memory at every stage, so the work for each
+function happens in an arena that is emptied after it, and only the result is kept: the body,
+then the simplified body, then the code (`generate` in `lower_main.gm`). Tables that last longer,
+such as those of symbols and types, copy what they keep into their own allocator.
 
 One pass over the finished functions of a program writes the object: the code in one section, each
 table and constant once, and relocations against sections, which are what a linker handles

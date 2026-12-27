@@ -4,7 +4,7 @@ Gamma is a systems programming language meant to replace C, built on one idea: *
 
 This guide is for experienced programmers, especially C programmers, who want to learn how to *use* Gamma. Each chapter introduces one area with short, realistic examples and a sentence or two on why the design is the way it is. It is a tutorial, not a reference: when you need the exact rule, the guide points to the numbered section of the [language specification](../../gamma-spec.md), which is the normative definition.
 
-> **Status of the implementation.** The compiler in this repository, `gamma` (written in Gamma), implements the whole specification. It type-checks programs and compiles them natively through C (`gamma build file.gm`; `gamma run file.gm` builds and runs), or runs them with an interpreter that needs no C compiler (`gamma run --backend=interp file.gm`, see [the back ends](native-backend.md)); both give the same results, but a program that calls foreign C code or uses inline assembly ([chapter 14](14-interop.md)) runs only through C. [Chapter 1](01-getting-started.md) has the details.
+> **Status of the implementation.** The compiler in this repository, `gamma` (written in Gamma), implements the whole specification. It type-checks programs and compiles them (`gamma build file.gm`; `gamma run file.gm` builds and runs), through C or, for Debug builds on x86-64 Linux, straight to machine code, or runs them with an interpreter that needs no C compiler (`gamma run --backend=interp file.gm`, see [the back ends](native-backend.md)); both give the same results, but a program that calls foreign C code or uses inline assembly ([chapter 14](14-interop.md)) runs only compiled. [Chapter 1](01-getting-started.md) has the details.
 
 ## Contents
 

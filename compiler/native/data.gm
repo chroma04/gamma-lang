@@ -49,6 +49,8 @@ pub Module :: struct {
     texts: hash_map.HashMap([]const u8, u32),
     /// The floats in memory, by their bits and whether they have 32 bits.
     floats: hash_map.HashMap((i64, bool), u32),
+    /// Whether code comes with what debug information is made of.
+    pub debug_info: bool = false,
 }
 
 new_module :: fn() -> Module needs Alloc => Module(
@@ -60,8 +62,12 @@ new_module :: fn() -> Module needs Alloc => Module(
     floats: hash_map.hash_map((i64, bool), u32),
 )
 
+/// Symbol `s`, whose name is copied: the current allocator may be one for temporaries, here
+/// and below.
 add_sym :: fn(m: ^Module, s: Sym) -> u32 needs Alloc {
-    m.syms.push(s);
+    kept := s;
+    with m.alloc { kept.name = dupe(s.name) }
+    m.syms.push(kept);
     (m.syms.len - 1).to(u32)
 }
 
@@ -69,14 +75,30 @@ add_sym :: fn(m: ^Module, s: Sym) -> u32 needs Alloc {
 extern :: fn(m: ^Module, name: string, tls: bool = false) -> u32 needs Alloc {
     if s? = m.externs.get(name) { return s }
     s := m.add_sym(Sym(name: name, kind: .Extern, global: true, tls: tls));
-    m.externs.put(name, s);
+    m.externs.put(m.syms[s].name, s);
     s
 }
 
 /// A new symbol for the static data `d`.
 add_data :: fn(m: ^Module, name: string, d: Data) -> u32 needs Alloc {
-    m.data.push(d);
+    m.data.push(m.keep(d));
     m.add_sym(Sym(name: name, kind: .Data((m.data.len - 1).to(u32)), tls: d.tls))
+}
+
+/// `d` in the memory of the module.
+keep :: fn(m: ^const Module, d: Data) -> Data needs Alloc {
+    k := d;
+    with m.alloc {
+        k.bytes = copied(d.bytes.items);
+        k.relocs = copied(d.relocs.items)
+    }
+    k
+}
+
+/// Gives symbol `s`, which is static data, the value `d`.
+set_data :: fn(m: ^Module, s: u32, d: Data) needs Alloc {
+    to := m.data_of(s) or @unreachable();
+    to^ = m.keep(d)
 }
 
 /// The data of symbol `s`, if it is static data of the program.
@@ -93,18 +115,16 @@ text :: fn(m: ^Module, bytes: []const u8) -> u32 needs Alloc {
     d.bytes.extend(bytes);
     d.bytes.push(0);
     s := m.add_data("", d);
-    m.texts.put(bytes, s);
+    kept := m.data_of(s)?;
+    m.texts.put(kept.bytes[..bytes.len], s);
     s
 }
 
-/// New static data that stays with `m`: `new_data` and `add_data` for code that works in a
-/// temporary arena.
+/// New static data that `fill` makes.
 kept_data :: fn(m: ^Module, align: u64, constant: bool, fill: fn(d: ^Data) needs Alloc) -> u32 needs Alloc {
-    with m.alloc {
-        d := new_data(align, constant);
-        fill(&d);
-        m.add_data("", d)
-    }
+    d := new_data(align, constant);
+    fill(&d);
+    m.add_data("", d)
 }
 
 new_data :: fn(align: u64, constant: bool) -> Data needs Alloc => Data(bytes: list(u8), size: 0, align: align.max(1), constant: constant, relocs: list(Reloc))

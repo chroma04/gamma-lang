@@ -21,7 +21,7 @@ native_builds_are_reproducible :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.native { return !t.skip(SKIP_NO_NATIVE) }
     s := try setup(t, "native");
     cache := kit.join(s.dir, "cache");
-    for mode in ("--mode=debug", "--mode=checked", "--mode=fast") {
+    for mode in ("--mode=debug", "--mode=checked", "--mode=fast", "-g") {
         a := kit.join(s.dir, "a");
         b := kit.join(s.dir, "b");
         try build_native(t, s.src, a, cache, [_]string(mode));
@@ -36,13 +36,12 @@ native_builds_are_reproducible :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 native_refuses_what_it_lacks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.native { return !t.skip(SKIP_NO_NATIVE) }
     s := try setup(t, "native-refuses");
-    asm_src := kit.join(s.dir, "asm.gm");
-    try t.write(asm_src, "main :: fn() needs Sys { @asm(\"nop\", (), (), ()) }\n");
+    win_src := kit.join(s.dir, "win.gm");
+    try t.write(win_src, "#callconv(.Win64)\nf :: fn(x: i64) -> i64 => x\nmain :: fn() needs Sys {\n    g: #callconv(.Win64) ^fn(x: i64) -> i64 = f;\n    _ = g(1)\n}\n");
     cases := [_](struct { args: []const string, want: string })(
         (args: [_]string("--mode=safe", s.src)[..], want: "has no Safe mode yet"),
-        (args: [_]string("-g", s.src)[..], want: "has no debug information (`-g`) yet"),
         (args: [_]string("--emit-c", s.src)[..], want: "makes no C to emit"),
-        (args: [_]string(asm_src)[..], want: "not supported by the native back end yet"),
+        (args: [_]string(win_src)[..], want: "not supported by the native back end yet"),
     );
     for x in cases {
         c := t.gamma([_]string("build", "--backend=native", "-o", kit.join(s.dir, "out")));

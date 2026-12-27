@@ -71,6 +71,12 @@ non-obvious mechanics needed to modify the compiler safely.
 - Slots aligned > 16 are over-allocated and aligned in `isel.gm`, only if they survive SROA.
 - `rt_native.c` `_Static_assert`s mirror the offsets in `lower_fn.gm`/`lower_type.gm`.
 - Debug builds do not inline (backtraces show frames).
+- Memory: `lower_main.gm` empties a scratch arena after each function (`work`/`lowered`/`simple`);
+  whatever outlives a function goes to `heap_arena()`. A crash after a table change is usually a
+  value left in the scratch arena; a Safe-mode-built compiler finds it at once.
+- `@asm` = a C function per statement (`lower_asm.gm`), compiled as a second cached `cc` object.
+- `-g`: `.Line` instrs become rows; `Slot.pinned` keeps Debug locals in the frame; producer string
+  says "clang compatible" so gdb skips prologues by the line table.
 
 ## Core, runtime, tools, bootstrap
 - `lib/core/`: multi-file prelude + `list.gm`, `map.gm`, `slice.gm`. Allowed to use

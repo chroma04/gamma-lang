@@ -15,7 +15,7 @@ holds history).
   (C units; refresh via `tools/refresh-seed.sh` after cgen or core-intrinsic changes).
   Three backends share LIR (`compiler/lir/`): C (`compiler/cgen/`, default), register-VM
   interpreter (`compiler/interp/`, `--backend=interp`, `gamma repl`) and native x86-64 Linux
-  (`compiler/native/`, `--backend=native`).
+  (`compiler/native/`, the default of Debug builds there, falling back to C silently).
 - **etc/:** the `etc` package (ex-`gamma-etc` repo, merged with history; that repo now
   points here). Released with Gamma (same version, in the `versions`
   invariant); users take it via `git` + `subdir = "etc"`. Own rules: `etc/AGENTS.md`;

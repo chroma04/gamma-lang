@@ -144,7 +144,7 @@ ctl_perform :: fn(b: ^Body, n: u32, op: u32, vals: []const Val, tys: []const Ty,
     // A clause of a `ctl` operation does not finish normally, but returns with an exit.
     _ = c.invoke(Target(sym: NONE, ptr: code, hidden: true, env: c.get_mem(.I64, node, NODE_ENV), cx: c.get_mem(.I64, node, NODE_HCTX), inst: node), vs.items, ts.items, g.s.tys.unit());
     c.end(Ins(op: .Ret, ty: .None));
-    g.funcs.push(c.f);
+    g.add_fn(&c.f);
     if res is NONE => .Unit else b.value_at(ret, res)
 }
 
@@ -203,7 +203,7 @@ lower_decl_clause :: fn(g: ^Gen, d: u32, op: u32, sym: u32) needs Alloc {
         }
     }
     b.pass_on(g.fn_sym(c), words.items, g.passing(def.ret));
-    g.funcs.push(b.f)
+    g.add_fn(&b.f)
 }
 
 /// Calls `sym` with the words `args` and returns what it returns, passed as `how`.
@@ -410,6 +410,7 @@ outline_body :: fn(b: ^Body, l: u32, tl: u32, body: []const lir.Inst) -> u32 nee
     c.env = c.get_mem(.I64, fb, FIBER_ENV);
     c.cx = c.get_mem(.I64, fb, FIBER_CX);
     c.inst = c.get_mem(.I64, fb, FIBER_INST);
+    c.debug_fn(b.fid);
     if g.opts.debug {
         // The record of this function stands in for that of the enclosing one.
         prev := c.slot_bytes(8, 8);
@@ -433,7 +434,7 @@ outline_body :: fn(b: ^Body, l: u32, tl: u32, body: []const lir.Inst) -> u32 nee
     c.do_rt("gm_fiber_finish", [_]u32(fb)[..]);
     c.end(Ins(op: .Unreachable));
     if c.failed is not null { b.failed = c.failed }
-    g.funcs.push(c.f);
+    g.add_fn(&c.f);
     _ = tl;
     sym
 }
@@ -457,7 +458,7 @@ new_fiber :: fn(b: ^Body, span: source.Span, t: Ty, args: []const lir.Value) -> 
     tys := [_]Ty(at);
     _ = c.call_ptr(c.get_mem(.I64, fb0, FIBER_FN), c.int(0), c.get_mem(.I64, fb0, FIBER_CX), not g.within_sys(&sig.effects), vals[..], tys[..], g.s.tys.unit());
     c.end(Ins(op: .Ret, ty: .None));
-    g.funcs.push(c.f);
+    g.add_fn(&c.f);
     fw := b.get_mem(.I64, b.inst, NODE_FW);
     xs := list(u32);
     xs.extend([_]u32(fw, p, n, b.sym_addr(sym), b.int(g.size_of(at).to(i64)))[..]);
@@ -604,7 +605,7 @@ shared :: fn(g: ^Gen, d: Data) -> u32 needs Alloc {
     for r in d.relocs { key.write("|{}:{}+{}", r.at, r.sym, r.addend) }
     if s? = g.statics.get(key.items) { return s }
     s := g.m.add_data("", d);
-    g.statics.put(key.items, s);
+    g.statics.put(with g.m.alloc { copied(key.items).items }, s);
     s
 }
 

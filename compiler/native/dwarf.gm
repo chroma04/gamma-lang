@@ -1,0 +1,815 @@
+// Debug information (`-g`): DWARF 4, which gdb and lldb read. It says for each piece of code
+// which line it comes from (`.debug_line`), how to find the caller of a function
+// (`.debug_frame`), and what the functions, their locals and the types are (`.debug_info`).
+//
+// Lines come from the `Line` instructions that lowering makes for each change of place in the
+// source; they do nothing but say where they are, so an optimized build has them too. Locals
+// can only be shown in a Debug build, where every local of a function is in the function's
+// frame, at a fixed place that no pass touches (`Slot.pinned`).
+//
+// Values are described as they are laid out, under the names of their Gamma types. Slices,
+// optionals, results and enums with payloads are structs with the members that
+// `runtime/gdb_printers.py` and `runtime/lldb_formatters.py` know them by, and enumerators have
+// the name of their enum in front, as with the C back end (`cgen/views.gm`).
+
+hash_map :: import "std/collections/hash_map"
+
+/// What code belongs to a function of the program: the function, and where its frame is.
+DebugFn :: struct {
+    sym: u32,
+    fid: u32,
+    /// The slot that is the frame, or if `indirect`, holds its address (`NONE`: the locals
+    /// have no place).
+    slot: u32,
+    indirect: bool,
+}
+
+/// The code from `at` on comes from byte `pos` of source file `file`.
+pub Mark :: struct {
+    at: u32,
+    file: u32,
+    pos: u32,
+}
+
+/// What `emit.gm` tells about the code of a function.
+pub CodeDebug :: struct {
+    marks: List(Mark),
+    /// From an offset on, how far the caller's stack pointer is from this one.
+    cfa: List((u32, i64)),
+    /// Where each slot is, from the caller's stack pointer, and its alignment.
+    slots: List((i64, u64)),
+}
+
+new_code_debug :: fn() -> CodeDebug needs Alloc => CodeDebug(marks: list(Mark), cfa: list((u32, i64)), slots: list((i64, u64)))
+
+// The kinds of entries of `.debug_info`: the tag, whether it has children, and its attributes
+// with their forms, in the order that they are written.
+Abbrev :: enum(u8) {
+    Unit = 1,
+    Function,
+    Procedure,
+    Param,
+    Variable,
+    Scope,
+    Global,
+    Base,
+    Pointer,
+    VoidPointer,
+    Struct,
+    Union,
+    Member,
+    AnonMember,
+    Array,
+    Range,
+    Enum,
+    Enumerator,
+    Opaque,
+    Typedef,
+}
+
+// Forms.
+F_ADDR: u8 : 0x01
+F_DATA8: u8 : 0x07
+F_STRING: u8 : 0x08
+F_SDATA: u8 : 0x0d
+F_DATA1: u8 : 0x0b
+F_UDATA: u8 : 0x0f
+F_REF4: u8 : 0x13
+F_SEC: u8 : 0x17
+F_EXPR: u8 : 0x18
+
+// Attributes.
+A_LOCATION: u8 : 0x02
+A_NAME: u8 : 0x03
+A_SIZE: u8 : 0x0b
+A_STMTS: u8 : 0x10
+A_LOW: u8 : 0x11
+A_HIGH: u8 : 0x12
+A_LANGUAGE: u8 : 0x13
+A_COMP_DIR: u8 : 0x1b
+A_CONST: u8 : 0x1c
+A_PRODUCER: u8 : 0x25
+A_PROTOTYPED: u8 : 0x27
+A_COUNT: u8 : 0x37
+A_MEMBER_AT: u8 : 0x38
+A_FILE: u8 : 0x3a
+A_LINE: u8 : 0x3b
+A_ENCODING: u8 : 0x3e
+A_FRAME_BASE: u8 : 0x40
+A_TYPE: u8 : 0x49
+A_RANGES: u8 : 0x55
+
+/// The table of the kinds of entries.
+abbrev_table :: fn() -> List(u8) needs Alloc {
+    FUNCTION :: [_](u8, u8)((A_NAME, F_STRING), (A_FILE, F_UDATA), (A_LINE, F_UDATA), (A_LOW, F_ADDR), (A_HIGH, F_DATA8), (A_FRAME_BASE, F_EXPR), (A_PROTOTYPED, F_DATA1), (A_TYPE, F_REF4));
+    LOCAL :: [_](u8, u8)((A_NAME, F_STRING), (A_FILE, F_UDATA), (A_LINE, F_UDATA), (A_LOCATION, F_EXPR), (A_TYPE, F_REF4));
+    out := list(u8);
+    put :: fn(a: Abbrev, tag: u8, children: bool, attrs: []const (u8, u8)) needs Alloc {
+        out.extend([_]u8(u8(a), tag, if children => 1 else 0)[..]);
+        for x in attrs { out.extend([_]u8(x.0, x.1)[..]) }
+        out.extend([_]u8(0, 0)[..])
+    };
+    put(.Unit, 0x11, true, [_](u8, u8)((A_PRODUCER, F_STRING), (A_LANGUAGE, F_DATA1), (A_NAME, F_STRING), (A_COMP_DIR, F_STRING), (A_LOW, F_ADDR), (A_HIGH, F_DATA8), (A_STMTS, F_SEC))[..]);
+    put(.Function, 0x2e, true, FUNCTION[..]);
+    put(.Procedure, 0x2e, true, FUNCTION[..FUNCTION.len - 1]);
+    put(.Param, 0x05, false, LOCAL[..]);
+    put(.Variable, 0x34, false, LOCAL[..]);
+    put(.Global, 0x34, false, LOCAL[..]);
+    put(.Scope, 0x0b, true, [_](u8, u8)((A_RANGES, F_SEC))[..]);
+    put(.Base, 0x24, false, [_](u8, u8)((A_NAME, F_STRING), (A_ENCODING, F_DATA1), (A_SIZE, F_DATA1))[..]);
+    put(.Pointer, 0x0f, false, [_](u8, u8)((A_SIZE, F_DATA1), (A_TYPE, F_REF4))[..]);
+    put(.VoidPointer, 0x0f, false, [_](u8, u8)((A_SIZE, F_DATA1))[..]);
+    put(.Struct, 0x13, true, [_](u8, u8)((A_NAME, F_STRING), (A_SIZE, F_UDATA))[..]);
+    put(.Union, 0x17, true, [_](u8, u8)((A_NAME, F_STRING), (A_SIZE, F_UDATA))[..]);
+    put(.Member, 0x0d, false, [_](u8, u8)((A_NAME, F_STRING), (A_MEMBER_AT, F_UDATA), (A_TYPE, F_REF4))[..]);
+    put(.AnonMember, 0x0d, false, [_](u8, u8)((A_MEMBER_AT, F_UDATA), (A_TYPE, F_REF4))[..]);
+    put(.Array, 0x01, true, [_](u8, u8)((A_TYPE, F_REF4))[..]);
+    put(.Range, 0x21, false, [_](u8, u8)((A_COUNT, F_UDATA))[..]);
+    put(.Enum, 0x04, true, [_](u8, u8)((A_NAME, F_STRING), (A_SIZE, F_DATA1), (A_TYPE, F_REF4))[..]);
+    put(.Enumerator, 0x28, false, [_](u8, u8)((A_NAME, F_STRING), (A_CONST, F_SDATA))[..]);
+    put(.Opaque, 0x13, false, [_](u8, u8)((A_NAME, F_STRING), (A_SIZE, F_UDATA))[..]);
+    put(.Typedef, 0x16, false, [_](u8, u8)((A_NAME, F_STRING), (A_TYPE, F_REF4))[..]);
+    out.push(0);
+    out
+}
+
+uleb :: fn(out: ^List(u8), v: u64) needs Alloc {
+    x := v;
+    while x >= 0x80 {
+        out.push((x & 0x7f).to(u8) | 0x80);
+        x >>= 7
+    }
+    out.push(x.to(u8))
+}
+
+sleb :: fn(out: ^List(u8), v: i64) needs Alloc {
+    x := v;
+    while true {
+        low := (x & 0x7f).to(u8);
+        x >>= 7;
+        if (x is 0 and low & 0x40 is 0) or (x is -1 and low & 0x40 is not 0) {
+            out.push(low);
+            return
+        }
+        out.push(low | 0x80)
+    }
+}
+
+cstr :: fn(out: ^List(u8), s: string) needs Alloc {
+    out.extend(s);
+    out.push(0)
+}
+
+/// Appends `body` with its length in front, in four bytes.
+sized :: fn(out: ^List(u8), body: []const u8) needs Alloc {
+    put_int(out, u64(body.len), 4);
+    out.extend(body)
+}
+
+/// The sections being made. All the code is in one section, so an address is an offset in it,
+/// and the relocations are kept as places in `info`, `line` and `frame`.
+Dwarf :: struct {
+    g: ^Gen,
+    info: List(u8),
+    ranges: List(u8),
+    /// The number in the line table of each source file that some code comes from.
+    files: hash_map.HashMap(u32, u64),
+    file_names: List(string),
+    /// The places in `info` that refer to a type, and the types: those to describe yet, and
+    /// where the described ones are.
+    refs: List((usize, Ty)),
+    todo: List(Ty),
+    types: hash_map.HashMap(u32, usize),
+    /// The places in `info` of the addresses of code, of data, and of offsets in sections.
+    code_refs: List((usize, u64)),
+    data_refs: List((usize, u32)),
+    line_refs: List(usize),
+    range_refs: List((usize, u64)),
+}
+
+entry :: fn(d: ^Dwarf, a: Abbrev) needs Alloc => d.info.push(u8(a))
+
+/// The number of source file `file` in the line table.
+file_no :: fn(d: ^Dwarf, file: u32) -> u64 needs Alloc {
+    if n? = d.files.get(file) { return n }
+    d.file_names.push(d.g.s.l.sm.file(file).path);
+    n := u64(d.file_names.len);
+    d.files.put(file, n);
+    n
+}
+
+line_at :: fn(d: ^const Dwarf, file: u32, pos: u32) -> (u32, u32) {
+    lc := d.g.s.l.sm.file(file).line_col(pos);
+    (lc.line, lc.col)
+}
+
+/// Writes a reference to the type `t`.
+type_ref :: fn(d: ^Dwarf, t: Ty) needs Alloc {
+    d.refs.push((d.info.len, t));
+    put_int(&d.info, 0, 4);
+    if d.types.get(t.id) is null {
+        d.types.put(t.id, 0);
+        d.todo.push(t)
+    }
+}
+
+/// Writes a reference to the entry at `at` in `info`.
+entry_ref :: fn(d: ^Dwarf, at: usize) needs Alloc => put_int(&d.info, u64(at), 4)
+
+// ---------------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------------
+
+/// Whether values of `t` are a pointer or null.
+is_pointer_ty :: fn(g: ^Gen, t: Ty) -> bool needs Alloc => match g.kind_of(t) {
+    .Ptr(_) => .ManyPtr(_) => .Rawptr => .FnPtr(_) => true,
+    .Optional(inner) => g.is_pointer_ty(inner) and g.size_of(t) is 8,
+    _ => false,
+}
+
+/// Describes the type `t`.
+describe :: fn(d: ^Dwarf, t: Ty) needs Alloc {
+    g := d.g;
+    size := g.size_of(t);
+    name := g.s.tys.show(t);
+    base :: fn(encoding: u8) needs Alloc {
+        d.entry(.Base);
+        cstr(&d.info, name);
+        d.info.push(encoding);
+        d.info.push(size.to(u8))
+    };
+    if g.is_pointer_ty(t) {
+        inner := t;
+        while .Optional(x) = g.kind_of(inner) { inner = x }
+        target: ?Ty = match g.kind_of(inner) {
+            .Ptr(_, x) => x,
+            .ManyPtr(_, x) => x,
+            _ => null,
+        };
+        if x? = target and g.size_of(x) > 0 {
+            d.entry(.Pointer);
+            d.info.push(8);
+            d.type_ref(x)
+        } else {
+            d.entry(.VoidPointer);
+            d.info.push(8)
+        }
+        return
+    }
+    d.types.put(t.id, d.info.len);
+    offs := g.s.layout(t).offsets;
+    match g.kind_of(t) {
+        .Int(signed, _) => base(if signed => 5 else 7),
+        .Usize => base(7),
+        .Isize => base(5),
+        .Float(_) => base(4),
+        .Bool => base(2),
+        .Slice(_, elem) => {
+            d.head(.Struct, name, size);
+            d.entry(.Member);
+            cstr(&d.info, "ptr");
+            uleb(&d.info, offs[0]);
+            // The pointer's own entry follows the struct.
+            fix := d.info.len;
+            put_int(&d.info, 0, 4);
+            d.member("len", offs[1], g.s.tys.usize_ty());
+            d.info.push(0);
+            here := u64(d.info.len);
+            for k in 0..4 { d.info[fix + k] = (here >> u64(8 * k)).wrap(u8) }
+            if g.size_of(elem) > 0 {
+                d.entry(.Pointer);
+                d.info.push(8);
+                d.type_ref(elem)
+            } else {
+                d.entry(.VoidPointer);
+                d.info.push(8)
+            }
+        }
+        .Array(len, elem, _) => {
+            d.entry(.Array);
+            d.type_ref(elem);
+            d.entry(.Range);
+            uleb(&d.info, len);
+            d.info.push(0)
+        }
+        .Tuple(elems, names) => {
+            d.head(.Struct, name, size);
+            for k, e in enumerate(elems) { d.member(if names.len > 0 => names[k] else str.format("_{}", k), offs[k], e) }
+            d.info.push(0)
+        }
+        .Optional(inner) => {
+            d.head(.Struct, name, size);
+            d.member("value", offs[0], inner);
+            d.member("present", offs[1], g.s.tys.bool_ty());
+            d.info.push(0)
+        }
+        .Result(err, ok) => {
+            d.head(.Struct, name, size);
+            d.member("is_err", offs[0], g.s.tys.bool_ty());
+            d.arms(offs[1], [_](string, Ty)(("ok", ok), ("err", err))[..]);
+            d.info.push(0)
+        }
+        .Adt(id, _) => match g.s.adts[id].kind {
+            .Struct(def) => {
+                if u? = def.bits {
+                    d.entry(.Typedef);
+                    cstr(&d.info, name);
+                    d.type_ref(u);
+                    return
+                }
+                d.head(.Struct, name, size);
+                for k, f in enumerate(def.fields) { d.member(f.name, offs[k], f.ty) }
+                d.info.push(0)
+            }
+            .CUnion(fields) => {
+                d.head(.Union, name, size);
+                for f in fields { d.member(f.name, 0, f.ty) }
+                d.info.push(0)
+            }
+            .Union(tag, variants) => {
+                arms := list((string, Ty));
+                for v in variants { if p? = v.payload and g.size_of(p) > 0 { arms.push((v.name, p)) } }
+                if arms.len is 0 {
+                    d.enumeration(name, g.s.adts[id].name, tag, variants);
+                    return
+                }
+                d.head(.Struct, name, size);
+                at := d.info.len;
+                d.enumeration(str.format("{}.tag", name), g.s.adts[id].name, tag, variants);
+                d.entry(.Member);
+                cstr(&d.info, "tag");
+                uleb(&d.info, offs[0]);
+                d.entry_ref(at);
+                d.arms(offs[1], arms.items);
+                d.info.push(0)
+            }
+        }
+        // Closures, handlers and continuations.
+        _ => {
+            d.entry(.Opaque);
+            cstr(&d.info, name);
+            uleb(&d.info, size)
+        }
+    }
+}
+
+head :: fn(d: ^Dwarf, a: Abbrev, name: string, size: u64) needs Alloc {
+    d.entry(a);
+    cstr(&d.info, name);
+    uleb(&d.info, size)
+}
+
+/// A member of a struct, unless it has no bytes.
+member :: fn(d: ^Dwarf, name: string, off: u64, t: Ty) needs Alloc {
+    if d.g.size_of(t) is 0 { return }
+    d.entry(.Member);
+    cstr(&d.info, name);
+    uleb(&d.info, off);
+    d.type_ref(t)
+}
+
+/// An unnamed union of `arms` at `off`, unless none has bytes.
+arms :: fn(d: ^Dwarf, off: u64, xs: []const (string, Ty)) needs Alloc {
+    size: u64 = 0;
+    for x in xs { size = size.max(d.g.size_of(x.1)) }
+    if size is 0 { return }
+    at := d.info.len;
+    d.head(.Union, "", size);
+    for x in xs { d.member(x.0, 0, x.1) }
+    d.info.push(0);
+    d.entry(.AnonMember);
+    uleb(&d.info, off);
+    d.entry_ref(at)
+}
+
+enumeration :: fn(d: ^Dwarf, name: string, adt: string, tag: Ty, variants: []const sema.VariantDef) needs Alloc {
+    d.entry(.Enum);
+    cstr(&d.info, name);
+    d.info.push(d.g.size_of(tag).to(u8));
+    d.type_ref(tag);
+    for v in variants {
+        d.entry(.Enumerator);
+        cstr(&d.info, str.format("{}_{}", adt, v.name));
+        sleb(&d.info, bigint.to_i64(v.tag) or 0)
+    }
+    d.info.push(0)
+}
+
+// ---------------------------------------------------------------------------------
+// Functions and locals
+// ---------------------------------------------------------------------------------
+
+/// A part of a function's source that has locals of its own, by where it is in the file.
+DebugScope :: struct {
+    lo: u32,
+    hi: u32,
+    locals: List(u32),
+    inner: List(usize),
+}
+
+/// Adds the parts of the source of `e` that may have locals of their own.
+scope_spans :: fn(e: ^tir.Expr, out: ^List((u32, u32))) needs Alloc {
+    match e.kind {
+        .Block(b) => out.push((b.span.lo, b.span.hi)),
+        .If(_) => .Loop(_) => .Else(_) => out.push((e.span.lo, e.span.hi)),
+        .Match(_, arms) => {
+            out.push((e.span.lo, e.span.hi));
+            for a in arms { out.push((a.pat.span.lo, a.body.span.hi)) }
+        }
+        _ => {}
+    }
+    tir.for_each_child(e, fn(c: ^tir.Expr) { scope_spans(c, out) })
+}
+
+/// The scopes of the locals of `def`; the first is the function.
+scopes_of :: fn(def: ^const sema.Func) -> List(DebugScope) needs Alloc {
+    spans := list((u32, u32));
+    if e? = def.body { scope_spans(e, &spans) }
+    out := list(DebugScope);
+    out.push(DebugScope(lo: 0, hi: 0xffff_ffff, locals: list(u32), inner: list(usize)));
+    for l, x in enumerate(def.locals) {
+        if x.name.len is 0 or x.name[0] is '<' or x.name is "_" { continue }
+        best := (u32(0), u32(0xffff_ffff));
+        if l.to(u32) not in def.params {
+            for s in spans { if s.0 <= x.span.lo and x.span.lo < s.1 and s.1 - s.0 < best.1 - best.0 { best = s } }
+        }
+        at: usize = NONE.to(usize);
+        for k, s in enumerate(out) { if s.lo is best.0 and s.hi is best.1 { at = k } }
+        if at is NONE.to(usize) {
+            at = out.len;
+            out.push(DebugScope(lo: best.0, hi: best.1, locals: list(u32), inner: list(usize)))
+        }
+        out[at].locals.push(l.to(u32))
+    }
+    // Each in the smallest that contains it.
+    for k in 1..out.len {
+        s := &out[k];
+        to: usize = 0;
+        for j in 1..out.len {
+            o := &out[j];
+            if j is not k and o.lo <= s.lo and s.hi <= o.hi and o.hi - o.lo < out[to].hi - out[to].lo { to = j }
+        }
+        out[to].inner.push(k)
+    }
+    out
+}
+
+/// Where a local is: `off` bytes into what is found at slot `slot` by following `derefs`
+/// pointers.
+local_place :: fn(c: ^const Code, slot: u32, derefs: u32, off: u64) -> List(u8) needs Alloc {
+    out := list(u8);
+    (at, al) := c.debug.slots[slot];
+    // DW_OP_fbreg
+    out.push(0x91);
+    if derefs is 0 and al <= 16 {
+        sleb(&out, at + off.to(i64));
+        return out
+    }
+    sleb(&out, at);
+    if al > 16 {
+        // The slot has room to align it.
+        out.push(0x23);
+        uleb(&out, al - 1);
+        out.push(0x11);
+        sleb(&out, -al.to(i64));
+        out.push(0x1a)
+    }
+    for _ in 0..derefs { out.push(0x06) }
+    if off > 0 {
+        out.push(0x23);
+        uleb(&out, off)
+    }
+    out
+}
+
+/// Describes function `x`, whose code `c` is at `base`.
+describe_fn :: fn(d: ^Dwarf, x: ^const DebugFn, c: ^const Code, base: u64) needs Alloc {
+    g := d.g;
+    def := g.prog.func(x.fid);
+    // Debuggers would look for a larger result where C functions leave it.
+    returns := g.rep_of(def.ret) is .Scalar(_);
+    d.entry(if returns => .Function else .Procedure);
+    cstr(&d.info, def.name);
+    uleb(&d.info, d.file_no(def.span.file));
+    uleb(&d.info, u64(d.line_at(def.span.file, def.span.lo).0));
+    d.code_refs.push((d.info.len, base));
+    put_int(&d.info, 0, 8);
+    put_int(&d.info, u64(c.bytes.len), 8);
+    // DW_OP_call_frame_cfa
+    uleb(&d.info, 1);
+    d.info.push(0x9c);
+    d.info.push(1);
+    if returns { d.type_ref(def.ret) }
+    if x.slot is not NONE {
+        scopes := scopes_of(def);
+        d.describe_scope(x, c, base, x.fid, 0, scopes.items, 0);
+        // The locals of the enclosing functions that are visible in it.
+        levels: u32 = 1;
+        while f? = lir.ancestor(g.s, x.fid, levels) {
+            outer := g.prog.func(f);
+            for s in scopes_of(outer) {
+                if s.lo > def.span.lo or def.span.lo >= s.hi or outer.span.file is not def.span.file { continue }
+                for l in s.locals { if outer.locals[l].span.lo < def.span.lo { d.describe_local(x, c, f, levels, l) } }
+            }
+            levels += 1
+        }
+    }
+    d.info.push(0)
+}
+
+describe_scope :: fn(d: ^Dwarf, x: ^const DebugFn, c: ^const Code, base: u64, f: u32, levels: u32, scopes: []const DebugScope, k: usize) needs Alloc {
+    for l in scopes[k].locals { d.describe_local(x, c, f, levels, l) }
+    file := d.g.prog.func(f).span.file;
+    for j in scopes[k].inner {
+        s := &scopes[j];
+        // The code that comes from there.
+        parts := list((u64, u64));
+        for i, m in enumerate(c.debug.marks) {
+            if m.file is not file or m.pos < s.lo or m.pos >= s.hi { continue }
+            end := if i + 1 < c.debug.marks.len => u64(c.debug.marks[i + 1].at) else u64(c.bytes.len);
+            if end <= u64(m.at) { continue }
+            if parts.len > 0 and parts[parts.len - 1].1 is u64(m.at) { parts[parts.len - 1].1 = end } else { parts.push((u64(m.at), end)) }
+        }
+        if parts.len is 0 { continue }
+        d.entry(.Scope);
+        d.range_refs.push((d.info.len, u64(d.ranges.len)));
+        put_int(&d.info, 0, 4);
+        for p in parts {
+            put_int(&d.ranges, base + p.0, 8);
+            put_int(&d.ranges, base + p.1, 8)
+        }
+        put_int(&d.ranges, 0, 16);
+        d.describe_scope(x, c, base, f, levels, scopes, j);
+        d.info.push(0)
+    }
+}
+
+/// Describes local `l` of function `f`, which is `levels` functions out.
+describe_local :: fn(d: ^Dwarf, x: ^const DebugFn, c: ^const Code, f: u32, levels: u32, l: u32) needs Alloc {
+    g := d.g;
+    def := g.prog.func(f);
+    v := &def.locals[l];
+    fr := g.frames.get(f) or return;
+    if g.size_of(v.ty) is 0 or fr.locals[l] is NO_OFF { return }
+    d.entry(if levels is 0 and l in def.params => .Param else .Variable);
+    cstr(&d.info, v.name);
+    uleb(&d.info, d.file_no(def.span.file));
+    uleb(&d.info, u64(d.line_at(def.span.file, v.span.lo).0));
+    place := local_place(c, x.slot, levels + (if x.indirect => 1 else 0), fr.locals[l]);
+    uleb(&d.info, u64(place.len));
+    d.info.extend(place.items);
+    d.type_ref(v.ty)
+}
+
+// ---------------------------------------------------------------------------------
+// Lines and frames
+// ---------------------------------------------------------------------------------
+
+/// The line table of the code, whose functions are `code`, in the order that they are laid
+/// out, at `bases`. `at_text` gets the place in it of the code's address.
+line_table :: fn(d: ^Dwarf, code: []const ^const Code, bases: []const u64, end: u64, at_text: ^usize) -> List(u8) needs Alloc {
+    rows := list(u8);
+    // DW_LNE_set_address
+    rows.push(0);
+    rows.push(9);
+    rows.push(2);
+    addr_at := rows.len;
+    put_int(&rows, 0, 8);
+    at: u64 = 0;
+    line: i64 = 1;
+    file: u64 = 1;
+    column: u32 = 0;
+    row :: fn(to: u64, f: u64, l: u32, col: u32, body: bool) needs Alloc {
+        if to > at {
+            rows.push(2);
+            uleb(&rows, to - at);
+            at = to
+        }
+        if f is not file {
+            rows.push(4);
+            uleb(&rows, f);
+            file = f
+        }
+        if i64(l) is not line {
+            rows.push(3);
+            sleb(&rows, i64(l) - line);
+            line = i64(l)
+        }
+        if col is not column {
+            rows.push(5);
+            uleb(&rows, u64(col));
+            column = col
+        }
+        // Where a breakpoint at the function stops.
+        if body { rows.push(10) }
+        rows.push(1)
+    };
+    for k, c in enumerate(code) {
+        // The start of the function is its declaration.
+        started := false;
+        if fid? = d.g.debug_fids.get(c.sym) {
+            sp := d.g.prog.func(fid).span;
+            if usize(sp.file) < d.g.s.l.sm.files.len {
+                (l, col) := d.line_at(sp.file, sp.lo);
+                row(bases[k], d.file_no(sp.file), l, col, false);
+                started = true
+            }
+        }
+        if not started { row(bases[k], file, 0, 0, false) }
+        body := started;
+        last := (u64(0), u32(0));
+        for i, m in enumerate(c.debug.marks) {
+            // Several marks at one address: the last counts.
+            if i + 1 < c.debug.marks.len and c.debug.marks[i + 1].at is m.at { continue }
+            f := d.file_no(m.file);
+            (l, col) := d.line_at(m.file, m.pos);
+            if not body and last is (f, l) { continue }
+            row(bases[k] + u64(m.at), f, l, col, body);
+            body = false;
+            last = (f, l)
+        }
+    }
+    rows.push(2);
+    uleb(&rows, end - at);
+    rows.push(0);
+    rows.push(1);
+    rows.push(1);
+    // The header.
+    h := list(u8);
+    for x in [_]u8(1, 1, 1, 0xfb, 14, 13, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1) { h.push(x) }
+    // No directories.
+    h.push(0);
+    for n in d.file_names {
+        cstr(&h, n);
+        for _ in 0..3 { h.push(0) }
+    }
+    h.push(0);
+    unit := list(u8);
+    put_int(&unit, 4, 2);
+    sized(&unit, h.items);
+    at_text^ = 4 + unit.len + addr_at;
+    unit.extend(rows.items);
+    out := list(u8);
+    sized(&out, unit.items);
+    out
+}
+
+/// How to find the caller of each function: `code_at` gets the places of its address, and
+/// `cie_at` those of the offset of the common part.
+frame_table :: fn(code: []const ^const Code, code_at: ^List(usize), cie_at: ^List(usize)) -> List(u8) needs Alloc {
+    out := list(u8);
+    cie := list(u8);
+    put_int(&cie, 0xffff_ffff, 4);
+    cie.push(4);
+    cie.push(0);
+    cie.push(8);
+    cie.push(0);
+    uleb(&cie, 1);
+    sleb(&cie, -8);
+    uleb(&cie, 16);
+    // The caller's stack pointer is 8 above this one, under it the return address.
+    for x in [_]u8(0x0c, 7, 8, 0x80 | 16, 1) { cie.push(x) }
+    pad_entry :: fn(b: ^List(u8)) needs Alloc { while (b.len + 4) % 8 is not 0 { b.push(0) } };
+    pad_entry(&cie);
+    sized(&out, cie.items);
+    // The numbers of the registers in DWARF.
+    NUMBERS :: [16]u8(0, 2, 1, 3, 7, 6, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15);
+    for c in code {
+        cie_at.push(out.len + 4);
+        code_at.push(out.len + 8);
+        f := list(u8);
+        put_int(&f, 0, 4);
+        put_int(&f, 0, 8);
+        put_int(&f, u64(c.bytes.len), 8);
+        at: u32 = 0;
+        cfa: i64 = 8;
+        for k, e in enumerate(c.debug.cfa) {
+            if e.0 > at {
+                f.push(4);
+                put_int(&f, u64(e.0 - at), 4);
+                at = e.0
+            }
+            if e.1 is not cfa {
+                f.push(0x0e);
+                uleb(&f, e.1.bits(u64));
+                cfa = e.1
+            }
+            // The first are the pushes of the prologue.
+            if k < c.pushed.len {
+                f.push(0x80 | NUMBERS[c.pushed[k]]);
+                uleb(&f, u64(k) + 2)
+            }
+        }
+        pad_entry(&f);
+        sized(&out, f.items)
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------------
+// The sections
+// ---------------------------------------------------------------------------------
+
+/// Adds the sections with the debug information for the code of `code` in the order that it is
+/// laid out, to `secs`; `places` is where each symbol is.
+add_debug :: fn(g: ^Gen, secs: ^List(Section), code: []const ^const Code, places: []const Place) needs Alloc {
+    d := Dwarf(
+        g: g,
+        info: list(u8),
+        ranges: list(u8),
+        files: hash_map.hash_map(u32, u64),
+        file_names: list(string),
+        refs: list((usize, Ty)),
+        todo: list(Ty),
+        types: hash_map.hash_map(u32, usize),
+        code_refs: list((usize, u64)),
+        data_refs: list((usize, u32)),
+        line_refs: list(usize),
+        range_refs: list((usize, u64)),
+    );
+    end := secs[TEXT].bytes.len;
+    bases := list(u64);
+    for c in code { bases.push(places[c.sym].at) }
+    // The header, whose length comes last.
+    put_int(&d.info, 0, 4);
+    put_int(&d.info, 4, 2);
+    abbrev_at := d.info.len;
+    put_int(&d.info, 0, 4);
+    d.info.push(8);
+    d.entry(.Unit);
+    // gdb looks for the end of a prologue in the line table for compilers of this name only.
+    cstr(&d.info, "clang compatible (gamma)");
+    // C99: the debuggers' expressions are C's.
+    d.info.push(0x0c);
+    cstr(&d.info, if g.debug_fns.len > 0 => g.s.l.sm.file(g.prog.func(g.debug_fns[0].fid).span.file).path else "gamma");
+    cstr(&d.info, g.opts.dir);
+    d.code_refs.push((d.info.len, 0));
+    put_int(&d.info, 0, 8);
+    put_int(&d.info, u64(end), 8);
+    d.line_refs.push(d.info.len);
+    put_int(&d.info, 0, 4);
+    by_sym := hash_map.hash_map(u32, usize);
+    for k, x in enumerate(g.debug_fns) { by_sym.put(x.sym, k) }
+    for k, c in enumerate(code) { if j? = by_sym.get(c.sym) { d.describe_fn(&g.debug_fns[j], c, bases[k]) } }
+    for i, s in enumerate(g.globals) {
+        gl := &g.s.globals[i];
+        if s is NONE or gl.thread_local or gl.name.len is 0 or g.size_of(gl.ty) is 0 or places[s].section is NONE { continue }
+        d.entry(.Global);
+        cstr(&d.info, gl.name);
+        at := g.s.l.decls[gl.decl].name.span;
+        uleb(&d.info, d.file_no(at.file));
+        uleb(&d.info, u64(d.line_at(at.file, at.lo).0));
+        uleb(&d.info, 9);
+        d.info.push(0x03);
+        d.data_refs.push((d.info.len, s));
+        put_int(&d.info, 0, 8);
+        d.type_ref(gl.ty)
+    }
+    while t? = d.todo.pop() {
+        d.types.put(t.id, d.info.len);
+        d.describe(t)
+    }
+    d.info.push(0);
+    for r in d.refs {
+        at := u64(d.types.get(r.1.id) or 0);
+        for k in 0..4 { d.info[r.0 + k] = (at >> u64(8 * k)).wrap(u8) }
+    }
+    n := u64(d.info.len - 4);
+    for k in 0..4 { d.info[k] = (n >> u64(8 * k)).wrap(u8) }
+    text_at: usize = 0;
+    lines := d.line_table(code, bases.items, u64(end), &text_at);
+    code_at := list(usize);
+    cie_at := list(usize);
+    frames := frame_table(code, &code_at, &cie_at);
+    section :: fn(name: string, bytes: List(u8)) -> u32 needs Alloc {
+        secs.push(Section(name: name, kind: 1, flags: 0, bytes: bytes, align: 1, relocs: list(ElfReloc)));
+        secs.len.to(u32)
+    };
+    abbrev := section(".debug_abbrev", abbrev_table());
+    ranges := section(".debug_ranges", d.ranges);
+    line := section(".debug_line", lines);
+    secs[line - 1].relocs.push(ElfReloc(at: u64(text_at), kind: R_64, sym: TEXT + 1, section: true, addend: 0));
+    frame := section(".debug_frame", frames);
+    secs[frame - 1].align = 8;
+    fr := &secs[frame - 1].relocs;
+    for at in cie_at { fr.push(ElfReloc(at: u64(at), kind: R_32, sym: frame, section: true, addend: 0)) }
+    for k, at in enumerate(code_at) { fr.push(ElfReloc(at: u64(at), kind: R_64, sym: TEXT + 1, section: true, addend: bases[k].to(i64))) }
+    info := section(".debug_info", d.info);
+    ir := &secs[info - 1].relocs;
+    ir.push(ElfReloc(at: u64(abbrev_at), kind: R_32, sym: abbrev, section: true, addend: 0));
+    for r in d.code_refs { ir.push(ElfReloc(at: u64(r.0), kind: R_64, sym: TEXT + 1, section: true, addend: r.1.to(i64))) }
+    for r in d.data_refs { ir.push(ElfReloc(at: u64(r.0), kind: R_64, sym: places[r.1].section + 1, section: true, addend: places[r.1].at.to(i64))) }
+    for at in d.line_refs { ir.push(ElfReloc(at: u64(at), kind: R_32, sym: line, section: true, addend: 0)) }
+    for r in d.range_refs { ir.push(ElfReloc(at: u64(r.0), kind: R_32, sym: ranges, section: true, addend: r.1.to(i64))) }
+    if g.opts.gdb_script.len > 0 {
+        // An inline Python script, which gdb loads with the executable where its auto-load
+        // safe path allows.
+        x := list(u8);
+        x.push(4);
+        x.extend("gdb.inlined-script.gamma\n");
+        cstr(&x, g.opts.gdb_script);
+        s := section(".debug_gdb_scripts", x);
+        // Mergeable strings.
+        secs[s - 1].flags = 0x30
+    }
+}

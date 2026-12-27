@@ -103,6 +103,8 @@ Built :: struct {
     generated: cgen.Generated,
     /// The program's object file instead of C code, from the native back end.
     object: ?[]const u8 = null,
+    /// C code that belongs to `object` (inline assembly).
+    object_c: string = "",
     rt_h: string,
     rt_c: string,
 }
@@ -116,6 +118,10 @@ generate_program :: fn(s: ^sema.Sema, roots_in: []const u32, entries: []const u3
     for f in s.export_fns { if f not in roots { roots.push(f) } }
     if not check.prepare_codegen(s, roots.items) { return null }
     if opts.native { return generate_native(s, entries, select, opts) }
+    if (select or entries.len > 0) and prefers_native(&opts) {
+        if b? = generate_native(s, entries, select, opts) { return b }
+        // The C back end has all that the program needs, or reports what is wrong with it.
+    }
     p := sema.prog(s);
     copts := match opts.mode {
         .Debug => cgen.Options(checks: true, debug: true, debug_info: opts.debug_info),

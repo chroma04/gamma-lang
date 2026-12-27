@@ -200,7 +200,7 @@ OPTIONS :: [_]OptionSpec(
         refuse: "cranelift",
         refuse_message: "`--backend=cranelift` is not supported: gamma has the C back end, the native one and, for `run`, `test`, and `bench`, the interpreter",
         commands: "build run test bench",
-        help: "compile via C (the default) or straight to machine code\n(native: x86-64 Linux), or run in the interpreter",
+        help: "compile via C or straight to machine code (native:\nx86-64 Linux), or run in the interpreter (default: native\nfor debug builds where it can, else c)",
     ),
     OptionSpec(
         id: .RunTest,

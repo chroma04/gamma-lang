@@ -31,12 +31,15 @@ Versions and what each kind of change means are described in
 
 ### Added
 
-- **A native back end for x86-64 Linux.** `--backend=native` (`gamma build`, `run`, `test`,
-  `bench`) makes machine code itself instead of generating C: a small program builds in about
-  0.2 s, and the compiler in 7 s of processor time instead of 285 s. Its Fast builds of the
-  ten Benchmarks Game programs run about 12% slower than Clang's `-O3` on average. The C compiler
-  is still what compiles the runtime, once, and links. Safe builds, `-g`, `@asm` and
-  `#callconv(.Win64)` need the C back end, which stays the default
+- **A native back end for x86-64 Linux, the default for Debug builds there.** It makes machine
+  code itself instead of generating C: a small program builds in about 0.2 s, and the compiler
+  in 7 s of processor time instead of 285 s. `--backend=native` uses it for Checked and Fast
+  builds too: those of the ten Benchmarks Game programs run about 12% slower than Clang's `-O3`
+  on average. The C compiler is still what compiles the runtime, once, and links. Safe builds,
+  pointers with `#callconv(.Win64)`, other targets, and builds with `CFLAGS` go through C, as do
+  Checked and Fast builds by default; `--backend=c` asks for it. With `-g`, a native Debug build
+  shows each local under its own name and type in gdb and lldb (`print total`, where it is
+  `print F.total` through C), also those of the functions around a closure
   ([guide](docs/guide/native-backend.md)).
 - **The `etc` libraries ship in this repository.** The package `etc` (SQLite, TLS and
   HTTPS, xz and bzip2, YAML, PCRE2 regular expressions, POSIX terminal handling, a line

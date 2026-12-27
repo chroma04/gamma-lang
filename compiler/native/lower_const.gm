@@ -63,8 +63,7 @@ global_sym :: fn(g: ^Gen, i: usize) -> Unsup!u32 needs sema.Load {
         v := try g.value_data(cell.v, gl.ty, align, false);
         v.tls = gl.thread_local;
         v.size = g.size_of(gl.ty).max(1);
-        to := g.m.data_of(s) or @unreachable();
-        to^ = v
+        g.m.set_data(s, v)
     }
     s
 }

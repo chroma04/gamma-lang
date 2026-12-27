@@ -38,13 +38,15 @@ TDATA: u32 : 5
 TBSS: u32 : 6
 
 R_64: u32 : 1
+R_32: u32 : 10
 R_PC32: u32 : 2
 R_PLT32: u32 : 4
 R_GOTPCREL: u32 : 9
 R_TPOFF32: u32 : 23
 
 /// The object file for `m` with the code of its functions.
-write_object :: fn(m: ^Module, code: []const Code) -> List(u8) needs Alloc {
+write_object :: fn(g: ^Gen, code: []const Code) -> List(u8) needs Alloc {
+    m := &g.m;
     section :: fn(name: string, kind: u32, flags: u64) -> Section needs Alloc => Section(name: name, kind: kind, flags: flags, bytes: list(u8), relocs: list(ElfReloc));
     secs := list(Section);
     secs.push(section(".text", 1, 6));
@@ -59,10 +61,13 @@ write_object :: fn(m: ^Module, code: []const Code) -> List(u8) needs Alloc {
     size: usize = 0;
     for c in code { size += c.bytes.len + CODE_ALIGN.to(usize) }
     text_.bytes.reserve(size);
+    laid := list(^const Code);
     // Rarely run functions last.
     for cold in (false, true) {
-        for c in code {
+        for k in 0..code.len {
+            c := &code[k];
             if c.cold is not cold { continue }
+            laid.push(c);
             while text_.bytes.len % CODE_ALIGN.to(usize) is not 0 { text_.bytes.push(0xcc) }
             places[c.sym] = Place(section: TEXT, at: u64(text_.bytes.len));
             text_.bytes.extend(c.bytes.items)
@@ -95,6 +100,7 @@ write_object :: fn(m: ^Module, code: []const Code) -> List(u8) needs Alloc {
         sec.bytes.extend(d.bytes.items);
         for _ in u64(d.bytes.len)..n { sec.bytes.push(0) }
     }
+    if g.opts.debug_info { add_debug(g, &secs, laid.items, places) }
     // Symbol 0, one for each section, the file's, then the program's own, then the global
     // ones. A linker names a file that does not name itself by its path, which is another in
     // each build.
@@ -151,10 +157,10 @@ write_object :: fn(m: ^Module, code: []const Code) -> List(u8) needs Alloc {
             if p.section is TEXT and x.kind in (.Pc32, .Call) {
                 // Within the code the distance is known.
                 d := (p.at.to(i64) + x.addend - at.to(i64)).bits(u64);
-                for k in 0..4 { text_.bytes[at.to(usize) + k] = (d >> u64(8 * k)).wrap(u8) }
+                for k in 0..4 { secs[TEXT].bytes[at.to(usize) + k] = (d >> u64(8 * k)).wrap(u8) }
                 continue
             }
-            text_.relocs.push(reloc(at, match x.kind {
+            secs[TEXT].relocs.push(reloc(at, match x.kind {
                 .Pc32 => R_PC32,
                 .Call => R_PLT32,
                 .Got => R_GOTPCREL,

@@ -1,9 +1,10 @@
 # gdb pretty printers for Gamma values, embedded in executables built with `gamma build -g`.
 #
-# Values are shown through their debugger views (compiler/cgen/views.gm). A view whose
-# struct tag ends in `_slice`, `_string`, `_optional`, `_result` or `_union` is shown
-# the Gamma way: a slice as its elements, a string as text, an optional as its value or
-# `null`, a result as its value or `!error`, and a tagged union as its variant.
+# Values are shown the Gamma way: a slice as its elements, a string as text, an optional as
+# its value or `null`, a result as its value or `!error`, and a tagged union as its variant.
+# The C back end describes them by debugger views (compiler/cgen/views.gm), whose struct tag
+# ends in `_slice`, `_string`, `_optional`, `_result` or `_union`; the native back end
+# (compiler/native/dwarf.gm) by structs with the same members, named as the types are in Gamma.
 import re
 
 import gdb
@@ -113,14 +114,34 @@ _KINDS = {
 _VIEW = re.compile(r"^gm_dv\d+_(\w+)$")
 
 
+_BYTES = re.compile(r"^(string|\[\](const )?[iu]8)$")
+
+
+def _kind(t):
+    """Which of `_KINDS` the struct type `t` is, if any."""
+    m = _VIEW.match(t.tag)
+    if m is not None:
+        return m.group(1)
+    if _BYTES.match(t.tag):
+        return "string"
+    if t.tag.startswith("[]"):
+        return "slice"
+    if t.tag.startswith("?"):
+        return "optional"
+    for f in t.fields():
+        if f.name == "is_err" and "!" in t.tag:
+            return "result"
+        if f.name == "tag" and f.type.tag == t.tag + ".tag":
+            return "union"
+    return None
+
+
 def _lookup(v):
     t = v.type.strip_typedefs()
     if t.code != gdb.TYPE_CODE_STRUCT or t.tag is None:
         return None
-    m = _VIEW.match(t.tag)
-    if m is None or m.group(1) not in _KINDS:
-        return None
-    return _KINDS[m.group(1)](v)
+    printer = _KINDS.get(_kind(t))
+    return None if printer is None else printer(v)
 
 
 _objfile = gdb.current_objfile()
