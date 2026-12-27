@@ -51,6 +51,9 @@ pub NATIVE_A64 :: "native-aarch64"
 /// The same for x86-64 Windows, whose programs run under Wine.
 pub NATIVE_WINDOWS :: "native-windows"
 
+/// The same for WASI, whose programs run under Wasmtime.
+pub NATIVE_WASI :: "native-wasi"
+
 /// Runs `argv` with the changes `env` (`NAME=value`) to its environment and collects its
 /// output. A program that runs longer than `timeout_s` seconds is killed, together with
 /// everything it started, which would otherwise keep the pipes open.
@@ -75,15 +78,16 @@ run_one :: fn(cfg: ^const Config, file: string, cc: ?string, keep_checks: bool) 
     argv.push(cfg.gamma);
     argv.push("run");
     argv.push(str.format("--mode={}", cfg.mode));
-    argv.push(if cc is null => "--backend=interp" else if cc in (NATIVE, NATIVE_A64, NATIVE_WINDOWS) => "--backend=native" else "--backend=c");
+    argv.push(if cc is null => "--backend=interp" else if cc in (NATIVE, NATIVE_A64, NATIVE_WINDOWS, NATIVE_WASI) => "--backend=native" else "--backend=c");
     argv.push("--diag-format=short");
     env := list(string);
     if c? = cc {
-        if c in (NATIVE, NATIVE_A64, NATIVE_WINDOWS) { env.push("GAMMA_NATIVE_CHECK=1") } else { env.push(str.format("CC={}", c)) }
+        if c in (NATIVE, NATIVE_A64, NATIVE_WINDOWS, NATIVE_WASI) { env.push("GAMMA_NATIVE_CHECK=1") } else { env.push(str.format("CC={}", c)) }
         if c is NATIVE_A64 {
             argv.push("--target=aarch64-linux-gnu");
             env.extend([_]string("CC=aarch64-linux-gnu-gcc", "CFLAGS=-static", "GAMMA_RUNNER=qemu-aarch64")[..])
         }
+        if c is NATIVE_WASI { argv.push("--target=wasm32-wasi") }
         // (Wine 9 aborts where `TMPDIR` is set.)
         if c is NATIVE_WINDOWS {
             argv.push("--target=x86_64-w64-mingw32");
@@ -95,8 +99,25 @@ run_one :: fn(cfg: ^const Config, file: string, cc: ?string, keep_checks: bool) 
     cache := path.join_alloc([_]string(cfg.work, "cache"));
     env.push(str.format("GAMMA_CACHE_DIR={}", cache));
     o := run_with_timeout(argv.items, env.items, cfg.timeout_s);
+    stderr := o.stderr;
+    // Wasmtime adds a report of its own to that of a trap.
+    if cc is NATIVE_WASI {
+        if i? = str.find(stderr, "Error: failed to run main module") { stderr = stderr[..i] }
+        stderr = widen_index(stderr)
+    }
     // Diagnostics and trap reports name the file; the directory differs per seed.
-    Outcome(stdout: o.stdout, stderr: str.replace_alloc(o.stderr, file, "FILE"), code: o.code)
+    Outcome(stdout: o.stdout, stderr: str.replace_alloc(stderr, file, "FILE"), code: o.code)
+}
+
+/// A trap report whose index is a negative number converted to a `usize` of 32 bits, with the one
+/// of 64 bits that the interpreter reports.
+widen_index :: fn(report: string) -> string needs Alloc {
+    prefix :: "trap: index ";
+    start := (str.find(report, prefix) or return report) + prefix.len;
+    end := start + (str.find(report[start..], " ") or return report);
+    index := str.parse_int(u32, report[start..end]) or return report;
+    wide := index.wrap(i32).to(i64).wrap(u64);
+    str.format("{}{}{}", report[..start], wide, report[end..])
 }
 
 /// `gamma check` of `file`.

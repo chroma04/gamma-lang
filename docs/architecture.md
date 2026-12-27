@@ -119,7 +119,7 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/lir/` | LIR, function bodies lowered from TIR for the back ends (the interpreter compiles from it in `interp/vm_lir*.gm`): its instructions (`lir.gm`), the lowering (`lower.gm`, `lower_ctrl.gm`, `lower_pat.gm`), the removal of proven bounds and slicing checks (`checks.gm`), which functions are specialized for a handler (`spec.gm`), what the back ends share for Safe builds (`safe.gm`: which locals are objects, where they begin and end, which loops poll, which code frees nothing), the verifier (`verify.gm`), the `gamma lir` dump (`dump.gm`) and the census of checks that `--notes` reports (`notes.gm`) |
 | `compiler/interp/` | the interpreter |
 | `compiler/cgen/` | the C back end |
-| `compiler/native/` | the native back end: x86-64 and AArch64 machine code for Linux and macOS, and x86-64 for Windows |
+| `compiler/native/` | the native back end: x86-64 and AArch64 machine code for Linux, macOS and Windows, and WebAssembly for WASI |
 | `compiler/driver/` | the C toolchain and target selection, native builds (`native.gm`, `link.gm`; `machine.gm` for the native back end), the cache of runtimes, packages and programs (`rtcache.gm`, `pkg_cache.gm`, `run_cache.gm`), the interpreter entry, the options and the table of command-line options (`flags.gm`), from which the usage text is generated, and the `--notes` report (`notes.gm`) |
 | `compiler/pkg/` | the package manager: git and archive dependencies, resolution (`resolve.gm`, `select.gm`, `checkout.gm`), `gamma.lock`, build settings, the cache, `gamma new` |
 | `compiler/testing/` | `gamma test` and `gamma bench`: running, reporting, coverage |
@@ -1514,13 +1514,13 @@ semantics are §18.7 of the specification.
 
 ## The native back end
 
-The native back end (`compiler/native/`, for x86-64 and AArch64 Linux, macOS and Windows) goes from LIR to an ELF,
-Mach-O or COFF object file without a C compiler. It builds what asks for it (`--backend=native`), and Debug builds for
+The native back end (`compiler/native/`, for x86-64 and AArch64 Linux, macOS and Windows, and for WASI) goes from LIR to an ELF,
+Mach-O, COFF or WebAssembly object file without a C compiler. It builds what asks for it (`--backend=native`), and Debug builds for
 x86-64 Linux that name no back end (`prefers_native` in `driver/machine.gm`); if a program of those needs something
 it does not have, `generate_program` goes on with the C back end. `driver/machine.gm` links the object with the runtime by the
 system's `cc`; the runtime is the same C as ever (`gm_rt.c`, with `rt_native.c` after it),
 compiled once for each mode and set of flags and kept in the cache directory. What the back
-end does not do yet is Safe mode for AArch64, `#callconv(.Win64)` pointers and other targets.
+end does not do yet is Safe mode for AArch64 and WASI, debug information for WASI, `#callconv(.Win64)` pointers and other targets.
 
 The compiler's own form of a function (`ir.gm`) is a control-flow graph of basic blocks over
 values that are each written once (SSA), with phis at joins. An integer in a register is
@@ -1545,6 +1545,8 @@ type needs no instruction; integers over 64 bits are two words in memory.
 | `asm.gm`, `asm_x64.gm`, `asm_a64.gm` | jumps and references to symbols; the encoders |
 | `object.gm`, `elf.gm`, `macho.gm`, `coff.gm` | the object file: what goes in which section and what is left to the linker, and its form on Linux, on macOS and on Windows, there with the unwind information |
 | `dwarf.gm` | debug information (`-g`) |
+| `layout.gm` | the layouts of the runtime's structs that code reads and writes, for pointers of 64 and of 32 bits |
+| `emit_wasm.gm`, `wasm.gm`, `runtime_types.gm` | WebAssembly: a function's body, the object file, and the types of the runtime's functions |
 
 Lowering is simple-minded: every local, temporary and aggregate gets a stack slot. Then
 `split_slots` turns each slot whose address does not escape into one value for each part
@@ -1621,6 +1623,27 @@ On AArch64 Windows, calls are as on Linux and fewer things differ:
 - `__chkstk` touches the pages of a large frame, whose size it takes in `x15`.
 - An address in an object file has room for an addend of 1 MiB (`address_a64`), so relocations name
   symbols instead of places in sections.
+
+WebAssembly has no registers and no jumps, so it leaves the common path after `opt.gm`:
+`prepare_wasm` takes the place of `isel.gm`, and `emit_wasm.gm` that of the register allocator and
+the emitter.
+
+- An integer is 64 bits wide in a variable as everywhere in the graph, and pointers and `usize`
+  are 32 bits wide in memory (`Layout.word`). An address is cut to 32 bits where it is used.
+- A value that is read once is computed where it is read, if nothing between the two changes
+  what it reads (`choose_trees`); the others share variables by a linear scan (`choose_homes`).
+- Branches become nested blocks and loops along the dominator tree (`structured`). A loop with
+  two entries has no such form; `dispatch` puts the blocks of its function in one loop around a
+  table.
+- A module traps, or is not valid, if a function is called with another type than it has, so each
+  symbol of one has a type (`Sym.sig`). Functions of Gamma take all integers as 64 bits and return a second word in
+  the global variable `gm_second`; those of C follow clang's convention (`c_passing`).
+- The number of a function in the table takes the place of its address, and its top bit marks a
+  plain function (`fn_mark`). The linker cannot set that bit in static data, so the runtime does
+  as the program starts, at the places in `gm_nt_marks`.
+- Fibers and `#export` work as in the C back end ([above](#the-c-back-end)): `choose_driver` has the
+  runtime's fiber driver run the program only if it switches, and `lower_exports` makes the
+  trampolines.
 
 On macOS, x86-64 code is as on Linux but for the object file and thread-local variables; on AArch64
 Apple's rules for calls of C differ from the standard ones:

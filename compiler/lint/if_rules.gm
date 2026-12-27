@@ -172,12 +172,12 @@ normalize_space :: fn(s: string) -> string needs Alloc {
 
 /// Reports parentheses around the whole of `e` where none are needed. `head`: `e`
 /// is in the head of `if`, `while`, `for` or `match`, where a construct with a `{`
-/// must stay parenthesized (§A.7 rule 4).
+/// and an `if` expression must stay parenthesized (§A.7 rule 4).
 paren_at :: fn(w: ^Walk, what: string, e: ^const ast.Expr, head: bool) needs Alloc {
     .Paren(inner) = e.kind else return;
     // Inside parentheses, newlines do not end the expression (§2.8).
     t := w.text(e.span);
-    if '\n' in t or (head and '{' in t) { return }
+    if '\n' in t or (head and ('{' in t or inner.kind is .If(_))) { return }
     file := e.span.file;
     d := lint_diag(e.span, "unnecessary-parens", str.format("unnecessary parentheses around {}", what));
     edits := [2]diag.Edit(

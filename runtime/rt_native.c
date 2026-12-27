@@ -4,99 +4,102 @@
  * functions share the prefix of `gm_nt_main`.
  *
  * The generated code knows the layouts of the structs below; these assertions are what
- * holds the two together. The constants are in compiler/native/lower_fn.gm (UNW_, FRAME_,
- * NODE_, BT_), lower_with.gm (WITH_, FIBER_, `sink_site`, `spec_sym`, `template_sym`),
- * lower_type.gm (`desc`) and lower_main.gm. */
+ * holds the two together. The constants are in compiler/native/layout.gm, and the tables are
+ * made in lower_with.gm (`sink_site`, `spec_sym`, `template_sym`), lower_type.gm (`desc`) and
+ * lower_main.gm. */
 
-#define GM_NT_AT(type, field, at) _Static_assert(offsetof(type, field) == (at), #type "." #field)
+/* A number for pointers of 64 bits, and one for those of 32. */
+#define GM_NT_SIZE(at64, at32) (sizeof(void *) == 8 ? (at64) : (at32))
+#define GM_NT_AT(type, field, at64, at32) _Static_assert(offsetof(type, field) == GM_NT_SIZE(at64, at32), #type "." #field)
 
-GM_NT_AT(gm_unwind, kind, 0);
-GM_NT_AT(gm_unwind, frame, 8);
-GM_NT_AT(gm_unwind, label, 16);
-GM_NT_AT(gm_unwind, is_err, 20);
-GM_NT_AT(gm_unwind, code, 21);
-GM_NT_AT(gm_frame, up, 0);
-GM_NT_AT(gm_frame, clause_lit, 8);
-GM_NT_AT(gm_node, eff, 0);
-GM_NT_AT(gm_node, kind, 4);
-GM_NT_AT(gm_node, clauses, 8);
-GM_NT_AT(gm_node, env, 16);
-GM_NT_AT(gm_node, hctx, 24);
-GM_NT_AT(gm_node, with_frame, 32);
-GM_NT_AT(gm_node, with_label, 40);
-GM_NT_AT(gm_node, result, 48);
-GM_NT_AT(gm_node, fw, 56);
-GM_NT_AT(gm_node, next, 64);
-_Static_assert(sizeof(gm_node) == 72, "gm_node");
-GM_NT_AT(gm_bt, prev, 0);
-GM_NT_AT(gm_bt, fn, 8);
-GM_NT_AT(gm_bt, file, 16);
-GM_NT_AT(gm_bt, line, 24);
-GM_NT_AT(gm_bt, col, 28);
-GM_NT_AT(gm_with, body_cx, 32);
-GM_NT_AT(gm_with, event, 40);
-GM_NT_AT(gm_with, event_fiber, 48);
-GM_NT_AT(gm_with, next, 56);
-_Static_assert(sizeof(gm_with) == 64, "gm_with");
-GM_NT_AT(gm_fiber, frame, 120);
-GM_NT_AT(gm_fiber, env, 128);
-GM_NT_AT(gm_fiber, arg, 136);
-GM_NT_AT(gm_fiber, fn, 144);
+GM_NT_AT(gm_unwind, kind, 0, 0);
+GM_NT_AT(gm_unwind, frame, 8, 4);
+GM_NT_AT(gm_unwind, label, 16, 8);
+GM_NT_AT(gm_unwind, is_err, 20, 12);
+GM_NT_AT(gm_unwind, code, 21, 13);
+GM_NT_AT(gm_frame, up, 0, 0);
+GM_NT_AT(gm_frame, clause_lit, 8, 4);
+GM_NT_AT(gm_node, eff, 0, 0);
+GM_NT_AT(gm_node, kind, 4, 4);
+GM_NT_AT(gm_node, clauses, 8, 8);
+GM_NT_AT(gm_node, env, 16, 12);
+GM_NT_AT(gm_node, hctx, 24, 16);
+GM_NT_AT(gm_node, with_frame, 32, 20);
+GM_NT_AT(gm_node, with_label, 40, 24);
+GM_NT_AT(gm_node, result, 48, 28);
+GM_NT_AT(gm_node, fw, 56, 32);
+GM_NT_AT(gm_node, next, 64, 36);
+_Static_assert(sizeof(gm_node) == GM_NT_SIZE(72, 40), "gm_node");
+GM_NT_AT(gm_bt, prev, 0, 0);
+GM_NT_AT(gm_bt, fn, 8, 4);
+GM_NT_AT(gm_bt, file, 16, 8);
+GM_NT_AT(gm_bt, line, 24, 12);
+GM_NT_AT(gm_bt, col, 28, 16);
+GM_NT_AT(gm_with, body_cx, 32, 16);
+GM_NT_AT(gm_with, event, 40, 20);
+GM_NT_AT(gm_with, event_fiber, 48, 24);
+GM_NT_AT(gm_with, next, 56, 28);
+_Static_assert(sizeof(gm_unwind) == GM_NT_SIZE(24, 16) && sizeof(gm_frame) == GM_NT_SIZE(16, 8) && sizeof(gm_bt) == GM_NT_SIZE(32, 20), "gm_unwind, gm_frame, gm_bt");
+_Static_assert(sizeof(gm_with) == GM_NT_SIZE(64, 32), "gm_with");
+GM_NT_AT(gm_fiber, frame, 120, 60);
+GM_NT_AT(gm_fiber, env, 128, 64);
+GM_NT_AT(gm_fiber, arg, 136, 68);
+GM_NT_AT(gm_fiber, fn, 144, 72);
 #ifdef GM_SAFE
-GM_NT_AT(gm_fiber, cx, 200);
-GM_NT_AT(gm_fiber, inst, 208);
+GM_NT_AT(gm_fiber, cx, 200, 76);
+GM_NT_AT(gm_fiber, inst, 208, 80);
 _Static_assert(sizeof(gm_safe_frame_cap) == 16 && offsetof(gm_safe_frame_cap, cap) == 0, "gm_safe_frame_cap");
 _Static_assert(sizeof(gm_safe_ffi_frame) == 464, "gm_safe_ffi_frame");
 /* What compiler/native/lower_access.gm reads of a capability. */
-GM_NT_AT(gm_cap, gen_flags, 0);
-GM_NT_AT(gm_cap, lo, 8);
-GM_NT_AT(gm_cap, r_size, 24);
-GM_NT_AT(gm_cap, w_size, 32);
-GM_NT_AT(gm_cap, aux, 40);
-GM_NT_AT(gm_cap, extra, 48);
+GM_NT_AT(gm_cap, gen_flags, 0, 0);
+GM_NT_AT(gm_cap, lo, 8, 8);
+GM_NT_AT(gm_cap, r_size, 24, 24);
+GM_NT_AT(gm_cap, w_size, 32, 32);
+GM_NT_AT(gm_cap, aux, 40, 40);
+GM_NT_AT(gm_cap, extra, 48, 48);
 _Static_assert(sizeof(gm_cap) == 64 && GM_CAP_IDX_BITS == 28 && GM_CAP_CHUNK_BITS == 14, "the table of capabilities");
 _Static_assert(GM_CAP_STACK == 1 << 4 && GM_CAP_TLS == 1 << 6 && GM_CAP_IN_C == 1 << 11, "the flags of capabilities");
 _Static_assert(GM_CAP_NO_VIEW == ((1 << 7) | (1 << 8) | (1 << 11) | (1 << 12)), "GM_CAP_NO_VIEW");
 _Static_assert(GM_SAFE_FOREIGN_CAP == ((1u << 28) | 1) && GM_CAP_READONLY == 1 << 2 && GM_CAP_FUNC == 1 << 3, "capabilities");
 _Static_assert(GM_FFI_PTRS == 1 && GM_FFI_CONST == 2 && GM_FFI_SIZE(1) == 4 && GM_FFI_ALL == ~(size_t)3, "the effects of foreign calls");
 #else
-GM_NT_AT(gm_fiber, cx, 152);
-GM_NT_AT(gm_fiber, inst, 160);
+GM_NT_AT(gm_fiber, cx, 152, 76);
+GM_NT_AT(gm_fiber, inst, 160, 80);
 #endif
-GM_NT_AT(gm_type, kind, 0);
-GM_NT_AT(gm_type, size, 4);
-GM_NT_AT(gm_type, align, 8);
-GM_NT_AT(gm_type, name, 16);
-GM_NT_AT(gm_type, bits, 24);
-GM_NT_AT(gm_type, is_signed, 26);
-GM_NT_AT(gm_type, elem, 32);
-GM_NT_AT(gm_type, err, 40);
-GM_NT_AT(gm_type, len, 48);
-GM_NT_AT(gm_type, nfields, 56);
-GM_NT_AT(gm_type, fields, 64);
-GM_NT_AT(gm_type, named, 72);
-GM_NT_AT(gm_type, flag_offset, 76);
-GM_NT_AT(gm_type, tag_offset, 80);
-GM_NT_AT(gm_type, payload_offset, 84);
-GM_NT_AT(gm_type, tag_size, 88);
-GM_NT_AT(gm_type, tag_signed, 89);
-GM_NT_AT(gm_type, nvariants, 92);
-GM_NT_AT(gm_type, variants, 96);
-GM_NT_AT(gm_field, offset, 8);
-GM_NT_AT(gm_field, type, 16);
-GM_NT_AT(gm_variant, tag, 8);
-GM_NT_AT(gm_variant, payload, 16);
-GM_NT_AT(gm_spec, width, 8);
-GM_NT_AT(gm_spec, precision, 12);
-_Static_assert(sizeof(gm_field) == 24 && sizeof(gm_variant) == 24 && sizeof(gm_spec) == 16, "tables");
+GM_NT_AT(gm_type, kind, 0, 0);
+GM_NT_AT(gm_type, size, 4, 4);
+GM_NT_AT(gm_type, align, 8, 8);
+GM_NT_AT(gm_type, name, 16, 12);
+GM_NT_AT(gm_type, bits, 24, 16);
+GM_NT_AT(gm_type, is_signed, 26, 18);
+GM_NT_AT(gm_type, elem, 32, 20);
+GM_NT_AT(gm_type, err, 40, 24);
+GM_NT_AT(gm_type, len, 48, 32);
+GM_NT_AT(gm_type, nfields, 56, 40);
+GM_NT_AT(gm_type, fields, 64, 44);
+GM_NT_AT(gm_type, named, 72, 48);
+GM_NT_AT(gm_type, flag_offset, 76, 52);
+GM_NT_AT(gm_type, tag_offset, 80, 56);
+GM_NT_AT(gm_type, payload_offset, 84, 60);
+GM_NT_AT(gm_type, tag_size, 88, 64);
+GM_NT_AT(gm_type, tag_signed, 89, 65);
+GM_NT_AT(gm_type, nvariants, 92, 68);
+GM_NT_AT(gm_type, variants, 96, 72);
+GM_NT_AT(gm_field, offset, 8, 4);
+GM_NT_AT(gm_field, type, 16, 8);
+GM_NT_AT(gm_variant, tag, 8, 8);
+GM_NT_AT(gm_variant, payload, 16, 16);
+GM_NT_AT(gm_spec, width, 8, 8);
+GM_NT_AT(gm_spec, precision, 12, 12);
+_Static_assert(sizeof(gm_field) == GM_NT_SIZE(24, 12) && sizeof(gm_variant) == 24 && sizeof(gm_spec) == 16, "tables");
 #ifdef GM_SAFE
 _Static_assert(sizeof(gm_tmpl_piece) == 24 && offsetof(gm_tmpl_piece, cap) == 16, "gm_tmpl_piece");
 #else
-_Static_assert(sizeof(gm_tmpl_piece) == 16, "gm_tmpl_piece");
+_Static_assert(sizeof(gm_tmpl_piece) == GM_NT_SIZE(16, 8), "gm_tmpl_piece");
 #endif
-GM_NT_AT(gm_tmpl, text, 8);
-GM_NT_AT(gm_tmpl, arg, 16);
-GM_NT_AT(gm_tmpl, fmt, 24);
+GM_NT_AT(gm_tmpl, text, 8, 4);
+GM_NT_AT(gm_tmpl, arg, 16, 8);
+GM_NT_AT(gm_tmpl, fmt, 24, 12);
 _Static_assert(GM_K_INT == 0 && GM_K_FLOAT == 1 && GM_K_BOOL == 2 && GM_K_PTR == 3 && GM_K_SLICE == 4 && GM_K_ARRAY == 5 &&
                GM_K_TUPLE == 6 && GM_K_OPTIONAL == 7 && GM_K_RESULT == 8 && GM_K_STRUCT == 9 && GM_K_UNION == 10 &&
                GM_K_OPAQUE == 11 && GM_K_BITS == 12 && GM_NICHE == 0xffffffffu, "gm_kind");
@@ -120,6 +123,13 @@ void gm_nt_div128(gm_u128 *out, const gm_u128 *x, const gm_u128 *y, uint64_t sgn
         *out = rem ? *x % *y : *x / *y;
     }
 }
+
+#ifdef __wasm__
+/* What WebAssembly has no instructions for. */
+uint64_t gm_nt_mulhi_u(uint64_t x, uint64_t y) { return (uint64_t)((gm_u128)x * y >> 64); }
+uint64_t gm_nt_mulhi_s(uint64_t x, uint64_t y) { return (uint64_t)((gm_i128)(int64_t)x * (int64_t)y >> 64); }
+uint64_t gm_nt_bswap(uint64_t x) { return __builtin_bswap64(x); }
+#endif
 
 /* Whether the product does not fit 128 bits; its low bits go to *out. */
 uint64_t gm_nt_mul128(gm_u128 *out, const gm_u128 *x, const gm_u128 *y, uint64_t sgn) {
@@ -355,11 +365,11 @@ typedef struct {
     const struct { size_t object, offset; uint64_t cap; } *pointers;
 } gm_nt_objects;
 
-GM_NT_AT(gm_safe_static_desc, addr, 8);
-GM_NT_AT(gm_safe_static_desc, size, 16);
-GM_NT_AT(gm_safe_static_desc, flags, 24);
-GM_NT_AT(gm_safe_static_desc, fn_sig, 32);
-GM_NT_AT(gm_safe_static_desc, entry, 40);
+GM_NT_AT(gm_safe_static_desc, addr, 8, 8);
+GM_NT_AT(gm_safe_static_desc, size, 16, 16);
+GM_NT_AT(gm_safe_static_desc, flags, 24, 24);
+GM_NT_AT(gm_safe_static_desc, fn_sig, 32, 32);
+GM_NT_AT(gm_safe_static_desc, entry, 40, 40);
 
 /* Gives the static objects their capabilities, which are constants in the program: the first
  * ones there are, in this order (`static_cap` in compiler/native/lower_safe.gm). */
@@ -401,8 +411,8 @@ typedef struct {
     const char *file;
 } gm_nt_sink;
 
-GM_NT_AT(gm_nt_sink, missing, 24);
-GM_NT_AT(gm_nt_sink, file, 32);
+GM_NT_AT(gm_nt_sink, missing, 24, 24);
+GM_NT_AT(gm_nt_sink, file, 32, 28);
 
 #ifdef GM_SAFE
 
@@ -477,7 +487,15 @@ bool gm_nt_table_fn(void *code, void *env, gm_node *cx, const gm_tmpl *t, const 
 
 #else
 
-typedef void (*gm_nt_clause)(void *env, gm_node *cx, gm_node *inst, const uint8_t *p, size_t n);
+/* What a Gamma function takes a pointer or a number as: in WebAssembly, where a call has a type,
+ * always as 64 bits. */
+#ifdef __wasm__
+typedef uint64_t gm_nt_word;
+#else
+typedef uintptr_t gm_nt_word;
+#endif
+#define GM_NT_WORD(p) ((gm_nt_word)(uintptr_t)(p))
+typedef void (*gm_nt_clause)(gm_nt_word env, gm_nt_word cx, gm_nt_word inst, gm_nt_word p, gm_nt_word n);
 
 /* A string as C passes one: a plain function is called as a C function. */
 typedef struct { const uint8_t *p; size_t n; } gm_nt_string;
@@ -492,14 +510,14 @@ bool gm_nt_text(gm_node *cx, const gm_nt_sink *s, const uint8_t *p, size_t n) {
         else gm_write_err(p, n);
         return false;
     }
-    ((gm_nt_clause)h->clauses[s->op])(h->env, h->hctx, h, p, n);
+    ((gm_nt_clause)h->clauses[s->op])(GM_NT_WORD(h->env), GM_NT_WORD(h->hctx), GM_NT_WORD(h), GM_NT_WORD(p), n);
     return gm_unw.kind != GM_NONE;
 }
 
 bool gm_nt_text_fn(void *code, void *env, gm_node *cx, const uint8_t *p, size_t n) {
     if (n == 0) return false;
-    if ((uintptr_t)code & 1) ((void (*)(gm_nt_string))((uintptr_t)code - 1))((gm_nt_string){p, n});
-    else ((gm_nt_clause)code)(env, cx, NULL, p, n);
+    if (GM_PTR_TAGGED(code)) ((void (*)(gm_nt_string))GM_PTR_UNTAG(code))((gm_nt_string){p, n});
+    else ((gm_nt_clause)code)(GM_NT_WORD(env), GM_NT_WORD(cx), 0, GM_NT_WORD(p), n);
     return gm_unw.kind != GM_NONE;
 }
 
@@ -562,12 +580,37 @@ typedef struct {
     uint64_t count;
     int (*const *entries)(gm_node *);
     const void *objects;        /* gm_nt_objects, in a Safe build */
+#ifdef __wasm__
+    int (*run)(int (*)(gm_node *), gm_node *); /* gm_run_main or gm_run_main_fibers */
+#endif
 } gm_nt_program;
 
-GM_NT_AT(gm_nt_program, effects, 12);
-GM_NT_AT(gm_nt_program, count, 24);
-GM_NT_AT(gm_nt_program, entries, 32);
-GM_NT_AT(gm_nt_program, objects, 40);
+GM_NT_AT(gm_nt_program, effects, 12, 12);
+GM_NT_AT(gm_nt_program, count, 24, 24);
+GM_NT_AT(gm_nt_program, entries, 32, 32);
+GM_NT_AT(gm_nt_program, objects, 40, 36);
+#ifdef __wasm__
+_Static_assert(offsetof(gm_nt_program, run) == 40, "gm_nt_program.run");
+
+/* The pointers to functions in static data that need a mark (`list_marks` in
+ * compiler/native/lower_main.gm). */
+extern const struct { size_t count; uintptr_t *at[]; } gm_nt_marks;
+
+static void gm_nt_mark(void) {
+    static bool done;
+    if (done) return;
+    done = true;
+    for (size_t k = 0; k < gm_nt_marks.count; k++) *gm_nt_marks.at[k] |= GM_PTR_TAG_BIT;
+}
+
+/* What an exported function does: f runs under `run` (gm_run_export or gm_run_export_fibers),
+ * as the host may call it without running `main`. */
+void gm_nt_export(int (*f)(gm_node *), void (*run)(int (*)(gm_node *)), int debug) {
+    gm_debug = debug;
+    gm_nt_mark();
+    run(f);
+}
+#endif
 
 #ifdef _WIN32
 /* The number of the program's thread-local storage among those of its libraries. */
@@ -602,7 +645,12 @@ int gm_nt_main(int argc, char **argv, const gm_nt_program *p) {
         cx = &ambient[k];
     }
     if ((uint64_t)which >= p->count) return 2;
+#ifdef __wasm__
+    gm_nt_mark();
+    return p->run(p->entries[which], cx);
+#else
     return gm_run_main(p->entries[which], cx);
+#endif
 }
 
 typedef struct {

@@ -2,7 +2,7 @@
 
 The `gamma` tool has three ways to run a program: the **C back end**, which translates the
 program to C and compiles it with the system C compiler, the **native back end**, which
-writes x86-64 or AArch64 machine code itself, and the **interpreter**, which runs the checked program
+writes x86-64 or AArch64 machine code or WebAssembly itself, and the **interpreter**, which runs the checked program
 and needs no C compiler. `--backend=c`, `--backend=native` and `--backend=interp` choose one
 for `gamma build`, `gamma run`, `gamma test` and `gamma bench` (`build` makes an executable, so it
 has no interpreter; `gamma repl` always uses it). Without the option:
@@ -50,14 +50,15 @@ back end; the interpreter treats Safe as Checked.
 ## The native back end
 
 `--backend=native` builds for x86-64 and AArch64 Linux, macOS and Windows (there with MinGW-w64's
-GCC or Clang). AArch64, macOS and Windows builds ask for it: without the option they go through C in every mode. The C compiler (`CC`) has two jobs left: it
+GCC or Clang), and for WASI (`wasm32-wasi`). All but Debug builds for x86-64 Linux ask for it: without the option they go through C in every mode. The C compiler (`CC`) has two jobs left: it
 compiles the runtime the first time a build needs it (the object is kept in the cache
 directory), and it links. `foreign` functions, `#export`, and the C sources and libraries of
 packages work as with the C back end. The C compiler also makes a function of each `@asm`,
 which the program calls. These do not work yet, and are errors that say to use `--backend=c`
 if the build asked for the native back end:
 
-- Safe builds (`--mode=safe`) for AArch64, and `--emit-c`;
+- Safe builds (`--mode=safe`) for AArch64 and WASI, and `--emit-c`;
+- debug information (`-g`) for WASI;
 - calls through pointers with `#callconv(.Win64)`;
 - other targets, and freestanding programs.
 
@@ -70,6 +71,7 @@ With a cross compiler for the runtime and the link, one machine builds for the o
 CC=aarch64-linux-gnu-gcc CFLAGS=-static GAMMA_RUNNER=qemu-aarch64 \
     gamma run --target=aarch64-linux-gnu --backend=native main.gm
 gamma build --target=x86_64-w64-mingw32 --backend=native main.gm   # main.exe, with MinGW-w64
+gamma build --target=wasm32-wasi --backend=native main.gm   # main.wasm, with clang and wasi-libc
 ```
 
 ## Where the C back end runs

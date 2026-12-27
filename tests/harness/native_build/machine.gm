@@ -67,6 +67,6 @@ native_refuses_what_it_lacks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         c.set("CC", "clang");
         out := try t.run(c);
         try t.check(not out.success(), "a build for s390x succeeded");
-        try t.expect_contains("stderr", out.err, "is for x86-64 and AArch64 Linux, macOS and Windows only so far")
+        try t.expect_contains("stderr", out.err, "is for x86-64 and AArch64 Linux, macOS and Windows, and for WASI only so far")
     }
 }

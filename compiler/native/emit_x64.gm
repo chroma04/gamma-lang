@@ -131,7 +131,7 @@ tls_mem :: fn(e: ^Emitter, sym: u32, disp: i64, t: u8, entry: bool = false) -> M
         e.tlv_addr(sym, t, entry);
         Mem(base: t, disp: disp)
     }
-    .Windows => {
+    .Windows => .Wasi => {
         e.tls_base(t);
         Mem(base: t, sym: sym, disp: disp, tls: true)
     }

@@ -225,7 +225,7 @@ int_const :: fn(b: ^Body, t: Ty, x: bigint.Int) -> Val needs Alloc {
     match b.g.rep_of(t) {
         .Unit => .Unit,
         .Scalar(_) => {
-            n := b.g.num_of(t) or Num(signed: false, bits: 64, size: 8);
+            n := b.g.num_of(t) or Num(signed: false, bits: b.g.at.word.to(u32) * 8, size: b.g.at.word);
             .V(b.int(cut(n, bits.wrap(u64).bits(i64))))
         }
         .Mem => .At(b.pair(b.int(bits.wrap(u64).bits(i64)), b.int((bits >> 64).wrap(u64).bits(i64)))),
@@ -261,10 +261,12 @@ make_slice :: fn(b: ^Body, ptr, len: u32) -> Val needs Alloc {
         b.set_mem(.I64, s, len, 8);
         return .At(s)
     }
-    if x? = b.const_parts(16, 8, [_](u64, Mt, Val)((0, .I64, .V(ptr)), (8, .I64, .V(len)))[..]) { return x }
-    s := b.slot_bytes(16, 8);
-    b.set_mem(.I64, s, ptr);
-    b.set_mem(.I64, s, len, 8);
+    w := b.g.at.word;
+    mt := b.g.ptr_mt();
+    if x? = b.const_parts(2 * w, w, [_](u64, Mt, Val)((0, mt, .V(ptr)), (w, mt, .V(len)))[..]) { return x }
+    s := b.slot_bytes(2 * w, 8);
+    b.set_usize(s, ptr);
+    b.set_usize(s, len, w);
     .At(s)
 }
 
@@ -285,7 +287,8 @@ const_parts :: fn(b: ^Body, size, align: u64, parts: []const (u64, Mt, Val)) -> 
             }
         }
     }
-    d := new_data(align, true);
+    d := b.g.new_table();
+    d.align = align;
     d.bytes.reserve(size.to(usize));
     for _ in 0..size { d.bytes.push(0) }
     write :: fn(at: u64, bytes: []const u8) { for k, x in enumerate(bytes) { d.bytes[at.to(usize) + k] = x } };
@@ -314,22 +317,23 @@ const_parts :: fn(b: ^Body, size, align: u64, parts: []const (u64, Mt, Val)) -> 
 
 /// The function value with this code, environment and context.
 make_closure :: fn(b: ^Body, code, env, cx: u32) -> Val needs Alloc {
-    s := b.slot_bytes(24, 8);
-    b.set_mem(.I64, s, code);
-    b.set_mem(.I64, s, env, 8);
-    b.set_mem(.I64, s, cx, 16);
+    w := b.g.at.word;
+    s := b.slot_bytes(3 * w, 8);
+    b.set_usize(s, code);
+    b.set_usize(s, env, w);
+    b.set_usize(s, cx, 2 * w);
     .At(s)
 }
 
 /// The pointer and the length of the slice `v`.
 slice_parts :: fn(b: ^Body, v: Val) -> (u32, u32) needs Alloc {
     .At(a) = v else return (b.int(8), b.int(0));
-    (b.get_ptr(a), b.get_mem(.I64, a, 8))
+    (b.get_ptr(a), b.get_usize(a, b.g.at.word))
 }
 
 /// Whether the optional of type `t` at `a` is present.
 is_present :: fn(b: ^Body, t: Ty, a: u32) -> u32 needs Alloc {
-    if b.g.rep_of(t) is .Scalar(_) { return b.cmp_imm(.Ne, b.get_mem(.I64, a), 0) }
+    if b.g.rep_of(t) is .Scalar(_) { return b.cmp_imm(.Ne, b.get_usize(a), 0) }
     b.cmp_imm(.Ne, b.get_mem(.U8, a, b.g.s.layout(t).offsets[1]), 0)
 }
 
@@ -466,15 +470,15 @@ inst_one :: fn(b: ^Body, i: ^const lir.Inst) needs sema.Load {
             // The code of a function value is not checked: it is what Gamma functions call.
             code := b.sym_addr(if g.opts.safe and g.kind_of(t) is .Fn(_) => g.fn_entry(f) else g.fn_addr_sym(f));
             // Where code that takes a context is expected, a plain function is marked.
-            if g.is_plain(f) and not g.ptr_type_plain(t) { code = b.offset(code, 1) }
+            if g.is_plain(f) and not g.ptr_type_plain(t) { code = if g.at.word is 4 => b.op_imm(.Or, code, g.fn_mark()) else b.offset(code, 1) }
             if g.is_fat(t) { code = b.pointer(code, b.int(g.fn_cap(f))) }
             b.set_temp(d, if g.kind_of(t) is .Fn(_) => b.make_closure(code, b.int(0), b.cx) else .V(code))
         }
         .Closure(d, f) => b.set_temp(d, b.make_closure(b.sym_addr(g.fn_sym(f)), b.frame_addr, b.cx)),
         .HandlerRef(d, _) => {
-            s := b.slot_bytes(16, 8);
-            b.set_mem(.I64, s, b.frame_addr);
-            b.set_mem(.I64, s, b.cx, 8);
+            s := b.slot_bytes(2 * g.at.word, 8);
+            b.set_usize(s, b.frame_addr);
+            b.set_usize(s, b.cx, g.at.word);
             b.set_temp(d, .At(s))
         }
         .Template(d, t) => b.set_temp(d, .V(b.sym_addr(g.template_sym(t)))),
@@ -573,7 +577,7 @@ inst_one :: fn(b: ^Body, i: ^const lir.Inst) needs sema.Load {
         .Exit(kind, v) => b.exit_inst(kind, v),
         .Resume(k, v) => {
             args := list(u32);
-            args.push(b.get_mem(.I64, b.inst, NODE_FW));
+            args.push(b.get_usize(b.inst, b.g.at.node_fw));
             args.push(b.addr_of(b.type_of(k), b.val(k)));
             b.where_args(span, &args);
             x := b.val(v);
@@ -583,7 +587,7 @@ inst_one :: fn(b: ^Body, i: ^const lir.Inst) needs sema.Load {
         }
         .Cancel(k) => {
             args := list(u32);
-            args.push(b.get_mem(.I64, b.inst, NODE_FW));
+            args.push(b.get_usize(b.inst, b.g.at.node_fw));
             args.push(b.addr_of(b.type_of(k), b.val(k)));
             b.where_args(span, &args);
             b.do_rt("gm_cancel_cont", args.items);

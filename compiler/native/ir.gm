@@ -263,6 +263,12 @@ pub Fn :: struct {
     /// The parameter word that is the address for the result, where that has a register of its
     /// own (`NONE`: none).
     pub result_param: u32 = NONE,
+    /// WebAssembly, where a function has a type: whether it is called as a C function (its
+    /// integers of up to 32 bits are numbers of that size), and the types of the words of its
+    /// result.
+    pub c: bool = false,
+    pub ret: Mt = .None,
+    pub ret2: Mt = .None,
     /// Whether the prologue checks that the frame fits on the stack.
     pub probe: bool = false,
     pub inline: ?bool = null,
@@ -273,7 +279,23 @@ pub Fn :: struct {
 STACK_ARG: u32 : 0x8000_0000
 /// Marks the argument that is the address for the result, where that has a register of its own.
 RESULT_ARG: u32 : 0x4000_0000
-ARG_FLAGS: u32 : 0xc000_0000
+/// WebAssembly: marks an argument that is passed as a number of 32 bits.
+WORD32_ARG: u32 : STACK_ARG
+/// The same for one that is a float or a vector, whatever register its value is made in. (One
+/// without a flag has the type of its value.)
+F32_ARG: u32 : 0x2000_0000
+F64_ARG: u32 : 0x4000_0000
+V128_ARG: u32 : 0x6000_0000
+ARG_FLAGS: u32 : 0xe000_0000
+
+/// The flag of an argument of type `t` in WebAssembly; `c`: of a C function.
+type_flag :: fn(t: Mt, c: bool) -> u32 => match t {
+    .F32 => F32_ARG,
+    .F64 => F64_ARG,
+    .V128 => V128_ARG,
+    .I64 => 0,
+    _ => if c => WORD32_ARG else 0,
+}
 
 new_fn :: fn(sym: u32, arch: Arch = .X64, os: Os = .Linux) -> Fn needs Alloc => Fn(
     sym: sym,

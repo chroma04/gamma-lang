@@ -14,6 +14,10 @@ f :: fn(n: u32) -> u32 {
         z
     );
     if (P(x: n)).x > 2 { return 1 }
+    match (if n > 2 => y else z) {
+        0 => return 2,
+        _ => {}
+    }
     y + z + w
 }
 

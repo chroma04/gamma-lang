@@ -24,7 +24,7 @@ builtin :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, args: []const
             return b.zero_val(t)
         }
         .Cover(id) => {
-            p := b.get_mem(.I64, b.sym_addr(g.m.extern("gm_cover_counts")));
+            p := b.get_usize(b.sym_addr(g.m.extern("gm_cover_counts")));
             skip := b.fresh();
             b.when_false(p, skip);
             _ = b.add(Ins(op: .AtomicAdd, ty: .U32, a: b.offset(p, u64(id) * 4), c: b.int(1)));
@@ -790,8 +790,9 @@ float_to_int :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, n: Num, 
         // What does not fit in 64 bits converts to the least number of 64 bits.
         r := b.add(Ins(op: .FToInt, ty: .F64, a: x));
         if not b.g.opts.checks { return .V(b.normal(n, r)) }
-        // On AArch64, a NaN converts to 0.
-        if b.g.opts.arch is .A64 { b.trap_true(b.add(Ins(op: .Fcmp, ty: .F64, cc: .Ne, a: x, b: x)), msg, span) }
+        // Except on x86-64, a NaN converts to 0, and what does not fit to the nearest number, which is
+        // one of 64 bits at most.
+        if b.g.opts.arch is not .X64 { b.trap_true(b.add(Ins(op: .Fcmp, ty: .F64, cc: .Ne, a: x, b: x)), msg, span) }
         b.trap_cmp(.Ne, b.normal(n, r), r, msg, span);
         return .V(r)
     }

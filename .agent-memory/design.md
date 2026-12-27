@@ -8,7 +8,7 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   portable ABI/FFI, cross-targets (x86-64, aarch64, s390x, Windows MinGW, WASI, freestanding),
   native GIMSO Safe mode, the seed, and Clang/GCC optimization. The `llvm` branch prototype
   stays unmerged (≈2% gain, miscompiles once optimized). The user asked (Dec 2026) for
-  `compiler/native/` (`--backend=native`, after FTLC's design): x86-64 Linux first, then AArch64 Linux, Windows and macOS (opt-in). Its goal is
+  `compiler/native/` (`--backend=native`, after FTLC's design): x86-64 Linux first, then AArch64 Linux, Windows, macOS and WASI (opt-in). Its goal is
   build time; aim run time at ~Clang `-O3`, not past it. The runtime stays C, precompiled
   and cached; `cc` links. Both stay (user decision): native for Debug
   turnaround, C for shipping, other targets and the seed (Safe: C by default, native on request); it is the Debug default on x86-64

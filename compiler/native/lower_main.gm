@@ -21,11 +21,13 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
     g := Gen(
         prog: p,
         s: p.s,
-        m: new_module(),
+        m: new_module(opts.arch is .Wasm),
         opts: opts,
+        at: layout_of(&opts),
         lir_cx: lir.context(p.s),
         fn_syms: list(u32),
         c_syms: list(u32),
+        exports: list((u32, usize)),
         queue: list(Job),
         funcs: list(Fn),
         bodies: lowered.allocator(),
@@ -67,9 +69,9 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
     put_int(&checks.bytes, if opts.checks => 1 else 0, 4);
     cs := g.m.add_data("gm_checks", checks);
     g.m.syms[cs].global = true;
-    objects := if opts.safe => g.m.add_data("", new_data(8, true)) else NONE;
+    objects := if opts.safe => g.m.add_data("", g.new_table()) else NONE;
     if entries.len > 0 or select { try g.lower_main(entries, select, objects) }
-    for k, name in enumerate(g.s.exports.items) { try g.lower_c_entry(g.s.export_fns[k], g.m.add_sym(Sym(name: name, kind: .Code, global: true))) }
+    for k, name in enumerate(g.s.exports.items) { try g.lower_c_entry(g.s.export_fns[k], if opts.arch is .Wasm => g.export_sym(k, name) else g.m.add_sym(Sym(name: name, kind: .Code, global: true))) }
     // What is made on the way to a function's body, or its new body, or its code, goes once
     // that is there; and the bodies of a stage once the next has replaced them.
     work := heap_arena();
@@ -80,7 +82,9 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
         }
         work.reset()
     }
+    if u? = g.conflict { return !Unsup(message: with g.m.alloc { dupe(u.message) }, span: u.span) }
     if opts.safe { g.write_objects(objects) }
+    if opts.arch is .Wasm { g.choose_driver() }
     text := list(u8);
     all := new_program(&g.m, g.funcs.items);
     simple := heap_arena();
@@ -96,8 +100,11 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
         work.reset()
     }
     lowered.deinit();
+    reached := all.reached();
+    if opts.arch is .Wasm { g.list_marks() }
+    if opts.arch is .Wasm { for f in g.funcs { g.m.sign(f.sym, wasm_sig(&f)) } }
     codes := list(Code);
-    for k in all.reached() {
+    for k in reached {
         with work.allocator() {
             f := g.funcs[k].copy_fn();
             c := compile_fn(&g.m, &f, &opts, k, &text);
@@ -206,6 +213,11 @@ look :: fn(m: ^const Module, f: ^Fn, opts: ^const Options, at: usize, pass: stri
 
 /// The machine code of `f`.
 compile_fn :: fn(m: ^Module, f: ^Fn, opts: ^const Options, at: usize, text: ^List(u8)) -> Code needs Alloc {
+    if opts.arch is .Wasm {
+        c := emit_wasm(m, f);
+        look(m, f, opts, at, "prepare_wasm", text);
+        return c
+    }
     select_instructions(f, m);
     look(m, f, opts, at, "select_instructions", text);
     emit_fn(m, f)
@@ -214,13 +226,13 @@ compile_fn :: fn(m: ^Module, f: ^Fn, opts: ^const Options, at: usize, text: ^Lis
 /// Makes `main`, which leaves the start of the program to the runtime (`gm_nt_main`); in a Safe
 /// build, that gives the static objects in the table `objects` their capabilities.
 lower_main :: fn(g: ^Gen, entries: []const u32, select: bool, objects: u32) -> Unsup!() needs sema.Load {
-    table := new_data(8, true);
+    table := g.new_table();
     for f in entries {
         s := g.m.add_sym(Sym(name: "entry", kind: .Code));
         table.put_ptr(s);
         try g.lower_entry(f, s)
     }
-    d := new_data(8, true);
+    d := g.new_table();
     out := &d.bytes;
     put_int(out, if select => 1 else 0, 4);
     put_int(out, if g.opts.debug => 1 else 0, 4);
@@ -238,24 +250,107 @@ lower_main :: fn(g: ^Gen, entries: []const u32, select: bool, objects: u32) -> U
     put_int(out, u64(entries.len), 8);
     d.put_ptr(g.m.add_data("", table));
     d.put_ptr(objects);
-    s := g.m.add_sym(Sym(name: "main", kind: .Code, global: true));
+    if g.opts.arch is .Wasm {
+        g.run_at = u64(d.bytes.len);
+        d.put_ptr(NONE)
+    }
+    g.program = g.m.add_data("", d);
+    s := g.m.add_sym(Sym(name: if g.opts.arch is .Wasm => "__main_argc_argv" else "main", kind: .Code, global: true));
     b := new_body(g, s);
-    argc := b.param(.I64);
-    argv := b.param(.I64);
-    r := b.call_rt("gm_nt_main", .I64, [_]u32(argc, argv, b.sym_addr(g.m.add_data("", d)))[..]);
+    b.f.c = true;
+    b.f.ret = .S32;
+    argc := b.param(.S32);
+    argv := b.param(g.ptr_mt());
+    r := b.call_rt("gm_nt_main", .I64, [_]u32(argc, argv, b.sym_addr(g.program))[..]);
     b.end(Ins(op: .Ret, ty: .I64, a: r));
     g.add_fn(&b.f)
+}
+
+/// The symbol for the code of exported function number `k`, whose name is `name`, in WebAssembly.
+/// (What the host calls, `lower_export` makes.)
+export_sym :: fn(g: ^Gen, k: usize, name: string) -> u32 needs Alloc {
+    s := g.m.add_sym(Sym(name: str.format("{} (C)", name), kind: .Code));
+    g.exports.push((s, k));
+    s
+}
+
+/// Makes `gm_nt_marks`, the places in static data that hold the number of a function with a mark
+/// (`fn_mark`), which the linker cannot make: the runtime adds it as the program starts.
+list_marks :: fn(g: ^Gen) needs Alloc {
+    places := list((u32, u64));
+    for s, x in enumerate(g.m.syms.items) {
+        .Data(at) = x.kind else continue;
+        for k, r in enumerate(g.m.data[at].relocs.items) {
+            if r.addend is not WASM_FN_MARK or not g.m.is_function(r.sym) { continue }
+            g.m.data[at].relocs[k].addend = 0;
+            places.push((s.to(u32), r.at))
+        }
+    }
+    d := g.new_table();
+    put_int(&d.bytes, u64(places.len), g.at.word.to(usize));
+    for (s, at) in places { d.put_ptr(s, at.to(i64)) }
+    t := g.m.add_data("gm_nt_marks", d);
+    g.m.syms[t].global = true
+}
+
+/// Has the program's entry and its exported functions run by the function of the runtime that can
+/// switch between fibers, if the program does that: only then `wasm-opt` has to transform it.
+choose_driver :: fn(g: ^Gen) needs Alloc {
+    fibers := g.m.externs.get("gm_with_go") is not null;
+    if g.program is not NONE {
+        run := g.m.extern(if fibers => "gm_run_main_fibers" else "gm_run_main");
+        d := g.m.data_of(g.program)?;
+        with g.m.alloc { d.relocs.push(Reloc(at: g.run_at, sym: run, addend: 0)) }
+    }
+    g.lower_exports(fibers)
+}
+
+/// Makes the functions that the program exports. Each leaves its arguments in static data for a
+/// second function, which the runtime calls and which leaves the result there: the runtime may
+/// have to call it several times (`gm_wasi_drive`).
+lower_exports :: fn(g: ^Gen, fibers: bool) needs Alloc {
+    for (code, k) in g.exports {
+        at := 0;
+        for j, f in enumerate(g.funcs.items) { if f.sym is code { at = j } }
+        params := copied(g.funcs[at].params.items);
+        ret := g.funcs[at].ret;
+        d := new_data(16, false);
+        d.size = u64(params.len + 1) * 16;
+        cells := g.m.add_data("", d);
+        cell :: fn(b: ^Body, i: usize) -> u32 needs Alloc => b.add(Ins(op: .Sym, x: cells, imm: i.to(i64) * 16));
+        runner := g.m.add_sym(Sym(name: str.format("{} (run)", g.s.exports[k]), kind: .Code));
+        r := new_body(g, runner);
+        r.f.c = true;
+        r.f.ret = .S32;
+        _ = r.param(g.ptr_mt());
+        args := list(u32);
+        for i, t in enumerate(params.items) { args.push(r.add(Ins(op: .Load, ty: t, a: cell(&r, i))) | type_flag(t, true)) }
+        v := r.call_c(code, ret, args.items);
+        if ret is not .None { _ = r.add(Ins(op: .Store, ty: ret, a: cell(&r, params.len), c: v)) }
+        r.end(Ins(op: .Ret, ty: .I64, a: r.int(0)));
+        g.add_fn(&r.f);
+        b := new_body(g, g.m.add_sym(Sym(name: g.s.exports[k], kind: .Code, global: true, exported: true)));
+        b.f.c = true;
+        b.f.ret = ret;
+        for i, t in enumerate(params.items) { _ = b.add(Ins(op: .Store, ty: t, a: cell(&b, i), c: b.param(t))) }
+        run := g.m.extern(if fibers => "gm_run_export_fibers" else "gm_run_export");
+        b.do_rt("gm_nt_export", [_]u32(b.sym_addr(runner), b.sym_addr(run), b.int(if g.opts.debug => 1 else 0))[..]);
+        if ret is .None { b.end(Ins(op: .Ret, ty: .None)) } else { b.end(Ins(op: .Ret, ty: if is_float_mt(ret) => ret else .I64, a: b.add(Ins(op: .Load, ty: ret, a: cell(&b, params.len))))) }
+        g.add_fn(&b.f)
+    }
 }
 
 /// Makes `int sym(gm_node *cx)`, which runs function `f` and returns the status of the
 /// program.
 lower_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
     b := new_body(g, sym);
-    cx := b.param(.I64);
+    b.f.c = true;
+    b.f.ret = .S32;
+    cx := b.param(g.ptr_mt());
     ret := g.prog.func(f).ret;
     r := b.invoke(Target(sym: g.fn_sym(f), hidden: not g.is_plain(f), cx: cx), empty_slice(Val), empty_slice(Ty), ret);
     // What the runtime has to know of the value (`gm_nt_result`).
-    d := new_data(8, true);
+    d := g.new_table();
     out := &d.bytes;
     kind: u64 = 0;
     is_err: u64 = 0;
@@ -296,11 +391,12 @@ lower_c_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
     if def.win64 { return !unsupported(def.span, "`#callconv(.Win64)`") }
     b := new_body(g, sym);
     how := g.c_passing(def.ret, true);
+    b.returns(how, true);
     out := NONE;
     from := CArgs(arch: g.opts.arch, os: g.opts.os);
     if how is .Address {
         if g.opts.arch is .A64 { b.f.result_param = 0 } else { from.ints = 1 }
-        out = b.param(.I64)
+        out = b.param(g.ptr_mt())
     }
     vals := list(Val);
     tys := list(Ty);
@@ -317,12 +413,13 @@ lower_c_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
             }
             .Copy(on_stack) => {
                 if on_stack { stacked() }
-                vals.push(.At(b.param(.I64)))
+                vals.push(.At(b.param(g.ptr_mt())))
             }
             .Regs(ws, skip) => {
                 if skip { _ = b.param(.I64) }
                 vs := list(u32);
-                for w in ws { vs.push(b.param(w.mt)) }
+                // (Of a small integer in WebAssembly, C may leave the high bits as they are.)
+                for w in ws { vs.push(b.param(if g.opts.arch is .Wasm and type_flag(w.mt, true) is WORD32_ARG => .U32 else w.mt)) }
                 vals.push(b.from_words(t, ws, vs.items, true))
             }
             .Stack(n, skip) => {
@@ -370,7 +467,7 @@ lower_c_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
         .Address => {
             if .At(a) = r { r = .At(b.bare(b.canonical(def.ret, a))) }
             b.store_at(def.ret, out, r);
-            b.end(Ins(op: .Ret, ty: .I64, a: out))
+            b.end(if g.opts.arch is .Wasm => Ins(op: .Ret, ty: .None) else Ins(op: .Ret, ty: .I64, a: out))
         }
         .Words(ws) => {
             if ws.len > 2 {

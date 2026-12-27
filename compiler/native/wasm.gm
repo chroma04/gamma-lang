@@ -1,0 +1,255 @@
+// The object file in WebAssembly, for `wasm-ld`
+// (https://github.com/WebAssembly/tool-conventions/blob/main/Linking.md): the sections of a module,
+// and in sections of their own the symbols and the places that the linker fills in.
+
+hash_map :: import "std/collections/hash_map"
+
+/// What the program is made of besides functions: the stack pointer, which is the linker's, and the
+/// second word of a function's result.
+SP_NAME: string : "__stack_pointer"
+SECOND_NAME: string : "gm_second"
+
+// The numbers of the sections, and of the relocations.
+WS_CUSTOM: u8 : 0
+WS_TYPE: u8 : 1
+WS_IMPORT: u8 : 2
+WS_FUNCTION: u8 : 3
+WS_GLOBAL: u8 : 6
+WS_CODE: u8 : 10
+WS_DATA: u8 : 11
+WR_FUNC: u8 : 0
+WR_TABLE_SLEB: u8 : 1
+WR_TABLE_I32: u8 : 2
+WR_MEM_SLEB: u8 : 4
+WR_MEM_I32: u8 : 5
+WR_TYPE: u8 : 6
+WR_GLOBAL: u8 : 7
+
+// What a symbol is, and its flags.
+WK_FUNC: u8 : 0
+WK_DATA: u8 : 1
+WK_GLOBAL: u8 : 2
+WF_LOCAL: u64 : 2
+WF_HIDDEN: u64 : 4
+WF_UNDEFINED: u64 : 0x10
+WF_EXPORTED: u64 : 0x20
+
+/// A relocation: its type, its place in the section, the symbol or type, and the addend.
+WasmReloc :: struct {
+    kind: u8,
+    at: usize,
+    index: u32,
+    addend: i64,
+}
+
+put_name :: fn(out: ^List(u8), s: string) needs Alloc {
+    put_uleb(out, u64(s.len));
+    out.extend(s)
+}
+
+/// Appends section `id` with the content `body`.
+put_wasm_section :: fn(out: ^List(u8), id: u8, body: []const u8) needs Alloc {
+    out.push(id);
+    put_uleb(out, u64(body.len));
+    out.extend(body)
+}
+
+/// Appends the custom section `name`.
+put_custom :: fn(out: ^List(u8), name: string, body: []const u8) needs Alloc {
+    all := list(u8);
+    all.reserve(name.len + body.len + 4);
+    put_name(&all, name);
+    all.extend(body);
+    put_wasm_section(out, WS_CUSTOM, all.items)
+}
+
+/// Appends the relocations of section number `section`.
+put_relocs :: fn(out: ^List(u8), name: string, section: u64, relocs: []const WasmReloc) needs Alloc {
+    if relocs.len is 0 { return }
+    b := list(u8);
+    put_uleb(&b, section);
+    put_uleb(&b, u64(relocs.len));
+    for r in relocs {
+        b.push(r.kind);
+        put_uleb(&b, u64(r.at));
+        put_uleb(&b, u64(r.index));
+        if r.kind is WR_MEM_SLEB or r.kind is WR_MEM_I32 { put_sleb(&b, r.addend) }
+    }
+    put_custom(out, name, b.items)
+}
+
+/// The object file for `m` with the code of its functions.
+write_wasm :: fn(m: ^Module, code: []const Code) -> List(u8) needs Alloc {
+    n := m.syms.len;
+    used := make_fill(n, false);
+    for c in code { for x in c.fixes { if x.kind not in (.WasmType, .WasmGlobal) { used[x.sym] = true } } }
+    for d in m.data { for r in d.relocs { used[r.sym] = true } }
+    // A function that is declared as one from elsewhere may be one that the program exports.
+    own := hash_map.hash_map(string, u32);
+    for k, x in enumerate(m.syms.items) { if x.kind is not .Extern and x.global { own.put(x.name, k.to(u32)) } }
+    of := make_fill(n, u32(0));
+    for k, x in enumerate(m.syms.items) {
+        of[k] = if x.kind is .Extern => own.get(x.name) or k.to(u32) else k.to(u32);
+        if of[k] is not k.to(u32) { used[k] = false }
+    }
+    // The numbers of the functions: first those from elsewhere.
+    func := make_fill(n, NONE);
+    funcs: u32 = 0;
+    imports := list(u8);
+    import_count: u64 = 3;
+    put_import :: fn(name: string, kind: u8) needs Alloc {
+        put_name(&imports, "env");
+        put_name(&imports, name);
+        imports.push(kind)
+    };
+    put_import("__linear_memory", 2);
+    imports.extend([_]u8(0, 0)[..]);
+    put_import("__indirect_function_table", 1);
+    imports.extend([_]u8(0x70, 0, 0)[..]);
+    put_import(SP_NAME, 3);
+    imports.extend([_]u8(wasm_code(WASM_I32), 1)[..]);
+    for k, s in enumerate(m.syms.items) {
+        if s.kind is not .Extern or s.sig.len is 0 or not used[k] { continue }
+        put_import(s.name, 0);
+        put_uleb(&imports, u64(m.type_index(s.sig)));
+        import_count += 1;
+        func[k] = funcs;
+        funcs += 1
+    }
+    functions := list(u8);
+    put_uleb(&functions, u64(code.len));
+    for c in code {
+        func[c.sym] = funcs;
+        funcs += 1;
+        put_uleb(&functions, u64(m.type_index(m.syms[c.sym].sig)))
+    }
+    // The symbols, by their numbers here.
+    table := list(u8);
+    count: u32 = 0;
+    number := make_fill(n, NONE);
+    symbol_ :: fn(kind: u8, flags: u64) -> u32 needs Alloc {
+        table.push(kind);
+        put_uleb(&table, flags);
+        count += 1;
+        count - 1
+    };
+    sp := symbol_(WK_GLOBAL, WF_UNDEFINED);
+    put_uleb(&table, 0);
+    second_ := symbol_(WK_GLOBAL, WF_LOCAL);
+    put_uleb(&table, 1);
+    put_name(&table, SECOND_NAME);
+    // Each piece of data is a segment, so that the linker can leave it out.
+    data := list(u8);
+    segments := list(u8);
+    segment_count: u32 = 0;
+    data_relocs := list(WasmReloc);
+    pieces: u64 = 0;
+    for x in m.syms { if x.kind is .Data(_) { pieces += 1 } }
+    put_uleb(&data, pieces);
+    for k, x in enumerate(m.syms.items) {
+        flags := if x.exported => WF_EXPORTED else if x.global => WF_HIDDEN else WF_LOCAL;
+        match x.kind {
+            .Code => if func[k] is not NONE {
+                number[k] = symbol_(WK_FUNC, flags);
+                put_uleb(&table, u64(func[k]));
+                put_name(&table, x.name)
+            }
+            .Extern => if used[k] {
+                number[k] = symbol_(if x.sig.len > 0 => WK_FUNC else WK_DATA, WF_UNDEFINED);
+                if x.sig.len > 0 => put_uleb(&table, u64(func[k])) else put_name(&table, x.name)
+            }
+            .Data(at) => {
+                d := &m.data[at];
+                size := d.size.max(u64(d.bytes.len));
+                name := if x.name.len > 0 => x.name else str.format("gm.{}", k);
+                number[k] = symbol_(WK_DATA, flags);
+                put_name(&table, name);
+                put_uleb(&table, u64(segment_count));
+                put_uleb(&table, 0);
+                put_uleb(&table, size);
+                segment_count += 1;
+                zero := d.relocs.len is 0 and all_zero(d.bytes.items);
+                put_name(&segments, str.format("{}.{}", if zero and not d.constant => ".bss" else if d.constant => ".rodata" else ".data", name));
+                put_uleb(&segments, u64(@ctz(d.align)));
+                put_uleb(&segments, 0);
+                data.extend([_]u8(0, W_I32_CONST, 0, W_END)[..]);
+                put_uleb(&data, size);
+                from := data.len;
+                data.extend(d.bytes.items);
+                for _ in u64(d.bytes.len)..size { data.push(0) }
+                for r in d.relocs {
+                    is_fn := m.is_function(r.sym);
+                    data_relocs.push(WasmReloc(kind: if is_fn => WR_TABLE_I32 else WR_MEM_I32, at: from + r.at.to(usize), index: r.sym, addend: r.addend));
+                    insist(not is_fn or r.addend is 0)
+                }
+            }
+        }
+    }
+    for k in 0..data_relocs.len { data_relocs[k].index = number[of[data_relocs[k].index]] }
+    bodies := list(u8);
+    put_uleb(&bodies, u64(code.len));
+    code_relocs := list(WasmReloc);
+    for c in code {
+        put_uleb(&bodies, u64(c.bytes.len));
+        from := bodies.len;
+        bodies.extend(c.bytes.items);
+        for x in c.fixes {
+            (kind, index) := match x.kind {
+                .WasmFunc => (WR_FUNC, number[of[x.sym]]),
+                .WasmTable => (WR_TABLE_SLEB, number[of[x.sym]]),
+                .WasmMem => (WR_MEM_SLEB, number[of[x.sym]]),
+                .WasmType => (WR_TYPE, x.sym),
+                .WasmGlobal => (WR_GLOBAL, if x.sym is GLOBAL_SP => sp else second_),
+                _ => trap("native: a place in another machine's code"),
+            };
+            code_relocs.push(WasmReloc(kind: kind, at: from + usize(x.at), index: index, addend: x.addend))
+        }
+    }
+    types := list(u8);
+    put_uleb(&types, u64(m.types.len));
+    for t in m.types {
+        types.push(0x60);
+        params := t.len - 1 - (if t[t.len - 1] is ':' => 0 else 1);
+        put_uleb(&types, u64(params));
+        for k in 0..params { types.push(wasm_code(t[k])) }
+        put_uleb(&types, u64(t.len - 1 - params));
+        if params + 1 < t.len { types.push(wasm_code(t[t.len - 1])) }
+    }
+    out := list(u8);
+    out.reserve(bodies.len + data.len + table.len + 4096);
+    out.extend([_]u8(0, 'a', 's', 'm', 1, 0, 0, 0)[..]);
+    put_wasm_section(&out, WS_TYPE, types.items);
+    all := list(u8);
+    put_uleb(&all, import_count);
+    all.extend(imports.items);
+    put_wasm_section(&out, WS_IMPORT, all.items);
+    put_wasm_section(&out, WS_FUNCTION, functions.items);
+    put_wasm_section(&out, WS_GLOBAL, [_]u8(1, wasm_code(WASM_I64), 1, W_I64_CONST, 0, W_END)[..]);
+    put_wasm_section(&out, WS_CODE, bodies.items);
+    put_wasm_section(&out, WS_DATA, data.items);
+    linking := list(u8);
+    put_uleb(&linking, 2);
+    info := list(u8);
+    put_uleb(&info, u64(segment_count));
+    info.extend(segments.items);
+    put_wasm_section(&linking, 5, info.items);
+    symbols := list(u8);
+    put_uleb(&symbols, u64(count));
+    symbols.extend(table.items);
+    put_wasm_section(&linking, 8, symbols.items);
+    put_custom(&out, "linking", linking.items);
+    // (The sections of code and data are the fifth and the sixth.)
+    put_relocs(&out, "reloc.CODE", 4, code_relocs.items);
+    put_relocs(&out, "reloc.DATA", 5, data_relocs.items);
+    features := list(string);
+    for f in ("mutable-globals", "nontrapping-fptoint", "sign-ext") { features.push(f) }
+    if m.simd { features.push("simd128") }
+    list_ := list(u8);
+    put_uleb(&list_, u64(features.len));
+    for f in features {
+        list_.push('+');
+        put_name(&list_, f)
+    }
+    put_custom(&out, "target_features", list_.items);
+    out
+}

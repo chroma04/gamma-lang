@@ -22,6 +22,7 @@ type_fn :: fn(g: ^Gen, kind: u8, t: Ty) -> u32 needs Alloc {
 /// Makes the function `type_fn` promised as `sym`.
 lower_type_fn :: fn(g: ^Gen, kind: u8, t: Ty, sym: u32) needs Alloc {
     b := new_body(g, sym);
+    b.f.ret = .I64;
     x := b.param(.I64);
     y := b.param(.I64);
     r := match kind {
@@ -67,8 +68,8 @@ less_at :: fn(b: ^Body, t: Ty, x, y: u32) -> u32 needs Alloc {
             }
         }
         .Slice(_, elem) => {
-            pn := b.get_mem(.I64, x, 8);
-            qn := b.get_mem(.I64, y, 8);
+            pn := b.get_usize(x, g.at.word);
+            qn := b.get_usize(y, g.at.word);
             p := b.readable(elem, b.get_ptr(x), pn);
             q := b.readable(elem, b.get_ptr(y), qn);
             shorter := b.cmp(.Ult, pn, qn);
@@ -138,7 +139,7 @@ mix_at :: fn(b: ^Body, t: Ty, a: u32, h0: u32, here: bool) -> u32 needs Alloc {
         .Tuple(elems, _) => for k, e in enumerate(elems) { h = b.mix_at(e, b.offset(a, offs[k]), h, false) }
         .Array(len, elem, _) => return b.mix_elems(elem, a, b.int(len.to(i64)), h),
         .Slice(_, elem) => {
-            n := b.get_mem(.I64, a, 8);
+            n := b.get_usize(a, g.at.word);
             return b.mix_elems(elem, b.readable(elem, b.get_ptr(a), n), n, b.mix_word(h, n))
         }
         .Optional(inner) => {
@@ -253,14 +254,15 @@ NICHE: u64 : 0xffff_ffff
 desc :: fn(g: ^Gen, t: Ty) -> u32 needs Alloc {
     if s? = g.descs.get(t.id) { return s }
     // The type may contain itself: the symbol first.
-    s := g.m.add_data("", new_data(8, true));
+    s := g.m.add_data("", g.new_table());
     g.descs.put(t.id, s);
+    w := g.at.word.to(usize);
     offs := g.s.layout(t).offsets;
     v := Desc(kind: KIND_OPAQUE, variants: list((u32, u32, i64)));
-    fields := new_data(8, true);
+    fields := g.new_table();
     field :: fn(name: u32, off: u64, ft: Ty) needs Alloc {
         fields.put_ptr(name);
-        put_int(&fields.bytes, off, 8);
+        put_int(&fields.bytes, off, w);
         fields.put_ptr(g.desc(ft))
     };
     match g.kind_of(t) {
@@ -334,26 +336,29 @@ desc :: fn(g: ^Gen, t: Ty) -> u32 needs Alloc {
         _ => { v.name = g.m.text(str.format("<{}>", g.s.tys.show(t))) }
     }
     if v.nfields > 0 { v.fields = g.shared(fields) }
-    vs := new_data(8, true);
+    vs := g.new_table();
     for (name, payload, tag) in v.variants {
         vs.put_ptr(name);
+        pad_to(&vs.bytes, 8);
         put_int(&vs.bytes, tag.bits(u64), 8);
-        vs.put_ptr(payload)
+        vs.put_ptr(payload);
+        pad_to(&vs.bytes, 8)
     }
-    d := new_data(8, true);
+    d := g.new_table();
     out := &d.bytes;
     flag :: fn(x: bool) needs Alloc => out.push(if x => 1 else 0);
     put_int(out, u64(v.kind), 4);
     put_int(out, g.size_of(t), 4);
-    put_int(out, g.align_of(t), 8);
+    put_int(out, g.align_of(t), w);
     d.put_ptr(v.name);
     put_int(out, u64(v.bits), 2);
     flag(v.signed);
-    pad_to(out, 8);
+    pad_to(out, w);
     d.put_ptr(v.elem);
     d.put_ptr(v.err);
+    pad_to(out, 8);
     put_int(out, v.len, 8);
-    put_int(out, v.nfields, 8);
+    put_int(out, v.nfields, w);
     d.put_ptr(v.fields);
     flag(v.named);
     pad_to(out, 4);

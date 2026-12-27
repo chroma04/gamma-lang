@@ -1,0 +1,144 @@
+// Where the fields of the runtime's structs are that the generated code reads and writes, for each
+// size of a pointer. `runtime/rt_native.c` asserts all of it.
+
+/// The offsets of the fields of the runtime's structs, each named after its struct (`gm_unwind`,
+/// `gm_frame`, `gm_node`, `gm_bt`, `gm_with`, `gm_fiber`), and the sizes of some of them.
+Layout :: struct {
+    /// The size of a pointer.
+    word: u64,
+    unw_kind: u64 = 0,
+    unw_frame: u64,
+    unw_label: u64,
+    unw_is_err: u64,
+    unw_code: u64,
+    unw_size: u64,
+    frame_clause_lit: u64,
+    frame_size: u64,
+    node_eff: u64 = 0,
+    node_kind: u64 = 4,
+    node_clauses: u64 = 8,
+    node_env: u64,
+    node_hctx: u64,
+    node_frame: u64,
+    node_label: u64,
+    node_result: u64,
+    node_fw: u64,
+    node_next: u64,
+    node_size: u64,
+    bt_prev: u64 = 0,
+    bt_fn: u64,
+    bt_file: u64,
+    bt_line: u64,
+    bt_col: u64,
+    bt_size: u64,
+    with_body_cx: u64,
+    with_event: u64,
+    with_event_fiber: u64,
+    with_next: u64,
+    with_size: u64,
+    fiber_frame: u64,
+    fiber_env: u64,
+    fiber_arg: u64,
+    fiber_fn: u64,
+    fiber_cx: u64,
+    fiber_inst: u64,
+}
+
+LAYOUT_64 :: Layout(
+    word: 8,
+    unw_frame: 8,
+    unw_label: 16,
+    unw_is_err: 20,
+    unw_code: 21,
+    unw_size: 24,
+    frame_clause_lit: 8,
+    frame_size: 16,
+    node_env: 16,
+    node_hctx: 24,
+    node_frame: 32,
+    node_label: 40,
+    node_result: 48,
+    node_fw: 56,
+    node_next: 64,
+    node_size: 72,
+    bt_fn: 8,
+    bt_file: 16,
+    bt_line: 24,
+    bt_col: 28,
+    bt_size: 32,
+    with_body_cx: 32,
+    with_event: 40,
+    with_event_fiber: 48,
+    with_next: 56,
+    with_size: 64,
+    fiber_frame: 120,
+    fiber_env: 128,
+    fiber_arg: 136,
+    fiber_fn: 144,
+    fiber_cx: 152,
+    fiber_inst: 160,
+)
+
+LAYOUT_32 :: Layout(
+    word: 4,
+    unw_frame: 4,
+    unw_label: 8,
+    unw_is_err: 12,
+    unw_code: 13,
+    unw_size: 16,
+    frame_clause_lit: 4,
+    frame_size: 8,
+    node_env: 12,
+    node_hctx: 16,
+    node_frame: 20,
+    node_label: 24,
+    node_result: 28,
+    node_fw: 32,
+    node_next: 36,
+    node_size: 40,
+    bt_fn: 4,
+    bt_file: 8,
+    bt_line: 12,
+    bt_col: 16,
+    bt_size: 20,
+    with_body_cx: 16,
+    with_event: 20,
+    with_event_fiber: 24,
+    with_next: 28,
+    with_size: 32,
+    fiber_frame: 60,
+    fiber_env: 64,
+    fiber_arg: 68,
+    fiber_fn: 72,
+    fiber_cx: 76,
+    fiber_inst: 80,
+)
+
+/// The offsets that a build with the options `o` uses.
+layout_of :: fn(o: ^const Options) -> Layout {
+    if o.arch is .Wasm { return LAYOUT_32 }
+    l := LAYOUT_64;
+    if o.safe {
+        // There, `fn` has a capability, and so have others before it.
+        l.fiber_cx = 200;
+        l.fiber_inst = 208
+    }
+    l
+}
+
+/// The type in memory of a pointer, and of a `usize`.
+ptr_mt :: fn(g: ^const Gen) -> Mt => if g.at.word is 4 => .U32 else .I64
+
+/// New constant data for pointers and numbers.
+new_table :: fn(g: ^const Gen) -> Data needs Alloc {
+    d := new_data(8, true);
+    d.word = g.at.word;
+    d
+}
+
+/// What marks the address of a plain function where one with a context is expected
+/// (`GM_PTR_TAG_BIT` in `runtime/gm_rt.h`): a bit that no address of a function has. In
+/// WebAssembly, that address is a number counted from 1.
+fn_mark :: fn(g: ^const Gen) -> i64 => if g.opts.arch is .Wasm => WASM_FN_MARK else 1
+
+WASM_FN_MARK: i64 : 0x8000_0000
