@@ -1,0 +1,33 @@
+// Functions named or pointed to as the sink of `@write` (§21.6.1): those that take no context
+// are called as C functions are.
+
+#global
+seen: [64]u8 = [64]u8(..0)
+#global
+used: usize = 0
+
+keep :: fn(s: []const u8) needs Sys {
+    for c in s {
+        seen[used] = c;
+        used += 1
+    }
+}
+
+short :: fn(s: []const u8) { if s.len > 4 { @unreachable() } }
+
+twice :: fn(f: fn(s: []const u8), s: []const u8) {
+    f(s);
+    @write(f, "{}|{}", s.len, s)
+}
+
+show :: fn(s: []const u8) needs Out { print("<{}>", s) }
+
+main :: fn() needs Out + Sys {
+    @write(keep, "{} and {:>4}|", "text", 12);
+    p := keep;
+    @write(p, "{}", 2.5);
+    print("{}\n", string(seen[..used]));
+    @write(short, "{}", 12);
+    twice(short, "more");
+    @write(show, "{}, {}\n", 1, "two")
+}

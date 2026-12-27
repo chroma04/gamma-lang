@@ -479,6 +479,9 @@ bool gm_nt_table_fn(void *code, void *env, gm_node *cx, const gm_tmpl *t, const 
 
 typedef void (*gm_nt_clause)(void *env, gm_node *cx, gm_node *inst, const uint8_t *p, size_t n);
 
+/* A string as C passes one: a plain function is called as a C function. */
+typedef struct { const uint8_t *p; size_t n; } gm_nt_string;
+
 /* These return whether an exit is in progress. */
 bool gm_nt_text(gm_node *cx, const gm_nt_sink *s, const uint8_t *p, size_t n) {
     if (n == 0) return false;
@@ -495,7 +498,7 @@ bool gm_nt_text(gm_node *cx, const gm_nt_sink *s, const uint8_t *p, size_t n) {
 
 bool gm_nt_text_fn(void *code, void *env, gm_node *cx, const uint8_t *p, size_t n) {
     if (n == 0) return false;
-    if ((uintptr_t)code & 1) ((void (*)(const uint8_t *, size_t))((uintptr_t)code - 1))(p, n);
+    if ((uintptr_t)code & 1) ((void (*)(gm_nt_string))((uintptr_t)code - 1))((gm_nt_string){p, n});
     else ((gm_nt_clause)code)(env, cx, NULL, p, n);
     return gm_unw.kind != GM_NONE;
 }

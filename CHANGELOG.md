@@ -243,6 +243,8 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- **`@write` to a function by its name** (`@write(keep, "{}", 12)`) or through a function pointer
+  stopped the compiler; it works now, as the sink may be any `fn(bytes: []const u8)`.
 - **The native back end could take forever on a long chain of conditions** joined with `&`, `|`
   or `~`, gave a wrong result for some masks of masks (`x & 1 & 255` was `x` where `x` has 8
   bits), and on x86-64 stopped at some comparisons with 64-bit constants.
