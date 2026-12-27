@@ -26,7 +26,6 @@ Hints :: sema.Hints
 Ty :: types.Ty
 TyKind :: types.TyKind
 EffectRef :: types.EffectRef
-EffectSet :: types.EffectSet
 Expr :: tir.Expr
 
 /// A construct the C back end cannot translate.
@@ -99,18 +98,14 @@ pub Gen :: struct {
     pub steady: ?List([]bool) = null,
     /// Constant large arguments, in static storage `gm_kN` (see `constarg.gm`).
     pub site_consts: List(SiteConst),
-    /// The specializations interned so far, by number, and the numbers by key.
-    pub spec_keys: List(SpecKey),
-    spec_ids: hash_map.HashMap((u32, bool, u32, u32), u32),
+    /// The specializations.
+    pub specs: lir.Specs,
     /// Specialized clones requested so far, and those still to generate.
     clones: hash_map.HashMap((u32, u32), bool),
     spec_queue: List((u32, u32)),
     /// Handler literals and declarations whose table of clause clones for a specialization was emitted.
     spec_tables: hash_map.HashMap((u32, u32), bool),
     spec_decl_tables: hash_map.HashMap((u32, u32), bool),
-    /// Memo of `clause_may_exit`, by clause and specialization (see `spec_slot`): `1`
-    /// while being computed, `2` false, `3` true.
-    exits: hash_map.HashMap((u32, u32), u8),
     /// The locals that function literals or handler clauses reach through their
     /// environment, by function and local (computed on first use, see `frame_locals`).
     pub captured: ?hash_map.HashMap((u32, u32), bool) = null,
@@ -223,13 +218,11 @@ generate_entries :: fn(p: ^Prog, entries: []const u32, select: bool, opts: Optio
         frames_done: list(bool),
         pure_memo: hash_map.hash_map(u32, u8),
         site_consts: list(SiteConst),
-        spec_keys: list(SpecKey),
-        spec_ids: hash_map.hash_map((u32, bool, u32, u32), u32),
         clones: hash_map.hash_map((u32, u32), bool),
         spec_queue: list((u32, u32)),
         spec_tables: hash_map.hash_map((u32, u32), bool),
         spec_decl_tables: hash_map.hash_map((u32, u32), bool),
-        exits: hash_map.hash_map((u32, u32), u8),
+        specs: lir.new_specs(p),
         handler_tables: list(u8),
         tmp_names: list(string),
         frame_names: list(string),
@@ -364,31 +357,6 @@ queue_spec :: fn(g: ^Gen, f: u32, s: u32) -> string needs Alloc {
         g.spec_queue.push((f, s))
     }
     g.spec_name(f, s)
-}
-
-/// The number of specialization `key`.
-spec :: fn(g: ^Gen, key: SpecKey) -> u32 needs Alloc {
-    k := (key.hid, key.is_decl, key.eff, spec_slot(key.outer));
-    if s? = g.spec_ids.get(k) { return s }
-    s := g.spec_keys.len.to(u32);
-    g.spec_keys.push(key);
-    g.spec_ids.put(k, s);
-    s
-}
-
-spec_key :: fn(g: ^const Gen, s: u32) -> SpecKey => g.spec_keys[s]
-
-/// How many specializations `s` is nested in, itself included.
-spec_depth :: fn(g: ^const Gen, s: u32) -> u32 {
-    key := g.spec_key(s);
-    if o? = key.outer { return 1 + g.spec_depth(o) }
-    1
-}
-
-/// `outer` as part of a hash key: `0` for none, else the specialization's number plus one.
-spec_slot :: fn(outer: ?u32) -> u32 {
-    if o? = outer { return o + 1 }
-    0
 }
 
 /// The C name of clause `c` of a handler whose node is the context `outer` is specialized
@@ -873,123 +841,13 @@ gen_entry :: fn(g: ^Gen, entry: u32, n: usize) -> Unsup!string needs sema.Load {
 // Calling conventions
 // ---------------------------------------------------------------------------------
 
-/// Whether a call of clause `c`, as a clone specialized for `outer` when given, may return
-/// with an exit in progress. False only when that is certain: its body leaves only
-/// locally, and its calls and performs reach only code that does too. The caller then
-/// needs no test of `gm_unw` after the call.
-clause_may_exit :: fn(g: ^Gen, c: u32, outer: ?u32) -> bool needs Alloc {
-    key := (c, spec_slot(outer));
-    if m? = g.exits.get(key) {
-        // Recursion: assume the worst.
-        return m is not 2
-    }
-    g.exits.put(key, 1);
-    r := true;
-    if b? = g.prog.func(c).body { r = g.expr_may_exit(b, outer) }
-    g.exits.put(key, if r => 3 else 2);
-    r
-}
-
-/// Whether evaluating `e` in a function whose context is the node of `spec` may leave it
-/// by a non-local exit, or return from a call with one in progress.
-expr_may_exit :: fn(g: ^Gen, e: ^Expr, spec_: ?u32) -> bool needs Alloc {
-    match e.kind {
-        .Break(b) => match b.target {
-            .InstallingWith => return true,
-            .Label(levels, _) => if levels > 0 { return true }
-        }
-        .Continue(.Label(levels, _)) => if levels > 0 { return true }
-        .Continue(.InstallingWith) => {}
-        .Return(levels, _) => if levels > 0 { return true }
-        .Try(t) => if t.levels > 0 { return true }
-        // Handlers change the context, and fibers and continuations exit through the
-        // runtime.
-        .With(_) => .Resume(_) => .Cancel(_) => return true,
-        .Builtin(.Fiber, _) => return true,
-        // The sink is a perform or a function value.
-        .Write(_) => return true,
-        .Call(callee, _) => {
-            may := false;
-            match callee {
-                .Fn(f) => { may = g.may_unwind(f) }
-                .Indirect(_) => { may = true }
-                .Perform(eff, op) => {
-                    may = true;
-                    if s? = spec_ {
-                        if not g.prog.is_ctl(eff.eff, op) {
-                            key := g.spec_key(s);
-                            clauses := spec_clauses(g.prog, key.hid, key.is_decl);
-                            if usize(op) < clauses.len and g.effect_id(&eff) is key.eff {
-                                may = g.clause_may_exit(clauses[op], key.outer)
-                            }
-                        }
-                    }
-                }
-            }
-            if may { return true }
-        }
-        _ => {}
-    }
-    tir.any_child(e, fn(c: ^Expr) -> bool => g.expr_may_exit(c, spec_))
-}
-
-/// True if calls to `f` (as clone `spec_` when given) can leave by a non-local exit.
-/// A specialized named function whose only non-`Sys` effect is the handled effect cannot
-/// unwind when none of the handler's clauses can exit.
-may_unwind_spec :: fn(g: ^Gen, f: u32, spec_: ?u32) -> bool needs Alloc {
-    if not g.may_unwind(f) { return false }
-    s := spec_ or return true;
-    def := g.prog.func(f);
-    if not (def.kind is .Named) or def.parent is not null { return true }
-    for p in def.params {
-        if g.ty.kind(def.locals[p].ty) is .Fn(_) { return true }
-    }
-    key := g.spec_key(s);
-    for e in def.effects.effects {
-        if g.prog.ambient.sys is not e.eff and g.effect_id(&e) is not key.eff { return true }
-    }
-    heff := spec_effect(g.prog, key.hid, key.is_decl);
-    clauses := spec_clauses(g.prog, key.hid, key.is_decl);
-    for op, c in enumerate(clauses) {
-        if g.prog.is_ctl(heff.eff, op.to(u32)) { return true }
-        if g.clause_may_exit(c, key.outer) { return true }
-    }
-    false
-}
-
-/// True if calls to `f` can leave by a non-local exit (Appendix D.2). A function that
-/// performs nothing itself can still leave that way through a second-class function it
-/// is passed, which may perform the caller's effects (§11.6).
-may_unwind :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
-    def := g.prog.func(f);
-    match def.kind {
-        .Foreign(_) => false,
-        .Clause => .Literal => true,
-        .Named => {
-            if not g.within_sys(&def.effects) { return true }
-            for p in def.params {
-                if g.ty.kind(def.locals[p].ty) is .Fn(_) { return true }
-            }
-            false
-        }
-    }
-}
-
-/// True if every effect of `set` is `Sys`.
-within_sys :: fn(g: ^const Gen, set: ^const EffectSet) -> bool {
-    for e in set.effects {
-        if g.prog.ambient.sys is not e.eff { return false }
-    }
-    true
-}
-
 /// Whether `f` has the plain C calling convention: a function (or non-capturing literal)
 /// whose effects are at most `{Sys}`, so it can be a C callback (§19.1).
 is_plain :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
     def := g.prog.func(f);
     match def.kind {
         .Foreign(_) => true,
-        .Named => .Literal => def.parent is null and g.within_sys(&def.effects),
+        .Named => .Literal => def.parent is null and lir.within_sys(g.prog, &def.effects),
         .Clause => false,
     }
 }

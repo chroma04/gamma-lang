@@ -103,10 +103,13 @@ pub empty_slice :: fn(T: type) -> []T {
 tag :: fn(raw: [^]u8, a: Allocator, site: SourceLocation) {
     @alloc_tag(raw, a.data, a.vt.cast(rawptr), site.file, site.line, site.column);
     // The test allocator remembers where each block came from, to report leaks.
-    if a.vt.cast(rawptr) is (&TRACKING).cast(rawptr) {
-        t := a.data.cast(^TestTracker);
-        if b? = t.blocks.get_ptr(raw.addr()) { b.site = site }
-    }
+    if a.vt.cast(rawptr) is (&TRACKING).cast(rawptr) { a.data.cast(^TestTracker).set_site(raw, site) }
+}
+
+// A function of its own, so that `tag` is small enough to be inlined.
+#cold
+set_site :: fn(t: ^TestTracker, raw: [^]u8, site: SourceLocation) {
+    if b? = t.blocks.get_ptr(raw.addr()) { b.site = site }
 }
 
 /// A new object holding `init`.

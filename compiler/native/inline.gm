@@ -228,7 +228,7 @@ splice :: fn(f: ^Fn, b: u32, at: usize, c: ^const Fn) -> u32 needs Alloc {
         f.blocks[blocks[x]].cold = cold or c.blocks[x].cold;
         for w in c.blocks[x].ins {
             i := &c.ins[w];
-            values[w] = if i.op is .Param => args[i.x] & ~STACK_ARG else f.new_ins(i^)
+            values[w] = if i.op is .Param => args[i.x] & ~ARG_FLAGS else f.new_ins(i^)
         }
     }
     slots := f.slots.len.to(u32);
@@ -254,7 +254,7 @@ splice :: fn(f: ^Fn, b: u32, at: usize, c: ^const Fn) -> u32 needs Alloc {
                 .AddO => .SubO => .MulO => .Check => .Trap => { j.x += sites }
                 .Phi => .Call => {
                     j.x = f.pool.len.to(u32);
-                    for a in c.args_of(i) { f.pool.push(if a is NONE => NONE else values[a & ~STACK_ARG] | (a & STACK_ARG)) }
+                    for a in c.args_of(i) { f.pool.push(if a is NONE => NONE else values[a & ~ARG_FLAGS] | (a & ARG_FLAGS)) }
                 }
                 .Switch => {
                     j.x = f.pool.len.to(u32);

@@ -63,7 +63,7 @@ drop_copies :: fn(f: ^Fn) {
             if has_args(i.op) {
                 for k in i.x..i.x + i.n {
                     x := f.pool[k];
-                    if x is not NONE { f.pool[k] = of(x & ~STACK_ARG) | (x & STACK_ARG) }
+                    if x is not NONE { f.pool[k] = of(x & ~ARG_FLAGS) | (x & ARG_FLAGS) }
                 }
             }
         }
@@ -141,7 +141,7 @@ rename_operands :: fn(o: ^Opt, v: u32) {
     if has_args(i.op) {
         for x in i.x..i.x + i.n {
             y := f.pool[x];
-            if y is not NONE { f.pool[x] = o.find(y & ~STACK_ARG) | (y & STACK_ARG) }
+            if y is not NONE { f.pool[x] = o.find(y & ~ARG_FLAGS) | (y & ARG_FLAGS) }
         }
     }
 }
@@ -209,12 +209,15 @@ type_within :: fn(a: Mt, b: Mt) -> bool => match a {
 }
 
 /// Whether `v` is 0 or 1.
-is_bool_val :: fn(f: ^const Fn, v: u32) -> bool {
+is_bool_val :: fn(f: ^const Fn, v: u32, depth: u32 = 0) -> bool {
     i := &f.ins[v];
     match i.op {
         .Cmp => .Fcmp => true,
         .Iconst => i.imm is 0 or i.imm is 1,
-        .And => .Or => .Xor => if i.b is NONE => (i.imm is 0 or i.imm is 1) and (i.op is .And or is_bool_val(f, i.a)) else is_bool_val(f, i.a) and is_bool_val(f, i.b),
+        .And => .Or => .Xor => {
+            if i.b is NONE { return (i.imm is 0 or i.imm is 1) and (i.op is .And or (depth < 6 and is_bool_val(f, i.a, depth + 1))) }
+            depth < 6 and is_bool_val(f, i.a, depth + 1) and is_bool_val(f, i.b, depth + 1)
+        }
         _ => false,
     }
 }
@@ -620,11 +623,14 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
                 .And => {
                     if y is 0 { return int(0) }
                     if y is -1 { return copy(i.a) }
+                    m := y;
                     if y > 0 and x.op is .And and x.b is NONE {
-                        i.imm = y & x.imm;
+                        m = y & x.imm;
+                        if m is 0 { return int(0) }
+                        i.imm = m;
                         i.a = x.a
                     }
-                    if (y is 0xff and fits_type(f, i.a, .U8)) or (y is 0xffff and fits_type(f, i.a, .U16)) or (y is 1 and is_bool_val(f, i.a)) { copy(i.a) }
+                    if (m is 0xff and fits_type(f, i.a, .U8)) or (m is 0xffff and fits_type(f, i.a, .U16)) or (m is 1 and is_bool_val(f, i.a)) { copy(i.a) }
                 }
                 .Or => if y is 0 { copy(i.a) }
                 _ => {
@@ -827,6 +833,17 @@ fold_address :: fn(o: ^Opt, i: ^Ins) {
     }
 }
 
+/// Whether `x` and `y` are the addresses of two different pieces of static data.
+distinct_data :: fn(o: ^const Opt, x, y: ^const Ins) -> bool {
+    starts :: fn(i: ^const Ins) -> bool {
+        if i.op is not .Sym or i.imm is not 0 { return false }
+        .Data(d) = o.m.syms[i.x].kind else return false;
+        found := &o.m.data[d];
+        found.bytes.len > 0 or found.size > 0
+    };
+    starts(x) and starts(y) and x.x is not y.x
+}
+
 /// Simplifies the comparison in `v` (a `Cmp`, `Check` or `BrCmp`).
 fold_cmp :: fn(o: ^Opt, v: u32) needs Alloc {
     f := o.f;
@@ -851,6 +868,7 @@ fold_cmp :: fn(o: ^Opt, v: u32) needs Alloc {
     }
     known: ?bool = null;
     if i.b is i.a and i.b is not NONE { known = i.cc in (.Eq, .Le, .Ge, .Ule, .Uge) }
+    if i.b is not NONE and i.cc in (.Eq, .Ne) and distinct_data(o, &f.ins[i.a], &f.ins[i.b]) { known = i.cc is .Ne }
     if i.b is NONE {
         x := &f.ins[i.a];
         if x.op is .Iconst { known = eval_cc(i.cc, x.imm, i.imm) }

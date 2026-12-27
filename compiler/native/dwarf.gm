@@ -31,16 +31,24 @@ pub Mark :: struct {
     pos: u32,
 }
 
+/// From `at` on, the caller's stack pointer is `off` from this one, or if there is a `reg`, by
+/// its number in DWARF, the caller's value of that is `off` bytes below the caller's stack pointer.
+pub FrameRule :: struct {
+    at: u32,
+    reg: u8 = NOREG,
+    off: i64,
+}
+
 /// What `emit.gm` tells about the code of a function.
 pub CodeDebug :: struct {
     marks: List(Mark),
-    /// From an offset on, how far the caller's stack pointer is from this one.
-    cfa: List((u32, i64)),
+    /// How to find the caller and its registers, in the order of the code.
+    frame: List(FrameRule),
     /// Where each slot is, from the caller's stack pointer, and its alignment.
     slots: List((i64, u64)),
 }
 
-new_code_debug :: fn() -> CodeDebug needs Alloc => CodeDebug(marks: list(Mark), cfa: list((u32, i64)), slots: list((i64, u64)))
+new_code_debug :: fn() -> CodeDebug needs Alloc => CodeDebug(marks: list(Mark), frame: list(FrameRule), slots: list((i64, u64)))
 
 // The kinds of entries of `.debug_info`: the tag, whether it has children, and its attributes
 // with their forms, in the order that they are written.
@@ -656,7 +664,7 @@ line_table :: fn(d: ^Dwarf, code: []const ^const Code, bases: []const u64, end: 
 
 /// How to find the caller of each function: `code_at` gets the places of its address, and
 /// `cie_at` those of the offset of the common part.
-frame_table :: fn(code: []const ^const Code, code_at: ^List(usize), cie_at: ^List(usize)) -> List(u8) needs Alloc {
+frame_table :: fn(arch: Arch, code: []const ^const Code, code_at: ^List(usize), cie_at: ^List(usize)) -> List(u8) needs Alloc {
     out := list(u8);
     cie := list(u8);
     put_int(&cie, 0xffff_ffff, 4);
@@ -666,14 +674,18 @@ frame_table :: fn(code: []const ^const Code, code_at: ^List(usize), cie_at: ^Lis
     cie.push(0);
     uleb(&cie, 1);
     sleb(&cie, -8);
-    uleb(&cie, 16);
-    // The caller's stack pointer is 8 above this one, under it the return address.
-    for x in [_]u8(0x0c, 7, 8, 0x80 | 16, 1) { cie.push(x) }
+    if arch is .X64 {
+        uleb(&cie, 16);
+        // The caller's stack pointer is 8 above this one, under it the return address.
+        for x in [_]u8(0x0c, 7, 8, 0x80 | 16, 1) { cie.push(x) }
+    } else {
+        uleb(&cie, 30);
+        // The caller's stack pointer is this one, and the return address in its register.
+        for x in [_]u8(0x0c, 31, 0) { cie.push(x) }
+    }
     pad_entry :: fn(b: ^List(u8)) needs Alloc { while (b.len + 4) % 8 is not 0 { b.push(0) } };
     pad_entry(&cie);
     sized(&out, cie.items);
-    // The numbers of the registers in DWARF.
-    NUMBERS :: [16]u8(0, 2, 1, 3, 7, 6, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15);
     for c in code {
         cie_at.push(out.len + 4);
         code_at.push(out.len + 8);
@@ -682,23 +694,22 @@ frame_table :: fn(code: []const ^const Code, code_at: ^List(usize), cie_at: ^Lis
         put_int(&f, 0, 8);
         put_int(&f, u64(c.bytes.len), 8);
         at: u32 = 0;
-        cfa: i64 = 8;
-        for k, e in enumerate(c.debug.cfa) {
-            if e.0 > at {
+        for r in c.debug.frame {
+            if r.at > at {
                 f.push(4);
-                put_int(&f, u64(e.0 - at), 4);
-                at = e.0
+                put_int(&f, u64(r.at - at), 4);
+                at = r.at
             }
-            if e.1 is not cfa {
+            if r.reg is NOREG {
                 f.push(0x0e);
-                uleb(&f, e.1.bits(u64));
-                cfa = e.1
+                uleb(&f, r.off.bits(u64));
+                continue
             }
-            // The first are the pushes of the prologue.
-            if k < c.pushed.len {
-                f.push(0x80 | NUMBERS[c.pushed[k]]);
-                uleb(&f, u64(k) + 2)
+            if r.reg < 64 { f.push(0x80 | r.reg) } else {
+                f.push(0x05);
+                uleb(&f, u64(r.reg))
             }
+            uleb(&f, (r.off / 8).bits(u64))
         }
         pad_entry(&f);
         sized(&out, f.items)
@@ -780,7 +791,8 @@ add_debug :: fn(g: ^Gen, secs: ^List(Section), code: []const ^const Code, places
     lines := d.line_table(code, bases.items, u64(end), &text_at);
     code_at := list(usize);
     cie_at := list(usize);
-    frames := frame_table(code, &code_at, &cie_at);
+    kinds := relocs_of(g.opts.arch);
+    frames := frame_table(g.opts.arch, code, &code_at, &cie_at);
     section :: fn(name: string, bytes: List(u8)) -> u32 needs Alloc {
         secs.push(Section(name: name, kind: 1, flags: 0, bytes: bytes, align: 1, relocs: list(ElfReloc)));
         secs.len.to(u32)
@@ -788,19 +800,19 @@ add_debug :: fn(g: ^Gen, secs: ^List(Section), code: []const ^const Code, places
     abbrev := section(".debug_abbrev", abbrev_table());
     ranges := section(".debug_ranges", d.ranges);
     line := section(".debug_line", lines);
-    secs[line - 1].relocs.push(ElfReloc(at: u64(text_at), kind: R_64, sym: TEXT + 1, section: true, addend: 0));
+    secs[line - 1].relocs.push(ElfReloc(at: u64(text_at), kind: kinds.r64, sym: TEXT + 1, section: true, addend: 0));
     frame := section(".debug_frame", frames);
     secs[frame - 1].align = 8;
     fr := &secs[frame - 1].relocs;
-    for at in cie_at { fr.push(ElfReloc(at: u64(at), kind: R_32, sym: frame, section: true, addend: 0)) }
-    for k, at in enumerate(code_at) { fr.push(ElfReloc(at: u64(at), kind: R_64, sym: TEXT + 1, section: true, addend: bases[k].to(i64))) }
+    for at in cie_at { fr.push(ElfReloc(at: u64(at), kind: kinds.r32, sym: frame, section: true, addend: 0)) }
+    for k, at in enumerate(code_at) { fr.push(ElfReloc(at: u64(at), kind: kinds.r64, sym: TEXT + 1, section: true, addend: bases[k].to(i64))) }
     info := section(".debug_info", d.info);
     ir := &secs[info - 1].relocs;
-    ir.push(ElfReloc(at: u64(abbrev_at), kind: R_32, sym: abbrev, section: true, addend: 0));
-    for r in d.code_refs { ir.push(ElfReloc(at: u64(r.0), kind: R_64, sym: TEXT + 1, section: true, addend: r.1.to(i64))) }
-    for r in d.data_refs { ir.push(ElfReloc(at: u64(r.0), kind: R_64, sym: places[r.1].section + 1, section: true, addend: places[r.1].at.to(i64))) }
-    for at in d.line_refs { ir.push(ElfReloc(at: u64(at), kind: R_32, sym: line, section: true, addend: 0)) }
-    for r in d.range_refs { ir.push(ElfReloc(at: u64(r.0), kind: R_32, sym: ranges, section: true, addend: r.1.to(i64))) }
+    ir.push(ElfReloc(at: u64(abbrev_at), kind: kinds.r32, sym: abbrev, section: true, addend: 0));
+    for r in d.code_refs { ir.push(ElfReloc(at: u64(r.0), kind: kinds.r64, sym: TEXT + 1, section: true, addend: r.1.to(i64))) }
+    for r in d.data_refs { ir.push(ElfReloc(at: u64(r.0), kind: kinds.r64, sym: places[r.1].section + 1, section: true, addend: places[r.1].at.to(i64))) }
+    for at in d.line_refs { ir.push(ElfReloc(at: u64(at), kind: kinds.r32, sym: line, section: true, addend: 0)) }
+    for r in d.range_refs { ir.push(ElfReloc(at: u64(r.0), kind: kinds.r32, sym: ranges, section: true, addend: r.1.to(i64))) }
     if g.opts.gdb_script.len > 0 {
         // An inline Python script, which gdb loads with the executable where its auto-load
         // safe path allows.

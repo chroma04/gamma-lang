@@ -36,8 +36,10 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
         descs: hash_map.hash_map(u32, u32),
         files: hash_map.hash_map(u32, u32),
         type_fns: hash_map.hash_map((u8, u32), u32),
-        handler_syms: hash_map.hash_map(u32, u32),
-        decl_syms: hash_map.hash_map(u32, u32),
+        specs: lir.new_specs(p),
+        clones: hash_map.hash_map((u32, u32), u32),
+        handler_syms: hash_map.hash_map((u32, u32), u32),
+        decl_syms: hash_map.hash_map((u32, u32), u32),
         statics: hash_map.hash_map(string, u32),
         globals: list(u32),
         cells: hash_map.hash_map(usize, (u32, Ty)),
@@ -106,10 +108,10 @@ heap_arena :: fn() -> arena.Arena needs Alloc {
 /// Translates one thing.
 lower_job :: fn(g: ^Gen, job: Job) -> Unsup!() needs sema.Load {
     match job {
-        .Fn(f) => try g.lower_fn(f),
+        .Fn(f, spec_) => try g.lower_fn(f, spec_),
         .Wrapper(f) => try g.lower_c_entry(f, g.c_syms[f]),
         .TypeFn(kind, ty, sym) => g.lower_type_fn(kind, ty, sym),
-        .DeclClause(d, op, sym) => g.lower_decl_clause(d, op, sym),
+        .DeclClause(d, op, spec_, sym) => g.lower_decl_clause(d, op, spec_, sym),
         .Cell(cell, ty, sym) => g.m.set_data(sym, try g.value_data(cell.v, ty, 1, true)),
     }
 }
@@ -137,8 +139,8 @@ copy_fn :: fn(f: ^const Fn) -> Fn needs Alloc {
 kept :: fn(c: ^const Code) -> Code needs Alloc {
     tables := list((u32, []u32));
     for t in c.tables { tables.push((t.0, copied(t.1).items)) }
-    debug := CodeDebug(marks: copied(c.debug.marks.items), cfa: copied(c.debug.cfa.items), slots: copied(c.debug.slots.items));
-    Code(sym: c.sym, bytes: copied(c.bytes.items), fixes: copied(c.fixes.items), cold: c.cold, tables: tables, pushed: dupe(c.pushed), debug: debug)
+    debug := CodeDebug(marks: copied(c.debug.marks.items), frame: copied(c.debug.frame.items), slots: copied(c.debug.slots.items));
+    Code(sym: c.sym, bytes: copied(c.bytes.items), fixes: copied(c.fixes.items), cold: c.cold, tables: tables, debug: debug)
 }
 
 copied :: fn(T: type, xs: []const T) -> List(T) needs Alloc {
@@ -282,44 +284,47 @@ lower_c_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
     b := new_body(g, sym);
     how := g.c_passing(def.ret);
     out := NONE;
-    ints: usize = 0;
-    floats: usize = 0;
+    from := CArgs(arch: g.opts.arch);
     if how is .Address {
-        out = b.param(.I64);
-        ints = 1
+        if g.opts.arch is .A64 { b.f.result_param = 0 } else { from.ints = 1 }
+        out = b.param(.I64)
     }
     vals := list(Val);
     tys := list(Ty);
+    stacked :: fn() needs Alloc => b.f.on_stack.push(b.f.params.len.to(u32));
     for p in def.params {
         t := def.locals[p].ty;
         tys.push(t);
-        pw := g.c_passing(t);
-        if pw is .Nothing {
-            vals.push(.Unit);
-            continue
-        }
-        regs := false;
-        if .Words(ws) = pw {
-            (i, x) := count_words(ws);
-            regs = ws.len is 1 or (ints + i <= 6 and floats + x <= 8);
-            if regs {
-                ints += i;
-                floats += x;
+        match from.place_c(g, t) {
+            .Nothing => vals.push(.Unit),
+            .Copy(on_stack) => {
+                if on_stack { stacked() }
+                vals.push(.At(b.param(.I64)))
+            }
+            .Regs(ws, skip) => {
+                if skip { _ = b.param(.I64) }
                 vs := list(u32);
                 for w in ws { vs.push(b.param(w.mt)) }
-                vals.push(b.from_words(t, ws, vs.items, true));
-                continue
+                vals.push(b.from_words(t, ws, vs.items, true))
+            }
+            .Stack(n, skip) => {
+                if skip {
+                    stacked();
+                    _ = b.param(.I64)
+                }
+                if .Scalar(_) = g.rep_of(t) and .Words(ws) = g.c_passing(t) {
+                    stacked();
+                    vals.push(b.from_words(t, ws, [_]u32(b.param(ws[0].mt))[..], true));
+                    continue
+                }
+                s := b.slot_bytes(n * 8, g.align_of(t).max(8));
+                for k in 0..n {
+                    stacked();
+                    b.set_mem(.I64, s, b.param(.I64), k * 8)
+                }
+                vals.push(.At(s))
             }
         }
-        // On the stack, in whole words.
-        size := g.size_of(t);
-        n := (size + 7) / 8;
-        s := b.slot_bytes(n * 8, g.align_of(t).max(8));
-        for k in 0..n {
-            b.f.on_stack.push(b.f.params.len.to(u32));
-            b.set_mem(.I64, s, b.param(.I64), k * 8)
-        }
-        vals.push(.At(s))
     }
     // An exit in progress is the caller's to look for.
     r := b.invoke(Target(sym: g.fn_sym(f)), vals.items, tys.items, def.ret);
@@ -330,6 +335,11 @@ lower_c_entry :: fn(g: ^Gen, f: u32, sym: u32) -> Unsup!() needs sema.Load {
             b.end(Ins(op: .Ret, ty: .I64, a: out))
         }
         .Words(ws) => {
+            if ws.len > 2 {
+                b.f.inline = false;
+                b.end(Ins(op: .Ret, ty: .None, c: b.addr_of(def.ret, r), scale: ws.len.to(u8), ty2: float_of_size(ws[0].n)));
+                return if u? = b.failed => !u else g.add_fn(&b.f)
+            }
             got := list(u32);
             b.push_words(def.ret, r, how, &got);
             b.end(b.ret_ins(ws, fn(k: usize) -> u32 => got[k]))

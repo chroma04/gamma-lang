@@ -98,8 +98,8 @@ binary_simd :: fn(b: ^Body, t: Ty, op: tir.BinOp, x, y: u32) -> ?Val needs Alloc
         // Without checks an overflow may do anything.
         wraps :: fn(fl: ast.Flavor) -> bool => fl is .Wrap or (fl is .Checked and not b.g.opts.checks);
         match op {
-            .Add(fl) => if not wraps(fl) { return null } else if l.size is 8 { 0x66d4 } else { by_size(0x66fc, l.size) }
-            .Sub(fl) => if wraps(fl) => by_size(0x66f8, l.size) else return null,
+            .Add(fl) => if not wraps(fl) { return null } else if l.size is 8 { PADDQ } else { by_size(PADDB, l.size) }
+            .Sub(fl) => if wraps(fl) => by_size(PSUBB, l.size) else return null,
             .Mul(fl) => if wraps(fl) and l.size is 2 => PMULLW else return null,
             .BitAnd => PAND,
             .BitOr => POR,
@@ -118,8 +118,9 @@ shift_simd :: fn(b: ^Body, t: Ty, left: bool, x, by: u32) -> ?Val needs Alloc {
     n := b.g.parts_of(t) or return null;
     l := b.g.lane_kind(b.g.lanes_of(t).lane) or return null;
     if l.size is 1 or (l.size is 8 and l.signed and not left) { return null }
-    base: u32 = if left => 0x66f0 else if l.signed => 0x66e0 else 0x66d0;
-    code := by_size(base, l.size);
+    base := if left => PSLLW else if l.signed => PSRAW else PSRLW;
+    // These start with lanes of 2 bytes.
+    code := by_size(base - 1, l.size);
     count := b.add(Ins(op: .BitsToF, ty: .F64, a: by));
     b.make_parts_of(t, n, fn(k: u64) -> u32 needs Alloc => b.vop(code, b.part(x, k), count))
 }
@@ -260,9 +261,9 @@ least_simd :: fn(b: ^Body, t: Ty, min_: bool, x, y: u32) -> ?Val needs Alloc {
     l := b.g.lane_kind(b.g.lanes_of(t).lane) or return null;
     if l.float { return null }
     code: u32 = if l.size is 1 and not l.signed {
-        if min_ => PMINUB else 0x66de
+        if min_ => PMINUB else PMAXUB
     } else if l.size is 2 and l.signed {
-        if min_ => 0x66ea else 0x66ee
+        if min_ => PMINSW else PMAXSW
     } else { return null };
     b.make_parts_of(t, n, fn(k: u64) -> u32 needs Alloc {
         p := b.part(x, k);

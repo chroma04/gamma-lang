@@ -14,7 +14,7 @@
 //! - `backend: interp` runs the case only on the interpreter. By default it also
 //!   runs through the C back end (`--backend=c`), where a C compiler is available
 //!   and `GAMMA_TEST_C` is not 0, and through the native back end (`--backend=native`) on
-//!   x86-64 Linux, and all must give the same result.
+//!   x86-64 and AArch64 Linux, and all must give the same result.
 //! - `os: unix` (or `windows`, `wasi`) runs the case only when compiling for that kind
 //!   of operating system, as the conformance tests' `//! os:` does: for an example
 //!   that runs other programs, which differ between systems.

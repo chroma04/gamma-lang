@@ -173,7 +173,7 @@ spec_text :: fn(g: ^Gen, s: u32) -> string needs Alloc {
     i := usize(s);
     while g.spec_texts.len <= i { g.spec_texts.push(null) }
     if t? = g.spec_texts[i] { return t }
-    key := g.spec_key(s);
+    key := g.specs.key(s);
     outer := if o? = key.outer => g.spec_text(o) else "";
     hkey := if key.is_decl {
         hd := g.prog.handler_decl(key.hid);
@@ -181,7 +181,8 @@ spec_text :: fn(g: ^Gen, s: u32) -> string needs Alloc {
     } else {
         g.handler_key(key.hid)
     };
-    t := str.format("{}|{}|{}", hkey, g.effect_texts.get(key.eff) or "", outer);
+    eff := lir.spec_effect(g.prog, key.hid, key.is_decl);
+    t := str.format("{}|{}|{}", hkey, g.prog.s.tys.show_ref(&eff), outer);
     g.spec_texts[i] = t;
     t
 }

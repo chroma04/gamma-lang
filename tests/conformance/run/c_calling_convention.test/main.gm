@@ -1,0 +1,57 @@
+//! native: it calls C functions of its own, which the interpreter cannot
+// Structs of every way that C passes them (of floats alike, in one register or two, by address),
+// arguments that no longer fit in registers, and functions of Gamma that C calls: both sides must
+// agree on where each value is. What is printed first is computed by C, then by Gamma.
+V2 :: struct { x: f32, y: f32 }
+V3 :: struct { x: f32, y: f32, z: f32 }
+V4 :: struct { a: [4]f32 }
+D3 :: struct { x: f64, y: f64, z: f64 }
+Small :: struct { a: u8, b: u16 }
+S12 :: struct { a: i32, b: i32, c: i32 }
+Big :: struct { a: i64, b: i64, c: i64 }
+DI :: struct { d: f64, i: i32 }
+
+c :: foreign "c" {
+    abi_mix :: fn(a: i32, v: V3, d: f64, s: Small, b: Big, c: S12, w: V4, f: f32, l: i64, b2: Big, o: V2, di: DI, k: i8, v2: V3, last: f32) -> f64
+    abi_call_mix :: fn(f: ^fn(a: i32, v: V3, d: f64, s: Small, b: Big, c: S12, w: V4, f: f32, l: i64, b2: Big, o: V2, di: DI, k: i8, v2: V3, last: f32) -> f64) -> f64
+    abi_v2 :: fn(v: V2, k: f32) -> V2
+    abi_v3 :: fn(v: V3, k: f32) -> V3
+    abi_v4 :: fn(v: V4, k: f32) -> V4
+    abi_d3 :: fn(v: D3, k: f64) -> D3
+    abi_small :: fn(s: Small) -> Small
+    abi_s12 :: fn(s: S12) -> S12
+    abi_big :: fn(s: Big) -> Big
+    abi_di :: fn(s: DI) -> DI
+    abi_check :: fn(f2: ^fn(v: V2, k: f32) -> V2, f3: ^fn(v: V3, k: f32) -> V3, f4: ^fn(v: V4, k: f32) -> V4, fd: ^fn(v: D3, k: f64) -> D3, fs: ^fn(s: Small) -> Small, f12: ^fn(s: S12) -> S12, fb: ^fn(s: Big) -> Big, fdi: ^fn(s: DI) -> DI) -> i32
+}
+
+/// `abi_mix` in Gamma.
+mix :: fn(a: i32, v: V3, d: f64, s: Small, b: Big, c: S12, w: V4, f: f32, l: i64, b2: Big, o: V2, di: DI, k: i8, v2: V3, last: f32) -> f64 {
+    r := f64(a) + 2 * f64(v.x) + 3 * f64(v.y) + 5 * f64(v.z) + 7 * d + 11 * f64(s.a) + 13 * f64(s.b);
+    r += (17 * b.a + 19 * b.b + 23 * b.c).to(f64) + 29 * f64(c.a) + 31 * f64(c.b) + 37 * f64(c.c);
+    r += 41 * f64(w.a[0]) + 43 * f64(w.a[1]) + 47 * f64(w.a[2]) + 53 * f64(w.a[3]) + 59 * f64(f);
+    r += (61 * l + 67 * b2.a + 71 * b2.b + 73 * b2.c).to(f64) + 79 * f64(o.x) + 83 * f64(o.y);
+    r += 89 * di.d + 97 * f64(di.i) + 101 * f64(k) + 103 * f64(v2.x) + 107 * f64(v2.y) + 109 * f64(v2.z) + 113 * f64(last);
+    r
+}
+
+main :: fn() needs Out + Sys {
+    big := Big(a: 7, b: 8, c: 9);
+    print("{}\n", c.abi_mix(-1, V3(x: 1, y: 2, z: 3), 4, Small(a: 5, b: 6), big, S12(a: 10, b: -11, c: 12), V4(a: [4]f32(13, 14, 15, 16)), 17, 18, Big(a: 19, b: 20, c: 21), V2(x: 22, y: 23), DI(d: 24, i: -25), -26, V3(x: 27, y: 28, z: 29), 30));
+    print("{}\n", c.abi_call_mix(mix));
+    print("{} {}\n", c.abi_v2(V2(x: 1, y: 2), 3), c.abi_v3(V3(x: 1, y: 2, z: 3), 4));
+    print("{} {}\n", c.abi_v4(V4(a: [4]f32(1, 2, 3, 4)), 5), c.abi_d3(D3(x: 1, y: 2, z: 3), 6));
+    print("{} {}\n", c.abi_small(Small(a: 255, b: 7)), c.abi_s12(S12(a: 1, b: -2, c: 3)));
+    print("{} {} {}\n", c.abi_big(big), big, c.abi_di(DI(d: 5, i: 6)));
+    bad := c.abi_check(
+        fn(v, k) => V2(x: v.x * k, y: v.y + k),
+        fn(v, k) => V3(x: v.x * k, y: v.y + k, z: v.z - k),
+        fn(v, k) => V4(a: [4]f32(v.a[0] * k, v.a[1] + k, v.a[2] - k, k)),
+        fn(v, k) => D3(x: v.x * k, y: v.y + k, z: v.z - k),
+        fn(s) => Small(a: s.a +% 1, b: s.b + 1),
+        fn(s) => S12(a: s.a + 1, b: s.b - 1, c: s.c * 2),
+        fn(s) => Big(a: s.a + 1, b: s.b - 1, c: s.c * 2),
+        fn(s) => DI(d: s.d / 2, i: -s.i),
+    );
+    print("{}\n", bad)
+}

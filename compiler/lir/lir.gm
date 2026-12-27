@@ -26,6 +26,7 @@
 
 arena :: import "std/arena"
 bigint :: import "../bigint"
+hash_map :: import "std/collections/hash_map"
 ratio :: import "../ratio"
 sema :: import "../sema"
 source :: import "../source"

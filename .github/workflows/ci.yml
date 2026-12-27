@@ -171,7 +171,7 @@ jobs:
         with:
           msystem: UCRT64
           update: false
-          install: mingw-w64-ucrt-x86_64-gcc
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gdb
       - name: Put gcc on PATH
         shell: pwsh
         run: |
@@ -201,6 +201,11 @@ jobs:
           time target/hello3.exe
           time "$g" run examples/hello.gm
           time "$g" run examples/hello.gm
+      # Where Windows puts blocks differs from run to run, so the tests of C's heap in Safe
+      # builds run many times. A run that takes far too long shows where it is, and how it ends.
+      - name: C's heap in Safe builds, many times
+        shell: bash
+        run: tools/windows-heap-runs.sh gamma/gamma.exe 40
       # Gamma takes the first of cc, gcc and clang on PATH, which is MSYS2's (added first
       # above).
       - name: Test
@@ -421,6 +426,20 @@ jobs:
           GAMMA_TEST_COMPILER: ${{ github.workspace }}/target/bootstrap/gamma
           GAMMA_TEST_LANE: aarch64
         run: tools/test.sh lanes/
+      - name: Run tests for aarch64 with the native back end
+        env:
+          GAMMA_TEST_COMPILER: ${{ github.workspace }}/target/bootstrap/gamma
+          GAMMA_TEST_LANE: aarch64-native
+        run: tools/test.sh lanes/
+      - name: Run tests for aarch64 with the native back end, each in its own mode
+        env:
+          GAMMA_TEST_COMPILER: ${{ github.workspace }}/target/bootstrap/gamma
+          GAMMA_TEST_LANE: aarch64-native-debug
+        run: tools/test.sh lanes/
+      - name: Random programs, native code against the interpreter
+        run: |
+          target/bootstrap/gamma build tools/difftest -o target/difftest
+          target/difftest --start 0 --count 100 --cc native-aarch64
 
   linux32:
     # 32-bit Linux, under an emulator: Arm with glibc, and RISC-V with musl. Only clang has
@@ -527,11 +546,14 @@ jobs:
           clang --version | head -n 1
       - name: Fixed seeds
         run: target/difftest --start 0 --count 100 --cc gcc,clang,native
+      - name: Fixed seeds, optimized by the native back end
+        run: target/difftest --start 100 --count 300 --cc native --mode checked
       - name: Rotating seeds
         run: |
           start=$((1000 + (GITHUB_RUN_NUMBER % 500) * 200))
           echo "seeds $start..$((start + 200))"
           target/difftest --start "$start" --count 200 --cc gcc,clang,native
+          target/difftest --start "$((start + 100000))" --count 600 --cc native --mode checked
 
   proof:
     # The proofs about the core language and the compiler's analyses (proofs/), the model of

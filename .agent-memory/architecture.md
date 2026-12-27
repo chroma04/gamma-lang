@@ -53,7 +53,7 @@ non-obvious mechanics needed to modify the compiler safely.
   `typedef`s in `consts.types` for mixed byte+pointer constants) so C optimizers constant-fold
   and devirtualize vtables; falls back to `gm_init_consts` for `GM_PTR_TAG` relocs, unaligned
   relocs, cycles, and mutable `gm_g*` globals.
-- `spec.gm` + `lirc.gm` + `calls.gm`: specializes direct calls inside single-handler `with`
+- `lir/spec.gm` (shared) + `cgen/spec.gm` + `lirc.gm` + `calls.gm`: specializes direct calls inside single-handler `with`
   bodies (both handler literals and `handler E for T` declarations) in non-Debug builds, and
   elides `gm_unw` checks via `may_unwind_spec` when no handler clause can exit.
 - `calls.gm`: `call_indirect` applies `GM_PTR_UNTAG` ONLY on the tagged branch of `hidden`
@@ -75,8 +75,15 @@ non-obvious mechanics needed to modify the compiler safely.
   whatever outlives a function goes to `heap_arena()`. A crash after a table change is usually a
   value left in the scratch arena; a Safe-mode-built compiler finds it at once.
 - `@asm` = a C function per statement (`lower_asm.gm`), compiled as a second cached `cc` object.
+- Handlers: `Body.known` lists the handlers known at the front of `cx`; clones per `lir/spec.gm`,
+  limited by `performs_soon`. `isel.gm`: `pair_results`, `carries` (`AddC`/`SubB` + `Res2`).
 - `-g`: `.Line` instrs become rows; `Slot.pinned` keeps Debug locals in the frame; producer string
   says "clang compatible" so gdb skips prologues by the line table.
+
+- Two processors: `cpu.gm` (registers), `isel.gm` (`f.arch`), `emit_{x64,a64}.gm`, `asm_{x64,a64}.gm`;
+  float registers are numbers 32+ on both. A64: scratch x16/x17, v30/v31; x9 = indirect callee;
+  atomics are LL/SC loops over x9-x11; frame record only if the function calls; `far` re-emits a
+  function whose conditional jumps do not reach. `lower_fn.gm:place_c` is AAPCS64 (HFAs, x8).
 
 ## Core, runtime, tools, bootstrap
 - `lib/core/`: multi-file prelude + `list.gm`, `map.gm`, `slice.gm`. Allowed to use

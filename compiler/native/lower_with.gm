@@ -4,7 +4,11 @@
 /// Performs operation `op` of effect `eff`.
 perform :: fn(b: ^Body, span: source.Span, eff: ^const EffectRef, op: u32, vals: []const Val, tys: []const Ty, ret: Ty) -> Val needs sema.Load {
     g := b.g;
-    n := b.find_node(b.cx, g.effect_id(eff));
+    (n, known) := b.handler_of(eff);
+    if k? = known {
+        if g.prog.is_ctl(eff.eff, op) { return b.ctl_perform(n, op, vals, tys, ret) }
+        if v? = b.direct_perform(&k, op, vals, tys, ret) { return v }
+    }
     b.trap_imm(.Eq, n, 0, str.format("no handler installed for effect `{}`", g.s.tys.effect_name(eff.eff)), span);
     if g.prog.is_ctl(eff.eff, op) { return b.ctl_perform(n, op, vals, tys, ret) }
     amb := g.prog.ambient;
@@ -33,6 +37,37 @@ perform :: fn(b: ^Body, span: source.Span, eff: ^const EffectRef, op: u32, vals:
     b.start(done);
     b.check_unwind();
     if res is NONE => .Unit else b.value_at(ret, res)
+}
+
+/// Calls the clause for operation `op` of the known handler `k`; `null` if its types are not
+/// those of the operation.
+direct_perform :: fn(b: ^Body, k: ^const KnownHandler, op: u32, vals: []const Val, tys: []const Ty, ret: Ty) -> ?Val needs sema.Load {
+    g := b.g;
+    clauses := lir.spec_clauses(g.prog, k.hid, k.is_decl);
+    if usize(op) >= clauses.len { return null }
+    c := clauses[op];
+    def := g.prog.func(c);
+    // A clause of a declaration starts with `self`.
+    first: usize = if k.is_decl => 1 else 0;
+    if def.params.len is not tys.len + first or def.ret is not ret { return null }
+    for i in 0..tys.len { if def.locals[def.params[i + first]].ty is not tys[i] { return null } }
+    field :: fn(v: u32, off: u64) -> u32 needs Alloc => if v is NONE => b.get_mem(.I64, k.node, off) else v;
+    env := field(k.env, NODE_ENV);
+    to := Target(sym: g.clone_sym(c, k.outer or NONE), hidden: true, cx: field(k.hctx, NODE_HCTX), inst: k.node);
+    vs := list(Val);
+    ts := list(Ty);
+    if k.is_decl {
+        self := def.locals[def.params[0]].ty;
+        vs.push(b.value_at(self, env));
+        ts.push(self)
+    } else {
+        to.env = env
+    }
+    vs.extend(vals);
+    ts.extend(tys);
+    r := b.invoke(to, vs.items, ts.items, ret);
+    if g.specs.clause_may_exit(c, k.outer) { b.check_unwind() }
+    r
 }
 
 /// The runtime's handlers of the ambient `Out`, `Err` and `Env` (§12.9).
@@ -152,34 +187,35 @@ ctl_perform :: fn(b: ^Body, n: u32, op: u32, vals: []const Val, tys: []const Ty,
 // Handlers
 // ---------------------------------------------------------------------------------
 
-/// The symbol of the table of clauses of handler literal `h`.
-handler_sym :: fn(g: ^Gen, h: u32) -> u32 needs Alloc {
-    if s? = g.handler_syms.get(h) { return s }
+/// The symbol of the table of clauses of handler literal `h`, specialized for `spec_` (`NONE`:
+/// not).
+handler_sym :: fn(g: ^Gen, h, spec_: u32) -> u32 needs Alloc {
+    if s? = g.handler_syms.get((h, spec_)) { return s }
     d := new_data(8, true);
-    for c in g.prog.handler_lit(h).clauses { d.put_ptr(g.fn_sym(c)) }
+    for c in g.prog.handler_lit(h).clauses { d.put_ptr(g.clone_sym(c, spec_)) }
     s := g.m.add_data("", d);
-    g.handler_syms.put(h, s);
+    g.handler_syms.put((h, spec_), s);
     s
 }
 
 /// The symbol of the table of clauses of handler declaration `d`: functions that load `self`
 /// from the node's environment.
-decl_sym :: fn(g: ^Gen, d: u32) -> u32 needs Alloc {
-    if s? = g.decl_syms.get(d) { return s }
+decl_sym :: fn(g: ^Gen, d, spec_: u32) -> u32 needs Alloc {
+    if s? = g.decl_syms.get((d, spec_)) { return s }
     t := new_data(8, true);
     for k, c in enumerate(g.prog.handler_decl(d).clauses) {
         x := g.m.add_sym(Sym(name: str.format("{} (handler)", g.prog.func(c).name), kind: .Code));
-        g.queue.push(.DeclClause(d, k.to(u32), x));
+        g.queue.push(.DeclClause(d, k.to(u32), spec_, x));
         t.put_ptr(x)
     }
     s := g.m.add_data("", t);
-    g.decl_syms.put(d, s);
+    g.decl_syms.put((d, spec_), s);
     s
 }
 
 /// The function `sym` that calls clause `op` of handler declaration `d` with the handler's
 /// value, whose address is the environment, as `self`.
-lower_decl_clause :: fn(g: ^Gen, d: u32, op: u32, sym: u32) needs Alloc {
+lower_decl_clause :: fn(g: ^Gen, d: u32, op: u32, spec_: u32, sym: u32) needs Alloc {
     c := g.prog.handler_decl(d).clauses[op];
     def := g.prog.func(c);
     b := new_body(g, sym);
@@ -202,7 +238,7 @@ lower_decl_clause :: fn(g: ^Gen, d: u32, op: u32, sym: u32) needs Alloc {
             .Words(ws) => for w in ws { words.push(b.param(w.mt)) }
         }
     }
-    b.pass_on(g.fn_sym(c), words.items, g.passing(def.ret));
+    b.pass_on(g.clone_sym(c, spec_), words.items, g.passing(def.ret));
     g.add_fn(&b.f)
 }
 
@@ -227,36 +263,61 @@ pass_on :: fn(b: ^Body, sym: u32, args: []const u32, how: Passing) needs Alloc {
 install :: fn(b: ^Body, h: ^const lir.Handler) needs sema.Load {
     g := b.g;
     w := b.installing[b.installing.len - 1];
-    node :: fn(eff: ^const EffectRef, kind: i64, table: u32, env: u32, hctx: u32) needs sema.Load {
+    node :: fn(kind: i64, table: u32, k: KnownHandler) needs sema.Load {
         n := b.slot_bytes(NODE_SIZE, 8);
-        b.set_const(.U32, n, i64(g.effect_id(eff)), NODE_EFF);
+        eff := lir.spec_effect(g.prog, k.hid, k.is_decl);
+        b.set_const(.U32, n, i64(g.effect_id(&eff)), NODE_EFF);
         b.set_const(.U8, n, kind, NODE_KIND);
         b.set_mem(.I64, n, b.sym_addr(table), NODE_CLAUSES);
-        b.set_mem(.I64, n, env, NODE_ENV);
-        b.set_mem(.I64, n, hctx, NODE_HCTX);
+        b.set_mem(.I64, n, k.env, NODE_ENV);
+        b.set_mem(.I64, n, k.hctx, NODE_HCTX);
         b.set_mem(.I64, n, b.frame_addr, NODE_FRAME);
         b.set_const(.U32, n, i64(w.label), NODE_LABEL);
         b.set_mem(.I64, n, b.with_result(w.label), NODE_RESULT);
         b.set_mem(.I64, n, w.fw, NODE_FW);
         top := &b.installing[b.installing.len - 1];
         b.set_mem(.I64, n, top.cur, NODE_NEXT);
+        x := k;
+        x.node = n;
+        x.next = top.cur;
+        top.known.push(x);
         top.cur = n
     };
     match h^ {
-        .Lit(id) => node(&g.prog.handler_lit(id).effect_, NODE_LIT, g.handler_sym(id), b.frame_addr, w.outer),
+        .Lit(id) => {
+            outer := b.clause_spec(id, false);
+            node(NODE_LIT, g.handler_sym(id, outer or NONE), KnownHandler(node: NONE, hid: id, is_decl: false, outer: outer, env: b.frame_addr, hctx: w.outer))
+        }
         .Value(id, v) => {
             .At(a) = b.val(v) else return;
-            node(&g.prog.handler_lit(id).effect_, NODE_LIT, g.handler_sym(id), b.get_mem(.I64, a), b.get_mem(.I64, a, 8))
+            node(NODE_LIT, g.handler_sym(id, NONE), KnownHandler(node: NONE, hid: id, is_decl: false, outer: null, env: b.get_mem(.I64, a), hctx: b.get_mem(.I64, a, 8)))
         }
         .Decl(decls, v) => {
             t := b.type_of(v);
             // The clauses may change the value: it is a copy of its own.
             s := b.temp_slot(t);
             b.store_at(t, s, b.val(v));
-            outer := w.cur;
-            for d in decls { node(&g.prog.handler_decl(d).effect_, NODE_DECL, g.decl_sym(d), s, outer) }
+            // The clauses run in the context outside these declarations.
+            cur := w.cur;
+            for d in decls {
+                outer: ?u32 = if cur is b.cx => b.clause_spec(d, true) else null;
+                node(NODE_DECL, g.decl_sym(d, outer or NONE), KnownHandler(node: NONE, hid: d, is_decl: true, outer: outer, env: s, hctx: cur))
+            }
         }
     }
+}
+
+/// The specialization that the clauses of handler `id`, installed here, run as: the one for
+/// the innermost handler of the context around it, if they use that one's effect.
+clause_spec :: fn(b: ^Body, id: u32, is_decl: bool) -> ?u32 needs sema.Load {
+    g := b.g;
+    ks := b.known_handlers();
+    if ks.len is 0 { return null }
+    k := ks[ks.len - 1];
+    eff := lir.spec_effect(g.prog, k.hid, k.is_decl);
+    if not lir.clauses_use_effect(g.prog, id, is_decl, &eff) { return null }
+    s := g.specs.intern(lir.SpecKey(hid: k.hid, is_decl: k.is_decl, outer: k.outer));
+    if g.specs.depth(s) < lir.MAX_SPEC_DEPTH => s else null
 }
 
 /// The address in the frame where the value of the `with` labeled `label` goes.
@@ -271,10 +332,17 @@ result_local :: fn(b: ^const Body, l: u32) -> ?u32 {
 /// `with …` without a stack: the handlers are nodes in this function's frame while the body
 /// runs. A clause that leaves the `with` with a value writes it to the frame.
 with_inst :: fn(b: ^Body, l: u32, tl: u32, install_: []const lir.Inst, body: []const lir.Inst) needs sema.Load {
-    b.installing.push(Installing(label: tl, outer: b.cx, cur: b.cx, fw: b.int(0)));
+    b.installing.push(Installing(label: tl, outer: b.cx, cur: b.cx, fw: b.int(0), known: list(KnownHandler)));
     b.insts(install_);
     ins := b.installing.pop()?;
     saved := b.cx;
+    around := b.known;
+    outside := b.known_handlers();
+    if not b.g.opts.debug {
+        b.known = list(KnownHandler);
+        b.known.extend(outside);
+        b.known.extend(ins.known.items)
+    }
     b.cx = ins.cur;
     left := b.fresh();
     b.open.push(OpenBlock(label: l, depth: b.scopes.len, outline: b.outline));
@@ -290,6 +358,7 @@ with_inst :: fn(b: ^Body, l: u32, tl: u32, install_: []const lir.Inst, body: []c
     s := b.scopes.pop()?;
     _ = b.open.pop();
     b.cx = saved;
+    b.known = around;
     b.end_scope(s);
     if target {
         x := b.scopes.pop()?;
@@ -331,7 +400,7 @@ with_on :: fn(b: ^Body, span: source.Span, l: u32, tl: u32, install_: []const li
     (p, n) := b.slice_parts(b.val(on));
     w := b.slot_bytes(WITH_SIZE, 8);
     b.zero_mem(w, WITH_SIZE);
-    b.installing.push(Installing(label: tl, outer: b.cx, cur: b.cx, fw: w));
+    b.installing.push(Installing(label: tl, outer: b.cx, cur: b.cx, fw: w, known: list(KnownHandler)));
     b.insts(install_);
     ins := b.installing.pop()?;
     f := b.outline_body(l, tl, body);
@@ -456,7 +525,7 @@ new_fiber :: fn(b: ^Body, span: source.Span, t: Ty, args: []const lir.Value) -> 
     v := if g.rep_of(at) is .Unit => Val.Unit else c.value_at(at, c.get_mem(.I64, fb0, FIBER_ARG));
     vals := [_]Val(v);
     tys := [_]Ty(at);
-    _ = c.call_ptr(c.get_mem(.I64, fb0, FIBER_FN), c.int(0), c.get_mem(.I64, fb0, FIBER_CX), not g.within_sys(&sig.effects), vals[..], tys[..], g.s.tys.unit());
+    _ = c.call_ptr(c.get_mem(.I64, fb0, FIBER_FN), c.int(0), c.get_mem(.I64, fb0, FIBER_CX), not lir.within_sys(g.prog, &sig.effects), vals[..], tys[..], g.s.tys.unit());
     c.end(Ins(op: .Ret, ty: .None));
     g.add_fn(&c.f);
     fw := b.get_mem(.I64, b.inst, NODE_FW);

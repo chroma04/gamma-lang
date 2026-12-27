@@ -368,7 +368,7 @@ never_overwrite_own_files :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_text("the user's file", "/* my own file */ int x;\n", try t.read(own));
     // The native back end writes no C there.
     if t.cfg.native {
-        native := t.gamma([_]string("build", s.src));
+        native := t.gamma([_]string("build", "--backend=native", s.src));
         native.set("GAMMA_CACHE_DIR", cache);
         native.dir = s.dir;
         _ = try t.run_ok(native);

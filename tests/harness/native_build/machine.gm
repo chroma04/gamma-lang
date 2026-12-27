@@ -53,10 +53,10 @@ native_refuses_what_it_lacks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
     // A gcc has one target and is refused for that; clang has them all.
     if kit.runs("clang") {
-        c := t.gamma([_]string("build", "--backend=native", "--target=aarch64-linux-gnu", "-o", kit.join(s.dir, "out"), s.src));
+        c := t.gamma([_]string("build", "--backend=native", "--target=s390x-linux-gnu", "-o", kit.join(s.dir, "out"), s.src));
         c.set("CC", "clang");
         out := try t.run(c);
-        try t.check(not out.success(), "a build for AArch64 succeeded");
-        try t.expect_contains("stderr", out.err, "is for x86-64 Linux only so far")
+        try t.check(not out.success(), "a build for s390x succeeded");
+        try t.expect_contains("stderr", out.err, "is for x86-64 and AArch64 Linux only so far")
     }
 }

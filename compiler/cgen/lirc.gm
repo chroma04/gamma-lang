@@ -830,7 +830,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                         c.spec_call = null;
                         fg.spec_next = sc.spec
                     } else if wh? = c.with_handler and not fg.outlined {
-                        if s? = fg.specialization(wh.id, wh.is_decl, f, wh.outer) { fg.spec_next = s }
+                        if s? = fg.g.specs.specialization(wh.id, wh.is_decl, f, wh.outer) { fg.spec_next = s }
                     }
                     fg.call_dest = fg.dest_call_lir;
                     x := try fg.call_fn(rt, f, vals.items, tys.items, span);
@@ -845,7 +845,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                     match fg.g.ty.kind(vt) {
                         .Fn(_) => try fg.call_closure(cv?, vt, vals.items, tys.items, rt, span),
                         .FnPtr(sig) => {
-                            effectful := not fg.g.within_sys(&sig.effects);
+                            effectful := not lir.within_sys(fg.g.prog, &sig.effects);
                             x := try fg.call_indirect(cv?, "NULL", fg.cx, vals.items, tys.items, rt, effectful, sig.win64, span);
                             // A second-class argument may leave the callee by a non-local exit.
                             if effectful or fg.g.takes_fn(tys.items) { fg.check_unwind() }
@@ -1179,17 +1179,17 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             }
             fg.line("{");
             fg.indent += 1;
-            hid := single_handler(install);
+            hid := lir.single_handler(install);
             allow_spec := if h? = hid => not h.is_decl or not fg.g.opts.debug else false;
             nested: ?u32 = null;
             if h? = hid and allow_spec and lit_install(install) {
                 nested = fg.nested_spec_of(h.id, h.is_decl, false);
                 if nested is null and not fg.outlined and not fg.g.opts.debug {
                     if wh? = c.with_handler {
-                        outer_eff := spec_effect(fg.g.prog, wh.id, wh.is_decl);
-                        if clauses_use_effect(fg.g.prog, h.id, h.is_decl, &outer_eff) {
-                            outer_s := fg.g.spec(SpecKey(hid: wh.id, is_decl: wh.is_decl, eff: fg.g.effect_id(&outer_eff), outer: wh.outer));
-                            if fg.g.spec_depth(outer_s) < MAX_SPEC_DEPTH { nested = outer_s }
+                        outer_eff := lir.spec_effect(fg.g.prog, wh.id, wh.is_decl);
+                        if lir.clauses_use_effect(fg.g.prog, h.id, h.is_decl, &outer_eff) {
+                            outer_s := fg.g.specs.intern(lir.SpecKey(hid: wh.id, is_decl: wh.is_decl, outer: wh.outer));
+                            if fg.g.specs.depth(outer_s) < lir.MAX_SPEC_DEPTH { nested = outer_s }
                         }
                     }
                 }
@@ -1209,7 +1209,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                     c.with_handler = ActiveHandler(id: h.id, is_decl: h.is_decl, outer: nested)
                 } else if call? = spec_candidate(body) {
                     .Call(_, .Fn(f), _) = call.op else @unreachable();
-                    if s? = fg.specialization(h.id, h.is_decl, f, nested) { c.spec_call = LirSpec(call: call, spec: s) }
+                    if s? = fg.g.specs.specialization(h.id, h.is_decl, f, nested) { c.spec_call = LirSpec(call: call, spec: s) }
                 }
             }
             end := str.format("we{}", fg.fresh());

@@ -1,0 +1,904 @@
+// Emission of AArch64 code. `x16` and `v31` hold a value on its way to or from the stack, `x17`
+// and `v30` a second one, and `x17` also the parts of addresses and constants that have no room
+// in an instruction.
+
+/// The registers for the loops around atomic operations.
+A64_LOOP :: [_]u8(9, 10, 11)
+
+sp_mem :: fn(disp: i64) -> Mem => Mem(base: SP, disp: disp)
+
+/// Fills in the jump at `at`; false if it does not reach.
+patch_a64 :: fn(e: ^Emitter, at: u32, target: u32) -> bool {
+    w: u32 = 0;
+    for k in 0..4 { w |= u32(e.out.out[usize(at) + k]) << u32(k.to(u32) * 8) }
+    d := (i64(target) - i64(at)) / 4;
+    field: u32 = 0;
+    if w >> 26 is 5 {
+        if d < -0x200_0000 or d >= 0x200_0000 { return false }
+        field = (d.bits(u64) & 0x3ff_ffff).to(u32)
+    } else {
+        if d < -0x4_0000 or d >= 0x4_0000 { return false }
+        field = (d.bits(u64) & 0x7_ffff).to(u32) << 5
+    }
+    w |= field;
+    for k in 0..4 { e.out.out[usize(at) + k] = (w >> u32(k.to(u32) * 8)).wrap(u8) }
+    true
+}
+
+/// The conditions of jumps that test the register `Emitter.tested`: it is 0, or not. The others
+/// are those of the flags.
+J_ZERO: u8 : 0x40
+J_SOME: u8 : 0x41
+
+jump_if_a64 :: fn(e: ^Emitter, code: u8, l: u32) needs Alloc {
+    word :: fn(c: u8) -> u32 => if c is J_ZERO => 0xb400_0000 | num(e.tested) else if c is J_SOME => 0xb500_0000 | num(e.tested) else 0x5400_0000 | u32(c);
+    if e.far {
+        // Over a jump that goes further.
+        e.out.w32(word(code ~ 1) | 2 << 5);
+        return e.out.b_to(l)
+    }
+    e.out.jump_a64(word(code), l)
+}
+
+/// `d = n + v`, for any `v`; either may be the stack pointer. Uses `x17` if `d` is `n` or the
+/// stack pointer.
+add_any :: fn(e: ^Emitter, d, n: u8, v: i64) needs Alloc {
+    o := &e.out;
+    if v is 0 and d is n { return }
+    x := if v < 0 => (0 -% v).bits(u64) else v.bits(u64);
+    if fits_add(v) { return o.add_imm(d, n, v) }
+    if x < 0x100_0000 {
+        low := (x & 0xfff).to(i64);
+        high_ := (x - (x & 0xfff)).to(i64);
+        o.add_imm(d, n, if v < 0 => -high_ else high_);
+        return o.add_imm(d, d, if v < 0 => -low else low)
+    }
+    t := if d is n or d is SP => X17 else d;
+    o.mov_imm(t, v);
+    o.rrr_ext(A_ADD, d, n, t, 3)
+}
+
+/// `m` as an instruction that loads or stores `size` bytes can have it; `t` may be used for a
+/// part of the address.
+reachable :: fn(e: ^Emitter, m: ^const Mem, size: u64, t: u8) -> Mem needs Alloc {
+    o := &e.out;
+    if m.sym is not NONE {
+        if m.tls => o.tls_address(t, m.sym, m.disp) else o.address(t, m.sym, m.disp);
+        return Mem(base: t)
+    }
+    x := m^;
+    if x.index is not NOREG {
+        if x.disp is 0 and (x.scale is 1 or u64(x.scale) is size) { return x }
+        shift_ := @ctz(u32(x.scale));
+        // The stack pointer takes the form with an extension.
+        if x.base is SP => o.rrr(A_ADD | 0x20_0000 | 3 << 13 | shift_ << 10, t, SP, x.index) else o.rrr_lsl(A_ADD, t, x.base, x.index, shift_);
+        x = Mem(base: t, disp: x.disp)
+    }
+    if fits_mem(x.disp, size) { return x }
+    e.add_any(t, x.base, x.disp);
+    Mem(base: t)
+}
+
+/// Loads register `r` from `m`.
+load_a64 :: fn(e: ^Emitter, t: Mt, r: u8, m: ^const Mem) needs Alloc {
+    x := e.reachable(m, mt_size(t), if is_xmm(r) => X17 else r);
+    e.out.mem_a64(true, t, r, &x)
+}
+
+/// Stores register `r` at `m`.
+store_a64 :: fn(e: ^Emitter, t: Mt, r: u8, m: ^const Mem) needs Alloc {
+    x := e.reachable(m, mt_size(t), if r is X17 => X16 else X17);
+    e.out.mem_a64(false, t, r, &x)
+}
+
+prologue_a64 :: fn(e: ^Emitter) needs Alloc {
+    o := &e.out;
+    if e.f.probe and (e.calls or e.frame > SMALL_FRAME) {
+        limit := e.m.extern("gm_stack_limit", true);
+        o.tls_address(X16, limit, 0);
+        o.mem_a64(true, .I64, X16, &Mem(base: X16));
+        at := SP;
+        if e.frame > SMALL_FRAME {
+            at = X17;
+            e.add_any(X17, SP, -e.frame)
+        }
+        if at is SP => o.rrr_ext(A_SUBS, ZR, SP, X16, 3) else o.rrr(A_SUBS, ZR, at, X16);
+        l := e.label();
+        e.jump_if(C_CC, l);
+        e.stubs.push(Stub(label: l, site: NONE, a: null, b: null, c: null))
+    }
+    if e.area > 0 {
+        o.pair_a64(false, FP, LR, -e.area, 1);
+        e.set_cfa(e.area);
+        e.saved_at(FP, e.area);
+        e.saved_at(LR, e.area - 8);
+        o.add_imm(FP, SP, 0);
+        e.each_saved(fn(x: u8, y: u8, at: i64) needs Alloc {
+            if y is NOREG => o.mem_a64(false, if is_xmm(x) => .F64 else .I64, x, &sp_mem(at)) else o.pair_a64(false, x, y, at);
+            e.saved_at(dwarf_a64(x), e.area - at);
+            if y is not NOREG { e.saved_at(dwarf_a64(y), e.area - at - 8) }
+        })
+    }
+    e.add_any(SP, SP, -e.frame);
+    e.set_cfa(e.incoming)
+}
+
+/// Calls `f` on the registers that the function saves, in pairs or alone (`y` is `NOREG`), and
+/// where they are in the area for them, which starts with the frame pointer and the return
+/// address.
+each_saved :: fn(e: ^const Emitter, f: fn(x: u8, y: u8, at: i64) needs Alloc) needs Alloc {
+    k: usize = 0;
+    n := e.pushed.len;
+    while k < n {
+        at := 16 + 8 * k.to(i64);
+        if k + 1 < n and is_xmm(e.pushed[k]) is is_xmm(e.pushed[k + 1]) {
+            f(e.pushed[k], e.pushed[k + 1], at);
+            k += 2
+        } else {
+            f(e.pushed[k], NOREG, at);
+            k += 1
+        }
+    }
+}
+
+/// The number of register `r` in DWARF.
+dwarf_a64 :: fn(r: u8) -> u8 => if is_xmm(r) => 64 + (r & 31) else r
+
+epilogue_a64 :: fn(e: ^Emitter) needs Alloc {
+    o := &e.out;
+    e.add_any(SP, SP, e.frame);
+    e.set_cfa(e.area);
+    if e.area > 0 {
+        e.each_saved(fn(x: u8, y: u8, at: i64) needs Alloc {
+            if y is NOREG => o.mem_a64(true, if is_xmm(x) => .F64 else .I64, x, &sp_mem(at)) else o.pair_a64(true, x, y, at)
+        });
+        o.pair_a64(true, FP, LR, e.area, 2);
+        e.set_cfa(0)
+    }
+    o.w32(0xd65f_03c0);
+    e.set_cfa(e.incoming)
+}
+
+remat_a64 :: fn(e: ^Emitter, v: u32, r: u8) needs Alloc {
+    o := &e.out;
+    i := &e.f.ins[v];
+    match i.op {
+        .Iconst => o.mov_imm(r, i.imm),
+        .Fconst => {
+            if not is_xmm(r) { return o.mov_imm(r, i.imm) }
+            if i.imm is 0 { return o.w32(0x6f00_e400 | num(r)) }
+            double := i.ty is .F64;
+            if f? = fmov_imm(i.imm.bits(u64), double) { return o.w32(0x1e20_1000 | (if double => DOUBLE else 0) | f << 13 | num(r)) }
+            // A number of few parts goes through an integer register.
+            parts: u32 = 0;
+            for k in 0..4 { if (i.imm.bits(u64) >> u64(16 * k)) & 0xffff is not 0 { parts += 1 } }
+            if parts <= 2 {
+                o.mov_imm(X17, i.imm);
+                return o.mov_a64(r, X17)
+            }
+            e.load_a64(i.ty, r, &Mem(sym: e.float_const(i)))
+        }
+        .Slot => e.add_any(r, SP, e.slot_at[i.x] + i.imm),
+        .Sym => {
+            if e.m.syms[i.x].kind is not .Extern { return o.address(r, i.x, i.imm) }
+            // It may be in a shared library: its address is in the global offset table.
+            o.with_fix(0x9000_0000 | num(r), .GotPage, i.x, 0);
+            o.with_fix(0xf940_0000 | num(r) << 5 | num(r), .GotLoad, i.x, 0);
+            e.add_any(r, r, i.imm)
+        }
+        _ => trap("native: a value has no place"),
+    }
+}
+
+one_move_a64 :: fn(e: ^Emitter, m: ^const PMove) needs Alloc {
+    if .Reg(d) = m.dst { return e.load_loc(d, m.src) }
+    if .Reg(s) = m.src { return e.store_loc(m.dst, s) }
+    t := if m.float => V31 else X16;
+    e.load_loc(t, m.src);
+    e.store_loc(m.dst, t)
+}
+
+stub_a64 :: fn(e: ^Emitter, s: ^const Stub) needs Alloc {
+    e.place(s.label);
+    o := &e.out;
+    if s.site is NONE {
+        // The stack is as on entry: a frame for the call.
+        e.set_cfa(0);
+        o.pair_a64(false, FP, LR, -16, 1);
+        e.set_cfa(16);
+        e.saved_at(LR, 8);
+        e.call_symbol(e.m.extern("gm_stack_overflow"));
+        e.stop();
+        e.set_cfa(e.incoming);
+        if e.area > 0 { e.saved_at(LR, e.area - 8) }
+        return
+    }
+    // The call changes the return address, which a debugger wants.
+    if e.link_at >= 0 {
+        e.store_a64(.I64, LR, &sp_mem(e.link_at));
+        e.saved_at(LR, e.incoming - e.link_at)
+    } else if e.incoming is 0 {
+        o.pair_a64(false, FP, LR, -16, 1);
+        e.set_cfa(16);
+        e.saved_at(LR, 8)
+    }
+    e.report(&e.f.sites[s.site], s.a, s.b, s.c);
+    e.set_cfa(e.incoming)
+}
+
+/// The place that instruction `i` loads from or stores to.
+access_at :: fn(e: ^Emitter, i: ^const Ins, pos: u32) -> Mem needs Alloc {
+    m := Mem(disp: i.imm, scale: i.scale);
+    a := &e.f.ins[i.a];
+    if e.ra.first[i.a] is NONE and a.op is .Slot {
+        m.base = SP;
+        m.disp += e.slot_at[a.x] + a.imm
+    } else {
+        m.base = e.in_reg(i.a, pos + 3, X16)
+    }
+    if i.b is not NONE {
+        m.index = e.in_reg(i.b, pos + 3, X17);
+        insist(m.index is not X17 or m.base is not X16)
+    }
+    m
+}
+
+/// `d = a op b` or `a op imm`: `op` for a register, `imm_op` one of the two forms for constants.
+arith :: fn(e: ^Emitter, i: ^const Ins, v: u32, at: u32, op: u32) needs Alloc {
+    o := &e.out;
+    d := e.dst_reg(v, X16);
+    a := e.in_reg(i.a, at, X16);
+    if i.b is not NONE {
+        b := e.in_reg(i.b, at, X17);
+        if i.scale is 1 => o.rrr(op, d, a, b) else o.rrr_lsl(op, d, a, b, @ctz(u32(i.scale)));
+        return e.done(v, d)
+    }
+    bits := i.imm.bits(u64);
+    if op is A_ADD or op is A_SUB {
+        e.add_any(d, a, if op is A_ADD => i.imm else 0 -% i.imm)
+    } else if op is A_AND and bits in (0xff, 0xffff, 0xffff_ffff) {
+        o.ext_a64(if bits is 0xff => .U8 else if bits is 0xffff => .U16 else .U32, d, a)
+    } else if f? = bitmask(bits) {
+        o.w32((if op is A_AND => A_AND_IMM else if op is A_ORR => A_ORR_IMM else A_EOR_IMM) | f << 10 | num(a) << 5 | num(d))
+    } else {
+        o.mov_imm(X17, i.imm);
+        o.rrr(op, d, a, X17)
+    }
+    e.done(v, d)
+}
+
+/// Whether instruction `i` has a constant that there is no room for.
+needs_reg :: fn(i: ^const Ins) -> bool {
+    if i.b is not NONE { return false }
+    match i.op {
+        .Add => .Sub => .Cmp => .Flags => .Check => .BrCmp => not fits_add(i.imm),
+        .And => .Or => .Xor => i.imm not in (0, -1) and bitmask(i.imm.bits(u64)) is null,
+        .Mul => true,
+        _ => false,
+    }
+}
+
+/// Sets the flags for `a cc b` or `a cc imm`. Returns the condition to test.
+compare_a64 :: fn(e: ^Emitter, i: ^const Ins, pos: u32) -> u8 needs Alloc {
+    a := e.in_reg(i.a, pos + 3, X16);
+    if i.b is not NONE { e.out.rrr(A_SUBS, ZR, a, e.in_reg(i.b, pos + 3, X17)) } else if fits_add(i.imm) { e.out.sub_imm(ZR, a, i.imm, true) } else {
+        e.out.mov_imm(X17, i.imm);
+        e.out.rrr(A_SUBS, ZR, a, X17)
+    }
+    cond_a64(i.cc)
+}
+
+/// The same for a jump, which can test for 0 itself.
+compare_jump :: fn(e: ^Emitter, i: ^const Ins, pos: u32) -> u8 needs Alloc {
+    if i.b is not NONE or i.imm is not 0 or i.cc not in (.Eq, .Ne) { return e.compare_a64(i, pos) }
+    e.tested = e.in_reg(i.a, pos + 3, X16);
+    if i.cc is .Eq => J_ZERO else J_SOME
+}
+
+compare_floats_a64 :: fn(e: ^Emitter, i: ^const Ins, pos: u32) -> u8 needs Alloc {
+    a := e.in_reg(i.a, pos + 3, V30);
+    b := e.in_reg(i.b, pos + 3, V31);
+    e.out.rrr(A_FCMP | double_bit(i.ty), 0, a, b);
+    fcond_a64(i.cc)
+}
+
+double_bit :: fn(t: Mt) -> u32 => if t is .F64 => DOUBLE else 0
+
+/// Copies or zeroes `n` bytes, in steps that each move as much as they can.
+block_move_a64 :: fn(e: ^Emitter, i: ^const Ins, pos: u32) needs Alloc {
+    o := &e.out;
+    n := i.imm.bits(u64);
+    // A place where every step has room for its distance.
+    base :: fn(v: u32, t: u8) -> Mem needs Alloc {
+        m := e.access_at(&Ins(op: .Load, a: v), pos);
+        if m.disp >= -256 and m.disp + n.to(i64) <= 256 { return m }
+        if m.disp >= 0 and m.disp % 16 is 0 and n % 16 is 0 and m.disp + n.to(i64) < 0x1_0000 { return m }
+        e.add_any(t, m.base, m.disp);
+        Mem(base: t)
+    };
+    dst := base(i.a, X16);
+    src := if i.b is NONE => Mem() else base(i.b, X17);
+    at :: fn(m: ^const Mem, by: u64) -> Mem => Mem(base: m.base, disp: m.disp + by.to(i64));
+    if i.b is NONE and n >= 16 { o.w32(0x6f00_e400 | num(V31)) }
+    off: u64 = 0;
+    while off < n {
+        left := n - off;
+        // The last piece may overlap the one before.
+        w: u64 = if left >= 16 or (n >= 16 and left > 8) => 16 else if left >= 8 or (n >= 8 and left > 4) => 8 else if left >= 4 or (n >= 4 and left > 2) => 4 else if left >= 2 => 2 else 1;
+        if left < w { off = n - w }
+        t: Mt = match w {
+            16 => .V128,
+            8 => .F64,
+            4 => .F32,
+            2 => .U16,
+            _ => .U8,
+        };
+        if i.b is not NONE {
+            o.mem_a64(true, t, V31, &at(&src, off));
+            o.mem_a64(false, t, V31, &at(&dst, off))
+        } else {
+            o.mem_a64(false, if w is 8 => .I64 else if w is 4 => .U32 else t, if w is 16 => V31 else ZR, &at(&dst, off))
+        }
+        off += w
+    }
+}
+
+/// `d = op a, b` for floats.
+float_two :: fn(e: ^Emitter, op: u32, i: ^const Ins, v: u32, at: u32) needs Alloc {
+    d := e.dst_reg(v, V31);
+    a := e.in_reg(i.a, at, V30);
+    b := e.in_reg(i.b, at, V31);
+    e.out.rrr(op | double_bit(i.ty), d, a, b);
+    e.done(v, d)
+}
+
+float_one :: fn(e: ^Emitter, op: u32, i: ^const Ins, v: u32, at: u32) needs Alloc {
+    d := e.dst_reg(v, V31);
+    e.out.rr(op | double_bit(i.ty), d, e.in_reg(i.a, at, V31));
+    e.done(v, d)
+}
+
+/// The `k`th of the floats of a struct that `i` (a call or a return) has in registers, loaded
+/// from the struct at `v`, or stored there.
+float_part :: fn(e: ^Emitter, i: ^const Ins, v: u32, k: u8, store: bool) needs Alloc {
+    m := e.access_at(&Ins(op: .Load, a: v), 0);
+    m.disp += i64(k) * mt_size(i.ty2).to(i64);
+    x := e.reachable(&m, mt_size(i.ty2), X17);
+    e.out.mem_a64(not store, i.ty2, FLOAT0 + k, &x)
+}
+
+/// A checked addition, subtraction or multiplication: a jump to the trap if the result does not
+/// fit.
+checked_a64 :: fn(e: ^Emitter, i: ^const Ins, v: u32, pos: u32) needs Alloc {
+    o := &e.out;
+    at := pos + 3;
+    d := e.dst_reg(v, X16);
+    a := e.in_reg(i.a, at, X16);
+    n := mt_size(i.ty);
+    w := n is 8;
+    unsigned_ := i.cc is .Ult;
+    code := C_VS;
+    if i.op is .MulO {
+        // `isel.gm` left the products of unsigned numbers and of narrow types to other
+        // instructions.
+        insist(n >= 4 and not unsigned_);
+        b := e.in_reg(i.b, at, X17);
+        if w {
+            // The high half is the sign of the low one.
+            t := if a is X16 => X17 else X16;
+            insist(b is not t);
+            o.rrr(A_SMULH, t, a, b);
+            o.rrr(A_MADD | num(ZR) << 10, d, a, b);
+            insist(d is not t);
+            o.rrr(A_SUBS | 0x80_0000 | 63 << 10, ZR, t, d)
+        } else {
+            o.rrr(A_MADD | num(ZR) << 10, d, a, b);
+            o.rrr_ext(A_SUBS, ZR, d, d, extension(i.ty))
+        }
+        code = C_NE
+    } else {
+        sub := i.op is .SubO;
+        flags := n >= 4;
+        if i.b is NONE {
+            if sub => o.sub_imm(d, a, i.imm, flags, w) else o.add_imm(d, a, i.imm, flags, w)
+        } else {
+            op := if sub => (if flags => A_SUBS else A_SUB) else (if flags => A_ADDS else A_ADD);
+            o.rrr(if w => op else op & ~WIDE, d, a, e.in_reg(i.b, at, X17))
+        }
+        if not flags {
+            // The 32-bit result is its own extension if it fits.
+            o.rrr_ext(A_SUBS & ~WIDE, ZR, d, d, extension(i.ty));
+            code = C_NE
+        } else if unsigned_ {
+            code = if sub => C_CC else C_CS
+        }
+    }
+    n_ := Ins(op: i.op, x: i.x);
+    e.trap_if(code, &n_, pos);
+    // 32-bit operations clear the upper half, which unsigned numbers have as 0.
+    if i.ty in (.S8, .S16, .S32) { o.ext_a64(i.ty, d, d) }
+    e.done(v, d)
+}
+
+/// The atomic operation `i`: a loop until no other thread wrote in between.
+atomic_a64 :: fn(e: ^Emitter, i: ^const Ins, v: u32, pos: u32) needs Alloc {
+    o := &e.out;
+    at := pos + 3;
+    m := e.access_at(&Ins(op: .Load, a: i.a, imm: i.imm), pos);
+    base := m.base;
+    if m.disp is not 0 or base is SP {
+        e.add_any(X16, base, m.disp);
+        base = X16
+    }
+    c := e.in_reg(i.c, at, X17);
+    (old, new_, status) := (A64_LOOP[0], A64_LOOP[1], A64_LOOP[2]);
+    n := mt_size(i.ty);
+    size := @ctz(n.to(u32)) << 30;
+    again := e.label();
+    out := e.label();
+    e.place(again);
+    o.rr(0x085f_fc00 | size, old, base);
+    from := c;
+    match i.op {
+        .AtomicAdd => {
+            o.rrr(A_ADD, new_, old, c);
+            from = new_
+        }
+        .AtomicCas => {
+            // The value read has zeros above it, and the one expected is extended as its type.
+            b := e.in_reg(i.b, at, X17);
+            insist(b is not c);
+            if n is 8 => o.rrr(A_SUBS, ZR, old, b) else o.rrr_ext(A_SUBS & ~WIDE, ZR, old, b, extension(unsigned(n)));
+            e.jump_if(C_NE, out)
+        }
+        _ => {}
+    }
+    o.rrr(0x0800_fc00 | size, from, base, status);
+    e.tested = status;
+    e.jump_if(J_SOME, again);
+    e.place(out);
+    d := e.dst_reg(v, old);
+    o.ext_a64(i.ty, d, old);
+    e.done(v, d)
+}
+
+/// The vector operations of x86-64 that one instruction on the same operands does here.
+VECTOR_OPS :: [_](u32, u32)(
+    (UNPCKLPD, V_ZIP1 | 3 * LANE),
+    (UNPCKHPD, V_ZIP2 | 3 * LANE),
+    (PAND, V_AND),
+    (POR, V_ORR),
+    (PXOR, V_EOR),
+    (PSUBB, V_SUB),
+    (PSUBB + 1, V_SUB | LANE),
+    (PSUBB + 2, V_SUB | 2 * LANE),
+    (PSUBB + 3, V_SUB | 3 * LANE),
+    (PADDB, V_ADD),
+    (PADDB + 1, V_ADD | LANE),
+    (PADDB + 2, V_ADD | 2 * LANE),
+    (PADDQ, V_ADD | 3 * LANE),
+    (PMULLW, V_MUL | LANE),
+    (PSUBUSW, V_UQSUB | LANE),
+    (PMINUB, V_UMIN),
+    (PMAXUB, V_UMAX),
+    (PMINSW, V_SMIN | LANE),
+    (PMAXSW, V_SMAX | LANE),
+    (PCMPEQB, V_CMEQ),
+    (PCMPEQB + 1, V_CMEQ | LANE),
+    (PCMPEQB + 2, V_CMEQ | 2 * LANE),
+    (PCMPGTB, V_CMGT),
+    (PCMPGTB + 1, V_CMGT | LANE),
+    (PCMPGTB + 2, V_CMGT | 2 * LANE),
+    (PUNPCKLBW, V_ZIP1),
+    (PUNPCKLBW + 1, V_ZIP1 | LANE),
+    (PUNPCKLBW + 2, V_ZIP1 | 2 * LANE),
+    (PUNPCKHBW, V_ZIP2),
+    (PUNPCKHBW + 1, V_ZIP2 | LANE),
+    (PUNPCKHBW + 2, V_ZIP2 | 2 * LANE),
+    (ADDPS, V_FADD),
+    (ADDPD, V_FADD | LANE),
+    (SUBPS, V_FSUB),
+    (SUBPD, V_FSUB | LANE),
+    (MULPS, V_FMUL),
+    (MULPD, V_FMUL | LANE),
+    (DIVPS, V_FDIV),
+    (DIVPD, V_FDIV | LANE),
+)
+
+/// The vector operation `i`, whose instruction is named by its code on x86-64.
+vector_a64 :: fn(e: ^Emitter, i: ^const Ins, v: u32, at: u32) needs Alloc {
+    o := &e.out;
+    d := e.dst_reg(v, V31);
+    a := e.in_reg(i.a, at, V30);
+    b := e.in_reg(i.b, at, V31);
+    // The register allocation has both in registers, which leaves these two free.
+    insist(a is not V30 and b is not V31);
+    for x in VECTOR_OPS {
+        if x.0 is i.x {
+            o.rrr(x.1, d, a, b);
+            return e.done(v, d)
+        }
+    }
+    double: u32 = if i.x >> 8 is 0x66 => LANE else 0;
+    if i.x is PANDN {
+        // `b` without the bits of `a`.
+        o.rrr(V_BIC, d, b, a)
+    } else if i.x is MOVSD {
+        o.mov_a64(V30, a);
+        o.ins_lane(true, V30, 0, b, 0);
+        o.mov_a64(d, V30)
+    } else if i.x is SHUFPD {
+        match i.imm & 3 {
+            0 => o.rrr(V_ZIP1 | 3 * LANE, d, a, b),
+            3 => o.rrr(V_ZIP2 | 3 * LANE, d, a, b),
+            1 => o.rrr(V_EXT_8, d, a, b),
+            _ => {
+                o.mov_a64(V30, a);
+                o.ins_lane(true, V30, 1, b, 1);
+                o.mov_a64(d, V30)
+            }
+        }
+    } else if i.x is SHUFPS {
+        if i.imm is 0x88 { o.rrr(V_UZP1 | 2 * LANE, d, a, b) } else if i.imm is 0xdd { o.rrr(V_UZP2 | 2 * LANE, d, a, b) } else if i.imm is 0 and a is b { o.rr(V_DUP | 4 << 16, d, a) } else {
+            // Lane by lane.
+            for k in u32(0)..4 { o.ins_lane(false, V30, k, if k < 2 => a else b, ((i.imm.bits(u64) >> (2 * k)) & 3).to(u32)) }
+            o.mov_a64(d, V30)
+        }
+    } else if i.x is CMPPD or i.x is CMPPS {
+        match i.imm {
+            0 => o.rrr(V_FCMEQ | double, d, a, b),
+            1 => o.rrr(V_FCMGT | double, d, b, a),
+            2 => o.rrr(V_FCMGE | double, d, b, a),
+            4 => {
+                o.rrr(V_FCMEQ | double, d, a, b);
+                o.rr(V_NOT, d, d)
+            }
+            _ => trap("native: an unknown comparison of vectors"),
+        }
+    } else if i.x is PACKSSDW or i.x is PACKSSWB {
+        lane: u32 = if i.x is PACKSSDW => LANE else 0;
+        o.rr(V_SQXTN | lane, V30, a);
+        o.rr(V_SQXTN2 | lane, V30, b);
+        o.mov_a64(d, V30)
+    } else {
+        // A shift by the number in the first lane of `b`; one to the right is one to the left by
+        // its negation.
+        size := i.x & 3;
+        kind := i.x - size + 1;
+        insist(size is not 0 and (kind is PSLLW or kind is PSRLW or kind is PSRAW));
+        o.rr(V_DUP | u32(1) << (16 + size), V31, b);
+        if kind is not PSLLW { o.rr(V_NEG | size * LANE, V31, V31) }
+        o.rrr((if kind is PSRAW => V_SSHL else V_USHL) | size * LANE, d, a, V31)
+    }
+    e.done(v, d)
+}
+
+ins_a64 :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Alloc {
+    o := &e.out;
+    pos := e.ra.pos[v];
+    at := pos + 3;
+    // The second result of an instruction, if it is wanted.
+    second := if after is not NONE and e.f.ins[after].op is .Res2 => after else NONE;
+    match i.op {
+        .Iconst => .Fconst => .Slot => .Sym => {
+            r := e.ra.ivs[e.ra.def_part(v)].reg;
+            if r is not IN_MEMORY { e.remat(v, r) }
+        }
+        .TlsAddr => {
+            d := e.dst_reg(v, X16);
+            o.tls_address(d, i.x, i.imm);
+            e.done(v, d)
+        }
+        .Add => e.arith(i, v, at, A_ADD),
+        .Sub => e.arith(i, v, at, A_SUB),
+        .And => e.arith(i, v, at, A_AND),
+        .Or => e.arith(i, v, at, A_ORR),
+        .Xor => e.arith(i, v, at, A_EOR),
+        .Mul => .Madd => .Msub => {
+            d := e.dst_reg(v, X16);
+            a := e.in_reg(i.a, at, X16);
+            b2 := X17;
+            if i.b is NONE => o.mov_imm(X17, i.imm) else b2 = e.in_reg(i.b, at, X17);
+            c := if i.op is .Mul => ZR else e.in_reg(i.c, at, X16);
+            o.rrr((if i.op is .Msub => A_MSUB else A_MADD) | num(c) << 10, d, a, b2);
+            e.done(v, d)
+        }
+        .Shl => .Shr => .Sar => {
+            d := e.dst_reg(v, X16);
+            a := e.in_reg(i.a, at, X16);
+            if i.b is NONE {
+                k := (i.imm & 63).to(u32);
+                match i.op {
+                    .Shl => o.lsl_imm(d, a, k),
+                    .Shr => o.lsr_imm(d, a, k),
+                    _ => o.asr_imm(d, a, k),
+                }
+            } else {
+                o.rrr(if i.op is .Shl => A_LSL else if i.op is .Shr => A_LSR else A_ASR, d, a, e.in_reg(i.b, at, X17))
+            }
+            e.done(v, d)
+        }
+        .Rotl => {
+            w := mt_size(i.ty) is 8;
+            bits: i64 = if w => 64 else 32;
+            d := e.dst_reg(v, X16);
+            a := e.in_reg(i.a, at, X16);
+            if i.b is NONE {
+                k := ((bits - (i.imm & (bits - 1))) & (bits - 1)).to(u32);
+                o.rrr((if w => 0x93c0_0000 else 0x1380_0000) | k << 10, d, a, a)
+            } else {
+                // To the right by the negation.
+                o.rrr(A_SUB, X17, ZR, e.in_reg(i.b, at, X17));
+                o.rrr(if w => A_ROR else A_ROR & ~WIDE, d, a, X17)
+            }
+            e.done(v, d)
+        }
+        .Neg => .Not => {
+            d := e.dst_reg(v, X16);
+            o.rrr(if i.op is .Neg => A_SUB else A_ORN, d, ZR, e.in_reg(i.a, at, X16));
+            e.done(v, d)
+        }
+        .MulHiU => .MulHiS => .DivU => .DivS => .RemU => .RemS => {
+            a := e.in_reg(i.a, at, X16);
+            y := e.in_reg(i.b, at, X17);
+            op := match i.op {
+                .MulHiU => A_UMULH,
+                .MulHiS => A_SMULH,
+                .DivU => .RemU => A_UDIV,
+                _ => A_SDIV,
+            };
+            if i.op in (.RemU, .RemS) or second is not NONE {
+                insist(a is not X16 and y is not X17);
+                // `a - quotient * b`, or the low half of the product.
+                rest := i.op not in (.MulHiU, .MulHiS);
+                d := e.dst_reg(v, X16);
+                q := if i.op in (.RemU, .RemS) or d is a or d is y => X16 else d;
+                o.rrr(op, q, a, y);
+                to := if i.op in (.RemU, .RemS) => d else if q is X16 => X17 else e.dst_reg(second, X17);
+                if rest => o.rrr(A_MSUB | num(a) << 10, to, q, y) else o.rrr(A_MADD | num(ZR) << 10, to, a, y);
+                if i.op in (.RemU, .RemS) { return e.done(v, to) }
+                if to is X17 and not fits_mem(e.home_at + 16 * i64(e.ra.homes), 8) {
+                    // Storing the first result may need `x17`.
+                    o.mov_a64(V30, X17);
+                    to = V30
+                }
+                return e.results(v, q, second, to)
+            }
+            d := e.dst_reg(v, X16);
+            o.rrr(op, d, a, y);
+            e.done(v, d)
+        }
+        .AddC => .SubB => {
+            sub := i.op is .SubB;
+            d := e.dst_reg(v, X16);
+            a := e.in_reg(i.a, at, X16);
+            if i.b is not NONE { o.rrr(if sub => A_SUBS else A_ADDS, d, a, e.in_reg(i.b, at, X17)) } else if fits_add(i.imm) {
+                if sub => o.sub_imm(d, a, i.imm, true) else o.add_imm(d, a, i.imm, true)
+            } else {
+                o.mov_imm(X17, i.imm);
+                o.rrr(if sub => A_SUBS else A_ADDS, d, a, X17)
+            }
+            e.done(v, d);
+            d2 := e.dst_reg(second, X16);
+            c := if i.c is NONE => ZR else e.in_reg(i.c, at + 2, X16);
+            o.rrr(if sub => A_SBC else A_ADC, d2, c, ZR);
+            e.done(second, d2)
+        }
+        .Ext => {
+            d := e.dst_reg(v, X16);
+            o.ext_a64(i.ty, d, e.in_reg(i.a, at, X16));
+            e.done(v, d)
+        }
+        .Bsr => .Bsf => {
+            d := e.dst_reg(v, X16);
+            a := e.in_reg(i.a, at, X16);
+            if i.op is .Bsf {
+                o.rr(A_RBIT, X16, a);
+                o.rr(A_CLZ, d, X16)
+            } else {
+                // 63 less the number of zeros above.
+                o.rr(A_CLZ, X16, a);
+                o.w32(A_EOR_IMM | 0x1005 << 10 | num(X16) << 5 | num(d))
+            }
+            e.done(v, d)
+        }
+        .Bswap => {
+            d := e.dst_reg(v, X16);
+            o.rr(A_REV, d, e.in_reg(i.a, at, X16));
+            e.done(v, d)
+        }
+        .Cmp => {
+            code := e.compare_a64(i, pos);
+            d := e.dst_reg(v, X16);
+            o.cset(d, code);
+            e.done(v, d)
+        }
+        .Flags => _ = e.compare_a64(i, pos),
+        .Fcmp => {
+            code := e.compare_floats_a64(i, pos);
+            d := e.dst_reg(v, X16);
+            o.cset(d, code);
+            e.done(v, d)
+        }
+        .Sel => {
+            code := cond_a64(i.cc);
+            if i.c is not NONE {
+                o.sub_imm(ZR, e.in_reg(i.c, at, X16), 0, true);
+                code = C_NE
+            }
+            if is_float_mt(i.ty) {
+                d := e.dst_reg(v, V31);
+                if i.ty is .V128 {
+                    // The one in the way of the result last.
+                    x := e.in_reg(i.a, pos + 5, V30);
+                    e.load_loc(d, e.loc(i.b, at));
+                    l := e.label();
+                    e.jump_if(code ~ 1, l);
+                    o.mov_a64(d, x);
+                    e.place(l)
+                } else {
+                    x := e.in_reg(i.a, pos + 5, V30);
+                    o.rrr(A_FCSEL | DOUBLE | u32(code) << 12, d, x, e.in_reg(i.b, at, V31))
+                }
+                return e.done(v, d)
+            }
+            d := e.dst_reg(v, X16);
+            x := e.in_reg(i.a, pos + 5, X16);
+            o.csel(d, x, e.in_reg(i.b, at, X17), code);
+            e.done(v, d)
+        }
+        .AddO => .SubO => .MulO => e.checked_a64(i, v, pos),
+        .Check => {
+            code := e.compare_jump(i, pos);
+            e.trap_if(code, i, pos)
+        }
+        .Load => {
+            m := e.access_at(i, pos);
+            float := is_float_mt(i.ty);
+            d := e.dst_reg(v, if float => V31 else X16);
+            if i.n is ORDERED and not float {
+                // Loads that nothing goes before have no room for a distance.
+                insist(m.index is NOREG);
+                if m.disp is not 0 or m.base is SP {
+                    e.add_any(X16, m.base, m.disp);
+                    m = Mem(base: X16)
+                }
+                o.rr(0x08df_fc00 | @ctz(mt_size(i.ty).to(u32)) << 30, d, m.base);
+                if i.ty in (.S8, .S16, .S32) { o.ext_a64(i.ty, d, d) }
+                return e.done(v, d)
+            }
+            x := e.reachable(&m, mt_size(i.ty), X16);
+            o.mem_a64(true, i.ty, d, &x);
+            e.done(v, d)
+        }
+        .Store => {
+            c := ZR;
+            if i.c is not NONE { c = e.in_reg(i.c, at, if is_float_mt(i.ty) => V31 else X17) } else if i.x is not 0 {
+                c = X17;
+                o.mov_imm(X17, i64(i.x.bits(i32)))
+            }
+            m := e.access_at(i, pos);
+            x := e.reachable(&m, mt_size(i.ty), X16);
+            o.mem_a64(false, i.ty, c, &x)
+        }
+        .TlsLoad => {
+            d := e.dst_reg(v, if is_float_mt(i.ty) => V31 else X16);
+            e.load_a64(i.ty, d, &Mem(sym: i.x, disp: i.imm, tls: true));
+            e.done(v, d)
+        }
+        .TlsStore => {
+            c := e.in_reg(i.c, at, if is_float_mt(i.ty) => V31 else X16);
+            e.store_a64(i.ty, c, &Mem(sym: i.x, disp: i.imm, tls: true))
+        }
+        .MemCopy => .MemZero => e.block_move_a64(i, pos),
+        .Fadd => e.float_two(A_FADD, i, v, at),
+        .Fsub => e.float_two(A_FSUB, i, v, at),
+        .Fmul => e.float_two(A_FMUL, i, v, at),
+        .Fdiv => e.float_two(A_FDIV, i, v, at),
+        .Fsqrt => e.float_one(A_FSQRT, i, v, at),
+        .Fneg => e.float_one(A_FNEG, i, v, at),
+        .Fabs => e.float_one(A_FABS, i, v, at),
+        .Vop => e.vector_a64(i, v, at),
+        .Vop1 => {
+            // The square root is the only one.
+            insist(i.x & 0xff is 0x51);
+            d := e.dst_reg(v, V31);
+            o.rr(V_FSQRT | (if i.x >> 8 is 0x66 => LANE else 0), d, e.in_reg(i.a, at, V31));
+            e.done(v, d)
+        }
+        .Vshi => {
+            insist(i.x is PSLLW_7);
+            d := e.dst_reg(v, V31);
+            o.rr(0x4f00_5400 | (16 + i.imm.to(u32)) << 16, d, e.in_reg(i.a, at, V31));
+            e.done(v, d)
+        }
+        .Vmask => {
+            // Each lane that is negative gives a bit of its own, and three sums of neighbours
+            // bring those of eight lanes together.
+            insist(i.x is PMOVMSKB);
+            d := e.dst_reg(v, X16);
+            o.rr(V_CMLT0, V30, e.in_reg(i.a, at, V30));
+            o.mov_imm(X17, u64(0x8040_2010_0804_0201).bits(i64));
+            o.rr(0x4e08_0c00, V31, X17);
+            o.rrr(V_AND, V30, V30, V31);
+            for _ in 0..3 { o.rrr(V_ADDP, V30, V30, V30) }
+            o.rr(0x0e02_3c00, d, V30);
+            e.done(v, d)
+        }
+        .IntToF => {
+            d := e.dst_reg(v, V31);
+            o.rr(A_SCVTF | double_bit(i.ty), d, e.in_reg(i.a, at, X16));
+            e.done(v, d)
+        }
+        .FToInt => {
+            d := e.dst_reg(v, X16);
+            o.rr(A_FCVTZS | double_bit(i.ty), d, e.in_reg(i.a, at, V31));
+            e.done(v, d)
+        }
+        .FToF => {
+            d := e.dst_reg(v, V31);
+            o.rr(if i.ty is .F64 => 0x1e22_c000 else 0x1e62_4000, d, e.in_reg(i.a, at, V31));
+            e.done(v, d)
+        }
+        .BitsToF => {
+            d := e.dst_reg(v, V31);
+            o.mov_a64(d, e.in_reg(i.a, at, X16));
+            e.done(v, d)
+        }
+        .FToBits => {
+            d := e.dst_reg(v, X16);
+            s := e.in_reg(i.a, at, V31);
+            // The upper half of the register may hold anything.
+            if i.ty is .F32 => o.rr(0x1e26_0000, d, s) else o.mov_a64(d, s);
+            e.done(v, d)
+        }
+        .Call => e.call(i, v, pos, after),
+        .AtomicSwap => .AtomicAdd => .AtomicCas => e.atomic_a64(i, v, pos),
+        .Fence => o.w32(0xd503_3bbf),
+        .Jmp => {
+            ms := e.edge_moves(b, i.x);
+            e.parallel(ms.items, false);
+            if i.x is not e.next { o.b_to(i.x) }
+        }
+        .Br => {
+            e.tested = e.in_reg(i.a, at, X16);
+            e.branch(b, J_SOME, i.x, i.n)
+        }
+        .BrTls => {
+            e.load_a64(.U32, X16, &Mem(sym: i.imm.to(u32), tls: true));
+            e.tested = X16;
+            e.branch(b, J_SOME, i.x, i.n)
+        }
+        .BrCmp => e.branch(b, e.compare_jump(i, pos), i.x, i.n),
+        .BrF => e.branch(b, e.compare_floats_a64(i, pos), i.x, i.n),
+        .Switch => {
+            r := e.in_reg(i.a, at, X16);
+            n := i64(i.n);
+            if fits_add(n) { o.sub_imm(ZR, r, n, true) } else {
+                o.mov_imm(X17, n);
+                o.rrr(A_SUBS, ZR, r, X17)
+            }
+            extra := list((u32, u32));
+            t := e.switch_table(b, i, C_CS, &extra);
+            o.address(X17, t, 0);
+            o.mem_a64(true, .I64, X17, &Mem(base: X17, index: r, scale: 8));
+            o.w32(0xd61f_0000 | num(X17) << 5);
+            e.switch_edges(b, extra.items)
+        }
+        .Ret => {
+            if i.c is not NONE { for k in 0..i.scale { e.float_part(i, i.c, k, false) } }
+            ms := list(PMove);
+            if i.a is not NONE { ms.push(PMove(dst: .Reg(e.cpu.result_reg(i.ty, .None)), src: e.loc(i.a, at), float: is_float_mt(i.ty))) }
+            if i.b is not NONE { ms.push(PMove(dst: .Reg(e.cpu.result_reg(i.ty2, i.ty)), src: e.loc(i.b, at), float: is_float_mt(i.ty2))) }
+            e.parallel(ms.items, false);
+            e.epilogue_a64()
+        }
+        .Trap => {
+            where_ :: fn(x: u32) -> ?Loc => if x is NONE => null else e.loc(x, at);
+            e.report(&e.f.sites[i.x], where_(i.a), where_(i.b), where_(i.c))
+        }
+        .Unreachable => e.stop(),
+        .Line => e.mark_at(i.x, i.imm.to(u32)),
+        .Nop => .Param => .Phi => .Copy => .Res2 => {}
+    }
+}

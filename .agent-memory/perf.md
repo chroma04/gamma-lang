@@ -110,8 +110,12 @@ Compilers: Gamma (Clang 18.1 `-O3`), C (GCC 13.3 `-O3`), C++ (G++ 13.3 `-O3`), R
 | **Geomean (all 10)** | — | — | — | — | **0.96×** | **0.94×** | **1.04×** |
 
 ## Native back end vs Clang 18 C (`--mode=fast`, SSE2 both, 4-core Xeon 2.1 GHz, loaded host, CPU time)
-- Run time: nbody 1.00, spectralnorm 1.01, mandelbrot 1.19, fannkuch 0.84, fasta 1.36, revcomp
-  0.41, knucleotide 1.25, binarytrees 2.02, pidigits 2.06, regexredux 1.07; geomean 1.12x.
+- Run time: nbody 1.0, spectralnorm 1.05, mandelbrot 1.1-1.3, fannkuch 0.84, fasta 1.13, revcomp
+  0.45, knucleotide 1.16, binarytrees 1.1-1.4, pidigits 0.95, regexredux 1.1; geomean 1.0x.
+- Handler clones: binarytrees 2.0 -> 1.5x, distinct-address folding + `#cold` arena refill -> 1.3x.
+  Cloning everything that reaches a perform made the compiler 15.7 instead of 9.9 MB and no
+  faster: hence `performs_soon`. `AddC`/`SubB`: pidigits 2.1 -> 0.95x (pairing `mul` alone: little).
+  `INLINE_SIZE` 40 instead of 32: +6% size, no gain.
 - Build: ten benchmarks + hello 8.5x less CPU (0.07-0.13 s vs 0.22-3.2 s); Debug vs `gcc -Og`,
   cold unit cache, 8.4x. The compiler: 285 s of clang CPU vs 7 s; 9.8 vs 12.7 MB; `check compiler`
   0.80 vs 0.64 s. RSS building the compiler: 1.27 GB Fast, 1.55 GB Debug (0.67 for `check`); was 2.23.

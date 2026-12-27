@@ -83,6 +83,8 @@ Installing :: struct {
     cur: u32,
     /// The address of the driver's state of a `with … on`, or null.
     fw: u32,
+    /// What is known of the handlers installed.
+    known: List(KnownHandler),
 }
 
 /// The layout of the frame of function `f`.
@@ -146,40 +148,20 @@ note_captures :: fn(g: ^Gen, f: u32, e: ^tir.Expr) needs Alloc {
 // Calling conventions
 // ---------------------------------------------------------------------------------
 
-/// Whether every effect of `set` is `Sys`.
-within_sys :: fn(g: ^const Gen, set: ^const EffectSet) -> bool {
-    for e in set.effects { if g.prog.ambient.sys is not e.eff { return false } }
-    true
-}
-
 /// Whether function `f` takes no environment and no handler context.
 is_plain :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
     def := g.prog.func(f);
     match def.kind {
         .Foreign(_) => true,
-        .Named => .Literal => def.parent is null and g.within_sys(&def.effects),
+        .Named => .Literal => def.parent is null and lir.within_sys(g.prog, &def.effects),
         .Clause => false,
-    }
-}
-
-/// Whether a call of `f` may return with an exit in progress.
-may_unwind :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
-    def := g.prog.func(f);
-    match def.kind {
-        .Foreign(_) => false,
-        .Clause => .Literal => true,
-        .Named => {
-            if not g.within_sys(&def.effects) { return true }
-            for p in def.params { if g.kind_of(def.locals[p].ty) is .Fn(_) { return true } }
-            false
-        }
     }
 }
 
 /// Whether calls through a function pointer of type `t` (or an optional one) use the C calling
 /// convention.
 ptr_type_plain :: fn(g: ^Gen, t: Ty) -> bool needs Alloc => match g.kind_of(t) {
-    .FnPtr(sig) => g.within_sys(&sig.effects),
+    .FnPtr(sig) => lir.within_sys(g.prog, &sig.effects),
     .Optional(inner) => g.ptr_type_plain(inner),
     _ => false,
 }
@@ -195,9 +177,19 @@ fn_sym :: fn(g: ^Gen, f: u32) -> u32 needs Alloc {
         s = g.m.extern(link_name)
     } else {
         s = g.m.add_sym(Sym(name: def.name, kind: .Code));
-        g.queue.push(.Fn(f))
+        g.queue.push(.Fn(f, NONE))
     }
     g.fn_syms[f] = s;
+    s
+}
+
+/// The symbol of function `f` specialized for the handler `spec_` (`NONE`: none).
+clone_sym :: fn(g: ^Gen, f, spec_: u32) -> u32 needs Alloc {
+    if spec_ is NONE { return g.fn_sym(f) }
+    if s? = g.clones.get((f, spec_)) { return s }
+    s := g.m.add_sym(Sym(name: g.prog.func(f).name, kind: .Code));
+    g.queue.push(.Fn(f, spec_));
+    g.clones.put((f, spec_), s);
     s
 }
 
@@ -230,17 +222,25 @@ same_in_c :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
 /// How C passes a value: in registers by the class of each eight bytes, or in memory.
 CClass :: enum { None, Int, Float }
 
-/// How a value of type `t` crosses a call of a C function (System V AMD64): `Address` stands
-/// for a copy on the stack, or for a result, for memory of the caller.
+/// How a value of type `t` crosses a call of a C function (System V AMD64 or AAPCS64):
+/// `Address` stands for a copy on the stack (x86-64) or elsewhere (AArch64), or for a result, for
+/// memory of the caller.
 c_passing :: fn(g: ^Gen, t: Ty) -> Passing needs Alloc {
     size := g.size_of(t);
     if size is 0 { return .Nothing }
     if g.kind_of(t) is .Float(16) { return .Words(dupe([_]Word(Word(off: 0, mt: .F32, n: 2))[..])) }
     if .Scalar(mt) = g.rep_of(t) { return .Words(dupe([_]Word(Word(off: 0, mt: mt, n: mt_size(mt)))[..])) }
+    out := list(Word);
+    if g.opts.arch is .A64 {
+        if g.same_floats(t, 0, &out) and out.len > 0 and out.len <= 4 { return .Words(out.items) }
+        if size > 16 { return .Address }
+        out.clear();
+        for off in [_]u64(0, 8) { if off < size { out.push(Word(off: off, mt: .I64, n: (size - off).min(8))) } }
+        return .Words(out.items)
+    }
     if size > 16 { return .Address }
     cls: [2]CClass = [2]CClass(.None, .None);
     if not g.classify(t, 0, &cls) { return .Address }
-    out := list(Word);
     for k in 0..2 {
         off := u64(k) * 8;
         if off >= size { break }
@@ -248,6 +248,98 @@ c_passing :: fn(g: ^Gen, t: Ty) -> Passing needs Alloc {
         out.push(Word(off: off, mt: if cls[k] is not .Float => .I64 else if n <= 4 => .F32 else .F64, n: n))
     }
     .Words(out.items)
+}
+
+/// Appends the floats that `t`, `off` bytes in, is made of to `out`. False if it is made of
+/// anything else, of floats of different types or of more than four.
+same_floats :: fn(g: ^Gen, t: Ty, off: u64, out: ^List(Word)) -> bool needs Alloc {
+    if g.size_of(t) is 0 { return true }
+    offs := g.s.layout(t).offsets;
+    match g.kind_of(t) {
+        .Float(bits) => {
+            w := Word(off: off, mt: if bits is 64 => .F64 else .F32, n: bits / 8);
+            for x in out { if x.n is not w.n { return false } }
+            // The fields of a union are in the same place.
+            for x in out { if x.off is off { return true } }
+            out.push(w);
+            out.len <= 4
+        }
+        .Array(len, elem, kind) where kind is not .Simd => {
+            for k in 0..len { if not g.same_floats(elem, off + k * g.size_of(elem), out) { return false } }
+            true
+        }
+        .Tuple(elems, _) => {
+            for k, e in enumerate(elems) { if not g.same_floats(e, off + offs[k], out) { return false } }
+            true
+        }
+        .Adt(id, _) => match g.s.adts[id].kind {
+            .Struct(def) => {
+                if def.bits is not null { return false }
+                for k, f in enumerate(def.fields) { if not g.same_floats(f.ty, off + offs[k], out) { return false } }
+                true
+            }
+            .CUnion(fields) => {
+                for f in fields { if not g.same_floats(f.ty, off, out) { return false } }
+                true
+            }
+            .Union(_) => false,
+        },
+        _ => false,
+    }
+}
+
+/// Where the arguments of a call of a C function go, one after another. A struct goes in
+/// registers as a whole or on the stack as a whole.
+CArgs :: struct {
+    arch: Arch,
+    /// How many registers are taken.
+    ints: usize = 0,
+    floats: usize = 0,
+    /// How many words are on the stack.
+    stack: u64 = 0,
+}
+
+CPlace :: enum {
+    Nothing,
+    /// Words in registers. `skip`: after an integer register that stays unused.
+    Regs(ws: []Word, skip: bool),
+    /// So many words of memory on the stack. `skip`: after a word that stays unused.
+    Stack(words: u64, skip: bool),
+    /// The address of a copy, on the stack or not.
+    Copy(on_stack: bool),
+}
+
+/// Where the next argument, of type `t`, goes.
+place_c :: fn(a: ^CArgs, g: ^Gen, t: Ty) -> CPlace needs Alloc {
+    how := g.c_passing(t);
+    max := cpu_of(a.arch).args.len;
+    arm := a.arch is .A64;
+    if how is .Nothing { return .Nothing }
+    if arm and how is .Address {
+        if a.ints < max {
+            a.ints += 1;
+            return .Copy(on_stack: false)
+        }
+        a.stack += 1;
+        return .Copy(on_stack: true)
+    }
+    wide := g.align_of(t) >= 16;
+    if .Words(ws) = how {
+        (i, f) := count_words(ws);
+        // AArch64 starts a value of this alignment at an even register.
+        skip := arm and wide and i > 0 and a.ints % 2 is 1;
+        if a.ints + i + (if skip => 1 else 0) <= max and a.floats + f <= 8 {
+            a.ints += i + (if skip => 1 else 0);
+            a.floats += f;
+            return .Regs(ws, skip)
+        }
+        // On AArch64, no register is taken after one was too few.
+        if arm { if f > 0 { a.floats = 8 } else { a.ints = max } }
+    }
+    n := (g.size_of(t) + 7) / 8;
+    skip := wide and a.stack % 2 is 1;
+    a.stack += n + (if skip => 1 else 0);
+    .Stack(n, skip)
 }
 
 /// Adds the classes of the parts of `t`, `off` bytes in, to `cls`. False if one is not aligned.
@@ -330,10 +422,9 @@ invoke :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret: Ty) 
     how := if to.c => g.c_passing(ret) else g.passing(ret);
     args := list(u32);
     res := NONE;
-    if how is .Address {
-        res = b.temp_slot(ret);
-        args.push(res)
-    }
+    many := if .Words(ws) = how => ws.len > 2 else false;
+    if how is .Address or many { res = b.temp_slot(ret) }
+    if how is .Address { args.push(if to.c and g.opts.arch is .A64 => res | RESULT_ARG else res) }
     if to.hidden {
         args.push(if to.env is NONE => b.int(0) else to.env);
         args.push(if to.cx is NONE => b.int(0) else to.cx);
@@ -343,12 +434,19 @@ invoke :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret: Ty) 
     at := b.f.pool.len.to(u32);
     b.f.pool.extend(args.items);
     words: []const Word = if .Words(ws) = how => ws else empty_slice(Word);
-    first: Mt = if words.len is 0 => .None else if is_float_mt(words[0].mt) => words[0].mt else .I64;
-    c := b.add(Ins(op: .Call, ty: first, a: to.ptr, imm: if to.ptr is NONE => i64(to.sym) else 0, x: at, n: args.len.to(u32)));
+    first: Mt = if words.len is 0 or many => .None else if is_float_mt(words[0].mt) => words[0].mt else .I64;
+    call_ := Ins(op: .Call, ty: first, a: to.ptr, imm: if to.ptr is NONE => i64(to.sym) else 0, x: at, n: args.len.to(u32));
+    if many {
+        call_.b = res;
+        call_.scale = words.len.to(u8);
+        call_.ty2 = float_of_size(words[0].n)
+    }
+    c := b.add(call_);
     match how {
         .Nothing => .Unit,
         .Address => .At(res),
         .Words(ws) => {
+            if many { return .At(res) }
             got := list(u32);
             got.push(c);
             if ws.len > 1 { got.push(b.add(Ins(op: .Res2, ty: if is_float_mt(ws[1].mt) => ws[1].mt else .I64, a: c))) }
@@ -357,34 +455,38 @@ invoke :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret: Ty) 
     }
 }
 
-/// Appends the arguments of a call of a C function: a struct goes in registers as a whole or
-/// on the stack as a whole.
+/// How a float of `n` bytes is in memory (`U16`: 2 bytes).
+float_of_size :: fn(n: u64) -> Mt => if n is 8 => .F64 else if n is 4 => .F32 else .U16
+
+/// Appends the arguments of a call of a C function.
 c_args :: fn(b: ^Body, vals: []const Val, tys: []const Ty, args: ^List(u32)) needs Alloc {
-    ints := args.len;
-    floats: usize = 0;
+    to := CArgs(arch: b.g.opts.arch);
+    for x in args { if x & RESULT_ARG is 0 { to.ints += 1 } }
     for k in 0..vals.len {
-        how := b.g.c_passing(tys[k]);
-        match how {
+        match to.place_c(b.g, tys[k]) {
             .Nothing => {}
-            .Address => {
-                a := b.addr_of(tys[k], vals[k]);
-                n := b.g.size_of(tys[k]);
-                at: u64 = 0;
-                while at < n {
-                    w := Word(off: at, mt: .I64, n: (n - at).min(8));
-                    args.push(b.get_word(a, &w) | STACK_ARG);
-                    at += 8
-                }
+            .Copy(on_stack) => {
+                s := b.temp_slot(tys[k]);
+                b.store_at(tys[k], s, vals[k]);
+                args.push(if on_stack => s | STACK_ARG else s)
             }
-            .Words(ws) => {
-                (i, f) := count_words(ws);
-                from := args.len;
-                b.push_words(tys[k], vals[k], how, args);
-                if ws.len > 1 and (ints + i > 6 or floats + f > 8) {
-                    for x in from..args.len { args[x] |= STACK_ARG }
-                } else {
-                    ints += i;
-                    floats += f
+            .Regs(ws, skip) => {
+                if skip { args.push(b.int(0)) }
+                b.push_words(tys[k], vals[k], .Words(ws), args)
+            }
+            .Stack(n, skip) => {
+                if skip { args.push(b.int(0) | STACK_ARG) }
+                if b.g.rep_of(tys[k]) is .Scalar(_) {
+                    from := args.len;
+                    b.push_words(tys[k], vals[k], b.g.c_passing(tys[k]), args);
+                    args[from] |= STACK_ARG;
+                    continue
+                }
+                a := b.addr_of(tys[k], vals[k]);
+                size := b.g.size_of(tys[k]);
+                for j in 0..n {
+                    w := Word(off: j * 8, mt: .I64, n: (size - j * 8).min(8));
+                    args.push(b.get_word(a, &w) | STACK_ARG)
                 }
             }
         }
@@ -399,10 +501,11 @@ count_words :: fn(ws: []const Word) -> (usize, usize) {
 }
 
 /// Calls function `f` of the program.
-call_fn :: fn(b: ^Body, f: u32, vals: []const Val, tys: []const Ty) -> Val needs Alloc {
+call_fn :: fn(b: ^Body, f: u32, vals: []const Val, tys: []const Ty) -> Val needs sema.Load {
     g := b.g;
     def := g.prog.func(f);
-    to := Target(sym: g.fn_sym(f));
+    spec_ := b.clone_of(f);
+    to := Target(sym: g.clone_sym(f, spec_));
     if .Foreign(_) = def.kind {
         if def.win64 { b.give_up(b.span, "`#callconv(.Win64)`") }
         to.c = true
@@ -412,7 +515,7 @@ call_fn :: fn(b: ^Body, f: u32, vals: []const Val, tys: []const Ty) -> Val needs
         if p? = def.parent { to.env = b.frame_up(b.levels_to(p)) }
     }
     r := b.invoke(to, vals, tys, def.ret);
-    if g.may_unwind(f) { b.check_unwind() }
+    if g.specs.clone_may_unwind(f, if spec_ is NONE => null else spec_) { b.check_unwind() }
     r
 }
 
@@ -473,6 +576,51 @@ effect_id :: fn(g: ^Gen, e: ^const EffectRef) -> u32 needs Alloc {
     id
 }
 
+/// A handler whose place in the context is known while translating.
+KnownHandler :: struct {
+    /// Its node.
+    node: u32,
+    hid: u32,
+    is_decl: bool,
+    /// The specialization that its clauses run as.
+    outer: ?u32,
+    /// The environment and the context of its clauses and the next node, where they are values
+    /// already (`NONE`: they are read from the node).
+    env: u32 = NONE,
+    hctx: u32 = NONE,
+    next: u32 = NONE,
+}
+
+/// The handlers known to be at the front of the context, the innermost last.
+known_handlers :: fn(b: ^const Body) -> []const KnownHandler {
+    n := b.known.len;
+    if n > 0 and b.known[n - 1].node is b.cx => b.known.items else empty_slice(KnownHandler)
+}
+
+/// The innermost handler of `eff`: its node, and what is known of it.
+handler_of :: fn(b: ^Body, eff: ^const EffectRef) -> (u32, ?KnownHandler) needs sema.Load {
+    from := b.cx;
+    ks := b.known_handlers();
+    i := ks.len;
+    while i > 0 {
+        i -= 1;
+        k := ks[i];
+        if lir.spec_effect(b.g.prog, k.hid, k.is_decl) is eff^ { return (k.node, k) }
+        from = if k.next is NONE => b.get_mem(.I64, k.node, NODE_NEXT) else k.next
+    }
+    (b.find_node(from, b.g.effect_id(eff)), null)
+}
+
+/// The specialization of `f` that a call of it here runs, for the innermost handler; `NONE` if
+/// that is not known or not one that `f` uses.
+clone_of :: fn(b: ^Body, f: u32) -> u32 needs sema.Load {
+    ks := b.known_handlers();
+    if ks.len is 0 { return NONE }
+    k := ks[ks.len - 1];
+    s := b.g.specs.specialization(k.hid, k.is_decl, f, k.outer) or return NONE;
+    if b.g.specs.performs_soon(k.hid, k.is_decl, f) => s else NONE
+}
+
 /// The innermost handler of effect `id` in context `cx`, or null.
 find_node :: fn(b: ^Body, cx: u32, id: u32) -> u32 needs Alloc {
     v := b.slot_bytes(8, 8);
@@ -492,19 +640,19 @@ find_node :: fn(b: ^Body, cx: u32, id: u32) -> u32 needs Alloc {
 
 /// Calls the function value at `c`, of type `t`: with its context, and the caller's handlers
 /// of the effects in its type.
-call_closure :: fn(b: ^Body, c: u32, t: Ty, vals: []const Val, tys: []const Ty, ret: Ty) -> Val needs Alloc {
+call_closure :: fn(b: ^Body, c: u32, t: Ty, vals: []const Val, tys: []const Ty, ret: Ty) -> Val needs sema.Load {
     cx := b.closure_context(c, t);
     r := b.call_ptr(b.get_mem(.I64, c), b.get_mem(.I64, c, 8), cx, true, vals, tys, ret);
     b.check_unwind();
     r
 }
 
-closure_context :: fn(b: ^Body, c: u32, t: Ty) -> u32 needs Alloc {
+closure_context :: fn(b: ^Body, c: u32, t: Ty) -> u32 needs sema.Load {
     .Fn(sig) = b.g.kind_of(t) else @unreachable();
     v := b.slot_bytes(8, 8);
     b.set_mem(.I64, v, b.get_mem(.I64, c, 16));
     for eff in sig.effects.effects {
-        n := b.find_node(b.cx, b.g.effect_id(&eff));
+        (n, _) := b.handler_of(&eff);
         copy := b.slot_bytes(NODE_SIZE, 8);
         skip := b.fresh();
         b.when_false(n, skip);
@@ -553,11 +701,11 @@ add_fn :: fn(g: ^Gen, f: ^const Fn) needs Alloc {
     with g.bodies { g.funcs.push(f.copy_fn()) }
 }
 
-/// Translates function `f`.
-lower_fn :: fn(g: ^Gen, f: u32) -> Unsup!() needs sema.Load {
+/// Translates function `f`, specialized for the handler `spec_` (`NONE`: none).
+lower_fn :: fn(g: ^Gen, f, spec_: u32) -> Unsup!() needs sema.Load {
     def := g.prog.func(f);
     e := def.body or return !unsupported(def.span, str.format("the function `{}`, which has no body", def.name));
-    b := new_body(g, g.fn_sym(f));
+    b := new_body(g, g.clone_sym(f, spec_));
     b.fid = f;
     b.def = def;
     b.span = def.span;
@@ -575,6 +723,10 @@ lower_fn :: fn(g: ^Gen, f: u32) -> Unsup!() needs sema.Load {
         b.env = b.param(.I64);
         b.cx = b.param(.I64);
         b.inst = b.param(.I64)
+    }
+    if spec_ is not NONE {
+        k := g.specs.key(spec_);
+        b.known.push(KnownHandler(node: b.cx, hid: k.hid, is_decl: k.is_decl, outer: k.outer))
     }
     got := list(Val);
     for p in def.params {

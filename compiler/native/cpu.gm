@@ -1,0 +1,71 @@
+// The kinds of processors that the back end makes code for: their registers.
+
+pub Arch :: enum {
+    /// x86-64.
+    X64,
+    /// AArch64.
+    A64,
+}
+
+/// What the register allocation and the emission need to know of a processor's registers.
+Cpu :: struct {
+    /// The integer registers in the order they are given out: those that calls destroy first.
+    ints: []const u8,
+    /// The same of the floating-point registers.
+    floats: []const u8,
+    /// The registers whose values calls keep, as bits; `half_kept` are those of them of
+    /// which they keep only the low 8 bytes.
+    kept: u64,
+    half_kept: u64,
+    /// The registers that pass the integer arguments, the one for the address of a result in
+    /// memory where that is not an argument like others, and those that return results.
+    args: []const u8,
+    result_at: u8,
+    ret: [2]u8,
+    /// The register for the address of a call that is not to a symbol: no argument.
+    target: u8,
+    /// A floating-point register that is never given out: for cycles of moves.
+    cycle: u8,
+    /// How far the caller's stack pointer is from this one where a function starts.
+    entry_cfa: i64,
+}
+
+X64_CPU :: Cpu(
+    ints: [_]u8(0, 1, 2, 6, 7, 8, 9, 10, 3, 5, 12, 13, 14, 15),
+    floats: [_]u8(32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46),
+    kept: 0xf028,
+    half_kept: 0,
+    args: [_]u8(7, 6, 2, 1, 8, 9),
+    result_at: NOREG,
+    ret: [2]u8(0, 2),
+    target: 0,
+    cycle: 47,
+    entry_cfa: 8,
+)
+
+/// The scratch registers are `x16`, `x17`, `v30` and `v31`; `x18` belongs to the system on some,
+/// and `x29` is the frame pointer.
+A64_CPU :: Cpu(
+    ints: [_]u8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28),
+    floats: [_]u8(32, 33, 34, 35, 36, 37, 38, 39, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 40, 41, 42, 43, 44, 45, 46, 47),
+    kept: 0xff00_1ff8_0000,
+    half_kept: 0xff00_0000_0000,
+    args: [_]u8(0, 1, 2, 3, 4, 5, 6, 7),
+    result_at: 8,
+    ret: [2]u8(0, 1),
+    target: 9,
+    cycle: 62,
+    entry_cfa: 0,
+)
+
+cpu_of :: fn(a: Arch) -> Cpu => if a is .X64 => X64_CPU else A64_CPU
+
+/// The register of a result of type `ty`: of the first one if `first` is `None`, else of the one
+/// after a result of type `first`.
+result_reg :: fn(c: ^const Cpu, ty: Mt, first: Mt) -> u8 {
+    other := first is not .None and is_float_mt(first) is is_float_mt(ty);
+    if is_float_mt(ty) => FLOAT0 + (if other => 1 else 0) else c.ret[if other => 1 else 0]
+}
+
+/// Whether calls destroy `r`.
+is_volatile :: fn(c: ^const Cpu, r: u8) -> bool => (c.kept >> u64(r)) & 1 is 0

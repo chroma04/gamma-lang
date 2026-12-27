@@ -45,6 +45,9 @@ same :: fn(a, b: ^const Outcome) -> bool => a.code is b.code and a.stdout is b.s
 /// The name of the native back end where a C compiler's may stand.
 pub NATIVE :: "native"
 
+/// The same for AArch64 Linux, whose programs run under qemu-user.
+pub NATIVE_A64 :: "native-aarch64"
+
 /// Runs `argv` with the changes `env` (`NAME=value`) to its environment and collects its
 /// output. A program that runs longer than `timeout_s` seconds is killed, together with
 /// everything it started, which would otherwise keep the pipes open.
@@ -69,11 +72,17 @@ run_one :: fn(cfg: ^const Config, file: string, cc: ?string, keep_checks: bool) 
     argv.push(cfg.gamma);
     argv.push("run");
     argv.push(str.format("--mode={}", cfg.mode));
-    argv.push(if cc is null => "--backend=interp" else if cc is NATIVE => "--backend=native" else "--backend=c");
+    argv.push(if cc is null => "--backend=interp" else if cc is NATIVE or cc is NATIVE_A64 => "--backend=native" else "--backend=c");
     argv.push("--diag-format=short");
-    argv.push(file);
     env := list(string);
-    if c? = cc { env.push(if c is NATIVE => "GAMMA_NATIVE_CHECK=1" else str.format("CC={}", c)) }
+    if c? = cc {
+        if c is NATIVE or c is NATIVE_A64 { env.push("GAMMA_NATIVE_CHECK=1") } else { env.push(str.format("CC={}", c)) }
+        if c is NATIVE_A64 {
+            argv.push("--target=aarch64-linux-gnu");
+            env.extend([_]string("CC=aarch64-linux-gnu-gcc", "CFLAGS=-static", "GAMMA_RUNNER=qemu-aarch64")[..])
+        }
+    }
+    argv.push(file);
     if keep_checks { env.push("GAMMA_KEEP_CHECKS=1") }
     cache := path.join_alloc([_]string(cfg.work, "cache"));
     env.push(str.format("GAMMA_CACHE_DIR={}", cache));

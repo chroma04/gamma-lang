@@ -433,7 +433,7 @@ atomic :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, tys: []const T
         return b.zero_val(t)
     };
     match op {
-        .VolatileLoad => .AtomicLoad => .V(b.clean(elem, b.add(Ins(op: .Load, ty: mt, a: p, n: 1)))),
+        .VolatileLoad => .AtomicLoad => .V(b.clean(elem, b.add(Ins(op: .Load, ty: mt, a: p, n: if op is .AtomicLoad => ORDERED else 1)))),
         .VolatileStore => {
             b.set_mem(mt, p, b.scalar(vals[1]));
             .Unit
@@ -612,6 +612,8 @@ float_to_int :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, n: Num, 
         // What does not fit in 64 bits converts to the least number of 64 bits.
         r := b.add(Ins(op: .FToInt, ty: .F64, a: x));
         if not b.g.opts.checks { return .V(b.normal(n, r)) }
+        // On AArch64, a NaN converts to 0.
+        if b.g.opts.arch is .A64 { b.trap_true(b.add(Ins(op: .Fcmp, ty: .F64, cc: .Ne, a: x, b: x)), msg, span) }
         b.trap_cmp(.Ne, b.normal(n, r), r, msg, span);
         return .V(r)
     }

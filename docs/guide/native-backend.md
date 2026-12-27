@@ -2,7 +2,7 @@
 
 The `gamma` tool has three ways to run a program: the **C back end**, which translates the
 program to C and compiles it with the system C compiler, the **native back end**, which
-writes x86-64 machine code itself, and the **interpreter**, which runs the checked program
+writes x86-64 or AArch64 machine code itself, and the **interpreter**, which runs the checked program
 and needs no C compiler. `--backend=c`, `--backend=native` and `--backend=interp` choose one
 for `gamma build`, `gamma run`, `gamma test` and `gamma bench` (`build` makes an executable, so it
 has no interpreter; `gamma repl` always uses it). Without the option:
@@ -31,9 +31,9 @@ compiler. The conformance suite runs each `run` test through all three.
   parallel), and the code is as fast as C. Use it for benchmarks, release builds and Safe
   builds. Later runs of the same program reuse the executable kept in the cache directory.
 - **The native back end** is for the loop of editing, running, testing and debugging, on x86-64
-  Linux. Most programs build in a fraction of a second in every mode, and Checked and Fast
-  code is optimized: on the Benchmarks Game it runs about 12% slower than Clang's at `-O3`
-  on average.
+  and AArch64 Linux. Most programs build in a fraction of a second in every mode, and Checked and Fast
+  code is optimized: on x86-64, on the Benchmarks Game, it is as fast as Clang's at `-O3` on
+  average (0.4 to 1.4 times the time, by program).
 - **The interpreter** starts at once and needs no C compiler, which suits a quick check of
   a small program and machines without a toolchain. It is much slower than compiled code
   (compute-heavy programs run tens to hundreds of times slower), and it cannot run a
@@ -47,7 +47,8 @@ runtime memory safety natively in the C back end and runtime (the interpreter tr
 
 ## The native back end
 
-`--backend=native` builds for x86-64 Linux. The C compiler (`CC`) has two jobs left: it
+`--backend=native` builds for x86-64 and AArch64 Linux. AArch64 builds ask for it: without the
+option they go through C in every mode. The C compiler (`CC`) has two jobs left: it
 compiles the runtime the first time a build needs it (the object is kept in the cache
 directory), and it links. `foreign` functions, `#export`, and the C sources and libraries of
 packages work as with the C back end. The C compiler also makes a function of each `@asm`,
@@ -59,7 +60,14 @@ if the build asked for the native back end:
 - other targets, and freestanding programs.
 
 `CFLAGS` apply to the runtime and `LDFLAGS` to the link; neither changes the code of the
-program, which runs on every x86-64 processor.
+program, which runs on every x86-64 or ARMv8-A processor.
+
+With a cross compiler for the runtime and the link, one machine builds for the other:
+
+```sh
+CC=aarch64-linux-gnu-gcc CFLAGS=-static GAMMA_RUNNER=qemu-aarch64 \
+    gamma run --target=aarch64-linux-gnu --backend=native main.gm
+```
 
 ## Where the C back end runs
 

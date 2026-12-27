@@ -1,47 +1,16 @@
-// Functions specialized for the handler that is their context (Appendix D.3).
-//
-// A function that performs an effect finds the handler through its context `cx` and calls
-// the clause through the node's table. When it is called directly inside a `with` that
-// installs a single handler literal for that effect, a clone of the function is generated
-// for that handler instead: its performs of the effect at its own level call the clause
-// directly, so the C compiler can inline it. An iterator adapter's loop body then yields
-// straight into the loop body of its consumer.
-
-/// What a specialization stands for: a number names the clones (`gm_fN_sK`).
-pub SpecKey :: struct {
-    /// The handler literal (when `is_decl` is false) or handler declaration (when true).
-    pub hid: u32,
-    /// True for a handler declaration (`handler E for T`), false for a handler literal.
-    pub is_decl: bool = false,
-    /// The effect instance it handles (see `Gen.effect_id`).
-    pub eff: u32,
-    /// Set when the handler was installed by a clone specialized for `outer` at its own
-    /// level: the handler's clauses run with `outer`'s node as their context, so they are
-    /// called as clones specialized for `outer` too (an iterator adapter's loop body
-    /// yields straight into the loop body of its consumer).
-    pub outer: ?u32,
-}
-
-/// The deepest nesting of specializations: a recursive iterator would otherwise nest
-/// without end.
-MAX_SPEC_DEPTH: u32 : 3
-
-/// The effect handled by `key`.
-spec_effect :: fn(prog: ^const sema.Prog, id: u32, is_decl: bool) -> EffectRef => if is_decl => prog.handler_decl(id).effect_ else prog.handler_lit(id).effect_
-
-/// The clause functions of `key`.
-spec_clauses :: fn(prog: ^const sema.Prog, id: u32, is_decl: bool) -> []const u32 => if is_decl => prog.handler_decl(id).clauses else prog.handler_lit(id).clauses
+// Performs, calls and handlers in the clones of functions that are specialized for the handler
+// that is their context (`lir/spec.gm`).
 
 /// In a specialized clone, a perform of the effect it is specialized for, outside any
 /// `with` of the clone, calls the clause of the handler directly: the handler's node is
 /// `cx`. Returns `null` (emitting nothing) otherwise.
-direct_perform :: fn(fg: ^FnGen, id: u32, effect_: ^const EffectRef, op: u32, vals: []const string, tys: []const Ty, ret: Ty) -> ?string needs sema.Load {
+direct_perform :: fn(fg: ^FnGen, effect_: ^const EffectRef, op: u32, vals: []const string, tys: []const Ty, ret: Ty) -> ?string needs sema.Load {
     s := fg.spec or return null;
     // In the body of a `with … on`, moved to a function of its own, `cx` is the fiber's
     // context instead.
-    key := fg.g.spec_key(s);
-    if key.eff is not id or fg.cx is not "cx" or fg.outlined or fg.g.prog.is_ctl(effect_.eff, op) { return null }
-    clauses := spec_clauses(fg.g.prog, key.hid, key.is_decl);
+    key := fg.g.specs.key(s);
+    if lir.spec_effect(fg.g.prog, key.hid, key.is_decl) is not effect_^ or fg.cx is not "cx" or fg.outlined or fg.g.prog.is_ctl(effect_.eff, op) { return null }
+    clauses := lir.spec_clauses(fg.g.prog, key.hid, key.is_decl);
     if usize(op) >= clauses.len { return null }
     clause := clauses[op];
     def := fg.g.prog.func(clause);
@@ -76,7 +45,7 @@ direct_perform :: fn(fg: ^FnGen, id: u32, effect_: ^const EffectRef, op: u32, va
         }
     }
     // A clause that cannot exit needs no test after it: the common loop body.
-    if fg.g.clause_may_exit(clause, outer) { fg.check_unwind() }
+    if fg.g.specs.clause_may_exit(clause, outer) { fg.check_unwind() }
     r
 }
 
@@ -87,24 +56,7 @@ direct_perform :: fn(fg: ^FnGen, id: u32, effect_: ^const EffectRef, op: u32, va
 passed_spec :: fn(fg: ^FnGen, f: u32) -> ?u32 needs sema.Load {
     s := fg.spec or return null;
     if fg.cx is not "cx" or fg.outlined { return null }
-    def := fg.g.prog.func(f);
-    key := fg.g.spec_key(s);
-    effect_ := spec_effect(fg.g.prog, key.hid, key.is_decl);
-    if def.kind is .Named and def.body is not null and effect_ in def.effects.effects { return s }
-    null
-}
-
-/// Whether handler `id`'s clauses have no `ctl` operations and at least one uses `outer_eff`.
-clauses_use_effect :: fn(prog: ^sema.Prog, id: u32, is_decl: bool, outer_eff: ^const EffectRef) -> bool needs sema.Load {
-    heff := spec_effect(prog, id, is_decl);
-    clauses := spec_clauses(prog, id, is_decl);
-    for op in 0..clauses.len {
-        if prog.is_ctl(heff.eff, op.to(u32)) { return false }
-    }
-    for c in clauses {
-        if b? = prog.func(c).body and uses_effect(prog, b, outer_eff) { return true }
-    }
-    false
+    fg.g.specs.passed_on(s, f)
 }
 
 /// The clone specialization for the clauses of the handler `id` (`is_decl` for a handler
@@ -112,18 +64,8 @@ clauses_use_effect :: fn(prog: ^sema.Prog, id: u32, is_decl: bool, outer_eff: ^c
 /// fiber if `on`; `null` if they cannot be specialized.
 nested_spec_of :: fn(fg: ^FnGen, id: u32, is_decl: bool, on: bool) -> ?u32 needs sema.Load {
     s := fg.spec or return null;
-    if on or fg.cx is not "cx" or fg.outlined or fg.g.spec_depth(s) >= MAX_SPEC_DEPTH { return null }
-    key := fg.g.spec_key(s);
-    effect_ := spec_effect(fg.g.prog, key.hid, key.is_decl);
-    if clauses_use_effect(fg.g.prog, id, is_decl, &effect_) => s else null
-}
-
-/// The clone of `f` that a call of it in the body of a `with` installing only the handler
-/// `id` (`is_decl` for a handler declaration) makes, if `f` performs the handler's effect.
-specialization :: fn(fg: ^FnGen, id: u32, is_decl: bool, f: u32, outer: ?u32) -> ?u32 needs sema.Load {
-    def := fg.g.prog.func(f);
-    effect_ := spec_effect(fg.g.prog, id, is_decl);
-    if not (def.kind is .Named) or def.body is null or effect_ not in def.effects.effects { return null }
-    eid := fg.g.effect_id(&effect_);
-    fg.g.spec(SpecKey(hid: id, is_decl: is_decl, eff: eid, outer: outer))
+    if on or fg.cx is not "cx" or fg.outlined or fg.g.specs.depth(s) >= lir.MAX_SPEC_DEPTH { return null }
+    key := fg.g.specs.key(s);
+    effect_ := lir.spec_effect(fg.g.prog, key.hid, key.is_decl);
+    if lir.clauses_use_effect(fg.g.prog, id, is_decl, &effect_) => s else null
 }

@@ -1,0 +1,45 @@
+//! mode: safe
+//! os: windows
+//! ptr_bits: 64
+// On Windows, blocks of C of all sizes come and go, and a DLL allocates and frees some of them
+// unseen, so that new ones start and end anywhere in the places of old ones: each keeps its
+// bounds, and freeing one that a DLL allocated leaves the others theirs (§18.7).
+libc :: foreign "c" {
+    malloc :: fn(n: usize) -> ?[^]u8
+    free :: fn(p: ?[^]u8)
+    _get_heap_handle :: fn() -> rawptr
+}
+kernel :: foreign "kernel32" {
+    HeapAlloc :: fn(heap: rawptr, flags: u32, n: usize) -> ?[^]u8
+    HeapFree :: fn(heap: rawptr, flags: u32, p: ?[^]u8) -> i32
+}
+
+main :: fn() needs Out + Sys {
+    live: [64]?[^]u8 = [64]?[^]u8(..null);
+    sizes: [64]usize = [64]usize(..0);
+    seed: u32 = 1;
+    next :: fn(s: ^u32, n: u32) -> usize {
+        s^ = s^ *% 1664525 +% 1013904223;
+        usize((s^ >> 8) % n)
+    };
+    bad := 0;
+    for _ in 0..40000 {
+        i := next(&seed, 64);
+        if p? = live[i] {
+            if p[sizes[i] - 1] is not sizes[i].wrap(u8) { bad += 1 }
+            if next(&seed, 3) is 0 {
+                if kernel.HeapFree(libc._get_heap_handle(), 0, p) is 0 { bad += 1 }
+            } else {
+                libc.free(p)
+            }
+            live[i] = null
+        } else {
+            n := next(&seed, 2000) | 1;
+            p := (if next(&seed, 4) is 0 { kernel.HeapAlloc(libc._get_heap_handle(), 0, n) } else { libc.malloc(n) })?;
+            p[n - 1] = n.wrap(u8);
+            live[i] = p;
+            sizes[i] = n
+        }
+    }
+    print("{}\n", bad)
+}

@@ -18,7 +18,6 @@ types :: import "../types"
 Ty :: types.Ty
 TyKind :: types.TyKind
 EffectRef :: types.EffectRef
-EffectSet :: types.EffectSet
 
 /// A construct that the native back end does not translate.
 pub Unsup :: struct {
@@ -31,6 +30,7 @@ unsupported :: fn(span: source.Span, what: string) -> Unsup needs Alloc =>
 
 /// The options of a build.
 pub Options :: struct {
+    pub arch: Arch = .X64,
     /// Checked and Debug builds; Fast builds leave the checks out.
     pub checks: bool,
     pub debug: bool,
@@ -70,8 +70,13 @@ Gen :: struct {
     files: hash_map.HashMap(u32, u32),
     /// The functions that compare and hash values of a type, by kind and type.
     type_fns: hash_map.HashMap((u8, u32), u32),
-    handler_syms: hash_map.HashMap(u32, u32),
-    decl_syms: hash_map.HashMap(u32, u32),
+    /// The functions specialized for a handler (`lir.Specs`), by function and specialization.
+    specs: lir.Specs,
+    clones: hash_map.HashMap((u32, u32), u32),
+    /// The tables of clauses of handler literals and declarations, by the specialization of
+    /// the clauses (`NONE`: none).
+    handler_syms: hash_map.HashMap((u32, u32), u32),
+    decl_syms: hash_map.HashMap((u32, u32), u32),
     statics: hash_map.HashMap(string, u32),
     /// The symbols of the global variables, by index.
     globals: List(u32),
@@ -89,13 +94,14 @@ Gen :: struct {
 
 /// Something to translate.
 Job :: enum {
-    Fn(u32),
+    /// A function, specialized for a handler or not (`NONE`).
+    Fn(u32, u32),
     /// The C entry point of a function.
     Wrapper(u32),
     /// The function that compares (0: equal, 1: less) or hashes (2) values of a type.
     TypeFn(kind: u8, ty: Ty, sym: u32),
     /// The clause of a handler declaration as the runtime calls it.
-    DeclClause(decl: u32, op: u32, sym: u32),
+    DeclClause(decl: u32, op: u32, spec_: u32, sym: u32),
     /// The value in the compiler's memory that `sym` holds.
     Cell(cell: ^tir.Cell, ty: Ty, sym: u32),
 }
@@ -315,6 +321,8 @@ Body :: struct {
     scopes: List(Scope),
     open: List(OpenBlock),
     installing: List(Installing),
+    /// The handlers known to be at the front of the context `cx`, the innermost last.
+    known: List(KnownHandler),
     /// Where the function returns: its value is in the slot `ret`.
     ret_block: u32 = NONE,
     /// Where it returns with an exit in progress.
@@ -345,7 +353,7 @@ Home :: enum {
 new_body :: fn(g: ^Gen, sym: u32) -> Body needs Alloc {
     b := Body(
         g: g,
-        f: new_fn(sym),
+        f: new_fn(sym, g.opts.arch),
         cur: 0,
         locals: make_fill(0, Home.None),
         temps: make_fill(0, Val.Unit),
@@ -356,6 +364,7 @@ new_body :: fn(g: ^Gen, sym: u32) -> Body needs Alloc {
         scopes: list(Scope),
         open: list(OpenBlock),
         installing: list(Installing),
+        known: list(KnownHandler),
         str_bytes: make_fill(T: ?[]const u8, 0, null),
     );
     e := b.f.new_block();
@@ -527,6 +536,7 @@ zero_val :: fn(b: ^Body, t: Ty) -> Val needs Alloc => match b.g.rep_of(t) {
 /// The word `w` of the value at `a`.
 get_word :: fn(b: ^Body, a: u32, w: ^const Word) -> u32 needs Alloc {
     if mt_size(w.mt) is w.n { return b.get_mem(w.mt, a, w.off) }
+    if w.mt is .F32 { return b.add(Ins(op: .BitsToF, ty: .F32, a: b.get_mem(.U16, a, w.off))) }
     v := NONE;
     for (at, n) in pieces(w.n) {
         if n is 0 { continue }
@@ -539,6 +549,7 @@ get_word :: fn(b: ^Body, a: u32, w: ^const Word) -> u32 needs Alloc {
 
 set_word :: fn(b: ^Body, a: u32, w: ^const Word, v: u32) needs Alloc {
     if mt_size(w.mt) is w.n { return b.set_mem(w.mt, a, v, w.off) }
+    if w.mt is .F32 { return b.set_mem(.U16, a, b.add(Ins(op: .FToBits, ty: .F32, a: v)), w.off) }
     for (at, n) in pieces(w.n) {
         if n is 0 { continue }
         x := if at > 0 => b.op_imm(.Shr, v, (at * 8).to(i64)) else v;

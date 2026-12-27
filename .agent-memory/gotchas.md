@@ -15,6 +15,9 @@ Current operational traps only. Delete entries once fixed or obsolete.
   broke a function's form, `GAMMA_NATIVE_DUMP=TEXT` prints it after each pass. Fast self-build
   twice (`selfhost/the_native*`) finds more than small tests. For a quick dev loop build the
   compiler natively: `gamma build compiler --backend=native --mode=fast` (~7 s).
+- **Native AArch64 on an x86-64 host:** `GAMMA_TEST_LANE=aarch64-native[-debug]`, difftest
+  `--cc native-aarch64` (`--mode checked` is what tests the optimizer: run thousands of seeds); wrap `qemu-aarch64` in `timeout` (a miscompiled program can hang it);
+  debug with `qemu-aarch64 -g PORT` + `gdb-multiarch`.
 - **Fast re-run without rebuild:** `GAMMA_TEST_COMPILER=target/bootstrap/gamma
   GAMMA_TEST_HARNESS=target/bootstrap/harness tools/test.sh PREFIX`.
 - **Downstream `gammac` consumers:** removing/changing a `pub` in `compiler/` can break

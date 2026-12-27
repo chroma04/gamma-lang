@@ -151,6 +151,15 @@ GM_API _Noreturn void gm_frame_overflow(const char *name, uint64_t bytes) {
 static LONG CALLBACK gm_veh(PEXCEPTION_POINTERS ep) {
     DWORD code = ep->ExceptionRecord->ExceptionCode;
     if (code == EXCEPTION_STACK_OVERFLOW) gm_stack_overflow();
+#ifdef GM_SAFE_C_HEAP
+    /* (The heap's own memory may be just below a stack.) */
+    if (gm_heap_probe == GM_HEAP_ASKS_VALID) return EXCEPTION_CONTINUE_SEARCH;
+    if (gm_heap_probe == GM_HEAP_ASKS_SIZE && code == EXCEPTION_ACCESS_VIOLATION) {
+        gm_heap_probe = GM_HEAP_FAILED;
+        *ep->ContextRecord = *gm_heap_back;
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+#endif
     if (code == EXCEPTION_ACCESS_VIOLATION && ep->ExceptionRecord->NumberParameters >= 2) {
         uintptr_t a = (uintptr_t)ep->ExceptionRecord->ExceptionInformation[1];
         uintptr_t limit = gm_thread_stack_limit;
