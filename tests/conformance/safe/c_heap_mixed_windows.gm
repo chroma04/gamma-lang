@@ -1,14 +1,16 @@
 //! mode: safe
 //! os: windows
 //! ptr_bits: 64
-// On Windows, blocks of C of all sizes come and go, and a DLL frees some of them unseen, so that
-// new ones start and end anywhere in the places of old ones: each keeps its bounds (§18.7).
+// On Windows, blocks of C of all sizes come and go, and a DLL allocates and frees some of them
+// unseen, so that new ones start and end anywhere in the places of old ones: each keeps its
+// bounds, and freeing one that a DLL allocated leaves the others theirs (§18.7).
 libc :: foreign "c" {
     malloc :: fn(n: usize) -> ?[^]u8
     free :: fn(p: ?[^]u8)
     _get_heap_handle :: fn() -> rawptr
 }
 kernel :: foreign "kernel32" {
+    HeapAlloc :: fn(heap: rawptr, flags: u32, n: usize) -> ?[^]u8
     HeapFree :: fn(heap: rawptr, flags: u32, p: ?[^]u8) -> i32
 }
 
@@ -32,8 +34,8 @@ main :: fn() needs Out + Sys {
             }
             live[i] = null
         } else {
-            n := next(&seed, 2000) + 1;
-            p := libc.malloc(n)?;
+            n := next(&seed, 2000) | 1;
+            p := (if next(&seed, 4) is 0 { kernel.HeapAlloc(libc._get_heap_handle(), 0, n) } else { libc.malloc(n) })?;
             p[n - 1] = n.wrap(u8);
             live[i] = p;
             sizes[i] = n

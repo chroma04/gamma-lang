@@ -375,6 +375,10 @@ gamma build compiler --target=x86_64-w64-mingw32 -o gamma.exe
 CC=tools/zig-cc-windows-arm64.sh gamma build compiler --target=aarch64-w64-mingw32 -o gamma-arm64.exe
 ```
 
+Where the heap of Windows puts blocks differs from run to run. `tools/windows-heap-runs.sh`
+runs the tests of C's heap in Safe builds many times on the x86-64 runner, and prints the
+stacks of a run that takes too long.
+
 Without a Windows machine, the x86-64 executables run under Wine (`apt-get install wine64`)
 with the interpreter, which covers the Windows system calls of the runtime and the library
 but not the C back end (no C compiler runs inside Wine): wrap `wine harness.exe` in a script

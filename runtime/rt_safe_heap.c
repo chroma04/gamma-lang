@@ -172,11 +172,12 @@ static inline void *gm_ch_add(void *p, size_t n) {
 /* The block at `a` is C's no more; whether it was, and whether Gamma code has seen it. */
 static inline uint64_t gm_ch_remove(uintptr_t a) {
     if ((gm_ch_mark(a) & GM_CH_START) == 0) return 0;
-    uintptr_t end = gm_ch_end(a, gm_ch_size(a));
-    /* (The size may be lost.) */
-    if (gm_ch_mark(end) != GM_CH_END) for (end = a + 16; gm_ch_mark(end) != GM_CH_END; end += 16) {}
+    uintptr_t end = gm_ch_end(a, gm_ch_size(a)), last = a + GM_LIBC(usable)((void *)a);
+    /* The size may be lost. On Windows there may be no end either: a DLL has freed the block
+     * that started here and allocated this one. An end past this block is another one's. */
+    if (gm_ch_mark(end) != GM_CH_END) for (end = a + 16; end <= last && gm_ch_mark(end) != GM_CH_END; end += 16) {}
     uint64_t was = gm_ch_clear(a);
-    (void)gm_ch_clear(end);
+    if (end <= last) (void)gm_ch_clear(end);
     return was;
 }
 

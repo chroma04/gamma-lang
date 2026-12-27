@@ -171,7 +171,7 @@ jobs:
         with:
           msystem: UCRT64
           update: false
-          install: mingw-w64-ucrt-x86_64-gcc
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gdb
       - name: Put gcc on PATH
         shell: pwsh
         run: |
@@ -201,6 +201,11 @@ jobs:
           time target/hello3.exe
           time "$g" run examples/hello.gm
           time "$g" run examples/hello.gm
+      # Where Windows puts blocks differs from run to run, so the tests of C's heap in Safe
+      # builds run many times. A run that takes far too long shows where it is, and how it ends.
+      - name: C's heap in Safe builds, many times
+        shell: bash
+        run: tools/windows-heap-runs.sh gamma/gamma.exe 40
       # Gamma takes the first of cc, gcc and clang on PATH, which is MSYS2's (added first
       # above).
       - name: Test

@@ -237,7 +237,8 @@ Versions and what each kind of change means are described in
 
 - **Safe builds on Windows could hang, or report a stack overflow, when a DLL had freed blocks
   of C unseen.** A mark that such a block left where a new block ended hid that end, and `free`
-  searched the address space for it, as the runtime did for the end of the old block. And a
+  searched the address space for it, as the runtime did for the end of the old block. Freeing
+  a block that a DLL had allocated could take the end of another block away. And a
   look at memory that the heap had given back was reported as a stack overflow where that
   memory was just below a stack.
 - **Calling a compile-time function parameter called a top-level function of the same name
