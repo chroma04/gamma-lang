@@ -119,20 +119,49 @@ static inline uintptr_t gm_ch_end(uintptr_t a, size_t n) { return a + (n == 0 ? 
  * it only says that what follows is in no block, and a new block there clears it. */
 static void gm_ch_forget(uintptr_t a) { (void)gm_ch_clear(a); }
 
-/* Whether a block of the C library's heap starts at `a` now: a DLL may have freed the one
- * that did. */
-static bool gm_ch_valid(uintptr_t a) {
+__attribute__((returns_twice)) void NTAPI RtlCaptureContext(PCONTEXT);
+
+/* Whether a block of the C library's heap starts at `a` now, and the size C asked for: a DLL
+ * may have freed the one that did. What was the heap's header of it can still be there, inside
+ * another block or a free one, and be good enough for HeapValidate, but not for HeapSize, which
+ * then reads anywhere. */
+static __attribute__((noinline)) bool gm_ch_look(uintptr_t a, size_t *size) {
     HANDLE heap = gm_cl()->heap != NULL ? (HANDLE)gm_cl()->heap() : GetProcessHeap();
-    /* Where the heap gave the memory back, looking at it is a fault, which HeapValidate handles. */
-    gm_heap_probe++;
+    gm_heap_probe = GM_HEAP_ASKS_VALID;
     bool ok = HeapValidate(heap, 0, (const void *)a) != 0;
-    gm_heap_probe--;
+    gm_heap_probe = GM_HEAP_ASKS_NOTHING;
+    if (!ok) return false;
+    CONTEXT back;
+    gm_heap_back = &back;
+    RtlCaptureContext(&back);
+    /* (Here for the second time after a fault.) */
+    if (gm_heap_probe == GM_HEAP_FAILED) {
+        gm_heap_probe = GM_HEAP_ASKS_NOTHING;
+        return false;
+    }
+    gm_heap_probe = GM_HEAP_ASKS_SIZE;
+    size_t n = GM_LIBC(usable)((void *)a);
+    ok = n != (size_t)-1;
+    if (ok) *size = n < 2 * sizeof(size_t) ? n : gm_ch_size(a);
+    gm_heap_probe = GM_HEAP_ASKS_NOTHING;
     return ok;
 }
 
-/* Forgets the blocks that started or ended from `a` to `end`, where a new one is. (The new
- * one's end is in the memory it has, so a start there is an old block's too.) */
+/* Whether a DLL seems to have a block at `a`, which is in the one at `lo` as far as the map
+ * tells. It is not certain, for a block may have what was a header in it. */
+static bool gm_ch_hidden(uintptr_t a, uintptr_t lo) {
+    size_t size;
+    return a != lo && a % 16 == 0 && gm_ch_look(a, &size);
+}
+
+static uintptr_t gm_ch_find(uintptr_t a);
+
+/* Forgets the blocks that started or ended from `a` to `end`, where a new one is, and one that
+ * started before `a` and did not end there. (The new one's end is in the memory it has, so a
+ * start there is an old block's too.) */
 static void gm_ch_wipe(uintptr_t a, uintptr_t end) {
+    uintptr_t before = gm_ch_find(a - 1);
+    if (before != 0) gm_ch_forget(before);
     for (uintptr_t at = a; at <= end;) {
         gm_ch_region *r = gm_ch_region_at(at);
         if (r == NULL) return;
@@ -221,13 +250,16 @@ static uintptr_t gm_ch_find(uintptr_t a) {
 static uint64_t gm_safe_c_block(uintptr_t a) {
     uintptr_t lo = gm_ch_find(a % 16 == 0 && gm_ch_mark(a) == GM_CH_END ? a - 1 : a);
     if (lo == 0) return 0;
+    size_t size;
 #ifdef _WIN32
-    if (!gm_ch_valid(lo)) {
+    if (!gm_ch_look(lo, &size)) {
         gm_ch_forget(lo);
         return 0;
     }
+    if (gm_ch_hidden(a, lo)) return 0;
+#else
+    size = gm_ch_size(lo);
 #endif
-    size_t size = gm_ch_size(lo);
     if (a - lo > size) return 0;
     uint64_t h = gm_safe_cap_new(lo, size, GM_CAP_FOREIGN | GM_CAP_EXPOSED, lo);
     uint64_t *w = gm_ch_word(gm_ch_region_at(lo), lo), old = __atomic_load_n(w, __ATOMIC_ACQUIRE);
@@ -270,18 +302,19 @@ static __attribute__((noinline)) void gm_ch_free_seen(void *p, bool has) {
     errno = saved;
 }
 
-static bool gm_safe_c_current(gm_cap *c) {
+static bool gm_safe_c_current(gm_cap *c, uintptr_t a) {
 #ifdef _WIN32
     if ((c->gen_flags & GM_CAP_FOREIGN) == 0 || c == gm_safe_slot(GM_SAFE_FOREIGN_IDX)) return true;
     uintptr_t lo = c->lo;
-    if (gm_ch_mark(lo) == GM_CH_SEEN && gm_ch_valid(lo) && gm_ch_size(lo) == c->orig_size) return true;
+    size_t size;
+    if (gm_ch_mark(lo) == GM_CH_SEEN && gm_ch_look(lo, &size) && size == c->orig_size) return !gm_ch_hidden(a, lo);
     /* A block that no one has seen yet is a new one in the place of the old, whose marks went
      * when it came (gm_ch_wipe). */
     if (gm_ch_mark(lo) == GM_CH_SEEN) gm_ch_forget(lo);
     gm_ch_free_seen((void *)lo, true);
     return false;
 #else
-    (void)c;
+    (void)c; (void)a;
     return true;
 #endif
 }
@@ -486,6 +519,6 @@ size_t GM_CH_API malloc_usable_size(void *p) { return p == NULL ? 0 : GM_LIBC(us
 
 #else
 static uint64_t gm_safe_c_block(uintptr_t a) { (void)a; return 0; }
-static bool gm_safe_c_current(gm_cap *c) { (void)c; return true; }
+static bool gm_safe_c_current(gm_cap *c, uintptr_t a) { (void)c; (void)a; return true; }
 #endif
 #endif

@@ -1271,8 +1271,9 @@ GM_API bool gm_safe_atomic_cas_ptr(gm_sptr p, gm_sptr *exp, gm_sptr des, int ok_
 
 /* The capability of the block that C has allocated and `a` is in (rt_safe_heap.c), or 0. */
 static uint64_t gm_safe_c_block(uintptr_t a);
-/* Whether the block of C that `c` is the capability of is still that block; ends it if not. */
-static bool gm_safe_c_current(gm_cap *c);
+/* Whether the block of C that `c` is the capability of is still that block, for a pointer to
+ * `a` in it; ends the capability if the block is gone. */
+static bool gm_safe_c_current(gm_cap *c, uintptr_t a);
 
 /* ---- foreign C boundary marshalling --------------------------------------------------- */
 
@@ -1326,7 +1327,7 @@ GM_API gm_sptr gm_safe_from_c(void *raw, const gm_sptr *args, size_t nargs) {
             if (a == c->lo) return (gm_sptr){a, h};
             h = 0;
         }
-        if (c != NULL && h != 0 && !gm_safe_c_current(c)) h = 0;
+        if (c != NULL && h != 0 && !gm_safe_c_current(c, a)) h = 0;
         if (gm_safe_cap_contains(h, a) != 2) {
             uint64_t b = gm_safe_c_block(a);
             if (b != 0) h = b;

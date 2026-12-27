@@ -235,12 +235,12 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
-- **Safe builds on Windows could hang, or report a stack overflow, when a DLL had freed blocks
-  of C unseen.** A mark that such a block left where a new block ended hid that end, and `free`
-  searched the address space for it, as the runtime did for the end of the old block. Freeing
-  a block that a DLL had allocated could take the end of another block away. And a
-  look at memory that the heap had given back was reported as a stack overflow where that
-  memory was just below a stack.
+- **Safe builds on Windows could hang, or stop with "stack overflow", when a DLL had freed blocks
+  of C unseen.** The runtime asked Windows for the size of a block whose place another block had
+  since taken, and that question can fault where the block is gone. The runtime now forgets a
+  block when a new one covers any of its place, and takes a fault as the answer that the block
+  is gone. Freeing a block could also search the address space for its end, or take the end of
+  another block away.
 - **Calling a compile-time function parameter called a top-level function of the same name
   instead**, if the module had one: in `f :: fn(const g: ^fn(x: i32) -> i32) …`, `g(1)` ran the
   module's `g`. The parameter hides it now (§4.6).

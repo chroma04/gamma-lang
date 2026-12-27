@@ -63,8 +63,12 @@ typedef struct {
     intptr_t (__cdecl *heap)(void);
 } gm_cl_table;
 static gm_cl_table gm_cl_fns;
-/* Not 0 while this thread asks the heap whether an address is one of its blocks (gm_ch_valid). */
-static GM_TLS int gm_heap_probe;
+/* What this thread is asking the heap about an address that may be no block of it (gm_ch_look),
+ * for gm_veh: whether there is one, where the heap handles a fault itself, or its size, where a
+ * fault makes the question start again at `back`, as failed. */
+enum { GM_HEAP_ASKS_NOTHING, GM_HEAP_ASKS_VALID, GM_HEAP_ASKS_SIZE, GM_HEAP_FAILED };
+static GM_TLS volatile int gm_heap_probe;
+static GM_TLS CONTEXT *gm_heap_back;
 static int gm_cl_ready;
 
 /* The program's `malloc` may be called before anything else of it runs, and from several
