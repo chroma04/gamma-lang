@@ -1,0 +1,61 @@
+// A long chain of conditions made from the two before each: the back ends look at what a
+// condition is made of, and must not follow every way through the chain.
+chain :: fn(x: u32, y: u32) -> u32 {
+    a := u32(x < 10);
+    b := u32(y < 10);
+    a = a ~ b;
+    b = b & a;
+    a = a ~ b;
+    b = a | b;
+    a = a ~ b;
+    b = a ~ b;
+    a = a ~ b;
+    b = b & a;
+    a = a ~ b;
+    b = a | b;
+    a = a ~ b;
+    b = a ~ b;
+    a = a ~ b;
+    b = b & a;
+    a = a ~ b;
+    b = a | b;
+    a = a ~ b;
+    b = a ~ b;
+    a = a ~ b;
+    b = b & a;
+    a = a ~ b;
+    b = a | b;
+    a = a ~ b;
+    b = a ~ b;
+    a = a ~ b;
+    b = b & a;
+    a = a ~ b;
+    b = a | b;
+    a = a ~ b;
+    b = a ~ b;
+    a = a ~ b;
+    b = b & a;
+    a = a ~ b;
+    b = a | b;
+    a = a ~ b;
+    b = a ~ b;
+    a = a ~ b;
+    b = b & a;
+    a = a ~ b;
+    b = a | b;
+    a = a ~ b;
+    b = a ~ b;
+    a = a ~ b;
+    b = b & a;
+    a = a ~ b;
+    b = a | b;
+    a = a ~ b;
+    b = a ~ b;
+    if a is 1 { b } else { b + 2 }
+}
+
+main :: fn() needs Out {
+    for x in u32(8)..12 {
+        print("{} {}\n", chain(x, 9), chain(x, 10))
+    }
+}

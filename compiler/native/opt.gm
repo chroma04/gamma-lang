@@ -209,12 +209,15 @@ type_within :: fn(a: Mt, b: Mt) -> bool => match a {
 }
 
 /// Whether `v` is 0 or 1.
-is_bool_val :: fn(f: ^const Fn, v: u32) -> bool {
+is_bool_val :: fn(f: ^const Fn, v: u32, depth: u32 = 0) -> bool {
     i := &f.ins[v];
     match i.op {
         .Cmp => .Fcmp => true,
         .Iconst => i.imm is 0 or i.imm is 1,
-        .And => .Or => .Xor => if i.b is NONE => (i.imm is 0 or i.imm is 1) and (i.op is .And or is_bool_val(f, i.a)) else is_bool_val(f, i.a) and is_bool_val(f, i.b),
+        .And => .Or => .Xor => {
+            if i.b is NONE { return (i.imm is 0 or i.imm is 1) and (i.op is .And or (depth < 6 and is_bool_val(f, i.a, depth + 1))) }
+            depth < 6 and is_bool_val(f, i.a, depth + 1) and is_bool_val(f, i.b, depth + 1)
+        }
         _ => false,
     }
 }

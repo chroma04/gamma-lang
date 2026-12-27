@@ -235,6 +235,9 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- **The native back end could take forever on a long chain of conditions** joined with `&`, `|`
+  or `~`, gave a wrong result for some masks of masks (`x & 1 & 255` was `x` where `x` has 8
+  bits), and on x86-64 stopped at some comparisons with 64-bit constants.
 - **Safe builds on Windows could hang, or stop with "stack overflow", when a DLL had freed blocks
   of C unseen.** The runtime asked Windows for the size of a block whose place another block had
   since taken, and that question can fault where the block is gone. The runtime now forgets a
