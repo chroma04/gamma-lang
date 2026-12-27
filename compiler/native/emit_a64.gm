@@ -58,6 +58,14 @@ add_any :: fn(e: ^Emitter, d, n: u8, v: i64) needs Alloc {
     o.rrr_ext(A_ADD, d, n, t, 3)
 }
 
+/// `d` = the address of `sym` plus `disp`.
+address_a64 :: fn(e: ^Emitter, d: u8, sym: u32, disp: i64) needs Alloc {
+    // What the instructions have room for in every form of object file.
+    if disp >= -0x10_0000 and disp < 0x10_0000 { return e.out.address(d, sym, disp) }
+    e.out.address(d, sym, 0);
+    e.add_any(d, d, disp)
+}
+
 /// `d` = the address of thread-local `sym` plus `disp`. With `keep`, `x16` and `x17` are in use
 /// (but for `d`).
 tls_addr :: fn(e: ^Emitter, d: u8, sym: u32, disp: i64, keep: bool = false) needs Alloc {
@@ -88,7 +96,7 @@ tls_addr :: fn(e: ^Emitter, d: u8, sym: u32, disp: i64, keep: bool = false) need
 reachable :: fn(e: ^Emitter, m: ^const Mem, size: u64, t: u8, keep: bool = false) -> Mem needs Alloc {
     o := &e.out;
     if m.sym is not NONE {
-        if m.tls => e.tls_addr(t, m.sym, m.disp, keep) else o.address(t, m.sym, m.disp);
+        if m.tls => e.tls_addr(t, m.sym, m.disp, keep) else e.address_a64(t, m.sym, m.disp);
         return Mem(base: t)
     }
     x := m^;
@@ -205,7 +213,7 @@ remat_a64 :: fn(e: ^Emitter, v: u32, r: u8) needs Alloc {
         }
         .Slot => e.add_any(r, SP, e.slot_at[i.x] + i.imm),
         .Sym => {
-            if e.m.syms[i.x].kind is not .Extern { return o.address(r, i.x, i.imm) }
+            if e.m.syms[i.x].kind is not .Extern { return e.address_a64(r, i.x, i.imm) }
             // It may be in a shared library: its address is in the global offset table.
             o.with_fix(0x9000_0000 | num(r), .GotPage, i.x, 0);
             o.with_fix(0xf940_0000 | num(r) << 5 | num(r), .GotLoad, i.x, 0);
