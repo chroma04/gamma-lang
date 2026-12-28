@@ -32,7 +32,7 @@ compiler. The conformance suite runs each `run` test through all three.
   parallel), and the code is as fast as C. Use it for benchmarks, release builds and Safe
   builds. Later runs of the same program reuse the executable kept in the cache directory.
 - **The native back end** is for the loop of editing, running, testing and debugging, on x86-64
-  and AArch64 Linux and macOS and on x86-64 Windows. Most programs build in a fraction of a second in every mode, and Checked and Fast
+  and AArch64 Linux, macOS and Windows. Most programs build in a fraction of a second in every mode, and Checked and Fast
   code is optimized: on x86-64, on the Benchmarks Game, it is as fast as Clang's at `-O3` on
   average (0.4 to 1.4 times the time, by program).
 - **The interpreter** starts at once and needs no C compiler, which suits a quick check of
@@ -49,8 +49,8 @@ back end; the interpreter treats Safe as Checked.
 
 ## The native back end
 
-`--backend=native` builds for x86-64 and AArch64 Linux and macOS and for x86-64 Windows (with
-MinGW-w64's GCC or Clang). AArch64, macOS and Windows builds ask for it: without the option they go through C in every mode. The C compiler (`CC`) has two jobs left: it
+`--backend=native` builds for x86-64 and AArch64 Linux, macOS and Windows (there with MinGW-w64's
+GCC or Clang). AArch64, macOS and Windows builds ask for it: without the option they go through C in every mode. The C compiler (`CC`) has two jobs left: it
 compiles the runtime the first time a build needs it (the object is kept in the cache
 directory), and it links. `foreign` functions, `#export`, and the C sources and libraries of
 packages work as with the C back end. The C compiler also makes a function of each `@asm`,
@@ -74,7 +74,7 @@ gamma build --target=x86_64-w64-mingw32 --backend=native main.gm   # main.exe, w
 
 ## Where the C back end runs
 
-Linux and macOS on x86-64 and AArch64, and x86-64 Windows with MinGW-w64, as well as
+Linux and macOS on x86-64 and AArch64, and Windows with MinGW-w64, as well as
 cross targets (`--target`), freestanding programs (on 64-bit machines and, built with clang,
 on 32-bit Arm and RISC-V), 32-bit Arm and RISC-V Linux (with clang) and WebAssembly (`wasm32-wasi`). A C
 compiler is needed on the machine that builds: it compiles the C runtime that every Gamma

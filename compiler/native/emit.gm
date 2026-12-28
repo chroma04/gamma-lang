@@ -20,14 +20,23 @@ pub Code :: struct {
     pub debug: CodeDebug,
     /// Windows: what the prologue does, in order.
     pub unwinds: List(Unwind),
+    /// AArch64 Windows: what each epilogue does, counted from its start, and where they start.
+    pub leaves: List(Unwind),
+    pub exits: List(u32),
+    /// AArch64 Windows: from where on the code is for failed checks and has its own frame, with
+    /// the return address `n` bytes from the stack pointer (-1: in a frame record), in order.
+    pub fails: List((u32, i64)),
 }
 
 /// Up to `at` in the code, the prologue has saved register `reg`, an SSE register `n` bytes
-/// from the stack pointer, another by a push; or made a frame of `n` bytes (`NOREG`).
+/// from the stack pointer, another by a push; or made a frame of `n` bytes (`NOREG`). On AArch64
+/// every register is saved `n` bytes from the stack pointer, if `two` with the one after it, but
+/// the frame pointer: with the return address in a new frame of `n` bytes, or set if `n` is 0.
 pub Unwind :: struct {
     at: u32,
     reg: u8,
     n: i64,
+    two: bool = false,
 }
 
 /// The code that reports a failed check, at the end of the function.
@@ -71,6 +80,9 @@ Emitter :: struct {
     pushed: List(u8),
     save_at: i64 = 0,
     unwinds: List(Unwind),
+    leaves: List(Unwind),
+    exits: List(u32),
+    fails: List((u32, i64)),
     /// AArch64: the size of the area where the registers are saved, and where a function that
     /// saves none keeps the return address when a check fails (-1: nowhere).
     area: i64 = 0,
@@ -173,7 +185,9 @@ emit_with :: fn(m: ^Module, f: ^Fn, ra: ^const Regs, far: bool) -> ?Code needs A
         if not calls and at is 0 { frame = 0 }
     } else {
         // The frame pointer and the return address are saved with the others.
-        if called or n > 0 { area = (n + 3) / 2 * 16 } else if calls and at > 0 {
+        // (So they are on Windows for a large frame, which the prologue calls a function for if it
+        // is of a page; and what tells the system where the return address is reaches 504 bytes.)
+        if called or n > 0 or (f.os is .Windows and at > 496) { area = (n + 3) / 2 * 16 } else if calls and at > 0 {
             link_at = (at + 7) / 8 * 8;
             at = link_at + 8
         }
@@ -197,6 +211,9 @@ emit_with :: fn(m: ^Module, f: ^Fn, ra: ^const Regs, far: bool) -> ?Code needs A
         pushed: pushed,
         save_at: save_at,
         unwinds: list(Unwind),
+        leaves: list(Unwind),
+        exits: list(u32),
+        fails: list((u32, i64)),
         area: area,
         link_at: link_at,
         far: far,
@@ -216,6 +233,7 @@ emit_with :: fn(m: ^Module, f: ^Fn, ra: ^const Regs, far: bool) -> ?Code needs A
         for s in e.stubs {
             if (s.site is NONE) is not overflow { continue }
             if k? = s.mark { e.mark_at(k.file, k.pos) }
+            e.failing(overflow);
             e.stub(&s)
         }
     }
@@ -225,7 +243,7 @@ emit_with :: fn(m: ^Module, f: ^Fn, ra: ^const Regs, far: bool) -> ?Code needs A
         if f.arch is .X64 => patch_x64(&e, j.at, e.labels[j.target]) else if not patch_a64(&e, j.at, e.labels[j.target]) { return null }
     }
     for t in e.tables { for k in 0..t.1.len { t.1[k] = e.labels[t.1[k]] } }
-    Code(sym: f.sym, bytes: e.out.out, fixes: e.out.fixes, cold: f.cold, tables: e.tables, debug: e.debug, unwinds: e.unwinds)
+    Code(sym: f.sym, bytes: e.out.out, fixes: e.out.fixes, cold: f.cold, tables: e.tables, debug: e.debug, unwinds: e.unwinds, leaves: e.leaves, exits: e.exits, fails: e.fails)
 }
 
 /// The most arguments that a function has which `report` calls.
@@ -244,6 +262,21 @@ set_cfa :: fn(e: ^Emitter, n: i64) needs Alloc {
 /// Notes that from here on, the caller's value of the register that DWARF calls `reg` is `n`
 /// bytes below the caller's stack pointer.
 saved_at :: fn(e: ^Emitter, reg: u8, n: i64) needs Alloc { if e.m.debug_info { e.debug.frame.push(FrameRule(at: e.out.out.len.to(u32), reg: reg, off: n)) } }
+
+/// Notes for Windows on AArch64 what the frame is in the code for failed checks that starts here,
+/// where it is not that of the function; `overflow`: that of the prologue's.
+failing :: fn(e: ^Emitter, overflow: bool) needs Alloc {
+    if e.f.os is not .Windows or e.f.arch is .X64 or (e.area > 0 and not overflow) { return }
+    n: i64 = if overflow => -1 else e.link_at;
+    if last? = e.fails.last() { if last.1 is n { return } }
+    e.fails.push((e.out.out.len.to(u32), n))
+}
+
+/// Notes for the system what the prologue just did, or on AArch64 the epilogue (see `Unwind`).
+unwind :: fn(e: ^Emitter, r: u8, n: i64, two: bool = false) needs Alloc { if e.f.os is .Windows { e.unwinds.push(Unwind(at: e.out.out.len.to(u32), reg: r, n: n, two: two)) } }
+
+/// The size of a page of the stack on Windows.
+STACK_PAGE: i64 : 4096
 
 // What the two kinds of processors do in their own ways (`emit_x64.gm`, `emit_a64.gm`).
 

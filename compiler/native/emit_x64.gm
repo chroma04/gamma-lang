@@ -121,13 +121,6 @@ prologue_x64 :: fn(e: ^Emitter) needs Alloc {
     }
 }
 
-/// The size of a page of the stack on Windows.
-STACK_PAGE: i64 : 4096
-
-/// Notes for the system what the prologue just did: saved register `r`, by a push or, if it is
-/// an SSE register, `n` bytes from the stack pointer; or made a frame of `n` bytes (`NOREG`).
-unwind :: fn(e: ^Emitter, r: u8, n: i64) needs Alloc { if e.f.os is .Windows { e.unwinds.push(Unwind(at: e.out.out.len.to(u32), reg: r, n: n)) } }
-
 /// The memory `disp` bytes into thread-local `sym`. On Windows, register `t` gets the address
 /// of the program's thread-local storage: that is the first in the array at `gs:0x58`, as it is
 /// the program itself that is running (`gm_nt_main` checks it). On macOS it gets the address of

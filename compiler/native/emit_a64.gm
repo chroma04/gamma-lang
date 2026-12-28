@@ -66,11 +66,33 @@ address_a64 :: fn(e: ^Emitter, d: u8, sym: u32, disp: i64) needs Alloc {
     e.add_any(d, d, disp)
 }
 
+/// Moves the stack pointer by `v` bytes in the prologue or the epilogue.
+move_sp :: fn(e: ^Emitter, v: i64) needs Alloc {
+    n := if v < 0 => -v else v;
+    if v is 0 { return }
+    if n >= STACK_PAGE and n < 0x100_0000 and n % STACK_PAGE is not 0 {
+        // In two steps, which Windows wants to know one by one.
+        low := v % STACK_PAGE;
+        e.move_sp(v - low);
+        return e.move_sp(low)
+    }
+    e.add_any(SP, SP, v);
+    e.unwind(NOREG, n)
+}
+
 /// `d` = the address of thread-local `sym` plus `disp`. With `keep`, `x16` and `x17` are in use
 /// (but for `d`).
 tls_addr :: fn(e: ^Emitter, d: u8, sym: u32, disp: i64, keep: bool = false) needs Alloc {
     o := &e.out;
-    if e.f.os is not .MacOS { return o.tls_address(d, sym, disp) }
+    if e.f.os is .Linux { return o.tls_address(d, sym, disp) }
+    if e.f.os is .Windows {
+        // The program's thread-local storage is the first in the array at `x18` + 0x58, as it is
+        // the program itself that is running (`gm_nt_main` checks it).
+        o.mem_a64(true, .I64, d, &Mem(base: 18, disp: 0x58));
+        o.mem_a64(true, .I64, d, &Mem(base: d));
+        o.add_tls(d, sym, 0);
+        return e.add_any(d, d, disp)
+    }
     // The system describes the variable in memory, starting with a function that finds the
     // address: it takes the description in `x0`, returns the address there, and changes no other
     // register but `x16`, `x17` and the return address.
@@ -142,17 +164,27 @@ prologue_a64 :: fn(e: ^Emitter) needs Alloc {
     }
     if e.area > 0 {
         o.pair_a64(false, FP, LR, -e.area, 1);
+        e.unwind(FP, e.area, true);
         e.set_cfa(e.area);
         e.saved_at(FP, e.area);
         e.saved_at(LR, e.area - 8);
         o.add_imm(FP, SP, 0);
+        e.unwind(FP, 0);
         e.each_saved(fn(x: u8, y: u8, at: i64) needs Alloc {
             if y is NOREG => o.mem_a64(false, if is_xmm(x) => .F64 else .I64, x, &sp_mem(at)) else o.pair_a64(false, x, y, at);
+            e.unwind(x, at, y is not NOREG);
             e.saved_at(dwarf_a64(x), e.area - at);
             if y is not NOREG { e.saved_at(dwarf_a64(y), e.area - at - 8) }
         })
     }
-    e.add_any(SP, SP, -e.frame);
+    if e.frame >= STACK_PAGE and e.f.os is .Windows {
+        // The system maps the stack page by page as it is touched: this function of the C
+        // compiler's library touches those of the `x15` times 16 bytes below the stack pointer.
+        o.mov_imm(15, e.frame / 16);
+        e.call_symbol(e.m.extern("__chkstk"));
+        o.rrr(A_SUB | 0x20_0000 | 3 << 13 | 4 << 10, SP, SP, 15);
+        e.unwind(NOREG, e.frame)
+    } else { e.move_sp(-e.frame) }
     e.set_cfa(e.incoming)
 }
 
@@ -164,7 +196,8 @@ each_saved :: fn(e: ^const Emitter, f: fn(x: u8, y: u8, at: i64) needs Alloc) ne
     n := e.pushed.len;
     while k < n {
         at := 16 + 8 * k.to(i64);
-        if k + 1 < n and is_xmm(e.pushed[k]) is is_xmm(e.pushed[k + 1]) {
+        // (Windows can be told only of pairs that follow each other.)
+        if k + 1 < n and is_xmm(e.pushed[k]) is is_xmm(e.pushed[k + 1]) and (e.f.os is not .Windows or e.pushed[k + 1] is e.pushed[k] + 1) {
             f(e.pushed[k], e.pushed[k + 1], at);
             k += 2
         } else {
@@ -179,17 +212,31 @@ dwarf_a64 :: fn(r: u8) -> u8 => if is_xmm(r) => 64 + (r & 31) else r
 
 epilogue_a64 :: fn(e: ^Emitter) needs Alloc {
     o := &e.out;
-    e.add_any(SP, SP, e.frame);
+    from := e.unwinds.len;
+    start := o.out.len.to(u32);
+    e.move_sp(e.frame);
     e.set_cfa(e.area);
     if e.area > 0 {
         e.each_saved(fn(x: u8, y: u8, at: i64) needs Alloc {
-            if y is NOREG => o.mem_a64(true, if is_xmm(x) => .F64 else .I64, x, &sp_mem(at)) else o.pair_a64(true, x, y, at)
+            if y is NOREG => o.mem_a64(true, if is_xmm(x) => .F64 else .I64, x, &sp_mem(at)) else o.pair_a64(true, x, y, at);
+            e.unwind(x, at, y is not NOREG)
         });
         o.pair_a64(true, FP, LR, e.area, 2);
+        e.unwind(FP, e.area, true);
         e.set_cfa(0)
     }
     o.w32(0xd65f_03c0);
-    e.set_cfa(e.incoming)
+    e.set_cfa(e.incoming);
+    if e.unwinds.len > from {
+        // They all do the same.
+        if e.exits.len is 0 { for k in from..e.unwinds.len {
+            u := e.unwinds[k];
+            u.at -= start;
+            e.leaves.push(u)
+        } }
+        e.unwinds.truncate(from);
+        e.exits.push(start)
+    }
 }
 
 remat_a64 :: fn(e: ^Emitter, v: u32, r: u8) needs Alloc {
@@ -214,6 +261,12 @@ remat_a64 :: fn(e: ^Emitter, v: u32, r: u8) needs Alloc {
         .Slot => e.add_any(r, SP, e.slot_at[i.x] + i.imm),
         .Sym => {
             if e.m.syms[i.x].kind is not .Extern { return e.address_a64(r, i.x, i.imm) }
+            if e.f.os is .Windows {
+                // A library's is loaded from a pointer that the linker or the system fills in.
+                if e.m.syms[i.x].name.starts_with("gm_") { return e.address_a64(r, i.x, i.imm) }
+                e.load_a64(.I64, r, &Mem(sym: e.m.pointer_to(i.x)));
+                return e.add_any(r, r, i.imm)
+            }
             // It may be in a shared library: its address is in the global offset table.
             o.with_fix(0x9000_0000 | num(r), .GotPage, i.x, 0);
             o.with_fix(0xf940_0000 | num(r) << 5 | num(r), .GotLoad, i.x, 0);

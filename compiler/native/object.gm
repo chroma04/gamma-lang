@@ -67,6 +67,8 @@ lay_out :: fn(g: ^Gen, code: []const Code) -> Object needs Alloc {
     for name in (".text", ".rodata", ".data.rel.ro", ".data", ".bss", ".tdata", ".tbss") { secs.push(new_section(name)) }
     mac := g.opts.os is .MacOS;
     if mac { secs.push(new_section(".tvars")) }
+    // (Of AArch64 Windows, there is no room for the place of a symbol in its section.)
+    by_symbol := mac or (g.opts.os is .Windows and g.opts.arch is .A64);
     tls_start := if mac => m.extern("_tlv_bootstrap") else NONE;
     places := make_fill(m.syms.len, Place(section: NONE, at: 0));
     text_ := &secs[TEXT];
@@ -117,7 +119,7 @@ lay_out :: fn(g: ^Gen, code: []const Code) -> Object needs Alloc {
     reloc :: fn(at: u64, kind: FixKind, sym: u32, addend: i64) -> ObjReloc {
         p := places[sym];
         // (The linker for macOS wants symbols.)
-        if p.section is NONE or mac => ObjReloc(at: at, kind: kind, sym: sym, section: false, addend: addend) else ObjReloc(at: at, kind: kind, sym: p.section, section: true, addend: addend + p.at.to(i64))
+        if p.section is NONE or by_symbol => ObjReloc(at: at, kind: kind, sym: sym, section: false, addend: addend) else ObjReloc(at: at, kind: kind, sym: p.section, section: true, addend: addend + p.at.to(i64))
     };
     for c in code {
         base := places[c.sym].at;

@@ -289,7 +289,7 @@ jobs:
         shell: bash
         run: |
           GAMMA_TEST_COMPILER="$(cygpath -w "$PWD/gamma/gamma.exe")" \
-            GAMMA_TEST_HARNESS="$PWD/gamma/harness.exe" tools/test.sh --slowest 25 conformance/ examples/
+            GAMMA_TEST_HARNESS="$PWD/gamma/harness.exe" tools/test.sh --slowest 25 conformance/ examples/ native_build/native_back_end debug_info/
 
   fuzz-gammac:
     # The compiler's fuzz targets (libFuzzer) build, and each runs for a while on the seed

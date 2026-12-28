@@ -1514,7 +1514,7 @@ semantics are §18.7 of the specification.
 
 ## The native back end
 
-The native back end (`compiler/native/`, for x86-64 and AArch64 Linux and macOS and x86-64 Windows) goes from LIR to an ELF,
+The native back end (`compiler/native/`, for x86-64 and AArch64 Linux, macOS and Windows) goes from LIR to an ELF,
 Mach-O or COFF object file without a C compiler. It builds what asks for it (`--backend=native`), and Debug builds for
 x86-64 Linux that name no back end (`prefers_native` in `driver/machine.gm`); if a program of those needs something
 it does not have, `generate_program` goes on with the C back end. `driver/machine.gm` links the object with the runtime by the
@@ -1607,6 +1607,20 @@ call each other (`WIN64_CPU` in `cpu.gm`):
   (`__emutls_get_address`) that machine code cannot share, so in GCC builds the runtime puts the few
   that native code reads in the section `.tls$` itself (`GM_TLS_VAR` in `gm_rt.h`). That the
   program's block is the first is checked as it starts (`gm_nt_main`).
+
+On AArch64 Windows, calls are as on Linux and fewer things differ:
+
+- A function of C with variadic arguments takes all of its arguments, floats too, in the integer
+  registers and then on the stack, by the word (`word_args` in `lower_fn.gm`).
+- `x18` belongs to the system; the array of thread-local blocks is at 0x58 from it.
+- In `.xdata` every instruction of a prologue has a code, and so does every one of an epilogue, whose
+  places are listed (`write_unwind_a64`). There are codes only for some ways to save registers: a
+  pair must be of neighbors, and a lone return address at most 504 bytes from the stack pointer. The
+  code for failed checks of a function that saves nothing has an entry of its own, since only there
+  the return address is on the stack (`Emitter.failing`).
+- `__chkstk` touches the pages of a large frame, whose size it takes in `x15`.
+- An address in an object file has room for an addend of 1 MiB (`address_a64`), so relocations name
+  symbols instead of places in sections.
 
 On macOS, x86-64 code is as on Linux but for the object file and thread-local variables; on AArch64
 Apple's rules for calls of C differ from the standard ones:
