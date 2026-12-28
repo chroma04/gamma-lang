@@ -58,8 +58,9 @@ Emitting LLVM IR directly was measured against this and not adopted. With Clang,
 already becomes the IR a direct emitter would write: checked arithmetic becomes
 `llvm.*.with.overflow` and a branch to a cold trap, loops over `0..a.len` lose their bounds
 checks, values held as byte structs are split into registers, and Fast builds vectorize.
-Checked loops do not vectorize, but that follows from traps being precise (§18.5) and holds
-in any back end. What direct IR would save is Clang's front end: about a third of the time
+Checked loops do not vectorize, since traps are precise (§18.5): LLVM has no way back to the start
+of a round once a lane has overflowed. (The native back end makes one, `vectorize.gm` below, but
+from its own form of the program.) What direct IR would save is Clang's front end: about a third of the time
 of compiling the compiler's largest units at `-O2` at most, and 18–45% at `-O0`. For most of
 the facts the back end knows and could pass to the optimizer (pointers are never null, a
 result destination does not overlap what the callee reads, pure functions), GNU C has
@@ -1541,7 +1542,7 @@ type needs no instruction; integers over 64 bits are two words in memory.
 | `flow.gm`, `clone.gm` | the loops of a function, and the changes to its flow: branches whose outcome is known on one way in, loops tested at their end; copies of blocks and what joins their values again |
 | `licm.gm` | what is the same in every round of a loop goes before it; loops that start at an address the processor likes |
 | `carry.gm` | elements that the next round of a loop reads again stay in registers |
-| `vectorize.gm` | loops over arrays on whole vector registers |
+| `vectorize.gm`, `round.gm` | loops over arrays on whole vector registers; a round of such a loop, with its branches, as one list of operations |
 | `switch.gm` | chains of comparisons with constants to a jump table, a set of bits or a binary search |
 | `tail.gm` | calls of the function itself in tail position to loops, also where its result is added to something |
 | `narrow.gm` | which bits of each value something reads |
@@ -1573,14 +1574,30 @@ that know the same share one. The copies have a budget: a share of the program's
 (`SPEC_PART`), so that they cannot double it.
 
 After the last round of inlining come the passes for loops (`improve_flow` in `lower_main.gm`),
-in an order that each needs: branches first, since `vectorize` takes only loops whose body is one
-block, then `hoist`, the vectors, and loads carried to the next round. `vectorize` leaves the
-loop as it is and puts a second one before it that does as many whole vectors as fit. What it cannot
-prove it tests before that one: that stores do not overlap what other accesses read, and in
-Checked builds that every index of those rounds is in bounds. If a test fails, the old loop does all
-rounds, and so a trap comes after exactly the stores that came before it. Lanes are as narrow as the
-results allow (`want`, `range_of`). A loop with checks that may fail for other reasons, such as
-a checked addition, stays scalar.
+in an order that each needs: branches first, then `hoist`, the vectors, and loads carried to the
+next round. `vectorize` leaves the loop as it is and puts a second one before it that does as many
+whole vectors as fit. `round.gm` turns the branches of the body into conditions, so a round is one
+list of operations: a store on a condition keeps the old elements in the other lanes, a sum adds
+zeros there, and a way out of the loop is a condition too.
+
+What `vectorize` cannot prove it tests. Before the new loop: that stores do not overlap what other
+accesses read, that every index of those rounds is in bounds and does not wrap around, and that a
+checked sum of narrow elements has room for all of them. Inside it, in all lanes together: that no
+checked operation overflows, and that no round leaves the loop. The new loop computes everything
+before it stores anything, so when a lane fails, the old loop starts again with the first round of
+those lanes, and a trap comes after exactly the stores that came before it. Two rules keep the new
+loop from touching memory that the program does not:
+
+- An element is stored on a condition only if every round reads it. Writing the old value back
+  would otherwise be a race with another thread, or fault in memory that is only for reading; where
+  no lane is stored, nothing is written.
+- A loop that is left early (a search) reads whole vectors only within one page (`PAGE`) of an
+  element that it reads anyway. From the second time on, the first array is read from addresses
+  that are multiples of the vectors' size; for the others the loop tests each time.
+
+Lanes are as narrow as the results allow (`want`, `range_of`); counts and sums that are wider than
+the elements are added up in lanes of 64 bits. Sums of floating-point numbers stay scalar, since
+their order matters.
 
 In optimized builds a perform calls the clause directly where the handler is known while
 lowering (`handler_of`): in the body of the `with` that installs it, and in clones of the

@@ -77,6 +77,16 @@ native_back_end_optimizes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         (file: "loops", name: "largest", has: ".Store.V128", lacks: ".Call"),
         (file: "loops", name: "sum_some", has: ".Load.V128", lacks: ".Call"),
         (file: "loops", name: "blur", has: ".Vop.V128", lacks: ".Call"),
+        (file: "rounds", name: "relax", has: ".Store.V128", lacks: ".Call"),
+        (file: "rounds", name: "nested", has: ".Store.V128", lacks: ".Call"),
+        (file: "rounds", name: "count", has: ".Load.V128", lacks: ".Call"),
+        (file: "rounds", name: "total", has: ".Load.V128", lacks: ".Call"),
+        (file: "rounds", name: "smallest", has: ".Load.V128", lacks: ".Call"),
+        (file: "rounds", name: "find", has: ".Load.V128", lacks: ".Call"),
+        (file: "rounds", name: "classes", has: ".Store.V128", lacks: ".Call"),
+        (file: "checks", name: "add_all", has: ".Store.V128", lacks: ".Call"),
+        (file: "checks", name: "row", has: ".Store.V128", lacks: ".Call"),
+        (file: "checks", name: "blur", has: ".Vop.V128", lacks: ".Call"),
         (file: "branches", name: "dense", has: ".Switch", lacks: ".BrCmp"),
         (file: "branches", name: "gcd", has: ".Phi", lacks: ".Call"),
         (file: "branches", name: "total", has: ".Phi", lacks: ".Call"),
@@ -96,7 +106,8 @@ native_back_end_optimizes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 /// The functions with `name` in their names of the conformance test `optimized_FILE`, as the native
 /// back end has them after all passes.
 dumped :: fn(t: ^kit.T, dir, file, name: string) -> kit.Fail!string needs kit.Run {
-    c := t.gamma([_]string("build", "--backend=native", "--mode=fast", "-o", kit.join(dir, "out"), t.repo(str.format("tests/conformance/run/optimized_{}.gm", file))));
+    mode := if file is "checks" => "--mode=checked" else "--mode=fast";
+    c := t.gamma([_]string("build", "--backend=native", mode, "-o", kit.join(dir, "out"), t.repo(str.format("tests/conformance/run/optimized_{}.gm", file))));
     c.set("GAMMA_CACHE_DIR", kit.join(dir, "cache"));
     c.set("GAMMA_NATIVE_DUMP", name);
     text := (try t.run_ok(c)).err;

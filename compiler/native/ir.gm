@@ -373,6 +373,8 @@ PXOR: u32 : 0x66ef
 PSUBB: u32 : 0x66f8
 PSUBUSW: u32 : 0x66d9
 PMINUB: u32 : 0x66da
+/// The sums of the differences of bytes, eight each, in two lanes of 8 bytes.
+PSADBW: u32 : 0x66f6
 PMAXUB: u32 : 0x66de
 PMINSW: u32 : 0x66ea
 PMAXSW: u32 : 0x66ee

@@ -688,7 +688,7 @@ and `for`, local variables and assignment, functions and bounded recursion, stru
 arrays, enums and `match`, optionals and results with `try`, and `print`. Checked
 operations may trap; the back ends must then trap in the same way.
 
-Nine optional areas are switched on per program by the seed (so some programs stay small and
+Ten optional areas are switched on per program by the seed (so some programs stay small and
 focused), and the generator keeps them well typed and terminating:
 
 - **Generics**: generic functions with inferred or written type arguments instantiated at
@@ -755,6 +755,12 @@ focused), and the generator keeps them well typed and terminating:
   (`tools/difftest/edges`). They test the removal of checks that comparisons prove
   (`compiler/lir/checks.gm`). `main` calls them last, since they often trap; the area has
   a random source of its own.
+- **Loops over arrays**: functions with one loop over slices of integers or floats
+  (`tools/difftest/arrays`) that computes elements, stores some of them, counts, adds up, picks
+  the smallest or the largest, stops early or goes over the rows of a table, with random
+  expressions and conditions over the elements. Each is called with several lengths and offsets,
+  also on overlapping slices of one array. They test the loops that the native back end does on
+  vector registers (`compiler/native/vectorize.gm`). It has a random source of its own too.
 
 **The dead-value oracle.** For every seed, the whole memory function, statements that use
 ended memory included, is also written to `oracle.gm` and checked with `gamma check`,

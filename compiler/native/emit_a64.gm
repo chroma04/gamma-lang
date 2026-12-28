@@ -649,6 +649,10 @@ vector_a64 :: fn(e: ^Emitter, i: ^const Ins, v: u32, at: u32) needs Alloc {
             }
             _ => trap("native: an unknown comparison of vectors"),
         }
+    } else if i.x is PSADBW {
+        o.rrr(V_UABD, d, a, b);
+        // Pairs of neighbours, three times.
+        for k in 0..3 { o.rr(V_UADDLP | u32(k) * LANE, d, d) }
     } else if i.x is PACKUSWB {
         o.rr(V_SQXTUN, V30, a);
         o.rr(V_SQXTUN2, V30, b);

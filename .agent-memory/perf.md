@@ -125,10 +125,11 @@ Compilers: Gamma (Clang 18.1 `-O3`), C (GCC 13.3 `-O3`), C++ (G++ 13.3 `-O3`), R
 - Optimizer round 2 (`bench/kernels.gm`, geomean vs Clang `-O3`): 1.51 -> vectors/LICM/loops tested at
   the end 1.19 -> switches, bools 1.17 -> tail calls to loops, no stack probe unless checked 1.15 ->
   register hints, loop alignment 1.13 -> carried loads 1.12 (`levenshtein` 2.0 -> 1.0) -> copies for function
-  values 1.08 (`std_sort` 1.31 -> 0.79) -> byte vectors 1.05. Checked 1.32 -> 1.09. Benchmarks
-  Game 0.98 -> 0.95. Compiler: `check` -15%, its native build +5%, size +8%. Worst left: `words` 1.57,
-  `floyd` 1.5 (conditional store: clang tests the lanes of the mask), `shapes` 1.34, `fib` 1.15,
-  `matmul`/`particles` 1.14, `life` 1.13.
+  values 1.08 (`std_sort` 1.31 -> 0.79) -> byte vectors 1.05. -> flattened rounds (conditional stores, wide
+  sums, min/max, early exits, checked lanes) 0.995 (`floyd` 1.51 -> 0.53). Checked 1.32 -> 1.09 ->
+  0.92 (`blur` 48 -> 5 ms, `floyd` 34 -> 9; Clang cannot vectorize checked loops). Benchmarks Game
+  0.98 -> 0.95. Compiler: `check` -15%, its native build +6%, size +9%. Worst left: `words` 1.5,
+  `shapes` 1.37, `fib` 1.23, `matmul`/`particles` 1.13, `life` 1.12.
 - Dropped: folding loads into more x86-64 operands (no gain); e-graphs (Cranelift reports ~2% run time
   for 7-8% build time). Cloning for function arguments together with inlining follows Ayers et al. 1997.
 

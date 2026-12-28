@@ -142,6 +142,8 @@ Features :: struct {
     /// Indexing and slicing next to the comparisons that remove bounds checks
     /// (`../edges`).
     edges: bool = false,
+    /// Loops over slices (`../arrays`).
+    arrays: bool = false,
     /// `#simd`, `#vec` and `#soa` values, float methods, closures made in loops and
     /// labeled `with`s (`vectors.gm`).
     vectors: bool = false,
@@ -185,6 +187,8 @@ Gen :: struct {
     mem_call: string = "",
     /// The call of the function of the `edges` area, for `main`.
     ed_call: string = "",
+    /// The call of the function of the `arrays` area, for `main`.
+    ar_call: string = "",
     /// The tag type of `Dk` and the tag of its first variant.
     dk_t: It = U8,
     dk_base: i64 = 0,

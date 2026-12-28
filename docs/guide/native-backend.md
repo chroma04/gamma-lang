@@ -35,8 +35,8 @@ compiler. The conformance suite runs each `run` test through all three.
 - **The native back end** is for the loop of editing, running, testing and debugging, on x86-64
   and AArch64 Linux, macOS and Windows. Most programs build in a fraction of a second in every mode, and Checked and Fast
   code is optimized: on x86-64, it is as fast as Clang's at `-O3` on average on the Benchmarks Game
-  (0.4 to 1.3 times the time, by program) and within a few percent on the loops of
-  [`bench/kernels.gm`](../../bench/kernels.gm) (0.7 to 1.6 times).
+  (0.4 to 1.3 times the time, by program) and on the loops of
+  [`bench/kernels.gm`](../../bench/kernels.gm) (0.5 to 1.5 times).
 - **The interpreter** starts at once and needs no C compiler, which suits a quick check of
   a small program and machines without a toolchain. It is much slower than compiled code
   (compute-heavy programs run tens to hundreds of times slower), and it cannot run a

@@ -1,0 +1,23 @@
+//! exit: 134
+//! stderr
+// The first round whose check fails is the one that traps, also where many are done at once and
+// some of them do not get to the check (§13.2).
+#noinline
+raise :: fn(a: []i16, b: []const i16) {
+    for i in 0..a.len {
+        old := a[i];
+        if b[i] > 0 { a[i] = old + b[i] }
+    }
+}
+
+main :: fn() needs Out {
+    a := [70]i16(..32000);
+    b: [70]i16 = ---;
+    for i in 0..70 { b[i] = if i % 9 is 0 => 767 else -5 }
+    raise(a[..], b[..]);
+    print("{}\n", a);
+    // The checks of the other rounds would fail too, but only the last one adds.
+    b = [70]i16(..0);
+    b[69] = 768;
+    raise(a[..], b[..])
+}

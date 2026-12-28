@@ -1,0 +1,209 @@
+//! mode: fast
+// Loops whose rounds differ give the same results however many rounds are done at once (§13.2):
+// ones that store only some elements, count, pick the smallest or the largest, or stop early.
+N :: 75
+
+mixed :: fn(T: type, k: usize) -> T where Int(T) => ((k.to(u64) *% 0x9e37_79b9_7f4a_7c15) >> 23).wrap(T)
+
+fold :: fn(T: type, a: []const T) -> u64 where Int(T) {
+    h: u64 = 7;
+    for x in a { h = (h ~ x.wrap(u64)) *% 1099511628211 }
+    h
+}
+
+/// Stores where the new element is smaller.
+#noinline
+relax :: fn(T: type, d: []T, e: []const T, w: T) where Int(T) {
+    for j in 0..d.len {
+        t := w +% e[j];
+        if t < d[j] { d[j] = t }
+    }
+}
+
+/// Stores in two arrays, on conditions inside of each other.
+#noinline
+nested :: fn(T: type, d, c: []T, a: []const T, x, y: T) where Int(T) {
+    for j in 0..a.len {
+        old := c[j];
+        was := d[j];
+        if a[j] > x {
+            d[j] = was +% 1;
+            if a[j] > y { c[j] = old +% a[j] } else { c[j] = was }
+        }
+    }
+}
+
+/// Stores twice in the same element.
+#noinline
+twice :: fn(d, e: []u8, a: []const u8) {
+    for j in 0..a.len {
+        x := d[j];
+        y := e[j];
+        if a[j] > 99 { d[j] = y }
+        e[j] = x;
+        if a[j] < 150 { e[j] = 7 }
+        d[j] = x + 1
+    }
+}
+
+#noinline
+count :: fn(T: type, a: []const T, x: T) -> usize where Int(T) {
+    n: usize = 0;
+    for y in a { if y < x { n += 1 } }
+    n
+}
+
+#noinline
+count_two :: fn(T: type, a: []const T, x, y: T) -> (u32, u64) where Int(T) {
+    n: u32 = 5;
+    m: u64 = 1 << 40;
+    for z in a {
+        if z is x { n += 1 }
+        if z > y { m += 3 }
+    }
+    (n, m)
+}
+
+#noinline
+total :: fn(T: type, a: []const T) -> i64 where Int(T) {
+    n: i64 = -9;
+    for x in a { n +%= x.wrap(i64) }
+    n
+}
+
+#noinline
+largest :: fn(T: type, a: []const T, first: T) -> T where Int(T) {
+    m := first;
+    for x in a { if x > m { m = x } }
+    m
+}
+
+#noinline
+smallest :: fn(T: type, a: []const T, first: T) -> T where Int(T) {
+    m := first;
+    for x in a { m = m.min(x) }
+    m
+}
+
+#noinline
+find :: fn(T: type, a: []const T, x: T) -> usize where Int(T) {
+    for i in 0..a.len { if a[i] is x { return i } }
+    a.len
+}
+
+#noinline
+common :: fn(T: type, U: type, a: []const T, b: []const U) -> usize where Int(T), Int(U) {
+    i: usize = 0;
+    while i < a.len and i < b.len and a[i].wrap(u8) is b[i].wrap(u8) { i += 1 }
+    i
+}
+
+#noinline
+classes :: fn(to: []u8, a: []const u8) {
+    for i in 0..to.len {
+        c := a[i];
+        to[i] = if c >= '0' and c <= '9' => 1 else if (c >= 'a' and c <= 'z') or c is '_' => 2 else 0
+    }
+}
+
+all_of :: fn(T: type) needs Out where Int(T) {
+    a: [N]T = ---;
+    b: [N]T = ---;
+    for i in 0..N {
+        a[i] = mixed(T, i + 1);
+        b[i] = mixed(T, i + 100)
+    }
+    h: u64 = 0;
+    for n in 0..N {
+        d := b;
+        relax(d[..n], a[..n], a[n]);
+        relax(d[1..n + 1], a[..n], 1);
+        h = h *% 31 +% fold(d[..]);
+        // Overlaps, all lanes, and none.
+        relax(d[..n], d[N - n..], b[n]);
+        relax(d[..n], a[..n], 0);
+        relax(d[..n], a[..n], 0);
+        h = h *% 31 +% fold(d[..]);
+        c := a;
+        nested(d[..n], c[..n], b[..n], a[3], a[4]);
+        h = h *% 31 +% fold(d[..]);
+        h = h *% 31 +% fold(c[..]);
+        h = h *% 31 +% count(a[..n], b[n]).to(u64);
+        k := count_two(a[..n], a[n / 2], b[0]);
+        h = h *% 31 +% k.0.to(u64) +% k.1;
+        h = h *% 31 +% total(a[..n]).wrap(u64);
+        h = h *% 31 +% largest(a[..n], @min_value(T)).wrap(u64);
+        h = h *% 31 +% largest(a[..n], b[n]).wrap(u64);
+        h = h *% 31 +% smallest(a[..n], @max_value(T)).wrap(u64);
+        h = h *% 31 +% smallest(a[..n], b[n]).wrap(u64)
+    }
+    print("{} {}\n", @type_name(T), h)
+}
+
+/// Every place where a search can start and stop, on a stretch longer than the pages that memory
+/// has.
+searches :: fn(T: type) needs Out + Alloc where Int(T) {
+    a := list(T);
+    for _ in 0..9000 { a.push(1) }
+    h: u64 = 0;
+    for from in 0..40 {
+        for n in 0..70 {
+            to := from + n;
+            a[to] = 2;
+            h = h *% 31 +% find(a[from..], 2).to(u64);
+            h = h *% 31 +% find(a[from..to], 2).to(u64);
+            h = h *% 31 +% common(a[from..], a[41..8000 - n]).to(u64);
+            a[to] = 1
+        }
+    }
+    for from in 0..40 {
+        a[8950 + from] = 0;
+        h = h *% 31 +% find(a[from..], 0).to(u64);
+        h = h *% 31 +% common(a[from * 3..], a[from..]).to(u64);
+        a[8950 + from] = 1
+    }
+    print("searches {} {}\n", @type_name(T), h)
+}
+
+main :: fn() needs Out + Alloc {
+    all_of(u8);
+    all_of(i8);
+    all_of(u16);
+    all_of(i16);
+    all_of(u32);
+    all_of(i32);
+    all_of(u64);
+    all_of(i64);
+    searches(u8);
+    searches(i16);
+    searches(u32);
+    searches(i64);
+    x: [N]u8 = ---;
+    y := [N]u32(..7);
+    for i in 0..N {
+        x[i] = 7;
+        if i is 60 { y[i] = 8 }
+    }
+    print("{} {} {}\n", common(x[..], y[..]), common(x[3..], y[..]), common(y[9..], x[..20]));
+    s := "The quick_brown fox 0123456789 jumps over the lazy dog, {again}/`and:9` ~";
+    h: u64 = 0;
+    for n in 0..s.len {
+        t := [N]u8(..3);
+        classes(t[..n], s[..n]);
+        h = h *% 31 +% fold(t[..])
+    }
+    print("classes {}\n", h);
+    mixes: [N]u8 = ---;
+    for i in 0..N { mixes[i] = mixed(u8, i + 40) }
+    for n in 0..N {
+        d: [N]u8 = ---;
+        for i in 0..N { d[i] = mixed(u8, i) >> 1 }
+        e := x;
+        twice(d[..n], e[..n], mixes[..n]);
+        h = h *% 31 +% fold(d[..]) +% fold(e[..]);
+    }
+    print("twice {}\n", h);
+    // More than a byte can count.
+    many := [1000]u8(..200);
+    print("{} {} {}\n", count(many[..], 201), total(many[..]), count_two(many[..], 200, 3))
+}

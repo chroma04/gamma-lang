@@ -444,6 +444,7 @@ main_fn :: fn(g: ^Gen) -> string needs Alloc {
         text.write("    print(\"{}: {{}}\\n\", {});\n", f.name, call_text)
     }
     // Last, since its probes often trap.
+    if g.feat.arrays { text.write("    {};\n", g.ar_call) }
     if g.feat.edges { text.write("    {};\n", g.ed_call) }
     text.extend("}\n");
     text.items
