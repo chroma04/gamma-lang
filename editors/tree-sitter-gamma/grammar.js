@@ -96,6 +96,7 @@ module.exports = grammar({
     [$._primary_expression, $.label],
     [$.label, $.named_element],
     [$.result_unwrap_expression, $.error_union_expression],
+    [$._type, $.error_union_type],
     [$.foreign_block, $.identifier],
     [$.handler_expression, $.identifier],
     [$.handler_declaration, $.identifier],
@@ -805,7 +806,9 @@ module.exports = grammar({
       field('arguments', $.arguments),
     )),
 
-    error_union_type: $ => prec.right(1, seq(
+    // After `E!T(x)` in an expression, a `!` may unwrap the result (A.7 rule 12) or begin
+    // the next success type.
+    error_union_type: $ => prec.right(seq(
       field('error', $._type_atom),
       '!',
       field('ok', $._type),

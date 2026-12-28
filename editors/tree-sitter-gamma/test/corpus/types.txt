@@ -771,3 +771,51 @@ Queue.deinit :: fn(q: ^Queue) {}
           (pointer_type
             (identifier))))
       (block))))
+
+================================================================================
+Conversions to error union types
+================================================================================
+
+f :: fn() {
+    a := E!T(x)!;
+    b := E!F!T(x)!.f;
+    c := E!F!T
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (identifier)
+    (function_expression
+      (parameters)
+      (block
+        (short_declaration
+          (identifier)
+          (result_unwrap_expression
+            (error_union_expression
+              (identifier)
+              (generic_type
+                (identifier)
+                (arguments
+                  (identifier))))))
+        (short_declaration
+          (identifier)
+          (field_expression
+            (result_unwrap_expression
+              (error_union_expression
+                (identifier)
+                (error_union_type
+                  (identifier)
+                  (generic_type
+                    (identifier)
+                    (arguments
+                      (identifier))))))
+            (identifier)))
+        (short_declaration
+          (identifier)
+          (error_union_expression
+            (identifier)
+            (error_union_type
+              (identifier)
+              (identifier))))))))

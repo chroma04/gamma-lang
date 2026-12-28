@@ -4994,7 +4994,7 @@
     },
     "error_union_type": {
       "type": "PREC_RIGHT",
-      "value": 1,
+      "value": 0,
       "content": {
         "type": "SEQ",
         "members": [
@@ -6553,6 +6553,10 @@
     [
       "result_unwrap_expression",
       "error_union_expression"
+    ],
+    [
+      "_type",
+      "error_union_type"
     ],
     [
       "foreign_block",
