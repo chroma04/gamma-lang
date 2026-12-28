@@ -52,6 +52,9 @@ Versions and what each kind of change means are described in
   information that Windows needs to walk the stack. Without the option builds for Windows still go
   through C.
 - **`-g` through C on Windows** names source files with `/`, as everywhere else, not with `\`.
+- **The native back end builds for macOS** on Apple silicon and Intel with `--backend=native`:
+  Debug, Checked and Fast builds, and Safe ones on Intel. With `-g`, `dsymutil` gathers the debug
+  information in `<program>.dSYM`. Without the option builds for macOS still go through C.
 - **The `etc` libraries ship in this repository.** The package `etc` (SQLite, TLS and
   HTTPS, xz and bzip2, YAML, PCRE2 regular expressions, POSIX terminal handling, a line
   editor, SDL windows, and pure-Gamma cryptography, encodings, MessagePack, XML, templates,

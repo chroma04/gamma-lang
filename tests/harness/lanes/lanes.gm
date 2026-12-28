@@ -132,7 +132,7 @@ lane :: fn(t: ^kit.T, host_arch: string) -> ?Lane needs Alloc + Env + Fs {
             name: name,
             args: dupe([_]string("--backend=native")),
             env: dupe([_]string("GAMMA_NATIVE_CHECK=1")),
-            arch: "x86_64", endian: "little", os: "unix", ptr_bits: 64,
+            arch: host_arch, endian: "little", os: "unix", ptr_bits: 64,
             lacks: empty_slice(string),
         ),
         "aarch64-native" => "aarch64-native-debug" => Lane(

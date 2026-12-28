@@ -1,0 +1,13 @@
+// Elements of a global array that are megabytes from its start, further than some object files
+// can say in a relocation.
+#global
+A: [2_500_000]u64 = [2_500_000]u64(..0)
+
+main :: fn() needs Out + Sys {
+    A[2_499_999] = 7;
+    A[131_072] = 5;
+    A[131_071] = 4;
+    p := &A[400_000];
+    p^ = 9;
+    print("{} {} {} {}\n", A[@black_box(2_499_999)], A[@black_box(131_072)], A[@black_box(131_071)], A[@black_box(400_000)])
+}

@@ -30,8 +30,9 @@ Delete items when finished (`git log` records history). Keep items concrete and 
   swizzle (`pshufb` needs SSSE3).
 - AArch64 is opt-in (`prefers_native`): make it the Debug default there once CI's arm64 runner has
   been green for a while.
-- More targets (asked for by the user): x86-64 Windows done, opt-in. Next macOS (Mach-O, Apple's
-  variadic/stack-argument rules, x18, TLV), then ARM64 Windows, then WASI (wasm32, Asyncify).
+- More targets (asked for by the user): x86-64 Windows and macOS done, opt-in. Next ARM64
+  Windows, then WASI (wasm32, Asyncify). macOS speed: each thread-local use (stack check in every
+  prologue) is a call through the variable's description.
 - AArch64 code: TLS address is 3 instrs per use, no `ldp`/`stp` of neighbors, no `ccmp`/`csinc`.
 - Safe mode: x86-64 only (`native_refusal`); AArch64 needs tests more than code. Speed left:
   `pidigits` 2x, `spectralnorm` 1.6x of C Safe; the record is opened once per polling iteration, and
@@ -41,6 +42,8 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 - An own linker: `cc` + `ld` are most of the ~0.1-0.2 s of a small build.
 
 ### Tooling & platforms
+- Tree-sitter grammar: the statement `if c => a else { … }` needs a `;` there, though rule A.7.8 lets
+  it be left out (`arrow_if_expression` is not in `_block_like`; adding it must not double the parser).
 - **Desktop-only / release items (user-owned):** real Zed extension smoke test;
   package registry, hosted website, Homebrew, macOS signing, extension
   marketplaces, FreeBSD testing.

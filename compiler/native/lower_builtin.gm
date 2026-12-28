@@ -94,7 +94,15 @@ builtin :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, args: []const
             xs := list(u32);
             for k in 0..3 { xs.push(b.scalar(vals[k])) }
             xs.extend([_]u32(p, n, b.scalar(vals[4]), b.scalar(vals[5]))[..]);
-            if op is .AllocCheck { b.where_args(span, &xs) }
+            if op is .AllocCheck {
+                b.where_args(span, &xs);
+                if b.packs_args() {
+                    // The line and the column share the word on the stack.
+                    l := b.g.where_is(span);
+                    xs.truncate(xs.len - 2);
+                    xs.push(b.int(i64(l.col) << 32 | i64(l.line)))
+                }
+            }
             b.do_rt(if op is .AllocTag => "gm_alloc_tag" else "gm_alloc_check", xs.items);
             return .Unit
         }

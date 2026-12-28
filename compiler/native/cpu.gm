@@ -8,7 +8,7 @@ pub Arch :: enum {
 }
 
 /// The systems it makes code for, whose conventions of calls and forms of object files differ.
-pub Os :: enum { Linux, Windows }
+pub Os :: enum { Linux, MacOS, Windows }
 
 /// What the register allocation and the emission need to know of a processor's registers.
 Cpu :: struct {

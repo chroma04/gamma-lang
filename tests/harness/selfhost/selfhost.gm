@@ -139,8 +139,10 @@ native_safe_compiler :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 native_fixed_point :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.native { return !t.skip("the native back end does not build for this target") }
     dir := try t.scratch("selfhost-native");
-    first := kit.join(dir, "gamma1");
-    second := kit.join(dir, "gamma2");
+    // Of one name, which on macOS is in the signature.
+    first := kit.join(dir, "1/gamma");
+    second := kit.join(dir, "2/gamma");
+    for d in ("1", "2") { fs.make_dir_all(kit.join(dir, d)) or e => return !t.fail("cannot create {}: {}", d, e) }
     build :: [_]string("build", "--backend=native", "--mode=fast", "-o");
     c := t.gamma(build[..]);
     c.args([_]string(first, "compiler"));

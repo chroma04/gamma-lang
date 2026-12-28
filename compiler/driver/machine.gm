@@ -6,8 +6,12 @@ native :: import "../native"
 
 /// Why the native back end cannot build for `opts`, if it cannot.
 native_refusal :: fn(opts: ^const Options) -> ?string {
-    linux := opts.target.os is "Linux" and opts.target.arch in ("X86_64", "Aarch64");
-    if not linux and not (opts.target.os is "Windows" and opts.target.arch is "X86_64") { return "is for x86-64 and AArch64 Linux and x86-64 Windows only so far" }
+    known := match opts.target.arch {
+        "X86_64" => opts.target.os in ("Linux", "MacOS", "Windows"),
+        "Aarch64" => opts.target.os in ("Linux", "MacOS"),
+        _ => false,
+    };
+    if not known { return "is for x86-64 and AArch64 Linux and macOS and x86-64 Windows only so far" }
     if opts.mode is .Safe and opts.target.arch is not "X86_64" { return "has Safe builds for x86-64 only so far" }
     if opts.emit_c { return "makes no C to emit" }
     null
@@ -30,10 +34,10 @@ generate_native :: fn(s: ^sema.Sema, entries: []const u32, select: bool, opts: O
         return null
     }
     p := sema.prog(s);
-    nopts := native.Options(arch: if opts.target.arch is "Aarch64" => .A64 else .X64, os: if opts.target.os is "Windows" => .Windows else .Linux, checks: opts.mode is not .Fast, debug: opts.mode is .Debug, safe: opts.mode is .Safe);
+    nopts := native.Options(arch: if opts.target.arch is "Aarch64" => .A64 else .X64, os: match opts.target.os { "Windows" => .Windows, "MacOS" => .MacOS, _ => .Linux }, checks: opts.mode is not .Fast, debug: opts.mode is .Debug, safe: opts.mode is .Safe);
     if opts.debug_info {
         nopts.debug_info = true;
-        nopts.gdb_script = runtime_text("gdb_printers.py") or return null;
+        if opts.target.os is not "MacOS" { nopts.gdb_script = runtime_text("gdb_printers.py") or return null }
         buf: [4096]u8 = ---;
         n := Fs.cwd(buf[..]) or 0;
         nopts.dir = dupe(string(buf[0..n]))
@@ -98,7 +102,21 @@ link_native :: fn(b: ^const Built, object: []const u8, exe: string, opts: Option
         tail.push("-Wl,--no-insert-timestamp")
     } else { for x in ("-lm", "-pthread") { tail.push(x) } }
     argv := command(&tc, empty_slice(string), tail.items);
-    run_compiler(&tc, argv.items)
+    run_compiler(&tc, argv.items) and (not opts.debug_info or opts.target.os is not "MacOS" or gather_debug_info(exe))
+}
+
+/// Puts the debug information of `exe` in `<exe>.dSYM`: on macOS an executable only names the
+/// object files that have it, and those are removed after the build.
+gather_debug_info :: fn(exe: string) -> bool needs Alloc + Err + Proc {
+    r := process.output([_]string("dsymutil", exe)) or e => {
+        eprint("cannot run `dsymutil`, which gathers the debug information of a build with -g for macOS: {}\n", io.describe(e));
+        return false
+    };
+    if not process.success(r.status) {
+        eprint("dsymutil failed:\n{}", string(r.err.items));
+        return false
+    }
+    true
 }
 
 /// The object file of the C code `source_`, from the cache under a name starting with

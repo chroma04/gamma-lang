@@ -20,7 +20,7 @@ elf_reloc :: fn(k: FixKind, arch: Arch) -> u32 => match k {
     .TpHigh => 549,
     .TpLow => 551,
     .Branch => 283,
-    .TlsOff => .Rva => trap("native: not a relocation of ELF"),
+    .Tlv => .TlvPage => .TlvLoad => .TlsOff => .Rva => trap("native: not a relocation of ELF"),
 }
 
 write_elf :: fn(o: ^const Object) -> List(u8) needs Alloc {

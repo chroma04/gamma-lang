@@ -1,0 +1,27 @@
+//! native: it calls C functions of its own, which the interpreter cannot
+// More arguments than registers hold, of small types, and variadic ones: some systems pack those on
+// the stack, or keep variadic ones out of registers. Both sides must agree on where each is.
+B1 :: struct { a: i8 }
+Big :: struct { a: i64, b: i64, c: i64 }
+c :: foreign "c" {
+    va_sum :: fn(n: i32, ...) -> f64
+    many :: fn(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, i: i8, j: i16, k: i32, l: i8, m: bool, n: f32, o: f32, p: i64, q: B1, s: i8, t: Big, u: u8, w: u16, x: cstring, y: i8) -> f64
+    call_many :: fn(f: ^fn(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, i: i8, j: i16, k: i32, l: i8, m: bool, n: f32, o: f32, p: i64, q: B1, s: i8, t: Big, u: u8, w: u16, x: cstring, y: i8) -> f64) -> f64
+    fl :: fn(a: f32, b: f32, c: f32, d: f32, e: f32, f: f32, g: f32, h: f32, i: f32, j: f64, k: f32) -> f32
+    call_fl :: fn(f: ^fn(a: f32, b: f32, c: f32, d: f32, e: f32, f: f32, g: f32, h: f32, i: f32, j: f64, k: f32) -> f32) -> f32
+    w3 :: fn(a: i32, b: i128, c: i32, d: i128, e: i32, f: i128) -> i128
+}
+mine :: fn(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, i: i8, j: i16, k: i32, l: i8, m: bool, n: f32, o: f32, p: i64, q: B1, s: i8, t: Big, u: u8, w: u16, x: cstring, y: i8) -> f64 {
+    r := i64(a) + 2 * i64(b) + 3 * i64(c) + 4 * i64(d) + 5 * i64(e) + 6 * i64(f) + 7 * i64(g) + 8 * i64(h) + 9 * i64(i) + 10 * i64(j) + 11 * i64(k) + 12 * i64(l);
+    r += if m => 13 else 0;
+    r += 16 * p + 17 * i64(q.a) + 18 * i64(s) + 19 * (t.a + 2 * t.b + 3 * t.c) + 20 * i64(u) + 21 * i64(w) + 22 * i64(x[0]) + 23 * i64(y);
+    r.to(f64) + 14 * f64(n) + 15 * f64(o)
+}
+main :: fn() needs Out + Sys {
+    x: i32 = 3;
+    print("{}\n", c.va_sum(6, x, 2.5, i64(7), c"A", 1.5, i32(-4)));
+    print("{}\n", c.many(1, 2, 3, 4, 5, 6, 7, 8, -9, -10, 11, -12, true, 14, 15, 16, B1(a: -17), -18, Big(a: 1, b: 2, c: 3), 200, 60000, c"A", -23));
+    print("{}\n", c.call_many(mine));
+    print("{} {}\n", c.fl(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11), c.call_fl(fn(a, b, c, d, e, f, g, h, i, j, k) => i * 100 + j.to(f32) * 10 + k));
+    print("{}\n", c.w3(1, 1 << 70, 3, -(1 << 80), 5, 6))
+}

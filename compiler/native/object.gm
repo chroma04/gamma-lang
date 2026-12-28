@@ -35,6 +35,8 @@ DATA: u32 : 3
 BSS: u32 : 4
 TDATA: u32 : 5
 TBSS: u32 : 6
+/// Only on macOS.
+TVARS: u32 : 7
 
 Object :: struct {
     arch: Arch,
@@ -52,13 +54,20 @@ new_section :: fn(name: string) -> Section needs Alloc => Section(name: name, by
 /// The object file for `m` with the code of its functions.
 write_object :: fn(g: ^Gen, code: []const Code) -> List(u8) needs Alloc {
     o := g.lay_out(code);
-    if g.opts.os is .Windows => o.write_coff() else o.write_elf()
+    match g.opts.os {
+        .Linux => o.write_elf(),
+        .MacOS => o.write_macho(),
+        .Windows => o.write_coff(),
+    }
 }
 
 lay_out :: fn(g: ^Gen, code: []const Code) -> Object needs Alloc {
     m := &g.m;
     secs := list(Section);
     for name in (".text", ".rodata", ".data.rel.ro", ".data", ".bss", ".tdata", ".tbss") { secs.push(new_section(name)) }
+    mac := g.opts.os is .MacOS;
+    if mac { secs.push(new_section(".tvars")) }
+    tls_start := if mac => m.extern("_tlv_bootstrap") else NONE;
     places := make_fill(m.syms.len, Place(section: NONE, at: 0));
     text_ := &secs[TEXT];
     size: usize = 0;
@@ -101,12 +110,14 @@ lay_out :: fn(g: ^Gen, code: []const Code) -> Object needs Alloc {
         sec.bytes.extend(d.bytes.items);
         for _ in u64(d.bytes.len)..n { sec.bytes.push(0) }
     }
+    if mac { describe_threads(&secs, places, tls_start) }
     if g.opts.debug_info { add_debug(g, &secs, laid.items, places) }
     sizes := make_fill(m.syms.len, u64(0));
     for c in code { sizes[c.sym] = u64(c.bytes.len) }
     reloc :: fn(at: u64, kind: FixKind, sym: u32, addend: i64) -> ObjReloc {
         p := places[sym];
-        if p.section is NONE => ObjReloc(at: at, kind: kind, sym: sym, section: false, addend: addend) else ObjReloc(at: at, kind: kind, sym: p.section, section: true, addend: addend + p.at.to(i64))
+        // (The linker for macOS wants symbols.)
+        if p.section is NONE or mac => ObjReloc(at: at, kind: kind, sym: sym, section: false, addend: addend) else ObjReloc(at: at, kind: kind, sym: p.section, section: true, addend: addend + p.at.to(i64))
     };
     for c in code {
         base := places[c.sym].at;

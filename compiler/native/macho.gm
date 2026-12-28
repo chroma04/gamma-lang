@@ -1,0 +1,246 @@
+// The object file in Mach-O, for macOS on x86-64 or AArch64.
+
+/// The section, the segment and the flags of each of the sections that every object file has.
+MACHO_SECTIONS :: [8](string, string, u32)(
+    ("__text", "__TEXT", 0x8000_0400),
+    ("__const", "__TEXT", 0),
+    ("__const", "__DATA", 0),
+    ("__data", "__DATA", 0),
+    ("__bss", "__DATA", 1),
+    ("__thread_data", "__DATA", 0x11),
+    ("__thread_bss", "__DATA", 0x12),
+    ("__thread_vars", "__DATA", 0x13),
+)
+
+/// The oldest macOS that the code runs on, 11.0, as the file has it.
+MIN_MACOS: u64 : 0xb_0000
+
+/// A relocation: its type, whether it is a distance, and the binary logarithm of its size.
+macho_reloc :: fn(k: FixKind, arch: Arch) -> (u32, bool, u32) => match k {
+    .Abs => (0, false, 3),
+    .Pc32 => (1, true, 2),
+    .Call => .Branch => (2, true, 2),
+    .Got => (3, true, 2),
+    .Tlv => (9, true, 2),
+    .Page => (3, true, 2),
+    .PageAdd => (4, false, 2),
+    .GotPage => (5, true, 2),
+    .GotLoad => (6, false, 2),
+    .TlvPage => (8, true, 2),
+    .TlvLoad => (9, false, 2),
+    _ => trap("native: not a relocation of Mach-O"),
+}
+
+/// The relocation that gives the next one its addend (AArch64).
+ADDEND_RELOC: u32 : 10
+
+write_macho :: fn(o: ^Object) -> List(u8) needs Alloc {
+    arm := o.arch is .A64;
+    // Where each section is in the memory of the file. Those that are zero come last.
+    n := o.secs.len;
+    // Sections that have nothing are left out: the numbers of the others, from 1.
+    used := make_fill(n, false);
+    for k in 0..n { used[k] = o.secs[k].size.max(u64(o.secs[k].bytes.len)) > 0 }
+    for p in o.places { if p.section is not NONE { used[p.section] = true } }
+    numbers := make_fill(n, u32(0));
+    nsects: u32 = 0;
+    for k in 0..n {
+        if not used[k] { continue }
+        nsects += 1;
+        numbers[k] = nsects
+    }
+    addrs := make_fill(n, u64(0));
+    offs := make_fill(n, u64(0));
+    cmds := 72 + 80 * u64(nsects) + 24 + 24 + 80;
+    at: u64 = 0;
+    start := (32 + cmds + 15) / 16 * 16;
+    is_zero :: fn(k: usize) -> bool => k.to(u32) in (BSS, TBSS);
+    for zero in (false, true) {
+        for k in 0..n {
+            if is_zero(k) is not zero { continue }
+            s := &o.secs[k];
+            at = (at + s.align - 1) / s.align * s.align;
+            addrs[k] = at;
+            offs[k] = if zero => 0 else start + at;
+            at += s.size.max(u64(s.bytes.len))
+        }
+    }
+    memory := at;
+    bytes: u64 = 0;
+    for k in 0..n { if not is_zero(k) { bytes = bytes.max(addrs[k] + u64(o.secs[k].bytes.len)) } }
+    // The symbols: those of this file alone, then those it defines for others, then those it needs.
+    symtab := list(u8);
+    strings := list(u8);
+    strings.push(0);
+    // `dsymutil` finds a function by its name, which the instances of a generic one share.
+    names := hash_map.hash_map([]const u8, bool);
+    index := make_fill(o.syms.len, NONE);
+    count: u32 = 0;
+    ends: [3]u32 = [3]u32(..0);
+    for group in 0..3 {
+        for s, x in enumerate(o.syms) {
+            p := o.places[s];
+            if (if p.section is NONE => usize(2) else if x.global => 1 else 0) is not group { continue }
+            put_int(&symtab, u64(strings.len), 4);
+            // The linker leaves out a name that starts with `l`.
+            if group is 0 and (p.section is not TEXT or x.name.len is 0) { strings.write("l{}\0", s) } else {
+                strings.push('_');
+                strings.extend(x.name);
+                if group is 0 {
+                    if names.get(x.name) is not null { strings.write(".{}", s) }
+                    names.put(x.name, true)
+                }
+                strings.push(0)
+            }
+            symtab.push((if group is 2 => 0 else 0xe) | (if group is 0 => 0 else 1));
+            symtab.push(if group is 2 => 0 else numbers[p.section].to(u8));
+            put_int(&symtab, 0, 2);
+            put_int(&symtab, if group is 2 => 0 else addrs[p.section] + p.at, 8);
+            index[s] = count;
+            count += 1
+        }
+        ends[group] = count
+    }
+    // The relocations of each section, the last first, as is the custom.
+    rel := list(u8);
+    rel_at := make_fill(n, u64(0));
+    rel_n := make_fill(n, u64(0));
+    rel_start := (start + bytes + 7) / 8 * 8;
+    for k in 0..n {
+        s := &o.secs[k];
+        rel_at[k] = rel_start + u64(rel.len);
+        j := s.relocs.len;
+        while j > 0 {
+            j -= 1;
+            r := &s.relocs[j];
+            put_reloc :: fn(num_, kind: u32, pc: bool, size: u32, ext: bool) needs Alloc {
+                put_int(&rel, r.at, 4);
+                put_int(&rel, u64((num_ & 0xff_ffff) | (if pc => 1 << 24 else 0) | size << 25 | (if ext => 1 << 27 else 0) | kind << 28), 4);
+                rel_n[k] += 1
+            };
+            // What the place holds is added.
+            fill :: fn(v: i64, size: usize) {
+                w := v.bits(u64);
+                for b in 0..size { s.bytes[r.at.to(usize) + b] = (w >> u64(8 * b)).wrap(u8) }
+            };
+            if r.kind is .SecOff {
+                // The linker does not touch sections of debug information.
+                fill(r.addend, 4);
+                continue
+            }
+            (kind, pc, size) := macho_reloc(r.kind, o.arch);
+            if r.section {
+                fill(addrs[r.sym].to(i64) + r.addend, 8);
+                put_reloc(numbers[r.sym], kind, pc, size, false);
+                continue
+            }
+            if r.kind is .Abs { fill(r.addend, 8) } else if not arm { fill(r.addend + 4, 4) }
+            if arm and r.kind is not .Abs and r.addend is not 0 {
+                insist(r.addend >= -0x80_0000 and r.addend < 0x80_0000);
+                put_reloc((r.addend.bits(u64) & 0xff_ffff).to(u32), ADDEND_RELOC, false, 2, false)
+            }
+            put_reloc(index[r.sym], kind, pc, size, true);
+        }
+    }
+    sym_at := rel_start + u64(rel.len);
+    out := list(u8);
+    word :: fn(x: u64) needs Alloc => put_int(&out, x, 4);
+    long :: fn(x: u64) needs Alloc => put_int(&out, x, 8);
+    name :: fn(x: string) needs Alloc {
+        c := if x.len > 16 => x[..16] else x;
+        out.extend(c);
+        pad(&out, 16 - c.len)
+    };
+    word(0xfeed_facf);
+    word(if arm => 0x100_000c else 0x100_0007);
+    word(if arm => 0 else 3);
+    word(1);
+    word(4);
+    word(cmds);
+    word(0);
+    word(0);
+    // LC_SEGMENT_64
+    word(0x19);
+    word(72 + 80 * u64(nsects));
+    name("");
+    long(0);
+    long(memory);
+    long(start);
+    long(bytes);
+    word(7);
+    word(7);
+    word(u64(nsects));
+    word(0);
+    for k in 0..n {
+        if not used[k] { continue }
+        s := &o.secs[k];
+        if k < MACHO_SECTIONS.len {
+            name(MACHO_SECTIONS[k].0);
+            name(MACHO_SECTIONS[k].1)
+        } else {
+            // `.debug_info`
+            name(str.format("__{}", s.name[1..]));
+            name("__DWARF")
+        }
+        long(addrs[k]);
+        long(s.size.max(u64(s.bytes.len)));
+        word(offs[k]);
+        word(u64(@ctz(s.align)));
+        word(if rel_n[k] is 0 => 0 else rel_at[k]);
+        word(rel_n[k]);
+        word(u64(if k < MACHO_SECTIONS.len => MACHO_SECTIONS[k].2 else 0x200_0000));
+        word(0);
+        word(0);
+        word(0)
+    }
+    // LC_BUILD_VERSION
+    word(0x32);
+    word(24);
+    word(1);
+    word(MIN_MACOS);
+    word(MIN_MACOS);
+    word(0);
+    // LC_SYMTAB
+    word(2);
+    word(24);
+    word(sym_at);
+    word(u64(count));
+    word(sym_at + u64(symtab.len));
+    word(u64(strings.len));
+    // LC_DYSYMTAB
+    word(0xb);
+    word(80);
+    word(0);
+    word(u64(ends[0]));
+    word(u64(ends[0]));
+    word(u64(ends[1] - ends[0]));
+    word(u64(ends[1]));
+    word(u64(ends[2] - ends[1]));
+    pad(&out, 48);
+    pad_to(&out, 16);
+    insist(u64(out.len) is start);
+    for k in 0..n {
+        if is_zero(k) { continue }
+        while u64(out.len) < offs[k] { out.push(0) }
+        out.extend(o.secs[k].bytes.items)
+    }
+    pad_to(&out, 8);
+    out.extend(rel.items);
+    out.extend(symtab.items);
+    out.extend(strings.items);
+    out
+}
+
+/// Gives each thread-local variable what the system finds it by: a function, which `dyld` puts
+/// there (`start`), a word for that and the address of the first value. References are to this.
+describe_threads :: fn(secs: ^List(Section), places: []Place, start: u32) needs Alloc {
+    for s in 0..places.len {
+        if places[s].section not in (TDATA, TBSS) { continue }
+        sec := &secs[TVARS];
+        at := u64(sec.bytes.len);
+        sec.relocs.push(ObjReloc(at: at, kind: .Abs, sym: start, section: false, addend: 0));
+        sec.relocs.push(ObjReloc(at: at + 16, kind: .Abs, sym: places[s].section, section: true, addend: places[s].at.to(i64)));
+        pad(&sec.bytes, 24);
+        places[s] = Place(section: TVARS, at: at)
+    }
+}
