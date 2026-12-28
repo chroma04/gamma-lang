@@ -541,7 +541,7 @@ describe_fn :: fn(d: ^Dwarf, x: ^const DebugFn, c: ^const Code, base: u64) needs
     if d.wasm {
         at := list(u8);
         // DW_OP_WASM_location: a variable, or without one, DW_OP_lit0
-        if c.debug.base is NONE => at.push(0x30) else {
+        if c.debug.base is NONE { at.push(0x30) } else {
             at.push(0xed);
             at.push(0);
             uleb(&at, u64(c.debug.base))
