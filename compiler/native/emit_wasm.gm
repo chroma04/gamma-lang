@@ -403,7 +403,7 @@ choose_homes :: fn(e: ^Wasm) needs Alloc {
         to[b] = p
     }
     // The values that a block reads and does not make are live back to where they are made.
-    live := make_fill(n, NONE);
+    live := make_fill(f.blocks.len, NONE);
     work := list(u32);
     carry :: fn(v: u32, b0: u32) needs Alloc {
         // From the start of `b0` on back.
