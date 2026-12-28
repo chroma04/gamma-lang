@@ -768,10 +768,12 @@ call_two_rt :: fn(b: ^Body, name: string, args: []const u32) -> (u32, u32) needs
     (b.get_usize(s), b.get_usize(s, b.g.at.word))
 }
 
-/// The three arguments for the runtime that name the place `span`.
+/// The three arguments for the runtime that name the place `span`, its last ones. Where C packs
+/// arguments on the stack, the line and the column share a word there.
 where_args :: fn(b: ^Body, span: source.Span, out: ^List(u32)) needs Alloc {
     l := b.g.where_is(span);
     out.push(if l.file is NONE => b.int(0) else b.sym_addr(l.file));
+    if b.packs_args() and out.len >= 8 { return out.push(b.int(i64(l.col) << 32 | i64(l.line))) }
     out.push(b.int(i64(l.line)));
     out.push(b.int(i64(l.col)))
 }

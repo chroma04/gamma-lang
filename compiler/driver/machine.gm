@@ -13,7 +13,7 @@ native_refusal :: fn(opts: ^const Options) -> ?string {
         _ => false,
     };
     if not known { return "is for x86-64 and AArch64 Linux, macOS and Windows, and for WASI only so far" }
-    if opts.mode is .Safe and opts.target.arch is not "X86_64" { return "has Safe builds for x86-64 only so far" }
+    if opts.mode is .Safe and opts.target.os is "Wasi" { return "has no Safe builds for WASI so far" }
     if opts.debug_info and opts.target.os is "Wasi" { return "makes no debug information (-g) for WASI so far" }
     if opts.emit_c { return "makes no C to emit" }
     null

@@ -22,7 +22,6 @@ native_builds_are_reproducible :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     s := try setup(t, "native");
     cache := kit.join(s.dir, "cache");
     for mode in ("--mode=debug", "--mode=checked", "--mode=fast", "--mode=safe", "-g") {
-        if mode is "--mode=safe" and t.cfg.arch is not "x86_64" { continue }
         // To the same file: on macOS its name is in the signature.
         exe := kit.join(s.dir, if t.cfg.target.os is "Windows" => "sum.exe" else "sum");
         try build_native(t, s.src, exe, cache, [_]string(mode));
@@ -58,11 +57,6 @@ native_refuses_what_it_lacks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
     // A gcc has one target and is refused for that; clang has them all.
     if kit.runs("clang") {
-        a64 := t.gamma([_]string("build", "--backend=native", "--target=aarch64-linux-gnu", "--mode=safe", "-o", kit.join(s.dir, "out"), s.src));
-        a64.set("CC", "clang");
-        o := try t.run(a64);
-        try t.check(not o.success(), "a Safe build for AArch64 succeeded");
-        try t.expect_contains("stderr", o.err, "has Safe builds for x86-64 only so far");
         c := t.gamma([_]string("build", "--backend=native", "--target=s390x-linux-gnu", "-o", kit.join(s.dir, "out"), s.src));
         c.set("CC", "clang");
         out := try t.run(c);

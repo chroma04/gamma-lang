@@ -55,8 +55,9 @@ Versions and what each kind of change means are described in
   through C.
 - **`-g` through C on Windows** names source files with `/`, as everywhere else, not with `\`.
 - **The native back end builds for macOS** on Apple silicon and Intel with `--backend=native`:
-  Debug, Checked and Fast builds, and Safe ones on Intel. With `-g`, `dsymutil` gathers the debug
+  Debug, Checked, Safe and Fast builds. With `-g`, `dsymutil` gathers the debug
   information in `<program>.dSYM`. Without the option builds for macOS still go through C.
+- **The native back end makes Safe builds for AArch64** Linux, macOS and Windows too.
 - **The native back end builds for WASI** (`--target=wasm32-wasi --backend=native`): Debug, Checked
   and Fast builds, with fibers and exports. Clang compiles only the runtime and links. Without the
   option these builds still go through C.
