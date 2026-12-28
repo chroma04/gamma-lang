@@ -44,7 +44,7 @@ compiler. The conformance suite runs each `run` test through all three.
 
 The build modes (`--mode=debug|checked|safe|fast`) work on all: Debug and Checked builds
 keep every check, and Fast builds remove them (§18). Safe builds (`--mode=safe`) enforce full
-runtime memory safety, with the same checks and messages through C and, on x86-64, by the native
+runtime memory safety, with the same checks and messages through C and by the native
 back end; the interpreter treats Safe as Checked.
 
 ## The native back end
@@ -57,7 +57,7 @@ packages work as with the C back end. The C compiler also makes a function of ea
 which the program calls. These do not work yet, and are errors that say to use `--backend=c`
 if the build asked for the native back end:
 
-- Safe builds (`--mode=safe`) for AArch64 and WASI, and `--emit-c`;
+- Safe builds (`--mode=safe`) for WASI, and `--emit-c`;
 - debug information (`-g`) for WASI;
 - calls through pointers with `#callconv(.Win64)`;
 - other targets, and freestanding programs.

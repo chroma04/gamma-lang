@@ -33,7 +33,7 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 - WASI: no `-g`, no Safe, and its code's speed is not measured against C's. macOS speed: each thread-local use (stack check in every
   prologue) is a call through the variable's description.
 - AArch64 code: TLS address is 3 instrs per use, no `ldp`/`stp` of neighbors, no `ccmp`/`csinc`.
-- Safe mode: x86-64 only (`native_refusal`); AArch64 needs tests more than code. Speed left:
+- Safe mode: all but WASI (`native_refusal`). Speed left:
   `pidigits` 2x, `spectralnorm` 1.6x of C Safe; the record is opened once per polling iteration, and
   a type is known only for `Deref(temp)` places, not for `.Deref` projections (`whole`).
 - Refused still: `#callconv(.Win64)` pointers.

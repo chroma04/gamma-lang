@@ -408,7 +408,6 @@ jobs:
       - name: Run tests
         run: tools/test.sh lanes/
       - name: Run tests as Safe builds
-        if: matrix.target != 'macos-aarch64'
         env:
           GAMMA_TEST_LANE: native-safe
         run: tools/test.sh lanes/
@@ -499,10 +498,16 @@ jobs:
           GAMMA_TEST_COMPILER: ${{ github.workspace }}/target/bootstrap/gamma
           GAMMA_TEST_LANE: aarch64-native-debug
         run: tools/test.sh lanes/
+      - name: Run tests for aarch64 as Safe builds of the native back end
+        env:
+          GAMMA_TEST_COMPILER: ${{ github.workspace }}/target/bootstrap/gamma
+          GAMMA_TEST_LANE: aarch64-native-safe
+        run: tools/test.sh lanes/
       - name: Random programs, native code against the interpreter
         run: |
           target/bootstrap/gamma build tools/difftest -o target/difftest
           target/difftest --start 0 --count 100 --cc native-aarch64
+          target/difftest --start 100 --count 100 --cc native-aarch64 --mode safe
 
   linux32:
     # 32-bit Linux, under an emulator: Arm with glibc, and RISC-V with musl. Only clang has

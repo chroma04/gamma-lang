@@ -36,7 +36,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Env 
         e := r or break;
         if path.extension(e.name) in ("gm", "test") { found.push(dupe(e.name)) }
     }
-    if name in ("asan", "native-safe", "windows-native-safe") {
+    if name is "asan" or name.ends_with("native-safe") {
         for r in fs.entries(kit.join(cfg.root, SAFE_DIR)) {
             e := r or break;
             if path.extension(e.name) is "gm" { found.push(str.format("safe/{}", e.name)) }
@@ -142,10 +142,11 @@ lane :: fn(t: ^kit.T, host_arch: string) -> ?Lane needs Alloc + Env + Fs {
             arch: host_arch, endian: "little", os: "unix", ptr_bits: 64,
             lacks: empty_slice(string),
         ),
-        "aarch64-native" => "aarch64-native-debug" => Lane(
+        "aarch64-native" => "aarch64-native-debug" => "aarch64-native-safe" => Lane(
             name: name,
             args: dupe([_]string("--target=aarch64-linux-gnu", "--backend=native")),
-            env: dupe([_]string("CC=aarch64-linux-gnu-gcc", "CFLAGS=-static", "GAMMA_RUNNER=qemu-aarch64 -L /usr/aarch64-linux-gnu", "GAMMA_NATIVE_CHECK=1")),
+            // The checks of C's heap need the C library linked dynamically.
+            env: dupe([_]string("CC=aarch64-linux-gnu-gcc", if name is "aarch64-native-safe" => "CFLAGS=" else "CFLAGS=-static", "GAMMA_RUNNER=qemu-aarch64 -L /usr/aarch64-linux-gnu", "GAMMA_NATIVE_CHECK=1")),
             arch: "aarch64", endian: "little", os: "unix", ptr_bits: 64,
             lacks: empty_slice(string),
         ),
@@ -179,7 +180,7 @@ wasi_tmp :: fn(t: ^kit.T) -> string needs Alloc + Fs {
 
 lane_finds_tests :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     name := Env.var("GAMMA_TEST_LANE") or "";
-    _ = lane(t, t.cfg.arch) or return !t.fail("unknown GAMMA_TEST_LANE `{}` (safe, s390x, aarch64, arm, riscv32, wasi, ubsan, asan, native, native-safe, aarch64-native, aarch64-native-debug, windows-native, windows-native-debug, windows-native-safe, wasi-native or wasi-native-debug)", name);
+    _ = lane(t, t.cfg.arch) or return !t.fail("unknown GAMMA_TEST_LANE `{}` (safe, s390x, aarch64, arm, riscv32, wasi, ubsan, asan, native, native-safe, aarch64-native, aarch64-native-debug, aarch64-native-safe, windows-native, windows-native-debug, windows-native-safe, wasi-native or wasi-native-debug)", name);
     n := str.parse_int(usize, t.param) or 0;
     try t.check(n > 300, "only {} run tests found", n)
 }
@@ -218,7 +219,7 @@ run_in_lane :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if mode is "fast" { return !t.skip("Fast mode") }
         if exp.safe_skip { return !t.skip("safe: skip") }
         mode = "safe"
-    } else if ln.name in ("native-safe", "windows-native-safe") {
+    } else if ln.name.ends_with("native-safe") {
         if exp.native_backend_skip { return !t.skip("native_backend: skip") }
         if mode is "fast" { return !t.skip("Fast mode") }
         if exp.safe_skip { return !t.skip("safe: skip") }

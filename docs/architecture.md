@@ -82,8 +82,7 @@ reading the mask's bytes as words, and the C back end now does the same
 What a back end of Gamma's own gains is build time, which the C compiler takes nearly all of,
 and that is what the native back end is for ([below](#the-native-back-end)): it makes
 machine code from the same LIR and builds most programs in a fraction of a second, so Debug
-builds for x86-64 use it where they can. It is for Linux on x86-64 and AArch64 (Safe
-builds: x86-64 only so far), and its code is on average no faster than Clang's, so C stays the default for the other
+builds for x86-64 use it where they can. Its code is on average no faster than Clang's, so C stays the default for the other
 modes.
 
 ### Demand-driven semantic analysis
@@ -1520,7 +1519,7 @@ x86-64 Linux that name no back end (`prefers_native` in `driver/machine.gm`); if
 it does not have, `generate_program` goes on with the C back end. `driver/machine.gm` links the object with the runtime by the
 system's `cc`; the runtime is the same C as ever (`gm_rt.c`, with `rt_native.c` after it),
 compiled once for each mode and set of flags and kept in the cache directory. What the back
-end does not do yet is Safe mode for AArch64 and WASI, debug information for WASI, `#callconv(.Win64)` pointers and other targets.
+end does not do yet is Safe mode for WASI, debug information for WASI, `#callconv(.Win64)` pointers and other targets.
 
 The compiler's own form of a function (`ir.gm`) is a control-flow graph of basic blocks over
 values that are each written once (SSA), with phis at joins. An integer in a register is
