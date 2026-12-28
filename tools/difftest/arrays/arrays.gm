@@ -78,7 +78,7 @@ pub generate :: fn(seed: u64) -> Arrays needs Alloc {
 one_loop :: fn(l: ^const Loop, k: usize) -> string needs Alloc {
     s := list(u8);
     s.write("#noinline\nar_{} :: fn(d: []{}, a, b: []const {}, w: {}) -> u64 {{\n    s: u64 = 1;\n", k, l.ty, l.ty, l.ty);
-    kind := if l.is_float() => l.r.below(5) else l.r.below(12);
+    kind := if l.is_float() => l.r.below(5) else l.r.below(13);
     from := if l.r.chance(25) => 1 + l.r.below(3) else usize(0);
     head := str.format("    for i in {}..d.len {{\n        x := a[i{}];\n        y := {}[i{}];\n", from, if from > 0 and l.r.chance(50) => " - 1" else "", l.r.pick([_]string("b", "b", "d")[..]), if from > 0 and l.r.chance(30) => " - 1" else "");
     match kind {
@@ -106,6 +106,8 @@ one_loop :: fn(l: ^const Loop, k: usize) -> string needs Alloc {
         // Stops early.
         9 => s.write("{}        if {} {{ return i.to(u64) }}\n    }}\n    s = 1000;\n", head, l.condition(2)),
         10 => s.write("    i: usize = {};\n    while i < d.len and i < a.len and {} {} {} {{ i += 1 }}\n    s = i.to(u64);\n", from, l.r.pick([_]string("a[i]", "d[i]")[..]), l.r.pick([_]string("is", "is not", "<=", ">")[..]), l.r.pick([_]string("b[i]", "w")[..])),
+        // Neighbours, at an index with a part that does not change, in an order that matters.
+        11 => s.write("    k := d.len % 5;\n    if d.len > 9 {{\n        for i in 0..d.len - 9 {{\n            x := a[i + k];\n            y := {}[i + k + {}];\n            s = (s *% 31) ~ {}.wrap(u64)\n        }}\n    }}\n", l.r.pick([_]string("a", "a", "d")[..]), l.r.below(4), l.value(2)),
         // Rows of a table.
         _ => {
             n := 1 + l.r.below(6);

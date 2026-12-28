@@ -82,7 +82,7 @@ carry_with :: fn(z: ^Vectorizer, step: i64) -> bool needs Alloc {
         z.setup = z.pre;
         jump := f.blocks[z.pre].ins.pop()?;
         sum := z.emit(Ins(op: .Mul, a: z.at_start(z.counter), imm: a.coef));
-        for t in a.terms[..a.n] { sum = z.emit(Ins(op: .Add, a: sum, b: if is_remat(&f.ins[t]) => z.emit(f.ins[t]) else t)) }
+        if a.n > 0 { sum = z.emit(Ins(op: .Add, a: sum, b: z.sum_terms(&a))) }
         first := z.emit(Ins(op: .Load, ty: l.ty, a: sum, imm: a.off));
         f.blocks[z.pre].ins.push(jump);
         x := f.pool.len.to(u32);

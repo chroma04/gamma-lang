@@ -79,6 +79,14 @@ carried :: fn(row: []u32, a: []const u32) {
     }
 }
 
+/// The next round reads an element again, whose index has a part that does not change.
+#noinline
+neighbours :: fn(a: []const u64, k, n: usize) -> u64 {
+    s: u64 = 0;
+    for i in 0..n { s = (s *% 31) ~ (a[i + k] *% a[i + k + 1]) }
+    s
+}
+
 main :: fn() needs Out {
     all_of(u8);
     all_of(i8);
@@ -115,5 +123,8 @@ main :: fn() needs Out {
         q[i] = mixed(u32, i + 50)
     }
     for n in 1..N { carried(r[..n], q[..n]) }
-    print("carried {}\n", fold(r[..]))
+    print("carried {}\n", fold(r[..]));
+    w: [N]u64 = ---;
+    for i in 0..N { w[i] = mixed(u64, i) }
+    for k in 0..4 { print("neighbours {}\n", neighbours(w[..], k, N - 5)) }
 }
