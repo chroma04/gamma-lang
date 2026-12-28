@@ -110,6 +110,13 @@ lane :: fn(t: ^kit.T, host_arch: string) -> ?Lane needs Alloc + Env + Fs {
             arch: "wasm32", endian: "little", os: "wasi", ptr_bits: 32,
             lacks: dupe([_]string("f16", "threads", "sockets")),
         ),
+        "wasi-native" => "wasi-native-debug" => Lane(
+            name: name,
+            args: dupe([_]string("--target=wasm32-wasi", "--backend=native")),
+            env: dupe([_]string("GAMMA_NATIVE_CHECK=1", str.format("TMPDIR={}", wasi_tmp(t)))),
+            arch: "wasm32", endian: "little", os: "wasi", ptr_bits: 32,
+            lacks: dupe([_]string("threads", "sockets")),
+        ),
         // The C the compiler generates, and the runtime, must have no undefined behavior in
         // any build mode: Fast builds leave overflow unspecified, not undefined.
         "ubsan" => Lane(
@@ -172,7 +179,7 @@ wasi_tmp :: fn(t: ^kit.T) -> string needs Alloc + Fs {
 
 lane_finds_tests :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     name := Env.var("GAMMA_TEST_LANE") or "";
-    _ = lane(t, t.cfg.arch) or return !t.fail("unknown GAMMA_TEST_LANE `{}` (safe, s390x, aarch64, arm, riscv32, wasi, ubsan, asan, native, native-safe, aarch64-native, aarch64-native-debug, windows-native, windows-native-debug or windows-native-safe)", name);
+    _ = lane(t, t.cfg.arch) or return !t.fail("unknown GAMMA_TEST_LANE `{}` (safe, s390x, aarch64, arm, riscv32, wasi, ubsan, asan, native, native-safe, aarch64-native, aarch64-native-debug, windows-native, windows-native-debug, windows-native-safe, wasi-native or wasi-native-debug)", name);
     n := str.parse_int(usize, t.param) or 0;
     try t.check(n > 300, "only {} run tests found", n)
 }
@@ -221,7 +228,7 @@ run_in_lane :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         // builds have.
         if exp.native_backend_skip { return !t.skip("native_backend: skip") }
         if mode is "safe" { return !t.skip("Safe mode") }
-        if exp.mode is null and ln.name not in ("aarch64-native-debug", "windows-native-debug") {
+        if exp.mode is null and ln.name not in ("aarch64-native-debug", "windows-native-debug", "wasi-native-debug") {
             if exp.safe_skip or t.param in DEBUG_OR_SAFE { return !t.skip("for Debug builds") }
             mode = "checked"
         }

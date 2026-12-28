@@ -76,6 +76,9 @@ non-obvious mechanics needed to modify the compiler safely.
   never drop a side by hand, use `bare`/`pointer`/`as_pointer`. Slow paths must not use the address
   of a slot that `sroa.gm` should split: they go through a slot of their own.
 - Debug builds do not inline (backtraces show frames).
+- WASI: `prepare_wasm`/`emit_wasm.gm`/`wasm.gm` replace `isel`..`emit`. Registers' ints stay 64-bit,
+  pointers are `.U32` in memory (`g.ptr_mt()`); a call says each argument's type by `ARG_FLAGS`; a
+  function's address is its table index, bit 31 marks a plain one (`gm_nt_marks`).
 - `object.gm` lays out sections; `elf.gm`/`macho.gm`/`coff.gm` write them. Win64: every struct of size other than
   1/2/4/8 goes by address, runtime ones too: call those with `call_two_rt`/`push_two`, never as two
   words. Outgoing shadow space doubles as scratch (`aside`), as there is no red zone.

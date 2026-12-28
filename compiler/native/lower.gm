@@ -54,11 +54,21 @@ Gen :: struct {
     s: ^sema.Sema,
     m: Module,
     opts: Options,
+    /// Where the fields of the runtime's structs are.
+    at: Layout,
     lir_cx: lir.Ctx,
     /// The symbol of each function, and of its C entry point, by its number (`NONE`: not
     /// needed so far).
     fn_syms: List(u32),
     c_syms: List(u32),
+    /// The table of `lower_main` (`NONE`: there is none), and in WebAssembly, where in it is the
+    /// function that runs an entry.
+    program: u32 = NONE,
+    /// Why the program cannot be built, found where nothing can fail.
+    conflict: ?Unsup = null,
+    /// In WebAssembly, the code of the exported functions, and their numbers.
+    exports: List((u32, usize)),
+    run_at: u64 = 0,
     queue: List(Job),
     funcs: List(Fn),
     /// Where the bodies of `funcs` are until they are optimized.
@@ -158,11 +168,12 @@ rep_of :: fn(g: ^Gen, t: Ty) -> Rep needs Alloc => match g.kind_of(t) {
         if n is 0 { return .Unit }
         if n > 8 => .Mem else .Scalar(int_mt(signed, n))
     }
-    .Usize => .Isize => .Scalar(.I64),
+    .Usize => .Scalar(g.ptr_mt()),
+    .Isize => .Scalar(if g.at.word is 4 => .S32 else .I64),
     .Float(bits) => .Scalar(if bits is 16 => .U16 else if bits is 32 => .F32 else .F64),
     .Bool => .Scalar(.U8),
-    .Ptr(_) => .ManyPtr(_) => .Rawptr => .FnPtr(_) => .Scalar(.I64),
-    .Optional(inner) => if g.s.is_nullable_pointer(inner) => .Scalar(.I64) else .Mem,
+    .Ptr(_) => .ManyPtr(_) => .Rawptr => .FnPtr(_) => .Scalar(g.ptr_mt()),
+    .Optional(inner) => if g.s.is_nullable_pointer(inner) => .Scalar(g.ptr_mt()) else .Mem,
     .Never => .Unit,
     _ => if g.size_of(t) is 0 => .Unit else .Mem,
 }
@@ -177,8 +188,8 @@ Num :: struct {
 
 num_of :: fn(g: ^Gen, t: Ty) -> ?Num needs Alloc => match g.kind_of(t) {
     .Int(signed, bits) => Num(signed: signed, bits: u32(bits), size: g.size_of(t)),
-    .Usize => Num(signed: false, bits: 64, size: 8),
-    .Isize => Num(signed: true, bits: 64, size: 8),
+    .Usize => Num(signed: false, bits: g.at.word.to(u32) * 8, size: g.at.word),
+    .Isize => Num(signed: true, bits: g.at.word.to(u32) * 8, size: g.at.word),
     _ => null,
 }
 
@@ -240,9 +251,8 @@ scalars :: fn(g: ^Gen, t: Ty, off: u64, out: ^List(Word)) -> bool needs Alloc {
     push :: fn(at: u64, mt: Mt) needs Alloc { out.push(Word(off: off + at, mt: mt, n: mt_size(mt))) };
     offs := g.s.layout(t).offsets;
     match g.kind_of(t) {
-        .Int(_) => .Fn(_) => .Handler(_) => .Slice(_) => .Cont(_) => {
-            for k in 0..g.size_of(t) / 8 { push(k * 8, .I64) }
-        }
+        .Int(_) => for k in 0..g.size_of(t) / 8 { push(k * 8, .I64) },
+        .Fn(_) => .Handler(_) => .Slice(_) => .Cont(_) => for k in 0..g.size_of(t) / g.at.word { push(k * g.at.word, g.ptr_mt()) },
         .Array(len, elem, _) => {
             if len > 8 { return false }
             n := g.size_of(elem);
@@ -507,6 +517,11 @@ set_mem :: fn(b: ^Body, mt: Mt, a: u32, v: u32, off: u64 = 0) needs Alloc {
     }
 }
 
+/// The pointer or `usize` at `off` bytes past `a`.
+get_usize :: fn(b: ^Body, a: u32, off: u64 = 0) -> u32 needs Alloc => b.get_mem(b.g.ptr_mt(), a, off)
+
+set_usize :: fn(b: ^Body, a: u32, v: u32, off: u64 = 0) needs Alloc => b.set_mem(b.g.ptr_mt(), a, v, off)
+
 /// Stores the constant `v`.
 set_const :: fn(b: ^Body, mt: Mt, a: u32, v: i64, off: u64 = 0) needs Alloc => b.set_mem(mt, a, b.int(v), off)
 
@@ -698,7 +713,21 @@ call_c :: fn(b: ^Body, sym: u32, ty: Mt, args: []const u32) -> u32 needs Alloc {
 /// A call of the runtime's function `name`.
 call_rt :: fn(b: ^Body, name: string, ty: Mt, args: []const u32) -> u32 needs Alloc {
     if b.packs_args() and args.len > 9 { trap("native: arguments of the runtime on the stack") }
-    b.call_c(b.g.m.extern(name), ty, args)
+    s := b.g.m.extern(name);
+    if b.g.opts.arch is not .Wasm { return b.call_c(s, ty, args) }
+    // Which of the words have 32 bits is in the type of the function.
+    sig := b.g.m.syms[s].sig;
+    insist(sig.len > args.len and sig[args.len] is ':');
+    xs := list(u32);
+    for k, x in enumerate(args) {
+        xs.push(x | match sig[k] {
+            t where t is WASM_I32 => WORD32_ARG,
+            t where t is WASM_F32 => F32_ARG,
+            t where t is WASM_F64 => F64_ARG,
+            _ => 0,
+        })
+    }
+    b.call_c(s, if ty is .I64 and sig[sig.len - 1] is WASM_I32 => .U32 else ty, xs.items)
 }
 
 /// Whether C packs the arguments after the eighth. A call of the runtime does not say how wide
@@ -711,20 +740,23 @@ do_rt :: fn(b: ^Body, name: string, args: []const u32) needs Alloc { _ = b.call_
 /// Whether C calls are those of Windows on x86-64.
 is_win64 :: fn(o: ^const Options) -> bool => o.os is .Windows and o.arch is .X64
 
+/// Whether C passes and returns a struct of two words in memory.
+pairs_in_memory :: fn(o: ^const Options) -> bool => o.is_win64() or o.arch is .Wasm
+
 /// Adds to the arguments `args` of a function of C a struct of the two words `x` and `y`, which
-/// Windows on x86-64 passes by its address.
+/// Windows on x86-64 and WebAssembly pass by its address.
 push_two :: fn(b: ^Body, args: ^List(u32), x, y: u32) needs Alloc {
-    if not b.g.opts.is_win64() { return args.extend([_]u32(x, y)[..]) }
+    if not b.g.opts.pairs_in_memory() { return args.extend([_]u32(x, y)[..]) }
     s := b.slot_bytes(16, 8);
-    b.set_mem(.I64, s, x);
-    b.set_mem(.I64, s, y, 8);
+    b.set_usize(s, x);
+    b.set_usize(s, y, b.g.at.word);
     args.push(s)
 }
 
-/// Calls the runtime's function `name`, which returns a struct of two words, on x86-64 Windows where its
-/// first argument says.
+/// Calls the runtime's function `name`, which returns a struct of two words, on x86-64 Windows
+/// and in WebAssembly where its first argument says.
 call_two_rt :: fn(b: ^Body, name: string, args: []const u32) -> (u32, u32) needs Alloc {
-    if not b.g.opts.is_win64() {
+    if not b.g.opts.pairs_in_memory() {
         x := b.call_rt(name, .I64, args);
         return (x, b.add(Ins(op: .Res2, a: x)))
     }
@@ -733,7 +765,7 @@ call_two_rt :: fn(b: ^Body, name: string, args: []const u32) -> (u32, u32) needs
     xs.push(s);
     xs.extend(args);
     b.do_rt(name, xs.items);
-    (b.get_mem(.I64, s), b.get_mem(.I64, s, 8))
+    (b.get_usize(s), b.get_usize(s, b.g.at.word))
 }
 
 /// The three arguments for the runtime that name the place `span`.

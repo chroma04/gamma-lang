@@ -68,7 +68,7 @@ one_block :: fn(ins: []const Ins) -> Fn needs Alloc {
 
 /// Simplifies `f` as `optimize_fn` does.
 simplified :: fn(f: ^Fn) needs Alloc {
-    m := new_module();
+    m := new_module(false);
     _ = split_slots(f);
     simplify(f, &m, 3);
     remove_dead(f);
@@ -192,5 +192,51 @@ test "AArch64: memory operands" {
         encodes_a64([_]u32(0xfd00_0823)[..], fn(a) => a.mem_a64(false, .F64, FLOAT0 + 3, &Mem(base: 1, disp: 16)));
         encodes_a64([_]u32(0xa9be_7bfd)[..], fn(a) => a.pair_a64(false, FP, LR, -32, 1));
         encodes_a64([_]u32(0x6d41_27e8)[..], fn(a) => a.pair_a64(true, FLOAT0 + 8, FLOAT0 + 9, 16))
+    })
+}
+
+/// Whether the code of `f` for WebAssembly has the instruction `op` followed by `next`.
+wasm_has :: fn(f: ^Fn, op: u8, next: u8) -> bool needs Alloc {
+    m := new_module(true);
+    c := emit_wasm(&m, f);
+    for k in 1..c.bytes.len { if c.bytes[k - 1] is op and c.bytes[k] is next { return true } }
+    false
+}
+
+test "WebAssembly: numbers of variable length" {
+    in_arena(fn() => {
+        out := list(u8);
+        for x in [_]i64(0, 63, 64, -64, -65, 0x8000_0000) { put_sleb(&out, x) }
+        put_uleb(&out, 300);
+        assert(out.items is [_]u8(0, 0x3f, 0xc0, 0, 0x40, 0xbf, 0x7f, 0x80, 0x80, 0x80, 0x80, 8, 0xac, 2)[..])
+    })
+}
+
+/// A function that goes to one of two blocks, which go to each other: with `one_way`, only from the
+/// first to the second.
+two_blocks :: fn(one_way: bool) -> Fn needs Alloc {
+    f := new_fn(0, .Wasm, .Wasi);
+    f.params.push(.I64);
+    for _ in 0..4 { f.order.push(f.new_block()) }
+    add :: fn(b: u32, i: Ins) -> u32 needs Alloc {
+        v := f.new_ins(i);
+        f.blocks[b].ins.push(v);
+        v
+    };
+    p := add(0, Ins(op: .Param));
+    _ = add(0, Ins(op: .Br, a: p, x: 1, n: 2));
+    _ = add(1, Ins(op: .Jmp, x: 2));
+    _ = add(2, Ins(op: .Br, a: p, x: if one_way => 3 else 1, n: 3));
+    _ = add(3, Ins(op: .Ret, ty: .None));
+    update_preds(&f);
+    f
+}
+
+test "WebAssembly: a loop with two entries goes through a table of its blocks" {
+    in_arena(fn() => {
+        f := two_blocks(false);
+        assert(wasm_has(&f, W_BR_TABLE, 3));
+        g := two_blocks(true);
+        assert(not wasm_has(&g, W_BR_TABLE, 3))
     })
 }

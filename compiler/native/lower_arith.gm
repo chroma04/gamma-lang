@@ -499,8 +499,8 @@ differ :: fn(b: ^Body, t: Ty, x, y: u32, no: u32, here: bool = false) needs Allo
             }
         }
         .Slice(_, elem) => {
-            n := b.get_mem(.I64, x, 8);
-            b.when_false(b.cmp(.Eq, n, b.get_mem(.I64, y, 8)), no);
+            n := b.get_usize(x, g.at.word);
+            b.when_false(b.cmp(.Eq, n, b.get_usize(y, g.at.word)), no);
             p := b.readable(elem, b.get_ptr(x), n);
             q := b.readable(elem, b.get_ptr(y), n);
             size := g.size_of(elem);
@@ -583,7 +583,7 @@ contains :: fn(b: ^Body, span: source.Span, et: Ty, ct: Ty, x, c: Val) -> u32 ne
         }
         .Slice(_, elem) => {
             size := g.size_of(elem);
-            n := b.get_mem(.I64, ca, 8);
+            n := b.get_usize(ca, b.g.at.word);
             p := b.readable(elem, b.get_ptr(ca), n);
             b.count_loop(n, fn(k: u32) needs Alloc => try_at(elem, b.element(p, k, size)))
         }
@@ -652,7 +652,7 @@ coerce :: fn(b: ^Body, span: source.Span, t: Ty, kind: tir.Coercion, xt: Ty, v: 
 }
 
 /// The address `p` of a plain function, marked for calls that pass a context; null stays null.
-mark :: fn(b: ^Body, p: u32) -> u32 needs Alloc => b.take_side(b.op_imm(.Or, p, 1), p, fn(s: Side) -> Side => s)
+mark :: fn(b: ^Body, p: u32) -> u32 needs Alloc => b.take_side(b.op_imm(.Or, p, b.g.fn_mark()), p, fn(s: Side) -> Side => s)
 
 /// `v`, of type `xt`, as the type `t` of the same bytes.
 same_bytes :: fn(b: ^Body, t: Ty, xt: Ty, v: Val) -> Val needs Alloc {

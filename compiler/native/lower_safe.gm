@@ -229,7 +229,7 @@ flight_copy :: fn(b: ^Body, dst, src: u32, dist: u64, mis: u8, from: Side, n: u6
 /// The symbol of the place in the source `span` for the runtime (`gm_nt_site`).
 site_addr :: fn(b: ^Body, span: source.Span) -> u32 needs Alloc {
     l := b.g.where_is(span);
-    d := new_data(8, true);
+    d := b.g.new_table();
     d.put_ptr(l.file);
     put_int(&d.bytes, u64(l.line), 4);
     put_int(&d.bytes, u64(l.col), 4);
@@ -258,7 +258,7 @@ checked_write :: fn(b: ^Body, p, n: u32, write: fn(at: u32) needs Alloc) needs A
 get_ptr :: fn(b: ^Body, a: u32, off: u64 = 0) -> u32 needs Alloc {
     p := b.offset(a, off);
     match b.side_of(p) {
-        .None => b.get_mem(.I64, p),
+        .None => b.get_usize(p),
         .Flight(d, m) => {
             v := b.get_mem(.I64, b.bare(p));
             b.pointer(v, b.flight_cap(p, d, m))
@@ -271,7 +271,7 @@ get_ptr :: fn(b: ^Body, a: u32, off: u64 = 0) -> u32 needs Alloc {
 set_ptr :: fn(b: ^Body, a, v: u32, off: u64 = 0) needs Alloc {
     p := b.offset(a, off);
     match b.side_of(p) {
-        .None => b.set_mem(.I64, p, v),
+        .None => b.set_usize(p, v),
         .Flight(d, m) => {
             b.set_mem(.I64, b.bare(p), v);
             if m is 0 {
@@ -448,8 +448,8 @@ fn_sig_of :: fn(g: ^Gen, f: u32) -> u64 needs Alloc {
 /// (`gm_safe_static_desc`), and the pointers in them: the number of the object, the offset in it and
 /// the capability of each.
 write_objects :: fn(g: ^Gen, sym: u32) needs Alloc {
-    objs := new_data(8, true);
-    ptrs := new_data(8, true);
+    objs := g.new_table();
+    ptrs := g.new_table();
     n: u64 = 0;
     for i, s in enumerate(g.static_objs) {
         objs.put_ptr(NONE);
@@ -463,7 +463,7 @@ write_objects :: fn(g: ^Gen, sym: u32) needs Alloc {
             n += 1
         }
     }
-    d := new_data(8, true);
+    d := g.new_table();
     put_int(&d.bytes, u64(g.static_objs.len), 8);
     d.put_ptr(g.m.add_data("", objs));
     put_int(&d.bytes, n, 8);
@@ -474,7 +474,7 @@ write_objects :: fn(g: ^Gen, sym: u32) needs Alloc {
 /// The pointers in `d`, the first value of a thread's variable: the offset and the capability of
 /// each, and how many there are.
 tls_pointers :: fn(g: ^Gen, d: ^const Data) -> (u32, usize) needs Alloc {
-    out := new_data(8, true);
+    out := g.new_table();
     n: usize = 0;
     for r in d.relocs {
         i := g.static_ids.get(r.sym) or continue;
@@ -777,7 +777,7 @@ call_foreign :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret
     b.where_args(span, &where);
     ptrs := list(u32);
     outs := list(u32);
-    effects := new_data(8, true);
+    effects := g.new_table();
     cvals := list(Val);
     for k, t in enumerate(tys) {
         match vals[k] {

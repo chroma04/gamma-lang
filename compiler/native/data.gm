@@ -20,6 +20,11 @@ pub Sym :: struct {
     pub global: bool = false,
     /// Thread-local.
     pub tls: bool = false,
+    /// In WebAssembly, the type of a function (`wasm_sig`); empty: not a function, or not known
+    /// yet.
+    pub sig: string = "",
+    /// The program's host may call it (WebAssembly).
+    exported: bool = false,
 }
 
 /// A pointer in static data: the address of `sym` plus `addend`, `at` bytes in.
@@ -37,6 +42,8 @@ pub Data :: struct {
     /// Never written by the program.
     pub constant: bool,
     pub tls: bool = false,
+    /// The size of a pointer in it.
+    pub word: u64 = 8,
     pub relocs: List(Reloc),
 }
 
@@ -51,11 +58,19 @@ pub Module :: struct {
     texts: hash_map.HashMap([]const u8, u32),
     /// The floats in memory, by their bits and whether they have 32 bits.
     floats: hash_map.HashMap((i64, bool), u32),
+    /// The size of a pointer.
+    pub word: u64,
+    /// In WebAssembly, the types of the calls to functions that are only known as the program
+    /// runs.
+    wasm: bool,
+    pub types: List(string),
+    /// Whether the code has vector operations of WebAssembly.
+    simd: bool = false,
     /// Whether code comes with what debug information is made of.
     pub debug_info: bool = false,
 }
 
-new_module :: fn() -> Module needs Alloc => Module(
+new_module :: fn(wasm: bool) -> Module needs Alloc => Module(
     alloc: Alloc.current(),
     syms: list(Sym),
     data: list(Data),
@@ -63,7 +78,25 @@ new_module :: fn() -> Module needs Alloc => Module(
     pointers: hash_map.hash_map(u32, u32),
     texts: hash_map.hash_map([]const u8, u32),
     floats: hash_map.hash_map((i64, bool), u32),
+    word: if wasm => 4 else 8,
+    wasm: wasm,
+    types: list(string),
 )
+
+/// Whether symbol `s` is a function, in WebAssembly.
+is_function :: fn(m: ^const Module, s: u32) -> bool => m.syms[s].kind is .Code or m.syms[s].sig.len > 0
+
+/// Gives symbol `s` the type `sig` of a function.
+sign :: fn(m: ^Module, s: u32, sig: string) needs Alloc {
+    with m.alloc { m.syms[s].sig = dupe(sig) }
+}
+
+/// The number of the type `sig` in `types`.
+type_index :: fn(m: ^Module, sig: string) -> u32 needs Alloc {
+    for k, t in enumerate(m.types.items) { if t is sig { return k.to(u32) } }
+    m.types.push(with m.alloc { dupe(sig) });
+    (m.types.len - 1).to(u32)
+}
 
 /// Symbol `s`, whose name is copied: the current allocator may be one for temporaries, here
 /// and below.
@@ -77,7 +110,7 @@ add_sym :: fn(m: ^Module, s: Sym) -> u32 needs Alloc {
 /// The symbol `name` of the runtime or of a C library.
 extern :: fn(m: ^Module, name: string, tls: bool = false) -> u32 needs Alloc {
     if s? = m.externs.get(name) { return s }
-    s := m.add_sym(Sym(name: name, kind: .Extern, global: true, tls: tls));
+    s := m.add_sym(Sym(name: name, kind: .Extern, global: true, tls: tls, sig: if m.wasm => runtime_sig(name) else ""));
     m.externs.put(m.syms[s].name, s);
     s
 }
@@ -85,7 +118,10 @@ extern :: fn(m: ^Module, name: string, tls: bool = false) -> u32 needs Alloc {
 /// The symbol of constant data that holds the address of `s`.
 pointer_to :: fn(m: ^Module, s: u32) -> u32 needs Alloc {
     if p? = m.pointers.get(s) { return p }
-    p := m.kept_data(8, true, fn(d) needs Alloc => put_ptr(d, s));
+    p := m.kept_data(8, true, fn(d) needs Alloc {
+        d.word = m.word;
+        put_ptr(d, s)
+    });
     m.pointers.put(s, p);
     p
 }
@@ -157,5 +193,5 @@ pad_to :: fn(out: ^List(u8), align: usize) needs Alloc {
 /// Appends to `d` a pointer to `sym` plus `addend` (`NONE`: null).
 put_ptr :: fn(d: ^Data, sym: u32, addend: i64 = 0) needs Alloc {
     if sym is not NONE { d.relocs.push(Reloc(at: u64(d.bytes.len), sym: sym, addend: addend)) }
-    put_int(&d.bytes, 0, 8)
+    put_int(&d.bytes, 0, d.word.to(usize))
 }

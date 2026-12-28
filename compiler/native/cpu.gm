@@ -5,10 +5,12 @@ pub Arch :: enum {
     X64,
     /// AArch64.
     A64,
+    /// WebAssembly of 32 bits.
+    Wasm,
 }
 
 /// The systems it makes code for, whose conventions of calls and forms of object files differ.
-pub Os :: enum { Linux, MacOS, Windows }
+pub Os :: enum { Linux, MacOS, Windows, Wasi }
 
 /// What the register allocation and the emission need to know of a processor's registers.
 Cpu :: struct {

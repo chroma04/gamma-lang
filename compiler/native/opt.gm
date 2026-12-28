@@ -512,13 +512,13 @@ load_const :: fn(m: ^const Module, sym: u32, off: i64, ty: Mt) -> ?Ins {
         // Only zeros are constants that need no memory.
         if at + n > u64(d.bytes.len) { return null }
         for x in d.bytes[at.to(usize)..(at + n).to(usize)] { if x is not 0 { return null } }
-        for r in d.relocs { if r.at < at + n and at < r.at + 8 { return null } }
+        for r in d.relocs { if r.at < at + n and at < r.at + d.word { return null } }
         return Ins(op: .Fconst, ty: ty)
     }
     if at + n > u64(d.bytes.len) { return null }
     for r in d.relocs {
-        if r.at is at and n is 8 and ty is .I64 { return Ins(op: .Sym, x: r.sym, imm: r.addend) }
-        if r.at < at + n and at < r.at + 8 { return null }
+        if r.at is at and n is d.word and ty in (.I64, .U32) { return Ins(op: .Sym, x: r.sym, imm: r.addend) }
+        if r.at < at + n and at < r.at + d.word { return null }
     }
     x: u64 = 0;
     k := n;
@@ -626,8 +626,20 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
                 });
                 return
             }
+            // A function in WebAssembly, whose address is a number, with a mark or not (`fn_mark`).
+            if o.m.wasm and x.op is .Sym and o.m.is_function(x.x) {
+                if i.op is .And and y is WASM_FN_MARK { return int(x.imm & y) }
+                if i.op is .And and y is ~WASM_FN_MARK {
+                    f.ins[v] = Ins(op: .Sym, x: x.x);
+                    return
+                }
+                if i.op is .Or and y is WASM_FN_MARK {
+                    f.ins[v] = Ins(op: .Sym, x: x.x, imm: y);
+                    return
+                }
+            }
             // The low bits of an address of a function, which is aligned to `CODE_ALIGN`.
-            if i.op is .And and x.op is .Sym and o.m.syms[x.x].kind is .Code and x.imm >= 0 and x.imm < CODE_ALIGN {
+            if not o.m.wasm and i.op is .And and x.op is .Sym and o.m.syms[x.x].kind is .Code and x.imm >= 0 and x.imm < CODE_ALIGN {
                 if y >= 0 and y < CODE_ALIGN { return int(x.imm & y) }
                 if y < 0 and -y <= CODE_ALIGN {
                     f.ins[v] = Ins(op: .Sym, x: x.x, imm: x.imm & y);

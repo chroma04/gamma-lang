@@ -53,11 +53,12 @@ new_section :: fn(name: string) -> Section needs Alloc => Section(name: name, by
 
 /// The object file for `m` with the code of its functions.
 write_object :: fn(g: ^Gen, code: []const Code) -> List(u8) needs Alloc {
+    if g.opts.os is .Wasi { return write_wasm(&g.m, code) }
     o := g.lay_out(code);
     match g.opts.os {
         .Linux => o.write_elf(),
         .MacOS => o.write_macho(),
-        .Windows => o.write_coff(),
+        .Windows => .Wasi => o.write_coff(),
     }
 }
 

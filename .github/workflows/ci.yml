@@ -563,6 +563,11 @@ jobs:
           export PATH="$RUNNER_TEMP/bin:$PATH"
           GAMMA_TEST_LANE=wasi tools/test.sh lanes/
           tools/test.sh wasi/
+          GAMMA_TEST_LANE=wasi-native tools/test.sh lanes/
+          GAMMA_TEST_LANE=wasi-native-debug tools/test.sh lanes/
+          target/bootstrap/gamma build tools/difftest -o target/difftest
+          target/difftest --start 0 --count 100 --cc native-wasi
+          target/difftest --start 100 --count 100 --cc native-wasi --mode checked
 
   bare32:
     # 32-bit machines without an operating system: freestanding programs built with clang for

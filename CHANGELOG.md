@@ -15,6 +15,8 @@ Versions and what each kind of change means are described in
   Testing is the standard library's tenth domain (§22.2), with `examples/runlength.gm`.
 - **A failed test shows the source line** of the `expect`, `expect_eq` or `ok` that failed,
   below its location.
+- **`unnecessary-parens`** leaves an `if` expression in the head of a `match` or an `if` alone,
+  which must have its parentheses.
 - **New lint `test-without-check`**: a test that passes whatever the code it runs returns.
 - **`#allow` before a `test`, a `bench` or a handler declaration** is part of the grammar, and
   any other attribute there, which the compiler ignored, is an error.
@@ -55,6 +57,9 @@ Versions and what each kind of change means are described in
 - **The native back end builds for macOS** on Apple silicon and Intel with `--backend=native`:
   Debug, Checked and Fast builds, and Safe ones on Intel. With `-g`, `dsymutil` gathers the debug
   information in `<program>.dSYM`. Without the option builds for macOS still go through C.
+- **The native back end builds for WASI** (`--target=wasm32-wasi --backend=native`): Debug, Checked
+  and Fast builds, with fibers and exports. Clang compiles only the runtime and links. Without the
+  option these builds still go through C.
 - **The native back end builds for ARM64 Windows** with `--backend=native`: Debug, Checked and Fast
   builds, with `-g` and the unwind information, on such a machine with MSYS2's Clang or elsewhere with
   `tools/zig-cc-windows-arm64.sh` as `CC`. Without the option these builds still go through C.

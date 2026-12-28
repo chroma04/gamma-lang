@@ -30,7 +30,7 @@ inline_asm :: fn(b: ^Body, counts: (u32, u32), args: []const lir.Value, tys: []c
                 b.checked_write(v, b.count(g.size_of(pointee)), fn(_: u32) {})
             }
             b.set_mem(.I64, words, v, u64(8 * k));
-            outs.push(str.format("{}(*({} *)a[{}])", text(at), g.asm_type(pointee), k));
+            outs.push(str.format("{}(*({} *)(uintptr_t)a[{}])", text(at), g.asm_type(pointee), k));
             continue
         }
         t := g.asm_type(tys[at + 1]);
@@ -51,9 +51,9 @@ inline_asm :: fn(b: ^Body, counts: (u32, u32), args: []const lir.Value, tys: []c
     name := str.format("gm_asm_{}", g.asm_count);
     g.asm_count += 1;
     if g.asm_c.len is 0 { g.asm_c.extend(ASM_PRELUDE) }
-    g.asm_c.write("void {}(const uintptr_t *a);\nvoid {}(const uintptr_t *a) {{\n{}    (void)a;\n", name, name, string(decls.items));
+    g.asm_c.write("void {}(const uint64_t *a);\nvoid {}(const uint64_t *a) {{\n{}    (void)a;\n", name, name, string(decls.items));
     g.asm_c.write("    __asm__ volatile ({} : {} : {} : {});\n}}\n", text(0), str.join(outs.items, ", "), str.join(ins.items, ", "), str.join(clobbers.items, ", "));
-    _ = b.call_c(g.m.extern(name), .None, [_]u32(words)[..])
+    _ = b.call_c(g.m.extern(name), .None, [_]u32(if g.opts.arch is .Wasm => words | WORD32_ARG else words)[..])
 }
 
 /// Whether the constraint `args[k]` asks for a place in memory.

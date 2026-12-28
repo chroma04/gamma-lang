@@ -1,0 +1,1825 @@
+// WebAssembly: the body of a function.
+//
+// There are no registers to assign. A value that is read once, later in its block, is computed
+// where it is read (a `tree`), as long as nothing in between changes what it reads; a constant or
+// an address is made at each use; every other value is in a local variable of the function, which
+// values share whose lives do not overlap. Integers are numbers of 64 bits there as in the back
+// end's own form, and are cut to 32 bits where they are addresses.
+//
+// Jumps go to the ends of the blocks and the starts of the loops that they are in, so the graph
+// of the function's blocks becomes a tree of those along its dominators (Ramsey, "Beyond
+// Relooper: Recursive Translation of Unstructured Control Flow to Structured Control Flow"). A
+// graph with a loop of two entries has no such form: its blocks go into one loop that jumps to
+// the block whose number is in a variable.
+
+/// The types of values in WebAssembly, as the signatures of functions have them (`Sym.sig`): the
+/// parameters, a colon, and the result if there is one.
+WASM_I32: u8 : 'i'
+WASM_I64: u8 : 'l'
+WASM_F32: u8 : 'f'
+WASM_F64: u8 : 'd'
+WASM_V128: u8 : 'v'
+
+/// The global variables that the code uses, as the symbols of a `Fix` of kind `WasmGlobal`: the
+/// stack pointer, which is the C compiler's too, and the second word of a function's result.
+GLOBAL_SP: u32 : 0
+GLOBAL_SECOND: u32 : 1
+
+/// The largest copy that is done without a call.
+MAX_WASM_COPY: i64 : 64
+
+/// A construct that the code is in, by the block of the function that a jump to it goes to.
+Construct :: struct {
+    /// `NONE`: an `if`, or the loop of `dispatch`.
+    to: u32,
+    loops: bool,
+}
+
+/// What is left to emit.
+Task :: enum {
+    /// Block `b` with those that it dominates.
+    Tree(u32),
+    /// The code of the block, and its last instruction.
+    Body(u32),
+    /// The way from one block to another.
+    Edge(u32, u32),
+    /// The end of the innermost construct.
+    End,
+}
+
+Wasm :: struct {
+    f: ^Fn,
+    m: ^Module,
+    out: List(u8),
+    fixes: List(Fix),
+    /// How often each value is read, and whether it is computed where it is read.
+    uses: []u32,
+    tree: []bool,
+    /// The local variable of each value (`NONE`: none), and their types from the first
+    /// parameter on.
+    home: []u32,
+    types: List(u8),
+    /// Variables for steps of an instruction, by type and number.
+    scratch: List((u8, u32)),
+    /// The variable with the stack pointer (`NONE`: the function has no frame).
+    sp: u32 = NONE,
+    slot_at: []i64,
+    frame: i64 = 0,
+    inside: List(Construct),
+    tasks: List(Task),
+    dom: Dom,
+    /// The blocks that more than one jump goes on to, or a switch.
+    merges: []bool,
+    loops: []bool,
+    children: []List(u32),
+    /// Where the last instruction ended if it set a variable for a value, and that value; and
+    /// where it ended if it was a jump to the end of the innermost construct.
+    set_end: usize = NOWHERE,
+    set_value: u32 = NONE,
+    br_end: usize = NOWHERE,
+    /// Where the last instruction ended if it extended a number to 64 bits.
+    extend_end: usize = NOWHERE,
+    /// With `dispatch`: the variable with the number of the block to go to.
+    state: u32 = NONE,
+}
+
+/// The type of the value of instruction `i`.
+wasm_type :: fn(i: ^const Ins) -> u8 {
+    if not is_float_val(i) { return WASM_I64 }
+    match i.ty {
+        .F32 => WASM_F32,
+        .V128 => WASM_V128,
+        _ => WASM_F64,
+    }
+}
+
+/// The type that a word of type `t` has in the signature of a function; `c`: of a C function.
+sig_type :: fn(t: Mt, c: bool) -> u8 => match t {
+    .F32 => WASM_F32,
+    .F64 => WASM_F64,
+    .V128 => WASM_V128,
+    .I64 => WASM_I64,
+    _ => if c => WASM_I32 else WASM_I64,
+}
+
+/// The signature of `f`.
+wasm_sig :: fn(f: ^const Fn) -> string needs Alloc {
+    s := list(u8);
+    for t in f.params { s.push(sig_type(t, f.c)) }
+    s.push(':');
+    if f.ret is not .None { s.push(sig_type(f.ret, f.c)) }
+    string(s.items)
+}
+
+/// Whether the emitter makes the value where it is read, however often.
+is_wasm_const :: fn(i: ^const Ins) -> bool => is_remat(i) or i.op is .TlsAddr
+
+/// The code of `f`.
+emit_wasm :: fn(m: ^Module, f: ^Fn) -> Code needs Alloc {
+    prepare_wasm(f, m);
+    split_switches(f);
+    update_preds(f);
+    n := f.ins.len;
+    d := dominators(f);
+    e := Wasm(
+        f: f,
+        m: m,
+        out: list(u8),
+        fixes: list(Fix),
+        uses: count_reads(f),
+        tree: make_fill(n, false),
+        home: make_fill(n, NONE),
+        types: list(u8),
+        scratch: list((u8, u32)),
+        slot_at: make_fill(f.slots.len, i64(0)),
+        inside: list(Construct),
+        tasks: list(Task),
+        dom: d,
+        merges: make_fill(f.blocks.len, false),
+        loops: make_fill(f.blocks.len, false),
+        children: make_fill(T: List(u32), f.blocks.len, list(u32)),
+    );
+    f.order = copied(d.rpo.items);
+    for t in f.params { e.types.push(sig_type(t, f.c)) }
+    e.choose_trees();
+    e.choose_homes();
+    e.lay_out_frame();
+    reducible := e.shape();
+    e.enter();
+    if reducible => e.structured() else e.dispatch();
+    // Nothing gets here: what does not return went elsewhere.
+    e.op(W_UNREACHABLE);
+    e.op(W_END);
+    // The variables come first.
+    head := list(u8);
+    groups := list(u8);
+    count: u64 = 0;
+    k := f.params.len;
+    while k < e.types.len {
+        j := k;
+        while j < e.types.len and e.types[j] is e.types[k] { j += 1 }
+        put_uleb(&groups, u64(j - k));
+        groups.push(wasm_code(e.types[k]));
+        count += 1;
+        k = j
+    }
+    put_uleb(&head, count);
+    head.extend(groups.items);
+    before := head.len.to(u32);
+    head.extend(e.out.items);
+    for j in 0..e.fixes.len { e.fixes[j].at += before }
+    new_code(f, head, e.fixes)
+}
+
+/// The code of `f` in `bytes`, for a target without registers and jumps to fill in.
+new_code :: fn(f: ^const Fn, bytes: List(u8), fixes: List(Fix)) -> Code needs Alloc => Code(
+    sym: f.sym,
+    bytes: bytes,
+    fixes: fixes,
+    cold: f.cold,
+    tables: list((u32, []u32)),
+    debug: new_code_debug(),
+    unwinds: list(Unwind),
+    leaves: list(Unwind),
+    exits: list(u32),
+    fails: list((u32, i64)),
+)
+
+/// How WebAssembly writes the type `t`.
+wasm_code :: fn(t: u8) -> u8 => match t {
+    k where k is WASM_I32 => 0x7f,
+    k where k is WASM_I64 => 0x7e,
+    k where k is WASM_F32 => 0x7d,
+    k where k is WASM_F64 => 0x7c,
+    _ => 0x7b,
+}
+
+/// Appends `v` in the variable-length form of WebAssembly.
+put_uleb :: fn(out: ^List(u8), v: u64) needs Alloc {
+    x := v;
+    while x >= 0x80 {
+        out.push(x.wrap(u8) | 0x80);
+        x >>= 7
+    }
+    out.push(x.wrap(u8))
+}
+
+put_sleb :: fn(out: ^List(u8), v: i64) needs Alloc {
+    x := v;
+    while x < -64 or x > 63 {
+        out.push(x.wrap(u8) | 0x80);
+        x >>= 7
+    }
+    out.push(x.wrap(u8) & 0x7f)
+}
+
+// ---------------------------------------------------------------------------------
+// Preparing the function
+// ---------------------------------------------------------------------------------
+
+/// Puts the instructions of `f` in the form that is emitted: products that are checked in steps,
+/// indexes in addresses.
+prepare_wasm :: fn(f: ^Fn, m: ^Module) needs Alloc {
+    remove_dead(f);
+    for b in f.order {
+        old := f.blocks[b].ins;
+        out := list(u32);
+        out.reserve(old.len + 8);
+        add :: fn(i: Ins) -> u32 needs Alloc {
+            x := f.new_ins(i);
+            out.push(x);
+            x
+        };
+        for v in old {
+            i := f.ins[v];
+            match i.op {
+                .Load => .Store => {
+                    j := i;
+                    fold_index(f, m, &j);
+                    // The bits that are not stored do not matter.
+                    while j.op is .Store and j.c is not NONE and f.ins[j.c].op is .Ext and mt_size(f.ins[j.c].ty) >= mt_size(j.ty) and not is_float_mt(j.ty) { j.c = f.ins[j.c].a }
+                    f.ins[v] = j
+                }
+                .Slot => if f.slots[i.x].align > 16 {
+                    al := f.slots[i.x].align.to(i64);
+                    s := add(Ins(op: .Slot, x: i.x, imm: al - 1));
+                    x := add(Ins(op: .And, a: s, imm: -al));
+                    f.ins[v] = Ins(op: .Add, a: x, imm: i.imm)
+                }
+                .MulO => {
+                    p := add(Ins(op: .Mul, a: i.a, b: i.b, imm: i.imm));
+                    b2 := i.b;
+                    if mt_size(i.ty) is 8 {
+                        if b2 is NONE { b2 = add(Ins(op: .Iconst, imm: i.imm)) }
+                        h := add(Ins(op: if i.cc is .Ult => .MulHiU else .MulHiS, a: i.a, b: b2));
+                        if i.cc is .Ult => _ = add(Ins(op: .Check, cc: .Ne, a: h, imm: 0, x: i.x)) else {
+                            s := add(Ins(op: .Sar, a: p, imm: 63));
+                            _ = add(Ins(op: .Check, cc: .Ne, a: h, b: s, x: i.x))
+                        }
+                    } else {
+                        r := add(Ins(op: .Ext, ty: i.ty, a: p));
+                        _ = add(Ins(op: .Check, cc: .Ne, a: r, b: p, x: i.x))
+                    }
+                    f.ins[v] = Ins(op: .Or, a: p, imm: 0)
+                }
+                .AddO => .SubO => if mt_size(i.ty) < 8 {
+                    r := add(Ins(op: if i.op is .AddO => .Add else .Sub, a: i.a, b: i.b, imm: i.imm));
+                    x := add(Ins(op: .Ext, ty: i.ty, a: r));
+                    _ = add(Ins(op: .Check, cc: .Ne, a: x, b: r, x: i.x));
+                    f.ins[v] = Ins(op: .Or, a: r, imm: 0)
+                }
+                _ => {}
+            }
+            out.push(v)
+        }
+        f.blocks[b].ins = out
+    }
+    for k in 0..f.slots.len { if f.slots[k].align > 16 { f.slots[k].size += f.slots[k].align } }
+    remove_dead(f)
+}
+
+/// Gives every edge of a switch to a block with phis a block of its own, where their values are
+/// set.
+split_switches :: fn(f: ^Fn) needs Alloc {
+    update_preds(f);
+    blocks := copied(f.order.items);
+    for b in blocks {
+        at := f.blocks[b].ins[f.blocks[b].ins.len - 1];
+        if f.ins[at].op is not .Switch { continue }
+        made := list((u32, u32));
+        to :: fn(s: u32) -> u32 needs Alloc {
+            if f.ins[f.blocks[s].ins[0]].op is not .Phi { return s }
+            for x in made { if x.0 is s { return x.1 } }
+            t := f.new_block();
+            f.blocks[t].ins.push(f.new_ins(Ins(op: .Jmp, x: s)));
+            f.blocks[t].cold = f.blocks[s].cold;
+            f.order.push(t);
+            made.push((s, t));
+            // The first of the edges stands for all: they bring the same values.
+            for k, p in enumerate(f.blocks[s].preds.items) {
+                if p is b {
+                    f.blocks[s].preds[k] = t;
+                    break
+                }
+            }
+            t
+        };
+        i := f.ins[at];
+        for k in 0..i.n {
+            s := f.pool[i.x + k];
+            n := to(s);
+            f.pool[i.x + k] = n
+        }
+        c := to(i.c);
+        f.ins[at].c = c;
+        update_preds(f)
+    }
+}
+
+/// Whether instruction `i` changes memory, or ends what may be moved past it.
+wasm_effect :: fn(i: ^const Ins) -> bool => match i.op {
+    .Store => .TlsStore => .MemCopy => .MemZero => .Call => .AtomicSwap => .AtomicAdd => .AtomicCas => .Fence => true,
+    .Load => i.n is not 0,
+    _ => false,
+}
+
+/// Whether the code of `i` reads its operands more than once, or after it has begun to write its
+/// result.
+reads_twice :: fn(f: ^const Fn, i: ^const Ins) -> bool => match i.op {
+    .MemCopy => .MemZero => .AddO => .SubO => .AtomicSwap => .AtomicAdd => .AtomicCas => .Switch => true,
+    // The message has the numbers.
+    .Check => f.sites[i.x].kind is not .Msg,
+    _ => false,
+}
+
+/// Decides which values are computed where they are read.
+choose_trees :: fn(e: ^Wasm) needs Alloc {
+    f := e.f;
+    // Where each value is read, as the place of the instruction in its block whose code that is.
+    reader := make_fill(f.ins.len, NONE);
+    ends := make_fill(f.ins.len, NONE);
+    for b in f.order {
+        for v in f.blocks[b].ins {
+            i := f.ins[v];
+            if i.op is not .Phi { break }
+            for k, x in enumerate(args_of(f, &i)) { if x is not NONE { ends[x] = f.blocks[b].preds[k] } }
+        }
+    }
+    for b in f.order {
+        xs := f.blocks[b].ins.items;
+        effects := make_fill(xs.len + 1, u32(0));
+        for k, v in enumerate(xs) { effects[k + 1] = effects[k] + (if wasm_effect(&f.ins[v]) => 1 else 0) }
+        k := xs.len;
+        while k > 0 {
+            k -= 1;
+            v := xs[k];
+            i := &f.ins[v];
+            if i.op is .Phi { break }
+            at := k.to(u32);
+            if e.uses[v] is 1 and ends[v] is b { reader[v] = (xs.len - 1).to(u32) }
+            if e.uses[v] is 1 and reader[v] is not NONE {
+                movable := (is_pure(i.op) and not is_wasm_const(i)) or i.op in (.DivU, .DivS, .RemU, .RemS);
+                reads := (i.op is .Load and i.n is 0) or i.op is .TlsLoad;
+                if movable or (reads and effects[reader[v]] is effects[k + 1]) {
+                    e.tree[v] = true;
+                    at = reader[v]
+                }
+            }
+            twice := reads_twice(f, i);
+            for_each_operand(f, i, fn(x: u32) { if not twice { reader[x] = at } })
+        }
+        // (A value read in another block, or by an instruction that reads it twice, has no reader.)
+    }
+}
+
+/// How the positions in `choose_homes` count: each instruction has two, at the first of which it
+/// reads, and writes its result, and by the second of which it is done.
+WASM_STEP: u32 : 2
+
+/// Gives every value that needs one a variable: a linear scan, where a value's life is all that is
+/// between its definition and its last use in the order of the blocks.
+choose_homes :: fn(e: ^Wasm) needs Alloc {
+    f := e.f;
+    n := f.ins.len;
+    needs_home :: fn(v: u32) -> bool => not e.tree[v] and not is_wasm_const(&f.ins[v]) and has_value(&f.ins[v]) and e.uses[v] > 0;
+    start := make_fill(n, NONE);
+    end := make_fill(n, u32(0));
+    block_of := make_fill(n, NONE);
+    from := make_fill(f.blocks.len, u32(0));
+    to := make_fill(f.blocks.len, u32(0));
+    values := list(u32);
+    p: u32 = 0;
+    for b in f.order {
+        from[b] = p;
+        for v in f.blocks[b].ins {
+            if needs_home(v) {
+                values.push(v);
+                start[v] = p;
+                end[v] = p;
+                block_of[v] = b
+            }
+            p += WASM_STEP
+        }
+        to[b] = p
+    }
+    // The values that a block reads and does not make are live back to where they are made.
+    live := make_fill(f.blocks.len, NONE);
+    work := list(u32);
+    carry :: fn(v: u32, b0: u32) needs Alloc {
+        // From the start of `b0` on back.
+        work.push(b0);
+        while b? = work.pop() {
+            if b is block_of[v] or live[b] is v { continue }
+            live[b] = v;
+            start[v] = start[v].min(from[b]);
+            for q in f.blocks[b].preds {
+                end[v] = end[v].max(to[q]);
+                if q is not block_of[v] { work.push(q) }
+            }
+        }
+    };
+    reads := list((u32, u32));
+    for b in f.order {
+        at := from[b];
+        // The place of the instruction whose code a tree is part of.
+        roots := make_fill(f.blocks[b].ins.len, u32(0));
+        where_ := hash_map.hash_map(u32, u32);
+        xs := f.blocks[b].ins.items;
+        k := xs.len;
+        while k > 0 {
+            k -= 1;
+            v := xs[k];
+            i := &f.ins[v];
+            if i.op is .Phi { continue }
+            roots[k] = if e.tree[v] => where_.get(v) or to[b] - WASM_STEP else at + k.to(u32) * WASM_STEP;
+            r := roots[k];
+            late: u32 = if reads_twice(f, i) => 1 else 0;
+            for_each_operand(f, i, fn(x: u32) needs Alloc {
+                if e.tree[x] { where_.put(x, r) } else if needs_home(x) {
+                    end[x] = end[x].max(r + late);
+                    if block_of[x] is not b { reads.push((x, b)) }
+                }
+            })
+        }
+        for v in xs {
+            i := f.ins[v];
+            if i.op is not .Phi { break }
+            for j, x in enumerate(args_of(f, &i)) {
+                if x is NONE { continue }
+                q := f.blocks[b].preds[j];
+                // What a tree there reads was seen in its block.
+                if not needs_home(x) { continue }
+                end[x] = end[x].max(to[q]);
+                if block_of[x] is not q { reads.push((x, q)) }
+            }
+        }
+    }
+    reads.items.sort_by(fn(a, b: ^const (u32, u32)) -> bool => a.0 < b.0);
+    for r in reads { carry(r.0, r.1) }
+    values.items.sort_by(fn(a, b: ^const u32) -> bool => start[a^] < start[b^] or (start[a^] is start[b^] and a^ < b^));
+    // The value whose variable each would have, to save a move.
+    partner := make_fill(n, NONE);
+    for b in f.order {
+        for v in f.blocks[b].ins {
+            i := f.ins[v];
+            if i.op is not .Phi { break }
+            for x in args_of(f, &i) {
+                if x is NONE or not needs_home(x) { continue }
+                if partner[x] is NONE { partner[x] = v }
+                if partner[v] is NONE { partner[v] = x }
+            }
+        }
+    }
+    // Until when each variable is taken.
+    until := list(u32);
+    for _ in e.types { until.push(0) }
+    for v in values {
+        i := &f.ins[v];
+        t := wasm_type(i);
+        fits :: fn(l: u32) -> bool => e.types[l] is t and until[l] <= start[v];
+        l := NONE;
+        if i.op is .Param and e.types[i.x] is t { l = i.x } else {
+            if partner[v] is not NONE {
+                h := e.home[partner[v]];
+                if h is not NONE and fits(h) { l = h }
+            }
+            for k in f.params.len..e.types.len { if l is NONE and fits(k.to(u32)) { l = k.to(u32) } }
+            if l is NONE {
+                l = e.types.len.to(u32);
+                e.types.push(t);
+                until.push(0)
+            }
+        }
+        e.home[v] = l;
+        until[l] = until[l].max(end[v])
+    }
+}
+
+/// Gives the slots that are used their places.
+lay_out_frame :: fn(e: ^Wasm) needs Alloc {
+    f := e.f;
+    used := make_fill(f.slots.len, false);
+    calls := false;
+    for b in f.order {
+        for v in f.blocks[b].ins {
+            i := &f.ins[v];
+            if i.op is .Slot and e.uses[v] > 0 { used[i.x] = true }
+            if i.op is .Call { calls = true }
+        }
+    }
+    at: i64 = 0;
+    for k, s in enumerate(f.slots.items) {
+        if not used[k] { continue }
+        // (As C does, a large one gets the alignment that any value needs.)
+        al: i64 = if s.size >= 16 => 16 else s.align.min(16).to(i64);
+        at = (at + al - 1) / al * al;
+        e.slot_at[k] = at;
+        at += s.size.to(i64)
+    }
+    // Only this stack has a limit that the program checks: a function that may call itself takes
+    // some of it, in proportion to what the engine needs for it.
+    if f.probe and calls { at = at.max(WASM_MIN_FRAME) }
+    e.frame = (at + 15) / 16 * 16;
+    if e.frame > 0 {
+        e.sp = e.types.len.to(u32);
+        e.types.push(WASM_I32)
+    }
+}
+
+/// The least that a function which calls others takes of the stack.
+WASM_MIN_FRAME: i64 : 48
+
+/// Finds the loops, the blocks that several jumps go to, and the children of each block in the
+/// dominator tree. False if the graph has a loop with two entries.
+shape :: fn(e: ^Wasm) -> bool needs Alloc {
+    f := e.f;
+    ok := true;
+    for b in f.order {
+        t := terminator(f, b);
+        for_each_target(f, t, fn(s: u32) {
+            if e.dom.num[s] <= e.dom.num[b] {
+                e.loops[s] = true;
+                if not e.dom.dominates(s, b) { ok = false }
+            } else if t.op is .Switch { e.merges[s] = true }
+        });
+        n: usize = 0;
+        for p in f.blocks[b].preds { if e.dom.num[p] < e.dom.num[b] { n += 1 } }
+        if n > 1 { e.merges[b] = true }
+        if b is not f.order[0] { e.children[e.dom.idom[b]].push(b) }
+    }
+    ok
+}
+
+// ---------------------------------------------------------------------------------
+// Instructions
+// ---------------------------------------------------------------------------------
+
+W_UNREACHABLE: u8 : 0x00
+W_BLOCK: u8 : 0x02
+W_LOOP: u8 : 0x03
+W_IF: u8 : 0x04
+W_END: u8 : 0x0b
+W_BR: u8 : 0x0c
+W_BR_IF: u8 : 0x0d
+W_BR_TABLE: u8 : 0x0e
+W_RETURN: u8 : 0x0f
+W_CALL: u8 : 0x10
+W_CALL_INDIRECT: u8 : 0x11
+W_DROP: u8 : 0x1a
+W_SELECT: u8 : 0x1b
+W_LOCAL_GET: u8 : 0x20
+W_LOCAL_SET: u8 : 0x21
+W_LOCAL_TEE: u8 : 0x22
+W_GLOBAL_GET: u8 : 0x23
+W_GLOBAL_SET: u8 : 0x24
+W_I32_CONST: u8 : 0x41
+W_I64_CONST: u8 : 0x42
+W_F32_CONST: u8 : 0x43
+W_F64_CONST: u8 : 0x44
+W_I32_EQZ: u8 : 0x45
+W_I32_LT_U: u8 : 0x49
+W_I64_EQZ: u8 : 0x50
+W_I64_EQ: u8 : 0x51
+W_I64_LT_S: u8 : 0x53
+W_I64_LT_U: u8 : 0x54
+W_I64_GE_U: u8 : 0x5a
+W_F32_EQ: u8 : 0x5b
+W_F64_EQ: u8 : 0x61
+W_I32_ADD: u8 : 0x6a
+W_I32_SUB: u8 : 0x6b
+W_I32_MUL: u8 : 0x6c
+W_I32_AND: u8 : 0x71
+W_I32_OR: u8 : 0x72
+W_I32_XOR: u8 : 0x73
+W_I32_SHL: u8 : 0x74
+W_I32_ROTL: u8 : 0x77
+W_I64_CLZ: u8 : 0x79
+W_I64_CTZ: u8 : 0x7a
+W_I64_ADD: u8 : 0x7c
+W_I64_SUB: u8 : 0x7d
+W_I64_MUL: u8 : 0x7e
+W_I64_DIV_S: u8 : 0x7f
+W_I64_AND: u8 : 0x83
+W_I64_OR: u8 : 0x84
+W_I64_XOR: u8 : 0x85
+W_I64_SHL: u8 : 0x86
+W_I64_SHR_S: u8 : 0x87
+W_I64_SHR_U: u8 : 0x88
+W_I64_ROTL: u8 : 0x89
+/// The first of the operations on floats of 32 bits, `abs`; those of 64 bits come 14 later.
+W_F32_ABS: u8 : 0x8b
+W_WRAP: u8 : 0xa7
+W_EXTEND_S: u8 : 0xac
+W_EXTEND_U: u8 : 0xad
+
+op :: fn(e: ^Wasm, code: u8) needs Alloc => e.out.push(code)
+
+/// The operation `code` with a number after it.
+op_n :: fn(e: ^Wasm, code: u8, n: u32) needs Alloc {
+    e.out.push(code);
+    put_uleb(&e.out, u64(n))
+}
+
+const32 :: fn(e: ^Wasm, v: i64) needs Alloc {
+    e.op(W_I32_CONST);
+    put_sleb(&e.out, i64(v.wrap(i32)))
+}
+
+const64 :: fn(e: ^Wasm, v: i64) needs Alloc {
+    e.op(W_I64_CONST);
+    put_sleb(&e.out, v)
+}
+
+/// The vector operation `code`.
+op_v :: fn(e: ^Wasm, code: u32) needs Alloc {
+    e.m.simd = true;
+    e.op(0xfd);
+    put_uleb(&e.out, u64(code))
+}
+
+/// A number of five bytes that the linker fills in.
+fix :: fn(e: ^Wasm, kind: FixKind, sym: u32, addend: i64 = 0) needs Alloc {
+    e.fixes.push(Fix(at: e.out.len.to(u32), kind: kind, sym: sym, addend: addend));
+    e.out.extend([_]u8(0x80, 0x80, 0x80, 0x80, 0)[..])
+}
+
+get_local :: fn(e: ^Wasm, l: u32) needs Alloc => e.op_n(W_LOCAL_GET, l)
+
+set_local :: fn(e: ^Wasm, l: u32) needs Alloc => e.op_n(W_LOCAL_SET, l)
+
+/// A variable of type `t` for a step of an instruction, number `k` of those.
+scratch_local :: fn(e: ^Wasm, t: u8, k: usize) -> u32 needs Alloc {
+    n := k;
+    for x in e.scratch {
+        if x.0 is not t { continue }
+        if n is 0 { return x.1 }
+        n -= 1
+    }
+    l := e.types.len.to(u32);
+    e.types.push(t);
+    e.scratch.push((t, l));
+    l
+}
+
+/// The address of symbol `s` plus `addend` as an `i32`: for a function, its number in the table.
+symbol :: fn(e: ^Wasm, s: u32, addend: i64) needs Alloc {
+    e.op(W_I32_CONST);
+    if not e.m.is_function(s) { return e.fix(.WasmMem, s, addend) }
+    e.fix(.WasmTable, s);
+    if addend is not 0 {
+        // Marked (`fn_mark`).
+        e.const32(addend);
+        e.op(W_I32_OR)
+    }
+}
+
+/// The number of 32 bits that is pushed is needed in 64, as one with a sign or not.
+widen :: fn(e: ^Wasm, sign: bool) needs Alloc {
+    e.op(if sign => W_EXTEND_S else W_EXTEND_U);
+    e.extend_end = e.out.len
+}
+
+/// The other way.
+wrap :: fn(e: ^Wasm) needs Alloc => if e.extend_end is e.out.len => e.out.truncate(e.out.len - 1) else e.op(W_WRAP)
+
+/// Pushes value `v` in its own type.
+push_value :: fn(e: ^Wasm, v: u32) needs Alloc {
+    i := &e.f.ins[v];
+    if is_wasm_const(i) {
+        match i.op {
+            .Iconst => e.const64(i.imm),
+            .Fconst => {
+                if i.ty is .V128 {
+                    e.op_v(12);
+                    put_int(&e.out, i.imm.bits(u64), 8);
+                    put_int(&e.out, 0, 8);
+                    return
+                }
+                e.op(if i.ty is .F32 => W_F32_CONST else W_F64_CONST);
+                put_int(&e.out, i.imm.bits(u64), if i.ty is .F32 => 4 else 8)
+            }
+            _ => {
+                e.push32(v);
+                e.widen(false)
+            }
+        }
+        return
+    }
+    if e.tree[v] { return e.wasm_compute(v, i) }
+    insist(e.home[v] is not NONE);
+    if e.set_end is e.out.len and e.set_value is v {
+        // It was set just now: the value is still there.
+        l := e.home[v];
+        width: usize = 1;
+        while l >> (7 * width.to(u32)) is not 0 { width += 1 }
+        at := e.out.len - width - 1;
+        insist(e.out[at] is W_LOCAL_SET);
+        if e.uses[v] is 1 => e.out.truncate(at) else e.out[at] = W_LOCAL_TEE;
+        e.set_end = NOWHERE;
+        return
+    }
+    e.get_local(e.home[v])
+}
+
+/// Pushes the first 32 bits of the integer `v`.
+push32 :: fn(e: ^Wasm, v: u32) needs Alloc {
+    i := &e.f.ins[v];
+    match i.op {
+        .Iconst => return e.const32(i.imm),
+        .Slot => {
+            e.get_local(e.sp);
+            n := e.slot_at[i.x] + i.imm;
+            if n is not 0 {
+                e.const32(n);
+                e.op(W_I32_ADD)
+            }
+            return
+        }
+        .Sym => .TlsAddr => return e.symbol(i.x, i.imm),
+        _ => {}
+    }
+    if e.tree[v] {
+        match i.op {
+            .Add => .Sub => .Mul => .And => .Or => .Xor => {
+                if i.op is .Or and i.b is NONE and i.imm is 0 { return e.push32(i.a) }
+                e.push32(i.a);
+                if i.b is NONE => e.const32(i.imm) else e.push32(i.b);
+                e.op(match i.op {
+                    .Add => W_I32_ADD,
+                    .Sub => W_I32_SUB,
+                    .Mul => W_I32_MUL,
+                    .And => W_I32_AND,
+                    .Or => W_I32_OR,
+                    _ => W_I32_XOR,
+                });
+                return
+            }
+            .Shl => if i.b is NONE and i.imm & 63 < 32 {
+                e.push32(i.a);
+                e.const32(i.imm & 63);
+                e.op(W_I32_SHL);
+                return
+            }
+            .Ext => if i.ty in (.U32, .S32, .I64) { return e.push32(i.a) }
+            .Cmp => .Fcmp => return e.condition(v),
+            .Load => if not is_float_mt(i.ty) {
+                n := e.wasm_address(i);
+                e.op(match i.ty {
+                    .U8 => 0x2d,
+                    .S8 => 0x2c,
+                    .U16 => 0x2f,
+                    .S16 => 0x2e,
+                    _ => 0x28,
+                });
+                e.memarg(n);
+                return
+            }
+            .TlsLoad => if mt_size(i.ty) is 4 {
+                e.symbol(i.x, i.imm);
+                e.op(0x28);
+                return e.memarg(0)
+            }
+            _ => {}
+        }
+    }
+    e.push_value(v);
+    e.wrap()
+}
+
+/// Pushes value `v` as one of type `t`: of a vector and a float, one is the first lane of the
+/// other.
+push_as :: fn(e: ^Wasm, v: u32, t: u8) needs Alloc {
+    if t is WASM_I32 { return e.push32(v) }
+    e.push_value(v);
+    e.retype(wasm_type(&e.f.ins[v]), t)
+}
+
+/// The value that is pushed is of type `s` and needed as one of type `t`.
+retype :: fn(e: ^Wasm, s: u8, t: u8) needs Alloc {
+    if s is t { return }
+    vector_ := s is WASM_V128;
+    if not vector_ and t is not WASM_V128 { trap("native: a value of another type is expected") }
+    match (if vector_ => t else s) {
+        k where k is WASM_F64 => e.op_v(if vector_ => V_LANE64 else V_SPLAT64),
+        k where k is WASM_F32 => e.op_v(if vector_ => V_LANE32 else V_SPLAT32),
+        _ => trap("native: a vector is expected"),
+    };
+    if vector_ { e.op(0) }
+}
+
+/// Pushes whether `v` is not 0, as an `i32`.
+condition :: fn(e: ^Wasm, v: u32) needs Alloc {
+    i := &e.f.ins[v];
+    if e.tree[v] and i.op is .Cmp { return e.wasm_compare(i) }
+    if e.tree[v] and i.op is .Fcmp { return e.wasm_fcompare(i) }
+    if e.tree[v] and i.op is .Load and i.ty in (.U8, .U16, .U32) { return e.push32(v) }
+    if e.tree[v] and i.op is .TlsLoad and i.ty in (.U8, .U32, .S32) {
+        e.symbol(i.x, i.imm);
+        e.op(if i.ty is .U8 => 0x2d else 0x28);
+        return e.memarg(0)
+    }
+    e.push_value(v);
+    e.op(W_I64_EQZ);
+    e.op(W_I32_EQZ)
+}
+
+/// The operation that compares two integers of 64 bits; that for floats of 32 bits is found by
+/// `float_compare`.
+int_compare :: fn(c: Cc) -> u8 => match c {
+    .Eq => 0x51,
+    .Ne => 0x52,
+    .Lt => 0x53,
+    .Ult => 0x54,
+    .Gt => 0x55,
+    .Ugt => 0x56,
+    .Le => 0x57,
+    .Ule => 0x58,
+    .Ge => 0x59,
+    .Uge => 0x5a,
+}
+
+float_compare :: fn(c: Cc) -> u8 => match c {
+    .Eq => 0,
+    .Ne => 1,
+    .Lt => .Ult => 2,
+    .Gt => .Ugt => 3,
+    .Le => .Ule => 4,
+    .Ge => .Uge => 5,
+}
+
+/// Pushes whether `i.a i.cc i.b` holds.
+wasm_compare :: fn(e: ^Wasm, i: ^const Ins) needs Alloc {
+    e.push_value(i.a);
+    if i.b is NONE and i.imm is 0 and i.cc in (.Eq, .Ne) {
+        e.op(W_I64_EQZ);
+        if i.cc is .Ne { e.op(W_I32_EQZ) }
+        return
+    }
+    e.second(i);
+    e.op(int_compare(i.cc))
+}
+
+wasm_fcompare :: fn(e: ^Wasm, i: ^const Ins) needs Alloc {
+    t := if i.ty is .F32 => WASM_F32 else WASM_F64;
+    e.push_as(i.a, t);
+    e.push_as(i.b, t);
+    e.op((if i.ty is .F32 => W_F32_EQ else W_F64_EQ) + float_compare(i.cc))
+}
+
+/// Pushes the second operand of `i`.
+second :: fn(e: ^Wasm, i: ^const Ins) needs Alloc => if i.b is NONE => e.const64(i.imm) else e.push_value(i.b)
+
+/// The largest offset in an instruction that the rest of the address does not have to be checked
+/// for: no address of the program is as low.
+LOW_MEMORY: i64 : 1024
+
+/// Pushes the address of the load or store `i`, but for the offset that is returned.
+wasm_address :: fn(e: ^Wasm, i: ^const Ins) -> i64 needs Alloc {
+    n := i.imm;
+    a := &e.f.ins[i.a];
+    small := false;
+    if a.op is .Slot {
+        e.get_local(e.sp);
+        n += e.slot_at[a.x] + a.imm;
+        small = true
+    } else if a.op in (.Sym, .TlsAddr) and i.b is NONE {
+        e.symbol(a.x, a.imm + n);
+        return 0
+    } else if a.op is .Add and a.b is NONE and e.tree[i.a] {
+        e.push32(a.a);
+        n += a.imm
+    } else { e.push32(i.a) }
+    if i.b is not NONE {
+        e.push32(i.b);
+        if i.scale > 1 {
+            e.const32(i64(@ctz(i.scale)));
+            e.op(W_I32_SHL)
+        }
+        e.op(W_I32_ADD)
+    }
+    if n >= 0 and (n < LOW_MEMORY or (small and n < 1 << 30)) { return n }
+    e.const32(n);
+    e.op(W_I32_ADD);
+    0
+}
+
+/// What comes after the code of a load or a store: that the address may not be aligned, and its
+/// offset.
+memarg :: fn(e: ^Wasm, offset: i64) needs Alloc {
+    e.op(0);
+    put_uleb(&e.out, offset.bits(u64))
+}
+
+/// Loads a value of type `t` from the address that is pushed, plus `offset`.
+load_from :: fn(e: ^Wasm, t: Mt, offset: i64) needs Alloc {
+    if t is .V128 { e.op_v(0) } else {
+        e.op(match t {
+            .U8 => 0x31,
+            .S8 => 0x30,
+            .U16 => 0x33,
+            .S16 => 0x32,
+            .U32 => 0x35,
+            .S32 => 0x34,
+            .F32 => 0x2a,
+            .F64 => 0x2b,
+            _ => 0x29,
+        })
+    }
+    e.memarg(offset)
+}
+
+/// Pushes `v` (`NONE`: the constant `x`) and stores it as a value of type `t`, at the address that
+/// is pushed, plus `offset`.
+store_to :: fn(e: ^Wasm, t: Mt, v: u32, x: u32, offset: i64) needs Alloc {
+    if is_float_mt(t) {
+        k := if t is .F32 => WASM_F32 else if t is .F64 => WASM_F64 else WASM_V128;
+        if v is NONE { trap("native: a float to store is missing") }
+        // The bits of an integer do as well.
+        if wasm_type(&e.f.ins[v]) is WASM_I64 {
+            e.push_value(v);
+            e.op(if t is .F32 => 0x3e else 0x37)
+        } else {
+            e.push_as(v, k);
+            if t is .V128 => e.op_v(11) else e.op(if t is .F32 => 0x38 else 0x39)
+        }
+        return e.memarg(offset)
+    }
+    if v is not NONE and is_float_val(&e.f.ins[v]) {
+        // The bits of a float.
+        e.push_as(v, if t is .I64 => WASM_F64 else WASM_F32);
+        insist(mt_size(t) >= 4);
+        e.op(if t is .I64 => 0x39 else 0x38);
+        return e.memarg(offset)
+    }
+    if t is .I64 {
+        if v is NONE => e.const64(i64(x.bits(i32))) else e.push_value(v);
+        e.op(0x37)
+    } else {
+        if v is NONE => e.const32(i64(x.bits(i32))) else e.push32(v);
+        e.op(match mt_size(t) {
+            1 => 0x3a,
+            2 => 0x3b,
+            _ => 0x36,
+        })
+    }
+    e.memarg(offset)
+}
+
+/// Pushes the value that instruction `i`, whose value is `v`, computes.
+wasm_compute :: fn(e: ^Wasm, v: u32, i: ^const Ins) needs Alloc {
+    two :: fn(code: u8) needs Alloc {
+        e.push_value(i.a);
+        e.second(i);
+        e.op(code)
+    };
+    float :: fn(code: u8) needs Alloc {
+        t := if i.ty is .F32 => WASM_F32 else WASM_F64;
+        e.push_as(i.a, t);
+        if i.b is not NONE { e.push_as(i.b, t) }
+        e.op(W_F32_ABS + code + (if i.ty is .F32 => 0 else 14))
+    };
+    match i.op {
+        .Add => two(W_I64_ADD),
+        .Sub => two(W_I64_SUB),
+        .Mul => two(W_I64_MUL),
+        .And => two(W_I64_AND),
+        .Or => if i.b is NONE and i.imm is 0 => e.push_value(i.a) else two(W_I64_OR),
+        .Xor => two(W_I64_XOR),
+        .Shl => two(W_I64_SHL),
+        .Shr => two(W_I64_SHR_U),
+        .Sar => two(W_I64_SHR_S),
+        .DivS => two(W_I64_DIV_S),
+        .DivU => two(W_I64_DIV_S + 1),
+        .RemS => two(W_I64_DIV_S + 2),
+        .RemU => two(W_I64_DIV_S + 3),
+        .Rotl => if mt_size(i.ty) is 8 => two(W_I64_ROTL) else {
+            e.push32(i.a);
+            if i.b is NONE => e.const32(i.imm) else e.push32(i.b);
+            e.op(W_I32_ROTL);
+            e.widen(false)
+        }
+        .Neg => {
+            e.const64(0);
+            e.push_value(i.a);
+            e.op(W_I64_SUB)
+        }
+        .Not => {
+            e.push_value(i.a);
+            e.const64(-1);
+            e.op(W_I64_XOR)
+        }
+        .MulHiU => .MulHiS => {
+            e.push_value(i.a);
+            e.second(i);
+            e.call_runtime(if i.op is .MulHiU => "gm_nt_mulhi_u" else "gm_nt_mulhi_s")
+        }
+        .Bswap => {
+            e.push_value(i.a);
+            e.call_runtime("gm_nt_bswap")
+        }
+        .Ext => match i.ty {
+            .U8 => .U16 => {
+                e.push_value(i.a);
+                e.const64(if i.ty is .U8 => 0xff else 0xffff);
+                e.op(W_I64_AND)
+            }
+            .U32 => .S32 => {
+                e.push32(i.a);
+                e.widen(i.ty is .S32)
+            }
+            .S8 => .S16 => {
+                e.push_value(i.a);
+                e.op(if i.ty is .S8 => 0xc2 else 0xc3)
+            }
+            _ => e.push_value(i.a),
+        }
+        .Bsr => {
+            e.const64(63);
+            e.push_value(i.a);
+            e.op(W_I64_CLZ);
+            e.op(W_I64_SUB)
+        }
+        .Bsf => {
+            e.push_value(i.a);
+            e.op(W_I64_CTZ)
+        }
+        .Cmp => {
+            e.wasm_compare(i);
+            e.widen(false)
+        }
+        .Fcmp => {
+            e.wasm_fcompare(i);
+            e.widen(false)
+        }
+        .Sel => {
+            t := wasm_type(i);
+            e.push_as(i.a, t);
+            e.push_as(i.b, t);
+            e.condition(i.c);
+            e.op(W_SELECT)
+        }
+        .Load => {
+            n := e.wasm_address(i);
+            e.load_from(i.ty, n)
+        }
+        .TlsLoad => {
+            e.symbol(i.x, i.imm);
+            e.load_from(i.ty, 0)
+        }
+        .Fabs => float(0),
+        .Fneg => float(1),
+        .Fsqrt => float(6),
+        .Fadd => float(7),
+        .Fsub => float(8),
+        .Fmul => float(9),
+        .Fdiv => float(10),
+        .IntToF => {
+            e.push_value(i.a);
+            e.op(if i.ty is .F32 => 0xb4 else 0xb9)
+        }
+        .FToInt => {
+            e.push_as(i.a, if i.ty is .F32 => WASM_F32 else WASM_F64);
+            e.op(0xfc);
+            e.op(if i.ty is .F32 => 4 else 6)
+        }
+        .FToF => {
+            e.push_as(i.a, if i.ty is .F32 => WASM_F64 else WASM_F32);
+            e.op(if i.ty is .F32 => 0xb6 else 0xbb)
+        }
+        .BitsToF => if i.ty is .F32 {
+            e.push32(i.a);
+            e.op(0xbe)
+        } else {
+            e.push_value(i.a);
+            e.op(0xbf)
+        }
+        .FToBits => if i.ty is .F32 {
+            e.push_as(i.a, WASM_F32);
+            e.op(0xbc);
+            e.widen(false)
+        } else {
+            e.push_as(i.a, WASM_F64);
+            e.op(0xbd)
+        }
+        .Copy => e.push_as(i.a, wasm_type(i)),
+        .Vop => {
+            e.vector_wasm(i);
+            e.retype(WASM_V128, wasm_type(i))
+        }
+        .Vop1 => {
+            // The square root is the only one.
+            insist(i.x & 0xff is 0x51);
+            e.push_as(i.a, WASM_V128);
+            e.op_v(if i.x >> 8 is 0x66 => 239 else 227);
+            e.retype(WASM_V128, wasm_type(i))
+        }
+        .Vshi => {
+            insist(i.x is PSLLW_7);
+            e.push_as(i.a, WASM_V128);
+            e.const32(i.imm);
+            e.op_v(139)
+        }
+        .Vmask => {
+            insist(i.x is PMOVMSKB);
+            e.push_as(i.a, WASM_V128);
+            e.op_v(100);
+            e.widen(false)
+        }
+        _ => trap("native: an instruction without code for WebAssembly"),
+    }
+    _ = v
+}
+
+V_SHUFFLE: u32 : 13
+V_SPLAT32: u32 : 19
+V_SPLAT64: u32 : 20
+V_LANE_I64: u32 : 29
+V_LANE32: u32 : 31
+V_LANE64: u32 : 33
+V_ANDNOT: u32 : 79
+
+/// The vector operations that WebAssembly has as they are, by their codes on x86-64.
+VECTOR_OPS_WASM :: [_](u32, u32)(
+    (PAND, 78),
+    (POR, 80),
+    (PXOR, 81),
+    (PSUBB, 113),
+    (PSUBB + 1, 145),
+    (PSUBB + 2, 177),
+    (PSUBB + 3, 209),
+    (PADDB, 110),
+    (PADDB + 1, 142),
+    (PADDB + 2, 174),
+    (PADDQ, 206),
+    (PMULLW, 149),
+    (PSUBUSW, 147),
+    (PMINUB, 119),
+    (PMAXUB, 121),
+    (PMINSW, 150),
+    (PMAXSW, 152),
+    (PCMPEQB, 35),
+    (PCMPEQB + 1, 45),
+    (PCMPEQB + 2, 55),
+    (PCMPGTB, 39),
+    (PCMPGTB + 1, 49),
+    (PCMPGTB + 2, 59),
+    (PACKSSDW, 133),
+    (PACKSSWB, 101),
+    (ADDPS, 228),
+    (ADDPD, 240),
+    (SUBPS, 229),
+    (SUBPD, 241),
+    (MULPS, 230),
+    (MULPD, 242),
+    (DIVPS, 231),
+    (DIVPD, 243),
+)
+
+/// Pushes the result of the vector operation `i`.
+vector_wasm :: fn(e: ^Wasm, i: ^const Ins) needs Alloc {
+    if i.x is PANDN {
+        // `b` without the bits of `a`.
+        e.push_as(i.b, WASM_V128);
+        e.push_as(i.a, WASM_V128);
+        return e.op_v(V_ANDNOT)
+    }
+    e.push_as(i.a, WASM_V128);
+    size := i.x & 3;
+    kind := i.x - size + 1;
+    if size is not 0 and (kind is PSLLW or kind is PSRLW or kind is PSRAW) {
+        // By the number in the first lane of `b`.
+        e.push_value(i.b);
+        t := wasm_type(&e.f.ins[i.b]);
+        if t is WASM_V128 {
+            e.op_v(V_LANE_I64);
+            e.op(0)
+        } else { e.op(0xbd) }
+        e.op(W_WRAP);
+        first: u32 = match size {
+            1 => 139,
+            2 => 171,
+            _ => 203,
+        };
+        return e.op_v(first + (if kind is PSLLW => 0 else if kind is PSRAW => 1 else 2))
+    }
+    e.push_as(i.b, WASM_V128);
+    for x in VECTOR_OPS_WASM { if x.0 is i.x { return e.op_v(x.1) } }
+    // The others put lanes of `n` bytes of the two together, each by its number in both.
+    lanes :: fn(n: u8, of: []const u8) needs Alloc {
+        e.op_v(V_SHUFFLE);
+        for l in of { for k in 0..n { e.op(l * n + k) } }
+    };
+    imm := (i.imm & 0xff).to(u8);
+    match i.x {
+        k where k is UNPCKLPD => lanes(8, [_]u8(0, 2)[..]),
+        k where k is UNPCKHPD => lanes(8, [_]u8(1, 3)[..]),
+        k where k is MOVSD => lanes(8, [_]u8(2, 1)[..]),
+        k where k is SHUFPD => lanes(8, [_]u8(imm & 1, 2 + (imm >> 1 & 1))[..]),
+        k where k is SHUFPS => lanes(4, [_]u8(imm & 3, imm >> 2 & 3, 4 + (imm >> 4 & 3), 4 + (imm >> 6))[..]),
+        k where k is CMPPD or k is CMPPS => e.op_v((if k is CMPPD => 71 else 65) + (match imm {
+            0 => u32(0),
+            1 => 2,
+            2 => 4,
+            4 => 1,
+            _ => trap("native: an unknown comparison of vectors"),
+        })),
+        k where k >= PUNPCKLBW and k < PUNPCKLBW + 3 => interleave(e, u8(1) << (k - PUNPCKLBW).to(u8), false),
+        k where k >= PUNPCKHBW and k < PUNPCKHBW + 3 => interleave(e, u8(1) << (k - PUNPCKHBW).to(u8), true),
+        _ => trap(str.format("native: an unknown vector operation {:x}", i.x)),
+    }
+}
+
+/// Puts the lanes of `n` bytes of the first (or `high`, second) halves of two vectors one after
+/// the other.
+interleave :: fn(e: ^Wasm, n: u8, high_: bool) needs Alloc {
+    e.op_v(V_SHUFFLE);
+    from: u8 = if high_ => 8 else 0;
+    for k in 0..8 / n {
+        for half in [_]u8(0, 16) { for j in 0..n { e.op(from + half + k * n + j) } }
+    }
+}
+
+/// Calls the runtime's function `name`, whose arguments are pushed; what it returns has the type
+/// that its signature says.
+call_runtime :: fn(e: ^Wasm, name: string) needs Alloc {
+    e.op(W_CALL);
+    e.fix(.WasmFunc, e.m.extern(name))
+}
+
+/// Puts the value that is pushed where `v` is to be.
+keep_value :: fn(e: ^Wasm, v: u32) needs Alloc {
+    if e.home[v] is NONE { return e.op(W_DROP) }
+    e.set_local(e.home[v]);
+    e.set_end = e.out.len;
+    e.set_value = v
+}
+
+/// The code of instruction `i`, whose value is `v`, which is not computed elsewhere.
+statement :: fn(e: ^Wasm, v: u32, i: ^const Ins) needs Alloc {
+    if reads_twice(e.f, i) { e.set_end = NOWHERE }
+    match i.op {
+        .Param => {
+            // A number of 32 bits is extended.
+            if e.home[v] is NONE or e.home[v] is i.x { return }
+            e.get_local(i.x);
+            e.widen(e.f.params[i.x] in (.S8, .S16, .S32));
+            e.keep_value(v)
+        }
+        .Store => {
+            n := e.wasm_address(i);
+            e.store_to(i.ty, i.c, i.x, n)
+        }
+        .TlsStore => {
+            e.symbol(i.x, i.imm);
+            e.store_to(i.ty, i.c, 0, 0)
+        }
+        .MemCopy => .MemZero => e.wasm_move(i),
+        .AddO => .SubO => {
+            // On 64 bits.
+            e.push_value(i.a);
+            e.second(i);
+            e.op(if i.op is .AddO => W_I64_ADD else W_I64_SUB);
+            r := if e.home[v] is NONE => e.scratch_local(WASM_I64, 0) else e.home[v];
+            e.set_local(r);
+            if i.cc is .Ult {
+                // The sum is less than an operand, or that than what is taken from it.
+                if i.op is .AddO => e.get_local(r) else e.push_value(i.a);
+                if i.op is .AddO => e.push_value(i.a) else e.second(i);
+                e.op(W_I64_LT_U)
+            } else {
+                // The sign of the result is not that of `a`, while those of the operands are
+                // equal (for a difference, not equal).
+                e.push_value(i.a);
+                e.get_local(r);
+                e.op(W_I64_XOR);
+                if i.op is .AddO => e.second(i) else e.push_value(i.a);
+                if i.op is .AddO => e.get_local(r) else e.second(i);
+                e.op(W_I64_XOR);
+                e.op(W_I64_AND);
+                e.const64(0);
+                e.op(W_I64_LT_S)
+            }
+            e.fail(i)
+        }
+        .Check => {
+            e.wasm_compare(i);
+            e.fail(i)
+        }
+        .AtomicSwap => .AtomicAdd => .AtomicCas => {
+            r := if e.home[v] is NONE => e.scratch_local(WASM_I64, 0) else e.home[v];
+            e.push32(i.a);
+            e.load_from(i.ty, 0);
+            e.set_local(r);
+            if i.op is .AtomicCas {
+                e.get_local(r);
+                e.push_value(i.b);
+                e.op(W_I64_EQ);
+                e.op(W_IF);
+                e.op(0x40)
+            }
+            e.push32(i.a);
+            if i.op is .AtomicAdd {
+                e.get_local(r);
+                e.push_value(i.c);
+                e.op(W_I64_ADD);
+                e.op(match mt_size(i.ty) {
+                    1 => 0x3c,
+                    2 => 0x3d,
+                    4 => 0x3e,
+                    _ => 0x37,
+                });
+                e.memarg(0)
+            } else { e.store_to(i.ty, i.c, 0, 0) }
+            if i.op is .AtomicCas { e.op(W_END) }
+        }
+        .Call => e.call_wasm(v, i),
+        .Res2 => {
+            // The second word of the call just before.
+            e.op(W_GLOBAL_GET);
+            e.fix(.WasmGlobal, GLOBAL_SECOND);
+            if i.ty is .F32 {
+                e.op(W_WRAP);
+                e.op(0xbe)
+            } else if i.ty is .F64 { e.op(0xbf) } else { insist(i.ty is not .V128) }
+            e.keep_value(v)
+        }
+        .Phi => .Fence => .Line => .Nop => {}
+        _ => {
+            // (What reads memory of a device or another thread is read even if nothing needs it.)
+            if e.home[v] is NONE and not wasm_effect(i) { return }
+            e.wasm_compute(v, i);
+            e.keep_value(v)
+        }
+    }
+}
+
+/// Reports the failure of the check `i` if the condition that is pushed holds.
+fail :: fn(e: ^Wasm, i: ^const Ins) needs Alloc {
+    e.op(W_IF);
+    e.op(0x40);
+    e.report_wasm(&e.f.sites[i.x], i.a, i.b, i.c, i.imm);
+    e.op(W_END)
+}
+
+/// The call that reports the failure at `site` of a check with the operands `a`, `b` (if `NONE`:
+/// `imm`) and `c`.
+report_wasm :: fn(e: ^Wasm, site: ^const Site, a, b, c: u32, imm: i64) needs Alloc {
+    num :: fn(v: u32) needs Alloc => if v is NONE => e.const64(0) else e.push_value(v);
+    other :: fn() needs Alloc => if b is NONE => e.const64(imm) else e.push_value(b);
+    sym :: fn(s: u32) needs Alloc => if s is NONE => e.const32(0) else e.symbol(s, 0);
+    word :: fn(v: u32) needs Alloc => if v is NONE => e.const32(0) else e.push32(v);
+    name := match site.kind {
+        .Msg => {
+            sym(site.msg);
+            "gm_trap"
+        }
+        .Index => {
+            num(a);
+            other();
+            "gm_trap_index"
+        }
+        .SliceLoHi => {
+            num(a);
+            other();
+            num(c);
+            "gm_trap_slice"
+        }
+        .SliceHiLen => {
+            num(c);
+            num(a);
+            other();
+            "gm_trap_slice"
+        }
+        .Shift => {
+            num(a);
+            sym(site.msg);
+            "gm_trap_shift"
+        }
+        .Misaligned => {
+            word(c);
+            e.const32(i64(site.arg));
+            "gm_trap_misaligned"
+        }
+        .Unwrap => {
+            sym(site.msg);
+            word(if c is NONE => a else c);
+            "gm_trap_unwrap"
+        }
+        .Lanes => {
+            sym(site.msg);
+            e.const32(i64(site.arg));
+            num(a);
+            "gm_trap_lanes"
+        }
+        .Bytes => {
+            word(a);
+            if b is NONE => e.const32(imm) else e.push32(b);
+            "gm_trap_bytes"
+        }
+    };
+    sym(site.file);
+    e.const32(i64(site.line));
+    e.const32(i64(site.col));
+    e.call_runtime(name);
+    e.op(W_UNREACHABLE)
+}
+
+/// A copy or the clearing of `i.imm` bytes.
+wasm_move :: fn(e: ^Wasm, i: ^const Ins) needs Alloc {
+    n := i.imm;
+    copies := i.op is .MemCopy;
+    if n < 0 or n > MAX_WASM_COPY {
+        e.push32(i.a);
+        if copies => e.push32(i.b) else e.const32(0);
+        e.const32(n);
+        e.call_runtime(if copies => "memcpy" else "memset");
+        e.op(W_DROP);
+        return
+    }
+    place :: fn(v: u32, off: i64) -> i64 needs Alloc => e.wasm_address(&Ins(op: .Load, a: v, imm: off));
+    at: i64 = 0;
+    while at < n {
+        t: Mt = if n - at >= 8 => .I64 else if n - at >= 4 => .U32 else if n - at >= 2 => .U16 else .U8;
+        to := place(i.a, at);
+        if copies {
+            from := place(i.b, at);
+            e.load_from(t, from)
+        } else { e.const64(0) }
+        e.op(match mt_size(t) {
+            1 => 0x3c,
+            2 => 0x3d,
+            4 => 0x3e,
+            _ => 0x37,
+        });
+        e.memarg(to);
+        at += mt_size(t).to(i64)
+    }
+}
+
+/// A call. Its signature is that of the arguments, and of the function if it is known.
+call_wasm :: fn(e: ^Wasm, v: u32, i: ^const Ins) needs Alloc {
+    sig := list(u8);
+    for x in args_of(e.f, i) {
+        t := match x & ARG_FLAGS {
+            k where k is WORD32_ARG => WASM_I32,
+            k where k is F32_ARG => WASM_F32,
+            k where k is F64_ARG => WASM_F64,
+            k where k is V128_ARG => WASM_V128,
+            _ => wasm_type(&e.f.ins[x]),
+        };
+        e.push_as(x & ~ARG_FLAGS, t);
+        sig.push(t)
+    }
+    sig.push(':');
+    // A result of fewer than 64 bits is that of a C function.
+    if i.ty is not .None { sig.push(sig_type(i.ty, true)) }
+    result := i.ty is not .None;
+    if i.a is not NONE {
+        e.push32(i.a);
+        e.op(W_CALL_INDIRECT);
+        e.fix(.WasmType, e.m.type_index(string(sig.items)));
+        // (The table.)
+        e.op(0)
+    } else {
+        s := i.imm.to(u32);
+        // A function that is not of the runtime has the type of its first call.
+        if e.m.syms[s].sig.len is 0 { e.m.sign(s, string(sig.items)) }
+        known := e.m.syms[s].sig;
+        // What the function returns may not be wanted.
+        unwanted := not result and known.len > 0 and known is not string(sig.items);
+        if (if unwanted => known[..known.len - 1] else known) is not string(sig.items) {
+            trap(str.format("native: `{}` is of type {}, but is called as {} in `{}`", e.m.syms[s].name, known, string(sig.items), e.m.syms[e.f.sym].name))
+        }
+        e.op(W_CALL);
+        e.fix(.WasmFunc, s);
+        if unwanted { e.op(W_DROP) }
+    }
+    if not result { return }
+    if e.home[v] is NONE { return e.op(W_DROP) }
+    if sig[sig.len - 1] is WASM_I32 { e.widen(i.ty in (.S8, .S16, .S32)) }
+    e.keep_value(v)
+}
+
+// ---------------------------------------------------------------------------------
+// The shape of the code
+// ---------------------------------------------------------------------------------
+
+/// The start of the function: its frame, and the check that the stack has room for it.
+enter :: fn(e: ^Wasm) needs Alloc {
+    if e.frame is 0 { return }
+    e.op(W_GLOBAL_GET);
+    e.fix(.WasmGlobal, GLOBAL_SP);
+    e.const32(e.frame);
+    e.op(W_I32_SUB);
+    e.op_n(W_LOCAL_TEE, e.sp);
+    e.op(W_GLOBAL_SET);
+    e.fix(.WasmGlobal, GLOBAL_SP);
+    if not e.f.probe { return }
+    e.get_local(e.sp);
+    e.symbol(e.m.extern("gm_stack_limit", true), 0);
+    e.op(0x28);
+    e.memarg(0);
+    if e.frame >= STACK_RESERVE_WASM {
+        // Below address 0, too.
+        e.op(W_I32_LT_U);
+        e.op(W_GLOBAL_GET);
+        e.fix(.WasmGlobal, GLOBAL_SP);
+        e.const32(0);
+        e.op(0x48);
+        e.op(W_I32_OR)
+    } else { e.op(W_I32_LT_U) }
+    e.op(W_IF);
+    e.op(0x40);
+    e.call_runtime("gm_stack_overflow");
+    e.op(W_UNREACHABLE);
+    e.op(W_END)
+}
+
+/// With a frame of this size, the stack pointer may wrap around below address 0.
+STACK_RESERVE_WASM: i64 : 4096
+
+@static_assert(STACK_RESERVE_WASM <= sema.STACK_RESERVE.to(i64))
+
+/// Opens a construct that jumps to block `to` go to the end of, or with `loops`, the start.
+open :: fn(e: ^Wasm, to: u32, loops: bool) needs Alloc {
+    e.op(if loops => W_LOOP else W_BLOCK);
+    e.op(0x40);
+    e.inside.push(Construct(to: to, loops: loops))
+}
+
+/// Opens an `if` on the condition that is pushed.
+open_if :: fn(e: ^Wasm) needs Alloc {
+    e.op(W_IF);
+    e.op(0x40);
+    e.inside.push(Construct(to: NONE, loops: false))
+}
+
+close :: fn(e: ^Wasm) needs Alloc {
+    // A jump to the end just before it is not needed.
+    if e.br_end is e.out.len and not e.inside[e.inside.len - 1].loops { e.out.truncate(e.out.len - 2) }
+    e.br_end = NOWHERE;
+    e.set_end = NOWHERE;
+    e.op(W_END);
+    _ = e.inside.pop()
+}
+
+/// How many constructs out a jump to block `s` goes; `null` if the block is not open.
+depth_of :: fn(e: ^const Wasm, b: u32, s: u32) -> ?u32 {
+    back := e.dom.num[s] <= e.dom.num[b];
+    if not back and not e.merges[s] { return null }
+    k := e.inside.len;
+    while k > 0 {
+        k -= 1;
+        if e.inside[k].to is s and e.inside[k].loops is back { return (e.inside.len - 1 - k).to(u32) }
+    }
+    trap("native: a jump out of the constructs of WebAssembly")
+}
+
+jump :: fn(e: ^Wasm, depth: u32) needs Alloc {
+    e.op_n(W_BR, depth);
+    if depth is 0 { e.br_end = e.out.len }
+}
+
+/// The code of the function as nested constructs.
+structured :: fn(e: ^Wasm) needs Alloc {
+    e.tasks.push(.Tree(e.f.order[0]));
+    while t? = e.tasks.pop() {
+        match t {
+            .Tree(b) => {
+                if e.loops[b] {
+                    e.open(b, true);
+                    e.tasks.push(.End)
+                }
+                // Those that several jumps go to follow, the last outermost.
+                after := list(u32);
+                for c in e.children[b] { if e.merges[c] { after.push(c) } }
+                after.items.sort_by(fn(x, y: ^const u32) -> bool => e.dom.num[x^] > e.dom.num[y^]);
+                for c in after {
+                    e.open(c, false);
+                    e.tasks.push(.Tree(c));
+                    e.tasks.push(.End)
+                }
+                e.tasks.push(.Body(b))
+            }
+            .Body(b) => e.body(b),
+            .Edge(b, s) => e.edge(b, s),
+            .End => e.close(),
+        }
+    }
+}
+
+/// The code of block `b`; the blocks that it goes on to and that are nowhere else become tasks.
+body :: fn(e: ^Wasm, b: u32) needs Alloc {
+    f := e.f;
+    xs := f.blocks[b].ins.items;
+    for v in xs[..xs.len - 1] {
+        i := &f.ins[v];
+        if e.tree[v] or is_wasm_const(i) { continue }
+        e.statement(v, i)
+    }
+    t := f.ins[xs[xs.len - 1]];
+    if reads_twice(f, &t) { e.set_end = NOWHERE }
+    match t.op {
+        .Jmp => e.edge(b, t.x),
+        .Br => .BrCmp => .BrF => .BrTls => {
+            x := t.x;
+            n := t.n;
+            // Whether the way to `s` is only a jump.
+            only_jump :: fn(s: u32) -> bool => (e.dom.num[s] <= e.dom.num[b] or e.merges[s]) and not e.moves_to(b, s);
+            if only_jump(x) {
+                e.test(&t, false);
+                e.op_n(W_BR_IF, e.depth_of(b, x)?);
+                return e.edge(b, n)
+            }
+            if only_jump(n) {
+                e.test(&t, true);
+                e.op_n(W_BR_IF, e.depth_of(b, n)?);
+                return e.edge(b, x)
+            }
+            // The one that is rare, or else the first, in an `if`.
+            flip := f.blocks[n].cold and not f.blocks[x].cold;
+            e.test(&t, flip);
+            e.open_if();
+            // First the one in the `if`, then its end, then the other.
+            e.tasks.push(.Edge(b, if flip => x else n));
+            e.tasks.push(.End);
+            e.edge(b, if flip => n else x)
+        }
+        .Switch => {
+            e.push_value(t.a);
+            e.const64(i64(t.n));
+            e.op(W_I64_GE_U);
+            e.op_n(W_BR_IF, e.depth_of(b, t.c)?);
+            e.push32(t.a);
+            e.op_n(W_BR_TABLE, t.n);
+            for s in args_of(f, &t) { put_uleb(&e.out, u64(e.depth_of(b, s)?)) }
+            put_uleb(&e.out, u64(e.depth_of(b, t.c)?))
+        }
+        _ => e.wasm_finish(&t),
+    }
+}
+
+/// The end of a block that goes on to no other.
+wasm_finish :: fn(e: ^Wasm, t: ^const Ins) needs Alloc {
+    match t.op {
+        .Ret => {
+            f := e.f;
+            insist(t.c is NONE);
+            if t.b is not NONE {
+                e.push_value(t.b);
+                k := wasm_type(&f.ins[t.b]);
+                if k is WASM_F32 {
+                    e.op(0xbc);
+                    e.widen(false)
+                } else if k is WASM_F64 { e.op(0xbd) } else { insist(k is WASM_I64) }
+                e.op(W_GLOBAL_SET);
+                e.fix(.WasmGlobal, GLOBAL_SECOND)
+            }
+            if f.ret is not .None {
+                insist(t.a is not NONE);
+                e.push_as(t.a, sig_type(f.ret, f.c))
+            }
+            if e.frame > 0 {
+                e.get_local(e.sp);
+                e.const32(e.frame);
+                e.op(W_I32_ADD);
+                e.op(W_GLOBAL_SET);
+                e.fix(.WasmGlobal, GLOBAL_SP)
+            }
+            e.op(W_RETURN)
+        }
+        .Trap => e.report_wasm(&e.f.sites[t.x], t.a, t.b, t.c, t.imm),
+        _ => e.op(W_UNREACHABLE),
+    }
+}
+
+/// Pushes the condition of the branch `t`, or with `flip`, the opposite.
+test :: fn(e: ^Wasm, t: ^const Ins, flip: bool) needs Alloc {
+    match t.op {
+        .Br => {
+            i := &e.f.ins[t.a];
+            // The opposite of a comparison is one, too, but for floats.
+            if flip and e.tree[t.a] and i.op is .Cmp {
+                j := i^;
+                j.cc = negate_cc(j.cc);
+                return e.wasm_compare(&j)
+            }
+            if flip and (not e.tree[t.a] or i.op not in (.Fcmp, .Load, .TlsLoad)) {
+                e.push_value(t.a);
+                return e.op(W_I64_EQZ)
+            }
+            e.condition(t.a)
+        }
+        .BrCmp => {
+            j := t^;
+            if flip { j.cc = negate_cc(j.cc) }
+            return e.wasm_compare(&j)
+        }
+        .BrF => e.wasm_fcompare(t),
+        _ => {
+            e.symbol(t.imm.to(u32), 0);
+            e.op(0x28);
+            e.memarg(0)
+        }
+    }
+    if flip { e.op(W_I32_EQZ) }
+}
+
+/// The place of block `b` among the predecessors of `s`.
+pred_place :: fn(f: ^const Fn, b: u32, s: u32) -> usize {
+    slot: usize = 0;
+    for k, p in enumerate(f.blocks[s].preds.items) { if p is b { slot = k } }
+    slot
+}
+
+/// Whether the phis of block `s` need code on the way there from `b`.
+moves_to :: fn(e: ^const Wasm, b: u32, s: u32) -> bool {
+    f := e.f;
+    slot := pred_place(f, b, s);
+    for v in f.blocks[s].ins {
+        i := &f.ins[v];
+        if i.op is not .Phi { break }
+        if e.home[v] is NONE { continue }
+        x := f.pool[i.x + slot.to(u32)];
+        if x is not NONE and (e.home[x] is not e.home[v] or e.tree[x]) { return true }
+    }
+    false
+}
+
+/// Gives the phis of block `s` their values for the way from `b`, all at once.
+set_phis :: fn(e: ^Wasm, b: u32, s: u32) needs Alloc {
+    f := e.f;
+    slot := pred_place(f, b, s);
+    to := list(u32);
+    for v in f.blocks[s].ins {
+        i := &f.ins[v];
+        if i.op is not .Phi { break }
+        if e.home[v] is NONE { continue }
+        x := f.pool[i.x + slot.to(u32)];
+        if x is NONE or (e.home[x] is e.home[v] and not e.tree[x]) { continue }
+        e.push_as(x, wasm_type(i));
+        to.push(e.home[v])
+    }
+    while l? = to.pop() { e.set_local(l) }
+}
+
+/// Goes from block `b` to `s`: by a jump, or with the code of `s` here.
+edge :: fn(e: ^Wasm, b: u32, s: u32) needs Alloc {
+    e.set_phis(b, s);
+    if d? = e.depth_of(b, s) => e.jump(d) else e.tasks.push(.Tree(s))
+}
+
+/// The code of a function whose graph has no nested form: a loop around a jump to the block whose
+/// number is in a variable.
+dispatch :: fn(e: ^Wasm) needs Alloc {
+    f := e.f;
+    e.state = e.types.len.to(u32);
+    e.types.push(WASM_I32);
+    n := f.order.len;
+    number := make_fill(f.blocks.len, u32(0));
+    for k, b in enumerate(f.order.items) { number[b] = k.to(u32) }
+    e.open(NONE, true);
+    for k in 0..n { e.open(f.order[n - 1 - k], false) }
+    e.get_local(e.state);
+    e.op_n(W_BR_TABLE, (n - 1).to(u32));
+    for k in 0..n { put_uleb(&e.out, u64(k)) }
+    for b in f.order {
+        e.close();
+        go :: fn(s: u32) needs Alloc {
+            e.set_phis(b, s);
+            e.const32(i64(number[s]));
+            e.set_local(e.state);
+            e.op_n(W_BR, (e.inside.len - 1).to(u32))
+        };
+        xs := f.blocks[b].ins.items;
+        for v in xs[..xs.len - 1] {
+            i := &f.ins[v];
+            if not e.tree[v] and not is_wasm_const(i) { e.statement(v, i) }
+        }
+        t := f.ins[xs[xs.len - 1]];
+        match t.op {
+            .Jmp => go(t.x),
+            .Br => .BrCmp => .BrF => .BrTls => {
+                e.test(&t, false);
+                e.open_if();
+                go(t.x);
+                e.close();
+                go(t.n)
+            }
+            .Switch => for k in 0..t.n + 1 {
+                // One after the other: such a function is rare.
+                e.set_end = NOWHERE;
+                if k < t.n {
+                    e.push_value(t.a);
+                    e.const64(i64(k));
+                    e.op(W_I64_EQ);
+                    e.open_if()
+                }
+                go(if k < t.n => f.pool[t.x + k] else t.c);
+                if k < t.n { e.close() }
+            }
+            _ => e.wasm_finish(&t),
+        }
+    }
+    e.close()
+}
