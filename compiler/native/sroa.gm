@@ -653,7 +653,7 @@ split_copy :: fn(r: ^Renamer, v: u32, i: ^const Ins) needs Alloc {
         for p in r.infos[sv.0].parts {
             if p.off < sv.1 or p.off >= sv.1 + n { continue }
             x := r.get(p.var);
-            _ = r.put(Ins(op: .Store, ty: part_mem(&p), a: i.a, c: x, imm: (p.off - sv.1).to(i64)))
+            _ = r.put(Ins(op: .Store, ty: part_mem(&p), ty2: i.ty2, a: i.a, c: x, imm: (p.off - sv.1).to(i64)))
         }
         return
     }

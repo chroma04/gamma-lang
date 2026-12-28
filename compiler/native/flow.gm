@@ -1,0 +1,375 @@
+// The shape of the control flow: jumps whose way is known from where they are come from,
+// branches around a few operations, and loops.
+
+/// A loop: the blocks that can go back to `head`, which dominates them.
+Loop :: struct {
+    head: u32,
+    blocks: List(u32),
+    /// Those that go back to `head`.
+    latches: List(u32),
+    /// How many loops it is in, itself included.
+    depth: u32 = 1,
+    /// Whether another loop is in it.
+    outer: bool = false,
+}
+
+/// The loops of `f`, inner ones before those around them.
+find_loops :: fn(f: ^const Fn, dom: ^const Dom) -> List(Loop) needs Alloc {
+    out := list(Loop);
+    // The innermost loop found so far that each block is in.
+    seen := make_fill(f.blocks.len, NONE);
+    k := dom.rpo.len;
+    while k > 0 {
+        k -= 1;
+        h := dom.rpo[k];
+        l := Loop(head: h, blocks: list(u32), latches: list(u32));
+        for p in f.blocks[h].preds { if dom.num[p] is not NONE and dom.dominates(h, p) { l.latches.push(p) } }
+        if l.latches.len is 0 { continue }
+        me := out.len.to(u32);
+        work := list(u32);
+        add :: fn(b: u32) needs Alloc {
+            if seen[b] is me { return }
+            if seen[b] is not NONE { l.outer = true }
+            seen[b] = me;
+            l.blocks.push(b);
+            work.push(b)
+        };
+        seen[h] = me;
+        l.blocks.push(h);
+        for p in l.latches { add(p) }
+        while b? = work.pop() { if b is not h { for p in f.blocks[b].preds { if dom.num[p] is not NONE { add(p) } } } }
+        out.push(l)
+    }
+    depth := make_fill(f.blocks.len, u32(0));
+    for j in 0..out.len {
+        // From the outermost.
+        l := &out[out.len - 1 - j];
+        for b in l.blocks { depth[b] += 1 }
+        l.depth = depth[l.head]
+    }
+    out
+}
+
+/// How many operations a block may have beside its phis to be copied for a jump past it.
+THREAD_SIZE: usize : 4
+
+/// The constant that `v` is where control comes to its block `b` as the `k`th way.
+value_from :: fn(f: ^const Fn, b: u32, k: usize, v: u32, depth: u32 = 0) -> ?i64 {
+    if v is NONE or depth > 4 { return null }
+    i := &f.ins[v];
+    if i.op is .Iconst { return i.imm }
+    here := false;
+    for x in f.blocks[b].ins { if x is v { here = true } }
+    if not here { return null }
+    if i.op is .Phi { return const_of(f, f.pool[i.x + k.to(u32)]) }
+    if i.op not in (.Cmp, .Xor, .And, .Or, .Add, .Ext) { return null }
+    x := value_from(f, b, k, i.a, depth + 1) or return null;
+    if i.op is .Ext { return eval_ext(i.ty, x) }
+    y := if i.b is NONE => i.imm else value_from(f, b, k, i.b, depth + 1) or return null;
+    match i.op {
+        .Cmp => if eval_cc(i.cc, x, y) => 1 else 0,
+        .Xor => x ~ y,
+        .And => x & y,
+        .Or => x | y,
+        _ => x +% y,
+    }
+}
+
+/// Where the jump at the end of `b` goes if control came as the `k`th way, if that is known.
+way_from :: fn(f: ^const Fn, dom: ^const Dom, b: u32, k: usize) -> ?u32 {
+    t := terminator(f, b);
+    if t.op is .Br and f.ins[t.a].op is .Phi and f.pool[f.ins[t.a].x + k.to(u32)] is t.a {
+        // The value that this jump went by the last time, if it is the only way there.
+        p := f.blocks[b].preds[k];
+        for s in (t.x, t.n) { if f.blocks[s].preds.len is 1 and dom.num[p] is not NONE and dom.dominates(s, p) and f.blocks[b].ins.items.index_of(t.a) is not null { return s } }
+    }
+    x := value_from(f, b, k, t.a) or return null;
+    match t.op {
+        .Br => if x is not 0 => t.x else t.n,
+        .BrCmp => {
+            y := if t.b is NONE => t.imm else value_from(f, b, k, t.b) or return null;
+            if eval_cc(t.cc, x, y) => t.x else t.n
+        }
+        .Switch => if x >= 0 and x < i64(t.n) => f.pool[t.x + x.to(u32)] else t.c,
+        _ => null,
+    }
+}
+
+/// Sends control straight to where it goes from the blocks that decide a jump that comes after
+/// others have joined them. Returns whether it changed anything.
+thread_jumps :: fn(f: ^Fn) -> bool needs Alloc {
+    // (Most functions have no such jump.)
+    some := false;
+    for b in f.order {
+        if f.blocks[b].preds.len > 1 and has_phis(f, b) and terminator(f, b).op in (.Br, .BrCmp, .Switch) {
+            some = true;
+            break
+        }
+    }
+    if not some { return false }
+    dom := dominators(f);
+    c := new_cloner(f);
+    any := false;
+    loops := find_loops(f, &dom);
+    for b in dom.rpo {
+        xs := f.blocks[b].ins.items;
+        if f.blocks[b].cold or b is f.order[0] or f.blocks[b].preds.len < 2 or f.ins[xs[0]].op is not .Phi { continue }
+        t := terminator(f, b);
+        if t.op not in (.Br, .BrCmp, .Switch) { continue }
+        n: usize = 0;
+        ok := true;
+        for v in xs[..xs.len - 1] {
+            i := &f.ins[v];
+            if i.op in (.Phi, .Line) { continue }
+            if not is_pure(i.op) { ok = false }
+            if not is_remat(i) { n += 1 }
+        }
+        if not ok or n > THREAD_SIZE or c.is_touched([_]u32(b)[..]) { continue }
+        // A block that was made here comes before it: `dom` does not know that one.
+        fresh := false;
+        for p in f.blocks[b].preds { if usize(p) >= dom.num.len { fresh = true } }
+        if fresh { continue }
+        // The ways in whose way out is known.
+        from := list(u32);
+        to := list(u32);
+        back_all := true;
+        head := false;
+        for k, p in enumerate(f.blocks[b].preds.items) {
+            back := dom.num[p] is not NONE and dom.dominates(b, p);
+            if back { head = true }
+            way := way_from(f, &dom, b, k);
+            twice := false;
+            for j, q in enumerate(f.blocks[b].preds.items) { if q is p and j is not k { twice = true } }
+            if way is null or twice or p is b {
+                if back { back_all = false }
+                continue
+            }
+            from.push(p);
+            to.push(way?)
+        }
+        if from.len is 0 { continue }
+        if head {
+            // All ways back must be known, and lead to one block of the loop, which is its head
+            // then: a loop with two entries would be none to the other passes.
+            if not back_all { continue }
+            inside: usize = 0;
+            for l in loops {
+                if l.head is not b { continue }
+                for_each_target(f, t, fn(s: u32) { if l.blocks.items.index_of(s) is not null { inside += 1 } })
+            }
+            if inside > 1 { continue }
+        }
+        for s in distinct(to.items) {
+            moved := list(u32);
+            for k in 0..from.len { if to[k] is s { moved.push(from[k]) } }
+            copy := c.clone_region([_]u32(b)[..], b, moved.items);
+            decide(f, copy[0], s)
+        }
+        any = true
+    }
+    if any { c.join_copies() }
+    any
+}
+
+/// The elements of `xs`, each once.
+distinct :: fn(xs: []const u32) -> []u32 needs Alloc {
+    out := list(u32);
+    for x in xs { if out.items.index_of(x) is null { out.push(x) } }
+    out.items
+}
+
+/// Makes the jump at the end of `b` one to `to`, which is one of its targets.
+decide :: fn(f: ^Fn, b: u32, to: u32) needs Alloc {
+    t := terminator(f, b)^;
+    gone := list(u32);
+    for_each_target(f, &t, fn(s: u32) needs Alloc { if s is not to { gone.push(s) } });
+    for s in distinct(gone.items) { drop_pred(f, s, b) }
+    // Two ways to the same block become one.
+    n := 0;
+    for p in f.blocks[to].preds { if p is b { n += 1 } }
+    while n > 1 {
+        drop_last(f, to, b);
+        n -= 1
+    }
+    terminator(f, b)^ = Ins(op: .Jmp, x: to)
+}
+
+/// Takes the last way from `p` from the predecessors of `b`.
+drop_last :: fn(f: ^Fn, b: u32, p: u32) {
+    ps := &f.blocks[b].preds;
+    k := ps.len - 1;
+    while ps[k] is not p { k -= 1 }
+    _ = ps.remove(k);
+    for v in f.blocks[b].ins {
+        i := &f.ins[v];
+        if i.op is not .Phi { break }
+        for j in i.x + k.to(u32)..i.x + i.n - 1 { f.pool[j] = f.pool[j + 1] }
+        i.n -= 1
+    }
+}
+
+/// How many operations may be done in vain instead of a jump around them.
+CONVERT_SIZE: usize : 3
+
+/// Makes selections of the values that a branch around a few cheap operations chooses between.
+/// Returns whether there were any.
+convert_branches :: fn(f: ^Fn) -> bool needs Alloc {
+    any := false;
+    dom := dominators(f);
+    j := f.order.len;
+    // Inner ones first.
+    while j > 0 {
+        j -= 1;
+        b := f.order[j];
+        while convert_branch(f, &dom, b) { any = true }
+    }
+    if any { update_preds(f) }
+    any
+}
+
+/// How many operations the arm `x` of a branch does before it goes on to where the arms meet.
+/// `null` if it cannot be done always.
+arm_cost :: fn(f: ^const Fn, x: u32) -> ?usize {
+    if f.blocks[x].preds.len is not 1 or f.blocks[x].cold or terminator(f, x).op is not .Jmp { return null }
+    n: usize = 0;
+    xs := f.blocks[x].ins.items;
+    for v in xs[..xs.len - 1] {
+        i := &f.ins[v];
+        if i.op is .Line { continue }
+        if not is_pure(i.op) or is_float_val(i) or i.op in (.MulHiU, .MulHiS, .TlsAddr) { return null }
+        n += if i.op is .Mul and not (i.b is NONE and i.imm in (3, 5, 9)) => usize(2) else if is_remat(i) or i.op is .Copy => usize(0) else usize(1)
+    }
+    n
+}
+
+convert_branch :: fn(f: ^Fn, dom: ^const Dom, b: u32) -> bool needs Alloc {
+    xs := f.blocks[b].ins.items;
+    if xs.len is 0 { return false }
+    t := f.ins[xs[xs.len - 1]];
+    if t.op not in (.Br, .BrCmp) or t.x is t.n or f.blocks[b].cold { return false }
+    // Where the arms meet; an arm may be empty.
+    x := arm_cost(f, t.x);
+    y := arm_cost(f, t.n);
+    to_x := if x is null => t.x else terminator(f, t.x).x;
+    to_y := if y is null => t.n else terminator(f, t.n).x;
+    meet := NONE;
+    from_x := b;
+    from_y := b;
+    cost: usize = 0;
+    if x is not null and y is not null and to_x is to_y {
+        meet = to_x;
+        from_x = t.x;
+        from_y = t.n;
+        cost = x? + y?
+    } else if x is not null and to_x is t.n {
+        meet = t.n;
+        from_x = t.x;
+        cost = x?
+    } else if y is not null and to_y is t.x {
+        meet = t.x;
+        from_y = t.n;
+        cost = y?
+    } else { return false }
+    if cost > CONVERT_SIZE or meet is b or meet is from_x or meet is from_y { return false }
+    ps := f.blocks[meet].preds.items;
+    kx := ps.index_of(from_x) or return false;
+    ky := ps.index_of(from_y) or return false;
+    // Not where the next jump goes by a value that is known at the end of an arm (`thread_jumps`).
+    next := terminator(f, meet);
+    if next.op in (.Br, .BrCmp, .Switch) and (way_from(f, dom, meet, kx) is not null or way_from(f, dom, meet, ky) is not null) { return false }
+    // One or two values may differ, integers.
+    n: usize = 0;
+    for v in f.blocks[meet].ins {
+        i := &f.ins[v];
+        if i.op is not .Phi { break }
+        p := f.pool[i.x + kx.to(u32)];
+        q := f.pool[i.x + ky.to(u32)];
+        if p is q { continue }
+        if p is NONE or q is NONE or is_float_mt(i.ty) { return false }
+        n += 1
+    }
+    if n is 0 or n > 2 { return false }
+    out := &f.blocks[b].ins;
+    _ = out.pop();
+    for a in (from_x, from_y) {
+        if a is b { continue }
+        ys := f.blocks[a].ins.items;
+        for v in ys[..ys.len - 1] { out.push(v) }
+    }
+    cond := t.a;
+    if t.op is .BrCmp {
+        cond = f.new_ins(Ins(op: .Cmp, cc: t.cc, a: t.a, b: t.b, imm: t.imm));
+        out.push(cond)
+    }
+    for v in f.blocks[meet].ins {
+        i := f.ins[v];
+        if i.op is not .Phi { break }
+        p := f.pool[i.x + kx.to(u32)];
+        q := f.pool[i.x + ky.to(u32)];
+        s := p;
+        if p is not q {
+            s = f.new_ins(Ins(op: .Sel, ty: i.ty, a: p, b: q, c: cond));
+            out.push(s)
+        }
+        f.pool[i.x + kx.to(u32)] = s
+    }
+    out.push(f.new_ins(Ins(op: .Jmp, x: meet)));
+    // The way that is left comes from `b`.
+    f.blocks[meet].preds[kx] = b;
+    last := ky;
+    _ = f.blocks[meet].preds.remove(last);
+    for v in f.blocks[meet].ins {
+        i := &f.ins[v];
+        if i.op is not .Phi { break }
+        for k in i.x + last.to(u32)..i.x + i.n - 1 { f.pool[k] = f.pool[k + 1] }
+        i.n -= 1
+    }
+    for a in (from_x, from_y) {
+        if a is b { continue }
+        f.blocks[a].ins.truncate(0);
+        f.blocks[a].ins.push(f.new_ins(Ins(op: .Unreachable)));
+        f.blocks[a].preds.clear()
+    }
+    if f.blocks[meet].preds.len is 1 and meet is not f.order[0] {
+        // So that the branch before may be converted next: the block goes on as this one.
+        for v in f.blocks[meet].ins {
+            i := &f.ins[v];
+            if i.op is .Phi { i^ = Ins(op: .Copy, ty: i.ty, a: f.pool[i.x]) }
+        }
+    }
+    true
+}
+
+/// How many times the passes on the control flow are repeated, since each makes work for the others.
+FLOW_ROUNDS :: 4
+
+/// Simplifies the control flow of `f`, whose calls are all looked at.
+improve_flow :: fn(f: ^Fn, m: ^const Module) needs Alloc {
+    for _ in 0..FLOW_ROUNDS {
+        a := thread_jumps(f);
+        if a { simplify(f, m, 1) }
+        s := make_switches(f);
+        b := convert_branches(f);
+        if s or b { simplify(f, m, 1) }
+        if not a and not b { break }
+    }
+    loops := false;
+    {
+        dom := dominators(f);
+        loops = find_loops(f, &dom).len > 0
+    }
+    if not loops { return }
+    make_preheaders(f);
+    if hoist(f) { simplify(f, m, 1) }
+    make_preheaders(f);
+    if vectorize(f) { simplify(f, m, 2) }
+    make_preheaders(f);
+    if invert_loops(f) {
+        simplify(f, m, 1);
+        make_preheaders(f);
+        a := hoist(f);
+        b := carry_loads(f);
+        if a or b { simplify(f, m, 1) }
+    }
+    align_loops(f)
+}

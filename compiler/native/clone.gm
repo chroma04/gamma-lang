@@ -1,0 +1,304 @@
+// Copies of blocks: a part of a function that is entered at one block is made once more for some
+// of the ways into it, where more is then known. The values made there have several definitions
+// after that, which are joined by new phis where something past the copies reads them.
+
+/// Copies made in a function, whose values `join_copies` brings back to SSA form.
+Cloner :: struct {
+    f: ^Fn,
+    /// Which copied part each block belongs to (0: none): the originals and the copies have
+    /// numbers of their own.
+    part: List(u32),
+    parts: u32 = 0,
+    /// The definitions of each value that was copied: the value, a block, and the value there.
+    defs: List(Def),
+}
+
+Def :: struct {
+    v: u32,
+    block: u32,
+    /// The value that stands for `v` at the end of `block`.
+    as_: u32,
+}
+
+new_cloner :: fn(f: ^Fn) -> Cloner needs Alloc {
+    c := Cloner(f: f, part: list(u32), defs: list(Def));
+    for _ in 0..f.blocks.len { c.part.push(0) }
+    c
+}
+
+/// Whether some block of `region` was copied already, by a region other than this one.
+is_touched :: fn(c: ^const Cloner, region: []const u32) -> bool {
+    for b in region { if c.part[b] is not 0 { return true } }
+    false
+}
+
+/// Copies the blocks `region`, which are only entered at `head`, for the ways into `head` from
+/// the blocks `moved`. A way back to `head` in the copy leads to the original. Returns the new
+/// block of each block of the region, in its order.
+clone_region :: fn(c: ^Cloner, region: []const u32, head: u32, moved: []const u32) -> []u32 needs Alloc {
+    f := c.f;
+    again := c.part[head] is not 0;
+    if not again {
+        c.parts += 1;
+        for b in region { c.part[b] = c.parts }
+    }
+    blocks := hash_map.hash_map(u32, u32);
+    values := hash_map.hash_map(u32, u32);
+    out := list(u32);
+    for b in region {
+        n := f.new_block();
+        c.part.push(NONE);
+        f.blocks[n].cold = f.blocks[b].cold;
+        f.blocks[n].rest = f.blocks[b].rest;
+        blocks.put(b, n);
+        out.push(n);
+        for v in f.blocks[b].ins {
+            w := f.new_ins(f.ins[v]);
+            f.blocks[n].ins.push(w);
+            values.put(v, w);
+            if has_value(&f.ins[v]) {
+                if not again { c.defs.push(Def(v: v, block: b, as_: v)) }
+                c.defs.push(Def(v: v, block: n, as_: w))
+            }
+        }
+    }
+    value :: fn(x: u32) -> u32 => if x is NONE => NONE else (values.get(x & ~ARG_FLAGS) or x & ~ARG_FLAGS) | (x & ARG_FLAGS);
+    // Where the copy of a jump to `t` goes.
+    target :: fn(t: u32) -> u32 => if t is head => t else blocks.get(t) or t;
+    for k, b in enumerate(region) {
+        n := out[k];
+        preds := f.blocks[b].preds.items;
+        // The places of the ways into the copy.
+        kept := list(usize);
+        for j, p in enumerate(preds) {
+            if b is not head or moved.index_of(p) is not null { kept.push(j) }
+        }
+        for j in kept { f.blocks[n].preds.push(if b is head => preds[j] else blocks.get(preds[j]) or preds[j]) }
+        for w in f.blocks[n].ins {
+            i := f.ins[w];
+            if i.op is .Phi {
+                if kept.len is 1 {
+                    x := f.pool[i.x + kept[0].to(u32)];
+                    f.ins[w] = if x is NONE => Ins(op: if is_float_mt(i.ty) => .Fconst else .Iconst, ty: i.ty) else Ins(op: .Copy, ty: i.ty, a: if b is head => x else value(x));
+                    continue
+                }
+                at := f.pool.len.to(u32);
+                for j in kept {
+                    x := f.pool[i.x + j.to(u32)];
+                    f.pool.push(if b is head => x else value(x))
+                }
+                f.ins[w].x = at;
+                f.ins[w].n = kept.len.to(u32);
+                continue
+            }
+            j := &f.ins[w];
+            j.a = value(i.a);
+            j.b = value(i.b);
+            if i.op is .Switch {
+                at := f.pool.len.to(u32);
+                for t in i.x..i.x + i.n { f.pool.push(target(f.pool[t])) }
+                j = &f.ins[w];
+                j.x = at;
+                j.c = target(i.c);
+                continue
+            }
+            j.c = value(i.c);
+            match i.op {
+                .Call => {
+                    at := f.pool.len.to(u32);
+                    for t in i.x..i.x + i.n { f.pool.push(value(f.pool[t])) }
+                    f.ins[w].x = at
+                }
+                .Jmp => { j.x = target(i.x) }
+                .Br => .BrCmp => .BrF => {
+                    j.x = target(i.x);
+                    j.n = target(i.n)
+                }
+                _ => {}
+            }
+        }
+    }
+    // The ways out of the copy.
+    for b in region {
+        n := blocks.get(b)?;
+        t := terminator(f, n)^;
+        for_each_target(f, &t, fn(s: u32) needs Alloc {
+            if s is not head and blocks.get(s) is not null { return }
+            // The way that the original takes there gives the arguments of the phis.
+            from: usize = NOWHERE;
+            for j, p in enumerate(f.blocks[s].preds.items) { if p is b { from = j } }
+            insist(from is not NOWHERE);
+            f.blocks[s].preds.push(n);
+            for v in f.blocks[s].ins {
+                i := f.ins[v];
+                if i.op is not .Phi { break }
+                at := f.pool.len.to(u32);
+                for j in i.x..i.x + i.n { f.pool.push(f.pool[j]) }
+                f.pool.push(value(f.pool[i.x + from.to(u32)]));
+                f.ins[v].x = at;
+                f.ins[v].n = i.n + 1
+            }
+        })
+    }
+    // The ways into it.
+    entry := blocks.get(head)?;
+    for p in moved {
+        t := terminator(f, p);
+        if t.op is .Switch {
+            for j in t.x..t.x + t.n { if f.pool[j] is head { f.pool[j] = entry } }
+            if t.c is head { t.c = entry }
+        } else {
+            if t.x is head { t.x = entry }
+            if t.op is not .Jmp and t.n is head { t.n = entry }
+        }
+        drop_pred(f, head, p)
+    }
+    at: usize = 0;
+    while f.order[at] is not head { at += 1 }
+    order := list(u32);
+    order.reserve(f.order.len + out.len);
+    order.extend(f.order[..at]);
+    order.extend(out.items);
+    order.extend(f.order[at..]);
+    f.order = order;
+    out.items
+}
+
+/// Takes `p` from the predecessors of `b`, with the arguments of phis for it.
+drop_pred :: fn(f: ^Fn, b: u32, p: u32) {
+    ps := &f.blocks[b].preds;
+    k: usize = 0;
+    while k < ps.len {
+        if ps[k] is not p {
+            k += 1;
+            continue
+        }
+        _ = ps.remove(k);
+        for v in f.blocks[b].ins {
+            i := &f.ins[v];
+            if i.op is not .Phi { break }
+            for j in i.x + k.to(u32)..i.x + i.n - 1 { f.pool[j] = f.pool[j + 1] }
+            i.n -= 1
+        }
+    }
+}
+
+/// What `join_copies` knows of the value it is at.
+Joiner :: struct {
+    f: ^Fn,
+    /// The value at the start and at the end of each block, if `*_of` is the number of this one.
+    start: []u32,
+    start_of: []u32,
+    end: []u32,
+    end_of: []u32,
+    round: u32 = 0,
+    ty: Mt = .I64,
+    made: List(u32),
+}
+
+/// The value at the end of `b`.
+value_after :: fn(j: ^Joiner, b: u32) -> u32 needs Alloc => if j.end_of[b] is j.round => j.end[b] else j.value_before(b)
+
+/// The value at the start of `b`; a phi for it if several ways lead there.
+value_before :: fn(j: ^Joiner, b: u32) -> u32 needs Alloc {
+    if j.start_of[b] is j.round { return j.start[b] }
+    f := j.f;
+    // Up to where something is known or ways join.
+    top := b;
+    while j.start_of[top] is not j.round and f.blocks[top].preds.len is 1 and j.end_of[f.blocks[top].preds[0]] is not j.round and f.blocks[top].preds[0] is not b { top = f.blocks[top].preds[0] }
+    r := NONE;
+    if j.start_of[top] is j.round { r = j.start[top] } else if f.blocks[top].preds.len is 1 {
+        r = j.value_after(f.blocks[top].preds[0])
+    } else if f.blocks[top].preds.len > 1 {
+        n := f.blocks[top].preds.len;
+        at := f.pool.len.to(u32);
+        for _ in 0..n { f.pool.push(NONE) }
+        r = f.new_ins(Ins(op: .Phi, ty: j.ty, x: at, n: n.to(u32)));
+        f.blocks[top].ins.insert(0, r);
+        j.made.push(r);
+        j.start_of[top] = j.round;
+        j.start[top] = r;
+        for k in 0..n {
+            x := j.value_after(f.blocks[top].preds[k]);
+            f.pool[at + k.to(u32)] = x
+        }
+    }
+    j.start_of[top] = j.round;
+    j.start[top] = r;
+    j.start_of[b] = j.round;
+    j.start[b] = r;
+    r
+}
+
+/// The type of the value of `i` in a phi.
+phi_type :: fn(f: ^const Fn, v: u32) -> Mt {
+    i := &f.ins[v];
+    if not is_float_val(i) { return .I64 }
+    if i.op in (.Vop, .Vop1, .Vshi) => .V128 else i.ty
+}
+
+/// Joins the definitions of the values that were copied where they are read outside of the
+/// copies.
+join_copies :: fn(c: ^Cloner) needs Alloc {
+    f := c.f;
+    update_preds(f);
+    if c.defs.len is 0 { return }
+    n := f.ins.len;
+    c.defs.items.sort_by(fn(a, b: ^const Def) -> bool => a.v < b.v);
+    first := make_fill(n, NONE);
+    home := make_fill(n, NONE);
+    for k, d in enumerate(c.defs.items) {
+        if first[d.v] is NONE { first[d.v] = k.to(u32) }
+        if d.as_ is d.v { home[d.v] = d.block }
+    }
+    // Where each is read: instruction, its block, and for phis the place of the argument.
+    Read :: struct { v: u32, ins: u32, block: u32, arg: u32 = NONE };
+    reads := list(Read);
+    for b in f.order {
+        for v in f.blocks[b].ins {
+            i := &f.ins[v];
+            note :: fn(x: u32) needs Alloc { if first[x] is not NONE and c.part[home[x]] is not c.part[b] { reads.push(Read(v: x, ins: v, block: b)) } };
+            if i.op is .Phi {
+                for k, p in enumerate(f.blocks[b].preds.items) {
+                    x := f.pool[i.x + k.to(u32)];
+                    if x is not NONE and first[x] is not NONE and c.part[home[x]] is not c.part[p] { reads.push(Read(v: x, ins: v, block: p, arg: k.to(u32))) }
+                }
+            } else {
+                for_each_operand(f, i, fn(x: u32) needs Alloc { note(x) })
+            }
+        }
+    }
+    reads.items.sort_by(fn(a, b: ^const Read) -> bool => a.v < b.v or (a.v is b.v and a.ins < b.ins));
+    m := f.blocks.len;
+    j := Joiner(f: f, start: make_fill(m, NONE), start_of: make_fill(m, u32(0)), end: make_fill(m, NONE), end_of: make_fill(m, u32(0)), made: list(u32));
+    last := NONE;
+    for r in reads {
+        if r.v is not last {
+            last = r.v;
+            j.round += 1;
+            j.ty = phi_type(f, r.v);
+            k := usize(first[r.v]);
+            while k < c.defs.len and c.defs[k].v is r.v {
+                j.end_of[c.defs[k].block] = j.round;
+                j.end[c.defs[k].block] = c.defs[k].as_;
+                k += 1
+            }
+        }
+        x := if r.arg is not NONE => j.value_after(r.block) else j.value_before(r.block);
+        i := &f.ins[r.ins];
+        if r.arg is not NONE {
+            f.pool[i.x + r.arg] = x;
+            continue
+        }
+        if x is NONE {
+            // No way from a definition leads here: any value does.
+            x = f.new_ins(Ins(op: if is_float_mt(j.ty) => .Fconst else .Iconst, ty: j.ty));
+            f.blocks[f.order[0]].ins.insert(0, x);
+            i = &f.ins[r.ins]
+        }
+        if i.a is r.v { i.a = x }
+        if i.b is r.v { i.b = x }
+        if i.c is r.v and i.op is not .Switch { i.c = x }
+        if has_args(i.op) { for k in i.x..i.x + i.n { if f.pool[k] & ~ARG_FLAGS is r.v and f.pool[k] is not NONE { f.pool[k] = x | (f.pool[k] & ARG_FLAGS) } } }
+    }
+}

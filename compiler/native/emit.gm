@@ -82,6 +82,8 @@ Emitter :: struct {
     unwinds: List(Unwind),
     leaves: List(Unwind),
     exits: List(u32),
+    /// x86-64: where there is padding before the heads of loops.
+    pads: List(u32),
     fails: List((u32, i64)),
     /// AArch64: the size of the area where the registers are saved, and where a function that
     /// saves none keeps the return address when a check fails (-1: nowhere).
@@ -213,6 +215,7 @@ emit_with :: fn(m: ^Module, f: ^Fn, ra: ^const Regs, far: bool) -> ?Code needs A
         unwinds: list(Unwind),
         leaves: list(Unwind),
         exits: list(u32),
+        pads: list(u32),
         fails: list((u32, i64)),
         area: area,
         link_at: link_at,
@@ -225,6 +228,13 @@ emit_with :: fn(m: ^Module, f: ^Fn, ra: ^const Regs, far: bool) -> ?Code needs A
     for k in 0..f.order.len {
         b := f.order[k];
         e.next = if k + 1 < f.order.len => f.order[k + 1] else NONE;
+        if f.blocks[b].aligned {
+            if f.arch is .X64 {
+                // How much is needed is known when the jumps before it are.
+                e.pads.push(e.out.out.len.to(u32));
+                nops(&e.out.out, usize(LOOP_PAD))
+            } else { while e.out.out.len % 16 is not 0 { e.out.w32(NOP_A64) } }
+        }
         e.labels[b] = e.out.out.len.to(u32);
         e.block(b, k is 0)
     }
@@ -374,6 +384,11 @@ same_loc :: fn(a, b: Loc) -> bool {
     false
 }
 
+in_register :: fn(a: Loc) -> bool => match a {
+    .Reg(_) => true,
+    _ => false,
+}
+
 /// Does the moves `ms` as if at once. The flags stay as they are if `keep`.
 parallel :: fn(e: ^Emitter, ms: []const PMove, keep: bool = true) needs Alloc {
     if ms.len is 0 { return }
@@ -401,12 +416,16 @@ parallel :: fn(e: ^Emitter, ms: []const PMove, keep: bool = true) needs Alloc {
         }
         if any or left.len is 0 { continue }
         // Only cycles are left. Break one: its first destination's value goes to a scratch
-        // register, and whoever reads it reads that. The integer scratch register is needed for
-        // moves from memory to memory.
+        // register, and whoever reads it reads that. The integer scratch register is the faster
+        // one, unless it is needed for moves from memory to memory.
         m := left[0];
         t := e.cpu.cycle;
+        if .Reg(d) = m.dst and not is_xmm(d) {
+            t = if e.f.arch is .X64 => R11 else X16;
+            for x in left { if not in_register(x.dst) and not in_register(x.src) { t = e.cpu.cycle } }
+        }
         e.load_loc(t, m.dst, true);
-        e.cycle = true;
+        e.cycle = is_xmm(t);
         for j in 0..left.len { if same_loc(left[j].src, m.dst) { left[j].src = .Reg(t) } }
     }
     e.cycle = false;
@@ -638,13 +657,16 @@ branch :: fn(e: ^Emitter, b: u32, code: u8, x: u32, n: u32) needs Alloc {
         if x is not e.next { e.jmp_to(x) }
         return
     }
+    // The way back to the start of a loop takes one jump, not two.
+    back := e.labels[x] is not NO_LABEL;
     l := e.label();
-    e.jump_if(code, l);
-    e.parallel(mn.items);
-    e.jmp_to(n);
+    e.jump_if(if back => code ~ 1 else code, l);
+    e.parallel(if back => mx.items else mn.items);
+    e.jmp_to(if back => x else n);
     e.place(l);
-    e.parallel(mx.items);
-    if x is not e.next { e.jmp_to(x) }
+    e.parallel(if back => mn.items else mx.items);
+    last := if back => n else x;
+    if last is not e.next { e.jmp_to(last) }
 }
 
 /// A call: the moves of the arguments, the call and those of the results.

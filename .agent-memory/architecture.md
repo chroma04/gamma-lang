@@ -67,6 +67,14 @@ non-obvious mechanics needed to modify the compiler safely.
   a needless `Ext` in `isel.gm` only); >64-bit ints are 16-byte memory pairs; `f16` is its bits
   as `U16`; no `.Copy` may reach the emitter (`drop_copies`); phi args may be `NONE`; with any
   vector op in a function every home is 16 bytes (`Emitter.wide`).
+- `FINAL` (`ty2` of `Store`/`MemCopy`, `spec.gm`) marks frame memory written once; `Param.ty2` is the
+  integer type of a Gamma parameter (`range_of` trusts it), never of an exported function's.
+- `&f.ins[v]` and `terminator(..)` dangle after `new_ins` (`invent`, `emit`): copy with `^`. The Safe self-build
+  (`selfhost`) finds it.
+- `vectorize` needs loops tested at the head: it runs before `invert_loops`. `round.gm` flattens the
+  body to `z.xs` (read instructions with `z.view`, which replaces inner phis; `invent` makes ones
+  that are in no block). All is computed before any store, so a bad lane can go back to the old loop.
+  `Block.rest` marks loops left over, not to be vectorized again.
 - F32/F64 values may feed vector ops: only their first lane is defined.
 - Slots aligned > 16 are over-allocated and aligned in `isel.gm`, only if they survive SROA.
 - `rt_native.c` `_Static_assert`s mirror the offsets in `lower_fn.gm`/`lower_type.gm`.

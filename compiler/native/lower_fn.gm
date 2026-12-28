@@ -957,7 +957,7 @@ lower_fn :: fn(g: ^Gen, f, spec_: u32) -> Unsup!() needs sema.Load {
     b.span = def.span;
     b.f.inline = def.hints.inline;
     b.f.cold = def.hints.cold;
-    b.f.probe = true;
+    b.f.probe = g.opts.checks or g.opts.safe;
     b.returns(g.passing(def.ret));
     // The parameters as they come.
     if g.passing(def.ret) is .Address { b.out = b.param(.I64) }
@@ -1017,6 +1017,11 @@ lower_fn :: fn(g: ^Gen, f, spec_: u32) -> Unsup!() needs sema.Load {
             continue
         }
         if got[k] is not .Unit { b.store_at(t, b.local_addr(p), got[k]) }
+        if .Fn(_) = g.kind_of(t) and .At(_) = got[k] {
+            // Function values in the frame, where functions inside this one find them.
+            i := &b.f.ins[b.f.ins.len - 1];
+            if i.op is .MemCopy { i.ty2 = FINAL }
+        }
     }
     b.function_body(&lf);
     if x? = b.failed { return !x }

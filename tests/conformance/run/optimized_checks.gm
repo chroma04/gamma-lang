@@ -1,0 +1,126 @@
+// Loops with checked arithmetic and bounds give the same results however many rounds are done at
+// once (§13.2), also close to where the checks would fail.
+N :: 75
+
+fold :: fn(T: type, a: []const T) -> u64 where Int(T) {
+    h: u64 = 7;
+    for x in a { h = (h ~ x.wrap(u64)) *% 1099511628211 }
+    h
+}
+
+#noinline
+add_all :: fn(T: type, to: []T, a, b: []const T) where Int(T) {
+    for i in 0..to.len { to[i] = a[i] + b[i] }
+}
+
+#noinline
+sub_all :: fn(T: type, to: []T, a, b: []const T) where Int(T) {
+    for i in 0..to.len { to[i] = a[i] - b[i] }
+}
+
+#noinline
+scale :: fn(T: type, to: []T, a: []const T, by: T) where Int(T) {
+    for i in 0..to.len { to[i] = a[i] * by }
+}
+
+/// Adds only where that does not overflow.
+#noinline
+add_some :: fn(T: type, to: []T, a: []const T) where Int(T) {
+    for i in 0..to.len {
+        x := a[i];
+        to[i] = if x <= @max_value(T) - 3 => x + 3 else x
+    }
+}
+
+/// A row of a table.
+#noinline
+row :: fn(to: []i32, m: []const i32, k, n: usize) {
+    for j in 0..n { to[j] = m[k * n + j] - 3 }
+}
+
+/// The differences of neighbours, from `first` on.
+#noinline
+steps :: fn(to: []i32, a: []const i32, first: usize) {
+    for i in first..a.len { to[i] = a[i] - a[i - 1] }
+}
+
+#noinline
+total :: fn(T: type, S: type, a: []const T, s: S) -> S where Int(T), Int(S) {
+    n := s;
+    for x in a { n += x.to(S) }
+    n
+}
+
+#noinline
+blur :: fn(to: []u8, a: []const u8, w, y: usize) {
+    for x in 1..w - 1 {
+        s := u32(a[y * w + x - 1]) + 2 * u32(a[y * w + x]) + u32(a[y * w + x + 1]);
+        to[y * w + x] = (s / 4).to(u8)
+    }
+}
+
+all_of :: fn(T: type) needs Out where Int(T) {
+    a: [N]T = ---;
+    b: [N]T = ---;
+    // The largest and the smallest sums that there can be.
+    for i in 0..N {
+        k := (i * 37 % 50).to(T);
+        a[i] = if i % 3 is 0 => @max_value(T) - k else @min_value(T) + 50 + k;
+        b[i] = if i % 3 is 0 => k else @max_value(T) - 101 - @max_value(T) / 2
+    }
+    h: u64 = 0;
+    for n in 0..N {
+        to := [N]T(..5);
+        add_all(to[..n], a[..n], b[..n]);
+        h = h *% 31 +% fold(to[..]);
+        sub_all(to[..n], to[..n], b[..n]);
+        h = h *% 31 +% fold(to[..]);
+        add_some(to[..n], a[..n]);
+        h = h *% 31 +% fold(to[..]);
+        for i in 0..n { to[i] = @max_value(T) / 3 - (i % 5).to(T) }
+        scale(to[..n], to[..n], 3);
+        h = h *% 31 +% fold(to[..])
+    }
+    print("{} {}\n", @type_name(T), h)
+}
+
+main :: fn() needs Out {
+    all_of(u8);
+    all_of(i8);
+    all_of(u16);
+    all_of(i16);
+    all_of(u32);
+    all_of(i32);
+    all_of(u64);
+    all_of(i64);
+    m: [N * 4]i32 = ---;
+    for i in 0..m.len { m[i] = (i * 7919 % 1000).to(i32) - 500 }
+    h: u64 = 0;
+    for n in 0..N {
+        for k in 0..4 {
+            to := [N]i32(..1);
+            row(to[..], m[..], k, n);
+            h = h *% 31 +% fold(to[..])
+        }
+        to := [N]i32(..1);
+        for first in 1..5 { steps(to[..], m[..n], first) }
+        h = h *% 31 +% fold(to[..])
+    }
+    print("rows {}\n", h);
+    x: [N * 4]u8 = ---;
+    for i in 0..x.len { x[i] = (i * 57 % 256).to(u8) }
+    for w in 2..N {
+        y := [N * 4]u8(..1);
+        for k in 0..4 { blur(y[..], x[..], w, k) }
+        h = h *% 31 +% fold(y[..])
+    }
+    print("blur {}\n", h);
+    // Sums that end where their types do.
+    for n in [_]usize(0, 1, 15, 16, 17, 40, 64, 75) {
+        a := x[..n];
+        s := total(a, 0u32);
+        i: [N]i16 = ---;
+        for k in 0..n { i[k] = -x[k].to(i16) }
+        print("{} {} {} {} {}\n", n, total(a, u32.max - s), total(a, u64.max - s.to(u64)), total(i[..n], i32.min + s.to(i32)), total(i[..n], i64.min + s.to(i64)))
+    }
+}

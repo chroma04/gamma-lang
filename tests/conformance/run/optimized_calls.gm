@@ -1,0 +1,76 @@
+//! mode: fast
+// Functions that are given function values do what those say, also when copies of them are made for
+// the values that calls give (§11.6): values without and with context, inside other values, passed
+// on in recursion, chosen while running, and set again after a call.
+#noinline
+fold :: fn(a: []const u32, start: u64, f: fn(s: u64, x: u32) -> u64) -> u64 {
+    s := start;
+    for x in a { s = f(s, x) }
+    s
+}
+
+#noinline
+around :: fn(a: []const u32, key: fn(x: u32) -> u32) -> u64 => fold(a, 1, fn(s, x) => s *% 31 +% u64(key(x)))
+
+#noinline
+both :: fn(a: []const u32, f, g: fn(x: u32) -> u32) -> u64 => around(a, fn(x) => f(g(x))) +% around(a, fn(x) => g(f(x)))
+
+#noinline
+walk :: fn(lo, hi: u32, see: fn(x: u32)) {
+    if hi - lo < 3 {
+        for x in lo..hi { see(x) }
+        return
+    }
+    mid := lo + (hi - lo) / 2;
+    walk(lo, mid, see);
+    see(1000 + mid);
+    walk(mid, hi, see)
+}
+
+add_one :: fn(x: u32) -> u32 => x + 1
+
+double :: fn(x: u32) -> u32 => x * 2
+
+#noinline
+pick :: fn(k: u32) -> ^fn(x: u32) -> u32 => if k % 2 is 0 => add_one else double
+
+#noinline
+sorted :: fn(a: []u32, before: fn(x, y: u32) -> bool) {
+    for i in 1..a.len {
+        j := i;
+        while j > 0 and before(a[j], a[j - 1]) {
+            t := a[j];
+            a[j] = a[j - 1];
+            a[j - 1] = t;
+            j -= 1
+        }
+    }
+}
+
+main :: fn() needs Out {
+    a := [_]u32(5, 3, 9, 1, 7, 7, 2, 8);
+    print("{} {}\n", fold(a[..], 0, fn(s, x) => s + u64(x)), fold(a[..], 1, fn(s, x) => s * u64(x)));
+    k: u32 = 3;
+    print("{} ", around(a[..], fn(x) => x * k));
+    k = 4;
+    print("{} {} {}\n", around(a[..], fn(x) => x * k), around(a[..], add_one), around(a[..], double));
+    print("{} {}\n", both(a[..], add_one, double), both(a[..], double, fn(x) => x + k));
+    n: u64 = 0;
+    walk(0, 40, fn(x) { n = n *% 7 +% u64(x) });
+    m: u32 = 0;
+    walk(5, 30, fn(x) { m += x });
+    print("{} {}\n", n, m);
+    for i in 0..3 {
+        f := pick(i);
+        print("{} ", around(a[..], f));
+        f = pick(i + 1);
+        print("{} ", around(a[..], f))
+    }
+    print("\n");
+    sorted(a[..], fn(x, y) => x < y);
+    print("{}\n", a);
+    sorted(a[..], fn(x, y) => x % k > y % k);
+    print("{}\n", a);
+    sorted(a[..], fn(x, y) => x > y);
+    print("{}\n", a)
+}

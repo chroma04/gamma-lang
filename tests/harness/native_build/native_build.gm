@@ -26,6 +26,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "split_builds_reach_thread_local_variables", run: split_builds_reach_thread_locals));
     out.push(kit.Test(name: "native_back_end_builds_are_reproducible", run: native_builds_are_reproducible));
     out.push(kit.Test(name: "native_back_end_refuses_what_it_lacks", run: native_refuses_what_it_lacks));
+    out.push(kit.Test(name: "native_back_end_optimizes", run: native_back_end_optimizes));
     when @target.os is not .Windows {
         out.push(kit.Test(name: "run_reports_a_closed_pipe_as_a_signal_status", run: closed_pipe));
         out.push(kit.Test(name: "run_relinks_when_a_foreign_library_changes", run: relinks_foreign_library));

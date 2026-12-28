@@ -1,0 +1,103 @@
+// Elements that a round of a loop loads and the round before had already, as it loaded or stored the
+// one next to it: they stay in a register.
+
+/// How many values one loop may carry so: each takes a register for all of it.
+CARRY_LIMIT: usize : 4
+
+/// Replaces loads in loops of one block by what the round before had. Returns whether there were
+/// any.
+carry_loads :: fn(f: ^Fn) -> bool needs Alloc {
+    dom := dominators(f);
+    any := false;
+    for l in find_loops(f, &dom) {
+        h := l.head;
+        if l.blocks.len is not 1 or f.blocks[h].cold or f.blocks[h].rest { continue }
+        pre := before_loop(f, &l) or continue;
+        mem := loop_memory(f, &l);
+        if mem.all { continue }
+        z := new_vectorizer(f, h, h, pre);
+        for v in copied(f.blocks[h].ins.items) {
+            i := &f.ins[v];
+            if i.op is not .Phi { break }
+            // A counter, whose value in the next round is that of this one and a constant.
+            z.counter = v;
+            next := f.ins[z.at_end(v)];
+            if next.op is not .Add or next.a is not v or next.b is not NONE { continue }
+            if carry_with(&z, next.imm) { any = true }
+        }
+    }
+    any
+}
+
+/// Replaces the loads whose address goes with the counter of `z`, which grows by `step`.
+carry_with :: fn(z: ^Vectorizer, step: i64) -> bool needs Alloc {
+    f := z.f;
+    xs := copied(f.blocks[z.head].ins.items);
+    // The address of each access.
+    at := list(?Affine);
+    for v in xs {
+        i := &f.ins[v];
+        at.push(if i.op in (.Load, .Store) and i.b is NONE => address_of(z, i) else null)
+    }
+    n: usize = 0;
+    for k, v in enumerate(xs) {
+        l := f.ins[v];
+        // What comes before the load in the first round must not stop the program.
+        if l.op in (.Check, .AddO, .SubO, .MulO) or n is CARRY_LIMIT { break }
+        if l.op is not .Load { continue }
+        a := at[k] or continue;
+        // Whether another access is of other bytes than those of the load at `x`.
+        apart :: fn(j: usize, x: ^const Affine) -> bool {
+            i := &f.ins[xs[j]];
+            y := at[j] or return false;
+            if y.coef is not x.coef or not same_terms(&y, x) { return false }
+            y.off +% mt_size(i.ty).to(i64) <= x.off or x.off +% mt_size(l.ty).to(i64) <= y.off
+        };
+        clear := true;
+        for j in 0..k { if f.ins[xs[j]].op is .Store and not apart(j, &a) { clear = false } }
+        // The place that the next round loads from.
+        next := a;
+        next.off = a.off +% a.coef *% step;
+        j := xs.len;
+        got := NONE;
+        while clear and j > 0 and got is NONE {
+            j -= 1;
+            i := &f.ins[xs[j]];
+            if i.op not in (.Load, .Store) { continue }
+            if y? = at[j] and y.coef is next.coef and y.off is next.off and i.ty is l.ty and j is not k and same_terms(&y, &next) {
+                got = xs[j]
+            } else if i.op is .Store and not apart(j, &next) { clear = false }
+        }
+        if not clear or got is NONE { continue }
+        value := got;
+        s := f.ins[got];
+        if s.op is .Store {
+            // As a load would have it.
+            value = if s.c is NONE => f.new_ins(Ins(op: .Iconst, imm: eval_ext(l.ty, i64(s.x.bits(i32))))) else if is_float_mt(l.ty) => s.c else f.new_ins(Ins(op: .Ext, ty: l.ty, a: s.c));
+            if s.c is NONE and is_float_mt(l.ty) { continue }
+            if value is not s.c { f.blocks[z.head].ins.insert(f.blocks[z.head].ins.len - 1, value) }
+        }
+        // The first one, from before the loop.
+        z.out = z.pre;
+        z.setup = z.pre;
+        jump := f.blocks[z.pre].ins.pop()?;
+        sum := z.emit(Ins(op: .Mul, a: z.at_start(z.counter), imm: a.coef));
+        if a.n > 0 { sum = z.emit(Ins(op: .Add, a: sum, b: z.sum_terms(&a))) }
+        first := z.emit(Ins(op: .Load, ty: l.ty, a: sum, imm: a.off));
+        f.blocks[z.pre].ins.push(jump);
+        x := f.pool.len.to(u32);
+        for p in f.blocks[z.head].preds { f.pool.push(if p is z.pre => first else value) }
+        phi := f.new_ins(Ins(op: .Phi, ty: if is_float_mt(l.ty) => l.ty else .I64, x: x, n: 2));
+        f.blocks[z.head].ins.insert(0, phi);
+        f.ins[v] = Ins(op: .Copy, ty: f.ins[phi].ty, a: phi);
+        n += 1
+    }
+    n > 0
+}
+
+/// The address of the load or store `i`.
+address_of :: fn(z: ^const Vectorizer, i: ^const Ins) -> ?Affine {
+    a := z.affine(i.a) or return null;
+    a.off = a.off +% i.imm;
+    if a.off < -MAX_FAR or a.off > MAX_FAR => null else a
+}

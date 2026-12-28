@@ -43,6 +43,16 @@ Versions and what each kind of change means are described in
   shows each local under its own name and type in gdb and lldb (`print total`, where it is
   `print F.total` through C), also those of the functions around a closure
   ([guide](docs/guide/native-backend.md)).
+- **Checked and Fast builds by the native back end run faster.** Loops over arrays use vector
+  registers, also ones that store only some elements, count, add up, look for the smallest, the
+  largest or the first of something, and in Checked builds ones with checked arithmetic, which traps
+  where it did; what does not
+  change in a loop is computed before it; chains of comparisons become jump tables; a function that
+  calls itself last is a loop; and a function that is given a function value, such as `sort_by`, is
+  compiled for that value, with its call inlined. The 25 programs of `bench/kernels.gm` take as
+  long as with Clang at `-O3` on average, where they took 1.5 times as long, and 8% less time than
+  with it in Checked builds; `sort` and `sort_by_key` are faster than it. The compiler checks itself in 15% less time, and
+  builds by the native back end take 5% longer.
 - **The native back end makes Safe builds for x86-64 Linux** with `--mode=safe
   --backend=native`: every check of a Safe build through C, with the same messages, in programs that
   build in a fraction of the time (a program of 2,000 lines in 0.7 s of processor time instead of

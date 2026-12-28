@@ -96,6 +96,11 @@ V_UZP1: u32 : 0x4e00_1800
 V_UZP2: u32 : 0x4e00_5800
 V_SQXTN: u32 : 0x0e21_4800
 V_SQXTN2: u32 : 0x4e21_4800
+V_SQXTUN: u32 : 0x2e21_2800
+V_SQXTUN2: u32 : 0x6e21_2800
+/// The differences of lanes, without a sign, and the sums of pairs of neighbours in lanes twice the size.
+V_UABD: u32 : 0x6e20_7400
+V_UADDLP: u32 : 0x6e20_2800
 V_USHL: u32 : 0x6e20_4400
 V_SSHL: u32 : 0x4e20_4400
 V_NEG: u32 : 0x6e20_b800
@@ -377,3 +382,6 @@ fmov_imm :: fn(bits: u64, double: bool) -> ?u32 {
     sign := bits >> (if double => u64(63) else 31);
     (sign << 7 | ((bits >> low) & 0x7f)).to(u32)
 }
+
+/// The instruction that does nothing.
+NOP_A64: u32 : 0xd503_201f

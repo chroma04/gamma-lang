@@ -1,0 +1,260 @@
+// Copies of functions for the function value that they are given. A function value is the address
+// of its code with a context, passed as the address of both. Where a call passes one whose code is
+// known, it calls a copy that knows it, and so calls that code directly, or takes it in.
+
+/// That there is the address `imm` bytes past symbol `sym` in memory `off` bytes past parameter word
+/// `param`, or if `through` is not `DIRECT`, past the address that is `through` bytes past the
+/// parameter: the context of a function value may hold function values itself.
+KnownCode :: struct {
+    param: u32,
+    through: i64,
+    off: i64,
+    sym: u32,
+    imm: i64,
+}
+
+DIRECT: i64 : -1
+
+/// The most facts that one copy knows.
+COPY_FACTS: usize : 6
+
+/// The largest function that is copied, and by how many instructions the copies may make a program
+/// larger beside a part of its size.
+SPEC_SIZE: usize : 600
+SPEC_GROWTH: usize : 4000
+SPEC_PART: usize : 5
+
+/// How many blocks before that of a call are searched for what it passes.
+SPEC_BLOCKS: usize : 8
+
+/// A copy: its original, what it knows, and its own number.
+Copied :: struct {
+    of: u32,
+    facts: []const KnownCode,
+    is_: u32,
+}
+
+/// Marks a `Store` or `MemCopy` that sets memory for good: nothing else writes it as long as
+/// something may read it.
+FINAL: Mt : .I64
+
+/// Makes the calls in `f` that pass known functions call copies made for these. Returns whether
+/// there were any.
+specialize_calls :: fn(p: ^Program, f: ^Fn, opts: ^const Options, text: ^List(u8)) -> bool needs Alloc {
+    any := false;
+    for b in f.order {
+        if f.blocks[b].cold { continue }
+        for k, v in enumerate(f.blocks[b].ins.items) {
+            i := f.ins[v];
+            if i.op is not .Call or i.a is not NONE { continue }
+            to := p.known_fn(i.imm) or continue;
+            if p.size[to] is NOWHERE { continue }
+            c := to;
+            // Inlining may have shown more than a copy knows.
+            facts := list(KnownCode);
+            for x in p.copies { if usize(x.is_) is to { c = usize(x.of) } }
+            facts.extend(p.fns[to].known);
+            for x in 0..i.n {
+                if f.pool[i.x + x] is not NONE { p.learn(f, b, k, f.pool[i.x + x] & ~ARG_FLAGS, x, p.fns[c].values_of_fns.items.index_of(x) is not null, &facts) }
+            }
+            kept := p.fns[to].known.len;
+            for j in kept..facts.len {
+                x := facts[j];
+                new := kept < COPY_FACTS and asks(&p.fns[c], &x);
+                for y in facts[..kept] { if y.param is x.param and y.through is x.through and y.off is x.off { new = false } }
+                if new {
+                    facts[kept] = x;
+                    kept += 1
+                }
+            }
+            if kept is p.fns[to].known.len { continue }
+            facts.truncate(kept);
+            s := p.copy_for(c, facts.items, opts, text) or continue;
+            f.ins[v].imm = i64(s);
+            any = true
+        }
+    }
+    any
+}
+
+/// The function that symbol `s` is.
+known_fn :: fn(p: ^const Program, s: i64) -> ?usize {
+    if s < 0 or s.to(usize) >= p.fn_of.len or p.fn_of[s.to(usize)] is NONE { return null }
+    usize(p.fn_of[s.to(usize)])
+}
+
+/// Whether `f` may read what `x` is about, or passes it on.
+asks :: fn(f: ^const Fn, x: ^const KnownCode) -> bool {
+    word := NONE;
+    for v in f.blocks[f.order[0]].ins { if f.ins[v].op is .Param and f.ins[v].x is x.param { word = v } }
+    if word is NONE { return false }
+    first := if x.through is DIRECT => x.off else x.through;
+    for b in f.order {
+        if f.blocks[b].cold { continue }
+        for v in f.blocks[b].ins {
+            i := &f.ins[v];
+            if i.op is .Load and i.a is word and i.b is NONE and i.imm is first { return true }
+            if i.op is .MemCopy and i.b is word { return true }
+            if i.op is .Call { for y in f.args_of(i) { if y & ~ARG_FLAGS is word { return true } } }
+        }
+    }
+    false
+}
+
+/// Adds to `facts` what is known of the argument `arg` of the call at `at` in block `b`, which is
+/// parameter word `x` there. `value`: it is the address of a function value.
+learn :: fn(p: ^const Program, f: ^const Fn, b: u32, at: usize, arg: u32, x: u32, value: bool, facts: ^List(KnownCode)) needs Alloc {
+    a := &f.ins[arg];
+    match a.op {
+        // What this copy knows itself, passed on.
+        .Param => for k in f.known { if k.param is a.x { facts.push(KnownCode(param: x, through: k.through, off: k.off, sym: k.sym, imm: k.imm)) } }
+        .Load => {
+            if a.b is not NONE or f.ins[a.a].op is not .Param { return }
+            for k in f.known { if k.param is f.ins[a.a].x and k.through is a.imm { facts.push(KnownCode(param: x, through: DIRECT, off: k.off, sym: k.sym, imm: k.imm)) } }
+        }
+        .Sym => .Slot => {
+            if a.op is .Slot { learn_final(p.m, f, b, at, arg, x, DIRECT, facts) }
+            if not value { return }
+            if y? = code_in(p.m, f, b, at, arg) { facts.push(KnownCode(param: x, through: DIRECT, off: 0, sym: y.0, imm: y.1)) }
+            if a.op is not .Slot { return }
+            word := p.m.word.to(i64);
+            context := stored_at(p.m, f, b, at, a.x, a.imm + word);
+            if context is not NONE and f.ins[context].op is .Slot { learn_final(p.m, f, b, at, context, x, word, facts) }
+        }
+        _ => {}
+    }
+}
+
+/// The same of the function values that are set for good in the slot that `s` is an address in.
+learn_final :: fn(m: ^const Module, f: ^const Fn, b: u32, at: usize, s: u32, x: u32, through: i64, facts: ^List(KnownCode)) needs Alloc {
+    base := f.ins[s];
+    before(f, b, at, fn(c: u32, k: usize) needs Alloc {
+        i := &f.ins[f.blocks[c].ins[k]];
+        if i.op in (.Store, .MemCopy) and i.ty2 is FINAL and i.b is (if i.op is .Store => NONE else i.b) and f.ins[i.a].op is .Slot and f.ins[i.a].x is base.x {
+            off := f.ins[i.a].imm + (if i.op is .Store => i.imm else 0) - base.imm;
+            found: ?(u32, i64) = null;
+            if i.op is .MemCopy { found = code_in(m, f, c, k, i.b) } else if i.c is not NONE and i.ty is word_mt(m) { found = code_at(m, f, i.c) }
+            for y in facts { if y.param is x and y.through is through and y.off is off { found = null } }
+            if y? = found { facts.push(KnownCode(param: x, through: through, off: off, sym: y.0, imm: y.1)) }
+        }
+        true
+    })
+}
+
+/// Calls `see` on the block and place of each instruction before the one at `at` in block `b`,
+/// backwards as far as there is one way there, until it returns false.
+before :: fn(E: effects, f: ^const Fn, b: u32, at: usize, see: fn(b: u32, k: usize) -> bool needs E) needs E {
+    c := b;
+    k := at;
+    for _ in 0..SPEC_BLOCKS {
+        while k > 0 {
+            k -= 1;
+            if not see(c, k) { return }
+        }
+        if f.blocks[c].preds.len is not 1 { return }
+        c = f.blocks[c].preds[0];
+        k = f.blocks[c].ins.len
+    }
+}
+
+word_mt :: fn(m: ^const Module) -> Mt => if m.word is 4 => .U32 else .I64
+
+/// The function that value `v` is the address of, with a distance from it.
+code_at :: fn(m: ^const Module, f: ^const Fn, v: u32) -> ?(u32, i64) {
+    s := &f.ins[v];
+    if s.op is .Sym and m.is_function(s.x) => (s.x, s.imm) else null
+}
+
+/// The code of the function value at the address `arg`, just before the instruction at `at` in
+/// block `b`.
+code_in :: fn(m: ^const Module, f: ^const Fn, b: u32, at: usize, arg: u32) -> ?(u32, i64) {
+    x := &f.ins[arg];
+    match x.op {
+        .Param => {
+            for k in f.known { if k.param is x.x and k.through is DIRECT and k.off is 0 { return (k.sym, k.imm) } }
+            null
+        }
+        .Sym => {
+            c := load_const(m, x.x, x.imm, word_mt(m)) or return null;
+            if c.op is .Sym and m.is_function(c.x) => (c.x, c.imm) else null
+        }
+        .Slot => {
+            v := stored_at(m, f, b, at, x.x, x.imm);
+            if v is NONE => null else code_at(m, f, v)
+        }
+        _ => null,
+    }
+}
+
+/// The value of the word `off` bytes into slot `s` just before the instruction at `at` in block `b`
+/// (`NONE`: not known).
+stored_at :: fn(m: ^const Module, f: ^const Fn, b: u32, at: usize, s: u32, off: i64) -> u32 {
+    is_it :: fn(v: u32) -> bool => v is not NONE and f.ins[v].op is .Slot and f.ins[v].x is s;
+    // How often the slot's address is known to more than loads and stores.
+    out: i64 = 0;
+    for c in f.order {
+        for v in f.blocks[c].ins {
+            i := &f.ins[v];
+            for_each_operand(f, i, fn(o: u32) { if is_it(o) { out += 1 } });
+            if i.op in (.Load, .Store) and is_it(i.a) { out -= 1 }
+        }
+    }
+    word := m.word.to(i64);
+    got := NONE;
+    before(f, b, at, fn(c: u32, k: usize) -> bool {
+        i := &f.ins[f.blocks[c].ins[k]];
+        match i.op {
+            .Store => {
+                if not is_it(i.a) { return f.ins[i.a].op is .Slot or out <= 1 }
+                if i.b is not NONE { return false }
+                d := f.ins[i.a].imm + i.imm - off;
+                if d is 0 and i.ty is word_mt(m) { got = i.c }
+                d + mt_size(i.ty).to(i64) <= 0 or d >= word
+            }
+            .MemCopy => .MemZero => f.ins[i.a].op is .Slot and not is_it(i.a),
+            .Call => .AtomicSwap => .AtomicAdd => .AtomicCas => out <= 1,
+            _ => true,
+        }
+    });
+    got
+}
+
+same_facts :: fn(a, b: []const KnownCode) -> bool {
+    if a.len is not b.len { return false }
+    for k in 0..a.len {
+        x := &a[k];
+        y := &b[k];
+        if x.param is not y.param or x.through is not y.through or x.off is not y.off or x.sym is not y.sym or x.imm is not y.imm { return false }
+    }
+    true
+}
+
+/// The symbol of the copy of function `c` that knows `facts`, unless it would be too large.
+copy_for :: fn(p: ^Program, c: usize, facts: []const KnownCode, opts: ^const Options, text: ^List(u8)) -> ?u32 needs Alloc {
+    for x in p.copies {
+        if usize(x.of) is not c or not same_facts(x.facts, facts) { continue }
+        p.refs[x.is_] += 1;
+        return p.fns[x.is_].sym
+    }
+    if p.size[c] > SPEC_SIZE or p.grown + p.size[c] > SPEC_GROWTH + p.total / SPEC_PART { return null }
+    p.grown += p.size[c];
+    k := p.fns.len;
+    s := p.m.add_sym(Sym(name: p.m.syms[p.fns[c].sym].name, kind: .Code));
+    f := p.fns[c].copy_fn();
+    f.sym = s;
+    f.known.extend(facts);
+    // Its place, for the calls of itself, which it has first.
+    p.fns.push(with p.m.alloc { f.copy_fn() });
+    while p.fn_of.len <= usize(s) { p.fn_of.push(NONE) }
+    p.fn_of[s] = k.to(u32);
+    p.size.push(NOWHERE);
+    p.slots.push(0);
+    p.recursive.push(false);
+    p.refs.push(1);
+    p.copies.push(Copied(of: c.to(u32), facts: p.fns[k].known.items, is_: k.to(u32)));
+    p.origins.push((s, p.fns[c].sym));
+    optimize_fn(p, &f, opts, k, text);
+    p.fns[k] = with p.m.alloc { f.copy_fn() };
+    p.finished(k, &p.fns[k]);
+    s
+}

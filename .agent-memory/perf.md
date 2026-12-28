@@ -110,8 +110,7 @@ Compilers: Gamma (Clang 18.1 `-O3`), C (GCC 13.3 `-O3`), C++ (G++ 13.3 `-O3`), R
 | **Geomean (all 10)** | — | — | — | — | **0.96×** | **0.94×** | **1.04×** |
 
 ## Native back end vs Clang 18 C (`--mode=fast`, SSE2 both, 4-core Xeon 2.1 GHz, loaded host, CPU time)
-- Run time: nbody 1.0, spectralnorm 1.05, mandelbrot 1.1-1.3, fannkuch 0.84, fasta 1.13, revcomp
-  0.45, knucleotide 1.16, binarytrees 1.1-1.4, pidigits 0.95, regexredux 1.1; geomean 1.0x.
+- Run time: revcomp 0.45, fannkuch 0.84, most others 0.95-1.1, knucleotide 1.13, binarytrees 1.27; geomean 0.95x.
 - Handler clones: binarytrees 2.0 -> 1.5x, distinct-address folding + `#cold` arena refill -> 1.3x.
   Cloning everything that reaches a perform made the compiler 15.7 instead of 9.9 MB and no
   faster: hence `performs_soon`. `AddC`/`SubB`: pidigits 2.1 -> 0.95x (pairing `mul` alone: little).
@@ -123,6 +122,16 @@ Compilers: Gamma (Clang 18.1 `-O3`), C (GCC 13.3 `-O3`), C++ (G++ 13.3 `-O3`), R
   SSE registers for `#simd`, constant aggregates as static data, following decided branches in
   one pass, 16-byte moves in one piece (two 8-byte ones stall store forwarding: mandelbrot
   2.4x), no stack check in leaves.
+- Optimizer round 2 (`bench/kernels.gm`, geomean vs Clang `-O3`): 1.51 -> vectors/LICM/loops tested at
+  the end 1.19 -> switches, bools 1.17 -> tail calls to loops, no stack probe unless checked 1.15 ->
+  register hints, loop alignment 1.13 -> carried loads 1.12 (`levenshtein` 2.0 -> 1.0) -> copies for function
+  values 1.08 (`std_sort` 1.31 -> 0.79) -> byte vectors 1.05. -> flattened rounds (conditional stores, wide
+  sums, min/max, early exits, checked lanes) 0.995 (`floyd` 1.51 -> 0.53). Checked 1.32 -> 1.09 ->
+  0.92 (`blur` 48 -> 5 ms, `floyd` 34 -> 9; Clang cannot vectorize checked loops). Benchmarks Game
+  0.98 -> 0.95. Compiler: `check` -15%, its native build +6%, size +9%. Worst left: `words` 1.5,
+  `shapes` 1.37, `fib` 1.23, `matmul`/`particles` 1.13, `life` 1.12.
+- Dropped: folding loads into more x86-64 operands (no gain); e-graphs (Cranelift reports ~2% run time
+  for 7-8% build time). Cloning for function arguments together with inlining follows Ayers et al. 1997.
 
 ## Native Safe mode (`--mode=safe` vs `--mode=checked`, Clang `-O2`, median of 3)
 - Native back end vs C (Clang), both Safe: `nbody` 1.0×, `fannkuchredux` 0.8×, `binarytrees` 0.85×,

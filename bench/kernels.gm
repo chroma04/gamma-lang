@@ -1,0 +1,595 @@
+//! Ordinary loops and data structures, one after another, each timed on its own.
+//!
+//!     gamma build --mode=fast bench/kernels.gm && ./kernels [NAME]
+
+str :: import "std/str"
+hash_map :: import "std/collections/hash_map"
+
+Rng :: struct { s: u64 }
+
+next :: fn(r: ^Rng) -> u64 {
+    x := r.s;
+    x = x ~ (x <<% 13);
+    x = x ~ (x >> 7);
+    x = x ~ (x <<% 17);
+    r.s = x;
+    x
+}
+
+/// The products of two matrices, by the textbook's three loops.
+matmul :: fn(n: usize) -> u64 needs Alloc {
+    a := make_fill(T: f64, n * n, 0);
+    b := make_fill(T: f64, n * n, 0);
+    c := make_fill(T: f64, n * n, 0);
+    defer {
+        free(a);
+        free(b);
+        free(c)
+    }
+    for i in 0..n * n {
+        a[i] = (i % 7).to(f64);
+        b[i] = (i % 5).to(f64)
+    }
+    for i in 0..n {
+        for j in 0..n {
+            s := 0.0;
+            for k in 0..n { s += a[i * n + k] * b[k * n + j] }
+            c[i * n + j] = s
+        }
+    }
+    c[n + 1].trunc(u64)
+}
+
+/// The same with the loops in the order that suits the cache.
+matmul_ikj :: fn(n: usize) -> u64 needs Alloc {
+    a := make_fill(T: f64, n * n, 1.5);
+    b := make_fill(T: f64, n * n, 2);
+    c := make_fill(T: f64, n * n, 0);
+    defer {
+        free(a);
+        free(b);
+        free(c)
+    }
+    for i in 0..n {
+        for k in 0..n {
+            x := a[i * n + k];
+            row := b[k * n..(k + 1) * n];
+            out := c[i * n..(i + 1) * n];
+            for j in 0..n { out[j] += x * row[j] }
+        }
+    }
+    c[n + 1].trunc(u64)
+}
+
+sieve :: fn(n: usize) -> u64 needs Alloc {
+    composite := make_fill(n + 1, false);
+    defer free(composite);
+    count: u64 = 0;
+    for i in 2..=n {
+        if composite[i] { continue }
+        count += 1;
+        j := i * i;
+        while j <= n {
+            composite[j] = true;
+            j += i
+        }
+    }
+    count
+}
+
+quicksort :: fn(xs: []u32) {
+    if xs.len < 16 {
+        for i in 1..xs.len {
+            x := xs[i];
+            j := i;
+            while j > 0 and xs[j - 1] > x {
+                xs[j] = xs[j - 1];
+                j -= 1
+            }
+            xs[j] = x
+        }
+        return
+    }
+    p := xs[xs.len / 2];
+    i: usize = 0;
+    j := xs.len - 1;
+    while true {
+        while xs[i] < p { i += 1 }
+        while xs[j] > p { j -= 1 }
+        if i >= j { break }
+        t := xs[i];
+        xs[i] = xs[j];
+        xs[j] = t;
+        i += 1;
+        j -= 1
+    }
+    quicksort(xs[..i]);
+    quicksort(xs[i..])
+}
+
+sort_u32 :: fn(n: usize) -> u64 needs Alloc {
+    xs := make_fill(n, u32(0));
+    defer free(xs);
+    r := Rng(s: 88172645463325252);
+    for i in 0..n { xs[i] = r.next().wrap(u32) }
+    quicksort(xs);
+    u64(xs[n / 2])
+}
+
+std_sort :: fn(n: usize) -> u64 needs Alloc {
+    xs := make_fill(n, u64(0));
+    defer free(xs);
+    r := Rng(s: 88172645463325252);
+    for i in 0..n { xs[i] = r.next() }
+    xs.sort();
+    xs[n / 2]
+}
+
+map :: fn(n: usize) -> u64 needs Alloc {
+    m := hash_map.hash_map(u64, u64);
+    defer m.deinit();
+    r := Rng(s: 88172645463325252);
+    for i in 0..n { m.put(r.next() % (u64(n) * 2), u64(i)) }
+    sum: u64 = 0;
+    for i in 0..n * 2 { if v? = m.get(u64(i)) { sum = sum +% v } }
+    sum
+}
+
+/// Counts words and lines of a text, by the byte.
+words :: fn(n: usize) -> u64 needs Alloc {
+    text := make_fill(n, u8(' '));
+    defer free(text);
+    r := Rng(s: 88172645463325252);
+    for i in 0..n {
+        k := r.next() % 32;
+        text[i] = if k < 26 => 'a' + k.to(u8) else if k is 26 => '\n' else ' '
+    }
+    count: u64 = 0;
+    lines: u64 = 0;
+    inside := false;
+    for _ in 0..8 {
+        for c in text {
+            if c is '\n' { lines += 1 }
+            space := c is ' ' or c is '\n' or c is '\t';
+            if not space and not inside { count += 1 }
+            inside = not space
+        }
+    }
+    count * 31 + lines
+}
+
+levenshtein :: fn(n: usize) -> u64 needs Alloc {
+    a := make_fill(n, u8(0));
+    b := make_fill(n, u8(0));
+    row := make_fill(n + 1, u32(0));
+    defer {
+        free(a);
+        free(b);
+        free(row)
+    }
+    r := Rng(s: 88172645463325252);
+    for i in 0..n {
+        a[i] = (r.next() % 4).to(u8);
+        b[i] = (r.next() % 4).to(u8)
+    }
+    for j in 0..=n { row[j] = j.to(u32) }
+    for i in 0..n {
+        prev := row[0];
+        row[0] = i.to(u32) + 1;
+        for j in 0..n {
+            cost: u32 = if a[i] is b[j] => 0 else 1;
+            v := (row[j + 1] + 1).min(row[j] + 1).min(prev + cost);
+            prev = row[j + 1];
+            row[j + 1] = v
+        }
+    }
+    u64(row[n])
+}
+
+queens_at :: fn(n, row: u32, cols, d1, d2: u32) -> u64 {
+    if row is n { return 1 }
+    free_ := ~(cols | d1 | d2) & ((u32(1) << n) - 1);
+    count: u64 = 0;
+    while free_ is not 0 {
+        bit := free_ & (0 -% free_);
+        free_ = free_ & (free_ - 1);
+        count += queens_at(n, row + 1, cols | bit, (d1 | bit) <<% 1, (d2 | bit) >> 1)
+    }
+    count
+}
+
+queens :: fn(n: usize) -> u64 => queens_at(n.to(u32), 0, 0, 0, 0)
+
+crc32 :: fn(n: usize) -> u64 {
+    table: [256]u32 = ---;
+    for i in 0..256 {
+        c := i.to(u32);
+        for _ in 0..8 { c = if c & 1 is 1 => 0xedb8_8320 ~ (c >> 1) else c >> 1 }
+        table[i] = c
+    }
+    crc: u32 = 0xffff_ffff;
+    for i in 0..n { crc = table[(crc ~ i.wrap(u32)) & 0xff] ~ (crc >> 8) }
+    u64(crc)
+}
+
+Particle :: struct {
+    x, y, z: f64,
+    vx, vy, vz: f64,
+    mass: f64,
+}
+
+particles :: fn(n: usize) -> u64 needs Alloc {
+    ps := make_fill(1000, Particle(x: 0, y: 1, z: 2, vx: 1, vy: 0.5, vz: 0.25, mass: 1));
+    defer free(ps);
+    for _ in 0..n {
+        for i in 0..ps.len {
+            p := &ps[i];
+            p.x += p.vx * 0.01;
+            p.y += p.vy * 0.01;
+            p.z += p.vz * 0.01;
+            if p.x > 10 or p.x < 0 { p.vx = -p.vx }
+            if p.y > 10 or p.y < 0 { p.vy = -p.vy }
+            if p.z > 10 or p.z < 0 { p.vz = -p.vz }
+        }
+    }
+    e := 0.0;
+    for p in ps { e += p.x + p.y + p.z }
+    e.trunc(u64)
+}
+
+floyd :: fn(n: usize) -> u64 needs Alloc {
+    d := make_fill(n * n, i32(0));
+    defer free(d);
+    r := Rng(s: 88172645463325252);
+    for i in 0..n * n { d[i] = (r.next() % 1000).to(i32) + 1 }
+    for k in 0..n {
+        for i in 0..n {
+            dik := d[i * n + k];
+            for j in 0..n {
+                t := dik + d[k * n + j];
+                if t < d[i * n + j] { d[i * n + j] = t }
+            }
+        }
+    }
+    s: u64 = 0;
+    for x in d { s += x.to(u64) }
+    s
+}
+
+collatz :: fn(n: usize) -> u64 {
+    best: u64 = 0;
+    for i in 1..n {
+        x := u64(i);
+        steps: u64 = 0;
+        while x is not 1 {
+            x = if x % 2 is 0 => x / 2 else 3 * x + 1;
+            steps += 1
+        }
+        best = best.max(steps)
+    }
+    best
+}
+
+Code :: enum { Push(i64), Add, Mul, Dup, Swap, Pop, Dec, JumpNz(u32), Halt }
+
+Vm :: struct {
+    stack: [64]i64,
+    sp: usize,
+}
+
+push :: fn(v: ^Vm, x: i64) {
+    v.stack[v.sp] = x;
+    v.sp += 1
+}
+
+pop :: fn(v: ^Vm) -> i64 {
+    v.sp -= 1;
+    v.stack[v.sp]
+}
+
+/// A stack machine.
+vm :: fn(n: usize) -> u64 {
+    code := [_]Code(.Push(1), .Push(n.to(i64)), .Swap, .Push(3), .Mul, .Push(7), .Add, .Swap, .Dec, .Dup, .JumpNz(2), .Pop, .Halt);
+    m := Vm(stack: [64]i64(..0), sp: 0);
+    pc: usize = 0;
+    while true {
+        c := code[pc];
+        pc += 1;
+        match c {
+            .Push(x) => m.push(x),
+            .Add => {
+                a := m.pop();
+                m.push(m.pop() +% a)
+            }
+            .Mul => {
+                a := m.pop();
+                m.push(m.pop() *% a)
+            }
+            .Dup => {
+                a := m.pop();
+                m.push(a);
+                m.push(a)
+            }
+            .Swap => {
+                a := m.pop();
+                b := m.pop();
+                m.push(a);
+                m.push(b)
+            }
+            .Pop => { _ = m.pop() }
+            .Dec => m.push(m.pop() - 1),
+            .JumpNz(t) => if m.pop() is not 0 { pc = usize(t) }
+            .Halt => break,
+        }
+    }
+    m.pop().bits(u64)
+}
+
+/// A binary heap.
+heap :: fn(n: usize) -> u64 needs Alloc {
+    h := list(u64);
+    defer h.deinit();
+    r := Rng(s: 88172645463325252);
+    for _ in 0..n {
+        h.push(r.next() >> 20);
+        i := h.len - 1;
+        while i > 0 {
+            p := (i - 1) / 2;
+            if h[p] <= h[i] { break }
+            t := h[p];
+            h[p] = h[i];
+            h[i] = t;
+            i = p
+        }
+    }
+    sum: u64 = 0;
+    while h.len > 0 {
+        sum = sum *% 31 +% h[0];
+        last := h.pop()?;
+        if h.len is 0 { break }
+        h[0] = last;
+        i: usize = 0;
+        while true {
+            c := 2 * i + 1;
+            if c >= h.len { break }
+            if c + 1 < h.len and h[c + 1] < h[c] { c += 1 }
+            if h[i] <= h[c] { break }
+            t := h[c];
+            h[c] = h[i];
+            h[i] = t;
+            i = c
+        }
+    }
+    sum
+}
+
+life :: fn(n: usize) -> u64 needs Alloc {
+    w: usize = 256;
+    a := make_fill(w * w, u8(0));
+    b := make_fill(w * w, u8(0));
+    defer {
+        free(a);
+        free(b)
+    }
+    r := Rng(s: 88172645463325252);
+    for i in 0..w * w { a[i] = (r.next() >> 13 & 1).to(u8) }
+    for _ in 0..n {
+        for y in 1..w - 1 {
+            for x in 1..w - 1 {
+                i := y * w + x;
+                k := a[i - w - 1] + a[i - w] + a[i - w + 1] + a[i - 1] + a[i + 1] + a[i + w - 1] + a[i + w] + a[i + w + 1];
+                b[i] = if k is 3 or (k is 2 and a[i] is 1) => 1 else 0
+            }
+        }
+        t := a;
+        a = b;
+        b = t
+    }
+    s: u64 = 0;
+    for x in a { s += u64(x) }
+    s
+}
+
+fib :: fn(n: usize) -> u64 => if n < 2 => u64(n) else fib(n - 1) + fib(n - 2)
+
+Tree :: struct {
+    key: u64,
+    left: ?^Tree = null,
+    right: ?^Tree = null,
+}
+
+/// An unbalanced search tree.
+tree :: fn(n: usize) -> u64 needs Alloc {
+    nodes := make_fill(n, Tree(key: 0));
+    defer free(nodes);
+    r := Rng(s: 88172645463325252);
+    root: ?^Tree = null;
+    for i in 0..n {
+        x := &nodes[i];
+        x.key = r.next();
+        at := &root;
+        while t? = at^ { at = if x.key < t.key => &t.left else &t.right }
+        at^ = x
+    }
+    depth: u64 = 0;
+    for i in 0..n {
+        p := root;
+        while t? = p {
+            if t.key is nodes[i].key { break }
+            p = if nodes[i].key < t.key => t.left else t.right;
+            depth += 1
+        }
+    }
+    depth
+}
+
+sum_squares :: fn(n: usize) -> u64 needs Alloc {
+    xs := make_fill(4096, u32(0));
+    defer free(xs);
+    for i in 0..xs.len { xs[i] = i.to(u32) }
+    s: u32 = 0;
+    for _ in 0..n { for x in xs { s = s +% x *% x } }
+    u64(s)
+}
+
+dot :: fn(n: usize) -> u64 needs Alloc {
+    a := make_fill(T: f64, 2048, 1.5);
+    b := make_fill(T: f64, 2048, 2);
+    defer {
+        free(a);
+        free(b)
+    }
+    s := 0.0;
+    for _ in 0..n { for i in 0..a.len { s += a[i] * b[i] } }
+    s.trunc(u64)
+}
+
+/// Writes JSON and reads it back.
+json_text :: fn(n: usize) -> u64 needs Alloc {
+    out := list(u8);
+    defer out.deinit();
+    out.extend("[");
+    for i in 0..n {
+        if i > 0 { out.extend(",") }
+        s := str.format("{{\"id\":{},\"name\":\"item {}\",\"tags\":[1,2,3.5,true,null]}}", i, i);
+        out.extend(s);
+        free(s)
+    }
+    out.extend("]");
+    sum: u64 = 0;
+    for c in out { if c is '{' { sum += 1 } }
+    sum + u64(out.len)
+}
+
+evens :: fn(limit: u64) needs Yield(u64) {
+    i: u64 = 0;
+    while i < limit {
+        yield(i);
+        i += 2
+    }
+}
+
+iterate :: fn(n: usize) -> u64 {
+    s: u64 = 0;
+    for x in evens(u64(n)) { if x % 3 is 0 { s += x } }
+    s
+}
+
+Shape :: enum { Circle(f64), Rect(f64, f64), Tri(f64, f64, f64) }
+
+area :: fn(s: ^const Shape) -> f64 => match s^ {
+    .Circle(r) => 3.14159 * r * r,
+    .Rect(w, h) => w * h,
+    .Tri(a, b, c) => (a + b + c) * 0.5,
+}
+
+shapes :: fn(n: usize) -> u64 needs Alloc {
+    xs := list(Shape);
+    defer xs.deinit();
+    for i in 0..1000 { xs.push(if i % 3 is 0 => .Circle(1.5) else if i % 3 is 1 => .Rect(2, 3) else .Tri(3, 4, 5)) }
+    s := 0.0;
+    for _ in 0..n { for i in 0..xs.len { s += area(&xs[i]) } }
+    s.trunc(u64)
+}
+
+/// A filter over an image, with integers.
+blur :: fn(n: usize) -> u64 needs Alloc {
+    w: usize = 512;
+    h: usize = 256;
+    src := make_fill(w * h, u8(0));
+    dst := make_fill(w * h, u8(0));
+    defer {
+        free(src);
+        free(dst)
+    }
+    for i in 0..src.len { src[i] = (i * 7 % 251).to(u8) }
+    for _ in 0..n {
+        for y in 0..h {
+            for x in 1..w - 1 {
+                s := u32(src[y * w + x - 1]) + 2 * u32(src[y * w + x]) + u32(src[y * w + x + 1]);
+                dst[y * w + x] = (s / 4).to(u8)
+            }
+        }
+    }
+    s: u64 = 0;
+    for x in dst { s += u64(x) }
+    s
+}
+
+rot :: fn(x: u32, n: u32) -> u32 => x >> n | x <<% (32 - n)
+
+/// The rounds of SHA-256.
+sha :: fn(n: usize) -> u64 {
+    k: [64]u32 = ---;
+    for i in 0..64 { k[i] = i.to(u32) *% 0x428a_2f98 }
+    h := [8]u32(1, 2, 3, 4, 5, 6, 7, 8);
+    for r in 0..n {
+        w: [64]u32 = ---;
+        for i in 0..16 { w[i] = (r + i).wrap(u32) }
+        for i in 16..64 {
+            s0 := rot(w[i - 15], 7) ~ rot(w[i - 15], 18) ~ (w[i - 15] >> 3);
+            s1 := rot(w[i - 2], 17) ~ rot(w[i - 2], 19) ~ (w[i - 2] >> 10);
+            w[i] = w[i - 16] +% s0 +% w[i - 7] +% s1
+        }
+        v := h;
+        for i in 0..64 {
+            s1 := rot(v[4], 6) ~ rot(v[4], 11) ~ rot(v[4], 25);
+            ch := (v[4] & v[5]) ~ (~v[4] & v[6]);
+            t1 := v[7] +% s1 +% ch +% k[i] +% w[i];
+            s0 := rot(v[0], 2) ~ rot(v[0], 13) ~ rot(v[0], 22);
+            maj := (v[0] & v[1]) ~ (v[0] & v[2]) ~ (v[1] & v[2]);
+            t2 := s0 +% maj;
+            v = [8]u32(t1 +% t2, v[0], v[1], v[2], v[3] +% t1, v[4], v[5], v[6])
+        }
+        for i in 0..8 { h[i] = h[i] +% v[i] }
+    }
+    u64(h[0])
+}
+
+Kernel :: struct {
+    name: string,
+    n: usize,
+    run: ^fn(n: usize) -> u64 needs Alloc,
+}
+
+main :: fn() needs Out + Env + Alloc + Clock {
+    kernels := [_]Kernel(
+        (name: "matmul", n: 300, run: matmul),
+        (name: "matmul_ikj", n: 400, run: matmul_ikj),
+        (name: "sieve", n: 5_000_000, run: sieve),
+        (name: "quicksort", n: 500_000, run: sort_u32),
+        (name: "std_sort", n: 500_000, run: std_sort),
+        (name: "map", n: 500_000, run: map),
+        (name: "words", n: 1_000_000, run: words),
+        (name: "levenshtein", n: 4000, run: levenshtein),
+        (name: "queens", n: 11, run: queens),
+        (name: "crc32", n: 20_000_000, run: crc32),
+        (name: "particles", n: 10_000, run: particles),
+        (name: "floyd", n: 300, run: floyd),
+        (name: "collatz", n: 300_000, run: collatz),
+        (name: "vm", n: 2_000_000, run: vm),
+        (name: "heap", n: 300_000, run: heap),
+        (name: "life", n: 200, run: life),
+        (name: "fib", n: 33, run: fib),
+        (name: "tree", n: 100_000, run: tree),
+        (name: "sum_squares", n: 10_000, run: sum_squares),
+        (name: "dot", n: 20_000, run: dot),
+        (name: "format", n: 100_000, run: json_text),
+        (name: "iterate", n: 50_000_000, run: iterate),
+        (name: "shapes", n: 20_000, run: shapes),
+        (name: "blur", n: 200, run: blur),
+        (name: "sha", n: 50_000, run: sha),
+    );
+    only := Env.args().get(1) or "";
+    for k in kernels {
+        if only.len > 0 and only is not k.name { continue }
+        best: u64 = u64.max;
+        sum: u64 = 0;
+        for _ in 0..5 {
+            t := Clock.wall();
+            sum = k.run(k.n);
+            best = best.min((Clock.wall() - t).to(u64))
+        }
+        print("{} {} {}\n", k.name, best / 1000, sum)
+    }
+}

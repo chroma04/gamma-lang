@@ -64,3 +64,59 @@ native_refuses_what_it_lacks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try t.expect_contains("stderr", out.err, "is for x86-64 and AArch64 Linux, macOS and Windows, and for WASI only so far")
     }
 }
+
+/// The functions of the conformance tests `optimized_*` are still compiled to what they are there
+/// to test: their output is right without any of it.
+native_back_end_optimizes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    if not t.cfg.native { return !t.skip(SKIP_NO_NATIVE) }
+    s := try setup(t, "native-optimizes");
+    // Of the function `name`, which may have copies: operations that some copy has, and one that
+    // none has.
+    cases := [_](struct { file, name, has: string, lacks: string })(
+        (file: "loops", name: "add_arrays", has: ".Load.V128", lacks: ".Call"),
+        (file: "loops", name: "largest", has: ".Store.V128", lacks: ".Call"),
+        (file: "loops", name: "sum_some", has: ".Load.V128", lacks: ".Call"),
+        (file: "loops", name: "blur", has: ".Vop.V128", lacks: ".Call"),
+        (file: "rounds", name: "relax", has: ".Store.V128", lacks: ".Call"),
+        (file: "rounds", name: "nested", has: ".Store.V128", lacks: ".Call"),
+        (file: "rounds", name: "count", has: ".Load.V128", lacks: ".Call"),
+        (file: "rounds", name: "total", has: ".Load.V128", lacks: ".Call"),
+        (file: "rounds", name: "smallest", has: ".Load.V128", lacks: ".Call"),
+        (file: "rounds", name: "find", has: ".Load.V128", lacks: ".Call"),
+        (file: "rounds", name: "classes", has: ".Store.V128", lacks: ".Call"),
+        (file: "checks", name: "add_all", has: ".Store.V128", lacks: ".Call"),
+        (file: "checks", name: "row", has: ".Store.V128", lacks: ".Call"),
+        (file: "checks", name: "blur", has: ".Vop.V128", lacks: ".Call"),
+        (file: "branches", name: "dense", has: ".Switch", lacks: ".BrCmp"),
+        (file: "branches", name: "gcd", has: ".Phi", lacks: ".Call"),
+        (file: "branches", name: "total", has: ".Phi", lacks: ".Call"),
+        (file: "branches", name: "turned", has: ".Rotl", lacks: ".Call"),
+        (file: "branches", name: "divisible", has: ".Rotl", lacks: ".Rem"),
+    );
+    for x in cases {
+        dump := try dumped(t, s.dir, x.file, x.name);
+        try t.check(str.contains(dump, x.has), "`{}` of optimized_{}.gm has no `{}`:\n{}", x.name, x.file, x.has, dump);
+        try t.check(not str.contains(dump, x.lacks), "`{}` of optimized_{}.gm has a `{}`:\n{}", x.name, x.file, x.lacks, dump)
+    }
+    // Each function value has a copy of `around` of its own; two calls give the same one.
+    n := str.count(try dumped(t, s.dir, "calls", "around"), "== ");
+    try t.check(n >= 6, "there are {} copies of `around` in optimized_calls.gm", n)
+}
+
+/// The functions with `name` in their names of the conformance test `optimized_FILE`, as the native
+/// back end has them after all passes.
+dumped :: fn(t: ^kit.T, dir, file, name: string) -> kit.Fail!string needs kit.Run {
+    mode := if file is "checks" => "--mode=checked" else "--mode=fast";
+    c := t.gamma([_]string("build", "--backend=native", mode, "-o", kit.join(dir, "out"), t.repo(str.format("tests/conformance/run/optimized_{}.gm", file))));
+    c.set("GAMMA_CACHE_DIR", kit.join(dir, "cache"));
+    c.set("GAMMA_NATIVE_DUMP", name);
+    text := (try t.run_ok(c)).err;
+    out := list(u8);
+    last := false;
+    for l in str.lines(text) {
+        if l.starts_with("== ") { last = l.ends_with(" after optimize_fn") }
+        if last { out.write("{}\n", l) }
+    }
+    try t.check(out.len > 0, "nothing was written about `{}`", name);
+    string(out.items)
+}

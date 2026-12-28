@@ -1,0 +1,117 @@
+//! mode: fast
+// Chains of comparisons, conditions kept in variables, remainders and calls in tail position mean
+// the same whatever code they become (§8.6, §11.9).
+#noinline
+dense :: fn(x: i32) -> i32 {
+    if x is 3 => 30 else if x is 4 => 41 else if x is 5 => 52 else if x is 6 => 63 else if x is 7 => 30 else if x is 9 => 99 else -1
+}
+
+#noinline
+sparse :: fn(x: i64) -> i64 {
+    match x {
+        -9_000_000_000 => 1,
+        -5 => 2,
+        0 => 3,
+        17 => 4,
+        1000 => 5,
+        123_456_789 => 6,
+        9_000_000_000 => 7,
+        _ => 0,
+    }
+}
+
+#noinline
+twice :: fn(x: u8) -> u32 {
+    // The first of equal cases counts.
+    if x is 'a' { return 1 }
+    if x is 'b' { return 2 }
+    if x is 'a' { return 3 }
+    if x is 'c' { return 4 }
+    if x is 'd' { return 5 }
+    if x is 'b' { return 6 }
+    if x is 255 => 7 else 0
+}
+
+#noinline
+is_word :: fn(c: u8) -> bool => c in ('a', 'e', 'i', 'o', 'u', 'y', '_', '-', '0', '9')
+
+#noinline
+machine :: fn(s: string) -> (u32, u32) {
+    state: u32 = 0;
+    words: u32 = 0;
+    other: u32 = 0;
+    for c in s {
+        if state is 0 {
+            state = if c is ' ' => 0 else if c is '"' => 2 else 1
+        } else if state is 1 {
+            if c is ' ' {
+                words += 1;
+                state = 0
+            }
+        } else if state is 2 { if c is '"' { state = 3 } } else {
+            other += 1;
+            state = 0
+        }
+    }
+    (words, other)
+}
+
+#noinline
+divisible :: fn(x: u32) -> u32 {
+    (if x % 3 is 0 => 1 else 0) + (if x % 10 is 0 => 2 else 0) + (if x % 7 is not 0 => 4 else 0) + (if x % 16 is 0 => 8 else 0)
+}
+
+#noinline
+divisible_signed :: fn(x: i64) -> u32 {
+    (if x % 3 is 0 => 1 else 0) + (if x % 10 is 0 => 2 else 0) + (if x % -7 is 0 => 4 else 0) + (if x % 16 is 0 => 8 else 0)
+}
+
+// Divisors whose magnitude no `i64` has, or that are close to it.
+#noinline
+extremes :: fn(x: i64) -> (i64, i64, i64, bool) => (x / i64.min, x % i64.min, x / (i64.min + 1), x % i64.min is 0)
+
+#noinline
+far :: fn(a: []const u64, d: u64) -> u64 {
+    s: u64 = 0;
+    for i in 0..a.len {
+        j := i.to(u64) +% 0x7fff_ffff_ffff_fff0 -% d;
+        if j < a.len.to(u64) { s = s *% 31 +% a[j.to(usize)] }
+    }
+    s
+}
+
+#noinline
+turned :: fn(x: u32, n: u32) -> u32 => ((x *% 128) | (x >> 25)) +% ((u64(x) << 5).wrap(u32) | (x >> 27)) +% @rotl(x, n)
+
+#noinline
+gcd :: fn(a, b: u64) -> u64 => if b is 0 => a else gcd(b, a % b)
+
+#noinline
+total :: fn(n: u64) -> u64 => if n is 0 => 0 else n + total(n - 1)
+
+#noinline
+swap_args :: fn(a, b, n: u64) -> u64 => if n is 0 => a *% 1000 +% b else swap_args(b, a +% 1, n - 1)
+
+main :: fn() needs Out {
+    for x in -1..12 { print("{} ", dense(x)) }
+    print("{} {}\n", dense(i32.min), dense(i32.max));
+    for x in [_]i64(-9_000_000_000, -5, 0, 17, 1000, 123_456_789, 9_000_000_000, 1, -4, 999, 4_294_967_296, i64.min, i64.max) { print("{} ", sparse(x)) }
+    print("\n");
+    for x in [_]u8(0, 'a', 'b', 'c', 'd', 'e', 254, 255) { print("{} ", twice(x)) }
+    print("\n");
+    n: u32 = 0;
+    for c in 0..256 { if is_word(c.to(u8)) { n = n * 3 + c } }
+    print("{}\n", n);
+    print("{}\n", machine("ab c \"d e\" f gg \"\" h \"x\"y z"));
+    h: u64 = 0;
+    for x in 0..2000 { h = h *% 31 +% u64(divisible(x)) }
+    for x in 0..300 { h = h *% 31 +% u64(divisible(u32.max - x)) }
+    for x in -500..500 { h = h *% 31 +% u64(divisible_signed(x)) }
+    h = h *% 31 +% u64(divisible_signed(i64.min)) *% 31 +% u64(divisible_signed(i64.max));
+    print("{}\n", h);
+    for k in 0..33 { h = h *% 31 +% u64(turned(0x8000_0301, k)) }
+    print("{}\n", h);
+    for x in [_]i64(0, 1, -1, i64.min, i64.min + 1, i64.max) { print("{} ", extremes(x)) }
+    print("{}\n", far([_]u64(1, 2, 3, 4, 5)[..], 0x7fff_ffff_ffff_ffee));
+    print("{} {} {}\n", gcd(1_071_000, 462_000), total(20_000), swap_args(1, 2, 1001))
+}

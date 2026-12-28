@@ -86,7 +86,8 @@ pub Op :: enum {
     /// `c + a * b` and `c - a * b`. Made by instruction selection for AArch64 (`fuse`).
     Madd,
     Msub,
-    /// `a cc b` as 0 or 1; `Fcmp` for floats of type `ty`.
+    /// `a cc b` as 0 or 1; `Fcmp` for floats of type `ty`. After instruction selection for
+    /// x86-64, a comparison whose `scale` is 0 is one of `a & b` with 0.
     Cmp,
     Fcmp,
     /// `a` if `c` is not 0, else `b`. After `isel.gm`, `c` may be `NONE`: the condition is then
@@ -135,7 +136,8 @@ pub Op :: enum {
     Vop,
     /// `op a`.
     Vop1,
-    /// Lanes of `a` shifted by `imm` bits; bits 16 to 18 of `x` are part of the instruction.
+    /// Lanes of `a` shifted by `imm` bits, which is not 0 and less than the lanes have; bits 16 to
+    /// 18 of `x` are part of the instruction.
     Vshi,
     /// An integer made of the sign bits of the lanes of `a`.
     Vmask,
@@ -201,6 +203,10 @@ pub Block :: struct {
     pub preds: List(u32),
     /// Rarely run: its code goes to the end of the function.
     pub cold: bool = false,
+    /// The head of a loop that is done on vectors, or does what is left after one.
+    pub rest: bool = false,
+    /// The head of an inner loop: its code starts at a multiple of 16 bytes.
+    pub aligned: bool = false,
 }
 
 /// A stack slot.
@@ -260,6 +266,10 @@ pub Fn :: struct {
     pub params: List(Mt),
     /// The parameter words that come on the stack even if a register is free.
     pub on_stack: List(u32),
+    /// The parameter words that are addresses of function values, and what is known of these
+    /// (`spec.gm`).
+    pub values_of_fns: List(u32),
+    known: List(KnownCode),
     /// The parameter word that is the address for the result, where that has a register of its
     /// own (`NONE`: none).
     pub result_param: u32 = NONE,
@@ -309,6 +319,8 @@ new_fn :: fn(sym: u32, arch: Arch = .X64, os: Os = .Linux) -> Fn needs Alloc => 
     sites: list(Site),
     params: list(Mt),
     on_stack: list(u32),
+    values_of_fns: list(u32),
+    known: list(KnownCode),
 )
 
 /// Whether parameter word `k` comes on the stack whatever registers are free.
@@ -361,6 +373,8 @@ PXOR: u32 : 0x66ef
 PSUBB: u32 : 0x66f8
 PSUBUSW: u32 : 0x66d9
 PMINUB: u32 : 0x66da
+/// The sums of the differences of bytes, eight each, in two lanes of 8 bytes.
+PSADBW: u32 : 0x66f6
 PMAXUB: u32 : 0x66de
 PMINSW: u32 : 0x66ea
 PMAXSW: u32 : 0x66ee
@@ -371,10 +385,15 @@ PSLLW: u32 : 0x66f1
 PSRLW: u32 : 0x66d1
 PSRAW: u32 : 0x66e1
 PMULLW: u32 : 0x66d5
+PMULUDQ: u32 : 0x66f4
+/// The low halves of the products of lanes of 4 bytes: only on AArch64, as SSE2 has no such
+/// instruction.
+PMULLD: u32 : 0x6640
 PCMPEQB: u32 : 0x6674
 PCMPGTB: u32 : 0x6664
 PACKSSDW: u32 : 0x666b
 PACKSSWB: u32 : 0x6663
+PACKUSWB: u32 : 0x6667
 PUNPCKLBW: u32 : 0x6660
 PUNPCKHBW: u32 : 0x6668
 PMOVMSKB: u32 : 0x66d7

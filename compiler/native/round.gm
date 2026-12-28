@@ -1,0 +1,386 @@
+// A round of a loop as one list of operations, for `vectorize.gm`: branches in it become conditions
+// under which its operations count, the ways out of it conditions for leaving, and its checks bounds
+// for the counter where that says it all, or else tests of lanes.
+
+/// The most blocks that a round may have.
+MAX_ROUND: usize : 16
+
+/// What a round needs of the counter: the index `at` plus the counter is less than `len` (`NONE`:
+/// than `imm`), or if `wraps`, no sum on the way to it is larger than 64 bits have.
+Bound :: struct {
+    at: Affine,
+    len: u32 = NONE,
+    imm: i64 = 0,
+    wraps: bool = false,
+}
+
+/// An index plus the counter from which `by` is subtracted: it must be at least that.
+Floor :: struct { at: Affine, by: i64 }
+
+/// How a phi goes on from round to round.
+SumKind :: enum {
+    /// By sums whose low bits the lanes have.
+    Lanes,
+    /// By adding `x`, where `c` holds; the sum is wider than `x`, and has lanes of 64 bits.
+    Wide,
+    /// It is the smallest or the largest of itself and `x`.
+    Pick,
+}
+
+Sum :: struct {
+    phi: u32,
+    /// Its value at the end of a round.
+    next: u32,
+    kind: SumKind = .Lanes,
+    x: u32 = NONE,
+    c: u32 = NONE,
+    /// The type of a sum that must not overflow (`.None`: it may).
+    checked: Mt = .None,
+    cc: Cc = .Ult,
+    signed: bool = false,
+}
+
+/// The blocks of a round.
+Round :: struct {
+    /// In order, and the condition under which each is reached (`NONE`: always).
+    blocks: List(u32),
+    cond: hash_map.HashMap(u32, u32),
+    /// The condition that each block branches on.
+    branch: hash_map.HashMap(u32, u32),
+}
+
+/// Instruction `v` as the round has it: with the values that stand for phis inside the round.
+view :: fn(z: ^const Vectorizer, v: u32) -> Ins {
+    i := z.f.ins[v];
+    if z.instead.len() is 0 or i.op is .Phi { return i }
+    if i.a is not NONE { i.a = z.stands(i.a) }
+    if i.b is not NONE { i.b = z.stands(i.b) }
+    if i.c is not NONE { i.c = z.stands(i.c) }
+    i
+}
+
+/// What stands for value `v` in the round.
+stands :: fn(z: ^const Vectorizer, v: u32) -> u32 {
+    x := v;
+    while y? = z.instead.get(x) { x = y }
+    x
+}
+
+/// Adds an operation to the round that is in no block.
+invent :: fn(z: ^Vectorizer, i: Ins) -> u32 needs Alloc {
+    v := z.f.new_ins(i);
+    z.xs.push(v);
+    z.member.put(v, true);
+    v
+}
+
+/// The condition that `c` does not hold.
+negated :: fn(z: ^Vectorizer, c: u32) -> u32 needs Alloc {
+    i := z.view(c);
+    if i.op is .Cmp {
+        i.cc = negate_cc(i.cc);
+        return z.invent(i)
+    }
+    z.invent(Ins(op: .Xor, a: c, imm: 1))
+}
+
+/// The condition that both hold; `NONE` holds always.
+both_hold :: fn(z: ^Vectorizer, a, b: u32) -> u32 needs Alloc => if a is NONE => b else if b is NONE or a is b => a else z.invent(Ins(op: .And, a: a, b: b))
+
+/// Lists what a round of loop `l` does, from block `first` on. Returns whether that is possible.
+flatten :: fn(z: ^Vectorizer, l: ^const Loop, dom: ^const Dom, first: u32) -> bool needs Alloc {
+    f := z.f;
+    r := Round(blocks: list(u32), cond: hash_map.hash_map(u32, u32), branch: hash_map.hash_map(u32, u32));
+    n: usize = 0;
+    for b in l.blocks {
+        if f.blocks[b].cold or b is z.head { continue }
+        r.blocks.push(b);
+        n += f.blocks[b].ins.len
+    }
+    if r.blocks.len is 0 or r.blocks.len > MAX_ROUND or n > MAX_BODY * 3 { return false }
+    r.blocks.sort_by(fn(a, b) => dom.num[a^] < dom.num[b^]);
+    if r.blocks[0] is not first { return false }
+    hot :: fn(b: u32) -> bool => r.blocks.items.index_of(b) is not null;
+    for b in r.blocks { for v in f.blocks[b].ins { z.member.put(v, true) } }
+    for b in r.blocks {
+        // How it is reached.
+        from := list(u32);
+        for p in f.blocks[b].preds { if p is z.head or hot(p) { from.push(p) } else if not f.blocks[p].cold { return false } }
+        cond := NONE;
+        if b is not first {
+            if from.len is 0 { return false }
+            ways := list(u32);
+            for p in from {
+                w := r.way(z, p, b) or return false;
+                ways.push(w)
+            }
+            if from.len is 1 { cond = ways[0] } else {
+                // All ways from where they part lead here, or out of the loop.
+                d := dom.idom[b];
+                if hot(d) and not r.avoids(f, d, b, z.latch) { cond = r.cond.get(d)? } else {
+                    cond = ways[0];
+                    for w in ways[1..] { cond = if cond is NONE or w is NONE => NONE else z.invent(Ins(op: .Or, a: cond, b: w)) }
+                }
+            }
+            for v in f.blocks[b].ins {
+                i := f.ins[v];
+                if i.op is not .Phi { break }
+                x := NONE;
+                for k, p in enumerate(from.items) {
+                    a := f.pool[i.x + f.blocks[b].preds.items.index_of(p)?.to(u32)];
+                    if a is NONE { return false }
+                    y := z.stands(a);
+                    if x is NONE or x is y { x = y } else {
+                        if ways[k] is NONE { return false }
+                        x = z.invent(Ins(op: .Sel, ty: i.ty, a: y, b: x, c: ways[k]))
+                    }
+                }
+                z.instead.put(v, x)
+            }
+        } else if from.len is not 1 { return false }
+        r.cond.put(b, cond);
+        xs := f.blocks[b].ins.items;
+        for v in xs[..xs.len - 1] {
+            i := &f.ins[v];
+            if i.op in (.Phi, .Line) { continue }
+            if z.settles(v) {
+                z.same.push(v);
+                z.settled.put(v, NONE);
+                continue
+            }
+            z.xs.push(v);
+            if cond is not NONE { z.guards.put(v, cond) }
+            if z.leaves.len > 0 { z.late.put(v, true) }
+        }
+        t := z.view(xs[xs.len - 1]);
+        match t.op {
+            .Jmp => {
+                if t.x is z.head {
+                    if b is not z.latch { return false }
+                } else if not hot(t.x) { return false }
+            }
+            .Br => .BrCmp => .BrF => {
+                if t.x is t.n or b is z.latch { return false }
+                c := match t.op {
+                    .Br => if is_bool_val(f, t.a) => t.a else z.invent(Ins(op: .Cmp, cc: .Ne, a: t.a)),
+                    .BrCmp => z.invent(Ins(op: .Cmp, cc: t.cc, a: t.a, b: t.b, imm: t.imm)),
+                    _ => z.invent(Ins(op: .Fcmp, ty: t.ty, cc: t.cc, a: t.a, b: t.b)),
+                };
+                r.branch.put(b, c);
+                x := hot(t.x);
+                y := hot(t.n);
+                if x is y {
+                    if not x { return false }
+                    continue
+                }
+                // The other way leaves, at least this kind of loop.
+                c = if x => z.negated(c) else c;
+                to := if x => t.n else t.x;
+                if cond is NONE and z.is_bound(c) { continue }
+                c = z.both_hold(cond, c);
+                out := if l.blocks.items.index_of(to) is null and terminator(f, to).op not in (.Trap, .Unreachable) => &z.leaves else &z.traps;
+                out.push(c)
+            }
+            _ => return false,
+        }
+    }
+    true
+}
+
+/// Whether `v` computes the same in every round and can be done before the loop, with a test instead
+/// of a trap.
+settles :: fn(z: ^const Vectorizer, v: u32) -> bool {
+    i := z.view(v);
+    if not is_pure(i.op) and not (i.op in (.AddO, .SubO, .MulO) and i.ty is .I64 and i.cc is .Ult) { return false }
+    if is_remat(&i) { return false }
+    for x in [3]u32(i.a, i.b, i.c) { if x is not NONE and not z.is_fixed(x) { return false } }
+    true
+}
+
+/// The condition for coming from block `p` to block `b`; `null` if there is none.
+way :: fn(r: ^const Round, z: ^Vectorizer, p, b: u32) -> ?u32 needs Alloc {
+    t := terminator(z.f, p)^;
+    cond := r.cond.get(p) or return null;
+    if t.op is .Jmp { return cond }
+    // What leaves the loop is not counted.
+    if r.blocks.items.index_of(t.x) is null or r.blocks.items.index_of(t.n) is null { return cond }
+    c := r.branch.get(p) or return null;
+    x := t.x is b;
+    z.both_hold(cond, if x => c else z.negated(c))
+}
+
+/// Whether there is a way from block `d` to `last` that does not go through `b`.
+avoids :: fn(r: ^const Round, f: ^const Fn, d, b, last: u32) -> bool needs Alloc {
+    if b is last { return false }
+    seen := hash_map.hash_map(u32, bool);
+    work := list(u32);
+    work.push(d);
+    found := false;
+    while x? = work.pop() {
+        if x is last { found = true }
+        for_each_target(f, terminator(f, x), fn(y: u32) needs Alloc {
+            if y is not b and r.blocks.items.index_of(y) is not null and seen.get(y) is null {
+                seen.put(y, true);
+                work.push(y)
+            }
+        })
+    }
+    found
+}
+
+/// If condition `c` for leaving says that the counter is at its end, notes that as a bound.
+is_bound :: fn(z: ^Vectorizer, c: u32) -> bool needs Alloc {
+    i := z.view(c);
+    if i.op is not .Cmp or i.cc is not .Uge or not z.is_fixed_or_none(i.b) { return false }
+    a := z.affine(i.a) or return false;
+    if a.coef is not 1 or a.off < -MAX_FAR or a.off > MAX_FAR { return false }
+    z.bounds.push(Bound(at: a, len: i.b, imm: i.imm));
+    true
+}
+
+/// Finds what must hold in every round for its checks: bounds for the counter where that says it all,
+/// or else the operations whose lanes are tested.
+find_checks :: fn(z: ^Vectorizer) -> bool needs Alloc {
+    for v in copied(z.xs.items) {
+        i := z.view(v);
+        guard := z.guards.get(v) or NONE;
+        match i.op {
+            .Check => {
+                c := Ins(op: .Cmp, cc: i.cc, a: i.a, b: i.b, imm: i.imm);
+                x := z.invent(c);
+                if z.is_bound(x) { continue }
+                x = z.both_hold(guard, x);
+                z.traps.push(x)
+            }
+            .AddO => .SubO => .MulO => {
+                if v is z.at_end(z.counter) { continue }
+                if i.ty is .I64 and i.cc is .Ult {
+                    a := z.affine(if i.op is .SubO => i.a else v) or Affine(terms: [3]u32(..NONE));
+                    if a.coef is 1 and a.off >= -MAX_FAR and a.off <= MAX_FAR {
+                        // If the first round does not wrap around, the later ones do not either.
+                        k := (if i.b is NONE => i.imm else const_of(z.f, i.b)) or MAX_FAR + 1;
+                        if i.op is .AddO and a.off >= 0 {
+                            z.bounds.push(Bound(at: a, wraps: true));
+                            continue
+                        }
+                        if i.op is .SubO and k >= 0 and k <= MAX_FAR {
+                            z.floors.push(Floor(at: a, by: k));
+                            continue
+                        }
+                    }
+                }
+                z.tested.push(v)
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
+/// Whether the lanes of `v` must be tested: `Wide` sums have tests of their own.
+is_tested :: fn(z: ^const Vectorizer, v: u32) -> bool => z.tested.items.index_of(v) is not null
+
+/// Whether the loads of a loop that is left early may be done for rounds that never come: another
+/// load of the same page has been done, and the first array sets where the pages end.
+reads_ahead :: fn(z: ^const Vectorizer) -> bool {
+    if z.touches.len is 0 or z.touches.len > MAX_AHEAD { return false }
+    for t in z.touches { if t.at.coef is not t.size.to(i64) { return false } }
+    true
+}
+
+/// The most arrays that a loop which is left early reads.
+MAX_AHEAD: usize : 4
+
+/// The size of the smallest pages that memory is protected by.
+PAGE: i64 : 4096
+
+/// How often the round reads value `x`.
+reads_of :: fn(z: ^const Vectorizer, x: u32) -> usize {
+    n: usize = 0;
+    for v in z.xs {
+        if z.live.get(v) is null and z.f.ins[v].op is not .Store { continue }
+        i := z.view(v);
+        for y in [3]u32(i.a, i.b, i.c) { if y is x { n += 1 } }
+    }
+    for s in z.sums { if s.next is x { n += 1 } }
+    for c in z.leaves { if c is x { n += 1 } }
+    for c in z.traps { if c is x { n += 1 } }
+    n
+}
+
+/// Finds out how the `k`th phi goes on. Returns whether vectors can do that.
+sort_out :: fn(z: ^Vectorizer, k: usize) -> bool needs Alloc {
+    f := z.f;
+    s := z.sums[k];
+    if is_float_mt(f.ins[s.phi].ty) { return false }
+    if z.is_wide(&s) or z.is_pick(&s) {
+        z.sums[k] = s;
+        return true
+    }
+    z.is_sum(k)
+}
+
+/// Whether the phi of `s` only has a number added to it in each round that is narrower than it.
+is_wide :: fn(z: ^Vectorizer, s: ^Sum) -> bool needs Alloc {
+    f := z.f;
+    v := s.next;
+    reads: usize = 1;
+    ty: Mt = .I64;
+    for _ in 0..6 {
+        i := z.view(v);
+        if v is not s.next and z.reads_of(v) is not 1 { return false }
+        match i.op {
+            .Ext => {
+                if mt_size(i.ty) < 4 or ty is not .I64 { return false }
+                ty = i.ty;
+                v = i.a
+            }
+            .Sel => {
+                if s.c is not NONE or (i.a is s.phi) is (i.b is s.phi) or not is_bool_val(f, i.c) { return false }
+                reads += 1;
+                s.c = if i.a is s.phi => z.negated(i.c) else i.c;
+                v = if i.a is s.phi => i.b else i.a
+            }
+            .Add => .AddO => {
+                if i.b is NONE { s.x = z.invent(Ins(op: .Iconst, imm: i.imm)) } else if i.a is s.phi { s.x = i.b } else if i.b is s.phi { s.x = i.a } else { return false }
+                if i.b is NONE and i.a is not s.phi { return false }
+                if s.x is s.phi or z.reads_of(s.phi) is not reads { return false }
+                r := z.range_of(s.x);
+                s.signed = r.lo < 0;
+                if not in_lanes(r, 32, s.signed) { return false }
+                if i.op is .AddO {
+                    // Of a sum that is hardly wider, some rounds could always be too many.
+                    s.checked = i.ty;
+                    s.cc = i.cc;
+                    if mt_size(i.ty) < 4 or not in_lanes(r, mt_size(i.ty) * 4, true) { return false }
+                    j := z.tested.items.index_of(v) or return false;
+                    _ = z.tested.remove(j)
+                }
+                need := if ty is .I64 => u64(z.want[s.phi]).max(33) else mt_size(ty) * 8;
+                if i.op is .Add and in_lanes(r, 32, s.signed) and need <= 32 and not in_lanes(r, 16, s.signed) { return false }
+                s.kind = .Wide;
+                return true
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// Whether the phi of `s` is the smallest or the largest of the numbers so far.
+is_pick :: fn(z: ^Vectorizer, s: ^Sum) -> bool needs Alloc {
+    i := z.view(s.next);
+    if i.op is not .Sel or (i.a is s.phi) is (i.b is s.phi) { return false }
+    x := if i.a is s.phi => i.b else i.a;
+    c := z.view(i.c);
+    if c.op is not .Cmp or c.cc in (.Eq, .Ne) or not ((c.a is s.phi and c.b is x) or (c.b is s.phi and c.a is x)) { return false }
+    if z.reads_of(s.phi) is not 2 or z.is_fixed(x) { return false }
+    r := z.range_of(x);
+    q := z.range_of(z.at_start(s.phi));
+    if r is ANY_VALUE or q is ANY_VALUE { return false }
+    s.x = x;
+    s.c = i.c;
+    s.kind = .Pick;
+    z.ranges.put(s.phi, (lo: r.lo.min(q.lo), hi: r.hi.max(q.hi)));
+    true
+}

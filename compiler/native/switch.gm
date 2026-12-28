@@ -1,0 +1,194 @@
+// Chains of comparisons of one value with constants, which a `match` is lowered to: made tables of
+// places to go to, tests of a set of bits, or binary searches.
+
+/// Where a value that is `k` goes.
+Way :: struct {
+    k: i64,
+    to: u32,
+}
+
+/// A chain that is being replaced.
+Chain :: struct {
+    f: ^Fn,
+    v: u32,
+    cold: bool,
+    /// The blocks made for the ways into blocks with phis: (the block gone to, the new one).
+    made: List((u32, u32)),
+    /// Where values that are in no way go.
+    other: u32 = NONE,
+}
+
+/// The least number of ways for a table, and for a set of bits that lead to one place.
+TABLE_WAYS: usize : 4
+SET_WAYS: usize : 3
+/// The least number of ways for a search, and the most that are compared one after the other in it.
+SEARCH_WAYS: usize : 7
+SEARCH_LEAF: usize : 3
+/// How many ways of a table may lead to where the values without one go, for each that does not.
+TABLE_HOLES: u64 : 2
+
+/// Replaces the chains of comparisons in `f` where that is faster. Returns whether it changed
+/// anything.
+make_switches :: fn(f: ^Fn) -> bool needs Alloc {
+    done := make_fill(f.blocks.len, false);
+    any := false;
+    blocks := copied(f.order.items);
+    for b in blocks {
+        if done[b] { continue }
+        ways := list(Way);
+        v := terminator(f, b).a;
+        // The block that each way starts in.
+        from := list(u32);
+        at := b;
+        last := b;
+        other := NONE;
+        while true {
+            t := terminator(f, at);
+            if t.op is not .BrCmp or t.cc not in (.Eq, .Ne) or t.b is not NONE or t.a is not v or t.x is t.n { break }
+            // (A loop may lead back to its start, which is done then.)
+            if ways.len > 0 and (done[at] or f.blocks[at].preds.len is not 1 or not only_jumps(f, at)) { break }
+            done[at] = true;
+            twice := false;
+            for w in ways { if w.k is t.imm { twice = true } }
+            if not twice {
+                ways.push(Way(k: t.imm, to: if t.cc is .Eq => t.x else t.n));
+                from.push(at)
+            }
+            last = at;
+            other = if t.cc is .Eq => t.n else t.x;
+            at = other
+        }
+        if ways.len < SET_WAYS { continue }
+        if not is_worth(ways.items) { continue }
+        c := Chain(f: f, v: v, cold: f.blocks[b].cold, made: list((u32, u32)));
+        for k in 0..ways.len { ways[k].to = c.way_into(ways[k].to, from[k]) }
+        c.other = c.way_into(other, last);
+        ways.items.sort_by(fn(p, q: ^const Way) -> bool => p.k < q.k);
+        _ = f.blocks[b].ins.pop();
+        c.go_on(b, ways.items);
+        any = true
+    }
+    if any { update_preds(f) }
+    any
+}
+
+/// Whether block `b` has nothing but its jump.
+only_jumps :: fn(f: ^const Fn, b: u32) -> bool {
+    xs := f.blocks[b].ins.items;
+    for v in xs[..xs.len - 1] { if f.ins[v].op is not .Line { return false } }
+    true
+}
+
+/// Whether the ways, in any order, are better not compared one by one.
+is_worth :: fn(ways: []const Way) -> bool {
+    lo := ways[0].k;
+    hi := lo;
+    same := true;
+    for w in ways {
+        lo = lo.min(w.k);
+        hi = hi.max(w.k);
+        same = same and w.to is ways[0].to
+    }
+    span := (hi -% lo).bits(u64);
+    ways.len >= SEARCH_WAYS or (ways.len >= TABLE_WAYS and is_dense(span, ways.len)) or (same and span < 64)
+}
+
+/// Whether a table for `n` ways whose values are `span` apart has few holes.
+is_dense :: fn(span: u64, n: usize) -> bool => span < u64(n) * (TABLE_HOLES + 1)
+
+/// The block to go to from the new code instead of from `from` to `to`.
+way_into :: fn(c: ^Chain, to, from: u32) -> u32 needs Alloc {
+    f := c.f;
+    if not has_phis(f, to) { return to }
+    k := f.blocks[to].preds.items.index_of(from)?;
+    for (t, n) in c.made {
+        if t is not to { continue }
+        j := f.blocks[to].preds.items.index_of(n)?;
+        same := true;
+        for v in f.blocks[to].ins {
+            i := &f.ins[v];
+            if i.op is not .Phi { break }
+            if f.pool[i.x + k.to(u32)] is not f.pool[i.x + j.to(u32)] { same = false }
+        }
+        if same { return n }
+    }
+    n := f.new_block();
+    f.blocks[n].cold = f.blocks[to].cold;
+    f.blocks[n].ins.push(f.new_ins(Ins(op: .Jmp, x: to)));
+    f.blocks[n].preds.push(from);
+    f.order.insert(f.order.items.index_of(from)? + 1, n);
+    f.blocks[to].preds[k] = n;
+    c.made.push((to, n));
+    n
+}
+
+/// Adds `i` to block `b`.
+append :: fn(c: ^Chain, b: u32, i: Ins) -> u32 needs Alloc {
+    v := c.f.new_ins(i);
+    c.f.blocks[b].ins.push(v);
+    v
+}
+
+/// A new block after `b`.
+block_after :: fn(c: ^Chain, b: u32) -> u32 needs Alloc {
+    n := c.f.new_block();
+    c.f.blocks[n].cold = c.cold;
+    c.f.order.insert(c.f.order.items.index_of(b)? + 1, n);
+    n
+}
+
+/// Ends block `b` with a jump to where the value goes, whose ways are `ways`, by value.
+go_on :: fn(c: ^Chain, b: u32, ways: []const Way) needs Alloc {
+    if ways.len is 0 {
+        _ = c.append(b, Ins(op: .Jmp, x: c.other));
+        return
+    }
+    lo := ways[0].k;
+    span := (ways[ways.len - 1].k -% lo).bits(u64);
+    places := list(u32);
+    for w in ways { if places.items.index_of(w.to) is null { places.push(w.to) } }
+    // The value from the least one on; if that is little, from 0 on.
+    if places.len <= 2 and span < 64 and ways.len >= SET_WAYS + 2 * (places.len - 1) {
+        near := lo >= 0 and lo.bits(u64) + span < 64;
+        base := if near => 0 else lo;
+        d := if near => c.v else c.append(b, Ins(op: .Add, a: c.v, imm: 0 -% lo));
+        test := c.block_after(b);
+        _ = c.append(b, Ins(op: .BrCmp, cc: .Ule, a: d, imm: if near => lo + span.to(i64) else span.to(i64), x: test, n: c.other));
+        for k, p in enumerate(places.items) {
+            set: u64 = 0;
+            for w in ways { if w.to is p { set |= u64(1) << (w.k -% base).bits(u64) } }
+            all := c.append(test, Ins(op: .Iconst, imm: set.bits(i64)));
+            bit := c.append(test, Ins(op: .And, a: c.append(test, Ins(op: .Shr, a: all, b: d)), imm: 1));
+            next := if k + 1 < places.len => c.block_after(test) else c.other;
+            _ = c.append(test, Ins(op: .BrCmp, cc: .Ne, a: bit, imm: 0, x: p, n: next));
+            test = next
+        }
+        return
+    }
+    if ways.len >= TABLE_WAYS and is_dense(span, ways.len) {
+        near := lo > 0 and is_dense(lo.bits(u64) +| span, ways.len);
+        base := if near => 0 else lo;
+        d := if base is 0 => c.v else c.append(b, Ins(op: .Add, a: c.v, imm: 0 -% base));
+        n := (ways[ways.len - 1].k -% base).to(u32) + 1;
+        at := c.f.pool.len.to(u32);
+        for _ in 0..n { c.f.pool.push(c.other) }
+        for w in ways { c.f.pool[at + (w.k -% base).to(u32)] = w.to }
+        _ = c.append(b, Ins(op: .Switch, a: d, x: at, n: n, c: c.other));
+        return
+    }
+    if ways.len <= SEARCH_LEAF {
+        at := b;
+        for k, w in enumerate(ways) {
+            next := if k + 1 < ways.len => c.block_after(at) else c.other;
+            _ = c.append(at, Ins(op: .BrCmp, cc: .Eq, a: c.v, imm: w.k, x: w.to, n: next));
+            at = next
+        }
+        return
+    }
+    half := ways.len / 2;
+    high := c.block_after(b);
+    low := c.block_after(b);
+    _ = c.append(b, Ins(op: .BrCmp, cc: .Lt, a: c.v, imm: ways[half].k, x: low, n: high));
+    c.go_on(low, ways[..half]);
+    c.go_on(high, ways[half..])
+}

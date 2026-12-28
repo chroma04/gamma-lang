@@ -6,6 +6,8 @@ MAX_INLINE_COPY: i64 : 128
 
 select_instructions :: fn(f: ^Fn, m: ^Module) needs Alloc {
     remove_dead(f);
+    if drop_extensions(f) { remove_dead(f) }
+    narrow_operations(f);
     uses := count_reads(f);
     for b in f.order {
         old := f.blocks[b].ins;
@@ -100,10 +102,21 @@ expand :: fn(f: ^Fn, m: ^Module, v: u32, out: ^List(u32), uses: []const u32) nee
             f.pool.push(n);
             f.ins[v] = Ins(op: .Call, ty: .None, imm: i64(m.extern("memset")), x: at, n: 3)
         }
+        .Cmp => {
+            j := i;
+            test_bits(f, &j, uses);
+            f.ins[v] = j
+        }
         .Br => .BrCmp => {
             // The test after a call for an exit in progress.
             l := f.ins[i.a];
-            if l.op is not .TlsLoad or l.ty is not .S32 or l.imm is not 0 or uses[i.a] is not 1 or i.imm is not 0 or i.b is not NONE or i.cc not in (.Eq, .Ne) { return out.push(v) }
+            if l.op is not .TlsLoad or l.ty is not .S32 or l.imm is not 0 or uses[i.a] is not 1 or i.imm is not 0 or i.b is not NONE or i.cc not in (.Eq, .Ne) {
+                j := i;
+                if j.op is .Br and f.arch is .X64 and l.op is .And { j = Ins(op: .BrCmp, cc: .Ne, a: i.a, x: i.x, n: i.n) }
+                if j.op is .BrCmp { test_bits(f, &j, uses) }
+                f.ins[v] = j;
+                return out.push(v)
+            }
             k := out.len;
             while k > 0 and out[k - 1] is not i.a {
                 k -= 1;
@@ -117,9 +130,15 @@ expand :: fn(f: ^Fn, m: ^Module, v: u32, out: ^List(u32), uses: []const u32) nee
         .Sel => {
             c := f.ins[i.c];
             if c.op is .Cmp and uses[i.c] is 1 {
-                _ = add(Ins(op: .Flags, cc: c.cc, a: c.a, b: c.b, imm: c.imm));
+                _ = add(Ins(op: .Flags, cc: c.cc, a: c.a, b: c.b, imm: c.imm, scale: c.scale));
                 f.ins[v].c = NONE;
                 f.ins[v].cc = c.cc
+            } else if c.op is .And and f.arch is .X64 {
+                j := Ins(op: .Flags, cc: .Ne, a: i.c);
+                test_bits(f, &j, uses);
+                _ = add(j);
+                f.ins[v].c = NONE;
+                f.ins[v].cc = .Ne
             }
         }
         _ => {}
@@ -142,6 +161,18 @@ expand :: fn(f: ^Fn, m: ^Module, v: u32, out: ^List(u32), uses: []const u32) nee
     out.push(v)
 }
 
+/// Makes the comparison `i` of `x & y` with 0 one of `x` and `y`, for which x86-64 has an instruction
+/// that needs no register for the result: its `scale` is 0.
+test_bits :: fn(f: ^const Fn, i: ^Ins, uses: []const u32) {
+    if f.arch is not .X64 or i.cc not in (.Eq, .Ne) or i.imm is not 0 or i.b is not NONE { return }
+    x := &f.ins[i.a];
+    if x.op is not .And or uses[i.a] is not 1 { return }
+    i.a = x.a;
+    i.b = x.b;
+    i.imm = x.imm;
+    i.scale = 0
+}
+
 /// Makes one instruction of a product and the sum or difference it goes into, and of a shift
 /// and the sum or difference it goes into (AArch64). `uses` has how many readers each value has.
 fuse :: fn(f: ^Fn, b: u32, uses: []const u32) needs Alloc {
@@ -159,8 +190,9 @@ fuse :: fn(f: ^Fn, b: u32, uses: []const u32) needs Alloc {
         }
         if not part(y) { continue }
         p := f.ins[y];
-        if p.op is .Mul and p.b is not NONE { f.ins[v] = Ins(op: if i.op is .Add => .Madd else .Msub, a: p.a, b: p.b, c: x) } else if p.op is .Shl and p.b is NONE and p.imm > 0 and p.imm < 8 {
-            f.ins[v] = Ins(op: i.op, a: x, b: p.a, scale: u8(1) << p.imm.to(u8))
+        if p.ty is .U32 { continue }
+        if p.op is .Mul and p.b is not NONE { f.ins[v] = Ins(op: if i.op is .Add => .Madd else .Msub, ty: i.ty, a: p.a, b: p.b, c: x) } else if p.op is .Shl and p.b is NONE and p.imm > 0 and p.imm < 8 {
+            f.ins[v] = Ins(op: i.op, ty: i.ty, a: x, b: p.a, scale: u8(1) << p.imm.to(u8))
         } else { continue }
         f.ins[y] = Ins(op: .Nop)
     }
@@ -178,7 +210,7 @@ pair_results :: fn(f: ^Fn, b: u32) needs Alloc {
     moved := false;
     for k in 0..xs.len {
         i := f.ins[xs[k]];
-        if i.op not in (.Mul, .MulHiU, .MulHiS, .DivU, .DivS, .RemU, .RemS) { continue }
+        if i.op not in (.Mul, .MulHiU, .MulHiS, .DivU, .DivS, .RemU, .RemS) or (i.op is .Mul and i.ty is .U32) { continue }
         found := false;
         for n in alone.len - alone.len.min(PAIR_REACH)..alone.len {
             j := alone[n];
@@ -236,6 +268,7 @@ carries :: fn(f: ^Fn, b: u32, uses: []const u32) needs Alloc {
         for j in k - k.min(CARRY_REACH)..k {
             if xs[j] is NONE { continue }
             x := &f.ins[xs[j]];
+            if x.ty is .U32 { continue }
             if x.op is .Add and xs[j] is cmp.a and (x.a is cmp.b or x.b is cmp.b) { s = xs[j] }
             if x.op is .Sub and x.a is cmp.a and x.b is cmp.b { s = xs[j] }
         }
@@ -259,7 +292,7 @@ carries :: fn(f: ^Fn, b: u32, uses: []const u32) needs Alloc {
                 }
             }
         }
-        to := if w is NONE => Ins(op: .Nop) else f.ins[w];
+        to := if w is NONE or f.ins[w].ty is .U32 => Ins(op: .Nop) else f.ins[w];
         h := NONE;
         takes := match to.op {
             .Add => add and to.b is not NONE and to.a is not to.b,
@@ -334,13 +367,13 @@ same_operands :: fn(f: ^const Fn, x, y: ^const Ins) -> bool {
 fold_index :: fn(f: ^const Fn, m: ^const Module, i: ^Ins) {
     if i.b is not NONE or i.a is NONE { return }
     x := &f.ins[i.a];
-    if x.op is not .Add or x.b is NONE { return }
+    if x.op is not .Add or x.b is NONE or x.ty is .U32 { return }
     if f.arch is .A64 { return fold_index_a64(f, i) }
     base := x.a;
     index := x.b;
     scaled :: fn(v: u32) -> bool {
         y := &f.ins[v];
-        y.op is .Shl and y.b is NONE and y.imm >= 0 and y.imm <= 3
+        y.op is .Shl and y.ty is not .U32 and y.b is NONE and y.imm >= 0 and y.imm <= 3
     };
     if scaled(base) and not scaled(index) {
         t := base;
@@ -363,12 +396,12 @@ fold_index :: fn(f: ^const Fn, m: ^const Module, i: ^Ins) {
     disp := i.imm;
     // A constant added to the base or the index.
     b := &f.ins[base];
-    if b.op is .Add and b.b is NONE and fits32(disp + b.imm) {
+    if b.op is .Add and b.ty is not .U32 and b.b is NONE and fits32(disp + b.imm) {
         disp += b.imm;
         base = b.a
     }
     n := &f.ins[index];
-    if n.op is .Add and n.b is NONE and fits32(disp + n.imm * i64(scale)) {
+    if n.op is .Add and n.ty is not .U32 and n.b is NONE and fits32(disp + n.imm * i64(scale)) {
         disp += n.imm * i64(scale);
         index = n.a
     }
@@ -389,7 +422,7 @@ fold_index_a64 :: fn(f: ^const Fn, i: ^Ins) {
     index := x.b;
     scaled :: fn(v: u32) -> bool {
         y := &f.ins[v];
-        y.op is .Shl and y.b is NONE and y.imm > 0 and y.imm <= 4 and u64(1) << y.imm.bits(u64) is mt_size(i.ty)
+        y.op is .Shl and y.ty is not .U32 and y.b is NONE and y.imm > 0 and y.imm <= 4 and u64(1) << y.imm.bits(u64) is mt_size(i.ty)
     };
     if scaled(base) and not scaled(index) {
         base = x.b;
