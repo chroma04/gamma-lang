@@ -58,7 +58,6 @@ which the program calls. These do not work yet, and are errors that say to use `
 if the build asked for the native back end:
 
 - Safe builds (`--mode=safe`) for WASI, and `--emit-c`;
-- debug information (`-g`) for WASI;
 - calls through pointers with `#callconv(.Win64)`;
 - other targets, and freestanding programs.
 
@@ -114,6 +113,17 @@ its own name, type and scope; a closure also shows the locals of the functions a
 Checked and Fast builds of the native back end have the lines and the functions but no locals.
 Through C, the locals of a function are the members of the variable `F`. The interpreter has no debug information; its
 Debug mode reports the calls that led to a trap instead.
+
+A WASI module has its debug information in it. Wasmtime translates it for a debugger of the
+machine it runs on; lldb shows lines, calls and locals, while gdb misses the locals of blocks:
+
+```sh
+gamma build -g --target=wasm32-wasi --backend=native main.gm
+lldb -o 'settings set plugin.jit-loader.gdb.enable on' -- \
+    wasmtime run -D debug-info -O opt-level=0 main.wasm
+```
+
+In a program that switches fibers, only the lines and calls survive `wasm-opt`.
 
 ## How it works
 

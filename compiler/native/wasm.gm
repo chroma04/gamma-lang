@@ -24,11 +24,14 @@ WR_MEM_SLEB: u8 : 4
 WR_MEM_I32: u8 : 5
 WR_TYPE: u8 : 6
 WR_GLOBAL: u8 : 7
+WR_FUNC_OFFSET: u8 : 8
+WR_SECTION_OFFSET: u8 : 9
 
 // What a symbol is, and its flags.
 WK_FUNC: u8 : 0
 WK_DATA: u8 : 1
 WK_GLOBAL: u8 : 2
+WK_SECTION: u8 : 3
 WF_LOCAL: u64 : 2
 WF_HIDDEN: u64 : 4
 WF_UNDEFINED: u64 : 0x10
@@ -73,13 +76,19 @@ put_relocs :: fn(out: ^List(u8), name: string, section: u64, relocs: []const Was
         b.push(r.kind);
         put_uleb(&b, u64(r.at));
         put_uleb(&b, u64(r.index));
-        if r.kind is WR_MEM_SLEB or r.kind is WR_MEM_I32 { put_sleb(&b, r.addend) }
+        if r.kind in (WR_MEM_SLEB, WR_MEM_I32, WR_FUNC_OFFSET, WR_SECTION_OFFSET) { put_sleb(&b, r.addend) }
     }
     put_custom(out, name, b.items)
 }
 
-/// The object file for `m` with the code of its functions.
-write_wasm :: fn(m: ^Module, code: []const Code) -> List(u8) needs Alloc {
+/// The numbers of the sections of code and data, and of the first with debug information, by their
+/// order in the file.
+CODE_AT: u64 : 4
+DATA_AT: u64 : 5
+DEBUG_AT: u64 : 6
+
+/// The object file for `m` with the code of its functions, and the sections `debug`.
+write_wasm :: fn(m: ^Module, code: []const Code, debug: []const Section) -> List(u8) needs Alloc {
     n := m.syms.len;
     used := make_fill(n, false);
     for c in code { for x in c.fixes { if x.kind not in (.WasmType, .WasmGlobal) { used[x.sym] = true } } }
@@ -205,6 +214,12 @@ write_wasm :: fn(m: ^Module, code: []const Code) -> List(u8) needs Alloc {
             code_relocs.push(WasmReloc(kind: kind, at: from + usize(x.at), index: index, addend: x.addend))
         }
     }
+    // The sections of debug information have symbols, too.
+    debug_symbols := count;
+    for k in 0..debug.len {
+        _ = symbol_(WK_SECTION, WF_LOCAL);
+        put_uleb(&table, DEBUG_AT + u64(k))
+    }
     types := list(u8);
     put_uleb(&types, u64(m.types.len));
     for t in m.types {
@@ -227,6 +242,7 @@ write_wasm :: fn(m: ^Module, code: []const Code) -> List(u8) needs Alloc {
     put_wasm_section(&out, WS_GLOBAL, [_]u8(1, wasm_code(WASM_I64), 1, W_I64_CONST, 0, W_END)[..]);
     put_wasm_section(&out, WS_CODE, bodies.items);
     put_wasm_section(&out, WS_DATA, data.items);
+    for s in debug { put_custom(&out, s.name, s.bytes.items) }
     linking := list(u8);
     put_uleb(&linking, 2);
     info := list(u8);
@@ -238,9 +254,18 @@ write_wasm :: fn(m: ^Module, code: []const Code) -> List(u8) needs Alloc {
     symbols.extend(table.items);
     put_wasm_section(&linking, 8, symbols.items);
     put_custom(&out, "linking", linking.items);
-    // (The sections of code and data are the fifth and the sixth.)
-    put_relocs(&out, "reloc.CODE", 4, code_relocs.items);
-    put_relocs(&out, "reloc.DATA", 5, data_relocs.items);
+    put_relocs(&out, "reloc.CODE", CODE_AT, code_relocs.items);
+    put_relocs(&out, "reloc.DATA", DATA_AT, data_relocs.items);
+    for k, s in enumerate(debug) {
+        relocs := list(WasmReloc);
+        for r in s.relocs {
+            (kind, index) := if r.section => (WR_SECTION_OFFSET, debug_symbols + r.sym) else (if m.is_function(r.sym) => WR_FUNC_OFFSET else WR_MEM_I32, number[r.sym]);
+            relocs.push(WasmReloc(kind: kind, at: r.at.to(usize), index: index, addend: r.addend))
+        }
+        // (In the order of their places, as the linker wants them.)
+        relocs.items.sort_by(fn(x, y: ^const WasmReloc) -> bool => x.at < y.at);
+        put_relocs(&out, str.format("reloc.{}", s.name), DEBUG_AT + u64(k), relocs.items)
+    }
     features := list(string);
     for f in ("mutable-globals", "nontrapping-fptoint", "sign-ext") { features.push(f) }
     if m.simd { features.push("simd128") }

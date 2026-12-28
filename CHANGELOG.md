@@ -59,7 +59,7 @@ Versions and what each kind of change means are described in
   information in `<program>.dSYM`. Without the option builds for macOS still go through C.
 - **The native back end makes Safe builds for AArch64** Linux, macOS and Windows too.
 - **The native back end builds for WASI** (`--target=wasm32-wasi --backend=native`): Debug, Checked
-  and Fast builds, with fibers and exports. Clang compiles only the runtime and links. Without the
+  and Fast builds, with fibers, exports and `-g`. Clang compiles only the runtime and links. Without the
   option these builds still go through C.
 - **The native back end builds for ARM64 Windows** with `--backend=native`: Debug, Checked and Fast
   builds, with `-g` and the unwind information, on such a machine with MSYS2's Clang or elsewhere with

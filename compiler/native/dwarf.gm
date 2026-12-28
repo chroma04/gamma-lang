@@ -11,6 +11,10 @@
 // optionals, results and enums with payloads are structs with the members that
 // `runtime/gdb_printers.py` and `runtime/lldb_formatters.py` know them by, and enumerators have
 // the name of their enum in front, as with the C back end (`cgen/views.gm`).
+//
+// For WebAssembly, addresses have 4 bytes, and as the linker moves and leaves out functions one by
+// one, each address is given as a place in its function. There is nothing about callers: only the
+// engine can find them.
 
 hash_map :: import "std/collections/hash_map"
 
@@ -46,6 +50,9 @@ pub CodeDebug :: struct {
     frame: List(FrameRule),
     /// Where each slot is, from the caller's stack pointer, and its alignment.
     slots: List((i64, u64)),
+    /// WebAssembly: the variable with the address that the slots are from instead (`NONE`: there
+    /// are none).
+    base: u32 = NONE,
 }
 
 new_code_debug :: fn() -> CodeDebug needs Alloc => CodeDebug(marks: list(Mark), frame: list(FrameRule), slots: list((i64, u64)))
@@ -73,6 +80,8 @@ Abbrev :: enum(u8) {
     Enumerator,
     Opaque,
     Typedef,
+    /// A unit whose code is in several places.
+    ScatteredUnit,
 }
 
 // Forms.
@@ -112,7 +121,11 @@ abbrev_table :: fn() -> List(u8) needs Alloc {
     FUNCTION :: [_](u8, u8)((A_NAME, F_STRING), (A_FILE, F_UDATA), (A_LINE, F_UDATA), (A_LOW, F_ADDR), (A_HIGH, F_DATA8), (A_FRAME_BASE, F_EXPR), (A_PROTOTYPED, F_DATA1), (A_TYPE, F_REF4));
     LOCAL :: [_](u8, u8)((A_NAME, F_STRING), (A_FILE, F_UDATA), (A_LINE, F_UDATA), (A_LOCATION, F_EXPR), (A_TYPE, F_REF4));
     out := list(u8);
+    // (`wasm-opt` takes the number of a kind for its place in the table.)
+    last: u8 = 0;
     put :: fn(a: Abbrev, tag: u8, children: bool, attrs: []const (u8, u8)) needs Alloc {
+        last += 1;
+        insist(u8(a) is last);
         out.extend([_]u8(u8(a), tag, if children => 1 else 0)[..]);
         for x in attrs { out.extend([_]u8(x.0, x.1)[..]) }
         out.extend([_]u8(0, 0)[..])
@@ -122,8 +135,8 @@ abbrev_table :: fn() -> List(u8) needs Alloc {
     put(.Procedure, 0x2e, true, FUNCTION[..FUNCTION.len - 1]);
     put(.Param, 0x05, false, LOCAL[..]);
     put(.Variable, 0x34, false, LOCAL[..]);
-    put(.Global, 0x34, false, LOCAL[..]);
     put(.Scope, 0x0b, true, [_](u8, u8)((A_RANGES, F_SEC))[..]);
+    put(.Global, 0x34, false, LOCAL[..]);
     put(.Base, 0x24, false, [_](u8, u8)((A_NAME, F_STRING), (A_ENCODING, F_DATA1), (A_SIZE, F_DATA1))[..]);
     put(.Pointer, 0x0f, false, [_](u8, u8)((A_SIZE, F_DATA1), (A_TYPE, F_REF4))[..]);
     put(.VoidPointer, 0x0f, false, [_](u8, u8)((A_SIZE, F_DATA1))[..]);
@@ -137,6 +150,7 @@ abbrev_table :: fn() -> List(u8) needs Alloc {
     put(.Enumerator, 0x28, false, [_](u8, u8)((A_NAME, F_STRING), (A_CONST, F_SDATA))[..]);
     put(.Opaque, 0x13, false, [_](u8, u8)((A_NAME, F_STRING), (A_SIZE, F_UDATA))[..]);
     put(.Typedef, 0x16, false, [_](u8, u8)((A_NAME, F_STRING), (A_TYPE, F_REF4))[..]);
+    put(.ScatteredUnit, 0x11, true, [_](u8, u8)((A_PRODUCER, F_STRING), (A_LANGUAGE, F_DATA1), (A_NAME, F_STRING), (A_COMP_DIR, F_STRING), (A_LOW, F_ADDR), (A_RANGES, F_SEC), (A_STMTS, F_SEC))[..]);
     out.push(0);
     out
 }
@@ -174,10 +188,28 @@ sized :: fn(out: ^List(u8), body: []const u8) needs Alloc {
     out.extend(body)
 }
 
-/// The sections being made. All the code is in one section, so an address is an offset in it,
-/// and the relocations are kept as places in `info`, `line` and `frame`.
+/// Appends `body` with its length in front, in as few bytes as that takes.
+sized_uleb :: fn(out: ^List(u8), body: []const u8) needs Alloc {
+    uleb(out, u64(body.len));
+    out.extend(body)
+}
+
+/// A place in a section that gets the address of code: `off` bytes into function `sym`, or
+/// (`NONE`) into all the code.
+CodeRef :: struct {
+    at: usize,
+    sym: u32,
+    off: u64,
+}
+
+/// The sections being made. All the code is in one section, so an address is an offset in it (but
+/// for WebAssembly, in a function), and the relocations are kept as places in `info`, `line` and
+/// `frame`.
 Dwarf :: struct {
     g: ^Gen,
+    wasm: bool,
+    /// The bytes of an address.
+    word: usize,
     info: List(u8),
     ranges: List(u8),
     /// The number in the line table of each source file that some code comes from.
@@ -189,10 +221,13 @@ Dwarf :: struct {
     todo: List(Ty),
     types: hash_map.HashMap(u32, usize),
     /// The places in `info` of the addresses of code, of data, and of offsets in sections.
-    code_refs: List((usize, u64)),
+    code_refs: List(CodeRef),
     data_refs: List((usize, u32)),
     line_refs: List(usize),
     range_refs: List((usize, u64)),
+    /// The places of the addresses of code in `ranges`, and for WebAssembly, in the line table.
+    range_code: List(CodeRef),
+    line_code: List(CodeRef),
 }
 
 entry :: fn(d: ^Dwarf, a: Abbrev) needs Alloc => d.info.push(u8(a))
@@ -231,7 +266,7 @@ entry_ref :: fn(d: ^Dwarf, at: usize) needs Alloc => put_int(&d.info, u64(at), 4
 /// Whether values of `t` are a pointer or null.
 is_pointer_ty :: fn(g: ^Gen, t: Ty) -> bool needs Alloc => match g.kind_of(t) {
     .Ptr(_) => .ManyPtr(_) => .Rawptr => .FnPtr(_) => true,
-    .Optional(inner) => g.is_pointer_ty(inner) and g.size_of(t) is 8,
+    .Optional(inner) => g.is_pointer_ty(inner) and g.size_of(t) is g.at.word,
     _ => false,
 }
 
@@ -256,11 +291,11 @@ describe :: fn(d: ^Dwarf, t: Ty) needs Alloc {
         };
         if x? = target and g.size_of(x) > 0 {
             d.entry(.Pointer);
-            d.info.push(8);
+            d.info.push(d.word.to(u8));
             d.type_ref(x)
         } else {
             d.entry(.VoidPointer);
-            d.info.push(8)
+            d.info.push(d.word.to(u8))
         }
         return
     }
@@ -286,11 +321,11 @@ describe :: fn(d: ^Dwarf, t: Ty) needs Alloc {
             for k in 0..4 { d.info[fix + k] = (here >> u64(8 * k)).wrap(u8) }
             if g.size_of(elem) > 0 {
                 d.entry(.Pointer);
-                d.info.push(8);
+                d.info.push(d.word.to(u8));
                 d.type_ref(elem)
             } else {
                 d.entry(.VoidPointer);
-                d.info.push(8)
+                d.info.push(d.word.to(u8))
             }
         }
         .Array(len, elem, _) => {
@@ -500,12 +535,25 @@ describe_fn :: fn(d: ^Dwarf, x: ^const DebugFn, c: ^const Code, base: u64) needs
     cstr(&d.info, def.name);
     uleb(&d.info, d.file_no(def.span.file));
     uleb(&d.info, u64(d.line_at(def.span.file, def.span.lo).0));
-    d.code_refs.push((d.info.len, base));
-    put_int(&d.info, 0, 8);
+    d.code_refs.push(CodeRef(at: d.info.len, sym: c.sym, off: base));
+    put_int(&d.info, 0, d.word);
     put_int(&d.info, u64(c.bytes.len), 8);
-    // DW_OP_call_frame_cfa
-    uleb(&d.info, 1);
-    d.info.push(0x9c);
+    if d.wasm {
+        at := list(u8);
+        // DW_OP_WASM_location: a variable, or without one, DW_OP_lit0
+        if c.debug.base is NONE => at.push(0x30) else {
+            at.push(0xed);
+            at.push(0);
+            uleb(&at, u64(c.debug.base))
+        }
+        // DW_OP_stack_value
+        at.push(0x9f);
+        sized_uleb(&d.info, at.items)
+    } else {
+        // DW_OP_call_frame_cfa
+        uleb(&d.info, 1);
+        d.info.push(0x9c)
+    }
     d.info.push(1);
     if returns { d.type_ref(def.ret) }
     if x.slot is not NONE {
@@ -525,6 +573,15 @@ describe_fn :: fn(d: ^Dwarf, x: ^const DebugFn, c: ^const Code, base: u64) needs
     d.info.push(0)
 }
 
+/// Adds the code from `lo` to `hi`, which function `sym` has, to the list of ranges being made.
+code_range :: fn(d: ^Dwarf, sym: u32, lo, hi: u64) needs Alloc {
+    for x in (lo, hi) {
+        // (From the address of the unit: of all the code, but for WebAssembly, 0.)
+        if d.wasm { d.range_code.push(CodeRef(at: d.ranges.len, sym: sym, off: x)) }
+        put_int(&d.ranges, if d.wasm => 0 else x, d.word)
+    }
+}
+
 describe_scope :: fn(d: ^Dwarf, x: ^const DebugFn, c: ^const Code, base: u64, f: u32, levels: u32, scopes: []const DebugScope, k: usize) needs Alloc {
     for l in scopes[k].locals { d.describe_local(x, c, f, levels, l) }
     file := d.g.prog.func(f).span.file;
@@ -542,11 +599,8 @@ describe_scope :: fn(d: ^Dwarf, x: ^const DebugFn, c: ^const Code, base: u64, f:
         d.entry(.Scope);
         d.range_refs.push((d.info.len, u64(d.ranges.len)));
         put_int(&d.info, 0, 4);
-        for p in parts {
-            put_int(&d.ranges, base + p.0, 8);
-            put_int(&d.ranges, base + p.1, 8)
-        }
-        put_int(&d.ranges, 0, 16);
+        for p in parts { d.code_range(c.sym, base + p.0, base + p.1) }
+        put_int(&d.ranges, 0, 2 * d.word);
         d.describe_scope(x, c, base, f, levels, scopes, j);
         d.info.push(0)
     }
@@ -564,8 +618,7 @@ describe_local :: fn(d: ^Dwarf, x: ^const DebugFn, c: ^const Code, f: u32, level
     uleb(&d.info, d.file_no(def.span.file));
     uleb(&d.info, u64(d.line_at(def.span.file, v.span.lo).0));
     place := local_place(c, x.slot, levels + (if x.indirect => 1 else 0), fr.locals[l]);
-    uleb(&d.info, u64(place.len));
-    d.info.extend(place.items);
+    sized_uleb(&d.info, place.items);
     d.type_ref(v.ty)
 }
 
@@ -574,19 +627,33 @@ describe_local :: fn(d: ^Dwarf, x: ^const DebugFn, c: ^const Code, f: u32, level
 // ---------------------------------------------------------------------------------
 
 /// The line table of the code, whose functions are `code`, in the order that they are laid
-/// out, at `bases`. `at_text` gets the place in it of the code's address.
-line_table :: fn(d: ^Dwarf, code: []const ^const Code, bases: []const u64, end: u64, at_text: ^usize) -> List(u8) needs Alloc {
+/// out, at `bases`, up to `end`; for WebAssembly, with a part for each function.
+line_table :: fn(d: ^Dwarf, code: []const ^const Code, bases: []const u64, end: u64) -> List(u8) needs Alloc {
     rows := list(u8);
-    // DW_LNE_set_address
-    rows.push(0);
-    rows.push(9);
-    rows.push(2);
-    addr_at := rows.len;
-    put_int(&rows, 0, 8);
     at: u64 = 0;
     line: i64 = 1;
     file: u64 = 1;
     column: u32 = 0;
+    start :: fn(sym: u32) needs Alloc {
+        // DW_LNE_set_address
+        rows.push(0);
+        rows.push(d.word.to(u8) + 1);
+        rows.push(2);
+        d.line_code.push(CodeRef(at: rows.len, sym: sym, off: 0));
+        put_int(&rows, 0, d.word);
+        at = 0;
+        line = 1;
+        file = 1;
+        column = 0
+    };
+    finish :: fn(to: u64) needs Alloc {
+        rows.push(2);
+        uleb(&rows, to - at);
+        // DW_LNE_end_sequence
+        rows.push(0);
+        rows.push(1);
+        rows.push(1)
+    };
     row :: fn(to: u64, f: u64, l: u32, col: u32, body: bool) needs Alloc {
         if to > at {
             rows.push(2);
@@ -612,7 +679,9 @@ line_table :: fn(d: ^Dwarf, code: []const ^const Code, bases: []const u64, end: 
         if body { rows.push(10) }
         rows.push(1)
     };
+    if not d.wasm { start(NONE) }
     for k, c in enumerate(code) {
+        if d.wasm { start(c.sym) }
         // The start of the function is its declaration.
         started := false;
         if fid? = d.g.debug_fids.get(c.sym) {
@@ -636,12 +705,9 @@ line_table :: fn(d: ^Dwarf, code: []const ^const Code, bases: []const u64, end: 
             body = false;
             last = (f, l)
         }
+        if d.wasm { finish(u64(c.bytes.len)) }
     }
-    rows.push(2);
-    uleb(&rows, end - at);
-    rows.push(0);
-    rows.push(1);
-    rows.push(1);
+    if not d.wasm { finish(end) }
     // The header.
     h := list(u8);
     for x in [_]u8(1, 1, 1, 0xfb, 14, 13, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1) { h.push(x) }
@@ -655,7 +721,7 @@ line_table :: fn(d: ^Dwarf, code: []const ^const Code, bases: []const u64, end: 
     unit := list(u8);
     put_int(&unit, 4, 2);
     sized(&unit, h.items);
-    at_text^ = 4 + unit.len + addr_at;
+    for k in 0..d.line_code.len { d.line_code[k].at += 4 + unit.len }
     unit.extend(rows.items);
     out := list(u8);
     sized(&out, unit.items);
@@ -722,10 +788,12 @@ frame_table :: fn(arch: Arch, code: []const ^const Code, code_at: ^List(usize), 
 // ---------------------------------------------------------------------------------
 
 /// Adds the sections with the debug information for the code of `code` in the order that it is
-/// laid out, to `secs`; `places` is where each symbol is.
+/// laid out, to `secs`; `places` is where each symbol is (for WebAssembly, there are none).
 add_debug :: fn(g: ^Gen, secs: ^List(Section), code: []const ^const Code, places: []const Place) needs Alloc {
     d := Dwarf(
         g: g,
+        wasm: g.opts.arch is .Wasm,
+        word: g.at.word.to(usize),
         info: list(u8),
         ranges: list(u8),
         files: hash_map.hash_map(u32, u64),
@@ -733,30 +801,40 @@ add_debug :: fn(g: ^Gen, secs: ^List(Section), code: []const ^const Code, places
         refs: list((usize, Ty)),
         todo: list(Ty),
         types: hash_map.hash_map(u32, usize),
-        code_refs: list((usize, u64)),
+        code_refs: list(CodeRef),
         data_refs: list((usize, u32)),
         line_refs: list(usize),
         range_refs: list((usize, u64)),
+        range_code: list(CodeRef),
+        line_code: list(CodeRef),
     );
-    end := secs[TEXT].bytes.len;
+    end := if d.wasm => 0 else secs[TEXT].bytes.len;
     bases := list(u64);
-    for c in code { bases.push(places[c.sym].at) }
+    for c in code { bases.push(if d.wasm => 0 else places[c.sym].at) }
     // The header, whose length comes last.
     put_int(&d.info, 0, 4);
     put_int(&d.info, 4, 2);
     abbrev_at := d.info.len;
     put_int(&d.info, 0, 4);
-    d.info.push(8);
-    d.entry(.Unit);
+    d.info.push(d.word.to(u8));
+    d.entry(if d.wasm => .ScatteredUnit else .Unit);
     // gdb looks for the end of a prologue in the line table for compilers of this name only.
     cstr(&d.info, "clang compatible (gamma)");
     // C99: the debuggers' expressions are C's.
     d.info.push(0x0c);
     cstr(&d.info, if g.debug_fns.len > 0 => g.s.l.sm.file(g.prog.func(g.debug_fns[0].fid).span.file).path else "gamma");
     cstr(&d.info, g.opts.dir);
-    d.code_refs.push((d.info.len, 0));
-    put_int(&d.info, 0, 8);
-    put_int(&d.info, u64(end), 8);
+    if d.wasm {
+        put_int(&d.info, 0, d.word);
+        d.range_refs.push((d.info.len, u64(d.ranges.len)));
+        put_int(&d.info, 0, 4);
+        for c in code { d.code_range(c.sym, 0, u64(c.bytes.len)) }
+        put_int(&d.ranges, 0, 2 * d.word)
+    } else {
+        d.code_refs.push(CodeRef(at: d.info.len, sym: NONE, off: 0));
+        put_int(&d.info, 0, d.word);
+        put_int(&d.info, u64(end), 8)
+    }
     d.line_refs.push(d.info.len);
     put_int(&d.info, 0, 4);
     by_sym := hash_map.hash_map(u32, usize);
@@ -764,16 +842,19 @@ add_debug :: fn(g: ^Gen, secs: ^List(Section), code: []const ^const Code, places
     for k, c in enumerate(code) { if j? = by_sym.get(c.sym) { d.describe_fn(&g.debug_fns[j], c, bases[k]) } }
     for i, s in enumerate(g.globals) {
         gl := &g.s.globals[i];
-        if s is NONE or gl.thread_local or gl.name.len is 0 or g.size_of(gl.ty) is 0 or places[s].section is NONE { continue }
+        if s is NONE or gl.name.len is 0 or g.size_of(gl.ty) is 0 { continue }
+        // (There is one thread in WebAssembly.)
+        elsewhere := if d.wasm => g.m.data_of(s) is null else gl.thread_local or places[s].section is NONE;
+        if elsewhere { continue }
         d.entry(.Global);
         cstr(&d.info, gl.name);
         at := g.s.l.decls[gl.decl].name.span;
         uleb(&d.info, d.file_no(at.file));
         uleb(&d.info, u64(d.line_at(at.file, at.lo).0));
-        uleb(&d.info, 9);
+        uleb(&d.info, u64(1 + d.word));
         d.info.push(0x03);
         d.data_refs.push((d.info.len, s));
-        put_int(&d.info, 0, 8);
+        put_int(&d.info, 0, d.word);
         d.type_ref(gl.ty)
     }
     while t? = d.todo.pop() {
@@ -787,31 +868,38 @@ add_debug :: fn(g: ^Gen, secs: ^List(Section), code: []const ^const Code, places
     }
     n := u64(d.info.len - 4);
     for k in 0..4 { d.info[k] = (n >> u64(8 * k)).wrap(u8) }
-    text_at: usize = 0;
-    lines := d.line_table(code, bases.items, u64(end), &text_at);
-    code_at := list(usize);
-    cie_at := list(usize);
-    frames := frame_table(g.opts.arch, code, &code_at, &cie_at);
+    lines := d.line_table(code, bases.items, u64(end));
     section :: fn(name: string, bytes: List(u8)) -> u32 needs Alloc {
         secs.push(Section(name: name, bytes: bytes, align: 1, relocs: list(ObjReloc)));
         (secs.len - 1).to(u32)
     };
+    in_code :: fn(sec: u32, refs: []const CodeRef) needs Alloc {
+        for r in refs {
+            secs[sec].relocs.push(ObjReloc(at: u64(r.at), kind: .Abs, sym: if d.wasm => r.sym else TEXT, section: not d.wasm, addend: r.off.to(i64)))
+        }
+    };
+    in_section :: fn(sec: u32, at: usize, to: u32, off: u64) needs Alloc => secs[sec].relocs.push(ObjReloc(at: u64(at), kind: .SecOff, sym: to, section: true, addend: off.to(i64)));
     abbrev := section(".debug_abbrev", abbrev_table());
     ranges := section(".debug_ranges", d.ranges);
+    in_code(ranges, d.range_code.items);
     line := section(".debug_line", lines);
-    secs[line].relocs.push(ObjReloc(at: u64(text_at), kind: .Abs, sym: TEXT, section: true, addend: 0));
-    frame := section(".debug_frame", frames);
-    secs[frame].align = 8;
-    fr := &secs[frame].relocs;
-    for at in cie_at { fr.push(ObjReloc(at: u64(at), kind: .SecOff, sym: frame, section: true, addend: 0)) }
-    for k, at in enumerate(code_at) { fr.push(ObjReloc(at: u64(at), kind: .Abs, sym: TEXT, section: true, addend: bases[k].to(i64))) }
+    in_code(line, d.line_code.items);
+    if not d.wasm {
+        code_at := list(usize);
+        cie_at := list(usize);
+        frame := section(".debug_frame", frame_table(g.opts.arch, code, &code_at, &cie_at));
+        secs[frame].align = 8;
+        for at in cie_at { in_section(frame, at, frame, 0) }
+        for k, at in enumerate(code_at) { in_code(frame, [_]CodeRef(CodeRef(at: at, sym: NONE, off: bases[k]))[..]) }
+    }
     info := section(".debug_info", d.info);
-    ir := &secs[info].relocs;
-    ir.push(ObjReloc(at: u64(abbrev_at), kind: .SecOff, sym: abbrev, section: true, addend: 0));
-    for r in d.code_refs { ir.push(ObjReloc(at: u64(r.0), kind: .Abs, sym: TEXT, section: true, addend: r.1.to(i64))) }
-    for r in d.data_refs { ir.push(ObjReloc(at: u64(r.0), kind: .Abs, sym: places[r.1].section, section: true, addend: places[r.1].at.to(i64))) }
-    for at in d.line_refs { ir.push(ObjReloc(at: u64(at), kind: .SecOff, sym: line, section: true, addend: 0)) }
-    for r in d.range_refs { ir.push(ObjReloc(at: u64(r.0), kind: .SecOff, sym: ranges, section: true, addend: r.1.to(i64))) }
+    in_section(info, abbrev_at, abbrev, 0);
+    in_code(info, d.code_refs.items);
+    for r in d.data_refs {
+        secs[info].relocs.push(if d.wasm => ObjReloc(at: u64(r.0), kind: .Abs, sym: r.1, section: false, addend: 0) else ObjReloc(at: u64(r.0), kind: .Abs, sym: places[r.1].section, section: true, addend: places[r.1].at.to(i64)))
+    }
+    for at in d.line_refs { in_section(info, at, line, 0) }
+    for r in d.range_refs { in_section(info, r.0, ranges, r.1) }
     if g.opts.gdb_script.len > 0 {
         // An inline Python script, which gdb loads with the executable where its auto-load
         // safe path allows.

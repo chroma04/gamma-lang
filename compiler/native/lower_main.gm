@@ -156,7 +156,7 @@ copy_fn :: fn(f: ^const Fn) -> Fn needs Alloc {
 kept :: fn(c: ^const Code) -> Code needs Alloc {
     tables := list((u32, []u32));
     for t in c.tables { tables.push((t.0, copied(t.1).items)) }
-    debug := CodeDebug(marks: copied(c.debug.marks.items), frame: copied(c.debug.frame.items), slots: copied(c.debug.slots.items));
+    debug := CodeDebug(marks: copied(c.debug.marks.items), frame: copied(c.debug.frame.items), slots: copied(c.debug.slots.items), base: c.debug.base);
     Code(sym: c.sym, bytes: copied(c.bytes.items), fixes: copied(c.fixes.items), cold: c.cold, tables: tables, debug: debug, unwinds: copied(c.unwinds.items), leaves: copied(c.leaves.items), exits: copied(c.exits.items), fails: copied(c.fails.items))
 }
 

@@ -30,7 +30,7 @@ Delete items when finished (`git log` records history). Keep items concrete and 
   swizzle (`pshufb` needs SSSE3).
 - AArch64 is opt-in (`prefers_native`): make it the Debug default there once CI's arm64 runner has
   been green for a while.
-- WASI: no `-g`, no Safe, and its code's speed is not measured against C's. macOS speed: each thread-local use (stack check in every
+- WASI: no Safe; `-g`: gdb under Wasmtime 25 lacks block locals (its translated units lose `low_pc`, so gdb rejects range lists; lldb is fine), `wasm-opt` loses locals of fiber programs; and its code's speed is not measured against C's. macOS speed: each thread-local use (stack check in every
   prologue) is a call through the variable's description.
 - AArch64 code: TLS address is 3 instrs per use, no `ldp`/`stp` of neighbors, no `ccmp`/`csinc`.
 - Safe mode: all but WASI (`native_refusal`). Speed left:

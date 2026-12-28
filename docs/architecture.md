@@ -1519,7 +1519,7 @@ x86-64 Linux that name no back end (`prefers_native` in `driver/machine.gm`); if
 it does not have, `generate_program` goes on with the C back end. `driver/machine.gm` links the object with the runtime by the
 system's `cc`; the runtime is the same C as ever (`gm_rt.c`, with `rt_native.c` after it),
 compiled once for each mode and set of flags and kept in the cache directory. What the back
-end does not do yet is Safe mode for WASI, debug information for WASI, `#callconv(.Win64)` pointers and other targets.
+end does not do yet is Safe mode for WASI, `#callconv(.Win64)` pointers and other targets.
 
 The compiler's own form of a function (`ir.gm`) is a control-flow graph of basic blocks over
 values that are each written once (SSA), with phis at joins. An integer in a register is
@@ -1543,7 +1543,7 @@ type needs no instruction; integers over 64 bits are two words in memory.
 | `emit.gm`, `emit_x64.gm`, `emit_a64.gm` | the frame, the moves between places and the calls; the prologue and the instructions of each processor |
 | `asm.gm`, `asm_x64.gm`, `asm_a64.gm` | jumps and references to symbols; the encoders |
 | `object.gm`, `elf.gm`, `macho.gm`, `coff.gm` | the object file: what goes in which section and what is left to the linker, and its form on Linux, on macOS and on Windows, there with the unwind information |
-| `dwarf.gm` | debug information (`-g`) |
+| `dwarf.gm` | debug information (`-g`); for WebAssembly, `wasm.gm` puts it in custom sections |
 | `layout.gm` | the layouts of the runtime's structs that code reads and writes, for pointers of 64 and of 32 bits |
 | `emit_wasm.gm`, `wasm.gm`, `runtime_types.gm` | WebAssembly: a function's body, the object file, and the types of the runtime's functions |
 

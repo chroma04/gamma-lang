@@ -18,7 +18,8 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
         out.push(kit.Test(name: name("fibers"), run: fibers, param: b));
         out.push(kit.Test(name: name("exports_without_main"), run: exports_without_main, param: b));
         out.push(kit.Test(name: name("run_and_test_use_wasmtime"), run: run_and_test_use_wasmtime, param: b));
-        out.push(kit.Test(name: name("traps_and_stack_overflow"), run: traps_and_stack_overflow, param: b))
+        out.push(kit.Test(name: name("traps_and_stack_overflow"), run: traps_and_stack_overflow, param: b));
+        out.push(kit.Test(name: name("debug_information"), run: debug_information, param: b))
     }
     out.push(kit.Test(name: "the_types_of_runtime_functions_are_right", run: runtime_types));
     out.push(kit.Test(name: "freestanding_wasm_is_still_freestanding", run: freestanding_wasm))
@@ -207,6 +208,63 @@ fibers :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         out := try t.run(wasmtime(b.dir, [_]string("run", b.module)));
         try t.check(out.success(), "{}: {}", mode, out.err);
         try t.expect_text(mode, "400 steps, sum 27800\n29800\n", out.out)
+    }
+}
+
+/// `main` stops at line 13 with `total` 6.
+STOPPED ::
+    \\Pair :: struct { a: i32, b: i64 }
+    \\
+    \\#global counter: i64 = 7
+    \\
+    \\main :: fn() needs Out + Sys {
+    \\    total: i64 = 0;
+    \\    for i in 1..4 {
+    \\        total += i
+    \\    }
+    \\    pair := Pair(a: 11, b: 22);
+    \\    some: ?^Pair = &pair;
+    \\    text := "abc";
+    \\    print("{} {} {} {}\n", total, pair.b, counter, text.len);
+    \\    if some is null { print("none\n") }
+    \\}
+
+/// Runs lldb with the commands `commands` on `module`, which Wasmtime compiles with its debug
+/// information.
+lldb :: fn(t: ^kit.T, module: string, commands: []const string) -> kit.Fail!string needs kit.Run {
+    c := kit.command("lldb");
+    c.args([_]string("--batch", "--no-lldbinit", "-o", "settings set plugin.jit-loader.gdb.enable on"));
+    for x in commands { c.args([_]string("-o", x)) }
+    c.args([_]string("--", "wasmtime", "run", "-D", "debug-info", "-O", "opt-level=0", module));
+    out := try t.run(c);
+    out.out
+}
+
+debug_information :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    if not try available(t) { return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime") }
+    // `wasm-opt` changes the debug information of a program with fibers, and must know its form.
+    f := try build(t, "debug-fibers", FIBERS, [_]string("-g"));
+    // (It is not optimized, so its frames are large.)
+    out := try t.run(wasmtime(f.dir, [_]string("run", "-W", "max-wasm-stack=16777216", f.module)));
+    try t.expect_text("the program with fibers", "400 steps, sum 27800\n29800\n", out.out);
+    module := "";
+    for mode in ("--mode=fast", "--mode=debug") {
+        b := try build(t, "debug", STOPPED, [_]string("-g", mode));
+        ran := try t.run(wasmtime(b.dir, [_]string("run", b.module)));
+        try t.expect_text(mode, "6 22 7 3\n", ran.out);
+        module = b.module;
+        if kit.runs("llvm-dwarfdump") {
+            c := kit.command("llvm-dwarfdump");
+            c.args([_]string("--verify", b.module));
+            checked := try t.run(c);
+            try t.check(str.contains(checked.out, "No errors."), "{}: the debug information has errors:\n{}{}", mode, checked.out, checked.err)
+        }
+    }
+    if t.param is "c" or not kit.runs("lldb") { return }
+    text := try lldb(t, module, [_]string("breakpoint set --file main.gm --line 13", "run", "expression -- total", "expression -- pair.a", "frame variable text some", "bt")[..]);
+    if not str.contains(text, "stop reason = breakpoint") { return !t.skip("lldb cannot run the program here:\n{}", text) }
+    for e in ("= 6\n", "= 11\n", "len = 3", "`main at main.gm:13") {
+        try t.check(str.contains(text, e), "lldb did not print `{}`:\n{}", str.trim_end(e), text)
     }
 }
 

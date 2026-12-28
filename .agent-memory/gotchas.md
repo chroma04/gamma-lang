@@ -29,6 +29,8 @@ Current operational traps only. Delete entries once fixed or obsolete.
 - **Native WASI:** `GAMMA_TEST_LANE=wasi-native[-debug]`, difftest `--cc native-wasi`. `ulimit -v`
   breaks Wasmtime. A call with a wrong type is `unreachable` or a `signature_mismatch` warning, which
   the link makes fatal; to test `dispatch` (irreducible graphs, rare), make `run` call it always.
+- **DWARF for Wasm:** Binaryen 108 indexes `.debug_abbrev` by code number (keep `abbrev_table` in enum
+  order, else `wasm-opt` aborts). Debug it with `lldb -o 'settings set plugin.jit-loader.gdb.enable on'`.
 - **Test a new emitter with a Checked compiler:** a `--mode=fast` one hides its own index errors, which
   then only CI's random programs find.
 - **Native macOS on Linux:** nothing runs Mach-O here, but `zig cc -target aarch64-macos` (as `CC`)

@@ -81,6 +81,11 @@ Wasm :: struct {
     extend_end: usize = NOWHERE,
     /// With `dispatch`: the variable with the number of the block to go to.
     state: u32 = NONE,
+    /// With debug information: the `Line` that each instruction is after, if one is in its block,
+    /// that of the code being made, and what `emit.gm` tells, too.
+    lines: []u32,
+    line: u32 = NONE,
+    debug: CodeDebug,
 }
 
 /// The type of the value of instruction `i`.
@@ -138,6 +143,8 @@ emit_wasm :: fn(m: ^Module, f: ^Fn) -> Code needs Alloc {
         merges: make_fill(f.blocks.len, false),
         loops: make_fill(f.blocks.len, false),
         children: make_fill(T: List(u32), f.blocks.len, list(u32)),
+        lines: if m.debug_info => lines_of(f) else empty_slice(u32),
+        debug: new_code_debug(),
     );
     f.order = copied(d.rpo.items);
     for t in f.params { e.types.push(sig_type(t, f.c)) }
@@ -168,7 +175,48 @@ emit_wasm :: fn(m: ^Module, f: ^Fn) -> Code needs Alloc {
     before := head.len.to(u32);
     head.extend(e.out.items);
     for j in 0..e.fixes.len { e.fixes[j].at += before }
-    new_code(f, head, e.fixes)
+    c := new_code(f, head, e.fixes);
+    if m.debug_info {
+        for j in 0..e.debug.marks.len { e.debug.marks[j].at += before }
+        for j, s in enumerate(f.slots.items) { e.debug.slots.push((e.slot_at[j], s.align)) }
+        e.debug.base = e.sp;
+        c.debug = e.debug
+    }
+    c
+}
+
+/// By instruction of `f`: the last `Line` before it in its block (`NONE`: there is none).
+lines_of :: fn(f: ^const Fn) -> []u32 needs Alloc {
+    out := make_fill(f.ins.len, NONE);
+    for b in f.order {
+        line := NONE;
+        for v in f.blocks[b].ins {
+            if f.ins[v].op is .Line { line = v }
+            out[v] = line
+        }
+    }
+    out
+}
+
+/// With debug information, says that the code to come is for the instruction `v`.
+code_for :: fn(e: ^Wasm, v: u32) needs Alloc { if e.lines.len > 0 { e.at_line(e.lines[v]) } }
+
+/// Says that the code to come is from the place of the `Line` `v`.
+at_line :: fn(e: ^Wasm, v: u32) needs Alloc {
+    if v is NONE or v is e.line { return }
+    e.line = v;
+    i := &e.f.ins[v];
+    e.debug.marks.push(Mark(at: e.out.len.to(u32), file: i.x, pos: i.imm.to(u32)))
+}
+
+/// Takes back the code from `at` on.
+take_back :: fn(e: ^Wasm, at: usize) {
+    e.out.truncate(at);
+    k := e.debug.marks.len;
+    while k > 0 and usize(e.debug.marks[k - 1].at) > at {
+        k -= 1;
+        e.debug.marks[k].at = at.to(u32)
+    }
 }
 
 /// The code of `f` in `bytes`, for a target without registers and jumps to fill in.
@@ -509,7 +557,7 @@ lay_out_frame :: fn(e: ^Wasm) needs Alloc {
     }
     at: i64 = 0;
     for k, s in enumerate(f.slots.items) {
-        if not used[k] { continue }
+        if not used[k] and not s.pinned { continue }
         // (As C does, a large one gets the alignment that any value needs.)
         al: i64 = if s.size >= 16 => 16 else s.align.min(16).to(i64);
         at = (at + al - 1) / al * al;
@@ -680,7 +728,7 @@ widen :: fn(e: ^Wasm, sign: bool) needs Alloc {
 }
 
 /// The other way.
-wrap :: fn(e: ^Wasm) needs Alloc => if e.extend_end is e.out.len => e.out.truncate(e.out.len - 1) else e.op(W_WRAP)
+wrap :: fn(e: ^Wasm) needs Alloc => if e.extend_end is e.out.len => e.take_back(e.out.len - 1) else e.op(W_WRAP)
 
 /// Pushes value `v` in its own type.
 push_value :: fn(e: ^Wasm, v: u32) needs Alloc {
@@ -714,7 +762,7 @@ push_value :: fn(e: ^Wasm, v: u32) needs Alloc {
         while l >> (7 * width.to(u32)) is not 0 { width += 1 }
         at := e.out.len - width - 1;
         insist(e.out[at] is W_LOCAL_SET);
-        if e.uses[v] is 1 => e.out.truncate(at) else e.out[at] = W_LOCAL_TEE;
+        if e.uses[v] is 1 => e.take_back(at) else e.out[at] = W_LOCAL_TEE;
         e.set_end = NOWHERE;
         return
     }
@@ -967,6 +1015,14 @@ store_to :: fn(e: ^Wasm, t: Mt, v: u32, x: u32, offset: i64) needs Alloc {
 
 /// Pushes the value that instruction `i`, whose value is `v`, computes.
 wasm_compute :: fn(e: ^Wasm, v: u32, i: ^const Ins) needs Alloc {
+    outer := e.line;
+    e.code_for(v);
+    e.wasm_value(v, i);
+    // The rest is for what reads the value.
+    e.at_line(outer)
+}
+
+wasm_value :: fn(e: ^Wasm, v: u32, i: ^const Ins) needs Alloc {
     two :: fn(code: u8) needs Alloc {
         e.push_value(i.a);
         e.second(i);
@@ -1556,7 +1612,7 @@ open_if :: fn(e: ^Wasm) needs Alloc {
 
 close :: fn(e: ^Wasm) needs Alloc {
     // A jump to the end just before it is not needed.
-    if e.br_end is e.out.len and not e.inside[e.inside.len - 1].loops { e.out.truncate(e.out.len - 2) }
+    if e.br_end is e.out.len and not e.inside[e.inside.len - 1].loops { e.take_back(e.out.len - 2) }
     e.br_end = NOWHERE;
     e.set_end = NOWHERE;
     e.op(W_END);
@@ -1614,9 +1670,11 @@ body :: fn(e: ^Wasm, b: u32) needs Alloc {
     xs := f.blocks[b].ins.items;
     for v in xs[..xs.len - 1] {
         i := &f.ins[v];
-        if e.tree[v] or is_wasm_const(i) { continue }
+        if e.tree[v] or is_wasm_const(i) or i.op is .Line { continue }
+        e.code_for(v);
         e.statement(v, i)
     }
+    e.code_for(xs[xs.len - 1]);
     t := f.ins[xs[xs.len - 1]];
     if reads_twice(f, &t) { e.set_end = NOWHERE }
     match t.op {
