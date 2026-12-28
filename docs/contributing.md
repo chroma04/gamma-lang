@@ -58,7 +58,7 @@ add its check and a row here.
 | `GM_MIN_STACK`, `GM_STACK_RESERVE`, `GM_SHALLOW_FRAME` and `GM_MAIN_STACK_SIZE` of the runtime equal the compiler's `MIN_STACK`, `STACK_RESERVE` (`sema/frame.gm`), `SHALLOW_FRAME` and `WASI_STACK_SIZE` (`cgen/`) | `invariants/runtime_constants_match_the_compiler` |
 | The frames that skip their stack probe fit in a fiber stack's reserve | `@static_assert` in `cgen/func.gm` |
 | Every file that states the compiler's version (the language server, the editor packages and their lock files, the install instructions, the `etc` package) states `compiler/gamma.toml`'s | `invariants/every_version_is_the_compiler_version`; the tag and `CHANGELOG.md` at release (`release.yml`) |
-| The types of the runtime's functions in `native/runtime_types.gm` are those that C gives them on WASI, where a call names the type | `wasi/the_types_of_runtime_functions_are_right`, and the linker for each function a program calls |
+| The types of the runtime's functions in `native/runtime_types.gm` are those that C gives them on WASI, in Safe builds too, where a call names the type | `wasi/the_types_of_runtime_functions_are_right`, and the linker for each function a program calls |
 | Every reserved keyword is in each editor grammar and highlighting query | `invariants/editor_grammars_know_every_keyword` |
 | The Zed extension's pinned grammar commit (`rev` in `editors/zed/extension.toml`) has the working tree's tree-sitter parser, which its queries are checked against | `editors/zed/check-queries.sh` (CI) |
 | The interpreter's `Bc` is 16 bytes; a `HashMap` slot keeps its state in padding | `@static_assert` in `interp/bc.gm`, `lib/core/map.gm` |
@@ -194,7 +194,7 @@ what it checks, what it needs and when it skips itself.
 | `GAMMA_TEST_HARNESS` | a prebuilt harness executable, instead of building one (for example one cross-built for Windows) |
 | `GAMMA_TEST_C` | `0` skips the lanes that need a C compiler; `1` makes a missing C compiler a failure (CI sets it) |
 | `GAMMA_TEST_SAFE` | `1` adds the Safe lane to the conformance tests; `0` turns the Safe tests off |
-| `GAMMA_TEST_LANE` | `safe`, `s390x`, `aarch64`, `arm`, `riscv32`, `wasi`, `ubsan`, `asan`, `native`, `aarch64-native`, `aarch64-native-debug`, `aarch64-native-safe`, `windows-native`, `windows-native-debug`, `windows-native-safe`, `wasi-native` or `wasi-native-debug`: the lane of the `lanes` suite (below) |
+| `GAMMA_TEST_LANE` | `safe`, `s390x`, `aarch64`, `arm`, `riscv32`, `wasi`, `ubsan`, `asan`, `native`, `aarch64-native`, `aarch64-native-debug`, `aarch64-native-safe`, `windows-native`, `windows-native-debug`, `windows-native-safe`, `wasi-native`, `wasi-native-debug` or `wasi-native-safe`: the lane of the `lanes` suite (below) |
 | `GAMMA_TEST_TIMEOUT` | seconds a program may run (default 600); the program and everything it started are killed, and one that takes more than half of it is reported with a warning |
 | `GAMMA_TEST_TMPDIR` | where tests keep their files (default `target/test-tmp`) |
 | `GAMMA_TEST_FILTER` | the same as `--filter` |
@@ -351,7 +351,7 @@ does nothing:
 | `native-safe` | makes Safe builds with the native back end, as `safe` does through C, also of the tests in `tests/conformance/safe` | x86-64 or AArch64 Linux or macOS |
 | `aarch64-native`, `aarch64-native-debug`, `aarch64-native-safe` | build with the native back end for AArch64 Linux, in Checked mode as `native` does, in each test's own mode and as Safe builds, and run under qemu-user | as `aarch64` |
 | `windows-native`, `windows-native-debug`, `windows-native-safe` | build with the native back end for x86-64 Windows, in Checked mode as `native` does, in each test's own mode and as Safe builds, and run under Wine | `x86_64-w64-mingw32-gcc`, `wine` |
-| `wasi-native`, `wasi-native-debug` | build with the native back end for `wasm32-wasi`, in Checked mode as `native` does and in each test's own mode, and run under Wasmtime | as `wasi` |
+| `wasi-native`, `wasi-native-debug`, `wasi-native-safe` | build with the native back end for `wasm32-wasi`, in Checked mode as `native` does, in each test's own mode and as Safe builds, and run under Wasmtime | as `wasi` |
 
 ```sh
 GAMMA_TEST_LANE=aarch64 tools/test.sh lanes/

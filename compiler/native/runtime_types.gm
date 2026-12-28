@@ -74,8 +74,61 @@ RUNTIME_SIGS :: [_](string, string)(
     ("strlen", "i:i"),
 )
 
-/// The type of the function `name` (empty: it is not one of them).
-runtime_sig :: fn(name: string) -> string {
+/// Those that have another type in Safe builds, or that only these have.
+SAFE_SIGS :: [_](string, string)(
+    ("gm_args", "ii:"),
+    ("gm_nt_check_fn", "illli:i"),
+    ("gm_nt_check_r", "ilii:"),
+    ("gm_nt_check_w", "ilii:i"),
+    ("gm_nt_flight_clear", "iii:"),
+    ("gm_nt_flight_copy", "iiiii:"),
+    ("gm_nt_flight_set", "iil:"),
+    ("gm_nt_load", "iliiii:"),
+    ("gm_nt_load_ptr", "iili:"),
+    ("gm_nt_set", "illii:"),
+    ("gm_nt_store", "iliiii:"),
+    ("gm_nt_store_ptr", "ilili:"),
+    ("gm_nt_text", "iiili:i"),
+    ("gm_nt_text_fn", "iiiili:i"),
+    ("gm_nt_thread_object", "iiiii:l"),
+    ("gm_nt_unwrap", "iiiiiii:"),
+    ("gm_nt_value", "iiiiii:i"),
+    ("gm_nt_value_fn", "iiiiiii:i"),
+    ("gm_nt_wrote", "iii:"),
+    ("gm_safe_atomic_cas_ptr", "iiiiiiii:i"),
+    ("gm_safe_atomic_load_ptr", "iiiiii:"),
+    ("gm_safe_atomic_store_ptr", "iiiiii:"),
+    ("gm_safe_atomic_swap_ptr", "iiiiiii:"),
+    ("gm_safe_check_str_slice", "iiiii:"),
+    ("gm_safe_cstr_len", "iiii:i"),
+    ("gm_safe_enter", ":i"),
+    ("gm_safe_expose", "l:"),
+    ("gm_safe_ffi_begin", "iiii:"),
+    ("gm_safe_ffi_end", "i:"),
+    ("gm_safe_from_c", "iiii:"),
+    ("gm_safe_heap_alloc", "iii:"),
+    ("gm_safe_heap_free", "iiiiii:"),
+    ("gm_safe_heap_part", "iiiiii:"),
+    ("gm_safe_heap_part_end", "iiii:"),
+    ("gm_safe_heap_parts_end", "iiii:"),
+    ("gm_safe_heap_remap", "iiiii:"),
+    ("gm_safe_leave", "i:"),
+    ("gm_safe_local_begin", "i:l"),
+    ("gm_safe_local_end", "i:"),
+    ("gm_safe_memmove", "iiiiiii:"),
+    ("gm_safe_refresh_out_ptr", "iii:"),
+    ("gm_safe_stack_pop", "i:"),
+    ("gm_safe_stack_push", "iii:l"),
+    ("gm_safe_sys_begin", "ii:"),
+    ("gm_safe_sys_end", "ii:"),
+    ("gm_safe_to_c", "iiii:i"),
+    ("gm_safe_to_c_fn", "iiii:i"),
+    ("gm_safe_write", "iiiiii:"),
+)
+
+/// The type of the function `name` (empty: it is not one of them); `safe`: in a Safe build.
+runtime_sig :: fn(name: string, safe: bool) -> string {
+    if safe { for x in SAFE_SIGS { if x.0 is name { return x.1 } } }
     for x in RUNTIME_SIGS { if x.0 is name { return x.1 } }
     ""
 }

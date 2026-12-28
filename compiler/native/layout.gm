@@ -42,6 +42,14 @@ Layout :: struct {
     fiber_fn: u64,
     fiber_cx: u64,
     fiber_inst: u64,
+    // Only in Safe builds: the record of a capability and the offsets in it (`lower_access.gm`), and
+    // the size of `gm_safe_ffi_frame`.
+    cap_size: u64,
+    cap_r: u64,
+    cap_w: u64,
+    cap_aux: u64,
+    cap_extra: u64,
+    ffi_frame_size: u64,
 }
 
 LAYOUT_64 :: Layout(
@@ -77,6 +85,12 @@ LAYOUT_64 :: Layout(
     fiber_fn: 144,
     fiber_cx: 152,
     fiber_inst: 160,
+    cap_size: 64,
+    cap_r: 24,
+    cap_w: 32,
+    cap_aux: 40,
+    cap_extra: 48,
+    ffi_frame_size: 464,
 )
 
 LAYOUT_32 :: Layout(
@@ -112,16 +126,21 @@ LAYOUT_32 :: Layout(
     fiber_fn: 72,
     fiber_cx: 76,
     fiber_inst: 80,
+    cap_size: 48,
+    cap_r: 16,
+    cap_w: 20,
+    cap_aux: 24,
+    cap_extra: 32,
+    ffi_frame_size: 304,
 )
 
 /// The offsets that a build with the options `o` uses.
 layout_of :: fn(o: ^const Options) -> Layout {
-    if o.arch is .Wasm { return LAYOUT_32 }
-    l := LAYOUT_64;
+    l := if o.arch is .Wasm => LAYOUT_32 else LAYOUT_64;
     if o.safe {
         // There, `fn` has a capability, and so have others before it.
-        l.fiber_cx = 200;
-        l.fiber_inst = 208
+        l.fiber_cx = if l.word is 4 => 112 else 200;
+        l.fiber_inst = l.fiber_cx + l.word
     }
     l
 }

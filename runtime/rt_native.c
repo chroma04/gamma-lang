@@ -46,18 +46,19 @@ GM_NT_AT(gm_fiber, env, 128, 64);
 GM_NT_AT(gm_fiber, arg, 136, 68);
 GM_NT_AT(gm_fiber, fn, 144, 72);
 #ifdef GM_SAFE
-GM_NT_AT(gm_fiber, cx, 200, 76);
-GM_NT_AT(gm_fiber, inst, 208, 80);
+GM_NT_AT(gm_fiber, cx, 200, 112);
+GM_NT_AT(gm_fiber, inst, 208, 116);
+_Static_assert(offsetof(gm_sptr, cap) == 8 && sizeof(gm_sptr) == 16, "gm_sptr");
 _Static_assert(sizeof(gm_safe_frame_cap) == 16 && offsetof(gm_safe_frame_cap, cap) == 0, "gm_safe_frame_cap");
-_Static_assert(sizeof(gm_safe_ffi_frame) == 464, "gm_safe_ffi_frame");
+_Static_assert(sizeof(gm_safe_ffi_frame) == GM_NT_SIZE(464, 304), "gm_safe_ffi_frame");
 /* What compiler/native/lower_access.gm reads of a capability. */
 GM_NT_AT(gm_cap, gen_flags, 0, 0);
 GM_NT_AT(gm_cap, lo, 8, 8);
-GM_NT_AT(gm_cap, r_size, 24, 24);
-GM_NT_AT(gm_cap, w_size, 32, 32);
-GM_NT_AT(gm_cap, aux, 40, 40);
-GM_NT_AT(gm_cap, extra, 48, 48);
-_Static_assert(sizeof(gm_cap) == 64 && GM_CAP_IDX_BITS == 28 && GM_CAP_CHUNK_BITS == 14, "the table of capabilities");
+GM_NT_AT(gm_cap, r_size, 24, 16);
+GM_NT_AT(gm_cap, w_size, 32, 20);
+GM_NT_AT(gm_cap, aux, 40, 24);
+GM_NT_AT(gm_cap, extra, 48, 32);
+_Static_assert(sizeof(gm_cap) == GM_NT_SIZE(64, 48) && GM_CAP_IDX_BITS == 28 && GM_CAP_CHUNK_BITS == 14, "the table of capabilities");
 _Static_assert(GM_CAP_STACK == 1 << 4 && GM_CAP_TLS == 1 << 6 && GM_CAP_IN_C == 1 << 11, "the flags of capabilities");
 _Static_assert(GM_CAP_NO_VIEW == ((1 << 7) | (1 << 8) | (1 << 11) | (1 << 12)), "GM_CAP_NO_VIEW");
 _Static_assert(GM_SAFE_FOREIGN_CAP == ((1u << 28) | 1) && GM_CAP_READONLY == 1 << 2 && GM_CAP_FUNC == 1 << 3, "capabilities");
@@ -93,7 +94,7 @@ GM_NT_AT(gm_spec, width, 8, 8);
 GM_NT_AT(gm_spec, precision, 12, 12);
 _Static_assert(sizeof(gm_field) == GM_NT_SIZE(24, 12) && sizeof(gm_variant) == 24 && sizeof(gm_spec) == 16, "tables");
 #ifdef GM_SAFE
-_Static_assert(sizeof(gm_tmpl_piece) == 24 && offsetof(gm_tmpl_piece, cap) == 16, "gm_tmpl_piece");
+_Static_assert(sizeof(gm_tmpl_piece) == GM_NT_SIZE(24, 12) && offsetof(gm_tmpl_piece, cap) == GM_NT_SIZE(16, 8), "gm_tmpl_piece");
 #else
 _Static_assert(sizeof(gm_tmpl_piece) == GM_NT_SIZE(16, 8), "gm_tmpl_piece");
 #endif
@@ -308,41 +309,89 @@ void gm_nt_store_ptr(uintptr_t p, uint64_t cap, uintptr_t v, uint64_t vcap, cons
     gm_safe_store_ptr((gm_sptr){p, cap}, (gm_sptr){v, vcap}, GM_NT_LOC);
 }
 
-/* A value of n bytes that may hold pointers, with a capability for each word at caps. */
+/* The capabilities of a value in flight, one for each of its words, are `dist` bytes past the
+ * value. Where a word has 32 bits, that is where their low halves are, and `dist` bytes further
+ * the high ones: gm_nt_caps makes the array that the rest of the runtime takes, in `room` if they
+ * are few, and gm_nt_split takes it apart. */
+#define GM_NT_WORDS(n) (((n) + sizeof(uintptr_t) - 1) / sizeof(uintptr_t))
+#define GM_NT_ROOM 32
+#if UINTPTR_MAX == 0xffffffffu
+static uint64_t *gm_nt_room(uint64_t *room, size_t words) {
+    if (words <= GM_NT_ROOM) return room;
+    uint64_t *c = GM_LIBC(malloc)(words * sizeof *c);
+    if (c == NULL) gm_trap("out of memory", NULL, 0, 0);
+    return c;
+}
+static const uint64_t *gm_nt_caps(uint64_t *room, const void *value, const void *caps, size_t words) {
+    const uint32_t *lo = caps, *hi = (const uint32_t *)((uintptr_t)caps + ((uintptr_t)caps - (uintptr_t)value));
+    uint64_t *c = gm_nt_room(room, words);
+    for (size_t k = 0; k < words; k++) c[k] = (uint64_t)hi[k] << 32 | lo[k];
+    return c;
+}
+static void gm_nt_split(void *value, void *caps, const uint64_t *c, size_t words) {
+    uint32_t *lo = caps, *hi = (uint32_t *)((uintptr_t)caps + ((uintptr_t)caps - (uintptr_t)value));
+    for (size_t k = 0; k < words; k++) { lo[k] = (uint32_t)c[k]; hi[k] = (uint32_t)(c[k] >> 32); }
+}
+static void gm_nt_room_free(uint64_t *room, const uint64_t *c) { if (c != room) GM_LIBC(free)((void *)c); }
+#else
+#define gm_nt_room(room, words) ((void)(room), (void)(words), caps)
+#define gm_nt_caps(room, value, caps, words) ((void)(room), (const uint64_t *)(caps))
+#define gm_nt_split(value, caps, c, words) ((void)0)
+#define gm_nt_room_free(room, c) ((void)(c))
+#endif
+
+/* A value of n bytes that may hold pointers. */
 void gm_nt_load(uintptr_t p, uint64_t cap, uint8_t *dst, uint64_t *caps, size_t n, const gm_nt_site *s) {
-    gm_safe_load_sb((gm_sptr){p, cap}, dst, caps, n, (n + 7) / 8, GM_NT_LOC);
+    size_t words = GM_NT_WORDS(n);
+    uint64_t room[GM_NT_ROOM], *c = gm_nt_room(room, words);
+    gm_safe_load_sb((gm_sptr){p, cap}, dst, c, n, words, GM_NT_LOC);
+    gm_nt_split(dst, caps, c, words);
+    gm_nt_room_free(room, c);
 }
 
 void gm_nt_store(uintptr_t p, uint64_t cap, const uint8_t *src, const uint64_t *caps, size_t n, const gm_nt_site *s) {
-    gm_safe_store_sb((gm_sptr){p, cap}, src, caps, n, (n + 7) / 8, GM_NT_LOC);
+    size_t words = GM_NT_WORDS(n);
+    uint64_t room[GM_NT_ROOM];
+    const uint64_t *c = gm_nt_caps(room, src, caps, words);
+    gm_safe_store_sb((gm_sptr){p, cap}, src, c, n, words, GM_NT_LOC);
+    gm_nt_room_free(room, c);
 }
 
 void gm_nt_set(uintptr_t p, uint64_t cap, uint64_t v, size_t n, const gm_nt_site *s) { gm_safe_memset((gm_sptr){p, cap}, (int)v, n, GM_NT_LOC); }
 
 /* Values in flight whose place in a value is not known before: the capability of the word at a is
  * dist bytes past it. */
+#define GM_NT_LOW (sizeof(uintptr_t) - 1)
+
 void gm_nt_flight_clear(uintptr_t a, size_t dist, size_t n) {
-    for (uintptr_t w = a & ~(uintptr_t)7; w < a + n; w += 8) *(uint64_t *)(w + dist) = 0;
+    for (uintptr_t w = a & ~GM_NT_LOW; w < a + n; w += sizeof(uintptr_t)) {
+        for (size_t k = 1; k <= 8 / sizeof(uintptr_t); k++) *(uintptr_t *)(w + k * dist) = 0;
+    }
 }
 
 void gm_nt_flight_copy(uintptr_t dst, size_t dist, uintptr_t src, size_t from, size_t n) {
-    if ((dst & 7) != 0 || (src & 7) != 0) {
+    if (((dst | src) & GM_NT_LOW) != 0) {
         gm_nt_flight_clear(dst, dist, n);
         return;
     }
-    memmove((void *)(dst + dist), (const void *)(src + from), n / 8 * 8);
-    if (n % 8 != 0) *(uint64_t *)(dst + dist + n / 8 * 8) = 0;
+    size_t full = n & ~GM_NT_LOW;
+    for (size_t k = 1; k <= 8 / sizeof(uintptr_t); k++) memmove((void *)(dst + k * dist), (const void *)(src + k * from), full);
+    gm_nt_flight_clear(dst + full, dist, n - full);
 }
 
 void gm_nt_flight_set(uintptr_t a, size_t dist, uint64_t cap) {
-    if ((a & 7) == 0) *(uint64_t *)(a + dist) = cap;
-    else gm_nt_flight_clear(a, dist, 8);
+    if ((a & GM_NT_LOW) != 0) {
+        gm_nt_flight_clear(a, dist, sizeof(uintptr_t));
+        return;
+    }
+    *(uintptr_t *)(a + dist) = (uintptr_t)cap;
+    if (sizeof(uintptr_t) == 4) *(uintptr_t *)(a + 2 * dist) = (uintptr_t)(cap >> 32);
 }
 
 /* What Gamma code calls for the function pointer p, whose function must have the signature
  * `hidden`, or if it is marked, `plain`; with the same mark. */
 uintptr_t gm_nt_check_fn(uintptr_t p, uint64_t cap, uint64_t hidden, uint64_t plain, const gm_nt_site *s) {
-    return (uintptr_t)gm_safe_check_fn((gm_sptr){p, cap}, (p & 1) != 0 ? plain : hidden, GM_NT_LOC) | (p & 1);
+    return (uintptr_t)gm_safe_check_fn((gm_sptr){p, cap}, gm_fn_tagged(p) ? plain : hidden, GM_NT_LOC) | (p & GM_PTR_TAG_BIT);
 }
 
 /* The capability of this thread's variable at p, which it uses for the first time; it starts with
@@ -352,7 +401,7 @@ uint64_t gm_nt_thread_object(void *p, size_t size, uint64_t *handle, const uint6
     *handle = h;
     if (n > 0) {
         uint64_t *aux = gm_safe_ensure_aux(GM_CAP_AT((uint32_t)(h & GM_CAP_IDX_MASK)));
-        for (size_t i = 0; i < n; i++) if (at[i][0] % 8 == 0) aux[at[i][0] / 8] = at[i][1];
+        for (size_t i = 0; i < n; i++) if (at[i][0] % sizeof(uintptr_t) == 0) aux[at[i][0] / sizeof(uintptr_t)] = at[i][1];
     }
     return h;
 }
@@ -362,14 +411,15 @@ typedef struct {
     size_t count;
     const gm_safe_static_desc *objs;
     size_t npointers;
-    const struct { size_t object, offset; uint64_t cap; } *pointers;
+    const struct { uint64_t object, offset, cap; } *pointers;
 } gm_nt_objects;
 
-GM_NT_AT(gm_safe_static_desc, addr, 8, 8);
-GM_NT_AT(gm_safe_static_desc, size, 16, 16);
-GM_NT_AT(gm_safe_static_desc, flags, 24, 24);
-GM_NT_AT(gm_safe_static_desc, fn_sig, 32, 32);
-GM_NT_AT(gm_safe_static_desc, entry, 40, 40);
+GM_NT_AT(gm_safe_static_desc, addr, 8, 4);
+GM_NT_AT(gm_safe_static_desc, size, 16, 8);
+GM_NT_AT(gm_safe_static_desc, flags, 24, 12);
+GM_NT_AT(gm_safe_static_desc, fn_sig, 32, 16);
+GM_NT_AT(gm_safe_static_desc, entry, 40, 24);
+_Static_assert(sizeof(gm_safe_static_desc) == GM_NT_SIZE(48, 32), "gm_safe_static_desc");
 
 /* Gives the static objects their capabilities, which are constants in the program: the first
  * ones there are, in this order (`static_cap` in compiler/native/lower_safe.gm). */
@@ -385,17 +435,19 @@ static void gm_nt_init_objects(const gm_nt_objects *o) {
     }
     for (size_t i = 0; i < o->npointers; i++) {
         size_t at = o->pointers[i].offset;
-        if (at % 8 == 0) gm_safe_ensure_aux(GM_CAP_AT(o->pointers[i].object + 2))[at / 8] = o->pointers[i].cap;
+        if (at % sizeof(uintptr_t) == 0) gm_safe_ensure_aux(GM_CAP_AT(o->pointers[i].object + 2))[at / sizeof(uintptr_t)] = o->pointers[i].cap;
     }
 }
 
-/* The value at v, with the capabilities of its first `caps` words (0: it has none) after it. */
-static gm_sview gm_nt_view(const gm_type *t, const uint8_t *v, size_t caps) {
-    return (gm_sview){v, caps > 0 ? (const uint64_t *)(v + (t->size + 7) / 8 * 8) : NULL, caps};
+/* The value at v, with the capabilities of its first `caps` words (0: it has none), which are
+ * `dist` bytes past it, or in `room` (gm_nt_room_free takes the view's `c`). */
+static gm_sview gm_nt_view(uint64_t *room, const uint8_t *v, size_t dist, size_t caps) {
+    return (gm_sview){v, caps > 0 ? gm_nt_caps(room, v, v + dist, caps) : room, caps};
 }
 
 _Noreturn void gm_nt_unwrap(const gm_type *t, const uint8_t *v, const uint64_t *caps, size_t n, const char *file, uint32_t line, uint32_t col) {
-    gm_trap_unwrap(t, (gm_sview){v, n > 0 ? caps : NULL, n}, file, line, col);
+    uint64_t room[GM_NT_ROOM];
+    gm_trap_unwrap(t, gm_nt_view(room, v, (size_t)((const uint8_t *)caps - v), n), file, line, col);
 }
 
 #endif
@@ -414,10 +466,25 @@ typedef struct {
 GM_NT_AT(gm_nt_sink, missing, 24, 24);
 GM_NT_AT(gm_nt_sink, file, 32, 28);
 
+/* What a Gamma function takes a pointer or a number as: in WebAssembly, where a call has a type,
+ * always as 64 bits. */
+#ifdef __wasm__
+typedef uint64_t gm_nt_word;
+#else
+typedef uintptr_t gm_nt_word;
+#endif
+#define GM_NT_WORD(p) ((gm_nt_word)(uintptr_t)(p))
+
 #ifdef GM_SAFE
 
 /* A string as Gamma functions take one: by its address, the capabilities of its words after it. */
-typedef void (*gm_nt_clause)(void *env, gm_node *cx, gm_node *inst, const uint64_t *text);
+typedef void (*gm_nt_clause)(gm_nt_word env, gm_nt_word cx, gm_nt_word inst, gm_nt_word text);
+
+#if UINTPTR_MAX == 0xffffffffu
+#define GM_NT_TEXT(p, n, cap) {(p), (n), (uintptr_t)(cap), 0, (uintptr_t)((cap) >> 32), 0}
+#else
+#define GM_NT_TEXT(p, n, cap) {(p), (n), (cap), 0}
+#endif
 
 /* These return whether an exit is in progress. */
 bool gm_nt_text(gm_node *cx, const gm_nt_sink *s, uintptr_t p, uint64_t cap, size_t n) {
@@ -428,16 +495,16 @@ bool gm_nt_text(gm_node *cx, const gm_nt_sink *s, uintptr_t p, uint64_t cap, siz
         gm_safe_write(s->fd == 1 ? gm_write_out : gm_write_err, (gm_sptr){p, cap}, n, s->file, s->line, s->col);
         return false;
     }
-    uint64_t text[4] = {p, n, cap, 0};
-    ((gm_nt_clause)h->clauses[s->op])(h->env, h->hctx, h, text);
+    uintptr_t text[] = GM_NT_TEXT(p, n, cap);
+    ((gm_nt_clause)h->clauses[s->op])(GM_NT_WORD(h->env), GM_NT_WORD(h->hctx), GM_NT_WORD(h), GM_NT_WORD(text));
     return gm_unw.kind != GM_NONE;
 }
 
 bool gm_nt_text_fn(void *code, void *env, gm_node *cx, uintptr_t p, uint64_t cap, size_t n) {
     if (n == 0) return false;
-    uint64_t text[4] = {p, n, cap, 0};
-    if ((uintptr_t)code & 1) ((void (*)(const uint64_t *))((uintptr_t)code - 1))(text);
-    else ((gm_nt_clause)code)(env, cx, NULL, text);
+    uintptr_t text[] = GM_NT_TEXT(p, n, cap);
+    if (GM_PTR_TAGGED(code)) ((void (*)(gm_nt_word))GM_PTR_UNTAG(code))(GM_NT_WORD(text));
+    else ((gm_nt_clause)code)(GM_NT_WORD(env), GM_NT_WORD(cx), 0, GM_NT_WORD(text));
     return gm_unw.kind != GM_NONE;
 }
 
@@ -448,9 +515,11 @@ bool gm_nt_text_fn(void *code, void *env, gm_node *cx, uintptr_t p, uint64_t cap
     uint8_t scratch[GM_VIEW_SCRATCH];                                                        \
     const void *d;                                                                           \
     size_t n;                                                                                \
-    uint64_t cap = 0;                                                                        \
-    if (spec) { gm_format_spec(&b, t, gm_nt_view(t, v, caps), spec); d = b.data; n = b.len; } \
-    else n = gm_format_view(&b, scratch, t, gm_nt_view(t, v, caps), &d, &cap);               \
+    uint64_t cap = 0, room[GM_NT_ROOM];                                                      \
+    gm_sview view = gm_nt_view(room, v, (t->size + 7) / 8 * 8, caps);                        \
+    if (spec) { gm_format_spec(&b, t, view, spec); d = b.data; n = b.len; }                  \
+    else n = gm_format_view(&b, scratch, t, view, &d, &cap);                                 \
+    gm_nt_room_free(room, view.c);                                                           \
     gm_safe_frame_cap *mark = gm_safe_stack_top, object;                                     \
     if (cap == 0 && n > 0) cap = gm_safe_stack_push(&object, (void *)d, n);                  \
     bool u = send;                                                                           \
@@ -487,14 +556,6 @@ bool gm_nt_table_fn(void *code, void *env, gm_node *cx, const gm_tmpl *t, const 
 
 #else
 
-/* What a Gamma function takes a pointer or a number as: in WebAssembly, where a call has a type,
- * always as 64 bits. */
-#ifdef __wasm__
-typedef uint64_t gm_nt_word;
-#else
-typedef uintptr_t gm_nt_word;
-#endif
-#define GM_NT_WORD(p) ((gm_nt_word)(uintptr_t)(p))
 typedef void (*gm_nt_clause)(gm_nt_word env, gm_nt_word cx, gm_nt_word inst, gm_nt_word p, gm_nt_word n);
 
 /* A string as C passes one: a plain function is called as a C function. */
@@ -673,7 +734,8 @@ int gm_nt_finish(const uint8_t *r, const gm_nt_result *x) {
         gm_buf_push(&b, "error: ", 7);
         if (x->name) gm_buf_push(&b, x->name, x->name_len);
 #ifdef GM_SAFE
-        gm_format(&b, x->err, gm_sview_at((gm_sview){r, x->caps ? (const uint64_t *)(r + x->caps) : NULL, x->caps / 8}, x->payload), true);
+        uint64_t room[GM_NT_ROOM];
+        gm_format(&b, x->err, gm_sview_at(gm_nt_view(room, r, x->caps, x->caps / sizeof(uintptr_t)), x->payload), true);
 #else
         gm_format(&b, x->err, r + x->payload, true);
 #endif

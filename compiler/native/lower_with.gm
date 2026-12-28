@@ -117,7 +117,7 @@ env_var :: fn(b: ^Body, ret: Ty, name: Val) -> Val needs Alloc {
         // The runtime gives a pointer with its capability, then the length.
         ev := b.slot_bytes(24, 8);
         ok := b.call_rt("gm_env_var", .I64, [_]u32(p, n, ev, b.offset(ev, 16))[..]);
-        return b.optional(ret, b.op_imm(.And, ok, 0xff), fn() -> Val needs Alloc => b.make_slice(b.pointer(b.get_usize(ev), b.get_usize(ev, 8)), b.get_usize(ev, 16)))
+        return b.optional(ret, b.op_imm(.And, ok, 0xff), fn() -> Val needs Alloc => b.make_slice(b.pointer(b.get_usize(ev), b.get_mem(.I64, ev, 8)), b.get_usize(ev, 16)))
     }
     ev := b.slot_bytes(2 * b.g.at.word, 8);
     ok := b.call_rt("gm_env_var", .I64, [_]u32(p, n, ev, b.offset(ev, b.g.at.word))[..]);
@@ -559,13 +559,13 @@ new_fiber :: fn(b: ^Body, span: source.Span, t: Ty, args: []const lir.Value) -> 
     code := c.get_usize(fb0, b.g.at.fiber_fn);
     cx := c.get_usize(fb0, g.at.fiber_cx);
     unit := g.s.tys.unit();
-    if g.opts.safe { _ = c.call_checked(c.pointer(code, c.get_usize(fb0, b.g.at.fiber_fn + 8)), cx, hidden, vals[..], tys[..], sig.ret) } else { _ = c.call_ptr(code, c.int(0), cx, hidden, vals[..], tys[..], unit) }
+    if g.opts.safe { _ = c.call_checked(c.pointer(code, c.get_mem(.I64, fb0, b.g.at.fiber_fn + 8)), cx, hidden, vals[..], tys[..], sig.ret) } else { _ = c.call_ptr(code, c.int(0), cx, hidden, vals[..], tys[..], unit) }
     c.end(Ins(op: .Ret, ty: .None));
     g.add_fn(&c.f);
     fw := b.get_usize(b.inst, b.g.at.node_fw);
     fb := b.fiber_new(span, fw, b.val(args[2]), sym, g.flight_size(at));
     b.set_usize(fb, b.bare(f), b.g.at.fiber_fn);
-    if g.opts.safe { b.set_usize(fb, b.cap_of(f), b.g.at.fiber_fn + 8) }
+    if g.opts.safe { b.set_mem(.I64, fb, b.cap_of(f), b.g.at.fiber_fn + 8) }
     b.set_usize(fb, b.get_usize(fw, b.g.at.with_body_cx), g.at.fiber_cx);
     if g.size_of(at) > 0 { b.store_at(at, b.in_flight(at, b.get_usize(fb, b.g.at.fiber_arg)), a) }
     // A continuation is two words.
@@ -653,7 +653,7 @@ write :: fn(b: ^Body, span: source.Span, sink: lir.Sink, pieces: []const []const
         b.when_true(b.op_imm(.And, r, 0xff), b.ladder())
     };
     // In a Safe build, how many capabilities come after a value of type `t`.
-    caps :: fn(t: Ty) -> u64 needs Alloc => if g.has_caps(t) => g.dist_of(t) / 8 else 0;
+    caps :: fn(t: Ty) -> u64 needs Alloc => if g.has_caps(t) => g.dist_of(t) / g.at.word else 0;
     text :: fn(p, n: u32) needs sema.Load => if g.opts.safe => go("text", [_]u32(b.bare(p), b.cap_of(p), n)[..]) else go("text", [_]u32(p, n)[..]);
     if tb? = table {
         n := u64(args.len);
@@ -663,7 +663,7 @@ write :: fn(b: ^Body, span: source.Span, sink: lir.Sink, pieces: []const []const
             t := b.type_of(a);
             b.set_usize(ptrs, b.addr_of(t, b.val_now(a)), u64(k) * g.at.word);
             d.put_ptr(g.desc(t));
-            if g.opts.safe { put_int(&d.bytes, caps(t), 8) }
+            if g.opts.safe { put_int(&d.bytes, caps(t), g.at.word.to(usize)) }
         }
         if n is 0 { d.put_ptr(NONE) }
         go("table", [_]u32(b.use(tb), ptrs, b.sym_addr(g.m.add_data("", d)))[..]);

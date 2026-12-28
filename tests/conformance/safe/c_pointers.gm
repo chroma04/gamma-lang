@@ -27,7 +27,7 @@ sorted :: fn() needs Out + Alloc + Sys {
         key = (key *% 1103515245 +% 12345) % (1 << 31);
         recs.push(new(Rec(name: "record", key: key)))
     }
-    libc.qsort(recs.items.ptr.cast(rawptr), recs.len, 8, by_key);
+    libc.qsort(recs.items.ptr.cast(rawptr), recs.len, @size_of(rawptr), by_key);
     ordered := true;
     total: usize = 0;
     for i, r in enumerate(recs) {
@@ -62,9 +62,12 @@ on_signal :: fn(n: i32) needs Sys { got = n }
 SIGTERM :: 15
 
 returned :: fn() needs Out + Sys {
-    _ = libc.signal(SIGTERM, on_signal);
-    old := libc.signal(SIGTERM, null)?;
-    old(3);
+    // (There are no signals in WASI.)
+    when @target.os is .Wasi { on_signal(3) } else {
+        _ = libc.signal(SIGTERM, on_signal);
+        old := libc.signal(SIGTERM, null)?;
+        old(3)
+    }
     print("returned {}\n", got)
 }
 

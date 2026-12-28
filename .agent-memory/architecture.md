@@ -71,8 +71,8 @@ non-obvious mechanics needed to modify the compiler safely.
 - Slots aligned > 16 are over-allocated and aligned in `isel.gm`, only if they survive SROA.
 - `rt_native.c` `_Static_assert`s mirror the offsets in `lower_fn.gm`/`lower_type.gm`.
 - Safe: `Body.sides` (what an address's memory is), `Body.spots` (own variable / part of a pointee),
-  `Body.views`. A value in flight has its capabilities `round_up(size, 8)` past it; that area must
-  always be initialized. `with_side` changes an id without a side in place, else makes a new one:
+  `Body.views`. A value in flight has its capabilities `round_up(size, 8)` past it (32-bit words: low
+  halves there, high halves as far again, `with_caps`); that area must always be initialized. `with_side` changes an id without a side in place, else makes a new one:
   never drop a side by hand, use `bare`/`pointer`/`as_pointer`. Slow paths must not use the address
   of a slot that `sroa.gm` should split: they go through a slot of their own.
 - Debug builds do not inline (backtraces show frames).

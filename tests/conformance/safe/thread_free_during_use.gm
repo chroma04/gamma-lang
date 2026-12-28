@@ -1,4 +1,5 @@
 //! mode: safe
+//! needs: threads
 // Memory that one thread frees while another is in the middle of using it stays there until
 // the other thread is done (§18.7): what it uses next traps.
 thread :: import "std/thread"

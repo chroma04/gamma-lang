@@ -8,6 +8,10 @@
 // pointers is in a slot of twice its size, with a word for the capability of each word of the
 // value after it (`flight_size`). `sroa.gm` makes values of such slots like of any other.
 //
+// Where a word has 32 bits, a capability is two of them: the low halves of all follow the value,
+// and the high halves those. So the capability of a word is always as far from it, whichever word
+// of the value it is.
+//
 // So the code that lowers an access need not know where it goes: the address says. The side of
 // an address that a pointer gave is the pointer's capability, and `get_mem`, `set_mem`,
 // `copy_mem` and what is built of them check the access and keep the shadow; that of an address
@@ -88,7 +92,10 @@ is_fat :: fn(g: ^Gen, t: Ty) -> bool => g.opts.safe and (match g.kind_of(t) {
 dist_of :: fn(g: ^Gen, t: Ty) -> u64 needs Alloc => round_up(g.size_of(t), 8)
 
 /// The size of a value of type `t` in flight, with its capabilities.
-flight_size :: fn(g: ^Gen, t: Ty) -> u64 needs Alloc => if g.has_caps(t) => 2 * g.dist_of(t) else g.size_of(t)
+flight_size :: fn(g: ^Gen, t: Ty) -> u64 needs Alloc => if g.has_caps(t) => g.with_caps(g.dist_of(t)) else g.size_of(t)
+
+/// The size of `n` bytes, whole words, with their capabilities.
+with_caps :: fn(g: ^const Gen, n: u64) -> u64 => n + 8 / g.at.word * n
 
 flight_align :: fn(g: ^Gen, t: Ty) -> u64 needs Alloc => if g.has_caps(t) => g.align_of(t).max(8) else g.align_of(t)
 
@@ -162,6 +169,9 @@ stepped :: fn(s: Side, size: u64) -> Side => match s {
     _ => s,
 }
 
+/// Whether something `mis` bytes past a multiple of 8 is at the start of a word.
+at_word :: fn(g: ^const Gen, mis: u8) -> bool => mis is not UNSURE and u64(mis) % g.at.word is 0
+
 /// `to`, `n` bytes past `from`, with the side it has for that.
 further :: fn(b: ^Body, to, from: u32, n: u64) -> u32 needs Alloc {
     x := b.take_side(to, from, fn(s: Side) -> Side => moved(s, n));
@@ -182,13 +192,38 @@ take_side :: fn(b: ^Body, to, from: u32, f: fn(s: Side) -> Side) -> u32 needs Al
 /// The number `v` as a value.
 count :: fn(b: ^Body, v: u64) -> u32 needs Alloc => b.int(v.bits(i64))
 
+/// The capability that is `dist` bytes past the plain address `a` of a word in flight.
+get_cap :: fn(b: ^Body, a: u32, dist: u64) -> u32 needs Alloc {
+    if b.g.at.word is 8 { return b.get_mem(.I64, a, dist) }
+    b.op2(.Or, b.get_mem(.U32, a, dist), b.op_imm(.Shl, b.get_mem(.U32, a, 2 * dist), 32))
+}
+
+set_cap :: fn(b: ^Body, a: u32, dist: u64, c: u32) needs Alloc {
+    if b.g.at.word is 8 { return b.set_mem(.I64, a, c, dist) }
+    b.set_mem(.U32, a, c, dist);
+    b.set_mem(.U32, a, b.op_imm(.Shr, c, 32), 2 * dist)
+}
+
+/// Forgets the capabilities, `dist` bytes past the plain address `a`, of `n` bytes, whole words.
+zero_caps :: fn(b: ^Body, a: u32, dist: u64, n: u64) needs Alloc {
+    b.zero_mem(b.offset(a, dist), n);
+    if b.g.at.word is 4 { b.zero_mem(b.offset(a, 2 * dist), n) }
+}
+
+/// Copies the capabilities of `n` bytes, whole words, at `src` to those at `dst`, both plain
+/// addresses.
+copy_caps :: fn(b: ^Body, dst: u32, dist: u64, src: u32, from: u64, n: u64) needs Alloc {
+    b.copy_mem(b.offset(dst, dist), b.offset(src, from), n);
+    if b.g.at.word is 4 { b.copy_mem(b.offset(dst, 2 * dist), b.offset(src, 2 * from), n) }
+}
+
 /// The capability of the word at `a`, which is in flight.
 flight_cap :: fn(b: ^Body, a: u32, dist: u64, mis: u8) -> u32 needs Alloc {
-    if mis is 0 { return b.get_mem(.I64, b.bare(b.offset(a, dist))) }
-    if mis is not UNSURE { return b.int(0) }
     raw := b.bare(a);
-    low := b.op_imm(.And, raw, 7);
-    c := b.get_mem(.I64, b.offset(b.op2(.Sub, raw, low), dist));
+    if b.g.at_word(mis) { return b.get_cap(raw, dist) }
+    if mis is not UNSURE { return b.int(0) }
+    low := b.op_imm(.And, raw, b.g.at.word.to(i64) - 1);
+    c := b.get_cap(b.op2(.Sub, raw, low), dist);
     b.choose(low, b.int(0), c)
 }
 
@@ -199,10 +234,13 @@ flight_clear :: fn(b: ^Body, a: u32, dist: u64, mis: u8, n: u64) needs Alloc {
         b.do_rt("gm_nt_flight_clear", [_]u32(b.bare(a), b.count(dist), b.count(n))[..]);
         return
     }
-    words := round_up(u64(mis) + n, 8);
     // Back to the start of the word that `a` is in.
-    at := b.bare(b.offset(a, dist - u64(mis)));
-    if words is 8 => b.set_const(.I64, at, 0) else b.zero_mem(at, words)
+    word := b.g.at.word;
+    back := u64(mis) % word;
+    words := round_up(back + n, word);
+    if word is 8 and words is 8 { return b.set_const(.I64, b.bare(b.offset(a, dist - back)), 0) }
+    b.zero_mem(b.bare(b.offset(a, dist - back)), words);
+    if word is 4 { b.zero_mem(b.bare(b.offset(a, 2 * dist - back)), words) }
 }
 
 /// Copies the capabilities of the `n` bytes at `src`, of side `from`, to those at `dst`.
@@ -212,10 +250,11 @@ flight_copy :: fn(b: ^Body, dst, src: u32, dist: u64, mis: u8, from: Side, n: u6
             b.do_rt("gm_nt_flight_copy", [_]u32(b.bare(dst), b.count(dist), b.bare(src), b.count(d), b.count(n))[..]);
             return
         }
-        if m is 0 and mis is 0 {
-            full := n / 8 * 8;
-            b.copy_mem(b.bare(b.offset(dst, dist)), b.bare(b.offset(src, d)), full);
-            if full < n { b.set_const(.I64, b.bare(b.offset(dst, dist + full)), 0) }
+        if b.g.at_word(m) and b.g.at_word(mis) {
+            word := b.g.at.word;
+            full := n / word * word;
+            b.copy_caps(b.bare(dst), dist, b.bare(src), d, full);
+            if full < n { b.zero_caps(b.bare(b.offset(dst, full)), dist, word) }
             return
         }
     }
@@ -260,7 +299,7 @@ get_ptr :: fn(b: ^Body, a: u32, off: u64 = 0) -> u32 needs Alloc {
     match b.side_of(p) {
         .None => b.get_usize(p),
         .Flight(d, m) => {
-            v := b.get_mem(.I64, b.bare(p));
+            v := b.get_usize(b.bare(p));
             b.pointer(v, b.flight_cap(p, d, m))
         }
         .Cap(_) => b.get_pointer(p),
@@ -273,13 +312,13 @@ set_ptr :: fn(b: ^Body, a, v: u32, off: u64 = 0) needs Alloc {
     match b.side_of(p) {
         .None => b.set_usize(p, v),
         .Flight(d, m) => {
-            b.set_mem(.I64, b.bare(p), v);
-            if m is 0 {
-                b.set_mem(.I64, b.bare(b.offset(p, d)), b.cap_of(v))
+            b.set_usize(b.bare(p), v);
+            if b.g.at_word(m) {
+                b.set_cap(b.bare(p), d, b.cap_of(v))
             } else if m is UNSURE {
                 b.do_rt("gm_nt_flight_set", [_]u32(b.bare(p), b.count(d), b.cap_of(v))[..])
             } else {
-                b.flight_clear(p, d, m, 8)
+                b.flight_clear(p, d, m, b.g.at.word)
             }
         }
         .Cap(_) => b.put_pointer(p, v),
@@ -296,17 +335,17 @@ copy_sided :: fn(b: ^Body, dst, src: u32, n: u64) needs Alloc {
         }
         .Flight(d, m) => {
             if .Cap(_) = from {
-                if m is 0 { return b.get_value(dst, src, d, n) }
+                if b.g.at_word(m) { return b.get_value(dst, src, d, n) }
                 b.check_get(src, n)
             }
             b.copy_mem(b.bare(dst), b.bare(src), n);
             b.flight_copy(dst, src, d, m, from, n)
         }
         .Cap(_) => match from {
-            .Flight(d, 0) => b.put_value(dst, src, d, n),
+            .Flight(d, m) where b.g.at_word(m) => b.put_value(dst, src, d, n),
             .Cap(_) => {
                 // Read as a whole, then written.
-                s := b.slot_bytes(2 * round_up(n, 8), 16);
+                s := b.slot_bytes(b.g.with_caps(round_up(n, 8)), 16);
                 t := b.with_side(s, .Flight(dist: round_up(n, 8), mis: 0));
                 b.copy_mem(t, src, n);
                 b.copy_mem(dst, t, n)
@@ -333,6 +372,11 @@ fill_sided :: fn(b: ^Body, a: u32, v: i64, n: u64) needs Alloc {
 byte_count :: fn(b: ^Body, n: u32, size: u64) -> u32 needs Alloc {
     if size is 1 or const_of(&b.f, n) is 0 { return n }
     if k? = const_of(&b.f, n) { if k > 0 and k < 1 << 31 and size < 1 << 31 { return b.int(k * size.to(i64)) } }
+    if b.g.at.word is 4 {
+        // (Of 64 bits, whose first half the runtime gets.)
+        all := b.op_imm(.Mul, n, size.to(i64));
+        return b.choose(b.op_imm(.Shr, all, 32), b.int(-1), all)
+    }
     s := b.count(size);
     b.choose(b.op2(.MulHiU, n, s), b.int(-1), b.op2(.Mul, n, s))
 }
@@ -454,8 +498,12 @@ write_objects :: fn(g: ^Gen, sym: u32) needs Alloc {
     for i, s in enumerate(g.static_objs) {
         objs.put_ptr(NONE);
         objs.put_ptr(s.sym);
-        for x in (s.size, s.flags, s.sig) { put_int(&objs.bytes, x, 8) }
+        word := g.at.word.to(usize);
+        put_int(&objs.bytes, s.size, word);
+        put_int(&objs.bytes, s.flags, word);
+        put_int(&objs.bytes, s.sig, 8);
         objs.put_ptr(s.entry);
+        pad_to(&objs.bytes, 8);
         d := g.m.data_of(s.sym) or continue;
         for r in d.relocs {
             to := g.static_ids.get(r.sym) or continue;
@@ -464,9 +512,9 @@ write_objects :: fn(g: ^Gen, sym: u32) needs Alloc {
         }
     }
     d := g.new_table();
-    put_int(&d.bytes, u64(g.static_objs.len), 8);
+    put_int(&d.bytes, u64(g.static_objs.len), g.at.word.to(usize));
     d.put_ptr(g.m.add_data("", objs));
-    put_int(&d.bytes, n, 8);
+    put_int(&d.bytes, n, g.at.word.to(usize));
     d.put_ptr(g.m.add_data("", ptrs));
     g.m.set_data(sym, d)
 }
@@ -531,7 +579,7 @@ begin_objects :: fn(b: ^Body, lf: ^const lir.Func) needs sema.Load {
     b.lives = new(lir.safe_scopes(b.g.prog, b.fid, lf, objs, &b.g.upvars));
     for l in 0..b.nodes.len {
         if b.nodes[l] is .None { continue }
-        if b.chain is NONE { b.chain = b.add(Ins(op: .TlsLoad, ty: .I64, x: b.g.m.extern("gm_safe_stack_top", true))) }
+        if b.chain is NONE { b.chain = b.add(Ins(op: .TlsLoad, ty: b.g.ptr_mt(), x: b.g.m.extern("gm_safe_stack_top", true))) }
         a := match b.locals[l] {
             .Slot(s) => b.slot_addr(s),
             .Frame(off) => b.offset(b.frame_addr, off),
@@ -567,7 +615,8 @@ objects_left :: fn(b: ^Body, at: ?usize, all: bool) needs Alloc {
 
 /// Lets a thread that waits for this one to be between two accesses go on.
 poll :: fn(b: ^Body) needs Alloc {
-    if not b.g.opts.safe { return }
+    // (There are no threads in WebAssembly.)
+    if not b.g.opts.safe or b.g.opts.arch is .Wasm { return }
     go := b.fresh();
     b.when_false(b.add(Ins(op: .Load, ty: .U32, a: b.sym_addr(b.g.m.extern("gm_safe_waiting")), n: 1)), go);
     b.f.blocks[b.cur].cold = true;
@@ -594,7 +643,7 @@ call_checked :: fn(b: ^Body, p, cx: u32, hidden: bool, vals: []const Val, tys: [
         ours := b.fresh();
         b.when_false(b.cmp_imm(.Eq, cap, FOREIGN_CAP), ours);
         b.f.blocks[b.cur].cold = true;
-        v := b.call_foreign(Target(sym: NONE, ptr: b.op_imm(.And, raw, -2), c: true), vals, tys, ret, b.span);
+        v := b.call_foreign(Target(sym: NONE, ptr: b.op_imm(.And, raw, ~g.fn_mark()), c: true), vals, tys, ret, b.span);
         if res is not NONE { b.store_at(ret, res, v) }
         b.goto(done);
         b.start(ours)
@@ -603,7 +652,7 @@ call_checked :: fn(b: ^Body, p, cx: u32, hidden: bool, vals: []const Val, tys: [
     other := if hidden => b.count(g.fn_sig(tys, ret, true)) else plain_sig;
     // With the mark of a plain function where the pointer has it.
     code := b.call_rt("gm_nt_check_fn", .I64, [_]u32(raw, cap, other, plain_sig, b.site_addr(b.span))[..]);
-    v := if hidden => b.call_ptr(code, b.int(0), cx, true, vals, tys, ret) else b.invoke(Target(sym: NONE, ptr: b.op_imm(.And, code, -2)), vals, tys, ret);
+    v := if hidden => b.call_ptr(code, b.int(0), cx, true, vals, tys, ret) else b.invoke(Target(sym: NONE, ptr: b.op_imm(.And, code, ~g.fn_mark())), vals, tys, ret);
     if res is not NONE { b.store_at(ret, res, v) }
     b.goto(done);
     b.start(done);
@@ -621,10 +670,11 @@ closure_of_pointer :: fn(b: ^Body, t: Ty, pt: Ty, p: u32) -> Val needs sema.Load
     sym := g.m.add_sym(Sym(name: "call of a pointer", kind: .Code));
     c := new_body(g, sym);
     c.span = b.span;
-    out := if g.passing(sig.ret) is .Address => c.param(.I64) else NONE;
-    from := c.param(.I64);
-    cx := c.param(.I64);
-    _ = c.param(.I64);
+    c.returns(g.passing(sig.ret));
+    out := if g.passing(sig.ret) is .Address => c.param(g.ptr_mt()) else NONE;
+    from := c.param(g.ptr_mt());
+    cx := c.param(g.ptr_mt());
+    _ = c.param(g.ptr_mt());
     vals := c.take_params(sig.params);
     f := c.pointer(c.get_mem(.I64, from), c.get_mem(.I64, from, 8));
     v := c.call_checked(f, cx, not g.ptr_type_plain(pt), vals.items, sig.params, sig.ret);
@@ -640,7 +690,7 @@ take_params :: fn(b: ^Body, tys: []const Ty) -> List(Val) needs Alloc {
     for t in tys {
         got.push(match b.g.passing(t) {
             .Nothing => .Unit,
-            .Address => .At(b.in_flight(t, b.param(.I64))),
+            .Address => .At(b.in_flight(t, b.param(b.g.ptr_mt()))),
             .Words(ws) => {
                 vs := list(u32);
                 for w in ws { vs.push(b.param(w.mt)) }
@@ -670,7 +720,8 @@ lower_foreign :: fn(g: ^Gen, f, sym: u32) -> Unsup!() needs sema.Load {
     b := new_body(g, sym);
     // Not of a place in the source.
     b.span = source.DUMMY;
-    out := if g.passing(def.ret) is .Address => b.param(.I64) else NONE;
+    b.returns(g.passing(def.ret));
+    out := if g.passing(def.ret) is .Address => b.param(g.ptr_mt()) else NONE;
     tys := list(Ty);
     for p in def.params { tys.push(def.locals[p].ty) }
     vals := b.take_params(tys.items);
@@ -709,17 +760,17 @@ c_able :: fn(g: ^Gen, t: Ty, member: bool) -> bool needs Alloc {
     }
 }
 
-/// The offsets of the pointers in a value of type `t`, `off` bytes in, that are at a multiple of
-/// 8: those that C finds in it.
+/// The offsets of the pointers in a value of type `t`, `off` bytes in, that are at the start of
+/// a word: those that C finds in it.
 pointer_offsets :: fn(g: ^Gen, t: Ty, off: u64, out: ^List(u64)) needs Alloc {
     if not g.has_caps(t) { return }
     if g.is_fat(t) {
-        if off % 8 is 0 and off not in out { out.push(off) }
+        if off % g.at.word is 0 and off not in out { out.push(off) }
         return
     }
     offs := g.s.layout(t).offsets;
     match g.kind_of(t) {
-        .Slice(_) => if off % 8 is 0 and off not in out { out.push(off) }
+        .Slice(_) => if off % g.at.word is 0 and off not in out { out.push(off) }
         .Array(len, elem, _) => for k in 0..len { g.pointer_offsets(elem, off + k * g.size_of(elem), out) }
         .Tuple(elems, _) => for k, e in enumerate(elems) { g.pointer_offsets(e, off + offs[k], out) }
         .Optional(inner) => g.pointer_offsets(inner, off, out),
@@ -764,9 +815,6 @@ is_out_ptr :: fn(g: ^Gen, t: Ty) -> bool => match g.kind_of(t) {
     _ => false,
 }
 
-/// The size of the runtime's `gm_safe_ffi_frame`.
-FFI_FRAME_SIZE: u64 : 464
-
 /// Calls the C function `to`. The pointers are checked and lose their capabilities, and a
 /// `gm_safe_ffi_frame` is there for the time of the call: it keeps the memory, lets Gamma
 /// functions that C calls find the capabilities, and afterwards gives those of the pointers that
@@ -785,11 +833,11 @@ call_foreign :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret
                 plain_fn := g.is_fn_ptr(t);
                 if not plain_fn {
                     ptrs.push(x);
-                    put_int(&effects.bytes, g.ffi_effect(t), 8);
+                    put_int(&effects.bytes, g.ffi_effect(t), g.at.word.to(usize));
                     if g.is_out_ptr(t) { outs.push(x) }
                 }
                 args := list(u32);
-                b.push_two(&args, b.bare(x), b.cap_of(x));
+                b.push_ptr(&args, x);
                 args.extend(where.items);
                 cvals.push(.V(b.call_rt(if plain_fn => "gm_safe_to_c_fn" else "gm_safe_to_c", .I64, args.items)))
             } else {
@@ -800,7 +848,7 @@ call_foreign :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret
                     at := list(u64);
                     g.pointer_offsets(t, 0, &at);
                     c := b.canonical(t, a);
-                    for off in at { b.do_rt("gm_safe_expose", [_]u32(b.get_mem(.I64, b.bare(c), g.dist_of(t) + off))[..]) }
+                    for off in at { b.do_rt("gm_safe_expose", [_]u32(b.get_cap(b.offset(b.bare(c), off), g.dist_of(t)))[..]) }
                 }
                 cvals.push(vals[k])
             }
@@ -809,7 +857,7 @@ call_foreign :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret
     }
     n := u64(ptrs.len);
     arr := if n > 0 => b.pointers(ptrs.items) else b.int(0);
-    fr := b.slot_bytes(FFI_FRAME_SIZE, 8);
+    fr := b.slot_bytes(g.at.ffi_frame_size, 8);
     b.do_rt("gm_safe_ffi_begin", [_]u32(fr, arr, if n > 0 => b.sym_addr(g.shared(effects)) else b.int(0), b.count(n))[..]);
     r := b.invoke(to, cvals.items, tys, ret);
     b.do_rt("gm_safe_ffi_end", [_]u32(fr)[..]);
@@ -826,17 +874,17 @@ call_foreign :: fn(b: ^Body, to: Target, vals: []const Val, tys: []const Ty, ret
 from_c :: fn(b: ^Body, t: Ty, v: Val, arr: u32, n: u64) -> Val needs Alloc {
     g := b.g;
     if not g.has_caps(t) { return v }
-    cap :: fn(p: u32) -> u32 needs Alloc => b.call_two_rt("gm_safe_from_c", [_]u32(p, arr, b.count(n))[..]).1;
+    cap :: fn(p: u32) -> u32 needs Alloc => b.cap_of(b.call_ptr_rt("gm_safe_from_c", [_]u32(p, arr, b.count(n))[..]));
     match v {
         .V(x) => .V(b.pointer(x, cap(x))),
         .At(a) => {
             s := b.temp_slot(t);
             raw := b.bare(s);
             b.copy_mem(raw, b.bare(a), g.size_of(t));
-            b.zero_mem(b.offset(raw, g.dist_of(t)), g.dist_of(t));
+            b.zero_caps(raw, g.dist_of(t), g.dist_of(t));
             at := list(u64);
             g.pointer_offsets(t, 0, &at);
-            for off in at { b.set_mem(.I64, raw, cap(b.get_mem(.I64, raw, off)), g.dist_of(t) + off) }
+            for off in at { b.set_cap(b.offset(raw, off), g.dist_of(t), cap(b.get_usize(raw, off))) }
             .At(s)
         }
         .Unit => v,

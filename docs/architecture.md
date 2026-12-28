@@ -1519,7 +1519,7 @@ x86-64 Linux that name no back end (`prefers_native` in `driver/machine.gm`); if
 it does not have, `generate_program` goes on with the C back end. `driver/machine.gm` links the object with the runtime by the
 system's `cc`; the runtime is the same C as ever (`gm_rt.c`, with `rt_native.c` after it),
 compiled once for each mode and set of flags and kept in the cache directory. What the back
-end does not do yet is Safe mode for WASI, `#callconv(.Win64)` pointers and other targets.
+end does not do yet is `#callconv(.Win64)` pointers and other targets.
 
 The compiler's own form of a function (`ir.gm`) is a control-flow graph of basic blocks over
 values that are each written once (SSA), with phis at joins. An integer in a register is
@@ -1665,7 +1665,9 @@ to; a value in flight, whose words have their capabilities a fixed distance afte
 memory behind a pointer, with the pointer's capability. The functions that load, store and copy
 look at the side, so the rest of the lowering does not know about capabilities, and an address
 whose side was lost has none and traps, rather than going unchecked. A pointer is passed and
-returned as two words. `sroa.gm` splits a value in flight like any other slot. The capabilities of
+returned as two words. `sroa.gm` splits a value in flight like any other slot. A capability has 64 bits;
+where a word has 32 (WASI), a value in flight has the low halves of all its capabilities after it and
+then the high halves, so that each half too is at one distance from its word. The capabilities of
 static data are constants in the code (`static_cap`), which the runtime compares with those it
 gives out when the program starts.
 

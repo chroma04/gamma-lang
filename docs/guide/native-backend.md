@@ -10,7 +10,8 @@ has no interpreter; `gamma repl` always uses it). Without the option:
 - **Debug builds on x86-64 Linux** use the native back end. A program that needs something it
   lacks, or a build with `CFLAGS`, goes through C, without a word: the program does the same.
 - **All other builds** go through C: Checked, Fast and Safe ones, and other targets.
-  `--backend=native` makes any of the first three on x86-64 Linux, macOS and Windows, too.
+  `--backend=native` makes the first three too, for x86-64 and AArch64 Linux, macOS and Windows,
+  and for WASI.
 
 ```sh
 gamma run main.gm                      # a Debug build, native on x86-64 Linux, and run it
@@ -57,7 +58,7 @@ packages work as with the C back end. The C compiler also makes a function of ea
 which the program calls. These do not work yet, and are errors that say to use `--backend=c`
 if the build asked for the native back end:
 
-- Safe builds (`--mode=safe`) for WASI, and `--emit-c`;
+- `--emit-c`;
 - calls through pointers with `#callconv(.Win64)`;
 - other targets, and freestanding programs.
 

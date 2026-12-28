@@ -1,4 +1,5 @@
 //! mode: safe
+//! needs: threads
 //! exit: 134
 // A thread that reads a local of another thread's function while the function returns either
 // reads it while it is there or traps in Safe builds (§18.7).

@@ -65,6 +65,7 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
         }
     }
     g.m.debug_info = opts.debug_info;
+    g.m.safe = opts.safe;
     checks := new_data(4, false);
     put_int(&checks.bytes, if opts.checks => 1 else 0, 4);
     cs := g.m.add_data("gm_checks", checks);

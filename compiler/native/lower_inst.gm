@@ -255,13 +255,13 @@ make_variant :: fn(b: ^Body, t: Ty, k: u32, payload: ?Val) -> Val needs Alloc {
 
 /// The slice of `len` elements at `ptr`.
 make_slice :: fn(b: ^Body, ptr, len: u32) -> Val needs Alloc {
+    w := b.g.at.word;
     if b.g.opts.safe {
-        s := b.with_side(b.slot_bytes(32, 8), .Flight(dist: 16, mis: 0));
+        s := b.with_side(b.slot_bytes(b.g.with_caps(2 * w), 8), .Flight(dist: 2 * w, mis: 0));
         b.set_ptr(s, ptr);
-        b.set_mem(.I64, s, len, 8);
+        b.set_usize(s, len, w);
         return .At(s)
     }
-    w := b.g.at.word;
     mt := b.g.ptr_mt();
     if x? = b.const_parts(2 * w, w, [_](u64, Mt, Val)((0, mt, .V(ptr)), (w, mt, .V(len)))[..]) { return x }
     s := b.slot_bytes(2 * w, 8);
@@ -634,7 +634,7 @@ check :: fn(b: ^Body, c: ^const lir.Check, span: source.Span) needs sema.Load {
                 // The runtime shows the error, and checks the memory that it points to.
                 v := b.addr_of(err, b.value_at(err, a));
                 args := list(u32);
-                args.extend([_]u32(b.sym_addr(b.g.desc(err)), v, b.offset(b.bare(v), b.g.dist_of(err)), b.count(if b.g.has_caps(err) => b.g.dist_of(err) / 8 else 0))[..]);
+                args.extend([_]u32(b.sym_addr(b.g.desc(err)), v, b.offset(b.bare(v), b.g.dist_of(err)), b.count(if b.g.has_caps(err) => b.g.dist_of(err) / b.g.at.word else 0))[..]);
                 b.where_args(span, &args);
                 b.do_rt("gm_nt_unwrap", args.items);
                 b.end(Ins(op: .Unreachable))
