@@ -688,12 +688,14 @@ closure_of_pointer :: fn(b: ^Body, t: Ty, pt: Ty, p: u32) -> Val needs sema.Load
 take_params :: fn(b: ^Body, tys: []const Ty) -> List(Val) needs Alloc {
     got := list(Val);
     for t in tys {
+        if .Fn(_) = b.g.kind_of(t) { b.f.values_of_fns.push(b.f.params.len.to(u32)) }
         got.push(match b.g.passing(t) {
             .Nothing => .Unit,
             .Address => .At(b.in_flight(t, b.param(b.g.ptr_mt()))),
             .Words(ws) => {
                 vs := list(u32);
                 for w in ws { vs.push(b.param(w.mt)) }
+                if .Int(_) = b.g.kind_of(t) and ws.len is 1 { b.f.ins[vs[0]].ty2 = ws[0].mt }
                 b.from_words(t, ws, vs.items, false)
             }
         })

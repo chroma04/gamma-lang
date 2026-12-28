@@ -25,12 +25,15 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 ### Native back end (`--backend=native`), by expected gain
 - **Compile functions on several threads:** needs an arena per worker, inlining decided by the
   order rank, and deferred float constants, jump tables and externs to stay deterministic.
-- Loop-invariant code motion; stack-slot sharing; atomic store is always `xchg`.
+- Vectors: conditional stores (`floyd`), loops with checked arithmetic, more than one block, counting
+  down, floats' sums (order matters: never), constant offsets into rows (`life`).
+- Copies for function values (`spec.gm`): not for function pointers in structs, nor in Safe builds.
+- Stack-slot sharing; atomic store is always `xchg`.
 - SIMD lane by lane still: checked integer lane add, `LaneConvert`, float min/max, `u8` shifts,
   swizzle (`pshufb` needs SSSE3).
 - AArch64 is opt-in (`prefers_native`): make it the Debug default there once CI's arm64 runner has
   been green for a while.
-- WASI: `-g`: gdb under Wasmtime 25 lacks block locals (its translated units lose `low_pc`, so gdb rejects range lists; lldb is fine), `wasm-opt` loses locals of fiber programs; and its code's speed is not measured against C's. macOS speed: each thread-local use (stack check in every
+- WASI: `-g`: gdb under Wasmtime 25 lacks block locals (its translated units lose `low_pc`, so gdb rejects range lists; lldb is fine), `wasm-opt` loses locals of fiber programs; kernels take 1.13x of Clang's time under Wasmtime (`sum_squares` 2.3, `levenshtein` 2.0, `words` 1.9, `matmul` 1.6): the counter of a loop is `Ext.U32(Add)` there, which `carry_loads` does not see through, and nothing uses SIMD. macOS speed: each thread-local use (stack check in every
   prologue) is a call through the variable's description.
 - AArch64 code: TLS address is 3 instrs per use, no `ldp`/`stp` of neighbors, no `ccmp`/`csinc`.
 - Safe mode speed left:

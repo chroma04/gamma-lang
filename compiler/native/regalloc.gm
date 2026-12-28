@@ -101,6 +101,8 @@ Regs :: struct {
     heap: List(u64),
     active: List(u32),
     inactive: List(u32),
+    /// The first and the last position of each loop, as the blocks are laid out.
+    loops: List((u32, u32)),
     /// Registers that calls keep and that the function uses.
     saved: u64 = 0,
     /// The home of each value on the stack (`NONE`: none), in words.
@@ -111,6 +113,8 @@ Regs :: struct {
     moves: List(Move),
     /// Values whose hint is the register of another value.
     partner: []u32,
+    /// Of an argument of a phi: the phi.
+    goes_to: []u32,
 }
 
 Taken :: struct {
@@ -221,10 +225,12 @@ allocate_registers :: fn(f: ^Fn) -> Regs needs Alloc {
         heap: list(u64),
         active: list(u32),
         inactive: list(u32),
+        loops: list((u32, u32)),
         home: make_fill(n, NONE),
         store_at_def: make_fill(n, false),
         moves: list(Move),
         partner: make_fill(n, NONE),
+        goes_to: make_fill(n, NONE),
     );
     a.number();
     a.find_live();
@@ -406,6 +412,7 @@ build_intervals :: fn(a: ^Regs) needs Alloc {
         // The loops that this block ends.
         head := INF;
         for_each_target(f, terminator(f, b), fn(s: u32) { if a.from[s] <= from { head = head.min(a.from[s]) } });
+        if head is not INF { a.loops.push((head, to)) }
         for w in 0..a.words {
             bits := a.live_out[usize(b) * a.words + w];
             while bits is not 0 {
@@ -424,7 +431,11 @@ build_intervals :: fn(a: ^Regs) needs Alloc {
                 if i.op is not .Phi { break }
                 for n, p in enumerate(f.blocks[s].preds.items) {
                     x := f.pool[i.x + n.to(u32)];
-                    if p is b and x is not NONE and in_code[x] { a.add_range(a.interval_of(x), from, to) }
+                    if p is b and x is not NONE and in_code[x] {
+                        it := a.interval_of(x);
+                        a.add_range(it, from, to);
+                        a.add_use(it, to - 1, .Any)
+                    }
                 }
             }
         });
@@ -505,7 +516,8 @@ set_hint :: fn(a: ^Regs, v: u32, i: ^const Ins, it: ^Interval) {
         .Param => it.hint = param_reg(a.f, i.x),
         .Phi => for x in a.f.args_of(i) {
             if x is NONE { continue }
-            if a.partner[x] is NONE { a.partner[x] = v }
+            // The same register all around a loop saves a move in each round.
+            if a.goes_to[x] is NONE { a.goes_to[x] = v }
             if a.partner[v] is NONE or a.pos[x] < a.pos[v] { a.partner[v] = x }
         }
         .Sel => if a.partner[v] is NONE { a.partner[v] = i.b }
@@ -755,10 +767,15 @@ regs_of :: fn(a: ^const Regs, float: bool) -> []const u8 {
     a.cpu.floats[..a.cpu.floats.len - n]
 }
 
-/// The register that `it` would best have, as far as is known now.
-wanted :: fn(a: ^const Regs, it: ^const Interval) -> u8 {
-    if it.hint is not NOREG { return it.hint }
-    x := a.partner[it.v];
+/// The register that `it` would best have, as far as is known now, and the next best.
+wanted :: fn(a: ^const Regs, it: ^const Interval) -> (u8, u8) {
+    if it.hint is not NOREG { return (it.hint, a.reg_like(a.goes_to[it.v])) }
+    (a.reg_like(a.goes_to[it.v]), a.reg_like(a.partner[it.v]))
+}
+
+/// The register of `v`, or that of the value it would share one with.
+reg_like :: fn(a: ^const Regs, v: u32) -> u8 {
+    x := v;
     for _ in 0..3 {
         if x is NONE or a.first[x] is NONE { return NOREG }
         r := a.ivs[a.first[x]].reg;
@@ -790,9 +807,11 @@ try_free :: fn(a: ^Regs, k: u32) -> bool needs Alloc {
     if call is not INF { for r in regs { if a.cpu.is_volatile(r) { free_[r] = free_[r].min(call) } } }
     if not it.float { a.limit_taken(it, &free_) }
     best := NOREG;
-    h := a.wanted(it);
+    (h, h2) := a.wanted(it);
     if h is not NOREG and is_xmm(h) is it.float and free_[h] >= it.end {
         best = h
+    } else if h2 is not NOREG and is_xmm(h2) is it.float and free_[h2] >= it.end {
+        best = h2
     } else {
         for r in regs {
             if best is NOREG or free_[r].min(it.end) > free_[best].min(it.end) { best = r }
@@ -850,7 +869,7 @@ try_blocked :: fn(a: ^Regs, k: u32) needs Alloc {
         x := a.active[j];
         if a.ivs[x].reg is best {
             _ = a.active.remove(j);
-            if a.ivs[x].start is start => a.spill(x) else a.spill(a.split(x, start));
+            if a.ivs[x].start is start => a.spill(x) else a.spill(a.split(x, a.before_loops(x, start)));
             continue
         }
         j += 1
@@ -865,6 +884,30 @@ try_blocked :: fn(a: ^Regs, k: u32) needs Alloc {
             a.push_heap(a.split(x, at))
         }
     }
+}
+
+/// Where interval `k`, which is live at `at` and gives its register up there, best does that: at
+/// the start of the outermost loop around `at` that does not use it, so that the loop need not
+/// load it again each time around.
+before_loops :: fn(a: ^const Regs, k: u32, at: u32) -> u32 {
+    it := &a.ivs[k];
+    live := a.ranges[it.ranges].from.max(it.start);
+    if a.loops.len is 0 or live >= at { return at }
+    last: u32 = 0;
+    next := INF;
+    u := it.uses;
+    while u is not NONE {
+        x := &a.uses[u];
+        if x.pos >= at {
+            next = x.pos;
+            break
+        }
+        last = x.pos;
+        u = x.next
+    }
+    best := at;
+    for l in a.loops { if l.0 < best and l.1 > at and l.0 > live and l.0 > last and next >= l.1 { best = l.0 } }
+    best
 }
 
 /// Splits interval `k` at `at`, which is after its start and before its end. The new part

@@ -20,6 +20,9 @@ Opt :: struct {
     avail: []List(Known),
     /// Whether each block visited so far can be reached.
     live: []bool,
+    /// Whether divisions by constants become multiplications: once nothing asks any more what is
+    /// divided by what.
+    late: bool,
     changed: bool = false,
 }
 
@@ -37,10 +40,10 @@ Known :: struct {
 MAX_KNOWN: usize : 24
 
 /// Simplifies `f` until nothing changes, at most `rounds` times.
-simplify :: fn(f: ^Fn, m: ^const Module, rounds: u32) needs Alloc {
+simplify :: fn(f: ^Fn, m: ^const Module, rounds: u32, late: bool = false) needs Alloc {
     for _ in 0..rounds {
         tidy_blocks(f);
-        if not simplify_once(f, m) { break }
+        if not simplify_once(f, m, late) { break }
     }
     tidy_blocks(f);
     drop_copies(f);
@@ -70,7 +73,7 @@ drop_copies :: fn(f: ^Fn) {
     }
 }
 
-simplify_once :: fn(f: ^Fn, m: ^const Module) -> bool needs Alloc {
+simplify_once :: fn(f: ^Fn, m: ^const Module, late: bool) -> bool needs Alloc {
     size: usize = 64;
     while size < f.ins.len { size = size * 2 }
     n := f.ins.len;
@@ -85,6 +88,7 @@ simplify_once :: fn(f: ^Fn, m: ^const Module) -> bool needs Alloc {
         escaped: escaped_slots(f),
         avail: make_fill(T: List(Known), f.blocks.len, list(Known)),
         live: make_fill(f.blocks.len, false),
+        late: late,
     );
     o.live[f.order[0]] = true;
     for i in 0..o.rep.len { o.rep[i] = i.to(u32) }
@@ -191,6 +195,7 @@ fits_type :: fn(f: ^const Fn, v: u32, t: Mt, depth: u32 = 0) -> bool {
         .Sar => i.b is NONE and depth < 6 and fits_type(f, i.a, t, depth + 1),
         .RemU => .DivU => depth < 6 and t in (.U8, .U16, .U32) and fits_type(f, i.a, t, depth + 1),
         .Bsr => .Bsf => t not in (.S8, .None),
+        .Rotl => i.ty is .U32 and t is .U32,
         .Sel => depth < 6 and fits_type(f, i.a, t, depth + 1) and fits_type(f, i.b, t, depth + 1),
         .Copy => depth < 6 and fits_type(f, i.a, t, depth + 1),
         _ => false,
@@ -219,6 +224,38 @@ is_bool_val :: fn(f: ^const Fn, v: u32, depth: u32 = 0) -> bool {
             depth < 6 and is_bool_val(f, i.a, depth + 1) and is_bool_val(f, i.b, depth + 1)
         }
         _ => false,
+    }
+}
+
+/// The phis that are taken to be 0 or 1 while the others are looked at.
+BoolPhis :: struct {
+    f: ^const Fn,
+    seen: [4]u32 = [4]u32(..NONE),
+    n: usize = 0,
+}
+
+/// As `is_bool_val`, also for a phi: one of a loop if all else that comes to it is 0 or 1, and
+/// what is made of the phi itself is if it is.
+is_bool_phi :: fn(f: ^const Fn, v: u32) -> bool {
+    s := BoolPhis(f: f);
+    s.all_bools(v, 0)
+}
+
+all_bools :: fn(s: ^BoolPhis, v, depth: u32) -> bool {
+    if v is NONE or depth > 8 { return false }
+    i := &s.f.ins[v];
+    match i.op {
+        .Phi => {
+            for x in s.seen[..s.n] { if x is v { return true } }
+            if s.n is s.seen.len or i.n > 8 { return false }
+            s.seen[s.n] = v;
+            s.n += 1;
+            for x in s.f.args_of(i) { if not s.all_bools(x, depth + 1) { return false } }
+            true
+        }
+        .Sel => s.all_bools(i.a, depth + 1) and s.all_bools(i.b, depth + 1),
+        .And => .Or => .Xor => is_bool_val(s.f, v) or (s.all_bools(i.a, depth + 1) and if i.b is NONE => i.imm is 0 or i.imm is 1 else s.all_bools(i.b, depth + 1)),
+        _ => is_bool_val(s.f, v),
     }
 }
 
@@ -611,6 +648,10 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
                     i.a = i.b;
                     i.b = t
                 }
+                if i.op is .Or and r? = (rotation(f, i.a, i.b) or rotation(f, i.b, i.a)) {
+                    f.ins[v] = r;
+                    return
+                }
                 if i.a is i.b and i.op in (.And, .Or) { copy(i.a) } else if i.a is i.b and i.op is .Xor { int(0) }
                 return
             }
@@ -752,14 +793,14 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
                 f.ins[v] = Ins(op: .Shr, a: i.a, imm: i64(n));
                 return o.fold(v, out, b)
             }
-            o.divide_const(v, y.bits(u64), out, b)
+            if o.late { o.divide_const(v, y.bits(u64), out, b) }
         }
         .DivS => .RemS => {
             y := const_of(f, i.b) or return;
             x := const_of(f, i.a);
             if y is 0 or y is -1 { return }
             if n? = x { return int(if i.op is .DivS => n / y else n % y) }
-            o.divide_signed(v, y, out, b)
+            if o.late or y & (y -% 1) is 0 { o.divide_signed(v, y, out, b) }
         }
         .Ext => {
             if x? = const_of(f, i.a) { return int(eval_ext(i.ty, x)) }
@@ -777,11 +818,17 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
             }
             int(y.bits(i64))
         }
-        .Cmp => .Check => .BrCmp => o.fold_cmp(v),
+        .Cmp => .Check => .BrCmp => {
+            o.fold_divisible(v, out, b);
+            o.fold_cmp(v)
+        }
         .Sel => {
             if x? = const_of(f, i.c) { return copy(if x is not 0 => i.a else i.b) }
             if i.a is i.b { return copy(i.a) }
-            if is_bool_val(f, i.c) and const_of(f, i.a) is 1 and const_of(f, i.b) is 0 { copy(i.c) }
+            if is_bool_val(f, i.c) and const_of(f, i.a) is 1 and const_of(f, i.b) is 0 { return copy(i.c) }
+            if is_bool_val(f, i.c) and const_of(f, i.a) is 0 and const_of(f, i.b) is 1 { return f.ins[v] = Ins(op: .Xor, a: i.c, imm: 1) }
+            c := &f.ins[i.c];
+            if c.op is .Xor and c.b is NONE and c.imm is 1 and is_bool_phi(f, c.a) { f.ins[v] = Ins(op: .Sel, ty: i.ty, a: i.b, b: i.a, c: c.a) }
         }
         .AddO => .SubO => .MulO => {
             if i.op is not .SubO and const_of(f, i.a) is not null and const_of(f, i.b) is null {
@@ -806,6 +853,11 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
             x := &f.ins[i.a];
             if x.op is .Sym {
                 if n? = load_const(o.m, x.x, x.imm + i.imm, i.ty) { f.ins[v] = n }
+            } else if f.known.len > 0 and mt_size(i.ty) is o.m.word {
+                y := if x.op is .Load and x.b is NONE => &f.ins[x.a] else x;
+                if y.op is not .Param { return }
+                through := if x.op is .Load => x.imm else DIRECT;
+                for k in f.known { if k.param is y.x and k.through is through and k.off is i.imm { f.ins[v] = Ins(op: .Sym, x: k.sym, imm: k.imm) } }
             }
         }
         .Store => {
@@ -860,13 +912,32 @@ fold :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
             if x.op in (.Cmp, .Fcmp) {
                 f.ins[v] = Ins(op: if x.op is .Cmp => .BrCmp else .BrF, ty: x.ty, cc: x.cc, a: x.a, b: x.b, imm: x.imm, x: i.x, n: i.n);
                 o.changed = true
-            } else if x.op is .Xor and x.b is NONE and x.imm is 1 and is_bool_val(f, x.a) {
+            } else if x.op is .Xor and x.b is NONE and x.imm is 1 and is_bool_phi(f, x.a) {
                 f.ins[v] = Ins(op: .Br, a: x.a, x: i.n, n: i.x);
+                o.changed = true
+            }
+        }
+        .Switch => {
+            if x? = const_of(f, i.a) {
+                f.ins[v] = Ins(op: .Jmp, x: if x >= 0 and x < i64(i.n) => f.pool[i.x + x.to(u32)] else i.c);
                 o.changed = true
             }
         }
         _ => {}
     }
+}
+
+/// The rotation that `low | high` is, if they are the same number shifted right and left by
+/// constants that add up to its width.
+rotation :: fn(f: ^const Fn, low, high: u32) -> ?Ins {
+    r := &f.ins[low];
+    if r.op is not .Shr or r.b is not NONE { return null }
+    l := &f.ins[high];
+    cut := l.op is .Ext and l.ty is .U32;
+    if cut { l = &f.ins[l.a] }
+    if l.op is not .Shl or l.b is not NONE or l.a is not r.a { return null }
+    if cut and l.imm + r.imm is 32 and fits_type(f, r.a, .U32) { return Ins(op: .Rotl, ty: .U32, a: r.a, imm: l.imm) }
+    if not cut and l.imm + r.imm is 64 => Ins(op: .Rotl, a: r.a, imm: l.imm) else null
 }
 
 /// Adds the constant parts of the address of a load or store to its displacement.
@@ -888,6 +959,33 @@ distinct_data :: fn(o: ^const Opt, x, y: ^const Ins) -> bool {
         found.bytes.len > 0 or found.size > 0
     };
     starts(x) and starts(y) and x.x is not y.x
+}
+
+/// Makes a multiplication of the test in `v` whether a number is divisible by a constant: only
+/// multiples of `d` are small once multiplied by the inverse of `d` (Granlund and Montgomery).
+fold_divisible :: fn(o: ^Opt, v: u32, out: ^List(u32), b: u32) needs Alloc {
+    f := o.f;
+    i := f.ins[v];
+    if i.cc not in (.Eq, .Ne) or i.op is .Check or not (const_of(f, i.b) is 0 or (i.b is NONE and i.imm is 0)) { return }
+    r := f.ins[i.a];
+    if r.op is not .RemU { return }
+    d := (const_of(f, r.b) or (if r.b is NONE => r.imm else 0)).bits(u64);
+    if d < 3 or d & (d - 1) is 0 { return }
+    n := @ctz(d);
+    odd := d >> u64(n);
+    // Each step doubles the bits that are right, of which there are three at first.
+    inverse := odd;
+    for _ in 0..5 { inverse = inverse *% (2 -% odd *% inverse) }
+    k := o.add_ins(out, b, Ins(op: .Iconst, imm: inverse.bits(i64)));
+    x := o.add_ins(out, b, Ins(op: .Mul, a: r.a, b: k));
+    // An even divisor also needs zeros at the end, which the rotation makes the top bits.
+    if n > 0 { x = o.add_ins(out, b, Ins(op: .Rotl, a: x, imm: 64 - i64(n))) }
+    most := o.add_ins(out, b, Ins(op: .Iconst, imm: (u64.max / d).bits(i64)));
+    j := &f.ins[v];
+    j.a = x;
+    j.b = most;
+    j.imm = 0;
+    j.cc = if i.cc is .Eq => .Ule else .Ugt
 }
 
 /// Simplifies the comparison in `v` (a `Cmp`, `Check` or `BrCmp`).

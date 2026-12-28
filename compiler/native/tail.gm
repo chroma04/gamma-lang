@@ -1,0 +1,183 @@
+// Functions that end by calling themselves become loops, also where something is still added to the
+// result of the call, or multiplied by it: the sum so far then goes with the loop.
+
+/// A call of the function itself that is the last thing that a block does.
+Tail :: struct {
+    block: u32,
+    call: u32,
+    /// The operation that is left to do with the result (`NONE`: none), and what else goes into it
+    /// (`NONE`: its constant).
+    op: u32,
+    other: u32,
+}
+
+/// Makes loops of the tail calls of `f`. Returns whether there was one.
+loop_tail_calls :: fn(f: ^Fn) -> bool needs Alloc {
+    calls := false;
+    for b in f.order {
+        for v in f.blocks[b].ins {
+            i := &f.ins[v];
+            if i.op is .Call and i.a is NONE and i.imm is i64(f.sym) { calls = true }
+            // A round of the loop would use the slots of the one before.
+            if i.op is .Slot { return false }
+        }
+    }
+    if not calls or f.on_stack.len > 0 or f.result_param is not NONE { return false }
+    start := f.order[0];
+    if f.blocks[start].preds.len > 0 { return false }
+    for b in f.order { if b is not start { for v in f.blocks[b].ins { if f.ins[v].op is .Param { return false } } } }
+    uses := make_fill(f.ins.len, u32(0));
+    for b in f.order { for v in f.blocks[b].ins { for_each_operand(f, &f.ins[v], fn(x: u32) { uses[x] += 1 }) } }
+    tails := list(Tail);
+    sum := NONE;
+    for b in f.order {
+        t := tail_of(f, b, uses) or continue;
+        if t.op is not NONE {
+            if sum is not NONE and f.ins[sum].op is not f.ins[t.op].op { continue }
+            sum = t.op
+        }
+        tails.push(t)
+    }
+    if tails.len is 0 { return false }
+    if sum is not NONE {
+        // All results go into the sum.
+        for b in f.order {
+            r := terminator(f, b);
+            if r.op is .Ret and (r.a is NONE or r.b is not NONE or r.ty is not .I64) { return false }
+        }
+    }
+    // The body of the function, after a block with the parameters, which come again as phis.
+    head := f.new_block();
+    f.order.insert(1, head);
+    f.blocks[head].cold = f.blocks[start].cold;
+    params := list(u32);
+    rest := list(u32);
+    for v in f.blocks[start].ins { if f.ins[v].op is .Param => params.push(v) else rest.push(v) }
+    n := (tails.len + 1).to(u32);
+    news := make_fill(f.ins.len, NONE);
+    phis := list(u32);
+    for v in params {
+        i := f.ins[v];
+        at := f.pool.len.to(u32);
+        f.pool.push(v);
+        for t in tails { f.pool.push(f.pool[f.ins[t.call].x + i.x] & ~ARG_FLAGS) }
+        p := f.new_ins(Ins(op: .Phi, ty: phi_type(f, v), x: at, n: n));
+        news[v] = p;
+        phis.push(p)
+    }
+    first := NONE;
+    so_far := NONE;
+    if sum is not NONE {
+        first = f.new_ins(Ins(op: .Iconst, imm: neutral(f.ins[sum].op)));
+        params.push(first);
+        at := f.pool.len.to(u32);
+        f.pool.push(first);
+        for _ in tails { f.pool.push(NONE) }
+        so_far = f.new_ins(Ins(op: .Phi, x: at, n: n));
+        phis.push(so_far)
+    }
+    params.push(f.new_ins(Ins(op: .Jmp, x: head)));
+    f.blocks[start].ins = params;
+    phis.extend(rest.items);
+    f.blocks[head].ins = phis;
+    // What followed the first block follows the loop's head now.
+    for b in f.order { for k in 0..f.blocks[b].preds.len { if f.blocks[b].preds[k] is start { f.blocks[b].preds[k] = head } } }
+    f.blocks[head].preds.push(start);
+    for t in tails { f.blocks[head].preds.push(t.block) }
+    // The results.
+    if sum is not NONE {
+        for b in f.order {
+            r := terminator(f, b);
+            if r.op is not .Ret { continue }
+            v := r.a;
+            jump := f.blocks[b].ins.pop()?;
+            all := f.new_ins(Ins(op: f.ins[sum].op, a: so_far, b: v));
+            f.blocks[b].ins.push(all);
+            f.blocks[b].ins.push(jump);
+            f.ins[jump].a = all
+        }
+    }
+    for k, t in enumerate(tails.items) {
+        xs := &f.blocks[t.block].ins;
+        _ = xs.pop();
+        if sum is not NONE {
+            next := so_far;
+            if t.op is not NONE {
+                i := f.ins[t.op];
+                next = f.new_ins(Ins(op: i.op, a: so_far, b: t.other, imm: if t.other is NONE => i.imm else 0));
+                xs.push(next)
+            }
+            f.pool[f.ins[so_far].x + (k + 1).to(u32)] = next
+        }
+        xs.push(f.new_ins(Ins(op: .Jmp, x: head)));
+        // Nothing reads the result any more, but for what is left of the sum.
+        f.ins[t.call] = Ins(op: .Iconst)
+    }
+    // The parameters are the phis everywhere, but where these start.
+    now :: fn(x: u32) -> u32 => if x is NONE or usize(x & ~ARG_FLAGS) >= news.len or news[x & ~ARG_FLAGS] is NONE => x else news[x & ~ARG_FLAGS] | (x & ARG_FLAGS);
+    for b in f.order {
+        for v in f.blocks[b].ins {
+            i := &f.ins[v];
+            i.a = now(i.a);
+            i.b = now(i.b);
+            if i.op is not .Switch { i.c = now(i.c) }
+            if not has_args(i.op) { continue }
+            for k in 0..i.n {
+                // (The first way into the loop is from the parameters themselves.)
+                if b is head and k is 0 and i.op is .Phi { continue }
+                f.pool[i.x + k] = now(f.pool[i.x + k])
+            }
+        }
+    }
+    update_preds(f);
+    true
+}
+
+/// The number that `op` leaves as it is.
+neutral :: fn(op: Op) -> i64 => match op {
+    .Mul => 1,
+    .And => -1,
+    _ => 0,
+}
+
+/// The call of `f` that block `b` ends with. `uses` has how many readers each value has.
+tail_of :: fn(f: ^const Fn, b: u32, uses: []const u32) -> ?Tail {
+    xs := f.blocks[b].ins.items;
+    j := terminator(f, b);
+    r := j;
+    v := NONE;
+    if j.op is .Jmp {
+        // To a block that only returns.
+        r = terminator(f, j.x);
+        if r.op is not .Ret { return null }
+        v = r.a;
+        for x in f.blocks[j.x].ins {
+            i := &f.ins[x];
+            if x is not r.a and i.op not in (.Ret, .Line) { return null }
+            if x is r.a {
+                if i.op is not .Phi { return null }
+                v = f.pool[i.x + (f.blocks[j.x].preds.items.index_of(b)?).to(u32)]
+            }
+        }
+    } else if j.op is .Ret { v = j.a } else { return null }
+    if r.op is not .Ret or r.b is not NONE or r.c is not NONE { return null }
+    // The last call, after which nothing happens.
+    k := xs.len - 1;
+    while k > 0 {
+        k -= 1;
+        i := &f.ins[xs[k]];
+        if i.op is .Call { break }
+        if not is_pure(i.op) and i.op is not .Line { return null }
+    }
+    call := xs[k];
+    i := &f.ins[call];
+    if i.op is not .Call or i.a is not NONE or i.b is not NONE or i.imm is not i64(f.sym) or usize(i.n) is not f.params.len { return null }
+    for x in f.args_of(i) { if x is NONE { return null } }
+    if v is NONE { return if uses[call] is 0 and r.a is NONE => Tail(block: b, call: call, op: NONE, other: NONE) else null }
+    if uses[call] is not 1 { return null }
+    if v is call { return Tail(block: b, call: call, op: NONE, other: NONE) }
+    s := &f.ins[v];
+    if s.op not in (.Add, .Mul, .And, .Or, .Xor) or s.ty is not .I64 or uses[v] is not 1 { return null }
+    if s.a is not call and s.b is not call { return null }
+    Tail(block: b, call: call, op: v, other: if s.a is call => s.b else s.a)
+}

@@ -334,9 +334,16 @@ arith :: fn(e: ^Emitter, i: ^const Ins, v: u32, at: u32, op: u32) needs Alloc {
     o := &e.out;
     d := e.dst_reg(v, X16);
     a := e.in_reg(i.a, at, X16);
+    w := i.ty is not .U32;
     if i.b is not NONE {
         b := e.in_reg(i.b, at, X17);
-        if i.scale is 1 => o.rrr(op, d, a, b) else o.rrr_lsl(op, d, a, b, @ctz(u32(i.scale)));
+        x := if w => op else op & ~WIDE;
+        if i.scale is 1 => o.rrr(x, d, a, b) else o.rrr_lsl(x, d, a, b, @ctz(u32(i.scale)));
+        return e.done(v, d)
+    }
+    if not w {
+        // `narrow_operations` makes only additions of this kind.
+        o.add_imm(d, a, i.imm, false, w);
         return e.done(v, d)
     }
     bits := i.imm.bits(u64);
@@ -564,6 +571,7 @@ VECTOR_OPS :: [_](u32, u32)(
     (PADDB + 2, V_ADD | 2 * LANE),
     (PADDQ, V_ADD | 3 * LANE),
     (PMULLW, V_MUL | LANE),
+    (PMULLD, V_MUL | 2 * LANE),
     (PSUBUSW, V_UQSUB | LANE),
     (PMINUB, V_UMIN),
     (PMAXUB, V_UMAX),
@@ -641,6 +649,10 @@ vector_a64 :: fn(e: ^Emitter, i: ^const Ins, v: u32, at: u32) needs Alloc {
             }
             _ => trap("native: an unknown comparison of vectors"),
         }
+    } else if i.x is PACKUSWB {
+        o.rr(V_SQXTUN, V30, a);
+        o.rr(V_SQXTUN2, V30, b);
+        o.mov_a64(d, V30)
     } else if i.x is PACKSSDW or i.x is PACKSSWB {
         lane: u32 = if i.x is PACKSSDW => LANE else 0;
         o.rr(V_SQXTN | lane, V30, a);
@@ -686,7 +698,8 @@ ins_a64 :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Allo
             b2 := X17;
             if i.b is NONE => o.mov_imm(X17, i.imm) else b2 = e.in_reg(i.b, at, X17);
             c := if i.op is .Mul => ZR else e.in_reg(i.c, at, X16);
-            o.rrr((if i.op is .Msub => A_MSUB else A_MADD) | num(c) << 10, d, a, b2);
+            op := if i.op is .Msub => A_MSUB else A_MADD;
+            o.rrr((if i.ty is .U32 => op & ~WIDE else op) | num(c) << 10, d, a, b2);
             e.done(v, d)
         }
         .Shl => .Shr => .Sar => {
@@ -721,7 +734,8 @@ ins_a64 :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Allo
         }
         .Neg => .Not => {
             d := e.dst_reg(v, X16);
-            o.rrr(if i.op is .Neg => A_SUB else A_ORN, d, ZR, e.in_reg(i.a, at, X16));
+            op := if i.op is .Neg => A_SUB else A_ORN;
+            o.rrr(if i.ty is .U32 => op & ~WIDE else op, d, ZR, e.in_reg(i.a, at, X16));
             e.done(v, d)
         }
         .MulHiU => .MulHiS => .DivU => .DivS => .RemU => .RemS => {
@@ -893,9 +907,17 @@ ins_a64 :: fn(e: ^Emitter, b: u32, v: u32, i: ^const Ins, after: u32) needs Allo
             e.done(v, d)
         }
         .Vshi => {
-            insist(i.x is PSLLW_7);
+            // Lanes of 2, 4 or 8 bytes. To the right, the number is taken from twice their bits.
+            bits := u32(16) << ((i.x & 0xff) - 0x71);
+            n := i.imm.to(u32);
+            insist(n > 0 and n < bits);
+            op: u32 = match i.x >> 16 {
+                2 => 0x6f00_0400 | (2 * bits - n) << 16,
+                4 => 0x4f00_0400 | (2 * bits - n) << 16,
+                _ => 0x4f00_5400 | (bits + n) << 16,
+            };
             d := e.dst_reg(v, V31);
-            o.rr(0x4f00_5400 | (16 + i.imm.to(u32)) << 16, d, e.in_reg(i.a, at, V31));
+            o.rr(op, d, e.in_reg(i.a, at, V31));
             e.done(v, d)
         }
         .Vmask => {

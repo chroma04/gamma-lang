@@ -69,6 +69,7 @@ add its check and a row here.
 | The native back end makes the same bytes from the same program, and compiles the compiler to a fixed point | `native_build/native_back_end_builds_are_reproducible`, `selfhost/the_native_back_end_compiles_the_compiler_to_a_fixed_point` |
 | The unwind information of native code for Windows leads through every kind of frame | the conformance test `windows_stack_walk` |
 | The thread-local block that native code for Windows reads is the program's | a check in `gm_nt_main` as each program starts |
+| The native back end's optimizations of loops, branches, tail calls and function values still happen, which the output of a program does not show | `native_build/native_back_end_optimizes`, on the conformance tests `optimized_*` |
 | Each pass of the native back end leaves a function well formed (`check_fn` in `native/dump.gm`) | the conformance tests and the `native` lane, which set `GAMMA_NATIVE_CHECK=1` |
 | `docs/architecture.md` names every module of `compiler/`; every target of `fuzz/` type-checks | `selfhost/architecture_names_every_module`, `selfhost/fuzz_targets_type_check` |
 | The theorems about the core language and about two of the compiler's analyses hold (`proofs/README.md`), with no unfinished step; the machine they are about does what the compiler does | `lake build` in `proofs/`; `proofs/compare.sh` ("Proofs" in CI) |

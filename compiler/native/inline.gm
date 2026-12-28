@@ -22,36 +22,52 @@ INLINE_SLOTS: u64 : 1024
 /// What is known of the program's functions while they are simplified.
 Program :: struct {
     m: ^Module,
-    fns: []Fn,
+    fns: ^List(Fn),
     /// The function of each symbol.
-    fn_of: []u32,
+    fn_of: List(u32),
     /// The size of each function that is done, else `NOWHERE`.
-    size: []usize,
+    size: List(usize),
     /// The bytes of its stack slots.
-    slots: []u64,
+    slots: List(u64),
     /// Whether it calls itself.
-    recursive: []bool,
+    recursive: List(bool),
     /// How many times code or data names each function.
-    refs: []u32,
+    refs: List(u32),
+    /// The copies made for known function values (`spec.gm`), and the symbol of each with that of
+    /// the original.
+    copies: List(Copied),
+    origins: List((u32, u32)),
+    /// The size of all functions as they came, in instructions, and that of the copies.
+    total: usize = 0,
+    grown: usize = 0,
 }
 
-new_program :: fn(m: ^Module, fns: []Fn) -> Program needs Alloc {
+new_program :: fn(m: ^Module, fns: ^List(Fn)) -> Program needs Alloc {
     p := Program(
         m: m,
         fns: fns,
-        fn_of: make_fill(m.syms.len, NONE),
-        size: make_fill(fns.len, NOWHERE),
-        slots: make_fill(fns.len, u64(0)),
-        recursive: make_fill(fns.len, false),
-        refs: make_fill(fns.len, u32(0)),
+        fn_of: list_fill(m.syms.len, NONE),
+        size: list_fill(fns.len, NOWHERE),
+        slots: list_fill(fns.len, u64(0)),
+        recursive: list_fill(fns.len, false),
+        refs: list_fill(fns.len, u32(0)),
+        copies: list(Copied),
+        origins: list((u32, u32)),
     );
     for k in 0..fns.len { p.fn_of[fns[k].sym] = k.to(u32) }
     for k in 0..fns.len {
         if m.syms[fns[k].sym].global { p.refs[k] += 2 }
-        p.each_ref(&fns[k], fn(j: u32) { p.refs[j] += 1 })
+        p.each_ref(&fns[k], fn(j: u32) { p.refs[j] += 1 });
+        p.total += fn_size(&fns[k])
     }
     for d in m.data { for r in d.relocs { if r.sym < p.fn_of.len.to(u32) and p.fn_of[r.sym] is not NONE { p.refs[p.fn_of[r.sym]] += 2 } } }
     p
+}
+
+list_fill :: fn(T: type, n: usize, x: T) -> List(T) needs Alloc {
+    l := list(T);
+    for _ in 0..n { l.push(x) }
+    l
 }
 
 /// Calls `use` on each function that the code of `f` names.
@@ -226,6 +242,7 @@ splice :: fn(f: ^Fn, b: u32, at: usize, c: ^const Fn) -> u32 needs Alloc {
     for x in c.order {
         blocks[x] = f.new_block();
         f.blocks[blocks[x]].cold = cold or c.blocks[x].cold;
+        f.blocks[blocks[x]].rest = c.blocks[x].rest;
         for w in c.blocks[x].ins {
             i := &c.ins[w];
             values[w] = if i.op is .Param => args[i.x] & ~ARG_FLAGS else f.new_ins(i^)

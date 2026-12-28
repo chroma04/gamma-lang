@@ -1,0 +1,119 @@
+//! mode: fast
+// Loops over arrays give the same results however many rounds are done at once (§13.2): for every
+// length around the width of a vector register, for arrays that overlap at every distance, and
+// for elements of every size, signed or not.
+N :: 41
+
+mixed :: fn(T: type, k: usize) -> T where Int(T) => ((k.to(u64) *% 0x9e37_79b9_7f4a_7c15) >> 23).wrap(T)
+
+fold :: fn(T: type, a: []const T) -> u64 where Int(T) {
+    h: u64 = 7;
+    for x in a { h = (h ~ x.wrap(u64)) *% 1099511628211 }
+    h
+}
+
+#noinline
+add_arrays :: fn(T: type, to: []T, a, b: []const T) where Int(T) {
+    for i in 0..to.len { to[i] = a[i] +% b[i] *% 3 }
+}
+
+#noinline
+largest :: fn(T: type, to: []T, a, b: []const T) where Int(T) {
+    for i in 0..to.len { to[i] = if a[i] > b[i] => a[i] else b[i] }
+}
+
+#noinline
+halves :: fn(T: type, to: []T, a: []const T) where Int(T) {
+    for i in 0..to.len { to[i] = a[i] >> 1 }
+}
+
+#noinline
+sum_of :: fn(T: type, a: []const T) -> u64 where Int(T) {
+    s: u64 = 0;
+    for x in a { s +%= x.wrap(u64) }
+    s
+}
+
+#noinline
+sum_some :: fn(T: type, a: []const T, least: T) -> T where Int(T) {
+    s: T = 0;
+    for x in a { if x >= least { s +%= x } }
+    s
+}
+
+all_of :: fn(T: type) needs Out where Int(T) {
+    a: [N]T = ---;
+    b: [N]T = ---;
+    for i in 0..N {
+        a[i] = mixed(T, i + 1);
+        b[i] = mixed(T, i + 100)
+    }
+    h: u64 = 0;
+    for n in 0..N {
+        to := [N]T(..5);
+        add_arrays(to[..n], a[..n], b[..n]);
+        h = h *% 31 +% fold(to[..]);
+        largest(to[..n], a[1..n + 1], b[..n]);
+        h = h *% 31 +% fold(to[..]);
+        halves(to[..n], a[..n]);
+        h = h *% 31 +% fold(to[..]);
+        h = h *% 31 +% sum_of(a[..n]);
+        h = h *% 31 +% sum_some(a[..n], b[0]).wrap(u64)
+    }
+    print("{} {}\n", @type_name(T), h)
+}
+
+#noinline
+blur :: fn(to: []u8, a: []const u8) {
+    for i in 1..to.len - 1 { to[i] = ((u32(a[i - 1]) + 2 * u32(a[i]) + u32(a[i + 1]) + 2) / 4).to(u8) }
+}
+
+#noinline
+carried :: fn(row: []u32, a: []const u32) {
+    left := row[0];
+    for i in 1..row.len {
+        x := row[i - 1] +% a[i];
+        y := row[i] ~ left;
+        left = row[i];
+        row[i] = if x < y => x else y
+    }
+}
+
+main :: fn() needs Out {
+    all_of(u8);
+    all_of(i8);
+    all_of(u16);
+    all_of(i16);
+    all_of(u32);
+    all_of(i32);
+    all_of(u64);
+    all_of(i64);
+    // Overlaps, forwards and backwards.
+    h: u64 = 0;
+    for d in 0..19 {
+        a: [64]u32 = ---;
+        for i in 0..64 { a[i] = mixed(u32, i) }
+        add_arrays(a[d..d + 40], a[..40], a[7..47]);
+        h = h *% 31 +% fold(a[..]);
+        add_arrays(a[..40], a[d..d + 40], a[3..43]);
+        h = h *% 31 +% fold(a[..])
+    }
+    print("overlaps {}\n", h);
+    x: [N]u8 = ---;
+    y := [N]u8(..9);
+    for i in 0..N { x[i] = mixed(u8, i) }
+    for n in 2..N {
+        blur(y[..n], x[..n]);
+        h = h *% 31 +% fold(y[..])
+    }
+    blur(x[1..], x[..40]);
+    print("bytes {} {}\n", h, fold(x[..]));
+    r: [N]u32 = ---;
+    q: [N]u32 = ---;
+    for i in 0..N {
+        r[i] = mixed(u32, i);
+        q[i] = mixed(u32, i + 50)
+    }
+    for n in 1..N { carried(r[..n], q[..n]) }
+    print("carried {}\n", fold(r[..]))
+}

@@ -1,0 +1,217 @@
+// Loops: a block before each, and in it what is the same in every round.
+
+/// Gives each loop a block of its own that leads into it and nowhere else.
+make_preheaders :: fn(f: ^Fn) needs Alloc {
+    dom := dominators(f);
+    loops := find_loops(f, &dom);
+    any := false;
+    for l in loops {
+        if f.blocks[l.head].cold { continue }
+        if before_loop(f, &l) is not null { continue }
+        add_preheader(f, &l);
+        any = true
+    }
+    if any { update_preds(f) }
+}
+
+/// The block that leads into loop `l` and nowhere else.
+before_loop :: fn(f: ^const Fn, l: ^const Loop) -> ?u32 {
+    out := NONE;
+    for p in f.blocks[l.head].preds {
+        if l.latches.items.index_of(p) is not null { continue }
+        if out is not NONE { return null }
+        out = p
+    }
+    if out is NONE or terminator(f, out).op is not .Jmp => null else out
+}
+
+/// Puts a new block between loop `l` and the ways into it.
+add_preheader :: fn(f: ^Fn, l: ^const Loop) needs Alloc {
+    h := l.head;
+    n := f.new_block();
+    outside := list(usize);
+    inside := list(usize);
+    for k, p in enumerate(f.blocks[h].preds.items) { if l.latches.items.index_of(p) is null => outside.push(k) else inside.push(k) }
+    old := f.blocks[h].preds;
+    for k in outside { f.blocks[n].preds.push(old[k]) }
+    ps := list(u32);
+    ps.push(n);
+    for k in inside { ps.push(old[k]) }
+    f.blocks[h].preds = ps;
+    for v in f.blocks[h].ins {
+        i := f.ins[v];
+        if i.op is not .Phi { break }
+        x := f.pool[i.x + outside[0].to(u32)];
+        if outside.len > 1 {
+            at := f.pool.len.to(u32);
+            for k in outside { f.pool.push(f.pool[i.x + k.to(u32)]) }
+            x = f.new_ins(Ins(op: .Phi, ty: i.ty, x: at, n: outside.len.to(u32)));
+            f.blocks[n].ins.push(x)
+        }
+        at := f.pool.len.to(u32);
+        f.pool.push(x);
+        for k in inside { f.pool.push(f.pool[i.x + k.to(u32)]) }
+        f.ins[v].x = at;
+        f.ins[v].n = ps.len.to(u32)
+    }
+    f.blocks[n].ins.push(f.new_ins(Ins(op: .Jmp, x: h)));
+    for p in f.blocks[n].preds { retarget(f, p, h, n) }
+    at: usize = 0;
+    while f.order[at] is not h { at += 1 }
+    f.order.insert(at, n)
+}
+
+/// Makes the jumps at the end of `p` that go to `from` go to `to`.
+retarget :: fn(f: ^Fn, p: u32, from: u32, to: u32) {
+    t := terminator(f, p);
+    if t.op is .Switch {
+        for j in t.x..t.x + t.n { if f.pool[j] is from { f.pool[j] = to } }
+        if t.c is from { t.c = to }
+        return
+    }
+    if t.x is from { t.x = to }
+    if t.op is not .Jmp and t.n is from { t.n = to }
+}
+
+/// How many values may be moved out of one loop: each takes a register for all of it.
+HOIST_LIMIT: usize : 12
+
+/// Moves the operations whose operands do not change in a loop to before it. Loops have the
+/// blocks that `make_preheaders` made.
+hoist :: fn(f: ^Fn) -> bool needs Alloc {
+    dom := dominators(f);
+    loops := find_loops(f, &dom);
+    if loops.len is 0 { return false }
+    // The block of each value.
+    home := make_fill(f.ins.len, NONE);
+    for b in f.order { for v in f.blocks[b].ins { home[v] = b } }
+    inside := make_fill(f.blocks.len, NONE);
+    any := false;
+    for k, l in enumerate(loops.items) {
+        pre := before_loop(f, &l) or continue;
+        for b in l.blocks { inside[b] = k.to(u32) }
+        fixed :: fn(x: u32) -> bool => x is NONE or home[x] is NONE or inside[home[x]] is not k.to(u32);
+        mem := loop_memory(f, &l);
+        out := list(u32);
+        moved: usize = 0;
+        for b in dom.rpo {
+            if inside[b] is not k.to(u32) or f.blocks[b].cold { continue }
+            // Whether the first round comes here before anything could stop the program, and before
+            // it wrote anything.
+            sure := b is l.head;
+            first := sure;
+            xs := &f.blocks[b].ins;
+            n: usize = 0;
+            for v in xs {
+                i := &f.ins[v];
+                ok := fixed(i.a) and fixed(i.b) and fixed(i.c) and (moved < HOIST_LIMIT or is_remat(i)) and match i.op {
+                    .Load => sure and i.n is 0 and not mem.writes(f, i),
+                    // Those that a moved operation reads must be there; they cost nothing.
+                    .Iconst => .Fconst => .Slot => .Sym => true,
+                    .Check => .AddO => .SubO => .MulO => first,
+                    .TlsAddr => .Copy => .Cmp => .Fcmp => false,
+                    // A constant distance is a part of an address.
+                    .Add => i.b is not NONE and const_of(f, i.b) is null,
+                    _ => is_pure(i.op),
+                };
+                if ok {
+                    out.push(v);
+                    home[v] = pre;
+                    if not is_remat(i) { moved += 1 }
+                    continue
+                }
+                if i.op in (.Check, .AddO, .SubO, .MulO, .Call) or (i.n is not 0 and i.op is .Load) { sure = false }
+                if not sure or i.op in (.Store, .TlsStore, .MemCopy, .MemZero, .AtomicSwap, .AtomicAdd, .AtomicCas) { first = false }
+                xs[n] = v;
+                n += 1
+            }
+            xs.truncate(n)
+        }
+        if out.len is 0 { continue }
+        if moved > 0 { any = true }
+        to := &f.blocks[pre].ins;
+        t := to.pop()?;
+        to.extend(out.items);
+        to.push(t)
+    }
+    any
+}
+
+/// What the blocks of a loop write.
+LoopMemory :: struct {
+    /// Calls and the like: anything that others may know the address of.
+    all: bool = false,
+    stores: List(u32),
+}
+
+loop_memory :: fn(f: ^const Fn, l: ^const Loop) -> LoopMemory needs Alloc {
+    m := LoopMemory(stores: list(u32));
+    for b in l.blocks {
+        for v in f.blocks[b].ins {
+            i := &f.ins[v];
+            match i.op {
+                .Store => m.stores.push(v),
+                .MemCopy => .MemZero => .Call => .AtomicSwap => .AtomicAdd => .AtomicCas => .Fence => { m.all = true }
+                .Load => if i.n is not 0 { m.all = true }
+                _ => {}
+            }
+        }
+    }
+    m
+}
+
+/// Whether the loop may write what the load `i` reads.
+writes :: fn(m: ^const LoopMemory, f: ^const Fn, i: ^const Ins) -> bool {
+    if m.all { return true }
+    for s in m.stores {
+        x := &f.ins[s];
+        if x.a is i.a and x.b is NONE and i.b is NONE and (x.imm + mt_size(x.ty).to(i64) <= i.imm or i.imm + mt_size(i.ty).to(i64) <= x.imm) { continue }
+        if i.a is not NONE and x.a is not NONE {
+            p := &f.ins[i.a];
+            q := &f.ins[x.a];
+            if p.op in (.Slot, .Sym) and q.op in (.Slot, .Sym) and i.b is NONE and x.b is NONE and (p.op is not q.op or p.x is not q.x) { continue }
+        }
+        return true
+    }
+    false
+}
+
+/// How many operations the head of a loop may have beside its phis to be copied by `invert_loops`.
+INVERT_SIZE: usize : 8
+
+/// Puts the test at the start of each loop at its end, with a copy before the loop: what the loop
+/// does first is then done if anything before it is. Returns whether there were any.
+invert_loops :: fn(f: ^Fn) -> bool needs Alloc {
+    dom := dominators(f);
+    loops := find_loops(f, &dom);
+    c := new_cloner(f);
+    any := false;
+    for l in loops {
+        h := l.head;
+        pre := before_loop(f, &l) or continue;
+        t := terminator(f, h);
+        if l.blocks.len is 1 or f.blocks[h].cold or t.op not in (.Br, .BrCmp, .BrF) or c.is_touched([_]u32(h, pre)[..]) { continue }
+        stays: usize = 0;
+        for_each_target(f, t, fn(s: u32) { if l.blocks.items.index_of(s) is not null { stays += 1 } });
+        n: usize = 0;
+        ok := stays is 1;
+        for v in f.blocks[h].ins {
+            i := &f.ins[v];
+            if i.op in (.Phi, .Line) or is_remat(i) { continue }
+            if not is_pure(i.op) and not is_terminator(i.op) and not (i.op is .Load and i.n is 0) { ok = false }
+            n += 1
+        }
+        if not ok or n > INVERT_SIZE { continue }
+        _ = c.clone_region([_]u32(h)[..], h, [_]u32(pre)[..]);
+        any = true
+    }
+    if any { c.join_copies() }
+    any
+}
+
+/// Marks the heads of the inner loops of `f`, which processors fetch faster from an even place.
+align_loops :: fn(f: ^Fn) needs Alloc {
+    if f.cold or f.arch is .Wasm { return }
+    dom := dominators(f);
+    for l in find_loops(f, &dom) { if not l.outer and not f.blocks[l.head].cold { f.blocks[l.head].aligned = true } }
+}

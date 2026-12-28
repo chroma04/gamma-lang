@@ -163,12 +163,13 @@ mov_ri :: fn(a: ^Asm, dst: u8, v: i64, keep_flags: bool = false) needs Alloc {
     }
 }
 
-lea :: fn(a: ^Asm, dst: u8, m: ^const Mem) needs Alloc {
-    if m.sym is NONE and m.index is NOREG and m.disp is 0 {
+/// `dst` = the address `m`, or if not `w`, its low 32 bits.
+lea :: fn(a: ^Asm, dst: u8, m: ^const Mem, w: bool = true) needs Alloc {
+    if w and m.sym is NONE and m.index is NOREG and m.disp is 0 {
         a.mov_rr(dst, m.base);
         return
     }
-    a.op_rm(true, 0x8d, dst, m)
+    a.op_rm(w, 0x8d, dst, m)
 }
 
 /// Loads a value of type `t`, extended to 64 bits.
@@ -259,6 +260,23 @@ alu_mi :: fn(a: ^Asm, t: Mt, op: u8, m: ^const Mem, v: i64) needs Alloc {
 
 /// `test r, r`.
 test_rr :: fn(a: ^Asm, x: u8, y: u8) needs Alloc => a.op_rr(true, 0x85, y, x)
+
+/// `test r, v`.
+test_ri :: fn(a: ^Asm, r: u8, v: i64) needs Alloc {
+    if v >= 0 and v <= 0xff {
+        if r is RAX { a.b1(0xa8) } else {
+            a.rex(false, 0, 0, r, r >= 4);
+            a.b1(0xf6);
+            a.modrm_reg(0, r)
+        }
+        a.b1(v.wrap(u8));
+        return
+    }
+    a.rex(v < 0, 0, 0, r);
+    a.b1(0xf7);
+    a.modrm_reg(0, r);
+    a.i32_at(v)
+}
 
 /// A shift or rotation by the constant `n`: `op` is 0 `rol`, 4 `shl`, 5 `shr`, 7 `sar`.
 shift_ri :: fn(a: ^Asm, w: bool, op: u8, dst: u8, n: u8) needs Alloc {

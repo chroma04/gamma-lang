@@ -87,7 +87,7 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
     if opts.safe { g.write_objects(objects) }
     if opts.arch is .Wasm { g.choose_driver() }
     text := list(u8);
-    all := new_program(&g.m, g.funcs.items);
+    all := new_program(&g.m, &g.funcs);
     simple := heap_arena();
     defer simple.deinit();
     for at in all.callees_first() {
@@ -101,6 +101,8 @@ pub generate :: fn(p: ^sema.Prog, entries: []const u32, select: bool, opts: Opti
         work.reset()
     }
     lowered.deinit();
+    // A copy has the debug information of its original.
+    for (s, from) in all.origins { if fid? = g.debug_fids.get(from) { g.debug_fids.put(s, fid) } }
     reached := all.reached();
     if opts.arch is .Wasm { g.list_marks() }
     if opts.arch is .Wasm { for f in g.funcs { g.m.sign(f.sym, wasm_sig(&f)) } }
@@ -150,6 +152,8 @@ copy_fn :: fn(f: ^const Fn) -> Fn needs Alloc {
     c.sites = copied(f.sites.items);
     c.params = copied(f.params.items);
     c.on_stack = copied(f.on_stack.items);
+    c.values_of_fns = copied(f.values_of_fns.items);
+    c.known = copied(f.known.items);
     c
 }
 
@@ -190,13 +194,29 @@ optimize_fn :: fn(p: ^Program, f: ^Fn, opts: ^const Options, at: usize, text: ^L
         check("simplify");
         if split_slots(f) { simplify(f, m, 2) }
         check("simplify again");
+        if inlines and not opts.safe and specialize_calls(p, f, opts, text) { check("specialize_calls") }
         // The calls of functions that are known only now.
         if not inlines or round + 1 is INLINE_ROUNDS or not inline_calls(p, f, at) { break }
         check("inline_calls again")
     }
+    if inlines {
+        if loop_tail_calls(f) {
+            check("loop_tail_calls");
+            simplify(f, m, 2)
+        }
+        improve_flow(f, m);
+        check("improve_flow")
+    }
+    if divides(f) { simplify(f, m, 1, late: true) }
     remove_dead(f);
     tidy_blocks(f);
     check("optimize_fn")
+}
+
+/// Whether `f` divides by a constant.
+divides :: fn(f: ^const Fn) -> bool {
+    for b in f.order { for v in f.blocks[b].ins { if f.ins[v].op in (.DivU, .DivS, .RemU, .RemS) and (f.ins[v].b is NONE or const_of(f, f.ins[v].b) is not null) { return true } } }
+    false
 }
 
 /// How many times the calls of a function are looked at.

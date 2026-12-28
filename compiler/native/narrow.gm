@@ -1,0 +1,123 @@
+// Which bits of a value matter: extensions whose upper bits nothing reads go, and 32-bit
+// operations take the place of 64-bit ones that are cut to 32 bits.
+
+/// How many low bits of each value something reads: the others may be anything.
+wanted_bits :: fn(f: ^const Fn) -> []u8 needs Alloc {
+    want := make_fill(f.ins.len, u8(0));
+    changed := true;
+    while changed {
+        changed = false;
+        need :: fn(v: u32, n: u8) {
+            if v is not NONE and want[v] < n {
+                want[v] = n;
+                changed = true
+            }
+        };
+        j := f.order.len;
+        while j > 0 {
+            j -= 1;
+            xs := f.blocks[f.order[j]].ins.items;
+            k := xs.len;
+            while k > 0 {
+                k -= 1;
+                i := &f.ins[xs[k]];
+                w := want[xs[k]];
+                match i.op {
+                    .Add => .Sub => .Mul => .Neg => .Not => .Or => .Xor => .Copy => {
+                        if is_float_mt(i.ty) { w = 64 }
+                        need(i.a, w);
+                        need(i.b, w)
+                    }
+                    .And => {
+                        need(i.a, if i.b is NONE and i.imm >= 0 => w.min((64 - @clz(i.imm.bits(u64) | 1)).to(u8)) else w);
+                        need(i.b, w)
+                    }
+                    .Shl => {
+                        need(i.a, if i.b is NONE => w -| i.imm.to(u8) else w);
+                        need(i.b, 6)
+                    }
+                    .Shr => .Sar => {
+                        need(i.a, if i.b is NONE and w is not 0 => (w + i.imm.to(u8)).min(64) else 64);
+                        need(i.b, 6)
+                    }
+                    .Ext => need(i.a, w.min((mt_size(i.ty) * 8).to(u8))),
+                    .Phi => {
+                        if is_float_mt(i.ty) { w = 64 }
+                        for x in f.args_of(i) { need(x, w) }
+                    }
+                    .Sel => {
+                        n := if is_float_mt(i.ty) => 64 else w;
+                        need(i.a, n);
+                        need(i.b, n);
+                        need(i.c, 64)
+                    }
+                    .Store => {
+                        need(i.a, 64);
+                        need(i.b, 64);
+                        need(i.c, if is_float_mt(i.ty) => 64 else (mt_size(i.ty) * 8).to(u8))
+                    }
+                    _ => for_each_operand(f, i, fn(x: u32) { need(x, 64) }),
+                }
+            }
+        }
+    }
+    want
+}
+
+/// Removes the extensions and masks that only change bits that nothing reads. Returns whether
+/// there were any.
+drop_extensions :: fn(f: ^Fn) -> bool needs Alloc {
+    some := false;
+    for b in f.order { for v in f.blocks[b].ins { if f.ins[v].op in (.Ext, .And) { some = true } } }
+    if not some { return false }
+    want := wanted_bits(f);
+    any := false;
+    for b in f.order {
+        for v in f.blocks[b].ins {
+            i := &f.ins[v];
+            w := u64(want[v]);
+            if w is 0 { continue }
+            useless := match i.op {
+                .Ext => w <= mt_size(i.ty) * 8,
+                .And => i.b is NONE and w < 64 and ~i.imm.bits(u64) & ((u64(1) << w) - 1) is 0,
+                _ => false,
+            };
+            if useless {
+                i^ = Ins(op: .Copy, a: i.a);
+                any = true
+            }
+        }
+    }
+    if any { drop_copies(f) }
+    any
+}
+
+/// Makes a 32-bit operation, whose result has zeros above it, of each operation that is only
+/// cut to an unsigned number of 32 bits: from here on such an operation has the type `U32`.
+narrow_operations :: fn(f: ^Fn) needs Alloc {
+    uses := count_reads(f);
+    any := false;
+    for b in f.order {
+        for v in f.blocks[b].ins {
+            i := &f.ins[v];
+            if i.op is not .Ext or i.ty is not .U32 or uses[i.a] is not 1 { continue }
+            x := &f.ins[i.a];
+            fits := match x.op {
+                .Add => .Sub => .Mul => .Neg => .Not => f.arch is .X64 or x.b is not NONE or x.op in (.Neg, .Not) or (x.op is .Add and fits_add(x.imm)),
+                .And => .Or => .Xor => f.arch is .X64,
+                .Shl => f.arch is .X64 and x.b is NONE and x.imm < 32,
+                _ => false,
+            };
+            if not fits { continue }
+            x.ty = .U32;
+            // Of a constant only the low half counts, which the instruction has room for.
+            if f.arch is .X64 and c? = const_of(f, x.b) {
+                x.b = NONE;
+                x.imm = i64(c.wrap(i32))
+            }
+            i^ = Ins(op: .Copy, a: i.a);
+            any = true
+        }
+    }
+    if any { drop_copies(f) }
+}

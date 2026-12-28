@@ -1537,6 +1537,14 @@ type needs no instruction; integers over 64 bits are two words in memory.
 | `sroa.gm` | stack slots to values |
 | `opt.gm` | the simplifications: constants, algebra, common subexpressions, loads whose value is known, branches that are decided, division by constants, vector operations |
 | `inline.gm` | the functions in the order callees first; copying small ones into their callers; dropping what nothing names any more |
+| `spec.gm` | copies of functions for the function values that a call gives them |
+| `flow.gm`, `clone.gm` | the loops of a function, and the changes to its flow: branches whose outcome is known on one way in, loops tested at their end; copies of blocks and what joins their values again |
+| `licm.gm` | what is the same in every round of a loop goes before it; loops that start at an address the processor likes |
+| `carry.gm` | elements that the next round of a loop reads again stay in registers |
+| `vectorize.gm` | loops over arrays on whole vector registers |
+| `switch.gm` | chains of comparisons with constants to a jump table, a set of bits or a binary search |
+| `tail.gm` | calls of the function itself in tail position to loops, also where its result is added to something |
+| `narrow.gm` | which bits of each value something reads |
 | `isel.gm` | addressing modes, immediate operands, compare-and-branch, large and aligned stack slots, the final order of the blocks |
 | `cpu.gm` | what each processor has: its registers, and what the calling convention does with each |
 | `regalloc.gm` | registers |
@@ -1554,6 +1562,25 @@ included. Functions are simplified callees first, so that a caller takes in the 
 body of a small callee (`worth` in `inline.gm` has the limits), and its slots and constants
 meet the caller's in the next round. Debug builds do not inline, since their backtraces show
 a frame for each function.
+
+A function that is given a function value, such as `sort_by`, calls what it cannot know. Where a
+caller passes a value whose code is known, in Checked and Fast builds `spec.gm` makes a copy of
+the function for that code, in which inlining then finds an ordinary call. What a copy knows
+(`KnownCode`) is that a certain word of memory reached from a parameter holds a certain
+function; it may be in the function value itself, or in its context, where a closure keeps the
+function values that it captured. Copies of recursive functions pass on what they know, and calls
+that know the same share one. The copies have a budget: a share of the program's size
+(`SPEC_PART`), so that they cannot double it.
+
+After the last round of inlining come the passes for loops (`improve_flow` in `lower_main.gm`),
+in an order that each needs: branches first, since `vectorize` takes only loops whose body is one
+block, then `hoist`, the vectors, and loads carried to the next round. `vectorize` leaves the
+loop as it is and puts a second one before it that does as many whole vectors as fit. What it cannot
+prove it tests before that one: that stores do not overlap what other accesses read, and in
+Checked builds that every index of those rounds is in bounds. If a test fails, the old loop does all
+rounds, and so a trap comes after exactly the stores that came before it. Lanes are as narrow as the
+results allow (`want`, `range_of`). A loop with checks that may fail for other reasons, such as
+a checked addition, stays scalar.
 
 In optimized builds a perform calls the clause directly where the handler is known while
 lowering (`handler_of`): in the body of the `with` that installs it, and in clones of the

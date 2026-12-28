@@ -20,6 +20,19 @@ fastest C programs: see [`game/README.md`](game/README.md).
 | `programs/map_insert.gm` | 20,000 inserts into a `HashMap`, then 20,000 lookups. |
 | `programs/safe_call.gm`, `programs/safe_new_destroy.gm`, `programs/safe_list_push.gm`, `programs/safe_map_insert.gm` | The same programs with 50 times the iterations, long enough to time a native executable. |
 
+## Kernels
+
+`kernels.gm` has 25 ordinary loops and data structures (a matrix product, sorting, a hash map, a
+small interpreter, ...). It times each on its own and prints the best of five runs in
+microseconds, with a checksum. It is there to compare back ends and compiler versions, as each
+kernel shows something else about the code:
+
+```sh
+gamma build --mode=fast --backend=native -o /tmp/k.native bench/kernels.gm
+CC=clang gamma build --mode=fast --backend=c -o /tmp/k.c bench/kernels.gm
+/tmp/k.native; /tmp/k.c          # or one kernel: /tmp/k.native floyd
+```
+
 ## Safe builds
 
 A Safe build checks every memory access with code that the C back end generates (spec §18.7).

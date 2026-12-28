@@ -491,7 +491,7 @@ outline_body :: fn(b: ^Body, at: usize, l: u32, body: []const lir.Inst) -> u32 n
     c.lf = b.lf;
     c.frame = b.frame;
     c.outline = b.outline + 1;
-    c.f.probe = true;
+    c.f.probe = b.g.opts.checks or b.g.opts.safe;
     c.returns(.Nothing, true);
     fb := c.param(g.ptr_mt());
     c.frame_addr = c.get_usize(fb, b.g.at.fiber_frame);

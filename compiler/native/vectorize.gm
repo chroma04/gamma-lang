@@ -1,0 +1,1011 @@
+// Loops over arrays, done on whole vector registers.
+//
+// A loop fits if it counts up by one and its body is one block (`convert_branches` has made
+// selections of small branches) that loads, computes and stores elements next to each other. In
+// front of it goes a second one that does several rounds at once, as many as fit; the rest is
+// left to the loop itself, which is as it was. What cannot be known here is tested before the
+// new loop, and where the test fails the old loop does everything: whether arrays overlap, and
+// whether all indices of the rounds pass their checks.
+//
+// All integers of a loop have lanes of one size, the smallest for which the results are right:
+// the low bits of a sum need only the low bits of its operands, but a comparison or a shift to the
+// right needs all of them, so there the ranges of the values must fit (`Range64`).
+
+/// All values from `lo` to `hi`.
+Range64 :: struct { lo: i64, hi: i64 }
+
+/// The largest offset, either way, of an address or an index in a loop that is changed: one that
+/// fits in an instruction, also a few rounds further, and is no trouble to compute with.
+MAX_FAR: i64 : 1 << 30
+
+ANY_VALUE :: Range64(lo: i64.min, hi: i64.max)
+
+/// The address `terms… + coef * (the counter) + off`; the terms do not change in the loop.
+Affine :: struct {
+    terms: [3]u32,
+    n: u8 = 0,
+    coef: i64 = 0,
+    off: i64 = 0,
+}
+
+/// An access of memory in the body.
+Touch :: struct {
+    v: u32,
+    at: Affine,
+    size: u64,
+    store: bool,
+}
+
+/// A check that all rounds of the new loop must pass: the counter plus `off` is less than `len`
+/// (`NONE`: than `imm`).
+Bound :: struct { len: u32, imm: i64, off: i64 }
+
+/// The most elements of memory that are compared for overlap before a loop.
+MAX_OVERLAPS: usize : 6
+
+/// The most operations in the body of a loop that is done on vectors.
+MAX_BODY: usize : 60
+
+Vectorizer :: struct {
+    f: ^Fn,
+    /// The blocks of the loop, and the one before it.
+    head: u32,
+    body: u32,
+    pre: u32,
+    counter: u32 = NONE,
+    /// The phis that sum something up, and their values at the end of a round.
+    sums: List(u32),
+    next: List(u32),
+    /// The operations of the body to do on vectors.
+    nodes: List(u32),
+    in_nodes: hash_map.HashMap(u32, bool),
+    touches: List(Touch),
+    bounds: List(Bound),
+    want: []u8,
+    /// The size of a lane in bits.
+    bits: u64 = 0,
+    /// The block that is being written, and what stands for each value in it.
+    out: u32 = NONE,
+    now: hash_map.HashMap(u32, u32),
+    /// Vectors made before the loop, and the values that are masks.
+    fixed: hash_map.HashMap(u32, u32),
+    masks: hash_map.HashMap(u32, bool),
+    setup: u32 = NONE,
+}
+
+/// Makes loops on vectors where that is possible and pays. Returns whether there were any.
+vectorize :: fn(f: ^Fn) -> bool needs Alloc {
+    if f.arch is .Wasm { return false }
+    dom := dominators(f);
+    loops := find_loops(f, &dom);
+    any := false;
+    want := empty_slice(u8);
+    for l in loops {
+        if l.outer or l.blocks.len is not 2 or l.latches.len is not 1 or f.blocks[l.head].cold or f.blocks[l.head].rest { continue }
+        pre := before_loop(f, &l) or continue;
+        if want.len is 0 { want = wanted_bits(f) }
+        z := new_vectorizer(f, l.head, l.latches[0], pre);
+        z.want = want;
+        if not z.fits() { continue }
+        for bits in [_]u64(8, 16, 32, 64) {
+            if z.lanes_fit(bits) {
+                z.bits = bits;
+                break
+            }
+        }
+        if z.bits is 0 or not z.pays() { continue }
+        z.rewrite();
+        any = true
+    }
+    if any { update_preds(f) }
+    any
+}
+
+new_vectorizer :: fn(f: ^Fn, head, body, pre: u32) -> Vectorizer needs Alloc => Vectorizer(
+    f: f,
+    head: head,
+    body: body,
+    pre: pre,
+    sums: list(u32),
+    next: list(u32),
+    nodes: list(u32),
+    in_nodes: hash_map.hash_map(u32, bool),
+    touches: list(Touch),
+    bounds: list(Bound),
+    want: empty_slice(u8),
+    now: hash_map.hash_map(u32, u32),
+    fixed: hash_map.hash_map(u32, u32),
+    masks: hash_map.hash_map(u32, bool),
+)
+
+in_loop :: fn(z: ^const Vectorizer, v: u32) -> bool {
+    f := z.f;
+    f.blocks[z.body].ins.items.index_of(v) is not null or f.blocks[z.head].ins.items.index_of(v) is not null
+}
+
+/// Whether the value of `v` is the same in every round.
+is_fixed :: fn(z: ^const Vectorizer, v: u32) -> bool => is_remat(&z.f.ins[v]) or not z.in_loop(v)
+
+/// The address `v` as a sum; `null` if it is not of that form.
+affine :: fn(z: ^const Vectorizer, v: u32, depth: u32 = 0) -> ?Affine {
+    a := Affine(terms: [3]u32(NONE, NONE, NONE));
+    if v is z.counter {
+        a.coef = 1;
+        return a
+    }
+    i := &z.f.ins[v];
+    if i.op is .Iconst {
+        a.off = i.imm;
+        return a
+    }
+    if z.is_fixed(v) {
+        a.terms[0] = v;
+        a.n = 1;
+        return a
+    }
+    if depth > 8 { return null }
+    match i.op {
+        .Add => {
+            a = z.affine(i.a, depth + 1) or return null;
+            if i.b is NONE {
+                a.off = a.off +% i.imm;
+                return a
+            }
+            b := z.affine(i.b, depth + 1) or return null;
+            for k in 0..usize(b.n) {
+                if a.n is 3 { return null }
+                a.terms[a.n] = b.terms[k];
+                a.n += 1
+            }
+            a.coef = a.coef +% b.coef;
+            a.off = a.off +% b.off;
+            a
+        }
+        .Shl => .Mul => {
+            if i.b is not NONE or (i.op is .Shl and i.imm > 8) { return null }
+            a = z.affine(i.a, depth + 1) or return null;
+            by := if i.op is .Shl => i64(1) << i.imm.bits(u64) else i.imm;
+            if a.n > 0 { return null }
+            a.coef = a.coef *% by;
+            a.off = a.off *% by;
+            a
+        }
+        _ => null,
+    }
+}
+
+same_terms :: fn(a, b: ^const Affine) -> bool {
+    if a.n is not b.n { return false }
+    // In any order.
+    for k in 0..usize(a.n) {
+        n := 0;
+        m := 0;
+        for j in 0..usize(a.n) {
+            if a.terms[j] is a.terms[k] { n += 1 }
+            if b.terms[j] is a.terms[k] { m += 1 }
+        }
+        if n is not m { return false }
+    }
+    true
+}
+
+/// Whether the loop has the form for this. Finds what is in it.
+fits :: fn(z: ^Vectorizer) -> bool needs Alloc {
+    f := z.f;
+    if f.blocks[z.body].ins.len > MAX_BODY * 2 { return false }
+    t := terminator(f, z.head);
+    if t.op is not .BrCmp or f.blocks[z.head].preds.len is not 2 or f.blocks[z.body].preds.len is not 1 { return false }
+    stays := t.x is z.body;
+    if (if stays => t.cc else negate_cc(t.cc)) is not .Ult or (stays and t.n is z.body) or not z.is_fixed_or_none(t.b) { return false }
+    if t.b is NONE and t.imm < 16 { return false }
+    if terminator(f, z.body).op is not .Jmp { return false }
+    z.counter = t.a;
+    c := f.ins[t.a];
+    if c.op is not .Phi or f.blocks[z.head].ins.items.index_of(t.a) is null { return false }
+    for v in f.blocks[z.head].ins {
+        i := &f.ins[v];
+        if i.op is .Phi {
+            x := z.at_end(v);
+            if x is NONE or z.at_start(v) is NONE { return false }
+            if v is z.counter { continue }
+            z.sums.push(v);
+            z.next.push(x)
+        } else if not is_remat(i) and not is_terminator(i.op) { return false }
+    }
+    step := &f.ins[z.at_end(z.counter)];
+    if not z.adds_one(step) { return false }
+    // What the stores and the sums need.
+    for v in f.blocks[z.body].ins {
+        i := f.ins[v];
+        match i.op {
+            .Store => {
+                if i.b is not NONE { return false }
+                if not z.note_access(v, &i, true) or (i.c is not NONE and not z.need(i.c)) { return false }
+                z.nodes.push(v)
+            }
+            .Check => {
+                if i.cc is not .Uge { return false }
+                a := z.affine(i.a) or return false;
+                if a.n > 0 or a.coef is not 1 or a.off < 0 or a.off > MAX_FAR or not z.is_fixed_or_none(i.b) { return false }
+                z.bounds.push(Bound(len: i.b, imm: i.imm, off: a.off))
+            }
+            .Load => if i.n is not 0 { return false }
+            .Jmp => .Line => {}
+            _ => if not is_pure(i.op) and not z.adds_one(&i) { return false }
+        }
+    }
+    for k in 0..z.sums.len { if not z.need(z.next[k]) or not z.is_sum(k) { return false } }
+    // In the order of the body.
+    some := z.in_nodes;
+    stores := z.nodes;
+    z.nodes = list(u32);
+    for v in f.blocks[z.body].ins { if some.get(v) is not null or stores.items.index_of(v) is not null { z.nodes.push(v) } }
+    for v in z.nodes { if f.ins[v].op is .Load { if not z.note_access(v, &f.ins[v], false) { return false } } }
+    z.nodes.len > 0 and z.nodes.len <= MAX_BODY and z.accesses_fit()
+}
+
+is_fixed_or_none :: fn(z: ^const Vectorizer, v: u32) -> bool => v is NONE or z.is_fixed(v)
+
+/// Whether `i` is the counter plus one. A check for overflow never fails: the counter is less than
+/// some number.
+adds_one :: fn(z: ^const Vectorizer, i: ^const Ins) -> bool {
+    if i.a is not z.counter { return false }
+    if i.op is .Add { return i.b is NONE and i.imm is 1 }
+    i.op is .AddO and i.ty is .I64 and i.cc is .Ult and const_of(z.f, i.b) is 1
+}
+
+/// The argument of phi `v` of the head for the end of a round, and the one for the start.
+at_end :: fn(z: ^const Vectorizer, v: u32) -> u32 => z.f.pool[z.f.ins[v].x + (if z.f.blocks[z.head].preds[0] is z.body => u32(0) else 1)]
+
+at_start :: fn(z: ^const Vectorizer, v: u32) -> u32 => z.f.pool[z.f.ins[v].x + (if z.f.blocks[z.head].preds[0] is z.body => u32(1) else 0)]
+
+/// Notes that value `v` is needed as a vector.
+need :: fn(z: ^Vectorizer, v: u32) -> bool needs Alloc {
+    if z.is_fixed(v) or v is z.counter or z.sums.items.index_of(v) is not null or z.in_nodes.get(v) is not null { return true }
+    if z.in_nodes.len() > MAX_BODY { return false }
+    z.in_nodes.put(v, true);
+    i := z.f.ins[v];
+    match i.op {
+        .Load => i.b is NONE,
+        .Add => .Sub => .Mul => .And => .Or => .Xor => .Shl => .Shr => .Sar => .Neg => .Not => .Ext => .Cmp => .Fcmp => .Sel => .Fadd => .Fsub => .Fmul => .Fdiv => .Fsqrt => .Fneg => .Fabs => {
+            if i.op in (.Shl, .Shr, .Sar) and i.b is not NONE { return false }
+            for x in [3]u32(i.a, i.b, i.c) { if x is not NONE and not z.need(x) { return false } }
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Whether the `k`th phi is only added to in a round, perhaps on a condition, and read by nothing
+/// else.
+is_sum :: fn(z: ^const Vectorizer, k: usize) -> bool needs Alloc {
+    f := z.f;
+    phi := z.sums[k];
+    if is_float_mt(f.ins[phi].ty) { return false }
+    part := hash_map.hash_map(u32, bool);
+    part.put(phi, true);
+    for v in f.blocks[z.body].ins {
+        i := &f.ins[v];
+        reads :: fn(x: u32) -> bool => x is not NONE and part.get(x) is not null;
+        n := 0;
+        for_each_operand(f, i, fn(x: u32) { if reads(x) { n += 1 } });
+        if n is 0 { continue }
+        ok := match i.op {
+            .Add => n is 1,
+            .Sub => n is 1 and reads(i.a),
+            .Ext => mt_size(i.ty) >= 4,
+            .Sel => reads(i.a) and reads(i.b) and not reads(i.c),
+            _ => false,
+        };
+        if not ok { return false }
+        part.put(v, true)
+    }
+    // Nothing reads two steps of the sum, as the lanes have only parts of it: each is read by
+    // the next steps alone, which the loop above has seen.
+    part.get(z.next[k]) is not null
+}
+
+/// The type whose values the `k`th sum has at the end of each round (`.I64`: any), so that its low
+/// bits are enough to know all.
+sum_type :: fn(z: ^const Vectorizer, k: usize) -> Mt {
+    phi := z.sums[k];
+    v := z.next[k];
+    for _ in 0..4 {
+        i := &z.f.ins[v];
+        if i.op is .Ext {
+            if v is z.next[k] { return i.ty }
+            // Without a round that adds something, it is what it was.
+            all := range_of_type(i.ty);
+            r := z.range_of(z.at_start(phi));
+            return if r.lo >= all.lo and r.hi <= all.hi => i.ty else .I64
+        }
+        if i.op is not .Sel or (i.a is not phi and i.b is not phi) { return .I64 }
+        v = if i.a is phi => i.b else i.a
+    }
+    .I64
+}
+
+/// Notes the access `v` of memory, if its address is right.
+note_access :: fn(z: ^Vectorizer, v: u32, i: ^const Ins, store: bool) -> bool needs Alloc {
+    if i.a is NONE or i.b is not NONE or i.ty is .V128 { return false }
+    a := z.affine(i.a) or return false;
+    a.off = a.off +% i.imm;
+    if a.off < -MAX_FAR or a.off > MAX_FAR { return false }
+    n := mt_size(i.ty);
+    if a.coef is not n.to(i64) and (store or a.coef is not 0) { return false }
+    // The counter itself is no address.
+    if a.n is 0 { return false }
+    z.touches.push(Touch(v: v, at: a, size: n, store: store));
+    true
+}
+
+/// Whether the accesses may be done for several rounds at once, as far as that is known now.
+accesses_fit :: fn(z: ^const Vectorizer) -> bool {
+    n: usize = 0;
+    order := z.f.blocks[z.body].ins.items;
+    for s in z.touches {
+        if not s.store { continue }
+        for t in z.touches {
+            if t.v is s.v { continue }
+            if not same_terms(&s.at, &t.at) {
+                if not (t.store and t.v < s.v) { n += 1 }
+                continue
+            }
+            if t.at.coef is not s.at.coef { return false }
+            if t.at.off is s.at.off { continue }
+            // What a later round writes was read before.
+            if not t.store and t.at.off > s.at.off and (t.at.off - s.at.off) % s.size.to(i64) is 0 and (order.index_of(t.v) or 0) < (order.index_of(s.v) or 0) { continue }
+            return false
+        }
+    }
+    n <= MAX_OVERLAPS
+}
+
+range_of_type :: fn(t: Mt) -> Range64 => match t {
+    .U8 => (lo: 0, hi: 0xff),
+    .S8 => (lo: -128, hi: 127),
+    .U16 => (lo: 0, hi: 0xffff),
+    .S16 => (lo: -0x8000, hi: 0x7fff),
+    .U32 => (lo: 0, hi: 0xffff_ffff),
+    .S32 => (lo: -0x8000_0000, hi: 0x7fff_ffff),
+    _ => ANY_VALUE,
+}
+
+/// The values that `v` may have.
+range_of :: fn(z: ^const Vectorizer, v: u32, depth: u32 = 0) -> Range64 {
+    f := z.f;
+    i := &f.ins[v];
+    if depth > 8 { return ANY_VALUE }
+    sub :: fn(x: u32) -> Range64 => z.range_of(x, depth + 1);
+    match i.op {
+        .Iconst => (lo: i.imm, hi: i.imm),
+        .Load => range_of_type(i.ty),
+        .Param => range_of_type(i.ty2),
+        .Cmp => .Fcmp => (lo: 0, hi: 1),
+        .Ext => {
+            a := sub(i.a);
+            t := range_of_type(i.ty);
+            if a.lo >= t.lo and a.hi <= t.hi => a else t
+        }
+        .Add => .Sub => {
+            a := sub(i.a);
+            b := if i.b is NONE => Range64(lo: i.imm, hi: i.imm) else sub(i.b);
+            lo := (if i.op is .Add => a.lo +? b.lo else a.lo -? b.hi) or return ANY_VALUE;
+            hi := (if i.op is .Add => a.hi +? b.hi else a.hi -? b.lo) or return ANY_VALUE;
+            (lo: lo, hi: hi)
+        }
+        .Mul => {
+            a := sub(i.a);
+            b := if i.b is NONE => Range64(lo: i.imm, hi: i.imm) else sub(i.b);
+            if a.lo < 0 or b.lo < 0 { return ANY_VALUE }
+            hi := a.hi *? b.hi or return ANY_VALUE;
+            (lo: a.lo * b.lo, hi: hi)
+        }
+        .Shl => {
+            a := sub(i.a);
+            if i.b is not NONE or a.lo < 0 or i.imm > 62 { return ANY_VALUE }
+            hi := a.hi *? (i64(1) << i.imm.bits(u64)) or return ANY_VALUE;
+            (lo: 0, hi: hi)
+        }
+        .Shr => .Sar => {
+            a := sub(i.a);
+            if i.b is not NONE or (i.op is .Shr and a.lo < 0) { return ANY_VALUE }
+            n := (i.imm & 63).bits(u64);
+            (lo: a.lo >> n, hi: a.hi >> n)
+        }
+        .And => {
+            a := sub(i.a);
+            b := if i.b is NONE => Range64(lo: i.imm, hi: i.imm) else sub(i.b);
+            // Not more than one that is not negative.
+            if a.lo >= 0 and b.lo >= 0 { return (lo: 0, hi: a.hi.min(b.hi)) }
+            if a.lo >= 0 { return (lo: 0, hi: a.hi) }
+            if b.lo >= 0 => (lo: 0, hi: b.hi) else ANY_VALUE
+        }
+        .Or => .Xor => {
+            a := sub(i.a);
+            b := if i.b is NONE => Range64(lo: i.imm, hi: i.imm) else sub(i.b);
+            if a.lo < 0 or b.lo < 0 { return ANY_VALUE }
+            // All ones below the highest bit of either.
+            top := (a.hi | b.hi).bits(u64);
+            (lo: 0, hi: if top is 0 => 0 else (u64.max >> u64(@clz(top))).bits(i64))
+        }
+        .Sel => {
+            a := sub(i.a);
+            b := sub(i.b);
+            (lo: a.lo.min(b.lo), hi: a.hi.max(b.hi))
+        }
+        _ => ANY_VALUE,
+    }
+}
+
+/// Whether lanes of `bits` bits hold all values of `r`, as unsigned or signed numbers.
+in_lanes :: fn(r: Range64, bits: u64, signed: bool) -> bool {
+    if bits is 64 { return signed or r.lo >= 0 }
+    if signed { return r.lo >= -(i64(1) << (bits - 1)) and r.hi < i64(1) << (bits - 1) }
+    r.lo >= 0 and r.hi < i64(1) << bits
+}
+
+/// How the operands of a comparison are compared in lanes: as signed numbers, or else as unsigned
+/// ones. `null`: they do not fit.
+compared_as :: fn(z: ^const Vectorizer, i: ^const Ins, bits: u64) -> ?bool {
+    a := z.range_of(i.a);
+    b := if i.b is NONE => Range64(lo: i.imm, hi: i.imm) else z.range_of(i.b);
+    if i.cc in (.Ult, .Ule, .Ugt, .Uge) and (a.lo < 0 or b.lo < 0) { return null }
+    if in_lanes(a, bits, true) and in_lanes(b, bits, true) { return true }
+    if in_lanes(a, bits, false) and in_lanes(b, bits, false) => false else null
+}
+
+/// Whether lanes of `bits` bits are enough, and there are instructions for all the operations.
+lanes_fit :: fn(z: ^const Vectorizer, bits: u64) -> bool {
+    f := z.f;
+    size := bits / 8;
+    for v in z.nodes {
+        i := &f.ins[v];
+        ok := match i.op {
+            .Load => .Store => {
+                n := mt_size(i.ty);
+                if is_float_mt(i.ty) => n is size else n <= size and size <= 4 * n and not (i.op is .Load and bits is 64 and i.ty in (.S8, .S16, .S32))
+            }
+            .Add => .Sub => .And => .Or => .Xor => .Neg => .Not => true,
+            .Ext => mt_size(i.ty) >= size or not (bits is 64 and i.ty in (.S8, .S16, .S32)),
+            .Mul => bits in (16, 32),
+            .Shl => bits > 8 and i.imm.bits(u64) < bits,
+            .Shr => bits > 8 and i.imm.bits(u64) < bits and in_lanes(z.range_of(i.a), bits, false),
+            .Sar => bits > 8 and i.imm.bits(u64) < bits and (in_lanes(z.range_of(i.a), bits, false) or (bits < 64 and in_lanes(z.range_of(i.a), bits, true))),
+            .Cmp => bits < 64 and z.compared_as(i, bits) is not null,
+            .Sel => is_bool_val(f, i.c) and (not is_float_mt(i.ty) or mt_size(i.ty) is size),
+            .Fcmp => mt_size(i.ty) is size,
+            _ => mt_size(i.ty) is size and i.ty is not .V128,
+        };
+        if not ok { return false }
+    }
+    for k in 0..z.sums.len {
+        if bits < u64(z.want[z.sums[k]]).min(mt_size(z.sum_type(k)) * 8) { return false }
+    }
+    true
+}
+
+/// Whether vectors are likely faster.
+pays :: fn(z: ^const Vectorizer) -> bool {
+    // In steps of the processor: a round of the old loop, and one of the new.
+    old: u64 = 2;
+    new_: u64 = 3;
+    for v in z.nodes {
+        i := &z.f.ins[v];
+        old += 1;
+        new_ += match i.op {
+            .Load => if mt_size(i.ty) * 8 is z.bits => 1 else 2,
+            .Store => if mt_size(i.ty) * 8 is z.bits => 1 else 4,
+            .Mul => if z.bits is 32 and z.f.arch is .X64 => 6 else 1,
+            .Sel => 3,
+            .Cmp => 2,
+            .Ext => 1,
+            _ => 1,
+        }
+    }
+    new_ * 4 < old * (128 / z.bits) * 3
+}
+
+put_in :: fn(z: ^Vectorizer, b: u32, i: Ins) -> u32 needs Alloc {
+    v := z.f.new_ins(i);
+    z.f.blocks[b].ins.push(v);
+    v
+}
+
+/// A new instruction in the block being written.
+emit :: fn(z: ^Vectorizer, i: Ins) -> u32 needs Alloc => z.put_in(z.out, i)
+
+vec :: fn(z: ^Vectorizer, code: u32, a, b: u32) -> u32 needs Alloc => z.emit(Ins(op: .Vop, ty: .V128, x: code, a: a, b: b))
+
+vec_imm :: fn(z: ^Vectorizer, code: u32, a, b: u32, imm: i64) -> u32 needs Alloc => z.emit(Ins(op: .Vop, ty: .V128, x: code, a: a, b: b, n: 1, imm: imm))
+
+/// The instruction for the lanes of the loop, in a row that starts with lanes of one byte.
+laned :: fn(z: ^const Vectorizer, base: u32) -> u32 => if base is PADDB and z.bits is 64 => PADDQ else by_size(base, z.bits / 8)
+
+/// A vector with the constant `c` in each lane, made before the loop.
+constant :: fn(z: ^Vectorizer, c: i64) -> u32 needs Alloc {
+    was := z.out;
+    z.out = z.setup;
+    x := c.bits(u64);
+    if z.bits < 64 {
+        x &= (u64(1) << z.bits) - 1;
+        n := z.bits;
+        while n < 64 {
+            x |= x << n;
+            n = n * 2
+        }
+    }
+    r := if x is 0 => z.emit(Ins(op: .Fconst, ty: .V128)) else z.two_halves(x, x);
+    z.out = was;
+    r
+}
+
+/// A vector made of two constants of 64 bits.
+two_halves :: fn(z: ^Vectorizer, low, high_: u64) -> u32 needs Alloc {
+    a := z.emit(Ins(op: .Fconst, ty: .F64, imm: low.bits(i64)));
+    b := if low is high_ => a else z.emit(Ins(op: .Fconst, ty: .F64, imm: high_.bits(i64)));
+    z.vec(UNPCKLPD, a, b)
+}
+
+/// A vector with the value `v`, which does not change in the loop, in each lane.
+spread :: fn(z: ^Vectorizer, v: u32) -> u32 needs Alloc {
+    if x? = z.fixed.get(v) { return x }
+    f := z.f;
+    i := f.ins[v];
+    r := NONE;
+    if i.op is .Iconst { r = z.constant(i.imm) } else {
+        was := z.out;
+        z.out = z.setup;
+        // A constant or an address in the loop is made anew.
+        x := if is_remat(&i) => z.emit(i) else v;
+        r = z.spread_new(x);
+        z.out = was
+    }
+    z.fixed.put(v, r);
+    r
+}
+
+spread_new :: fn(z: ^Vectorizer, x: u32) -> u32 needs Alloc {
+    f := z.f;
+    if is_float_val(&f.ins[x]) { return if z.bits is 64 => z.vec(UNPCKLPD, x, x) else z.vec_imm(SHUFPS, x, x, 0) }
+    y := x;
+    if z.bits < 64 {
+        ones: i64 = match z.bits {
+            8 => 0x0101_0101_0101_0101,
+            16 => 0x0001_0001_0001_0001,
+            _ => 0x0000_0001_0000_0001,
+        };
+        y = z.emit(Ins(op: .Ext, ty: unsigned(z.bits / 8), a: x));
+        c := z.emit(Ins(op: .Iconst, imm: ones));
+        y = z.emit(Ins(op: .Mul, a: y, b: c))
+    }
+    y = z.emit(Ins(op: .BitsToF, ty: .F64, a: y));
+    z.vec(UNPCKLPD, y, y)
+}
+
+/// The vector for value `v`: ones and zeros for a comparison.
+lanes :: fn(z: ^Vectorizer, v: u32) -> u32 needs Alloc {
+    x := z.now.get(v) or return z.spread(v);
+    if z.masks.get(v) is null { return x }
+    zero := z.constant(0);
+    z.vec(z.laned(PSUBB), zero, x)
+}
+
+/// The second operand of `i`.
+other_operand :: fn(z: ^Vectorizer, i: ^const Ins) -> u32 needs Alloc => if i.b is NONE => z.constant(i.imm) else z.lanes(i.b)
+
+/// The vector with all ones in the lanes where the condition `v` holds.
+mask :: fn(z: ^Vectorizer, v: u32) -> u32 needs Alloc {
+    if z.masks.get(v) is not null { return z.now.get(v)? }
+    x := z.lanes(v);
+    zero := z.constant(0);
+    z.vec(z.laned(PSUBB), zero, x)
+}
+
+flip :: fn(z: ^Vectorizer, m: u32) -> u32 needs Alloc {
+    ones := z.constant(-1);
+    z.vec(PXOR, m, ones)
+}
+
+/// The mask of the comparison `i`.
+compare_lanes :: fn(z: ^Vectorizer, i: ^const Ins) -> u32 needs Alloc {
+    if i.op is .Fcmp {
+        code: u32 = if i.ty is .F64 => CMPPD else CMPPS;
+        a := z.lanes(i.a);
+        b := z.lanes(i.b);
+        return match i.cc {
+            .Eq => z.vec_imm(code, a, b, 0),
+            .Ne => z.vec_imm(code, a, b, 4),
+            .Ult => z.vec_imm(code, a, b, 1),
+            .Ule => z.vec_imm(code, a, b, 2),
+            .Ugt => z.vec_imm(code, b, a, 1),
+            _ => z.vec_imm(code, b, a, 2),
+        }
+    }
+    signed := z.compared_as(i, z.bits)?;
+    a := z.lanes(i.a);
+    b := z.other_operand(i);
+    if i.cc in (.Eq, .Ne) {
+        m := z.vec(z.laned(PCMPEQB), a, b);
+        return if i.cc is .Eq => m else z.flip(m)
+    }
+    if not signed {
+        // Moved down by half their range, the numbers compare as signed ones do.
+        top := z.constant((i64(1) <<% (z.bits - 1)));
+        a = z.vec(PXOR, a, top);
+        b = z.vec(PXOR, b, top)
+    }
+    code := z.laned(PCMPGTB);
+    match i.cc {
+        .Gt => .Ugt => z.vec(code, a, b),
+        .Lt => .Ult => z.vec(code, b, a),
+        .Le => .Ule => z.flip(z.vec(code, a, b)),
+        _ => z.flip(z.vec(code, b, a)),
+    }
+}
+
+shift_lanes :: fn(z: ^Vectorizer, base: u32, a: u32, by: i64) -> u32 needs Alloc {
+    if by is 0 { return a }
+    last := z.bits.to(i64) - 1;
+    if by > last and base is not PSRAW { return z.constant(0) }
+    way: u32 = if base is PSRLW => 2 else if base is PSRAW => 4 else 6;
+    // These start with lanes of 2 bytes.
+    z.emit(Ins(op: .Vshi, ty: .V128, x: way << 16 | by_size(0x6670, z.bits / 8), a: a, imm: by.min(last)))
+}
+
+multiply :: fn(z: ^Vectorizer, a, b: u32) -> u32 needs Alloc {
+    if z.bits is 16 { return z.vec(PMULLW, a, b) }
+    if z.f.arch is .A64 { return z.vec(PMULLD, a, b) }
+    // Lanes 0 and 2, then 1 and 3, whose products have 64 bits each.
+    even := z.vec(PMULUDQ, a, b);
+    a1 := z.vec_imm(SHUFPS, a, a, 0xf5);
+    b1 := if a is b => a1 else z.vec_imm(SHUFPS, b, b, 0xf5);
+    odd := z.vec(PMULUDQ, a1, b1);
+    x := z.vec_imm(SHUFPS, even, odd, 0x88);
+    z.vec_imm(SHUFPS, x, x, 0xd8)
+}
+
+/// The elements at `at`, as many as there are lanes.
+load_lanes :: fn(z: ^Vectorizer, ty: Mt, at: u32, imm: i64) -> u32 needs Alloc {
+    n := mt_size(ty);
+    size := z.bits / 8;
+    if n is size { return z.emit(Ins(op: .Load, ty: .V128, a: at, imm: imm)) }
+    x := z.emit(Ins(op: .Load, ty: if size is 2 * n => .F64 else .F32, a: at, imm: imm));
+    zero := z.constant(0);
+    signed := ty in (.S8, .S16, .S32);
+    while n < size {
+        // A signed one goes to the top of its lane, and from there down again.
+        x = if signed => z.vec(by_size(PUNPCKLBW, n), x, x) else z.vec(by_size(PUNPCKLBW, n), x, zero);
+        n = n * 2
+    }
+    if signed => z.shift_lanes(PSRAW, x, (z.bits - mt_size(ty) * 8).to(i64)) else x
+}
+
+/// Stores the low bits of each lane of `x`, whose values are in `r`, as elements at `at`.
+store_lanes :: fn(z: ^Vectorizer, ty: Mt, at: u32, imm: i64, x: u32, r: Range64) needs Alloc {
+    n := mt_size(ty);
+    size := z.bits / 8;
+    y := x;
+    if n is 1 and size is 2 {
+        // As numbers from 0 to 255, which this instruction leaves as they are.
+        if not in_lanes(r, 8, false) { y = z.vec(PAND, y, z.constant(255)) }
+        y = z.vec(PACKUSWB, y, y);
+        _ = z.emit(Ins(op: .Store, ty: .F64, a: at, imm: imm, c: y));
+        return
+    }
+    if n < size and size < 8 and not in_lanes(r, n * 8, true) {
+        // As numbers that the packing instructions leave as they are.
+        y = z.shift_lanes(PSLLW, y, (z.bits - n * 8).to(i64));
+        y = z.shift_lanes(PSRAW, y, (z.bits - n * 8).to(i64))
+    }
+    s := size;
+    while s > n {
+        y = match s {
+            8 => z.vec_imm(SHUFPS, y, y, 0x88),
+            4 => z.vec(PACKSSDW, y, y),
+            _ => z.vec(PACKSSWB, y, y),
+        };
+        s = s / 2;
+        if s > n and s is 4 {
+            y = z.cut_words(y, n)
+        }
+    }
+    to: Mt = if n is size => .V128 else if size is 2 * n => .F64 else .F32;
+    _ = z.emit(Ins(op: .Store, ty: to, a: at, imm: imm, c: y))
+}
+
+/// Lanes of 4 bytes with the low `n` bytes of each as a signed number.
+cut_words :: fn(z: ^Vectorizer, x: u32, n: u64) -> u32 needs Alloc {
+    was := z.bits;
+    z.bits = 32;
+    y := z.shift_lanes(PSLLW, x, 32 - n.to(i64) * 8);
+    y = z.shift_lanes(PSRAW, y, 32 - n.to(i64) * 8);
+    z.bits = was;
+    y
+}
+
+/// What `i` computes, in lanes.
+do_lanes :: fn(z: ^Vectorizer, v: u32, i: ^const Ins) needs Alloc {
+    r := NONE;
+    is_mask := false;
+    match i.op {
+        .Add => {
+            a := z.lanes(i.a);
+            r = z.vec(z.laned(PADDB), a, z.other_operand(i))
+        }
+        .Sub => {
+            a := z.lanes(i.a);
+            r = z.vec(z.laned(PSUBB), a, z.other_operand(i))
+        }
+        .Neg => {
+            a := z.lanes(i.a);
+            r = z.vec(z.laned(PSUBB), z.constant(0), a)
+        }
+        .Not => r = z.flip(z.lanes(i.a)),
+        .Mul => {
+            a := z.lanes(i.a);
+            r = z.multiply(a, z.other_operand(i))
+        }
+        .And => .Or => .Xor => {
+            code := if i.op is .And => PAND else if i.op is .Or => POR else PXOR;
+            if i.b is not NONE and z.masks.get(i.a) is not null and z.masks.get(i.b) is not null {
+                a := z.mask(i.a);
+                r = z.vec(code, a, z.mask(i.b));
+                is_mask = true
+            } else if i.op is .Xor and i.b is NONE and i.imm is 1 and z.masks.get(i.a) is not null {
+                r = z.flip(z.mask(i.a));
+                is_mask = true
+            } else {
+                a := z.lanes(i.a);
+                r = z.vec(code, a, z.other_operand(i))
+            }
+        }
+        .Shl => r = z.shift_lanes(PSLLW, z.lanes(i.a), i.imm),
+        .Shr => r = z.shift_lanes(PSRLW, z.lanes(i.a), i.imm),
+        .Sar => r = z.shift_lanes(if in_lanes(z.range_of(i.a), z.bits, false) => PSRLW else PSRAW, z.lanes(i.a), i.imm),
+        .Ext => {
+            a := z.lanes(i.a);
+            n := mt_size(i.ty) * 8;
+            x := z.range_of(i.a);
+            signed := i.ty in (.S8, .S16, .S32);
+            r = if n >= z.bits or in_lanes(x, n, signed) => a else if signed => z.shift_lanes(PSRAW, z.shift_lanes(PSLLW, a, (z.bits - n).to(i64)), (z.bits - n).to(i64)) else z.vec(PAND, a, z.constant((i64(1) << n) - 1))
+        }
+        .Cmp => .Fcmp => {
+            r = z.compare_lanes(i);
+            is_mask = true
+        }
+        .Sel => {
+            m := z.mask(i.c);
+            a := z.lanes(i.a);
+            b := z.lanes(i.b);
+            yes := z.vec(PAND, a, m);
+            r = z.vec(POR, yes, z.vec(PANDN, m, b))
+        }
+        .Fneg => .Fabs => {
+            sign: u64 = if i.ty is .F64 => 1 << 63 else 0x8000_0000;
+            a := z.lanes(i.a);
+            r = if i.op is .Fneg => z.vec(PXOR, a, z.constant(sign.bits(i64))) else z.vec(PAND, a, z.constant((~sign).bits(i64)))
+        }
+        .Fsqrt => {
+            a := z.lanes(i.a);
+            r = z.emit(Ins(op: .Vop1, ty: .V128, x: if i.ty is .F64 => 0x6651 else 0x51, a: a))
+        }
+        _ => {
+            p: u32 = if i.ty is .F64 => 0x6600 else 0;
+            code: u32 = match i.op {
+                .Fadd => 0x58,
+                .Fsub => 0x5c,
+                .Fmul => 0x59,
+                _ => 0x5e,
+            };
+            a := z.lanes(i.a);
+            r = z.vec(p | code, a, z.lanes(i.b))
+        }
+    }
+    z.now.put(v, r);
+    if is_mask { z.masks.put(v, true) }
+}
+
+/// The sum of the terms of `a`, in the block being written.
+sum_terms :: fn(z: ^Vectorizer, a: ^const Affine) -> u32 needs Alloc {
+    term :: fn(k: usize) -> u32 needs Alloc => if is_remat(&z.f.ins[a.terms[k]]) => z.emit(z.f.ins[a.terms[k]]) else a.terms[k];
+    r := term(0);
+    for k in 1..usize(a.n) { r = z.emit(Ins(op: .Add, a: r, b: term(k))) }
+    r
+}
+
+/// Writes the new loop before the old one.
+rewrite :: fn(z: ^Vectorizer) needs Alloc {
+    f := z.f;
+    n := (128 / z.bits).to(i64);
+    copies: usize = if z.nodes.len <= 12 => 2 else 1;
+    step := n * copies.to(i64);
+    test := f.new_block();
+    setup := f.new_block();
+    fast := f.new_block();
+    done := f.new_block();
+    z.setup = setup;
+    start := z.at_start(z.counter);
+    t := terminator(f, z.head)^;
+    // How many rounds pass all the tests.
+    z.out = test;
+    value :: fn(v: u32, imm: i64) -> u32 needs Alloc => if v is NONE => z.emit(Ins(op: .Iconst, imm: imm)) else if is_remat(&f.ins[v]) => z.emit(f.ins[v]) else v;
+    end := value(t.b, t.imm);
+    for b in z.bounds {
+        len := value(b.len, b.imm);
+        if b.off > 0 {
+            off := z.emit(Ins(op: .Iconst, imm: b.off));
+            c := z.emit(Ins(op: .Cmp, cc: .Ult, a: off, b: len));
+            d := z.emit(Ins(op: .Sub, a: len, b: off));
+            zero := z.emit(Ins(op: .Iconst));
+            len = z.emit(Ins(op: .Sel, a: d, b: zero, c: c))
+        }
+        if len is end { continue }
+        c := z.emit(Ins(op: .Cmp, cc: .Ult, a: len, b: end));
+        end = z.emit(Ins(op: .Sel, a: len, b: end, c: c))
+    }
+    rounds := z.emit(Ins(op: .Sub, a: end, b: start));
+    ok := z.emit(Ins(op: .Cmp, cc: .Ult, a: start, b: end));
+    many := z.emit(Ins(op: .Cmp, cc: .Uge, a: rounds, imm: step));
+    ok = z.emit(Ins(op: .And, a: ok, b: many));
+    ok = z.no_overlaps(rounds, start, ok);
+    _ = z.emit(Ins(op: .Br, a: ok, x: setup, n: z.head));
+    // The last counter of the new loop.
+    z.out = setup;
+    whole := z.emit(Ins(op: .And, a: rounds, imm: -step));
+    stop := z.emit(Ins(op: .Add, a: start, b: whole));
+    bases := list(u32);
+    for x in z.touches { bases.push(if x.at.coef is 0 => NONE else z.sum_terms(&x.at)) }
+    // Elements that are the same in each round.
+    for x in z.touches {
+        if x.at.coef is not 0 { continue }
+        i := f.ins[x.v];
+        a := z.sum_terms(&x.at);
+        one := z.emit(Ins(op: .Load, ty: i.ty, a: a, imm: x.at.off));
+        z.fixed.put(x.v, z.spread_new(one))
+    }
+    z.out = fast;
+    phi :: fn(ty: Mt, first: u32) -> u32 needs Alloc {
+        at := f.pool.len.to(u32);
+        f.pool.push(first);
+        f.pool.push(NONE);
+        z.emit(Ins(op: .Phi, ty: ty, x: at, n: 2))
+    };
+    close :: fn(p: u32, last: u32) { f.pool[f.ins[p].x + 1] = last };
+    i := phi(.I64, start);
+    // The counter in lanes.
+    counts := false;
+    for v in z.nodes {
+        k := &f.ins[v];
+        if k.op is .Load { continue }
+        for x in [_]u32(if k.op is .Store => NONE else k.a, if k.op is .Store => NONE else k.b, k.c) { if x is z.counter { counts = true } }
+    }
+    counter := NONE;
+    if counts {
+        z.out = setup;
+        low: u64 = 0;
+        high_: u64 = 0;
+        for k in 0..n.to(u64) { if (k + 1) * z.bits <= 64 { low |= k << (k * z.bits) } else { high_ |= k << (k * z.bits - 64) } }
+        first := z.spread_new(start);
+        first = z.vec(z.laned(PADDB), first, z.two_halves(low, high_));
+        z.out = fast;
+        counter = phi(.V128, first)
+    }
+    zero := z.constant(0);
+    parts := list(u32);
+    for _ in 0..copies { for _ in z.sums { parts.push(phi(.V128, zero)) } }
+    for u in 0..copies {
+        z.now.clear();
+        z.masks.clear();
+        if counts { z.now.put(z.counter, if u is 0 => counter else z.vec(z.laned(PADDB), counter, z.constant(n * u.to(i64)))) }
+        for k in 0..z.sums.len { z.now.put(z.sums[k], parts[u * z.sums.len + k]) }
+        for v in z.nodes {
+            k := f.ins[v];
+            if k.op not in (.Load, .Store) {
+                z.do_lanes(v, &k);
+                continue
+            }
+            for x, w in enumerate(z.touches.items) {
+                if w.v is not v or w.at.coef is 0 { continue }
+                off := z.emit(Ins(op: .Mul, a: i, imm: w.at.coef));
+                at := z.emit(Ins(op: .Add, a: bases[x], b: off));
+                imm := w.at.off + u.to(i64) * n * w.size.to(i64);
+                if w.store {
+                    y := if k.c is NONE => z.constant(i64(k.x.bits(i32))) else z.lanes(k.c);
+                    z.store_lanes(k.ty, at, imm, y, if k.c is NONE => ANY_VALUE else z.range_of(k.c))
+                } else { z.now.put(v, z.load_lanes(k.ty, at, imm)) }
+            }
+        }
+        for k in 0..z.sums.len { close(parts[u * z.sums.len + k], z.lanes(z.next[k])) }
+    }
+    if counts { close(counter, z.vec(z.laned(PADDB), counter, z.constant(step))) }
+    next := z.emit(Ins(op: .Add, a: i, imm: step));
+    close(i, next);
+    _ = z.emit(Ins(op: .BrCmp, cc: .Ult, a: next, b: stop, x: fast, n: done));
+    // The lanes together, and then the rest in the old loop.
+    z.out = done;
+    totals := list(u32);
+    for k in 0..z.sums.len {
+        x := f.pool[f.ins[parts[k]].x + 1];
+        for u in 1..copies { x = z.vec(z.laned(PADDB), x, f.pool[f.ins[parts[u * z.sums.len + k]].x + 1]) }
+        totals.push(z.total(k, x))
+    }
+    _ = z.emit(Ins(op: .Jmp, x: z.head));
+    // The constants above are in `setup`, so its jump is made last.
+    _ = z.put_in(setup, Ins(op: .Jmp, x: fast));
+    // The ways into the old loop: past the new one, or where a test failed.
+    retarget(f, z.pre, z.head, test);
+    f.blocks[test].preds.push(z.pre);
+    f.blocks[setup].preds.push(test);
+    f.blocks[fast].preds.push(setup);
+    f.blocks[fast].preds.push(fast);
+    f.blocks[done].preds.push(fast);
+    at := if f.blocks[z.head].preds[0] is z.body => usize(1) else 0;
+    f.blocks[z.head].preds[at] = test;
+    f.blocks[z.head].preds.push(done);
+    j: usize = 0;
+    for v in f.blocks[z.head].ins {
+        k := f.ins[v];
+        if k.op is not .Phi { break }
+        a := f.pool.len.to(u32);
+        for x in k.x..k.x + k.n { f.pool.push(f.pool[x]) }
+        f.pool.push(if v is z.counter => stop else totals[j]);
+        if v is not z.counter { j += 1 }
+        f.ins[v].x = a;
+        f.ins[v].n = k.n + 1
+    }
+    h: usize = 0;
+    while f.order[h] is not z.head { h += 1 }
+    for b in [_]u32(done, fast, setup, test) { f.order.insert(h, b) }
+    f.blocks[z.head].rest = true;
+    f.blocks[fast].rest = true
+}
+
+/// The `k`th sum after the new loop, whose lanes have `x`.
+total :: fn(z: ^Vectorizer, k: usize, x: u32) -> u32 needs Alloc {
+    high_ := z.vec(UNPCKHPD, x, x);
+    both := z.vec(z.laned(PADDB), x, high_);
+    n: i64 = 32;
+    while n.bits(u64) >= z.bits {
+        // Each half has half of the lanes.
+        was := z.bits;
+        z.bits = 64;
+        up := z.shift_lanes(PSRLW, both, n);
+        z.bits = was;
+        both = z.vec(z.laned(PADDB), both, up);
+        n = n / 2
+    }
+    s := z.emit(Ins(op: .FToBits, ty: .F64, a: both));
+    s = z.emit(Ins(op: .Add, a: s, b: z.at_start(z.sums[k])));
+    ty := z.sum_type(k);
+    if ty is .I64 { ty = unsigned(z.bits / 8) }
+    if ty is .I64 => s else z.emit(Ins(op: .Ext, ty: ty, a: s))
+}
+
+/// Whether `ok` holds and the elements that the new loop stores are none of those that its other
+/// accesses touch, for `rounds` rounds from `start` on.
+no_overlaps :: fn(z: ^Vectorizer, rounds, start: u32, ok: u32) -> u32 needs Alloc {
+    r := ok;
+    // The first byte of an access, and the one after the last.
+    ends :: fn(t: ^const Touch) -> (u32, u32) needs Alloc {
+        lo := z.emit(Ins(op: .Add, a: z.sum_terms(&t.at), imm: t.at.off));
+        if t.at.coef is 0 { return (lo, z.emit(Ins(op: .Add, a: lo, imm: t.size.to(i64)))) }
+        first := z.emit(Ins(op: .Mul, a: start, imm: t.at.coef));
+        lo = z.emit(Ins(op: .Add, a: lo, b: first));
+        size := z.emit(Ins(op: .Mul, a: rounds, imm: t.at.coef));
+        (lo, z.emit(Ins(op: .Add, a: lo, b: size)))
+    };
+    for s in z.touches {
+        if not s.store { continue }
+        for t in z.touches {
+            if t.v is s.v or (t.store and t.v < s.v) or same_terms(&s.at, &t.at) { continue }
+            (a, b) := ends(&s);
+            (c, d) := ends(&t);
+            before := z.emit(Ins(op: .Cmp, cc: .Ule, a: b, b: c));
+            after := z.emit(Ins(op: .Cmp, cc: .Ule, a: d, b: a));
+            either := z.emit(Ins(op: .Or, a: before, b: after));
+            r = z.emit(Ins(op: .And, a: r, b: either))
+        }
+    }
+    r
+}

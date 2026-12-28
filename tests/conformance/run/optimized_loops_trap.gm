@@ -1,0 +1,21 @@
+//! exit: 134
+// A loop whose checks fail in a late round has done all rounds before it (§13.2).
+#noinline
+copy_plus :: fn(to: []u32, a: []const u32, n: usize) {
+    for i in 0..n { to[i] = a[i] + 1 }
+}
+
+main :: fn() needs Out {
+    a: [20]u32 = ---;
+    for i in 0..20 { a[i] = i.to(u32) }
+    to := [20]u32(..0);
+    for n in 0..21 { copy_plus(to[..], a[..], n) }
+    print("{}\n", to);
+    defer print("not reached\n");
+    a[17] = u32.max;
+    to = [20]u32(..0);
+    seen := &to;
+    copy_plus(seen[..], a[..17], 17);
+    print("{}\n", to);
+    copy_plus(to[..], a[..], 20)
+}
