@@ -1170,15 +1170,18 @@ wasm_value :: fn(e: ^Wasm, v: u32, i: ^const Ins) needs Alloc {
             e.retype(WASM_V128, wasm_type(i))
         }
         .Vshi => {
-            insist(i.x is PSLLW_7);
+            // Lanes of 2, 4 and 8 bytes, to the right without a sign or with it, or to the left.
+            way := i.x >> 16;
+            n := i.x & 3;
+            insist(n is not 0 and way in (2, 4, 6));
             e.push_as(i.a, WASM_V128);
             e.const32(i.imm);
-            e.op_v(139)
+            e.op_v(107 + n * 32 + (if way is 6 => 0 else if way is 4 => 1 else 2))
         }
         .Vmask => {
-            insist(i.x is PMOVMSKB);
+            insist(i.x in (PMOVMSKB, ANY_BIT));
             e.push_as(i.a, WASM_V128);
-            e.op_v(100);
+            e.op_v(if i.x is ANY_BIT => 83 else 100);
             e.widen(false)
         }
         _ => trap("native: an instruction without code for WebAssembly"),
@@ -1193,6 +1196,11 @@ V_LANE_I64: u32 : 29
 V_LANE32: u32 : 31
 V_LANE64: u32 : 33
 V_ANDNOT: u32 : 79
+V_ADD_PAIRS8: u32 : 125
+V_ADD_PAIRS16: u32 : 127
+V_WIDEN_LOW: u32 : 201
+V_WIDEN_HIGH: u32 : 202
+V_ADD64: u32 : 206
 
 /// The vector operations that WebAssembly has as they are, by their codes on x86-64.
 VECTOR_OPS_WASM :: [_](u32, u32)(
@@ -1208,6 +1216,7 @@ VECTOR_OPS_WASM :: [_](u32, u32)(
     (PADDB + 2, 174),
     (PADDQ, 206),
     (PMULLW, 149),
+    (PMULLD, 181),
     (PSUBUSW, 147),
     (PMINUB, 119),
     (PMAXUB, 121),
@@ -1221,6 +1230,7 @@ VECTOR_OPS_WASM :: [_](u32, u32)(
     (PCMPGTB + 2, 59),
     (PACKSSDW, 133),
     (PACKSSWB, 101),
+    (PACKUSWB, 102),
     (ADDPS, 228),
     (ADDPD, 240),
     (SUBPS, 229),
@@ -1238,6 +1248,23 @@ vector_wasm :: fn(e: ^Wasm, i: ^const Ins) needs Alloc {
         e.push_as(i.b, WASM_V128);
         e.push_as(i.a, WASM_V128);
         return e.op_v(V_ANDNOT)
+    }
+    if i.x is UNPCKLPD and i.a is i.b and wasm_type(&e.f.ins[i.a]) is WASM_F64 {
+        e.push_value(i.a);
+        return e.op_v(V_SPLAT64)
+    }
+    if i.x is PSADBW {
+        // The bytes are added up in pairs, those in pairs, and those again. (Of `b` only zero is known.)
+        insist(is_vzero(e.f, i.b));
+        e.push_as(i.a, WASM_V128);
+        e.op_v(V_ADD_PAIRS8);
+        e.op_v(V_ADD_PAIRS16);
+        l := e.scratch_local(WASM_V128, 0);
+        e.op_n(W_LOCAL_TEE, l);
+        e.op_v(V_WIDEN_LOW);
+        e.get_local(l);
+        e.op_v(V_WIDEN_HIGH);
+        return e.op_v(V_ADD64)
     }
     e.push_as(i.a, WASM_V128);
     size := i.x & 3;

@@ -16,12 +16,14 @@ carry_loads :: fn(f: ^Fn) -> bool needs Alloc {
         mem := loop_memory(f, &l);
         if mem.all { continue }
         z := new_vectorizer(f, h, h, pre);
+        z.cut = f.arch is .Wasm;
         for v in copied(f.blocks[h].ins.items) {
             i := &f.ins[v];
             if i.op is not .Phi { break }
             // A counter, whose value in the next round is that of this one and a constant.
             z.counter = v;
             next := f.ins[z.at_end(v)];
+            if z.cut and next.op is .Ext and next.ty is .U32 { next = f.ins[next.a] }
             if next.op is not .Add or next.a is not v or next.b is not NONE { continue }
             if carry_with(&z, next.imm) { any = true }
         }

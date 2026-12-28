@@ -148,6 +148,7 @@ flatten :: fn(z: ^Vectorizer, l: ^const Loop, dom: ^const Dom, first: u32) -> bo
                 z.settled.put(v, NONE);
                 continue
             }
+            z.note_straight(v);
             z.xs.push(v);
             if cond is not NONE { z.guards.put(v, cond) }
             if z.leaves.len > 0 { z.late.put(v, true) }
@@ -191,10 +192,26 @@ flatten :: fn(z: ^Vectorizer, l: ^const Loop, dom: ^const Dom, first: u32) -> bo
 /// of a trap.
 settles :: fn(z: ^const Vectorizer, v: u32) -> bool {
     i := z.view(v);
-    if not is_pure(i.op) and not (i.op in (.AddO, .SubO, .MulO) and i.ty is .I64 and i.cc is .Ult) { return false }
+    if not is_pure(i.op) and not (i.op in (.AddO, .SubO, .MulO) and z.is_word(&i)) { return false }
     if is_remat(&i) { return false }
     for x in [3]u32(i.a, i.b, i.c) { if x is not NONE and not z.is_fixed(x) { return false } }
     true
+}
+
+/// If `v` cuts an index with the counter to 32 bits, as WebAssembly does, notes what keeps it from
+/// changing it: then it counts as the sum that it cuts.
+note_straight :: fn(z: ^Vectorizer, v: u32) needs Alloc {
+    i := z.view(v);
+    if z.f.arch is not .Wasm or i.op is not .Ext or i.ty is not .U32 or v is z.at_end(z.counter) { return }
+    a := z.affine(i.a) or return;
+    if a.coef is not 1 or a.off < -MAX_FAR or a.off > MAX_FAR { return }
+    z.bounds.push(Bound(at: a, wraps: true));
+    if a.off < 0 {
+        b := a;
+        b.off = 0;
+        z.floors.push(Floor(at: b, by: -a.off))
+    }
+    z.straight.put(v, true)
 }
 
 /// The condition for coming from block `p` to block `b`; `null` if there is none.
@@ -254,7 +271,7 @@ find_checks :: fn(z: ^Vectorizer) -> bool needs Alloc {
             }
             .AddO => .SubO => .MulO => {
                 if v is z.at_end(z.counter) { continue }
-                if i.ty is .I64 and i.cc is .Ult {
+                if z.is_word(&i) {
                     a := z.affine(if i.op is .SubO => i.a else v) or Affine(terms: [3]u32(..NONE));
                     if a.coef is 1 and a.off >= -MAX_FAR and a.off <= MAX_FAR {
                         // If the first round does not wrap around, the later ones do not either.

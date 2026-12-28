@@ -28,14 +28,14 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 - Vectors still refused: counting down, steps other than 1, calls and loops without a counter (most of
   the compiler's own), conditional stores of elements that not every round reads (a race: never),
   floats' sums (order matters: never), checked 8- and 64-bit products, stores or sums with an early
-  exit, conversions between ints and floats. WASM has no SIMD at all (`vectorize` returns at once).
+  exit, conversions between ints and floats.
 - Copies for function values (`spec.gm`): not for function pointers in structs, nor in Safe builds.
 - Stack-slot sharing; atomic store is always `xchg`.
 - SIMD lane by lane still: checked integer lane add, `LaneConvert`, float min/max, `u8` shifts,
   swizzle (`pshufb` needs SSSE3).
 - AArch64 is opt-in (`prefers_native`): make it the Debug default there once CI's arm64 runner has
   been green for a while.
-- WASI: `-g`: gdb under Wasmtime 25 lacks block locals (its translated units lose `low_pc`, so gdb rejects range lists; lldb is fine), `wasm-opt` loses locals of fiber programs; kernels take 1.13x of Clang's time under Wasmtime (`sum_squares` 2.3, `levenshtein` 2.0, `words` 1.9, `matmul` 1.6): the counter of a loop is `Ext.U32(Add)` there, which `carry_loads` does not see through, and nothing uses SIMD. macOS speed: each thread-local use (stack check in every
+- WASI: `-g`: gdb under Wasmtime 25 lacks block locals (its translated units lose `low_pc`, so gdb rejects range lists; lldb is fine), `wasm-opt` loses locals of fiber programs; kernels take 0.88x of Clang's time under Wasmtime (0.96x with `-msimd128`; `words` 1.8, `vm` 1.6, `matmul` 1.5, `heap`, `sha` 1.4; `words` and `vm` also lag natively or have a switch in a loop). macOS speed: each thread-local use (stack check in every
   prologue) is a call through the variable's description.
 - AArch64 code: TLS address is 3 instrs per use, no `ldp`/`stp` of neighbors, no `ccmp`/`csinc`.
 - Safe mode speed left:

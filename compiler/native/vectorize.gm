@@ -28,6 +28,9 @@ Range64 :: struct { lo: i64, hi: i64 }
 /// fits in an instruction, also a few rounds further, and is no trouble to compute with.
 MAX_FAR: i64 : 1 << 30
 
+/// The largest index on WebAssembly, where addresses have 32 bits.
+WORD32_MAX: i64 : 0xffff_ffff
+
 ANY_VALUE :: Range64(lo: i64.min, hi: i64.max)
 
 /// The address `terms * by… + coef * (the counter) + off`; the terms do not change in the loop.
@@ -79,6 +82,10 @@ Vectorizer :: struct {
     /// The phis beside the counter.
     sums: List(Sum),
     ranges: hash_map.HashMap(u32, Range64),
+    /// Numbers cut to 32 bits that `bounds` and `floors` keep from being cut.
+    straight: hash_map.HashMap(u32, bool),
+    /// Whether sums are only for addresses that are cut to 32 bits, so that it does not matter where.
+    cut: bool = false,
     /// The operations of the body to do on vectors.
     nodes: List(u32),
     in_nodes: hash_map.HashMap(u32, bool),
@@ -105,9 +112,9 @@ Vectorizer :: struct {
 
 /// Makes loops on vectors where that is possible and pays. Returns whether there were any.
 vectorize :: fn(f: ^Fn) -> bool needs Alloc {
-    if f.arch is .Wasm { return false }
     dom := dominators(f);
     loops := find_loops(f, &dom);
+    if f.arch is .Wasm { count_plainly(f, &loops) }
     any := false;
     want := empty_slice(u8);
     for l in loops {
@@ -139,6 +146,25 @@ vectorize :: fn(f: ^Fn) -> bool needs Alloc {
     any
 }
 
+/// On WebAssembly, a counter is cut to 32 bits in each round. Leaves that out where the counter is
+/// less than a number of 32 bits, so that it cannot wrap around.
+count_plainly :: fn(f: ^Fn, loops: ^const List(Loop)) needs Alloc {
+    for l in loops^ {
+        pre := before_loop(f, &l) or continue;
+        t := terminator(f, l.head)^;
+        if t.op is not .BrCmp or l.latches.len is not 1 or f.ins[t.a].op is not .Phi or f.blocks[l.head].ins.items.index_of(t.a) is null { continue }
+        stays := l.blocks.items.index_of(t.x) is not null;
+        if stays is (l.blocks.items.index_of(t.n) is not null) or (if stays => t.cc else negate_cc(t.cc)) is not .Ult { continue }
+        z := new_vectorizer(f, l.head, l.latches[0], pre);
+        z.counter = t.a;
+        end := if t.b is NONE => Range64(lo: t.imm, hi: t.imm) else z.range_of(t.b);
+        next := z.at_end(t.a);
+        if next is NONE or end.lo < 0 or end.hi > WORD32_MAX { continue }
+        i := f.ins[next];
+        if i.op is .Ext and z.adds_one(&i) { f.ins[next] = f.ins[i.a] }
+    }
+}
+
 new_vectorizer :: fn(f: ^Fn, head, latch, pre: u32) -> Vectorizer needs Alloc => Vectorizer(
     f: f,
     head: head,
@@ -156,6 +182,7 @@ new_vectorizer :: fn(f: ^Fn, head, latch, pre: u32) -> Vectorizer needs Alloc =>
     tested: list(u32),
     sums: list(Sum),
     ranges: hash_map.hash_map(u32, Range64),
+    straight: hash_map.hash_map(u32, bool),
     nodes: list(u32),
     in_nodes: hash_map.hash_map(u32, bool),
     live: hash_map.hash_map(u32, bool),
@@ -199,8 +226,10 @@ affine :: fn(z: ^const Vectorizer, v0: u32, depth: u32 = 0) -> ?Affine {
     match i.op {
         .Add => z.affine_two(&i, 1, depth),
         // Without a trap, a checked one computes the same (`find_checks`).
-        .AddO => if i.ty is .I64 => z.affine_two(&i, 1, depth) else null,
-        .SubO => if i.ty is .I64 => z.affine_two(&i, -1, depth) else null,
+        .AddO => if z.is_word(&i) => z.affine_two(&i, 1, depth) else null,
+        .SubO => if z.is_word(&i) => z.affine_two(&i, -1, depth) else null,
+        // Without a wrap, it is what it extends (`note_straight`).
+        .Ext => if z.straight.get(v) is not null or (z.cut and i.ty is .U32) => z.affine(i.a, depth + 1) else null,
         .Shl => .Mul => {
             if i.b is not NONE or (i.op is .Shl and i.imm > 8) { return null }
             a = z.affine(i.a, depth + 1) or return null;
@@ -259,6 +288,7 @@ fits :: fn(z: ^Vectorizer, l: ^const Loop, dom: ^const Dom) -> bool needs Alloc 
     if stays and l.blocks.items.index_of(t.n) is not null { return false }
     if (if stays => t.cc else negate_cc(t.cc)) is not .Ult { return false }
     z.counter = t.a;
+    if f.arch is .Wasm { z.ranges.put(t.a, (lo: 0, hi: WORD32_MAX)) }
     c := f.ins[t.a];
     if c.op is not .Phi or f.blocks[z.head].ins.items.index_of(t.a) is null { return false }
     if not z.flatten(l, dom, if stays => t.x else t.n) { return false }
@@ -370,14 +400,21 @@ mark_live :: fn(z: ^Vectorizer) needs Alloc {
     }
 }
 
+/// Whether the checked operation `i` is one on numbers without a sign of the size that indices have.
+is_word :: fn(z: ^const Vectorizer, i: ^const Ins) -> bool => i.cc is .Ult and i.ty is (if z.f.arch is .Wasm => .U32 else .I64)
+
 is_fixed_or_none :: fn(z: ^const Vectorizer, v: u32) -> bool => v is NONE or z.is_fixed(v)
 
 /// Whether `i` is the counter plus one. A check for overflow never fails: the counter is less than
 /// some number.
 adds_one :: fn(z: ^const Vectorizer, i: ^const Ins) -> bool {
+    if i.op is .Ext and i.ty is .U32 and z.f.arch is .Wasm {
+        x := z.view(i.a);
+        return x.op is .Add and z.adds_one(&x)
+    }
     if i.a is not z.counter { return false }
     if i.op is .Add { return i.b is NONE and i.imm is 1 }
-    i.op is .AddO and i.ty is .I64 and i.cc is .Ult and const_of(z.f, i.b) is 1
+    i.op is .AddO and z.is_word(i) and const_of(z.f, i.b) is 1
 }
 
 /// The argument of phi `v` of the head for the end of a round, and the one for the start.
@@ -856,7 +893,7 @@ shift_lanes :: fn(z: ^Vectorizer, base: u32, a: u32, by: i64) -> u32 needs Alloc
 
 multiply :: fn(z: ^Vectorizer, a, b: u32) -> u32 needs Alloc {
     if z.bits is 16 { return z.vec(PMULLW, a, b) }
-    if z.f.arch is .A64 { return z.vec(PMULLD, a, b) }
+    if z.f.arch is not .X64 { return z.vec(PMULLD, a, b) }
     // Lanes 0 and 2, then 1 and 3, whose products have 64 bits each.
     even := z.vec(PMULUDQ, a, b);
     a1 := z.vec_imm(SHUFPS, a, a, 0xf5);
@@ -1042,6 +1079,7 @@ limit :: fn(z: ^Vectorizer, b: ^const Bound, end: u32, ok: ^u32) -> u32 needs Al
         // At most four numbers, none of them large.
         for k in 0..usize(b.at.n) { also(z.emit(Ins(op: .Cmp, cc: .Ult, a: z.term(&b.at, k), b: z.emit(Ins(op: .Iconst, imm: 1 << 61))))) }
         also(z.emit(Ins(op: .Cmp, cc: .Ult, a: end, b: z.emit(Ins(op: .Iconst, imm: 1 << 61)))));
+        if z.f.arch is .Wasm and base is not NONE { also(z.emit(Ins(op: .Cmp, cc: .Ule, a: z.emit(Ins(op: .Add, a: base, b: end)), imm: WORD32_MAX + 1))) }
         return end
     }
     len = z.value_here(b.len, b.imm);
@@ -1132,7 +1170,7 @@ cut_lanes :: fn(z: ^Vectorizer, a: u32, n: u64, signed: bool) -> u32 needs Alloc
 
 /// Whether a bit of `m` is one, whose lanes are all ones or all zeros.
 any_lane :: fn(z: ^Vectorizer, m: u32) -> u32 needs Alloc {
-    if z.f.arch is .X64 { return z.emit(Ins(op: .Vmask, x: PMOVMSKB, a: m)) }
+    if z.f.arch is not .A64 { return z.emit(Ins(op: .Vmask, x: if z.f.arch is .X64 => PMOVMSKB else ANY_BIT, a: m)) }
     x := z.vec(POR, m, z.vec(UNPCKHPD, m, m));
     z.emit(Ins(op: .FToBits, ty: .F64, a: x))
 }
@@ -1195,21 +1233,25 @@ rewrite :: fn(z: ^Vectorizer) needs Alloc {
     z.out = test;
     ok := NONE;
     also :: fn(c: u32) needs Alloc { ok = if ok is NONE => c else z.emit(Ins(op: .And, a: ok, b: c)) };
+    wasm := f.arch is .Wasm;
     for v in z.same {
         k := z.view(v);
         for x in (&k.a, &k.b, &k.c) { if x^ is not NONE { x^ = z.value_here(x^, 0) } }
         op := k.op;
         if op in (.AddO, .SubO, .MulO) {
-            // Unsigned ones of 64 bits, which must not overflow.
+            // Ones without a sign, of the size of an index, which must not overflow.
             k = Ins(op: if op is .AddO => .Add else if op is .SubO => .Sub else .Mul, a: k.a, b: k.b, imm: k.imm);
-            if op is .MulO { also(z.emit(Ins(op: .Cmp, cc: .Eq, a: z.emit(Ins(op: .MulHiU, a: k.a, b: if k.b is NONE => z.emit(Ins(op: .Iconst, imm: k.imm)) else k.b))))) }
+            if op is .MulO and not wasm { also(z.emit(Ins(op: .Cmp, cc: .Eq, a: z.emit(Ins(op: .MulHiU, a: k.a, b: if k.b is NONE => z.emit(Ins(op: .Iconst, imm: k.imm)) else k.b))))) }
             if op is .SubO { also(z.emit(Ins(op: .Cmp, cc: .Uge, a: k.a, b: k.b, imm: k.imm))) }
         }
         x := z.emit(k);
-        if op is .AddO { also(z.emit(Ins(op: .Cmp, cc: .Uge, a: x, b: k.a))) }
+        if op is .AddO and not wasm { also(z.emit(Ins(op: .Cmp, cc: .Uge, a: x, b: k.a))) }
+        if op in (.AddO, .MulO) and wasm { also(z.emit(Ins(op: .Cmp, cc: .Ule, a: x, imm: WORD32_MAX))) }
         z.settled.put(v, x)
     }
     end := z.value_here(t.b, t.imm);
+    // So the counter, which has 32 bits there, does not wrap around.
+    if wasm { also(z.emit(Ins(op: .Cmp, cc: .Ule, a: end, imm: WORD32_MAX))) }
     for x in z.floors {
         a := z.emit(Ins(op: .Add, a: start, imm: x.at.off));
         if x.at.n > 0 { a = z.emit(Ins(op: .Add, a: a, b: z.sum_terms(&x.at))) }

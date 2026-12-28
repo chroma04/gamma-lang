@@ -74,6 +74,8 @@ non-obvious mechanics needed to modify the compiler safely.
 - `vectorize` needs loops tested at the head: it runs before `invert_loops`. `round.gm` flattens the
   body to `z.xs` (read instructions with `z.view`, which replaces inner phis; `invent` makes ones
   that are in no block). All is computed before any store, so a bad lane can go back to the old loop.
+  On WASM an index is `Ext.U32(..)`: `straight` (with a bound) or `cut` (addresses only) lets `affine`
+  see through it.
   `Block.rest` marks loops left over, not to be vectorized again.
 - F32/F64 values may feed vector ops: only their first lane is defined.
 - Slots aligned > 16 are over-allocated and aligned in `isel.gm`, only if they survive SROA.
