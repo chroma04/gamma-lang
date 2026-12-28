@@ -111,6 +111,12 @@ call :: fn(cx: ^FnCx, callee: ^const ast.Expr, args: []const ast.Arg, expect: ?T
             }
             cx.call_value(cx.expr(callee, null), args, span)
         }
+        // `u8!(i32, i32)(x)`: the call after a parenthesized success type.
+        .Bang(_) where cx.local_is_type(callee) => {
+            t := cx.resolve_ty(callee);
+            if cx.s.tys.is_error(t) { return error_expr(cx.s, span) }
+            cx.conversion(t, args, span)
+        }
         _ => cx.call_value(cx.expr(callee, null), args, span),
     }
 }
@@ -519,7 +525,7 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
         _ => {}
     }
     if args.len is not 1 or args[0].kind is not .Positional(_) {
-        cx.error(span, str.format("construction of `{}` is not supported yet; a conversion takes one argument", cx.show(t)));
+        cx.error(span, str.format("`{}(…)` is a conversion, which takes exactly one value (§6.5)", cx.show(t)));
         return error_expr(cx.s, span)
     }
     .Positional(x) = args[0].kind else return error_expr(cx.s, span);
@@ -561,6 +567,12 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
     }
     // A value that coerces to `T` implicitly converts by that coercion.
     vt := cx.infer.resolve(cx.s, v.ty);
+    // Results and lifted errors (§6.5) are converted here, so the type of `x` is needed now.
+    if tys.has_infer(vt) and (tys.kind(t) is .Result(_) or cx.s.union_variants(t) is not null) {
+        // The success value, from a literal: `u8!u16(5)`.
+        if tys.kind(t) is .Result(_) and tys.kind(vt) is not .Result(_) { return cx.coerce(v, t) }
+        vt = cx.settle(vt, span)
+    }
     // An enum converts to its tag, as its tag type or a wider integer type (§6.5).
     if uv? = cx.s.union_variants(vt) and tys.is_integer(t) {
         tag := builtin(.Tag, uv.tag, [1]^Expr(v)[..], span);
@@ -571,8 +583,53 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
     if not tys.has_infer(vt) and vt is not t and cx.coercion_steps(vt, t) is not null { return cx.coerce(v, t) }
     // `T(x)` of a `T` is a copy of the value (not a place).
     if not tys.has_infer(vt) and vt is t and not tys.is_error(vt) { return tir.mk(t, .Coerce(.TupleRename, v), span) }
+    if c? = cx.convert_error(v, vt, t, span) { return c }
     cx.obligations.push(.Conversion(v.ty, t, span));
     tir.mk(t, .Builtin(.Convert, one_expr(v)), span)
+}
+
+/// `v`, of type `from`, converted losslessly to `to` in the ways that concern errors
+/// (§6.5): an error lifted into an enum (§10.6), and a result converted part by part.
+convert_error :: fn(cx: ^FnCx, v: ^Expr, from, to: Ty, span: source.Span) -> ?^Expr needs Load {
+    tys := &cx.s.tys;
+    if l? = cx.lift_value(v, from, to, span) { return l }
+    .Result(e1, ok1) = tys.kind(from) else return null;
+    .Result(e2, ok2) = tys.kind(to) else return null;
+    if tys.kind(e1) is .Never {
+        // Only the success is there to convert.
+        mid := tys.result(e2, ok1);
+        return cx.convert_part(tir.mk(mid, .Coerce(.NeverErr, v), span), to, span)
+    }
+    ok_id := cx.new_local("<ok>", ok1, false, span);
+    err_id := cx.new_local("<error>", e1, false, span);
+    success := cx.convert_part(tir.mk(ok1, .Local(ok_id), span), ok2, span) or return null;
+    failure := cx.convert_part(tir.mk(e1, .Local(err_id), span), e2, span) or return null;
+    arms := list(tir.Arm);
+    arms.push(tir.Arm(pat: tir.mk_pat(from, .Ok(tir.mk_pat(ok1, .Bind(ok_id), span)), span), guard: null, body: tir.mk(to, .Coerce(.WrapOk, success), span)));
+    arms.push(tir.Arm(pat: tir.mk_pat(from, .Err(tir.mk_pat(e1, .Bind(err_id), span)), span), guard: null, body: tir.mk(to, .MakeErr(failure), span)));
+    tir.mk(to, .Match(v, arms.items), span)
+}
+
+/// `v` as a value of type `to`, if `to(v)` is a conversion (§6.5) or `v` has that type.
+convert_part :: fn(cx: ^FnCx, v: ^Expr, to: Ty, span: source.Span) -> ?^Expr needs Load {
+    if v.ty is to { return v }
+    if cx.coercion_steps(v.ty, to) is not null { return cx.coerce(v, to) }
+    if conversion_ok(cx.s, v.ty, to, cx.module) {
+        x := v;
+        if uv? = cx.s.union_variants(v.ty) { x = builtin(.Tag, uv.tag, [1]^Expr(v)[..], span) }
+        if x.ty is to { return x }
+        return tir.mk(to, .Builtin(.Convert, one_expr(x)), span)
+    }
+    cx.convert_error(v, v.ty, to, span)
+}
+
+/// Whether a value of type `from` converts to `to` as `convert_part` does.
+converts :: fn(cx: ^FnCx, from, to: Ty) -> bool needs Load {
+    if from is to or cx.coercion_steps(from, to) is not null or conversion_ok(cx.s, from, to, cx.module) { return true }
+    if cx.lift_variant(from, to) in (.Ok(_), .Spread) { return true }
+    .Result(e1, ok1) = cx.s.tys.kind(from) else return false;
+    .Result(e2, ok2) = cx.s.tys.kind(to) else return false;
+    cx.converts(e1, e2) and cx.converts(ok1, ok2)
 }
 
 /// `B(..x)` for a `#bits(U)` struct `B` (§7.11): the struct whose bits are `x`, a `U`,

@@ -243,7 +243,16 @@ load :: fn(name: string) -> LoadError!u16 {
 }
 ```
 
-A handler then matches `.NotFound`, `.BadDigit` and `.Missing` side by side. The names of all included enums share one namespace, so two that both declare `Empty` cannot be included together; nest them instead. An enum that includes `E` and also has a variant carrying an `E` is ambiguous to lift into, and a compile error at the `try`. Including is not a conversion between the enums themselves: a `ParseError` value lifts into a `LoadError` only where an error is expected.
+A handler then matches `.NotFound`, `.BadDigit` and `.Missing` side by side. The names of all included enums share one namespace, so two that both declare `Empty` cannot be included together; nest them instead. An enum that includes `E` and also has a variant carrying an `E` is ambiguous to lift into, and a compile error at the `try`.
+
+Lifting is implicit only for the error of a result. To lift an error value on its own, or to make a lift visible, convert it: `LoadError(e)` is the `LoadError` that `e` lifts into, by payload or by spread, and it is a compile error where the lift would be. A whole result converts in the same way when both of its sides do, so `LoadError!u32(r)` lifts the error of an `r: ParseError!u16` and widens its value:
+
+```gamma continued
+load_wide :: fn(name: string) -> LoadError!u32 {
+    text := read(name) or e => return !LoadError(e);
+    LoadError!u32(parse_u16(text))
+}
+```
 
 A function that cannot fail may still have to return a result, because an interface it implements asks for one. Its error type is then `never`, the type without values, and nothing has to be written for an error that cannot happen: `x!` alone is an exhaustive `match`, `x! := r` needs no `else`, and `try` works whatever the function's error type is.
 

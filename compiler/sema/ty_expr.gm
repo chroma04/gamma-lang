@@ -237,8 +237,16 @@ pub looks_like_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> bool n
         }
         true
     }
-    .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => .Struct(_) => .Union(_) => true,
-    .Bang(lhs, _) => s.looks_like_type(module, lhs),
+    // `E!u16(x)` converts to `E!u16`, and `E!List(u8)` is a type.
+    .ErrorUnionType(_, ok) => {
+        if hoists(e) { return false }
+        construction_call(ok) is null or s.looks_like_type(module, ok)
+    }
+    .Bang(lhs, ok) => {
+        if hoists(e) or not s.looks_like_type(module, lhs) { return false }
+        construction_call(ok) is null or s.looks_like_type(module, ok)
+    }
+    .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .FnType(_) => .ContType(_) => .Struct(_) => .Union(_) => true,
     .Call(callee, _, _) => {
         g := s.generic_decl(module, callee, false) or return false;
         s.resolve_decl(g.decl) in (.GenericType(_), .GenericAlias(_))
@@ -255,6 +263,7 @@ pub construction_call :: fn(e: ^const ast.Expr) -> ?^const ast.Expr => match e.k
     .ArrayType(a) => construction_call(a.elem),
     .OptionalType(inner) => construction_call(inner),
     .PtrType(_, inner) => .SliceType(_, inner) => .ManyPtrType(_, inner) => construction_call(inner),
+    .Bang(_, ok) => .ErrorUnionType(_, ok) => construction_call(ok),
     _ => null,
 }
 
@@ -272,12 +281,12 @@ is_path :: fn(e: ^const ast.Expr) -> bool => match e.kind {
     _ => false,
 }
 
-/// Whether a prefix type operator `e` applies to a postfix expression that is not a type
-/// (`?x.f`, `[2]P(…)[1]`), which the operator really applies to (§A.7 rule 12).
+/// Whether a prefix type operator or `E!`, `e`, applies to a postfix expression that is not a
+/// type (`?x.f`, `[2]P(…)[1]`), which the operator really applies to (§A.7 rule 12).
 hoists :: fn(e: ^const ast.Expr) -> bool {
     inner := match e.kind {
         .ArrayType(a) => a.elem,
-        .OptionalType(x) => x,
+        .OptionalType(x) => .Bang(_, x) => .ErrorUnionType(_, x) => x,
         _ => return false,
     };
     if construction_call(inner) is not null { return false }
@@ -289,6 +298,7 @@ prefix_operand :: fn(e: ^const ast.Expr) -> ^const ast.Expr => match e.kind {
     .ArrayType(a) => prefix_operand(a.elem),
     .OptionalType(inner) => prefix_operand(inner),
     .PtrType(_, inner) => .SliceType(_, inner) => .ManyPtrType(_, inner) => prefix_operand(inner),
+    .Bang(_, ok) => .ErrorUnionType(_, ok) => prefix_operand(ok),
     _ => e,
 }
 
@@ -946,6 +956,8 @@ with_operand :: fn(prefix: ^const ast.Expr, operand: ^const ast.Expr) -> ^ast.Ex
         .PtrType(c, inner) => .PtrType(c, with_operand(inner, operand)),
         .SliceType(c, inner) => .SliceType(c, with_operand(inner, operand)),
         .ManyPtrType(c, inner) => .ManyPtrType(c, with_operand(inner, operand)),
+        .Bang(err, ok) => .Bang(err, with_operand(ok, operand)),
+        .ErrorUnionType(err, ok) => .ErrorUnionType(err, with_operand(ok, operand)),
         _ => return new(operand^),
     };
     new(ast.Expr(id: prefix.id, kind: kind, span: prefix.span))

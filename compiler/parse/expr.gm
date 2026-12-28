@@ -347,7 +347,7 @@ parse_bang :: fn(p: ^Parser, lhs: ast.Expr) -> Abort!ast.Expr needs Alloc {
     if can_begin_type(p.nth(1)) and not p.declaration_at(1) {
         rhs := p.speculate(fn() -> Abort!ast.Expr needs Alloc {
             _ = p.bump();
-            p.parse_type()
+            p.parse_bang_type()
         });
         if r? = rhs {
             p.check_optional_error(&lhs, &r);
@@ -356,6 +356,19 @@ parse_bang :: fn(p: ^Parser, lhs: ast.Expr) -> Abort!ast.Expr needs Alloc {
     }
     _ = p.bump();
     p.mk_expr(.Unwrap(box(lhs)), p.span_from(start))
+}
+
+/// The type after `e!` in an expression. A `!` after it that no type follows unwraps
+/// what was made: `E!T(x)!`.
+parse_bang_type :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
+    try p.enter();
+    defer p.leave();
+    lhs := try p.parse_prefix_type();
+    if not p.at(.Bang) or not can_begin_type(p.nth(1)) or p.declaration_at(1) { return lhs }
+    _ = p.bump();
+    ok := try p.parse_bang_type();
+    p.check_optional_error(&lhs, &ok);
+    p.mk_expr(.ErrorUnionType(err: box(lhs), ok: box(ok)), lhs.span.to(ok.span))
 }
 
 /// Whether a declaration begins at the token `n` ahead, so that a

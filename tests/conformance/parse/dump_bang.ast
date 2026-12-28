@@ -38,6 +38,13 @@
   (item
     (binding const b19 (binary is (unwrap (ident x)) (dot A))))
   (item
+    (binding const b20 (unwrap (bang (ident E) (call (ident T) (ident x))))))
+  (item
+    (binding const b21
+      (field
+        (unwrap (bang (ident E) (error-union-type (ident F) (call (ident T) (ident x)))))
+        f)))
+  (item
     (binding const f
       (fn
         (params (param (names r) (ty (error-union-type (ident IoError) (ident usize))))

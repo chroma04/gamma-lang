@@ -57,7 +57,10 @@ of range (§5.6.1).
 The one implicit conversion between two distinct nominal types is error lifting (§10.6): a
 `try` or `return` wraps an error in the one variant of the function's error union that
 carries it. It is allowed because it is decided at the site, by one unambiguous variant, and
-it is a compile error when ambiguous.
+it is a compile error when ambiguous. The same lift can be written, as the conversion `F(e)`
+(§6.5): lifting keeps the whole error, so it is lossless, and one rule decides both forms. A
+result converts part by part for the same reason, `F!U(x)`, while implicitly only its error
+lifts: a changed success value is a conversion like any other, and is written.
 
 An error type that composes others could either nest them (`Read(ReadError)`), so that a
 caller matches two levels and the variants of `ParseError` are no longer at hand, or repeat

@@ -1,0 +1,90 @@
+// Lossless conversions of errors and results (§6.5): `E1!T1` converts to `E2!T2` where both
+// parts do, and an error to an enum it lifts into (§10.6). A call after `E!T` applies to the
+// whole type, and one after `x!` to the unwrapped value (§A.7 rules 3 and 12).
+Color :: enum { Red, Green, Blue }
+ParseError :: enum { Empty, Bad(usize) }
+IoError :: enum { NotFound, Other(i32) }
+LoadError :: enum { Parse(ParseError), Io(IoError), Missing }
+FlatError :: enum { First, ..ParseError, Io(IoError) }
+Wide :: u16!u32
+Gen :: enum(E: type) { None, Of(E) }
+
+parse :: fn(n: i32) -> ParseError!u8 => match n {
+    0 => !.Empty,
+    1 => !.Bad(7),
+    _ => n.to(u8),
+}
+
+small :: fn(n: u8) -> u8!u8 {
+    if n > 9 { return !n }
+    n
+}
+
+sure :: fn(n: u8) -> never!u8 => n
+
+add :: fn(a, b: i32) -> i32 => a + b
+adder :: fn(ok: bool) -> u8!^ fn(a, b: i32) -> i32 {
+    if not ok { return !1 }
+    add
+}
+one :: fn() -> i32 => 1
+unit_adder :: fn() -> u8!^ fn() -> i32 => one
+
+AT_COMPILE_TIME :: u16!u16(small(12))
+@static_assert(AT_COMPILE_TIME is u16!u16(!12))
+LIFTED: LoadError : LoadError(ParseError.Bad(2))
+@static_assert(LIFTED is .Parse(.Bad(2)))
+
+wrap :: fn(E, T: type, r: E!T) -> Gen(E)!?T => Gen(E)!?T(r)
+lift :: fn(E: type, e: E) -> Gen(E) => Gen(E)(e)
+
+load :: fn(n: i32) -> LoadError!u32 {
+    x := parse(n) or e => return !LoadError(e);
+    u32(x)
+}
+
+numbers :: fn() needs Out {
+    for n in [2]u8(4, 12) {
+        x := small(n);
+        print("{} {} {}\n", u16!u16(x), Wide(x), (i32!f64)(x));
+        print("{} {}\n", u8!?u8(x), u8!u16(x) or 99)
+    }
+    print("{} {}\n", u8!u16(small(5))!, u8!u16(5));
+    print("{}\n", u8!i64(u8!bool(true)));
+    print("{}\n", Color!i32(sure(3)));
+    print("{}\n", u8!u8(u8!Color(.Blue)));
+    // The value is converted once.
+    calls := 0;
+    next :: fn() -> u8!u8 {
+        calls += 1;
+        !3
+    };
+    print("{} {}\n", u32!u32(next()), calls);
+    Local :: u8!u32;
+    print("{} {}\n", Local(small(6)), (u8!u32)(small(7)))
+}
+
+errors :: fn() needs Out {
+    for n in 0..3 {
+        r := parse(n);
+        print("{} {}\n", LoadError!u8(r), FlatError!i64(r));
+        print("{}\n", load(n));
+        print("{}\n", wrap(r));
+        if !e = r { print("{} {} {}\n", LoadError(e), FlatError(e), lift(e)) }
+    }
+    // Through another module's names, and an error that is not an enum.
+    print("{}\n", IoError(i32(5)));
+    // A result inside a result.
+    inner: u8!(ParseError!u8) = parse(1);
+    print("{}\n", u16!(LoadError!u32)(inner))
+}
+
+main :: fn() needs Out {
+    numbers();
+    errors();
+    print("{} {}\n", adder(true)!(1, 2), unit_adder()!());
+    x: i32 = 4;
+    y: i32 = 5;
+    f := adder(true);
+    print("{} {}\n", f!(x, y), f!(x, y).to(u8))
+}

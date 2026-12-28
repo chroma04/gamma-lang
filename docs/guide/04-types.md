@@ -512,6 +512,8 @@ lossless_demo :: fn(a: u8, b: i16, flag: bool, d: Dir) {
 }
 ```
 
+A result converts when its error and its value both do (`u16!u32(r)` with `r: u8!u8`), and an error converts to an enum it lifts into (`LoadError(e)`, see [optionals and errors](05-optionals-and-errors.md)).
+
 `usize` and `isize` are checked against *every* supported target (pointer width of at least 32 bits), so `usize(x)` is legal for `x` up to `u32`, and wider values use the methods below.
 
 **Lossy conversions are named methods**, so each one says what happens to the lost information:

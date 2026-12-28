@@ -317,8 +317,15 @@ lift_variant :: fn(cx: ^FnCx, e: Ty, f: Ty) -> LiftResult needs Alloc {
         return .Err(str.format("`{}` both includes the variants of `{}` and has a variant carrying it, so lifting is ambiguous; handle the error explicitly", cx.show(f), cx.show(e)))
     }
     if count is 1 { return .Ok(found or 0) }
-    if count is 0 { return .Err(str.format("`{}` has no variant carrying `{}`, so the error cannot be lifted (§10.6)", cx.show(f), cx.show(e))) }
+    if count is 0 { return .Err(str.format("`{}` has no variant carrying `{}`, so it does not lift (§10.6)", cx.show(f), cx.show(e))) }
     .Err(str.format("`{}` has several variants carrying `{}`; handle the error explicitly", cx.show(f), cx.show(e)))
+}
+
+/// The error `v`, of type `e`, lifted into the enum `f` (§10.6), if it lifts.
+lift_value :: fn(cx: ^FnCx, v: ^Expr, e, f: Ty, span: source.Span) -> ?^Expr needs Alloc => match cx.lift_variant(e, f) {
+    .Ok(i) => tir.mk(f, .Variant(tir.VariantExpr(variant: i, payload: v)), span),
+    .Spread => tir.mk(f, .Coerce(.Spread, v), span),
+    .Never => .NotUnion => .Err(_) => null,
 }
 
 /// `!e`: an error value of the expected result type.
@@ -330,15 +337,9 @@ make_err_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, expect: ?Ty, span: sour
             v := cx.expr(operand, err);
             vt := cx.infer.resolve(cx.s, v.ty);
             // `!e` with `e` of a type that lifts into the error union (§10.6).
-            if not tys.has_infer(vt) and vt is not err and cx.coercion_steps(vt, err) is null {
-                match cx.lift_variant(vt, err) {
-                    .Ok(i) => { v = tir.mk(err, .Variant(tir.VariantExpr(variant: i, payload: v)), span) }
-                    .Spread => { v = tir.mk(err, .Coerce(.Spread, v), span) }
-                    .Never => .NotUnion => .Err(_) => { v = cx.coerce(v, err) }
-                }
-            } else {
-                v = cx.coerce(v, err)
-            }
+            lifted: ?^Expr = null;
+            if not tys.has_infer(vt) and vt is not err and cx.coercion_steps(vt, err) is null { lifted = cx.lift_value(v, vt, err, span) }
+            v = lifted or cx.coerce(v, err);
             return tir.mk(t, .MakeErr(v), span)
         }
     }

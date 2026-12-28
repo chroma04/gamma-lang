@@ -40,6 +40,8 @@ without_call :: fn(e: ^const ast.Expr) -> ^const ast.Expr needs Alloc {
         .PtrType(c, inner) => .PtrType(c, box_mut(without_call(inner))),
         .SliceType(c, inner) => .SliceType(c, box_mut(without_call(inner))),
         .ManyPtrType(c, inner) => .ManyPtrType(c, box_mut(without_call(inner))),
+        .Bang(err, ok) => .Bang(err, box_mut(without_call(ok))),
+        .ErrorUnionType(err, ok) => .ErrorUnionType(err, box_mut(without_call(ok))),
         _ => return e,
     };
     new(ast.Expr(id: e.id, kind: kind, span: e.span))

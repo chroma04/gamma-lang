@@ -1,0 +1,40 @@
+//! stage: check
+// What is not a lossless conversion of a result or an error (§6.5, §10.6), and an error type
+// written where a value is expected.
+A :: enum { X(u8), Y(u8) }
+B :: enum { P, Q }
+C :: enum { N(B), Z }
+D :: enum { ..B, N(B) }
+f :: fn(x: u8!u8, w: u16!u16, b: B, n: i32, c: C!u8) {
+    _ = u8!u8;                               //~ ERROR found the type `u8!u8`
+    _ = (u8!u8);                             //~ ERROR found the type `u8!u8`
+    _ = C!u8;                                //~ ERROR found the type `C!u8`
+    _ = ?u8;                                 //~ ERROR found the type `?u8`
+    _ = [2]u8;                               //~ ERROR found the type `[2]u8`
+    _ = ^u8;                                 //~ ERROR found the type `^u8`
+    _ = fn(x: i32) -> i32;                   //~ ERROR found the type `fn(i32) -> i32`
+    _ = u8!u8!u8;                            //~ ERROR found the type `u8!u8!u8`
+    _ = u8!List(u8);                         //~ ERROR found the type `u8!List(u8)`
+    _ = u8!u8(w);                            //~ ERROR its error type `u16` does not convert to `u8`
+    _ = u16!u8(w);                           //~ ERROR its success type `u16` does not convert to `u8`
+    _ = B!u8(x);                             //~ ERROR its error type `u8` does not convert to `B`
+    _ = u8!u8(1, 2);                         //~ ERROR takes exactly one value
+    _ = A(u8(1));                            //~ ERROR `A` has several variants carrying `u8`
+    _ = D(b);                                //~ ERROR lifting is ambiguous
+    _ = C(n);                                //~ ERROR `C` has no variant carrying `i32`
+    _ = C(5);                                //~ ERROR `C` has no variant carrying `i32`
+    _ = B(n);                                //~ ERROR `?B(x)` gives the variant
+    _ = B(5);                                //~ ERROR `?B(x)` gives the variant
+    _ = B(c);                                //~ ERROR `B` has no variant carrying `C!u8`
+    _ = x!u8;                                //~ ERROR expected an operator after `!`
+    _ = x!?u8;                               //~ ERROR expected an operator after `!`
+    _ = nope!u8;                             //~ ERROR unknown name `nope`
+    _ = u8!nope(x);                          //~ ERROR unknown type `nope`
+    _ = x!(1);                               //~ ERROR cannot call a value of type `u8`
+    _ = u8!u8(300);                          //~ ERROR does not fit in `u8`
+    r: u8!u16 = x;                           //~ ERROR expected `u8!u16`, found `u8!u8`
+    e: C = b;                                //~ ERROR expected `C`, found `B`
+}
+T :: u8!u8
+V: u8 : u8!u8                                //~ ERROR found the type `u8!u8`
+main :: fn() {}

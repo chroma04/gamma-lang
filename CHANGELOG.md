@@ -99,6 +99,11 @@ Versions and what each kind of change means are described in
 - **Safe builds know the bounds of memory that C allocates** with musl, on macOS and, for C
   code linked into the program, on Windows, as they did with glibc.
 
+- **Errors and results convert** (§6.5, §10.6). `LoadError(e)` lifts an `e: ParseError` where `try`
+  would, by payload or by spread, and `E2!T2(x)` converts an `x: E1!T1` when `E1` converts to `E2`
+  and `T1` to `T2`: `u16!u16(x)` with `x: u8!u8`. As after the other type operators, the call
+  applies to the whole type (§A.7 rule 12).
+
 ### Changed
 
 - **Block comments are gone** (breaking, §2.2): `/*` is an error that says to write `//`.
@@ -266,6 +271,11 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- **An error type written as a value** (`x := u8!u8`) is reported as a type where a value was
+  expected, not as something `gamma` cannot check yet, and the message names whatever type is
+  written there. `f!(x)`, which calls the function that the result `f` holds, works
+  whatever `x` is (it failed when `x` could be read as a type), and so does a local alias
+  `R :: u8!u8`.
 - **`@write` to a function by its name** (`@write(keep, "{}", 12)`) or through a function pointer
   stopped the compiler; it works now, as the sink may be any `fn(bytes: []const u8)`.
 - **The native back end could take forever on a long chain of conditions** joined with `&`, `|`
