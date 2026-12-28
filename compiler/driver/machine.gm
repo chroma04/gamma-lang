@@ -13,8 +13,6 @@ native_refusal :: fn(opts: ^const Options) -> ?string {
         _ => false,
     };
     if not known { return "is for x86-64 and AArch64 Linux, macOS and Windows, and for WASI only so far" }
-    if opts.mode is .Safe and opts.target.os is "Wasi" { return "has no Safe builds for WASI so far" }
-    if opts.debug_info and opts.target.os is "Wasi" { return "makes no debug information (-g) for WASI so far" }
     if opts.emit_c { return "makes no C to emit" }
     null
 }
@@ -39,7 +37,7 @@ generate_native :: fn(s: ^sema.Sema, entries: []const u32, select: bool, opts: O
     nopts := native.Options(arch: match opts.target.arch { "Aarch64" => .A64, "Wasm32" => .Wasm, _ => .X64 }, os: match opts.target.os { "Windows" => .Windows, "MacOS" => .MacOS, "Wasi" => .Wasi, _ => .Linux }, checks: opts.mode is not .Fast, debug: opts.mode is .Debug, safe: opts.mode is .Safe);
     if opts.debug_info {
         nopts.debug_info = true;
-        if opts.target.os is not "MacOS" { nopts.gdb_script = runtime_text("gdb_printers.py") or return null }
+        if opts.target.os not in ("MacOS", "Wasi") { nopts.gdb_script = runtime_text("gdb_printers.py") or return null }
         buf: [4096]u8 = ---;
         n := Fs.cwd(buf[..]) or 0;
         nopts.dir = dupe(string(buf[0..n]))
@@ -113,7 +111,7 @@ link_native :: fn(b: ^const Built, object: []const u8, exe: string, opts: Option
     argv := command(&tc, empty_slice(string), tail.items);
     if not run_compiler(&tc, argv.items) { return false }
     if wasi {
-        cgen.asyncify(exe, opt_level(&opts), false) or e => {
+        cgen.asyncify(exe, opt_level(&opts), opts.debug_info) or e => {
             eprint("{}\n", e);
             return false
         }

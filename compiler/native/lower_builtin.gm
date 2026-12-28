@@ -119,8 +119,16 @@ pointer_and :: fn(b: ^Body, vals: []const Val) -> List(u32) needs Alloc {
 
 /// Calls the runtime's function `name`, which returns a pointer with its capability.
 call_ptr_rt :: fn(b: ^Body, name: string, args: []const u32) -> u32 needs Alloc {
-    (p, c) := b.call_two_rt(name, args);
-    b.pointer(p, c)
+    if b.g.at.word is 8 {
+        (p, c) := b.call_two_rt(name, args);
+        return b.pointer(p, c)
+    }
+    s := b.slot_bytes(16, 8);
+    xs := list(u32);
+    xs.push(s);
+    xs.extend(args);
+    b.do_rt(name, xs.items);
+    b.pointer(b.get_usize(s), b.get_mem(.I64, s, 8))
 }
 
 /// Builtin `op` of type `t` on plain values.
@@ -544,7 +552,7 @@ atomic_pointer :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, p: u32
             xs.push(b.int(SEQ_CST));
             order();
             ok := b.call_rt("gm_safe_atomic_cas_ptr", .I64, xs.items);
-            b.optional(t, b.op_imm(.Xor, b.op_imm(.And, ok, 0xff), 1), fn() -> Val needs Alloc => .V(b.pointer(b.get_mem(.I64, old), b.get_mem(.I64, old, 8))))
+            b.optional(t, b.op_imm(.Xor, b.op_imm(.And, ok, 0xff), 1), fn() -> Val needs Alloc => .V(b.pointer(b.get_usize(old), b.get_mem(.I64, old, 8))))
         }
         _ => {
             b.give_up(span, "this atomic operation on a pointer");
@@ -557,9 +565,12 @@ atomic_pointer :: fn(b: ^Body, span: source.Span, t: Ty, op: tir.Builtin, p: u32
 pair_of :: fn(b: ^Body, v: Val) -> List(u32) needs Alloc {
     x := b.scalar(v);
     out := list(u32);
-    b.push_two(&out, b.bare(x), b.cap_of(x));
+    b.push_ptr(&out, x);
     out
 }
+
+/// Adds the pointer `x` with its capability to the arguments `args` for the runtime (`gm_sptr`).
+push_ptr :: fn(b: ^Body, args: ^List(u32), x: u32) needs Alloc => if b.g.at.word is 8 => b.push_two(args, b.bare(x), b.cap_of(x)) else args.push(b.pointers([_]u32(x)[..]))
 
 /// The address of an array of the runtime's `gm_sptr` with the pointers `ps`.
 pointers :: fn(b: ^Body, ps: []const u32) -> u32 needs Alloc {

@@ -10,14 +10,9 @@
 // capability is another one. Which accesses share a view is a guess: those whose capabilities come
 // from the same place. A wrong guess costs time and nothing else.
 
-/// The record of a capability (`gm_cap`): its size and the offsets in it, and the table of them.
-CAP_SIZE_BITS: u32 : 6
+/// The record of a capability (`gm_cap`), whose other offsets are in `Layout`, and the table of them.
 CAP_FLAGS: u64 : 0
 CAP_LO: u64 : 8
-CAP_R: u64 : 24
-CAP_W: u64 : 32
-CAP_AUX: u64 : 40
-CAP_EXTRA: u64 : 48
 CAP_IDX_BITS: u32 : 28
 CAP_CHUNK_BITS: u32 : 14
 
@@ -92,6 +87,8 @@ cap_key :: fn(b: ^const Body, c: u32, depth: u32 = 0) -> u64 {
         .Iconst => sig_mix(3, i.imm.bits(u64)),
         .Copy => of(i.a),
         .Load => .Add => sig_mix(sig_mix(sig_mix(if i.op is .Load => 4 else 5, of(i.a)), of(i.b)), i.imm.bits(u64)),
+        // (Of its two halves.)
+        .Or => .Shl => sig_mix(sig_mix(sig_mix(if i.op is .Or => 7 else 8, of(i.a)), of(i.b)), i.imm.bits(u64)),
         _ => sig_mix(0, u64(c)),
     }
 }
@@ -142,22 +139,29 @@ whole :: fn(b: ^Body, p: u32, t: Ty) -> u32 needs Alloc {
 
 /// The address of the record of the capability `c`.
 record_of :: fn(b: ^Body, c: u32) -> u32 needs Alloc {
-    // The offsets of the pointer to its chunk and of itself in that, each by one shift.
-    chunk := b.op_imm(.And, b.op_imm(.Shr, c, i64(CAP_CHUNK_BITS) - 3), ((1 << (CAP_IDX_BITS - CAP_CHUNK_BITS)) - 1) << 3);
-    at := b.op_imm(.And, b.op_imm(.Shl, c, i64(CAP_SIZE_BITS)), ((1 << CAP_CHUNK_BITS) - 1) << CAP_SIZE_BITS);
-    b.op2(.Add, b.get_mem(.I64, b.op2(.Add, b.sym_addr(b.g.m.extern("gm_safe_chunks")), chunk)), at)
+    // The offsets of the pointer to its chunk and of itself in that, each by one shift if its size
+    // is a power of two.
+    word := u32(@ctz(b.g.at.word));
+    chunk := b.op_imm(.And, b.op_imm(.Shr, c, i64(CAP_CHUNK_BITS - word)), ((1 << (CAP_IDX_BITS - CAP_CHUNK_BITS)) - 1) << word);
+    size := b.g.at.cap_size;
+    bits := u32(@ctz(size));
+    at := if size is u64(1) << bits => b.op_imm(.And, b.op_imm(.Shl, c, i64(bits)), ((1 << CAP_CHUNK_BITS) - 1) << bits) else b.op_imm(.Mul, b.op_imm(.And, c, (1 << CAP_CHUNK_BITS) - 1), size.to(i64));
+    b.op2(.Add, b.get_usize(b.op2(.Add, b.sym_addr(b.g.m.extern("gm_safe_chunks")), chunk)), at)
 }
 
 /// Goes to `odd` if the record at `rec` of the capability `c` is not of a usual live object.
 usual :: fn(b: ^Body, c, rec: u32, odd: u32) needs Alloc {
     gen: i64 = -(1 << CAP_IDX_BITS);
-    t := b.op_imm(.And, b.op2(.Xor, b.get_mem(.I64, rec, CAP_FLAGS), b.op_imm(.And, c, gen)), gen | CAP_THREAD | CAP_ODD);
+    // (There is one thread in WebAssembly.)
+    threads := b.g.opts.arch is not .Wasm;
+    t := b.op_imm(.And, b.op2(.Xor, b.get_mem(.I64, rec, CAP_FLAGS), b.op_imm(.And, c, gen)), gen | (if threads => CAP_THREAD else 0) | CAP_ODD);
+    if not threads { return b.when_true(t, odd) }
     fine := b.fresh();
     b.when_false(t, fine);
     // A local or a thread's variable: is it of this thread?
     b.when_true(b.op_imm(.And, t, gen | CAP_ODD), odd);
     me := b.add(Ins(op: .TlsAddr, x: b.g.m.extern("gm_safe_me", true)));
-    b.when_true(b.cmp(.Ne, b.get_mem(.I64, rec, CAP_EXTRA), me), odd);
+    b.when_true(b.cmp(.Ne, b.get_mem(.I64, rec, b.g.at.cap_extra), me), odd);
     b.goto(fine);
     b.start(fine)
 }
@@ -190,9 +194,9 @@ reach :: fn(b: ^Body, p: u32, n: u64, write, word: bool) -> Reach needs Alloc {
         b.set_mem(.I64, v, c, VIEW_CAP);
         b.usual(c, r, odd);
         b.set_mem(.I64, v, r, VIEW_REC);
-        b.set_mem(.I64, v, b.get_mem(.I64, r, CAP_LO), VIEW_LO);
-        b.set_mem(.I64, v, b.get_mem(.I64, r, CAP_R), VIEW_R);
-        b.set_mem(.I64, v, b.get_mem(.I64, r, CAP_W), VIEW_W);
+        b.set_mem(.I64, v, b.get_usize(r, CAP_LO), VIEW_LO);
+        b.set_mem(.I64, v, b.get_usize(r, b.g.at.cap_r), VIEW_R);
+        b.set_mem(.I64, v, b.get_usize(r, b.g.at.cap_w), VIEW_W);
         b.goto(have);
         b.rarely(odd);
         b.zero_mem(b.offset(v, VIEW_REC), VIEW_SIZE - VIEW_REC);
@@ -208,16 +212,16 @@ reach :: fn(b: ^Body, p: u32, n: u64, write, word: bool) -> Reach needs Alloc {
         rec = b.record_of(c);
         if own {
             b.when_true(b.op_imm(.And, b.get_mem(.I64, rec, CAP_FLAGS), CAP_IN_C), slow);
-            lo = b.get_mem(.I64, rec, CAP_LO)
+            lo = b.get_usize(rec, CAP_LO)
         } else {
             b.usual(c, rec, slow);
-            lo = b.get_mem(.I64, rec, CAP_LO);
-            size = b.get_mem(.I64, rec, if write => CAP_W else CAP_R)
+            lo = b.get_usize(rec, CAP_LO);
+            size = b.get_usize(rec, if write => b.g.at.cap_w else b.g.at.cap_r)
         }
     }
     if own { return Reach(raw: raw, rec: rec, off: b.op2(.Sub, raw, lo), slow: slow) }
     s := b.spot_of(p);
-    shared := s.base is not NONE and s.at + n <= s.size and s.size < 1 << 31 and not (word and s.at % 8 is not 0);
+    shared := s.base is not NONE and s.at + n <= s.size and s.size < 1 << 31 and not (word and s.at % b.g.at.word is not 0);
     start := if shared => s.base else raw;
     all := (if shared => s.size else n).to(i64);
     off := b.op2(.Sub, start, lo);
@@ -227,10 +231,16 @@ reach :: fn(b: ^Body, p: u32, n: u64, write, word: bool) -> Reach needs Alloc {
         b.when_true(b.cmp_imm(.Ult, size, all), slow);
         b.when_true(b.cmp(.Ugt, off, b.op_imm(.Sub, size, all)), slow)
     }
-    if word { b.when_true(b.op_imm(.And, b.op2(.Or, start, off), 7), slow) }
+    if word { b.when_true(b.op_imm(.And, b.op2(.Or, start, off), b.g.at.word.to(i64) - 1), slow) }
     if shared { off = b.offset(off, s.at) }
     Reach(raw: raw, rec: rec, off: off, slow: slow)
 }
+
+/// The shadow of the object with the record `rec`: 0 if it has none.
+shadow :: fn(b: ^Body, rec: u32) -> u32 needs Alloc => b.get_usize(rec, b.g.at.cap_aux)
+
+/// The place in the shadow `aux` for the word that is `off` bytes into the object.
+in_shadow :: fn(b: ^Body, aux, off: u32) -> u32 needs Alloc => b.op2(.Add, aux, if b.g.at.word is 4 => b.op_imm(.Mul, off, 2) else off)
 
 /// Starts block `x`, whose code is rarely run, until `often`.
 rarely :: fn(b: ^Body, x: u32) needs Alloc {
@@ -267,11 +277,13 @@ put_bytes :: fn(b: ^Body, p: u32, n: u64, write: fn(at: u32) needs Alloc) needs 
     done := b.fresh();
     write(r.raw);
     // The words are no pointers any more.
-    aux := b.get_mem(.I64, r.rec, CAP_AUX);
+    aux := b.shadow(r.rec);
     b.when_false(aux, done);
     if n <= 8 {
-        b.set_const(.I64, b.op2(.Add, aux, b.op_imm(.And, r.off, -8)), 0);
-        if n > 1 and not own { b.set_const(.I64, b.op2(.Add, aux, b.op_imm(.And, b.op_imm(.Add, r.off, n.to(i64) - 1), -8)), 0) }
+        word := b.g.at.word;
+        forget :: fn(at: u64) needs Alloc => b.set_const(.I64, b.in_shadow(aux, b.op_imm(.And, b.offset(r.off, at), -word.to(i64))), 0);
+        for k in 0..(n + word - 1) / word { forget(k * word) }
+        if n > 1 and not own { forget(n - 1) }
     } else {
         b.do_rt("gm_nt_wrote", [_]u32(r.rec, r.raw, b.count(n))[..])
     }
@@ -286,23 +298,27 @@ put_bytes :: fn(b: ^Body, p: u32, n: u64, write: fn(at: u32) needs Alloc) needs 
 /// The pointer at the pointer `p`.
 get_pointer :: fn(b: ^Body, p: u32) -> u32 needs Alloc {
     c := b.cap_of(p);
-    call :: fn() -> (u32, u32) needs Alloc => b.call_two_rt("gm_nt_load_ptr", [_]u32(b.bare(p), c, b.site_addr(b.span))[..]);
-    if not b.is_quick(8) {
+    call :: fn() -> (u32, u32) needs Alloc {
+        x := b.call_ptr_rt("gm_nt_load_ptr", [_]u32(b.bare(p), c, b.site_addr(b.span))[..]);
+        (x, b.cap_of(x))
+    };
+    word := b.g.at.word;
+    if not b.is_quick(word) {
         (v, vc) := call();
         return b.pointer(v, vc)
     }
     out := b.slot_bytes(16, 8);
-    r := b.reach(p, 8, false, true);
+    r := b.reach(p, word, false, true);
     done := b.fresh();
-    b.set_mem(.I64, out, b.get_mem(.I64, r.raw));
+    b.set_mem(.I64, out, b.get_usize(r.raw));
     b.set_const(.I64, out, 0, 8);
-    aux := b.get_mem(.I64, r.rec, CAP_AUX);
+    aux := b.shadow(r.rec);
     b.when_false(aux, done);
-    b.set_mem(.I64, out, b.get_mem(.I64, b.op2(.Add, aux, r.off)), 8);
+    b.set_mem(.I64, out, b.get_mem(.I64, b.in_shadow(aux, r.off)), 8);
     b.goto(done);
     b.rarely(r.slow);
     (v, vc) := call();
-    b.set_mem(.I64, out, v);
+    b.set_mem(.I64, out, b.bare(v));
     b.set_mem(.I64, out, vc, 8);
     b.goto(done);
     b.often();
@@ -316,12 +332,12 @@ get_pointer :: fn(b: ^Body, p: u32) -> u32 needs Alloc {
 /// Stores the pointer `v` at the pointer `p`.
 put_pointer :: fn(b: ^Body, p, v: u32) needs Alloc {
     call :: fn() needs Alloc { b.do_rt("gm_nt_store_ptr", [_]u32(b.bare(p), b.cap_of(p), b.bare(v), b.cap_of(v), b.site_addr(b.span))[..]) };
-    if not b.is_quick(8) { return call() }
-    r := b.reach(p, 8, true, true);
-    aux := b.get_mem(.I64, r.rec, CAP_AUX);
+    if not b.is_quick(b.g.at.word) { return call() }
+    r := b.reach(p, b.g.at.word, true, true);
+    aux := b.shadow(r.rec);
     b.when_false(aux, r.slow);
-    b.set_mem(.I64, r.raw, b.bare(v));
-    b.set_mem(.I64, b.op2(.Add, aux, r.off), b.cap_of(v));
+    b.set_usize(r.raw, b.bare(v));
+    b.set_mem(.I64, b.in_shadow(aux, r.off), b.cap_of(v));
     done := b.fresh();
     b.goto(done);
     b.rarely(r.slow);
@@ -336,22 +352,24 @@ put_pointer :: fn(b: ^Body, p, v: u32) needs Alloc {
 get_value :: fn(b: ^Body, dst, src: u32, dist: u64, n: u64) needs Alloc {
     call :: fn(to: u32, d: u64) needs Alloc { b.do_rt("gm_nt_load", [_]u32(b.bare(src), b.cap_of(src), to, b.offset(to, d), b.count(n), b.site_addr(b.span))[..]) };
     to := b.bare(dst);
-    if n % 8 is not 0 or n > MAX_WORDS or not b.is_quick(n) { return call(to, dist) }
+    word := b.g.at.word;
+    if n % word is not 0 or n > MAX_WORDS or not b.is_quick(n) { return call(to, dist) }
     r := b.reach(src, n, false, true);
     done := b.fresh();
-    for k in 0..n / 8 { b.set_mem(.I64, to, b.get_mem(.I64, r.raw, k * 8), k * 8) }
-    b.zero_mem(b.offset(to, dist), n);
-    aux := b.get_mem(.I64, r.rec, CAP_AUX);
+    for k in 0..n / word { b.set_usize(to, b.get_usize(r.raw, k * word), k * word) }
+    b.zero_caps(to, dist, n);
+    aux := b.shadow(r.rec);
     b.when_false(aux, done);
-    caps := b.op2(.Add, aux, r.off);
-    for k in 0..n / 8 { b.set_mem(.I64, to, b.get_mem(.I64, caps, k * 8), dist + k * 8) }
+    caps := b.in_shadow(aux, r.off);
+    for k in 0..n / word { b.set_cap(b.offset(to, k * word), dist, b.get_mem(.I64, caps, k * 8)) }
     b.goto(done);
     b.rarely(r.slow);
     // Not to `dst` itself, which then need not be in memory.
-    tmp := b.slot_bytes(2 * n, 16);
+    // (The runtime takes the place of the capabilities from that of the first.)
+    tmp := b.slot_bytes(b.g.with_caps(n), 16);
     call(tmp, n);
     b.copy_mem(to, tmp, n);
-    b.copy_mem(b.offset(to, dist), b.offset(tmp, n), n);
+    b.copy_caps(to, dist, tmp, n, n);
     b.goto(done);
     b.often();
     b.start(done)
@@ -362,21 +380,23 @@ get_value :: fn(b: ^Body, dst, src: u32, dist: u64, n: u64) needs Alloc {
 put_value :: fn(b: ^Body, dst, src: u32, dist: u64, n: u64) needs Alloc {
     call :: fn(from: u32, d: u64) needs Alloc { b.do_rt("gm_nt_store", [_]u32(b.bare(dst), b.cap_of(dst), from, b.offset(from, d), b.count(n), b.site_addr(b.span))[..]) };
     from := b.bare(src);
-    if n % 8 is not 0 or n > MAX_WORDS or not b.is_quick(n) { return call(from, dist) }
+    word := b.g.at.word;
+    if n % word is not 0 or n > MAX_WORDS or not b.is_quick(n) { return call(from, dist) }
     r := b.reach(dst, n, true, true);
-    aux := b.get_mem(.I64, r.rec, CAP_AUX);
+    aux := b.shadow(r.rec);
     b.when_false(aux, r.slow);
-    caps := b.op2(.Add, aux, r.off);
-    for k in 0..n / 8 {
-        b.set_mem(.I64, r.raw, b.get_mem(.I64, from, k * 8), k * 8);
-        b.set_mem(.I64, caps, b.get_mem(.I64, from, dist + k * 8), k * 8)
+    caps := b.in_shadow(aux, r.off);
+    for k in 0..n / word {
+        b.set_usize(r.raw, b.get_usize(from, k * word), k * word);
+        b.set_mem(.I64, caps, b.get_cap(b.offset(from, k * word), dist), k * 8)
     }
     done := b.fresh();
     b.goto(done);
     b.rarely(r.slow);
-    tmp := b.slot_bytes(2 * n, 16);
+    // (The runtime takes the place of the capabilities from that of the first.)
+    tmp := b.slot_bytes(b.g.with_caps(n), 16);
     b.copy_mem(tmp, from, n);
-    b.copy_mem(b.offset(tmp, n), b.offset(from, dist), n);
+    b.copy_caps(tmp, n, from, dist, n);
     call(tmp, n);
     b.goto(done);
     b.often();

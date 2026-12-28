@@ -53,7 +53,15 @@ new_section :: fn(name: string) -> Section needs Alloc => Section(name: name, by
 
 /// The object file for `m` with the code of its functions.
 write_object :: fn(g: ^Gen, code: []const Code) -> List(u8) needs Alloc {
-    if g.opts.os is .Wasi { return write_wasm(&g.m, code) }
+    if g.opts.os is .Wasi {
+        debug := list(Section);
+        if g.opts.debug_info {
+            laid := list(^const Code);
+            for k in 0..code.len { laid.push(&code[k]) }
+            add_debug(g, &debug, laid.items, empty_slice(Place))
+        }
+        return write_wasm(&g.m, code, debug.items)
+    }
     o := g.lay_out(code);
     match g.opts.os {
         .Linux => o.write_elf(),

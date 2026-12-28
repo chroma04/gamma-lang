@@ -37,8 +37,8 @@ Versions and what each kind of change means are described in
   code itself instead of generating C: a small program builds in about 0.2 s, and the compiler
   in 7 s of processor time instead of 285 s. `--backend=native` uses it for Checked and Fast
   builds too: those of the ten Benchmarks Game programs run as fast as Clang's `-O3`
-  on average. The C compiler is still what compiles the runtime, once, and links. Safe builds
-  for AArch64, pointers with `#callconv(.Win64)`, other targets, and builds with `CFLAGS` go through C, as do
+  on average. The C compiler is still what compiles the runtime, once, and links. Pointers
+  with `#callconv(.Win64)`, other targets, and builds with `CFLAGS` go through C, as do
   Checked, Safe and Fast builds by default; `--backend=c` asks for it. With `-g`, a native Debug build
   shows each local under its own name and type in gdb and lldb (`print total`, where it is
   `print F.total` through C), also those of the functions around a closure
@@ -57,9 +57,9 @@ Versions and what each kind of change means are described in
 - **The native back end builds for macOS** on Apple silicon and Intel with `--backend=native`:
   Debug, Checked, Safe and Fast builds. With `-g`, `dsymutil` gathers the debug
   information in `<program>.dSYM`. Without the option builds for macOS still go through C.
-- **The native back end makes Safe builds for AArch64** Linux, macOS and Windows too.
-- **The native back end builds for WASI** (`--target=wasm32-wasi --backend=native`): Debug, Checked
-  and Fast builds, with fibers and exports. Clang compiles only the runtime and links. Without the
+- **The native back end makes Safe builds for AArch64** Linux, macOS and Windows and for WASI too.
+- **The native back end builds for WASI** (`--target=wasm32-wasi --backend=native`): Debug, Checked,
+  Safe and Fast builds, with fibers, exports and `-g`. Clang compiles only the runtime and links. Without the
   option these builds still go through C.
 - **The native back end builds for ARM64 Windows** with `--backend=native`: Debug, Checked and Fast
   builds, with `-g` and the unwind information, on such a machine with MSYS2's Clang or elsewhere with

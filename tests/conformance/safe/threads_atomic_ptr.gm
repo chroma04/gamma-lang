@@ -1,4 +1,5 @@
 //! mode: safe
+//! needs: threads
 // Multi-threaded pointer atomics and cross-thread heap allocation/free preserve
 // capabilities without tearing in Safe builds (§18.7).
 thread :: import "std/thread"

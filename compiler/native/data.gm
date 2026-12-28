@@ -63,6 +63,8 @@ pub Module :: struct {
     /// In WebAssembly, the types of the calls to functions that are only known as the program
     /// runs.
     wasm: bool,
+    /// Whether this is a Safe build.
+    safe: bool = false,
     pub types: List(string),
     /// Whether the code has vector operations of WebAssembly.
     simd: bool = false,
@@ -110,7 +112,7 @@ add_sym :: fn(m: ^Module, s: Sym) -> u32 needs Alloc {
 /// The symbol `name` of the runtime or of a C library.
 extern :: fn(m: ^Module, name: string, tls: bool = false) -> u32 needs Alloc {
     if s? = m.externs.get(name) { return s }
-    s := m.add_sym(Sym(name: name, kind: .Extern, global: true, tls: tls, sig: if m.wasm => runtime_sig(name) else ""));
+    s := m.add_sym(Sym(name: name, kind: .Extern, global: true, tls: tls, sig: if m.wasm => runtime_sig(name, m.safe) else ""));
     m.externs.put(m.syms[s].name, s);
     s
 }

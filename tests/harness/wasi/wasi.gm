@@ -18,7 +18,8 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
         out.push(kit.Test(name: name("fibers"), run: fibers, param: b));
         out.push(kit.Test(name: name("exports_without_main"), run: exports_without_main, param: b));
         out.push(kit.Test(name: name("run_and_test_use_wasmtime"), run: run_and_test_use_wasmtime, param: b));
-        out.push(kit.Test(name: name("traps_and_stack_overflow"), run: traps_and_stack_overflow, param: b))
+        out.push(kit.Test(name: name("traps_and_stack_overflow"), run: traps_and_stack_overflow, param: b));
+        out.push(kit.Test(name: name("debug_information"), run: debug_information, param: b))
     }
     out.push(kit.Test(name: "the_types_of_runtime_functions_are_right", run: runtime_types));
     out.push(kit.Test(name: "freestanding_wasm_is_still_freestanding", run: freestanding_wasm))
@@ -210,6 +211,63 @@ fibers :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
 }
 
+/// `main` stops at line 13 with `total` 6.
+STOPPED ::
+    \\Pair :: struct { a: i32, b: i64 }
+    \\
+    \\#global counter: i64 = 7
+    \\
+    \\main :: fn() needs Out + Sys {
+    \\    total: i64 = 0;
+    \\    for i in 1..4 {
+    \\        total += i
+    \\    }
+    \\    pair := Pair(a: 11, b: 22);
+    \\    some: ?^Pair = &pair;
+    \\    text := "abc";
+    \\    print("{} {} {} {}\n", total, pair.b, counter, text.len);
+    \\    if some is null { print("none\n") }
+    \\}
+
+/// Runs lldb with the commands `commands` on `module`, which Wasmtime compiles with its debug
+/// information.
+lldb :: fn(t: ^kit.T, module: string, commands: []const string) -> kit.Fail!string needs kit.Run {
+    c := kit.command("lldb");
+    c.args([_]string("--batch", "--no-lldbinit", "-o", "settings set plugin.jit-loader.gdb.enable on"));
+    for x in commands { c.args([_]string("-o", x)) }
+    c.args([_]string("--", "wasmtime", "run", "-D", "debug-info", "-O", "opt-level=0", module));
+    out := try t.run(c);
+    out.out
+}
+
+debug_information :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    if not try available(t) { return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime") }
+    // `wasm-opt` changes the debug information of a program with fibers, and must know its form.
+    f := try build(t, "debug-fibers", FIBERS, [_]string("-g"));
+    // (It is not optimized, so its frames are large.)
+    out := try t.run(wasmtime(f.dir, [_]string("run", "-W", "max-wasm-stack=16777216", f.module)));
+    try t.expect_text("the program with fibers", "400 steps, sum 27800\n29800\n", out.out);
+    module := "";
+    for mode in ("--mode=fast", "--mode=debug") {
+        b := try build(t, "debug", STOPPED, [_]string("-g", mode));
+        ran := try t.run(wasmtime(b.dir, [_]string("run", b.module)));
+        try t.expect_text(mode, "6 22 7 3\n", ran.out);
+        module = b.module;
+        if kit.runs("llvm-dwarfdump") {
+            c := kit.command("llvm-dwarfdump");
+            c.args([_]string("--verify", b.module));
+            checked := try t.run(c);
+            try t.check(str.contains(checked.out, "No errors."), "{}: the debug information has errors:\n{}{}", mode, checked.out, checked.err)
+        }
+    }
+    if t.param is "c" or not kit.runs("lldb") { return }
+    text := try lldb(t, module, [_]string("breakpoint set --file main.gm --line 13", "run", "expression -- total", "expression -- pair.a", "frame variable text some", "bt")[..]);
+    if not str.contains(text, "stop reason = breakpoint") { return !t.skip("lldb cannot run the program here:\n{}", text) }
+    for e in ("= 6\n", "= 11\n", "len = 3", "`main at main.gm:13") {
+        try t.check(str.contains(text, e), "lldb did not print `{}`:\n{}", str.trim_end(e), text)
+    }
+}
+
 /// Added to `FIBERS`: an export that runs it, which the host calls without running
 /// `main`, so the export starts the program (its constants) and the fiber driver.
 EXPORTS ::
@@ -254,45 +312,68 @@ traps_and_stack_overflow :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(str.strip_prefix(out.err, "trap: stack overflow") is not null, "{}", out.err)
 }
 
-/// The native back end's table of the types of the runtime's functions is what the C compiler makes
-/// of them. (A call with another type stops a module only where it runs.)
+/// The runtime as WebAssembly assembly, which declares each function with its type; `define` is an
+/// option for the C compiler.
+runtime_assembly :: fn(t: ^kit.T, dir, define: string) -> kit.Fail!string needs kit.Run {
+    try t.write(kit.join(dir, "rt.c"), "#define GM_NATIVE_CODE 1\n#define GM_RT_SEPARATE 1\n#include \"gm_rt.h\"\n#include \"gm_rt.c\"\n#include \"rt_native.c\"\n");
+    cc := kit.command("clang");
+    cc.args([_]string("--target=wasm32-wasi", "-std=gnu11", "-w", "-O1", define, "-S", "-I", kit.join(t.cfg.root, "runtime"), "-o", kit.join(dir, "rt.s"), kit.join(dir, "rt.c")));
+    out := try t.run(cc);
+    try t.check(out.success(), "{}", out.err);
+    t.read(kit.join(dir, "rt.s"))
+}
+
+/// The type that the assembly `text` declares for the function `name`, as the table writes it;
+/// null if there is no such function.
+declared_type :: fn(text, name: string) -> ?string needs Alloc {
+    at := str.find(text, str.format(".functype\t{} (", name)) or return null;
+    (decl, _) := str.split_once(text[at..], "\n") or return null;
+    want := list(u8);
+    for w in str.fields(str.replace_alloc(str.replace_alloc(str.replace_alloc(decl[(name.len + 11)..], "->", ":"), "(", " "), ")", " ")) {
+        for part in str.split(w, ",") {
+            match part {
+                "i32" => want.push('i'),
+                "i64" => want.push('l'),
+                "f32" => want.push('f'),
+                "f64" => want.push('d'),
+                ":" => want.push(':'),
+                _ => {}
+            }
+        }
+    }
+    string(want.items)
+}
+
+/// The native back end's tables of the types of the runtime's functions, the second of which is for
+/// Safe builds, are what the C compiler makes of them. (A call with another type stops a module only
+/// where it runs.)
 runtime_types :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not try available(t) { return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime") }
     dir := try tmp(t, "types");
-    try t.write(kit.join(dir, "rt.c"), "#define GM_NATIVE_CODE 1\n#define GM_RT_SEPARATE 1\n#include \"gm_rt.h\"\n#include \"gm_rt.c\"\n#include \"rt_native.c\"\n");
-    cc := kit.command("clang");
-    cc.args([_]string("--target=wasm32-wasi", "-std=gnu11", "-w", "-O1", "-S", "-I", kit.join(t.cfg.root, "runtime"), "-o", kit.join(dir, "rt.s"), kit.join(dir, "rt.c")));
-    out := try t.run(cc);
-    try t.check(out.success(), "{}", out.err);
-    text := try t.read(kit.join(dir, "rt.s"));
+    usual := try runtime_assembly(t, dir, "-UGM_SAFE");
+    safe := try runtime_assembly(t, dir, "-DGM_SAFE=1");
+    (first, second) := str.split_once(try t.read(kit.join(t.cfg.root, "compiler/native/runtime_types.gm")), "SAFE_SIGS ::") or return !t.fail("no table for Safe builds");
     seen: usize = 0;
-    for line in str.split(try t.read(kit.join(t.cfg.root, "compiler/native/runtime_types.gm")), "\n") {
-        // `("name", "types"),`
-        rest := str.strip_prefix(str.trim(line), "(\"") or continue;
-        (name, after) := str.split_once(rest, "\", \"") or continue;
-        (sig, _) := str.split_once(after, "\"") or continue;
-        at := str.find(text, str.format(".functype\t{} (", name)) or {
-            try t.check(not name.starts_with("gm_"), "the runtime has no function `{}`", name);
-            continue
-        };
-        (decl, _) := str.split_once(text[at..], "\n") or continue;
-        want := list(u8);
-        for w in str.fields(str.replace_alloc(str.replace_alloc(str.replace_alloc(decl[(name.len + 11)..], "->", ":"), "(", " "), ")", " ")) {
-            for part in str.split(w, ",") {
-                match part {
-                    "i32" => want.push('i'),
-                    "i64" => want.push('l'),
-                    "f32" => want.push('f'),
-                    "f64" => want.push('d'),
-                    ":" => want.push(':'),
-                    _ => {}
-                }
-            }
+    check :: fn(table, text: string, others: string) -> kit.Fail!() needs kit.Run {
+        for line in str.split(table, "\n") {
+            // `("name", "types"),`
+            rest := str.strip_prefix(str.trim(line), "(\"") or continue;
+            (name, after) := str.split_once(rest, "\", \"") or continue;
+            (sig, _) := str.split_once(after, "\"") or continue;
+            if str.contains(others, str.format("(\"{}\", ", name)) { continue }
+            want := declared_type(text, name) or {
+                // (Safe builds have other functions for some.)
+                try t.check(not name.starts_with("gm_") or others.len > 0, "the runtime has no function `{}`", name);
+                continue
+            };
+            try t.check(want is sig, "`{}` has the type {} in the runtime, not {}", name, want, sig);
+            seen += 1
         }
-        try t.check(string(want.items) is sig, "`{}` has the type {} in the runtime, not {}", name, string(want.items), sig);
-        seen += 1
-    }
-    try t.check(seen > 60, "only {} functions of the runtime found", seen)
+    };
+    try check(first, usual, "");
+    try check(second, safe, "");
+    try check(first, safe, second);
+    try t.check(seen > 150, "only {} functions of the runtime found", seen)
 }
 
 /// A WebAssembly compiler without WASI targets no operating system.

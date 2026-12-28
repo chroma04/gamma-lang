@@ -548,7 +548,7 @@ jobs:
       - name: Install clang's WebAssembly support, the WASI C library, Binaryen and Wasmtime
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-18 lld-18 wasi-libc libclang-rt-18-dev-wasm32 binaryen
+          sudo apt-get install -y clang-18 lld-18 lldb-18 llvm-18 wasi-libc libclang-rt-18-dev-wasm32 binaryen
           curl -sSfL -o wasmtime.tar.xz https://github.com/bytecodealliance/wasmtime/releases/download/v25.0.1/wasmtime-v25.0.1-x86_64-linux.tar.xz
           echo "3785b32b79fd7af4f12bf42c4e46debf48ec853fbcc4a097a3bd9728237fb3ef  wasmtime.tar.xz" | sha256sum -c -
           tar xJf wasmtime.tar.xz
@@ -564,15 +564,18 @@ jobs:
         env:
           GAMMA_TEST_COMPILER: ${{ github.workspace }}/target/bootstrap/gamma
         run: |
-          mkdir -p "$RUNNER_TEMP/bin" && ln -sf "$(command -v clang-18)" "$RUNNER_TEMP/bin/clang"
+          mkdir -p "$RUNNER_TEMP/bin"
+          for t in clang lldb llvm-dwarfdump; do ln -sf "$(command -v $t-18)" "$RUNNER_TEMP/bin/$t"; done
           export PATH="$RUNNER_TEMP/bin:$PATH"
           GAMMA_TEST_LANE=wasi tools/test.sh lanes/
           tools/test.sh wasi/
           GAMMA_TEST_LANE=wasi-native tools/test.sh lanes/
           GAMMA_TEST_LANE=wasi-native-debug tools/test.sh lanes/
+          GAMMA_TEST_LANE=wasi-native-safe tools/test.sh lanes/
           target/bootstrap/gamma build tools/difftest -o target/difftest
           target/difftest --start 0 --count 100 --cc native-wasi
           target/difftest --start 100 --count 100 --cc native-wasi --mode checked
+          target/difftest --start 200 --count 100 --cc native-wasi --mode safe
 
   bare32:
     # 32-bit machines without an operating system: freestanding programs built with clang for
