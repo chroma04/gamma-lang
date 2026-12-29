@@ -126,7 +126,7 @@ main :: fn() needs Out {
     show("narrow", c[..]);
     print("blocks {} {}\n", blocks(c[..], N * N / 8), blocks(c[..], 0));
     c[77] = 0;
-    print("until zero {} {}\n", until_zero(c[..], 0xFFFF_FFFF_FFFF), until_zero(c[..], 60));
+    print("until zero {} {}\n", until_zero(c[..], @max_value(usize) / 16), until_zero(c[..], 60));
     guarded(c[..], N * N);
     guarded(c[..], 1);
     guarded(c[..], 0);

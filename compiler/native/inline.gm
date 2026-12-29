@@ -191,6 +191,7 @@ worth :: fn(p: ^const Program, k: usize, cold: bool, size: usize) -> bool {
 /// were any.
 inline_calls :: fn(p: ^const Program, f: ^Fn, at: usize) -> bool needs Alloc {
     any := false;
+    never_returns := false;
     size := fn_size(f);
     old := f.order;
     f.order = list(u32);
@@ -210,9 +211,12 @@ inline_calls :: fn(p: ^const Program, f: ^Fn, at: usize) -> bool needs Alloc {
             size += p.size[c];
             b = f.splice(b, k - 1, &p.fns[c]);
             k = 0;
-            any = true
+            any = true;
+            if f.blocks[b].preds.len is 0 { never_returns = true }
         }
     }
+    // What followed such a call is not reached, nor may be what it went on to.
+    if never_returns { update_preds(f) }
     any
 }
 

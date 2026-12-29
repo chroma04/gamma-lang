@@ -1,0 +1,26 @@
+//! exit: 134
+//! stderr
+// A deferred statement of a cancelled fiber traps: the backtrace goes from the fiber to its
+// `with`, and does not name the clause that cancelled it (§18.3).
+Ask :: effect { ask: ctl(n: i32) -> i32 }
+
+body :: fn(n: i32) -> i32 needs Out + Ask {
+    defer print("deferred {}\n", 2147483647 + n);
+    Ask.ask(n)
+}
+
+run :: fn() -> i32 needs Out {
+    stack: [131072]u8 = ---;
+    h :: handler Ask {
+        ask(n, k) => {
+            print("asked {}\n", n);
+            k.cancel();
+            break 7
+        }
+    };
+    with h on stack[..] { body(2) }
+}
+
+main :: fn() needs Out {
+    print("{}\n", run())
+}

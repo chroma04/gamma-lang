@@ -305,6 +305,10 @@ Versions and what each kind of change means are described in
   `R :: u8!u8`.
 - **`@write` to a function by its name** (`@write(keep, "{}", 12)`) or through a function pointer
   stopped the compiler; it works now, as the sink may be any `fn(bytes: []const u8)`.
+- **The native back end stopped at some loops whose body never goes on**, such as
+  `for x in f() { trap("one") }`, in Checked and Fast builds.
+- **The interpreter's backtrace of a trap in a `defer` of a cancelled fiber** names the calls that
+  led to the fiber, as compiled programs do, not the clause that cancelled it.
 - **The native back end could take forever on a long chain of conditions** joined with `&`, `|`
   or `~`, gave a wrong result for some masks of masks (`x & 1 & 255` was `x` where `x` has 8
   bits), and on x86-64 stopped at some comparisons with 64-bit constants.

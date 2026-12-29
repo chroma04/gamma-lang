@@ -1,0 +1,21 @@
+// Loops whose body never goes on to the next round, once the function that yields to them and the
+// trap in them are part of the caller: what would follow in the loop is never reached.
+Range :: struct { items: []const u64 }
+
+all :: fn(r: ^const Range) needs Yield(u64) {
+    for i in 0..r.items.len {
+        if r.items[i] < 100 { yield(r.items[i]) }
+    }
+}
+
+main :: fn() needs Out {
+    xs := [6]u64(..100);
+    n: usize = 0;
+    for k in 0..6 {
+        r := Range(items: xs[0..k]);
+        for x in all(&r) { trap("an entry") }
+        for x in all(&r) { return }
+        n += r.items.len
+    }
+    print("{}\n", n)
+}

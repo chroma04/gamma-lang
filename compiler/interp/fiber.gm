@@ -405,6 +405,8 @@ drive :: fn(m: ^Machine, span: source.Span, key: WithKey, first: u32) -> Flow!()
                         msg = try m.switch_to(span, key, fiber, .Resume(v));
                         continue
                     }
+                    // The trace of a fiber goes on where its `with` is.
+                    if .Trap(t) = f and (at, n)? = t.cancelled and same_key(at, key) { t.trace.truncate(n) }
                     // An exit whose target lies outside the `with` crosses it (§14.4).
                     return m.complete(span, key, f, exits_past(f, key))
                 };
@@ -482,6 +484,7 @@ cancel_fiber :: fn(m: ^Machine, span: source.Span, key: WithKey, id: u32) -> Flo
             m.fib.coros[x.fiber].state = .Done;
             f := x.flow or return !m.trap(span, "internal error: a discarded fiber finished normally");
             if f is .Cancel { return }
+            if .Trap(t) = f { t.cancelled = (key, t.trace.len) }
             !f
         }
         .Perform(x) => !m.trap(x.span, "a `ctl` operation was performed while a fiber was being discarded"),
