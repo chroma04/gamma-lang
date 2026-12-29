@@ -1,0 +1,42 @@
+// A jump out of a `with` and of the block around it: the deferred code runs, whatever locals
+// it uses, and the handlers installed before the block are the ones in effect after it.
+F :: effect { f: fn() -> i64 }
+
+value :: fn() -> i64 needs F => F.f()
+
+one :: fn() needs Out {
+    tr := 1;
+    while true {
+        defer { a := tr + tr; b := a + 1; tr = b }
+        h :: handler F { f() => 10 };
+        with h { break }
+    }
+    g :: handler F { f() => { p := &tr; p^ } };
+    x := with g { value() };
+    print("{} {}\n", x, tr)
+}
+
+/// Blocks with `defer` and `with`s in turn, left at once.
+nested :: fn() needs Out + F {
+    n := 0;
+    outer: for i in 0..3 {
+        defer { a := value(); b := a * 2; n += b; print("outer {} {}\n", i, b) }
+        h :: handler F { f() => 10 };
+        with h {
+            defer { a := value(); b := a * 3; n += b; print("middle {} {}\n", i, b) }
+            g :: handler F { f() => 100 };
+            with g {
+                defer { c := value() + 1; d := c + n; print("inner {} {}\n", i, d) }
+                if i is 0 { continue outer }
+                if i is 1 { break outer }
+            }
+        }
+    }
+    print("{} {}\n", n, value())
+}
+
+main :: fn() needs Out {
+    one();
+    base :: handler F { f() => 1 };
+    with base { nested() }
+}

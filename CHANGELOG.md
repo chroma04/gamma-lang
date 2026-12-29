@@ -249,6 +249,8 @@ machine-checked proof covers the core of the type system.
   `union` is named.
 - The interpreter's backtrace of a trap in a `defer` of a cancelled fiber names the calls that led
   to the fiber, as compiled programs do.
+- A `break` or `continue` out of a `with` and of a block with a `defer` around it could crash the
+  interpreter, or leave the wrong handlers installed, depending on the deferred code's locals.
 - A large `#global` array of zeros costs nothing. It was written out in the C of a program and
   copied when it started.
 - Foreign members and exports may not take six more names, which the runtime uses (§23.5).
