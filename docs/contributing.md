@@ -61,7 +61,7 @@ add its check and a row here.
 | The types of the runtime's functions in `native/runtime_types.gm` are those that C gives them on WASI, in Safe builds too, where a call names the type | `wasi/the_types_of_runtime_functions_are_right`, and the linker for each function a program calls |
 | Every reserved keyword is in each editor grammar and highlighting query | `invariants/editor_grammars_know_every_keyword` |
 | The Zed extension's pinned grammar commit (`rev` in `editors/zed/extension.toml`) has the working tree's tree-sitter parser, which its queries are checked against | `editors/zed/check-queries.sh` (CI) |
-| The interpreter's `Bc` is 16 bytes; a `HashMap` slot keeps its state in padding | `@static_assert` in `interp/bc.gm`, `lib/core/map.gm` |
+| The interpreter's `Bc` is 16 bytes | `@static_assert` in `interp/bc.gm` |
 | The memory of the check that a `match` is exhaustive does not grow with its search (`check/exhaust.gm`) | `long_expressions/exhaustiveness_search_releases_its_memory` (Linux) |
 | No test runs close to its time limit (a slower runner or a sanitizer would kill it) | a warning from the harness for every program that takes more than half its limit, an annotation on GitHub Actions |
 | The largest frame that the native back end leaves unchecked fits in the stack reserve with room for the runtime | `@static_assert` in `native/emit.gm` |

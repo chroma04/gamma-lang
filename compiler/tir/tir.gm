@@ -838,6 +838,10 @@ pub SysOp :: enum {
     CpuCount,
     SysWrite,
     TermSize,
+    /// The CRC-32 state after some blocks, or -1: the processor has no instructions for it.
+    Crc32Blocks,
+    /// Mixes blocks into a SHA-256 state: 0, or -1 as for `Crc32Blocks`.
+    Sha256Blocks,
 }
 
 /// The name of a system operation: the core library calls it as `@name(..)` and the C
@@ -899,6 +903,8 @@ pub sys_name :: fn(op: SysOp) -> string => match op {
     .CpuCount => "cpu_count",
     .SysWrite => "sys_write",
     .TermSize => "term_size",
+    .Crc32Blocks => "crc32_blocks",
+    .Sha256Blocks => "sha256_blocks",
 }
 
 /// Calls `f` on every expression in `e` (pre-order).

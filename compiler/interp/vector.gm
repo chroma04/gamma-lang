@@ -6,6 +6,10 @@
 vector_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0, t1: Ty, v: [][]u8, dst: []u8) -> Flow!() needs Run => match op {
     .LaneEq => .LaneNe => .LaneLt => .LaneLe => .LaneGt => .LaneGe => {
         .Array(n, lane, _) = m.kind(t0) else return !m.trap(span, "internal error: a lane comparison of a value that is not a vector");
+        if m.kind(lane) is .Int(false, 8) {
+            byte_lanes(op, v[0], v[1], dst);
+            return
+        }
         sz := us(m.size(lane));
         for i in 0..us(n) {
             x := v[0][i * sz..(i + 1) * sz];
@@ -146,4 +150,20 @@ vector_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0
         }
     }
     _ => !m.unsupported(span, "this vector builtin"),
+}
+
+/// The comparison `op` of vectors of bytes, which searches of text and `HashMap` do often.
+byte_lanes :: fn(op: tir.Builtin, x, y: []const u8, dst: []u8) {
+    for i in 0..dst.len {
+        a := x[i];
+        b := y[i];
+        dst[i] = u8(match op {
+            .LaneEq => a is b,
+            .LaneNe => a is not b,
+            .LaneLt => a < b,
+            .LaneLe => a <= b,
+            .LaneGt => a > b,
+            _ => a >= b,
+        })
+    }
 }

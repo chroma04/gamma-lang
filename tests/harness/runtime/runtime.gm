@@ -21,6 +21,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     }
     out.push(kit.Test(name: "trap_without_location_has_one_line", run: trap_without_location));
     out.push(kit.Test(name: "double_free_traps", run: double_free_traps));
+    out.push(kit.Test(name: "double_free_of_a_small_block_traps", run: small_double_free_traps));
     out.push(kit.Test(name: "invalid_free_traps", run: invalid_free_traps));
     out.push(kit.Test(name: "free_with_the_wrong_size_traps", run: wrong_size_free_traps));
     out.push(kit.Test(name: "compiles_separately", run: compiles_separately))
@@ -119,6 +120,13 @@ double_free_traps :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try run(t, "double-free", [_]string("double-free"));
     try assert_exit_134(t, out);
     try t.check(str.strip_prefix(out.err, "trap: double free of heap block 0x") is not null, "{}", out.err);
+    try t.check(str.strip_suffix(out.err, "\n  at d.gm:7:8\n") is not null, "{}", out.err)
+}
+
+/// Outside Debug builds too, a small block that is still free is not freed again.
+small_double_free_traps :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    out := try run(t, "small-double-free", [_]string("small-double-free"));
+    try assert_exit_134(t, out);
     try t.check(str.strip_suffix(out.err, "\n  at d.gm:7:8\n") is not null, "{}", out.err)
 }
 

@@ -400,7 +400,8 @@ is visible in every module: it declares the ambient effects (`Out`, `Err`, `Env`
 the builtin methods of arrays and slices that are written in Gamma (the sorts, …) in
 `slice.gm`; only `List` and `list` are re-exported to the universe scope, and the other
 functions are reached as methods, which resolve in the receiver type's module (§21.5).
-`map.gm` is the hash map: the prelude binds it as the
+`map.gm` is the hash map, whose lookups compare the control bytes of 16 slots at once with
+`#simd` (in the interpreter too, whose comparison of byte vectors is written for it): the prelude binds it as the
 hidden module name `map` (the test runner's allocation tracker uses it), and
 `std/collections/hash_map` re-exports its declarations as `core.map.HashMap` and so on, the
 way `std/fs` re-exports `core.File`.

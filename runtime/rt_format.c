@@ -5,63 +5,80 @@
 static void gm_fmt_str(gm_buf *out, const char *s) { gm_buf_push(out, s, strlen(s)); }
 static void gm_fmt_ch(gm_buf *out, char c) { gm_buf_push(out, &c, 1); }
 
-/* Decimal digits of v into buf (at least 40 bytes); returns the length. */
-static size_t gm_u128_dec(char *buf, unsigned __int128 v) {
-    char tmp[40];
-    size_t n = 0;
-    do {
-        tmp[n++] = (char)('0' + (int)(v % 10));
-        v /= 10;
-    } while (v != 0);
-    for (size_t i = 0; i < n; i++) buf[i] = tmp[n - 1 - i];
-    return n;
+/* The decimal digits of 0 to 99, two for each. */
+static const char gm_digits[] =
+    "0001020304050607080910111213141516171819202122232425262728293031323334353637383940414243444546474849"
+    "5051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899";
+
+/* The decimal digits of v, before `end` (at most 20 bytes); returns where they start. Two at a
+ * time: half the divisions. */
+static char *gm_u64_dec(char *end, uint64_t v) {
+    while (v >= 100) {
+        uint64_t q = v / 100;
+        end -= 2;
+        memcpy(end, &gm_digits[2 * (v - q * 100)], 2);
+        v = q;
+    }
+    if (v >= 10) {
+        end -= 2;
+        memcpy(end, &gm_digits[2 * v], 2);
+    } else *--end = (char)('0' + (int)v);
+    return end;
 }
 
-/* Decimal digits of v into buf (at least 20 bytes); returns the length. */
-static size_t gm_u64_dec(char *buf, uint64_t v) {
-    char tmp[20];
-    size_t n = 0;
-    do {
-        tmp[n++] = (char)('0' + (int)(v % 10));
-        v /= 10;
-    } while (v != 0);
-    for (size_t i = 0; i < n; i++) buf[i] = tmp[n - 1 - i];
-    return n;
+/* The decimal digits of v, before `end` (at most 39 bytes); returns where they start. */
+static char *gm_u128_dec(char *end, unsigned __int128 v) {
+    /* 19 digits at a time, with the few divisions of 128 bits that takes. */
+    const uint64_t e19 = 10000000000000000000ull;
+    while (v > UINT64_MAX) {
+        unsigned __int128 q = v / e19;
+        char *low = gm_u64_dec(end, (uint64_t)(v - q * e19));
+        end -= 19;
+        while (low > end) *--low = '0';
+        v = q;
+    }
+    return gm_u64_dec(end, (uint64_t)v);
 }
 
-/* The decimal form of the `bits`-bit integer stored in `size` bytes at p, into buf (at
- * least 48 bytes); returns the length. */
-static size_t gm_int_dec(char *buf, const gm_type *t, const uint8_t *p) {
+/* The decimal form of the integer of type t at p, before `end` (at most 40 bytes); returns
+ * where it starts. */
+static char *gm_int_dec(char *end, const gm_type *t, const uint8_t *p) {
     unsigned bits = t->bits;
-    size_t n = 0;
     if (t->size <= 8 && bits <= 64) {
         /* The common widths, without 128-bit division. */
         uint64_t raw = 0;
-        for (size_t i = t->size; i > 0; i--) raw = (raw << 8) | *gm_ibp(p, t->size, i - 1);
+        if (t->size == 8) memcpy(&raw, p, 8);
+        else if (t->size == 4) {
+            uint32_t w;
+            memcpy(&w, p, 4);
+            raw = w;
+        } else {
+            for (size_t i = t->size; i > 0; i--) raw = (raw << 8) | *gm_ibp(p, t->size, i - 1);
+        }
         uint64_t mask = bits >= 64 ? ~(uint64_t)0 : (((uint64_t)1 << bits) - 1);
         raw &= mask;
         if (t->is_signed && bits > 0 && ((raw >> (bits - 1)) & 1) != 0) {
-            buf[n++] = '-';
-            raw = (~raw + 1) & mask; /* |value| as an unsigned number */
+            end = gm_u64_dec(end, (~raw + 1) & mask); /* |value| as an unsigned number */
+            *--end = '-';
+            return end;
         }
-        return n + gm_u64_dec(buf + n, raw);
+        return gm_u64_dec(end, raw);
     }
     unsigned __int128 raw = gm_load_u128(p, t->size);
     unsigned __int128 mask = bits >= 128 ? ~(unsigned __int128)0 : (((unsigned __int128)1 << bits) - 1);
     raw &= mask;
     if (t->is_signed && bits > 0 && ((raw >> (bits - 1)) & 1) != 0) {
-        unsigned __int128 mag = (~raw + 1) & mask; /* |value| as an unsigned number */
-        buf[n++] = '-';
-        n += gm_u128_dec(buf + n, mag);
-    } else {
-        n = gm_u128_dec(buf, raw);
+        end = gm_u128_dec(end, (~raw + 1) & mask);
+        *--end = '-';
+        return end;
     }
-    return n;
+    return gm_u128_dec(end, raw);
 }
 
 static void gm_fmt_int(gm_buf *out, const gm_type *t, const uint8_t *p) {
-    char buf[48];
-    gm_buf_push(out, buf, gm_int_dec(buf, t, p));
+    char buf[40], *end = buf + sizeof buf;
+    char *at = gm_int_dec(end, t, p);
+    gm_buf_push(out, at, (size_t)(end - at));
 }
 
 /* binary16 -> double, exactly. */
@@ -502,8 +519,8 @@ GM_API size_t gm_format_view(gm_buf *b, uint8_t *scratch, const gm_type *t, cons
     const uint8_t *v = GM_FPTR(sv);
     switch (t->kind) {
     case GM_K_INT:
-        *data = scratch;
-        return gm_int_dec((char *)scratch, t, v);
+        *data = gm_int_dec((char *)scratch + GM_VIEW_SCRATCH, t, v);
+        return (size_t)(scratch + GM_VIEW_SCRATCH - (const uint8_t *)*data);
     case GM_K_BOOL:
         *data = v[0] != 0 ? "true" : "false";
         return v[0] != 0 ? 4 : 5;

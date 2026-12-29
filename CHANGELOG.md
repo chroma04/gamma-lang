@@ -26,10 +26,25 @@ Versions and what each kind of change means are described in
   instructions, or the keywords of the editor grammars stop matching. The self-host test
   fails if any function of the compiler (not only the interpreter's loop) would be compiled
   without optimization by Clang 19 and later, or if the compiler's C stops splitting into
-  a unit per source file. Layout facts that speed depends on (the interpreter's 16-byte
-  instructions, `HashMap` slots) are `@static_assert`s, and the harness warns about every
+  a unit per source file. A layout that speed depends on (the interpreter's 16-byte
+  instructions) is a `@static_assert`, and the harness warns about every
   program that takes more than half its time limit. `docs/contributing.md` lists every such
   invariant with its check.
+
+### Performance
+
+- **Small allocations are about three times faster.** The heap allocator serves blocks of up
+  to 256 bytes itself in Checked and Fast builds, from spans of 64 KiB that each thread owns, without a
+  header, as `free` is given the size. A thread takes and returns its own blocks without a
+  lock, also after they were freed by another one. Freeing such a block twice still traps in
+  the usual cases. Building and freeing a tree of 48-byte nodes takes 22 ms instead of 64,
+  and with four threads 55 ms instead of 133.
+- **`HashMap` compares 16 slots at a time.** A byte of each key's hash lies beside the slots, so
+  that a lookup reads few slots of other keys. With a million `u64` keys, insertion is
+  about 40% faster, looking up a key that is there 20%, and one that is not four times. The order of
+  `entries`, which is unspecified, changes.
+- **Integers are formatted two digits at a time**, `u128` values without a division of 128
+  bits for each digit: writing `u64`s into a list takes 30% less time.
 
 ### Added
 

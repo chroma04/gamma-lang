@@ -1325,6 +1325,15 @@ GM_API uint32_t gm_cpu_count(void);
 GM_API void gm_sys_write(int32_t fd, const void *p, size_t n);
 GM_API int64_t gm_term_size(int32_t fd);
 
+/* ---- checksums (behind std/hash) -------------------------------------------------------- */
+
+/* The CRC-32 state `crc` after the n bytes at p (n >= 64, a multiple of 16), or -1 if the
+ * processor has no instructions for it. */
+GM_API int64_t gm_crc32_blocks(uint32_t crc, const uint8_t *p, size_t n);
+/* Mixes the n bytes at p (a multiple of 64) into the SHA-256 state of `len` (32) bytes at
+ * `state`: 0, or -1 if the processor has no instructions for it. */
+GM_API int64_t gm_sha256_blocks(uint8_t *state, size_t len, const uint8_t *p, size_t n);
+
 /* ---- heap (behind the core library's @heap_alloc / @heap_free / @heap_remap) ----- */
 
 /* Returns NULL when out of memory. In debug builds (gm_debug != 0) the block is filled with

@@ -303,6 +303,8 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             try m.hash_value(x, at, &h, span);
             .Int(u128(h))
         }
+        // Compile-time evaluation has no processor to ask; the Gamma code does the work.
+        .Sys(.Crc32Blocks) => .Sys(.Sha256Blocks) => .Int(m.wrap((-1i128).bits(u128), e.ty)),
         other => !m.unsupported(span, str.format("the builtin `{}` at compile time", other)),
     }
 }

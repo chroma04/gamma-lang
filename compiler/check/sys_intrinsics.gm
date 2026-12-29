@@ -80,6 +80,8 @@ sys_spec :: fn(op: tir.SysOp) -> SysSpec => match op {
     .CpuCount => s0(.U32),
     .SysWrite => s2(.I32, .Str, .Unit),
     .TermSize => s1(.I32, .I64),
+    .Crc32Blocks => s2(.U32, .Str, .I64),
+    .Sha256Blocks => s2(.Buf, .Str, .I64),
 }
 
 resolve_sys_ty :: fn(tys: ^types.Types, k: SysTy) -> Ty needs Alloc => match k {
