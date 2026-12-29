@@ -1673,6 +1673,10 @@ the emitter.
 
 - An integer is 64 bits wide in a variable as everywhere in the graph, and pointers and `usize`
   are 32 bits wide in memory (`Layout.word`). An address is cut to 32 bits where it is used.
+- Loops use vectors as elsewhere (`vectorize.gm`), with the instructions of `simd128`; the module
+  names that feature. An index that is computed is cut to 32 bits. Where the cut could only change an index
+  that wraps around, a test before the new loop makes sure that none does (`note_straight`), and where the
+  sum is only an address, the cut does not matter.
 - A value that is read once is computed where it is read, if nothing between the two changes
   what it reads (`choose_trees`); the others share variables by a linear scan (`choose_homes`).
 - Branches become nested blocks and loops along the dominator tree (`structured`). A loop with

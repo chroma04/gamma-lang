@@ -69,7 +69,10 @@ Versions and what each kind of change means are described in
   information in `<program>.dSYM`. Without the option builds for macOS still go through C.
 - **The native back end makes Safe builds for AArch64** Linux, macOS and Windows and for WASI too.
 - **The native back end builds for WASI** (`--target=wasm32-wasi --backend=native`): Debug, Checked,
-  Safe and Fast builds, with fibers, exports and `-g`. Clang compiles only the runtime and links. Without the
+  Safe and Fast builds, with fibers, exports and `-g`. Loops over arrays use the 128-bit
+  vectors of WebAssembly, which current browsers and Wasmtime have: the programs of
+  `bench/kernels.gm` take 0.88 times as long as with Clang at `-O3`, which uses no vectors unless told to,
+  and 0.96 times as long as with Clang and `-msimd128`. Clang compiles only the runtime and links. Without the
   option these builds still go through C.
 - **The native back end builds for ARM64 Windows** with `--backend=native`: Debug, Checked and Fast
   builds, with `-g` and the unwind information, on such a machine with MSYS2's Clang or elsewhere with

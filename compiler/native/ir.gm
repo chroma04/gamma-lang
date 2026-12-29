@@ -398,6 +398,8 @@ PUNPCKLBW: u32 : 0x6660
 PUNPCKHBW: u32 : 0x6668
 PMOVMSKB: u32 : 0x66d7
 PSLLW_7: u32 : 0x6_6671
+/// For `Vmask`, only on WebAssembly: whether any bit of a vector is one.
+ANY_BIT: u32 : 1
 
 /// Whether values of type `t` are in SSE registers.
 is_float_mt :: fn(t: Mt) -> bool => t in (.F32, .F64, .V128)

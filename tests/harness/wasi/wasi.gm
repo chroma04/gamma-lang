@@ -21,6 +21,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
         out.push(kit.Test(name: name("traps_and_stack_overflow"), run: traps_and_stack_overflow, param: b));
         out.push(kit.Test(name: name("debug_information"), run: debug_information, param: b))
     }
+    out.push(kit.Test(name: "loops_use_vectors_native", run: loops_use_vectors));
     out.push(kit.Test(name: "the_types_of_runtime_functions_are_right", run: runtime_types));
     out.push(kit.Test(name: "freestanding_wasm_is_still_freestanding", run: freestanding_wasm))
 }
@@ -62,6 +63,20 @@ build :: fn(t: ^kit.T, name, src: string, args: []const string) -> kit.Fail! str
     module := kit.join(dir, "main.wasm");
     try t.check(fs.exists(module), "no main.wasm");
     (dir: dir, module: module)
+}
+
+/// Loops over arrays are done on vectors, whose counters have 32 bits here: the output of the
+/// programs, which the `wasi-native` lane checks, is right without that, too.
+loops_use_vectors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    if not (try available(t)) { return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime") }
+    dir := try tmp(t, "vectors");
+    for x in [_](struct { file, name, mode: string })((file: "rounds", name: "relax", mode: "fast"), (file: "rounds", name: "find", mode: "fast"), (file: "checks", name: "add_all", mode: "checked"), (file: "checks", name: "row", mode: "checked")) {
+        c := gamma(t, dir, [_]string("build", "--target=wasm32-wasi", "--backend=native", str.format("--mode={}", x.mode), "-o", kit.join(dir, "out.wasm"), t.repo(str.format("tests/conformance/run/optimized_{}.gm", x.file))));
+        c.set("GAMMA_CACHE_DIR", kit.join(dir, "cache"));
+        c.set("GAMMA_NATIVE_DUMP", x.name);
+        dump := (try t.run_ok(c)).err;
+        try t.check(str.contains(dump, ".Load.V128"), "`{}` of optimized_{}.gm loads no vectors for WebAssembly:\n{}", x.name, x.file, dump)
+    }
 }
 
 /// The option for the back end that the test is for.

@@ -75,6 +75,10 @@ gamma build --target=x86_64-w64-mingw32 --backend=native main.gm   # main.exe, w
 gamma build --target=wasm32-wasi --backend=native main.gm   # main.wasm, with clang and wasi-libc
 ```
 
+A module for WASI may use the 128-bit vector instructions of WebAssembly (`simd128`), in optimized
+builds also for ordinary loops over arrays. Wasmtime, Node.js 16.4 and later, and browsers since 2021 (Safari:
+2023) have them.
+
 ## Where the C back end runs
 
 Linux and macOS on x86-64 and AArch64, and Windows with MinGW-w64, as well as
