@@ -63,6 +63,7 @@ add its check and a row here.
 | The Zed extension's pinned grammar commit (`rev` in `editors/zed/extension.toml`) has the working tree's tree-sitter parser, which its queries are checked against | `editors/zed/check-queries.sh` (CI) |
 | The interpreter's `Bc` is 16 bytes | `@static_assert` in `interp/bc.gm` |
 | The memory of the check that a `match` is exhaustive does not grow with its search (`check/exhaust.gm`) | `long_expressions/exhaustiveness_search_releases_its_memory` (Linux) |
+| Every lane of the `lanes` suite is run by a workflow and described here; every fuzz target is built and run by default | `invariants/every_lane_runs_in_ci`, `invariants/every_fuzz_target_is_run` |
 | No test runs close to its time limit (a slower runner or a sanitizer would kill it) | a warning from the harness for every program that takes more than half its limit, an annotation on GitHub Actions |
 | The largest frame that the native back end leaves unchecked fits in the stack reserve with room for the runtime | `@static_assert` in `native/emit.gm` |
 | The layouts of the runtime's structs that natively compiled code reads and writes | `_Static_assert`s in `runtime/rt_native.c` |
@@ -197,7 +198,7 @@ what it checks, what it needs and when it skips itself.
 | `GAMMA_TEST_HARNESS` | a prebuilt harness executable, instead of building one (for example one cross-built for Windows) |
 | `GAMMA_TEST_C` | `0` skips the lanes that need a C compiler; `1` makes a missing C compiler a failure (CI sets it) |
 | `GAMMA_TEST_SAFE` | `1` adds the Safe lane to the conformance tests; `0` turns the Safe tests off |
-| `GAMMA_TEST_LANE` | `safe`, `s390x`, `aarch64`, `arm`, `riscv32`, `wasi`, `ubsan`, `asan`, `native`, `aarch64-native`, `aarch64-native-debug`, `aarch64-native-safe`, `windows-native`, `windows-native-debug`, `windows-native-safe`, `wasi-native`, `wasi-native-debug` or `wasi-native-safe`: the lane of the `lanes` suite (below) |
+| `GAMMA_TEST_LANE` | the lane of the `lanes` suite: a name in the table of ["Other lanes"](#other-lanes) |
 | `GAMMA_TEST_TIMEOUT` | seconds a program may run (default 600); the program and everything it started are killed, and one that takes more than half of it is reported with a warning |
 | `GAMMA_TEST_TMPDIR` | where tests keep their files (default `target/test-tmp`) |
 | `GAMMA_TEST_FILTER` | the same as `--filter` |

@@ -420,7 +420,7 @@ jobs:
     # its own mode, has less of: Checked, where it optimizes, and Safe. The programs run under Wine.
     name: "Native: windows-x86_64 (emulated)"
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - name: Install MinGW-w64 and Wine
@@ -434,6 +434,11 @@ jobs:
         env:
           GAMMA_TEST_COMPILER: ${{ github.workspace }}/target/bootstrap/gamma
           GAMMA_TEST_LANE: windows-native
+        run: tools/test.sh lanes/
+      - name: Run tests in their own modes
+        env:
+          GAMMA_TEST_COMPILER: ${{ github.workspace }}/target/bootstrap/gamma
+          GAMMA_TEST_LANE: windows-native-debug
         run: tools/test.sh lanes/
       - name: Run tests as Safe builds
         env:

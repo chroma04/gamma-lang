@@ -66,9 +66,18 @@ Lane :: struct {
     lacks: []const string,
 }
 
+/// The names of the lanes.
+pub NAMES :: [_]string(
+    "safe", "s390x", "aarch64", "arm", "riscv32", "wasi", "ubsan", "asan", "native", "native-safe",
+    "aarch64-native", "aarch64-native-debug", "aarch64-native-safe",
+    "windows-native", "windows-native-debug", "windows-native-safe",
+    "wasi-native", "wasi-native-debug", "wasi-native-safe"
+)
+
 /// The lane `GAMMA_TEST_LANE` names, or null if it names none.
 lane :: fn(t: ^kit.T, host_arch: string) -> ?Lane needs Alloc + Env + Fs {
     name := Env.var("GAMMA_TEST_LANE") or return null;
+    if name not in NAMES[..] { return null }
     match name {
         "safe" => Lane(name: name, args: empty_slice(string), env: empty_slice(string), arch: host_arch, endian: "little", os: "unix", ptr_bits: 64, lacks: empty_slice(string)),
         "s390x" => Lane(
@@ -180,7 +189,7 @@ wasi_tmp :: fn(t: ^kit.T) -> string needs Alloc + Fs {
 
 lane_finds_tests :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     name := Env.var("GAMMA_TEST_LANE") or "";
-    _ = lane(t, t.cfg.arch) or return !t.fail("unknown GAMMA_TEST_LANE `{}` (safe, s390x, aarch64, arm, riscv32, wasi, ubsan, asan, native, native-safe, aarch64-native, aarch64-native-debug, aarch64-native-safe, windows-native, windows-native-debug, windows-native-safe, wasi-native, wasi-native-debug or wasi-native-safe)", name);
+    _ = lane(t, t.cfg.arch) or return !t.fail("unknown GAMMA_TEST_LANE `{}` ({})", name, string(str.join(NAMES[..], ", ")));
     n := str.parse_int(usize, t.param) or 0;
     try t.check(n > 300, "only {} run tests found", n)
 }
