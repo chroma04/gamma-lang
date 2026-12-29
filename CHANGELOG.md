@@ -63,6 +63,8 @@ Versions and what each kind of change means are described in
 
 ### Added
 
+- **A mistake in the arguments of `gamma` gives one line** and points to `gamma help`, instead of
+  printing all of the help below the message.
 - **A native back end for x86-64 Linux, the default for Debug builds there.** It makes machine
   code itself instead of generating C: a small program builds in about 0.2 s, and the compiler
   in 7 s of processor time instead of 285 s. `--backend=native` uses it for Checked and Fast
@@ -151,9 +153,9 @@ Versions and what each kind of change means are described in
   string in backticks ends on its line. Every line shows that it is text, the string is
   indented with the code (`gamma fmt` lines it up), and a missing backtick no longer
   swallows the rest of the file. Every line ends in a newline, the last one included, and a
-  `;`, `,` or `)` after the string goes on the next line. To convert a string, put `\\`
-  before each of its lines; if its last line had no newline, write a regular string or
-  remove the newline where the string is used.
+  `;`, `,` or `)` after the string goes on the next line. `gamma fix` converts a string whose
+  last line ends in a newline; else write a regular string or remove the newline where the
+  string is used.
 - **Compile-time `#bits` conversions and bitwise operators** (§5.10.5, §6.6, §17): converting
   between a `#bits` struct and its underlying integer (`u8(flags)`, `Flags(..raw)`), bitwise
   operators on `#bits` structs, and `.bits(T)` reinterpretation now evaluate at compile time.
@@ -309,6 +311,9 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- **`gamma build DIR` works without `-o`.** It took the directory's own name for the executable, and the
+  linker failed. The executable is now `DIR/DIR`, which the `.gitignore` of `gamma new` covers.
+- **`main()` typed in the REPL** ran without end. The name is reserved there, and now says so.
 - **A `?^[N]T` given to a `?[]T`** made a slice of a wrong address and length in compiled programs.
   The interpreter was right.
 - **Coercions that did not work where the specification has them** (§6.4, §6.5): followed by

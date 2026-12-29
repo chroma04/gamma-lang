@@ -209,6 +209,8 @@ show :: fn(text: string) needs Err {
     if text.len > 0 { Err.write(text) }
 }
 
+MAIN_IS_RESERVED :: "error: `main` is reserved by the REPL\n"
+
 submit :: fn(r: ^Repl, text: string, c: Classified) needs Host {
     if c.items is null and c.stmts is null {
         show(syntax_errors(text, r.opts.format));
@@ -237,13 +239,9 @@ submit :: fn(r: ^Repl, text: string, c: Classified) needs Host {
 
 /// Adds declarations. On failure the rendered diagnostics are returned.
 try_decls :: fn(r: ^Repl, text: string, items: []const Item) -> ?string needs Host {
+    if names_main(text) { return MAIN_IS_RESERVED }
     names := list(string);
-    for i in items {
-        for n in i.names {
-            if n is "main" { return "error: `main` is reserved by the REPL\n" }
-            names.push(n)
-        }
-    }
+    for i in items { names.extend(i.names) }
     replay := r.replay_texts(false);
     c := r.compile(text, names.items, replay.items, null, ALL_EFFECTS, false);
     replay.deinit();
@@ -267,6 +265,10 @@ try_decls :: fn(r: ^Repl, text: string, items: []const Item) -> ?string needs Ho
 
 /// Runs statements. Returns whether the input was accepted.
 statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
+    if names_main(text) {
+        show(MAIN_IS_RESERVED);
+        return false
+    }
     // Variables defined again get fresh names; uses refer to the current ones.
     defs := list(Def);
     next_vars := list(Var);

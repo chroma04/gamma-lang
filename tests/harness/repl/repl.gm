@@ -174,8 +174,12 @@ input_not_utf8 :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 }
 
 main_is_reserved :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    o := try repl(t, "main :: fn() {}\n");
-    try t.expect_contains("stderr", o.err, "`main` is reserved")
+    // A call would be one of the function that the REPL puts the statements in.
+    for text in ("main :: fn() {}\n", "main()\n", "f :: fn() { _ = main() }\n") {
+        o := try repl(t, text);
+        try t.expect_text("stdout", "", o.out);
+        try t.expect_contains("stderr", o.err, "`main` is reserved")
+    }
 }
 
 a_stray_closing_bracket :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {

@@ -9,6 +9,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "fix_leaves_ambiguous_diagnostics_and_reports_them", run: fix_leaves_ambiguous_diagnostics));
     out.push(kit.Test(name: "fix_changes_only_the_files_of_the_package", run: fix_changes_only_the_files_of_the_package));
     out.push(kit.Test(name: "json_diagnostics_have_locations_and_fixes", run: json_diagnostics_have_locations_and_fixes));
+    out.push(kit.Test(name: "fix_raw_strings_of_several_lines", run: fix_raw_strings_of_several_lines));
     out.push(kit.Test(name: "fix_stray_braces_chained_comparisons_and_assignment_in_conditions", run: fix_stray_braces_chained_comparisons));
     out.push(kit.Test(name: "fix_passes_a_missing_clause_on_to_the_outer_handler", run: fix_forwarding_clause));
     out.push(kit.Test(name: "json_fixes_of_try_in_a_test_and_a_stray_brace", run: json_fixes_of_try_in_a_test_and_a_stray_brace));
@@ -219,6 +220,17 @@ fix_forwarding_clause :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         "forward_comma",
         "Counting :: struct { n: usize }\n\nhandler Alloc for ^Counting needs Alloc {\n    current(self) => Alloc.current()\n}\n\nmain :: fn() {}\n",
         "Counting :: struct { n: usize }\n\nhandler Alloc for ^Counting needs Alloc {\n    current(self) => Alloc.current(),\n    exhausted(self, size, align) => Alloc.exhausted(size, align),\n}\n\nmain :: fn() {}\n",
+    )
+}
+
+/// Backticks around several lines; not where the last line has no newline, which such a
+/// string cannot say.
+fix_raw_strings_of_several_lines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    try fixes_to(
+        t,
+        "raw",
+        "A :: ``\n  a `b`\n\n`c\n``\n\nmain :: fn() needs Out {\n    print(\"{}{}\", A, `x\n`)\n}\n",
+        "A ::\n\\\\  a `b`\n\\\\\n\\\\`c\n\n\nmain :: fn() needs Out {\n    print(\"{}{}\", A,\n\\\\x\n)\n}\n",
     )
 }
 

@@ -332,6 +332,13 @@ rename_in :: fn(text: string, defs: []const Def, uses: []const Var) -> string ne
     out.items
 }
 
+/// Whether `text` uses or declares the name `main`, which is that of the synthesized function.
+names_main :: fn(text: string) -> bool needs Alloc {
+    a := arena.new();
+    defer a.deinit();
+    with a.allocator() { rename_in(text, empty_slice(Def), [_]Var(Var(name: "main", internal: ""))) is not text }
+}
+
 /// The text to show for syntax errors in `text`: the diagnostics of whichever reading got
 /// further.
 syntax_errors :: fn(text: string, format: diag.Format) -> string needs Alloc {

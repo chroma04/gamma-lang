@@ -31,8 +31,11 @@ usage_errors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     for args in cases {
         got := try t.run(t.gamma(args));
         try t.check(got.code() is 2, "gamma {}: exit status {}", args, got.status);
-        try t.expect_contains("stderr", got.err, "\nusage: gamma")
+        try t.expect_contains("stderr", got.err, "\nRun `gamma help`")
     }
+    bare := try t.run(t.gamma(empty_slice(string)));
+    try t.check(bare.code() is 2, "gamma: exit status {}", bare.status);
+    try t.expect_contains("stderr", bare.err, "usage: gamma");
     got := try t.run(t.gamma([_]string("lex", "no/such/file.gm")));
     try t.check(got.code() is 2, "exit status {}", got.status);
     try t.expect_contains("stderr", got.err, "cannot read `no/such/file.gm`")

@@ -25,7 +25,8 @@ pub build :: fn(s: ^sema.Sema, root: usize, path: string, opts: Options) -> bool
     exe: string = if o? = opts.out {
         if has_extension(o) => o else native_exe_name(&opts, o)
     } else {
-        native_exe_name(&opts, default_exe(path))
+        name := default_exe(path);
+        native_exe_name(&opts, if load.is_dir(name) => load.join(name, stem_of(path)) else name)
     };
     if not compile(s, root, exe, opts) { return false }
     // A build with debug information comes with the lldb data formatters.

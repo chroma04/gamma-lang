@@ -98,7 +98,7 @@ A binary built this way finds the standard library in the `lib/std` directory of
 
 ```text
 gamma run hello.gm         compile the program through C and run it (--backend=interp: interpret)
-gamma build hello.gm       compile it to a native executable `hello` (-o picks the name)
+gamma build hello.gm       compile it to a native executable `hello` (-o picks the name; for a directory `app`: `app/app`)
 gamma check hello.gm       type-check without running
 gamma fix hello.gm         apply the fixes the compiler's errors suggest, where there is one
 gamma lint hello.gm        warn about code that is probably a mistake or has a simpler form

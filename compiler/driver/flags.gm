@@ -130,7 +130,7 @@ OPTIONS :: [_]OptionSpec(
         arg: "file",
         needs: "a file name",
         commands: "build",
-        help: "the executable to write (default: the input's name)",
+        help: "the executable to write (default: the input's name, in the input if that is a directory)",
     ),
     OptionSpec(id: .EmitC, names: "--emit-c", commands: "build", help: "stop after writing the C file (<exe>.c)"),
     OptionSpec(

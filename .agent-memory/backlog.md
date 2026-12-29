@@ -5,8 +5,7 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 ## Release prep of 0.8.0 (in progress)
 Done: baseline, simplify, performance. Left: bug hunt, invariants and proofs (then refresh the
 seed), prose sweep, version and changelog, verify and hand off. `dead_domain.gm` (`root_local`) and
-`rt_safe.c`/`gm_rt.h` changed after their models were written: compare them. `gamma fix` cannot
-convert 0.7.0's raw strings of several lines (it converts the rest of the compiler).
+`rt_safe.c`/`gm_rt.h` changed after their models were written: compare them.
 
 ## Standing maintenance
 - Keep `CHANGELOG.md` (`## Unreleased`) and `docs/primer.md` in sync with
