@@ -49,6 +49,12 @@ Versions and what each kind of change means are described in
   instructions. A Checked build through C now tests the first and the last round before the loop, and runs
   a copy of it without the checks if they pass; otherwise the loop runs as before, and traps in
   the same place. Multiplying matrices takes 17 ms instead of 61, no longer than in a Fast build.
+- **`sort` is about five times faster on random integers**, and more on slices that are nearly in
+  order or have many equal elements: 500,000 random `u64`s take 9.5 ms instead of 48, with 16
+  distinct values 1.9 instead of 24, and 200,000 strings 16 instead of 41. It compares without a call
+  and partitions and merges without branches that depend on the elements, as Rust's `sort_unstable`
+  does. It still allocates nothing, and leaves a permutation of the elements also where `<`
+  does not order them (NaN). `sort_by`, `sort_by_key` and the stable sorts are as they were.
 - **CRC-32 is about 25 times faster and SHA-256 about 6 times** on processors with instructions for them
   (x86-64 with PCLMULQDQ and SHA, AArch64 with CRC and SHA2), which a program finds out as
   it runs. Elsewhere `std/hash/crc32` takes eight bytes at a time.

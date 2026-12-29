@@ -55,6 +55,11 @@ Always measure before and after. Never time while another build or test runs in 
     vectorizer tests the same itself). `kernels` Checked: `blur` 28 -> 4.3, `life` 72 -> 48, `floyd` 30 -> 23, rest same.
   - `@crc32_blocks`/`@sha256_blocks` (`rt_hash.c`, CPU detected): `suite` crc 48.7 -> 2.1 ms,
     sha 101 -> 16 ms (unroll the rounds by pragma: 22 -> 16.5).
+  - `sort` (`slice.gm` `quicksort`, elements <= 64 B): 500k `u64` 48 -> 9.5 ms (Rust 8.8), 200k strings
+    41 -> 16. Inlined `<` alone gives 38, the algorithm with a closure 20. Insertion up to 10: 7 is
+    better for words, 16 for strings and bytes. The scratch is filled with `s[0]` once per call.
+    `merge_halves` is the one step that loses elements if `<` is inconsistent; its last test
+    undoes that (without it `sort_kinds` fails for NaN).
   - Integer formatting by digit pairs, backwards from the end: `write("{}\n", u64)` -30%.
   - `std/big` text in halves (split > 40 limbs / 40 chunks): 477k digits `to_string`
     1,574 -> 445 ms, `parse` 190 -> 46 ms (Fast). Dropped `Int.alloc` (the list has it).

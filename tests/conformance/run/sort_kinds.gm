@@ -1,0 +1,94 @@
+// The method `sort` (§21.3) on slices of many lengths, element types and orders: the same result as
+// the stable sort where `<` orders the elements, and a permutation of them where it does not.
+
+Rng :: struct { s: u64 }
+
+next :: fn(r: ^Rng) -> u64 {
+    r.s = r.s ~ (r.s <<% 13);
+    r.s = r.s ~ (r.s >> 7);
+    r.s = r.s ~ (r.s <<% 17);
+    r.s
+}
+
+/// Element `i` of `n`: random, few values, a sawtooth, up and down, nearly sorted, descending
+/// or all the same.
+pattern :: fn(r: ^Rng, kind, i, n: usize) -> u64 {
+    x := next(r);
+    match kind {
+        0 => x,
+        1 => x % 3,
+        2 => (i % 50).to(u64),
+        3 => if i < n / 2 => i.to(u64) else (n - i).to(u64),
+        4 => if x % 40 is 0 => x % 1000 else i.to(u64),
+        5 => (n - i).to(u64),
+        _ => 7,
+    }
+}
+
+check :: fn(T: type, r: ^Rng, name: string, of: fn(x: u64) -> T) needs Out + Alloc where Ord(T) {
+    wrong := 0;
+    for n in (0, 1, 2, 3, 7, 8, 9, 10, 11, 15, 16, 17, 31, 32, 33, 34, 50, 63, 64, 65, 100, 511, 600, 1500) {
+        for kind in 0..7 {
+            v := list(T);
+            defer v.deinit();
+            for i in 0..n { v.push(of(pattern(r, kind, i, n))) }
+            w := dupe(v.items);
+            defer free(w);
+            v.items.sort();
+            w.stable_sort();
+            if v.items is not w { wrong += 1 }
+        }
+    }
+    print("{}: {} wrong\n", name, wrong)
+}
+
+/// Floats, many of them NaN, each with bits of its own.
+check_nan :: fn(r: ^Rng) needs Out + Alloc {
+    changed := 0;
+    for round in 0..300 {
+        v := make(f64, round);
+        defer free(v);
+        before := make(u64, round);
+        defer free(before);
+        for i in 0..round {
+            x := next(r);
+            nan := x % (2 + (round % 7).to(u64)) is 0;
+            v[i] = if nan => (0x7ff8_0000_0000_0000 | (x >> 40)).bits(f64) else (x % 1000).to(f64);
+            before[i] = v[i].bits(u64)
+        }
+        v.sort();
+        after := make(u64, round);
+        defer free(after);
+        for i in 0..round { after[i] = v[i].bits(u64) }
+        before.stable_sort();
+        after.stable_sort();
+        if before is not after { changed += 1 }
+    }
+    print("NaN: {} not a permutation\n", changed)
+}
+
+/// Sorted by the compiler.
+SORTED :: sorted_words()
+
+sorted_words :: fn() -> [40]string {
+    a := [40]string(.."m");
+    for i in 0..20 { a[i * 2] = if i % 3 is 0 => "zz" else "abc" }
+    a.sort();
+    a
+}
+
+main :: fn() needs Out + Alloc {
+    r := Rng(s: 88172645463325252);
+    check(&r, "u64", fn(x) => x);
+    check(&r, "i8", fn(x) => x.wrap(i8));
+    check(&r, "bool", fn(x) => x % 2 is 0);
+    check(&r, "f32", fn(x) => (x % 1000).to(f32));
+    check(&r, "tuple", fn(x) => (x % 5, x.wrap(i32)));
+    words := [_]string("", "a", "ab", "b", "zebra", "abc", "gamma", "ga");
+    check(&r, "string", fn(x) => words[(x % 8).to(usize)]);
+    check(&r, "64 bytes", fn(x) => [8]u64(..x % 90));
+    check(&r, "72 bytes", fn(x) => [9]u64(..x % 90));
+    check(&r, "no bytes", fn(x) => [0]u64());
+    check_nan(&r);
+    print("{} {} {}\n", SORTED[..].is_sorted(), SORTED[0], SORTED[39])
+}
