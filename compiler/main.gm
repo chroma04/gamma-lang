@@ -59,7 +59,7 @@ testing :: import "./testing"
 thread :: import "std/thread"
 fiber :: import "std/fiber"
 
-VERSION :: "0.7.0"
+VERSION :: "0.8.0"
 
 USAGE_HEAD ::
     \\usage: gamma <command> [options] <file>
@@ -82,9 +82,9 @@ USAGE_HEAD ::
     \\  test    run the test declarations of a module and of the modules of its package
     \\          that it imports, compiled into one executable
     \\  bench   run the bench declarations the same way and report the time per run
-    \\          (compiled in fast mode unless --mode is given)
+    \\          (in fast mode unless --mode or gamma.toml says otherwise)
     \\  new, init, fetch, update, add, remove, cache
-    \\          the package manager (gamma help)
+    \\          the package manager (gamma help packages)
     \\  fmt     format source files in place: gamma fmt [--check] <file or directory>... ("-" filters stdin to stdout)
     \\  repl    interactive read-eval-print loop on the interpreter: gamma repl [--quiet] [file]
     \\          (loads the file's declarations)
@@ -112,11 +112,13 @@ USAGE_ENVIRONMENT ::
     \\  GAMMA_STD      the standard library (default: lib/gamma/std next to bin/, or lib/std of the
     \\                 checkout a compiler built in target/<dir>/ is in)
     \\  GAMMA_CORE     the core library (default: core next to the standard library)
-    \\  GAMMA_RUNTIME  the runtime's C sources (default: runtime two levels above the standard library)
-    \\  CC             the C compiler (default: cc; clang for checked and fast builds if found), with its arguments
+    \\  GAMMA_RUNTIME  the runtime's C sources (default: runtime next to the standard library, or in
+    \\                 the checkout)
+    \\  CC             the C compiler with its arguments (default: cc; clang, if found, for builds other
+    \\                 than debug ones)
     \\  CFLAGS         flags for every C compile, LDFLAGS flags for the link (after those of gamma.toml)
     \\  GAMMA_CACHE_DIR
-    \\                 the package store (default: the user's cache directory; empty turns it off)
+    \\                 the cache of packages and builds (default: the user's cache directory; empty turns it off)
     \\  GAMMA_C_UNITS  the number of C units of a Debug build (default: by size and processors)
     \\  GAMMA_UNIT_OBJECTS
     \\                 a directory of objects compiled ahead for the C units of a build
