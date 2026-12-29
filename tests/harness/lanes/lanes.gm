@@ -164,11 +164,12 @@ lane :: fn(t: ^kit.T, host_arch: string) -> ?Lane needs Alloc + Env + Fs {
             arch: "aarch64", endian: "little", os: "unix", ptr_bits: 64,
             lacks: empty_slice(string),
         ),
-        // Wine 9 aborts where `TMPDIR` is set.
+        // Wine 9 aborts where `TMPDIR` is set. No program can be at that address, so the system
+        // has to move it, as Windows does with every program and Wine otherwise with none.
         "windows-native" => "windows-native-debug" => "windows-native-safe" => Lane(
             name: name,
             args: dupe([_]string("--target=x86_64-w64-mingw32", "--backend=native")),
-            env: dupe([_]string("GAMMA_NATIVE_CHECK=1", "GAMMA_RUNNER=env -u TMPDIR WINEDEBUG=-all wine")),
+            env: dupe([_]string("GAMMA_NATIVE_CHECK=1", "GAMMA_RUNNER=env -u TMPDIR WINEDEBUG=-all wine", "LDFLAGS=-Wl,--image-base,0x700000000000000")),
             arch: "x86_64", endian: "little", os: "windows", ptr_bits: 64,
             lacks: empty_slice(string),
         ),

@@ -356,7 +356,7 @@ does nothing:
 | `native` | builds with the native back end, in Checked mode for the tests in the default mode, so that it optimizes them | x86-64 or AArch64 Linux or macOS |
 | `native-safe` | makes Safe builds with the native back end, as `safe` does through C, also of the tests in `tests/conformance/safe` | x86-64 or AArch64 Linux or macOS |
 | `aarch64-native`, `aarch64-native-debug`, `aarch64-native-safe` | build with the native back end for AArch64 Linux, in Checked mode as `native` does, in each test's own mode and as Safe builds, and run under qemu-user | as `aarch64` |
-| `windows-native`, `windows-native-debug`, `windows-native-safe` | build with the native back end for x86-64 Windows, in Checked mode as `native` does, in each test's own mode and as Safe builds, and run under Wine | `x86_64-w64-mingw32-gcc`, `wine` |
+| `windows-native`, `windows-native-debug`, `windows-native-safe` | build with the native back end for x86-64 Windows, in Checked mode as `native` does, in each test's own mode and as Safe builds, and run under Wine, which has to move each program to another address, as Windows does | `x86_64-w64-mingw32-gcc`, `wine` |
 | `wasi-native`, `wasi-native-debug`, `wasi-native-safe` | build with the native back end for `wasm32-wasi`, in Checked mode as `native` does, in each test's own mode and as Safe builds, and run under Wasmtime | as `wasi` |
 
 ```sh

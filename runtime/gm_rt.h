@@ -161,14 +161,17 @@ static int gm_snprintf(char *dst, size_t cap, const char *fmt, ...);
  * versions before 16 find a thread-local variable by a call into their library. These are in the
  * system's own thread-local storage instead, as the variables of other compilers are: in the
  * section .tls$, whose copy for the thread the array at gs:0x58 has. Each has a macro of its
- * name. */
+ * name. Where a variable is in the section is the difference of its address and that of the
+ * section's start (`_tls_start`, of MinGW's startup code). @SECREL32 would say it directly, but
+ * with GNU ld (2.41 for one) the system then adds to it how far it has moved the program. */
 #if defined(_WIN32) && defined(__x86_64__) && !defined(__clang__)
 #define GM_TLS_VAR(type, name) type name##_tls __asm__(#name) __attribute__((section(".tls$"), used))
 #define GM_TLS_AT(type, name) (*(type *)__extension__({ \
     char *gm_tls_p; \
     void **gm_tls_all; \
-    __asm__("movl _tls_index(%%rip), %k0\n\tmovq %%gs:0x58, %1\n\tmovq (%1,%0,8), %0\n\tleaq " name "@SECREL32(%0), %0" \
-            : "=&r"(gm_tls_p), "=&r"(gm_tls_all)); \
+    __asm__("movl _tls_index(%%rip), %k0\n\tmovq %%gs:0x58, %1\n\tmovq (%1,%0,8), %0\n\t" \
+            "leaq _tls_start(%%rip), %1\n\tsubq %1, %0\n\tleaq " name "(%%rip), %1\n\taddq %1, %0" \
+            : "=&r"(gm_tls_p), "=&r"(gm_tls_all) : : "cc"); \
     gm_tls_p; }))
 #define gm_bt_top GM_TLS_AT(gm_bt *, "gm_bt_top")
 #define gm_unw GM_TLS_AT(gm_unwind, "gm_unw")

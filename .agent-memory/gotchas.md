@@ -105,7 +105,8 @@ Current operational traps only. Delete entries once fixed or obsolete.
 - **C heap in Safe (`rt_safe_heap.c`):** referring to `__libc_malloc` pulls glibc's strong
   `malloc`/`free` into a static link while ours stay for the rest: hence `gm_ch_ours`. Test
   gcc, musl-gcc, each also `CFLAGS=-static`, and MinGW under wine with a clean environment
-  (`env -i HOME=/tmp/wh PATH=$PATH WINEDEBUG=-all wine x.exe`).
+  (`env -i HOME=/tmp/wh PATH=$PATH WINEDEBUG=-all wine x.exe`). Wine leaves an exe at its
+  preferred address and Windows moves it: link with `LDFLAGS=-Wl,--image-base,0x700000000000000`.
 - **Native Safe mode (`GM_SAFE`):** never call `gm_safe_cap_new()` while holding
   `gm_rt_acquire()` (spinlock self-deadlock). Between a check and the access it covers there
   must be no poll, system or foreign call (reclamation, top of `rt_safe.c`); a system call

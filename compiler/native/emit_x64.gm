@@ -176,9 +176,9 @@ prologue_x64 :: fn(e: ^Emitter) needs Alloc {
     }
 }
 
-/// The memory `disp` bytes into thread-local `sym`. On Windows, register `t` gets the address
-/// of the program's thread-local storage: that is the first in the array at `gs:0x58`, as it is
-/// the program itself that is running (`gm_nt_main` checks it). On macOS it gets the address of
+/// The memory `disp` bytes into thread-local `sym`. On Windows, register `t` is set from
+/// the address of the program's thread-local storage (`tls_base`): that is the first in the array
+/// at `gs:0x58`, as it is the program itself that is running (`gm_nt_main` checks it). On macOS it gets the address of
 /// the variable; `entry`: the function has only been entered.
 tls_mem :: fn(e: ^Emitter, sym: u32, disp: i64, t: u8, entry: bool = false) -> Mem needs Alloc => match e.f.os {
     .Linux => Mem(sym: sym, disp: disp, tls: true),
@@ -225,16 +225,26 @@ tlv_addr :: fn(e: ^Emitter, sym: u32, t: u8, entry: bool) needs Alloc {
     o.pop_reg(RDI)
 }
 
-/// mov t, gs:[0x58]; mov t, [t]
+/// `t` = the address of the program's thread-local storage on Windows, less the image-relative
+/// address of the section .tls, so that the image-relative address of a variable leads to it.
+/// The section-relative address (SECREL) would do without the subtraction, but with GNU ld (2.41
+/// for one) the system adds to that how far it has moved the program.
 tls_base :: fn(e: ^Emitter, t: u8) needs Alloc {
     o := &e.out;
+    // mov t, gs:[0x58]; mov t, [t]
     o.b1(0x65);
     o.rex(true, t, NOREG, NOREG);
     o.b1(0x8b);
     o.b1(0x04 | low3(t) << 3);
     o.b1(0x25);
     o.i32_at(0x58);
-    o.load_mem(.I64, t, &Mem(base: t))
+    o.load_mem(.I64, t, &Mem(base: t));
+    // sub t, the image-relative address of the section's start
+    o.rex(true, NOREG, NOREG, t);
+    o.b1(0x81);
+    o.b1(0xc0 | ALU_SUB << 3 | low3(t));
+    o.fixes.push(Fix(at: o.out.len.to(u32), kind: .Rva, sym: e.m.extern("_tls_start"), addend: 0));
+    o.i32_at(0)
 }
 
 epilogue_x64 :: fn(e: ^Emitter) needs Alloc {

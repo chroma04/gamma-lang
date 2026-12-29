@@ -45,7 +45,7 @@ pub FixKind :: enum {
     Tlv,
     TlvPage,
     TlvLoad,
-    /// Windows: the 32-bit offset of a thread-local symbol in the storage of the program's.
+    /// Windows: the 32-bit image-relative address of a thread-local symbol (`tls_base`).
     TlsOff,
     // WebAssembly, numbers of variable length: that of a function, that of a function in the
     // table of functions, an address, and that of a type and that of a global variable
