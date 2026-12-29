@@ -1,0 +1,22 @@
+null null null
+false null
+4 4 4
+false 4
+!.Parse(.Bad(3))
+.Parse(.Bad(1)) 1 -7 1 5
+-7 1 .Parse(.Bad(1))
+.Bad(4) .Green null
+false true
+19 19 19
+0 0
+1 1
+[1, 2, 3, 4] [7, 7, 7, 7]
+5 5 5
+5
+xbc xbc xbc
+xbc xbc
+hi
+3 true
+5 5 5
+ab
+98

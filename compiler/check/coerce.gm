@@ -7,7 +7,7 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
     target := cx.infer.resolve(cx.s, target0);
     if src is target or tys.is_error(src) or tys.is_error(target) { return e }
     // An array where a `[]const T` is expected is a slice of the whole array (§6.4).
-    if .Array(_, a, _) = tys.kind(src) and .Slice(c, b) = tys.kind(target) and c and tys.is_positional_array(src) and cx.infer.unify(tys, a, b) is not !_ {
+    if .Array(_, a, _) = tys.kind(src) and .Slice(c, b) = tys.kind(target) and c and tys.is_positional_array(src) and (cx.infer.unify(tys, a, b) is not !_ or adds_const(cx.s, a, b)) {
         return cx.coerce(cx.array_as_slice(e, target), target)
     }
     if .Slice(sc, _) = tys.kind(src) and .Slice(tc, _) = tys.kind(target) and sc and not tc and is_held_temp(e) {
@@ -17,10 +17,7 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
         return e
     }
     if c? = cx.soa_coerce(e, src, target) { return c }
-    // A struct embedding a slice, where a slice is expected: a read of the field (§5.10.3).
-    if tys.kind(target) is .Slice(_) and tys.kind(src) in (.Adt(_), .Ptr(_)) {
-        if s? = cx.using_slice(e) { return cx.coerce(s, target) }
-    }
+    if c? = cx.embedded_slice(e, src, target) { return c }
     if tys.kind(src) is .Never { return tir.mk(target, .Coerce(.FromNever, e), e.span) }
     if tys.kind(src) is .Infer(_) {
         // Decided after inference: the literal's type becomes the target, or the target's
@@ -86,16 +83,52 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
             _ => {}
         }
     }
-    // `^Outer` → `^S` through `using` fields (§5.10.3); free, like the other pointer
-    // coercions.
-    if cx.embeds(src, target) { return tir.mk(target, .Coerce(.PtrToPtr, e), e.span) }
     steps := cx.coercion_steps(src, target) or {
+        // The coercions that are more than steps, wrapped (§6.4): an array as a `?[]const T`.
+        if c? = cx.special_coercion(e, src, target) { return c }
         d := diag.error(e.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(src)));
         if cx.anonymous_fits(target, src) { d.add_note("a named struct does not become an anonymous one; spread it: `(..x)` (§5.10)") }
         cx.s.emit(d);
         return e
     };
     apply_steps(e, steps)
+}
+
+/// `e` coerced to `target` by a coercion that computes a value rather than taking steps: an
+/// array as a slice of it, an optional pointer to one as an optional slice, an `#soa` pointer or slice, the slice that a struct embeds. Any
+/// number of wrapping steps may follow (§6.4). `null` for the other coercions.
+special_coercion :: fn(cx: ^FnCx, e: ^Expr, src, target: Ty) -> ?^Expr needs Load {
+    tys := &cx.s.tys;
+    match tys.kind(target) {
+        .Optional(inner) => {
+            if c? = cx.special_coercion(e, src, inner) { return tir.mk(target, .Coerce(.WrapOptional, c), e.span) }
+            // `?^[N]T` → `?[]T` (§5.5).
+            .Optional(p) = tys.kind(src) else return null;
+            if tys.kind(p) is not .Ptr(_) or tys.kind(inner) is not .Slice(_) or not pointer_coercion(cx.s, p, inner) { return null }
+            return cx.convert_part(e, target, e.span)
+        }
+        .Result(_, ok) => {
+            c := cx.special_coercion(e, src, ok) or return null;
+            return tir.mk(target, .Coerce(.WrapOk, c), e.span)
+        }
+        _ => {}
+    }
+    if .Array(_, a, _) = tys.kind(src) and .Slice(true, b) = tys.kind(target) and tys.is_positional_array(src) and (a is b or adds_const(cx.s, a, b)) {
+        return cx.coerce(e, target)
+    }
+    if c? = cx.soa_coerce(e, src, target) { return c }
+    cx.embedded_slice(e, src, target)
+}
+
+/// The slice that the struct `e` embeds, or the one it points to, where a slice is expected: a
+/// read of the field (§5.10.3).
+embedded_slice :: fn(cx: ^FnCx, e: ^Expr, src, target: Ty) -> ?^Expr needs Load {
+    tys := &cx.s.tys;
+    if tys.kind(target) is not .Slice(_) or tys.kind(src) not in (.Adt(_), .Ptr(_)) { return null }
+    s := cx.using_slice(e) or return null;
+    st := cx.infer.resolve(cx.s, s.ty);
+    if st is not target and cx.coercion_steps(st, target) is null { return null }
+    cx.coerce(s, target)
 }
 
 /// A coercion and the type it gives.
@@ -127,6 +160,16 @@ steps_into :: fn(cx: ^FnCx, src, target: Ty, lift: bool, out: ^List(Step)) -> bo
         return true
     }
     tys := &cx.s.tys;
+    // `^Outer` → `^S` through `using` fields (§5.10.3), also inside `?`; free, like the other
+    // pointer coercions.
+    if cx.embeds(src, target) {
+        out.push(Step(kind: .PtrToPtr, ty: target));
+        return true
+    }
+    if .Optional(a) = tys.kind(src) and .Optional(b) = tys.kind(target) and cx.embeds(a, b) {
+        out.push(Step(kind: .InOptional, ty: target));
+        return true
+    }
     // Error lifting `E!T` → `F!T` (§10.6).
     if lift and .Result(e, o1) = tys.kind(src) and .Result(f, o2) = tys.kind(target) and o1 is o2 {
         match cx.lift_variant(e, f) {
@@ -191,7 +234,8 @@ base_coercion :: fn(s: ^Sema, src, target: Ty) -> ?tir.Coercion needs Alloc {
             return if same and na is not nb and (na.len is 0 or nb.len is 0) => tir.Coercion.TupleRename else null
         }
         .Optional(a) => if .Optional(b) = tys.kind(target) {
-            if s.is_nullable_pointer(a) { return if pointer_coercion(s, a, b) => tir.Coercion.InOptional else null }
+            // A slice is not one pointer, so `?^[N]T` → `?[]T` is not a step (`special_coercion`).
+            if s.is_nullable_pointer(a) { return if tys.kind(b) is not .Slice(_) and pointer_coercion(s, a, b) => tir.Coercion.InOptional else null }
             if adds_const(s, a, b) { return .PtrToPtr }
         }
         .Result(e1, a) => if .Result(e2, b) = tys.kind(target) and e1 is e2 and adds_const(s, a, b) { return .PtrToPtr }
@@ -220,14 +264,15 @@ base_coercion :: fn(s: ^Sema, src, target: Ty) -> ?tir.Coercion needs Alloc {
 }
 
 /// Whether `src` becomes `target` only by gaining `const` (§5.5), possibly inside
-/// optionals and results: the two have one representation, so the coercion also applies
+/// optionals and results and behind pointers that are `const` in `target` (through others, a
+/// pointer without the `const` could be replaced by one that needs it): the two have one representation, so the coercion also applies
 /// inside a `?` or `!` (§6.4), as `?[]u8` → `?string`.
 adds_const :: fn(s: ^Sema, src, target: Ty) -> bool {
     tys := &s.tys;
     match tys.kind(src) {
-        .Ptr(sc, p) => if .Ptr(tc, q) = tys.kind(target) { return p is q and tc and not sc }
-        .ManyPtr(sc, p) => if .ManyPtr(tc, q) = tys.kind(target) { return p is q and tc and not sc }
-        .Slice(sc, p) => if .Slice(tc, q) = tys.kind(target) { return p is q and tc and not sc }
+        .Ptr(sc, p) => if .Ptr(tc, q) = tys.kind(target) { return tc and (if p is q => not sc else adds_const(s, p, q)) }
+        .ManyPtr(sc, p) => if .ManyPtr(tc, q) = tys.kind(target) { return tc and (if p is q => not sc else adds_const(s, p, q)) }
+        .Slice(sc, p) => if .Slice(tc, q) = tys.kind(target) { return tc and (if p is q => not sc else adds_const(s, p, q)) }
         .Optional(a) => if .Optional(b) = tys.kind(target) { return adds_const(s, a, b) }
         .Result(e1, a) => if .Result(e2, b) = tys.kind(target) { return e1 is e2 and adds_const(s, a, b) }
         _ => {}
@@ -282,7 +327,9 @@ pointer_coercion :: fn(s: ^Sema, src, target: Ty) -> bool {
         _ => return false,
     }
     if sc and not tc { return false }
-    if sk is tk { return se is te }
+    // Through a `const` pointer the elements may gain `const` too.
+    same :: fn(a: Ty) -> bool => a is te or (tc and adds_const(s, a, te));
+    if sk is tk { return same(se) }
     // ^T → [^]T, and ^[N]T → [^]T or []T.
     array_elem: ?Ty = null;
     match tys.kind(se) {
@@ -290,8 +337,8 @@ pointer_coercion :: fn(s: ^Sema, src, target: Ty) -> bool {
         .ParamArray(_, elem) => { array_elem = elem }
         _ => {}
     }
-    if sk is 0 and tk is 1 { return se is te or array_elem is te }
-    if sk is 0 and tk is 2 { return array_elem is te }
+    if sk is 0 and tk is 1 and same(se) { return true }
+    if sk is 0 and tk in (1, 2) and x? = array_elem { return same(x) }
     false
 }
 
