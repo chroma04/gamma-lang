@@ -104,7 +104,7 @@ bit_word :: fn(op: tir.Builtin, t: IntW, v, k: u64) -> u64 {
     n := t.bits;
     if op is .Hash {
         h := 0xcbf29ce484222325 ~ k;
-        hash_u64(&h, if t.signed => sext(v, n).bits(u64) else v & mask64(n));
+        tir.hash_word(&h, if t.signed => sext(v, n).bits(u64) else v & mask64(n));
         return h
     }
     x := v & mask64(n);
@@ -149,7 +149,7 @@ int_word :: fn(m: ^Machine, op: tir.BinOp, t: IntW, shift: IntW, p, q: u64, n: ^
     mask := mask64(t.bits);
     bits := t.bits;
     match op {
-        .Add(fl) => .Sub(fl) => .Mul(fl) => m.int_done(n, fl, t, int_arith(op, t.signed, bits, widen_word(t, p), widen_word(t, q)), op_sym(op)),
+        .Add(fl) => .Sub(fl) => .Mul(fl) => m.int_done(n, fl, t, int_arith(op, t.signed, bits, widen_word(t, p), widen_word(t, q)), tir.binop_symbol(op)),
         .Shl(fl) => {
             k := try m.shift_word(n, shift, q, bits);
             m.int_done(n, fl, t, int_shl(t.signed, bits, widen_word(t, p), k), "<<")
@@ -166,7 +166,7 @@ int_word :: fn(m: ^Machine, op: tir.BinOp, t: IntW, shift: IntW, p, q: u64, n: ^
             x := sext(p, bits);
             y := sext(q, bits);
             if y is -1 {
-                if x is lo64(bits) { return !m.overflow_trap(n.span, op_sym(op)) }
+                if x is lo64(bits) { return !m.overflow_trap(n.span, tir.binop_symbol(op)) }
                 return if is_div => (0 -% x).bits(u64) & mask else 0
             }
             (if is_div => x / y else x % y).bits(u64) & mask

@@ -376,6 +376,20 @@ pub binop_symbol :: fn(op: BinOp) -> string => match op {
     .Ge => ">=",
 }
 
+/// The operator of `op` in a computed length (§16.5), which traps on overflow.
+pub len_binop :: fn(op: types.LenOp) -> BinOp => match op {
+    .Add => .Add(.Checked),
+    .Sub => .Sub(.Checked),
+    .Mul => .Mul(.Checked),
+    .Shl => .Shl(.Checked),
+    .Div => .Div,
+    .Rem => .Rem,
+    .Shr => .Shr,
+    .And => .BitAnd,
+    .Or => .BitOr,
+    .Xor => .BitXor,
+}
+
 /// Implicit coercions (§6.4), made explicit.
 pub Coercion :: enum {
     IntWiden,

@@ -47,27 +47,41 @@ GM_API int64_t gm_futex_wake(uint32_t *addr, uint32_t n) {
     return 0;
 }
 GM_API uint32_t gm_cpu_count(void) { return 1; }
-#elif !defined(_WIN32)
+#else
 /* ---- threads ---------------------------------------------------------------------------- */
+
+/* POSIX threads, and on Windows threads from _beginthreadex. */
+#ifdef _WIN32
+typedef HANDLE gm_os_thread;
+#else
+typedef pthread_t gm_os_thread;
+#endif
 
 /* `detached` and `finished` are guarded by gm_rt_lock: whichever of the thread's end and
  * the call to detach it comes second frees the record. */
 #ifdef GM_SAFE
-typedef struct { pthread_t t; void (*f)(gm_sptr); gm_sptr arg; int detached, finished; } gm_thread;
+typedef struct { gm_os_thread t; void (*f)(gm_sptr); gm_sptr arg; int detached, finished; } gm_thread;
 #else
-typedef struct { pthread_t t; void (*f)(void *); void *arg; int detached, finished; } gm_thread;
+typedef struct { gm_os_thread t; void (*f)(void *); void *arg; int detached, finished; } gm_thread;
 #endif
 
-/* The stack size of the threads the runtime starts. */
+/* The stack size of the threads the runtime starts (on Windows address space only: the pages
+ * are committed as the stack grows). */
 #define GM_THREAD_STACK_SIZE ((size_t)8 << 20)
 
-static void *gm_thread_main(void *p) {
+/* What thread `t` does, on it. */
+static void gm_thread_body(gm_thread *t) {
     gm_thread_stack();
 #ifdef GM_SAFE
     gm_safe_thread_begin();
 #endif
-    gm_thread *t = (gm_thread *)p;
+#if defined(_WIN32) && defined(GM_NATIVE_CODE) && defined(GM_SAFE)
+    /* A function of the native back end, which takes the pointer as two arguments. (Elsewhere C
+     * passes such a struct in the same way.) */
+    ((void (*)(uintptr_t, uint64_t))t->f)(t->arg.ptr, t->arg.cap);
+#else
     t->f(t->arg);
+#endif
     gm_fiber_pool_free();
 #ifdef GM_SAFE
     gm_safe_thread_end();
@@ -80,7 +94,6 @@ static void *gm_thread_main(void *p) {
         t->finished = 1;
         gm_rt_release();
     }
-    return NULL;
 }
 
 /* The stack of the thread that runs the program's entry function: larger than a
@@ -89,18 +102,81 @@ static void *gm_thread_main(void *p) {
 
 typedef struct { int (*f)(gm_node *); gm_node *cx; int status; } gm_main_call;
 
-static void *gm_main_thread(void *p) {
+static void gm_main_body(gm_main_call *c) {
     gm_thread_stack();
 #ifdef GM_SAFE
     gm_safe_thread_begin();
 #endif
-    gm_main_call *c = (gm_main_call *)p;
     c->status = c->f(c->cx);
     gm_fiber_pool_free();
 #ifdef GM_SAFE
     gm_safe_thread_end();
 #endif
+}
+
+/* A thread's handle names it in this table (see gm_table). */
+static gm_table gm_threads;
+
+/* Starts `t`; 0, or an errno value. */
+static int gm_thread_start(gm_thread *t);
+
+#ifdef GM_SAFE
+GM_API int64_t gm_thread_spawn(gm_sptr f, gm_sptr arg) {
+    void *entry = gm_safe_check_fn(f, 0, NULL, 0, 0);
+    __atomic_store_n(&gm_safe_threaded, 1, __ATOMIC_SEQ_CST);
+    gm_thread *t = (gm_thread *)malloc(sizeof *t);
+    if (t == NULL) return gm_io_error(ENOMEM);
+    t->f = (void (*)(gm_sptr))entry;
+#else
+GM_API int64_t gm_thread_spawn(void *f, void *arg) {
+    gm_thread *t = (gm_thread *)malloc(sizeof *t);
+    if (t == NULL) return gm_io_error(ENOMEM);
+    t->f = (void (*)(void *))f;
+#endif
+    t->arg = arg;
+    t->detached = t->finished = 0;
+    int64_t h = gm_table_add(&gm_threads, t);
+    if (h == 0) {
+        free(t);
+        return gm_io_error(ENOMEM);
+    }
+    int r = gm_thread_start(t);
+    if (r != 0) {
+        gm_rt_acquire();
+        gm_table_take(&gm_threads, h);
+        gm_rt_release();
+        free(t);
+        return gm_io_error(r);
+    }
+    return h;
+}
+
+/* Takes the thread of handle h out of the table; NULL if h is not the handle of a live thread. */
+static gm_thread *gm_thread_take(int64_t h) {
+    gm_rt_acquire();
+    gm_thread *t = (gm_thread *)gm_table_take(&gm_threads, h);
+    gm_rt_release();
+    return t;
+}
+
+#ifndef _WIN32
+static void *gm_thread_main(void *p) {
+    gm_thread_body((gm_thread *)p);
     return NULL;
+}
+
+static void *gm_main_thread(void *p) {
+    gm_main_body((gm_main_call *)p);
+    return NULL;
+}
+
+static int gm_thread_start(gm_thread *t) {
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, GM_THREAD_STACK_SIZE);
+    int r = pthread_create(&t->t, &attr, gm_thread_main, t);
+    pthread_attr_destroy(&attr);
+    return r;
 }
 
 /* Runs entry `f` under context `cx` on a thread of its own and returns its status;
@@ -119,53 +195,6 @@ GM_API int gm_run_main(int (*f)(gm_node *), gm_node *cx) {
     }
     pthread_join(t, NULL);
     return gm_finish_main(c.status);
-}
-
-/* A thread's handle names it in this table (see gm_table). */
-static gm_table gm_threads;
-
-#ifdef GM_SAFE
-GM_API int64_t gm_thread_spawn(gm_sptr f, gm_sptr arg) {
-    void *entry = gm_safe_check_fn(f, 0, NULL, 0, 0);
-    __atomic_store_n(&gm_safe_threaded, 1, __ATOMIC_SEQ_CST);
-    gm_thread *t = (gm_thread *)malloc(sizeof *t);
-    if (t == NULL) return gm_io_error(ENOMEM);
-    t->f = (void (*)(gm_sptr))entry;
-    t->arg = arg;
-#else
-GM_API int64_t gm_thread_spawn(void *f, void *arg) {
-    gm_thread *t = (gm_thread *)malloc(sizeof *t);
-    if (t == NULL) return gm_io_error(ENOMEM);
-    t->f = (void (*)(void *))f;
-    t->arg = arg;
-#endif
-    t->detached = t->finished = 0;
-    int64_t h = gm_table_add(&gm_threads, t);
-    if (h == 0) {
-        free(t);
-        return gm_io_error(ENOMEM);
-    }
-    pthread_attr_t attr;
-    pthread_attr_init(&attr);
-    pthread_attr_setstacksize(&attr, GM_THREAD_STACK_SIZE);
-    int r = pthread_create(&t->t, &attr, gm_thread_main, t);
-    pthread_attr_destroy(&attr);
-    if (r != 0) {
-        gm_rt_acquire();
-        gm_table_take(&gm_threads, h);
-        gm_rt_release();
-        free(t);
-        return gm_io_error(r);
-    }
-    return h;
-}
-
-/* Takes the thread of handle h out of the table; NULL if h is not the handle of a live thread. */
-static gm_thread *gm_thread_take(int64_t h) {
-    gm_rt_acquire();
-    gm_thread *t = (gm_thread *)gm_table_take(&gm_threads, h);
-    gm_rt_release();
-    return t;
 }
 
 GM_API int64_t gm_thread_join(int64_t h) {
@@ -275,64 +304,23 @@ GM_API uint32_t gm_cpu_count(void) {
     return n < 1 ? 1 : (uint32_t)n;
 }
 #else
-/* Windows: threads from _beginthreadex, the futex from WaitOnAddress. */
-
-/* `detached` and `finished` are guarded by gm_rt_lock, as on other systems. */
-#ifdef GM_SAFE
-typedef struct { HANDLE t; void (*f)(gm_sptr); gm_sptr arg; int detached, finished; } gm_thread;
-#else
-typedef struct { HANDLE t; void (*f)(void *); void *arg; int detached, finished; } gm_thread;
-#endif
-
-/* The stack size of the threads the runtime starts (address space only: the pages are
- * committed as the stack grows). */
-#define GM_THREAD_STACK_SIZE ((size_t)8 << 20)
+/* Windows: the futex from WaitOnAddress. */
 
 static unsigned __stdcall gm_thread_main(void *p) {
-    gm_thread_stack();
-#ifdef GM_SAFE
-    gm_safe_thread_begin();
-#endif
-    gm_thread *t = (gm_thread *)p;
-#if defined(GM_NATIVE_CODE) && defined(GM_SAFE)
-    /* A function of the native back end, which takes the pointer as two arguments. (Elsewhere C
-     * passes such a struct in the same way.) */
-    ((void (*)(uintptr_t, uint64_t))t->f)(t->arg.ptr, t->arg.cap);
-#else
-    t->f(t->arg);
-#endif
-    gm_fiber_pool_free();
-#ifdef GM_SAFE
-    gm_safe_thread_end();
-#endif
-    gm_rt_acquire();
-    if (t->detached) {
-        gm_rt_release();
-        free(t);
-    } else {
-        t->finished = 1;
-        gm_rt_release();
-    }
+    gm_thread_body((gm_thread *)p);
     return 0;
 }
 
-/* The stack of the thread that runs the program's entry function: larger than a
- * typical process default, so deep recursion behaves alike on every host. */
-#define GM_MAIN_STACK_SIZE ((size_t)64 << 20)
-
-typedef struct { int (*f)(gm_node *); gm_node *cx; int status; } gm_main_call;
-
 static unsigned __stdcall gm_main_thread(void *p) {
-    gm_thread_stack();
-#ifdef GM_SAFE
-    gm_safe_thread_begin();
-#endif
-    gm_main_call *c = (gm_main_call *)p;
-    c->status = c->f(c->cx);
-    gm_fiber_pool_free();
-#ifdef GM_SAFE
-    gm_safe_thread_end();
-#endif
+    gm_main_body((gm_main_call *)p);
+    return 0;
+}
+
+static int gm_thread_start(gm_thread *t) {
+    uintptr_t h = _beginthreadex(NULL, (unsigned)GM_THREAD_STACK_SIZE, gm_thread_main, t,
+                                 STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
+    if (h == 0) return errno;
+    t->t = (HANDLE)h;
     return 0;
 }
 
@@ -356,52 +344,6 @@ GM_API int gm_run_main(int (*f)(gm_node *), gm_node *cx) {
     WaitForSingleObject((HANDLE)h, INFINITE);
     CloseHandle((HANDLE)h);
     return gm_finish_main(c.status);
-}
-
-/* A thread's handle names it in this table (see gm_table). */
-static gm_table gm_threads;
-
-#ifdef GM_SAFE
-GM_API int64_t gm_thread_spawn(gm_sptr f, gm_sptr arg) {
-    void *entry = gm_safe_check_fn(f, 0, NULL, 0, 0);
-    __atomic_store_n(&gm_safe_threaded, 1, __ATOMIC_SEQ_CST);
-    gm_thread *t = (gm_thread *)malloc(sizeof *t);
-    if (t == NULL) return gm_io_error(ENOMEM);
-    t->f = (void (*)(gm_sptr))entry;
-    t->arg = arg;
-#else
-GM_API int64_t gm_thread_spawn(void *f, void *arg) {
-    gm_thread *t = (gm_thread *)malloc(sizeof *t);
-    if (t == NULL) return gm_io_error(ENOMEM);
-    t->f = (void (*)(void *))f;
-    t->arg = arg;
-#endif
-    t->detached = t->finished = 0;
-    int64_t h = gm_table_add(&gm_threads, t);
-    if (h == 0) {
-        free(t);
-        return gm_io_error(ENOMEM);
-    }
-    uintptr_t th = _beginthreadex(NULL, (unsigned)GM_THREAD_STACK_SIZE, gm_thread_main, t,
-                                  STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
-    if (th == 0) {
-        int e = errno;
-        gm_rt_acquire();
-        gm_table_take(&gm_threads, h);
-        gm_rt_release();
-        free(t);
-        return gm_io_error(e);
-    }
-    t->t = (HANDLE)th;
-    return h;
-}
-
-/* Takes the thread of handle h out of the table; NULL if h is not the handle of a live thread. */
-static gm_thread *gm_thread_take(int64_t h) {
-    gm_rt_acquire();
-    gm_thread *t = (gm_thread *)gm_table_take(&gm_threads, h);
-    gm_rt_release();
-    return t;
 }
 
 GM_API int64_t gm_thread_join(int64_t h) {
@@ -454,7 +396,8 @@ GM_API uint32_t gm_cpu_count(void) {
     DWORD n = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
     return n < 1 ? 1 : (uint32_t)n;
 }
-#endif
+#endif /* _WIN32 */
+#endif /* GM_WASI */
 
 GM_API void gm_sys_write(int32_t fd, const void *p, size_t n) {
     if (fd == 2) gm_write_err((const uint8_t *)p, n);

@@ -32,6 +32,15 @@ pub SafePlace :: enum {
     Mem(ptr: string, key: ViewKey),
 }
 
+/// The part at offset `off` of the place `sp`.
+part_at :: fn(sp: SafePlace, off: u64) -> SafePlace needs Alloc {
+    if off is 0 { return sp }
+    match sp {
+        .Val(b, cap, clen, cur) => .Val(b: b, c: cap, c_len: clen, off: if cur is "0" => str.format("{}", off) else str.format("({} + {})", cur, off)),
+        .Mem(ptr, key) => .Mem(str.format("gm_safe_ptr_add({}, {})", ptr, off), key),
+    }
+}
+
 /// True if values of `t` travel in flight as a shadow-bearing blob `gm_sb<S>_<A>`.
 safe_sb :: fn(ty: ^CTypes, t: Ty) -> bool needs Alloc =>
     ty.safe and ty.repr(t) is .Blob and ty.lay.may_hold_pointers(t) and ty.size(t) > 0
@@ -531,12 +540,7 @@ lc_safe_place :: fn(c: ^LirC, p: ^const lir.Place, span: source.Span) -> Unsup!S
     rawptr_ty := fg.g.prog.s.tys.intern(.Rawptr);
     for n, x in enumerate(p.proj) {
         match x {
-            .Field(_, off) => .Payload(off, _) => if off is not 0 {
-                sp = match sp {
-                    .Val(b, cap, clen, cur) => .Val(b: b, c: cap, c_len: clen, off: if cur is "0" => str.format("{}", off) else str.format("({} + {})", cur, off)),
-                    .Mem(sptr, key) => .Mem(str.format("gm_safe_ptr_add({}, {})", sptr, off), key),
-                }
-            }
+            .Field(_, off) => .Payload(off, _) => { sp = sp.part_at(off) }
             .Elem(i, size) => .Step(i, size) => {
                 delta := str.format("((uintptr_t){} * {})", c.lc_val(i), size);
                 sp = match sp {
@@ -726,11 +730,7 @@ safe_opt_present :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, span: source.Span) -> s
     }
     off := fg.g.ty.offsets(t)[1];
     u8_ty := fg.g.ty.int_ty(false, 8);
-    sp_flag: SafePlace = match sp {
-        .Val(b, cap, clen, cur) => .Val(b: b, c: cap, c_len: clen, off: if cur is "0" => str.format("{}", off) else str.format("({} + {})", cur, off)),
-        .Mem(sptr, key) => .Mem(if off is 0 => sptr else str.format("gm_safe_ptr_add({}, {})", sptr, off), key),
-    };
-    fl := fg.safe_load(sp_flag, u8_ty, span);
+    fl := fg.safe_load(sp.part_at(off), u8_ty, span);
     str.format("({} != 0)", fl)
 }
 
@@ -738,11 +738,7 @@ safe_opt_present :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, span: source.Span) -> s
 safe_res_is_err :: fn(fg: ^FnGen, sp: SafePlace, t: Ty, span: source.Span) -> string needs sema.Load {
     off := fg.g.ty.offsets(t)[0];
     u8_ty := fg.g.ty.int_ty(false, 8);
-    sp_flag: SafePlace = match sp {
-        .Val(b, cap, clen, cur) => .Val(b: b, c: cap, c_len: clen, off: if cur is "0" => str.format("{}", off) else str.format("({} + {})", cur, off)),
-        .Mem(sptr, key) => .Mem(if off is 0 => sptr else str.format("gm_safe_ptr_add({}, {})", sptr, off), key),
-    };
-    fl := fg.safe_load(sp_flag, u8_ty, span);
+    fl := fg.safe_load(sp.part_at(off), u8_ty, span);
     str.format("({} != 0)", fl)
 }
 

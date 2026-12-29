@@ -666,20 +666,7 @@ ConstStr :: enum {
 
 /// `@max_value(t)` or (not `max`) `@min_value(t)` of an integer type `t`, else `null`.
 int_limit :: fn(s: ^Sema, t: Ty, max: bool) -> ?bigint.Int needs Alloc {
-    signed := false;
-    bits: u64 = 0;
-    match s.tys.kind(t) {
-        .Int(sg, b) => {
-            signed = sg;
-            bits = u64(b)
-        }
-        .Usize => { bits = u64(s.l.target.ptr_bits()) }
-        .Isize => {
-            signed = true;
-            bits = u64(s.l.target.ptr_bits())
-        }
-        _ => return null,
-    }
+    (signed, bits) := s.int_shape(t) or return null;
     magnitude := bits - u64(signed);
     if max { return bigint.sub(bigint.shl(bigint.one(), magnitude), bigint.one()) }
     if signed { return bigint.neg(bigint.shl(bigint.one(), magnitude)) }

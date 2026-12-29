@@ -1066,16 +1066,7 @@ declare_generic_alias :: fn(s: ^Sema, module: usize, name: string, f: ^const ast
             s.error(p.span, "the parameters of a type function are compile-time without `const`, as a generic type's are (§16.4)");
             return .Error
         }
-        kind := s.param_kind_of(module, &p);
-        for n in p.names {
-            pid := s.new_param(n.name, kind);
-            params.push(pid);
-            defaults.push(p.default);
-            match kind {
-                .Value(_) => s.value_scope.push(ValueScoped(name: n.name, param: pid)),
-                _ => s.type_params.push(Scoped(name: n.name, ty: s.tys.param(pid))),
-            }
-        }
+        s.scope_param(module, &p, &params, &defaults)
     }
     t := s.resolve_type(module, body);
     if s.tys.is_error(t) { return .Error }

@@ -568,6 +568,20 @@ trap_if :: fn(e: ^Emitter, code: u8, i: ^const Ins, pos: u32) needs Alloc {
     e.jump_if(code, l)
 }
 
+/// Moves the values that the return `i` gives into the registers of results.
+return_values :: fn(e: ^Emitter, i: ^const Ins, at: u32) needs Alloc {
+    ms := list(PMove);
+    if i.a is not NONE { ms.push(PMove(dst: .Reg(e.cpu.result_reg(i.ty, .None)), src: e.loc(i.a, at), float: is_float_mt(i.ty))) }
+    if i.b is not NONE { ms.push(PMove(dst: .Reg(e.cpu.result_reg(i.ty2, i.ty)), src: e.loc(i.b, at), float: is_float_mt(i.ty2))) }
+    e.parallel(ms.items, false)
+}
+
+/// The trap `i`, which is reached always.
+trap_always :: fn(e: ^Emitter, i: ^const Ins, at: u32) needs Alloc {
+    where_ :: fn(x: u32) -> ?Loc => if x is NONE => null else e.loc(x, at);
+    e.report(&e.f.sites[i.x], where_(i.a), where_(i.b), where_(i.c))
+}
+
 /// The call that reports the failure at `site`.
 report :: fn(e: ^Emitter, site: ^const Site, a, b, c: ?Loc) needs Alloc {
     ms := list(PMove);

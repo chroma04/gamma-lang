@@ -430,7 +430,7 @@ dv_scan_expr :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) needs Alloc {
                 out.shared[l] = true
             })
         }
-        .AddrOf(p) => .AddrOfTemp(p) => .StaticTemp(p) => if l? = root_local(s, p) {
+        .AddrOf(p) => .AddrOfTemp(p) => .StaticTemp(p) => if l? = s.root_local(p) {
             if e.addr() not in out.followed { out.shared[l] = true }
             out.tracked[l] = false;
             out.addressed[l] = true;
@@ -476,7 +476,7 @@ dv_scan_arg :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) needs Alloc {
     x := dv_bare(e);
     match x.kind {
         .AddrOf(p) => .AddrOfTemp(p) => .StaticTemp(p) => {
-            if l? = root_local(s, p) { out.tracked[l] = false }
+            if l? = s.root_local(p) { out.tracked[l] = false }
             tir.for_each_child(p, fn(c: ^Expr) { dv_scan_expr(s, c, out) })
         }
         .Slice(sl) => if s.tys.kind(sl.base.ty) in (.Array(_), .ParamArray(_)) and d_root(s, sl.base) is not null {
@@ -492,7 +492,7 @@ dv_scan_arg :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) needs Alloc {
 /// address it takes.
 dv_assigned :: fn(s: ^Sema, e: ^Expr, f: fn(l: u32)) {
     place :: fn(p: ^Expr) {
-        if l? = root_local(s, p) { f(l) }
+        if l? = s.root_local(p) { f(l) }
     };
     stmts :: fn(b: ^tir.Block) {
         for x in b.stmts {

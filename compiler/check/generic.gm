@@ -718,15 +718,7 @@ generic_fn_from_expected :: fn(cx: ^FnCx, f: u32, expect: ?Ty, span: source.Span
         if cx.s.param_kind(pid) is .Value(_) { return null }
         targs.push(sema.bound_to(binds.items, pid) or return null)
     }
-    for k, pid in enumerate(sig.generics) {
-        t := targs[k];
-        if part? = cx.s.second_class_part(t) { cx.error(span, cx.s.not_first_class(t, part)) }
-        for c in cx.s.param_constraints(pid) {
-            if not cx.s.satisfies(t, c, cx.module) {
-                cx.error(span, str.format("`{}` does not satisfy `{}({})` required by this function{}", cx.show(t), sema.constraint_name(c), cx.s.tys.param_name(pid), cx.s.unsatisfied_reason(t, c, cx.module)))
-            }
-        }
-    }
+    _ = cx.check_generic_constraints(&sig, targs.items, span);
     cx.fn_ref(cx.s.instantiate(f, targs.items, span), span)
 }
 

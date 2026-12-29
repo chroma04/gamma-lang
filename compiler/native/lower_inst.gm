@@ -90,14 +90,6 @@ val_now :: fn(b: ^Body, v: lir.Value) -> Val needs Alloc {
     b.val(v)
 }
 
-/// Whether `op` writes no memory.
-reads_only :: fn(op: ^const lir.Op) -> bool => match op^ {
-    .Move(_) => .Load(_) => .AddrOf(_) => .Bin(_) => .Un(_) => .Eq(_) => .Coerce(_) => .Aggregate(_) => .Str(_) => .Fill(_) => true,
-    .MakeSlice(_) => .Variant(_) => .Wrap(_) => .FnRef(_) => .Template(_) => .IsPresent(_) => .TagIs(_) => .Check(_) => .Br(_) => .BrIf(_) => true,
-    .In(_) => .BitsGet(_) => .BitsSet(_) => .End(_) => true,
-    _ => false,
-}
-
 // ---------------------------------------------------------------------------------
 // Places
 // ---------------------------------------------------------------------------------
@@ -365,7 +357,7 @@ nested :: fn(b: ^Body, xs: []const lir.Inst) needs sema.Load {
 
 inst_flush :: fn(b: ^Body, i: ^const lir.Inst) needs sema.Load {
     keep := list(u32);
-    if not reads_only(&i.op) {
+    if not lir.reads_only(&i.op) {
         match i.op {
             // A value stored or returned is read in place as it is written.
             .Store(_, .Temp(t)) => .Return(.Temp(t)) => if b.uses[t] is 1 { keep.push(t) }
@@ -806,37 +798,14 @@ block_inst :: fn(b: ^Body, at: usize, l: u32, body: []const lir.Inst) needs sema
 
 /// The body of block `l`, with a rung for branches to its end that cross a deferred statement.
 block_body :: fn(b: ^Body, at: usize, l: u32, body: []const lir.Inst) needs sema.Load {
-    target := crosses_defer(body, l);
-    if target { b.scopes.push(new_scope(.With(exit_label(l), b.labels[l]))) }
-    defers := has_defer(body);
+    target := lir.crosses_defer(body, l);
+    if target { b.scopes.push(new_scope(.With(lir.exit_label(l), b.labels[l]))) }
+    defers := lir.has_defer(body);
     if defers { b.scopes.push(new_scope(.Block, at)) }
     b.nested(body);
     if defers { b.end_defers() }
     if target {
         s := b.scopes.pop()?;
         b.end_scope(s)
-    }
-}
-
-/// How many times each temporary of `lf` is read.
-count_uses :: fn(lf: ^const lir.Func) -> []u32 needs Alloc {
-    uses := make_fill(lf.temps.len, u32(0));
-    add_uses(lf.body, uses);
-    uses
-}
-
-add_uses :: fn(xs: []const lir.Inst, uses: []u32) {
-    for k in 0..xs.len {
-        i := &xs[k];
-        lir.for_each_value(&i.op, fn(v: lir.Value) { if .Temp(t) = v { uses[t] += 1 } });
-        lir.for_each_place(&i.op, fn(p: ^const lir.Place) { if .Deref(t) = p.base { uses[t] += 1 } });
-        match i.op {
-            .Block(_, c) => .Loop(_, c) => .DebugOnly(c) => .Defer(_, c) => add_uses(c, uses),
-            .If(_, a, c) => .With(_, _, a, _, c) => {
-                add_uses(a, uses);
-                add_uses(c, uses)
-            }
-            _ => {}
-        }
     }
 }

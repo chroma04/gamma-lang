@@ -105,15 +105,7 @@ construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const
             }
         }
     }
-    out_of_order := false;
-    for k in 1..written.len.max(1) {
-        if written[k - 1] > written[k] { out_of_order = true }
-    }
-    if out_of_order {
-        for w in written {
-            if v? = slots[w] { slots[w] = cx.bind_temp(v, &stmts) }
-        }
-    }
+    cx.keep_written_order(written.items, slots.items, &stmts);
     missing := list(u8);
     for i, n in enumerate(names.items) {
         if slots[i] is null {

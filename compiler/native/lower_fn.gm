@@ -161,14 +161,7 @@ note_captures :: fn(g: ^Gen, f: u32, e: ^tir.Expr) needs Alloc {
 // ---------------------------------------------------------------------------------
 
 /// Whether function `f` takes no environment and no handler context.
-is_plain :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
-    def := g.prog.func(f);
-    match def.kind {
-        .Foreign(_) => true,
-        .Named => .Literal => def.parent is null and lir.within_sys(g.prog, &def.effects),
-        .Clause => false,
-    }
-}
+is_plain :: fn(g: ^Gen, f: u32) -> bool needs Alloc => lir.is_plain(g.prog, f)
 
 /// Whether calls through a function pointer of type `t` (or an optional one) use the C calling
 /// convention.
@@ -1048,7 +1041,7 @@ set_up :: fn(b: ^Body, lf: ^const lir.Func) needs sema.Load {
     }
     b.temps = make_fill(lf.temps.len, Val.Unit);
     b.lazy = make_fill(lf.temps.len, NONE);
-    b.uses = count_uses(lf);
+    b.uses = lir.temp_uses(lf);
     b.str_bytes = make_fill(T: ?[]const u8, lf.temps.len, null);
     b.labels = make_fill(usize(lf.labels), NONE);
     for l in 0..b.labels.len { b.labels[l] = b.fresh() }
@@ -1347,9 +1340,6 @@ exit_to :: fn(b: ^Body, kind: i64, frame: u32, label: u32, is_err: u32) needs Al
     b.goto(b.ladder())
 }
 
-/// The label in `gm_unw` of an exit to the end of LIR's block `l`, apart from TIR's labels.
-exit_label :: fn(l: u32) -> u32 => 0x4000_0000 + l
-
 /// Goes to the end of LIR's block `l`.
 break_to :: fn(b: ^Body, l: u32) needs Alloc {
     i := b.open.len;
@@ -1362,55 +1352,12 @@ break_to :: fn(b: ^Body, l: u32) needs Alloc {
             for k in o.depth..b.scopes.len { if b.scopes[k].kind is .Block and b.scopes[k].defers.len > 0 { crossing = true } }
         }
         if crossing {
-            b.exit_to(EXIT_BREAK, b.frame_addr, b.int(i64(exit_label(l))), NONE);
+            b.exit_to(EXIT_BREAK, b.frame_addr, b.int(i64(lir.exit_label(l))), NONE);
             return
         }
         break
     }
     b.goto(b.labels[l])
-}
-
-/// Whether a branch in `xs` to the end of block `l` may cross a deferred statement, or leaves
-/// the body of a `with … on`.
-crosses_defer :: fn(xs: []const lir.Inst, l: u32) -> bool {
-    found := Crossing();
-    find_crossing(xs, l, false, &found);
-    (found.defer_ and found.br) or found.out
-}
-
-/// What `crosses_defer` looks for: a deferred statement, a branch, and one that leaves the
-/// body of a `with … on`.
-Crossing :: struct {
-    defer_: bool = false,
-    br: bool = false,
-    out: bool = false,
-}
-
-find_crossing :: fn(xs: []const lir.Inst, l: u32, on: bool, found: ^Crossing) {
-    for x in xs {
-        match x.op {
-            .Defer(_) => { found.defer_ = true }
-            .Br(t) => .BrIf(_, _, t) => if t is l {
-                found.br = true;
-                if on { found.out = true }
-            }
-            .Block(_, c) => .Loop(_, c) => .DebugOnly(c) => find_crossing(c, l, on, found),
-            .If(_, a, c) => {
-                find_crossing(a, l, on, found);
-                find_crossing(c, l, on, found)
-            }
-            .With(_, _, a, w, c) => {
-                find_crossing(a, l, on, found);
-                find_crossing(c, l, on or w is not null, found)
-            }
-            _ => {}
-        }
-    }
-}
-
-has_defer :: fn(xs: []const lir.Inst) -> bool {
-    for x in xs { if x.op is .Defer(_) { return true } }
-    false
 }
 
 // ---------------------------------------------------------------------------------

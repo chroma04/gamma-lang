@@ -1,0 +1,20 @@
+// The steps of the structural hash (§16.8), for the evaluator and the interpreter. The C and
+// native back ends' `gm_mix64` (`cgen/helpers.gm`, `runtime/`) gives the same words.
+
+/// Mixes the word `x` into the hash `h`.
+pub hash_word :: fn(h: ^u64, x: u64) {
+    p := u128(h^ ~ x) *% 0x9E3779B97F4A7C15;
+    h^ = p.wrap(u64) ~ (p >> 64).wrap(u64)
+}
+
+/// Mixes `bytes` into `h` as little-endian words of eight, the last one of the bytes that
+/// are left.
+pub hash_bytes :: fn(h: ^u64, bytes: []const u8) {
+    i: usize = 0;
+    while i < bytes.len {
+        w: u64 = 0;
+        for k in 0..(bytes.len - i).min(8) { w |= u64(bytes[i + k]) << u64(k * 8) }
+        hash_word(h, w);
+        i += 8
+    }
+}

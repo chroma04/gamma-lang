@@ -98,6 +98,21 @@ member_ty :: fn(kind: AdtKind, i: usize) -> ?Ty => match kind {
     .Union(_, variants) => variants[i].payload,
 }
 
+/// Declares the compile-time parameters that `p` names, of a type or a type function (§16.4),
+/// in the current scope, and adds them and their defaults to `params` and `defaults`.
+scope_param :: fn(s: ^Sema, module: usize, p: ^const ast.Param, params: ^List(u32), defaults: ^List(?^ast.Expr)) needs Load {
+    kind := s.param_kind_of(module, p);
+    for n in p.names {
+        pid := s.new_param(n.name, kind);
+        params.push(pid);
+        defaults.push(p.default);
+        match kind {
+            .Value(_) => s.value_scope.push(ValueScoped(name: n.name, param: pid)),
+            _ => s.type_params.push(Scoped(name: n.name, ty: s.tys.param(pid))),
+        }
+    }
+}
+
 declare_adt_in :: fn(s: ^Sema, module: usize, decl: ?usize, name: string, lit: ^const ast.Expr, local: bool) -> Ty needs Load {
     attrs := empty_slice(ast.Attribute);
     inner := lit;
@@ -119,18 +134,7 @@ declare_adt_in :: fn(s: ^Sema, module: usize, decl: ?usize, name: string, lit: ^
     mark := s.scope_mark();
     generics := list(u32);
     defaults := list(?^ast.Expr);
-    for p in params or empty_slice(ast.Param) {
-        kind := s.param_kind_of(module, &p);
-        for n in p.names {
-            pid := s.new_param(n.name, kind);
-            generics.push(pid);
-            defaults.push(p.default);
-            match kind {
-                .Value(_) => s.value_scope.push(ValueScoped(name: n.name, param: pid)),
-                _ => s.type_params.push(Scoped(name: n.name, ty: s.tys.param(pid))),
-            }
-        }
-    }
+    for p in params or empty_slice(ast.Param) { s.scope_param(module, &p, &generics, &defaults) }
     s.adts[id].params = generics.items;
     s.adts[id].param_defaults = defaults.items;
     // The type is usable (through pointers) by its own fields.
@@ -469,22 +473,17 @@ union_kind :: fn(s: ^Sema, module: usize, id: u32, u: ^const ast.UnionLit, attrs
     .Union(tag, variants.items)
 }
 
+/// Whether the integer type `t` is signed, and its size in bits; `null` for another type.
+pub int_shape :: fn(s: ^const Sema, t: Ty) -> ?(bool, u64) => match s.tys.kind(t) {
+    .Int(signed, bits) => (signed, u64(bits)),
+    .Usize => (false, u64(s.l.target.ptr_bits())),
+    .Isize => (true, u64(s.l.target.ptr_bits())),
+    _ => null,
+}
+
 /// Whether the integer `v` is a value of the integer type `t`.
 pub int_fits :: fn(s: ^const Sema, v: bigint.Int, t: Ty) -> bool needs Alloc {
-    signed := false;
-    bits: u64 = 0;
-    match s.tys.kind(t) {
-        .Int(sg, b) => {
-            signed = sg;
-            bits = u64(b)
-        }
-        .Usize => { bits = u64(s.l.target.ptr_bits()) }
-        .Isize => {
-            signed = true;
-            bits = u64(s.l.target.ptr_bits())
-        }
-        _ => return false,
-    }
+    (signed, bits) := s.int_shape(t) or return false;
     if v.is_negative() {
         if not signed { return false }
         // -2^(bits-1) <= v

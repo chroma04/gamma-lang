@@ -35,6 +35,13 @@ count_reads :: fn(f: ^const Fn) -> []u32 needs Alloc {
     uses
 }
 
+/// Puts index arithmetic of the load or store `j` into its address, and stores a value without
+/// the extension of its bits, since those that are not stored do not matter.
+fold_access :: fn(f: ^Fn, m: ^Module, j: ^Ins) needs Alloc {
+    fold_index(f, m, j);
+    while j.op is .Store and j.c is not NONE and f.ins[j.c].op is .Ext and mt_size(f.ins[j.c].ty) >= mt_size(j.ty) and not is_float_mt(j.ty) { j.c = f.ins[j.c].a }
+}
+
 /// Appends instruction `v` to `out`, in the form that the emitter knows.
 expand :: fn(f: ^Fn, m: ^Module, v: u32, out: ^List(u32), uses: []const u32) needs Alloc {
     add :: fn(i: Ins) -> u32 needs Alloc {
@@ -46,9 +53,7 @@ expand :: fn(f: ^Fn, m: ^Module, v: u32, out: ^List(u32), uses: []const u32) nee
     match i.op {
         .Load => .Store => {
             j := i;
-            fold_index(f, m, &j);
-            // The bits that are not stored do not matter.
-            while j.op is .Store and j.c is not NONE and f.ins[j.c].op is .Ext and mt_size(f.ins[j.c].ty) >= mt_size(j.ty) and not is_float_mt(j.ty) { j.c = f.ins[j.c].a }
+            fold_access(f, m, &j);
             if j.op is .Store and j.c is not NONE and f.ins[j.c].op is .Fconst and j.ty is not .V128 {
                 bits := f.ins[j.c].imm;
                 if j.ty is .F32 or fits32(bits) {

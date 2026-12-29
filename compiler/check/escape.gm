@@ -73,7 +73,7 @@ escaping :: fn(s: ^Sema, def: ^const tir.FnDef, e: ^Expr, found: ^List(Escape)) 
         }
         _ => return,
     }
-    local := root_local(s, place) or return;
+    local := s.root_local(place) or return;
     name := def.locals[local].name;
     if name is TEMP_ARRAY {
         found.push(Escape(span: e.span, message: str.format("this returns {} a temporary array, which dies when the function returns (§15.1)", what)));
@@ -170,17 +170,6 @@ uses_local :: fn(s: ^Sema, e: ^Expr, levels: u32, locals: []const u32) -> ?u32 {
 literal_uses :: fn(s: ^Sema, f: u32, levels: u32, locals: []const u32) -> ?u32 {
     body := s.defs[f].body or return null;
     uses_local(s, body, levels + 1, locals)
-}
-
-/// The local whose storage the place `e` is part of, if it is one of the function's own.
-root_local :: fn(s: ^Sema, e: ^Expr) -> ?u32 {
-    match e.kind {
-        .Local(l) => return l,
-        .Field(base, _) => return root_local(s, base),
-        .Index(base, _, _) => if s.tys.kind(base.ty) is .Array(_) { return root_local(s, base) }
-        _ => {}
-    }
-    null
 }
 
 /// Calls `f` with each expression in `e` that takes an address inside a field of a

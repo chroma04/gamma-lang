@@ -79,12 +79,17 @@ lc_exit :: fn(c: ^LirC, kind: lir.Exit, v: ?lir.Value) -> Unsup!() needs sema.Lo
     }
 }
 
-/// Whether `insts` has a `Defer` directly in it.
-has_defer :: fn(insts: []const lir.Inst) -> bool {
-    for x in insts {
-        if x.op is .Defer(_) { return true }
+/// Ends the innermost scope, a block with deferred statements: leaving it normally runs the
+/// plain ones (not the errdefers), last first.
+end_defers :: fn(fg: ^FnGen) needs sema.Load {
+    popped := fg.scopes.pop()?;
+    k := popped.defers.len;
+    while k > 0 {
+        k -= 1;
+        d := popped.defers[k];
+        if not d.is_err { fg.defer_body(null, d, false) }
     }
-    false
+    fg.end_scope(popped, true)
 }
 
 /// A jump to the end of LIR block `l`: through the ladder if it crosses deferred statements.
@@ -97,7 +102,7 @@ lc_br :: fn(c: ^LirC, l: u32) needs sema.Load {
         if o.label is not l { continue }
         // Out of the body of a `with … on`, to the rung of the block (`crosses_defer`).
         if o.level < c.outline_level {
-            fg.start_exit(.Break, "(&F.h)", str.format("{}", exit_label(l)), "0");
+            fg.start_exit(.Break, "(&F.h)", str.format("{}", lir.exit_label(l)), "0");
             return
         }
         crossing := false;
@@ -106,7 +111,7 @@ lc_br :: fn(c: ^LirC, l: u32) needs sema.Load {
             if s.kind is .Block and s.defers.len > 0 { crossing = true }
         }
         if crossing {
-            fg.start_exit(.Break, "(&F.h)", str.format("{}", exit_label(l)), "0");
+            fg.start_exit(.Break, "(&F.h)", str.format("{}", lir.exit_label(l)), "0");
             return
         }
         // Out of a helper (`lc_outline`): the caller jumps.
@@ -222,21 +227,12 @@ lc_outline_body :: fn(c: ^LirC, i: ^const lir.Inst, l: u32, tl: u32, body: []con
         }
         fg.out.extend("#define F (*gm_Fp)\n");
         c.open.push(OpenBlock(label: l, depth: fg.scopes.len, level: c.outline_level));
-        target := crosses_defer(body, l);
-        if target { fg.scopes.push(fg.with_scope(exit_label(l), c.labels[l])) }
-        defers := has_defer(body);
+        target := lir.crosses_defer(body, l);
+        if target { fg.scopes.push(fg.with_scope(lir.exit_label(l), c.labels[l])) }
+        defers := lir.has_defer(body);
         if defers { fg.scopes.push(fg.block_scope(i)) }
         r := c.lc_list(body);
-        if defers {
-            popped := fg.scopes.pop()?;
-            k := popped.defers.len;
-            while k > 0 {
-                k -= 1;
-                d := popped.defers[k];
-                if not d.is_err { fg.defer_body(null, d, false) }
-            }
-            fg.end_scope(popped, true)
-        }
+        if defers { fg.end_defers() }
         if target {
             popped := fg.scopes.pop()?;
             fg.end_scope(popped, true)

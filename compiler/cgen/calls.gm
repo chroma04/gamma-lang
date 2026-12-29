@@ -117,7 +117,7 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string, arg_tys: []const
             chosen_spec = s;
             name = fg.g.queue_spec(f, s)
         } else {
-            name = fg.g.callee_name(f)
+            name = fg.g.fn_name(f)
         }
     }
     tys := list(Ty);

@@ -6,23 +6,6 @@ ast :: import "../ast"
 // Operators
 // ---------------------------------------------------------------------------------
 
-op_sym :: fn(op: tir.BinOp) -> string => match op {
-    .Add(_) => "+",
-    .Sub(_) => "-",
-    .Mul(_) => "*",
-    .Shl(_) => "<<",
-    .Div => "/",
-    .Rem => "%",
-    .Shr => ">>",
-    .BitAnd => "&",
-    .BitOr => "|",
-    .BitXor => "~",
-    .Lt => "<",
-    .Le => "<=",
-    .Gt => ">",
-    .Ge => ">=",
-}
-
 is_cmp :: fn(op: tir.BinOp) -> bool => match op {
     .Lt => .Le => .Gt => .Ge => true,
     _ => false,
@@ -46,7 +29,7 @@ binop :: fn(m: ^Machine, span: source.Span, op: tir.BinOp, lt, rt, res_ty: Ty, x
                 .Sub(_) => p - q,
                 .Mul(_) => p * q,
                 .Div => p / q,
-                _ => return !m.trap(span, str.format("operator `{}` is not defined on floats", op_sym(op))),
+                _ => return !m.trap(span, str.format("operator `{}` is not defined on floats", tir.binop_symbol(op))),
             };
             m.put_float(lt, r, dst)
         }
@@ -74,10 +57,10 @@ binop :: fn(m: ^Machine, span: source.Span, op: tir.BinOp, lt, rt, res_ty: Ty, x
             }
         }
         .Adt(_, _) => {
-            u := m.bits_struct_ty(lt) or return !m.trap(span, str.format("operator `{}` is not defined on {}", op_sym(op), m.s.show(lt)));
+            u := m.bits_struct_ty(lt) or return !m.trap(span, str.format("operator `{}` is not defined on {}", tir.binop_symbol(op), m.s.show(lt)));
             m.int_binop(span, op, u, u, u, x, y, dst)
         }
-        _ => !m.trap(span, str.format("operator `{}` is not defined on {}", op_sym(op), m.s.show(lt))),
+        _ => !m.trap(span, str.format("operator `{}` is not defined on {}", tir.binop_symbol(op), m.s.show(lt))),
     }
 }
 

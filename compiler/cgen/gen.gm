@@ -841,19 +841,8 @@ gen_entry :: fn(g: ^Gen, entry: u32, n: usize) -> Unsup!string needs sema.Load {
 // Calling conventions
 // ---------------------------------------------------------------------------------
 
-/// Whether `f` has the plain C calling convention: a function (or non-capturing literal)
-/// whose effects are at most `{Sys}`, so it can be a C callback (§19.1).
-is_plain :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
-    def := g.prog.func(f);
-    match def.kind {
-        .Foreign(_) => true,
-        .Named => .Literal => def.parent is null and lir.within_sys(g.prog, &def.effects),
-        .Clause => false,
-    }
-}
-
-/// The C name used to call `f`: foreign functions have a private alias.
-callee_name :: fn(g: ^Gen, f: u32) -> string needs Alloc => g.fn_name(f)
+/// Whether `f` has the plain C calling convention.
+is_plain :: fn(g: ^Gen, f: u32) -> bool needs Alloc => lir.is_plain(g.prog, f)
 
 /// Whether plain function `f` needs a separate C-ABI entry point: its own signature
 /// passes large values by address or returns a large value through `gm_out`, so C code
@@ -872,7 +861,7 @@ needs_wrapper :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
 /// function (see `needs_wrapper`), else the name it is called by.
 addr_name :: fn(g: ^Gen, f: u32) -> string needs Alloc {
     if g.needs_wrapper(f) { return str.format("{}_c", g.fn_name(f)) }
-    g.callee_name(f)
+    g.fn_name(f)
 }
 
 /// Declares foreign function `f` under a private name bound to its symbol, so it cannot

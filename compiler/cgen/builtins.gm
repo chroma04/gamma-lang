@@ -405,54 +405,14 @@ atomic :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys: []const
         } else {
             fg.linef("gm_safe_check_out({}, {}, {});", v0, sz, loc)
         }
-        p := str.format("(({} *){}.ptr)", c, v0);
-        return match op {
-            .VolatileLoad => fg.tmp(t, str.format("*(volatile {} *){}.ptr", c, v0)),
-            .VolatileStore => {
-                fg.linef("*(volatile {} *){}.ptr = {};", c, v0, vals[1]);
-                fg.unit()
-            }
-            .AtomicLoad => fg.tmp(t, str.format("__atomic_load_n({}, {})", p, ords[0])),
-            .AtomicStore => {
-                fg.linef("__atomic_store_n({}, {}, {});", p, vals[1], ords[0]);
-                fg.unit()
-            }
-            .AtomicSwap => fg.tmp(t, str.format("__atomic_exchange_n({}, {}, {})", p, vals[1], ords[0])),
-            .AtomicCas => {
-                exp := fg.tmp(elem, vals[1]);
-                ok := fg.tmp(fg.g.ty.bool_ty(), str.format("__atomic_compare_exchange_n({}, &{}, {}, 0, {}, {})", p, exp, vals[2], ords[0], ords[1]));
-                res := fg.tmp_uninit(t);
-                none := fg.make_none(t);
-                some := fg.make_some(t, exp);
-                fg.linef("{} = {} ? {} : {};", res, ok, none, some);
-                res
-            }
-            .AtomicRmw(rmw) => {
-                f: ?string = match rmw {
-                    .Add => "__atomic_fetch_add",
-                    .Sub => "__atomic_fetch_sub",
-                    .And => "__atomic_fetch_and",
-                    .Or => "__atomic_fetch_or",
-                    .Xor => "__atomic_fetch_xor",
-                    .Max => .Min => null,
-                };
-                if fname? = f {
-                    return fg.tmp(t, str.format("{}({}, {}, {})", fname, p, vals[1], ords[0]))
-                }
-                cmp := if rmw is .Max => ">" else "<";
-                old := fg.tmp(elem, str.format("__atomic_load_n({}, __ATOMIC_RELAXED)", p));
-                v := vals[1];
-                fg.linef("while (!__atomic_compare_exchange_n({}, &{}, {} {} {} ? {} : {}, 1, {}, __ATOMIC_RELAXED)) {{}}", p, old, v, cmp, old, v, old, ords[0]);
-                old
-            }
-            _ => @unreachable(),
-        }
     }
-    p := str.format("(({} *){})", c, v0);
+    // Where the memory is, as a C pointer.
+    raw := if fg.g.opts.safe => str.format("{}.ptr", v0) else v0;
+    p := str.format("(({} *){})", c, raw);
     match op {
-        .VolatileLoad => fg.tmp(t, str.format("*(volatile {} *){}", c, v0)),
+        .VolatileLoad => fg.tmp(t, str.format("*(volatile {} *){}", c, raw)),
         .VolatileStore => {
-            fg.linef("*(volatile {} *){} = {};", c, v0, vals[1]);
+            fg.linef("*(volatile {} *){} = {};", c, raw, vals[1]);
             fg.unit()
         }
         .AtomicLoad => fg.tmp(t, str.format("__atomic_load_n({}, {})", p, ords[0])),

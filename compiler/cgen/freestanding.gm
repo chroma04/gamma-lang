@@ -21,7 +21,7 @@ gen_trap_hook :: fn(g: ^Gen) -> Unsup!string needs sema.Load {
     loc_align := g.ty.align(loc_ty).max(1);
     offs := g.ty.offsets(loc_ty);
     loc_arg: string = if g.ty.by_ref(loc_ty) => "loc" else str.format("GM_LD({}, loc)", g.ty.cty(loc_ty));
-    name := g.callee_name(hook);
+    name := g.fn_name(hook);
     s := list(u8);
     s.write("static _Noreturn void gm_trap_hook_call(const uint8_t *msg, size_t len, const char *file, uint32_t line, uint32_t col) {{\n");
     if g.opts.safe {
