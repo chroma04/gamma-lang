@@ -144,6 +144,7 @@ all_of :: fn(T: type) needs Out where Int(T) {
 /// has.
 searches :: fn(T: type) needs Out + Alloc where Int(T) {
     a := list(T);
+    defer a.deinit();
     for _ in 0..9000 { a.push(1) }
     h: u64 = 0;
     for from in 0..40 {
