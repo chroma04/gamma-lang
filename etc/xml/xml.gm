@@ -17,16 +17,20 @@
 //! }
 //! ```
 //!
-//! The parser checks that the document is well formed: one root element, matching tags,
-//! quoted attributes without duplicates, and known entity and character references (the
-//! five predefined entities and `&#…;`). It skips the XML declaration, comments,
-//! processing instructions and the document type declaration, and does not read external
-//! entities (so it is safe on untrusted input). CDATA sections become text. Whitespace
-//! between elements is kept as text nodes unless `Options(keep_whitespace: false)`
-//! drops the ones that are only whitespace. Names keep their namespace prefixes
+//! The parser takes UTF-8 and checks that the document is well formed: one root element,
+//! matching tags, quoted attributes without duplicates, characters that XML allows, and
+//! known entity and character references (the five predefined entities and `&#…;`). It skips
+//! the XML declaration, comments, processing instructions and the document type
+//! declaration, whose declarations in brackets it does not check, and does not read external
+//! entities (so it is safe on untrusted input). As XML asks, a line break in the text is one
+//! `\n` however it is written, and whitespace in an attribute's value is spaces, except what
+//! is written as a reference (`&#10;`). CDATA sections are part of the text around them, and
+//! so is the text on both sides of a comment. Whitespace between elements is kept as text
+//! nodes unless `Options(keep_whitespace: false)` drops the ones that are only whitespace. Names keep their namespace prefixes
 //! (`atom:link`); namespaces are not resolved. Everything lives in the document's memory.
 
 arena :: import "std/arena"
+str :: import "std/str"
 text_m :: import "std/text"
 
 /// An attribute.
@@ -80,6 +84,12 @@ pub Reason :: enum {
     MismatchedTag,
     DuplicateAttribute,
     BadReference,
+    /// Ill-formed UTF-8, or a character that XML does not allow, such as `\0`.
+    BadCharacter,
+    /// `--` in a comment, or `]]>` in text.
+    BadDelimiter,
+    /// An XML declaration that is not at the start or not as XML defines it.
+    BadDeclaration,
     NoRoot,
     TrailingContent,
     TooDeep,
@@ -163,9 +173,22 @@ Parser :: struct {
 
 fail :: fn(p: ^const Parser, r: Reason) -> Error => Error(offset: p.pos, reason: r)
 
-is_name_start :: fn(c: u8) -> bool => c in 'a'..='z' or c in 'A'..='Z' or c is '_' or c is ':' or c >= 0x80
+is_name_start :: fn(c: rune) -> bool => match c {
+    'a'..='z' => 'A'..='Z' => '_' => ':' => true,
+    0xc0..=0xd6 => 0xd8..=0xf6 => 0xf8..=0x2ff => 0x370..=0x37d => 0x37f..=0x1fff => true,
+    0x200c..=0x200d => 0x2070..=0x218f => 0x2c00..=0x2fef => 0x3001..=0xd7ff => true,
+    0xf900..=0xfdcf => 0xfdf0..=0xfffd => 0x10000..=0xeffff => true,
+    _ => false,
+}
 
-is_name_char :: fn(c: u8) -> bool => is_name_start(c) or c in '0'..='9' or c is '-' or c is '.'
+is_name_char :: fn(c: rune) -> bool => match c {
+    '0'..='9' => '-' => '.' => 0xb7 => 0x300..=0x36f => 0x203f..=0x2040 => true,
+    _ => is_name_start(c),
+}
+
+// Whether XML allows the character `c` in a document.
+is_char :: fn(c: rune) -> bool =>
+    c in 0x20..=0xd7ff or c is '\t' or c is '\n' or c is '\r' or c in 0xe000..=0xfffd or c in 0x10000..=0x10ffff
 
 is_space :: fn(c: u8) -> bool => c is ' ' or c is '\t' or c is '\n' or c is '\r'
 
@@ -175,29 +198,24 @@ skip_space :: fn(p: ^Parser) {
 
 starts :: fn(p: ^const Parser, lit: string) -> bool => p.s[p.pos..].starts_with(lit)
 
-// Skips past the next `lit`.
-skip_past :: fn(p: ^Parser, lit: string) -> Error!() {
-    i := find_from(p.s, p.pos, lit) or {
+// Skips `len` bytes and then past the next `lit`, and returns what is in between.
+skip_past :: fn(p: ^Parser, len: usize, lit: string) -> Error!string {
+    from := p.pos + len;
+    i := str.find(p.s[from..], lit) or {
         p.pos = p.s.len;
         return !p.fail(.UnexpectedEnd)
     };
-    p.pos = i + lit.len
-}
-
-find_from :: fn(s: string, from: usize, lit: string) -> ?usize {
-    if lit.len is 0 or s.len < lit.len { return null }
-    i := from;
-    while i + lit.len <= s.len {
-        if s[i..i + lit.len] is lit { return i }
-        i += 1
-    }
-    null
+    p.pos = from + i + lit.len;
+    p.s[from..from + i]
 }
 
 name :: fn(p: ^Parser) -> Error!string {
     start := p.pos;
-    if p.pos >= p.s.len or not is_name_start(p.s[p.pos]) { return !p.fail(.BadName) }
-    while p.pos < p.s.len and is_name_char(p.s[p.pos]) { p.pos += 1 }
+    while c? = text_m.decode_rune(p.s[p.pos..]) {
+        if not (if p.pos is start => is_name_start(c.rune) else is_name_char(c.rune)) { break }
+        p.pos += c.len
+    }
+    if p.pos is start { return !p.fail(.BadName) }
     p.s[start..p.pos]
 }
 
@@ -207,36 +225,127 @@ expect_byte :: fn(p: ^Parser, c: u8) -> Error!() {
     p.pos += 1
 }
 
-// Skips comments, processing instructions and whitespace (and a doctype before the root).
-misc :: fn(p: ^Parser, allow_doctype: bool) -> Error!() {
+// Skips a comment or a processing instruction, if one is here.
+skip_markup :: fn(p: ^Parser) -> Error!bool {
+    start := p.pos;
+    if p.starts("<!--") {
+        body := try p.skip_past(4, "--");
+        if not p.starts(">") { return !Error(offset: start + 4 + body.len, reason: .BadDelimiter) }
+        p.pos += 1
+    } else if p.starts("<?") {
+        p.pos += 2;
+        target := try p.name();
+        if str.eq_ignore_case(target, "xml") { return !Error(offset: start, reason: .BadDeclaration) }
+        if not p.starts("?>") and not at_space(p) { return !p.fail(.Expected(' ')) }
+        _ = try p.skip_past(0, "?>")
+    } else {
+        return false
+    }
+    true
+}
+
+at_space :: fn(p: ^const Parser) -> bool => p.pos < p.s.len and is_space(p.s[p.pos])
+
+// Skips comments, processing instructions and whitespace, and a doctype before the root.
+misc :: fn(p: ^Parser, before_root: bool) -> Error!() {
+    allow_doctype := before_root;
     while true {
         skip_space(p);
-        if p.starts("<!--") {
-            try p.skip_past("-->")
-        } else if p.starts("<?") {
-            try p.skip_past("?>")
-        } else if allow_doctype and p.starts("<!DOCTYPE") {
-            // Skip to the matching `>`, past an internal subset in brackets.
-            depth := 0;
-            while p.pos < p.s.len {
-                ch := p.s[p.pos];
-                p.pos += 1;
-                if ch is '[' { depth += 1 }
-                if ch is ']' { depth -= 1 }
-                if ch is '>' and depth is 0 { break }
-            }
-        } else {
-            return
-        }
+        if try p.skip_markup() { continue }
+        if not allow_doctype or not p.starts("<!DOCTYPE") { return }
+        try p.doctype();
+        allow_doctype = false
     }
 }
 
-// Decodes text with references into `out`.
-decode :: fn(_p: ^Parser, raw: string, base: usize, out: ^List(u8)) -> Error!() needs Alloc {
+// Skips a document type declaration: `<!DOCTYPE name SYSTEM "…" [ … ]>`, or with
+// `PUBLIC "…" "…"`, each part but the name optional.
+doctype :: fn(p: ^Parser) -> Error!() {
+    p.pos += 9;
+    if not at_space(p) { return !p.fail(.Expected(' ')) }
+    skip_space(p);
+    _ = try p.name();
+    skip_space(p);
+    quoted := if p.starts("SYSTEM") => 1 else if p.starts("PUBLIC") => 2 else 0;
+    if quoted > 0 { p.pos += 6 }
+    for _ in 0..quoted {
+        skip_space(p);
+        if not p.starts("\"") and not p.starts("'") { return !p.fail(.Expected('"')) }
+        _ = try p.skip_past(1, p.s[p.pos..p.pos + 1])
+    }
+    skip_space(p);
+    if p.starts("[") {
+        // A `]` in a quoted string, a comment or a processing instruction does not end it.
+        while not p.starts("]") {
+            if p.pos >= p.s.len { return !p.fail(.UnexpectedEnd) }
+            if try p.skip_markup() { continue }
+            if p.s[p.pos] in "\"'" { _ = try p.skip_past(1, p.s[p.pos..p.pos + 1]) } else { p.pos += 1 }
+        }
+        p.pos += 1;
+        skip_space(p)
+    }
+    try p.expect_byte('>')
+}
+
+// Skips `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`, of which the last two may
+// be missing, at the start of the document.
+declaration_at_start :: fn(p: ^Parser) -> Error!() {
+    if not p.starts("<?xml") or (p.pos + 5 < p.s.len and is_name_char(p.s[p.pos + 5])) { return }
+    bad := p.fail(.BadDeclaration);
+    p.pos += 5;
+    for i, key in enumerate([_]string("version", "encoding", "standalone")) {
+        before := p.pos;
+        skip_space(p);
+        if p.pos is before or not p.starts(key) {
+            if i is 0 { return !bad }
+            continue
+        }
+        p.pos += key.len;
+        skip_space(p);
+        if not p.starts("=") { return !bad }
+        p.pos += 1;
+        skip_space(p);
+        if not p.starts("\"") and not p.starts("'") { return !bad }
+        v := p.skip_past(1, p.s[p.pos..p.pos + 1]) or return !bad;
+        good := match i {
+            0 => v.len > 2 and v.starts_with("1.") and all(v[2..], fn(c) => c in '0'..='9'),
+            1 => v.len > 0 and is_letter(v[0]) and all(v, fn(c) => is_letter(c) or c in '0'..='9' or c in "._-"),
+            _ => v in ("yes", "no"),
+        };
+        if not good { return !bad }
+    }
+    skip_space(p);
+    if not p.starts("?>") { return !bad }
+    p.pos += 2
+}
+
+is_letter :: fn(c: u8) -> bool => c in 'a'..='z' or c in 'A'..='Z'
+
+all :: fn(s: string, ok: fn(c: u8) -> bool) -> bool {
+    for c in s {
+        if not ok(c) { return false }
+    }
+    true
+}
+
+// What a piece of a document is, for `text_of`.
+Kind :: enum { Text, Cdata, Attribute }
+
+// Decodes `raw`, which starts at `base`, into `out`: its references, line breaks and, in an
+// attribute, other whitespace.
+decode :: fn(raw: string, base: usize, kind: Kind, out: ^List(u8)) -> Error!() needs Alloc {
     i: usize = 0;
     while i < raw.len {
         ch := raw[i];
-        if ch is not '&' {
+        if is_space(ch) {
+            // `\r\n` and `\r` alone are each one line break.
+            if ch is not '\r' or not raw[i + 1..].starts_with("\n") {
+                out.push(if kind is .Attribute => ' ' else if ch is '\r' => '\n' else ch)
+            }
+            i += 1;
+            continue
+        }
+        if ch is not '&' or kind is .Cdata {
             out.push(ch);
             i += 1;
             continue
@@ -265,7 +374,7 @@ decode :: fn(_p: ^Parser, raw: string, base: usize, out: ^List(u8)) -> Error!() 
                     else return !Error(offset: base + i, reason: .BadReference);
                 cp = cp *? (if hex => 16 else 10) +? v or return !Error(offset: base + i, reason: .BadReference)
             }
-            if cp is 0 or cp > 0x10ffff or cp in 0xd800..=0xdfff { return !Error(offset: base + i, reason: .BadReference) }
+            if not is_char(cp) { return !Error(offset: base + i, reason: .BadReference) }
             text_m.append_rune(out, cp)
         } else {
             return !Error(offset: base + i, reason: .BadReference)
@@ -274,12 +383,16 @@ decode :: fn(_p: ^Parser, raw: string, base: usize, out: ^List(u8)) -> Error!() 
     }
 }
 
-// A string from the bytes `raw`: as it is if it has no references, else decoded into new
-// memory.
-text_of :: fn(p: ^Parser, raw: string, base: usize) -> Error!string needs Alloc {
-    if raw.index_of('&') is null { return raw }
+// The text that `raw` stands for: `raw` itself if that is so, else decoded into new memory.
+text_of :: fn(raw: string, base: usize, kind: Kind) -> Error!string needs Alloc {
+    plain := match kind {
+        .Text => all(raw, fn(c) => c is not '&' and c is not '\r'),
+        .Cdata => raw.index_of('\r') is null,
+        .Attribute => all(raw, fn(c) => c is not '&' and (c is ' ' or not is_space(c))),
+    };
+    if plain { return raw }
     out := list(u8);
-    try p.decode(raw, base, &out);
+    try decode(raw, base, kind, &out);
     out.items
 }
 
@@ -296,7 +409,7 @@ attribute_value :: fn(p: ^Parser) -> Error!string needs Alloc {
     if p.pos >= p.s.len { return !p.fail(.UnexpectedEnd) }
     raw := p.s[start..p.pos];
     p.pos += 1;
-    p.text_of(raw, start)
+    text_of(raw, start, .Attribute)
 }
 
 element :: fn(p: ^Parser, depth: usize) -> Error!Element needs Alloc {
@@ -305,7 +418,7 @@ element :: fn(p: ^Parser, depth: usize) -> Error!Element needs Alloc {
     nm := try p.name();
     attrs := list(Attr);
     while true {
-        had_space := p.pos < p.s.len and is_space(p.s[p.pos]);
+        had_space := at_space(p);
         skip_space(p);
         if p.pos >= p.s.len { return !p.fail(.UnexpectedEnd) }
         ch := p.s[p.pos];
@@ -330,6 +443,7 @@ element :: fn(p: ^Parser, depth: usize) -> Error!Element needs Alloc {
         attrs.push(Attr(name: an, value: v))
     }
     kids := list(Node);
+    run := Run(parts: list(u8));
     while true {
         if p.pos >= p.s.len { return !p.fail(.UnexpectedEnd) }
         if p.starts("</") {
@@ -338,33 +452,50 @@ element :: fn(p: ^Parser, depth: usize) -> Error!Element needs Alloc {
             if close is not nm { return !p.fail(.MismatchedTag) }
             skip_space(p);
             try p.expect_byte('>');
+            run.finish_run(p, &kids);
             return Element(name: nm, attrs: attrs.items, children: kids.items)
         }
-        if p.starts("<!--") {
-            try p.skip_past("-->")
-        } else if p.starts("<?") {
-            try p.skip_past("?>")
-        } else if p.starts("<![CDATA[") {
-            start := p.pos + 9;
-            end := find_from(p.s, start, "]]>") or {
-                p.pos = p.s.len;
-                return !p.fail(.UnexpectedEnd)
-            };
-            p.pos = end + 3;
-            kids.push(.Text(p.s[start..end]))
+        if try p.skip_markup() { continue }
+        start := p.pos;
+        if p.starts("<![CDATA[") {
+            raw := try p.skip_past(9, "]]>");
+            run.add(try text_of(raw, start + 9, .Cdata), false)
         } else if p.s[p.pos] is '<' {
+            run.finish_run(p, &kids);
             kids.push(.Element(try p.element(depth + 1)))
         } else {
-            start := p.pos;
-            while p.pos < p.s.len and p.s[p.pos] is not '<' { p.pos += 1 }
+            p.pos += p.s[p.pos..].index_of('<') or p.s.len - p.pos;
             raw := p.s[start..p.pos];
-            blank := true;
-            for c in raw {
-                if not is_space(c) { blank = false }
-            }
-            if not blank or p.opts.keep_whitespace { kids.push(.Text(try p.text_of(raw, start))) }
+            if i? = str.find(raw, "]]>") { return !Error(offset: start + i, reason: .BadDelimiter) }
+            run.add(try text_of(raw, start, .Text), all(raw, is_space))
         }
     }
+}
+
+// The text since the last tag, which comments and CDATA sections cut into pieces.
+Run :: struct {
+    // The first piece, or null if there is none yet; all of them in `parts` if there are more.
+    first: ?string = null,
+    parts: List(u8),
+    // Whether it is whitespace written as such.
+    blank: bool = true,
+}
+
+add :: fn(r: ^Run, piece: string, blank: bool) needs Alloc {
+    r.blank = r.blank and blank;
+    f := r.first or {
+        r.first = piece;
+        return
+    };
+    if r.parts.len is 0 { r.parts.extend(f) }
+    r.parts.extend(piece)
+}
+
+// Ends the text, which becomes one node if there is any.
+finish_run :: fn(r: ^Run, p: ^const Parser, kids: ^List(Node)) needs Alloc {
+    t := if r.parts.len > 0 => string(r.parts.items) else r.first or "";
+    if t.len > 0 and (not r.blank or p.opts.keep_whitespace) { kids.push(.Text(t)) }
+    r^ = Run(parts: list(u8))
 }
 
 /// Parses an XML document.
@@ -377,8 +508,25 @@ pub parse :: fn(text: string, opts: Options = Options()) -> Error!Document needs
     Document(root: try res, store: a)
 }
 
+// Checks that the text is UTF-8 and has only characters that XML allows.
+check_characters :: fn(p: ^const Parser) -> Error!() {
+    i := p.pos;
+    while i < p.s.len {
+        c := p.s[i];
+        if c >= 0x20 and c < 0x80 {
+            i += 1;
+            continue
+        }
+        r := text_m.decode_rune(p.s[i..]) or return !Error(offset: i, reason: .BadCharacter);
+        if not is_char(r.rune) { return !Error(offset: i, reason: .BadCharacter) }
+        i += r.len
+    }
+}
+
 document :: fn(p: ^Parser) -> Error!Element needs Alloc {
     if p.starts("\u{feff}") { p.pos += 3 }
+    try p.check_characters();
+    try p.declaration_at_start();
     try p.misc(true);
     if p.pos >= p.s.len or p.s[p.pos] is not '<' { return !p.fail(.NoRoot) }
     root := try p.element(0);
@@ -391,10 +539,14 @@ document :: fn(p: ^Parser) -> Error!Element needs Alloc {
 // Writing
 // ---------------------------------------------------------------------------------
 
-/// Appends `s` with `&`, `<`, `>`, `"` and `'` escaped, for text or attribute values.
-pub escape :: fn(s: string, out: ^List(u8)) needs Alloc {
+/// Appends `s` with `&`, `<`, `>`, `"`, `'` and `\r` escaped, for text; for the value of an
+/// `attribute` also the other whitespace that would be read back as a space.
+pub escape :: fn(s: string, out: ^List(u8), attribute: bool = false) needs Alloc {
     for c in s {
         match c {
+            '\r' => out.extend("&#13;"),
+            '\n' where attribute => out.extend("&#10;"),
+            '\t' where attribute => out.extend("&#9;"),
             '&' => out.extend("&amp;"),
             '<' => out.extend("&lt;"),
             '>' => out.extend("&gt;"),
@@ -459,7 +611,7 @@ pub attribute :: fn(w: ^Writer, name: string, value: string) needs Alloc {
     w.out.push(' ');
     w.out.extend(name);
     w.out.extend("=\"");
-    escape(value, w.out);
+    escape(value, w.out, attribute: true);
     w.out.push('"')
 }
 

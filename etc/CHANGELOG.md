@@ -9,6 +9,11 @@
 - A program that uses the package needs `foreign = true` in its entry, since it has C code.
 - **Breaking:** `posix.sleep_ms` and `sdl.sleep` are gone. Write `Clock.sleep(ms(20))`
   (`std/time`), which also sleeps on when a signal arrives; `sleep_ms` returned early.
+- `xml` follows XML 1.0 where it did not: `\r\n` and `\r` in the text are `\n`, whitespace
+  in an attribute is spaces, comments may not contain `--` (and `<!-->` does not end one),
+  and it rejects characters that XML forbids, ill-formed UTF-8, `]]>` in text and malformed
+  XML and document type declarations. **Breaking:** text cut by comments or CDATA sections is
+  one node, so `text()` gives all of it. The writer escapes what would not be read back.
 - Every library releases what it allocated when memory runs out: `xml`, `yaml` and
   `msgpack` when parsing or writing, and now also `ffi`, `dotenv`, `ini`, `template`,
   `graph`, `lineedit`, `tls` (ALPN and failed connections) and `collections`. `lru`,
