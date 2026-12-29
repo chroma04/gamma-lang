@@ -136,6 +136,11 @@ Versions and what each kind of change means are described in
   would, by payload or by spread, and `E2!T2(x)` converts an `x: E1!T1` when `E1` converts to `E2`
   and `T1` to `T2`: `u16!u16(x)` with `x: u8!u8`. As after the other type operators, the call
   applies to the whole type (§A.7 rule 12).
+- **More conversions that lose nothing** (§6.5). `?u16(x)` converts an `x: ?u8`; `?f64(n)` and
+  `E!f64(n)` convert an `n: i32` and wrap it, as `?LoadError(e)` lifts an error and wraps it;
+  `f64(flag)` converts a `bool`; and a `#bits(u8)` struct converts to wider integers than `u8`.
+- **`const` is gained behind `const`** (§5.5): a `[][]u8` may be passed for a `[]const string`,
+  and a `^^T` for a `^const ^const T`.
 
 ### Changed
 
@@ -304,6 +309,11 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- **A `?^[N]T` given to a `?[]T`** made a slice of a wrong address and length in compiled programs.
+  The interpreter was right.
+- **Coercions that did not work where the specification has them** (§6.4, §6.5): followed by
+  wrapping (an array for a `?[]const T`, a `^Outer` for a `?^S`), inside an optional (`?^Outer` for
+  a `?^S`), and written as conversions (`(^S)(&outer)`, `([]const u8)(array)`).
 - **An error type written as a value** (`x := u8!u8`) is reported as a type where a value was
   expected, not as something `gamma` cannot check yet, and the message names whatever type is
   written there. `f!(x)`, which calls the function that the result `f` holds, works

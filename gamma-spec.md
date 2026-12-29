@@ -666,7 +666,8 @@ All pointer kinds are one machine address in size and alignment. No pointer type
 - `^[N]T` → `[]T` and `^const [N]T` → `[]const T` (the slice covers the whole array). This and the next coercion do not apply to enum-indexed arrays (§5.6.1).
 - `^[N]T` → `[^]T`, and `^T` → `[^]T` (a pointer to one element is a pointer to the first of one).
 - Any pointer kind → `rawptr`.
-- Each of the above also applies inside `?`: `?^T` → `?^const T`, and so on.
+- Behind a pointer or slice that is `const` in the target, the pointee or element may itself gain `const`, at any depth: `[][]u8` → `[]const string`, `^^T` → `^const ^const T`. Nothing can be stored through the outer `const`, so no pointer that needs the inner `const` can end up where one without it is expected; `[][]u8` → `[]string` would allow that and is an error.
+- Each of the above also applies inside `?`: `?^T` → `?^const T`, `?^[N]T` → `?[]T`, and so on.
 - A sequence of the coercions in this list counts as one coercion: `^u8` → `[^]const u8` (adding `const` and changing kind) is allowed directly.
 
 Converting back from `rawptr`, from `[^]T` to `^T`, from `const` to non-`const`, and between unrelated pointee types uses the explicit `p.cast(P)` (§6.6).
@@ -1095,8 +1096,8 @@ Gamma has no implicit conversions between different numeric types in expressions
 | `never` | any | |
 | pointer forms | see §5.5 | const-adding, array-to-slice, to `rawptr` |
 | `?S`, `E!S` | `?T`, `E!T` | when `S` becomes `T` only by gaining `const` (§5.5), at any depth of `?` and `!`: `?[]u8` → `?string`, `E!^T` → `E!^const T`. The two have one representation, so nothing is converted |
-| `[N]T` | `[]const T` | a slice of the whole array; a temporary array is held as in §15.1 |
-| `^Outer` | `^S` | embedding (§5.10.3) |
+| `[N]T` | `[]const T` | a slice of the whole array, whose elements may gain `const` as in §5.5; a temporary array is held as in §15.1 |
+| `^Outer`, `?^Outer` | `^S`, `?^S` | embedding (§5.10.3) |
 | struct embedding a `[]T`, or a pointer to one | `[]T`, `[]const T` | the embedded slice (§5.10.3) |
 | anonymous struct | named struct | the same fields: names, types and order, all visible from the site (§5.10.1) |
 | anonymous enum | named enum | the same variants: names, payloads and tag values, in the same order, and the same tag type (§5.11) |
@@ -1105,7 +1106,7 @@ Gamma has no implicit conversions between different numeric types in expressions
 
 Note on `usize` and `isize`: Gamma targets have a pointer width of at least 32 bits, so these widenings are lossless on every target. `usize` and `isize` never widen implicitly to a fixed-width type, and wider fixed-width types never widen to them, because whether that is lossless depends on the target.
 
-Coercions do not chain, with one exception: any number of wrap-present / wrap-success steps may follow at most one other coercion (`u8` → `?u16` and `T` → `??T` are allowed).
+Coercions do not chain, with one exception: any number of wrap-present / wrap-success steps may follow at most one other coercion (`u8` → `?u16`, `[N]u8` → `?string` and `T` → `??T` are allowed).
 
 ### 6.5 Lossless conversion: `T(x)`
 
@@ -1116,13 +1117,19 @@ Coercions do not chain, with one exception: any number of wrap-present / wrap-su
 | integer | `T` is an integer type that contains every value of `S` |
 | integer | `T` is a float type whose significand holds every value of `S` (`u24`/`i25` → `f32`, `u53`/`i54` → `f64`, `u11`/`i12` → `f16`) |
 | float | `T` is a wider float type |
-| `bool` | `T` is an integer type (`true` → 1, `false` → 0) |
+| `bool` | `T` is an integer or float type (`true` → 1, `false` → 0) |
 | enum (§5.11) | `T` is its tag type, or an integer type its tag type widens to; the value is the tag, without any payload |
-| plain `#bits(U)` struct (§5.10.5) | `T` is `U` |
+| plain `#bits(U)` struct (§5.10.5) | `T` is `U`, or an integer type that contains every value of `U` |
 | any type `E` | `T` is an enum that `E` lifts into (§10.6), by payload or by spread; the value is the lifted one: `LoadError(e)` with `e: ParseError` |
 | result `E1!T1` | `T` is `E2!T2`, where `E1` is `E2` or converts to it, and `T1` is `T2` or converts to it, by this table or implicitly (§6.4); the error or the success value is converted, whichever `x` holds: `u16!u16(x)` with `x: u8!u8` |
+| optional `?T1` | `T` is `?T2`, where `T1` is `T2` or converts to it; `null` stays `null`: `?u16(x)` with `x: ?u8` |
+| any type `S` | `T` is `?T2` or `E!T2`, where `S` converts to `T2`; the converted value is present, or the success: `?f64(n)` and `E!f64(n)` with `n: i32` |
 
-The reverse of the last row, from `U` to a plain `#bits(U)` struct, is the construction `Mode(..u)` (§7.11), since a struct type is constructed, never converted to.
+Where both of the last two kinds of row apply, the whole of `x` is wrapped, as it is implicitly: `??u16(x)` with `x: ?u8` is present, and holds `?u16(x)`.
+
+An enum's tag and the bits of a `#bits` struct are not quantities, so neither converts to a float; go through the integer, `f64(u8(e))`.
+
+The reverse for a `#bits` struct, from `U` to a plain `#bits(U)` struct, is the construction `Mode(..u)` (§7.11), since a struct type is constructed, never converted to.
 
 `T` is any type: a name, an applied generic type (`Pair(i32)(a: 1, b: 2)`), a type with a prefix or an `E!` before it (`u16!u16(x)`, §A.7 rule 12) or a parenthesized type, which is how a function type or a `struct`, `enum` or `union` literal is converted to or constructed: `(^fn() -> i32)(f)`, `(struct { a: i32 })(a: 1)` (§A.7 rule 8). `T` is the expected type of `x`, so `Dir(.N)` and `(^fn() -> i32)(f)` need no other context; among numeric types, though, only a literal takes its type from `T` (below). `T(---)` is an unspecified value of a plain-data `T` (§4.4), also when `T` is a type parameter.
 
@@ -1367,7 +1374,7 @@ Methods cannot be added to types declared in other modules; write a free functio
 - An array type `[N]T(e1, …, eN)`: exactly `N` elements; `[_]T(…)` infers `N`; `[N]T(..t)` spreads a tuple of `N` elements, and a tuple type spreads an array the other way: `(T, T)(..a)` for `a: [2]T`. An enum-indexed array `[E]T(V: x, …)` names every variant of `E` (§5.6.1).
 - A tuple type: construction from positional arguments and spreads, one value per element; each value coerces to its element's type (§6.4). It is never a conversion, even with one argument (§6.5).
 - An untagged `union` type: construction with exactly one named argument, the member that is set (§5.11.1).
-- An optional type `?T(x)`: an optional holding `x` (coerced to `T`), or with `null`, the absent value of `?T`. For a simple enum `T` and an integer `x`, it is instead the variant whose tag is `x`, or `null` if there is none (§5.11). This is how inner levels of nested optionals are written: `??i32` holds `?i32(null)`.
+- An optional type `?T(x)`: the conversion of §6.5, which gives an optional holding `x` converted to `T`, or for an `x` that is itself an optional, one with its value converted; `?T(null)` is the absent value of `?T`. For a simple enum `T` and an integer `x`, it is instead the variant whose tag is `x`, or `null` if there is none (§5.11). This is how inner levels of nested optionals are written: `??i32` holds `?i32(null)`.
 - Any other type with exactly one argument: conversion (§6.5).
 
 Two spreads of one value are not taken apart element by element but have a meaning of their own; each is the only argument of its construction:

@@ -35,6 +35,13 @@ single name for both, as C's cast and Rust's `as` have, hides which one a progra
 Integers become enums only through `?E(x)`, which checks, because values arriving from C or
 the network may be out of range (§5.11).
 
+`T(x)` looks into the types that hold one value, `?T` and `E!T`, since what they add (absence,
+failure) is kept. It does not look into arrays, tuples and structs: those are constructed,
+`[4]i64(..a)`, and each element coerces as it would anywhere. Nor does it turn a tag or a set
+of bits into a float: they are integers only by representation, and `f64(u8(e))` says so. A
+`bool` does convert, because 0 and 1 are its values in arithmetic. Function pointers do not
+become `rawptr`, which points to data.
+
 `usize` is not `u64`: code that is correct on a 64-bit target must not silently break on a
 32-bit one (§5.1).
 

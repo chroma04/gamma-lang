@@ -505,14 +505,14 @@ lossless_demo :: fn(a: u8, b: i16, flag: bool, d: Dir) {
     w := u32(a);            // u8 -> u32
     s := i32(b);            // i16 -> i32
     f := f64(b);            // i16 fits in a 53-bit significand
-    n := u8(flag);          // true -> 1, false -> 0
+    n := u8(flag);          // true -> 1, false -> 0; f64(flag) works too
     t := u8(d)              // an enum to its tag type
     // i8(a)                // error: not every u8 fits an i8
     // u32(b)               // error: a negative i16 does not fit
 }
 ```
 
-A result converts when its error and its value both do (`u16!u32(r)` with `r: u8!u8`), and an error converts to an enum it lifts into (`LoadError(e)`, see [optionals and errors](05-optionals-and-errors.md)).
+An optional converts when its value does (`?u32(o)` with `o: ?u8`; `null` stays `null`), and a plain value may be converted and wrapped in one step (`?f64(n)` with `n: i32`). A result converts when its error and its value both do (`u16!u32(r)` with `r: u8!u8`), and an error converts to an enum it lifts into (`LoadError(e)`, see [optionals and errors](05-optionals-and-errors.md)).
 
 `usize` and `isize` are checked against *every* supported target (pointer width of at least 32 bits), so `usize(x)` is legal for `x` up to `u32`, and wider values use the methods below.
 
