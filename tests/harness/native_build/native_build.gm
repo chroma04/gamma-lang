@@ -19,6 +19,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "run_reuses_cached_executables", run: run_reuses_cached_executables));
     out.push(kit.Test(name: "prints_and_black_boxes_do_not_grow_the_c_per_site", run: prints_do_not_grow_the_c));
     out.push(kit.Test(name: "constant_large_arguments_come_from_static_storage", run: constant_arguments_are_static));
+    out.push(kit.Test(name: "zeros_of_a_global_take_no_space", run: zeros_of_a_global));
     out.push(kit.Test(name: "large_results_are_built_where_they_go", run: results_built_in_place));
     out.push(kit.Test(name: "forwarded_templates_share_one_body", run: forwarded_templates_share));
     out.push(kit.Test(name: "builds_never_overwrite_files_they_did_not_generate", run: never_overwrite_own_files));
@@ -218,6 +219,13 @@ constant_arguments_are_static :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if str.contains(line, "gm_f_f_") and str.contains(line, "(uint8_t *)gm_k") { n += 1 }
     }
     try t.check(n > 0, "the call does not pass its constant arguments from static storage")
+}
+
+/// The zeros at the end of a global's first value, all of it here but one element, are not
+/// written out.
+zeros_of_a_global :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    gen := try build_one_unit(t, "zero-global", "#global\nA: [2_000_000]u32 = [2_000_000]u32(..0)\n#global\nB: struct { a: u8, rest: [2_000_000]u8 } = (a: 3, rest: [2_000_000]u8(..0))\nmain :: fn() needs Out + Sys {\n    A[1_999_999] += 7;\n    print(\"{} {} {} {}\\n\", A[1_999_999], A[5], B.a, B.rest[9])\n}\n", "7 0 3 0\n");
+    try t.check(gen.len < 2_000_000, "{} bytes of C", gen.len)
 }
 
 /// Builds the program `text` as one C file in a scratch directory named after `name`,

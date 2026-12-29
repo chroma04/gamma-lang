@@ -313,6 +313,8 @@ Versions and what each kind of change means are described in
 
 - **`gamma build DIR` works without `-o`.** It took the directory's own name for the executable, and the
   linker failed. The executable is now `DIR/DIR`, which the `.gitignore` of `gamma new` covers.
+- **A large `#global` array of zeros** was written out in the C of a program, four characters for
+  each byte, and copied when it started. It now costs nothing, as through the native back end.
 - **`main()` typed in the REPL** ran without end. The name is reserved there, and now says so.
 - **A `?^[N]T` given to a `?[]T`** made a slice of a wrong address and length in compiled programs.
   The interpreter was right.

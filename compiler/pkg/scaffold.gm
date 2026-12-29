@@ -31,9 +31,9 @@ main_source :: fn(name: string) -> string needs Alloc => str.format(
 )
 
 /// Ignores what `gamma build` writes: the executable is named after the directory given
-/// (`main` for `.`), with `.exe` on Windows.
+/// (`main` for `.`), with `.exe` on Windows, and the C it is made from is next to it.
 gitignore :: fn(exe: string) -> string needs Alloc =>
-    str.format("/main\n/main.exe\n/{}\n/{}.exe\n/.gamma/\n", exe, exe)
+    str.format("/main\n/main.exe\n/main.c\n/{}\n/{}.exe\n/{}.c\n/.gamma/\n", exe, exe, exe)
 
 /// Guidance for coding agents (the `AGENTS.md` convention): Gamma's rules differ from the
 /// languages such agents know best, so it points them at `gamma primer` before they write
@@ -113,7 +113,7 @@ test "templates" {
     with a.allocator() {
         expect(str.contains(manifest_text("app"), "name = \"app\""));
         expect(str.contains(main_source("app"), "hello from app\\n"));
-        expect_eq(gitignore("app"), "/main\n/main.exe\n/app\n/app.exe\n/.gamma/\n");
+        expect_eq(gitignore("app"), "/main\n/main.exe\n/main.c\n/app\n/app.exe\n/app.c\n/.gamma/\n");
         expect(str.contains(agents_text("app"), "# Working on app\n"));
         expect(str.contains(agents_text("app"), "`gamma primer`"))
     }

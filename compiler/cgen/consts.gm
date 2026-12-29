@@ -187,14 +187,19 @@ emit_static_const :: fn(types: ^List(u8), decls: ^List(u8), name: string, al: u6
     decls.write("static const {}_t {}[1] __attribute__((aligned({}))) = {{{{{}}}}};\n", name, name, al, vals.items)
 }
 
+/// Writes to `out` the statement that gives the static buffer `name` its first value. Static
+/// storage starts as zeros, so those at the end (often all of a large array) are left out.
+initial_bytes :: fn(g: ^Gen, out: ^List(u8), name: string, bytes: []const u8) needs Alloc {
+    n := bytes.len;
+    while n > 0 and bytes[n - 1] is 0 { n -= 1 }
+    if n > 0 { out.write("    memcpy({}, {}, {});\n", name, g.static_bytes(bytes[..n]), n) }
+}
+
 /// Emits a mutable static buffer and startup initialization statements for a constant that
 /// cannot use a C static initializer.
 emit_mut_const :: fn(g: ^Gen, decls: ^List(u8), init: ^List(u8), name: string, al: u64, bytes: []const u8, relocs: []const Reloc) needs Alloc {
     decls.write("static uint8_t {}[{}] __attribute__((aligned({})));\n", name, bytes.len.max(1), al);
-    if bytes.len > 0 {
-        sb := g.static_bytes(bytes);
-        init.write("    memcpy({}, {}, {});\n", name, sb, bytes.len)
-    }
+    g.initial_bytes(init, name, bytes);
     for r in relocs {
         init.write("    {{ void *p = (uint8_t *){} + {}; memcpy({} + {}, &p, sizeof p); }}\n", r.target, r.addend, name, r.offset)
     }
@@ -286,10 +291,7 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
             bytes := list(u8);
             for _ in 0..size { bytes.push(0) }
             try g.value_bytes(cell.v, gl.ty, bytes.items, 0, &g_relocs);
-            if bytes.len > 0 {
-                sb := g.static_bytes(bytes.items);
-                target.write("    memcpy(gm_g{}, {}, {});\n", t, sb, bytes.len)
-            }
+            g.initial_bytes(target, str.format("gm_g{}", t), bytes.items);
             for r in g_relocs {
                 target.write("    {{ void *p = (uint8_t *){} + {}; memcpy(gm_g{} + {}, &p, sizeof p); }}\n", r.target, r.addend, t, r.offset);
                 if g.opts.safe and not gl.thread_local { g.safe_reg_aux(gcap, r.offset, r.safe_cap) }
