@@ -46,13 +46,18 @@ Always measure before and after. Never time while another build or test runs in 
     1M `u64`: put 104 -> 63 ms, hit 30 -> 24, miss 44 -> 11; k-nucleotide -8%. The tag comes from a
     multiplicative mix, as user hashes may leave the top bits 0. 8-slot tables are padded with
     `EMPTY` (reserving a tag value cost 7% in k-nucleotide). `entry` finds, then looks for a vacant
-    slot: one merged probe was slower. Costs: gcc Debug puts/hits ~1.5x, tiny throwaway maps 47 -> 59 ns.
+    slot: one merged probe was slower. `grow_raw` counts each group's entries in its last byte: a
+    vector load right after a byte store into the group stalls (1000 `u32` put + get 21 -> 14 us;
+    0.7.0: 12.7; 100k puts 19.5 -> 15 ns). Costs: gcc Debug puts/hits ~1.5x, tiny throwaway maps +25%.
   - Small-block heap (`rt_heap.c`, <= 256 B, not Debug/ASan): spans owned by a thread, remote frees
     through the owner's mailbox. `tree` 64 -> 22 ms, 4 threads 133 -> 55 ms. Central lists under a
     lock were 2x slower than malloc with 4 threads.
   - `lir/versions.gm` (Checked through C only): loop copies without checks. Checked `matmul` 61 -> 17 ms
     (= Fast); the compiler: +0.4% size, +3-5% build CPU, same speed. Native gains nothing (its
     vectorizer tests the same itself). `kernels` Checked: `blur` 28 -> 4.3, `life` 72 -> 48, `floyd` 30 -> 23, rest same.
+  - Compiler, on 0.7.0's own source (`Ir`, 0.7.0 -> now): `check` 2.41 -> 2.53 G, `lint` 3.83 -> 4.10,
+    `--emit-c` 8.89 -> 9.20 at 2.1 GB peak. Values pending in the dead-value check are held in one
+    copy of the state (`dv_deliver`), lists without a versioned loop are kept (`loops_in`).
   - `@crc32_blocks`/`@sha256_blocks` (`rt_hash.c`, CPU detected): `suite` crc 48.7 -> 2.1 ms,
     sha 101 -> 16 ms (unroll the rounds by pragma: 22 -> 16.5).
   - `sort` (`slice.gm` `quicksort`, elements <= 64 B): 500k `u64` 48 -> 9.5 ms (Rust 8.8), 200k strings

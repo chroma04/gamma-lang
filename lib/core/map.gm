@@ -161,13 +161,29 @@ grow_raw :: fn(m: ^RawMap, size, align: usize, hash_slot: ^fn(slot: [^]const u8,
     raw := m.alloc.vt.alloc(m.alloc.data, bytes, align.max(8)) or Alloc.exhausted(bytes, align.max(8));
     ctrl := raw[ctrl_offset(size, n)..bytes];
     ctrl.fill(EMPTY);
+    mask := (n - 1) / GROUP;
     for i in 0..old.len {
         if m.ctrl[i] >= 0x80 { continue }
         s := old.ptr[i * size..(i + 1) * size];
         h := hash_slot(s.ptr, m.seed);
-        j := vacant(ctrl.ptr, n, h);
+        // Entries of one group go to one or two, and loading a group as a vector right after
+        // a byte of it was stored stalls. So count each group's entries instead: its last
+        // byte, until an entry takes it, is `EMPTY` less their number.
+        g := h.wrap(usize) & mask;
+        step: usize = 0;
+        while ctrl[g * GROUP + GROUP - 1] < 0x80 {
+            step += 1;
+            g = (g + step) & mask
+        }
+        last := g * GROUP + GROUP - 1;
+        j := g * GROUP + usize(EMPTY - ctrl[last]);
+        ctrl[last] -= 1;
         ctrl[j] = tag(h);
         @copy_elems(raw[j * size..(j + 1) * size], s)
+    }
+    for g in 0..mask + 1 {
+        last := g * GROUP + GROUP - 1;
+        if ctrl[last] >= 0x80 { ctrl[last] = EMPTY }
     }
     m.slots = raw[0..n];
     m.ctrl = ctrl.ptr;
