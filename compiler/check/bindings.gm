@@ -172,7 +172,7 @@ local_type_init :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load => match 
         if cx.s.looks_like_type(cx.module, e) { return cx.resolve_ty(e) }
         null
     }
-    .Tuple(_) => {
+    .Tuple(_) => .Bang(_) => {
         if cx.local_is_type(e) { return cx.resolve_ty(e) }
         null
     }
@@ -218,12 +218,12 @@ local_type_init :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load => match 
     _ => null,
 }
 
-/// Whether `e` is `[N]T(…)` or `?T(…)`, possibly followed by a postfix chain: a
+/// Whether `e` is `[N]T(…)`, `?T(…)` or `E!T(…)`, possibly followed by a postfix chain: a
 /// construction rather than a type (§A.7 rule 12).
 is_construction :: fn(e: ^const ast.Expr) -> bool needs Alloc {
     inner := match e.kind {
         .ArrayType(a) => a.elem,
-        .OptionalType(x) => x,
+        .OptionalType(x) => .Bang(_, x) => .ErrorUnionType(_, x) => x,
         _ => return false,
     };
     sema.construction_call(inner) is not null or sema.hoist_prefix(e) is not null
@@ -239,6 +239,11 @@ local_is_type :: fn(cx: ^FnCx, e: ^const ast.Expr) -> bool needs Load => match e
         true
     }
     .Paren(inner) => cx.local_is_type(inner),
+    // `u8!u16`, but not the conversion `u8!u16(x)` (§A.7 rule 12).
+    .Bang(err, ok) => {
+        if not cx.local_is_type(err) and not cx.denotes_type(err) { return false }
+        not is_construction(e) or cx.s.looks_like_type(cx.module, ok)
+    }
     .Ident(_) => .Field(_) => cx.local_type_init(e) is not null,
     .Call(_) => .Struct(_) => .Union(_) => cx.s.looks_like_type(cx.module, e),
     .ArrayType(_) => .OptionalType(_) where is_construction(e) => cx.s.looks_like_type(cx.module, e),

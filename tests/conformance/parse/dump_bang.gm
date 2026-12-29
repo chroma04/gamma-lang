@@ -21,5 +21,7 @@ b16 :: (?u8)!bool
 b17 :: x!y.z
 b18 :: x! and y
 b19 :: x! is .A
+b20 :: E!T(x)!
+b21 :: E!F!T(x)!.f
 
 f :: fn(r: IoError!usize, s: ?(E!T)) -> E!T { }

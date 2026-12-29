@@ -81,10 +81,7 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
             // `[2]P(…)[1].y`: the prefix and the construction come first (§A.7 rule 12).
             if r? = sema.hoist_prefix(e) { return cx.expr(r, expect) }
             // A type prefix before a construction applies to the whole type.
-            if sema.construction_call(a.elem) is null {
-                cx.error(span, "expected a value, found a type");
-                return error_expr(cx.s, span)
-            }
+            if sema.construction_call(a.elem) is null { return cx.type_as_value(e) }
             cx.array_type_construction(e, a.len, a.elem, span)
         }
         .Field(base, name) => cx.field(base, name, span),
@@ -120,8 +117,10 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
         .Attributed(attrs, inner) where inner.kind is .ArrayType(_) and sema.construction_call(inner) is not null => {
             cx.vector_construction(attrs, inner, span)
         }
-        .OptionalType(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => .Struct(_) => .Union(_) => .Effect(_) => {
-            cx.error(span, "expected a value, found a type");
+        .Bang(lhs, rhs) => cx.bang_expr(e, lhs, rhs, expect),
+        .OptionalType(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => .Struct(_) => .Union(_) => cx.type_as_value(e),
+        .Effect(_) => {
+            cx.error(span, "expected a value, found an effect");
             error_expr(cx.s, span)
         }
         // After a syntax error the parser leaves a placeholder; it has been reported already.
@@ -139,6 +138,74 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
     }
 }
 
+/// Reports the type `e`, written where a value is expected.
+type_as_value :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
+    t := cx.resolve_ty(e);
+    if not cx.s.tys.is_error(t) { cx.error(e.span, str.format("expected a value, found the type `{}`", cx.show(t))) }
+    error_expr(cx.s, e.span)
+}
+
+/// `lhs!rhs`, where the parser read `rhs` as a type (§A.7 rule 3): the conversion
+/// `E!T(x)`, or `lhs!` followed by the postfix operators of `rhs`, as in `f!(x)`.
+bang_expr :: fn(cx: ^FnCx, e: ^const ast.Expr, lhs, rhs: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
+    if cx.local_is_type(e) { return cx.type_as_value(e) }
+    if cx.local_is_type(lhs) or cx.denotes_type(lhs) {
+        // `E!T(x).f`: the conversion comes first (§A.7 rule 12).
+        if r? = sema.hoist_prefix(e) { return cx.expr(r, expect) }
+        call := sema.construction_call(rhs) or return cx.type_as_value(e);
+        .Call(_, args, _) = call.kind else return error_expr(cx.s, e.span);
+        t := cx.construction_elem_type(e) or return error_expr(cx.s, e.span);
+        return cx.conversion(t, args, e.span)
+    }
+    if r? = cx.unwrap_then(lhs, rhs) { return cx.expr(r, expect) }
+    v := cx.expr(lhs, null);
+    if not cx.s.tys.is_error(cx.infer.resolve(cx.s, v.ty)) {
+        cx.error(rhs.span, "expected an operator after `!`, found a type; `x!` unwraps a result (§10.3), and `E!T` is a type when `E` is one (§5.13)")
+    }
+    error_expr(cx.s, e.span)
+}
+
+/// `lhs!` followed by `rhs`, a postfix chain that begins with a parenthesized list: the
+/// list holds the arguments of a call of the unwrapped value. `null` for any other `rhs`.
+unwrap_then :: fn(cx: ^FnCx, lhs, rhs: ^const ast.Expr) -> ?^ast.Expr needs Load {
+    span := lhs.span.to(rhs.span);
+    kind: ast.ExprKind = match rhs.kind {
+        .Paren(x) => .Call(cx.unwrap_of(lhs), one_arg(x), false),
+        .Tuple(elems) => {
+            args := list(ast.Arg);
+            for el in elems {
+                k: ast.ArgKind = if el.spread => .Spread(el.value) else if n? = el.name => .Named(n, el.value) else .Positional(el.value);
+                args.push(ast.Arg(kind: k, span: el.value.span))
+            }
+            .Call(cx.unwrap_of(lhs), args.items, false)
+        }
+        .Call(callee, args, trailing) => .Call(cx.unwrap_then(lhs, callee) or return null, args, trailing),
+        .Field(b, name) => .Field(cx.unwrap_then(lhs, b) or return null, name),
+        .TupleField(b, i, at) => .TupleField(cx.unwrap_then(lhs, b) or return null, i, at),
+        .Index(b, i) => .Index(cx.unwrap_then(lhs, b) or return null, i),
+        .Slice(x) => .Slice(ast.SliceExpr(base: cx.unwrap_then(lhs, x.base) or return null, lo: x.lo, hi: x.hi, inclusive: x.inclusive)),
+        .Deref(b) => .Deref(cx.unwrap_then(lhs, b) or return null),
+        // `f!(a)!(b)`
+        .ErrorUnionType(b, c) => .Bang(cx.unwrap_then(lhs, b) or return null, c),
+        _ => return null,
+    };
+    new(ast.Expr(id: rhs.id, kind: kind, span: span))
+}
+
+one_arg :: fn(x: ^const ast.Expr) -> []ast.Arg needs Alloc {
+    args := list(ast.Arg);
+    args.push(ast.Arg(kind: .Positional(x^), span: x.span));
+    args.items
+}
+
+/// `x!`, for an `x` that a `!` follows.
+unwrap_of :: fn(cx: ^FnCx, x: ^const ast.Expr) -> ^ast.Expr needs Alloc {
+    text := cx.s.l.sm.file(x.span.file).text;
+    hi := x.span.hi;
+    while usize(hi) < text.len and text[hi] is not '!' { hi += 1 }
+    new(ast.Expr(id: x.id, kind: .Unwrap(new(x^)), span: source.Span(file: x.span.file, lo: x.span.lo, hi: hi + 1)))
+}
+
 /// Whether `e`, under any type prefixes, is a call: `?u8(null)` constructs a `?u8`.
 prefix_on_call :: fn(e: ^const ast.Expr) -> bool => match e.kind {
     .Call(_) => true,
@@ -148,7 +215,6 @@ prefix_on_call :: fn(e: ^const ast.Expr) -> bool => match e.kind {
 
 /// What a construct gamma cannot check yet is called in its message.
 expr_kind_text :: fn(k: ^const ast.ExprKind) -> string => match k^ {
-    .Bang(_) => "`!` on values",
     .Attributed(_) => "attributes on expressions",
     .Import(_) => "local imports",
     .Foreign(_) => "local foreign blocks",

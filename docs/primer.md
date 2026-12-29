@@ -85,7 +85,8 @@ Results     E!T: return !.Err | try x (propagates & lifts into wider enum) | x o
 ```
 
 `never!T` cannot fail: `x! := r` needs no `else`, `match r { x! => … }` is exhaustive, `try r` lifts into
-any error type (§5.17). `trap("msg")` aborts. For structured non-local exit, use an `esc` effect op (§12.2).
+any error type (§5.17). Written lifts: `LoadError(e)` (payload or `..Spread`), and `F!U(r)` converts a
+whole `E!T` when both sides convert losslessly (`u16!u16(r)` for `r: u8!u8`, §6.5). `trap("msg")` aborts. For structured non-local exit, use an `esc` effect op (§12.2).
 
 ## Memory & Lifetimes
 

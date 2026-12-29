@@ -48,7 +48,9 @@ in `docs/design/` (one doc per topic; spec Appendix C only indexes them, and spe
   dropped; `.tag()` removed), integer to simple enum is `?E(x)` (any int type; `from_tag`
   removed; both have `gamma fix` rewrites). Conversion target is the operand's expected type
   (non-numeric targets only; numbers keep the literal-only rule). Any type may be a target if
-  parenthesized: `(^fn() -> T)(f)`.
+  parenthesized: `(^fn() -> T)(f)`. An error converts to an enum it lifts into (`F(e)`, any `E`,
+  integers included) and `E1!T1` to `E2!T2` part by part (user's call); implicitly only the error
+  lifts. `convert_error` in `check/call.gm` makes a `match`, so no back end knows of it.
 - **Type literals are block-like in expressions:** `struct`/`enum`/`union` literals take no
   postfix ops (`(struct { … })(…)`, `[2](struct { … })(…)`), like `(if …) + 1`.
 - **`---` is a literal for an unspecified value** (user's call), typed by context like `null`;

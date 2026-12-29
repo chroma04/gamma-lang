@@ -1119,10 +1119,12 @@ Coercions do not chain, with one exception: any number of wrap-present / wrap-su
 | `bool` | `T` is an integer type (`true` → 1, `false` → 0) |
 | enum (§5.11) | `T` is its tag type, or an integer type its tag type widens to; the value is the tag, without any payload |
 | plain `#bits(U)` struct (§5.10.5) | `T` is `U` |
+| any type `E` | `T` is an enum that `E` lifts into (§10.6), by payload or by spread; the value is the lifted one: `LoadError(e)` with `e: ParseError` |
+| result `E1!T1` | `T` is `E2!T2`, where `E1` is `E2` or converts to it, and `T1` is `T2` or converts to it, by this table or implicitly (§6.4); the error or the success value is converted, whichever `x` holds: `u16!u16(x)` with `x: u8!u8` |
 
 The reverse of the last row, from `U` to a plain `#bits(U)` struct, is the construction `Mode(..u)` (§7.11), since a struct type is constructed, never converted to.
 
-`T` is any type: a name, an applied generic type (`Pair(i32)(a: 1, b: 2)`), a type with a prefix (§A.7 rule 12) or a parenthesized type, which is how a function type or a `struct`, `enum` or `union` literal is converted to or constructed: `(^fn() -> i32)(f)`, `(struct { a: i32 })(a: 1)` (§A.7 rule 8). `T` is the expected type of `x`, so `Dir(.N)` and `(^fn() -> i32)(f)` need no other context; among numeric types, though, only a literal takes its type from `T` (below). `T(---)` is an unspecified value of a plain-data `T` (§4.4), also when `T` is a type parameter.
+`T` is any type: a name, an applied generic type (`Pair(i32)(a: 1, b: 2)`), a type with a prefix or an `E!` before it (`u16!u16(x)`, §A.7 rule 12) or a parenthesized type, which is how a function type or a `struct`, `enum` or `union` literal is converted to or constructed: `(^fn() -> i32)(f)`, `(struct { a: i32 })(a: 1)` (§A.7 rule 8). `T` is the expected type of `x`, so `Dir(.N)` and `(^fn() -> i32)(f)` need no other context; among numeric types, though, only a literal takes its type from `T` (below). `T(---)` is an unspecified value of a plain-data `T` (§4.4), also when `T` is a type parameter.
 
 For `usize` and `isize` the rule is applied against every supported target (pointer width ≥ 32): `usize(x)` is permitted for `x: uN` with N ≤ 32, and so on. Converting between `usize`/`isize` and wider fixed-width types uses the methods of §6.6.
 
@@ -1158,7 +1160,7 @@ In a Safe build (§18.7) an address is not a pointer: a pointer made by `to_ptr`
 
 ### 6.7 Conversions that do not exist
 
-There is no implicit or `T(x)` conversion from integer to `bool` (write `x is not 0`), from `bool` to anything but integers, from integers to enums (use `?E(x)`, which is `null` for an integer that is not a tag, §5.11), from slices to pointers (use `.ptr`), from arrays to slices (take a pointer or slice explicitly), or between distinct named struct types (construct one: `B(..a)`).
+There is no implicit or `T(x)` conversion from integer to `bool` (write `x is not 0`), from `bool` to anything but integers, from an integer as a tag to the enum it is a tag of (use `?E(x)`, which is `null` for an integer that is not a tag, §5.11; `E(x)` lifts an `x` that one variant of `E` carries, §10.6), from slices to pointers (use `.ptr`), from arrays to slices (take a pointer or slice explicitly), or between distinct named struct types (construct one: `B(..a)`).
 
 ---
 
@@ -1735,9 +1737,12 @@ A value `e: E` lifts to an enum type `F`:
 If both apply, lifting is ambiguous and a compile error. `never` lifts into every type `F`, enum or not, since there is no error to convert (§5.17): `never!T` converts to `F!T` as the success it is. Lifting applies:
 
 - in `try` (§10.5) and `and` (§10.4);
-- in `return !e` and at any coercion site where an `E!T` is converted to `F!T` (this is a coercion, §6.4).
+- in `return !e` and at any coercion site where an `E!T` is converted to `F!T` (this is a coercion, §6.4);
+- in a conversion `F(e)`, which gives the lifted value itself, and in one of a result, `F!U(x)` (§6.5).
 
-Lifting by payload is one level: it does not search payloads of payloads. If two variants carry payload type `E`, lifting is ambiguous and a compile error; handle the error explicitly: `x or e => return !.Which(e)`. An error type that should take the variants of several others without nesting includes them by spread.
+Outside a result nothing lifts implicitly: where an `F` is expected, write `F(e)`.
+
+Lifting by payload is one level: it does not search payloads of payloads. If two variants carry payload type `E`, lifting is ambiguous and a compile error, also in `F(e)`; handle the error explicitly: `x or e => return !.Which(e)`. An error type that should take the variants of several others without nesting includes them by spread.
 
 Only an enum is a lifting target (of any type but `never`). An error type that is a struct (`CalcError :: struct { kind: ErrorKind, pos: usize }`) gets no lifting and no variant shorthand: its other fields are context that a lift would have to make up. Name the conversion in a function and call it where the context is known: `store(vars, v) or e => return !calc_error(.Memory(e), pos)`.
 
@@ -3881,7 +3886,7 @@ literal_bound = [ '-' ] literal | postfix_expr '.' IDENT           // qualified 
 9. **`is` right operand.** The right operand of `is`/`is not` is parsed as an expression; if it contains `_` or a variant name without its required payload, it is reinterpreted as a binding-free pattern (§7.6).
 10. **Arms.** In a match arm or a case, after each `=>` the parser tries a pattern followed by `=>` or `where`; if one is found, it is another alternative of the arm, and otherwise what follows is the arm's body (§8.6).
 11. **Labels in `break` and `continue`.** In `break IDENT …` and `continue IDENT`, the identifier is a label if a `while`, `for` or `with` carrying that label lexically encloses the expression (labels are visible inside handler literal clauses written within the labeled construct, but not inside function literals or nested functions). Otherwise, for `break`, the identifier begins the value operand. `break` and `return` take an operand exactly when the next token can begin an expression.
-12. **Type prefixes before a call.** A prefix type operator (`?`, `^`, `^const`, `[]`, `[N]`, `[_]`, `[^]`, with or without `const`) applies to the postfix expression that follows it, including calls: `?List(u8)` is `?(List(u8))`. If name resolution finds that the final call of that operand is not the application of a generic type (it is a construction or conversion, so it produces a value, not a type), the call is instead applied to the whole prefixed type: `?i32(5)` is `(?i32)(5)` and `[3]u8(1, 2, 3)` is `([3]u8)(1, 2, 3)`. Postfix operations after such a construction apply to the constructed value: `[3]u8(1, 2, 3)[0]` is `(([3]u8)(1, 2, 3))[0]`.
+12. **Type prefixes before a call.** A prefix type operator (`?`, `^`, `^const`, `[]`, `[N]`, `[_]`, `[^]`, with or without `const`) applies to the postfix expression that follows it, including calls: `?List(u8)` is `?(List(u8))`. If name resolution finds that the final call of that operand is not the application of a generic type (it is a construction or conversion, so it produces a value, not a type), the call is instead applied to the whole prefixed type: `?i32(5)` is `(?i32)(5)` and `[3]u8(1, 2, 3)` is `([3]u8)(1, 2, 3)`. Postfix operations after such a construction apply to the constructed value: `[3]u8(1, 2, 3)[0]` is `(([3]u8)(1, 2, 3))[0]`. The error side of a result type (rule 3) counts as such a prefix: `E!List(u8)` is a type, `u16!u16(x)` is `(u16!u16)(x)`, and `u16!u16(x)!` unwraps the converted result.
 13. **Top-level declarations** follow one another without separators. A declaration ends where its initializer cannot continue: no declaration begins with a token that can continue an expression (an identifier, `#`, `@`, `pub`, `when`, `handler`, `test` and `bench` cannot follow an operand).
 
 ---
