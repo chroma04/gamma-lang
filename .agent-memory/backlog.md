@@ -3,9 +3,9 @@
 Delete items when finished (`git log` records history). Keep items concrete and actionable.
 
 ## Release prep of 0.8.0 (in progress)
-Done: baseline, simplify, performance. Left: bug hunt, invariants and proofs (then refresh the
-seed), prose sweep, version and changelog, verify and hand off. `dead_domain.gm` (`root_local`) and
-`rt_safe.c`/`gm_rt.h` changed after their models were written: compare them.
+Done: baseline, simplify, performance, bug hunt by hand, new invariants, models compared. Left:
+the remaining lanes (sanitizers, other platforms), refresh the seed, prose sweep, version and
+changelog, verify and hand off.
 
 ## Standing maintenance
 - Keep `CHANGELOG.md` (`## Unreleased`) and `docs/primer.md` in sync with
@@ -17,6 +17,9 @@ seed), prose sweep, version and changelog, verify and hand off. `dead_domain.gm`
   other seeds keep their programs) for each new construct; covered: generics, strings,
   effects, fibers, memory, enums, control, vectors, edges (check removal), arrays (vectorized loops). Extend the
   `memory` oracle whenever §15.6/§15.7 dead-value rules grow.
+- **Reference implementations as oracles:** random inputs against Go's `regexp`, Python's `re`,
+  `json`, `tomllib`, `int` and `math`, and expat found bugs in `std/regex` and `etc/xml` that the
+  tests had not; do the same for a new parser or numeric module.
 - **Guide examples:** a block that builds on an earlier one is `gamma continued`; keep
   `gamma fragment` (33 left) for statement snippets, sketches and other-target code.
 
@@ -26,6 +29,9 @@ seed), prose sweep, version and changelog, verify and hand off. `dead_domain.gm`
 - **On demand:** `proofs/README.md` lists what the core leaves out (error types, `try`, structs,
   slices, threads) and what each theorem assumes. A change to `check/dead*.gm`, `lir/checks.gm` or
   the reclamation protocol needs the same change in its model.
+- **No model:** `lir/versions.gm` (loops of Checked builds with a second version without checks),
+  which a wrong guard would make unsound. Its golden and `versioned_loops*` tests and difftest's
+  Checked runs are what covers it.
 
 ### Native back end (`--backend=native`), by expected gain
 - **Compile functions on several threads:** needs an arena per worker, inlining decided by the
