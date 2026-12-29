@@ -385,7 +385,7 @@ The natural logarithm of `x`. It is -inf for zero, NaN for negative `x`
 ### `log2`
 
 ```gamma
-log2 :: fn(x0: f64) -> f64
+log2 :: fn(x: f64) -> f64
 ```
 
 The base-2 logarithm of `x`; exact for powers of two. The special values
@@ -394,7 +394,7 @@ are those of `log`.
 ### `log10`
 
 ```gamma
-log10 :: fn(x0: f64) -> f64
+log10 :: fn(x: f64) -> f64
 ```
 
 The base-10 logarithm of `x`. The special values are those of `log`.

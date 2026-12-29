@@ -432,7 +432,8 @@ mark_owner :: fn(g: ^Gen, owner: Owner) needs Alloc {
 owned :: fn(g: ^Gen) -> []Owned needs Alloc {
     by_file := hash_map.hash_map(string, usize);
     paths := list(string);
-    texts := list(List(u8));
+    // The pieces of each text, joined at the end: the texts are large.
+    pieces := list(List(string));
     for k, m in enumerate(g.owner_marks.items) {
         end := if k + 1 < g.owner_marks.len => g.owner_marks[k + 1].at else g.bodies.len;
         if end <= m.at { continue }
@@ -444,13 +445,13 @@ owned :: fn(g: ^Gen) -> []Owned needs Alloc {
         if by_file.get(path) is null {
             by_file.put(path, paths.len);
             paths.push(path);
-            texts.push(list(u8))
+            pieces.push(list(string))
         }
         i := by_file.get(path) or @unreachable();
-        texts[i].extend(g.bodies[m.at..end])
+        pieces[i].push(string(g.bodies[m.at..end]))
     }
     out := list(Owned);
-    for i, p in enumerate(paths.items) { out.push(Owned(owner: p, text: texts[i].items)) }
+    for i, p in enumerate(paths.items) { out.push(Owned(owner: p, text: string(str.join(pieces[i].items, "")))) }
     out.items
 }
 

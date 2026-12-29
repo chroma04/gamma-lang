@@ -163,7 +163,6 @@ static int gm_snprintf(char *dst, size_t cap, const char *fmt, ...);
  * section .tls$, whose copy for the thread the array at gs:0x58 has. Each has a macro of its
  * name. */
 #if defined(_WIN32) && defined(__x86_64__) && !defined(__clang__)
-#define GM_TLS_NEAR 1
 #define GM_TLS_VAR(type, name) type name##_tls __asm__(#name) __attribute__((section(".tls$"), used))
 #define GM_TLS_AT(type, name) (*(type *)__extension__({ \
     char *gm_tls_p; \

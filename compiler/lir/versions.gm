@@ -115,11 +115,12 @@ Versioner :: struct {
     label_map: List(u32),
 }
 
-/// `insts` with the loops in it (at any depth) in two versions.
+/// `insts` with the loops in it (at any depth) in two versions, changed in place if no loop
+/// of the list itself gets a second one.
 loops_in :: fn(v: ^Versioner, insts: []Inst) -> []Inst needs Alloc {
     out := list(Inst);
-    for i in insts {
-        x := i;
+    for k in 0..insts.len {
+        x := &insts[k];
         match x.op {
             .Block(l, body) => { x.op = .Block(l, v.loops_in(body)) }
             .If(c, a, b) => { x.op = .If(c, v.loops_in(a), v.loops_in(b)) }
@@ -128,16 +129,21 @@ loops_in :: fn(v: ^Versioner, insts: []Inst) -> []Inst needs Alloc {
             .Loop(l, body) => {
                 n: usize = 0;
                 if simple(body, &n) and n <= MAX_VERSIONED {
-                    if v.version(body, i.span, &out) { v.changed += 1 }
+                    if t? = v.version(body, x.span) {
+                        // The first one: the list so far was not copied.
+                        if out.len is 0 { out.extend(insts[..k]) }
+                        out.push(t);
+                        v.changed += 1
+                    }
                 } else {
                     x.op = .Loop(l, v.loops_in(body))
                 }
             }
             _ => {}
         }
-        out.push(x)
+        if out.len > 0 { out.push(x^) }
     }
-    out.items
+    if out.len > 0 => out.items else insts
 }
 
 /// Whether the body of a loop has only what a second version of it may have: no loop, nothing
@@ -159,12 +165,12 @@ simple :: fn(insts: []const Inst, n: ^usize) -> bool {
     true
 }
 
-/// Puts the test and the version without checks of the loop with this body on `out`, before the
-/// loop itself; false if there is nothing to gain.
-version :: fn(v: ^Versioner, body: []const Inst, span: source.Span, out: ^List(Inst)) -> bool needs Alloc {
+/// The test and the version without checks of the loop with this body, to go before the loop
+/// itself; `null` if there is nothing to gain.
+version :: fn(v: ^Versioner, body: []const Inst, span: source.Span) -> ?Inst needs Alloc {
     v.reset(body);
-    c := v.counter(body) or return false;
-    if not steps(body, &c) { return false }
+    c := v.counter(body) or return null;
+    if not steps(body, &c) { return null }
     v.exact(c.limit);
     counter := v.node(.Counter, v.f.locals[c.local].ty, .Up);
     v.copy[c.local] = counter;
@@ -175,15 +181,15 @@ version :: fn(v: ^Versioner, body: []const Inst, span: source.Span, out: ^List(I
     for w in v.wants {
         if w.need is not .Exact(_) and v.met(&w) { any = true }
     }
-    if not any { return false }
+    if not any { return null }
     escape := v.new_label();
     v.write_test(&c, escape, span);
     v.at = 0;
     second := v.clone(body);
     v.put(.Loop(v.new_label(), second), span);
-    out.push(Inst(op: .Block(escape, v.pre.items), span: span));
+    test := v.pre.items;
     v.pre = list(Inst);
-    true
+    Inst(op: .Block(escape, test), span: span)
 }
 
 reset :: fn(v: ^Versioner, body: []const Inst) needs Alloc {

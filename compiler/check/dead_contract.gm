@@ -218,7 +218,7 @@ dv_call :: fn(w: ^DvWalk, e: ^Expr, c: u32, args: []Expr, st0: DvState, out: ?^L
             }
             result = owned;
             held = not dv_all_inert(args[i + 1..]);
-            if held { dv_hold(&st, result) }
+            if held { dv_hold(&st, [_][]const DvAnchor(result)) }
         }
         if inval {
             // The places below the argument that the callee was seen to change, or that
