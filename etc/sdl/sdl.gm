@@ -67,7 +67,6 @@ lib :: foreign "SDL2" {
     SDL_GetTicks64 :: fn() -> u64
     SDL_GetPerformanceCounter :: fn() -> u64
     SDL_GetPerformanceFrequency :: fn() -> u64
-    SDL_Delay :: fn(ms: u32)
     SDL_OpenAudioDevice :: fn(device: ?cstring, capture: c.c_int, want: ^const AudioSpec, have: ^AudioSpec, changes: c.c_int) -> u32
     SDL_CloseAudioDevice :: fn(dev: u32)
     SDL_PauseAudioDevice :: fn(dev: u32, pause: c.c_int)
@@ -358,9 +357,6 @@ pub ticks :: fn() -> u64 needs Sys => lib.SDL_GetTicks64()
 /// A high-resolution clock, in seconds from an arbitrary start.
 pub seconds :: fn() -> f64 needs Sys =>
     lib.SDL_GetPerformanceCounter().to(f64) / lib.SDL_GetPerformanceFrequency().to(f64)
-
-/// Waits `ms` milliseconds.
-pub sleep :: fn(ms: u32) needs Sys => lib.SDL_Delay(ms)
 
 AudioSpec :: struct {
     freq: c.c_int,

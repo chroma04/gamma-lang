@@ -172,3 +172,31 @@ test "running out of memory releases connections and protocol lists" {
     });
     expect(n > 4)
 }
+
+test "a server can ask for a client's certificate" {
+    srv := server(TEST_CERT, TEST_KEY)!;
+    defer srv.deinit();
+    srv.require_client_cert();
+    srv.trust_pem(TEST_CERT)!;
+    cli := client_empty()!;
+    defer cli.deinit();
+    cli.trust_pem(TEST_CERT)!;
+    expect(pair(&cli, &srv, "localhost") is !_);
+    cli.use_identity(TEST_CERT, TEST_KEY)!;
+    conns := pair(&cli, &srv, "localhost")!;
+    cl := conns.0;
+    sv := conns.1;
+    cl.write_all("ping")!;
+    buf: [3]u8 = ---;
+    sv.read_exact(buf[..])!;
+    expect_eq(buf[..], "pin");
+    cl.close();
+    expect(sv.read_exact(buf[..]) is !.Io(.UnexpectedEof));
+    sv.close()
+}
+
+test "trusting a file that is not there" {
+    cfg := client_empty()!;
+    defer cfg.deinit();
+    expect(cfg.trust_file("/nonexistent/ca.pem") is !_)
+}

@@ -78,6 +78,7 @@ accessors
   true true "empty key"
   "red" null null
   null 2
+  Datetime(date: Date(year: 1979, month: 5, day: 27), clock: null, offset: null) null null
   ip at Position(line: 24, column: 1)
   utc DateTime(date: Date(year: 1979, month: 5, day: 27), hour: 7, minute: 32, second: 0, nanosecond: 0)
   utc DateTime(date: Date(year: 1979, month: 5, day: 27), hour: 7, minute: 32, second: 0, nanosecond: 999999000)

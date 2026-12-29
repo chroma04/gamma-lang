@@ -98,7 +98,11 @@ test "history" {
     expect_eq(type_keys(&ed, "\x1b[A"), Outcome.Bell);
     _ = type_keys(&ed, "\x1b[B\x1b[B");
     expect_eq(ed.line(), "draft");
-    expect_eq(type_keys(&ed, "\x0e"), Outcome.Bell)
+    expect_eq(type_keys(&ed, "\x0e"), Outcome.Bell);
+    ed.clear_history();
+    expect_eq(ed.history().len, 0);
+    ed.reset();
+    expect_eq(type_keys(&ed, "\x10"), Outcome.Bell)
 }
 
 test "completion cycles" {

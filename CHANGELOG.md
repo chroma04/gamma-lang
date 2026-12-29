@@ -311,6 +311,8 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- An error about a type that must be plain data (`---`, `rawptr` reads, `.bits`, `.make(n)`)
+  names the field that keeps it from being so, such as a `bool` in it.
 - **`gamma build DIR` works without `-o`.** It took the directory's own name for the executable, and the
   linker failed. The executable is now `DIR/DIR`, which the `.gitignore` of `gamma new` covers.
 - **A large `#global` array of zeros** was written out in the C of a program, four characters for

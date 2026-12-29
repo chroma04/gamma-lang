@@ -1,13 +1,17 @@
 test "process ids" {
     expect(pid() > 0);
     expect(ppid() >= 0);
-    expect_eq(uid(), uid())
+    // A test program is not installed to run as somebody else.
+    expect_eq(euid(), uid());
+    expect_eq(gid(), gid())
 }
 
 test "uname" {
     u := uname()!;
     expect(u.sysname().len > 0);
     expect(u.machine().len > 0);
+    expect(u.nodename().len > 0);
+    expect(u.kernel_version().len > 0);
     when @target.os is .Linux { expect_eq(u.sysname(), "Linux") }
 }
 
@@ -26,7 +30,8 @@ test "signals are counted" {
 test "not a terminal" {
     expect(not isatty(-1));
     expect(term_size(-1) is null);
-    expect(raw_mode(-1) is !_)
+    expect(raw_mode(-1) is !_);
+    expect(set_echo(-1, false) is !_)
 }
 
 test "raw reads and writes over a pipe-less descriptor" {

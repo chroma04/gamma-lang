@@ -2,6 +2,7 @@
 // `---` needs a known type, which must be plain data (§4.4).
 P :: struct { a: u8, b: u32 }
 E :: enum { X }
+R :: struct { a: u8, e: E }
 
 any :: fn(T: type) -> T => T(---) //~ ERROR requires a plain-data type
 
@@ -14,6 +15,7 @@ main :: fn() {
     _ = E(---); //~ ERROR requires a plain-data type, but `E` is not
     _ = (^u8)(---); //~ ERROR requires a plain-data type, but `^u8` is not
     e: ?u8 = ---; //~ ERROR requires a plain-data type, but `?u8` is not
+    r: [2]R = ---; //~ ERROR but `[2]R` is not (§4.4): not every bit pattern is a value of the field `e` of `R`, of type `E` (§5.19)
     f := false;
     f = ---; //~ ERROR requires a plain-data type, but `bool` is not
     // Aggregates are constructed from their parts (§7.11).

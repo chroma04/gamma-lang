@@ -118,6 +118,9 @@ main :: fn() needs Alloc + Out {
     print("  {} {} {}\n", r.get_bool("site.\"google.com\""), r.get_bool(" site . 'google.com' "), r.get_string("''"));
     print("  {} {} {}\n", r.get_string("fruit.apple.color"), r.get_string("fruit.apple.texture"), r.get_int("title.x"));
     print("  {} {}\n", r.get_float("floats"), r.get_array("bools")?.len);
+    dates := toml.parse("a.b = 1979-05-27\nc = 1")!;
+    day := dates.root;
+    print("  {} {} {}\n", day.get_datetime("a.b"), day.get_datetime("c"), day.get_datetime("d"));
     e := r.entry("servers.alpha.ip")?;
     print("  ip at {}\n", toml.position(DOCUMENT, e.at));
     for i in 0..5 {

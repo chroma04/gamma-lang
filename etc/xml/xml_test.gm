@@ -25,6 +25,11 @@ test "prolog, doctype, comments, cdata, references" {
     n := 0;
     for _ in r.elements() { n += 1 }
     expect_eq(n, 3);
+    for e in r.children_named("to") {
+        expect_eq(e.name, "to");
+        n -= 1
+    }
+    expect_eq(n, 2);
     expect_eq(r.children.len, 3)
 }
 

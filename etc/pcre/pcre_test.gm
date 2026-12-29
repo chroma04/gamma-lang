@@ -9,6 +9,8 @@ test "groups and spans" {
     expect(m.group(2) is null);
     expect_eq(m.group(3)?, "x");
     expect(m.group(4) is null);
+    expect_eq(m.group_span(1)?, Span(start: 3, end: 5));
+    expect(m.group_span(2) is null and m.group_span(4) is null);
     expect(re.find("nothing") is null)
 }
 

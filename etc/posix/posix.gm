@@ -44,7 +44,6 @@ libc :: foreign "c" {
     read :: fn(fd: c.c_int, buf: [^]u8, n: usize) -> isize
     write :: fn(fd: c.c_int, buf: [^]const u8, n: usize) -> isize
     strerror :: fn(code: c.c_int) -> cstring
-    usleep :: fn(us: c.c_uint) -> c.c_int
 }
 
 /// A file descriptor.
@@ -144,16 +143,6 @@ pub write_all :: fn(fd: Fd, bytes: []const u8) -> IoError!() needs Sys {
         } else {
             rest = rest[n.to(usize)..]
         }
-    }
-}
-
-/// Sleeps for `ms` milliseconds.
-pub sleep_ms :: fn(ms: u32) needs Sys {
-    left := ms;
-    while left > 0 {
-        step := left.min(1000);
-        _ = libc.usleep(step * 1000);
-        left -= step
     }
 }
 

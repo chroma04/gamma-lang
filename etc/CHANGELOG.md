@@ -7,6 +7,8 @@
   `etc = { git = "https://github.com/chroma04/gamma-lang", subdir = "etc", foreign = true }`. The
   package's version is now Gamma's.
 - A program that uses the package needs `foreign = true` in its entry, since it has C code.
+- **Breaking:** `posix.sleep_ms` and `sdl.sleep` are gone. Write `Clock.sleep(ms(20))`
+  (`std/time`), which also sleeps on when a signal arrives; `sleep_ms` returned early.
 - Every library releases what it allocated when memory runs out: `xml`, `yaml` and
   `msgpack` when parsing or writing, and now also `ffi`, `dotenv`, `ini`, `template`,
   `graph`, `lineedit`, `tls` (ALPN and failed connections) and `collections`. `lru`,
