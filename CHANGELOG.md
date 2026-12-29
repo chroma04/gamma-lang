@@ -311,6 +311,8 @@ Versions and what each kind of change means are described in
   `R :: u8!u8`.
 - **`@write` to a function by its name** (`@write(keep, "{}", 12)`) or through a function pointer
   stopped the compiler; it works now, as the sink may be any `fn(bytes: []const u8)`.
+- **Loops that compute a CRC bit by bit hung or gave 0 in Checked and Safe builds with gcc 15**,
+  which translates such loops wrongly at `-O2`. Gamma turns the pass of gcc off that does it.
 - **The native back end stopped at some loops whose body never goes on**, such as
   `for x in f() { trap("one") }`, in Checked and Fast builds.
 - **The interpreter's backtrace of a trap in a `defer` of a cancelled fiber** names the calls that

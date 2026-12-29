@@ -745,6 +745,9 @@ difference and a comparison (`r = a - b`, overflow when `r > a`), not with
 that keeps `x - 1`, so `x -? 1 or x` gave 4294967295 for 0 (its RTL if-conversion; gcc 13
 and 14 and Clang are right). Both compilers turn the comparison into the same `sub` and
 carry test as the builtin.
+With gcc 15 and later every build passes `-fno-optimize-crc` (`gcc_flags`): the pass it turns off
+replaces loops that compute a CRC bit by bit, and in gcc 15.2 at `-O2` makes some of them endless
+and others give 0, also in plain C (`tests/conformance/run/hash_blocks.gm` has such a loop).
 The
 compilation target is decided before semantic analysis, because layouts and `@target`
 depend on it: the default compiler (`cc`, or the `clang` chosen this way) means the host, and any other toolchain is asked

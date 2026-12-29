@@ -314,10 +314,40 @@ is_gcc :: fn(version: ?string) -> bool {
     str.contains(v, "Free Software Foundation") and not str.contains(v, "clang")
 }
 
+/// The major version of the gcc whose `compiler_version` is `version`; 0 for other compilers.
+gcc_major :: fn(version: ?string) -> u32 {
+    v := version or return 0;
+    if not is_gcc(v) { return 0 }
+    // `gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0`: after the parentheses, which may hold others.
+    depth: usize = 0;
+    seen := false;
+    major: u32 = 0;
+    for c in v {
+        if c is '(' {
+            depth += 1;
+            seen = true
+        } else if c is ')' {
+            depth = depth -| 1
+        } else if seen and depth is 0 {
+            if c in '0'..='9' { major = major *| 10 +| u32(c - '0') } else if c is not ' ' or major > 0 { break }
+        }
+    }
+    major
+}
+
 /// Whether the compiler whose `compiler_version` is `version` is Clang (Apple's included).
 is_clang :: fn(version: ?string) -> bool {
     v := version or return false;
     str.contains(v, "clang version")
+}
+
+test "the major version of gcc" {
+    expect_eq(gcc_major("cc (Ubuntu 13.3.0-6ubuntu2~24.04) 13.3.0\nCopyright (C) 2023 Free Software Foundation, Inc.\n"), 13);
+    expect_eq(gcc_major("gcc (GCC) 15.2.1 20250813 (Red Hat 15.2.1-1)\nCopyright (C) 2025 Free Software Foundation, Inc.\n"), 15);
+    expect_eq(gcc_major("x86_64-w64-mingw32-gcc (GCC) 12-win32\nCopyright (C) 2022 Free Software Foundation, Inc.\n"), 12);
+    expect_eq(gcc_major("aarch64-none-linux-gnu-gcc (Arm GNU Toolchain 14.2.Rel1 (Build arm-14.52)) 14.2.1 20241119\nCopyright (C) 2024 Free Software Foundation, Inc.\n"), 14);
+    expect_eq(gcc_major("Ubuntu clang version 18.1.3 (1ubuntu1)\nTarget: x86_64-pc-linux-gnu\n"), 0);
+    expect_eq(gcc_major(null), 0)
 }
 
 test "gcc and Clang are told apart by their versions" {
