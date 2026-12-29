@@ -82,6 +82,9 @@ jobs:
   windows:
     name: "Build: windows-x86_64 (cross)"
     needs: build
+    # It takes the Linux build only: a macOS build that got no runner does not stop it.
+    # (Publishing needs every job.)
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
@@ -106,6 +109,7 @@ jobs:
   windows-smoke:
     name: "Test: windows-x86_64"
     needs: windows
+    if: ${{ !cancelled() && needs.windows.result == 'success' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
