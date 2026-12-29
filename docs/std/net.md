@@ -13,7 +13,7 @@ ping :: fn(host: string, port: u16) -> IoError!bool needs Net {
     try net.send_all(s, "ping\n");
     reply: [5]u8 = ---;
     try net.recv_exact(s, reply[..]);
-    return reply[..] is "pong\n"
+    reply[..] is "pong\n"
 }
 
 main :: fn() {}                                 // `ping` is checked, not run
@@ -31,7 +31,7 @@ net :: import "std/net"
 connect_v6 :: fn(port: u16) -> IoError!net.Socket needs Net {
     addr := net.parse_ip("2001:db8::1") or return !.InvalidInput;
     buf: [net.IPV6_LEN]u8 = ---;
-    return Net.connect(net.format_ip(addr, buf[..]), port)
+    Net.connect(net.format_ip(addr, buf[..]), port)
 }
 
 main :: fn() {}                                 // `connect_v6` is checked, not run

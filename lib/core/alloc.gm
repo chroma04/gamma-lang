@@ -21,7 +21,7 @@ pub Allocator :: struct {
 pub Alloc :: effect {
     current: fn() -> Allocator,
     /// Performed when an allocation of `size` bytes aligned to `align` fails. The handler
-    /// decides: an `Allocator` traps, and a handler literal may `break` out of its `with`.
+    /// decides: the default one traps, and a handler literal may `break` out of its `with`.
     exhausted: esc(size: usize, align: usize) -> never,
 }
 

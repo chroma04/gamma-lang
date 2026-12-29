@@ -113,7 +113,11 @@ errors_leave_the_session_unchanged :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run
     try t.expect_contains("stderr", o.err, "unknown name `undefined_name`");
     // Positions are relative to the input, not to the synthesized program.
     try t.expect_contains("stderr", o.err, "--> <repl>:1:6");
-    try t.check(not str.contains(o.err, "<session>"), "{}", o.err)
+    try t.check(not str.contains(o.err, "<session>"), "{}", o.err);
+    // An error inside an expression is all that is reported: not that its value is unused.
+    o = try repl(t, "y := [_]u8(1)\ny[3]\n");
+    try t.expect_contains("stderr", o.err, "index 3 is out of bounds");
+    try t.check(not str.contains(o.err, "expected `IoError!()`"), "{}", o.err)
 }
 
 a_failed_definition_is_not_remembered :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {

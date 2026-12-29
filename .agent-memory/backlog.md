@@ -3,9 +3,8 @@
 Delete items when finished (`git log` records history). Keep items concrete and actionable.
 
 ## Release prep of 0.8.0 (in progress)
-Done: baseline, simplify, performance, bug hunt by hand, new invariants, models compared. Left:
-the remaining lanes (sanitizers, other platforms), refresh the seed, prose sweep, version and
-changelog, verify and hand off.
+Done: phases 1 to 6 but `rev` in `editors/zed/extension.toml`. Left: refresh the seed, the full checks
+of the last phase, the Release workflow by hand, the report.
 
 ## Standing maintenance
 - Keep `CHANGELOG.md` (`## Unreleased`) and `docs/primer.md` in sync with
@@ -52,7 +51,7 @@ changelog, verify and hand off.
 - Safe mode speed left:
   `pidigits` 2x, `spectralnorm` 1.6x of C Safe; the record is opened once per polling iteration, and
   a type is known only for `Deref(temp)` places, not for `.Deref` projections (`whole`).
-- Refused still: `#callconv(.Win64)` pointers.
+- Refused still: `#callconv(.Win64)` foreign functions and pointers.
 - `-g` in optimized builds has lines and functions but no locals (needs location lists).
 - An own linker: `cc` + `ld` are most of the ~0.1-0.2 s of a small build.
 
@@ -64,6 +63,8 @@ changelog, verify and hand off.
   A `fn(a, b) => not less(b, a)` wrapper captures `less` and forces it into memory.
 
 ### Tooling & platforms
+- `tests/harness/doc_examples` does not check ```` ```gamma ```` blocks inside block quotes.
+- Package archives have no limit on the bytes they unpack to (`pkg/archive.gm` limits entries).
 - Tree-sitter grammar: the statement `if c => a else { … }` needs a `;` there, though rule A.7.8 lets
   it be left out (`arrow_if_expression` is not in `_block_like`; adding it must not double the parser).
 - **Desktop-only / release items (user-owned):** real Zed extension smoke test;

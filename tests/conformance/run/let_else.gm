@@ -1,5 +1,5 @@
 // Pattern bindings with else (§4.5): the names are bound for the rest of the block, and
-// the fallback leaves it. Lines starting with .V(...) = are bindings (§2.8).
+// the fallback leaves it.
 Val :: enum { Num(i64), Pair(a: i64, b: i64), Nil }
 Err :: enum { NotNum, NotPair }
 

@@ -74,7 +74,7 @@ The result is correctly rounded from the exact binary value of `x`, ties to even
 (`0.125` gives `0.12`, `0.375` gives `0.38`, `2.5` with no decimals gives `2`). `-0.0`
 and negative values that round to zero keep their sign (`-0.00`). `nan`, `inf` and
 `-inf` are written as such. A `f32` argument is widened exactly. `fixed_buf_len(decimals)`
-bytes always suffice; otherwise this traps when `buf` is too small.
+bytes always suffice. It traps if `buf` is too small.
 
 ### `sci`
 

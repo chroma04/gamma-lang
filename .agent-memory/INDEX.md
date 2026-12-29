@@ -5,8 +5,8 @@ obsolete entries, and never create new files, numbered logs, or session diaries 
 holds history).
 
 ## Current state
-- **Version:** `0.7.0` is released (tag `v0.7.0`); later work goes under `## Unreleased` in
-  `CHANGELOG.md`. Releases follow `docs/versioning.md`.
+- **Version:** `0.8.0` is prepared (the user tags `v0.8.0` after the merge); later work goes under a
+  new `## Unreleased` in `CHANGELOG.md`. Releases follow `docs/versioning.md`.
   Version strings: `compiler/gamma.toml` plus the list in
   `tests/harness/invariants/invariants.gm` `versions` (fails on any stale one; bump
   `zed_extension_api` never, it only shares the number) and tree-sitter's generated
@@ -20,9 +20,9 @@ holds history).
   points here). Released with Gamma (same version, in the `versions`
   invariant); users take it via `git` + `subdir = "etc"`. Own rules: `etc/AGENTS.md`;
   CI job `etc` installs its C libs.
-- **Syntax:** 0.7.0 (`;`/`,` separators, whitespace newlines, `enum` + untagged `union`,
-  `or`/`and`, `const N: usize`, `p?`/`p!` patterns, `P = e else d`); unreleased: `\\` raw string
-  lines, backticks on one line, no `/* */`.
+- **Syntax:** 0.8.0 (`;`/`,` separators, whitespace newlines, `enum` + untagged `union`,
+  `or`/`and`, `const N: usize`, `p?`/`p!` patterns, `P = e else d`, `\\` raw string
+  lines, backticks on one line, no `/* */`).
 - **Performance:** Benchmarks Game Fast mode (`-march=ivybridge`) at **0.90× C / 0.90× C++
   / 0.95× Rust** geomean across the 8 self-contained benchmarks (0.96× / 0.94× / 1.04×
   across all 10; see `perf.md` and `bench/game/README.md`).

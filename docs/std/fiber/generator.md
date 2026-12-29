@@ -21,7 +21,7 @@ dot :: fn(a, b: ^gen.Generator(u32)) -> u32 needs gen.Pull(u32) {
         y := b.next() or break;
         total += x * y
     }
-    return total
+    total
 }
 
 STACK :: 64 * 1024
@@ -95,7 +95,7 @@ first_over :: fn(g: ^gen.Generator(u32, Out), min: u32, stack: []u8) -> ?u32 nee
         }
         gen.Pull.finish()
     }
-    return null
+    null
 }
 
 STACK :: 64 * 1024

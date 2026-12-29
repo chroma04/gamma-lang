@@ -183,7 +183,7 @@ numeric_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, name: ast.Ident, is_int, i
     one := [1]^Expr(recv);
     match n {
         "trunc" => "round" => "floor" => "ceil" => {
-            if is_int and not is_float { return cx.integer_rounding(recv, name, args, span) }
+            if is_int and not is_float { return cx.integer_rounding(name, args, span) }
             return cx.numeric_conversion(recv, n, is_float, args, span)
         }
         "wrap" => "checked" => "sat" => return cx.numeric_conversion(recv, n, is_float, args, span),
@@ -265,7 +265,7 @@ numeric_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, name: ast.Ident, is_int, i
 /// `x.trunc(T)`, `.round`, `.floor` or `.ceil` on an integer: the roundings convert
 /// floats, and an integer converts with `.to` (checked) or `.wrap` (modular) (§6.6).
 /// Reports that, with a fix from `.trunc` to `.wrap`, which keeps the low bits.
-integer_rounding :: fn(cx: ^FnCx, recv: ^Expr, name: ast.Ident, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+integer_rounding :: fn(cx: ^FnCx, name: ast.Ident, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     n := name.name;
     if args.len is 1 {
         if t? = cx.type_arg(args, 0, span) and (cx.s.tys.kind(t) is .Float(_) or cx.param_with(t, .Float)) {
@@ -276,8 +276,6 @@ integer_rounding :: fn(cx: ^FnCx, recv: ^Expr, name: ast.Ident, args: []const as
     d := diag.error(span, str.format("`.{}` rounds a float; an integer converts with `.to(T)`, which traps if the value does not fit, or `.wrap(T)`, which keeps the low bits (§6.6)", n));
     if n is "trunc" { d.add_fix("write `.wrap`, which keeps the meaning `.trunc` had on integers", name.span, "wrap") }
     cx.s.emit(d);
-    _ = recv;
-    _ = args;
     error_expr(cx.s, span)
 }
 

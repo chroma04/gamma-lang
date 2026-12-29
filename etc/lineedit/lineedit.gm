@@ -394,13 +394,16 @@ pub feed :: fn(ed: ^Editor, key: Key, complete: fn(line: string, out: ^Completio
             .Redraw
         }
         .Transpose => {
-            // Swap the bytes on both sides of the cursor (at the end of the line, the last two).
-            if ed.buf.len < 2 or ed.pos is 0 { return .Bell }
-            p := if ed.pos >= ed.buf.len => ed.buf.len - 1 else ed.pos;
-            t := ed.buf[p - 1];
-            ed.buf[p - 1] = ed.buf[p];
-            ed.buf[p] = t;
-            ed.pos = (p + 1).min(ed.buf.len);
+            // Swap the characters on both sides of the cursor (at the end of the line, the last two).
+            mid := if ed.pos >= ed.buf.len => prev_char(ed.buf.items, ed.buf.len) else ed.pos;
+            if mid is 0 { return .Bell }
+            lo := prev_char(ed.buf.items, mid);
+            hi := next_char(ed.buf.items, mid);
+            // Reversing each and then both swaps them.
+            ed.buf[lo..mid].reverse();
+            ed.buf[mid..hi].reverse();
+            ed.buf[lo..hi].reverse();
+            ed.pos = hi;
             .Redraw
         }
         .Up => {

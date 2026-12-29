@@ -21,8 +21,8 @@
 //!
 //! The library moves bytes between OpenSSL and the socket itself, through the `Net`
 //! effect, so TLS works over any `Net` handler: the system's, the in-memory network that
-//! tests get, or one of your own. A `Net` operation that fails with `WouldBlock` makes the
-//! TLS call fail with `.Io(.WouldBlock)`; call it again later to continue.
+//! tests get, or one of your own. A call that cannot go on because a `Net` operation fails
+//! with `WouldBlock` fails with `.Io(.WouldBlock)`; make the same call again later to go on.
 //!
 //! `tls.over(&cfg)` goes further: it is itself a `Net` handler, so code written for plain
 //! TCP, such as `std/http`'s client, speaks TLS inside `with`. The `etc/https` module
@@ -76,7 +76,7 @@ crypto :: foreign "crypto" {
     BIO_free :: fn(b: rawptr) -> c.c_int
     BIO_write :: fn(b: rawptr, data: [^]const u8, len: c.c_int) -> c.c_int
     BIO_read :: fn(b: rawptr, buf: [^]u8, len: c.c_int) -> c.c_int
-    BIO_ctrl_pending :: fn(b: rawptr) -> usize
+    BIO_ctrl :: fn(b: rawptr, cmd: c.c_int, larg: c.c_long, parg: ?rawptr) -> c.c_long
     PEM_read_bio_X509 :: fn(b: rawptr, x: ?rawptr, cb: ?rawptr, u: ?rawptr) -> ?rawptr
     PEM_read_bio_PrivateKey :: fn(b: rawptr, x: ?rawptr, cb: ?rawptr, u: ?rawptr) -> ?rawptr
     X509_free :: fn(x: rawptr)
@@ -93,6 +93,7 @@ crypto :: foreign "crypto" {
 SSL_VERIFY_NONE: c.c_int : 0
 SSL_VERIFY_PEER: c.c_int : 1
 SSL_CTRL_SET_TLSEXT_HOSTNAME: c.c_int : 55
+BIO_CTRL_INFO: c.c_int : 3
 SSL_CTRL_SET_MIN_PROTO_VERSION: c.c_int : 123
 SSL_CTRL_EXTRA_CHAIN_CERT: c.c_int : 14
 TLS1_2_VERSION: c.c_long : 0x0303
@@ -409,6 +410,11 @@ client_owning :: fn(cfg: ^const Config, s: net.Socket, host: string) -> Error!Co
 /// Accepts a connection on `l` and finishes the server side of the handshake.
 pub accept :: fn(cfg: ^const Config, l: net.Listener) -> Error!Conn needs Net + Sys {
     s := Net.accept(l) or e => return !.Io(e);
+    cfg.server_owning(s)
+}
+
+// A server connection over `s` with the handshake done, closing the socket if it fails.
+server_owning :: fn(cfg: ^const Config, s: net.Socket) -> Error!Conn needs Net + Sys {
     conn := cfg.server_over(s) or e => {
         Net.close(s);
         return !e
@@ -420,13 +426,26 @@ pub accept :: fn(cfg: ^const Config, l: net.Listener) -> Error!Conn needs Net + 
     conn
 }
 
-// Sends everything OpenSSL has written.
-flush :: fn(conn: ^Conn) -> Error!() needs Net + Sys {
-    buf: [16384]u8 = ---;
-    while crypto.BIO_ctrl_pending(conn.wbio) > 0 {
-        n := crypto.BIO_read(conn.wbio, buf[..].ptr, buf.len.to(c.c_int));
-        if n <= 0 { return }
-        net.send_all(conn.socket, buf[0..n.to(u32)]) or e => return !.Io(e)
+/// Sends the encrypted bytes that are waiting because the socket would block: after a call of
+/// `write_all`, fails with `.Io(.WouldBlock)` until the last of them is sent.
+pub flush :: fn(conn: ^Conn) -> Error!() needs Net + Sys {
+    gone: [4096]u8 = ---;
+    while true {
+        // The bytes stay in the buffer until the socket has taken them.
+        data: ?[^]const u8 = null;
+        len := crypto.BIO_ctrl(conn.wbio, BIO_CTRL_INFO, 0, &data);
+        p := data or return;
+        if len <= 0 { return }
+        n := conn.socket.send(p[0..len.to(usize).min(gone.len)]) or e => return !.Io(e);
+        if n is 0 { return !.Io(.Other(0)) }
+        _ = crypto.BIO_read(conn.wbio, gone[..].ptr, n.to(c.c_int))
+    }
+}
+
+// `flush`, leaving what the socket does not take now for later.
+flush_some :: fn(conn: ^Conn) -> Error!() needs Net + Sys {
+    if !e = conn.flush() {
+        if e is not .Io(.WouldBlock) { return !e }
     }
 }
 
@@ -476,13 +495,13 @@ pub read :: fn(conn: ^Conn, buf: []u8) -> Error!usize needs Net + Sys {
         if n > 0 { return usize(n.to(u32)) }
         match ssl.SSL_get_error(conn.ssl, n) {
             2 => {
-                try conn.flush();                         // e.g. a key update reply
+                try conn.flush_some();                    // e.g. a key update reply
                 if not try conn.fill() {
                     conn.eof = true;
                     return 0                              // closed without close_notify
                 }
             }
-            3 => try conn.flush(),
+            3 => try conn.flush_some(),
             6 => {
                 conn.eof = true;
                 return 0
@@ -512,9 +531,12 @@ pub read_to_end :: fn(conn: ^Conn, out: ^List(u8)) -> Error!() needs Net + Sys +
     }
 }
 
-/// Encrypts and sends all of `bytes`.
+/// Encrypts and sends all of `bytes`. When it fails with `.Io(.WouldBlock)`, it has taken none
+/// of them. When it succeeds, the socket may not have taken all yet: later calls on the
+/// connection send the rest, and `flush` tells when it is gone.
 pub write_all :: fn(conn: ^Conn, bytes: []const u8) -> Error!() needs Net + Sys {
     try conn.handshake();
+    try conn.flush();
     rest := bytes;
     while rest.len > 0 {
         chunk := rest.len.min(1 << 30);
@@ -522,14 +544,14 @@ pub write_all :: fn(conn: ^Conn, bytes: []const u8) -> Error!() needs Net + Sys 
         n := ssl.SSL_write(conn.ssl, rest.ptr, chunk.to(c.c_int));
         if n > 0 {
             rest = rest[n.to(u32)..];
-            try conn.flush()
+            try conn.flush_some()
         } else {
             match ssl.SSL_get_error(conn.ssl, n) {
                 2 => {
-                    try conn.flush();
+                    try conn.flush_some();
                     if not try conn.fill() { return !.Io(.BrokenPipe) }
                 }
-                3 => try conn.flush(),
+                3 => try conn.flush_some(),
                 _ => return !last_ssl_error(),
             }
         }
@@ -596,6 +618,17 @@ pub over :: fn(cfg: ^const Config) -> TlsNet needs Alloc => TlsNet(cfg: cfg, con
 pub close_all :: fn(t: ^TlsNet) needs Net + Sys + Alloc {
     for i in 0..t.conns.len { t.conns[i].close() }
     t.conns.deinit()
+}
+
+/// Makes the socket `s`, which was accepted outside `t`, a server connection of `t`, and
+/// finishes the handshake. The socket is closed if that fails.
+pub serve_socket :: fn(t: ^TlsNet, s: net.Socket) -> Error!() needs Net + Sys + Alloc {
+    t.conns.reserve(1);
+    conn := t.cfg.server_owning(s) or e => {
+        t.last_error = e;
+        return !e
+    };
+    t.conns.push(conn)
 }
 
 find :: fn(t: ^TlsNet, s: net.Socket) -> ?usize {

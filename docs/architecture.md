@@ -1553,7 +1553,7 @@ x86-64 Linux that name no back end (`prefers_native` in `driver/machine.gm`); if
 it does not have, `generate_program` goes on with the C back end. `driver/machine.gm` links the object with the runtime by the
 system's `cc`; the runtime is the same C as ever (`gm_rt.c`, with `rt_native.c` after it),
 compiled once for each mode and set of flags and kept in the cache directory. What the back
-end does not do yet is `#callconv(.Win64)` pointers and other targets.
+end does not do yet is foreign functions and pointers with `#callconv(.Win64)`, and other targets.
 
 The compiler's own form of a function (`ir.gm`) is a control-flow graph of basic blocks over
 values that are each written once (SSA), with phis at joins. An integer in a register is

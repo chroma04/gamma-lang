@@ -154,6 +154,8 @@ pub mul :: fn(z: ^Int, b: Int) needs Alloc {
 
 // |z| *= m.
 mul_limb :: fn(z: ^Int, m: u64) needs Alloc {
+    // First, so that running out of memory leaves `z` as it was.
+    z.limbs.reserve(1);
     l := z.limbs.items;
     carry: u128 = 0;
     for i in 0..l.len {
@@ -174,13 +176,15 @@ pub mul_i64 :: fn(z: ^Int, x: i64) needs Alloc {
 /// Makes `z` the power `z^n` (1 when `n` is 0).
 pub pow :: fn(z: ^Int, n: u32) needs Alloc {
     if n is 0 { return set_i64(z, 1) }
-    base := clone(z^);
-    defer base.deinit();
+    r := new_in(z.limbs.allocator());
+    defer r.deinit();
+    set(&r, z^);
     // Left to right over the bits of n, after the top one.
     bit: u32 = 31 - @clz(n);
     while bit > 0 {
         bit -= 1;
-        mul(z, z^);
-        if (n >> bit) & 1 is 1 { mul(z, base) }
+        mul(&r, r);
+        if (n >> bit) & 1 is 1 { mul(&r, z^) }
     }
+    exchange(z, &r)
 }

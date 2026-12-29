@@ -122,17 +122,23 @@ A file format `write` can produce.
 BLACK :: Color(r: 0, g: 0, b: 0)
 ```
 
+Opaque black.
+
 ### `WHITE`
 
 ```gamma
 WHITE :: Color(r: 255, g: 255, b: 255)
 ```
 
+Opaque white.
+
 ### `TRANSPARENT`
 
 ```gamma
 TRANSPARENT :: Color(r: 0, g: 0, b: 0, a: 0)
 ```
+
+Fully transparent (alpha 0), the default fill of `new`.
 
 ## Functions
 

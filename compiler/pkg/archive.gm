@@ -3,7 +3,7 @@
 // dependencies) and unpack `.tar.gz` / `.tgz` files into the package store with `tar`.
 
 /// The largest archive file downloaded, and the most entries one may unpack to: a package
-/// is source code, and a compressed archive must not fill the disk.
+/// is source code. How many bytes it may unpack to has no limit.
 MAX_ARCHIVE_BYTES :: 1 << 30
 MAX_ENTRIES :: 1 << 20
 

@@ -12,7 +12,7 @@ count_lines :: fn() -> IoError!usize needs In {
     r := io.reader();
     n: usize = 0;
     while (try r.next_line()) is not null { n += 1 }
-    return n
+    n
 }
 
 report :: fn(n: usize) needs Out { print("{} lines\n", n) }

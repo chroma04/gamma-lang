@@ -56,6 +56,7 @@ add its check and a row here.
 | The compiler's C splits into one unit per source file (`cgen.split_by_file`, which otherwise falls back to one unit without a word) | `selfhost/the_compiler_splits_into_units_by_file` |
 | The runtime's `gm_` names are listed in `sema/runtime_names.gm`, so that a program cannot define a symbol that clashes with one | `invariants/reserved_runtime_names_are_the_runtimes` |
 | `GM_MIN_STACK`, `GM_STACK_RESERVE`, `GM_SHALLOW_FRAME` and `GM_MAIN_STACK_SIZE` of the runtime equal the compiler's `MIN_STACK`, `STACK_RESERVE` (`sema/frame.gm`), `SHALLOW_FRAME` and `WASI_STACK_SIZE` (`cgen/`) | `invariants/runtime_constants_match_the_compiler` |
+| `bootstrap/build.sh` compiles the seed with the flags that `gamma` compiles C with (`driver/native.gm`) | `invariants/the_bootstrap_uses_the_compilers_c_flags` |
 | The frames that skip their stack probe fit in a fiber stack's reserve | `@static_assert` in `cgen/func.gm` |
 | Every file that states the compiler's version (the language server, the editor packages and their lock files, the install instructions, the `etc` package) states `compiler/gamma.toml`'s | `invariants/every_version_is_the_compiler_version`; the tag and `CHANGELOG.md` at release (`release.yml`) |
 | The types of the runtime's functions in `native/runtime_types.gm` are those that C gives them on WASI, in Safe builds too, where a call names the type | `wasi/the_types_of_runtime_functions_are_right`, and the linker for each function a program calls |

@@ -492,7 +492,12 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
             }
             if inner.kind is .ArrayType(_) { return s.vector_type(module, attrs, inner, e.span) }
             if inner.kind not in (.Struct(_), .Union(_)) {
-                s.error(e.span, "attributes here must precede a `struct`, an `enum`, a `union`, an array type or a `^fn` type");
+                // An untagged union is a `Union` with an attribute of its own.
+                if .Attributed(_, u) = inner.kind and u.kind is .Union(_) {
+                    for a in attrs { s.error(a.span, str.format("attribute `#{}` does not apply to a `union`", a.name.name)) }
+                    return tys.error()
+                }
+                s.error(e.span, "attributes here must precede a `struct`, an array type or a `^fn` type");
                 return tys.error()
             }
             // An anonymous type is shown by its keyword.

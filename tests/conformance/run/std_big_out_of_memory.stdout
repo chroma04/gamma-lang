@@ -1,0 +1,39 @@
+0: allocates
+0 negative: takes no memory
+1: takes no memory
+1 negative: allocates
+2: allocates
+2 negative: allocates
+3: allocates
+3 negative: allocates
+4: allocates
+4 negative: allocates
+5: allocates
+5 negative: allocates
+6: allocates
+6 negative: allocates
+7: allocates
+7 negative: allocates
+8: allocates
+8 negative: allocates
+9: allocates
+10: allocates
+10 negative: allocates
+11: takes no memory
+11 negative: allocates
+12: allocates
+12 negative: allocates
+13: allocates
+13 negative: allocates
+14: allocates
+14 negative: allocates
+15: allocates
+15 negative: takes no memory
+16: takes no memory
+16 negative: takes no memory
+17: takes no memory
+17 negative: allocates
+18: takes no memory
+18 negative: allocates
+19: allocates
+19 negative: allocates

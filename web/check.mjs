@@ -1,7 +1,8 @@
 // Runs every program of the playground's examples menu (web/examples/list.txt) in the
 // WebAssembly build of the interpreter, as the playground would, and checks that each
 // exits with status 0 (or the status its line names: `| exit 134`), and that each is
-// formatted as the playground's Format button would format it.
+// formatted as the playground's Format button would format it. The same for the program that
+// the page's worker runs to warm up, whose failure no one would see.
 //
 //   node web/check.mjs web/play/target/gamma-play.wasm web/play/target/gamma-play-libs.json
 //
@@ -12,7 +13,9 @@
 // Each program runs in a child process of its own (Node's WASI does not reliably survive
 // many instances in one process, and a trap in one must not end the others).
 
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { createContext, runInContext } from "node:vm";
 
@@ -25,9 +28,9 @@ if (!wasmPath || !libsPath) {
   process.exit(2);
 }
 
-// Runs `mode` on the program at `path` in the page's worker, with the messages the page
-// would receive written to standard output and error.
-async function inWorker(mode, path) {
+// The page's worker in a context of its own, with the messages the page would receive written
+// to standard output and error.
+function worker() {
   const sandbox = {
     TextEncoder, TextDecoder, WebAssembly, performance, crypto, Date, Uint8Array, DataView, BigInt,
     // The worker fetches the module and the libraries by URL: here, file names.
@@ -46,15 +49,18 @@ async function inWorker(mode, path) {
   };
   createContext(sandbox);
   runInContext(readFileSync(new URL("./static/play-worker.js", import.meta.url), "utf8"), sandbox);
-  await sandbox.onmessage({ data: { mode, source: readFileSync(path, "utf8"), wasm: wasmPath, libs: libsPath } });
+  return sandbox;
 }
 
 if (oneAt >= 0) {
   // Child: run `mode` on the program at `path`; its output becomes ours.
-  await inWorker(mode, path);
+  await worker().onmessage({ data: { mode, source: readFileSync(path, "utf8"), wasm: wasmPath, libs: libsPath } });
 } else {
   let failed = 0;
-  for (const line of readFileSync("web/examples/list.txt", "utf8").split("\n")) {
+  const tmp = mkdtempSync(join(tmpdir(), "gamma-play-"));
+  const warmUp = join(tmp, "warm_up.gm");
+  writeFileSync(warmUp, runInContext("WARM_UP", worker()));
+  for (const line of [`${warmUp} | The warm-up`, ... readFileSync("web/examples/list.txt", "utf8").split("\n")]) {
     if (!line.trim() || line.startsWith("#")) continue;
     const [file, title, expect = "exit 0"] = line.split("|").map((s) => s.trim());
     const want = Number(expect.replace(/^exit\s+/, ""));
@@ -74,6 +80,7 @@ if (oneAt >= 0) {
       console.log(`${ok ? "ok  " : "FAIL"} ${m} ${file} (${title}): exit ${code}${formatted ? "" : ", not formatted"} [${ms} ms]`);
     }
   }
+  rmSync(tmp, { recursive: true });
   if (failed) {
     console.error(`${failed} failed`);
     process.exit(1);

@@ -16,15 +16,15 @@ Add the package to your `gamma.toml`:
 
 ```toml
 [dependencies]
-etc = { git = "https://github.com/chroma04/gamma-lang", subdir = "etc", version = "0.7", foreign = true }
+etc = { git = "https://github.com/chroma04/gamma-lang", subdir = "etc", version = "0.8", foreign = true }
 ```
 
-`version` picks the newest Gamma release that matches (here 0.7.x); leave it out to follow
+`version` picks the newest Gamma release that matches (here 0.8.x); leave it out to follow
 the development branch. Only the `etc/` directory is checksummed into your `gamma.lock`, so
 the size of the rest of the repository does not slow down your builds.
 
 `foreign = true` lets the package use C code, which it needs on every build: `etc/posix`
-wraps libc in a C file of its own. (Gamma 0.7.0 does not know the key; leave it out there.)
+wraps libc in a C file of its own.
 
 and import the modules you need:
 

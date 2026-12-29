@@ -29,8 +29,9 @@ test "a factorial and a power" {
 An `Int` owns its digits, which it keeps in memory from the allocator current when it
 was made; `deinit` gives them back. The operations change their receiver in place,
 as `+=` does: `x.add(y)` makes `x` the sum and leaves `y` alone, and `x.add(x)` doubles
-`x`. To keep an operand, copy it first with `clone`. Every operation that can need
-more memory returns `()`; a failure leaves the receiver unchanged.
+`x`. To keep an operand, copy it first with `clone`. An operation that can need more
+memory returns nothing; running out performs `Alloc.exhausted` and leaves the receiver
+unchanged.
 
 The arithmetic is that of mathematical integers, with Gamma's rules where they choose:
 `div` truncates toward zero and `rem` takes the sign of the dividend (as `/` and `%`

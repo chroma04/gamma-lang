@@ -410,6 +410,8 @@ pub shl :: fn(z: ^Int, n: usize) needs Alloc {
 /// signed integer).
 pub shr :: fn(z: ^Int, n: usize) needs Alloc {
     if z.limbs.len is 0 or n is 0 { return }
+    // For the carry of rounding, before anything changes.
+    if z.negative { z.limbs.reserve(1) }
     whole := n / 64;
     bits := (n % 64).wrap(u32);
     l := z.limbs.items;
@@ -518,6 +520,6 @@ pub bit_xor :: fn(z: ^Int, b: Int) needs Alloc => bitwise(z, .Xor, b)
 
 /// Makes `z` its bitwise complement `~z`, which is `-z - 1`.
 pub bit_not :: fn(z: ^Int) needs Alloc {
-    neg(z);
-    add_i64(z, -1)
+    add_i64(z, 1);
+    neg(z)
 }

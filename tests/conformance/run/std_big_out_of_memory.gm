@@ -1,0 +1,66 @@
+// std/big: an operation that runs out of memory leaves its receiver as it was (§15.2).
+big :: import "std/big"
+testing :: import "std/testing"
+
+ops :: fn(op: u32, z: ^big.Int, b: big.Int, m: big.Int) needs Alloc {
+    match op {
+        0 => z.add(b),
+        1 => z.sub(b),
+        2 => z.mul(b),
+        3 => z.div(m),
+        4 => z.rem(m),
+        5 => z.mul_i64(-0x7000_0000_0000_0000),
+        6 => z.pow(5),
+        7 => z.pow_mod(m, b),
+        8 => z.gcd(b),
+        9 => z.sqrt(),
+        10 => z.shl(200),
+        11 => z.shr(3),
+        12 => z.bit_and(b),
+        13 => z.bit_or(b),
+        14 => z.bit_xor(b),
+        15 => z.bit_not(),
+        16 => z.set(b),
+        17 => z.add_i64(-1),
+        18 => z.sub_i64(1),
+        _ => z.set_i64(5),
+    }
+}
+
+main :: fn() needs Out + Alloc {
+    for op in 0u32..20 {
+        for negative in (false, true) {
+            if op is 9 and negative { continue }
+            failures := 0;
+            n: usize = 0;
+            while true {
+                t := testing.tracker();
+                failed := with t.allocator() {
+                    z := big.from_i64(0x7fff_ffff_ffff_fff1);
+                    defer z.deinit();
+                    z.mul(z);
+                    z.mul(z);
+                    if negative { z.neg() }
+                    old := z.clone();
+                    defer old.deinit();
+                    b := big.from_u64(0xffff_ffff_ffff_ffff);
+                    defer b.deinit();
+                    b.mul(b);
+                    m := big.from_u64(0xffff_ffff_ffff_fff0);
+                    defer m.deinit();
+                    m.mul_i64(1000);
+                    t.fail_at = t.allocations + n;
+                    failed := out_of_memory(fn() => ops(op, &z, b, m));
+                    t.fail_at = null;
+                    if failed and z.compare(old) is not 0 { print("operation {} changed its receiver\n", op) }
+                    failed
+                };
+                if t.live is not 0 { print("operation {} leaks\n", op) }
+                if not failed { break }
+                failures += 1;
+                n += 1
+            }
+            print("{}{}: {}\n", op, if negative => " negative" else "", if failures > 0 => "allocates" else "takes no memory")
+        }
+    }
+}

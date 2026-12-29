@@ -138,7 +138,7 @@ decode :: fn(s: string, buf: []u8, form: bool = false) -> DecodeError![]u8
 Decodes the percent-encoding of `s` into `buf`, which must hold `s.len` bytes (a trap
 otherwise), and returns the part written. With `form`, a `+` decodes to a space, as in
 HTML form data (`application/x-www-form-urlencoded`) and most query strings. The
-result may be any bytes; check it with `text.valid_utf8` if it must be text.
+result may be any bytes; check it with `utf8_valid` if it must be text.
 
 ### `encode`
 

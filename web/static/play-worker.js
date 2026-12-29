@@ -385,17 +385,17 @@ function run(module, mode, source, libs, snapshot, post, keep) {
 const PAGE = 65536;
 
 // What the worker runs once it is ready, to have the engine compile the code of a run.
-const WARM_UP = `Shape :: union { Circle: f64, Square: f64 }
+const WARM_UP = `Shape :: enum { Circle(f64), Square(f64) }
 
 area :: fn(s: Shape) -> f64 => match s {
-    .Circle(r) => 3.14159 * r * r
+    .Circle(r) => 3.14159 * r * r,
     .Square(a) => a * a
 }
 
 main :: fn() needs Out + Alloc {
-    shapes := list(Shape)
-    for i in 0..4 { shapes.push(if i % 2 is 0 { Shape.Circle(f64(i)) } else { Shape.Square(f64(i)) })! }
-    total := 0.0
+    shapes := list(Shape);
+    for i in 0..4 { shapes.push(if i % 2 is 0 => .Circle(i.to(f64)) else .Square(i.to(f64))) }
+    total := 0.0;
     for s in shapes.items { total += area(s) }
     print("{} shapes, {} {:q}\\n", shapes.items.len, total, "done")
 }

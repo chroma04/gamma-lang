@@ -35,7 +35,7 @@ pub run_interp_entry :: fn(s: ^sema.Sema, entry: u32, input: string, opts: Optio
     if not check.prepare_codegen(s, roots[..]) { return 1 }
     p := sema.prog(s);
     if needs_native(&p, entry) {
-        eprint("gamma: the interpreter cannot run this: it reaches foreign code or assembly (use `--backend=c`)\n");
+        eprint("gamma: the interpreter cannot run this: it reaches foreign code or assembly (leave out `--backend=interp`)\n");
         return 1
     }
     args := [1]string(input);

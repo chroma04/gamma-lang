@@ -114,7 +114,7 @@ Variants:
 parse :: fn(args: []const string, opts: []const Opt) needs Yield(Arg)
 ```
 
-Parses `args`, which must not include the program name (pass `args()[1..]`), and
+Parses `args`, which must not include the program name (pass `Env.args()[1..]`), and
 yields one `Arg` for each option or positional argument, in order.
 
 - `--` ends the options: everything after it is positional. A lone `-` is positional.

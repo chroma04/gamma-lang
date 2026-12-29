@@ -166,7 +166,7 @@ fin_expr :: fn(cx: ^FnCx, e: ^Expr) needs Load {
                 // The type may come from a conversion of a variable the literal flows into.
                 if span? = fixed_by {
                     t := cx.show(e.ty);
-                    d.add_label(span, str.format("this conversion gives the literal's variable the type `{}` (§6.5); `.trunc({})` or `.checked({})` would convert from its own type", t, t, t))
+                    d.add_label(span, str.format("this conversion gives the literal's variable the type `{}` (§6.5); `.wrap({})` or `.checked({})` would convert from its own type", t, t, t))
                 }
                 cx.s.emit(d)
             } else if cx.wide_chars.len > 0 and .Int(_, 8) = tys.kind(e.ty) and e.span in cx.wide_chars {

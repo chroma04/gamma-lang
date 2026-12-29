@@ -81,6 +81,62 @@ test "handshake and data both ways" {
     cl.close()
 }
 
+// A network whose sockets take few bytes at a time and would block at every other send.
+Slow :: struct { sends: usize = 0 }
+
+handler Net for ^Slow needs Net {
+    connect(self, host, port) => Net.connect(host, port),
+    listen(self, host, port) => Net.listen(host, port),
+    local_port(self, l) => Net.local_port(l),
+    accept(self, l) => Net.accept(l),
+    send(self, s, bytes) => {
+        self.sends += 1;
+        if self.sends % 2 is 0 { return !.WouldBlock }
+        return Net.send(s, bytes[0..bytes.len.min(700)])
+    }
+    recv(self, s, buf) => Net.recv(s, buf),
+    close(self, s) => Net.close(s),
+    close_listener(self, l) => Net.close_listener(l),
+    shutdown(self, s, how) => Net.shutdown(s, how),
+    set_timeouts(self, s, recv, send) => Net.set_timeouts(s, recv, send),
+    peer(self, s, buf) => Net.peer(s, buf),
+}
+
+test "a socket that would block loses no bytes" {
+    srv := server(TEST_CERT, TEST_KEY)!;
+    defer srv.deinit();
+    cli := client_empty()!;
+    defer cli.deinit();
+    cli.trust_pem(TEST_CERT)!;
+    slow := Slow();
+    with &slow {
+        conns := pair(&cli, &srv, "localhost")!;
+        cl := conns.0;
+        sv := conns.1;
+        sent := list(u8);
+        defer sent.deinit();
+        for i in 0..50000 { sent.push((i % 251).to(u8)) }
+        for i in 0..5 {
+            piece := sent[i * 10000..(i + 1) * 10000];
+            while true {
+                sv.write_all(piece) or e => {
+                    expect(e is .Io(.WouldBlock));
+                    continue
+                };
+                break
+            }
+        }
+        while sv.flush() is !.Io(.WouldBlock) {}
+        got := list(u8);
+        defer got.deinit();
+        buf: [1000]u8 = ---;
+        while got.len < sent.len { got.extend(buf[0..cl.read(buf[..])!]) }
+        expect_eq(got.items, sent.items);
+        cl.close();
+        sv.close()
+    }
+}
+
 test "an untrusted certificate is refused" {
     srv := server(TEST_CERT, TEST_KEY)!;
     defer srv.deinit();

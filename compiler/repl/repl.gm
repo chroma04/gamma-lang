@@ -305,9 +305,13 @@ statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
             value = true;
             c_raw.release()
         } else {
-            unused := false;
-            if c_raw.diags.list.len > 0 { unused = str.contains(c_raw.diags.list[0].message, "is unused") }
-            shown_c := if unused => &c_val else &c_raw;
+            // The raw reading objects to a value, which the other prints.
+            is_value := false;
+            for d in c_raw.diags.list {
+                if str.contains(d.message, "is unused") { is_value = true }
+                if d.message.starts_with("expected `IoError!()`, found") and c_val.diags.list.len < c_raw.diags.list.len { is_value = true }
+            }
+            shown_c := if is_value => &c_val else &c_raw;
             show(shown_c.shown(r.opts.format));
             c_val.release();
             c_raw.release();

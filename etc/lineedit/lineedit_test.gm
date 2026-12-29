@@ -45,6 +45,10 @@ test "typing and moving" {
     expect_eq(ed.line(), "Xhello");
     _ = type_keys(&ed, "\x02\x14");                     // left, Ctrl-T
     expect_eq(ed.line(), "Xhelol");
+    _ = type_keys(&ed, "é€\x14");
+    expect_eq(ed.line(), "Xhelol€é");
+    _ = type_keys(&ed, "\x02\x02\x14");
+    expect_eq(ed.line(), "Xhelo€lé");
     expect_eq(type_keys(&ed, "\r"), Outcome.Done)
 }
 

@@ -231,7 +231,7 @@ A decimal literal may not have a leading `0` unless it is exactly `0` (so `017` 
 float_lit  = dec_lit '.' dec_lit [ exponent ] [ float_suffix ]
            | dec_lit exponent [ float_suffix ]
            | dec_lit float_suffix
-           | hex_lit [ '.' hexdigits ] 'p' [ '+' | '-' ] dec_lit [ float_suffix ]
+           | hex_lit [ '.' hexdigit { [ '_' ] hexdigit } ] 'p' [ '+' | '-' ] dec_lit [ float_suffix ]
 exponent   = ( 'e' | 'E' ) [ '+' | '-' ] dec_lit
 float_suffix = 'f16' | 'f32' | 'f64'
 ```
@@ -334,7 +334,7 @@ Two tokens give structure instead:
 - **`;` sequences.** `a; b` evaluates `a`, then `b`, and has the value of `b`; the names `a` declares are in scope in `b` (§8.1). It is an operator, the loosest of all, and appears mostly inside a block `{ }` or parentheses.
 - **`,` separates the items of a list**: arguments and parameters, the elements of a tuple or array constructor, the fields of a struct, the variants of an enum, the operations of an effect, the clauses of a handler, the arms of a `match` and of a case block (§8.6). It is never an operator: each item is a complete expression, `;` sequences included, so `f(a; b, c)` passes the values of `a; b` and `c`. A trailing `,` after the last item is allowed.
 
-An item or sequence element that **begins with a block-like form** — `if`, `match`, `while`, `for` or `with` (or a label before one), `when`, `defer` or `errdefer` directly followed by `{`, or a block `{` itself — ends at the `}` that closes that form, and the `;` or `,` after it may be left out. Such an element takes no further operators: `if c { a } else { b } + 1` as a sequence element is the `if` followed by a stray `+ 1`; write `(if c { a } else { b }) + 1`. Any other element, including a binding whose initializer ends in a block (`x := if c { 1 } else { 2 }`), needs its `;`. Likewise, the `,` may be left out after a match arm, a case (§10.4) or a handler clause whose body is such an element.
+An item or sequence element that **begins with a block-like form** — `if`, `match`, `while`, `for` or `with` (or a label before one), `when`, `defer` or `errdefer` directly followed by `{`, or a block `{` itself — ends at the `}` that closes that form, and the `;` or `,` after it may be left out (a `;` only inside a block `{ }`, where no next item could be meant). Such an element takes no further operators: `if c { a } else { b } + 1` as a sequence element is the `if` followed by a stray `+ 1`; write `(if c { a } else { b }) + 1`. Any other element, including a binding whose initializer ends in a block (`x := if c { 1 } else { 2 }`), needs its `;`. Likewise, the `,` may be left out after a match arm, a case (§10.4) or a handler clause whose body is such an element.
 
 The top level of a file, and the bodies of `foreign` blocks and top-level `when` branches, hold declarations without any separator: every declaration starts with a token that cannot continue the expression before it (§A.1).
 
@@ -399,6 +399,7 @@ Top-level declarations and struct fields are private to their module unless mark
 top_decl = [ doc ] { attribute } [ visibility ] binding
          | 'when' expr top_block { 'else' 'when' expr top_block } [ 'else' top_block ]
          | { attribute } ( handler_decl | 'test' string_lit block | 'bench' string_lit block )
+         | intrinsic_call                             // `@static_assert(…)`
 binding  = ident '::' expr
          | ident ':' type ':' expr
          | ident '.' ident '::' fn_lit                // a function in a type's namespace
@@ -1178,7 +1179,7 @@ In a Safe build (§18.7) an address is not a pointer: a pointer made by `to_ptr`
 
 ### 6.7 Conversions that do not exist
 
-There is no implicit or `T(x)` conversion from integer to `bool` (write `x is not 0`), from `bool` to anything but integers, from an integer tag to its enum (use `?E(x)`, which is `null` for an integer that is not a tag, §5.11; `E(x)` lifts an `x` that one variant of `E` carries, §10.6), from slices to pointers (use `.ptr`), from arrays to slices (take a pointer or slice explicitly), or between distinct named struct types (construct one: `B(..a)`).
+There is no implicit or `T(x)` conversion from integer to `bool` (write `x is not 0`), from `bool` to anything but integers, from an integer tag to its enum (use `?E(x)`, which is `null` for an integer that is not a tag, §5.11; `E(x)` lifts an `x` that one variant of `E` carries, §10.6), from slices to pointers (use `.ptr`), or between distinct named struct types (construct one: `B(..a)`).
 
 ---
 
@@ -1196,7 +1197,7 @@ A place is **mutable** if it is rooted in a mutable variable (through fields and
 
 There is one exception: when `&e` is itself an argument of a call whose parameter has type `^const T`, a non-place `e` is held in a temporary for the duration of the call, as for a method receiver (§7.10): `trace(&transpose(&m))`. This holds in every argument position of a call whose parameter has that type: positional, named (in any order, so `trace(opts: o, m: &transpose(&m))` too), generic, method, indirect and operation calls. Where a pointer `^T` or `^const T` is expected, the operand of `&` is checked with `T` expected, so a variant or tuple takes its type from it: `area(&.Circle(2.0))`. The pointer is valid only during the call; storing it (`p := &f()`, a tuple or struct field) or passing it for a `^T` (mutable) parameter is still an error.
 
-Arrays need no such exception: an array stands for a `[]const T` at every coercion site (§6.4), arguments included, as a slice of the whole array, and a temporary array is held until the end of its block (§15.1): `total(scores)`, `total([_]i64(1, 2, 3))`, `opts := Options(flags: [_]string("-O2", "-g"))`. A `[]T` parameter still needs an explicit `a[..]` of a mutable place, so that passing an array for mutation is visible at the call. An enum-indexed array (§5.6.1) always needs `a[..]`.
+Arrays need no such exception: an array stands for a `[]const T` at every coercion site (§6.4), arguments included, as a slice of the whole array, and a temporary array is held for the rest of the sequence it is in (§15.1): `total(scores)`, `total([_]i64(1, 2, 3))`, `opts := Options(flags: [_]string("-O2", "-g"))`. A `[]T` parameter still needs an explicit `a[..]` of a mutable place, so that passing an array for mutation is visible at the call. An enum-indexed array (§5.6.1) always needs `a[..]`.
 
 These rules follow one principle: **mutation of an argument is visible at the call.** An argument passed for read-only access (`^const T`, `[]const T`) may be a temporary or an array, which the compiler adapts, since nothing can change through it; an argument passed for mutation must be a mutable place, written explicitly (`&x`, `a[..]`). The same holds for any value that is not an argument: a `[]const T` binding or field may be given an array, a `[]T` one only a slice of a mutable place. The one exception is the receiver of a method call (§7.10), which is the subject of the call: `names.push(x)` visibly acts on `names`.
 
@@ -1360,7 +1361,7 @@ Mixing `and` and `or` in one expression requires parentheses, including inside a
 - `a[i]` where `a` is an array, a pointer to an array, or a slice: `i` must have an unsigned integer type. The access is **checked**: `i < len`.
 - `a[e]` where `a` is an enum-indexed array `[E]T` or a pointer to one: `e` must have type `E`. The access needs no check, since every value of `E` has an element (§5.6.1).
 - `p[i]` where `p` is a many-pointer: unchecked.
-- `a[lo..hi]`, `a[lo..=hi]`, `a[lo..]`, `a[..hi]`, `a[..]` give a slice. Open-ended ranges are allowed only here. `a` must be an array, a pointer to an array, a slice, or a many-pointer (for which both bounds are required). Checked: `lo <= hi <= len`. The result is `[]const T` if `a` is an immutable place, a `const` view or a temporary array, `[]T` otherwise. A temporary array (`[_]i64(1, 2, 3)[1..]`) is held until the end of its block (§15.1); its slice is read-only, since nothing else names the array to see a change.
+- `a[lo..hi]`, `a[lo..=hi]`, `a[lo..]`, `a[..hi]`, `a[..]` give a slice. Open-ended ranges are allowed only here. `a` must be an array, a pointer to an array, a slice, or a many-pointer (for which both bounds are required). Checked: `lo <= hi <= len`. The result is `[]const T` if `a` is an immutable place, a `const` view or a temporary array, `[]T` otherwise. A temporary array (`[_]i64(1, 2, 3)[1..]`) is held for the rest of the sequence it is in (§15.1); its slice is read-only, since nothing else names the array to see a change.
 - **Constant bounds.** An index or slice bound written with integer literals and constants (§6.2, §6.3), combined only by plain `+`, `-`, `*`, `/` and `%`, has a value known at compile time, and a check that this value is certain to fail is a compile error: an index `i` with `i >= len`, or a slice bound past `len`, where `a` has a fixed length (an array or a pointer to one: `a[5]` on a `[4]i32`), and a slice whose bounds give `lo > hi` (`a[3..2]`), on any base. Only what the check would trap on is rejected: `a.get(5)` stays `null`, and any other index is checked at run time.
 - `a.get(i)` on arrays and slices gives `?T` (the element value) without a check failure; `a.get_ptr(i)` gives `?^T` (or `?^const T`).
 
@@ -2184,7 +2185,7 @@ is defined as follows.
    - a range `lo..hi` or `lo..=hi` of an integer type, or a value of type `Range(T)` or `RangeIncl(T)` with an integer `T` (§5.16), meaning `range(lo, hi)` or `range_incl(lo, hi)` (§21.4), which yield the integers in ascending order;
    - an array place, a pointer to an array, or a slice, meaning `each(e[..])`, which yields the elements' values in index order;
    - any other expression of array type, such as an array constructor or a call that returns an array (and has no `Yield` effect): the array is evaluated into a hidden variable that lives as long as the loop, which is then iterated as an array place;
-   - a tuple expression or value with at least one element, all of one type (after literal inference): `for x in (1, 2, 3)`. It means the same as iterating over the array of its elements, `[_]T(t.0, t.1, …)`, evaluated once before the loop. A tuple whose elements differ in type is a compile error. (Not to be confused with `x in (1, 2, 3)`, the membership test of §7.7.)
+   - a tuple expression or value with at least one element: `for x in (1, 2, 3)`. It means the same as iterating over the array of its elements, `[_]T(t.0, t.1, …)`, evaluated once before the loop, where `T` is the elements' type or the join they are converted to (§8.4). A tuple whose elements have neither is a compile error. (Not to be confused with `x in (1, 2, 3)`, the membership test of §7.7.)
 
    Any other form is a compile error. `T` is the type of the yielded values.
 
@@ -2280,7 +2281,7 @@ names.collect(m.keys())                      // List.collect appends
 
 ### 13.6 Performance
 
-*Implementation note (non-normative):* when the iterator's body is visible to the compiler, `for` compiles to the same loop as hand-written index code, because the handler is known statically and the `yield` clause is inlined. The standard iterators are `#inline`. See Appendix D.
+*Implementation note (non-normative):* when the iterator's body is visible to the compiler, `for` compiles to the same loop as hand-written index code, because the handler is known statically and the `yield` clause is inlined. See Appendix D.
 
 ---
 
@@ -2923,7 +2924,7 @@ Every run-time check in Gamma follows one rule: **it traps in Debug, Checked and
 | shift by ≥ the width (any flavor) | amount < width | unspecified value |
 | `x.to(T)` integer → integer | the value fits `T` | unspecified value |
 | `x.trunc(T)`, `.round`, `.floor`, `.ceil` float → integer | in range, not NaN | unspecified value |
-| `x!` | not `null`, not an error | unspecified value |
+| `x?`, `x!` | not `null`, not an error | unspecified value |
 | `a[i]` on arrays and slices | `i < len` | undefined behavior |
 | slicing `a[lo..hi]` | `lo <= hi <= len` | undefined behavior |
 | `p.cast(P)` | address aligned for `P` | undefined behavior on use |
@@ -3316,7 +3317,7 @@ count      :: fn(T: type, it: fn() needs Yield(T)) -> usize
 nth        :: fn(T: type, it: fn() needs Yield(T), n: usize) -> ?T
 ```
 
-`range_incl(lo, hi)` yields `hi` without overflowing, and yields nothing if `lo > hi`. `zip` yields pairs up to the shorter length. The iterators are `#inline`. `collect`, `count` and `nth` run the iterator they are given (§13.5): `collect` gathers its values in a new list, `count` counts them, and `nth` returns the value at index `n` (from 0) and stops the iterator there, or `null`.
+`range_incl(lo, hi)` yields `hi` without overflowing, and yields nothing if `lo > hi`. `zip` yields pairs up to the shorter length. `collect`, `count` and `nth` run the iterator they are given (§13.5): `collect` gathers its values in a new list, `count` counts them, and `nth` returns the value at index `n` (from 0) and stops the iterator there, or `null`.
 
 ### 21.5 Lists
 
@@ -3577,7 +3578,7 @@ The core library (§21) is what the language needs. The rest of the standard lib
 
 | Tier | Where | Admission |
 | --- | --- | --- |
-| **Core** | the universe scope (§21.1), and builtin methods (§21.3) | Only what the language definition refers to (ambient effects, allocation, `for` sources, `print`, the test runner), and methods of builtin types, which can live nowhere else (§7.10 rule 3). Adding to the core needs a change to this specification. |
+| **Core** | the universe scope (§21.1), and builtin methods (§21.3) | Only what the language definition refers to (ambient effects, allocation, `for` sources, `print`, the test runner), and methods of builtin types, which can live nowhere else (§7.10 rule 2). Adding to the core needs a change to this specification. |
 | **Standard** | `std/<area>` modules, imported by path | The rules of §22.2–§22.6. |
 
 Everything else belongs in packages (§3.1). A package can depend on the standard library; the standard library never depends on a package.
@@ -3914,7 +3915,7 @@ literal_bound = [ '-' ] literal | postfix_expr '.' IDENT           // qualified 
 5. **`fn` types vs literals.** In an expression position, `fn(...)` followed by `{`, `=>`, or `-> T {` / `-> T =>` (after an optional effect set and `where` clause) is a literal; otherwise it is a type.
 6. **After `or`, `and` and `else`.** See §7.3. In particular, a `{` after `or` or `and` begins a case block if its first element is a pattern followed by `=>` or `where`, and a block otherwise.
 7. **`..` in arguments** is spread (§11.4). Ranges with missing bounds exist only inside index brackets.
-8. **Block-like elements.** An element of a sequence, or an item of a comma-separated list, that begins with `if`, `match`, `while`, `for` or `with` (or a label before one), with `when`, with `defer` or `errdefer` directly followed by `{`, or with a block `{`, ends at the `}` that closes that form; the `;` or `,` after it may be left out, and no operator or postfix continues it. So may the `,` after a match arm, case or handler clause whose body is such an element. Elsewhere, a block, an `if`, `match`, `while`, `for` or `with` used as an operand takes no postfix operators: `{ … }.x` is an error, and `(if c => a else b).x` is written with parentheses (§2.8, §8.1). So it is with a `struct`, `enum` or `union` literal in an expression, which ends at its `}` too: a conversion, construction or variant of one is written `(struct { a: i32 })(a: 1)`, `[2](struct { a: i32 })(…)` and `(enum { A, B }).A`, never `struct { a: i32 }(a: 1)`.
+8. **Block-like elements.** An element of a sequence, or an item of a comma-separated list, that begins with `if`, `match`, `while`, `for` or `with` (or a label before one), with `when`, with `defer` or `errdefer` directly followed by `{`, or with a block `{`, ends at the `}` that closes that form; the `;` or `,` after it may be left out, and no operator or postfix continues it. So may the `,` after a match arm, case or handler clause whose body is such an element. In a sequence that no `{ }` encloses, such as an arm's body or an argument, a `;` before another element stays, since what follows could be the next item: `0 => n += 1; if c { … }; m += 1,`. Elsewhere, a block, an `if`, `match`, `while`, `for` or `with` used as an operand takes no postfix operators: `{ … }.x` is an error, and `(if c => a else b).x` is written with parentheses (§2.8, §8.1). So it is with a `struct`, `enum` or `union` literal in an expression, which ends at its `}` too: a conversion, construction or variant of one is written `(struct { a: i32 })(a: 1)`, `[2](struct { a: i32 })(…)` and `(enum { A, B }).A`, never `struct { a: i32 }(a: 1)`.
 9. **`is` right operand.** The right operand of `is`/`is not` is parsed as an expression; if it contains `_` or a variant name without its required payload, it is reinterpreted as a binding-free pattern (§7.6).
 10. **Arms.** In a match arm or a case, after each `=>` the parser tries a pattern followed by `=>` or `where`; if one is found, it is another alternative of the arm, and otherwise what follows is the arm's body (§8.6).
 11. **Labels in `break` and `continue`.** In `break IDENT …` and `continue IDENT`, the identifier is a label if a `while`, `for` or `with` carrying that label lexically encloses the expression (labels are visible inside handler literal clauses written within the labeled construct, but not inside function literals or nested functions). Otherwise, for `break`, the identifier begins the value operand. `break` and `return` take an operand exactly when the next token can begin an expression.

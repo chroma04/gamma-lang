@@ -23,8 +23,12 @@ out=$(cd "$out" && pwd)
 
 # The flags the compiler compiles the units of itself with (BASE_CFLAGS, the optimization
 # of a Checked build and the check of split units in compiler/driver/native.gm), so that
-# the objects are the ones its build would make.
-flags="-std=gnu11 -w -Wno-free-nonheap-object -fwrapv -fno-strict-aliasing -ffp-contract=off -fno-stack-protector -pthread -O2 -Werror=implicit-function-declaration"
+# the objects are the ones its build would make. gcc 15 and later get NO_CRC_PASS too; the
+# compilers that do not know the option refuse it.
+flags="-std=gnu11 -w -Wno-free-nonheap-object -fwrapv -fno-strict-aliasing -ffp-contract=off -fno-math-errno -fno-stack-protector -pthread -O2 -Werror=implicit-function-declaration"
+if $cc -Werror -fno-optimize-crc -E -x c /dev/null >/dev/null 2>&1; then
+    flags="$flags -fno-optimize-crc"
+fi
 
 echo "bootstrap: compiling the seed with $cc"
 # Every unit, the largest first, $jobs at a time; a failure stops the build. Objects of
