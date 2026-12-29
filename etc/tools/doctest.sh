@@ -5,6 +5,11 @@
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 gamma=${GAMMA:-gamma}
+# It runs in another directory below.
+case $gamma in
+    /*) ;;
+    */*) gamma=$PWD/$gamma ;;
+esac
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 printf '[package]\nname = "doctest"\n\n[dependencies]\netc = { path = "%s", foreign = true }\n' "$root" > "$work/gamma.toml"

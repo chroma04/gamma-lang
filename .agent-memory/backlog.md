@@ -2,10 +2,6 @@
 
 Delete items when finished (`git log` records history). Keep items concrete and actionable.
 
-## Release prep of 0.8.0 (in progress)
-Done: phases 1 to 6 but `rev` in `editors/zed/extension.toml`. Left: refresh the seed, the full checks
-of the last phase, the Release workflow by hand, the report.
-
 ## Standing maintenance
 - Keep `CHANGELOG.md` (`## Unreleased`) and `docs/primer.md` in sync with
   language/stdlib changes.
