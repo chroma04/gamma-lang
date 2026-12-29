@@ -215,6 +215,9 @@ a pointer that turns out to point somewhere else only costs the look at its reco
 - Wrong use of C's memory that is no block from `malloc`, and, without glibc, of any.
 - Pointers that C stores where Gamma does not look: behind another pointer, or past the first
   4 KiB of an array that held no pointers before the call. They count as C's memory.
+- The other way round, a pointer that C stores through a `rawptr` parameter into a variable that
+  held none: nothing says that the variable holds pointers, and using it traps ("has no
+  capability"). Declare the parameter as what it is, such as `?^?[^]const u8` for a `const char **`.
 - A pointer to an unnamed temporary, used later in the same iteration of a loop, or in the same
   function outside one.
 - An overrun between two objects that an allocator of the program cut from one block.

@@ -76,7 +76,7 @@ crypto :: foreign "crypto" {
     BIO_free :: fn(b: rawptr) -> c.c_int
     BIO_write :: fn(b: rawptr, data: [^]const u8, len: c.c_int) -> c.c_int
     BIO_read :: fn(b: rawptr, buf: [^]u8, len: c.c_int) -> c.c_int
-    BIO_ctrl :: fn(b: rawptr, cmd: c.c_int, larg: c.c_long, parg: ?rawptr) -> c.c_long
+    BIO_ctrl :: fn(b: rawptr, cmd: c.c_int, larg: c.c_long, parg: ?^?[^]const u8) -> c.c_long
     PEM_read_bio_X509 :: fn(b: rawptr, x: ?rawptr, cb: ?rawptr, u: ?rawptr) -> ?rawptr
     PEM_read_bio_PrivateKey :: fn(b: rawptr, x: ?rawptr, cb: ?rawptr, u: ?rawptr) -> ?rawptr
     X509_free :: fn(x: rawptr)
