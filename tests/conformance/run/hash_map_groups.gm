@@ -1,0 +1,104 @@
+// The groups of a HashMap's table: collisions that fill several groups, removal in the middle of
+// a chain, reuse of removed slots, small tables, and every size around where the table grows,
+// against a map kept as a plain list.
+hm :: import "std/collections/hash_map"
+
+Pair :: struct { key: u64, value: u64 }
+
+// Every key hashes to one of `K` values.
+few :: fn(const K: u64, key: ^const u64, seed: u64) -> u64 => (key^ % K) *% seed
+
+one :: fn(key: ^const u64, seed: u64) -> u64 => few(1, key, seed)
+three :: fn(key: ^const u64, seed: u64) -> u64 => few(3, key, seed)
+many :: fn(key: ^const u64, seed: u64) -> u64 => few(1000003, key, seed)
+
+same :: fn(a, b: ^const u64) -> bool => a^ is b^
+
+find :: fn(model: []const Pair, key: u64) -> ?usize {
+    for i in 0..model.len {
+        if model[i].key is key { return i }
+    }
+    null
+}
+
+// Random puts, removals, entries and lookups of `keys` keys on a map and on the model.
+churn :: fn(const HASH: ^fn(key: ^const u64, seed: u64) -> u64, keys: u64, steps: usize) -> u64 needs Alloc {
+    m := hm.hash_map_with(hash: HASH, eq: same, K: u64, u64);
+    defer m.deinit();
+    model := list(Pair);
+    defer model.deinit();
+    s: u64 = 88172645463325252;
+    for step in 0..steps {
+        s = s ~ (s <<% 13);
+        s = s ~ (s >> 7);
+        s = s ~ (s <<% 17);
+        key := (s >> 8) % keys;
+        at := find(model, key);
+        match s % 4 {
+            0 => {
+                m.put(key, u64(step));
+                if i? = at { model[i].value = u64(step) } else { model.push(Pair(key: key, value: u64(step))) }
+            }
+            1 => {
+                e := m.entry(key, 7);
+                if e.found is not (at is not null) { trap("entry") }
+                if at is null { model.push(Pair(key: key, value: 7)) }
+            }
+            2 => {
+                gone := m.remove(key);
+                if i? = at {
+                    if gone is not model[i].value { trap("remove") }
+                    _ = model.swap_remove(i)
+                } else if gone is not null { trap("removed what was not there") }
+            }
+            _ => {
+                got := m.get(key);
+                if i? = at {
+                    if got is not model[i].value { trap("get") }
+                } else if got is not null { trap("got what was not there") }
+            }
+        }
+        if m.len() is not model.len { trap("len") }
+    }
+    sum: u64 = 0;
+    n: usize = 0;
+    for e in m.entries() {
+        i := find(model, e.key) or trap("an entry that is not there");
+        if model[i].value is not e.value { trap("value") }
+        sum += e.key;
+        n += 1
+    }
+    if n is not model.len { trap("entries") }
+    sum
+}
+
+main :: fn() needs Out + Alloc {
+    // All keys collide; few hashes; as many as keys.
+    print("{} {} {}\n", churn(one, 60, 4000), churn(three, 100, 6000), churn(many, 300, 9000));
+    // Every size around the first growths, with a lookup of each key and of as many others.
+    for n in range(T: u64, 0, 70) {
+        m := hm.hash_map(u64, u64);
+        for i in range(T: u64, 0, n) { m.put(i * 16, i) }
+        for i in range(T: u64, 0, n) {
+            if m.get(i * 16) is not i or m.contains(i * 16 + 1) { trap("small") }
+        }
+        // Emptied one by one, and filled again.
+        for i in range(T: u64, 0, n) {
+            if m.remove(i * 16) is not i or m.contains(i * 16) { trap("emptying") }
+        }
+        if m.len() is not 0 { trap("not empty") }
+        for i in range(T: u64, 0, n) { m.put(i, i) }
+        if m.len() is not n.to(usize) { trap("filled again") }
+        m.clear();
+        for _ in m.entries() { trap("cleared") }
+        m.deinit()
+    }
+    // A few keys put and removed forever leave no table full of removed slots.
+    q := hm.hash_map(u64, u64);
+    defer q.deinit();
+    for i in range(T: u64, 0, 100000) {
+        q.put(i, i);
+        if i >= 5 { _ = q.remove(i - 5) }
+    }
+    print("{} {}\n", q.len(), q.contains(5));
+}

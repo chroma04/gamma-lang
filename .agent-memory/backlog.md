@@ -45,6 +45,13 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 - `-g` in optimized builds has lines and functions but no locals (needs location lists).
 - An own linker: `cc` + `ld` are most of the ~0.1-0.2 s of a small build.
 
+### `sort_by` and `sort_by_key` like `sort` (user: leave them alone for now)
+- `sort` is an ipnsort (`lib/core/slice.gm` `quicksort`); the others still use `introsort`. 200k
+  48-byte rows: 21 ms, 10 with the new algorithm and the comparison as `const LESS: ^fn(…)`.
+- A second-class `less` is an indirect call + `gm_unw` test per comparison (500k `u64` then
+  take 20 ms, not 9.5): needs copies per closure in the C back end, as `native/spec.gm` makes.
+  A `fn(a, b) => not less(b, a)` wrapper captures `less` and forces it into memory.
+
 ### Tooling & platforms
 - Tree-sitter grammar: the statement `if c => a else { … }` needs a `;` there, though rule A.7.8 lets
   it be left out (`arrow_if_expression` is not in `_block_like`; adding it must not double the parser).

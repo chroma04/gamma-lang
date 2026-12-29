@@ -53,6 +53,8 @@ RUNTIME_SIGS :: [_](string, string)(
     ("gm_run_main_fibers", "ii:i"),
     ("gm_stack_overflow", ":"),
     ("gm_term_size", "i:l"),
+    ("gm_crc32_blocks", "iii:l"),
+    ("gm_sha256_blocks", "iiii:l"),
     ("gm_trap", "iiii:"),
     ("gm_trap_bytes", "iiiii:"),
     ("gm_trap_index", "lliii:"),

@@ -26,10 +26,40 @@ Versions and what each kind of change means are described in
   instructions, or the keywords of the editor grammars stop matching. The self-host test
   fails if any function of the compiler (not only the interpreter's loop) would be compiled
   without optimization by Clang 19 and later, or if the compiler's C stops splitting into
-  a unit per source file. Layout facts that speed depends on (the interpreter's 16-byte
-  instructions, `HashMap` slots) are `@static_assert`s, and the harness warns about every
+  a unit per source file. A layout that speed depends on (the interpreter's 16-byte
+  instructions) is a `@static_assert`, and the harness warns about every
   program that takes more than half its time limit. `docs/contributing.md` lists every such
   invariant with its check.
+
+### Performance
+
+- **Small allocations are about three times faster.** The heap allocator serves blocks of up
+  to 256 bytes itself in Checked and Fast builds, from spans of 64 KiB that each thread owns, without a
+  header, as `free` is given the size. A thread takes and returns its own blocks without a
+  lock, also after they were freed by another one. Freeing such a block twice still traps in
+  the usual cases. Building and freeing a tree of 48-byte nodes takes 22 ms instead of 64,
+  and with four threads 55 ms instead of 133.
+- **`HashMap` compares 16 slots at a time.** A byte of each key's hash lies beside the slots, so
+  that a lookup reads few slots of other keys. With a million `u64` keys, insertion is
+  about 40% faster, looking up a key that is there 20%, and one that is not four times. The order of
+  `entries`, which is unspecified, changes.
+- **Checked builds run counting loops without checks where a test before the loop proves them.**
+  A loop such as `for j in 0..n { c[i * n + j] += x * b[k * n + j] }` checked two products,
+  two sums and two indices in every round, which also kept the C compiler from using vector
+  instructions. A Checked build through C now tests the first and the last round before the loop, and runs
+  a copy of it without the checks if they pass; otherwise the loop runs as before, and traps in
+  the same place. Multiplying matrices takes 17 ms instead of 61, no longer than in a Fast build.
+- **`sort` is about five times faster on random integers**, and more on slices that are nearly in
+  order or have many equal elements: 500,000 random `u64`s take 9.5 ms instead of 48, with 16
+  distinct values 1.9 instead of 24, and 200,000 strings 16 instead of 41. It compares without a call
+  and partitions and merges without branches that depend on the elements, as Rust's `sort_unstable`
+  does. It still allocates nothing, and leaves a permutation of the elements also where `<`
+  does not order them (NaN). `sort_by`, `sort_by_key` and the stable sorts are as they were.
+- **CRC-32 is about 25 times faster and SHA-256 about 6 times** on processors with instructions for them
+  (x86-64 with PCLMULQDQ and SHA, AArch64 with CRC and SHA2), which a program finds out as
+  it runs. Elsewhere `std/hash/crc32` takes eight bytes at a time.
+- **Integers are formatted two digits at a time**, `u128` values without a division of 128
+  bits for each digit: writing `u64`s into a list takes 30% less time.
 
 ### Added
 
@@ -281,6 +311,12 @@ Versions and what each kind of change means are described in
   `R :: u8!u8`.
 - **`@write` to a function by its name** (`@write(keep, "{}", 12)`) or through a function pointer
   stopped the compiler; it works now, as the sink may be any `fn(bytes: []const u8)`.
+- **Loops that compute a CRC bit by bit hung or gave 0 in Checked and Safe builds with gcc 15**,
+  which translates such loops wrongly at `-O2`. Gamma turns the pass of gcc off that does it.
+- **The native back end stopped at some loops whose body never goes on**, such as
+  `for x in f() { trap("one") }`, in Checked and Fast builds.
+- **The interpreter's backtrace of a trap in a `defer` of a cancelled fiber** names the calls that
+  led to the fiber, as compiled programs do, not the clause that cancelled it.
 - **The native back end could take forever on a long chain of conditions** joined with `&`, `|`
   or `~`, gave a wrong result for some masks of masks (`x & 1 & 255` was `x` where `x` has 8
   bits), and on x86-64 stopped at some comparisons with 64-bit constants.

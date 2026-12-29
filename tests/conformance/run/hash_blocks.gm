@@ -1,0 +1,39 @@
+// CRC-32 and SHA-256 give the same results for every length and however the input is split, with
+// the processor's instructions for them and without, at run time and in a constant.
+crc32 :: import "std/hash/crc32"
+sha256 :: import "std/hash/sha256"
+
+TEXT :: "a constant long enough for several blocks: 0123456789 0123456789 0123456789 0123456789"
+CRC :: crc32.checksum(TEXT)
+SHA :: sha256.sum(TEXT)
+
+// A bit at a time, by the definition.
+slow :: fn(data: []const u8) -> u32 {
+    s: u32 = 0xFFFF_FFFF;
+    for b in data {
+        s = s ~ u32(b);
+        for _ in 0..8 { s = if s & 1 is 1 => 0xEDB8_8320 ~ (s >> 1) else s >> 1 }
+    }
+    s ~ 0xFFFF_FFFF
+}
+
+main :: fn() needs Out {
+    print("{} {}\n", crc32.checksum(TEXT) is CRC, sha256.sum(TEXT) is SHA);
+    data: [300]u8 = ---;
+    for i in 0..300 { data[i] = (i * 37 + i / 7).wrap(u8) }
+    whole := sha256.sum(data[..]);
+    for n in 0..300 {
+        if crc32.checksum(data[..n]) is not slow(data[..n]) { trap("crc32") }
+        c := crc32.init();
+        c.update(data[..n]);
+        c.update(data[n..]);
+        if c.final() is not slow(data[..]) { trap("crc32 in two parts") }
+        h := sha256.init();
+        h.update(data[..n]);
+        h.update(data[n..]);
+        if h.final() is not whole { trap("sha256 in two parts") }
+    }
+    print("{:08x}\n", crc32.checksum(data[..]));
+    for b in whole { print("{:02x}", b) }
+    print("\n")
+}

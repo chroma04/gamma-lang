@@ -268,10 +268,12 @@ tir_kind :: fn(e: ^const Expr) -> string => match e.kind {
 /// The LIR of every function whose body is written outside the core library, in source
 /// order, as `gamma lir` prints it: those `gamma tir` prints and the instances of the
 /// generic ones among them (a generic function is lowered only in its instances). What
-/// `verify` finds wrong with a function follows it, each fault on a line starting `!`.
-pub program_dump :: fn(s: ^Sema) -> string needs Alloc {
+/// `verify` finds wrong with a function follows it, each fault on a line starting `!`. With
+/// `versions`, loops are in two versions, as Checked builds compile them (`version_loops`).
+pub program_dump :: fn(s: ^Sema, versions: bool) -> string needs Alloc {
     order := lowerable_fns(s);
     cx := context(s);
+    cx.versions = versions;
     out := list(u8);
     for f in order {
         func := cx.lower(f);

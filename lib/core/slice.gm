@@ -27,7 +27,11 @@ pub copy_from :: fn(T: type, s: []T, src: []const T) {
 
 /// Sorts `s` in ascending order (not stable).
 pub sort :: fn(T: type, s: []T) where Ord(T) {
-    introsort(s, fn(a, b: ^const T) => a^ < b^)
+    if @size_of(T) <= MAX_MOVED {
+        quicksort(s, ROOM: scratch_len(@size_of(T)))
+    } else {
+        introsort(s, fn(a, b: ^const T) => a^ < b^)
+    }
 }
 
 /// Sorts `s` so that `less` holds between no element and an earlier one (not stable).
@@ -178,6 +182,246 @@ introsort :: fn(T: type, s: []T, less: fn(a, b: ^const T) -> bool) {
         hi = his[n];
         depth = depths[n]
     }
+}
+
+// The sort behind `sort`, which compares with `<` itself: a call through a function value for each
+// comparison would take longer than the rest. A quicksort in the manner of Rust's ipnsort (Lukas
+// Bergdoll and Orson Peters), without branches that depend on the elements' order, which processors
+// mispredict half the time. It swaps, or copies whole sets of elements, so that it leaves a
+// permutation of the elements also if `<` is inconsistent (floats with NaN).
+
+// Ranges of at most this many elements are sorted by `small_sort`.
+SMALL_RANGE :: 32
+
+// Whole slices of at most this many are sorted by insertion, which needs no scratch.
+TINY :: 10
+
+// Room for `small_sort`: a whole range, and eight elements that are being sorted by fours.
+SCRATCH :: SMALL_RANGE + 8
+
+// Larger elements, in bytes, are left to `introsort`, which moves them less often.
+MAX_MOVED :: 64
+
+// How many elements of `size` bytes `quicksort` keeps on the stack: none that it is not used for.
+scratch_len :: fn(size: usize) -> usize => if size <= MAX_MOVED => SCRATCH else 1
+
+// Sorts `s`, of elements of at most MAX_MOVED bytes; `ROOM` is `scratch_len` of their size.
+quicksort :: fn(T: type, s: []T, const ROOM: usize) where Ord(T) {
+    n := s.len;
+    // One ascending or strictly descending run is done, or done by reversing it.
+    end: usize = 1;
+    if n > 1 and s[1] < s[0] {
+        while end < n and s[end] < s[end - 1] { end += 1 }
+        if end is n { s.reverse() }
+    } else {
+        while end < n and not (s[end] < s[end - 1]) { end += 1 }
+    }
+    if end >= n { return }
+    if n <= TINY {
+        insert_from(s, 1);
+        return
+    }
+    // Filled with some element, as a `T` may have no unspecified value.
+    scratch := [ROOM]T(..s[0]);
+    depth: usize = 0;
+    m := n;
+    while m > 1 {
+        m /= 2;
+        depth += 2
+    }
+    // The larger parts wait here, as in `introsort`.
+    los: [64]usize = ---;
+    his: [64]usize = ---;
+    depths: [64]usize = ---;
+    waiting: usize = 0;
+    lo: usize = 0;
+    hi := n;
+    while true {
+        if hi - lo <= SMALL_RANGE {
+            small_sort(s[lo..hi], scratch[..])
+        } else if depth is 0 {
+            heap_sort(s[lo..hi], fn(a, b: ^const T) => a^ < b^)
+        } else {
+            depth -= 1;
+            p := lo + choose_pivot(s[lo..hi]);
+            // No element from `lo` on is less than the one before it. If the pivot is equal to
+            // that one, the elements equal to it go first and are done, so that many equal
+            // elements take linear time.
+            if lo > 0 and not (s[lo - 1] < s[p]) {
+                lo += partition_around(s[lo..hi], p - lo, EQUAL_FIRST: true) + 1;
+                continue
+            }
+            p = lo + partition_around(s[lo..hi], p - lo, EQUAL_FIRST: false);
+            if p - lo < hi - (p + 1) {
+                los[waiting] = p + 1;
+                his[waiting] = hi;
+                hi = p
+            } else {
+                los[waiting] = lo;
+                his[waiting] = p;
+                lo = p + 1
+            }
+            depths[waiting] = depth;
+            waiting += 1;
+            continue
+        }
+        if waiting is 0 { break }
+        waiting -= 1;
+        lo = los[waiting];
+        hi = his[waiting];
+        depth = depths[waiting]
+    }
+}
+
+// Moves `s[pivot]` to between the elements less than it and the others (with `EQUAL_FIRST`, between
+// those not greater than it and the others), and returns its index there. Every round moves two
+// elements, wherever they belong (a cyclic Lomuto partition).
+partition_around :: fn(T: type, s: []T, pivot: usize, const EQUAL_FIRST: bool) -> usize where Ord(T) {
+    s.swap(0, pivot);
+    // Through the pointer: `gap` and `first` never pass `i`.
+    v := s.ptr;
+    n := s.len;
+    p := v[0];
+    held := v[1];
+    // `v[1..first]` go first, `v[first..gap]` do not, and `v[gap]` is free to be overwritten.
+    first: usize = 1;
+    gap: usize = 1;
+    for i in 2..n {
+        goes_first := if EQUAL_FIRST => not (p < v[i]) else v[i] < p;
+        v[gap] = v[first];
+        v[first] = v[i];
+        gap = i;
+        first = first +% usize(goes_first)
+    }
+    goes_first := if EQUAL_FIRST => not (p < held) else held < p;
+    v[gap] = v[first];
+    v[first] = held;
+    first = first +% usize(goes_first);
+    v[0] = v[first - 1];
+    v[first - 1] = p;
+    first - 1
+}
+
+// The index of a likely median of `s` (at least 8 elements): of three, each of which in a longer
+// range is the median of three, or of nine, around it.
+choose_pivot :: fn(T: type, s: []const T) -> usize where Ord(T) {
+    e := s.len / 8;
+    if e < 8 { return median_near(s, 0, e) }
+    f := e / 8;
+    of_three :: fn(T: type, s: []const T, at, e, f: usize) -> usize where Ord(T) {
+        if f < 8 { return median_near(s, at, f) }
+        g := f / 8;
+        median_of(s, median_near(s, at, g), median_near(s, at + f * 4, g), median_near(s, at + f * 7, g))
+    };
+    median_of(s, of_three(s, 0, e, f), of_three(s, e * 4, e, f), of_three(s, e * 7, e, f))
+}
+
+// The index of the median of three elements of the `8 * e` from `at` on.
+median_near :: fn(T: type, s: []const T, at, e: usize) -> usize where Ord(T) => median_of(s, at, at + e * 4, at + e * 7)
+
+// The index, of `a`, `b` and `c`, of the median element.
+median_of :: fn(T: type, s: []const T, a, b, c: usize) -> usize where Ord(T) {
+    x := s[a] < s[b];
+    if x is not (s[a] < s[c]) { return a }
+    if (s[b] < s[c]) is x => b else c
+}
+
+// Sorts `s`, whose first `done` elements are sorted, by insertion.
+insert_from :: fn(T: type, s: []T, done: usize) where Ord(T) {
+    for i in done..s.len {
+        t := s[i];
+        j := i;
+        while j > 0 and t < s[j - 1] {
+            s[j] = s[j - 1];
+            j -= 1
+        }
+        s[j] = t
+    }
+}
+
+// Sorts `s`, of at most SMALL_RANGE elements: sorts its halves in `scratch`, of SCRATCH elements,
+// and merges them back.
+small_sort :: fn(T: type, s: []T, scratch: []T) where Ord(T) {
+    n := s.len;
+    if n < 8 {
+        insert_from(s, 1);
+        return
+    }
+    v := s.ptr;
+    to := scratch.ptr;
+    h := n / 2;
+    if n >= 16 {
+        fours := to[SMALL_RANGE..SCRATCH].ptr;
+        for at in (0, h) {
+            sort4(v[at..at + 4].ptr, fours);
+            sort4(v[at + 4..at + 8].ptr, fours[4..8].ptr);
+            merge_halves(fours, 8, to[at..at + 8].ptr)
+        }
+    } else {
+        sort4(v, to);
+        sort4(v[h..n].ptr, to[h..n].ptr)
+    }
+    done: usize = if n >= 16 => 8 else 4;
+    @copy_elems(to[done..h], s[done..h]);
+    @copy_elems(to[h + done..n], s[h + done..n]);
+    insert_from(to[0..h], done);
+    insert_from(to[h..n], done);
+    merge_halves(to, n, v)
+}
+
+// Writes the four elements at `v` to `to`, sorted.
+#inline
+sort4 :: fn(T: type, v: [^]const T, to: [^]T) where Ord(T) {
+    // Two sorted pairs: `v[a] <= v[b]` and `v[c] <= v[d]`.
+    x := usize(v[1] < v[0]);
+    y := usize(v[3] < v[2]);
+    a := x;
+    b := x ~ 1;
+    c := 2 + y;
+    d := 2 + (y ~ 1);
+    // The least and the greatest, and the other two in the order of the pairs.
+    low := v[c] < v[a];
+    high := v[d] < v[b];
+    min := if low => c else a;
+    max := if high => b else d;
+    l := if low => a else (if high => c else b);
+    r := if high => d else (if low => b else c);
+    swapped := v[r] < v[l];
+    to[0] = v[min];
+    to[1] = v[if swapped => r else l];
+    to[2] = v[if swapped => l else r];
+    to[3] = v[max]
+}
+
+// Merges the sorted halves `v[0..n / 2]` and `v[n / 2..n]` into `to`, from both ends at once: the
+// lesser half of the elements from the front and the greater half from the back.
+#inline
+merge_halves :: fn(T: type, v: [^]const T, n: usize, to: [^]T) where Ord(T) {
+    h := n / 2;
+    // The next elements of the two halves, from the front and from the back.
+    l: usize = 0;
+    r := h;
+    l_end := h;
+    r_end := n;
+    for i in 0..h {
+        right := v[r] < v[l];
+        to[i] = v[if right => r else l];
+        r = r +% usize(right);
+        l = l +% usize(not right);
+        left := v[r_end - 1] < v[l_end - 1];
+        to[n - 1 - i] = v[if left => l_end - 1 else r_end - 1];
+        l_end = l_end -% usize(left);
+        r_end = r_end -% usize(not left)
+    }
+    if n % 2 is 1 {
+        left := l < l_end;
+        to[h] = v[if left => l else r];
+        l = l +% usize(left);
+        r = r +% usize(not left)
+    }
+    // The two ends meet, unless `<` is inconsistent: then some elements were taken twice and
+    // others not at all, and all are copied as they were.
+    if l is not l_end or r is not r_end { @copy_elems(to[0..n], v[0..n]) }
 }
 
 // Reverses `s[lo..hi]`.

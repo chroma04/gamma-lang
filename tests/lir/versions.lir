@@ -1,0 +1,326 @@
+fn row@versions.gm:6:1 escapes 0
+  local 0 xs: []u64 param
+  local 1 i: usize param
+  local 2 n: usize param
+  local 3 <tmp>: usize
+  local 4 <tmp>: usize
+  local 5 j: usize
+  temp 0: usize
+  temp 1: usize
+  temp 2: usize
+  temp 3: bool
+  temp 4: usize
+  temp 5: [^]u64
+  temp 6: usize
+  temp 7: usize
+  temp 8: usize
+  temp 9: usize
+  temp 10: usize
+  temp 11: usize
+  temp 12: usize
+  temp 13: usize
+  temp 14: usize
+  temp 15: usize
+  temp 16: bool
+  temp 17: usize
+  temp 18: usize
+  temp 19: usize
+  temp 20: usize
+  temp 21: bool
+  temp 22: usize
+  temp 23: usize
+  temp 24: bool
+  temp 25: usize
+  temp 26: bool
+  temp 27: usize
+  temp 28: usize
+  temp 29: bool
+  temp 30: usize
+  temp 31: [^]u64
+  temp 32: usize
+  temp 33: usize
+  temp 34: usize
+  temp 35: usize
+  temp 36: usize
+  temp 37: usize
+  temp 38: usize
+  temp 39: usize
+  ret ()
+  store l4, 0:usize
+  %0 = load l2
+  store l3, %0
+  block @0
+    block @5
+      %14 = load l4
+      %15 = load l3
+      %16 = Lt %14, %15
+      br-unless %16 @5
+      %17 = Sub(Wrap) %15, 1:usize
+      %18 = load l1
+      %19 = load l2
+      %20 = BitOr %18, %19
+      %21 = Le %20, 4294967295:usize
+      br-unless %21 @5
+      %22 = Mul(Wrap) %18, %19
+      %23 = Add(Wrap) %22, %17
+      %24 = Ge %23, %22
+      br-unless %24 @5
+      %25 = load l0.1@8
+      %26 = Lt %23, %25
+      br-unless %26 @5
+      loop @9
+        %27 = load l4
+        %28 = load l3
+        %29 = Lt %27, %28
+        br-unless %29 @0
+        block @6
+          block @7
+            block @8
+              %30 = load l4
+              store l5, %30
+              %31 = load l0.0@0
+              %32 = load l0.1@8
+              %33 = load l1
+              %34 = load l2
+              %35 = Mul(Wrap) %33, %34
+              %36 = load l5
+              %37 = Add(Wrap) %35, %36
+              store *%31+[%37 *8], 0:u64
+              br @7
+            no-arm
+        %38 = load l4
+        %39 = Add(Wrap) %38, 1:usize
+        store l4, %39
+    loop @1
+      %1 = load l4
+      %2 = load l3
+      %3 = Lt %1, %2
+      br-unless %3 @0
+      block @2
+        block @3
+          block @4
+            %4 = load l4
+            store l5, %4
+            %5 = load l0.0@0
+            %6 = load l0.1@8
+            %7 = load l1
+            %8 = load l2
+            %9 = Mul(Checked) %7, %8
+            %10 = load l5
+            %11 = Add(Checked) %9, %10
+            check bounds %11 < %6
+            store *%5+[%11 *8], 0:u64
+            br @3
+          no-arm
+      %12 = load l4
+      %13 = Add(Wrap) %12, 1:usize
+      store l4, %13
+  return zero:()
+fn backwards@versions.gm:11:1 escapes 0
+  local 0 xs: []u64 param
+  local 1 n: usize param
+  local 2 <tmp>: usize
+  local 3 <tmp>: usize
+  local 4 j: usize
+  temp 0: usize
+  temp 1: usize
+  temp 2: usize
+  temp 3: bool
+  temp 4: usize
+  temp 5: [^]u64
+  temp 6: usize
+  temp 7: usize
+  temp 8: usize
+  temp 9: usize
+  temp 10: usize
+  temp 11: usize
+  temp 12: usize
+  temp 13: usize
+  temp 14: usize
+  temp 15: bool
+  temp 16: usize
+  temp 17: usize
+  temp 18: bool
+  temp 19: usize
+  temp 20: bool
+  temp 21: usize
+  temp 22: usize
+  temp 23: bool
+  temp 24: usize
+  temp 25: usize
+  temp 26: bool
+  temp 27: usize
+  temp 28: [^]u64
+  temp 29: usize
+  temp 30: usize
+  temp 31: usize
+  temp 32: usize
+  temp 33: usize
+  temp 34: usize
+  temp 35: usize
+  ret ()
+  store l3, 0:usize
+  %0 = load l1
+  store l2, %0
+  block @0
+    block @5
+      %13 = load l3
+      %14 = load l2
+      %15 = Lt %13, %14
+      br-unless %15 @5
+      %16 = Sub(Wrap) %14, 1:usize
+      %17 = load l1
+      %18 = Le 1:usize, %17
+      br-unless %18 @5
+      %19 = Sub(Wrap) %17, 1:usize
+      %20 = Le %16, %19
+      br-unless %20 @5
+      %21 = Sub(Wrap) %19, %13
+      %22 = load l0.1@8
+      %23 = Lt %21, %22
+      br-unless %23 @5
+      loop @9
+        %24 = load l3
+        %25 = load l2
+        %26 = Lt %24, %25
+        br-unless %26 @0
+        block @6
+          block @7
+            block @8
+              %27 = load l3
+              store l4, %27
+              %28 = load l0.0@0
+              %29 = load l0.1@8
+              %30 = load l1
+              %31 = Sub(Wrap) %30, 1:usize
+              %32 = load l4
+              %33 = Sub(Wrap) %31, %32
+              store *%28+[%33 *8], 0:u64
+              br @7
+            no-arm
+        %34 = load l3
+        %35 = Add(Wrap) %34, 1:usize
+        store l3, %35
+    loop @1
+      %1 = load l3
+      %2 = load l2
+      %3 = Lt %1, %2
+      br-unless %3 @0
+      block @2
+        block @3
+          block @4
+            %4 = load l3
+            store l4, %4
+            %5 = load l0.0@0
+            %6 = load l0.1@8
+            %7 = load l1
+            %8 = Sub(Checked) %7, 1:usize
+            %9 = load l4
+            %10 = Sub(Checked) %8, %9
+            check bounds %10 < %6
+            store *%5+[%10 *8], 0:u64
+            br @3
+          no-arm
+      %11 = load l3
+      %12 = Add(Wrap) %11, 1:usize
+      store l3, %12
+  return zero:()
+fn middle@versions.gm:16:1 escapes 0
+  local 0 xs: []u64 param
+  local 1 n: usize param
+  local 2 <tmp>: usize
+  local 3 <tmp>: usize
+  local 4 j: usize
+  temp 0: usize
+  temp 1: usize
+  temp 2: usize
+  temp 3: bool
+  temp 4: usize
+  temp 5: [^]u64
+  temp 6: usize
+  temp 7: usize
+  temp 8: usize
+  temp 9: usize
+  temp 10: usize
+  temp 11: usize
+  temp 12: usize
+  temp 13: usize
+  ret ()
+  store l3, 0:usize
+  %0 = load l1
+  store l2, %0
+  block @0
+    loop @1
+      %1 = load l3
+      %2 = load l2
+      %3 = Lt %1, %2
+      br-unless %3 @0
+      block @2
+        block @3
+          block @4
+            %4 = load l3
+            store l4, %4
+            %5 = load l0.0@0
+            %6 = load l0.1@8
+            %7 = load l1
+            %8 = load l4
+            %9 = Sub(Checked) %7, %8
+            %10 = load l4
+            %11 = Mul(Checked) %9, %10
+            check bounds %11 < %6
+            store *%5+[%11 *8], 0:u64
+            br @3
+          no-arm
+      %12 = load l3
+      %13 = Add(Wrap) %12, 1:usize
+      store l3, %13
+  return zero:()
+fn guarded@versions.gm:21:1 escapes 0
+  local 0 xs: []u64 param
+  local 1 n: usize param
+  local 2 <tmp>: usize
+  local 3 <tmp>: usize
+  local 4 j: usize
+  temp 0: usize
+  temp 1: usize
+  temp 2: usize
+  temp 3: bool
+  temp 4: usize
+  temp 5: usize
+  temp 6: bool
+  temp 7: [^]u64
+  temp 8: usize
+  temp 9: usize
+  temp 10: usize
+  temp 11: usize
+  temp 12: usize
+  ret ()
+  store l3, 0:usize
+  %0 = load l1
+  store l2, %0
+  block @0
+    loop @1
+      %1 = load l3
+      %2 = load l2
+      %3 = Lt %1, %2
+      br-unless %3 @0
+      block @2
+        block @3
+          block @4
+            %4 = load l3
+            store l4, %4
+            %5 = load l4
+            %6 = Gt %5, 2:usize
+            if %6
+              %7 = load l0.0@0
+              %8 = load l0.1@8
+              %9 = load l4
+              %10 = Sub(Checked) %9, 3:usize
+              check bounds %10 < %8
+              store *%7+[%10 *8], 0:u64
+            br @3
+          no-arm
+      %11 = load l3
+      %12 = Add(Wrap) %11, 1:usize
+      store l3, %12
+  return zero:()

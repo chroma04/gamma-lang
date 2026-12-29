@@ -1,0 +1,22 @@
+//! mode: checked
+//! exit: 134
+//! stderr
+// A loop whose index is in range in its first and in its last round but not in between traps
+// where it goes out of range, after the rounds before that (§13.2).
+main :: fn() needs Out {
+    xs: [20]u64 = [20]u64(..1);
+    middle(xs[..], 8);
+    print("in range\n");
+    middle(xs[..], 10)
+}
+
+middle :: fn(xs: []u64, n: usize) needs Out {
+    for i in 0..n {
+        xs[(n - i) * i] = xs[(n - i) * i] + 1;
+        saw(i, xs[(n - i) * i])
+    }
+}
+
+saw :: fn(i: usize, x: u64) needs Out {
+    print("{} {}\n", i, x)
+}

@@ -58,6 +58,9 @@ pub Trap :: struct {
     pub message: string,
     pub span: source.Span,
     pub trace: List(TraceCall),
+    /// If a fiber trapped as it was cancelled: its `with`, and the length of `trace` there. The
+    /// calls from the clause to `cancel`, which come next, are not calls that led to the trap.
+    cancelled: ?(WithKey, usize) = null,
 }
 
 pub TraceCall :: struct {

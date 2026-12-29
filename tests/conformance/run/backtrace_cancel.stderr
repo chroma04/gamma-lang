@@ -1,0 +1,4 @@
+trap: integer overflow in `+`
+  at tests/conformance/run/backtrace_cancel.gm:8:34 in body
+  called from tests/conformance/run/backtrace_cancel.gm:21:27 in run
+  called from tests/conformance/run/backtrace_cancel.gm:25:19 in main

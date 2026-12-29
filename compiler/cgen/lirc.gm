@@ -10,7 +10,12 @@
 lir_of :: fn(g: ^Gen, f: u32) -> lir.Func needs sema.Load {
     // The frame's layout and the body ask for the same function in turn.
     if last? = g.lir_last and last.f is f { return last.func }
-    if g.lir_cx is null { g.lir_cx = new(lir.context(g.prog.s)) }
+    if g.lir_cx is null {
+        c := new(lir.context(g.prog.s));
+        // In Checked builds: Debug builds follow the source, and a Safe build checks every access.
+        c.versions = g.opts.checks and not g.opts.debug and not g.opts.safe;
+        g.lir_cx = c
+    }
     cx := g.lir_cx or @unreachable();
     func := cx.lower(f);
     g.lir_last = (f: f, func: func);

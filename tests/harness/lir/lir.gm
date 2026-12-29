@@ -2,8 +2,10 @@
 //!
 //! - `tests/lir/<name>.gm` is lowered with `gamma lir` (run in `tests/lir/`, so the dump
 //!   names files without a directory) and the output must equal `tests/lir/<name>.lir`.
-//!   `BLESS=1` rewrites those files from the output.
-//! - Every program of `tests/conformance/run/` and `examples/` is lowered too: the compiler
+//!   `BLESS=1` rewrites those files from the output. One whose first line is `//! mode: checked`
+//!   is lowered as Checked builds do it, with loops in two versions.
+//! - Every program of `tests/conformance/run/` and `examples/` is lowered too, with loops in two
+//!   versions (`--mode=checked`): the compiler
 //!   must not fail, the LIR verifier must find nothing wrong (no line starting `!`), and
 //!   nothing may be left to TIR (a `tir` instruction), which the interpreter cannot run.
 //!   A program the checker rejects (a test of a compile error) is skipped. Each program is a
@@ -59,7 +61,10 @@ programs_in :: fn(dir: string, out: ^List(string)) needs Alloc + Fs {
 
 golden_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := t.repo(GOLDEN_DIR);
-    c := t.gamma_in(dir, [_]string("lir", t.param));
+    c := t.gamma_in(dir, [_]string("lir"));
+    source := try t.read(kit.join(dir, t.param));
+    if source.starts_with("//! mode: checked\n") { c.arg("--mode=checked") }
+    c.arg(t.param);
     out := try t.run(c);
     try t.check(out.success(), "gamma lir {} failed:\n{}", t.param, out.err);
     stem := t.param[0..t.param.len - 3];
@@ -67,7 +72,7 @@ golden_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 }
 
 lowers_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    c := t.gamma_in(t.cfg.root, [_]string("lir", t.param));
+    c := t.gamma_in(t.cfg.root, [_]string("lir", "--mode=checked", t.param));
     out := try t.run(c);
     if not out.success() {
         try t.check(not str.contains(out.err, "internal error") and str.contains(out.err, "error"), "gamma lir {} failed:\n{}", t.param, out.err);

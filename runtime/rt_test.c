@@ -549,6 +549,36 @@ static void test_structs_unions(void) {
     check_fmt(&nn, &tags[2], true, ".Minus");
 }
 
+/* Integers of every length of digits, against a digit at a time. */
+static void test_decimal(void) {
+    gm_type u128 = {.kind = GM_K_INT, .size = 16, .align = 16, .bits = 128, .is_signed = false};
+    gm_type i128 = {.kind = GM_K_INT, .size = 16, .align = 16, .bits = 128, .is_signed = true};
+    gm_type u64 = {.kind = GM_K_INT, .size = 8, .align = 8, .bits = 64, .is_signed = false};
+    gm_type i32 = {.kind = GM_K_INT, .size = 4, .align = 4, .bits = 32, .is_signed = true};
+    unsigned __int128 p = 1;
+    for (int d = 0; d <= 39; d++, p *= 10) {
+        for (int near = -2; near <= 2; near++) {
+            unsigned __int128 v = d == 39 ? ~(unsigned __int128)0 - (unsigned)(near + 2) : p + (unsigned __int128)(__int128)near;
+            char want[48], *at = want + sizeof want - 1;
+            *at = 0;
+            unsigned __int128 r = v;
+            do *--at = (char)('0' + (int)(r % 10)); while ((r /= 10) != 0);
+            check_fmt(&u128, &v, true, at);
+            uint64_t w = (uint64_t)v;
+            if (v == w) check_fmt(&u64, &w, true, at);
+            int32_t n = (int32_t)(0u - (uint32_t)v);
+            if (v != 0 && v <= 2147483648u) {
+                *--at = '-';
+                check_fmt(&i32, &n, true, at);
+                __int128 m = -(__int128)v;
+                check_fmt(&i128, &m, true, at);
+            }
+        }
+    }
+    __int128 least = (__int128)((unsigned __int128)1 << 127);
+    check_fmt(&i128, &least, true, "-170141183460469231731687303715884105728");
+}
+
 static void test_buf(void) {
     gm_buf b = {0};
     for (int i = 0; i < 10000; i++) gm_buf_push(&b, "ab", 2);
@@ -611,6 +641,167 @@ static void test_heap(void) {
     gm_debug = 1;
 }
 
+/* The heap outside Debug builds: small blocks from spans, the others from malloc. */
+enum { HEAP_BLOCKS = 6000 };
+static size_t heap_size(uint32_t r) { return r % 16 == 0 ? r / 16 % 5000 : r / 16 % 300; }
+static size_t heap_align(uint32_t r) { return (size_t)1 << (r >> 28) % 8; }
+typedef struct { uint8_t *p; uint32_t r; } heap_block;
+static heap_block heap_blocks[HEAP_BLOCKS];
+
+static void heap_make(heap_block *b, uint32_t r) {
+    size_t size = heap_size(r), align = heap_align(r);
+    b->r = r;
+    b->p = (uint8_t *)gm_heap_alloc(size, align);
+    CHECK(b->p != NULL && ((uintptr_t)b->p & (align - 1)) == 0);
+    memset(b->p, (int)(r & 0xff), size);
+}
+static void heap_drop(heap_block *b) {
+    size_t size = heap_size(b->r);
+    for (size_t i = 0; i < size; i++) {
+        if (b->p[i] != (uint8_t)b->r) FAIL("a heap block of %zu bytes was overwritten at %zu", size, i);
+    }
+    gm_heap_free(b->p, size, heap_align(b->r), NULL, 0, 0);
+    b->p = NULL;
+}
+static uint32_t heap_next(uint32_t *x) {
+    *x ^= *x << 13; *x ^= *x >> 17; *x ^= *x << 5;
+    return *x;
+}
+
+/* The spans that are in use when no thread has a heap, once the mailboxes are empty. */
+static size_t heap_spans(void) {
+    size_t n = 0;
+    gm_rt_acquire();
+    for (gm_small_heap *h = gm_small_idle; h != NULL; h = h->next) {
+        gm_small_open_mail(h);
+        CHECK(h->nempty == 0 && h->empty == NULL);
+        n += h->used;
+    }
+    gm_rt_release();
+    return n;
+}
+
+#if !defined(GM_WASI) && !defined(GM_SAFE)
+/* Frees every fourth block, which another thread made, and puts one of its own there. */
+static void heap_thread(void *arg) {
+    size_t n = (size_t)(uintptr_t)arg;
+    uint32_t x = 77u + (uint32_t)n;
+    for (size_t i = n % 4; i < HEAP_BLOCKS; i += 4) {
+        heap_block mine;
+        heap_make(&mine, heap_next(&x));
+        heap_drop(&heap_blocks[i]);
+        heap_make(&heap_blocks[i], heap_next(&x));
+        heap_drop(&mine);
+    }
+}
+/* The same with the blocks of a neighbour that is at work, through `heap_swap`. */
+static void *heap_swap[64];
+static void heap_trader(void *arg) {
+    uint32_t x = 99u + (uint32_t)(uintptr_t)arg;
+    for (int i = 0; i < 40000; i++) {
+        uint64_t *b = (uint64_t *)gm_heap_alloc(24, 8);
+        b[0] = b[1] = b[2] = x;
+        b = (uint64_t *)__atomic_exchange_n(&heap_swap[heap_next(&x) % 64], b, __ATOMIC_ACQ_REL);
+        if (b == NULL) continue;
+        CHECK(b[0] == b[1] && b[1] == b[2]);
+        gm_heap_free(b, 24, 8, NULL, 0, 0);
+    }
+}
+/* Runs four threads at a time, `rounds` times. */
+static void heap_threads(void (*f)(void *), uintptr_t rounds) {
+    for (uintptr_t r = 0; r < rounds; r++) {
+        int64_t t[4];
+        for (uintptr_t i = 0; i < 4; i++) {
+            t[i] = gm_thread_spawn((void *)f, (void *)(4 * r + i));
+            CHECK(t[i] > 0);
+        }
+        for (int i = 0; i < 4; i++) CHECK(gm_thread_join(t[i]) == 0);
+    }
+}
+#endif
+
+static void test_small_heap(void) {
+    gm_debug = 0;
+    uint32_t x = 12345;
+    for (int round = 0; round < 3; round++) {
+        for (int i = 0; i < HEAP_BLOCKS; i++) heap_make(&heap_blocks[i], heap_next(&x));
+        for (int k = 0; k < 4 * HEAP_BLOCKS; k++) {
+            heap_block *b = &heap_blocks[heap_next(&x) % HEAP_BLOCKS];
+            heap_drop(b);
+            heap_make(b, heap_next(&x));
+        }
+#if !defined(GM_WASI) && !defined(GM_SAFE)
+        heap_threads(heap_thread, 3);
+        heap_threads(heap_trader, 2);
+        for (int i = 0; i < 64; i++) {
+            void *b = __atomic_exchange_n(&heap_swap[i], NULL, __ATOMIC_ACQ_REL);
+            if (b != NULL) gm_heap_free(b, 24, 8, NULL, 0, 0);
+        }
+#endif
+        for (int i = 0; i < HEAP_BLOCKS; i++) heap_drop(&heap_blocks[i]);
+        /* When every block is freed and every thread has ended, no span is left. */
+        gm_small_end(NULL);
+        size_t left = heap_spans();
+        if (left != 0) FAIL("%zu spans are in use after every block was freed", left);
+    }
+    /* A block grows in place within its class, and not into another one. */
+    void *p = gm_heap_alloc(17, 8);
+#ifndef GM_ASAN
+    CHECK(gm_heap_remap(p, 17, 32, 8) == p);
+    CHECK(gm_heap_remap(p, 32, 33, 8) == NULL);
+    CHECK(gm_heap_remap(p, 32, 5000, 8) == NULL);
+#endif
+    gm_heap_free(p, 32, 8, NULL, 0, 0);
+    /* Large blocks move with their contents, whatever their alignment. */
+    for (size_t align = 1; align <= 4096; align *= 4) {
+        uint8_t *q = (uint8_t *)gm_heap_alloc(1000, align);
+        memset(q, 0x3c, 1000);
+        q = (uint8_t *)gm_heap_remap(q, 1000, 300000, align);
+        CHECK(q != NULL && ((uintptr_t)q & (align - 1)) == 0);
+        for (int i = 0; i < 1000; i++) CHECK(q[i] == 0x3c);
+        gm_heap_free(q, 300000, align, NULL, 0, 0);
+    }
+    gm_debug = 1;
+}
+
+/* The checksums with the processor's instructions, against the plain definitions. */
+static uint32_t slow_crc(uint32_t c, const uint8_t *p, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        c ^= p[i];
+        for (int k = 0; k < 8; k++) c = c >> 1 ^ (0xEDB88320u & (0u - (c & 1)));
+    }
+    return c;
+}
+
+static void test_hash(void) {
+    static uint8_t data[4096 + 16];
+    uint32_t x = 4242;
+    for (size_t i = 0; i < sizeof data; i++) data[i] = (uint8_t)(heap_next(&x) >> 11);
+    CHECK(gm_crc32_blocks(1, data, 0) == -1);
+    if (gm_crc32_blocks(0, data, 64) >= 0) {
+        for (size_t n = 64; n <= 4096; n += n < 512 ? 16 : 512) {
+            for (size_t at = 0; at < 16; at += 5) {
+                uint32_t c = heap_next(&x);
+                CHECK(gm_crc32_blocks(c, data + at, n) == (int64_t)slow_crc(c, data + at, n));
+            }
+        }
+    }
+    /* The digest of "abc" (FIPS 180-4), and two blocks at once against one after the other. */
+    static const uint32_t start[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+    static const uint32_t abc[8] = {0xba7816bf, 0x8f01cfea, 0x414140de, 0x5dae2223, 0xb00361a3, 0x96177a9c, 0xb410ff61, 0xf20015ad};
+    uint32_t h[8], two[8];
+    memcpy(h, start, 32);
+    memcpy(two, start, 32);
+    uint8_t block[128] = {'a', 'b', 'c', 0x80};
+    block[63] = 24;
+    if (gm_sha256_blocks((uint8_t *)h, 32, block, 64) == 0) {
+        CHECK(memcmp(h, abc, 32) == 0);
+        CHECK(gm_sha256_blocks((uint8_t *)two, 32, block, 128) == 0);
+        CHECK(gm_sha256_blocks((uint8_t *)h, 32, block + 64, 64) == 0);
+        CHECK(memcmp(h, two, 32) == 0);
+    }
+}
+
 static int saved_argc;
 static char **saved_argv;
 
@@ -651,6 +842,12 @@ static int scenario(const char *name) {
     } else if (strcmp(name, "double-free") == 0) {
         void *p = gm_heap_alloc(16, 8);
         gm_heap_free(p, 16, 8, "d.gm", 5, 6);
+        gm_heap_free(p, 16, 8, "d.gm", 7, 8);
+    } else if (strcmp(name, "small-double-free") == 0) {
+        gm_debug = 0;
+        void *p = gm_heap_alloc(16, 8), *q = gm_heap_alloc(16, 8);
+        gm_heap_free(p, 16, 8, "d.gm", 5, 6);
+        gm_heap_free(q, 16, 8, "d.gm", 6, 6);
         gm_heap_free(p, 16, 8, "d.gm", 7, 8);
     } else if (strcmp(name, "invalid-free") == 0) {
         int x;
@@ -839,7 +1036,10 @@ int main(int argc, char **argv) {
     test_optional_result();
     test_structs_unions();
     test_buf();
+    test_decimal();
     test_heap();
+    test_small_heap();
+    test_hash();
     test_env_args();
     test_cmdline();
     test_stale_handles();

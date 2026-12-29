@@ -52,6 +52,10 @@ Current operational traps only. Delete entries once fixed or obsolete.
   - After Safe codegen or runtime changes (`cgen/safe*`, scopes, unwinding, `rt_safe.c`), run with
     gcc and clang `GAMMA_TEST_LANE=safe tools/test.sh lanes/`, `GAMMA_TEST_SAFE=1 tools/test.sh
     conformance/ native_build/` and `proofs/compare.sh`: each finds different mistakes.
+  - `tools/test.sh` runs native code only as Debug builds: also run the lanes `native` and
+    `native-safe` (20 s each) after adding conformance tests or changing `lib/core`; the optimizer
+    sees new shapes there. Literals over 32 bits in a `usize` fail the `arm`, `riscv32` and `wasi` lanes:
+    `gamma check --target=wasm32-wasi TEST.gm` finds them here.
   - `tools/test.sh` does NOT run `tools/difftest` or `bench/`. After syntax or std changes,
     run `gamma check bench/game/*.gm` and `difftest` (300 seeds).
   - `//! stage: lex` and `//! stage: parse` conformance tests are never type-checked, so

@@ -205,11 +205,17 @@ opt_level :: fn(opts: ^const Options) -> string => match opts.mode {
 /// code runs up to three times slower; with these it runs within about a quarter of `-O1`.
 GCC_DEBUG_PASSES :: [3]string("-finline-functions-called-once", "-ftree-bit-ccp", "-fif-conversion")
 
-/// The options a build in `opts` adds to `opt_level` for the compiler whose
-/// `compiler_version` is `version`.
-debug_flags :: fn(opts: ^const Options, version: ?string) -> []const string {
-    if opts.mode is .Debug and not opts.debug_info and is_gcc(version) { return GCC_DEBUG_PASSES[..] }
-    empty_slice(string)
+/// Turns off the pass of gcc 15 and later that replaces loops which compute a CRC bit by bit: at
+/// `-O2` gcc 15.2 makes some of them endless, and others give 0. Older versions do not know it.
+NO_CRC_PASS :: "-fno-optimize-crc"
+
+/// The options a build in `opts` adds to `opt_level` if the compiler, whose `compiler_version` is
+/// `version`, is gcc.
+gcc_flags :: fn(opts: ^const Options, version: ?string) -> List(string) needs Alloc {
+    flags := list(string);
+    if opts.mode is .Debug and not opts.debug_info and is_gcc(version) { flags.extend(GCC_DEBUG_PASSES[..]) }
+    if gcc_major(version) >= 15 { flags.push(NO_CRC_PASS) }
+    flags
 }
 
 /// Compiles the translated program to the executable `exe`: the C is written next to it
@@ -351,8 +357,8 @@ compile_c :: fn(b: ^const Built, tc: ^const Toolchain, link: ^const Link, exe: s
     n: usize = if debug => cgen.unit_count(&generated.parts, cpus, forced) else cgen.optimized_unit_count(&generated.parts, cpus, forced);
     separate := debug or n > 1;
     // The keys of cached objects include the compiler's version, which also tells whether
-    // it is gcc (for `debug_flags`) or Clang (for `thin_lto`).
-    version: ?string = if separate => compiler_version(tc) else null;
+    // it is gcc (for `build_flags`) or Clang (for `thin_lto`).
+    version := compiler_version(tc);
     lto := not debug and n > 1 and thin_lto(tc, &opts, version);
     runtime: ?string = null;
     if separate {
@@ -490,7 +496,7 @@ build_flags :: fn(opts: ^const Options, version: ?string) -> List(string) needs 
     flags := base_cflags(opts.target);
     flags.push(opt_level(opts));
     if opts.mode is .Fast and not opts.debug_info { flags.push("-fomit-frame-pointer") }
-    flags.extend(debug_flags(opts, version));
+    flags.extend(gcc_flags(opts, version).items);
     if opts.debug_info { flags.push("-g") }
     flags
 }
@@ -527,7 +533,7 @@ compile_object :: fn(b: ^const Built, tc: ^const Toolchain, obj: string, opts: O
     flags.extend(BASE_CFLAGS[..]);
     flags.push("-ffreestanding");
     flags.push(opt);
-    if opts.mode is .Debug and not opts.debug_info { flags.extend(debug_flags(&opts, compiler_version(tc))) }
+    flags.extend(gcc_flags(&opts, compiler_version(tc)).items);
     if opts.debug_info { flags.push("-g") }
     tail := [4]string("-c", "-o", obj, c_file);
     argv := command(tc, flags.items, tail[..]);

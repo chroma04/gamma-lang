@@ -1,0 +1,25 @@
+//! mode: checked
+// A loop that counts up gets a second version, without the checks that a test before it proves:
+// what holds for the first and the last value of the counter holds between them (spec D.7).
+
+// `i * n + j` is largest in the last round: a product, a sum and the length are tested.
+row :: fn(xs: []u64, i, n: usize) {
+    for j in 0..n { xs[i * n + j] = 0 }
+}
+
+// `n - 1 - j` is smallest in the last round, and largest in the first.
+backwards :: fn(xs: []u64, n: usize) {
+    for j in 0..n { xs[n - 1 - j] = 0 }
+}
+
+// Not one whose index grows with one factor and shrinks with the other.
+middle :: fn(xs: []u64, n: usize) {
+    for j in 0..n { xs[(n - j) * j] = 0 }
+}
+
+// Nor one whose only checks are under a condition.
+guarded :: fn(xs: []u64, n: usize) {
+    for j in 0..n {
+        if j > 2 { xs[j - 3] = 0 }
+    }
+}

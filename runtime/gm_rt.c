@@ -16,6 +16,7 @@
 #include "rt_sys_win.c"
 #include "rt_proc_win.c"
 #include "rt_heap.c"
+#include "rt_hash.c"
 #include "rt_threads.c"
 #include "rt_ctx_switch.c"
 #include "rt_fibers.c"

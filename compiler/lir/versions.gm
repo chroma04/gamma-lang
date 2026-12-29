@@ -1,0 +1,910 @@
+// Loops in two versions: one without the checks that a test before the loop proves
+// (`version_loops`).
+
+/// Gives each innermost loop of `f` that counts up to a limit (`for j in a..b`,
+/// `while j < n`) a second version, without the bounds checks and the checks for overflow
+/// that hold for every value of the counter if they hold for its first or its last one:
+///
+///     for j in 0..n { c[i * n + j] += b[k * n + j] }
+///
+/// computes `i * n + (n - 1)` and `k * n + (n - 1)` once, before the loop. If neither
+/// overflows and both are below the lengths, the version without checks runs; otherwise the
+/// loop as it was runs, and traps (or leaves) where it always did. So the program does the
+/// same, and the C compiler gets a loop that it can turn into vector instructions. Returns how
+/// many loops it changed.
+///
+/// What holds at one end holds everywhere because each index is *monotonic* in the counter: it
+/// is made by `+`, `-` and `*`, all checked, and by `/` and `>>` by a constant, from unsigned
+/// integers that are the counter, or do not change in the loop, and never mixes one that grows
+/// with one that shrinks.
+#allow("needless-pub")
+pub version_loops :: fn(s: ^Sema, f: ^Func) -> u32 needs Alloc {
+    temps := list(Ty);
+    temps.extend(f.temps);
+    v := Versioner(s: s, f: f, temps: temps, val: list(u32), copy: list(u32), stored: list(bool), nodes: list(Node), sure_of: list(Need), wants: list(Want), pre: list(Inst), inner: list(u32), pending: list(u32), temp_map: list(u32), label_map: list(u32));
+    f.body = v.loops_in(f.body);
+    f.temps = v.temps.items;
+    v.changed
+}
+
+/// The most instructions a loop may have to get a second version.
+MAX_VERSIONED: usize : 150
+
+NO_NODE: u32 : 0xFFFF_FFFF
+
+/// How a value changes from one round of the loop to the next.
+Trend :: enum { Flat, Up, Down }
+
+/// A value that the test before the loop can compute for its first and its last round.
+Node :: struct {
+    op: NodeOp,
+    ty: Ty,
+    trend: Trend,
+    /// Whether the test makes sure that computing it does not overflow in any round.
+    safe: bool = false,
+    /// Its value in the first and in the last round, once the test has it.
+    first: ?Value = null,
+    last: ?Value = null,
+}
+
+NodeOp :: enum {
+    Const(u64),
+    /// A local, or a field in it, that does not change in the loop.
+    Local(Place),
+    Counter,
+    Bin(op: tir.BinOp, a: u32, b: u32),
+    /// A wider unsigned type.
+    Widen(u32),
+}
+
+/// What a check needs to pass in every round.
+Need :: enum {
+    /// `a < b`, or `a <= b`.
+    Less(a: u32, b: u32),
+    AtMost(a: u32, b: u32),
+    /// Computing the node does not overflow.
+    Exact(u32),
+}
+
+/// The instruction `at` (counted in the order they are written) can do without its check if
+/// the test makes sure of `sure_of`.
+Want :: struct {
+    at: u32,
+    need: Need,
+    also: ?Need = null,
+}
+
+/// The loop's counter: `limit` is a node.
+Counter :: struct {
+    local: u32,
+    limit: u32,
+    /// `counter <= limit`, not `<`.
+    inclusive: bool,
+    /// What each round adds, if that is always the same.
+    step: u64 = 1,
+    /// Where the body starts: after the instruction that leaves the loop.
+    body: usize,
+}
+
+Versioner :: struct {
+    s: ^Sema,
+    f: ^Func,
+    temps: List(Ty),
+    changed: u32 = 0,
+    // Of the loop being looked at.
+    /// The node each temporary, and each local, holds here (`NO_NODE`: not known).
+    val: List(u32),
+    copy: List(u32),
+    /// Whether the loop stores to the local.
+    stored: List(bool),
+    nodes: List(Node),
+    /// What the test makes sure of, and what the checks want.
+    sure_of: List(Need),
+    wants: List(Want),
+    /// The instruction being looked at, and how many ifs it is in.
+    at: u32 = 0,
+    ifs: u32 = 0,
+    /// The labels in the loop, and those that a branch before here may have gone to, past
+    /// here.
+    inner: List(u32),
+    pending: List(u32),
+    /// The instructions of the test.
+    pre: List(Inst),
+    /// The second version's temporaries and labels.
+    temp_map: List(u32),
+    label_map: List(u32),
+}
+
+/// `insts` with the loops in it (at any depth) in two versions.
+loops_in :: fn(v: ^Versioner, insts: []Inst) -> []Inst needs Alloc {
+    out := list(Inst);
+    for i in insts {
+        x := i;
+        match x.op {
+            .Block(l, body) => { x.op = .Block(l, v.loops_in(body)) }
+            .If(c, a, b) => { x.op = .If(c, v.loops_in(a), v.loops_in(b)) }
+            .DebugOnly(body) => { x.op = .DebugOnly(v.loops_in(body)) }
+            .With(l, tl, install, on, body) => { x.op = .With(l, tl, install, on, v.loops_in(body)) }
+            .Loop(l, body) => {
+                n: usize = 0;
+                if simple(body, &n) and n <= MAX_VERSIONED {
+                    if v.version(body, i.span, &out) { v.changed += 1 }
+                } else {
+                    x.op = .Loop(l, v.loops_in(body))
+                }
+            }
+            _ => {}
+        }
+        out.push(x)
+    }
+    out.items
+}
+
+/// Whether the body of a loop has only what a second version of it may have: no loop, nothing
+/// that another function may name (a closure can leave the loop), no `defer`. Counts its
+/// instructions.
+simple :: fn(insts: []const Inst, n: ^usize) -> bool {
+    for i in insts {
+        n^ += 1;
+        match i.op {
+            .Block(_, body) => .DebugOnly(body) => if not simple(body, n) { return false }
+            .If(_, a, b) => if not simple(a, n) or not simple(b, n) { return false }
+            .Move(_) => .Load(_) => .AddrOf(_) => .Bin(_) => .Un(_) => .Eq(_) => .Coerce(_) => .Builtin(_) => {}
+            .Call(_) => .Aggregate(_) => .Str(_) => .Fill(_) => .MakeSlice(_) => .Variant(_) => .Wrap(_) => {}
+            .In(_) => .BitsGet(_) => .BitsSet(_) => .IsPresent(_) => .TagIs(_) => .Store(_) => .Check(_) => {}
+            .Br(_) => .BrIf(_) => .Return(_) => .Trap(_) => .Assert(_) => .NoArm => .Unreachable => {}
+            _ => return false,
+        }
+    }
+    true
+}
+
+/// Puts the test and the version without checks of the loop with this body on `out`, before the
+/// loop itself; false if there is nothing to gain.
+version :: fn(v: ^Versioner, body: []const Inst, span: source.Span, out: ^List(Inst)) -> bool needs Alloc {
+    v.reset(body);
+    c := v.counter(body) or return false;
+    if not steps(body, &c) { return false }
+    v.exact(c.limit);
+    counter := v.node(.Counter, v.f.locals[c.local].ty, .Up);
+    v.copy[c.local] = counter;
+    v.at = c.body.to(u32);
+    v.look(body[c.body..]);
+    // Worth it for a bounds check.
+    any := false;
+    for w in v.wants {
+        if w.need is not .Exact(_) and v.met(&w) { any = true }
+    }
+    if not any { return false }
+    escape := v.new_label();
+    v.write_test(&c, escape, span);
+    v.at = 0;
+    second := v.clone(body);
+    v.put(.Loop(v.new_label(), second), span);
+    out.push(Inst(op: .Block(escape, v.pre.items), span: span));
+    v.pre = list(Inst);
+    true
+}
+
+reset :: fn(v: ^Versioner, body: []const Inst) needs Alloc {
+    v.val.clear();
+    for _ in 0..v.temps.len { v.val.push(NO_NODE) }
+    v.copy.clear();
+    v.stored.clear();
+    for _ in 0..v.f.locals.len {
+        v.copy.push(NO_NODE);
+        v.stored.push(false)
+    }
+    v.nodes.clear();
+    v.sure_of.clear();
+    v.wants.clear();
+    v.inner.clear();
+    v.pending.clear();
+    v.temp_map.clear();
+    for t in 0..v.temps.len { v.temp_map.push(t.to(u32)) }
+    v.label_map.clear();
+    for l in 0..usize(v.f.labels) { v.label_map.push(l.to(u32)) }
+    v.ifs = 0;
+    v.find_stores(body)
+}
+
+find_stores :: fn(v: ^Versioner, insts: []const Inst) needs Alloc {
+    for i in insts {
+        match i.op {
+            .Store(p, _) => if .Local(l) = p.base and usize(l) < v.stored.len { v.stored[l] = true }
+            .Block(l, body) => {
+                v.inner.push(l);
+                v.find_stores(body)
+            }
+            .DebugOnly(body) => v.find_stores(body),
+            .If(_, a, b) => {
+                v.find_stores(a);
+                v.find_stores(b)
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Whether the value of local `l` changes only by the `Store`s of this function.
+tracked :: fn(v: ^const Versioner, l: u32) -> bool => usize(l) < v.f.locals.len and not v.f.locals[l].addressed and not v.f.locals[l].captured
+
+unsigned :: fn(v: ^const Versioner, t: Ty) -> bool => match v.s.tys.kind(t) {
+    .Usize => true,
+    .Int(signed, bits) => not signed and bits <= 64,
+    _ => false,
+}
+
+/// The bits of the unsigned type `t`.
+bits_of :: fn(v: ^const Versioner, t: Ty) -> u32 needs Alloc => match v.s.tys.kind(t) {
+    .Int(_, bits) => u32(bits),
+    _ => (v.s.layout(t).size * 8).to(u32),
+}
+
+node :: fn(v: ^Versioner, op: NodeOp, ty: Ty, trend: Trend) -> u32 needs Alloc {
+    for i, n in enumerate(v.nodes) {
+        if n.ty is ty and same_op(&n.op, &op) { return i.to(u32) }
+    }
+    v.nodes.push(Node(op: op, ty: ty, trend: trend));
+    (v.nodes.len - 1).to(u32)
+}
+
+same_op :: fn(a, b: ^const NodeOp) -> bool => match a^ {
+    .Const(x) => if .Const(y) = b^ => x is y else false,
+    .Counter => b^ is .Counter,
+    .Widen(x) => if .Widen(y) = b^ => x is y else false,
+    .Bin(o, x, y) => if .Bin(o2, x2, y2) = b^ => o is o2 and x is x2 and y is y2 else false,
+    .Local(p) => {
+        .Local(q) = b^ else return false;
+        .Local(l) = p.base else return false;
+        .Local(m) = q.base else return false;
+        l is m and field_offset(&p) is field_offset(&q)
+    }
+}
+
+/// The offset of a place that is a field (of a field ...) of its base, if it is one.
+field_offset :: fn(p: ^const Place) -> ?u64 {
+    off: u64 = 0;
+    for x in p.proj {
+        .Field(_, o) = x else return null;
+        off += o
+    }
+    off
+}
+
+node_of :: fn(v: ^Versioner, x: Value) -> u32 needs Alloc => match x {
+    .Temp(t) => if usize(t) < v.val.len => v.val[t] else NO_NODE,
+    .Word(ty, bits) => if v.unsigned(ty) => v.node(.Const(bits), ty, .Flat) else NO_NODE,
+    _ => NO_NODE,
+}
+
+/// The node of what loading `p` as a value of type `ty` gives.
+load_node :: fn(v: ^Versioner, p: ^const Place, ty: Ty) -> u32 needs Alloc {
+    .Local(l) = p.base else return NO_NODE;
+    if not v.tracked(l) or not v.unsigned(ty) { return NO_NODE }
+    if v.stored[l] { return if p.proj.len is 0 => v.copy[l] else NO_NODE }
+    _ = field_offset(p) or return NO_NODE;
+    v.node(.Local(p^), ty, .Flat)
+}
+
+/// The node of `a op b`, if it is monotonic.
+bin_node :: fn(v: ^Versioner, op: tir.BinOp, x, y: Value, ty: Ty) -> u32 needs Alloc {
+    if not v.unsigned(ty) { return NO_NODE }
+    a := v.node_of(x);
+    b := v.node_of(y);
+    if a is NO_NODE or b is NO_NODE { return NO_NODE }
+    s := v.nodes[a].trend;
+    t := v.nodes[b].trend;
+    trend: Trend = match op {
+        .Add(.Checked) => .Mul(.Checked) => {
+            if s is not .Flat and t is not .Flat and s is not t { return NO_NODE }
+            if s is .Flat => t else s
+        }
+        .Sub(.Checked) => match (s, t) {
+            (.Flat, .Flat) => .Flat,
+            (.Up, .Flat) => (.Up, .Down) => (.Flat, .Down) => .Up,
+            (.Down, .Flat) => (.Down, .Up) => (.Flat, .Up) => .Down,
+            _ => return NO_NODE,
+        }
+        .Div => .Shr => {
+            .Const(c) = v.nodes[b].op else return NO_NODE;
+            if c is 0 or (op is .Shr and c >= u64(v.bits_of(ty))) { return NO_NODE }
+            s
+        }
+        _ => return NO_NODE,
+    };
+    v.node(.Bin(op, a, b), ty, trend)
+}
+
+/// The counter of the loop, if it starts by leaving when `counter < limit` does not hold.
+counter :: fn(v: ^Versioner, body: []const Inst) -> ?Counter needs Alloc {
+    loads := list((u32, u32));
+    defer loads.deinit();
+    local_of :: fn(from: []const (u32, u32), x: Value) -> ?u32 {
+        .Temp(t) = x else return null;
+        for (d, l) in from {
+            if d is t { return l }
+        }
+        null
+    };
+    cmp: ?(u32, Value, Value, bool) = null;
+    for k, i in enumerate(body) {
+        match i.op {
+            .Load(d, p) => {
+                v.val[d] = v.load_node(&p, v.temps[d]);
+                if .Local(l) = p.base and p.proj.len is 0 { loads.push((d, l)) }
+            }
+            .Bin(d, .Lt, a, b) => { cmp = (d, a, b, false) }
+            .Bin(d, .Le, a, b) => { cmp = (d, a, b, true) }
+            .Bin(d, .Gt, a, b) => { cmp = (d, b, a, false) }
+            .Bin(d, .Ge, a, b) => { cmp = (d, b, a, true) }
+            .Bin(d, op, a, b) => { v.val[d] = v.bin_node(op, a, b, v.temps[d]) }
+            .BrIf(.Temp(t), true, _) => {
+                (d, a, b, inclusive) := cmp or return null;
+                l := local_of(loads.items, a) or return null;
+                limit := v.node_of(b);
+                if d is not t or limit is NO_NODE or v.nodes[limit].trend is not .Flat { return null }
+                if not v.stored[l] or not v.tracked(l) or not v.unsigned(v.f.locals[l].ty) { return null }
+                return Counter(local: l, limit: limit, inclusive: inclusive, body: k + 1)
+            }
+            _ => return null,
+        }
+    }
+    null
+}
+
+/// What the loop stores to its counter.
+Steps :: struct {
+    c: ^Counter,
+    /// The temporaries that hold the counter, and those that hold more, with by how much (0: not
+    /// known).
+    held: List(u32),
+    more: List((u32, u64)),
+    /// What each store adds, if they all add the same (0: not known).
+    by: ?u64 = null,
+    stores: u32 = 0,
+    wraps: bool = false,
+    /// Whether every store adds, without overflow.
+    ok: bool = true,
+}
+
+/// Whether every store to the counter adds to it, without overflow; finds what it adds.
+steps :: fn(body: []const Inst, c: ^Counter) -> bool needs Alloc {
+    t := Steps(c: c, held: list(u32), more: list((u32, u64)));
+    t.scan(body);
+    t.held.deinit();
+    t.more.deinit();
+    // One that wraps is right only for the counter that was compared with the limit.
+    if not t.ok or (t.wraps and t.stores > 1) { return false }
+    by := t.by or 0;
+    c.step = if by is 0 => 1 else by;
+    true
+}
+
+scan :: fn(t: ^Steps, insts: []const Inst) needs Alloc {
+    for i in insts {
+        match i.op {
+            .Load(d, p) => if .Local(l) = p.base and l is t.c.local { t.held.push(d) }
+            .Bin(d, .Add(fl), .Temp(a), b) => if t.held.items.index_of(a) is not null {
+                by: u64 = if .Word(_, n) = b => n else 0;
+                // `counter + 1` is at most the limit, unless the limit itself is included.
+                small := fl is .Wrap and by is 1 and not t.c.inclusive;
+                if small { t.wraps = true }
+                if fl is .Checked or small { t.more.push((d, by)) }
+            }
+            .Store(p, x) => if .Local(l) = p.base and l is t.c.local {
+                t.stores += 1;
+                by := t.added(x);
+                if n? = by {
+                    t.by = if (t.by or n) is n => n else 0
+                } else {
+                    t.ok = false
+                }
+            }
+            .Block(_, b) => .DebugOnly(b) => t.scan(b),
+            .If(_, a, b) => {
+                t.scan(a);
+                t.scan(b)
+            }
+            _ => {}
+        }
+    }
+}
+
+/// How much more than the counter `x` holds, if it does.
+added :: fn(t: ^const Steps, x: Value) -> ?u64 {
+    .Temp(v) = x else return null;
+    for (d, by) in t.more {
+        if d is v { return by }
+    }
+    null
+}
+
+/// Whether the instruction being looked at runs in every round (that does not leave the loop).
+always :: fn(v: ^const Versioner) -> bool => v.ifs is 0 and v.pending.len is 0
+
+/// Goes through the body, finding the node of each value and what each check wants.
+look :: fn(v: ^Versioner, insts: []const Inst) needs Alloc {
+    for i in insts {
+        at := v.at;
+        v.at += 1;
+        match i.op {
+            .Move(d, x) => { v.val[d] = v.node_of(x) }
+            .Load(d, p) => { v.val[d] = v.load_node(&p, v.temps[d]) }
+            .Coerce(d, .IntWiden, x) => { v.val[d] = v.widen(x, v.temps[d]) }
+            .Builtin(d, .Convert, args) => if t? = d and args.len is 1 { v.val[t] = v.widen(args[0], v.temps[t]) }
+            .Bin(d, op, a, b) => {
+                n := v.bin_node(op, a, b, v.temps[d]);
+                v.val[d] = n;
+                if n is not NO_NODE and op in (.Add(_), .Sub(_), .Mul(_)) { v.want(at, .Exact(n), null) }
+            }
+            .Check(c) => match c {
+                .Bounds(index, len) => {
+                    a := v.as_usize(v.node_of(index));
+                    b := v.node_of(len);
+                    if a is not NO_NODE and b is not NO_NODE and v.nodes[b].trend is .Flat { v.want(at, .Less(a, b), null) }
+                }
+                .Range(lo, hi, len, false) => {
+                    a := v.node_of(lo);
+                    b := v.node_of(hi);
+                    if a is not NO_NODE and b is not NO_NODE and v.nodes[a].ty is v.nodes[b].ty {
+                        // In order if `hi` is `lo` plus something, or neither changes.
+                        order: ?Need = null;
+                        if .Bin(.Add(_), x, y) = v.nodes[b].op and (x is a or y is a) {
+                            order = .Exact(b)
+                        } else if v.nodes[a].trend is .Flat and v.nodes[b].trend is .Flat {
+                            order = .AtMost(a, b)
+                        }
+                        if o? = order {
+                            if l? = len {
+                                n := v.node_of(l);
+                                if n is not NO_NODE and v.nodes[n].trend is .Flat and v.nodes[n].ty is v.nodes[b].ty { v.want(at, .AtMost(b, n), o) }
+                            } else {
+                                v.want(at, o, null)
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+            .Store(p, x) => if .Local(l) = p.base { v.copy[l] = if p.proj.len is 0 => v.node_of(x) else NO_NODE }
+            .Block(l, body) => {
+                v.look(body);
+                v.forget(body);
+                for k in 0..v.pending.len {
+                    if v.pending[k] is l { v.pending[k] = NO_NODE }
+                }
+                while v.pending.len > 0 and v.pending[v.pending.len - 1] is NO_NODE { _ = v.pending.pop() }
+            }
+            .DebugOnly(body) => {
+                v.ifs += 1;
+                v.look(body);
+                v.forget(body);
+                v.ifs -= 1
+            }
+            .If(_, a, b) => {
+                v.ifs += 1;
+                // Each branch starts with what holds before.
+                before := dupe(v.copy.items);
+                v.look(a);
+                v.copy.items.copy_from(before);
+                free(before);
+                v.look(b);
+                v.forget(a);
+                v.forget(b);
+                v.ifs -= 1
+            }
+            .Br(l) => .BrIf(_, _, l) => if v.inner.items.index_of(l) is not null { v.pending.push(l) }
+            _ => {}
+        }
+    }
+}
+
+/// The locals stored in `insts` hold something not known.
+forget :: fn(v: ^Versioner, insts: []const Inst) {
+    for i in insts {
+        match i.op {
+            .Store(p, _) => if .Local(l) = p.base { v.copy[l] = NO_NODE }
+            .Block(_, body) => .DebugOnly(body) => v.forget(body),
+            .If(_, a, b) => {
+                v.forget(a);
+                v.forget(b)
+            }
+            _ => {}
+        }
+    }
+}
+
+widen :: fn(v: ^Versioner, x: Value, to: Ty) -> u32 needs Alloc {
+    n := v.node_of(x);
+    if n is NO_NODE or not v.unsigned(to) or v.bits_of(to) < v.bits_of(v.nodes[n].ty) { return NO_NODE }
+    if v.nodes[n].ty is to => n else v.widen_node(n, to)
+}
+
+/// Node `n` as a `usize`, which a narrower index becomes.
+as_usize :: fn(v: ^Versioner, n: u32) -> u32 needs Alloc {
+    if n is NO_NODE { return n }
+    to := v.s.tys.usize_ty();
+    t := v.nodes[n].ty;
+    if t is to { return n }
+    if v.bits_of(t) >= v.bits_of(to) { return NO_NODE }
+    v.widen_node(n, to)
+}
+
+widen_node :: fn(v: ^Versioner, n: u32, to: Ty) -> u32 needs Alloc {
+    if .Const(c) = v.nodes[n].op { return v.node(.Const(c), to, .Flat) }
+    v.node(.Widen(n), to, v.nodes[n].trend)
+}
+
+/// Notes that instruction `at` can do without its check if `need` holds (and `also`), and makes
+/// sure of that in the test if the instruction runs in every round. A check under a condition
+/// may never run: a loop whose test it fails would have a second version for nothing.
+want :: fn(v: ^Versioner, at: u32, need: Need, also: ?Need) needs Alloc {
+    v.wants.push(Want(at: at, need: need, also: also));
+    if not v.always() { return }
+    v.make_sure(need);
+    if n? = also { v.make_sure(n) }
+}
+
+make_sure :: fn(v: ^Versioner, need: Need) needs Alloc {
+    if v.sure(need) { return }
+    // The nodes in it are right only if computing them does not overflow.
+    match need {
+        .Less(a, b) => .AtMost(a, b) => {
+            v.exact(a);
+            v.exact(b);
+            v.sure_of.push(need)
+        }
+        .Exact(n) => v.exact(n),
+    }
+}
+
+/// Makes sure that computing node `n`, and the nodes it is made of, does not overflow.
+exact :: fn(v: ^Versioner, n: u32) needs Alloc {
+    if v.nodes[n].safe { return }
+    match v.nodes[n].op {
+        .Bin(op, a, b) => {
+            v.exact(a);
+            v.exact(b);
+            if op in (.Add(_), .Sub(_), .Mul(_)) { v.sure_of.push(.Exact(n)) }
+        }
+        .Widen(a) => v.exact(a),
+        _ => {}
+    }
+    v.nodes[n].safe = true
+}
+
+/// Whether the test makes sure of `need`.
+sure :: fn(v: ^const Versioner, need: Need) -> bool {
+    if .Exact(n) = need { return v.nodes[n].safe }
+    for x in v.sure_of {
+        match x {
+            .Less(a, b) => if .Less(c, d) = need and a is c and b is d { return true }
+            .AtMost(a, b) => if .AtMost(c, d) = need and a is c and b is d { return true }
+            .Exact(_) => {}
+        }
+    }
+    false
+}
+
+met :: fn(v: ^const Versioner, w: ^const Want) -> bool => v.sure(w.need) and (if n? = w.also => v.sure(n) else true)
+
+// ---------------------------------------------------------------------------------
+// The test
+// ---------------------------------------------------------------------------------
+
+put :: fn(v: ^Versioner, op: Op, span: source.Span) needs Alloc {
+    v.pre.push(Inst(op: op, span: span))
+}
+
+new_label :: fn(v: ^Versioner) -> u32 {
+    v.f.labels += 1;
+    v.f.labels - 1
+}
+
+new_temp :: fn(v: ^Versioner, t: Ty) -> u32 needs Alloc {
+    v.temps.push(t);
+    (v.temps.len - 1).to(u32)
+}
+
+bin :: fn(v: ^Versioner, op: tir.BinOp, a, b: Value, t: Ty, span: source.Span) -> Value needs Alloc {
+    d := v.new_temp(t);
+    v.put(.Bin(d, op, a, b), span);
+    .Temp(d)
+}
+
+/// Goes to `escape` unless `a op b`.
+leave_unless :: fn(v: ^Versioner, op: tir.BinOp, a, b: Value, escape: u32, span: source.Span) needs Alloc {
+    c := v.bin(op, a, b, v.s.tys.bool_ty(), span);
+    v.put(.BrIf(c, true, escape), span)
+}
+
+/// Emits the test: what goes to `escape` if a check of the second version could fail.
+write_test :: fn(v: ^Versioner, c: ^const Counter, escape: u32, span: source.Span) needs Alloc {
+    ty := v.f.locals[c.local].ty;
+    start := v.new_temp(ty);
+    v.put(.Load(start, Place(base: .Local(c.local))), span);
+    limit := v.at_end(c.limit, false, span);
+    v.leave_unless(if c.inclusive => .Le else .Lt, .Temp(start), limit, escape, span);
+    // The counter's last value: the limit less 1, or what the steps from the start reach.
+    last := if c.inclusive => limit else v.bin(.Sub(.Wrap), limit, .Word(ty, 1), ty, span);
+    if c.step > 1 {
+        n := v.bin(.Sub(.Wrap), last, .Temp(start), ty, span);
+        k := v.bin(.Rem, n, .Word(ty, c.step), ty, span);
+        last = v.bin(.Sub(.Wrap), last, k, ty, span)
+    }
+    for i in 0..v.nodes.len {
+        if v.nodes[i].op is .Counter {
+            v.nodes[i].first = .Temp(start);
+            v.nodes[i].last = last
+        }
+    }
+    for i in 0..v.sure_of.len {
+        match v.sure_of[i] {
+            .Less(a, b) => {
+                end := v.nodes[a].trend is not .Down;
+                v.leave_unless(.Lt, v.at_end(a, end, span), v.at_end(b, end, span), escape, span)
+            }
+            .AtMost(a, b) => {
+                end := v.nodes[a].trend is not .Down;
+                v.leave_unless(.Le, v.at_end(a, end, span), v.at_end(b, end, span), escape, span)
+            }
+            .Exact(n) => v.test_exact(n, escape, span),
+        }
+    }
+}
+
+/// Goes to `escape` unless computing node `n` from right values does not overflow, at the end
+/// where it would first.
+test_exact :: fn(v: ^Versioner, n: u32, escape: u32, span: source.Span) needs Alloc {
+    .Bin(op, a, b) = v.nodes[n].op else return;
+    ty := v.nodes[n].ty;
+    bits := v.bits_of(ty);
+    match op {
+        .Add(_) => {
+            // A sum that overflowed is less than what it was made from.
+            end := v.nodes[n].trend is .Up;
+            v.leave_unless(.Ge, v.at_end(n, end, span), v.at_end(a, end, span), escape, span)
+        }
+        .Sub(_) => {
+            // It is smallest at the other end.
+            end := v.nodes[n].trend is .Down;
+            v.leave_unless(.Le, v.at_end(b, end, span), v.at_end(a, end, span), escape, span)
+        }
+        .Mul(_) => {
+            end := v.nodes[n].trend is .Up;
+            max: u64 = if bits >= 64 => 0xFFFF_FFFF_FFFF_FFFF else (u64(1) << bits) - 1;
+            x := v.at_end(a, end, span);
+            y := v.at_end(b, end, span);
+            for (p, q) in [_]((Value, Value))((x, y), (y, x)) {
+                if .Word(_, k) = q {
+                    if k > 1 { v.leave_unless(.Le, p, .Word(ty, max / k), escape, span) }
+                    return
+                }
+            }
+            // Factors of half the bits: larger ones may not overflow, but are rare.
+            both := v.bin(.BitOr, x, y, ty, span);
+            v.leave_unless(.Le, both, .Word(ty, max >> ((bits + 1) / 2)), escape, span)
+        }
+        _ => {}
+    }
+}
+
+/// The value of node `n` in the first round, or in the last one (`last`).
+at_end :: fn(v: ^Versioner, n: u32, last: bool, span: source.Span) -> Value needs Alloc {
+    x := v.nodes[n];
+    if r? = (if last => x.last else x.first) { return r }
+    end := last and x.trend is not .Flat;
+    r: Value = match x.op {
+        .Const(c) => .Word(x.ty, c),
+        .Local(p) => {
+            d := v.new_temp(x.ty);
+            v.put(.Load(d, p), span);
+            .Temp(d)
+        }
+        .Counter => @unreachable(),
+        .Bin(op, a, b) => {
+            l := v.at_end(a, end, span);
+            r := v.at_end(b, end, span);
+            plain: tir.BinOp = match op {
+                .Add(_) => .Add(.Wrap),
+                .Sub(_) => .Sub(.Wrap),
+                .Mul(_) => .Mul(.Wrap),
+                _ => op,
+            };
+            v.bin(plain, l, r, x.ty, span)
+        }
+        .Widen(a) => {
+            y := v.at_end(a, end, span);
+            d := v.new_temp(x.ty);
+            v.put(.Coerce(d, .IntWiden, y), span);
+            .Temp(d)
+        }
+    };
+    // What does not change is the same at both ends.
+    if last or x.trend is .Flat { v.nodes[n].last = r }
+    if not last or x.trend is .Flat { v.nodes[n].first = r }
+    r
+}
+
+// ---------------------------------------------------------------------------------
+// The second version
+// ---------------------------------------------------------------------------------
+
+/// Whether the test makes sure that the check of instruction `at` passes.
+met_at :: fn(v: ^const Versioner, at: u32) -> bool {
+    for w in v.wants {
+        if w.at is at { return v.met(&w) }
+    }
+    false
+}
+
+/// A copy of `insts` with temporaries and labels of its own, and without the checks that the
+/// test makes sure of. It goes through them in the order `look` did.
+clone :: fn(v: ^Versioner, insts: []const Inst) -> []Inst needs Alloc {
+    out := list(Inst);
+    for i in insts {
+        at := v.at;
+        v.at += 1;
+        done := v.met_at(at);
+        if done and i.op is .Check(_) { continue }
+        out.push(Inst(op: v.clone_op(&i.op, done), span: i.span))
+    }
+    out.items
+}
+
+/// The second version's temporary for `d`, which the instruction writes.
+fresh :: fn(v: ^Versioner, d: u32) -> u32 needs Alloc {
+    t := v.new_temp(v.temps[d]);
+    v.temp_map[d] = t;
+    t
+}
+
+fresh_or :: fn(v: ^Versioner, d: ?u32) -> ?u32 needs Alloc {
+    x := d or return null;
+    v.fresh(x)
+}
+
+swap :: fn(v: ^const Versioner, x: Value) -> Value => if .Temp(t) = x => .Temp(v.temp_map[t]) else x
+
+swap_or :: fn(v: ^const Versioner, x: ?Value) -> ?Value {
+    y := x or return null;
+    v.swap(y)
+}
+
+swap_all :: fn(v: ^const Versioner, xs: []const Value) -> []Value needs Alloc {
+    out := dupe(xs);
+    for i in 0..out.len { out[i] = v.swap(out[i]) }
+    out
+}
+
+swap_place :: fn(v: ^const Versioner, p: Place) -> Place needs Alloc {
+    proj := dupe(p.proj);
+    for k in 0..proj.len {
+        match proj[k] {
+            .Elem(i, size) => { proj[k] = .Elem(v.swap(i), size) }
+            .Step(i, size) => { proj[k] = .Step(v.swap(i), size) }
+            _ => {}
+        }
+    }
+    Place(base: if .Deref(t) = p.base => .Deref(v.temp_map[t]) else p.base, proj: proj)
+}
+
+/// `op` for the second version: `exact` if the arithmetic in it cannot overflow. Operands are
+/// renamed before the temporary that the instruction writes.
+clone_op :: fn(v: ^Versioner, op: ^const Op, exact: bool) -> Op needs Alloc => match op^ {
+    .Move(d, x) => {
+        y := v.swap(x);
+        .Move(v.fresh(d), y)
+    }
+    .Load(d, p) => {
+        q := v.swap_place(p);
+        .Load(v.fresh(d), q)
+    }
+    .AddrOf(d, p) => {
+        q := v.swap_place(p);
+        .AddrOf(v.fresh(d), q)
+    }
+    .Bin(d, o, a, b) => {
+        x := v.swap(a);
+        y := v.swap(b);
+        plain: tir.BinOp = if not exact => o else match o {
+            .Add(_) => .Add(.Wrap),
+            .Sub(_) => .Sub(.Wrap),
+            .Mul(_) => .Mul(.Wrap),
+            _ => o,
+        };
+        .Bin(v.fresh(d), plain, x, y)
+    }
+    .Un(d, o, a) => {
+        x := v.swap(a);
+        .Un(v.fresh(d), o, x)
+    }
+    .Eq(d, negated, a, b) => {
+        x := v.swap(a);
+        y := v.swap(b);
+        .Eq(v.fresh(d), negated, x, y)
+    }
+    .Coerce(d, k, a) => {
+        x := v.swap(a);
+        .Coerce(v.fresh(d), k, x)
+    }
+    .Builtin(d, o, args) => {
+        xs := v.swap_all(args);
+        .Builtin(v.fresh_or(d), o, xs)
+    }
+    .Call(d, callee, args) => {
+        xs := v.swap_all(args);
+        c: Callee = if .Value(f) = callee => .Value(v.swap(f)) else callee;
+        .Call(v.fresh_or(d), c, xs)
+    }
+    .Aggregate(d, items) => {
+        xs := v.swap_all(items);
+        .Aggregate(v.fresh(d), xs)
+    }
+    .Str(d, bytes, c) => .Str(v.fresh(d), bytes, c),
+    .Fill(d, a) => {
+        x := v.swap(a);
+        .Fill(v.fresh(d), x)
+    }
+    .MakeSlice(d, p, lo, hi, inclusive, size) => {
+        x := v.swap(p);
+        y := v.swap(lo);
+        z := v.swap(hi);
+        .MakeSlice(v.fresh(d), x, y, z, inclusive, size)
+    }
+    .Variant(d, k, a) => {
+        x := v.swap_or(a);
+        .Variant(v.fresh(d), k, x)
+    }
+    .Wrap(d, k, a) => {
+        x := v.swap_or(a);
+        .Wrap(v.fresh(d), k, x)
+    }
+    .In(d, negated, a, b) => {
+        x := v.swap(a);
+        y := v.swap(b);
+        .In(v.fresh(d), negated, x, y)
+    }
+    .BitsGet(d, a, i) => {
+        x := v.swap(a);
+        .BitsGet(v.fresh(d), x, i)
+    }
+    .BitsSet(d, a, i, b) => {
+        x := v.swap(a);
+        y := v.swap(b);
+        .BitsSet(v.fresh(d), x, i, y)
+    }
+    .IsPresent(d, p, result) => {
+        q := v.swap_place(p);
+        .IsPresent(v.fresh(d), q, result)
+    }
+    .TagIs(d, p, k) => {
+        q := v.swap_place(p);
+        .TagIs(v.fresh(d), q, k)
+    }
+    .Store(p, a) => .Store(v.swap_place(p), v.swap(a)),
+    .Check(c) => .Check(match c {
+        .Bounds(a, b) => .Bounds(v.swap(a), v.swap(b)),
+        .Range(lo, hi, len, inclusive) => .Range(v.swap(lo), v.swap(hi), v.swap_or(len), inclusive),
+        .Unwrap(a, p, result) => .Unwrap(v.swap(a), v.swap_place(p), result),
+    }),
+    .Block(l, body) => {
+        m := v.new_label();
+        v.label_map[l] = m;
+        .Block(m, v.clone(body))
+    }
+    .If(c, a, b) => {
+        x := v.swap(c);
+        then := v.clone(a);
+        .If(x, then, v.clone(b))
+    }
+    .Br(l) => .Br(v.label_map[l]),
+    .BrIf(c, negated, l) => .BrIf(v.swap(c), negated, v.label_map[l]),
+    .Return(a) => .Return(v.swap_or(a)),
+    .Trap(a) => .Trap(v.swap(a)),
+    .Assert(a) => .Assert(v.swap_or(a)),
+    .DebugOnly(body) => .DebugOnly(v.clone(body)),
+    // `simple` lets no other instruction through that has operands.
+    _ => op^,
+}

@@ -116,7 +116,7 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/check/` | checking function bodies and lowering them to TIR: expressions, calls, methods, patterns, `match`, exhaustiveness, literal inference, effects, handlers, iterators, generics, escape and dangling-pointer checks, continuations, `@stack_size`, format templates, vectors; the `gamma tir` dump |
 | `compiler/tir/` | the typed intermediate representation, compile-time values, deep copies for generic instances |
 | `compiler/eval/` | compile-time evaluation (spec §17) over TIR |
-| `compiler/lir/` | LIR, function bodies lowered from TIR for the back ends (the interpreter compiles from it in `interp/vm_lir*.gm`): its instructions (`lir.gm`), the lowering (`lower.gm`, `lower_ctrl.gm`, `lower_pat.gm`), the removal of proven bounds and slicing checks (`checks.gm`), which functions are specialized for a handler (`spec.gm`), what the back ends share for Safe builds (`safe.gm`: which locals are objects, where they begin and end, which loops poll, which code frees nothing), the verifier (`verify.gm`), the `gamma lir` dump (`dump.gm`) and the census of checks that `--notes` reports (`notes.gm`) |
+| `compiler/lir/` | LIR, function bodies lowered from TIR for the back ends (the interpreter compiles from it in `interp/vm_lir*.gm`): its instructions (`lir.gm`), the lowering (`lower.gm`, `lower_ctrl.gm`, `lower_pat.gm`), the removal of proven bounds and slicing checks (`checks.gm`), loops with a second version without checks (`versions.gm`), which functions are specialized for a handler (`spec.gm`), what the back ends share for Safe builds (`safe.gm`: which locals are objects, where they begin and end, which loops poll, which code frees nothing), the verifier (`verify.gm`), the `gamma lir` dump (`dump.gm`) and the census of checks that `--notes` reports (`notes.gm`) |
 | `compiler/interp/` | the interpreter |
 | `compiler/cgen/` | the C back end |
 | `compiler/native/` | the native back end: x86-64 and AArch64 machine code for Linux, macOS and Windows, and WebAssembly for WASI |
@@ -400,7 +400,8 @@ is visible in every module: it declares the ambient effects (`Out`, `Err`, `Env`
 the builtin methods of arrays and slices that are written in Gamma (the sorts, …) in
 `slice.gm`; only `List` and `list` are re-exported to the universe scope, and the other
 functions are reached as methods, which resolve in the receiver type's module (§21.5).
-`map.gm` is the hash map: the prelude binds it as the
+`map.gm` is the hash map, whose lookups compare the control bytes of 16 slots at once with
+`#simd` (in the interpreter too, whose comparison of byte vectors is written for it): the prelude binds it as the
 hidden module name `map` (the test runner's allocation tracker uses it), and
 `std/collections/hash_map` re-exports its declarations as `core.map.HashMap` and so on, the
 way `std/fs` re-exports `core.File`.
@@ -414,6 +415,19 @@ prelude turns into an `IoError`, so all back ends report errors identically. The
 use `is` and `@hash` on unconstrained type parameters: the map's public constructors require
 `Eq` exactly when the default hashing is used. The whole core library is checked on every
 compilation, so mistakes in it surface immediately.
+
+Behind `@heap_alloc`, `runtime/rt_heap.c` serves blocks of up to 256 bytes itself in Checked and
+Fast builds: from spans of 64 KiB, each of one size class and owned by one thread, which takes and
+returns blocks without a lock. `free` is given a block's size, so no block has a header, and the
+block's address gives its span. A block that another thread frees goes into the owner's mailbox,
+and the spans of a thread that has ended go to the next one that needs a heap. Larger blocks, and
+all blocks of Debug builds (which record them) and of those with AddressSanitizer, come from
+`malloc`; Safe builds have a heap of their own (`rt_safe.c`).
+
+`@crc32_blocks` and `@sha256_blocks`, which `std/hash` calls, run the processor's instructions for
+these hashes (`runtime/rt_hash.c`) if it has them, which the runtime asks once, and otherwise
+return a negative number, upon which the Gamma code does the work, as it always does in the
+interpreter and in constants.
 
 The program's entry is a synthesized function that calls `main` inside the prelude's default
 handlers for the ambient effects it performs: `with trapping(heap_allocator()), SystemIo: system_io() { main() }`
@@ -527,6 +541,20 @@ example lowers to well-formed LIR with nothing left to TIR.
   the TIR expression (`Func.escapes` counts them). Only what generic checking leaves in
   generic bodies is one, and those are lowered only in their instances, so the bodies of
   a program have none; the interpreter traps on one as an internal error.
+- **Loops in two versions** (`versions.gm`). In Checked builds through C, `version_loops`
+  gives an innermost loop that counts up to a limit (`counter < limit` leaves it, and every
+  store to the counter adds to it) a second version without its bounds checks and overflow
+  checks, and before it a test of whether they would all pass: an index made of the counter
+  and of what does not change in the loop, by checked `+`, `-` and `*` on unsigned integers,
+  is monotonic, so what holds for the counter's first and last values holds between them.
+  `for j in 0..n { c[i * n + j] += … }` tests `i * n + (n - 1)` once. If the test fails, the
+  loop as written runs, so a program traps where it always did. C compilers cannot do this
+  themselves, as a trap in the middle of a loop is something they must preserve; without the
+  checks they make vector instructions of the loop. An index that grows with one part and
+  shrinks with another, a check under a condition (which may never run), and a loop with a
+  loop, a closure or a `defer` in it are left alone. The native back end has its own way
+  (`native/vectorize.gm`), Debug builds follow the source, and Safe builds check each
+  access anyway. `gamma lir --mode=checked` shows both versions.
 - **Proven checks** (`checks.gm`). After lowering, `elide_checks` removes each bounds check
   whose index an unsigned comparison before it proves below the length (`i < len`, or
   `i < n` with `n <= len`, or constants), as spec D.7 asks: `for i in 0..xs.len { xs[i] }`
@@ -717,6 +745,9 @@ difference and a comparison (`r = a - b`, overflow when `r > a`), not with
 that keeps `x - 1`, so `x -? 1 or x` gave 4294967295 for 0 (its RTL if-conversion; gcc 13
 and 14 and Clang are right). Both compilers turn the comparison into the same `sub` and
 carry test as the builtin.
+With gcc 15 and later every build passes `-fno-optimize-crc` (`gcc_flags`): the pass it turns off
+replaces loops that compute a CRC bit by bit, and in gcc 15.2 at `-O2` makes some of them endless
+and others give 0, also in plain C (`tests/conformance/run/hash_blocks.gm` has such a loop).
 The
 compilation target is decided before semantic analysis, because layouts and `@target`
 depend on it: the default compiler (`cc`, or the `clang` chosen this way) means the host, and any other toolchain is asked

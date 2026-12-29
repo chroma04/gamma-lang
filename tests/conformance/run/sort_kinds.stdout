@@ -1,0 +1,11 @@
+u64: 0 wrong
+i8: 0 wrong
+bool: 0 wrong
+f32: 0 wrong
+tuple: 0 wrong
+string: 0 wrong
+64 bytes: 0 wrong
+72 bytes: 0 wrong
+no bytes: 0 wrong
+NaN: 0 not a permutation
+true abc zz
