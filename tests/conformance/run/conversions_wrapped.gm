@@ -51,7 +51,7 @@ optionals :: fn() needs Out {
 scalars :: fn() needs Out {
     bf := Bf(a: 3, b: 1);
     print("{} {} {}\n", u16(bf), i64(bf), ?u32(bf));
-    for b in [2]bool(false, true) { print("{} {} {}\n", f64(b), f32(b), f16(b)) }
+    for b in [2]bool(false, true) { print("{} {}\n", f64(b), f32(b)) }
     print("{} {}\n", ?W4(V4(1, 2, 3, 4)), ?F4(V4(..7)))
 }
 
@@ -96,6 +96,8 @@ consts :: fn() needs Out {
 
 @static_assert((?u16(?u8(3)))? is 3)
 @static_assert(f64(true) is 1.0)
+// Not every C compiler has `f16`, so it is converted to only at compile time.
+@static_assert(f16(true) is 1.0)
 @static_assert(u16(Bf(a: 1, b: 1)) is 17)
 @static_assert((?f32(?u8(null))) is null)
 
