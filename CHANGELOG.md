@@ -311,6 +311,10 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- `std/regex` finds what RE2 and Go find in two more cases: `x*` where `x` prefers to match
+  the empty string (`(|a)*` in `aa` is now the empty match that `(|a)+` gives, not `aa`), and
+  `matches` and `replace_all` after an empty match next to the previous one, which is
+  skipped without trying the other alternatives there.
 - An error about a type that must be plain data (`---`, `rawptr` reads, `.bits`, `.make(n)`)
   names the field that keeps it from being so, such as a `bool` in it.
 - **`gamma build DIR` works without `-o`.** It took the directory's own name for the executable, and the

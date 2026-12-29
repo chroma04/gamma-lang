@@ -125,6 +125,9 @@ main :: fn() needs Alloc + Out {
     show("(?P<year>\\d{4})-(?<month>\\d\\d)", "on 2026-12-03");
     show("a|b|", "c");
     show("(|a)+", "aa");
+    show("(|a)*", "aa");
+    show("(?:(?:[a-c])??)*", "caa");
+    show("(?:(b)??|x)*?x", "bbx");
 
     print("greedy and lazy\n");
     show("<.+>", "<a><b>");
@@ -146,6 +149,8 @@ main :: fn() needs Alloc + Out {
     all("", "héllo");
     all("x*", "");
     all("\\b", "ab cd");
+    // The empty match after `a` is skipped without trying the other alternative there.
+    all("(?:\\B)|\\w", "ab1a");
 
     print("replacement\n");
     replace("(\\w+)@(\\w+)", "ann@home bob@work", "$2:$1");
