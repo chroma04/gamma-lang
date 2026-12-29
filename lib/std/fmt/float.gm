@@ -227,7 +227,7 @@ pub general_buf_len :: fn(precision: u32) -> usize => usize(precision) + 9
 /// (`0.125` gives `0.12`, `0.375` gives `0.38`, `2.5` with no decimals gives `2`). `-0.0`
 /// and negative values that round to zero keep their sign (`-0.00`). `nan`, `inf` and
 /// `-inf` are written as such. A `f32` argument is widened exactly. `fixed_buf_len(decimals)`
-/// bytes always suffice; otherwise this traps when `buf` is too small.
+/// bytes always suffice. It traps if `buf` is too small.
 pub fixed :: fn(x: f64, decimals: u32, buf: []u8) -> string {
     if sp? = special(x, buf) { return sp }
     d := [DIGITS]u8(..0);

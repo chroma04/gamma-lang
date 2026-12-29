@@ -1,17 +1,22 @@
 //! The conformance `run` tests built by the compiler under test in a lane other than the
-//! host's own: `GAMMA_TEST_LANE` names it, `safe` (Safe builds), `s390x`
-//! (big-endian), `aarch64`, `arm` or `riscv32` (32-bit), cross-compiled for Linux and run
-//! under qemu-user, or `wasi`
-//! (WebAssembly, run under Wasmtime), `ubsan` (the host's C compiler with the undefined
-//! behavior sanitizer, which stops the program at the first report), or `asan` (the same
-//! with AddressSanitizer and its leak check, also of the Safe builds of
-//! `tests/conformance/safe`), or `native` (the native back end, in Checked mode, where it
-//! optimizes; the `conformance` suite runs it in each test's own mode), or `native-safe` (its
-//! Safe builds, also of `tests/conformance/safe`), or `aarch64-native` and
-//! `aarch64-native-debug` (the native back end for AArch64 Linux, in Checked mode and in each
-//! test's own), or `windows-native`, `windows-native-debug` and `windows-native-safe` (the
-//! same and Safe builds for x86-64 Windows, run under Wine). Each program must give the expected
-//! output and exit status. CI runs this where the lane's tools are installed; without
+//! host's own, which `GAMMA_TEST_LANE` names:
+//!
+//! - `safe`: Safe builds.
+//! - `s390x` (big-endian), `aarch64`, `arm` and `riscv32` (32-bit): cross-compiled for Linux
+//!   and run under qemu-user.
+//! - `wasi`: WebAssembly, run under Wasmtime.
+//! - `ubsan`: the host's C compiler with the undefined behavior sanitizer, which stops the
+//!   program at the first report.
+//! - `asan`: the same with AddressSanitizer and its leak check, also of the Safe builds of
+//!   `tests/conformance/safe`.
+//! - `native`: the native back end, in Checked mode, where it optimizes (the `conformance`
+//!   suite runs it in each test's own mode).
+//! - `aarch64-native`, `windows-native` and `wasi-native`: the same for AArch64 Linux, for
+//!   x86-64 Windows (run under Wine) and for WASI.
+//!
+//! Each native lane has a `-safe` form, with Safe builds, also of `tests/conformance/safe`,
+//! and each but `native` a `-debug` form, in each test's own mode. Every program must give
+//! the expected output and exit status. CI runs a lane where its tools are installed; without
 //! `GAMMA_TEST_LANE` the suite has no tests.
 
 conformance :: import "../conformance"
@@ -195,8 +200,7 @@ lane_finds_tests :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 }
 
 /// Builds and runs the test `t.param` (a name in `tests/conformance/run`, or `safe/` and one
-/// in `tests/conformance/safe`) with `gamma run`
-/// as the lane says, if it applies to the lane.
+/// in `tests/conformance/safe`) with `gamma run` as the lane says, if it applies to the lane.
 run_in_lane :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     ln := lane(t, t.cfg.arch) or return !t.fail("unknown GAMMA_TEST_LANE");
     p := if name? = str.strip_prefix(t.param, "safe/") => kit.join(SAFE_DIR, name) else kit.join(DIR, t.param);

@@ -28,7 +28,8 @@
 //! | `{{> name}}` | the partial `name`, from the `Partials` given to `render_with` |
 //!
 //! A name is looked up in the current value, then in the enclosing sections' values, out to
-//! the root. Numbers are written as they appear in the JSON text. A tag alone on its line
+//! the root. Numbers are written as they appear in the JSON text, and arrays and objects as
+//! nothing. A tag alone on its line
 //! (a section, inverted section, comment or partial) does not leave a blank line behind.
 
 json :: import "std/json"
@@ -53,7 +54,7 @@ pub Template :: struct {
     tokens: List(Token),
 }
 
-/// Why a template is malformed, at a byte offset.
+/// Why a template is malformed, at a byte offset (0 for `UnclosedSection`).
 pub Error :: struct {
     pub offset: usize,
     pub reason: Reason,
@@ -161,7 +162,8 @@ pub compile :: fn(text: string) -> Error!Template needs Alloc {
     t
 }
 
-/// Named templates that `{{> name}}` includes.
+/// Named templates that `{{> name}}` includes: `names[i]` names `templates[i]`. An unknown
+/// name includes nothing, and partials nest at most 64 deep.
 pub Partials :: struct {
     pub names: []const string,
     pub templates: []const ^const Template,

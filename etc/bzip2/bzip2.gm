@@ -95,7 +95,8 @@ pub compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 9) -> Error!() 
 }
 
 /// Decompresses the bzip2 stream (or concatenated streams) `data`, appending the result to
-/// `out`; fails with `TooLarge` rather than let `out` grow past `limit` bytes.
+/// `out`; fails with `TooLarge` rather than let `out` grow past `limit` bytes. After an
+/// error, `out` may hold part of the result.
 pub decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = @max_value(usize)) -> Error!() needs Alloc + Sys {
     rest := data;
     first := true;

@@ -1,5 +1,5 @@
-//! HMAC (RFC 2104) over any of the hashes here or in the standard library, and
-//! constant-time comparison for checking tags.
+//! HMAC (RFC 2104) over a hash such as SHA-256 or SHA-1, and constant-time comparison for
+//! checking tags.
 //!
 //! ```gamma test
 //! hmac :: import "etc/crypto/hmac"

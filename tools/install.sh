@@ -78,9 +78,8 @@ src=$(echo "$work"/"$product"-*-"$os-$arch")
 [ -x "$src/bin/$product" ] || fail "the archive does not hold bin/$product"
 
 # Replace the previous installation's files only, leaving anything else in the prefix.
-# Each library directory is copied in full
-# before the old one is swapped out, so a failed copy leaves the previous installation
-# working.
+# Each library directory is copied in full before the old one is swapped out, so a failed
+# copy leaves the previous installation working.
 mkdir -p "$prefix/bin" "$prefix/lib/gamma" "$prefix/share/doc/gamma"
 for dir in "$src"/lib/gamma/*; do
     name=$(basename "$dir")

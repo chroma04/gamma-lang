@@ -4,8 +4,8 @@ Gamma has three things that change over time: the language (`gamma-spec.md`), th
 standard library (`lib/core` and `lib/std`), and the `gamma` tool (its commands, options
 and file formats). They share one version number, the version of the release, written
 `MAJOR.MINOR.PATCH` as in [Semantic Versioning](https://semver.org). The version is the
-`version` in `compiler/gamma.toml`, and a release is the git tag `vMAJOR.MINOR.PATCH`, and every change
-it brings is listed in [`CHANGELOG.md`](../CHANGELOG.md).
+`version` in `compiler/gamma.toml`. A release is the git tag `vMAJOR.MINOR.PATCH`, and every
+change it brings is listed in [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## Before 1.0
 
@@ -48,7 +48,8 @@ in any release. A new warning never stops a build.
 ## Recording changes
 
 Each pull request that changes behavior adds a line to the `Unreleased` section at the
-top of `CHANGELOG.md` (starting one if the last release left none), under one of **Breaking**, **Added**, **Changed** or **Fixed**. A
+top of `CHANGELOG.md` (starting one if the last release left none), under a heading such as
+**Breaking**, **Added**, **Changed** or **Fixed**. A
 change to the specification names the section it touches. When a release is cut, the
 `Unreleased` section becomes the section of that release.
 
@@ -61,9 +62,10 @@ change to the specification names the section it touches. When a release is cut,
    agree). That section becomes the release notes.
 2. Run the Release workflow by hand on that commit (Actions → Release → Run workflow).
    It builds and smoke-tests the archives for every platform without publishing them.
-3. Merge, then tag the merge commit `vX.Y.Z` and push the tag. The workflow checks that
-   the tag matches both versions, builds the archives again and publishes the release with
-   the version's section of `CHANGELOG.md` as its notes and `install.sh`, `install.ps1`
+3. Merge, then tag the merge commit `vX.Y.Z` and push the tag once CI has passed on it.
+   The workflow checks that the tag matches the compiler's version, that `CHANGELOG.md` has
+   a section for it and that CI passed, builds the archives again and publishes the release
+   with the version's section of `CHANGELOG.md` as its notes and `install.sh`, `install.ps1`
    and `SHA256SUMS` attached.
 4. Check the installer on a clean Linux and macOS machine:
    `curl -fsSL https://github.com/chroma04/gamma-lang/releases/latest/download/install.sh | sh`,

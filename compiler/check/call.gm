@@ -169,8 +169,6 @@ call_decl :: fn(cx: ^FnCx, d: usize, name: string, callee: ^const ast.Expr, args
     }
 }
 
-/// Whether `G(args)` reads as the application of a generic type: no argument, or one
-/// that is a type (`Stack(i32, 4)`), rather than the values of a construction.
 /// The call `callee(args)` at `span`, as a type expression.
 applied :: fn(callee: ^const ast.Expr, args: []const ast.Arg, span: source.Span) -> ast.Expr needs Alloc {
     copied := list(ast.Arg);
@@ -204,6 +202,8 @@ has_positional :: fn(args: []const ast.Arg) -> bool {
     false
 }
 
+/// Whether `G(args)` reads as the application of a generic type: no argument, or one
+/// that is a type (`Stack(i32, 4)`), rather than the values of a construction.
 args_are_types :: fn(cx: ^FnCx, args: []const ast.Arg) -> bool needs Load {
     if args.len is 0 { return true }
     for a in args {

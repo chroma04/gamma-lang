@@ -106,13 +106,13 @@ In Zig a function that allocates takes an allocator, and every caller passes one
 
 ```zig
 fn joinWords(alloc: std.mem.Allocator, words: []const []const u8) ![]u8 {
-    var out = std.ArrayList(u8).init(alloc);
-    errdefer out.deinit();
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(alloc);
     for (words) |w| {
-        try out.appendSlice(w);
-        try out.append(' ');
+        try out.appendSlice(alloc, w);
+        try out.append(alloc, ' ');
     }
-    return out.toOwnedSlice();
+    return out.toOwnedSlice(alloc);
 }
 ```
 
@@ -156,9 +156,9 @@ What carries over from Zig:
 - **The caller chooses**, per region of code. `with ar.allocator() { … }` is the Gamma spelling of "pass the arena's allocator to everything in here".
 - **Allocation is visible.** A function without `Alloc` in its signature does not allocate, so `needs Alloc` is as reliable a marker as an `Allocator` parameter.
 - **Failure is decided once.** Allocation returns `T`, not `error{OutOfMemory}!T`. Running out performs `Alloc.exhausted`, and the `Alloc` handler chooses: the default traps, and a handler of your own can recover with `break`, unwinding through every `defer` and `errdefer` like `try` does. Nothing aborts behind your back that you did not choose.
-- **A container remembers its allocator.** Like `ArrayList`, a `List` keeps the allocator it was created with and uses it for every later operation, so it cannot be freed through another one (Debug builds also tag each block with its allocator and trap on a mismatch).
+- **A container remembers its allocator.** Zig's `ArrayList` takes the allocator at each call. A `List` keeps the allocator it was created with and uses it for every later operation, so it cannot be freed through another one (Debug builds also tag each block with its allocator and trap on a mismatch).
 
-What does not: there is no unmanaged/managed split, because a container always carries its allocator, and there is no way to call an allocating function without some allocator installed (the program's `main` starts with the system heap). A function that wants an allocator as data, to keep in a struct, takes an `Allocator` value, which is what `Alloc.current()` returns. [Chapter 9](09-memory.md) covers allocators and arenas.
+What does not carry over: there are no unmanaged containers, and there is no way to call an allocating function without some allocator installed (the program's `main` starts with the system heap). A function that wants an allocator as data, to keep in a struct, takes an `Allocator` value, which is what `Alloc.current()` returns. [Chapter 9](09-memory.md) covers allocators and arenas.
 
 ## Errors: types, not sets
 
@@ -214,7 +214,7 @@ Zig has illegal behavior that is safety-checked in Debug and ReleaseSafe and und
 | ReleaseSafe | `--mode=checked` | every check, optimized |
 | ReleaseFast | `--mode=fast` | checks removed |
 | ReleaseSmall | none | |
-| none | `--mode=safe` | every memory access checked (native invisible capabilities) |
+| none | `--mode=safe` | every memory access checked (invisible capabilities) |
 
 Two differences matter in practice. In Gamma most failed checks in Fast builds give an **unspecified value**, not undefined behavior: an overflowing `+`, a `null` unwrapped with `?`, a bad float-to-integer conversion produce some value of the type, and the program goes on. The list of operations that are undefined behavior is short and closed (§18.4): mainly memory errors and data races. And integer overflow is never undefined: plain `+` traps when checked, `+%` wraps, `+?` gives `null`.
 

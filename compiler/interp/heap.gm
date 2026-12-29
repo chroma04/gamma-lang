@@ -1,6 +1,7 @@
 // The builtins that reach memory: the heap primitives behind the core library's
-// allocator (whose `remap` the interpreter declines), the allocation tags of Debug builds, the block copy of lists and
-// `copy_from`, atomics, volatile accesses, C string lengths and vector loads and stores.
+// allocator (whose `remap` the interpreter declines), the allocation tags of Debug builds,
+// the block copy of lists and `copy_from`, atomics, volatile accesses, C string lengths and
+// vector loads and stores.
 // Atomics are plain accesses: one thread runs at a time (§19.6).
 
 /// The largest alignment a heap allocation can get.

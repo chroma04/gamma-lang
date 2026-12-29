@@ -202,7 +202,7 @@ pub Key :: struct {
     pub alt: bool,
 }
 
-/// Where the mouse moved to (`x, y`, in window pixels) and by how much (`dx, dy`).
+/// Where the mouse moved to (`x, y`) and by how much (`dx, dy`), in framebuffer pixels.
 pub Motion :: struct {
     pub x: i32,
     pub y: i32,

@@ -69,7 +69,7 @@ pub universe_hidden :: fn(s: ^const Sema, d: usize) -> bool => s.l.decls[d].name
 /// For an unknown name that the core library declares but leaves out of the universe
 /// scope, how to reach it.
 universe_hint :: fn(s: ^Sema, name: string) -> ?string needs Alloc {
-    // Names that left the universe scope for a standard module.
+    // The hash map is in a standard module, not in the universe scope.
     if name in MOVED_TO_HASH_MAP {
         return str.format("`{}` is declared by `std/collections/hash_map`: import it and write `hash_map.{}`", name, name)
     }
@@ -82,7 +82,7 @@ universe_hint :: fn(s: ^Sema, name: string) -> ?string needs Alloc {
     str.format("`{}` is a method of `Instant` or `Duration`: write `x.{}(…)`", name, name)
 }
 
-/// The names of the hash map, which the universe scope held until 0.3.0.
+/// The names that `std/collections/hash_map` declares and that an unknown name is pointed to.
 MOVED_TO_HASH_MAP :: [3]string("HashMap", "hash_map", "hash_map_with")
 
 /// The name a program usually binds the standard module `path` to: its last part.

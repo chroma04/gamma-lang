@@ -1,8 +1,8 @@
-// Pointer checks over the whole program: the dangling
-// pointers rejected at compile time (§15.1), returning the address of, or a slice of, a
-// local or parameter of the returning function; second-class values that leave the scope
-// whose locals they use (§11.6); and pointers into `#packed` fields that
-// would be misaligned (§5.10.4).
+// Pointer checks over the whole program, all compile errors: returning the address of, or a
+// slice of, a local or parameter of the returning function (§15.1); second-class values that
+// leave the scope whose locals they use (§11.6); and pointers into `#packed` fields that
+// would be misaligned (§5.10.4). Addresses that outlive their local in other ways are
+// checked in `dangling.gm`.
 
 /// An error found by the checks, reported once per place.
 Escape :: struct {

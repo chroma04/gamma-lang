@@ -1063,8 +1063,8 @@ divide_const :: fn(o: ^Opt, v: u32, d: u64, out: ^List(u32), b: u32) needs Alloc
     x := i.a;
     q: u32 = NONE;
     if d < 0x1_0000_0000 and fits_type(f, x, .U32) {
-        // ceil(2^(32+s) / d) fits in 33 bits; with s = floor(log2 d) + ... the product fits
-        // 64 bits when the multiplier has 32.
+        // With s = ceil(log2 d), the multiplier ceil(2^(32+s) / d) fits in 33 bits. If it fits
+        // in 32, its product with `x` fits in 64.
         s: u64 = 0;
         while (u64(1) << s) < d { s += 1 }
         mul := ((u128(1) << u128(32 + s)) + u128(d) - 1) / u128(d);

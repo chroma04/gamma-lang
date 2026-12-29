@@ -22,24 +22,24 @@ Three constraints shape everything below.
 - **C libraries link as they are.** A program over SQLite or OpenSSL is one of those that
   most needs a Safe build.
 
-## Why not Fil-C any more
+## Why not Fil-C
 
-Safe builds first compiled the generated C with [Fil-C](https://fil-c.org), a Clang that makes
-C itself memory-safe. Its model is the right one: a pointer carries an invisible capability,
-the program can neither see nor forge it, and the check is at the access. Using it as a
-compiler had costs that Gamma could not remove:
+[Fil-C](https://fil-c.org) is a Clang that makes C itself memory-safe, so a Safe build could
+compile the generated C with it. Its model is the right one: a pointer carries an invisible
+capability, the program can neither see nor forge it, and the check is at the access. Using it
+as the compiler has costs that Gamma cannot remove:
 
-- It is one compiler, used on Linux only. Safe builds for Windows, macOS, WASI, firmware or a
-  `--target` did not exist.
+- It is one compiler, used on Linux only. There would be no Safe builds for Windows, macOS,
+  WASI, firmware or a `--target`.
 - Everything that a program links has to be built with it, including the C libraries.
-- The generated C had to be written around it: every operation on a pointer in a form that
-  kept its capability, fibers on `swapcontext`, a workaround for `f16`.
+- The generated C has to be written around it: every operation on a pointer in a form that
+  keeps its capability, fibers on `swapcontext`, a workaround for `f16`.
 
 Gamma's compiler already knows what Fil-C has to recover from C: which values are pointers,
-which locals have their address taken, and where they go out of scope. So the C back end now
+which locals have their address taken, and where they go out of scope. So the C back end
 emits the checks itself.
 
-What was given up is real. **Fil-C also checks the C libraries, and Gamma's Safe builds do
+What this gives up is real. **Fil-C also checks the C libraries, and Gamma's Safe builds do
 not.** What takes its place is described under
 [Errors inside C](#errors-inside-c-are-found-by-a-sanitizer): the memory that C allocates has
 bounds for Gamma code, and libraries can be built with AddressSanitizer for tests. Programs that
@@ -85,7 +85,7 @@ access is wrong.
 | Way out | Why (not) |
 | --- | --- |
 | A lock or a reference count for each access | Every access would write to shared memory. |
-| A quarantine that holds freed memory for a while | A thread can be stopped between the two steps for longer than any fixed size of quarantine lasts. It makes the error rare, not impossible. This was the first implementation. |
+| A quarantine that holds freed memory for a while | A thread can be stopped between the two steps for longer than any fixed size of quarantine lasts. It makes the error rare, not impossible. |
 | A garbage collector (Fil-C) | Correct, but it needs to find every pointer in every stack and register, which portable C does not allow. |
 | **Wait for the threads** | Chosen. |
 
@@ -100,12 +100,12 @@ counted and kept.
 
 Every step of this protocol is an ordinary load, store or fence, and a wrong order of two of them
 shows once in a billion runs. So `proofs/reclaim/` has a model of it that TLC runs through
-every interleaving and every value that a relaxed load may give. It found two mistakes that no
-test had: the check read the generation of an object and its bounds one after the other without
-seeing a free between them (it now looks at the mark that a free leaves), and a thread coming
-back from a system call announced itself with a relaxed store, so that a thread that saw the
-announcement could still miss that the call was over (the store releases now). It also showed one fence to
-be unnecessary.
+every interleaving and every value that a relaxed load may give. It shows two orders that matter
+and that no test catches. The check reads the generation of an object and its bounds one after
+the other, so it must look at the mark that a free leaves, to see a free between them. And a
+thread coming back from a system call must announce itself with a release store: after a relaxed
+one, a thread that sees the announcement can still miss that the call is over. The model also
+shows which fences are needed.
 
 A local is different: its memory is the frame, which cannot be kept. When a local that another
 thread has used dies, its thread waits for the others. Locals that never leave their thread,
@@ -187,8 +187,8 @@ A capability covers what the system allocator gave out. An arena that cuts one b
 objects gets one capability for all of them, and an overrun from one into the next is not seen.
 The runtime cannot know where one object ends, but the allocator can. So `std/arena` tells the
 runtime about each piece it cuts, and the piece gets a capability of its own, which ends when
-the arena is reset or freed. The arena used to take a block from the system for each allocation
-instead, which was most of what `binary-trees` spent its time on. The operations for pieces are
+the arena is reset or freed. Taking a block from the system for each allocation instead would
+be most of what `binary-trees` spends its time on. The operations for pieces are
 internal so far. The guide tells the authors of other allocators to take a block for each
 allocation under `when @target.mode is .Safe`.
 
@@ -238,11 +238,10 @@ Measured on x86-64 with Clang at `-O2`, against a Checked build, on the programs
 
 The last one compares an arena that advances a pointer with an arena that also makes a record
 and a shadow for each object and waits for the other threads before it uses them again. It uses
-five times the memory. It was 650× at first, and 70× once threads took records in batches. What
-remained was a lock: threads returned the records of a freed arena one by one. They now hand
-over whole lists of 512 in one step.
+five times the memory. Threads take records in batches, and hand back those of a freed arena as
+whole lists of 512 in one step: with a lock taken for each record, it would be many times slower.
 
-`spectral-norm` was 2.7× before views. GCC makes less of them than Clang, and its Safe build of
+Without views, `spectral-norm` takes 2.7×. GCC makes less of them than Clang, and its Safe build of
 this program is a good deal slower. A program with its work in arrays and calls will hardly
 notice a Safe build. One that builds trees all day will.
 

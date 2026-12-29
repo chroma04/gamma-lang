@@ -18,8 +18,9 @@
 //! `Options`) to reuse one, to trust a private authority, or to present a client
 //! certificate. Replies are `std/http` replies: release them with `deinit`.
 //!
-//! To serve HTTPS, run `std/http`'s server inside `with &t { … }`, where `t` is
-//! `tls.over(&server_config)`; `serve` here does exactly that.
+//! To serve HTTPS, call `serve`: it accepts each connection through the `Net` handler
+//! `tls.over(&server_config)` and hands it to `std/http`'s `handle_connection`, so a failed
+//! handshake loses only that connection.
 
 http :: import "std/http"
 url :: import "std/url"
@@ -91,7 +92,7 @@ talk :: fn(host: string, port: u16, method: string, u: url.Url, headers: []const
 }
 
 /// Serves HTTPS on `l` with `handle`, one connection at a time, like `std/http`'s `serve`.
-/// A connection whose handshake fails is dropped, and serving goes on.
+/// It does not return: errors, from a connection or from accepting one, are ignored.
 pub serve :: fn(l: net.Listener, cfg: ^const tls.Config, handle: http.Handler, limits: http.Limits = http.Limits()) -> IoError!() needs Alloc + Net + Sys + Clock {
     while true { _ = serve_one(l, cfg, handle, limits) }
 }

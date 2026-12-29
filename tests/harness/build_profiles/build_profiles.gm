@@ -88,9 +88,10 @@ fails_with :: fn(w: ^const World, dir: string, args: []const string, needle: str
     w.t.expect_contains("the error message", out.err, needle)
 }
 
-/// The names of the object files in the cache other than the runtime's (`gm_rt-*`, and `gm_nt-*`
-/// for the native back end), the units of generated code and the objects of package C sources kept in `native/` (`obj-*`): the
-/// objects a build makes for itself alone are removed after linking, so none stays.
+/// The names of the object files in the cache that are not the runtime's (`gm_rt-*`, and
+/// `gm_nt-*` for the native back end), units of generated code (`unit-*`) or kept objects of
+/// package C sources (`obj-*`). The objects a build makes for itself alone are removed after
+/// linking, so there should be none.
 package_objects :: fn(w: ^const World) -> []string needs Alloc + Fs {
     names := list(string);
     for r in fs.walk(w.cache_dir()) {

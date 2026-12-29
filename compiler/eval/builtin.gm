@@ -234,7 +234,7 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             for k, v in enumerate(elems.items) { try m.store(offset(d.start, u64(k)), v, span) }
             unit_value()
         }
-        // A pointer cast keeps the address: the place is the same (§6.7).
+        // A pointer cast keeps the address: the place is the same (§6.6).
         .Cast => x,
         .Addr => !m.no_address(span, "a pointer has no address at compile time; `s.index_of_ptr(p)` and `p.align_offset(align)` work there (§17.1)"),
         .ToPtr => {

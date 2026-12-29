@@ -1,7 +1,7 @@
 //! exit: 134
 //! stderr
 //! ptr_bits: 64
-// See index_wide_integer.gm: the same for an index.
+// As index_wide_integer.gm, which traps at a slice bound, but for an element index.
 main :: fn() needs Out {
     a := [3]u8(1, 2, 3);
     big: u128 = 18446744073709551617;

@@ -57,8 +57,9 @@ pub check_program :: fn(s: ^Sema, root: usize, tests: bool) needs Load {
 /// producing them would (§16.7): what they call is instantiated for the instance's type
 /// arguments, which may request more, what depends on the type arguments is checked for
 /// them, and the nested functions of the generic one (function literals, handler
-/// clauses) are copied for the instance with its types substituted. Generic functions of
-/// the core library, whose bodies gamma does not check, are not followed.
+/// clauses) are copied for the instance with its types substituted. A generic function whose
+/// body is not checked yet, such as one of the core library, is not followed here: code
+/// generation produces its instances (`check/codegen.gm`).
 monomorphize :: fn(s: ^Sema) needs Load {
     while req? = s.mono_queue.pop() { produce_instance(s, req) }
 }

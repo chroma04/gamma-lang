@@ -253,10 +253,10 @@ anchors of `E`'s value. With `Arena.allocator` declared `#tied(a)` and `Arena.de
 declared `#invalidates(a)`:
 
 ```gamma
-a := arena.new()
-s: []u8 = empty_slice(u8)
+a := arena.new();
+s: []u8 = empty_slice(u8);
 with a.allocator() { s = make_fill(4, u8(1)) }
-a.deinit()
+a.deinit();
 print("{}\n", s[0])     // error: `s` was allocated from `a`, whose memory `a.deinit()` released
 ```
 
@@ -323,10 +323,9 @@ and `docs/architecture.md` in the same change.
 **Phase 1: dead values with built-in kills.** Done.
 - `compiler/check/dead.gm`: the analysis on TIR, structured like `check/cont_check.gm`
   (evaluation order, fixed point for loops, defers on exit paths). `check/escape.gm` and
-  `check/dangling.gm` stay as they are for now: the new check leaves to them the direct
+  `check/dangling.gm` stay separate: the dead-value check leaves to them the direct
   addresses they already reject (`return &x`, `p = &x` into an outer local), so that
-  each mistake gets one error. Merging the three into one engine, with the lint using it
-  in may-mode, is phase 3.
+  each mistake gets one error. Merging the three into one engine is not planned (phase 4).
 - Kills: scope ends, `free`/`free_aligned`/`destroy` (core functions known by identity),
   defers at exits. A body that frees nothing and keeps no local's address beyond the call
   it is given to cannot kill anything a local holds, so it is skipped; with that, the

@@ -741,6 +741,5 @@ mark_captured :: fn(cx: ^Ctx, f: u32, depth: u32, outer: u32, locals: []Local) {
     }
 }
 
-/// Calls `f` on every expression in `e`.
 // ---------------------------------------------------------------------------------
 // Blocks and control flow

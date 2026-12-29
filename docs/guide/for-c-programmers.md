@@ -13,7 +13,7 @@ Gamma keeps what makes C worth using:
 - **Data is bytes you can lay out.** Structs have C's layout, integers have exact widths, and a struct of C-compatible fields can be handed to C code unchanged. There is no object header, no runtime type information and no hidden indirection.
 - **There is no garbage collector, no ownership system and no destructor.** You decide where objects live and when they die. Values copy bitwise, and freeing is your job.
 - **Cost is visible where it is paid.** Nothing allocates behind your back, a `for` loop is a counted loop, and a function call is a call.
-- **It compiles to C.** `gamma build` writes C and runs your C compiler, so the result links with C code and runs wherever a C compiler does.
+- **It builds on the C toolchain.** `gamma build` writes C and runs your C compiler (except that a Debug build on x86-64 Linux writes [machine code itself](native-backend.md) and leaves the C compiler the runtime and the link). The result links with C code, on the targets your C compiler covers.
 
 What it removes is the part of C that the compiler cannot help you with:
 
@@ -57,7 +57,7 @@ That reads: it takes a path; it may fail with a `LoadError`; it allocates and to
 | `enum { A, B }` | `enum { A, B }` | an enum with no payloads |
 | `NULL` | `null` | only in `?T` |
 | `switch` | `match` | exhaustive, no fallthrough, ranges and destructuring |
-| `cond ? a : b` | `if cond { a } else { b }` | `if` is an expression |
+| `cond ? a : b` | `if cond => a else b` | `if` is an expression |
 | `for (int i = 0; i < n; i++)` | `for i in 0..n` | |
 | `while (x = next())` | `while x? = next()` | `x?` matches a present value |
 | `goto cleanup;` | `defer`, `errdefer` | cleanup runs on every way out |
@@ -127,22 +127,22 @@ Three things differ at once. A name is introduced by `::` (immutable) or `:=` (m
 The tool is one binary, `gamma`:
 
 ```text
-gamma run hello.gm                  compile through C and run (fast code)
+gamma run hello.gm                  compile (a Debug build) and run
 gamma run --backend=interp hello.gm   interpret (starts at once, no C compiler needed)
-gamma build hello.gm                write a native executable `hello`, next to the generated hello.c
+gamma build hello.gm                write an executable `hello`
 gamma check hello.gm                type-check only
 gamma test hello.gm                 run the `test` declarations
 gamma fmt hello.gm                  format in place; there is one style
 ```
 
-`gamma build` generates C and calls `cc`, `gcc` or `clang`, so your existing C toolchain, linker, debugger (`gamma build -g` maps the executable to the `.gm` source) and sanitizers all apply. [Chapter 1](01-getting-started.md) has the details.
+Your existing C toolchain, linker, debugger (`gamma build -g` maps the executable to the `.gm` source) and sanitizers all apply. A build through C leaves the generated `hello.c` next to the executable; `--backend=c` asks for one where the default is the [native back end](native-backend.md). [Chapter 1](01-getting-started.md) has the details.
 
 Statements are separated by `;` as in C, but a statement that ends with a block's `}` (an `if`, a loop, a `match`) needs none after it, and line breaks are only whitespace. `main` can also return a status, which replaces `return 1;`:
 
 ```gamma
 main :: fn() -> u8 needs Out + Env {
     args := Env.args();                      // like argv: args[0] is the program
-    name := if args.len > 1 => args[1] else "world";
+    name := args.get(1) or "world";
     print("hello, {} ({} arguments)\n", name, args.len - 1);
     0
 }
@@ -162,7 +162,7 @@ total_of :: fn(n: u32) -> u32 {
     for i in 0..n {
         total := total + i      // error: `total` is already in scope
     }
-    return total
+    total
 }
 ```
 
@@ -199,7 +199,7 @@ C's usual arithmetic conversions are the origin of a great many bugs. In Gamma b
 
 ```gamma error
 mix :: fn(a: u8, b: u16) -> u16 {
-    return a + b            // error: u8 + u16, operand types differ
+    a + b                   // error: u8 + u16, operand types differ
 }
 ```
 
@@ -294,7 +294,7 @@ big
 
 ```gamma error
 parity :: fn(x: u32) -> bool {
-    return x & 1 == 0           // error: `==` is not an operator; compare with `is`
+    x & 1 == 0                  // error: `==` is not an operator; compare with `is`
 }
 ```
 
@@ -493,13 +493,13 @@ Two conversions deserve a note. A pointer to an array coerces to a slice, and a 
 ```gamma error
 first_word :: fn() -> []u8 {
     buf: [16]u8 = ---;
-    return buf[..]              // error: returns a slice of a local variable
+    buf[..]                     // error: returns a slice of a local variable
 }
 
 reuse :: fn() -> u8 needs Alloc {
     buf := make(u8, 16);
     free(buf);
-    return buf[0]               // error: `buf` is used after it was freed
+    buf[0]                      // error: `buf` is used after it was freed
 }
 ```
 
@@ -1093,7 +1093,7 @@ cbf43926 8
 
 ## Safety and build modes
 
-C leaves a long list of things undefined and compilers use that freedom. Gamma's undefined behavior is a short closed list (§18.4 of the [specification](../../gamma-spec.md#18-safety-checks-and-undefined-behavior)): use of an object outside its lifetime, access through a pointer that does not point to a compatible object, out-of-bounds many-pointer access, writing to read-only memory, freeing through the wrong allocator or twice, data races, violating the contract of a foreign function, and a few cases that exist only in Fast builds. **Arithmetic is not on the list**: overflow, shifts, reading `---` storage, and NaN all have defined results.
+C leaves a long list of things undefined and compilers use that freedom. Gamma's undefined behavior is a short closed list (§18.4 of the [specification](../../gamma-spec.md#18-safety-checks-and-undefined-behavior)): use of an object outside its lifetime, access through a pointer that is misaligned or outside its object, out-of-bounds many-pointer access, writing to read-only memory, freeing through the wrong allocator or twice, data races, violating the contract of a foreign function, and a few cases that exist only in Fast builds. **Arithmetic is not on the list**: overflow, shifts, reading `---` storage, and NaN all have defined results.
 
 The one rule behind every check: it traps in Debug, Checked and Safe builds and is removed in Fast builds. Select the mode with `--mode`:
 
@@ -1101,7 +1101,7 @@ The one rule behind every check: it traps in Debug, Checked and Safe builds and 
 | --- | --- | --- | --- |
 | `debug` (the default of the tool) | no | all | development: poisons uninitialized and freed memory (`0xAA`, `0xDD`), tags allocations, guard pages, leak-checking tests |
 | `checked` | yes | all | what you ship by default |
-| `safe` | yes | all, plus every memory access | untrusted input: use after free, double free, out-of-bounds many-pointer access all trap (native invisible capabilities, any standard C compiler) |
+| `safe` | yes | all, plus every memory access | untrusted input: use after free, double free, out-of-bounds many-pointer access all trap (invisible capabilities, with any standard C compiler) |
 | `fast` | yes | none (division still traps) | code you have tested under the others and measured |
 
 ```text
@@ -1112,12 +1112,12 @@ $ gamma test --mode=safe prog.gm
 
 How does this compare with the C tools you use now?
 
-- **Sanitizers.** The generated C is ordinary C, so `CFLAGS="-fsanitize=address,undefined" gamma run prog.gm` works (AddressSanitizer reports a heap use-after-free in a Gamma program the same way it does in C). Gamma's own arithmetic and bounds checks replace much of what UBSan is for, and Safe mode replaces much of what ASan is for, at a speed cost (from nothing for work on arrays to about 20 times for programs that only allocate and follow pointers, against Checked). Safe mode does not check the C code you link; a library built with ASan can be linked into a Safe build, and then each checks its own side.
+- **Sanitizers.** A build with `CFLAGS` goes through C, and the generated C is ordinary C, so `CFLAGS="-fsanitize=address,undefined" gamma run prog.gm` works (AddressSanitizer reports a heap use-after-free in a Gamma program the same way it does in C). Gamma's own arithmetic and bounds checks replace much of what UBSan is for, and Safe mode replaces much of what ASan is for, at a speed cost (from nothing for work on arrays to about 20 times for programs that only allocate and follow pointers, against Checked). Safe mode does not check the C code you link; a library built with ASan can be linked into a Safe build, and then each checks its own side.
 - **`-fwrapv`, `-ftrapv`.** These are the `+%` and `+` operators, chosen per operation.
 - **`NDEBUG`.** `assert(cond, msg)` is a checked operation that Fast removes, arguments and all, so never put work you need inside it. `expect` is for tests and is never removed.
 - **Debuggers and profilers.** `gamma build -g` maps machine code to `.gm` lines and ships gdb and lldb pretty-printers.
 
-What is still your job: lifetimes. Checked mode checks local facts (bounds, overflow, unwraps, cast alignment) but does not track whether a pointer is still valid. The compiler rejects only the uses it can see are certainly dead within one function: after `free`, after a local's scope, and after a call such as `l.push(x)` that the container declares may move its items (`#invalidates`, §15.7), which is C++'s iterator-invalidation rule made checkable. Test under Debug and, when memory safety matters more than speed, Safe. A trap is reported with a call chain and exits with status 134, the same as `abort()`:
+What is still your job: lifetimes. Checked mode checks local facts (bounds, overflow, unwraps, cast alignment) but does not track whether a pointer is still valid. The compiler rejects only the uses it can see are certainly dead within one function: after `free`, after a local's scope, and after a call such as `l.push(x)` that the container declares may move its items (`#invalidates`, §15.7), which is C++'s iterator-invalidation rule made checkable. Test under Debug and, when memory safety matters more than speed, Safe. A Debug build reports a trap with the calls that led to it. The process exits with status 134, the same as `abort()`:
 
 ```text
 $ gamma run index.gm
@@ -1174,7 +1174,7 @@ main :: fn() needs Out + Sys {
 7 items
 ```
 
-The pieces you know from C appear in a more explicit form. A `c"..."` literal is NUL-terminated; a `string` is not and never converts to a `cstring`. `&nums` becomes a `rawptr` implicitly, and coming back from `rawptr` needs the explicit `cast`. Variadic arguments must be C-compatible scalars, already promoted by you to at least `c_int` width and `f64`. Narrowing at the boundary is never implicit (`len.checked(usize)` above). A Gamma function with an empty effect set (or `Sys`) can be passed to C as a callback. The interpreter cannot call C or run inline assembly (`@asm`), so such a program runs only through C, even with `--backend=interp`. A package can bring its own C sources, headers and libraries through `gamma.toml` (`c-sources`, `include-dirs`, `libs`, `lib-dirs`), honored by every build mode ([chapter 15](15-packages.md#build-settings)). `examples/c_interop.gm` is a longer example.
+The pieces you know from C appear in a more explicit form. A `c"..."` literal is NUL-terminated; a `string` is not and never converts to a `cstring`. `&nums` becomes a `rawptr` implicitly, and coming back from `rawptr` needs the explicit `cast`. Variadic arguments must be C-compatible scalars, already promoted by you to at least `c_int` width and `f64`. Narrowing at the boundary is never implicit (`len.checked(usize)` above). A Gamma function with an empty effect set (or `Sys`) can be passed to C as a callback. The interpreter cannot call C or run inline assembly (`@asm`), so `gamma run --backend=interp` compiles such a program and runs that instead. A package can bring its own C sources, headers and libraries through `gamma.toml` (`c-sources`, `include-dirs`, `libs`, `lib-dirs`), honored by every build mode ([chapter 15](15-packages.md#build-settings)). `examples/c_interop.gm` is a longer example.
 
 **Being called from C.** `#export("symbol")` gives a function external linkage under that name with the C ABI. Its signature must be C-compatible, and its effect set must be empty or `Sys`, because a C caller cannot supply handlers:
 
@@ -1196,13 +1196,11 @@ main :: fn() needs Out {
 515
 ```
 
-On the C side that is `uint32_t gm_checksum(const uint8_t *data, size_t len);`. `gamma build` writes a native executable, with the generated C next to it; a program with no `main` for a freestanding target becomes an object file with the exported functions, to be linked by your own toolchain ([chapter 14](14-interop.md#freestanding-programs)).
+On the C side that is `uint32_t gm_checksum(const uint8_t *data, size_t len);`. In a hosted program, the C sources of a package can call these functions. For a freestanding target, `gamma build` writes an object file with the exported functions instead, to be linked by your own toolchain ([chapter 14](14-interop.md#freestanding-programs)).
 
 **Layout control** is what you would do with attributes and compiler extensions in C:
 
 ```gamma
-c :: import "std/c"
-
 WireHeader :: #packed struct {          // __attribute__((packed))
     tag: u8,
     length: u32,
@@ -1255,7 +1253,7 @@ geom :: import "./geom"             // a path starting with ./ is relative to th
 total :: fn(s: []const geom.Shape) -> f32 {
     sum: f32 = 0;
     for x in s { sum += geom.area(x) }
-    return sum
+    sum
 }
 ```
 
@@ -1311,7 +1309,7 @@ nonzero :: fn(n: u32) -> u32 {
     if n {                  // error: the condition must be a `bool`
         return 1
     }
-    return 0
+    0
 }
 ```
 
@@ -1322,7 +1320,7 @@ check :: fn(x: i32) -> bool {
     if x = 0 {              // error: assignment is a statement, not an expression
         return true
     }
-    return false
+    false
 }
 ```
 
@@ -1340,7 +1338,7 @@ main :: fn() {
 
 ```gamma error
 mask :: fn(n: u32) -> u32 {
-    return 1 << n - 1       // error: shift mixed with arithmetic; parenthesize
+    1 << n - 1              // error: shift mixed with arithmetic; parenthesize
 }
 ```
 
@@ -1353,7 +1351,7 @@ Node :: struct {
 }
 
 second :: fn(n: ^Node) -> i32 {
-    return n.next.value     // error: `next` is a `?^Node`, which has no field `value`; test it first
+    n.next.value            // error: `next` is a `?^Node`, which has no field `value`; test it first
 }
 ```
 
@@ -1374,7 +1372,7 @@ name :: fn(d: Dir) -> string => match d {   // error: not exhaustive: missing .W
 ```gamma error
 make :: fn() -> ^i32 {
     x: i32 = 5;
-    return &x               // error: returns the address of a local variable
+    &x                      // error: returns the address of a local variable
 }
 ```
 
@@ -1406,7 +1404,7 @@ main :: fn() needs Sys {
 Vec2 :: struct { x, y: f32 }
 
 origin :: fn() -> Vec2 {
-    return Vec2(0, 0)       // error: struct construction takes field names
+    Vec2(0, 0)              // error: struct construction takes field names
 }
 ```
 

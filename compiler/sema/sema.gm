@@ -82,7 +82,7 @@ pub ParamInfo :: struct {
     /// For a type parameter (`T: type`) or a compile-time value parameter (`const N: usize`):
     /// its identity in the signature's types.
     pub generic: ?u32,
-    /// A rest parameter `name: ..T` (§11.3).
+    /// A rest parameter `name: ..T` (§11.2).
     pub rest: bool,
 }
 
@@ -813,8 +813,8 @@ pub field_default_expr :: fn(s: ^const Sema, id: u32, i: usize) -> ?^ast.Expr {
     exprs[i]
 }
 
-/// Whether effect `eff` is one of the ambient effects the runtime serves (§12.9): those
-/// of the core library other than `Yield` and `Test`.
+/// Whether effect `eff` is one of the ambient effects (§12.9): those of the core library
+/// other than `Yield` and `Test`.
 pub is_ambient :: fn(s: ^const Sema, eff: u32) -> bool {
     info := &s.effects[eff];
     if not s.l.modules[info.module].is_prelude { return false }

@@ -69,8 +69,8 @@ Problem :: struct {
     message: string,
 }
 
-/// Applies the settings of `table` to `base`. `suffix` is set for an override, which
-/// must have one and may have no other key.
+/// Applies the settings of `table` to `base`. `suffix` is null for the top level; for an
+/// override it receives the section's `suffix`, and `override` is not a setting there.
 read_rules :: fn(table: []toml.Entry, base: Rules, suffix: ?^string) -> Problem!Rules {
     r := base;
     for e in table {

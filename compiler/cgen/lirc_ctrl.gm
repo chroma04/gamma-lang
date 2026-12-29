@@ -29,8 +29,8 @@ lc_relabel :: fn(c: ^LirC, xs: []const lir.Inst) needs Alloc {
     }
 }
 
-/// A jump to another frame (`lir.Exit`), as `break_expr`, `continue_expr` and
-/// `return_expr` make it.
+/// A jump to another frame (`lir.Exit`): a `break`, `continue` or `return` that leaves
+/// the function it is written in.
 lc_exit :: fn(c: ^LirC, kind: lir.Exit, v: ?lir.Value) -> Unsup!() needs sema.Load {
     fg := c.fg;
     match kind {
@@ -276,7 +276,7 @@ lit_install :: fn(install: []const lir.Inst) -> bool {
 }
 
 /// The call of a named function that the body of a `with` ends with, if it does: only the
-/// result's store and branches follow it (`specializable`).
+/// result's store and branches follow it.
 spec_candidate :: fn(body: []const lir.Inst) -> ?^const lir.Inst {
     k := body.len;
     while k > 0 {

@@ -1,4 +1,4 @@
-// The default handlers of `In`, `Clock` and `Rand` (§12.9), installed around `main`.
+// The default handlers of `In`, `Clock`, `Rand`, `Fs`, `Net` and `Proc` (§12.9).
 
 SystemIoHandlers :: struct {}
 

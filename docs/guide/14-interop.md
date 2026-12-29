@@ -89,7 +89,7 @@ c :: import "std/c"
 c_len :: fn(n: usize) -> c.c_uint => n.checked(c.c_uint) or trap("length does not fit")
 ```
 
-(`T(x)` checks the *type's* range, never a proven value range, so whether a conversion is legal never depends on how clever the compiler's analysis is. Use `to`, `wrap`, `checked` or `sat`, as in [chapter 4](04-types.md).)
+(`T(x)` compiles only if `T` can hold every value of the type of `x`, even when the compiler could prove that this particular value fits. So whether a conversion is legal never depends on how clever that analysis is. Otherwise use `to`, `wrap`, `checked` or `sat`, as in [chapter 4](04-types.md).)
 
 ### Callbacks
 
@@ -101,7 +101,7 @@ cmp_i32 :: fn(a, b: rawptr) -> c.c_int {
     y := b.cast(^const i32)^;
     if x < y { return -1 }
     if x > y { return 1 }
-    return 0
+    0
 }
 
 sort_with_c :: fn() needs Sys {
@@ -329,7 +329,7 @@ hw :: foreign "c" {
 }
 
 #export("kernel_main")
-kernel_main :: fn() needs Sys + Alloc {
+kernel_main :: fn() needs Sys {
     // The program supplies what the operating system would have: output and memory.
     uart :: handler Out {
         write(bytes) => {
@@ -338,9 +338,9 @@ kernel_main :: fn() needs Sys + Alloc {
     };
     store: [4096]u8 = ---;
     fb := fixed_buffer.over(store[..]);
-    with uart, fb.allocator() {
+    with uart, trapping(fb.allocator()) {
         names := list(string);
-        _ = names.push("boot");
+        names.push("boot");
         print("hello from {} ({} entries)\n", "the kernel", names.len)
     }
 }
@@ -360,7 +360,9 @@ $ gamma build --target=thumbv7em-none-eabi kernel.gm            # for a Cortex-M
 
 What the object needs from outside is what the program declares `foreign` and the functions every freestanding toolchain provides: `memcpy`, `memmove`, `memset` and `memcmp`. It may also call the compiler's support routines (`libgcc` or `compiler-rt`: `__udivti3` for 128-bit division, 64-bit division and software floating point on a 32-bit core without an FPU).
 
-32-bit microcontrollers work too: `--target=thumbv7em-none-eabi` (a Cortex-M4 or M7) or `--target=riscv32-unknown-none-elf`, compiled with clang. `usize` is 32 bits there, `@target.arch` is `.Arm` or `.Riscv32`, and `u128` and `i128` work as everywhere else: clang compiles them for such a target when asked (`gamma` passes `-fforce-enable-int128`), and the object carries the 128-bit division and conversion routines that 32-bit support libraries lack (weak, so that a library that has them wins). Link the object with the target's `libgcc` (`arm-none-eabi-gcc -mthumb -march=armv7e-m -print-libgcc-file-name` names it) or `compiler-rt` builtins, as for C code. gcc cannot build for these targets, since it has no `__int128` on them, and 32-bit x86 is not supported, because its C ABI aligns 8-byte values in structs to 4 bytes. The runtime inside it has no standard C library, no heap, no threads and no files. Formatted output (`print`, `{}`, `{:.2}`) is built into the object and borrows scratch space from a 16 KiB static arena (`-DGM_SCRATCH_SIZE=…` through `CFLAGS` changes the size); a `#thread_local` global is an ordinary global, since there is one thread. Fibers (`with … on`, [chapter 12](12-fibers.md)) work on x86-64, AArch64, s390x, 32-bit Arm (Cortex-M0 included) and RISC-V (32-bit and 64-bit), using stacks the program provides (the runtime keeps up to 32 fibers, `-DGM_MAX_FIBERS=…`); Debug builds have no guard pages, no leak reports and no record of which allocator owns a block.
+32-bit microcontrollers work too: `--target=thumbv7em-none-eabi` (a Cortex-M4 or M7) or `--target=riscv32-unknown-none-elf`, compiled with clang. `usize` is 32 bits there, `@target.arch` is `.Arm` or `.Riscv32`, and `u128` and `i128` work as everywhere else: clang compiles them for such a target when asked (`gamma` passes `-fforce-enable-int128`), and the object carries the 128-bit division and conversion routines that 32-bit support libraries lack (weak, so that a library that has them wins). Link the object with the target's `libgcc` (`arm-none-eabi-gcc -mthumb -march=armv7e-m -print-libgcc-file-name` names it) or `compiler-rt` builtins, as for C code. gcc cannot build for these targets, since it has no `__int128` on them, and 32-bit x86 is not supported, because its C ABI aligns 8-byte values in structs to 4 bytes.
+
+The runtime inside the object has no standard C library, no heap, no threads and no files. Formatted output (`print`, `{}`, `{:.2}`) is built into the object and borrows scratch space from a 16 KiB static arena (`-DGM_SCRATCH_SIZE=…` through `CFLAGS` changes the size); a `#thread_local` global is an ordinary global, since there is one thread. Fibers (`with … on`, [chapter 12](12-fibers.md)) work on x86-64, AArch64, s390x, 32-bit Arm (Cortex-M0 included) and RISC-V (32-bit and 64-bit), using stacks the program provides (the runtime keeps up to 32 fibers, `-DGM_MAX_FIBERS=…`); Debug builds have no guard pages, no leak reports and no record of which allocator owns a block.
 
 Atomics (`@atomic_…`) of up to 32 bits are single instructions or short loops there, and an object for a core without them brings its own. 64-bit atomics are in the object too, because no Cortex-M or 32-bit RISC-V core has instructions for them and a bare-metal toolchain has no `libatomic`. They turn interrupts off for a few instructions, so they are atomic for interrupt handlers and, on cores with exclusive or `lr`/`sc` instructions, for other cores that use them; the program must run privileged (machine mode on RISC-V), as firmware usually does. The routines are weak: link your own `__atomic_load_8` and its relatives to replace them, for instance under an operating system that runs tasks unprivileged.
 

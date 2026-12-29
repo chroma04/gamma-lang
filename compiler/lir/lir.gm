@@ -21,7 +21,7 @@
 //! the instruction's span.
 //!
 //! Lowering is total: an expression it cannot lower (one left over from generic checking)
-//! becomes `Tir`, which both back ends report as an internal error. `Func.escapes` counts
+//! becomes `Tir`, which every back end reports as an internal error. `Func.escapes` counts
 //! them.
 
 arena :: import "std/arena"

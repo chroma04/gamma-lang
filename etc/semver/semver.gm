@@ -33,7 +33,7 @@ pub Version :: struct {
     pub build: string = "",
 }
 
-/// Why text is not a version or requirement, with the byte offset of the problem.
+/// Why text is not a version or requirement, most with the byte offset of the problem.
 pub Error :: enum {
     Empty,
     BadNumber(usize),

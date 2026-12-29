@@ -1,10 +1,10 @@
 //! The cache of compiled runtimes and of built programs.
 //!
-//! Compiling the runtime is most of the work of compiling a small program, so Debug builds
-//! (and Safe ones) link with a runtime object compiled once. Objects are kept in the cache
-//! directory (`pkg.cache_dir`) under a name derived from everything that affects them: the
-//! runtime's source, the C compiler (its command with its arguments, `CFLAGS` and its
-//! `--version` output) and the flags.
+//! Compiling the runtime is most of the work of compiling a small program, so Debug builds,
+//! builds by the native back end and split builds link with a runtime object compiled once.
+//! Objects are kept in the cache directory (`pkg.cache_dir`) under a name derived from
+//! everything that affects them: the runtime's source, the C compiler (its command with its
+//! arguments, `CFLAGS` and its `--version` output) and the flags.
 //!
 //! `cached_program` keeps whole executables in `run/` under a key that covers everything
 //! that affects them, for `gamma run`; the most recent few are kept.

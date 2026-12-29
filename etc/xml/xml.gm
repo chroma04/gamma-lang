@@ -26,8 +26,9 @@
 //! `\n` however it is written, and whitespace in an attribute's value is spaces, except what
 //! is written as a reference (`&#10;`). CDATA sections are part of the text around them, and
 //! so is the text on both sides of a comment. Whitespace between elements is kept as text
-//! nodes unless `Options(keep_whitespace: false)` drops the ones that are only whitespace. Names keep their namespace prefixes
-//! (`atom:link`); namespaces are not resolved. Everything lives in the document's memory.
+//! nodes, unless `Options(keep_whitespace: false)` drops those that are only whitespace.
+//! Names keep their namespace prefixes (`atom:link`); namespaces are not resolved. The tree
+//! lives in the document's memory or borrows the parsed text.
 
 arena :: import "std/arena"
 str :: import "std/str"
@@ -149,7 +150,8 @@ pub text_content :: fn(e: Element, out: ^List(u8)) needs Alloc {
     }
 }
 
-/// The first element at the end of a path of child names from `e` (`"a/b/c"`), or `null`.
+/// Follows a path of child names from `e` (`"a/b/c"`), taking the first child of each name,
+/// and gives the element reached, or `null`. It does not go back to try other children.
 pub find :: fn(e: Element, path: string) -> ?Element {
     cur := e;
     rest := path;
@@ -540,7 +542,8 @@ document :: fn(p: ^Parser) -> Error!Element needs Alloc {
 // ---------------------------------------------------------------------------------
 
 /// Appends `s` with `&`, `<`, `>`, `"`, `'` and `\r` escaped, for text; for the value of an
-/// `attribute` also the other whitespace that would be read back as a space.
+/// `attribute` also the other whitespace that would be read back as a space. Characters that
+/// XML does not allow are appended as they are.
 pub escape :: fn(s: string, out: ^List(u8), attribute: bool = false) needs Alloc {
     for c in s {
         match c {
@@ -571,7 +574,7 @@ pub Writer :: struct {
 pub writer :: fn(out: ^List(u8), indent: usize = 0) -> Writer needs Alloc =>
     Writer(out: out, open: list(string), in_tag: false, indent: indent, had_child: list(bool))
 
-/// Releases the writer (not the text it wrote).
+/// Releases the writer (not the text it wrote). It does not close elements still open.
 #invalidates(w)
 pub finish :: fn(w: ^Writer) needs Alloc {
     w.open.deinit();

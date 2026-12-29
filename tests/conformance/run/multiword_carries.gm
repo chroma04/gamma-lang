@@ -1,4 +1,4 @@
-// Carries and borrows between words (§7.2), both halves of a product, and a quotient with its
+// Carries and borrows between words (§7.4.2), both halves of a product, and a quotient with its
 // remainder, in the shapes that an optimizer turns into one instruction or two.
 
 add_words :: fn(z: []u64, b: []const u64) -> u64 {

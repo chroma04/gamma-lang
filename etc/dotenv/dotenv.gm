@@ -18,8 +18,9 @@
 //! prefix is ignored; an unquoted value is trimmed and ends at ` #`; a value in single
 //! quotes is taken as it is; a value in double quotes may span lines and has the escapes
 //! `\n`, `\t`, `\r`, `\"`, `\\` and `\$`. In unquoted and double-quoted values, `${NAME}` and
-//! `$NAME` are replaced by an earlier variable of the file, or by the environment's (which
-//! needs `Env`), or by nothing. Later lines override earlier ones.
+//! `$NAME` are replaced by an earlier variable of the file. Failing that, `parse` puts
+//! nothing, `parse_env` the environment's variable, and `parse_with` what `lookup` gives.
+//! Later lines override earlier ones.
 
 str :: import "std/str"
 
@@ -29,7 +30,8 @@ pub Var :: struct {
     pub value: string,
 }
 
-/// The variables of a file. Release them with `deinit`.
+/// The variables of a file. Release them with `deinit`. Names borrow the parsed text; values
+/// are copies.
 pub Vars :: struct {
     /// In file order; a name set twice appears twice, and the later one wins.
     pub items: List(Var),

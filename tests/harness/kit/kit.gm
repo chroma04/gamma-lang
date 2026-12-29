@@ -6,9 +6,8 @@
 //! records its message in `t` and returns `Fail`, so a test reads as a list of `try`s:
 //!
 //!     help :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-//!         out := try t.run(t.gamma([_]string("check", "--help")))
+//!         out := try t.run(t.gamma([_]string("check", "--help")));
 //!         try t.check(out.success(), "`gamma check --help` failed:\n{}", out.err)
-//!         return
 //!     }
 //!
 //! Each test runs on a thread of its own with an arena that is freed when it ends, so tests

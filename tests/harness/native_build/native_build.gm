@@ -275,8 +275,8 @@ FORWARD_PROGRAM :: "say :: fn(A: type, const template: string, args: ..A) needs 
 forwarded_templates_share :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.c { return !t.skip(SKIP_NO_CC) }
     gen := try build_one_unit(t, "forward", FORWARD_PROGRAM, "a 1\nb 2\nc 3!\n");
-    // `shout` passes its template on: the body `shout`'s instances share calls the one
-    // `say`'s share, and `say` has no instance per template.
+    // `shout` passes its template on: the body that `shout`'s instances share calls the body
+    // that `say`'s instances share, and `say` has no instance per template.
     n: usize = 0;
     for line in str.lines(gen) {
         if not line.starts_with(" ") and str.contains(line, "gm_f_say_") and line.ends_with(") {") { n += 1 }

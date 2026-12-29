@@ -6,8 +6,9 @@
 // (joining, waiting on a futex). Only one runs at a time either way, so atomics are
 // plain memory accesses. With `--seed`, the seed decides how long each turn is, which
 // thread runs next, and whether a futex waiter wakes at once (spuriously, as futexes may),
-// so that runs with different seeds try different schedules. A trap in any thread stops the whole program with it, as in a
-// compiled program; the main thread reports it when it next runs.
+// so that runs with different seeds try different schedules. A trap in any thread stops the
+// whole program with it, as in a compiled program; the main thread reports it when it next
+// runs.
 
 fs :: import "std/fs"
 net :: import "std/net"

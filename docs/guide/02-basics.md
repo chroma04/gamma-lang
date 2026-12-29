@@ -52,7 +52,7 @@ digits_in :: fn(n: u32) -> u32 {
 
 ### Reserved words
 
-These 32 words are keywords everywhere and cannot name anything: `and` `break` `continue` `ctl` `defer` `effect` `else` `enum` `errdefer` `esc` `false` `fn` `for` `if` `import` `in` `is` `match` `not` `null` `or` `pub` `resume` `return` `struct` `true` `try` `union` `using` `when` `while` `with`. Note `esc`, `ctl` and `resume` among them, which come from effects (chapter 7). A few more words are keywords only in one place (`const`, `on`, `where`, `test`, `bench`, and `needs`, `handler` and `foreign`, which are keywords only where a signature's effects, a handler or a foreign block begins, so `needs := deps(x)` is an ordinary variable), and `type` and `cont` are reserved type names (§B.3).
+These 32 words are keywords everywhere and cannot name anything: `and` `break` `continue` `ctl` `defer` `effect` `else` `enum` `errdefer` `esc` `false` `fn` `for` `if` `import` `in` `is` `match` `not` `null` `or` `pub` `resume` `return` `struct` `true` `try` `union` `using` `when` `while` `with`. Note `esc`, `ctl` and `resume` among them, which come from effects (chapter 7). A few more, the contextual keywords, are special only in one position: `const`, `on`, `where`, `needs`, `handler`, `foreign`, `test` and `bench`. Anywhere else they are ordinary names, so `needs := deps(x)` declares a variable. `type` and `cont` are reserved type names (§B.3).
 
 ### No shadowing
 
@@ -225,7 +225,7 @@ mask_demo :: fn(addr: u64) -> u64 => addr & MASK    // MASK is u64 here
 
 Any width from 1 to 128 bits, such as `u3` or `i24`, makes protocol fields exact; there are no integer types wider than 128 bits. They are stored in whole bytes in memory (1, 2, 4, 8 or 16 bytes for widths up to 128 bits), with unspecified padding bits; bit-level packing is opt-in through `#bits` structs ([chapter 14](14-interop.md)). `usize` is deliberately not an alias of `u64`, so that code which is correct on a 64-bit target does not silently break on a 32-bit one.
 
-The range of an integer type is available as `@min_value(T)` and `@max_value(T)`, constants of type `T`: `@max_value(u8)` is 255 and `@min_value(i16)` is -32768. They also work for a type parameter constrained with `Int(T)` (chapter 10). Integer types have no members, so the `i64.MAX` of other languages is an error that names the intrinsic, and `gamma fix` rewrites it.
+The limits of a fixed-width integer type are its members `min` and `max`, constants of that type: `u8.max` is 255 and `i16.min` is -32768. `usize` and `isize` have no such members, since their limits depend on the target, and neither does a type parameter. For those, use `@min_value(T)` and `@max_value(T)`, which work for every integer type (a type parameter must be constrained with `Int(T)`, chapter 10).
 
 **There are no implicit conversions between numeric types in expressions.** Binary operators need operands of the identical type. Lossless *widening* happens only at coercion sites: initialization, assignment, argument passing, return, and the like.
 

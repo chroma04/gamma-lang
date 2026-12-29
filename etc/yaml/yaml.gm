@@ -45,8 +45,8 @@ Mark :: struct {
     column: usize,
 }
 
-// The start of yaml_parser_t (libyaml 0.2), then room for the rest of it (480 bytes on 64-bit
-// systems).
+// The start of yaml_parser_t (libyaml 0.2), then room for more than the rest of it (the C
+// struct is 480 bytes on 64-bit systems).
 Parser :: struct {
     error: c.c_int,
     problem: ?cstring,

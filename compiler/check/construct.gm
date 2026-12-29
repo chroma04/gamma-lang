@@ -472,7 +472,7 @@ bind_temp :: fn(cx: ^FnCx, v: ^Expr, stmts: ^List(tir.Stmt)) -> ^Expr needs Load
     tir.mk(v.ty, .Local(t), v.span)
 }
 
-/// `T.min` and `T.max` of a fixed-width integer type `T` (spec §5.2): the type's limits as
+/// `T.min` and `T.max` of a fixed-width integer type `T` (§5.2): the type's limits as
 /// constants of `T`. Other spellings of them (`T.MAX`), and the limits of `usize`, `isize`
 /// and a type parameter, which have no members, are reported with the replacement §23.4
 /// names. Returns null if `name` is not a limit.

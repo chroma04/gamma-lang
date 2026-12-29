@@ -50,7 +50,7 @@ uses assembly is refused, since the module has no C compiler to fall back on.
 The compiler reads the standard and core libraries from files. A browser module has none,
 so the page serves them to it: `play/tools/bundle.gm` (run by `build.sh`) writes the
 `.gm` files of `lib/std` and `lib/core` into one JSON object, `gamma-play-libs.json`
-(about 600 KB, 160 KB compressed), and the worker keeps them as an in-memory tree
+(about 950 KB, 270 KB compressed), and the worker keeps them as an in-memory tree
 that it presents to the module as a read-only preopened directory `/`, with `/std` and
 `/core` in it. The program itself is not a file: `main.gm` hands it to the loader as an
 in-memory buffer that stands in for `/play/main.gm`, so the module needs no writable

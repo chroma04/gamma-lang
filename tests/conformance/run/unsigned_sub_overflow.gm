@@ -1,5 +1,5 @@
 // Unsigned subtraction that may go below zero, in every flavor that notices it, with the
-// minuend read back from memory as the fallback (gcc 15 at -O1 once kept `x - 1` there).
+// minuend read back from memory as the fallback (gcc 15 and 16 at -O1 can keep `x - 1` there).
 #inline(never)
 touch :: fn(p: ^u32) { _ = p }
 

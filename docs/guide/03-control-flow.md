@@ -56,7 +56,7 @@ greet :: fn(id: u32) needs Out {
 }
 ```
 
-`name?` matches **only a present value** of an optional `?T` and binds a `T`; against a result `E!T`, `name!` matches only success and `!e` only an error. A bare name matches every value and binds it as it is: in a `match` on a payload `(label: ?string, value: ?i32)`, `.Break(label, _)` matches every `.Break` and binds `label: ?string`, where `.Break(label?, _)` matches only a labeled one (and an incomplete `match` points at it). `.Return(null)` and `.Return(x?)` are a natural pair of arms. Patterns that test a value, such as a literal or a variant, need no sigil: against a `?Shape`, `.Circle(r)` matches a present circle. Binding conditions work with enum variants too:
+`name?` matches **only a present value** of an optional `?T` and binds a `T`. Against a result `E!T`, `name!` matches only success and `!e` only an error. A bare name, in contrast, matches every value and binds it as it is. For a variant `Break(label: ?string, value: ?i32)`, the pattern `.Break(label, _)` matches every `.Break` and binds `label` as a `?string`, while `.Break(label?, _)` matches only one that has a label. Patterns that test a value, such as a literal or a variant, need no sigil: against a `?Shape`, `.Circle(r)` matches a present circle. Binding conditions work with enum variants too:
 
 ```gamma
 Shape :: enum {
@@ -171,7 +171,7 @@ for_demo :: fn(xs: []const i32) needs Out {
 }
 ```
 
-An array stored in a variable can be iterated directly too (`for p in primes`), and a slice can be iterated directly. The loop pattern introduces fresh names (shadowing is an error here too); use `_` to ignore the value. In a `for` head, `i, x` is a tuple pattern without parentheses.
+An array is iterated in the same way as a slice (`for p in primes`). The loop pattern introduces fresh names (shadowing is an error here too); use `_` to ignore the value. In a `for` head, `i, x` is a tuple pattern without parentheses.
 
 The type of a range's variable comes from its bounds, falling back to `usize`. `0..n` counts up only; to walk a slice backwards use the standard iterator `reversed`:
 
@@ -236,7 +236,7 @@ area :: fn(s: Shape) -> f32 => match s {
 
 Add a variant to `Shape` and every `match` over it that lacks a case stops compiling. There is no fallthrough.
 
-Guards (`if cond`) are allowed, but an arm with a guard counts as matching nothing for the exhaustiveness check, so guarded arms are usually followed by an unguarded one. It is also an error for an arm to be unreachable, because earlier arms already cover it or because no value matches it.
+An arm may have a guard, `where cond`, but an arm with a guard counts as matching nothing for the exhaustiveness check, so guarded arms are usually followed by an unguarded one. It is also an error for an arm to be unreachable, because earlier arms already cover it or because no value matches it.
 
 ### Patterns
 
@@ -250,7 +250,7 @@ size_class :: fn(n: u32) -> string => match n {
 }
 ```
 
-Literal patterns work for integers, `bool` and `string` (strings compare by content). Range patterns work for integers. Several comma-separated patterns share one arm. `_` matches anything without binding.
+Literal patterns work for integers, `bool` and `string` (strings compare by content). Range patterns work for integers. Several patterns, each followed by `=>`, can share one arm. `_` matches anything without binding.
 
 A character literal is a `u8`, so a scanner's `match` reads like its grammar:
 

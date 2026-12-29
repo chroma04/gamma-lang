@@ -22,9 +22,9 @@
 //! }
 //! ```
 //!
-//! Nodes are `u32` indices; keep your own table from them to your data (`etc/collections/
-//! interner` turns names into indices). Weights are `f64` and must not be negative for
-//! `dijkstra`.
+//! Nodes are `u32` indices; keep your own table from them to your data
+//! (`etc/collections/interner` turns names into indices). Weights are `f64` and must not be
+//! negative for `dijkstra`.
 
 hp :: import "std/collections/heap"
 math :: import "std/math"
@@ -269,8 +269,8 @@ pub topological_order :: fn(g: ^const Graph) -> ?List(u32) needs Alloc {
     order
 }
 
-/// The connected components of an undirected graph (or the weakly connected components of
-/// a directed one): the component number of each node, numbered from 0, and the count.
+/// The components of a graph: `of[n]` is the number of node `n`'s component, counting from
+/// 0, and `count` is how many there are.
 pub Components :: struct {
     pub of: []u32,
     pub count: usize,
@@ -280,7 +280,8 @@ pub Components :: struct {
 #invalidates(c)
 pub deinit_components :: fn(c: ^Components) needs Alloc => free(c.of)
 
-/// See `Components`.
+/// The connected components of an undirected graph, or the weakly connected components of
+/// a directed one.
 pub components :: fn(g: ^const Graph) -> Components needs Alloc {
     n := g.adj.len;
     // Union over every edge, ignoring direction.

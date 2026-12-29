@@ -1,4 +1,4 @@
-// `handler Alloc for ^Arena` installs an arena directly with `with &a` (§12.3, §15.2).
+// `handler Alloc for ^Arena` installs an arena directly with `with &a` (§12.6, §15.2).
 
 arena :: import "std/arena"
 

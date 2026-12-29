@@ -4,9 +4,9 @@
  *     cc -std=gnu11 -O1 -pthread -Wall -Werror -Wno-unused-function -I runtime runtime/rt_test.c
  *
  * With no arguments it runs every check and exits non-zero if any failed. With a case name
- * (`trap`, `trap-nofile`, `double-free`, `invalid-free`, `wrong-size`, `args`) it runs that one
- * scenario, which (except `args`, which only starts up with its arguments) is expected to end
- * the process, so the test runner can check the exit status and the output.
+ * (`trap`, `trap-nofile`, `double-free`, `small-double-free`, `invalid-free`, `wrong-size`,
+ * `write-failure`, `args`) it runs that one scenario and exits, so the test runner can check the
+ * exit status and the output.
  */
 #include "gm_rt.h"
 #include "gm_rt.c"

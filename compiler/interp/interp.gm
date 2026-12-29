@@ -457,8 +457,8 @@ pub Outcome :: enum {
 }
 
 /// Runs `entry` (the program's `main` or the function wrapping it), with its output
-/// through `filter` if given: installs the
-/// default handlers of the ambient effects (`Out` to standard output, `Err` to standard
+/// through `filter` if given: installs the default
+/// handlers of the ambient effects (`Out` to standard output, `Err` to standard
 /// error, `Env` with `args`) and returns the exit status (0, `main`'s `u8` result, or 1
 /// if it returns an error, which is first written to standard error as `error: …`). With
 /// `seed`, the seed decides the choices the run would otherwise make the same way every time

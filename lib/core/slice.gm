@@ -34,7 +34,7 @@ pub sort :: fn(T: type, s: []T) where Ord(T) {
     }
 }
 
-/// Sorts `s` so that `less` holds between no element and an earlier one (not stable).
+/// Sorts `s` by `less`, so that no element is less than an earlier one (not stable).
 pub sort_by :: fn(T: type, s: []T, less: fn(a, b: ^const T) -> bool) {
     introsort(s, less)
 }
@@ -244,9 +244,9 @@ quicksort :: fn(T: type, s: []T, const ROOM: usize) where Ord(T) {
         } else {
             depth -= 1;
             p := lo + choose_pivot(s[lo..hi]);
-            // No element from `lo` on is less than the one before it. If the pivot is equal to
-            // that one, the elements equal to it go first and are done, so that many equal
-            // elements take linear time.
+            // No element from `lo` on is less than `s[lo - 1]`. If the pivot equals it, the
+            // elements equal to the pivot go first and are done, so that many equal elements
+            // take linear time.
             if lo > 0 and not (s[lo - 1] < s[p]) {
                 lo += partition_around(s[lo..hi], p - lo, EQUAL_FIRST: true) + 1;
                 continue
@@ -638,7 +638,7 @@ pub is_sorted :: fn(T: type, s: []const T) -> bool where Ord(T) {
     return true
 }
 
-/// Whether `less` holds between no element and the one before it.
+/// Whether no element is less than the one before it, by `less`.
 pub is_sorted_by :: fn(T: type, s: []const T, less: fn(a, b: ^const T) -> bool) -> bool {
     for i in 1..s.len {
         if less(&s[i], &s[i - 1]) { return false }

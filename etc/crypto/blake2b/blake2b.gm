@@ -51,11 +51,11 @@ SIGMA :: [12][16]u8(
     [_]u8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
     [_]u8(14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3))
 
-/// A state for a digest of `out_len` bytes (1 to 64) without a key.
+/// A state for a digest of `out_len` bytes (clamped to 1 to 64) without a key.
 pub init :: fn(out_len: usize = 64) -> Blake2b => init_keyed(out_len, "")
 
-/// A state for a digest of `out_len` bytes (1 to 64) keyed with `key` (at most 64 bytes):
-/// a message authentication code.
+/// A state for a digest of `out_len` bytes (clamped to 1 to 64) keyed with `key` (cut to
+/// its first 64 bytes): a message authentication code.
 pub init_keyed :: fn(out_len: usize, key: []const u8) -> Blake2b {
     n := out_len.max(1).min(64);
     k := key[0..key.len.min(64)];

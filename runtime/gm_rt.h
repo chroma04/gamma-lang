@@ -45,7 +45,7 @@ static int gm_snprintf(char *dst, size_t cap, const char *fmt, ...);
  * but no threads, child processes, sockets or signals; the runtime's functions for those
  * report IoError.Unsupported. There is one thread of execution, and fibers switch stacks
  * through Binaryen's Asyncify transformation, which the compiler applies to the module
- * (see "context switching" in gm_rt.c). */
+ * (see "context switching" in rt_ctx_switch.c). */
 #define GM_WASI 1
 #define GM_TLS
 #else
@@ -1398,7 +1398,7 @@ GM_API_VAR GM_TLS_VAR(gm_unwind, gm_unw);
  * returns its exit status. */
 GM_API int gm_run_main(int (*f)(gm_node *), gm_node *cx);
 /* The same for a program that switches fibers: on WASI, that takes the fiber driver at the
- * bottom of the stack (which brings in the code of the switch, see gm_rt.c). */
+ * bottom of the stack (which brings in the code of the switch, see rt_ctx_switch.c). */
 GM_API int gm_run_main_fibers(int (*f)(gm_node *), gm_node *cx);
 /* On WASI, run an exported function (called by `f`, which ignores its argument): the
  * _fibers variant under the fiber driver, unless one is already running below. */

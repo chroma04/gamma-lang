@@ -1,6 +1,8 @@
-// Vector operations in SSE registers, for the vectors that fill whole ones and the operations
-// that every x86-64 processor has an instruction for. `lower_vector.gm` does the others one
-// lane at a time: each function here returns `null` then, having added nothing.
+// Vector operations on whole registers of 16 bytes, for the vectors that fill them and the
+// operations that have an instruction. The instructions are named by their codes on x86-64, where
+// SSE2 is all they need; the other processors' emitters translate them. `lower_vector.gm` does the
+// other operations one lane at a time: each function here returns `null` then, having added
+// nothing.
 
 ast :: import "../ast"
 tir :: import "../tir"

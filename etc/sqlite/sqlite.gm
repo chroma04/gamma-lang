@@ -21,7 +21,7 @@
 //! }
 //! ```
 //!
-//! Every call reaches C, so every function needs `Sys`. Text and blobs read from a row
+//! Calls into SQLite need `Sys`. Text and blobs read from a row
 //! (`text`, `blob`, the `Value`s of `row`) belong to the statement: they stay valid until
 //! the next `step`, `reset` or `finalize`. Copy what you keep.
 
@@ -135,7 +135,7 @@ pub open :: fn(path: string, mode: Mode = .ReadWriteCreate) -> Error!Db needs Al
     z := ffi.cstr(path);
     defer z.deinit();
     h: ?rawptr = null;
-    rc := lib.sqlite3_open_v2(z.ptr(), &h, flags | 0x10000, null);   // SQLITE_OPEN_NOMUTEX
+    rc := lib.sqlite3_open_v2(z.ptr(), &h, flags | 0x10000, null);   // SQLITE_OPEN_FULLMUTEX
     if rc is not SQLITE_OK {
         if p? = h {
             e := db_error(p, rc);
@@ -161,7 +161,8 @@ pub busy_timeout :: fn(db: ^const Db, ms: i32) needs Sys {
     _ = lib.sqlite3_busy_timeout(db.handle, ms)
 }
 
-/// Compiles the first SQL statement in `sql`.
+/// Compiles the first SQL statement in `sql`; any text after it is ignored. It is an error
+/// if there is no statement.
 pub prepare :: fn(db: ^const Db, sql: string) -> Error!Stmt needs Sys {
     n := sql.len.checked(c.c_int) or return !make_error(18, c"SQL text too long");
     h: ?rawptr = null;
@@ -172,8 +173,9 @@ pub prepare :: fn(db: ^const Db, sql: string) -> Error!Stmt needs Sys {
     Stmt(handle: s)
 }
 
-/// Runs every statement in `sql` (separated by `;`), discarding any rows. With `params`,
-/// `sql` must be one statement, and its parameters are bound to them in order.
+/// Runs every statement in `sql` (separated by `;`), discarding any rows, and stops at the
+/// first that fails. `params` are bound in order to every statement, each of which must then
+/// have exactly that many parameters: normally `sql` is one statement.
 pub exec :: fn(db: ^const Db, sql: string, params: []const Value = empty_slice(Value)) -> Error!() needs Sys {
     rest := sql;
     while rest.len > 0 {
@@ -281,8 +283,8 @@ pub bind :: fn(s: ^const Stmt, i: usize, v: Value) -> Error!() needs Sys => matc
     .Blob(b) => s.bind_blob(i, b),
 }
 
-/// Binds `values` to parameters 1, 2, ... in order. Fewer values than parameters is an error,
-/// unless there are none at all.
+/// Binds `values` to parameters 1, 2, ... in order. There must be as many values as
+/// parameters, except that no values at all binds nothing.
 pub bind_all :: fn(s: ^const Stmt, values: []const Value) -> Error!() needs Sys {
     if values.len is 0 { return }
     count := usize(lib.sqlite3_bind_parameter_count(s.handle).to(u32));
@@ -403,7 +405,7 @@ pub rows :: fn(s: ^const Stmt, err: ^?Error) needs Sys + Alloc + Yield([]const V
     }
 }
 
-/// Runs a query that returns at most one row and gives column 0 of it as an integer, or
+/// Runs a query and gives column 0 of its first row as an integer (SQL `NULL` is 0), or
 /// `null` if there was no row.
 pub query_int :: fn(db: ^const Db, sql: string, params: []const Value = empty_slice(Value)) -> Error!?i64 needs Sys {
     s := try db.prepare(sql);

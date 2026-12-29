@@ -548,7 +548,7 @@ is_constant_call :: fn(e: ^const ast.Expr) -> bool => match e.kind {
     _ => false,
 }
 
-/// `text` (the source of `e`), parenthesized if it is an `and`/`or` chain or an `else`,
+/// `t` (the source of `e`), parenthesized if it is an `and`/`or` chain or an `else`,
 /// which `not` binds tighter than (§B.1); with `comparisons`, also a comparison, which
 /// reads better parenthesized after `not`.
 paren_unless_simple :: fn(e: ^const ast.Expr, t: string, comparisons: bool) -> string needs Alloc {

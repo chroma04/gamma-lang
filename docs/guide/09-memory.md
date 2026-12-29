@@ -18,7 +18,7 @@ Automatic storage works exactly as in C, and so does the danger: a pointer to a 
 ```gamma error
 bad_slice :: fn() -> []u8 {
     local: [16]u8 = ---;
-    return local[..]          // error: returns a slice of a local variable
+    local[..]                 // error: returns a slice of a local variable
 }
 ```
 
@@ -71,8 +71,7 @@ heap_demo :: fn() needs Alloc + Out {
     defer free(buf);
     buf.fill(0);
 
-    print("{} {}\n", p.x, buf.len);   // 11 256
-    return
+    print("{} {}\n", p.x, buf.len)    // 11 256
 }
 ```
 
@@ -88,11 +87,10 @@ The `defer` right after acquisition is Gamma's standard replacement for the `got
 >
 > ```gamma
 > double_free :: fn() needs Alloc {
->     a := list(u8)
->     b := a                  // b shares a's storage
->     a.deinit()
+>     a := list(u8);
+>     b := a;                 // b shares a's storage
+>     a.deinit();
 >     b.deinit()              // undefined behavior: freed twice
->     return
 > }
 > ```
 
@@ -133,7 +131,7 @@ When an allocator cannot provide a block, the function that asked performs `Allo
 
 ```gamma fragment
 serve_one :: fn(req: Request, res: ^Response) -> bool needs Alloc {
-    return with (handler Alloc {
+    with (handler Alloc {
         current() => Alloc.current(),
         exhausted(size, align) => break false,   // answer 500 instead
     }) {
@@ -190,8 +188,7 @@ map_demo :: fn() needs Alloc + Out {
     if age? = ages.get("ada") {         // get returns ?V
         print("ada is {}\n", age)
     }
-    _ = ages.remove("grace");           // remove returns the old value, if any
-    return
+    _ = ages.remove("grace")            // remove returns the old value, if any
 }
 ```
 
@@ -348,7 +345,7 @@ shouted :: fn(name: string) -> string needs Alloc {
     buf := dupe(name);
     defer free(buf);
     buf[0] = '*';
-    return buf[1..]           // error: returned, but the deferred `free` frees `buf` first
+    buf[1..]                  // error: returned, but the deferred `free` frees `buf` first
 }
 
 reuse :: fn() needs Alloc + Out {
@@ -379,7 +376,9 @@ grow :: fn() needs Alloc + Out {
 }
 ```
 
-Memory allocated inside `with a.allocator() { … }` belongs to the arena `a`, so a slice of it is dead after `a.deinit()` (freeing one block of it leaves the others alive). Two lists in one struct are told apart (pushing to `t.a` leaves pointers into `t.b` alone), `clear` keeps the storage, and assigning a new list to `l`, or to a field of what a pointer leads to, leaves the old items alive. The check sees such a replacement where it is written or where a pointer to the place is passed to a call; take a pointer again after replacing what it points into by any other way. A contract can name a field below a parameter, for a type that reuses one buffer and keeps another: `std/csv`'s `next` is `#tied(r.fields)` and `#invalidates(r.buf, r.ends, r.fields)`, so a record kept across the next call of `next` is a compile error, while the header from `header()`, kept in other fields, stays usable. Your own functions need no contracts; add them to a library whose callers should be held to them, and the compiler uses them at every call (§15.7). `gamma lint --warn=missing-invalidates,missing-tied --fix` finds the functions whose bodies imply one and adds it. Without contracts, `gamma lint` still follows what the bodies of the functions you call do, and warns where a pointer may be stale on some path (`stale-element-pointer`).
+Memory allocated inside `with a.allocator() { … }` belongs to the arena `a`, so a slice of it is dead after `a.deinit()` (freeing one block of it leaves the others alive). Two lists in one struct are told apart (pushing to `t.a` leaves pointers into `t.b` alone), `clear` keeps the storage, and assigning a new list to `l`, or to a field of what a pointer leads to, leaves the old items alive. The check sees such a replacement where it is written or where a pointer to the place is passed to a call; take a pointer again after replacing what it points into by any other way.
+
+A contract can name a field below a parameter, for a type that reuses one buffer and keeps another: `std/csv`'s `next` is `#tied(r.fields)` and `#invalidates(r.buf, r.ends, r.fields)`, so a record kept across the next call of `next` is a compile error, while the header from `header()`, kept in other fields, stays usable. Your own functions need no contracts; add them to a library whose callers should be held to them, and the compiler uses them at every call (§15.7). `gamma lint --warn=missing-invalidates,missing-tied --fix` finds the functions whose bodies imply one and adds it. Without contracts, `gamma lint` still follows what the bodies of the functions you call do, and warns where a pointer may be stale on some path (`stale-element-pointer`).
 
 ## What can still go wrong
 

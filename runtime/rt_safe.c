@@ -15,8 +15,9 @@
  * and another thread may free the memory in between. So freed memory (with its shadow and
  * its slot) is reused only after every thread has been, since it was freed, at a point where
  * it is in the middle of no access: the head of a function, or of a loop that does more than
- * compute (GM_SAFE_POLL), or a system or foreign call, which counts as such a point for as long as it lasts. The memory
- * that such a call is using is counted (`uses`) and kept until it returns. This is
+ * compute (GM_SAFE_POLL), or a system or foreign call, which counts as such a point for as long
+ * as it lasts. The memory that such a call is using is counted (`uses`) and kept until it
+ * returns. This is
  * quiescent-state-based reclamation: `gm_safe_epoch` counts the batches of freed memory, and
  * a batch is free when every thread has seen its number. A local lives in a frame that cannot
  * be kept, so its thread waits for the others instead, but only for a local that another

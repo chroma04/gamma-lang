@@ -4,7 +4,7 @@
 /// line, nested lists indented by two spaces:
 ///
 /// ```text
-/// fn 12 escapes 0
+/// fn f@main.gm:1:1 escapes 0
 ///   local 0 n: i64 param
 ///   local 1 s: i64
 ///   temp 0: i64
@@ -14,8 +14,8 @@
 /// ```
 ///
 /// Temporaries are `%N`, locals `lN`, labels `@N`; a constant is its bits and type
-/// (`7:i64`; a float's bits in hex). Each local line shows the source name of a local of the source, and the flags
-/// `param`, `addressed`, `captured` and `synthetic`.
+/// (`7:i64`; a float's bits in hex). The line of a local shows its name in the source (`_` for
+/// one that lowering added) and the flags `param`, `addressed`, `captured` and `synthetic`.
 dump :: fn(s: ^Sema, f: ^const Func, label: string) -> string needs Alloc {
     d := Dumper(s: s, f: f, out: list(u8));
     d.line(0, str.format("fn {} escapes {}", label, f.escapes));

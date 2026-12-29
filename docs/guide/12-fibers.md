@@ -2,7 +2,7 @@
 
 [Contents](README.md) · [Previous: Compile time](11-compile-time.md) · [Next: Safety](13-safety.md)
 
-The `fn` and `esc` operation kinds from [chapter 7](07-effects.md) either return or exit. The third kind, **`ctl`**, lets the handler *suspend* the code that performed the operation and decide later whether and when to continue it. That is the mechanism behind coroutines, generators, async I/O and schedulers, and it is how C programmers who need them end up hand-writing state machines, or reaching for `ucontext` and `makecontext`.
+The `fn` and `esc` operation kinds from [chapter 7](07-effects.md) either return or exit. The third kind, **`ctl`**, lets the handler *suspend* the code that performed the operation and decide later whether and when to continue it. That is the mechanism behind coroutines, generators, async I/O and schedulers. A C programmer who needs these has to write state machines by hand, or reach for `ucontext` and `makecontext`.
 
 Suspended code needs a stack of its own, so handlers for `ctl` operations are installed together with a stack that **you provide**. Suspension is a stack switch. Nothing is allocated implicitly.
 
@@ -211,7 +211,7 @@ run_two :: fn(main_stack, stack_a, stack_b: []u8) -> u32 {
         spawn_task(worker, &b, stack_b);
         Sched.join()
     }
-    return a.ticks + b.ticks                  // 4
+    a.ticks + b.ticks                         // 4
 }
 ```
 
@@ -271,7 +271,6 @@ To `return` or `break` out of the consumer's code, write the scope yourself with
 - `defer` statements cannot perform `ctl` operations. If a handler or callback does it for them while the fiber is being cancelled, the program traps, as it does when a fiber suspended inside a `defer` is cancelled.
 - Debug and Checked builds check each call against the fiber's stack, so running out of it traps instead of overwriting other memory. The compiler keeps the lowest 8 KiB of a fiber stack in reserve for reporting the overflow, so `@min_stack` (16 KiB) leaves room for only a few calls; give fibers that do real work tens of kilobytes or more.
 - Safe builds run a fiber on memory of their own, a little larger than `stack` (on freestanding targets on `stack` itself, which the program then cannot access while the fiber runs), so nothing the program writes through `stack` can damage the fiber. Running out of stack traps there too, and so does a pointer into a finished fiber's stack.
-- A pull-style generator over any iterator is `std/fiber/generator` (above); the core library does not provide one.
 
 > **Common mistakes.**
 >

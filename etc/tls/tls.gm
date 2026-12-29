@@ -295,7 +295,7 @@ pub use_identity :: fn(cfg: ^const Config, cert_pem: string, key_pem: string) ->
 }
 
 /// Offers (client) or accepts (server) these application protocols, in order of preference,
-/// such as `"h2"` and `"http/1.1"`. Each name is 1 to 255 bytes.
+/// such as `"h2"` and `"http/1.1"`. Each name is 1 to 255 bytes (`.Ssl(0)` otherwise).
 /// A server picks the first protocol of its own list that the client offers, and goes on
 /// without one if none matches.
 pub set_alpn :: fn(cfg: ^Config, protocols: []const string) -> Error!() needs Sys + Alloc {
@@ -350,7 +350,8 @@ pub Conn :: struct {
 
 /// Starts a client connection over the open socket `s` to the server named `host` (used for
 /// SNI and to check the certificate). The handshake happens on the first `read` or `write`,
-/// or when you call `handshake`.
+/// or when you call `handshake`. With an empty `host` no name is checked: any certificate
+/// from a trusted authority is accepted.
 pub client_over :: fn(cfg: ^const Config, s: net.Socket, host: string) -> Error!Conn needs Sys + Alloc {
     conn := try new_conn(cfg, s);
     errdefer conn.release();
@@ -463,7 +464,8 @@ pub handshake :: fn(conn: ^Conn) -> Error!() needs Net + Sys {
 }
 
 /// Reads decrypted bytes into `buf`: at least one, or 0 once the peer has closed the
-/// connection.
+/// connection (or if `buf` is empty). A close without TLS's close notification also gives 0,
+/// so check lengths if a cut-off stream matters.
 pub read :: fn(conn: ^Conn, buf: []u8) -> Error!usize needs Net + Sys {
     if buf.len is 0 or conn.eof { return 0 }
     try conn.handshake();

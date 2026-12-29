@@ -28,10 +28,12 @@ pub Code :: struct {
     pub fails: List((u32, i64)),
 }
 
-/// Up to `at` in the code, the prologue has saved register `reg`, an SSE register `n` bytes
-/// from the stack pointer, another by a push; or made a frame of `n` bytes (`NOREG`). On AArch64
-/// every register is saved `n` bytes from the stack pointer, if `two` with the one after it, but
-/// the frame pointer: with the return address in a new frame of `n` bytes, or set if `n` is 0.
+/// A step of a prologue or an epilogue, done up to `at` in the code. It saves register `reg`, or
+/// with `NOREG`, makes a frame of `n` bytes. On x86-64, an SSE register is saved `n` bytes from
+/// the stack pointer and any other by a push. On AArch64, a register is saved `n` bytes from the
+/// stack pointer, with `two` together with the one after it. The frame pointer is special there:
+/// with `n` above 0, it is saved with the return address in a new frame of `n` bytes; with `n` 0,
+/// it is set.
 pub Unwind :: struct {
     at: u32,
     reg: u8,
@@ -186,9 +188,10 @@ emit_with :: fn(m: ^Module, f: ^Fn, ra: ^const Regs, far: bool) -> ?Code needs A
         if (frame / 8 + ints) % 2 is 0 { frame += 8 }
         if not calls and at is 0 { frame = 0 }
     } else {
-        // The frame pointer and the return address are saved with the others.
-        // (So they are on Windows for a large frame, which the prologue calls a function for if it
-        // is of a page; and what tells the system where the return address is reaches 504 bytes.)
+        // A function that makes calls or saves registers saves the frame pointer and the return
+        // address with them. On Windows, so does one with a large frame: a frame of a page takes a
+        // call in the prologue, and what tells the system where the return address is reaches 504
+        // bytes.
         if called or n > 0 or (f.os is .Windows and at > 496) { area = (n + 3) / 2 * 16 } else if calls and at > 0 {
             link_at = (at + 7) / 8 * 8;
             at = link_at + 8

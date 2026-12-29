@@ -19,7 +19,7 @@ control_decls :: fn(g: ^const Gen, r: ^rng.Rng) -> string needs Alloc {
     s.write("ps_sum :: fn(ps: []const P) -> u64 {{\n    t: u64 = 0;\n    for p in ps {{ t = (((t *% 7) +% {}) +% {}) +% {} }}\n    return t\n}}\n", to_u64(pf[0], "p.a"), to_u64(pf[1], "p.b"), to_u64(pf[2], "p.c"));
     s.write("ps_bump :: fn(ps: []P, k: u8) {{\n    for i in 0..ps.len {{\n        ps[i].a = ps[i].a +% {};\n        ps[i].c = ps[i].c ~ {}\n    }}\n    if ps.len > 1 {{ ps.swap(0, ps.len - 1) }}\n}}\n", from_u8(pf[0], "k"), wrap_to(pf[1], pf[2], "ps[i].b"));
     // An iterator with a result whose `defer`s record when its frames are left. Its
-    // `errdefer` runs when a consumer leaves early, which unwinds it (spec 8.8).
+    // `errdefer` runs when a consumer leaves early, which unwinds it (§8.8).
     s.write("it_walk :: fn(n: u8, log: ^u64) -> u32 needs Yield(u8) {{\n    defer log^ = (log^ *% 31) +% 7;\n    errdefer log^ = (log^ *% 43) +% 11;\n    total: u32 = 0;\n    for i in 0..n {{\n        defer log^ = (log^ *% 31) +% u64(i);\n        total +%= u32(i);\n        yield(i *% {})\n    }}\n    return total\n}}\n", 1 + r.below(5));
     d := Dfr(r: r, out: list(u8), loops: list(DLoop));
     d.out.extend("dfr :: fn(k: u8, v: u32, log: ^u64) -> Er!u32 {\n    acc: u32 = v;\n");

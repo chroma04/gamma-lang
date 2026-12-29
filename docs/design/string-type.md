@@ -3,7 +3,7 @@
 **Status: decided and implemented.** `string` stays an alias for `[]const u8` (§5.1, §5.8).
 The one ambiguity the alias causes, printing byte data, is settled by the format spec
 (section 6, §21.6.1).
-[Generics and traits](generics-and-traits.md#rejected-alternatives) records the decision; this note keeps the evidence.
+[Generics and traits](generics-and-traits.md#rejected-alternatives) records the decision; this document keeps the evidence.
 
 ## 1. The question
 

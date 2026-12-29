@@ -97,7 +97,7 @@ A binary built this way finds the standard library in the `lib/std` directory of
 ## The `gamma` tool
 
 ```text
-gamma run hello.gm         compile the program through C and run it (--backend=interp: interpret)
+gamma run hello.gm         compile the program and run it (--backend=interp: interpret it)
 gamma build hello.gm       compile it to a native executable `hello` (-o picks the name; for a directory `app`: `app/app`)
 gamma check hello.gm       type-check without running
 gamma fix hello.gm         apply the fixes the compiler's errors suggest, where there is one
@@ -127,7 +127,7 @@ A program is a single `.gm` file or a directory of `.gm` files (one module). Arg
 
 The specification and a primer come with the tool. Diagnostics cite the rule they apply by its section number, as in `(§7.6)`, and `gamma spec 7.6` prints that section; `gamma spec` alone lists the chapters and sections, `gamma spec --toc 12` the sections inside one, and `gamma spec --search "effect set"` the lines about a subject, best first: those that contain every word, in any order, as the start of a longer word (`trap` finds `traps`) or as a common synonym (`minimum` finds `smallest`), or else the closest lines. A query with other characters than letters, digits and spaces, such as `--search "args:"`, finds that text exactly. `gamma primer` prints [a few pages](../primer.md) that cover the rules most likely to surprise a programmer who knows other languages, the idioms used all the time and the commands of the tool; it is written so that a coding agent can read it before working on Gamma code, and `gamma new` adds an `AGENTS.md` to a package that points such agents at it.
 
-`gamma run` compiles the program and runs it. On x86-64 Linux a Debug build, the default, goes straight to machine code in a fraction of a second. Elsewhere, and in the other modes, it goes through C: the first run pays for a C compilation (around a second), and later runs of the same program reuse the executable, which is kept in the cache directory described below. `gamma run --backend=interp` interprets the program instead: it needs no C compiler and starts at once, but runs roughly 10 to 100 times slower than compiled code, and it cannot run a program that calls foreign C code or uses inline assembly. `--backend=native` (x86-64 and AArch64 Linux) and `--backend=c` choose the compiler's way for any mode. The [back ends](native-backend.md) give the same output.
+`gamma run` compiles the program and runs it. A Debug build (the default mode) for x86-64 Linux goes straight to machine code, by the native back end, in a fraction of a second. Other targets and modes go through C, and so do builds that set `CFLAGS` and programs that need something the native back end lacks. There the first run pays for a C compilation (around a second), and later runs of the same program reuse the executable, which is kept in the cache directory described below. `gamma run --backend=interp` interprets the program instead: it needs no C compiler and starts at once, but runs roughly 10 to 100 times slower than compiled code, and it cannot run a program that calls foreign C code or uses inline assembly. `--backend=native` asks for machine code in any mode (on x86-64 and AArch64 Linux, macOS and Windows, and for WASI), and `--backend=c` asks for C. All [back ends](native-backend.md) give the same output.
 
 ### The REPL
 
@@ -178,7 +178,7 @@ The REPL does not resolve package dependencies, and a program that needs the C b
 
 ### Build modes
 
-The specification defines three build modes: **Debug** (all checks, plus extra diagnostics such as poisoning freed memory), **Checked** (all checks, optimized) and **Fast** (checks removed, optimized), and an optional fourth, **Safe** (all checks, and every memory access checked natively via invisible capabilities). They are covered in [chapter 13](13-safety.md). How you select a mode is up to the implementation; the tool takes `--mode=debug|checked|safe|fast` (debug is the default) on `run`, `build` and `test`. The mode selects which checks are compiled in and whether frees are checked. The C back end optimizes Checked, Safe and Fast builds fully; Debug builds are optimized lightly so that they compile quickly (and not at all with debug information, below). Debug builds also reuse a precompiled copy of the runtime, and `gamma run` reuses the executables of programs it has built, both kept in `~/.cache/gamma` (set `GAMMA_CACHE_DIR` to use another directory, or to an empty value to turn the cache off; `gamma cache dir` prints the location and `gamma cache clean` empties it). A package can also set a mode and C compiler options per build in `gamma.toml` and pick them with `--profile=<name>` ([chapter 15](15-packages.md)).
+The specification defines three build modes: **Debug** (all checks, plus extra diagnostics such as poisoning freed memory), **Checked** (all checks, optimized) and **Fast** (checks removed, optimized), and an optional fourth, **Safe** (all checks, and every memory access checked natively via invisible capabilities). They are covered in [chapter 13](13-safety.md). How you select a mode is up to the implementation; the tool takes `--mode=debug|checked|safe|fast` (debug is the default) on `build`, `run`, `test`, `bench` and `repl`. The mode selects which checks are compiled in and whether frees are checked. The C back end optimizes Checked, Safe and Fast builds fully; Debug builds are optimized lightly so that they compile quickly (and not at all with debug information, below). Debug builds also reuse a precompiled copy of the runtime, and `gamma run` reuses the executables of programs it has built, both kept in `~/.cache/gamma` (set `GAMMA_CACHE_DIR` to use another directory, or to an empty value to turn the cache off; `gamma cache dir` prints the location and `gamma cache clean` empties it). A package can also set a mode and C compiler options per build in `gamma.toml` and pick them with `--profile=<name>` ([chapter 15](15-packages.md)).
 
 ### Debugging native code
 
@@ -209,7 +209,7 @@ Two differences are visible to programs. `@target.os` is `.Windows` and `c_long`
 
 ### The C compiler and cross-compiling
 
-Native builds use the C compiler named by the environment variable `CC`, which may include arguments. Without `CC`, Debug builds use `cc`, and Checked and Fast builds use `clang` if it is installed (except on Windows), since it compiles large programs faster and the result usually runs faster too; otherwise they use `cc` as well. `CFLAGS` adds compiler options after the tool's own, so they can override them, and `LDFLAGS` adds linker options. Quotes and backslashes work as in a shell, so a path with spaces can be quoted. On Windows a backslash is an ordinary character (so `C:\msys64\ucrt64\bin\gcc.exe` works as written) except before a double quote, as in the Windows command line.
+Compiled builds use the C compiler named by the environment variable `CC`, which may include arguments. (The native back end needs it too, to compile the runtime and to link.) Without `CC`, Debug builds use `cc`, and Checked, Safe and Fast builds use `clang` if it is installed (except on Windows), since it compiles large programs faster and the result usually runs faster too; otherwise they use `cc` as well. `CFLAGS` adds compiler options after the tool's own, so they can override them, and `LDFLAGS` adds linker options. Quotes and backslashes work as in a shell, so a path with spaces can be quoted. On Windows a backslash is an ordinary character (so `C:\msys64\ucrt64\bin\gcc.exe` works as written) except before a double quote, as in the Windows command line.
 
 When `CC` or `CFLAGS` selects another target, the program is compiled for that target: the tool asks the compiler which machine it targets, and `@target` (`@target.arch`, `@target.os`, `@target.endian`, `@target.ptr_bits`) and the layouts of types follow it. Any C compiler that can cross-compile works:
 
@@ -219,15 +219,15 @@ CC="clang --target=aarch64-linux-gnu --sysroot=/path/to/sysroot" gamma build hel
 CC=aarch64-linux-gnu-gcc LDFLAGS=-static gamma build hello.gm
 ```
 
-`gamma check` and `gamma run` follow the same target, so `CC=… gamma check` checks the target-specific branches of `when`. The C back end needs a target with `__int128` (a 64-bit one, WebAssembly (see [below](#webassembly-wasi)), or with clang any 32-bit target other than x86, for which `gamma` passes clang `-fforce-enable-int128`; gcc has `__int128` only on 64-bit targets) and, for a hosted program, threads (POSIX threads, or the Win32 API on Windows; `--target=x86_64-w64-mingw32` with a MinGW-w64 cross compiler builds Windows executables from any host). Little- and big-endian targets both work (`s390x` is tested), and so do 32-bit Arm and RISC-V Linux with clang (`CC="clang --target=arm-linux-gnueabihf"`, or `CC="zig cc -target riscv32-linux-musl"`); `f16` also needs a C compiler with `_Float16`, which GCC lacks for s390x.
+`gamma check` and `gamma run` follow the same target, so `CC=… gamma check` checks the target-specific branches of `when`. The C back end needs a target with `__int128`: a 64-bit one, WebAssembly (see [below](#webassembly-wasi)), or with clang any 32-bit target other than x86, for which `gamma` passes clang `-fforce-enable-int128` (gcc has `__int128` only on 64-bit targets). A hosted program also needs threads: POSIX threads, or the Win32 API on Windows. `--target=x86_64-w64-mingw32` with a MinGW-w64 cross compiler builds Windows executables from any host. Little- and big-endian targets both work (`s390x` is tested), and so do 32-bit Arm and RISC-V Linux with clang (`CC="clang --target=arm-linux-gnueabihf"`, or `CC="zig cc -target riscv32-linux-musl"`); `f16` also needs a C compiler with `_Float16`, which GCC lacks for s390x.
 
-**`--target=<triple>`** (accepted by `check`, `run`, `test` and `build`) names the machine to compile for and picks the compiler for it:
+**`--target=<triple>`** (accepted by `check`, `build`, `run`, `test`, `bench`, `lint` and `fix`) names the machine to compile for and picks the compiler for it:
 
 - With `CC` unset, the compiler is `<triple>-gcc` if that is on `PATH` (as installed by Debian's `gcc-s390x-linux-gnu` and similar packages), and otherwise `clang --target=<triple>` if `clang` is.
 - With `CC` set, it is used as written, except that `--target=<triple>` is appended when it is clang (`-target <triple>` for `zig cc`) and names no target itself. A gcc in `CC` has to be the cross compiler for the triple already.
 - `CFLAGS` and `LDFLAGS` apply as usual.
 
-Either way the compiler is asked which machine it targets, and the build stops with an error if that is not the triple's architecture, byte order and operating system (`gamma build --target=s390x-linux-gnu` with a compiler for AArch64 is an error, not a wrong executable). `--target` cannot be combined with `--mode=safe`.
+Either way the compiler is asked which machine it targets, and the build stops with an error if that is not the triple's architecture, byte order and operating system (`gamma build --target=s390x-linux-gnu` with a compiler for AArch64 is an error, not a wrong executable).
 
 ```text
 LDFLAGS=-static gamma build --target=s390x-linux-gnu hello.gm
@@ -357,7 +357,7 @@ $ gamma test squares.gm
 test "squares" ... ok
 test "cubes" ... FAILED
     expected: 10
-    actual:   9
+    actual:   8
     expectation failed: the values differ
       at squares.gm:9:5 in test "cubes"
         expect_eq(cube(2), 10)

@@ -1,8 +1,7 @@
-// Expressions, places and coercions.
+// Helpers of the translation of LIR (`lirc.gm`): values and their pieces, literals, formatted
+// output, places, coercions and the `in` operator.
 //
-// `expr` emits the statements an expression needs and returns a C expression for its
-// value (usually a temporary). Operands are evaluated into temporaries in order, so
-// evaluation order is the program's.
+// A value is a C expression (usually a temporary) with its type (`ValTy`).
 
 ratio :: import "../ratio"
 
@@ -351,7 +350,8 @@ WriteTo :: enum {
     Fn(ValTy),
 }
 
-/// Formatted output of the template `pieces`/`specs` with the values at the addresses
+/// For a sink that is an operation: the helper that performs it with a string (`out_stub`).
+/// `null` for any other sink.
 write_out_stub :: fn(fg: ^FnGen, sink: WriteTo, str_ty: Ty) -> ?string needs sema.Load {
     .Perform(effect_, op) = sink else return null;
     id := fg.g.effect_id(&effect_);
@@ -369,6 +369,7 @@ write_str_call :: fn(fg: ^FnGen, val: string, ptr_cast: string, call_prefix: str
     str.format("(GM_LD(uintptr_t, {}{} + {}) != 0 && {}GM_LD(void *, {}), GM_LD(uintptr_t, {}{} + {}){})", ptr_cast, val, p, call_prefix, val, ptr_cast, val, p, call_suffix)
 }
 
+/// Formatted output of the template `pieces`/`specs` with the values at the addresses
 /// `vals` (of types `tys`) to `sink`; traps report `span`.
 write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const []const u8, specs: []const tir.FmtSpec, tys: []const Ty, vals: []const string) -> Unsup!string needs sema.Load {
     str_ty := fg.g.ty.string_ty();

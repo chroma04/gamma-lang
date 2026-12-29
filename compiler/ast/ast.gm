@@ -302,8 +302,7 @@ pub ExprKind :: enum {
     Error,
 }
 
-// The payloads of several fields are structs, named as the variants with fields they
-// belong to.
+// A variant with several fields has a struct as its payload, named after the variant.
 
 pub ElseExpr :: struct {
     pub lhs: ^Expr,
@@ -535,7 +534,7 @@ pub Param :: struct {
     pub names: []Ident,
     /// Declared with `::`: a compile-time value parameter (§16.5).
     pub comptime: bool,
-    /// Declared `name: ..T`: a rest parameter (§11.3).
+    /// Declared `name: ..T`: a rest parameter (§11.2).
     pub rest: bool,
     pub ty: ?^Expr,
     pub default: ?^Expr,

@@ -17,7 +17,7 @@
 //!         y := b.next() or break;
 //!         total += x * y
 //!     }
-//!     return total
+//!     total
 //! }
 //!
 //! STACK :: 64 * 1024
@@ -91,7 +91,7 @@
 //!         }
 //!         gen.Pull.finish()
 //!     }
-//!     return null
+//!     null
 //! }
 //!
 //! STACK :: 64 * 1024

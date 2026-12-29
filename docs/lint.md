@@ -43,8 +43,8 @@ CI as `gamma lint -D .` (every warning is an error).
 
 Many warnings carry a fix: an unused variable becomes `_`, `x is true` becomes `x`,
 `else { if c {…} }` becomes `else if c {…}`. `gamma lint --fix` applies every warning's
-fix to the package's files, checks the program again and repeats until no fix is left
-(one fix can uncover another), then prints the warnings that remain. Fixes are meant
+fix to the package's files, checks the program again and repeats, for up to ten rounds, until no fix
+is left (one fix can uncover another), then prints the warnings that remain. Fixes are meant
 not to change what a program does. If the program does not compile after a round of fixes, the round is
 undone and the fixes are tried one at a time, leaving out those after which it does not
 compile; the summary says how many were left out.

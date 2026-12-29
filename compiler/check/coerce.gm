@@ -95,8 +95,9 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
 }
 
 /// `e` coerced to `target` by a coercion that computes a value rather than taking steps: an
-/// array as a slice of it, an optional pointer to one as an optional slice, an `#soa` pointer or slice, the slice that a struct embeds. Any
-/// number of wrapping steps may follow (§6.4). `null` for the other coercions.
+/// array as a slice of it, an optional pointer to one as an optional slice, an `#soa` pointer
+/// or slice, the slice that a struct embeds. Any number of wrapping steps may follow (§6.4).
+/// `null` for the other coercions.
 special_coercion :: fn(cx: ^FnCx, e: ^Expr, src, target: Ty) -> ?^Expr needs Load {
     tys := &cx.s.tys;
     match tys.kind(target) {
@@ -234,7 +235,8 @@ base_coercion :: fn(s: ^Sema, src, target: Ty) -> ?tir.Coercion needs Alloc {
             return if same and na is not nb and (na.len is 0 or nb.len is 0) => tir.Coercion.TupleRename else null
         }
         .Optional(a) => if .Optional(b) = tys.kind(target) {
-            // A slice is not one pointer, so `?^[N]T` → `?[]T` is not a step (`special_coercion`).
+            // A slice is not one pointer, so `?^[N]T` → `?[]T` is not a step
+            // (`special_coercion`).
             if s.is_nullable_pointer(a) { return if tys.kind(b) is not .Slice(_) and pointer_coercion(s, a, b) => tir.Coercion.InOptional else null }
             if adds_const(s, a, b) { return .PtrToPtr }
         }
@@ -265,8 +267,9 @@ base_coercion :: fn(s: ^Sema, src, target: Ty) -> ?tir.Coercion needs Alloc {
 
 /// Whether `src` becomes `target` only by gaining `const` (§5.5), possibly inside
 /// optionals and results and behind pointers that are `const` in `target` (through others, a
-/// pointer without the `const` could be replaced by one that needs it): the two have one representation, so the coercion also applies
-/// inside a `?` or `!` (§6.4), as `?[]u8` → `?string`.
+/// pointer without the `const` could be replaced by one that needs it): the two have one
+/// representation, so the coercion also applies inside a `?` or `!` (§6.4), as `?[]u8` →
+/// `?string`.
 adds_const :: fn(s: ^Sema, src, target: Ty) -> bool {
     tys := &s.tys;
     match tys.kind(src) {

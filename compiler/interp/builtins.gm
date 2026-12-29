@@ -73,8 +73,8 @@ array_ptr_to_slice :: fn(m: ^Machine, ptr_ty: Ty, b: []const u8, dst: []u8) need
 // Conversions
 // ---------------------------------------------------------------------------------
 
-/// `Convert`, `Trunc`, `Narrow`, `Round`, `Floor`, `Ceil`, `Checked` and `Sat`: the value `b` of type
-/// `src_ty` converted to `dst_ty` (the optional of the target for `Checked`).
+/// `Convert`, `Trunc`, `Narrow`, `Round`, `Floor`, `Ceil`, `Checked` and `Sat`: the value
+/// `b` of type `src_ty` converted to `dst_ty` (the optional of the target for `Checked`).
 convert :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, src_ty, dst_ty: Ty, b: []const u8, dst: []u8) -> Flow!() needs Alloc {
     target := if op is .Checked => m.opt_inner(dst_ty) else dst_ty;
     is_float := false;

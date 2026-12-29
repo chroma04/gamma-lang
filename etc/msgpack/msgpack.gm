@@ -20,8 +20,9 @@
 //! }
 //! ```
 //!
-//! The writer picks the smallest encoding for each value. Parsed strings and binaries
-//! borrow the input; the tree's arrays live in the document's memory.
+//! The writer picks the smallest encoding for integers and lengths; a float is as wide as
+//! the function called. Parsed strings and binaries borrow the input; the tree's arrays live
+//! in the document's memory.
 
 arena :: import "std/arena"
 
@@ -182,7 +183,8 @@ pub ext :: fn(out: ^List(u8), kind: i8, data: []const u8) needs Alloc {
     out.extend(data)
 }
 
-/// Appends a parsed value again (re-encoding it in the smallest form).
+/// Appends a parsed value again, with integers and lengths in their smallest form and
+/// floats as 64-bit.
 pub value :: fn(out: ^List(u8), v: Value) needs Alloc {
     match v {
         .Nil => nil(out),

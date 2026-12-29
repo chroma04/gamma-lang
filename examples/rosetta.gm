@@ -1,6 +1,6 @@
 //! Classic small programming tasks, in the style of Rosetta Code: each is a short function
-//! that solves one well-known problem the way Gamma code is usually written, with a test
-//! that checks it. `main` runs them all.
+//! that solves one well-known problem the way Gamma code is usually written, most with a
+//! test that checks it. `main` runs them all.
 //!
 //! Run from the examples/ directory:
 //!

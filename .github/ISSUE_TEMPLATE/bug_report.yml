@@ -55,9 +55,10 @@ body:
     id: backend
     attributes:
       label: Back end
-      description: Does the problem appear with the interpreter, the C back end, or both?
+      description: Does the problem appear with the interpreter, the C back end, the native back end, or several?
       options:
         - Not sure / not applicable
         - Interpreter only
         - C back end only
-        - Both
+        - Native back end only
+        - More than one

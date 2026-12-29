@@ -158,7 +158,7 @@ pub gcd :: fn(a, b: Int) -> Int needs Alloc {
     r
 }
 
-/// `a <<% n`.
+/// `a` times 2^`n`.
 pub shl :: fn(a: Int, n: u64) -> Int needs Alloc {
     r := copy(a);
     r.v.shl(n.to(usize));

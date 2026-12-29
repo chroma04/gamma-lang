@@ -17,23 +17,23 @@ arena :: import "std/arena"
 
 // Counts the lines of a file. The signature says everything it touches.
 count_lines :: fn(path: string) -&gt; IoError!usize needs Fs + Alloc {
-    text := try fs.read_all(path)          // from the current allocator
-    defer free(text)
-    n: usize = 0
+    text := try fs.read_all(path);         // from the current allocator
+    defer free(text);
+    n: usize = 0;
     for b in bytes(text) { if b is '\n' { n += 1 } }
-    return n
+    n
 }
 
 main :: fn() -&gt; IoError!() needs Fs + Alloc + Out {
-    scratch := arena.new()                 // you choose where memory comes from
-    defer scratch.deinit()
-    with scratch.allocator() {
+    scratch := arena.new();                // you choose where memory comes from
+    defer scratch.deinit();
+    with &amp;scratch {
         print("{} lines\n", try count_lines("README.md"))
     }
 }
 
 test "counts lines" {                      // tests get an in-memory file system
-    ok(fs.write_all("notes.txt", "one\ntwo\n"))
+    ok(fs.write_all("notes.txt", "one\ntwo\n"));
     expect_eq(ok(count_lines("notes.txt")), 2)
 }</code></pre>
   <ul class="notes">
@@ -68,29 +68,29 @@ test "counts lines" {                      // tests get an in-memory file system
 }
 
 connect :: fn(host: string) -&gt; bool needs Log {
-    Log.log(host)
-    return host.len &gt; 0
+    Log.log(host);
+    host.len &gt; 0
 }
 
 main :: fn() needs Out {
     // In production: print the messages.
-    printer :: handler Log { log(msg) =&gt; print("log: {}\n", msg) }
+    printer :: handler Log { log(msg) =&gt; print("log: {}\n", msg) };
     with printer { _ = connect("example.org") }
 
     // In a test, or when it does not matter: drop them.
-    quiet :: handler Log { log(msg) =&gt; {} }
-    ok := with quiet { connect("") }
+    quiet :: handler Log { log(msg) =&gt; {} };
+    ok := with quiet { connect("") };
     print("ok = {}\n", ok)
 }</code></pre>
-    <a class="try" href="{{root}}playground.html#code=TG9nIDo6IGVmZmVjdCB7CiAgICBsb2c6IGZuKG1zZzogc3RyaW5nKQp9Cgpjb25uZWN0IDo6IGZuKGhvc3Q6IHN0cmluZykgLT4gYm9vbCBuZWVkcyBMb2cgewogICAgTG9nLmxvZyhob3N0KQogICAgcmV0dXJuIGhvc3QubGVuID4gMAp9CgptYWluIDo6IGZuKCkgbmVlZHMgT3V0IHsKICAgIC8vIEluIHByb2R1Y3Rpb246IHByaW50IHRoZSBtZXNzYWdlcy4KICAgIHByaW50ZXIgOjogaGFuZGxlciBMb2cgeyBsb2cobXNnKSA9PiBwcmludCgibG9nOiB7fVxuIiwgbXNnKSB9CiAgICB3aXRoIHByaW50ZXIgeyBfID0gY29ubmVjdCgiZXhhbXBsZS5vcmciKSB9CgogICAgLy8gSW4gYSB0ZXN0LCBvciB3aGVuIGl0IGRvZXMgbm90IG1hdHRlcjogZHJvcCB0aGVtLgogICAgcXVpZXQgOjogaGFuZGxlciBMb2cgeyBsb2cobXNnKSA9PiB7fSB9CiAgICBvayA6PSB3aXRoIHF1aWV0IHsgY29ubmVjdCgiIikgfQogICAgcHJpbnQoIm9rID0ge31cbiIsIG9rKQp9Cg">Run in the playground</a>
+    <a class="try" href="{{root}}playground.html#code=TG9nIDo6IGVmZmVjdCB7CiAgICBsb2c6IGZuKG1zZzogc3RyaW5nKQp9Cgpjb25uZWN0IDo6IGZuKGhvc3Q6IHN0cmluZykgLT4gYm9vbCBuZWVkcyBMb2cgewogICAgTG9nLmxvZyhob3N0KTsKICAgIGhvc3QubGVuID4gMAp9CgptYWluIDo6IGZuKCkgbmVlZHMgT3V0IHsKICAgIC8vIEluIHByb2R1Y3Rpb246IHByaW50IHRoZSBtZXNzYWdlcy4KICAgIHByaW50ZXIgOjogaGFuZGxlciBMb2cgeyBsb2cobXNnKSA9PiBwcmludCgibG9nOiB7fVxuIiwgbXNnKSB9OwogICAgd2l0aCBwcmludGVyIHsgXyA9IGNvbm5lY3QoImV4YW1wbGUub3JnIikgfQoKICAgIC8vIEluIGEgdGVzdCwgb3Igd2hlbiBpdCBkb2VzIG5vdCBtYXR0ZXI6IGRyb3AgdGhlbS4KICAgIHF1aWV0IDo6IGhhbmRsZXIgTG9nIHsgbG9nKG1zZykgPT4ge30gfTsKICAgIG9rIDo9IHdpdGggcXVpZXQgeyBjb25uZWN0KCIiKSB9OwogICAgcHJpbnQoIm9rID0ge31cbiIsIG9rKQp9Cg">Run in the playground</a>
   </div>
 </div>
 
 <h2 class="section-title">One tool</h2>
-<p class="section-lede">The reference implementation is a single binary. The interpreter starts at once; the C and Cranelift back ends give the same results, faster.</p>
-<pre class="code lang-sh"><code>gamma run main.gm                         <span class="c"># check and interpret: no C compiler needed</span>
-gamma build main.gm -o main               <span class="c"># compile through C: Debug, Checked, Fast or Safe</span>
-gamma run --backend=cranelift main.gm     <span class="c"># compile with Cranelift: builds several times faster</span>
+<p class="section-lede">The reference implementation is a single binary. The interpreter starts at once; the C and native back ends give the same results, faster.</p>
+<pre class="code lang-sh"><code>gamma run --backend=interp main.gm        <span class="c"># check and interpret: no C compiler needed</span>
+gamma build main.gm -o main               <span class="c"># an executable: Debug, Checked, Fast or Safe</span>
+gamma run --backend=native main.gm        <span class="c"># straight to machine code: builds several times faster</span>
 gamma build --target=wasm32-wasi main.gm  <span class="c"># cross-compile, WebAssembly included</span>
 gamma test --coverage                     <span class="c"># tests get a fake clock and an in-memory file system</span>
 gamma fmt · lint · fix                    <span class="c"># one style, warnings with fixes, compiler-suggested edits</span>
@@ -100,7 +100,7 @@ gamma lsp · doc · repl                    <span class="c"># editor support, AP
 <h2 class="section-title" id="install">Install</h2>
 <p class="section-lede">Prebuilt binaries for Linux, macOS and Windows are attached to each <a href="https://github.com/chroma04/gamma-lang/releases">release</a>. The installer puts <code>gamma</code> and its standard library in <code>~/.gamma</code>:</p>
 <pre class="code lang-sh"><code>curl -fsSL https://github.com/chroma04/gamma-lang/releases/latest/download/install.sh | sh</code></pre>
-<p class="section-lede">On Windows, in PowerShell: <code>irm https://github.com/chroma04/gamma-lang/releases/latest/download/install.ps1 | iex</code>. To build from source you need only a C compiler: <code>bootstrap/build.sh</code>. Native builds need a C compiler; the interpreter does not.</p>
+<p class="section-lede">On Windows, in PowerShell: <code>irm https://github.com/chroma04/gamma-lang/releases/latest/download/install.ps1 | iex</code>. To build from source you need only a C compiler: <code>bootstrap/build.sh</code>. Compiling a program needs a C compiler; the interpreter does not.</p>
 
 <h2 class="section-title">Read on</h2>
 <div class="links">

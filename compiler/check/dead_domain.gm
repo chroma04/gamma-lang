@@ -24,8 +24,8 @@
 // pointer read from a field of a root is *stored* there; the result of a call of a function
 // declared `#tied(p)` is in the memory *owned* there, and allocations directly inside
 // `with E`, for an allocator `E` owned there, are in its *region*. Freeing a stored pointer
-// kills its copies, and not the rest of what the place owns; a call of a function declared `#invalidates(p)`
-// kills all that is stored and owned at or below the argument's place.
+// kills its copies, and not the rest of what the place owns; a call of a function declared
+// `#invalidates(p)` kills all that is stored and owned at or below the argument's place.
 
 /// What kind of object a dead-value anchor identifies.
 DvAnchorKind :: enum {

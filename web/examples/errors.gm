@@ -1,5 +1,5 @@
 //! Failures are values: `?T` may be absent, `E!T` may be an error of type `E`. `try`
-//! passes an error up, widening it into the caller's error type; `else` supplies a default.
+//! passes an error up, widening it into the caller's error type; `or` supplies a default.
 
 ParseError :: enum { Empty, BadDigit(usize), TooLarge }
 

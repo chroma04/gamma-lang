@@ -288,7 +288,7 @@ lower_main :: fn(g: ^Gen, entries: []const u32, select: bool, objects: u32) -> U
 }
 
 /// The symbol for the code of exported function number `k`, whose name is `name`, in WebAssembly.
-/// (What the host calls, `lower_export` makes.)
+/// (What the host calls, `lower_exports` makes.)
 export_sym :: fn(g: ^Gen, k: usize, name: string) -> u32 needs Alloc {
     s := g.m.add_sym(Sym(name: str.format("{} (C)", name), kind: .Code));
     g.exports.push((s, k));

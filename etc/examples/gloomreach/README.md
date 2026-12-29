@@ -28,8 +28,8 @@ gamma build . -o gloomreach --mode=fast
 | F11 | full screen |
 | Esc | pause (Q then quits) |
 
-Find the green-lit switch on each level to leave it. Husks claw, gunners shoot from a
-distance, brutes do both. Green barrels burst when shot, and acid burns.
+Find the red-lit switch on each level to leave it; it turns green when pressed.
+Husks claw, gunners shoot from a distance, brutes do both. Green barrels burst when shot, and acid burns.
 
 ## How it works
 
@@ -74,5 +74,5 @@ A level is a `name` line, an optional `facing DEGREES` line (0 faces east, 90 so
 | `+` `a` `s` `r` `S` | medkit, energy cells, shells, armor, scattergun |
 | `L` `o` | lamp, pillar |
 
-A thing stands on the terrain to its left (or above it). `gamma test` checks that each
+A thing stands on the terrain to its left, or failing that above it or to its right. `gamma test` checks that each
 level parses and that its switch can be reached from the start.

@@ -65,9 +65,9 @@ parallel_count :: fn(limit: u32) -> IoError!u32 needs Sys {
     total
 }
 
-/// The same count, with the workers reporting over a bounded channel. Messages arrive in
-/// whatever order the threads finish, so each carries its worker's index and the receiver
-/// files it under that index: the result is the same on every run.
+/// What a worker sends over a bounded channel in `via_channel`, the second way to count.
+/// Messages arrive in whatever order the threads finish, so each carries its worker's index
+/// and the receiver files it under that index: the result is the same on every run.
 Part :: struct {
     index: usize,
     count: u32,

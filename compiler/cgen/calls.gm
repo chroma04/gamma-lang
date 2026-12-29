@@ -1,5 +1,5 @@
-// Calls, effects, `with`, `try` and equality (the second half of the expressions of
-// `expr.gm`; conditions and patterns are in `patterns.gm`).
+// Calls (direct, through function values and pointers), performing operations, the
+// runtime's handlers of the ambient effects, and equality.
 
 // ---------------------------------------------------------------------------------
 // Calls

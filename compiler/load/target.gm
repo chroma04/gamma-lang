@@ -88,7 +88,7 @@ built_names :: fn() -> (string, string) => (@variant_name(target.os), @variant_n
 
 pub ptr_bits :: fn(t: ^const Target) -> u32 => (t.ptr_bytes * 8).to(u32)
 
-/// The largest size of an object, `isize::MAX` for the target: a larger type is an error,
+/// The largest size of an object, the target's largest `isize`: a larger type is an error,
 /// since offsets and lengths of its values would not fit `isize`.
 pub max_object_size :: fn(t: ^const Target) -> u64 => (u64(1) << u64(t.ptr_bits() - 1)) - 1
 

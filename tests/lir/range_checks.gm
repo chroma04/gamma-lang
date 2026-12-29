@@ -1,4 +1,4 @@
-// Slicing checks that comparisons before them prove are removed (spec D.7); the others
+// Slicing checks that comparisons before them prove are removed (§D.7); the others
 // stay.
 
 sum :: fn(xs: []const u32) -> u32 {

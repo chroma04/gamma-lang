@@ -679,7 +679,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             if fg.g.ty.is_vector(t) {
                 c.temps[d] = try fg.vector_binary_value(span, t, op, x, y)
             } else if op in (.Lt, .Le, .Gt, .Ge) and not (fg.g.ty.repr(lt) in (.Int(_, _, _), .Float(_), .Bool, .Ptr)) {
-                // As `binary`: the ordering helper of the type.
+                // No C operator orders these: the ordering helper of the type does.
                 less := fg.g.helpers.less_fn(&fg.g.ty, lt);
                 eq := fg.g.helpers.eq_fn(&fg.g.ty, lt);
                 pa := if fg.g.opts.safe => fg.safe_sview(lt, x) else fg.addr_of(lt, x);
@@ -1023,7 +1023,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                     fg.index_check(true, bi, c.lc_val(n), loc)
                 }
                 .Range(lo, hi, len, inclusive) => if n? = len {
-                    // As `slice_expr`: an inclusive bound of `UINTPTR_MAX` stays past every length.
+                    // An inclusive bound of `UINTPTR_MAX` stays past every length.
                     l := fg.tmp(fg.g.ty.usize_ty(), fg.bound(lir.value_type(c.f, lo), c.lc_val(lo)));
                     h := fg.tmp(fg.g.ty.usize_ty(), fg.bound(lir.value_type(c.f, hi), c.lc_val(hi)));
                     if inclusive { fg.linef("{} += {} != UINTPTR_MAX;", h, h) }
@@ -1088,7 +1088,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
         }
         .With(l, tl, install, on, body) where on is not null => try c.lc_with_on(i, l, tl, install, on?, body),
         .With(l, tl, install, _, body) => {
-            // As `with_expr`: the handlers are nodes of the handler context, on the C stack
+            // The handlers are nodes of the handler context, on the C stack
             // while the body runs; a clause that leaves the `with` with a value writes it to
             // `F.wN` and exits to the rung of the `with`'s scope.
             result: ?u32 = null;

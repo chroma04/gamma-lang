@@ -198,7 +198,7 @@ variant_tag :: fn(m: ^const Machine, t: Ty, i: u32) -> ?bigint.Int {
 // Comparisons
 // ---------------------------------------------------------------------------------
 
-/// Whether `a` and `b`, of type `t`, are equal (`is`, §7.7).
+/// Whether `a` and `b`, of type `t`, are equal (`is`, §7.6).
 equal :: fn(m: ^Machine, a, b: Value, t: Ty, span: source.Span) -> Flow!bool needs Load {
     tys := &m.s.tys;
     match a {

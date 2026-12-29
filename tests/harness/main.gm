@@ -5,9 +5,9 @@
 //! Run from the repository's root, with `GAMMA_TEST_COMPILER` naming the compiler under
 //! test (`tools/test.sh` builds both and runs this). A test runs if its name (`suite/test`,
 //! such as `conformance/run/std_process.gm`) starts with one of the prefixes, or there are
-//! none, and contains the text of `--filter` (or `GAMMA_TEST_FILTER`) if one is given. Tests run in parallel,
-//! on `-j` threads (default: one per processor), those that took longest in the previous
-//! run first. The summary gives the wall time and the sum of the tests' times (their ratio is
+//! none, and contains the text of `--filter` (or `GAMMA_TEST_FILTER`) if one is given. Tests
+//! run in parallel, on `-j` threads (default: one per processor), those that took longest in
+//! the previous run first. The summary gives the wall time and the sum of the tests' times (their ratio is
 //! how many ran at once on average); `--slowest N` also lists the N slowest tests. The exit
 //! status is 0 if no test failed.
 //!

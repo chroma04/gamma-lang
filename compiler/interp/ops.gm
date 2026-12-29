@@ -222,7 +222,7 @@ seq_of :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8) -> Flow!Seq needs A
     _ => !m.trap(span, str.format("{} is not an array or slice", m.s.show(t))),
 }
 
-/// Whether `x` is below `y`, for values of type `t` (§7.7).
+/// Whether `x` is below `y`, for values of type `t` (§7.5).
 less :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool needs Run => match m.kind(t) {
     .Int(_, _) => .Usize => .Isize => {
         info := m.int_info(t) or return false;
@@ -270,7 +270,7 @@ less :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool needs
 // Equality
 // ---------------------------------------------------------------------------------
 
-/// Whether `x` and `y`, values of type `t`, are equal (`is`, §7.7): structurally, with
+/// Whether `x` and `y`, values of type `t`, are equal (`is`, §7.6): structurally, with
 /// slices by contents, floats as IEEE and enums by variant and payload.
 equal :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool needs Run => match m.kind(t) {
     .Int(_, _) => .Usize => .Isize => m.get_int(t, x) is m.get_int(t, y),

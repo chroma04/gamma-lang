@@ -105,7 +105,8 @@ reformatted, since some pin columns in their expected output.
 `tests/harness/` and `tools/difftest/`: the `lint` suite fails if any has a warning. A
 declaration of the compiler that is `pub` only for the test harness or a fuzz target,
 which the linter does not see, carries `#allow("needless-pub")`. To add a rule, give it an entry in
-`RULES` (`compiler/lint/lint.gm`) with its default level and a one-line summary, then
+`LINT_RULES` (`compiler/load/manifest.gm`) with a one-line summary and, if it is off by default,
+`allow_by_default`, then
 report it from the AST walk (`compiler/lint/syntax.gm`) if the syntax tree is enough, or
 as a `Finding` from `compiler/lint/checked.gm` if it needs types or name resolution. Attach a
 fix only when it cannot change what the program does; `gamma lint --fix` undoes a
@@ -568,19 +569,21 @@ A release is a tag `vX.Y.Z` on `main` whose version matches `version` in
    MinGW-w64 (`gamma build compiler --target=x86_64-w64-mingw32`);
 2. packages each with `tools/package-release.sh <asset> <gamma binary> <dir>` as
    `gamma-<asset>.tar.gz` (a `.zip` on Windows) plus a `.sha256` file. The archive is an
-   installation prefix: `bin/gamma`, `lib/gamma/std`, `lib/gamma/core` and `lib/gamma/runtime`
-   (`gm_rt.c`, `gm_rt.h` and the debugger scripts; an installed compiler finds them
-   relative to its own path), `LICENSE` and `README.md`;
+   installation prefix: `bin/gamma`, `lib/gamma/std`, `lib/gamma/core`, `lib/gamma/runtime`
+   (`gm_rt.c`, `gm_rt.h`, `rt_*.c` and the debugger scripts) and `lib/gamma/doc` (the
+   specification and the primer), which an installed compiler finds relative to its own path,
+   `LICENSE` and `README.md`;
 3. smoke-tests each archive with `tools/smoke-release.sh`: it starts the unpacked `gamma`
    through `PATH` from another directory, with the source tree's libraries and runtime
-   hidden, and runs a program on the interpreter, through C and as a built executable;
+   hidden, checks `gamma spec` and `gamma primer`, and runs a program on the interpreter,
+   through C, with the native back end on x86-64 Linux, and as a built executable;
    the Windows archive is checked on a Windows runner with MinGW-w64 gcc. See
    [architecture.md](architecture.md#installation-layout);
 4. checks that the CI workflow passed on the tagged commit (a tag on a commit whose CI
    failed or never ran publishes nothing), records a build provenance attestation for each
    archive (`gh attestation verify <archive> --repo chroma04/gamma-lang` checks one), and
    creates the GitHub release with the archives, `SHA256SUMS`, `tools/install.sh` and
-   `tools/install.ps1`.
+   `tools/install.ps1`. It does so only if the AddressSanitizer job passes too.
 
 To cut a release, follow [`versioning.md`](versioning.md): in short, update
 `CHANGELOG.md`, bump `version` in `compiler/gamma.toml` and in the files that
@@ -809,12 +812,13 @@ generator should never produce one. `--mode=checked` tests Checked builds, `--ga
 from the specification which side is wrong, fix it, and add the reduced program as
 `tests/conformance/run/<name>.gm`, which runs on both back ends. Like fuzzing,
 differential testing is not part of the main test job, but CI runs it in its own job
-("Differential tests (gcc, clang)", Ubuntu only): it builds `gamma` from the seed and
-`difftest` with it, runs the fixed seeds 0..100 (reproducible anywhere), and then 200 seeds starting
-at a point that moves with the run number, so successive runs cover new programs. Both need
-gcc and clang. A failure prints the seed and every configuration's output; `difftest --print SEED`
-shows the program and `--reduce` shrinks it. The job takes a few minutes. The generated
-programs also go through a second parser: the "Editor grammars" job parses 300 of them
+("Fuzz: back ends", Ubuntu only): it builds `gamma` from the seed and `difftest` with it,
+runs fixed seeds 0..600 (reproducible anywhere), and then seeds starting at a point that moves
+with the run number, so successive runs cover new programs. Some batches compare the
+interpreter, gcc, clang and the native back end; the others test the native back end's Checked
+and Safe builds. A failure prints the seed and every configuration's output; `difftest --print
+SEED` shows the program and `--reduce` shrinks it. The job takes a few minutes. The generated
+programs also go through a second parser: the "Check: editor grammars" job parses 300 of them
 (a different range on each run) with the tree-sitter grammar, which must accept every one
 (`editors/tree-sitter-gamma/README.md`).
 

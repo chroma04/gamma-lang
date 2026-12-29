@@ -55,8 +55,11 @@ pub rgb :: fn(r, g, b: u8) -> Color => Color(r: r, g: g, b: b)
 /// A color with opacity `a` (0 = transparent, 255 = opaque).
 pub rgba :: fn(r, g, b, a: u8) -> Color => Color(r: r, g: g, b: b, a: a)
 
+/// Opaque black.
 pub BLACK :: Color(r: 0, g: 0, b: 0)
+/// Opaque white.
 pub WHITE :: Color(r: 255, g: 255, b: 255)
+/// Fully transparent (alpha 0), the default fill of `new`.
 pub TRANSPARENT :: Color(r: 0, g: 0, b: 0, a: 0)
 
 /// A rectangle of pixels. It keeps the allocator it was created with, so it must be

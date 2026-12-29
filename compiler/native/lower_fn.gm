@@ -274,9 +274,10 @@ returns :: fn(b: ^Body, how: Passing, c: bool = false) {
 /// How C passes a value: in registers by the class of each eight bytes, or in memory.
 CClass :: enum { None, Int, Float }
 
-/// How a value of type `t` crosses a call of a C function (System V AMD64, AAPCS64 or that of
-/// Windows on x86-64), as an argument or if `result`, as its result: `Address` stands for a copy
-/// on the stack (System V) or elsewhere, or for a result, for memory of the caller.
+/// How a value of type `t` crosses a call of a C function (System V AMD64, AAPCS64, that of
+/// Windows on x86-64 or of WebAssembly), as an argument or if `result`, as its result: `Address`
+/// stands for a copy on the stack (System V) or elsewhere, or for a result, for memory of the
+/// caller.
 c_passing :: fn(g: ^Gen, t: Ty, result: bool = false) -> Passing needs Alloc {
     size := g.size_of(t);
     if size is 0 { return .Nothing }

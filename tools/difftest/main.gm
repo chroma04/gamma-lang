@@ -3,8 +3,8 @@
 //! Generates random, well-typed, terminating programs from seeds and runs each with the
 //! interpreter (`gamma run --backend=interp`), once with every bounds and slicing check kept
 //! (`GAMMA_KEEP_CHECKS=1`, the reference) and once as usual, and with the C back end compiled
-//! by gcc and by clang (`gamma run --backend=c` with `CC` set), and on x86-64 Linux with the
-//! native back end. The runs must agree on
+//! by gcc and by clang (`gamma run --backend=c` with `CC` set), and on x86-64 and AArch64
+//! Linux with the native back end. The runs must agree on
 //! standard output, standard error and exit status. See `docs/contributing.md`.
 
 arena :: import "std/arena"

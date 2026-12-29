@@ -40,7 +40,8 @@ pub Trie :: struct(V: type) {
     key_buf: List(u8),
 }
 
-/// An entry yielded by the iterators; `key` is valid until the iteration moves on.
+/// A key and its value. From `with_prefix`, `key` is valid until the iteration moves on;
+/// from `longest_prefix`, it is a slice of the text searched.
 pub Entry :: struct(V: type) {
     pub key: string,
     pub value: V,

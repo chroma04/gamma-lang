@@ -3,7 +3,6 @@
 //!
 //! ```gamma
 //! http :: import "std/http"
-//! net :: import "std/net"
 //!
 //! hello :: fn(req: http.Request, res: ^http.Response) needs Alloc {
 //!     if req.path is not "/" {
@@ -11,14 +10,13 @@
 //!         return
 //!     }
 //!     res.add_header("Content-Type", "text/html; charset=utf-8");
-//!     res.body.write("<h1>Hello from {}</h1>\n", req.headers.find("Host") or "?");
-//!     return
+//!     res.body.write("<h1>Hello from {}</h1>\n", req.headers.find("Host") or "?")
 //! }
 //!
 //! run :: fn() -> IoError!() needs Alloc + Net + Out + Clock {
 //!     l := try Net.listen("127.0.0.1", 8080);
 //!     print("listening on http://127.0.0.1:8080/\n");
-//!     return http.serve(l, hello)
+//!     http.serve(l, hello)
 //! }
 //!
 //! main :: fn() {}                                 // `run` is checked, not run
@@ -32,8 +30,7 @@
 //! fetch :: fn() -> http.Error!() needs Alloc + Net + Out {
 //!     reply := try http.get("http://example.com/");
 //!     defer reply.deinit();
-//!     print("{} {}, {} bytes\n", reply.status, reply.reason, reply.body.len);
-//!     return
+//!     print("{} {}, {} bytes\n", reply.status, reply.reason, reply.body.len)
 //! }
 //!
 //! main :: fn() {}                                 // `fetch` is checked, not run

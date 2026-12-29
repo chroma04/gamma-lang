@@ -51,7 +51,7 @@ Decl :: struct {
     location: string,
     /// For a handler declaration that is not `pub`: the name of the type it handles. It is
     /// listed only if that type is a public declaration of the module, since a handler
-    /// declaration applies wherever its type is used (spec section 12.6).
+    /// declaration applies wherever its type is used (§12.6).
     handler_target: ?string,
 }
 

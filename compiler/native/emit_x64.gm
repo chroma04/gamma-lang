@@ -9,8 +9,8 @@ patch_x64 :: fn(e: ^Emitter, at: u32, target: u32) {
 shorten :: fn(e: ^Emitter) needs Alloc {
     js := e.out.jumps.items;
     if js.len is 0 { return }
-    // The places where bytes go, in order: the jumps, of which 4 of a `jcc` and 3 of a `jmp` can,
-    // and the padding before the heads of loops, of which it depends on what is before it.
+    // The places where bytes can go, in order: the jumps, where a `jcc` can lose 4 and a `jmp` 3,
+    // and the padding before the heads of loops, where the number depends on what is before it.
     places := list(Cut);
     places.reserve(js.len + e.pads.len);
     p: usize = 0;

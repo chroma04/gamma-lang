@@ -1,6 +1,6 @@
 //! mode: checked
 // A loop that counts up gets a second version, without the checks that a test before it proves:
-// what holds for the first and the last value of the counter holds between them (spec D.7).
+// what holds for the first and the last value of the counter holds between them (§D.7).
 
 // `i * n + j` is largest in the last round: a product, a sum and the length are tested.
 row :: fn(xs: []u64, i, n: usize) {

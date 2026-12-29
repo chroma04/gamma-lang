@@ -109,7 +109,8 @@ pub compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) -> Error!() 
 }
 
 /// Decompresses the xz stream (or concatenated streams) `data`, appending the result to
-/// `out`; fails with `TooLarge` rather than let `out` grow past `limit` bytes.
+/// `out`; fails with `TooLarge` rather than let `out` grow past `limit` bytes. After an
+/// error, `out` may hold part of the result.
 pub decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = @max_value(usize)) -> Error!() needs Alloc + Sys {
     s := zero_stream();
     rc := lib.lzma_stream_decoder(&s, @max_value(u64), 0x08);   // LZMA_CONCATENATED

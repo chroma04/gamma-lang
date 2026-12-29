@@ -1,5 +1,5 @@
 //! stage: check
-// The hash map is `std/collections/hash_map` (§21.5); the universe scope no longer holds
+// The hash map is `std/collections/hash_map` (§21.5); the universe scope does not hold
 // it, and the module binding `map` that the core library uses for it is not a universe name.
 hm :: import "std/collections/hash_map"
 

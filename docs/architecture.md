@@ -126,7 +126,7 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/fmt/` | the source formatter behind `gamma fmt` |
 | `compiler/doc/` | the API documentation generator behind `gamma doc` |
 | `compiler/manual/` | `gamma primer` and `gamma spec`: the primer, and the specification's sections by number and its contents (`manual.gm`); the search, by words with synonyms and ranking or by exact phrase (`search.gm`) |
-| `compiler/lint/` | the lint rules (`lint.gm`, `syntax.gm`, `naming.gm`, `if_rules.gm`, `style.gm`, `checked.gm`), their levels, and the `gamma lint` command line (`command.gm`) with its `--fix` rounds |
+| `compiler/lint/` | the lint rules (`lint.gm`, `syntax.gm`, `naming.gm`, `if_rules.gm`, `style.gm`, `checked.gm`, `copy.gm`), their levels, and the `gamma lint` command line (`command.gm`) with its `--fix` rounds |
 | `compiler/fix/` | choosing and applying the fixes that diagnostics carry (`gamma fix`) |
 | `compiler/repl/` | the REPL behind `gamma repl` |
 | `compiler/ide/` | the editor index: references, hover text, scopes and outlines of one module |
@@ -260,7 +260,9 @@ names are in every module's scope.
 | --- | --- |
 | `git.gm` | the `git` command-line tool, the on-disk store (`<cache>/git/db`, `<cache>/git/checkouts`, `<cache>/git/url`), the SHA-256 checksum of a tree (symbolic links included), making checkouts read-only and removing them, the `.used` stamps |
 | `archive.gm` | `url = …` dependencies: download with `curl`, unpack `.tar.gz` safely, strip a single top-level directory |
-| `resolve.gm` | the resolver: version selection, lock reuse, checkouts and archives, cycle and path-escape checks |
+| `resolve.gm` | the resolver: the walk over the dependency graph, lock reuse, cycle and path-escape checks, checksum verification |
+| `select.gm` | the choice of a version or ref among the requirements on a git package |
+| `checkout.gm` | mirroring, checking out and unpacking git and archive dependencies |
 | `lock.gm` | `gamma.lock`: deterministic rendering and parsing (git entries and archive entries) |
 | `build.gm` | build settings: the root package's settings for a profile, and the collection of C sources, include and library directories from the whole dependency graph |
 | `cache.gm` | `gamma cache clean`: garbage collection by last use |
@@ -321,8 +323,9 @@ command line, applies `mode` and `debug-info` under any explicit option, and put
 manifest's `cflags` and `ldflags` in front of the environment's in the toolchain. After the
 dependencies are resolved, the graph is walked once more for the C files with their include
 directories, the libraries and the library directories. A native build compiles each C file
-again every time (there is no object cache), each with the include directories of its own
-package; a program with such sources is not kept in the cache of built programs either. The
+with the include directories of its own package and keeps the object in the cache
+([below](#the-c-back-end)); a program with such sources is not kept in the cache of built
+programs. The
 interpreter cannot load foreign code, so a program with C sources or `foreign` functions runs
 through the C back end.
 
@@ -830,17 +833,18 @@ union holds one of its variants' tags or the program has undefined behavior (§1
 the range check this saves the interpreter's dispatch loop 1–3.5% of its instructions).
 
 A function that is long because it has many statements, rather than one long chain, is
-split instead (`outline.gm`). When a body has more than 1,500 expression nodes, every
-block of more than 400 has its statements dealt out in runs of up to 400 nodes, each
-moved into a helper `gm_c<tag>_K` that the function calls where the run was. A helper takes
-the frame's address and defines `F` as `(*gm_Fp)`, so a statement's code is the same as
+split instead (`outline.gm`). When a body has more than 1,500 expression nodes, each of its
+LIR lists of more than 256 instructions is dealt out in runs of about 600 (`LIR_RUN_WEIGHT`
+in `lirc_split.gm`), and each run that no temporary crosses into or out of moves into a
+helper `gm_c<tag>_K` that the function calls where the run was. A helper takes
+the frame's address and defines `F` as `(*gm_Fp)`, so an instruction's code is the same as
 inline; such a function keeps all its locals in the frame, and the helper also gets the
-other C variables statements read (`env`, `cx`, `inst`, `gm_out`, the backtrace record
+other C variables the code reads (`env`, `cx`, `inst`, `gm_out`, the backtrace record
 `B`, the node of an enclosing `with`, the parameters read in place). A jump out of a run
 (to a rung of the ladder, a loop's exit, the function's return) becomes `return k` with
 a number per target, and the caller's `switch` jumps there; `jump` (`cgen/outline.gm`) emits every
-jump that can leave a statement, so it alone decides. A statement bigger than a run
-stays in the function and its own blocks are split. Each C function is then small,
+jump that can leave a run, so it alone decides. An instruction bigger than a run
+stays in the function and its own lists are split. Each C function is then small,
 and the C compiler's time grows linearly with the Gamma function's length: a `main` of
 10,000 assorted statements took 87 s to compile with gcc at `-O1` and now takes 4 s.
 Builds with `-g` keep functions whole, so that a debugger shows the frame as `F`.
@@ -903,7 +907,7 @@ How the runtime is linked depends on the build mode:
   with `-MD`, and `obj-<key>.deps` lists every file the compiler read with a hash of
   its text, which must all still match for the object to be used (a header is not in
   the key). Without a cache they are compiled next to the executable and removed after
-  linking (`pkg.remove_objects`).
+  linking (`remove_objects` in `driver/link.gm`).
 - A large Debug build is split into translation units, compiled in parallel and
   then linked (`cgen/units.gm`); so is any build when `GAMMA_C_UNITS=<n>` with
   `n` > 1 forces a split (tests use it on small programs). The generator writes
@@ -1017,9 +1021,9 @@ target), and the interpreter's memory is in target order, so constants emitted i
 C are exactly what the generated code would store. Hashes mix the value of every
 scalar, and bytes as little-endian words, so they agree across targets, and printed output is the same
 everywhere except where a program looks at its own memory (`bits`, untagged `union`s,
-`@target.endian`). Fibers switch stacks in assembly for x86-64, AArch64 and s390x;
-other architectures trap on the first fiber switch. `f16` is C's `_Float16`; where
-the C compiler has none (`load.Target`), a program that uses `f16` is rejected
+`@target.endian`). Fibers switch stacks in assembly for x86-64, AArch64, s390x, 32-bit Arm
+and RISC-V (WASI uses Asyncify); other architectures trap on the first fiber switch. `f16` is C's
+`_Float16`; where the C compiler has none (`load.Target`), a program that uses `f16` is rejected
 with an error naming the limitation.
 
 **Functions and frames.** Each function becomes
@@ -1188,8 +1192,8 @@ name. A Debug build with `-g` is compiled with `-O0` so that every local is
 visible (the cached runtime object is compiled with `-g -O2`); Checked and Fast
 builds keep `-O2`.
 
-**Fibers.** The runtime switches stacks with a few lines of assembly for x86-64,
-AArch64 and s390x that save the callee-saved registers. (On Windows the x86-64 version
+**Fibers.** The runtime switches stacks with a few lines of assembly per architecture
+(`rt_ctx_switch.c`) that save the callee-saved registers. (On Windows the x86-64 version
 follows the Win64 convention: it also saves `rsi`, `rdi` and `xmm6`-`xmm15`, and swaps the
 stack bounds in the thread information block, `StackBase`, `StackLimit` and
 `DeallocationStack`, which the system reads when it dispatches an exception, so that
@@ -1218,15 +1222,13 @@ values, so hash maps iterate in the same order. The hash (§16.8 leaves the
 algorithm to the implementation) keeps 64 bits of state and mixes in one 64-bit
 word at a time: the state and the word are combined with exclusive or and
 multiplied by an odd constant to 128 bits, whose two halves are then combined
-(`gm_mix64`; `hash_u64` in `interp/builtins.gm`). The words of a value are its
-scalars in the order of the type's structure: an integer's value extended to 64
-bits (two words for a wider one), a float's bits as `f64`, a pointer's address,
-0 or 1 for a `bool`, the number of a union's variant, the state of an optional
-or result, the length of a slice. Arrays and slices of `u8`, strings above all,
-go in eight bytes per word. A table can use the low bits of the result: the
-test `tests/conformance/run/hash_structure.gm` checks that near keys spread
-over them, and pins the values, which every back end must compute on every
-target.
+(`gm_mix64`; `hash_word` in `tir/hash.gm` for the evaluator and the interpreter). The words of a
+value are its scalars in the order of the type's structure: an integer's value extended to 64 bits
+(two words for a wider one), a float's bits as `f64`, a pointer's address, 0 or 1 for a `bool`,
+the number of a union's variant, the state of an optional or result, the length of a slice. Arrays
+and slices of `u8`, strings above all, go in eight bytes per word. A table can use the low bits of
+the result: the test `tests/conformance/run/hash_structure.gm` checks that near keys spread over
+them, and pins the values, which every back end must compute on every target.
 
 **Calling conventions and foreign code.** A function whose effects are at most
 `Sys` takes no hidden parameters: it has the plain C calling convention, so it
@@ -1310,7 +1312,7 @@ nothing, and gcc 13 at `-O2` was seen to drop such writes under it.
 A target whose `os` is `Freestanding` (from a compiler that defines no
 operating system macro) makes a program with no `main`: sema rejects `main`, the default
 handler providers (`heap_allocator`, `system_io`, `system_output`, checked where names are
-used, `check_freestanding_use`) and `#trap_hook` anywhere else, and records the hook in
+used, `check_provider_use`) and `#trap_hook` anywhere else, and records the hook in
 the program. `generate_object` queues the exports and the hook instead of an
 entry, and `gen_start` (constants and the build mode, once, from every export wrapper),
 `gen_trap_hook` (`gm_trap_hook_call`, which builds the `string` and `SourceLocation`
@@ -1368,8 +1370,8 @@ bit 0 of the address, takes this into account (`gm_fn_tag` in `gm_rt.h`).
 
 ### Windows
 
-The runtime has a second implementation of its system layer for x86-64
-Windows, selected by `_WIN32` in `runtime/gm_rt.h` and `runtime/gm_rt.c`, built with
+The runtime has a second implementation of its system layer for x86-64 and
+AArch64 Windows, selected by `_WIN32` in `runtime/gm_rt.h` and `runtime/gm_rt.c`, built with
 MinGW-w64 gcc or clang. It uses the Win32 API directly rather than a POSIX emulation
 such as winpthreads, so that programs need no DLL besides the system's (they are also
 linked `-static`):
@@ -1878,11 +1880,13 @@ from `check.possible_dead_values`, the `stale-element-pointer`, `missing-invalid
 changed as if they were the original). Addresses of locals
 kept where they outlive the local are a compile error where certain (§15.1,
 `check/dangling.gm`) and the `dangling-address` lint where likely; uses of pointers certainly
-freed or past their local's scope, or used after a call declared `#invalidates`, are compile errors as well (§15.6, §15.7, `check/dead.gm`). `lint.gm` holds the table
-of rules, their levels (defaults, the `[lint]` table of `gamma.toml`, the command line,
-`#allow`) and the diagnostics. Each finding is a warning whose `code` is the rule's name, with
-a fix where one is safe. Linting checks the program with its tests (as `gamma test` would),
-and, in a package, with the other modules of the package.
+freed or past their local's scope, or used after a call declared `#invalidates`, are compile
+errors as well (§15.6, §15.7, `check/dead.gm`). The table of rules is `LINT_RULES`
+(`load/manifest.gm`, which checks the `[lint]` table against it); `lint.gm` holds their levels
+(defaults, the `[lint]` table of `gamma.toml`, the command line, `#allow`) and the diagnostics.
+Each finding is a warning whose `code` is the rule's name, with a fix where one is safe. Linting
+checks the program with its tests (as `gamma test` would), and, in a package, with the other
+modules of the package.
 
 `compiler/lint/command.gm` is the `gamma lint` command line, with `--fix`: it reuses `gamma fix`'s
 planning (`compiler/fix/`) in rounds and, when a round of fixes breaks the program, undoes it
@@ -2042,17 +2046,17 @@ looks up the receiver by its byte range, which the edit did not move.
 ## Installation layout
 
 A release archive is an installation prefix: `bin/gamma` (`bin/gamma.exe` on Windows),
-`lib/gamma/std/`, `lib/gamma/core/` and `lib/gamma/runtime/` (`gm_rt.c`, `gm_rt.h` and the
-debugger scripts). `gamma` needs no environment variables to find them:
-`compiler/load/exe.gm` asks the system for the path of the running executable
-(`/proc/self/exe` on Linux, `_NSGetExecutablePath` and `realpath` on macOS,
+`lib/gamma/std/`, `lib/gamma/core/`, `lib/gamma/runtime/` (`gm_rt.c`, `gm_rt.h`, `rt_*.c` and the
+debugger scripts) and `lib/gamma/doc/` (the specification and the primer). `gamma` needs no
+environment variables to find them: `compiler/load/exe.gm` asks the system for the path of the
+running executable (`/proc/self/exe` on Linux, `_NSGetExecutablePath` and `realpath` on macOS,
 `GetModuleFileNameW` on Windows) instead of trusting `argv[0]`, which is only a name when the
 program is started through `PATH`. The standard library is then `../lib/gamma/std` from the
-executable's directory, the core library beside it, and the runtime `runtime` beside that (in
-a repository checkout, where there is none, two levels above `std`). `$GAMMA_STD`,
-`$GAMMA_CORE` and `$GAMMA_RUNTIME` override each (`compiler/driver/paths.gm`). A native build
-also needs a C compiler on the machine, as everywhere. Packaging and installation are
-described in [`contributing.md`](contributing.md#releases).
+executable's directory, the core library beside it, and the runtime `runtime` beside that (in a
+repository checkout, where there is none, two levels above `std`). `$GAMMA_STD`, `$GAMMA_CORE` and
+`$GAMMA_RUNTIME` override each (`compiler/load/roots.gm`). A native build also needs a C compiler
+on the machine, as everywhere. Packaging and installation are described in
+[`contributing.md`](contributing.md#releases).
 
 ## Conventions
 

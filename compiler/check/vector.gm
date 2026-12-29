@@ -256,8 +256,9 @@ vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []const ast
     error_expr(cx.s, span)
 }
 
-/// `v.trunc(T)`, `.wrap(T)`, `.round(T)`, `.floor(T)`, `.ceil(T)` and `.sat(T)`: the scalar conversion
-/// (§6.6) of each lane to the integer type `T`, giving a vector of as many `T` lanes.
+/// `v.trunc(T)`, `.wrap(T)`, `.round(T)`, `.floor(T)`, `.ceil(T)` and `.sat(T)`: the scalar
+/// conversion (§6.6) of each lane to the integer type `T`, giving a vector of as many `T`
+/// lanes.
 vector_lane_conversion :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys;
     parts := tys.vector_parts(vt) or return error_expr(cx.s, span);
