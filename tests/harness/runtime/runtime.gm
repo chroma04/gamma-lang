@@ -123,9 +123,11 @@ double_free_traps :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(str.strip_suffix(out.err, "\n  at d.gm:7:8\n") is not null, "{}", out.err)
 }
 
-/// Outside Debug builds too, a small block that is still free is not freed again.
+/// Outside Debug builds too, a small block that is still free is not freed again. With
+/// AddressSanitizer every block is the C allocator's, and the sanitizer reports it.
 small_double_free_traps :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try run(t, "small-double-free", [_]string("small-double-free"));
+    if str.contains(out.err, "ERROR: AddressSanitizer: attempting double-free") { return }
     try assert_exit_134(t, out);
     try t.check(str.strip_suffix(out.err, "\n  at d.gm:7:8\n") is not null, "{}", out.err)
 }
