@@ -1,0 +1,2 @@
+trap: index 21 out of bounds for length 20
+  at tests/conformance/run/versioned_loops_trap.gm:15:9

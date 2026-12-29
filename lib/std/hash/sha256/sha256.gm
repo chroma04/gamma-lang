@@ -49,6 +49,17 @@ pub init :: fn() -> Sha256 => Sha256(
         0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19),
     block: [64]u8(..0), filled: 0, total: 0)
 
+// Mixes the blocks of 64 bytes in `data` into the state, with the processor's instructions for
+// it if it has them.
+blocks :: fn(h: ^[8]u32, data: []const u8) {
+    if @sha256_blocks(h.cast(^[32]u8)[..], data) is 0 { return }
+    rest := data;
+    while rest.len >= 64 {
+        compress(h, rest[..64]);
+        rest = rest[64..]
+    }
+}
+
 // Mixes the 64 bytes of `b` into the state.
 compress :: fn(h: ^[8]u32, b: []const u8) {
     w: [64]u32 = ---;
@@ -109,13 +120,14 @@ pub update :: fn(s: ^Sha256, data: []const u8) {
         s.filled += take;
         i = take;
         if s.filled is 64 {
-            compress(&s.h, s.block[..]);
+            blocks(&s.h, s.block[..]);
             s.filled = 0
         }
     }
-    while data.len - i >= 64 {
-        compress(&s.h, data[i..i + 64]);
-        i += 64
+    if data.len - i >= 64 {
+        n := (data.len - i) & ~usize(63);
+        blocks(&s.h, data[i..i + n]);
+        i += n
     }
     if i < data.len {
         rest := data.len - i;
@@ -133,12 +145,12 @@ pub final :: fn(s: ^const Sha256) -> Digest {
     t.filled += 1;
     if t.filled > 56 {
         for i in t.filled..64 { t.block[i] = 0 }
-        compress(&t.h, t.block[..]);
+        blocks(&t.h, t.block[..]);
         t.filled = 0
     }
     for i in t.filled..56 { t.block[i] = 0 }
     for i in 0..8 { t.block[56 + i] = (bits >> (56 - 8 * i.wrap(u32))).wrap(u8) }
-    compress(&t.h, t.block[..]);
+    blocks(&t.h, t.block[..]);
     out: Digest = ---;
     for i in 0..8 {
         out[4 * i] = (t.h[i] >> 24).wrap(u8);

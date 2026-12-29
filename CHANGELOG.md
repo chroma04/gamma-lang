@@ -43,6 +43,15 @@ Versions and what each kind of change means are described in
   that a lookup reads few slots of other keys. With a million `u64` keys, insertion is
   about 40% faster, looking up a key that is there 20%, and one that is not four times. The order of
   `entries`, which is unspecified, changes.
+- **Checked builds run counting loops without checks where a test before the loop proves them.**
+  A loop such as `for j in 0..n { c[i * n + j] += x * b[k * n + j] }` checked two products,
+  two sums and two indices in every round, which also kept the C compiler from using vector
+  instructions. A Checked build through C now tests the first and the last round before the loop, and runs
+  a copy of it without the checks if they pass; otherwise the loop runs as before, and traps in
+  the same place. Multiplying matrices takes 17 ms instead of 61, no longer than in a Fast build.
+- **CRC-32 is about 25 times faster and SHA-256 about 6 times** on processors with instructions for them
+  (x86-64 with PCLMULQDQ and SHA, AArch64 with CRC and SHA2), which a program finds out as
+  it runs. Elsewhere `std/hash/crc32` takes eight bytes at a time.
 - **Integers are formatted two digits at a time**, `u128` values without a division of 128
   bits for each digit: writing `u64`s into a list takes 30% less time.
 

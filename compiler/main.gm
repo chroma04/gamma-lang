@@ -559,7 +559,7 @@ load_program :: fn(input: string, in_opts: driver.Options) -> u8 needs Alloc + C
                     match opts.command {
                         .Test => .Bench => { status = testing.run(&s, root, opts) }
                         .Tir => Out.write(check.tir_dump(&s)),
-                        .Lir => Out.write(lir.program_dump(&s)),
+                        .Lir => Out.write(lir.program_dump(&s, versions: opts.mode is .Checked)),
                         .Build => {
                             if not driver.build(&s, m, root, opts) { status = 1 }
                         }

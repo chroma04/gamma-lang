@@ -45,6 +45,21 @@ Delete items when finished (`git log` records history). Keep items concrete and 
 - `-g` in optimized builds has lines and functions but no locals (needs location lists).
 - An own linker: `cc` + `ld` are most of the ~0.1-0.2 s of a small build.
 
+### Core sorts like Rust's `sort_unstable` (ipnsort; measured, not built)
+- 500k random `u64`: `sort` 48.7 ms, Rust 8.8, a Gamma prototype 9.8 (16 distinct keys 24 -> 2.1,
+  sorted 10.6 -> 0.4; 200k strings 40 -> 16.6, Rust 16; 48-byte rows 21 -> 10). It allocates nothing.
+- Both halves are needed. *Inlined comparison*: `less` as a second-class parameter is an indirect
+  call + `gm_unw` test per comparison (prototype 20 ms with it); as `const LESS: ^fn(…)` it is
+  inlined. `sort` can pass its own; `sort_by(less)` with captures needs copies per closure (as
+  `native/spec.gm`) or keeps ~20 ms. *Algorithm*: inlining alone gives 38 ms. Parts: a run check first;
+  branch-free cyclic Lomuto partition (32-byte elements at most, else Hoare); recursive median of
+  3; `s[lo-1]` as ancestor pivot, so equal keys are partitioned off; <= 32 elements by `sort4`,
+  insertion and a merge from both ends through 1 KiB on the stack; heapsort as the limit.
+- Obstacles met: `buf: [32]T = ---` needs a plain `T` and `[N * @size_of(T)]u8` is not
+  a type, so the scratch is a fixed `[128]u64` cast to `[^]T`; a `fn(a, b) => not less(b, a)` wrapper
+  captures `less` and forces it into memory (use a `const` flag); inconsistent `less` stays in bounds
+  (tested in Safe) but loses or repeats elements (40 of 2,000 runs), which today's sort never does: decide that first.
+
 ### Tooling & platforms
 - Tree-sitter grammar: the statement `if c => a else { … }` needs a `;` there, though rule A.7.8 lets
   it be left out (`arrow_if_expression` is not in `_block_like`; adding it must not double the parser).

@@ -6,6 +6,9 @@
 pub Ctx :: struct {
     s: ^Sema,
     nested: List(List(u32)),
+    /// Whether loops get a second version without the checks that a test before them proves
+    /// (`version_loops`).
+    pub versions: bool = false,
 }
 
 /// The context for lowering the functions of `s`, whose bodies are checked.
@@ -21,7 +24,8 @@ pub context :: fn(s: ^Sema) -> Ctx needs Alloc {
 
 /// The LIR of function `f`, whose body is checked and monomorphic (not the body of a
 /// generic function, which only its instances have in lowerable form), with the checks
-/// it proves removed (`elide_checks`) unless `Sema.keep_checks` asks for all of them.
+/// it proves removed (`elide_checks`), and with loops in two versions if the context asks for
+/// that (`version_loops`), unless `Sema.keep_checks` asks for all the checks.
 #allow("needless-pub")
 pub lower :: fn(cx: ^Ctx, f: u32) -> Func needs Alloc {
     s := cx.s;
@@ -39,6 +43,7 @@ pub lower :: fn(cx: ^Ctx, f: u32) -> Func needs Alloc {
     }
     func := Func(fn_id: f, locals: lw.locals.items, temps: lw.temps.items, ret: ret, body: lw.cur.items, labels: lw.labels, loops: lw.loops.items, escapes: lw.escapes, checks: lw.bounds);
     if lw.bounds > 0 and not s.keep_checks { _ = elide_checks(s, &func) }
+    if lw.bounds > 0 and cx.versions and not s.keep_checks { _ = version_loops(s, &func) }
     func
 }
 

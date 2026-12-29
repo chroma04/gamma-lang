@@ -21,20 +21,28 @@ pub Crc32 :: struct {
     state: u32,
 }
 
-// The checksum of each byte value, computed when the program is compiled.
-TABLE :: build_table()
+// `TABLES[k][b]` is the checksum of byte `b` followed by `k` zero bytes, computed when the
+// program is compiled.
+TABLES :: build_tables()
 
-build_table :: fn() -> [256]u32 {
-    t: [256]u32 = ---;
+build_tables :: fn() -> [8][256]u32 {
+    t: [8][256]u32 = ---;
     for n in 0..256 {
         c: u32 = n.wrap(u32);
         for _ in 0..8 {
             c = if c & 1 is 1 => 0xEDB88320 ~ (c >> 1) else c >> 1
         }
-        t[n] = c
+        t[0][n] = c
+    }
+    for k in 1..8 {
+        for n in 0..256 { t[k][n] = add_byte(&t[0], t[k - 1][n], 0) }
     }
     t
 }
+
+// The state `s` after one more byte.
+#inline
+add_byte :: fn(table: ^const [256]u32, s: u32, b: u8) -> u32 => table[((s ~ u32(b)) & 255).wrap(usize)] ~ (s >> 8)
 
 /// A state for the empty input.
 pub init :: fn() -> Crc32 => Crc32(state: 0xFFFFFFFF)
@@ -42,9 +50,26 @@ pub init :: fn() -> Crc32 => Crc32(state: 0xFFFFFFFF)
 /// Adds `data` to the checksum.
 pub update :: fn(c: ^Crc32, data: []const u8) {
     s := c.state;
-    for b in data {
-        s = TABLE[((s ~ b.wrap(u32)) & 255).wrap(usize)] ~ (s >> 8)
+    rest := data;
+    // With the processor's instructions for it, if it has them.
+    if rest.len >= 64 {
+        n := rest.len & ~usize(15);
+        r := @crc32_blocks(s, rest[..n]);
+        if r >= 0 {
+            s = r.wrap(u32);
+            rest = rest[n..]
+        }
     }
+    // Eight bytes at a time: the checksum of a sum is the sum of the checksums, so each byte's
+    // part comes from a table of its own.
+    while rest.len >= 8 {
+        w := s ~ (u32(rest[0]) | u32(rest[1]) << 8 | u32(rest[2]) << 16 | u32(rest[3]) << 24);
+        s = TABLES[7][(w & 255).wrap(usize)] ~ TABLES[6][(w >> 8 & 255).wrap(usize)]
+            ~ TABLES[5][(w >> 16 & 255).wrap(usize)] ~ TABLES[4][(w >> 24).wrap(usize)]
+            ~ TABLES[3][rest[4]] ~ TABLES[2][rest[5]] ~ TABLES[1][rest[6]] ~ TABLES[0][rest[7]];
+        rest = rest[8..]
+    }
+    for b in rest { s = add_byte(&TABLES[0], s, b) }
     c.state = s
 }
 

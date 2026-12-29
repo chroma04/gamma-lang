@@ -53,8 +53,8 @@ valid until the next insertion or removal. When `entry` stores a new key (`found
 false), the caller may replace the stored key through `key` with one equal to it, such
 as a copy the map owns; `remove_entry` returns that key so it can be released.
 
-The table uses open addressing with linear probing; lookups, insertions and removals
-take expected constant time.
+The table uses open addressing, with a byte of each key's hash beside the slots, 16 of
+which it compares at a time; lookups, insertions and removals take expected constant time.
 
 **Keys chosen by an attacker.** A map hashes with a seed, by default the same fixed one
 (`SEED`), so a program's maps behave the same on every run, but whoever chooses the keys

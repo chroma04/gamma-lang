@@ -10,7 +10,7 @@ non-obvious mechanics needed to modify the compiler safely.
   `load/` (`core.gm` loads multi-file `lib/core`, `roots.gm` locates std/core/runtime) ->
   `sema/` (decls, layouts, `program.gm` backend view) -> `check/` -> `tir/` -> `eval/`.
 - Back ends are decoupled leaves: `interp/`, `repl/`, and `testing/` do not import `cgen/`.
-  All back ends lower function bodies from LIR (`compiler/lir/{lower,lower_ctrl,lower_pat}.gm`);
+  All back ends lower function bodies from LIR (`compiler/lir/{lower,lower_ctrl,lower_pat}.gm`, then `checks.gm`, and `versions.gm` if `Ctx.versions`);
   inspect lowering with `gamma lir FILE`.
 - `lir/lower.gm` `escape` (`Tir` escapes) is NOT dead: generic checking can leave expressions
   that interp rejects at runtime and cgen reports as unsupported without breaking compilation.

@@ -78,6 +78,8 @@ add its check and a row here.
 | `docs/std/` is what `gamma doc` generates; every `§N.M` citation names a section | `doc/std_reference_is_current`, `cli/section_citations_name_sections` |
 | The code of the guides, the primer and the doc comments compiles and runs | the `doc_examples` suite |
 | The bounds checks left in the examples and benchmarks do not grow | `lir/floors` |
+| Loops of Checked builds keep their second version without checks (`lir/versions.gm`), and only where every round is known to pass | `lir/golden/versions.gm`; `versioned_loops` and `versioned_loops_trap` in `conformance/run/` compare what the two versions do |
+| The runtime's CRC-32 and SHA-256 with the processor's instructions give what the definitions do | `test_hash` in `runtime/rt_test.c`, `conformance/run/hash_blocks.gm` |
 | The bootstrap seed is the C its compiler generates for the sources it names; the tree-sitter parser is generated from its grammar | `bootstrap/verify.sh`, `git diff --exit-code` after `tree-sitter generate` (CI) |
 
 ## Formatting Gamma code

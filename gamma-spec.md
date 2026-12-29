@@ -3997,4 +3997,4 @@ The evaluator is an interpreter over the checked intermediate representation, wi
 
 ### D.7 Checks
 
-Bounds and overflow checks are ordinary branches to a cold trap routine that receives the source location. Implementations should hoist checks out of loops where the loop's range proves them, which is what makes `for i in 0..a.len { a[i] }` and `for x in xs` check-free in Checked builds.
+Bounds and overflow checks are ordinary branches to a cold trap routine that receives the source location. Implementations should hoist checks out of loops where the loop's range proves them, which is what makes `for i in 0..a.len { a[i] }` and `for x in xs` check-free in Checked builds. Where the range does not prove them, an implementation may test before the loop whether every round's checks would pass, and run a copy of the loop without them if so; the program must behave the same either way, trapping in the round and at the place where it would have.
