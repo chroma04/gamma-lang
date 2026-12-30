@@ -65,8 +65,8 @@ change to the specification names the section it touches. When a release is cut,
 3. Merge, then tag the merge commit `vX.Y.Z` and push the tag once CI has passed on it.
    The workflow checks that the tag matches the compiler's version, that `CHANGELOG.md` has
    a section for it and that CI passed, builds the archives again and publishes the release
-   with the version's section of `CHANGELOG.md` as its notes and `install.sh`, `install.ps1`
-   and `SHA256SUMS` attached.
+   with the version's section of `CHANGELOG.md` as its notes and `install.sh`, `install.ps1`,
+   `SHA256SUMS` and a `.sha256` file for each archive attached, after installing from them.
 4. Check the installer on a clean Linux and macOS machine:
    `curl -fsSL https://github.com/chroma04/gamma-lang/releases/latest/download/install.sh | sh`,
    and on Windows `irm https://github.com/chroma04/gamma-lang/releases/latest/download/install.ps1 | iex`,

@@ -5,7 +5,7 @@ obsolete entries, and never create new files, numbered logs, or session diaries 
 holds history).
 
 ## Current state
-- **Version:** `0.8.0` is prepared (the user tags `v0.8.0` after the merge); later work goes under a
+- **Version:** `0.8.0` is released (2026-12-30); later work goes under a
   new `## Unreleased` in `CHANGELOG.md`. Releases follow `docs/versioning.md`.
   Version strings: `compiler/gamma.toml` plus the list in
   `tests/harness/invariants/invariants.gm` `versions` (fails on any stale one; bump
